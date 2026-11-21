@@ -1,0 +1,5 @@
+# 工具链锁定到具体版本。升级时改这里，并在同一次提交里更新 Cargo.lock 和 CI。
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

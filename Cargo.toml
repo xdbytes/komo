@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/spektrum-core", "crates/spektrum-desktop"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+spektrum-core = { path = "crates/spektrum-core" }
+
+# 界面栈：GPUI + gpui-kit（Longbridge 发行版）。
+# gpui-kit、gpui-pre 在 crates.io 上只有一个所有者，所以用 `=` 锁死；
+# gpui-kit 0.10.0 自己又用 `=` 锁死 gpui-pre 0.3.12。升级要成套地做，见 AGENTS.md。
+gpui-kit = { version = "=0.10.0" }
+
+# GPU 管线统一用 wgpu + WGSL；和 gpui 在 Linux 上用的 wgpu 同一个大版本，避免编两份。
+wgpu = "30.0.2"
+
+# RenderImage 的帧类型来自 image crate，必须和 gpui-pre 用的是同一个版本。
+image = { version = "0.25.10", default-features = false }
+
+anyhow = "1.0.104"
+async-channel = "2.5.0"
+libc = "0.2.191"
+log = "0.4.35"
+pollster = "0.4.0"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+# 保留行号，方便用 Instruments / perf 看调用栈；不影响优化级别。
+debug = "line-tables-only"

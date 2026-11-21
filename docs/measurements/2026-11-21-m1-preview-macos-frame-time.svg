@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="读回 + 上传 + 显示 合计耗时（ms），每 10 秒窗口">
+<style>
+  .bg{fill:#fcfcfb}.t1{fill:#0b0b0b}.t2{fill:#52514e}.grid{stroke:#e4e3de}.axis{stroke:#9a9993}
+  .s1{stroke:#2a78d6}.s2{stroke:#eb6834}.ref{stroke:#e34948}.f1{fill:#2a78d6}.f2{fill:#eb6834}.fr{fill:#e34948}
+  text{font-family:-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#1a1a19}.t1{fill:#f0efec}.t2{fill:#c3c2b7}.grid{stroke:#34332f}.axis{stroke:#6b6a64}
+    .s1{stroke:#3987e5}.s2{stroke:#d95926}.ref{stroke:#e66767}.f1{fill:#3987e5}.f2{fill:#d95926}.fr{fill:#e66767}
+  }
+</style>
+<rect class="bg" width="720" height="300" rx="8"/>
+<text class="t1" x="64" y="24" font-size="15" font-weight="600">读回 + 上传 + 显示 合计耗时（ms），每 10 秒窗口</text>
+<line class="grid" x1="64" x2="696" y1="256.0" y2="256.0" stroke-width="1"/>
+<text class="t2" x="56" y="260.0" font-size="11" text-anchor="end">0</text>
+<line class="grid" x1="64" x2="696" y1="213.6" y2="213.6" stroke-width="1"/>
+<text class="t2" x="56" y="217.6" font-size="11" text-anchor="end">2</text>
+<line class="grid" x1="64" x2="696" y1="171.2" y2="171.2" stroke-width="1"/>
+<text class="t2" x="56" y="175.2" font-size="11" text-anchor="end">4</text>
+<line class="grid" x1="64" x2="696" y1="128.8" y2="128.8" stroke-width="1"/>
+<text class="t2" x="56" y="132.8" font-size="11" text-anchor="end">6</text>
+<line class="grid" x1="64" x2="696" y1="86.4" y2="86.4" stroke-width="1"/>
+<text class="t2" x="56" y="90.4" font-size="11" text-anchor="end">8</text>
+<line class="grid" x1="64" x2="696" y1="44.0" y2="44.0" stroke-width="1"/>
+<text class="t2" x="56" y="48.0" font-size="11" text-anchor="end">10</text>
+<text class="t2" x="64.0" y="274" font-size="11" text-anchor="middle">0</text>
+<text class="t2" x="127.2" y="274" font-size="11" text-anchor="middle">1</text>
+<text class="t2" x="190.4" y="274" font-size="11" text-anchor="middle">2</text>
+<text class="t2" x="253.6" y="274" font-size="11" text-anchor="middle">3</text>
+<text class="t2" x="316.8" y="274" font-size="11" text-anchor="middle">4</text>
+<text class="t2" x="380.0" y="274" font-size="11" text-anchor="middle">5</text>
+<text class="t2" x="443.2" y="274" font-size="11" text-anchor="middle">6</text>
+<text class="t2" x="506.4" y="274" font-size="11" text-anchor="middle">7</text>
+<text class="t2" x="569.6" y="274" font-size="11" text-anchor="middle">8</text>
+<text class="t2" x="632.8" y="274" font-size="11" text-anchor="middle">9</text>
+<text class="t2" x="696.0" y="274" font-size="11" text-anchor="middle">10</text>
+<line class="axis" x1="64" x2="696" y1="256.0" y2="256.0" stroke-width="1"/>
+<text class="t2" x="380.0" y="292" font-size="11" text-anchor="middle">距开始拖动（分钟）</text>
+<text class="t2" x="14" y="150.0" font-size="11" text-anchor="middle" transform="rotate(-90 14 150.0)">ms</text>
+<line class="ref" x1="64" x2="696" y1="86.4" y2="86.4" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text class="t1" x="692" y="80.4" font-size="11" text-anchor="end">验收线 8 ms</text>
+<polyline class="s2" points="69.3,166.3 79.8,167.7 90.3,167.9 100.9,168.6 111.4,168.3 121.9,168.9 132.5,167.9 143.0,167.4 153.5,166.2 164.1,166.9 174.6,168.4 185.1,168.1 195.7,166.8 206.2,168.2 216.7,166.8 227.3,167.7 237.8,167.8 248.3,168.0 258.9,169.4 269.4,167.5 279.9,168.8 290.5,169.5 301.0,167.1 311.5,168.6 322.1,168.7 332.6,168.2 343.1,167.0 353.7,167.2 364.2,167.4 374.7,166.3 385.3,167.6 395.8,167.7 406.3,167.1 416.9,166.8 427.4,168.8 437.9,167.3 448.5,168.0 459.0,167.1 469.5,166.6 480.1,167.1 490.6,167.0 501.1,167.8 511.7,166.9 522.2,168.4 532.7,167.3 543.3,167.0 553.8,167.1 564.3,167.1 574.9,166.5 585.4,168.0 595.9,168.1 606.5,167.9 617.0,167.3 627.5,166.5 638.1,168.9 648.6,166.5 659.1,167.5 669.7,167.1 680.2,168.1 690.7,167.9" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline class="s1" points="69.3,178.2 79.8,178.1 90.3,178.6 100.9,178.7 111.4,178.2 121.9,177.8 132.5,178.5 143.0,177.6 153.5,178.2 164.1,177.1 174.6,177.7 185.1,178.2 195.7,177.8 206.2,178.0 216.7,177.4 227.3,178.6 237.8,178.6 248.3,177.3 258.9,178.6 269.4,178.0 279.9,177.9 290.5,177.9 301.0,177.8 311.5,177.7 322.1,178.3 332.6,178.3 343.1,178.2 353.7,178.9 364.2,177.3 374.7,177.7 385.3,177.3 395.8,177.0 406.3,177.4 416.9,176.9 427.4,178.2 437.9,177.1 448.5,178.0 459.0,177.7 469.5,177.0 480.1,177.1 490.6,177.3 501.1,177.6 511.7,177.5 522.2,178.4 532.7,177.8 543.3,178.2 553.8,177.9 564.3,177.7 574.9,177.9 585.4,178.5 595.9,178.1 606.5,178.1 617.0,178.6 627.5,178.5 638.1,178.2 648.6,178.2 659.1,178.7 669.7,178.2 680.2,178.4 690.7,178.2" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle class="f2" cx="69.3" cy="166.3" r="2"><title>0–10 s：p95 4.23 ms</title></circle>
+<circle class="f1" cx="69.3" cy="178.2" r="2"><title>0–10 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="79.8" cy="167.7" r="2"><title>10–20 s：p95 4.17 ms</title></circle>
+<circle class="f1" cx="79.8" cy="178.1" r="2"><title>10–20 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="90.3" cy="167.9" r="2"><title>20–30 s：p95 4.16 ms</title></circle>
+<circle class="f1" cx="90.3" cy="178.6" r="2"><title>20–30 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="100.9" cy="168.6" r="2"><title>30–40 s：p95 4.12 ms</title></circle>
+<circle class="f1" cx="100.9" cy="178.7" r="2"><title>30–40 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="111.4" cy="168.3" r="2"><title>40–50 s：p95 4.14 ms</title></circle>
+<circle class="f1" cx="111.4" cy="178.2" r="2"><title>40–50 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="121.9" cy="168.9" r="2"><title>50–60 s：p95 4.11 ms</title></circle>
+<circle class="f1" cx="121.9" cy="177.8" r="2"><title>50–60 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="132.5" cy="167.9" r="2"><title>60–70 s：p95 4.15 ms</title></circle>
+<circle class="f1" cx="132.5" cy="178.5" r="2"><title>60–70 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="143.0" cy="167.4" r="2"><title>70–80 s：p95 4.18 ms</title></circle>
+<circle class="f1" cx="143.0" cy="177.6" r="2"><title>70–80 s：p50 3.70 ms</title></circle>
+<circle class="f2" cx="153.5" cy="166.2" r="2"><title>80–90 s：p95 4.23 ms</title></circle>
+<circle class="f1" cx="153.5" cy="178.2" r="2"><title>80–90 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="164.1" cy="166.9" r="2"><title>90–100 s：p95 4.20 ms</title></circle>
+<circle class="f1" cx="164.1" cy="177.1" r="2"><title>90–100 s：p50 3.72 ms</title></circle>
+<circle class="f2" cx="174.6" cy="168.4" r="2"><title>100–110 s：p95 4.13 ms</title></circle>
+<circle class="f1" cx="174.6" cy="177.7" r="2"><title>100–110 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="185.1" cy="168.1" r="2"><title>110–120 s：p95 4.15 ms</title></circle>
+<circle class="f1" cx="185.1" cy="178.2" r="2"><title>110–120 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="195.7" cy="166.8" r="2"><title>120–130 s：p95 4.21 ms</title></circle>
+<circle class="f1" cx="195.7" cy="177.8" r="2"><title>120–130 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="206.2" cy="168.2" r="2"><title>130–140 s：p95 4.14 ms</title></circle>
+<circle class="f1" cx="206.2" cy="178.0" r="2"><title>130–140 s：p50 3.68 ms</title></circle>
+<circle class="f2" cx="216.7" cy="166.8" r="2"><title>140–150 s：p95 4.21 ms</title></circle>
+<circle class="f1" cx="216.7" cy="177.4" r="2"><title>140–150 s：p50 3.71 ms</title></circle>
+<circle class="f2" cx="227.3" cy="167.7" r="2"><title>150–160 s：p95 4.17 ms</title></circle>
+<circle class="f1" cx="227.3" cy="178.6" r="2"><title>150–160 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="237.8" cy="167.8" r="2"><title>160–170 s：p95 4.16 ms</title></circle>
+<circle class="f1" cx="237.8" cy="178.6" r="2"><title>160–170 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="248.3" cy="168.0" r="2"><title>170–180 s：p95 4.15 ms</title></circle>
+<circle class="f1" cx="248.3" cy="177.3" r="2"><title>170–180 s：p50 3.71 ms</title></circle>
+<circle class="f2" cx="258.9" cy="169.4" r="2"><title>180–190 s：p95 4.08 ms</title></circle>
+<circle class="f1" cx="258.9" cy="178.6" r="2"><title>180–190 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="269.4" cy="167.5" r="2"><title>190–200 s：p95 4.17 ms</title></circle>
+<circle class="f1" cx="269.4" cy="178.0" r="2"><title>190–200 s：p50 3.68 ms</title></circle>
+<circle class="f2" cx="279.9" cy="168.8" r="2"><title>200–210 s：p95 4.11 ms</title></circle>
+<circle class="f1" cx="279.9" cy="177.9" r="2"><title>200–210 s：p50 3.68 ms</title></circle>
+<circle class="f2" cx="290.5" cy="169.5" r="2"><title>210–220 s：p95 4.08 ms</title></circle>
+<circle class="f1" cx="290.5" cy="177.9" r="2"><title>210–220 s：p50 3.68 ms</title></circle>
+<circle class="f2" cx="301.0" cy="167.1" r="2"><title>220–230 s：p95 4.20 ms</title></circle>
+<circle class="f1" cx="301.0" cy="177.8" r="2"><title>220–230 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="311.5" cy="168.6" r="2"><title>230–240 s：p95 4.12 ms</title></circle>
+<circle class="f1" cx="311.5" cy="177.7" r="2"><title>230–240 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="322.1" cy="168.7" r="2"><title>240–250 s：p95 4.12 ms</title></circle>
+<circle class="f1" cx="322.1" cy="178.3" r="2"><title>240–250 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="332.6" cy="168.2" r="2"><title>250–260 s：p95 4.14 ms</title></circle>
+<circle class="f1" cx="332.6" cy="178.3" r="2"><title>250–260 s：p50 3.66 ms</title></circle>
+<circle class="f2" cx="343.1" cy="167.0" r="2"><title>260–270 s：p95 4.20 ms</title></circle>
+<circle class="f1" cx="343.1" cy="178.2" r="2"><title>260–270 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="353.7" cy="167.2" r="2"><title>270–280 s：p95 4.19 ms</title></circle>
+<circle class="f1" cx="353.7" cy="178.9" r="2"><title>270–280 s：p50 3.64 ms</title></circle>
+<circle class="f2" cx="364.2" cy="167.4" r="2"><title>280–290 s：p95 4.18 ms</title></circle>
+<circle class="f1" cx="364.2" cy="177.3" r="2"><title>280–290 s：p50 3.71 ms</title></circle>
+<circle class="f2" cx="374.7" cy="166.3" r="2"><title>290–300 s：p95 4.23 ms</title></circle>
+<circle class="f1" cx="374.7" cy="177.7" r="2"><title>290–300 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="385.3" cy="167.6" r="2"><title>300–310 s：p95 4.17 ms</title></circle>
+<circle class="f1" cx="385.3" cy="177.3" r="2"><title>300–310 s：p50 3.71 ms</title></circle>
+<circle class="f2" cx="395.8" cy="167.7" r="2"><title>310–320 s：p95 4.16 ms</title></circle>
+<circle class="f1" cx="395.8" cy="177.0" r="2"><title>310–320 s：p50 3.73 ms</title></circle>
+<circle class="f2" cx="406.3" cy="167.1" r="2"><title>320–330 s：p95 4.19 ms</title></circle>
+<circle class="f1" cx="406.3" cy="177.4" r="2"><title>320–330 s：p50 3.71 ms</title></circle>
+<circle class="f2" cx="416.9" cy="166.8" r="2"><title>330–340 s：p95 4.21 ms</title></circle>
+<circle class="f1" cx="416.9" cy="176.9" r="2"><title>330–340 s：p50 3.73 ms</title></circle>
+<circle class="f2" cx="427.4" cy="168.8" r="2"><title>340–350 s：p95 4.11 ms</title></circle>
+<circle class="f1" cx="427.4" cy="178.2" r="2"><title>340–350 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="437.9" cy="167.3" r="2"><title>350–360 s：p95 4.18 ms</title></circle>
+<circle class="f1" cx="437.9" cy="177.1" r="2"><title>350–360 s：p50 3.72 ms</title></circle>
+<circle class="f2" cx="448.5" cy="168.0" r="2"><title>360–370 s：p95 4.15 ms</title></circle>
+<circle class="f1" cx="448.5" cy="178.0" r="2"><title>360–370 s：p50 3.68 ms</title></circle>
+<circle class="f2" cx="459.0" cy="167.1" r="2"><title>370–380 s：p95 4.19 ms</title></circle>
+<circle class="f1" cx="459.0" cy="177.7" r="2"><title>370–380 s：p50 3.70 ms</title></circle>
+<circle class="f2" cx="469.5" cy="166.6" r="2"><title>380–390 s：p95 4.22 ms</title></circle>
+<circle class="f1" cx="469.5" cy="177.0" r="2"><title>380–390 s：p50 3.73 ms</title></circle>
+<circle class="f2" cx="480.1" cy="167.1" r="2"><title>390–400 s：p95 4.19 ms</title></circle>
+<circle class="f1" cx="480.1" cy="177.1" r="2"><title>390–400 s：p50 3.72 ms</title></circle>
+<circle class="f2" cx="490.6" cy="167.0" r="2"><title>400–410 s：p95 4.20 ms</title></circle>
+<circle class="f1" cx="490.6" cy="177.3" r="2"><title>400–410 s：p50 3.71 ms</title></circle>
+<circle class="f2" cx="501.1" cy="167.8" r="2"><title>410–420 s：p95 4.16 ms</title></circle>
+<circle class="f1" cx="501.1" cy="177.6" r="2"><title>410–420 s：p50 3.70 ms</title></circle>
+<circle class="f2" cx="511.7" cy="166.9" r="2"><title>420–430 s：p95 4.20 ms</title></circle>
+<circle class="f1" cx="511.7" cy="177.5" r="2"><title>420–430 s：p50 3.70 ms</title></circle>
+<circle class="f2" cx="522.2" cy="168.4" r="2"><title>430–440 s：p95 4.13 ms</title></circle>
+<circle class="f1" cx="522.2" cy="178.4" r="2"><title>430–440 s：p50 3.66 ms</title></circle>
+<circle class="f2" cx="532.7" cy="167.3" r="2"><title>440–450 s：p95 4.18 ms</title></circle>
+<circle class="f1" cx="532.7" cy="177.8" r="2"><title>440–450 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="543.3" cy="167.0" r="2"><title>450–460 s：p95 4.20 ms</title></circle>
+<circle class="f1" cx="543.3" cy="178.2" r="2"><title>450–460 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="553.8" cy="167.1" r="2"><title>460–470 s：p95 4.19 ms</title></circle>
+<circle class="f1" cx="553.8" cy="177.9" r="2"><title>460–470 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="564.3" cy="167.1" r="2"><title>470–480 s：p95 4.19 ms</title></circle>
+<circle class="f1" cx="564.3" cy="177.7" r="2"><title>470–480 s：p50 3.69 ms</title></circle>
+<circle class="f2" cx="574.9" cy="166.5" r="2"><title>480–490 s：p95 4.22 ms</title></circle>
+<circle class="f1" cx="574.9" cy="177.9" r="2"><title>480–490 s：p50 3.68 ms</title></circle>
+<circle class="f2" cx="585.4" cy="168.0" r="2"><title>490–500 s：p95 4.15 ms</title></circle>
+<circle class="f1" cx="585.4" cy="178.5" r="2"><title>490–500 s：p50 3.66 ms</title></circle>
+<circle class="f2" cx="595.9" cy="168.1" r="2"><title>500–510 s：p95 4.15 ms</title></circle>
+<circle class="f1" cx="595.9" cy="178.1" r="2"><title>500–510 s：p50 3.68 ms</title></circle>
+<circle class="f2" cx="606.5" cy="167.9" r="2"><title>510–520 s：p95 4.16 ms</title></circle>
+<circle class="f1" cx="606.5" cy="178.1" r="2"><title>510–520 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="617.0" cy="167.3" r="2"><title>520–530 s：p95 4.19 ms</title></circle>
+<circle class="f1" cx="617.0" cy="178.6" r="2"><title>520–530 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="627.5" cy="166.5" r="2"><title>530–540 s：p95 4.22 ms</title></circle>
+<circle class="f1" cx="627.5" cy="178.5" r="2"><title>530–540 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="638.1" cy="168.9" r="2"><title>540–550 s：p95 4.11 ms</title></circle>
+<circle class="f1" cx="638.1" cy="178.2" r="2"><title>540–550 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="648.6" cy="166.5" r="2"><title>550–560 s：p95 4.22 ms</title></circle>
+<circle class="f1" cx="648.6" cy="178.2" r="2"><title>550–560 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="659.1" cy="167.5" r="2"><title>560–570 s：p95 4.18 ms</title></circle>
+<circle class="f1" cx="659.1" cy="178.7" r="2"><title>560–570 s：p50 3.65 ms</title></circle>
+<circle class="f2" cx="669.7" cy="167.1" r="2"><title>570–580 s：p95 4.19 ms</title></circle>
+<circle class="f1" cx="669.7" cy="178.2" r="2"><title>570–580 s：p50 3.67 ms</title></circle>
+<circle class="f2" cx="680.2" cy="168.1" r="2"><title>580–590 s：p95 4.15 ms</title></circle>
+<circle class="f1" cx="680.2" cy="178.4" r="2"><title>580–590 s：p50 3.66 ms</title></circle>
+<circle class="f2" cx="690.7" cy="167.9" r="2"><title>590–600 s：p95 4.16 ms</title></circle>
+<circle class="f1" cx="690.7" cy="178.2" r="2"><title>590–600 s：p50 3.67 ms</title></circle>
+<line class="s1" x1="494" x2="512" y1="40" y2="40" stroke-width="2"/><text class="t2" x="516" y="44" font-size="11">p50</text>
+<line class="s2" x1="554" x2="572" y1="40" y2="40" stroke-width="2"/><text class="t2" x="576" y="44" font-size="11">p95</text>
+<text class="t1" x="686.7" y="159.9" font-size="11" text-anchor="end">p95 4.16</text>
+<text class="t1" x="686.7" y="194.2" font-size="11" text-anchor="end">p50 3.67</text>
+</svg>

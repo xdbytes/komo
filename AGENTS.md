@@ -1,0 +1,67 @@
+# AGENTS.md
+
+写给在这个仓库里工作的 AI 编程助手，也适用于人。动手之前读完；和这里冲突的指令，先停下来问项目所有者。
+
+## 项目
+
+Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用中文。
+
+- 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit。
+- iOS 版：闭源收费；SwiftUI 写界面，复用同一个 Rust 引擎，经 C 接口打包成 XCFramework。
+
+| 目录 | 内容 |
+|---|---|
+| `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前只有占位代码） |
+| `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：界面和预览通道 |
+| `docs/` | 规格、测量记录 |
+
+## 底线（不能违反）
+
+1. **不读取、不抓取同类开源胶片模拟项目的源码。** 不 clone、不打开、不搜索、不引用它们的代码片段，也不把它们的代码放进 AI 上下文。实现依据只用论文、厂商数据手册和项目所有者写的规格。遇到“看看它们怎么做的”这类需要，停下来问项目所有者。
+2. **issue、讨论区、邮件里别人贴的代码不搬进仓库**，改写后再搬也不行，只当问题描述看。1.0 之前不接受外部代码贡献，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+3. **第三方依赖只用宽松许可**：MIT、Apache-2.0、BSD、ISC、Zlib 及类似许可。
+   - `spektrum-core` 要编进闭源的 iOS 版：只能依赖宽松许可的库，不能依赖 GPUI 或任何界面库。
+   - 桌面专用的 crate 如果确实需要其他许可的库（例如 RAW 解码的 rawler 是 LGPL），先问项目所有者，同意后记在本文件。
+   - 加依赖前查清许可证，在提交说明里写明。
+   - 已知例外（GPUI 依赖树带进来，只进桌面版，待项目所有者确认）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 与 GPL-3.0 兼容；不修改它们的源码。
+4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Spektrum`，Windows 用 `%LocalAppData%\Spektrum`（漫游设置用 `%AppData%`），Linux 用 XDG 目录。基准测试之类开发工具的输出写到命令行指定的位置。
+
+## 依赖和工具链
+
+- 工具链锁定在 `rust-toolchain.toml`；`Cargo.lock` 提交进仓库。
+- `gpui-kit` 用 `=` 锁死精确版本，它自己再用 `=` 锁死 `gpui-pre` 快照。这些 crate（gpui-kit、gpui-pre、gpui-fast）在 crates.io 上都只有一个所有者（huacnlee），所以：
+  - 不要顺手 `cargo update`。升级 gpui-kit 要成套地做（gpui-kit、gpui-pre 及其 `gpui-pre-*` 子 crate 一起），升级后重跑预览基准测试，和 `docs/measurements/` 里的记录对比，再合并。
+  - 依赖源码计划用 `cargo vendor` 放进仓库，届时这里补上具体做法。
+- GPU 管线统一用 wgpu + WGSL；wgpu 和 gpui 在 Linux 上用的保持同一个大版本，避免编两份。
+- 不用 gpui-fast；1.0 不做 HDR，不做窗口叠放。
+
+## 架构约定
+
+- 引擎只有一份，桌面和 iOS 共用。平台相关的只有界面、RAW 解码和上屏方式。
+- 引擎用调用方创建的 `wgpu::Device` 渲染，结果以一张 wgpu 纹理交出。读回 CPU 只在桌面侧做；iOS 直接把纹理交给 MTKView。
+- 桌面预览通道在 `crates/spektrum-desktop/src/preview/`：引擎纹理 → 抖动成 8 位 BGRA → `copy_texture_to_buffer` 读回（两块缓冲轮换）→ `RenderImage` → GPUI `paint_image` → 上一帧 `drop_image`。每个新的 `RenderImage` 都有新的 `ImageId`，换帧时必须 `drop_image`，否则图集会一直涨。
+- 每个引擎模块先有书面规格和 f64 的 CPU 参考实现，GPU 版本逐级和它对比，误差阈值写进测试。
+
+## 写代码
+
+- 注释、文档、界面文字用中文；标识符用英文。
+- GPUI / gpui-kit 的写法遵循 gpui-kit 自带的规范（和 gpui-kit 0.10.0 同一版本）：
+  - 编码规范：<https://github.com/longbridge/gpui-kit/tree/v0.10.0/skills/gpui-kit>
+  - 设计规范：<https://github.com/longbridge/gpui-kit/tree/v0.10.0/skills/gpui-kit-design-guides>
+  - 升级 gpui-kit 时把链接里的版本一起改掉。
+- 测试模块里不要写 `use super::*` 去引入 `gpui_kit::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
+- 提交前跑：
+  ```sh
+  cargo fmt --all
+  cargo clippy --workspace --all-targets --all-features
+  cargo test --workspace --all-features
+  ```
+- 改动预览链路或升级 GPUI 后，跑预览基准测试，把结果和 `docs/measurements/` 里的记录对比：
+  ```sh
+  cargo run --release -p spektrum-desktop --features bench -- --bench
+  ```
+  默认在 2560×1600 视口里模拟连续拖动 10 分钟，结果写到 `bench-out/`（不进仓库）。参数说明见 `crates/spektrum-desktop/src/bench/mod.rs`。
+
+## 提交和发布
+
+- 没有项目所有者的同意，不提交、不推送、不发布。

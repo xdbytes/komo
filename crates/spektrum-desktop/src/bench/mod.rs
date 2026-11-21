@@ -1,0 +1,474 @@
+//! 预览链路基准测试（M1 第一项验收）。
+//!
+//! ```text
+//! cargo run --release --features bench -- --bench \
+//!     [--duration 600] [--warmup 5] [--viewport 2560x1600] [--sweep 4] \
+//!     [--memory-interval 10] [--out bench-out/<时间>]
+//! ```
+//!
+//! 做法：
+//! - 预览区固定为 `--viewport` 物理像素（默认 2560×1600，约 400 万像素），关掉 GPUI 的主动降帧。
+//! - 用 `Window::dispatch_event` 合成鼠标按下、每帧一次的移动和松开，走 gpui-kit 滑块自己的
+//!   拖拽代码；每次移动都改变参数，渲染线程每次都出一张全新的图。
+//! - 逐帧记录：渲染线程的读回时间点、`paint_image`（上传）和 `drop_image`（释放）的耗时、
+//!   GPUI 自带 profiler 记下的 draw / present 起止时间。
+//! - 另起线程每 `--memory-interval` 秒记一次进程的 phys_footprint。
+//! - 记录用的内存全部预先分配并写过一遍；GPUI profiler 的环形缓冲每秒取走并清空一次，
+//!   保证测量本身不会让内存曲线上涨。
+//! - 结束后在 `--out` 目录写出 frames.csv、memory.csv、summary.json、summary.md，然后退出。
+
+mod memory;
+mod record;
+mod report;
+mod sysinfo;
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context as _, Result, bail};
+use gpui_kit::*;
+
+use crate::app::{MainView, TOOLBAR_HEIGHT, slider_scalar};
+use memory::MemorySampler;
+use record::Recorder;
+
+/// 基准测试参数。
+#[derive(Clone, Debug)]
+pub struct BenchConfig {
+    /// 连续拖动的时长。
+    pub duration: Duration,
+    /// 拖动开始前的预热时长（不计入耗时统计）。
+    pub warmup: Duration,
+    /// 预览区的物理像素尺寸。
+    pub viewport: (u32, u32),
+    /// 滑块来回一趟的周期。
+    pub sweep_period: Duration,
+    /// 内存采样间隔。
+    pub memory_interval: Duration,
+    /// 结果目录。
+    pub out_dir: PathBuf,
+}
+
+impl BenchConfig {
+    /// 命令行里有 `--bench` 时返回配置，否则返回 `None`。
+    pub fn from_args(args: &[String]) -> Result<Option<Self>> {
+        if !args.iter().any(|arg| arg == "--bench") {
+            return Ok(None);
+        }
+        let mut config = Self {
+            duration: Duration::from_secs(600),
+            warmup: Duration::from_secs(5),
+            viewport: (2560, 1600),
+            sweep_period: Duration::from_secs(4),
+            memory_interval: Duration::from_secs(10),
+            out_dir: PathBuf::from("bench-out").join(sysinfo::utc_timestamp()),
+        };
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            let mut value = || args.next().with_context(|| format!("{arg} 后面缺少参数值"));
+            match arg.as_str() {
+                "--bench" => {}
+                "--duration" => config.duration = parse_seconds(value()?)?,
+                "--warmup" => config.warmup = parse_seconds(value()?)?,
+                "--sweep" => config.sweep_period = parse_seconds(value()?)?,
+                "--memory-interval" => config.memory_interval = parse_seconds(value()?)?,
+                "--viewport" => config.viewport = parse_viewport(value()?)?,
+                "--out" => config.out_dir = PathBuf::from(value()?),
+                other => bail!("不认识的参数: {other}"),
+            }
+        }
+        Ok(Some(config))
+    }
+}
+
+fn parse_seconds(text: &str) -> Result<Duration> {
+    let seconds: f64 = text.parse().with_context(|| format!("不是秒数: {text}"))?;
+    if !(seconds > 0.0 && seconds.is_finite()) {
+        bail!("秒数必须为正: {text}");
+    }
+    Ok(Duration::from_secs_f64(seconds))
+}
+
+fn parse_viewport(text: &str) -> Result<(u32, u32)> {
+    let (width, height) = text
+        .split_once(['x', 'X', '×'])
+        .with_context(|| format!("视口格式应为 宽x高: {text}"))?;
+    Ok((width.trim().parse()?, height.trim().parse()?))
+}
+
+/// 启动基准测试。在主窗口打开之后调用。
+pub fn start(
+    config: BenchConfig,
+    gpu: String,
+    window: AnyWindowHandle,
+    view: Entity<MainView>,
+    cx: &mut App,
+) {
+    println!(
+        "基准测试：视口 {}×{}，预热 {:.0} s，连续拖动 {:.0} s，结果写到 {}",
+        config.viewport.0,
+        config.viewport.1,
+        config.warmup.as_secs_f64(),
+        config.duration.as_secs_f64(),
+        config.out_dir.display()
+    );
+    println!("测试期间请不要把鼠标移进 Spektrum 窗口，也不要让电脑睡眠。");
+
+    let started = Instant::now();
+    // 按 150 帧/秒留余量；到上限后不再记录逐帧数据（会在报告里注明），也不再分配内存。
+    let capacity = ((config.warmup + config.duration).as_secs_f64() * 150.0) as usize + 30 * 150;
+    let recorder = Rc::new(RefCell::new(Recorder::with_capacity(started, capacity)));
+
+    let preview = view.read(cx).preview().clone();
+    let observer_recorder = recorder.clone();
+    preview.update(cx, |pane, _| {
+        pane.set_observer(Some(Box::new(move |frame| {
+            observer_recorder.borrow_mut().push_painted(frame);
+        })));
+    });
+
+    set_trace_enabled(true);
+    let bench = Rc::new(RefCell::new(Bench {
+        config,
+        gpu,
+        view,
+        recorder,
+        started,
+        phase: Phase::Setup,
+        collector: FrameTimingCollector::new(),
+        last_collect: started,
+        memory: None,
+        startup_footprint: memory::phys_footprint(),
+        drag: DragState::default(),
+        environment_start: None,
+        resized: false,
+    }));
+
+    let scheduled = window.update(cx, |_, window, _| schedule(bench, window));
+    if let Err(error) = scheduled {
+        log::error!("基准测试无法启动: {error:#}");
+        cx.quit();
+    }
+}
+
+fn schedule(bench: Rc<RefCell<Bench>>, window: &mut Window) {
+    window.on_next_frame(move |window, cx| {
+        let keep_going = bench.borrow_mut().tick(window, cx);
+        if keep_going {
+            schedule(bench, window);
+        }
+    });
+}
+
+enum Phase {
+    Setup,
+    Dragging { since: Instant },
+    Cooldown { since: Instant },
+}
+
+#[derive(Default)]
+struct DragState {
+    pressed: bool,
+    position: Point<Pixels>,
+    last_value: Option<f32>,
+    frames_without_change: u32,
+    restarts: u32,
+    moves: u64,
+    started_at: Option<Instant>,
+    ended_at: Option<Instant>,
+}
+
+/// 测试开始和结束时的环境，写进报告。
+#[derive(Clone, Debug)]
+pub struct Environment {
+    pub scale_factor: f32,
+    pub refresh_interval: Option<Duration>,
+    pub thermal_state: String,
+    pub power_mode: String,
+    pub window_active: bool,
+}
+
+struct Bench {
+    config: BenchConfig,
+    gpu: String,
+    view: Entity<MainView>,
+    recorder: Rc<RefCell<Recorder>>,
+    started: Instant,
+    phase: Phase,
+    collector: FrameTimingCollector,
+    last_collect: Instant,
+    memory: Option<MemorySampler>,
+    startup_footprint: Option<u64>,
+    drag: DragState,
+    environment_start: Option<Environment>,
+    resized: bool,
+}
+
+impl Bench {
+    /// 每帧开始时调用一次；返回 false 表示测试结束。
+    fn tick(&mut self, window: &mut Window, cx: &mut App) -> bool {
+        let now = Instant::now();
+        if now.duration_since(self.last_collect) >= Duration::from_secs(1) {
+            self.collect_frame_events(now);
+        }
+
+        match self.phase {
+            Phase::Setup => self.setup(now, window, cx),
+            Phase::Dragging { since } => {
+                if now.duration_since(since) >= self.config.duration {
+                    self.release(window, cx);
+                    self.drag.ended_at = Some(now);
+                    self.phase = Phase::Cooldown { since: now };
+                } else {
+                    self.drag_step(now.duration_since(since), window, cx);
+                }
+                true
+            }
+            Phase::Cooldown { since } => {
+                // 等最后几帧走完整条链路。
+                if now.duration_since(since) < Duration::from_millis(1500) {
+                    return true;
+                }
+                self.finish(window, cx);
+                false
+            }
+        }
+    }
+
+    fn setup(&mut self, now: Instant, window: &mut Window, cx: &mut App) -> bool {
+        let scale = window.scale_factor();
+        if !self.resized {
+            // 窗口按 2 倍屏估算的尺寸打开；按实际缩放比例校正，保证预览区完整可见。
+            self.resized = true;
+            let needed = size(
+                px(self.config.viewport.0 as f32 / scale),
+                px(self.config.viewport.1 as f32 / scale + TOOLBAR_HEIGHT),
+            );
+            let current = window.viewport_size();
+            if current.width < needed.width || current.height < needed.height {
+                window.resize(needed);
+            }
+        }
+
+        let (viewport, displayed) = {
+            let view = self.view.read(cx);
+            let pane = view.preview().read(cx);
+            (pane.viewport(), pane.has_displayed_frame())
+        };
+        let slider = self.view.read(cx).slider_bounds();
+        let waited = now.duration_since(self.started);
+
+        let ready = viewport == Some(self.config.viewport) && displayed && slider.is_some();
+        if !ready || waited < self.config.warmup {
+            if waited > self.config.warmup + Duration::from_secs(20) {
+                log::error!(
+                    "基准测试没能就绪：视口 {viewport:?}（要求 {:?}），已显示首帧 {displayed}，滑块位置 {slider:?}",
+                    self.config.viewport
+                );
+                cx.quit();
+                return false;
+            }
+            return true;
+        }
+
+        self.environment_start = Some(environment(window, cx));
+        self.memory = Some(MemorySampler::start(
+            self.config.memory_interval,
+            self.config.duration,
+        ));
+        self.recorder.borrow_mut().mark_drag_start(now);
+        self.drag.started_at = Some(now);
+        self.phase = Phase::Dragging { since: now };
+        self.drag_step(Duration::ZERO, window, cx);
+        true
+    }
+
+    /// 把鼠标移到这一帧该在的位置；滑块值连续几帧不动就重新按下（拖拽被打断时自愈）。
+    fn drag_step(&mut self, elapsed: Duration, window: &mut Window, cx: &mut App) {
+        let Some(bar) = self.view.read(cx).slider_bounds() else {
+            return;
+        };
+        let fraction = sweep_fraction(elapsed, self.config.sweep_period);
+        let position = point(
+            bar.origin.x + bar.size.width * fraction,
+            bar.origin.y + bar.size.height * 0.5,
+        );
+
+        if self.drag.pressed {
+            self.drag.position = position;
+            self.drag.moves += 1;
+            window.dispatch_event(
+                PlatformInput::MouseMove(MouseMoveEvent {
+                    position,
+                    pressed_button: Some(MouseButton::Left),
+                    modifiers: Modifiers::default(),
+                }),
+                cx,
+            );
+        } else {
+            self.press(position, window, cx);
+        }
+
+        let value = slider_scalar(self.view.read(cx).slider().read(cx).value());
+        if self.drag.last_value == Some(value) {
+            self.drag.frames_without_change += 1;
+        } else {
+            self.drag.frames_without_change = 0;
+        }
+        self.drag.last_value = Some(value);
+        if self.drag.frames_without_change >= 10 {
+            log::warn!("滑块连续 10 帧没动，重新按下");
+            self.release(window, cx);
+            self.drag.restarts += 1;
+            self.drag.frames_without_change = 0;
+        }
+    }
+
+    fn press(&mut self, position: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        self.drag.pressed = true;
+        self.drag.position = position;
+        log::debug!(
+            "按下 {position:?}，滑块区域 {:?}，滑块值 {:?}",
+            self.view.read(cx).slider_bounds(),
+            self.view.read(cx).slider().read(cx).value()
+        );
+        let result = window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+        log::debug!(
+            "按下后：propagate={} default_prevented={}，滑块值 {:?}",
+            result.propagate,
+            result.default_prevented,
+            self.view.read(cx).slider().read(cx).value()
+        );
+    }
+
+    fn release(&mut self, window: &mut Window, cx: &mut App) {
+        if !self.drag.pressed {
+            return;
+        }
+        self.drag.pressed = false;
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position: self.drag.position,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+            }),
+            cx,
+        );
+    }
+
+    /// 取走 GPUI profiler 记下的帧事件，并清空它的缓冲（否则缓冲会在测试期间增长到 16 MB）。
+    fn collect_frame_events(&mut self, now: Instant) {
+        self.last_collect = now;
+        let events = self.collector.collect_unseen();
+        set_trace_enabled(false);
+        set_trace_enabled(true);
+        self.collector = FrameTimingCollector::new();
+
+        let mut recorder = self.recorder.borrow_mut();
+        for event in events {
+            match event {
+                FrameEvent::Draw(timing) => recorder.push_draw(&timing),
+                FrameEvent::Present(timing) => recorder.push_present(&timing),
+            }
+        }
+    }
+
+    fn finish(&mut self, window: &mut Window, cx: &mut App) {
+        self.collect_frame_events(Instant::now());
+        set_trace_enabled(false);
+        let memory = self
+            .memory
+            .take()
+            .map(MemorySampler::stop)
+            .unwrap_or_default();
+        let environment_end = environment(window, cx);
+        let (rendered, superseded) = {
+            let pane = self.view.read(cx).preview().read(cx);
+            (pane.rendered_frames(), pane.superseded_frames())
+        };
+
+        let input = report::ReportInput {
+            config: &self.config,
+            gpu: &self.gpu,
+            machine: sysinfo::machine(),
+            environment_start: self.environment_start.clone(),
+            environment_end,
+            recorder: &self.recorder.borrow(),
+            memory: &memory,
+            startup_footprint: self.startup_footprint,
+            rendered_frames: rendered,
+            superseded_frames: superseded,
+            drag_moves: self.drag.moves,
+            drag_restarts: self.drag.restarts,
+            drag_seconds: match (self.drag.started_at, self.drag.ended_at) {
+                (Some(start), Some(end)) => end.duration_since(start).as_secs_f64(),
+                _ => 0.0,
+            },
+        };
+        match report::write(&input) {
+            Ok(summary) => println!("{summary}"),
+            Err(error) => log::error!("写测量结果失败: {error:#}"),
+        }
+        cx.quit();
+    }
+}
+
+/// 三角波：在滑块的 3%–97% 之间来回，周期为 `period`。
+fn sweep_fraction(elapsed: Duration, period: Duration) -> f32 {
+    let phase = (elapsed.as_secs_f64() / period.as_secs_f64()).fract();
+    let triangle = if phase < 0.5 {
+        phase * 2.0
+    } else {
+        2.0 - phase * 2.0
+    };
+    (0.03 + 0.94 * triangle) as f32
+}
+
+fn environment(window: &Window, cx: &App) -> Environment {
+    Environment {
+        scale_factor: window.scale_factor(),
+        refresh_interval: window.refresh_interval(cx),
+        thermal_state: format!("{:?}", cx.thermal_state()),
+        power_mode: format!("{:?}", cx.power_mode()),
+        window_active: window.is_window_active(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // 不能 `use super::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
+    use super::{BenchConfig, sweep_fraction};
+    use std::time::Duration;
+
+    #[test]
+    fn sweep_goes_back_and_forth() {
+        let period = Duration::from_secs(4);
+        assert!((sweep_fraction(Duration::ZERO, period) - 0.03).abs() < 1e-6);
+        assert!((sweep_fraction(Duration::from_secs(2), period) - 0.97).abs() < 1e-6);
+        assert!((sweep_fraction(Duration::from_secs(4), period) - 0.03).abs() < 1e-6);
+    }
+
+    #[test]
+    fn parses_arguments() {
+        let args: Vec<String> = ["--bench", "--duration", "30", "--viewport", "1920x1080"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let config = BenchConfig::from_args(&args).unwrap().unwrap();
+        assert_eq!(config.duration, Duration::from_secs(30));
+        assert_eq!(config.viewport, (1920, 1080));
+        assert!(BenchConfig::from_args(&[]).unwrap().is_none());
+    }
+}

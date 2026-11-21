@@ -1,0 +1,16 @@
+[package]
+name = "spektrum-core"
+description = "Spektrum 的胶片引擎（目前只是占位）。桌面版和 iOS 版共用。"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# 这个 crate 将来要编进闭源的 iOS 版：
+# - 不能依赖 GPUI 或任何界面库；
+# - 第三方依赖只能是 MIT、Apache-2.0、BSD、ISC、Zlib 这类宽松许可。
+[dependencies]
+
+[lints]
+workspace = true

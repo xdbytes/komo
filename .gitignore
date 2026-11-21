@@ -1,0 +1,4 @@
+/target/
+.DS_Store
+# 基准测试的原始数据默认写在这里，不进仓库（汇总报告放 docs/）。
+/bench-out/
