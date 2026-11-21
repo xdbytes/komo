@@ -14,6 +14,8 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前只有占位代码） |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：界面和预览通道 |
 | `docs/` | 规格、测量记录 |
+| `vendor/` | GPUI 系依赖的原样源码（不要手改） |
+| `.claude/skills/` | gpui-kit 自带的编码规范和设计规范（不要手改） |
 
 ## 底线（不能违反）
 
@@ -23,15 +25,15 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
    - `spektrum-core` 要编进闭源的 iOS 版：只能依赖宽松许可的库，不能依赖 GPUI 或任何界面库。
    - 桌面专用的 crate 如果确实需要其他许可的库（例如 RAW 解码的 rawler 是 LGPL），先问项目所有者，同意后记在本文件。
    - 加依赖前查清许可证，在提交说明里写明。
-   - 已知例外（GPUI 依赖树带进来，只进桌面版，待项目所有者确认）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 与 GPL-3.0 兼容；不修改它们的源码。
+   - 已接受的例外（选了 GPUI 就自带，只进桌面版，2026-11-21 记录）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容；不修改它们的源码。新增其他非宽松许可的依赖仍要先问。
 4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Spektrum`，Windows 用 `%LocalAppData%\Spektrum`（漫游设置用 `%AppData%`），Linux 用 XDG 目录。基准测试之类开发工具的输出写到命令行指定的位置。
 
 ## 依赖和工具链
 
 - 工具链锁定在 `rust-toolchain.toml`；`Cargo.lock` 提交进仓库。
 - `gpui-kit` 用 `=` 锁死精确版本，它自己再用 `=` 锁死 `gpui-pre` 快照。这些 crate（gpui-kit、gpui-pre、gpui-fast）在 crates.io 上都只有一个所有者（huacnlee），所以：
-  - 不要顺手 `cargo update`。升级 gpui-kit 要成套地做（gpui-kit、gpui-pre 及其 `gpui-pre-*` 子 crate 一起），升级后重跑预览基准测试，和 `docs/measurements/` 里的记录对比，再合并。
-  - 依赖源码计划用 `cargo vendor` 放进仓库，届时这里补上具体做法。
+  - 这批 crate（28 个）的源码原样放在 `vendor/`，经根目录 `Cargo.toml` 的 `[patch.crates-io]` 使用，构建不再从 crates.io 下载它们。**不要手改 `vendor/` 里的文件。** 来源、校验和、升级步骤见 [vendor/README.md](vendor/README.md)。其余依赖来自 crates.io，由 `Cargo.lock` 的校验和锁定。
+  - 不要顺手 `cargo update`。升级 gpui-kit 要成套地做（gpui-kit、gpui-pre 及其 `gpui-pre-*` 子 crate 一起，连同 `vendor/` 和 `.claude/skills/`），升级后重跑预览基准测试，和 `docs/measurements/` 里的记录对比，再合并。
 - GPU 管线统一用 wgpu + WGSL；wgpu 和 gpui 在 Linux 上用的保持同一个大版本，避免编两份。
 - 不用 gpui-fast；1.0 不做 HDR，不做窗口叠放。
 
@@ -45,10 +47,10 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 ## 写代码
 
 - 注释、文档、界面文字用中文；标识符用英文。
-- GPUI / gpui-kit 的写法遵循 gpui-kit 自带的规范（和 gpui-kit 0.10.0 同一版本）：
-  - 编码规范：<https://github.com/longbridge/gpui-kit/tree/v0.10.0/skills/gpui-kit>
-  - 设计规范：<https://github.com/longbridge/gpui-kit/tree/v0.10.0/skills/gpui-kit-design-guides>
-  - 升级 gpui-kit 时把链接里的版本一起改掉。
+- GPUI / gpui-kit 的写法遵循 gpui-kit 自带的规范，已原样放在仓库里（v0.10.0，和 `vendor/` 同一版本）：
+  - 编码规范：`.claude/skills/gpui-kit/`
+  - 设计规范：`.claude/skills/gpui-kit-design-guides/`
+  - Claude Code 会自动加载；其他 AI 助手直接读这两个目录。规范里提到的 gpui-kit.com 在线文档可能比 0.10.0 新，API 以 `vendor/` 里的源码为准。规范和本文件冲突时以本文件为准。
 - 测试模块里不要写 `use super::*` 去引入 `gpui_kit::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
 - 提交前跑：
   ```sh
