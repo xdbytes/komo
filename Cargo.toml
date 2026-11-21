@@ -25,6 +25,9 @@ wgpu = "30.0.2"
 # RenderImage 的帧类型来自 image crate，必须和 gpui-pre 用的是同一个版本。
 image = { version = "0.25.10", default-features = false }
 
+# 只用于测试：金样图的读写。
+png = "0.18.1"
+
 anyhow = "1.0.104"
 async-channel = "2.5.0"
 libc = "0.2.191"

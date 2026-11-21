@@ -1,0 +1,106 @@
+# 三平台 CI：格式、许可证、clippy、测试（含 GPU 逐级对比和金样图）、桌面构建。
+#
+# GPU 测试用每个平台上不需要显卡的适配器，做法和 wgpu 自己的 CI 一样：
+# - Linux：Mesa 的 lavapipe（Vulkan 软件实现，apt 包 mesa-vulkan-drivers）；
+# - Windows：WARP（Windows 自带的 Direct3D 12 软件实现）；
+# - macOS：GitHub Apple Silicon 机器的 Metal（虚拟化 GPU）。
+# SPEKTRUM_REQUIRE_GPU=1 让“找不到适配器”算失败，而不是跳过 GPU 测试。
+#
+# 第三方 Action 都钉在提交 SHA 上，后面注释写对应的标签；升级时一起改。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # CI 不需要调试信息：省磁盘和缓存体积。
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  RUST_BACKTRACE: "1"
+  SPEKTRUM_REQUIRE_GPU: "1"
+
+jobs:
+  fmt:
+    name: 格式
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # rustup 按 rust-toolchain.toml 安装锁定的工具链。
+      - run: rustup toolchain install
+      - run: cargo fmt --all --check
+
+  licenses:
+    name: 许可证和来源
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # 和本地用同一个版本；装过就跳过（~/.cargo/bin 在缓存里）。
+      - run: cargo install --locked cargo-deny@0.22.0
+      - name: 整个工作区（允许 AGENTS.md 里的 3 个 MPL-2.0 例外）
+        run: cargo deny check licenses bans sources
+      - name: 引擎 spektrum-core（只许宽松许可，不许界面库）
+        run: cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources
+
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux（lavapipe）
+            os: ubuntu-24.04
+            wgpu_backend: vulkan
+          - name: Windows（WARP）
+            os: windows-2025
+            wgpu_backend: dx12
+          - name: macOS（Metal）
+            os: macos-15
+            wgpu_backend: metal
+    env:
+      # 只用这个后端挑适配器；没有显卡的机器上它就是上面说的软件实现。
+      WGPU_BACKEND: ${{ matrix.wgpu_backend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # GPUI 在 Linux 上链接期要 xkbcommon（含 x11）、fontconfig、freetype；
+      # wayland 走 dlopen，构建时不需要。mesa-vulkan-drivers + libvulkan1 是测试用的 lavapipe。
+      - name: 安装 Linux 系统库
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev \
+            mesa-vulkan-drivers libvulkan1
+
+      - run: rustup toolchain install
+      - run: rustc --version --verbose
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # -D warnings 只作用于工作区里的 crate；vendor/ 里 gpui-pre 的那条弃用警告会显示但不算失败。
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      # --nocapture：把每级的实测误差和阈值打进日志，方便看余量。
+      - name: 测试
+        run: cargo test --workspace --all-features --locked -- --nocapture
+
+      - name: 桌面构建
+        run: cargo build -p spektrum-desktop --locked

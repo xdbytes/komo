@@ -1,0 +1,4 @@
+[alias]
+# 重新生成金样图：用 f64 参考实现重写 crates/spektrum-core/testdata/golden/ 里的 PNG。
+# 只在有意改变某个模块的输出时运行；提交前对照规格和差异看一遍新图。
+update-golden = "test -p spektrum-core --lib -- --ignored update_golden"

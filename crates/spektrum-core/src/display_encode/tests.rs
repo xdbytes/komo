@@ -1,0 +1,473 @@
+//! 显示编码的验证：GPU 版本和 f64 参考逐级对比，再和金样图比。
+//!
+//! 阈值和规格（`docs/specs/display-encode.md`）第 5 节一致，改阈值要同时改规格并写明理由。
+//! 每个测试都把实测值和阈值打印出来（`cargo test -- --nocapture` 可见），方便看余量。
+
+use super::gpu::{SHADER_SOURCE, WORKGROUP_SIZE};
+use super::{ChannelOrder, DisplayEncoder, reference};
+use crate::testing::golden::{self, Rgb8Image, Tolerance};
+use crate::testing::gpu::{self as test_gpu, TestGpu, f16_bytes, f16_to_f64, f32_bytes};
+
+// ---------------------------------------------------------------------------
+// 阈值（规格第 5 节）
+// ---------------------------------------------------------------------------
+
+/// 第 2 级：编码值 V 的 GPU f32 结果和 f64 参考的最大绝对误差，2⁻¹⁸ ≈ 3.8e-6。
+/// 实测（2026-11-21）Metal 2.2e-7、lavapipe 2.4e-7，余量约 16 倍。
+const MAX_ENCODED_ERROR: f64 = 1.0 / 262_144.0;
+
+/// 第 4 级：码值不一致只允许出现在舍入边界附近——参考的 t 离最近的整数不超过这个距离。
+/// 由第 2 级的误差放大 255 倍，加上 GPU 用 f32 算 t 本身的舍入（t < 257，三次运算各差半个 ulp 以内）。
+const BOUNDARY_MARGIN: f64 = 255.0 * MAX_ENCODED_ERROR + 1.0 / 16_384.0;
+
+/// 第 4 级：码值不一致的通道采样占比上限（防止“都在边界附近但多得离谱”）。
+const MAX_CODE_MISMATCH_FRACTION: f64 = 1e-3;
+
+/// 金样图容差：每个通道最多差 1，不一致的采样不超过 0.1%。
+/// CPU 参考在不同平台的 libm 上 powf 可能差 1 ulp，所以 CPU 和金样图比也用同一个容差。
+const GOLDEN_TOLERANCE: Tolerance = Tolerance {
+    max_abs_diff: 1,
+    max_mismatch_fraction: 1e-3,
+};
+
+const GOLDEN_NAME: &str = "display_encode";
+
+// ---------------------------------------------------------------------------
+// 测试输入
+// ---------------------------------------------------------------------------
+
+/// 一幅测试输入：上传给 GPU 的字节，以及参考实现看到的同一组值（f64，精确）。
+struct LinearImage {
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+    bytes: Vec<u8>,
+    values: Vec<[f64; 3]>,
+}
+
+impl LinearImage {
+    fn from_f32(width: u32, height: u32, pixels: Vec<[f32; 4]>) -> Self {
+        assert_eq!(pixels.len(), (width * height) as usize);
+        let values = pixels
+            .iter()
+            .map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])])
+            .collect();
+        Self {
+            width,
+            height,
+            format: wgpu::TextureFormat::Rgba32Float,
+            bytes: f32_bytes(&pixels),
+            values,
+        }
+    }
+
+    fn from_f16(width: u32, height: u32, pixels: Vec<[u16; 4]>) -> Self {
+        assert_eq!(pixels.len(), (width * height) as usize);
+        let values = pixels
+            .iter()
+            .map(|p| [f16_to_f64(p[0]), f16_to_f64(p[1]), f16_to_f64(p[2])])
+            .collect();
+        Self {
+            width,
+            height,
+            format: wgpu::TextureFormat::Rgba16Float,
+            bytes: f16_bytes(&pixels),
+            values,
+        }
+    }
+
+    fn upload(&self, gpu: &TestGpu) -> wgpu::Texture {
+        gpu.upload_texture(self.format, self.width, self.height, &self.bytes)
+    }
+
+    fn xy(&self, index: usize) -> (u32, u32) {
+        let width = self.width as usize;
+        ((index % width) as u32, (index / width) as u32)
+    }
+}
+
+/// 稠密扫描，约 100 万像素；宽高故意不是工作组大小的整数倍，检查边界处理。
+/// - R：线性扫描 −0.05 → 1.05（含两端的裁剪）；
+/// - G：对数扫描 1e-7 → 1（暗部和线性段、分界附近最密）；
+/// - B：[−0.1, 1.1] 里的伪随机值；
+/// - 第一行开头放一组特殊值：0、−0、1、分界值和它两边的 f32、非规格化数、极大值。
+fn sweep_input() -> LinearImage {
+    let (width, height) = (1027, 1021);
+    let count = (width * height) as usize;
+    let last = (count - 1) as f64;
+    let mut pixels: Vec<[f32; 4]> = (0..count)
+        .map(|i| {
+            let s = i as f64 / last;
+            let r = -0.05 + 1.1 * s;
+            let g = 10f64.powf(-7.0 + 7.0 * s);
+            let b = -0.1 + 1.2 * reference::uniform01(i as u32 ^ 0x5bd1_e995);
+            [r as f32, g as f32, b as f32, 1.0]
+        })
+        .collect();
+    let threshold = reference::SRGB_THRESHOLD as f32;
+    let specials = [
+        0.0,
+        -0.0,
+        1.0,
+        threshold,
+        f32::from_bits(threshold.to_bits() - 1),
+        f32::from_bits(threshold.to_bits() + 1),
+        0.5,
+        0.18,
+        1e-30,
+        f32::MIN_POSITIVE,
+        1e-40,
+        1.0 + f32::EPSILON,
+        1.0 - f32::EPSILON / 2.0,
+        1e6,
+        -1e6,
+        f32::MAX,
+        -f32::MAX,
+    ];
+    for (i, value) in specials.into_iter().enumerate() {
+        pixels[i] = [value, value, value, 1.0];
+    }
+    LinearImage::from_f32(width, height, pixels)
+}
+
+/// 所有有限的 f16 值（65536 − 2048 个 NaN/∞ = 63488 = 256 × 248）。
+/// R 按顺序排；G、B 用和 63488 互素的步长打乱，让三个通道的值各不相同。
+fn f16_exhaustive_input() -> LinearImage {
+    let finite: Vec<u16> = (0..=u16::MAX)
+        .filter(|bits| (bits >> 10) & 0x1f != 0x1f)
+        .collect();
+    let count = finite.len();
+    assert_eq!(count, 256 * 248);
+    let pixels = (0..count)
+        .map(|i| {
+            [
+                finite[i],
+                finite[(i * 7_919) % count],
+                finite[(i * 104_729) % count],
+                0x3c00,
+            ]
+        })
+        .collect();
+    LinearImage::from_f16(256, 248, pixels)
+}
+
+/// 金样图的固定输入，256 × 128：
+/// - 第 0–95 行：灰、红、绿、蓝四条横向渐变（各 24 行），线性值 = s^2.2，编码后接近等距，
+///   每个码值附近都有像素，能看出抖动；
+/// - 第 96–127 行：8 块 32 × 32 的色块：负值、0、分界值、18% 灰、0.5、1、超出 1、一块彩色。
+fn golden_input() -> LinearImage {
+    let (width, height) = (256u32, 128u32);
+    let patches: [[f32; 3]; 8] = [
+        [-0.1; 3],
+        [0.0; 3],
+        [reference::SRGB_THRESHOLD as f32; 3],
+        [0.18; 3],
+        [0.5; 3],
+        [1.0; 3],
+        [1.5; 3],
+        [0.8, 0.3, 0.05],
+    ];
+    let mut pixels = Vec::with_capacity((width * height) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let s = ((f64::from(x) + 0.5) / f64::from(width)).powf(2.2) as f32;
+            let rgb = match y / 24 {
+                0 => [s, s, s],
+                1 => [s, 0.0, 0.0],
+                2 => [0.0, s, 0.0],
+                3 => [0.0, 0.0, s],
+                _ => patches[(x / 32) as usize],
+            };
+            pixels.push([rgb[0], rgb[1], rgb[2], 1.0]);
+        }
+    }
+    LinearImage::from_f32(width, height, pixels)
+}
+
+// ---------------------------------------------------------------------------
+// 在 GPU 上跑
+// ---------------------------------------------------------------------------
+
+/// 跑 `probe.wgsl` 里的一个入口，读回每像素一个 vec4。
+fn run_probe(gpu: &TestGpu, input: &LinearImage, entry_point: &str) -> Vec<[f32; 4]> {
+    let source = format!("{SHADER_SOURCE}\n{}", include_str!("probe.wgsl"));
+    let module = gpu
+        .device
+        .create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("display-encode-probe"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+    let pipeline = gpu
+        .device
+        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(entry_point),
+            layout: None,
+            module: &module,
+            entry_point: Some(entry_point),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+    let texture = input.upload(gpu);
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let probe = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("probe"),
+        size: u64::from(input.width) * u64::from(input.height) * 16,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("probe"),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: probe.as_entire_binding(),
+            },
+        ],
+    });
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.dispatch_workgroups(
+            input.width.div_ceil(WORKGROUP_SIZE),
+            input.height.div_ceil(WORKGROUP_SIZE),
+            1,
+        );
+    }
+    gpu.submit_and_wait(encoder);
+    gpu.read_vec4_f32(&probe)
+}
+
+/// 用正式的 [`DisplayEncoder`] 编码，读回 8 位像素。
+fn run_encoder(gpu: &TestGpu, input: &LinearImage, order: ChannelOrder) -> Vec<[u8; 4]> {
+    let encoder_pipeline = DisplayEncoder::new(&gpu.device, order);
+    let source = input.upload(gpu);
+    let output = DisplayEncoder::create_output(&gpu.device, input.width, input.height);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder_pipeline.encode(&gpu.device, &mut encoder, &source, &output);
+    gpu.submit_and_wait(encoder);
+    gpu.read_rgba8(&output)
+}
+
+fn rgb_codes(pixel: [u8; 4], order: ChannelOrder) -> [u8; 3] {
+    match order {
+        ChannelOrder::Rgba => [pixel[0], pixel[1], pixel[2]],
+        ChannelOrder::Bgra => [pixel[2], pixel[1], pixel[0]],
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 逐级检查
+// ---------------------------------------------------------------------------
+
+/// 第 2 级（裁剪 + sRGB 编码）：GPU 的 V 和参考的最大绝对误差不超过阈值。
+fn check_encoded(gpu: &TestGpu, input: &LinearImage, label: &str) {
+    let probe = run_probe(gpu, input, "probe_encoded");
+    let mut worst = (0.0f64, 0usize, 0usize);
+    for (i, (gpu_v, rgb)) in probe.iter().zip(&input.values).enumerate() {
+        for k in 0..3 {
+            let expected = reference::srgb_encode(reference::clip(rgb[k]));
+            let error = (f64::from(gpu_v[k]) - expected).abs();
+            if error > worst.0 {
+                worst = (error, i, k);
+            }
+        }
+    }
+    let (error, index, channel) = worst;
+    let input_value = input.values[index][channel];
+    eprintln!(
+        "第 2 级 编码值 V（{label}，{}）：最大误差 {error:.3e}（输入 {input_value:e}，像素 {:?}），阈值 {MAX_ENCODED_ERROR:.3e}，相当于 8 位码值的 {:.4}",
+        gpu.info.name,
+        input.xy(index),
+        error * 255.0,
+    );
+    assert!(
+        error <= MAX_ENCODED_ERROR,
+        "第 2 级超出阈值：{error:e} > {MAX_ENCODED_ERROR:e}，输入 {input_value:e}"
+    );
+}
+
+/// 第 3 级（抖动噪声）：GPU 的 n 必须和参考逐位一致。
+fn check_noise(gpu: &TestGpu, input: &LinearImage) {
+    let probe = run_probe(gpu, input, "probe_noise");
+    let mut mismatches = Vec::new();
+    for (i, gpu_n) in probe.iter().enumerate() {
+        let (x, y) = input.xy(i);
+        let expected = reference::dither_noise(x, y);
+        for k in 0..3 {
+            if gpu_n[k].to_bits() != (expected[k] as f32).to_bits() {
+                mismatches.push(((x, y), k, gpu_n[k], expected[k]));
+            }
+        }
+    }
+    eprintln!(
+        "第 3 级 抖动噪声（{}）：{} 个采样里不一致 {} 个，要求 0",
+        gpu.info.name,
+        probe.len() * 3,
+        mismatches.len()
+    );
+    assert!(
+        mismatches.is_empty(),
+        "噪声和参考不一致，前几个（像素、通道、GPU、参考）：{:?}",
+        &mismatches[..mismatches.len().min(8)]
+    );
+}
+
+/// 第 4 级（量化后的码值）：每个通道最多差 1；每个不一致都必须落在舍入边界附近；
+/// 不一致的比例不超过上限；A 恒为 255。
+fn check_codes(gpu: &TestGpu, input: &LinearImage, order: ChannelOrder, label: &str) {
+    let output = run_encoder(gpu, input, order);
+    let mut mismatched = 0usize;
+    let mut widest_margin = 0.0f64;
+    let mut failures = Vec::new();
+    for (i, (pixel, rgb)) in output.iter().zip(&input.values).enumerate() {
+        let (x, y) = input.xy(i);
+        if pixel[3] != 255 {
+            failures.push(format!("像素 {:?} 的 A = {}", (x, y), pixel[3]));
+        }
+        let trace = reference::trace_pixel(*rgb, x, y);
+        let codes = rgb_codes(*pixel, order);
+        for k in 0..3 {
+            if codes[k] == trace.code[k] {
+                continue;
+            }
+            mismatched += 1;
+            let t = trace.pre_quantize[k];
+            let margin = (t - t.round()).abs();
+            widest_margin = widest_margin.max(margin);
+            if codes[k].abs_diff(trace.code[k]) > 1 || margin > BOUNDARY_MARGIN {
+                failures.push(format!(
+                    "像素 {:?} 通道 {k}：GPU {}，参考 {}，参考 t = {t}，离整数 {margin:e}",
+                    (x, y),
+                    codes[k],
+                    trace.code[k]
+                ));
+            }
+        }
+    }
+    let total = output.len() * 3;
+    let fraction = mismatched as f64 / total as f64;
+    eprintln!(
+        "第 4 级 码值（{label}，{:?}，{}）：不一致 {mismatched}/{total}（{:.5}%，上限 {:.3}%），离舍入边界最远 {widest_margin:.3e}（上限 {BOUNDARY_MARGIN:.3e}）",
+        order,
+        gpu.info.name,
+        fraction * 100.0,
+        MAX_CODE_MISMATCH_FRACTION * 100.0,
+    );
+    assert!(
+        failures.is_empty(),
+        "{} 处不符合要求，前几处：\n{}",
+        failures.len(),
+        failures[..failures.len().min(8)].join("\n")
+    );
+    assert!(
+        fraction <= MAX_CODE_MISMATCH_FRACTION,
+        "码值不一致比例 {fraction:e} 超过上限 {MAX_CODE_MISMATCH_FRACTION:e}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 测试
+// ---------------------------------------------------------------------------
+
+macro_rules! gpu_or_skip {
+    () => {
+        match test_gpu::gpu() {
+            Some(gpu) => gpu,
+            None => return,
+        }
+    };
+}
+
+#[test]
+fn stage2_encoded_f32_input() {
+    let gpu = gpu_or_skip!();
+    check_encoded(gpu, &sweep_input(), "f32 稠密扫描");
+}
+
+#[test]
+fn stage2_encoded_f16_input() {
+    let gpu = gpu_or_skip!();
+    check_encoded(gpu, &f16_exhaustive_input(), "全部有限 f16");
+}
+
+#[test]
+fn stage3_noise_is_bit_exact() {
+    let gpu = gpu_or_skip!();
+    check_noise(gpu, &sweep_input());
+}
+
+#[test]
+fn stage4_codes_f32_input() {
+    let gpu = gpu_or_skip!();
+    check_codes(gpu, &sweep_input(), ChannelOrder::Rgba, "f32 稠密扫描");
+}
+
+#[test]
+fn stage4_codes_f16_input() {
+    let gpu = gpu_or_skip!();
+    check_codes(
+        gpu,
+        &f16_exhaustive_input(),
+        ChannelOrder::Rgba,
+        "全部有限 f16",
+    );
+}
+
+#[test]
+fn stage4_codes_bgra_order() {
+    let gpu = gpu_or_skip!();
+    check_codes(gpu, &golden_input(), ChannelOrder::Bgra, "金样图输入");
+}
+
+fn reference_golden_image() -> Rgb8Image {
+    let input = golden_input();
+    Rgb8Image {
+        width: input.width,
+        height: input.height,
+        pixels: reference::encode_image(input.width, input.height, &input.values),
+    }
+}
+
+#[test]
+fn golden_cpu_reference() {
+    golden::assert_matches(
+        GOLDEN_NAME,
+        "CPU 参考",
+        &reference_golden_image(),
+        GOLDEN_TOLERANCE,
+    );
+}
+
+#[test]
+fn golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let input = golden_input();
+    let pixels = run_encoder(gpu, &input, ChannelOrder::Rgba)
+        .into_iter()
+        .map(|p| rgb_codes(p, ChannelOrder::Rgba))
+        .collect();
+    let actual = Rgb8Image {
+        width: input.width,
+        height: input.height,
+        pixels,
+    };
+    golden::assert_matches(GOLDEN_NAME, "GPU", &actual, GOLDEN_TOLERANCE);
+}
+
+/// 重新生成金样图。平时不跑；要跑用 `cargo update-golden`。
+#[test]
+#[ignore = "只在有意改变输出时运行：cargo update-golden"]
+fn update_golden() {
+    golden::update(GOLDEN_NAME, &reference_golden_image());
+}

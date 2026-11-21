@@ -1,0 +1,167 @@
+//! 显示编码的 GPU 版本：WGSL 计算着色器，用调用方的 `wgpu::Device`，结果写进一张 8 位纹理。
+
+use std::borrow::Cow;
+
+/// 输出纹理的格式。通道顺序由 [`ChannelOrder`] 决定，A 恒为 255。
+pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// 支持的输入纹理格式：读 R、G、B，忽略 A。
+pub const INPUT_FORMATS: [wgpu::TextureFormat; 2] = [
+    wgpu::TextureFormat::Rgba16Float,
+    wgpu::TextureFormat::Rgba32Float,
+];
+
+/// 着色器源码。测试会在后面接上 `probe.wgsl` 编译逐级对比用的入口。
+pub(crate) const SHADER_SOURCE: &str = include_str!("display_encode.wgsl");
+
+/// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
+pub(crate) const WORKGROUP_SIZE: u32 = 8;
+
+/// 输出纹理里每个像素的字节顺序。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChannelOrder {
+    /// (R, G, B, 255)：导出、和其他程序交换数据。
+    Rgba,
+    /// (B, G, R, 255)：桌面预览读回后直接交给 GPUI 的 `RenderImage`。
+    Bgra,
+}
+
+/// 显示编码管线。创建一次，每帧调用 [`DisplayEncoder::encode`]。
+pub struct DisplayEncoder {
+    pipeline: wgpu::ComputePipeline,
+    layout: wgpu::BindGroupLayout,
+}
+
+impl DisplayEncoder {
+    pub fn new(device: &wgpu::Device, order: ChannelOrder) -> Self {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("display-encode"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SHADER_SOURCE)),
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("display-encode"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture {
+                        // rgba32float 不可过滤；着色器只用 textureLoad，两种输入格式都行。
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::StorageTexture {
+                        access: wgpu::StorageTextureAccess::WriteOnly,
+                        format: OUTPUT_FORMAT,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("display-encode"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let bgra = match order {
+            ChannelOrder::Rgba => 0.0,
+            ChannelOrder::Bgra => 1.0,
+        };
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("display-encode"),
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some("encode"),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("BGRA", bgra)],
+                ..Default::default()
+            },
+            cache: None,
+        });
+        Self { pipeline, layout }
+    }
+
+    /// 新建一张可以作为 [`DisplayEncoder::encode`] 输出的纹理（也能拷贝出去和采样）。
+    pub fn create_output(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("display-encode-output"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: OUTPUT_FORMAT,
+            usage: wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
+    /// 把编码命令记进 `encoder`：读 `input`，写 `output`。两张纹理尺寸必须相同。
+    ///
+    /// 抖动噪声按输出纹理里的像素坐标取，所以 `output` 必须是整幅图（本版不支持图块偏移）。
+    pub fn encode(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+    ) {
+        assert!(
+            INPUT_FORMATS.contains(&input.format()),
+            "显示编码不支持输入格式 {:?}",
+            input.format()
+        );
+        assert_eq!(output.format(), OUTPUT_FORMAT, "输出纹理格式不对");
+        assert!(
+            output
+                .usage()
+                .contains(wgpu::TextureUsages::STORAGE_BINDING),
+            "输出纹理要有 STORAGE_BINDING 用途"
+        );
+        assert_eq!(
+            (input.width(), input.height()),
+            (output.width(), output.height()),
+            "输入和输出尺寸不同"
+        );
+
+        let input_view = input.create_view(&wgpu::TextureViewDescriptor::default());
+        let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("display-encode"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&input_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&output_view),
+                },
+            ],
+        });
+
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("display-encode"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.dispatch_workgroups(
+            output.width().div_ceil(WORKGROUP_SIZE),
+            output.height().div_ceil(WORKGROUP_SIZE),
+            1,
+        );
+    }
+}

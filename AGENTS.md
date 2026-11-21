@@ -8,12 +8,17 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 - 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit。
 - iOS 版：闭源收费；SwiftUI 写界面，复用同一个 Rust 引擎，经 C 接口打包成 XCFramework。
+- 仓库分工（2026-11-21 定）：本仓库放 Rust 引擎和桌面版，以后在 GitHub 公开（还没建远端，建在哪个账号下、什么时候推送由项目所有者决定）；iOS 版放另一个私有仓库。**iOS 的代码、SwiftUI 界面、签名和商店配置一律不放进本仓库。**
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前只有占位代码） |
+| `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前只有显示编码一个模块） |
+| `crates/spektrum-core/testdata/golden/` | 金样图 |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：界面和预览通道 |
-| `docs/` | 规格、测量记录 |
+| `docs/specs/` | 引擎模块的书面规格 |
+| `docs/measurements/` | 测量记录 |
+| `.github/workflows/` | 三平台 CI |
+| `deny.toml`、`deny-core.toml` | 许可证检查（cargo-deny），对应底线 3 |
 | `vendor/` | GPUI 系依赖的原样源码（不要手改） |
 | `.claude/skills/` | gpui-kit 自带的编码规范和设计规范（不要手改） |
 
@@ -26,6 +31,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
    - 桌面专用的 crate 如果确实需要其他许可的库（例如 RAW 解码的 rawler 是 LGPL），先问项目所有者，同意后记在本文件。
    - 加依赖前查清许可证，在提交说明里写明。
    - 已接受的例外（选了 GPUI 就自带，只进桌面版，2026-11-21 记录）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容；不修改它们的源码。新增其他非宽松许可的依赖仍要先问。
+   - CI 用 cargo-deny 自动检查：`deny.toml` 管整个工作区（含上面 3 个例外），`deny-core.toml` 单独管 `spektrum-core`（没有例外，并禁止 gpui 系 crate）。经项目所有者同意的新例外，同时记在本文件和 `deny.toml`。
 4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Spektrum`，Windows 用 `%LocalAppData%\Spektrum`（漫游设置用 `%AppData%`），Linux 用 XDG 目录。基准测试之类开发工具的输出写到命令行指定的位置。
 
 ## 依赖和工具链
@@ -42,7 +48,13 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 - 引擎只有一份，桌面和 iOS 共用。平台相关的只有界面、RAW 解码和上屏方式。
 - 引擎用调用方创建的 `wgpu::Device` 渲染，结果以一张 wgpu 纹理交出。读回 CPU 只在桌面侧做；iOS 直接把纹理交给 MTKView。
 - 桌面预览通道在 `crates/spektrum-desktop/src/preview/`：引擎纹理 → 抖动成 8 位 BGRA → `copy_texture_to_buffer` 读回（两块缓冲轮换）→ `RenderImage` → GPUI `paint_image` → 上一帧 `drop_image`。每个新的 `RenderImage` 都有新的 `ImageId`，换帧时必须 `drop_image`，否则图集会一直涨。
-- 每个引擎模块先有书面规格和 f64 的 CPU 参考实现，GPU 版本逐级和它对比，误差阈值写进测试。
+- 每个引擎模块先有书面规格和 f64 的 CPU 参考实现，GPU 版本逐级和它对比，误差阈值写进测试，再固定金样图。照第一个模块的结构写：
+  - 规格 `docs/specs/<模块>.md`：公式、每一级的误差要求和依据、实测值。**胶片模型的公式只来自项目所有者写的规格、论文和厂商数据手册，不要自己发明。**
+  - 代码 `crates/spektrum-core/src/<模块>/`：`reference.rs`（f64 参考，规格的可执行版本）、`.wgsl` + `gpu.rs`（GPU 版本）、`tests.rs`（逐级对比和金样图）。三处的函数名和规格的小节对应。范例是 `display_encode`。
+  - 逐级对比：测试专用的着色器入口（`probe.wgsl`，只在测试里编译）把每一级的中间结果读回，和参考比；最后一级用正式管线。阈值写成常量，和规格表格一致；测试打印实测值和阈值。
+  - Metal 后端默认开着快速数学，各后端超越函数的精度也不同：浮点级只能要求误差在阈值内；纯整数运算（例如哈希噪声）要求逐位相同。
+  - 金样图由 f64 参考生成，CPU 和 GPU 都和它带容差比对。**只有有意改变输出时**才运行 `cargo update-golden` 重新生成，并在提交说明里写明原因。
+  - 测试 GPU 按 wgpu 的环境变量挑（`WGPU_BACKEND`、`WGPU_ADAPTER_NAME`）；没有 GPU 时 GPU 测试跳过，设 `SPEKTRUM_REQUIRE_GPU=1` 改为失败（CI 都设了）。
 
 ## 写代码
 
@@ -52,11 +64,16 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
   - 设计规范：`.claude/skills/gpui-kit-design-guides/`
   - Claude Code 会自动加载；其他 AI 助手直接读这两个目录。规范里提到的 gpui-kit.com 在线文档可能比 0.10.0 新，API 以 `vendor/` 里的源码为准。规范和本文件冲突时以本文件为准。
 - 测试模块里不要写 `use super::*` 去引入 `gpui_kit::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
-- 提交前跑：
+- 提交前跑（和 CI 一致；CI 的 clippy 把工作区里的警告当错误）：
   ```sh
   cargo fmt --all
-  cargo clippy --workspace --all-targets --all-features
+  cargo clippy --workspace --all-targets --all-features -- -D warnings
   cargo test --workspace --all-features
+  ```
+  动了依赖时再跑许可证检查（`cargo install --locked cargo-deny@0.22.0`）：
+  ```sh
+  cargo deny check licenses bans sources
+  cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources
   ```
 - 改动预览链路或升级 GPUI 后，跑预览基准测试，把结果和 `docs/measurements/` 里的记录对比：
   ```sh

@@ -1,0 +1,60 @@
+# cargo-deny 配置：只检查引擎 spektrum-core 的依赖图。
+# 本地：cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources
+#
+# spektrum-core 要编进闭源的 iOS 版，比 deny.toml 更严（AGENTS.md 底线 3）：
+# - 只允许宽松许可，没有 MPL-2.0 例外；
+# - 不能依赖 GPUI 或任何界面库。
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    # iOS 真机和模拟器。
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+]
+all-features = true
+
+[licenses]
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+]
+confidence-threshold = 0.93
+# 名单是通用的，没用到的许可证不报警告。
+unused-allowed-license = "allow"
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+deny = [
+    # 界面库一律不许进引擎。
+    { crate = "gpui-kit", reason = "引擎不能依赖界面库" },
+    { crate = "gpui-pre", reason = "引擎不能依赖界面库" },
+    { crate = "gpui-component", reason = "引擎不能依赖界面库" },
+    { crate = "gpui-base", reason = "引擎不能依赖界面库" },
+    { crate = "gpui", reason = "引擎不能依赖界面库" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

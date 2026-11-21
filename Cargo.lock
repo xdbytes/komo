@@ -5954,6 +5954,11 @@ dependencies = [
 [[package]]
 name = "spektrum-core"
 version = "0.1.0"
+dependencies = [
+ "png 0.18.1",
+ "pollster",
+ "wgpu",
+]
 
 [[package]]
 name = "spektrum-desktop"

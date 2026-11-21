@@ -1,0 +1,64 @@
+# cargo-deny 配置：整个工作区（含桌面版）的许可证、禁用项和来源检查。
+# 本地：cargo deny check licenses bans sources
+# 引擎 spektrum-core 另有更严的 deny-core.toml，见那里的说明。
+#
+# 规则来自 AGENTS.md 底线 3：第三方依赖只用宽松许可。
+
+[graph]
+# 三个桌面平台都检查，平台专用的依赖（例如只在 Windows 上编译的 dwrote）也算进来。
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+]
+all-features = true
+
+[licenses]
+# 宽松许可。新增一种之前先问项目所有者。
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+]
+confidence-threshold = 0.93
+# 名单是通用的，没用到的许可证不报警告。
+unused-allowed-license = "allow"
+# AGENTS.md 里已接受的例外（选了 GPUI 就自带，只进桌面版，2026-11-21 记录）。
+# MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容；不修改它们的源码。
+exceptions = [
+    # gpui 的构建期工具，不链接进程序。
+    { crate = "cbindgen", allow = ["MPL-2.0"] },
+    # 只在 Windows 上编译。
+    { crate = "dwrote", allow = ["MPL-2.0"] },
+    # 经 font-kit → dirs 引入。
+    { crate = "option-ext", allow = ["MPL-2.0"] },
+]
+
+[licenses.private]
+# 我们自己的 crate（publish = false）是 GPL-3.0-or-later，不按上面的名单查。
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+# vendor/ 里的 gpui 系 crate 经 [patch.crates-io] 用本地路径，不算通配符版本。
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# 依赖只能来自 crates.io（vendor/ 是本地路径，不经过这里）；不允许 git 依赖。
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
