@@ -13,8 +13,8 @@ use std::time::Instant;
 
 use anyhow::{Context as _, Result};
 use gpui_kit::RenderImage;
+use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder};
 
-use super::display_encode::DisplayEncoder;
 use super::gpu::GpuContext;
 use super::readback::{MapResult, StagingRing};
 use super::test_pattern::TestPattern;
@@ -168,7 +168,10 @@ struct InFlight {
 
 struct Pipeline {
     pattern: TestPattern,
+    /// 引擎的显示编码（线性 RGB → sRGB → TPDF 抖动 → 8 位），按 BGRA 字节顺序写出。
     display: DisplayEncoder,
+    /// 显示编码的输出纹理，视口尺寸变了才重建。
+    display_output: Option<wgpu::Texture>,
     staging: StagingRing,
 }
 
@@ -176,12 +179,14 @@ impl Pipeline {
     fn new(device: &wgpu::Device) -> Self {
         Self {
             pattern: TestPattern::new(device),
-            display: DisplayEncoder::new(device),
+            // RenderImage 要 BGRA 字节顺序；按这个顺序写出，读回后不用再换通道。
+            display: DisplayEncoder::new(device, ChannelOrder::Bgra),
+            display_output: None,
             staging: StagingRing::new(),
         }
     }
 
-    /// 录制并提交一帧：渲染（引擎替身 + 抖动编码）一次提交，读回拷贝另一次提交，
+    /// 录制并提交一帧：渲染（引擎替身 + 引擎的显示编码）一次提交，读回拷贝另一次提交，
     /// 这样能分别看到渲染完成和读回完成的时刻。
     fn submit(&mut self, gpu: &GpuContext, request: RenderRequest) -> InFlight {
         let slot = self.staging.acquire(&gpu.device, request.size);
@@ -191,17 +196,23 @@ impl Pipeline {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("preview-render"),
             });
-        let output = self.pattern.encode(
+        let linear = self.pattern.encode(
             &gpu.device,
             &gpu.queue,
             &mut encoder,
             request.size,
             request.param,
         );
-        let bgra = self
-            .display
-            .encode(&gpu.device, &mut encoder, output)
-            .clone();
+        let (width, height) = request.size;
+        if self
+            .display_output
+            .as_ref()
+            .is_none_or(|texture| (texture.width(), texture.height()) != request.size)
+        {
+            self.display_output = Some(DisplayEncoder::create_output(&gpu.device, width, height));
+        }
+        let bgra = self.display_output.as_ref().expect("刚刚建好输出纹理");
+        self.display.encode(&gpu.device, &mut encoder, linear, bgra);
         let submitted = Instant::now();
         let render_index = gpu.queue.submit([encoder.finish()]);
 
@@ -210,7 +221,7 @@ impl Pipeline {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("preview-readback"),
             });
-        self.staging.encode_copy(slot, &mut encoder, &bgra);
+        self.staging.encode_copy(slot, &mut encoder, bgra);
         let readback_index = gpu.queue.submit([encoder.finish()]);
         let map_result = self.staging.map(slot);
 
@@ -251,7 +262,7 @@ impl Pipeline {
         let (width, height) = frame.request.size;
         let buffer =
             image::RgbaImage::from_raw(width, height, pixels).context("像素字节数和尺寸对不上")?;
-        // RenderImage 的字节顺序是 BGRA；display_encode 已经按这个顺序写出。
+        // RenderImage 的字节顺序是 BGRA；显示编码已经按 ChannelOrder::Bgra 写出。
         let image = Arc::new(RenderImage::new([image::Frame::new(buffer)]));
         let copied = Instant::now();
 

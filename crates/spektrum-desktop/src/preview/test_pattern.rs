@@ -1,31 +1,25 @@
 //! 合成测试图：胶片引擎的替身。
 //!
 //! 引擎将来也是这个形状：用调用方给的设备，把一帧画进自己持有的 wgpu 纹理并交出来。
-//! 输出纹理是 `Rgba16Float`，内容是已按 sRGB 曲线编码的显示值，范围 `[0, 1]`。
+//! 输出纹理是 `Rgba16Float`，内容是线性光 RGB（sRGB 原色、D65，1.0 是显示白），
+//! 和引擎交给显示编码（`spektrum_core::display_encode`）的约定一样；画面怎么从显示值换算成
+//! 线性值见 `test_pattern.wgsl` 开头的说明。
 
-/// 输出纹理格式。桌面侧的抖动输出读它，iOS 将来直接交给 MTKView。
-pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+/// 输出纹理格式，必须在 `spektrum_core::display_encode::INPUT_FORMATS` 里。
+const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 const WORKGROUP: u32 = 16;
-
-/// 输出纹理。`generation` 在纹理重建时加一，下游据此判断要不要重建绑定组。
-pub struct PatternOutput {
-    pub texture: wgpu::Texture,
-    pub view: wgpu::TextureView,
-    pub generation: u64,
-}
 
 pub struct TestPattern {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
     params: wgpu::Buffer,
     target: Option<Target>,
-    generation: u64,
 }
 
 struct Target {
     size: (u32, u32),
-    output: PatternOutput,
+    output: wgpu::Texture,
     bind_group: wgpu::BindGroup,
 }
 
@@ -81,11 +75,10 @@ impl TestPattern {
             layout,
             params,
             target: None,
-            generation: 0,
         }
     }
 
-    /// 把参数为 `t` 的一帧画进 `size` 大小的输出纹理，返回这张纹理。
+    /// 把参数为 `t` 的一帧画进 `size` 大小的输出纹理（线性 RGB），返回这张纹理。
     pub fn encode(
         &mut self,
         device: &wgpu::Device,
@@ -93,9 +86,8 @@ impl TestPattern {
         encoder: &mut wgpu::CommandEncoder,
         size: (u32, u32),
         t: f32,
-    ) -> &PatternOutput {
+    ) -> &wgpu::Texture {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
-            self.generation += 1;
             self.target = Some(self.create_target(device, size));
         }
         let target = self.target.as_ref().expect("target was just created");
@@ -150,12 +142,16 @@ impl TestPattern {
         });
         Target {
             size,
-            output: PatternOutput {
-                texture,
-                view,
-                generation: self.generation,
-            },
+            output: texture,
             bind_group,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn output_format_is_accepted_by_display_encode() {
+        assert!(spektrum_core::display_encode::INPUT_FORMATS.contains(&super::OUTPUT_FORMAT));
     }
 }
