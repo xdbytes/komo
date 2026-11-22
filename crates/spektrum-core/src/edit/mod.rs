@@ -17,6 +17,8 @@ pub use history::History;
 
 use std::fmt;
 
+use crate::exposure::EV_LIMIT;
+
 use serde::{Deserialize, Serialize};
 
 /// 一张照片的全部参数。
@@ -35,29 +37,31 @@ pub struct EditState {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Exposure {
-    /// 曝光补偿，单位是档（EV）：+1 档光量加倍，0 是不调整。
+    /// 曝光补偿，单位是档（EV）：+1 档光量加倍，0 是不调整。有效范围 ±[`EV_LIMIT`]
+    /// （曝光规格第 2 节）。
     pub ev: f64,
 }
 
 impl EditState {
     /// 检查每个参数都在有效范围内。读文件和写文件时都会检查。
     ///
-    /// 目前只要求是有限数（TOML 能写 `nan`、`inf`）。各参数更细的范围写在对应环节的规格里，
-    /// 定了以后加在这里。
+    /// 都必须是有限数（TOML 能写 `nan`、`inf`），各参数的范围写在对应环节的规格里：
+    /// 曝光见 `docs/specs/exposure.md` 第 2 节。
     pub fn validate(&self) -> Result<(), InvalidParam> {
-        finite("exposure.ev", self.exposure.ev)
+        within("exposure.ev", self.exposure.ev, EV_LIMIT)
     }
 }
 
-fn finite(key: &'static str, value: f64) -> Result<(), InvalidParam> {
-    if value.is_finite() {
-        Ok(())
+/// `value` 是有限数，并且在 [−limit, limit] 里。
+fn within(key: &'static str, value: f64, limit: f64) -> Result<(), InvalidParam> {
+    let reason = if !value.is_finite() {
+        format!("{value} 不是有限数")
+    } else if value.abs() > limit {
+        format!("{value} 超出范围 ±{limit}")
     } else {
-        Err(InvalidParam {
-            key,
-            reason: format!("{value} 不是有限数"),
-        })
-    }
+        return Ok(());
+    };
+    Err(InvalidParam { key, reason })
 }
 
 /// 某个参数的值不在有效范围内。

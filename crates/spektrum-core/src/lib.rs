@@ -16,16 +16,21 @@
 //!   [`pipeline::Pipeline`]。
 //! - [`input_transform`]：输入转换，流水线的第一个环节。把外壳交来的 16 位码值线性化、缩小到
 //!   渲染尺寸、转到引擎的工作空间（线性 Rec.2020，D65）；ICC 配置也在这里解析。
+//! - [`exposure`]：曝光（占位），工作空间的线性 RGB 乘 2^ev。它在胶片流水线里归到哪一级，
+//!   M3 写胶片模型规格时定。
 //! - [`display_encode`]：显示编码，第一个走通验证流程的环节，也是预览流水线的最后一个环节。
+//! - [`placeholder`]：M2 的占位流水线，输入转换 → 曝光 → 显示编码。
 //! - [`schedule`]：渲染调度。请求序号和过时结果的判定、拖动中先出低分辨率、缓存输入转换的输出、
 //!   一次请求拆成几步提交。
 //!
-//! 曝光在 M2 后面一步加，胶片模型在 M3 起实现。
+//! 胶片模型在 M3 起实现，到时换掉占位流水线。
 
 pub mod display_encode;
 pub mod edit;
+pub mod exposure;
 pub mod input_transform;
 pub mod pipeline;
+pub mod placeholder;
 pub mod schedule;
 
 #[cfg(test)]

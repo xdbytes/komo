@@ -44,9 +44,9 @@ fn output_bound(trace: &PixelTrace, matrix: &Mat3, channel: usize) -> f64 {
 // ---------------------------------------------------------------------------
 
 /// 一幅 16 位原图。
-struct CodeImage {
-    size: Size,
-    codes: Vec<[u16; 3]>,
+pub(crate) struct CodeImage {
+    pub(crate) size: Size,
+    pub(crate) codes: Vec<[u16; 3]>,
 }
 
 impl CodeImage {
@@ -56,7 +56,7 @@ impl CodeImage {
     }
 
     /// 上传成 rgba16uint 纹理，A 填 65535（规格第 2 节：A 不读）。
-    fn upload(&self, gpu: &TestGpu) -> wgpu::Texture {
+    pub(crate) fn upload(&self, gpu: &TestGpu) -> wgpu::Texture {
         let bytes: Vec<u8> = self
             .codes
             .iter()
@@ -73,7 +73,7 @@ impl CodeImage {
 }
 
 /// 伪随机码值，三个通道各自独立、覆盖全部 16 位范围。
-fn random_codes(size: Size, salt: u32) -> CodeImage {
+pub(crate) fn random_codes(size: Size, salt: u32) -> CodeImage {
     let codes = (0..size.pixels() as u32)
         .map(|i| {
             let h = lowbias32(i ^ salt);
@@ -96,7 +96,7 @@ fn all_codes() -> CodeImage {
 /// 金样图的固定输入，256 × 128：
 /// - 第 0–95 行：灰、红、绿、蓝四条横向渐变（各 24 行），码值从 0 到 65535；
 /// - 第 96–127 行：8 块 32 × 32 的色块：黑、白、中间码值的灰、三个原色、黄、一块混合色。
-fn golden_codes() -> CodeImage {
+pub(crate) fn golden_codes() -> CodeImage {
     let size = Size::new(256, 128);
     let patches: [[u16; 3]; 8] = [
         [0, 0, 0],

@@ -20,5 +20,6 @@ pub use color_space::{
 pub use gpu::{INPUT_FORMAT, InputTransform, OUTPUT_FORMAT};
 pub use icc::IccError;
 
+// 测试用的图（金样图输入、伪随机原图）占位流水线的测试也用。
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

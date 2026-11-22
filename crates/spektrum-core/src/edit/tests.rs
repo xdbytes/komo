@@ -53,7 +53,9 @@ fn format_1_sample_reads_back() {
 
 #[test]
 fn round_trip_is_exact() {
-    // 十进制写不准的数、极小极大的数、负零、整数值：TOML 文本往返后都要逐位相同。
+    // 十进制写不准的数、极小的数、负零、整数值、范围端点和紧挨着端点的数：TOML 文本往返后
+    // 都要逐位相同。曝光的范围是 ±20 档，更大的数读写时会被拒绝（见下面的范围测试）。
+    let below_limit = f64::from_bits(20.0f64.to_bits() - 1);
     let values = [
         0.0,
         -0.0,
@@ -64,10 +66,11 @@ fn round_trip_is_exact() {
         1e-300,
         f64::MIN_POSITIVE,
         5e-324,
-        -123_456.789,
-        1e300,
-        f64::MAX,
-        -f64::MAX,
+        -12.345_678_9,
+        20.0,
+        -20.0,
+        below_limit,
+        -below_limit,
         12.0,
     ];
     for ev in values {
@@ -224,6 +227,25 @@ fn non_finite_values_are_rejected() {
         let error = from_toml(&text).unwrap_err();
         match error {
             FileError::Invalid(invalid) => assert_eq!(invalid.key, "exposure.ev"),
+            other => panic!("{text}\n应该是参数范围错误，实际：{other}"),
+        }
+    }
+}
+
+/// 曝光的范围是 ±20 档（曝光规格第 2 节），端点本身可以。
+#[test]
+fn exposure_out_of_range_is_rejected() {
+    for value in ["20.0", "-20.0", "0.0"] {
+        let text = format!("format = 1\n[exposure]\nev = {value}\n");
+        assert!(from_toml(&text).is_ok(), "{text}");
+    }
+    for value in ["20.001", "-20.5", "1e3"] {
+        let text = format!("format = 1\n[exposure]\nev = {value}\n");
+        match from_toml(&text).unwrap_err() {
+            FileError::Invalid(invalid) => {
+                assert_eq!(invalid.key, "exposure.ev");
+                assert!(invalid.reason.contains("超出范围"), "{}", invalid.reason);
+            }
             other => panic!("{text}\n应该是参数范围错误，实际：{other}"),
         }
     }
