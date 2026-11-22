@@ -44,10 +44,12 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 2. **issue、讨论区、邮件里别人贴的代码不搬进仓库**，改写后再搬也不行，只当问题描述看。1.0 之前不接受外部代码贡献，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 3. **第三方依赖只用宽松许可**：MIT、Apache-2.0、BSD、ISC、Zlib 及类似许可。
    - `spektrum-core` 要编进闭源的 iOS 版：只能依赖宽松许可的库，不能依赖 GPUI 或任何界面库。
-   - 桌面专用的 crate 如果确实需要其他许可的库（例如 RAW 解码的 rawler 是 LGPL），先问项目所有者，同意后记在本文件。
+   - 桌面专用的 crate 如果确实需要其他许可的库，先问项目所有者，同意后记在本文件。
    - 加依赖前查清许可证，在提交说明里写明。
-   - 已接受的例外（选了 GPUI 就自带，只进桌面版，2026-11-21 记录）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容；不修改它们的源码。新增其他非宽松许可的依赖仍要先问。
-   - CI 用 cargo-deny 自动检查：`deny.toml` 管整个工作区（含上面 3 个例外），`deny-core.toml` 单独管 `spektrum-core`（没有例外，并禁止 gpui 系 crate）。经项目所有者同意的新例外，同时记在本文件和 `deny.toml`。
+   - 已接受的例外，都只进桌面版，不修改它们的源码；新增其他非宽松许可的依赖仍要先问：
+     - 选了 GPUI 就自带的（2026-11-21 记录）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容。
+     - `rawler`（LGPL-2.1，RAW 解码，IN-01；2026-11-22 项目所有者同意，决定记录 D-20）：只能由桌面专用的 crate `spektrum-raw` 依赖，不开可选功能 `rawdb`、`clap`。LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；发行包附上它的许可证文本。
+   - CI 用 cargo-deny 自动检查：`deny.toml` 管整个工作区（含上面 4 个例外），`deny-core.toml` 单独管 `spektrum-core`（没有例外，并禁止 gpui 系 crate）。经项目所有者同意的新例外，同时记在本文件和 `deny.toml`。
 4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Spektrum`，Windows 用 `%LocalAppData%\Spektrum`（漫游设置用 `%AppData%`），Linux 用 XDG 目录。基准测试之类开发工具的输出写到命令行指定的位置。
 
 ## 依赖和工具链
@@ -64,7 +66,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 - 引擎只有一份，桌面和 iOS 共用。平台相关的只有界面、RAW 解码和上屏方式。
 - **每个处理环节只能有一份实现，就是 `spektrum-core` 里经过验证的那份。** 外壳（桌面版、iOS 版）不得自带引擎环节的副本，照抄、改写、简化或“临时”的都不行；需要哪个环节就调用 `spektrum-core`，接口不够用就先改引擎（连同规格和测试）。例如桌面预览的显示编码直接用 `spektrum_core::display_encode::DisplayEncoder`（`ChannelOrder::Bgra`）。
 - 引擎用调用方创建的 `wgpu::Device` 渲染，结果以一张 wgpu 纹理交出。读回 CPU 只在桌面侧做；iOS 直接把纹理交给 MTKView。
-- 桌面预览通道在 `crates/spektrum-desktop/src/preview/`：渲染线程用引擎的渲染调度（`spektrum_core::placeholder::scheduler`，`ChannelOrder::Bgra`）跑流水线，编成 8 位、BGRA 字节顺序 → `copy_texture_to_buffer` 读回（两块缓冲轮换，在下一次 `Scheduler::step` 之前提交）→ `DisplayGate::admit` 判定还要不要显示 → `RenderImage` → GPUI `paint_image` → 上一帧 `drop_image`。请求序号用引擎的 `RequestClock`，桌面不另写一套。每个新的 `RenderImage` 都有新的 `ImageId`，换帧时必须 `drop_image`，否则图集会一直涨。
+- 桌面预览通道在 `crates/spektrum-desktop/src/preview/`：渲染线程用引擎的渲染调度（`spektrum_core::placeholder::scheduler`，`ChannelOrder::Bgra`）跑流水线，编成 8 位、BGRA 字节顺序（显示色彩空间由 `preview::DISPLAY_SPACE` 定：macOS 是 Display P3，主窗口图层也标成 Display P3）→ `copy_texture_to_buffer` 读回（两块缓冲轮换，在下一次 `Scheduler::step` 之前提交）→ `DisplayGate::admit` 判定还要不要显示 → `RenderImage` → GPUI `paint_image` → 上一帧 `drop_image`。请求序号用引擎的 `RequestClock`，桌面不另写一套。每个新的 `RenderImage` 都有新的 `ImageId`，换帧时必须 `drop_image`，否则图集会一直涨。
 - 每个引擎模块先有书面规格和 f64 的 CPU 参考实现，GPU 版本逐级和它对比，误差阈值写进测试，再固定金样图。照第一个模块的结构写：
   - 规格 `docs/specs/<模块>.md`：公式、每一级的误差要求和依据、实测值。**胶片模型的公式只来自项目所有者写的规格、论文和厂商数据手册，不要自己发明。**
   - 代码 `crates/spektrum-core/src/<模块>/`：`reference.rs`（f64 参考，规格的可执行版本）、`.wgsl` + `gpu.rs`（GPU 版本）、`tests.rs`（逐级对比和金样图）。三处的函数名和规格的小节对应。范例是 `display_encode`。

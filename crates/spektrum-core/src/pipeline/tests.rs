@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use super::{ChainError, Gpu, Pipeline, RenderGeometry, RenderParams, Size, Stage};
-use crate::display_encode::{ChannelOrder, DisplayEncoder};
+use crate::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
 use crate::edit::{EditState, Exposure};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f16_bytes, f16_to_f64, f32_bytes};
 use crate::testing::stages::FormatsOnly;
@@ -251,7 +251,7 @@ impl TestImage {
 
 /// 直接调用显示编码，不经过流水线。
 fn encode_directly(gpu: &TestGpu, order: ChannelOrder, input: &wgpu::Texture) -> Vec<[u8; 4]> {
-    let encoder_stage = DisplayEncoder::new(&gpu.device, order);
+    let encoder_stage = DisplayEncoder::new(&gpu.device, DisplaySpace::Srgb, order);
     let output = DisplayEncoder::create_output(&gpu.device, input.width(), input.height());
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     encoder_stage.encode(&gpu.device, &mut encoder, input, &output);
@@ -282,8 +282,12 @@ fn display_encode_through_pipeline_matches_direct_call() {
     let size = Size::new(67, 45);
     let input = TestImage::new(size).upload(gpu);
     for order in [ChannelOrder::Rgba, ChannelOrder::Bgra] {
-        let mut pipeline =
-            Pipeline::new(vec![Box::new(DisplayEncoder::new(&gpu.device, order))]).unwrap();
+        let mut pipeline = Pipeline::new(vec![Box::new(DisplayEncoder::new(
+            &gpu.device,
+            DisplaySpace::Srgb,
+            order,
+        ))])
+        .unwrap();
         assert_eq!(pipeline.input_formats(), &[Rgba16Float, Rgba32Float]);
         assert_eq!(pipeline.output_format(), Rgba8Unorm);
 
@@ -309,7 +313,11 @@ fn chain_passes_textures_and_params_through() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let mut pipeline = Pipeline::new(vec![
         Box::new(Double::new(&gpu.device, seen.clone())),
-        Box::new(DisplayEncoder::new(&gpu.device, ChannelOrder::Bgra)),
+        Box::new(DisplayEncoder::new(
+            &gpu.device,
+            DisplaySpace::Srgb,
+            ChannelOrder::Bgra,
+        )),
     ])
     .unwrap();
     assert_eq!(pipeline.input_formats(), &[Rgba16Float]);
@@ -340,7 +348,11 @@ fn outputs_are_reused_until_the_size_changes() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let mut pipeline = Pipeline::new(vec![
         Box::new(Double::new(&gpu.device, seen.clone())),
-        Box::new(DisplayEncoder::new(&gpu.device, ChannelOrder::Rgba)),
+        Box::new(DisplayEncoder::new(
+            &gpu.device,
+            DisplaySpace::Srgb,
+            ChannelOrder::Rgba,
+        )),
     ])
     .unwrap();
     let state = EditState::default();

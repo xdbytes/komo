@@ -8,7 +8,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 
 use crate::editor::{Editor, INSPECTOR_WIDTH_REMS, Open, Redo, TOOLBAR_HEIGHT_REMS, Undo};
-use crate::preview::{GpuContext, PreviewRenderer};
+use crate::preview::{self, GpuContext, PreviewRenderer};
 
 actions!(spektrum, [Quit]);
 
@@ -163,6 +163,8 @@ fn window_options(options: &RunOptions, cx: &App) -> WindowOptions {
         focus: true,
         show: true,
         window_min_size: Some(size(px(640.0), px(400.0))),
+        // 窗口图层的色彩空间要和预览编码的一致（COL-01）：macOS 上都是 Display P3。
+        use_display_p3: preview::USE_DISPLAY_P3,
         inactive_frame_interval: if options.unthrottled {
             None
         } else {

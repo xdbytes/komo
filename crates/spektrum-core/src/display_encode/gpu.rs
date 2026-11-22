@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use wgpu::util::DeviceExt;
 
-use super::reference;
+use super::reference::{self, DisplaySpace};
 use crate::pipeline::{Gpu, RenderParams, Stage};
 
 /// 输出纹理的格式。通道顺序由 [`ChannelOrder`] 决定，A 恒为 255。
@@ -37,10 +37,12 @@ pub struct DisplayEncoder {
     layout: wgpu::BindGroupLayout,
     /// 规格 3.0 的矩阵 M_d，3 个 vec4（每行第 4 个分量不用）。
     pub(crate) params: wgpu::Buffer,
+    space: DisplaySpace,
 }
 
 impl DisplayEncoder {
-    pub fn new(device: &wgpu::Device, order: ChannelOrder) -> Self {
+    /// 输出到 `space` 这个显示色彩空间（规格第 2 节），按 `order` 的字节顺序写。
+    pub fn new(device: &wgpu::Device, space: DisplaySpace, order: ChannelOrder) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("display-encode"),
             source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SHADER_SOURCE)),
@@ -103,14 +105,20 @@ impl DisplayEncoder {
         });
         let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("display-encode-params"),
-            contents: &matrix_bytes(),
+            contents: &matrix_bytes(space),
             usage: wgpu::BufferUsages::UNIFORM,
         });
         Self {
             pipeline,
             layout,
             params,
+            space,
         }
+    }
+
+    /// 创建时选的显示色彩空间。
+    pub fn space(&self) -> DisplaySpace {
+        self.space
     }
 
     /// 新建一张可以作为 [`DisplayEncoder::encode`] 输出的纹理（也能拷贝出去和采样）。
@@ -197,8 +205,8 @@ impl DisplayEncoder {
 }
 
 /// 规格 3.0：矩阵 M_d 四舍五入成 f32，按行存，每行补一个 0 凑成 vec4，小端字节。
-fn matrix_bytes() -> Vec<u8> {
-    reference::display_matrix()
+fn matrix_bytes(space: DisplaySpace) -> Vec<u8> {
+    reference::display_matrix(space)
         .iter()
         .flat_map(|row| [row[0] as f32, row[1] as f32, row[2] as f32, 0.0])
         .flat_map(f32::to_le_bytes)
@@ -207,7 +215,7 @@ fn matrix_bytes() -> Vec<u8> {
 
 /// 显示编码作为流水线的最后一个环节。
 ///
-/// 它没有可调参数，不读编辑状态；字节顺序在创建时定（[`ChannelOrder`]）。
+/// 它没有可调参数，不读编辑状态；显示色彩空间和字节顺序在创建时定（[`DisplaySpace`]、[`ChannelOrder`]）。
 /// 抖动噪声按输出纹理里的像素坐标取（规格第 2 节），流水线目前只做整幅渲染，正好符合。
 impl Stage for DisplayEncoder {
     fn name(&self) -> &'static str {

@@ -1,4 +1,5 @@
-// 显示编码：工作空间的线性 RGB → 转到 sRGB 原色 → sRGB 编码 → TPDF 抖动 → 8 位码值。
+// 显示编码：工作空间的线性 RGB → 转到显示原色（sRGB 或 Display P3）→ sRGB 编码 → TPDF 抖动 → 8 位码值。
+// 两种显示色彩空间只差 3.0 的矩阵，由 CPU 按创建时选的色彩空间算好放进 params，着色器是同一份。
 //
 // 规格：docs/specs/display-encode.md；f64 参考实现：reference.rs。
 // 每个函数对应规格里的一节，名字和参考实现一样。改这里要同步改规格和参考实现，
@@ -34,7 +35,7 @@ const SEED_PAIR_XOR: u32 = 0x9e3779b9u;
 // 规格 3.4。
 const CODE_MAX: f32 = 255.0;
 
-// 规格 3.0：工作空间（线性 Rec.2020）→ 线性 sRGB 原色。
+// 规格 3.0：工作空间（线性 Rec.2020）→ 显示原色下的线性值。
 fn to_display_primaries(x: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(
         dot(params.rows[0].xyz, x),

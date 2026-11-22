@@ -8,7 +8,7 @@ use super::{
     DisplayGate, INTERACTIVE_PIXEL_BUDGET, Phase, Progress, RenderRequest, Rendered, RequestClock,
     Scheduler, render_size,
 };
-use crate::display_encode::{ChannelOrder, DisplayEncoder};
+use crate::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
 use crate::edit::{EditState, Exposure};
 use crate::input_transform::{self, InputTransform, SourceColorSpace};
 use crate::pipeline::{ChainError, Gpu, Pipeline, RenderParams, Size, Stage};
@@ -510,7 +510,7 @@ fn matches_direct_calls() {
     let display = Size::new(65, 35);
     let photo = upload_photo(gpu, source, 1);
 
-    let encoder_stage = DisplayEncoder::new(&gpu.device, ChannelOrder::Rgba);
+    let encoder_stage = DisplayEncoder::new(&gpu.device, DisplaySpace::Srgb, ChannelOrder::Rgba);
     let pipeline = Pipeline::new(vec![Box::new(encoder_stage)]).unwrap();
     let mut scheduler = Scheduler::new(pipeline).unwrap();
     scheduler.set_photo(handles(gpu), photo.clone(), &SourceColorSpace::srgb());
@@ -534,7 +534,7 @@ fn matches_direct_calls() {
     let actual = gpu.read_rgba8(&rendered.texture);
 
     let transform = InputTransform::new(&gpu.device, &SourceColorSpace::srgb());
-    let encoder_stage = DisplayEncoder::new(&gpu.device, ChannelOrder::Rgba);
+    let encoder_stage = DisplayEncoder::new(&gpu.device, DisplaySpace::Srgb, ChannelOrder::Rgba);
     let linear = InputTransform::create_output(&gpu.device, display);
     let expected_texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("expected"),

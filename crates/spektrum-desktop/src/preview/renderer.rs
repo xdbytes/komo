@@ -242,7 +242,7 @@ struct PreviewChain {
 impl PreviewChain {
     fn new(device: &wgpu::Device) -> Self {
         Self {
-            scheduler: placeholder::scheduler(device, ChannelOrder::Bgra),
+            scheduler: placeholder::scheduler(device, super::DISPLAY_SPACE, ChannelOrder::Bgra),
             gate: DisplayGate::new(),
             staging: StagingRing::new(),
             photo: None,

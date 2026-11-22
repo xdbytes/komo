@@ -1,6 +1,6 @@
 # Spektrum 技术架构
 
-> 状态：**已确认（2026-11-22）**。2026-11-21 由 AI 根据架构审计和 M1 的实现整理；2026-11-22 按确认后的需求补了导出编码、参数附属文件、界面语言和联网，同日项目所有者定了 M2 要用的接口：编辑状态的格式、新请求怎么作废旧渲染、界面语言文件、引擎输入；做渲染调度时又定了“过时”的判定、拖动中的像素门槛和拆块提交的切法（D-15、D-16）。
+> 状态：**已确认（2026-11-22）**。2026-11-21 由 AI 根据架构审计和 M1 的实现整理；2026-11-22 按确认后的需求补了导出编码、参数附属文件、界面语言和联网，同日项目所有者定了 M2 要用的接口：编辑状态的格式、新请求怎么作废旧渲染、界面语言文件、引擎输入；做渲染调度时又定了“过时”的判定、拖动中的像素门槛和拆块提交的切法（D-15、D-16）；M3 开工前定了 RAW 解码用 rawler，只进桌面专用的 `spektrum-raw`（D-20）。
 >
 > - 本文件讲“东西怎么分、数据怎么走”。规则（底线、依赖、怎么写模块）见 [AGENTS.md](../AGENTS.md)，决定的理由见 [决定记录](decisions.md)，要做什么见 [产品需求](product/requirements.md) 和 [路线图](roadmap.md)。
 > - 架构变了，在同一次提交里改本文件。标“规划中”的部分还没有代码，括号里是路线图上的里程碑。写着“已定”的做法照着实现，要改先问项目所有者。
@@ -25,7 +25,7 @@ flowchart TB
 |---|---|---|---|
 | `crates/spektrum-core` | 已有 | 引擎，桌面和 iOS 共用；目前有编辑状态、流水线接口、输入转换、曝光（占位）、显示编码、占位流水线和渲染调度 | 只用宽松许可；不依赖任何界面库（`deny-core.toml` 检查） |
 | `crates/spektrum-desktop` | 已有 | 桌面程序 `spektrum`：界面、预览通道、基准测试 | 工作区许可规则（`deny.toml`，含 3 个已接受的 MPL-2.0 例外） |
-| 桌面专用的 RAW 解码 crate | 规划中（M3），名字到建的时候定 | 包装 rawler（LGPL），解码 DNG（M3）和主流拜耳机型（M5） | 只给桌面用；加 rawler 之前要项目所有者同意（最晚 M3 开工前） |
+| `crates/spektrum-raw` | 规划中（M3） | 桌面专用的 RAW 解码：包装 rawler，解码 DNG（M3）和主流拜耳机型（M5）；rawler 不执行的 DNG OpcodeList（GainMap、WarpRectilinear 等）在这里按 DNG 规范 1.7 第 7 章自己写 | 只给桌面用；rawler（LGPL-2.1）2026-11-22 项目所有者同意（D-20），记在 AGENTS.md 底线 3 和 `deny.toml` |
 | 胶片数据的数字化工具 | 规划中（M3），放在哪到时候定 | 从厂商手册 PDF 的矢量图形里读出曲线坐标；开发工具，不进发行版 | 工作区许可规则 |
 | iOS 外壳 | 规划中 | 另一个私有仓库，不进本仓库 | — |
 
@@ -37,7 +37,7 @@ flowchart TB
 - 输入（已定，M2）：外壳只负责解码，交给引擎像素值和色彩空间说明。像素值保留原有精度（IN-02），16 位整数用 `rgba16uint` 纹理。色彩空间说明（`input_transform::SourceColorSpace`：三条传递曲线加原色矩阵）有 ICC 配置时由引擎解析：外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，自己不读 ICC（D-14）；没有 ICC 时由色度坐标构造（16 位 TIFF 没有 ICC 时按 sRGB，见第 4 节“照片导入”，D-17）。线性化、缩小到渲染尺寸、转到工作空间是引擎的“输入转换”环节（`spektrum_core::input_transform`，规格 `docs/specs/input-transform.md`），走验证闭环；除了 RAW 解码，外壳不做颜色运算。RAW 的解码（含去马赛克）留在外壳（D-03）；相机色彩怎么交给引擎，在 M3 的胶片模型规格里定。
 - 工作空间（已定，D-13）：线性 Rec.2020 原色、D65 白点，1.0 是原图的白；值可以是负数或大于 1，各环节之间不裁剪。M3 写胶片模型规格时复核。
 - 输出：一张 wgpu 纹理，内容是工作空间里的线性 RGB。
-- 显示编码（`spektrum_core::display_encode::DisplayEncoder`）把工作空间的线性 RGB 转到 sRGB 原色，编成 sRGB、加抖动、量化成 8 位，可以按 RGBA 或 BGRA 字节顺序输出。M3 加 Display P3 输出（macOS 预览），M5 加按显示器 ICC 配置的输出（Windows、Linux 预览），见第 4 节。
+- 显示编码（`spektrum_core::display_encode::DisplayEncoder`）把工作空间的线性 RGB 转到显示色彩空间的原色（`DisplaySpace`：sRGB 或 Display P3，创建时选；Display P3 是 M3 加的），用 sRGB 的传递函数编码、加抖动、量化成 8 位，可以按 RGBA 或 BGRA 字节顺序输出。macOS 预览用 Display P3；M5 加按显示器 ICC 配置的输出（Windows、Linux 预览），见第 4 节。
 - 胶片数据由外壳交给引擎，不编进引擎：iOS 版的胶片包要能加密（需求第 8 节）。数据格式在 M3 定。
 
 ### 每个环节的写法
@@ -159,7 +159,7 @@ filter = { c = 0, m = 45, y = 60 }
 ### 预览通道（已实现，代码在 `src/preview/`）
 
 1. 照片适应视口（可以放大），居中，起点对齐物理像素；照片占的这块物理像素就是请求里的显示尺寸（`RenderRequest::display`），周围的空白不算。
-2. 渲染线程经渲染调度跑占位流水线（输入转换 → 曝光 → 显示编码），得到 8 位、BGRA 字节顺序的纹理。输入转换的输出按渲染尺寸缓存，拖参数时只跑后两个环节。
+2. 渲染线程经渲染调度跑占位流水线（输入转换 → 曝光 → 显示编码），得到 8 位、BGRA 字节顺序的纹理；macOS 编到 Display P3，其他平台暂时是 sRGB（下面“显示色彩管理”）。输入转换的输出按渲染尺寸缓存，拖参数时只跑后两个环节。
 3. `copy_texture_to_buffer` 读回内存，每行按 256 字节对齐，两块缓冲轮换。读回后问 `DisplayGate`，过时的不交给界面。
 4. 包成 `RenderImage`，界面线程用 `paint_image` 画进照片占的那块区域（拖动中先出低分辨率时由 GPUI 放大）；新图进图集后，用 `drop_image` 释放上一帧。
 
@@ -211,14 +211,19 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - 宽或高超过设备的 `max_texture_dimension_2d`（M1 Pro 是 16384）时打不开，在解码像素之前就查。
 - 像素排成 RGBA（A 填 65535，引擎不读）上传成 `rgba16uint` 纹理，每次 `write_texture` 最多 32 MB，免得一次要一块和原图一样大的中转缓冲。
 
-### 显示色彩管理（规划中，COL-01）
+### 显示色彩管理（COL-01；macOS 已实现，M3）
 
-- macOS（M3）：GPUI 默认不给窗口图层标色彩空间（`WindowOptions` 的 `use_display_p3` 默认关），系统不做颜色转换，sRGB 的预览在 P3 屏上会偏艳（动手时先用测试图核实）。做法：打开 `use_display_p3`，图层标成 Display P3；引擎的显示编码按 Display P3 输出，由系统转换到实际的显示器。这个开关对整个窗口生效，界面本身的颜色也按 Display P3 解释，实现时看一下影响。
+- macOS（M3，2026-11-22 实现）：GPUI 默认不给窗口图层标色彩空间（`WindowOptions` 的 `use_display_p3` 默认关），系统不做颜色转换，码值按显示器自己的色彩空间解释，sRGB 的预览在 P3 屏上偏艳。做法：
+  - 主窗口打开 `use_display_p3`，GPUI 把 `CAMetalLayer` 的色彩空间标成 Display P3（`vendor/gpui-pre-apple-0.3.12/src/metal_renderer.rs` 的 `configure_layer`）；
+  - 引擎的显示编码输出 Display P3（显示编码规格 v3），由系统转换到实际的显示器；
+  - 两处由桌面的 `preview::DISPLAY_SPACE` 一个常量决定（`USE_DISPLAY_P3` 由它推出），不会一边改了另一边忘改。
+  - 这个开关对整个窗口生效：GPUI 只给图层标色彩空间，不转换界面自己的颜色，界面颜色的码值也按 Display P3 解释。在 P3 屏（M1 Pro 内建屏、Studio Display）上，以前不标时也是按屏幕的 P3 解释，所以看起来几乎没变；在 sRGB 外接屏上，界面里的彩色（主题色、选中态）会稍艳一点，灰色不受影响。暂时接受，不另做界面颜色的转换。
+  - 核实（2026-11-22）：项目所有者在内建屏上用一张嵌 Display P3 配置的 16 位测试图（P3 纯色、sRGB 纯色、常见色、灰阶）和系统的“预览”对照，颜色一致，界面颜色没有明显变化。预览基准测试（同一块屏，电池，60 秒）合计 p95 4.42 ms，120.0 帧/秒，新图跳帧 0，标了 Display P3 以后没有变慢。
 - Windows、Linux（M5）：外壳读出显示器的 ICC 配置，交给引擎的显示编码转换后再交给 GPUI。真机验证在 M6。
 
 ### 其余规划中的部分
 
-- 照片导入的其余格式：DNG（M3）和主流拜耳机型（M5）经桌面专用的 crate 调用 rawler；JPEG、PNG 等 8 位图片（M5）。和 16 位 TIFF 一样只解码，把像素值和文件里嵌入的 ICC 字节交给引擎（第 3 节，D-14）。富士 X-Trans 不在 1.0。
+- 照片导入的其余格式：DNG（M3）和主流拜耳机型（M5）经桌面专用的 crate `spektrum-raw` 调用 rawler（D-20），手机 DNG 的 OpcodeList 在那里自己写；JPEG、PNG 等 8 位图片（M5）。和 16 位 TIFF 一样只解码，把像素值和色彩说明交给引擎（第 3 节，D-14）；RAW 的相机色彩怎么交，在 M3 的胶片模型规格第一轮里定。富士 X-Trans 不在 1.0。
 - 导出（M5）：调用引擎的导出编码，写 JPEG 或 16 位 TIFF，嵌入 ICC 配置文件，保留 EXIF（OUT-01）。
 - 联网：只有 Velopack 的检查更新，可以关掉；不接任何统计或崩溃上报服务（PRV-01）。
 - 基准测试：`--features bench`，见 AGENTS.md。
@@ -253,5 +258,5 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - 引擎的编辑状态用 serde 1.0.229 和 toml 1.2.2（都是 MIT OR Apache-2.0，2026-11-22 加入；版本和依赖树里已有的相同，没有新增下载）。
 - 桌面的 16 位 TIFF 导入用 tiff 0.11.3（MIT，原来只是引擎的测试依赖），开 deflate 和 lzw 两种解压（flate2、weezl，都是 MIT OR Apache-2.0）。2026-11-22 加入，都是依赖树里已有的版本。
 - 桌面的界面文字用 rust-i18n 4.2.4（MIT）和 sys-locale 0.3.2（MIT OR Apache-2.0）。2026-11-22 加入，都是依赖树里已有的版本（gpui-component、gpui-base 已经在用）。
-- 已经计划要加的依赖：RAW 解码用 rawler（LGPL，只进桌面专用的 crate，M3，加之前要项目所有者同意）。加依赖时照 AGENTS.md 查许可证。
+- 已经计划要加的依赖：RAW 解码用 rawler 0.8.0（LGPL-2.1，2026-11-22 项目所有者同意，D-20），M3 做 DNG 导入时加进 `spektrum-raw`，不开可选功能 `rawdb`、`clap`；它在默认功能下的依赖都是宽松许可。加依赖时照 AGENTS.md 查许可证。
 - 升级规则见 AGENTS.md 的“依赖和工具链”。

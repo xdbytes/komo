@@ -2,7 +2,7 @@
 //! 再和金样图比。要求见曝光规格（`docs/specs/exposure.md`）第 7 节。
 
 use super::{reference_image, scheduler};
-use crate::display_encode::ChannelOrder;
+use crate::display_encode::{ChannelOrder, DisplaySpace};
 use crate::edit::{EditState, Exposure};
 use crate::input_transform::SourceColorSpace;
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
@@ -39,9 +39,9 @@ fn state(ev: f64) -> EditState {
     }
 }
 
-/// 照片交给占位流水线的渲染调度（sRGB）。
+/// 照片交给占位流水线的渲染调度（照片按 sRGB 解释，输出 sRGB）。
 fn scheduler_with(gpu: &TestGpu, photo: &CodeImage) -> Scheduler {
-    let mut scheduler = scheduler(&gpu.device, ChannelOrder::Rgba);
+    let mut scheduler = scheduler(&gpu.device, DisplaySpace::Srgb, ChannelOrder::Rgba);
     scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
     scheduler
 }
@@ -94,6 +94,7 @@ fn reference(photo: &CodeImage, size: Size, ev: f64) -> Rgb8Image {
             photo.size,
             size,
             &state(ev),
+            DisplaySpace::Srgb,
         ),
     }
 }

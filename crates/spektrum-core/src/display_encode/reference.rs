@@ -29,20 +29,54 @@ pub const SEED_PAIR_XOR: u32 = 0x9e37_79b9;
 /// 规格 3.4：8 位码值的最大值。
 pub const CODE_MAX: f64 = 255.0;
 
-/// 规格 3.0：工作空间（线性 Rec.2020，D65）→ 线性 sRGB（BT.709，D65）的矩阵。
+/// 规格第 2 节：Display P3 的原色 (x, y)，即 SMPTE EG 432-1 的 P3 原色。
+pub const DISPLAY_P3_PRIMARIES: [[f64; 2]; 3] = [[0.680, 0.320], [0.265, 0.690], [0.150, 0.060]];
+
+/// 规格第 2 节：输出的显示色彩空间，创建编码器时选。
+///
+/// 两种的白点（D65）和传递函数（sRGB 的分段曲线，规格 3.2）都相同，只差原色，
+/// 也就是规格 3.0 的矩阵。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisplaySpace {
+    /// sRGB：ITU-R BT.709 原色。
+    Srgb,
+    /// Display P3（苹果定义）：P3 原色。macOS 的预览用它，窗口图层标的也是它。
+    DisplayP3,
+}
+
+impl DisplaySpace {
+    /// 全部显示色彩空间，测试逐个检查用。
+    pub const ALL: [DisplaySpace; 2] = [DisplaySpace::Srgb, DisplaySpace::DisplayP3];
+
+    /// 规格第 2 节表里的原色 (x, y)，依次是 R、G、B。
+    pub fn primaries(self) -> [[f64; 2]; 3] {
+        match self {
+            DisplaySpace::Srgb => SRGB_PRIMARIES,
+            DisplaySpace::DisplayP3 => DISPLAY_P3_PRIMARIES,
+        }
+    }
+}
+
+/// 规格 3.0：工作空间（线性 Rec.2020，D65）→ 显示原色下的线性值（D65）的矩阵。
 /// 两边白点相同，不做色适应；矩阵按输入转换规格 4.1 的方法由色度坐标算出。
-pub fn display_matrix() -> Mat3 {
+pub fn display_matrix(space: DisplaySpace) -> Mat3 {
     mat_mul(
-        &mat_inv(&rgb_to_xyz(SRGB_PRIMARIES, D65)),
+        &mat_inv(&rgb_to_xyz(space.primaries(), D65)),
         &rgb_to_xyz(REC2020_PRIMARIES, D65),
     )
 }
 
-static DISPLAY_MATRIX: LazyLock<Mat3> = LazyLock::new(display_matrix);
+static SRGB_MATRIX: LazyLock<Mat3> = LazyLock::new(|| display_matrix(DisplaySpace::Srgb));
+static DISPLAY_P3_MATRIX: LazyLock<Mat3> =
+    LazyLock::new(|| display_matrix(DisplaySpace::DisplayP3));
 
-/// 规格 3.0：工作空间的线性值 x → 线性 sRGB 值 c = M_d · x。
-pub fn to_display_primaries(x: [f64; 3]) -> [f64; 3] {
-    mat_vec(&DISPLAY_MATRIX, x)
+/// 规格 3.0：工作空间的线性值 x → 显示原色下的线性值 c = M_d · x。
+pub fn to_display_primaries(space: DisplaySpace, x: [f64; 3]) -> [f64; 3] {
+    let matrix = match space {
+        DisplaySpace::Srgb => &*SRGB_MATRIX,
+        DisplaySpace::DisplayP3 => &*DISPLAY_P3_MATRIX,
+    };
+    mat_vec(matrix, x)
 }
 
 /// 规格 3.1：裁剪到 [0, 1]。
@@ -100,7 +134,7 @@ pub fn quantize(t: f64) -> u8 {
 /// 一个像素在每一级的中间结果，逐级对比测试用。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PixelTrace {
-    /// 规格 3.0 的输出 c（线性 sRGB，裁剪前）。
+    /// 规格 3.0 的输出 c（显示原色下的线性值，裁剪前）。
     pub display: [f64; 3],
     /// 规格 3.2 的输出 V（R、G、B）。
     pub encoded: [f64; 3],
@@ -112,9 +146,10 @@ pub struct PixelTrace {
     pub code: [u8; 3],
 }
 
-/// 按规格第 3 节完整算一个像素，保留每一级的中间结果。`linear_rgb` 是工作空间里的线性值。
-pub fn trace_pixel(linear_rgb: [f64; 3], x: u32, y: u32) -> PixelTrace {
-    let display = to_display_primaries(linear_rgb);
+/// 按规格第 3 节完整算一个像素，保留每一级的中间结果。`linear_rgb` 是工作空间里的线性值，
+/// 输出到 `space` 这个显示色彩空间。
+pub fn trace_pixel(space: DisplaySpace, linear_rgb: [f64; 3], x: u32, y: u32) -> PixelTrace {
+    let display = to_display_primaries(space, linear_rgb);
     let encoded = display.map(|value| srgb_encode(clip(value)));
     let noise = dither_noise(x, y);
     let pre_quantize = [0, 1, 2].map(|k| self::pre_quantize(encoded[k], noise[k]));
@@ -129,12 +164,17 @@ pub fn trace_pixel(linear_rgb: [f64; 3], x: u32, y: u32) -> PixelTrace {
 }
 
 /// 编码一个像素，返回 R、G、B 码值（A 恒为 255，不在这里返回）。
-pub fn encode_pixel(linear_rgb: [f64; 3], x: u32, y: u32) -> [u8; 3] {
-    trace_pixel(linear_rgb, x, y).code
+pub fn encode_pixel(space: DisplaySpace, linear_rgb: [f64; 3], x: u32, y: u32) -> [u8; 3] {
+    trace_pixel(space, linear_rgb, x, y).code
 }
 
 /// 编码整幅图。`linear_rgb` 按行优先存放，长度必须是 `width × height`。
-pub fn encode_image(width: u32, height: u32, linear_rgb: &[[f64; 3]]) -> Vec<[u8; 3]> {
+pub fn encode_image(
+    space: DisplaySpace,
+    width: u32,
+    height: u32,
+    linear_rgb: &[[f64; 3]],
+) -> Vec<[u8; 3]> {
     assert_eq!(
         linear_rgb.len(),
         width as usize * height as usize,
@@ -146,7 +186,7 @@ pub fn encode_image(width: u32, height: u32, linear_rgb: &[[f64; 3]]) -> Vec<[u8
         .map(|(i, &rgb)| {
             let x = (i % width as usize) as u32;
             let y = (i / width as usize) as u32;
-            encode_pixel(rgb, x, y)
+            encode_pixel(space, rgb, x, y)
         })
         .collect()
 }
@@ -154,28 +194,92 @@ pub fn encode_image(width: u32, height: u32, linear_rgb: &[[f64; 3]]) -> Vec<[u8
 #[cfg(test)]
 mod tests {
     use super::{
-        PixelTrace, SRGB_THRESHOLD, clip, display_matrix, dither_noise, encode_image, lowbias32,
-        quantize, srgb_encode, to_display_primaries, trace_pixel,
+        DisplaySpace, PixelTrace, SRGB_THRESHOLD, clip, display_matrix, dither_noise, encode_image,
+        encode_pixel, lowbias32, quantize, srgb_encode, to_display_primaries, trace_pixel,
     };
+    use crate::input_transform::reference::{D65, REC2020_PRIMARIES, mat_inv, mat_vec, rgb_to_xyz};
 
     /// 规格 3.0 的矩阵和规格里的六位数一致；每行加起来是 1（灰还是灰，白还是白）。
     #[test]
     fn display_matrix_matches_spec() {
         let expected = [
-            [1.660491, -0.587641, -0.072850],
-            [-0.124550, 1.132900, -0.008349],
-            [-0.018151, -0.100579, 1.118730],
+            (
+                DisplaySpace::Srgb,
+                [
+                    [1.660491, -0.587641, -0.072850],
+                    [-0.124550, 1.132900, -0.008349],
+                    [-0.018151, -0.100579, 1.118730],
+                ],
+            ),
+            (
+                DisplaySpace::DisplayP3,
+                [
+                    [1.343578, -0.282180, -0.061399],
+                    [-0.065297, 1.075788, -0.010490],
+                    [0.002822, -0.019598, 1.016777],
+                ],
+            ),
         ];
-        let actual = display_matrix();
-        for row in 0..3 {
-            for column in 0..3 {
-                assert!((actual[row][column] - expected[row][column]).abs() < 5e-7);
+        for (space, expected) in expected {
+            let actual = display_matrix(space);
+            for row in 0..3 {
+                for column in 0..3 {
+                    assert!(
+                        (actual[row][column] - expected[row][column]).abs() < 5e-7,
+                        "{space:?} 第 {row} 行第 {column} 列是 {}",
+                        actual[row][column]
+                    );
+                }
+                let sum: f64 = actual[row].iter().sum();
+                assert!(
+                    (sum - 1.0).abs() < 1e-12,
+                    "{space:?} 第 {row} 行加起来是 {sum}"
+                );
             }
-            let sum: f64 = actual[row].iter().sum();
-            assert!((sum - 1.0).abs() < 1e-12, "第 {row} 行加起来是 {sum}");
+            let gray = to_display_primaries(space, [0.18; 3]);
+            assert!(gray.iter().all(|v| (v - 0.18).abs() < 1e-12));
         }
-        let gray = to_display_primaries([0.18; 3]);
-        assert!(gray.iter().all(|v| (v - 0.18).abs() < 1e-12));
+    }
+
+    /// 规格 3.0 的核对：P3 的纯红转到工作空间是 (0.753833, 0.045744, −0.001210)，
+    /// 再转回 Display P3 是 (1, 0, 0)。
+    #[test]
+    fn display_p3_red_round_trip() {
+        let p3_to_xyz = rgb_to_xyz(DisplaySpace::DisplayP3.primaries(), D65);
+        let xyz_to_working = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+        let red_xyz = mat_vec(&p3_to_xyz, [1.0, 0.0, 0.0]);
+        let red_working = mat_vec(&xyz_to_working, red_xyz);
+        let expected = [0.753833, 0.045744, -0.001210];
+        for k in 0..3 {
+            assert!(
+                (red_working[k] - expected[k]).abs() < 5e-7,
+                "分量 {k} 是 {}",
+                red_working[k]
+            );
+        }
+        let back = to_display_primaries(DisplaySpace::DisplayP3, red_working);
+        for (k, expected) in [1.0, 0.0, 0.0].into_iter().enumerate() {
+            assert!(
+                (back[k] - expected).abs() < 1e-12,
+                "分量 {k} 是 {}",
+                back[k]
+            );
+        }
+    }
+
+    /// 灰（R = G = B）在两种显示色彩空间里码值相同（规格第 2 节）。
+    #[test]
+    fn gray_codes_match_across_spaces() {
+        for step in 0..=64 {
+            let value = f64::from(step) / 64.0;
+            for (x, y) in [(0, 0), (5, 9), (300, 17)] {
+                assert_eq!(
+                    encode_pixel(DisplaySpace::Srgb, [value; 3], x, y),
+                    encode_pixel(DisplaySpace::DisplayP3, [value; 3], x, y),
+                    "灰 {value}，像素 ({x}, {y})"
+                );
+            }
+        }
     }
 
     /// sRGB 标准里常引用的几组值（线性 → 编码），自己用公式核对过。
@@ -273,7 +377,7 @@ mod tests {
                 ((encoded + 0.055) / 1.055).powf(2.4)
             };
             let pixels = vec![[linear; 3]; width * height];
-            let codes = encode_image(width as u32, height as u32, &pixels);
+            let codes = encode_image(DisplaySpace::Srgb, width as u32, height as u32, &pixels);
             let mean = codes.iter().map(|c| f64::from(c[0])).sum::<f64>() / codes.len() as f64;
             assert!(
                 (mean - target_code).abs() < 0.01,
@@ -293,23 +397,28 @@ mod tests {
 
     #[test]
     fn trace_is_consistent() {
-        let PixelTrace {
-            display,
-            encoded,
-            noise,
-            pre_quantize,
-            code,
-        } = trace_pixel([0.18, -0.2, 2.0], 7, 11);
-        assert_eq!(display, to_display_primaries([0.18, -0.2, 2.0]));
-        assert!(display[1] < 0.0 && display[2] > 1.0);
-        assert_eq!(encoded[1], 0.0);
-        // f64 里 1.055 · 1 − 0.055 = 0.9999999999999999，不是正好 1。
-        assert!((encoded[2] - 1.0).abs() < 1e-15);
-        // 抖动后 1.0 可能落到 254 或 255（规格 3.4），不会更低。
-        assert!(code[2] >= 254);
-        for k in 0..3 {
-            assert_eq!(pre_quantize[k], 255.0 * encoded[k] + 0.5 + noise[k]);
-            assert_eq!(code[k], quantize(pre_quantize[k]));
+        for space in DisplaySpace::ALL {
+            let PixelTrace {
+                display,
+                encoded,
+                noise,
+                pre_quantize,
+                code,
+            } = trace_pixel(space, [0.18, -0.2, 2.0], 7, 11);
+            assert_eq!(display, to_display_primaries(space, [0.18, -0.2, 2.0]));
+            assert!(
+                display[1] < 0.0 && display[2] > 1.0,
+                "{space:?}：{display:?}"
+            );
+            assert_eq!(encoded[1], 0.0);
+            // f64 里 1.055 · 1 − 0.055 = 0.9999999999999999，不是正好 1。
+            assert!((encoded[2] - 1.0).abs() < 1e-15);
+            // 抖动后 1.0 可能落到 254 或 255（规格 3.4），不会更低。
+            assert!(code[2] >= 254);
+            for k in 0..3 {
+                assert_eq!(pre_quantize[k], 255.0 * encoded[k] + 0.5 + noise[k]);
+                assert_eq!(code[k], quantize(pre_quantize[k]));
+            }
         }
     }
 }

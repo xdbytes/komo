@@ -545,7 +545,7 @@ fn set_color_space_takes_effect() {
 /// 输入转换接在流水线里、后面接显示编码：格式接得上，尺寸按 RenderGeometry 缩小。
 #[test]
 fn chains_with_display_encode() {
-    use crate::display_encode::{ChannelOrder, DisplayEncoder};
+    use crate::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
     use crate::edit::EditState;
     use crate::pipeline::{Gpu, Pipeline, RenderGeometry, RenderParams, Stage};
 
@@ -553,7 +553,11 @@ fn chains_with_display_encode() {
     let color_space = SourceColorSpace::srgb();
     let stages: Vec<Box<dyn Stage>> = vec![
         Box::new(InputTransform::new(&gpu.device, &color_space)),
-        Box::new(DisplayEncoder::new(&gpu.device, ChannelOrder::Rgba)),
+        Box::new(DisplayEncoder::new(
+            &gpu.device,
+            DisplaySpace::Srgb,
+            ChannelOrder::Rgba,
+        )),
     ];
     let mut pipeline = Pipeline::new(stages).expect("输入转换的 rgba32float 显示编码接得上");
     let image = random_codes(Size::new(130, 70), 99);
