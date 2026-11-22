@@ -14,6 +14,8 @@ use std::time::Instant;
 use anyhow::{Context as _, Result};
 use gpui_kit::RenderImage;
 use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder};
+use spektrum_core::edit::EditState;
+use spektrum_core::pipeline::{Gpu, Pipeline, RenderGeometry, RenderParams, Size};
 
 use super::gpu::GpuContext;
 use super::readback::{MapResult, StagingRing};
@@ -166,27 +168,35 @@ struct InFlight {
     submitted: Instant,
 }
 
-struct Pipeline {
+/// 渲染线程持有的一整条链：引擎替身（测试图）→ 引擎流水线 → 读回缓冲。
+struct PreviewChain {
     pattern: TestPattern,
-    /// 引擎的显示编码（线性 RGB → sRGB → TPDF 抖动 → 8 位），按 BGRA 字节顺序写出。
-    display: DisplayEncoder,
-    /// 显示编码的输出纹理，视口尺寸变了才重建。
-    display_output: Option<wgpu::Texture>,
+    /// 引擎流水线。目前只有显示编码一个环节（线性 RGB → sRGB → TPDF 抖动 → 8 位），
+    /// 按 BGRA 字节顺序写出；输入转换、曝光在 M2 后面几步加进来。输出纹理由流水线持有，
+    /// 视口尺寸变了才重建。
+    engine: Pipeline,
+    /// 交给引擎的编辑状态。参数面板在 M2 的桌面那一步接上，现在一直是默认值。
+    state: EditState,
     staging: StagingRing,
 }
 
-impl Pipeline {
+impl PreviewChain {
     fn new(device: &wgpu::Device) -> Self {
+        // RenderImage 要 BGRA 字节顺序；按这个顺序写出，读回后不用再换通道。
+        let engine = Pipeline::new(vec![Box::new(DisplayEncoder::new(
+            device,
+            ChannelOrder::Bgra,
+        ))])
+        .expect("只有一个环节，总能串起来");
         Self {
             pattern: TestPattern::new(device),
-            // RenderImage 要 BGRA 字节顺序；按这个顺序写出，读回后不用再换通道。
-            display: DisplayEncoder::new(device, ChannelOrder::Bgra),
-            display_output: None,
+            engine,
+            state: EditState::default(),
             staging: StagingRing::new(),
         }
     }
 
-    /// 录制并提交一帧：渲染（引擎替身 + 引擎的显示编码）一次提交，读回拷贝另一次提交，
+    /// 录制并提交一帧：渲染（引擎替身 + 引擎流水线）一次提交，读回拷贝另一次提交，
     /// 这样能分别看到渲染完成和读回完成的时刻。
     fn submit(&mut self, gpu: &GpuContext, request: RenderRequest) -> InFlight {
         let slot = self.staging.acquire(&gpu.device, request.size);
@@ -204,15 +214,16 @@ impl Pipeline {
             request.param,
         );
         let (width, height) = request.size;
-        if self
-            .display_output
-            .as_ref()
-            .is_none_or(|texture| (texture.width(), texture.height()) != request.size)
-        {
-            self.display_output = Some(DisplayEncoder::create_output(&gpu.device, width, height));
-        }
-        let bgra = self.display_output.as_ref().expect("刚刚建好输出纹理");
-        self.display.encode(&gpu.device, &mut encoder, linear, bgra);
+        let params = RenderParams {
+            state: &self.state,
+            // 测试图直接按视口尺寸画，没有缩放。
+            geometry: RenderGeometry::unscaled(Size::new(width, height)),
+        };
+        let handles = Gpu {
+            device: &gpu.device,
+            queue: &gpu.queue,
+        };
+        let bgra = self.engine.record(handles, &params, &mut encoder, linear);
         let submitted = Instant::now();
         let render_index = gpu.queue.submit([encoder.finish()]);
 
@@ -282,7 +293,7 @@ impl Pipeline {
 }
 
 fn render_thread(gpu: GpuContext, shared: Arc<Shared>, wake: async_channel::Sender<()>) {
-    let mut pipeline = Pipeline::new(&gpu.device);
+    let mut chain = PreviewChain::new(&gpu.device);
     let mut in_flight: Option<InFlight> = None;
 
     loop {
@@ -302,10 +313,10 @@ fn render_thread(gpu: GpuContext, shared: Arc<Shared>, wake: async_channel::Send
         };
         let request = request.filter(|request| request.size.0 > 0 && request.size.1 > 0);
 
-        let next = request.map(|request| pipeline.submit(&gpu, request));
+        let next = request.map(|request| chain.submit(&gpu, request));
 
         if let Some(previous) = in_flight.take() {
-            match pipeline.finish(&gpu, previous) {
+            match chain.finish(&gpu, previous) {
                 Ok(frame) => {
                     shared.rendered.fetch_add(1, Ordering::Relaxed);
                     let replaced = shared.latest.lock().expect("帧锁中毒").replace(frame);
@@ -324,6 +335,6 @@ fn render_thread(gpu: GpuContext, shared: Arc<Shared>, wake: async_channel::Send
 
     // 退出前等 GPU 把在途工作做完，再释放资源。
     if let Some(previous) = in_flight.take() {
-        let _ = pipeline.finish(&gpu, previous);
+        let _ = chain.finish(&gpu, previous);
     }
 }

@@ -12,7 +12,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前只有显示编码一个模块） |
+| `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前有编辑状态 `edit`、流水线接口 `pipeline`、显示编码 `display_encode`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：界面和预览通道 |
 | `docs/specs/` | 引擎模块的书面规格 |
@@ -92,6 +92,10 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
   ```sh
   cargo deny check licenses bans sources
   cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources
+  ```
+  动了 `spektrum-core` 的依赖时，还要查它能编译到 iOS（M6 前 CI 不查；目标只需装一次：`rustup target add aarch64-apple-ios`）：
+  ```sh
+  cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings
   ```
 - 改动预览链路或升级 GPUI 后，跑预览基准测试，把结果和 `docs/measurements/` 里的记录对比：
   ```sh

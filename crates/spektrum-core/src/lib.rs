@@ -8,9 +8,19 @@
 //! - 每个模块先有书面规格（`docs/specs/`）和 f64 的 CPU 参考实现，
 //!   GPU 版本和它逐级对比，误差阈值写进测试，再固定金样图。
 //!
-//! 目前只有第一个模块 [`display_encode`]，用来走通上面这套验证流程；胶片模型在后续里程碑实现。
+//! 模块：
+//!
+//! - [`edit`]：编辑状态。一张照片的全部参数是一个可以保存的值，撤销、重做只是换值，
+//!   存成 TOML 文本。
+//! - [`pipeline`]：流水线。各处理环节的统一接口（[`pipeline::Stage`]），以及把它们串起来的
+//!   [`pipeline::Pipeline`]。
+//! - [`display_encode`]：显示编码，第一个走通验证流程的环节，也是预览流水线的最后一个环节。
+//!
+//! 输入转换、曝光、渲染调度在 M2 后面几步加，胶片模型在 M3 起实现。
 
 pub mod display_encode;
+pub mod edit;
+pub mod pipeline;
 
 #[cfg(test)]
 mod testing;

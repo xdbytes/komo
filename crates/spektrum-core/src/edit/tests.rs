@@ -1,0 +1,333 @@
+//! 编辑状态的测试：TOML 读写往返、格式版本检查、撤销和重做。
+
+use super::{EditState, Exposure, FORMAT_VERSION, FileError, History, from_toml, to_toml};
+
+/// 第 1 版格式的样本，和 `to_toml` 的输出逐字相同。
+///
+/// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
+/// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
+/// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_1_SAMPLE: &str = "\
+format = 1
+app = \"0.1.0\"
+
+[exposure]
+ev = 0.5
+";
+
+fn with_ev(ev: f64) -> EditState {
+    EditState {
+        exposure: Exposure { ev },
+    }
+}
+
+/// 读回来的 f64 要和写出去的逐位相同（−0 和 0 也要分清）。
+fn assert_same_bits(written: &EditState, read: &EditState) {
+    assert_eq!(
+        written.exposure.ev.to_bits(),
+        read.exposure.ev.to_bits(),
+        "写出 {:?}，读回 {:?}",
+        written.exposure.ev,
+        read.exposure.ev
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 读写往返
+// ---------------------------------------------------------------------------
+
+#[test]
+fn format_1_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 1, "格式版本变了：换上新版本的样本");
+    let text = to_toml(&with_ev(0.5), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_1_SAMPLE);
+}
+
+#[test]
+fn format_1_sample_reads_back() {
+    let loaded = from_toml(FORMAT_1_SAMPLE).unwrap();
+    assert_eq!(loaded.state, with_ev(0.5));
+    assert_eq!(loaded.format, 1);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+}
+
+#[test]
+fn round_trip_is_exact() {
+    // 十进制写不准的数、极小极大的数、负零、整数值：TOML 文本往返后都要逐位相同。
+    let values = [
+        0.0,
+        -0.0,
+        0.5,
+        0.1,
+        -1.0 / 3.0,
+        2.0 / 3.0,
+        1e-300,
+        f64::MIN_POSITIVE,
+        5e-324,
+        -123_456.789,
+        1e300,
+        f64::MAX,
+        -f64::MAX,
+        12.0,
+    ];
+    for ev in values {
+        let state = with_ev(ev);
+        let text = to_toml(&state, "0.1.0").unwrap();
+        let loaded = from_toml(&text).unwrap_or_else(|error| panic!("{text}\n读不回：{error}"));
+        assert_same_bits(&state, &loaded.state);
+        assert_eq!(loaded.format, FORMAT_VERSION);
+    }
+}
+
+#[test]
+fn default_state_round_trips() {
+    let text = to_toml(&EditState::default(), "9.9.9").unwrap();
+    let loaded = from_toml(&text).unwrap();
+    assert_eq!(loaded.state, EditState::default());
+    assert_eq!(loaded.app.as_deref(), Some("9.9.9"));
+}
+
+#[test]
+fn app_with_special_characters_round_trips() {
+    let app = "Spektrum 1.0 \"测试\" \\ 版";
+    let text = to_toml(&EditState::default(), app).unwrap();
+    assert_eq!(from_toml(&text).unwrap().app.as_deref(), Some(app));
+}
+
+#[test]
+fn writing_rejects_non_finite_values() {
+    for ev in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let error = to_toml(&with_ev(ev), "0.1.0").unwrap_err();
+        assert_eq!(error.key, "exposure.ev");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 格式版本
+// ---------------------------------------------------------------------------
+
+#[test]
+fn missing_format_is_rejected() {
+    let error = from_toml("app = \"0.1.0\"\n[exposure]\nev = 0.5\n").unwrap_err();
+    assert_eq!(error, FileError::MissingFormat);
+}
+
+#[test]
+fn non_integer_format_is_rejected() {
+    for text in [
+        "format = \"1\"",
+        "format = 1.0",
+        "format = true",
+        "[format]",
+    ] {
+        assert_eq!(
+            from_toml(text).unwrap_err(),
+            FileError::FormatNotInteger,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn newer_format_is_rejected_before_reading_params() {
+    // 新版本的文件可能有本程序认不得的参数；要报“格式太新”，而不是“参数不对”，
+    // 外壳据此不覆盖这个文件。
+    let text = "format = 2\napp = \"9.0.0\"\n[film]\nid = \"N0001\"\n";
+    let error = from_toml(text).unwrap_err();
+    assert_eq!(error, FileError::NewerFormat { found: 2 });
+    assert!(error.to_string().contains("请升级程序"), "{error}");
+
+    let error = from_toml(&format!("format = {}", i64::MAX)).unwrap_err();
+    assert_eq!(error, FileError::NewerFormat { found: i64::MAX });
+}
+
+#[test]
+fn older_than_supported_format_is_rejected() {
+    for found in [0, -1, i64::MIN] {
+        let error = from_toml(&format!("format = {found}")).unwrap_err();
+        assert_eq!(error, FileError::UnsupportedFormat { found });
+    }
+}
+
+#[test]
+fn current_format_is_accepted() {
+    let loaded = from_toml(&format!("format = {FORMAT_VERSION}")).unwrap();
+    assert_eq!(loaded.format, FORMAT_VERSION);
+}
+
+// ---------------------------------------------------------------------------
+// 其余读取规则
+// ---------------------------------------------------------------------------
+
+#[test]
+fn missing_app_is_allowed() {
+    let loaded = from_toml("format = 1\n[exposure]\nev = -1.5\n").unwrap();
+    assert_eq!(loaded.app, None);
+    assert_eq!(loaded.state, with_ev(-1.5));
+}
+
+#[test]
+fn non_string_app_is_rejected() {
+    assert_eq!(
+        from_toml("format = 1\napp = 1").unwrap_err(),
+        FileError::AppNotString
+    );
+}
+
+#[test]
+fn missing_params_take_defaults() {
+    assert_eq!(from_toml("format = 1").unwrap().state, EditState::default());
+    assert_eq!(
+        from_toml("format = 1\n[exposure]\n").unwrap().state,
+        EditState::default()
+    );
+}
+
+#[test]
+fn integer_values_are_read_as_numbers() {
+    // 手写预设时常写成整数。
+    let loaded = from_toml("format = 1\n[exposure]\nev = -2\n").unwrap();
+    assert_eq!(loaded.state, with_ev(-2.0));
+}
+
+#[test]
+fn unknown_keys_are_rejected() {
+    let cases = [
+        "format = 1\nunknown = 1\n",
+        "format = 1\n[film]\nid = \"N0001\"\n",
+        "format = 1\n[exposure]\nev = 0.5\nstops = 1.0\n",
+        "format = 1\n[exposure]\nEV = 0.5\n",
+    ];
+    for text in cases {
+        let error = from_toml(text).unwrap_err();
+        assert!(matches!(error, FileError::Params(_)), "{text}\n{error}");
+    }
+}
+
+#[test]
+fn wrong_types_are_rejected() {
+    let cases = [
+        "format = 1\nexposure = 0.5\n",
+        "format = 1\n[exposure]\nev = \"0.5\"\n",
+        "format = 1\n[exposure]\nev = true\n",
+    ];
+    for text in cases {
+        let error = from_toml(text).unwrap_err();
+        assert!(matches!(error, FileError::Params(_)), "{text}\n{error}");
+    }
+}
+
+#[test]
+fn non_finite_values_are_rejected() {
+    for value in ["nan", "inf", "-inf", "+nan"] {
+        let text = format!("format = 1\n[exposure]\nev = {value}\n");
+        let error = from_toml(&text).unwrap_err();
+        match error {
+            FileError::Invalid(invalid) => assert_eq!(invalid.key, "exposure.ev"),
+            other => panic!("{text}\n应该是参数范围错误，实际：{other}"),
+        }
+    }
+}
+
+#[test]
+fn malformed_toml_is_rejected() {
+    for text in [
+        "format = ",
+        "format = 1\n[exposure\n",
+        "format = 1\nformat = 1\n",
+    ] {
+        let error = from_toml(text).unwrap_err();
+        assert!(matches!(error, FileError::Syntax(_)), "{text}\n{error}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 撤销和重做
+// ---------------------------------------------------------------------------
+
+#[test]
+fn new_history_has_nothing_to_undo_or_redo() {
+    let mut history = History::new(with_ev(1.0));
+    assert_eq!(history.current(), &with_ev(1.0));
+    assert_eq!((history.undo_steps(), history.redo_steps()), (0, 0));
+    assert_eq!(history.undo(), None);
+    assert_eq!(history.redo(), None);
+    assert_eq!(history.current(), &with_ev(1.0));
+}
+
+#[test]
+fn undo_and_redo_swap_values() {
+    let mut history = History::new(with_ev(0.0));
+    assert!(history.commit(with_ev(1.0)));
+    assert!(history.commit(with_ev(2.0)));
+    assert_eq!((history.undo_steps(), history.redo_steps()), (2, 0));
+
+    assert_eq!(history.undo(), Some(&with_ev(1.0)));
+    assert_eq!(history.undo(), Some(&with_ev(0.0)));
+    assert_eq!(history.undo(), None);
+    assert_eq!(history.current(), &with_ev(0.0));
+    assert_eq!((history.undo_steps(), history.redo_steps()), (0, 2));
+
+    assert_eq!(history.redo(), Some(&with_ev(1.0)));
+    assert_eq!(history.redo(), Some(&with_ev(2.0)));
+    assert_eq!(history.redo(), None);
+    assert_eq!(history.current(), &with_ev(2.0));
+}
+
+#[test]
+fn commit_after_undo_drops_redo() {
+    let mut history = History::new(with_ev(0.0));
+    history.commit(with_ev(1.0));
+    history.commit(with_ev(2.0));
+    history.undo();
+    assert!(history.commit(with_ev(5.0)));
+    assert_eq!(history.redo_steps(), 0);
+    assert_eq!(history.redo(), None);
+    assert_eq!(history.undo(), Some(&with_ev(1.0)));
+    assert_eq!(history.undo(), Some(&with_ev(0.0)));
+}
+
+#[test]
+fn committing_the_same_value_is_not_a_step() {
+    let mut history = History::new(with_ev(0.0));
+    assert!(!history.commit(with_ev(0.0)));
+    assert!(history.commit(with_ev(1.0)));
+    assert!(!history.commit(with_ev(1.0)));
+    assert_eq!(history.undo_steps(), 1);
+
+    // 撤销后提交一个和当前相同的值，也不算一步，重做栈保留。
+    history.undo();
+    assert!(!history.commit(with_ev(0.0)));
+    assert_eq!(history.redo_steps(), 1);
+}
+
+#[test]
+fn history_is_unlimited() {
+    const STEPS: usize = 100_000;
+    let mut history = History::new(EditState::default());
+    for step in 1..=STEPS {
+        assert!(history.commit(with_ev(step as f64)));
+    }
+    assert_eq!(history.undo_steps(), STEPS);
+    for step in (0..STEPS).rev() {
+        assert_eq!(history.undo(), Some(&with_ev(step as f64)));
+    }
+    assert_eq!(history.current(), &EditState::default());
+    for step in 1..=STEPS {
+        assert_eq!(history.redo(), Some(&with_ev(step as f64)));
+    }
+    assert_eq!(history.redo(), None);
+}
+
+#[test]
+fn saved_state_restores_into_a_new_history() {
+    // 关掉再打开：存下当前值，读回来作为新历史的起点（撤销历史不存）。
+    let mut history = History::new(EditState::default());
+    history.commit(with_ev(0.25));
+    history.commit(with_ev(-0.75));
+    let text = to_toml(history.current(), "0.1.0").unwrap();
+
+    let reopened = History::new(from_toml(&text).unwrap().state);
+    assert_eq!(reopened.current(), &with_ev(-0.75));
+    assert_eq!(reopened.undo_steps(), 0);
+}

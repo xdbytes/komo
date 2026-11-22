@@ -5957,6 +5957,8 @@ version = "0.1.0"
 dependencies = [
  "png 0.18.1",
  "pollster",
+ "serde",
+ "toml 1.2.2+spec-1.1.0",
  "wgpu",
 ]
 

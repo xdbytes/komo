@@ -25,6 +25,11 @@ wgpu = "30.0.2"
 # RenderImage 的帧类型来自 image crate，必须和 gpui-pre 用的是同一个版本。
 image = { version = "0.25.10", default-features = false }
 
+# 编辑状态存成 TOML 文本（引擎用，iOS 共用）。两者都是 MIT OR Apache-2.0。
+# 用的是依赖树里已有的版本（gpui-pre 的构建期依赖也用 toml 1.2.2），不额外下载。
+serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.2"
+
 # 只用于测试：金样图的读写。
 png = "0.18.1"
 

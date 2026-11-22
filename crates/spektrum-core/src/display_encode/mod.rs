@@ -5,6 +5,7 @@
 //!
 //! - [`reference`](mod@reference)：f64 CPU 参考实现，规格的可执行版本，GPU 的对错以它为准。
 //! - [`DisplayEncoder`]：GPU 版本（WGSL），用调用方的 `wgpu::Device`，结果写进一张 8 位纹理。
+//!   它实现了流水线的 [`Stage`](crate::pipeline::Stage)，作为预览流水线的最后一个环节。
 //! - 逐级对比测试和金样图测试在 `tests.rs`，阈值和规格第 5 节一致。
 
 mod gpu;

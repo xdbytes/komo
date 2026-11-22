@@ -2,6 +2,8 @@
 
 use std::borrow::Cow;
 
+use crate::pipeline::{Gpu, RenderParams, Stage};
+
 /// 输出纹理的格式。通道顺序由 [`ChannelOrder`] 决定，A 恒为 255。
 pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -163,5 +165,34 @@ impl DisplayEncoder {
             output.height().div_ceil(WORKGROUP_SIZE),
             1,
         );
+    }
+}
+
+/// 显示编码作为流水线的最后一个环节。
+///
+/// 它没有可调参数，不读编辑状态；字节顺序在创建时定（[`ChannelOrder`]）。
+/// 抖动噪声按输出纹理里的像素坐标取（规格第 2 节），流水线目前只做整幅渲染，正好符合。
+impl Stage for DisplayEncoder {
+    fn name(&self) -> &'static str {
+        "display-encode"
+    }
+
+    fn input_formats(&self) -> &[wgpu::TextureFormat] {
+        &INPUT_FORMATS
+    }
+
+    fn output_format(&self) -> wgpu::TextureFormat {
+        OUTPUT_FORMAT
+    }
+
+    fn record(
+        &mut self,
+        gpu: Gpu<'_>,
+        _params: &RenderParams<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+    ) {
+        self.encode(gpu.device, encoder, input, output);
     }
 }
