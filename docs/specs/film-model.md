@@ -17,7 +17,7 @@
 | 5 | 工作空间 D-13 | 不改 | 5 | D-13 |
 | 6 | 精度、性能总账 | 实现误差分配 ≤ 0.11 个码值（QA-02 是 1），表的离散误差另算、合计不超过 0.5；M3 级间存 `rgba32float`；每帧引擎估计 3–4 ms（预算 7 ms），检查点一实测 | 6、7 | D-21、D-22 |
 
-另外三件事（第 10 节）：CIE 官方数表的许可是 CC BY-SA 4.0，项目所有者定为照常使用并署名（D-25）；kodak.com 上 VISION3 250D 2022 年 3 月版手册的曲线是位图，不是原来写的矢量，文档已改正，怎么数字化到“数字化工具”那一项再定；DNG 规范 1.7.1 的原文这次没能取到，第 3 节按 Adobe DNG SDK 的实现核对，第三个标定光源的部分要等原文。
+另外三件事（第 10 节）：CIE 官方数表的许可是 CC BY-SA 4.0，项目所有者定为照常使用并署名（D-25）；kodak.com 上 VISION3 250D 2022 年 3 月版手册的曲线是位图，不是原来写的矢量，文档已改正，怎么数字化到“数字化工具”那一项再定；DNG 规范 1.7.1 的原文起初没能取到，2026-11-23 项目所有者提供后对照过，第 3 节无误，补上了第三组标定和两个白平衡标签都缺时的处理。
 
 ## 1. 总体结构
 
@@ -114,27 +114,29 @@ M4 的空间效果插在这几级之间（细节 M4 定）：光晕和乳剂里�
 
 | 内容 | DNG 标签 | 缺了怎么办 |
 |---|---|---|
-| 标定光源 1、2 | CalibrationIlluminant1/2（EXIF LightSource 代码；255 时另有 IlluminantData1/2） | 只有一组标定时不插值 |
+| 标定光源 1、2 | CalibrationIlluminant1/2（EXIF LightSource 代码；255 时另有 IlluminantData1/2，给 xy 或光谱） | 只有一组标定时不插值 |
 | 色彩矩阵 1、2（XYZ → 参考相机） | ColorMatrix1/2 | 1 必须有 |
 | 前向矩阵 1、2（白平衡后的相机 → XYZ D50） | ForwardMatrix1/2 | 没有时走色彩矩阵那条路 |
 | 相机校准 1、2 | CameraCalibration1/2，连同 CameraCalibrationSignature 和 ProfileCalibrationSignature | 单位矩阵；两个签名不同时不用 |
 | 模拟增益 | AnalogBalance | 单位矩阵 |
-| 拍摄时的白平衡 | AsShotNeutral 或 AsShotWhiteXY | 第 6 章的缺省规则，等原文核对 |
+| 拍摄时的白平衡 | AsShotNeutral 或 AsShotWhiteXY | 规范没有默认值，也没说两个都缺时怎么办：白点按 D65，界面提示一句（项目所有者 2026-11-23 定，同 D-17 没有 ICC 时的做法） |
 | 基准曝光 | BaselineExposure、BaselineExposureOffset | 0 |
 
-不用的：ProfileHueSatMap、ProfileLookTable、ProfileToneCurve、ProfileGainTableMap 这些“观感”类的配置标签（它们是给 Adobe 自己的渲染用的，胶片就是我们的观感；HueSatMap 也带一点色度校正，1.0 先不用，记为已知的不足）。不支持的：颜色通道不是 3 个的（四色 CFA、单色 DNG），浮点 DNG（M3 先打不开，说明原因）。DNG 1.6 起的第三个标定光源（CalibrationIlluminant3 等）等拿到 1.7.1 原文再写。
+不用的：ProfileHueSatMap、ProfileLookTable、ProfileToneCurve、ProfileGainTableMap（2）、RGBTables 这些配置标签。它们是给 Adobe 自己的渲染用的观感，胶片就是我们的观感；其中 HueSatMap 在第 6 章里排在相机 → XYZ D50 之后，带一点色度校正，1.0 先不用，记为已知的不足。不支持的：颜色通道不是 3 个的（四色 CFA、单色 DNG），浮点 DNG（M3 先打不开，说明原因）。
+
+**第三组标定**（DNG 1.6 起的 CalibrationIlluminant3、ColorMatrix3、ForwardMatrix3 等）：**只用前两组**，第三组忽略（项目所有者 2026-11-23 定）。第 6 章只规定了三组标定的要求（第 1、2 组必须有，前向矩阵要么三组都有、要么都没有，第 3 组推荐描述拍摄时的光源），没有给三组之间的插值公式；它还说明，把前两组留给标准光源，是为了让 1.6 以前只读前两组的程序也能正常处理（第 100–103 页）。
 
 ### 3.2 引擎怎么算（DNG 第 6 章）
 
-下面按 Adobe DNG SDK 1.4 的实现（`dng_color_spec.cpp`、`dng_temperature.cpp`，AOSP 的镜像）核对过，DNG 导入时照 1.7.1 原文再核一遍，写进输入转换规格 v2。
+下面对照 DNG 规范 1.7.1.0（2023 年 9 月）第 6 章原文（第 100–103 页）核对过。规范没写的细节照 Adobe DNG SDK 1.4 的实现（`dng_color_spec.cpp`、`dng_temperature.cpp`、`dng_camera_profile.cpp`，AOSP 的镜像），逐条标了“照 SDK”。DNG 导入时写进输入转换规格 v2。
 
 1. 有相机校准时 CM_k ← AB · CC_k · CM_k（k = 1、2）。只有一组可用的标定，或两个标定光源的色温相同、无效时，不插值。两组按色温从低到高排。
-2. 白点：有 AsShotWhiteXY 就用它；有 AsShotNeutral 时从 D50 开始迭代：按当前 xy 插值出 XYZ→相机的矩阵，xy ← 色度（矩阵⁻¹ · 中性值），|Δx| + |Δy| < 10⁻⁷ 时停，最多 30 次，不收敛时取最后两次的平均。
-3. 插值权重：白点的相关色温 T 用 Robertson 法（Wyszecki & Stiles《Color Science》第 2 版第 228 页的等温线表）；T ≤ T₁ 时 g = 1，T ≥ T₂ 时 g = 0，否则 g = (1/T − 1/T₂) / (1/T₁ − 1/T₂)。色彩矩阵、前向矩阵、相机校准都按 g 线性插值。
-4. 相机白 w：插值后的 XYZ→相机矩阵乘白点的 XYZ（Y = 1），按最大分量归一成 1，各分量限制在 [0.001, 1]。
+2. 白点：有 AsShotWhiteXY 就用它；有 AsShotNeutral 时迭代：按当前 xy 插值出 XYZ→相机的矩阵，xy ← 色度（矩阵⁻¹ · 中性值），直到收敛（规范第 102 页）。初值 D50、|Δx| + |Δy| < 10⁻⁷ 时停、最多 30 次、不收敛时取最后两次的平均，照 SDK。两个都没有时按 D65。
+3. 插值权重：按相关色温的倒数线性插值，白点的色温在两个标定光源之间时插值，否则用离得近的那组（规范第 100 页，DNG 1.2 起要求这种算法）：T ≤ T₁ 时 g = 1，T ≥ T₂ 时 g = 0，否则 g = (1/T − 1/T₂) / (1/T₁ − 1/T₂)。色彩矩阵、前向矩阵、相机校准都按 g 线性插值。相关色温的算法规范没指定，照 SDK 用 Robertson 法（Wyszecki & Stiles《Color Science》第 2 版第 228 页的等温线表）；标定光源是 255（Other）时，色温由 IlluminantData 的 xy 算（给的是光谱时，按规范第 84 页用 CIE 2° 观察者在 360–830 nm 积分出 xy）。
+4. 相机白 w：插值后的 XYZ→相机矩阵乘白点的 XYZ（Y = 1）（规范第 101 页），按最大分量归一成 1、各分量限制在 [0.001, 1]（照 SDK）。
 5. 相机 → XYZ D50：
-   - 有前向矩阵：FM 先按行缩放到 FM · (1, 1, 1) = D50 的 XYZ；CameraToPCS = FM · diag(参考中性值)⁻¹ · (AB · CC)⁻¹，参考中性值 = (AB · CC)⁻¹ · w。
-   - 没有：PCStoCamera = XYZ→相机矩阵 · Bradford(D50 → 白点)，再除以 max(PCStoCamera · D50 白)，使 D50 白正好让最先饱和的通道饱和；CameraToPCS = PCStoCamera⁻¹。
+   - 有前向矩阵：CameraToPCS = FM · diag(参考中性值)⁻¹ · (AB · CC)⁻¹，参考中性值 = (AB · CC)⁻¹ · w（规范第 103 页）。规范规定前向矩阵把单位向量映射到 D50 的 XYZ，SDK 读入时先按行缩放、保证这一点，我们照做。
+   - 没有：CameraToPCS = CA · (XYZ→相机矩阵)⁻¹，CA 是白点 → D50 的线性 Bradford 色适应（规范第 102 页）。再照 SDK 整体乘一个数，使 D50 白正好让最先饱和的通道饱和：规范没写这一步，不乘的话这条路和有前向矩阵那条路的“1.0”不一样。
 6. 相机 → 工作空间：M = 2^(BaselineExposure + BaselineExposureOffset) · M_ws⁻¹ · CameraToPCS，M_ws 就是输入转换规格 4.3 的矩阵（ICC 的连接空间也是 D50，所以 TIFF 和 RAW 走同一个矩阵）。
 
 **和输入转换怎么接**：这恰好是输入转换现有的结构（逐像素查表线性化 → 面积平均 → 乘矩阵，规格 v1 第 3 节），GPU 代码不用改，只是表和矩阵来自相机色彩：
@@ -350,8 +352,8 @@ M3 的逐像素部分按像素数线性放大约 11 倍，胶片环节加显示�
 
 | 编号 | 出处 | 用在哪 |
 |---|---|---|
-| [DNG] | Adobe，Digital Negative (DNG) Specification 1.7.1.0（2023 年 9 月）：第 4 章标签（BaselineExposure 等），第 5 章原始值到线性参考值，第 6 章相机色彩空间到 CIE XYZ，第 7 章 OpcodeList | 第 3 节。原文这次没取到（见第 10 节），按下一行核对；第 4、5 章的章节号按 1.4 版，待对照原文 |
-| [DNGSDK] | Adobe DNG SDK 1.4 源码 `dng_color_spec.cpp`、`dng_temperature.cpp`（android.googlesource.com/platform/external/dng_sdk 的镜像；Adobe 的许可允许使用、修改、分发） | 第 3.2 节的算法核对。只读，不搬代码 |
+| [DNG] | Adobe，Digital Negative (DNG) Specification 1.7.1.0（2023 年 9 月）：第 4 章 DNG 标签（BaselineExposure、AsShotNeutral、IlluminantData 等），第 5 章原始值到线性参考值，第 6 章相机色彩空间到 CIE XYZ（第 100–103 页），第 7 章 OpcodeList | 第 3 节。项目所有者提供的 PDF（SHA-256 abdecfd8…eb2f8d），2026-11-23 对照过 |
+| [DNGSDK] | Adobe DNG SDK 1.4 源码 `dng_color_spec.cpp`、`dng_temperature.cpp`、`dng_camera_profile.cpp`（android.googlesource.com/platform/external/dng_sdk 的镜像；Adobe 的许可允许使用、修改、分发） | 第 3.2 节里规范没写的细节，标了“照 SDK”。只读，不搬代码 |
 | [Rob68] | A. R. Robertson, Computation of correlated color temperature and distribution temperature, JOSA 58(11), 1968；等温线表见 Wyszecki & Stiles《Color Science》第 2 版（1982）第 228 页 | 第 3.2 节第 3 步 |
 | [JH19] | W. Jakob, J. Hanika, A Low-Dimensional Function Space for Efficient Spectral Upsampling, Computer Graphics Forum 38(2)（Eurographics 2019），DOI 10.1111/cgf.13626：式 1–3，第 3.1 节优化，算法 2 查表，图 6、8 | 第 4 节 |
 | [Smi99] | B. Smits, An RGB-to-Spectrum Conversion for Reflectances, Journal of Graphics Tools 4(4), 1999 | 第 4.2 节比较 |
@@ -388,4 +390,4 @@ M3 的逐像素部分按像素数线性放大约 11 倍，胶片环节加显示�
 
 1. **CIE 数表的许可是 CC BY-SA 4.0，定为照常使用并署名（D-25）。** CIE 网站上 CIE 1931 2° 色匹配函数和 D65 的数据集，元数据（`CIE_xyz_1931_2deg.csv_metadata.json`、`CIE_std_illum_D65.csv_metadata_v2.json`）的 `rights` 字段都是“Creative Commons Attribution-ShareAlike 4.0 International”。引擎要编进闭源、带 App Store 加密的 iOS 版，D-10 拒绝同类开源项目数据的理由（CC BY-SA 4.0 第 2(a)(5)(C) 条不许加技术措施、改编要同样许可）在这里也可能适用；另一方面，这些数值是国际标准规定的常数（ISO/CIE 11664-1、-2），几十年来印在各种书和标准里，未必受版权保护，ICC 网站上的同一批数据注明“经 CIE 许可摘自 CIE 数据集”。项目所有者 2026-11-22 定：当作标准常数照常使用，按 CIE 给的引用格式写明出处，风险自担（同 D-06、D-11 的态度）。D50、D55 的数据集到时同样处理。
 2. **kodak.com 上 VISION3 250D 2022 年 3 月版手册（`VISION3-250D-Technical-Data-EN.pdf`，SHA-256 69094a9c…6432799）的曲线是位图**：第 3、4 页（特性曲线、光谱感光度、染料光谱密度）各有 3 张约 600–750 像素的嵌入图片，矢量路径只有 7、9 个。需求第 8 节、D-10、D-19 原来写的是“矢量图形，可以直接读坐标”；Portra 400（E-4050，第 4 页 792 个路径算子）和 Endura Premier（E-4070，第 4、5 页）确实是矢量。项目所有者 2026-11-22 定：这次把文档改正，怎么数字化（找带矢量图的旧版，例如 2015、2018 版；或者像 2383 那样半手工描线）到路线图“数字化工具”那一项再定。
-3. **DNG 规范 1.7.1 的原文这次没能读到**：Adobe 的网站拒绝自动下载，在内置浏览器里打开时直接弹出了保存对话框（下载文件夹读不到）。第 3.2 节的算法按 Adobe DNG SDK 1.4 的源码核对，和 1.4 版规范第 6 章一致；1.6 起加的第三个标定光源、IlluminantData，以及缺 AsShotNeutral 时的缺省规则，要拿到原文再定。DNG 导入开工前，请项目所有者把 PDF 放到 AI 会话能读的位置。
+3. **DNG 规范 1.7.1 的原文起初没能读到**：Adobe 的网站拒绝自动下载，在内置浏览器里打开时直接弹出了保存对话框。2026-11-23 项目所有者把 PDF 放进了仓库根目录的 `共享笔记/`（不进仓库），对照第 6 章，第 3 节原来按 Adobe DNG SDK 1.4 写的算法无误；补上了规范没规定的两处，项目所有者定为：第三组标定只用前两组，两个白平衡标签都缺时按 D65 并提示（第 3.1 节）。

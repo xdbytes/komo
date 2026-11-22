@@ -4,3 +4,5 @@
 /bench-out/
 # JetBrains IDE 的项目配置，不进仓库。
 /.idea/
+# 给 AI 会话看的参考资料（例如厂商的规范 PDF），不进仓库。
+/共享笔记/
