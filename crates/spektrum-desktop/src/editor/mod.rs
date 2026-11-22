@@ -7,6 +7,9 @@
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
 //! （`Phase::Interactive`），松手才记一步，发补全请求（`Phase::Settled`）。
 //! 打开、撤销、重做是 [`Open`]、[`Undo`]、[`Redo`] 三个动作，菜单、快捷键和工具栏按钮调同一组方法。
+//!
+//! 参数自动存进照片的附属文件（UX-07，`crate::sidecar`）：打开照片时和解码一起在后台读，
+//! 每记一步、每次撤销重做都写一次。附属文件读不了时不覆盖它，这次的修改不保存，界面说明。
 
 mod document;
 mod exposure;
@@ -25,6 +28,7 @@ use spektrum_core::schedule::Phase;
 
 use crate::photo::{ColorSource, ImportError, Photo};
 use crate::preview::{FrameReceiver, PreviewPane, PreviewRenderer};
+use crate::sidecar::{LoadError, Sidecar, Target};
 use document::Document;
 #[cfg(feature = "bench")]
 pub use exposure::slider_scalar;
@@ -126,7 +130,12 @@ impl Editor {
         let max_dimension = self.max_photo_dimension;
         let decode = cx.background_executor().spawn({
             let path = path.clone();
-            async move { Photo::open(&path, max_dimension) }
+            async move {
+                let photo = Photo::open(&path, max_dimension)?;
+                let mut sidecar = Sidecar::for_photo(&path);
+                let loaded = sidecar.load();
+                Ok((photo, sidecar, loaded))
+            }
         });
         self._decode = Some(cx.spawn_in(window, async move |this, cx| {
             let result = decode.await;
@@ -139,13 +148,27 @@ impl Editor {
     fn finish_open(
         &mut self,
         path: PathBuf,
-        result: Result<Photo, ImportError>,
+        result: Result<Opened, ImportError>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.opening = None;
         match result {
-            Ok(photo) => self.open_photo(photo, window, cx),
+            Ok((photo, sidecar, loaded)) => {
+                let state = match loaded {
+                    Ok(state) => state.unwrap_or_default(),
+                    Err(error) => {
+                        log::warn!("参数文件读不了，不覆盖它: {error}");
+                        window.push_notification(
+                            Notification::warning(load_error_message(&error))
+                                .title("参数没有读进来"),
+                            cx,
+                        );
+                        EditState::default()
+                    }
+                };
+                self.show_photo(photo, state, Some(sidecar), window, cx);
+            }
             Err(error) => {
                 log::warn!("打不开 {}: {error}", path.display());
                 let name = path
@@ -161,10 +184,21 @@ impl Editor {
         }
     }
 
-    /// 显示一张解码好的照片。
+    /// 显示一张解码好的照片，参数从默认值开始，不读写附属文件（基准测试的合成照片用）。
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn open_photo(&mut self, photo: Photo, window: &mut Window, cx: &mut Context<Self>) {
-        let state = EditState::default();
-        let document = Document::new(&photo, state.clone());
+        self.show_photo(photo, EditState::default(), None, window, cx);
+    }
+
+    fn show_photo(
+        &mut self,
+        photo: Photo,
+        state: EditState,
+        sidecar: Option<Sidecar>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let document = Document::new(&photo, state.clone(), sidecar);
         window.set_window_title(document.name());
         self.exposure.update(cx, |exposure, cx| {
             exposure.set_value(state.exposure.ev, window, cx);
@@ -190,21 +224,40 @@ impl Editor {
         self.show_committed(state, window, cx);
     }
 
-    /// 撤销、重做以后：控件和预览都换成记下来的值。
+    /// 撤销、重做以后：控件和预览都换成记下来的值，存进附属文件。
     fn show_committed(&mut self, state: EditState, window: &mut Window, cx: &mut Context<Self>) {
         self.exposure.update(cx, |exposure, cx| {
             exposure.set_value(state.exposure.ev, window, cx)
         });
         self.preview
             .update(cx, |pane, _| pane.show(state, Phase::Settled));
+        self.save(window, cx);
         cx.notify();
+    }
+
+    /// 把记下来的参数存进附属文件。存不下来时只提示一次（每张照片），免得每拖一下就弹一次。
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let Err(error) = document.save() else {
+            return;
+        };
+        log::warn!("参数存不下来: {error}");
+        if document.mark_save_failure_reported() {
+            window.push_notification(
+                Notification::error(format!("{error}。修改还在，但关掉以后就没了。"))
+                    .title("参数存不下来"),
+                cx,
+            );
+        }
     }
 
     fn on_exposure(
         &mut self,
         _: &Entity<ExposureControl>,
         event: &ExposureEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(document) = &mut self.document else {
@@ -219,9 +272,12 @@ impl Editor {
             }
             ExposureEvent::Commit(ev) => {
                 state.exposure.ev = ev;
-                document.commit(state.clone());
+                let changed = document.commit(state.clone());
                 self.preview
                     .update(cx, |pane, _| pane.show(state, Phase::Settled));
+                if changed {
+                    self.save(window, cx);
+                }
                 cx.notify();
             }
         }
@@ -237,6 +293,9 @@ impl Editor {
             let mut details = format!("{} × {}", size.width, size.height);
             if document.color_source() == ColorSource::AssumedSrgb {
                 details.push_str(" · 没有嵌入色彩配置，按 sRGB 处理");
+            }
+            if document.sidecar_target() == Some(Target::Locked) {
+                details.push_str(" · 参数不会保存");
             }
             h_flex()
                 .gap_2()
@@ -374,4 +433,31 @@ impl Render for Editor {
                     .child(self.render_inspector(cx)),
             )
     }
+}
+
+/// 后台打开的结果：照片、它的附属文件、读附属文件的结果。
+type Opened = (Photo, Sidecar, Result<Option<EditState>, LoadError>);
+
+/// 附属文件读不了时的说明。
+fn load_error_message(error: &LoadError) -> String {
+    match error {
+        LoadError::Newer { path, .. } => format!(
+            "“{}”是更新版本的 Spektrum 写的。参数从默认值开始，这次的修改不会保存，也不会覆盖它。",
+            file_name(path)
+        ),
+        LoadError::Invalid { path, error } => format!(
+            "“{}”读不了：{error}。参数从默认值开始，这次的修改不会保存，也不会覆盖它。",
+            file_name(path)
+        ),
+        LoadError::Io { path, error } => format!(
+            "“{}”读不了：{error}。参数从默认值开始，这次的修改不会保存，也不会覆盖它。",
+            file_name(path)
+        ),
+    }
+}
+
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }

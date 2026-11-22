@@ -1,45 +1,62 @@
-//! 打开的照片：它是什么（路径、尺寸、色彩空间从哪来），和它的编辑历史。
-
-use std::path::{Path, PathBuf};
+//! 打开的照片：它是什么（文件名、尺寸、色彩空间从哪来）、它的编辑历史和参数附属文件。
 
 use gpui_kit::SharedString;
 use spektrum_core::edit::{EditState, History};
 use spektrum_core::pipeline::Size;
 
 use crate::photo::{ColorSource, Photo};
+use crate::sidecar::{SaveError, Sidecar, Target};
 
 /// 一张打开的照片和它的撤销历史（UX-03）。
 ///
 /// 当前值是撤销历史的当前值，也就是“记下来的”参数；拖动滑块时的临时值不在这里，松手才
 /// [`Document::commit`]，一次拖动算一步。
 pub struct Document {
-    path: PathBuf,
     name: SharedString,
     size: Size,
     color_source: ColorSource,
     history: History,
+    /// 参数附属文件（UX-07）；基准测试的合成照片没有。
+    sidecar: Option<Sidecar>,
+    /// 存不下来的提示已经给过了。
+    save_failure_reported: bool,
 }
 
 impl Document {
-    /// 刚打开的照片，从 `state` 开始，没有可撤销的步骤。
-    pub fn new(photo: &Photo, state: EditState) -> Self {
+    /// 刚打开的照片，从 `state` 开始，没有可撤销的步骤。`sidecar` 是已经读过的附属文件。
+    pub fn new(photo: &Photo, state: EditState, sidecar: Option<Sidecar>) -> Self {
         let name = photo
             .path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| photo.path.display().to_string());
         Self {
-            path: photo.path.clone(),
             name: name.into(),
             size: photo.size,
             color_source: photo.color_source,
             history: History::new(state),
+            sidecar,
+            save_failure_reported: false,
         }
     }
 
-    #[allow(dead_code)] // 第 3 步（参数附属文件）用
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// 附属文件下次往哪写；没有附属文件时为 `None`。
+    pub fn sidecar_target(&self) -> Option<Target> {
+        self.sidecar.as_ref().map(Sidecar::target)
+    }
+
+    /// 把记下来的参数存进附属文件（没有附属文件、或者它读不了不能覆盖时什么也不做）。
+    pub fn save(&mut self) -> Result<(), SaveError> {
+        let state = self.history.current().clone();
+        match &mut self.sidecar {
+            Some(sidecar) => sidecar.save(&state).map(|_| ()),
+            None => Ok(()),
+        }
+    }
+
+    /// 记下“存不下来”已经提示过；第一次调用返回 `true`。
+    pub fn mark_save_failure_reported(&mut self) -> bool {
+        !std::mem::replace(&mut self.save_failure_reported, true)
     }
 
     /// 文件名，显示在窗口标题和工具栏上。

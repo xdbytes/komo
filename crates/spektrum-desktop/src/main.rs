@@ -10,6 +10,7 @@ mod editor;
 mod logger;
 mod photo;
 mod preview;
+mod sidecar;
 
 use std::path::PathBuf;
 
