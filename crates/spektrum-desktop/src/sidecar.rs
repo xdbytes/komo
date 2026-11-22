@@ -17,6 +17,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use rust_i18n::t;
 use spektrum_core::edit::{self, EditState, FileError};
 
 /// 附属文件的扩展名。
@@ -241,25 +242,43 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
     })
 }
 
+/// 界面上显示的说明（UX-08，`locales/app.yml` 的 `sidecar`），是完整的句子。
+/// 引擎读文件的出错细节（`FileError`）和系统的出错细节原样附在里面。
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Newer { path, found } => write!(
-                f,
-                "{} 是更新版本的 Spektrum 写的（格式版本 {found}，本程序是 {}）",
-                path.display(),
-                edit::FORMAT_VERSION
+        let text = match self {
+            Self::Newer { path, found } => t!(
+                "sidecar.newer",
+                file = file_name(path),
+                found = found,
+                supported = edit::FORMAT_VERSION
             ),
-            Self::Invalid { path, error } => write!(f, "{} 读不了：{error}", path.display()),
-            Self::Io { path, error } => write!(f, "{} 读不了：{error}", path.display()),
-        }
+            Self::Invalid { path, error } => {
+                t!("sidecar.unreadable", file = file_name(path), detail = error)
+            }
+            Self::Io { path, error } => {
+                t!("sidecar.unreadable", file = file_name(path), detail = error)
+            }
+        };
+        f.write_str(&text)
     }
 }
 
 impl fmt::Display for SaveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} 写不进去：{}", self.path.display(), self.error)
+        let text = t!(
+            "sidecar.unwritable",
+            path = self.path.display(),
+            detail = self.error
+        );
+        f.write_str(&text)
     }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 #[cfg(test)]

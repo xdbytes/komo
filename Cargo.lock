@@ -5974,7 +5974,9 @@ dependencies = [
  "libc",
  "log",
  "pollster",
+ "rust-i18n",
  "spektrum-core",
+ "sys-locale",
  "tiff",
  "wgpu",
 ]

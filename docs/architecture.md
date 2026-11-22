@@ -178,6 +178,18 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - 打开、撤销、重做是三个动作，在应用一级注册：菜单（文件、编辑）、快捷键（⌘O、⌘Z、⇧⌘Z；Windows、Linux 用 Ctrl，重做另有 Ctrl+Y）和工具栏按钮调同一组方法。数值框有焦点时，⌘Z 先撤销框里的文字。
 - 解码在后台线程做，不卡界面；命令行给了照片路径时启动就打开它。
 
+### 界面文字（M2，语言文件在 `locales/app.yml`，代码在 `src/locale.rs`）
+
+做法 2026-11-22 定（UX-08）：
+
+- 用 rust-i18n（MIT，gpui-kit 用的同一个库）的 YAML，和 gpui-kit 自己的语言文件同一种写法（`_version: 2`）：一条文字下中英写在一起。代码里用 `t!("键", 占位符 = 值)` 取，键按用途分组（`menu`、`command`、`editor`、`photo_error`……），描述意图，不描述字面。
+- 跟随系统语言：启动时用 sys-locale 读系统语言，`zh` 开头（简体、繁体都算）用中文 `zh-CN`，其他情况（包括读不到）用英文 `en`。这是 rust-i18n 的全局设置，gpui-kit 组件自带的文字也跟着换。英文缺了的条目退回中文。
+- 先写中文；M2 的条目英文也已写上，M6 发布前再整体检查一遍（路线图）。
+- 完整的句子带句号，按钮、菜单、标签不带；省略号用“…”一个字符。整句放进一个条目，不在代码里拼接译文片段。
+- 引擎（spektrum-core）和第三方库（tiff、系统 I/O）给的出错细节原样填进 `%{detail}`，不翻译。引擎要给 iOS 共用，不放界面文字；它的出错细节现在是中文，英文界面里会夹着中文细节，M6 补英文时再看要不要给引擎的错误加编号、由外壳翻译。
+- 不算界面文字的照旧写在代码里：日志、命令行提示、基准测试的输出和报告。产品名 Spektrum 不翻译。
+- 测试（`src/locale/tests.rs`）检查：代码里 `t!` 用到的键中英都有；中英的键和占位符一致；语言文件里没有闲置条目；英文里没有汉字；不用三个点代替省略号。
+
 ### 参数附属文件（M2，代码在 `src/sidecar.rs`）
 
 规则 2026-11-22 定（UX-07，D-18）：
@@ -208,7 +220,6 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 
 - 照片导入的其余格式：DNG（M3）和主流拜耳机型（M5）经桌面专用的 crate 调用 rawler；JPEG、PNG 等 8 位图片（M5）。和 16 位 TIFF 一样只解码，把像素值和文件里嵌入的 ICC 字节交给引擎（第 3 节，D-14）。富士 X-Trans 不在 1.0。
 - 导出（M5）：调用引擎的导出编码，写 JPEG 或 16 位 TIFF，嵌入 ICC 配置文件，保留 EXIF（OUT-01）。
-- 界面文字（M2，已定）：用 rust-i18n（MIT，gpui-kit 已经带着）的 YAML 文件，和 gpui-kit 自己的语言文件同一种写法：一条文字下中英对照写在一起；跟随系统语言（UX-08）。
 - 联网：只有 Velopack 的检查更新，可以关掉；不接任何统计或崩溃上报服务（PRV-01）。
 - 基准测试：`--features bench`，见 AGENTS.md。
 
@@ -241,5 +252,6 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - wgpu 30.0.2，和 GPUI 在 Linux 上用的是同一个大版本。
 - 引擎的编辑状态用 serde 1.0.229 和 toml 1.2.2（都是 MIT OR Apache-2.0，2026-11-22 加入；版本和依赖树里已有的相同，没有新增下载）。
 - 桌面的 16 位 TIFF 导入用 tiff 0.11.3（MIT，原来只是引擎的测试依赖），开 deflate 和 lzw 两种解压（flate2、weezl，都是 MIT OR Apache-2.0）。2026-11-22 加入，都是依赖树里已有的版本。
-- 已经计划要加的依赖：界面文字用的 rust-i18n（MIT）已经随 gpui-kit 在依赖树里；RAW 解码用 rawler（LGPL，只进桌面专用的 crate，M3，加之前要项目所有者同意）。加依赖时照 AGENTS.md 查许可证。
+- 桌面的界面文字用 rust-i18n 4.2.4（MIT）和 sys-locale 0.3.2（MIT OR Apache-2.0）。2026-11-22 加入，都是依赖树里已有的版本（gpui-component、gpui-base 已经在用）。
+- 已经计划要加的依赖：RAW 解码用 rawler（LGPL，只进桌面专用的 crate，M3，加之前要项目所有者同意）。加依赖时照 AGENTS.md 查许可证。
 - 升级规则见 AGENTS.md 的“依赖和工具链”。

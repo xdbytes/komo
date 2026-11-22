@@ -17,6 +17,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use rust_i18n::t;
 use spektrum_core::input_transform::{self, IccError, SourceColorSpace};
 use spektrum_core::pipeline::Size;
 
@@ -192,51 +193,45 @@ impl From<io::Error> for ImportError {
     }
 }
 
+/// 界面上显示的说明（UX-08，`locales/app.yml` 的 `photo_error`），是完整的句子。
+/// tiff 库和引擎给的细节原样附在里面。
 impl fmt::Display for ImportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(f, "读文件出错：{error}"),
-            Self::NotTiff => write!(f, "不是 TIFF 文件"),
-            Self::Malformed(detail) => write!(f, "TIFF 文件损坏或者写法不对：{detail}"),
-            Self::Unsupported(what) => write!(f, "{what}"),
-            Self::TooLarge { size, max } => write!(
-                f,
-                "照片是 {}×{}，超过了这块 GPU 能处理的 {max}×{max}",
-                size.width, size.height
+        let text = match self {
+            Self::Io(error) => t!("photo_error.io", detail = error),
+            Self::NotTiff => t!("photo_error.not_tiff"),
+            Self::Malformed(detail) => t!("photo_error.malformed", detail = detail),
+            Self::Unsupported(what) => return write!(f, "{what}"),
+            Self::TooLarge { size, max } => t!(
+                "photo_error.too_large",
+                width = size.width,
+                height = size.height,
+                max = max
             ),
-            Self::Icc(error) => write!(f, "嵌入的色彩配置用不了：{error}"),
-        }
+            Self::Icc(error) => t!("photo_error.icc", detail = error),
+        };
+        f.write_str(&text)
     }
 }
 
 impl fmt::Display for Unsupported {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::BitDepth(bits) => write!(f, "这是 {bits} 位 TIFF，现在只能打开 16 位 TIFF"),
-            Self::SampleFormat(kind) => {
-                let kind = match kind {
-                    SampleKind::SignedInteger => "有符号整数".to_string(),
-                    SampleKind::Float => "浮点数".to_string(),
-                    SampleKind::Unknown(code) => format!("未知的采样格式 {code}"),
-                };
-                write!(
-                    f,
-                    "这张 TIFF 的像素是{kind}，现在只能打开 16 位无符号整数的 TIFF"
-                )
+        let text = match self {
+            Self::BitDepth(bits) => t!("photo_error.bit_depth", bits = bits),
+            Self::SampleFormat(SampleKind::SignedInteger) => t!("photo_error.signed_integer"),
+            Self::SampleFormat(SampleKind::Float) => t!("photo_error.float"),
+            Self::SampleFormat(SampleKind::Unknown(code)) => {
+                t!("photo_error.unknown_sample_format", code = code)
             }
-            Self::ColorModel(model) => {
-                let model = match model {
-                    ColorModel::Gray => "灰度",
-                    ColorModel::Palette => "调色板",
-                    ColorModel::Cmyk => "CMYK",
-                    ColorModel::YCbCr => "YCbCr",
-                    ColorModel::Lab => "Lab",
-                    ColorModel::Multiband => "多通道",
-                };
-                write!(f, "这是{model}图片，现在只能打开 RGB 的 TIFF")
-            }
-            Self::Other(detail) => write!(f, "不支持这种 TIFF：{detail}"),
-        }
+            Self::ColorModel(ColorModel::Gray) => t!("photo_error.gray"),
+            Self::ColorModel(ColorModel::Palette) => t!("photo_error.palette"),
+            Self::ColorModel(ColorModel::Cmyk) => t!("photo_error.cmyk"),
+            Self::ColorModel(ColorModel::YCbCr) => t!("photo_error.ycbcr"),
+            Self::ColorModel(ColorModel::Lab) => t!("photo_error.lab"),
+            Self::ColorModel(ColorModel::Multiband) => t!("photo_error.multiband"),
+            Self::Other(detail) => t!("photo_error.other", detail = detail),
+        };
+        f.write_str(&text)
     }
 }
 

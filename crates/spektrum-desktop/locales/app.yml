@@ -1,0 +1,133 @@
+_version: 2
+# Spektrum 桌面版的界面文字（UX-08）。写法和 gpui-kit 自己的语言文件相同：一条文字下中英写在一起。
+# - 先写中文；英文发布前补齐（M6），缺了的会退回中文。
+# - 键按用途分组，描述意图，不描述字面（编码规范“Interface language”）。
+# - %{name} 是占位符，代码里用 t!("键", name = 值) 填。
+# - 完整的句子带句号；按钮、菜单、标签不带。省略号用 “…” 一个字符。
+# - 引擎（spektrum-core）和第三方库给的出错细节原样放进 %{detail}，不在这里翻译。
+
+menu:
+  app_quit:
+    zh-CN: 退出 Spektrum
+    en: Quit Spektrum
+  file:
+    zh-CN: 文件
+    en: File
+  edit:
+    zh-CN: 编辑
+    en: Edit
+
+command:
+  open:
+    zh-CN: 打开…
+    en: Open…
+  open_tooltip:
+    zh-CN: 打开照片
+    en: Open a photo
+  open_dialog_button:
+    zh-CN: 打开
+    en: Open
+  undo:
+    zh-CN: 撤销
+    en: Undo
+  redo:
+    zh-CN: 重做
+    en: Redo
+
+editor:
+  empty_title:
+    zh-CN: 没有打开照片
+    en: No photo open
+  empty_hint:
+    zh-CN: 现在可以打开 16 位 TIFF。
+    en: You can open 16-bit TIFF files.
+  opening:
+    zh-CN: 正在打开“%{name}”…
+    en: Opening “%{name}”…
+  assumed_srgb:
+    zh-CN: 没有嵌入色彩配置，按 sRGB 处理
+    en: No embedded color profile, treated as sRGB
+  not_saved:
+    zh-CN: 参数不会保存
+    en: Changes won’t be saved
+  open_failed_title:
+    zh-CN: 打不开“%{name}”
+    en: Couldn’t open “%{name}”
+  load_failed_title:
+    zh-CN: 参数没有读进来
+    en: Settings weren’t loaded
+  load_failed:
+    zh-CN: "%{reason}参数从默认值开始，这次的修改不会保存，也不会覆盖它。"
+    en: "%{reason} Starting from default settings. Changes won’t be saved, and the file won’t be overwritten."
+  save_failed_title:
+    zh-CN: 参数存不下来
+    en: Couldn’t save settings
+  save_failed:
+    zh-CN: "%{reason}修改只留在这次打开的照片里。"
+    en: "%{reason} Your changes are kept only while this photo is open."
+
+exposure:
+  label:
+    zh-CN: 曝光
+    en: Exposure
+
+photo_error:
+  io:
+    zh-CN: 读文件出错：%{detail}。
+    en: "Couldn’t read the file: %{detail}."
+  not_tiff:
+    zh-CN: 不是 TIFF 文件。
+    en: This isn’t a TIFF file.
+  malformed:
+    zh-CN: TIFF 文件损坏或者写法不对：%{detail}。
+    en: "The TIFF file is damaged or malformed: %{detail}."
+  too_large:
+    zh-CN: 照片是 %{width}×%{height}，超过了这块 GPU 能处理的 %{max}×%{max}。
+    en: The photo is %{width}×%{height}, larger than this GPU can handle (%{max}×%{max}).
+  icc:
+    zh-CN: 嵌入的色彩配置用不了：%{detail}。
+    en: "The embedded color profile can’t be used: %{detail}."
+  bit_depth:
+    zh-CN: 这是 %{bits} 位 TIFF，现在只能打开 16 位 TIFF。
+    en: This is a %{bits}-bit TIFF. Only 16-bit TIFF files can be opened for now.
+  signed_integer:
+    zh-CN: 这张 TIFF 的像素是有符号整数，现在只能打开 16 位无符号整数的 TIFF。
+    en: This TIFF stores signed integers. Only 16-bit unsigned integer TIFF files can be opened for now.
+  float:
+    zh-CN: 这张 TIFF 的像素是浮点数，现在只能打开 16 位无符号整数的 TIFF。
+    en: This TIFF stores floating-point values. Only 16-bit unsigned integer TIFF files can be opened for now.
+  unknown_sample_format:
+    zh-CN: 这张 TIFF 用了不认识的采样格式（%{code}），现在只能打开 16 位无符号整数的 TIFF。
+    en: This TIFF uses an unknown sample format (%{code}). Only 16-bit unsigned integer TIFF files can be opened for now.
+  gray:
+    zh-CN: 这是灰度图片，现在只能打开 RGB 的 TIFF。
+    en: This is a grayscale image. Only RGB TIFF files can be opened for now.
+  palette:
+    zh-CN: 这是调色板图片，现在只能打开 RGB 的 TIFF。
+    en: This is a palette image. Only RGB TIFF files can be opened for now.
+  cmyk:
+    zh-CN: 这是 CMYK 图片，现在只能打开 RGB 的 TIFF。
+    en: This is a CMYK image. Only RGB TIFF files can be opened for now.
+  ycbcr:
+    zh-CN: 这是 YCbCr 图片，现在只能打开 RGB 的 TIFF。
+    en: This is a YCbCr image. Only RGB TIFF files can be opened for now.
+  lab:
+    zh-CN: 这是 Lab 图片，现在只能打开 RGB 的 TIFF。
+    en: This is a Lab image. Only RGB TIFF files can be opened for now.
+  multiband:
+    zh-CN: 这是多通道图片，现在只能打开 RGB 的 TIFF。
+    en: This is a multiband image. Only RGB TIFF files can be opened for now.
+  other:
+    zh-CN: 不支持这种 TIFF：%{detail}。
+    en: "This kind of TIFF isn’t supported: %{detail}."
+
+sidecar:
+  newer:
+    zh-CN: “%{file}”是更新版本的 Spektrum 写的（文件格式第 %{found} 版，本程序只认到第 %{supported} 版）。
+    en: “%{file}” was written by a newer version of Spektrum (file format %{found}; this version reads up to %{supported}).
+  unreadable:
+    zh-CN: “%{file}”读不了：%{detail}。
+    en: "Couldn’t read “%{file}”: %{detail}."
+  unwritable:
+    zh-CN: “%{path}”写不进去：%{detail}。
+    en: "Couldn’t write “%{path}”: %{detail}."

@@ -27,6 +27,9 @@ pollster.workspace = true
 # MIT。解码 16 位 TIFF（IN-02）；工作区版本只开了 deflate，这里再开 LZW（weezl：MIT OR Apache-2.0），
 # 两种都是 16 位 TIFF 常见的压缩方式。用的是依赖树里已有的版本，不额外下载。
 tiff = { workspace = true, features = ["lzw"] }
+# 界面文字放在 locales/ 的 YAML 里（UX-08），跟随系统语言。
+rust-i18n.workspace = true
+sys-locale.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc.workspace = true

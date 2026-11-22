@@ -14,6 +14,7 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::*;
+use rust_i18n::t;
 use spektrum_core::exposure::EV_LIMIT;
 
 /// 曝光滑块的范围：±5 档（2026-11-22 项目所有者定）。数值框里输入的也限在这个范围里。
@@ -187,12 +188,12 @@ impl Render for ExposureControl {
                 h_flex()
                     .gap_2()
                     .justify_between()
-                    .child(Label::new("曝光"))
+                    .child(Label::new(t!("exposure.label")))
                     .child(
                         NumberInput::new(&self.input)
                             .small()
                             .w_24()
-                            .accessibility_label("曝光")
+                            .accessibility_label(t!("exposure.label"))
                             .disabled(self.disabled),
                     ),
             )
@@ -201,7 +202,7 @@ impl Render for ExposureControl {
                     .relative()
                     .child(
                         Slider::new(&self.slider)
-                            .accessibility_label("曝光")
+                            .accessibility_label(t!("exposure.label"))
                             .disabled(self.disabled),
                     )
                     .child(

@@ -7,6 +7,7 @@ mod app;
 #[cfg(feature = "bench")]
 mod bench;
 mod editor;
+mod locale;
 mod logger;
 mod photo;
 mod preview;
@@ -14,8 +15,12 @@ mod sidecar;
 
 use std::path::PathBuf;
 
+// 界面文字（UX-08）：locales/ 里的 YAML，编译时读进来。缺英文的条目退回中文。
+rust_i18n::i18n!("locales", fallback = "zh-CN");
+
 fn main() -> anyhow::Result<()> {
     logger::init();
+    locale::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     #[cfg(feature = "bench")]

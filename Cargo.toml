@@ -35,6 +35,11 @@ toml = "1.2.2"
 png = "0.18.1"
 tiff = { version = "0.11.3", default-features = false, features = ["deflate"] }
 
+# 桌面的界面文字（UX-08）：rust-i18n（MIT）是 gpui-kit 用的同一个库，sys-locale（MIT OR Apache-2.0）
+# 读系统语言。都是依赖树里已有的版本（gpui-component、gpui-base 已经在用），不额外下载。
+rust-i18n = "4.2.4"
+sys-locale = "0.3.2"
+
 anyhow = "1.0.104"
 async-channel = "2.5.0"
 libc = "0.2.191"

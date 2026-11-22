@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use gpui_kit::*;
+use rust_i18n::t;
 
 use crate::editor::{Editor, INSPECTOR_WIDTH_REMS, Open, Redo, TOOLBAR_HEIGHT_REMS, Undo};
 use crate::preview::{GpuContext, PreviewRenderer};
@@ -40,19 +41,19 @@ pub fn run(options: RunOptions) -> Result<()> {
             cx.set_menus([
                 Menu {
                     name: "Spektrum".into(),
-                    items: vec![MenuItem::action("退出 Spektrum", Quit)],
+                    items: vec![MenuItem::action(t!("menu.app_quit"), Quit)],
                     disabled: false,
                 },
                 Menu {
-                    name: "文件".into(),
-                    items: vec![MenuItem::action("打开…", Open)],
+                    name: t!("menu.file").into(),
+                    items: vec![MenuItem::action(t!("command.open"), Open)],
                     disabled: false,
                 },
                 Menu {
-                    name: "编辑".into(),
+                    name: t!("menu.edit").into(),
                     items: vec![
-                        MenuItem::action("撤销", Undo),
-                        MenuItem::action("重做", Redo),
+                        MenuItem::action(t!("command.undo"), Undo),
+                        MenuItem::action(t!("command.redo"), Redo),
                     ],
                     disabled: false,
                 },

@@ -23,6 +23,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::*;
+use rust_i18n::t;
 use spektrum_core::edit::EditState;
 use spektrum_core::schedule::Phase;
 
@@ -106,7 +107,7 @@ impl Editor {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("打开".into()),
+            prompt: Some(t!("command.open_dialog_button").into()),
         });
         self._prompt = Some(cx.spawn_in(window, async move |this, cx| {
             let path = match paths.await {
@@ -160,8 +161,8 @@ impl Editor {
                     Err(error) => {
                         log::warn!("参数文件读不了，不覆盖它: {error}");
                         window.push_notification(
-                            Notification::warning(load_error_message(&error))
-                                .title("参数没有读进来"),
+                            Notification::warning(t!("editor.load_failed", reason = error))
+                                .title(t!("editor.load_failed_title")),
                             cx,
                         );
                         EditState::default()
@@ -171,12 +172,9 @@ impl Editor {
             }
             Err(error) => {
                 log::warn!("打不开 {}: {error}", path.display());
-                let name = path
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string());
                 window.push_notification(
-                    Notification::error(format!("{error}。")).title(format!("打不开“{name}”")),
+                    Notification::error(error.to_string())
+                        .title(t!("editor.open_failed_title", name = file_name(&path))),
                     cx,
                 );
                 cx.notify();
@@ -246,8 +244,8 @@ impl Editor {
         log::warn!("参数存不下来: {error}");
         if document.mark_save_failure_reported() {
             window.push_notification(
-                Notification::error(format!("{error}。修改还在，但关掉以后就没了。"))
-                    .title("参数存不下来"),
+                Notification::error(t!("editor.save_failed", reason = error))
+                    .title(t!("editor.save_failed_title")),
                 cx,
             );
         }
@@ -292,10 +290,12 @@ impl Editor {
             let size = document.size();
             let mut details = format!("{} × {}", size.width, size.height);
             if document.color_source() == ColorSource::AssumedSrgb {
-                details.push_str(" · 没有嵌入色彩配置，按 sRGB 处理");
+                details.push_str(" · ");
+                details.push_str(&t!("editor.assumed_srgb"));
             }
             if document.sidecar_target() == Some(Target::Locked) {
-                details.push_str(" · 参数不会保存");
+                details.push_str(" · ");
+                details.push_str(&t!("editor.not_saved"));
             }
             h_flex()
                 .gap_2()
@@ -324,9 +324,9 @@ impl Editor {
                     .ghost()
                     .small()
                     .icon(IconName::FolderOpen)
-                    .label("打开…")
+                    .label(t!("command.open"))
                     .loading(self.opening.is_some())
-                    .tooltip_with_action("打开照片", &Open, None)
+                    .tooltip_with_action(t!("command.open_tooltip"), &Open, None)
                     .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
             )
             .child(div().flex_1().min_w_0().children(title))
@@ -335,8 +335,8 @@ impl Editor {
                     .ghost()
                     .small()
                     .icon(IconName::Undo)
-                    .accessibility_label("撤销")
-                    .tooltip_with_action("撤销", &Undo, None)
+                    .accessibility_label(t!("command.undo"))
+                    .tooltip_with_action(t!("command.undo"), &Undo, None)
                     .disabled(!has_undo)
                     .on_click(cx.listener(|this, _, window, cx| this.undo(window, cx))),
             )
@@ -345,8 +345,8 @@ impl Editor {
                     .ghost()
                     .small()
                     .icon(IconName::Redo)
-                    .accessibility_label("重做")
-                    .tooltip_with_action("重做", &Redo, None)
+                    .accessibility_label(t!("command.redo"))
+                    .tooltip_with_action(t!("command.redo"), &Redo, None)
                     .disabled(!has_redo)
                     .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
             )
@@ -360,31 +360,27 @@ impl Editor {
         let theme = cx.theme();
         let center = v_flex().size_full().items_center().justify_center().gap_3();
         if let Some(path) = &self.opening {
-            let name = path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
             return center
                 .child(Spinner::new())
                 .child(
                     div()
                         .text_sm()
                         .text_color(theme.muted_foreground)
-                        .child(format!("正在打开“{name}”…")),
+                        .child(t!("editor.opening", name = file_name(path))),
                 )
                 .into_any_element();
         }
         center
-            .child(div().text_base().child("没有打开照片"))
+            .child(div().text_base().child(t!("editor.empty_title")))
             .child(
                 div()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child("现在可以打开 16 位 TIFF。"),
+                    .child(t!("editor.empty_hint")),
             )
             .child(
                 Button::new("open-empty")
-                    .label("打开…")
+                    .label(t!("command.open"))
                     .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
             )
             .into_any_element()
@@ -437,24 +433,6 @@ impl Render for Editor {
 
 /// 后台打开的结果：照片、它的附属文件、读附属文件的结果。
 type Opened = (Photo, Sidecar, Result<Option<EditState>, LoadError>);
-
-/// 附属文件读不了时的说明。
-fn load_error_message(error: &LoadError) -> String {
-    match error {
-        LoadError::Newer { path, .. } => format!(
-            "“{}”是更新版本的 Spektrum 写的。参数从默认值开始，这次的修改不会保存，也不会覆盖它。",
-            file_name(path)
-        ),
-        LoadError::Invalid { path, error } => format!(
-            "“{}”读不了：{error}。参数从默认值开始，这次的修改不会保存，也不会覆盖它。",
-            file_name(path)
-        ),
-        LoadError::Io { path, error } => format!(
-            "“{}”读不了：{error}。参数从默认值开始，这次的修改不会保存，也不会覆盖它。",
-            file_name(path)
-        ),
-    }
-}
 
 fn file_name(path: &std::path::Path) -> String {
     path.file_name()
