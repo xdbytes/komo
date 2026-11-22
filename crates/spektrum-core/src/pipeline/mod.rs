@@ -7,9 +7,11 @@
 //!   这个换算属于该环节的规格。
 //! - [`Pipeline`] 按顺序持有环节：创建时检查相邻环节的格式接得上；渲染时依次记录各环节，
 //!   中间纹理由它持有、尺寸不变就复用，返回最后一个环节的输出。它只记录命令、不提交：
-//!   什么时候提交、要不要拆开提交，由调用方（渲染调度）决定。
+//!   什么时候提交、要不要拆开提交，由调用方（渲染调度 [`crate::schedule`]）决定。
+//! - 渲染调度把输入转换单独跑、按渲染尺寸缓存它的输出，交给 Pipeline 的是输入转换后面的环节
+//!   （曝光、显示编码……），所以 Pipeline 的输入通常已经是渲染尺寸。
 //!
-//! 约定和以后的扩展（低分辨率出图、拆成小块提交）见 `docs/architecture.md` 第 3 节。
+//! 约定和以后的扩展（按图块渲染）见 `docs/architecture.md` 第 3 节。
 
 use std::fmt;
 
@@ -84,8 +86,8 @@ pub trait Stage: Send {
     ///
     /// - `output` 由 [`Pipeline`] 分配：格式是 [`Stage::output_format`]，尺寸是
     ///   `params.geometry.size`，用途至少有 `STORAGE_BINDING`、`TEXTURE_BINDING`、`COPY_SRC`。
-    /// - `input` 的格式在 [`Stage::input_formats`] 里。第一个环节的输入是 `params.geometry.source`
-    ///   那么大，其余环节和输出一样大。
+    /// - `input` 的格式在 [`Stage::input_formats`] 里。输入转换读的是原图，`params.geometry.source`
+    ///   那么大；其余环节的输入和输出一样大（`params.geometry.size`）。
     /// - 参数从 `params.state` 里自己那一节取。用 `queue.write_buffer` 写的参数在调用方提交时
     ///   才生效，所以同一个实例在一次提交里只能记录一次（见 [`Pipeline::record`]）。
     fn record(
@@ -112,15 +114,7 @@ impl Pipeline {
             return Err(ChainError::Empty);
         }
         for pair in stages.windows(2) {
-            let (from, to) = (&pair[0], &pair[1]);
-            if !to.input_formats().contains(&from.output_format()) {
-                return Err(ChainError::FormatMismatch {
-                    from: from.name(),
-                    output: from.output_format(),
-                    to: to.name(),
-                    accepts: to.input_formats().to_vec(),
-                });
-            }
+            check_link(pair[0].name(), pair[0].output_format(), pair[1].as_ref())?;
         }
         let outputs = stages.iter().map(|_| None).collect();
         Ok(Self { stages, outputs })
@@ -134,6 +128,15 @@ impl Pipeline {
     /// 流水线输出的格式（最后一个环节的）。
     pub fn output_format(&self) -> wgpu::TextureFormat {
         self.stages[self.stages.len() - 1].output_format()
+    }
+
+    /// 检查这条流水线能不能接在环节 `from`（输出 `output`）后面，规则和 [`Pipeline::new`] 一样。
+    pub fn check_follows(
+        &self,
+        from: &'static str,
+        output: wgpu::TextureFormat,
+    ) -> Result<(), ChainError> {
+        check_link(from, output, self.stages[0].as_ref())
     }
 
     /// 把整条流水线的命令记进 `encoder`，返回最后一个环节的输出纹理（下次调用前一直有效，
@@ -186,6 +189,24 @@ impl Pipeline {
             .last()
             .and_then(Option::as_ref)
             .expect("至少有一个环节")
+    }
+}
+
+/// 环节 `from` 的输出（格式 `output`）能不能交给 `to`。
+fn check_link(
+    from: &'static str,
+    output: wgpu::TextureFormat,
+    to: &dyn Stage,
+) -> Result<(), ChainError> {
+    if to.input_formats().contains(&output) {
+        Ok(())
+    } else {
+        Err(ChainError::FormatMismatch {
+            from,
+            output,
+            to: to.name(),
+            accepts: to.input_formats().to_vec(),
+        })
     }
 }
 

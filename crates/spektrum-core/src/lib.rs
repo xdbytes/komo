@@ -17,13 +17,16 @@
 //! - [`input_transform`]：输入转换，流水线的第一个环节。把外壳交来的 16 位码值线性化、缩小到
 //!   渲染尺寸、转到引擎的工作空间（线性 Rec.2020，D65）；ICC 配置也在这里解析。
 //! - [`display_encode`]：显示编码，第一个走通验证流程的环节，也是预览流水线的最后一个环节。
+//! - [`schedule`]：渲染调度。请求序号和过时结果的判定、拖动中先出低分辨率、缓存输入转换的输出、
+//!   一次请求拆成几步提交。
 //!
-//! 曝光、渲染调度在 M2 后面几步加，胶片模型在 M3 起实现。
+//! 曝光在 M2 后面一步加，胶片模型在 M3 起实现。
 
 pub mod display_encode;
 pub mod edit;
 pub mod input_transform;
 pub mod pipeline;
+pub mod schedule;
 
 #[cfg(test)]
 mod testing;

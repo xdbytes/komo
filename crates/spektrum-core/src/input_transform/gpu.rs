@@ -25,8 +25,8 @@ const TABLE_LEN: usize = 1 << 16;
 
 /// 输入转换。创建时给出原图的色彩空间说明，换照片时用 [`InputTransform::set_color_space`]。
 ///
-/// 它不读编辑状态：输出只取决于原图、色彩空间说明和渲染尺寸，渲染调度可以缓存它的输出
-/// （规格第 2 节）。
+/// 它不读编辑状态：输出只取决于原图、色彩空间说明和渲染尺寸，所以渲染调度
+/// （[`crate::schedule::Scheduler`]）单独调用它，按渲染尺寸缓存输出（规格第 2 节）。
 pub struct InputTransform {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
