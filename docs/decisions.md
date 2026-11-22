@@ -20,6 +20,7 @@
 - 风险和对策：
   - gpui-kit、gpui-pre、gpui-fast 在 crates.io 上都只有一个所有者（huacnlee）。官方的 gpui crate 停在 0.2.2，Zed 的维护者也说过不合并 Zed 用不上的 GPUI 功能。对策：版本锁死，源码 vendor 进仓库。
   - GPUI 的资料少、API 常变，AI 容易写错。对策：以 `vendor/` 里的源码和 gpui-kit 的规范为准。
+  - Windows、Linux 还没在真机上测过。2026-11-22 项目所有者决定把真机测试和 GitHub 远端（连同三平台 CI）都推到 M6（路线图）：在那之前这两个平台不测性能；真机达不到 PERF-01 时界面已经写完，换界面库的代价最大。项目所有者知道这个风险。
 - 什么情况下重新考虑：Windows 或 Linux 真机达不到 PERF-01；gpui-kit 停止维护，vendor 的版本也撑不下去；需要 HDR 或零拷贝预览。这些情况下先评估 Slint。
 
 ## D-02 预览走 GPUI 的图片通道，不做窗口叠放
@@ -57,6 +58,7 @@
   - AI 经常重构，需要回归测试守住出图效果。
   - 先写代码再补测试，测试往往只是把代码当前的输出照抄成标准答案。
 - 局限：CI 的软件 GPU 只验证对错，不测性能；发布前还要在真机上验收。
+- 备注：2026-11-22 定 GitHub 远端推到 M6，在那之前 CI 不运行，开发期只在本地验证（架构第 6 节）；Windows（WARP）的测试到 M6 才第一次跑。
 
 ## D-06 许可结构
 
@@ -99,7 +101,7 @@
 
 - 状态：已定（2026-11-21）
 - 决定：本仓库放引擎和桌面版，以后在 GitHub 公开；iOS 版放另一个私有仓库。iOS 的代码、SwiftUI 界面、签名和商店配置一律不放进本仓库。
-- 待定：什么时候建 GitHub 远端、建在哪个账号下（路线图 M1 收尾要用）；iOS 仓库怎么引用本仓库的引擎（最晚 iOS 版开工前定）。
+- 待定：什么时候建 GitHub 远端、建在哪个账号下（2026-11-22 推到 M6，最晚 M6 开工前定，三平台 CI 随它一起）；iOS 仓库怎么引用本仓库的引擎（最晚 iOS 版开工前定）。
 
 ## D-10 胶片数据自己从厂商数据手册数字化
 
@@ -142,7 +144,7 @@
 - 决定（PLT-02）：
   - macOS 14 及以后，只支持 Apple 芯片；Windows 10 22H2 和 Windows 11（x64）；Linux x86_64（Wayland 和 X11）。
   - 显卡要支持 Metal、DirectX 12 或 Vulkan。只有 OpenGL 的显卡不支持。
-  - 性能目标的基准机：macOS 用 M1 Pro；Windows、Linux 的基准机在 M1 收尾时定。
+  - 性能目标的基准机：macOS 用 M1 Pro；Windows、Linux 的基准机最晚 M6 开工前定（真机测试 2026-11-22 推到 M6）。
 - 理由：
   - `vendor/` 里的 GPUI 从 macOS 14 起用 CAMetalDisplayLink 控制每一帧的节奏（`vendor/gpui-pre-macos-0.3.12/src/display_link.rs`），M1 实测走的就是这条路；更早的系统改用 CVDisplayLink，没有测过。
   - 苹果已宣布 macOS 26 是最后一个支持 Intel Mac 的版本；开发和实测都在 Apple 芯片的 Mac 上，Intel Mac 没有机器可测；多数 Intel Mac 只有核显，跑光谱模拟偏慢。
