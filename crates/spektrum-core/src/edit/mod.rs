@@ -7,7 +7,8 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 目前只有占位的曝光。胶片和相纸的参数在 M3 随胶片模型规格加，胶片、相纸存内部编号（SIM-06）。
+//! 目前只有占位的曝光。胶片和相纸的参数随胶片模型规格第二轮和胶片数据格式加（M3），胶片、相纸存
+//! 内部编号（SIM-06）。
 
 mod file;
 mod history;
@@ -33,7 +34,8 @@ pub struct EditState {
 }
 
 /// 曝光参数（占位）。M2 的占位流水线里，曝光环节读这一节；
-/// 它在胶片流水线里归到哪一级，M3 写胶片模型规格时定，到时按格式版本迁移。
+/// 它就是胶片流水线的负片曝光：格式第 2 版改名为 `[film] exposure`，读第 1 版时把值搬过去
+/// （`docs/specs/film-model.md` 第 1.5 节，D-21）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Exposure {
