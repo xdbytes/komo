@@ -7,6 +7,9 @@ mod app;
 #[cfg(feature = "bench")]
 mod bench;
 mod logger;
+// 第 2 步（打开照片、预览）接进界面以前，只有测试用到它。
+#[allow(dead_code)]
+mod photo;
 mod preview;
 
 fn main() -> anyhow::Result<()> {

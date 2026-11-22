@@ -34,7 +34,7 @@ flowchart TB
 ### 对外接口
 
 - 外壳创建 `wgpu::Device`，交给引擎使用；引擎和外壳的读回或上屏在同一个设备上。
-- 输入（已定，M2）：外壳只负责解码，交给引擎像素值和色彩空间说明。像素值保留原有精度（IN-02），16 位整数用 `rgba16uint` 纹理。色彩空间说明（`input_transform::SourceColorSpace`：三条传递曲线加原色矩阵）有 ICC 配置时由引擎解析：外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，自己不读 ICC（D-14）；没有 ICC 时由色度坐标构造。线性化、缩小到渲染尺寸、转到工作空间是引擎的“输入转换”环节（`spektrum_core::input_transform`，规格 `docs/specs/input-transform.md`），走验证闭环；除了 RAW 解码，外壳不做颜色运算。RAW 的解码（含去马赛克）留在外壳（D-03）；相机色彩怎么交给引擎，在 M3 的胶片模型规格里定。
+- 输入（已定，M2）：外壳只负责解码，交给引擎像素值和色彩空间说明。像素值保留原有精度（IN-02），16 位整数用 `rgba16uint` 纹理。色彩空间说明（`input_transform::SourceColorSpace`：三条传递曲线加原色矩阵）有 ICC 配置时由引擎解析：外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，自己不读 ICC（D-14）；没有 ICC 时由色度坐标构造（16 位 TIFF 没有 ICC 时按 sRGB，见第 4 节“照片导入”，D-17）。线性化、缩小到渲染尺寸、转到工作空间是引擎的“输入转换”环节（`spektrum_core::input_transform`，规格 `docs/specs/input-transform.md`），走验证闭环；除了 RAW 解码，外壳不做颜色运算。RAW 的解码（含去马赛克）留在外壳（D-03）；相机色彩怎么交给引擎，在 M3 的胶片模型规格里定。
 - 工作空间（已定，D-13）：线性 Rec.2020 原色、D65 白点，1.0 是原图的白；值可以是负数或大于 1，各环节之间不裁剪。M3 写胶片模型规格时复核。
 - 输出：一张 wgpu 纹理，内容是工作空间里的线性 RGB。
 - 显示编码（`spektrum_core::display_encode::DisplayEncoder`）把工作空间的线性 RGB 转到 sRGB 原色，编成 sRGB、加抖动、量化成 8 位，可以按 RGBA 或 BGRA 字节顺序输出。M3 加 Display P3 输出（macOS 预览），M5 加按显示器 ICC 配置的输出（Windows、Linux 预览），见第 4 节。
@@ -166,6 +166,16 @@ macOS（M1 Pro，120 Hz）实测：2560×1600 视口，读回 0.71 ms、上传 2
 
 GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 wgpu。引擎的 wgpu 设备和它互不相干，两边只交换一张 8 位图片。Windows 和 Linux 的图集实现和 macOS 不同（Linux 每帧多一到两次 CPU 拷贝），要在真机上测过才算数（M6）。
 
+### 照片导入（16 位 TIFF 已实现，M2，代码在 `src/photo/`）
+
+外壳只解码，交给引擎像素值和色彩空间说明（第 3 节）。规则 2026-11-22 定（D-17）：
+
+- 用 `tiff` crate（MIT）解码，支持不压缩、LZW、Deflate、PackBits，交错和分通道存放都行；多页 TIFF 只读第一页。方向标签（Orientation）在解码时转正。
+- 只收 16 位无符号整数的 RGB。带 Alpha 或其他附加通道的也收，只取 R、G、B。8 位、浮点、有符号整数、灰度、CMYK、YCbCr、Lab、调色板都打不开，提示具体原因（8 位在 M5，IN-03）。
+- 嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`。引擎读不了的配置（例如只有查找表，输入转换规格第 1 节），照片打不开，不悄悄换成别的色彩空间。没有 ICC 时按 sRGB 处理，界面提示一句。
+- 宽或高超过设备的 `max_texture_dimension_2d`（M1 Pro 是 16384）时打不开，在解码像素之前就查。
+- 像素排成 RGBA（A 填 65535，引擎不读）上传成 `rgba16uint` 纹理，每次 `write_texture` 最多 32 MB，免得一次要一块和原图一样大的中转缓冲。
+
 ### 显示色彩管理（规划中，COL-01）
 
 - macOS（M3）：GPUI 默认不给窗口图层标色彩空间（`WindowOptions` 的 `use_display_p3` 默认关），系统不做颜色转换，sRGB 的预览在 P3 屏上会偏艳（动手时先用测试图核实）。做法：打开 `use_display_p3`，图层标成 Display P3；引擎的显示编码按 Display P3 输出，由系统转换到实际的显示器。这个开关对整个窗口生效，界面本身的颜色也按 Display P3 解释，实现时看一下影响。
@@ -173,7 +183,7 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 
 ### 其余规划中的部分
 
-- 照片导入：16 位 TIFF（M2）；DNG（M3）和主流拜耳机型（M5）经桌面专用的 crate 调用 rawler；JPEG、PNG 等 8 位图片（M5）。外壳只解码，把像素值和文件里嵌入的 ICC 字节交给引擎，由引擎解析出色彩空间说明（第 3 节，D-14）。富士 X-Trans 不在 1.0。
+- 照片导入的其余格式：DNG（M3）和主流拜耳机型（M5）经桌面专用的 crate 调用 rawler；JPEG、PNG 等 8 位图片（M5）。和 16 位 TIFF 一样只解码，把像素值和文件里嵌入的 ICC 字节交给引擎（第 3 节，D-14）。富士 X-Trans 不在 1.0。
 - 导出（M5）：调用引擎的导出编码，写 JPEG 或 16 位 TIFF，嵌入 ICC 配置文件，保留 EXIF（OUT-01）。
 - 参数附属文件（M2）：编辑状态的 TOML 文本，存在照片旁边（如 `IMG_0001.CR3.spektrum`）；照片所在位置不可写时存到用户目录（UX-07）。
 - 界面文字（M2，已定）：用 rust-i18n（MIT，gpui-kit 已经带着）的 YAML 文件，和 gpui-kit 自己的语言文件同一种写法：一条文字下中英对照写在一起；跟随系统语言（UX-08）。
@@ -208,5 +218,6 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - `gpui-kit` 用 `=0.10.0` 锁死，它再锁死 `gpui-pre` 0.3.12。GPUI 系的 28 个 crate 原样放在 `vendor/`，经 `[patch.crates-io]` 使用。
 - wgpu 30.0.2，和 GPUI 在 Linux 上用的是同一个大版本。
 - 引擎的编辑状态用 serde 1.0.229 和 toml 1.2.2（都是 MIT OR Apache-2.0，2026-11-22 加入；版本和依赖树里已有的相同，没有新增下载）。
+- 桌面的 16 位 TIFF 导入用 tiff 0.11.3（MIT，原来只是引擎的测试依赖），开 deflate 和 lzw 两种解压（flate2、weezl，都是 MIT OR Apache-2.0）。2026-11-22 加入，都是依赖树里已有的版本。
 - 已经计划要加的依赖：界面文字用的 rust-i18n（MIT）已经随 gpui-kit 在依赖树里；RAW 解码用 rawler（LGPL，只进桌面专用的 crate，M3，加之前要项目所有者同意）。加依赖时照 AGENTS.md 查许可证。
 - 升级规则见 AGENTS.md 的“依赖和工具链”。
