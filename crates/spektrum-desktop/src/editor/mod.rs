@@ -1,0 +1,377 @@
+//! 编辑器：主窗口的内容（M2）。打开照片、预览、参数面板（目前只有曝光）、撤销和重做。
+//!
+//! - 工具栏：打开…、文件名和尺寸（没有嵌入色彩配置时提示按 sRGB 处理，D-17）、撤销、重做。
+//! - 预览区：照片适应视口（`crate::preview`）；没有照片时是空状态，打开中显示进度。
+//! - 右侧参数面板：曝光（`exposure`）。
+//!
+//! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
+//! （`Phase::Interactive`），松手才记一步，发补全请求（`Phase::Settled`）。
+//! 打开、撤销、重做是 [`Open`]、[`Undo`]、[`Redo`] 三个动作，菜单、快捷键和工具栏按钮调同一组方法。
+
+mod document;
+mod exposure;
+
+use std::path::PathBuf;
+
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
+};
+use gpui_kit::*;
+use spektrum_core::edit::EditState;
+use spektrum_core::schedule::Phase;
+
+use crate::photo::{ColorSource, ImportError, Photo};
+use crate::preview::{FrameReceiver, PreviewPane, PreviewRenderer};
+use document::Document;
+#[cfg(feature = "bench")]
+pub use exposure::slider_scalar;
+use exposure::{ExposureControl, ExposureEvent};
+
+actions!(spektrum, [Open, Undo, Redo]);
+
+/// 工具栏高度（rem）。
+pub const TOOLBAR_HEIGHT_REMS: f32 = 2.5;
+/// 参数面板宽度（rem）。
+pub const INSPECTOR_WIDTH_REMS: f32 = 18.0;
+
+pub struct Editor {
+    document: Option<Document>,
+    /// 正在打开（解码）的文件。
+    opening: Option<PathBuf>,
+    /// 原图宽高的上限（GPU 纹理上限），超过就打不开。
+    max_photo_dimension: u32,
+    preview: Entity<PreviewPane>,
+    exposure: Entity<ExposureControl>,
+    /// 预览区固定为这个物理像素尺寸（基准测试用）；`None` 时预览区填满剩下的地方。
+    fixed_preview: Option<(u32, u32)>,
+    _prompt: Option<Task<()>>,
+    _decode: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Editor {
+    pub fn new(
+        renderer: PreviewRenderer,
+        frames: FrameReceiver,
+        max_photo_dimension: u32,
+        fixed_preview: Option<(u32, u32)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let preview = cx.new(|cx| PreviewPane::new(renderer, frames, cx));
+        let exposure = cx.new(|cx| ExposureControl::new(window, cx));
+        let subscription = cx.subscribe_in(&exposure, window, Self::on_exposure);
+        window.set_window_title("Spektrum");
+        Self {
+            document: None,
+            opening: None,
+            max_photo_dimension,
+            preview,
+            exposure,
+            fixed_preview,
+            _prompt: None,
+            _decode: None,
+            _subscriptions: vec![subscription],
+        }
+    }
+
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn preview(&self) -> &Entity<PreviewPane> {
+        &self.preview
+    }
+
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn exposure_slider(&self, cx: &App) -> Entity<gpui_kit::component::slider::SliderState> {
+        self.exposure.read(cx).slider().clone()
+    }
+
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn exposure_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
+        self.exposure.read(cx).slider_bounds()
+    }
+
+    /// 弹出系统的打开对话框，选好以后打开。正在打开别的照片时什么也不做。
+    pub fn open_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.opening.is_some() {
+            return;
+        }
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("打开".into()),
+        });
+        self._prompt = Some(cx.spawn_in(window, async move |this, cx| {
+            let path = match paths.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Ok(None)) | Err(_) => None,
+                Ok(Err(error)) => {
+                    log::error!("打开对话框出错: {error:#}");
+                    None
+                }
+            };
+            if let Some(path) = path {
+                let _ = this.update_in(cx, |this, window, cx| this.open_path(path, window, cx));
+            }
+        }));
+    }
+
+    /// 在后台解码 `path`，解码好了就显示。
+    pub fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.opening = Some(path.clone());
+        cx.notify();
+        let max_dimension = self.max_photo_dimension;
+        let decode = cx.background_executor().spawn({
+            let path = path.clone();
+            async move { Photo::open(&path, max_dimension) }
+        });
+        self._decode = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = decode.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.finish_open(path, result, window, cx)
+            });
+        }));
+    }
+
+    fn finish_open(
+        &mut self,
+        path: PathBuf,
+        result: Result<Photo, ImportError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.opening = None;
+        match result {
+            Ok(photo) => self.open_photo(photo, window, cx),
+            Err(error) => {
+                log::warn!("打不开 {}: {error}", path.display());
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                window.push_notification(
+                    Notification::error(format!("{error}。")).title(format!("打不开“{name}”")),
+                    cx,
+                );
+                cx.notify();
+            }
+        }
+    }
+
+    /// 显示一张解码好的照片。
+    pub fn open_photo(&mut self, photo: Photo, window: &mut Window, cx: &mut Context<Self>) {
+        let state = EditState::default();
+        let document = Document::new(&photo, state.clone());
+        window.set_window_title(document.name());
+        self.exposure.update(cx, |exposure, cx| {
+            exposure.set_value(state.exposure.ev, window, cx);
+            exposure.set_disabled(false, cx);
+        });
+        self.preview
+            .update(cx, |pane, cx| pane.open(photo, state, cx));
+        self.document = Some(document);
+        cx.notify();
+    }
+
+    pub fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.document.as_mut().and_then(|d| d.undo().cloned()) else {
+            return;
+        };
+        self.show_committed(state, window, cx);
+    }
+
+    pub fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(state) = self.document.as_mut().and_then(|d| d.redo().cloned()) else {
+            return;
+        };
+        self.show_committed(state, window, cx);
+    }
+
+    /// 撤销、重做以后：控件和预览都换成记下来的值。
+    fn show_committed(&mut self, state: EditState, window: &mut Window, cx: &mut Context<Self>) {
+        self.exposure.update(cx, |exposure, cx| {
+            exposure.set_value(state.exposure.ev, window, cx)
+        });
+        self.preview
+            .update(cx, |pane, _| pane.show(state, Phase::Settled));
+        cx.notify();
+    }
+
+    fn on_exposure(
+        &mut self,
+        _: &Entity<ExposureControl>,
+        event: &ExposureEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        match *event {
+            ExposureEvent::Preview(ev) => {
+                state.exposure.ev = ev;
+                self.preview
+                    .update(cx, |pane, _| pane.show(state, Phase::Interactive));
+            }
+            ExposureEvent::Commit(ev) => {
+                state.exposure.ev = ev;
+                document.commit(state.clone());
+                self.preview
+                    .update(cx, |pane, _| pane.show(state, Phase::Settled));
+                cx.notify();
+            }
+        }
+    }
+
+    fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let has_undo = self.document.as_ref().is_some_and(Document::has_undo);
+        let has_redo = self.document.as_ref().is_some_and(Document::has_redo);
+
+        let title = self.document.as_ref().map(|document| {
+            let size = document.size();
+            let mut details = format!("{} × {}", size.width, size.height);
+            if document.color_source() == ColorSource::AssumedSrgb {
+                details.push_str(" · 没有嵌入色彩配置，按 sRGB 处理");
+            }
+            h_flex()
+                .gap_2()
+                .min_w_0()
+                .overflow_hidden()
+                .child(div().flex_none().text_sm().child(document.name().clone()))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(details),
+                )
+        });
+
+        h_flex()
+            .flex_none()
+            .h(rems(TOOLBAR_HEIGHT_REMS))
+            .px_2()
+            .gap_2()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(
+                Button::new("open")
+                    .ghost()
+                    .small()
+                    .icon(IconName::FolderOpen)
+                    .label("打开…")
+                    .loading(self.opening.is_some())
+                    .tooltip_with_action("打开照片", &Open, None)
+                    .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
+            )
+            .child(div().flex_1().min_w_0().children(title))
+            .child(
+                Button::new("undo")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Undo)
+                    .accessibility_label("撤销")
+                    .tooltip_with_action("撤销", &Undo, None)
+                    .disabled(!has_undo)
+                    .on_click(cx.listener(|this, _, window, cx| this.undo(window, cx))),
+            )
+            .child(
+                Button::new("redo")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Redo)
+                    .accessibility_label("重做")
+                    .tooltip_with_action("重做", &Redo, None)
+                    .disabled(!has_redo)
+                    .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
+            )
+    }
+
+    /// 预览区：有照片时是预览；没有时是空状态，打开中显示进度。
+    fn render_content(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.document.is_some() {
+            return self.preview.clone().into_any_element();
+        }
+        let theme = cx.theme();
+        let center = v_flex().size_full().items_center().justify_center().gap_3();
+        if let Some(path) = &self.opening {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            return center
+                .child(Spinner::new())
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(format!("正在打开“{name}”…")),
+                )
+                .into_any_element();
+        }
+        center
+            .child(div().text_base().child("没有打开照片"))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
+                    .child("现在可以打开 16 位 TIFF。"),
+            )
+            .child(
+                Button::new("open-empty")
+                    .label("打开…")
+                    .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
+            )
+            .into_any_element()
+    }
+
+    fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .flex_none()
+            .w(rems(INSPECTOR_WIDTH_REMS))
+            .p_4()
+            .gap_4()
+            .border_l_1()
+            .border_color(cx.theme().border)
+            .child(self.exposure.clone())
+    }
+}
+
+impl Render for Editor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        // 基准测试要预览区正好是指定的物理像素：这是物理尺寸，只能用 px。
+        let content_box = match self.fixed_preview {
+            Some((width, height)) => {
+                let scale = window.scale_factor();
+                div()
+                    .flex_none()
+                    .w(px(width as f32 / scale))
+                    .h(px(height as f32 / scale))
+            }
+            None => div().flex_1().min_w_0(),
+        };
+        let background = theme.background;
+        let foreground = theme.foreground;
+
+        v_flex()
+            .size_full()
+            .bg(background)
+            .text_color(foreground)
+            .child(self.render_toolbar(cx))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .items_stretch()
+                    .child(content_box.overflow_hidden().child(self.render_content(cx)))
+                    .child(self.render_inspector(cx)),
+            )
+    }
+}

@@ -26,6 +26,7 @@ pub struct ReportInput<'a> {
     pub startup_footprint: Option<u64>,
     pub rendered_frames: u64,
     pub superseded_frames: u64,
+    pub discarded_frames: u64,
     pub drag_moves: u64,
     pub drag_restarts: u32,
     pub drag_seconds: f64,
@@ -430,11 +431,12 @@ pub fn write(input: &ReportInput) -> Result<String> {
     );
     let _ = writeln!(
         md,
-        "- 显示了 {} 帧新图（平均 {:.1} 帧/秒）；渲染线程共出图 {} 帧，其中 {} 帧在显示前就被更新的帧替换；{} 帧没对上 GPUI 的 draw/present 记录；记录溢出 {} 条\n",
+        "- 显示了 {} 帧新图（平均 {:.1} 帧/秒）；渲染线程共交出 {} 帧，其中 {} 帧在显示前就被更新的帧替换，另有 {} 帧读回后判定过时没有交出；{} 帧没对上 GPUI 的 draw/present 记录；记录溢出 {} 条\n",
         rows.len(),
         display_rate,
         input.rendered_frames,
         input.superseded_frames,
+        input.discarded_frames,
         unmatched,
         input.recorder.overflow
     );
@@ -515,9 +517,9 @@ pub fn write(input: &ReportInput) -> Result<String> {
     let _ = writeln!(md, "|---|---:|---:|---:|---:|---:|---|");
     row_line(
         &mut md,
-        "引擎替身渲染",
+        "引擎渲染",
         render_gpu,
-        "测试图 + 抖动编码，提交 → GPU 完成",
+        "曝光 + 显示编码，最后一步提交 → GPU 完成",
     );
     row_line(&mut md, "线程交接", handoff, "渲染线程拷完 → 界面线程收到");
     row_line(
@@ -628,6 +630,7 @@ pub fn write(input: &ReportInput) -> Result<String> {
         "  \"frames_superseded\": {},",
         input.superseded_frames
     );
+    let _ = writeln!(json, "  \"frames_discarded\": {},", input.discarded_frames);
     let _ = writeln!(json, "  \"frames_unmatched\": {unmatched},");
     let _ = writeln!(json, "  \"record_overflow\": {},", input.recorder.overflow);
     let _ = writeln!(json, "  \"ms\": {{");

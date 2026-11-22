@@ -64,7 +64,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 - 引擎只有一份，桌面和 iOS 共用。平台相关的只有界面、RAW 解码和上屏方式。
 - **每个处理环节只能有一份实现，就是 `spektrum-core` 里经过验证的那份。** 外壳（桌面版、iOS 版）不得自带引擎环节的副本，照抄、改写、简化或“临时”的都不行；需要哪个环节就调用 `spektrum-core`，接口不够用就先改引擎（连同规格和测试）。例如桌面预览的显示编码直接用 `spektrum_core::display_encode::DisplayEncoder`（`ChannelOrder::Bgra`）。
 - 引擎用调用方创建的 `wgpu::Device` 渲染，结果以一张 wgpu 纹理交出。读回 CPU 只在桌面侧做；iOS 直接把纹理交给 MTKView。
-- 桌面预览通道在 `crates/spektrum-desktop/src/preview/`：引擎纹理（线性 RGB）→ 引擎的显示编码编成 8 位、BGRA 字节顺序 → `copy_texture_to_buffer` 读回（两块缓冲轮换）→ `RenderImage` → GPUI `paint_image` → 上一帧 `drop_image`。每个新的 `RenderImage` 都有新的 `ImageId`，换帧时必须 `drop_image`，否则图集会一直涨。
+- 桌面预览通道在 `crates/spektrum-desktop/src/preview/`：渲染线程用引擎的渲染调度（`spektrum_core::placeholder::scheduler`，`ChannelOrder::Bgra`）跑流水线，编成 8 位、BGRA 字节顺序 → `copy_texture_to_buffer` 读回（两块缓冲轮换，在下一次 `Scheduler::step` 之前提交）→ `DisplayGate::admit` 判定还要不要显示 → `RenderImage` → GPUI `paint_image` → 上一帧 `drop_image`。请求序号用引擎的 `RequestClock`，桌面不另写一套。每个新的 `RenderImage` 都有新的 `ImageId`，换帧时必须 `drop_image`，否则图集会一直涨。
 - 每个引擎模块先有书面规格和 f64 的 CPU 参考实现，GPU 版本逐级和它对比，误差阈值写进测试，再固定金样图。照第一个模块的结构写：
   - 规格 `docs/specs/<模块>.md`：公式、每一级的误差要求和依据、实测值。**胶片模型的公式只来自项目所有者写的规格、论文和厂商数据手册，不要自己发明。**
   - 代码 `crates/spektrum-core/src/<模块>/`：`reference.rs`（f64 参考，规格的可执行版本）、`.wgsl` + `gpu.rs`（GPU 版本）、`tests.rs`（逐级对比和金样图）。三处的函数名和规格的小节对应。范例是 `display_encode`。

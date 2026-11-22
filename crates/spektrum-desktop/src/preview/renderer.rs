@@ -1,10 +1,17 @@
-//! 预览渲染线程。
+//! 预览渲染线程：用引擎的渲染调度跑占位流水线（`spektrum_core::placeholder::scheduler`）。
 //!
-//! 界面线程只做两件事：发请求（新的视口尺寸或参数），收结果（一张 `RenderImage`）。
-//! GPU 提交、等待、读回和拷贝都在这个线程里，不占界面线程的帧时间。
+//! 界面线程只做两件事：发请求（换照片、新的参数或显示尺寸），收结果（一张 `RenderImage`）。
+//! 上传照片、GPU 提交、等待、读回和拷贝都在这个线程里，不占界面线程的帧时间。
 //!
-//! 请求会合并：渲染线程忙的时候来的多个请求只保留最新的一个。
-//! 结果也会合并：界面还没取走上一帧时，新帧直接替换它（被替换的帧从没进过图集，直接丢弃）。
+//! 请求序号、拖动中先出低分辨率、松手补全、过时结果不显示，都是引擎的渲染调度定的
+//! （`docs/architecture.md` 第 3 节“渲染调度”）。这里只负责：
+//!
+//! - 序号由界面线程用 [`RequestClock`] 发（[`PreviewRenderer::request`]）；渲染线程还没开始的请求
+//!   只留最新的一个。
+//! - 渲染线程按 `Scheduler::start` / `step` 一步一步提交，最后一步一出来就提交读回（下一次 `step`
+//!   之前，因为流水线每次写同一张输出纹理）。
+//! - 读回之后、交给界面线程之前，问 [`DisplayGate::admit`] 这一帧还要不要显示。
+//! - 界面还没取走上一帧时，新帧直接替换它（被替换的帧从没进过图集，直接丢弃）。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -13,24 +20,28 @@ use std::time::Instant;
 
 use anyhow::{Context as _, Result};
 use gpui_kit::RenderImage;
-use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder};
+use spektrum_core::display_encode::ChannelOrder;
 use spektrum_core::edit::EditState;
-use spektrum_core::pipeline::{Gpu, Pipeline, RenderGeometry, RenderParams, Size};
+use spektrum_core::pipeline::{Gpu, Size};
+use spektrum_core::placeholder;
+use spektrum_core::schedule::{
+    DisplayGate, Phase, Progress, RenderRequest, Rendered, RequestClock, Scheduler, Seq,
+};
 
 use super::gpu::GpuContext;
 use super::readback::{MapResult, StagingRing};
-use super::test_pattern::TestPattern;
+use crate::photo::{self, Photo};
 
-/// 一次渲染请求。
-#[derive(Clone, Copy, Debug)]
-pub struct RenderRequest {
-    pub seq: u64,
-    /// 视口的物理像素尺寸。
-    pub size: (u32, u32),
-    /// 测试图参数（滑块值）。
-    pub param: f32,
-    /// 界面发出请求的时刻。
-    pub requested: Instant,
+/// 界面发给渲染线程的一次渲染。
+#[derive(Clone, Debug)]
+pub struct PreviewRequest {
+    pub phase: Phase,
+    /// 这次渲染用的编辑状态（拖动中是还没记进撤销历史的临时值）。
+    pub state: EditState,
+    /// 照片在屏幕上占的物理像素（适应视口以后），不是整个视口。
+    pub display: Size,
+    /// 这是第几张打开的照片（[`PreviewRenderer::open`] 给的代号）。
+    pub photo: u64,
 }
 
 /// 一帧经过的各个时间点（渲染线程这一侧）。基准测试读它们；正常运行时只是几次 `Instant::now()`。
@@ -38,7 +49,7 @@ pub struct RenderRequest {
 #[cfg_attr(not(feature = "bench"), allow(dead_code))]
 pub struct FrameTimes {
     pub requested: Instant,
-    /// 提交渲染命令的时刻（渲染和读回分两次提交，这是第一次）。
+    /// 最后一步（流水线）提交的时刻。读回另外提交一次，这样能分别看到渲染完成和读回完成的时刻。
     pub submitted: Instant,
     /// 观察到渲染那次提交执行完的时刻。
     pub render_done: Instant,
@@ -51,25 +62,43 @@ pub struct FrameTimes {
 /// 渲染线程交给界面的一帧。
 pub struct RenderedFrame {
     pub seq: u64,
+    /// 哪一张照片的（[`PreviewRequest::photo`]）。
+    pub photo: u64,
+    /// 渲染尺寸。拖动中超过门槛时比显示尺寸小，界面放大显示。
     pub size: (u32, u32),
     pub image: Arc<RenderImage>,
     pub times: FrameTimes,
 }
 
+/// 发给渲染线程、它还没取走的东西。
+#[derive(Default)]
+struct Pending {
+    /// 新打开的照片和它的代号。
+    photo: Option<(Photo, u64)>,
+    request: Option<Queued>,
+}
+
+struct Queued {
+    engine: RenderRequest,
+    photo: u64,
+    requested: Instant,
+}
+
 struct Shared {
-    request: Mutex<Option<RenderRequest>>,
-    request_ready: Condvar,
+    pending: Mutex<Pending>,
+    pending_ready: Condvar,
     latest: Mutex<Option<RenderedFrame>>,
     shutdown: AtomicBool,
     superseded: AtomicU64,
     rendered: AtomicU64,
+    discarded: AtomicU64,
 }
 
 /// 界面线程持有的句柄。drop 时通知渲染线程退出并等它结束。
 pub struct PreviewRenderer {
     shared: Arc<Shared>,
+    clock: RequestClock,
     thread: Option<JoinHandle<()>>,
-    next_seq: u64,
 }
 
 /// 界面线程用来异步接收新帧。
@@ -81,27 +110,30 @@ pub struct FrameReceiver {
 impl PreviewRenderer {
     pub fn spawn(gpu: GpuContext) -> Result<(Self, FrameReceiver)> {
         let shared = Arc::new(Shared {
-            request: Mutex::new(None),
-            request_ready: Condvar::new(),
+            pending: Mutex::new(Pending::default()),
+            pending_ready: Condvar::new(),
             latest: Mutex::new(None),
             shutdown: AtomicBool::new(false),
             superseded: AtomicU64::new(0),
             rendered: AtomicU64::new(0),
+            discarded: AtomicU64::new(0),
         });
+        let clock = RequestClock::new();
         // 容量 1：唤醒信号只需要“有新帧”这一位，满了说明界面已经会醒。
         let (wake_tx, wake_rx) = async_channel::bounded(1);
         let thread = std::thread::Builder::new()
             .name("preview-render".into())
             .spawn({
                 let shared = shared.clone();
-                move || render_thread(gpu, shared, wake_tx)
+                let clock = clock.clone();
+                move || render_thread(gpu, shared, clock, wake_tx)
             })
             .context("启动预览渲染线程失败")?;
         Ok((
             Self {
                 shared: shared.clone(),
+                clock,
                 thread: Some(thread),
-                next_seq: 0,
             },
             FrameReceiver {
                 shared,
@@ -110,17 +142,36 @@ impl PreviewRenderer {
         ))
     }
 
+    /// 换照片，代号是 `photo`。渲染线程上传它、交给渲染调度；还没取走的旧照片和旧请求一起作废。
+    /// `request` 是这张照片的第一个请求（还不知道显示尺寸时为 `None`）。
+    pub fn open(&mut self, photo: Photo, photo_id: u64, request: Option<PreviewRequest>) {
+        let queued = request.map(|request| self.queue(request));
+        let mut pending = self.shared.pending.lock().expect("请求锁中毒");
+        pending.photo = Some((photo, photo_id));
+        pending.request = queued;
+        drop(pending);
+        self.shared.pending_ready.notify_one();
+    }
+
     /// 请求渲染一帧。渲染线程还没开始处理的旧请求会被这个替换掉。
-    pub fn request(&mut self, size: (u32, u32), param: f32) {
-        self.next_seq += 1;
-        let request = RenderRequest {
-            seq: self.next_seq,
-            size,
-            param,
+    pub fn request(&mut self, request: PreviewRequest) {
+        let queued = self.queue(request);
+        self.shared.pending.lock().expect("请求锁中毒").request = Some(queued);
+        self.shared.pending_ready.notify_one();
+    }
+
+    /// 发序号：比之前发过的都大（`RequestClock`，D-16）。
+    fn queue(&self, request: PreviewRequest) -> Queued {
+        Queued {
+            engine: RenderRequest {
+                seq: self.clock.issue(),
+                phase: request.phase,
+                state: request.state,
+                display: request.display,
+            },
+            photo: request.photo,
             requested: Instant::now(),
-        };
-        *self.shared.request.lock().expect("请求锁中毒") = Some(request);
-        self.shared.request_ready.notify_one();
+        }
     }
 
     /// 渲染完、但在界面取走前就被更新的帧替换掉的帧数。
@@ -129,17 +180,23 @@ impl PreviewRenderer {
         self.shared.superseded.load(Ordering::Relaxed)
     }
 
-    /// 渲染线程完成的帧数。
+    /// 渲染线程交给界面的帧数（`DisplayGate` 放行的）。
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn rendered_frames(&self) -> u64 {
         self.shared.rendered.load(Ordering::Relaxed)
+    }
+
+    /// 读回了、但 `DisplayGate` 判定过时而没交给界面的帧数。
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn discarded_frames(&self) -> u64 {
+        self.shared.discarded.load(Ordering::Relaxed)
     }
 }
 
 impl Drop for PreviewRenderer {
     fn drop(&mut self) {
         self.shared.shutdown.store(true, Ordering::Release);
-        self.shared.request_ready.notify_all();
+        self.shared.pending_ready.notify_all();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -160,7 +217,11 @@ impl FrameReceiver {
 
 /// 已提交、还没读回的一帧。
 struct InFlight {
-    request: RenderRequest,
+    seq: Seq,
+    phase: Phase,
+    photo: u64,
+    size: Size,
+    requested: Instant,
     slot: usize,
     render_index: wgpu::SubmissionIndex,
     readback_index: wgpu::SubmissionIndex,
@@ -168,86 +229,99 @@ struct InFlight {
     submitted: Instant,
 }
 
-/// 渲染线程持有的一整条链：引擎替身（测试图）→ 引擎流水线 → 读回缓冲。
+/// 渲染线程持有的一整条链：渲染调度（输入转换 → 曝光 → 显示编码）→ 读回缓冲。
 struct PreviewChain {
-    pattern: TestPattern,
-    /// 引擎流水线。目前只有显示编码一个环节（线性 RGB → sRGB → TPDF 抖动 → 8 位），
-    /// 按 BGRA 字节顺序写出；输入转换、曝光在 M2 后面几步加进来。输出纹理由流水线持有，
-    /// 视口尺寸变了才重建。
-    engine: Pipeline,
-    /// 交给引擎的编辑状态。参数面板在 M2 的桌面那一步接上，现在一直是默认值。
-    state: EditState,
+    /// 显示编码按 BGRA 字节顺序写出：RenderImage 要这个顺序，读回后不用再换通道。
+    scheduler: Scheduler,
+    gate: DisplayGate,
     staging: StagingRing,
+    /// 渲染调度里现在是哪张照片。
+    photo: Option<u64>,
 }
 
 impl PreviewChain {
     fn new(device: &wgpu::Device) -> Self {
-        // RenderImage 要 BGRA 字节顺序；按这个顺序写出，读回后不用再换通道。
-        let engine = Pipeline::new(vec![Box::new(DisplayEncoder::new(
-            device,
-            ChannelOrder::Bgra,
-        ))])
-        .expect("只有一个环节，总能串起来");
         Self {
-            pattern: TestPattern::new(device),
-            engine,
-            state: EditState::default(),
+            scheduler: placeholder::scheduler(device, ChannelOrder::Bgra),
+            gate: DisplayGate::new(),
             staging: StagingRing::new(),
+            photo: None,
         }
     }
 
-    /// 录制并提交一帧：渲染（引擎替身 + 引擎流水线）一次提交，读回拷贝另一次提交，
-    /// 这样能分别看到渲染完成和读回完成的时刻。
-    fn submit(&mut self, gpu: &GpuContext, request: RenderRequest) -> InFlight {
-        let slot = self.staging.acquire(&gpu.device, request.size);
-
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("preview-render"),
-            });
-        let linear = self.pattern.encode(
-            &gpu.device,
-            &gpu.queue,
-            &mut encoder,
-            request.size,
-            request.param,
+    fn set_photo(&mut self, gpu: &GpuContext, photo: Photo, photo_id: u64) {
+        let started = Instant::now();
+        let texture = photo::upload(&gpu.device, &gpu.queue, &photo);
+        self.scheduler
+            .set_photo(handles(gpu), texture, &photo.color_space);
+        self.photo = Some(photo_id);
+        log::info!(
+            "照片 {} 已上传：{}×{}，用时 {:.0} ms",
+            photo.path.display(),
+            photo.size.width,
+            photo.size.height,
+            started.elapsed().as_secs_f64() * 1e3
         );
-        let (width, height) = request.size;
-        let params = RenderParams {
-            state: &self.state,
-            // 测试图直接按视口尺寸画，没有缩放。
-            geometry: RenderGeometry::unscaled(Size::new(width, height)),
-        };
-        let handles = Gpu {
-            device: &gpu.device,
-            queue: &gpu.queue,
-        };
-        let bgra = self.engine.record(handles, &params, &mut encoder, linear);
-        let submitted = Instant::now();
-        let render_index = gpu.queue.submit([encoder.finish()]);
+        // 原图的 CPU 副本到这里释放，只留 GPU 上的那份。
+    }
 
+    /// 按渲染调度一步一步提交，最后一步一出来就提交读回。中途放弃（松手补全的请求又有了更新的
+    /// 请求）或者还没有照片时返回 `None`。
+    fn submit(
+        &mut self,
+        gpu: &GpuContext,
+        clock: &RequestClock,
+        queued: Queued,
+    ) -> Option<InFlight> {
+        if self.photo != Some(queued.photo) {
+            // 发请求时的照片还没到渲染线程，或者已经换掉了。
+            return None;
+        }
+        let mut job = self.scheduler.start(queued.engine)?;
+        let rendered: Rendered = loop {
+            match self.scheduler.step(handles(gpu), &mut job, clock) {
+                Progress::Submitted => {}
+                Progress::Done(rendered) => break rendered,
+                Progress::Abandoned => return None,
+            }
+        };
+        let submitted = Instant::now();
+
+        // 流水线每次写同一张输出纹理：读回要在下一次 step 之前提交（同一个队列按提交顺序执行）。
+        let size = rendered.geometry.size;
+        let slot = self.staging.acquire(&gpu.device, (size.width, size.height));
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("preview-readback"),
             });
-        self.staging.encode_copy(slot, &mut encoder, bgra);
+        self.staging
+            .encode_copy(slot, &mut encoder, &rendered.texture);
         let readback_index = gpu.queue.submit([encoder.finish()]);
         let map_result = self.staging.map(slot);
 
-        InFlight {
-            request,
+        Some(InFlight {
+            seq: rendered.seq,
+            phase: rendered.phase,
+            photo: queued.photo,
+            size,
+            requested: queued.requested,
             slot,
-            render_index,
+            render_index: rendered.submission,
             readback_index,
             map_result,
             submitted,
-        }
+        })
     }
 
-    /// 等这一帧的 GPU 工作完成，读回像素，包成 RenderImage。
-    fn finish(&mut self, gpu: &GpuContext, frame: InFlight) -> Result<RenderedFrame> {
+    /// 等这一帧的 GPU 工作完成，读回像素。过时的（`DisplayGate` 不放行）返回 `Ok(None)`，
+    /// 不再拷进 RenderImage。
+    fn finish(
+        &mut self,
+        gpu: &GpuContext,
+        clock: &RequestClock,
+        frame: InFlight,
+    ) -> Result<Option<RenderedFrame>> {
         let waited = gpu
             .device
             .poll(wgpu::PollType::Wait {
@@ -265,59 +339,85 @@ impl PreviewChain {
                 .context("等待读回完成")
         });
         let mapped = Instant::now();
+
+        // 读回以后、交给界面之前问：越晚问越准（架构第 3 节）。
+        if !self.gate.admit(frame.seq, frame.phase, clock) {
+            self.staging.release(frame.slot, &frame.map_result);
+            waited?;
+            return Ok(None);
+        }
+
         // 先归还缓冲再处理错误，保证流水线不会卡住。
         let pixels = self.staging.take_pixels(frame.slot, &frame.map_result);
         waited?;
         let pixels = pixels?;
 
-        let (width, height) = frame.request.size;
+        let (width, height) = (frame.size.width, frame.size.height);
         let buffer =
             image::RgbaImage::from_raw(width, height, pixels).context("像素字节数和尺寸对不上")?;
         // RenderImage 的字节顺序是 BGRA；显示编码已经按 ChannelOrder::Bgra 写出。
         let image = Arc::new(RenderImage::new([image::Frame::new(buffer)]));
         let copied = Instant::now();
 
-        Ok(RenderedFrame {
-            seq: frame.request.seq,
-            size: frame.request.size,
+        Ok(Some(RenderedFrame {
+            seq: frame.seq.get(),
+            photo: frame.photo,
+            size: (width, height),
             image,
             times: FrameTimes {
-                requested: frame.request.requested,
+                requested: frame.requested,
                 submitted: frame.submitted,
                 render_done,
                 mapped,
                 copied,
             },
-        })
+        }))
     }
 }
 
-fn render_thread(gpu: GpuContext, shared: Arc<Shared>, wake: async_channel::Sender<()>) {
+fn handles(gpu: &GpuContext) -> Gpu<'_> {
+    Gpu {
+        device: &gpu.device,
+        queue: &gpu.queue,
+    }
+}
+
+fn render_thread(
+    gpu: GpuContext,
+    shared: Arc<Shared>,
+    clock: RequestClock,
+    wake: async_channel::Sender<()>,
+) {
     let mut chain = PreviewChain::new(&gpu.device);
     let mut in_flight: Option<InFlight> = None;
 
     loop {
         // 没有在途帧时阻塞等请求；有在途帧时只看一眼，有新请求就先提交，让 GPU 和下面的
         // CPU 拷贝重叠（两块读回缓冲轮换）。
-        let request = {
-            let mut pending = shared.request.lock().expect("请求锁中毒");
+        let Pending { photo, request } = {
+            let mut pending = shared.pending.lock().expect("请求锁中毒");
             if in_flight.is_none() {
-                while pending.is_none() && !shared.shutdown.load(Ordering::Acquire) {
-                    pending = shared.request_ready.wait(pending).expect("请求锁中毒");
+                while pending.photo.is_none()
+                    && pending.request.is_none()
+                    && !shared.shutdown.load(Ordering::Acquire)
+                {
+                    pending = shared.pending_ready.wait(pending).expect("请求锁中毒");
                 }
             }
             if shared.shutdown.load(Ordering::Acquire) {
                 break;
             }
-            pending.take()
+            std::mem::take(&mut *pending)
         };
-        let request = request.filter(|request| request.size.0 > 0 && request.size.1 > 0);
 
-        let next = request.map(|request| chain.submit(&gpu, request));
+        if let Some((photo, photo_id)) = photo {
+            chain.set_photo(&gpu, photo, photo_id);
+        }
+        let next = request.and_then(|queued| chain.submit(&gpu, &clock, queued));
 
         if let Some(previous) = in_flight.take() {
-            match chain.finish(&gpu, previous) {
-                Ok(frame) => {
+            match chain.finish(&gpu, &clock, previous) {
+                Ok(Some(frame)) => {
                     shared.rendered.fetch_add(1, Ordering::Relaxed);
                     let replaced = shared.latest.lock().expect("帧锁中毒").replace(frame);
                     if replaced.is_some() {
@@ -327,6 +427,9 @@ fn render_thread(gpu: GpuContext, shared: Arc<Shared>, wake: async_channel::Send
                     drop(replaced);
                     let _ = wake.try_send(());
                 }
+                Ok(None) => {
+                    shared.discarded.fetch_add(1, Ordering::Relaxed);
+                }
                 Err(error) => log::error!("预览帧读回失败: {error:#}"),
             }
         }
@@ -335,6 +438,6 @@ fn render_thread(gpu: GpuContext, shared: Arc<Shared>, wake: async_channel::Send
 
     // 退出前等 GPU 把在途工作做完，再释放资源。
     if let Some(previous) = in_flight.take() {
-        let _ = chain.finish(&gpu, previous);
+        let _ = chain.finish(&gpu, &clock, previous);
     }
 }

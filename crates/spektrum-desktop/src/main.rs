@@ -1,48 +1,52 @@
 //! Spektrum 桌面版。
 //!
-//! 运行：`cargo run --release`
+//! 运行：`cargo run --release [-- 照片.tif]`（给了照片路径就在启动时打开它）
 //! 预览链路基准测试：`cargo run --release --features bench -- --bench`（参数见 `bench` 模块）。
 
 mod app;
 #[cfg(feature = "bench")]
 mod bench;
+mod editor;
 mod logger;
-// 第 2 步（打开照片、预览）接进界面以前，只有测试用到它。
-#[allow(dead_code)]
 mod photo;
 mod preview;
+
+use std::path::PathBuf;
 
 fn main() -> anyhow::Result<()> {
     logger::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     #[cfg(feature = "bench")]
-    let options = match bench::BenchConfig::from_args(&args)? {
-        Some(config) => app::RunOptions {
+    if let Some(config) = bench::BenchConfig::from_args(&args)? {
+        log::info!("spektrum-core {}", spektrum_core::VERSION);
+        return app::run(app::RunOptions {
+            open: None,
             fixed_preview: Some(config.viewport),
             unthrottled: true,
             bench: Some(config),
-        },
-        None => app::RunOptions {
-            fixed_preview: None,
-            unthrottled: false,
-            bench: None,
-        },
-    };
+        });
+    }
 
     #[cfg(not(feature = "bench"))]
-    let options = {
-        if args.iter().any(|arg| arg == "--bench") {
-            anyhow::bail!(
-                "这个版本没有编进基准测试，请用 `cargo run --release --features bench -- --bench`"
-            );
-        }
-        app::RunOptions {
-            fixed_preview: None,
-            unthrottled: false,
-        }
+    if args.iter().any(|arg| arg == "--bench") {
+        anyhow::bail!(
+            "这个版本没有编进基准测试，请用 `cargo run --release --features bench -- --bench`"
+        );
+    }
+
+    let open = match args.as_slice() {
+        [] => None,
+        [path] if !path.starts_with("--") => Some(PathBuf::from(path)),
+        _ => anyhow::bail!("用法：spektrum [照片.tif]"),
     };
 
     log::info!("spektrum-core {}", spektrum_core::VERSION);
-    app::run(options)
+    app::run(app::RunOptions {
+        open,
+        fixed_preview: None,
+        unthrottled: false,
+        #[cfg(feature = "bench")]
+        bench: None,
+    })
 }

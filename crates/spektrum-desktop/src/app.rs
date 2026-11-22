@@ -1,21 +1,19 @@
-//! 主窗口：gpui-kit 搭的最小界面，一个滑块加一块预览区。
+//! 应用外壳：建 GPU 设备和预览渲染线程，开主窗口，绑定快捷键和菜单。
+//! 窗口里的内容是编辑器（`crate::editor`）。
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::path::PathBuf;
 
 use anyhow::Result;
-use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::*;
 
-use crate::preview::{FrameReceiver, GpuContext, PreviewPane, PreviewRenderer};
-
-/// 工具栏高度（逻辑像素）。取整数，保证预览区在 2 倍屏上从整数物理像素开始，1:1 显示不重采样。
-pub const TOOLBAR_HEIGHT: f32 = 48.0;
+use crate::editor::{Editor, INSPECTOR_WIDTH_REMS, Open, Redo, TOOLBAR_HEIGHT_REMS, Undo};
+use crate::preview::{GpuContext, PreviewRenderer};
 
 actions!(spektrum, [Quit]);
 
 pub struct RunOptions {
+    /// 启动时打开的照片（命令行参数）。
+    pub open: Option<PathBuf>,
     /// 预览区固定为这个物理像素尺寸（基准测试用）；`None` 时预览区填满窗口。
     pub fixed_preview: Option<(u32, u32)>,
     /// 关掉 GPUI 在窗口失焦、低电量、过热时的主动降帧（基准测试用）。
@@ -28,7 +26,8 @@ pub fn run(options: RunOptions) -> Result<()> {
     // 先建 GPU 设备：没有可用 GPU 就直接报错退出，不开空窗口。
     let gpu = GpuContext::new()?;
     let gpu_description = gpu.describe();
-    log::info!("预览 GPU: {gpu_description}");
+    let max_photo_dimension = gpu.max_photo_dimension();
+    log::info!("预览 GPU: {gpu_description}，照片宽高上限 {max_photo_dimension}");
     let (renderer, frames) = PreviewRenderer::spawn(gpu)?;
 
     gpui_kit::application()
@@ -36,17 +35,28 @@ pub fn run(options: RunOptions) -> Result<()> {
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
-            let quit_keys = if cfg!(target_os = "macos") {
-                "cmd-q"
-            } else {
-                "ctrl-q"
-            };
-            cx.bind_keys([KeyBinding::new(quit_keys, Quit, None)]);
-            cx.set_menus([Menu {
-                name: "Spektrum".into(),
-                items: vec![MenuItem::action("退出 Spektrum", Quit)],
-                disabled: false,
-            }]);
+            bind_keys(cx);
+            // 先绑快捷键再建菜单：菜单建的时候读快捷键表。
+            cx.set_menus([
+                Menu {
+                    name: "Spektrum".into(),
+                    items: vec![MenuItem::action("退出 Spektrum", Quit)],
+                    disabled: false,
+                },
+                Menu {
+                    name: "文件".into(),
+                    items: vec![MenuItem::action("打开…", Open)],
+                    disabled: false,
+                },
+                Menu {
+                    name: "编辑".into(),
+                    items: vec![
+                        MenuItem::action("撤销", Undo),
+                        MenuItem::action("重做", Redo),
+                    ],
+                    disabled: false,
+                },
+            ]);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
@@ -56,9 +66,18 @@ pub fn run(options: RunOptions) -> Result<()> {
 
             let fixed_preview = options.fixed_preview;
             let opened = gpui_kit::open_window(window_options(&options, cx), cx, |window, cx| {
-                cx.new(|cx| MainView::new(renderer, frames, fixed_preview, window, cx))
+                cx.new(|cx| {
+                    Editor::new(
+                        renderer,
+                        frames,
+                        max_photo_dimension,
+                        fixed_preview,
+                        window,
+                        cx,
+                    )
+                })
             });
-            let (window, view) = match opened {
+            let (window, editor) = match opened {
                 Ok(opened) => opened,
                 Err(error) => {
                     log::error!("打开主窗口失败: {error:#}");
@@ -66,26 +85,72 @@ pub fn run(options: RunOptions) -> Result<()> {
                     return;
                 }
             };
+            route_editor_actions(window, editor.downgrade(), cx);
             cx.activate(true);
+
+            if let Some(path) = options.open.clone() {
+                let _ = window.update(cx, |_, window, cx| {
+                    editor.update(cx, |editor, cx| editor.open_path(path, window, cx))
+                });
+            }
 
             #[cfg(feature = "bench")]
             if let Some(config) = options.bench {
-                crate::bench::start(config, gpu_description, window, view, cx);
+                crate::bench::start(config, gpu_description, window, editor, cx);
             }
             #[cfg(not(feature = "bench"))]
-            let _ = (gpu_description, window, view);
+            let _ = gpu_description;
         });
     Ok(())
 }
 
+fn bind_keys(cx: &mut App) {
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-o", Open, None),
+            KeyBinding::new("cmd-z", Undo, None),
+            KeyBinding::new("cmd-shift-z", Redo, None),
+        ]);
+    } else {
+        cx.bind_keys([
+            KeyBinding::new("ctrl-q", Quit, None),
+            KeyBinding::new("ctrl-o", Open, None),
+            KeyBinding::new("ctrl-z", Undo, None),
+            KeyBinding::new("ctrl-shift-z", Redo, None),
+            KeyBinding::new("ctrl-y", Redo, None),
+        ]);
+    }
+}
+
+/// 打开、撤销、重做交给编辑器。在应用一级注册：不管焦点在哪（包括还没有焦点时），菜单和快捷键
+/// 都能用。数值框有焦点时，它自己的撤销快捷键（上下文更具体）先生效，撤销的是框里的文字。
+fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx: &mut App) {
+    fn route<A: Action>(
+        window: AnyWindowHandle,
+        editor: WeakEntity<Editor>,
+        handle: fn(&mut Editor, &mut Window, &mut Context<Editor>),
+        cx: &mut App,
+    ) {
+        cx.on_action(move |_: &A, cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                editor.update(cx, |editor, cx| handle(editor, window, cx))
+            });
+        });
+    }
+    route::<Open>(window, editor.clone(), Editor::open_dialog, cx);
+    route::<Undo>(window, editor.clone(), Editor::undo, cx);
+    route::<Redo>(window, editor, Editor::redo, cx);
+}
+
 fn window_options(options: &RunOptions, cx: &App) -> WindowOptions {
-    // 窗口打开前不知道缩放比例；按 2 倍屏估算，基准测试开始时会按实际比例校正。
+    // 窗口打开前不知道缩放比例和 rem；按 2 倍屏、16 px 估算，基准测试开始时会按实际尺寸校正。
     let content = match options.fixed_preview {
         Some((width, height)) => size(
-            px(width as f32 / 2.0),
-            px(height as f32 / 2.0 + TOOLBAR_HEIGHT),
+            px(width as f32 / 2.0 + INSPECTOR_WIDTH_REMS * 16.0),
+            px(height as f32 / 2.0 + TOOLBAR_HEIGHT_REMS * 16.0),
         ),
-        None => size(px(1280.0), px(800.0 + TOOLBAR_HEIGHT)),
+        None => size(px(1440.0), px(900.0)),
     };
     let defaults = WindowOptions::default();
     WindowOptions {
@@ -96,7 +161,7 @@ fn window_options(options: &RunOptions, cx: &App) -> WindowOptions {
         }),
         focus: true,
         show: true,
-        window_min_size: Some(size(px(480.0), px(320.0))),
+        window_min_size: Some(size(px(640.0), px(400.0))),
         inactive_frame_interval: if options.unthrottled {
             None
         } else {
@@ -113,131 +178,5 @@ fn window_options(options: &RunOptions, cx: &App) -> WindowOptions {
             defaults.thermal_frame_interval
         },
         ..defaults
-    }
-}
-
-pub struct MainView {
-    slider: Entity<SliderState>,
-    preview: Entity<PreviewPane>,
-    fixed_preview: Option<(u32, u32)>,
-    /// 滑块所在区域在窗口里的位置，基准测试模拟拖动时用。
-    slider_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl MainView {
-    fn new(
-        renderer: PreviewRenderer,
-        frames: FrameReceiver,
-        fixed_preview: Option<(u32, u32)>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let initial = 0.0;
-        let slider = cx.new(|_| {
-            SliderState::new()
-                .min(0.0)
-                .max(1.0)
-                .step(0.0001)
-                .default_value(initial)
-        });
-        let preview = cx.new(|cx| PreviewPane::new(renderer, frames, initial, cx));
-        let subscription = cx.subscribe_in(
-            &slider,
-            window,
-            |this: &mut Self, _, event: &SliderEvent, _, cx| {
-                let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
-                let param = slider_scalar(*value);
-                this.preview.update(cx, |pane, _| pane.set_param(param));
-                cx.notify();
-            },
-        );
-        Self {
-            slider,
-            preview,
-            fixed_preview,
-            slider_bounds: Rc::new(Cell::new(None)),
-            _subscriptions: vec![subscription],
-        }
-    }
-
-    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
-    pub fn preview(&self) -> &Entity<PreviewPane> {
-        &self.preview
-    }
-
-    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
-    pub fn slider(&self) -> &Entity<SliderState> {
-        &self.slider
-    }
-
-    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
-    pub fn slider_bounds(&self) -> Option<Bounds<Pixels>> {
-        self.slider_bounds.get()
-    }
-}
-
-pub fn slider_scalar(value: SliderValue) -> f32 {
-    match value {
-        SliderValue::Single(value) => value,
-        SliderValue::Range(_, end) => end,
-    }
-}
-
-impl Render for MainView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let value = slider_scalar(self.slider.read(cx).value());
-        let slider_bounds = self.slider_bounds.clone();
-
-        let preview_box = match self.fixed_preview {
-            Some((width, height)) => {
-                let scale = window.scale_factor();
-                div()
-                    .flex_none()
-                    .w(px(width as f32 / scale))
-                    .h(px(height as f32 / scale))
-            }
-            None => div().flex_1().w_full(),
-        };
-
-        v_flex()
-            .size_full()
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .child(
-                h_flex()
-                    .flex_none()
-                    .h(px(TOOLBAR_HEIGHT))
-                    .px(px(16.0))
-                    .gap(px(12.0))
-                    .items_center()
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(theme.muted_foreground)
-                            .child("测试图参数"),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .relative()
-                            .child(Slider::new(&self.slider))
-                            .child(
-                                // 不占布局、不接收事件的透明层，只用来记下滑块区域的位置。
-                                // 绝对定位要写明 top/left，否则会排在滑块下方。
-                                canvas(
-                                    move |bounds, _, _| slider_bounds.set(Some(bounds)),
-                                    |_, _, _, _| {},
-                                )
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .size_full(),
-                            ),
-                    )
-                    .child(div().w(px(56.0)).text_sm().child(format!("{value:.3}"))),
-            )
-            .child(preview_box.overflow_hidden().child(self.preview.clone()))
     }
 }

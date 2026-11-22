@@ -121,6 +121,19 @@ impl StagingRing {
         result
     }
 
+    /// 映射完成、但这一帧不要了（过时）时调用：解除映射、归还缓冲，不拷像素。
+    pub fn release(&mut self, index: usize, map_result: &MapResult) {
+        let slot = &mut self.slots[index];
+        slot.state = SlotState::Free;
+        let mapped = matches!(
+            map_result.lock().expect("map 结果锁中毒").take(),
+            Some(Ok(()))
+        );
+        if mapped {
+            slot.buffer.as_ref().expect("acquire 已创建缓冲").unmap();
+        }
+    }
+
     /// 映射完成后调用：去掉每行的对齐填充，拷成紧凑的 BGRA 字节，然后解除映射、归还缓冲。
     /// 无论成功与否，这块缓冲都会回到空闲状态。
     pub fn take_pixels(&mut self, index: usize, map_result: &MapResult) -> Result<Vec<u8>> {

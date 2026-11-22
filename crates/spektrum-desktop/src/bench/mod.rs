@@ -1,4 +1,4 @@
-//! 预览链路基准测试（M1 第一项验收）。
+//! 预览链路基准测试（M1 第一项验收；M2 起拖的是占位流水线的曝光）。
 //!
 //! ```text
 //! cargo run --release --features bench -- --bench \
@@ -8,8 +8,11 @@
 //!
 //! 做法：
 //! - 预览区固定为 `--viewport` 物理像素（默认 2560×1600，约 400 万像素），关掉 GPUI 的主动降帧。
+//! - 打开一张合成照片（[`synthetic_photo`]）：宽高比和视口相同，是视口的 1.5 倍，适应视口后正好占满，
+//!   所以引擎按视口尺寸渲染（2560×1600 正好是拖动中的像素门槛，不缩小）。
 //! - 用 `Window::dispatch_event` 合成鼠标按下、每帧一次的移动和松开，走 gpui-kit 滑块自己的
-//!   拖拽代码；每次移动都改变参数，渲染线程每次都出一张全新的图。
+//!   拖拽代码，拖的是曝光滑块；每次移动都改变参数，渲染线程每次都跑一遍曝光和显示编码
+//!   （输入转换的输出已经缓存，不重跑），出一张全新的图。
 //! - 逐帧记录：渲染线程的读回时间点、`paint_image`（上传）和 `drop_image`（释放）的耗时、
 //!   GPUI 自带 profiler 记下的 draw / present 起止时间。
 //! - 另起线程每 `--memory-interval` 秒记一次进程的 phys_footprint。
@@ -30,9 +33,12 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::*;
 
-use crate::app::{MainView, TOOLBAR_HEIGHT, slider_scalar};
+use crate::editor::{Editor, INSPECTOR_WIDTH_REMS, TOOLBAR_HEIGHT_REMS, slider_scalar};
+use crate::photo::{BYTES_PER_PIXEL, ColorSource, Photo};
 use memory::MemorySampler;
 use record::Recorder;
+use spektrum_core::input_transform::SourceColorSpace;
+use spektrum_core::pipeline::Size;
 
 /// 基准测试参数。
 #[derive(Clone, Debug)]
@@ -103,7 +109,7 @@ pub fn start(
     config: BenchConfig,
     gpu: String,
     window: AnyWindowHandle,
-    view: Entity<MainView>,
+    view: Entity<Editor>,
     cx: &mut App,
 ) {
     println!(
@@ -128,6 +134,16 @@ pub fn start(
             observer_recorder.borrow_mut().push_painted(frame);
         })));
     });
+
+    let photo = synthetic_photo(config.viewport);
+    let opened = window.update(cx, |_, window, cx| {
+        view.update(cx, |editor, cx| editor.open_photo(photo, window, cx))
+    });
+    if let Err(error) = opened {
+        log::error!("基准测试打不开合成照片: {error:#}");
+        cx.quit();
+        return;
+    }
 
     set_trace_enabled(true);
     let bench = Rc::new(RefCell::new(Bench {
@@ -193,7 +209,7 @@ pub struct Environment {
 struct Bench {
     config: BenchConfig,
     gpu: String,
-    view: Entity<MainView>,
+    view: Entity<Editor>,
     recorder: Rc<RefCell<Recorder>>,
     started: Instant,
     phase: Phase,
@@ -240,11 +256,13 @@ impl Bench {
     fn setup(&mut self, now: Instant, window: &mut Window, cx: &mut App) -> bool {
         let scale = window.scale_factor();
         if !self.resized {
-            // 窗口按 2 倍屏估算的尺寸打开；按实际缩放比例校正，保证预览区完整可见。
+            // 窗口按 2 倍屏、16 px 的 rem 估算的尺寸打开；按实际缩放比例和 rem 校正，
+            // 保证预览区完整可见。
             self.resized = true;
+            let rem = window.rem_size();
             let needed = size(
-                px(self.config.viewport.0 as f32 / scale),
-                px(self.config.viewport.1 as f32 / scale + TOOLBAR_HEIGHT),
+                px(self.config.viewport.0 as f32 / scale) + rem * INSPECTOR_WIDTH_REMS,
+                px(self.config.viewport.1 as f32 / scale) + rem * TOOLBAR_HEIGHT_REMS,
             );
             let current = window.viewport_size();
             if current.width < needed.width || current.height < needed.height {
@@ -252,20 +270,20 @@ impl Bench {
             }
         }
 
-        let (viewport, displayed) = {
+        let viewport = Size::new(self.config.viewport.0, self.config.viewport.1);
+        let (display, displayed) = {
             let view = self.view.read(cx);
             let pane = view.preview().read(cx);
-            (pane.viewport(), pane.has_displayed_frame())
+            (pane.display_size(), pane.has_displayed_frame())
         };
-        let slider = self.view.read(cx).slider_bounds();
+        let slider = self.view.read(cx).exposure_slider_bounds(cx);
         let waited = now.duration_since(self.started);
 
-        let ready = viewport == Some(self.config.viewport) && displayed && slider.is_some();
+        let ready = display == Some(viewport) && displayed && slider.is_some();
         if !ready || waited < self.config.warmup {
             if waited > self.config.warmup + Duration::from_secs(20) {
                 log::error!(
-                    "基准测试没能就绪：视口 {viewport:?}（要求 {:?}），已显示首帧 {displayed}，滑块位置 {slider:?}",
-                    self.config.viewport
+                    "基准测试没能就绪：照片显示尺寸 {display:?}（要求 {viewport:?}），已显示首帧 {displayed}，滑块位置 {slider:?}"
                 );
                 cx.quit();
                 return false;
@@ -287,7 +305,7 @@ impl Bench {
 
     /// 把鼠标移到这一帧该在的位置；滑块值连续几帧不动就重新按下（拖拽被打断时自愈）。
     fn drag_step(&mut self, elapsed: Duration, window: &mut Window, cx: &mut App) {
-        let Some(bar) = self.view.read(cx).slider_bounds() else {
+        let Some(bar) = self.view.read(cx).exposure_slider_bounds(cx) else {
             return;
         };
         let fraction = sweep_fraction(elapsed, self.config.sweep_period);
@@ -311,7 +329,7 @@ impl Bench {
             self.press(position, window, cx);
         }
 
-        let value = slider_scalar(self.view.read(cx).slider().read(cx).value());
+        let value = slider_scalar(self.view.read(cx).exposure_slider(cx).read(cx).value());
         if self.drag.last_value == Some(value) {
             self.drag.frames_without_change += 1;
         } else {
@@ -331,8 +349,8 @@ impl Bench {
         self.drag.position = position;
         log::debug!(
             "按下 {position:?}，滑块区域 {:?}，滑块值 {:?}",
-            self.view.read(cx).slider_bounds(),
-            self.view.read(cx).slider().read(cx).value()
+            self.view.read(cx).exposure_slider_bounds(cx),
+            self.view.read(cx).exposure_slider(cx).read(cx).value()
         );
         let result = window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
@@ -348,7 +366,7 @@ impl Bench {
             "按下后：propagate={} default_prevented={}，滑块值 {:?}",
             result.propagate,
             result.default_prevented,
-            self.view.read(cx).slider().read(cx).value()
+            self.view.read(cx).exposure_slider(cx).read(cx).value()
         );
     }
 
@@ -394,9 +412,13 @@ impl Bench {
             .map(MemorySampler::stop)
             .unwrap_or_default();
         let environment_end = environment(window, cx);
-        let (rendered, superseded) = {
+        let (rendered, superseded, discarded) = {
             let pane = self.view.read(cx).preview().read(cx);
-            (pane.rendered_frames(), pane.superseded_frames())
+            (
+                pane.rendered_frames(),
+                pane.superseded_frames(),
+                pane.discarded_frames(),
+            )
         };
 
         let input = report::ReportInput {
@@ -410,6 +432,7 @@ impl Bench {
             startup_footprint: self.startup_footprint,
             rendered_frames: rendered,
             superseded_frames: superseded,
+            discarded_frames: discarded,
             drag_moves: self.drag.moves,
             drag_restarts: self.drag.restarts,
             drag_seconds: match (self.drag.started_at, self.drag.ended_at) {
@@ -422,6 +445,38 @@ impl Bench {
             Err(error) => log::error!("写测量结果失败: {error:#}"),
         }
         cx.quit();
+    }
+}
+
+/// 基准测试用的合成照片：sRGB，宽高是视口的 1.5 倍（宽高比相同，适应视口后正好占满，
+/// 缩小比例又不是整数，和真实照片一样要做面积平均）。内容是平滑渐变加一层 8 像素的细格子，
+/// 码值铺满 16 位。
+fn synthetic_photo(viewport: (u32, u32)) -> Photo {
+    let size = Size::new(viewport.0 * 3 / 2, viewport.1 * 3 / 2);
+    let (width, height) = (size.width as usize, size.height as usize);
+    let mut pixels = Vec::with_capacity(width * height * BYTES_PER_PIXEL);
+    for y in 0..height {
+        let fy = y as f32 / height as f32;
+        for x in 0..width {
+            let fx = x as f32 / width as f32;
+            let detail = if (x / 8 + y / 8) % 2 == 0 {
+                0.04
+            } else {
+                -0.04
+            };
+            let rgb =
+                [fx, fy, 1.0 - fx * fy].map(|v| ((v + detail).clamp(0.0, 1.0) * 65535.0) as u16);
+            for value in rgb.into_iter().chain([u16::MAX]) {
+                pixels.extend_from_slice(&value.to_ne_bytes());
+            }
+        }
+    }
+    Photo {
+        path: "合成照片（基准测试）".into(),
+        size,
+        pixels,
+        color_space: SourceColorSpace::srgb(),
+        color_source: ColorSource::Embedded,
     }
 }
 

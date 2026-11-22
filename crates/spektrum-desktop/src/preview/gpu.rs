@@ -1,6 +1,6 @@
 //! 桌面侧创建的 wgpu 设备。
 //!
-//! 引擎将来用同一个设备渲染，只交出一张纹理；读回 CPU 只发生在桌面侧。
+//! 引擎用同一个设备渲染，只交出一张纹理；读回 CPU 只发生在桌面侧。
 
 use std::sync::Arc;
 
@@ -43,6 +43,11 @@ impl GpuContext {
             queue,
             adapter_info,
         })
+    }
+
+    /// 原图宽高的上限：引擎把原图放进一张 2D 纹理（输入转换规格第 2 节），超过就打不开。
+    pub fn max_photo_dimension(&self) -> u32 {
+        self.device.limits().max_texture_dimension_2d
     }
 
     /// 一行描述，用于日志和测量报告，例如 `Apple M1 Pro (Metal)`。
