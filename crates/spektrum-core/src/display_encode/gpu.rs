@@ -2,12 +2,15 @@
 
 use std::borrow::Cow;
 
+use wgpu::util::DeviceExt;
+
+use super::reference;
 use crate::pipeline::{Gpu, RenderParams, Stage};
 
 /// 输出纹理的格式。通道顺序由 [`ChannelOrder`] 决定，A 恒为 255。
 pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-/// 支持的输入纹理格式：读 R、G、B，忽略 A。
+/// 支持的输入纹理格式：读 R、G、B（工作空间里的线性值），忽略 A。
 pub const INPUT_FORMATS: [wgpu::TextureFormat; 2] = [
     wgpu::TextureFormat::Rgba16Float,
     wgpu::TextureFormat::Rgba32Float,
@@ -32,6 +35,8 @@ pub enum ChannelOrder {
 pub struct DisplayEncoder {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
+    /// 规格 3.0 的矩阵 M_d，3 个 vec4（每行第 4 个分量不用）。
+    pub(crate) params: wgpu::Buffer,
 }
 
 impl DisplayEncoder {
@@ -64,6 +69,16 @@ impl DisplayEncoder {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -86,7 +101,16 @@ impl DisplayEncoder {
             },
             cache: None,
         });
-        Self { pipeline, layout }
+        let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("display-encode-params"),
+            contents: &matrix_bytes(),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+        Self {
+            pipeline,
+            layout,
+            params,
+        }
     }
 
     /// 新建一张可以作为 [`DisplayEncoder::encode`] 输出的纹理（也能拷贝出去和采样）。
@@ -151,6 +175,10 @@ impl DisplayEncoder {
                     binding: 1,
                     resource: wgpu::BindingResource::TextureView(&output_view),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.params.as_entire_binding(),
+                },
             ],
         });
 
@@ -166,6 +194,15 @@ impl DisplayEncoder {
             1,
         );
     }
+}
+
+/// 规格 3.0：矩阵 M_d 四舍五入成 f32，按行存，每行补一个 0 凑成 vec4，小端字节。
+fn matrix_bytes() -> Vec<u8> {
+    reference::display_matrix()
+        .iter()
+        .flat_map(|row| [row[0] as f32, row[1] as f32, row[2] as f32, 0.0])
+        .flat_map(f32::to_le_bytes)
+        .collect()
 }
 
 /// 显示编码作为流水线的最后一个环节。

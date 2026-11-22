@@ -1,6 +1,8 @@
-//! 金样图：固定输入的渲染结果存成 8 位 RGB PNG 放进仓库，测试时带容差比对。
+//! 金样图：固定输入的渲染结果放进仓库，测试时带容差比对。
 //!
-//! - 位置：`crates/spektrum-core/testdata/golden/<名字>.png`。
+//! - 8 位码值（显示编码）存成 8 位 RGB PNG：`crates/spektrum-core/testdata/golden/<名字>.png`。
+//! - 浮点的线性值（输入转换这类中间环节）存成 32 位浮点 RGB TIFF：`<名字>.tiff`，
+//!   比对容差由调用方按像素给出（各环节规格里的阈值）。
 //! - 金样图一律由 f64 参考实现生成，CPU 参考和 GPU 的输出都和它比。
 //! - 比对不过时，实际输出和差异图写到 `target/<profile>/golden-out/`，路径打印在失败信息里。
 //! - 重新生成只能显式运行 `cargo update-golden`（别名见 `.cargo/config.toml`），
@@ -206,9 +208,169 @@ pub fn write_png(path: &Path, image: &Rgb8Image) -> Result<(), String> {
     writer.finish().map_err(|error| error.to_string())
 }
 
+// ---------------------------------------------------------------------------
+// 浮点金样图（32 位浮点 RGB TIFF）
+// ---------------------------------------------------------------------------
+
+/// 32 位浮点 RGB 图，按行优先。
+#[derive(Clone, Debug, PartialEq)]
+pub struct RgbF32Image {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<[f32; 3]>,
+}
+
+pub fn golden_tiff_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("testdata/golden")
+        .join(format!("{name}.tiff"))
+}
+
+/// 和浮点金样图 `name` 比对。`bound(像素下标, 通道, 金样图的值)` 给出这个采样允许的最大绝对差。
+/// 超出时把实际输出写到 `target/<profile>/golden-out/` 并 panic。
+pub fn assert_matches_f32(
+    name: &str,
+    label: &str,
+    actual: &RgbF32Image,
+    bound: impl Fn(usize, usize, f32) -> f64,
+) {
+    let path = golden_tiff_path(name);
+    let expected = read_tiff_f32(&path).unwrap_or_else(|error| {
+        panic!(
+            "读不了金样图 {}：{error}。第一次生成请运行 cargo update-golden",
+            path.display()
+        )
+    });
+    assert_eq!(
+        (expected.width, expected.height),
+        (actual.width, actual.height),
+        "尺寸和金样图 {name} 不同"
+    );
+    let mut worst_ratio = 0.0f64;
+    let mut worst_diff = 0.0f64;
+    let mut failures = Vec::new();
+    for (index, (e, a)) in expected.pixels.iter().zip(&actual.pixels).enumerate() {
+        for k in 0..3 {
+            let diff = (f64::from(a[k]) - f64::from(e[k])).abs();
+            let limit = bound(index, k, e[k]);
+            worst_diff = worst_diff.max(diff);
+            if limit > 0.0 {
+                worst_ratio = worst_ratio.max(diff / limit);
+            }
+            if diff > limit || diff.is_nan() {
+                failures.push(format!(
+                    "像素 {index} 通道 {k}：金样图 {}，实际 {}，差 {diff:e}，允许 {limit:e}",
+                    e[k], a[k]
+                ));
+            }
+        }
+    }
+    eprintln!(
+        "金样图 {name} / {label}：最大差 {worst_diff:.3e}，最多用掉容差的 {:.1}%",
+        worst_ratio * 100.0
+    );
+    if failures.is_empty() {
+        return;
+    }
+    let dir = output_dir();
+    std::fs::create_dir_all(&dir).expect("建不了 golden-out 目录");
+    let slug = label.to_lowercase().replace(' ', "-");
+    let actual_path = dir.join(format!("{name}.{slug}.actual.tiff"));
+    write_tiff_f32(&actual_path, actual).expect("写实际输出失败");
+    panic!(
+        "{label} 的输出和金样图 {} 不符，{} 个采样超出容差，前几个：\n{}\n实际输出：{}\n如果这次改动本来就要改变输出，先确认差异，再运行 cargo update-golden。",
+        path.display(),
+        failures.len(),
+        failures[..failures.len().min(8)].join("\n"),
+        actual_path.display(),
+    );
+}
+
+/// 重写浮点金样图，打印和旧图相比变了多少。
+pub fn update_f32(name: &str, image: &RgbF32Image) {
+    let path = golden_tiff_path(name);
+    match read_tiff_f32(&path) {
+        Ok(old) if (old.width, old.height) == (image.width, image.height) => {
+            let worst = old
+                .pixels
+                .iter()
+                .zip(&image.pixels)
+                .flat_map(|(o, n)| (0..3).map(move |k| (f64::from(o[k]) - f64::from(n[k])).abs()))
+                .fold(0.0f64, f64::max);
+            eprintln!("金样图 {name}：和旧图相比最大差 {worst:e}");
+        }
+        Ok(old) => eprintln!(
+            "金样图 {name}：尺寸从 {}×{} 改为 {}×{}",
+            old.width, old.height, image.width, image.height
+        ),
+        Err(_) => eprintln!("金样图 {name}：新建"),
+    }
+    std::fs::create_dir_all(path.parent().expect("金样图路径有上级目录"))
+        .expect("建不了金样图目录");
+    write_tiff_f32(&path, image).expect("写金样图失败");
+    eprintln!("已写入 {}", path.display());
+}
+
+pub fn read_tiff_f32(path: &Path) -> Result<RgbF32Image, String> {
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    let mut decoder =
+        tiff::decoder::Decoder::new(BufReader::new(file)).map_err(|error| error.to_string())?;
+    let (width, height) = decoder.dimensions().map_err(|error| error.to_string())?;
+    match decoder.read_image().map_err(|error| error.to_string())? {
+        tiff::decoder::DecodingResult::F32(values) => {
+            if values.len() != width as usize * height as usize * 3 {
+                return Err(format!("像素数和 {width}×{height} 的 RGB 不符"));
+            }
+            Ok(RgbF32Image {
+                width,
+                height,
+                pixels: values.as_chunks::<3>().0.to_vec(),
+            })
+        }
+        _ => Err("金样图必须是 32 位浮点 RGB TIFF".to_string()),
+    }
+}
+
+pub fn write_tiff_f32(path: &Path, image: &RgbF32Image) -> Result<(), String> {
+    use tiff::encoder::{Compression, TiffEncoder, colortype, compression::DeflateLevel};
+    let file = File::create(path).map_err(|error| error.to_string())?;
+    let data: Vec<f32> = image.pixels.iter().flatten().copied().collect();
+    TiffEncoder::new(BufWriter::new(file))
+        .map_err(|error| error.to_string())?
+        .with_compression(Compression::Deflate(DeflateLevel::Best))
+        .write_image::<colortype::RGB32Float>(image.width, image.height, &data)
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Rgb8Image, Tolerance, compare, read_png, write_png};
+    use super::{RgbF32Image, read_tiff_f32, write_tiff_f32};
+
+    #[test]
+    fn tiff_f32_round_trip() {
+        let image = RgbF32Image {
+            width: 2,
+            height: 2,
+            pixels: vec![
+                [0.0, -0.0, 1.0],
+                [-0.143, 1.2, 1e-30],
+                [0.18, 0.5, f32::MIN_POSITIVE],
+                [3.0, -2.5, 0.999_999_9],
+            ],
+        };
+        let dir = std::env::temp_dir().join(format!("spektrum-tiff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("round-trip.tiff");
+        write_tiff_f32(&path, &image).unwrap();
+        let back = read_tiff_f32(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        // 逐位相同（包括 −0）。
+        let bits = |image: &RgbF32Image| -> Vec<u32> {
+            image.pixels.iter().flatten().map(|v| v.to_bits()).collect()
+        };
+        assert_eq!(bits(&back), bits(&image));
+    }
 
     #[test]
     fn png_round_trip_and_compare() {

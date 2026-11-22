@@ -1,0 +1,724 @@
+//! 输入转换的验证：GPU 版本和 f64 参考逐级对比，再和金样图比。
+//!
+//! 阈值和规格（`docs/specs/input-transform.md`）第 7 节一致，改阈值要同时改规格并写明理由。
+//! 每个测试都把实测值和阈值打印出来（`cargo test -- --nocapture` 可见），方便看余量。
+
+use super::gpu::{SHADER_SOURCE, WORKGROUP_SIZE};
+use super::reference::{self, Mat3, PixelTrace};
+use super::{ColorSpaceError, Curve, InputTransform, Parametric, SourceColorSpace};
+use crate::display_encode::reference::lowbias32;
+use crate::pipeline::Size;
+use crate::testing::golden::{self, RgbF32Image};
+use crate::testing::gpu::{self as test_gpu, TestGpu};
+
+// ---------------------------------------------------------------------------
+// 阈值（规格第 7 节）
+// ---------------------------------------------------------------------------
+
+/// 2u = 2⁻²³（u = 2⁻²⁴ 是 f32 的单位舍入）。
+const TWO_U: f64 = 1.0 / 8_388_608.0;
+
+/// 第 2 级：除了 n_x + n_y 次加法，还有查表、两次权重除法（各按 3u）、两次乘法，共 8 个 u。
+const AVERAGE_EXTRA_TERMS: f64 = 8.0;
+
+/// 第 3 级：矩阵那一步自己的相对误差上限，2⁻²¹（4u 的 2 倍）。
+const MATRIX_RELATIVE: f64 = 1.0 / 2_097_152.0;
+
+/// 第 2 级阈值：(n_x + n_y + 8) · 2⁻²³ · A_参考。
+fn average_bound(span: [u32; 2], average: f64) -> f64 {
+    (f64::from(span[0] + span[1]) + AVERAGE_EXTRA_TERMS) * TWO_U * average
+}
+
+/// 第 3 级阈值：((n_x + n_y + 8) · 2⁻²³ + 2⁻²¹) · Σ_j |M_ij| · A_参考,j。
+fn output_bound(trace: &PixelTrace, matrix: &Mat3, channel: usize) -> f64 {
+    let relative =
+        (f64::from(trace.span[0] + trace.span[1]) + AVERAGE_EXTRA_TERMS) * TWO_U + MATRIX_RELATIVE;
+    let magnitude: f64 = (0..3)
+        .map(|j| matrix[channel][j].abs() * trace.average[j])
+        .sum();
+    relative * magnitude
+}
+
+// ---------------------------------------------------------------------------
+// 测试输入
+// ---------------------------------------------------------------------------
+
+/// 一幅 16 位原图。
+struct CodeImage {
+    size: Size,
+    codes: Vec<[u16; 3]>,
+}
+
+impl CodeImage {
+    fn new(size: Size, codes: Vec<[u16; 3]>) -> Self {
+        assert_eq!(codes.len() as u64, size.pixels());
+        Self { size, codes }
+    }
+
+    /// 上传成 rgba16uint 纹理，A 填 65535（规格第 2 节：A 不读）。
+    fn upload(&self, gpu: &TestGpu) -> wgpu::Texture {
+        let bytes: Vec<u8> = self
+            .codes
+            .iter()
+            .flat_map(|[r, g, b]| [*r, *g, *b, u16::MAX])
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        gpu.upload_texture(
+            super::INPUT_FORMAT,
+            self.size.width,
+            self.size.height,
+            &bytes,
+        )
+    }
+}
+
+/// 伪随机码值，三个通道各自独立、覆盖全部 16 位范围。
+fn random_codes(size: Size, salt: u32) -> CodeImage {
+    let codes = (0..size.pixels() as u32)
+        .map(|i| {
+            let h = lowbias32(i ^ salt);
+            let h2 = lowbias32(h ^ 0x9e37_79b9);
+            [h as u16, (h >> 16) as u16, h2 as u16]
+        })
+        .collect();
+    CodeImage::new(size, codes)
+}
+
+/// 全部 65536 个码值，256 × 256。R 按顺序；G、B 乘一个奇数再对 65536 取模（是一一对应），
+/// 让三个通道的值各不相同。
+fn all_codes() -> CodeImage {
+    let codes = (0..=u16::MAX)
+        .map(|q| [q, q.wrapping_mul(7_919), q.wrapping_mul(40_503)])
+        .collect();
+    CodeImage::new(Size::new(256, 256), codes)
+}
+
+/// 金样图的固定输入，256 × 128：
+/// - 第 0–95 行：灰、红、绿、蓝四条横向渐变（各 24 行），码值从 0 到 65535；
+/// - 第 96–127 行：8 块 32 × 32 的色块：黑、白、中间码值的灰、三个原色、黄、一块混合色。
+fn golden_codes() -> CodeImage {
+    let size = Size::new(256, 128);
+    let patches: [[u16; 3]; 8] = [
+        [0, 0, 0],
+        [65_535; 3],
+        [32_768; 3],
+        [65_535, 0, 0],
+        [0, 65_535, 0],
+        [0, 0, 65_535],
+        [65_535, 65_535, 0],
+        [12_000, 30_000, 50_000],
+    ];
+    let mut codes = Vec::with_capacity(size.pixels() as usize);
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let s = (f64::from(x) / f64::from(size.width - 1) * 65_535.0).round() as u16;
+            codes.push(match y / 24 {
+                0 => [s, s, s],
+                1 => [s, 0, 0],
+                2 => [0, s, 0],
+                3 => [0, 0, s],
+                _ => patches[(x / 32) as usize],
+            });
+        }
+    }
+    CodeImage::new(size, codes)
+}
+
+const PROPHOTO_PRIMARIES: [[f64; 2]; 3] = [[0.7347, 0.2653], [0.1596, 0.8404], [0.0366, 0.0001]];
+const D50_XY: [f64; 2] = [0.3457, 0.3585];
+
+fn prophoto() -> SourceColorSpace {
+    let gamma = Curve::Gamma(461.0 / 256.0);
+    SourceColorSpace::from_chromaticities(
+        PROPHOTO_PRIMARIES,
+        D50_XY,
+        [gamma.clone(), gamma.clone(), gamma],
+    )
+    .unwrap()
+}
+
+fn with_srgb_primaries(curves: [Curve; 3]) -> SourceColorSpace {
+    SourceColorSpace::from_chromaticities(reference::SRGB_PRIMARIES, reference::D65, curves)
+        .unwrap()
+}
+
+fn parametric(function: u16, params: &[f64]) -> Curve {
+    Curve::Parametric(Parametric::new(function, params).unwrap())
+}
+
+/// 第 1 级要测的曲线，三条一组（R、G、B 各一条），覆盖规格 3.1 表里的每一种。
+fn curve_sets() -> Vec<(&'static str, [Curve; 3])> {
+    let srgb = Curve::Parametric(Parametric::SRGB);
+    let sampled = Curve::Table(
+        (0..1024)
+            .map(|k| {
+                let value = reference::transfer(&srgb, f64::from(k) / 1023.0).unwrap();
+                (value * 65_535.0).round() as u16
+            })
+            .collect(),
+    );
+    vec![
+        (
+            "sRGB / γ = 563/256 / γ = 461/256",
+            [
+                srgb.clone(),
+                Curve::Gamma(563.0 / 256.0),
+                Curve::Gamma(461.0 / 256.0),
+            ],
+        ),
+        (
+            "恒等 / 1024 项查表 / 参数类型 0",
+            [Curve::Identity, sampled, parametric(0, &[2.2])],
+        ),
+        (
+            "参数类型 1 / 2 / 4",
+            [
+                parametric(1, &[2.0, 1.1, -0.1]),
+                parametric(2, &[1.8, 0.9, 0.05, 0.02]),
+                parametric(
+                    4,
+                    &[
+                        2.4,
+                        1.0 / 1.055,
+                        0.055 / 1.055,
+                        1.0 / 12.92,
+                        0.040_45,
+                        0.01,
+                        0.005,
+                    ],
+                ),
+            ],
+        ),
+        (
+            "会裁到 0 和 1 的参数",
+            [
+                parametric(2, &[1.0, 1.2, -0.1, -0.05]),
+                parametric(4, &[1.0, 1.3, 0.0, 0.5, 0.5, -0.1, -0.05]),
+                Curve::Gamma(0.45),
+            ],
+        ),
+    ]
+}
+
+// ---------------------------------------------------------------------------
+// 在 GPU 上跑
+// ---------------------------------------------------------------------------
+
+/// 跑 `probe.wgsl` 里的一个入口，读回每像素一个 vec4。`output` 给出时绑定成输出纹理
+/// （`probe_average` 按它的尺寸算）。
+fn run_probe(
+    gpu: &TestGpu,
+    transform: &InputTransform,
+    source: &wgpu::Texture,
+    output: Option<&wgpu::Texture>,
+    entry_point: &str,
+) -> Vec<[f32; 4]> {
+    let shader = format!("{SHADER_SOURCE}\n{}", include_str!("probe.wgsl"));
+    let module = gpu
+        .device
+        .create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("input-transform-probe"),
+            source: wgpu::ShaderSource::Wgsl(shader.into()),
+        });
+    let pipeline = gpu
+        .device
+        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(entry_point),
+            layout: None,
+            module: &module,
+            entry_point: Some(entry_point),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+    let (width, height) = match output {
+        Some(texture) => (texture.width(), texture.height()),
+        None => (source.width(), source.height()),
+    };
+    let probe = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("probe"),
+        size: u64::from(width) * u64::from(height) * 16,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let source_view = source.create_view(&wgpu::TextureViewDescriptor::default());
+    let output_view = output.map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+    let mut entries = vec![
+        wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(&source_view),
+        },
+        wgpu::BindGroupEntry {
+            binding: 2,
+            resource: transform.table.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 4,
+            resource: probe.as_entire_binding(),
+        },
+    ];
+    if let Some(view) = &output_view {
+        entries.push(wgpu::BindGroupEntry {
+            binding: 1,
+            resource: wgpu::BindingResource::TextureView(view),
+        });
+    }
+    let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("probe"),
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &entries,
+    });
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.dispatch_workgroups(
+            width.div_ceil(WORKGROUP_SIZE),
+            height.div_ceil(WORKGROUP_SIZE),
+            1,
+        );
+    }
+    gpu.submit_and_wait(encoder);
+    gpu.read_vec4_f32(&probe)
+}
+
+/// 用正式的 [`InputTransform`] 跑整个环节，读回 `size` 那么大的输出。
+fn run_transform(
+    gpu: &TestGpu,
+    color_space: &SourceColorSpace,
+    image: &CodeImage,
+    size: Size,
+) -> Vec<[f32; 4]> {
+    let transform = InputTransform::new(&gpu.device, color_space);
+    let source = image.upload(gpu);
+    let output = InputTransform::create_output(&gpu.device, size);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    transform.transform(&gpu.device, &mut encoder, &source, &output);
+    gpu.submit_and_wait(encoder);
+    gpu.read_rgba32f(&output)
+}
+
+macro_rules! gpu_or_skip {
+    () => {
+        match test_gpu::gpu() {
+            Some(gpu) => gpu,
+            None => return,
+        }
+    };
+}
+
+// ---------------------------------------------------------------------------
+// 第 1 级：线性化
+// ---------------------------------------------------------------------------
+
+/// 第 1 级：GPU 查表的结果逐位等于参考值四舍五入成的 f32。
+#[test]
+fn stage1_linear_is_bit_exact() {
+    let gpu = gpu_or_skip!();
+    let image = all_codes();
+    let source = image.upload(gpu);
+    for (label, curves) in curve_sets() {
+        let color_space = with_srgb_primaries(curves);
+        let transform = InputTransform::new(&gpu.device, &color_space);
+        let probe = run_probe(gpu, &transform, &source, None, "probe_linear");
+        let mut mismatches = Vec::new();
+        for (pixel, codes) in probe.iter().zip(&image.codes) {
+            for k in 0..3 {
+                let expected = reference::linearize(&color_space.curves()[k], codes[k]) as f32;
+                if pixel[k].to_bits() != expected.to_bits() {
+                    mismatches.push((k, codes[k], pixel[k], expected));
+                }
+            }
+        }
+        eprintln!(
+            "第 1 级 线性值（{label}，{}）：{} 个采样里不一致 {} 个，要求 0",
+            gpu.info.name,
+            probe.len() * 3,
+            mismatches.len()
+        );
+        assert!(
+            mismatches.is_empty(),
+            "{label}：和参考不一致，前几个（通道、码值、GPU、参考）：{:?}",
+            &mismatches[..mismatches.len().min(8)]
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 第 2 级：面积平均
+// ---------------------------------------------------------------------------
+
+fn check_average(gpu: &TestGpu, image: &CodeImage, sizes: &[Size]) {
+    let color_space = SourceColorSpace::srgb();
+    let transform = InputTransform::new(&gpu.device, &color_space);
+    let source = image.upload(gpu);
+    let linear = reference::linearize_image(&color_space, &image.codes);
+    let matrix = reference::working_space_matrix();
+    for &size in sizes {
+        let output = InputTransform::create_output(&gpu.device, size);
+        let probe = run_probe(gpu, &transform, &source, Some(&output), "probe_average");
+        let identity = size == image.size;
+        let mut worst = (0.0f64, 0.0f64, [0u32; 2]);
+        let mut failures = Vec::new();
+        for y in 0..size.height {
+            for x in 0..size.width {
+                let index = (y * size.width + x) as usize;
+                let trace = reference::trace_pixel(&linear, &matrix, image.size, size, x, y);
+                for k in 0..3 {
+                    let gpu_value = probe[index][k];
+                    let expected = trace.average[k];
+                    if identity {
+                        if gpu_value.to_bits() != (expected as f32).to_bits() {
+                            failures.push(format!("1:1 的像素 ({x}, {y}) 通道 {k} 不是原样"));
+                        }
+                        continue;
+                    }
+                    let error = (f64::from(gpu_value) - expected).abs();
+                    let bound = average_bound(trace.span, expected);
+                    let ratio = if bound > 0.0 { error / bound } else { error };
+                    if ratio > worst.0 {
+                        worst = (ratio, error, trace.span);
+                    }
+                    if error > bound {
+                        failures.push(format!(
+                            "像素 ({x}, {y}) 通道 {k}：GPU {gpu_value}，参考 {expected}，误差 {error:e}，阈值 {bound:e}"
+                        ));
+                    }
+                }
+            }
+        }
+        if identity {
+            eprintln!(
+                "第 2 级 面积平均（{}×{} → 原尺寸，{}）：要求逐位原样，不一致 {} 个",
+                image.size.width,
+                image.size.height,
+                gpu.info.name,
+                failures.len()
+            );
+        } else {
+            let (ratio, error, span) = worst;
+            eprintln!(
+                "第 2 级 面积平均（{}×{} → {}×{}，{}）：最多用掉阈值的 {:.1}%（误差 {error:.2e}，n_x = {}，n_y = {}）",
+                image.size.width,
+                image.size.height,
+                size.width,
+                size.height,
+                gpu.info.name,
+                ratio * 100.0,
+                span[0],
+                span[1],
+            );
+        }
+        assert!(
+            failures.is_empty(),
+            "{} 处不符合要求，前几处：\n{}",
+            failures.len(),
+            failures[..failures.len().min(8)].join("\n")
+        );
+    }
+}
+
+#[test]
+fn stage2_area_average() {
+    let gpu = gpu_or_skip!();
+    let image = random_codes(Size::new(1027, 1021), 0x1234_5678);
+    check_average(
+        gpu,
+        &image,
+        &[
+            Size::new(1027, 1021),
+            Size::new(1027, 400),
+            Size::new(513, 510),
+            Size::new(342, 340),
+            Size::new(400, 333),
+            Size::new(97, 61),
+            Size::new(1, 1),
+        ],
+    );
+}
+
+#[test]
+fn stage2_area_average_exact_half() {
+    let gpu = gpu_or_skip!();
+    let image = random_codes(Size::new(2054, 2042), 0x0bad_cafe);
+    check_average(gpu, &image, &[Size::new(1027, 1021)]);
+}
+
+// ---------------------------------------------------------------------------
+// 第 3 级：整个环节
+// ---------------------------------------------------------------------------
+
+/// 第 3 级：正式环节的输出和参考的误差不超过阈值，A 恒为 1。
+fn check_output(
+    gpu: &TestGpu,
+    label: &str,
+    color_space: &SourceColorSpace,
+    image: &CodeImage,
+    size: Size,
+) {
+    let output = run_transform(gpu, color_space, image, size);
+    let traces = reference::transform_image(color_space, &image.codes, image.size, size);
+    let matrix = color_space.to_working_space_matrix();
+    let mut worst = (0.0f64, 0.0f64);
+    let mut range = (f64::INFINITY, f64::NEG_INFINITY);
+    let mut failures = Vec::new();
+    for (index, (pixel, trace)) in output.iter().zip(&traces).enumerate() {
+        if pixel[3] != 1.0 {
+            failures.push(format!("像素 {index} 的 A = {}", pixel[3]));
+        }
+        for k in 0..3 {
+            let expected = trace.output[k];
+            range = (range.0.min(expected), range.1.max(expected));
+            let error = (f64::from(pixel[k]) - expected).abs();
+            let bound = output_bound(trace, &matrix, k);
+            let ratio = if bound > 0.0 { error / bound } else { error };
+            if ratio > worst.0 {
+                worst = (ratio, error);
+            }
+            if error > bound {
+                failures.push(format!(
+                    "像素 {index} 通道 {k}：GPU {}，参考 {expected}，误差 {error:e}，阈值 {bound:e}",
+                    pixel[k]
+                ));
+            }
+        }
+    }
+    eprintln!(
+        "第 3 级 输出（{label}，{}×{} → {}×{}，{}）：最多用掉阈值的 {:.1}%（误差 {:.2e}），参考值范围 [{:.4}, {:.4}]",
+        image.size.width,
+        image.size.height,
+        size.width,
+        size.height,
+        gpu.info.name,
+        worst.0 * 100.0,
+        worst.1,
+        range.0,
+        range.1,
+    );
+    assert!(
+        failures.is_empty(),
+        "{} 处不符合要求，前几处：\n{}",
+        failures.len(),
+        failures[..failures.len().min(8)].join("\n")
+    );
+}
+
+#[test]
+fn stage3_output() {
+    let gpu = gpu_or_skip!();
+    let image = random_codes(Size::new(1027, 1021), 0x5bd1_e995);
+    for (label, color_space) in [("sRGB", SourceColorSpace::srgb()), ("ProPhoto", prophoto())] {
+        for size in [
+            Size::new(1027, 1021),
+            Size::new(400, 333),
+            Size::new(97, 61),
+        ] {
+            check_output(gpu, label, &color_space, &image, size);
+        }
+    }
+}
+
+/// 换色彩空间以后，下一次提交用的是新的表和矩阵。
+#[test]
+fn set_color_space_takes_effect() {
+    let gpu = gpu_or_skip!();
+    let image = random_codes(Size::new(64, 48), 7);
+    let mut transform = InputTransform::new(&gpu.device, &SourceColorSpace::srgb());
+    transform.set_color_space(&gpu.queue, &prophoto());
+    assert_eq!(transform.color_space(), &prophoto());
+    let source = image.upload(gpu);
+    let output = InputTransform::create_output(&gpu.device, image.size);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    transform.transform(&gpu.device, &mut encoder, &source, &output);
+    gpu.submit_and_wait(encoder);
+    let actual = gpu.read_rgba32f(&output);
+    let expected = run_transform(gpu, &prophoto(), &image, image.size);
+    assert_eq!(actual, expected);
+}
+
+/// 输入转换接在流水线里、后面接显示编码：格式接得上，尺寸按 RenderGeometry 缩小。
+#[test]
+fn chains_with_display_encode() {
+    use crate::display_encode::{ChannelOrder, DisplayEncoder};
+    use crate::edit::EditState;
+    use crate::pipeline::{Gpu, Pipeline, RenderGeometry, RenderParams, Stage};
+
+    let gpu = gpu_or_skip!();
+    let color_space = SourceColorSpace::srgb();
+    let stages: Vec<Box<dyn Stage>> = vec![
+        Box::new(InputTransform::new(&gpu.device, &color_space)),
+        Box::new(DisplayEncoder::new(&gpu.device, ChannelOrder::Rgba)),
+    ];
+    let mut pipeline = Pipeline::new(stages).expect("输入转换的 rgba32float 显示编码接得上");
+    let image = random_codes(Size::new(130, 70), 99);
+    let source = image.upload(gpu);
+    let state = EditState::default();
+    let params = RenderParams {
+        state: &state,
+        geometry: RenderGeometry {
+            source: image.size,
+            size: Size::new(65, 35),
+        },
+    };
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let output = pipeline.record(
+        Gpu {
+            device: &gpu.device,
+            queue: &gpu.queue,
+        },
+        &params,
+        &mut encoder,
+        &source,
+    );
+    assert_eq!((output.width(), output.height()), (65, 35));
+    gpu.submit_and_wait(encoder);
+}
+
+// ---------------------------------------------------------------------------
+// 色彩空间说明的检查（规格第 2 节），只跑 CPU
+// ---------------------------------------------------------------------------
+
+#[test]
+fn rejects_invalid_color_spaces() {
+    let srgb = Curve::Parametric(Parametric::SRGB);
+    let curves = || [srgb.clone(), srgb.clone(), srgb.clone()];
+    let columns = super::icc::tests::colorant_columns(reference::SRGB_PRIMARIES, reference::D65);
+
+    let singular = [columns[0], columns[1], columns[0]];
+    assert!(matches!(
+        SourceColorSpace::new(curves(), singular),
+        Err(ColorSpaceError::ColorantsSingular { .. })
+    ));
+
+    let mut not_finite = columns;
+    not_finite[1][2] = f64::NAN;
+    assert_eq!(
+        SourceColorSpace::new(curves(), not_finite),
+        Err(ColorSpaceError::ColorantNotFinite)
+    );
+
+    let with = |channel: usize, curve: Curve| {
+        let mut all = curves();
+        all[channel] = curve;
+        SourceColorSpace::new(all, columns)
+    };
+    assert_eq!(
+        with(0, Curve::Gamma(f64::NAN)),
+        Err(ColorSpaceError::ParameterNotFinite { channel: 0 })
+    );
+    assert_eq!(
+        with(1, parametric(1, &[2.0, 0.0, 0.1])),
+        Err(ColorSpaceError::ZeroSlope { channel: 1 })
+    );
+    assert_eq!(
+        with(2, Curve::Table(vec![5])),
+        Err(ColorSpaceError::TableTooShort { channel: 2, len: 1 })
+    );
+    // d = 0.1 < −b/a = 0.5：X 在 [0.1, 0.5) 时底数为负（ICC.1:2022 第 10.18 节注 1），
+    // 第一个落进去的码值是 ⌈0.1 · 65535⌉ = 6554。
+    assert_eq!(
+        with(0, parametric(3, &[2.4, 1.0, -0.5, 0.1, 0.1])),
+        Err(ColorSpaceError::Undefined {
+            channel: 0,
+            code: 6554
+        })
+    );
+    // 0 的负数次方是无穷大。
+    assert_eq!(
+        with(1, Curve::Gamma(-1.0)),
+        Err(ColorSpaceError::Undefined {
+            channel: 1,
+            code: 0
+        })
+    );
+    // 参数曲线类型只有 0–4，参数个数要对。
+    assert!(Parametric::new(5, &[1.0]).is_none());
+    assert!(Parametric::new(3, &[1.0, 2.0]).is_none());
+}
+
+// ---------------------------------------------------------------------------
+// 金样图
+// ---------------------------------------------------------------------------
+
+const GOLDEN_SIZES: [Size; 2] = [Size::new(256, 128), Size::new(151, 75)];
+
+fn golden_cases() -> Vec<(String, SourceColorSpace, Size)> {
+    let mut cases = Vec::new();
+    for (name, color_space) in [("srgb", SourceColorSpace::srgb()), ("prophoto", prophoto())] {
+        for size in GOLDEN_SIZES {
+            cases.push((
+                format!("input_transform_{name}_{}x{}", size.width, size.height),
+                color_space.clone(),
+                size,
+            ));
+        }
+    }
+    cases
+}
+
+fn to_image(size: Size, pixels: impl Iterator<Item = [f32; 3]>) -> RgbF32Image {
+    RgbF32Image {
+        width: size.width,
+        height: size.height,
+        pixels: pixels.collect(),
+    }
+}
+
+/// 金样图容差：第 3 级的阈值，加上金样图存成 f32 的舍入（u · |金样图的值|）。
+fn golden_check(
+    name: &str,
+    label: &str,
+    color_space: &SourceColorSpace,
+    size: Size,
+    actual: &RgbF32Image,
+) {
+    let image = golden_codes();
+    let traces = reference::transform_image(color_space, &image.codes, image.size, size);
+    let matrix = color_space.to_working_space_matrix();
+    golden::assert_matches_f32(name, label, actual, |index, channel, stored| {
+        output_bound(&traces[index], &matrix, channel) + TWO_U / 2.0 * f64::from(stored).abs()
+    });
+}
+
+#[test]
+fn golden_cpu_reference() {
+    let image = golden_codes();
+    for (name, color_space, size) in golden_cases() {
+        let traces = reference::transform_image(&color_space, &image.codes, image.size, size);
+        let actual = to_image(size, traces.iter().map(|t| t.output.map(|v| v as f32)));
+        golden_check(&name, "CPU 参考", &color_space, size, &actual);
+    }
+}
+
+#[test]
+fn golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let image = golden_codes();
+    for (name, color_space, size) in golden_cases() {
+        let output = run_transform(gpu, &color_space, &image, size);
+        let actual = to_image(size, output.iter().map(|p| [p[0], p[1], p[2]]));
+        golden_check(&name, "GPU", &color_space, size, &actual);
+    }
+}
+
+/// 重新生成金样图。平时不跑；要跑用 `cargo update-golden`。
+#[test]
+#[ignore = "只在有意改变输出时运行：cargo update-golden"]
+fn update_golden() {
+    let image = golden_codes();
+    for (name, color_space, size) in golden_cases() {
+        let traces = reference::transform_image(&color_space, &image.codes, image.size, size);
+        golden::update_f32(
+            &name,
+            &to_image(size, traces.iter().map(|t| t.output.map(|v| v as f32))),
+        );
+    }
+}

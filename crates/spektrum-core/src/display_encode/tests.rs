@@ -12,13 +12,32 @@ use crate::testing::gpu::{self as test_gpu, TestGpu, f16_bytes, f16_to_f64, f32_
 // 阈值（规格第 5 节）
 // ---------------------------------------------------------------------------
 
-/// 第 2 级：编码值 V 的 GPU f32 结果和 f64 参考的最大绝对误差，2⁻¹⁸ ≈ 3.8e-6。
-/// 实测（2026-11-21）Metal 2.2e-7、lavapipe 2.4e-7，余量约 16 倍。
+/// 第 2 级：sRGB 编码这一步自己的最大绝对误差，2⁻¹⁸ ≈ 3.8e-6。
+/// v1 实测（2026-11-21，没有原色转换）Metal 2.2e-7、lavapipe 2.4e-7，余量约 16 倍。
 const MAX_ENCODED_ERROR: f64 = 1.0 / 262_144.0;
 
-/// 第 4 级：码值不一致只允许出现在舍入边界附近——参考的 t 离最近的整数不超过这个距离。
-/// 由第 2 级的误差放大 255 倍，加上 GPU 用 f32 算 t 本身的舍入（t < 257，三次运算各差半个 ulp 以内）。
-const BOUNDARY_MARGIN: f64 = 255.0 * MAX_ENCODED_ERROR + 1.0 / 16_384.0;
+/// 第 2 级：原色转换（规格 3.0）的相对误差上限 2⁻²¹（4u 的 2 倍），相对 Σ_j |M_kj · x_j|。
+const MATRIX_RELATIVE: f64 = 1.0 / 2_097_152.0;
+
+/// sRGB 编码在 [0, 1] 上的最大斜率（线性段的 12.92；幂函数段在分界处约 12.70，往上更小）。
+/// 裁剪不放大误差，所以原色转换的误差到编码值最多放大这么多倍。
+const MAX_ENCODE_SLOPE: f64 = 12.92;
+
+/// 第 4 级：GPU 用 f32 算 t 本身的舍入（t < 257，三次运算各差半个 ulp 以内）。
+const PRE_QUANTIZE_ROUNDING: f64 = 1.0 / 16_384.0;
+
+/// 第 2 级阈值（规格第 5 节）：2⁻¹⁸ + 12.92 · 2⁻²¹ · Σ_j |M_kj · x_j|。
+fn encoded_bound(rgb: [f64; 3], channel: usize) -> f64 {
+    let matrix = reference::display_matrix();
+    let magnitude: f64 = (0..3).map(|j| (matrix[channel][j] * rgb[j]).abs()).sum();
+    MAX_ENCODED_ERROR + MAX_ENCODE_SLOPE * MATRIX_RELATIVE * magnitude
+}
+
+/// 第 4 级：码值不一致只允许出现在舍入边界附近——参考的 t 离最近的整数不超过
+/// 255 × 第 2 级阈值 + t 本身的舍入。
+fn boundary_margin(rgb: [f64; 3], channel: usize) -> f64 {
+    255.0 * encoded_bound(rgb, channel) + PRE_QUANTIZE_ROUNDING
+}
 
 /// 第 4 级：码值不一致的通道采样占比上限（防止“都在边界附近但多得离谱”）。
 const MAX_CODE_MISMATCH_FRACTION: f64 = 1e-3;
@@ -188,8 +207,10 @@ fn golden_input() -> LinearImage {
 // 在 GPU 上跑
 // ---------------------------------------------------------------------------
 
-/// 跑 `probe.wgsl` 里的一个入口，读回每像素一个 vec4。
+/// 跑 `probe.wgsl` 里的一个入口，读回每像素一个 vec4。`probe_encoded` 要用规格 3.0 的矩阵，
+/// 从正式的 [`DisplayEncoder`] 借它的参数缓冲。
 fn run_probe(gpu: &TestGpu, input: &LinearImage, entry_point: &str) -> Vec<[f32; 4]> {
+    let encoder_pipeline = DisplayEncoder::new(&gpu.device, ChannelOrder::Rgba);
     let source = format!("{SHADER_SOURCE}\n{}", include_str!("probe.wgsl"));
     let module = gpu
         .device
@@ -215,19 +236,26 @@ fn run_probe(gpu: &TestGpu, input: &LinearImage, entry_point: &str) -> Vec<[f32;
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     });
+    let mut entries = vec![
+        wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(&view),
+        },
+        wgpu::BindGroupEntry {
+            binding: 3,
+            resource: probe.as_entire_binding(),
+        },
+    ];
+    if entry_point == "probe_encoded" {
+        entries.push(wgpu::BindGroupEntry {
+            binding: 2,
+            resource: encoder_pipeline.params.as_entire_binding(),
+        });
+    }
     let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("probe"),
         layout: &pipeline.get_bind_group_layout(0),
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: probe.as_entire_binding(),
-            },
-        ],
+        entries: &entries,
     });
     let mut encoder = gpu
         .device
@@ -270,30 +298,43 @@ fn rgb_codes(pixel: [u8; 4], order: ChannelOrder) -> [u8; 3] {
 // 逐级检查
 // ---------------------------------------------------------------------------
 
-/// 第 2 级（裁剪 + sRGB 编码）：GPU 的 V 和参考的最大绝对误差不超过阈值。
+/// 第 2 级（原色转换 + 裁剪 + sRGB 编码）：GPU 的 V 和参考的误差不超过每个采样的阈值。
 fn check_encoded(gpu: &TestGpu, input: &LinearImage, label: &str) {
     let probe = run_probe(gpu, input, "probe_encoded");
-    let mut worst = (0.0f64, 0usize, 0usize);
+    let mut worst_error = (0.0f64, 0usize, 0usize);
+    let mut worst_ratio = 0.0f64;
+    let mut failures = Vec::new();
     for (i, (gpu_v, rgb)) in probe.iter().zip(&input.values).enumerate() {
+        let display = reference::to_display_primaries(*rgb);
         for k in 0..3 {
-            let expected = reference::srgb_encode(reference::clip(rgb[k]));
+            let expected = reference::srgb_encode(reference::clip(display[k]));
             let error = (f64::from(gpu_v[k]) - expected).abs();
-            if error > worst.0 {
-                worst = (error, i, k);
+            let bound = encoded_bound(*rgb, k);
+            if error > worst_error.0 {
+                worst_error = (error, i, k);
+            }
+            worst_ratio = worst_ratio.max(error / bound);
+            if error > bound {
+                failures.push(format!(
+                    "像素 {:?} 通道 {k}：输入 {rgb:?}，误差 {error:e}，阈值 {bound:e}",
+                    input.xy(i)
+                ));
             }
         }
     }
-    let (error, index, channel) = worst;
-    let input_value = input.values[index][channel];
+    let (error, index, channel) = worst_error;
     eprintln!(
-        "第 2 级 编码值 V（{label}，{}）：最大误差 {error:.3e}（输入 {input_value:e}，像素 {:?}），阈值 {MAX_ENCODED_ERROR:.3e}，相当于 8 位码值的 {:.4}",
+        "第 2 级 编码值 V（{label}，{}）：最大误差 {error:.3e}（像素 {:?} 通道 {channel}，阈值 {:.3e}），最多用掉阈值的 {:.1}%；不含原色转换的部分阈值 {MAX_ENCODED_ERROR:.3e}",
         gpu.info.name,
         input.xy(index),
-        error * 255.0,
+        encoded_bound(input.values[index], channel),
+        worst_ratio * 100.0,
     );
     assert!(
-        error <= MAX_ENCODED_ERROR,
-        "第 2 级超出阈值：{error:e} > {MAX_ENCODED_ERROR:e}，输入 {input_value:e}"
+        failures.is_empty(),
+        "第 2 级 {} 处超出阈值，前几处：\n{}",
+        failures.len(),
+        failures[..failures.len().min(8)].join("\n")
     );
 }
 
@@ -345,7 +386,7 @@ fn check_codes(gpu: &TestGpu, input: &LinearImage, order: ChannelOrder, label: &
             let t = trace.pre_quantize[k];
             let margin = (t - t.round()).abs();
             widest_margin = widest_margin.max(margin);
-            if codes[k].abs_diff(trace.code[k]) > 1 || margin > BOUNDARY_MARGIN {
+            if codes[k].abs_diff(trace.code[k]) > 1 || margin > boundary_margin(*rgb, k) {
                 failures.push(format!(
                     "像素 {:?} 通道 {k}：GPU {}，参考 {}，参考 t = {t}，离整数 {margin:e}",
                     (x, y),
@@ -358,11 +399,12 @@ fn check_codes(gpu: &TestGpu, input: &LinearImage, order: ChannelOrder, label: &
     let total = output.len() * 3;
     let fraction = mismatched as f64 / total as f64;
     eprintln!(
-        "第 4 级 码值（{label}，{:?}，{}）：不一致 {mismatched}/{total}（{:.5}%，上限 {:.3}%），离舍入边界最远 {widest_margin:.3e}（上限 {BOUNDARY_MARGIN:.3e}）",
+        "第 4 级 码值（{label}，{:?}，{}）：不一致 {mismatched}/{total}（{:.5}%，上限 {:.3}%），离舍入边界最远 {widest_margin:.3e}（上限因像素而异，至少 {:.3e}）",
         order,
         gpu.info.name,
         fraction * 100.0,
         MAX_CODE_MISMATCH_FRACTION * 100.0,
+        255.0 * MAX_ENCODED_ERROR + PRE_QUANTIZE_ROUNDING,
     );
     assert!(
         failures.is_empty(),

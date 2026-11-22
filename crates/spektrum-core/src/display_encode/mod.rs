@@ -1,4 +1,4 @@
-//! 显示编码：线性 RGB → sRGB 编码 → TPDF 抖动 → 8 位码值。
+//! 显示编码：工作空间的线性 RGB → 转到 sRGB 原色 → sRGB 编码 → TPDF 抖动 → 8 位码值。
 //!
 //! 规格见仓库里的 `docs/specs/display-encode.md`。用于桌面预览（读回后交给 GPUI）
 //! 和以后的 8 位导出。

@@ -14,12 +14,15 @@
 //!   存成 TOML 文本。
 //! - [`pipeline`]：流水线。各处理环节的统一接口（[`pipeline::Stage`]），以及把它们串起来的
 //!   [`pipeline::Pipeline`]。
+//! - [`input_transform`]：输入转换，流水线的第一个环节。把外壳交来的 16 位码值线性化、缩小到
+//!   渲染尺寸、转到引擎的工作空间（线性 Rec.2020，D65）；ICC 配置也在这里解析。
 //! - [`display_encode`]：显示编码，第一个走通验证流程的环节，也是预览流水线的最后一个环节。
 //!
-//! 输入转换、曝光、渲染调度在 M2 后面几步加，胶片模型在 M3 起实现。
+//! 曝光、渲染调度在 M2 后面几步加，胶片模型在 M3 起实现。
 
 pub mod display_encode;
 pub mod edit;
+pub mod input_transform;
 pub mod pipeline;
 
 #[cfg(test)]

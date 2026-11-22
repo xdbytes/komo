@@ -30,8 +30,10 @@ image = { version = "0.25.10", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.2"
 
-# 只用于测试：金样图的读写。
+# 只用于测试：金样图的读写。png：MIT OR Apache-2.0；tiff：MIT（浮点金样图，只开 deflate 压缩）。
+# tiff 用的是依赖树里已有的版本（image crate 也用 0.11.3），不额外下载。
 png = "0.18.1"
+tiff = { version = "0.11.3", default-features = false, features = ["deflate"] }
 
 anyhow = "1.0.104"
 async-channel = "2.5.0"

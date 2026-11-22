@@ -1,0 +1,24 @@
+//! 输入转换：16 位码值 → 查表线性化 → 面积平均缩小 → 乘矩阵转到工作空间（线性 Rec.2020，D65）。
+//!
+//! 规格见仓库里的 `docs/specs/input-transform.md`。它是流水线的第一个环节。
+//!
+//! - [`SourceColorSpace`]：原图的色彩空间说明（三条传递曲线和原色矩阵）。有 ICC 配置时用
+//!   [`SourceColorSpace::from_icc`] 解析（外壳把 ICC 字节原样交过来，D-14），没有时由色度坐标构造。
+//! - [`reference`](mod@reference)：f64 CPU 参考实现，规格的可执行版本，GPU 的对错以它为准。
+//!   规格第 4 节的矩阵（工作空间、Bradford 色适应）也在这里，显示编码也用。
+//! - [`InputTransform`]：GPU 版本（WGSL），实现了流水线的 [`Stage`](crate::pipeline::Stage)。
+//! - 逐级对比测试和金样图测试在 `tests.rs`，阈值和规格第 7 节一致。
+
+mod color_space;
+mod gpu;
+mod icc;
+pub mod reference;
+
+pub use color_space::{
+    ColorSpaceError, Curve, MIN_COLORANT_DETERMINANT, Parametric, SourceColorSpace,
+};
+pub use gpu::{INPUT_FORMAT, InputTransform, OUTPUT_FORMAT};
+pub use icc::IccError;
+
+#[cfg(test)]
+mod tests;

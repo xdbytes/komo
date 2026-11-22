@@ -1,4 +1,4 @@
-// 显示编码：线性 RGB → sRGB 编码 → TPDF 抖动 → 8 位码值。
+// 显示编码：工作空间的线性 RGB → 转到 sRGB 原色 → sRGB 编码 → TPDF 抖动 → 8 位码值。
 //
 // 规格：docs/specs/display-encode.md；f64 参考实现：reference.rs。
 // 每个函数对应规格里的一节，名字和参考实现一样。改这里要同步改规格和参考实现，
@@ -9,8 +9,14 @@
 
 override BGRA: bool = false;
 
+struct Params {
+    // 规格 3.0 的矩阵 M_d，按行存，每行第 4 个分量不用。由参考实现的 f64 值四舍五入成 f32。
+    rows: array<vec4<f32>, 3>,
+}
+
 @group(0) @binding(0) var input_image: texture_2d<f32>;
 @group(0) @binding(1) var output_image: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(2) var<uniform> params: Params;
 
 // 规格 3.2 的常数。
 const SRGB_THRESHOLD: f32 = 0.0031308;
@@ -27,6 +33,15 @@ const SEED_PAIR_XOR: u32 = 0x9e3779b9u;
 
 // 规格 3.4。
 const CODE_MAX: f32 = 255.0;
+
+// 规格 3.0：工作空间（线性 Rec.2020）→ 线性 sRGB 原色。
+fn to_display_primaries(x: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        dot(params.rows[0].xyz, x),
+        dot(params.rows[1].xyz, x),
+        dot(params.rows[2].xyz, x),
+    );
+}
 
 // 规格 3.1：裁剪到 [0, 1]。
 fn clip(x: vec3<f32>) -> vec3<f32> {
@@ -87,7 +102,7 @@ fn encode(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= dims.x || gid.y >= dims.y) {
         return;
     }
-    let rgb = textureLoad(input_image, gid.xy, 0).rgb;
+    let rgb = to_display_primaries(textureLoad(input_image, gid.xy, 0).rgb);
     let encoded = srgb_encode(clip(rgb));
     let code = quantize(pre_quantize(encoded, dither_noise(gid.x, gid.y)));
     // q / 255 写进 unorm8 时换算回整数 q（round(q / 255 · 255) = q）。

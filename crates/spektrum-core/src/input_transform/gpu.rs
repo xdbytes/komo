@@ -1,0 +1,296 @@
+//! 输入转换的 GPU 版本：WGSL 计算着色器，用调用方的 `wgpu::Device`，结果写进一张 f32 纹理。
+
+use std::borrow::Cow;
+
+use wgpu::util::DeviceExt;
+
+use super::color_space::SourceColorSpace;
+use super::reference;
+use crate::pipeline::{Gpu, RenderParams, Size, Stage};
+
+/// 输入纹理的格式：R、G、B 是 16 位码值，A 不读（规格第 2 节）。
+pub const INPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
+
+/// 输出纹理的格式：工作空间里的线性 RGB，A 恒为 1（规格第 2 节）。
+pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+
+/// 着色器源码。测试会在后面接上 `probe.wgsl` 编译逐级对比用的入口。
+pub(crate) const SHADER_SOURCE: &str = include_str!("input_transform.wgsl");
+
+/// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
+pub(crate) const WORKGROUP_SIZE: u32 = 8;
+
+/// 规格 3.1 的表：每个通道 65536 项。
+const TABLE_LEN: usize = 1 << 16;
+
+/// 输入转换。创建时给出原图的色彩空间说明，换照片时用 [`InputTransform::set_color_space`]。
+///
+/// 它不读编辑状态：输出只取决于原图、色彩空间说明和渲染尺寸，渲染调度可以缓存它的输出
+/// （规格第 2 节）。
+pub struct InputTransform {
+    pipeline: wgpu::ComputePipeline,
+    layout: wgpu::BindGroupLayout,
+    /// 规格 3.1 的表，3 × 65536 个 f32。
+    pub(crate) table: wgpu::Buffer,
+    /// 规格 3.3 的矩阵，3 个 vec4（每行第 4 个分量不用）。
+    params: wgpu::Buffer,
+    color_space: SourceColorSpace,
+}
+
+impl InputTransform {
+    pub fn new(device: &wgpu::Device, color_space: &SourceColorSpace) -> Self {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("input-transform"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SHADER_SOURCE)),
+        });
+        let compute = wgpu::ShaderStages::COMPUTE;
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("input-transform"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Uint,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: compute,
+                    ty: wgpu::BindingType::StorageTexture {
+                        access: wgpu::StorageTextureAccess::WriteOnly,
+                        format: OUTPUT_FORMAT,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("input-transform"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("input-transform"),
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some("transform"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let table = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("input-transform-table"),
+            contents: &f32_bytes(&linear_table(color_space)),
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        });
+        let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("input-transform-params"),
+            contents: &f32_bytes(&matrix_rows(color_space)),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        Self {
+            pipeline,
+            layout,
+            table,
+            params,
+            color_space: color_space.clone(),
+        }
+    }
+
+    /// 换成另一张照片的色彩空间说明。和现在的相同时什么也不做。
+    ///
+    /// 新的表和矩阵用 `queue.write_buffer` 写，在调用方下一次提交时生效。
+    pub fn set_color_space(&mut self, queue: &wgpu::Queue, color_space: &SourceColorSpace) {
+        if *color_space == self.color_space {
+            return;
+        }
+        queue.write_buffer(&self.table, 0, &f32_bytes(&linear_table(color_space)));
+        queue.write_buffer(&self.params, 0, &f32_bytes(&matrix_rows(color_space)));
+        self.color_space = color_space.clone();
+    }
+
+    /// 现在用的色彩空间说明。
+    pub fn color_space(&self) -> &SourceColorSpace {
+        &self.color_space
+    }
+
+    /// 新建一张可以作为 [`InputTransform::transform`] 输出的纹理（也能拷贝出去和采样）。
+    pub fn create_output(device: &wgpu::Device, size: Size) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("input-transform-output"),
+            size: wgpu::Extent3d {
+                width: size.width,
+                height: size.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: OUTPUT_FORMAT,
+            usage: wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
+    /// 把命令记进 `encoder`：读原图 `input`，按 `output` 的尺寸缩小，写进 `output`。
+    /// `output` 每个方向都不能比 `input` 大（规格第 2 节）。
+    pub fn transform(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+    ) {
+        assert_eq!(
+            input.format(),
+            INPUT_FORMAT,
+            "输入转换只接受 {INPUT_FORMAT:?}"
+        );
+        assert_eq!(output.format(), OUTPUT_FORMAT, "输出纹理格式不对");
+        assert!(
+            output
+                .usage()
+                .contains(wgpu::TextureUsages::STORAGE_BINDING),
+            "输出纹理要有 STORAGE_BINDING 用途"
+        );
+        assert!(
+            output.width() <= input.width() && output.height() <= input.height(),
+            "输出 {}×{} 不能比原图 {}×{} 大",
+            output.width(),
+            output.height(),
+            input.width(),
+            input.height()
+        );
+
+        let bind_group = self.bind_group(device, input, output);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("input-transform"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.dispatch_workgroups(
+            output.width().div_ceil(WORKGROUP_SIZE),
+            output.height().div_ceil(WORKGROUP_SIZE),
+            1,
+        );
+    }
+
+    fn bind_group(
+        &self,
+        device: &wgpu::Device,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+    ) -> wgpu::BindGroup {
+        let input_view = input.create_view(&wgpu::TextureViewDescriptor::default());
+        let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("input-transform"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&input_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&output_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.table.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: self.params.as_entire_binding(),
+                },
+            ],
+        })
+    }
+}
+
+/// 规格 3.1：GPU 用的表，按 R、G、B 的顺序各 65536 项，是参考实现的 f64 值四舍五入成的 f32。
+pub(crate) fn linear_table(color_space: &SourceColorSpace) -> Vec<f32> {
+    let table: Vec<f32> = color_space
+        .curves()
+        .iter()
+        .flat_map(|curve| {
+            reference::linearize_all(curve)
+                .into_iter()
+                .map(|v| v as f32)
+        })
+        .collect();
+    debug_assert_eq!(table.len(), 3 * TABLE_LEN);
+    table
+}
+
+/// 规格 3.3：矩阵 M 四舍五入成 f32，按行存，每行补一个 0 凑成 vec4。
+pub(crate) fn matrix_rows(color_space: &SourceColorSpace) -> Vec<f32> {
+    color_space
+        .to_working_space_matrix()
+        .iter()
+        .flat_map(|row| [row[0] as f32, row[1] as f32, row[2] as f32, 0.0])
+        .collect()
+}
+
+fn f32_bytes(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+
+/// 输入转换作为流水线的第一个环节。不读编辑状态。
+impl Stage for InputTransform {
+    fn name(&self) -> &'static str {
+        "input-transform"
+    }
+
+    fn input_formats(&self) -> &[wgpu::TextureFormat] {
+        &[INPUT_FORMAT]
+    }
+
+    fn output_format(&self) -> wgpu::TextureFormat {
+        OUTPUT_FORMAT
+    }
+
+    fn record(
+        &mut self,
+        gpu: Gpu<'_>,
+        params: &RenderParams<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+    ) {
+        let geometry = params.geometry;
+        assert_eq!(
+            (input.width(), input.height()),
+            (geometry.source.width, geometry.source.height),
+            "原图纹理和 RenderGeometry::source 尺寸不同"
+        );
+        self.transform(gpu.device, encoder, input, output);
+    }
+}

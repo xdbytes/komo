@@ -1,8 +1,8 @@
 //! 合成测试图：胶片引擎的替身。
 //!
 //! 引擎将来也是这个形状：用调用方给的设备，把一帧画进自己持有的 wgpu 纹理并交出来。
-//! 输出纹理是 `Rgba16Float`，内容是线性光 RGB（sRGB 原色、D65，1.0 是显示白），
-//! 和引擎交给显示编码（`spektrum_core::display_encode`）的约定一样；画面怎么从显示值换算成
+//! 输出纹理是 `Rgba16Float`，内容按引擎交给显示编码（`spektrum_core::display_encode`）的约定
+//! 解释成工作空间的线性 RGB（Rec.2020 原色、D65，1.0 是显示白）；画面怎么从显示值换算成
 //! 线性值见 `test_pattern.wgsl` 开头的说明。
 
 /// 输出纹理格式，必须在 `spektrum_core::display_encode::INPUT_FORMATS` 里。

@@ -120,9 +120,32 @@ impl TestGpu {
     /// 读回一张 rgba8unorm 纹理，每像素 4 字节，按行优先。
     pub fn read_rgba8(&self, texture: &wgpu::Texture) -> Vec<[u8; 4]> {
         assert_eq!(texture.format(), wgpu::TextureFormat::Rgba8Unorm);
+        self.read_texture_bytes(texture, 4)
+            .as_chunks::<4>()
+            .0
+            .to_vec()
+    }
+
+    /// 读回一张 rgba32float 纹理，每像素 4 个 f32，按行优先。
+    pub fn read_rgba32f(&self, texture: &wgpu::Texture) -> Vec<[f32; 4]> {
+        assert_eq!(texture.format(), wgpu::TextureFormat::Rgba32Float);
+        self.read_texture_bytes(texture, 16)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&word| f32::from_le_bytes(word))
+            .collect::<Vec<_>>()
+            .as_chunks::<4>()
+            .0
+            .to_vec()
+    }
+
+    /// 读回一张纹理的原始字节，去掉每行的对齐填充，按行优先紧凑排列。
+    fn read_texture_bytes(&self, texture: &wgpu::Texture, bytes_per_pixel: u32) -> Vec<u8> {
         let (width, height) = (texture.width(), texture.height());
-        let tight_row = width as usize * 4;
-        let padded_row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let tight_row = (width * bytes_per_pixel) as usize;
+        let padded_row =
+            (width * bytes_per_pixel).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("test-readback"),
             size: u64::from(padded_row) * u64::from(height),
@@ -148,7 +171,7 @@ impl TestGpu {
         let bytes = self.map_and_copy(&buffer);
         bytes
             .chunks_exact(padded_row as usize)
-            .flat_map(|row| row[..tight_row].as_chunks::<4>().0.iter().copied())
+            .flat_map(|row| row[..tight_row].iter().copied())
             .collect()
     }
 

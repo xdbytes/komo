@@ -3,6 +3,12 @@
 //! 这是规格（`docs/specs/display-encode.md`）的可执行版本，GPU 版本的对错以它为准。
 //! 这里只求清楚、精确，不求快；每个函数对应规格里的一节，名字也一样。
 
+use std::sync::LazyLock;
+
+use crate::input_transform::reference::{
+    D65, Mat3, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
+};
+
 /// 规格 3.2：线性段和幂函数段的分界（线性值）。
 pub const SRGB_THRESHOLD: f64 = 0.003_130_8;
 /// 规格 3.2：线性段的斜率。
@@ -22,6 +28,22 @@ pub const SEED_PAIR_XOR: u32 = 0x9e37_79b9;
 
 /// 规格 3.4：8 位码值的最大值。
 pub const CODE_MAX: f64 = 255.0;
+
+/// 规格 3.0：工作空间（线性 Rec.2020，D65）→ 线性 sRGB（BT.709，D65）的矩阵。
+/// 两边白点相同，不做色适应；矩阵按输入转换规格 4.1 的方法由色度坐标算出。
+pub fn display_matrix() -> Mat3 {
+    mat_mul(
+        &mat_inv(&rgb_to_xyz(SRGB_PRIMARIES, D65)),
+        &rgb_to_xyz(REC2020_PRIMARIES, D65),
+    )
+}
+
+static DISPLAY_MATRIX: LazyLock<Mat3> = LazyLock::new(display_matrix);
+
+/// 规格 3.0：工作空间的线性值 x → 线性 sRGB 值 c = M_d · x。
+pub fn to_display_primaries(x: [f64; 3]) -> [f64; 3] {
+    mat_vec(&DISPLAY_MATRIX, x)
+}
 
 /// 规格 3.1：裁剪到 [0, 1]。
 pub fn clip(x: f64) -> f64 {
@@ -78,6 +100,8 @@ pub fn quantize(t: f64) -> u8 {
 /// 一个像素在每一级的中间结果，逐级对比测试用。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PixelTrace {
+    /// 规格 3.0 的输出 c（线性 sRGB，裁剪前）。
+    pub display: [f64; 3],
     /// 规格 3.2 的输出 V（R、G、B）。
     pub encoded: [f64; 3],
     /// 规格 3.3 的输出 n。
@@ -88,13 +112,15 @@ pub struct PixelTrace {
     pub code: [u8; 3],
 }
 
-/// 按规格第 3 节完整算一个像素，保留每一级的中间结果。
+/// 按规格第 3 节完整算一个像素，保留每一级的中间结果。`linear_rgb` 是工作空间里的线性值。
 pub fn trace_pixel(linear_rgb: [f64; 3], x: u32, y: u32) -> PixelTrace {
-    let encoded = linear_rgb.map(|value| srgb_encode(clip(value)));
+    let display = to_display_primaries(linear_rgb);
+    let encoded = display.map(|value| srgb_encode(clip(value)));
     let noise = dither_noise(x, y);
     let pre_quantize = [0, 1, 2].map(|k| self::pre_quantize(encoded[k], noise[k]));
     let code = pre_quantize.map(quantize);
     PixelTrace {
+        display,
         encoded,
         noise,
         pre_quantize,
@@ -128,9 +154,29 @@ pub fn encode_image(width: u32, height: u32, linear_rgb: &[[f64; 3]]) -> Vec<[u8
 #[cfg(test)]
 mod tests {
     use super::{
-        PixelTrace, SRGB_THRESHOLD, clip, dither_noise, encode_image, lowbias32, quantize,
-        srgb_encode, trace_pixel,
+        PixelTrace, SRGB_THRESHOLD, clip, display_matrix, dither_noise, encode_image, lowbias32,
+        quantize, srgb_encode, to_display_primaries, trace_pixel,
     };
+
+    /// 规格 3.0 的矩阵和规格里的六位数一致；每行加起来是 1（灰还是灰，白还是白）。
+    #[test]
+    fn display_matrix_matches_spec() {
+        let expected = [
+            [1.660491, -0.587641, -0.072850],
+            [-0.124550, 1.132900, -0.008349],
+            [-0.018151, -0.100579, 1.118730],
+        ];
+        let actual = display_matrix();
+        for row in 0..3 {
+            for column in 0..3 {
+                assert!((actual[row][column] - expected[row][column]).abs() < 5e-7);
+            }
+            let sum: f64 = actual[row].iter().sum();
+            assert!((sum - 1.0).abs() < 1e-12, "第 {row} 行加起来是 {sum}");
+        }
+        let gray = to_display_primaries([0.18; 3]);
+        assert!(gray.iter().all(|v| (v - 0.18).abs() < 1e-12));
+    }
 
     /// sRGB 标准里常引用的几组值（线性 → 编码），自己用公式核对过。
     #[test]
@@ -248,11 +294,14 @@ mod tests {
     #[test]
     fn trace_is_consistent() {
         let PixelTrace {
+            display,
             encoded,
             noise,
             pre_quantize,
             code,
         } = trace_pixel([0.18, -0.2, 2.0], 7, 11);
+        assert_eq!(display, to_display_primaries([0.18, -0.2, 2.0]));
+        assert!(display[1] < 0.0 && display[2] > 1.0);
         assert_eq!(encoded[1], 0.0);
         // f64 里 1.055 · 1 − 0.055 = 0.9999999999999999，不是正好 1。
         assert!((encoded[2] - 1.0).abs() < 1e-15);
