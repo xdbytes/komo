@@ -1,0 +1,490 @@
+# 由 `spektrum-digitize check data/datasheets` 生成，不要手改。第二层校验（需求第 8 节）：
+# 手册自身的一致性检查和同系列互相核对；做法和阈值的依据见 crates/spektrum-digitize/src/check/mod.rs。
+
+generated_by = "spektrum-digitize 0.1.0"
+passed = 34
+failed = 0
+
+[[check]]
+check = "single_valued"
+subject = "kodak-ektar-100-e4046"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-ektar-100-e4046"
+title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-ektar-100-e4046"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”"]
+
+[check.measured]
+blue_balance = -0.0011
+blue_characteristic = -1.9564
+cyan_forming_sensitivity = -1.8978
+green_balance = 0.0524
+green_characteristic = -1.7588
+magenta_forming_sensitivity = -1.8095
+mean_difference = -0.1031
+red_balance = -0.0513
+red_characteristic = -1.7434
+yellow_forming_sensitivity = -2.0607
+
+[[check]]
+check = "single_valued"
+subject = "kodak-endura-premier-e4070"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-endura-premier-e4070"
+title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+notes = ["最高密度之后又降了（red 0.0201）：只记录，不算错；要对照原图确认是手册画的"]
+
+[check.measured]
+blue_after_max = 0.0062
+blue_drop = 0.0015
+green_after_max = 0.0099
+green_drop = 0.0013
+red_after_max = 0.0201
+red_drop = 0.0012
+
+[[check]]
+check = "single_valued"
+subject = "kodak-portra-160-e4051"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-portra-160-e4051"
+title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.002
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-portra-160-e4051"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”"]
+
+[check.measured]
+blue_balance = 0.0151
+blue_characteristic = -2.0781
+cyan_forming_sensitivity = -1.799
+green_balance = 0.0173
+green_characteristic = -1.9441
+magenta_forming_sensitivity = -1.8039
+mean_difference = 0.1229
+red_balance = -0.0324
+red_characteristic = -1.8896
+yellow_forming_sensitivity = -1.9401
+
+[[check]]
+check = "single_valued"
+subject = "kodak-portra-400-e4050"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-portra-400-e4050"
+title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-portra-400-e4050"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”"]
+
+[check.measured]
+blue_balance = 0.0561
+blue_characteristic = -2.5513
+cyan_forming_sensitivity = -2.4234
+green_balance = -0.0477
+green_characteristic = -2.3685
+magenta_forming_sensitivity = -2.4916
+mean_difference = -0.0754
+red_balance = -0.0084
+red_characteristic = -2.3396
+yellow_forming_sensitivity = -2.5706
+
+[[check]]
+check = "single_valued"
+subject = "kodak-portra-800-e4040"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-portra-800-e4040"
+title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0013
+red_drop = 0.0013
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-portra-800-e4040"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线（EI 800）、光谱感光度都写 “Exposure: Daylight”"]
+
+[check.measured]
+blue_balance = 0.0918
+blue_characteristic = -2.6222
+cyan_forming_sensitivity = -2.7522
+green_balance = 0.0063
+green_characteristic = -2.6458
+magenta_forming_sensitivity = -2.7531
+mean_difference = -0.1136
+red_balance = -0.0981
+red_characteristic = -2.5405
+yellow_forming_sensitivity = -2.644
+
+[[check]]
+check = "single_valued"
+subject = "kodak-vision3-200t-5213"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-vision3-200t-5213"
+title = "特性曲线（sensitometry）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "dye_peaks"
+subject = "kodak-vision3-200t-5213"
+title = "手册说峰值归一的青、品、黄染料曲线，峰值是 1"
+passed = true
+limit = "|峰值 − 1| ≤ 0.02"
+
+[check.measured]
+cyan_peak = 1.0015
+magenta_peak = 1.0012
+yellow_peak = 1.0043
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-vision3-200t-5213"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 最小密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["401–790 nm 每 1 nm 拟合；最小密度的系数固定为 1，放开拟合时是 free_dmin_coefficient"]
+
+[check.measured]
+cyan = 0.7064
+free_dmin_coefficient = 0.9438
+magenta = 0.7147
+max = 0.0191
+max_at_nm = 581.0
+rms = 0.0076
+yellow = 0.6877
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-vision3-200t-5213"
+title = "光谱感光度在 3200 K 黑体 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线写 “Exposure: 3200K 1/50 sec”，第 1 页 “balanced for exposure with tungsten illumination (3200K)”，按 3200 K 黑体算"]
+
+[check.measured]
+blue_balance = -0.1135
+blue_characteristic = -2.3262
+cyan_forming_sensitivity = -2.2192
+green_balance = 0.0359
+green_characteristic = -2.3324
+magenta_forming_sensitivity = -2.302
+mean_difference = -0.0055
+red_balance = 0.0777
+red_characteristic = -2.2914
+yellow_forming_sensitivity = -2.4453
+
+[[check]]
+check = "single_valued"
+subject = "kodak-vision3-250d-5207"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-vision3-250d-5207"
+title = "特性曲线（sensitometry）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0012
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "dye_peaks"
+subject = "kodak-vision3-250d-5207"
+title = "手册说峰值归一的青、品、黄染料曲线，峰值是 1"
+passed = true
+limit = "|峰值 − 1| ≤ 0.02"
+
+[check.measured]
+cyan_peak = 1.002
+magenta_peak = 1.0006
+yellow_peak = 1.0055
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-vision3-250d-5207"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 最小密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["401–790 nm 每 1 nm 拟合；最小密度的系数固定为 1，放开拟合时是 free_dmin_coefficient"]
+
+[check.measured]
+cyan = 0.5744
+free_dmin_coefficient = 1.0024
+magenta = 0.6191
+max = 0.0047
+max_at_nm = 506.0
+rms = 0.0022
+yellow = 0.6529
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-vision3-250d-5207"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线写 “Exposure: 5500 K Daylight”；第 1 页 “balanced for exposure with daylight illumination (5500K)”"]
+
+[check.measured]
+blue_balance = -0.1149
+blue_characteristic = -2.4057
+cyan_forming_sensitivity = -2.244
+green_balance = 0.0544
+green_characteristic = -2.4507
+magenta_forming_sensitivity = -2.3039
+mean_difference = 0.0925
+red_balance = 0.0606
+red_characteristic = -2.3971
+yellow_forming_sensitivity = -2.4281
+
+[[check]]
+check = "single_valued"
+subject = "kodak-vision3-500t-5219"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-vision3-500t-5219"
+title = "特性曲线（sensitometry）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "dye_peaks"
+subject = "kodak-vision3-500t-5219"
+title = "手册说峰值归一的青、品、黄染料曲线，峰值是 1"
+passed = true
+limit = "|峰值 − 1| ≤ 0.02"
+
+[check.measured]
+cyan_peak = 1.003
+magenta_peak = 1.0008
+yellow_peak = 1.0043
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-vision3-500t-5219"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 最小密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["401–789 nm 每 1 nm 拟合；最小密度的系数固定为 1，放开拟合时是 free_dmin_coefficient"]
+
+[check.measured]
+cyan = 0.7415
+free_dmin_coefficient = 0.985
+magenta = 0.6997
+max = 0.0113
+max_at_nm = 619.0
+rms = 0.0038
+yellow = 0.7747
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-vision3-500t-5219"
+title = "光谱感光度在 3200 K 黑体 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["特性曲线的横轴是相对曝光（相机挡数），只比三层是否平衡，不比绝对位置", "光源：第 4 页特性曲线写 “Exposure: 3200K Tungsten 1/50 sec”，按 3200 K 黑体算"]
+
+[check.measured]
+blue_balance = -0.1677
+blue_characteristic = -1.1113
+cyan_forming_sensitivity = -2.5571
+green_balance = 0.0656
+green_characteristic = -1.1572
+magenta_forming_sensitivity = -2.6485
+red_balance = 0.1021
+red_characteristic = -1.1023
+yellow_forming_sensitivity = -2.836
+
+[[check]]
+check = "log_h_ref_vs_speed"
+subject = "kodak-professional-c41"
+title = "同系列：lg 标称感光度 + 特性曲线图上印的 Log H Ref 一样"
+passed = true
+limit = "极差 ≤ 0.03"
+notes = ["kodak-ektar-100-e4046：感光度 100（第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 100）", "kodak-portra-160-e4051：感光度 160（第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 160）", "kodak-portra-400-e4050：感光度 400（第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 400）", "kodak-portra-800-e4040：感光度 800（第 2 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 800）"]
+
+[check.measured]
+kodak-ektar-100-e4046 = 1.16
+kodak-portra-160-e4051 = 1.1531
+kodak-portra-400-e4050 = 1.1621
+kodak-portra-800-e4040 = 1.1631
+spread = 0.01
+
+[[check]]
+check = "speed_point_vs_speed"
+subject = "kodak-professional-c41"
+title = "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）"
+passed = true
+limit = "极差 ≤ 0.1"
+notes = ["kodak-ektar-100-e4046：感光度 100（第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 100）", "kodak-portra-160-e4051：感光度 160（第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 160）", "kodak-portra-400-e4050：感光度 400（第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 400）", "kodak-portra-800-e4040：感光度 800（第 2 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 800）"]
+
+[check.measured]
+kodak-ektar-100-e4046 = 0.2412
+kodak-portra-160-e4051 = 0.26
+kodak-portra-400-e4050 = 0.2336
+kodak-portra-800-e4040 = 0.2573
+spread = 0.0265
+
+[[check]]
+check = "speed_point_vs_speed"
+subject = "kodak-vision3"
+title = "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）"
+passed = true
+limit = "极差 ≤ 0.1"
+notes = ["kodak-vision3-200t-5213：感光度 200（第 2 页 Exposure Indexes：“Tungsten (3200K) - 200”）", "kodak-vision3-250d-5207：感光度 250（第 2 页 Exposure Indexes：“Daylight (5500K): 250”）", "kodak-vision3-500t-5219 的特性曲线只有相对曝光，不参加"]
+
+[check.measured]
+kodak-vision3-200t-5213 = -0.0314
+kodak-vision3-250d-5207 = -0.0528
+spread = 0.0214
+
+[[check]]
+check = "family_dyes"
+subject = "kodak-vision3"
+title = "同一套染料：各款的青、品、黄曲线和第一款重合"
+passed = true
+limit = "均方根 ≤ 0.04，最大差 ≤ 0.1（密度，峰值 1）"
+notes = ["和 kodak-vision3-200t-5213 比"]
+
+[check.measured]
+"kodak-vision3-250d-5207/cyan_max" = 0.0182
+"kodak-vision3-250d-5207/cyan_rms" = 0.0077
+"kodak-vision3-250d-5207/magenta_max" = 0.0421
+"kodak-vision3-250d-5207/magenta_rms" = 0.0259
+"kodak-vision3-250d-5207/yellow_max" = 0.0265
+"kodak-vision3-250d-5207/yellow_rms" = 0.01
+"kodak-vision3-500t-5219/cyan_max" = 0.0312
+"kodak-vision3-500t-5219/cyan_rms" = 0.0168
+"kodak-vision3-500t-5219/magenta_max" = 0.0574
+"kodak-vision3-500t-5219/magenta_rms" = 0.0272
+"kodak-vision3-500t-5219/yellow_max" = 0.0795
+"kodak-vision3-500t-5219/yellow_rms" = 0.0301
+
+[[check]]
+check = "family_dyes_bitmap"
+subject = "kodak-vision3"
+title = "同一套染料：叠到同系列别款（只有位图）的染料图上，青、品、黄曲线重合"
+passed = true
+limit = "中位距离 ≤ 1.5 像素"
+notes = ["叠在 KODAK VISION3 50D 5203 / 7203（H-1-5203） 的位图上"]
+
+[check.measured]
+"kodak-vision3-250d-5207/cyan_median_px" = 0.947
+"kodak-vision3-250d-5207/magenta_median_px" = 0.587
+"kodak-vision3-250d-5207/yellow_median_px" = 0.759

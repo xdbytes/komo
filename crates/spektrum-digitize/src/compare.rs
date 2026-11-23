@@ -30,6 +30,8 @@ const SEARCH: i64 = 8;
 pub struct Comparison {
     pub figure: String,
     pub curve: String,
+    /// 对照的是另一款胶片时它的名字（配方的 `product`）。
+    pub product: Option<String>,
     pub edition: String,
     pub sha256: String,
     pub samples: usize,
@@ -256,6 +258,7 @@ pub fn compare(
         results.push(Comparison {
             figure: figure.recipe.id.clone(),
             curve: curve.name.clone(),
+            product: recipe.product.clone(),
             edition: recipe.edition.clone(),
             sha256: recipe.sha256.clone(),
             samples: samples.len(),
@@ -313,13 +316,40 @@ pub fn compare(
     writeln!(
         svg,
         r##"<text x="4" y="12" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#d62728">{}</text>"##,
-        escape(&format!(
-            "{}：本版的曲线叠在 {} 版的位图上",
-            figure.recipe.id, recipe.edition
-        ))
+        escape(&match &recipe.product {
+            None => format!(
+                "{}：本版的曲线叠在 {} 版的位图上",
+                figure.recipe.id, recipe.edition
+            ),
+            Some(product) => format!(
+                "{}：本款的曲线叠在 {product} {} 版的位图上",
+                figure.recipe.id, recipe.edition
+            ),
+        })
     )?;
     svg.push_str("</svg>\n");
-    let path = check.join(format!("{}-vs-{}.svg", figure.recipe.id, recipe.edition));
+    // 文件名：同一款的另一版用版本日期；另一款再加上它名字里的字母数字。
+    let other_name = match &recipe.product {
+        None => recipe.edition.clone(),
+        Some(product) => {
+            let slug: String = product
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            let slug = slug
+                .split('-')
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>();
+            format!("{}-{}", slug.join("-"), recipe.edition)
+        }
+    };
+    let path = check.join(format!("{}-vs-{other_name}.svg", figure.recipe.id));
     std::fs::write(&path, svg).with_context(|| format!("写 {}", path.display()))?;
     Ok(results)
 }

@@ -16,8 +16,8 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
 | `crates/spektrum-raw` | 桌面专用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler），DNG 的无损 JPEG 解压、线性化和 OpcodeList 自己写 |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：界面（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
-| `crates/spektrum-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线 |
-| `data/datasheets/` | 数字化的胶片数据：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库） |
+| `crates/spektrum-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线，做数据的第二层校验 |
+| `data/datasheets/` | 数字化的胶片数据：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml` |
 | `docs/specs/` | 引擎模块的书面规格 |
 | `docs/measurements/` | 测量记录 |
 | `.github/workflows/` | 三平台 CI |

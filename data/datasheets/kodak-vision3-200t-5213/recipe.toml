@@ -1,0 +1,76 @@
+# 数字化配方：Kodak VISION3 200T 彩色负片 5213 / 7213 技术数据（H-1-5213t，2015 年 7 月）。
+# 和 VISION3 250D（H-1-5207t）的 2015 年版同一版式，图是矢量；拿来做同系列互相核对（需求第 8 节第二层）。
+# 只读特性曲线、光谱感光度、染料光谱密度三张，颗粒度和 MTF 没读。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-vision3-200t-5213/recipe.toml <手册.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+
+[source]
+id = "kodak-vision3-200t-5213"
+title = "KODAK VISION3 200T Color Negative Film 5213 / 7213"
+publisher = "Eastman Kodak Company"
+publication = "H-1-5213t"
+edition = "2015-07"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION-200T-Sellsheet_US_4PG-EN.pdf"
+sha256 = "c2a88cb5de19c40e991f7522f9c7a43ea4c59357ccdca6957a4f5e31f2abd411"
+retrieved = "2026-11-23"
+copyright = "© Eastman Kodak Company, 2015"
+data_license = "待定：数字化的胶片数据放进公开仓库时用什么许可，胶片数据格式定稿时定（需求第 11 节）"
+notes = [
+    "灯光型（3200 K 钨丝灯平衡）。kodak.com 上的文件名是 sell sheet，内容是完整的技术数据（H-1-5213t）。",
+    "染料光谱密度的青、品、黄三条是峰值归一的（图下的注）；另有中灰和最小密度（虚线）。",
+]
+
+# 第二层校验（`spektrum-digitize check`）要用的手册事实，附原文出处。
+[check]
+series = "kodak-vision3"
+speed = 200
+speed_text = "第 2 页 Exposure Indexes：“Tungsten (3200K) - 200”"
+light = "3200K"
+light_text = "第 4 页特性曲线写 “Exposure: 3200K 1/50 sec”，第 1 页 “balanced for exposure with tungsten illumination (3200K)”，按 3200 K 黑体算"
+dyes_peak_normalized = true
+
+[[figure]]
+id = "sensitometry"
+title = "Sensitometric Curves"
+page = 4
+region = [335, 462, 560, 685]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", side = "top" }
+y = { quantity = "density", unit = "Status M" }
+notes = [
+    "横轴按上边的刻度读（LOG EXPOSURE (lux-seconds)）；下边是相机挡数（Camera Stops），没读。曝光条件印的是 “3200K 1/50 sec”。上边只印了三个刻度数字（−3.684、−1.284、1.116）。",
+]
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral Sensitivity Curves"
+page = 4
+region = [325, 100, 570, 285]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+notes = ["纵轴是感光度的对数，感光度 = 产生指定密度所需曝光量（erg/cm²）的倒数。按各自的峰认曲线。"]
+curves = [
+    { name = "yellow_forming", near = [450, 2.85] },
+    { name = "magenta_forming", near = [550, 2.45] },
+    { name = "cyan_forming", near = [640, 2.2] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral Dye Density Curves"
+page = 5
+region = [49, 412, 269, 631]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+notes = ["青、品、黄峰值归一，D-min 已减去（图里的 “D-mins subtracted”）。"]
+curves = [
+    { name = "yellow", near = [440, 1.0], dashed = false },
+    { name = "magenta", near = [540, 1.0], dashed = false },
+    { name = "cyan", near = [680, 1.0], dashed = false },
+    { name = "midscale_neutral", near = [450, 1.6], dashed = false },
+    { name = "minimum_density", near = [450, 0.75], dashed = true },
+]

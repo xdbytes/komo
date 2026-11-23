@@ -21,6 +21,8 @@ toml.workspace = true
 png.workspace = true
 base64.workspace = true
 anyhow.workspace = true
+# 本仓库的引擎（GPL-3.0-or-later）：第二层校验用它的 CIE 1931 数表（V(λ)）。
+spektrum-core.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,72 @@
+# 数字化配方：Kodak Professional Portra 160 技术数据（E-4051，2025 年 1 月）。
+# 和 Portra 400（E-4050）同一版式；拿来做同系列互相核对（需求第 8 节第二层）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-portra-160-e4051/recipe.toml <e4051.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+
+[source]
+id = "kodak-portra-160-e4051"
+title = "KODAK PROFESSIONAL PORTRA 160 Film"
+publisher = "Kodak Alaris Inc."
+publication = "E-4051"
+edition = "2025-01"
+url = "https://www.kodakprofessional.com/sites/default/files/2025-07/e4051.pdf"
+sha256 = "1f3430cd8e1b4ad370d8bbf8c648f6f5871a9911dfd5794613e9bbf3bbf9cb82"
+retrieved = "2026-11-23"
+copyright = "© 2025 Kodak Alaris Inc."
+data_license = "待定：数字化的胶片数据放进公开仓库时用什么许可，胶片数据格式定稿时定（需求第 11 节）"
+notes = [
+    "染料光谱密度只有中灰和最小密度两条合成曲线（图里的标注是 “Midscale Density”），没有分开的青、品、黄。",
+]
+
+# 第二层校验（`spektrum-digitize check`）要用的手册事实，附原文出处。
+[check]
+series = "kodak-professional-c41"
+speed = 160
+speed_text = "第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 160"
+light = "D55"
+light_text = "第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”"
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 4
+region = [42, 474, 282, 696]
+x = { quantity = "log_exposure", unit = "lg(lx·s)" }
+y = { quantity = "density", unit = "Status M", exclude = [0.0] }
+notes = [
+    "纵轴的框底边画在 1.0、2.0、3.0 刻度线和框顶边（4.0）外推出的 0.0 往上 1.1 点（约 0.024 个密度），0.0 不参与定标（第二层校验查到的手册画图误差）。",
+]
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 4
+region = [318, 476, 560, 696]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+curves = [
+    { name = "midscale_neutral", near = [450, 1.8] },
+    { name = "minimum_density", near = [450, 0.82] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 4
+region = [42, 280, 282, 452]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)", misprints = [[20, 2.0]] }
+notes = [
+    "纵轴是感光度的对数，感光度 = 产生指定密度所需曝光量（erg/cm²）的倒数。按各自的峰认曲线。",
+    "纵轴的 2.0 印成了 “20”（需求第 8 节记的手册错误；工具定标时查到，去掉它其余刻度就对得上）。",
+]
+curves = [
+    { name = "yellow_forming", near = [430, 1.95] },
+    { name = "magenta_forming", near = [550, 1.88] },
+    { name = "cyan_forming", near = [630, 2.0] },
+]

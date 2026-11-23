@@ -476,7 +476,88 @@ fn fit_axis(
     if labels.len() < 2 {
         bail!("{}边只找到 {} 个刻度数字", side_name(side), labels.len());
     }
-    let transform = |v: f64| match axis.scale {
+    // 手册印错的数字，先换成应是的。按印的数查表，各条同时换，对调的两个数也能写。
+    let mut used = vec![false; axis.misprints.len()];
+    for label in labels.iter_mut() {
+        if let Some(index) = axis.misprints.iter().position(|m| m[0] == label.0) {
+            label.0 = axis.misprints[index][1];
+            used[index] = true;
+        }
+    }
+    if let Some(index) = used.iter().position(|u| !u) {
+        let [printed, actual] = axis.misprints[index];
+        bail!(
+            "配方说{}边把 {actual} 印成了 {printed}，但这一边没有数字 {printed}",
+            side_name(side)
+        );
+    }
+    // 画偏了的刻度不参与定标。
+    for value in &axis.exclude {
+        let before = labels.len();
+        labels.retain(|l| l.0 != *value);
+        if labels.len() == before {
+            bail!(
+                "配方说{}边的刻度 {value} 不参与定标，但这一边没有这个数字",
+                side_name(side)
+            );
+        }
+    }
+    if labels.len() < 2 {
+        bail!("{}边去掉不参与定标的刻度后不到 2 个", side_name(side));
+    }
+    let (ticks, a, b, max_residual) = match fit_labels(axis.scale, &labels, &positions) {
+        Ok(fit) => fit,
+        // 两个数字怎么都对得上，至少要 4 个才能看出是哪个错。
+        Err(error) if labels.len() < 4 => return Err(error),
+        Err(error) => {
+            // 去掉一个（数字够多时两个）其余就对得上的，多半是那几个数字印错了（第二层校验）。
+            let fits_without = |skip: &[usize]| {
+                let rest: Vec<(f64, f64)> = labels
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| !skip.contains(i))
+                    .map(|(_, &l)| l)
+                    .collect();
+                fit_labels(axis.scale, &rest, &positions).is_ok()
+            };
+            let n = labels.len();
+            let mut suspects: Vec<String> = (0..n)
+                .filter(|&i| fits_without(&[i]))
+                .map(|i| format!("{}", labels[i].0))
+                .collect();
+            if suspects.is_empty() && n >= 5 {
+                suspects = (0..n)
+                    .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+                    .filter(|&(i, j)| fits_without(&[i, j]))
+                    .map(|(i, j)| format!("{} 和 {}", labels[i].0, labels[j].0))
+                    .collect();
+            }
+            if suspects.is_empty() {
+                return Err(error);
+            }
+            bail!(
+                "{error}；去掉数字 {} 其余就对得上：可能是手册印错了数字或画偏了刻度，核对后在配方里用 misprints 更正或用 exclude 去掉",
+                suspects.join("，或 ")
+            );
+        }
+    };
+    Ok(AxisFit {
+        recipe: axis.clone(),
+        side,
+        ticks,
+        a,
+        b,
+        max_residual,
+    })
+}
+
+/// 按数字（数, 中心位置）和刻度线的位置定标，返回配上的刻度、t = a + b·位置、最大残差。
+fn fit_labels(
+    scale: Scale,
+    labels: &[(f64, f64)],
+    positions: &[f64],
+) -> Result<(Vec<Tick>, f64, f64, f64)> {
+    let transform = |v: f64| match scale {
         Scale::Linear => Ok(v),
         Scale::Log10 if v > 0.0 => Ok(v.log10()),
         Scale::Log10 => bail!("对数轴上有数字 {v}"),
@@ -525,14 +606,7 @@ fn fit_axis(
     if max_residual > MAX_RESIDUAL {
         bail!("刻度线对拟合的偏差 {max_residual:.3} 点，超过 {MAX_RESIDUAL}：数字可能配错了刻度");
     }
-    Ok(AxisFit {
-        recipe: axis.clone(),
-        side,
-        ticks,
-        a,
-        b,
-        max_residual,
-    })
+    Ok((ticks, a, b, max_residual))
 }
 
 /// 最小二乘直线 t = a + b·p。

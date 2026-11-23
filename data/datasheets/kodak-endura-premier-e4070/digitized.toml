@@ -23,6 +23,7 @@ page = 4
 data_file = "characteristic.csv"
 plot_box = [364.676, 534.83, 549.205, 719.45]
 annotations = ["Exposure: 0.5 second", "Process: RA-4 95 F (35 C), 45 sec R", "Densitometry: Status A", "G", "B"]
+notes = ["红、绿两条在最高密度之后略往下弯（红降 0.02，在 lg H −0.37 到 −0.15 之间），手册原图就是这样画的（第二层校验查到后对照过原图）。"]
 
 [figure.x]
 quantity = "log_exposure"

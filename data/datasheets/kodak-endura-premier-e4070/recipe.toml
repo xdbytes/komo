@@ -25,6 +25,9 @@ page = 4
 region = [322, 501, 558, 722]
 x = { quantity = "log_exposure", unit = "lg(lx·s)" }
 y = { quantity = "density", unit = "Status A" }
+notes = [
+    "红、绿两条在最高密度之后略往下弯（红降 0.02，在 lg H −0.37 到 −0.15 之间），手册原图就是这样画的（第二层校验查到后对照过原图）。",
+]
 curves = [
     { name = "red", label = "R" },
     { name = "green", label = "G" },

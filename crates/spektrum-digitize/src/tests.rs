@@ -275,6 +275,8 @@ fn axis(quantity: &str, scale: Scale, side: Option<Side>) -> AxisRecipe {
         unit: String::new(),
         scale,
         side,
+        misprints: Vec::new(),
+        exclude: Vec::new(),
     }
 }
 
@@ -530,6 +532,52 @@ fn calibration_errors() {
     assert!(format!("{:#}", extract(&pdf, &recipe).unwrap_err()).contains("没有可选的线"));
 }
 
+/// 手册印错的刻度数字（第二层校验）：定标时查出来，指出去掉哪个（哪两个）其余就对得上；
+/// 配方用 misprints 更正、用 exclude 去掉以后照常定标；配方写的数字这一边没有时报错。
+#[test]
+fn misprinted_and_excluded_ticks() {
+    // 纵轴的 1.5 印成了 15（像 Portra 160 把 2.0 印成 20）。
+    let content = figure_content().replace("(1.5) Tj", "(15) Tj");
+    let pdf = one_page_pdf(&content, &[]);
+    let error = format!("{:#}", extract(&pdf, &first_recipe()).unwrap_err());
+    assert!(error.contains("去掉数字 15 其余就对得上"), "{error}");
+    let mut recipe = first_recipe();
+    recipe.y.misprints = vec![[15.0, 1.5]];
+    let result = extract(&pdf, &recipe).unwrap();
+    assert!(result.y.ticks.iter().any(|t| t.value == 1.5));
+    assert!(result.y.max_residual < 0.05, "{}", result.y.max_residual);
+    // 也可以不用它定标。
+    let mut recipe = first_recipe();
+    recipe.y.exclude = vec![15.0];
+    let result = extract(&pdf, &recipe).unwrap();
+    assert_eq!(result.y.ticks.len(), 4);
+    assert!((result.y.to_data(page_y(1.23)) - 1.23).abs() < 1e-9);
+
+    // 横轴的 4、6 印反了（像 Portra 800）：去掉一个对不上，去掉两个才对得上。
+    let content = figure_content()
+        .replace("(4) ", "(@) ")
+        .replace("(6) ", "(4) ")
+        .replace("(@) ", "(6) ");
+    let pdf = one_page_pdf(&content, &[]);
+    let error = format!("{:#}", extract(&pdf, &first_recipe()).unwrap_err());
+    assert!(error.contains("去掉数字 6 和 4 其余就对得上"), "{error}");
+    let mut recipe = first_recipe();
+    recipe.x.misprints = vec![[4.0, 6.0], [6.0, 4.0]];
+    let result = extract(&pdf, &recipe).unwrap();
+    assert!((result.x.to_data(page_x(7.3)) - 7.3).abs() < 1e-9);
+
+    // 配方写的数字这一边没有。
+    let pdf = one_page_pdf(&figure_content(), &[]);
+    let mut recipe = first_recipe();
+    recipe.y.misprints = vec![[3.0, 4.0]];
+    let error = format!("{:#}", extract(&pdf, &recipe).unwrap_err());
+    assert!(error.contains("没有数字 3"), "{error}");
+    let mut recipe = first_recipe();
+    recipe.x.exclude = vec![7.0];
+    let error = format!("{:#}", extract(&pdf, &recipe).unwrap_err());
+    assert!(error.contains("没有这个数字"), "{error}");
+}
+
 #[test]
 fn recipe_checks_title_and_page() {
     let pdf = one_page_pdf(
@@ -557,6 +605,7 @@ data_license = "d""#,
         .unwrap(),
         figure: vec![first_recipe()],
         compare: Vec::new(),
+        check: None,
     };
     assert_eq!(run_recipe(&document, &recipe, None).unwrap().len(), 1);
     let mut wrong = recipe.clone();
@@ -648,6 +697,7 @@ fn compares_with_bitmap() {
     std::fs::create_dir_all(&check).unwrap();
     let cmp = crate::recipe::CompareRecipe {
         figure: "test".into(),
+        product: None,
         edition: "bitmap".into(),
         url: String::new(),
         sha256: String::new(),

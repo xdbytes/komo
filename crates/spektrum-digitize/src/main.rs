@@ -5,13 +5,17 @@
 //! - `spektrum-digitize extract <配方.toml> <手册.pdf> --check <目录>`：按配方读出各图的曲线，
 //!   数据和清单写在配方旁边（进仓库），叠图核对用的 SVG 写到 `--check` 指定的目录（不进仓库：
 //!   里面有手册原图的线条）。
-//! - `spektrum-digitize compare <配方.toml> <另一版手册.pdf> --check <目录>`：把读出的曲线叠到另一版
-//!   手册的位图上，逐点量偏差（VISION3 250D：2015 年版是矢量，2022 年版是位图）。
+//!   配方里有 `[[compare]]` 时，用 `--compare <手册.pdf>`（可以给几次）给对照的手册：把读出的曲线
+//!   叠到它的位图上逐点量偏差（VISION3 250D：2015 年版是矢量，2022 年版是位图；也可以是同系列的
+//!   另一款，第二层校验）。
+//! - `spektrum-digitize check <data/datasheets 目录>`：第二层校验（需求第 8 节）：每份手册自身的
+//!   一致性检查和同系列互相核对，结果写进目录里的 `checks.toml`，有不通过的就报错退出。
 //! - `spektrum-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]`：列出某页（某个区域里）的文字和路径，
 //!   写配方时用。
 //!
 //! 坐标一律是 PDF 页面坐标（点，原点在左下角）。
 
+mod check;
 mod compare;
 mod figure;
 mod geom;
@@ -34,13 +38,14 @@ use pdf::Document;
 use pdf::content::{self, PageContent, Paint};
 use recipe::Recipe;
 
-const USAGE: &str = "用法：\n  spektrum-digitize extract <配方.toml> <手册.pdf> --check <目录> [--compare <另一版手册.pdf>]\n  spektrum-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]";
+const USAGE: &str = "用法：\n  spektrum-digitize extract <配方.toml> <手册.pdf> --check <目录> [--compare <对照的手册.pdf> ...]\n  spektrum-digitize check <data/datasheets 目录>\n  spektrum-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("extract") => extract(&args[1..]),
         Some("dump") => dump(&args[1..]),
+        Some("check") => check_command(&args[1..]),
         _ => bail!("{USAGE}"),
     }
 }
@@ -56,12 +61,12 @@ fn sha256_hex(data: &[u8]) -> String {
 fn extract(args: &[String]) -> Result<()> {
     let mut positional = Vec::new();
     let mut check = None;
-    let mut other = None;
+    let mut others = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--check" => check = Some(PathBuf::from(iter.next().context("--check 后面要目录")?)),
-            "--compare" => other = Some(iter.next().context("--compare 后面要 PDF")?.clone()),
+            "--compare" => others.push(iter.next().context("--compare 后面要 PDF")?.clone()),
             _ => positional.push(arg.clone()),
         }
     }
@@ -88,24 +93,32 @@ fn extract(args: &[String]) -> Result<()> {
 
     let results = run_recipe(&document, &recipe, Some(&check))?;
     let mut comparisons = Vec::new();
-    if !recipe.compare.is_empty() {
-        let other = other.context("配方里有 [[compare]]，要用 --compare 给另一版手册")?;
-        let other_data = std::fs::read(&other).with_context(|| format!("读 {other}"))?;
+    // 对照用的手册（可以有几份），按 SHA-256 配给 [[compare]]。
+    let mut other_documents = Vec::new();
+    for other in &others {
+        let other_data = std::fs::read(other).with_context(|| format!("读 {other}"))?;
         let other_hash = sha256_hex(&other_data);
-        let other_document =
-            Document::parse(&other_data).with_context(|| format!("解析 {other}"))?;
+        if !recipe.compare.iter().any(|cmp| cmp.sha256 == other_hash) {
+            bail!("{other} 的 SHA-256 是 {other_hash}，配方的 [[compare]] 里没有这一份");
+        }
+        let document = Document::parse(&other_data).with_context(|| format!("解析 {other}"))?;
+        other_documents.push((other_hash, document));
+    }
+    if !recipe.compare.is_empty() {
         for cmp in &recipe.compare {
-            if other_hash != cmp.sha256 {
+            let Some((_, other_document)) = other_documents.iter().find(|(h, _)| *h == cmp.sha256)
+            else {
                 bail!(
-                    "{other} 的 SHA-256 是 {other_hash}，对照要的是 {}",
-                    cmp.sha256
+                    "配方的 [[compare]] 要 SHA-256 为 {} 的手册（{}），用 --compare 给它",
+                    cmp.sha256,
+                    cmp.url
                 );
-            }
+            };
             let figure = results
                 .iter()
                 .find(|f| f.recipe.id == cmp.figure)
                 .with_context(|| format!("对照的图 {} 不在配方里", cmp.figure))?;
-            comparisons.extend(compare::compare(&other_document, figure, cmp, &check)?);
+            comparisons.extend(compare::compare(other_document, figure, cmp, &check)?);
         }
     }
     let dir = recipe_path.parent().unwrap_or(Path::new("."));
@@ -138,11 +151,14 @@ fn extract(args: &[String]) -> Result<()> {
         }
     }
     for cmp in &comparisons {
+        let other = match &cmp.product {
+            Some(product) => format!("{product} {} 版", cmp.edition),
+            None => format!("{} 版", cmp.edition),
+        };
         println!(
-            "对照 {}/{}（{} 版）：{} 点，中位 {:.2} 像素，95% {:.2}，最大 {:.2}，找不到 {}（1 像素 = {:.3} 点）",
+            "对照 {}/{}（{other}）：{} 点，中位 {:.2} 像素，95% {:.2}，最大 {:.2}，找不到 {}（1 像素 = {:.3} 点）",
             cmp.figure,
             cmp.curve,
-            cmp.edition,
             cmp.samples,
             cmp.median_px,
             cmp.p95_px,
@@ -199,6 +215,43 @@ fn run_recipe(
         results.push(result);
     }
     Ok(results)
+}
+
+/// 第二层校验：读目录下每份手册的配方、清单和 CSV，检查，写 `checks.toml`。
+fn check_command(args: &[String]) -> Result<()> {
+    let [dir] = args else {
+        bail!("{USAGE}");
+    };
+    let dir = Path::new(dir);
+    let sheets = check::load(dir)?;
+    let outcomes = check::run(&sheets);
+    std::fs::write(dir.join("checks.toml"), check::render(&outcomes)?)
+        .with_context(|| format!("写 {}", dir.join("checks.toml").display()))?;
+    let mut failed = 0;
+    for o in &outcomes {
+        if !o.passed {
+            failed += 1;
+        }
+        let measured: Vec<String> = o.measured.iter().map(|(k, v)| format!("{k} {v}")).collect();
+        println!(
+            "{} {} / {}：{}（{}）",
+            if o.passed { "通过" } else { "不通过" },
+            o.subject,
+            o.check,
+            measured.join("，"),
+            o.limit
+        );
+    }
+    println!(
+        "{} 份手册，{} 项检查，{failed} 项不通过；结果写在 {}",
+        sheets.len(),
+        outcomes.len(),
+        dir.join("checks.toml").display()
+    );
+    if failed > 0 {
+        bail!("第二层校验有 {failed} 项不通过");
+    }
+    Ok(())
 }
 
 fn read_pdf(path: &str) -> Result<Document> {

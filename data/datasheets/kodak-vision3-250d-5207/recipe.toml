@@ -22,6 +22,15 @@ notes = [
     "染料光谱密度的青、品、黄三条是峰值归一的（图下的注）；另有中灰和最小密度（虚线）。",
 ]
 
+# 第二层校验（`spektrum-digitize check`）要用的手册事实，附原文出处。
+[check]
+series = "kodak-vision3"
+speed = 250
+speed_text = "第 2 页 Exposure Indexes：“Daylight (5500K): 250”"
+light = "D55"
+light_text = "第 4 页特性曲线写 “Exposure: 5500 K Daylight”；第 1 页 “balanced for exposure with daylight illumination (5500K)”"
+dyes_peak_normalized = true
+
 [[figure]]
 id = "sensitometry"
 title = "Sensitometric Curves"
@@ -31,6 +40,7 @@ x = { quantity = "log_exposure", unit = "未印单位", side = "top" }
 y = { quantity = "density", unit = "Status M" }
 notes = [
     "横轴按上边的刻度（−3.7 到 1.1，没印单位）读；下边是相机挡数（Camera Stops，−8 到 8），每挡 0.3。",
+    "单位应是 lg(lx·s)：同一版式的 500T、200T 在这里印的是 LOG EXPOSURE (lux-seconds)；第二层校验按 lx·s 由光谱感光度算出的三层位置和曲线平均差 0.09，对得上（data/datasheets/checks.toml）。",
 ]
 curves = [
     { name = "red", label = "R" },
@@ -140,5 +150,16 @@ figure = "spectral_dye_density"
 edition = "2022-03"
 url = "https://www.kodak.com/content/products-brochures/Film/VISION3-250D-Technical-Data-EN.pdf"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
+page = 4
+image = 2
+
+# 同系列互相核对（第二层校验）：VISION3 50D 只有 2022 年 3 月版，图是位图，不另读数，把 250D 的染料
+# 光谱密度叠到它的位图上量偏差。染料是同一套，青、品、黄三条应当重合；中灰和最小密度随胶片不同。
+[[compare]]
+figure = "spectral_dye_density"
+product = "KODAK VISION3 50D 5203 / 7203（H-1-5203）"
+edition = "2022-03"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
 page = 4
 image = 2

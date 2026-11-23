@@ -23,7 +23,7 @@ page = 4
 data_file = "sensitometry.csv"
 plot_box = [357.07, 482.279, 541.594, 666.77]
 annotations = ["Exposure: 5500 K Daylight, 1/50 sec B", "Process: ECN-2", "Densitometry: Status M", "G", "R"]
-notes = ["横轴按上边的刻度（−3.7 到 1.1，没印单位）读；下边是相机挡数（Camera Stops，−8 到 8），每挡 0.3。"]
+notes = ["横轴按上边的刻度（−3.7 到 1.1，没印单位）读；下边是相机挡数（Camera Stops，−8 到 8），每挡 0.3。", "单位应是 lg(lx·s)：同一版式的 500T、200T 在这里印的是 LOG EXPOSURE (lux-seconds)；第二层校验按 lx·s 由光谱感光度算出的三层位置和曲线平均差 0.09，对得上（data/datasheets/checks.toml）。"]
 
 [figure.x]
 quantity = "log_exposure"
@@ -54,7 +54,7 @@ matched_by = "标注 “R”"
 match_distance_pt = 4.37
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1401
@@ -75,7 +75,7 @@ matched_by = "标注 “G”"
 match_distance_pt = 4.51
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1464
@@ -96,7 +96,7 @@ matched_by = "标注 “B”"
 match_distance_pt = 5.4
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1678
@@ -153,7 +153,7 @@ matched_by = "数据点 [4, 1.7]"
 match_distance_pt = 0.341
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1110
@@ -174,7 +174,7 @@ matched_by = "数据点 [4, 2.35]"
 match_distance_pt = 0.875
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1191
@@ -195,7 +195,7 @@ matched_by = "数据点 [4, 2.7]"
 match_distance_pt = 1.13
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1147
@@ -216,7 +216,7 @@ matched_by = "数据点 [3, 0.0045]"
 match_distance_pt = 4.97
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1000
@@ -237,7 +237,7 @@ matched_by = "数据点 [3, 0.0065]"
 match_distance_pt = 0.0174
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 993
@@ -258,7 +258,7 @@ matched_by = "数据点 [3, 0.009]"
 match_distance_pt = 10.9
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 977
@@ -306,7 +306,7 @@ matched_by = "数据点 [440, 2.4]"
 match_distance_pt = 0.652
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1022
@@ -327,7 +327,7 @@ matched_by = "数据点 [550, 2.4]"
 match_distance_pt = 0.335
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1242
@@ -348,7 +348,7 @@ matched_by = "数据点 [660, 2.35]"
 match_distance_pt = 0.135
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1249
@@ -396,7 +396,7 @@ matched_by = "数据点 [445, 1]"
 match_distance_pt = 0.434
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1628
@@ -405,6 +405,17 @@ median_px = 0.409
 p95_px = 0.617
 max_px = 0.698
 pt_per_px = 0.3415
+
+[[figure.curve.comparison]]
+product = "KODAK VISION3 50D 5203 / 7203（H-1-5203）"
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1631
+missing = 68
+median_px = 0.759
+p95_px = 5.78
+max_px = 8.19
+pt_per_px = 0.3412
 
 [[figure.curve]]
 name = "magenta"
@@ -417,7 +428,7 @@ matched_by = "数据点 [545, 1]"
 match_distance_pt = 1.26
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1855
@@ -426,6 +437,17 @@ median_px = 0.402
 p95_px = 0.597
 max_px = 0.696
 pt_per_px = 0.3415
+
+[[figure.curve.comparison]]
+product = "KODAK VISION3 50D 5203 / 7203（H-1-5203）"
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1856
+missing = 76
+median_px = 0.587
+p95_px = 4.46
+max_px = 8.27
+pt_per_px = 0.3412
 
 [[figure.curve]]
 name = "cyan"
@@ -438,7 +460,7 @@ matched_by = "数据点 [690, 1]"
 match_distance_pt = 0.2
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1706
@@ -447,6 +469,17 @@ median_px = 0.4
 p95_px = 0.594
 max_px = 0.686
 pt_per_px = 0.3415
+
+[[figure.curve.comparison]]
+product = "KODAK VISION3 50D 5203 / 7203（H-1-5203）"
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1709
+missing = 155
+median_px = 0.947
+p95_px = 2.76
+max_px = 9.79
+pt_per_px = 0.3412
 
 [[figure.curve]]
 name = "midscale_neutral"
@@ -459,7 +492,7 @@ matched_by = "数据点 [450, 1.57]"
 match_distance_pt = 1.11
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1867
@@ -468,6 +501,17 @@ median_px = 0.394
 p95_px = 0.602
 max_px = 0.705
 pt_per_px = 0.3415
+
+[[figure.curve.comparison]]
+product = "KODAK VISION3 50D 5203 / 7203（H-1-5203）"
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1867
+missing = 147
+median_px = 2.99
+p95_px = 7.03
+max_px = 8.97
+pt_per_px = 0.3412
 
 [[figure.curve]]
 name = "minimum_density"
@@ -480,7 +524,7 @@ matched_by = "数据点 [500, 0.5]"
 match_distance_pt = 14.2
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 1398
@@ -489,6 +533,17 @@ median_px = 0.51
 p95_px = 4.13
 max_px = 5.05
 pt_per_px = 0.3415
+
+[[figure.curve.comparison]]
+product = "KODAK VISION3 50D 5203 / 7203（H-1-5203）"
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1404
+missing = 216
+median_px = 3.7
+p95_px = 8.34
+max_px = 11.8
+pt_per_px = 0.3412
 
 [[figure]]
 id = "mtf"
@@ -527,7 +582,7 @@ matched_by = "标注 “R”"
 match_distance_pt = 3.52
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 802
@@ -548,7 +603,7 @@ matched_by = "标注 “G”"
 match_distance_pt = 3.73
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 717
@@ -569,7 +624,7 @@ matched_by = "标注 “B”"
 match_distance_pt = 5.58
 roundtrip_max_pt = 0.0
 
-[figure.curve.comparison]
+[[figure.curve.comparison]]
 edition = "2022-03"
 sha256 = "69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799"
 samples = 729

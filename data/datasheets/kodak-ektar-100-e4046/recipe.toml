@@ -1,0 +1,66 @@
+# 数字化配方：Kodak Professional Ektar 100 技术数据（E-4046，2025 年 1 月）。
+# 和 Portra 400（E-4050）同一版式，同属 Kodak Professional 的 C-41 彩色负片；拿来做同系列互相核对（需求第 8 节第二层）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-ektar-100-e4046/recipe.toml <e4046.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+
+[source]
+id = "kodak-ektar-100-e4046"
+title = "KODAK PROFESSIONAL EKTAR 100 Film"
+publisher = "Kodak Alaris Inc."
+publication = "E-4046"
+edition = "2025-01"
+url = "https://www.kodakprofessional.com/sites/default/files/2025-07/e4046.pdf"
+sha256 = "38a41d47ad006cd563793033f83c8f9ef6cdd3c8300695c31facfc71d368f8db"
+retrieved = "2026-11-23"
+copyright = "© 2025 Kodak Alaris Inc."
+data_license = "待定：数字化的胶片数据放进公开仓库时用什么许可，胶片数据格式定稿时定（需求第 11 节）"
+notes = [
+    "染料光谱密度只有中灰和最小密度两条合成曲线，没有分开的青、品、黄。",
+]
+
+# 第二层校验（`spektrum-digitize check`）要用的手册事实，附原文出处。
+[check]
+series = "kodak-professional-c41"
+speed = 100
+speed_text = "第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 100"
+light = "D55"
+light_text = "第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”"
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 4
+region = [36, 472, 316, 693]
+x = { quantity = "log_exposure", unit = "lg(lx·s)" }
+y = { quantity = "density", unit = "Status M" }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 4
+region = [318, 472, 558, 693]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+curves = [
+    { name = "midscale_neutral", near = [450, 2.1] },
+    { name = "minimum_density", near = [450, 0.85] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 4
+region = [36, 228, 316, 449]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+notes = ["纵轴是感光度的对数，感光度 = 产生指定密度所需曝光量（erg/cm²）的倒数。按各自的峰认曲线。"]
+curves = [
+    { name = "yellow_forming", near = [430, 2.05] },
+    { name = "magenta_forming", near = [550, 1.85] },
+    { name = "cyan_forming", near = [650, 2.05] },
+]

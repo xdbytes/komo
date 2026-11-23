@@ -18,6 +18,14 @@ notes = [
     "染料光谱密度只有中灰和最小密度两条合成曲线，没有分开的青、品、黄（需求第 8 节，D-10）。",
 ]
 
+# 第二层校验（`spektrum-digitize check`）要用的手册事实，附原文出处。
+[check]
+series = "kodak-professional-c41"
+speed = 400
+speed_text = "第 1 页 Film Speed 表：Daylight or Electronic Flash，ISO Speed 400"
+light = "D55"
+light_text = "第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”"
+
 [[figure]]
 id = "characteristic"
 title = "Characteristic Curves"

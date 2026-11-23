@@ -58,6 +58,12 @@ struct AxisManifest {
     max_residual_pt: f64,
     /// 1 点合多少数据单位（对数轴是 lg 单位）。
     per_point: f64,
+    /// 手册印错、按配方更正了的刻度数字：[印的, 应是]。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    misprints: Vec<[f64; 2]>,
+    /// 手册画偏了、按配方不参与定标的刻度。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    excluded: Vec<f64>,
 }
 
 #[derive(Serialize)]
@@ -72,13 +78,15 @@ struct CurveManifest {
     match_distance_pt: f64,
     /// 数据坐标换回页面坐标，和原线条的最大偏差（点）。
     roundtrip_max_pt: f64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    comparison: Option<ComparisonManifest>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    comparison: Vec<ComparisonManifest>,
 }
 
-/// 和另一版手册位图的对照（逐点量到最近的深色像素）。
+/// 和别的手册位图的对照（逐点量到最近的深色像素）：同一款的另一版，或同系列的另一款（`product`）。
 #[derive(Serialize)]
 struct ComparisonManifest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    product: Option<String>,
     edition: String,
     sha256: String,
     /// 量了多少个点；多少个点在搜索半径内找不到深色像素。
@@ -112,6 +120,8 @@ fn axis_manifest(axis: &AxisFit) -> AxisManifest {
             .collect(),
         max_residual_pt: round(axis.max_residual, 3),
         per_point: round(axis.b.abs(), 4),
+        misprints: axis.recipe.misprints.clone(),
+        excluded: axis.recipe.exclude.clone(),
     }
 }
 
@@ -149,8 +159,9 @@ pub fn write_data(
                 };
                 let comparison = comparisons
                     .iter()
-                    .find(|cmp| cmp.figure == figure.recipe.id && cmp.curve == c.name)
+                    .filter(|cmp| cmp.figure == figure.recipe.id && cmp.curve == c.name)
                     .map(|cmp| ComparisonManifest {
+                        product: cmp.product.clone(),
                         edition: cmp.edition.clone(),
                         sha256: cmp.sha256.clone(),
                         samples: cmp.samples,
@@ -159,7 +170,8 @@ pub fn write_data(
                         p95_px: round(cmp.p95_px, 3),
                         max_px: round(cmp.max_px, 3),
                         pt_per_px: round(cmp.pt_per_px, 4),
-                    });
+                    })
+                    .collect();
                 CurveManifest {
                     name: c.name.clone(),
                     axis: if c.uses_y2 { "y2" } else { "y" },

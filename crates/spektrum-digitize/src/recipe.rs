@@ -11,6 +11,40 @@ pub struct Recipe {
     pub figure: Vec<FigureRecipe>,
     #[serde(default)]
     pub compare: Vec<CompareRecipe>,
+    /// 第二层校验要用的、手册里写着的事实（`spektrum-digitize check`）。
+    #[serde(default)]
+    pub check: Option<CheckFacts>,
+}
+
+/// 第二层校验（需求第 8 节）要用的、手册里写着的事实；每条都附上原文在哪。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckFacts {
+    /// 同系列的组名，同组的手册互相核对，例如 `kodak-professional-c41`、`kodak-vision3`。
+    pub series: String,
+    /// 标称感光度（ISO 或 EI）和原文。
+    #[serde(default)]
+    pub speed: Option<f64>,
+    #[serde(default)]
+    pub speed_text: Option<String>,
+    /// 测特性曲线和光谱感光度时的光源和原文。
+    #[serde(default)]
+    pub light: Option<Light>,
+    #[serde(default)]
+    pub light_text: Option<String>,
+    /// 手册写明青、品、黄三条染料曲线是峰值归一的。
+    #[serde(default)]
+    pub dyes_peak_normalized: bool,
+}
+
+/// 测定用的光源。
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+pub enum Light {
+    /// 日光，按 CIE D55 算（手册写 “Daylight” 或 “5500 K Daylight”）。
+    D55,
+    /// 3200 K 钨丝灯，按 3200 K 的黑体算。
+    #[serde(rename = "3200K")]
+    Tungsten3200,
 }
 
 /// 手册的出处（SIM-05）：名称、编号、版本日期、从哪下的、文件的 SHA-256、版权和本数据的许可。
@@ -71,6 +105,16 @@ pub struct AxisRecipe {
     /// 刻度数字在框的哪一边。默认：横轴在下，纵轴在左，第二纵轴在右。
     #[serde(default)]
     pub side: Option<Side>,
+    /// 手册印错的刻度数字：[印的, 应是]，定标前先换掉（各条同时换，所以对调的两个数也能写）。
+    /// 例如 Portra 160 光谱感光度的纵轴把 2.0 印成了 20：`misprints = [[20, 2.0]]`。
+    /// 每一条都必须在这根轴上用到；清单里照记，算第二层校验查到的手册错误（需求第 8 节）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub misprints: Vec<[f64; 2]>,
+    /// 不参与定标的刻度数字（按更正后的数）：手册把这个刻度（多半是框的边）画偏了，和其余刻度对不上。
+    /// 例如 Portra 160 特性曲线的框底边画在密度 0.0 往上 1.1 点：`exclude = [0.0]`。
+    /// 每一个都必须在这根轴上用到；清单里照记。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<f64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -110,12 +154,17 @@ pub struct CurveRecipe {
     pub axis: Option<String>,
 }
 
-/// 和另一版手册的位图对照（VISION3 250D：2015 年版矢量，2022 年版位图）。
+/// 和别的手册的位图对照：同一款的另一版（VISION3 250D：2015 年版矢量，2022 年版位图），
+/// 或者同系列的另一款（`product`，第二层校验的同系列互相核对）。
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CompareRecipe {
     /// 本配方里的哪张图。
     pub figure: String,
+    /// 对照的是另一款胶片时写它的名字，例如 `KODAK VISION3 50D 5203 / 7203（H-1-5203）`；
+    /// 不写就是同一款的另一版。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product: Option<String>,
     /// 另一版的版本日期、来源、SHA-256。
     pub edition: String,
     pub url: String,
