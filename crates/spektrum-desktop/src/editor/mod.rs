@@ -289,9 +289,16 @@ impl Editor {
         let title = self.document.as_ref().map(|document| {
             let size = document.size();
             let mut details = format!("{} × {}", size.width, size.height);
-            if document.color_source() == ColorSource::AssumedSrgb {
-                details.push_str(" · ");
-                details.push_str(&t!("editor.assumed_srgb"));
+            match document.color_source() {
+                ColorSource::AssumedSrgb => {
+                    details.push_str(" · ");
+                    details.push_str(&t!("editor.assumed_srgb"));
+                }
+                ColorSource::CameraAssumedD65 => {
+                    details.push_str(" · ");
+                    details.push_str(&t!("editor.assumed_d65"));
+                }
+                ColorSource::Embedded | ColorSource::Camera => {}
             }
             if document.sidecar_target() == Some(Target::Locked) {
                 details.push_str(" · ");

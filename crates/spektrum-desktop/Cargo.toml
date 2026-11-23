@@ -17,6 +17,8 @@ bench = ["gpui-kit/profiler"]
 
 [dependencies]
 spektrum-core.workspace = true
+# 桌面专用的 RAW 解码（IN-01），包装 rawler（LGPL-2.1，D-20）。
+spektrum-raw.workspace = true
 gpui-kit.workspace = true
 wgpu.workspace = true
 image.workspace = true

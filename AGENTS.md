@@ -12,8 +12,9 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前有编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`、曝光（占位）`exposure`、显示编码 `display_encode`、占位流水线 `placeholder`、渲染调度 `schedule`） |
+| `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前有编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（含 DNG 相机色彩的换算）、曝光（占位）`exposure`、显示编码 `display_encode`、占位流水线 `placeholder`、渲染调度 `schedule`、CIE 数表 `cie`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
+| `crates/spektrum-raw` | 桌面专用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler），DNG 的无损 JPEG 解压、线性化和 OpcodeList 自己写 |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：界面（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
 | `docs/specs/` | 引擎模块的书面规格 |
 | `docs/measurements/` | 测量记录 |

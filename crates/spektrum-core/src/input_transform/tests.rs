@@ -3,6 +3,8 @@
 //! 阈值和规格（`docs/specs/input-transform.md`）第 7 节一致，改阈值要同时改规格并写明理由。
 //! 每个测试都把实测值和阈值打印出来（`cargo test -- --nocapture` 可见），方便看余量。
 
+use super::camera::CAMERA_WHITE_MIN;
+use super::camera::tests::synthetic_camera_space;
 use super::gpu::{SHADER_SOURCE, WORKGROUP_SIZE};
 use super::reference::{self, Mat3, PixelTrace};
 use super::{ColorSpaceError, Curve, InputTransform, Parametric, SourceColorSpace};
@@ -187,6 +189,14 @@ fn curve_sets() -> Vec<(&'static str, [Curve; 3])> {
                         0.005,
                     ],
                 ),
+            ],
+        ),
+        (
+            "相机白裁剪（规格 4.5.8）",
+            [
+                Curve::ClipAt(0.4718),
+                Curve::ClipAt(1.0),
+                Curve::ClipAt(CAMERA_WHITE_MIN),
             ],
         ),
         (
@@ -511,7 +521,11 @@ fn check_output(
 fn stage3_output() {
     let gpu = gpu_or_skip!();
     let image = random_codes(Size::new(1027, 1021), 0x5bd1_e995);
-    for (label, color_space) in [("sRGB", SourceColorSpace::srgb()), ("ProPhoto", prophoto())] {
+    for (label, color_space) in [
+        ("sRGB", SourceColorSpace::srgb()),
+        ("ProPhoto", prophoto()),
+        ("合成相机", synthetic_camera_space()),
+    ] {
         for size in [
             Size::new(1027, 1021),
             Size::new(400, 333),
@@ -643,6 +657,13 @@ fn rejects_invalid_color_spaces() {
             code: 0
         })
     );
+    // 裁剪曲线的白在 (0, 1] 里。
+    for white in [0.0, 1.5, f64::NAN] {
+        assert!(matches!(
+            with(2, Curve::ClipAt(white)),
+            Err(ColorSpaceError::ClipOutOfRange { channel: 2, .. })
+        ));
+    }
     // 参数曲线类型只有 0–4，参数个数要对。
     assert!(Parametric::new(5, &[1.0]).is_none());
     assert!(Parametric::new(3, &[1.0, 2.0]).is_none());
@@ -656,7 +677,11 @@ const GOLDEN_SIZES: [Size; 2] = [Size::new(256, 128), Size::new(151, 75)];
 
 fn golden_cases() -> Vec<(String, SourceColorSpace, Size)> {
     let mut cases = Vec::new();
-    for (name, color_space) in [("srgb", SourceColorSpace::srgb()), ("prophoto", prophoto())] {
+    for (name, color_space) in [
+        ("srgb", SourceColorSpace::srgb()),
+        ("prophoto", prophoto()),
+        ("camera", synthetic_camera_space()),
+    ] {
         for size in GOLDEN_SIZES {
             cases.push((
                 format!("input_transform_{name}_{}x{}", size.width, size.height),

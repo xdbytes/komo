@@ -1,6 +1,11 @@
-//! 照片导入（IN-02）：外壳只解码，交给引擎像素值和色彩空间说明（`docs/architecture.md` 第 3、4 节）。
+//! 照片导入（IN-01、IN-02）：外壳只解码，交给引擎像素值和色彩空间说明（`docs/architecture.md`
+//! 第 3、4 节）。
 //!
-//! - 现在只收 16 位无符号整数的 RGB TIFF（`decode.rs`）。带 Alpha 或其他附加通道的也收，只取
+//! - DNG（IN-01，M3）：文件里有 DNGVersion 标签就当 DNG，由 `spektrum-raw` 解码（rawler 加自己写的
+//!   OpcodeList，D-20）。交给引擎相机原生的线性 RGB（没有白平衡）和 DNG 的色彩标签，色彩空间说明
+//!   由引擎的 [`SourceColorSpace::from_camera`] 按 DNG 第 6 章构造（D-24）。拍摄时的白平衡标签都
+//!   没有时按 D65，界面提示一句。
+//! - 16 位无符号整数的 RGB TIFF（`decode.rs`）。带 Alpha 或其他附加通道的也收，只取
 //!   R、G、B。8 位、浮点、灰度、CMYK 等打不开，说明原因（2026-11-22 定；8 位在 M5，IN-03）。
 //! - 文件里嵌入的 ICC 配置原样交给引擎的 [`SourceColorSpace::from_icc`]，外壳自己不读 ICC（D-14）。
 //!   配置引擎读不了（例如只有查找表），照片打不开，不悄悄换成别的色彩空间。
@@ -18,8 +23,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rust_i18n::t;
-use spektrum_core::input_transform::{self, IccError, SourceColorSpace};
+use spektrum_core::input_transform::{self, CameraColorError, IccError, SourceColorSpace};
 use spektrum_core::pipeline::Size;
+use spektrum_raw::{RawError, Unsupported as RawUnsupported};
 
 /// 每像素的字节数：R、G、B、A 各 16 位，A 引擎不读。
 pub const BYTES_PER_PIXEL: usize = 8;
@@ -47,12 +53,19 @@ pub enum ColorSource {
     Embedded,
     /// 文件里没有 ICC 配置，按 sRGB 处理（界面要提示）。
     AssumedSrgb,
+    /// DNG 的相机色彩标签，白平衡用拍摄时的值。
+    Camera,
+    /// DNG 的相机色彩标签，但拍摄时的白平衡标签都没有，白点按 D65（界面要提示，D-24 的补充）。
+    CameraAssumedD65,
 }
 
 impl Photo {
-    /// 打开一张照片。`max_dimension` 是 GPU 纹理宽高的上限（`max_texture_dimension_2d`），
-    /// 超过就打不开，不白白解码。
+    /// 打开一张照片：DNG 或 16 位 TIFF。`max_dimension` 是 GPU 纹理宽高的上限
+    /// （`max_texture_dimension_2d`），超过就打不开，不白白解码。
     pub fn open(path: &Path, max_dimension: u32) -> Result<Self, ImportError> {
+        if spektrum_raw::is_dng_file(path)? {
+            return Self::open_dng(path, max_dimension);
+        }
         let decoded = decode::decode_tiff(path, max_dimension)?;
         let (color_space, color_source) = match &decoded.icc {
             Some(icc) => (
@@ -65,6 +78,32 @@ impl Photo {
             path: path.to_path_buf(),
             size: decoded.size,
             pixels: decoded.pixels,
+            color_space,
+            color_source,
+        })
+    }
+
+    fn open_dng(path: &Path, max_dimension: u32) -> Result<Self, ImportError> {
+        let raw = spektrum_raw::decode_file(path, max_dimension).map_err(ImportError::Raw)?;
+        let color_space =
+            SourceColorSpace::from_camera(&raw.camera).map_err(ImportError::CameraColor)?;
+        let color_source = if raw.camera.white_balance_assumed() {
+            ColorSource::CameraAssumedD65
+        } else {
+            ColorSource::Camera
+        };
+        log::info!(
+            "DNG {}：{}，{}×{}，跳过 {} 个可选的 OpcodeList 操作",
+            path.display(),
+            raw.camera_name,
+            raw.width,
+            raw.height,
+            raw.skipped.len()
+        );
+        Ok(Self {
+            path: path.to_path_buf(),
+            size: Size::new(raw.width, raw.height),
+            pixels: raw.pixels,
             color_space,
             color_source,
         })
@@ -153,6 +192,10 @@ pub enum ImportError {
     TooLarge { size: Size, max: u32 },
     /// 嵌入的 ICC 配置引擎读不了。
     Icc(IccError),
+    /// DNG 打不开（`spektrum-raw` 给的原因）。
+    Raw(RawError),
+    /// DNG 的相机色彩标签引擎用不了。
+    CameraColor(CameraColorError),
 }
 
 /// 不支持的像素格式。
@@ -209,9 +252,49 @@ impl fmt::Display for ImportError {
                 max = max
             ),
             Self::Icc(error) => t!("photo_error.icc", detail = error),
+            Self::Raw(error) => return write_raw_error(f, error),
+            Self::CameraColor(error) => t!("photo_error.camera_color", detail = error),
         };
         f.write_str(&text)
     }
+}
+
+/// DNG 打不开的原因，每种一条界面文字（UX-08）。`spektrum-raw` 给的细节原样填进 `%{detail}`。
+fn write_raw_error(f: &mut fmt::Formatter<'_>, error: &RawError) -> fmt::Result {
+    let text = match error {
+        RawError::Io(error) => t!("photo_error.io", detail = error),
+        RawError::NotDng => t!("photo_error.not_dng"),
+        RawError::Malformed(detail) => t!("photo_error.dng_malformed", detail = detail),
+        RawError::TooLarge { width, height, max } => t!(
+            "photo_error.too_large",
+            width = width,
+            height = height,
+            max = max
+        ),
+        RawError::Unsupported(what) => match what {
+            RawUnsupported::FloatingPoint => t!("photo_error.dng_float"),
+            RawUnsupported::ColorChannels(count) => {
+                t!("photo_error.dng_color_channels", count = count)
+            }
+            RawUnsupported::CfaPattern(pattern) => {
+                t!("photo_error.dng_cfa_pattern", detail = pattern)
+            }
+            RawUnsupported::CfaLayout(layout) => {
+                t!("photo_error.dng_cfa_layout", value = layout)
+            }
+            RawUnsupported::Photometric(value) => {
+                t!("photo_error.dng_photometric", value = value)
+            }
+            RawUnsupported::BitDepth(bits) => t!("photo_error.dng_bit_depth", bits = bits),
+            RawUnsupported::Planar => t!("photo_error.dng_planar"),
+            RawUnsupported::NonSquarePixels => t!("photo_error.dng_non_square"),
+            RawUnsupported::RequiredOpcode { list, id } => {
+                t!("photo_error.dng_required_opcode", list = list, id = id)
+            }
+            RawUnsupported::Interleaved => t!("photo_error.dng_interleaved"),
+        },
+    };
+    f.write_str(&text)
 }
 
 impl fmt::Display for Unsupported {

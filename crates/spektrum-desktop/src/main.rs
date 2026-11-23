@@ -44,7 +44,7 @@ fn main() -> anyhow::Result<()> {
     let open = match args.as_slice() {
         [] => None,
         [path] if !path.starts_with("--") => Some(PathBuf::from(path)),
-        _ => anyhow::bail!("用法：spektrum [照片.tif]"),
+        _ => anyhow::bail!("用法：spektrum [照片：DNG 或 16 位 TIFF]"),
     };
 
     log::info!("spektrum-core {}", spektrum_core::VERSION);

@@ -128,7 +128,7 @@ M4 的空间效果插在这几级之间（细节 M4 定）：光晕和乳剂里�
 
 ### 3.2 引擎怎么算（DNG 第 6 章）
 
-下面对照 DNG 规范 1.7.1.0（2023 年 9 月）第 6 章原文（第 100–103 页）核对过。规范没写的细节照 Adobe DNG SDK 1.4 的实现（`dng_color_spec.cpp`、`dng_temperature.cpp`、`dng_camera_profile.cpp`，AOSP 的镜像），逐条标了“照 SDK”。DNG 导入时写进输入转换规格 v2。
+下面对照 DNG 规范 1.7.1.0（2023 年 9 月）第 6 章原文（第 100–103 页）核对过。规范没写的细节照 Adobe DNG SDK 1.4 的实现（`dng_color_spec.cpp`、`dng_temperature.cpp`、`dng_camera_profile.cpp`，AOSP 的镜像），逐条标了“照 SDK”。2026-11-23 随 DNG 导入写进了输入转换规格 v2 第 4.5 节（代码 `spektrum_core::input_transform::camera`），那里是完整的版本；实现时补了三处细节：AsShotNeutral 和 AsShotWhiteXY 都有时用前者（照 SDK）；D50 取 ICC 连接空间的值，使相机白正好变成工作空间的 (1, 1, 1)（SDK 用 xy (0.3457, 0.3585)，差 2 × 10⁻⁴）；IlluminantData 给光谱时用的 CIE 1931 2° 数表放在引擎的 `spektrum_core::cie`（D-25）。
 
 1. 有相机校准时 CM_k ← AB · CC_k · CM_k（k = 1、2）。只有一组可用的标定，或两个标定光源的色温相同、无效时，不插值。两组按色温从低到高排。
 2. 白点：有 AsShotWhiteXY 就用它；有 AsShotNeutral 时迭代：按当前 xy 插值出 XYZ→相机的矩阵，xy ← 色度（矩阵⁻¹ · 中性值），直到收敛（规范第 102 页）。初值 D50、|Δx| + |Δy| < 10⁻⁷ 时停、最多 30 次、不收敛时取最后两次的平均，照 SDK。两个都没有时按 D65。

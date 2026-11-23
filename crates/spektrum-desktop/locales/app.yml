@@ -39,14 +39,17 @@ editor:
     zh-CN: 没有打开照片
     en: No photo open
   empty_hint:
-    zh-CN: 现在可以打开 16 位 TIFF。
-    en: You can open 16-bit TIFF files.
+    zh-CN: 现在可以打开 DNG 和 16 位 TIFF。
+    en: You can open DNG and 16-bit TIFF files.
   opening:
     zh-CN: 正在打开“%{name}”…
     en: Opening “%{name}”…
   assumed_srgb:
     zh-CN: 没有嵌入色彩配置，按 sRGB 处理
     en: No embedded color profile, treated as sRGB
+  assumed_d65:
+    zh-CN: 没有拍摄时的白平衡，按 D65 处理
+    en: No as-shot white balance, treated as D65
   not_saved:
     zh-CN: 参数不会保存
     en: Changes won’t be saved
@@ -120,6 +123,45 @@ photo_error:
   other:
     zh-CN: 不支持这种 TIFF：%{detail}。
     en: "This kind of TIFF isn’t supported: %{detail}."
+  not_dng:
+    zh-CN: 不是 DNG 文件。
+    en: This isn’t a DNG file.
+  dng_malformed:
+    zh-CN: DNG 文件损坏或者写法不对：%{detail}。
+    en: "The DNG file is damaged or malformed: %{detail}."
+  dng_float:
+    zh-CN: 这是浮点 DNG，现在还打不开。
+    en: This is a floating-point DNG, which can’t be opened yet.
+  dng_color_channels:
+    zh-CN: 这张 DNG 有 %{count} 个颜色通道，现在只能打开 3 个颜色通道的 DNG。
+    en: This DNG has %{count} color channels. Only DNG files with 3 color channels can be opened for now.
+  dng_cfa_pattern:
+    zh-CN: 这张 DNG 的滤色阵列是 %{detail}，现在只能打开 2×2 的 RGB 拜耳阵列。
+    en: This DNG uses the color filter pattern %{detail}. Only 2×2 RGB Bayer patterns can be opened for now.
+  dng_cfa_layout:
+    zh-CN: 这张 DNG 的滤色阵列排列方式（CFALayout %{value}）现在还不支持。
+    en: This DNG’s color filter layout (CFALayout %{value}) isn’t supported yet.
+  dng_photometric:
+    zh-CN: 这张 DNG 的主图类型（PhotometricInterpretation %{value}）现在还不支持。
+    en: This DNG’s main image type (PhotometricInterpretation %{value}) isn’t supported yet.
+  dng_bit_depth:
+    zh-CN: 这张 DNG 的原始数据是 %{bits} 位，现在最多支持 16 位。
+    en: This DNG stores %{bits}-bit raw data. Up to 16 bits are supported for now.
+  dng_planar:
+    zh-CN: 这张 DNG 的颜色通道分开存放，现在还不支持。
+    en: This DNG stores its color channels in separate planes, which isn’t supported yet.
+  dng_non_square:
+    zh-CN: 这张 DNG 的像素不是方形的，现在还不支持。
+    en: This DNG has non-square pixels, which aren’t supported yet.
+  dng_required_opcode:
+    zh-CN: 这张 DNG 要求做的处理（OpcodeList%{list} 里的操作 %{id}）本程序还做不了。
+    en: This DNG requires a processing step this version can’t perform yet (operation %{id} in OpcodeList%{list}).
+  dng_interleaved:
+    zh-CN: 这张 DNG 的原始数据是分块或交错存放的，现在还不支持。
+    en: This DNG stores its raw data in sub-tile blocks or interleaved fields, which isn’t supported yet.
+  camera_color:
+    zh-CN: DNG 的相机色彩数据用不了：%{detail}。
+    en: "The DNG’s camera color data can’t be used: %{detail}."
 
 sidecar:
   newer:

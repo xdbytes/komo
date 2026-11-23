@@ -23,9 +23,9 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/spektrum-core` | 已有 | 引擎，桌面和 iOS 共用；目前有编辑状态、流水线接口、输入转换、曝光（占位）、显示编码、占位流水线和渲染调度 | 只用宽松许可；不依赖任何界面库（`deny-core.toml` 检查） |
+| `crates/spektrum-core` | 已有 | 引擎，桌面和 iOS 共用；目前有编辑状态、流水线接口、输入转换（含 DNG 相机色彩的换算）、曝光（占位）、显示编码、占位流水线、渲染调度和 CIE 数表 | 只用宽松许可；不依赖任何界面库（`deny-core.toml` 检查） |
 | `crates/spektrum-desktop` | 已有 | 桌面程序 `spektrum`：界面、预览通道、基准测试 | 工作区许可规则（`deny.toml`，含 3 个已接受的 MPL-2.0 例外） |
-| `crates/spektrum-raw` | 规划中（M3） | 桌面专用的 RAW 解码：包装 rawler，解码 DNG（M3）和主流拜耳机型（M5）；rawler 不执行的 DNG OpcodeList（GainMap、WarpRectilinear 等）在这里按 DNG 规范 1.7 第 7 章自己写。交给引擎相机原生的线性 RGB（未白平衡）和 DNG 的色彩标签原样（D-24） | 只给桌面用；rawler（LGPL-2.1）2026-11-22 项目所有者同意（D-20），记在 AGENTS.md 底线 3 和 `deny.toml` |
+| `crates/spektrum-raw` | 已有（M3，DNG） | 桌面专用的 RAW 解码：包装 rawler，解码 DNG（M3）和主流拜耳机型（M5）；rawler 不执行的 DNG OpcodeList（GainMap、WarpRectilinear 等）在这里按 DNG 规范 1.7 第 7 章自己写，它解不对的无损 JPEG（带重启标记的）照 ITU-T T.81 自己解。交给引擎相机原生的线性 RGB（未白平衡）和 DNG 的色彩标签原样（D-24）。做法见第 4 节“照片导入” | 只给桌面用；rawler（LGPL-2.1）2026-11-22 项目所有者同意（D-20），记在 AGENTS.md 底线 3 和 `deny.toml` |
 | 胶片数据的数字化工具 | 规划中（M3），放在哪到时候定 | 从厂商手册 PDF 的矢量图形里读出曲线坐标；开发工具，不进发行版 | 工作区许可规则 |
 | iOS 外壳 | 规划中 | 另一个私有仓库，不进本仓库 | — |
 
@@ -34,7 +34,7 @@ flowchart TB
 ### 对外接口
 
 - 外壳创建 `wgpu::Device`，交给引擎使用；引擎和外壳的读回或上屏在同一个设备上。
-- 输入（已定，M2）：外壳只负责解码，交给引擎像素值和色彩空间说明。像素值保留原有精度（IN-02），16 位整数用 `rgba16uint` 纹理。色彩空间说明（`input_transform::SourceColorSpace`：三条传递曲线加原色矩阵）有 ICC 配置时由引擎解析：外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，自己不读 ICC（D-14）；没有 ICC 时由色度坐标构造（16 位 TIFF 没有 ICC 时按 sRGB，见第 4 节“照片导入”，D-17）。线性化、缩小到渲染尺寸、转到工作空间是引擎的“输入转换”环节（`spektrum_core::input_transform`，规格 `docs/specs/input-transform.md`），走验证闭环；除了 RAW 解码，外壳不做颜色运算。RAW 的解码（含去马赛克）留在外壳（D-03）：外壳交给引擎相机原生的线性 RGB（未白平衡）和 DNG 的色彩标签原样，引擎按 DNG 规范第 6 章算相机 → 工作空间的矩阵，高光裁剪和 BaselineExposure 也在引擎里（D-24，胶片模型规格第 3 节）；输入转换规格在 DNG 导入时升 v2。
+- 输入（已定，M2）：外壳只负责解码，交给引擎像素值和色彩空间说明。像素值保留原有精度（IN-02），16 位整数用 `rgba16uint` 纹理。色彩空间说明（`input_transform::SourceColorSpace`：三条传递曲线加原色矩阵）有 ICC 配置时由引擎解析：外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，自己不读 ICC（D-14）；没有 ICC 时由色度坐标构造（16 位 TIFF 没有 ICC 时按 sRGB，见第 4 节“照片导入”，D-17）。线性化、缩小到渲染尺寸、转到工作空间是引擎的“输入转换”环节（`spektrum_core::input_transform`，规格 `docs/specs/input-transform.md`），走验证闭环；除了 RAW 解码，外壳不做颜色运算。RAW 的解码（含去马赛克）留在外壳（D-03）：外壳交给引擎相机原生的线性 RGB（未白平衡）和 DNG 的色彩标签原样（`input_transform::CameraColor`），引擎按 DNG 规范第 6 章算相机 → 工作空间的矩阵（`SourceColorSpace::from_camera`），高光裁剪和 BaselineExposure 也在引擎里（D-24，胶片模型规格第 3 节；2026-11-23 输入转换规格升 v2，第 4.5 节）。
 - 工作空间（已定，D-13）：线性 Rec.2020 原色、D65 白点，1.0 是原图的白；值可以是负数或大于 1，各环节之间不裁剪。M3 胶片模型规格第一轮复核过，不改（2026-11-22，规格第 5 节）。
 - 输出：一张 wgpu 纹理，内容是工作空间里的线性 RGB。
 - 显示编码（`spektrum_core::display_encode::DisplayEncoder`）把工作空间的线性 RGB 转到显示色彩空间的原色（`DisplaySpace`：sRGB 或 Display P3，创建时选；Display P3 是 M3 加的），用 sRGB 的传递函数编码、加抖动、量化成 8 位，可以按 RGBA 或 BGRA 字节顺序输出。macOS 预览用 Display P3；M5 加按显示器 ICC 配置的输出（Windows、Linux 预览），见第 4 节。
@@ -202,7 +202,7 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - 读不了的文件不覆盖：格式比本程序新（`FileError::NewerFormat`）、内容坏了、没权限读，都提示原因，参数从默认值开始，这张照片这次的修改不保存，工具栏标出“参数不会保存”。
 - 刚打开、还没改过的照片不写文件；基准测试的合成照片没有附属文件。
 
-### 照片导入（16 位 TIFF 已实现，M2，代码在 `src/photo/`）
+### 照片导入（16 位 TIFF 已实现，M2；DNG 已实现，M3；代码在 `src/photo/` 和 `crates/spektrum-raw`）
 
 外壳只解码，交给引擎像素值和色彩空间说明（第 3 节）。规则 2026-11-22 定（D-17）：
 
@@ -211,6 +211,18 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - 嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`。引擎读不了的配置（例如只有查找表，输入转换规格第 1 节），照片打不开，不悄悄换成别的色彩空间。没有 ICC 时按 sRGB 处理，界面提示一句。
 - 宽或高超过设备的 `max_texture_dimension_2d`（M1 Pro 是 16384）时打不开，在解码像素之前就查。
 - 像素排成 RGBA（A 填 65535，引擎不读）上传成 `rgba16uint` 纹理，每次 `write_texture` 最多 32 MB，免得一次要一块和原图一样大的中转缓冲。
+
+DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DNG（只读文件头和 IFD 0 判断），交给 `spektrum-raw`：
+
+- rawler 只用来解析 TIFF 结构、解压原始图（不压缩、有损 JPEG、JPEG XL）和去马赛克（PPG）。它的线性化查表带随机抖动、遇到不支持的写法有时 `todo!()`，所以线性化表、黑电平、白电平（DNG 第 5 章）自己做，解压交给它之前去掉 LinearizationTable 标签，它的 panic 接住当成解码失败。
+- 无损 JPEG（压缩方式 7，相机和手机 DNG 最常用的）自己解（`spektrum-raw` 的 `ljpeg`，照 ITU-T T.81 附录 H）：rawler 0.8.0 的解码器不认重启标记（DRI、RSTm），三星 Galaxy S23 的 DNG 从第一个重启点起就解坏了。支持预测器 1–7、点变换、重启间隔（整行的倍数）、1–4 个分量，条带和瓦片（瓦片并行）；JPEG 帧的宽、高、分量数不必和块一致，样本按顺序铺进块里（DNG 规范第 21 页）；DNG 1.1 以前的 16 位差值写法照第 123 页。2026-11-23 用 4 张没有重启间隔的真 DNG（Ricoh GR III、Canon 5D Mark III 经 DNG Converter、Pixel 7 Pro、iPhone 12 Pro）对照 rawler，逐位相同（`real_files_match_rawler`，要手动指定样张目录）。
+- 顺序照 DNG 规范：文件里的原始值 → OpcodeList1 → 第 5 章（线性化表、BlackLevel 加 BlackLevelDeltaH/V、除以白电平减最大黑电平，裁到有效区）→ OpcodeList2 → 去马赛克 → OpcodeList3 → 默认裁切 → 方向 → 量化成 16 位（0 是黑电平、65535 是白电平；黑电平以下的值留到这一步才裁成 0）。
+- OpcodeList（第 7 章）全部 14 种操作都做了：WarpRectilinear、WarpRectilinear2、WarpFisheye（三次卷积重采样）、FixVignetteRadial、FixBadPixelsConstant/List、TrimBounds、MapTable、MapPolynomial、GainMap、DeltaPerRow/Column、ScalePerRow/Column；规范没写的细节（增益图的像素中心、空区域等于整幅图、第 1 阶段的单位）照 Adobe DNG SDK 1.4。不认识的、版本比 1.7.1 新的操作：可选的跳过并写日志，必需的打不开并说明。“可选的 WarpRectilinear2 后面紧跟的 WarpRectilinear / WarpFisheye 跳过”的规则照做。
+- 主图取 NewSubFileType 为 0 的 CFA 或 LinearRaw 图（IFD 0、SubIFD、IFD 链里找），DNG 1.6 起的增强图、深度图、语义蒙版不会被选中。
+- 这一版只收：颜色通道 3 个（2×2 的 RGB 拜耳阵列、方格排列，或 LinearRaw）、整数采样、位深不超过 16、方形像素。浮点 DNG、四色 CFA、单色、非方形像素（DefaultScale 不是 1）、分平面存放、分块或交错存放（SubTileBlockSize、RowInterleaveFactor、ColumnInterleaveFactor 不是默认值；只有非无损 JPEG 的 2×2 交错交给 rawler 还原）的打不开，提示具体原因；OpcodeList1 里的 TrimBounds 也不支持（会让第 5 章的有效区对不上）。非方形像素先不支持，项目所有者 2026-11-23 同意。
+- DNG 的色彩标签原样放进 `CameraColor` 交给引擎（胶片模型规格第 3.1 节的表）。AsShotNeutral 和 AsShotWhiteXY 都没有时，白点按 D65，工具栏提示一句（D-24 的补充）。
+- 宽或高超过 GPU 纹理上限时打不开，按默认裁切和方向算出的输出尺寸在解压之前查。
+- 内存：解码途中整幅图存 f32，每一步的结果替换上一步的；线性化和畸变校正时同时有两份，4800 万像素的 LinearRaw 峰值约 1.2 GB，打开以后释放。
 
 ### 显示色彩管理（COL-01；macOS 已实现，M3）
 
@@ -224,7 +236,7 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 
 ### 其余规划中的部分
 
-- 照片导入的其余格式：DNG（M3）和主流拜耳机型（M5）经桌面专用的 crate `spektrum-raw` 调用 rawler（D-20），手机 DNG 的 OpcodeList 在那里自己写；JPEG、PNG 等 8 位图片（M5）。和 16 位 TIFF 一样只解码，把像素值和色彩说明交给引擎（第 3 节，D-14）；RAW 交相机原生的线性 RGB 和 DNG 的色彩标签，照胶片模型规格第 3 节（D-24）。富士 X-Trans 不在 1.0。
+- 照片导入的其余格式：主流拜耳机型（M5）经 `spektrum-raw` 调用 rawler（D-20），DNG 已在 M3 做好（上面“照片导入”）；JPEG、PNG 等 8 位图片（M5）。和 16 位 TIFF 一样只解码，把像素值和色彩说明交给引擎（第 3 节，D-14）；RAW 交相机原生的线性 RGB 和 DNG 的色彩标签，照胶片模型规格第 3 节（D-24）。富士 X-Trans 不在 1.0。
 - 导出（M5）：调用引擎的导出编码，写 JPEG 或 16 位 TIFF，嵌入 ICC 配置文件，保留 EXIF（OUT-01）。
 - 联网：只有 Velopack 的检查更新，可以关掉；不接任何统计或崩溃上报服务（PRV-01）。
 - 基准测试：`--features bench`，见 AGENTS.md。
@@ -259,5 +271,6 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - 引擎的编辑状态用 serde 1.0.229 和 toml 1.2.2（都是 MIT OR Apache-2.0，2026-11-22 加入；版本和依赖树里已有的相同，没有新增下载）。
 - 桌面的 16 位 TIFF 导入用 tiff 0.11.3（MIT，原来只是引擎的测试依赖），开 deflate 和 lzw 两种解压（flate2、weezl，都是 MIT OR Apache-2.0）。2026-11-22 加入，都是依赖树里已有的版本。
 - 桌面的界面文字用 rust-i18n 4.2.4（MIT）和 sys-locale 0.3.2（MIT OR Apache-2.0）。2026-11-22 加入，都是依赖树里已有的版本（gpui-component、gpui-base 已经在用）。
-- 已经计划要加的依赖：RAW 解码用 rawler 0.8.0（LGPL-2.1，2026-11-22 项目所有者同意，D-20），M3 做 DNG 导入时加进 `spektrum-raw`，不开可选功能 `rawdb`、`clap`；它在默认功能下的依赖都是宽松许可。加依赖时照 AGENTS.md 查许可证。
+- RAW 解码用 rawler 0.8.0（LGPL-2.1，2026-11-22 项目所有者同意，D-20），2026-11-23 做 DNG 导入时加进 `spektrum-raw`，不开可选功能 `rawdb`、`clap`。Cargo.lock 新增 25 个包（rawler 自己、jxl-oxide 一族、libflate、brotli-decompressor、md5、num_enum 等），都是宽松许可（MIT、Apache-2.0、BSD、Zlib），两条 `cargo deny` 检查通过；没有改动已有包的版本。`spektrum-raw` 另用 rayon 1.12.0（MIT OR Apache-2.0，依赖树里已有）。发行包附上 rawler 的许可证文本（M6 打包时做）。
+- 引擎的 `cie` 模块放 CIE 1931 2° 色匹配函数（360–830 nm，每 1 nm），照 D-25 署名使用，不是依赖。
 - 升级规则见 AGENTS.md 的“依赖和工具链”。

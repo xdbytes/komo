@@ -77,6 +77,9 @@ pub enum Curve {
     Parametric(Parametric),
     /// 查表曲线（ICC `curv`，n ≥ 2）：等距的 16 位值，中间线性插值。
     Table(Vec<u16>),
+    /// 恒等，大于 w 的裁到 w：min(X, w)，0 < w ≤ 1。RAW 的高光按相机白裁剪（规格 3.1、4.5.8，
+    /// D-24），只由 [`SourceColorSpace::from_camera`] 构造。
+    ClipAt(f64),
 }
 
 /// 原图的色彩空间说明（规格第 2 节）。构造时检查过，一定合法。
@@ -158,8 +161,8 @@ impl SourceColorSpace {
     }
 }
 
-/// 规格第 2 节对一条曲线的检查：参数是有限数、类型 1 和 2 的 a ≠ 0、查表至少 2 项，
-/// 每个码值都得到有限数，乘方的底数不为负。
+/// 规格第 2 节对一条曲线的检查：参数是有限数、类型 1 和 2 的 a ≠ 0、查表至少 2 项、
+/// 裁剪曲线的白在 (0, 1] 里，每个码值都得到有限数，乘方的底数不为负。
 fn check_curve(channel: usize, curve: &Curve) -> Result<(), ColorSpaceError> {
     match curve {
         Curve::Identity => {}
@@ -182,6 +185,14 @@ fn check_curve(channel: usize, curve: &Curve) -> Result<(), ColorSpaceError> {
                 return Err(ColorSpaceError::TableTooShort {
                     channel,
                     len: values.len(),
+                });
+            }
+        }
+        Curve::ClipAt(white) => {
+            if !(white.is_finite() && *white > 0.0 && *white <= 1.0) {
+                return Err(ColorSpaceError::ClipOutOfRange {
+                    channel,
+                    white: *white,
                 });
             }
         }
@@ -210,6 +221,8 @@ pub enum ColorSpaceError {
     TableTooShort { channel: usize, len: usize },
     /// 这个码值算出来无定义：乘方的底数为负，或者结果不是有限数。
     Undefined { channel: usize, code: u16 },
+    /// 裁剪曲线的白不在 (0, 1] 里。
+    ClipOutOfRange { channel: usize, white: f64 },
 }
 
 impl fmt::Display for ColorSpaceError {
@@ -236,6 +249,11 @@ impl fmt::Display for ColorSpaceError {
             Self::Undefined { channel, code } => write!(
                 f,
                 "{} 通道的曲线在码值 {code} 处无定义（乘方的底数为负，或结果不是有限数）",
+                CHANNEL_NAMES[channel]
+            ),
+            Self::ClipOutOfRange { channel, white } => write!(
+                f,
+                "{} 通道的裁剪曲线的白是 {white}，要在 (0, 1] 里",
                 CHANNEL_NAMES[channel]
             ),
         }

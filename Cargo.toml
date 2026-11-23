@@ -1,6 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/spektrum-core", "crates/spektrum-desktop"]
+members = [
+    "crates/spektrum-core",
+    "crates/spektrum-raw",
+    "crates/spektrum-desktop",
+]
 # vendor/ 里是 GPUI 系依赖的原样源码，不是工作区成员。
 exclude = ["vendor"]
 
@@ -13,6 +17,7 @@ publish = false
 
 [workspace.dependencies]
 spektrum-core = { path = "crates/spektrum-core" }
+spektrum-raw = { path = "crates/spektrum-raw" }
 
 # 界面栈：GPUI + gpui-kit（Longbridge 发行版）。
 # gpui-kit、gpui-pre 在 crates.io 上只有一个所有者，所以用 `=` 锁死；
@@ -39,6 +44,13 @@ tiff = { version = "0.11.3", default-features = false, features = ["deflate"] }
 # 读系统语言。都是依赖树里已有的版本（gpui-component、gpui-base 已经在用），不额外下载。
 rust-i18n = "4.2.4"
 sys-locale = "0.3.2"
+
+# RAW 解码（IN-01）：rawler 是 LGPL-2.1，2026-11-22 项目所有者同意，只给桌面专用的 spektrum-raw 用
+# （D-20，AGENTS.md 底线 3 的例外，deny.toml 里记着）。它没有默认功能；可选功能 rawdb（网络库）、
+# clap 不开。它在默认功能下的依赖都是宽松许可。
+rawler = "0.8.0"
+# MIT OR Apache-2.0。依赖树里已有的版本（rawler、gpui 都用），不额外下载。
+rayon = "1.12.0"
 
 anyhow = "1.0.104"
 async-channel = "2.5.0"

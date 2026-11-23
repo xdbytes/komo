@@ -94,6 +94,7 @@ pub fn transfer(curve: &Curve, x: f64) -> Option<f64> {
         Curve::Gamma(gamma) => Some(x.powf(*gamma)),
         Curve::Parametric(parametric) => parametric_value(parametric, x),
         Curve::Table(values) => Some(table_value(values, x)),
+        Curve::ClipAt(white) => Some(x.min(*white)),
     }
 }
 

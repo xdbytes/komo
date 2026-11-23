@@ -1,0 +1,21 @@
+[package]
+name = "spektrum-raw"
+description = "Spektrum 桌面版的 RAW 解码：包装 rawler，DNG 的 OpcodeList 自己实现。只给桌面版用。"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# 只给桌面版用，不进 spektrum-core（D-20）：rawler 是 LGPL-2.1，是 AGENTS.md 底线 3 记下的例外，
+# 只能由这个 crate 依赖。iOS 版用系统的 Core Image 解码 RAW。
+[dependencies]
+spektrum-core.workspace = true
+# LGPL-2.1（2026-11-22 项目所有者同意，D-20）。不开可选功能 rawdb（会拉进网络库）、clap。
+rawler.workspace = true
+# MIT OR Apache-2.0。OpcodeList 和输出按行并行；rawler 已经依赖同一个版本。
+rayon.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

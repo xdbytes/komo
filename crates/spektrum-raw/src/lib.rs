@@ -1,0 +1,367 @@
+//! Spektrum 桌面版的 RAW 解码（IN-01）。只给桌面版用：依赖 rawler（LGPL-2.1，D-20），不进引擎。
+//!
+//! 外壳只解码（胶片模型规格第 3.1 节，D-24）：
+//!
+//! 1. 用 rawler 解析 TIFF 结构；解压原始图：无损 JPEG（压缩方式 7）自己解（`ljpeg`，rawler 不认
+//!    重启标记），别的压缩方式交给 rawler（不让它做线性化：它的查表带随机抖动）。
+//! 2. OpcodeList1（DNG 规范 1.7.1 第 7 章，`opcode`）。
+//! 3. 第 5 章：线性化表、黑电平、白电平，裁到有效区（`linearize`）。
+//! 4. OpcodeList2。
+//! 5. 拜耳阵列去马赛克，用 rawler 的 PPG（`demosaic`）；LinearRaw 不用。
+//! 6. OpcodeList3。
+//! 7. 默认裁切、方向（`output`），量化成 16 位：0 是黑电平、65535 是白电平，相机原生的 RGB，
+//!    没有白平衡。
+//!
+//! 颜色运算一概不做：DNG 的色彩标签原样放进 [`CameraColor`]，由引擎按 DNG 第 6 章换算
+//! （`SourceColorSpace::from_camera`）。
+//!
+//! 这一版只收：DNG；颜色通道 3 个（2×2 拜耳阵列或 LinearRaw）；整数采样、位深不超过 16；方形像素。
+//! 浮点 DNG、四色 CFA、单色 DNG 打不开，说明原因。
+
+mod demosaic;
+mod linearize;
+mod ljpeg;
+pub mod opcode;
+mod output;
+mod planes;
+mod tags;
+
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::panic::{self, AssertUnwindSafe};
+use std::path::Path;
+
+use rawler::decoders::plain_image_from_ifd;
+use rawler::formats::tiff::{GenericTiffReader, IFD, reader::TiffReader};
+use rawler::rawimage::RawImageData;
+use rawler::rawsource::RawSource;
+use spektrum_core::input_transform::CameraColor;
+
+use opcode::{Skipped, Stage};
+use planes::Planes;
+use tags::{Layout, Mosaic};
+
+/// 解码好的 DNG：交给引擎的像素和相机色彩标签。
+pub struct RawPhoto {
+    pub width: u32,
+    pub height: u32,
+    /// R、G、B、A 交错的 16 位码值（本机字节序），每像素 8 字节，行优先，没有行间填充。
+    /// 相机原生的线性 RGB，没有白平衡；0 是黑电平，65535 是白电平。A 是 65535，引擎不读。
+    pub pixels: Vec<u8>,
+    /// DNG 的相机色彩标签，原样。
+    pub camera: CameraColor,
+    /// 跳过没执行的可选操作。
+    pub skipped: Vec<Skipped>,
+    /// 相机的厂商和型号，日志用。
+    pub camera_name: String,
+}
+
+/// 文件是不是 DNG：TIFF 文件头、IFD 0 里有 DNGVersion 标签。只读文件头和 IFD 0，不读整个文件。
+pub fn is_dng_file(path: &Path) -> io::Result<bool> {
+    let mut file = File::open(path)?;
+    Ok(sniff_dng(&mut file).unwrap_or(false))
+}
+
+fn sniff_dng<R: Read + Seek>(reader: &mut R) -> io::Result<bool> {
+    let mut header = [0u8; 8];
+    reader.read_exact(&mut header)?;
+    let big = match &header[..4] {
+        [b'I', b'I', 42, 0] => false,
+        [b'M', b'M', 0, 42] => true,
+        _ => return Ok(false),
+    };
+    let u16_of = |b: [u8; 2]| {
+        if big {
+            u16::from_be_bytes(b)
+        } else {
+            u16::from_le_bytes(b)
+        }
+    };
+    let u32_of = |b: [u8; 4]| {
+        if big {
+            u32::from_be_bytes(b)
+        } else {
+            u32::from_le_bytes(b)
+        }
+    };
+    let offset = u32_of(header[4..8].try_into().expect("4 字节"));
+    reader.seek(SeekFrom::Start(u64::from(offset)))?;
+    let mut count = [0u8; 2];
+    reader.read_exact(&mut count)?;
+    let count = usize::from(u16_of(count));
+    let mut entries = vec![0u8; count * 12];
+    reader.read_exact(&mut entries)?;
+    Ok(entries
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .any(|entry| u16_of([entry[0], entry[1]]) == tags::DNG_VERSION))
+}
+
+/// 打开一个 DNG 文件。`max_dimension` 是 GPU 纹理宽高的上限，输出超过就打不开（在解压之前查）。
+pub fn decode_file(path: &Path, max_dimension: u32) -> Result<RawPhoto, RawError> {
+    let source = RawSource::new(path).map_err(RawError::Io)?;
+    decode(&source, max_dimension)
+}
+
+/// 解码内存里的 DNG（[`decode_file`] 的主体，测试也用）。
+pub fn decode(source: &RawSource, max_dimension: u32) -> Result<RawPhoto, RawError> {
+    let tiff = GenericTiffReader::new(&mut source.reader(), 0, 0, None, &[])
+        .map_err(|error| RawError::Malformed(error.to_string()))?;
+    let root = tiff.root_ifd();
+    if !root.entries.contains_key(&tags::DNG_VERSION) {
+        return Err(RawError::NotDng);
+    }
+    let raw_ifd = find_raw_ifd(root).ok_or_else(|| {
+        RawError::Malformed("找不到主图（NewSubFileType 0 的 CFA 或 LinearRaw 图）".into())
+    })?;
+    let layout = Layout::read(raw_ifd)?;
+    let camera = tags::camera_color(root)?;
+
+    // 输出尺寸（默认裁切、方向）在解压之前查。
+    let orientation = Orientation::from_code(tags::uint(root, tags::ORIENTATION).unwrap_or(1));
+    let [_, _, crop_width, crop_height] = layout.default_crop();
+    let (out_width, out_height) = orientation.output_size(crop_width, crop_height);
+    if out_width > max_dimension as usize || out_height > max_dimension as usize {
+        return Err(RawError::TooLarge {
+            width: out_width as u32,
+            height: out_height as u32,
+            max: max_dimension,
+        });
+    }
+
+    // 每一步的结果替换上一步的，旧的马上释放：4800 万像素的三平面 f32 图一份约 580 MB。
+    let mut skipped = Vec::new();
+    let mut trim = [0usize; 2];
+    let linear = {
+        let mut stage1 = decompress(raw_ifd, source, &layout, tags::old_16bit_ljpeg(root))?;
+        if let Some(list) = &layout.opcode_lists[0] {
+            opcode::apply_list(&mut stage1, list, Stage::One, &mut trim, &mut skipped)?;
+            if trim != [0, 0] || stage1.width != layout.width || stage1.height != layout.height {
+                // OpcodeList1 里的 TrimBounds 会让第 5 章的有效区、黑电平图案的原点都对不上。
+                return Err(RawError::Unsupported(Unsupported::RequiredOpcode {
+                    list: 1,
+                    id: opcode::id::TRIM_BOUNDS,
+                }));
+            }
+        }
+        linearize::linearize(&stage1, &layout)?
+    };
+    let mut stage2 = linear;
+    if let Some(list) = &layout.opcode_lists[1] {
+        opcode::apply_list(&mut stage2, list, Stage::Two, &mut trim, &mut skipped)?;
+    }
+    let mut image = match layout.mosaic {
+        Mosaic::Bayer(pattern) => demosaic::demosaic(stage2, pattern, trim)?,
+        Mosaic::Linear => stage2,
+    };
+    if let Some(list) = &layout.opcode_lists[2] {
+        opcode::apply_list(&mut image, list, Stage::Three, &mut trim, &mut skipped)?;
+    }
+    let pixels_out = output::finish(&image, layout.default_crop(), trim, orientation);
+    for note in &skipped {
+        log::info!("DNG：{note}");
+    }
+    Ok(RawPhoto {
+        width: pixels_out.width as u32,
+        height: pixels_out.height as u32,
+        pixels: pixels_out.bytes,
+        camera,
+        skipped,
+        camera_name: tags::camera_name(root),
+    })
+}
+
+/// 主图：NewSubFileType 是 0（没有这个标签也算 0），PhotometricInterpretation 是 CFA 或
+/// LinearRaw。按 IFD 0、它的 SubIFD、IFD 链的顺序找。DNG 1.6 起的增强图、深度图、语义蒙版
+/// 的 NewSubFileType 都不是 0，不会被选中。
+fn find_raw_ifd(root: &IFD) -> Option<&IFD> {
+    fn is_main(ifd: &IFD) -> bool {
+        tags::uint(ifd, tags::NEW_SUBFILE_TYPE).unwrap_or(0) == 0
+            && matches!(
+                tags::uint(ifd, tags::PHOTOMETRIC).map(|p| p as u32),
+                Some(tags::PHOTOMETRIC_CFA | tags::PHOTOMETRIC_LINEAR_RAW)
+            )
+    }
+    fn search(ifd: &IFD) -> Option<&IFD> {
+        if is_main(ifd) {
+            return Some(ifd);
+        }
+        ifd.sub
+            .get(&tags::SUB_IFDS)
+            .into_iter()
+            .flatten()
+            .find_map(search)
+    }
+    search(root).or_else(|| root.chain.iter().find_map(search))
+}
+
+/// 解压原始图。无损 JPEG 自己解（`old_16bit`：DNG 1.1 以前的 16 位差值写法）；别的交给 rawler，
+/// 不让它做线性化（去掉 LinearizationTable 标签再交给它）。rawler 遇到不支持的写法有时会 panic
+/// （`todo!()`），这里接住，当成解码失败。
+fn decompress(
+    ifd: &IFD,
+    source: &RawSource,
+    layout: &Layout,
+    old_16bit: bool,
+) -> Result<Planes, RawError> {
+    let data = if layout.compression == tags::COMPRESSION_JPEG {
+        ljpeg::decode_ifd(ifd, source, layout, old_16bit)?
+    } else {
+        decompress_rawler(ifd, source)?
+    };
+    let expected = layout.width * layout.height * layout.samples;
+    if data.len() != expected {
+        return Err(RawError::Malformed(format!(
+            "解压出 {} 个采样，应有 {expected} 个",
+            data.len()
+        )));
+    }
+    Ok(Planes {
+        width: layout.width,
+        height: layout.height,
+        planes: layout.samples,
+        data: data.into_iter().map(f32::from).collect(),
+    })
+}
+
+fn decompress_rawler(ifd: &IFD, source: &RawSource) -> Result<Vec<u16>, RawError> {
+    let mut ifd = ifd.clone();
+    ifd.entries.remove(&tags::LINEARIZATION_TABLE);
+    let decoded = panic::catch_unwind(AssertUnwindSafe(|| plain_image_from_ifd(&ifd, source)))
+        .map_err(|payload| {
+            let text = payload
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_default();
+            RawError::Malformed(format!("rawler 解码时出错：{text}"))
+        })?
+        .map_err(|error| RawError::Malformed(error.to_string()))?;
+    match decoded {
+        RawImageData::Integer(data) => Ok(data),
+        RawImageData::Float(_) => Err(RawError::Unsupported(Unsupported::FloatingPoint)),
+    }
+}
+
+/// TIFF 的 Orientation（1–8），描述存储的第 0 行、第 0 列在画面上的位置。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Orientation(u8);
+
+impl Orientation {
+    fn from_code(code: u64) -> Self {
+        // 不认识的值按 1（正常）处理，和多数软件一样。
+        Self(if (1..=8).contains(&code) {
+            code as u8
+        } else {
+            1
+        })
+    }
+
+    /// 5–8 要转 90°，宽高互换。
+    pub fn transposes(self) -> bool {
+        self.0 >= 5
+    }
+
+    fn output_size(self, width: usize, height: usize) -> (usize, usize) {
+        if self.transposes() {
+            (height, width)
+        } else {
+            (width, height)
+        }
+    }
+
+    /// 输出 (x, y) 对应存储的哪个像素（宽高是存储的）。
+    pub fn source(self, x: usize, y: usize, width: usize, height: usize) -> (usize, usize) {
+        let (w, h) = (width - 1, height - 1);
+        match self.0 {
+            2 => (w - x, y),
+            3 => (w - x, h - y),
+            4 => (x, h - y),
+            5 => (y, x),
+            6 => (y, h - x),
+            7 => (w - y, h - x),
+            8 => (w - y, x),
+            _ => (x, y),
+        }
+    }
+}
+
+/// DNG 打不开的原因。
+#[derive(Debug)]
+pub enum RawError {
+    /// 读文件出错。
+    Io(io::Error),
+    /// 是 TIFF，但不是 DNG（没有 DNGVersion）。
+    NotDng,
+    /// 文件损坏或写法不对，带说明。
+    Malformed(String),
+    /// 这一版不支持的写法。
+    Unsupported(Unsupported),
+    /// 输出的宽或高超过 GPU 纹理上限。
+    TooLarge { width: u32, height: u32, max: u32 },
+}
+
+/// 不支持的写法。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unsupported {
+    /// 浮点 DNG（M3 先不支持，胶片模型规格第 3.1 节）。
+    FloatingPoint,
+    /// 颜色通道不是 3 个（四色 CFA、单色）。
+    ColorChannels(u32),
+    /// CFA 图案不是 2×2 的 RGB 拜耳阵列。
+    CfaPattern(String),
+    /// CFALayout 不是 1（方格排列）。
+    CfaLayout(u32),
+    /// PhotometricInterpretation 不是 CFA 或 LinearRaw。
+    Photometric(u32),
+    /// 位深超过 16。
+    BitDepth(u32),
+    /// 分平面存放（PlanarConfiguration = 2）。
+    Planar,
+    /// 非方形像素（DefaultScale 不是 1）。
+    NonSquarePixels,
+    /// 必需的（不是可选的）OpcodeList 操作本程序做不了。
+    RequiredOpcode { list: u8, id: u32 },
+    /// 分块或交错存放（SubTileBlockSize、RowInterleaveFactor、ColumnInterleaveFactor）。
+    Interleaved,
+}
+
+impl fmt::Display for RawError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => write!(f, "读文件出错：{error}"),
+            Self::NotDng => write!(f, "不是 DNG 文件"),
+            Self::Malformed(detail) => write!(f, "DNG 文件损坏或写法不对：{detail}"),
+            Self::Unsupported(what) => write!(f, "{what}"),
+            Self::TooLarge { width, height, max } => {
+                write!(f, "照片 {width}×{height} 超过 GPU 的上限 {max}")
+            }
+        }
+    }
+}
+
+impl fmt::Display for Unsupported {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FloatingPoint => write!(f, "浮点 DNG 还不支持"),
+            Self::ColorChannels(n) => write!(f, "只支持 3 个颜色通道的 DNG，这张有 {n} 个"),
+            Self::CfaPattern(pattern) => write!(f, "只支持 2×2 的 RGB 拜耳阵列，这张是 {pattern}"),
+            Self::CfaLayout(layout) => write!(f, "CFALayout {layout} 还不支持"),
+            Self::Photometric(value) => write!(f, "PhotometricInterpretation {value} 还不支持"),
+            Self::BitDepth(bits) => write!(f, "{bits} 位的原始数据还不支持"),
+            Self::Planar => write!(f, "分平面存放的 DNG 还不支持"),
+            Self::NonSquarePixels => write!(f, "非方形像素（DefaultScale 不是 1）的 DNG 还不支持"),
+            Self::RequiredOpcode { list, id } => {
+                write!(f, "OpcodeList{list} 里有必需的操作 {id}，本程序还做不了")
+            }
+            Self::Interleaved => write!(f, "分块或交错存放的原始图还不支持"),
+        }
+    }
+}
+
+impl std::error::Error for RawError {}

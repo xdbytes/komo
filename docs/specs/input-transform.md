@@ -1,11 +1,12 @@
-# 输入转换（规格 v1）
+# 输入转换（规格 v2）
 
 把外壳交来的 16 位整数像素值线性化，缩小到渲染尺寸，转到引擎的工作空间：查表线性化 → 面积平均 → 矩阵。
 
 - 用途：流水线的第一个环节，后面接曝光（M2 占位）和以后的胶片环节。
 - 不涉及胶片模型。照显示编码的结构写（见 `docs/specs/display-encode.md`）。
-- 代码：`crates/spektrum-core/src/input_transform/`。参考实现 `reference.rs`，GPU 版本 `input_transform.wgsl` + `gpu.rs`，色彩空间说明 `color_space.rs`，ICC 配置的解析 `icc.rs`，测试 `tests.rs`。函数名和本规格的小节一一对应。
-- 工作空间（线性 Rec.2020、D65）、本环节输出 f32、ICC 配置由引擎解析，这三件事 2026-11-22 由项目所有者定，理由见[决定记录](../decisions.md) D-13、D-14 和本文第 2、4 节。
+- 代码：`crates/spektrum-core/src/input_transform/`。参考实现 `reference.rs`，GPU 版本 `input_transform.wgsl` + `gpu.rs`，色彩空间说明 `color_space.rs`，ICC 配置的解析 `icc.rs`，DNG 相机色彩的换算 `camera.rs`（测试在 `camera/tests.rs`），测试 `tests.rs`。函数名和本规格的小节一一对应。
+- 工作空间（线性 Rec.2020、D65）、本环节输出 f32、ICC 配置由引擎解析，这三件事 2026-11-22 由项目所有者定，理由见[决定记录](../decisions.md) D-13、D-14 和本文第 2、4 节。RAW 的相机色彩由引擎按 DNG 规范第 6 章换算（D-24，胶片模型规格第 3 节），2026-11-23 随 DNG 导入写进本规格。
+- 版本：v1（2026-11-22）16 位 TIFF；v2（2026-11-23）加“由相机色彩构造说明”（第 4.5 节）和“裁到相机白”的曲线（第 3.1 节），GPU 代码不变，原有的金样图逐位不变，新加两张合成相机的金样图。
 
 改动本规格里任何会影响输出的内容，都要同时改参考实现和 WGSL，规格版本号加一，并重新生成金样图（第 8 节）。
 
@@ -13,15 +14,16 @@
 
 本版做：
 
-- 16 位无符号整数 RGB（IN-02 的 16 位 TIFF）；
-- 色彩空间用“三条传递曲线 + 3×3 矩阵”描述，即 ICC 的矩阵/TRC 模型（ICC.1:2022 F.3）；
+- 16 位无符号整数 RGB（IN-02 的 16 位 TIFF；IN-01 的 DNG 由外壳解码成相机原生的线性 RGB，也是 16 位）；
+- 色彩空间用“三条传递曲线 + 3×3 矩阵”描述，即 ICC 的矩阵/TRC 模型（ICC.1:2022 F.3）；RAW 的相机色彩也构造成这种说明（第 4.5 节）；
 - 整幅图缩小到渲染尺寸（面积平均），1:1 时原样通过；
 - 输出工作空间里的线性 RGB，超出色域的值不裁剪、不做色域映射。
 
 本版不做：
 
 - 8 位输入（IN-03，M5）：下一版加 256 项的表，其余不变；
-- 浮点输入和 RAW：RAW 的相机色彩照胶片模型规格第 3 节（D-24），M3 做 DNG 导入时升 v2（GPU 代码不变，加由相机色彩构造的色彩说明）；浮点输入（iOS 的 Core Image）到 iOS 版开工时再升版；
+- 浮点输入（iOS 的 Core Image，D-24）：到 iOS 版开工时再升版；
+- DNG 的 ProfileHueSatMap、ProfileLookTable、ProfileToneCurve 等观感标签（胶片模型规格第 3.1 节，D-24）；颜色通道不是 3 个的相机；
 - 灰度、CMYK、Lab 图片；只有查找表（AToB 标签）没有矩阵/TRC 标签的 ICC 配置。两样都有的，本版只用矩阵/TRC、不看 AToB 表（AToB 表这时怎么用见 ICC.1:2022 第 9.1 节表 25），结果可能和用了 AToB 表的软件略有不同；
 - ICC 的绝对色度意图（只做媒介相对色度，第 3.3 节）；
 - A 通道；
@@ -44,9 +46,10 @@
 
 - 有 ICC 配置时，外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，由引擎解析（第 5 节，D-14）。外壳不自己读 ICC。
 - 没有 ICC 配置时，用第 4.4 节由色度坐标构造；`SourceColorSpace::srgb()` 就是这样构造的 sRGB。16 位 TIFF 没有 ICC 配置时按 sRGB 处理，外壳在界面上提示（2026-11-22 定，D-17）。
+- RAW：外壳把 DNG 的相机色彩标签原样放进 `CameraColor` 交给 `SourceColorSpace::from_camera`，由引擎按 DNG 规范第 6 章构造（第 4.5 节，D-24）。像素是相机原生的线性 RGB，没有白平衡，0 是黑电平、65535 是白电平。
 - 构造时检查，不通过就报错、不渲染：
   - 原色矩阵 C 的元素都是有限数，行列式的绝对值不小于 10⁻⁶（常见配置在 0.16 到 0.44 之间）；
-  - 曲线参数都是有限数，参数曲线类型只能是 0–4，类型 1、2 的 a ≠ 0，查表曲线至少 2 项；
+  - 曲线参数都是有限数，参数曲线类型只能是 0–4，类型 1、2 的 a ≠ 0，查表曲线至少 2 项，裁剪曲线的白 w 在 (0, 1] 里；
   - 建表时（第 3.1 节）每个码值都得到有限数，乘方的底数不为负。最后一条对应 ICC.1:2022 第 10.18 节注 1 说的“结果无定义”的参数组合。
 - 色彩空间说明属于照片，不属于编辑状态。它在创建本环节时给出；换照片时调用 `set_color_space`，说明按值比较，没变就不重建表和矩阵。
 
@@ -82,6 +85,7 @@ ICC.1:2022 第 10.18 节规定参数曲线的值域是 [0, 1]，超出的裁剪�
 | `para` 类型 3 | X ≥ d 时 (aX + b)^g，否则 cX | 同上。sRGB 就是这种：g = 2.4，a = 1/1.055，b = 0.055/1.055，c = 1/12.92，d = 0.04045 |
 | `para` 类型 4 | X ≥ d 时 (aX + b)^g + e，否则 cX + f | 同上 |
 | 查表 | 见下 | `curv`，n ≥ 2（10.6） |
+| 裁到相机白 | min(X, w)，0 < w ≤ 1 | RAW 的高光裁剪（第 4.5.8 节，D-24），只由相机色彩构造 |
 
 参数在文件里的顺序是 g, a, b, c, d, e, f（表 68 从左到右）。ICC.1:2022 注明它的表 68 和 2010 版不同，以 2022 版为准。
 
@@ -206,6 +210,69 @@ C = CAT(W_src → D50) · RGB→XYZ(原色, W_src)，传递曲线另给。做 IC
 
 `SourceColorSpace::srgb()`：BT.709 原色 R (0.64, 0.33)、G (0.30, 0.60)、B (0.15, 0.06)，D65，三条曲线都是第 3.1 节的 sRGB 参数曲线（IEC 61966-2-1）。
 
+### 4.5 由相机色彩构造 `from_camera`（DNG 规范第 6 章）
+
+RAW 的相机 → 工作空间的矩阵和高光裁剪（胶片模型规格第 3 节，D-24）。外壳交来 DNG 的色彩标签原样（`CameraColor`），引擎在这里算出白点、相机白 w 和相机 → D50 连接空间的矩阵，组成一个普通的色彩空间说明（4.5.8），后面的线性化、缩小、转工作空间和 TIFF 走同一套代码。
+
+依据 DNG 规范 1.7.1.0（2023 年 9 月）第 6 章（第 100–103 页）；规范没写的细节照 Adobe DNG SDK 1.4（`dng_color_spec.cpp`、`dng_temperature.cpp`、`dng_camera_profile.cpp`，AOSP 的镜像），逐条标“照 SDK”。全部 f64，在 CPU 上构造时算一次，代码在 `camera.rs`，函数名和下面的小节对应。
+
+#### 4.5.1 相机色彩说明和检查
+
+| 内容 | DNG 标签 | 缺了怎么办 |
+|---|---|---|
+| 标定光源 1、2 | CalibrationIlluminant1/2；255（Other）时连同 IlluminantData1/2（xy 或光谱） | 色温未知（4.5.2） |
+| 色彩矩阵 1、2：XYZ → 参考相机 | ColorMatrix1/2 | 1 必须有，没有就报错 |
+| 前向矩阵 1、2：白平衡后的相机 → XYZ D50 | ForwardMatrix1/2 | 走色彩矩阵那条路（4.5.7） |
+| 相机校准 1、2 | CameraCalibration1/2，CameraCalibrationSignature，ProfileCalibrationSignature | 单位矩阵；两个签名不同时也用单位矩阵（两个都没有算相同，照 SDK） |
+| 模拟增益 | AnalogBalance | 单位矩阵 |
+| 拍摄时的白平衡 | AsShotNeutral、AsShotWhiteXY | 4.5.5 |
+| 基准曝光 | BaselineExposure、BaselineExposureOffset | 0 |
+
+第三组标定（DNG 1.6 起）不用（D-24 的补充）。检查（不通过就报错，照片打不开）：值都是有限数；ColorMatrix1 必须有；AnalogBalance、AsShotNeutral 都是正数；AsShotWhiteXY、IlluminantData 的 xy 是合法的色度坐标（x ≥ 0，y > 0，x + y ≤ 1），光谱至少 2 个采样、间隔为正；BaselineExposure + BaselineExposureOffset 在 ±20 档以内（只为挡掉坏文件）；要求逆的矩阵行列式的绝对值不小于 10⁻⁹。
+
+#### 4.5.2 标定光源的色温 `illuminant_temperature`
+
+- EXIF LightSource 代码 → 色温，照 SDK 的 `IlluminantToTemperature`：A、钨丝灯 2850 K；ISO 影棚钨丝灯 3200 K；D50 5000 K；D55、日光、晴天、闪光灯、B 光 5500 K；D65、C 光、阴天 6500 K；D75、阴影 7500 K；日光荧光灯 6400 K；昼白荧光灯 5050 K；冷白荧光灯、荧光灯 4150 K；白荧光灯 3525 K；暖白荧光灯 2925 K。其余代码（含 0“未知”、没有 IlluminantData 的 255）色温未知，记 0。
+- 255 加 IlluminantData 的 xy：色温由 xy 求（`xy_temperature`）。
+- 255 加 IlluminantData 的光谱：按 DNG 规范第 84 页用 CIE 1931 2° 观察者在 360–830 nm 积分出 xy（每 1 nm 求和，数表见 `spektrum_core::cie`，D-25；最小波长以下取第一个采样、最大波长以上取最后一个、中间线性插值），再求色温（`spectrum_xy`）。
+- `xy_temperature`：Robertson 法（[Rob68]，等温线表取 Wyszecki & Stiles《Color Science》第 2 版第 228 页，和 SDK 的表相同），算法照 SDK 的 `dng_temperature::Set_xy_coord`：(x, y) 换成 CIE 1960 的 (u, v)，从低倒色温往高找，测试点落到等温线下方时，在这条和上一条之间按到两条线的有向距离插值倒色温；比表里最高的倒色温还低的，取最后两条外推。
+
+#### 4.5.3 两组标定 `calibrations`
+
+- CM_k ← AB · CC_k · CM_k（k = 1、2），AB 是模拟增益的对角矩阵（DNG 规范第 101 页）。
+- 前向矩阵按行缩放，使 (1, 1, 1) 正好映射到 D50（`normalize_forward_matrix`，照 SDK 的 `NormalizeForwardMatrix`；规范第 103 页要求前向矩阵把单位向量映射到 D50）。
+- 只有一组可用、或者两组的色温有一个未知、或者两个色温相同：两组都用第 1 组，色温都记 5000 K（照 SDK），不插值。否则按色温从低到高排。
+
+#### 4.5.4 插值 `interpolate`
+
+第 1 组的权重按相关色温的倒数线性插值（规范第 100 页，DNG 1.2 起的要求）：T ≤ T₁ 时 g = 1，T ≥ T₂ 时 g = 0，否则 g = (1/T − 1/T₂) / (1/T₁ − 1/T₂)（`calibration_weight`）。色彩矩阵、前向矩阵、相机校准都按 g 线性插值；只有一组有前向矩阵时就用那一组的（照 SDK 的 `FindXYZtoCamera`）。
+
+#### 4.5.5 白点 `white_xy`
+
+- 有 AsShotNeutral（两个标签都有时也用它，照 SDK）：迭代（`neutral_to_xy`，规范第 102 页）：从 D50 开始，按当前的 xy 插值出 XYZ → 相机的矩阵，xy ← 色度(矩阵⁻¹ · 中性值)，直到 |Δx| + |Δy| < 10⁻⁷；30 次还不收敛时取最后两次的平均（照 SDK）。
+- 只有 AsShotWhiteXY：直接用。
+- 两个都没有：白点按 D65，外壳在界面上提示一句（项目所有者 2026-11-23 定，D-24 的补充；`CameraColor::white_balance_assumed`）。SDK 这时用 D55。
+
+求出的白点不是合法的色度坐标时报错。
+
+#### 4.5.6 相机白 `camera_white`
+
+w = CM(g) · XYZ(白点，Y = 1)（规范第 101 页），按最大分量归一成 1，各分量限制在 [0.001, 1]（照 SDK）。最大分量不是正数时报错。w 是白平衡后中性灰让最先饱和的通道正好饱和时，各相机通道的值（未白平衡的原始值）。
+
+#### 4.5.7 相机 → D50 `camera_to_pcs`
+
+- 有前向矩阵（规范第 103 页）：CameraToPCS = FM · diag(参考中性值)⁻¹ · (AB · CC)⁻¹，参考中性值 = (AB · CC)⁻¹ · w。
+- 没有（规范第 102 页）：PCStoCamera = CM(g) · CA，CA 是 D50 → 白点的线性 Bradford（`map_white`，照 SDK 的 `MapWhiteMatrix`：锥响应的负数当 0，每个通道的比例限制在 [0.1, 10]，正常的白点用不到，结果和 4.2 相同）；再照 SDK 整体除以 PCStoCamera · D50 的最大分量（D50 白让最先饱和的通道正好饱和，规范没写这一步，不除的话两条路的“1.0”不一样）；CameraToPCS = PCStoCamera⁻¹。
+
+两条路都把相机白 w 映射到 D50。D50 取 ICC 连接空间的值 (0.9642, 1, 0.8249)（4.3），接着乘的 M_ws⁻¹ 正好把它变成工作空间的 (1, 1, 1)；SDK 用 xy (0.3457, 0.3585)，差 2 × 10⁻⁴，看不出来。
+
+#### 4.5.8 组成说明 `from_solution`
+
+- 原色矩阵 C = 2^(BaselineExposure + BaselineExposureOffset) · CameraToPCS；第 3.3 节的 M = M_ws⁻¹ · C。
+- 三条曲线：通道 k 是“裁到相机白”min(X, w_k)（第 3.1 节的表）。线性化表在缩小之前逐像素裁，就是胶片模型规格第 3.3 节的高光裁剪：白平衡之后各通道都不超过“白”，过曝的地方是中性的白。
+
+于是相机白（中性灰让最先饱和的通道正好饱和）在工作空间里是 2^(BaselineExposure + BaselineExposureOffset) · (1, 1, 1)，这也是 RAW 能到的最大值。
+
 ## 5. ICC 配置的解析 `from_icc`
 
 只读第 2 节用到的几样东西，其余标签一概不看。ICC 文件里的数一律是大端（ICC.1:2022 第 7.1 节）。
@@ -221,6 +288,8 @@ C = CAT(W_src → D50) · RGB→XYZ(原色, W_src)，传递曲线另给。做 IC
 ## 6. 参考实现
 
 `spektrum_core::input_transform::reference`，全部用 f64，函数名和本规格的小节名相同：`linearize`、`area_overlap`、`area_average`、`to_working_space`、`source_to_working`，矩阵部分是 `rgb_to_xyz`、`bradford`、`working_space_matrix`、`from_chromaticities`；另有 `trace_pixel` 返回一个输出像素在每一级的中间结果。面积平均的权重先用整数算，再做一次 f64 除法。
+
+第 4.5 节在 `spektrum_core::input_transform::camera`，同样全部 f64：`illuminant_temperature`、`xy_temperature`、`light_source_temperature`、`spectrum_xy`、`calibrations`、`normalize_forward_matrix`、`calibration_weight`、`interpolate`、`neutral_to_xy`、`white_xy`、`camera_white`、`map_white`、`camera_to_pcs`、`from_solution`，`solve` 串起全部步骤并返回中间结果。它只在构造说明时跑一次，GPU 没有它的副本。
 
 参考实现就是规格的可执行版本：只求清楚和精确，不求快。GPU 版本和规格不一致时，以参考实现为准判断对错，先确认参考实现符合本文档。
 
@@ -258,13 +327,24 @@ GPU 版本用 f32。下表就是测试里的阈值，改动要同时改 `tests.r
 - 第 3.2 节的四条性质；
 - sRGB → Rec.2020 走 D50 和直接算相差不超过 10⁻¹²；Rec.2020 的 RGB → XYZ 和第 4.1 节的六位数一致；
 - 白 (65535, 65535, 65535) 转出来各分量和 1 相差不超过 3 × 10⁻⁵；
-- 不合法的色彩空间说明被拒绝（矩阵奇异、参数非有限数、乘方底数为负、查表不足 2 项）。
+- 不合法的色彩空间说明被拒绝（矩阵奇异、参数非有限数、乘方底数为负、查表不足 2 项、裁剪曲线的白不在 (0, 1] 里）。
+
+**相机色彩**（第 4.5 节，`camera/tests.rs`，只跑 CPU）。没有 Adobe 的 `dng_validate` 可对照，查的是规范规定的性质，用一台数字编造、结构和常见 DNG 一样的合成相机（A 光和 D65 两组标定，各带前向矩阵）：
+
+- 色温：Robertson 法对 D65、D50、A 光的 xy 得到 6504、5003、2856 K（±5 K，CIE 015:2018 的值）；黑体光谱（普朗克定律，每 10 nm 一个采样）积分出 xy 再求色温，回到原温度（±0.2%）；光源代码的表。
+- 标定：顺序颠倒的两组排好以后结果相同；前向矩阵归一后 (1, 1, 1) → D50；只有一组、色温未知、色温相同时都不插值。
+- 白点：中性值正好是 D65 下的相机响应时迭代回到 D65；色温在两组之间时，迭代结果是不动点（插值出的矩阵把中性值映射回它自己，差 < 10⁻⁷）；两个标签都没有时按 D65 并告诉外壳要提示，只有 AsShotWhiteXY 时直接用。
+- 相机白：两条路（有、没有前向矩阵）都把 w 映射到 D50，转到工作空间正好是 2^基准曝光 · (1, 1, 1)（差 < 10⁻¹²）；没有前向矩阵时 D50 让最先饱和的通道正好饱和。
+- 模拟增益：原始值多乘了 a、中性值也乘 a 时白点不变，矩阵把 a ⊙ x 和 x 映射到成比例的结果（比例 max(a ⊙ w)，因为相机白按最大分量归一）；相机校准只在两个签名相同时用，用了以后相机白仍映射到 D50。
+- 构造出的说明：三条曲线是 min(X, w_k)，原色矩阵等于第 6 章的结果；缺 ColorMatrix1、中性值有 0、色彩矩阵奇异、前向矩阵有非有限数、基准曝光超范围都报错。
+
+GPU 这边：第 1 级的曲线组加一组“裁到相机白”（w = 0.4718、1、0.001），第 3 级加合成相机的说明（矩阵有负系数，输出有负数和大于 1 的值）。
 
 **ICC 解析**：测试代码按第 5 节拼出 ICC 字节（`curv` 和 `para` 两种曲线、三条曲线共用一段数据），解析结果要和直接构造的说明相同；缺标签、越界、数据色彩空间不是 RGB、不是 `acsp` 的都要报错。
 
 **逐级对比**：第 1、2 级用测试专用的着色器入口（`probe.wgsl`，接在正式着色器后面编译，不进发行版）把中间结果读回；第 3 级用正式的环节。
 
-**金样图**：`crates/spektrum-core/testdata/golden/input_transform_<说明>_<尺寸>.tiff`，32 位浮点 RGB TIFF，由 f64 参考生成：一张 256 × 128 的合成 16 位图（灰、红、绿、蓝四条横向渐变，码值 0 到 65535；下面 8 块色块：黑、白、中间码值的灰、三个原色、黄、一块混合色），分别按 sRGB 和 ProPhoto（γ = 461/256）两种说明，各出 1:1 和缩到 151 × 75（两个方向比例都不是整数）的两张，共四张，每张十几 KB（deflate 压缩）。CPU 参考和 GPU 输出都和它比，容差是第 3 级的阈值再加金样图自身存成 f32 的舍入（u · |金样图的值|）。
+**金样图**：`crates/spektrum-core/testdata/golden/input_transform_<说明>_<尺寸>.tiff`，32 位浮点 RGB TIFF，由 f64 参考生成：一张 256 × 128 的合成 16 位图（灰、红、绿、蓝四条横向渐变，码值 0 到 65535；下面 8 块色块：黑、白、中间码值的灰、三个原色、黄、一块混合色），分别按 sRGB、ProPhoto（γ = 461/256）和合成相机（v2 加，渐变的上段被裁到相机白）三种说明，各出 1:1 和缩到 151 × 75（两个方向比例都不是整数）的两张，共六张，每张十几 KB（deflate 压缩）。v2 加合成相机的两张时重新生成过一遍，原来的四张逐位不变。CPU 参考和 GPU 输出都和它比，容差是第 3 级的阈值再加金样图自身存成 f32 的舍入（u · |金样图的值|）。
 
 TIFF 的读写用 `tiff` crate（MIT），只作为测试依赖。比对不过时，实际输出写到 `target/<profile>/golden-out/`。重新生成照旧只能显式运行 `cargo update-golden`。
 
@@ -292,7 +372,7 @@ TIFF 的读写用 `tiff` crate（MIT），只作为测试依赖。比对不过�
 | 1027 × 1021 → 1 × 1 | 1027、1021 | 0.1% | 0.1% |
 | 2054 × 2042 → 1027 × 1021 | 2、2 | 10.9% | 10.9% |
 
-- 第 3 级（输出范围：sRGB 在 [0, 1] 里；ProPhoto 1:1 时是 [−0.199, 1.200]，负数和大于 1 的值都保留了）：
+- 第 3 级（输出范围：sRGB 在 [0, 1] 里；ProPhoto 1:1 时是 [−0.199, 1.200]，合成相机是 [−0.278, 1.475]，负数和大于 1 的值都保留了）：
 
 | 说明 | 1:1 | 400 × 333 | 97 × 61 |
 |---|---:|---:|---:|
@@ -300,7 +380,11 @@ TIFF 的读写用 `tiff` crate（MIT），只作为测试依赖。比对不过�
 | sRGB，lavapipe | 12.7% | 12.4% | 7.2% |
 | ProPhoto，Metal | 13.6% | 11.2% | 6.3% |
 | ProPhoto，lavapipe | 14.0% | 14.4% | 5.9% |
+| 合成相机，Metal（v2，2026-11-23） | 11.9% | 11.9% | 5.4% |
+| 合成相机，lavapipe（v2，2026-11-23） | 12.2% | 10.4% | 5.4% |
 
-- 金样图：CPU 参考在 macOS 和 Linux（glibc）上都和金样图逐位相同；GPU 最多用掉容差的 12.7%（Metal）、15.0%（lavapipe），最大差都是 2.4 × 10⁻⁷。
+- 第 1 级的“裁到相机白”曲线组（v2）：Metal 和 lavapipe 上 196,608 个采样全部逐位相同。
+
+- 金样图：CPU 参考在 macOS 和 Linux（glibc）上都和金样图逐位相同；GPU 最多用掉容差的 12.7%（Metal）、15.0%（lavapipe），最大差都是 2.4 × 10⁻⁷。v2 加的合成相机两张：GPU 最多用掉 10.9%（Metal）、13.4%（lavapipe）。
 
 余量都在 6 倍以上。WARP（Windows）还没实测，M6 CI 第一次跑时看日志。
