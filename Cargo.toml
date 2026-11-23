@@ -4,6 +4,7 @@ members = [
     "crates/spektrum-core",
     "crates/spektrum-raw",
     "crates/spektrum-desktop",
+    "crates/spektrum-digitize",
 ]
 # vendor/ 里是 GPUI 系依赖的原样源码，不是工作区成员。
 exclude = ["vendor"]
@@ -51,6 +52,11 @@ sys-locale = "0.3.2"
 rawler = "0.8.0"
 # MIT OR Apache-2.0。依赖树里已有的版本（rawler、gpui 都用），不额外下载。
 rayon = "1.12.0"
+
+# 开发工具 spektrum-digitize（读手册 PDF）用。都是 MIT OR Apache-2.0，依赖树里已有的版本，不额外下载。
+flate2 = "1.1.11"
+sha2 = "0.11.1"
+base64 = "0.22.1"
 
 anyhow = "1.0.104"
 async-channel = "2.5.0"

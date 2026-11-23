@@ -6290,6 +6290,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "spektrum-digitize"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "flate2",
+ "png 0.18.1",
+ "serde",
+ "sha2 0.11.1",
+ "toml 1.2.2+spec-1.1.0",
+]
+
+[[package]]
 name = "spektrum-raw"
 version = "0.1.0"
 dependencies = [

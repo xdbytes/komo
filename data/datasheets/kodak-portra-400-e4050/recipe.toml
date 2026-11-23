@@ -1,0 +1,71 @@
+# 数字化配方：Kodak Professional Portra 400 技术数据（E-4050，2025 年 1 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-portra-400-e4050/recipe.toml <e4050.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+
+[source]
+id = "kodak-portra-400-e4050"
+title = "KODAK PROFESSIONAL PORTRA 400 Film"
+publisher = "Kodak Alaris Inc."
+publication = "E-4050"
+edition = "2025-01"
+url = "https://www.kodakprofessional.com/sites/default/files/2025-07/e4050.pdf"
+sha256 = "70b15171673c5d01505f58ace448995ad72acbe5e401d1966563a61ac0712838"
+retrieved = "2026-11-22"
+copyright = "© 2025 Kodak Alaris Inc."
+data_license = "待定：数字化的胶片数据放进公开仓库时用什么许可，胶片数据格式定稿时定（需求第 11 节）"
+notes = [
+    "第 4 页特性曲线下面印的图号是 E4040C，MTF 下面是 E4040P，是 Portra 800 手册（E-4040）的编号，手册自己的笔误（需求第 8 节）。",
+    "染料光谱密度只有中灰和最小密度两条合成曲线，没有分开的青、品、黄（需求第 8 节，D-10）。",
+]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 4
+region = [42, 474, 282, 696]
+x = { quantity = "log_exposure", unit = "lg(lx·s)" }
+y = { quantity = "density", unit = "Status M" }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 4
+region = [318, 476, 560, 696]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+curves = [
+    { name = "midscale_neutral", near = [450, 1.88] },
+    { name = "minimum_density", near = [450, 0.82] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 4
+region = [42, 280, 282, 452]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+notes = ["纵轴是感光度的对数，感光度 = 产生指定密度所需曝光量（erg/cm²）的倒数。三条曲线挨得近，按各自的峰认。"]
+curves = [
+    { name = "yellow_forming", near = [440, 2.55] },
+    { name = "magenta_forming", near = [550, 2.5] },
+    { name = "cyan_forming", near = [650, 2.6] },
+]
+
+[[figure]]
+id = "mtf"
+title = "Modulation Transfer Function"
+page = 4
+region = [318, 262, 560, 452]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10" }
+y = { quantity = "response", unit = "%", scale = "log10" }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]

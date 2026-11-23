@@ -1,0 +1,59 @@
+# 数字化配方：Kodak Professional Endura Premier 相纸技术数据（E-4070，2017 年 12 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-endura-premier-e4070/recipe.toml <e4070.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+
+[source]
+id = "kodak-endura-premier-e4070"
+title = "KODAK PROFESSIONAL ENDURA Premier Paper"
+publisher = "Kodak Alaris Inc."
+publication = "E-4070"
+edition = "2017-12"
+url = "https://business.kodakmoments.com/sites/default/files/files/products/e4070.pdf"
+sha256 = "94ead00f26a4bbf8ce1a991ff73add049514e38f32d6e88aa7a8a1e3e2d7982e"
+retrieved = "2026-11-22"
+copyright = "© 2017 Kodak Alaris Inc."
+data_license = "待定：数字化的胶片数据放进公开仓库时用什么许可，胶片数据格式定稿时定（需求第 11 节）"
+notes = [
+    "光谱感光度没写按多少密度定（胶片模型规格第 8 节 [E-4070]）。",
+    "染料光谱密度是青、品、黄三条分开的，没有中灰和最小密度。",
+]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 4
+region = [322, 501, 558, 722]
+x = { quantity = "log_exposure", unit = "lg(lx·s)" }
+y = { quantity = "density", unit = "Status A" }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 4
+region = [322, 305, 558, 478]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+notes = ["纵轴是感光度的对数，感光度 = 产生指定密度所需曝光量（erg/cm²）的倒数。按各自的峰认曲线。"]
+curves = [
+    { name = "yellow_forming", near = [470, 1.4] },
+    { name = "magenta_forming", near = [550, 1.45] },
+    { name = "cyan_forming", near = [700, 0.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 5
+region = [56, 522, 292, 744]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+curves = [
+    { name = "yellow", near = [445, 1.0] },
+    { name = "magenta", near = [550, 1.0] },
+    { name = "cyan", near = [650, 1.0] },
+]

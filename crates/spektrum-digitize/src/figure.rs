@@ -1,0 +1,720 @@
+//! 读一张图：找坐标框，按刻度数字自动定标，认出曲线，换成数据坐标。
+//!
+//! - 坐标框：区域里横线、竖线（描边的线段，或很细的填充矩形）中长的那些，外接矩形就是框。
+//! - 定标：刻度数字（横排的数）在框的某一边排成一行或一列；刻度线是碰到这条边的竖线（或横线），
+//!   框的两条边也算。先用数字的中心粗拟合一条直线（数字相对刻度线的固定偏移被截距吸收），
+//!   预测每个数字的刻度线位置，挑离预测最近的刻度线；再用刻度线的位置重新拟合。
+//!   对数轴拟合 lg(数)。残差超过 [`MAX_RESIDUAL`] 就报错：多半是数字配错了刻度。
+//! - 曲线：框里描边的、不全是横竖线的子路径；同样式、首尾相接的接成一条。按配方的标注或数据点
+//!   认是哪条。贝塞尔曲线按 [`FLATTEN_TOLERANCE`] 展平。
+
+use anyhow::{Context, Result, bail};
+
+use crate::Word;
+use crate::geom::{Pt, Rect, distance_to_polyline};
+use crate::pdf::content::{Color, PageContent, Paint};
+use crate::recipe::{AxisRecipe, FigureRecipe, Scale, Side};
+
+/// 定标的残差上限（点）。厂商手册的刻度是软件画的，实际残差在 0.01 点以下。
+pub const MAX_RESIDUAL: f64 = 0.3;
+/// 贝塞尔曲线展平的容差（点）。1 点 ≈ 0.35 mm，手册的图里 1 点约合 0.02–0.03 个密度单位。
+pub const FLATTEN_TOLERANCE: f64 = 0.005;
+
+/// 一条横线或竖线。
+#[derive(Clone, Copy, Debug)]
+struct Rule {
+    vertical: bool,
+    /// 竖线的 x，横线的 y。
+    at: f64,
+    lo: f64,
+    hi: f64,
+}
+
+/// 一个刻度：数字和刻度线的位置（点）。
+#[derive(Clone, Debug)]
+pub struct Tick {
+    pub value: f64,
+    pub position: f64,
+}
+
+/// 一根轴的定标：t = a + b·位置，t 是数（线性轴）或 lg(数)（对数轴）。
+#[derive(Clone, Debug)]
+pub struct AxisFit {
+    pub recipe: AxisRecipe,
+    pub side: Side,
+    pub ticks: Vec<Tick>,
+    pub a: f64,
+    pub b: f64,
+    /// 刻度线位置对拟合的最大偏差（点）。
+    pub max_residual: f64,
+}
+
+impl AxisFit {
+    pub fn to_data(&self, position: f64) -> f64 {
+        let t = self.a + self.b * position;
+        match self.recipe.scale {
+            Scale::Linear => t,
+            Scale::Log10 => 10f64.powf(t),
+        }
+    }
+
+    pub fn to_page(&self, value: f64) -> f64 {
+        let t = match self.recipe.scale {
+            Scale::Linear => value,
+            Scale::Log10 => value.log10(),
+        };
+        (t - self.a) / self.b
+    }
+
+    fn horizontal(&self) -> bool {
+        matches!(self.side, Side::Bottom | Side::Top)
+    }
+}
+
+/// 认出来的一条曲线。
+#[derive(Clone, Debug)]
+pub struct Curve {
+    pub name: String,
+    /// 用第二纵轴。
+    pub uses_y2: bool,
+    /// 页面坐标的折线（按横坐标从小到大）。
+    pub page_points: Vec<Pt>,
+    /// 数据坐标。
+    pub data: Vec<[f64; 2]>,
+    pub dashed: bool,
+    /// 怎么认的：标注文字或数据点，和它到曲线的距离（点）。
+    pub matched_by: String,
+    pub match_distance: f64,
+    /// 数据坐标换回页面坐标，和原折线的最大偏差（点）：检查换算本身。
+    pub roundtrip_max: f64,
+}
+
+/// 一张图读出的全部结果。
+#[derive(Clone, Debug)]
+pub struct FigureResult {
+    pub recipe: FigureRecipe,
+    pub plot_box: Rect,
+    pub x: AxisFit,
+    pub y: AxisFit,
+    pub y2: Option<AxisFit>,
+    pub curves: Vec<Curve>,
+    /// 框里的文字（按行），记下测试条件之类。
+    pub annotations: Vec<String>,
+    /// 框里没认领的线（页面坐标的折线）。
+    pub unused: Vec<Vec<Pt>>,
+    pub warnings: Vec<String>,
+}
+
+/// 框里的一段候选曲线。
+#[derive(Clone, Debug)]
+struct Piece {
+    points: Vec<Pt>,
+    line_width: f64,
+    dash: Vec<f64>,
+    color: Color,
+}
+
+impl Piece {
+    fn same_style(&self, other: &Piece) -> bool {
+        (self.line_width - other.line_width).abs() < 0.01
+            && self.dash.len() == other.dash.len()
+            && self
+                .dash
+                .iter()
+                .zip(&other.dash)
+                .all(|(a, b)| (a - b).abs() < 0.01)
+            && self.color == other.color
+    }
+
+    fn length(&self) -> f64 {
+        self.points.windows(2).map(|w| w[0].distance(w[1])).sum()
+    }
+}
+
+pub fn extract(
+    content: &PageContent,
+    words: &[Word],
+    recipe: &FigureRecipe,
+) -> Result<FigureResult> {
+    let [x0, y0, x1, y1] = recipe.region;
+    let region = Rect::new(x0, y0, x1, y1);
+    let mut warnings = Vec::new();
+
+    let rules = collect_rules(content, &region);
+    let plot_box =
+        plot_box(&rules, &region).with_context(|| format!("图 {}：找不到坐标框", recipe.id))?;
+
+    let numbers: Vec<(f64, &Word)> = words
+        .iter()
+        .filter(|w| w.up.y > 0.99 && region.contains(w.origin, 0.0))
+        .filter_map(|w| parse_number(&w.text).map(|v| (v, w)))
+        .collect();
+    let fit = |axis: &AxisRecipe, default: Side| {
+        let side = axis.side.unwrap_or(default);
+        fit_axis(axis, side, &plot_box, &rules, &numbers).with_context(|| {
+            format!(
+                "图 {} 的{}轴（{}）定标",
+                recipe.id,
+                side_name(side),
+                axis.quantity
+            )
+        })
+    };
+    let x = fit(&recipe.x, Side::Bottom)?;
+    let y = fit(&recipe.y, Side::Left)?;
+    let y2 = recipe
+        .y2
+        .as_ref()
+        .map(|axis| fit(axis, Side::Right))
+        .transpose()?;
+    if !x.horizontal() || y.horizontal() || y2.as_ref().is_some_and(AxisFit::horizontal) {
+        bail!("图 {}：横轴的刻度要在上下两边，纵轴的在左右两边", recipe.id);
+    }
+
+    let mut pieces = collect_pieces(content, &plot_box);
+    join_pieces(&mut pieces);
+    // 太短的、外接框小于 3 点的（画成小圆圈的度数符号之类）不算曲线。
+    pieces.retain(|p| {
+        p.length() > 5.0
+            && Rect::bounding(p.points.iter().copied())
+                .is_some_and(|b| b.width().max(b.height()) >= 3.0)
+    });
+
+    let horizontal_words: Vec<&Word> = words
+        .iter()
+        .filter(|w| w.up.y > 0.99 && region.contains(w.origin, 0.0))
+        .collect();
+    let mut assigned = vec![false; pieces.len()];
+    let mut curves: Vec<Curve> = Vec::new();
+    for curve in &recipe.curves {
+        let uses_y2 = match curve.axis.as_deref() {
+            None | Some("y") => false,
+            Some("y2") if y2.is_some() => true,
+            Some(other) => bail!(
+                "曲线 {} 的纵轴 {other} 不对（y 或 y2，y2 要在配方里定义）",
+                curve.name
+            ),
+        };
+        let y_axis = if uses_y2 {
+            y2.as_ref().expect("上面查过")
+        } else {
+            &y
+        };
+        let (anchor, matched_by) = match (&curve.near, &curve.label) {
+            (Some([dx, dy]), _) => (
+                Pt::new(x.to_page(*dx), y_axis.to_page(*dy)),
+                format!("数据点 [{dx}, {dy}]"),
+            ),
+            (None, Some(label)) => (
+                label_anchor(&horizontal_words, label)
+                    .with_context(|| format!("图 {} 的曲线 {}", recipe.id, curve.name))?,
+                format!("标注 “{label}”"),
+            ),
+            (None, None) => bail!("曲线 {} 要写 label 或 near", curve.name),
+        };
+        let best = pieces
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| !assigned[*i] && curve.dashed.is_none_or(|d| d == !p.dash.is_empty()))
+            .map(|(i, p)| (i, distance_to_polyline(anchor, &p.points)))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((index, distance)) = best else {
+            bail!("图 {}：曲线 {} 没有可选的线了", recipe.id, curve.name);
+        };
+        if distance > 25.0 {
+            warnings.push(format!(
+                "曲线 {} 离{}有 {distance:.1} 点，可能认错了",
+                curve.name, matched_by
+            ));
+        }
+        assigned[index] = true;
+        let piece = &pieces[index];
+        let mut page_points = piece.points.clone();
+        if page_points.first().map(|p| p.x) > page_points.last().map(|p| p.x) {
+            page_points.reverse();
+        }
+        page_points.dedup_by(|a, b| a.distance(*b) < 1e-9);
+        let data: Vec<[f64; 2]> = page_points
+            .iter()
+            .map(|p| [x.to_data(p.x), y_axis.to_data(p.y)])
+            .collect();
+        let roundtrip_max = page_points
+            .iter()
+            .zip(&data)
+            .map(|(p, d)| p.distance(Pt::new(x.to_page(d[0]), y_axis.to_page(d[1]))))
+            .fold(0.0, f64::max);
+        curves.push(Curve {
+            name: curve.name.clone(),
+            uses_y2,
+            page_points,
+            data,
+            dashed: !piece.dash.is_empty(),
+            matched_by,
+            match_distance: distance,
+            roundtrip_max,
+        });
+    }
+    let unused: Vec<Vec<Pt>> = pieces
+        .iter()
+        .zip(&assigned)
+        .filter(|(_, used)| !**used)
+        .map(|(p, _)| p.points.clone())
+        .collect();
+    if !unused.is_empty() {
+        warnings.push(format!(
+            "框里还有 {} 条线没认领（叠图里是灰的）",
+            unused.len()
+        ));
+    }
+    let annotations = text_lines(&horizontal_words, &plot_box);
+    Ok(FigureResult {
+        recipe: recipe.clone(),
+        plot_box,
+        x,
+        y,
+        y2,
+        curves,
+        annotations,
+        unused,
+        warnings,
+    })
+}
+
+fn side_name(side: Side) -> &'static str {
+    match side {
+        Side::Bottom => "下",
+        Side::Top => "上",
+        Side::Left => "左",
+        Side::Right => "右",
+    }
+}
+
+/// 刻度数字：可以带正负号、小数点；减号可以是 U+2212 或短横。
+pub fn parse_number(text: &str) -> Option<f64> {
+    let normalized: String = text
+        .chars()
+        .map(|c| match c {
+            '\u{2212}' | '\u{2013}' | '\u{2012}' => '-',
+            c => c,
+        })
+        .collect();
+    let body = normalized.strip_prefix(['-', '+']).unwrap_or(&normalized);
+    if body.is_empty()
+        || !body.chars().all(|c| c.is_ascii_digit() || c == '.')
+        || body.matches('.').count() > 1
+        || body == "."
+    {
+        return None;
+    }
+    normalized.parse().ok()
+}
+
+fn collect_rules(content: &PageContent, region: &Rect) -> Vec<Rule> {
+    let mut rules = Vec::new();
+    let mut push = |a: Pt, b: Pt| {
+        if !(region.contains(a, 1.0) && region.contains(b, 1.0)) {
+            return;
+        }
+        let (dx, dy) = ((b.x - a.x).abs(), (b.y - a.y).abs());
+        if dx <= 0.05 && dy > 0.05 {
+            rules.push(Rule {
+                vertical: true,
+                at: (a.x + b.x) / 2.0,
+                lo: a.y.min(b.y),
+                hi: a.y.max(b.y),
+            });
+        } else if dy <= 0.05 && dx > 0.05 {
+            rules.push(Rule {
+                vertical: false,
+                at: (a.y + b.y) / 2.0,
+                lo: a.x.min(b.x),
+                hi: a.x.max(b.x),
+            });
+        }
+    };
+    for item in &content.paths {
+        for subpath in &item.subpaths {
+            if !subpath.is_axis_aligned(0.05) {
+                continue;
+            }
+            let thin = Rect::bounding(subpath.points()).filter(|b| {
+                let (short, long) = (b.width().min(b.height()), b.width().max(b.height()));
+                short < 1.5 && long > short
+            });
+            let closed = subpath.closed
+                || subpath
+                    .segments
+                    .last()
+                    .is_some_and(|s| s.end().distance(subpath.start) < 0.05);
+            if let Some(bounds) = thin.filter(|_| closed || item.paint == Paint::Fill) {
+                // 画成细长矩形（描边或填充）的线和刻度：取中线。
+                if bounds.width() < bounds.height() {
+                    let x = (bounds.x0 + bounds.x1) / 2.0;
+                    push(Pt::new(x, bounds.y0), Pt::new(x, bounds.y1));
+                } else {
+                    let y = (bounds.y0 + bounds.y1) / 2.0;
+                    push(Pt::new(bounds.x0, y), Pt::new(bounds.x1, y));
+                }
+            } else if item.strokes() {
+                let mut from = subpath.start;
+                for segment in &subpath.segments {
+                    let to = segment.end();
+                    push(from, to);
+                    from = to;
+                }
+                if subpath.closed {
+                    push(from, subpath.start);
+                }
+            }
+        }
+    }
+    rules
+}
+
+/// 坐标框：长的横线、竖线的外接矩形。“长”是至少区域宽（高）的 30%。
+fn plot_box(rules: &[Rule], region: &Rect) -> Option<Rect> {
+    let long: Vec<&Rule> = rules
+        .iter()
+        .filter(|r| {
+            let extent = if r.vertical {
+                region.height()
+            } else {
+                region.width()
+            };
+            r.hi - r.lo >= 0.3 * extent
+        })
+        .collect();
+    let has_both = long.iter().any(|r| r.vertical) && long.iter().any(|r| !r.vertical);
+    if !has_both {
+        return None;
+    }
+    Rect::bounding(long.iter().flat_map(|r| {
+        if r.vertical {
+            [Pt::new(r.at, r.lo), Pt::new(r.at, r.hi)]
+        } else {
+            [Pt::new(r.lo, r.at), Pt::new(r.hi, r.at)]
+        }
+    }))
+}
+
+fn fit_axis(
+    axis: &AxisRecipe,
+    side: Side,
+    plot: &Rect,
+    rules: &[Rule],
+    numbers: &[(f64, &Word)],
+) -> Result<AxisFit> {
+    const TOUCH: f64 = 0.75;
+    // 碰到这条边的刻度线（含框的两条边）。
+    let (edge, lo, hi) = match side {
+        Side::Bottom => (plot.y0, plot.x0, plot.x1),
+        Side::Top => (plot.y1, plot.x0, plot.x1),
+        Side::Left => (plot.x0, plot.y0, plot.y1),
+        Side::Right => (plot.x1, plot.y0, plot.y1),
+    };
+    let horizontal = matches!(side, Side::Bottom | Side::Top);
+    let mut positions: Vec<f64> = rules
+        .iter()
+        .filter(|r| r.vertical == horizontal)
+        .filter(|r| r.lo <= edge + TOUCH && r.hi >= edge - TOUCH)
+        .filter(|r| r.at >= lo - TOUCH && r.at <= hi + TOUCH)
+        .map(|r| r.at)
+        .chain([lo, hi])
+        .collect();
+    positions.sort_by(f64::total_cmp);
+    positions.dedup_by(|a, b| (*a - *b).abs() < 0.05);
+
+    // 这条边外侧的数字。
+    let mut labels: Vec<(f64, f64)> = match side {
+        Side::Bottom | Side::Top => {
+            let near: Vec<&(f64, &Word)> = numbers
+                .iter()
+                .filter(|(_, w)| {
+                    let center = (w.origin.x + w.end.x) / 2.0;
+                    let inside_span = center >= lo - 2.0 * w.size && center <= hi + 2.0 * w.size;
+                    let outside = match side {
+                        Side::Bottom => {
+                            w.origin.y + 0.7 * w.size < edge + 0.5
+                                && w.origin.y > edge - 4.0 * w.size
+                        }
+                        _ => w.origin.y > edge - 0.5 && w.origin.y < edge + 3.0 * w.size,
+                    };
+                    inside_span && outside
+                })
+                .collect();
+            // 离边最近的一行。
+            let row = match side {
+                Side::Bottom => near
+                    .iter()
+                    .map(|(_, w)| w.origin.y)
+                    .fold(f64::NEG_INFINITY, f64::max),
+                _ => near
+                    .iter()
+                    .map(|(_, w)| w.origin.y)
+                    .fold(f64::INFINITY, f64::min),
+            };
+            near.iter()
+                .filter(|(_, w)| (w.origin.y - row).abs() < 0.3 * w.size)
+                .map(|(v, w)| (*v, (w.origin.x + w.end.x) / 2.0))
+                .collect()
+        }
+        Side::Left | Side::Right => numbers
+            .iter()
+            .filter(|(_, w)| {
+                let center = w.origin.y + 0.36 * w.size;
+                let inside_span = center >= lo - w.size && center <= hi + w.size;
+                let outside = match side {
+                    Side::Left => w.end.x < edge + 0.5 && w.end.x > edge - 8.0 * w.size,
+                    _ => w.origin.x > edge - 0.5 && w.origin.x < edge + 8.0 * w.size,
+                };
+                inside_span && outside
+            })
+            .map(|(v, w)| (*v, w.origin.y + 0.36 * w.size))
+            .collect(),
+    };
+    labels.sort_by(|a, b| a.1.total_cmp(&b.1));
+    if labels.len() < 2 {
+        bail!("{}边只找到 {} 个刻度数字", side_name(side), labels.len());
+    }
+    let transform = |v: f64| match axis.scale {
+        Scale::Linear => Ok(v),
+        Scale::Log10 if v > 0.0 => Ok(v.log10()),
+        Scale::Log10 => bail!("对数轴上有数字 {v}"),
+    };
+    // 粗拟合：数字的中心。
+    let rough: Vec<(f64, f64)> = labels
+        .iter()
+        .map(|&(v, c)| Ok((c, transform(v)?)))
+        .collect::<Result<_>>()?;
+    let (a0, b0) = least_squares(&rough).context("刻度数字的位置都一样")?;
+    let predicted: Vec<f64> = rough.iter().map(|&(_, t)| (t - a0) / b0).collect();
+    let spacing = predicted
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .fold(f64::INFINITY, f64::min);
+    let tolerance = (0.4 * spacing).min(4.0);
+    let mut ticks = Vec::new();
+    for ((value, _), guess) in labels.iter().zip(&predicted) {
+        let nearest = positions
+            .iter()
+            .copied()
+            .min_by(|a, b| (a - guess).abs().total_cmp(&(b - guess).abs()));
+        match nearest {
+            Some(p) if (p - guess).abs() <= tolerance => ticks.push(Tick {
+                value: *value,
+                position: p,
+            }),
+            _ => bail!("数字 {value} 附近（{guess:.2} 点）{tolerance:.2} 点以内没有刻度线"),
+        }
+    }
+    if ticks
+        .windows(2)
+        .any(|w| (w[0].position - w[1].position).abs() < 0.05)
+    {
+        bail!("两个数字配到了同一条刻度线");
+    }
+    let points: Vec<(f64, f64)> = ticks
+        .iter()
+        .map(|t| Ok((t.position, transform(t.value)?)))
+        .collect::<Result<_>>()?;
+    let (a, b) = least_squares(&points).context("刻度线位置都一样")?;
+    let max_residual = points
+        .iter()
+        .map(|&(p, t)| ((t - a) / b - p).abs())
+        .fold(0.0, f64::max);
+    if max_residual > MAX_RESIDUAL {
+        bail!("刻度线对拟合的偏差 {max_residual:.3} 点，超过 {MAX_RESIDUAL}：数字可能配错了刻度");
+    }
+    Ok(AxisFit {
+        recipe: axis.clone(),
+        side,
+        ticks,
+        a,
+        b,
+        max_residual,
+    })
+}
+
+/// 最小二乘直线 t = a + b·p。
+fn least_squares(points: &[(f64, f64)]) -> Option<(f64, f64)> {
+    let n = points.len() as f64;
+    let mean_p = points.iter().map(|p| p.0).sum::<f64>() / n;
+    let mean_t = points.iter().map(|p| p.1).sum::<f64>() / n;
+    let spp: f64 = points.iter().map(|p| (p.0 - mean_p).powi(2)).sum();
+    let spt: f64 = points.iter().map(|p| (p.0 - mean_p) * (p.1 - mean_t)).sum();
+    if spp < 1e-12 {
+        return None;
+    }
+    let b = spt / spp;
+    Some((mean_t - b * mean_p, b))
+}
+
+/// 框里描边的、不全是横竖线的子路径。
+fn collect_pieces(content: &PageContent, plot: &Rect) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    for item in content.paths.iter().filter(|p| p.strokes()) {
+        for subpath in &item.subpaths {
+            if subpath.is_axis_aligned(0.05) || subpath.segments.is_empty() {
+                continue;
+            }
+            let Some(bounds) = Rect::bounding(subpath.points()) else {
+                continue;
+            };
+            if !plot.contains_rect(&bounds, 1.5) {
+                continue;
+            }
+            pieces.push(Piece {
+                points: subpath.flatten(FLATTEN_TOLERANCE),
+                line_width: item.line_width,
+                dash: item.dash.clone(),
+                color: item.stroke.clone(),
+            });
+        }
+    }
+    pieces
+}
+
+/// 折线从一端起，走出约 2 点后的方向（单位向量）。`from_end` 为真时从尾巴往回走。
+fn direction(points: &[Pt], from_end: bool) -> Pt {
+    let ordered: Vec<Pt> = if from_end {
+        points.iter().rev().copied().collect()
+    } else {
+        points.to_vec()
+    };
+    let origin = ordered[0];
+    let far = ordered
+        .iter()
+        .copied()
+        .find(|p| p.distance(origin) >= 2.0)
+        .unwrap_or(*ordered.last().expect("非空"));
+    let d = origin.distance(far).max(1e-12);
+    Pt::new((far.x - origin.x) / d, (far.y - origin.y) / d)
+}
+
+/// 同样式、首尾重合（相距不到 0.05 点）、接点两侧走向连贯（夹角小于 60°）的接起来：一条线被
+/// 画图软件拆成了几段。接点 1 点以内还有别的端点时不接：几条线从差不多同一点出发（MTF 的三条
+/// 曲线左端相距不到 1 点）；从同一点出发的两条线接起来会在接点掉头，走向那一条也拦得住
+/// （Endura 的特性曲线）。
+fn join_pieces(pieces: &mut Vec<Piece>) {
+    const GAP: f64 = 0.05;
+    const CROWD: f64 = 1.0;
+    loop {
+        let ends: Vec<Pt> = pieces
+            .iter()
+            .flat_map(|p| [p.points[0], *p.points.last().expect("非空")])
+            .collect();
+        let lonely = |p: Pt| ends.iter().filter(|e| e.distance(p) < CROWD).count() == 2;
+        let mut joined = false;
+        'outer: for i in 0..pieces.len() {
+            for j in 0..pieces.len() {
+                if i == j || !pieces[i].same_style(&pieces[j]) {
+                    continue;
+                }
+                let (a_first, a_last) = (pieces[i].points[0], *pieces[i].points.last().unwrap());
+                let (b_first, b_last) = (pieces[j].points[0], *pieces[j].points.last().unwrap());
+                let mut b = pieces[j].points.clone();
+                let mut a = pieces[i].points.clone();
+                if a_last.distance(b_first) < GAP && lonely(a_last) {
+                } else if a_last.distance(b_last) < GAP && lonely(a_last) {
+                    b.reverse();
+                } else if a_first.distance(b_last) < GAP && lonely(a_first) {
+                    std::mem::swap(&mut a, &mut b);
+                } else if a_first.distance(b_first) < GAP && lonely(a_first) {
+                    a.reverse();
+                } else {
+                    continue;
+                }
+                // a 的尾巴往外的走向，和 b 的开头往里的走向。
+                let out = direction(&a, true);
+                let into = direction(&b, false);
+                if -(out.x * into.x + out.y * into.y) < 0.5 {
+                    continue;
+                }
+                a.extend(b.into_iter().skip(1));
+                pieces[i].points = a;
+                pieces.remove(j);
+                joined = true;
+                break 'outer;
+            }
+        }
+        if !joined {
+            return;
+        }
+    }
+}
+
+/// 标注的中心：一个词，或者同一行上连着的几个词。
+fn label_anchor(words: &[&Word], label: &str) -> Result<Pt> {
+    let tokens: Vec<&str> = label.split_whitespace().collect();
+    let mut found = Vec::new();
+    for first in words {
+        if first.text != tokens[0] {
+            continue;
+        }
+        let mut last = *first;
+        let mut ok = true;
+        for token in &tokens[1..] {
+            let next = words.iter().find(|w| {
+                w.text == *token
+                    && (w.origin.y - last.origin.y).abs() < 0.3 * w.size
+                    && w.origin.x > last.end.x - 0.1
+                    && w.origin.x - last.end.x < 1.5 * w.size
+            });
+            match next {
+                Some(next) => last = next,
+                None => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if ok {
+            found.push(Pt::new(
+                (first.origin.x + last.end.x) / 2.0,
+                first.origin.y + 0.36 * first.size,
+            ));
+        }
+    }
+    match found.as_slice() {
+        [one] => Ok(*one),
+        [] => bail!("图里找不到标注 “{label}”"),
+        many => bail!(
+            "标注 “{label}” 在图里出现了 {} 次，用 near 指定",
+            many.len()
+        ),
+    }
+}
+
+/// 框里的文字按行拼起来。
+fn text_lines(words: &[&Word], plot: &Rect) -> Vec<String> {
+    let mut inside: Vec<&&Word> = words
+        .iter()
+        .filter(|w| plot.contains(w.origin, 0.0))
+        .collect();
+    inside.sort_by(|a, b| {
+        b.origin
+            .y
+            .total_cmp(&a.origin.y)
+            .then(a.origin.x.total_cmp(&b.origin.x))
+    });
+    let mut lines: Vec<(f64, f64, Vec<&Word>)> = Vec::new();
+    for word in inside {
+        match lines
+            .iter_mut()
+            .find(|(y, size, _)| (word.origin.y - *y).abs() < 0.3 * size)
+        {
+            Some(line) => line.2.push(word),
+            None => lines.push((word.origin.y, word.size, vec![word])),
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(_, _, mut ws)| {
+            ws.sort_by(|a, b| a.origin.x.total_cmp(&b.origin.x));
+            ws.iter()
+                .map(|w| w.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect()
+}
