@@ -27,6 +27,8 @@ mod planes;
 mod tags;
 
 #[cfg(test)]
+mod fixtures;
+#[cfg(test)]
 mod tests;
 
 use std::fmt;

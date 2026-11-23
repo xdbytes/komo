@@ -1,0 +1,29 @@
+# 由 spektrum-raw 的 update_core_dng_fixtures 生成，不要手改（见 crates/spektrum-raw/src/fixtures.rs）。
+# 同名 PNG：相机原生的线性 RGB（未白平衡，0 是黑电平、65535 是白电平），每 8 × 8 个像素平均成一个。
+
+[source]
+url = "https://raw.pixls.us/data/Samsung/Galaxy%20S23/20230715_154550.dng"
+raw_pixls_id = 6734
+file = "20230715_154550.dng"
+sha256 = "873184113210f9c4f684ad1eccea587a973b2c4d4ca88036b6962a1f6ca513bb"
+license = "CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）"
+camera = "samsung Galaxy S23"
+decoded_size = [4000, 2252]
+factor = 8
+
+[color]
+color_matrix_1 = [[0.7763671875, -0.19140625, -0.1171875], [-0.583984375, 1.4560546875, 0.0908203125], [-0.1708984375, 0.3232421875, 0.4462890625]]
+color_matrix_2 = [[1.6005859375, -0.916015625, -0.0908203125], [-0.3271484375, 1.3505859375, 0.0263671875], [-0.0166015625, 0.18359375, 0.5185546875]]
+forward_matrix_1 = [[0.6396484375, 0.1591796875, 0.1650390625], [0.2548828125, 0.767578125, -0.0224609375], [0.0419921875, -0.3740234375, 1.1572265625]]
+forward_matrix_2 = [[0.4931640625, 0.2646484375, 0.2060546875], [0.087890625, 0.86328125, 0.048828125], [-0.0576171875, -0.7431640625, 1.626953125]]
+camera_calibration_1 = [[0.9873046875, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.9765625]]
+camera_calibration_2 = [[0.9873046875, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.9765625]]
+as_shot_neutral = [0.5185546875, 1.0, 0.5625]
+baseline_exposure = 0.0
+baseline_exposure_offset = 0.0
+
+[color.calibration_illuminant_1]
+light_source = 21
+
+[color.calibration_illuminant_2]
+light_source = 17

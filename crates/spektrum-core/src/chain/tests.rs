@@ -14,14 +14,14 @@ use crate::testing::golden::{self, Rgb8Image, Tolerance};
 use crate::testing::gpu::{self as test_gpu, TestGpu};
 
 /// 8 位输出：每个通道最多差 1 个码值，不一致的采样不超过 0.1%（同显示编码规格第 5 节第 4 级）。
-const CHAIN_TOLERANCE: Tolerance = Tolerance {
+pub(super) const CHAIN_TOLERANCE: Tolerance = Tolerance {
     max_abs_diff: 1,
     max_mismatch_fraction: 1e-3,
 };
 
 /// QA-02（第 6.1 节）：胶片流水线的输出（显示编码之前）和 f64 参考的差，按工作空间原色的 10 位码值，
 /// 不超过 1。规格第 6.3 节的分配是 0.11，测试按分配查。
-const MAX_QA02_CODES: f64 = 0.11;
+pub(super) const MAX_QA02_CODES: f64 = 0.11;
 
 macro_rules! gpu_or_skip {
     () => {
@@ -32,19 +32,27 @@ macro_rules! gpu_or_skip {
     };
 }
 
-fn scheduler_with(gpu: &TestGpu, photo: &CodeImage) -> Scheduler {
+pub(super) fn scheduler_for(
+    gpu: &TestGpu,
+    photo: &CodeImage,
+    color_space: &SourceColorSpace,
+) -> Scheduler {
     let mut scheduler = scheduler(
         &gpu.device,
         library(),
         DisplaySpace::Srgb,
         ChannelOrder::Rgba,
     );
-    scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
+    scheduler.set_photo(handles(gpu), photo.upload(gpu), color_space);
     scheduler
 }
 
+fn scheduler_with(gpu: &TestGpu, photo: &CodeImage) -> Scheduler {
+    scheduler_for(gpu, photo, &SourceColorSpace::srgb())
+}
+
 /// 一直 step 到做完，返回提交了几步和读回的 8 位 RGB。
-fn render(
+pub(super) fn render(
     gpu: &TestGpu,
     scheduler: &mut Scheduler,
     clock: &RequestClock,
@@ -83,16 +91,25 @@ fn render(
     )
 }
 
-fn first_pair() -> &'static FilmModel {
+pub(super) fn first_pair() -> &'static FilmModel {
     crate::film::tests::data::first_pair()
 }
 
 fn reference(photo: &CodeImage, size: Size, params: &FilmParams) -> Rgb8Image {
+    reference_for(photo, &SourceColorSpace::srgb(), size, params)
+}
+
+pub(super) fn reference_for(
+    photo: &CodeImage,
+    color_space: &SourceColorSpace,
+    size: Size,
+    params: &FilmParams,
+) -> Rgb8Image {
     Rgb8Image {
         width: size.width,
         height: size.height,
         pixels: reference_image(
-            &SourceColorSpace::srgb(),
+            color_space,
             &photo.codes,
             photo.size,
             size,
@@ -155,13 +172,34 @@ fn matches_reference_chain() {
 fn qa02_linear_output() {
     let gpu = gpu_or_skip!();
     let photo = random_codes(Size::new(640, 480), 23);
-    let size = Size::new(301, 227);
     let params = FilmParams {
         exposure: 0.4,
         print_exposure: 0.2,
         filters: [-5.0, 15.0, 0.0],
     };
-    let input = InputTransform::new(&gpu.device, &SourceColorSpace::srgb());
+    let worst = qa02(
+        gpu,
+        &photo,
+        &SourceColorSpace::srgb(),
+        Size::new(301, 227),
+        &params,
+    );
+    eprintln!(
+        "QA-02 输入转换 → 胶片（随机码值，{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}，QA-02 是 1",
+        gpu.info.name
+    );
+    assert!(worst <= MAX_QA02_CODES);
+}
+
+/// 输入转换 → 胶片的输出（`rgba32float`）和 f64 参考的最大差，按第 6.1 节的量法（10 位码值）。
+pub(super) fn qa02(
+    gpu: &TestGpu,
+    photo: &CodeImage,
+    color_space: &SourceColorSpace,
+    size: Size,
+    params: &FilmParams,
+) -> f64 {
+    let input = InputTransform::new(&gpu.device, color_space);
     let mut film = FilmStage::new(&gpu.device, library());
     let source = photo.upload(gpu);
     let linear = InputTransform::create_output(&gpu.device, size);
@@ -170,33 +208,22 @@ fn qa02_linear_output() {
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     input.transform(&gpu.device, &mut encoder, &source, &linear);
-    film.apply(
-        handles(gpu),
-        &mut encoder,
-        &state(&params),
-        &linear,
-        &output,
-    );
+    film.apply(handles(gpu), &mut encoder, &state(params), &linear, &output);
     gpu.submit_and_wait(encoder);
     let actual = gpu.read_rgba32f(&output);
     let expected = reference_linear(
-        &SourceColorSpace::srgb(),
+        color_space,
         &photo.codes,
         photo.size,
         size,
         first_pair(),
-        &params,
+        params,
     );
-    let worst = actual
+    actual
         .iter()
         .zip(&expected)
         .flat_map(|(a, e)| (0..3).map(move |k| (code(e[k]) - code(f64::from(a[k]))).abs()))
-        .fold(0.0f64, f64::max);
-    eprintln!(
-        "QA-02 输入转换 → 胶片（{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}，QA-02 是 1",
-        gpu.info.name
-    );
-    assert!(worst <= MAX_QA02_CODES);
+        .fold(0.0f64, f64::max)
 }
 
 /// 拖动参数：第一帧要跑输入转换（两步），后面只跑胶片和显示编码（一步），结果跟着参数变。

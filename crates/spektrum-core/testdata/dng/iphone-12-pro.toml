@@ -1,0 +1,25 @@
+# 由 spektrum-raw 的 update_core_dng_fixtures 生成，不要手改（见 crates/spektrum-raw/src/fixtures.rs）。
+# 同名 PNG：相机原生的线性 RGB（未白平衡，0 是黑电平、65535 是白电平），每 8 × 8 个像素平均成一个。
+
+[source]
+url = "https://raw.pixls.us/data/Apple/iPhone%2012%20Pro/IMG_1361.DNG"
+raw_pixls_id = 4264
+file = "IMG_1361.DNG"
+sha256 = "e91e77a4533ed7cce551d83330676ea5c47dd5e55fb38adda7819366afdbdfc2"
+license = "CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）"
+camera = "Apple iPhone 12 Pro"
+decoded_size = [3024, 4032]
+factor = 8
+
+[color]
+color_matrix_1 = [[1.2271625995635986, -0.5454787015914917, -0.261287659406662], [-0.45468568801879883, 1.5177797079086304, -0.04265044629573822], [-0.040938038378953934, 0.16361430287361145, 0.5913457870483398]]
+color_matrix_2 = [[0.9145434498786926, -0.32222750782966614, -0.12622486054897308], [-0.42886799573898315, 1.3095409870147705, 0.09467574954032898], [-0.10629186779260635, 0.23504546284675598, 0.4307328462600708]]
+as_shot_neutral = [0.4489751160144806, 1.0, 0.540868878364563]
+baseline_exposure = -0.3022167682647705
+baseline_exposure_offset = 0.0
+
+[color.calibration_illuminant_1]
+light_source = 17
+
+[color.calibration_illuminant_2]
+light_source = 21

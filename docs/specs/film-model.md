@@ -686,7 +686,7 @@ lgH′_k = lgH′⁰_k(c) + b_k + lg 2 · E_p − F_k / 100
 | `film.wgsl`、`gpu.rs` | GPU 版本（一个计算着色器）和 `FilmStage`（流水线的环节） | 同上 |
 | `probe.wgsl`、`tests/` | 逐级对比、L1、建表、离散误差、胶片包的测试 | 6、4.1 |
 
-流水线：`spektrum_core::chain`（输入转换 → 胶片 → 显示编码），换掉了占位流水线；整条链的测试和金样图（`film_256x128.png`、`film_151x75.png`，输入是输入转换金样图用的合成 16 位图，第一对）在 `chain/tests.rs`。
+流水线：`spektrum_core::chain`（输入转换 → 胶片 → 显示编码），换掉了占位流水线；整条链的测试和金样图（`film_256x128.png`、`film_151x75.png`，输入是输入转换金样图用的合成 16 位图，第一对）在 `chain/tests.rs`；真相机的三张（`film_dng_*.png`，Canon 5D Mark III、Galaxy S23、iPhone 12 Pro，数据在 `testdata/dng/`，按 DNG 第 6 章构造色彩说明，第一对、默认参数，渲染尺寸是数据的一半）在 `chain/dng.rs`，QA-02 实测 ≤ 0.0009 个码值。
 
 实现时定下的细节（规格没写到的）：
 

@@ -15,6 +15,8 @@ use crate::pipeline::{Pipeline, Size};
 use crate::schedule::Scheduler;
 
 #[cfg(test)]
+mod dng;
+#[cfg(test)]
 mod tests;
 
 /// 胶片 → 显示编码。胶片、相纸从 `library` 里按编辑状态的编号取；显示编码输出到 `space`

@@ -6308,9 +6308,13 @@ name = "spektrum-raw"
 version = "0.1.0"
 dependencies = [
  "log",
+ "png 0.18.1",
  "rawler",
  "rayon",
+ "serde",
+ "sha2 0.11.1",
  "spektrum-core",
+ "toml 1.2.2+spec-1.1.0",
 ]
 
 [[package]]

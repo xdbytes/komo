@@ -17,5 +17,13 @@ rawler.workspace = true
 rayon.workspace = true
 log.workspace = true
 
+[dev-dependencies]
+# 测试专用：生成引擎金样图用的 DNG 测试数据（src/fixtures.rs）。都是依赖树里已有的版本，不额外下载。
+# png：MIT OR Apache-2.0；serde、toml、sha2：MIT OR Apache-2.0。
+png.workspace = true
+serde.workspace = true
+toml.workspace = true
+sha2.workspace = true
+
 [lints]
 workspace = true

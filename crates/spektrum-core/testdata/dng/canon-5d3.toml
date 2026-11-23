@@ -1,0 +1,32 @@
+# 由 spektrum-raw 的 update_core_dng_fixtures 生成，不要手改（见 crates/spektrum-raw/src/fixtures.rs）。
+# 同名 PNG：相机原生的线性 RGB（未白平衡，0 是黑电平、65535 是白电平），每 12 × 12 个像素平均成一个。
+
+[source]
+url = "https://raw.pixls.us/data/Adobe%20DNG%20Converter/Canon%20EOS%205D%20Mark%20III/5G4A9394-compressed-lossless.DNG"
+raw_pixls_id = 1024
+file = "5G4A9394-compressed-lossless.DNG"
+sha256 = "3118116735d4f6dd01fd9d6a80ee9aac52a2c2debdc6dcd112bd5e3059044a55"
+license = "CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）"
+camera = "Canon Canon EOS 5D Mark III"
+decoded_size = [5760, 3840]
+factor = 12
+
+[color]
+color_matrix_1 = [[0.7234, -0.1413, -0.06], [-0.3631, 1.115, 0.285], [-0.0382, 0.1335, 0.6437]]
+color_matrix_2 = [[0.6722, -0.0635, -0.0963], [-0.4287, 1.246, 0.2028], [-0.0908, 0.2162, 0.5668]]
+forward_matrix_1 = [[0.7868, 0.0092, 0.1683], [0.2291, 0.8615, -0.0906], [0.0027, -0.4752, 1.2976]]
+forward_matrix_2 = [[0.7637, 0.0805, 0.1201], [0.2649, 0.9179, -0.1828], [0.0137, -0.2456, 1.057]]
+camera_calibration_1 = [[1.002, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0062]]
+camera_calibration_2 = [[1.002, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0062]]
+camera_calibration_signature = "com.adobe"
+profile_calibration_signature = "com.adobe"
+analog_balance = [1.0, 1.0, 1.0]
+as_shot_neutral = [0.606276, 1.0, 0.461885]
+baseline_exposure = 0.25
+baseline_exposure_offset = 0.0
+
+[color.calibration_illuminant_1]
+light_source = 17
+
+[color.calibration_illuminant_2]
+light_source = 21
