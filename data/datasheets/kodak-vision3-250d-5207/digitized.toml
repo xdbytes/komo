@@ -13,7 +13,7 @@ url = "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16
 sha256 = "e9806f7faeef5073118cacb8bfe3c42310c9a9fb97ab9b80ea94956d80add584"
 retrieved = "2026-11-23"
 copyright = "© Eastman Kodak Company, 2015"
-data_license = "待定：数字化的胶片数据放进公开仓库时用什么许可，胶片数据格式定稿时定（需求第 11 节）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["Kodak 的手册，取自胶片经销商 Wittner Cinetec 网站上的副本（kodak.com 上只有 2022 年版）。末页印 “Revised 7-15”，插图的作者字段是 Eastman Kodak Company。", "2022 年 3 月版（https://www.kodak.com/content/products-brochures/Film/VISION3-250D-Technical-Data-EN.pdf，SHA-256 69094a9cecdfe2fae752a96c1f471bddf1cb514c83513757b6587a3de6432799）的同一批图是位图；逐点对照的结果在各曲线的 comparison 里。", "染料光谱密度的青、品、黄三条是峰值归一的（图下的注）；另有中灰和最小密度（虚线）。"]
 
 [[figure]]

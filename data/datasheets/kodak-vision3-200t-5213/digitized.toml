@@ -13,7 +13,7 @@ url = "https://www.kodak.com/content/products-brochures/Film/VISION-200T-Sellshe
 sha256 = "c2a88cb5de19c40e991f7522f9c7a43ea4c59357ccdca6957a4f5e31f2abd411"
 retrieved = "2026-11-23"
 copyright = "© Eastman Kodak Company, 2015"
-data_license = "待定：数字化的胶片数据放进公开仓库时用什么许可，胶片数据格式定稿时定（需求第 11 节）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["灯光型（3200 K 钨丝灯平衡）。kodak.com 上的文件名是 sell sheet，内容是完整的技术数据（H-1-5213t）。", "染料光谱密度的青、品、黄三条是峰值归一的（图下的注）；另有中灰和最小密度（虚线）。"]
 
 [[figure]]

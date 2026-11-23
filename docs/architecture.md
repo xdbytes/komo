@@ -27,7 +27,7 @@ flowchart TB
 | `crates/spektrum-desktop` | 已有 | 桌面程序 `spektrum`：界面、预览通道、基准测试 | 工作区许可规则（`deny.toml`，含 3 个已接受的 MPL-2.0 例外） |
 | `crates/spektrum-raw` | 已有（M3，DNG） | 桌面专用的 RAW 解码：包装 rawler，解码 DNG（M3）和主流拜耳机型（M5）；rawler 不执行的 DNG OpcodeList（GainMap、WarpRectilinear 等）在这里按 DNG 规范 1.7 第 7 章自己写，它解不对的无损 JPEG（带重启标记的）照 ITU-T T.81 自己解。交给引擎相机原生的线性 RGB（未白平衡）和 DNG 的色彩标签原样（D-24）。做法见第 4 节“照片导入” | 只给桌面用；rawler（LGPL-2.1）2026-11-22 项目所有者同意（D-20），记在 AGENTS.md 底线 3 和 `deny.toml` |
 | `crates/spektrum-digitize` | 已有（M3） | 开发工具：从厂商手册 PDF 的矢量图形里读出胶片曲线，按刻度文字自动定标，记录出处；不进发行版。做法见下面“胶片数据的数字化工具” | 工作区许可规则；只用依赖树里已有的库 |
-| `data/datasheets/` | 已有（M3） | 数字化的胶片数据：每份手册一个目录，手写的配方、工具生成的 CSV 和清单。手册的 PDF 不进仓库 | 数据的许可待定（需求第 11 节） |
+| `data/datasheets/` | 已有（M3） | 数字化的胶片数据：每份手册一个目录，手写的配方、工具生成的 CSV 和清单。手册的 PDF 不进仓库 | 数据保留所有权利，不随代码的 GPL 授权（D-27） |
 | iOS 外壳 | 规划中 | 另一个私有仓库，不进本仓库 | — |
 
 ### 胶片数据的数字化工具（M3，代码在 `crates/spektrum-digitize`，数据在 `data/datasheets/`）
