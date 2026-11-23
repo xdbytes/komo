@@ -1,0 +1,153 @@
+# 胶片数据格式（胶片包）
+
+> 状态：**已定（2026-11-23，项目所有者照推荐定）**，和[胶片模型规格](film-model.md)第二轮一起定（路线图 M3“胶片数据格式”，决定记录 D-32）。许可是保留所有权利（D-27）。工具和引擎的实现在“按规格逐级实现”那一项做。
+
+胶片模型要的胶片、相纸数据怎么存、怎么生成、怎么交给引擎。要满足的（需求 SIM-05、SIM-06、第 8 节）：
+
+- 内部编号和显示名分开：改显示名不影响预设、参数附属文件和金样图（SIM-06）。
+- 每款数据都带出处（手册名称、编号、版本日期）和许可（SIM-05、D-27）。
+- 数据由外壳交给引擎，不编进引擎，这样 iOS 版的胶片包才能加密（需求第 8 节）。
+- 能追溯、能重新生成：都由 `data/datasheets/` 里数字化的手册数据经离线工具生成，不手改。
+
+## 1. 流程
+
+```
+data/datasheets/<手册>/      手册的数字化数据（已有：配方、清单、CSV）
+data/films/stocks.toml       手写：有哪些胶片包，每款用哪份手册、怎么处理
+        │  spektrum-digitize pack（离线，开发工具）：补齐到 380–780 nm 每 5 nm、外推、拆分染料
+        ▼
+data/films/<编号>.toml       胶片包：工具生成，不手改，进仓库
+        │  外壳读文件（桌面：程序的资源目录；iOS：解密）
+        ▼
+FilmStock::from_toml(文本)   引擎解析、校验；换胶片、相纸时建表（胶片模型规格第 7.1 节）
+```
+
+- **为什么处理放在离线工具里**：染料拆分是一次最小二乘优化（胶片模型规格第 12 节），结果的最后几位可能随平台、初值变；放在离线工具里算一次、写进文件，各平台用同一组数，和 JH 系数表同样的理由（D-28）。外推、重采样也是“把手册的数据补齐成模型要的格子”，一起放在这里。引擎只做模型本身的换算（Status M、A 的反解，建表），这些都在规格里有公式，走验证闭环。
+- **为什么引擎解析文本**：编辑状态已经由引擎解析 TOML（`spektrum_core::edit`），引擎不读文件，只收外壳给的文本，和编辑状态一样；两个外壳共用一份解析和校验。
+- 工具：`spektrum-digitize pack data/datasheets data/films`，按 `stocks.toml` 生成全部胶片包；`cargo test` 核对胶片包是最新的（同 `checks.toml`）。重新生成胶片包等于改输出，金样图跟着重新生成，提交说明写明原因（QA-04）。
+
+## 2. `stocks.toml`（手写）
+
+```toml
+[[stock]]
+id = "kodak-portra-400"
+name = "Kodak Portra 400"
+kind = "negative"
+datasheet = "kodak-portra-400-e4050"
+log_h_ref = -1.44            # 特性曲线图上的 “Log H Ref: −1.44”（D-28）
+illuminant = "D55"           # 手册：Exposure: Daylight（D-28）
+dyes = { split = "kodak-vision3-250d-5207" }   # 只有中灰：按胶片模型规格第 12 节拆，模板取这份手册
+
+[[stock]]
+id = "kodak-endura-premier"
+name = "Kodak Endura Premier"
+kind = "paper"
+datasheet = "kodak-endura-premier-e4070"
+```
+
+- 每个数（`log_h_ref`、`illuminant`）旁边写手册原文的出处，和 `recipe.toml` 的 `[check]` 一样。
+- 手册给了三条染料的（VISION3）不写 `dyes`，直接用。
+- M3 只生成第一对（Portra 400、Endura Premier）和 VISION3 250D（检验和 M5 用）。
+
+## 3. 胶片包
+
+一款一个文件，`data/films/<编号>.toml`，UTF-8 的 TOML，几十 KB。
+
+```toml
+# 由 spektrum-digitize pack 生成，不要手改。
+format = 1
+id = "kodak-portra-400"
+kind = "negative"
+name = "Kodak Portra 400"
+data_version = "2026-11-23"
+generated_by = "spektrum-digitize 0.1.0"
+license = "保留所有权利：……（D-27）"
+notes = ["染料：中灰按胶片模型规格第 12 节拆分，模板 kodak-vision3-250d-5207；青 +21.5 nm……", "外推：第 16 节……"]
+
+[[source]]
+publisher = "Eastman Kodak Company"
+publication = "E-4050"
+title = "KODAK PROFESSIONAL PORTRA 400 Film"
+edition = "2025-01"
+url = "https://……"
+sha256 = "……"
+copyright = "© Eastman Kodak Company, 2025"
+used_for = ["characteristic", "spectral_sensitivity", "spectral_dye_density"]
+
+[[source]]   # 拆分的模板也是出处
+publication = "H-1-5207t"
+used_for = ["dye_template"]
+# ……
+
+[exposure]
+illuminant = "D55"
+log_h_ref = -1.44
+
+[spectral]                     # 380–780 nm，每 5 nm，81 个（格式 1 固定）
+start = 380
+step = 5
+sensitivity = { red = [……], green = [……], blue = [……] }   # lg(cm²/erg)，按感光层（红感层 = 青染料形成层）
+dye = { cyan = [……], magenta = [……], yellow = [……] }       # 光谱密度，峰值归一
+dmin = [……]                                                # 最小密度（只有负片有）
+
+[characteristic]               # 中灰的特性曲线，读出的折线原样（不重采样）
+densitometry = "status-m"      # 负片 status-m，相纸 status-a
+red = [[-3.44, 0.2195], ……]    # [lg H（lx·s）, 积分密度]，横坐标严格递增
+green = [……]
+blue = [……]
+```
+
+| 字段 | 含义 |
+|---|---|
+| `format` | 胶片包格式的版本。引擎只认得的版本；以后加 MTF、颗粒（M4）、透射的正片（M5）时升版 |
+| `id` | **内部编号**（SIM-06）：小写字母、数字、连字符，“厂商-型号”；定了就不改、不重用。编辑状态、预设、金样图都只记它。手册换版不换编号（`kodak-portra-400` 不带手册号） |
+| `kind` | `negative`（彩色负片）或 `paper`（相纸）；M5 加电影正片 |
+| `name` | **显示名**：商品名（D-11），中英文界面一样，不进语言文件 |
+| `data_version` | 这一版数据生成的日期：数字变了它就变（数字没变、只改说明的不变）。“关于”页显示；金样图测试记下它，对不上时提示重新生成 |
+| `license`、`[[source]]` | 许可和出处（SIM-05）。“关于”页按它列出每款数据依据的手册（SIM-06） |
+| `notes` | 处理的说明（拆分的参数、外推），注明规格的节号 |
+| `[exposure]` | 只有负片：标定光源（`D55`；以后的灯光型 `blackbody-3200`）和正常曝光点（胶片模型规格第 4.4 节） |
+| `[spectral]` | 模型格子上的光谱数据，已经补齐（第 16 节）、拆分（第 12 节）。染料按青、品、黄，感光度按红、绿、蓝感层 |
+| `[characteristic]` | 手册的中灰特性曲线，按读出的折线原样放（光谱的 5 nm 是模型的一部分，曲线的折线不是，所以不重采样）；引擎线性插值，范围外取端点值，再按规格第 11、14 节换成染料量 |
+
+印放光源（3200 K 黑体）和观看光源（D65）是模型的常数（D-28），不放进胶片包。手册里的 MTF、颗粒度 M4 用，到时加进格式第 2 版。
+
+## 4. 引擎怎么用
+
+- `spektrum_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片有 `dmin`、`[exposure]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在负片特性曲线的范围里；`illuminant` 认得。
+- 引擎不持有、不内嵌任何胶片数据；胶片环节由外壳给的两个 `FilmStock`（负片、相纸）建表（规格第 1.4、7.1 节）。
+- 测试用仓库里的 `data/films/*.toml`（`include_str!` 只在测试里）。
+
+## 5. 编辑状态（格式第 2 版）
+
+随“按规格逐级实现”换掉占位流水线时升版（胶片模型规格第 1.5 节，D-21）：
+
+```toml
+[film]
+stock = "kodak-portra-400"
+exposure = 0.0        # 负片曝光，档，±20（原来的 [exposure] ev）
+
+[print]
+paper = "kodak-endura-premier"
+exposure = 0.0        # 印放曝光，档，±20，0 = 自动（胶片模型规格第 13.2 节）
+cyan = 0.0            # 印放滤色，CC，−200 到 +200，0 = 自动
+magenta = 0.0
+yellow = 0.0
+```
+
+- 默认值是第一对（Portra 400 印到 Endura Premier）和全 0。读第 1 版时 `[exposure] ev` 搬到 `[film] exposure`，其余取默认值。
+- 编号找不到对应的胶片包（数据被删、版本更旧）：用默认的一对渲染，界面提示缺哪款数据；编辑状态里的编号不改，保存时原样写回（同 D-18 不动用户数据的态度）。
+- `kind` 不对（把相纸填进 `stock`）按找不到处理。
+
+## 6. 放在哪
+
+- **仓库**：`data/films/`（`stocks.toml` 和生成的胶片包）。和 `data/datasheets/` 一样保留所有权利，不随代码的 GPL 授权（D-27），`data/films/README.md` 写明。
+- **桌面版**：打包时把胶片包放进程序的资源目录（macOS 是程序包的 `Contents/Resources/films/`，Windows、Linux 是程序目录下的 `films/`），只读；开发时（`cargo run`）读仓库的 `data/films/`。启动时扫一遍目录，按 `id` 建索引。只读程序目录不违反 AGENTS.md 底线 4（那一条管的是写）。数据文件和 GPL 的程序分开存放、分发，M6 打包时核对（D-27）。
+- **iOS 版**：外壳把胶片包加密放进 App，运行时解密成同样的文本交给引擎。在 iOS 仓库里做，本仓库只保证引擎收的是文本、不内嵌数据。
+
+## 7. 放弃的方案
+
+- **只放手册的原始读数，引擎自己补齐、拆分**：拆分的优化结果可能随平台差最后几位，各平台的金样图就对不齐；引擎也要多一套优化代码。
+- **胶片包里放算好的染料量曲线、甚至整张表**：引擎更简单，但胶片包里就不再是“手册的数据”，出处说不清；建表的算法分到工具和引擎两处，违反“每个环节一份实现”。
+- **二进制格式**：几十 KB 的文本读起来不慢，能直接看、能 diff；iOS 要加密的话，加密的是整个文件，和格式无关。
+- **编进引擎（`include_bytes!`）**：iOS 版的胶片包就没法单独加密、单独更新（需求第 8 节）。
