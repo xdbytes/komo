@@ -15,6 +15,7 @@ mod document;
 mod exposure;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
@@ -25,6 +26,7 @@ use gpui_kit::component::{
 use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::edit::EditState;
+use spektrum_core::film::FilmLibrary;
 use spektrum_core::schedule::Phase;
 
 use crate::photo::{ColorSource, ImportError, Photo};
@@ -50,6 +52,8 @@ pub struct Editor {
     max_photo_dimension: u32,
     preview: Entity<PreviewPane>,
     exposure: Entity<ExposureControl>,
+    /// 全部胶片包：照片的参数里有找不到的胶片、相纸时提示（film-data.md 第 5 节）。
+    library: Arc<FilmLibrary>,
     /// 预览区固定为这个物理像素尺寸（基准测试用）；`None` 时预览区填满剩下的地方。
     fixed_preview: Option<(u32, u32)>,
     _prompt: Option<Task<()>>,
@@ -61,6 +65,7 @@ impl Editor {
     pub fn new(
         renderer: PreviewRenderer,
         frames: FrameReceiver,
+        library: Arc<FilmLibrary>,
         max_photo_dimension: u32,
         fixed_preview: Option<(u32, u32)>,
         window: &mut Window,
@@ -73,6 +78,7 @@ impl Editor {
         Self {
             document: None,
             opening: None,
+            library,
             max_photo_dimension,
             preview,
             exposure,
@@ -196,10 +202,22 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let missing = self
+            .library
+            .resolve(&state.film.stock, &state.print.paper)
+            .missing;
+        if !missing.is_empty() {
+            log::warn!("参数里的胶片数据找不到：{missing:?}，用默认的胶片和相纸显示");
+            window.push_notification(
+                Notification::warning(t!("editor.missing_film_data", ids = missing.join("、")))
+                    .title(t!("editor.missing_film_data_title")),
+                cx,
+            );
+        }
         let document = Document::new(&photo, state.clone(), sidecar);
         window.set_window_title(document.name());
         self.exposure.update(cx, |exposure, cx| {
-            exposure.set_value(state.exposure.ev, window, cx);
+            exposure.set_value(state.film.exposure, window, cx);
             exposure.set_disabled(false, cx);
         });
         self.preview
@@ -225,7 +243,7 @@ impl Editor {
     /// 撤销、重做以后：控件和预览都换成记下来的值，存进附属文件。
     fn show_committed(&mut self, state: EditState, window: &mut Window, cx: &mut Context<Self>) {
         self.exposure.update(cx, |exposure, cx| {
-            exposure.set_value(state.exposure.ev, window, cx)
+            exposure.set_value(state.film.exposure, window, cx)
         });
         self.preview
             .update(cx, |pane, _| pane.show(state, Phase::Settled));
@@ -264,12 +282,12 @@ impl Editor {
         let mut state = document.state().clone();
         match *event {
             ExposureEvent::Preview(ev) => {
-                state.exposure.ev = ev;
+                state.film.exposure = ev;
                 self.preview
                     .update(cx, |pane, _| pane.show(state, Phase::Interactive));
             }
             ExposureEvent::Commit(ev) => {
-                state.exposure.ev = ev;
+                state.film.exposure = ev;
                 let changed = document.commit(state.clone());
                 self.preview
                     .update(cx, |pane, _| pane.show(state, Phase::Settled));

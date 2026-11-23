@@ -3,8 +3,12 @@
 //! - [`cie1931_2deg`]：CIE 1931 2° 标准色度观察者的色匹配函数，360–830 nm，每 1 nm。
 //!   DNG 的 IlluminantData 给光谱时用它积分出色度（输入转换规格 4.5.2）；胶片模型的光谱积分
 //!   （`docs/specs/film-model.md` 第 2 节，380–780 nm、每 5 nm）也取自这张表。
+//! - [`d65`]：标准照明体 D65，300–830 nm，每 1 nm。胶片模型里是工作空间的白和观看光源（D-28）。
+//! - [`d55`]：照明体 D55，300–780 nm，每 5 nm。胶片模型里是日光型胶片的标定日光（D-28）。
 
 pub mod cie1931_2deg;
+pub mod d55;
+pub mod d65;
 
 /// 光谱 S(λ) 在 CIE 1931 2° 观察者下的色度 (x, y)：在 360–830 nm 每 1 nm 求和
 /// X = Σ S(λ) x̄(λ) 等，x = X / (X + Y + Z)。`spectrum` 给出任一波长（nm）上的值。
@@ -51,5 +55,27 @@ mod tests {
             .unwrap();
         assert_eq!(peak.0 as u32 + cie1931_2deg::LAMBDA_MIN, 555);
         assert_eq!(peak.1[1], 1.0);
+    }
+
+    /// CIE 的元数据给了数表的校验值（两列的和）：D65 是 300015 和 40852.20400，
+    /// D55 是 52380 和 7276.149。照录有错时这里会抓出来。
+    #[test]
+    fn illuminant_tables_match_cie_checksums() {
+        let lambdas: u32 = (0..d65::SPD.len() as u32)
+            .map(|i| d65::LAMBDA_MIN + i)
+            .sum();
+        assert_eq!(lambdas, 300_015);
+        assert_eq!(d65::LAMBDA_MAX, d65::LAMBDA_MIN + d65::SPD.len() as u32 - 1);
+        let total: f64 = d65::SPD.iter().sum();
+        assert!((total - 40_852.204).abs() < 1e-8, "{total}");
+        // ISO/CIE 11664-2 表 B.1：560 nm 归一为 100。
+        assert_eq!(d65::SPD[(560 - d65::LAMBDA_MIN) as usize], 100.0);
+
+        let lambdas: u32 = (0..d55::SPD.len() as u32)
+            .map(|i| d55::LAMBDA_MIN + i * d55::STEP)
+            .sum();
+        assert_eq!(lambdas, 52_380);
+        let total: f64 = d55::SPD.iter().sum();
+        assert!((total - 7_276.149).abs() < 1e-9, "{total}");
     }
 }

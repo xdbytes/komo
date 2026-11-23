@@ -15,10 +15,10 @@ use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue}
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::*;
 use rust_i18n::t;
-use spektrum_core::exposure::EV_LIMIT;
+use spektrum_core::film::EXPOSURE_LIMIT as EV_LIMIT;
 
 /// 曝光滑块的范围：±5 档（2026-11-22 项目所有者定）。数值框里输入的也限在这个范围里。
-/// 引擎能处理 ±[`EV_LIMIT`]（曝光规格第 2 节），界面取小一些，滑块才调得细。
+/// 引擎能处理 ±[`EV_LIMIT`]（负片曝光，胶片模型规格第 1.5 节），界面取小一些，滑块才调得细。
 pub const EV_RANGE: f64 = 5.0;
 const _: () = assert!(EV_RANGE <= EV_LIMIT);
 

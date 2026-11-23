@@ -17,23 +17,23 @@
 //! - [`input_transform`]：输入转换，流水线的第一个环节。把外壳交来的 16 位码值线性化、缩小到
 //!   渲染尺寸、转到引擎的工作空间（线性 Rec.2020，D65）；ICC 配置的解析、DNG 相机色彩的换算
 //!   也在这里。
-//! - [`cie`]：CIE 的标准数表（1931 2° 色匹配函数），照决定记录 D-25 署名使用。
-//! - [`exposure`]：曝光（占位），工作空间的线性 RGB 乘 2^ev。它就是胶片流水线的负片曝光，
-//!   胶片流水线换掉占位流水线时去掉（`docs/specs/film-model.md` 第 1.5 节，D-21）。
+//! - [`cie`]：CIE 的标准数表（1931 2° 色匹配函数，D65、D55），照决定记录 D-25 署名使用。
+//! - [`densitometry`]：密度计的标准光谱响应 Status A、M（ANSI IT2.18-1996，D-26）。
+//! - [`film`]：胶片环节，负片曝光（含光谱重建）→ 负片冲洗 → 印放 → 相纸冲洗 → 扫描（D-21）；
+//!   胶片包（外壳给文本，引擎解析、建表）。
 //! - [`display_encode`]：显示编码，第一个走通验证流程的环节，也是预览流水线的最后一个环节。
-//! - [`placeholder`]：M2 的占位流水线，输入转换 → 曝光 → 显示编码。
+//! - [`chain`]：M3 的胶片流水线，输入转换 → 胶片 → 显示编码（换掉了 M2 的占位流水线）。
 //! - [`schedule`]：渲染调度。请求序号和过时结果的判定、拖动中先出低分辨率、缓存输入转换的输出、
 //!   一次请求拆成几步提交。
-//!
-//! 胶片模型在 M3 起实现，到时换掉占位流水线。
 
+pub mod chain;
 pub mod cie;
+pub mod densitometry;
 pub mod display_encode;
 pub mod edit;
-pub mod exposure;
+pub mod film;
 pub mod input_transform;
 pub mod pipeline;
-pub mod placeholder;
 pub mod schedule;
 
 #[cfg(test)]

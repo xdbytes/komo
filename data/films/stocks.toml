@@ -1,0 +1,27 @@
+# 有哪些胶片包，每款用哪份手册、怎么处理（docs/specs/film-data.md 第 2 节）。手写。
+# 改了这里或 data/datasheets/ 以后重新生成胶片包：
+#   cargo run -p spektrum-digitize -- pack data/datasheets data/films
+# 重新生成胶片包等于改输出，金样图跟着重新生成，提交说明写明原因（QA-04）。
+
+[[stock]]
+id = "kodak-portra-400"
+name = "Kodak Portra 400"
+kind = "negative"
+datasheet = "kodak-portra-400-e4050"
+log_h_ref = -1.44    # E-4050 第 4 页特性曲线图上的 “Log H Ref: -1.44”（D-28）
+illuminant = "D55"   # E-4050 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
+dyes = { split = "kodak-vision3-250d-5207" }   # 只有中灰和最小密度：按胶片模型规格第 12 节拆，模板取这份手册（D-31）
+
+[[stock]]
+id = "kodak-vision3-250d"
+name = "Kodak VISION3 250D"
+kind = "negative"
+datasheet = "kodak-vision3-250d-5207"
+log_h_ref = -1.3     # H-1-5207t 第 4 页特性曲线：相机挡数的 0 挡，上边 lg H 刻度 −3.7…1.1 的中点（D-28）
+illuminant = "D55"   # H-1-5207t 第 4 页 “Exposure: 5500 K Daylight”，第 1 页 “balanced for exposure with daylight illumination (5500K)”
+
+[[stock]]
+id = "kodak-endura-premier"
+name = "Kodak Endura Premier"
+kind = "paper"
+datasheet = "kodak-endura-premier-e4070"

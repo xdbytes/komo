@@ -1,19 +1,27 @@
 //! 编辑状态的 TOML 文本格式。参数附属文件、预设、复制设置都用它（UX-04、UX-07）。
 //!
-//! 第 1 版写出来是这样：
+//! 第 2 版写出来是这样：
 //!
 //! ```toml
-//! format = 1
+//! format = 2
 //! app = "0.1.0"
 //!
-//! [exposure]
-//! ev = 0.5
+//! [film]
+//! stock = "kodak-portra-400"
+//! exposure = 0.5
+//!
+//! [print]
+//! paper = "kodak-endura-premier"
+//! exposure = 0.0
+//! cyan = 0.0
+//! magenta = 0.0
+//! yellow = 0.0
 //! ```
 //!
 //! 规则（和 `docs/architecture.md` 第 3 节一致）：
 //!
 //! - `format`：格式版本，整数。写出的内容有任何变化（加参数、删参数、改名、改单位或含义）
-//!   都要把 [`FORMAT_VERSION`] 加一，同时改测试里的格式样本（`tests.rs` 的 `FORMAT_1_SAMPLE`），
+//!   都要把 [`FORMAT_VERSION`] 加一，同时改测试里的格式样本（`tests.rs` 的 `FORMAT_2_SAMPLE`），
 //!   并在本文件写明这一版改了什么。版本号不加，旧程序读到新文件就可能悄悄丢参数。
 //! - `app`：写入它的程序版本，由外壳给出。只做记录，读的时候不看，缺了也能读。
 //! - 读到比 [`FORMAT_VERSION`] 新的格式：报 [`FileError::NewerFormat`]。外壳不能覆盖这样的文件，
@@ -25,6 +33,9 @@
 //! 各版的变化：
 //!
 //! - 第 1 版（M2）：只有占位的 `[exposure] ev`。
+//! - 第 2 版（M3，胶片流水线换掉占位流水线）：`[exposure] ev` 改名为 `[film] exposure`（含义不变：
+//!   场景光乘 2^ev，D-21）；加上 `[film] stock`、`[print] paper、exposure、cyan、magenta、yellow`
+//!   （`docs/specs/film-data.md` 第 5 节）。读第 1 版时把 `ev` 搬过去，其余取默认值。
 
 use std::fmt;
 
@@ -33,7 +44,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;
@@ -94,12 +105,33 @@ pub fn from_toml(text: &str) -> Result<Loaded, FileError> {
         None => None,
     };
 
-    // 迁移：格式升到第 n 版时，在这里按 `format` 逐版把 `table` 改成第 n 版的样子
-    // （n−1 → n 各写一个函数）。第 1 版是第一版，现在还没有要迁移的。
+    // 迁移：按 `format` 逐版把 `table` 改成当前版的样子（n−1 → n 各写一个函数）。
+    if format < 2 {
+        migrate_1_to_2(&mut table)?;
+    }
 
     let state: EditState = table.try_into().map_err(FileError::Params)?;
     state.validate().map_err(FileError::Invalid)?;
     Ok(Loaded { state, format, app })
+}
+
+/// 第 1 版 → 第 2 版：`[exposure] ev` 搬到 `[film] exposure`。第 1 版的 `[exposure]` 只认 `ev`。
+fn migrate_1_to_2(table: &mut toml::Table) -> Result<(), FileError> {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default, deny_unknown_fields)]
+    struct ExposureV1 {
+        ev: Option<toml::Value>,
+    }
+    let Some(exposure) = table.remove("exposure") else {
+        return Ok(());
+    };
+    let exposure: ExposureV1 = exposure.try_into().map_err(FileError::Params)?;
+    if let Some(ev) = exposure.ev {
+        let mut film = toml::Table::new();
+        film.insert("exposure".to_string(), ev);
+        table.insert("film".to_string(), toml::Value::Table(film));
+    }
+    Ok(())
 }
 
 /// 读编辑状态文件出的错。

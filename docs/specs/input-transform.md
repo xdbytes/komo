@@ -2,7 +2,7 @@
 
 把外壳交来的 16 位整数像素值线性化，缩小到渲染尺寸，转到引擎的工作空间：查表线性化 → 面积平均 → 矩阵。
 
-- 用途：流水线的第一个环节，后面接曝光（M2 占位）和以后的胶片环节。
+- 用途：流水线的第一个环节，后面接胶片环节（M2 时接的是占位的曝光）。
 - 不涉及胶片模型。照显示编码的结构写（见 `docs/specs/display-encode.md`）。
 - 代码：`crates/spektrum-core/src/input_transform/`。参考实现 `reference.rs`，GPU 版本 `input_transform.wgsl` + `gpu.rs`，色彩空间说明 `color_space.rs`，ICC 配置的解析 `icc.rs`，DNG 相机色彩的换算 `camera.rs`（测试在 `camera/tests.rs`），测试 `tests.rs`。函数名和本规格的小节一一对应。
 - 工作空间（线性 Rec.2020、D65）、本环节输出 f32、ICC 配置由引擎解析，这三件事 2026-11-22 由项目所有者定，理由见[决定记录](../decisions.md) D-13、D-14 和本文第 2、4 节。RAW 的相机色彩由引擎按 DNG 规范第 6 章换算（D-24，胶片模型规格第 3 节），2026-11-23 随 DNG 导入写进本规格。

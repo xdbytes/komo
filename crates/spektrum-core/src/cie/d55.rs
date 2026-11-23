@@ -1,5 +1,5 @@
-//! CIE 标准照明体 D55 的相对光谱功率分布，300–780 nm，每 5 nm 一个。第二层校验里日光型胶片的
-//! “日光”按它算（光谱感光度积分成三层曝光，和特性曲线对照）。
+//! CIE 标准照明体 D55 的相对光谱功率分布，300–780 nm，每 5 nm 一个。胶片模型里是日光型胶片的
+//! 标定日光（L1，`docs/specs/film-model.md` 第 4.4 节，D-28）；数字化工具的第二层校验也用它。
 //!
 //! 出处（D-25，照 CIE 给的引用格式）：CIE 2018, Relative spectral power distributions of CIE
 //! illuminant D55, International Commission on Illumination (CIE), Vienna, AT,
@@ -7,8 +7,7 @@
 //! 3e5aa1a8d5514df1928effef1615ab90e16c9a368ccfe513372cd8556c37bf4b，和 CIE 的元数据一致），
 //! 2026-11-23 取自 CIE 网站，数值逐行原样照录，不要手改。CIE 网站上标的许可是 CC BY-SA 4.0；
 //! 照 D-25 当作标准规定的常数使用并署名（D-25 写明 D50、D55 同样处理）。
-//! 现在只在开发工具里用。胶片模型第二轮定了用 D55 当胶片的标定日光（D-28），胶片环节实现时
-//! 搬进 `spektrum_core::cie`，这里改用那一份。
+//! 原来在数字化工具里（`spektrum-digitize` 的第二层校验），2026-11-23 搬进引擎，工具改用这一份。
 
 /// 第一行的波长（nm）。
 pub const LAMBDA_MIN: u32 = 300;

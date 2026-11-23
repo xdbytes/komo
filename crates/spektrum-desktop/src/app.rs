@@ -2,6 +2,7 @@
 //! 窗口里的内容是编辑器（`crate::editor`）。
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Result;
 use gpui_kit::*;
@@ -29,7 +30,8 @@ pub fn run(options: RunOptions) -> Result<()> {
     let gpu_description = gpu.describe();
     let max_photo_dimension = gpu.max_photo_dimension();
     log::info!("预览 GPU: {gpu_description}，照片宽高上限 {max_photo_dimension}");
-    let (renderer, frames) = PreviewRenderer::spawn(gpu)?;
+    let library = Arc::new(crate::films::load()?);
+    let (renderer, frames) = PreviewRenderer::spawn(gpu, library.clone())?;
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
@@ -71,6 +73,7 @@ pub fn run(options: RunOptions) -> Result<()> {
                     Editor::new(
                         renderer,
                         frames,
+                        library,
                         max_photo_dimension,
                         fixed_preview,
                         window,

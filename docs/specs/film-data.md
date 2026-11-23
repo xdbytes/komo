@@ -1,6 +1,6 @@
 # 胶片数据格式（胶片包）
 
-> 状态：**已定（2026-11-23，项目所有者照推荐定）**，和[胶片模型规格](film-model.md)第二轮一起定（路线图 M3“胶片数据格式”，决定记录 D-32）。许可是保留所有权利（D-27）。工具和引擎的实现在“按规格逐级实现”那一项做。
+> 状态：**已定（2026-11-23，项目所有者照推荐定）**，和[胶片模型规格](film-model.md)第二轮一起定（路线图 M3“胶片数据格式”，决定记录 D-32）。许可是保留所有权利（D-27）。2026-11-23 随“按规格逐级实现”做了：工具 `spektrum-digitize pack`（`crates/spektrum-digitize/src/pack/`），引擎 `spektrum_core::film::FilmStock`、`FilmLibrary`，桌面 `crates/spektrum-desktop/src/films.rs`；生成的胶片包在 `data/films/`。
 
 胶片模型要的胶片、相纸数据怎么存、怎么生成、怎么交给引擎。要满足的（需求 SIM-05、SIM-06、第 8 节）：
 
@@ -115,7 +115,7 @@ blue = [……]
 ## 4. 引擎怎么用
 
 - `spektrum_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片有 `dmin`、`[exposure]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在负片特性曲线的范围里；`illuminant` 认得。
-- 引擎不持有、不内嵌任何胶片数据；胶片环节由外壳给的两个 `FilmStock`（负片、相纸）建表（规格第 1.4、7.1 节）。
+- 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款相纸），胶片环节按编辑状态的编号从里面取两个 `FilmStock`（负片、相纸）建表（规格第 1.4、7.1 节）；`FilmLibrary::resolve` 给出找不到的编号，外壳据此提示。
 - 测试用仓库里的 `data/films/*.toml`（`include_str!` 只在测试里）。
 
 ## 5. 编辑状态（格式第 2 版）
@@ -142,7 +142,7 @@ yellow = 0.0
 ## 6. 放在哪
 
 - **仓库**：`data/films/`（`stocks.toml` 和生成的胶片包）。和 `data/datasheets/` 一样保留所有权利，不随代码的 GPL 授权（D-27），`data/films/README.md` 写明。
-- **桌面版**：打包时把胶片包放进程序的资源目录（macOS 是程序包的 `Contents/Resources/films/`，Windows、Linux 是程序目录下的 `films/`），只读；开发时（`cargo run`）读仓库的 `data/films/`。启动时扫一遍目录，按 `id` 建索引。只读程序目录不违反 AGENTS.md 底线 4（那一条管的是写）。数据文件和 GPL 的程序分开存放、分发，M6 打包时核对（D-27）。
+- **桌面版**：打包时把胶片包放进程序的资源目录（macOS 是程序包的 `Contents/Resources/films/`，Windows、Linux 是程序目录下的 `films/`），只读；开发时（`cargo run`）读仓库的 `data/films/`（按这个顺序找，用第一个存在的目录）。启动时扫一遍目录（除了 `stocks.toml` 的 `.toml` 都当胶片包读，读不了的记日志后跳过），按 `id` 建索引。只读程序目录不违反 AGENTS.md 底线 4（那一条管的是写）。数据文件和 GPL 的程序分开存放、分发，M6 打包时核对（D-27）。
 - **iOS 版**：外壳把胶片包加密放进 App，运行时解密成同样的文本交给引擎。在 iOS 仓库里做，本仓库只保证引擎收的是文本、不内嵌数据。
 
 ## 7. 放弃的方案

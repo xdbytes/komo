@@ -9,7 +9,7 @@ use super::{
     Scheduler, render_size,
 };
 use crate::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
-use crate::edit::{EditState, Exposure};
+use crate::edit::{EditState, Film};
 use crate::input_transform::{self, InputTransform, SourceColorSpace};
 use crate::pipeline::{ChainError, Gpu, Pipeline, RenderParams, Size, Stage};
 use crate::testing::gpu::{self as test_gpu, TestGpu};
@@ -269,7 +269,11 @@ fn request(clock: &RequestClock, phase: Phase, ev: f64, width: u32, height: u32)
         seq: clock.issue(),
         phase,
         state: EditState {
-            exposure: Exposure { ev },
+            film: Film {
+                exposure: ev,
+                ..Film::default()
+            },
+            ..EditState::default()
         },
         display: Size::new(width, height),
     }
@@ -458,7 +462,7 @@ impl Stage for Gain {
         output: &wgpu::Texture,
     ) {
         assert_eq!(input.size(), output.size(), "输入已经是渲染尺寸");
-        let gain = 2f64.powf(params.state.exposure.ev) as f32;
+        let gain = 2f64.powf(params.state.film.exposure) as f32;
         let bytes: Vec<u8> = [gain, 0.0, 0.0, 0.0]
             .iter()
             .flat_map(|v| v.to_le_bytes())

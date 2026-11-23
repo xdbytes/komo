@@ -1,0 +1,34 @@
+//! 胶片环节：负片曝光（含光谱重建）→ 负片冲洗 → 印放 → 相纸冲洗 → 扫描（D-21）。
+//!
+//! 规格见仓库里的 `docs/specs/film-model.md`（各级的公式）和 `docs/specs/film-data.md`（胶片包）。
+//!
+//! - [`spectral`]：光谱网格（380–780 nm，每 5 nm）和网格上的常数光谱。
+//! - [`FilmStock`]：胶片包，外壳给文本，引擎解析、校验。
+//! - [`jh`]：光谱重建的系数表（Jakob & Hanika 2019，固定亮度切片）。
+//! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好。
+//! - [`reference`](mod@reference)：逐像素 L1–L5 的 f64 参考实现，规格的可执行版本。
+//! - [`FilmStage`]：GPU 版本（WGSL），流水线的环节；[`FilmLibrary`]：外壳交来的全部胶片包。
+//! - 逐级对比、离散误差、QA-02 和金样图的测试在 `tests/`，阈值和规格第 6 节一致。
+
+mod gpu;
+pub mod jh;
+mod library;
+mod linear;
+pub(crate) mod model;
+pub mod reference;
+pub mod spectral;
+mod stock;
+
+pub use gpu::{FORMAT as TEXTURE_FORMAT, FilmStage};
+pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
+pub use model::{
+    DYE_CURVE_POINTS, DyeCurve, FilmModel, Lut3, MIDDLE_GRAY, ModelError, PRINT_LIGHT_KELVIN,
+    PRINT_TABLE_SIZE, SCAN_TABLE_SIZE,
+};
+pub use reference::{EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
+pub use stock::{
+    CameraExposure, Densitometry, FORMAT, FilmDataError, FilmStock, Illuminant, Source, StockKind,
+};
+
+#[cfg(test)]
+pub(crate) mod tests;

@@ -7,6 +7,7 @@ mod app;
 #[cfg(feature = "bench")]
 mod bench;
 mod editor;
+mod films;
 mod locale;
 mod logger;
 mod photo;

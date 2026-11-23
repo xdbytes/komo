@@ -1,0 +1,76 @@
+//! 胶片模型的光谱网格和网格上的常数光谱（`docs/specs/film-model.md` 第 2 节）。
+//!
+//! 380–780 nm，每 5 nm 一个，共 81 个；积分一律按 5 nm 求和（Σ · 5 nm，各级相除时 5 nm 约掉）。
+
+use crate::cie::{cie1931_2deg, d55, d65};
+use crate::densitometry::Response;
+
+/// 第一个波长（nm）。
+pub const LAMBDA_MIN: u32 = 380;
+/// 波长间隔（nm）。
+pub const STEP: u32 = 5;
+/// 波长个数：380–780 nm。
+pub const COUNT: usize = 81;
+
+/// 网格上的一条光谱。
+pub type Spectrum = [f64; COUNT];
+
+/// 第 `index` 个波长（nm）。
+pub fn lambda(index: usize) -> f64 {
+    f64::from(LAMBDA_MIN) + f64::from(STEP) * index as f64
+}
+
+/// 第 `index` 个波长的整数 nm。
+fn lambda_nm(index: usize) -> u32 {
+    LAMBDA_MIN + STEP * index as u32
+}
+
+/// CIE D65（数表，D-25）：工作空间的白（第 4.1 节）、观看光源（第 15 节）。
+pub fn d65() -> Spectrum {
+    std::array::from_fn(|i| d65::SPD[(lambda_nm(i) - d65::LAMBDA_MIN) as usize])
+}
+
+/// CIE D55（数表，D-25）：日光型胶片的标定日光（第 4.4 节，D-28）。
+pub fn d55() -> Spectrum {
+    std::array::from_fn(|i| d55::SPD[((lambda_nm(i) - d55::LAMBDA_MIN) / d55::STEP) as usize])
+}
+
+/// 第二辐射常数 c₂（m·K），普朗克公式用（第 13.1 节）。
+pub const PLANCK_C2: f64 = 1.438_777e-2;
+
+/// 温度 `kelvin` 的黑体，普朗克公式的相对值（只用形状）：λ⁻⁵ / (exp(c₂ / (λT)) − 1)，在 560 nm 归一为 1。
+/// 印放光源是 3200 K（D-28）。
+pub fn blackbody(kelvin: f64) -> Spectrum {
+    let planck = |nm: f64| {
+        let meters = nm * 1e-9;
+        1.0 / (meters.powi(5) * ((PLANCK_C2 / (meters * kelvin)).exp() - 1.0))
+    };
+    let reference = planck(560.0);
+    std::array::from_fn(|i| planck(lambda(i)) / reference)
+}
+
+/// CIE 1931 2° 色匹配函数（数表，D-25），每个波长 [x̄, ȳ, z̄]。
+pub fn cmf() -> [[f64; 3]; COUNT] {
+    std::array::from_fn(|i| cie1931_2deg::CMF[(lambda_nm(i) - cie1931_2deg::LAMBDA_MIN) as usize])
+}
+
+/// 密度计三个通道（红、绿、蓝）的光谱乘积 Π 在网格上的值（第 11.3 节，5 nm 在 log 上插值）。
+pub fn products(responses: &[Response; 3]) -> [Spectrum; 3] {
+    responses.map(|response| std::array::from_fn(|i| response.product(lambda(i))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grid_is_380_to_780_every_5_nm() {
+        assert_eq!(lambda(0), 380.0);
+        assert_eq!(lambda(COUNT - 1), 780.0);
+        assert_eq!(d65()[36], 100.0, "560 nm 归一为 100");
+        assert_eq!(d55()[0], d55::SPD[16]);
+        assert_eq!(blackbody(3200.0)[36], 1.0);
+        assert!(blackbody(3200.0)[80] > blackbody(3200.0)[0]);
+        assert_eq!(cmf()[35][1], 1.0, "555 nm 的 ȳ 是 1（CIE 015:2018 表 B.1）");
+    }
+}

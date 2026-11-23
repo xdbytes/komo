@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime};
 
-use spektrum_core::edit::{self, EditState, Exposure};
+use spektrum_core::edit::{self, EditState, Film};
 
 use super::{APP_VERSION, LoadError, Sidecar, Target, fnv1a64};
 
@@ -55,7 +55,11 @@ impl Drop for Scratch {
 
 fn state(ev: f64) -> EditState {
     EditState {
-        exposure: Exposure { ev },
+        film: Film {
+            exposure: ev,
+            ..Film::default()
+        },
+        ..EditState::default()
     }
 }
 

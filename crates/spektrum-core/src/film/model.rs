@@ -1,0 +1,495 @@
+//! 建表（`docs/specs/film-model.md` 第 1.4 节）：换胶片、相纸时由两个胶片包按 f64 建好模型的全部
+//! 查找表，再算自动平衡。参考实现和 GPU 用同一套表（D-22）：参考直接用这里的 f64 值，GPU 存成 f32。
+//!
+//! 函数名和规格的小节对应：曝光表（4.4）、染料量曲线（11.2、14）、印放表（13.1）、扫描表（15）、
+//! 自动平衡（13.3）。
+
+use std::fmt;
+
+use super::jh::{self, Colorimetry};
+use super::linear::{max_abs, solve3};
+use super::reference;
+use super::spectral::{self, COUNT, Spectrum};
+use super::stock::{FilmStock, StockKind};
+use crate::densitometry::integral_density;
+use crate::input_transform::reference::{
+    D65, Mat3, REC2020_PRIMARIES, mat_inv, mat_vec, rgb_to_xyz,
+};
+
+/// 染料量曲线的点数（第 1.4 节）。
+pub const DYE_CURVE_POINTS: usize = 4096;
+/// 印放表每边的节点数（第 13.1 节）。
+pub const PRINT_TABLE_SIZE: usize = 33;
+/// 扫描表每边的节点数（第 15 节）。
+pub const SCAN_TABLE_SIZE: usize = 65;
+/// 印放光源的色温（D-28）。
+pub const PRINT_LIGHT_KELVIN: f64 = 3200.0;
+/// 正常曝光点的灰：工作空间 0.18（D-28），自动平衡也印成 0.18（第 13.3 节）。
+pub const MIDDLE_GRAY: f64 = 0.18;
+
+/// 反解和自动平衡的残差要求（第 11.2、13.3 节）。
+const NEWTON_TOLERANCE: f64 = 1e-12;
+/// 牛顿法的最多步数。
+const NEWTON_ITERATIONS: usize = 100;
+
+/// 一条染料量曲线（第 11.2、14 节）：lg H 在 [x₀, x₁] 上等间隔 [`DYE_CURVE_POINTS`] 个点，每点是
+/// 三层的染料量（青、品、黄）；第 j 层只取第 j 个分量（每层只看自己的曝光）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct DyeCurve {
+    pub range: [f64; 2],
+    pub values: Vec<[f64; 3]>,
+}
+
+/// 三维表：每个轴 `size` 个等间隔节点，范围 `range[axis]`；节点 (i, j, k) 的下标是
+/// (k · size + j) · size + i（i 是第 0 个轴）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lut3 {
+    pub size: usize,
+    pub range: [[f64; 2]; 3],
+    pub nodes: Vec<[f64; 3]>,
+}
+
+impl Lut3 {
+    pub fn index(&self, i: usize, j: usize, k: usize) -> usize {
+        (k * self.size + j) * self.size + i
+    }
+}
+
+/// 一对胶片和相纸的模型：全部查找表和常数（第 1.4 节）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct FilmModel {
+    pub negative: String,
+    pub paper: String,
+    /// 负片的正常曝光点（第 4.4 节）。
+    pub log_h_ref: f64,
+    /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）。
+    pub exposure: Vec<[f64; 3]>,
+    /// 负片的染料量曲线 C_j（第 11.2 节）。
+    pub negative_curve: DyeCurve,
+    /// 印放表 c → lgH′⁰（第 13.1 节），33³。
+    pub print: Lut3,
+    /// 相纸的染料量曲线 P_j（第 14 节）。
+    pub paper_curve: DyeCurve,
+    /// 扫描表 p → lg X、lg Y、lg Z（第 15 节），65³。
+    pub scan: Lut3,
+    /// XYZ → 线性 Rec.2020（输入转换规格 4.1 的逆）。
+    pub xyz_to_rgb: Mat3,
+    /// 片基白（p = 0）的工作空间 RGB，输出逐通道除以它（第 15 节）。
+    pub white_rgb: [f64; 3],
+    /// 自动平衡 b（第 13.3 节）。
+    pub balance: [f64; 3],
+}
+
+impl FilmModel {
+    /// 由负片 `negative` 和相纸 `paper` 建表、算自动平衡。本机单线程 f64 约 0.2 s（规格第 7.1 节）。
+    pub fn build(negative: &FilmStock, paper: &FilmStock) -> Result<Self, ModelError> {
+        if negative.kind != StockKind::Negative {
+            return Err(ModelError::Kind {
+                id: negative.id.clone(),
+                expected: StockKind::Negative,
+            });
+        }
+        if paper.kind != StockKind::Paper {
+            return Err(ModelError::Kind {
+                id: paper.id.clone(),
+                expected: StockKind::Paper,
+            });
+        }
+        let exposure_settings = negative.exposure.expect("负片的胶片包校验过 [exposure]");
+        let exposure = exposure_table(negative);
+        let negative_curve = dye_curve(negative)?;
+        let paper_curve = dye_curve(paper)?;
+        let print = print_table(negative, paper, value_range(&negative_curve));
+        let scan = scan_table(paper, value_range(&paper_curve));
+        let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+        let white_rgb = mat_vec(&xyz_to_rgb, Colorimetry::new().white_xyz);
+        let mut model = Self {
+            negative: negative.id.clone(),
+            paper: paper.id.clone(),
+            log_h_ref: exposure_settings.log_h_ref,
+            exposure,
+            negative_curve,
+            print,
+            paper_curve,
+            scan,
+            xyz_to_rgb,
+            white_rgb,
+            balance: [0.0; 3],
+        };
+        model.balance = auto_balance(&model, paper)?;
+        Ok(model)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 第 4.4 节 曝光表
+// ---------------------------------------------------------------------------
+
+/// 规格 4.4：T_k(i, u, v) = Σ f W S_k / Σ W S_k，f 是节点的重建反射率，W 是胶片的标定光源，
+/// S_k 是第 k 层的光谱感光度（lg 换成线性，只用形状）。
+pub fn exposure_table(negative: &FilmStock) -> Vec<[f64; 3]> {
+    let light = negative
+        .exposure
+        .expect("负片的胶片包校验过 [exposure]")
+        .illuminant
+        .spectrum();
+    let weights: [Spectrum; 3] = std::array::from_fn(|k| {
+        let raw: Spectrum =
+            std::array::from_fn(|i| light[i] * 10f64.powf(negative.sensitivity[k][i]));
+        let total: f64 = raw.iter().sum();
+        raw.map(|w| w / total)
+    });
+    jh::coefficients()
+        .iter()
+        .map(|&c| {
+            let f = jh::reflectance(c);
+            weights.map(|w| w.iter().zip(&f).map(|(w, f)| w * f).sum())
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// 第 11 节 L2、第 14 节 L4：特性曲线 → 染料量曲线
+// ---------------------------------------------------------------------------
+
+/// 折线在 `x` 上的值：线性插值，范围外取端点值（第 11.2 节）。
+pub fn curve_at(points: &[[f64; 2]], x: f64) -> f64 {
+    let last = points.len() - 1;
+    if x <= points[0][0] {
+        return points[0][1];
+    }
+    if x >= points[last][0] {
+        return points[last][1];
+    }
+    let i = points.partition_point(|p| p[0] <= x).clamp(1, last);
+    let (a, b) = (points[i - 1], points[i]);
+    a[1] + (x - a[0]) / (b[0] - a[0]) * (b[1] - a[1])
+}
+
+/// 规格 11.2：三个通道的积分密度。
+pub fn integral_densities(products: &[Spectrum; 3], density: &Spectrum) -> [f64; 3] {
+    products.map(|p| integral_density(&p, density))
+}
+
+/// 规格 11.1：光谱密度 base(λ) + Σ_j c_j · d_j(λ)。
+pub fn spectral_density(base: &Spectrum, dyes: &[Spectrum; 3], c: [f64; 3]) -> Spectrum {
+    std::array::from_fn(|i| base[i] + c[0] * dyes[0][i] + c[1] * dyes[1][i] + c[2] * dyes[2][i])
+}
+
+/// 规格 11.2：解 D_k[base + Σ c_j d_j] − D_k[base] = `target`_k。牛顿法，雅可比用差分，残差最大分量
+/// < 10⁻¹²；牛顿步使残差变大时步长减半。从 `init` 开始。
+pub fn invert(
+    products: &[Spectrum; 3],
+    dyes: &[Spectrum; 3],
+    base: &Spectrum,
+    target: [f64; 3],
+    init: [f64; 3],
+) -> Option<[f64; 3]> {
+    let base_density = integral_densities(products, base);
+    let residual = |c: [f64; 3]| {
+        let d = integral_densities(products, &spectral_density(base, dyes, c));
+        [0, 1, 2].map(|k| d[k] - base_density[k] - target[k])
+    };
+    let norm = |r: [f64; 3]| r.iter().map(|v| v * v).sum::<f64>();
+    let mut c = init;
+    let mut r = residual(c);
+    for _ in 0..NEWTON_ITERATIONS {
+        if max_abs(r) < NEWTON_TOLERANCE {
+            return Some(c);
+        }
+        let mut jacobian = [[0.0; 3]; 3];
+        for j in 0..3 {
+            let h = 1e-7;
+            let mut d = c;
+            d[j] += h;
+            let rd = residual(d);
+            for k in 0..3 {
+                jacobian[k][j] = (rd[k] - r[k]) / h;
+            }
+        }
+        let step = solve3(jacobian, r)?;
+        let mut t = 1.0;
+        loop {
+            let next = [0, 1, 2].map(|j| c[j] - t * step[j]);
+            let rn = residual(next);
+            if norm(rn) < norm(r) {
+                c = next;
+                r = rn;
+                break;
+            }
+            t *= 0.5;
+            if t < 1e-6 {
+                return (max_abs(r) < NEWTON_TOLERANCE).then_some(c);
+            }
+        }
+    }
+    (max_abs(r) < NEWTON_TOLERANCE).then_some(c)
+}
+
+/// 规格 11.2（负片，Status M，base = 最小密度）、第 14 节（相纸，Status A，片基当完美的白，
+/// base = 0）：特性曲线减去自己的最低点，在三条曲线范围的交集上等间隔取 4096 点逐点反解，按 lg H
+/// 从小到大、每点从上一点的解开始。
+pub fn dye_curve(stock: &FilmStock) -> Result<DyeCurve, ModelError> {
+    let products = spectral::products(stock.densitometry.responses());
+    let base = stock.dmin.unwrap_or([0.0; COUNT]);
+    let x0 = stock
+        .characteristic
+        .iter()
+        .map(|c| c[0][0])
+        .fold(f64::MIN, f64::max);
+    let x1 = stock
+        .characteristic
+        .iter()
+        .map(|c| c[c.len() - 1][0])
+        .fold(f64::MAX, f64::min);
+    if x0.is_nan() || x1.is_nan() || x1 <= x0 {
+        return Err(ModelError::Range {
+            id: stock.id.clone(),
+        });
+    }
+    let minimum = stock
+        .characteristic
+        .clone()
+        .map(|c| c.iter().map(|p| p[1]).fold(f64::MAX, f64::min));
+    let mut values = Vec::with_capacity(DYE_CURVE_POINTS);
+    let mut init = [0.0; 3];
+    for n in 0..DYE_CURVE_POINTS {
+        let x = curve_x([x0, x1], n);
+        let target: [f64; 3] =
+            std::array::from_fn(|k| curve_at(&stock.characteristic[k], x) - minimum[k]);
+        let c = invert(&products, &stock.dye, &base, target, init).ok_or_else(|| {
+            ModelError::Inversion {
+                id: stock.id.clone(),
+                log_h: x,
+            }
+        })?;
+        values.push(c);
+        init = c;
+    }
+    Ok(DyeCurve {
+        range: [x0, x1],
+        values,
+    })
+}
+
+/// 染料量曲线第 `n` 个点的 lg H。
+pub fn curve_x(range: [f64; 2], n: usize) -> f64 {
+    range[0] + (range[1] - range[0]) * n as f64 / (DYE_CURVE_POINTS - 1) as f64
+}
+
+/// 曲线上每种染料的最小到最大值：印放表、扫描表各轴的范围（第 13.1、15 节）。
+pub fn value_range(curve: &DyeCurve) -> [[f64; 2]; 3] {
+    std::array::from_fn(|j| {
+        let lo = curve.values.iter().map(|c| c[j]).fold(f64::MAX, f64::min);
+        let hi = curve.values.iter().map(|c| c[j]).fold(f64::MIN, f64::max);
+        [lo, if hi > lo { hi } else { lo + 1e-9 }]
+    })
+}
+
+/// 三维表第 `n` 个节点在轴 `range` 上的值。
+pub fn node_value(range: [f64; 2], size: usize, n: usize) -> f64 {
+    range[0] + (range[1] - range[0]) * n as f64 / (size - 1) as f64
+}
+
+// ---------------------------------------------------------------------------
+// 第 13 节 L3 印放表
+// ---------------------------------------------------------------------------
+
+/// 规格 13.1：lgH′⁰_k(c) = lg( Σ S′_k L 10^(−D(c)) / Σ S′_k L )，L 是 3200 K 黑体，S′_k 是相纸第 k 层的
+/// 光谱感光度（线性，只用形状），D(c) 是负片的光谱密度（第 11.1 节）。
+/// 10^(−D) 按 10^(−D_min) · Π_j 10^(−c_j d_j) 算（数学上相同），各轴的因子先算好。
+pub fn print_table(negative: &FilmStock, paper: &FilmStock, range: [[f64; 2]; 3]) -> Lut3 {
+    let light = spectral::blackbody(PRINT_LIGHT_KELVIN);
+    let base = negative.dmin.expect("负片的胶片包校验过最小密度");
+    let weights: [Spectrum; 3] = std::array::from_fn(|k| {
+        let raw: Spectrum = std::array::from_fn(|i| {
+            10f64.powf(paper.sensitivity[k][i]) * light[i] * 10f64.powf(-base[i])
+        });
+        let total: f64 = std::array::from_fn::<f64, COUNT, _>(|i| {
+            10f64.powf(paper.sensitivity[k][i]) * light[i]
+        })
+        .iter()
+        .sum();
+        raw.map(|w| w / total)
+    });
+    table3(PRINT_TABLE_SIZE, range, &negative.dye, |transmittance| {
+        weights.map(|w| {
+            w.iter()
+                .zip(transmittance)
+                .map(|(w, t)| w * t)
+                .sum::<f64>()
+                .log10()
+        })
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 第 15 节 L5 扫描表
+// ---------------------------------------------------------------------------
+
+/// 规格 15：反射率 ρ = 10^(−Σ p_j a_j)，X = Σ ρ S x̄ / Σ S ȳ 等（S 是 D65），存 lg X、lg Y、lg Z。
+pub fn scan_table(paper: &FilmStock, range: [[f64; 2]; 3]) -> Lut3 {
+    let d65 = spectral::d65();
+    let cmf = spectral::cmf();
+    let norm: f64 = (0..COUNT).map(|i| d65[i] * cmf[i][1]).sum();
+    let weights: [Spectrum; 3] =
+        std::array::from_fn(|k| std::array::from_fn(|i| d65[i] * cmf[i][k] / norm));
+    table3(SCAN_TABLE_SIZE, range, &paper.dye, |reflectance| {
+        weights.map(|w| {
+            w.iter()
+                .zip(reflectance)
+                .map(|(w, r)| w * r)
+                .sum::<f64>()
+                .log10()
+        })
+    })
+}
+
+/// 建三维表：节点 (i, j, k) 的透过率（或反射率）光谱 10^(−Σ_j v_j dye_j) 交给 `node` 算节点的值。
+/// 每轴的因子 10^(−v · dye(λ)) 先算好；按 k 分给几个线程。
+fn table3(
+    size: usize,
+    range: [[f64; 2]; 3],
+    dyes: &[Spectrum; 3],
+    node: impl Fn(&Spectrum) -> [f64; 3] + Sync,
+) -> Lut3 {
+    let factors: [Vec<Spectrum>; 3] = std::array::from_fn(|axis| {
+        (0..size)
+            .map(|n| {
+                let v = node_value(range[axis], size, n);
+                std::array::from_fn(|i| 10f64.powf(-v * dyes[axis][i]))
+            })
+            .collect()
+    });
+    let mut nodes = vec![[0.0; 3]; size * size * size];
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(size);
+    let slab = size * size;
+    let per_thread = size.div_ceil(threads);
+    std::thread::scope(|scope| {
+        for (chunk_index, chunk) in nodes.chunks_mut(slab * per_thread).enumerate() {
+            let (factors, node) = (&factors, &node);
+            scope.spawn(move || {
+                for (offset, value) in chunk.iter_mut().enumerate() {
+                    let index = chunk_index * slab * per_thread + offset;
+                    let (i, j, k) = (index % size, (index / size) % size, index / slab);
+                    let spectrum: Spectrum = std::array::from_fn(|l| {
+                        factors[0][i][l] * factors[1][j][l] * factors[2][k][l]
+                    });
+                    *value = node(&spectrum);
+                }
+            });
+        }
+    });
+    Lut3 { size, range, nodes }
+}
+
+// ---------------------------------------------------------------------------
+// 第 13.3 节 自动平衡
+// ---------------------------------------------------------------------------
+
+/// 规格 13.3：b 使正常曝光点的中灰（三层 lgH = lgH_ref）印出来以后输出 (0.18, 0.18, 0.18)。三元方程，
+/// 牛顿法（差分雅可比、步长减半），残差（输出的 lg）< 10⁻¹²；走的是表（模型的一部分）。初值让相纸三层
+/// 落在特性曲线比最低点高 lg(1/0.18) 的地方。
+pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], ModelError> {
+    let c = reference::curve_lookup(&model.negative_curve, [model.log_h_ref; 3]);
+    let printed = reference::tetrahedral(&model.print, c);
+    let aim = MIDDLE_GRAY.log10();
+    let residual = |b: [f64; 3]| -> [f64; 3] {
+        let log_h = [0, 1, 2].map(|k| printed[k] + b[k]);
+        let p = reference::curve_lookup(&model.paper_curve, log_h);
+        let rgb = reference::scan(model, p).rgb;
+        rgb.map(|v| v.max(1e-12).log10() - aim)
+    };
+    let mut b: [f64; 3] = std::array::from_fn(|k| {
+        let curve = &paper.characteristic[k];
+        let minimum = curve.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+        let goal = minimum - aim;
+        let x = curve
+            .windows(2)
+            .find(|w| w[0][1] <= goal && goal <= w[1][1] && w[1][1] > w[0][1])
+            .map_or((curve[0][0] + curve[curve.len() - 1][0]) / 2.0, |w| {
+                w[0][0] + (goal - w[0][1]) / (w[1][1] - w[0][1]) * (w[1][0] - w[0][0])
+            });
+        x - printed[k]
+    });
+    let norm = |r: [f64; 3]| r.iter().map(|v| v * v).sum::<f64>();
+    let mut r = residual(b);
+    for _ in 0..NEWTON_ITERATIONS {
+        if max_abs(r) < NEWTON_TOLERANCE {
+            return Ok(b);
+        }
+        let mut jacobian = [[0.0; 3]; 3];
+        for j in 0..3 {
+            let h = 1e-7;
+            let mut d = b;
+            d[j] += h;
+            let rd = residual(d);
+            for k in 0..3 {
+                jacobian[k][j] = (rd[k] - r[k]) / h;
+            }
+        }
+        let Some(step) = solve3(jacobian, r) else {
+            break;
+        };
+        let mut t = 1.0;
+        loop {
+            let next = [0, 1, 2].map(|j| b[j] - t * step[j]);
+            let rn = residual(next);
+            if norm(rn) < norm(r) {
+                b = next;
+                r = rn;
+                break;
+            }
+            t *= 0.5;
+            if t < 1e-9 {
+                break;
+            }
+        }
+    }
+    if max_abs(r) < NEWTON_TOLERANCE {
+        Ok(b)
+    } else {
+        Err(ModelError::Balance {
+            residual: max_abs(r),
+        })
+    }
+}
+
+/// 建表出的错。用校验过的胶片包不该出现；出现时说明数据或模型有问题。
+#[derive(Clone, Debug, PartialEq)]
+pub enum ModelError {
+    /// 负片的位置给了相纸，或者反过来。
+    Kind { id: String, expected: StockKind },
+    /// 三条特性曲线的范围没有交集。
+    Range { id: String },
+    /// 特性曲线在 lg H = `log_h` 处反解不出染料量。
+    Inversion { id: String, log_h: f64 },
+    /// 自动平衡没有收敛。
+    Balance { residual: f64 },
+}
+
+impl fmt::Display for ModelError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Kind { id, expected } => {
+                write!(
+                    f,
+                    "{id} 不是{}",
+                    match expected {
+                        StockKind::Negative => "负片",
+                        StockKind::Paper => "相纸",
+                    }
+                )
+            }
+            Self::Range { id } => write!(f, "{id} 的三条特性曲线没有共同的范围"),
+            Self::Inversion { id, log_h } => {
+                write!(f, "{id} 的特性曲线在 lg H = {log_h} 处反解不出染料量")
+            }
+            Self::Balance { residual } => write!(f, "自动平衡没有收敛（残差 {residual:e}）"),
+        }
+    }
+}
+
+impl std::error::Error for ModelError {}

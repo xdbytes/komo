@@ -1,0 +1,110 @@
+//! 外壳交来的全部胶片包，按内部编号查（film-data.md 第 5、6 节）。
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
+use super::stock::{FilmStock, StockKind};
+
+/// 默认的胶片：第一对的负片（D-19，film-data.md 第 5 节）。
+pub const DEFAULT_NEGATIVE: &str = "kodak-portra-400";
+/// 默认的相纸。
+pub const DEFAULT_PAPER: &str = "kodak-endura-premier";
+
+/// 胶片包的集合。至少要有一款负片和一款相纸。
+#[derive(Clone, Debug)]
+pub struct FilmLibrary {
+    stocks: BTreeMap<String, Arc<FilmStock>>,
+    default_negative: Arc<FilmStock>,
+    default_paper: Arc<FilmStock>,
+}
+
+/// 编辑状态里的编号查出来的一对。
+#[derive(Clone, Debug)]
+pub struct Resolved {
+    pub negative: Arc<FilmStock>,
+    pub paper: Arc<FilmStock>,
+    /// 找不到（或种类不对）的编号：这时用默认的那款代替，界面提示缺哪款数据（film-data.md 第 5 节）。
+    pub missing: Vec<String>,
+}
+
+impl FilmLibrary {
+    /// 编号重复、缺负片或缺相纸时报错。默认的一对不在里面时，用编号最小的负片、相纸代替。
+    pub fn new(stocks: impl IntoIterator<Item = FilmStock>) -> Result<Self, LibraryError> {
+        let mut map = BTreeMap::new();
+        for stock in stocks {
+            let id = stock.id.clone();
+            if map.insert(id.clone(), Arc::new(stock)).is_some() {
+                return Err(LibraryError::Duplicate(id));
+            }
+        }
+        let pick = |preferred: &str, kind: StockKind| {
+            map.get(preferred)
+                .filter(|s| s.kind == kind)
+                .or_else(|| map.values().find(|s| s.kind == kind))
+                .cloned()
+        };
+        let default_negative = pick(DEFAULT_NEGATIVE, StockKind::Negative)
+            .ok_or(LibraryError::Missing(StockKind::Negative))?;
+        let default_paper =
+            pick(DEFAULT_PAPER, StockKind::Paper).ok_or(LibraryError::Missing(StockKind::Paper))?;
+        Ok(Self {
+            stocks: map,
+            default_negative,
+            default_paper,
+        })
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Arc<FilmStock>> {
+        self.stocks.get(id)
+    }
+
+    /// 全部胶片包，按编号排。
+    pub fn stocks(&self) -> impl Iterator<Item = &Arc<FilmStock>> {
+        self.stocks.values()
+    }
+
+    /// 按编辑状态里的负片、相纸编号查；找不到或种类不对的用默认的代替，并记进 `missing`。
+    pub fn resolve(&self, negative: &str, paper: &str) -> Resolved {
+        let mut missing = Vec::new();
+        let mut find = |id: &str, kind: StockKind, fallback: &Arc<FilmStock>| match self
+            .stocks
+            .get(id)
+            .filter(|s| s.kind == kind)
+        {
+            Some(stock) => stock.clone(),
+            None => {
+                missing.push(id.to_string());
+                fallback.clone()
+            }
+        };
+        let negative = find(negative, StockKind::Negative, &self.default_negative);
+        let paper = find(paper, StockKind::Paper, &self.default_paper);
+        Resolved {
+            negative,
+            paper,
+            missing,
+        }
+    }
+}
+
+/// 胶片包凑不成一个库。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LibraryError {
+    /// 两个胶片包的编号相同。
+    Duplicate(String),
+    /// 一款负片（或相纸）也没有。
+    Missing(StockKind),
+}
+
+impl fmt::Display for LibraryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Duplicate(id) => write!(f, "有两个胶片包的编号都是 {id}"),
+            Self::Missing(StockKind::Negative) => write!(f, "没有负片的胶片包"),
+            Self::Missing(StockKind::Paper) => write!(f, "没有相纸的胶片包"),
+        }
+    }
+}
+
+impl std::error::Error for LibraryError {}

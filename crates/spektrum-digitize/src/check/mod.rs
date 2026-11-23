@@ -22,7 +22,6 @@
 //! 阈值是用来抓量级上的错（印错的刻度、认错的曲线、搞错的单位），不是胶片模型的精度；
 //! 每个阈值的依据写在 [`LIMITS`] 旁边。结果写进 `data/datasheets/checks.toml`。
 
-mod d55;
 #[cfg(test)]
 mod tests;
 
@@ -31,6 +30,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
+
+use spektrum_core::cie::d55;
 
 use crate::recipe::{CheckFacts, Light, Recipe};
 

@@ -56,6 +56,12 @@ editor:
   open_failed_title:
     zh-CN: 打不开“%{name}”
     en: Couldn’t open “%{name}”
+  missing_film_data_title:
+    zh-CN: 缺少胶片数据
+    en: Film data missing
+  missing_film_data:
+    zh-CN: 找不到 %{ids} 的数据，先用默认的胶片和相纸显示。参数里的设置原样保留。
+    en: No data for %{ids}. Showing the default film and paper for now; the saved settings are kept as they are.
   load_failed_title:
     zh-CN: 参数没有读进来
     en: Settings weren’t loaded

@@ -1,0 +1,147 @@
+use std::path::Path;
+
+use super::*;
+
+fn repository() -> (PathBuf, PathBuf) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    (root.join("data/datasheets"), root.join("data/films"))
+}
+
+/// 两份 TOML 相同（浮点数差不过 `tolerance`）；不同时返回第一个不同的位置。
+fn same(a: &toml::Value, b: &toml::Value, path: &str, tolerance: f64) -> Result<(), String> {
+    match (a, b) {
+        (toml::Value::Float(x), toml::Value::Float(y)) if (x - y).abs() <= tolerance => Ok(()),
+        (toml::Value::Table(x), toml::Value::Table(y)) => {
+            if x.keys().ne(y.keys()) {
+                return Err(path.to_string());
+            }
+            for (key, value) in x {
+                same(value, &y[key], &format!("{path}.{key}"), tolerance)?;
+            }
+            Ok(())
+        }
+        (toml::Value::Array(x), toml::Value::Array(y)) => {
+            if x.len() != y.len() {
+                return Err(path.to_string());
+            }
+            for (i, (u, v)) in x.iter().zip(y).enumerate() {
+                same(u, v, &format!("{path}[{i}]"), tolerance)?;
+            }
+            Ok(())
+        }
+        _ if a == b => Ok(()),
+        _ => Err(path.to_string()),
+    }
+}
+
+/// 仓库里的胶片包是最新的（film-data.md 第 1 节）：按 `stocks.toml` 重新生成，和文件比。拆分是一次
+/// 优化，各平台的末位可能不同，所以数值允许差 2 × 10⁻⁶（写出的是 6 位小数）。
+#[test]
+fn repository_packs_are_fresh() {
+    let (datasheets, films) = repository();
+    let packs = generate(&datasheets, &films, "（重新生成）").unwrap();
+    assert_eq!(
+        packs.len(),
+        3,
+        "M3 只生成 Portra 400、VISION3 250D、Endura Premier"
+    );
+    for (path, text) in packs {
+        let committed = std::fs::read_to_string(&path)
+            .unwrap_or_else(|_| panic!("没有 {}，运行 spektrum-digitize pack", path.display()));
+        let fresh: toml::Value = toml::from_str(&text).unwrap();
+        let committed_value: toml::Value = toml::from_str(&committed).unwrap();
+        if let Err(at) = same(&fresh, &committed_value, "pack", 2e-6) {
+            panic!(
+                "{} 不是最新的（{at}），重新运行 spektrum-digitize pack data/datasheets data/films",
+                path.display()
+            );
+        }
+        FilmStock::from_toml(&committed).unwrap();
+    }
+}
+
+/// Portra 400 的拆分和胶片模型规格第 12.4 节记的一样：平移、拟合残差、拆出的三条（峰值归一前）。
+#[test]
+fn portra_split_matches_spec() {
+    let (datasheets, _) = repository();
+    let portra = Sheet::load(&datasheets, "kodak-portra-400-e4050").unwrap();
+    let template = Sheet::load(&datasheets, "kodak-vision3-250d-5207").unwrap();
+    let templates = ["cyan", "magenta", "yellow"].map(|name| {
+        template
+            .curve("spectral_dye_density", name)
+            .unwrap()
+            .clone()
+    });
+    let result = split::split(
+        portra
+            .curve("spectral_dye_density", "midscale_neutral")
+            .unwrap(),
+        portra
+            .curve("spectral_dye_density", "minimum_density")
+            .unwrap(),
+        &templates,
+    )
+    .unwrap();
+    assert!((result.rms - 0.021).abs() < 0.0005, "{}", result.rms);
+    assert_eq!(result.range.map(spectral::lambda), [400.0, 700.0]);
+    // 规格 12.4 的表（三位小数）：λ、青、品、黄。
+    let table = [
+        (400.0, [0.199, -0.001, 0.437]),
+        (440.0, [0.101, -0.012, 0.966]),
+        (480.0, [0.037, 0.167, 0.718]),
+        (520.0, [0.032, 0.679, 0.184]),
+        (560.0, [0.103, 0.711, 0.053]),
+        (600.0, [0.292, 0.204, 0.012]),
+        (640.0, [0.657, 0.081, -0.000]),
+        (680.0, [0.954, 0.063, -0.004]),
+        (700.0, [0.998, 0.056, -0.004]),
+    ];
+    for (lambda, expected) in table {
+        let i = ((lambda - 380.0) / 5.0) as usize;
+        for j in 0..3 {
+            let value = result.dyes[j][i];
+            assert!(
+                (value - expected[j]).abs() <= 0.0006,
+                "{lambda} nm 染料 {j}：{value}，规格 {}",
+                expected[j]
+            );
+        }
+        let sum: f64 = (0..3).map(|j| result.dyes[j][i]).sum();
+        let neutral = at(
+            portra
+                .curve("spectral_dye_density", "midscale_neutral")
+                .unwrap(),
+            lambda,
+        ) - at(
+            portra
+                .curve("spectral_dye_density", "minimum_density")
+                .unwrap(),
+            lambda,
+        );
+        assert!(
+            (sum - neutral).abs() < 1e-12,
+            "按比例分配后三条之和就是中灰"
+        );
+    }
+}
+
+/// 感光度的外推（第 16.1 节）：往外按端点的对数斜率降；往外是升的就取端点值。
+#[test]
+fn sensitivity_extrapolation() {
+    let curve: Curve = vec![[400.0, 1.0], [420.0, 2.0], [500.0, 2.0], [520.0, 2.5]];
+    let s = log_sensitivity(&curve);
+    // 短波一侧：400–420 每 nm 升 0.05，所以 380 nm 是 1 − 20 × 0.05 = 0。
+    assert!((s[0] - 0.0).abs() < 1e-12);
+    // 长波一侧：500–520 往外是升的，取端点值。
+    assert_eq!(s[80], 2.5);
+    assert_eq!(s[4], 1.0);
+}
+
+#[test]
+fn dates() {
+    assert_eq!(civil_date(0), "1970-01-01");
+    assert_eq!(civil_date(19_723), "2024-01-01");
+    assert_eq!(civil_date(20_780), "2026-11-23");
+    assert_eq!(number(-0.000_000_4), "0.000000");
+    assert_eq!(number(-0.25), "-0.250000");
+}

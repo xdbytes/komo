@@ -1,12 +1,29 @@
 //! 编辑状态的测试：TOML 读写往返、格式版本检查、撤销和重做。
 
-use super::{EditState, Exposure, FORMAT_VERSION, FileError, History, from_toml, to_toml};
+use super::{EditState, FORMAT_VERSION, FileError, Film, History, Print, from_toml, to_toml};
 
-/// 第 1 版格式的样本，和 `to_toml` 的输出逐字相同。
+/// 第 2 版格式的样本，和 `to_toml` 的输出逐字相同。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_2_SAMPLE: &str = "\
+format = 2
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+exposure = 0.5
+
+[print]
+paper = \"kodak-endura-premier\"
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+";
+
+/// 第 1 版（M2）的样本：读的时候 `[exposure] ev` 搬到 `[film] exposure`（D-21）。
 const FORMAT_1_SAMPLE: &str = "\
 format = 1
 app = \"0.1.0\"
@@ -17,18 +34,38 @@ ev = 0.5
 
 fn with_ev(ev: f64) -> EditState {
     EditState {
-        exposure: Exposure { ev },
+        film: Film {
+            exposure: ev,
+            ..Film::default()
+        },
+        ..EditState::default()
+    }
+}
+
+fn sample_2() -> EditState {
+    EditState {
+        film: Film {
+            stock: "kodak-portra-400".to_string(),
+            exposure: 0.5,
+        },
+        print: Print {
+            paper: "kodak-endura-premier".to_string(),
+            exposure: -1.0,
+            cyan: 0.0,
+            magenta: 10.0,
+            yellow: -5.0,
+        },
     }
 }
 
 /// 读回来的 f64 要和写出去的逐位相同（−0 和 0 也要分清）。
 fn assert_same_bits(written: &EditState, read: &EditState) {
     assert_eq!(
-        written.exposure.ev.to_bits(),
-        read.exposure.ev.to_bits(),
+        written.film.exposure.to_bits(),
+        read.film.exposure.to_bits(),
         "写出 {:?}，读回 {:?}",
-        written.exposure.ev,
-        read.exposure.ev
+        written.film.exposure,
+        read.film.exposure
     );
 }
 
@@ -37,18 +74,60 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_1_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 1, "格式版本变了：换上新版本的样本");
-    let text = to_toml(&with_ev(0.5), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_1_SAMPLE);
+fn format_2_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 2, "格式版本变了：换上新版本的样本");
+    let text = to_toml(&sample_2(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_2_SAMPLE);
 }
 
 #[test]
-fn format_1_sample_reads_back() {
+fn format_2_sample_reads_back() {
+    let loaded = from_toml(FORMAT_2_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_2());
+    assert_eq!(loaded.format, 2);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+}
+
+/// 第 1 版：`ev` 搬到负片曝光，其余取默认值（第一对、印放全 0）。
+#[test]
+fn format_1_sample_migrates() {
     let loaded = from_toml(FORMAT_1_SAMPLE).unwrap();
     assert_eq!(loaded.state, with_ev(0.5));
     assert_eq!(loaded.format, 1);
-    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+    assert_eq!(loaded.state.film.stock, "kodak-portra-400");
+    assert_eq!(loaded.state.print, Print::default());
+}
+
+/// 找不到胶片包的编号原样读、原样写（film-data.md 第 5 节）。
+#[test]
+fn unknown_stock_ids_are_kept() {
+    let text = "format = 2\n[film]\nstock = \"acme-future-100\"\n[print]\npaper = \"acme-paper\"\n";
+    let state = from_toml(text).unwrap().state;
+    assert_eq!(state.film.stock, "acme-future-100");
+    let again = from_toml(&to_toml(&state, "0.1.0").unwrap()).unwrap().state;
+    assert_eq!(again, state);
+}
+
+/// 印放曝光 ±20 档、滤色 ±200 CC（胶片模型规格第 13.2 节）。
+#[test]
+fn print_params_out_of_range_are_rejected() {
+    for (key, value, ok) in [
+        ("exposure", "20.0", true),
+        ("exposure", "-20.5", false),
+        ("cyan", "200", true),
+        ("magenta", "-200.5", false),
+        ("yellow", "1e3", false),
+    ] {
+        let text = format!("format = 2\n[print]\n{key} = {value}\n");
+        match from_toml(&text) {
+            Ok(_) => assert!(ok, "{text}"),
+            Err(FileError::Invalid(invalid)) => {
+                assert!(!ok, "{text}");
+                assert_eq!(invalid.key, format!("print.{key}"));
+            }
+            Err(other) => panic!("{text}\n{other}"),
+        }
+    }
 }
 
 #[test]
@@ -101,7 +180,7 @@ fn app_with_special_characters_round_trips() {
 fn writing_rejects_non_finite_values() {
     for ev in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let error = to_toml(&with_ev(ev), "0.1.0").unwrap_err();
-        assert_eq!(error.key, "exposure.ev");
+        assert_eq!(error.key, "film.exposure");
     }
 }
 
@@ -135,9 +214,9 @@ fn non_integer_format_is_rejected() {
 fn newer_format_is_rejected_before_reading_params() {
     // 新版本的文件可能有本程序认不得的参数；要报“格式太新”，而不是“参数不对”，
     // 外壳据此不覆盖这个文件。
-    let text = "format = 2\napp = \"9.0.0\"\n[film]\nid = \"N0001\"\n";
+    let text = "format = 3\napp = \"9.0.0\"\n[grain]\nsize = 1.0\n";
     let error = from_toml(text).unwrap_err();
-    assert_eq!(error, FileError::NewerFormat { found: 2 });
+    assert_eq!(error, FileError::NewerFormat { found: 3 });
     assert!(error.to_string().contains("请升级程序"), "{error}");
 
     let error = from_toml(&format!("format = {}", i64::MAX)).unwrap_err();
@@ -200,6 +279,9 @@ fn unknown_keys_are_rejected() {
         "format = 1\n[film]\nid = \"N0001\"\n",
         "format = 1\n[exposure]\nev = 0.5\nstops = 1.0\n",
         "format = 1\n[exposure]\nEV = 0.5\n",
+        "format = 2\n[exposure]\nev = 0.5\n",
+        "format = 2\n[film]\nev = 0.5\n",
+        "format = 2\n[print]\nfilter = 0.5\n",
     ];
     for text in cases {
         let error = from_toml(text).unwrap_err();
@@ -226,13 +308,13 @@ fn non_finite_values_are_rejected() {
         let text = format!("format = 1\n[exposure]\nev = {value}\n");
         let error = from_toml(&text).unwrap_err();
         match error {
-            FileError::Invalid(invalid) => assert_eq!(invalid.key, "exposure.ev"),
+            FileError::Invalid(invalid) => assert_eq!(invalid.key, "film.exposure"),
             other => panic!("{text}\n应该是参数范围错误，实际：{other}"),
         }
     }
 }
 
-/// 曝光的范围是 ±20 档（曝光规格第 2 节），端点本身可以。
+/// 负片曝光的范围是 ±20 档（胶片模型规格第 1.5 节），端点本身可以。第 1 版的 `ev` 搬过去以后同样检查。
 #[test]
 fn exposure_out_of_range_is_rejected() {
     for value in ["20.0", "-20.0", "0.0"] {
@@ -243,7 +325,7 @@ fn exposure_out_of_range_is_rejected() {
         let text = format!("format = 1\n[exposure]\nev = {value}\n");
         match from_toml(&text).unwrap_err() {
             FileError::Invalid(invalid) => {
-                assert_eq!(invalid.key, "exposure.ev");
+                assert_eq!(invalid.key, "film.exposure");
                 assert!(invalid.reason.contains("超出范围"), "{}", invalid.reason);
             }
             other => panic!("{text}\n应该是参数范围错误，实际：{other}"),

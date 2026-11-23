@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use super::{ChainError, Gpu, Pipeline, RenderGeometry, RenderParams, Size, Stage};
 use crate::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
-use crate::edit::{EditState, Exposure};
+use crate::edit::{EditState, Film};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f16_bytes, f16_to_f64, f32_bytes};
 use crate::testing::stages::FormatsOnly;
 
@@ -171,7 +171,7 @@ impl Stage for Double {
         self.seen
             .lock()
             .unwrap()
-            .push((params.state.exposure.ev, params.geometry));
+            .push((params.state.film.exposure, params.geometry));
         assert_eq!(input.size(), output.size(), "测试环节不缩放");
         let input_view = input.create_view(&Default::default());
         let output_view = output.create_view(&Default::default());
@@ -325,7 +325,11 @@ fn chain_passes_textures_and_params_through() {
     let size = Size::new(33, 70);
     let image = TestImage::new(size);
     let state = EditState {
-        exposure: Exposure { ev: 0.75 },
+        film: Film {
+            exposure: 0.75,
+            ..Film::default()
+        },
+        ..EditState::default()
     };
     // 输入就是渲染尺寸；source 写得不同，只为确认几何原样传到环节里。
     let geometry = RenderGeometry {

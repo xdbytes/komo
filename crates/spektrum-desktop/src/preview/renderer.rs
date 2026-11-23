@@ -20,10 +20,11 @@ use std::time::Instant;
 
 use anyhow::{Context as _, Result};
 use gpui_kit::RenderImage;
+use spektrum_core::chain;
 use spektrum_core::display_encode::ChannelOrder;
 use spektrum_core::edit::EditState;
+use spektrum_core::film::FilmLibrary;
 use spektrum_core::pipeline::{Gpu, Size};
-use spektrum_core::placeholder;
 use spektrum_core::schedule::{
     DisplayGate, Phase, Progress, RenderRequest, Rendered, RequestClock, Scheduler, Seq,
 };
@@ -108,7 +109,7 @@ pub struct FrameReceiver {
 }
 
 impl PreviewRenderer {
-    pub fn spawn(gpu: GpuContext) -> Result<(Self, FrameReceiver)> {
+    pub fn spawn(gpu: GpuContext, library: Arc<FilmLibrary>) -> Result<(Self, FrameReceiver)> {
         let shared = Arc::new(Shared {
             pending: Mutex::new(Pending::default()),
             pending_ready: Condvar::new(),
@@ -126,7 +127,7 @@ impl PreviewRenderer {
             .spawn({
                 let shared = shared.clone();
                 let clock = clock.clone();
-                move || render_thread(gpu, shared, clock, wake_tx)
+                move || render_thread(gpu, library, shared, clock, wake_tx)
             })
             .context("启动预览渲染线程失败")?;
         Ok((
@@ -229,7 +230,7 @@ struct InFlight {
     submitted: Instant,
 }
 
-/// 渲染线程持有的一整条链：渲染调度（输入转换 → 曝光 → 显示编码）→ 读回缓冲。
+/// 渲染线程持有的一整条链：渲染调度（输入转换 → 胶片 → 显示编码）→ 读回缓冲。
 struct PreviewChain {
     /// 显示编码按 BGRA 字节顺序写出：RenderImage 要这个顺序，读回后不用再换通道。
     scheduler: Scheduler,
@@ -240,9 +241,9 @@ struct PreviewChain {
 }
 
 impl PreviewChain {
-    fn new(device: &wgpu::Device) -> Self {
+    fn new(device: &wgpu::Device, library: Arc<FilmLibrary>) -> Self {
         Self {
-            scheduler: placeholder::scheduler(device, super::DISPLAY_SPACE, ChannelOrder::Bgra),
+            scheduler: chain::scheduler(device, library, super::DISPLAY_SPACE, ChannelOrder::Bgra),
             gate: DisplayGate::new(),
             staging: StagingRing::new(),
             photo: None,
@@ -384,11 +385,12 @@ fn handles(gpu: &GpuContext) -> Gpu<'_> {
 
 fn render_thread(
     gpu: GpuContext,
+    library: Arc<FilmLibrary>,
     shared: Arc<Shared>,
     clock: RequestClock,
     wake: async_channel::Sender<()>,
 ) {
-    let mut chain = PreviewChain::new(&gpu.device);
+    let mut chain = PreviewChain::new(&gpu.device, library);
     let mut in_flight: Option<InFlight> = None;
 
     loop {

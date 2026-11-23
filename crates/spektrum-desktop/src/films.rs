@@ -1,0 +1,78 @@
+//! 胶片包：启动时从程序的资源目录读出全部胶片包，交给引擎（`docs/specs/film-data.md` 第 6 节）。
+//!
+//! - 打包后：macOS 是程序包的 `Contents/Resources/films/`，Windows、Linux 是程序目录下的 `films/`；
+//! - 开发时（`cargo run`）：仓库的 `data/films/`。
+//!
+//! 只读，不写（AGENTS.md 底线 4 管的是写）。目录里除了手写的 `stocks.toml` 都是胶片包；读不了的
+//! 记日志后跳过，引擎按编号找不到时用默认的一对渲染并提示（film-data.md 第 5 节）。
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use spektrum_core::film::{FilmLibrary, FilmStock};
+
+/// 依次试这几个目录，用第一个存在的。
+fn candidates() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    {
+        dirs.push(exe_dir.join("../Resources/films"));
+        dirs.push(exe_dir.join("films"));
+    }
+    dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films"));
+    dirs
+}
+
+/// 读出全部胶片包。一个也读不出来、或者凑不成一对（缺负片或缺相纸）时报错。
+pub fn load() -> Result<FilmLibrary> {
+    let dir = candidates()
+        .into_iter()
+        .find(|dir| dir.is_dir())
+        .context("找不到胶片数据的目录 films/")?;
+    let mut stocks = Vec::new();
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .with_context(|| format!("读 {}", dir.display()))?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| {
+            path.extension().is_some_and(|ext| ext == "toml")
+                && path.file_name().is_some_and(|name| name != "stocks.toml")
+        })
+        .collect();
+    entries.sort();
+    for path in entries {
+        match std::fs::read_to_string(&path)
+            .map_err(anyhow::Error::from)
+            .and_then(|text| FilmStock::from_toml(&text).map_err(anyhow::Error::from))
+        {
+            Ok(stock) => {
+                log::info!(
+                    "胶片包 {}（{}，数据 {}）",
+                    stock.id,
+                    stock.name,
+                    stock.data_version
+                );
+                stocks.push(stock);
+            }
+            Err(error) => log::warn!("胶片包 {} 读不了，跳过：{error}", path.display()),
+        }
+    }
+    FilmLibrary::new(stocks).with_context(|| format!("{} 里的胶片包不够用", dir.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    /// 开发时读仓库的 data/films/：第一对和 VISION3 250D 都在。
+    #[test]
+    fn repository_films_load() {
+        let library = super::load().unwrap();
+        for id in [
+            "kodak-portra-400",
+            "kodak-endura-premier",
+            "kodak-vision3-250d",
+        ] {
+            assert!(library.get(id).is_some(), "{id}");
+        }
+    }
+}
