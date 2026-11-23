@@ -75,10 +75,52 @@ editor:
     zh-CN: "%{reason}修改只留在这次打开的照片里。"
     en: "%{reason} Your changes are kept only while this photo is open."
 
-exposure:
-  label:
+inspector:
+  negative:
+    zh-CN: 负片
+    en: Negative
+  film:
+    zh-CN: 胶片
+    en: Film
+  print:
+    zh-CN: 印放
+    en: Print
+  paper:
+    zh-CN: 相纸
+    en: Paper
+  missing_stock:
+    zh-CN: 缺少 %{id} 的数据
+    en: No data for %{id}
+  exposure:
     zh-CN: 曝光
     en: Exposure
+  negative_exposure:
+    zh-CN: 负片曝光
+    en: Negative exposure
+  print_exposure:
+    zh-CN: 印放曝光
+    en: Print exposure
+  filtration:
+    zh-CN: 滤色（CC）
+    en: Filtration (CC)
+  cyan:
+    zh-CN: 青
+    en: Cyan
+  magenta:
+    zh-CN: 品
+    en: Magenta
+  yellow:
+    zh-CN: 黄
+    en: Yellow
+  cyan_filter:
+    zh-CN: 青滤色
+    en: Cyan filtration
+  magenta_filter:
+    zh-CN: 品滤色
+    en: Magenta filtration
+  yellow_filter:
+    zh-CN: 黄滤色
+    en: Yellow filtration
 
 photo_error:
   io:

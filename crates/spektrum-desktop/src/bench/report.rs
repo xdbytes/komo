@@ -519,7 +519,7 @@ pub fn write(input: &ReportInput) -> Result<String> {
         &mut md,
         "引擎渲染",
         render_gpu,
-        "曝光 + 显示编码，最后一步提交 → GPU 完成",
+        "胶片环节 + 显示编码，最后一步提交 → GPU 完成",
     );
     row_line(&mut md, "线程交接", handoff, "渲染线程拷完 → 界面线程收到");
     row_line(

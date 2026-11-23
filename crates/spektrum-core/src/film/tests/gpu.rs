@@ -22,8 +22,11 @@ use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
 // 前五个是逐级对比的阈值：2026-11-23 在 Apple M1 Pro（Metal）上实测值的 6–10 倍，留给别的后端
 // （超越函数 log2、exp2 的精度各后端不同，Metal 默认开快速数学）。误差都是从输入一路累积过来的。
 
-/// L1 负片 lg H 的最大绝对误差（lg 单位）。实测 8.7 × 10⁻⁵，在饱和色很暗的那一层（lg H ≈ −4.7，
-/// 已经在特性曲线左端以外，L2 取端点值），曝光表的节点值很小、f32 的相对误差被 lg 放大。
+/// L1 负片 lg H 的最大绝对误差（lg 单位），两边都先夹到负片特性曲线的范围里再比：L2 只读这个范围，
+/// 范围外取端点值（规格第 11.2 节），左端以外的差对输出没有影响。不夹时最大的误差都出在色域外、
+/// 亮度接近 0 的颜色上（亮度由几个大数相减得出，f32 的舍入和后端是否把乘加合成 FMA 决定了结果，
+/// lg 再把相对误差放大），lavapipe 上到 1.6 × 10⁻³（lg H ≈ −5.1）；这个数只打印，不检查。
+/// 夹到范围内实测：Metal 8.7 × 10⁻⁵（2026-11-23，未夹时），lavapipe 见规格第 6.3 节。
 const MAX_LOG_H_ERROR: f64 = 5e-4;
 /// L2 负片染料量 c 的最大绝对误差（峰值密度）。实测 5.7 × 10⁻⁶。
 const MAX_C_ERROR: f64 = 5e-5;
@@ -352,14 +355,26 @@ fn stages_match_reference() {
         .map(|&x| reference::trace(&model, &params, x))
         .collect();
     let absolute = |a: f64, b: f64| (a - b).abs();
+    let [lo, hi] = model.negative_curve.range;
     check_stage(
         gpu,
         &stage,
         &input,
         &traces,
         "probe_log_h",
-        "L1 lg H",
+        "L1 lg H（夹到负片特性曲线的范围）",
         MAX_LOG_H_ERROR,
+        |t| t.log_h,
+        |a, b| (a.clamp(lo, hi) - b.clamp(lo, hi)).abs(),
+    );
+    check_stage(
+        gpu,
+        &stage,
+        &input,
+        &traces,
+        "probe_log_h",
+        "L1 lg H（不夹，只打印）",
+        f64::INFINITY,
         |t| t.log_h,
         absolute,
     );

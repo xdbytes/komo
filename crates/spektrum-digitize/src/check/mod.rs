@@ -23,7 +23,7 @@
 //! 每个阈值的依据写在 [`LIMITS`] 旁边。结果写进 `data/datasheets/checks.toml`。
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 use std::path::Path;

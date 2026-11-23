@@ -10,6 +10,9 @@
 //!   另一款，第二层校验）。
 //! - `spektrum-digitize check <data/datasheets 目录>`：第二层校验（需求第 8 节）：每份手册自身的
 //!   一致性检查和同系列互相核对，结果写进目录里的 `checks.toml`，有不通过的就报错退出。
+//! - `spektrum-digitize chain-check <data/films 目录> <data/validation 目录>`：第三层校验（需求第 8 节）：
+//!   用胶片包建引擎的模型，看整条链路的灰阶和颜色（CIE 色样），结果写进 `data/validation/chain.toml`，
+//!   有不通过的就报错退出。
 //! - `spektrum-digitize pack <data/datasheets 目录> <data/films 目录>`：按 `data/films/stocks.toml`
 //!   生成胶片包 `data/films/<编号>.toml`（`docs/specs/film-data.md`）：重采样、外推、拆分染料。
 //! - `spektrum-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]`：列出某页（某个区域里）的文字和路径，
@@ -17,6 +20,7 @@
 //!
 //! 坐标一律是 PDF 页面坐标（点，原点在左下角）。
 
+mod chain;
 mod check;
 mod compare;
 mod figure;
@@ -41,7 +45,7 @@ use pdf::Document;
 use pdf::content::{self, PageContent, Paint};
 use recipe::Recipe;
 
-const USAGE: &str = "用法：\n  spektrum-digitize extract <配方.toml> <手册.pdf> --check <目录> [--compare <对照的手册.pdf> ...]\n  spektrum-digitize check <data/datasheets 目录>\n  spektrum-digitize pack <data/datasheets 目录> <data/films 目录>\n  spektrum-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]";
+const USAGE: &str = "用法：\n  spektrum-digitize extract <配方.toml> <手册.pdf> --check <目录> [--compare <对照的手册.pdf> ...]\n  spektrum-digitize check <data/datasheets 目录>\n  spektrum-digitize chain-check <data/films 目录> <data/validation 目录>\n  spektrum-digitize pack <data/datasheets 目录> <data/films 目录>\n  spektrum-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -49,6 +53,10 @@ fn main() -> Result<()> {
         Some("extract") => extract(&args[1..]),
         Some("dump") => dump(&args[1..]),
         Some("check") => check_command(&args[1..]),
+        Some("chain-check") => match &args[1..] {
+            [films, validation] => chain::command(Path::new(films), Path::new(validation)),
+            _ => bail!("{USAGE}"),
+        },
         Some("pack") => pack_command(&args[1..]),
         _ => bail!("{USAGE}"),
     }

@@ -1,0 +1,359 @@
+//! 数值参数的控件：一个滑块加一个数值框。负片曝光、印放曝光、三个滤色都用它（SIM-03，D-29）。
+//!
+//! 控件自己只管显示和输入，参数归编辑器：拖动中发 [`ParamEvent::Preview`]（编辑器拿临时值去渲染），
+//! 松手、在数值框里回车或离开、点步进按钮时发 [`ParamEvent::Commit`]（编辑器记一步撤销历史）。
+//! 编辑器撤销、重做、换照片时用 [`ParamControl::set_value`] 改显示，这时不发事件。
+//!
+//! 每个参数的范围、步长、显示几位小数写在 [`ParamSpec`] 里；界面的范围比引擎的有效范围小
+//! （胶片模型规格第 1.5、13.2 节），滑块才调得细。
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui_kit::component::input::{
+    InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
+};
+use gpui_kit::component::label::Label;
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::*;
+use spektrum_core::film::{EXPOSURE_LIMIT, FILTER_LIMIT};
+
+/// 一个数值参数在界面上怎么调。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ParamSpec {
+    /// 滑块和数值框的范围：±range。
+    range: f64,
+    /// 最小单位：滑块按这个步长走，参数也按它取整再记下来，免得附属文件里出现
+    /// 0.4999999701976776 这样的数（滑块内部是 f32）。1 / step 必须是整数。
+    step: f64,
+    /// 数值框的步进按钮和上下键一次改多少。
+    input_step: f64,
+    /// 数值框里显示几位小数。
+    decimals: usize,
+}
+
+/// 负片曝光：±5 档，0.01 档（2026-11-22 项目所有者定），步进 0.1 档。
+pub const NEGATIVE_EXPOSURE: ParamSpec = ParamSpec {
+    range: 5.0,
+    step: 0.01,
+    input_step: 0.1,
+    decimals: 2,
+};
+
+/// 印放曝光：±3 档，0.01 档，步进 0.1 档。负片曝光 ±5 档时，把中灰印回 18% 灰要的印放曝光
+/// 在这个范围以内（胶片模型规格第 13.2 节）。
+pub const PRINT_EXPOSURE: ParamSpec = ParamSpec {
+    range: 3.0,
+    step: 0.01,
+    input_step: 0.1,
+    decimals: 2,
+};
+
+/// 印放滤色：±50 CC，1 CC，步进 5 CC（暗房的滤色片按 5 CC 一档）。
+pub const FILTER: ParamSpec = ParamSpec {
+    range: 50.0,
+    step: 1.0,
+    input_step: 5.0,
+    decimals: 0,
+};
+
+const _: () = assert!(NEGATIVE_EXPOSURE.range <= EXPOSURE_LIMIT);
+const _: () = assert!(PRINT_EXPOSURE.range <= EXPOSURE_LIMIT);
+const _: () = assert!(FILTER.range <= FILTER_LIMIT);
+
+impl ParamSpec {
+    /// 限在 ±range 内，按 step 取整。
+    pub fn snap(&self, value: f64) -> f64 {
+        let steps = (value.clamp(-self.range, self.range) / self.step).round();
+        // 除以 1 / step，得到离 n × step 最近的 f64（乘 step 会多一次舍入，例如 29 × 0.01 = 0.29000000000000004）。
+        let snapped = steps / (1.0 / self.step).round();
+        if snapped == 0.0 { 0.0 } else { snapped }
+    }
+
+    /// 数值框里的字：带符号，例如 `+0.50`、`-1.25`、`0.00`、`+10`、`0`。
+    pub fn format(&self, value: f64) -> String {
+        let decimals = self.decimals;
+        if value == 0.0 {
+            format!("{:.decimals$}", 0.0)
+        } else {
+            format!("{value:+.decimals$}")
+        }
+    }
+
+    /// 读数值框里的字，限在范围内、取整；不是数时返回 `None`。也认全角减号 `−`。
+    pub fn parse(&self, text: &str) -> Option<f64> {
+        let value: f64 = text.trim().replace('−', "-").parse().ok()?;
+        value.is_finite().then(|| self.snap(value))
+    }
+}
+
+/// 控件发给编辑器的事件。值已经限在范围内、按步长取整。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ParamEvent {
+    /// 拖动中的临时值：拿去渲染，不进撤销历史。
+    Preview(f64),
+    /// 定下来的值：记一步撤销历史。
+    Commit(f64),
+}
+
+pub struct ParamControl {
+    spec: ParamSpec,
+    label: SharedString,
+    /// 读屏软件念的名字：同一面板里有两个“曝光”，这里写全（“负片曝光”）。
+    accessibility_label: SharedString,
+    slider: Entity<SliderState>,
+    input: Entity<InputState>,
+    /// 控件现在显示的值。
+    value: f64,
+    disabled: bool,
+    /// 滑块所在区域在窗口里的位置，基准测试模拟拖动时用。
+    slider_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<ParamEvent> for ParamControl {}
+
+impl ParamControl {
+    pub fn new(
+        spec: ParamSpec,
+        label: SharedString,
+        accessibility_label: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(-spec.range as f32)
+                .max(spec.range as f32)
+                .step(spec.step as f32)
+                .default_value(0.0)
+        });
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .validate(|text, _| {
+                    text.chars()
+                        .all(|c| c.is_ascii_digit() || "+-.−".contains(c))
+                })
+                .default_value(spec.format(0.0))
+        });
+        let subscriptions = vec![
+            cx.subscribe_in(&slider, window, Self::on_slider),
+            cx.subscribe_in(&input, window, Self::on_input),
+            cx.subscribe_in(&input, window, Self::on_input_step),
+        ];
+        Self {
+            spec,
+            label,
+            accessibility_label,
+            slider,
+            input,
+            value: 0.0,
+            disabled: true,
+            slider_bounds: Rc::new(Cell::new(None)),
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// 编辑器改显示（撤销、重做、换照片），不发事件。
+    pub fn set_value(&mut self, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+        let value = self.spec.snap(value);
+        self.value = value;
+        self.slider
+            .update(cx, |slider, cx| slider.set_value(value as f32, window, cx));
+        self.show_value(window, cx);
+        cx.notify();
+    }
+
+    /// 没有照片时不能调。
+    pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
+        self.disabled = disabled;
+        cx.notify();
+    }
+
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn slider(&self) -> &Entity<SliderState> {
+        &self.slider
+    }
+
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn slider_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.slider_bounds.get()
+    }
+
+    fn on_slider(
+        &mut self,
+        _: &Entity<SliderState>,
+        event: &SliderEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (SliderEvent::Change(value) | SliderEvent::Release(value)) = *event;
+        let value = self.spec.snap(f64::from(slider_scalar(value)));
+        let changed = value != self.value;
+        self.value = value;
+        if changed {
+            self.show_value(window, cx);
+        }
+        match event {
+            SliderEvent::Change(_) if changed => cx.emit(ParamEvent::Preview(value)),
+            SliderEvent::Change(_) => {}
+            SliderEvent::Release(_) => cx.emit(ParamEvent::Commit(value)),
+        }
+    }
+
+    /// 数值框：回车或离开时按输入的值定下来；输入不是数时恢复原来的值。
+    fn on_input(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+            return;
+        }
+        let text = self.input.read(cx).value();
+        match self.spec.parse(&text) {
+            Some(value) if value != self.value => self.commit(value, window, cx),
+            _ => self.show_value(window, cx),
+        }
+    }
+
+    fn on_input_step(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &NumberInputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let NumberInputEvent::Step(action) = event;
+        let delta = match action {
+            StepAction::Increment => self.spec.input_step,
+            StepAction::Decrement => -self.spec.input_step,
+        };
+        let value = self.spec.snap(self.value + delta);
+        if value != self.value {
+            self.commit(value, window, cx);
+        }
+    }
+
+    fn commit(&mut self, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_value(value, window, cx);
+        cx.emit(ParamEvent::Commit(value));
+    }
+
+    /// 数值框显示现在的值（`set_value` 不发输入事件，不会绕回来）。
+    fn show_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.spec.format(self.value);
+        self.input
+            .update(cx, |input, cx| input.set_value(text, window, cx));
+    }
+}
+
+impl Render for ParamControl {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let slider_bounds = self.slider_bounds.clone();
+        v_flex()
+            .gap_2()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .justify_between()
+                    .child(Label::new(self.label.clone()))
+                    .child(
+                        NumberInput::new(&self.input)
+                            .small()
+                            .w_24()
+                            .accessibility_label(self.accessibility_label.clone())
+                            .disabled(self.disabled),
+                    ),
+            )
+            .child(
+                div()
+                    .relative()
+                    .child(
+                        Slider::new(&self.slider)
+                            .accessibility_label(self.accessibility_label.clone())
+                            .disabled(self.disabled),
+                    )
+                    .child(
+                        // 不占布局、不接收事件的透明层，只用来记下滑块区域的位置（基准测试用）。
+                        // 绝对定位要写明 top/left，否则会排在滑块下方。
+                        canvas(
+                            move |bounds, _, _| slider_bounds.set(Some(bounds)),
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    ),
+            )
+    }
+}
+
+pub fn slider_scalar(value: SliderValue) -> f32 {
+    match value {
+        SliderValue::Single(value) => value,
+        SliderValue::Range(_, end) => end,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FILTER, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec};
+
+    #[test]
+    fn steps_divide_one() {
+        for spec in [NEGATIVE_EXPOSURE, PRINT_EXPOSURE, FILTER] {
+            let per_unit = 1.0 / spec.step;
+            assert!((per_unit - per_unit.round()).abs() < 1e-9, "{spec:?}");
+            assert!(spec.input_step >= spec.step, "{spec:?}");
+        }
+    }
+
+    #[test]
+    fn snaps_to_steps_within_range() {
+        let ev = NEGATIVE_EXPOSURE;
+        assert_eq!(ev.snap(0.499_999_970_197_677_6), 0.5);
+        assert_eq!(ev.snap(0.29), 0.29);
+        assert_eq!(ev.snap(f64::from(0.29f32)), 0.29);
+        assert_eq!(ev.snap(-7.0), -5.0);
+        assert_eq!(ev.snap(12.0), 5.0);
+        assert_eq!(ev.snap(-0.001), 0.0);
+        assert!(ev.snap(-0.001).is_sign_positive());
+        assert_eq!(PRINT_EXPOSURE.snap(-4.0), -3.0);
+        assert_eq!(FILTER.snap(12.4), 12.0);
+        assert_eq!(FILTER.snap(f64::from(-7.000_000_5f32)), -7.0);
+        assert_eq!(FILTER.snap(90.0), 50.0);
+        // 每个格点都是 n × step 最近的 f64，写进 TOML 是短的十进制数。
+        let on_grid = |spec: ParamSpec, per_unit: i32, steps: i32| {
+            for n in -steps..=steps {
+                let value = f64::from(n) / f64::from(per_unit);
+                assert_eq!(spec.snap(value), value, "{spec:?} {n}");
+            }
+        };
+        on_grid(NEGATIVE_EXPOSURE, 100, 500);
+        on_grid(PRINT_EXPOSURE, 100, 300);
+        on_grid(FILTER, 1, 50);
+    }
+
+    #[test]
+    fn formats_and_parses() {
+        let ev = NEGATIVE_EXPOSURE;
+        assert_eq!(ev.format(0.5), "+0.50");
+        assert_eq!(ev.format(-1.25), "-1.25");
+        assert_eq!(ev.format(0.0), "0.00");
+        assert_eq!(ev.parse(" +0.5 "), Some(0.5));
+        assert_eq!(ev.parse("−1.234"), Some(-1.23));
+        assert_eq!(ev.parse("9"), Some(5.0));
+        assert_eq!(ev.parse("abc"), None);
+        assert_eq!(ev.parse(""), None);
+        assert_eq!(FILTER.format(10.0), "+10");
+        assert_eq!(FILTER.format(-5.0), "-5");
+        assert_eq!(FILTER.format(0.0), "0");
+        assert_eq!(FILTER.parse("7.6"), Some(8.0));
+        assert_eq!(FILTER.parse("-80"), Some(-50.0));
+    }
+}

@@ -4,9 +4,9 @@
 
 Spectral film simulation. The desktop app (macOS, Windows, Linux) is written in Rust and licensed under GPL-3.0-or-later.
 
-> 开发中：目前只有仓库骨架、桌面预览通道的原型和验证流程（M1），还没有胶片引擎。
+> 开发中：桌面版能打开 DNG 和 16 位 TIFF，按第一对胶片和相纸（Kodak Portra 400 印到 Kodak Endura Premier）实时预览，调负片曝光、印放曝光和印放滤色；还不能导出。进度见 [docs/roadmap.md](docs/roadmap.md)。
 >
-> Work in progress: only the repository skeleton, the desktop preview prototype and the verification setup (M1) exist so far.
+> Work in progress: the desktop app opens DNG and 16-bit TIFF files and previews them in real time through the first film and paper pair (Kodak Portra 400 printed on Kodak Endura Premier), with negative exposure, print exposure and print filtration controls. Export is not available yet. See [docs/roadmap.md](docs/roadmap.md) for progress.
 
 ## 构建 / Build
 
@@ -47,3 +47,13 @@ Until 1.0, issues are welcome but code pull requests are not accepted; see [CONT
 ## 许可 / License
 
 GPL-3.0-or-later，见 [LICENSE](LICENSE)。
+
+胶片数据（`data/datasheets/`、`data/films/`）由本项目从厂商公开的数据手册数字化，保留所有权利，不随代码的 GPL 授权，见 [data/films/README.md](data/films/README.md)。
+
+The film data (`data/datasheets/`, `data/films/`) was digitized by this project from manufacturers' published datasheets. All rights are reserved; it is not covered by the GPL that applies to the code. See [data/films/README.md](data/films/README.md).
+
+## 商标 / Trademarks
+
+Kodak、Portra、Endura、VISION3 等胶片和相纸的商品名是各自所有者的商标。Spektrum 用这些名字只是为了说明模拟的是哪一款胶片或相纸；本软件和这些公司没有关联，也没有得到它们的认可。
+
+Kodak, Portra, Endura, VISION3 and other film and paper product names are trademarks of their respective owners. Spektrum uses these names only to identify the film or paper being simulated. Spektrum is not affiliated with, endorsed by, or sponsored by these companies.

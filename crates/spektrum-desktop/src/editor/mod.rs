@@ -1,8 +1,9 @@
-//! 编辑器：主窗口的内容（M2）。打开照片、预览、参数面板（目前只有曝光）、撤销和重做。
+//! 编辑器：主窗口的内容。打开照片、预览、参数面板、撤销和重做。
 //!
 //! - 工具栏：打开…、文件名和尺寸（没有嵌入色彩配置时提示按 sRGB 处理，D-17）、撤销、重做。
 //! - 预览区：照片适应视口（`crate::preview`）；没有照片时是空状态，打开中显示进度。
-//! - 右侧参数面板：曝光（`exposure`）。
+//! - 右侧参数面板（SIM-03，D-29）：“负片”一节是胶片和负片曝光，“印放”一节是相纸、印放曝光和
+//!   青、品、黄三个滤色。胶片、相纸是下拉选择（`stock`），数值参数是滑块加数值框（`param`）。
 //!
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
 //! （`Phase::Interactive`），松手才记一步，发补全请求（`Phase::Settled`）。
@@ -12,21 +13,28 @@
 //! 每记一步、每次撤销重做都写一次。附属文件读不了时不覆盖它，这次的修改不保存，界面说明。
 
 mod document;
-mod exposure;
+mod param;
+mod stock;
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::edit::EditState;
-use spektrum_core::film::FilmLibrary;
+use spektrum_core::film::{FilmLibrary, StockKind};
 use spektrum_core::schedule::Phase;
 
 use crate::photo::{ColorSource, ImportError, Photo};
@@ -34,8 +42,9 @@ use crate::preview::{FrameReceiver, PreviewPane, PreviewRenderer};
 use crate::sidecar::{LoadError, Sidecar, Target};
 use document::Document;
 #[cfg(feature = "bench")]
-pub use exposure::slider_scalar;
-use exposure::{ExposureControl, ExposureEvent};
+pub use param::slider_scalar;
+use param::{ParamControl, ParamEvent, ParamSpec};
+use stock::{StockChoice, StockChoices};
 
 actions!(spektrum, [Open, Undo, Redo]);
 
@@ -44,6 +53,78 @@ pub const TOOLBAR_HEIGHT_REMS: f32 = 2.5;
 /// 参数面板宽度（rem）。
 pub const INSPECTOR_WIDTH_REMS: f32 = 18.0;
 
+/// 面板上的数值参数（SIM-03，D-29；范围和单位见胶片模型规格第 1.5、13.2 节）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Param {
+    NegativeExposure,
+    PrintExposure,
+    Cyan,
+    Magenta,
+    Yellow,
+}
+
+impl Param {
+    const ALL: [Self; 5] = [
+        Self::NegativeExposure,
+        Self::PrintExposure,
+        Self::Cyan,
+        Self::Magenta,
+        Self::Yellow,
+    ];
+
+    fn spec(self) -> ParamSpec {
+        match self {
+            Self::NegativeExposure => param::NEGATIVE_EXPOSURE,
+            Self::PrintExposure => param::PRINT_EXPOSURE,
+            Self::Cyan | Self::Magenta | Self::Yellow => param::FILTER,
+        }
+    }
+
+    /// 面板上显示的名字：所在的一节已经说明了是负片还是印放。
+    fn label(self) -> SharedString {
+        match self {
+            Self::NegativeExposure | Self::PrintExposure => t!("inspector.exposure"),
+            Self::Cyan => t!("inspector.cyan"),
+            Self::Magenta => t!("inspector.magenta"),
+            Self::Yellow => t!("inspector.yellow"),
+        }
+        .into()
+    }
+
+    /// 读屏软件念的名字：脱离了所在的一节也说得清。
+    fn accessibility_label(self) -> SharedString {
+        match self {
+            Self::NegativeExposure => t!("inspector.negative_exposure"),
+            Self::PrintExposure => t!("inspector.print_exposure"),
+            Self::Cyan => t!("inspector.cyan_filter"),
+            Self::Magenta => t!("inspector.magenta_filter"),
+            Self::Yellow => t!("inspector.yellow_filter"),
+        }
+        .into()
+    }
+
+    fn get(self, state: &EditState) -> f64 {
+        match self {
+            Self::NegativeExposure => state.film.exposure,
+            Self::PrintExposure => state.print.exposure,
+            Self::Cyan => state.print.cyan,
+            Self::Magenta => state.print.magenta,
+            Self::Yellow => state.print.yellow,
+        }
+    }
+
+    fn set(self, state: &mut EditState, value: f64) {
+        let field = match self {
+            Self::NegativeExposure => &mut state.film.exposure,
+            Self::PrintExposure => &mut state.print.exposure,
+            Self::Cyan => &mut state.print.cyan,
+            Self::Magenta => &mut state.print.magenta,
+            Self::Yellow => &mut state.print.yellow,
+        };
+        *field = value;
+    }
+}
+
 pub struct Editor {
     document: Option<Document>,
     /// 正在打开（解码）的文件。
@@ -51,7 +132,11 @@ pub struct Editor {
     /// 原图宽高的上限（GPU 纹理上限），超过就打不开。
     max_photo_dimension: u32,
     preview: Entity<PreviewPane>,
-    exposure: Entity<ExposureControl>,
+    /// 数值参数的控件，按 [`Param::ALL`] 的顺序。
+    params: Vec<(Param, Entity<ParamControl>)>,
+    /// 胶片（负片）和相纸的下拉选择。
+    negative: Entity<SelectState<StockChoices>>,
+    paper: Entity<SelectState<StockChoices>>,
     /// 全部胶片包：照片的参数里有找不到的胶片、相纸时提示（film-data.md 第 5 节）。
     library: Arc<FilmLibrary>,
     /// 预览区固定为这个物理像素尺寸（基准测试用）；`None` 时预览区填满剩下的地方。
@@ -72,8 +157,50 @@ impl Editor {
         cx: &mut Context<Self>,
     ) -> Self {
         let preview = cx.new(|cx| PreviewPane::new(renderer, frames, cx));
-        let exposure = cx.new(|cx| ExposureControl::new(window, cx));
-        let subscription = cx.subscribe_in(&exposure, window, Self::on_exposure);
+        let mut subscriptions = Vec::new();
+        let params = Param::ALL
+            .into_iter()
+            .map(|param| {
+                let control = cx.new(|cx| {
+                    ParamControl::new(
+                        param.spec(),
+                        param.label(),
+                        param.accessibility_label(),
+                        window,
+                        cx,
+                    )
+                });
+                subscriptions.push(cx.subscribe_in(
+                    &control,
+                    window,
+                    move |this, _, event: &ParamEvent, window, cx| {
+                        this.on_param(param, *event, window, cx)
+                    },
+                ));
+                (param, control)
+            })
+            .collect();
+        // 没有照片时也显示默认的一对（不能选）。
+        let defaults = EditState::default();
+        let stock_select = |kind: StockKind, id: &str, window: &mut Window, cx: &mut App| {
+            let choices = StockChoice::list(&library, kind);
+            let selected = StockChoice::position(&choices, id);
+            cx.new(|cx| SelectState::new(choices, selected, window, cx))
+        };
+        let negative = stock_select(StockKind::Negative, &defaults.film.stock, window, cx);
+        let paper = stock_select(StockKind::Paper, &defaults.print.paper, window, cx);
+        for (select, kind) in [(&negative, StockKind::Negative), (&paper, StockKind::Paper)] {
+            subscriptions.push(cx.subscribe_in(
+                select,
+                window,
+                move |this, _, event: &SelectEvent<StockChoices>, window, cx| {
+                    let SelectEvent::Confirm(Some(id)) = event else {
+                        return;
+                    };
+                    this.on_stock(kind, id.to_string(), window, cx);
+                },
+            ));
+        }
         window.set_window_title("Spektrum");
         Self {
             document: None,
@@ -81,12 +208,23 @@ impl Editor {
             library,
             max_photo_dimension,
             preview,
-            exposure,
+            params,
+            negative,
+            paper,
             fixed_preview,
             _prompt: None,
             _decode: None,
-            _subscriptions: vec![subscription],
+            _subscriptions: subscriptions,
         }
+    }
+
+    fn control(&self, param: Param) -> &Entity<ParamControl> {
+        &self
+            .params
+            .iter()
+            .find(|(p, _)| *p == param)
+            .expect("每个参数都有控件")
+            .1
     }
 
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
@@ -94,14 +232,20 @@ impl Editor {
         &self.preview
     }
 
+    /// 负片曝光的滑块（基准测试拖它）。
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn exposure_slider(&self, cx: &App) -> Entity<gpui_kit::component::slider::SliderState> {
-        self.exposure.read(cx).slider().clone()
+        self.control(Param::NegativeExposure)
+            .read(cx)
+            .slider()
+            .clone()
     }
 
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn exposure_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
-        self.exposure.read(cx).slider_bounds()
+        self.control(Param::NegativeExposure)
+            .read(cx)
+            .slider_bounds()
     }
 
     /// 弹出系统的打开对话框，选好以后打开。正在打开别的照片时什么也不做。
@@ -216,10 +360,10 @@ impl Editor {
         }
         let document = Document::new(&photo, state.clone(), sidecar);
         window.set_window_title(document.name());
-        self.exposure.update(cx, |exposure, cx| {
-            exposure.set_value(state.film.exposure, window, cx);
-            exposure.set_disabled(false, cx);
-        });
+        self.show_values(&state, window, cx);
+        for (_, control) in &self.params {
+            control.update(cx, |control, cx| control.set_disabled(false, cx));
+        }
         self.preview
             .update(cx, |pane, cx| pane.open(photo, state, cx));
         self.document = Some(document);
@@ -242,9 +386,7 @@ impl Editor {
 
     /// 撤销、重做以后：控件和预览都换成记下来的值，存进附属文件。
     fn show_committed(&mut self, state: EditState, window: &mut Window, cx: &mut Context<Self>) {
-        self.exposure.update(cx, |exposure, cx| {
-            exposure.set_value(state.film.exposure, window, cx)
-        });
+        self.show_values(&state, window, cx);
         self.preview
             .update(cx, |pane, _| pane.show(state, Phase::Settled));
         self.save(window, cx);
@@ -269,34 +411,76 @@ impl Editor {
         }
     }
 
-    fn on_exposure(
+    /// 控件显示 `state` 里的值（不发事件）。
+    fn show_values(&self, state: &EditState, window: &mut Window, cx: &mut Context<Self>) {
+        for (param, control) in &self.params {
+            let value = param.get(state);
+            control.update(cx, |control, cx| control.set_value(value, window, cx));
+        }
+        for (select, id) in [
+            (&self.negative, &state.film.stock),
+            (&self.paper, &state.print.paper),
+        ] {
+            let id = SharedString::from(id.clone());
+            select.update(cx, |select, cx| select.set_selected_value(&id, window, cx));
+        }
+    }
+
+    fn on_param(
         &mut self,
-        _: &Entity<ExposureControl>,
-        event: &ExposureEvent,
+        param: Param,
+        event: ParamEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(document) = &mut self.document else {
+        let Some(document) = &self.document else {
             return;
         };
         let mut state = document.state().clone();
-        match *event {
-            ExposureEvent::Preview(ev) => {
-                state.film.exposure = ev;
+        match event {
+            ParamEvent::Preview(value) => {
+                param.set(&mut state, value);
                 self.preview
                     .update(cx, |pane, _| pane.show(state, Phase::Interactive));
             }
-            ExposureEvent::Commit(ev) => {
-                state.film.exposure = ev;
-                let changed = document.commit(state.clone());
-                self.preview
-                    .update(cx, |pane, _| pane.show(state, Phase::Settled));
-                if changed {
-                    self.save(window, cx);
-                }
-                cx.notify();
+            ParamEvent::Commit(value) => {
+                param.set(&mut state, value);
+                self.commit(state, window, cx);
             }
         }
+    }
+
+    /// 换胶片或相纸：记一步。换的时候渲染线程要重新建表（规格第 7.1 节，约 0.1 s）。
+    fn on_stock(
+        &mut self,
+        kind: StockKind,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        match kind {
+            StockKind::Negative => state.film.stock = id,
+            StockKind::Paper => state.print.paper = id,
+        }
+        self.commit(state, window, cx);
+    }
+
+    /// 记一步、发补全请求、存进附属文件（值没变时只发请求，补上拖动中的临时值）。
+    fn commit(&mut self, state: EditState, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let changed = document.commit(state.clone());
+        self.preview
+            .update(cx, |pane, _| pane.show(state, Phase::Settled));
+        if changed {
+            self.save(window, cx);
+        }
+        cx.notify();
     }
 
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -411,15 +595,82 @@ impl Editor {
             .into_any_element()
     }
 
+    /// 右侧参数面板：“负片”和“印放”两节。面板比窗口高时可以滚动。
     fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let disabled = self.document.is_none();
+        let state = self.document.as_ref().map(Document::state);
+        let section_title = |title: Cow<'static, str>| {
+            div()
+                .text_sm()
+                .font_semibold()
+                .text_color(theme.muted_foreground)
+                .child(title)
+        };
+        let stock_field = |id: &'static str,
+                           label: Cow<'static, str>,
+                           select: &Entity<SelectState<StockChoices>>,
+                           current: Option<&String>| {
+            v_flex().gap_2().child(Label::new(label.clone())).child(
+                Select::new(select)
+                    .id(id)
+                    .small()
+                    .accessibility_label(label)
+                    // 编号找不到对应的胶片包时（附属文件来自装了别的胶片数据的电脑）什么也选不中，
+                    // 选择框里写明缺哪款；预览用默认的那款（film-data.md 第 5 节）。
+                    .when_some(current, |select, id| {
+                        select.placeholder(t!("inspector.missing_stock", id = id))
+                    })
+                    .disabled(disabled),
+            )
+        };
+
         v_flex()
+            .id("inspector")
             .flex_none()
             .w(rems(INSPECTOR_WIDTH_REMS))
             .p_4()
-            .gap_4()
+            .gap_6()
             .border_l_1()
-            .border_color(cx.theme().border)
-            .child(self.exposure.clone())
+            .border_color(theme.border)
+            .overflow_y_scrollbar()
+            .child(
+                v_flex()
+                    .gap_4()
+                    .child(section_title(t!("inspector.negative")))
+                    .child(stock_field(
+                        "negative-stock",
+                        t!("inspector.film"),
+                        &self.negative,
+                        state.map(|s| &s.film.stock),
+                    ))
+                    .child(self.control(Param::NegativeExposure).clone()),
+            )
+            .child(
+                v_flex()
+                    .gap_4()
+                    .child(section_title(t!("inspector.print")))
+                    .child(stock_field(
+                        "paper-stock",
+                        t!("inspector.paper"),
+                        &self.paper,
+                        state.map(|s| &s.print.paper),
+                    ))
+                    .child(self.control(Param::PrintExposure).clone())
+                    .child(
+                        v_flex()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(theme.muted_foreground)
+                                    .child(t!("inspector.filtration")),
+                            )
+                            .child(self.control(Param::Cyan).clone())
+                            .child(self.control(Param::Magenta).clone())
+                            .child(self.control(Param::Yellow).clone()),
+                    ),
+            )
     }
 }
 

@@ -238,7 +238,7 @@ fn repository_data_passes() {
 }
 
 /// 两份 TOML 相同（浮点数差不过 2 × 10⁻⁴）；不同时返回第一个不同的位置。
-fn same(a: &toml::Value, b: &toml::Value, path: &str) -> Result<(), String> {
+pub(crate) fn same(a: &toml::Value, b: &toml::Value, path: &str) -> Result<(), String> {
     use toml::Value;
     match (a, b) {
         (Value::Float(x), Value::Float(y)) if (x - y).abs() <= 2e-4 => Ok(()),
