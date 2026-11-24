@@ -141,6 +141,7 @@ impl SettingsPage {
         let current = current_settings(cx);
         let defaults = AppSettings {
             sidebar_visible: current.sidebar_visible,
+            inspector_visible: current.inspector_visible,
             filmstrip_visible: current.filmstrip_visible,
             ..AppSettings::default()
         };

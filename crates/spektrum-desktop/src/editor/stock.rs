@@ -1,6 +1,6 @@
 //! 胶片与印放介质的实时缩略图选区数据模型（SIM-02、SIM-06）：
-//! - 负片按厂商分组（`FUJIFILM`、`KODAK`），电影负片自动标注 `CINE`；
-//! - 印放介质按「彩色相纸 → 电影正片」排序，电影正片同样标注 `CINE`；
+//! - 负片按厂商分组（`FUJIFILM`、`KODAK`），电影负片自动标注「电影」；
+//! - 印放介质按「彩色相纸 → 电影正片」排序，电影正片同样标注「电影」；
 //! - 所有条目按稳定顺序编号，直接映射到后台 GPU 缩略图渲染批次。
 
 use std::sync::Arc;
@@ -24,7 +24,7 @@ pub struct StockTile {
     /// 厂商分组标题（如 `FUJIFILM`、`KODAK`）。
     pub brand: &'static str,
     pub kind: StockKind,
-    /// 是否为电影胶片/电影正片（缩略图左上角显示 `CINE` 微徽标）。
+    /// 是否为电影胶片/电影正片（缩略图左上角显示「电影」微徽标）。
     pub is_cinema: bool,
 }
 
@@ -192,7 +192,7 @@ mod tests {
         assert_eq!(gallery.negative_groups[1].1.len(), 9);
         assert_eq!(gallery.print_tiles.len(), 3);
 
-        // 电影负片与电影正片都标有 CINE 标记。
+        // 电影负片与电影正片都标有「电影」标记。
         let cine_neg = gallery.negative_groups[1]
             .1
             .iter()

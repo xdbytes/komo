@@ -238,3 +238,21 @@ fn works_without_a_user_directory() {
         Some(state(0.25))
     );
 }
+
+#[test]
+fn user_files_create_their_missing_directory() {
+    // 第一次运行时用户目录还不存在，设置和最近打开列表也要存得下来。
+    let scratch = Scratch::new("user-files");
+    let path = scratch.root.join("new-user/Spektrum/settings.toml");
+    super::write_user_file(&path, "a = 1\n").unwrap();
+    super::write_user_file(&path, "a = 2\n").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "a = 2\n");
+}
+
+#[test]
+fn sidecar_beside_a_moved_folder_is_not_recreated() {
+    let scratch = Scratch::new("moved-folder");
+    let path = scratch.root.join("moved-away/IMG_0001.tif.spektrum");
+    assert!(super::write_atomically(&path, "a = 1\n").is_err());
+    assert!(!path.parent().unwrap().exists());
+}

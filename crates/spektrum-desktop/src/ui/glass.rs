@@ -3,17 +3,21 @@
 //! 将「分层毛玻璃」确立为 Spektrum 桌面端的一等 UI 基础构件：
 //! - 窗口底层借助平台硬件模糊（macOS `Blurred` / Windows 11 `MicaBackdrop`），零额外逐帧软件模糊开销；
 //! - 上层通过 [`GlassTier`] 统一管理 8 个光学深度层级，每个层级从 [`StudioTokens::glass`] 解析：
-//!   半透明中性纵向受光渐变 + 1 px 顶部 `inset` 镜面高光边 + 1 px 外沿折射细边 + 克制浮影；
+//!   半透明中性填充、1 px 顶部 `inset` 镜面高光边、外投影；卡片不描灰边，只有深色浮卡留 0.5 px 亮边；
 //! - 提供两种组合方式：
 //!   1. 容器组件 [`GlassSurface`]（适用于静态或布局容器，如壳层、浮卡、页头、分组内卡、微徽标）；
 //!   2. 样式扩展 [`GlassStyleExt::glass_surface`]（适用于带 `.id()`、`.on_click()`、`.hover()` 的可交互 `Div` / `Stateful<Div>`，
 //!      如悬浮胶囊切换项、试条/胶片对比卡片）。
+//! - 主浮卡的外投影由 [`PaneShadowLayer`] 统一画在所有浮卡下面，不会落到相邻浮卡或照片上。
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, StyleRefinement, Styled,
-    Window, div,
+    AnyElement, App, Bounds, Corners, IntoElement, ParentElement, Pixels, RenderOnce,
+    StyleRefinement, Styled, Window, canvas, div,
 };
 
 use crate::theme::StudioTokens;
@@ -58,12 +62,12 @@ impl GlassTier {
 /// 在需要 `.id()`、`.on_click()`、`.hover()` 或 `.tooltip()` 的可交互毛玻璃控件上使用此扩展，
 /// 避免业务视图手写半透明底色、高光边或阴影。
 pub trait GlassStyleExt: Styled + Sized {
-    /// 应用指定 [`GlassTier`] 的背景渐变、外沿折射细边、同心圆角与高光/托举阴影。
+    /// 应用指定 [`GlassTier`] 的背景、外沿细边、同心圆角与高光/托举阴影。
     fn glass_surface(self, tier: GlassTier, cx: &App) -> Self {
         let material = StudioTokens::of(cx).glass(tier);
         let mut el = self.bg(material.background);
-        if let Some(border) = material.border {
-            el = el.border_1().border_color(border);
+        if let Some(edge) = material.edge {
+            el = el.border(edge.width).border_color(edge.color);
         }
         if material.radius > gpui_kit::px(0.0) {
             el = el.rounded(material.radius);
@@ -82,7 +86,6 @@ impl<T: Styled + Sized> GlassStyleExt for T {}
 pub struct GlassSurface {
     tier: GlassTier,
     style: StyleRefinement,
-    border_override: Option<Hsla>,
     radius_override: Option<Pixels>,
     children: Vec<AnyElement>,
 }
@@ -92,7 +95,6 @@ impl GlassSurface {
         Self {
             tier,
             style: StyleRefinement::default(),
-            border_override: None,
             radius_override: None,
             children: Vec::new(),
         }
@@ -133,13 +135,6 @@ impl GlassSurface {
         Self::new(GlassTier::Badge)
     }
 
-    /// 按状态覆写外沿描边色（例如选中态高亮）。
-    #[allow(dead_code)]
-    pub fn border_override(mut self, color: Hsla) -> Self {
-        self.border_override = Some(color);
-        self
-    }
-
     /// 显式指定圆角，覆盖层级默认同心圆角。
     #[allow(dead_code)]
     pub fn radius(mut self, radius: Pixels) -> Self {
@@ -163,17 +158,52 @@ impl ParentElement for GlassSurface {
 impl RenderOnce for GlassSurface {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let material = StudioTokens::of(cx).glass(self.tier);
-        let border = self.border_override.or(material.border);
         let radius = self.radius_override.unwrap_or(material.radius);
 
         div()
             .bg(material.background)
-            .when_some(border, |el, color| el.border_1().border_color(color))
+            .when_some(material.edge, |el, edge| {
+                el.border(edge.width).border_color(edge.color)
+            })
             .when(radius > gpui_kit::px(0.0), |el| el.rounded(radius))
             .when(!material.shadows.is_empty(), |el| {
                 el.shadow(material.shadows)
             })
             .refine_style(&self.style)
             .children(self.children)
+    }
+}
+
+/// 主浮卡外投影的底层：先于所有浮卡画完它们的外投影。
+///
+/// 如果阴影写在各张浮卡上，后画的浮卡会把影子投到先画的浮卡和照片上。这里改成：浮卡的父容器用
+/// [`Self::track`] 在 prepaint 阶段记下各张浮卡的位置，[`Self::element`] 放在浮卡之前，
+/// 在 paint 阶段统一画。全窗口的 prepaint 都先于 paint，所以用的是当前帧的位置。
+#[derive(Clone, Default)]
+pub struct PaneShadowLayer(Rc<RefCell<Vec<Bounds<Pixels>>>>);
+
+impl PaneShadowLayer {
+    /// 给 `Div::on_children_prepainted`：把这个容器的每个子元素都当作一张主浮卡。
+    pub fn track(&self) -> impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static {
+        let panes = self.0.clone();
+        move |children, _, _| panes.borrow_mut().extend(children)
+    }
+
+    /// 铺满父容器（父容器要 `relative`）的阴影层，放在所有浮卡之前。
+    pub fn element(&self, cx: &App) -> impl IntoElement + use<> {
+        let tokens = StudioTokens::of(cx);
+        let radii = Corners::all(tokens.pane_radius);
+        let shadows = tokens.pane_shadows();
+        let panes = self.0.clone();
+        canvas(
+            |_, _, _| {},
+            move |_, _, window, _| {
+                for bounds in panes.take() {
+                    window.paint_drop_shadows(bounds, radii, &shadows);
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
     }
 }

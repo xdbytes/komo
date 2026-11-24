@@ -12,13 +12,19 @@ use rust_i18n::t;
 use crate::assets::SpektrumAssets;
 use crate::editor::{
     About, CopySettings, Editor, Export, NextPhoto, Open, OpenSettings, PasteSettings, PrevPhoto,
-    Redo, ResetAll, ToggleFilmstrip, ToggleSidebar, ToggleZoom, Undo, ZoomFit,
+    Redo, ResetAll, ToggleFilmstrip, ToggleInspector, ToggleSidebar, ToggleZoom, Undo, ZoomFit,
 };
 use crate::preview::{self, GpuContext, PreviewRenderer, ThumbnailRenderer};
 use crate::settings::AppSettings;
 use crate::theme::{self, CHROME_EXTRA_HEIGHT_REMS, CHROME_EXTRA_WIDTH_REMS};
 
 actions!(spektrum, [Quit]);
+
+/// 主窗口的最小尺寸。
+const MIN_WINDOW_SIZE: Size<Pixels> = Size {
+    width: px(820.0),
+    height: px(520.0),
+};
 
 pub struct RunOptions {
     /// 启动时打开的照片（命令行参数）。
@@ -89,6 +95,7 @@ pub fn run(options: RunOptions) -> Result<()> {
                     items: vec![
                         MenuItem::action(t!("command.toggle_sidebar"), ToggleSidebar),
                         MenuItem::action(t!("command.toggle_filmstrip"), ToggleFilmstrip),
+                        MenuItem::action(t!("command.toggle_inspector"), ToggleInspector),
                         MenuItem::separator(),
                         MenuItem::action(t!("command.prev_photo"), PrevPhoto),
                         MenuItem::action(t!("command.next_photo"), NextPhoto),
@@ -161,6 +168,7 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("cmd-,", OpenSettings, None),
             KeyBinding::new("cmd-b", ToggleSidebar, None),
             KeyBinding::new("cmd-shift-b", ToggleFilmstrip, None),
+            KeyBinding::new("cmd-alt-b", ToggleInspector, None),
             KeyBinding::new("cmd-o", Open, None),
             KeyBinding::new("cmd-e", Export, None),
             KeyBinding::new("cmd-z", Undo, None),
@@ -177,6 +185,7 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-,", OpenSettings, None),
             KeyBinding::new("ctrl-b", ToggleSidebar, None),
             KeyBinding::new("ctrl-shift-b", ToggleFilmstrip, None),
+            KeyBinding::new("ctrl-alt-b", ToggleInspector, None),
             KeyBinding::new("ctrl-o", Open, None),
             KeyBinding::new("ctrl-e", Export, None),
             KeyBinding::new("ctrl-z", Undo, None),
@@ -234,6 +243,7 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     route::<OpenSettings>(window, editor.clone(), Editor::toggle_settings, cx);
     route::<ToggleSidebar>(window, editor.clone(), Editor::toggle_sidebar, cx);
     route::<ToggleFilmstrip>(window, editor.clone(), Editor::toggle_filmstrip, cx);
+    route::<ToggleInspector>(window, editor.clone(), Editor::toggle_inspector, cx);
     route::<Open>(window, editor.clone(), Editor::open_dialog, cx);
     route::<Export>(window, editor.clone(), Editor::open_export, cx);
     route::<Undo>(window, editor.clone(), Editor::undo, cx);
@@ -247,6 +257,17 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     route::<ToggleZoom>(window, editor, Editor::toggle_zoom, cx);
 }
 
+/// 默认窗口尺寸：大屏上 1920×1200，放不下时铺到可用区域（菜单栏、程序坞之外）只留一圈边。
+fn default_window_size(cx: &App) -> Size<Pixels> {
+    let target = size(px(1920.0), px(1200.0));
+    let margin = size(px(48.0), px(32.0));
+    cx.primary_display()
+        .map_or(target, |display| {
+            target.min(&(display.visible_bounds().size - margin))
+        })
+        .max(&MIN_WINDOW_SIZE)
+}
+
 fn window_options(options: &RunOptions, settings: &AppSettings, cx: &App) -> WindowOptions {
     // 窗口打开前不知道缩放比例和 rem；按 2 倍屏、16 px 估算，基准测试开始时会按实际尺寸校正。
     let content = match options.fixed_preview {
@@ -254,7 +275,7 @@ fn window_options(options: &RunOptions, settings: &AppSettings, cx: &App) -> Win
             px(width as f32 / 2.0 + CHROME_EXTRA_WIDTH_REMS * 16.0),
             px(height as f32 / 2.0 + CHROME_EXTRA_HEIGHT_REMS * 16.0),
         ),
-        None => size(px(1440.0), px(900.0)),
+        None => default_window_size(cx),
     };
     let defaults = TitleBar::window_options();
     WindowOptions {
@@ -268,7 +289,7 @@ fn window_options(options: &RunOptions, settings: &AppSettings, cx: &App) -> Win
         window_background: theme::window_background_for(settings),
         focus: true,
         show: true,
-        window_min_size: Some(size(px(820.0), px(520.0))),
+        window_min_size: Some(MIN_WINDOW_SIZE),
         // 窗口图层的色彩空间要和预览编码的一致（COL-01）：macOS 上都是 Display P3。
         use_display_p3: preview::USE_DISPLAY_P3,
         inactive_frame_interval: if options.unthrottled {

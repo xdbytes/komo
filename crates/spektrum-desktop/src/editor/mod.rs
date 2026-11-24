@@ -66,7 +66,7 @@ use crate::theme::{
     self, FILM_PANEL_WIDTH_REMS, FILMSTRIP_HEIGHT_REMS, INSPECTOR_WIDTH_REMS,
     PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
 };
-use crate::ui::{GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel};
+use crate::ui::{GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel, PaneShadowLayer};
 use browser::{
     BrowserEntry, QuickFolder, QuickFolderKind, folder_display_name, photo_format_tag,
     quick_access_folders, scan_directory,
@@ -93,6 +93,7 @@ actions!(
         OpenSettings,
         ToggleSidebar,
         ToggleFilmstrip,
+        ToggleInspector,
         Open,
         Export,
         Undo,
@@ -249,6 +250,7 @@ pub struct Editor {
     fixed_preview: Option<(u32, u32)>,
     /// 左侧胶片栏与底部照片条展开状态。
     sidebar_open: bool,
+    inspector_open: bool,
     filmstrip_open: bool,
     /// 按 `Tab` 沉浸收起面板前的显隐状态备份。
     panels_before_tab: Option<(bool, bool)>,
@@ -406,6 +408,8 @@ impl Editor {
         ));
         let app_settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         let initial_sidebar = fixed_preview.is_none() && app_settings.sidebar_visible;
+        // 固定预览尺寸（基准测试）时右栏必须在：拖的就是里面的滑块。
+        let initial_inspector = fixed_preview.is_some() || app_settings.inspector_visible;
         let initial_filmstrip = fixed_preview.is_none() && app_settings.filmstrip_visible;
         let quick_folders = quick_access_folders();
         let recent_files = RecentFiles::load();
@@ -458,6 +462,7 @@ impl Editor {
             active_export: None,
             fixed_preview,
             sidebar_open: initial_sidebar,
+            inspector_open: initial_inspector,
             filmstrip_open: initial_filmstrip,
             panels_before_tab: None,
             backslash_original: false,
@@ -553,6 +558,25 @@ impl Editor {
         self.filmstrip_open = !self.filmstrip_open;
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         settings.filmstrip_visible = self.filmstrip_open;
+        cx.set_global(settings);
+        settings.save();
+        self.settings_page
+            .update(cx, |page, cx| page.sync_from_global(window, cx));
+        cx.notify();
+    }
+
+    /// 展开或折叠右侧参数工坊栏（⌥⌘B / Ctrl+Alt+B），并持久化偏好。
+    pub fn toggle_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fixed_preview.is_some() {
+            return;
+        }
+        self.inspector_open = !self.inspector_open;
+        if !self.inspector_open {
+            // 右栏里的数值框可能正有焦点；收起后把焦点还给主窗口，快捷键才继续有效。
+            self.focus_handle.focus(window, cx);
+        }
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        settings.inspector_visible = self.inspector_open;
         cx.set_global(settings);
         settings.save();
         self.settings_page
@@ -1846,6 +1870,11 @@ impl Editor {
         } else {
             LucideIcon::PanelBottomOpen
         };
+        let inspector_icon = if self.inspector_open {
+            IconName::PanelRightClose
+        } else {
+            IconName::PanelRightOpen
+        };
 
         let left = h_flex()
             .flex_none()
@@ -1889,6 +1918,21 @@ impl Editor {
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_filmstrip(window, cx)
                                 })),
+                        )
+                        .child(
+                            Button::new("toggle-inspector")
+                                .ghost()
+                                .xsmall()
+                                .icon(inspector_icon)
+                                .accessibility_label(t!("command.toggle_inspector"))
+                                .tooltip_with_action(
+                                    t!("command.toggle_inspector"),
+                                    &ToggleInspector,
+                                    None,
+                                )
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_inspector(window, cx)
+                                })),
                         ),
                 )
             })
@@ -1924,7 +1968,7 @@ impl Editor {
                 Button::new("open")
                     .ghost()
                     .xsmall()
-                    .icon(IconName::FolderOpen)
+                    .icon(studio_icon(LucideIcon::FileImage))
                     .label(t!("command.open"))
                     .loading(self.opening.is_some())
                     .tooltip_with_action(t!("command.open_tooltip"), &Open, None)
@@ -2032,7 +2076,11 @@ impl Editor {
                 .thumb_images
                 .get(tile.index)
                 .and_then(|slot| slot.clone());
-            let tile_tooltip = tile.name.clone();
+            let tile_tooltip: SharedString = if tile.is_cinema {
+                t!("inspector.cinema_tooltip", name = tile.name).into()
+            } else {
+                tile.name.clone()
+            };
             let cine_bg = tokens.cine_badge_bg;
             let cine_fg = tokens.cine_badge_fg;
             let label_col = if selected { fg } else { muted_fg };
@@ -2108,7 +2156,7 @@ impl Editor {
                                     .line_height(relative(1.2))
                                     .font_semibold()
                                     .text_color(cine_fg)
-                                    .child("CINE"),
+                                    .child(t!("inspector.cinema_tag")),
                             )
                         }),
                 )
@@ -2748,7 +2796,7 @@ impl Editor {
                         Button::new("open-empty")
                             .primary()
                             .small()
-                            .icon(IconName::FolderOpen)
+                            .icon(studio_icon(LucideIcon::FileImage))
                             .label(t!("command.open"))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.open_dialog(window, cx)),
@@ -2826,7 +2874,7 @@ impl Editor {
                             .border_t_1()
                             .border_color(tokens.pane_divider)
                             .w_full()
-                            .child(shortcut_item(k_open, t!("command.open_dialog_button")))
+                            .child(shortcut_item(k_open, t!("command.open_short")))
                             .child(shortcut_item(k_zoom, t!("command.zoom_100")))
                             .child(shortcut_item("\\", t!("command.compare_original"))),
                     ),
@@ -2901,7 +2949,11 @@ impl Editor {
                             .xsmall()
                             .icon(IconName::Copy)
                             .accessibility_label(t!("command.copy_settings"))
-                            .tooltip_with_action(t!("command.copy_settings"), &CopySettings, None)
+                            .tooltip_with_action(
+                                t!("command.copy_settings_tooltip"),
+                                &CopySettings,
+                                None,
+                            )
                             .disabled(disabled)
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.copy_settings(window, cx)),
@@ -2913,7 +2965,11 @@ impl Editor {
                             .xsmall()
                             .icon(studio_icon(LucideIcon::ClipboardPaste).xsmall())
                             .accessibility_label(t!("command.paste_settings"))
-                            .tooltip_with_action(t!("command.paste_settings"), &PasteSettings, None)
+                            .tooltip_with_action(
+                                t!("command.paste_settings_tooltip"),
+                                &PasteSettings,
+                                None,
+                            )
                             .disabled(disabled)
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.paste_settings(window, cx)),
@@ -3194,6 +3250,7 @@ impl Editor {
                         Button::new("filmstrip-empty-choose")
                             .outline()
                             .xsmall()
+                            .icon(IconName::FolderOpen)
                             .label(t!("browser.open_folder"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_folder_dialog(window, cx)
@@ -3332,7 +3389,7 @@ impl Editor {
                                                     .font_family(mono_font.clone())
                                                     .text_size(px(8.0))
                                                     .line_height(relative(1.2))
-                                                    .text_color(theme.primary_foreground)
+                                                    .text_color(tokens.photo_badge_fg)
                                                     .child(tag),
                                             )
                                         })
@@ -3438,6 +3495,7 @@ impl Render for Editor {
         let foreground = cx.theme().foreground;
         let show_film_pane = self.sidebar_open && self.fixed_preview.is_none();
         let show_filmstrip = self.filmstrip_open && self.fixed_preview.is_none();
+        let pane_shadows = PaneShadowLayer::default();
 
         div()
             .id("editor-shell")
@@ -3451,7 +3509,9 @@ impl Render for Editor {
                     .flex()
                     .flex_col()
                     .size_full()
+                    .relative()
                     .text_color(foreground)
+                    .child(pane_shadows.element(cx))
                     .child(self.render_titlebar(cx))
                     .child(
                         v_flex()
@@ -3462,6 +3522,7 @@ impl Render for Editor {
                             .gap(rems(SHELL_GAP_REMS))
                             .child(
                                 h_flex()
+                                    .on_children_prepainted(pane_shadows.track())
                                     .flex_1()
                                     .min_h_0()
                                     .gap(rems(SHELL_GAP_REMS))
@@ -3470,10 +3531,18 @@ impl Render for Editor {
                                         row.child(self.render_film_pane(cx))
                                     })
                                     .child(self.render_stage_pane(window, cx))
-                                    .child(self.render_inspector_pane(cx)),
+                                    .when(self.inspector_open, |row| {
+                                        row.child(self.render_inspector_pane(cx))
+                                    }),
                             )
                             .when(show_filmstrip, |col| {
-                                col.child(self.render_filmstrip_pane(cx))
+                                col.child(
+                                    div()
+                                        .on_children_prepainted(pane_shadows.track())
+                                        .flex_none()
+                                        .w_full()
+                                        .child(self.render_filmstrip_pane(cx)),
+                                )
                             }),
                     ),
             )

@@ -6,6 +6,6 @@ mod glass;
 mod histogram;
 mod slider;
 
-pub use glass::{GlassStyleExt, GlassSurface, GlassTier};
+pub use glass::{GlassStyleExt, GlassSurface, GlassTier, PaneShadowLayer};
 pub use histogram::{HistogramData, HistogramPanel};
 pub use slider::StudioSlider;

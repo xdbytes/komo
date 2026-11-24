@@ -14,6 +14,7 @@
 //! - 像素上传成 `rgba16uint` 纹理（[`upload`]），交给引擎的渲染调度。
 
 mod decode;
+pub mod embedded;
 pub mod exif;
 
 #[cfg(test)]

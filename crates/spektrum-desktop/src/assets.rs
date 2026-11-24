@@ -35,6 +35,7 @@ icon_assets!(
         Columns2,
         Contrast,
         Download,
+        FileImage,
         Film,
         Grid2x2,
         House,

@@ -182,11 +182,7 @@ impl Sidecar {
             Target::Fallback => {}
         }
         let fallback = self.fallback.as_ref().expect("Fallback 只在有用户目录时设");
-        let written = fallback
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| write_atomically(fallback, &text));
-        match written {
+        match write_user_file(fallback, &text) {
             Ok(()) => Ok(Some(fallback)),
             Err(error) => Err(SaveError {
                 path: fallback.clone(),
@@ -222,8 +218,17 @@ fn modified(path: &Path) -> Option<std::time::SystemTime> {
     })
 }
 
+/// 写用户目录里的文件（设置、最近打开、预设、附属文件的退路）：目录还不存在时先建好，再原子写入。
+/// 照片旁边的附属文件不用它：照片所在的目录被移走时不该重新建出来。
+pub(crate) fn write_user_file(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    write_atomically(path, text)
+}
+
 /// 先写 `<文件名>.tmp`，再改名成 `path`（同一目录里改名是原子的，Windows 上也会替换已有文件）。
-pub(crate) fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
+fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
     let temporary = PathBuf::from(temporary);

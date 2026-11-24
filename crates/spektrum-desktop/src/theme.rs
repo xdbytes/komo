@@ -34,12 +34,12 @@ pub const FILM_PANEL_WIDTH_REMS: f32 = 17.5;
 pub const INSPECTOR_WIDTH_REMS: f32 = 18.5;
 /// 底部照片条（Filmstrip）浮卡高度（rem，16 px 下为 100 px）。
 pub const FILMSTRIP_HEIGHT_REMS: f32 = 6.25;
-/// 窗口外壳外边距与浮卡间距（rem，16 px 下为 5 px）。
-pub const SHELL_GAP_REMS: f32 = 0.3125;
+/// 窗口外壳外边距与浮卡间距（rem，16 px 下为 8 px，给浮卡阴影留出淡出的地方）。
+pub const SHELL_GAP_REMS: f32 = 0.5;
 
 /// 基准测试窗口估算尺寸时，预览区之外需要预留的横向 rem（基准测试默认折叠左侧胶片栏与底部照片条）。
 pub const CHROME_EXTRA_WIDTH_REMS: f32 = INSPECTOR_WIDTH_REMS + SHELL_GAP_REMS * 3.0 + 0.25;
-/// 基准测试窗口估算尺寸时，预览区之外需要预留的纵向 rem（顶栏 + 舞台页头 + 底部 8 px 边距 + 边框余量）。
+/// 基准测试窗口估算尺寸时，预览区之外需要预留的纵向 rem（顶栏 + 舞台页头 + 底部边距 + 边框余量）。
 pub const CHROME_EXTRA_HEIGHT_REMS: f32 =
     TITLEBAR_HEIGHT_REMS + PANE_HEADER_HEIGHT_REMS + SHELL_GAP_REMS + 0.25;
 
@@ -267,11 +267,37 @@ pub fn apply_settings(settings: AppSettings, window: &mut Window, cx: &mut App) 
     cx.refresh_windows();
 }
 
-/// 单层毛玻璃表面的完整光学配方：填充（纯色或纵向微渐变）、外沿折射细边、圆角及组合阴影（含 `inset` 高光）。
+/// 深色浮卡亮边的线宽（2 倍屏上正好 1 个物理像素；1 倍屏由 GPUI 取整到 1 个物理像素）。
+const HAIRLINE: Pixels = px(0.5);
+
+/// 毛玻璃表面的外沿细边。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlassEdge {
+    pub color: Hsla,
+    pub width: Pixels,
+}
+
+impl GlassEdge {
+    fn hairline(color: Hsla) -> Self {
+        Self {
+            color,
+            width: HAIRLINE,
+        }
+    }
+
+    fn control(color: Hsla) -> Self {
+        Self {
+            color,
+            width: px(1.0),
+        }
+    }
+}
+
+/// 单层毛玻璃表面的完整光学配方：填充（纯色或纵向微渐变）、外沿细边、圆角及组合阴影（含 `inset` 高光）。
 #[derive(Clone, Debug)]
 pub struct GlassMaterial {
     pub background: Background,
-    pub border: Option<Hsla>,
+    pub edge: Option<GlassEdge>,
     pub radius: Pixels,
     pub shadows: Vec<BoxShadow>,
 }
@@ -291,6 +317,13 @@ fn top_specular_rim(color: Hsla) -> BoxShadow {
         .blur_radius(px(0.0))
         .spread_radius(px(0.0))
         .inset()
+}
+
+/// 外投影；`blur` 按 GPUI 的尺度，是高斯的标准差 σ。
+fn drop_shadow(y: f32, blur: f32, spread: f32, alpha: f32) -> BoxShadow {
+    BoxShadow::new(px(0.0), px(y), hsla(0.0, 0.0, 0.0, alpha))
+        .blur_radius(px(blur))
+        .spread_radius(px(spread))
 }
 
 /// 线性插值工具：将透明度归一化因子 `t ∈ [0, 1]` 映射为 `[opaque_alpha, max_glass_alpha]`。
@@ -318,9 +351,11 @@ pub struct StudioTokens {
     pub kbd_border: Hsla,
     /// 参数偏离默认值 / 已有 `.spektrum` 参数文件的微小指示圆点色。
     pub modified_dot: Hsla,
-    /// 电影负片 / 电影正片缩略图角标（`CINE`）。
+    /// 电影负片 / 电影正片缩略图角标（「电影」）。
     pub cine_badge_bg: Hsla,
     pub cine_badge_fg: Hsla,
+    /// 照片缩略图上的格式角标文字（底色同为 `cine_badge_bg` 深色，两套主题都用浅字）。
+    pub photo_badge_fg: Hsla,
     /// 印放青 / 品 / 黄滤色标签前的低饱和光学滤片圆点色。
     pub filter_cyan: Hsla,
     pub filter_magenta: Hsla,
@@ -350,7 +385,7 @@ pub struct StudioTokens {
     pub slider_fill: Hsla,
     pub slider_thumb: Hsla,
     pub slider_thumb_border: Hsla,
-    /// 同心圆角层级：外浮卡 → 浮卡内贴边（减 1 px 描边）→ 内分组/试样卡 → 控件 → 微徽标。
+    /// 同心圆角层级：外浮卡 → 浮卡内贴边（减去外沿细边的宽度）→ 内分组/试样卡 → 控件 → 微徽标。
     pub pane_radius: Pixels,
     pub pane_inner_radius: Pixels,
     pub card_radius: Pixels,
@@ -397,6 +432,7 @@ impl StudioTokens {
                 modified_dot: hsla(0.0, 0.0, 0.92, 0.90),
                 cine_badge_bg: hsla(0.0, 0.0, 0.07, 0.78),
                 cine_badge_fg: hsla(42.0 / 360.0, 0.85, 0.74, 1.0),
+                photo_badge_fg: hsla(0.0, 0.0, 0.96, 1.0),
                 filter_cyan: hsla(192.0 / 360.0, 0.58, 0.56, 1.0),
                 filter_magenta: hsla(328.0 / 360.0, 0.56, 0.62, 1.0),
                 filter_yellow: hsla(44.0 / 360.0, 0.74, 0.60, 1.0),
@@ -422,7 +458,7 @@ impl StudioTokens {
                 slider_thumb: hsla(0.0, 0.0, 0.95, 0.98),
                 slider_thumb_border: hsla(0.0, 0.0, 0.0, 0.35),
                 pane_radius: px(12.0),
-                pane_inner_radius: px(11.0),
+                pane_inner_radius: px(11.5),
                 card_radius: px(9.0),
                 control_radius: px(7.0),
                 badge_radius: px(5.0),
@@ -441,6 +477,7 @@ impl StudioTokens {
                 modified_dot: hsla(0.0, 0.0, 0.14, 0.88),
                 cine_badge_bg: hsla(0.0, 0.0, 0.07, 0.76),
                 cine_badge_fg: hsla(42.0 / 360.0, 0.85, 0.74, 1.0),
+                photo_badge_fg: hsla(0.0, 0.0, 0.96, 1.0),
                 filter_cyan: hsla(192.0 / 360.0, 0.56, 0.42, 1.0),
                 filter_magenta: hsla(328.0 / 360.0, 0.52, 0.48, 1.0),
                 filter_yellow: hsla(44.0 / 360.0, 0.72, 0.47, 1.0),
@@ -466,7 +503,7 @@ impl StudioTokens {
                 slider_thumb: hsla(0.0, 0.0, 0.98, 0.98),
                 slider_thumb_border: hsla(0.0, 0.0, 0.0, 0.22),
                 pane_radius: px(12.0),
-                pane_inner_radius: px(11.0),
+                pane_inner_radius: px(12.0),
                 card_radius: px(9.0),
                 control_radius: px(7.0),
                 badge_radius: px(5.0),
@@ -490,6 +527,25 @@ impl StudioTokens {
         }
     }
 
+    /// 主浮卡的外投影（由 `ui::PaneShadowLayer` 统一画在所有浮卡下面，不写进 `Pane` 材质，
+    /// 否则后画的浮卡会把影子投到先画的浮卡和照片上）。
+    pub fn pane_shadows(&self) -> Vec<BoxShadow> {
+        if self.is_dark {
+            vec![
+                drop_shadow(0.0, 1.0, 0.0, 0.34),
+                drop_shadow(2.0, 4.0, -1.0, 0.22),
+                drop_shadow(6.0, 11.0, -3.0, 0.24),
+            ]
+        } else {
+            vec![
+                // 贴边接触影代替描边界定轮廓，中层影托起，环境影向下散开。
+                drop_shadow(0.0, 0.75, 0.0, 0.11),
+                drop_shadow(1.5, 3.5, -0.5, 0.08),
+                drop_shadow(6.0, 11.0, -3.0, 0.10),
+            ]
+        }
+    }
+
     /// 解析指定毛玻璃层级的完整光学材质配方，随 `glass_strength` 平滑变化。
     pub fn glass(&self, tier: GlassTier) -> GlassMaterial {
         let t = self.glass_strength;
@@ -506,30 +562,25 @@ impl StudioTokens {
                         hsla(0.0, 0.0, top_l, top_a),
                         hsla(0.0, 0.0, bot_l, bot_a),
                     ),
-                    border: None,
+                    edge: None,
                     radius: px(0.0),
                     shadows: Vec::new(),
                 }
             }
-            // Pane 叠加在 Shell 上：默认 48% 时自身 alpha ≈ 0.56–0.64（复合约 0.77），通透且字迹锐利。
+            // Pane 叠加在 Shell 上：默认 48% 时自身 alpha ≈ 0.67–0.71，通透且字迹锐利。
+            // 阴影会从半透明的卡面下透上来，alpha 已为此抬高；不透明时取浅灰，让白色分组卡分得出来。
             (false, GlassTier::Pane) => {
-                let top_a = lerp(1.0, 0.36, t);
-                let bot_a = lerp(1.0, 0.26, t);
+                let top_a = lerp(1.0, 0.48, t);
+                let bot_a = lerp(1.0, 0.42, t);
+                let lightness = lerp(0.958, 1.0, t);
                 GlassMaterial {
                     background: vertical_glass(
-                        hsla(0.0, 0.0, 1.0, top_a),
-                        hsla(0.0, 0.0, 0.985, bot_a),
+                        hsla(0.0, 0.0, lightness, top_a),
+                        hsla(0.0, 0.0, lightness - 0.008, bot_a),
                     ),
-                    border: Some(hsla(0.0, 0.0, 0.0, lerp(0.09, 0.10, t))),
+                    edge: None,
                     radius: self.pane_radius,
-                    shadows: vec![
-                        top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.88, t))),
-                        BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.05))
-                            .blur_radius(px(1.5)),
-                        BoxShadow::new(px(0.0), px(5.0), hsla(0.0, 0.0, 0.0, 0.065))
-                            .blur_radius(px(9.0))
-                            .spread_radius(px(-2.0)),
-                    ],
+                    shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.52, t)))],
                 }
             }
             (false, GlassTier::Header) => GlassMaterial {
@@ -537,38 +588,34 @@ impl StudioTokens {
                     hsla(0.0, 0.0, 1.0, lerp(0.96, 0.24, t)),
                     hsla(0.0, 0.0, 0.985, lerp(0.92, 0.12, t)),
                 ),
-                border: None,
+                edge: None,
                 radius: px(0.0),
                 shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.72, t)))],
             },
             (false, GlassTier::Section) => GlassMaterial {
-                background: vertical_glass(
-                    hsla(0.0, 0.0, 0.97, lerp(1.0, 0.32, t)),
-                    hsla(0.0, 0.0, 0.955, lerp(1.0, 0.22, t)),
-                ),
-                border: Some(hsla(0.0, 0.0, 0.0, lerp(0.06, 0.08, t))),
+                // 没有描边，只靠底色比浮卡更白分组；始终用白，任何透明度下明暗方向都一致。
+                background: hsla(0.0, 0.0, 1.0, lerp(1.0, 0.52, t)).into(),
+                edge: None,
                 radius: self.card_radius,
-                shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.76, t)))],
+                shadows: Vec::new(),
             },
             (false, GlassTier::Card) => GlassMaterial {
                 background: vertical_glass(
                     hsla(0.0, 0.0, 1.0, lerp(1.0, 0.56, t)),
                     hsla(0.0, 0.0, 0.99, lerp(1.0, 0.44, t)),
                 ),
-                border: Some(hsla(0.0, 0.0, 0.0, 0.09)),
+                edge: None,
                 radius: self.card_radius,
                 shadows: vec![
                     top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.92, t))),
-                    BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.05))
-                        .blur_radius(px(2.0)),
-                    BoxShadow::new(px(0.0), px(4.0), hsla(0.0, 0.0, 0.0, 0.055))
-                        .blur_radius(px(7.0))
-                        .spread_radius(px(-2.0)),
+                    drop_shadow(0.0, 0.75, 0.0, 0.10),
+                    drop_shadow(1.5, 3.0, -0.5, 0.06),
+                    drop_shadow(6.0, 10.0, -3.0, 0.08),
                 ],
             },
             (false, GlassTier::PillTrack) => GlassMaterial {
                 background: hsla(0.0, 0.0, 0.0, lerp(0.055, 0.085, t)).into(),
-                border: Some(hsla(0.0, 0.0, 0.0, 0.06)),
+                edge: Some(GlassEdge::control(hsla(0.0, 0.0, 0.0, 0.06))),
                 radius: px(9999.0),
                 shadows: vec![top_specular_rim(hsla(0.0, 0.0, 0.0, 0.05))],
             },
@@ -578,7 +625,7 @@ impl StudioTokens {
                     hsla(0.0, 0.0, 0.0, lerp(0.09, 0.11, t)),
                     hsla(0.0, 0.0, 0.0, lerp(0.11, 0.14, t)),
                 ),
-                border: Some(hsla(0.0, 0.0, 0.0, 0.10)),
+                edge: Some(GlassEdge::control(hsla(0.0, 0.0, 0.0, 0.10))),
                 radius: px(9999.0),
                 shadows: vec![
                     top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.35, 0.55, t))),
@@ -588,7 +635,7 @@ impl StudioTokens {
             },
             (false, GlassTier::Badge) => GlassMaterial {
                 background: hsla(0.0, 0.0, 0.0, lerp(0.055, 0.075, t)).into(),
-                border: Some(hsla(0.0, 0.0, 0.0, 0.07)),
+                edge: None,
                 radius: self.badge_radius,
                 shadows: Vec::new(),
             },
@@ -602,7 +649,7 @@ impl StudioTokens {
                         hsla(0.0, 0.0, 0.075, top_a),
                         hsla(0.0, 0.0, 0.045, bot_a),
                     ),
-                    border: None,
+                    edge: None,
                     radius: px(0.0),
                     shadows: Vec::new(),
                 }
@@ -615,16 +662,14 @@ impl StudioTokens {
                         hsla(0.0, 0.0, 0.14, top_a),
                         hsla(0.0, 0.0, 0.105, bot_a),
                     ),
-                    border: Some(hsla(0.0, 0.0, 1.0, lerp(0.095, 0.13, t))),
+                    edge: Some(GlassEdge::hairline(hsla(
+                        0.0,
+                        0.0,
+                        1.0,
+                        lerp(0.11, 0.14, t),
+                    ))),
                     radius: self.pane_radius,
-                    shadows: vec![
-                        top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.08, 0.18, t))),
-                        BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.34))
-                            .blur_radius(px(1.5)),
-                        BoxShadow::new(px(0.0), px(6.0), hsla(0.0, 0.0, 0.0, 0.28))
-                            .blur_radius(px(10.0))
-                            .spread_radius(px(-2.0)),
-                    ],
+                    shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.08, 0.18, t)))],
                 }
             }
             (true, GlassTier::Header) => GlassMaterial {
@@ -632,7 +677,7 @@ impl StudioTokens {
                     hsla(0.0, 0.0, 1.0, lerp(0.04, 0.07, t)),
                     hsla(0.0, 0.0, 1.0, lerp(0.02, 0.02, t)),
                 ),
-                border: None,
+                edge: None,
                 radius: px(0.0),
                 shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.05, 0.12, t)))],
             },
@@ -641,7 +686,7 @@ impl StudioTokens {
                     hsla(0.0, 0.0, 1.0, lerp(0.045, 0.065, t)),
                     hsla(0.0, 0.0, 1.0, lerp(0.03, 0.035, t)),
                 ),
-                border: Some(hsla(0.0, 0.0, 1.0, lerp(0.07, 0.095, t))),
+                edge: None,
                 radius: self.card_radius,
                 shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.04, 0.10, t)))],
             },
@@ -650,7 +695,12 @@ impl StudioTokens {
                     hsla(0.0, 0.0, 0.18, lerp(1.0, 0.58, t)),
                     hsla(0.0, 0.0, 0.14, lerp(1.0, 0.48, t)),
                 ),
-                border: Some(hsla(0.0, 0.0, 1.0, lerp(0.10, 0.13, t))),
+                edge: Some(GlassEdge::hairline(hsla(
+                    0.0,
+                    0.0,
+                    1.0,
+                    lerp(0.11, 0.14, t),
+                ))),
                 radius: self.card_radius,
                 shadows: vec![
                     top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.08, 0.16, t))),
@@ -660,7 +710,7 @@ impl StudioTokens {
             },
             (true, GlassTier::PillTrack) => GlassMaterial {
                 background: hsla(0.0, 0.0, 0.0, lerp(0.24, 0.32, t)).into(),
-                border: Some(hsla(0.0, 0.0, 1.0, 0.095)),
+                edge: Some(GlassEdge::control(hsla(0.0, 0.0, 1.0, 0.095))),
                 radius: px(9999.0),
                 shadows: vec![top_specular_rim(hsla(0.0, 0.0, 0.0, 0.34))],
             },
@@ -669,7 +719,7 @@ impl StudioTokens {
                     hsla(0.0, 0.0, 0.28, lerp(1.0, 0.78, t)),
                     hsla(0.0, 0.0, 0.22, lerp(1.0, 0.68, t)),
                 ),
-                border: Some(hsla(0.0, 0.0, 1.0, 0.14)),
+                edge: Some(GlassEdge::control(hsla(0.0, 0.0, 1.0, 0.14))),
                 radius: px(9999.0),
                 shadows: vec![
                     top_specular_rim(hsla(0.0, 0.0, 1.0, 0.20)),
@@ -679,9 +729,9 @@ impl StudioTokens {
             },
             (true, GlassTier::Badge) => GlassMaterial {
                 background: hsla(0.0, 0.0, 1.0, lerp(0.08, 0.09, t)).into(),
-                border: Some(hsla(0.0, 0.0, 1.0, 0.11)),
+                edge: None,
                 radius: self.badge_radius,
-                shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, 0.09))],
+                shadows: Vec::new(),
             },
         }
     }
@@ -719,17 +769,33 @@ mod tests {
 
                         for tier in GlassTier::ALL {
                             let material = tokens.glass(tier);
-                            if matches!(
-                                tier,
-                                GlassTier::Pane | GlassTier::Card | GlassTier::PillActive
-                            ) {
-                                assert!(material.border.is_some(), "{tier:?} 必须带外沿折射细边");
-                                assert!(
-                                    !material.shadows.is_empty(),
-                                    "{tier:?} 必须带高光/托举阴影"
-                                );
+                            // 卡片靠阴影和底色分层：浅色不描边，深色只有浮卡留一圈 0.5 px 亮边。
+                            let edge_width = material.edge.map(|edge| f32::from(edge.width));
+                            match tier {
+                                GlassTier::Pane | GlassTier::Card => {
+                                    assert_eq!(edge_width, is_dark.then_some(0.5), "{tier:?}");
+                                    assert!(!material.shadows.is_empty(), "{tier:?} 必须带高光");
+                                }
+                                GlassTier::PillActive => {
+                                    assert_eq!(edge_width, Some(1.0), "激活胶囊必须带描边");
+                                    assert!(!material.shadows.is_empty(), "激活胶囊必须带托举影");
+                                }
+                                GlassTier::PillTrack => assert_eq!(edge_width, Some(1.0)),
+                                GlassTier::Shell
+                                | GlassTier::Header
+                                | GlassTier::Section
+                                | GlassTier::Badge => assert_eq!(edge_width, None, "{tier:?}"),
                             }
                         }
+                        // 主浮卡的外投影由 PaneShadowLayer 统一画在下面，材质里只留内高光。
+                        assert!(
+                            tokens
+                                .glass(GlassTier::Pane)
+                                .shadows
+                                .iter()
+                                .all(|shadow| shadow.inset)
+                        );
+                        assert_eq!(tokens.pane_shadows().len(), 3);
                     }
                 }
             }

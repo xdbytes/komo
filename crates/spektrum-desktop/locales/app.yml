@@ -41,12 +41,18 @@ command:
   toggle_filmstrip:
     zh-CN: 显示 / 隐藏照片条
     en: Toggle Filmstrip
+  toggle_inspector:
+    zh-CN: 显示 / 隐藏微调栏
+    en: Toggle Adjust Panel
   open:
-    zh-CN: 打开…
-    en: Open…
+    zh-CN: 打开文件…
+    en: Open File…
   open_tooltip:
-    zh-CN: 打开照片
-    en: Open a photo
+    zh-CN: 打开一张照片文件
+    en: Open a photo file
+  open_short:
+    zh-CN: 打开文件
+    en: Open File
   open_dialog_button:
     zh-CN: 打开
     en: Open
@@ -62,6 +68,12 @@ command:
   redo:
     zh-CN: 重做
     en: Redo
+  copy_settings_tooltip:
+    zh-CN: 拷贝这张照片的参数，可粘贴到别的照片
+    en: Copy this photo’s settings to paste onto another
+  paste_settings_tooltip:
+    zh-CN: 把拷贝的参数套用到这张照片
+    en: Apply the copied settings to this photo
   copy_settings:
     zh-CN: 拷贝参数
     en: Copy Settings
@@ -191,6 +203,12 @@ histogram:
     en: No highlight clipping
 
 inspector:
+  cinema_tag:
+    zh-CN: 电影
+    en: CINE
+  cinema_tooltip:
+    zh-CN: "%{name} · 电影胶片"
+    en: "%{name} · Motion picture film"
   tab_stocks:
     zh-CN: 胶片
     en: Film
