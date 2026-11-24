@@ -49,7 +49,6 @@ impl Document {
         }
     }
 
-    #[allow(dead_code)]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -58,7 +57,6 @@ impl Document {
         self.is_8bit
     }
 
-    #[allow(dead_code)]
     pub fn exif(&self) -> &Arc<ExifData> {
         &self.exif
     }

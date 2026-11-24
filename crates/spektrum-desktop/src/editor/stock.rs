@@ -1,9 +1,10 @@
-//! 胶片、相纸的下拉选择：列出胶片库里的某一类（负片或相纸），按商品名显示，值是内部编号
-//! （SIM-06：显示名和编号分开，编辑状态只存编号）。
+//! 胶片、印放介质的下拉选择：按商品名显示，值是内部编号（SIM-06：显示名和编号分开，
+//! 编辑状态只存编号）。印放介质按「彩色相纸 / 电影正片」分组展示，允许与任意负片自由搭配（D-36）。
 
 use gpui_kit::component::IndexPath;
-use gpui_kit::component::select::SelectItem;
+use gpui_kit::component::select::{SearchableVec, SelectDelegate, SelectGroup, SelectItem};
 use gpui_kit::*;
+use rust_i18n::t;
 use spektrum_core::film::{FilmLibrary, StockKind};
 
 /// 下拉选择的一项。
@@ -15,50 +16,57 @@ pub struct StockChoice {
     name: SharedString,
 }
 
-/// 下拉选择的全部项，按商品名排。
+/// 负片下拉选择的全部项，按商品名排。
 pub type StockChoices = Vec<StockChoice>;
 
+/// 印放介质下拉选择：按「彩色相纸」与「电影正片」分组显示（D-36）。
+pub type PrintMediaChoices = SearchableVec<SelectGroup<StockChoice>>;
+
 impl StockChoice {
-    /// 胶片库里 `kind` 这一类的全部胶片包；传入印放介质（`Paper` / `PrintFilm`）时列出全部
-    /// 印放介质（先反射相纸、后透射电影正片，允许自由搭配，D-36）。
-    pub fn list(library: &FilmLibrary, kind: StockKind) -> StockChoices {
-        let mut items: Vec<(u8, Self)> = library
-            .stocks()
-            .filter(|stock| {
-                if kind.is_print_media() {
-                    stock.kind.is_print_media()
-                } else {
-                    stock.kind == kind
-                }
-            })
-            .map(|stock| {
-                let group = match stock.kind {
-                    StockKind::Negative | StockKind::Paper => 0,
-                    StockKind::PrintFilm => 1,
-                };
-                (
-                    group,
-                    Self {
-                        id: stock.id.clone().into(),
-                        name: stock.name.clone().into(),
-                    },
-                )
-            })
-            .collect();
-        items.sort_by(|a, b| {
-            a.0.cmp(&b.0)
-                .then_with(|| a.1.name.cmp(&b.1.name))
-                .then_with(|| a.1.id.cmp(&b.1.id))
-        });
-        items.into_iter().map(|(_, choice)| choice).collect()
+    /// 胶片库里全部彩色负片，按商品名排。
+    pub fn list_negatives(library: &FilmLibrary) -> StockChoices {
+        Self::sorted_by_kind(library, StockKind::Negative)
     }
 
-    /// `id` 在 `choices` 里的位置；没有时是 `None`。
+    /// 胶片库里全部印放介质，按「彩色相纸」「电影正片」分组显示（D-36）。
+    pub fn list_print_media(library: &FilmLibrary) -> PrintMediaChoices {
+        let mut groups = Vec::new();
+        let papers = Self::sorted_by_kind(library, StockKind::Paper);
+        if !papers.is_empty() {
+            groups.push(SelectGroup::new(t!("inspector.paper_group")).items(papers));
+        }
+        let print_films = Self::sorted_by_kind(library, StockKind::PrintFilm);
+        if !print_films.is_empty() {
+            groups.push(SelectGroup::new(t!("inspector.print_film_group")).items(print_films));
+        }
+        SearchableVec::new(groups)
+    }
+
+    fn sorted_by_kind(library: &FilmLibrary, kind: StockKind) -> Vec<Self> {
+        let mut items: Vec<Self> = library
+            .stocks()
+            .filter(|stock| stock.kind == kind)
+            .map(|stock| Self {
+                id: stock.id.clone().into(),
+                name: stock.name.clone().into(),
+            })
+            .collect();
+        items.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+        items
+    }
+
+    /// `id` 在负片 `choices` 里的位置；没有时是 `None`。
     pub fn position(choices: &[Self], id: &str) -> Option<IndexPath> {
         choices
             .iter()
             .position(|choice| choice.id == id)
             .map(|row| IndexPath::default().row(row))
+    }
+
+    /// `id` 在分组印放介质 `choices` 里的位置；没有时是 `None`。
+    pub fn print_media_position(choices: &PrintMediaChoices, id: &str) -> Option<IndexPath> {
+        let target = SharedString::from(id.to_owned());
+        choices.position(&target)
     }
 }
 
@@ -76,15 +84,16 @@ impl SelectItem for StockChoice {
 
 #[cfg(test)]
 mod tests {
-    use spektrum_core::film::StockKind;
+    use gpui_kit::component::IndexPath;
+    use gpui_kit::component::select::SelectDelegate;
 
     use super::StockChoice;
 
-    /// 仓库的胶片包：负片 12 款、印放介质 3 款（先相纸后电影正片），按商品名排，值是编号。
+    /// 仓库的胶片包：负片 12 款；印放介质分「彩色相纸」（2 款）和「电影正片」（1 款）两组。
     #[test]
-    fn lists_repository_stocks_by_kind() {
+    fn lists_repository_stocks_by_kind_and_groups_print_media() {
         let library = crate::films::load().unwrap();
-        let negatives = StockChoice::list(&library, StockKind::Negative);
+        let negatives = StockChoice::list_negatives(&library);
         let names: Vec<_> = negatives.iter().map(|c| c.name.to_string()).collect();
         assert_eq!(
             names,
@@ -111,15 +120,36 @@ mod tests {
             StockChoice::position(&negatives, "kodak-endura-premier"),
             None
         );
-        let papers = StockChoice::list(&library, StockKind::Paper);
-        let paper_ids: Vec<_> = papers.iter().map(|c| c.id.as_str()).collect();
+
+        let media = StockChoice::list_print_media(&library);
+        // 组 0：彩色相纸 2 款；组 1：电影正片 1 款。
+        assert_eq!(media.items_count(0), 2);
+        assert_eq!(media.items_count(1), 1);
         assert_eq!(
-            paper_ids,
-            [
-                "kodak-endura-premier",
-                "kodak-portra-endura",
-                "kodak-vision-2383",
-            ]
+            media
+                .item(IndexPath::default().section(0).row(0))
+                .map(|c| c.id.as_str()),
+            Some("kodak-endura-premier")
+        );
+        assert_eq!(
+            media
+                .item(IndexPath::default().section(0).row(1))
+                .map(|c| c.id.as_str()),
+            Some("kodak-portra-endura")
+        );
+        assert_eq!(
+            media
+                .item(IndexPath::default().section(1).row(0))
+                .map(|c| c.id.as_str()),
+            Some("kodak-vision-2383")
+        );
+        assert_eq!(
+            StockChoice::print_media_position(&media, "kodak-portra-endura"),
+            Some(IndexPath::default().section(0).row(1))
+        );
+        assert_eq!(
+            StockChoice::print_media_position(&media, "kodak-vision-2383"),
+            Some(IndexPath::default().section(1).row(0))
         );
     }
 }

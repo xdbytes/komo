@@ -24,7 +24,7 @@ flowchart TB
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
 | `crates/spektrum-core` | 已有 | 引擎，桌面和 iOS 共用；含编辑状态、流水线接口、输入转换（v4，支持 16 位与 8 位输入、ICC 与 DNG 相机色彩换算）、胶片环节（含 12 款负片 + 3 款反射/透射印放介质的解析、建表与自动测光）、显示编码（v5，方案 A 收域 + 自定义 Matrix-TRC 显示器 ICC）、导出编码（v1，8/16 位 + 自生成 ICC.1:2022）、胶片流水线、渲染调度、CIE 数表和密度计响应 | 只用宽松许可；不依赖任何界面库（`deny-core.toml` 检查） |
-| `crates/spektrum-desktop` | 已有 | 桌面程序 `spektrum`：界面、照片导入（TIFF/JPEG/PNG/DNG/6 品牌 RAW + 统一 EXIF）、预览通道（含 Windows/Linux 显示器 ICC 读取）、分块成品导出、基准测试 | 工作区许可规则（`deny.toml`，含 3 个已接受的 MPL-2.0 例外和 `spektrum-raw` 的 LGPL-2.1 例外） |
+| `crates/spektrum-desktop` | 已有 | 桌面程序 `spektrum`：界面（含手动自动测光、印放介质分组、预设、剪贴板、试条/胶片对比、导出对话框与关于页）、照片导入（TIFF/JPEG/PNG/DNG/6 品牌 RAW + 统一 EXIF）、预览与批量缩略图通道（含 Windows/Linux 显示器 ICC 读取）、分块成品导出、基准测试 | 工作区许可规则（`deny.toml`，含 3 个已接受的 MPL-2.0 例外和 `spektrum-raw` 的 LGPL-2.1 例外） |
 | `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌） | 桌面专用的 RAW 解码：包装 rawler，解码 DNG（M3）和 6 个主流拜耳品牌（Canon/Nikon/Sony/Panasonic/Olympus-OM/Pentax，M5）；rawler 不执行的 DNG OpcodeList（GainMap、WarpRectilinear 等）在这里按 DNG 规范 1.7 第 7 章自己写，它解不对的无损 JPEG（带重启标记的）照 ITU-T T.81 自己解。交给引擎相机原生的线性 RGB（未白平衡）、DNG 第 6 章色彩标签原样（D-24）和统一 `RawExif`。做法见第 4 节“照片导入” | 只给桌面用；rawler（LGPL-2.1）2026-11-22 项目所有者同意（D-20），记在 AGENTS.md 底线 3 和 `deny.toml` |
 | `crates/spektrum-digitize` | 已有（M3） | 开发工具：从厂商手册 PDF 的矢量图形里读出胶片曲线，按刻度文字自动定标，记录出处；不进发行版。做法见下面“胶片数据的数字化工具” | 工作区许可规则；只用依赖树里已有的库 |
 | `data/datasheets/` | 已有（M3） | 数字化的胶片数据：每份手册一个目录，手写的配方、工具生成的 CSV 和清单。手册的 PDF 不进仓库 | 数据保留所有权利，不随代码的 GPL 授权（D-27） |
@@ -141,7 +141,7 @@ yellow = -10.0
 | 部件 | 做法 | 对应需求 |
 |---|---|---|
 | 输入转换（M2 实现，M5 升 v4，`spektrum_core::input_transform`） | 按色彩空间说明把外壳交来的 16 位（`rgba16uint`）或 8 位（`rgba8uint`）像素查表线性化，按面积平均缩小到渲染尺寸（支持按图块区域 `transform_region`），乘矩阵转到工作空间；输出 `rgba32float`。不读编辑状态，渲染调度缓存其输出 | IN-01、IN-02、IN-03 |
-| 渲染调度（M2 实现，M4 扩展，`spektrum_core::schedule`） | 请求序号、过时结果的判定、拖动先出低分辨率（含 M4 负片交互预算 `1536×960`）、输入转换与负片前缀缓存、分步提交、100% 局部视口（`render_region`）与全分辨率分块（`render_tiled`）。M5 阶段 3 待加：试条/胶片对比多实例渲染与界面导出调度 | UX-01、UX-02、UX-05、UX-06、PERF-03 |
+| 渲染调度（M2 实现，M4 扩展，`spektrum_core::schedule`） | 请求序号、过时结果的判定、拖动先出低分辨率（含 M4 负片交互预算 `1536×960`）、输入转换与负片前缀缓存、分步提交、100% 局部视口（`render_region`）与全分辨率分块（`render_tiled`）。桌面预览、批量缩略图（试条/胶片对比）与后台分块导出各用独立 `Scheduler` 实例与独立 `RequestClock`，互不干扰 | UX-01、UX-02、UX-05、UX-06、PERF-03 |
 | 胶片流水线（M3 实现，M4 拆分与空间/颗粒，M5 透射正片与自动测光，`spektrum_core::film`、`spektrum_core::chain`） | 拆分为 `NegativeStage`（L1–L2 + 散射/光晕/DIR/颗粒）和 `PrintStage`（L3–L5，支持反射相纸与透射电影正片 VISION 2383），按 `[film]` 缓存负片输出，均输出 `rgba32float`；接 `DisplayEncoder`（v5）或 `ExportEncoder`（v1）；内置确定性自动测光 | SIM-01、SIM-02、SIM-04 |
 | 胶片数据（M3 实现，M4 升 v2，M5 扩至 1.0 全库） | 胶片和印放介质的光谱数据、MTF 拟合空间参数与 48 μm 颗粒度曲线，全部自己从厂商数据手册数字化（D-10），格式 v2 见 `docs/specs/film-data.md`（D-32、D-35）。含 12 款负片 + 3 款印放介质共 15 款胶片包，外壳读出文本交给 `FilmStock::from_toml` | SIM-05、SIM-06 |
 | 导出编码（M5 阶段 2 已实现，`spektrum_core::export_encode`） | 把线性结果转换到导出色彩空间（sRGB、Display P3、Adobe RGB），方案 A 收域，编成 8 位（TPDF 抖动）或 16 位（无抖动就近取整），并提供自生成的 ICC.1:2022 Matrix-TRC 配置文件字节 | OUT-01 |
@@ -186,16 +186,19 @@ M2 接上占位流水线后（2026-11-22，合成照片 3840×2400 适应 2560×
 
 GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 wgpu。引擎的 wgpu 设备和它互不相干，两边只交换一张 8 位图片。Windows 和 Linux 的图集实现和 macOS 不同（Linux 每帧多一到两次 CPU 拷贝），要在真机上测过才算数（M6）。
 
-### 编辑器（M2 实现，M3 加胶片参数，M4 加空间/颗粒控制与 100% 缩放，代码在 `src/editor/`）
+### 编辑器（M2 实现，M3 加胶片参数，M4 加空间/颗粒控制与 100% 缩放，M5 补全暗房交互，代码在 `src/editor/`、`src/presets.rs`）
 
-- 主窗口：上面是工具栏（打开…、文件名和尺寸、100% / 适应缩放切换、撤销、重做），中间是预览（支持双击预览或 `⌘1` / `Ctrl+1` 在适应窗口与 100% 像素级视图间切换，100% 模式下鼠标拖拽平移并经 `Scheduler::render_region` 仅渲染可见区域真实颗粒，UX-06），右边是参数面板。没有照片时预览区是空状态，打开中显示进度；打不开时弹出通知说明原因。
-- 参数面板（SIM-03，D-29、D-35）分两节，比窗口高时可以滚动：
-  - “负片”：胶片（下拉选择，列出胶片库里的负片，按商品名显示、存内部编号，`editor/stock.rs`）、曝光（±5 档，步长 0.01，步进 0.1 档），以及 M4 克制型 3 项总控滑块：光晕、DIR 效应、颗粒（各 0.0–2.0，默认 1.0，步长 0.05，步进 0.1，0 为关闭）。
-  - “印放”：相纸（下拉选择，默认 Kodak Portra Endura，D-34）、曝光（±3 档，步长 0.01，步进 0.1）、滤色青、品、黄（各 ±50 CC，步长 1 CC，步进 5 CC）。印放曝光和滤色的范围是界面定的（胶片模型规格第 13.2 节），比引擎的有效范围（±20 档、±200 CC）小，滑块才调得细；第三层校验核对过负片欠曝 2 档到过曝 3 档都能在这个范围里把中灰调回中性（规格第 18.1 节）。
-  - 数值参数都用同一个控件（`editor/param.rs`：滑块加数值框，支持非对称 `[min, max]` 与自定义默认值，写在 `ParamSpec` 里）；同一面板里有两个“曝光”，读屏软件念的名字写全（“负片曝光”“印放曝光”）。
-  - 参数里的胶片、相纸编号找不到对应的胶片包时，选择框什么也选不中、写明缺哪款，预览用默认的一对（film-data.md 第 5 节）。
-- 编辑状态归编辑器：撤销历史是 `edit::History`（UX-03）。拖滑块时拿临时值渲染，松手才 `commit`，一次拖动算一步；在数值框里回车、离开或点步进按钮、换胶片或相纸也各算一步。数值按各自的步长取整后才记下来，附属文件里不会出现 f32 的尾数。换胶片、相纸时渲染线程先建表（约 0.1 s）再渲染。
-- 打开、撤销、重做是三个动作，在应用一级注册：菜单（文件、编辑）、快捷键（⌘O、⌘Z、⇧⌘Z；Windows、Linux 用 Ctrl，重做另有 Ctrl+Y）和工具栏按钮调同一组方法。数值框有焦点时，⌘Z 先撤销框里的文字。
+- 主窗口：上面是工具栏（打开…、文件名和尺寸、试条、胶片对比、100% / 适应缩放切换、导出…、撤销、重做、关于），后台导出时工具栏下方显示非阻塞进度条与取消按钮（OUT-01）；中间是预览区（默认适应窗口与 100% 像素级视图，支持双击或 `⌘1` / `Ctrl+1` 切换、100% 下拖拽平移，UX-06；可切至试条或胶片对比缩略图网格，UX-05）；右边是参数面板。没有照片时预览区是空状态，打开中显示进度；打不开时弹出通知说明原因。
+- 参数面板（SIM-03，D-29、D-35、D-36）分三节，比窗口高时可以滚动：
+  - “预设”（`src/presets.rs`，UX-04）：整份保存、应用与删除 `<用户目录>/Presets/<名称>.spektrum`（复用引擎 `edit::to_toml`/`from_toml`，底线 4）；应用预设记一步撤销，删除走明确命名对象的 `AlertDialog` 确认。
+  - “负片”：胶片（下拉选择，列出 12 款负片，按商品名显示、存内部编号，`editor/stock.rs`）、曝光（±5 档，步长 0.01，步进 0.1 档，打开默认仍为 `0.0`，标签旁设手动「自动测光」按钮，经 `InputTransform` 降采样 ≤ 512 px 读回调用引擎 `film::auto_exposure_rgba32f` 并记一步撤销），以及 M4 克制型 3 项总控滑块：光晕、DIR 效应、颗粒（各 0.0–2.0，默认 1.0，步长 0.05，步进 0.1，0 为关闭）。
+  - “印放”：印放介质（`SelectGroup` 分「彩色相纸」「电影正片」两组显示，默认 Kodak Portra Endura，允许与任意负片自由搭配，D-34、D-36）、曝光（±3 档，步长 0.01，步进 0.1）、滤色青、品、黄（各 ±50 CC，步长 1 CC，步进 5 CC）。印放曝光和滤色的范围是界面定的（胶片模型规格第 13.2 节），比引擎的有效范围（±20 档、±200 CC）小，滑块才调得细；第三层校验核对过负片欠曝 2 档到过曝 3 档都能在这个范围里把中灰调回中性（规格第 18.1 节）。
+  - 数值参数都用同一个控件（`editor/param.rs`：滑块加数值框，支持非对称 `[min, max]`、自定义默认值与标签旁动作按钮）；同一面板里有两个“曝光”，读屏软件念的名字写全（“负片曝光”“印放曝光”）。
+  - 参数里的胶片、印放介质编号找不到对应的胶片包时，选择框什么也选不中、写明缺哪款，预览用默认的一对（film-data.md 第 5 节）。
+- 试条与胶片对比（`editor/darkroom.rs`、`preview/thumbnails.rs`，UX-05）：独立 `ThumbnailRenderer` 线程持有独立 `Scheduler` 与 `RequestClock`，复用主预览已上传的 `wgpu::Texture`（零额外原图显存拷贝），长边 ≤ 560 px 批量渲染；同批自动复用输入转换缓存（印放类试条同时命中负片缓存）。试条支持选维度（负片曝光、印放曝光、青/品/黄滤色）、步进（±1/3、±1/2、±1 档或 ±5、±10、±20 CC）与格数（5 或 7 格）；胶片对比支持在负片或印放介质间多选 2–6 款同屏网格并排。点击任一格直接应用到主编辑并记一步撤销；退出视图或换批立即取消剩余格并通过 `window.drop_image` 释放图集。
+- 导出对话框与「关于」页：`editor/export_dialog.rs`（`⌘E` / `Ctrl+E`）选择 JPEG 8 位（sRGB / Display P3）或 TIFF 16 位（sRGB / Display P3 / Adobe RGB）并经系统保存框指定路径，在独立 `"spektrum-export"` 线程共用 `wgpu::Device`/`Queue` 与原图纹理分块渲染写出，导出途中不阻塞主预览；`editor/about.rs` 展示版本、许可、SIM-06 商标声明，并动态列出 `FilmLibrary` 中全部 15 款胶片/印放介质依据的厂商手册编号、标题、版本日期与版权出处。
+- 编辑状态归编辑器：撤销历史是 `edit::History`（UX-03）。拖滑块时拿临时值渲染，松手才 `commit`，一次拖动算一步；在数值框里回车、离开或点步进按钮、换胶片/印放介质、自动测光、应用预设、粘贴参数、点选试条/对比格也各算一步。数值按各自的步长取整后才记下来，附属文件里不会出现 f32 的尾数。换胶片、相纸时渲染线程先建表（约 0.1 s）再渲染。
+- 打开（⌘O）、导出（⌘E）、撤销（⌘Z）、重做（⇧⌘Z / Ctrl+Y）、拷贝参数（⌘⇧C）、粘贴参数（⌘⇧V，读写 `EditState` TOML 到系统剪贴板，UX-04）、视图切换（⌘1 缩放、⌘2 试条、⌘3 对比）与关于均在应用一级注册，菜单、快捷键和工具栏调同一组方法。数值框有焦点时，⌘Z 先撤销框里的文字。
 - 解码在后台线程做，不卡界面；命令行给了照片路径时启动就打开它。
 
 ### 界面文字（M2，语言文件在 `locales/app.yml`，代码在 `src/locale.rs`）
@@ -260,7 +263,7 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 
 - **8 位与 16 位常见格式（IN-02、IN-03）**：在 16 位 TIFF 基础上新增 JPEG（`image::codecs::jpeg::JpegDecoder` 底层 `zune-jpeg`）、PNG（`png` crate 0.18，8 位与 16 位，读 `iCCP` 与 `eXIf`）和 8 位 RGB TIFF 支持；8 位像素直接上传 `rgba8uint` 纹理，不强行扩成 16 位，工具栏提示“8 位图片（宽容度有限）”；无嵌入 ICC 时按 sRGB 并提示。
 - **6 品牌主流拜耳 RAW（IN-01，M5 阶段 2）**：`spektrum-raw` 在 DNG 之外通过 `rawler 0.8.0` 支持佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）的拜耳解码，统一走自有线性化、PPG 去马赛克与 `CameraColor` 组装进入引擎 DNG 第 6 章色彩链路；富士 X-Trans/RAF、单色/四色传感器与不支持的子格式明确拒收并提示转 Adobe DNG Converter 线性 DNG。
-- **统一 EXIF 与成品导出（OUT-01，D-36 第 7 条）**：`spektrum_raw::RawExif`（桌面别名 `photo::exif::ExifData`）在 DNG、6 品牌 RAW、TIFF、JPEG、PNG 间统一提取拍摄参数与 GPS。`src/export.rs` 调用 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024` 分块，块间查 `RequestClock` 取消），原子写临时文件并改名输出 JPEG 8 位（固定质量 95，sRGB/Display P3）或 TIFF 16 位（无损 Deflate + 水平预测，sRGB/Display P3/Adobe RGB），嵌入引擎自生成的 ICC.1:2022 配置与合并 EXIF（保留 GPS、固定 `Orientation = 1`、写入 `Software = "Spektrum <版本>"` 与 `ImageDescription = "Film: <胶片> | Print: <相纸>"`）。导出对话框与暗房交互 UI 在 M5 阶段 3 接入。
+- **统一 EXIF 与成品导出（OUT-01，D-36 第 7 条）**：`spektrum_raw::RawExif`（桌面别名 `photo::exif::ExifData`）在 DNG、6 品牌 RAW、TIFF、JPEG、PNG 间统一提取拍摄参数与 GPS。`src/export.rs` 调用 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024` 分块，块间查 `RequestClock` 取消），原子写临时文件并改名输出 JPEG 8 位（固定质量 95，sRGB/Display P3）或 TIFF 16 位（无损 Deflate + 水平预测，sRGB/Display P3/Adobe RGB），嵌入引擎自生成的 ICC.1:2022 配置与合并 EXIF（保留 GPS、固定 `Orientation = 1`、写入 `Software = "Spektrum <版本>"` 与 `ImageDescription = "Film: <胶片> | Print: <相纸>"`）。导出对话框（`src/editor/export_dialog.rs`）与后台非阻塞进度/取消交互已在 M5 阶段 3 接入。
 - **联网与基准测试**：只有 Velopack 的检查更新，可以关掉；不接任何统计或崩溃上报服务（PRV-01）；基准测试 `--features bench`，见 AGENTS.md。
 
 ## 5. iOS 外壳（规划中，1.0 之后）

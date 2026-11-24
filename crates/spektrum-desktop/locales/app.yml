@@ -1,12 +1,14 @@
 _version: 2
 # Spektrum 桌面版的界面文字（UX-08）。写法和 gpui-kit 自己的语言文件相同：一条文字下中英写在一起。
-# - 先写中文；英文发布前补齐（M6），缺了的会退回中文。
 # - 键按用途分组，描述意图，不描述字面（编码规范“Interface language”）。
 # - %{name} 是占位符，代码里用 t!("键", name = 值) 填。
 # - 完整的句子带句号；按钮、菜单、标签不带。省略号用 “…” 一个字符。
 # - 引擎（spektrum-core）和第三方库给的出错细节原样放进 %{detail}，不在这里翻译。
 
 menu:
+  app_about:
+    zh-CN: 关于 Spektrum
+    en: About Spektrum
   app_quit:
     zh-CN: 退出 Spektrum
     en: Quit Spektrum
@@ -16,8 +18,14 @@ menu:
   edit:
     zh-CN: 编辑
     en: Edit
+  view:
+    zh-CN: 视图
+    en: View
 
 command:
+  about:
+    zh-CN: 关于 Spektrum
+    en: About Spektrum
   open:
     zh-CN: 打开…
     en: Open…
@@ -27,21 +35,60 @@ command:
   open_dialog_button:
     zh-CN: 打开
     en: Open
+  export:
+    zh-CN: 导出…
+    en: Export…
+  export_tooltip:
+    zh-CN: 导出成品图片
+    en: Export finished image
   undo:
     zh-CN: 撤销
     en: Undo
   redo:
     zh-CN: 重做
     en: Redo
+  copy_settings:
+    zh-CN: 拷贝参数
+    en: Copy Settings
+  paste_settings:
+    zh-CN: 粘贴参数
+    en: Paste Settings
   zoom_100:
     zh-CN: "100%"
     en: "100%"
   zoom_fit:
     zh-CN: 适应
     en: Fit
+  zoom_toggle_menu:
+    zh-CN: 适应 / 100% 视图
+    en: Fit / 100% View
   zoom_toggle_tooltip:
     zh-CN: 切换适应视口与 100% 视图
     en: Toggle fit and 100% zoom
+  test_strip:
+    zh-CN: 试条
+    en: Test Strip
+  test_strip_tooltip:
+    zh-CN: 试条：曝光或滤色步进缩略图网格
+    en: "Test Strip: exposure or filtration step grid"
+  film_compare:
+    zh-CN: 对比
+    en: Compare
+  film_compare_tooltip:
+    zh-CN: 胶片对比：并排比较 2–6 款胶片或印放介质
+    en: "Film Compare: compare 2–6 film stocks or print media side by side"
+  back_to_preview:
+    zh-CN: 返回预览
+    en: Back to Preview
+  cancel:
+    zh-CN: 取消
+    en: Cancel
+  close:
+    zh-CN: 关闭
+    en: Close
+  delete:
+    zh-CN: 删除
+    en: Delete
 
 editor:
   empty_title:
@@ -86,6 +133,12 @@ editor:
   save_failed:
     zh-CN: "%{reason}修改只留在这次打开的照片里。"
     en: "%{reason} Your changes are kept only while this photo is open."
+  auto_exposure_failed_title:
+    zh-CN: 自动测光失败
+    en: Auto metering failed
+  auto_exposure_failed:
+    zh-CN: 无法计算自动测光：%{detail}。
+    en: "Couldn’t compute auto exposure: %{detail}."
 
 inspector:
   negative:
@@ -97,15 +150,27 @@ inspector:
   print:
     zh-CN: 印放
     en: Print
-  paper:
-    zh-CN: 相纸
-    en: Paper
+  print_medium:
+    zh-CN: 印放介质
+    en: Print medium
+  paper_group:
+    zh-CN: 彩色相纸
+    en: Color Paper
+  print_film_group:
+    zh-CN: 电影正片
+    en: Motion Picture Print Film
   missing_stock:
     zh-CN: 缺少 %{id} 的数据
     en: No data for %{id}
   exposure:
     zh-CN: 曝光
     en: Exposure
+  auto_exposure:
+    zh-CN: 自动测光
+    en: Auto
+  auto_exposure_tooltip:
+    zh-CN: 按画面平均亮度估算建议负片曝光（记一步撤销）
+    en: Estimate negative exposure from average scene luminance (undoable)
   negative_exposure:
     zh-CN: 负片曝光
     en: Negative exposure
@@ -151,6 +216,275 @@ inspector:
   yellow_filter:
     zh-CN: 黄滤色
     en: Yellow filtration
+
+preset:
+  section:
+    zh-CN: 预设
+    en: Presets
+  placeholder:
+    zh-CN: 选择预设…
+    en: Choose a preset…
+  empty_placeholder:
+    zh-CN: 还没有预设
+    en: No presets yet
+  save:
+    zh-CN: 保存…
+    en: Save…
+  save_dialog_title:
+    zh-CN: 保存预设
+    en: Save Preset
+  save_name_label:
+    zh-CN: 预设名称
+    en: Preset name
+  save_name_placeholder:
+    zh-CN: 输入预设名称…
+    en: Enter preset name…
+  save_overwrite_hint:
+    zh-CN: 同名预设“%{name}”已存在，继续保存将覆盖它。
+    en: A preset named “%{name}” already exists and will be overwritten.
+  save_confirm_button:
+    zh-CN: 保存预设
+    en: Save Preset
+  save_overwrite_button:
+    zh-CN: 覆盖保存
+    en: Overwrite
+  saved:
+    zh-CN: 已保存预设“%{name}”。
+    en: Saved preset “%{name}”.
+  save_failed_title:
+    zh-CN: 保存预设失败
+    en: Couldn’t save preset
+  load_failed_title:
+    zh-CN: 无法应用预设
+    en: Couldn’t apply preset
+  delete_tooltip:
+    zh-CN: 删除当前预设
+    en: Delete selected preset
+  delete_confirm_title:
+    zh-CN: 删除预设“%{name}”？
+    en: Delete preset “%{name}”?
+  delete_confirm_body:
+    zh-CN: 将从预设目录永久移除该预设文件，此操作无法撤销。
+    en: This permanently removes the preset file from your presets folder and cannot be undone.
+  deleted:
+    zh-CN: 已删除预设“%{name}”。
+    en: Deleted preset “%{name}”.
+  delete_failed_title:
+    zh-CN: 删除预设失败
+    en: Couldn’t delete preset
+
+preset_error:
+  empty_name:
+    zh-CN: 预设名称不能为空。
+    en: Preset name cannot be empty.
+  invalid_name:
+    zh-CN: 预设名称“%{name}”包含不支持的字符。
+    en: Preset name “%{name}” contains unsupported characters.
+  too_long:
+    zh-CN: 预设名称不能超过 %{max} 个字符。
+    en: Preset name must be at most %{max} characters.
+  already_exists:
+    zh-CN: 同名预设“%{name}”已存在。
+    en: A preset named “%{name}” already exists.
+  not_found:
+    zh-CN: 找不到预设“%{name}”。
+    en: Preset “%{name}” was not found.
+  no_user_dir:
+    zh-CN: 找不到本机的用户数据目录。
+    en: Couldn’t locate the user data directory.
+  newer:
+    zh-CN: 预设“%{name}”由更新版本的 Spektrum 写入（格式第 %{found} 版，本程序支持至第 %{supported} 版）。
+    en: Preset “%{name}” was written by a newer version of Spektrum (format %{found}; this version reads up to %{supported}).
+  invalid_file:
+    zh-CN: 预设“%{name}”内容无效：%{detail}。
+    en: "Preset “%{name}” is invalid: %{detail}."
+  io:
+    zh-CN: 读写预设“%{path}”失败：%{detail}。
+    en: "Couldn’t access preset “%{path}”: %{detail}."
+
+clipboard:
+  copied:
+    zh-CN: 已拷贝当前参数到剪贴板。
+    en: Copied current settings to clipboard.
+  pasted:
+    zh-CN: 已从剪贴板粘贴参数。
+    en: Pasted settings from clipboard.
+  copy_failed_title:
+    zh-CN: 拷贝参数失败
+    en: Couldn’t copy settings
+  paste_failed_title:
+    zh-CN: 无法粘贴参数
+    en: Couldn’t paste settings
+  empty:
+    zh-CN: 剪贴板里没有可用的参数文本。
+    en: The clipboard doesn’t contain any text settings.
+  newer:
+    zh-CN: 剪贴板中的参数来自更新版本的 Spektrum（格式第 %{found} 版，本程序支持至第 %{supported} 版）。
+    en: The clipboard settings are from a newer version of Spektrum (format %{found}; this version reads up to %{supported}).
+  invalid:
+    zh-CN: 剪贴板文本不是有效的 Spektrum 参数：%{detail}。
+    en: "The clipboard text isn’t valid Spektrum settings: %{detail}."
+
+strip:
+  title:
+    zh-CN: 试条
+    en: Test Strip
+  hint:
+    zh-CN: 点击任意一格即可应用参数并返回预览。
+    en: Click any tile to apply its setting and return to preview.
+  dimension:
+    zh-CN: 维度
+    en: Dimension
+  step:
+    zh-CN: 步进
+    en: Step
+  count:
+    zh-CN: 格数
+    en: Tiles
+  count_5:
+    zh-CN: 5 格
+    en: 5 tiles
+  count_7:
+    zh-CN: 7 格
+    en: 7 tiles
+  step_third_ev:
+    zh-CN: ±1/3 档
+    en: ±1/3 EV
+  step_half_ev:
+    zh-CN: ±1/2 档
+    en: ±1/2 EV
+  step_one_ev:
+    zh-CN: ±1 档
+    en: ±1 EV
+  step_5_cc:
+    zh-CN: ±5 CC
+    en: ±5 CC
+  step_10_cc:
+    zh-CN: ±10 CC
+    en: ±10 CC
+  step_20_cc:
+    zh-CN: ±20 CC
+    en: ±20 CC
+  current_badge:
+    zh-CN: 当前
+    en: Current
+
+compare:
+  title:
+    zh-CN: 胶片对比
+    en: Film Compare
+  target_film:
+    zh-CN: 对比胶片
+    en: Compare Films
+  target_print:
+    zh-CN: 对比印放介质
+    en: Compare Print Media
+  selected_count:
+    zh-CN: 已选 %{count} 款（%{min}–%{max}）
+    en: Selected %{count} (%{min}–%{max})
+  hint:
+    zh-CN: 点击任意一格即可切换胶片或印放介质并返回预览。
+    en: Click any tile to switch to that film or print medium and return to preview.
+  current_badge:
+    zh-CN: 当前
+    en: Current
+
+export:
+  dialog_title:
+    zh-CN: 导出成品图片
+    en: Export Finished Image
+  format:
+    zh-CN: 文件格式
+    en: File format
+  format_jpeg:
+    zh-CN: JPEG（8 位，固定质量 95）
+    en: JPEG (8-bit, fixed quality 95)
+  format_tiff:
+    zh-CN: TIFF（16 位，无损 Deflate 压缩）
+    en: TIFF (16-bit, lossless Deflate)
+  color_space:
+    zh-CN: 色彩空间
+    en: Color space
+  space_srgb:
+    zh-CN: sRGB
+    en: sRGB
+  space_p3:
+    zh-CN: Display P3
+    en: Display P3
+  space_adobe:
+    zh-CN: Adobe RGB (1998)（仅 16 位 TIFF）
+    en: Adobe RGB (1998) (16-bit TIFF only)
+  summary_size:
+    zh-CN: 输出尺寸
+    en: Output size
+  summary_stock:
+    zh-CN: 胶片与印放
+    en: Film and print
+  summary_metadata:
+    zh-CN: 自动嵌入标准 Matrix-TRC ICC 配置，保留原图 EXIF 并写入胶片与印放介质名称。
+    en: Embeds a standard Matrix-TRC ICC profile, preserves original EXIF, and records the film and print medium names.
+  confirm_button:
+    zh-CN: 选择位置并导出…
+    en: Choose Location & Export…
+  already_running:
+    zh-CN: 已有导出任务正在后台进行。
+    en: An export is already running in the background.
+  preparing:
+    zh-CN: 正在准备导出“%{name}”…
+    en: Preparing export “%{name}”…
+  progress_status:
+    zh-CN: 正在导出“%{name}”（%{done} / %{total} 块）
+    en: Exporting “%{name}” (%{done} / %{total} tiles)
+  completed_title:
+    zh-CN: 导出完成
+    en: Export complete
+  completed:
+    zh-CN: 已导出“%{name}”。
+    en: Exported “%{name}”.
+  cancelled:
+    zh-CN: 已取消导出。
+    en: Export cancelled.
+  failed_title:
+    zh-CN: 导出失败
+    en: Export failed
+  failed:
+    zh-CN: 导出出错：%{detail}。
+    en: "Export error: %{detail}."
+
+about:
+  title:
+    zh-CN: 关于 Spektrum
+    en: About Spektrum
+  version:
+    zh-CN: 版本 %{version}
+    en: Version %{version}
+  subtitle:
+    zh-CN: 光谱胶片模拟软件（负片曝光 → 冲洗 → 印放 → 扫描）。
+    en: Spectral film simulation (negative exposure, development, printing, and scanning).
+  license:
+    zh-CN: 桌面版按 GPL-3.0-or-later 开源；数字化胶片数据保留所有权利，不随代码 GPL 授权。
+    en: The desktop app is open source under GPL-3.0-or-later. Digitized film data has all rights reserved and is not covered by the GPL.
+  trademarks_title:
+    zh-CN: 商标声明
+    en: Trademarks
+  trademarks_body:
+    zh-CN: Kodak、Portra、Ektar、Gold、UltraMax、Endura、VISION3、VISION、Fujicolor、Superia 等胶片和相纸的商品名是各自所有者的商标。Spektrum 用这些名字只是为了说明模拟的是哪一款胶片或相纸；本软件和这些公司没有关联，也没有得到它们的认可。
+    en: Kodak, Portra, Ektar, Gold, UltraMax, Endura, VISION3, VISION, Fujicolor, Superia, and other film and paper product names are trademarks of their respective owners. Spektrum uses these names only to identify the film or paper being simulated. Spektrum is not affiliated with, endorsed by, or sponsored by these companies.
+  sources_title:
+    zh-CN: 胶片与印放介质数据出处（共 %{count} 款）
+    en: Film & Print Media Datasheet Sources (%{count} stocks)
+  group_negatives:
+    zh-CN: 彩色负片（%{count}）
+    en: Color Negative Films (%{count})
+  group_papers:
+    zh-CN: 彩色相纸（%{count}）
+    en: Color Papers (%{count})
+  group_print_films:
+    zh-CN: 电影正片（%{count}）
+    en: Motion Picture Print Films (%{count})
+  source_template_line:
+    zh-CN: 拆分 / 颗粒模板：%{source}
+    en: "Dye / granularity template: %{source}"
 
 photo_error:
   io:
