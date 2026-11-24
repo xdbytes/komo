@@ -20,7 +20,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | `data/datasheets/` | 数字化的胶片数据：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml` |
 | `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 `<编号>.toml`（不手改），外壳读出来交给引擎 |
 | `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（由 `spektrum-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
-| `assets/logo/` | logo 和三个平台的应用图标（SVG 由 `gen.py` 生成，不手改） |
+| `assets/logo/` | logo 和三个平台的应用图标（`icon.svg` 是锁定的原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
 | `docs/specs/` | 引擎模块的书面规格 |
 | `docs/measurements/` | 测量记录 |
 | `.github/workflows/` | 三平台 CI |

@@ -1,113 +1,43 @@
-# 生成 Spektrum logo 定稿（06 染料云 B 光谱色序）。只用标准库：python3 gen.py
-# 光栅图标由 raster.py 用本机 Chrome 和 iconutil 生成。
-import math, random, os, base64
+# 生成 Spektrum logo 定稿（12 谱线）的配套文件。只用标准库：python3 gen.py
+# icon.svg 是锁定的原稿：不生成、不改，本脚本只读它。光栅图标由 raster.py 生成。
+import math, os, re
 OUT = os.path.dirname(os.path.abspath(__file__))
-PAPER, INK, LIGHT = '#F1EADB', '#17161A', '#F4F1EA'
-DYE = {'C': '#12A0D0', 'M': '#E0357A', 'Y': '#F7C414'}
-MIX = {'CM': '#33409C', 'MY': '#E2432A', 'CY': '#2B9C5A', 'CMY': '#241C2E'}
-TINT = {'C': '#A3D3E0', 'M': '#EDB2C5', 'Y': '#EFD99A'}
 def f(v): return f"{v:.1f}".rstrip('0').rstrip('.')
-def spath(r, a0, n=90, c=256):
-    p = []
-    for i in range(n+1):
-        a = math.radians(a0-(270+a0)*i/n); p.append((c+r*math.cos(a), c-r+r*math.sin(a)))
-    for i in range(1, n+1):
-        a = math.radians(-90+(270+a0)*i/n); p.append((c+r*math.cos(a), c+r+r*math.sin(a)))
-    return p
-SK = spath(80, -22)
-def near(x, y):   # 到 S 中线的距离，以及沿中线的位置 0–1
-    d, i = min((math.hypot(x-a, y-b), i) for i, (a, b) in enumerate(SK)); return d, i/(len(SK)-1)
-def lerp(t, ks):
-    for (a, u), (b, v) in zip(ks, ks[1:]):
-        if t <= b: return u+(v-u)*(t-a)/(b-a)
-    return ks[-1][1]
-SPEC = {'M': [(0, 1), (.16, .9), (.36, 0), (.64, 0), (.82, .9), (1, 1)],
-        'Y': [(0, .6), (.2, 1), (.46, 1), (.68, 0), (1, 0)],
-        'C': [(0, 0), (.26, 0), (.5, 1), (.8, 1), (1, .65)]}
-def scatter(seed, weights, depth, half=44):
-    """层内不重叠；层间允许重叠，但圆心距不小于 depth × 半径和，所以以单色颗粒为主，两色叠印点缀。"""
-    rnd = random.Random(seed); L = {'C': [], 'M': [], 'Y': []}
-    for n in range(60000):
-        u = n/60000; hi = 19 if u < .12 else 14 if u < .4 else 9.5; lo = 14 if u < .12 else 9 if u < .4 else 5.5
-        x, y, r = rnd.uniform(90, 422), rnd.uniform(40, 472), rnd.uniform(lo, hi)
-        d, t = near(x, y)
-        if d+r*.7 > half: continue
-        w = [0 if lerp(t, weights[k]) < .12 else lerp(t, weights[k])**1.5 for k in 'CMY']; k = rnd.choices('CMY', w)[0]
-        if any(math.hypot(x-a, y-b) < (r+c)*(1.02 if q == k else depth) for q in 'CMY' for a, b, c in L[q]): continue
-        L[k].append((x, y, r))
-    return L
-def lens(a, b):
-    (x0, y0, r0), (x1, y1, r1) = a, b; d = math.hypot(x1-x0, y1-y0)
-    if d >= r0+r1-.2: return None
-    if d <= abs(r0-r1): x, y, r = a if r0 < r1 else b; return f'M{f(x-r)} {f(y)}a{f(r)} {f(r)} 0 1 1 {f(2*r)} 0a{f(r)} {f(r)} 0 1 1 {f(-2*r)} 0Z'
-    h = (r0*r0-r1*r1+d*d)/(2*d); w = math.sqrt(max(r0*r0-h*h, 0)); ux, uy = (x1-x0)/d, (y1-y0)/d
-    mx, my = x0+ux*h, y0+uy*h; p, q = (mx-uy*w, my+ux*w), (mx+uy*w, my-ux*w)
-    # 从 q 到 p 走圆 0（朝圆 1 一侧），再从 p 回 q 走圆 1
-    return (f'M{f(q[0])} {f(q[1])}A{f(r0)} {f(r0)} 0 {int(h < 0)} 1 {f(p[0])} {f(p[1])}'
-            f'A{f(r1)} {f(r1)} 0 {int(d-h < 0)} 1 {f(q[0])} {f(q[1])}Z')
-def circ(c, n=48): return [(c[0]+c[2]*math.cos(2*math.pi*i/n), c[1]+c[2]*math.sin(2*math.pi*i/n)) for i in range(n)]
-def clip(P, c):   # 凸多边形和圆求交
-    Q = circ(c)
-    for i in range(len(Q)):
-        (ax, ay), (bx, by) = Q[i], Q[(i+1) % len(Q)]
-        side = lambda p: (bx-ax)*(p[1]-ay)-(by-ay)*(p[0]-ax)
-        N = []
-        for j in range(len(P)):
-            u, v = P[j], P[(j+1) % len(P)]; su, sv = side(u), side(v)
-            if su >= 0: N.append(u)
-            if su*sv < 0: t = su/(su-sv); N.append((u[0]+(v[0]-u[0])*t, u[1]+(v[1]-u[1])*t))
-        P = N
-        if len(P) < 3: return None
-    return P
-def hit(a, b): return math.hypot(a[0]-b[0], a[1]-b[1]) < a[2]+b[2]
-def draw(L):
-    o = ''
-    for k in 'YMC':
-        if L[k]: o += f'<g fill="{DYE[k]}">' + ''.join(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}"/>' for x, y, r in L[k]) + '</g>'
-    for k in ('MY', 'CY', 'CM'):
-        d = ''.join(filter(None, (lens(a, b) for a in L[k[0]] for b in L[k[1]] if hit(a, b))))
-        if d: o += f'<path fill="{MIX[k]}" d="{d}"/>'
-    d = ''
-    for a in L['C']:
-        for b in L['M']:
-            if not hit(a, b): continue
-            P = clip(circ(a), b)
-            if not P: continue
-            for c in L['Y']:
-                if hit(a, c) and hit(b, c):
-                    R = clip(P, c)
-                    if R: d += 'M'+'L'.join(f'{f(x)} {f(y)}' for x, y in R)+'Z'
-    return o + (f'<path fill="{MIX["CMY"]}" d="{d}"/>' if d else '')
-def fog(seed=7, st=23, color=None, inside=lambda x, y: True):   # 片基上的灰雾颗粒
-    rnd = random.Random(seed); o = ''
-    for row in range(-1, 28):
-        for col in range(-1, 25):
-            x = col*st+(row % 2)*st/2+rnd.uniform(-5, 5); y = row*st*.866+rnd.uniform(-5, 5)
-            r = rnd.uniform(1.8, 3.4); k = rnd.choice('CMY')
-            if near(x, y)[0] > 52 and inside(x, y): o += f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}" fill="{color or TINT[k]}"/>'
-    return o
-def svg(body, vb='0 0 512 512', extra=''): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}"{extra}>{body}</svg>'
-def tile(body, rx=114): return svg(f'<defs><clipPath id="sq"><rect width="512" height="512" rx="{rx}"/></clipPath></defs><g clip-path="url(#sq)"><rect width="512" height="512" fill="{PAPER}"/>{body}</g>')
-def mac(body): return svg(f'<defs><clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185.4"/></clipPath></defs><g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" fill="{PAPER}"/><g transform="translate(100 100) scale({824/512:.5f})">{body}</g></g>', '0 0 1024 1024')
-def solid(L, color): return f'<g fill="{color}">' + ''.join(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}"/>' for k in 'CMY' for x, y, r in L[k]) + '</g>'
-# 小尺寸版：沿 S 中线排一串大颗粒
-def beads(r_s, a0, n, r, order):
-    p = spath(r_s, a0); acc = [0]
-    for a, b in zip(p, p[1:]): acc.append(acc[-1]+math.dist(a, b))
-    L = {'C': [], 'M': [], 'Y': []}
-    for i in range(n):
-        s = acc[-1]*i/(n-1); j = min(max(k for k in range(len(acc)) if acc[k] <= s), len(p)-2)
-        t = (s-acc[j])/(acc[j+1]-acc[j])
-        L[order[i % len(order)]].append((p[j][0]+(p[j+1][0]-p[j][0])*t, p[j][1]+(p[j+1][1]-p[j][1])*t, r))
-    return L
-# 字标：自己画的笔画，不用任何字体
-G = {'S': (60, 'M52 31C52 16 43 8 30 8C17 8 8 16 8 28C8 42 18 46 30 49.5C43 53 52 58 52 72C52 85 43 92 30 92C17 92 8 84 8 69'),
- 'P': (56, 'M8 100V8H30C44 8 51 17 51 31C51 45 44 54 30 54H8'), 'E': (50, 'M50 8H8V92H50M8 50H45'),
- 'K': (56, 'M8 0V100M57 -8L11 58M22 40L60 108'), 'T': (56, 'M0 8H56M28 8V100'),
- 'R': (58, 'M8 100V8H30C44 8 51 17 51 31C51 45 44 54 30 54H8M29 54L57 110'),
- 'U': (60, 'M8 0V62C8 82 16 92 30 92C44 92 52 82 52 62V0'), 'M': (78, 'M8 100V0M70 100V0M3 -10L39 70L75 -10')}
-# 字标转轮廓：笔画两侧按斜接偏移，再裁到字高 0–100
-import re
+def hx(h): return [int(h[i:i+2], 16)/255 for i in (1, 3, 5)]
+def lin(c): return c/12.92 if c <= .04045 else ((c+.055)/1.055)**2.4
+def enc(c): c = min(max(c, 0), 1); return 12.92*c if c <= .0031308 else 1.055*c**(1/2.4)-.055
+def tohex(l): return '#'+''.join(f'{round(255*enc(c)):02x}' for c in l)
+def lab(l):
+    r, g, b = l; q = [(.4122214708*r+.5363325363*g+.0514459929*b), (.2119034982*r+.6806995451*g+.1073969566*b), (.0883024619*r+.2817188376*g+.6299787005*b)]
+    a, b_, c = [max(v, 0)**(1/3) for v in q]
+    return (.2104542553*a+.7936177850*b_-.0040720468*c, 1.9779984951*a-2.4285922050*b_+.4505937099*c, .0259040371*a+.7827717662*b_-.8086757660*c)
+def unlab(o):
+    L, A, B = o; a, b, c = (L+.3963377774*A+.2158037573*B)**3, (L-.1055613458*A-.0638541728*B)**3, (L-.0894841775*A-1.2914855480*B)**3
+    return (4.0767416621*a-3.3077115913*b+.2309699292*c, -1.2684380046*a+2.6097574011*b-.3413193965*c, -.0041960863*a-.7034186147*b+1.7076147010*c)
+def ramp(stops, t):    # stops: [(位置, '#hex')]，在 OKLab 里插值
+    t = min(max(t, stops[0][0]), stops[-1][0])
+    for (a, u), (b, v) in zip(stops, stops[1:]):
+        if t <= b:
+            k = (t-a)/(b-a or 1); U, V = lab([lin(c) for c in hx(u)]), lab([lin(c) for c in hx(v)])
+            return tohex(unlab([x+(y-x)*k for x, y in zip(U, V)]))
+def dim(h, k, floor='#050507'):   # 在 OKLab 里压暗到近黑
+    return ramp([(0, floor), (1, h)], k)
+SQ = '<mask id="sq" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" rx="114" fill="#fff"/></mask>'
+def svg(b, vb='0 0 512 512'): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}">{b}</svg>'
+def tile(body, defs='', bg='#050507'): return svg(f'<defs>{SQ}{defs}</defs><g mask="url(#sq)"><rect width="512" height="512" fill="{bg}"/>{body}</g>')
+def lng(i, x1, y1, x2, y2, stops): return f'<linearGradient id="{i}" gradientUnits="userSpaceOnUse" x1="{f(x1)}" y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}">' + ''.join(f'<stop offset="{o:.3f}" stop-color="{c}"/>' for o, c in stops) + '</linearGradient>'
+# 小尺寸和单色用的 5 根主线：(所在列（16 像素网格），颜色)
+COLS = {436: '#8274f6', 486: '#7acbf3', 546: '#86f67e', 588: '#f6a770', 656: '#fa7665'}
+SMALL = ((3, 436), (5, 486), (8, 546), (10, 588), (12, 656))
+LINES = ((70.0, 13.2), (113.1, 20.0), (180.5, 20.0), (210.2, 11.6), (261.4, 20.0), (318.0, 18.5), (347.7, 12.4), (409.7, 20.0))   # 原稿里够亮的线：(中心 x, 宽)；去掉单色会粘连的两根
+def half(x): return 200*math.sqrt(1-((x-256)/200)**2)
+def glyphs(h):
+    b = 100-h
+    return {'S': (60, f'M55 26C52 12 43 {h} 30 {h}C16 {h} 7 13 7 26C7 41 18 45 30 49C43 53 55 58 55 74C55 88 45 {b} 30 {b}C16 {b} 6 88 4 74'),
+     'P': (54, f'M{h} 100V{h}H28C42 {h} 51 15 51 29C51 43 42 52 28 52H{h}'), 'E': (48, f'M48 {h}H{h}V{b}H48M{h} 50H43'),
+     'K': (56, f'M{h} 0V100M55 -5L{h} 60M21 43L60 106'), 'T': (58, f'M0 {h}H58M29 {h}V100'),
+     'R': (56, f'M{h} 100V{h}H28C42 {h} 51 15 51 29C51 43 42 52 28 52H{h}M30 52L58 106'),
+     'U': (62, f'M{h} 0V62C{h} 85 14 {b} 31 {b}C48 {b} {62-h} 85 {62-h} 62V0'), 'M': (80, f'M{h} 100V0M{80-h} 100V0M2 -6L40 72L78 -6')}
 def flat(p, n=28):   # 展开 M/L/H/V/C（绝对坐标）为若干折线
     out, cur = [], []
     for c, a in re.findall(r'([MLHVC])([^MLHVC]*)', p):
@@ -144,23 +74,29 @@ def outline(c, w):
     if sum(u[0]*v[1]-v[0]*u[1] for u, v in zip(P, P[1:]+P[:1])) < 0: P.reverse()   # 绕向统一，重叠处不会抵消
     return P
 def g2(v): return f"{v:.2f}".rstrip('0').rstrip('.')
-def wordpath(wt=14, track=15):
+def wordpath(wt=7, track=44):
     d, cx = '', 0
     for ch in 'SPEKTRUM':
-        a, p = G[ch]
+        a, p = glyphs(wt/2)[ch]
         for c in flat(p): d += 'M'+'L'.join(f'{g2(x+cx)} {g2(y)}' for x, y in outline(c, wt))+'Z'
         cx += a+track
     return d, cx-track
 WD, WW = wordpath()
-def place(x, y, h, color): return f'<path fill="{color}" transform="translate({f(x)} {f(y)}) scale({h/100:g})" d="{WD}"/>', WW*h/100
-def lockup(art, color):
-    wd, wl = place(150, 43, 42, color); return svg(f'<svg width="128" height="128" viewBox="0 0 512 512">{art[art.index(">")+1:-6]}</svg>{wd}', f'0 0 {f(154+wl)} 128')
-def lockup_bare(body, color):
-    wd, wl = place(96, 43, 42, color); return svg(f'<svg width="80" height="128" viewBox="118 26 276 460">{body}</svg>{wd}', f'0 0 {f(100+wl)} 128')
+INK, LIGHT = '#141317', '#E9E3D6'
+ORIG = open(OUT+'/icon.svg').read(); INNER = ORIG[ORIG.index('>')+1:-6]
+def inner(s): return s[s.index('>')+1:-6]
+def mac(s): return svg(f'<svg x="100" y="100" width="824" height="824" viewBox="0 0 512 512">{inner(s)}</svg>', '0 0 1024 1024')
+def lockup(color): return svg(f'<svg width="128" height="128" viewBox="0 0 512 512">{INNER}</svg><path fill="{color}" transform="translate(160 50) scale(.28)" d="{WD}"/>', f'0 0 {f(164+WW*.28)} 128')
 if __name__ == '__main__':
-    L = scatter(5219, SPEC, .6); B = draw(L); F = fog(); sm = beads(84, -18, 13, 44, 'YMYMYCYCYCMCM'); D = draw(sm)
-    files = {'icon': tile(F+B), 'icon-small': tile(D), 'icon-macos': mac(F+B), 'icon-macos-small': mac(D),
-             'mark': svg(B), 'mark-mono': svg(solid(L, 'currentColor')), 'mark-mono-small': svg(solid(sm, 'currentColor')),
-             'wordmark': svg(f'<path fill="currentColor" d="{WD}"/>', f'0 0 {WW} 100'),
-             'lockup-light': lockup(tile(F+B), INK), 'lockup-dark': lockup(tile(F+B), LIGHT), 'lockup-bare': lockup_bare(B, INK)}
+    d = b = ms = ''
+    for i, (col, l) in enumerate(SMALL):
+        x = (col+.5)*32; hh = min(half(x), 190)
+        d += lng(f's{i}', 0, 256-hh, 0, 256+hh, [(o/8, dim(COLS[l], math.sin(math.pi*o/8)**.75)) for o in range(9)])
+        b += f'<rect x="{f(x-16)}" y="{f(256-hh)}" width="32" height="{f(2*hh)}" fill="url(#s{i})"/>'
+        ms += f'<rect x="{f(x-16)}" y="{f(256-hh*.94)}" width="32" height="{f(2*hh*.94)}"/>'
+    small = tile(b, d)
+    m = ''.join(f'<rect x="{f(x-w/2)}" y="{f(256-half(x)*.94)}" width="{f(w)}" height="{f(2*half(x)*.94)}"/>' for x, w in LINES)
+    mono = lambda s: svg(f'<g fill="currentColor">{s}</g>')
+    files = {'icon-small': small, 'icon-macos': mac(ORIG), 'icon-macos-small': mac(small), 'mark-mono': mono(m), 'mark-mono-small': mono(ms),
+             'wordmark': svg(f'<path fill="currentColor" d="{WD}"/>', f'0 0 {WW} 100'), 'lockup-light': lockup(INK), 'lockup-dark': lockup(LIGHT)}
     for k, s in files.items(): open(f'{OUT}/{k}.svg', 'w').write(s)
