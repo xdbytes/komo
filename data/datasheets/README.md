@@ -10,7 +10,7 @@
 
 本目录下的 `checks.toml` 是第二层校验的结果（工具生成，不要手改），见下面“校验”。
 
-现有九份：
+现有十五份：
 
 | 目录 | 手册 | 读了什么 |
 |---|---|---|
@@ -21,8 +21,14 @@
 | `kodak-portra-160-e4051` | Kodak Professional Portra 160，E-4051，2025 年 1 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
 | `kodak-portra-800-e4040` | Kodak Professional Portra 800，E-4040，2025 年 1 月 | 特性曲线（EI 800）、光谱感光度、染料光谱密度、MTF |
 | `kodak-ektar-100-e4046` | Kodak Professional Ektar 100，E-4046，2025 年 1 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
-| `kodak-vision3-500t-5219` | Kodak VISION3 500T 5219/7219，H-1-5219t，2015 年 7 月 | 特性曲线（只有相对曝光，见配方）、光谱感光度、染料光谱密度 |
+| `kodak-vision3-500t-5219` | Kodak VISION3 500T 5219/7219，H-1-5219t，2015 年 7 月 | 特性曲线（相机挡数）、颗粒度、光谱感光度、染料光谱密度、MTF |
 | `kodak-vision3-200t-5213` | Kodak VISION3 200T 5213/7213，H-1-5213t，2015 年 7 月 | 特性曲线、颗粒度、光谱感光度、染料光谱密度、MTF |
+| `kodak-gold-200-e7022` | Kodak Gold 200，E-7022，2016 年 2 月 | 特性曲线、光谱感光度、染料光谱密度 |
+| `kodak-ultramax-400-e7023` | Kodak UltraMax 400，E-7023，2016 年 2 月 | 特性曲线、光谱感光度、染料光谱密度 |
+| `fujicolor-pro-160s-af3174e` | Fujicolor Pro 160S Professional，AF3-174E，2005 年 1 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
+| `fujicolor-pro-400h-af3207u` | Fujicolor Pro 400H Professional，AF3-207U，2005 年 7 月 | 特性曲线（相对曝光）、光谱感光度、染料光谱密度、MTF |
+| `fujicolor-superia-xtra-400-af3207u` | Fujicolor Superia X-TRA 400，AF3-207U，2005 年 7 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
+| `kodak-vision-2383-h12383` | Kodak VISION Color Print Film 2383 / 3383，H-1-2383，2022 年 3 月（嵌入位图追踪并叠图目检，D-36 A2） | 特性曲线（Status A）、光谱感光度、染料光谱密度 |
 
 VISION3 50D（H-1-5203，2022 年 3 月）只有位图，没有另读，把 250D 的染料光谱密度叠到它的位图上对照
 （250D 配方里的 `[[compare]]`）。

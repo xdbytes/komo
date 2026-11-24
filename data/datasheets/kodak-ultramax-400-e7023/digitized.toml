@@ -1,0 +1,184 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "kodak-ultramax-400-e7023"
+title = "KODAK ULTRA MAX 400 Film"
+publisher = "Kodak Alaris Inc."
+publication = "E-7023"
+edition = "2016-02"
+url = "https://125px.com/docs/film/kodak/E7023_max_400-2016.pdf"
+sha256 = "598f44c39c2cd420554d9e7395ce7213e8bf9f1815fbf550dadaeb625826c77d"
+retrieved = "2026-11-24"
+copyright = "© 2016 Kodak Alaris Inc."
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["特性曲线 Log H Ref: -1.44。", "染料光谱密度只有中灰和最小密度两条合成曲线（中灰为虚线、最小密度为实线），按胶片模型规格第 12 节拆分（D-31）。", "第 3 页标明 135 画幅 4×6 印片 Print Grain Index = 46；手册未附 MTF 曲线。"]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 4
+data_file = "characteristic.csv"
+plot_box = [81.09, 494.648, 265.904, 679.254]
+annotations = ["Exposure: Daylight", "Process: C-41", "Densitometry: Status M", "Log H Ref: -1.44", "B", "G", "R"]
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-4.0, 81.09], [-3.0, 118.036], [-2.0, 155.023], [-1.0, 191.971], [0.0, 228.915], [1.0, 265.904]]
+max_residual_pt = 0.0172
+per_point = 0.02706
+
+[figure.y]
+quantity = "density"
+unit = "Status M"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 494.648], [1.0, 540.784], [2.0, 586.919], [3.0, 633.119], [4.0, 679.254]]
+max_residual_pt = 0.0258
+per_point = 0.02167
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 45
+x_range = [-3.43947, 0.560009]
+y_range = [0.285271, 1.92991]
+dashed = false
+matched_by = "标注 “R”"
+match_distance_pt = 6.5
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 47
+x_range = [-3.43947, 0.560009]
+y_range = [0.69264, 2.43734]
+dashed = false
+matched_by = "标注 “G”"
+match_distance_pt = 6.71
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 45
+x_range = [-3.43947, 0.560009]
+y_range = [0.979003, 2.96706]
+dashed = false
+matched_by = "标注 “B”"
+match_distance_pt = 6.71
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 4
+data_file = "spectral_dye_density.csv"
+plot_box = [357.089, 494.625, 541.455, 678.984]
+annotations = ["Typical densities for a midscale neutral subject", "and D-min.", "Process: C-41", "Midscale Neutral", "Minimum Density"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[400.0, 357.204], [500.0, 418.644], [600.0, 479.988], [700.0, 541.439]]
+max_residual_pt = 0.0332
+per_point = 1.629
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 494.625], [0.5, 531.493], [1.0, 568.363], [1.5, 605.233], [2.0, 642.103], [2.5, 678.974]]
+max_residual_pt = 0.00114
+per_point = 0.01356
+
+[[figure.curve]]
+name = "midscale_neutral"
+axis = "y"
+points = 199
+x_range = [400.532, 699.975]
+y_range = [0.684843, 1.78774]
+dashed = true
+matched_by = "数据点 [450, 1.78]"
+match_distance_pt = 0.0459
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "minimum_density"
+axis = "y"
+points = 209
+x_range = [400.042, 700.049]
+y_range = [0.201088, 0.978602]
+dashed = false
+matched_by = "数据点 [450, 0.96]"
+match_distance_pt = 0.237
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 4
+data_file = "spectral_sensitivity.csv"
+plot_box = [76.622, 269.393, 277.573, 420.974]
+annotations = ["Exposure: Daylight", "Effective Exposure: 1/100 sec", "Densitometry: Status M", "Density: 0.2>D-min", "Yellow-", "Forming", "Cyan-", "Layer Magenta-", "Forming", "Forming", "Layer", "Layer"]
+notes = ["纵轴是感光度的对数，按三条曲线各自的峰认。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[250.0, 76.622], [300.0, 96.713], [350.0, 116.804], [400.0, 136.894], [450.0, 156.985], [500.0, 177.119], [550.0, 197.21], [600.0, 217.301], [650.0, 237.393], [700.0, 257.483], [750.0, 277.573]]
+max_residual_pt = 0.0193
+per_point = 2.488
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "lg(cm²/erg)"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 269.393], [1.0, 307.276], [2.0, 345.156], [3.0, 383.092], [4.0, 420.973]]
+max_residual_pt = 0.022
+per_point = 0.02639
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 206
+x_range = [365.001, 525.04]
+y_range = [0.0213524, 2.69775]
+dashed = false
+matched_by = "数据点 [450, 2.65]"
+match_distance_pt = 2.35
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 259
+x_range = [389.995, 600.017]
+y_range = [0.27055, 2.69068]
+dashed = false
+matched_by = "数据点 [550, 2.7]"
+match_distance_pt = 0.353
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 237
+x_range = [485.031, 699.986]
+y_range = [0.172022, 2.71321]
+dashed = false
+matched_by = "数据点 [650, 2.7]"
+match_distance_pt = 0.243
+roundtrip_max_pt = 0.0

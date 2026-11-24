@@ -75,3 +75,36 @@ curves = [
     { name = "midscale_neutral", near = [450, 1.63], dashed = false },
     { name = "minimum_density", near = [450, 0.82], dashed = true },
 ]
+
+[[figure]]
+id = "granularity"
+title = "Diffuse rms Granularity Curves"
+page = 4
+region = [40, 420, 290, 645]
+x = { quantity = "log_relative_exposure", unit = "" }
+y = { quantity = "density", unit = "" }
+y2 = { quantity = "granularity_sigma_d", unit = "", scale = "log10" }
+notes = [
+    "实线是特性曲线（左边的密度轴），虚线是颗粒度（右边的 σD 轴，乘 1000 是 rms 颗粒度）。用 48 微米孔径的显微密度计读（正文）。",
+]
+curves = [
+    { name = "density_red", near = [4.5, 1.85], dashed = false },
+    { name = "density_green", near = [4.5, 2.5], dashed = false },
+    { name = "density_blue", near = [4.5, 2.85], dashed = false },
+    { name = "granularity_red", near = [4.5, 0.005], axis = "y2", dashed = true },
+    { name = "granularity_green", near = [4.5, 0.007], axis = "y2", dashed = true },
+    { name = "granularity_blue", near = [4.5, 0.015], axis = "y2", dashed = true },
+]
+
+[[figure]]
+id = "mtf"
+title = "Modulation-Transfer Function Curves"
+page = 3
+region = [332, 265, 575, 465]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10" }
+y = { quantity = "response", unit = "%", scale = "log10" }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]

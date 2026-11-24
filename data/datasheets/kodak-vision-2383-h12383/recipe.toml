@@ -1,0 +1,65 @@
+# 数字化配方：Kodak VISION Color Print Film 2383 / 3383 电影正片技术数据（H-1-2383，2022 年 3 月版）。
+# 注：本手册第 4、5 页的三张曲线图为嵌入黑白位图（无矢量路径），按决策 D-36 A2 从高分辨率原始位图
+# 以坐标框刻度实测定标并逐像素追踪曲线中心线，经原图彩色叠图目检核验，并通过第二层校验
+# （含 Visual Neutral ≈ Cyan + Magenta + Yellow + 片基密度，400–740 nm RMS 0.0147）。
+
+[source]
+id = "kodak-vision-2383-h12383"
+title = "KODAK VISION Color Print Film 2383 / 3383"
+publisher = "Eastman Kodak Company"
+publication = "H-1-2383"
+edition = "2022-03"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION-2383-Technical-Data.pdf"
+sha256 = "181eecf54c11da2dab995ffc230a549d675883bd30cced41e7d823302c2c4db2"
+retrieved = "2026-11-24"
+copyright = "© 2022 EASTMAN KODAK COMPANY"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "手册三张图均为嵌入式位图（对象 15、23、24），未提供矢量 PDF；按 D-36 A2 对原始位图做坐标框实测刻度定标与像素中心线追踪，并逐张叠图目检确认。",
+    "染料光谱密度图底部的波长文字排版偏左（750 印在 650 刻度下），按实测 10 等分刻度线精确定标为 250–750 nm（每格 50 nm，残差 < 1 像素），使黄/品/青主峰落于 446 / 542 / 662 nm。",
+    "染料光谱密度图脚注称三条染料为峰值归一，与图内标题 “Normalized dyes to form a visual neutral density of 1.0 for a xenon-arc viewing illuminant” 矛盾；实测黄/品/青峰值为 0.812 / 0.877 / 1.086，与图内标题一致，且 Visual Neutral − (Y+M+C) 在 400–740 nm 近似恒定片基密度 0.0824（RMS 0.0147）；打包时按胶片模型规格第 11.1 节峰值归一。",
+    "特性曲线纵轴为 Status A 透射密度（ECP-2D 工艺），最高密度约 4.10。",
+]
+
+[check]
+series = "kodak-vision-print"
+
+[[figure]]
+id = "sensitometry"
+title = "Sensitometric Curves"
+page = 4
+region = [34, 500, 274, 742]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-3.0, 3.0] }
+y = { quantity = "density", unit = "Status A", bounds = [0.0, 6.0] }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral Sensitivity Curves"
+page = 5
+region = [40, 520, 296, 758]
+x = { quantity = "wavelength", unit = "nm", bounds = [250.0, 750.0] }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)", bounds = [-3.0, 1.0] }
+curves = [
+    { name = "yellow_forming", label = "Yellow-Forming Layer" },
+    { name = "magenta_forming", label = "Magenta-Forming Layer" },
+    { name = "cyan_forming", label = "Cyan-Forming Layer" },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral Dye Density Curves"
+page = 5
+region = [322, 520, 567, 758]
+x = { quantity = "wavelength", unit = "nm", bounds = [250.0, 750.0] }
+y = { quantity = "diffuse_spectral_density", unit = "", bounds = [0.0, 1.4] }
+curves = [
+    { name = "yellow", label = "Yellow" },
+    { name = "magenta", label = "Magenta" },
+    { name = "cyan", label = "Cyan" },
+    { name = "midscale_neutral", label = "Visual Neutral" },
+]

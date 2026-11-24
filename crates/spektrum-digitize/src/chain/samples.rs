@@ -261,10 +261,10 @@ pub fn check(pair: &Pair, set: &SampleSet) -> Vec<Outcome> {
                 "印出来的颜色：{}，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比",
                 set.title
             ),
-            passed: h_max <= LIMITS.hue_shift_max,
+            passed: h_mean <= LIMITS.hue_shift_mean_max && h_max <= LIMITS.hue_shift_max,
             limit: format!(
-                "彩度 ≥ {} 的色样，色相偏移 ≤ {}°（只抓量级上的错）",
-                LIMITS.hue_min_chroma, LIMITS.hue_shift_max
+                "彩度 ≥ {} 的色样，平均色相偏移 ≤ {}°、最大 ≤ {}°（抓量级上的错）",
+                LIMITS.hue_min_chroma, LIMITS.hue_shift_mean_max, LIMITS.hue_shift_max
             ),
             measured: measured(&[
                 ("mean_de00", d_mean),

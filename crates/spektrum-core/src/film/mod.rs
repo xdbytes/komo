@@ -26,7 +26,10 @@ pub use model::{
     DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3,
     MIDDLE_GRAY, ModelError, PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE, SCAN_TABLE_SIZE,
 };
-pub use reference::{EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
+pub use reference::{
+    AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
+    FilmParams, auto_exposure, auto_exposure_rgba32f,
+};
 pub use stock::{
     CameraExposure, Densitometry, FORMAT, FilmDataError, FilmStock, GranularityData, Illuminant,
     Source, SpatialParams, StockKind,

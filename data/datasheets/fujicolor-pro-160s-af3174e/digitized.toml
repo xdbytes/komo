@@ -1,0 +1,222 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "fujicolor-pro-160s-af3174e"
+title = "FUJICOLOR PRO 160 S PROFESSIONAL"
+publisher = "Fuji Photo Film Co., Ltd."
+publication = "AF3-174E"
+edition = "2005-01"
+url = "https://125px.com/docs/film/fuji/pro_160s_datasheet.pdf"
+sha256 = "024bcb52ea38206b3409bde6d022dfc405cf25b563777d819bebab94cf900ba8"
+retrieved = "2026-11-24"
+copyright = "© Fuji Photo Film Co., Ltd."
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）均为 PDF 矢量路径，刻度数字已转曲线轮廓，按实测网格间距用 bounds 精确标定坐标框两端。", "光谱感光度（图 20）另有第四青感层（虚线），本 1.0 三层模型仅提取蓝、绿、红三个主感层；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。", "染料光谱密度（图 22）只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径）。"]
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 8
+data_file = "characteristic.csv"
+plot_box = [84.474, 510.6, 283.636, 688.834]
+annotations = []
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-4.0, 84.474], [0.5, 283.636]]
+max_residual_pt = 0.0
+per_point = 0.02259
+
+[figure.y]
+quantity = "density"
+unit = "Status M"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 510.6], [4.0, 688.834]]
+max_residual_pt = 0.0
+per_point = 0.02244
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 145
+x_range = [-3.5956, 0.492544]
+y_range = [0.99464, 2.52693]
+dashed = false
+matched_by = "数据点 [-1.5, 1.5]"
+match_distance_pt = 0.142
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 157
+x_range = [-3.60035, 0.491979]
+y_range = [0.747554, 2.25818]
+dashed = false
+matched_by = "数据点 [-1.5, 1.2]"
+match_distance_pt = 1.94
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 144
+x_range = [-3.59431, 0.497356]
+y_range = [0.201869, 1.73985]
+dashed = false
+matched_by = "数据点 [-1.5, 0.72]"
+match_distance_pt = 1.86
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL SENSITIVITY CURVES"
+page = 8
+data_file = "spectral_sensitivity.csv"
+plot_box = [332.723, 511.577, 533.036, 688.322]
+annotations = []
+notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），仅提取蓝、绿、红三条主感层实线，跳过第四青感层虚线。"]
+warnings = ["框里还有 1 条线没认领（叠图里是灰的）"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[380.94, 332.723], [721.6, 533.036]]
+max_residual_pt = 0.0
+per_point = 1.701
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "relative lg"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 511.577], [3.0, 688.322]]
+max_residual_pt = 0.0
+per_point = 0.01697
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 324
+x_range = [382.304, 510.68]
+y_range = [0.124247, 2.2315]
+dashed = false
+matched_by = "数据点 [465, 2.5]"
+match_distance_pt = 16.3
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 272
+x_range = [480.499, 590.455]
+y_range = [0.275634, 2.24151]
+dashed = false
+matched_by = "数据点 [555, 2.5]"
+match_distance_pt = 15.2
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 326
+x_range = [557.864, 680.484]
+y_range = [0.353866, 2.09152]
+dashed = false
+matched_by = "数据点 [625, 2.25]"
+match_distance_pt = 9.37
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "mtf"
+title = "MTF CURVE"
+page = 8
+data_file = "mtf.csv"
+plot_box = [85.841, 237.427, 284.266, 401.872]
+annotations = []
+
+[figure.x]
+quantity = "spatial_frequency"
+unit = "cycles/mm"
+scale = "log10"
+side = "bottom"
+ticks = [[1.0, 85.841], [200.0, 284.266]]
+max_residual_pt = 0.0
+per_point = 0.0116
+
+[figure.y]
+quantity = "response"
+unit = "%"
+scale = "log10"
+side = "left"
+ticks = [[2.0, 237.427], [150.0, 401.872]]
+max_residual_pt = 0.0
+per_point = 0.0114
+
+[[figure.curve]]
+name = "visual"
+axis = "y"
+points = 101
+x_range = [2.4883, 94.3622]
+y_range = [25.4308, 118.731]
+dashed = false
+matched_by = "数据点 [20, 95]"
+match_distance_pt = 3.0
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL DYE DENSITY CURVES"
+page = 8
+data_file = "spectral_dye_density.csv"
+plot_box = [333.028, 237.087, 532.871, 401.532]
+annotations = []
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[400.0, 333.028], [719.2, 532.871]]
+max_residual_pt = 0.0
+per_point = 1.597
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 237.087], [2.5, 401.532]]
+max_residual_pt = 0.0
+per_point = 0.0152
+
+[[figure.curve]]
+name = "midscale_neutral"
+axis = "y"
+points = 435
+x_range = [400.669, 719.107]
+y_range = [0.976238, 2.32463]
+dashed = false
+matched_by = "数据点 [450, 2.25]"
+match_distance_pt = 3.21
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "minimum_density"
+axis = "y"
+points = 287
+x_range = [400.669, 719.2]
+y_range = [0.253033, 1.12265]
+dashed = false
+matched_by = "数据点 [450, 0.96]"
+match_distance_pt = 0.0294
+roundtrip_max_pt = 0.0

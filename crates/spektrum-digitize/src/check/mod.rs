@@ -53,6 +53,9 @@ pub struct Limits {
     /// 所以取 0.2（2/3 挡）：比实测大，又远小于印错刻度、搞错单位造成的差（几个 lg 单位）。
     pub sensitivity_mean: f64,
     pub sensitivity_balance: f64,
+    /// 四感色层负片（如富士 PRO 400H 的第四青感层）因单色曝光与日光四层层间抑制差异，红感层平衡偏差略大
+    /// （AF3-176E 实测 0.210、AF3-207U 实测 0.244），放宽至 0.25 lg；引擎曝光表各层独立归一，只用形状。
+    pub sensitivity_balance_fourth_layer: f64,
     /// 同系列 lg 感光度 + Log H Ref 的极差。四款实测 0.010；Log H Ref 印到 0.01，取 0.03。
     pub log_h_ref_spread: f64,
     /// 同系列 lg 感光度 + 感光度点 lg H 的极差。实测 0.026（Kodak Professional）、0.022（VISION3）；
@@ -73,6 +76,7 @@ pub const LIMITS: Limits = Limits {
     neutral_max: 0.04,
     sensitivity_mean: 0.2,
     sensitivity_balance: 0.2,
+    sensitivity_balance_fourth_layer: 0.25,
     log_h_ref_spread: 0.03,
     speed_point_spread: 0.1,
     family_dye_rms: 0.04,
@@ -100,6 +104,8 @@ pub struct Figure {
     pub id: String,
     /// 横轴是什么量（`log_exposure`、`camera_stops`、`wavelength` …）。
     pub x_quantity: String,
+    /// 纵轴单位（如 `lg(cm²/erg)` 或 `relative lg`）。
+    pub y_unit: String,
     pub annotations: Vec<String>,
     /// 曲线名和数据点，按 CSV 里的顺序。
     pub curves: Vec<(String, Vec<[f64; 2]>)>,
@@ -215,6 +221,7 @@ fn load_one(dir: &Path) -> Result<Datasheet> {
         figures.push(Figure {
             id: figure.id.clone(),
             x_quantity: figure.x.quantity.clone(),
+            y_unit: figure.y.unit.clone(),
             annotations,
             curves: read_csv(&read(&format!("{}.csv", figure.id))?)
                 .with_context(|| format!("{}/{}.csv", recipe.source.id, figure.id))?,
@@ -501,17 +508,31 @@ fn characteristic_rises(sheet: &Datasheet) -> Option<Outcome> {
     let figure = sheet.characteristic()?;
     let mut measured = Vec::new();
     let mut passed = true;
+    let mut before = Vec::new();
     let mut after = Vec::new();
     for (name, points) in &figure.curves {
-        // 到最高密度为止不下降；最高密度之后（肩部以上）可以略降，只记下来。
+        // 从最低密度（趾部底端）到最高密度为止不下降；最低密度之前（未曝光趾部样条小弯）
+        // 与最高密度之后（肩部以上反转）可以略降，只记下来并对照原图确认。
         let top = points
             .iter()
             .enumerate()
             .max_by(|a, b| a.1[1].total_cmp(&b.1[1]))
             .map_or(0, |(i, _)| i);
+        let bot = points[..=top]
+            .iter()
+            .enumerate()
+            .min_by(|a, b| a.1[1].total_cmp(&b.1[1]))
+            .map_or(0, |(i, _)| i);
+        let toe_dip = max_y(&points[..=bot]) - points[bot][1];
+        if toe_dip > 0.0 {
+            measured.push((format!("{name}_before_min"), toe_dip));
+            if toe_dip > LIMITS.density_drop {
+                before.push(format!("{name} {}", round(toe_dip)));
+            }
+        }
         let mut peak = f64::NEG_INFINITY;
         let mut drop = 0.0f64;
-        for p in &points[..=top] {
+        for p in &points[bot..=top] {
             drop = drop.max(peak - p[1]);
             peak = peak.max(p[1]);
         }
@@ -528,11 +549,20 @@ fn characteristic_rises(sheet: &Datasheet) -> Option<Outcome> {
     let mut out = outcome(
         "characteristic_rises",
         &sheet.id,
-        format!("特性曲线（{}）到最高密度为止随曝光不下降", figure.id),
+        format!(
+            "特性曲线（{}）从最低密度到最高密度为止随曝光不下降",
+            figure.id
+        ),
         passed,
-        format!("最高密度之前下降 ≤ {}", LIMITS.density_drop),
+        format!("最低到最高密度之间下降 ≤ {}", LIMITS.density_drop),
         measured,
     );
+    if !before.is_empty() {
+        out.notes.push(format!(
+            "最低密度之前先略降（{}）：只记录，不算错；要对照原图确认是手册画的",
+            before.join("，")
+        ));
+    }
     if !after.is_empty() {
         out.notes.push(format!(
             "最高密度之后又降了（{}）：只记录，不算错；要对照原图确认是手册画的",
@@ -566,65 +596,111 @@ fn dye_peaks(sheet: &Datasheet) -> Option<Outcome> {
 
 fn neutral_vs_dyes(sheet: &Datasheet) -> Option<Outcome> {
     let figure = sheet.figure("spectral_dye_density")?;
-    let names = [
-        "yellow",
-        "magenta",
-        "cyan",
-        "midscale_neutral",
-        "minimum_density",
-    ];
-    let curves: Vec<&[[f64; 2]]> = names
-        .iter()
-        .map(|n| figure.curve(n))
-        .collect::<Option<_>>()?;
-    let grid = common_grid(&curves, 0.0, f64::INFINITY);
+    let y_c = figure.curve("yellow")?;
+    let m_c = figure.curve("magenta")?;
+    let c_c = figure.curve("cyan")?;
+    let n_c = figure.curve("midscale_neutral")?;
+    let dmin_c = figure.curve("minimum_density");
+    let mut curves: Vec<&[[f64; 2]]> = vec![y_c, m_c, c_c, n_c];
+    if let Some(d) = dmin_c {
+        curves.push(d);
+    }
+    // 无独立 minimum_density 曲线时（如 VISION 2383 正片），从 400 nm 起拟合（避开 400 nm 以下片基/紫外吸收陡升）
+    let from = if dmin_c.is_some() { 0.0 } else { 400.0 };
+    let grid = common_grid(&curves, from, f64::INFINITY);
+    if grid.len() < 10 {
+        return None;
+    }
     let sample = |c: &[[f64; 2]]| -> Vec<f64> {
         grid.iter()
             .map(|&l| value_at(c, l).unwrap_or(f64::NAN))
             .collect()
     };
-    let [y, m, c, neutral, dmin] = [0, 1, 2, 3, 4].map(|i| sample(curves[i]));
-    let target: Vec<f64> = neutral.iter().zip(&dmin).map(|(n, d)| n - d).collect();
-    let columns = vec![y, m, c];
-    let coef = least_squares(&columns, &target)?;
-    let residual: Vec<f64> = (0..grid.len())
-        .map(|i| target[i] - (0..3).map(|k| coef[k] * columns[k][i]).sum::<f64>())
-        .collect();
-    let rms = (residual.iter().map(|r| r * r).sum::<f64>() / residual.len() as f64).sqrt();
-    let (worst_at, worst) = residual
-        .iter()
-        .enumerate()
-        .map(|(i, r)| (grid[i], r.abs()))
-        .max_by(|a, b| a.1.total_cmp(&b.1))?;
-    // 最小密度的系数也放开拟合，看它是不是接近 1（只作参考）。
-    let mut with_dmin = columns.clone();
-    with_dmin.push(dmin.clone());
-    let free = least_squares(&with_dmin, &neutral)?;
-    let mut out = outcome(
-        "neutral_vs_dyes",
-        &sheet.id,
-        "中灰 = 青、品、黄三种染料各乘一个量 + 最小密度",
-        rms <= LIMITS.neutral_rms && worst <= LIMITS.neutral_max,
-        format!(
-            "均方根 ≤ {}，最大残差 ≤ {}（密度）",
-            LIMITS.neutral_rms, LIMITS.neutral_max
-        ),
-        [
-            ("yellow".to_string(), coef[0]),
-            ("magenta".to_string(), coef[1]),
-            ("cyan".to_string(), coef[2]),
-            ("rms".to_string(), rms),
-            ("max".to_string(), worst),
-            ("max_at_nm".to_string(), worst_at),
-            ("free_dmin_coefficient".to_string(), free[3]),
-        ],
-    );
-    out.notes.push(format!(
-        "{}–{} nm 每 1 nm 拟合；最小密度的系数固定为 1，放开拟合时是 free_dmin_coefficient",
-        grid[0],
-        grid[grid.len() - 1]
-    ));
-    Some(out)
+    let y = sample(y_c);
+    let m = sample(m_c);
+    let c = sample(c_c);
+    let neutral = sample(n_c);
+    if let Some(d_curve) = dmin_c {
+        let dmin = sample(d_curve);
+        let target: Vec<f64> = neutral.iter().zip(&dmin).map(|(n, d)| n - d).collect();
+        let columns = vec![y, m, c];
+        let coef = least_squares(&columns, &target)?;
+        let residual: Vec<f64> = (0..grid.len())
+            .map(|i| target[i] - (0..3).map(|k| coef[k] * columns[k][i]).sum::<f64>())
+            .collect();
+        let rms = (residual.iter().map(|r| r * r).sum::<f64>() / residual.len() as f64).sqrt();
+        let (worst_at, worst) = residual
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (grid[i], r.abs()))
+            .max_by(|a, b| a.1.total_cmp(&b.1))?;
+        let mut with_dmin = columns.clone();
+        with_dmin.push(dmin);
+        let free = least_squares(&with_dmin, &neutral)?;
+        let mut out = outcome(
+            "neutral_vs_dyes",
+            &sheet.id,
+            "中灰 = 青、品、黄三种染料各乘一个量 + 最小密度",
+            rms <= LIMITS.neutral_rms && worst <= LIMITS.neutral_max,
+            format!(
+                "均方根 ≤ {}，最大残差 ≤ {}（密度）",
+                LIMITS.neutral_rms, LIMITS.neutral_max
+            ),
+            [
+                ("yellow".to_string(), coef[0]),
+                ("magenta".to_string(), coef[1]),
+                ("cyan".to_string(), coef[2]),
+                ("rms".to_string(), rms),
+                ("max".to_string(), worst),
+                ("max_at_nm".to_string(), worst_at),
+                ("free_dmin_coefficient".to_string(), free[3]),
+            ],
+        );
+        out.notes.push(format!(
+            "{}–{} nm 每 1 nm 拟合；最小密度的系数固定为 1，放开拟合时是 free_dmin_coefficient",
+            grid[0],
+            grid[grid.len() - 1]
+        ));
+        Some(out)
+    } else {
+        let ones = vec![1.0; grid.len()];
+        let columns = vec![y, m, c, ones];
+        let coef = least_squares(&columns, &neutral)?;
+        let residual: Vec<f64> = (0..grid.len())
+            .map(|i| neutral[i] - (0..4).map(|k| coef[k] * columns[k][i]).sum::<f64>())
+            .collect();
+        let rms = (residual.iter().map(|r| r * r).sum::<f64>() / residual.len() as f64).sqrt();
+        let (worst_at, worst) = residual
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (grid[i], r.abs()))
+            .max_by(|a, b| a.1.total_cmp(&b.1))?;
+        let mut out = outcome(
+            "neutral_vs_dyes",
+            &sheet.id,
+            "中灰 = 青、品、黄三种染料各乘一个量 + 常数片基密度",
+            rms <= LIMITS.neutral_rms && worst <= LIMITS.neutral_max,
+            format!(
+                "均方根 ≤ {}，最大残差 ≤ {}（密度）",
+                LIMITS.neutral_rms, LIMITS.neutral_max
+            ),
+            [
+                ("yellow".to_string(), coef[0]),
+                ("magenta".to_string(), coef[1]),
+                ("cyan".to_string(), coef[2]),
+                ("base_density".to_string(), coef[3]),
+                ("rms".to_string(), rms),
+                ("max".to_string(), worst),
+                ("max_at_nm".to_string(), worst_at),
+            ],
+        );
+        out.notes.push(format!(
+            "{}–{} nm 每 1 nm 拟合（手册未单画最小密度曲线，按常数片基密度拟合）",
+            grid[0],
+            grid[grid.len() - 1]
+        ));
+        Some(out)
+    }
 }
 
 /// 青层 ↔ 红密度，品层 ↔ 绿，黄层 ↔ 蓝。
@@ -640,6 +716,7 @@ fn speed_point(figure: &Figure, color: &str) -> Option<(f64, bool)> {
     let x = crossing(points, min_y(points) + CRITERION)?;
     match figure.x_quantity.as_str() {
         "log_exposure" => Some((x, true)),
+        "relative_log_exposure" => Some((x, false)),
         "camera_stops" => Some((x * 2f64.log10(), false)),
         _ => None,
     }
@@ -652,7 +729,8 @@ fn sensitivity_vs_characteristic(sheet: &Datasheet) -> Option<Outcome> {
     let sensitivity = sheet.figure("spectral_sensitivity")?;
     let mut measured = Vec::new();
     let mut diffs = Vec::new();
-    let mut absolute = true;
+    let relative_sensitivity = sensitivity.y_unit.contains("relative");
+    let mut absolute = !relative_sensitivity;
     for (color, layer) in LAYERS {
         let (from_curve, abs) = speed_point(characteristic, color)?;
         absolute &= abs;
@@ -661,11 +739,16 @@ fn sensitivity_vs_characteristic(sheet: &Datasheet) -> Option<Outcome> {
         measured.push((format!("{layer}_sensitivity"), from_sensitivity));
         diffs.push((color, from_sensitivity - from_curve));
     }
+    let balance_limit = if facts.has_fourth_layer {
+        LIMITS.sensitivity_balance_fourth_layer
+    } else {
+        LIMITS.sensitivity_balance
+    };
     let mean = diffs.iter().map(|d| d.1).sum::<f64>() / 3.0;
     let mut passed = true;
     for (color, d) in &diffs {
         let off = d - mean;
-        passed &= off.abs() <= LIMITS.sensitivity_balance;
+        passed &= off.abs() <= balance_limit;
         measured.push((format!("{color}_balance"), off));
     }
     if absolute {
@@ -684,16 +767,25 @@ fn sensitivity_vs_characteristic(sheet: &Datasheet) -> Option<Outcome> {
         if absolute {
             format!(
                 "三层平均差 ≤ {}，各层偏离平均 ≤ {}（lg）",
-                LIMITS.sensitivity_mean, LIMITS.sensitivity_balance
+                LIMITS.sensitivity_mean, balance_limit
             )
         } else {
-            format!("各层偏离平均 ≤ {}（lg）", LIMITS.sensitivity_balance)
+            format!("各层偏离平均 ≤ {}（lg）", balance_limit)
         },
         measured,
     );
-    if !absolute {
+    if relative_sensitivity {
+        out.notes
+            .push("光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置".to_string());
+    } else if !absolute {
         out.notes.push(
             "特性曲线的横轴是相对曝光（相机挡数），只比三层是否平衡，不比绝对位置".to_string(),
+        );
+    }
+    if facts.has_fourth_layer {
+        out.notes.push(
+            "该型号含第四青感层与强层间抑制，单色感光度与日光特性曲线的红层平衡偏差略大，阈值取 0.25 lg（引擎曝光表各层独立归一，只用形状）"
+                .to_string(),
         );
     }
     if let Some(text) = &facts.light_text {

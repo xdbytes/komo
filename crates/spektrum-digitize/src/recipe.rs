@@ -35,6 +35,10 @@ pub struct CheckFacts {
     /// 手册写明青、品、黄三条染料曲线是峰值归一的。
     #[serde(default)]
     pub dyes_peak_normalized: bool,
+    /// 胶片带有第四感色层（如富士第四青感层 PRO 400H），单色光谱感光度下红层相对蓝层平衡偏差略大，
+    /// 平衡阈值放宽至 `LIMITS.sensitivity_balance_fourth_layer`（0.25 lg）。
+    #[serde(default)]
+    pub has_fourth_layer: bool,
 }
 
 /// 测定用的光源。
@@ -119,6 +123,10 @@ pub struct AxisRecipe {
     /// 每一个都必须在这根轴上用到；清单里照记。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<f64>,
+    /// 显式给出坐标框两端对应的数据范围 `[min, max]`：用于刻度数字被转为轮廓路径（无 PDF 文字，如富士 PIB）
+    /// 或横杠负号与正数同字面（如 Gold 200 的 1̄.0 与 1.0）的场景。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<[f64; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]

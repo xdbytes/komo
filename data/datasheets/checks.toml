@@ -2,8 +2,137 @@
 # 手册自身的一致性检查和同系列互相核对；做法和阈值的依据见 crates/spektrum-digitize/src/check/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 36
+passed = 56
 failed = 0
+
+[[check]]
+check = "single_valued"
+subject = "fujicolor-pro-160s-af3174e"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "fujicolor-pro-160s-af3174e"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_before_min = 0.0023
+blue_drop = 0.0
+green_before_min = 0.0015
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujicolor-pro-160s-af3174e"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 8 页特性曲线：Exposure: Daylight, 1/125 sec., Process: C-41, Densitometry: Status M"]
+
+[check.measured]
+blue_balance = 0.0156
+blue_characteristic = -2.0881
+cyan_forming_sensitivity = -1.9361
+green_balance = -0.0368
+green_characteristic = -2.0847
+magenta_forming_sensitivity = -2.0424
+red_balance = 0.0212
+red_characteristic = -2.0363
+yellow_forming_sensitivity = -1.9935
+
+[[check]]
+check = "single_valued"
+subject = "fujicolor-pro-400h-af3207u"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "fujicolor-pro-400h-af3207u"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+notes = ["最低密度之前先略降（blue 0.0128，green 0.0105，red 0.0127）：只记录，不算错；要对照原图确认是手册画的"]
+
+[check.measured]
+blue_before_min = 0.0128
+blue_drop = 0.0
+green_before_min = 0.0105
+green_drop = 0.0
+red_before_min = 0.0127
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujicolor-pro-400h-af3207u"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.25（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "该型号含第四青感层与强层间抑制，单色感光度与日光特性曲线的红层平衡偏差略大，阈值取 0.25 lg（引擎曝光表各层独立归一，只用形状）", "光源：第 30 页特性曲线：Exposure: Daylight, 1/125 sec., Process: C-41/CN-16, Densitometry: Status M"]
+
+[check.measured]
+blue_balance = -0.1403
+blue_characteristic = -2.113
+cyan_forming_sensitivity = -1.9312
+green_balance = -0.1035
+green_characteristic = -2.0451
+magenta_forming_sensitivity = -2.2602
+red_balance = 0.2438
+red_characteristic = -2.0634
+yellow_forming_sensitivity = -2.365
+
+[[check]]
+check = "single_valued"
+subject = "fujicolor-superia-xtra-400-af3207u"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "fujicolor-superia-xtra-400-af3207u"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujicolor-superia-xtra-400-af3207u"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 33 页特性曲线：Exposure: Daylight, 1/125 sec., Process: C-41/CN-16, Densitometry: Status M"]
+
+[check.measured]
+blue_balance = -0.138
+blue_characteristic = -2.5755
+cyan_forming_sensitivity = -2.1174
+green_balance = 0.0185
+green_characteristic = -2.6134
+magenta_forming_sensitivity = -2.3278
+red_balance = 0.1195
+red_characteristic = -2.5041
+yellow_forming_sensitivity = -2.4463
 
 [[check]]
 check = "single_valued"
@@ -18,9 +147,9 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-ektar-100-e4046"
-title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 
 [check.measured]
 blue_drop = 0.0
@@ -60,18 +189,65 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-endura-premier-e4070"
-title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 notes = ["最高密度之后又降了（red 0.0201）：只记录，不算错；要对照原图确认是手册画的"]
 
 [check.measured]
 blue_after_max = 0.0062
-blue_drop = 0.0015
+blue_before_min = 0.0015
+blue_drop = 0.0
 green_after_max = 0.0099
-green_drop = 0.0013
+green_before_min = 0.0013
+green_drop = 0.0
 red_after_max = 0.0201
-red_drop = 0.0012
+red_before_min = 0.0012
+red_drop = 0.0
+
+[[check]]
+check = "single_valued"
+subject = "kodak-gold-200-e7022"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-gold-200-e7022"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+notes = ["最低密度之前先略降（blue 0.0314）：只记录，不算错；要对照原图确认是手册画的"]
+
+[check.measured]
+blue_before_min = 0.0314
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-gold-200-e7022"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线、光谱感光度均写 “Exposure: Daylight”"]
+
+[check.measured]
+blue_balance = -0.0833
+blue_characteristic = -2.0402
+cyan_forming_sensitivity = -1.9954
+green_balance = 0.0033
+green_characteristic = -2.0909
+magenta_forming_sensitivity = -2.1444
+mean_difference = -0.0568
+red_balance = 0.08
+red_characteristic = -2.0186
+yellow_forming_sensitivity = -2.1804
 
 [[check]]
 check = "single_valued"
@@ -86,9 +262,9 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-portra-160-e4051"
-title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 
 [check.measured]
 blue_drop = 0.002
@@ -128,9 +304,9 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-portra-400-e4050"
-title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 
 [check.measured]
 blue_drop = 0.0
@@ -170,14 +346,16 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-portra-800-e4040"
-title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 
 [check.measured]
 blue_drop = 0.0
-green_drop = 0.0013
-red_drop = 0.0013
+green_before_min = 0.0013
+green_drop = 0.0
+red_before_min = 0.0013
+red_drop = 0.0
 
 [[check]]
 check = "sensitivity_vs_characteristic"
@@ -212,14 +390,97 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-portra-endura-e4021"
-title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 
 [check.measured]
 blue_drop = 0.001
 green_drop = 0.0031
 red_drop = 0.0
+
+[[check]]
+check = "single_valued"
+subject = "kodak-ultramax-400-e7023"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-ultramax-400-e7023"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_before_min = 0.0014
+blue_drop = 0.0
+green_before_min = 0.0014
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-ultramax-400-e7023"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线、光谱感光度均写 “Exposure: Daylight”"]
+
+[check.measured]
+blue_balance = -0.0335
+blue_characteristic = -2.476
+cyan_forming_sensitivity = -2.522
+green_balance = 0.0253
+green_characteristic = -2.4693
+magenta_forming_sensitivity = -2.5863
+mean_difference = -0.1423
+red_balance = 0.0082
+red_characteristic = -2.3879
+yellow_forming_sensitivity = -2.6518
+
+[[check]]
+check = "single_valued"
+subject = "kodak-vision-2383-h12383"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-vision-2383-h12383"
+title = "特性曲线（sensitometry）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-vision-2383-h12383"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 常数片基密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["400–644 nm 每 1 nm 拟合（手册未单画最小密度曲线，按常数片基密度拟合）"]
+
+[check.measured]
+base_density = 0.0492
+cyan = 1.0274
+magenta = 1.0239
+max = 0.0362
+max_at_nm = 403.0
+rms = 0.0104
+yellow = 1.0595
 
 [[check]]
 check = "single_valued"
@@ -234,9 +495,9 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-vision3-200t-5213"
-title = "特性曲线（sensitometry）到最高密度为止随曝光不下降"
+title = "特性曲线（sensitometry）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 
 [check.measured]
 blue_drop = 0.0
@@ -305,9 +566,9 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-vision3-250d-5207"
-title = "特性曲线（sensitometry）到最高密度为止随曝光不下降"
+title = "特性曲线（sensitometry）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 
 [check.measured]
 blue_drop = 0.0012
@@ -376,9 +637,9 @@ max_backtrack = 0.0
 [[check]]
 check = "characteristic_rises"
 subject = "kodak-vision3-500t-5219"
-title = "特性曲线（sensitometry）到最高密度为止随曝光不下降"
+title = "特性曲线（sensitometry）从最低密度到最高密度为止随曝光不下降"
 passed = true
-limit = "最高密度之前下降 ≤ 0.01"
+limit = "最低到最高密度之间下降 ≤ 0.01"
 
 [check.measured]
 blue_drop = 0.0
@@ -432,6 +693,32 @@ magenta_forming_sensitivity = -2.6485
 red_balance = 0.1021
 red_characteristic = -1.1023
 yellow_forming_sensitivity = -2.836
+
+[[check]]
+check = "log_h_ref_vs_speed"
+subject = "kodak-consumer-c41"
+title = "同系列：lg 标称感光度 + 特性曲线图上印的 Log H Ref 一样"
+passed = true
+limit = "极差 ≤ 0.03"
+notes = ["kodak-gold-200-e7022：感光度 200（第 1 页：Daylight / Electronic Flash，ISO 200）", "kodak-ultramax-400-e7023：感光度 400（第 1 页：Daylight / Electronic Flash，ISO 400）"]
+
+[check.measured]
+kodak-gold-200-e7022 = 1.161
+kodak-ultramax-400-e7023 = 1.1621
+spread = 0.001
+
+[[check]]
+check = "speed_point_vs_speed"
+subject = "kodak-consumer-c41"
+title = "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）"
+passed = true
+limit = "极差 ≤ 0.1"
+notes = ["kodak-gold-200-e7022：感光度 200（第 1 页：Daylight / Electronic Flash，ISO 200）", "kodak-ultramax-400-e7023：感光度 400（第 1 页：Daylight / Electronic Flash，ISO 400）"]
+
+[check.measured]
+kodak-gold-200-e7022 = 0.2101
+kodak-ultramax-400-e7023 = 0.1328
+spread = 0.0774
 
 [[check]]
 check = "log_h_ref_vs_speed"

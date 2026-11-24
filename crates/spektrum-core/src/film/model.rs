@@ -116,7 +116,7 @@ impl FilmModel {
                 expected: StockKind::Negative,
             });
         }
-        if paper.kind != StockKind::Paper {
+        if !paper.kind.is_print_media() {
             return Err(ModelError::Kind {
                 id: paper.id.clone(),
                 expected: StockKind::Paper,
@@ -134,9 +134,13 @@ impl FilmModel {
         let granularity = granularity_lut(gran_data);
         let paper_curve = dye_curve(paper)?;
         let print = print_table(negative, paper, value_range(&negative_curve));
-        let scan = scan_table(paper, value_range(&paper_curve));
+        let mut scan_range = value_range(&paper_curve);
+        for axis in &mut scan_range {
+            axis[0] = axis[0].min(0.0);
+        }
+        let scan = scan_table(paper, scan_range);
         let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
-        let white_rgb = mat_vec(&xyz_to_rgb, Colorimetry::new().white_xyz);
+        let white_rgb = scan_base_white_rgb(paper, &xyz_to_rgb);
         let mut model = Self {
             negative: negative.id.clone(),
             paper: paper.id.clone(),
@@ -364,22 +368,48 @@ pub fn print_table(negative: &FilmStock, paper: &FilmStock, range: [[f64; 2]; 3]
 // 第 15 节 L5 扫描表
 // ---------------------------------------------------------------------------
 
-/// 规格 15：反射率 ρ = 10^(−Σ p_j a_j)，X = Σ ρ S x̄ / Σ S ȳ 等（S 是 D65），存 lg X、lg Y、lg Z。
+/// 规格 15：
+/// - 反射相纸（`Paper`，无 `dmin`）：反射率 ρ(λ) = 10^(−Σ p_j a_j(λ))；
+/// - 透射电影正片（`PrintFilm`，可选 `dmin`）：透射率 τ(λ) = 10^(−(base(λ) + Σ p_j a_j(λ)))，
+///   其中 `base = dmin.unwrap_or(0)`。
+///
+/// 均按 D65 与 CIE 1931 2° 积分得 XYZ，存 lg X、lg Y、lg Z。
 pub fn scan_table(paper: &FilmStock, range: [[f64; 2]; 3]) -> Lut3 {
     let d65 = spectral::d65();
     let cmf = spectral::cmf();
     let norm: f64 = (0..COUNT).map(|i| d65[i] * cmf[i][1]).sum();
+    let base_trans: Spectrum = match paper.dmin {
+        Some(base) => std::array::from_fn(|i| 10f64.powf(-base[i])),
+        None => [1.0; COUNT],
+    };
     let weights: [Spectrum; 3] =
-        std::array::from_fn(|k| std::array::from_fn(|i| d65[i] * cmf[i][k] / norm));
-    table3(SCAN_TABLE_SIZE, range, &paper.dye, |reflectance| {
+        std::array::from_fn(|k| std::array::from_fn(|i| d65[i] * cmf[i][k] * base_trans[i] / norm));
+    table3(SCAN_TABLE_SIZE, range, &paper.dye, |transmittance| {
         weights.map(|w| {
             w.iter()
-                .zip(reflectance)
+                .zip(transmittance)
                 .map(|(w, r)| w * r)
                 .sum::<f64>()
                 .log10()
         })
     })
+}
+
+/// 规格 15：片基白（p = 0）的工作空间 RGB，输出逐通道除以它使未曝光片基恒为 (1, 1, 1)（D-28）。
+/// 当 `dmin` 为 `None`（反射相纸或按清晰片基建模的正片）时与 D65 完美白完全一致。
+fn scan_base_white_rgb(paper: &FilmStock, xyz_to_rgb: &Mat3) -> [f64; 3] {
+    let Some(base) = paper.dmin else {
+        return mat_vec(xyz_to_rgb, Colorimetry::new().white_xyz);
+    };
+    let d65 = spectral::d65();
+    let cmf = spectral::cmf();
+    let norm: f64 = (0..COUNT).map(|i| d65[i] * cmf[i][1]).sum();
+    let white_xyz: [f64; 3] = std::array::from_fn(|k| {
+        (0..COUNT)
+            .map(|i| d65[i] * cmf[i][k] * 10f64.powf(-base[i]) / norm)
+            .sum()
+    });
+    mat_vec(xyz_to_rgb, white_xyz)
 }
 
 /// 建三维表：节点 (i, j, k) 的透过率（或反射率）光谱 10^(−Σ_j v_j dye_j) 交给 `node` 算节点的值。
@@ -585,6 +615,7 @@ impl fmt::Display for ModelError {
                     match expected {
                         StockKind::Negative => "负片",
                         StockKind::Paper => "相纸",
+                        StockKind::PrintFilm => "电影正片",
                     }
                 )
             }

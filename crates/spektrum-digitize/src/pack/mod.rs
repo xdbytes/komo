@@ -54,6 +54,8 @@ struct StockEntry {
     log_h_ref: Option<f64>,
     illuminant: Option<String>,
     dyes: Option<DyeSource>,
+    /// 手册未附 MTF 曲线时（如 Gold 200 / UltraMax 400），指定同系列模板手册的 MTF。
+    mtf_template: Option<String>,
     halation_radius_um: Option<f64>,
     halation_weight: Option<[f64; 3]>,
     dir_matrix: Option<[[f64; 3]; 3]>,
@@ -70,10 +72,12 @@ struct DyeSource {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GranularityConfig {
-    /// 缺省直接从本手册 `granularity.csv` 读；给出模板手册编号时按 PGI 步长缩放模板曲线。
+    /// 缺省直接从本手册 `granularity.csv` 读；给出模板手册编号时按 PGI 步长或富士 48 μm RMS 标称值缩放模板曲线。
     template: Option<String>,
     pgi: Option<f64>,
     template_pgi: Option<f64>,
+    /// 手册给出的 48 μm 孔径 Diffuse RMS Granularity 标称值（乘 1000 后的整数，如富士 Pro 400H = 4，Pro 160S = 3）。
+    rms_at_1: Option<f64>,
     aperture_um: f64,
     cloud_diameter_um: f64,
 }
@@ -111,11 +115,12 @@ impl Sheet {
             .with_context(|| format!("{} 没有 {figure}/{name}", self.recipe.source.id))
     }
 
-    /// 特性曲线的图（Kodak Professional 叫 characteristic，VISION3 叫 sensitometry）和它的纵轴单位。
-    fn characteristic(&self) -> Result<(&str, &str)> {
+    /// 特性曲线的图（Kodak Professional / Fuji 叫 characteristic，VISION3 叫 sensitometry）、
+    /// 它的横轴量名和纵轴单位。
+    fn characteristic(&self) -> Result<(&str, &str, &str)> {
         for id in ["characteristic", "sensitometry"] {
             if let Some(figure) = self.recipe.figure.iter().find(|f| f.id == id) {
-                return Ok((id, figure.y.unit.as_str()));
+                return Ok((id, figure.x.quantity.as_str(), figure.y.unit.as_str()));
             }
         }
         bail!("{} 没有特性曲线", self.recipe.source.id)
@@ -184,19 +189,35 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
     let kind = match entry.kind.as_str() {
         "negative" => StockKind::Negative,
         "paper" => StockKind::Paper,
+        "print_film" => StockKind::PrintFilm,
         other => bail!("认不得 kind = “{other}”"),
     };
-    let (characteristic_id, unit) = sheet.characteristic()?;
+    let (characteristic_id, x_quantity, unit) = sheet.characteristic()?;
     let densitometry = match unit {
         "Status M" => "status-m",
         "Status A" => "status-a",
         other => bail!("特性曲线的纵轴是 “{other}”，不是 Status M 或 Status A"),
     };
-    let characteristic = [
+    let mut characteristic = [
         sheet.curve(characteristic_id, "red")?.clone(),
         sheet.curve(characteristic_id, "green")?.clone(),
         sheet.curve(characteristic_id, "blue")?.clone(),
     ];
+    let mut notes = Vec::new();
+    if x_quantity == "camera_stops" {
+        let log_h_ref = entry
+            .log_h_ref
+            .context("按相机挡数换算特性曲线要写 log_h_ref")?;
+        let stop_to_log10 = 2.0_f64.log10();
+        for curve in &mut characteristic {
+            for point in curve {
+                point[0] = point[0] * stop_to_log10 + log_h_ref;
+            }
+        }
+        notes.push(format!(
+            "特性曲线：手册横轴为相机挡数（camera_stops），按 1 挡 = lg 2 换算为相对 lg(lx·s) 并以 0 挡对齐 log_h_ref = {log_h_ref}。"
+        ));
+    }
     let sensitivity = [
         log_sensitivity(sheet.curve("spectral_sensitivity", "cyan_forming")?),
         log_sensitivity(sheet.curve("spectral_sensitivity", "magenta_forming")?),
@@ -209,7 +230,6 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         "spectral_dye_density",
     ];
     let mut sources: Vec<(Source, Vec<&'static str>)> = Vec::new();
-    let mut notes = Vec::new();
     let dye = match &entry.dyes {
         None => {
             notes.push(
@@ -245,15 +265,19 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             sheet.curve("spectral_dye_density", "minimum_density")?,
         )),
         StockKind::Paper => None,
+        StockKind::PrintFilm => sheet
+            .curve("spectral_dye_density", "minimum_density")
+            .ok()
+            .map(clamped),
     };
     let exposure = match kind {
         StockKind::Negative => Some((
             entry.illuminant.clone().context("负片要写 illuminant")?,
             entry.log_h_ref.context("负片要写 log_h_ref")?,
         )),
-        StockKind::Paper => {
+        StockKind::Paper | StockKind::PrintFilm => {
             if entry.illuminant.is_some() || entry.log_h_ref.is_some() {
-                bail!("相纸不写 illuminant、log_h_ref");
+                bail!("相纸和电影正片不写 illuminant、log_h_ref");
             }
             None
         }
@@ -261,13 +285,48 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
 
     let (spatial, granularity) = match kind {
         StockKind::Negative => {
-            let mtf_curves = [
-                sheet.curve("mtf", "red")?.clone(),
-                sheet.curve("mtf", "green")?.clone(),
-                sheet.curve("mtf", "blue")?.clone(),
-            ];
+            let (mtf_curves, mtf_source_note) = if let Some(tmpl_id) = &entry.mtf_template {
+                let tmpl = Sheet::load(datasheets, tmpl_id)?;
+                if let Some((_, used)) = sources
+                    .iter_mut()
+                    .find(|(s, _)| s.id == tmpl.recipe.source.id)
+                {
+                    used.push("mtf_template");
+                } else {
+                    sources.push((tmpl.recipe.source.clone(), vec!["mtf_template"]));
+                }
+                let curves = [
+                    tmpl.curve("mtf", "red")?.clone(),
+                    tmpl.curve("mtf", "green")?.clone(),
+                    tmpl.curve("mtf", "blue")?.clone(),
+                ];
+                (
+                    curves,
+                    format!(
+                        "本手册未附 MTF，借用同厂 {}（{} {}）MTF",
+                        tmpl.recipe.source.id,
+                        tmpl.recipe.source.publication,
+                        tmpl.recipe.source.edition
+                    ),
+                )
+            } else if let Ok(visual) = sheet.curve("mtf", "visual") {
+                used_for.push("mtf");
+                (
+                    [visual.clone(), visual.clone(), visual.clone()],
+                    "由本手册单条全色 MTF 拟合（三层共用基线）".to_string(),
+                )
+            } else {
+                used_for.push("mtf");
+                (
+                    [
+                        sheet.curve("mtf", "red")?.clone(),
+                        sheet.curve("mtf", "green")?.clone(),
+                        sheet.curve("mtf", "blue")?.clone(),
+                    ],
+                    "由手册 MTF 离线拟合".to_string(),
+                )
+            };
             let fit = spatial::fit_mtf(&mtf_curves)?;
-            used_for.push("mtf");
             let scatter_um = fit.channels.map(|c| c.scatter_um);
             let dir_sigma_um = fit.channels.map(|c| c.dir_sigma_um);
             let halation_radius_um = entry
@@ -276,7 +335,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             let halation_weight = entry.halation_weight.context("负片要写 halation_weight")?;
             let dir_matrix = entry.dir_matrix.context("负片要写 dir_matrix")?;
             notes.push(format!(
-                "空间效果（胶片模型规格第 19.2–19.3 节，D-35）：由手册 MTF 离线拟合 Frieser 指数散射半径 [{:.2}, {:.2}, {:.2}] μm、Nelson 高斯化学扩散 [{:.1}, {:.1}, {:.1}] μm 与增益 [{:.3}, {:.3}, {:.3}]（拟合 RMSE 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
+                "空间效果（胶片模型规格第 19.2–19.3 节，D-35）：{mtf_source_note} Frieser 指数散射半径 [{:.2}, {:.2}, {:.2}] μm、Nelson 高斯化学扩散 [{:.1}, {:.1}, {:.1}] μm 与增益 [{:.3}, {:.3}, {:.3}]（拟合 RMSE 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
                 scatter_um[0],
                 scatter_um[1],
                 scatter_um[2],
@@ -312,11 +371,6 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     spatial::extract_granularity(&dens, &sig, 1.0)?
                 }
                 Some(template_id) => {
-                    let pgi = gcfg.pgi.context("使用颗粒度模板时要写 pgi")?;
-                    let template_pgi = gcfg
-                        .template_pgi
-                        .context("使用颗粒度模板时要写 template_pgi")?;
-                    let scale = spatial::pgi_scale(pgi, template_pgi);
                     let tmpl = Sheet::load(datasheets, template_id)?;
                     let dens = [
                         tmpl.curve("granularity", "density_red")?.clone(),
@@ -336,14 +390,35 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     } else {
                         sources.push((tmpl.recipe.source.clone(), vec!["granularity_template"]));
                     }
-                    notes.push(format!(
-                        "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}，以 {}（{} {}，参考 PGI {template_pgi:.0}）的 {:.0} μm RMS 曲线为形状模板，按 Kodak E-58 步长（4 PGI = 1 JND ≈ 6.5%）缩放 ×{scale:.4}。",
-                        tmpl.recipe.source.id,
-                        tmpl.recipe.source.publication,
-                        tmpl.recipe.source.edition,
-                        gcfg.aperture_um,
-                    ));
-                    spatial::extract_granularity(&dens, &sig, scale)?
+                    if let Some(rms_val) = gcfg.rms_at_1 {
+                        // 富士手册给出 48 μm Diffuse RMS 值（×1000，净密度 1.0 处）：以模板绿层在净密度 1.0 处的值按比例缩放。
+                        let base = spatial::extract_granularity(&dens, &sig, 1.0)?;
+                        let ref_sigma = at(&base[1], 1.0);
+                        let target_sigma = rms_val / 1000.0;
+                        let scale = target_sigma / ref_sigma.max(1e-6);
+                        notes.push(format!(
+                            "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册给出 {:.0} μm Diffuse RMS = {rms_val:.1}，以 {}（{} {}）的曲线为形状模板缩放 ×{scale:.4}。",
+                            gcfg.aperture_um,
+                            tmpl.recipe.source.id,
+                            tmpl.recipe.source.publication,
+                            tmpl.recipe.source.edition,
+                        ));
+                        spatial::extract_granularity(&dens, &sig, scale)?
+                    } else {
+                        let pgi = gcfg.pgi.context("使用颗粒度模板时要写 pgi 或 rms_at_1")?;
+                        let template_pgi = gcfg
+                            .template_pgi
+                            .context("使用 PGI 模板时要写 template_pgi")?;
+                        let scale = spatial::pgi_scale(pgi, template_pgi);
+                        notes.push(format!(
+                            "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}，以 {}（{} {}，参考 PGI {template_pgi:.0}）的 {:.0} μm RMS 曲线为形状模板，按 Kodak E-58 步长（4 PGI = 1 JND ≈ 6.5%）缩放 ×{scale:.4}。",
+                            tmpl.recipe.source.id,
+                            tmpl.recipe.source.publication,
+                            tmpl.recipe.source.edition,
+                            gcfg.aperture_um,
+                        ));
+                        spatial::extract_granularity(&dens, &sig, scale)?
+                    }
                 }
             };
             (
@@ -361,13 +436,13 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                 }),
             )
         }
-        StockKind::Paper => {
+        StockKind::Paper | StockKind::PrintFilm => {
             if entry.halation_radius_um.is_some()
                 || entry.halation_weight.is_some()
                 || entry.dir_matrix.is_some()
                 || entry.granularity.is_some()
             {
-                bail!("相纸不写空间效果和颗粒度参数");
+                bail!("相纸和电影正片不写空间效果和颗粒度参数");
             }
             (None, None)
         }

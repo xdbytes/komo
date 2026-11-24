@@ -497,7 +497,7 @@ impl Editor {
         let mut state = document.state().clone();
         match kind {
             StockKind::Negative => state.film.stock = id,
-            StockKind::Paper => state.print.paper = id,
+            StockKind::Paper | StockKind::PrintFilm => state.print.paper = id,
         }
         self.commit(state, window, cx);
     }

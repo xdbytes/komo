@@ -16,13 +16,15 @@ pub const FORMAT: i64 = 2;
 /// 峰值归一的染料曲线，最大值离 1 允许的差（film-data.md 第 4 节）。
 const DYE_PEAK_TOLERANCE: f64 = 1e-9;
 
-/// 胶片还是相纸。
+/// 胶片、相纸还是电影正片。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StockKind {
     /// 彩色负片。
     Negative,
-    /// 相纸（反射）。
+    /// 彩色相纸（反射）。
     Paper,
+    /// 电影正片（透射，例如 Kodak VISION 2383，M5）。
+    PrintFilm,
 }
 
 impl StockKind {
@@ -30,7 +32,13 @@ impl StockKind {
         match self {
             Self::Negative => "negative",
             Self::Paper => "paper",
+            Self::PrintFilm => "print_film",
         }
+    }
+
+    /// 是否为印放介质（反射相纸或透射电影正片，界面允许与任意负片自由搭配，D-36）。
+    pub fn is_print_media(self) -> bool {
+        matches!(self, Self::Paper | Self::PrintFilm)
     }
 }
 
@@ -272,16 +280,17 @@ impl RawStock {
         let kind = match self.kind.as_str() {
             "negative" => StockKind::Negative,
             "paper" => StockKind::Paper,
+            "print_film" => StockKind::PrintFilm,
             other => return Err(invalid("kind", format!("认不得 “{other}”"))),
         };
         let densitometry = match (kind, self.characteristic.densitometry.as_str()) {
             (StockKind::Negative, "status-m") => Densitometry::StatusM,
-            (StockKind::Paper, "status-a") => Densitometry::StatusA,
+            (StockKind::Paper | StockKind::PrintFilm, "status-a") => Densitometry::StatusA,
             (_, other) => {
                 return Err(invalid(
                     "characteristic.densitometry",
                     format!(
-                        "{} 不能用 “{other}”（负片 status-m，相纸 status-a）",
+                        "{} 不能用 “{other}”（负片 status-m，相纸与电影正片 status-a）",
                         kind.as_str()
                     ),
                 ));
@@ -372,6 +381,11 @@ impl RawStock {
                     "相纸没有 [exposure] 和 spectral.dmin（胶片模型规格第 14 节）",
                 ));
             }
+            // 电影正片（透射，M5）：没有 [exposure]；手册给出片基最小密度光谱时允许带 spectral.dmin，未给时按清晰片基（0）处理。
+            (StockKind::PrintFilm, None, _) => None,
+            (StockKind::PrintFilm, Some(_), _) => {
+                return Err(invalid("exposure", "电影正片没有 [exposure]"));
+            }
         };
 
         let spatial = match (kind, self.spatial) {
@@ -379,9 +393,9 @@ impl RawStock {
             (StockKind::Negative, None) => {
                 return Err(invalid("spatial", "负片要有 [spatial]（格式 2）"));
             }
-            (StockKind::Paper, None) => None,
-            (StockKind::Paper, Some(_)) => {
-                return Err(invalid("spatial", "相纸没有 [spatial]"));
+            (StockKind::Paper | StockKind::PrintFilm, None) => None,
+            (StockKind::Paper | StockKind::PrintFilm, Some(_)) => {
+                return Err(invalid("spatial", "相纸和电影正片没有 [spatial]"));
             }
         };
         let granularity = match (kind, self.granularity) {
@@ -389,9 +403,9 @@ impl RawStock {
             (StockKind::Negative, None) => {
                 return Err(invalid("granularity", "负片要有 [granularity]（格式 2）"));
             }
-            (StockKind::Paper, None) => None,
-            (StockKind::Paper, Some(_)) => {
-                return Err(invalid("granularity", "相纸没有 [granularity]"));
+            (StockKind::Paper | StockKind::PrintFilm, None) => None,
+            (StockKind::Paper | StockKind::PrintFilm, Some(_)) => {
+                return Err(invalid("granularity", "相纸和电影正片没有 [granularity]"));
             }
         };
 

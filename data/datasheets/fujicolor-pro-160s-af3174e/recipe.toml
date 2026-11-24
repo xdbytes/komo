@@ -1,0 +1,77 @@
+# 数字化配方：Fujicolor Pro 160S Professional 彩色负片技术数据（AF3-174E）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/fujicolor-pro-160s-af3174e/recipe.toml <pro_160s_datasheet.pdf> --check <目录>
+
+[source]
+id = "fujicolor-pro-160s-af3174e"
+title = "FUJICOLOR PRO 160 S PROFESSIONAL"
+publisher = "Fuji Photo Film Co., Ltd."
+publication = "AF3-174E"
+edition = "2005-01"
+url = "https://125px.com/docs/film/fuji/pro_160s_datasheet.pdf"
+sha256 = "024bcb52ea38206b3409bde6d022dfc405cf25b563777d819bebab94cf900ba8"
+retrieved = "2026-11-24"
+copyright = "© Fuji Photo Film Co., Ltd."
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）均为 PDF 矢量路径，刻度数字已转曲线轮廓，按实测网格间距用 bounds 精确标定坐标框两端。",
+    "光谱感光度（图 20）另有第四青感层（虚线），本 1.0 三层模型仅提取蓝、绿、红三个主感层；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。",
+    "染料光谱密度（图 22）只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。",
+    "第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径）。",
+]
+
+[check]
+series = "fujicolor-pro"
+speed = 160
+speed_text = "第 1 页：ISO 160/23°，Daylight Type"
+light = "D55"
+light_text = "第 8 页特性曲线：Exposure: Daylight, 1/125 sec., Process: C-41, Densitometry: Status M"
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 8
+region = [40, 485, 295, 705]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-4.0, 0.5] }
+y = { quantity = "density", unit = "Status M", bounds = [0.0, 4.0] }
+curves = [
+    { name = "blue", near = [-1.5, 1.50] },
+    { name = "green", near = [-1.5, 1.20] },
+    { name = "red", near = [-1.5, 0.72] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL SENSITIVITY CURVES"
+page = 8
+region = [330, 485, 555, 705]
+x = { quantity = "wavelength", unit = "nm", bounds = [380.94, 721.60] }
+y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [0.0, 3.0] }
+notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），仅提取蓝、绿、红三条主感层实线，跳过第四青感层虚线。"]
+curves = [
+    { name = "yellow_forming", near = [465, 2.50], dashed = false },
+    { name = "magenta_forming", near = [555, 2.50], dashed = false },
+    { name = "cyan_forming", near = [625, 2.25], dashed = false },
+]
+
+[[figure]]
+id = "mtf"
+title = "MTF CURVE"
+page = 8
+region = [40, 215, 295, 420]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [1.0, 200.0] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [2.0, 150.0] }
+curves = [
+    { name = "visual", near = [20.0, 95.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL DYE DENSITY CURVES"
+page = 8
+region = [310, 215, 555, 420]
+x = { quantity = "wavelength", unit = "nm", bounds = [400.0, 719.20] }
+y = { quantity = "diffuse_spectral_density", unit = "", bounds = [0.0, 2.50] }
+curves = [
+    { name = "midscale_neutral", near = [450, 2.25] },
+    { name = "minimum_density", near = [450, 0.96] },
+]

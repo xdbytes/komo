@@ -416,6 +416,35 @@ fn fit_axis(
         Side::Left => (plot.x0, plot.y0, plot.y1),
         Side::Right => (plot.x1, plot.y0, plot.y1),
     };
+    if let Some([v0, v1]) = axis.bounds {
+        let to_t = |v: f64| -> Result<f64> {
+            match axis.scale {
+                Scale::Linear => Ok(v),
+                Scale::Log10 if v > 0.0 => Ok(v.log10()),
+                Scale::Log10 => bail!("对数轴的边界 {v} 必须 > 0"),
+            }
+        };
+        let (t0, t1) = (to_t(v0)?, to_t(v1)?);
+        let b = (t1 - t0) / (hi - lo);
+        let a = t0 - b * lo;
+        return Ok(AxisFit {
+            recipe: axis.clone(),
+            side,
+            ticks: vec![
+                Tick {
+                    value: v0,
+                    position: lo,
+                },
+                Tick {
+                    value: v1,
+                    position: hi,
+                },
+            ],
+            a,
+            b,
+            max_residual: 0.0,
+        });
+    }
     let horizontal = matches!(side, Side::Bottom | Side::Top);
     let mut positions: Vec<f64> = rules
         .iter()
