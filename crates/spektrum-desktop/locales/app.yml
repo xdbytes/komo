@@ -9,6 +9,9 @@ menu:
   app_about:
     zh-CN: 关于 Spektrum
     en: About Spektrum
+  app_settings:
+    zh-CN: 设置…
+    en: Settings…
   app_quit:
     zh-CN: 退出 Spektrum
     en: Quit Spektrum
@@ -26,6 +29,18 @@ command:
   about:
     zh-CN: 关于 Spektrum
     en: About Spektrum
+  settings:
+    zh-CN: 设置
+    en: Settings
+  settings_tooltip:
+    zh-CN: 打开通用与外观设置
+    en: Open general and appearance settings
+  toggle_sidebar:
+    zh-CN: 显示 / 隐藏文件栏
+    en: Toggle File Sidebar
+  back:
+    zh-CN: 返回
+    en: Back
   open:
     zh-CN: 打开…
     en: Open…
@@ -65,6 +80,9 @@ command:
   zoom_toggle_tooltip:
     zh-CN: 切换适应视口与 100% 视图
     en: Toggle fit and 100% zoom
+  preview:
+    zh-CN: 预览
+    en: Preview
   test_strip:
     zh-CN: 试条
     en: Test Strip
@@ -91,6 +109,9 @@ command:
     en: Delete
 
 editor:
+  brand_tagline:
+    zh-CN: 光谱胶片暗房
+    en: Spectral Film Darkroom
   empty_title:
     zh-CN: 没有打开照片
     en: No photo open
@@ -141,6 +162,9 @@ editor:
     en: "Couldn’t compute auto exposure: %{detail}."
 
 inspector:
+  title:
+    zh-CN: 暗房参数
+    en: Darkroom
   negative:
     zh-CN: 负片
     en: Negative
@@ -591,3 +615,151 @@ sidecar:
   unwritable:
     zh-CN: “%{path}”写不进去：%{detail}。
     en: "Couldn’t write “%{path}”: %{detail}."
+
+browser:
+  title:
+    zh-CN: 文件
+    en: Files
+  parent_folder:
+    zh-CN: 上一级文件夹
+    en: Parent folder
+  open_folder:
+    zh-CN: 打开文件夹…
+    en: Open Folder…
+  choose_folder_button:
+    zh-CN: 选择文件夹
+    en: Choose Folder
+  refresh:
+    zh-CN: 刷新文件列表
+    en: Refresh folder
+  read_failed:
+    zh-CN: 无法读取此文件夹：%{detail}。
+    en: "Couldn’t read this folder: %{detail}."
+  empty_folder:
+    zh-CN: 当前文件夹中没有子目录或受支持的照片。
+    en: No subfolders or supported photos in this folder.
+  welcome_hint:
+    zh-CN: 选择照片所在的文件夹，在这里直接浏览并快速切换整卷底片。
+    en: Choose a photo folder to browse and switch between frames directly here.
+  quick_folders:
+    zh-CN: 快速访问
+    en: Quick Access
+  folder_pictures:
+    zh-CN: 图片
+    en: Pictures
+  folder_desktop:
+    zh-CN: 桌面
+    en: Desktop
+  folder_downloads:
+    zh-CN: 下载
+    en: Downloads
+  folder_home:
+    zh-CN: 个人主目录
+    en: Home
+  photo_count:
+    zh-CN: "%{count} 张照片"
+    en: "%{count} photos"
+
+settings:
+  title:
+    zh-CN: 设置
+    en: Settings
+  appearance_section:
+    zh-CN: 外观与毛玻璃
+    en: Appearance & Frosted Glass
+  appearance_desc:
+    zh-CN: 调整界面明暗、窗口磨砂通透度以及照片正后方的无色偏衬底。
+    en: Adjust theme mode, window frosted-glass translucency, and the color-neutral photo mat.
+  theme_mode:
+    zh-CN: 外观模式
+    en: Theme mode
+  theme_mode_desc:
+    zh-CN: 自动跟随系统，或固定使用浅色画廊 / 深色暗房外观。
+    en: Match the system appearance, or lock to Light Gallery or Dark Studio.
+  theme_system:
+    zh-CN: 跟随系统
+    en: System
+  theme_light:
+    zh-CN: 浅色
+    en: Light
+  theme_dark:
+    zh-CN: 深色
+    en: Dark
+  glass_transparency:
+    zh-CN: 毛玻璃透明度
+    en: Frosted glass translucency
+  glass_transparency_desc:
+    zh-CN: 实时调节窗口与悬浮面板的通透程度；0% 为纯实色，拖动时全窗即时预览。
+    en: Adjust the translucency of the window and floating panes live; 0% is solid opaque.
+  glass_preset_solid:
+    zh-CN: 实色 0%
+    en: Solid 0%
+  glass_preset_standard:
+    zh-CN: 标准 48%
+    en: Standard 48%
+  glass_preset_airy:
+    zh-CN: 通透 72%
+    en: Airy 72%
+  glass_unsupported_hint:
+    zh-CN: 当前系统平台不支持硬件级窗口毛玻璃，界面已自动以纯实色中性灰层次显示。
+    en: Hardware window blur isn’t supported on this platform; using solid neutral surfaces automatically.
+  stage_mat:
+    zh-CN: 照片画布衬底
+    en: Photo stage mat
+  stage_mat_desc:
+    zh-CN: 照片正后方始终保持 100% 不透明零饱和度中性灰，严防桌面壁纸透色干扰调色判断。
+    en: The backdrop directly behind photos stays 100% opaque neutral gray to prevent color cast.
+  stage_mat_follow:
+    zh-CN: 跟随主题
+    en: Follow Theme
+  stage_mat_gray:
+    zh-CN: 暗房中灰
+    en: Middle Gray
+  stage_mat_charcoal:
+    zh-CN: 暗房深炭
+    en: Charcoal
+  stage_mat_black:
+    zh-CN: 纯粹深黑
+    en: Deep Black
+  workspace_section:
+    zh-CN: 工作区与存储
+    en: Workspace & Storage
+  workspace_desc:
+    zh-CN: 管理默认布局、界面语言与本地用户数据位置。
+    en: Manage default layout, interface language, and local user data location.
+  sidebar_default:
+    zh-CN: 左侧文件栏
+    en: Left file sidebar
+  sidebar_default_desc:
+    zh-CN: 启动时是否默认展开左侧文件管理器（亦可随时按快捷键切换）。
+    en: Show the left file browser panel by default on launch (also toggleable via shortcut).
+  option_shown:
+    zh-CN: 展开
+    en: Shown
+  option_hidden:
+    zh-CN: 折叠
+    en: Hidden
+  language:
+    zh-CN: 界面语言
+    en: Interface language
+  language_desc:
+    zh-CN: 自动匹配操作系统语言设置（支持简体中文与英文）。
+    en: Automatically matches your operating system language (Chinese and English).
+  language_auto:
+    zh-CN: 跟随系统
+    en: System Default
+  user_dir:
+    zh-CN: 用户数据目录
+    en: User data directory
+  user_dir_desc:
+    zh-CN: 通用设置、预设与备用参数附属文件仅写入此目录，不写入程序安装目录。
+    en: Settings, presets, and fallback sidecars are stored only here, never beside the executable.
+  user_dir_unavailable:
+    zh-CN: 无法定位本机用户数据目录
+    en: User data directory unavailable
+  about_desc:
+    zh-CN: 查看胶片与印放介质数据手册出处、许可协议与商标声明。
+    en: View film and print media datasheet citations, license, and trademark notices.
+  reset_defaults:
+    zh-CN: 恢复默认设置
+    en: Reset Defaults

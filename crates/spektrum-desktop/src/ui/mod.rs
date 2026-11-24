@@ -1,0 +1,7 @@
+//! Spektrum 桌面端基础 UI 组件库。
+//!
+//! 后续所有新面板、浮层、卡片与交互条均优先复用本模块提供的基础原语，保持视觉材质与空间语法高度一致。
+
+mod glass;
+
+pub use glass::{GlassStyleExt, GlassSurface, GlassTier};

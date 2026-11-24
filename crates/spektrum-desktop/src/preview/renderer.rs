@@ -106,6 +106,8 @@ pub struct RenderedFrame {
     pub photo: u64,
     /// 渲染尺寸。拖动中超过门槛时比显示尺寸小，界面放大显示。
     pub size: (u32, u32),
+    /// 若本次为局部 1:1 区域渲染，记录它覆盖的源图矩形；`None` 表示整幅照片。
+    pub region: Option<RenderRegion>,
     pub image: Arc<RenderImage>,
     pub times: FrameTimes,
 }
@@ -287,6 +289,7 @@ struct InFlight {
     phase: Phase,
     photo: u64,
     size: Size,
+    region: Option<RenderRegion>,
     requested: Instant,
     slot: usize,
     render_index: wgpu::SubmissionIndex,
@@ -404,6 +407,7 @@ impl PreviewChain {
             phase: rendered.phase,
             photo: queued.photo,
             size,
+            region: queued.region,
             requested: queued.requested,
             slot,
             render_index: rendered.submission,
@@ -462,6 +466,7 @@ impl PreviewChain {
             seq: frame.seq.get(),
             photo: frame.photo,
             size: (width, height),
+            region: frame.region,
             image,
             times: FrameTimes {
                 requested: frame.requested,

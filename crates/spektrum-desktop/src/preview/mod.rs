@@ -20,7 +20,7 @@ use spektrum_core::display_encode::DisplaySpace;
 pub use gpu::GpuContext;
 #[cfg(feature = "bench")]
 pub use pane::PaintedFrame;
-pub use pane::{PreviewPane, ZoomMode, fit_photo};
+pub use pane::{PreviewPane, ZoomChanged, ZoomMode, fit_photo};
 pub use renderer::{FrameReceiver, PreviewRenderer};
 pub use thumbnails::{
     THUMBNAIL_MAX_SIDE, ThumbnailBatch, ThumbnailReceiver, ThumbnailRenderer, compute_auto_exposure,

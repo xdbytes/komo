@@ -1,25 +1,35 @@
-//! 数值参数的控件：一个滑块加一个数值框。负片曝光、印放曝光、三个滤色都用它（SIM-03，D-29）。
+//! 数值参数的控件：精密滑块与等宽数值框（SIM-03，D-29、D-35）。
 //!
-//! 控件自己只管显示和输入，参数归编辑器：拖动中发 [`ParamEvent::Preview`]（编辑器拿临时值去渲染），
-//! 松手、在数值框里回车或离开、点步进按钮时发 [`ParamEvent::Commit`]（编辑器记一步撤销历史）。
-//! 编辑器撤销、重做、换照片时用 [`ParamControl::set_value`] 改显示，这时不发事件。
-//!
-//! 每个参数的范围、步长、显示几位小数写在 [`ParamSpec`] 里；界面的范围比引擎的有效范围小
-//! （胶片模型规格第 1.5、13.2 节），滑块才调得细。
+//! 视觉遵循 `docs/design/desktop-ui.md`：
+//! - 数值框采用等宽字体、无冗余步进图标（键盘上下键仍可精确步进），拖动滑块时数字绝不左右跳动；
+//! - 参数值偏离默认值时，标签旁浮现微小指示圆点；双击标签一键复位至默认值并记一步撤销；
+//! - 印放青/品/黄滤色支持低饱和光学滤片圆点，负片曝光支持标签旁「自动测光」微按钮。
 
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::component::button::Button;
+use gpui_kit::assets::IconName as LucideIcon;
+use gpui_kit::base::StyledExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{
     InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
 };
-use gpui_kit::component::label::Label;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use spektrum_core::film::{EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
+
+use crate::assets::studio_icon;
+use crate::theme::StudioTokens;
+
+/// 印放三色滤片的低饱和光学色点标识。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilterAccent {
+    Cyan,
+    Magenta,
+    Yellow,
+}
 
 /// 一个数值参数在界面上怎么调。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,14 +37,14 @@ pub struct ParamSpec {
     /// 滑块和数值框的下限和上限。
     min: f64,
     max: f64,
-    /// 没有照片时控件显示的默认值。
+    /// 没有照片时控件显示的默认值，也是双击标签复位到的值。
     default: f64,
     /// 是否带正负号显示（曝光/滤色带 `+`/`-`，强度倍率不带）。
     signed: bool,
     /// 最小单位：滑块按这个步长走，参数也按它取整再记下来，免得附属文件里出现
     /// 0.4999999701976776 这样的数（滑块内部是 f32）。1 / step 必须是整数。
     step: f64,
-    /// 数值框的步进按钮和上下键一次改多少。
+    /// 数值框上下键一次改多少。
     input_step: f64,
     /// 数值框里显示几位小数。
     decimals: usize,
@@ -139,6 +149,8 @@ pub struct ParamControl {
     label: SharedString,
     /// 读屏软件念的名字：同一面板里有两个“曝光”，这里写全（“负片曝光”）。
     accessibility_label: SharedString,
+    /// 标签前的低饱和光学滤片圆点（仅青/品/黄滤色使用）。
+    accent: Option<FilterAccent>,
     /// 标签旁可选的小动作按钮（例如手动「自动测光」，SIM-03 / D-36）。
     action: Option<ParamAction>,
     slider: Entity<SliderState>,
@@ -185,6 +197,7 @@ impl ParamControl {
             spec,
             label,
             accessibility_label,
+            accent: None,
             action: None,
             slider,
             input,
@@ -193,6 +206,12 @@ impl ParamControl {
             slider_bounds: Rc::new(Cell::new(None)),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// 为印放滤色参数附带低饱和光学滤片圆点。
+    pub fn with_accent(mut self, accent: FilterAccent) -> Self {
+        self.accent = Some(accent);
+        self
     }
 
     /// 在标签旁挂一个小动作按钮（点击发 [`ParamEvent::Action`]）。
@@ -243,6 +262,17 @@ impl ParamControl {
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn slider_bounds(&self) -> Option<Bounds<Pixels>> {
         self.slider_bounds.get()
+    }
+
+    fn is_modified(&self) -> bool {
+        !self.disabled && (self.value - self.spec.default).abs() > 1e-9
+    }
+
+    fn reset_to_default(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.disabled || !self.is_modified() {
+            return;
+        }
+        self.commit(self.spec.default, window, cx);
     }
 
     fn on_slider(
@@ -317,37 +347,97 @@ impl ParamControl {
 
 impl Render for ParamControl {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let tokens = StudioTokens::of(cx);
         let slider_bounds = self.slider_bounds.clone();
         let disabled = self.disabled;
+        let modified = self.is_modified();
+        let label_color = if disabled {
+            theme.muted_foreground
+        } else {
+            theme.foreground
+        };
+        let accent_color = self.accent.map(|accent| match accent {
+            FilterAccent::Cyan => tokens.filter_cyan,
+            FilterAccent::Magenta => tokens.filter_magenta,
+            FilterAccent::Yellow => tokens.filter_yellow,
+        });
+        let mono_font = theme.mono_font_family.clone();
+
         let action_button = self.action.as_ref().map(|action| {
             Button::new(action.id)
-                .outline()
+                .ghost()
                 .xsmall()
+                .compact()
+                .icon(studio_icon(LucideIcon::Sparkles).xsmall())
                 .label(action.label.clone())
                 .tooltip(action.tooltip.clone())
                 .loading(action.loading)
                 .disabled(disabled || action.loading)
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(ParamEvent::Action)))
         });
+
         v_flex()
-            .gap_2()
+            .gap_0p5()
             .child(
                 h_flex()
                     .items_center()
-                    .gap_2()
                     .justify_between()
+                    .gap_2()
                     .child(
                         h_flex()
                             .items_center()
-                            .gap_2()
+                            .gap_1p5()
                             .min_w_0()
-                            .child(Label::new(self.label.clone()))
+                            .child(
+                                h_flex()
+                                    .id(("param-label", cx.entity_id()))
+                                    .items_center()
+                                    .gap_1p5()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                                            if event.click_count >= 2 {
+                                                this.reset_to_default(window, cx);
+                                            }
+                                        }),
+                                    )
+                                    .when_some(accent_color, |row, color| {
+                                        row.child(
+                                            div()
+                                                .flex_none()
+                                                .size(px(6.0))
+                                                .rounded_full()
+                                                .bg(color)
+                                                .when(disabled, |dot| dot.opacity(0.4)),
+                                        )
+                                    })
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_medium()
+                                            .text_color(label_color)
+                                            .child(self.label.clone()),
+                                    )
+                                    .when(modified, |row| {
+                                        row.child(
+                                            div()
+                                                .flex_none()
+                                                .size(px(4.0))
+                                                .rounded_full()
+                                                .bg(tokens.modified_dot),
+                                        )
+                                    }),
+                            )
                             .when_some(action_button, |row, button| row.child(button)),
                     )
                     .child(
                         NumberInput::new(&self.input)
-                            .small()
-                            .w_24()
+                            .xsmall()
+                            .stepper(false)
+                            .w_16()
+                            .font_family(mono_font)
+                            .text_xs()
                             .accessibility_label(self.accessibility_label.clone())
                             .disabled(disabled),
                     ),

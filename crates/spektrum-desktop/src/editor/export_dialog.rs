@@ -15,6 +15,8 @@ use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::pipeline::Size;
 
 use crate::export::ExportFormat;
+use crate::theme::StudioTokens;
+use crate::ui::GlassSurface;
 
 /// 导出对话框保留的选项状态（在 `open_dialog` 之前创建为 `Entity`，遵循 gpui-kit 编码规范）。
 pub struct ExportDialogState {
@@ -91,7 +93,7 @@ pub fn ensure_extension(path: PathBuf, format: ExportFormat) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// 打开导出配置对话框；点击「导出…」关闭弹窗并回调所选格式与色彩空间。
+/// 打开导出配置对话框；点击「选择位置并导出…」关闭弹窗并回调所选格式与色彩空间。
 #[allow(clippy::too_many_arguments)]
 pub fn open_export_dialog(
     state: Entity<ExportDialogState>,
@@ -105,6 +107,8 @@ pub fn open_export_dialog(
     let on_confirm = std::rc::Rc::new(on_confirm);
     window.open_dialog(cx, move |dialog, _window, cx| {
         let theme = cx.theme();
+        let tokens = StudioTokens::of(cx);
+        let mono_font = theme.mono_font_family.clone();
         let current = state.read(cx);
         let format = current.format();
         let space = current.space();
@@ -119,15 +123,18 @@ pub fn open_export_dialog(
         let confirm = on_confirm.clone();
 
         let body = v_flex()
-            .gap_5()
+            .gap_3p5()
             .child(
-                v_flex()
-                    .gap_2()
+                GlassSurface::section()
+                    .flex()
+                    .flex_col()
+                    .gap_2p5()
+                    .p_3()
                     .child(
                         div()
-                            .text_sm()
+                            .text_xs()
                             .font_semibold()
-                            .text_color(theme.foreground)
+                            .text_color(theme.muted_foreground)
                             .child(t!("export.format")),
                     )
                     .child(
@@ -156,13 +163,16 @@ pub fn open_export_dialog(
                     ),
             )
             .child(
-                v_flex()
-                    .gap_2()
+                GlassSurface::section()
+                    .flex()
+                    .flex_col()
+                    .gap_2p5()
+                    .p_3()
                     .child(
                         div()
-                            .text_sm()
+                            .text_xs()
                             .font_semibold()
-                            .text_color(theme.foreground)
+                            .text_color(theme.muted_foreground)
                             .child(t!("export.color_space")),
                     )
                     .child(
@@ -202,31 +212,51 @@ pub fn open_export_dialog(
                     ),
             )
             .child(
-                v_flex()
-                    .gap_1()
+                GlassSurface::section()
+                    .flex()
+                    .flex_col()
+                    .gap_1p5()
                     .p_3()
-                    .rounded(theme.radius)
-                    .bg(theme.muted)
                     .text_xs()
                     .text_color(theme.muted_foreground)
                     .child(
                         h_flex()
+                            .items_center()
                             .justify_between()
+                            .gap_2()
                             .child(t!("export.summary_size"))
-                            .child(format!("{} × {}", photo_size.width, photo_size.height)),
+                            .child(
+                                div()
+                                    .font_family(mono_font)
+                                    .text_color(theme.foreground)
+                                    .child(format!("{} × {}", photo_size.width, photo_size.height)),
+                            ),
                     )
                     .child(
                         h_flex()
+                            .items_center()
                             .justify_between()
+                            .gap_2()
                             .child(t!("export.summary_stock"))
-                            .child(format!("{film_name} → {paper_name}")),
+                            .child(
+                                div()
+                                    .font_medium()
+                                    .text_color(theme.foreground)
+                                    .child(format!("{film_name} → {paper_name}")),
+                            ),
                     )
-                    .child(t!("export.summary_metadata")),
+                    .child(
+                        div()
+                            .pt_1p5()
+                            .border_t_1()
+                            .border_color(tokens.pane_divider)
+                            .child(t!("export.summary_metadata")),
+                    ),
             );
 
         dialog
             .title(t!("export.dialog_title"))
-            .width(px(460.0))
+            .width(px(468.0))
             .child(body)
             .footer(
                 DialogFooter::new()

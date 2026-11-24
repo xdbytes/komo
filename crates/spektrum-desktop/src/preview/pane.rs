@@ -1,16 +1,15 @@
-//! 预览面板：照片适应视口显示；把显示尺寸和编辑状态发给渲染线程，把它交来的 RenderImage
-//! 画进 GPUI，并管理它们在图集里的生命周期。
+//! 预览面板：支持适应视口、100% 物理 1:1 以及任意倍率自由缩放与自由拖动；把显示尺寸和编辑状态
+//! 发给渲染线程，将返回的 `RenderImage` 精确映射到画布坐标并管理图集生命周期。
 //!
-//! - 照片按比例缩放到正好放进视口（可以放大），居中，起点对齐物理像素。发给引擎的显示尺寸
-//!   （`RenderRequest::display`）就是照片占的这块物理像素，不是整个视口（架构第 3 节“渲染尺寸”）。
-//! - 拖窗口大小算拖动中（`Phase::Interactive`）：尺寸停下来一小会儿（[`VIEWPORT_SETTLE`]）以后
-//!   再发一个补全请求（`Phase::Settled`）。拖参数的拖动和松手由编辑器发（[`PreviewPane::show`]）。
-//! - 渲染出来的尺寸比显示尺寸小时（拖动中超过门槛先出低分辨率），GPUI 把它放大画满这块区域。
-//!
-//! GPUI 按 `ImageId` 缓存图集里的图块，而每个新的 `RenderImage` 都有新的 `ImageId`，
-//! 所以换帧时必须用 `drop_image` 把上一帧从图集释放，否则图集会一直涨。
-//! 释放放在新帧画进图集之后：Metal 的命令缓冲会持有它用到的纹理，
-//! 上一帧如果还在 GPU 上合成，纹理要等那一帧完成才真正释放。
+//! - 初始打开处于「适应视口」（`ZoomMode::Fit`）：照片按比例缩放到正好放进视口（可以放大），
+//!   居中，起点对齐物理像素。发给引擎的显示尺寸（`RenderRequest::display`）就是照片占的这块物理像素
+//!   （架构第 3 节“渲染尺寸”，同时保证 `--bench` 固定物理视口精确对齐）。
+//! - 自由缩放与拖动：支持鼠标滚轮、触控板双指捏合（以光标/捏合中心为锚点）和任意倍率下左键自由拖动；
+//!   倍率 `< 0.95` 时复用全图帧由 GPU 零延迟实时变换；倍率 `>= 0.95` 时按当前视口覆盖的源图矩形
+//!   向引擎请求 1:1 物理像素局部渲染（保留真实胶片颗粒与细节），每帧按自身 `region` 精确落位，
+//!   拖拽与缩放过程绝不跳动或拉伸错位。
+//! - 拖窗口大小、滚轮缩放或局部拖动中发 `Phase::Interactive`，停手 [`VIEWPORT_SETTLE`] 后发 `Phase::Settled` 补全。
+//! - 每个新的 `RenderImage` 都有新的 `ImageId`，换帧后必须 `drop_image` 释放上一帧，防止图集泄漏。
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -26,15 +25,25 @@ use super::renderer::{
 use crate::photo::Photo;
 use crate::preview::GpuContext;
 
-/// 预览缩放模式：适应视口，或 100% 物理 1:1 像素查看真实颗粒与细节（UX-06）。
+/// 缩放倍率或缩放模式变化事件（供编辑器页头同步实时百分比显示，避免每帧画面到达都重排编辑器）。
+#[derive(Clone, Copy, Debug)]
+pub struct ZoomChanged;
+
+/// 预览缩放模式：适应视口、100% 物理 1:1（UX-06）或自由缩放/平移状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZoomMode {
     Fit,
     OneToOne,
+    Custom,
 }
 
-/// 视口尺寸停止变化多久以后算“松手”，发补全请求。
+/// 视口尺寸变化、滚轮缩放或拖动停止多久后发补全请求。
 pub const VIEWPORT_SETTLE: Duration = Duration::from_millis(150);
+
+/// 最大放大倍率（800%，即 1 个源图像素占 8×8 屏幕物理像素）。
+const MAX_ZOOM_SCALE: f64 = 8.0;
+/// 切换到 1:1 局部源图渲染的倍率门槛（`>= 0.95` 时直接由引擎 1:1 渲染可见区域以保留真实颗粒）。
+const REGION_RENDER_THRESHOLD: f64 = 0.95;
 
 /// 新帧第一次画进图集时的记录，供测量使用。
 #[derive(Clone, Copy, Debug)]
@@ -63,10 +72,15 @@ pub struct PhotoRect {
     pub size: Size,
 }
 
+/// 照片适应视口时的物理缩放倍率（屏幕物理像素 / 源图物理像素）。
+pub fn fit_scale_for(photo: Size, viewport: Size) -> f64 {
+    (f64::from(viewport.width.max(1)) / f64::from(photo.width.max(1)))
+        .min(f64::from(viewport.height.max(1)) / f64::from(photo.height.max(1)))
+}
+
 /// 照片按比例缩放到正好放进视口（可以放大），居中。宽高都至少 1 个像素。
 pub fn fit_photo(photo: Size, viewport: Size) -> PhotoRect {
-    let scale = (f64::from(viewport.width) / f64::from(photo.width))
-        .min(f64::from(viewport.height) / f64::from(photo.height));
+    let scale = fit_scale_for(photo, viewport);
     let fitted = |length: u32, limit: u32| {
         ((f64::from(length) * scale).round() as u32).clamp(1, limit.max(1))
     };
@@ -83,35 +97,61 @@ pub fn fit_photo(photo: Size, viewport: Size) -> PhotoRect {
     }
 }
 
-/// 100% 模式下计算源图可见子区域与视口内的绘制位置（照片小于视口时居中，否则按中心点裁出视口大小）。
-pub fn region_for_one_to_one(
+/// 在给定缩放倍率与平移偏移（照片中心相对视口中心的屏幕物理像素偏移）下，
+/// 计算视口覆盖到的源图可见子区域（用于 1:1 局部高精度渲染）。
+pub fn visible_source_region(
     photo: Size,
     viewport: Size,
-    center: (f64, f64),
-) -> (RenderRegion, PhotoRect) {
-    let vis_w = photo.width.min(viewport.width).max(1);
-    let vis_h = photo.height.min(viewport.height).max(1);
-    let max_x = photo.width.saturating_sub(vis_w) as f64;
-    let max_y = photo.height.saturating_sub(vis_h) as f64;
-    let ox = (center.0 - f64::from(vis_w) * 0.5)
-        .clamp(0.0, max_x)
-        .round() as u32;
-    let oy = (center.1 - f64::from(vis_h) * 0.5)
-        .clamp(0.0, max_y)
-        .round() as u32;
-    let size = Size::new(vis_w, vis_h);
-    let region = RenderRegion {
-        origin: [ox, oy],
-        size,
-    };
-    let rect = PhotoRect {
-        offset: (
-            viewport.width.saturating_sub(vis_w) / 2,
-            viewport.height.saturating_sub(vis_h) / 2,
-        ),
-        size,
-    };
-    (region, rect)
+    scale: f64,
+    pan_offset: (f64, f64),
+) -> RenderRegion {
+    let sw = f64::from(photo.width.max(1));
+    let sh = f64::from(photo.height.max(1));
+    let vw = f64::from(viewport.width.max(1));
+    let vh = f64::from(viewport.height.max(1));
+    let s = scale.max(1e-4);
+
+    let photo_left = vw * 0.5 + pan_offset.0 - sw * s * 0.5;
+    let photo_top = vh * 0.5 + pan_offset.1 - sh * s * 0.5;
+
+    let x0 = ((0.0 - photo_left) / s).floor().clamp(0.0, sw - 1.0) as u32;
+    let y0 = ((0.0 - photo_top) / s).floor().clamp(0.0, sh - 1.0) as u32;
+    let x1 = ((vw - photo_left) / s)
+        .ceil()
+        .clamp(f64::from(x0) + 1.0, sw) as u32;
+    let y1 = ((vh - photo_top) / s).ceil().clamp(f64::from(y0) + 1.0, sh) as u32;
+
+    RenderRegion {
+        origin: [x0, y0],
+        size: Size::new((x1 - x0).max(1), (y1 - y0).max(1)),
+    }
+}
+
+/// 以视口内屏幕物理坐标 `anchor` 为缩放锚点，从 `old_scale` 缩放到 `new_scale` 时的新平移偏移。
+pub fn zoom_pan_around_anchor(
+    viewport: Size,
+    anchor: (f64, f64),
+    old_scale: f64,
+    new_scale: f64,
+    old_pan: (f64, f64),
+) -> (f64, f64) {
+    let ratio = new_scale / old_scale.max(1e-6);
+    let dx = anchor.0 - f64::from(viewport.width) * 0.5;
+    let dy = anchor.1 - f64::from(viewport.height) * 0.5;
+    (dx - (dx - old_pan.0) * ratio, dy - (dy - old_pan.1) * ratio)
+}
+
+/// 温和的防丢失边界：允许把照片自由拖到视口任意位置，同时保证至少留有一小块在视口内。
+fn clamp_pan_offset(photo: Size, viewport: Size, scale: f64, pan: (f64, f64)) -> (f64, f64) {
+    let pw = f64::from(photo.width) * scale;
+    let ph = f64::from(photo.height) * scale;
+    let vw = f64::from(viewport.width);
+    let vh = f64::from(viewport.height);
+    let keep_x = (pw * 0.5).min(64.0);
+    let keep_y = (ph * 0.5).min(64.0);
+    let max_x = (vw * 0.5 + pw * 0.5 - keep_x).max(0.0);
+    let max_y = (vh * 0.5 + ph * 0.5 - keep_y).max(0.0);
+    (pan.0.clamp(-max_x, max_x), pan.1.clamp(-max_y, max_y))
 }
 
 pub struct PreviewPane {
@@ -121,17 +161,20 @@ pub struct PreviewPane {
     next_photo: u64,
     /// 要显示的编辑状态（拖动中是临时值）。
     state: EditState,
-    /// 缩放模式与 100% 模式下的视口中心（源图物理像素坐标）。
+    /// 当前缩放模式。
     zoom: ZoomMode,
-    pan_center: (f64, f64),
-    /// 100% 拖动平移状态：(按下时的逻辑坐标, 按下时的 pan_center)。
+    /// 当前物理缩放倍率（屏幕物理像素 / 源图物理像素）；`ZoomMode::Fit` 下由视口实时推导。
+    scale: f64,
+    /// 照片中心相对视口中心的屏幕物理像素偏移；`ZoomMode::Fit` 下恒为 `(0.0, 0.0)`。
+    pan_offset: (f64, f64),
+    /// 鼠标左键拖动平移状态：(按下时的逻辑坐标, 按下时的 pan_offset)。
     drag_pan: Option<(Point<Pixels>, (f64, f64))>,
     /// 最近一次布局得到的视口物理像素尺寸与逻辑边界。
     viewport: Option<Size>,
     bounds: Option<Bounds<Pixels>>,
     /// 上一次发出的请求，完全一样的不重发。
     requested: Option<PreviewRequest>,
-    /// 视口变了以后，等它停下来再发补全请求。
+    /// 视口变化、滚轮或拖动后等停手再发补全请求。
     settle: Option<Task<()>>,
     /// 最新收到、要显示的一帧。
     current: Option<Received>,
@@ -145,6 +188,8 @@ struct Received {
     frame: RenderedFrame,
     received: Instant,
 }
+
+impl EventEmitter<ZoomChanged> for PreviewPane {}
 
 impl PreviewPane {
     pub fn new(renderer: PreviewRenderer, frames: FrameReceiver, cx: &mut Context<Self>) -> Self {
@@ -169,7 +214,8 @@ impl PreviewPane {
             next_photo: 0,
             state: EditState::default(),
             zoom: ZoomMode::Fit,
-            pan_center: (0.0, 0.0),
+            scale: 1.0,
+            pan_offset: (0.0, 0.0),
             drag_pan: None,
             viewport: None,
             bounds: None,
@@ -182,15 +228,16 @@ impl PreviewPane {
         }
     }
 
-    /// 换照片，按 `state` 显示，回到适应视口模式。
+    /// 换照片，按 `state` 显示，回到适应视口模式并居中。
     pub fn open(&mut self, photo: Photo, state: EditState, cx: &mut Context<Self>) {
         self.next_photo += 1;
-        self.pan_center = (
-            f64::from(photo.size.width) * 0.5,
-            f64::from(photo.size.height) * 0.5,
-        );
         self.zoom = ZoomMode::Fit;
+        self.pan_offset = (0.0, 0.0);
         self.drag_pan = None;
+        self.scale = self
+            .viewport
+            .map(|vp| fit_scale_for(photo.size, vp))
+            .unwrap_or(1.0);
         self.photo = Some((self.next_photo, photo.size));
         self.state = state;
         self.settle = None;
@@ -221,26 +268,55 @@ impl PreviewPane {
         self.zoom
     }
 
-    /// 切换适应视口 ↔ 100% 物理 1:1 视图（UX-06）。
-    pub fn toggle_zoom(&mut self, cx: &mut Context<Self>) {
+    /// 当前实际显示倍率百分比（如 `100` 表示 100% 物理 1:1）；无照片时为 `None`。
+    pub fn zoom_percent(&self) -> Option<u32> {
+        let (_, source) = self.photo?;
+        let s = self.effective_scale(source);
+        Some((s * 100.0).round().max(1.0) as u32)
+    }
+
+    /// 复位到「适应视口」并居中。
+    pub fn set_zoom_fit(&mut self, cx: &mut Context<Self>) {
         let Some((_, source)) = self.photo else {
             return;
         };
-        match self.zoom {
-            ZoomMode::Fit => {
-                self.zoom = ZoomMode::OneToOne;
-                self.pan_center = (
-                    f64::from(source.width) * 0.5,
-                    f64::from(source.height) * 0.5,
-                );
-            }
-            ZoomMode::OneToOne => {
-                self.zoom = ZoomMode::Fit;
-                self.drag_pan = None;
-            }
+        self.zoom = ZoomMode::Fit;
+        self.pan_offset = (0.0, 0.0);
+        self.drag_pan = None;
+        if let Some(vp) = self.viewport {
+            self.scale = fit_scale_for(source, vp);
         }
+        self.settle = None;
         self.request(Phase::Settled);
+        cx.emit(ZoomChanged);
         cx.notify();
+    }
+
+    /// 切换到「100% 物理 1:1 像素」并居中。
+    pub fn set_zoom_one_to_one(&mut self, cx: &mut Context<Self>) {
+        if self.photo.is_none() {
+            return;
+        }
+        self.zoom = ZoomMode::OneToOne;
+        self.scale = 1.0;
+        self.pan_offset = (0.0, 0.0);
+        self.drag_pan = None;
+        self.settle = None;
+        self.request(Phase::Settled);
+        cx.emit(ZoomChanged);
+        cx.notify();
+    }
+
+    /// 切换适应视口 ↔ 100% 物理 1:1 视图（UX-06）。
+    pub fn toggle_zoom(&mut self, cx: &mut Context<Self>) {
+        if self.photo.is_none() {
+            return;
+        }
+        if self.zoom == ZoomMode::Fit {
+            self.set_zoom_one_to_one(cx);
+        } else {
+            self.set_zoom_fit(cx);
+        }
     }
 
     /// 按 `state` 显示：拖动中发 [`Phase::Interactive`]，松手、撤销、重做发 [`Phase::Settled`]。
@@ -283,22 +359,70 @@ impl PreviewPane {
         self.renderer.discarded_frames()
     }
 
+    fn effective_scale(&self, source: Size) -> f64 {
+        if self.zoom == ZoomMode::Fit {
+            self.viewport
+                .map(|vp| fit_scale_for(source, vp))
+                .unwrap_or(self.scale)
+        } else {
+            self.scale
+        }
+    }
+
+    fn min_scale(&self, source: Size) -> f64 {
+        let fit = self
+            .viewport
+            .map(|vp| fit_scale_for(source, vp))
+            .unwrap_or(0.25);
+        (fit * 0.25).clamp(0.02, 0.1)
+    }
+
+    fn sync_zoom_mode(&mut self, source: Size) {
+        let fit = self
+            .viewport
+            .map(|vp| fit_scale_for(source, vp))
+            .unwrap_or(1.0);
+        let centered = self.pan_offset.0.abs() < 0.5 && self.pan_offset.1.abs() < 0.5;
+        if centered && (self.scale - fit).abs() / fit.max(1e-6) < 0.005 {
+            self.zoom = ZoomMode::Fit;
+            self.scale = fit;
+            self.pan_offset = (0.0, 0.0);
+        } else if (self.scale - 1.0).abs() < 0.005 {
+            self.zoom = ZoomMode::OneToOne;
+            self.scale = 1.0;
+        } else {
+            self.zoom = ZoomMode::Custom;
+        }
+    }
+
+    fn schedule_settle(&mut self, cx: &mut Context<Self>) {
+        self.settle = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(VIEWPORT_SETTLE).await;
+            let _ = this.update(cx, |pane, _| pane.request(Phase::Settled));
+        }));
+    }
+
     fn set_viewport(&mut self, viewport: Size, cx: &mut Context<Self>) {
         if self.viewport == Some(viewport) {
             return;
         }
         let first = self.viewport.is_none();
         self.viewport = Some(viewport);
+        if let Some((_, source)) = self.photo {
+            if self.zoom == ZoomMode::Fit {
+                self.scale = fit_scale_for(source, viewport);
+                self.pan_offset = (0.0, 0.0);
+            } else {
+                self.pan_offset = clamp_pan_offset(source, viewport, self.scale, self.pan_offset);
+            }
+        }
         if first {
             self.request(Phase::Settled);
             return;
         }
         // 拖窗口大小算拖动中；停下来以后补全。
         self.request(Phase::Interactive);
-        self.settle = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(VIEWPORT_SETTLE).await;
-            let _ = this.update(cx, |pane, _| pane.request(Phase::Settled));
-        }));
+        self.schedule_settle(cx);
     }
 
     fn make_request(&self, phase: Phase) -> Option<PreviewRequest> {
@@ -307,12 +431,12 @@ impl PreviewPane {
         if viewport.width == 0 || viewport.height == 0 {
             return None;
         }
-        let (display, region) = match self.zoom {
-            ZoomMode::Fit => (fit_photo(source, viewport).size, None),
-            ZoomMode::OneToOne => {
-                let (region, rect) = region_for_one_to_one(source, viewport, self.pan_center);
-                (rect.size, Some(region))
-            }
+        let scale = self.effective_scale(source);
+        let (display, region) = if scale >= REGION_RENDER_THRESHOLD {
+            let region = visible_source_region(source, viewport, scale, self.pan_offset);
+            (region.size, Some(region))
+        } else {
+            (fit_photo(source, viewport).size, None)
         };
         Some(PreviewRequest {
             phase,
@@ -334,20 +458,66 @@ impl PreviewPane {
         self.renderer.request(request);
     }
 
-    fn clamp_pan(&mut self) {
-        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
+    fn apply_zoom_factor(
+        &mut self,
+        factor: f64,
+        anchor_window_pos: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some((_, source)), Some(viewport), Some(bounds)) =
+            (self.photo, self.viewport, self.bounds)
+        else {
             return;
         };
-        let half_w = f64::from(source.width.min(viewport.width)) * 0.5;
-        let half_h = f64::from(source.height.min(viewport.height)) * 0.5;
-        self.pan_center.0 = self
-            .pan_center
-            .0
-            .clamp(half_w, (f64::from(source.width) - half_w).max(half_w));
-        self.pan_center.1 = self
-            .pan_center
-            .1
-            .clamp(half_h, (f64::from(source.height) - half_h).max(half_h));
+        if !factor.is_finite() || (factor - 1.0).abs() < 1e-5 {
+            return;
+        }
+        let old_scale = self.effective_scale(source);
+        let new_scale = (old_scale * factor).clamp(self.min_scale(source), MAX_ZOOM_SCALE);
+        if (new_scale - old_scale).abs() < 1e-6 {
+            return;
+        }
+
+        let dpr = f64::from(window.scale_factor());
+        let anchor = (
+            f64::from((anchor_window_pos.x - bounds.origin.x).as_f32()) * dpr,
+            f64::from((anchor_window_pos.y - bounds.origin.y).as_f32()) * dpr,
+        );
+        let new_pan =
+            zoom_pan_around_anchor(viewport, anchor, old_scale, new_scale, self.pan_offset);
+        self.scale = new_scale;
+        self.pan_offset = clamp_pan_offset(source, viewport, new_scale, new_pan);
+        self.sync_zoom_mode(source);
+
+        self.request(Phase::Interactive);
+        self.schedule_settle(cx);
+        cx.emit(ZoomChanged);
+        cx.notify();
+    }
+
+    fn on_scroll_wheel(
+        &mut self,
+        event: &ScrollEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.photo.is_none() {
+            return;
+        }
+        let factor = match event.delta {
+            ScrollDelta::Lines(delta) => (f64::from(delta.y) * 0.14).exp(),
+            ScrollDelta::Pixels(delta) => (f64::from(delta.y.as_f32()) * 0.0045).exp(),
+        };
+        self.apply_zoom_factor(factor, event.position, window, cx);
+    }
+
+    fn on_pinch(&mut self, event: &PinchEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.photo.is_none() {
+            return;
+        }
+        let factor = (1.0 + f64::from(event.delta)).clamp(0.5, 2.0);
+        self.apply_zoom_factor(factor, event.position, window, cx);
     }
 
     fn on_mouse_down(
@@ -363,55 +533,84 @@ impl PreviewPane {
             return;
         };
         if event.click_count >= 2 {
-            if self.zoom == ZoomMode::Fit {
-                // 双击适应模式时，以点击位置为中心切到 100%。
+            let current_scale = self.effective_scale(source);
+            if self.zoom == ZoomMode::Fit || current_scale < 0.98 {
+                // 双击适应或缩小状态时，以点击位置为锚点切到 100% 物理 1:1。
                 if let (Some(viewport), Some(bounds)) = (self.viewport, self.bounds) {
-                    let scale = f64::from(window.scale_factor());
-                    let rect = fit_photo(source, viewport);
-                    let lx = f64::from((event.position.x - bounds.origin.x).as_f32()) * scale;
-                    let ly = f64::from((event.position.y - bounds.origin.y).as_f32()) * scale;
-                    let u = ((lx - f64::from(rect.offset.0)) / f64::from(rect.size.width))
-                        .clamp(0.0, 1.0);
-                    let v = ((ly - f64::from(rect.offset.1)) / f64::from(rect.size.height))
-                        .clamp(0.0, 1.0);
-                    self.pan_center = (u * f64::from(source.width), v * f64::from(source.height));
+                    let dpr = f64::from(window.scale_factor());
+                    let anchor = (
+                        f64::from((event.position.x - bounds.origin.x).as_f32()) * dpr,
+                        f64::from((event.position.y - bounds.origin.y).as_f32()) * dpr,
+                    );
+                    let new_pan = zoom_pan_around_anchor(
+                        viewport,
+                        anchor,
+                        current_scale,
+                        1.0,
+                        self.pan_offset,
+                    );
+                    self.scale = 1.0;
+                    self.pan_offset = clamp_pan_offset(source, viewport, 1.0, new_pan);
+                    self.zoom = ZoomMode::OneToOne;
+                } else {
+                    self.set_zoom_one_to_one(cx);
+                    return;
                 }
-                self.zoom = ZoomMode::OneToOne;
-                self.clamp_pan();
-            } else {
-                self.zoom = ZoomMode::Fit;
                 self.drag_pan = None;
+                self.settle = None;
+                self.request(Phase::Settled);
+                cx.emit(ZoomChanged);
+                cx.notify();
+            } else {
+                // 已在 100% 或放大状态时，双击复位适应视口并居中。
+                self.set_zoom_fit(cx);
             }
-            self.request(Phase::Settled);
-            cx.notify();
             return;
         }
-        if self.zoom == ZoomMode::OneToOne {
-            self.drag_pan = Some((event.position, self.pan_center));
-            cx.notify();
+
+        // 任何缩放比例下都允许鼠标左键按住自由拖动照片。
+        if self.zoom == ZoomMode::Fit {
+            self.scale = self.effective_scale(source);
         }
+        self.drag_pan = Some((event.position, self.pan_offset));
+        cx.notify();
     }
 
     fn on_mouse_move(
         &mut self,
         event: &MouseMoveEvent,
         window: &mut Window,
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) {
-        let Some((start_pos, start_center)) = self.drag_pan else {
+        let Some((start_pos, start_pan)) = self.drag_pan else {
             return;
         };
         if !event.dragging() {
             self.drag_pan = None;
             self.request(Phase::Settled);
+            cx.notify();
             return;
         }
-        let scale = f64::from(window.scale_factor());
-        let dx = f64::from((event.position.x - start_pos.x).as_f32()) * scale;
-        let dy = f64::from((event.position.y - start_pos.y).as_f32()) * scale;
-        self.pan_center = (start_center.0 - dx, start_center.1 - dy);
-        self.clamp_pan();
-        self.request(Phase::Interactive);
+        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
+            return;
+        };
+        let dpr = f64::from(window.scale_factor());
+        let dx = f64::from((event.position.x - start_pos.x).as_f32()) * dpr;
+        let dy = f64::from((event.position.y - start_pos.y).as_f32()) * dpr;
+        let scale = self.effective_scale(source);
+        self.scale = scale;
+        self.pan_offset = clamp_pan_offset(
+            source,
+            viewport,
+            scale,
+            (start_pan.0 + dx, start_pan.1 + dy),
+        );
+        self.sync_zoom_mode(source);
+
+        if scale >= REGION_RENDER_THRESHOLD {
+            self.request(Phase::Interactive);
+        }
+        cx.notify();
     }
 
     fn on_mouse_up(&mut self, _event: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
@@ -428,21 +627,50 @@ impl PreviewPane {
             return;
         };
         let frame = &current.frame;
-        let scale = window.scale_factor();
-        let rect = match self.zoom {
-            ZoomMode::Fit => fit_photo(source, viewport),
-            ZoomMode::OneToOne => region_for_one_to_one(source, viewport, self.pan_center).1,
+        let dpr = f64::from(window.scale_factor());
+
+        // 按当前相机位姿与该帧对应的源图区域精确落位：
+        // - `ZoomMode::Fit` 且整幅帧时，走与 `fit_photo` 逐像素一致的整数对齐（保障基准测试）；
+        // - 其余状态按浮点相机精确映射，旧帧在拖拽/缩放未完成时依然严丝合缝，绝不跳动。
+        let image_bounds = if self.zoom == ZoomMode::Fit && frame.region.is_none() {
+            let rect = fit_photo(source, viewport);
+            Bounds::new(
+                point(
+                    bounds.origin.x + px((f64::from(rect.offset.0) / dpr) as f32),
+                    bounds.origin.y + px((f64::from(rect.offset.1) / dpr) as f32),
+                ),
+                size(
+                    px((f64::from(rect.size.width) / dpr) as f32),
+                    px((f64::from(rect.size.height) / dpr) as f32),
+                ),
+            )
+        } else {
+            let scale = self.effective_scale(source);
+            let vw = f64::from(viewport.width);
+            let vh = f64::from(viewport.height);
+            let sw = f64::from(source.width);
+            let sh = f64::from(source.height);
+            let photo_left = vw * 0.5 + self.pan_offset.0 - sw * scale * 0.5;
+            let photo_top = vh * 0.5 + self.pan_offset.1 - sh * scale * 0.5;
+
+            let (left_px, top_px, w_px, h_px) = match frame.region {
+                Some(region) => (
+                    photo_left + f64::from(region.origin[0]) * scale,
+                    photo_top + f64::from(region.origin[1]) * scale,
+                    f64::from(region.size.width) * scale,
+                    f64::from(region.size.height) * scale,
+                ),
+                None => (photo_left, photo_top, sw * scale, sh * scale),
+            };
+            Bounds::new(
+                point(
+                    bounds.origin.x + px((left_px / dpr) as f32),
+                    bounds.origin.y + px((top_px / dpr) as f32),
+                ),
+                size(px((w_px / dpr) as f32), px((h_px / dpr) as f32)),
+            )
         };
-        let image_bounds = Bounds::new(
-            point(
-                bounds.origin.x + px(rect.offset.0 as f32 / scale),
-                bounds.origin.y + px(rect.offset.1 as f32 / scale),
-            ),
-            size(
-                px(rect.size.width as f32 / scale),
-                px(rect.size.height as f32 / scale),
-            ),
-        );
+
         let is_new = self.in_atlas.as_ref().map(|image| image.id) != Some(frame.image.id);
 
         let upload_start = Instant::now();
@@ -487,14 +715,16 @@ impl Render for PreviewPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layout_pane = cx.entity();
         let paint_pane = cx.entity();
-        let cursor = match (self.zoom, self.drag_pan.is_some()) {
-            (ZoomMode::OneToOne, true) => CursorStyle::ClosedHand,
-            (ZoomMode::OneToOne, false) => CursorStyle::OpenHand,
-            (ZoomMode::Fit, _) => CursorStyle::Arrow,
+        let cursor = match (self.photo.is_some(), self.drag_pan.is_some()) {
+            (true, true) => CursorStyle::ClosedHand,
+            (true, false) => CursorStyle::OpenHand,
+            (false, _) => CursorStyle::Arrow,
         };
         div()
             .size_full()
             .cursor(cursor)
+            .on_scroll(cx.listener(Self::on_scroll_wheel))
+            .on_pinch(cx.listener(Self::on_pinch))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
@@ -523,37 +753,60 @@ impl Render for PreviewPane {
 
 #[cfg(test)]
 mod tests {
-    use super::{PhotoRect, fit_photo, region_for_one_to_one};
+    use super::{PhotoRect, fit_photo, visible_source_region, zoom_pan_around_anchor};
     use spektrum_core::pipeline::Size;
     use spektrum_core::schedule::RenderRegion;
 
     #[test]
-    fn one_to_one_region_clamps_and_centers() {
-        // 大照片在视口内按中心裁出 1:1 区域并夹紧边界。
-        let (reg, rect) =
-            region_for_one_to_one(Size::new(6000, 4000), Size::new(1000, 800), (0.0, 0.0));
+    fn visible_region_matches_viewport_at_one_to_one_and_zoomed() {
+        // 居中 1:1 查看 6000×4000 照片在 1000×800 视口中：可见 [2500, 1600] 起的 1000×800。
+        let reg =
+            visible_source_region(Size::new(6000, 4000), Size::new(1000, 800), 1.0, (0.0, 0.0));
         assert_eq!(
             reg,
             RenderRegion {
-                origin: [0, 0],
+                origin: [2500, 1600],
                 size: Size::new(1000, 800),
             }
         );
-        assert_eq!(rect.offset, (0, 0));
 
-        let (reg2, _) = region_for_one_to_one(
+        // 200% 放大居中时，仅需渲染 500×400 的源图区域即可铺满 1000×800 视口。
+        let reg_2x =
+            visible_source_region(Size::new(6000, 4000), Size::new(1000, 800), 2.0, (0.0, 0.0));
+        assert_eq!(
+            reg_2x,
+            RenderRegion {
+                origin: [2750, 1800],
+                size: Size::new(500, 400),
+            }
+        );
+
+        // 拖到左上角极限外时自动夹紧到源图边界。
+        let reg_clamped = visible_source_region(
             Size::new(6000, 4000),
             Size::new(1000, 800),
+            1.0,
             (9999.0, 9999.0),
         );
-        assert_eq!(reg2.origin, [5000, 3200]);
+        assert_eq!(reg_clamped.origin, [0, 0]);
+    }
 
-        // 小于视口的照片整幅 1:1 居中显示。
-        let (small, small_rect) =
-            region_for_one_to_one(Size::new(400, 300), Size::new(1000, 800), (200.0, 150.0));
-        assert_eq!(small.origin, [0, 0]);
-        assert_eq!(small.size, Size::new(400, 300));
-        assert_eq!(small_rect.offset, (300, 250));
+    #[test]
+    fn zoom_anchor_keeps_cursor_pixel_stationary() {
+        let viewport = Size::new(1000, 800);
+        let anchor = (750.0, 200.0);
+        let old_scale = 0.5;
+        let new_scale = 2.0;
+        let old_pan = (40.0, -30.0);
+        let new_pan = zoom_pan_around_anchor(viewport, anchor, old_scale, new_scale, old_pan);
+
+        // 验证锚点在缩放前后对应的源图相对偏移完全一致。
+        let rel_before_x = (anchor.0 - 500.0 - old_pan.0) / old_scale;
+        let rel_after_x = (anchor.0 - 500.0 - new_pan.0) / new_scale;
+        let rel_before_y = (anchor.1 - 400.0 - old_pan.1) / old_scale;
+        let rel_after_y = (anchor.1 - 400.0 - new_pan.1) / new_scale;
+        assert!((rel_before_x - rel_after_x).abs() < 1e-9);
+        assert!((rel_before_y - rel_after_y).abs() < 1e-9);
     }
 
     #[test]

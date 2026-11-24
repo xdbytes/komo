@@ -4,6 +4,7 @@
 //! 预览链路基准测试：`cargo run --release --features bench -- --bench`（参数见 `bench` 模块）。
 
 mod app;
+mod assets;
 #[cfg(feature = "bench")]
 mod bench;
 mod editor;
@@ -14,7 +15,10 @@ mod logger;
 mod photo;
 mod presets;
 mod preview;
+mod settings;
 mod sidecar;
+mod theme;
+mod ui;
 
 use std::path::PathBuf;
 

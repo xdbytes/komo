@@ -5,14 +5,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
+use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 use rust_i18n::t;
 
+use crate::assets::SpektrumAssets;
 use crate::editor::{
-    About, CopySettings, Editor, Export, INSPECTOR_WIDTH_REMS, Open, PasteSettings, Redo,
-    TOOLBAR_HEIGHT_REMS, ToggleFilmCompare, ToggleTestStrip, ToggleZoom, Undo,
+    About, CopySettings, Editor, Export, Open, OpenSettings, PasteSettings, Redo,
+    ToggleFilmCompare, ToggleSidebar, ToggleTestStrip, ToggleZoom, Undo,
 };
 use crate::preview::{self, GpuContext, PreviewRenderer, ThumbnailRenderer};
+use crate::settings::AppSettings;
+use crate::theme::{self, CHROME_EXTRA_HEIGHT_REMS, CHROME_EXTRA_WIDTH_REMS};
 
 actions!(spektrum, [Quit]);
 
@@ -38,9 +42,12 @@ pub fn run(options: RunOptions) -> Result<()> {
     let (thumb_renderer, thumb_rx) = ThumbnailRenderer::spawn(gpu, library.clone())?;
 
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(SpektrumAssets)
         .run(move |cx: &mut App| {
+            let settings = AppSettings::load();
             gpui_kit::init(cx);
+            crate::assets::install_app_icon();
+            theme::init(settings, cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
             bind_keys(cx);
             // 先绑快捷键再建菜单：菜单建的时候读快捷键表。
@@ -49,6 +56,8 @@ pub fn run(options: RunOptions) -> Result<()> {
                     name: "Spektrum".into(),
                     items: vec![
                         MenuItem::action(t!("menu.app_about"), About),
+                        MenuItem::separator(),
+                        MenuItem::action(t!("menu.app_settings"), OpenSettings),
                         MenuItem::separator(),
                         MenuItem::action(t!("menu.app_quit"), Quit),
                     ],
@@ -76,6 +85,8 @@ pub fn run(options: RunOptions) -> Result<()> {
                 Menu {
                     name: t!("menu.view").into(),
                     items: vec![
+                        MenuItem::action(t!("command.toggle_sidebar"), ToggleSidebar),
+                        MenuItem::separator(),
                         MenuItem::action(t!("command.zoom_toggle_menu"), ToggleZoom),
                         MenuItem::separator(),
                         MenuItem::action(t!("command.test_strip"), ToggleTestStrip),
@@ -92,21 +103,26 @@ pub fn run(options: RunOptions) -> Result<()> {
             .detach();
 
             let fixed_preview = options.fixed_preview;
-            let opened = gpui_kit::open_window(window_options(&options, cx), cx, |window, cx| {
-                cx.new(|cx| {
-                    Editor::new(
-                        renderer,
-                        frames,
-                        thumb_renderer,
-                        thumb_rx,
-                        library,
-                        max_photo_dimension,
-                        fixed_preview,
-                        window,
-                        cx,
-                    )
-                })
-            });
+            let opened = open_translucent_window(
+                window_options(&options, &settings, cx),
+                cx,
+                |window, cx| {
+                    theme::sync_with_window(window, cx);
+                    cx.new(|cx| {
+                        Editor::new(
+                            renderer,
+                            frames,
+                            thumb_renderer,
+                            thumb_rx,
+                            library,
+                            max_photo_dimension,
+                            fixed_preview,
+                            window,
+                            cx,
+                        )
+                    })
+                },
+            );
             let (window, editor) = match opened {
                 Ok(opened) => opened,
                 Err(error) => {
@@ -138,6 +154,8 @@ fn bind_keys(cx: &mut App) {
     if cfg!(target_os = "macos") {
         cx.bind_keys([
             KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-,", OpenSettings, None),
+            KeyBinding::new("cmd-b", ToggleSidebar, None),
             KeyBinding::new("cmd-o", Open, None),
             KeyBinding::new("cmd-e", Export, None),
             KeyBinding::new("cmd-z", Undo, None),
@@ -151,6 +169,8 @@ fn bind_keys(cx: &mut App) {
     } else {
         cx.bind_keys([
             KeyBinding::new("ctrl-q", Quit, None),
+            KeyBinding::new("ctrl-,", OpenSettings, None),
+            KeyBinding::new("ctrl-b", ToggleSidebar, None),
             KeyBinding::new("ctrl-o", Open, None),
             KeyBinding::new("ctrl-e", Export, None),
             KeyBinding::new("ctrl-z", Undo, None),
@@ -165,7 +185,30 @@ fn bind_keys(cx: &mut App) {
     }
 }
 
-/// 打开、导出、撤销、重做、拷贝/粘贴参数、视图切换与关于交给编辑器。在应用一级注册：
+/// 打开主窗口并保持 `gpui_kit::base::Root` 底色透明。
+///
+/// `gpui-component` 的 `WindowState` 插件默认会给 `Root` 涂上 100% 不透明的
+/// `theme.background`，从而完全遮住 macOS `NSVisualEffectView`（`Blurred`）与 Windows 11
+/// `MicaBackdrop`。通过 `Root::bg(transparent_black())` 覆盖该样式（`Root::render` 在
+/// 插件样式之后应用 `self.style`），即可在不修改 `vendor/` 的前提下透出真实的硬件级毛玻璃。
+fn open_translucent_window<V: Render>(
+    options: WindowOptions,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> Result<(AnyWindowHandle, Entity<V>)> {
+    let mut built = None;
+    let window = cx.open_window(options, |window, cx| {
+        let view = build(window, cx);
+        built = Some(view.clone());
+        cx.new(|cx| gpui_kit::base::Root::new(view, window, cx).bg(transparent_black()))
+    })?;
+    Ok((
+        window.into(),
+        built.expect("open_translucent_window ran its build closure"),
+    ))
+}
+
+/// 打开、导出、撤销、重做、拷贝/粘贴参数、视图切换、侧栏与设置交给编辑器。在应用一级注册：
 /// 不管焦点在哪（包括还没有焦点时），菜单和快捷键都能用。数值框有焦点时，它自己的撤销快捷键
 /// （上下文更具体）先生效，撤销的是框里的文字。
 fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx: &mut App) {
@@ -182,6 +225,8 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
         });
     }
     route::<About>(window, editor.clone(), Editor::open_about, cx);
+    route::<OpenSettings>(window, editor.clone(), Editor::toggle_settings, cx);
+    route::<ToggleSidebar>(window, editor.clone(), Editor::toggle_sidebar, cx);
     route::<Open>(window, editor.clone(), Editor::open_dialog, cx);
     route::<Export>(window, editor.clone(), Editor::open_export, cx);
     route::<Undo>(window, editor.clone(), Editor::undo, cx);
@@ -193,25 +238,28 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     route::<ToggleFilmCompare>(window, editor, Editor::toggle_film_compare, cx);
 }
 
-fn window_options(options: &RunOptions, cx: &App) -> WindowOptions {
+fn window_options(options: &RunOptions, settings: &AppSettings, cx: &App) -> WindowOptions {
     // 窗口打开前不知道缩放比例和 rem；按 2 倍屏、16 px 估算，基准测试开始时会按实际尺寸校正。
     let content = match options.fixed_preview {
         Some((width, height)) => size(
-            px(width as f32 / 2.0 + INSPECTOR_WIDTH_REMS * 16.0),
-            px(height as f32 / 2.0 + TOOLBAR_HEIGHT_REMS * 16.0),
+            px(width as f32 / 2.0 + CHROME_EXTRA_WIDTH_REMS * 16.0),
+            px(height as f32 / 2.0 + CHROME_EXTRA_HEIGHT_REMS * 16.0),
         ),
         None => size(px(1440.0), px(900.0)),
     };
-    let defaults = WindowOptions::default();
+    let defaults = TitleBar::window_options();
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, content, cx))),
         titlebar: Some(TitlebarOptions {
-            title: Some("Spektrum".into()),
-            ..Default::default()
+            title: None,
+            appears_transparent: true,
+            // 12 px 高的 macOS 红黄绿交通灯垂直居中于 44 px（2.75 rem）一体式顶栏内。
+            traffic_light_position: Some(point(px(14.0), px(16.0))),
         }),
+        window_background: theme::window_background_for(settings),
         focus: true,
         show: true,
-        window_min_size: Some(size(px(640.0), px(400.0))),
+        window_min_size: Some(size(px(820.0), px(520.0))),
         // 窗口图层的色彩空间要和预览编码的一致（COL-01）：macOS 上都是 Display P3。
         use_display_p3: preview::USE_DISPLAY_P3,
         inactive_frame_interval: if options.unthrottled {

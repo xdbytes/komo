@@ -1,4 +1,4 @@
-//! 「关于」页（SIM-06）：展示应用版本、开源许可、商标声明以及胶片库中全部 15 款
+//! 「关于」页（SIM-06）：展示应用品牌徽标、版本、开源许可、商标声明以及胶片库中全部 15 款
 //! 胶片与印放介质依据的厂商数据手册出处与版本日期。
 
 use std::sync::Arc;
@@ -10,6 +10,9 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex
 use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::film::{FilmLibrary, FilmStock, Source, StockKind};
+
+use crate::assets::brand_icon_large;
+use crate::ui::GlassSurface;
 
 /// 按类别（负片、彩色相纸、电影正片）整理胶片库并按商品名排序。
 pub fn grouped_stocks(
@@ -63,6 +66,7 @@ pub fn format_source_line(source: &Source) -> String {
 pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, move |dialog, _window, cx| {
         let theme = cx.theme();
+        let mono_font = theme.mono_font_family.clone();
         let (negatives, papers, print_films) = grouped_stocks(&library);
         let total = negatives.len() + papers.len() + print_films.len();
 
@@ -77,12 +81,12 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                         .child(heading),
                 )
                 .children(stocks.iter().map(|stock| {
-                    v_flex()
+                    GlassSurface::section()
+                        .flex()
+                        .flex_col()
                         .gap_1()
-                        .p_2()
-                        .rounded(theme.radius)
-                        .border_1()
-                        .border_color(theme.border)
+                        .px_3()
+                        .py_2p5()
                         .child(
                             h_flex()
                                 .items_center()
@@ -96,7 +100,10 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                                         .child(stock.name.clone()),
                                 )
                                 .child(
-                                    div()
+                                    GlassSurface::badge()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .font_family(mono_font.clone())
                                         .text_xs()
                                         .text_color(theme.muted_foreground)
                                         .child(format!("{} · {}", stock.id, stock.data_version)),
@@ -104,6 +111,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                         )
                         .children(stock.sources.iter().map(|source| {
                             v_flex()
+                                .gap_0p5()
                                 .child(
                                     div()
                                         .text_xs()
@@ -114,91 +122,123 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                                     div()
                                         .text_xs()
                                         .text_color(theme.muted_foreground)
+                                        .opacity(0.8)
                                         .child(source.copyright.clone()),
                                 )
                         }))
                 }))
         };
 
-        let body =
-            v_flex()
-                .id("about-scroll-body")
-                .max_h(px(480.0))
-                .pr_2()
-                .gap_4()
-                .overflow_y_scrollbar()
-                .child(
-                    v_flex()
-                        .gap_1()
-                        .child(
-                            h_flex()
-                                .items_baseline()
-                                .gap_2()
-                                .child(div().text_lg().font_semibold().child("Spektrum"))
-                                .child(div().text_sm().text_color(theme.muted_foreground).child(
-                                    t!("about.version", version = env!("CARGO_PKG_VERSION")),
-                                )),
-                        )
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(theme.muted_foreground)
-                                .child(t!("about.subtitle")),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(t!("about.license")),
-                        ),
-                )
-                .child(
-                    v_flex()
-                        .gap_1()
-                        .p_3()
-                        .rounded(theme.radius)
-                        .bg(theme.muted)
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(theme.foreground)
-                                .child(t!("about.trademarks_title")),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(t!("about.trademarks_body")),
-                        ),
-                )
-                .child(
-                    v_flex()
-                        .gap_3()
-                        .child(
-                            div()
-                                .text_sm()
-                                .font_semibold()
-                                .text_color(theme.foreground)
-                                .child(t!("about.sources_title", count = total)),
-                        )
-                        .child(render_group(
-                            t!("about.group_negatives", count = negatives.len()).into(),
-                            &negatives,
-                        ))
-                        .child(render_group(
-                            t!("about.group_papers", count = papers.len()).into(),
-                            &papers,
-                        ))
-                        .child(render_group(
-                            t!("about.group_print_films", count = print_films.len()).into(),
-                            &print_films,
-                        )),
-                );
+        let hero = GlassSurface::section()
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap_3p5()
+            .p_3p5()
+            .child(
+                brand_icon_large()
+                    .flex_none()
+                    .size(px(48.0))
+                    .rounded(px(11.0)),
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_semibold()
+                                    .text_color(theme.foreground)
+                                    .child("Spektrum"),
+                            )
+                            .child(
+                                GlassSurface::badge()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .font_family(mono_font.clone())
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .child(t!(
+                                        "about.version",
+                                        version = env!("CARGO_PKG_VERSION")
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(theme.foreground)
+                            .child(t!("about.subtitle")),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(t!("about.license")),
+                    ),
+            );
+
+        let body = v_flex()
+            .id("about-scroll-body")
+            .max_h(px(480.0))
+            .pr_2()
+            .gap_4()
+            .overflow_y_scrollbar()
+            .child(hero)
+            .child(
+                GlassSurface::section()
+                    .flex()
+                    .flex_col()
+                    .gap_1p5()
+                    .px_3p5()
+                    .py_3()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(theme.foreground)
+                            .child(t!("about.trademarks_title")),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(t!("about.trademarks_body")),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_semibold()
+                            .text_color(theme.foreground)
+                            .child(t!("about.sources_title", count = total)),
+                    )
+                    .child(render_group(
+                        t!("about.group_negatives", count = negatives.len()).into(),
+                        &negatives,
+                    ))
+                    .child(render_group(
+                        t!("about.group_papers", count = papers.len()).into(),
+                        &papers,
+                    ))
+                    .child(render_group(
+                        t!("about.group_print_films", count = print_films.len()).into(),
+                        &print_films,
+                    )),
+            );
 
         dialog
             .title(t!("about.title"))
-            .width(px(620.0))
+            .width(px(640.0))
             .child(body)
             .footer(DialogFooter::new().child(
                 DialogClose::new().trigger(|button| button.small().label(t!("command.close"))),

@@ -33,8 +33,9 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::*;
 
-use crate::editor::{Editor, INSPECTOR_WIDTH_REMS, TOOLBAR_HEIGHT_REMS, slider_scalar};
+use crate::editor::{Editor, slider_scalar};
 use crate::photo::{BYTES_PER_PIXEL, ColorSource, ExifData, Photo, PixelFormat};
+use crate::theme::{CHROME_EXTRA_HEIGHT_REMS, CHROME_EXTRA_WIDTH_REMS};
 use memory::MemorySampler;
 use record::Recorder;
 use spektrum_core::input_transform::SourceColorSpace;
@@ -306,8 +307,8 @@ impl Bench {
             self.resized = true;
             let rem = window.rem_size();
             let needed = size(
-                px(self.config.viewport.0 as f32 / scale) + rem * INSPECTOR_WIDTH_REMS,
-                px(self.config.viewport.1 as f32 / scale) + rem * TOOLBAR_HEIGHT_REMS,
+                px(self.config.viewport.0 as f32 / scale) + rem * CHROME_EXTRA_WIDTH_REMS,
+                px(self.config.viewport.1 as f32 / scale) + rem * CHROME_EXTRA_HEIGHT_REMS,
             );
             let current = window.viewport_size();
             if current.width < needed.width || current.height < needed.height {
