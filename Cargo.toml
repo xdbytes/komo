@@ -107,3 +107,11 @@ gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu-0.3.12" }
 gpui-pre-windows = { path = "vendor/gpui-pre-windows-0.3.12" }
 gpui-pre-ztracing = { path = "vendor/gpui-pre-ztracing-0.3.12" }
 gpui-pre-ztracing-macro = { path = "vendor/gpui-pre-ztracing-macro-0.3.12" }
+
+# 开发期提速：所有第三方依赖与 CPU 密集型 RAW 解码开 opt-level = 2（首次编译后缓存），
+# 让 `cargo run -p spektrum-desktop` 保持 2–3 秒增量编译的同时，解码与 GPU 预览流畅运行。
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.spektrum-raw]
+opt-level = 2

@@ -161,6 +161,8 @@ pub struct PreviewPane {
     next_photo: u64,
     /// 要显示的编辑状态（拖动中是临时值）。
     state: EditState,
+    /// 是否正在按住对比原图（跳过胶片模拟链路）。
+    show_original: bool,
     /// 当前缩放模式。
     zoom: ZoomMode,
     /// 当前物理缩放倍率（屏幕物理像素 / 源图物理像素）；`ZoomMode::Fit` 下由视口实时推导。
@@ -213,6 +215,7 @@ impl PreviewPane {
             photo: None,
             next_photo: 0,
             state: EditState::default(),
+            show_original: false,
             zoom: ZoomMode::Fit,
             scale: 1.0,
             pan_offset: (0.0, 0.0),
@@ -231,6 +234,7 @@ impl PreviewPane {
     /// 换照片，按 `state` 显示，回到适应视口模式并居中。
     pub fn open(&mut self, photo: Photo, state: EditState, cx: &mut Context<Self>) {
         self.next_photo += 1;
+        self.show_original = false;
         self.zoom = ZoomMode::Fit;
         self.pan_offset = (0.0, 0.0);
         self.drag_pan = None;
@@ -266,6 +270,21 @@ impl PreviewPane {
     /// 当前缩放模式。
     pub fn zoom(&self) -> ZoomMode {
         self.zoom
+    }
+
+    /// 当前是否正在按住查看原图。
+    pub fn showing_original(&self) -> bool {
+        self.show_original
+    }
+
+    /// 切换按住查看原图状态：按下立即切到原图，松开立即恢复当前胶片效果。
+    pub fn set_show_original(&mut self, show: bool, cx: &mut Context<Self>) {
+        if self.photo.is_none() || self.show_original == show {
+            return;
+        }
+        self.show_original = show;
+        self.request(Phase::Settled);
+        cx.notify();
     }
 
     /// 当前实际显示倍率百分比（如 `100` 表示 100% 物理 1:1）；无照片时为 `None`。
@@ -444,6 +463,7 @@ impl PreviewPane {
             display,
             region,
             photo,
+            original: self.show_original,
         })
     }
 

@@ -14,7 +14,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{
     InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
 };
-use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
+use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -22,6 +22,7 @@ use spektrum_core::film::{EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
 
 use crate::assets::studio_icon;
 use crate::theme::StudioTokens;
+use crate::ui::StudioSlider;
 
 /// 印放三色滤片的低饱和光学色点标识。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -435,7 +436,9 @@ impl Render for ParamControl {
                         NumberInput::new(&self.input)
                             .xsmall()
                             .stepper(false)
-                            .w_16()
+                            .flex_none()
+                            .w(px(62.0))
+                            .bg(tokens.control_bg)
                             .font_family(mono_font)
                             .text_xs()
                             .accessibility_label(self.accessibility_label.clone())
@@ -446,7 +449,8 @@ impl Render for ParamControl {
                 div()
                     .relative()
                     .child(
-                        Slider::new(&self.slider)
+                        StudioSlider::new(&self.slider)
+                            .bipolar(self.spec.signed)
                             .accessibility_label(self.accessibility_label.clone())
                             .disabled(self.disabled),
                     )

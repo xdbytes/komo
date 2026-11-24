@@ -21,10 +21,10 @@ use std::time::Instant;
 use anyhow::{Context as _, Result};
 use gpui_kit::RenderImage;
 use spektrum_core::chain;
-use spektrum_core::display_encode::ChannelOrder;
+use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder};
 use spektrum_core::edit::EditState;
 use spektrum_core::film::FilmLibrary;
-use spektrum_core::input_transform::SourceColorSpace;
+use spektrum_core::input_transform::{InputTransform, SourceColorSpace};
 use spektrum_core::pipeline::{Gpu, Size};
 use spektrum_core::schedule::{
     DisplayGate, Phase, Progress, RenderRegion, RenderRequest, Rendered, RequestClock, Scheduler,
@@ -82,6 +82,8 @@ pub struct PreviewRequest {
     pub region: Option<RenderRegion>,
     /// 这是第几张打开的照片（[`PreviewRenderer::open`] 给的代号）。
     pub photo: u64,
+    /// 为 `true` 时跳过胶片模拟链路，直接经引擎 `InputTransform → DisplayEncoder` 显示原图（按住对比原图）。
+    pub original: bool,
 }
 
 /// 一帧经过的各个时间点（渲染线程这一侧）。基准测试读它们；正常运行时只是几次 `Instant::now()`。
@@ -124,6 +126,7 @@ struct Queued {
     engine: RenderRequest,
     region: Option<RenderRegion>,
     photo: u64,
+    original: bool,
     requested: Instant,
 }
 
@@ -237,6 +240,7 @@ impl PreviewRenderer {
             },
             region: request.region,
             photo: request.photo,
+            original: request.original,
             requested: Instant::now(),
         }
     }
@@ -302,6 +306,11 @@ struct InFlight {
 struct PreviewChain {
     /// 显示编码按 BGRA 字节顺序写出：RenderImage 要这个顺序，读回后不用再换通道。
     scheduler: Scheduler,
+    /// 按住对比原图时复用的引擎显示编码管线（跳过胶片模拟，直接 `InputTransform → DisplayEncoder`）。
+    display_encoder: DisplayEncoder,
+    /// 当前照片的原图纹理与输入转换管线（用于原图对比）。
+    source_uploaded: Option<UploadedPhoto>,
+    source_input: Option<InputTransform>,
     gate: DisplayGate,
     staging: StagingRing,
     /// 渲染调度里现在是哪张照片。
@@ -321,6 +330,13 @@ impl PreviewChain {
                 &resolved.target,
                 ChannelOrder::Bgra,
             ),
+            display_encoder: DisplayEncoder::from_target(
+                device,
+                &resolved.target,
+                ChannelOrder::Bgra,
+            ),
+            source_uploaded: None,
+            source_input: None,
             gate: DisplayGate::new(),
             staging: StagingRing::new(),
             photo: None,
@@ -338,9 +354,11 @@ impl PreviewChain {
         };
         {
             let mut slot = shared.uploaded.lock().expect("上传锁中毒");
-            *slot = Some(uploaded);
+            *slot = Some(uploaded.clone());
         }
         shared.uploaded_ready.notify_all();
+        self.source_input = Some(InputTransform::new(&gpu.device, &photo.color_space));
+        self.source_uploaded = Some(uploaded);
         self.scheduler
             .set_photo(handles(gpu), texture, &photo.color_space);
         self.photo = Some(photo_id);
@@ -365,6 +383,9 @@ impl PreviewChain {
         if self.photo != Some(queued.photo) {
             // 发请求时的照片还没到渲染线程，或者已经换掉了。
             return None;
+        }
+        if queued.original {
+            return self.submit_original(gpu, queued);
         }
         let rendered: Rendered = if let Some(region) = queued.region {
             let source = self.scheduler.photo_size()?;
@@ -411,6 +432,76 @@ impl PreviewChain {
             requested: queued.requested,
             slot,
             render_index: rendered.submission,
+            readback_index,
+            map_result,
+            submitted,
+        })
+    }
+
+    /// 跳过胶片模拟链路，直接经引擎 `InputTransform → DisplayEncoder` 渲染当前视口原图。
+    fn submit_original(&mut self, gpu: &GpuContext, queued: Queued) -> Option<InFlight> {
+        let uploaded = self.source_uploaded.as_ref()?;
+        let input = self.source_input.as_ref()?;
+        let size = if let Some(region) = queued.region {
+            Size::new(
+                region.size.width.min(uploaded.size.width).max(1),
+                region.size.height.min(uploaded.size.height).max(1),
+            )
+        } else {
+            Size::new(
+                queued.engine.display.width.min(uploaded.size.width).max(1),
+                queued
+                    .engine
+                    .display
+                    .height
+                    .min(uploaded.size.height)
+                    .max(1),
+            )
+        };
+
+        let linear = InputTransform::create_output(&gpu.device, size);
+        let display_tex = DisplayEncoder::create_output(&gpu.device, size.width, size.height);
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("preview-original"),
+            });
+        if let Some(region) = queued.region {
+            input.transform_region(
+                handles(gpu),
+                &mut encoder,
+                &uploaded.texture,
+                &linear,
+                uploaded.size,
+                region.origin,
+            );
+        } else {
+            input.transform(&gpu.device, &mut encoder, &uploaded.texture, &linear);
+        }
+        self.display_encoder
+            .encode(&gpu.device, &mut encoder, &linear, &display_tex);
+        let render_index = gpu.queue.submit([encoder.finish()]);
+        let submitted = Instant::now();
+
+        let slot = self.staging.acquire(&gpu.device, (size.width, size.height));
+        let mut readback = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("preview-original-readback"),
+            });
+        self.staging.encode_copy(slot, &mut readback, &display_tex);
+        let readback_index = gpu.queue.submit([readback.finish()]);
+        let map_result = self.staging.map(slot);
+
+        Some(InFlight {
+            seq: queued.engine.seq,
+            phase: queued.engine.phase,
+            photo: queued.photo,
+            size,
+            region: queued.region,
+            requested: queued.requested,
+            slot,
+            render_index,
             readback_index,
             map_result,
             submitted,

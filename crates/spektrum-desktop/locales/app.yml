@@ -38,9 +38,6 @@ command:
   toggle_sidebar:
     zh-CN: 显示 / 隐藏文件栏
     en: Toggle File Sidebar
-  back:
-    zh-CN: 返回
-    en: Back
   open:
     zh-CN: 打开…
     en: Open…
@@ -71,9 +68,6 @@ command:
   zoom_100:
     zh-CN: "100%"
     en: "100%"
-  zoom_fit:
-    zh-CN: 适应
-    en: Fit
   zoom_toggle_menu:
     zh-CN: 适应 / 100% 视图
     en: Fit / 100% View
@@ -83,21 +77,12 @@ command:
   preview:
     zh-CN: 预览
     en: Preview
-  test_strip:
-    zh-CN: 试条
-    en: Test Strip
-  test_strip_tooltip:
-    zh-CN: 试条：曝光或滤色步进缩略图网格
-    en: "Test Strip: exposure or filtration step grid"
-  film_compare:
-    zh-CN: 对比
-    en: Compare
-  film_compare_tooltip:
-    zh-CN: 胶片对比：并排比较 2–6 款胶片或印放介质
-    en: "Film Compare: compare 2–6 film stocks or print media side by side"
-  back_to_preview:
-    zh-CN: 返回预览
-    en: Back to Preview
+  compare_original:
+    zh-CN: 原图
+    en: Original
+  compare_original_tooltip:
+    zh-CN: 按住查看原图，松开恢复当前效果
+    en: Hold to view original, release to restore film look
   cancel:
     zh-CN: 取消
     en: Cancel
@@ -162,30 +147,21 @@ editor:
     en: "Couldn’t compute auto exposure: %{detail}."
 
 inspector:
-  title:
-    zh-CN: 暗房参数
-    en: Darkroom
+  tab_stocks:
+    zh-CN: 胶片
+    en: Film
+  tab_adjust:
+    zh-CN: 微调
+    en: Adjust
   negative:
     zh-CN: 负片
     en: Negative
-  film:
-    zh-CN: 胶片
-    en: Film
   print:
     zh-CN: 印放
     en: Print
   print_medium:
     zh-CN: 印放介质
-    en: Print medium
-  paper_group:
-    zh-CN: 彩色相纸
-    en: Color Paper
-  print_film_group:
-    zh-CN: 电影正片
-    en: Motion Picture Print Film
-  missing_stock:
-    zh-CN: 缺少 %{id} 的数据
-    en: No data for %{id}
+    en: Print Media
   exposure:
     zh-CN: 曝光
     en: Exposure
@@ -348,70 +324,6 @@ clipboard:
   invalid:
     zh-CN: 剪贴板文本不是有效的 Spektrum 参数：%{detail}。
     en: "The clipboard text isn’t valid Spektrum settings: %{detail}."
-
-strip:
-  title:
-    zh-CN: 试条
-    en: Test Strip
-  hint:
-    zh-CN: 点击任意一格即可应用参数并返回预览。
-    en: Click any tile to apply its setting and return to preview.
-  dimension:
-    zh-CN: 维度
-    en: Dimension
-  step:
-    zh-CN: 步进
-    en: Step
-  count:
-    zh-CN: 格数
-    en: Tiles
-  count_5:
-    zh-CN: 5 格
-    en: 5 tiles
-  count_7:
-    zh-CN: 7 格
-    en: 7 tiles
-  step_third_ev:
-    zh-CN: ±1/3 档
-    en: ±1/3 EV
-  step_half_ev:
-    zh-CN: ±1/2 档
-    en: ±1/2 EV
-  step_one_ev:
-    zh-CN: ±1 档
-    en: ±1 EV
-  step_5_cc:
-    zh-CN: ±5 CC
-    en: ±5 CC
-  step_10_cc:
-    zh-CN: ±10 CC
-    en: ±10 CC
-  step_20_cc:
-    zh-CN: ±20 CC
-    en: ±20 CC
-  current_badge:
-    zh-CN: 当前
-    en: Current
-
-compare:
-  title:
-    zh-CN: 胶片对比
-    en: Film Compare
-  target_film:
-    zh-CN: 对比胶片
-    en: Compare Films
-  target_print:
-    zh-CN: 对比印放介质
-    en: Compare Print Media
-  selected_count:
-    zh-CN: 已选 %{count} 款（%{min}–%{max}）
-    en: Selected %{count} (%{min}–%{max})
-  hint:
-    zh-CN: 点击任意一格即可切换胶片或印放介质并返回预览。
-    en: Click any tile to switch to that film or print medium and return to preview.
-  current_badge:
-    zh-CN: 当前
-    en: Current
 
 export:
   dialog_title:
@@ -623,6 +535,12 @@ browser:
   parent_folder:
     zh-CN: 上一级文件夹
     en: Parent folder
+  quick_access:
+    zh-CN: 返回快捷入口
+    en: Quick Access
+  open_file:
+    zh-CN: 打开照片…
+    en: Open Photo…
   open_folder:
     zh-CN: 打开文件夹…
     en: Open Folder…
@@ -725,20 +643,8 @@ settings:
     zh-CN: 工作区与存储
     en: Workspace & Storage
   workspace_desc:
-    zh-CN: 管理默认布局、界面语言与本地用户数据位置。
-    en: Manage default layout, interface language, and local user data location.
-  sidebar_default:
-    zh-CN: 左侧文件栏
-    en: Left file sidebar
-  sidebar_default_desc:
-    zh-CN: 启动时是否默认展开左侧文件管理器（亦可随时按快捷键切换）。
-    en: Show the left file browser panel by default on launch (also toggleable via shortcut).
-  option_shown:
-    zh-CN: 展开
-    en: Shown
-  option_hidden:
-    zh-CN: 折叠
-    en: Hidden
+    zh-CN: 查看界面语言与本地用户数据位置。
+    en: View interface language and local user data location.
   language:
     zh-CN: 界面语言
     en: Interface language

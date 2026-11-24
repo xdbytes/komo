@@ -24,16 +24,16 @@ use crate::ui::GlassTier;
 pub const LIGHT_THEME_NAME: &str = "Spektrum Studio Light";
 pub const DARK_THEME_NAME: &str = "Spektrum Studio Dark";
 
-/// 一体式透明顶栏高度（rem，16 px 下为 44 px）。
-pub const TITLEBAR_HEIGHT_REMS: f32 = 2.75;
-/// 主浮卡顶部页头高度（rem，16 px 下为 38 px；左/中/右三张浮卡严格等高对齐）。
-pub const PANE_HEADER_HEIGHT_REMS: f32 = 2.375;
-/// 左侧文件浏览器浮卡宽度（rem，16 px 下为 248 px）。
-pub const SIDEBAR_WIDTH_REMS: f32 = 15.5;
-/// 右侧参数工坊浮卡宽度（rem，16 px 下为 312 px）。
-pub const INSPECTOR_WIDTH_REMS: f32 = 19.5;
-/// 窗口外壳外边距与浮卡间距（rem，16 px 下为 8 px）。
-pub const SHELL_GAP_REMS: f32 = 0.5;
+/// 一体式透明顶栏高度（rem，16 px 下为 40 px）。
+pub const TITLEBAR_HEIGHT_REMS: f32 = 2.5;
+/// 主浮卡顶部页头高度（rem，16 px 下为 36 px；左/中/右三张浮卡严格等高对齐）。
+pub const PANE_HEADER_HEIGHT_REMS: f32 = 2.25;
+/// 左侧文件浏览器浮卡宽度（rem，16 px 下为 240 px）。
+pub const SIDEBAR_WIDTH_REMS: f32 = 15.0;
+/// 右侧参数工坊浮卡宽度（rem，16 px 下为 304 px）。
+pub const INSPECTOR_WIDTH_REMS: f32 = 19.0;
+/// 窗口外壳外边距与浮卡间距（rem，16 px 下为 5 px）。
+pub const SHELL_GAP_REMS: f32 = 0.3125;
 
 /// 基准测试窗口估算尺寸时，预览区之外需要预留的横向 rem（基准测试默认折叠左侧栏）。
 pub const CHROME_EXTRA_WIDTH_REMS: f32 = INSPECTOR_WIDTH_REMS + SHELL_GAP_REMS * 3.0 + 0.25;
@@ -90,47 +90,47 @@ const STUDIO_THEME_JSON: &str = r##"{
       "window.radius": 12,
       "shadow": true,
       "colors": {
-        "background": "#FFFFFF",
+        "background": "#F4F4F6F4",
         "foreground": "#17171A",
-        "border": "#E4E4E7",
-        "input.border": "#DCDCE0",
-        "ring": "#A1A1AA",
-        "muted.background": "#F2F2F4",
-        "muted.foreground": "#666670",
-        "accent.background": "#ECECEF",
+        "border": "#00000014",
+        "input.border": "#0000001A",
+        "ring": "#00000038",
+        "muted.background": "#0000000A",
+        "muted.foreground": "#5E5E68",
+        "accent.background": "#00000012",
         "accent.foreground": "#17171A",
         "primary.background": "#1C1C1F",
         "primary.hover.background": "#2E2E33",
         "primary.active.background": "#121214",
         "primary.foreground": "#FAFAFB",
-        "secondary.background": "#ECECEF",
-        "secondary.hover.background": "#E2E2E6",
-        "secondary.active.background": "#D6D6DB",
+        "secondary.background": "#0000000D",
+        "secondary.hover.background": "#00000016",
+        "secondary.active.background": "#00000021",
         "secondary.foreground": "#17171A",
-        "popover.background": "#FFFFFFF2",
+        "popover.background": "#EFEFF2EB",
         "popover.foreground": "#17171A",
-        "group_box.background": "#F6F6F7",
+        "group_box.background": "#00000008",
         "group_box.foreground": "#17171A",
-        "list.background": "#FFFFFF",
-        "list.hover.background": "#F2F2F4",
-        "list.active.background": "#EAEAEE",
-        "list.active.border": "#D4D4D8",
-        "list.even.background": "#FAFAFB",
-        "list.head.background": "#FAFAFB",
+        "list.background": "#00000000",
+        "list.hover.background": "#00000010",
+        "list.active.background": "#0000001A",
+        "list.active.border": "#0000001F",
+        "list.even.background": "#00000005",
+        "list.head.background": "#00000005",
         "slider.bar.background": "#242428",
-        "slider.thumb.background": "#FFFFFF",
+        "slider.thumb.background": "#F8F8FA",
         "progress_bar.background": "#1C1C1F",
-        "tab_bar.background": "#F2F2F4",
-        "tab_bar.segmented.background": "#EBEBEE",
+        "tab_bar.background": "#0000000A",
+        "tab_bar.segmented.background": "#0000000D",
         "tab.background": "#00000000",
-        "tab.active.background": "#FFFFFF",
+        "tab.active.background": "#00000016",
         "tab.active.foreground": "#17171A",
-        "tab.foreground": "#666670",
+        "tab.foreground": "#5E5E68",
         "title_bar.background": "#00000000",
         "title_bar.border": "#00000000",
         "scrollbar.background": "#00000000",
-        "scrollbar.thumb.background": "#A1A1AA88",
-        "scrollbar.thumb.hover.background": "#71717ACC",
+        "scrollbar.thumb.background": "#0000002E",
+        "scrollbar.thumb.hover.background": "#0000004D",
         "danger.background": "#DC2626",
         "danger.foreground": "#FAFAFA",
         "warning.background": "#D97706",
@@ -139,8 +139,8 @@ const STUDIO_THEME_JSON: &str = r##"{
         "success.foreground": "#FAFAFA",
         "info.background": "#27272A",
         "info.foreground": "#FAFAFA",
-        "overlay": "#0000001A",
-        "window.border": "#D4D4D8"
+        "overlay": "#00000016",
+        "window.border": "#0000001A"
       }
     },
     {
@@ -152,47 +152,47 @@ const STUDIO_THEME_JSON: &str = r##"{
       "window.radius": 12,
       "shadow": true,
       "colors": {
-        "background": "#1A1A1C",
+        "background": "#1C1C1FF2",
         "foreground": "#F2F2F4",
-        "border": "#2D2D31",
-        "input.border": "#343439",
-        "ring": "#71717A",
-        "muted.background": "#232326",
+        "border": "#FFFFFF14",
+        "input.border": "#FFFFFF1E",
+        "ring": "#FFFFFF42",
+        "muted.background": "#FFFFFF0C",
         "muted.foreground": "#9A9AA4",
-        "accent.background": "#2A2A2E",
+        "accent.background": "#FFFFFF14",
         "accent.foreground": "#F2F2F4",
         "primary.background": "#F2F2F4",
         "primary.hover.background": "#E2E2E6",
         "primary.active.background": "#D4D4D9",
         "primary.foreground": "#141416",
-        "secondary.background": "#27272B",
-        "secondary.hover.background": "#313136",
-        "secondary.active.background": "#3B3B41",
+        "secondary.background": "#FFFFFF10",
+        "secondary.hover.background": "#FFFFFF1A",
+        "secondary.active.background": "#FFFFFF24",
         "secondary.foreground": "#F2F2F4",
-        "popover.background": "#1F1F22F2",
+        "popover.background": "#222226F0",
         "popover.foreground": "#F2F2F4",
-        "group_box.background": "#212124",
+        "group_box.background": "#FFFFFF0A",
         "group_box.foreground": "#F2F2F4",
-        "list.background": "#1F1F22",
-        "list.hover.background": "#2A2A2E",
-        "list.active.background": "#323237",
-        "list.active.border": "#484850",
-        "list.even.background": "#1C1C1F",
-        "list.head.background": "#1C1C1F",
+        "list.background": "#00000000",
+        "list.hover.background": "#FFFFFF10",
+        "list.active.background": "#FFFFFF1C",
+        "list.active.border": "#FFFFFF24",
+        "list.even.background": "#FFFFFF05",
+        "list.head.background": "#FFFFFF05",
         "slider.bar.background": "#E8E8EC",
-        "slider.thumb.background": "#1A1A1C",
+        "slider.thumb.background": "#F0F0F2",
         "progress_bar.background": "#F2F2F4",
-        "tab_bar.background": "#232326",
-        "tab_bar.segmented.background": "#232326",
+        "tab_bar.background": "#FFFFFF0C",
+        "tab_bar.segmented.background": "#FFFFFF0C",
         "tab.background": "#00000000",
-        "tab.active.background": "#343439",
+        "tab.active.background": "#FFFFFF1C",
         "tab.active.foreground": "#F2F2F4",
         "tab.foreground": "#9A9AA4",
         "title_bar.background": "#00000000",
         "title_bar.border": "#00000000",
         "scrollbar.background": "#00000000",
-        "scrollbar.thumb.background": "#71717A77",
-        "scrollbar.thumb.hover.background": "#A1A1AACC",
+        "scrollbar.thumb.background": "#FFFFFF2E",
+        "scrollbar.thumb.hover.background": "#FFFFFF52",
         "danger.background": "#EF4444",
         "danger.foreground": "#FAFAFA",
         "warning.background": "#F59E0B",
@@ -201,8 +201,8 @@ const STUDIO_THEME_JSON: &str = r##"{
         "success.foreground": "#17171A",
         "info.background": "#E4E4E7",
         "info.foreground": "#17171A",
-        "overlay": "#00000055",
-        "window.border": "#2E2E33"
+        "overlay": "#00000040",
+        "window.border": "#FFFFFF18"
       }
     }
   ]
@@ -320,6 +320,13 @@ pub struct StudioTokens {
     pub filter_cyan: Hsla,
     pub filter_magenta: Hsla,
     pub filter_yellow: Hsla,
+    /// 毛玻璃面板内的微凹交互控件底色（输入框、下拉框：浅色微暗半透明，深色微亮半透明，摒弃突兀白底）。
+    pub control_bg: Hsla,
+    /// 精密暗房滑块轨道、激活填充、手柄底色与描边。
+    pub slider_track: Hsla,
+    pub slider_fill: Hsla,
+    pub slider_thumb: Hsla,
+    pub slider_thumb_border: Hsla,
     /// 同心圆角层级：外浮卡 → 浮卡内贴边（减 1 px 描边）→ 内分组/试样卡 → 控件 → 微徽标。
     pub pane_radius: Pixels,
     pub pane_inner_radius: Pixels,
@@ -368,6 +375,11 @@ impl StudioTokens {
                 filter_cyan: hsla(192.0 / 360.0, 0.58, 0.56, 1.0),
                 filter_magenta: hsla(328.0 / 360.0, 0.56, 0.62, 1.0),
                 filter_yellow: hsla(44.0 / 360.0, 0.74, 0.60, 1.0),
+                control_bg: hsla(0.0, 0.0, 1.0, 0.06),
+                slider_track: hsla(0.0, 0.0, 1.0, 0.16),
+                slider_fill: hsla(0.0, 0.0, 0.92, 0.80),
+                slider_thumb: hsla(0.0, 0.0, 0.95, 0.98),
+                slider_thumb_border: hsla(0.0, 0.0, 0.0, 0.35),
                 pane_radius: px(12.0),
                 pane_inner_radius: px(11.0),
                 card_radius: px(9.0),
@@ -389,6 +401,11 @@ impl StudioTokens {
                 filter_cyan: hsla(192.0 / 360.0, 0.56, 0.42, 1.0),
                 filter_magenta: hsla(328.0 / 360.0, 0.52, 0.48, 1.0),
                 filter_yellow: hsla(44.0 / 360.0, 0.72, 0.47, 1.0),
+                control_bg: hsla(0.0, 0.0, 0.0, 0.045),
+                slider_track: hsla(0.0, 0.0, 0.0, 0.14),
+                slider_fill: hsla(0.0, 0.0, 0.16, 0.74),
+                slider_thumb: hsla(0.0, 0.0, 0.98, 0.98),
+                slider_thumb_border: hsla(0.0, 0.0, 0.0, 0.22),
                 pane_radius: px(12.0),
                 pane_inner_radius: px(11.0),
                 card_radius: px(9.0),
@@ -497,23 +514,24 @@ impl StudioTokens {
                 shadows: vec![top_specular_rim(hsla(0.0, 0.0, 0.0, 0.05))],
             },
             (false, GlassTier::PillActive) => GlassMaterial {
+                // 毛玻璃上的激活态采用“半透明变深”而非刺眼纯白底，与原生磨砂材质融为一体。
                 background: vertical_glass(
-                    hsla(0.0, 0.0, 1.0, lerp(1.0, 0.80, t)),
-                    hsla(0.0, 0.0, 0.985, lerp(1.0, 0.70, t)),
+                    hsla(0.0, 0.0, 0.0, lerp(0.09, 0.11, t)),
+                    hsla(0.0, 0.0, 0.0, lerp(0.11, 0.14, t)),
                 ),
-                border: Some(hsla(0.0, 0.0, 0.0, 0.085)),
+                border: Some(hsla(0.0, 0.0, 0.0, 0.10)),
                 radius: px(9999.0),
                 shadows: vec![
-                    top_specular_rim(hsla(0.0, 0.0, 1.0, 1.0)),
-                    BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.08))
-                        .blur_radius(px(2.0)),
+                    top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.35, 0.55, t))),
+                    BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.05))
+                        .blur_radius(px(1.5)),
                 ],
             },
             (false, GlassTier::Badge) => GlassMaterial {
-                background: hsla(0.0, 0.0, 1.0, lerp(0.82, 0.36, t)).into(),
-                border: Some(hsla(0.0, 0.0, 0.0, 0.08)),
+                background: hsla(0.0, 0.0, 0.0, lerp(0.055, 0.075, t)).into(),
+                border: Some(hsla(0.0, 0.0, 0.0, 0.07)),
                 radius: self.badge_radius,
-                shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.65, t)))],
+                shadows: Vec::new(),
             },
 
             // ── Dark Mode ───────────────────────────────────────────────

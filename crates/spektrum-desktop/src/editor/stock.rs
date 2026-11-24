@@ -1,155 +1,209 @@
-//! 胶片、印放介质的下拉选择：按商品名显示，值是内部编号（SIM-06：显示名和编号分开，
-//! 编辑状态只存编号）。印放介质按「彩色相纸 / 电影正片」分组展示，允许与任意负片自由搭配（D-36）。
+//! 胶片与印放介质的实时缩略图选区数据模型（SIM-02、SIM-06）：
+//! - 负片按厂商分组（`FUJIFILM`、`KODAK`），电影负片自动标注 `CINE`；
+//! - 印放介质按「彩色相纸 → 电影正片」排序，电影正片同样标注 `CINE`；
+//! - 所有条目按稳定顺序编号，直接映射到后台 GPU 缩略图渲染批次。
 
-use gpui_kit::component::IndexPath;
-use gpui_kit::component::select::{SearchableVec, SelectDelegate, SelectGroup, SelectItem};
+use std::sync::Arc;
+
 use gpui_kit::*;
-use rust_i18n::t;
+use spektrum_core::edit::EditState;
 use spektrum_core::film::{FilmLibrary, StockKind};
+use spektrum_core::pipeline::Size;
 
-/// 下拉选择的一项。
-#[derive(Clone, Debug, PartialEq)]
-pub struct StockChoice {
-    /// 内部编号，例如 `kodak-portra-400`。
-    id: SharedString,
-    /// 商品名，例如 Kodak Portra 400。
-    name: SharedString,
+/// 缩略图选区的单个胶片或印放介质条目。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StockTile {
+    /// 在 `ThumbnailBatch` 中的稳定槽位索引。
+    pub index: usize,
+    /// 内部编号（如 `kodak-portra-400`），写入编辑状态。
+    pub id: SharedString,
+    /// 完整商品名（如 `Kodak Portra 400`），用于提示与无障碍标签。
+    pub name: SharedString,
+    /// 卡片下方显示的紧凑简称（去掉厂商前缀，如 `Portra 400`、`VISION3 250D`）。
+    pub short_name: SharedString,
+    /// 厂商分组标题（如 `FUJIFILM`、`KODAK`）。
+    pub brand: &'static str,
+    pub kind: StockKind,
+    /// 是否为电影胶片/电影正片（缩略图左上角显示 `CINE` 微徽标）。
+    pub is_cinema: bool,
 }
 
-/// 负片下拉选择的全部项，按商品名排。
-pub type StockChoices = Vec<StockChoice>;
+/// 右侧「胶片」标签页的完整缩略图目录（负片按厂商分组 + 印放介质）。
+#[derive(Clone, Debug)]
+pub struct StockGallery {
+    pub negative_groups: Vec<(&'static str, Vec<StockTile>)>,
+    pub print_tiles: Vec<StockTile>,
+    pub total_tiles: usize,
+}
 
-/// 印放介质下拉选择：按「彩色相纸」与「电影正片」分组显示（D-36）。
-pub type PrintMediaChoices = SearchableVec<SelectGroup<StockChoice>>;
-
-impl StockChoice {
-    /// 胶片库里全部彩色负片，按商品名排。
-    pub fn list_negatives(library: &FilmLibrary) -> StockChoices {
-        Self::sorted_by_kind(library, StockKind::Negative)
-    }
-
-    /// 胶片库里全部印放介质，按「彩色相纸」「电影正片」分组显示（D-36）。
-    pub fn list_print_media(library: &FilmLibrary) -> PrintMediaChoices {
-        let mut groups = Vec::new();
-        let papers = Self::sorted_by_kind(library, StockKind::Paper);
-        if !papers.is_empty() {
-            groups.push(SelectGroup::new(t!("inspector.paper_group")).items(papers));
-        }
-        let print_films = Self::sorted_by_kind(library, StockKind::PrintFilm);
-        if !print_films.is_empty() {
-            groups.push(SelectGroup::new(t!("inspector.print_film_group")).items(print_films));
-        }
-        SearchableVec::new(groups)
-    }
-
-    fn sorted_by_kind(library: &FilmLibrary, kind: StockKind) -> Vec<Self> {
-        let mut items: Vec<Self> = library
+impl StockGallery {
+    /// 从胶片库构建按厂商分组的缩略图目录。
+    pub fn from_library(library: &FilmLibrary) -> Self {
+        let mut negatives: Vec<_> = library
             .stocks()
-            .filter(|stock| stock.kind == kind)
-            .map(|stock| Self {
+            .filter(|stock| stock.kind == StockKind::Negative)
+            .collect();
+        negatives.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+
+        let mut next_index = 0usize;
+        let mut negative_groups: Vec<(&'static str, Vec<StockTile>)> = Vec::new();
+        for stock in negatives {
+            let (brand, short) = split_brand_and_short(&stock.name);
+            let is_cinema = stock.id.contains("vision3");
+            let tile = StockTile {
+                index: next_index,
                 id: stock.id.clone().into(),
                 name: stock.name.clone().into(),
-            })
+                short_name: short.into(),
+                brand,
+                kind: StockKind::Negative,
+                is_cinema,
+            };
+            next_index += 1;
+            if let Some((_, list)) = negative_groups.iter_mut().find(|(b, _)| *b == brand) {
+                list.push(tile);
+            } else {
+                negative_groups.push((brand, vec![tile]));
+            }
+        }
+
+        let mut papers: Vec<_> = library
+            .stocks()
+            .filter(|stock| stock.kind == StockKind::Paper)
             .collect();
-        items.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
-        items
+        papers.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+
+        let mut print_films: Vec<_> = library
+            .stocks()
+            .filter(|stock| stock.kind == StockKind::PrintFilm)
+            .collect();
+        print_films.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+
+        let mut print_tiles = Vec::with_capacity(papers.len() + print_films.len());
+        for stock in papers.into_iter().chain(print_films) {
+            let (brand, short) = split_brand_and_short(&stock.name);
+            let tile = StockTile {
+                index: next_index,
+                id: stock.id.clone().into(),
+                name: stock.name.clone().into(),
+                short_name: short.into(),
+                brand,
+                kind: stock.kind,
+                is_cinema: stock.kind == StockKind::PrintFilm,
+            };
+            next_index += 1;
+            print_tiles.push(tile);
+        }
+
+        Self {
+            negative_groups,
+            print_tiles,
+            total_tiles: next_index,
+        }
     }
 
-    /// `id` 在负片 `choices` 里的位置；没有时是 `None`。
-    pub fn position(choices: &[Self], id: &str) -> Option<IndexPath> {
-        choices
-            .iter()
-            .position(|choice| choice.id == id)
-            .map(|row| IndexPath::default().row(row))
-    }
-
-    /// `id` 在分组印放介质 `choices` 里的位置；没有时是 `None`。
-    pub fn print_media_position(choices: &PrintMediaChoices, id: &str) -> Option<IndexPath> {
-        let target = SharedString::from(id.to_owned());
-        choices.position(&target)
+    /// 基于当前编辑状态生成整批缩略图渲染参数：
+    /// 前段遍历全部负片（沿用当前印放介质与曝光），后段遍历全部印放介质（沿用当前负片与曝光）。
+    pub fn build_states(&self, base: &EditState) -> Vec<EditState> {
+        let mut states = Vec::with_capacity(self.total_tiles);
+        for (_, group) in &self.negative_groups {
+            for tile in group {
+                let mut s = base.clone();
+                s.film.stock = tile.id.to_string();
+                states.push(s);
+            }
+        }
+        for tile in &self.print_tiles {
+            let mut s = base.clone();
+            s.print.paper = tile.id.to_string();
+            states.push(s);
+        }
+        states
     }
 }
 
-impl SelectItem for StockChoice {
-    type Value = SharedString;
-
-    fn title(&self) -> SharedString {
-        self.name.clone()
+fn split_brand_and_short(name: &str) -> (&'static str, String) {
+    if let Some(rest) = name.strip_prefix("Kodak ") {
+        ("KODAK", rest.to_owned())
+    } else if let Some(rest) = name.strip_prefix("Fujicolor ") {
+        ("FUJIFILM", rest.to_owned())
+    } else if let Some(rest) = name.strip_prefix("Fujifilm ") {
+        ("FUJIFILM", rest.to_owned())
+    } else {
+        ("OTHER", name.to_owned())
     }
+}
 
-    fn value(&self) -> &SharedString {
-        &self.id
-    }
+/// 将缩略图 `RenderImage` 以居中铺满（cover）方式绘制进圆角卡片区域，
+/// 让横图与竖图在右侧缩略图网格中都保持整齐利落的边缘。
+pub fn render_thumb_tile_canvas(
+    image: Arc<RenderImage>,
+    photo_size: Size,
+    corner_radius: Pixels,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let bw = f32::from(bounds.size.width).max(1.0);
+            let bh = f32::from(bounds.size.height).max(1.0);
+            let pw = (photo_size.width.max(1)) as f32;
+            let ph = (photo_size.height.max(1)) as f32;
+            let scale = (bw / pw).max(bh / ph);
+            let draw_w = pw * scale;
+            let draw_h = ph * scale;
+            let rect = Bounds::new(
+                point(
+                    bounds.origin.x + px((bw - draw_w) * 0.5),
+                    bounds.origin.y + px((bh - draw_h) * 0.5),
+                ),
+                size(px(draw_w), px(draw_h)),
+            );
+            if let Err(error) = window.paint_image(
+                rect,
+                bounds,
+                Corners::all(corner_radius),
+                image.clone(),
+                0,
+                false,
+            ) {
+                log::error!("缩略图画进图集失败：{error:#}");
+            }
+        },
+    )
+    .size_full()
 }
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::component::IndexPath;
-    use gpui_kit::component::select::SelectDelegate;
+    use spektrum_core::edit::EditState;
 
-    use super::StockChoice;
+    use super::StockGallery;
 
-    /// 仓库的胶片包：负片 12 款；印放介质分「彩色相纸」（2 款）和「电影正片」（1 款）两组。
     #[test]
-    fn lists_repository_stocks_by_kind_and_groups_print_media() {
+    fn gallery_groups_negatives_by_brand_and_lists_print_media() {
         let library = crate::films::load().unwrap();
-        let negatives = StockChoice::list_negatives(&library);
-        let names: Vec<_> = negatives.iter().map(|c| c.name.to_string()).collect();
-        assert_eq!(
-            names,
-            [
-                "Fujicolor Pro 160S",
-                "Fujicolor Pro 400H",
-                "Fujicolor Superia X-TRA 400",
-                "Kodak Ektar 100",
-                "Kodak Gold 200",
-                "Kodak Portra 160",
-                "Kodak Portra 400",
-                "Kodak Portra 800",
-                "Kodak UltraMax 400",
-                "Kodak VISION3 200T",
-                "Kodak VISION3 250D",
-                "Kodak VISION3 500T",
-            ]
-        );
-        assert_eq!(
-            StockChoice::position(&negatives, "kodak-vision3-500t").map(|ix| ix.row),
-            Some(11)
-        );
-        assert_eq!(
-            StockChoice::position(&negatives, "kodak-endura-premier"),
-            None
-        );
+        let gallery = StockGallery::from_library(&library);
 
-        let media = StockChoice::list_print_media(&library);
-        // 组 0：彩色相纸 2 款；组 1：电影正片 1 款。
-        assert_eq!(media.items_count(0), 2);
-        assert_eq!(media.items_count(1), 1);
-        assert_eq!(
-            media
-                .item(IndexPath::default().section(0).row(0))
-                .map(|c| c.id.as_str()),
-            Some("kodak-endura-premier")
-        );
-        assert_eq!(
-            media
-                .item(IndexPath::default().section(0).row(1))
-                .map(|c| c.id.as_str()),
-            Some("kodak-portra-endura")
-        );
-        assert_eq!(
-            media
-                .item(IndexPath::default().section(1).row(0))
-                .map(|c| c.id.as_str()),
-            Some("kodak-vision-2383")
-        );
-        assert_eq!(
-            StockChoice::print_media_position(&media, "kodak-portra-endura"),
-            Some(IndexPath::default().section(0).row(1))
-        );
-        assert_eq!(
-            StockChoice::print_media_position(&media, "kodak-vision-2383"),
-            Some(IndexPath::default().section(1).row(0))
-        );
+        assert_eq!(gallery.total_tiles, 15);
+        assert_eq!(gallery.negative_groups.len(), 2);
+        assert_eq!(gallery.negative_groups[0].0, "FUJIFILM");
+        assert_eq!(gallery.negative_groups[0].1.len(), 3);
+        assert_eq!(gallery.negative_groups[1].0, "KODAK");
+        assert_eq!(gallery.negative_groups[1].1.len(), 9);
+        assert_eq!(gallery.print_tiles.len(), 3);
+
+        // 电影负片与电影正片都标有 CINE 标记。
+        let cine_neg = gallery.negative_groups[1]
+            .1
+            .iter()
+            .filter(|t| t.is_cinema)
+            .count();
+        assert_eq!(cine_neg, 3);
+        assert!(gallery.print_tiles.last().unwrap().is_cinema);
+
+        // 生成的缩略图批次长度与槽位严格对应。
+        let states = gallery.build_states(&EditState::default());
+        assert_eq!(states.len(), 15);
+        assert_eq!(states[14].print.paper, "kodak-vision-2383");
     }
 }

@@ -20,11 +20,9 @@ use spektrum_core::display_encode::DisplaySpace;
 pub use gpu::GpuContext;
 #[cfg(feature = "bench")]
 pub use pane::PaintedFrame;
-pub use pane::{PreviewPane, ZoomChanged, ZoomMode, fit_photo};
+pub use pane::{PreviewPane, ZoomChanged, ZoomMode};
 pub use renderer::{FrameReceiver, PreviewRenderer};
-pub use thumbnails::{
-    THUMBNAIL_MAX_SIDE, ThumbnailBatch, ThumbnailReceiver, ThumbnailRenderer, compute_auto_exposure,
-};
+pub use thumbnails::{ThumbnailBatch, ThumbnailReceiver, ThumbnailRenderer, compute_auto_exposure};
 
 /// 预览编码到哪个显示色彩空间（COL-01，显示编码规格第 2 节）。
 ///

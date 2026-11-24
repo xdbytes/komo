@@ -1,15 +1,16 @@
-//! 应用通用设置页面：内嵌在主舞台浮卡中，无暗色遮罩，拖动「毛玻璃透明度」滑块时
+//! 应用通用设置弹窗：独立模态窗口，拖动「毛玻璃透明度」滑块时
 //! 全窗 8 层毛玻璃材质与系统硬件磨砂底层实时联动预览。
 
 use std::borrow::Cow;
 
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
+use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, h_flex,
-    v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
+    WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -21,13 +22,42 @@ use crate::settings::{
 };
 use crate::sidecar::user_dir;
 use crate::theme::{self, StudioTokens};
-use crate::ui::{GlassStyleExt as _, GlassSurface, GlassTier};
+use crate::ui::{GlassStyleExt as _, GlassSurface, GlassTier, StudioSlider};
 
-/// 设置页向编辑器发出的操作事件（如跳转打开「关于」弹窗或同步左侧栏展开状态）。
+/// 设置弹窗向编辑器发出的操作事件。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsPageEvent {
     OpenAbout,
-    SidebarVisibilityChanged(bool),
+}
+
+/// 打开独立「通用设置」弹窗（`⌘,` / `Ctrl+,` 与左下角入口）。
+pub fn open_settings_dialog(page: Entity<SettingsPage>, window: &mut Window, cx: &mut App) {
+    page.update(cx, |view, cx| view.sync_from_global(window, cx));
+    window.open_dialog(cx, move |dialog, _window, cx| {
+        let theme = cx.theme();
+        dialog
+            .w(px(560.0))
+            .title(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        Icon::new(IconName::Settings)
+                            .xsmall()
+                            .text_color(theme.muted_foreground),
+                    )
+                    .child(t!("settings.title")),
+            )
+            .child(
+                div()
+                    .max_h(px(540.0))
+                    .overflow_y_scrollbar()
+                    .child(page.clone()),
+            )
+            .footer(DialogFooter::new().child(
+                DialogClose::new().trigger(|button| button.small().label(t!("command.close"))),
+            ))
+    });
 }
 
 /// 实时生效的桌面端设置视图。
@@ -108,13 +138,14 @@ impl SettingsPage {
     }
 
     fn reset_defaults(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let defaults = AppSettings::default();
+        let current_sidebar = current_settings(cx).sidebar_visible;
+        let defaults = AppSettings {
+            sidebar_visible: current_sidebar,
+            ..AppSettings::default()
+        };
         theme::apply_settings(defaults, window, cx);
         defaults.save();
         self.sync_from_global(window, cx);
-        cx.emit(SettingsPageEvent::SidebarVisibilityChanged(
-            defaults.sidebar_visible,
-        ));
     }
 }
 
@@ -226,32 +257,6 @@ impl Render for SettingsPage {
                 .child(label)
         };
 
-        let sidebar_pill = |id: &'static str, label: Cow<'static, str>, value: bool| {
-            let active = settings.sidebar_visible == value;
-            let text_col = if active { fg } else { muted_fg };
-            div()
-                .id(id)
-                .px_2p5()
-                .py_1()
-                .rounded_full()
-                .border_1()
-                .text_xs()
-                .font_medium()
-                .text_color(text_col)
-                .when(active, |el| el.glass_surface(GlassTier::PillActive, cx))
-                .when(!active, |el| {
-                    el.border_color(transparent)
-                        .hover(move |s| s.text_color(fg))
-                })
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if current_settings(cx).sidebar_visible != value {
-                        this.update_and_save(|s| s.sidebar_visible = value, window, cx);
-                        cx.emit(SettingsPageEvent::SidebarVisibilityChanged(value));
-                    }
-                }))
-                .child(label)
-        };
-
         let user_data_path = user_dir()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| t!("settings.user_dir_unavailable").into_owned());
@@ -359,7 +364,7 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        Slider::new(&self.glass_slider)
+                        StudioSlider::new(&self.glass_slider)
                             .disabled(!glass_supported)
                             .accessibility_label(t!("settings.glass_transparency")),
                     )
@@ -467,58 +472,13 @@ impl Render for SettingsPage {
         let workspace_section = GlassSurface::section()
             .flex()
             .flex_col()
-            .p_4()
-            .gap_3p5()
+            .p_3p5()
+            .gap_3()
             .child(section_title(
                 IconName::HardDrive,
                 t!("settings.workspace_section"),
                 t!("settings.workspace_desc"),
             ))
-            // 左侧文件栏默认状态
-            .child(
-                h_flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_4()
-                    .child(
-                        v_flex()
-                            .min_w_0()
-                            .gap_0p5()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_medium()
-                                    .text_color(fg)
-                                    .child(t!("settings.sidebar_default")),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(muted_fg)
-                                    .child(t!("settings.sidebar_default_desc")),
-                            ),
-                    )
-                    .child(
-                        GlassSurface::pill_track()
-                            .flex()
-                            .flex_row()
-                            .flex_none()
-                            .items_center()
-                            .p(px(2.5))
-                            .gap_0p5()
-                            .child(sidebar_pill(
-                                "sidebar-opt-show",
-                                t!("settings.option_shown"),
-                                true,
-                            ))
-                            .child(sidebar_pill(
-                                "sidebar-opt-hide",
-                                t!("settings.option_hidden"),
-                                false,
-                            )),
-                    ),
-            )
-            .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
             // 界面语言说明（UX-08）
             .child(
                 h_flex()
@@ -672,20 +632,12 @@ impl Render for SettingsPage {
                     ),
             );
 
-        div()
-            .id("settings-page-scroll")
-            .size_full()
-            .overflow_y_scrollbar()
-            .child(
-                v_flex().w_full().items_center().px_6().py_5().child(
-                    v_flex()
-                        .w_full()
-                        .max_w(px(640.0))
-                        .gap_4()
-                        .child(appearance_section)
-                        .child(workspace_section)
-                        .child(about_section),
-                ),
-            )
+        v_flex()
+            .w_full()
+            .gap_3()
+            .pr_1()
+            .child(appearance_section)
+            .child(workspace_section)
+            .child(about_section)
     }
 }

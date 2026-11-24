@@ -103,6 +103,15 @@ impl Document {
         self.history.commit(state)
     }
 
+    /// 替换刚打开照片时的初始状态（仅在尚未产生任何撤销步骤时生效，例如入片自动测光完成时）。
+    pub fn replace_initial_state(&mut self, state: EditState) -> bool {
+        if self.has_undo() {
+            return false;
+        }
+        self.history = History::new(state);
+        true
+    }
+
     pub fn undo(&mut self) -> Option<&EditState> {
         self.history.undo()
     }

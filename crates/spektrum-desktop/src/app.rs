@@ -11,8 +11,8 @@ use rust_i18n::t;
 
 use crate::assets::SpektrumAssets;
 use crate::editor::{
-    About, CopySettings, Editor, Export, Open, OpenSettings, PasteSettings, Redo,
-    ToggleFilmCompare, ToggleSidebar, ToggleTestStrip, ToggleZoom, Undo,
+    About, CopySettings, Editor, Export, Open, OpenSettings, PasteSettings, Redo, ToggleSidebar,
+    ToggleZoom, Undo,
 };
 use crate::preview::{self, GpuContext, PreviewRenderer, ThumbnailRenderer};
 use crate::settings::AppSettings;
@@ -88,9 +88,6 @@ pub fn run(options: RunOptions) -> Result<()> {
                         MenuItem::action(t!("command.toggle_sidebar"), ToggleSidebar),
                         MenuItem::separator(),
                         MenuItem::action(t!("command.zoom_toggle_menu"), ToggleZoom),
-                        MenuItem::separator(),
-                        MenuItem::action(t!("command.test_strip"), ToggleTestStrip),
-                        MenuItem::action(t!("command.film_compare"), ToggleFilmCompare),
                     ],
                     disabled: false,
                 },
@@ -163,8 +160,6 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("cmd-shift-c", CopySettings, None),
             KeyBinding::new("cmd-shift-v", PasteSettings, None),
             KeyBinding::new("cmd-1", ToggleZoom, None),
-            KeyBinding::new("cmd-2", ToggleTestStrip, None),
-            KeyBinding::new("cmd-3", ToggleFilmCompare, None),
         ]);
     } else {
         cx.bind_keys([
@@ -179,8 +174,6 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-shift-c", CopySettings, None),
             KeyBinding::new("ctrl-shift-v", PasteSettings, None),
             KeyBinding::new("ctrl-1", ToggleZoom, None),
-            KeyBinding::new("ctrl-2", ToggleTestStrip, None),
-            KeyBinding::new("ctrl-3", ToggleFilmCompare, None),
         ]);
     }
 }
@@ -233,9 +226,7 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     route::<Redo>(window, editor.clone(), Editor::redo, cx);
     route::<CopySettings>(window, editor.clone(), Editor::copy_settings, cx);
     route::<PasteSettings>(window, editor.clone(), Editor::paste_settings, cx);
-    route::<ToggleZoom>(window, editor.clone(), Editor::toggle_zoom, cx);
-    route::<ToggleTestStrip>(window, editor.clone(), Editor::toggle_test_strip, cx);
-    route::<ToggleFilmCompare>(window, editor, Editor::toggle_film_compare, cx);
+    route::<ToggleZoom>(window, editor, Editor::toggle_zoom, cx);
 }
 
 fn window_options(options: &RunOptions, settings: &AppSettings, cx: &App) -> WindowOptions {
@@ -253,8 +244,8 @@ fn window_options(options: &RunOptions, settings: &AppSettings, cx: &App) -> Win
         titlebar: Some(TitlebarOptions {
             title: None,
             appears_transparent: true,
-            // 12 px 高的 macOS 红黄绿交通灯垂直居中于 44 px（2.75 rem）一体式顶栏内。
-            traffic_light_position: Some(point(px(14.0), px(16.0))),
+            // 12 px 高的 macOS 红黄绿交通灯垂直居中于 40 px（2.5 rem）一体式顶栏内。
+            traffic_light_position: Some(point(px(14.0), px(14.0))),
         }),
         window_background: theme::window_background_for(settings),
         focus: true,

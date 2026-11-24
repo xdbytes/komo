@@ -26,9 +26,6 @@ use super::renderer::UploadedPhoto;
 /// 自动测光使用的最大长边（像素）：面积平均降采样兼顾精度与速度（< 2 ms）。
 const AUTO_EXPOSURE_MAX_SIDE: u32 = 512;
 
-/// 试条与胶片对比单格缩略图的最大长边（像素，docs/m5-plan.md：≤ 600 px）。
-pub const THUMBNAIL_MAX_SIDE: u32 = 560;
-
 /// 按长边上限等比缩放尺寸（不放大，宽高均 ≥ 1）。
 pub fn fit_max_side(source: Size, max_side: u32) -> Size {
     let longest = source.width.max(source.height).max(1);
