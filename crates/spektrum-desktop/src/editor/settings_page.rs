@@ -138,9 +138,10 @@ impl SettingsPage {
     }
 
     fn reset_defaults(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let current_sidebar = current_settings(cx).sidebar_visible;
+        let current = current_settings(cx);
         let defaults = AppSettings {
-            sidebar_visible: current_sidebar,
+            sidebar_visible: current.sidebar_visible,
+            filmstrip_visible: current.filmstrip_visible,
             ..AppSettings::default()
         };
         theme::apply_settings(defaults, window, cx);

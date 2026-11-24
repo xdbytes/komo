@@ -3,7 +3,9 @@
 //! 后续所有新面板、浮层、卡片与交互条均优先复用本模块提供的基础原语，保持视觉材质与空间语法高度一致。
 
 mod glass;
+mod histogram;
 mod slider;
 
 pub use glass::{GlassStyleExt, GlassSurface, GlassTier};
+pub use histogram::{HistogramData, HistogramPanel};
 pub use slider::StudioSlider;

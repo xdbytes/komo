@@ -20,6 +20,7 @@ pub struct StudioSlider {
     state: Entity<SliderState>,
     disabled: bool,
     bipolar: bool,
+    track_gradient: Option<(Hsla, Hsla)>,
     accessibility_label: Option<SharedString>,
 }
 
@@ -29,6 +30,7 @@ impl StudioSlider {
             state: state.clone(),
             disabled: false,
             bipolar: false,
+            track_gradient: None,
             accessibility_label: None,
         }
     }
@@ -36,6 +38,12 @@ impl StudioSlider {
     /// 启用中点零位双向模式（曝光、滤色等含正负号的参数）。
     pub fn bipolar(mut self, bipolar: bool) -> Self {
         self.bipolar = bipolar;
+        self
+    }
+
+    /// 为滑块轨道设置从左到右的极淡方向提示渐变（用于印放曝光与 CMY 滤色）。
+    pub fn track_gradient(mut self, gradient: Option<(Hsla, Hsla)>) -> Self {
+        self.track_gradient = gradient;
         self
     }
 
@@ -85,6 +93,15 @@ impl RenderOnce for StudioSlider {
             vec![BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.16)).blur_radius(px(2.5))]
         };
 
+        let track_bg: Background = match self.track_gradient {
+            Some((left, right)) => linear_gradient(
+                90.0,
+                linear_color_stop(left, 0.0),
+                linear_color_stop(right, 1.0),
+            ),
+            None => tokens.slider_track.into(),
+        };
+
         let thumb = SliderThumb::new(&self.state)
             .start(false)
             .disabled(self.disabled)
@@ -128,9 +145,9 @@ impl RenderOnce for StudioSlider {
                         SliderIndicator::new(&self.state)
                             .relative()
                             .w_full()
-                            .h(px(3.0))
+                            .h(px(3.5))
                             .rounded_full()
-                            .bg(tokens.slider_track)
+                            .bg(track_bg)
                             .when_some(zero_pos, |track, zero| {
                                 track.child(
                                     div()

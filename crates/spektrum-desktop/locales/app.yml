@@ -36,8 +36,11 @@ command:
     zh-CN: 打开通用与外观设置
     en: Open general and appearance settings
   toggle_sidebar:
-    zh-CN: 显示 / 隐藏文件栏
-    en: Toggle File Sidebar
+    zh-CN: 显示 / 隐藏胶片栏
+    en: Toggle Film Panel
+  toggle_filmstrip:
+    zh-CN: 显示 / 隐藏照片条
+    en: Toggle Filmstrip
   open:
     zh-CN: 打开…
     en: Open…
@@ -65,6 +68,24 @@ command:
   paste_settings:
     zh-CN: 粘贴参数
     en: Paste Settings
+  reset_all:
+    zh-CN: 全部复位
+    en: Reset All
+  reset_all_tooltip:
+    zh-CN: 复位胶片、印放与效果至默认值，保留当前照片的测光基准曝光
+    en: Reset film, print, and effects to defaults while keeping metered exposure
+  prev_photo:
+    zh-CN: 上一张照片
+    en: Previous Photo
+  next_photo:
+    zh-CN: 下一张照片
+    en: Next Photo
+  zoom_fit:
+    zh-CN: 适应窗口
+    en: Fit to Window
+  zoom_fit_short:
+    zh-CN: 适应
+    en: Fit
   zoom_100:
     zh-CN: "100%"
     en: "100%"
@@ -74,6 +95,9 @@ command:
   zoom_toggle_tooltip:
     zh-CN: 切换适应视口与 100% 视图
     en: Toggle fit and 100% zoom
+  cycle_mat_tooltip:
+    zh-CN: 照片衬底：%{mat}（点击切换）
+    en: "Photo mat: %{mat} (click to cycle)"
   preview:
     zh-CN: 预览
     en: Preview
@@ -81,8 +105,8 @@ command:
     zh-CN: 原图
     en: Original
   compare_original_tooltip:
-    zh-CN: 按住查看原图，松开恢复当前效果
-    en: Hold to view original, release to restore film look
+    zh-CN: 按住按钮或 \ 键查看匹配曝光的原图，松开恢复当前效果
+    en: Hold button or \ key to view exposure-matched original; release to restore film look
   cancel:
     zh-CN: 取消
     en: Cancel
@@ -101,8 +125,11 @@ editor:
     zh-CN: 没有打开照片
     en: No photo open
   empty_hint:
-    zh-CN: 支持打开 RAW（DNG、CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF）、TIFF、JPEG 和 PNG。
-    en: Supports RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG, and PNG files.
+    zh-CN: 支持打开或拖入 RAW（DNG、CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF）、TIFF、JPEG 和 PNG。
+    en: Open or drop RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG, and PNG files.
+  recent_files:
+    zh-CN: 最近打开
+    en: Recent Photos
   opening:
     zh-CN: 正在打开“%{name}”…
     en: Opening “%{name}”…
@@ -146,6 +173,23 @@ editor:
     zh-CN: 无法计算自动测光：%{detail}。
     en: "Couldn’t compute auto exposure: %{detail}."
 
+histogram:
+  empty:
+    zh-CN: 直方图
+    en: Histogram
+  shadow_clip_active:
+    zh-CN: 暗部存在溢出（0 码值）
+    en: Shadow clipping detected (code 0)
+  shadow_clip_idle:
+    zh-CN: 暗部无溢出
+    en: No shadow clipping
+  highlight_clip_active:
+    zh-CN: 高光存在溢出（255 码值）
+    en: Highlight clipping detected (code 255)
+  highlight_clip_idle:
+    zh-CN: 高光无溢出
+    en: No highlight clipping
+
 inspector:
   tab_stocks:
     zh-CN: 胶片
@@ -162,9 +206,9 @@ inspector:
   print_medium:
     zh-CN: 印放介质
     en: Print Media
-  exposure:
-    zh-CN: 曝光
-    en: Exposure
+  reset_hint:
+    zh-CN: 双击标签或滑块复位
+    en: Double-click label or slider to reset
   auto_exposure:
     zh-CN: 自动测光
     en: Auto
@@ -173,7 +217,7 @@ inspector:
     en: Estimate negative exposure from average scene luminance (undoable)
   negative_exposure:
     zh-CN: 负片曝光
-    en: Negative exposure
+    en: Negative Exposure
   halation:
     zh-CN: 光晕
     en: Halation
@@ -181,8 +225,11 @@ inspector:
     zh-CN: 光晕强度
     en: Halation strength
   dir:
-    zh-CN: DIR 效应
-    en: DIR effect
+    zh-CN: 边缘与色彩 (DIR)
+    en: Edge & Color (DIR)
+  dir_tooltip:
+    zh-CN: 化学扩散边缘锐化与层间色彩增强（DIR 耦合剂效应），双击复位
+    en: Chemical diffusion edge acutance and interlayer color enhancement (DIR couplers); double-click to reset
   dir_strength:
     zh-CN: DIR 效应强度
     en: DIR effect strength
@@ -194,7 +241,16 @@ inspector:
     en: Grain strength
   print_exposure:
     zh-CN: 印放曝光
-    en: Print exposure
+    en: Print Exposure
+  print_exposure_tooltip:
+    zh-CN: 暗房放大机曝光：加大变暗、减小变亮，双击复位
+    en: "Darkroom enlarger exposure: higher is darker, lower is lighter; double-click to reset"
+  print_lighter:
+    zh-CN: 亮
+    en: Lighter
+  print_darker:
+    zh-CN: 暗
+    en: Darker
   filtration:
     zh-CN: 滤色（CC）
     en: Filtration (CC)
@@ -207,6 +263,24 @@ inspector:
   yellow:
     zh-CN: 黄
     en: Yellow
+  filter_more_cyan:
+    zh-CN: 偏青
+    en: Cyan
+  filter_more_red:
+    zh-CN: 偏红
+    en: Red
+  filter_more_magenta:
+    zh-CN: 偏品
+    en: Magenta
+  filter_more_green:
+    zh-CN: 偏绿
+    en: Green
+  filter_more_yellow:
+    zh-CN: 偏黄
+    en: Yellow
+  filter_more_blue:
+    zh-CN: 偏蓝
+    en: Blue
   cyan_filter:
     zh-CN: 青滤色
     en: Cyan filtration
@@ -221,6 +295,12 @@ preset:
   section:
     zh-CN: 预设
     en: Presets
+  include_exposure:
+    zh-CN: 包含负片曝光
+    en: Include negative exposure
+  include_exposure_tooltip:
+    zh-CN: 勾选后套预设或粘贴参数会同时覆盖当前照片的负片曝光；默认仅应用胶片与印放风格
+    en: When checked, applying presets or pasting settings also overwrites negative exposure; otherwise only film & print style is applied
   placeholder:
     zh-CN: 选择预设…
     en: Choose a preset…
@@ -530,35 +610,26 @@ sidecar:
 
 browser:
   title:
-    zh-CN: 文件
-    en: Files
+    zh-CN: 照片条
+    en: Filmstrip
   parent_folder:
     zh-CN: 上一级文件夹
     en: Parent folder
   quick_access:
     zh-CN: 返回快捷入口
     en: Quick Access
-  open_file:
-    zh-CN: 打开照片…
-    en: Open Photo…
   open_folder:
     zh-CN: 打开文件夹…
     en: Open Folder…
   choose_folder_button:
     zh-CN: 选择文件夹
     en: Choose Folder
-  refresh:
-    zh-CN: 刷新文件列表
-    en: Refresh folder
   read_failed:
     zh-CN: 无法读取此文件夹：%{detail}。
     en: "Couldn’t read this folder: %{detail}."
   empty_folder:
     zh-CN: 当前文件夹中没有子目录或受支持的照片。
     en: No subfolders or supported photos in this folder.
-  welcome_hint:
-    zh-CN: 选择照片所在的文件夹，在这里直接浏览并快速切换整卷底片。
-    en: Choose a photo folder to browse and switch between frames directly here.
   quick_folders:
     zh-CN: 快速访问
     en: Quick Access

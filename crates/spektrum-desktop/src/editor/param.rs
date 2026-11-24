@@ -15,6 +15,7 @@ use gpui_kit::component::input::{
     InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
 };
 use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -27,6 +28,15 @@ use crate::ui::StudioSlider;
 /// 印放三色滤片的低饱和光学色点标识。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilterAccent {
+    Cyan,
+    Magenta,
+    Yellow,
+}
+
+/// 滑块轨道方向淡渐变角色（用于暗房反向的印放曝光与 CMY 滤色）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrackGradient {
+    PrintExposure,
     Cyan,
     Magenta,
     Yellow,
@@ -150,12 +160,21 @@ pub struct ParamControl {
     label: SharedString,
     /// 读屏软件念的名字：同一面板里有两个“曝光”，这里写全（“负片曝光”）。
     accessibility_label: SharedString,
+    /// 标签悬停解释（例如对 DIR 效应的一句话暗房说明）。
+    tooltip: Option<SharedString>,
     /// 标签前的低饱和光学滤片圆点（仅青/品/黄滤色使用）。
     accent: Option<FilterAccent>,
+    /// 滑块轨道方向淡渐变（印放曝光与 CMY 滤色）。
+    gradient: Option<TrackGradient>,
+    /// 滑块左右两端极简方向提示（如 `亮` / `暗`、`偏黄` / `偏蓝`）。
+    hints: Option<(SharedString, SharedString)>,
     /// 标签旁可选的小动作按钮（例如手动「自动测光」，SIM-03 / D-36）。
     action: Option<ParamAction>,
     slider: Entity<SliderState>,
     input: Entity<InputState>,
+    /// 当前照片下该参数的基准值（普通参数恒为 `spec.default`；负片曝光在自动测光后以测光值为基准，
+    /// 用于判定「已修改」指示点与双击复位目标）。
+    baseline: f64,
     /// 控件现在显示的值。
     value: f64,
     disabled: bool,
@@ -198,10 +217,14 @@ impl ParamControl {
             spec,
             label,
             accessibility_label,
+            tooltip: None,
             accent: None,
+            gradient: None,
+            hints: None,
             action: None,
             slider,
             input,
+            baseline: spec.default,
             value: spec.default,
             disabled: true,
             slider_bounds: Rc::new(Cell::new(None)),
@@ -209,10 +232,38 @@ impl ParamControl {
         }
     }
 
+    /// 为标签附带悬停说明（如对暗房术语的简明解释）。
+    pub fn with_tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
     /// 为印放滤色参数附带低饱和光学滤片圆点。
     pub fn with_accent(mut self, accent: FilterAccent) -> Self {
         self.accent = Some(accent);
         self
+    }
+
+    /// 为滑块轨道附带低饱和方向渐变。
+    pub fn with_gradient(mut self, gradient: TrackGradient) -> Self {
+        self.gradient = Some(gradient);
+        self
+    }
+
+    /// 在滑块轨道下方左右两端附带极简方向提示（如 `亮` / `暗`）。
+    pub fn with_hints(
+        mut self,
+        left: impl Into<SharedString>,
+        right: impl Into<SharedString>,
+    ) -> Self {
+        self.hints = Some((left.into(), right.into()));
+        self
+    }
+
+    /// 更新当前照片下该参数的基准值（例如入片自动测光结果），同步刷新已修改指示点与双击复位目标。
+    pub fn set_baseline(&mut self, baseline: f64, cx: &mut Context<Self>) {
+        self.baseline = self.spec.snap(baseline);
+        cx.notify();
     }
 
     /// 在标签旁挂一个小动作按钮（点击发 [`ParamEvent::Action`]）。
@@ -266,14 +317,14 @@ impl ParamControl {
     }
 
     fn is_modified(&self) -> bool {
-        !self.disabled && (self.value - self.spec.default).abs() > 1e-9
+        !self.disabled && (self.value - self.baseline).abs() > 1e-9
     }
 
     fn reset_to_default(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled || !self.is_modified() {
             return;
         }
-        self.commit(self.spec.default, window, cx);
+        self.commit(self.baseline, window, cx);
     }
 
     fn on_slider(
@@ -363,6 +414,13 @@ impl Render for ParamControl {
             FilterAccent::Magenta => tokens.filter_magenta,
             FilterAccent::Yellow => tokens.filter_yellow,
         });
+        let track_gradient = self.gradient.map(|gradient| match gradient {
+            TrackGradient::PrintExposure => (tokens.slider_print_light, tokens.slider_print_dark),
+            TrackGradient::Cyan => (tokens.slider_cyan_left, tokens.slider_cyan_right),
+            TrackGradient::Magenta => (tokens.slider_magenta_left, tokens.slider_magenta_right),
+            TrackGradient::Yellow => (tokens.slider_yellow_left, tokens.slider_yellow_right),
+        });
+        let label_tooltip = self.tooltip.clone();
         let mono_font = theme.mono_font_family.clone();
 
         let action_button = self.action.as_ref().map(|action| {
@@ -395,6 +453,11 @@ impl Render for ParamControl {
                                     .id(("param-label", cx.entity_id()))
                                     .items_center()
                                     .gap_1p5()
+                                    .when_some(label_tooltip, |row, tip| {
+                                        row.tooltip(move |window, cx| {
+                                            Tooltip::new(tip.clone()).build(window, cx)
+                                        })
+                                    })
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, event: &MouseDownEvent, window, cx| {
@@ -448,9 +511,18 @@ impl Render for ParamControl {
             .child(
                 div()
                     .relative()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            if event.click_count >= 2 {
+                                this.reset_to_default(window, cx);
+                            }
+                        }),
+                    )
                     .child(
                         StudioSlider::new(&self.slider)
                             .bipolar(self.spec.signed)
+                            .track_gradient(track_gradient)
                             .accessibility_label(self.accessibility_label.clone())
                             .disabled(self.disabled),
                     )
@@ -467,6 +539,19 @@ impl Render for ParamControl {
                         .size_full(),
                     ),
             )
+            .when_some(self.hints.as_ref(), |col, (left, right)| {
+                col.child(
+                    h_flex()
+                        .w_full()
+                        .justify_between()
+                        .mt(px(-2.0))
+                        .text_size(px(9.5))
+                        .text_color(theme.muted_foreground)
+                        .opacity(if disabled { 0.45 } else { 0.78 })
+                        .child(left.clone())
+                        .child(right.clone()),
+                )
+            })
     }
 }
 

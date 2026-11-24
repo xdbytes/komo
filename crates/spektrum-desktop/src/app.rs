@@ -11,8 +11,8 @@ use rust_i18n::t;
 
 use crate::assets::SpektrumAssets;
 use crate::editor::{
-    About, CopySettings, Editor, Export, Open, OpenSettings, PasteSettings, Redo, ToggleSidebar,
-    ToggleZoom, Undo,
+    About, CopySettings, Editor, Export, NextPhoto, Open, OpenSettings, PasteSettings, PrevPhoto,
+    Redo, ResetAll, ToggleFilmstrip, ToggleSidebar, ToggleZoom, Undo, ZoomFit,
 };
 use crate::preview::{self, GpuContext, PreviewRenderer, ThumbnailRenderer};
 use crate::settings::AppSettings;
@@ -79,6 +79,8 @@ pub fn run(options: RunOptions) -> Result<()> {
                         MenuItem::separator(),
                         MenuItem::action(t!("command.copy_settings"), CopySettings),
                         MenuItem::action(t!("command.paste_settings"), PasteSettings),
+                        MenuItem::separator(),
+                        MenuItem::action(t!("command.reset_all"), ResetAll),
                     ],
                     disabled: false,
                 },
@@ -86,7 +88,12 @@ pub fn run(options: RunOptions) -> Result<()> {
                     name: t!("menu.view").into(),
                     items: vec![
                         MenuItem::action(t!("command.toggle_sidebar"), ToggleSidebar),
+                        MenuItem::action(t!("command.toggle_filmstrip"), ToggleFilmstrip),
                         MenuItem::separator(),
+                        MenuItem::action(t!("command.prev_photo"), PrevPhoto),
+                        MenuItem::action(t!("command.next_photo"), NextPhoto),
+                        MenuItem::separator(),
+                        MenuItem::action(t!("command.zoom_fit"), ZoomFit),
                         MenuItem::action(t!("command.zoom_toggle_menu"), ToggleZoom),
                     ],
                     disabled: false,
@@ -153,12 +160,15 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("cmd-q", Quit, None),
             KeyBinding::new("cmd-,", OpenSettings, None),
             KeyBinding::new("cmd-b", ToggleSidebar, None),
+            KeyBinding::new("cmd-shift-b", ToggleFilmstrip, None),
             KeyBinding::new("cmd-o", Open, None),
             KeyBinding::new("cmd-e", Export, None),
             KeyBinding::new("cmd-z", Undo, None),
             KeyBinding::new("cmd-shift-z", Redo, None),
             KeyBinding::new("cmd-shift-c", CopySettings, None),
             KeyBinding::new("cmd-shift-v", PasteSettings, None),
+            KeyBinding::new("cmd-shift-r", ResetAll, None),
+            KeyBinding::new("cmd-0", ZoomFit, None),
             KeyBinding::new("cmd-1", ToggleZoom, None),
         ]);
     } else {
@@ -166,6 +176,7 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-q", Quit, None),
             KeyBinding::new("ctrl-,", OpenSettings, None),
             KeyBinding::new("ctrl-b", ToggleSidebar, None),
+            KeyBinding::new("ctrl-shift-b", ToggleFilmstrip, None),
             KeyBinding::new("ctrl-o", Open, None),
             KeyBinding::new("ctrl-e", Export, None),
             KeyBinding::new("ctrl-z", Undo, None),
@@ -173,6 +184,8 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-y", Redo, None),
             KeyBinding::new("ctrl-shift-c", CopySettings, None),
             KeyBinding::new("ctrl-shift-v", PasteSettings, None),
+            KeyBinding::new("ctrl-shift-r", ResetAll, None),
+            KeyBinding::new("ctrl-0", ZoomFit, None),
             KeyBinding::new("ctrl-1", ToggleZoom, None),
         ]);
     }
@@ -220,12 +233,17 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     route::<About>(window, editor.clone(), Editor::open_about, cx);
     route::<OpenSettings>(window, editor.clone(), Editor::toggle_settings, cx);
     route::<ToggleSidebar>(window, editor.clone(), Editor::toggle_sidebar, cx);
+    route::<ToggleFilmstrip>(window, editor.clone(), Editor::toggle_filmstrip, cx);
     route::<Open>(window, editor.clone(), Editor::open_dialog, cx);
     route::<Export>(window, editor.clone(), Editor::open_export, cx);
     route::<Undo>(window, editor.clone(), Editor::undo, cx);
     route::<Redo>(window, editor.clone(), Editor::redo, cx);
     route::<CopySettings>(window, editor.clone(), Editor::copy_settings, cx);
     route::<PasteSettings>(window, editor.clone(), Editor::paste_settings, cx);
+    route::<ResetAll>(window, editor.clone(), Editor::reset_all, cx);
+    route::<PrevPhoto>(window, editor.clone(), Editor::prev_photo, cx);
+    route::<NextPhoto>(window, editor.clone(), Editor::next_photo, cx);
+    route::<ZoomFit>(window, editor.clone(), Editor::zoom_fit, cx);
     route::<ToggleZoom>(window, editor, Editor::toggle_zoom, cx);
 }
 

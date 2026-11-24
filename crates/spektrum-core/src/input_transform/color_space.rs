@@ -159,6 +159,20 @@ impl SourceColorSpace {
     pub fn to_working_space_matrix(&self) -> Mat3 {
         reference::source_to_working(&self.colorants)
     }
+
+    /// 返回在线性工作空间上按 `2^ev` 缩放曝光的色彩空间副本（用于原图对比时匹配负片曝光，
+    /// 直接复用 `InputTransform` 矩阵乘法，不引入额外的像素运算环节）。
+    pub fn with_exposure_ev(&self, ev: f64) -> Self {
+        if !ev.is_finite() || ev == 0.0 {
+            return self.clone();
+        }
+        let scale = 2.0_f64.powf(ev.clamp(-20.0, 20.0));
+        let colorants = self.colorants.map(|row| row.map(|v| v * scale));
+        Self {
+            curves: self.curves.clone(),
+            colorants,
+        }
+    }
 }
 
 /// 规格第 2 节对一条曲线的检查：参数是有限数、类型 1 和 2 的 a ≠ 0、查表至少 2 项、
@@ -261,3 +275,24 @@ impl fmt::Display for ColorSpaceError {
 }
 
 impl std::error::Error for ColorSpaceError {}
+
+#[cfg(test)]
+mod tests {
+    use super::SourceColorSpace;
+
+    #[test]
+    fn with_exposure_ev_scales_working_matrix_by_power_of_two() {
+        let base = SourceColorSpace::srgb();
+        assert_eq!(base.with_exposure_ev(0.0), base);
+
+        let plus_one = base.with_exposure_ev(1.0);
+        let base_m = base.to_working_space_matrix();
+        let plus_m = plus_one.to_working_space_matrix();
+        for r in 0..3 {
+            for c in 0..3 {
+                assert!((plus_m[r][c] - base_m[r][c] * 2.0).abs() < 1e-12);
+            }
+        }
+        assert_eq!(plus_one.curves(), base.curves());
+    }
+}

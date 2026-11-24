@@ -1,13 +1,12 @@
 //! 编辑器：主窗口的悬浮磨砂暗房工作台（规格见 `docs/design/desktop-ui.md`）。
 //!
-//! - 一体式透明顶栏（`TitleBar`）：左区侧栏开关/品牌徽标/文档与配方身份/打开，中区悬浮胶囊模式切换
-//!   （预览 / 试条 / 对比），右区撤销/重做、导出与关于。
-//! - 左侧文件浏览器浮卡（可折叠，⌘B / Ctrl+B）：等高 38 px 页头（上级目录/选文件夹/刷新）、
-//!   受支持照片与子目录列表（含 `.spektrum` 参数指示点），以及停靠在**左下角**的「设置」入口。
-//! - 中间主舞台浮卡：等高 38 px 页头（尺寸与状态徽标、适应/100% 胶囊切换）、后台导出内嵌进度条
-//!   （OUT-01），以及中性画廊/暗房衬底上的预览、试条、胶片对比网格、空状态或实时「设置」页。
-//! - 右侧参数工坊浮卡（SIM-03，D-29、D-35、D-36）：等高页头（含拷贝/粘贴参数快捷按钮），
-//!   主体为「预设」「负片」「印放」三张圆角分组内卡。
+//! - 一体式透明顶栏（`TitleBar`）：左区胶片栏/照片条开关与品牌微标，右区打开、撤销/重做、设置与导出。
+//! - 左侧胶片工坊浮卡（可折叠，⌘B / Ctrl+B）：按厂商分组的负片与印放介质实时 GPU 缩略图三列均分网格。
+//! - 中间暗房舞台浮卡：等高 36 px 页头（文件名、尺寸、EXIF 摘要、状态徽标、胶片配方、衬底快切、
+//!   常驻缩放胶囊、按住看原图）、后台导出进度条，以及带装裱呼吸边距的中性暗房画布（支持拖入打开）。
+//! - 右侧参数工坊浮卡（SIM-03，D-29、D-35、D-36）：等高页头（拷贝/粘贴/全部复位），主体为
+//!   极简直方图、「预设（含是否应用曝光选项）」「负片」「印放」分组卡。
+//! - 底部照片条浮卡（Filmstrip，可折叠，⌘⇧B / Ctrl+Shift+B）：目录导航与横向异步缩略图选片条。
 //!
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
 //! （`Phase::Interactive`），松手才记一步，发补全请求（`Phase::Settled`）。
@@ -17,18 +16,21 @@ mod about;
 mod browser;
 mod document;
 mod export_dialog;
+mod filmstrip;
 mod param;
 mod settings_page;
 mod stock;
 
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::label::Label;
@@ -55,39 +57,34 @@ use crate::export::{self, ExportFormat, ExportOutcome, ExportProgress, ExportReq
 use crate::photo::{ColorSource, ImportError, Photo};
 use crate::presets::{PresetEntry, PresetStore};
 use crate::preview::{
-    FrameReceiver, PreviewPane, PreviewRenderer, ThumbnailBatch, ThumbnailReceiver,
-    ThumbnailRenderer, ZoomChanged, ZoomMode, compute_auto_exposure,
+    FrameReceiver, HistogramUpdated, PreviewPane, PreviewRenderer, ThumbnailBatch,
+    ThumbnailReceiver, ThumbnailRenderer, ZoomChanged, ZoomMode, compute_auto_exposure,
 };
-use crate::settings::AppSettings;
+use crate::settings::{AppSettings, StageMatTone};
 use crate::sidecar::{LoadError, Sidecar, Target};
 use crate::theme::{
-    self, INSPECTOR_WIDTH_REMS, PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, SIDEBAR_WIDTH_REMS,
-    StudioTokens, TITLEBAR_HEIGHT_REMS,
+    self, FILM_PANEL_WIDTH_REMS, FILMSTRIP_HEIGHT_REMS, INSPECTOR_WIDTH_REMS,
+    PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
 };
-use crate::ui::{GlassStyleExt as _, GlassSurface, GlassTier};
+use crate::ui::{GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel};
 use browser::{
-    BrowserEntry, QuickFolder, QuickFolderKind, folder_display_name, quick_access_folders,
-    scan_directory,
+    BrowserEntry, QuickFolder, QuickFolderKind, folder_display_name, photo_format_tag,
+    quick_access_folders, scan_directory,
 };
 use document::Document;
 use export_dialog::{ExportDialogState, ensure_extension, suggested_filename};
+use filmstrip::{FilmstripThumb, RecentFiles, load_filmstrip_thumbnail};
 #[cfg(feature = "bench")]
 pub use param::slider_scalar;
-use param::{FilterAccent, ParamControl, ParamEvent, ParamSpec};
+use param::{FilterAccent, ParamControl, ParamEvent, ParamSpec, TrackGradient};
 use settings_page::{SettingsPage, SettingsPageEvent};
 use stock::{StockGallery, StockTile, render_thumb_tile_canvas};
 
-/// 右侧参数工坊顶部双标签。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum InspectorTab {
-    /// 胶片与印放介质实时缩略图选区。
-    Stocks,
-    /// 预设与曝光/空间/滤色滑块微调。
-    Adjust,
-}
-
-/// 右侧缩略图网格单格长边渲染尺寸（物理像素，2× 视网膜屏下清晰且整批 15 张 < 80 ms）。
+/// 左侧胶片缩略图网格单格长边渲染尺寸（物理像素，2× 视网膜屏下清晰且整批 15 张 < 80 ms）。
 const GALLERY_THUMB_MAX_SIDE: u32 = 180;
+
+/// 适应视口模式下照片四周的暗房装裱呼吸留白（逻辑像素；`--bench` 模式下归 0）。
+const STAGE_FIT_PADDING_PX: f32 = 18.0;
 
 actions!(
     spektrum,
@@ -95,12 +92,17 @@ actions!(
         About,
         OpenSettings,
         ToggleSidebar,
+        ToggleFilmstrip,
         Open,
         Export,
         Undo,
         Redo,
         CopySettings,
         PasteSettings,
+        ResetAll,
+        PrevPhoto,
+        NextPhoto,
+        ZoomFit,
         ToggleZoom
     ]
 );
@@ -139,13 +141,14 @@ impl Param {
         }
     }
 
-    /// 面板上显示的名字：所在的一节已经说明了是负片还是印放。
+    /// 面板上显示的名字：写清“负片曝光 / 印放曝光”全称与直观的“边缘与色彩 (DIR)”。
     fn label(self) -> SharedString {
         match self {
-            Self::NegativeExposure | Self::PrintExposure => t!("inspector.exposure"),
+            Self::NegativeExposure => t!("inspector.negative_exposure"),
             Self::Halation => t!("inspector.halation"),
             Self::Dir => t!("inspector.dir"),
             Self::Grain => t!("inspector.grain"),
+            Self::PrintExposure => t!("inspector.print_exposure"),
             Self::Cyan => t!("inspector.cyan"),
             Self::Magenta => t!("inspector.magenta"),
             Self::Yellow => t!("inspector.yellow"),
@@ -210,17 +213,18 @@ enum ExportEvent {
 }
 
 pub struct Editor {
+    focus_handle: FocusHandle,
     document: Option<Document>,
     /// 正在打开（解码）的文件。
     opening: Option<PathBuf>,
     /// 原图宽高的上限（GPU 纹理上限），超过就打不开。
     max_photo_dimension: u32,
     preview: Entity<PreviewPane>,
+    /// 独立轻量直方图实体：新帧到达只重绘自身，不触发整个编辑器重排。
+    histogram: Entity<HistogramPanel>,
     /// 数值参数的控件，按 [`Param::ALL`] 的顺序。
     params: Vec<(Param, Entity<ParamControl>)>,
-    /// 右侧面板当前标签页（「胶片」缩略图选区 / 「微调」参数滑块）。
-    inspector_tab: InspectorTab,
-    /// 按厂商分组的负片与印放介质缩略图目录。
+    /// 按厂商分组的负片与印放介质缩略图目录（左侧胶片工坊）。
     stock_gallery: StockGallery,
     /// 预设存储、列表与下拉选择（UX-04）。
     preset_store: Option<PresetStore>,
@@ -229,24 +233,35 @@ pub struct Editor {
     preset_select: Entity<SelectState<Vec<SharedString>>>,
     /// 全部胶片包。
     library: Arc<FilmLibrary>,
-    /// 右侧胶片/印放介质实时缩略图渲染器与缓存槽位。
+    /// 左侧胶片/印放介质实时缩略图渲染器与缓存槽位。
     thumb_renderer: ThumbnailRenderer,
     thumb_batch_id: u64,
     thumb_images: Vec<Option<Arc<RenderImage>>>,
-    /// 换批或切换照片时暂存待 `window.drop_image` 释放的图集图片，防止显存图集泄漏。
+    /// 底部照片条异步小缩略图缓存（路径 → BGRA `RenderImage`）。
+    filmstrip_thumbs: HashMap<PathBuf, FilmstripThumb>,
+    filmstrip_thumb_batch: u64,
+    /// 换批、切目录或切换照片时暂存待 `window.drop_image` 释放的图集图片，防止显存图集泄漏。
     stale_thumb_images: Vec<Arc<RenderImage>>,
     /// 导出对话框保留的选项状态与后台导出任务（OUT-01）。
     export_options: Entity<ExportDialogState>,
     active_export: Option<ActiveExport>,
     /// 预览区固定为这个物理像素尺寸（基准测试用）；`None` 时预览区填满剩下的地方。
     fixed_preview: Option<(u32, u32)>,
-    /// 左侧文件浏览器栏展开状态与浏览目录数据。
+    /// 左侧胶片栏与底部照片条展开状态。
     sidebar_open: bool,
+    filmstrip_open: bool,
+    /// 按 `Tab` 沉浸收起面板前的显隐状态备份。
+    panels_before_tab: Option<(bool, bool)>,
+    /// 是否正在通过键盘 `\` 按住查看原图。
+    backslash_original: bool,
+    /// 底部照片条当前目录与条目数据。
     browser_dir: Option<PathBuf>,
     browser_entries: Vec<BrowserEntry>,
     browser_error: Option<String>,
     quick_folders: Vec<QuickFolder>,
-    /// 应用通用设置弹窗的视图实体（入口停靠在左下角，⌘, / Ctrl+, 亦可随时呼出）。
+    /// 最近打开照片列表（`<用户目录>/recent.txt`）。
+    recent_files: RecentFiles,
+    /// 应用通用设置弹窗的视图实体（顶栏设置按钮与 ⌘, / Ctrl+, 均可呼出）。
     settings_page: Entity<SettingsPage>,
     _prompt: Option<Task<()>>,
     _folder_prompt: Option<Task<()>>,
@@ -255,6 +270,7 @@ pub struct Editor {
     auto_exposure_task: Option<Task<()>>,
     _thumb_dispatch: Option<Task<()>>,
     _thumb_receive: Task<()>,
+    _filmstrip_thumb_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -271,12 +287,24 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let preview = cx.new(|cx| PreviewPane::new(renderer, frames, cx));
+        let focus_handle = cx.focus_handle();
+        let preview = cx.new(|cx| {
+            let mut pane = PreviewPane::new(renderer, frames, cx);
+            if fixed_preview.is_none() {
+                pane.set_fit_padding(STAGE_FIT_PADDING_PX);
+            }
+            pane
+        });
+        let histogram = cx.new(|_| HistogramPanel::new());
+        let histogram_sub = histogram.clone();
         let mut subscriptions = vec![
             window.observe_window_appearance(|window, cx| {
                 theme::sync_with_window(window, cx);
             }),
             cx.subscribe(&preview, |_, _, _: &ZoomChanged, cx| cx.notify()),
+            cx.subscribe(&preview, move |_, _, event: &HistogramUpdated, cx| {
+                histogram_sub.update(cx, |panel, cx| panel.set_data(event.0.clone(), cx));
+            }),
         ];
         let params = Param::ALL
             .into_iter()
@@ -290,15 +318,46 @@ impl Editor {
                         cx,
                     );
                     match param {
-                        Param::NegativeExposure => ctrl.with_action(
-                            "auto-exposure",
-                            t!("inspector.auto_exposure"),
-                            t!("inspector.auto_exposure_tooltip"),
-                        ),
-                        Param::Cyan => ctrl.with_accent(FilterAccent::Cyan),
-                        Param::Magenta => ctrl.with_accent(FilterAccent::Magenta),
-                        Param::Yellow => ctrl.with_accent(FilterAccent::Yellow),
-                        _ => ctrl,
+                        Param::NegativeExposure => {
+                            ctrl.with_tooltip(t!("inspector.reset_hint")).with_action(
+                                "auto-exposure",
+                                t!("inspector.auto_exposure"),
+                                t!("inspector.auto_exposure_tooltip"),
+                            )
+                        }
+                        Param::Dir => ctrl.with_tooltip(t!("inspector.dir_tooltip")),
+                        Param::PrintExposure => ctrl
+                            .with_tooltip(t!("inspector.print_exposure_tooltip"))
+                            .with_gradient(TrackGradient::PrintExposure)
+                            .with_hints(
+                                t!("inspector.print_lighter"),
+                                t!("inspector.print_darker"),
+                            ),
+                        Param::Cyan => ctrl
+                            .with_tooltip(t!("inspector.reset_hint"))
+                            .with_accent(FilterAccent::Cyan)
+                            .with_gradient(TrackGradient::Cyan)
+                            .with_hints(
+                                t!("inspector.filter_more_cyan"),
+                                t!("inspector.filter_more_red"),
+                            ),
+                        Param::Magenta => ctrl
+                            .with_tooltip(t!("inspector.reset_hint"))
+                            .with_accent(FilterAccent::Magenta)
+                            .with_gradient(TrackGradient::Magenta)
+                            .with_hints(
+                                t!("inspector.filter_more_magenta"),
+                                t!("inspector.filter_more_green"),
+                            ),
+                        Param::Yellow => ctrl
+                            .with_tooltip(t!("inspector.reset_hint"))
+                            .with_accent(FilterAccent::Yellow)
+                            .with_gradient(TrackGradient::Yellow)
+                            .with_hints(
+                                t!("inspector.filter_more_yellow"),
+                                t!("inspector.filter_more_blue"),
+                            ),
+                        _ => ctrl.with_tooltip(t!("inspector.reset_hint")),
                     }
                 });
                 subscriptions.push(cx.subscribe_in(
@@ -345,12 +404,11 @@ impl Editor {
                 SettingsPageEvent::OpenAbout => this.open_about(window, cx),
             },
         ));
-        let initial_sidebar = fixed_preview.is_none()
-            && cx
-                .try_global::<AppSettings>()
-                .map(|s| s.sidebar_visible)
-                .unwrap_or(true);
+        let app_settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        let initial_sidebar = fixed_preview.is_none() && app_settings.sidebar_visible;
+        let initial_filmstrip = fixed_preview.is_none() && app_settings.filmstrip_visible;
         let quick_folders = quick_access_folders();
+        let recent_files = RecentFiles::load();
 
         let thumb_receive = cx.spawn(async move |this, cx| {
             while let Some(ready) = thumb_rx.next().await {
@@ -374,15 +432,17 @@ impl Editor {
             }
         });
 
+        focus_handle.focus(window, cx);
         window.set_window_title("Spektrum");
         Self {
+            focus_handle,
             document: None,
             opening: None,
             library,
             max_photo_dimension,
             preview,
+            histogram,
             params,
-            inspector_tab: InspectorTab::Stocks,
             stock_gallery,
             preset_store,
             presets,
@@ -391,15 +451,21 @@ impl Editor {
             thumb_renderer,
             thumb_batch_id: 0,
             thumb_images: vec![None; initial_thumb_count],
+            filmstrip_thumbs: HashMap::new(),
+            filmstrip_thumb_batch: 0,
             stale_thumb_images: Vec::new(),
             export_options,
             active_export: None,
             fixed_preview,
             sidebar_open: initial_sidebar,
+            filmstrip_open: initial_filmstrip,
+            panels_before_tab: None,
+            backslash_original: false,
             browser_dir: None,
             browser_entries: Vec::new(),
             browser_error: None,
             quick_folders,
+            recent_files,
             settings_page,
             _prompt: None,
             _folder_prompt: None,
@@ -408,6 +474,7 @@ impl Editor {
             auto_exposure_task: None,
             _thumb_dispatch: None,
             _thumb_receive: thumb_receive,
+            _filmstrip_thumb_task: None,
             _subscriptions: subscriptions,
         }
     }
@@ -461,11 +528,12 @@ impl Editor {
         about::open_about_dialog(self.library.clone(), window, cx);
     }
 
-    /// 展开或折叠左侧文件浏览器栏（⌘B / Ctrl+B），并持久化偏好。
+    /// 展开或折叠左侧胶片工坊栏（⌘B / Ctrl+B），并持久化偏好。
     pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.fixed_preview.is_some() {
             return;
         }
+        self.panels_before_tab = None;
         self.sidebar_open = !self.sidebar_open;
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         settings.sidebar_visible = self.sidebar_open;
@@ -476,9 +544,191 @@ impl Editor {
         cx.notify();
     }
 
-    /// 打开独立通用设置弹窗（左下角入口与 ⌘, / Ctrl+,）。
+    /// 展开或折叠底部照片条（⌘⇧B / Ctrl+Shift+B），并持久化偏好。
+    pub fn toggle_filmstrip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fixed_preview.is_some() {
+            return;
+        }
+        self.panels_before_tab = None;
+        self.filmstrip_open = !self.filmstrip_open;
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        settings.filmstrip_visible = self.filmstrip_open;
+        cx.set_global(settings);
+        settings.save();
+        self.settings_page
+            .update(cx, |page, cx| page.sync_from_global(window, cx));
+        cx.notify();
+    }
+
+    /// 按 `Tab` 一键收起/恢复左侧胶片栏与底部照片条，供小屏或沉浸审片使用。
+    fn toggle_panels_tab(&mut self, cx: &mut Context<Self>) {
+        if self.fixed_preview.is_some() {
+            return;
+        }
+        if let Some((prev_sidebar, prev_filmstrip)) = self.panels_before_tab.take() {
+            self.sidebar_open = prev_sidebar;
+            self.filmstrip_open = prev_filmstrip;
+        } else if self.sidebar_open || self.filmstrip_open {
+            self.panels_before_tab = Some((self.sidebar_open, self.filmstrip_open));
+            self.sidebar_open = false;
+            self.filmstrip_open = false;
+        } else {
+            self.sidebar_open = true;
+            self.filmstrip_open = true;
+        }
+        cx.notify();
+    }
+
+    /// 在暗房舞台页头一键循环切换照片衬底明暗（暗房中灰 → 暗房深炭 → 纯粹深黑 → 跟随主题）。
+    fn cycle_stage_mat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        settings.stage_mat = settings.stage_mat.next();
+        theme::apply_settings(settings, window, cx);
+        settings.save();
+        self.settings_page
+            .update(cx, |page, cx| page.sync_from_global(window, cx));
+        cx.notify();
+    }
+
+    /// 切换「套预设 / 粘贴参数时是否一并覆盖负片曝光」偏好并持久化。
+    fn toggle_apply_exposure_on_preset(&mut self, cx: &mut Context<Self>) {
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        settings.apply_exposure_on_preset = !settings.apply_exposure_on_preset;
+        cx.set_global(settings);
+        settings.save();
+        cx.notify();
+    }
+
+    /// 打开独立通用设置弹窗（顶栏入口与 ⌘, / Ctrl+,）。
     pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         settings_page::open_settings_dialog(self.settings_page.clone(), window, cx);
+    }
+
+    /// 切换至当前目录的上一张照片（← 键或菜单）。
+    pub fn prev_photo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_photo(-1, window, cx);
+    }
+
+    /// 切换至当前目录的下一张照片（→ 键或菜单）。
+    pub fn next_photo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_photo(1, window, cx);
+    }
+
+    fn step_photo(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.opening.is_some() {
+            return;
+        }
+        let photos: Vec<&PathBuf> = self
+            .browser_entries
+            .iter()
+            .filter(|e| !e.is_dir)
+            .map(|e| &e.path)
+            .collect();
+        if photos.is_empty() {
+            return;
+        }
+        let target = match self.document.as_ref().map(Document::path) {
+            Some(current) => {
+                let pos = photos.iter().position(|p| p.as_path() == current);
+                match pos {
+                    Some(idx) => {
+                        let next = idx as isize + delta;
+                        if next < 0 || next >= photos.len() as isize {
+                            return;
+                        }
+                        photos[next as usize].clone()
+                    }
+                    None => photos[0].clone(),
+                }
+            }
+            None => photos[0].clone(),
+        };
+        self.open_path(target, window, cx);
+    }
+
+    /// 复位全部参数（保留当前照片的自动测光基准曝光，恢复胶片、印放与效果为默认值并记一步撤销）。
+    pub fn reset_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = EditState::default();
+        state.film.exposure = document.baseline_exposure();
+        self.selected_preset = None;
+        self.preset_select
+            .update(cx, |select, cx| select.set_selected_index(None, window, cx));
+        self.show_values(&state, window, cx);
+        self.commit(state, window, cx);
+    }
+
+    /// 复位至适应视口（⌘0 / Ctrl+0）。
+    pub fn zoom_fit(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        self.preview.update(cx, |pane, cx| pane.set_zoom_fit(cx));
+        cx.notify();
+    }
+
+    /// 处理外部拖入窗口的照片文件或文件夹。
+    fn on_drop_paths(
+        &mut self,
+        paths: &ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.fixed_preview.is_some() {
+            return;
+        }
+        for path in paths.paths() {
+            if path.is_dir() {
+                self.open_browser_dir(path.clone(), cx);
+                if !self.filmstrip_open {
+                    self.filmstrip_open = true;
+                    cx.notify();
+                }
+                return;
+            }
+            if path.is_file() && photo_format_tag(path).is_some() {
+                self.open_path(path.clone(), window, cx);
+                return;
+            }
+        }
+        if let Some(first) = paths.paths().first()
+            && first.is_file()
+        {
+            self.open_path(first.clone(), window, cx);
+        }
+    }
+
+    /// 工作台未聚焦文本输入框时的单键暗房快捷键：`\` 按住看原图、`←/→` 切图、`Tab` 收起/展开面板。
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let mods = &event.keystroke.modifiers;
+        if mods.platform || mods.control || mods.alt {
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "\\" if !event.is_held => {
+                if self.document.is_some() {
+                    self.backslash_original = true;
+                    self.preview
+                        .update(cx, |pane, cx| pane.set_show_original(true, cx));
+                    cx.notify();
+                }
+            }
+            "left" => self.prev_photo(window, cx),
+            "right" => self.next_photo(window, cx),
+            "tab" => self.toggle_panels_tab(cx),
+            _ => {}
+        }
+    }
+
+    fn on_key_up(&mut self, event: &KeyUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key.as_str() == "\\" && self.backslash_original {
+            self.backslash_original = false;
+            self.preview
+                .update(cx, |pane, cx| pane.set_show_original(false, cx));
+            cx.notify();
+        }
     }
 
     /// 打开系统文件夹选择器以在左侧文件栏浏览。
@@ -505,15 +755,31 @@ impl Editor {
         }));
     }
 
+    fn clear_filmstrip_thumbnails(&mut self) {
+        self.filmstrip_thumb_batch = self.filmstrip_thumb_batch.wrapping_add(1);
+        self._filmstrip_thumb_task = None;
+        for (_, thumb) in self.filmstrip_thumbs.drain() {
+            self.stale_thumb_images.push(thumb.image);
+        }
+    }
+
     fn open_browser_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
+        let same_dir = self.browser_dir.as_ref() == Some(&dir);
         match scan_directory(&dir) {
             Ok(entries) => {
+                if !same_dir {
+                    self.clear_filmstrip_thumbnails();
+                }
                 self.browser_dir = Some(dir);
                 self.browser_entries = entries;
                 self.browser_error = None;
+                self.load_missing_filmstrip_thumbs(cx);
             }
             Err(error) => {
                 log::warn!("读取文件夹 {} 失败：{error}", dir.display());
+                if !same_dir {
+                    self.clear_filmstrip_thumbnails();
+                }
                 self.browser_dir = Some(dir);
                 self.browser_entries.clear();
                 self.browser_error = Some(error.to_string());
@@ -522,7 +788,61 @@ impl Editor {
         cx.notify();
     }
 
+    /// 在后台异步为当前照片条里尚未缓存缩略图的照片生成轻量小图，逐张返回刷新。
+    fn load_missing_filmstrip_thumbs(&mut self, cx: &mut Context<Self>) {
+        if self.fixed_preview.is_some() {
+            return;
+        }
+        let pending: Vec<PathBuf> = self
+            .browser_entries
+            .iter()
+            .filter(|e| !e.is_dir && !self.filmstrip_thumbs.contains_key(&e.path))
+            .map(|e| e.path.clone())
+            .collect();
+        if pending.is_empty() {
+            return;
+        }
+        self.filmstrip_thumb_batch = self.filmstrip_thumb_batch.wrapping_add(1);
+        let batch = self.filmstrip_thumb_batch;
+        let (tx, rx) = async_channel::unbounded();
+
+        cx.background_executor()
+            .spawn(async move {
+                for path in pending {
+                    if tx.is_closed() {
+                        break;
+                    }
+                    if let Some(thumb) = load_filmstrip_thumbnail(&path)
+                        && tx.send((path, thumb)).await.is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
+
+        self._filmstrip_thumb_task = Some(cx.spawn(async move |this, cx| {
+            while let Ok((path, thumb)) = rx.recv().await {
+                let keep_going = this.update(cx, |editor, cx| {
+                    if editor.filmstrip_thumb_batch != batch {
+                        editor.stale_thumb_images.push(thumb.image);
+                        return false;
+                    }
+                    if let Some(prev) = editor.filmstrip_thumbs.insert(path, thumb) {
+                        editor.stale_thumb_images.push(prev.image);
+                    }
+                    cx.notify();
+                    true
+                });
+                if !matches!(keep_going, Ok(true)) {
+                    break;
+                }
+            }
+        }));
+    }
+
     fn navigate_browser_home(&mut self, cx: &mut Context<Self>) {
+        self.clear_filmstrip_thumbnails();
         self.browser_dir = None;
         self.browser_entries.clear();
         self.browser_error = None;
@@ -539,15 +859,6 @@ impl Editor {
             return;
         };
         self.open_browser_dir(parent, cx);
-    }
-
-    fn refresh_browser(&mut self, cx: &mut Context<Self>) {
-        if let Some(dir) = self.browser_dir.clone() {
-            self.open_browser_dir(dir, cx);
-        } else {
-            self.quick_folders = quick_access_folders();
-            cx.notify();
-        }
     }
 
     /// 弹出系统的打开对话框，选好以后打开。正在打开别的照片时什么也不做。
@@ -654,9 +965,14 @@ impl Editor {
     ) {
         self.clear_thumbnails();
         self.auto_exposure_task = None;
+        self.backslash_original = false;
         self.control(Param::NegativeExposure)
-            .update(cx, |ctrl, cx| ctrl.set_action_loading(false, cx));
+            .update(cx, |ctrl, cx| {
+                ctrl.set_action_loading(false, cx);
+                ctrl.set_baseline(0.0, cx);
+            });
         self.warn_missing_stocks(&state, window, cx);
+        let photo_path_for_recent = sidecar.is_some().then(|| photo.path.clone());
         let photo_parent = if sidecar.is_some() {
             photo
                 .path
@@ -678,6 +994,9 @@ impl Editor {
         self.preview
             .update(cx, |pane, cx| pane.open(photo, state, cx));
         self.document = Some(document);
+        if let Some(recent_path) = photo_path_for_recent {
+            self.recent_files.push(recent_path);
+        }
         if let Some(parent) = photo_parent {
             self.open_browser_dir(parent, cx);
         } else {
@@ -840,8 +1159,13 @@ impl Editor {
                         };
                         let mut state = document.state().clone();
                         state.film.exposure = ev;
+                        document.set_baseline_exposure(ev);
+                        let replaced = initial && document.replace_initial_state(state.clone());
+                        editor
+                            .control(Param::NegativeExposure)
+                            .update(cx, |ctrl, cx| ctrl.set_baseline(ev, cx));
                         if initial {
-                            if document.replace_initial_state(state.clone()) {
+                            if replaced {
                                 editor.show_values(&state, window, cx);
                                 editor
                                     .preview
@@ -957,9 +1281,17 @@ impl Editor {
         };
         match edit::from_toml(&text) {
             Ok(loaded) => {
-                self.warn_missing_stocks(&loaded.state, window, cx);
-                self.show_values(&loaded.state, window, cx);
-                self.commit(loaded.state, window, cx);
+                let apply_exposure = cx
+                    .try_global::<AppSettings>()
+                    .map(|s| s.apply_exposure_on_preset)
+                    .unwrap_or(false);
+                let mut target = loaded.state;
+                if !apply_exposure && let Some(doc) = &self.document {
+                    target.film.exposure = doc.state().film.exposure;
+                }
+                self.warn_missing_stocks(&target, window, cx);
+                self.show_values(&target, window, cx);
+                self.commit(target, window, cx);
                 window.push_notification(Notification::info(t!("clipboard.pasted")), cx);
             }
             Err(FileError::NewerFormat { found }) => {
@@ -1024,7 +1356,14 @@ impl Editor {
             return;
         };
         match store.load(name) {
-            Ok(state) => {
+            Ok(mut state) => {
+                let apply_exposure = cx
+                    .try_global::<AppSettings>()
+                    .map(|s| s.apply_exposure_on_preset)
+                    .unwrap_or(false);
+                if !apply_exposure && let Some(doc) = &self.document {
+                    state.film.exposure = doc.state().film.exposure;
+                }
                 self.selected_preset = Some(name.to_string());
                 self.warn_missing_stocks(&state, window, cx);
                 self.show_values(&state, window, cx);
@@ -1488,7 +1827,7 @@ impl Editor {
         format!("{film} → {paper}").into()
     }
 
-    /// 顶栏一体式透明标题栏：左区侧栏开关与简洁品牌标识 + 中区悬浮磨砂胶囊模式切换 + 右区精炼工具簇。
+    /// 顶栏一体式透明标题栏：左区胶片栏/照片条开关与品牌标识 + 右区精炼工具簇。
     fn render_titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
@@ -1502,14 +1841,21 @@ impl Editor {
         } else {
             IconName::PanelLeftOpen
         };
+        let filmstrip_icon = if self.filmstrip_open {
+            LucideIcon::PanelBottomClose
+        } else {
+            LucideIcon::PanelBottomOpen
+        };
 
         let left = h_flex()
             .flex_none()
             .items_center()
-            .gap_2()
+            .gap_1p5()
             .when(self.fixed_preview.is_none(), |row| {
                 row.child(
-                    div()
+                    h_flex()
+                        .items_center()
+                        .gap_0p5()
                         .on_mouse_down(MouseButton::Left, |_, window, cx| {
                             window.prevent_default();
                             cx.stop_propagation();
@@ -1528,6 +1874,21 @@ impl Editor {
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_sidebar(window, cx)
                                 })),
+                        )
+                        .child(
+                            Button::new("toggle-filmstrip")
+                                .ghost()
+                                .xsmall()
+                                .icon(studio_icon(filmstrip_icon).xsmall())
+                                .accessibility_label(t!("command.toggle_filmstrip"))
+                                .tooltip_with_action(
+                                    t!("command.toggle_filmstrip"),
+                                    &ToggleFilmstrip,
+                                    None,
+                                )
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_filmstrip(window, cx)
+                                })),
                         ),
                 )
             })
@@ -1535,6 +1896,7 @@ impl Editor {
                 h_flex()
                     .items_center()
                     .gap_1p5()
+                    .ml_0p5()
                     .child(
                         brand_icon_small()
                             .flex_none()
@@ -1591,10 +1953,19 @@ impl Editor {
             )
             .child(div().w(px(1.0)).h_3p5().mx_0p5().bg(tokens.pane_divider))
             .child(
+                Button::new("settings")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Settings)
+                    .accessibility_label(t!("command.settings"))
+                    .tooltip_with_action(t!("command.settings_tooltip"), &OpenSettings, None)
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
+            )
+            .child(
                 Button::new("export")
                     .map(|btn| {
                         if has_photo {
-                            btn.primary()
+                            btn.outline()
                         } else {
                             btn.ghost()
                         }
@@ -1606,15 +1977,6 @@ impl Editor {
                     .tooltip_with_action(t!("command.export_tooltip"), &Export, None)
                     .disabled(!has_photo || exporting)
                     .on_click(cx.listener(|this, _, window, cx| this.open_export(window, cx))),
-            )
-            .child(
-                Button::new("about")
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Info)
-                    .accessibility_label(t!("command.about"))
-                    .tooltip(t!("command.about"))
-                    .on_click(cx.listener(|this, _, window, cx| this.open_about(window, cx))),
             );
 
         TitleBar::new()
@@ -1635,27 +1997,136 @@ impl Editor {
             )
     }
 
-    /// 左侧文件浏览器浮卡：等高 36 px 页头 + 文件夹/受支持照片列表 + 左下角停靠「设置」入口。
-    fn render_sidebar_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// 左侧胶片工坊浮卡：等高 36 px 页头 + 均分三列顶对齐的负片与印放介质实时缩略图选区。
+    fn render_film_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
+        let disabled = self.document.is_none();
+        let state = self.document.as_ref().map(Document::state);
+        let photo_size = self.document.as_ref().map(Document::size);
         let fg = theme.foreground;
         let muted_fg = theme.muted_foreground;
         let hover_bg = theme.list_hover;
-        let transparent = theme.transparent;
         let mono_font = theme.mono_font_family.clone();
 
-        let current_doc_path = self.document.as_ref().map(Document::path);
-        let can_go_up = self
-            .browser_dir
-            .as_ref()
-            .and_then(|dir| dir.parent())
-            .is_some();
-        let header_title: SharedString = self
-            .browser_dir
-            .as_deref()
-            .map(folder_display_name)
-            .unwrap_or_else(|| t!("browser.title").into());
+        let section_header = |icon: LucideIcon, title: Cow<'static, str>| {
+            h_flex()
+                .items_center()
+                .gap_1p5()
+                .child(studio_icon(icon).xsmall().text_color(muted_fg))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_semibold()
+                        .text_color(muted_fg)
+                        .child(title),
+                )
+        };
+
+        let section_card = || GlassSurface::section().flex().flex_col().p_2p5().gap_2p5();
+
+        let render_stock_tile = |tile: &StockTile, selected: bool| {
+            let id_str = tile.id.to_string();
+            let kind = tile.kind;
+            let image = self
+                .thumb_images
+                .get(tile.index)
+                .and_then(|slot| slot.clone());
+            let tile_tooltip = tile.name.clone();
+            let cine_bg = tokens.cine_badge_bg;
+            let cine_fg = tokens.cine_badge_fg;
+            let label_col = if selected { fg } else { muted_fg };
+
+            v_flex()
+                .id(("stock-tile", tile.index))
+                .w_full()
+                .min_w_0()
+                .gap_1()
+                .items_center()
+                .when(!disabled, |el| el.cursor_pointer())
+                .when(disabled, |el| el.opacity(0.55))
+                .tooltip(move |window, cx| Tooltip::new(tile_tooltip.clone()).build(window, cx))
+                .when(!disabled, |el| {
+                    el.on_click(cx.listener(move |this, _, window, cx| {
+                        this.on_stock(kind, id_str.clone(), window, cx);
+                    }))
+                })
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .h(px(64.0))
+                        .rounded(px(6.0))
+                        .overflow_hidden()
+                        .bg(if photo_size.is_some() {
+                            tokens.stage_surface
+                        } else {
+                            tokens.control_bg
+                        })
+                        .when(selected, |el| el.border_2().border_color(fg))
+                        .when(!selected, |el| {
+                            el.border_1()
+                                .border_color(tokens.pane_divider)
+                                .when(!disabled, |el| el.hover(move |s| s.border_color(muted_fg)))
+                        })
+                        .child(match (image, photo_size) {
+                            (Some(img), Some(sz)) => {
+                                render_thumb_tile_canvas(img, sz, px(4.0)).into_any_element()
+                            }
+                            (None, Some(_)) => v_flex()
+                                .size_full()
+                                .items_center()
+                                .justify_center()
+                                .child(Spinner::new().xsmall())
+                                .into_any_element(),
+                            _ => v_flex()
+                                .size_full()
+                                .items_center()
+                                .justify_center()
+                                .child(
+                                    studio_icon(if kind == StockKind::Negative {
+                                        LucideIcon::Film
+                                    } else {
+                                        LucideIcon::Layers
+                                    })
+                                    .xsmall()
+                                    .text_color(muted_fg)
+                                    .opacity(0.45),
+                                )
+                                .into_any_element(),
+                        })
+                        .when(tile.is_cinema, |frame| {
+                            frame.child(
+                                div()
+                                    .absolute()
+                                    .top_1()
+                                    .left_1()
+                                    .px_1()
+                                    .rounded(px(3.0))
+                                    .bg(cine_bg)
+                                    .text_size(px(8.0))
+                                    .line_height(relative(1.2))
+                                    .font_semibold()
+                                    .text_color(cine_fg)
+                                    .child("CINE"),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .text_center()
+                        .text_size(px(10.5))
+                        .line_height(relative(1.2))
+                        .when(selected, |el| el.font_semibold())
+                        .when(!selected, |el| el.font_medium())
+                        .text_color(label_col)
+                        .when(!disabled && !selected, |el| {
+                            el.hover(move |s| s.bg(hover_bg).rounded(px(3.0)))
+                        })
+                        .child(tile.short_name.clone()),
+                )
+        };
 
         let header = GlassSurface::header()
             .rounded_t(tokens.pane_inner_radius)
@@ -1666,404 +2137,94 @@ impl Editor {
             .px_3()
             .items_center()
             .justify_between()
-            .gap_1p5()
+            .gap_2()
             .border_b_1()
             .border_color(tokens.pane_divider)
             .child(
                 h_flex()
-                    .flex_1()
-                    .min_w_0()
                     .items_center()
                     .gap_1p5()
-                    .child(Icon::new(IconName::Folder).xsmall().text_color(muted_fg))
+                    .child(studio_icon(LucideIcon::Film).xsmall().text_color(muted_fg))
                     .child(
                         div()
-                            .min_w_0()
-                            .truncate()
                             .text_xs()
                             .font_semibold()
                             .text_color(fg)
-                            .child(header_title),
+                            .child(t!("inspector.tab_stocks")),
                     ),
             )
             .child(
-                h_flex()
-                    .flex_none()
-                    .items_center()
-                    .gap_0p5()
-                    .child(
-                        Button::new("browser-home")
-                            .ghost()
-                            .xsmall()
-                            .icon(studio_icon(LucideIcon::House).xsmall())
-                            .accessibility_label(t!("browser.quick_access"))
-                            .tooltip(t!("browser.quick_access"))
-                            .disabled(self.browser_dir.is_none())
-                            .on_click(cx.listener(|this, _, _, cx| this.navigate_browser_home(cx))),
-                    )
-                    .child(
-                        Button::new("browser-up")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::ArrowUp)
-                            .accessibility_label(t!("browser.parent_folder"))
-                            .tooltip(t!("browser.parent_folder"))
-                            .disabled(!can_go_up)
-                            .on_click(cx.listener(|this, _, _, cx| this.navigate_browser_up(cx))),
-                    )
-                    .child(
-                        Button::new("browser-open-file")
-                            .ghost()
-                            .xsmall()
-                            .icon(studio_icon(LucideIcon::ImagePlus).xsmall())
-                            .accessibility_label(t!("browser.open_file"))
-                            .tooltip_with_action(t!("browser.open_file"), &Open, None)
-                            .loading(self.opening.is_some())
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.open_dialog(window, cx)),
-                            ),
-                    )
-                    .child(
-                        Button::new("browser-open-folder")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::FolderOpen)
-                            .accessibility_label(t!("browser.open_folder"))
-                            .tooltip(t!("browser.open_folder"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_folder_dialog(window, cx)
-                            })),
-                    )
-                    .child(
-                        Button::new("browser-refresh")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::RefreshCw)
-                            .accessibility_label(t!("browser.refresh"))
-                            .tooltip(t!("browser.refresh"))
-                            .on_click(cx.listener(|this, _, _, cx| this.refresh_browser(cx))),
-                    ),
+                GlassSurface::badge()
+                    .px_1p5()
+                    .py_0p5()
+                    .font_family(mono_font)
+                    .text_size(px(10.0))
+                    .text_color(muted_fg)
+                    .child(format!("{}", self.stock_gallery.total_tiles)),
             );
 
-        let photo_count = self.browser_entries.iter().filter(|e| !e.is_dir).count();
-        let body: AnyElement = if let Some(error) = &self.browser_error {
-            v_flex()
-                .flex_1()
-                .min_h_0()
-                .p_3()
-                .gap_2p5()
-                .items_start()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(muted_fg)
-                        .child(t!("browser.read_failed", detail = error)),
-                )
-                .child(
-                    Button::new("browser-retry-folder")
-                        .outline()
-                        .xsmall()
-                        .icon(IconName::FolderOpen)
-                        .label(t!("browser.open_folder"))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.open_folder_dialog(window, cx)),
-                        ),
-                )
-                .into_any_element()
-        } else if self.browser_dir.is_some() {
-            if self.browser_entries.is_empty() {
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .p_4()
-                    .gap_2p5()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        Icon::new(IconName::FolderOpen)
-                            .size(px(20.0))
-                            .text_color(muted_fg),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_center()
-                            .text_color(muted_fg)
-                            .child(t!("browser.empty_folder")),
-                    )
-                    .child(
-                        Button::new("browser-empty-choose")
-                            .outline()
-                            .xsmall()
-                            .label(t!("browser.open_folder"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_folder_dialog(window, cx)
-                            })),
-                    )
-                    .into_any_element()
-            } else {
-                v_flex()
-                    .id("browser-list-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .p_1p5()
-                    .gap_0p5()
-                    .overflow_y_scrollbar()
-                    .children(self.browser_entries.iter().enumerate().map(|(idx, entry)| {
-                        let is_active = !entry.is_dir
-                            && current_doc_path.is_some_and(|p| p == entry.path.as_path());
-                        let is_dir = entry.is_dir;
-                        let entry_path = entry.path.clone();
-                        let name = entry.name.clone();
-                        let format_tag = entry.format_tag;
-                        let has_sidecar = entry.has_sidecar;
+        let active_neg = state.map(|s| s.film.stock.as_str());
+        let active_paper = state.map(|s| s.print.paper.as_str());
 
+        let mut neg_card =
+            section_card().child(section_header(LucideIcon::Film, t!("inspector.negative")));
+        for (brand, tiles) in &self.stock_gallery.negative_groups {
+            neg_card = neg_card.child(
+                v_flex()
+                    .gap_1p5()
+                    .child(
                         h_flex()
-                            .id(("browser-item", idx))
-                            .w_full()
                             .items_center()
-                            .justify_between()
-                            .gap_1p5()
-                            .px_2()
-                            .py_1p5()
-                            .rounded(tokens.control_radius)
-                            .border_1()
-                            .when(is_active, |row| {
-                                row.glass_surface(GlassTier::PillActive, cx)
-                                    .rounded(tokens.control_radius)
-                            })
-                            .when(!is_active, |row| {
-                                row.border_color(transparent).hover(move |s| s.bg(hover_bg))
-                            })
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                if is_dir {
-                                    this.open_browser_dir(entry_path.clone(), cx);
-                                } else if !this
-                                    .document
-                                    .as_ref()
-                                    .is_some_and(|d| d.path() == entry_path.as_path())
-                                {
-                                    this.open_path(entry_path.clone(), window, cx);
-                                }
-                            }))
-                            .child(
-                                h_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .child(if is_dir {
-                                        Icon::new(IconName::Folder)
-                                            .xsmall()
-                                            .text_color(muted_fg)
-                                            .into_any_element()
-                                    } else {
-                                        studio_icon(LucideIcon::Image)
-                                            .xsmall()
-                                            .text_color(if is_active { fg } else { muted_fg })
-                                            .into_any_element()
-                                    })
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_xs()
-                                            .when(is_active, |el| el.font_medium())
-                                            .text_color(fg)
-                                            .child(name),
-                                    ),
-                            )
-                            .child(
-                                h_flex()
-                                    .flex_none()
-                                    .items_center()
-                                    .gap_1()
-                                    .when(has_sidecar, |row| {
-                                        row.child(
-                                            div()
-                                                .size(px(5.0))
-                                                .rounded_full()
-                                                .bg(tokens.modified_dot),
-                                        )
-                                    })
-                                    .when_some(format_tag, |row, tag| {
-                                        row.child(
-                                            div()
-                                                .font_family(mono_font.clone())
-                                                .text_size(rems(0.625))
-                                                .text_color(muted_fg)
-                                                .child(tag),
-                                        )
-                                    })
-                                    .when(is_dir, |row| {
-                                        row.child(
-                                            Icon::new(IconName::ChevronRight)
-                                                .xsmall()
-                                                .text_color(muted_fg),
-                                        )
-                                    }),
-                            )
-                    }))
-                    .into_any_element()
-            }
-        } else {
-            // 尚未选择目录时的精致引导与本机快捷目录列表
-            v_flex()
-                .id("browser-welcome-scroll")
-                .flex_1()
-                .min_h_0()
-                .p_3()
-                .gap_3()
-                .overflow_y_scrollbar()
-                .child(
-                    GlassSurface::section()
-                        .flex()
-                        .flex_col()
-                        .p_3()
-                        .gap_2p5()
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(muted_fg)
-                                .child(t!("browser.welcome_hint")),
-                        )
-                        .child(
-                            Button::new("browser-welcome-open")
-                                .outline()
-                                .xsmall()
-                                .icon(IconName::FolderOpen)
-                                .label(t!("browser.open_folder"))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.open_folder_dialog(window, cx)
-                                })),
-                        ),
-                )
-                .when(!self.quick_folders.is_empty(), |col| {
-                    col.child(
-                        v_flex()
-                            .gap_1()
+                            .gap_2()
                             .child(
                                 div()
-                                    .px_1p5()
-                                    .text_size(rems(0.6875))
+                                    .text_size(px(10.0))
                                     .font_semibold()
                                     .text_color(muted_fg)
-                                    .child(t!("browser.quick_folders")),
+                                    .child(*brand),
                             )
-                            .children(self.quick_folders.iter().enumerate().map(
-                                |(idx, folder)| {
-                                    let path = folder.path.clone();
-                                    let label = match folder.kind {
-                                        QuickFolderKind::Pictures => t!("browser.folder_pictures"),
-                                        QuickFolderKind::Desktop => t!("browser.folder_desktop"),
-                                        QuickFolderKind::Downloads => {
-                                            t!("browser.folder_downloads")
-                                        }
-                                        QuickFolderKind::Home => t!("browser.folder_home"),
-                                    };
-                                    h_flex()
-                                        .id(("quick-folder", idx))
-                                        .w_full()
-                                        .items_center()
-                                        .justify_between()
-                                        .gap_2()
-                                        .px_2()
-                                        .py_1p5()
-                                        .rounded(tokens.control_radius)
-                                        .hover(move |s| s.bg(hover_bg))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.open_browser_dir(path.clone(), cx);
-                                        }))
-                                        .child(
-                                            h_flex()
-                                                .items_center()
-                                                .gap_2()
-                                                .min_w_0()
-                                                .child(
-                                                    Icon::new(IconName::Folder)
-                                                        .xsmall()
-                                                        .text_color(muted_fg),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .truncate()
-                                                        .text_xs()
-                                                        .text_color(fg)
-                                                        .child(label),
-                                                ),
-                                        )
-                                        .child(
-                                            Icon::new(IconName::ChevronRight)
-                                                .xsmall()
-                                                .text_color(muted_fg),
-                                        )
-                                },
-                            )),
+                            .child(div().flex_1().h(px(1.0)).bg(tokens.pane_divider)),
                     )
-                })
-                .into_any_element()
-        };
-
-        let footer = v_flex()
-            .flex_none()
-            .px_2p5()
-            .pt_1()
-            .pb_2p5()
-            .gap_1()
-            .when(self.browser_dir.is_some(), |col| {
-                col.child(
-                    div()
-                        .px_1()
-                        .text_size(rems(0.6875))
-                        .text_color(muted_fg)
-                        .child(t!("browser.photo_count", count = photo_count)),
-                )
-            })
-            .child(
-                h_flex().items_center().child(
-                    h_flex()
-                        .id("sidebar-settings-entry")
-                        .items_center()
-                        .gap_1p5()
-                        .px_2()
-                        .py_1()
-                        .rounded(tokens.control_radius)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hover_bg))
-                        .tooltip(|window, cx| {
-                            Tooltip::new(SharedString::from(t!("command.settings_tooltip")))
-                                .action(&OpenSettings, None)
-                                .build(window, cx)
-                        })
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
-                        )
-                        .child(
-                            Icon::new(IconName::Settings)
-                                .size(px(14.0))
-                                .text_color(muted_fg),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_medium()
-                                .text_color(fg)
-                                .child(t!("command.settings")),
-                        ),
-                ),
+                    .child(div().grid().grid_cols(3).gap_1p5().items_start().children(
+                        tiles.iter().map(|tile| {
+                            let selected = active_neg == Some(tile.id.as_ref());
+                            render_stock_tile(tile, selected)
+                        }),
+                    )),
             );
+        }
+
+        let print_card = section_card()
+            .child(section_header(
+                LucideIcon::Layers,
+                t!("inspector.print_medium"),
+            ))
+            .child(div().grid().grid_cols(3).gap_1p5().items_start().children(
+                self.stock_gallery.print_tiles.iter().map(|tile| {
+                    let selected = active_paper == Some(tile.id.as_ref());
+                    render_stock_tile(tile, selected)
+                }),
+            ));
 
         GlassSurface::pane()
             .flex()
             .flex_col()
             .flex_none()
-            .w(rems(SIDEBAR_WIDTH_REMS))
+            .w(rems(FILM_PANEL_WIDTH_REMS))
             .min_h_0()
             .overflow_hidden()
             .child(header)
-            .child(body)
-            .child(footer)
+            .child(
+                v_flex()
+                    .id("film-stocks-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .p_2()
+                    .gap_2()
+                    .overflow_y_scrollbar()
+                    .child(neg_card)
+                    .child(print_card),
+            )
     }
 
     /// 中间主舞台浮卡（毛玻璃外框 + 页头 + 后台导出内嵌进度条 + 中性不透明照片衬底/通透空状态）。
@@ -2147,6 +2308,17 @@ impl Editor {
                     .child(format!("{} × {}", size.width, size.height))
                     .into_any_element(),
             );
+            if let Some(exif_line) = document.exif_summary() {
+                meta_badges.push(
+                    div()
+                        .flex_none()
+                        .font_family(mono_font.clone())
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(exif_line.clone())
+                        .into_any_element(),
+                );
+            }
             if document.is_8bit() {
                 meta_badges.push(notice_pill(t!("editor.eight_bit_notice")).into_any_element());
             }
@@ -2165,51 +2337,128 @@ impl Editor {
         }
 
         let hover_bg = theme.list_hover;
-        let compare_fg = if showing_original {
-            theme.foreground
-        } else {
-            theme.muted_foreground
+        let transparent = theme.transparent;
+        let fg = theme.foreground;
+        let muted_fg = theme.muted_foreground;
+        let compare_fg = if showing_original { fg } else { muted_fg };
+        let current_mat = cx
+            .try_global::<AppSettings>()
+            .map(|s| s.stage_mat)
+            .unwrap_or_default();
+        let mat_name = match current_mat {
+            StageMatTone::NeutralGray => t!("settings.stage_mat_gray"),
+            StageMatTone::DarkCharcoal => t!("settings.stage_mat_charcoal"),
+            StageMatTone::DeepBlack => t!("settings.stage_mat_black"),
+            StageMatTone::FollowTheme => t!("settings.stage_mat_follow"),
         };
+        let mat_tooltip: SharedString = t!("command.cycle_mat_tooltip", mat = mat_name).into();
+        let is_fit = zoom == ZoomMode::Fit;
+        let is_one_to_one = zoom == ZoomMode::OneToOne;
+        let fit_label: SharedString = match zoom_pct {
+            Some(pct) if is_fit => format!("{} {pct}%", t!("command.zoom_fit_short")).into(),
+            Some(pct) if !is_one_to_one => format!("{pct}%").into(),
+            _ => t!("command.zoom_fit_short").into(),
+        };
+
         let trailing = h_flex()
             .flex_none()
             .items_center()
-            .gap_2()
+            .gap_1p5()
             .when_some(recipe, |row, subtitle| {
                 row.child(
                     div()
                         .text_xs()
-                        .text_color(theme.muted_foreground)
+                        .text_color(muted_fg)
+                        .mr_0p5()
                         .child(subtitle),
                 )
             })
-            .when(zoom != ZoomMode::Fit, |row| {
-                row.when_some(zoom_pct, |row, pct| {
-                    row.child(
-                        div()
-                            .id("zoom-reset-badge")
-                            .px_1p5()
-                            .py_0p5()
-                            .cursor_pointer()
-                            .glass_surface(GlassTier::Badge, cx)
-                            .hover(move |s| s.bg(hover_bg))
-                            .font_family(mono_font.clone())
-                            .text_xs()
-                            .text_color(theme.foreground)
-                            .tooltip(|window, cx| {
-                                Tooltip::new(SharedString::from(t!("command.zoom_toggle_tooltip")))
-                                    .action(&ToggleZoom, None)
-                                    .build(window, cx)
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.preview.update(cx, |pane, cx| pane.set_zoom_fit(cx));
-                                cx.notify();
-                            }))
-                            .child(format!("{pct}%")),
-                    )
-                })
-            })
             .when(has_photo, |row| {
                 row.child(
+                    Button::new("stage-mat-cycle")
+                        .ghost()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::Contrast).xsmall())
+                        .accessibility_label(t!("settings.stage_mat"))
+                        .tooltip(mat_tooltip)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.cycle_stage_mat(window, cx)),
+                        ),
+                )
+                .child(
+                    GlassSurface::pill_track()
+                        .flex()
+                        .flex_row()
+                        .flex_none()
+                        .items_center()
+                        .p(px(2.0))
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .id("zoom-fit-btn")
+                                .px_1p5()
+                                .py(px(1.0))
+                                .rounded_full()
+                                .border_1()
+                                .cursor_pointer()
+                                .font_family(mono_font.clone())
+                                .text_size(px(11.0))
+                                .text_color(if is_fit || !is_one_to_one {
+                                    fg
+                                } else {
+                                    muted_fg
+                                })
+                                .when(is_fit || !is_one_to_one, |el| {
+                                    el.glass_surface(GlassTier::PillActive, cx)
+                                })
+                                .when(is_one_to_one, |el| {
+                                    el.border_color(transparent)
+                                        .hover(move |s| s.text_color(fg))
+                                })
+                                .tooltip(|window, cx| {
+                                    Tooltip::new(SharedString::from(t!("command.zoom_fit")))
+                                        .action(&ZoomFit, None)
+                                        .build(window, cx)
+                                })
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.zoom_fit(window, cx);
+                                }))
+                                .child(fit_label),
+                        )
+                        .child(
+                            div()
+                                .id("zoom-100-btn")
+                                .px_1p5()
+                                .py(px(1.0))
+                                .rounded_full()
+                                .border_1()
+                                .cursor_pointer()
+                                .font_family(mono_font.clone())
+                                .text_size(px(11.0))
+                                .text_color(if is_one_to_one { fg } else { muted_fg })
+                                .when(is_one_to_one, |el| {
+                                    el.glass_surface(GlassTier::PillActive, cx)
+                                })
+                                .when(!is_one_to_one, |el| {
+                                    el.border_color(transparent)
+                                        .hover(move |s| s.text_color(fg))
+                                })
+                                .tooltip(|window, cx| {
+                                    Tooltip::new(SharedString::from(t!(
+                                        "command.zoom_toggle_tooltip"
+                                    )))
+                                    .action(&ToggleZoom, None)
+                                    .build(window, cx)
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.preview
+                                        .update(cx, |pane, cx| pane.set_zoom_one_to_one(cx));
+                                    cx.notify();
+                                }))
+                                .child(t!("command.zoom_100")),
+                        ),
+                )
+                .child(
                     h_flex()
                         .id("compare-original-hold")
                         .items_center()
@@ -2443,6 +2692,12 @@ impl Editor {
                 )
         };
 
+        let recent_paths: Vec<PathBuf> =
+            self.recent_files.items().iter().take(4).cloned().collect();
+        let hover_bg = theme.list_hover;
+        let fg = theme.foreground;
+        let muted_fg = theme.muted_foreground;
+
         v_flex()
             .size_full()
             .items_center()
@@ -2454,12 +2709,12 @@ impl Editor {
                     .flex()
                     .flex_col()
                     .w_full()
-                    .max_w(px(440.0))
+                    .max_w(px(450.0))
                     .items_center()
                     .gap_4()
                     .px_8()
-                    .py_8()
-                    .child(brand_icon_large().size(px(56.0)).rounded(px(13.0)))
+                    .py_7()
+                    .child(brand_icon_large().size(px(54.0)).rounded(px(13.0)))
                     .child(
                         v_flex()
                             .items_center()
@@ -2468,14 +2723,14 @@ impl Editor {
                                 div()
                                     .text_base()
                                     .font_semibold()
-                                    .text_color(theme.foreground)
+                                    .text_color(fg)
                                     .child(t!("editor.empty_title")),
                             )
                             .child(
                                 div()
                                     .text_xs()
                                     .text_center()
-                                    .text_color(theme.muted_foreground)
+                                    .text_color(muted_fg)
                                     .child(t!("editor.empty_hint")),
                             ),
                     )
@@ -2499,33 +2754,97 @@ impl Editor {
                                 cx.listener(|this, _, window, cx| this.open_dialog(window, cx)),
                             ),
                     )
+                    .when(!recent_paths.is_empty(), |card| {
+                        card.child(
+                            v_flex()
+                                .w_full()
+                                .gap_1()
+                                .pt_2()
+                                .border_t_1()
+                                .border_color(tokens.pane_divider)
+                                .child(
+                                    h_flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .px_1()
+                                        .child(
+                                            studio_icon(LucideIcon::Clock)
+                                                .xsmall()
+                                                .text_color(muted_fg),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(10.5))
+                                                .font_semibold()
+                                                .text_color(muted_fg)
+                                                .child(t!("editor.recent_files")),
+                                        ),
+                                )
+                                .children(recent_paths.into_iter().enumerate().map(|(i, path)| {
+                                    let name = file_name(&path);
+                                    let parent_name =
+                                        path.parent().map(folder_display_name).unwrap_or_default();
+                                    h_flex()
+                                        .id(("recent-empty", i))
+                                        .w_full()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap_2()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded(tokens.control_radius)
+                                        .cursor_pointer()
+                                        .hover(move |s| s.bg(hover_bg))
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.open_path(path.clone(), window, cx);
+                                        }))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_xs()
+                                                .text_color(fg)
+                                                .child(name),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .text_size(px(10.5))
+                                                .text_color(muted_fg)
+                                                .child(parent_name),
+                                        )
+                                })),
+                        )
+                    })
                     .child(
                         h_flex()
                             .flex_wrap()
                             .justify_center()
                             .gap_3()
-                            .pt_3()
+                            .pt_2p5()
                             .border_t_1()
                             .border_color(tokens.pane_divider)
                             .w_full()
                             .child(shortcut_item(k_open, t!("command.open_dialog_button")))
-                            .child(shortcut_item(k_zoom, t!("command.zoom_100"))),
+                            .child(shortcut_item(k_zoom, t!("command.zoom_100")))
+                            .child(shortcut_item("\\", t!("command.compare_original"))),
                     ),
             )
             .into_any_element()
     }
 
-    /// 右侧参数工坊浮卡：顶部「胶片 / 微调」双标签 + 拷贝/粘贴快捷按钮。
+    /// 右侧参数工坊浮卡：等高 36 px 页头（微调 + 拷贝/粘贴/全部复位）+ 极简直方图 + 预设 + 负片 + 印放。
     fn render_inspector_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
-        let state = self.document.as_ref().map(Document::state);
-        let photo_size = self.document.as_ref().map(Document::size);
         let fg = theme.foreground;
         let muted_fg = theme.muted_foreground;
-        let transparent = theme.transparent;
-        let hover_bg = theme.list_hover;
+        let apply_exposure = cx
+            .try_global::<AppSettings>()
+            .map(|s| s.apply_exposure_on_preset)
+            .unwrap_or(false);
 
         let section_header = |icon: LucideIcon, title: Cow<'static, str>| {
             h_flex()
@@ -2543,63 +2862,34 @@ impl Editor {
 
         let section_card = || GlassSurface::section().flex().flex_col().p_2p5().gap_2p5();
 
-        let tab_pill = |id: &'static str, label: Cow<'static, str>, tab: InspectorTab| {
-            let active = self.inspector_tab == tab;
-            let text_col = if active { fg } else { muted_fg };
-            div()
-                .id(id)
-                .px_2p5()
-                .py_0p5()
-                .rounded_full()
-                .border_1()
-                .cursor_pointer()
-                .text_xs()
-                .font_medium()
-                .text_color(text_col)
-                .when(active, |el| el.glass_surface(GlassTier::PillActive, cx))
-                .when(!active, |el| {
-                    el.border_color(transparent)
-                        .hover(move |s| s.text_color(fg))
-                })
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if this.inspector_tab != tab {
-                        this.inspector_tab = tab;
-                        cx.notify();
-                    }
-                }))
-                .child(label)
-        };
-
         let header = GlassSurface::header()
             .rounded_t(tokens.pane_inner_radius)
             .flex()
             .flex_row()
             .flex_none()
             .h(rems(PANE_HEADER_HEIGHT_REMS))
-            .px_2p5()
+            .px_3()
             .items_center()
             .justify_between()
             .gap_2()
             .border_b_1()
             .border_color(tokens.pane_divider)
             .child(
-                GlassSurface::pill_track()
-                    .flex()
-                    .flex_row()
-                    .flex_none()
+                h_flex()
                     .items_center()
-                    .p(px(2.0))
-                    .gap_0p5()
-                    .child(tab_pill(
-                        "inspector-tab-stocks",
-                        t!("inspector.tab_stocks"),
-                        InspectorTab::Stocks,
-                    ))
-                    .child(tab_pill(
-                        "inspector-tab-adjust",
-                        t!("inspector.tab_adjust"),
-                        InspectorTab::Adjust,
-                    )),
+                    .gap_1p5()
+                    .child(
+                        studio_icon(LucideIcon::SlidersHorizontal)
+                            .xsmall()
+                            .text_color(muted_fg),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(fg)
+                            .child(t!("inspector.tab_adjust")),
+                    ),
             )
             .child(
                 h_flex()
@@ -2628,276 +2918,128 @@ impl Editor {
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.paste_settings(window, cx)),
                             ),
+                    )
+                    .child(
+                        Button::new("reset-all")
+                            .ghost()
+                            .xsmall()
+                            .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                            .accessibility_label(t!("command.reset_all"))
+                            .tooltip_with_action(t!("command.reset_all_tooltip"), &ResetAll, None)
+                            .disabled(disabled)
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.reset_all(window, cx)),
+                            ),
                     ),
             );
 
-        let render_stock_tile = |tile: &StockTile, selected: bool| {
-            let id_str = tile.id.to_string();
-            let kind = tile.kind;
-            let image = self
-                .thumb_images
-                .get(tile.index)
-                .and_then(|slot| slot.clone());
-            let tile_tooltip = tile.name.clone();
-            let cine_bg = hsla(0.0, 0.0, 0.07, 0.74);
-            let cine_fg = hsla(42.0 / 360.0, 0.85, 0.74, 1.0);
-            let label_col = if selected { fg } else { muted_fg };
-
-            v_flex()
-                .id(("stock-tile", tile.index))
-                .w(px(82.0))
-                .gap_1()
-                .items_center()
-                .when(!disabled, |el| el.cursor_pointer())
-                .when(disabled, |el| el.opacity(0.55))
-                .tooltip(move |window, cx| Tooltip::new(tile_tooltip.clone()).build(window, cx))
-                .when(!disabled, |el| {
-                    el.on_click(cx.listener(move |this, _, window, cx| {
-                        this.on_stock(kind, id_str.clone(), window, cx);
-                    }))
-                })
-                .child(
-                    div()
-                        .relative()
-                        .w_full()
-                        .h(px(54.0))
-                        .rounded(px(6.0))
-                        .overflow_hidden()
-                        .bg(if photo_size.is_some() {
-                            tokens.stage_surface
-                        } else {
-                            tokens.control_bg
-                        })
-                        .when(selected, |el| el.border_2().border_color(fg))
-                        .when(!selected, |el| {
-                            el.border_1()
-                                .border_color(tokens.pane_divider)
-                                .when(!disabled, |el| el.hover(move |s| s.border_color(muted_fg)))
-                        })
-                        .child(match (image, photo_size) {
-                            (Some(img), Some(sz)) => {
-                                render_thumb_tile_canvas(img, sz, px(5.0)).into_any_element()
-                            }
-                            (None, Some(_)) => v_flex()
-                                .size_full()
-                                .items_center()
-                                .justify_center()
-                                .child(Spinner::new().xsmall())
-                                .into_any_element(),
-                            _ => v_flex()
-                                .size_full()
-                                .items_center()
-                                .justify_center()
-                                .child(
-                                    studio_icon(if kind == StockKind::Negative {
-                                        LucideIcon::Film
-                                    } else {
-                                        LucideIcon::Layers
-                                    })
-                                    .xsmall()
-                                    .text_color(muted_fg)
-                                    .opacity(0.45),
-                                )
-                                .into_any_element(),
-                        })
-                        .when(tile.is_cinema, |frame| {
-                            frame.child(
-                                div()
-                                    .absolute()
-                                    .top_1()
-                                    .left_1()
-                                    .px_1()
-                                    .rounded(px(3.0))
-                                    .bg(cine_bg)
-                                    .text_size(px(8.5))
-                                    .line_height(relative(1.25))
-                                    .font_semibold()
-                                    .text_color(cine_fg)
-                                    .child("CINE"),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .text_center()
-                        .text_size(px(11.0))
-                        .line_height(relative(1.2))
-                        .when(selected, |el| el.font_semibold())
-                        .when(!selected, |el| el.font_medium())
-                        .text_color(label_col)
-                        .when(!disabled && !selected, |el| {
-                            el.hover(move |s| s.bg(hover_bg).rounded(px(3.0)))
-                        })
-                        .child(tile.short_name.clone()),
-                )
+        let preset_placeholder = if self.presets.is_empty() {
+            t!("preset.empty_placeholder")
+        } else {
+            t!("preset.placeholder")
         };
 
-        let body = match self.inspector_tab {
-            InspectorTab::Stocks => {
-                let active_neg = state.map(|s| s.film.stock.as_str());
-                let active_paper = state.map(|s| s.print.paper.as_str());
-
-                let mut neg_card = section_card()
-                    .child(section_header(LucideIcon::Film, t!("inspector.negative")));
-                for (brand, tiles) in &self.stock_gallery.negative_groups {
-                    neg_card = neg_card.child(
-                        v_flex()
-                            .gap_1p5()
+        let body = v_flex()
+            .id("inspector-adjust")
+            .flex_1()
+            .min_h_0()
+            .p_2()
+            .gap_2()
+            .overflow_y_scrollbar()
+            .child(self.histogram.clone())
+            .child(
+                section_card()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_1()
+                            .child(section_header(LucideIcon::Bookmark, t!("preset.section")))
                             .child(
                                 h_flex()
                                     .items_center()
-                                    .gap_2()
+                                    .gap_0p5()
                                     .child(
-                                        div()
-                                            .text_size(px(10.0))
-                                            .font_semibold()
-                                            .text_color(muted_fg)
-                                            .child(*brand),
+                                        Button::new("preset-save")
+                                            .ghost()
+                                            .xsmall()
+                                            .icon(IconName::Plus)
+                                            .label(t!("preset.save"))
+                                            .disabled(disabled || self.preset_store.is_none())
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_save_preset_dialog(window, cx)
+                                            })),
                                     )
-                                    .child(div().flex_1().h(px(1.0)).bg(tokens.pane_divider)),
-                            )
-                            .child(h_flex().flex_wrap().gap_1p5().children(tiles.iter().map(
-                                |tile| {
-                                    let selected = active_neg == Some(tile.id.as_ref());
-                                    render_stock_tile(tile, selected)
-                                },
-                            ))),
-                    );
-                }
-
-                let print_card = section_card()
-                    .child(section_header(
-                        LucideIcon::Layers,
-                        t!("inspector.print_medium"),
-                    ))
-                    .child(h_flex().flex_wrap().gap_1p5().children(
-                        self.stock_gallery.print_tiles.iter().map(|tile| {
-                            let selected = active_paper == Some(tile.id.as_ref());
-                            render_stock_tile(tile, selected)
-                        }),
-                    ));
-
-                v_flex()
-                    .id("inspector-stocks")
-                    .flex_1()
-                    .min_h_0()
-                    .p_2()
-                    .gap_2()
-                    .overflow_y_scrollbar()
-                    .child(neg_card)
-                    .child(print_card)
-                    .into_any_element()
-            }
-            InspectorTab::Adjust => {
-                let preset_placeholder = if self.presets.is_empty() {
-                    t!("preset.empty_placeholder")
-                } else {
-                    t!("preset.placeholder")
-                };
-
-                v_flex()
-                    .id("inspector-adjust")
-                    .flex_1()
-                    .min_h_0()
-                    .p_2()
-                    .gap_2()
-                    .overflow_y_scrollbar()
+                                    .child(
+                                        Button::new("preset-delete")
+                                            .ghost()
+                                            .xsmall()
+                                            .icon(IconName::Delete)
+                                            .accessibility_label(t!("preset.delete_tooltip"))
+                                            .tooltip(t!("preset.delete_tooltip"))
+                                            .disabled(self.selected_preset.is_none())
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.confirm_delete_preset(window, cx)
+                                            })),
+                                    ),
+                            ),
+                    )
                     .child(
-                        section_card()
+                        Select::new(&self.preset_select)
+                            .id("preset-select")
+                            .small()
+                            .bg(tokens.control_bg)
+                            .accessibility_label(t!("preset.section"))
+                            .placeholder(preset_placeholder)
+                            .disabled(disabled || self.presets.is_empty()),
+                    )
+                    .child(
+                        h_flex().items_center().child(
+                            Checkbox::new("preset-include-exposure")
+                                .xsmall()
+                                .checked(apply_exposure)
+                                .label(SharedString::from(t!("preset.include_exposure")))
+                                .tooltip(t!("preset.include_exposure_tooltip"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_apply_exposure_on_preset(cx);
+                                })),
+                        ),
+                    ),
+            )
+            .child(
+                section_card()
+                    .child(section_header(LucideIcon::Film, t!("inspector.negative")))
+                    .child(self.control(Param::NegativeExposure).clone())
+                    .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(self.control(Param::Halation).clone())
+                            .child(self.control(Param::Dir).clone())
+                            .child(self.control(Param::Grain).clone()),
+                    ),
+            )
+            .child(
+                section_card()
+                    .child(section_header(LucideIcon::Layers, t!("inspector.print")))
+                    .child(self.control(Param::PrintExposure).clone())
+                    .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
+                    .child(
+                        v_flex()
                             .gap_2()
                             .child(
-                                h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .gap_1()
-                                    .child(section_header(
-                                        LucideIcon::Bookmark,
-                                        t!("preset.section"),
-                                    ))
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .gap_0p5()
-                                            .child(
-                                                Button::new("preset-save")
-                                                    .ghost()
-                                                    .xsmall()
-                                                    .icon(IconName::Plus)
-                                                    .label(t!("preset.save"))
-                                                    .disabled(
-                                                        disabled || self.preset_store.is_none(),
-                                                    )
-                                                    .on_click(cx.listener(
-                                                        |this, _, window, cx| {
-                                                            this.open_save_preset_dialog(window, cx)
-                                                        },
-                                                    )),
-                                            )
-                                            .child(
-                                                Button::new("preset-delete")
-                                                    .ghost()
-                                                    .xsmall()
-                                                    .icon(IconName::Delete)
-                                                    .accessibility_label(t!(
-                                                        "preset.delete_tooltip"
-                                                    ))
-                                                    .tooltip(t!("preset.delete_tooltip"))
-                                                    .disabled(self.selected_preset.is_none())
-                                                    .on_click(cx.listener(
-                                                        |this, _, window, cx| {
-                                                            this.confirm_delete_preset(window, cx)
-                                                        },
-                                                    )),
-                                            ),
-                                    ),
+                                div()
+                                    .text_xs()
+                                    .font_medium()
+                                    .text_color(muted_fg)
+                                    .child(t!("inspector.filtration")),
                             )
-                            .child(
-                                Select::new(&self.preset_select)
-                                    .id("preset-select")
-                                    .small()
-                                    .bg(tokens.control_bg)
-                                    .accessibility_label(t!("preset.section"))
-                                    .placeholder(preset_placeholder)
-                                    .disabled(disabled || self.presets.is_empty()),
-                            ),
-                    )
-                    .child(
-                        section_card()
-                            .child(section_header(LucideIcon::Film, t!("inspector.negative")))
-                            .child(self.control(Param::NegativeExposure).clone())
-                            .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
-                            .child(
-                                v_flex()
-                                    .gap_2()
-                                    .child(self.control(Param::Halation).clone())
-                                    .child(self.control(Param::Dir).clone())
-                                    .child(self.control(Param::Grain).clone()),
-                            ),
-                    )
-                    .child(
-                        section_card()
-                            .child(section_header(LucideIcon::Layers, t!("inspector.print")))
-                            .child(self.control(Param::PrintExposure).clone())
-                            .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
-                            .child(
-                                v_flex()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_medium()
-                                            .text_color(muted_fg)
-                                            .child(t!("inspector.filtration")),
-                                    )
-                                    .child(self.control(Param::Cyan).clone())
-                                    .child(self.control(Param::Magenta).clone())
-                                    .child(self.control(Param::Yellow).clone()),
-                            ),
-                    )
-                    .into_any_element()
-            }
-        };
+                            .child(self.control(Param::Cyan).clone())
+                            .child(self.control(Param::Magenta).clone())
+                            .child(self.control(Param::Yellow).clone()),
+                    ),
+            );
 
         GlassSurface::pane()
             .flex()
@@ -2909,11 +3051,384 @@ impl Editor {
             .child(header)
             .child(body)
     }
+
+    /// 底部照片条浮卡（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + 右横向异步缩略图条。
+    fn render_filmstrip_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let tokens = StudioTokens::of(cx);
+        let fg = theme.foreground;
+        let muted_fg = theme.muted_foreground;
+        let hover_bg = theme.list_hover;
+        let transparent = theme.transparent;
+        let mono_font = theme.mono_font_family.clone();
+
+        let current_doc_path = self.document.as_ref().map(Document::path);
+        let can_go_up = self
+            .browser_dir
+            .as_ref()
+            .and_then(|dir| dir.parent())
+            .is_some();
+        let header_title: SharedString = self
+            .browser_dir
+            .as_deref()
+            .map(folder_display_name)
+            .unwrap_or_else(|| t!("browser.title").into());
+        let photo_count = self.browser_entries.iter().filter(|e| !e.is_dir).count();
+
+        let left_controls = v_flex()
+            .flex_none()
+            .w(px(164.0))
+            .h_full()
+            .px_2p5()
+            .py_2()
+            .justify_between()
+            .border_r_1()
+            .border_color(tokens.pane_divider)
+            .child(
+                v_flex()
+                    .gap_0p5()
+                    .min_w_0()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_1p5()
+                            .min_w_0()
+                            .child(Icon::new(IconName::Folder).xsmall().text_color(muted_fg))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(fg)
+                                    .child(header_title),
+                            ),
+                    )
+                    .child(div().text_size(px(10.5)).text_color(muted_fg).child(
+                        if self.browser_dir.is_some() {
+                            t!("browser.photo_count", count = photo_count)
+                        } else {
+                            t!("browser.quick_folders")
+                        },
+                    )),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_0p5()
+                    .child(
+                        Button::new("filmstrip-home")
+                            .ghost()
+                            .xsmall()
+                            .icon(studio_icon(LucideIcon::House).xsmall())
+                            .accessibility_label(t!("browser.quick_access"))
+                            .tooltip(t!("browser.quick_access"))
+                            .disabled(self.browser_dir.is_none())
+                            .on_click(cx.listener(|this, _, _, cx| this.navigate_browser_home(cx))),
+                    )
+                    .child(
+                        Button::new("filmstrip-up")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::ArrowUp)
+                            .accessibility_label(t!("browser.parent_folder"))
+                            .tooltip(t!("browser.parent_folder"))
+                            .disabled(!can_go_up)
+                            .on_click(cx.listener(|this, _, _, cx| this.navigate_browser_up(cx))),
+                    )
+                    .child(
+                        Button::new("filmstrip-open-folder")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::FolderOpen)
+                            .accessibility_label(t!("browser.open_folder"))
+                            .tooltip(t!("browser.open_folder"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_folder_dialog(window, cx)
+                            })),
+                    ),
+            );
+
+        let strip_body: AnyElement = if let Some(error) = &self.browser_error {
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .px_3()
+                .items_center()
+                .gap_3()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted_fg)
+                        .child(t!("browser.read_failed", detail = error)),
+                )
+                .child(
+                    Button::new("filmstrip-retry-folder")
+                        .outline()
+                        .xsmall()
+                        .icon(IconName::FolderOpen)
+                        .label(t!("browser.open_folder"))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_folder_dialog(window, cx)),
+                        ),
+                )
+                .into_any_element()
+        } else if self.browser_dir.is_some() {
+            if self.browser_entries.is_empty() {
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .px_4()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted_fg)
+                            .child(t!("browser.empty_folder")),
+                    )
+                    .child(
+                        Button::new("filmstrip-empty-choose")
+                            .outline()
+                            .xsmall()
+                            .label(t!("browser.open_folder"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_folder_dialog(window, cx)
+                            })),
+                    )
+                    .into_any_element()
+            } else {
+                h_flex()
+                    .id("filmstrip-scroll")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .px_2()
+                    .py_1p5()
+                    .gap_1p5()
+                    .items_center()
+                    .overflow_x_scrollbar()
+                    .children(self.browser_entries.iter().enumerate().map(|(idx, entry)| {
+                        let is_active = !entry.is_dir
+                            && current_doc_path.is_some_and(|p| p == entry.path.as_path());
+                        let is_dir = entry.is_dir;
+                        let entry_path = entry.path.clone();
+                        let name = entry.name.clone();
+                        let format_tag = entry.format_tag;
+                        let has_sidecar = entry.has_sidecar;
+                        let thumb = (!is_dir)
+                            .then(|| self.filmstrip_thumbs.get(&entry.path))
+                            .flatten();
+
+                        if is_dir {
+                            v_flex()
+                                .id(("filmstrip-item", idx))
+                                .flex_none()
+                                .w(px(76.0))
+                                .h(px(76.0))
+                                .p_1()
+                                .gap_1()
+                                .items_center()
+                                .justify_center()
+                                .rounded(tokens.control_radius)
+                                .border_1()
+                                .border_color(tokens.pane_divider)
+                                .bg(tokens.control_bg)
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(hover_bg))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_browser_dir(entry_path.clone(), cx);
+                                }))
+                                .child(
+                                    Icon::new(IconName::Folder)
+                                        .size(px(18.0))
+                                        .text_color(muted_fg),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .truncate()
+                                        .text_center()
+                                        .text_size(px(10.0))
+                                        .text_color(fg)
+                                        .child(name),
+                                )
+                                .into_any_element()
+                        } else {
+                            let tip_name = name.clone();
+                            v_flex()
+                                .id(("filmstrip-item", idx))
+                                .flex_none()
+                                .w(px(84.0))
+                                .h(px(78.0))
+                                .p_1()
+                                .gap_1()
+                                .items_center()
+                                .rounded(tokens.control_radius)
+                                .border_1()
+                                .cursor_pointer()
+                                .tooltip(move |window, cx| {
+                                    Tooltip::new(tip_name.clone()).build(window, cx)
+                                })
+                                .when(is_active, |card| {
+                                    card.glass_surface(GlassTier::PillActive, cx)
+                                        .rounded(tokens.control_radius)
+                                        .border_color(fg)
+                                })
+                                .when(!is_active, |card| {
+                                    card.border_color(transparent)
+                                        .hover(move |s| s.bg(hover_bg))
+                                })
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    if !this
+                                        .document
+                                        .as_ref()
+                                        .is_some_and(|d| d.path() == entry_path.as_path())
+                                    {
+                                        this.open_path(entry_path.clone(), window, cx);
+                                    }
+                                }))
+                                .child(
+                                    div()
+                                        .relative()
+                                        .w_full()
+                                        .h(px(52.0))
+                                        .rounded(px(5.0))
+                                        .overflow_hidden()
+                                        .bg(tokens.stage_surface)
+                                        .border_1()
+                                        .border_color(tokens.pane_divider)
+                                        .child(match thumb {
+                                            Some(t) => render_thumb_tile_canvas(
+                                                t.image.clone(),
+                                                t.size,
+                                                px(4.0),
+                                            )
+                                            .into_any_element(),
+                                            None => v_flex()
+                                                .size_full()
+                                                .items_center()
+                                                .justify_center()
+                                                .child(
+                                                    studio_icon(LucideIcon::Image)
+                                                        .xsmall()
+                                                        .text_color(muted_fg)
+                                                        .opacity(0.55),
+                                                )
+                                                .into_any_element(),
+                                        })
+                                        .when_some(format_tag, |frame, tag| {
+                                            frame.child(
+                                                div()
+                                                    .absolute()
+                                                    .bottom_0p5()
+                                                    .left_0p5()
+                                                    .px_1()
+                                                    .rounded(px(3.0))
+                                                    .bg(tokens.cine_badge_bg)
+                                                    .font_family(mono_font.clone())
+                                                    .text_size(px(8.0))
+                                                    .line_height(relative(1.2))
+                                                    .text_color(theme.primary_foreground)
+                                                    .child(tag),
+                                            )
+                                        })
+                                        .when(has_sidecar, |frame| {
+                                            frame.child(
+                                                div()
+                                                    .absolute()
+                                                    .top_1()
+                                                    .right_1()
+                                                    .size(px(5.5))
+                                                    .rounded_full()
+                                                    .bg(tokens.cine_badge_fg),
+                                            )
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .truncate()
+                                        .text_center()
+                                        .text_size(px(10.0))
+                                        .when(is_active, |el| el.font_semibold())
+                                        .text_color(if is_active { fg } else { muted_fg })
+                                        .child(name),
+                                )
+                                .into_any_element()
+                        }
+                    }))
+                    .into_any_element()
+            }
+        } else {
+            // 尚未选定目录时，横向展示本机快捷目录与最近打开照片。
+            h_flex()
+                .id("filmstrip-quick-scroll")
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .px_3()
+                .gap_2()
+                .items_center()
+                .overflow_x_scrollbar()
+                .children(self.quick_folders.iter().enumerate().map(|(idx, folder)| {
+                    let path = folder.path.clone();
+                    let label = match folder.kind {
+                        QuickFolderKind::Pictures => t!("browser.folder_pictures"),
+                        QuickFolderKind::Desktop => t!("browser.folder_desktop"),
+                        QuickFolderKind::Downloads => t!("browser.folder_downloads"),
+                        QuickFolderKind::Home => t!("browser.folder_home"),
+                    };
+                    h_flex()
+                        .id(("filmstrip-quick", idx))
+                        .flex_none()
+                        .items_center()
+                        .gap_1p5()
+                        .px_2p5()
+                        .py_1p5()
+                        .rounded(tokens.control_radius)
+                        .border_1()
+                        .border_color(tokens.pane_divider)
+                        .bg(tokens.control_bg)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover_bg))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_browser_dir(path.clone(), cx);
+                        }))
+                        .child(Icon::new(IconName::Folder).xsmall().text_color(muted_fg))
+                        .child(div().text_xs().text_color(fg).child(label))
+                }))
+                .child(
+                    Button::new("filmstrip-welcome-open")
+                        .outline()
+                        .xsmall()
+                        .icon(IconName::FolderOpen)
+                        .label(t!("browser.open_folder"))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_folder_dialog(window, cx)),
+                        ),
+                )
+                .into_any_element()
+        };
+
+        GlassSurface::pane()
+            .flex()
+            .flex_row()
+            .flex_none()
+            .w_full()
+            .h(rems(FILMSTRIP_HEIGHT_REMS))
+            .overflow_hidden()
+            .child(left_controls)
+            .child(strip_body)
+    }
 }
 
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // 统一释放旧批次/已退出暗房网格的缩略图图集，保证显存图集不增长（AGENTS.md）。
+        // 统一释放旧批次/切目录后不再使用的缩略图图集，保证显存图集不增长（AGENTS.md）。
         for img in self.stale_thumb_images.drain(..) {
             if let Err(error) = window.drop_image(img) {
                 log::error!("释放缩略图图集失败：{error:#}");
@@ -2921,26 +3436,46 @@ impl Render for Editor {
         }
 
         let foreground = cx.theme().foreground;
+        let show_film_pane = self.sidebar_open && self.fixed_preview.is_none();
+        let show_filmstrip = self.filmstrip_open && self.fixed_preview.is_none();
 
-        GlassSurface::shell()
-            .flex()
-            .flex_col()
+        div()
+            .id("editor-shell")
             .size_full()
-            .text_color(foreground)
-            .child(self.render_titlebar(cx))
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(Self::on_key_down))
+            .on_key_up(cx.listener(Self::on_key_up))
+            .on_drop(cx.listener(Self::on_drop_paths))
             .child(
-                h_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .px(rems(SHELL_GAP_REMS))
-                    .pb(rems(SHELL_GAP_REMS))
-                    .gap(rems(SHELL_GAP_REMS))
-                    .items_stretch()
-                    .when(self.sidebar_open && self.fixed_preview.is_none(), |row| {
-                        row.child(self.render_sidebar_pane(cx))
-                    })
-                    .child(self.render_stage_pane(window, cx))
-                    .child(self.render_inspector_pane(cx)),
+                GlassSurface::shell()
+                    .flex()
+                    .flex_col()
+                    .size_full()
+                    .text_color(foreground)
+                    .child(self.render_titlebar(cx))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_h_0()
+                            .px(rems(SHELL_GAP_REMS))
+                            .pb(rems(SHELL_GAP_REMS))
+                            .gap(rems(SHELL_GAP_REMS))
+                            .child(
+                                h_flex()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .gap(rems(SHELL_GAP_REMS))
+                                    .items_stretch()
+                                    .when(show_film_pane, |row| {
+                                        row.child(self.render_film_pane(cx))
+                                    })
+                                    .child(self.render_stage_pane(window, cx))
+                                    .child(self.render_inspector_pane(cx)),
+                            )
+                            .when(show_filmstrip, |col| {
+                                col.child(self.render_filmstrip_pane(cx))
+                            }),
+                    ),
             )
     }
 }

@@ -24,10 +24,15 @@ use super::renderer::{
 };
 use crate::photo::Photo;
 use crate::preview::GpuContext;
+use crate::ui::HistogramData;
 
 /// 缩放倍率或缩放模式变化事件（供编辑器页头同步实时百分比显示，避免每帧画面到达都重排编辑器）。
 #[derive(Clone, Copy, Debug)]
 pub struct ZoomChanged;
+
+/// 整幅预览帧更新直方图事件（仅通知独立轻量的直方图组件重绘，不触发整个编辑器重排）。
+#[derive(Clone, Debug)]
+pub struct HistogramUpdated(pub Option<HistogramData>);
 
 /// 预览缩放模式：适应视口、100% 物理 1:1（UX-06）或自由缩放/平移状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,8 +176,11 @@ pub struct PreviewPane {
     pan_offset: (f64, f64),
     /// 鼠标左键拖动平移状态：(按下时的逻辑坐标, 按下时的 pan_offset)。
     drag_pan: Option<(Point<Pixels>, (f64, f64))>,
-    /// 最近一次布局得到的视口物理像素尺寸与逻辑边界。
+    /// 最近一次布局得到的视口物理像素尺寸、缩放因子与逻辑边界。
     viewport: Option<Size>,
+    dpr: f64,
+    /// `ZoomMode::Fit` 适应视口时的四周装裱呼吸留白（逻辑像素；基准测试固定物理视口模式下为 `0.0`）。
+    fit_padding_px: f32,
     bounds: Option<Bounds<Pixels>>,
     /// 上一次发出的请求，完全一样的不重发。
     requested: Option<PreviewRequest>,
@@ -192,6 +200,7 @@ struct Received {
 }
 
 impl EventEmitter<ZoomChanged> for PreviewPane {}
+impl EventEmitter<HistogramUpdated> for PreviewPane {}
 
 impl PreviewPane {
     pub fn new(renderer: PreviewRenderer, frames: FrameReceiver, cx: &mut Context<Self>) -> Self {
@@ -201,6 +210,9 @@ impl PreviewPane {
                 let accepted = this.update(cx, |pane, cx| {
                     // 换照片以后，旧照片的帧不再画（它的宽高比可能和新照片的区域对不上）。
                     if pane.photo.map(|(id, _)| id) == Some(frame.photo) {
+                        if let Some(hist) = frame.histogram.clone() {
+                            cx.emit(HistogramUpdated(Some(hist)));
+                        }
                         pane.current = Some(Received { frame, received });
                         cx.notify();
                     }
@@ -221,6 +233,8 @@ impl PreviewPane {
             pan_offset: (0.0, 0.0),
             drag_pan: None,
             viewport: None,
+            dpr: 1.0,
+            fit_padding_px: 0.0,
             bounds: None,
             requested: None,
             settle: None,
@@ -229,6 +243,11 @@ impl PreviewPane {
             observer: None,
             _receive: receive,
         }
+    }
+
+    /// 设置适应视口时的四周装裱呼吸边距（逻辑像素；基准测试时保持 `0.0`）。
+    pub fn set_fit_padding(&mut self, padding_px: f32) {
+        self.fit_padding_px = padding_px.max(0.0);
     }
 
     /// 换照片，按 `state` 显示，回到适应视口模式并居中。
@@ -240,7 +259,7 @@ impl PreviewPane {
         self.drag_pan = None;
         self.scale = self
             .viewport
-            .map(|vp| fit_scale_for(photo.size, vp))
+            .map(|vp| self.fit_scale_in(photo.size, vp))
             .unwrap_or(1.0);
         self.photo = Some((self.next_photo, photo.size));
         self.state = state;
@@ -249,6 +268,8 @@ impl PreviewPane {
         let request = self.make_request(Phase::Settled);
         self.requested = request.clone();
         self.renderer.open(photo, self.next_photo, request);
+        cx.emit(HistogramUpdated(None));
+        cx.emit(ZoomChanged);
         cx.notify();
     }
 
@@ -303,7 +324,7 @@ impl PreviewPane {
         self.pan_offset = (0.0, 0.0);
         self.drag_pan = None;
         if let Some(vp) = self.viewport {
-            self.scale = fit_scale_for(source, vp);
+            self.scale = self.fit_scale_in(source, vp);
         }
         self.settle = None;
         self.request(Phase::Settled);
@@ -354,7 +375,35 @@ impl PreviewPane {
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn display_size(&self) -> Option<Size> {
         let (_, photo) = self.photo?;
-        Some(fit_photo(photo, self.viewport?).size)
+        Some(self.fit_rect_in(photo, self.viewport?).size)
+    }
+
+    fn fit_inner_viewport(&self, viewport: Size) -> (Size, u32) {
+        if self.fit_padding_px <= 0.0 {
+            return (viewport, 0);
+        }
+        let pad = (f64::from(self.fit_padding_px) * self.dpr).round().max(0.0) as u32;
+        let max_pad = viewport.width.min(viewport.height) / 4;
+        let pad = pad.min(max_pad);
+        let inner = Size::new(
+            viewport.width.saturating_sub(pad * 2).max(1),
+            viewport.height.saturating_sub(pad * 2).max(1),
+        );
+        (inner, pad)
+    }
+
+    fn fit_scale_in(&self, photo: Size, viewport: Size) -> f64 {
+        let (inner, _) = self.fit_inner_viewport(viewport);
+        fit_scale_for(photo, inner)
+    }
+
+    fn fit_rect_in(&self, photo: Size, viewport: Size) -> PhotoRect {
+        let (inner, pad) = self.fit_inner_viewport(viewport);
+        let rect = fit_photo(photo, inner);
+        PhotoRect {
+            offset: (rect.offset.0 + pad, rect.offset.1 + pad),
+            size: rect.size,
+        }
     }
 
     /// 已经显示过至少一帧。
@@ -381,7 +430,7 @@ impl PreviewPane {
     fn effective_scale(&self, source: Size) -> f64 {
         if self.zoom == ZoomMode::Fit {
             self.viewport
-                .map(|vp| fit_scale_for(source, vp))
+                .map(|vp| self.fit_scale_in(source, vp))
                 .unwrap_or(self.scale)
         } else {
             self.scale
@@ -391,7 +440,7 @@ impl PreviewPane {
     fn min_scale(&self, source: Size) -> f64 {
         let fit = self
             .viewport
-            .map(|vp| fit_scale_for(source, vp))
+            .map(|vp| self.fit_scale_in(source, vp))
             .unwrap_or(0.25);
         (fit * 0.25).clamp(0.02, 0.1)
     }
@@ -399,7 +448,7 @@ impl PreviewPane {
     fn sync_zoom_mode(&mut self, source: Size) {
         let fit = self
             .viewport
-            .map(|vp| fit_scale_for(source, vp))
+            .map(|vp| self.fit_scale_in(source, vp))
             .unwrap_or(1.0);
         let centered = self.pan_offset.0.abs() < 0.5 && self.pan_offset.1.abs() < 0.5;
         if centered && (self.scale - fit).abs() / fit.max(1e-6) < 0.005 {
@@ -421,16 +470,18 @@ impl PreviewPane {
         }));
     }
 
-    fn set_viewport(&mut self, viewport: Size, cx: &mut Context<Self>) {
-        if self.viewport == Some(viewport) {
+    fn set_viewport(&mut self, viewport: Size, dpr: f64, cx: &mut Context<Self>) {
+        if self.viewport == Some(viewport) && (self.dpr - dpr).abs() < 1e-6 {
             return;
         }
         let first = self.viewport.is_none();
         self.viewport = Some(viewport);
+        self.dpr = dpr.max(0.5);
         if let Some((_, source)) = self.photo {
             if self.zoom == ZoomMode::Fit {
-                self.scale = fit_scale_for(source, viewport);
+                self.scale = self.fit_scale_in(source, viewport);
                 self.pan_offset = (0.0, 0.0);
+                cx.emit(ZoomChanged);
             } else {
                 self.pan_offset = clamp_pan_offset(source, viewport, self.scale, self.pan_offset);
             }
@@ -455,7 +506,7 @@ impl PreviewPane {
             let region = visible_source_region(source, viewport, scale, self.pan_offset);
             (region.size, Some(region))
         } else {
-            (fit_photo(source, viewport).size, None)
+            (self.fit_rect_in(source, viewport).size, None)
         };
         Some(PreviewRequest {
             phase,
@@ -522,14 +573,41 @@ impl PreviewPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.photo.is_none() {
+        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
             return;
-        }
-        let factor = match event.delta {
-            ScrollDelta::Lines(delta) => (f64::from(delta.y) * 0.14).exp(),
-            ScrollDelta::Pixels(delta) => (f64::from(delta.y.as_f32()) * 0.0045).exp(),
         };
-        self.apply_zoom_factor(factor, event.position, window, cx);
+        match event.delta {
+            // 鼠标滚轮（离散行滚动）：保持以光标为锚点缩放。
+            ScrollDelta::Lines(delta) => {
+                let factor = (f64::from(delta.y) * 0.14).exp();
+                self.apply_zoom_factor(factor, event.position, window, cx);
+            }
+            // 触控板双指精密滑动（像素滚动）：按住 ⌘/Ctrl 时缩放；否则在放大状态下平滑平移画布。
+            ScrollDelta::Pixels(delta) => {
+                if event.modifiers.platform || event.modifiers.control {
+                    let factor = (f64::from(delta.y.as_f32()) * 0.0045).exp();
+                    self.apply_zoom_factor(factor, event.position, window, cx);
+                } else if self.zoom != ZoomMode::Fit {
+                    let dpr = f64::from(window.scale_factor());
+                    let dx = f64::from(delta.x.as_f32()) * dpr;
+                    let dy = f64::from(delta.y.as_f32()) * dpr;
+                    let scale = self.effective_scale(source);
+                    self.scale = scale;
+                    self.pan_offset = clamp_pan_offset(
+                        source,
+                        viewport,
+                        scale,
+                        (self.pan_offset.0 + dx, self.pan_offset.1 + dy),
+                    );
+                    self.sync_zoom_mode(source);
+                    if scale >= REGION_RENDER_THRESHOLD {
+                        self.request(Phase::Interactive);
+                        self.schedule_settle(cx);
+                    }
+                    cx.notify();
+                }
+            }
+        }
     }
 
     fn on_pinch(&mut self, event: &PinchEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -653,7 +731,7 @@ impl PreviewPane {
         // - `ZoomMode::Fit` 且整幅帧时，走与 `fit_photo` 逐像素一致的整数对齐（保障基准测试）；
         // - 其余状态按浮点相机精确映射，旧帧在拖拽/缩放未完成时依然严丝合缝，绝不跳动。
         let image_bounds = if self.zoom == ZoomMode::Fit && frame.region.is_none() {
-            let rect = fit_photo(source, viewport);
+            let rect = self.fit_rect_in(source, viewport);
             Bounds::new(
                 point(
                     bounds.origin.x + px((f64::from(rect.offset.0) / dpr) as f32),
@@ -759,7 +837,7 @@ impl Render for PreviewPane {
                         );
                         layout_pane.update(cx, |pane, cx| {
                             pane.bounds = Some(bounds);
-                            pane.set_viewport(viewport, cx);
+                            pane.set_viewport(viewport, f64::from(scale), cx);
                         });
                     },
                     move |bounds, (), window, cx| {

@@ -49,9 +49,9 @@ impl AppearanceMode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StageMatTone {
     /// 跟随当前浅色/深色主题（浅色柔白灰 / 深色深炭）。
-    #[default]
     FollowTheme,
-    /// 经典暗房 18% 视觉中灰（约 46% 亮度，最利于判断曝光与反差）。
+    /// 经典暗房 18% 视觉中灰（约 46% 亮度，默认项，最利于准确判断曝光与反差）。
+    #[default]
     NeutralGray,
     /// 暗房深炭（约 9% 亮度，突出高光与色彩）。
     DarkCharcoal,
@@ -67,6 +67,16 @@ impl StageMatTone {
         Self::DarkCharcoal,
         Self::DeepBlack,
     ];
+
+    /// 在画布页头点击衬底快捷按钮时的循环顺序（暗房中灰 → 暗房深炭 → 纯粹深黑 → 跟随主题）。
+    pub fn next(self) -> Self {
+        match self {
+            Self::NeutralGray => Self::DarkCharcoal,
+            Self::DarkCharcoal => Self::DeepBlack,
+            Self::DeepBlack => Self::FollowTheme,
+            Self::FollowTheme => Self::NeutralGray,
+        }
+    }
 
     fn as_str(self) -> &'static str {
         match self {
@@ -94,10 +104,14 @@ pub struct AppSettings {
     pub appearance: AppearanceMode,
     /// 毛玻璃透明度（`0.0` = 完全不透明实色，`0.85` = 极致通透磨砂）。
     pub glass_transparency: f32,
-    /// 照片正后方的不透明中性衬底明暗。
+    /// 照片正后方的不透明中性衬底明暗（默认暗房中灰）。
     pub stage_mat: StageMatTone,
-    /// 左侧文件浏览器栏是否展开。
+    /// 左侧胶片工坊栏是否展开。
     pub sidebar_visible: bool,
+    /// 底部照片条（Filmstrip）是否展开。
+    pub filmstrip_visible: bool,
+    /// 套用预设或粘贴参数时是否一并覆盖负片曝光（默认 `false`，仅应用胶片/印放/效果风格）。
+    pub apply_exposure_on_preset: bool,
 }
 
 impl Default for AppSettings {
@@ -105,8 +119,10 @@ impl Default for AppSettings {
         Self {
             appearance: AppearanceMode::System,
             glass_transparency: DEFAULT_GLASS_TRANSPARENCY,
-            stage_mat: StageMatTone::FollowTheme,
+            stage_mat: StageMatTone::NeutralGray,
             sidebar_visible: true,
+            filmstrip_visible: true,
+            apply_exposure_on_preset: false,
         }
     }
 }
@@ -152,11 +168,13 @@ impl AppSettings {
     pub fn to_toml(self) -> String {
         let transparency = Self::clamp_transparency(self.glass_transparency);
         format!(
-            "# Spektrum desktop settings\nappearance = \"{}\"\nglass_transparency = {:.2}\nstage_mat = \"{}\"\nsidebar_visible = {}\n",
+            "# Spektrum desktop settings\nappearance = \"{}\"\nglass_transparency = {:.2}\nstage_mat = \"{}\"\nsidebar_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\n",
             self.appearance.as_str(),
             transparency,
             self.stage_mat.as_str(),
             self.sidebar_visible,
+            self.filmstrip_visible,
+            self.apply_exposure_on_preset,
         )
     }
 
@@ -190,6 +208,16 @@ impl AppSettings {
                     "false" => settings.sidebar_visible = false,
                     _ => {}
                 },
+                "filmstrip_visible" => match value {
+                    "true" => settings.filmstrip_visible = true,
+                    "false" => settings.filmstrip_visible = false,
+                    _ => {}
+                },
+                "apply_exposure_on_preset" => match value {
+                    "true" => settings.apply_exposure_on_preset = true,
+                    "false" => settings.apply_exposure_on_preset = false,
+                    _ => {}
+                },
                 _ => {}
             }
         }
@@ -208,6 +236,8 @@ mod tests {
             glass_transparency: 0.63,
             stage_mat: StageMatTone::NeutralGray,
             sidebar_visible: false,
+            filmstrip_visible: false,
+            apply_exposure_on_preset: true,
         };
         let toml = original.to_toml();
         let parsed = AppSettings::from_toml(&toml);
@@ -220,5 +250,7 @@ mod tests {
         assert_eq!(clamped.glass_transparency, MAX_GLASS_TRANSPARENCY);
         assert_eq!(clamped.appearance, AppearanceMode::System);
         assert_eq!(clamped.stage_mat, StageMatTone::DeepBlack);
+        assert!(clamped.filmstrip_visible);
+        assert!(!clamped.apply_exposure_on_preset);
     }
 }

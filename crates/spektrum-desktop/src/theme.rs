@@ -28,14 +28,16 @@ pub const DARK_THEME_NAME: &str = "Spektrum Studio Dark";
 pub const TITLEBAR_HEIGHT_REMS: f32 = 2.5;
 /// 主浮卡顶部页头高度（rem，16 px 下为 36 px；左/中/右三张浮卡严格等高对齐）。
 pub const PANE_HEADER_HEIGHT_REMS: f32 = 2.25;
-/// 左侧文件浏览器浮卡宽度（rem，16 px 下为 240 px）。
-pub const SIDEBAR_WIDTH_REMS: f32 = 15.0;
-/// 右侧参数工坊浮卡宽度（rem，16 px 下为 304 px）。
-pub const INSPECTOR_WIDTH_REMS: f32 = 19.0;
+/// 左侧胶片工坊浮卡宽度（rem，16 px 下为 280 px）。
+pub const FILM_PANEL_WIDTH_REMS: f32 = 17.5;
+/// 右侧参数工坊浮卡宽度（rem，16 px 下为 296 px）。
+pub const INSPECTOR_WIDTH_REMS: f32 = 18.5;
+/// 底部照片条（Filmstrip）浮卡高度（rem，16 px 下为 100 px）。
+pub const FILMSTRIP_HEIGHT_REMS: f32 = 6.25;
 /// 窗口外壳外边距与浮卡间距（rem，16 px 下为 5 px）。
 pub const SHELL_GAP_REMS: f32 = 0.3125;
 
-/// 基准测试窗口估算尺寸时，预览区之外需要预留的横向 rem（基准测试默认折叠左侧栏）。
+/// 基准测试窗口估算尺寸时，预览区之外需要预留的横向 rem（基准测试默认折叠左侧胶片栏与底部照片条）。
 pub const CHROME_EXTRA_WIDTH_REMS: f32 = INSPECTOR_WIDTH_REMS + SHELL_GAP_REMS * 3.0 + 0.25;
 /// 基准测试窗口估算尺寸时，预览区之外需要预留的纵向 rem（顶栏 + 舞台页头 + 底部 8 px 边距 + 边框余量）。
 pub const CHROME_EXTRA_HEIGHT_REMS: f32 =
@@ -316,10 +318,31 @@ pub struct StudioTokens {
     pub kbd_border: Hsla,
     /// 参数偏离默认值 / 已有 `.spektrum` 参数文件的微小指示圆点色。
     pub modified_dot: Hsla,
+    /// 电影负片 / 电影正片缩略图角标（`CINE`）。
+    pub cine_badge_bg: Hsla,
+    pub cine_badge_fg: Hsla,
     /// 印放青 / 品 / 黄滤色标签前的低饱和光学滤片圆点色。
     pub filter_cyan: Hsla,
     pub filter_magenta: Hsla,
     pub filter_yellow: Hsla,
+    /// 印放曝光与 CMY 滤色滑块轨道的低饱和双向渐变端色（直观呈现暗房加减方向）。
+    pub slider_print_light: Hsla,
+    pub slider_print_dark: Hsla,
+    pub slider_cyan_left: Hsla,
+    pub slider_cyan_right: Hsla,
+    pub slider_magenta_left: Hsla,
+    pub slider_magenta_right: Hsla,
+    pub slider_yellow_left: Hsla,
+    pub slider_yellow_right: Hsla,
+    /// 极简直方图通道填充、亮度描边、分区参考线与溢出提示微圆点。
+    pub hist_red: Hsla,
+    pub hist_green: Hsla,
+    pub hist_blue: Hsla,
+    pub hist_luma_stroke: Hsla,
+    pub hist_grid: Hsla,
+    pub hist_clip_idle: Hsla,
+    pub hist_clip_shadow: Hsla,
+    pub hist_clip_highlight: Hsla,
     /// 毛玻璃面板内的微凹交互控件底色（输入框、下拉框：浅色微暗半透明，深色微亮半透明，摒弃突兀白底）。
     pub control_bg: Hsla,
     /// 精密暗房滑块轨道、激活填充、手柄底色与描边。
@@ -372,9 +395,27 @@ impl StudioTokens {
                 kbd_bg: hsla(0.0, 0.0, 1.0, 0.07),
                 kbd_border: hsla(0.0, 0.0, 1.0, 0.13),
                 modified_dot: hsla(0.0, 0.0, 0.92, 0.90),
+                cine_badge_bg: hsla(0.0, 0.0, 0.07, 0.78),
+                cine_badge_fg: hsla(42.0 / 360.0, 0.85, 0.74, 1.0),
                 filter_cyan: hsla(192.0 / 360.0, 0.58, 0.56, 1.0),
                 filter_magenta: hsla(328.0 / 360.0, 0.56, 0.62, 1.0),
                 filter_yellow: hsla(44.0 / 360.0, 0.74, 0.60, 1.0),
+                slider_print_light: hsla(0.0, 0.0, 0.95, 0.34),
+                slider_print_dark: hsla(0.0, 0.0, 0.05, 0.45),
+                slider_cyan_left: hsla(190.0 / 360.0, 0.58, 0.54, 0.40),
+                slider_cyan_right: hsla(4.0 / 360.0, 0.62, 0.56, 0.40),
+                slider_magenta_left: hsla(322.0 / 360.0, 0.56, 0.58, 0.40),
+                slider_magenta_right: hsla(136.0 / 360.0, 0.48, 0.50, 0.40),
+                slider_yellow_left: hsla(46.0 / 360.0, 0.72, 0.56, 0.42),
+                slider_yellow_right: hsla(218.0 / 360.0, 0.64, 0.60, 0.42),
+                hist_red: hsla(4.0 / 360.0, 0.68, 0.58, 0.28),
+                hist_green: hsla(142.0 / 360.0, 0.54, 0.52, 0.26),
+                hist_blue: hsla(214.0 / 360.0, 0.68, 0.60, 0.30),
+                hist_luma_stroke: hsla(0.0, 0.0, 0.92, 0.72),
+                hist_grid: hsla(0.0, 0.0, 1.0, 0.06),
+                hist_clip_idle: hsla(0.0, 0.0, 1.0, 0.16),
+                hist_clip_shadow: hsla(212.0 / 360.0, 0.72, 0.65, 0.92),
+                hist_clip_highlight: hsla(4.0 / 360.0, 0.78, 0.62, 0.92),
                 control_bg: hsla(0.0, 0.0, 1.0, 0.06),
                 slider_track: hsla(0.0, 0.0, 1.0, 0.16),
                 slider_fill: hsla(0.0, 0.0, 0.92, 0.80),
@@ -398,9 +439,27 @@ impl StudioTokens {
                 kbd_bg: hsla(0.0, 0.0, 1.0, 0.55),
                 kbd_border: hsla(0.0, 0.0, 0.0, 0.10),
                 modified_dot: hsla(0.0, 0.0, 0.14, 0.88),
+                cine_badge_bg: hsla(0.0, 0.0, 0.07, 0.76),
+                cine_badge_fg: hsla(42.0 / 360.0, 0.85, 0.74, 1.0),
                 filter_cyan: hsla(192.0 / 360.0, 0.56, 0.42, 1.0),
                 filter_magenta: hsla(328.0 / 360.0, 0.52, 0.48, 1.0),
                 filter_yellow: hsla(44.0 / 360.0, 0.72, 0.47, 1.0),
+                slider_print_light: hsla(0.0, 0.0, 0.98, 0.65),
+                slider_print_dark: hsla(0.0, 0.0, 0.10, 0.36),
+                slider_cyan_left: hsla(190.0 / 360.0, 0.62, 0.44, 0.36),
+                slider_cyan_right: hsla(4.0 / 360.0, 0.65, 0.48, 0.36),
+                slider_magenta_left: hsla(322.0 / 360.0, 0.58, 0.48, 0.36),
+                slider_magenta_right: hsla(136.0 / 360.0, 0.50, 0.40, 0.36),
+                slider_yellow_left: hsla(46.0 / 360.0, 0.76, 0.48, 0.42),
+                slider_yellow_right: hsla(218.0 / 360.0, 0.66, 0.50, 0.38),
+                hist_red: hsla(4.0 / 360.0, 0.68, 0.50, 0.28),
+                hist_green: hsla(142.0 / 360.0, 0.54, 0.42, 0.26),
+                hist_blue: hsla(214.0 / 360.0, 0.68, 0.50, 0.30),
+                hist_luma_stroke: hsla(0.0, 0.0, 0.16, 0.72),
+                hist_grid: hsla(0.0, 0.0, 0.0, 0.06),
+                hist_clip_idle: hsla(0.0, 0.0, 0.0, 0.14),
+                hist_clip_shadow: hsla(212.0 / 360.0, 0.72, 0.46, 0.92),
+                hist_clip_highlight: hsla(4.0 / 360.0, 0.78, 0.48, 0.92),
                 control_bg: hsla(0.0, 0.0, 0.0, 0.045),
                 slider_track: hsla(0.0, 0.0, 0.0, 0.14),
                 slider_fill: hsla(0.0, 0.0, 0.16, 0.74),

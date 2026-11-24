@@ -76,6 +76,61 @@ pub fn format_export_tags(
     (software, description)
 }
 
+/// 格式化暗房舞台页头显示的精炼拍摄参数摘要（如 `26mm · f/1.6 · 1/1200s · ISO 32`）。
+///
+/// 相机镜头优先显示物理焦段；手机等极短物理焦段（`< 10 mm`）若有 35 mm 等效焦段则优先显示等效焦段。
+pub fn format_shooting_summary(exif: &ExifData) -> Option<String> {
+    let mut parts = Vec::with_capacity(4);
+
+    if let Some(focal) = format_focal_length(exif.focal_length, exif.focal_length_35mm) {
+        parts.push(focal);
+    }
+    if let Some((n, d)) = exif.f_number
+        && d > 0
+        && n > 0
+    {
+        let f = f64::from(n) / f64::from(d);
+        if (f - f.round()).abs() < 0.05 {
+            parts.push(format!("f/{:.0}", f.round()));
+        } else {
+            parts.push(format!("f/{f:.1}"));
+        }
+    }
+    if let Some((n, d)) = exif.exposure_time
+        && d > 0
+        && n > 0
+    {
+        let secs = f64::from(n) / f64::from(d);
+        if secs >= 1.0 {
+            if (secs - secs.round()).abs() < 0.05 {
+                parts.push(format!("{:.0}s", secs.round()));
+            } else {
+                parts.push(format!("{secs:.1}s"));
+            }
+        } else {
+            let denom = (1.0 / secs).round().max(1.0) as u32;
+            parts.push(format!("1/{denom}s"));
+        }
+    }
+    if let Some(iso) = exif.iso_speed_ratings
+        && iso > 0
+    {
+        parts.push(format!("ISO {iso}"));
+    }
+
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
+fn format_focal_length(focal: Option<(u32, u32)>, eq35: Option<u16>) -> Option<String> {
+    let physical = focal.and_then(|(n, d)| (d > 0 && n > 0).then(|| f64::from(n) / f64::from(d)));
+    match (physical, eq35.filter(|&v| v > 0)) {
+        (Some(p), Some(e)) if p < 10.0 => Some(format!("{e}mm")),
+        (Some(p), _) => Some(format!("{:.0}mm", p.round().max(1.0))),
+        (None, Some(e)) => Some(format!("{e}mm")),
+        (None, None) => None,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 轻量纯 Rust EXIF TIFF 块解析（读 JPEG APP1 / PNG eXIf / TIFF）
 // ---------------------------------------------------------------------------
@@ -762,5 +817,35 @@ mod tests {
             .and_then(|e| reader.ascii(e));
         assert_eq!(got_sw.as_deref(), Some(sw.as_str()));
         assert_eq!(got_desc.as_deref(), Some(desc.as_str()));
+    }
+
+    #[test]
+    fn shooting_summary_formats_camera_and_phone_exif() {
+        let phone = ExifData {
+            focal_length: Some((42, 10)),
+            focal_length_35mm: Some(26),
+            f_number: Some((16, 10)),
+            exposure_time: Some((1, 1200)),
+            iso_speed_ratings: Some(32),
+            ..ExifData::default()
+        };
+        assert_eq!(
+            super::format_shooting_summary(&phone).as_deref(),
+            Some("26mm · f/1.6 · 1/1200s · ISO 32")
+        );
+
+        let camera = ExifData {
+            focal_length: Some((50, 1)),
+            f_number: Some((80, 10)),
+            exposure_time: Some((2, 1)),
+            iso_speed_ratings: Some(100),
+            ..ExifData::default()
+        };
+        assert_eq!(
+            super::format_shooting_summary(&camera).as_deref(),
+            Some("50mm · f/8 · 2s · ISO 100")
+        );
+
+        assert_eq!(super::format_shooting_summary(&ExifData::default()), None);
     }
 }

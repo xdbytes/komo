@@ -34,6 +34,7 @@ use spektrum_core::schedule::{
 use super::gpu::GpuContext;
 use super::readback::{MapResult, StagingRing};
 use crate::photo::{self, Photo};
+use crate::ui::HistogramData;
 
 /// 已上传到 GPU 的当前照片句柄（供缩略图渲染、自动测光与分块导出共用，避免重复占显存）。
 #[derive(Clone)]
@@ -111,6 +112,8 @@ pub struct RenderedFrame {
     /// 若本次为局部 1:1 区域渲染，记录它覆盖的源图矩形；`None` 表示整幅照片。
     pub region: Option<RenderRegion>,
     pub image: Arc<RenderImage>,
+    /// 整幅预览帧统计出的极简 RGB/亮度直方图（局部 1:1 区域渲染时为 `None`，保持整幅统计稳定）。
+    pub histogram: Option<HistogramData>,
     pub times: FrameTimes,
 }
 
@@ -438,10 +441,14 @@ impl PreviewChain {
         })
     }
 
-    /// 跳过胶片模拟链路，直接经引擎 `InputTransform → DisplayEncoder` 渲染当前视口原图。
+    /// 跳过胶片模拟链路，直接经引擎 `InputTransform(匹配负片曝光) → DisplayEncoder` 渲染当前视口原图。
     fn submit_original(&mut self, gpu: &GpuContext, queued: Queued) -> Option<InFlight> {
         let uploaded = self.source_uploaded.as_ref()?;
-        let input = self.source_input.as_ref()?;
+        let input = self.source_input.as_mut()?;
+        let matched = uploaded
+            .color_space
+            .with_exposure_ev(queued.engine.state.film.exposure);
+        input.set_color_space(&gpu.queue, &matched);
         let size = if let Some(region) = queued.region {
             Size::new(
                 region.size.width.min(uploaded.size.width).max(1),
@@ -547,6 +554,10 @@ impl PreviewChain {
         let pixels = pixels?;
 
         let (width, height) = (frame.size.width, frame.size.height);
+        let histogram = frame
+            .region
+            .is_none()
+            .then(|| HistogramData::from_bgra(&pixels, width, height));
         let buffer =
             image::RgbaImage::from_raw(width, height, pixels).context("像素字节数和尺寸对不上")?;
         // RenderImage 的字节顺序是 BGRA；显示编码已经按 ChannelOrder::Bgra 写出。
@@ -559,6 +570,7 @@ impl PreviewChain {
             size: (width, height),
             region: frame.region,
             image,
+            histogram,
             times: FrameTimes {
                 requested: frame.requested,
                 submitted: frame.submitted,

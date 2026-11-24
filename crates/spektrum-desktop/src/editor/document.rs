@@ -7,6 +7,7 @@ use gpui_kit::SharedString;
 use spektrum_core::edit::{EditState, History};
 use spektrum_core::pipeline::Size;
 
+use crate::photo::exif::format_shooting_summary;
 use crate::photo::{ColorSource, ExifData, Photo};
 use crate::sidecar::{SaveError, Sidecar, Target};
 
@@ -21,6 +22,10 @@ pub struct Document {
     is_8bit: bool,
     color_source: ColorSource,
     exif: Arc<ExifData>,
+    /// 缓存的精炼拍摄参数摘要（如 `26mm · f/1.6 · 1/1200s · ISO 32`）。
+    exif_summary: Option<SharedString>,
+    /// 当前照片的负片曝光基准值（入片自动测光后即为测光值；用于已修改圆点与双击/全部复位基准）。
+    baseline_exposure: f64,
     history: History,
     /// 参数附属文件（UX-07）；基准测试的合成照片没有。
     sidecar: Option<Sidecar>,
@@ -36,6 +41,7 @@ impl Document {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| photo.path.display().to_string());
+        let exif_summary = format_shooting_summary(&photo.exif).map(SharedString::from);
         Self {
             path: photo.path.clone(),
             name: name.into(),
@@ -43,6 +49,8 @@ impl Document {
             is_8bit: photo.is_8bit,
             color_source: photo.color_source,
             exif: Arc::new(photo.exif.clone()),
+            exif_summary,
+            baseline_exposure: 0.0,
             history: History::new(state),
             sidecar,
             save_failure_reported: false,
@@ -59,6 +67,18 @@ impl Document {
 
     pub fn exif(&self) -> &Arc<ExifData> {
         &self.exif
+    }
+
+    pub fn exif_summary(&self) -> Option<&SharedString> {
+        self.exif_summary.as_ref()
+    }
+
+    pub fn baseline_exposure(&self) -> f64 {
+        self.baseline_exposure
+    }
+
+    pub fn set_baseline_exposure(&mut self, ev: f64) {
+        self.baseline_exposure = ev;
     }
 
     /// 附属文件下次往哪写；没有附属文件时为 `None`。

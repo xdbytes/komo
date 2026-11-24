@@ -147,12 +147,15 @@ impl InputTransform {
 
     /// 换成另一张照片的色彩空间说明。和现在的相同时什么也不做。
     ///
-    /// 新的表和矩阵用 `queue.write_buffer` 写，在调用方下一次提交时生效。
+    /// 新的表和矩阵用 `queue.write_buffer` 写，在调用方下一次提交时生效；
+    /// 仅矩阵变化（例如原图对比调整曝光倍率）时跳过线性化查表的重复上传。
     pub fn set_color_space(&mut self, queue: &wgpu::Queue, color_space: &SourceColorSpace) {
         if *color_space == self.color_space {
             return;
         }
-        queue.write_buffer(&self.table, 0, &f32_bytes(&linear_table(color_space)));
+        if color_space.curves() != self.color_space.curves() {
+            queue.write_buffer(&self.table, 0, &f32_bytes(&linear_table(color_space)));
+        }
         queue.write_buffer(
             &self.params,
             0,

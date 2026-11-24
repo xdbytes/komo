@@ -134,8 +134,8 @@ fn split_brand_and_short(name: &str) -> (&'static str, String) {
     }
 }
 
-/// 将缩略图 `RenderImage` 以居中铺满（cover）方式绘制进圆角卡片区域，
-/// 让横图与竖图在右侧缩略图网格中都保持整齐利落的边缘。
+/// 将缩略图 `RenderImage` 按原图比例居中完整装裱（contain）进圆角画框，
+/// 使横图与竖图都能看全主体画面与天空/前景色彩变化，避免竖图被腰斩裁切。
 pub fn render_thumb_tile_canvas(
     image: Arc<RenderImage>,
     photo_size: Size,
@@ -148,9 +148,9 @@ pub fn render_thumb_tile_canvas(
             let bh = f32::from(bounds.size.height).max(1.0);
             let pw = (photo_size.width.max(1)) as f32;
             let ph = (photo_size.height.max(1)) as f32;
-            let scale = (bw / pw).max(bh / ph);
-            let draw_w = pw * scale;
-            let draw_h = ph * scale;
+            let scale = (bw / pw).min(bh / ph);
+            let draw_w = (pw * scale).max(1.0);
+            let draw_h = (ph * scale).max(1.0);
             let rect = Bounds::new(
                 point(
                     bounds.origin.x + px((bw - draw_w) * 0.5),
