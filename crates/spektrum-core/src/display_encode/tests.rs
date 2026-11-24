@@ -4,7 +4,7 @@
 //! 每个测试都把实测值和阈值打印出来（`cargo test -- --nocapture` 可见），方便看余量。
 
 use super::gpu::{SHADER_SOURCE, WORKGROUP_SIZE};
-use super::{ChannelOrder, DisplayEncoder, DisplaySpace, reference};
+use super::{ChannelOrder, DisplayEncoder, DisplayProfile, DisplaySpace, DisplayTarget, reference};
 use crate::input_transform::reference::Mat3;
 use crate::testing::golden::{self, Rgb8Image, Tolerance};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f16_bytes, f16_to_f64, f32_bytes};
@@ -27,17 +27,32 @@ const MAX_ENCODE_SLOPE: f64 = 12.92;
 /// 第 4 级：GPU 用 f32 算 t 本身的舍入（t < 257，三次运算各差半个 ulp 以内）。
 const PRE_QUANTIZE_ROUNDING: f64 = 1.0 / 16_384.0;
 
-/// 第 2 级阈值（规格第 5 节）：2⁻¹⁸ + 12.92 · 2⁻²¹ · Σ_j |M_kj · x_j|。
-/// `matrix` 是所选显示色彩空间的 M_d（规格 3.0）。
-fn encoded_bound(matrix: &Mat3, rgb: [f64; 3], channel: usize) -> f64 {
-    let magnitude: f64 = (0..3).map(|j| (matrix[channel][j] * rgb[j]).abs()).sum();
-    MAX_ENCODED_ERROR + MAX_ENCODE_SLOPE * MATRIX_RELATIVE * magnitude
+/// 第 2 级阈值（规格第 5 节，v5 含 3.0.1 保亮度负分量收域）。
+///
+/// 域内像素（c_min > 矩阵误差）：保持 v4 阈值 `2⁻¹⁸ + 12.92 · 2⁻²¹ · Σ_j |M_kj · x_j|`；
+/// 触发负分量保亮度收域（c_min ≤ 矩阵误差）时，收域映射对亮度误差的雅可比上界为 `1 + 1 / w_min`
+/// （由 `w_k c_k ≤ Y − c_min` 严格推出），误差源来自三通道原色误差之最大值。
+fn encoded_bound(matrix: &Mat3, luma: [f64; 3], rgb: [f64; 3], channel: usize) -> f64 {
+    let channel_mag = |ch: usize| -> f64 { (0..3).map(|j| (matrix[ch][j] * rgb[j]).abs()).sum() };
+    let mag = channel_mag(channel);
+    let display = [0, 1, 2].map(|ch| (0..3).map(|j| matrix[ch][j] * rgb[j]).sum::<f64>());
+    let c_min = display[0].min(display[1]).min(display[2]);
+    let max_mag = channel_mag(0).max(channel_mag(1)).max(channel_mag(2));
+    let matrix_err = MATRIX_RELATIVE * mag;
+    let linear_err = if c_min <= MATRIX_RELATIVE * max_mag {
+        let w_min = luma[0].min(luma[1]).min(luma[2]);
+        let compress_amp = 2.0 + 1.0 / w_min;
+        compress_amp * MATRIX_RELATIVE * max_mag
+    } else {
+        matrix_err
+    };
+    MAX_ENCODED_ERROR + MAX_ENCODE_SLOPE * linear_err
 }
 
 /// 第 4 级：码值不一致只允许出现在舍入边界附近——参考的 t 离最近的整数不超过
 /// 255 × 第 2 级阈值 + t 本身的舍入。
-fn boundary_margin(matrix: &Mat3, rgb: [f64; 3], channel: usize) -> f64 {
-    255.0 * encoded_bound(matrix, rgb, channel) + PRE_QUANTIZE_ROUNDING
+fn boundary_margin(matrix: &Mat3, luma: [f64; 3], rgb: [f64; 3], channel: usize) -> f64 {
+    255.0 * encoded_bound(matrix, luma, rgb, channel) + PRE_QUANTIZE_ROUNDING
 }
 
 /// 第 4 级：码值不一致的通道采样占比上限（防止“都在边界附近但多得离谱”）。
@@ -214,15 +229,15 @@ fn golden_input() -> LinearImage {
 // 在 GPU 上跑
 // ---------------------------------------------------------------------------
 
-/// 跑 `probe.wgsl` 里的一个入口，读回每像素一个 vec4。`probe_encoded` 要用规格 3.0 的矩阵，
-/// 从按 `space` 建的正式 [`DisplayEncoder`] 借它的参数缓冲。
-fn run_probe(
+/// 跑 `probe.wgsl` 里的一个入口，读回每像素一个 vec4。`probe_encoded` 要用规格 3.0 的矩阵与反 TRC 表，
+/// 从按 `target` 建的正式 [`DisplayEncoder`] 借它的参数缓冲。
+fn run_probe_target(
     gpu: &TestGpu,
-    space: DisplaySpace,
+    target: &DisplayTarget,
     input: &LinearImage,
     entry_point: &str,
 ) -> Vec<[f32; 4]> {
-    let encoder_pipeline = DisplayEncoder::new(&gpu.device, space, ChannelOrder::Rgba);
+    let encoder_pipeline = DisplayEncoder::from_target(&gpu.device, target, ChannelOrder::Rgba);
     let source = format!("{SHADER_SOURCE}\n{}", include_str!("probe.wgsl"));
     let module = gpu
         .device
@@ -254,7 +269,7 @@ fn run_probe(
             resource: wgpu::BindingResource::TextureView(&view),
         },
         wgpu::BindGroupEntry {
-            binding: 3,
+            binding: 4,
             resource: probe.as_entire_binding(),
         },
     ];
@@ -262,6 +277,10 @@ fn run_probe(
         entries.push(wgpu::BindGroupEntry {
             binding: 2,
             resource: encoder_pipeline.params.as_entire_binding(),
+        });
+        entries.push(wgpu::BindGroupEntry {
+            binding: 3,
+            resource: encoder_pipeline.inv_trc.as_entire_binding(),
         });
     }
     let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -286,6 +305,15 @@ fn run_probe(
     gpu.read_vec4_f32(&probe)
 }
 
+fn run_probe(
+    gpu: &TestGpu,
+    space: DisplaySpace,
+    input: &LinearImage,
+    entry_point: &str,
+) -> Vec<[f32; 4]> {
+    run_probe_target(gpu, &DisplayTarget::Preset(space), input, entry_point)
+}
+
 /// 用正式的 [`DisplayEncoder`] 编码，读回 8 位像素。
 fn run_encoder(
     gpu: &TestGpu,
@@ -294,7 +322,24 @@ fn run_encoder(
     order: ChannelOrder,
 ) -> Vec<[u8; 4]> {
     let encoder_pipeline = DisplayEncoder::new(&gpu.device, space, order);
-    assert_eq!(encoder_pipeline.space(), space);
+    assert_eq!(encoder_pipeline.space(), Some(space));
+    let source = input.upload(gpu);
+    let output = DisplayEncoder::create_output(&gpu.device, input.width, input.height);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    encoder_pipeline.encode(&gpu.device, &mut encoder, &source, &output);
+    gpu.submit_and_wait(encoder);
+    gpu.read_rgba8(&output)
+}
+
+fn run_encoder_target(
+    gpu: &TestGpu,
+    target: &DisplayTarget,
+    input: &LinearImage,
+    order: ChannelOrder,
+) -> Vec<[u8; 4]> {
+    let encoder_pipeline = DisplayEncoder::from_target(&gpu.device, target, order);
     let source = input.upload(gpu);
     let output = DisplayEncoder::create_output(&gpu.device, input.width, input.height);
     let mut encoder = gpu
@@ -316,19 +361,21 @@ fn rgb_codes(pixel: [u8; 4], order: ChannelOrder) -> [u8; 3] {
 // 逐级检查
 // ---------------------------------------------------------------------------
 
-/// 第 2 级（原色转换 + 裁剪 + sRGB 编码）：GPU 的 V 和参考的误差不超过每个采样的阈值。
+/// 第 2 级（原色转换 + 负分量收域 + 裁剪 + sRGB 编码）：GPU 的 V 和参考的误差不超过每个采样的阈值。
 fn check_encoded(gpu: &TestGpu, space: DisplaySpace, input: &LinearImage, label: &str) {
     let probe = run_probe(gpu, space, input, "probe_encoded");
     let matrix = reference::display_matrix(space);
+    let luma = reference::display_luma(space);
     let mut worst_error = (0.0f64, 0usize, 0usize);
     let mut worst_ratio = 0.0f64;
     let mut failures = Vec::new();
     for (i, (gpu_v, rgb)) in probe.iter().zip(&input.values).enumerate() {
         let display = reference::to_display_primaries(space, *rgb);
+        let compressed = reference::gamut_compress(display, luma);
         for k in 0..3 {
-            let expected = reference::srgb_encode(reference::clip(display[k]));
+            let expected = reference::srgb_encode(reference::clip(compressed[k]));
             let error = (f64::from(gpu_v[k]) - expected).abs();
-            let bound = encoded_bound(&matrix, *rgb, k);
+            let bound = encoded_bound(&matrix, luma, *rgb, k);
             if error > worst_error.0 {
                 worst_error = (error, i, k);
             }
@@ -346,7 +393,7 @@ fn check_encoded(gpu: &TestGpu, space: DisplaySpace, input: &LinearImage, label:
         "第 2 级 编码值 V（{label}，{space:?}，{}）：最大误差 {error:.3e}（像素 {:?} 通道 {channel}，阈值 {:.3e}），最多用掉阈值的 {:.1}%；不含原色转换的部分阈值 {MAX_ENCODED_ERROR:.3e}",
         gpu.info.name,
         input.xy(index),
-        encoded_bound(&matrix, input.values[index], channel),
+        encoded_bound(&matrix, luma, input.values[index], channel),
         worst_ratio * 100.0,
     );
     assert!(
@@ -394,6 +441,7 @@ fn check_codes(
 ) {
     let output = run_encoder(gpu, space, input, order);
     let matrix = reference::display_matrix(space);
+    let luma = reference::display_luma(space);
     let mut mismatched = 0usize;
     let mut widest_margin = 0.0f64;
     let mut failures = Vec::new();
@@ -412,7 +460,9 @@ fn check_codes(
             let t = trace.pre_quantize[k];
             let margin = (t - t.round()).abs();
             widest_margin = widest_margin.max(margin);
-            if codes[k].abs_diff(trace.code[k]) > 1 || margin > boundary_margin(&matrix, *rgb, k) {
+            if codes[k].abs_diff(trace.code[k]) > 1
+                || margin > boundary_margin(&matrix, luma, *rgb, k)
+            {
                 failures.push(format!(
                     "像素 {:?} 通道 {k}：GPU {}，参考 {}，参考 t = {t}，离整数 {margin:e}",
                     (x, y),
@@ -573,8 +623,56 @@ fn golden_spaces_differ_only_in_color() {
     assert!(color_mismatched > 1000);
 }
 
+#[test]
+fn stage4_custom_icc_matches_reference() {
+    let gpu = gpu_or_skip!();
+    let icc = crate::input_transform::icc_srgb_for_test();
+    let profile = DisplayProfile::from_icc(&icc).unwrap();
+    let target = DisplayTarget::Icc(Box::new(profile));
+    let input = golden_input();
+
+    let probe = run_probe_target(gpu, &target, &input, "probe_encoded");
+    let mut max_err = 0.0f64;
+    for (i, (gpu_v, rgb)) in probe.iter().zip(&input.values).enumerate() {
+        let (x, y) = input.xy(i);
+        let trace = reference::trace_pixel_target(&target, *rgb, x, y);
+        for k in 0..3 {
+            max_err = max_err.max((f64::from(gpu_v[k]) - trace.encoded[k]).abs());
+        }
+    }
+    eprintln!(
+        "自定义显示器 ICC 第 2 级（{}）：最大误差 {max_err:.3e}",
+        gpu.info.name
+    );
+    assert!(max_err < 1e-4, "自定义显示器 ICC 编码误差过大：{max_err:e}");
+
+    let output = run_encoder_target(gpu, &target, &input, ChannelOrder::Rgba);
+    let mut mismatched = 0usize;
+    for (i, (pixel, rgb)) in output.iter().zip(&input.values).enumerate() {
+        let (x, y) = input.xy(i);
+        assert_eq!(pixel[3], 255);
+        let trace = reference::trace_pixel_target(&target, *rgb, x, y);
+        for k in 0..3 {
+            assert!(
+                pixel[k].abs_diff(trace.code[k]) <= 1,
+                "自定义显示器 ICC 像素 ({x},{y}) 通道 {k}：GPU {} vs 参考 {}",
+                pixel[k],
+                trace.code[k]
+            );
+            mismatched += usize::from(pixel[k] != trace.code[k]);
+        }
+    }
+    let fraction = mismatched as f64 / (output.len() * 3) as f64;
+    eprintln!(
+        "自定义显示器 ICC 第 4 级（{}）：不一致 {mismatched}/{}（{:.4}%）",
+        gpu.info.name,
+        output.len() * 3,
+        fraction * 100.0
+    );
+    assert!(fraction <= MAX_CODE_MISMATCH_FRACTION);
+}
+
 /// 重新生成金样图。平时不跑；要跑用 `cargo update-golden`。
-/// sRGB 的输出 v3 没有变，重写出来和原来的文件逐字节相同。
 #[test]
 #[ignore = "只在有意改变输出时运行：cargo update-golden"]
 fn update_golden() {

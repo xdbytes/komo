@@ -45,6 +45,82 @@ fn output_bound(trace: &PixelTrace, matrix: &Mat3, channel: usize) -> f64 {
 // 测试输入
 // ---------------------------------------------------------------------------
 
+/// 一幅 8 位原图（v4，IN-03）。
+struct CodeImage8 {
+    size: Size,
+    codes: Vec<[u8; 3]>,
+}
+
+impl CodeImage8 {
+    fn new(size: Size, codes: Vec<[u8; 3]>) -> Self {
+        assert_eq!(codes.len() as u64, size.pixels());
+        Self { size, codes }
+    }
+
+    /// 上传成 rgba8uint 纹理，A 填 255（规格第 2 节：A 不读）。
+    fn upload(&self, gpu: &TestGpu) -> wgpu::Texture {
+        let bytes: Vec<u8> = self
+            .codes
+            .iter()
+            .flat_map(|[r, g, b]| [*r, *g, *b, u8::MAX])
+            .collect();
+        gpu.upload_texture(
+            super::INPUT_FORMAT_8,
+            self.size.width,
+            self.size.height,
+            &bytes,
+        )
+    }
+}
+
+/// 全部 256 个 8 位码值，16 × 16，三个通道用不同的排列。
+fn all_codes_8() -> CodeImage8 {
+    let codes = (0..=u8::MAX)
+        .map(|q| [q, q.wrapping_mul(53), q.wrapping_mul(197)])
+        .collect();
+    CodeImage8::new(Size::new(16, 16), codes)
+}
+
+/// 伪随机 8 位码值。
+fn random_codes_8(size: Size, salt: u32) -> CodeImage8 {
+    let codes = (0..size.pixels() as u32)
+        .map(|i| {
+            let h = lowbias32(i ^ salt);
+            [h as u8, (h >> 8) as u8, (h >> 16) as u8]
+        })
+        .collect();
+    CodeImage8::new(size, codes)
+}
+
+/// 8 位金样图的固定输入，256 × 128（与 16 位金样图同构，码值 0..=255）。
+fn golden_codes_8() -> CodeImage8 {
+    let size = Size::new(256, 128);
+    let patches: [[u8; 3]; 8] = [
+        [0, 0, 0],
+        [255; 3],
+        [128; 3],
+        [255, 0, 0],
+        [0, 255, 0],
+        [0, 0, 255],
+        [255, 255, 0],
+        [47, 117, 195],
+    ];
+    let mut codes = Vec::with_capacity(size.pixels() as usize);
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let s = x as u8;
+            codes.push(match y / 24 {
+                0 => [s, s, s],
+                1 => [s, 0, 0],
+                2 => [0, s, 0],
+                3 => [0, 0, s],
+                _ => patches[(x / 32) as usize],
+            });
+        }
+    }
+    CodeImage8::new(size, codes)
+}
+
 /// 一幅 16 位原图。
 pub(crate) struct CodeImage {
     pub(crate) size: Size,
@@ -230,6 +306,10 @@ fn run_probe(
             label: Some("input-transform-probe"),
             source: wgpu::ShaderSource::Wgsl(shader.into()),
         });
+    let is_8bit = match source.format() {
+        super::INPUT_FORMAT_8 => 1.0,
+        _ => 0.0,
+    };
     let pipeline = gpu
         .device
         .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -237,7 +317,10 @@ fn run_probe(
             layout: None,
             module: &module,
             entry_point: Some(entry_point),
-            compilation_options: Default::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("IS_8BIT", is_8bit)],
+                ..Default::default()
+            },
             cache: None,
         });
     let (width, height) = match output {
@@ -735,6 +818,112 @@ fn golden_gpu() {
     }
 }
 
+/// 用正式的 [`InputTransform`] 跑整个环节（8 位输入，v4），读回 `size` 那么大的输出。
+fn run_transform_8(
+    gpu: &TestGpu,
+    color_space: &SourceColorSpace,
+    image: &CodeImage8,
+    size: Size,
+) -> Vec<[f32; 4]> {
+    let transform = InputTransform::new(&gpu.device, color_space);
+    let source = image.upload(gpu);
+    let output = InputTransform::create_output(&gpu.device, size);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    transform.transform(&gpu.device, &mut encoder, &source, &output);
+    gpu.submit_and_wait(encoder);
+    gpu.read_rgba32f(&output)
+}
+
+/// 第 1 级（8 位，v4）：GPU 查表的结果逐位等于参考值四舍五入成的 f32。
+#[test]
+fn stage1_linear_8bit_is_bit_exact() {
+    let gpu = gpu_or_skip!();
+    let image = all_codes_8();
+    let source = image.upload(gpu);
+    for (label, curves) in curve_sets() {
+        let color_space = with_srgb_primaries(curves);
+        let transform = InputTransform::new(&gpu.device, &color_space);
+        let probe = run_probe(gpu, &transform, &source, None, "probe_linear");
+        let mut mismatches = Vec::new();
+        for (pixel, codes) in probe.iter().zip(&image.codes) {
+            for k in 0..3 {
+                let expected = reference::linearize_8(&color_space.curves()[k], codes[k]) as f32;
+                if pixel[k].to_bits() != expected.to_bits() {
+                    mismatches.push((k, codes[k], pixel[k], expected));
+                }
+            }
+        }
+        eprintln!(
+            "第 1 级 8 位线性值（{label}，{}）：{} 个采样里不一致 {} 个，要求 0",
+            gpu.info.name,
+            probe.len() * 3,
+            mismatches.len()
+        );
+        assert!(
+            mismatches.is_empty(),
+            "{label}：8 位线性化与参考不一致：{:?}",
+            &mismatches[..mismatches.len().min(8)]
+        );
+    }
+}
+
+/// 第 3 级（8 位，v4）：正式环节输出与 f64 参考对比。
+#[test]
+fn stage3_output_8bit() {
+    let gpu = gpu_or_skip!();
+    let image = random_codes_8(Size::new(503, 397), 0x8b17_c0de);
+    for (label, color_space) in [
+        ("sRGB 8-bit", SourceColorSpace::srgb()),
+        ("ProPhoto 8-bit", prophoto()),
+    ] {
+        for size in [Size::new(503, 397), Size::new(211, 157), Size::new(64, 48)] {
+            let output = run_transform_8(gpu, &color_space, &image, size);
+            let traces = reference::transform_image_8(&color_space, &image.codes, image.size, size);
+            let matrix = color_space.to_working_space_matrix();
+            let mut worst = (0.0f64, 0.0f64);
+            let mut failures = Vec::new();
+            for (index, (pixel, trace)) in output.iter().zip(&traces).enumerate() {
+                if pixel[3] != 1.0 {
+                    failures.push(format!("像素 {index} 的 A = {}", pixel[3]));
+                }
+                for k in 0..3 {
+                    let expected = trace.output[k];
+                    let error = (f64::from(pixel[k]) - expected).abs();
+                    let bound = output_bound(trace, &matrix, k);
+                    let ratio = if bound > 0.0 { error / bound } else { error };
+                    if ratio > worst.0 {
+                        worst = (ratio, error);
+                    }
+                    if error > bound {
+                        failures.push(format!(
+                            "像素 {index} 通道 {k}：GPU {}，参考 {expected}，误差 {error:e}，阈值 {bound:e}",
+                            pixel[k]
+                        ));
+                    }
+                }
+            }
+            eprintln!(
+                "第 3 级 输出（{label}，{}×{} → {}×{}，{}）：最多用掉阈值的 {:.1}%（误差 {:.2e}）",
+                image.size.width,
+                image.size.height,
+                size.width,
+                size.height,
+                gpu.info.name,
+                worst.0 * 100.0,
+                worst.1,
+            );
+            assert!(
+                failures.is_empty(),
+                "{} 处不符合要求：\n{}",
+                failures.len(),
+                failures[..failures.len().min(8)].join("\n")
+            );
+        }
+    }
+}
+
 /// 重新生成金样图。平时不跑；要跑用 `cargo update-golden`。
 #[test]
 #[ignore = "只在有意改变输出时运行：cargo update-golden"]
@@ -746,5 +935,50 @@ fn update_golden() {
             &name,
             &to_image(size, traces.iter().map(|t| t.output.map(|v| v as f32))),
         );
+    }
+    let image8 = golden_codes_8();
+    let srgb = SourceColorSpace::srgb();
+    for size in GOLDEN_SIZES {
+        let name = format!("input_transform_srgb_8bit_{}x{}", size.width, size.height);
+        let traces = reference::transform_image_8(&srgb, &image8.codes, image8.size, size);
+        golden::update_f32(
+            &name,
+            &to_image(size, traces.iter().map(|t| t.output.map(|v| v as f32))),
+        );
+    }
+}
+
+fn golden_check_8(name: &str, label: &str, size: Size, actual: &RgbF32Image) {
+    let image = golden_codes_8();
+    let srgb = SourceColorSpace::srgb();
+    let traces = reference::transform_image_8(&srgb, &image.codes, image.size, size);
+    let matrix = srgb.to_working_space_matrix();
+    golden::assert_matches_f32(name, label, actual, |index, channel, stored| {
+        output_bound(&traces[index], &matrix, channel) + TWO_U / 2.0 * f64::from(stored).abs()
+    });
+}
+
+#[test]
+fn golden_cpu_reference_8bit() {
+    let image = golden_codes_8();
+    let srgb = SourceColorSpace::srgb();
+    for size in GOLDEN_SIZES {
+        let name = format!("input_transform_srgb_8bit_{}x{}", size.width, size.height);
+        let traces = reference::transform_image_8(&srgb, &image.codes, image.size, size);
+        let actual = to_image(size, traces.iter().map(|t| t.output.map(|v| v as f32)));
+        golden_check_8(&name, "CPU 参考 8 位", size, &actual);
+    }
+}
+
+#[test]
+fn golden_gpu_8bit() {
+    let gpu = gpu_or_skip!();
+    let image = golden_codes_8();
+    let srgb = SourceColorSpace::srgb();
+    for size in GOLDEN_SIZES {
+        let name = format!("input_transform_srgb_8bit_{}x{}", size.width, size.height);
+        let output = run_transform_8(gpu, &srgb, &image, size);
+        let actual = to_image(size, output.iter().map(|p| [p[0], p[1], p[2]]));
+        golden_check_8(&name, "GPU 8 位", size, &actual);
     }
 }

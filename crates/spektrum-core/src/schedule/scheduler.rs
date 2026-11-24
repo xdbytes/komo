@@ -171,11 +171,11 @@ impl Scheduler {
         texture: wgpu::Texture,
         color_space: &SourceColorSpace,
     ) {
-        assert_eq!(
-            texture.format(),
-            input_transform::INPUT_FORMAT,
-            "原图要用 {:?}",
-            input_transform::INPUT_FORMAT
+        assert!(
+            input_transform::INPUT_FORMATS.contains(&texture.format()),
+            "原图要用 {:?}，实际是 {:?}",
+            input_transform::INPUT_FORMATS,
+            texture.format()
         );
         assert!(
             texture

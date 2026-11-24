@@ -6280,6 +6280,7 @@ dependencies = [
  "image",
  "libc",
  "log",
+ "png 0.18.1",
  "pollster",
  "rust-i18n",
  "spektrum-core",

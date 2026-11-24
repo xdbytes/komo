@@ -1,8 +1,10 @@
-// 输入转换：16 位码值 → 查表线性化 → 面积平均 → 乘矩阵转到工作空间（线性 Rec.2020，D65）。
+// 输入转换：16 位或 8 位码值 → 查表线性化 → 面积平均 → 乘矩阵转到工作空间（线性 Rec.2020，D65）。
 //
-// 规格：docs/specs/input-transform.md；f64 参考实现：reference.rs。
+// 规格：docs/specs/input-transform.md（v4）；f64 参考实现：reference.rs。
 // 每个函数对应规格里的一节，名字和参考实现一样。改这里要同步改规格和参考实现，
 // 逐级对比测试会抓出不一致；有意改变输出时要重新生成金样图（cargo update-golden）。
+
+override IS_8BIT: bool = false;
 
 struct Params {
     // 规格 3.3 的矩阵 M，按行存，每行第 4 个分量不用。
@@ -13,18 +15,28 @@ struct Params {
 
 @group(0) @binding(0) var source_image: texture_2d<u32>;
 @group(0) @binding(1) var output_image: texture_storage_2d<rgba32float, write>;
-// 规格 3.1 的表：R、G、B 各 65536 项，下标就是码值。由参考实现的 f64 值四舍五入成 f32。
+// 规格 3.1 的表：前 3 × 65536 项为 16 位输入表，后 3 × 256 项为 8 位输入表（v4）。
+// 均由参考实现的 f64 值四舍五入成 f32。
 @group(0) @binding(2) var<storage, read> linear_table: array<f32>;
 @group(0) @binding(3) var<uniform> params: Params;
 
-const TABLE_SIZE: u32 = 65536u;
+const TABLE_SIZE_16: u32 = 65536u;
+const TABLE_SIZE_8: u32 = 256u;
+const TABLE_OFFSET_8: u32 = 3u * TABLE_SIZE_16;
 
-// 规格 3.1：查表线性化。
+// 规格 3.1：查表线性化（16 位走前段，8 位走后段 256 项表）。
 fn linearize(code: vec3<u32>) -> vec3<f32> {
+    if (IS_8BIT) {
+        return vec3<f32>(
+            linear_table[TABLE_OFFSET_8 + code.r],
+            linear_table[TABLE_OFFSET_8 + TABLE_SIZE_8 + code.g],
+            linear_table[TABLE_OFFSET_8 + 2u * TABLE_SIZE_8 + code.b],
+        );
+    }
     return vec3<f32>(
         linear_table[code.r],
-        linear_table[TABLE_SIZE + code.g],
-        linear_table[2u * TABLE_SIZE + code.b],
+        linear_table[TABLE_SIZE_16 + code.g],
+        linear_table[2u * TABLE_SIZE_16 + code.b],
     );
 }
 

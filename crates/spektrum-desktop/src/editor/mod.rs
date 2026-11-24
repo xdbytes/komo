@@ -535,6 +535,10 @@ impl Editor {
         let title = self.document.as_ref().map(|document| {
             let size = document.size();
             let mut details = format!("{} × {}", size.width, size.height);
+            if document.is_8bit() {
+                details.push_str(" · ");
+                details.push_str(&t!("editor.eight_bit_notice"));
+            }
             match document.color_source() {
                 ColorSource::AssumedSrgb => {
                     details.push_str(" · ");

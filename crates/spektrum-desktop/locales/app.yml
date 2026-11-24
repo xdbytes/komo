@@ -48,11 +48,14 @@ editor:
     zh-CN: 没有打开照片
     en: No photo open
   empty_hint:
-    zh-CN: 现在可以打开 DNG 和 16 位 TIFF。
-    en: You can open DNG and 16-bit TIFF files.
+    zh-CN: 支持打开 RAW（DNG、CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF）、TIFF、JPEG 和 PNG。
+    en: Supports RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG, and PNG files.
   opening:
     zh-CN: 正在打开“%{name}”…
     en: Opening “%{name}”…
+  eight_bit_notice:
+    zh-CN: 8 位图片（已含相机色调，模拟画质不如 RAW）
+    en: 8-bit image (camera tone baked in; RAW recommended)
   assumed_srgb:
     zh-CN: 没有嵌入色彩配置，按 sRGB 处理
     en: No embedded color profile, treated as sRGB
@@ -166,8 +169,8 @@ photo_error:
     zh-CN: 嵌入的色彩配置用不了：%{detail}。
     en: "The embedded color profile can’t be used: %{detail}."
   bit_depth:
-    zh-CN: 这是 %{bits} 位 TIFF，现在只能打开 16 位 TIFF。
-    en: This is a %{bits}-bit TIFF. Only 16-bit TIFF files can be opened for now.
+    zh-CN: 这是 %{bits} 位图片，目前只支持 16 位或 8 位无符号整数图片。
+    en: This is a %{bits}-bit image. Only 16-bit or 8-bit unsigned integer images are supported.
   signed_integer:
     zh-CN: 这张 TIFF 的像素是有符号整数，现在只能打开 16 位无符号整数的 TIFF。
     en: This TIFF stores signed integers. Only 16-bit unsigned integer TIFF files can be opened for now.
@@ -234,6 +237,12 @@ photo_error:
   dng_interleaved:
     zh-CN: 这张 DNG 的原始数据是分块或交错存放的，现在还不支持。
     en: This DNG stores its raw data in sub-tile blocks or interleaved fields, which isn’t supported yet.
+  raw_camera_format:
+    zh-CN: 暂不支持 %{format} 格式的 RAW，请先用 Adobe DNG Converter 转为线性 DNG。
+    en: "%{format} RAW files aren’t supported yet. Please convert to linear DNG with Adobe DNG Converter."
+  raw_camera_subformat:
+    zh-CN: 暂不支持此 RAW 子格式（%{camera}：%{detail}），请先用 Adobe DNG Converter 转为线性 DNG。
+    en: "This RAW subformat isn’t supported yet (%{camera}: %{detail}). Please convert to linear DNG with Adobe DNG Converter."
   camera_color:
     zh-CN: DNG 的相机色彩数据用不了：%{detail}。
     en: "The DNG’s camera color data can’t be used: %{detail}."

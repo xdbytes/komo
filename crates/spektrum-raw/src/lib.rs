@@ -19,12 +19,14 @@
 //! 浮点 DNG、四色 CFA、单色 DNG 打不开，说明原因。
 
 mod demosaic;
+pub mod exif;
 mod linearize;
 mod ljpeg;
 pub mod opcode;
 mod output;
 mod planes;
 mod tags;
+mod vendor;
 
 #[cfg(test)]
 mod fixtures;
@@ -43,29 +45,45 @@ use rawler::rawimage::RawImageData;
 use rawler::rawsource::RawSource;
 use spektrum_core::input_transform::CameraColor;
 
+pub use exif::{RawExif, RawExifGps};
 use opcode::{Skipped, Stage};
 use planes::Planes;
 use tags::{Layout, Mosaic};
 
-/// 解码好的 DNG：交给引擎的像素和相机色彩标签。
+/// 解码好的 RAW（DNG 或 6 品牌主流拜耳 RAW）：交给引擎的像素、相机色彩标签和原图 EXIF。
 pub struct RawPhoto {
     pub width: u32,
     pub height: u32,
     /// R、G、B、A 交错的 16 位码值（本机字节序），每像素 8 字节，行优先，没有行间填充。
     /// 相机原生的线性 RGB，没有白平衡；0 是黑电平，65535 是白电平。A 是 65535，引擎不读。
     pub pixels: Vec<u8>,
-    /// DNG 的相机色彩标签，原样。
+    /// DNG / RAW 的相机色彩标签，原样。
     pub camera: CameraColor,
-    /// 跳过没执行的可选操作。
+    /// 跳过没执行的可选操作（仅 DNG）。
     pub skipped: Vec<Skipped>,
     /// 相机的厂商和型号，日志用。
     pub camera_name: String,
+    /// 从原文件提取的 EXIF 元数据（供导出透传，OUT-01）。
+    pub exif: RawExif,
 }
 
 /// 文件是不是 DNG：TIFF 文件头、IFD 0 里有 DNGVersion 标签。只读文件头和 IFD 0，不读整个文件。
 pub fn is_dng_file(path: &Path) -> io::Result<bool> {
     let mut file = File::open(path)?;
     Ok(sniff_dng(&mut file).unwrap_or(false))
+}
+
+/// 文件是不是应交给 `spektrum-raw` 处理的 RAW（DNG、6 品牌主流 RAW 或需给出清晰提示的已知 RAW 扩展名）。
+pub fn is_raw_file(path: &Path) -> io::Result<bool> {
+    if is_dng_file(path)? {
+        return Ok(true);
+    }
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return Ok(false);
+    };
+    let lower = ext.to_ascii_lowercase();
+    Ok(vendor::SUPPORTED_VENDOR_EXTS.contains(&lower.as_str())
+        || vendor::UNSUPPORTED_RAW_EXTS.contains(&lower.as_str()))
 }
 
 fn sniff_dng<R: Read + Seek>(reader: &mut R) -> io::Result<bool> {
@@ -104,14 +122,24 @@ fn sniff_dng<R: Read + Seek>(reader: &mut R) -> io::Result<bool> {
         .any(|entry| u16_of([entry[0], entry[1]]) == tags::DNG_VERSION))
 }
 
-/// 打开一个 DNG 文件。`max_dimension` 是 GPU 纹理宽高的上限，输出超过就打不开（在解压之前查）。
+/// 打开一个 RAW 文件（DNG 或 6 品牌主流拜耳 RAW：CR2/CR3、NEF/NRW、ARW、RW2、ORF/ORI、PEF）。
+/// `max_dimension` 是 GPU 纹理宽高的上限，输出超过就打不开。
 pub fn decode_file(path: &Path, max_dimension: u32) -> Result<RawPhoto, RawError> {
+    let dng = is_dng_file(path).map_err(RawError::Io)?;
     let source = RawSource::new(path).map_err(RawError::Io)?;
-    decode(&source, max_dimension)
+    if dng {
+        decode_dng(&source, max_dimension)
+    } else {
+        vendor::decode_vendor_raw(path, &source, max_dimension)
+    }
 }
 
-/// 解码内存里的 DNG（[`decode_file`] 的主体，测试也用）。
+/// 解码内存里的 DNG（[`decode_file`] 的 DNG 主体，测试也用）。
 pub fn decode(source: &RawSource, max_dimension: u32) -> Result<RawPhoto, RawError> {
+    decode_dng(source, max_dimension)
+}
+
+pub(crate) fn decode_dng(source: &RawSource, max_dimension: u32) -> Result<RawPhoto, RawError> {
     let tiff = GenericTiffReader::new(&mut source.reader(), 0, 0, None, &[])
         .map_err(|error| RawError::Malformed(error.to_string()))?;
     let root = tiff.root_ifd();
@@ -175,6 +203,7 @@ pub fn decode(source: &RawSource, max_dimension: u32) -> Result<RawPhoto, RawErr
         camera,
         skipped,
         camera_name: tags::camera_name(root),
+        exif: exif::from_dng_ifd(root),
     })
 }
 
@@ -331,6 +360,10 @@ pub enum Unsupported {
     RequiredOpcode { list: u8, id: u32 },
     /// 分块或交错存放（SubTileBlockSize、RowInterleaveFactor、ColumnInterleaveFactor）。
     Interleaved,
+    /// 不在 1.0 支持范围的相机 RAW 格式（如富士 RAF/X-Trans），建议转线性 DNG。
+    CameraFormat(String),
+    /// 6 品牌中尚未支持的特定机型或压缩子格式（如尼康 HE/HE*），建议转线性 DNG。
+    CameraSubformat { camera: String, detail: String },
 }
 
 impl fmt::Display for RawError {
@@ -362,6 +395,14 @@ impl fmt::Display for Unsupported {
                 write!(f, "OpcodeList{list} 里有必需的操作 {id}，本程序还做不了")
             }
             Self::Interleaved => write!(f, "分块或交错存放的原始图还不支持"),
+            Self::CameraFormat(format) => write!(
+                f,
+                "暂不支持 {format} 格式的 RAW，请先用 Adobe DNG Converter 转换为线性 DNG"
+            ),
+            Self::CameraSubformat { camera, detail } => write!(
+                f,
+                "暂不支持此 RAW 子格式（{camera}：{detail}），请先用 Adobe DNG Converter 转换为线性 DNG"
+            ),
         }
     }
 }

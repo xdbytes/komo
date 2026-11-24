@@ -10,8 +10,8 @@ use spektrum_core::pipeline::Size;
 
 use super::decode::decode_from;
 use super::{
-    BYTES_PER_PIXEL, ColorModel, ColorSource, ImportError, Photo, SampleKind, Unsupported,
-    upload_in_chunks,
+    BYTES_PER_PIXEL, ColorModel, ColorSource, ExifData, ImportError, Photo, PixelFormat,
+    SampleKind, Unsupported, upload_in_chunks,
 };
 
 /// 测试里不限纹理尺寸。
@@ -386,12 +386,16 @@ fn rejects_other_pixel_formats() {
         other => panic!("应该打不开，结果是 {:?}", other.map(|d| d.size)),
     };
 
-    let mut bytes = Cursor::new(Vec::new());
-    TiffEncoder::new(&mut bytes)
+    // 8 位无符号整数 RGB TIFF 现在已支持（IN-03），验证能正常解码为 Rgba8。
+    let mut bytes8 = Cursor::new(Vec::new());
+    TiffEncoder::new(&mut bytes8)
         .unwrap()
-        .write_image::<colortype::RGB8>(2, 2, &[0u8; 12])
+        .write_image::<colortype::RGB8>(2, 2, &[10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120])
         .unwrap();
-    assert_eq!(unsupported(bytes.into_inner()), Unsupported::BitDepth(8));
+    let decoded8 = decode(bytes8.into_inner()).unwrap();
+    assert_eq!(decoded8.size, Size::new(2, 2));
+    assert_eq!(decoded8.pixel_format, PixelFormat::Rgba8);
+    assert_eq!(&decoded8.pixels[..4], &[10, 20, 30, 255]);
 
     let mut bytes = Cursor::new(Vec::new());
     TiffEncoder::new(&mut bytes)
@@ -511,8 +515,11 @@ fn upload_in_chunks_round_trips() {
         ))
         .unwrap()
         .pixels,
+        pixel_format: PixelFormat::Rgba16,
+        is_8bit: false,
         color_space: SourceColorSpace::srgb(),
         color_source: ColorSource::AssumedSrgb,
+        exif: ExifData::default(),
     };
     let row_bytes = width as usize * BYTES_PER_PIXEL;
     let texture = upload_in_chunks(device, queue, &photo, 3 * row_bytes);
@@ -556,4 +563,183 @@ fn upload_in_chunks_round_trips() {
             "第 {row} 行"
         );
     }
+}
+
+/// 8 位照片分段上传使用 `Rgba8Uint`，读回逐字节一致。
+#[test]
+fn upload_in_chunks_8bit_round_trips() {
+    let Some((device, queue)) = test_gpu() else {
+        return;
+    };
+    let (width, height) = (37u32, 11u32);
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    for i in 0..(width * height) {
+        pixels.push((i % 256) as u8);
+        pixels.push(((i * 3) % 256) as u8);
+        pixels.push(((i * 7) % 256) as u8);
+        pixels.push(255);
+    }
+    let photo = Photo {
+        path: "upload-8bit.jpg".into(),
+        size: Size::new(width, height),
+        pixels,
+        pixel_format: PixelFormat::Rgba8,
+        is_8bit: true,
+        color_space: SourceColorSpace::srgb(),
+        color_source: ColorSource::AssumedSrgb,
+        exif: ExifData::default(),
+    };
+    let row_bytes = width as usize * PixelFormat::Rgba8.bytes_per_pixel();
+    let texture = upload_in_chunks(device, queue, &photo, 3 * row_bytes);
+    assert_eq!(
+        texture.format(),
+        spektrum_core::input_transform::INPUT_FORMAT_8
+    );
+
+    let padded = (row_bytes as u32).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("upload-8bit-readback"),
+        size: u64::from(padded * height),
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: Some(height),
+            },
+        },
+        texture.size(),
+    );
+    queue.submit([encoder.finish()]);
+    let (sender, receiver) = mpsc::channel();
+    buffer.map_async(wgpu::MapMode::Read, .., move |result| {
+        sender.send(result).unwrap();
+    });
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    receiver.recv().unwrap().unwrap();
+    let mapped = buffer.get_mapped_range(..).unwrap();
+    for (row, padded_row) in mapped.chunks(padded as usize).enumerate() {
+        assert_eq!(
+            &padded_row[..row_bytes],
+            &photo.pixels[row * row_bytes..(row + 1) * row_bytes],
+            "第 {row} 行"
+        );
+    }
+}
+
+#[test]
+fn decodes_jpeg_with_icc_exif_and_orientation() {
+    use image::codecs::jpeg::JpegEncoder;
+    use image::{ExtendedColorType, ImageEncoder};
+    use spektrum_core::export_encode::ExportSpace;
+
+    let icc = spektrum_core::export_encode::icc_profile(ExportSpace::DisplayP3);
+    // 构造一个 Orientation = 6 且带 Make="Sony" 的 EXIF TIFF 块。
+    let mut exif_bytes = Cursor::new(Vec::new());
+    {
+        let mut tiff = TiffEncoder::new(&mut exif_bytes).unwrap();
+        let mut dir = tiff.image_directory().unwrap();
+        dir.write_tag(Tag::Make, "Sony").unwrap();
+        dir.write_tag(Tag::Orientation, 6u16).unwrap();
+        dir.finish().unwrap();
+    }
+
+    let mut jpg = Vec::new();
+    {
+        let mut enc = JpegEncoder::new_with_quality(&mut jpg, 95);
+        enc.set_icc_profile(icc.clone()).unwrap();
+        enc.set_exif_metadata(exif_bytes.into_inner()).unwrap();
+        let rgb = vec![120u8; 6 * 4 * 3];
+        enc.write_image(&rgb, 6, 4, ExtendedColorType::Rgb8)
+            .unwrap();
+    }
+
+    let path = std::env::temp_dir().join(format!("spektrum-test-{}-rot.jpg", std::process::id()));
+    std::fs::write(&path, &jpg).unwrap();
+    let photo = Photo::open(&path, NO_LIMIT).unwrap();
+    let _ = std::fs::remove_file(&path);
+
+    // Orientation = 6 顺时针旋转 90°，6×4 变为 4×6。
+    assert_eq!(photo.size, Size::new(4, 6));
+    assert_eq!(photo.pixel_format, PixelFormat::Rgba8);
+    assert!(photo.is_8bit);
+    assert_eq!(photo.color_source, ColorSource::Embedded);
+    assert_eq!(photo.color_space, SourceColorSpace::from_icc(&icc).unwrap());
+    assert_eq!(photo.exif.make.as_deref(), Some("Sony"));
+}
+
+#[test]
+fn decodes_png_8bit_and_16bit_with_iccp_and_exif() {
+    use image::codecs::png::PngEncoder;
+    use image::{ExtendedColorType, ImageEncoder};
+    use spektrum_core::export_encode::ExportSpace;
+
+    // 1. 8 位 RGBA PNG，带压缩 iCCP（Display P3）和 eXIf 块。
+    let icc = spektrum_core::export_encode::icc_profile(ExportSpace::DisplayP3);
+    let exif_block = super::exif::build_exif_tiff_block(
+        &ExifData {
+            make: Some("Fujifilm".into()),
+            iso_speed_ratings: Some(800),
+            ..ExifData::default()
+        },
+        "Test",
+        "Desc",
+    );
+    let mut png8 = Vec::new();
+    {
+        let mut enc = PngEncoder::new(&mut png8);
+        enc.set_icc_profile(icc.clone()).unwrap();
+        enc.set_exif_metadata(exif_block).unwrap();
+        let rgba: Vec<u8> = (0..6u8)
+            .flat_map(|i| [i * 10, i * 20, i * 30, 128])
+            .collect();
+        enc.write_image(&rgba, 3, 2, ExtendedColorType::Rgba8)
+            .unwrap();
+    }
+    let path8 = std::env::temp_dir().join(format!("spektrum-test-{}-8.png", std::process::id()));
+    std::fs::write(&path8, &png8).unwrap();
+    let photo8 = Photo::open(&path8, NO_LIMIT).unwrap();
+    let _ = std::fs::remove_file(&path8);
+
+    assert_eq!(photo8.size, Size::new(3, 2));
+    assert_eq!(photo8.pixel_format, PixelFormat::Rgba8);
+    assert!(photo8.is_8bit);
+    assert_eq!(photo8.color_source, ColorSource::Embedded);
+    assert_eq!(
+        photo8.color_space,
+        SourceColorSpace::from_icc(&icc).unwrap()
+    );
+    assert_eq!(photo8.exif.make.as_deref(), Some("Fujifilm"));
+    assert_eq!(photo8.exif.iso_speed_ratings, Some(800));
+    assert_eq!(&photo8.pixels[4..8], &[10, 20, 30, 255]);
+
+    // 2. 16 位 RGB PNG，无 ICC（回退 sRGB，保持 16 位精度）。
+    let samples16: [u16; 12] = [
+        0, 1000, 65535, 12345, 23456, 34567, 1, 2, 3, 50000, 40000, 30000,
+    ];
+    let mut png16 = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png16, 2, 2);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Sixteen);
+        let mut writer = enc.write_header().unwrap();
+        let be: Vec<u8> = samples16.iter().flat_map(|v| v.to_be_bytes()).collect();
+        writer.write_image_data(&be).unwrap();
+    }
+    let path16 = std::env::temp_dir().join(format!("spektrum-test-{}-16.png", std::process::id()));
+    std::fs::write(&path16, &png16).unwrap();
+    let photo16 = Photo::open(&path16, NO_LIMIT).unwrap();
+    let _ = std::fs::remove_file(&path16);
+
+    assert_eq!(photo16.size, Size::new(2, 2));
+    assert_eq!(photo16.pixel_format, PixelFormat::Rgba16);
+    assert!(!photo16.is_8bit);
+    assert_eq!(photo16.color_source, ColorSource::AssumedSrgb);
+    assert_same_rgb(&photo16.pixels, &samples16, 3);
 }

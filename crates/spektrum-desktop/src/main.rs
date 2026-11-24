@@ -7,6 +7,8 @@ mod app;
 #[cfg(feature = "bench")]
 mod bench;
 mod editor;
+#[allow(dead_code)]
+mod export;
 mod films;
 mod locale;
 mod logger;

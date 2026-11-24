@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use wgpu::util::DeviceExt;
 
-use super::reference::{self, DisplaySpace};
+use super::reference::{DisplaySpace, DisplayTarget, INV_TRC_LUT_LEN};
 use crate::pipeline::{Gpu, RenderParams, Stage};
 
 /// 输出纹理的格式。通道顺序由 [`ChannelOrder`] 决定，A 恒为 255。
@@ -35,14 +35,21 @@ pub enum ChannelOrder {
 pub struct DisplayEncoder {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
-    /// 规格 3.0 的矩阵 M_d，3 个 vec4（每行第 4 个分量不用）。
+    /// 规格 3.0 矩阵 M_d + 3.0.1 亮度权重 + 图块偏移与编码模式。
     pub(crate) params: wgpu::Buffer,
-    space: DisplaySpace,
+    /// 规格 3.2（v5）自定义显示器 ICC 反 TRC 查找表（3 × 4096 f32）。
+    pub(crate) inv_trc: wgpu::Buffer,
+    target: DisplayTarget,
 }
 
 impl DisplayEncoder {
-    /// 输出到 `space` 这个显示色彩空间（规格第 2 节），按 `order` 的字节顺序写。
+    /// 输出到预设显示色彩空间 `space`（规格第 2 节），按 `order` 的字节顺序写。
     pub fn new(device: &wgpu::Device, space: DisplaySpace, order: ChannelOrder) -> Self {
+        Self::from_target(device, &DisplayTarget::Preset(space), order)
+    }
+
+    /// 输出到 `target`（预设显示空间或自定义显示器 Matrix-TRC ICC，v5），按 `order` 的字节顺序写。
+    pub fn from_target(device: &wgpu::Device, target: &DisplayTarget, order: ChannelOrder) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("display-encode"),
             source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SHADER_SOURCE)),
@@ -81,6 +88,16 @@ impl DisplayEncoder {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -105,20 +122,44 @@ impl DisplayEncoder {
         });
         let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("display-encode-params"),
-            contents: &params_bytes(space, [0, 0]),
+            contents: &params_bytes(target, [0, 0]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let inv_trc = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("display-encode-inv-trc"),
+            contents: &inv_trc_bytes(target),
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
         Self {
             pipeline,
             layout,
             params,
-            space,
+            inv_trc,
+            target: target.clone(),
         }
     }
 
-    /// 创建时选的显示色彩空间。
-    pub fn space(&self) -> DisplaySpace {
-        self.space
+    /// 切换显示目标（如窗口移至另一台显示器，v5）。和当前相同时什么也不做。
+    pub fn set_target(&mut self, queue: &wgpu::Queue, target: &DisplayTarget) {
+        if *target == self.target {
+            return;
+        }
+        queue.write_buffer(&self.params, 0, &params_bytes(target, [0, 0]));
+        queue.write_buffer(&self.inv_trc, 0, &inv_trc_bytes(target));
+        self.target = target.clone();
+    }
+
+    /// 创建时选的显示色彩空间（预设空间返回 `Some`，自定义 ICC 返回 `None`）。
+    pub fn space(&self) -> Option<DisplaySpace> {
+        match self.target {
+            DisplayTarget::Preset(space) => Some(space),
+            DisplayTarget::Icc(_) => None,
+        }
+    }
+
+    /// 当前显示目标。
+    pub fn target(&self) -> &DisplayTarget {
+        &self.target
     }
 
     /// 新建一张可以作为 [`DisplayEncoder::encode`] 输出的纹理（也能拷贝出去和采样）。
@@ -187,6 +228,10 @@ impl DisplayEncoder {
                     binding: 2,
                     resource: self.params.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: self.inv_trc.as_entire_binding(),
+                },
             ],
         });
 
@@ -212,24 +257,50 @@ impl DisplayEncoder {
         output: &wgpu::Texture,
         tile_origin: [u32; 2],
     ) {
-        let origin = [tile_origin[0], tile_origin[1], 0u32, 0u32];
+        let mode = match self.target {
+            DisplayTarget::Preset(_) => 0u32,
+            DisplayTarget::Icc(_) => 1u32,
+        };
+        let origin = [tile_origin[0], tile_origin[1], mode, 0u32];
         let bytes: Vec<u8> = origin.iter().flat_map(|u| u.to_le_bytes()).collect();
-        gpu.queue.write_buffer(&self.params, 48, &bytes);
+        gpu.queue.write_buffer(&self.params, 64, &bytes);
         self.encode(gpu.device, encoder, input, output);
     }
 }
 
-/// 规格 3.0：矩阵 M_d 四舍五入成 f32，按行存，每行补一个 0 凑成 vec4，后跟 `tile_origin`。
-fn params_bytes(space: DisplaySpace, tile_origin: [u32; 2]) -> Vec<u8> {
-    let mut bytes: Vec<u8> = reference::display_matrix(space)
+/// 规格 3.0 矩阵 M_d + 3.0.1 亮度权重 + `tile_and_mode`（共 80 字节）。
+fn params_bytes(target: &DisplayTarget, tile_origin: [u32; 2]) -> Vec<u8> {
+    let mut bytes: Vec<u8> = target
+        .matrix()
         .iter()
         .flat_map(|row| [row[0] as f32, row[1] as f32, row[2] as f32, 0.0])
         .flat_map(f32::to_le_bytes)
         .collect();
-    for u in [tile_origin[0], tile_origin[1], 0u32, 0u32] {
+    let luma = target.luma();
+    for v in [luma[0] as f32, luma[1] as f32, luma[2] as f32, 0.0] {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    let mode = match target {
+        DisplayTarget::Preset(_) => 0u32,
+        DisplayTarget::Icc(_) => 1u32,
+    };
+    for u in [tile_origin[0], tile_origin[1], mode, 0u32] {
         bytes.extend_from_slice(&u.to_le_bytes());
     }
     bytes
+}
+
+/// 规格 3.2（v5）：反 TRC 查找表字节（3 × 4096 f32 = 48 KiB）。预设空间填零占位以支持动态切换目标。
+fn inv_trc_bytes(target: &DisplayTarget) -> Vec<u8> {
+    match target {
+        DisplayTarget::Preset(_) => vec![0u8; 3 * INV_TRC_LUT_LEN * 4],
+        DisplayTarget::Icc(profile) => profile
+            .inv_trc()
+            .iter()
+            .flat_map(|ch| ch.iter().map(|&v| v as f32))
+            .flat_map(f32::to_le_bytes)
+            .collect(),
+    }
 }
 
 /// 显示编码作为流水线的最后一个环节。

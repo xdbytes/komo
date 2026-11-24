@@ -3,11 +3,17 @@
 //! 这是规格（`docs/specs/display-encode.md`）的可执行版本，GPU 版本的对错以它为准。
 //! 这里只求清楚、精确，不求快；每个函数对应规格里的一节，名字也一样。
 
+use std::fmt;
 use std::sync::LazyLock;
 
 use crate::input_transform::reference::{
-    D65, Mat3, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
+    self as input_ref, D65, Mat3, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec,
+    rgb_to_xyz, working_space_matrix,
 };
+use crate::input_transform::{Curve, IccError, SourceColorSpace};
+
+/// 规格 3.2（v5）：自定义显示器 ICC 反传递曲线查找表的节点数（按 `u = √c` 等距索引）。
+pub const INV_TRC_LUT_LEN: usize = 4096;
 
 /// 规格 3.2：线性段和幂函数段的分界（线性值）。
 pub const SRGB_THRESHOLD: f64 = 0.003_130_8;
@@ -66,9 +72,19 @@ pub fn display_matrix(space: DisplaySpace) -> Mat3 {
     )
 }
 
+/// 规格 3.0.1（v5）：预设显示空间的归一化亮度权重（RGB→XYZ 矩阵的第二行，之和为 1）。
+pub fn display_luma(space: DisplaySpace) -> [f64; 3] {
+    let row = rgb_to_xyz(space.primaries(), D65)[1];
+    let sum = row[0] + row[1] + row[2];
+    [row[0] / sum, row[1] / sum, row[2] / sum]
+}
+
 static SRGB_MATRIX: LazyLock<Mat3> = LazyLock::new(|| display_matrix(DisplaySpace::Srgb));
 static DISPLAY_P3_MATRIX: LazyLock<Mat3> =
     LazyLock::new(|| display_matrix(DisplaySpace::DisplayP3));
+static SRGB_LUMA: LazyLock<[f64; 3]> = LazyLock::new(|| display_luma(DisplaySpace::Srgb));
+static DISPLAY_P3_LUMA: LazyLock<[f64; 3]> =
+    LazyLock::new(|| display_luma(DisplaySpace::DisplayP3));
 
 /// 规格 3.0：工作空间的线性值 x → 显示原色下的线性值 c = M_d · x。
 pub fn to_display_primaries(space: DisplaySpace, x: [f64; 3]) -> [f64; 3] {
@@ -77,6 +93,200 @@ pub fn to_display_primaries(space: DisplaySpace, x: [f64; 3]) -> [f64; 3] {
         DisplaySpace::DisplayP3 => &*DISPLAY_P3_MATRIX,
     };
     mat_vec(matrix, x)
+}
+
+/// 规格 3.0.1（v5，D-36 第 9 条方案 A）：负分量保亮度域内无损收域。
+///
+/// 域内颜色（三分量均 ≥ 0）逐位原样返回；存在负分量时沿到目标空间同亮度中灰的直线收域。
+pub fn gamut_compress(c: [f64; 3], luma: [f64; 3]) -> [f64; 3] {
+    let c_min = c[0].min(c[1]).min(c[2]);
+    if c_min >= 0.0 {
+        return c;
+    }
+    let y = luma[0] * c[0] + luma[1] * c[1] + luma[2] * c[2];
+    if y.is_nan() || y <= 0.0 {
+        return [0.0; 3];
+    }
+    // 代数恒等：y + (y / (y - c_min)) * (v - y) = (y / (y - c_min)) * (v - c_min)，
+    // 写成后一种形式避免 v == c_min 时大数相减的灾难性抵消（在 f32 下保证精确为 0）。
+    let t = y / (y - c_min);
+    c.map(|v| (t * (v - c_min)).max(0.0))
+}
+
+/// 自定义显示器 ICC 配置解析错误（v5，COL-01，D-36 第 8 条）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum DisplayIccError {
+    /// 底层 ICC 解析或 Matrix-TRC 标签缺失/不合法（含纯 cLUT / BToA 配置）。
+    Icc(IccError),
+    /// 显示器原色亮度权重含非正值。
+    NonPositiveLuminance,
+    /// 显示器传递曲线非单调递增或退化，无法反解。
+    NonInvertibleTrc { channel: usize },
+}
+
+impl fmt::Display for DisplayIccError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Icc(error) => write!(f, "{error}"),
+            Self::NonPositiveLuminance => write!(f, "显示器 ICC 原色亮度权重非正"),
+            Self::NonInvertibleTrc { channel } => {
+                write!(f, "显示器 ICC 第 {channel} 通道传递曲线无法反解")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DisplayIccError {}
+
+/// 自定义显示器 Matrix-TRC ICC 配置（v5，COL-01，D-36 第 8 条）。
+///
+/// 由 `input_transform::SourceColorSpace::from_icc` 解析得到前向原色矩阵 `C` 和三条前向 TRC，
+/// 离线算出 `M_d = C⁻¹ · M_ws`、归一化亮度权重以及每通道 4096 项 `u = √c` 反 TRC 查找表。
+#[derive(Clone, Debug, PartialEq)]
+pub struct DisplayProfile {
+    matrix: Mat3,
+    luma: [f64; 3],
+    inv_trc: [Vec<f64>; 3],
+}
+
+impl DisplayProfile {
+    /// 解析显示器 ICC 字节（仅支持 Matrix-TRC RGB 配置，纯 LUT 配置返回错误由外壳退回 sRGB）。
+    pub fn from_icc(bytes: &[u8]) -> Result<Self, DisplayIccError> {
+        let source = SourceColorSpace::from_icc(bytes).map_err(DisplayIccError::Icc)?;
+        Self::from_source_color_space(&source)
+    }
+
+    /// 由已校验的 [`SourceColorSpace`] 构造目标显示配置。
+    pub fn from_source_color_space(source: &SourceColorSpace) -> Result<Self, DisplayIccError> {
+        let c = source.colorants();
+        let raw_luma = [c[1][0], c[1][1], c[1][2]];
+        if raw_luma.iter().any(|&w| !w.is_finite() || w <= 0.0) {
+            return Err(DisplayIccError::NonPositiveLuminance);
+        }
+        let sum = raw_luma[0] + raw_luma[1] + raw_luma[2];
+        let luma = [raw_luma[0] / sum, raw_luma[1] / sum, raw_luma[2] / sum];
+        let matrix = mat_mul(&mat_inv(c), &working_space_matrix());
+
+        let mut inv_trc_vec = Vec::with_capacity(3);
+        for (channel, curve) in source.curves().iter().enumerate() {
+            inv_trc_vec.push(build_inverse_trc_lut(curve, channel)?);
+        }
+        let inv_trc: [Vec<f64>; 3] = inv_trc_vec.try_into().expect("3 个通道");
+        Ok(Self {
+            matrix,
+            luma,
+            inv_trc,
+        })
+    }
+
+    /// 工作空间（线性 Rec.2020，D65）→ 显示器原色线性 RGB 的 3×3 矩阵。
+    pub fn matrix(&self) -> &Mat3 {
+        &self.matrix
+    }
+
+    /// 目标显示器归一化亮度权重（之和为 1）。
+    pub fn luma(&self) -> [f64; 3] {
+        self.luma
+    }
+
+    /// 每通道 4096 项 `u = √c` 反传递曲线查找表。
+    pub fn inv_trc(&self) -> &[Vec<f64>; 3] {
+        &self.inv_trc
+    }
+
+    /// 规格 3.2（v5）：用 `u = √c` 反 TRC 查找表编码单个通道的裁剪后线性值 c ∈ [0, 1]。
+    pub fn encode_channel(&self, channel: usize, c: f64) -> f64 {
+        lut_encode(&self.inv_trc[channel], c)
+    }
+}
+
+/// 规格 3.2（v5）：对单通道反 TRC 查找表按 `u = √c` 线性插值。
+pub fn lut_encode(table: &[f64], c: f64) -> f64 {
+    let last = table.len() - 1;
+    let u = c.clamp(0.0, 1.0).sqrt();
+    let p = u * last as f64;
+    let k = (p.floor() as usize).min(last - 1);
+    let frac = p - k as f64;
+    table[k] + frac * (table[k + 1] - table[k])
+}
+
+/// 用 64 步二分法反解前向传递曲线 `T(v) = target`，生成 4096 项 `u = √c` 查找表。
+fn build_inverse_trc_lut(curve: &Curve, channel: usize) -> Result<Vec<f64>, DisplayIccError> {
+    let eval = |x: f64| -> Option<f64> {
+        input_ref::transfer(curve, x)
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 1.0))
+    };
+    let mut prev = eval(0.0).ok_or(DisplayIccError::NonInvertibleTrc { channel })?;
+    let y0 = prev;
+    for i in 1..=256 {
+        let cur =
+            eval(f64::from(i) / 256.0).ok_or(DisplayIccError::NonInvertibleTrc { channel })?;
+        if cur + 1e-4 < prev {
+            return Err(DisplayIccError::NonInvertibleTrc { channel });
+        }
+        prev = prev.max(cur);
+    }
+    let y1 = prev;
+    if y1 <= y0 + 1e-4 {
+        return Err(DisplayIccError::NonInvertibleTrc { channel });
+    }
+    let last = (INV_TRC_LUT_LEN - 1) as f64;
+    let mut lut = Vec::with_capacity(INV_TRC_LUT_LEN);
+    for i in 0..INV_TRC_LUT_LEN {
+        let u = i as f64 / last;
+        let target = u * u;
+        if target <= y0 {
+            lut.push(0.0);
+            continue;
+        }
+        if target >= y1 {
+            lut.push(1.0);
+            continue;
+        }
+        let mut lo = 0.0f64;
+        let mut hi = 1.0f64;
+        for _ in 0..64 {
+            let mid = 0.5 * (lo + hi);
+            let y = eval(mid).unwrap_or(0.0);
+            if y < target {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        lut.push(0.5 * (lo + hi));
+    }
+    Ok(lut)
+}
+
+/// 显示编码目标：预设显示色彩空间（sRGB / Display P3）或自定义显示器 Matrix-TRC ICC。
+#[derive(Clone, Debug, PartialEq)]
+pub enum DisplayTarget {
+    Preset(DisplaySpace),
+    Icc(Box<DisplayProfile>),
+}
+
+impl DisplayTarget {
+    pub fn matrix(&self) -> Mat3 {
+        match self {
+            Self::Preset(space) => display_matrix(*space),
+            Self::Icc(profile) => *profile.matrix(),
+        }
+    }
+
+    pub fn luma(&self) -> [f64; 3] {
+        match self {
+            Self::Preset(space) => display_luma(*space),
+            Self::Icc(profile) => profile.luma(),
+        }
+    }
+}
+
+impl From<DisplaySpace> for DisplayTarget {
+    fn from(space: DisplaySpace) -> Self {
+        Self::Preset(space)
+    }
 }
 
 /// 规格 3.1：裁剪到 [0, 1]。
@@ -150,7 +360,12 @@ pub struct PixelTrace {
 /// 输出到 `space` 这个显示色彩空间。
 pub fn trace_pixel(space: DisplaySpace, linear_rgb: [f64; 3], x: u32, y: u32) -> PixelTrace {
     let display = to_display_primaries(space, linear_rgb);
-    let encoded = display.map(|value| srgb_encode(clip(value)));
+    let luma = match space {
+        DisplaySpace::Srgb => *SRGB_LUMA,
+        DisplaySpace::DisplayP3 => *DISPLAY_P3_LUMA,
+    };
+    let compressed = gamut_compress(display, luma);
+    let encoded = compressed.map(|value| srgb_encode(clip(value)));
     let noise = dither_noise(x, y);
     let pre_quantize = [0, 1, 2].map(|k| self::pre_quantize(encoded[k], noise[k]));
     let code = pre_quantize.map(quantize);
@@ -160,6 +375,33 @@ pub fn trace_pixel(space: DisplaySpace, linear_rgb: [f64; 3], x: u32, y: u32) ->
         noise,
         pre_quantize,
         code,
+    }
+}
+
+/// 按规格第 3 节完整算一个像素，支持预设空间与自定义显示器 Matrix-TRC ICC（v5）。
+pub fn trace_pixel_target(
+    target: &DisplayTarget,
+    linear_rgb: [f64; 3],
+    x: u32,
+    y: u32,
+) -> PixelTrace {
+    match target {
+        DisplayTarget::Preset(space) => trace_pixel(*space, linear_rgb, x, y),
+        DisplayTarget::Icc(profile) => {
+            let display = mat_vec(profile.matrix(), linear_rgb);
+            let compressed = gamut_compress(display, profile.luma());
+            let encoded = [0, 1, 2].map(|k| profile.encode_channel(k, clip(compressed[k])));
+            let noise = dither_noise(x, y);
+            let pre_quantize = [0, 1, 2].map(|k| self::pre_quantize(encoded[k], noise[k]));
+            let code = pre_quantize.map(quantize);
+            PixelTrace {
+                display,
+                encoded,
+                noise,
+                pre_quantize,
+                code,
+            }
+        }
     }
 }
 
@@ -398,27 +640,66 @@ mod tests {
     #[test]
     fn trace_is_consistent() {
         for space in DisplaySpace::ALL {
+            let input = [0.18, -0.2, 2.0];
             let PixelTrace {
                 display,
                 encoded,
                 noise,
                 pre_quantize,
                 code,
-            } = trace_pixel(space, [0.18, -0.2, 2.0], 7, 11);
-            assert_eq!(display, to_display_primaries(space, [0.18, -0.2, 2.0]));
+            } = trace_pixel(space, input, 7, 11);
+            assert_eq!(display, to_display_primaries(space, input));
             assert!(
                 display[1] < 0.0 && display[2] > 1.0,
                 "{space:?}：{display:?}"
             );
+            let luma = super::display_luma(space);
+            let compressed = super::gamut_compress(display, luma);
+            // v5 方案 A：有正亮度且存在负分量时，保亮度收域把最负分量收至 0。
+            assert_eq!(compressed[1], 0.0);
             assert_eq!(encoded[1], 0.0);
-            // f64 里 1.055 · 1 − 0.055 = 0.9999999999999999，不是正好 1。
-            assert!((encoded[2] - 1.0).abs() < 1e-15);
-            // 抖动后 1.0 可能落到 254 或 255（规格 3.4），不会更低。
-            assert!(code[2] >= 254);
             for k in 0..3 {
+                assert!((encoded[k] - srgb_encode(clip(compressed[k]))).abs() < 1e-15);
                 assert_eq!(pre_quantize[k], 255.0 * encoded[k] + 0.5 + noise[k]);
                 assert_eq!(code[k], quantize(pre_quantize[k]));
             }
+            // 纯域内超出 1.0 的高亮仍由 clip 截断为 1.0。
+            let bright = trace_pixel(space, [2.0; 3], 7, 11);
+            assert!((bright.encoded[2] - 1.0).abs() < 1e-15);
+            assert!(bright.code[2] >= 254);
         }
+    }
+
+    #[test]
+    fn gamut_compress_is_lossless_in_gamut_and_preserves_luminance() {
+        let luma = super::display_luma(DisplaySpace::Srgb);
+        // 域内像素逐位不变。
+        let in_gamut = [0.25, 0.5, 0.75];
+        assert_eq!(super::gamut_compress(in_gamut, luma), in_gamut);
+        // 负分量超域色：保亮度且所有分量 ≥ 0。
+        let out_gamut = [0.9, 0.1, -0.2];
+        let y_before = luma[0] * out_gamut[0] + luma[1] * out_gamut[1] + luma[2] * out_gamut[2];
+        let compressed = super::gamut_compress(out_gamut, luma);
+        let y_after = luma[0] * compressed[0] + luma[1] * compressed[1] + luma[2] * compressed[2];
+        assert!(compressed.iter().all(|&v| v >= 0.0));
+        assert_eq!(compressed[2], 0.0);
+        assert!((y_after - y_before).abs() < 1e-14);
+        // 负亮度压到黑。
+        assert_eq!(super::gamut_compress([-0.1, -0.2, 0.05], luma), [0.0; 3]);
+    }
+
+    #[test]
+    fn custom_icc_profile_round_trips_srgb_closely() {
+        let icc = crate::input_transform::icc_srgb_for_test();
+        let profile = super::DisplayProfile::from_icc(&icc).unwrap();
+        // sRGB ICC 查找表编码和解析 sRGB 编码在整个 [0, 1] 上差距极小（远小于 0.05 个 8 位码值）。
+        let mut worst = 0.0f64;
+        for i in 0..=1000 {
+            let c = f64::from(i) / 1000.0;
+            let expected = srgb_encode(c);
+            let actual = profile.encode_channel(0, c);
+            worst = worst.max((actual - expected).abs());
+        }
+        assert!(worst < 5e-4, "sRGB 反 TRC 查找表最大误差 {worst:e}");
     }
 }

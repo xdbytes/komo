@@ -247,8 +247,17 @@ struct PreviewChain {
 
 impl PreviewChain {
     fn new(device: &wgpu::Device, library: Arc<FilmLibrary>) -> Self {
+        let resolved = super::display_icc::detect_display_target();
+        if let Some(reason) = &resolved.fallback_notice {
+            log::warn!("显示器 ICC 暂不支持，已退回 sRGB 预览：{reason}");
+        }
         Self {
-            scheduler: chain::scheduler(device, library, super::DISPLAY_SPACE, ChannelOrder::Bgra),
+            scheduler: chain::scheduler_with_target(
+                device,
+                library,
+                &resolved.target,
+                ChannelOrder::Bgra,
+            ),
             gate: DisplayGate::new(),
             staging: StagingRing::new(),
             photo: None,

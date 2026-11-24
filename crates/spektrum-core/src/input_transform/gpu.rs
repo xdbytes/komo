@@ -8,8 +8,14 @@ use super::color_space::SourceColorSpace;
 use super::reference;
 use crate::pipeline::{Gpu, RenderParams, Size, Stage};
 
-/// 输入纹理的格式：R、G、B 是 16 位码值，A 不读（规格第 2 节）。
+/// 16 位输入纹理的格式：R、G、B 是 16 位码值，A 不读（规格第 2 节）。
 pub const INPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
+
+/// 8 位输入纹理的格式（v4，IN-03）：R、G、B 是 8 位码值，A 不读（规格第 2 节）。
+pub const INPUT_FORMAT_8: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Uint;
+
+/// 输入转换接受的全部输入纹理格式。
+pub const INPUT_FORMATS: [wgpu::TextureFormat; 2] = [INPUT_FORMAT, INPUT_FORMAT_8];
 
 /// 输出纹理的格式：工作空间里的线性 RGB，A 恒为 1（规格第 2 节）。
 pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
@@ -20,19 +26,22 @@ pub(crate) const SHADER_SOURCE: &str = include_str!("input_transform.wgsl");
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
 pub(crate) const WORKGROUP_SIZE: u32 = 8;
 
-/// 规格 3.1 的表：每个通道 65536 项。
-const TABLE_LEN: usize = 1 << 16;
+/// 规格 3.1 的 16 位表：每个通道 65536 项。
+const TABLE_LEN_16: usize = 1 << 16;
+/// 规格 3.1（v4）的 8 位表：每个通道 256 项。
+const TABLE_LEN_8: usize = 1 << 8;
 
 /// 输入转换。创建时给出原图的色彩空间说明，换照片时用 [`InputTransform::set_color_space`]。
 ///
 /// 它不读编辑状态：输出只取决于原图、色彩空间说明和渲染尺寸，所以渲染调度
 /// （[`crate::schedule::Scheduler`]）单独调用它，按渲染尺寸缓存输出（规格第 2 节）。
 pub struct InputTransform {
-    pipeline: wgpu::ComputePipeline,
+    pipeline_16: wgpu::ComputePipeline,
+    pipeline_8: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
-    /// 规格 3.1 的表，3 × 65536 个 f32。
+    /// 规格 3.1 的表：前 3 × 65536 个 f32 为 16 位表，后 3 × 256 个 f32 为 8 位表。
     pub(crate) table: wgpu::Buffer,
-    /// 规格 3.3 的矩阵，3 个 vec4（每行第 4 个分量不用）。
+    /// 规格 3.3 的矩阵，3 个 vec4（每行第 4 个分量不用），后跟图块区域。
     params: wgpu::Buffer,
     color_space: SourceColorSpace,
 }
@@ -94,12 +103,26 @@ impl InputTransform {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("input-transform"),
+        let pipeline_16 = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("input-transform-16"),
             layout: Some(&pipeline_layout),
             module: &module,
             entry_point: Some("transform"),
-            compilation_options: Default::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("IS_8BIT", 0.0)],
+                ..Default::default()
+            },
+            cache: None,
+        });
+        let pipeline_8 = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("input-transform-8"),
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some("transform"),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("IS_8BIT", 1.0)],
+                ..Default::default()
+            },
             cache: None,
         });
         let table = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -113,7 +136,8 @@ impl InputTransform {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         Self {
-            pipeline,
+            pipeline_16,
+            pipeline_8,
             layout,
             table,
             params,
@@ -171,11 +195,11 @@ impl InputTransform {
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        assert_eq!(
-            input.format(),
-            INPUT_FORMAT,
-            "输入转换只接受 {INPUT_FORMAT:?}"
-        );
+        let pipeline = match input.format() {
+            INPUT_FORMAT => &self.pipeline_16,
+            INPUT_FORMAT_8 => &self.pipeline_8,
+            other => panic!("输入转换只接受 {INPUT_FORMATS:?}，实际是 {other:?}"),
+        };
         assert_eq!(output.format(), OUTPUT_FORMAT, "输出纹理格式不对");
         assert!(
             output
@@ -197,7 +221,7 @@ impl InputTransform {
             label: Some("input-transform"),
             timestamp_writes: None,
         });
-        pass.set_pipeline(&self.pipeline);
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
         pass.dispatch_workgroups(
             output.width().div_ceil(WORKGROUP_SIZE),
@@ -217,10 +241,10 @@ impl InputTransform {
         full_size: Size,
         tile_origin: [u32; 2],
     ) {
-        assert_eq!(
-            input.format(),
-            INPUT_FORMAT,
-            "输入转换只接受 {INPUT_FORMAT:?}"
+        assert!(
+            INPUT_FORMATS.contains(&input.format()),
+            "输入转换只接受 {INPUT_FORMATS:?}，实际是 {:?}",
+            input.format()
         );
         assert_eq!(output.format(), OUTPUT_FORMAT, "输出纹理格式不对");
         assert!(
@@ -291,18 +315,25 @@ impl InputTransform {
     }
 }
 
-/// 规格 3.1：GPU 用的表，按 R、G、B 的顺序各 65536 项，是参考实现的 f64 值四舍五入成的 f32。
+/// 规格 3.1：GPU 用的表，前段为 16 位表（R、G、B 各 65536 项），后段为 8 位表（各 256 项），
+/// 均由参考实现的 f64 值四舍五入成 f32。
 pub(crate) fn linear_table(color_space: &SourceColorSpace) -> Vec<f32> {
-    let table: Vec<f32> = color_space
-        .curves()
-        .iter()
-        .flat_map(|curve| {
+    let mut table = Vec::with_capacity(3 * (TABLE_LEN_16 + TABLE_LEN_8));
+    for curve in color_space.curves() {
+        table.extend(
             reference::linearize_all(curve)
                 .into_iter()
-                .map(|v| v as f32)
-        })
-        .collect();
-    debug_assert_eq!(table.len(), 3 * TABLE_LEN);
+                .map(|v| v as f32),
+        );
+    }
+    for curve in color_space.curves() {
+        table.extend(
+            reference::linearize_all_8(curve)
+                .into_iter()
+                .map(|v| v as f32),
+        );
+    }
+    debug_assert_eq!(table.len(), 3 * (TABLE_LEN_16 + TABLE_LEN_8));
     table
 }
 
@@ -339,7 +370,7 @@ impl Stage for InputTransform {
     }
 
     fn input_formats(&self) -> &[wgpu::TextureFormat] {
-        &[INPUT_FORMAT]
+        &INPUT_FORMATS
     }
 
     fn output_format(&self) -> wgpu::TextureFormat {

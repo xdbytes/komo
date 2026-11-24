@@ -8,6 +8,7 @@
 //! 这条链路只在桌面用；iOS 版直接把引擎纹理交给 MTKView，不读回。
 //! 处理环节、请求序号和过时结果的判定都只在 `spektrum-core` 里有一份，这里只调用，不自带副本。
 
+pub mod display_icc;
 mod gpu;
 mod pane;
 mod readback;
