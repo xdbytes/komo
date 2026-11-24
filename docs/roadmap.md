@@ -8,7 +8,7 @@
 > - Agent 只做当前里程碑里的事；想做清单以外的事，先问项目所有者。
 > - 写着“开工前要定”的事，到时候先问项目所有者，定了再动手。
 
-**现在：M4 已完成（2026-11-24），下一步 M5**（M3 已于 2026-11-23 完成；M4 开工前实验、规格与五阶段实现及双后端验证已于 2026-11-24 全部完成，见 D-34、D-35 与 `docs/measurements/2026-11-24-m4-*.md`）。M1 原来剩下的三项 2026-11-22 挪到了 M6。
+**现在：M5 已完成（阶段 0–3 全部完成，2026-11-24；下一步 M6 发布 1.0）**（M4 已于 2026-11-24 完成，见 D-34、D-35 与 `docs/measurements/2026-11-24-m4-*.md`；M5 拆解见 `docs/m5-plan.md` 与 D-36）。M1 原来剩下的三项 2026-11-22 挪到了 M6。
 
 ## 这样排的理由（2026-11-22 定）
 
@@ -88,7 +88,7 @@
 
 验收结果（2026-11-24 通过）：Apple M1 Pro（Metal）和本地 Docker Ubuntu 24.04（lavapipe）上 `fmt`、`clippy`、`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（`spektrum-core` 169、`spektrum-desktop` 38、`spektrum-digitize` 32、`spektrum-raw` 30）全绿；`spektrum-core` 通过 `aarch64-apple-ios` clippy 检查且零新增第三方依赖；金样图（合成 2 张 + DNG 3 张）已按默认相纸 Portra Endura 与 M4 全效果更新并双后端通过。
 
-## M5 完整的暗房体验
+## M5 完整的暗房体验（2026-11-24 完成）
 
 专项拆解方案：见 [`docs/m5-plan.md`](m5-plan.md)（2026-11-24 按 M1–M4 现状拆分为阶段 0–3）。
 
@@ -103,25 +103,25 @@
 
 - [x] M4（`m4-neon`）合并回 `main`；完成 0A 色域裁剪率复测、0B 隔热玻璃敏感度测算、0C 候选官方手册盘点与 0D `rawler 0.8.0` 6 品牌 535 机型盘点（`docs/m5-plan.md`）
 
-阶段 1（透射正片、完整 1.0 胶片库与自动测光）：
+阶段 1（透射正片、完整 1.0 胶片库与自动测光，2026-11-24 完成）：
 
-- [ ] 引擎与胶片数据格式：支持透射电影正片（VISION 2383，L5 透射分支，规格 + f64 参考 + GPU + 逐级对比）
-- [ ] 1.0 全部胶片和相纸数字化、打包与全量三层校验（`checks.toml`、`data/validation/chain.toml`）；补读 VISION3 500T、加入 2383、富士相纸及确认的其余负片（SIM-02、SIM-05）
-- [ ] 引擎：确定性自动测光算法（手动触发，D-36）
+- [x] 引擎与胶片数据格式：支持透射电影正片（VISION 2383，L5 透射分支，规格 + f64 参考 + GPU + 逐级对比）
+- [x] 1.0 全部胶片和相纸数字化、打包与全量三层校验（`checks.toml`、`data/validation/chain.toml`）；补读 VISION3 500T、加入 2383、Gold 200、UltraMax 400、Fujicolor Pro 160S / 400H / Superia X-TRA 400 共 12 款负片 + 3 款印放介质（SIM-02、SIM-05）
+- [x] 引擎：确定性自动测光算法（手动触发，D-36）
 
-阶段 2（编解码扩展、全格式导入与成品导出）：
+阶段 2（编解码扩展、全格式导入与成品导出，2026-11-24 完成）：
 
-- [ ] 引擎与桌面：输入转换升 v4 支持 8 位图片（JPEG、PNG、8 位 TIFF），界面提示画质有限（IN-03）
-- [ ] RAW 导入：`spektrum-raw` 支持 6 个主流拜耳品牌格式（IN-01 其余部分），导入链路统一提取保留原图 EXIF
-- [ ] Windows、Linux 显示色彩管理：外壳读出显示器 ICC 配置，引擎显示编码支持 Matrix-TRC 目标 ICC 转换（COL-01 其余部分；真机验证在 M6）
-- [ ] 引擎与桌面：导出编码环节（8 位/16 位，含程序生成 Matrix-TRC ICC）与成品导出（JPEG 8 位质量 95、TIFF 16 位无损压缩，嵌入 ICC，保留 EXIF 并写入胶片/相纸名，OUT-01）
+- [x] 引擎与桌面：输入转换升 v4 支持 8 位图片（`rgba8uint` + 256 项表；JPEG、PNG、8 位 TIFF），读取嵌入 ICC、缺失退回 sRGB，界面提示 8 位动态范围有限（IN-03）
+- [x] RAW 导入：`spektrum-raw` 支持 6 个主流拜耳品牌格式（Canon CR2/CR3、Nikon NEF/NRW、Sony ARW、Panasonic RW2、Olympus/OM ORF/ORI、Pentax PEF；X-Trans/RAF 及不支持子格式提示转线性 DNG，IN-01 其余部分），全格式导入链路统一提取保留原图 EXIF（含 GPS）
+- [x] Windows、Linux 显示色彩管理：引擎显示编码升 v5（方案 A 负分量保亮度无抵消收域 + 自定义 Matrix-TRC 目标 ICC 与 4096 项 `u = √c` 反 TRC 表）；桌面在 Windows（`GetICMProfileW`）与 Linux（`dlopen("libX11.so.6")` 读 `_ICC_PROFILE` / `SPEKTRUM_DISPLAY_ICC`）读取显示器 ICC，缺失或纯 LUT 配置退回 sRGB 并提示（COL-01 其余部分；真机验证在 M6）
+- [x] 引擎与桌面：新增导出编码环节 `spektrum_core::export_encode`（`docs/specs/export-encode.md` v1：sRGB / Display P3 / Adobe RGB，8 位 TPDF 抖动与 16 位无抖动，自生成 ICC.1:2022 v4.4 Matrix-TRC 配置）与桌面 `1024×1024` 分块成品导出（JPEG 8 位固定质量 95、TIFF 16 位无损 Deflate + 水平预测，嵌入自生成 ICC，保留原图 EXIF/GPS 并固定 `Orientation = 1`、写入 `Software` 与胶片/相纸名，支持块间取消，OUT-01）；Metal 与 Linux lavapipe 双后端、iOS 编译检查、双 `cargo deny` 全部通过（`Cargo.lock` 零新增第三方 crate）
 
-阶段 3（完整暗房交互与关于页）：
+阶段 3（完整暗房交互与关于页，2026-11-24 完成）：
 
-- [ ] 面板接入手动「自动测光」按钮与印放介质分组自由搭配
-- [ ] 预设管理与剪贴板复制/粘贴参数（UX-04）
-- [ ] 试条与胶片对比缩略图网格视图（UX-05）
-- [ ] 导出对话框与进度/取消交互；「关于」页加上商标声明和每款数据的出处（SIM-06）
+- [x] 面板接入手动「自动测光」按钮（调用引擎 `film::auto_exposure_rgba32f`，打开照片默认仍为 `0.0`，记一步撤销，SIM-03）与印放介质按「彩色相纸 / 电影正片」分组自由搭配（`SelectGroup`，SIM-02、D-36）
+- [x] 预设管理（`src/presets.rs`，整份保存/应用/删除 `<用户目录>/Presets/*.spektrum`）与系统剪贴板复制/粘贴参数（`⌘⇧C` / `⌘⇧V`，UX-04）
+- [x] 试条（曝光/滤色 5/7 格步进缩略图网格）与胶片对比（多选 2–6 款胶片或印放介质同屏并排）视图，独立 `ThumbnailRenderer` + 隔离 `RequestClock` 与图集 `drop_image` 释放，点击任一格应用到主编辑（UX-05）
+- [x] 导出对话框（`⌘E`，JPEG 8 位 sRGB/P3 与 TIFF 16 位 sRGB/P3/Adobe RGB）与独立后台线程进度/取消交互（不阻塞预览，OUT-01）；「关于」页展示商标声明与全部 15 款胶片/印放介质依据的手册出处（SIM-06）
 
 ## M6 发布 1.0
 

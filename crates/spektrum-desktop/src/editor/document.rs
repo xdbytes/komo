@@ -1,10 +1,13 @@
 //! 打开的照片：它是什么（文件名、尺寸、色彩空间从哪来）、它的编辑历史和参数附属文件。
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
 use gpui_kit::SharedString;
 use spektrum_core::edit::{EditState, History};
 use spektrum_core::pipeline::Size;
 
-use crate::photo::{ColorSource, Photo};
+use crate::photo::{ColorSource, ExifData, Photo};
 use crate::sidecar::{SaveError, Sidecar, Target};
 
 /// 一张打开的照片和它的撤销历史（UX-03）。
@@ -12,9 +15,12 @@ use crate::sidecar::{SaveError, Sidecar, Target};
 /// 当前值是撤销历史的当前值，也就是“记下来的”参数；拖动滑块时的临时值不在这里，松手才
 /// [`Document::commit`]，一次拖动算一步。
 pub struct Document {
+    path: PathBuf,
     name: SharedString,
     size: Size,
+    is_8bit: bool,
     color_source: ColorSource,
+    exif: Arc<ExifData>,
     history: History,
     /// 参数附属文件（UX-07）；基准测试的合成照片没有。
     sidecar: Option<Sidecar>,
@@ -31,13 +37,28 @@ impl Document {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| photo.path.display().to_string());
         Self {
+            path: photo.path.clone(),
             name: name.into(),
             size: photo.size,
+            is_8bit: photo.is_8bit,
             color_source: photo.color_source,
+            exif: Arc::new(photo.exif.clone()),
             history: History::new(state),
             sidecar,
             save_failure_reported: false,
         }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn is_8bit(&self) -> bool {
+        self.is_8bit
+    }
+
+    pub fn exif(&self) -> &Arc<ExifData> {
+        &self.exif
     }
 
     /// 附属文件下次往哪写；没有附属文件时为 `None`。

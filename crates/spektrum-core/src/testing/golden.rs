@@ -342,6 +342,132 @@ pub fn write_tiff_f32(path: &Path, image: &RgbF32Image) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+// ---------------------------------------------------------------------------
+// 16 位无符号整数金样图（16 位 RGB TIFF，导出编码用）
+// ---------------------------------------------------------------------------
+
+/// 16 位 RGB 图，按行优先。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rgb16Image {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<[u16; 3]>,
+}
+
+/// 16 位金样图比对容差。
+#[derive(Clone, Copy, Debug)]
+pub struct Tolerance16 {
+    pub max_abs_diff: u16,
+    pub max_mismatch_fraction: f64,
+}
+
+pub fn assert_matches_u16(name: &str, label: &str, actual: &Rgb16Image, tolerance: Tolerance16) {
+    let path = golden_tiff_path(name);
+    let expected = read_tiff_u16(&path).unwrap_or_else(|error| {
+        panic!(
+            "读不了 16 位金样图 {}：{error}。第一次生成请运行 cargo update-golden",
+            path.display()
+        )
+    });
+    assert_eq!(
+        (expected.width, expected.height),
+        (actual.width, actual.height),
+        "尺寸和金样图 {name} 不同"
+    );
+    let mut max_abs_diff = 0u16;
+    let mut mismatched = 0usize;
+    for (e, a) in expected.pixels.iter().zip(&actual.pixels) {
+        for k in 0..3 {
+            let diff = e[k].abs_diff(a[k]);
+            max_abs_diff = max_abs_diff.max(diff);
+            mismatched += usize::from(diff != 0);
+        }
+    }
+    let total = expected.pixels.len() * 3;
+    let fraction = mismatched as f64 / total as f64;
+    eprintln!(
+        "16 位金样图 {name} / {label}：最大差 {max_abs_diff}，不一致 {mismatched}/{total}（{:.4}%），容差 ≤{}、≤{:.4}%",
+        fraction * 100.0,
+        tolerance.max_abs_diff,
+        tolerance.max_mismatch_fraction * 100.0,
+    );
+    if max_abs_diff <= tolerance.max_abs_diff && fraction <= tolerance.max_mismatch_fraction {
+        return;
+    }
+    let dir = output_dir();
+    std::fs::create_dir_all(&dir).expect("建不了 golden-out 目录");
+    let slug = label.to_lowercase().replace(' ', "-");
+    let actual_path = dir.join(format!("{name}.{slug}.actual.tiff"));
+    write_tiff_u16(&actual_path, actual).expect("写实际输出失败");
+    panic!(
+        "{label} 的输出和 16 位金样图 {} 不符（最大差 {max_abs_diff}，不一致比例 {:.4}%）。\n实际输出：{}",
+        path.display(),
+        fraction * 100.0,
+        actual_path.display(),
+    );
+}
+
+pub fn update_u16(name: &str, image: &Rgb16Image) {
+    let path = golden_tiff_path(name);
+    match read_tiff_u16(&path) {
+        Ok(old) if (old.width, old.height) == (image.width, image.height) => {
+            let mut max_diff = 0u16;
+            let mut mismatched = 0usize;
+            for (o, n) in old.pixels.iter().zip(&image.pixels) {
+                for k in 0..3 {
+                    let d = o[k].abs_diff(n[k]);
+                    max_diff = max_diff.max(d);
+                    mismatched += usize::from(d != 0);
+                }
+            }
+            eprintln!(
+                "16 位金样图 {name}：和旧图相比最大差 {max_diff}，不一致 {mismatched}/{}",
+                old.pixels.len() * 3
+            );
+        }
+        Ok(old) => eprintln!(
+            "16 位金样图 {name}：尺寸从 {}×{} 改为 {}×{}",
+            old.width, old.height, image.width, image.height
+        ),
+        Err(_) => eprintln!("16 位金样图 {name}：新建"),
+    }
+    std::fs::create_dir_all(path.parent().expect("金样图路径有上级目录"))
+        .expect("建不了金样图目录");
+    write_tiff_u16(&path, image).expect("写 16 位金样图失败");
+    eprintln!("已写入 {}", path.display());
+}
+
+pub fn read_tiff_u16(path: &Path) -> Result<Rgb16Image, String> {
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    let mut decoder =
+        tiff::decoder::Decoder::new(BufReader::new(file)).map_err(|error| error.to_string())?;
+    let (width, height) = decoder.dimensions().map_err(|error| error.to_string())?;
+    match decoder.read_image().map_err(|error| error.to_string())? {
+        tiff::decoder::DecodingResult::U16(values) => {
+            if values.len() != width as usize * height as usize * 3 {
+                return Err(format!("像素数和 {width}×{height} 的 16 位 RGB 不符"));
+            }
+            Ok(Rgb16Image {
+                width,
+                height,
+                pixels: values.as_chunks::<3>().0.to_vec(),
+            })
+        }
+        _ => Err("金样图必须是 16 位无符号整数 RGB TIFF".to_string()),
+    }
+}
+
+pub fn write_tiff_u16(path: &Path, image: &Rgb16Image) -> Result<(), String> {
+    use tiff::encoder::{Compression, TiffEncoder, colortype, compression::DeflateLevel};
+    let file = File::create(path).map_err(|error| error.to_string())?;
+    let data: Vec<u16> = image.pixels.iter().flatten().copied().collect();
+    TiffEncoder::new(BufWriter::new(file))
+        .map_err(|error| error.to_string())?
+        .with_compression(Compression::Deflate(DeflateLevel::Best))
+        .write_image::<colortype::RGB16>(image.width, image.height, &data)
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Rgb8Image, Tolerance, compare, read_png, write_png};

@@ -38,16 +38,18 @@ impl FilmLibrary {
                 return Err(LibraryError::Duplicate(id));
             }
         }
-        let pick = |preferred: &str, kind: StockKind| {
-            map.get(preferred)
-                .filter(|s| s.kind == kind)
-                .or_else(|| map.values().find(|s| s.kind == kind))
-                .cloned()
-        };
-        let default_negative = pick(DEFAULT_NEGATIVE, StockKind::Negative)
+        let default_negative = map
+            .get(DEFAULT_NEGATIVE)
+            .filter(|s| s.kind == StockKind::Negative)
+            .or_else(|| map.values().find(|s| s.kind == StockKind::Negative))
+            .cloned()
             .ok_or(LibraryError::Missing(StockKind::Negative))?;
-        let default_paper =
-            pick(DEFAULT_PAPER, StockKind::Paper).ok_or(LibraryError::Missing(StockKind::Paper))?;
+        let default_paper = map
+            .get(DEFAULT_PAPER)
+            .filter(|s| s.kind.is_print_media())
+            .or_else(|| map.values().find(|s| s.kind.is_print_media()))
+            .cloned()
+            .ok_or(LibraryError::Missing(StockKind::Paper))?;
         Ok(Self {
             stocks: map,
             default_negative,
@@ -67,19 +69,24 @@ impl FilmLibrary {
     /// 按编辑状态里的负片、相纸编号查；找不到或种类不对的用默认的代替，并记进 `missing`。
     pub fn resolve(&self, negative: &str, paper: &str) -> Resolved {
         let mut missing = Vec::new();
-        let mut find = |id: &str, kind: StockKind, fallback: &Arc<FilmStock>| match self
+        let negative = match self
             .stocks
-            .get(id)
-            .filter(|s| s.kind == kind)
+            .get(negative)
+            .filter(|s| s.kind == StockKind::Negative)
         {
             Some(stock) => stock.clone(),
             None => {
-                missing.push(id.to_string());
-                fallback.clone()
+                missing.push(negative.to_string());
+                self.default_negative.clone()
             }
         };
-        let negative = find(negative, StockKind::Negative, &self.default_negative);
-        let paper = find(paper, StockKind::Paper, &self.default_paper);
+        let paper = match self.stocks.get(paper).filter(|s| s.kind.is_print_media()) {
+            Some(stock) => stock.clone(),
+            None => {
+                missing.push(paper.to_string());
+                self.default_paper.clone()
+            }
+        };
         Resolved {
             negative,
             paper,
@@ -102,7 +109,9 @@ impl fmt::Display for LibraryError {
         match self {
             Self::Duplicate(id) => write!(f, "有两个胶片包的编号都是 {id}"),
             Self::Missing(StockKind::Negative) => write!(f, "没有负片的胶片包"),
-            Self::Missing(StockKind::Paper) => write!(f, "没有相纸的胶片包"),
+            Self::Missing(StockKind::Paper | StockKind::PrintFilm) => {
+                write!(f, "没有相纸或电影正片的胶片包")
+            }
         }
     }
 }

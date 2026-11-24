@@ -277,6 +277,7 @@ fn axis(quantity: &str, scale: Scale, side: Option<Side>) -> AxisRecipe {
         side,
         misprints: Vec::new(),
         exclude: Vec::new(),
+        bounds: None,
     }
 }
 

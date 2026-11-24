@@ -13,6 +13,8 @@ pub type Mat3 = [[f64; 3]; 3];
 
 /// 规格 3.1：16 位码值的最大值，X = q / 65535。
 pub const CODE_MAX: f64 = 65_535.0;
+/// 规格 3.1（v4）：8 位码值的最大值，X = q / 255。
+pub const CODE_MAX_8: f64 = 255.0;
 
 /// 规格 4.0：工作空间的原色，ITU-R BT.2020 的 R、G、B (x, y)。
 pub const REC2020_PRIMARIES: [[f64; 2]; 3] = [[0.708, 0.292], [0.170, 0.797], [0.131, 0.046]];
@@ -82,9 +84,14 @@ pub fn xy_to_xyz(xy: [f64; 2]) -> [f64; 3] {
 // 规格 3.1 线性化
 // ---------------------------------------------------------------------------
 
-/// 规格 3.1：码值 → 曲线的输入 X = q / 65535。
+/// 规格 3.1：16 位码值 → 曲线的输入 X = q / 65535。
 pub fn code_to_x(code: u16) -> f64 {
     f64::from(code) / CODE_MAX
+}
+
+/// 规格 3.1（v4）：8 位码值 → 曲线的输入 X = q / 255。
+pub fn code_to_x_8(code: u8) -> f64 {
+    f64::from(code) / CODE_MAX_8
 }
 
 /// 规格 3.1：传递曲线 T(X)，不裁剪。结果无定义（乘方的底数为负）时返回 `None`。
@@ -169,9 +176,30 @@ pub fn linearize_all(curve: &Curve) -> Vec<f64> {
     (0..=u16::MAX).map(|code| linearize(curve, code)).collect()
 }
 
-/// 规格 3.1：整幅图逐像素线性化。`codes` 按行优先。
+/// 规格 3.1：16 位整幅图逐像素线性化。`codes` 按行优先。
 pub fn linearize_image(color_space: &SourceColorSpace, codes: &[[u16; 3]]) -> Vec<[f64; 3]> {
     let tables = color_space.curves().each_ref().map(linearize_all);
+    codes
+        .iter()
+        .map(|code| [0, 1, 2].map(|k| tables[k][usize::from(code[k])]))
+        .collect()
+}
+
+/// 规格 3.1（v4）：8 位码值 q 的线性值 L = clip(T(q / 255), 0, 1)。曲线必须来自合法的色彩空间说明。
+pub fn linearize_8(curve: &Curve, code: u8) -> f64 {
+    transfer(curve, code_to_x_8(code))
+        .expect("色彩空间说明构造时已经检查过全部码值")
+        .clamp(0.0, 1.0)
+}
+
+/// 规格 3.1（v4）：一条曲线对全部 256 个 8 位码值的线性值，下标就是码值。
+pub fn linearize_all_8(curve: &Curve) -> Vec<f64> {
+    (0..=u8::MAX).map(|code| linearize_8(curve, code)).collect()
+}
+
+/// 规格 3.1（v4）：8 位整幅图逐像素线性化。`codes` 按行优先。
+pub fn linearize_image_8(color_space: &SourceColorSpace, codes: &[[u8; 3]]) -> Vec<[f64; 3]> {
+    let tables = color_space.curves().each_ref().map(linearize_all_8);
     codes
         .iter()
         .map(|code| [0, 1, 2].map(|k| tables[k][usize::from(code[k])]))
@@ -318,7 +346,7 @@ pub fn trace_pixel(
     }
 }
 
-/// 整幅图做完输入转换，返回 `size` 那么大的工作空间线性值，按行优先。
+/// 整幅 16 位图做完输入转换，返回 `size` 那么大的工作空间线性值，按行优先。
 pub fn transform_image(
     color_space: &SourceColorSpace,
     codes: &[[u16; 3]],
@@ -333,6 +361,28 @@ pub fn transform_image(
         "渲染尺寸 {size:?} 必须在 1 和原图尺寸 {source:?} 之间"
     );
     let linear = linearize_image(color_space, codes);
+    let matrix = color_space.to_working_space_matrix();
+    (0..size.height)
+        .flat_map(|y| (0..size.width).map(move |x| (x, y)))
+        .map(|(x, y)| trace_pixel(&linear, &matrix, source, size, x, y))
+        .collect()
+}
+
+/// 整幅 8 位图做完输入转换（v4，IN-03），返回 `size` 那么大的工作空间线性值，按行优先。
+pub fn transform_image_8(
+    color_space: &SourceColorSpace,
+    codes: &[[u8; 3]],
+    source: Size,
+    size: Size,
+) -> Vec<PixelTrace> {
+    assert!(
+        size.width >= 1
+            && size.height >= 1
+            && size.width <= source.width
+            && size.height <= source.height,
+        "渲染尺寸 {size:?} 必须在 1 和原图尺寸 {source:?} 之间"
+    );
+    let linear = linearize_image_8(color_space, codes);
     let matrix = color_space.to_working_space_matrix();
     (0..size.height)
         .flat_map(|y| (0..size.width).map(move |x| (x, y)))

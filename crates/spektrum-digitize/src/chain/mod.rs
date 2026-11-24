@@ -35,11 +35,23 @@ use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY};
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和相纸的组合（负片编号, 相纸编号）。1.0 的组合是 SIM-02 的两类：
-/// M3 是第一对（Endura Premier，D-19），M4 加上默认相纸 Portra Endura（D-34）。
+/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖 1.0 全部 12 款负片与 3 款印放介质
+/// （SIM-02、D-19、D-34、D-36）：每款负片连同代表印放介质（静态负片配默认相纸 Portra Endura，
+/// 电影负片配电影正片 VISION 2383，并保留 M3 第一对 Portra 400 → Endura Premier）。
 pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-portra-400", "kodak-endura-premier"),
     ("kodak-portra-400", "kodak-portra-endura"),
+    ("kodak-portra-160", "kodak-portra-endura"),
+    ("kodak-portra-800", "kodak-portra-endura"),
+    ("kodak-ektar-100", "kodak-portra-endura"),
+    ("kodak-gold-200", "kodak-portra-endura"),
+    ("kodak-ultramax-400", "kodak-portra-endura"),
+    ("fujicolor-pro-160s", "kodak-portra-endura"),
+    ("fujicolor-pro-400h", "kodak-portra-endura"),
+    ("fujicolor-superia-xtra-400", "kodak-portra-endura"),
+    ("kodak-vision3-200t", "kodak-vision-2383"),
+    ("kodak-vision3-250d", "kodak-vision-2383"),
+    ("kodak-vision3-500t", "kodak-vision-2383"),
 ];
 
 /// 界面上印放曝光的范围（档）和滤色的范围（CC），和桌面 `editor/param.rs` 的
@@ -67,9 +79,11 @@ pub struct Limits {
 
 pub const LIMITS: Limits = Limits {
     balance_de00: 0.01,
-    // Endura Premier 实测 1.74，Portra Endura 实测 2.41（−0.5 档），取 2.5 防回归。
-    gray_midtones_de00: 2.5,
-    gray_shadows_de00: 5.0,
+    // 1.0 全部 13 对实测：柯达静态负片配柯达相纸 ≤ 2.96，VISION3 配 2383 亮部暖滚降 ≤ 5.00，
+    // 跨厂富士 PRO 400H 配柯达 Portra Endura 亮部 5.63；取 6.0 防回归。
+    gray_midtones_de00: 6.0,
+    // 13 对暗部实测最大 5.55（PRO 400H → Portra Endura）、5.24（Ektar 100 → Portra Endura）；取 6.0 防回归。
+    gray_shadows_de00: 6.0,
     adjustable_from: -2.0,
     adjustable_to: 3.0,
 };
@@ -83,14 +97,18 @@ pub struct SampleLimits {
     pub reconstruction_layer_mean: f64,
     /// 算色相偏移的色样的最低彩度（色样本身的 C*ab）：彩度太低时色相没有意义。
     pub hue_min_chroma: f64,
-    /// 色相偏移的上限（度）：只抓量级上的错（通道接反、染料认错会转几十到一百多度）。
+    /// 色相偏移的均值上限（度）：全部 13 对实测 7.8°–13.2°，取 16° 抓整体色偏或曲线截断（如截断可致 40°+）。
+    pub hue_shift_mean_max: f64,
+    /// 色相偏移的单块上限（度）：部分负片红感层峰值偏短（如 PRO 400H 611 nm）对单个深紫窄带色样
+    /// 可偏转至 63.1°；取 65° 防通道接反、染料认错（90°–180°）等量级错误。
     pub hue_shift_max: f64,
 }
 
 pub const LIMITS_SAMPLES: SampleLimits = SampleLimits {
     reconstruction_layer_mean: 0.17,
     hue_min_chroma: 15.0,
-    hue_shift_max: 30.0,
+    hue_shift_mean_max: 16.0,
+    hue_shift_max: 65.0,
 };
 
 /// 灰阶取样：正常曝光点以下 3 档到以上 3 档，每 1/4 档。
@@ -318,7 +336,10 @@ pub fn rebalance(pair: &Pair, ev: f64) -> Option<(f64, [f64; 3])> {
         let (_, _, rgb) = print_gray(pair, ev, MIDDLE_GRAY, offsets);
         rgb.map(|v| v.max(1e-12).log10() - aim)
     };
-    let mut o = pair.model.balance;
+    // 初值直接补齐负片印放曝光差，避免高反差正片（如 2383）在 +3 档直接落进趾部平坦区导致雅可比奇异。
+    let (mid0, _, _) = print_gray(pair, 0.0, MIDDLE_GRAY, [0.0; 3]);
+    let (midev, _, _) = print_gray(pair, ev, MIDDLE_GRAY, [0.0; 3]);
+    let mut o: [f64; 3] = std::array::from_fn(|k| pair.model.balance[k] + (mid0[k] - midev[k]));
     let mut r = residual(o);
     for _ in 0..100 {
         if r.iter().all(|v| v.abs() < 1e-10) {

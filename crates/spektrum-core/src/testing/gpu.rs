@@ -126,6 +126,20 @@ impl TestGpu {
             .to_vec()
     }
 
+    /// 读回一张 rgba16uint 纹理，每像素 4 个 u16，按行优先。
+    pub fn read_rgba16u(&self, texture: &wgpu::Texture) -> Vec<[u16; 4]> {
+        assert_eq!(texture.format(), wgpu::TextureFormat::Rgba16Uint);
+        self.read_texture_bytes(texture, 8)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&word| u16::from_le_bytes(word))
+            .collect::<Vec<_>>()
+            .as_chunks::<4>()
+            .0
+            .to_vec()
+    }
+
     /// 读回一张 rgba32float 纹理，每像素 4 个 f32，按行优先。
     pub fn read_rgba32f(&self, texture: &wgpu::Texture) -> Vec<[f32; 4]> {
         assert_eq!(texture.format(), wgpu::TextureFormat::Rgba32Float);

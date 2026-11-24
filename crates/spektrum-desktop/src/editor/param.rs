@@ -10,12 +10,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{
     InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
 };
 use gpui_kit::component::label::Label;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use spektrum_core::film::{EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
 
@@ -121,6 +123,15 @@ pub enum ParamEvent {
     Preview(f64),
     /// 定下来的值：记一步撤销历史。
     Commit(f64),
+    /// 标签旁的附属按钮被点击（例如负片曝光旁的「自动测光」）。
+    Action,
+}
+
+struct ParamAction {
+    id: &'static str,
+    label: SharedString,
+    tooltip: SharedString,
+    loading: bool,
 }
 
 pub struct ParamControl {
@@ -128,6 +139,8 @@ pub struct ParamControl {
     label: SharedString,
     /// 读屏软件念的名字：同一面板里有两个“曝光”，这里写全（“负片曝光”）。
     accessibility_label: SharedString,
+    /// 标签旁可选的小动作按钮（例如手动「自动测光」，SIM-03 / D-36）。
+    action: Option<ParamAction>,
     slider: Entity<SliderState>,
     input: Entity<InputState>,
     /// 控件现在显示的值。
@@ -172,12 +185,37 @@ impl ParamControl {
             spec,
             label,
             accessibility_label,
+            action: None,
             slider,
             input,
             value: spec.default,
             disabled: true,
             slider_bounds: Rc::new(Cell::new(None)),
             _subscriptions: subscriptions,
+        }
+    }
+
+    /// 在标签旁挂一个小动作按钮（点击发 [`ParamEvent::Action`]）。
+    pub fn with_action(
+        mut self,
+        id: &'static str,
+        label: impl Into<SharedString>,
+        tooltip: impl Into<SharedString>,
+    ) -> Self {
+        self.action = Some(ParamAction {
+            id,
+            label: label.into(),
+            tooltip: tooltip.into(),
+            loading: false,
+        });
+        self
+    }
+
+    /// 设置标签旁动作按钮的加载状态（计算自动测光期间防重复触发）。
+    pub fn set_action_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
+        if let Some(action) = &mut self.action {
+            action.loading = loading;
+            cx.notify();
         }
     }
 
@@ -278,21 +316,40 @@ impl ParamControl {
 }
 
 impl Render for ParamControl {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let slider_bounds = self.slider_bounds.clone();
+        let disabled = self.disabled;
+        let action_button = self.action.as_ref().map(|action| {
+            Button::new(action.id)
+                .outline()
+                .xsmall()
+                .label(action.label.clone())
+                .tooltip(action.tooltip.clone())
+                .loading(action.loading)
+                .disabled(disabled || action.loading)
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(ParamEvent::Action)))
+        });
         v_flex()
             .gap_2()
             .child(
                 h_flex()
+                    .items_center()
                     .gap_2()
                     .justify_between()
-                    .child(Label::new(self.label.clone()))
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .min_w_0()
+                            .child(Label::new(self.label.clone()))
+                            .when_some(action_button, |row, button| row.child(button)),
+                    )
                     .child(
                         NumberInput::new(&self.input)
                             .small()
                             .w_24()
                             .accessibility_label(self.accessibility_label.clone())
-                            .disabled(self.disabled),
+                            .disabled(disabled),
                     ),
             )
             .child(

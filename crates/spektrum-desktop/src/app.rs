@@ -9,9 +9,10 @@ use gpui_kit::*;
 use rust_i18n::t;
 
 use crate::editor::{
-    Editor, INSPECTOR_WIDTH_REMS, Open, Redo, TOOLBAR_HEIGHT_REMS, ToggleZoom, Undo,
+    About, CopySettings, Editor, Export, INSPECTOR_WIDTH_REMS, Open, PasteSettings, Redo,
+    TOOLBAR_HEIGHT_REMS, ToggleFilmCompare, ToggleTestStrip, ToggleZoom, Undo,
 };
-use crate::preview::{self, GpuContext, PreviewRenderer};
+use crate::preview::{self, GpuContext, PreviewRenderer, ThumbnailRenderer};
 
 actions!(spektrum, [Quit]);
 
@@ -28,12 +29,13 @@ pub struct RunOptions {
 
 pub fn run(options: RunOptions) -> Result<()> {
     // 先建 GPU 设备：没有可用 GPU 就直接报错退出，不开空窗口。
-    let gpu = GpuContext::new()?;
+    let gpu = Arc::new(GpuContext::new()?);
     let gpu_description = gpu.describe();
     let max_photo_dimension = gpu.max_photo_dimension();
     log::info!("预览 GPU: {gpu_description}，照片宽高上限 {max_photo_dimension}");
     let library = Arc::new(crate::films::load()?);
-    let (renderer, frames) = PreviewRenderer::spawn(gpu, library.clone())?;
+    let (renderer, frames) = PreviewRenderer::spawn(gpu.clone(), library.clone())?;
+    let (thumb_renderer, thumb_rx) = ThumbnailRenderer::spawn(gpu, library.clone())?;
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
@@ -45,12 +47,19 @@ pub fn run(options: RunOptions) -> Result<()> {
             cx.set_menus([
                 Menu {
                     name: "Spektrum".into(),
-                    items: vec![MenuItem::action(t!("menu.app_quit"), Quit)],
+                    items: vec![
+                        MenuItem::action(t!("menu.app_about"), About),
+                        MenuItem::separator(),
+                        MenuItem::action(t!("menu.app_quit"), Quit),
+                    ],
                     disabled: false,
                 },
                 Menu {
                     name: t!("menu.file").into(),
-                    items: vec![MenuItem::action(t!("command.open"), Open)],
+                    items: vec![
+                        MenuItem::action(t!("command.open"), Open),
+                        MenuItem::action(t!("command.export"), Export),
+                    ],
                     disabled: false,
                 },
                 Menu {
@@ -58,6 +67,19 @@ pub fn run(options: RunOptions) -> Result<()> {
                     items: vec![
                         MenuItem::action(t!("command.undo"), Undo),
                         MenuItem::action(t!("command.redo"), Redo),
+                        MenuItem::separator(),
+                        MenuItem::action(t!("command.copy_settings"), CopySettings),
+                        MenuItem::action(t!("command.paste_settings"), PasteSettings),
+                    ],
+                    disabled: false,
+                },
+                Menu {
+                    name: t!("menu.view").into(),
+                    items: vec![
+                        MenuItem::action(t!("command.zoom_toggle_menu"), ToggleZoom),
+                        MenuItem::separator(),
+                        MenuItem::action(t!("command.test_strip"), ToggleTestStrip),
+                        MenuItem::action(t!("command.film_compare"), ToggleFilmCompare),
                     ],
                     disabled: false,
                 },
@@ -75,6 +97,8 @@ pub fn run(options: RunOptions) -> Result<()> {
                     Editor::new(
                         renderer,
                         frames,
+                        thumb_renderer,
+                        thumb_rx,
                         library,
                         max_photo_dimension,
                         fixed_preview,
@@ -115,25 +139,35 @@ fn bind_keys(cx: &mut App) {
         cx.bind_keys([
             KeyBinding::new("cmd-q", Quit, None),
             KeyBinding::new("cmd-o", Open, None),
+            KeyBinding::new("cmd-e", Export, None),
             KeyBinding::new("cmd-z", Undo, None),
             KeyBinding::new("cmd-shift-z", Redo, None),
+            KeyBinding::new("cmd-shift-c", CopySettings, None),
+            KeyBinding::new("cmd-shift-v", PasteSettings, None),
+            KeyBinding::new("cmd-1", ToggleZoom, None),
+            KeyBinding::new("cmd-2", ToggleTestStrip, None),
+            KeyBinding::new("cmd-3", ToggleFilmCompare, None),
         ]);
     } else {
         cx.bind_keys([
             KeyBinding::new("ctrl-q", Quit, None),
             KeyBinding::new("ctrl-o", Open, None),
+            KeyBinding::new("ctrl-e", Export, None),
             KeyBinding::new("ctrl-z", Undo, None),
             KeyBinding::new("ctrl-shift-z", Redo, None),
             KeyBinding::new("ctrl-y", Redo, None),
+            KeyBinding::new("ctrl-shift-c", CopySettings, None),
+            KeyBinding::new("ctrl-shift-v", PasteSettings, None),
             KeyBinding::new("ctrl-1", ToggleZoom, None),
+            KeyBinding::new("ctrl-2", ToggleTestStrip, None),
+            KeyBinding::new("ctrl-3", ToggleFilmCompare, None),
         ]);
     }
-    #[cfg(target_os = "macos")]
-    cx.bind_keys([KeyBinding::new("cmd-1", ToggleZoom, None)]);
 }
 
-/// 打开、撤销、重做、缩放切换交给编辑器。在应用一级注册：不管焦点在哪（包括还没有焦点时），菜单和快捷键
-/// 都能用。数值框有焦点时，它自己的撤销快捷键（上下文更具体）先生效，撤销的是框里的文字。
+/// 打开、导出、撤销、重做、拷贝/粘贴参数、视图切换与关于交给编辑器。在应用一级注册：
+/// 不管焦点在哪（包括还没有焦点时），菜单和快捷键都能用。数值框有焦点时，它自己的撤销快捷键
+/// （上下文更具体）先生效，撤销的是框里的文字。
 fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx: &mut App) {
     fn route<A: Action>(
         window: AnyWindowHandle,
@@ -147,10 +181,16 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
             });
         });
     }
+    route::<About>(window, editor.clone(), Editor::open_about, cx);
     route::<Open>(window, editor.clone(), Editor::open_dialog, cx);
+    route::<Export>(window, editor.clone(), Editor::open_export, cx);
     route::<Undo>(window, editor.clone(), Editor::undo, cx);
     route::<Redo>(window, editor.clone(), Editor::redo, cx);
-    route::<ToggleZoom>(window, editor, Editor::toggle_zoom, cx);
+    route::<CopySettings>(window, editor.clone(), Editor::copy_settings, cx);
+    route::<PasteSettings>(window, editor.clone(), Editor::paste_settings, cx);
+    route::<ToggleZoom>(window, editor.clone(), Editor::toggle_zoom, cx);
+    route::<ToggleTestStrip>(window, editor.clone(), Editor::toggle_test_strip, cx);
+    route::<ToggleFilmCompare>(window, editor, Editor::toggle_film_compare, cx);
 }
 
 fn window_options(options: &RunOptions, cx: &App) -> WindowOptions {

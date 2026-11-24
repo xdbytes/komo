@@ -105,6 +105,10 @@ pub(crate) fn uint(ifd: &IFD, tag: u16) -> Option<u64> {
     (value.is_finite() && value >= 0.0 && value.fract() == 0.0).then_some(value as u64)
 }
 
+pub(crate) fn ascii_str(ifd: &IFD, tag: u16) -> Option<String> {
+    ascii(ifd, tag)
+}
+
 fn ascii(ifd: &IFD, tag: u16) -> Option<String> {
     match &entry(ifd, tag)?.value {
         Value::Ascii(text) => text.first().map(|s| s.trim_end_matches('\0').to_string()),

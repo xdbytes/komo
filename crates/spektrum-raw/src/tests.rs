@@ -1222,3 +1222,134 @@ fn rejects_unsupported() {
         Err(RawError::NotDng)
     ));
 }
+
+#[test]
+fn vendor_bayer_converts_linearizes_rotates_and_builds_camera_color() {
+    use std::collections::HashMap;
+
+    use rawler::cfa::{CFA, PlaneColor};
+    use rawler::decoders::Camera;
+    use rawler::imgop::xyz::Illuminant as RIllu;
+    use rawler::imgop::{Dim2, Point, Rect};
+    use rawler::rawimage::{
+        BlackLevel, CFAConfig, RawImage, RawImageData, RawPhotometricInterpretation, WhiteLevel,
+    };
+    use spektrum_core::input_transform::SourceColorSpace;
+
+    let mut cam = Camera::new();
+    cam.make = "Canon".into();
+    cam.model = "EOS R5".into();
+    cam.clean_make = "Canon".into();
+    cam.clean_model = "EOS R5".into();
+    cam.real_bps = 14;
+    cam.cfa = CFA::new("RGGB");
+    let mut cm = HashMap::new();
+    cm.insert(
+        RIllu::A,
+        vec![0.81, -0.25, -0.08, -0.45, 1.24, 0.23, -0.07, 0.16, 0.69],
+    );
+    cm.insert(
+        RIllu::D65,
+        vec![0.73, -0.21, -0.06, -0.49, 1.27, 0.25, -0.09, 0.18, 0.66],
+    );
+    cam.color_matrix = cm;
+
+    // 20×16 原始图，有效区从 (2, 2) 起 16×12，黑电平 512，白电平 16383，中性灰填充。
+    let (w, h) = (20usize, 16usize);
+    let data = vec![8448u16; w * h];
+    let cfa_cfg = CFAConfig::new(&CFA::new("RGGB"), &PlaneColor::new("RGB"));
+    let mut raw = RawImage::new_with_data(
+        cam,
+        RawImageData::Integer(data),
+        w,
+        h,
+        1,
+        [2.0, 1.0, 1.5, 0.0],
+        RawPhotometricInterpretation::Cfa(cfa_cfg),
+        Some(BlackLevel::new(&[512u16; 4], 2, 2, 1)),
+        Some(WhiteLevel::new(vec![16_383])),
+        false,
+    );
+    raw.active_area = Some(Rect::new(Point::new(2, 2), Dim2::new(16, 12)));
+    raw.crop_area = Some(Rect::new(Point::new(4, 2), Dim2::new(14, 12)));
+
+    let exif = super::RawExif {
+        make: Some("Canon".into()),
+        model: Some("EOS R5".into()),
+        iso_speed_ratings: Some(400),
+        ..super::RawExif::default()
+    };
+
+    // Orientation 6（顺时针 90°）：14×12 应变为 12×14。
+    let photo = super::vendor::convert_raw_image(raw, Some(6), exif.clone(), 16_384).unwrap();
+    assert_eq!((photo.width, photo.height), (12, 14));
+    assert_eq!(photo.camera_name, "Canon EOS R5");
+    assert_eq!(photo.exif, exif);
+    // wb_coeffs [2, 1, 1.5] → AsShotNeutral [0.5, 1.0, 2/3]。
+    let neutral = photo.camera.as_shot_neutral.expect("应有白平衡");
+    assert!((neutral[0] - 0.5).abs() < 1e-6);
+    assert!((neutral[1] - 1.0).abs() < 1e-6);
+    assert!((neutral[2] - 1.0 / 1.5).abs() < 1e-6);
+    assert!(photo.camera.color_matrix[0].is_some());
+    assert!(photo.camera.color_matrix[1].is_some());
+    // 组装出的 CameraColor 必须能通过引擎 DNG 第 6 章校验。
+    SourceColorSpace::from_camera(&photo.camera).expect("引擎应接受 6 品牌 RAW 的 CameraColor");
+}
+
+#[test]
+fn vendor_rejects_xtrans_and_raf() {
+    use rawler::cfa::{CFA, PlaneColor};
+    use rawler::decoders::Camera;
+    use rawler::rawimage::{
+        BlackLevel, CFAConfig, RawImage, RawImageData, RawPhotometricInterpretation, WhiteLevel,
+    };
+
+    let mut cam = Camera::new();
+    cam.real_bps = 14;
+    // 6×6 富士 X-Trans 阵列。
+    let xtrans = CFA::new("GGRGGBGGRGGBGGRGGBGGRGGBGGRGGBGGRGGB");
+    cam.cfa = xtrans.clone();
+    let cfg = CFAConfig::new(&xtrans, &PlaneColor::new("RGB"));
+    let raw = RawImage::new_with_data(
+        cam,
+        RawImageData::Integer(vec![1000u16; 16 * 16]),
+        16,
+        16,
+        1,
+        [1.0; 4],
+        RawPhotometricInterpretation::Cfa(cfg),
+        Some(BlackLevel::zero(1, 1, 1)),
+        Some(WhiteLevel::new(vec![16_383])),
+        false,
+    );
+    let err = super::vendor::convert_raw_image(raw, None, super::RawExif::default(), 16_384)
+        .err()
+        .expect("X-Trans 应被拒绝");
+    assert!(matches!(
+        err,
+        RawError::Unsupported(Unsupported::CfaPattern(_))
+    ));
+
+    // 扩展名 .raf 应返回 CameraFormat("RAF")。
+    let raf_err = super::vendor::decode_vendor_raw(
+        std::path::Path::new("test.RAF"),
+        &RawSource::new_from_slice(&[0u8; 64]),
+        16_384,
+    )
+    .err()
+    .expect("RAF 应被拒绝");
+    assert!(matches!(
+        raf_err,
+        RawError::Unsupported(Unsupported::CameraFormat(ref fmt)) if fmt == "RAF"
+    ));
+}
+
+#[test]
+fn dng_extracts_basic_exif() {
+    let dng = Dng::bayer(16, 16, vec![1000u16; 16 * 16])
+        .tag(tags::MAKE, "TestMake")
+        .tag(tags::MODEL, "TestModel");
+    let photo = dng.decode().unwrap();
+    assert_eq!(photo.exif.make.as_deref(), Some("TestMake"));
+    assert_eq!(photo.exif.model.as_deref(), Some("TestModel"));
+}

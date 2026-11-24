@@ -170,3 +170,67 @@ fn library_needs_both_kinds_and_unique_ids() {
     let library = FilmLibrary::new([data::vision3().clone(), data::endura().clone()]).unwrap();
     assert_eq!(library.resolve("", "").negative.id, "kodak-vision3-250d");
 }
+
+#[test]
+fn print_film_parses_and_builds_model() {
+    use crate::film::{FilmModel, MIDDLE_GRAY, reference};
+
+    // 1. 不带 dmin（清晰片基按 0 处理）
+    let mut table: toml::Table = data::PORTRA_ENDURA.parse().unwrap();
+    table.insert("id".into(), "test-print-2383".into());
+    table.insert("kind".into(), "print_film".into());
+    let text = toml::to_string(&table).unwrap();
+    let pf = FilmStock::from_toml(&text).unwrap();
+    assert_eq!(pf.kind, StockKind::PrintFilm);
+    assert!(pf.kind.is_print_media());
+    assert!(pf.dmin.is_none());
+
+    let library = FilmLibrary::new([data::vision3().clone(), pf.clone()]).unwrap();
+    let resolved = library.resolve("kodak-vision3-250d", "test-print-2383");
+    assert!(resolved.missing.is_empty());
+    assert_eq!(resolved.paper.kind, StockKind::PrintFilm);
+
+    let model = FilmModel::build(data::vision3(), &pf).unwrap();
+    let mid = reference::trace(&model, &Default::default(), [MIDDLE_GRAY; 3]).rgb;
+    for ch in mid {
+        assert!((ch - MIDDLE_GRAY).abs() < 1e-4, "自动平衡中灰偏差：{mid:?}");
+    }
+
+    // 2. 带可选片基 dmin 光谱：p = 0 依然精确归一到片基白 (1, 1, 1)
+    let mut table_dmin = table;
+    let base: Vec<toml::Value> = (0..81)
+        .map(|i| toml::Value::Float(0.05 + 0.02 * (i as f64 / 80.0)))
+        .collect();
+    table_dmin["spectral"]
+        .as_table_mut()
+        .unwrap()
+        .insert("dmin".into(), toml::Value::Array(base));
+    let pf_dmin = FilmStock::from_toml(&toml::to_string(&table_dmin).unwrap()).unwrap();
+    assert!(pf_dmin.dmin.is_some());
+    let model_dmin = FilmModel::build(data::vision3(), &pf_dmin).unwrap();
+    let white = reference::scan(&model_dmin, [0.0; 3]).rgb;
+    for ch in white {
+        assert!((ch - 1.0).abs() < 1e-4, "片基白应归一到 1.0：{white:?}");
+    }
+}
+
+#[test]
+fn auto_exposure_metering_properties() {
+    use crate::film::{MIDDLE_GRAY, auto_exposure, auto_exposure_rgba32f};
+
+    assert_eq!(auto_exposure(&[]), 0.0);
+    assert_eq!(auto_exposure(&[[0.0, 0.0, 0.0], [1e-5, 1e-5, 1e-5]]), 0.0);
+    assert_eq!(auto_exposure(&[[MIDDLE_GRAY; 3]; 16]), 0.0);
+    assert_eq!(auto_exposure(&[[MIDDLE_GRAY * 0.5; 3]; 16]), 1.0);
+    assert_eq!(auto_exposure(&[[MIDDLE_GRAY * 2.0; 3]; 16]), -1.0);
+    // 钳位在 ±4.0 档
+    assert_eq!(auto_exposure(&[[0.001; 3]; 8]), 4.0);
+    assert_eq!(auto_exposure(&[[10.0; 3]; 8]), -4.0);
+    // rgba32f 封装与 f64 参考一致（忽略黑边像素）
+    let rgba = [
+        0.0f32, 0.0, 0.0, 1.0, // 黑边忽略
+        0.09, 0.09, 0.09, 1.0, // -1 档 -> 建议 +1.0
+        0.09, 0.09, 0.09, 1.0,
+    ];
+    assert_eq!(auto_exposure_rgba32f(&rgba), 1.0);
+}

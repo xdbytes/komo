@@ -31,6 +31,7 @@ pub mod cie;
 pub mod densitometry;
 pub mod display_encode;
 pub mod edit;
+pub mod export_encode;
 pub mod film;
 pub mod input_transform;
 pub mod pipeline;

@@ -500,3 +500,58 @@ pub fn apply_image(
         .map(|&c| print_pixel(model, offsets, c))
         .collect()
 }
+
+// ---------------------------------------------------------------------------
+// 第 20 节 确定性自动测光（M5，D-36）
+// ---------------------------------------------------------------------------
+
+/// 自动测光的有效最小亮度阈值（低于中灰约 11 档的纯黑/黑边像素不参与统计）。
+pub const AUTO_EXPOSURE_MIN_LUMA: f64 = 1e-4;
+/// 自动测光输出补偿档数的钳位上限（±4.0 档，落在界面 ±5.0 档以内）。
+pub const AUTO_EXPOSURE_CLAMP: f64 = 4.0;
+
+/// 规格第 20 节：基于工作空间线性 Rec.2020 像素的确定性对数几何平均测光（手动「自动测光」按钮，D-36）。
+///
+/// 1. 逐像素算 Rec.2020 亮度 $Y_i = 0.2627 R + 0.6780 G + 0.0593 B$；
+/// 2. 忽略非有限值与 $Y_i \le 10^{-4}$ 的黑边/极暗像素；无有效像素时返回 `0.0`；
+/// 3. 计算对数亮度均值 $\overline{\log_2 Y} = \frac{1}{N}\sum \log_2 Y_i$；
+/// 4. 令建议负片曝光补偿 $\Delta EV = \operatorname{clamp}(\log_2(0.18) - \overline{\log_2 Y}, -4, +4)$，
+///    并按界面步长取整到 `0.01` 档。
+pub fn auto_exposure(pixels: &[[f64; 3]]) -> f64 {
+    let mut sum_log2 = 0.0_f64;
+    let mut count = 0u64;
+    for &rgb in pixels {
+        let y = luminance(rgb);
+        if y.is_finite() && y > AUTO_EXPOSURE_MIN_LUMA {
+            sum_log2 += y.log2();
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    let mean_log2 = sum_log2 / count as f64;
+    let raw = (MIDDLE_GRAY.log2() - mean_log2).clamp(-AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_CLAMP);
+    let rounded = (raw * 100.0).round() / 100.0;
+    if rounded == 0.0 { 0.0 } else { rounded }
+}
+
+/// 便捷封装：从 `rgba32float` 字节缓冲（或 f32 切片）调用 [`auto_exposure`]。
+pub fn auto_exposure_rgba32f(rgba: &[f32]) -> f64 {
+    let mut sum_log2 = 0.0_f64;
+    let mut count = 0u64;
+    for px in rgba.as_chunks::<4>().0 {
+        let y = luminance([f64::from(px[0]), f64::from(px[1]), f64::from(px[2])]);
+        if y.is_finite() && y > AUTO_EXPOSURE_MIN_LUMA {
+            sum_log2 += y.log2();
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    let mean_log2 = sum_log2 / count as f64;
+    let raw = (MIDDLE_GRAY.log2() - mean_log2).clamp(-AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_CLAMP);
+    let rounded = (raw * 100.0).round() / 100.0;
+    if rounded == 0.0 { 0.0 } else { rounded }
+}

@@ -1,0 +1,37 @@
+# 由位图追踪脚本按 recipe.toml 从 H-1-2383 Rev 3-22 原始嵌入位图提取并经叠图目检确认。
+# 数据在同目录的 CSV 里，每张图一个文件，列是 curve、x、y。
+
+generated_by = "spektrum-digitize bitmap-trace (D-36 A2)"
+
+[source]
+id = "kodak-vision-2383-h12383"
+title = "KODAK VISION Color Print Film 2383 / 3383"
+publisher = "Eastman Kodak Company"
+publication = "H-1-2383"
+edition = "2022-03"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION-2383-Technical-Data.pdf"
+sha256 = "181eecf54c11da2dab995ffc230a549d675883bd30cced41e7d823302c2c4db2"
+retrieved = "2026-11-24"
+copyright = "© 2022 EASTMAN KODAK COMPANY"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+
+[[figure]]
+id = "sensitometry"
+title = "Sensitometric Curves"
+page = 4
+data_file = "sensitometry.csv"
+annotations = ["Exposure: 1/500 sec Tungsten plus KODAK Heat Absorbing Glass, No. 2043 (plus Series 1700 Filter)", "Process: ECP-2D; Status A Densitometry"]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral Sensitivity Curves"
+page = 5
+data_file = "spectral_sensitivity.csv"
+annotations = ["Exposure: Tungsten exp 1/50 sec", "Process: ECP-2D", "D=1.0"]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral Dye Density Curves"
+page = 5
+data_file = "spectral_dye_density.csv"
+annotations = ["Normalized dyes to form a visual neutral density of 1.0 for a xenon-arc viewing illuminant", "Process: CP-2D"]

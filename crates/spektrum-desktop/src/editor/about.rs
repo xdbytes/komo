@@ -1,0 +1,229 @@
+//! 「关于」页（SIM-06）：展示应用版本、开源许可、商标声明以及胶片库中全部 15 款
+//! 胶片与印放介质依据的厂商数据手册出处与版本日期。
+
+use std::sync::Arc;
+
+use gpui_kit::base::StyledExt as _;
+use gpui_kit::component::dialog::{DialogClose, DialogFooter};
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::*;
+use rust_i18n::t;
+use spektrum_core::film::{FilmLibrary, FilmStock, Source, StockKind};
+
+/// 按类别（负片、彩色相纸、电影正片）整理胶片库并按商品名排序。
+pub fn grouped_stocks(
+    library: &FilmLibrary,
+) -> (Vec<&FilmStock>, Vec<&FilmStock>, Vec<&FilmStock>) {
+    let sort_kind = |kind: StockKind| {
+        let mut items: Vec<&FilmStock> = library
+            .stocks()
+            .filter(|stock| stock.kind == kind)
+            .map(Arc::as_ref)
+            .collect();
+        items.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+        items
+    };
+    (
+        sort_kind(StockKind::Negative),
+        sort_kind(StockKind::Paper),
+        sort_kind(StockKind::PrintFilm),
+    )
+}
+
+/// 将单条手册出处格式化为清晰的一行文本。
+pub fn format_source_line(source: &Source) -> String {
+    let mut parts = Vec::new();
+    if !source.publication.is_empty() {
+        parts.push(source.publication.as_str());
+    }
+    if !source.title.is_empty() {
+        parts.push(source.title.as_str());
+    }
+    if !source.edition.is_empty() {
+        parts.push(source.edition.as_str());
+    }
+    if !source.publisher.is_empty() {
+        parts.push(source.publisher.as_str());
+    }
+    let is_template_only = !source.used_for.is_empty()
+        && source
+            .used_for
+            .iter()
+            .all(|usage| usage.ends_with("_template"));
+    let base = parts.join(" · ");
+    if is_template_only {
+        t!("about.source_template_line", source = base).into_owned()
+    } else {
+        base
+    }
+}
+
+/// 打开「关于 Spektrum」对话框（SIM-06）。
+pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mut App) {
+    window.open_dialog(cx, move |dialog, _window, cx| {
+        let theme = cx.theme();
+        let (negatives, papers, print_films) = grouped_stocks(&library);
+        let total = negatives.len() + papers.len() + print_films.len();
+
+        let render_group = |heading: SharedString, stocks: &[&FilmStock]| {
+            v_flex()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .font_semibold()
+                        .text_color(theme.muted_foreground)
+                        .child(heading),
+                )
+                .children(stocks.iter().map(|stock| {
+                    v_flex()
+                        .gap_1()
+                        .p_2()
+                        .rounded(theme.radius)
+                        .border_1()
+                        .border_color(theme.border)
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_medium()
+                                        .text_color(theme.foreground)
+                                        .child(stock.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.muted_foreground)
+                                        .child(format!("{} · {}", stock.id, stock.data_version)),
+                                ),
+                        )
+                        .children(stock.sources.iter().map(|source| {
+                            v_flex()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.muted_foreground)
+                                        .child(format_source_line(source)),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(theme.muted_foreground)
+                                        .child(source.copyright.clone()),
+                                )
+                        }))
+                }))
+        };
+
+        let body =
+            v_flex()
+                .id("about-scroll-body")
+                .max_h(px(480.0))
+                .pr_2()
+                .gap_4()
+                .overflow_y_scrollbar()
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(
+                            h_flex()
+                                .items_baseline()
+                                .gap_2()
+                                .child(div().text_lg().font_semibold().child("Spektrum"))
+                                .child(div().text_sm().text_color(theme.muted_foreground).child(
+                                    t!("about.version", version = env!("CARGO_PKG_VERSION")),
+                                )),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(theme.muted_foreground)
+                                .child(t!("about.subtitle")),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child(t!("about.license")),
+                        ),
+                )
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .p_3()
+                        .rounded(theme.radius)
+                        .bg(theme.muted)
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(theme.foreground)
+                                .child(t!("about.trademarks_title")),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .child(t!("about.trademarks_body")),
+                        ),
+                )
+                .child(
+                    v_flex()
+                        .gap_3()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_semibold()
+                                .text_color(theme.foreground)
+                                .child(t!("about.sources_title", count = total)),
+                        )
+                        .child(render_group(
+                            t!("about.group_negatives", count = negatives.len()).into(),
+                            &negatives,
+                        ))
+                        .child(render_group(
+                            t!("about.group_papers", count = papers.len()).into(),
+                            &papers,
+                        ))
+                        .child(render_group(
+                            t!("about.group_print_films", count = print_films.len()).into(),
+                            &print_films,
+                        )),
+                );
+
+        dialog
+            .title(t!("about.title"))
+            .width(px(620.0))
+            .child(body)
+            .footer(DialogFooter::new().child(
+                DialogClose::new().trigger(|button| button.small().label(t!("command.close"))),
+            ))
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_source_line, grouped_stocks};
+
+    #[test]
+    fn about_lists_all_fifteen_stocks_with_datasheet_sources() {
+        let library = crate::films::load().unwrap();
+        let (negatives, papers, print_films) = grouped_stocks(&library);
+        assert_eq!(negatives.len(), 12);
+        assert_eq!(papers.len(), 2);
+        assert_eq!(print_films.len(), 1);
+        for stock in negatives.into_iter().chain(papers).chain(print_films) {
+            assert!(!stock.sources.is_empty(), "{} 缺少手册出处", stock.id);
+            for source in &stock.sources {
+                let line = format_source_line(source);
+                assert!(!line.is_empty(), "{} 出处为空", stock.id);
+                assert!(!source.publication.is_empty(), "{} 缺手册编号", stock.id);
+            }
+        }
+    }
+}

@@ -13,7 +13,7 @@ mod gpu;
 pub mod reference;
 
 pub use gpu::{ChannelOrder, DisplayEncoder, INPUT_FORMATS, OUTPUT_FORMAT};
-pub use reference::DisplaySpace;
+pub use reference::{DisplayIccError, DisplayProfile, DisplaySpace, DisplayTarget};
 
 #[cfg(test)]
 mod tests;

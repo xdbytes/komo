@@ -34,7 +34,7 @@ use anyhow::{Context as _, Result, bail};
 use gpui_kit::*;
 
 use crate::editor::{Editor, INSPECTOR_WIDTH_REMS, TOOLBAR_HEIGHT_REMS, slider_scalar};
-use crate::photo::{BYTES_PER_PIXEL, ColorSource, Photo};
+use crate::photo::{BYTES_PER_PIXEL, ColorSource, ExifData, Photo, PixelFormat};
 use memory::MemorySampler;
 use record::Recorder;
 use spektrum_core::input_transform::SourceColorSpace;
@@ -520,8 +520,11 @@ fn synthetic_photo(viewport: (u32, u32)) -> Photo {
         path: "合成照片（基准测试）".into(),
         size,
         pixels,
+        pixel_format: PixelFormat::Rgba16,
+        is_8bit: false,
         color_space: SourceColorSpace::srgb(),
         color_source: ColorSource::Embedded,
+        exif: ExifData::default(),
     }
 }
 

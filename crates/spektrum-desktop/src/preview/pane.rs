@@ -20,8 +20,11 @@ use spektrum_core::edit::EditState;
 use spektrum_core::pipeline::Size;
 use spektrum_core::schedule::{Phase, RenderRegion};
 
-use super::renderer::{FrameReceiver, FrameTimes, PreviewRenderer, PreviewRequest, RenderedFrame};
+use super::renderer::{
+    FrameReceiver, FrameTimes, PreviewRenderer, PreviewRequest, RenderedFrame, UploadedPhotoWaiter,
+};
 use crate::photo::Photo;
+use crate::preview::GpuContext;
 
 /// 预览缩放模式：适应视口，或 100% 物理 1:1 像素查看真实颗粒与细节（UX-06）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,6 +199,21 @@ impl PreviewPane {
         self.requested = request.clone();
         self.renderer.open(photo, self.next_photo, request);
         cx.notify();
+    }
+
+    /// 当前打开照片的内部代号。
+    pub fn photo_id(&self) -> Option<u64> {
+        self.photo.map(|(id, _)| id)
+    }
+
+    /// 共享 GPU 上下文。
+    pub fn gpu(&self) -> Arc<GpuContext> {
+        self.renderer.gpu()
+    }
+
+    /// 跨线程等待已上传原图纹理的句柄。
+    pub fn uploaded_waiter(&self) -> UploadedPhotoWaiter {
+        self.renderer.uploaded_waiter()
     }
 
     /// 当前缩放模式。

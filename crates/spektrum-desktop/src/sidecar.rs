@@ -223,7 +223,7 @@ fn modified(path: &Path) -> Option<std::time::SystemTime> {
 }
 
 /// 先写 `<文件名>.tmp`，再改名成 `path`（同一目录里改名是原子的，Windows 上也会替换已有文件）。
-fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
     let temporary = PathBuf::from(temporary);

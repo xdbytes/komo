@@ -1,52 +1,87 @@
-//! 编辑器：主窗口的内容。打开照片、预览、参数面板、撤销和重做。
+//! 编辑器：主窗口的内容。打开照片、预览、参数面板、预设与剪贴板、试条与胶片对比、
+//! 分块导出与「关于」页。
 //!
-//! - 工具栏：打开…、文件名和尺寸（没有嵌入色彩配置时提示按 sRGB 处理，D-17）、撤销、重做。
-//! - 预览区：照片适应视口（`crate::preview`）；没有照片时是空状态，打开中显示进度。
-//! - 右侧参数面板（SIM-03，D-29）：“负片”一节是胶片和负片曝光，“印放”一节是相纸、印放曝光和
-//!   青、品、黄三个滤色。胶片、相纸是下拉选择（`stock`），数值参数是滑块加数值框（`param`）。
+//! - 工具栏：打开…、文件名与信息、试条、对比、100% / 适应缩放、导出…、撤销、重做、关于。
+//! - 预览区：适应视口 / 100% 预览（`crate::preview`），或切换为试条 / 胶片对比缩略图网格（UX-05）；
+//!   没有照片时是空状态，打开中显示进度。后台导出时顶部显示非阻塞进度条与取消按钮（OUT-01）。
+//! - 右侧参数面板（SIM-03，D-29、D-35、D-36）：
+//!   - 「预设」：整份保存/应用/删除 `<用户目录>/Presets/*.spektrum`（UX-04）；
+//!   - 「负片」：胶片选择、负片曝光（±5 档，附手动「自动测光」按钮）、光晕、DIR 效应、颗粒；
+//!   - 「印放」：印放介质（按彩色相纸 / 电影正片分组显示、允许自由搭配）、印放曝光、青品黄滤色。
 //!
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
 //! （`Phase::Interactive`），松手才记一步，发补全请求（`Phase::Settled`）。
-//! 打开、撤销、重做是 [`Open`]、[`Undo`]、[`Redo`] 三个动作，菜单、快捷键和工具栏按钮调同一组方法。
-//!
-//! 参数自动存进照片的附属文件（UX-07，`crate::sidecar`）：打开照片时和解码一起在后台读，
-//! 每记一步、每次撤销重做都写一次。附属文件读不了时不覆盖它，这次的修改不保存，界面说明。
+//! 参数自动存进照片的附属文件（UX-07，`crate::sidecar`）。
 
+mod about;
+mod darkroom;
 mod document;
+mod export_dialog;
 mod param;
 mod stock;
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::dialog::{DialogClose, DialogFooter};
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, WindowExt as _,
+    h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
-use spektrum_core::edit::EditState;
+use spektrum_core::edit::{self, EditState, FileError};
+use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::film::{FilmLibrary, StockKind};
-use spektrum_core::schedule::Phase;
+use spektrum_core::schedule::{Phase, RequestClock};
 
+use crate::export::{self, ExportFormat, ExportOutcome, ExportProgress, ExportRequest};
 use crate::photo::{ColorSource, ImportError, Photo};
-use crate::preview::{FrameReceiver, PreviewPane, PreviewRenderer, ZoomMode};
+use crate::presets::{PresetEntry, PresetStore};
+use crate::preview::{
+    FrameReceiver, PreviewPane, PreviewRenderer, THUMBNAIL_MAX_SIDE, ThumbnailBatch,
+    ThumbnailReceiver, ThumbnailRenderer, ZoomMode, compute_auto_exposure,
+};
 use crate::sidecar::{LoadError, Sidecar, Target};
+use darkroom::{
+    COMPARE_MAX, COMPARE_MIN, CompareTarget, CompareVariant, StripConfig, StripCount,
+    StripDimension, StripVariant, ViewMode, available_compare_stocks, build_compare_variants,
+    build_strip_variants, default_compare_selection, render_thumb_canvas, toggle_compare_id,
+};
 use document::Document;
+use export_dialog::{ExportDialogState, ensure_extension, suggested_filename};
 #[cfg(feature = "bench")]
 pub use param::slider_scalar;
 use param::{ParamControl, ParamEvent, ParamSpec};
-use stock::{StockChoice, StockChoices};
+use stock::{PrintMediaChoices, StockChoice, StockChoices};
 
-actions!(spektrum, [Open, Undo, Redo, ToggleZoom]);
+actions!(
+    spektrum,
+    [
+        About,
+        Open,
+        Export,
+        Undo,
+        Redo,
+        CopySettings,
+        PasteSettings,
+        ToggleZoom,
+        ToggleTestStrip,
+        ToggleFilmCompare
+    ]
+);
 
 /// 工具栏高度（rem）。
 pub const TOOLBAR_HEIGHT_REMS: f32 = 2.5;
@@ -144,6 +179,19 @@ impl Param {
     }
 }
 
+/// 后台分块导出的运行态（不阻塞主预览，OUT-01）。
+struct ActiveExport {
+    file_name: SharedString,
+    progress: Option<ExportProgress>,
+    cancel_clock: RequestClock,
+    _task: Task<()>,
+}
+
+enum ExportEvent {
+    Progress(ExportProgress),
+    Finished(Result<ExportOutcome, String>),
+}
+
 pub struct Editor {
     document: Option<Document>,
     /// 正在打开（解码）的文件。
@@ -153,22 +201,49 @@ pub struct Editor {
     preview: Entity<PreviewPane>,
     /// 数值参数的控件，按 [`Param::ALL`] 的顺序。
     params: Vec<(Param, Entity<ParamControl>)>,
-    /// 胶片（负片）和相纸的下拉选择。
+    /// 胶片（负片）与分组印放介质的下拉选择。
     negative: Entity<SelectState<StockChoices>>,
-    paper: Entity<SelectState<StockChoices>>,
-    /// 全部胶片包：照片的参数里有找不到的胶片、相纸时提示（film-data.md 第 5 节）。
+    paper: Entity<SelectState<PrintMediaChoices>>,
+    /// 预设存储、列表与下拉选择（UX-04）。
+    preset_store: Option<PresetStore>,
+    presets: Vec<PresetEntry>,
+    selected_preset: Option<String>,
+    preset_select: Entity<SelectState<Vec<SharedString>>>,
+    /// 全部胶片包。
     library: Arc<FilmLibrary>,
+    /// 批量缩略图渲染器与试条 / 胶片对比视图状态（UX-05）。
+    thumb_renderer: ThumbnailRenderer,
+    view_mode: ViewMode,
+    strip_config: StripConfig,
+    strip_variants: Vec<StripVariant>,
+    compare_target: CompareTarget,
+    compare_selected: Vec<String>,
+    compare_variants: Vec<CompareVariant>,
+    thumb_batch_id: u64,
+    thumb_images: Vec<Option<Arc<RenderImage>>>,
+    /// 换批或退出暗房网格时暂存待 `window.drop_image` 释放的图集图片，防止显存图集泄漏。
+    stale_thumb_images: Vec<Arc<RenderImage>>,
+    /// 导出对话框保留的选项状态与后台导出任务（OUT-01）。
+    export_options: Entity<ExportDialogState>,
+    active_export: Option<ActiveExport>,
     /// 预览区固定为这个物理像素尺寸（基准测试用）；`None` 时预览区填满剩下的地方。
     fixed_preview: Option<(u32, u32)>,
     _prompt: Option<Task<()>>,
+    _export_prompt: Option<Task<()>>,
     _decode: Option<Task<()>>,
+    auto_exposure_task: Option<Task<()>>,
+    _thumb_dispatch: Option<Task<()>>,
+    _thumb_receive: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl Editor {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         renderer: PreviewRenderer,
         frames: FrameReceiver,
+        thumb_renderer: ThumbnailRenderer,
+        thumb_rx: ThumbnailReceiver,
         library: Arc<FilmLibrary>,
         max_photo_dimension: u32,
         fixed_preview: Option<(u32, u32)>,
@@ -181,13 +256,22 @@ impl Editor {
             .into_iter()
             .map(|param| {
                 let control = cx.new(|cx| {
-                    ParamControl::new(
+                    let ctrl = ParamControl::new(
                         param.spec(),
                         param.label(),
                         param.accessibility_label(),
                         window,
                         cx,
-                    )
+                    );
+                    if param == Param::NegativeExposure {
+                        ctrl.with_action(
+                            "auto-exposure",
+                            t!("inspector.auto_exposure"),
+                            t!("inspector.auto_exposure_tooltip"),
+                        )
+                    } else {
+                        ctrl
+                    }
                 });
                 subscriptions.push(cx.subscribe_in(
                     &control,
@@ -199,27 +283,85 @@ impl Editor {
                 (param, control)
             })
             .collect();
+
         // 没有照片时也显示默认的一对（不能选）。
         let defaults = EditState::default();
-        let stock_select = |kind: StockKind, id: &str, window: &mut Window, cx: &mut App| {
-            let choices = StockChoice::list(&library, kind);
-            let selected = StockChoice::position(&choices, id);
-            cx.new(|cx| SelectState::new(choices, selected, window, cx))
-        };
-        let negative = stock_select(StockKind::Negative, &defaults.film.stock, window, cx);
-        let paper = stock_select(StockKind::Paper, &defaults.print.paper, window, cx);
-        for (select, kind) in [(&negative, StockKind::Negative), (&paper, StockKind::Paper)] {
-            subscriptions.push(cx.subscribe_in(
-                select,
-                window,
-                move |this, _, event: &SelectEvent<StockChoices>, window, cx| {
-                    let SelectEvent::Confirm(Some(id)) = event else {
+        let negative_choices = StockChoice::list_negatives(&library);
+        let negative_selected = StockChoice::position(&negative_choices, &defaults.film.stock);
+        let negative =
+            cx.new(|cx| SelectState::new(negative_choices, negative_selected, window, cx));
+
+        let paper_choices = StockChoice::list_print_media(&library);
+        let paper_selected =
+            StockChoice::print_media_position(&paper_choices, &defaults.print.paper);
+        let paper = cx.new(|cx| SelectState::new(paper_choices, paper_selected, window, cx));
+
+        subscriptions.push(cx.subscribe_in(
+            &negative,
+            window,
+            |this, _, event: &SelectEvent<StockChoices>, window, cx| {
+                let SelectEvent::Confirm(Some(id)) = event else {
+                    return;
+                };
+                this.on_stock(StockKind::Negative, id.to_string(), window, cx);
+            },
+        ));
+        subscriptions.push(cx.subscribe_in(
+            &paper,
+            window,
+            |this, _, event: &SelectEvent<PrintMediaChoices>, window, cx| {
+                let SelectEvent::Confirm(Some(id)) = event else {
+                    return;
+                };
+                this.on_stock(StockKind::Paper, id.to_string(), window, cx);
+            },
+        ));
+
+        let preset_store = PresetStore::default_store();
+        let presets = preset_store
+            .as_ref()
+            .map(PresetStore::list)
+            .unwrap_or_default();
+        let preset_names: Vec<SharedString> = presets
+            .iter()
+            .map(|entry| SharedString::from(entry.name.clone()))
+            .collect();
+        let preset_select = cx.new(|cx| SelectState::new(preset_names, None, window, cx));
+        subscriptions.push(cx.subscribe_in(
+            &preset_select,
+            window,
+            |this, _, event: &SelectEvent<Vec<SharedString>>, window, cx| {
+                let SelectEvent::Confirm(Some(name)) = event else {
+                    return;
+                };
+                this.apply_preset(name.as_ref(), window, cx);
+            },
+        ));
+
+        let export_options = cx.new(|_| ExportDialogState::new());
+
+        let thumb_receive = cx.spawn(async move |this, cx| {
+            while let Some(ready) = thumb_rx.next().await {
+                let accepted = this.update(cx, |editor, cx| {
+                    if ready.batch_id != editor.thumb_batch_id {
+                        editor.stale_thumb_images.push(ready.image);
                         return;
-                    };
-                    this.on_stock(kind, id.to_string(), window, cx);
-                },
-            ));
-        }
+                    }
+                    if let Some(slot) = editor.thumb_images.get_mut(ready.index) {
+                        if let Some(prev) = slot.replace(ready.image) {
+                            editor.stale_thumb_images.push(prev);
+                        }
+                        cx.notify();
+                    } else {
+                        editor.stale_thumb_images.push(ready.image);
+                    }
+                });
+                if accepted.is_err() {
+                    break;
+                }
+            }
+        });
+
         window.set_window_title("Spektrum");
         Self {
             document: None,
@@ -230,9 +372,29 @@ impl Editor {
             params,
             negative,
             paper,
+            preset_store,
+            presets,
+            selected_preset: None,
+            preset_select,
+            thumb_renderer,
+            view_mode: ViewMode::Preview,
+            strip_config: StripConfig::default(),
+            strip_variants: Vec::new(),
+            compare_target: CompareTarget::Film,
+            compare_selected: Vec::new(),
+            compare_variants: Vec::new(),
+            thumb_batch_id: 0,
+            thumb_images: Vec::new(),
+            stale_thumb_images: Vec::new(),
+            export_options,
+            active_export: None,
             fixed_preview,
             _prompt: None,
+            _export_prompt: None,
             _decode: None,
+            auto_exposure_task: None,
+            _thumb_dispatch: None,
+            _thumb_receive: thumb_receive,
             _subscriptions: subscriptions,
         }
     }
@@ -279,6 +441,11 @@ impl Editor {
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn print_exposure_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
         self.control(Param::PrintExposure).read(cx).slider_bounds()
+    }
+
+    /// 打开「关于 Spektrum」弹窗（SIM-06）。
+    pub fn open_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        about::open_about_dialog(self.library.clone(), window, cx);
     }
 
     /// 弹出系统的打开对话框，选好以后打开。正在打开别的照片时什么也不做。
@@ -379,6 +546,27 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.exit_darkroom_mode(cx);
+        self.auto_exposure_task = None;
+        self.control(Param::NegativeExposure)
+            .update(cx, |ctrl, cx| ctrl.set_action_loading(false, cx));
+        self.warn_missing_stocks(&state, window, cx);
+        let document = Document::new(&photo, state.clone(), sidecar);
+        window.set_window_title(document.name());
+        self.show_values(&state, window, cx);
+        for (_, control) in &self.params {
+            control.update(cx, |control, cx| control.set_disabled(false, cx));
+        }
+        self.selected_preset = None;
+        self.preset_select
+            .update(cx, |select, cx| select.set_selected_index(None, window, cx));
+        self.preview
+            .update(cx, |pane, cx| pane.open(photo, state, cx));
+        self.document = Some(document);
+        cx.notify();
+    }
+
+    fn warn_missing_stocks(&self, state: &EditState, window: &mut Window, cx: &mut App) {
         let missing = self
             .library
             .resolve(&state.film.stock, &state.print.paper)
@@ -391,16 +579,6 @@ impl Editor {
                 cx,
             );
         }
-        let document = Document::new(&photo, state.clone(), sidecar);
-        window.set_window_title(document.name());
-        self.show_values(&state, window, cx);
-        for (_, control) in &self.params {
-            control.update(cx, |control, cx| control.set_disabled(false, cx));
-        }
-        self.preview
-            .update(cx, |pane, cx| pane.open(photo, state, cx));
-        self.document = Some(document);
-        cx.notify();
     }
 
     pub fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -423,6 +601,7 @@ impl Editor {
         self.preview
             .update(cx, |pane, _| pane.show(state, Phase::Settled));
         self.save(window, cx);
+        self.refresh_darkroom_if_active(cx);
         cx.notify();
     }
 
@@ -450,13 +629,14 @@ impl Editor {
             let value = param.get(state);
             control.update(cx, |control, cx| control.set_value(value, window, cx));
         }
-        for (select, id) in [
-            (&self.negative, &state.film.stock),
-            (&self.paper, &state.print.paper),
-        ] {
-            let id = SharedString::from(id.clone());
-            select.update(cx, |select, cx| select.set_selected_value(&id, window, cx));
-        }
+        let neg_id = SharedString::from(state.film.stock.clone());
+        self.negative.update(cx, |select, cx| {
+            select.set_selected_value(&neg_id, window, cx)
+        });
+        let paper_id = SharedString::from(state.print.paper.clone());
+        self.paper.update(cx, |select, cx| {
+            select.set_selected_value(&paper_id, window, cx)
+        });
     }
 
     fn on_param(
@@ -466,6 +646,12 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if event == ParamEvent::Action {
+            if param == Param::NegativeExposure {
+                self.run_auto_exposure(window, cx);
+            }
+            return;
+        }
         let Some(document) = &self.document else {
             return;
         };
@@ -480,10 +666,68 @@ impl Editor {
                 param.set(&mut state, value);
                 self.commit(state, window, cx);
             }
+            ParamEvent::Action => {}
         }
     }
 
-    /// 换胶片或相纸：记一步。换的时候渲染线程要重新建表（规格第 7.1 节，约 0.1 s）。
+    /// 手动「自动测光」（SIM-03，D-36）：调用引擎 `film::auto_exposure_rgba32f` 填入负片曝光并记一步撤销。
+    fn run_auto_exposure(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() || self.auto_exposure_task.is_some() {
+            return;
+        }
+        let (photo_id, gpu, waiter) = {
+            let pane = self.preview.read(cx);
+            let Some(photo_id) = pane.photo_id() else {
+                return;
+            };
+            (photo_id, pane.gpu(), pane.uploaded_waiter())
+        };
+        self.control(Param::NegativeExposure)
+            .update(cx, |ctrl, cx| ctrl.set_action_loading(true, cx));
+
+        let compute = cx.background_executor().spawn(async move {
+            let Some(uploaded) = waiter.wait(photo_id) else {
+                return Ok(None);
+            };
+            compute_auto_exposure(&gpu, &uploaded).map(Some)
+        });
+
+        self.auto_exposure_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = compute.await;
+            let _ = this.update_in(cx, |editor, window, cx| {
+                editor.auto_exposure_task = None;
+                editor
+                    .control(Param::NegativeExposure)
+                    .update(cx, |ctrl, cx| ctrl.set_action_loading(false, cx));
+                if editor.preview.read(cx).photo_id() != Some(photo_id) {
+                    return;
+                }
+                match result {
+                    Ok(Some(raw_ev)) => {
+                        let ev = param::NEGATIVE_EXPOSURE.snap(raw_ev);
+                        let Some(document) = &editor.document else {
+                            return;
+                        };
+                        let mut state = document.state().clone();
+                        state.film.exposure = ev;
+                        editor.show_values(&state, window, cx);
+                        editor.commit(state, window, cx);
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        log::error!("自动测光失败：{error:#}");
+                        window.push_notification(
+                            Notification::error(t!("editor.auto_exposure_failed", detail = error))
+                                .title(t!("editor.auto_exposure_failed_title")),
+                            cx,
+                        );
+                    }
+                }
+            });
+        }));
+    }
+
+    /// 换胶片或印放介质：记一步。换的时候渲染线程要重新建表（规格第 7.1 节，约 0.1 s）。
     fn on_stock(
         &mut self,
         kind: StockKind,
@@ -497,7 +741,7 @@ impl Editor {
         let mut state = document.state().clone();
         match kind {
             StockKind::Negative => state.film.stock = id,
-            StockKind::Paper => state.print.paper = id,
+            StockKind::Paper | StockKind::PrintFilm => state.print.paper = id,
         }
         self.commit(state, window, cx);
     }
@@ -512,6 +756,7 @@ impl Editor {
             .update(cx, |pane, _| pane.show(state, Phase::Settled));
         if changed {
             self.save(window, cx);
+            self.refresh_darkroom_if_active(cx);
         }
         cx.notify();
     }
@@ -521,9 +766,642 @@ impl Editor {
         if self.document.is_none() {
             return;
         }
+        if self.view_mode != ViewMode::Preview {
+            self.exit_darkroom_mode(cx);
+        }
         self.preview.update(cx, |pane, cx| pane.toggle_zoom(cx));
         cx.notify();
     }
+
+    // -----------------------------------------------------------------------
+    // 剪贴板复制 / 粘贴参数（UX-04，⌘⇧C / ⌘⇧V）
+    // -----------------------------------------------------------------------
+
+    pub fn copy_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        match edit::to_toml(document.state(), env!("CARGO_PKG_VERSION")) {
+            Ok(toml) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(toml));
+                window.push_notification(Notification::info(t!("clipboard.copied")), cx);
+            }
+            Err(error) => {
+                log::error!("序列化参数到剪贴板失败：{error}");
+                window.push_notification(
+                    Notification::error(error.to_string()).title(t!("clipboard.copy_failed_title")),
+                    cx,
+                );
+            }
+        }
+    }
+
+    pub fn paste_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        let Some(text) = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text())
+            .filter(|s| !s.trim().is_empty())
+        else {
+            window.push_notification(
+                Notification::warning(t!("clipboard.empty"))
+                    .title(t!("clipboard.paste_failed_title")),
+                cx,
+            );
+            return;
+        };
+        match edit::from_toml(&text) {
+            Ok(loaded) => {
+                self.warn_missing_stocks(&loaded.state, window, cx);
+                self.show_values(&loaded.state, window, cx);
+                self.commit(loaded.state, window, cx);
+                window.push_notification(Notification::info(t!("clipboard.pasted")), cx);
+            }
+            Err(FileError::NewerFormat { found }) => {
+                window.push_notification(
+                    Notification::warning(t!(
+                        "clipboard.newer",
+                        found = found,
+                        supported = edit::FORMAT_VERSION
+                    ))
+                    .title(t!("clipboard.paste_failed_title")),
+                    cx,
+                );
+            }
+            Err(error) => {
+                window.push_notification(
+                    Notification::warning(t!("clipboard.invalid", detail = error))
+                        .title(t!("clipboard.paste_failed_title")),
+                    cx,
+                );
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // 预设管理（UX-04：<用户目录>/Presets/*.spektrum）
+    // -----------------------------------------------------------------------
+
+    fn refresh_presets(
+        &mut self,
+        select_name: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.presets = self
+            .preset_store
+            .as_ref()
+            .map(PresetStore::list)
+            .unwrap_or_default();
+        let names: Vec<SharedString> = self
+            .presets
+            .iter()
+            .map(|entry| SharedString::from(entry.name.clone()))
+            .collect();
+        self.selected_preset = select_name.map(str::to_owned);
+        self.preset_select.update(cx, |select, cx| {
+            select.set_items(names, window, cx);
+            if let Some(name) = select_name {
+                let target = SharedString::from(name.to_owned());
+                select.set_selected_value(&target, window, cx);
+            } else {
+                select.set_selected_index(None, window, cx);
+            }
+        });
+        cx.notify();
+    }
+
+    fn apply_preset(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        let Some(store) = &self.preset_store else {
+            return;
+        };
+        match store.load(name) {
+            Ok(state) => {
+                self.selected_preset = Some(name.to_string());
+                self.warn_missing_stocks(&state, window, cx);
+                self.show_values(&state, window, cx);
+                self.commit(state, window, cx);
+            }
+            Err(error) => {
+                log::warn!("读取预设 {name} 失败：{error}");
+                window.push_notification(
+                    Notification::error(error.to_string()).title(t!("preset.load_failed_title")),
+                    cx,
+                );
+            }
+        }
+    }
+
+    fn open_save_preset_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let Some(store) = self.preset_store.clone() else {
+            window.push_notification(
+                Notification::error(t!("preset_error.no_user_dir"))
+                    .title(t!("preset.save_failed_title")),
+                cx,
+            );
+            return;
+        };
+        let state_to_save = document.state().clone();
+        let initial_name = self.selected_preset.clone().unwrap_or_default();
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t!("preset.save_name_placeholder"))
+                .default_value(initial_name)
+        });
+        let initial_focus = Cell::new(true);
+        let editor = cx.entity().downgrade();
+
+        window.open_dialog(cx, move |dialog, window, cx| {
+            if initial_focus.replace(false) {
+                input.focus_handle(cx).focus(window, cx);
+            }
+            let theme = cx.theme();
+            let raw_name = input.read(cx).value().to_string();
+            let trimmed = raw_name.trim();
+            let will_overwrite = !trimmed.is_empty() && store.exists(trimmed);
+            let can_save = PresetStore::validate_name(trimmed).is_ok();
+
+            let input_submit = input.clone();
+            let store_submit = store.clone();
+            let state_submit = state_to_save.clone();
+            let editor_submit = editor.clone();
+
+            let body = v_flex()
+                .gap_3()
+                .child(
+                    v_flex()
+                        .gap_2()
+                        .child(Label::new(t!("preset.save_name_label")))
+                        .child(Input::new(&input).small()),
+                )
+                .when(will_overwrite, |col| {
+                    col.child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.warning)
+                            .child(t!("preset.save_overwrite_hint", name = trimmed)),
+                    )
+                });
+
+            dialog
+                .title(t!("preset.save_dialog_title"))
+                .width(px(400.0))
+                .child(body)
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            DialogClose::new()
+                                .trigger(|button| button.small().label(t!("command.cancel"))),
+                        )
+                        .child(
+                            Button::new("preset-save-confirm")
+                                .primary()
+                                .small()
+                                .disabled(!can_save)
+                                .label(if will_overwrite {
+                                    t!("preset.save_overwrite_button")
+                                } else {
+                                    t!("preset.save_confirm_button")
+                                })
+                                .on_click(move |_, window, cx| {
+                                    let name = input_submit.read(cx).value().to_string();
+                                    match store_submit.save(&name, &state_submit, true) {
+                                        Ok(_) => {
+                                            let clean =
+                                                PresetStore::validate_name(&name).unwrap_or(name);
+                                            window.close_dialog(cx);
+                                            let _ = editor_submit.update(cx, |this, cx| {
+                                                this.refresh_presets(Some(&clean), window, cx);
+                                            });
+                                            window.push_notification(
+                                                Notification::info(t!(
+                                                    "preset.saved",
+                                                    name = clean
+                                                )),
+                                                cx,
+                                            );
+                                        }
+                                        Err(error) => {
+                                            window.push_notification(
+                                                Notification::error(error.to_string())
+                                                    .title(t!("preset.save_failed_title")),
+                                                cx,
+                                            );
+                                        }
+                                    }
+                                }),
+                        ),
+                )
+        });
+    }
+
+    fn confirm_delete_preset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(name), Some(store)) = (self.selected_preset.clone(), self.preset_store.clone())
+        else {
+            return;
+        };
+        let editor = cx.entity().downgrade();
+        window.open_alert_dialog(cx, move |alert, _window, _cx| {
+            let name_ok = name.clone();
+            let store_ok = store.clone();
+            let editor_ok = editor.clone();
+            alert
+                .confirm()
+                .title(t!("preset.delete_confirm_title", name = name))
+                .description(t!("preset.delete_confirm_body", name = name))
+                .ok_text(t!("command.delete"))
+                .ok_variant(ButtonVariant::Danger)
+                .cancel_text(t!("command.cancel"))
+                .on_ok(move |_, window, cx| {
+                    match store_ok.delete(&name_ok) {
+                        Ok(()) => {
+                            let _ = editor_ok.update(cx, |this, cx| {
+                                this.refresh_presets(None, window, cx);
+                            });
+                            window.push_notification(
+                                Notification::info(t!("preset.deleted", name = name_ok)),
+                                cx,
+                            );
+                        }
+                        Err(error) => {
+                            window.push_notification(
+                                Notification::error(error.to_string())
+                                    .title(t!("preset.delete_failed_title")),
+                                cx,
+                            );
+                        }
+                    }
+                    true
+                })
+        });
+    }
+
+    // -----------------------------------------------------------------------
+    // 试条与胶片对比（UX-05）
+    // -----------------------------------------------------------------------
+
+    pub fn toggle_test_strip(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        if self.view_mode == ViewMode::TestStrip {
+            self.exit_darkroom_mode(cx);
+        } else {
+            self.view_mode = ViewMode::TestStrip;
+            self.rebuild_test_strip(cx);
+        }
+    }
+
+    pub fn toggle_film_compare(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        if self.view_mode == ViewMode::FilmCompare {
+            self.exit_darkroom_mode(cx);
+        } else {
+            let state = self.document.as_ref().expect("已检查文档存在").state();
+            self.compare_selected =
+                default_compare_selection(&self.library, state, self.compare_target);
+            self.view_mode = ViewMode::FilmCompare;
+            self.rebuild_film_compare(cx);
+        }
+    }
+
+    fn exit_darkroom_mode(&mut self, cx: &mut Context<Self>) {
+        if self.view_mode != ViewMode::Preview {
+            self.view_mode = ViewMode::Preview;
+        }
+        self.clear_thumbnails();
+        cx.notify();
+    }
+
+    fn clear_thumbnails(&mut self) {
+        self.thumb_renderer.cancel();
+        self._thumb_dispatch = None;
+        self.thumb_batch_id = self.thumb_batch_id.wrapping_add(1);
+        for img in self.thumb_images.drain(..).flatten() {
+            self.stale_thumb_images.push(img);
+        }
+        self.strip_variants.clear();
+        self.compare_variants.clear();
+    }
+
+    fn refresh_darkroom_if_active(&mut self, cx: &mut Context<Self>) {
+        match self.view_mode {
+            ViewMode::Preview => {}
+            ViewMode::TestStrip => self.rebuild_test_strip(cx),
+            ViewMode::FilmCompare => self.rebuild_film_compare(cx),
+        }
+    }
+
+    fn rebuild_test_strip(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let variants = build_strip_variants(document.state(), self.strip_config);
+        let states: Vec<EditState> = variants.iter().map(|v| v.state.clone()).collect();
+        self.clear_thumbnails();
+        self.strip_variants = variants;
+        self.dispatch_thumbnail_batch(states, cx);
+    }
+
+    fn rebuild_film_compare(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        if self.compare_selected.len() < COMPARE_MIN {
+            self.compare_selected =
+                default_compare_selection(&self.library, document.state(), self.compare_target);
+        }
+        let variants = build_compare_variants(
+            &self.library,
+            document.state(),
+            self.compare_target,
+            &self.compare_selected,
+        );
+        let states: Vec<EditState> = variants.iter().map(|v| v.state.clone()).collect();
+        self.clear_thumbnails();
+        self.compare_variants = variants;
+        self.dispatch_thumbnail_batch(states, cx);
+    }
+
+    fn dispatch_thumbnail_batch(&mut self, states: Vec<EditState>, cx: &mut Context<Self>) {
+        let (photo_id, waiter) = {
+            let pane = self.preview.read(cx);
+            let Some(photo_id) = pane.photo_id() else {
+                return;
+            };
+            (photo_id, pane.uploaded_waiter())
+        };
+        let batch_id = self.thumb_batch_id;
+        self.thumb_images = vec![None; states.len()];
+        cx.notify();
+
+        let wait_uploaded = cx
+            .background_executor()
+            .spawn(async move { waiter.wait(photo_id) });
+        self._thumb_dispatch = Some(cx.spawn(async move |this, cx| {
+            let Some(uploaded) = wait_uploaded.await else {
+                return;
+            };
+            let _ = this.update(cx, |editor, _| {
+                if editor.thumb_batch_id != batch_id {
+                    return;
+                }
+                editor.thumb_renderer.submit(ThumbnailBatch {
+                    batch_id,
+                    uploaded,
+                    max_side: THUMBNAIL_MAX_SIDE,
+                    items: states,
+                });
+            });
+        }));
+    }
+
+    fn apply_darkroom_variant(
+        &mut self,
+        state: EditState,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.view_mode = ViewMode::Preview;
+        self.clear_thumbnails();
+        self.show_values(&state, window, cx);
+        self.commit(state, window, cx);
+    }
+
+    // -----------------------------------------------------------------------
+    // 导出成品（OUT-01，独立后台线程分块渲染，不阻塞预览）
+    // -----------------------------------------------------------------------
+
+    pub fn open_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        if self.active_export.is_some() {
+            window.push_notification(Notification::info(t!("export.already_running")), cx);
+            return;
+        }
+        let state = document.state();
+        let film_name: SharedString = self
+            .library
+            .get(&state.film.stock)
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| state.film.stock.clone())
+            .into();
+        let paper_name: SharedString = self
+            .library
+            .get(&state.print.paper)
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| state.print.paper.clone())
+            .into();
+        let photo_size = document.size();
+        let editor = cx.entity().downgrade();
+
+        export_dialog::open_export_dialog(
+            self.export_options.clone(),
+            photo_size,
+            film_name,
+            paper_name,
+            move |format, space, window, cx| {
+                let _ = editor.update(cx, |this, cx| {
+                    this.prompt_export_path(format, space, window, cx);
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn prompt_export_path(
+        &mut self,
+        format: ExportFormat,
+        space: ExportSpace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let dir = document
+            .path()
+            .parent()
+            .filter(|p| p.is_dir())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        let suggested = suggested_filename(document.path(), format);
+        let save_rx = cx.prompt_for_new_path(&dir, Some(&suggested));
+
+        self._export_prompt = Some(cx.spawn_in(window, async move |this, cx| {
+            let chosen = match save_rx.await {
+                Ok(Ok(Some(path))) => Some(ensure_extension(path, format)),
+                Ok(Ok(None)) | Err(_) => None,
+                Ok(Err(error)) => {
+                    log::error!("导出保存对话框出错：{error:#}");
+                    None
+                }
+            };
+            if let Some(output_path) = chosen {
+                let _ = this.update_in(cx, |editor, window, cx| {
+                    editor.start_background_export(format, space, output_path, window, cx);
+                });
+            }
+        }));
+    }
+
+    fn start_background_export(
+        &mut self,
+        format: ExportFormat,
+        space: ExportSpace,
+        output_path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let (photo_id, gpu, waiter) = {
+            let pane = self.preview.read(cx);
+            let Some(photo_id) = pane.photo_id() else {
+                return;
+            };
+            (photo_id, pane.gpu(), pane.uploaded_waiter())
+        };
+        let state = document.state().clone();
+        let film_name = self
+            .library
+            .get(&state.film.stock)
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| state.film.stock.clone());
+        let paper_name = self
+            .library
+            .get(&state.print.paper)
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| state.print.paper.clone());
+        let out_name: SharedString = file_name(&output_path).into();
+        let request = ExportRequest {
+            format,
+            space,
+            output_path,
+            state,
+            film_name,
+            paper_name,
+            exif: document.exif().as_ref().clone(),
+        };
+        let library = self.library.clone();
+        let cancel_clock = RequestClock::new();
+        let worker_clock = cancel_clock.clone();
+        let (tx, rx) = async_channel::unbounded();
+
+        let spawn_result = std::thread::Builder::new()
+            .name("spektrum-export".into())
+            .spawn(move || {
+                let Some(uploaded) = waiter.wait(photo_id) else {
+                    let _ = tx.send_blocking(ExportEvent::Finished(Ok(ExportOutcome::Cancelled)));
+                    return;
+                };
+                let result = export::export_photo(
+                    &gpu.device,
+                    &gpu.queue,
+                    library,
+                    uploaded.texture,
+                    &uploaded.color_space,
+                    &request,
+                    &worker_clock,
+                    |progress| {
+                        let _ = tx.send_blocking(ExportEvent::Progress(progress));
+                    },
+                )
+                .map_err(|error| format!("{error:#}"));
+                let _ = tx.send_blocking(ExportEvent::Finished(result));
+            });
+
+        if let Err(error) = spawn_result {
+            log::error!("启动导出线程失败：{error}");
+            window.push_notification(
+                Notification::error(t!("export.failed", detail = error))
+                    .title(t!("export.failed_title")),
+                cx,
+            );
+            return;
+        }
+
+        let name_done = out_name.clone();
+        let task = cx.spawn_in(window, async move |this, cx| {
+            while let Ok(event) = rx.recv().await {
+                match event {
+                    ExportEvent::Progress(progress) => {
+                        let _ = this.update(cx, |editor, cx| {
+                            if let Some(active) = &mut editor.active_export {
+                                active.progress = Some(progress);
+                                cx.notify();
+                            }
+                        });
+                    }
+                    ExportEvent::Finished(result) => {
+                        let _ = this.update_in(cx, |editor, window, cx| {
+                            editor.active_export = None;
+                            match result {
+                                Ok(ExportOutcome::Completed) => {
+                                    window.push_notification(
+                                        Notification::success(t!(
+                                            "export.completed",
+                                            name = name_done
+                                        ))
+                                        .title(t!("export.completed_title")),
+                                        cx,
+                                    );
+                                }
+                                Ok(ExportOutcome::Cancelled) => {
+                                    window.push_notification(
+                                        Notification::info(t!("export.cancelled")),
+                                        cx,
+                                    );
+                                }
+                                Err(detail) => {
+                                    log::error!("导出失败：{detail}");
+                                    window.push_notification(
+                                        Notification::error(t!("export.failed", detail = detail))
+                                            .title(t!("export.failed_title")),
+                                        cx,
+                                    );
+                                }
+                            }
+                            cx.notify();
+                        });
+                        break;
+                    }
+                }
+            }
+        });
+
+        self.active_export = Some(ActiveExport {
+            file_name: out_name,
+            progress: None,
+            cancel_clock,
+            _task: task,
+        });
+        cx.notify();
+    }
+
+    fn cancel_export(&mut self, cx: &mut Context<Self>) {
+        if let Some(active) = &self.active_export {
+            let _ = active.cancel_clock.issue();
+            cx.notify();
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // 界面渲染
+    // -----------------------------------------------------------------------
 
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -531,10 +1409,15 @@ impl Editor {
         let zoom = self.preview.read(cx).zoom();
         let has_undo = self.document.as_ref().is_some_and(Document::has_undo);
         let has_redo = self.document.as_ref().is_some_and(Document::has_redo);
+        let exporting = self.active_export.is_some();
 
         let title = self.document.as_ref().map(|document| {
             let size = document.size();
             let mut details = format!("{} × {}", size.width, size.height);
+            if document.is_8bit() {
+                details.push_str(" · ");
+                details.push_str(&t!("editor.eight_bit_notice"));
+            }
             match document.color_source() {
                 ColorSource::AssumedSrgb => {
                     details.push_str(" · ");
@@ -569,7 +1452,7 @@ impl Editor {
             .flex_none()
             .h(rems(TOOLBAR_HEIGHT_REMS))
             .px_2()
-            .gap_2()
+            .gap_1()
             .border_b_1()
             .border_color(theme.border)
             .child(
@@ -582,7 +1465,37 @@ impl Editor {
                     .tooltip_with_action(t!("command.open_tooltip"), &Open, None)
                     .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
             )
-            .child(div().flex_1().min_w_0().children(title))
+            .child(div().flex_1().min_w_0().px_1().children(title))
+            .child(
+                Button::new("test-strip-toggle")
+                    .ghost()
+                    .small()
+                    .icon(IconName::LayoutDashboard)
+                    .label(t!("command.test_strip"))
+                    .selected(self.view_mode == ViewMode::TestStrip)
+                    .tooltip_with_action(t!("command.test_strip_tooltip"), &ToggleTestStrip, None)
+                    .disabled(!has_photo)
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.toggle_test_strip(window, cx)),
+                    ),
+            )
+            .child(
+                Button::new("film-compare-toggle")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Frame)
+                    .label(t!("command.film_compare"))
+                    .selected(self.view_mode == ViewMode::FilmCompare)
+                    .tooltip_with_action(
+                        t!("command.film_compare_tooltip"),
+                        &ToggleFilmCompare,
+                        None,
+                    )
+                    .disabled(!has_photo)
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.toggle_film_compare(window, cx)),
+                    ),
+            )
             .child(
                 Button::new("zoom-toggle")
                     .ghost()
@@ -594,6 +1507,17 @@ impl Editor {
                     .tooltip_with_action(t!("command.zoom_toggle_tooltip"), &ToggleZoom, None)
                     .disabled(!has_photo)
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_zoom(window, cx))),
+            )
+            .child(
+                Button::new("export")
+                    .ghost()
+                    .small()
+                    .icon(IconName::HardDrive)
+                    .label(t!("command.export"))
+                    .loading(exporting)
+                    .tooltip_with_action(t!("command.export_tooltip"), &Export, None)
+                    .disabled(!has_photo || exporting)
+                    .on_click(cx.listener(|this, _, window, cx| this.open_export(window, cx))),
             )
             .child(
                 Button::new("undo")
@@ -615,12 +1539,72 @@ impl Editor {
                     .disabled(!has_redo)
                     .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
             )
+            .child(
+                Button::new("about")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Info)
+                    .accessibility_label(t!("command.about"))
+                    .tooltip(t!("command.about"))
+                    .on_click(cx.listener(|this, _, window, cx| this.open_about(window, cx))),
+            )
     }
 
-    /// 预览区：有照片时是预览；没有时是空状态，打开中显示进度。
+    /// 导出进行中时在工具栏下方显示非阻塞进度条与取消按钮（OUT-01）。
+    fn render_export_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let active = self.active_export.as_ref()?;
+        let theme = cx.theme();
+        let (pct, label) = match active.progress {
+            Some(progress) if progress.total_tiles > 0 => {
+                let pct = (progress.completed_tiles as f32 / progress.total_tiles as f32) * 100.0;
+                let text = t!(
+                    "export.progress_status",
+                    name = active.file_name,
+                    done = progress.completed_tiles,
+                    total = progress.total_tiles
+                );
+                (pct, text)
+            }
+            _ => (0.0, t!("export.preparing", name = active.file_name)),
+        };
+
+        Some(
+            h_flex()
+                .flex_none()
+                .items_center()
+                .gap_3()
+                .px_3()
+                .py_1p5()
+                .bg(theme.muted)
+                .border_b_1()
+                .border_color(theme.border)
+                .child(div().text_xs().text_color(theme.foreground).child(label))
+                .child(
+                    div().flex_1().max_w(px(280.0)).child(
+                        Progress::new("export-progress")
+                            .value(pct)
+                            .loading(active.progress.is_none()),
+                    ),
+                )
+                .child(
+                    Button::new("export-cancel")
+                        .outline()
+                        .xsmall()
+                        .label(t!("command.cancel"))
+                        .on_click(cx.listener(|this, _, _, cx| this.cancel_export(cx))),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// 预览区：有照片时按模式显示主预览、试条网格或胶片对比网格；没有时是空状态。
     fn render_content(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.document.is_some() {
-            return self.preview.clone().into_any_element();
+        if let Some(document) = &self.document {
+            return match self.view_mode {
+                ViewMode::Preview => self.preview.clone().into_any_element(),
+                ViewMode::TestStrip => self.render_test_strip(document, cx),
+                ViewMode::FilmCompare => self.render_film_compare(document, cx),
+            };
         }
         let theme = cx.theme();
         let center = v_flex().size_full().items_center().justify_center().gap_3();
@@ -651,7 +1635,423 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 右侧参数面板：“负片”和“印放”两节。面板比窗口高时可以滚动。
+    /// 试条网格视图（UX-05）：顶部选维度/步进/格数，中间缩略图网格并排显示，点击任一格应用。
+    fn render_test_strip(&self, document: &Document, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let config = self.strip_config;
+        let photo_size = document.size();
+        let border_color = theme.border;
+        let primary_color = theme.primary;
+        let muted_bg = theme.muted;
+        let muted_fg = theme.muted_foreground;
+        let fg = theme.foreground;
+        let radius = theme.radius;
+
+        let controls = v_flex()
+            .flex_none()
+            .p_3()
+            .gap_2()
+            .border_b_1()
+            .border_color(border_color)
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().text_sm().font_semibold().child(t!("strip.title")))
+                            .child(div().text_xs().text_color(muted_fg).child(t!("strip.hint"))),
+                    )
+                    .child(
+                        Button::new("strip-back")
+                            .outline()
+                            .xsmall()
+                            .label(t!("command.back_to_preview"))
+                            .on_click(cx.listener(|this, _, _, cx| this.exit_darkroom_mode(cx))),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted_fg)
+                                    .child(t!("strip.dimension")),
+                            )
+                            .children(StripDimension::ALL.into_iter().map(|dim| {
+                                Button::new(dim.id())
+                                    .ghost()
+                                    .xsmall()
+                                    .label(dim.label())
+                                    .selected(config.dimension == dim)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.strip_config.dimension != dim {
+                                            this.strip_config.dimension = dim;
+                                            this.strip_config.step_index = 1;
+                                            this.rebuild_test_strip(cx);
+                                        }
+                                    }))
+                            })),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_1()
+                            .child(div().text_xs().text_color(muted_fg).child(t!("strip.step")))
+                            .children((0..3).map(|idx| {
+                                Button::new(("strip-step", idx))
+                                    .ghost()
+                                    .xsmall()
+                                    .label(config.dimension.step_label(idx))
+                                    .selected(config.step_index == idx)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.strip_config.step_index != idx {
+                                            this.strip_config.step_index = idx;
+                                            this.rebuild_test_strip(cx);
+                                        }
+                                    }))
+                            })),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted_fg)
+                                    .child(t!("strip.count")),
+                            )
+                            .child(
+                                Button::new("strip-count-5")
+                                    .ghost()
+                                    .xsmall()
+                                    .label(t!("strip.count_5"))
+                                    .selected(config.count == StripCount::Five)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if this.strip_config.count != StripCount::Five {
+                                            this.strip_config.count = StripCount::Five;
+                                            this.rebuild_test_strip(cx);
+                                        }
+                                    })),
+                            )
+                            .child(
+                                Button::new("strip-count-7")
+                                    .ghost()
+                                    .xsmall()
+                                    .label(t!("strip.count_7"))
+                                    .selected(config.count == StripCount::Seven)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if this.strip_config.count != StripCount::Seven {
+                                            this.strip_config.count = StripCount::Seven;
+                                            this.rebuild_test_strip(cx);
+                                        }
+                                    })),
+                            ),
+                    ),
+            );
+
+        let cards = self
+            .strip_variants
+            .iter()
+            .enumerate()
+            .map(|(index, variant)| {
+                let state = variant.state.clone();
+                let image = self.thumb_images.get(index).and_then(|slot| slot.clone());
+                let is_current = variant.is_current;
+                let label = variant.label.clone();
+
+                v_flex()
+                    .id(("strip-cell", (variant.offset_steps + 10) as usize))
+                    .w(px(260.0))
+                    .gap_2()
+                    .p_2()
+                    .rounded(radius)
+                    .border_1()
+                    .border_color(if is_current {
+                        primary_color
+                    } else {
+                        border_color
+                    })
+                    .hover(move |style| style.border_color(primary_color))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_darkroom_variant(state.clone(), window, cx);
+                    }))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(180.0))
+                            .rounded(radius)
+                            .bg(muted_bg)
+                            .overflow_hidden()
+                            .child(match image {
+                                Some(img) => {
+                                    render_thumb_canvas(img, photo_size).into_any_element()
+                                }
+                                None => v_flex()
+                                    .size_full()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(Spinner::new())
+                                    .into_any_element(),
+                            }),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(div().text_sm().font_medium().text_color(fg).child(label))
+                            .when(is_current, |row| {
+                                row.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(primary_color)
+                                        .child(t!("strip.current_badge")),
+                                )
+                            }),
+                    )
+            });
+
+        v_flex()
+            .size_full()
+            .child(controls)
+            .child(
+                div()
+                    .id("strip-grid-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .p_4()
+                    .overflow_y_scrollbar()
+                    .child(h_flex().flex_wrap().gap_4().children(cards)),
+            )
+            .into_any_element()
+    }
+
+    /// 胶片对比网格视图（UX-05）：多选 2–6 款胶片或印放介质同屏并排，点击任一格应用。
+    fn render_film_compare(&self, document: &Document, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let photo_size = document.size();
+        let target = self.compare_target;
+        let available = available_compare_stocks(&self.library, target);
+        let selected_count = self.compare_selected.len();
+        let border_color = theme.border;
+        let primary_color = theme.primary;
+        let muted_bg = theme.muted;
+        let muted_fg = theme.muted_foreground;
+        let fg = theme.foreground;
+        let radius = theme.radius;
+
+        let controls = v_flex()
+            .flex_none()
+            .p_3()
+            .gap_2()
+            .border_b_1()
+            .border_color(border_color)
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().text_sm().font_semibold().child(t!("compare.title")))
+                            .child(
+                                Button::new("compare-target-film")
+                                    .ghost()
+                                    .xsmall()
+                                    .label(t!("compare.target_film"))
+                                    .selected(target == CompareTarget::Film)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if this.compare_target != CompareTarget::Film {
+                                            this.compare_target = CompareTarget::Film;
+                                            if let Some(doc) = &this.document {
+                                                this.compare_selected = default_compare_selection(
+                                                    &this.library,
+                                                    doc.state(),
+                                                    CompareTarget::Film,
+                                                );
+                                            }
+                                            this.rebuild_film_compare(cx);
+                                        }
+                                    })),
+                            )
+                            .child(
+                                Button::new("compare-target-print")
+                                    .ghost()
+                                    .xsmall()
+                                    .label(t!("compare.target_print"))
+                                    .selected(target == CompareTarget::PrintMedia)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if this.compare_target != CompareTarget::PrintMedia {
+                                            this.compare_target = CompareTarget::PrintMedia;
+                                            if let Some(doc) = &this.document {
+                                                this.compare_selected = default_compare_selection(
+                                                    &this.library,
+                                                    doc.state(),
+                                                    CompareTarget::PrintMedia,
+                                                );
+                                            }
+                                            this.rebuild_film_compare(cx);
+                                        }
+                                    })),
+                            )
+                            .child(div().text_xs().text_color(muted_fg).child(t!(
+                                "compare.selected_count",
+                                count = selected_count,
+                                min = COMPARE_MIN,
+                                max = COMPARE_MAX
+                            ))),
+                    )
+                    .child(
+                        Button::new("compare-back")
+                            .outline()
+                            .xsmall()
+                            .label(t!("command.back_to_preview"))
+                            .on_click(cx.listener(|this, _, _, cx| this.exit_darkroom_mode(cx))),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(available.into_iter().map(|(id, name, _kind)| {
+                        let is_selected = self.compare_selected.iter().any(|s| s == &id);
+                        let cannot_remove = is_selected && selected_count <= COMPARE_MIN;
+                        let cannot_add = !is_selected && selected_count >= COMPARE_MAX;
+                        let id_click = id.clone();
+                        Button::new(SharedString::from(format!("compare-pick-{id}")))
+                            .outline()
+                            .xsmall()
+                            .label(name)
+                            .selected(is_selected)
+                            .disabled(cannot_remove || cannot_add)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if toggle_compare_id(&mut this.compare_selected, &id_click) {
+                                    this.rebuild_film_compare(cx);
+                                }
+                            }))
+                    })),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted_fg)
+                    .child(t!("compare.hint")),
+            );
+
+        let cards = self
+            .compare_variants
+            .iter()
+            .enumerate()
+            .map(|(index, variant)| {
+                let state = variant.state.clone();
+                let image = self.thumb_images.get(index).and_then(|slot| slot.clone());
+                let is_current = variant.is_current;
+                let name = variant.name.clone();
+                let kind_tag = match variant.kind {
+                    StockKind::Paper => Some(t!("inspector.paper_group")),
+                    StockKind::PrintFilm => Some(t!("inspector.print_film_group")),
+                    StockKind::Negative => None,
+                };
+
+                v_flex()
+                    .id(SharedString::from(format!("compare-cell-{}", variant.id)))
+                    .w(px(300.0))
+                    .gap_2()
+                    .p_2()
+                    .rounded(radius)
+                    .border_1()
+                    .border_color(if is_current {
+                        primary_color
+                    } else {
+                        border_color
+                    })
+                    .hover(move |style| style.border_color(primary_color))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.apply_darkroom_variant(state.clone(), window, cx);
+                    }))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(210.0))
+                            .rounded(radius)
+                            .bg(muted_bg)
+                            .overflow_hidden()
+                            .child(match image {
+                                Some(img) => {
+                                    render_thumb_canvas(img, photo_size).into_any_element()
+                                }
+                                None => v_flex()
+                                    .size_full()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(Spinner::new())
+                                    .into_any_element(),
+                            }),
+                    )
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_sm()
+                                    .font_medium()
+                                    .text_color(fg)
+                                    .child(name),
+                            )
+                            .child(
+                                h_flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .gap_2()
+                                    .when_some(kind_tag, |row, tag| {
+                                        row.child(div().text_xs().text_color(muted_fg).child(tag))
+                                    })
+                                    .when(is_current, |row| {
+                                        row.child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(primary_color)
+                                                .child(t!("compare.current_badge")),
+                                        )
+                                    }),
+                            ),
+                    )
+            });
+
+        v_flex()
+            .size_full()
+            .child(controls)
+            .child(
+                div()
+                    .id("compare-grid-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .p_4()
+                    .overflow_y_scrollbar()
+                    .child(h_flex().flex_wrap().gap_4().children(cards)),
+            )
+            .into_any_element()
+    }
+
+    /// 右侧参数面板：「预设」「负片」「印放」三节。面板比窗口高时可以滚动。
     fn render_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let disabled = self.document.is_none();
@@ -663,22 +2063,10 @@ impl Editor {
                 .text_color(theme.muted_foreground)
                 .child(title)
         };
-        let stock_field = |id: &'static str,
-                           label: Cow<'static, str>,
-                           select: &Entity<SelectState<StockChoices>>,
-                           current: Option<&String>| {
-            v_flex().gap_2().child(Label::new(label.clone())).child(
-                Select::new(select)
-                    .id(id)
-                    .small()
-                    .accessibility_label(label)
-                    // 编号找不到对应的胶片包时（附属文件来自装了别的胶片数据的电脑）什么也选不中，
-                    // 选择框里写明缺哪款；预览用默认的那款（film-data.md 第 5 节）。
-                    .when_some(current, |select, id| {
-                        select.placeholder(t!("inspector.missing_stock", id = id))
-                    })
-                    .disabled(disabled),
-            )
+        let preset_placeholder = if self.presets.is_empty() {
+            t!("preset.empty_placeholder")
+        } else {
+            t!("preset.placeholder")
         };
 
         v_flex()
@@ -692,14 +2080,70 @@ impl Editor {
             .overflow_y_scrollbar()
             .child(
                 v_flex()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_1()
+                            .child(section_title(t!("preset.section")))
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(
+                                        Button::new("preset-save")
+                                            .ghost()
+                                            .xsmall()
+                                            .icon(IconName::Plus)
+                                            .label(t!("preset.save"))
+                                            .disabled(disabled || self.preset_store.is_none())
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_save_preset_dialog(window, cx)
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("preset-delete")
+                                            .ghost()
+                                            .xsmall()
+                                            .icon(IconName::Delete)
+                                            .accessibility_label(t!("preset.delete_tooltip"))
+                                            .tooltip(t!("preset.delete_tooltip"))
+                                            .disabled(self.selected_preset.is_none())
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.confirm_delete_preset(window, cx)
+                                            })),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        Select::new(&self.preset_select)
+                            .id("preset-select")
+                            .small()
+                            .accessibility_label(t!("preset.section"))
+                            .placeholder(preset_placeholder)
+                            .disabled(disabled || self.presets.is_empty()),
+                    ),
+            )
+            .child(
+                v_flex()
                     .gap_4()
                     .child(section_title(t!("inspector.negative")))
-                    .child(stock_field(
-                        "negative-stock",
-                        t!("inspector.film"),
-                        &self.negative,
-                        state.map(|s| &s.film.stock),
-                    ))
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(Label::new(t!("inspector.film")))
+                            .child(
+                                Select::new(&self.negative)
+                                    .id("negative-stock")
+                                    .small()
+                                    .accessibility_label(t!("inspector.film"))
+                                    .when_some(state.map(|s| &s.film.stock), |select, id| {
+                                        select.placeholder(t!("inspector.missing_stock", id = id))
+                                    })
+                                    .disabled(disabled),
+                            ),
+                    )
                     .child(self.control(Param::NegativeExposure).clone())
                     .child(self.control(Param::Halation).clone())
                     .child(self.control(Param::Dir).clone())
@@ -709,12 +2153,21 @@ impl Editor {
                 v_flex()
                     .gap_4()
                     .child(section_title(t!("inspector.print")))
-                    .child(stock_field(
-                        "paper-stock",
-                        t!("inspector.paper"),
-                        &self.paper,
-                        state.map(|s| &s.print.paper),
-                    ))
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .child(Label::new(t!("inspector.print_medium")))
+                            .child(
+                                Select::new(&self.paper)
+                                    .id("paper-stock")
+                                    .small()
+                                    .accessibility_label(t!("inspector.print_medium"))
+                                    .when_some(state.map(|s| &s.print.paper), |select, id| {
+                                        select.placeholder(t!("inspector.missing_stock", id = id))
+                                    })
+                                    .disabled(disabled),
+                            ),
+                    )
                     .child(self.control(Param::PrintExposure).clone())
                     .child(
                         v_flex()
@@ -735,6 +2188,13 @@ impl Editor {
 
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // 统一释放旧批次/已退出暗房网格的缩略图图集，保证显存图集不增长（AGENTS.md）。
+        for img in self.stale_thumb_images.drain(..) {
+            if let Err(error) = window.drop_image(img) {
+                log::error!("释放缩略图图集失败：{error:#}");
+            }
+        }
+
         let theme = cx.theme();
         // 基准测试要预览区正好是指定的物理像素：这是物理尺寸，只能用 px。
         let content_box = match self.fixed_preview {
@@ -755,6 +2215,7 @@ impl Render for Editor {
             .bg(background)
             .text_color(foreground)
             .child(self.render_toolbar(cx))
+            .children(self.render_export_bar(cx))
             .child(
                 h_flex()
                     .flex_1()

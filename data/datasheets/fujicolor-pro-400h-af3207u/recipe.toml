@@ -1,0 +1,78 @@
+# 数字化配方：Fujicolor Pro 400H Professional 彩色负片技术数据（AF3-207U 专业数据手册第 30 页 / 印页 61，2005 年 7 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/fujicolor-pro-400h-af3207u/recipe.toml <fuji_data_guide.pdf> --check <目录>
+
+[source]
+id = "fujicolor-pro-400h-af3207u"
+title = "FUJIFILM PROFESSIONAL DATA GUIDE — FUJICOLOR PRO 400H PROFESSIONAL"
+publisher = "Fuji Photo Film Co., Ltd."
+publication = "AF3-207U"
+edition = "2005-07"
+url = "https://125px.com/docs/film/fuji/2005_data_guide.pdf"
+sha256 = "64c6455651b9f13f5cd190219e4928d1fdf13ecf33859c4691d830bced8d3d36"
+retrieved = "2026-11-24"
+copyright = "© Fuji Photo Film Co., Ltd."
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "选用 2005-07 专业数据手册 AF3-207U（与 2005-01 单行本 AF3-176E 交叉核对一致）：富士将 PRO 400H（及 PRO 800Z）特性曲线画在与 PRO 160S 相同的 −2.05 附近而非 ISO 400 的绝对 −2.50，属相对曝光横轴（标为 relative_log_exposure）。",
+    "光谱感光度另有第四青感层（虚线），本 1.0 三层模型仅提取蓝、绿、红三个主感层；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）；受第四感层与层间抑制影响，单色感光度红层平衡偏差为 0.24 lg（AF3-176E 为 0.21 lg），引擎曝光表各层独立归一仅用光谱形状。",
+    "染料光谱密度只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。",
+    "本页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，Sample Density: 1.0 above minimum density）。",
+]
+
+[check]
+series = "fujicolor-pro"
+speed = 400
+speed_text = "第 30 页（印页 61）：ISO 400/27°, Daylight Type"
+light = "D55"
+light_text = "第 30 页特性曲线：Exposure: Daylight, 1/125 sec., Process: C-41/CN-16, Densitometry: Status M"
+has_fourth_layer = true
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 30
+region = [358, 195, 530, 329]
+x = { quantity = "relative_log_exposure", unit = "lg(lx·s)", bounds = [-4.0, 1.0] }
+y = { quantity = "density", unit = "Status M", bounds = [0.0, 4.0] }
+curves = [
+    { name = "blue", near = [-1.5, 1.70] },
+    { name = "green", near = [-1.5, 1.38] },
+    { name = "red", near = [-1.5, 0.90] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL SENSITIVITY CURVES"
+page = 30
+region = [364, 386, 470, 486]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [0.0, 3.0] }
+notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），仅提取蓝、绿、红三条主感层实线，跳过第四青感层虚线。"]
+curves = [
+    { name = "yellow_forming", near = [460, 2.55], dashed = false },
+    { name = "magenta_forming", near = [550, 2.45], dashed = false },
+    { name = "cyan_forming", near = [625, 2.25], dashed = false },
+]
+
+[[figure]]
+id = "mtf"
+title = "MTF CURVE"
+page = 30
+region = [356, 80, 470, 170]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [1.0, 200.0] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [5.0, 150.0] }
+curves = [
+    { name = "visual", near = [20.0, 90.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL DYE DENSITY CURVES"
+page = 30
+region = [486, 386, 602, 486]
+x = { quantity = "wavelength", unit = "nm", exclude = [600.0] }
+y = { quantity = "diffuse_spectral_density", unit = "", exclude = [2.0] }
+curves = [
+    { name = "midscale_neutral", near = [450, 1.90] },
+    { name = "minimum_density", near = [450, 0.96] },
+]

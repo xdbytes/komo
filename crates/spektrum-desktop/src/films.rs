@@ -70,24 +70,33 @@ mod tests {
     fn repository_films_load() {
         let library = super::load().unwrap();
         for id in [
+            "fujicolor-pro-160s",
+            "fujicolor-pro-400h",
+            "fujicolor-superia-xtra-400",
             "kodak-ektar-100",
+            "kodak-gold-200",
             "kodak-portra-160",
             "kodak-portra-400",
             "kodak-portra-800",
+            "kodak-ultramax-400",
             "kodak-vision3-200t",
             "kodak-vision3-250d",
+            "kodak-vision3-500t",
             "kodak-endura-premier",
             "kodak-portra-endura",
+            "kodak-vision-2383",
         ] {
             assert!(library.get(id).is_some(), "{id}");
         }
-        let paper = library.get(DEFAULT_PAPER).unwrap();
-        for neg in library
-            .stocks()
-            .filter(|stock| stock.kind == StockKind::Negative)
-        {
-            FilmModel::build(neg, paper)
-                .unwrap_or_else(|e| panic!("{} → {} 建表失败：{e}", neg.id, paper.id));
+        for print_id in [DEFAULT_PAPER, "kodak-vision-2383"] {
+            let paper = library.get(print_id).unwrap();
+            for neg in library
+                .stocks()
+                .filter(|stock| stock.kind == StockKind::Negative)
+            {
+                FilmModel::build(neg, paper)
+                    .unwrap_or_else(|e| panic!("{} → {} 建表失败：{e}", neg.id, paper.id));
+            }
         }
     }
 }

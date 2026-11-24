@@ -21,6 +21,7 @@ fn facts(series: &str, speed: f64, light: Option<Light>) -> CheckFacts {
         light,
         light_text: None,
         dyes_peak_normalized: true,
+        has_fourth_layer: false,
     }
 }
 
@@ -28,6 +29,7 @@ fn figure(id: &str, x_quantity: &str, curves: Vec<(&str, Vec<[f64; 2]>)>) -> Fig
     Figure {
         id: id.to_string(),
         x_quantity: x_quantity.to_string(),
+        y_unit: String::new(),
         annotations: Vec::new(),
         curves: curves
             .into_iter()

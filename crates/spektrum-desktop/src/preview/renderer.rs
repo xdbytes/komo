@@ -24,6 +24,7 @@ use spektrum_core::chain;
 use spektrum_core::display_encode::ChannelOrder;
 use spektrum_core::edit::EditState;
 use spektrum_core::film::FilmLibrary;
+use spektrum_core::input_transform::SourceColorSpace;
 use spektrum_core::pipeline::{Gpu, Size};
 use spektrum_core::schedule::{
     DisplayGate, Phase, Progress, RenderRegion, RenderRequest, Rendered, RequestClock, Scheduler,
@@ -33,6 +34,41 @@ use spektrum_core::schedule::{
 use super::gpu::GpuContext;
 use super::readback::{MapResult, StagingRing};
 use crate::photo::{self, Photo};
+
+/// 已上传到 GPU 的当前照片句柄（供缩略图渲染、自动测光与分块导出共用，避免重复占显存）。
+#[derive(Clone)]
+pub struct UploadedPhoto {
+    pub id: u64,
+    pub size: Size,
+    pub texture: wgpu::Texture,
+    pub color_space: SourceColorSpace,
+}
+
+/// 跨线程等待某张照片上传完成的轻量句柄。
+#[derive(Clone)]
+pub struct UploadedPhotoWaiter {
+    shared: Arc<Shared>,
+}
+
+impl UploadedPhotoWaiter {
+    /// 等待 `photo_id` 上传完成；若期间已切换到更新的照片或渲染线程退出则返回 `None`。
+    pub fn wait(&self, photo_id: u64) -> Option<UploadedPhoto> {
+        let mut guard = self.shared.uploaded.lock().expect("上传锁中毒");
+        loop {
+            if let Some(uploaded) = guard.as_ref()
+                && uploaded.id == photo_id
+            {
+                return Some(uploaded.clone());
+            }
+            if self.shared.shutdown.load(Ordering::Acquire)
+                || self.shared.latest_photo.load(Ordering::Acquire) != photo_id
+            {
+                return None;
+            }
+            guard = self.shared.uploaded_ready.wait(guard).expect("上传锁中毒");
+        }
+    }
+}
 
 /// 界面发给渲染线程的一次渲染。
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +129,9 @@ struct Shared {
     pending: Mutex<Pending>,
     pending_ready: Condvar,
     latest: Mutex<Option<RenderedFrame>>,
+    uploaded: Mutex<Option<UploadedPhoto>>,
+    uploaded_ready: Condvar,
+    latest_photo: AtomicU64,
     shutdown: AtomicBool,
     superseded: AtomicU64,
     rendered: AtomicU64,
@@ -101,6 +140,7 @@ struct Shared {
 
 /// 界面线程持有的句柄。drop 时通知渲染线程退出并等它结束。
 pub struct PreviewRenderer {
+    gpu: Arc<GpuContext>,
     shared: Arc<Shared>,
     clock: RequestClock,
     thread: Option<JoinHandle<()>>,
@@ -113,11 +153,14 @@ pub struct FrameReceiver {
 }
 
 impl PreviewRenderer {
-    pub fn spawn(gpu: GpuContext, library: Arc<FilmLibrary>) -> Result<(Self, FrameReceiver)> {
+    pub fn spawn(gpu: Arc<GpuContext>, library: Arc<FilmLibrary>) -> Result<(Self, FrameReceiver)> {
         let shared = Arc::new(Shared {
             pending: Mutex::new(Pending::default()),
             pending_ready: Condvar::new(),
             latest: Mutex::new(None),
+            uploaded: Mutex::new(None),
+            uploaded_ready: Condvar::new(),
+            latest_photo: AtomicU64::new(0),
             shutdown: AtomicBool::new(false),
             superseded: AtomicU64::new(0),
             rendered: AtomicU64::new(0),
@@ -129,6 +172,7 @@ impl PreviewRenderer {
         let thread = std::thread::Builder::new()
             .name("preview-render".into())
             .spawn({
+                let gpu = gpu.clone();
                 let shared = shared.clone();
                 let clock = clock.clone();
                 move || render_thread(gpu, library, shared, clock, wake_tx)
@@ -136,6 +180,7 @@ impl PreviewRenderer {
             .context("启动预览渲染线程失败")?;
         Ok((
             Self {
+                gpu,
                 shared: shared.clone(),
                 clock,
                 thread: Some(thread),
@@ -147,9 +192,23 @@ impl PreviewRenderer {
         ))
     }
 
+    /// 供自动测光、缩略图渲染与分块导出复用的 GPU 设备与队列。
+    pub fn gpu(&self) -> Arc<GpuContext> {
+        self.gpu.clone()
+    }
+
+    /// 跨线程等待已上传原图纹理的句柄。
+    pub fn uploaded_waiter(&self) -> UploadedPhotoWaiter {
+        UploadedPhotoWaiter {
+            shared: self.shared.clone(),
+        }
+    }
+
     /// 换照片，代号是 `photo`。渲染线程上传它、交给渲染调度；还没取走的旧照片和旧请求一起作废。
     /// `request` 是这张照片的第一个请求（还不知道显示尺寸时为 `None`）。
     pub fn open(&mut self, photo: Photo, photo_id: u64, request: Option<PreviewRequest>) {
+        self.shared.latest_photo.store(photo_id, Ordering::Release);
+        self.shared.uploaded_ready.notify_all();
         let queued = request.map(|request| self.queue(request));
         let mut pending = self.shared.pending.lock().expect("请求锁中毒");
         pending.photo = Some((photo, photo_id));
@@ -203,6 +262,7 @@ impl Drop for PreviewRenderer {
     fn drop(&mut self) {
         self.shared.shutdown.store(true, Ordering::Release);
         self.shared.pending_ready.notify_all();
+        self.shared.uploaded_ready.notify_all();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -247,17 +307,37 @@ struct PreviewChain {
 
 impl PreviewChain {
     fn new(device: &wgpu::Device, library: Arc<FilmLibrary>) -> Self {
+        let resolved = super::display_icc::detect_display_target();
+        if let Some(reason) = &resolved.fallback_notice {
+            log::warn!("显示器 ICC 暂不支持，已退回 sRGB 预览：{reason}");
+        }
         Self {
-            scheduler: chain::scheduler(device, library, super::DISPLAY_SPACE, ChannelOrder::Bgra),
+            scheduler: chain::scheduler_with_target(
+                device,
+                library,
+                &resolved.target,
+                ChannelOrder::Bgra,
+            ),
             gate: DisplayGate::new(),
             staging: StagingRing::new(),
             photo: None,
         }
     }
 
-    fn set_photo(&mut self, gpu: &GpuContext, photo: Photo, photo_id: u64) {
+    fn set_photo(&mut self, gpu: &GpuContext, shared: &Shared, photo: Photo, photo_id: u64) {
         let started = Instant::now();
         let texture = photo::upload(&gpu.device, &gpu.queue, &photo);
+        let uploaded = UploadedPhoto {
+            id: photo_id,
+            size: photo.size,
+            texture: texture.clone(),
+            color_space: photo.color_space.clone(),
+        };
+        {
+            let mut slot = shared.uploaded.lock().expect("上传锁中毒");
+            *slot = Some(uploaded);
+        }
+        shared.uploaded_ready.notify_all();
         self.scheduler
             .set_photo(handles(gpu), texture, &photo.color_space);
         self.photo = Some(photo_id);
@@ -402,7 +482,7 @@ fn handles(gpu: &GpuContext) -> Gpu<'_> {
 }
 
 fn render_thread(
-    gpu: GpuContext,
+    gpu: Arc<GpuContext>,
     library: Arc<FilmLibrary>,
     shared: Arc<Shared>,
     clock: RequestClock,
@@ -431,7 +511,7 @@ fn render_thread(
         };
 
         if let Some((photo, photo_id)) = photo {
-            chain.set_photo(&gpu, photo, photo_id);
+            chain.set_photo(&gpu, &shared, photo, photo_id);
         }
         let next = request.and_then(|queued| chain.submit(&gpu, &clock, queued));
 

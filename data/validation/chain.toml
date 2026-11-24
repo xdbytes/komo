@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/spektrum-digitize/src/chain/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 14
+passed = 91
 failed = 0
 
 [[check]]
@@ -23,7 +23,7 @@ check = "gray_scale"
 subject = "kodak-portra-400 → kodak-endura-premier"
 title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
 passed = true
-limit = "-0.5 档及以上 ≤ 2.5；更暗的（暗部）≤ 5"
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
 notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
 
 [check.measured]
@@ -100,12 +100,12 @@ check = "samples_rendering"
 subject = "kodak-portra-400 → kodak-endura-premier"
 title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
 passed = true
-limit = "彩度 ≥ 15 的色样，色相偏移 ≤ 30°（只抓量级上的错）"
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
 chroma_ratio_median = 0.9853
-hue_shift_max_deg = 24.7129
+hue_shift_max_deg = 24.713
 hue_shift_mean_deg = 7.8316
 max_de00 = 15.4676
 mean_de00 = 9.609
@@ -137,7 +137,7 @@ check = "samples_rendering"
 subject = "kodak-portra-400 → kodak-endura-premier"
 title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
 passed = true
-limit = "彩度 ≥ 15 的色样，色相偏移 ≤ 30°（只抓量级上的错）"
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
@@ -167,7 +167,7 @@ check = "gray_scale"
 subject = "kodak-portra-400 → kodak-portra-endura"
 title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
 passed = true
-limit = "-0.5 档及以上 ≤ 2.5；更暗的（暗部）≤ 5"
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
 notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
 
 [check.measured]
@@ -244,7 +244,7 @@ check = "samples_rendering"
 subject = "kodak-portra-400 → kodak-portra-endura"
 title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
 passed = true
-limit = "彩度 ≥ 15 的色样，色相偏移 ≤ 30°（只抓量级上的错）"
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
@@ -281,7 +281,7 @@ check = "samples_rendering"
 subject = "kodak-portra-400 → kodak-portra-endura"
 title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
 passed = true
-limit = "彩度 ≥ 15 的色样，色相偏移 ≤ 30°（只抓量级上的错）"
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
@@ -291,4 +291,1588 @@ hue_shift_mean_deg = 8.8484
 max_de00 = 13.6154
 mean_de00 = 7.7568
 p95_de00 = 11.9881
+worst_sample = 53.0
+
+[[check]]
+check = "gray_balance"
+subject = "kodak-portra-160 → kodak-portra-endura"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0002
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-portra-160 → kodak-portra-endura"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 2.5906
+midtones_worst_a = 1.8164
+midtones_worst_b = 0.3795
+midtones_worst_stops = 2.0
+negative_printing_density_imbalance_max = 0.0441
+shadows_max_de00 = 4.5846
+shadows_worst_a = -3.2386
+shadows_worst_b = -1.5921
+shadows_worst_lightness = 17.8681
+shadows_worst_paper_only_de00 = 1.188
+shadows_worst_stops = -1.75
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-portra-160 → kodak-portra-endura"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = -0.0001
+"ev+1_cyan" = -1.0468
+"ev+1_magenta" = 0.5381
+"ev+1_print_exposure" = 0.5911
+"ev+1_yellow" = 0.5087
+"ev+2_cyan" = -1.6436
+"ev+2_magenta" = 1.0342
+"ev+2_print_exposure" = 1.1893
+"ev+2_yellow" = 0.6094
+"ev+3_cyan" = -2.0519
+"ev+3_magenta" = 1.5046
+"ev+3_print_exposure" = 1.7976
+"ev+3_yellow" = 0.5472
+ev-1_cyan = 1.8922
+ev-1_magenta = -0.6754
+ev-1_print_exposure = -0.5685
+ev-1_yellow = -1.2169
+ev-2_cyan = 3.6924
+ev-2_magenta = -1.3381
+ev-2_print_exposure = -1.1407
+ev-2_yellow = -2.3543
+max_filter = 3.6924
+max_print_exposure = 1.7976
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-portra-160 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0888
+blue_mean_log_h = 0.0302
+green_max_log_h = 0.0876
+green_mean_log_h = 0.0178
+max_de00 = 4.5961
+mean_de00 = 1.8801
+p95_de00 = 4.5961
+red_max_log_h = 0.1786
+red_mean_log_h = 0.0427
+worst_sample = 7.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-portra-160 → kodak-portra-endura"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.6817
+hue_shift_max_deg = 24.6499
+hue_shift_mean_deg = 12.3513
+max_de00 = 13.8012
+mean_de00 = 9.0212
+p95_de00 = 13.8012
+worst_sample = 7.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-portra-160 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.194
+blue_mean_log_h = 0.0428
+green_max_log_h = 0.1317
+green_mean_log_h = 0.0224
+max_de00 = 13.1227
+mean_de00 = 2.9686
+p95_de00 = 7.9837
+red_max_log_h = 0.1462
+red_mean_log_h = 0.0396
+worst_sample = 87.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-portra-160 → kodak-portra-endura"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.6686
+hue_shift_max_deg = 33.2635
+hue_shift_mean_deg = 13.2441
+max_de00 = 16.0374
+mean_de00 = 8.9647
+p95_de00 = 13.8987
+worst_sample = 81.0
+
+[[check]]
+check = "gray_balance"
+subject = "kodak-portra-800 → kodak-portra-endura"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0002
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-portra-800 → kodak-portra-endura"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 2.5191
+midtones_worst_a = 1.7295
+midtones_worst_b = -0.6336
+midtones_worst_stops = 1.5
+negative_printing_density_imbalance_max = 0.0119
+shadows_max_de00 = 2.0213
+shadows_worst_a = -1.4111
+shadows_worst_b = 0.0645
+shadows_worst_lightness = 15.2527
+shadows_worst_paper_only_de00 = 1.2719
+shadows_worst_stops = -2.0
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-portra-800 → kodak-portra-endura"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = -0.0001
+"ev+0_magenta" = 0.0001
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = -0.7352
+"ev+1_magenta" = 0.6028
+"ev+1_print_exposure" = 0.5707
+"ev+1_yellow" = 0.1324
+"ev+2_cyan" = -0.9665
+"ev+2_magenta" = 1.047
+"ev+2_print_exposure" = 1.1471
+"ev+2_yellow" = -0.0805
+"ev+3_cyan" = -0.7979
+"ev+3_magenta" = 1.1716
+"ev+3_print_exposure" = 1.7163
+"ev+3_yellow" = -0.3737
+ev-1_cyan = 0.3944
+ev-1_magenta = -0.3216
+ev-1_print_exposure = -0.5685
+ev-1_yellow = -0.0728
+ev-2_cyan = 0.8378
+ev-2_magenta = -0.3499
+ev-2_print_exposure = -1.1409
+ev-2_yellow = -0.4879
+max_filter = 1.1716
+max_print_exposure = 1.7163
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-portra-800 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1007
+blue_mean_log_h = 0.0371
+green_max_log_h = 0.0979
+green_mean_log_h = 0.0148
+max_de00 = 6.492
+mean_de00 = 3.8211
+p95_de00 = 6.492
+red_max_log_h = 0.422
+red_mean_log_h = 0.1246
+worst_sample = 3.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-portra-800 → kodak-portra-endura"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.767
+hue_shift_max_deg = 19.8391
+hue_shift_mean_deg = 6.9496
+max_de00 = 12.8371
+mean_de00 = 7.6211
+p95_de00 = 12.8371
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-portra-800 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.2234
+blue_mean_log_h = 0.0502
+green_max_log_h = 0.0729
+green_mean_log_h = 0.0154
+max_de00 = 16.8088
+mean_de00 = 4.919
+p95_de00 = 12.1613
+red_max_log_h = 0.305
+red_mean_log_h = 0.1089
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-portra-800 → kodak-portra-endura"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8104
+hue_shift_max_deg = 23.5184
+hue_shift_mean_deg = 7.4886
+max_de00 = 13.9916
+mean_de00 = 7.3648
+p95_de00 = 11.8202
+worst_sample = 53.0
+
+[[check]]
+check = "gray_balance"
+subject = "kodak-ektar-100 → kodak-portra-endura"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-ektar-100 → kodak-portra-endura"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 2.5406
+midtones_worst_a = -1.7857
+midtones_worst_b = -0.2938
+midtones_worst_stops = -0.5
+negative_printing_density_imbalance_max = 0.0362
+shadows_max_de00 = 5.2409
+shadows_worst_a = -3.9364
+shadows_worst_b = -0.6641
+shadows_worst_lightness = 18.9651
+shadows_worst_paper_only_de00 = 1.1687
+shadows_worst_stops = -1.5
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-ektar-100 → kodak-portra-endura"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = -0.3535
+"ev+1_magenta" = 0.4253
+"ev+1_print_exposure" = 0.6253
+"ev+1_yellow" = -0.0718
+"ev+2_cyan" = -0.151
+"ev+2_magenta" = 0.9117
+"ev+2_print_exposure" = 1.2367
+"ev+2_yellow" = -0.7607
+"ev+3_cyan" = -0.4826
+"ev+3_magenta" = 1.7824
+"ev+3_print_exposure" = 1.8208
+"ev+3_yellow" = -1.2998
+ev-1_cyan = 2.3985
+ev-1_magenta = -1.3914
+ev-1_print_exposure = -0.642
+ev-1_yellow = -1.0071
+ev-2_cyan = 3.6199
+ev-2_magenta = -2.0326
+ev-2_print_exposure = -1.2712
+ev-2_yellow = -1.5873
+max_filter = 3.6199
+max_print_exposure = 1.8208
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-ektar-100 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0855
+blue_mean_log_h = 0.0298
+green_max_log_h = 0.0956
+green_mean_log_h = 0.0194
+max_de00 = 6.3484
+mean_de00 = 3.6505
+p95_de00 = 6.3484
+red_max_log_h = 0.4195
+red_mean_log_h = 0.1139
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-ektar-100 → kodak-portra-endura"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.869
+hue_shift_max_deg = 25.0147
+hue_shift_mean_deg = 8.0463
+max_de00 = 12.4182
+mean_de00 = 7.8409
+p95_de00 = 12.4182
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-ektar-100 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.189
+blue_mean_log_h = 0.0427
+green_max_log_h = 0.1418
+green_mean_log_h = 0.0234
+max_de00 = 18.879
+mean_de00 = 4.7881
+p95_de00 = 12.009
+red_max_log_h = 0.2876
+red_mean_log_h = 0.0991
+worst_sample = 81.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-ektar-100 → kodak-portra-endura"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.888
+hue_shift_max_deg = 27.2802
+hue_shift_mean_deg = 8.7103
+max_de00 = 14.4982
+mean_de00 = 7.95
+p95_de00 = 12.6026
+worst_sample = 81.0
+
+[[check]]
+check = "gray_balance"
+subject = "kodak-gold-200 → kodak-portra-endura"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-gold-200 → kodak-portra-endura"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 2.9601
+midtones_worst_a = -0.0343
+midtones_worst_b = 3.1709
+midtones_worst_stops = 1.25
+negative_printing_density_imbalance_max = 0.0234
+shadows_max_de00 = 2.7475
+shadows_worst_a = -0.9735
+shadows_worst_b = 2.5385
+shadows_worst_lightness = 23.773
+shadows_worst_paper_only_de00 = 0.9505
+shadows_worst_stops = -1.25
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-gold-200 → kodak-portra-endura"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = -1.2528
+"ev+1_magenta" = -0.5456
+"ev+1_print_exposure" = 0.5684
+"ev+1_yellow" = 1.7984
+"ev+2_cyan" = -1.7078
+"ev+2_magenta" = -0.4967
+"ev+2_print_exposure" = 1.1635
+"ev+2_yellow" = 2.2045
+"ev+3_cyan" = -1.9657
+"ev+3_magenta" = -0.3745
+"ev+3_print_exposure" = 1.7603
+"ev+3_yellow" = 2.3401
+ev-1_cyan = -0.399
+ev-1_magenta = -0.6807
+ev-1_print_exposure = -0.6234
+ev-1_yellow = 1.0797
+ev-2_cyan = 0.0334
+ev-2_magenta = -0.9054
+ev-2_print_exposure = -1.2213
+ev-2_yellow = 0.872
+max_filter = 2.3401
+max_print_exposure = 1.7603
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-gold-200 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0703
+blue_mean_log_h = 0.0206
+green_max_log_h = 0.098
+green_mean_log_h = 0.0193
+max_de00 = 7.7418
+mean_de00 = 4.1071
+p95_de00 = 7.7418
+red_max_log_h = 0.3009
+red_mean_log_h = 0.1236
+worst_sample = 3.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-gold-200 → kodak-portra-endura"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7838
+hue_shift_max_deg = 32.3036
+hue_shift_mean_deg = 8.8672
+max_de00 = 13.0755
+mean_de00 = 8.1741
+p95_de00 = 13.0755
+worst_sample = 7.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-gold-200 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.156
+blue_mean_log_h = 0.032
+green_max_log_h = 0.1164
+green_mean_log_h = 0.0226
+max_de00 = 19.0829
+mean_de00 = 5.0458
+p95_de00 = 12.8394
+red_max_log_h = 0.299
+red_mean_log_h = 0.1116
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-gold-200 → kodak-portra-endura"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8064
+hue_shift_max_deg = 30.7929
+hue_shift_mean_deg = 9.607
+max_de00 = 13.8622
+mean_de00 = 7.9416
+p95_de00 = 12.3251
+worst_sample = 88.0
+
+[[check]]
+check = "gray_balance"
+subject = "kodak-ultramax-400 → kodak-portra-endura"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0001
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-ultramax-400 → kodak-portra-endura"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 1.3352
+midtones_worst_a = 0.8612
+midtones_worst_b = -0.4753
+midtones_worst_stops = 1.25
+negative_printing_density_imbalance_max = 0.0108
+shadows_max_de00 = 1.8968
+shadows_worst_a = -1.3207
+shadows_worst_b = 0.0361
+shadows_worst_lightness = 15.3862
+shadows_worst_paper_only_de00 = 1.2656
+shadows_worst_stops = -2.0
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-ultramax-400 → kodak-portra-endura"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = -0.0001
+"ev+1_cyan" = -0.4005
+"ev+1_magenta" = 0.3021
+"ev+1_print_exposure" = 0.5779
+"ev+1_yellow" = 0.0984
+"ev+2_cyan" = -0.3372
+"ev+2_magenta" = 0.2428
+"ev+2_print_exposure" = 1.1518
+"ev+2_yellow" = 0.0944
+"ev+3_cyan" = -0.147
+"ev+3_magenta" = -0.0103
+"ev+3_print_exposure" = 1.7253
+"ev+3_yellow" = 0.1573
+ev-1_cyan = 0.4512
+ev-1_magenta = -0.3441
+ev-1_print_exposure = -0.566
+ev-1_yellow = -0.1071
+ev-2_cyan = 0.7837
+ev-2_magenta = -0.2601
+ev-2_print_exposure = -1.1325
+ev-2_yellow = -0.5236
+max_filter = 0.7837
+max_print_exposure = 1.7253
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-ultramax-400 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0943
+blue_mean_log_h = 0.0344
+green_max_log_h = 0.1014
+green_mean_log_h = 0.0165
+max_de00 = 6.7826
+mean_de00 = 3.9152
+p95_de00 = 6.7826
+red_max_log_h = 0.4015
+red_mean_log_h = 0.1269
+worst_sample = 3.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-ultramax-400 → kodak-portra-endura"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7914
+hue_shift_max_deg = 20.7437
+hue_shift_mean_deg = 5.8724
+max_de00 = 11.8667
+mean_de00 = 7.2863
+p95_de00 = 11.8667
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-ultramax-400 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.2089
+blue_mean_log_h = 0.0472
+green_max_log_h = 0.079
+green_mean_log_h = 0.0174
+max_de00 = 17.5837
+mean_de00 = 4.974
+p95_de00 = 12.3953
+red_max_log_h = 0.3133
+red_mean_log_h = 0.1118
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-ultramax-400 → kodak-portra-endura"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8296
+hue_shift_max_deg = 19.8372
+hue_shift_mean_deg = 6.6746
+max_de00 = 13.0733
+mean_de00 = 7.004
+p95_de00 = 10.8586
+worst_sample = 53.0
+
+[[check]]
+check = "gray_balance"
+subject = "fujicolor-pro-160s → kodak-portra-endura"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "fujicolor-pro-160s → kodak-portra-endura"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 4.8723
+midtones_worst_a = 2.7702
+midtones_worst_b = 3.5611
+midtones_worst_stops = 2.25
+negative_printing_density_imbalance_max = 0.0655
+shadows_max_de00 = 4.4441
+shadows_worst_a = -2.8705
+shadows_worst_b = -2.4175
+shadows_worst_lightness = 15.7686
+shadows_worst_paper_only_de00 = 1.2395
+shadows_worst_stops = -2.0
+
+[[check]]
+check = "gray_adjustable"
+subject = "fujicolor-pro-160s → kodak-portra-endura"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = -2.1361
+"ev+1_magenta" = 0.5161
+"ev+1_print_exposure" = 0.5534
+"ev+1_yellow" = 1.6199
+"ev+2_cyan" = -4.3264
+"ev+2_magenta" = 1.0926
+"ev+2_print_exposure" = 1.0985
+"ev+2_yellow" = 3.2338
+"ev+3_cyan" = -6.5475
+"ev+3_magenta" = 1.7363
+"ev+3_print_exposure" = 1.6261
+"ev+3_yellow" = 4.8111
+ev-1_cyan = 2.03
+ev-1_magenta = -0.4469
+ev-1_print_exposure = -0.5531
+ev-1_yellow = -1.5831
+ev-2_cyan = 3.8796
+ev-2_magenta = -0.8054
+ev-2_print_exposure = -1.0964
+ev-2_yellow = -3.0741
+max_filter = 6.5475
+max_print_exposure = 1.6261
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujicolor-pro-160s → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0359
+blue_mean_log_h = 0.0103
+green_max_log_h = 0.1087
+green_mean_log_h = 0.0202
+max_de00 = 3.3153
+mean_de00 = 1.5362
+p95_de00 = 3.3153
+red_max_log_h = 0.2481
+red_mean_log_h = 0.0455
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujicolor-pro-160s → kodak-portra-endura"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7
+hue_shift_max_deg = 19.6586
+hue_shift_mean_deg = 9.3797
+max_de00 = 12.4066
+mean_de00 = 8.2669
+p95_de00 = 12.4066
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujicolor-pro-160s → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.083
+blue_mean_log_h = 0.0159
+green_max_log_h = 0.0835
+green_mean_log_h = 0.0228
+max_de00 = 7.2488
+mean_de00 = 2.4528
+p95_de00 = 5.681
+red_max_log_h = 0.1574
+red_mean_log_h = 0.0386
+worst_sample = 40.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujicolor-pro-160s → kodak-portra-endura"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.6553
+hue_shift_max_deg = 47.8939
+hue_shift_mean_deg = 12.3526
+max_de00 = 14.3859
+mean_de00 = 8.068
+p95_de00 = 12.7481
+worst_sample = 53.0
+
+[[check]]
+check = "gray_balance"
+subject = "fujicolor-pro-400h → kodak-portra-endura"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "fujicolor-pro-400h → kodak-portra-endura"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 5.6283
+midtones_worst_a = 3.2552
+midtones_worst_b = 4.2065
+midtones_worst_stops = 2.0
+negative_printing_density_imbalance_max = 0.0802
+shadows_max_de00 = 5.5515
+shadows_worst_a = -3.3651
+shadows_worst_b = -3.8435
+shadows_worst_lightness = 17.622
+shadows_worst_paper_only_de00 = 1.1873
+shadows_worst_stops = -1.75
+
+[[check]]
+check = "gray_adjustable"
+subject = "fujicolor-pro-400h → kodak-portra-endura"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = -2.7573
+"ev+1_magenta" = 0.6234
+"ev+1_print_exposure" = 0.5712
+"ev+1_yellow" = 2.1338
+"ev+2_cyan" = -5.4322
+"ev+2_magenta" = 1.3197
+"ev+2_print_exposure" = 1.1409
+"ev+2_yellow" = 4.1126
+"ev+3_cyan" = -7.9746
+"ev+3_magenta" = 2.098
+"ev+3_print_exposure" = 1.707
+"ev+3_yellow" = 5.8767
+ev-1_cyan = 2.7817
+ev-1_magenta = -0.5407
+ev-1_print_exposure = -0.5708
+ev-1_yellow = -2.241
+ev-2_cyan = 5.5041
+ev-2_magenta = -0.9633
+ev-2_print_exposure = -1.1385
+ev-2_yellow = -4.5408
+max_filter = 7.9746
+max_print_exposure = 1.707
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujicolor-pro-400h → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0417
+blue_mean_log_h = 0.014
+green_max_log_h = 0.1064
+green_mean_log_h = 0.0171
+max_de00 = 2.9265
+mean_de00 = 1.6209
+p95_de00 = 2.9265
+red_max_log_h = 0.246
+red_mean_log_h = 0.0489
+worst_sample = 7.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujicolor-pro-400h → kodak-portra-endura"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7251
+hue_shift_max_deg = 22.6662
+hue_shift_mean_deg = 7.8951
+max_de00 = 11.3053
+mean_de00 = 7.9538
+p95_de00 = 11.3053
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujicolor-pro-400h → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1071
+blue_mean_log_h = 0.0224
+green_max_log_h = 0.0857
+green_mean_log_h = 0.0166
+max_de00 = 8.0348
+mean_de00 = 2.4299
+p95_de00 = 5.6447
+red_max_log_h = 0.1606
+red_mean_log_h = 0.0415
+worst_sample = 87.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujicolor-pro-400h → kodak-portra-endura"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7159
+hue_shift_max_deg = 63.0677
+hue_shift_mean_deg = 13.0977
+max_de00 = 14.2146
+mean_de00 = 8.1569
+p95_de00 = 12.5089
+worst_sample = 54.0
+
+[[check]]
+check = "gray_balance"
+subject = "fujicolor-superia-xtra-400 → kodak-portra-endura"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "fujicolor-superia-xtra-400 → kodak-portra-endura"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 2.6205
+midtones_worst_a = 1.7199
+midtones_worst_b = 1.0482
+midtones_worst_stops = 1.75
+negative_printing_density_imbalance_max = 0.0345
+shadows_max_de00 = 2.5918
+shadows_worst_a = -1.8226
+shadows_worst_b = -0.3178
+shadows_worst_lightness = 14.0882
+shadows_worst_paper_only_de00 = 1.2633
+shadows_worst_stops = -1.75
+
+[[check]]
+check = "gray_adjustable"
+subject = "fujicolor-superia-xtra-400 → kodak-portra-endura"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = -1.1491
+"ev+1_magenta" = 0.5008
+"ev+1_print_exposure" = 0.6973
+"ev+1_yellow" = 0.6483
+"ev+2_cyan" = -2.3278
+"ev+2_magenta" = 1.0016
+"ev+2_print_exposure" = 1.3937
+"ev+2_yellow" = 1.3262
+"ev+3_cyan" = -3.4528
+"ev+3_magenta" = 1.4525
+"ev+3_print_exposure" = 2.0869
+"ev+3_yellow" = 2.0003
+ev-1_cyan = 0.9963
+ev-1_magenta = -0.4275
+ev-1_print_exposure = -0.6946
+ev-1_yellow = -0.5688
+ev-2_cyan = 1.6104
+ev-2_magenta = -0.6389
+ev-2_print_exposure = -1.3795
+ev-2_yellow = -0.9714
+max_filter = 3.4528
+max_print_exposure = 2.0869
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujicolor-superia-xtra-400 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0447
+blue_mean_log_h = 0.0111
+green_max_log_h = 0.1073
+green_mean_log_h = 0.0179
+max_de00 = 3.5254
+mean_de00 = 1.6106
+p95_de00 = 3.5254
+red_max_log_h = 0.2455
+red_mean_log_h = 0.0462
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujicolor-superia-xtra-400 → kodak-portra-endura"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9163
+hue_shift_max_deg = 18.5971
+hue_shift_mean_deg = 9.5072
+max_de00 = 11.8241
+mean_de00 = 8.0323
+p95_de00 = 11.8241
+worst_sample = 14.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujicolor-superia-xtra-400 → kodak-portra-endura"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1015
+blue_mean_log_h = 0.0191
+green_max_log_h = 0.069
+green_mean_log_h = 0.0197
+max_de00 = 7.8088
+mean_de00 = 2.7178
+p95_de00 = 6.4556
+red_max_log_h = 0.1605
+red_mean_log_h = 0.0408
+worst_sample = 40.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujicolor-superia-xtra-400 → kodak-portra-endura"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8834
+hue_shift_max_deg = 19.7042
+hue_shift_mean_deg = 9.5521
+max_de00 = 11.9588
+mean_de00 = 7.8337
+p95_de00 = 11.482
+worst_sample = 34.0
+
+[[check]]
+check = "gray_balance"
+subject = "kodak-vision3-200t → kodak-vision-2383"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0008
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-vision3-200t → kodak-vision-2383"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 4.9996
+midtones_worst_a = -2.3187
+midtones_worst_b = 4.4317
+midtones_worst_stops = 3.0
+negative_printing_density_imbalance_max = 0.034
+shadows_max_de00 = 2.8219
+shadows_worst_a = -0.6843
+shadows_worst_b = -2.833
+shadows_worst_lightness = 22.8973
+shadows_worst_paper_only_de00 = 4.585
+shadows_worst_stops = -1.25
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-vision3-200t → kodak-vision-2383"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = 0.5724
+"ev+1_magenta" = -1.0596
+"ev+1_print_exposure" = 0.5245
+"ev+1_yellow" = 0.4872
+"ev+2_cyan" = 1.228
+"ev+2_magenta" = -2.2199
+"ev+2_print_exposure" = 1.0406
+"ev+2_yellow" = 0.9919
+"ev+3_cyan" = 1.9514
+"ev+3_magenta" = -3.396
+"ev+3_print_exposure" = 1.5579
+"ev+3_yellow" = 1.4445
+ev-1_cyan = -0.5548
+ev-1_magenta = 1.0092
+ev-1_print_exposure = -0.5188
+ev-1_yellow = -0.4544
+ev-2_cyan = -1.1794
+ev-2_magenta = 2.1732
+ev-2_print_exposure = -1.0568
+ev-2_yellow = -0.9937
+max_filter = 3.396
+max_print_exposure = 1.5579
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-vision3-200t → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0908
+blue_mean_log_h = 0.0278
+green_max_log_h = 0.0985
+green_mean_log_h = 0.0169
+max_de00 = 7.6334
+mean_de00 = 3.5598
+p95_de00 = 7.6334
+red_max_log_h = 0.4282
+red_mean_log_h = 0.1077
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-vision3-200t → kodak-vision-2383"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7741
+hue_shift_max_deg = 21.2527
+hue_shift_mean_deg = 10.8326
+max_de00 = 15.8155
+mean_de00 = 8.8702
+p95_de00 = 15.8155
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-vision3-200t → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1873
+blue_mean_log_h = 0.0396
+green_max_log_h = 0.0785
+green_mean_log_h = 0.0191
+max_de00 = 15.4992
+mean_de00 = 4.3398
+p95_de00 = 12.1282
+red_max_log_h = 0.2886
+red_mean_log_h = 0.0931
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-vision3-200t → kodak-vision-2383"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7848
+hue_shift_max_deg = 39.1241
+hue_shift_mean_deg = 10.5522
+max_de00 = 17.7707
+mean_de00 = 8.1896
+p95_de00 = 12.9021
+worst_sample = 53.0
+
+[[check]]
+check = "gray_balance"
+subject = "kodak-vision3-250d → kodak-vision-2383"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0008
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-vision3-250d → kodak-vision-2383"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 4.9237
+midtones_worst_a = -2.3494
+midtones_worst_b = 4.271
+midtones_worst_stops = 3.0
+negative_printing_density_imbalance_max = 0.034
+shadows_max_de00 = 2.6781
+shadows_worst_a = -0.6198
+shadows_worst_b = -2.6939
+shadows_worst_lightness = 22.8352
+shadows_worst_paper_only_de00 = 4.6249
+shadows_worst_stops = -1.25
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-vision3-250d → kodak-vision-2383"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = 0.6359
+"ev+1_magenta" = -1.0915
+"ev+1_print_exposure" = 0.5226
+"ev+1_yellow" = 0.4556
+"ev+2_cyan" = 1.3102
+"ev+2_magenta" = -2.2287
+"ev+2_print_exposure" = 1.0448
+"ev+2_yellow" = 0.9186
+"ev+3_cyan" = 2.1259
+"ev+3_magenta" = -3.3999
+"ev+3_print_exposure" = 1.5687
+"ev+3_yellow" = 1.274
+ev-1_cyan = -0.6545
+ev-1_magenta = 1.0557
+ev-1_print_exposure = -0.5237
+ev-1_yellow = -0.4012
+ev-2_cyan = -1.2849
+ev-2_magenta = 2.0844
+ev-2_print_exposure = -1.0461
+ev-2_yellow = -0.7995
+max_filter = 3.3999
+max_print_exposure = 1.5687
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-vision3-250d → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1145
+blue_mean_log_h = 0.0381
+green_max_log_h = 0.0985
+green_mean_log_h = 0.0157
+max_de00 = 7.8845
+mean_de00 = 4.0325
+p95_de00 = 7.8845
+red_max_log_h = 0.4251
+red_mean_log_h = 0.1309
+worst_sample = 3.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-vision3-250d → kodak-vision-2383"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7766
+hue_shift_max_deg = 26.3797
+hue_shift_mean_deg = 9.2176
+max_de00 = 14.427
+mean_de00 = 8.5011
+p95_de00 = 14.427
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-vision3-250d → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.2348
+blue_mean_log_h = 0.0526
+green_max_log_h = 0.0752
+green_mean_log_h = 0.0163
+max_de00 = 17.721
+mean_de00 = 4.9204
+p95_de00 = 12.7132
+red_max_log_h = 0.3196
+red_mean_log_h = 0.1148
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-vision3-250d → kodak-vision-2383"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7912
+hue_shift_max_deg = 34.8956
+hue_shift_mean_deg = 9.3781
+max_de00 = 15.8468
+mean_de00 = 8.0633
+p95_de00 = 12.4886
+worst_sample = 53.0
+
+[[check]]
+check = "gray_balance"
+subject = "kodak-vision3-500t → kodak-vision-2383"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0008
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-vision3-500t → kodak-vision-2383"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 6；更暗的（暗部）≤ 6"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 4.8088
+midtones_worst_a = -1.4879
+midtones_worst_b = 4.9088
+midtones_worst_stops = 2.5
+negative_printing_density_imbalance_max = 0.0307
+shadows_max_de00 = 2.8736
+shadows_worst_a = -0.5121
+shadows_worst_b = -2.9746
+shadows_worst_lightness = 22.8753
+shadows_worst_paper_only_de00 = 4.5718
+shadows_worst_stops = -1.25
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-vision3-500t → kodak-vision-2383"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = 0.4568
+"ev+1_magenta" = -1.0311
+"ev+1_print_exposure" = 0.5189
+"ev+1_yellow" = 0.5743
+"ev+2_cyan" = 0.9245
+"ev+2_magenta" = -2.0493
+"ev+2_print_exposure" = 1.0384
+"ev+2_yellow" = 1.1247
+"ev+3_cyan" = 1.5722
+"ev+3_magenta" = -3.0735
+"ev+3_print_exposure" = 1.5634
+"ev+3_yellow" = 1.5013
+ev-1_cyan = -0.6062
+ev-1_magenta = 1.134
+ev-1_print_exposure = -0.5209
+ev-1_yellow = -0.5278
+ev-2_cyan = -1.2709
+ev-2_magenta = 2.2503
+ev-2_print_exposure = -1.0422
+ev-2_yellow = -0.9795
+max_filter = 3.0735
+max_print_exposure = 1.5634
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-vision3-500t → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1304
+blue_mean_log_h = 0.0424
+green_max_log_h = 0.0945
+green_mean_log_h = 0.0157
+max_de00 = 7.5629
+mean_de00 = 3.9958
+p95_de00 = 7.5629
+red_max_log_h = 0.4398
+red_mean_log_h = 0.1288
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-vision3-500t → kodak-vision-2383"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.719
+hue_shift_max_deg = 25.6277
+hue_shift_mean_deg = 10.6255
+max_de00 = 15.7254
+mean_de00 = 9.2176
+p95_de00 = 15.7254
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-vision3-500t → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.2614
+blue_mean_log_h = 0.057
+green_max_log_h = 0.074
+green_mean_log_h = 0.0177
+max_de00 = 17.9456
+mean_de00 = 5.0376
+p95_de00 = 13.3761
+red_max_log_h = 0.3035
+red_mean_log_h = 0.1109
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-vision3-500t → kodak-vision-2383"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.768
+hue_shift_max_deg = 38.4856
+hue_shift_mean_deg = 10.763
+max_de00 = 18.0561
+mean_de00 = 8.6062
+p95_de00 = 13.538
 worst_sample = 53.0

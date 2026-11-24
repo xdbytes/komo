@@ -8,11 +8,15 @@
 
 use std::sync::Arc;
 
-use crate::display_encode::{self, ChannelOrder, DisplayEncoder, DisplaySpace};
+use crate::display_encode::{self, ChannelOrder, DisplayEncoder, DisplaySpace, DisplayTarget};
+use crate::export_encode::{ExportBitDepth, ExportEncoder, ExportSpace};
 use crate::film::{self, FilmLibrary, FilmModel, FilmParams, NegativeStage, PrintStage};
 use crate::input_transform::{self, SourceColorSpace};
 use crate::pipeline::{Pipeline, Size};
 use crate::schedule::Scheduler;
+
+/// 成品导出推荐分块边长（D-36 第 7 条：1024×1024，块间检查取消/让路预览）。
+pub const EXPORT_TILE_SIZE: u32 = 1024;
 
 #[cfg(test)]
 mod dng;
@@ -27,10 +31,20 @@ pub fn pipeline(
     space: DisplaySpace,
     order: ChannelOrder,
 ) -> Pipeline {
+    pipeline_with_target(device, library, &DisplayTarget::Preset(space), order)
+}
+
+/// 同 [`pipeline`]，但支持自定义显示器 Matrix-TRC ICC 目标（COL-01，D-36 第 8 条）。
+pub fn pipeline_with_target(
+    device: &wgpu::Device,
+    library: Arc<FilmLibrary>,
+    target: &DisplayTarget,
+    order: ChannelOrder,
+) -> Pipeline {
     Pipeline::new(vec![
         Box::new(NegativeStage::new(device, library.clone())),
         Box::new(PrintStage::new(device, library)),
-        Box::new(DisplayEncoder::new(device, space, order)),
+        Box::new(DisplayEncoder::from_target(device, target, order)),
     ])
     .expect("负片输出 rgba32float，印放输出 rgba32float，显示编码都接受")
 }
@@ -42,7 +56,43 @@ pub fn scheduler(
     space: DisplaySpace,
     order: ChannelOrder,
 ) -> Scheduler {
-    Scheduler::new(pipeline(device, library, space, order))
+    scheduler_with_target(device, library, &DisplayTarget::Preset(space), order)
+}
+
+/// 同 [`scheduler`]，但支持自定义显示器 Matrix-TRC ICC 目标（COL-01，D-36 第 8 条）。
+pub fn scheduler_with_target(
+    device: &wgpu::Device,
+    library: Arc<FilmLibrary>,
+    target: &DisplayTarget,
+    order: ChannelOrder,
+) -> Scheduler {
+    Scheduler::new(pipeline_with_target(device, library, target, order))
+        .expect("胶片环节接受输入转换的输出 rgba32float")
+}
+
+/// 成品导出流水线：负片 → 印放 → 导出编码（8 位或 16 位，OUT-01）。
+pub fn export_pipeline(
+    device: &wgpu::Device,
+    library: Arc<FilmLibrary>,
+    space: ExportSpace,
+    depth: ExportBitDepth,
+) -> Pipeline {
+    Pipeline::new(vec![
+        Box::new(NegativeStage::new(device, library.clone())),
+        Box::new(PrintStage::new(device, library)),
+        Box::new(ExportEncoder::new(device, space, depth)),
+    ])
+    .expect("负片输出 rgba32float，印放输出 rgba32float，导出编码都接受")
+}
+
+/// 成品导出渲染调度（配合 `Scheduler::render_tiled` 和 [`EXPORT_TILE_SIZE`] 使用，OUT-01）。
+pub fn export_scheduler(
+    device: &wgpu::Device,
+    library: Arc<FilmLibrary>,
+    space: ExportSpace,
+    depth: ExportBitDepth,
+) -> Scheduler {
+    Scheduler::new(export_pipeline(device, library, space, depth))
         .expect("胶片环节接受输入转换的输出 rgba32float")
 }
 
