@@ -69,3 +69,16 @@ curves = [
     { name = "magenta_forming", near = [550, 2.7] },
     { name = "cyan_forming", near = [650, 2.85] },
 ]
+
+[[figure]]
+id = "mtf"
+title = "Modulation Transfer Function"
+page = 5
+region = [42, 265, 285, 472]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10" }
+y = { quantity = "response", unit = "%", scale = "log10" }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]

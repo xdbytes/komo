@@ -185,3 +185,62 @@ dashed = false
 matched_by = "数据点 [630, 2]"
 match_distance_pt = 0.657
 roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "mtf"
+title = "Modulation Transfer Function"
+page = 4
+data_file = "mtf.csv"
+plot_box = [349.0, 288.489, 551.35, 441.581]
+annotations = ["G", "B", "R", "Exposure: Daylight", "Process: C-41"]
+
+[figure.x]
+quantity = "spatial_frequency"
+unit = "cycles/mm"
+scale = "log10"
+side = "bottom"
+ticks = [[1.0, 349.0], [2.0, 370.917], [3.0, 383.757], [4.0, 392.833], [5.0, 399.897], [10.0, 421.814], [20.0, 443.729], [50.0, 472.76], [100.0, 494.677], [200.0, 516.591], [600.0, 551.35]]
+max_residual_pt = 0.0261
+per_point = 0.01373
+
+[figure.y]
+quantity = "response"
+unit = "%"
+scale = "log10"
+side = "left"
+ticks = [[1.0, 288.489], [2.0, 308.555], [3.0, 320.217], [5.0, 335.006], [7.0, 344.727], [10.0, 355.074], [20.0, 375.068], [30.0, 386.8], [50.0, 401.518], [70.0, 411.239], [100.0, 421.587], [200.0, 441.581]]
+max_residual_pt = 0.0384
+per_point = 0.01503
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 201
+x_range = [2.50042, 80.0031]
+y_range = [16.1129, 106.777]
+dashed = false
+matched_by = "标注 “R”"
+match_distance_pt = 5.38
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 177
+x_range = [2.50042, 80.0031]
+y_range = [39.9625, 117.909]
+dashed = false
+matched_by = "标注 “G”"
+match_distance_pt = 5.02
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 174
+x_range = [2.50042, 80.0031]
+y_range = [36.3005, 105.967]
+dashed = false
+matched_by = "标注 “B”"
+match_distance_pt = 5.51
+roundtrip_max_pt = 0.0

@@ -60,16 +60,26 @@ mod tests {
 
     use super::StockChoice;
 
-    /// 仓库的胶片包：负片两款、相纸两款，按商品名排，值是编号。
+    /// 仓库的胶片包：负片六款、相纸两款，按商品名排，值是编号。
     #[test]
     fn lists_repository_stocks_by_kind() {
         let library = crate::films::load().unwrap();
         let negatives = StockChoice::list(&library, StockKind::Negative);
         let names: Vec<_> = negatives.iter().map(|c| c.name.to_string()).collect();
-        assert_eq!(names, ["Kodak Portra 400", "Kodak VISION3 250D"]);
+        assert_eq!(
+            names,
+            [
+                "Kodak Ektar 100",
+                "Kodak Portra 160",
+                "Kodak Portra 400",
+                "Kodak Portra 800",
+                "Kodak VISION3 200T",
+                "Kodak VISION3 250D",
+            ]
+        );
         assert_eq!(
             StockChoice::position(&negatives, "kodak-vision3-250d").map(|ix| ix.row),
-            Some(1)
+            Some(5)
         );
         assert_eq!(
             StockChoice::position(&negatives, "kodak-endura-premier"),

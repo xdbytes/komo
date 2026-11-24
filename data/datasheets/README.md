@@ -10,18 +10,19 @@
 
 本目录下的 `checks.toml` 是第二层校验的结果（工具生成，不要手改），见下面“校验”。
 
-现有八份：
+现有九份：
 
 | 目录 | 手册 | 读了什么 |
 |---|---|---|
 | `kodak-portra-400-e4050` | Kodak Professional Portra 400，E-4050，2025 年 1 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
 | `kodak-endura-premier-e4070` | Kodak Professional Endura Premier 相纸，E-4070，2017 年 12 月 | 特性曲线、光谱感光度、染料光谱密度 |
+| `kodak-portra-endura-e4021` | Kodak Professional Portra Endura 相纸，E-4021，2008 年 9 月 | 特性曲线、光谱感光度、染料光谱密度 |
 | `kodak-vision3-250d-5207` | Kodak VISION3 250D 5207/7207，H-1-5207t，2015 年 7 月（和 2022 年 3 月版的位图对照过，见配方的说明） | 特性曲线、颗粒度、光谱感光度、染料光谱密度、MTF |
-| `kodak-portra-160-e4051` | Kodak Professional Portra 160，E-4051，2025 年 1 月 | 特性曲线、光谱感光度、染料光谱密度（同系列互相核对用） |
-| `kodak-portra-800-e4040` | Kodak Professional Portra 800，E-4040，2025 年 1 月 | 同上（特性曲线只读 EI 800 那张） |
-| `kodak-ektar-100-e4046` | Kodak Professional Ektar 100，E-4046，2025 年 1 月 | 同上 |
+| `kodak-portra-160-e4051` | Kodak Professional Portra 160，E-4051，2025 年 1 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
+| `kodak-portra-800-e4040` | Kodak Professional Portra 800，E-4040，2025 年 1 月 | 特性曲线（EI 800）、光谱感光度、染料光谱密度、MTF |
+| `kodak-ektar-100-e4046` | Kodak Professional Ektar 100，E-4046，2025 年 1 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
 | `kodak-vision3-500t-5219` | Kodak VISION3 500T 5219/7219，H-1-5219t，2015 年 7 月 | 特性曲线（只有相对曝光，见配方）、光谱感光度、染料光谱密度 |
-| `kodak-vision3-200t-5213` | Kodak VISION3 200T 5213/7213，H-1-5213t，2015 年 7 月 | 特性曲线、光谱感光度、染料光谱密度 |
+| `kodak-vision3-200t-5213` | Kodak VISION3 200T 5213/7213，H-1-5213t，2015 年 7 月 | 特性曲线、颗粒度、光谱感光度、染料光谱密度、MTF |
 
 VISION3 50D（H-1-5203，2022 年 3 月）只有位图，没有另读，把 250D 的染料光谱密度叠到它的位图上对照
 （250D 配方里的 `[[compare]]`）。

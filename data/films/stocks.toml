@@ -4,6 +4,24 @@
 # 重新生成胶片包等于改输出，金样图跟着重新生成，提交说明写明原因（QA-04）。
 
 [[stock]]
+id = "kodak-portra-160"
+name = "Kodak Portra 160"
+kind = "negative"
+datasheet = "kodak-portra-160-e4051"
+log_h_ref = -1.051   # E-4051 第 4 页特性曲线图上的 “Log H Ref: -1.051”（D-28）
+illuminant = "D55"   # E-4051 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
+dyes = { split = "kodak-vision3-250d-5207" }
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
+dir_matrix = [
+    [0.20, 0.08, 0.02],
+    [0.08, 0.34, 0.08],
+    [0.02, 0.08, 0.20],
+]
+# E-4051 第 3 页 135 画幅 4×6 印片 Print Grain Index = 28（较 Portra 400 的 37 低 9 步）
+granularity = { template = "kodak-vision3-250d-5207", pgi = 28.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
+
+[[stock]]
 id = "kodak-portra-400"
 name = "Kodak Portra 400"
 kind = "negative"
@@ -19,8 +37,63 @@ dir_matrix = [
     [0.09, 0.36, 0.09],
     [0.02, 0.09, 0.22],
 ]
-# 颗粒度（D-35）：E-4050 只标 Print Grain Index = 37（第 1 页），以 VISION3 250D（参考 PGI 34）48 μm 曲线为模板按 Kodak E-58 缩放
+# 颗粒度（D-35）：E-4050 只标 Print Grain Index = 37（第 3 页 135 4×6），以 VISION3 250D（参考 PGI 34）48 μm 曲线为模板按 Kodak E-58 缩放
 granularity = { template = "kodak-vision3-250d-5207", pgi = 37.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
+
+[[stock]]
+id = "kodak-portra-800"
+name = "Kodak Portra 800"
+kind = "negative"
+datasheet = "kodak-portra-800-e4040"
+log_h_ref = -1.74    # E-4040 第 4 页特性曲线（EI 800）图上的 “Log H Ref: -1.74”（D-28）
+illuminant = "D55"   # E-4040 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
+dyes = { split = "kodak-vision3-250d-5207" }
+halation_radius_um = 260.0
+halation_weight = [0.04, 0.008, 0.0]
+dir_matrix = [
+    [0.22, 0.09, 0.02],
+    [0.09, 0.36, 0.09],
+    [0.02, 0.09, 0.22],
+]
+# E-4040 第 3 页 135 画幅 4×6 印片 Print Grain Index = 48（较 Portra 400 的 37 高 11 步）
+granularity = { template = "kodak-vision3-250d-5207", pgi = 48.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 14.0 }
+
+[[stock]]
+id = "kodak-ektar-100"
+name = "Kodak Ektar 100"
+kind = "negative"
+datasheet = "kodak-ektar-100-e4046"
+log_h_ref = -0.84    # E-4046 第 4 页特性曲线图上的 “Log H Ref: -0.84”（D-28）
+illuminant = "D55"   # E-4046 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
+dyes = { split = "kodak-vision3-250d-5207" }
+halation_radius_um = 240.0
+halation_weight = [0.032, 0.006, 0.0]
+# Ektar 100 高饱和度设计，层间抑制（Hunt §15.5）强于 Portra 系列
+dir_matrix = [
+    [0.26, 0.12, 0.02],
+    [0.12, 0.40, 0.12],
+    [0.02, 0.12, 0.26],
+]
+# E-4046 第 3 页 135 画幅 4×6 标 < 25，8×10 为 38（较 Portra 400 的 59 低 21 步），折算 4×6 等效 PGI = 16
+granularity = { template = "kodak-vision3-250d-5207", pgi = 16.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 9.0 }
+
+[[stock]]
+id = "kodak-vision3-200t"
+name = "Kodak VISION3 200T"
+kind = "negative"
+datasheet = "kodak-vision3-200t-5213"
+log_h_ref = -1.284   # H-1-5213t 第 4 页特性曲线：上边 lg H 刻度 −3.684、−1.284、1.116 的中点（相机 0 挡，D-28）
+illuminant = "blackbody-3200" # H-1-5213t 第 1 页 “balanced for exposure with tungsten illumination (3200K)”
+# 电影片带碳黑防光晕背层（Remjet），片基反射极弱
+halation_radius_um = 220.0
+halation_weight = [0.004, 0.001, 0.0]
+dir_matrix = [
+    [0.14, 0.07, 0.02],
+    [0.07, 0.22, 0.07],
+    [0.02, 0.07, 0.24],
+]
+# H-1-5213t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves
+granularity = { aperture_um = 48.0, cloud_diameter_um = 11.0 }
 
 [[stock]]
 id = "kodak-vision3-250d"

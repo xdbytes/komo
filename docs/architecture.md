@@ -142,7 +142,7 @@ yellow = -10.0
 | 输入转换（M2 实现，M4 升 v3，`spektrum_core::input_transform`） | 按色彩空间说明把外壳交来的像素值查表线性化，按面积平均缩小到渲染尺寸（v3 支持按图块区域 `transform_region`），乘矩阵转到工作空间；输出 `rgba32float`。不读编辑状态，渲染调度缓存其输出 | IN-01、IN-02、IN-03 |
 | 渲染调度（M2 实现，M4 扩展，`spektrum_core::schedule`） | 请求序号、过时结果的判定、拖动先出低分辨率（含 M4 负片交互预算 `1536×960`）、输入转换与负片前缀缓存、分步提交、100% 局部视口（`render_region`）与全分辨率分块（`render_tiled`）。M5 待加：导出途中预览优先、试条/胶片对比多实例渲染 | UX-01、UX-02、UX-05、UX-06、PERF-03 |
 | 胶片流水线（M3 实现，M4 完成拆分与空间/颗粒，`spektrum_core::film`、`spektrum_core::chain`） | 拆分为 `NegativeStage`（L1 曝光 + Frieser 散射 + ≤ 512 px 光晕 + L2 冲洗 + Nelson/Hunt DIR + `lowbias32`/3×3 物理颗粒）和 `PrintStage`（L3 印放 + L4 冲洗 + L5 扫描），按 `[film]` 缓存负片输出，均输出 `rgba32float`；接 `DisplayEncoder`（v4 `tile_origin`）。反射相纸已实现，电影正片透射（2383）留 M5 | SIM-01、SIM-02、SIM-04 |
-| 胶片数据（M3 实现，M4 升 v2） | 胶片和相纸的光谱数据、MTF 拟合空间参数与 48 μm 颗粒度曲线，全部自己从厂商数据手册数字化（D-10），格式 v2 见 `docs/specs/film-data.md`（D-32、D-35）。含 4 款胶片包（Portra 400、VISION3 250D、Portra Endura、Endura Premier），外壳读出文本交给 `FilmStock::from_toml` | SIM-05、SIM-06 |
+| 胶片数据（M3 实现，M4 升 v2） | 胶片和相纸的光谱数据、MTF 拟合空间参数与 48 μm 颗粒度曲线，全部自己从厂商数据手册数字化（D-10），格式 v2 见 `docs/specs/film-data.md`（D-32、D-35）。含 8 款胶片包（Ektar 100、Portra 160/400/800、VISION3 200T/250D、Portra Endura、Endura Premier），外壳读出文本交给 `FilmStock::from_toml` | SIM-05、SIM-06 |
 | 导出编码（M5） | 把线性结果转换到导出的色彩空间（sRGB、Display P3、Adobe RGB），编成 8 位或 16 位。和显示编码一样是引擎环节，要走验证闭环 | OUT-01 |
 
 ### 数值和性能的设计约束

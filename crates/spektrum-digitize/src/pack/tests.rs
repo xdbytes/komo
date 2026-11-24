@@ -42,8 +42,8 @@ fn repository_packs_are_fresh() {
     let packs = generate(&datasheets, &films, "（重新生成）").unwrap();
     assert_eq!(
         packs.len(),
-        4,
-        "M4 仓库含 Portra 400、VISION3 250D、Endura Premier、Portra Endura"
+        8,
+        "当前仓库含 6 款负片（Ektar 100、Portra 160/400/800、VISION3 200T/250D）和 2 款相纸（Endura Premier、Portra Endura）"
     );
     for (path, text) in packs {
         let committed = std::fs::read_to_string(&path)
