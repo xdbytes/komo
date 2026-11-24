@@ -27,7 +27,8 @@ use anyhow::{Context, Result, bail};
 
 use spektrum_core::film::MIDDLE_GRAY;
 use spektrum_core::film::reference::{
-    FilmParams, curve_lookup, print_exposure, print_offsets, scan, trace,
+    FilmParams, curve_lookup, develop_uniform_patch, negative_exposure, print_exposure,
+    print_offsets, scan,
 };
 use spektrum_core::film::spectral::{self, COUNT, LAMBDA_MIN, STEP, Spectrum};
 
@@ -157,7 +158,17 @@ fn print_from_spectrum(
         (params.exposure.exp2() * num / den).max(1e-10).log10() + offset
     });
     let model = &pair.model;
-    let c = curve_lookup(&model.negative_curve, log_h);
+    let c = develop_uniform_patch(model, params.dir, log_h);
+    let log_h_print = print_exposure(model, print_offsets(model, params), c);
+    let p = curve_lookup(&model.paper_curve, log_h_print);
+    (log_h, scan(model, p).xyz)
+}
+
+/// 均匀色块按 RGB 走整条链（含 DIR 层间抑制矩阵，不含随机颗粒）。
+fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3], [f64; 3]) {
+    let model = &pair.model;
+    let log_h = negative_exposure(model, params.exposure, rgb);
+    let c = develop_uniform_patch(model, params.dir, log_h);
     let log_h_print = print_exposure(model, print_offsets(model, params), c);
     let p = curve_lookup(&model.paper_curve, log_h_print);
     (log_h, scan(model, p).xyz)
@@ -179,11 +190,7 @@ fn stats(values: &[f64]) -> (f64, f64, f64, usize) {
 
 /// 一对胶片和相纸、一组色样的两项检查。
 pub fn check(pair: &Pair, set: &SampleSet) -> Vec<Outcome> {
-    let params = FilmParams {
-        exposure: 0.0,
-        print_exposure: 0.0,
-        filters: [0.0; 3],
-    };
+    let params = FilmParams::default();
     let white = pair.white();
     let perfect_white = xyz_d65(&[1.0; COUNT]);
     let mut reconstruction = Vec::new();
@@ -193,13 +200,13 @@ pub fn check(pair: &Pair, set: &SampleSet) -> Vec<Outcome> {
     let mut chroma_ratios = Vec::new();
     for reflectance in &set.samples {
         let rgb = working_rgb(pair, reflectance);
-        let traced = trace(&pair.model, &params, rgb);
-        let via_rgb = lab(traced.xyz, white);
+        let (rgb_log_h, rgb_xyz) = print_from_rgb(pair, rgb, &params);
+        let via_rgb = lab(rgb_xyz, white);
         let (log_h, xyz) = print_from_spectrum(pair, reflectance, &params);
         let via_spectrum = lab(xyz, white);
         reconstruction.push(delta_e00(via_rgb, via_spectrum));
         for k in 0..3 {
-            layer_errors[k].push((traced.log_h[k] - log_h[k]).abs());
+            layer_errors[k].push((rgb_log_h[k] - log_h[k]).abs());
         }
         let scene = lab(xyz_d65(reflectance), perfect_white);
         rendering.push(delta_e00(via_rgb, scene));

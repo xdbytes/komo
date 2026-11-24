@@ -7,8 +7,9 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 2 版（M3）：胶片环节的参数，`[film]`（负片和负片曝光）和 `[print]`（相纸、印放曝光、
-//! 滤色），胶片、相纸存内部编号（SIM-06，`docs/specs/film-data.md` 第 5 节）。
+//! 格式第 3 版（M4）：`[film]` 新增克制型空间与颗粒强度倍率 `halation`、`dir`、`grain`
+//! （默认 1.0，范围 0.0–5.0），默认相纸换为 `kodak-portra-endura`（D-34、D-35，
+//! `docs/specs/film-data.md` 第 5.1 节）。
 
 mod file;
 mod history;
@@ -18,24 +19,29 @@ pub use history::History;
 
 use std::fmt;
 
-use crate::film::{DEFAULT_NEGATIVE, DEFAULT_PAPER, EXPOSURE_LIMIT, FILTER_LIMIT};
+use crate::film::{DEFAULT_NEGATIVE, DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
 
 use serde::{Deserialize, Serialize};
 
 /// 一张照片的全部参数。
 ///
 /// 每个字段对应文件里的一节（`[film]`、`[print]`）。读文件时缺的节、缺的参数取默认值，
-/// 认不得的键报错（规则见 `file.rs`）。默认值是第一对（Portra 400 印到 Endura Premier）、不调整。
+/// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Portra Endura）、
+/// 曝光滤色全 0、空间与颗粒强度均为 1.0。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EditState {
-    /// 负片（胶片模型规格第 1.2 节 L1、L2）。
+    /// 负片（胶片模型规格第 1.2 节 L1、L2 与第 19 节空间效果/颗粒）。
     pub film: Film,
     /// 印放（L3–L5）。
     pub print: Print,
 }
 
-/// `[film]`：负片和负片曝光。
+fn default_effect() -> f64 {
+    1.0
+}
+
+/// `[film]`：负片、负片曝光和空间/颗粒强度倍率。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Film {
@@ -44,6 +50,15 @@ pub struct Film {
     /// 负片曝光，单位是档：场景光乘 2^exposure，0 是不调整，有效范围 ±[`EXPOSURE_LIMIT`]
     /// （胶片模型规格第 1.5 节；第 1 版的 `[exposure] ev`）。
     pub exposure: f64,
+    /// 片基反射光晕强度倍率：1.0 为标称物理值，0.0 关闭，有效范围 [0, [`EFFECT_LIMIT`]]（D-35）。
+    #[serde(default = "default_effect")]
+    pub halation: f64,
+    /// DIR 耦合剂效应强度倍率：1.0 为标称物理值，0.0 关闭，有效范围 [0, [`EFFECT_LIMIT`]]（D-35）。
+    #[serde(default = "default_effect")]
+    pub dir: f64,
+    /// 物理颗粒强度倍率：1.0 为标称物理值，0.0 关闭，有效范围 [0, [`EFFECT_LIMIT`]]（D-35）。
+    #[serde(default = "default_effect")]
+    pub grain: f64,
 }
 
 /// `[print]`：相纸、印放曝光和滤色（胶片模型规格第 13.2 节）。
@@ -65,6 +80,9 @@ impl Default for Film {
         Self {
             stock: DEFAULT_NEGATIVE.to_string(),
             exposure: 0.0,
+            halation: 1.0,
+            dir: 1.0,
+            grain: 1.0,
         }
     }
 }
@@ -84,10 +102,13 @@ impl Default for Print {
 impl EditState {
     /// 检查每个参数都在有效范围内。读文件和写文件时都会检查。
     ///
-    /// 都必须是有限数（TOML 能写 `nan`、`inf`），各参数的范围写在胶片模型规格第 1.5、13.2 节。
+    /// 都必须是有限数（TOML 能写 `nan`、`inf`），各参数的范围写在胶片模型规格第 1.5、13.2、19 节。
     /// 胶片、相纸的编号不在这里查：找不到时照样渲染（用默认的）并原样保存。
     pub fn validate(&self) -> Result<(), InvalidParam> {
         within("film.exposure", self.film.exposure, EXPOSURE_LIMIT)?;
+        within_range("film.halation", self.film.halation, 0.0, EFFECT_LIMIT)?;
+        within_range("film.dir", self.film.dir, 0.0, EFFECT_LIMIT)?;
+        within_range("film.grain", self.film.grain, 0.0, EFFECT_LIMIT)?;
         within("print.exposure", self.print.exposure, EXPOSURE_LIMIT)?;
         within("print.cyan", self.print.cyan, FILTER_LIMIT)?;
         within("print.magenta", self.print.magenta, FILTER_LIMIT)?;
@@ -101,6 +122,18 @@ fn within(key: &'static str, value: f64, limit: f64) -> Result<(), InvalidParam>
         format!("{value} 不是有限数")
     } else if value.abs() > limit {
         format!("{value} 超出范围 ±{limit}")
+    } else {
+        return Ok(());
+    };
+    Err(InvalidParam { key, reason })
+}
+
+/// `value` 是有限数，并且在 [min, max] 里。
+fn within_range(key: &'static str, value: f64, min: f64, max: f64) -> Result<(), InvalidParam> {
+    let reason = if !value.is_finite() {
+        format!("{value} 不是有限数")
+    } else if value < min || value > max {
+        format!("{value} 超出范围 [{min}, {max}]")
     } else {
         return Ok(());
     };

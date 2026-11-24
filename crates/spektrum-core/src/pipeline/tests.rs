@@ -59,7 +59,12 @@ fn unscaled_geometry_uses_one_size() {
     let size = Size::new(3, 2);
     assert_eq!(
         RenderGeometry::unscaled(size),
-        RenderGeometry { source: size, size }
+        RenderGeometry {
+            source: size,
+            size,
+            tile_origin: [0, 0],
+            tile_size: None,
+        }
     );
     assert_eq!(size.pixels(), 6);
     assert_eq!(
@@ -332,10 +337,7 @@ fn chain_passes_textures_and_params_through() {
         ..EditState::default()
     };
     // 输入就是渲染尺寸；source 写得不同，只为确认几何原样传到环节里。
-    let geometry = RenderGeometry {
-        source: Size::new(330, 700),
-        size,
-    };
+    let geometry = RenderGeometry::full(Size::new(330, 700), size);
     let output = record(gpu, &mut pipeline, &state, geometry, &image.upload(gpu));
 
     // 中间的 rgba32float 纹理是输入的精确 2 倍，所以和直接编码“CPU 上乘 2 的输入”逐位相同。

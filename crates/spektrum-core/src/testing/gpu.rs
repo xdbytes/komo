@@ -140,6 +140,21 @@ impl TestGpu {
             .to_vec()
     }
 
+    /// 读回一张 rgba16float 纹理，每像素 4 个 f64（精确解码 IEEE 754 半精度），按行优先。
+    #[allow(dead_code)]
+    pub fn read_rgba16f(&self, texture: &wgpu::Texture) -> Vec<[f64; 4]> {
+        assert_eq!(texture.format(), wgpu::TextureFormat::Rgba16Float);
+        self.read_texture_bytes(texture, 8)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&word| f16_to_f64(u16::from_le_bytes(word)))
+            .collect::<Vec<_>>()
+            .as_chunks::<4>()
+            .0
+            .to_vec()
+    }
+
     /// 读回一张纹理的原始字节，去掉每行的对齐填充，按行优先紧凑排列。
     fn read_texture_bytes(&self, texture: &wgpu::Texture, bytes_per_pixel: u32) -> Vec<u8> {
         let (width, height) = (texture.width(), texture.height());
@@ -194,6 +209,31 @@ impl TestGpu {
             .0
             .iter()
             .map(|&word| f32::from_le_bytes(word))
+            .collect::<Vec<_>>()
+            .as_chunks::<4>()
+            .0
+            .to_vec()
+    }
+
+    /// 读回一块存 `array<vec4<u32>>` 的存储缓冲（要有 COPY_SRC 用途）。
+    pub fn read_vec4_u32(&self, source: &wgpu::Buffer) -> Vec<[u32; 4]> {
+        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("test-readback"),
+            size: source.size(),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_buffer_to_buffer(source, 0, &staging, 0, source.size());
+        self.submit_and_wait(encoder);
+        let bytes = self.map_and_copy(&staging);
+        bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&word| u32::from_le_bytes(word))
             .collect::<Vec<_>>()
             .as_chunks::<4>()
             .0

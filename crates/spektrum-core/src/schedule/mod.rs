@@ -17,8 +17,8 @@ mod resolution;
 mod scheduler;
 
 pub use request::{DisplayGate, Phase, RequestClock, Seq};
-pub use resolution::{INTERACTIVE_PIXEL_BUDGET, render_size};
-pub use scheduler::{Job, Progress, RenderRequest, Rendered, Scheduler};
+pub use resolution::{INTERACTIVE_PIXEL_BUDGET, NEGATIVE_INTERACTIVE_PIXEL_BUDGET, render_size};
+pub use scheduler::{Job, Progress, RenderRegion, RenderRequest, Rendered, Scheduler, TiledTile};
 
 #[cfg(test)]
 mod tests;

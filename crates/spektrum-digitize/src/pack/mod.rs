@@ -5,6 +5,7 @@
 //! 超出手册所画范围的外推（第 16.1 节）、只有中灰的手册拆染料（第 12.1 节）、染料峰值归一
 //! （第 11.1 节）。特性曲线按读出的折线原样放。生成的文本交给引擎的 `FilmStock::from_toml` 校验。
 
+mod spatial;
 mod split;
 #[cfg(test)]
 mod tests;
@@ -16,7 +17,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use spektrum_core::film::spectral::{self, COUNT, Spectrum};
-use spektrum_core::film::{FilmStock, StockKind};
+use spektrum_core::film::{FilmStock, SpatialParams, StockKind};
 
 use crate::check::read_csv;
 use crate::recipe::{Recipe, Source};
@@ -24,8 +25,8 @@ use crate::recipe::{Recipe, Source};
 /// 读出的一条曲线：[x, y] 的折线，横坐标递增。
 pub type Curve = Vec<[f64; 2]>;
 
-/// 胶片包的格式版本（film-data.md 第 3 节）。
-const FORMAT: u32 = 1;
+/// 胶片包的格式版本（film-data.md 第 3、3.1 节）。
+const FORMAT: u32 = 2;
 
 /// 感光度外推时看端点多宽的一段（nm，第 16.1 节）。
 const SENSITIVITY_SLOPE_WINDOW: f64 = 20.0;
@@ -53,6 +54,10 @@ struct StockEntry {
     log_h_ref: Option<f64>,
     illuminant: Option<String>,
     dyes: Option<DyeSource>,
+    halation_radius_um: Option<f64>,
+    halation_weight: Option<[f64; 3]>,
+    dir_matrix: Option<[[f64; 3]; 3]>,
+    granularity: Option<GranularityConfig>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -60,6 +65,17 @@ struct StockEntry {
 struct DyeSource {
     /// 只有中灰：按规格第 12 节拆，模板取这份手册的三条染料。
     split: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GranularityConfig {
+    /// 缺省直接从本手册 `granularity.csv` 读；给出模板手册编号时按 PGI 步长缩放模板曲线。
+    template: Option<String>,
+    pgi: Option<f64>,
+    template_pgi: Option<f64>,
+    aperture_um: f64,
+    cloud_diameter_um: f64,
 }
 
 /// 一份手册：配方和读出的各图。
@@ -106,6 +122,12 @@ impl Sheet {
     }
 }
 
+struct PackGranularity {
+    aperture_um: f64,
+    cloud_diameter_um: f64,
+    curves: [Curve; 3],
+}
+
 /// 一个胶片包的内容（还没写成文本）。
 struct Pack {
     id: String,
@@ -119,6 +141,8 @@ struct Pack {
     dmin: Option<Spectrum>,
     densitometry: &'static str,
     characteristic: [Curve; 3],
+    spatial: Option<SpatialParams>,
+    granularity: Option<PackGranularity>,
 }
 
 /// 生成全部胶片包：返回（路径，文本）。`data_version` 照 film-data.md 第 3 节：数字和原来的文件一样
@@ -179,12 +203,12 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         log_sensitivity(sheet.curve("spectral_sensitivity", "yellow_forming")?),
     ];
 
-    let used_for = vec![
+    let mut used_for = vec![
         "characteristic",
         "spectral_sensitivity",
         "spectral_dye_density",
     ];
-    let mut sources = Vec::new();
+    let mut sources: Vec<(Source, Vec<&'static str>)> = Vec::new();
     let mut notes = Vec::new();
     let dye = match &entry.dyes {
         None => {
@@ -234,6 +258,121 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             None
         }
     };
+
+    let (spatial, granularity) = match kind {
+        StockKind::Negative => {
+            let mtf_curves = [
+                sheet.curve("mtf", "red")?.clone(),
+                sheet.curve("mtf", "green")?.clone(),
+                sheet.curve("mtf", "blue")?.clone(),
+            ];
+            let fit = spatial::fit_mtf(&mtf_curves)?;
+            used_for.push("mtf");
+            let scatter_um = fit.channels.map(|c| c.scatter_um);
+            let dir_sigma_um = fit.channels.map(|c| c.dir_sigma_um);
+            let halation_radius_um = entry
+                .halation_radius_um
+                .context("负片要写 halation_radius_um")?;
+            let halation_weight = entry.halation_weight.context("负片要写 halation_weight")?;
+            let dir_matrix = entry.dir_matrix.context("负片要写 dir_matrix")?;
+            notes.push(format!(
+                "空间效果（胶片模型规格第 19.2–19.3 节，D-35）：由手册 MTF 离线拟合 Frieser 指数散射半径 [{:.2}, {:.2}, {:.2}] μm、Nelson 高斯化学扩散 [{:.1}, {:.1}, {:.1}] μm 与增益 [{:.3}, {:.3}, {:.3}]（拟合 RMSE 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
+                scatter_um[0],
+                scatter_um[1],
+                scatter_um[2],
+                dir_sigma_um[0],
+                dir_sigma_um[1],
+                dir_sigma_um[2],
+                fit.channels[0].a_dir,
+                fit.channels[1].a_dir,
+                fit.channels[2].a_dir,
+                fit.channels[0].rmse,
+                fit.channels[1].rmse,
+                fit.channels[2].rmse,
+            ));
+
+            let gcfg = entry.granularity.as_ref().context("负片要写 granularity")?;
+            let curves = match &gcfg.template {
+                None => {
+                    used_for.push("granularity");
+                    let dens = [
+                        sheet.curve("granularity", "density_red")?.clone(),
+                        sheet.curve("granularity", "density_green")?.clone(),
+                        sheet.curve("granularity", "density_blue")?.clone(),
+                    ];
+                    let sig = [
+                        sheet.curve("granularity", "granularity_red")?.clone(),
+                        sheet.curve("granularity", "granularity_green")?.clone(),
+                        sheet.curve("granularity", "granularity_blue")?.clone(),
+                    ];
+                    notes.push(format!(
+                        "颗粒度（胶片模型规格第 19.4 节，D-35）：直接取自手册 {:.0} μm 孔径 Diffuse rms Granularity 曲线。",
+                        gcfg.aperture_um
+                    ));
+                    spatial::extract_granularity(&dens, &sig, 1.0)?
+                }
+                Some(template_id) => {
+                    let pgi = gcfg.pgi.context("使用颗粒度模板时要写 pgi")?;
+                    let template_pgi = gcfg
+                        .template_pgi
+                        .context("使用颗粒度模板时要写 template_pgi")?;
+                    let scale = spatial::pgi_scale(pgi, template_pgi);
+                    let tmpl = Sheet::load(datasheets, template_id)?;
+                    let dens = [
+                        tmpl.curve("granularity", "density_red")?.clone(),
+                        tmpl.curve("granularity", "density_green")?.clone(),
+                        tmpl.curve("granularity", "density_blue")?.clone(),
+                    ];
+                    let sig = [
+                        tmpl.curve("granularity", "granularity_red")?.clone(),
+                        tmpl.curve("granularity", "granularity_green")?.clone(),
+                        tmpl.curve("granularity", "granularity_blue")?.clone(),
+                    ];
+                    if let Some((_, used)) = sources
+                        .iter_mut()
+                        .find(|(s, _)| s.id == tmpl.recipe.source.id)
+                    {
+                        used.push("granularity_template");
+                    } else {
+                        sources.push((tmpl.recipe.source.clone(), vec!["granularity_template"]));
+                    }
+                    notes.push(format!(
+                        "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}，以 {}（{} {}，参考 PGI {template_pgi:.0}）的 {:.0} μm RMS 曲线为形状模板，按 Kodak E-58 步长（4 PGI = 1 JND ≈ 6.5%）缩放 ×{scale:.4}。",
+                        tmpl.recipe.source.id,
+                        tmpl.recipe.source.publication,
+                        tmpl.recipe.source.edition,
+                        gcfg.aperture_um,
+                    ));
+                    spatial::extract_granularity(&dens, &sig, scale)?
+                }
+            };
+            (
+                Some(SpatialParams {
+                    scatter_um,
+                    halation_radius_um,
+                    halation_weight,
+                    dir_sigma_um,
+                    dir_matrix,
+                }),
+                Some(PackGranularity {
+                    aperture_um: gcfg.aperture_um,
+                    cloud_diameter_um: gcfg.cloud_diameter_um,
+                    curves,
+                }),
+            )
+        }
+        StockKind::Paper => {
+            if entry.halation_radius_um.is_some()
+                || entry.halation_weight.is_some()
+                || entry.dir_matrix.is_some()
+                || entry.granularity.is_some()
+            {
+                bail!("相纸不写空间效果和颗粒度参数");
+            }
+            (None, None)
+        }
+    };
+
     notes.push(match &entry.dyes {
         Some(_) => "外推（胶片模型规格第 16.1 节）：光谱感光度按端点 20 nm 内的对数斜率往外降（往外是升的就取端点值）；最小密度取端点值；拆分出的染料短波一侧取端点值，长波一侧用平移后的模板尾巴。".to_string(),
         None => "外推（胶片模型规格第 16.1 节）：光谱感光度按端点 20 nm 内的对数斜率往外降（往外是升的就取端点值）；染料、最小密度取端点值。".to_string(),
@@ -252,6 +391,8 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         dmin,
         densitometry,
         characteristic,
+        spatial,
+        granularity,
     })
 }
 
@@ -438,6 +579,44 @@ fn render(pack: &Pack, data_version: &str) -> String {
     let _ = writeln!(out, "densitometry = {}", string(pack.densitometry));
     for (name, points) in ["red", "green", "blue"].iter().zip(&pack.characteristic) {
         let _ = writeln!(out, "{name} = {}", curve_array(points));
+    }
+    if let Some(sp) = &pack.spatial {
+        let _ = writeln!(
+            out,
+            "\n[spatial]  # 乳剂散射、片基反射光晕与 DIR 化学扩散（film-data.md 第 3.1 节，D-35）"
+        );
+        let _ = writeln!(
+            out,
+            "scatter_um = [{}, {}, {}]",
+            sp.scatter_um[0], sp.scatter_um[1], sp.scatter_um[2]
+        );
+        let _ = writeln!(out, "halation_radius_um = {}", sp.halation_radius_um);
+        let _ = writeln!(
+            out,
+            "halation_weight = [{}, {}, {}]",
+            sp.halation_weight[0], sp.halation_weight[1], sp.halation_weight[2]
+        );
+        let _ = writeln!(
+            out,
+            "dir_sigma_um = [{}, {}, {}]",
+            sp.dir_sigma_um[0], sp.dir_sigma_um[1], sp.dir_sigma_um[2]
+        );
+        let _ = writeln!(out, "dir_matrix = [");
+        for row in &sp.dir_matrix {
+            let _ = writeln!(out, "    [{}, {}, {}],", row[0], row[1], row[2]);
+        }
+        let _ = writeln!(out, "]");
+    }
+    if let Some(gr) = &pack.granularity {
+        let _ = writeln!(
+            out,
+            "\n[granularity]  # 物理颗粒度：[净染料密度, sigma_aperture]（film-data.md 第 3.1 节，D-35）"
+        );
+        let _ = writeln!(out, "aperture_um = {}", gr.aperture_um);
+        let _ = writeln!(out, "cloud_diameter_um = {}", gr.cloud_diameter_um);
+        for (name, points) in ["red", "green", "blue"].iter().zip(&gr.curves) {
+            let _ = writeln!(out, "{name} = {}", curve_array(points));
+        }
     }
     out
 }

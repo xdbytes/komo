@@ -8,6 +8,7 @@ pub const PORTRA_400: &str = include_str!("../../../../../data/films/kodak-portr
 pub const VISION3_250D: &str = include_str!("../../../../../data/films/kodak-vision3-250d.toml");
 pub const ENDURA_PREMIER: &str =
     include_str!("../../../../../data/films/kodak-endura-premier.toml");
+pub const PORTRA_ENDURA: &str = include_str!("../../../../../data/films/kodak-portra-endura.toml");
 
 pub fn portra() -> &'static FilmStock {
     static STOCK: OnceLock<FilmStock> = OnceLock::new();
@@ -24,8 +25,19 @@ pub fn endura() -> &'static FilmStock {
     STOCK.get_or_init(|| FilmStock::from_toml(ENDURA_PREMIER).unwrap())
 }
 
-/// 第一对：Portra 400 印到 Endura Premier（D-19）。建一次，各测试共用。
+pub fn portra_endura() -> &'static FilmStock {
+    static STOCK: OnceLock<FilmStock> = OnceLock::new();
+    STOCK.get_or_init(|| FilmStock::from_toml(PORTRA_ENDURA).unwrap())
+}
+
+/// M3 跑通的第一对：Portra 400 印到 Endura Premier（D-19）。建一次，各测试共用。
 pub fn first_pair() -> &'static FilmModel {
     static MODEL: OnceLock<FilmModel> = OnceLock::new();
     MODEL.get_or_init(|| FilmModel::build(portra(), endura()).unwrap())
+}
+
+/// M4 起默认的一对：Portra 400 印到 Portra Endura（D-34）。建一次，各测试共用。
+pub fn default_pair() -> &'static FilmModel {
+    static MODEL: OnceLock<FilmModel> = OnceLock::new();
+    MODEL.get_or_init(|| FilmModel::build(portra(), portra_endura()).unwrap())
 }

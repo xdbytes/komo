@@ -38,7 +38,7 @@ use spektrum_core::film::{FilmLibrary, StockKind};
 use spektrum_core::schedule::Phase;
 
 use crate::photo::{ColorSource, ImportError, Photo};
-use crate::preview::{FrameReceiver, PreviewPane, PreviewRenderer};
+use crate::preview::{FrameReceiver, PreviewPane, PreviewRenderer, ZoomMode};
 use crate::sidecar::{LoadError, Sidecar, Target};
 use document::Document;
 #[cfg(feature = "bench")]
@@ -46,17 +46,20 @@ pub use param::slider_scalar;
 use param::{ParamControl, ParamEvent, ParamSpec};
 use stock::{StockChoice, StockChoices};
 
-actions!(spektrum, [Open, Undo, Redo]);
+actions!(spektrum, [Open, Undo, Redo, ToggleZoom]);
 
 /// 工具栏高度（rem）。
 pub const TOOLBAR_HEIGHT_REMS: f32 = 2.5;
 /// 参数面板宽度（rem）。
 pub const INSPECTOR_WIDTH_REMS: f32 = 18.0;
 
-/// 面板上的数值参数（SIM-03，D-29；范围和单位见胶片模型规格第 1.5、13.2 节）。
+/// 面板上的数值参数（SIM-03，D-29、D-35；范围和单位见胶片模型规格第 1.5、13.2、19 节）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Param {
     NegativeExposure,
+    Halation,
+    Dir,
+    Grain,
     PrintExposure,
     Cyan,
     Magenta,
@@ -64,8 +67,11 @@ enum Param {
 }
 
 impl Param {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 8] = [
         Self::NegativeExposure,
+        Self::Halation,
+        Self::Dir,
+        Self::Grain,
         Self::PrintExposure,
         Self::Cyan,
         Self::Magenta,
@@ -75,6 +81,7 @@ impl Param {
     fn spec(self) -> ParamSpec {
         match self {
             Self::NegativeExposure => param::NEGATIVE_EXPOSURE,
+            Self::Halation | Self::Dir | Self::Grain => param::EFFECT,
             Self::PrintExposure => param::PRINT_EXPOSURE,
             Self::Cyan | Self::Magenta | Self::Yellow => param::FILTER,
         }
@@ -84,6 +91,9 @@ impl Param {
     fn label(self) -> SharedString {
         match self {
             Self::NegativeExposure | Self::PrintExposure => t!("inspector.exposure"),
+            Self::Halation => t!("inspector.halation"),
+            Self::Dir => t!("inspector.dir"),
+            Self::Grain => t!("inspector.grain"),
             Self::Cyan => t!("inspector.cyan"),
             Self::Magenta => t!("inspector.magenta"),
             Self::Yellow => t!("inspector.yellow"),
@@ -95,6 +105,9 @@ impl Param {
     fn accessibility_label(self) -> SharedString {
         match self {
             Self::NegativeExposure => t!("inspector.negative_exposure"),
+            Self::Halation => t!("inspector.halation_strength"),
+            Self::Dir => t!("inspector.dir_strength"),
+            Self::Grain => t!("inspector.grain_strength"),
             Self::PrintExposure => t!("inspector.print_exposure"),
             Self::Cyan => t!("inspector.cyan_filter"),
             Self::Magenta => t!("inspector.magenta_filter"),
@@ -106,6 +119,9 @@ impl Param {
     fn get(self, state: &EditState) -> f64 {
         match self {
             Self::NegativeExposure => state.film.exposure,
+            Self::Halation => state.film.halation,
+            Self::Dir => state.film.dir,
+            Self::Grain => state.film.grain,
             Self::PrintExposure => state.print.exposure,
             Self::Cyan => state.print.cyan,
             Self::Magenta => state.print.magenta,
@@ -116,6 +132,9 @@ impl Param {
     fn set(self, state: &mut EditState, value: f64) {
         let field = match self {
             Self::NegativeExposure => &mut state.film.exposure,
+            Self::Halation => &mut state.film.halation,
+            Self::Dir => &mut state.film.dir,
+            Self::Grain => &mut state.film.grain,
             Self::PrintExposure => &mut state.print.exposure,
             Self::Cyan => &mut state.print.cyan,
             Self::Magenta => &mut state.print.magenta,
@@ -246,6 +265,20 @@ impl Editor {
         self.control(Param::NegativeExposure)
             .read(cx)
             .slider_bounds()
+    }
+
+    /// 印放曝光的滑块（基准测试 `--target print` 拖它，检验负片结果缓存）。
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn print_exposure_slider(
+        &self,
+        cx: &App,
+    ) -> Entity<gpui_kit::component::slider::SliderState> {
+        self.control(Param::PrintExposure).read(cx).slider().clone()
+    }
+
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn print_exposure_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
+        self.control(Param::PrintExposure).read(cx).slider_bounds()
     }
 
     /// 弹出系统的打开对话框，选好以后打开。正在打开别的照片时什么也不做。
@@ -483,8 +516,19 @@ impl Editor {
         cx.notify();
     }
 
+    /// 切换适应视口 ↔ 100% 预览（UX-06）。
+    pub fn toggle_zoom(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        self.preview.update(cx, |pane, cx| pane.toggle_zoom(cx));
+        cx.notify();
+    }
+
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
+        let has_photo = self.document.is_some();
+        let zoom = self.preview.read(cx).zoom();
         let has_undo = self.document.as_ref().is_some_and(Document::has_undo);
         let has_redo = self.document.as_ref().is_some_and(Document::has_redo);
 
@@ -539,6 +583,18 @@ impl Editor {
                     .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
             )
             .child(div().flex_1().min_w_0().children(title))
+            .child(
+                Button::new("zoom-toggle")
+                    .ghost()
+                    .small()
+                    .label(match zoom {
+                        ZoomMode::Fit => t!("command.zoom_100"),
+                        ZoomMode::OneToOne => t!("command.zoom_fit"),
+                    })
+                    .tooltip_with_action(t!("command.zoom_toggle_tooltip"), &ToggleZoom, None)
+                    .disabled(!has_photo)
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_zoom(window, cx))),
+            )
             .child(
                 Button::new("undo")
                     .ghost()
@@ -644,7 +700,10 @@ impl Editor {
                         &self.negative,
                         state.map(|s| &s.film.stock),
                     ))
-                    .child(self.control(Param::NegativeExposure).clone()),
+                    .child(self.control(Param::NegativeExposure).clone())
+                    .child(self.control(Param::Halation).clone())
+                    .child(self.control(Param::Dir).clone())
+                    .child(self.control(Param::Grain).clone()),
             )
             .child(
                 v_flex()

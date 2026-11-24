@@ -17,13 +17,18 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::*;
-use spektrum_core::film::{EXPOSURE_LIMIT, FILTER_LIMIT};
+use spektrum_core::film::{EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
 
 /// 一个数值参数在界面上怎么调。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ParamSpec {
-    /// 滑块和数值框的范围：±range。
-    range: f64,
+    /// 滑块和数值框的下限和上限。
+    min: f64,
+    max: f64,
+    /// 没有照片时控件显示的默认值。
+    default: f64,
+    /// 是否带正负号显示（曝光/滤色带 `+`/`-`，强度倍率不带）。
+    signed: bool,
     /// 最小单位：滑块按这个步长走，参数也按它取整再记下来，免得附属文件里出现
     /// 0.4999999701976776 这样的数（滑块内部是 f32）。1 / step 必须是整数。
     step: f64,
@@ -35,8 +40,22 @@ pub struct ParamSpec {
 
 /// 负片曝光：±5 档，0.01 档（2026-11-22 项目所有者定），步进 0.1 档。
 pub const NEGATIVE_EXPOSURE: ParamSpec = ParamSpec {
-    range: 5.0,
+    min: -5.0,
+    max: 5.0,
+    default: 0.0,
+    signed: true,
     step: 0.01,
+    input_step: 0.1,
+    decimals: 2,
+};
+
+/// 空间效果与物理颗粒强度倍率：0.00–2.00，默认 1.00，步长 0.05，步进 0.10（D-35）。
+pub const EFFECT: ParamSpec = ParamSpec {
+    min: 0.0,
+    max: 2.0,
+    default: 1.0,
+    signed: false,
+    step: 0.05,
     input_step: 0.1,
     decimals: 2,
 };
@@ -44,7 +63,10 @@ pub const NEGATIVE_EXPOSURE: ParamSpec = ParamSpec {
 /// 印放曝光：±3 档，0.01 档，步进 0.1 档。负片曝光 ±5 档时，把中灰印回 18% 灰要的印放曝光
 /// 在这个范围以内（胶片模型规格第 13.2 节）。
 pub const PRINT_EXPOSURE: ParamSpec = ParamSpec {
-    range: 3.0,
+    min: -3.0,
+    max: 3.0,
+    default: 0.0,
+    signed: true,
     step: 0.01,
     input_step: 0.1,
     decimals: 2,
@@ -52,30 +74,34 @@ pub const PRINT_EXPOSURE: ParamSpec = ParamSpec {
 
 /// 印放滤色：±50 CC，1 CC，步进 5 CC（暗房的滤色片按 5 CC 一档）。
 pub const FILTER: ParamSpec = ParamSpec {
-    range: 50.0,
+    min: -50.0,
+    max: 50.0,
+    default: 0.0,
+    signed: true,
     step: 1.0,
     input_step: 5.0,
     decimals: 0,
 };
 
-const _: () = assert!(NEGATIVE_EXPOSURE.range <= EXPOSURE_LIMIT);
-const _: () = assert!(PRINT_EXPOSURE.range <= EXPOSURE_LIMIT);
-const _: () = assert!(FILTER.range <= FILTER_LIMIT);
+const _: () = assert!(NEGATIVE_EXPOSURE.max <= EXPOSURE_LIMIT);
+const _: () = assert!(PRINT_EXPOSURE.max <= EXPOSURE_LIMIT);
+const _: () = assert!(FILTER.max <= FILTER_LIMIT);
+const _: () = assert!(EFFECT.min >= 0.0 && EFFECT.max <= EFFECT_LIMIT);
 
 impl ParamSpec {
-    /// 限在 ±range 内，按 step 取整。
+    /// 限在 `[min, max]` 内，按 step 取整。
     pub fn snap(&self, value: f64) -> f64 {
-        let steps = (value.clamp(-self.range, self.range) / self.step).round();
+        let steps = (value.clamp(self.min, self.max) / self.step).round();
         // 除以 1 / step，得到离 n × step 最近的 f64（乘 step 会多一次舍入，例如 29 × 0.01 = 0.29000000000000004）。
         let snapped = steps / (1.0 / self.step).round();
         if snapped == 0.0 { 0.0 } else { snapped }
     }
 
-    /// 数值框里的字：带符号，例如 `+0.50`、`-1.25`、`0.00`、`+10`、`0`。
+    /// 数值框里的字：带符号（例如 `+0.50`、`-1.25`、`0.00`）或不带符号（例如 `1.00`、`0.00`）。
     pub fn format(&self, value: f64) -> String {
         let decimals = self.decimals;
-        if value == 0.0 {
-            format!("{:.decimals$}", 0.0)
+        if !self.signed || value == 0.0 {
+            format!("{:.decimals$}", if value == 0.0 { 0.0 } else { value })
         } else {
             format!("{value:+.decimals$}")
         }
@@ -124,10 +150,10 @@ impl ParamControl {
     ) -> Self {
         let slider = cx.new(|_| {
             SliderState::new()
-                .min(-spec.range as f32)
-                .max(spec.range as f32)
+                .min(spec.min as f32)
+                .max(spec.max as f32)
                 .step(spec.step as f32)
-                .default_value(0.0)
+                .default_value(spec.default as f32)
         });
         let input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -135,7 +161,7 @@ impl ParamControl {
                     text.chars()
                         .all(|c| c.is_ascii_digit() || "+-.−".contains(c))
                 })
-                .default_value(spec.format(0.0))
+                .default_value(spec.format(spec.default))
         });
         let subscriptions = vec![
             cx.subscribe_in(&slider, window, Self::on_slider),
@@ -148,7 +174,7 @@ impl ParamControl {
             accessibility_label,
             slider,
             input,
-            value: 0.0,
+            value: spec.default,
             disabled: true,
             slider_bounds: Rc::new(Cell::new(None)),
             _subscriptions: subscriptions,
@@ -302,11 +328,11 @@ pub fn slider_scalar(value: SliderValue) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{FILTER, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec};
+    use super::{EFFECT, FILTER, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec};
 
     #[test]
     fn steps_divide_one() {
-        for spec in [NEGATIVE_EXPOSURE, PRINT_EXPOSURE, FILTER] {
+        for spec in [NEGATIVE_EXPOSURE, EFFECT, PRINT_EXPOSURE, FILTER] {
             let per_unit = 1.0 / spec.step;
             assert!((per_unit - per_unit.round()).abs() < 1e-9, "{spec:?}");
             assert!(spec.input_step >= spec.step, "{spec:?}");
@@ -327,6 +353,12 @@ mod tests {
         assert_eq!(FILTER.snap(12.4), 12.0);
         assert_eq!(FILTER.snap(f64::from(-7.000_000_5f32)), -7.0);
         assert_eq!(FILTER.snap(90.0), 50.0);
+        assert_eq!(EFFECT.snap(-0.5), 0.0);
+        assert_eq!(EFFECT.snap(1.03), 1.05);
+        assert_eq!(EFFECT.snap(3.0), 2.0);
+        assert_eq!(EFFECT.format(1.0), "1.00");
+        assert_eq!(EFFECT.format(0.0), "0.00");
+        assert_eq!(EFFECT.parse("1.25"), Some(1.25));
         // 每个格点都是 n × step 最近的 f64，写进 TOML 是短的十进制数。
         let on_grid = |spec: ParamSpec, per_unit: i32, steps: i32| {
             for n in -steps..=steps {

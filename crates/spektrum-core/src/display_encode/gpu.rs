@@ -105,8 +105,8 @@ impl DisplayEncoder {
         });
         let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("display-encode-params"),
-            contents: &matrix_bytes(space),
-            usage: wgpu::BufferUsages::UNIFORM,
+            contents: &params_bytes(space, [0, 0]),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         Self {
             pipeline,
@@ -202,21 +202,40 @@ impl DisplayEncoder {
             1,
         );
     }
+
+    /// 带图块全局坐标偏移 `tile_origin` 的显示编码，使分块抖动噪声与整幅渲染逐位一致。
+    pub fn encode_at(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+        tile_origin: [u32; 2],
+    ) {
+        let origin = [tile_origin[0], tile_origin[1], 0u32, 0u32];
+        let bytes: Vec<u8> = origin.iter().flat_map(|u| u.to_le_bytes()).collect();
+        gpu.queue.write_buffer(&self.params, 48, &bytes);
+        self.encode(gpu.device, encoder, input, output);
+    }
 }
 
-/// 规格 3.0：矩阵 M_d 四舍五入成 f32，按行存，每行补一个 0 凑成 vec4，小端字节。
-fn matrix_bytes(space: DisplaySpace) -> Vec<u8> {
-    reference::display_matrix(space)
+/// 规格 3.0：矩阵 M_d 四舍五入成 f32，按行存，每行补一个 0 凑成 vec4，后跟 `tile_origin`。
+fn params_bytes(space: DisplaySpace, tile_origin: [u32; 2]) -> Vec<u8> {
+    let mut bytes: Vec<u8> = reference::display_matrix(space)
         .iter()
         .flat_map(|row| [row[0] as f32, row[1] as f32, row[2] as f32, 0.0])
         .flat_map(f32::to_le_bytes)
-        .collect()
+        .collect();
+    for u in [tile_origin[0], tile_origin[1], 0u32, 0u32] {
+        bytes.extend_from_slice(&u.to_le_bytes());
+    }
+    bytes
 }
 
 /// 显示编码作为流水线的最后一个环节。
 ///
 /// 它没有可调参数，不读编辑状态；显示色彩空间和字节顺序在创建时定（[`DisplaySpace`]、[`ChannelOrder`]）。
-/// 抖动噪声按输出纹理里的像素坐标取（规格第 2 节），流水线目前只做整幅渲染，正好符合。
+/// 抖动噪声按 `params.geometry.tile_origin + 局部像素坐标` 取，整幅与分块渲染逐位一致。
 impl Stage for DisplayEncoder {
     fn name(&self) -> &'static str {
         "display-encode"
@@ -233,11 +252,11 @@ impl Stage for DisplayEncoder {
     fn record(
         &mut self,
         gpu: Gpu<'_>,
-        _params: &RenderParams<'_>,
+        params: &RenderParams<'_>,
         encoder: &mut wgpu::CommandEncoder,
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        self.encode(gpu.device, encoder, input, output);
+        self.encode_at(gpu, encoder, input, output, params.geometry.tile_origin);
     }
 }

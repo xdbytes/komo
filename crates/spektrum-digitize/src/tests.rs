@@ -304,6 +304,7 @@ fn first_recipe() -> FigureRecipe {
         x: axis("x", Scale::Linear, None),
         y: axis("y", Scale::Linear, None),
         y2: None,
+        join_by_draw_order: false,
         curves: vec![
             curve("line", Some("A"), None, None),
             curve("bump", None, Some([5.0, 1.5]), Some(false)),

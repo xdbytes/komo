@@ -1,9 +1,9 @@
 # 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
-format = 1
+format = 2
 id = "kodak-endura-premier"
 kind = "paper"
 name = "Kodak Endura Premier"
-data_version = "2026-11-23"
+data_version = "2026-11-24"
 generated_by = "spektrum-digitize 0.1.0"
 license = "保留所有权利：数值由 Spektrum 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
 notes = [

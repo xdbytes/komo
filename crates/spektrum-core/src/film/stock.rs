@@ -10,8 +10,8 @@ use serde::Deserialize;
 use super::spectral::{self, COUNT, Spectrum};
 use crate::densitometry::{self, Response};
 
-/// 引擎认得的胶片包格式版本（film-data.md 第 3 节）。
-pub const FORMAT: i64 = 1;
+/// 引擎认得的胶片包格式版本（film-data.md 第 3、3.1 节）。
+pub const FORMAT: i64 = 2;
 
 /// 峰值归一的染料曲线，最大值离 1 允许的差（film-data.md 第 4 节）。
 const DYE_PEAK_TOLERANCE: f64 = 1e-9;
@@ -103,6 +103,32 @@ pub struct CameraExposure {
     pub log_h_ref: f64,
 }
 
+/// 负片的空间效果参数：乳剂散射、片基反射光晕与 DIR 化学扩散（film-data.md 第 3.1 节，D-35）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpatialParams {
+    /// Frieser 指数乳剂散射半径（μm，红/绿/蓝层，由手册 MTF 离线拟合）。
+    pub scatter_um: [f64; 3],
+    /// 片基反射大半径光晕的指数核半径（μm，> 0）。
+    pub halation_radius_um: f64,
+    /// 各层片基反射占比（红/绿/蓝层，∈ [0, 0.5]）。
+    pub halation_weight: [f64; 3],
+    /// DIR 化学扩散高斯标准差（μm，红/绿/蓝层，由手册 MTF 离线拟合）。
+    pub dir_sigma_um: [f64; 3],
+    /// 3×3 DIR 抑制矩阵 A（行优先，元素 ≥ 0）。
+    pub dir_matrix: [[f64; 3]; 3],
+}
+
+/// 负片的物理颗粒度数据（film-data.md 第 3.1 节，D-35）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct GranularityData {
+    /// 测量孔径直径（μm，通常 48.0）。
+    pub aperture_um: f64,
+    /// 有效染料云直径（μm，典型 12.0）。
+    pub cloud_diameter_um: f64,
+    /// 红/绿/蓝层的 `[净染料密度, sigma_aperture]` 折线，横坐标严格递增，值 ≥ 0。
+    pub curves: [Vec<[f64; 2]>; 3],
+}
+
 /// 一款胶片或相纸，已经校验过。光谱都在胶片模型的网格上（380–780 nm，每 5 nm）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct FilmStock {
@@ -127,6 +153,10 @@ pub struct FilmStock {
     pub densitometry: Densitometry,
     /// 中灰的特性曲线（红、绿、蓝），[lg H, 积分密度] 的折线，横坐标严格递增。
     pub characteristic: [Vec<[f64; 2]>; 3],
+    /// 空间效果参数，只有负片有（格式第 2 版）。
+    pub spatial: Option<SpatialParams>,
+    /// 颗粒度曲线，只有负片有（格式第 2 版）。
+    pub granularity: Option<GranularityData>,
 }
 
 #[derive(Deserialize)]
@@ -145,6 +175,28 @@ struct RawStock {
     exposure: Option<RawExposure>,
     spectral: RawSpectral,
     characteristic: RawCharacteristic,
+    spatial: Option<RawSpatial>,
+    granularity: Option<RawGranularity>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSpatial {
+    scatter_um: [f64; 3],
+    halation_radius_um: f64,
+    halation_weight: [f64; 3],
+    dir_sigma_um: [f64; 3],
+    dir_matrix: [[f64; 3]; 3],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawGranularity {
+    aperture_um: f64,
+    cloud_diameter_um: f64,
+    red: Vec<[f64; 2]>,
+    green: Vec<[f64; 2]>,
+    blue: Vec<[f64; 2]>,
 }
 
 #[derive(Deserialize)]
@@ -322,6 +374,27 @@ impl RawStock {
             }
         };
 
+        let spatial = match (kind, self.spatial) {
+            (StockKind::Negative, Some(raw)) => Some(validate_spatial(raw)?),
+            (StockKind::Negative, None) => {
+                return Err(invalid("spatial", "负片要有 [spatial]（格式 2）"));
+            }
+            (StockKind::Paper, None) => None,
+            (StockKind::Paper, Some(_)) => {
+                return Err(invalid("spatial", "相纸没有 [spatial]"));
+            }
+        };
+        let granularity = match (kind, self.granularity) {
+            (StockKind::Negative, Some(raw)) => Some(validate_granularity(raw)?),
+            (StockKind::Negative, None) => {
+                return Err(invalid("granularity", "负片要有 [granularity]（格式 2）"));
+            }
+            (StockKind::Paper, None) => None,
+            (StockKind::Paper, Some(_)) => {
+                return Err(invalid("granularity", "相纸没有 [granularity]"));
+            }
+        };
+
         Ok(FilmStock {
             id: self.id,
             kind,
@@ -337,8 +410,84 @@ impl RawStock {
             dmin,
             densitometry,
             characteristic,
+            spatial,
+            granularity,
         })
     }
+}
+
+fn validate_spatial(raw: RawSpatial) -> Result<SpatialParams, FilmDataError> {
+    if raw.scatter_um.iter().any(|v| !v.is_finite() || *v < 0.0) {
+        return Err(invalid("spatial.scatter_um", "必须是 ≥ 0 的有限数"));
+    }
+    if !raw.halation_radius_um.is_finite() || raw.halation_radius_um <= 0.0 {
+        return Err(invalid("spatial.halation_radius_um", "必须是 > 0 的有限数"));
+    }
+    if raw
+        .halation_weight
+        .iter()
+        .any(|v| !v.is_finite() || *v < 0.0 || *v > 0.5)
+    {
+        return Err(invalid("spatial.halation_weight", "必须在 [0, 0.5] 内"));
+    }
+    if raw.dir_sigma_um.iter().any(|v| !v.is_finite() || *v < 0.0) {
+        return Err(invalid("spatial.dir_sigma_um", "必须是 ≥ 0 的有限数"));
+    }
+    if raw
+        .dir_matrix
+        .iter()
+        .flatten()
+        .any(|v| !v.is_finite() || *v < 0.0)
+    {
+        return Err(invalid("spatial.dir_matrix", "各元素必须是 ≥ 0 的有限数"));
+    }
+    Ok(SpatialParams {
+        scatter_um: raw.scatter_um,
+        halation_radius_um: raw.halation_radius_um,
+        halation_weight: raw.halation_weight,
+        dir_sigma_um: raw.dir_sigma_um,
+        dir_matrix: raw.dir_matrix,
+    })
+}
+
+fn validate_granularity(raw: RawGranularity) -> Result<GranularityData, FilmDataError> {
+    if !raw.aperture_um.is_finite() || raw.aperture_um <= 0.0 {
+        return Err(invalid("granularity.aperture_um", "必须是 > 0 的有限数"));
+    }
+    if !raw.cloud_diameter_um.is_finite() || raw.cloud_diameter_um < 0.0 {
+        return Err(invalid(
+            "granularity.cloud_diameter_um",
+            "必须是 ≥ 0 的有限数",
+        ));
+    }
+    let curves = [("red", raw.red), ("green", raw.green), ("blue", raw.blue)]
+        .map(|(name, points)| granularity_curve(name, points));
+    let [red, green, blue] = curves;
+    Ok(GranularityData {
+        aperture_um: raw.aperture_um,
+        cloud_diameter_um: raw.cloud_diameter_um,
+        curves: [red?, green?, blue?],
+    })
+}
+
+fn granularity_curve(name: &str, points: Vec<[f64; 2]>) -> Result<Vec<[f64; 2]>, FilmDataError> {
+    let key = format!("granularity.{name}");
+    if points.len() < 2 {
+        return Err(invalid(key, "至少要 2 个点"));
+    }
+    if points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err(invalid(key, "有不是有限数的值"));
+    }
+    if points.iter().any(|p| p[0] < 0.0 || p[1] < 0.0) {
+        return Err(invalid(key, "净密度和颗粒度必须 ≥ 0"));
+    }
+    if let Some(pair) = points.windows(2).find(|pair| pair[1][0] <= pair[0][0]) {
+        return Err(invalid(
+            key,
+            format!("横坐标没有严格递增：{} 之后是 {}", pair[0][0], pair[1][0]),
+        ));
+    }
+    Ok(points)
 }
 
 /// 81 个有限值。

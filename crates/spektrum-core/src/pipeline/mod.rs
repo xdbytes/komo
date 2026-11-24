@@ -15,10 +15,39 @@
 
 use std::fmt;
 
-use crate::edit::EditState;
+use crate::edit::{EditState, Film};
 
 #[cfg(test)]
 mod tests;
+
+/// 环节输出缓存的键：用于跳过参数未变的流水线前缀（如 M4 拖动印放参数时跳过负片环节，D-21）。
+/// 浮点按位比较，避免 `-0.0`/`+0.0` 或精度歧义。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StageCacheKey {
+    /// 负片环节缓存键：对应 `[film]` 一节（含曝光与空间/颗粒强度倍率）。
+    Film {
+        stock: String,
+        exposure_bits: u64,
+        halation_bits: u64,
+        dir_bits: u64,
+        grain_bits: u64,
+    },
+}
+
+impl StageCacheKey {
+    pub fn from_film(film: &Film) -> Self {
+        Self::Film {
+            stock: film.stock.clone(),
+            exposure_bits: film.exposure.to_bits(),
+            halation_bits: film.halation.to_bits(),
+            dir_bits: film.dir.to_bits(),
+            grain_bits: film.grain.to_bits(),
+        }
+    }
+}
+
+/// 每个缓存环节最多保留几份（拖动中的尺寸和松手后的尺寸各一份，与输入转换缓存一致）。
+const STAGE_CACHE_CAPACITY: usize = 2;
 
 /// 引擎用的 GPU 句柄：外壳创建的设备和队列。
 #[derive(Clone, Copy, Debug)]
@@ -45,20 +74,47 @@ impl Size {
     }
 }
 
-/// 一次渲染的几何：照片多大，这次渲染多大。
+/// 一次渲染的几何：照片多大，这次整幅渲染多大，以及可选的图块区域。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RenderGeometry {
     /// 照片的全分辨率尺寸。流水线第一个环节（输入转换）读的就是这么大的图。
     pub source: Size,
-    /// 这次渲染的尺寸：每个环节的输出都是这么大。拖动时先出低分辨率，就是 `size` 比 `source` 小
-    /// （缩小在输入转换里做）；以后的空间效果按 `size / source` 把物理尺寸换算成像素。
+    /// 这次整幅渲染的尺寸（物理尺度按此计算）：整幅渲染时输出纹理就是这么大；
+    /// 按图块或 100% 视口渲染时，纹理尺寸为 `tile_size`，但空间半径与光晕仍按整幅 `size` 换算。
     pub size: Size,
+    /// 当前输入/输出纹理左上角在整幅 `size` 中的全局偏移（整幅渲染时为 `[0, 0]`）。
+    pub tile_origin: [u32; 2],
+    /// 按图块或 100% 视口渲染时的当前纹理尺寸；整幅渲染时为 `None`（即等于 `size`）。
+    pub tile_size: Option<Size>,
 }
 
 impl RenderGeometry {
-    /// 按原尺寸渲染：`source` 和 `size` 相同。
+    /// 按原尺寸整幅渲染：`source` 和 `size` 相同，`tile_origin = [0, 0]`。
     pub const fn unscaled(size: Size) -> Self {
-        Self { source: size, size }
+        Self {
+            source: size,
+            size,
+            tile_origin: [0, 0],
+            tile_size: None,
+        }
+    }
+
+    /// 整幅渲染（`tile_origin = [0, 0]`，`tile_size = None`）。
+    pub const fn full(source: Size, size: Size) -> Self {
+        Self {
+            source,
+            size,
+            tile_origin: [0, 0],
+            tile_size: None,
+        }
+    }
+
+    /// 当前单次流水线调用实际分配与写出的输出纹理尺寸。
+    pub const fn output_size(self) -> Size {
+        match self.tile_size {
+            Some(tile) => tile,
+            None => self.size,
+        }
     }
 }
 
@@ -82,6 +138,30 @@ pub trait Stage: Send {
     /// 输出纹理的格式。
     fn output_format(&self) -> wgpu::TextureFormat;
 
+    /// 可选缓存键：返回 `Some(key)` 时，流水线按 `(纹理尺寸, 整幅尺寸, 图块偏移, key)` 缓存该环节的输出；
+    /// 下次渲染若命中，则直接跳过 `0..=当前环节` 的所有计算（D-21）。默认不缓存。
+    fn cache_key(&self, _state: &EditState) -> Option<StageCacheKey> {
+        None
+    }
+
+    /// 空间环节在渲染尺度 `params.geometry.size` 下所需的单侧边界填充像素数（逐像素环节为 0，D-15）。
+    fn halo(&self, _params: &RenderParams<'_>) -> u32 {
+        0
+    }
+
+    /// 分块或 100% 视口渲染前，用整幅低分辨率（≤ 512 px）线性工作空间输入预计算全图上下文（如大半径光晕）。
+    fn prepare_global(
+        &mut self,
+        _gpu: Gpu<'_>,
+        _encoder: &mut wgpu::CommandEncoder,
+        _state: &EditState,
+        _lowres_linear: &wgpu::Texture,
+    ) {
+    }
+
+    /// 清除全图分块上下文，回到整幅模式（换照片或切回整幅预览时调用）。
+    fn clear_global(&mut self) {}
+
     /// 把这一环节的 GPU 命令记进 `encoder`：读 `input`，写 `output`。
     ///
     /// - `output` 由 [`Pipeline`] 分配：格式是 [`Stage::output_format`]，尺寸是
@@ -100,11 +180,18 @@ pub trait Stage: Send {
     );
 }
 
-/// 按顺序串起来的环节，外加它们的输出纹理。
+/// 缓存键：纹理尺寸、整幅尺寸、图块偏移与环节参数键共同唯一标识一份缓存纹理。
+type CacheEntryKey = (Size, Size, [u32; 2], StageCacheKey);
+
+/// 按顺序串起来的环节，外加它们的输出纹理和前缀缓存。
 pub struct Pipeline {
     stages: Vec<Box<dyn Stage>>,
     /// 每个环节的输出纹理，下标和 `stages` 对应；尺寸变了才重建。
     outputs: Vec<Option<wgpu::Texture>>,
+    /// 每个支持 `cache_key` 的环节的 LRU 缓存（最多 [`STAGE_CACHE_CAPACITY`] 份）。
+    caches: Vec<Vec<(CacheEntryKey, wgpu::Texture)>>,
+    #[cfg(test)]
+    cache_hits: usize,
 }
 
 impl Pipeline {
@@ -116,8 +203,77 @@ impl Pipeline {
         for pair in stages.windows(2) {
             check_link(pair[0].name(), pair[0].output_format(), pair[1].as_ref())?;
         }
-        let outputs = stages.iter().map(|_| None).collect();
-        Ok(Self { stages, outputs })
+        let n = stages.len();
+        Ok(Self {
+            stages,
+            outputs: (0..n).map(|_| None).collect(),
+            caches: (0..n).map(|_| Vec::new()).collect(),
+            #[cfg(test)]
+            cache_hits: 0,
+        })
+    }
+
+    /// 流水线里是否存在支持前缀缓存的环节（例如 `NegativeStage`）。
+    pub fn has_cached_stage(&self) -> bool {
+        self.stages
+            .iter()
+            .any(|stage| stage.cache_key(&EditState::default()).is_some())
+    }
+
+    /// 整幅渲染尺寸 `size` 与 `state` 是否会命中前缀缓存（用于 D-35 区分负片拖动与印放拖动）。
+    pub fn would_hit_cache(&self, size: Size, state: &EditState) -> bool {
+        for index in (0..self.stages.len()).rev() {
+            let Some(key) = self.stages[index].cache_key(state) else {
+                continue;
+            };
+            let entry_key = (size, size, [0, 0], key);
+            if self.caches[index]
+                .iter()
+                .any(|(cached_key, _)| *cached_key == entry_key)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 清空所有环节的中间缓存与全图分块上下文（换照片时由渲染调度调用）。
+    pub fn clear_caches(&mut self) {
+        for cache in &mut self.caches {
+            cache.clear();
+        }
+        self.clear_global();
+    }
+
+    /// 整条流水线所需的累计单侧边界填充像素数（各环节 `halo` 之和，D-15）。
+    pub fn total_halo(&self, params: &RenderParams<'_>) -> u32 {
+        self.stages.iter().map(|s| s.halo(params)).sum()
+    }
+
+    /// 分块或 100% 视口渲染前，通知各环节用整幅低分辨率线性图预计算全图上下文。
+    pub fn prepare_global(
+        &mut self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        state: &EditState,
+        lowres_linear: &wgpu::Texture,
+    ) {
+        for stage in &mut self.stages {
+            stage.prepare_global(gpu, encoder, state, lowres_linear);
+        }
+    }
+
+    /// 清除所有环节的全图分块上下文（切回整幅渲染时调用）。
+    pub fn clear_global(&mut self) {
+        for stage in &mut self.stages {
+            stage.clear_global();
+        }
+    }
+
+    /// 测试用：前缀缓存累计命中次数。
+    #[cfg(test)]
+    pub fn cache_hits(&self) -> usize {
+        self.cache_hits
     }
 
     /// 流水线接受的输入格式（第一个环节的）。
@@ -151,8 +307,13 @@ impl Pipeline {
         encoder: &mut wgpu::CommandEncoder,
         input: &wgpu::Texture,
     ) -> &wgpu::Texture {
-        let size = params.geometry.size;
-        assert!(size.pixels() > 0, "渲染尺寸不能为 0：{size:?}");
+        let full_size = params.geometry.size;
+        let tex_size = params.geometry.output_size();
+        let tile_origin = params.geometry.tile_origin;
+        assert!(
+            full_size.pixels() > 0 && tex_size.pixels() > 0,
+            "渲染尺寸不能为 0"
+        );
         assert!(
             self.input_formats().contains(&input.format()),
             "流水线的第一个环节 {} 不接受输入格式 {:?}",
@@ -160,29 +321,89 @@ impl Pipeline {
             input.format()
         );
 
-        for (stage, output) in self.stages.iter().zip(&mut self.outputs) {
-            let fits = output.as_ref().is_some_and(|texture| {
-                (texture.width(), texture.height()) == (size.width, size.height)
-            });
-            if !fits {
-                *output = Some(create_output(
-                    gpu.device,
-                    stage.name(),
-                    stage.output_format(),
-                    size,
-                ));
+        // 从后往前找最靠后且命中缓存的环节：若命中，直接跳过 0..=hit_idx，从 hit_idx + 1 开始记录。
+        let mut start_index = 0usize;
+        let mut hit_texture: Option<wgpu::Texture> = None;
+        for index in (0..self.stages.len()).rev() {
+            let Some(key) = self.stages[index].cache_key(params.state) else {
+                continue;
+            };
+            let entry_key = (tex_size, full_size, tile_origin, key);
+            if let Some(pos) = self.caches[index]
+                .iter()
+                .position(|(cached_key, _)| *cached_key == entry_key)
+            {
+                let entry = self.caches[index].remove(pos);
+                let texture = entry.1.clone();
+                self.caches[index].push(entry);
+                hit_texture = Some(texture);
+                start_index = index + 1;
+                #[cfg(test)]
+                {
+                    self.cache_hits += 1;
+                }
+                break;
             }
         }
 
-        for (index, stage) in self.stages.iter_mut().enumerate() {
-            let source = match index {
-                0 => input,
-                _ => self.outputs[index - 1]
+        // 若最后一个环节就命中了缓存，直接返回缓存纹理。
+        if start_index == self.stages.len() {
+            self.outputs[self.stages.len() - 1] = hit_texture;
+            return self
+                .outputs
+                .last()
+                .and_then(Option::as_ref)
+                .expect("最后一个环节缓存命中");
+        }
+
+        for index in start_index..self.stages.len() {
+            let stage = &self.stages[index];
+            let wants_cache = stage.cache_key(params.state).is_some();
+            if wants_cache {
+                // 缓存环节：若容量未满新建，或复用淘汰出的同尺寸纹理，避免每帧重复分配。
+                let reused = if self.caches[index].len() >= STAGE_CACHE_CAPACITY {
+                    let evicted = self.caches[index].remove(0).1;
+                    if (evicted.width(), evicted.height()) == (tex_size.width, tex_size.height) {
+                        evicted
+                    } else {
+                        create_output(gpu.device, stage.name(), stage.output_format(), tex_size)
+                    }
+                } else {
+                    create_output(gpu.device, stage.name(), stage.output_format(), tex_size)
+                };
+                self.outputs[index] = Some(reused);
+            } else {
+                let fits = self.outputs[index].as_ref().is_some_and(|texture| {
+                    (texture.width(), texture.height()) == (tex_size.width, tex_size.height)
+                });
+                if !fits {
+                    self.outputs[index] = Some(create_output(
+                        gpu.device,
+                        stage.name(),
+                        stage.output_format(),
+                        tex_size,
+                    ));
+                }
+            }
+        }
+
+        for index in start_index..self.stages.len() {
+            let source = if index == start_index {
+                match hit_texture.as_ref() {
+                    Some(cached) => cached,
+                    None => input,
+                }
+            } else {
+                self.outputs[index - 1]
                     .as_ref()
-                    .expect("前一个环节的输出已经建好"),
+                    .expect("前一个环节的输出已经建好")
             };
             let target = self.outputs[index].as_ref().expect("输出已经建好");
-            stage.record(gpu, params, encoder, source, target);
+            self.stages[index].record(gpu, params, encoder, source, target);
+            if let Some(key) = self.stages[index].cache_key(params.state) {
+                let entry_key = (tex_size, full_size, tile_origin, key);
+                self.caches[index].push((entry_key, target.clone()));
+            }
         }
 
         self.outputs

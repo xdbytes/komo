@@ -109,7 +109,7 @@ impl InputTransform {
         });
         let params = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("input-transform-params"),
-            contents: &f32_bytes(&matrix_rows(color_space)),
+            contents: &params_bytes(color_space, [0, 0], Size::new(0, 0)),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         Self {
@@ -129,7 +129,11 @@ impl InputTransform {
             return;
         }
         queue.write_buffer(&self.table, 0, &f32_bytes(&linear_table(color_space)));
-        queue.write_buffer(&self.params, 0, &f32_bytes(&matrix_rows(color_space)));
+        queue.write_buffer(
+            &self.params,
+            0,
+            &params_bytes(color_space, [0, 0], Size::new(0, 0)),
+        );
         self.color_space = color_space.clone();
     }
 
@@ -202,6 +206,58 @@ impl InputTransform {
         );
     }
 
+    /// 把命令记进 `encoder`：在整幅目标尺寸 `full_size` 中只渲染左上角为 `tile_origin`、尺寸为 `output`
+    /// 的局部区域（面积平均坐标与整幅渲染逐位一致，供分块渲染与 100% 视口预览使用）。
+    pub fn transform_region(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+        full_size: Size,
+        tile_origin: [u32; 2],
+    ) {
+        assert_eq!(
+            input.format(),
+            INPUT_FORMAT,
+            "输入转换只接受 {INPUT_FORMAT:?}"
+        );
+        assert_eq!(output.format(), OUTPUT_FORMAT, "输出纹理格式不对");
+        assert!(
+            full_size.width <= input.width() && full_size.height <= input.height(),
+            "目标尺寸 {}×{} 不能比原图 {}×{} 大",
+            full_size.width,
+            full_size.height,
+            input.width(),
+            input.height()
+        );
+        assert!(
+            tile_origin[0] + output.width() <= full_size.width
+                && tile_origin[1] + output.height() <= full_size.height,
+            "图块 ({}, {})+{}×{} 超出整幅尺寸 {}×{}",
+            tile_origin[0],
+            tile_origin[1],
+            output.width(),
+            output.height(),
+            full_size.width,
+            full_size.height
+        );
+        let region = [
+            tile_origin[0],
+            tile_origin[1],
+            full_size.width,
+            full_size.height,
+        ];
+        let region_bytes: Vec<u8> = region.iter().flat_map(|u| u.to_le_bytes()).collect();
+        gpu.queue.write_buffer(&self.params, 48, &region_bytes);
+        self.transform(gpu.device, encoder, input, output);
+    }
+
+    /// 将区域参数重置为整幅模式（调用 [`Self::transform_region`] 后若要再调用 [`Self::transform`] 时用）。
+    pub fn reset_region(&self, queue: &wgpu::Queue) {
+        queue.write_buffer(&self.params, 48, &[0u8; 16]);
+    }
+
     fn bind_group(
         &self,
         device: &wgpu::Device,
@@ -257,6 +313,19 @@ pub(crate) fn matrix_rows(color_space: &SourceColorSpace) -> Vec<f32> {
         .iter()
         .flat_map(|row| [row[0] as f32, row[1] as f32, row[2] as f32, 0.0])
         .collect()
+}
+
+fn params_bytes(color_space: &SourceColorSpace, tile_origin: [u32; 2], full_size: Size) -> Vec<u8> {
+    let mut bytes = f32_bytes(&matrix_rows(color_space));
+    for u in [
+        tile_origin[0],
+        tile_origin[1],
+        full_size.width,
+        full_size.height,
+    ] {
+        bytes.extend_from_slice(&u.to_le_bytes());
+    }
+    bytes
 }
 
 fn f32_bytes(values: &[f32]) -> Vec<u8> {

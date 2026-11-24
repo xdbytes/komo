@@ -8,7 +8,9 @@ use anyhow::Result;
 use gpui_kit::*;
 use rust_i18n::t;
 
-use crate::editor::{Editor, INSPECTOR_WIDTH_REMS, Open, Redo, TOOLBAR_HEIGHT_REMS, Undo};
+use crate::editor::{
+    Editor, INSPECTOR_WIDTH_REMS, Open, Redo, TOOLBAR_HEIGHT_REMS, ToggleZoom, Undo,
+};
 use crate::preview::{self, GpuContext, PreviewRenderer};
 
 actions!(spektrum, [Quit]);
@@ -123,11 +125,14 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-z", Undo, None),
             KeyBinding::new("ctrl-shift-z", Redo, None),
             KeyBinding::new("ctrl-y", Redo, None),
+            KeyBinding::new("ctrl-1", ToggleZoom, None),
         ]);
     }
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([KeyBinding::new("cmd-1", ToggleZoom, None)]);
 }
 
-/// 打开、撤销、重做交给编辑器。在应用一级注册：不管焦点在哪（包括还没有焦点时），菜单和快捷键
+/// 打开、撤销、重做、缩放切换交给编辑器。在应用一级注册：不管焦点在哪（包括还没有焦点时），菜单和快捷键
 /// 都能用。数值框有焦点时，它自己的撤销快捷键（上下文更具体）先生效，撤销的是框里的文字。
 fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx: &mut App) {
     fn route<A: Action>(
@@ -144,7 +149,8 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     }
     route::<Open>(window, editor.clone(), Editor::open_dialog, cx);
     route::<Undo>(window, editor.clone(), Editor::undo, cx);
-    route::<Redo>(window, editor, Editor::redo, cx);
+    route::<Redo>(window, editor.clone(), Editor::redo, cx);
+    route::<ToggleZoom>(window, editor, Editor::toggle_zoom, cx);
 }
 
 fn window_options(options: &RunOptions, cx: &App) -> WindowOptions {

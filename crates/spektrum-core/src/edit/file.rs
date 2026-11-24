@@ -36,6 +36,9 @@
 //! - 第 2 版（M3，胶片流水线换掉占位流水线）：`[exposure] ev` 改名为 `[film] exposure`（含义不变：
 //!   场景光乘 2^ev，D-21）；加上 `[film] stock`、`[print] paper、exposure、cyan、magenta、yellow`
 //!   （`docs/specs/film-data.md` 第 5 节）。读第 1 版时把 `ev` 搬过去，其余取默认值。
+//! - 第 3 版（M4，空间效果与颗粒，D-34、D-35）：`[film]` 新增 `halation`、`dir`、`grain`（默认 1.0），
+//!   默认相纸换为 `kodak-portra-endura`（`docs/specs/film-data.md` 第 5.1 节）。读第 1、2 版时
+//!   缺省字段自动取默认值，原 `paper` 保留。
 
 use std::fmt;
 
@@ -44,7 +47,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;

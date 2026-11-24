@@ -2,11 +2,31 @@
 
 use super::{EditState, FORMAT_VERSION, FileError, Film, History, Print, from_toml, to_toml};
 
-/// 第 2 版格式的样本，和 `to_toml` 的输出逐字相同。
+/// 第 3 版格式的样本，和 `to_toml` 的输出逐字相同。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_3_SAMPLE: &str = "\
+format = 3
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+exposure = 0.5
+halation = 1.25
+dir = 0.75
+grain = 1.0
+
+[print]
+paper = \"kodak-portra-endura\"
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+";
+
+/// 第 2 版（M3）的样本：缺省的 `halation`、`dir`、`grain` 取 1.0，保留原 `paper`。
 const FORMAT_2_SAMPLE: &str = "\
 format = 2
 app = \"0.1.0\"
@@ -42,11 +62,33 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_3() -> EditState {
+    EditState {
+        film: Film {
+            stock: "kodak-portra-400".to_string(),
+            exposure: 0.5,
+            halation: 1.25,
+            dir: 0.75,
+            grain: 1.0,
+        },
+        print: Print {
+            paper: "kodak-portra-endura".to_string(),
+            exposure: -1.0,
+            cyan: 0.0,
+            magenta: 10.0,
+            yellow: -5.0,
+        },
+    }
+}
+
 fn sample_2() -> EditState {
     EditState {
         film: Film {
             stock: "kodak-portra-400".to_string(),
             exposure: 0.5,
+            halation: 1.0,
+            dir: 1.0,
+            grain: 1.0,
         },
         print: Print {
             paper: "kodak-endura-premier".to_string(),
@@ -74,14 +116,22 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_2_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 2, "格式版本变了：换上新版本的样本");
-    let text = to_toml(&sample_2(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_2_SAMPLE);
+fn format_3_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 3, "格式版本变了：换上新版本的样本");
+    let text = to_toml(&sample_3(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_3_SAMPLE);
 }
 
 #[test]
-fn format_2_sample_reads_back() {
+fn format_3_sample_reads_back() {
+    let loaded = from_toml(FORMAT_3_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_3());
+    assert_eq!(loaded.format, 3);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+}
+
+#[test]
+fn format_2_sample_migrates() {
     let loaded = from_toml(FORMAT_2_SAMPLE).unwrap();
     assert_eq!(loaded.state, sample_2());
     assert_eq!(loaded.format, 2);
@@ -214,13 +264,34 @@ fn non_integer_format_is_rejected() {
 fn newer_format_is_rejected_before_reading_params() {
     // 新版本的文件可能有本程序认不得的参数；要报“格式太新”，而不是“参数不对”，
     // 外壳据此不覆盖这个文件。
-    let text = "format = 3\napp = \"9.0.0\"\n[grain]\nsize = 1.0\n";
+    let text = "format = 4\napp = \"9.0.0\"\n[tone]\ncontrast = 1.0\n";
     let error = from_toml(text).unwrap_err();
-    assert_eq!(error, FileError::NewerFormat { found: 3 });
+    assert_eq!(error, FileError::NewerFormat { found: 4 });
     assert!(error.to_string().contains("请升级程序"), "{error}");
 
     let error = from_toml(&format!("format = {}", i64::MAX)).unwrap_err();
     assert_eq!(error, FileError::NewerFormat { found: i64::MAX });
+}
+
+#[test]
+fn film_effect_params_out_of_range_are_rejected() {
+    for (key, value, ok) in [
+        ("halation", "0.0", true),
+        ("halation", "5.0", true),
+        ("halation", "-0.1", false),
+        ("dir", "5.1", false),
+        ("grain", "-1.0", false),
+    ] {
+        let text = format!("format = 3\n[film]\n{key} = {value}\n");
+        match from_toml(&text) {
+            Ok(_) => assert!(ok, "{text}"),
+            Err(FileError::Invalid(invalid)) => {
+                assert!(!ok, "{text}");
+                assert_eq!(invalid.key, format!("film.{key}"));
+            }
+            Err(other) => panic!("{text}\n{other}"),
+        }
+    }
 }
 
 #[test]

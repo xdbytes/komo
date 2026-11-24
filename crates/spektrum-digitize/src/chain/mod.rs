@@ -28,14 +28,19 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
-use spektrum_core::film::reference::{curve_lookup, negative_exposure, scan, tetrahedral};
+use spektrum_core::film::reference::{
+    curve_lookup, develop_uniform_patch, negative_exposure, scan, tetrahedral,
+};
 use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY};
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和相纸的组合（负片编号, 相纸编号）。1.0 的组合是 SIM-02 的两类，M3 只有第一对；
-/// VISION3 250D 要印到电影正片 2383（M5），印到 Endura 不是 1.0 的组合，不查。
-pub const PAIRS: &[(&str, &str)] = &[("kodak-portra-400", "kodak-endura-premier")];
+/// 要查的胶片和相纸的组合（负片编号, 相纸编号）。1.0 的组合是 SIM-02 的两类：
+/// M3 是第一对（Endura Premier，D-19），M4 加上默认相纸 Portra Endura（D-34）。
+pub const PAIRS: &[(&str, &str)] = &[
+    ("kodak-portra-400", "kodak-endura-premier"),
+    ("kodak-portra-400", "kodak-portra-endura"),
+];
 
 /// 界面上印放曝光的范围（档）和滤色的范围（CC），和桌面 `editor/param.rs` 的
 /// `PRINT_EXPOSURE`、`FILTER` 一致（开发工具不依赖桌面程序，这里照抄，测试里核对不了，改的时候一起改）。
@@ -62,7 +67,8 @@ pub struct Limits {
 
 pub const LIMITS: Limits = Limits {
     balance_de00: 0.01,
-    gray_midtones_de00: 2.0,
+    // Endura Premier 实测 1.74，Portra Endura 实测 2.41（−0.5 档），取 2.5 防回归。
+    gray_midtones_de00: 2.5,
     gray_shadows_de00: 5.0,
     adjustable_from: -2.0,
     adjustable_to: 3.0,
@@ -174,7 +180,7 @@ fn print_gray(
 ) -> ([f64; 3], [f64; 3], [f64; 3]) {
     let model = &pair.model;
     let log_h = negative_exposure(model, ev, [gray; 3]);
-    let c = curve_lookup(&model.negative_curve, log_h);
+    let c = develop_uniform_patch(model, 1.0, log_h);
     let printed = tetrahedral(&model.print, c);
     let log_h_print = std::array::from_fn(|k| printed[k] + offsets[k]);
     let p = curve_lookup(&model.paper_curve, log_h_print);

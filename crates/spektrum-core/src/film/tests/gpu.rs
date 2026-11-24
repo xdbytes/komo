@@ -1,17 +1,20 @@
 //! GPU 版本和 f64 参考逐级对比（AGENTS.md 的验证闭环，规格第 6.3 节）。
 //!
-//! 测试专用的着色器入口（`probe.wgsl`）把每一级的结果读回，和参考的同一级比；最后一级用正式的
-//! [`FilmStage`]。每一级的误差都是从输入一路累积过来的。阈值写成常量，和规格第 6.3 节的表一致；
-//! 测试打印实测值和阈值。
+//! 负片环节（[`NegativeStage`]，L1–L2）与印放环节（[`PrintStage`]，L3–L5）各自用探针入口
+//! （`probe_negative.wgsl`、`probe_print.wgsl`）把每一级的结果读回和参考对比；最后一级用正式的
+//! [`NegativeStage`] → [`PrintStage`]。阈值写成常量，和规格第 6.3 节的表一致；测试打印实测值和阈值。
 
 use std::sync::{Arc, OnceLock};
 
 use super::data;
 use crate::display_encode::reference::{srgb_encode, uniform01};
 use crate::edit::{EditState, Film, Print};
-use crate::film::gpu::{SHADER_SOURCE, WORKGROUP_SIZE, bind_group_layout, table_entries};
+use crate::film::gpu::{
+    NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, WORKGROUP_SIZE, print_bind_group_layout,
+};
 use crate::film::reference::{self, FilmParams, Trace};
-use crate::film::{FilmLibrary, FilmModel, FilmStage, TEXTURE_FORMAT};
+use crate::film::spatial;
+use crate::film::{FilmLibrary, FilmModel, NEGATIVE_FORMAT, NegativeStage, PrintStage};
 use crate::pipeline::{Gpu, Size};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
 
@@ -19,32 +22,18 @@ use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
 // 阈值（规格第 6.3 节）
 // ---------------------------------------------------------------------------
 
-// 前五个是逐级对比的阈值：2026-11-23 在 Apple M1 Pro（Metal）上实测值的 6–10 倍，留给别的后端
-// （超越函数 log2、exp2 的精度各后端不同，Metal 默认开快速数学）。误差都是从输入一路累积过来的。
-
-/// L1 负片 lg H 的最大绝对误差（lg 单位），两边都先夹到负片特性曲线的范围里再比：L2 只读这个范围，
-/// 范围外取端点值（规格第 11.2 节），左端以外的差对输出没有影响。不夹时最大的误差都出在色域外、
-/// 亮度接近 0 的颜色上（亮度由几个大数相减得出，f32 的舍入和后端是否把乘加合成 FMA 决定了结果，
-/// lg 再把相对误差放大），lavapipe 上到 1.6 × 10⁻³（lg H ≈ −5.1）；这个数只打印，不检查。
-/// 夹到范围内实测：Metal 8.7 × 10⁻⁵（2026-11-23，未夹时），lavapipe 见规格第 6.3 节。
 const MAX_LOG_H_ERROR: f64 = 5e-4;
-/// L2 负片染料量 c 的最大绝对误差（峰值密度）。实测 5.7 × 10⁻⁶。
 const MAX_C_ERROR: f64 = 5e-5;
-/// L3 相纸 lg H′ 的最大绝对误差。实测 4.7 × 10⁻⁶。
 const MAX_LOG_H_PRINT_ERROR: f64 = 5e-5;
-/// L4 相纸染料量 p 的最大绝对误差。实测 7.0 × 10⁻⁶。
 const MAX_P_ERROR: f64 = 1e-4;
-/// L5 XYZ 的最大相对误差。实测 1.4 × 10⁻⁵。
 const MAX_XYZ_RELATIVE_ERROR: f64 = 2e-4;
-/// 胶片环节的输出按 QA-02 的量法（第 6.1 节：工作空间原色、sRGB 传递函数、乘 1023）的最大差：
-/// 规格第 6.3 节分给胶片环节 0.1 个码值。
+/// 负片 → 印放的输出按 QA-02 的量法（第 6.1 节）的最大差：规格第 6.3 节给胶片环节分配 0.1。
 const MAX_CODE_ERROR: f64 = 0.1;
 
 // ---------------------------------------------------------------------------
 // 测试输入
 // ---------------------------------------------------------------------------
 
-/// 一幅测试输入：上传给 GPU 的 f32，以及参考看到的同一组值（f64，精确）。
 pub struct LinearImage {
     pub size: Size,
     pub bytes: Vec<u8>,
@@ -65,7 +54,7 @@ impl LinearImage {
 
     pub fn upload(&self, gpu: &TestGpu) -> wgpu::Texture {
         gpu.upload_texture(
-            TEXTURE_FORMAT,
+            NEGATIVE_FORMAT,
             self.size.width,
             self.size.height,
             &self.bytes,
@@ -73,9 +62,6 @@ impl LinearImage {
     }
 }
 
-/// 稠密的测试集，约 100 万像素，宽高故意不是工作组的整数倍：
-/// 灰阶（10⁻⁶ 到 30）、[0, 1]³ 和更亮的随机颜色、一个分量为 0 的饱和色、色域外（有负分量）的、
-/// 两个最大分量相等的（分表的接缝）、原色和二次色、很暗的颜色；开头放一组特殊值。
 pub fn sweep_input() -> LinearImage {
     let size = Size::new(1027, 1021);
     let count = size.pixels() as usize;
@@ -134,7 +120,7 @@ pub fn sweep_input() -> LinearImage {
 // 在 GPU 上跑
 // ---------------------------------------------------------------------------
 
-/// 测试共用的库：仓库里的三个胶片包。
+/// 测试共用的库：仓库里的全部胶片包。
 pub fn library() -> Arc<FilmLibrary> {
     static LIBRARY: OnceLock<Arc<FilmLibrary>> = OnceLock::new();
     LIBRARY
@@ -144,6 +130,7 @@ pub fn library() -> Arc<FilmLibrary> {
                     data::portra().clone(),
                     data::vision3().clone(),
                     data::endura().clone(),
+                    data::portra_endura().clone(),
                 ])
                 .unwrap(),
             )
@@ -162,6 +149,9 @@ pub fn state(params: &FilmParams) -> EditState {
     EditState {
         film: Film {
             exposure: params.exposure,
+            halation: params.halation,
+            dir: params.dir,
+            grain: params.grain,
             ..Film::default()
         },
         print: Print {
@@ -174,37 +164,109 @@ pub fn state(params: &FilmParams) -> EditState {
     }
 }
 
-/// 用正式的 [`FilmStage`] 跑一遍，读回输出。`stage` 已经装好第一对时不重新建表。
-pub fn run_stage(
+/// 跑正式的 [`NegativeStage`] → [`PrintStage`]，返回负片输出纹理 `c` 与读回的印放输出。
+pub fn run_stages(
     gpu: &TestGpu,
-    stage: &mut FilmStage,
+    negative: &mut NegativeStage,
+    print: &mut PrintStage,
     state: &EditState,
     input: &LinearImage,
-) -> Vec<[f32; 4]> {
+) -> (wgpu::Texture, Vec<[f32; 4]>) {
     let source = input.upload(gpu);
-    let output = FilmStage::create_output(&gpu.device, input.size);
+    let c_tex = NegativeStage::create_output(&gpu.device, input.size);
+    let out_tex = PrintStage::create_output(&gpu.device, input.size);
     let mut encoder = gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    stage.apply(handles(gpu), &mut encoder, state, &source, &output);
+    negative.apply(handles(gpu), &mut encoder, state, &source, &c_tex);
+    print.apply(handles(gpu), &mut encoder, state, &c_tex, &out_tex);
     gpu.submit_and_wait(encoder);
-    gpu.read_rgba32f(&output)
+    let pixels = gpu.read_rgba32f(&out_tex);
+    (c_tex, pixels)
 }
 
-/// 跑 `probe.wgsl` 的一个入口。用 `stage` 的表和参数缓冲（先用同样的参数跑过一次 [`run_stage`]）。
-fn run_probe(gpu: &TestGpu, stage: &FilmStage, input: &LinearImage, entry: &str) -> Vec<[f32; 4]> {
-    let source = format!("{SHADER_SOURCE}\n{}", include_str!("../probe.wgsl"));
+fn run_negative_probe(
+    gpu: &TestGpu,
+    stage: &NegativeStage,
+    input: &LinearImage,
+    entry: &str,
+    with_curve: bool,
+) -> Vec<[f32; 4]> {
+    let source = format!(
+        "{NEGATIVE_SHADER_SOURCE}\n{}",
+        include_str!("../probe_negative.wgsl")
+    );
     let module = gpu
         .device
         .create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("film-probe"),
+            label: Some("film-negative-probe"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-    let layout = bind_group_layout(&gpu.device, true);
+    let compute = wgpu::ShaderStages::COMPUTE;
+    let mut entries = vec![
+        wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: compute,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+            binding: 5,
+            visibility: compute,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+            binding: 7,
+            visibility: compute,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+            binding: 9,
+            visibility: compute,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: false },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        },
+    ];
+    if with_curve {
+        entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 8,
+            visibility: compute,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        });
+    }
+    let layout = gpu
+        .device
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("film-negative-probe"),
+            entries: &entries,
+        });
     let pipeline_layout = gpu
         .device
         .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("film-probe"),
+            label: Some("film-negative-probe"),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
@@ -220,37 +282,41 @@ fn run_probe(gpu: &TestGpu, stage: &FilmStage, input: &LinearImage, entry: &str)
         });
     let texture = input.upload(gpu);
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    let unused = FilmStage::create_output(&gpu.device, Size::new(1, 1));
-    let unused_view = unused.create_view(&wgpu::TextureViewDescriptor::default());
     let probe = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("probe"),
         size: input.size.pixels() * 16,
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     });
-    let mut entries = vec![
+    let tables = stage.tables().expect("已跑过 run_stages");
+    let mut bg_entries = vec![
         wgpu::BindGroupEntry {
             binding: 0,
             resource: wgpu::BindingResource::TextureView(&view),
         },
         wgpu::BindGroupEntry {
-            binding: 1,
-            resource: wgpu::BindingResource::TextureView(&unused_view),
-        },
-        wgpu::BindGroupEntry {
-            binding: 2,
+            binding: 5,
             resource: stage.params_buffer().as_entire_binding(),
         },
         wgpu::BindGroupEntry {
-            binding: 8,
+            binding: 7,
+            resource: tables.exposure.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 9,
             resource: probe.as_entire_binding(),
         },
     ];
-    entries.extend(table_entries(stage.tables().expect("跑过 run_stage")));
+    if with_curve {
+        bg_entries.push(wgpu::BindGroupEntry {
+            binding: 8,
+            resource: tables.negative_curve.as_entire_binding(),
+        });
+    }
     let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("film-probe"),
+        label: Some("film-negative-probe"),
         layout: &layout,
-        entries: &entries,
+        entries: &bg_entries,
     });
     let mut encoder = gpu
         .device
@@ -269,29 +335,118 @@ fn run_probe(gpu: &TestGpu, stage: &FilmStage, input: &LinearImage, entry: &str)
     gpu.read_vec4_f32(&probe)
 }
 
+fn run_print_probe(
+    gpu: &TestGpu,
+    stage: &PrintStage,
+    c_tex: &wgpu::Texture,
+    size: Size,
+    entry: &str,
+) -> Vec<[f32; 4]> {
+    let source = format!(
+        "{PRINT_SHADER_SOURCE}\n{}",
+        include_str!("../probe_print.wgsl")
+    );
+    let module = gpu
+        .device
+        .create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("film-print-probe"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+    let layout = print_bind_group_layout(&gpu.device, true);
+    let pipeline_layout = gpu
+        .device
+        .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("film-print-probe"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+    let pipeline = gpu
+        .device
+        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(entry),
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some(entry),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+    let view = c_tex.create_view(&wgpu::TextureViewDescriptor::default());
+    let unused = PrintStage::create_output(&gpu.device, Size::new(1, 1));
+    let unused_view = unused.create_view(&wgpu::TextureViewDescriptor::default());
+    let probe = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("probe"),
+        size: size.pixels() * 16,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let tables = stage.tables().expect("已跑过 run_stages");
+    let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("film-print-probe"),
+        layout: &layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&unused_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: stage.params_buffer().as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: tables.print.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: tables.paper_curve.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: tables.scan.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: probe.as_entire_binding(),
+            },
+        ],
+    });
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.dispatch_workgroups(
+            size.width.div_ceil(WORKGROUP_SIZE),
+            size.height.div_ceil(WORKGROUP_SIZE),
+            1,
+        );
+    }
+    gpu.submit_and_wait(encoder);
+    gpu.read_vec4_f32(&probe)
+}
+
 /// QA-02 的量法（第 6.1 节）：工作空间原色，裁到 [0, 1]，sRGB 传递函数，乘 1023。
 pub fn code(value: f64) -> f64 {
     1023.0 * srgb_encode(value.clamp(0.0, 1.0))
 }
 
-// ---------------------------------------------------------------------------
-// 逐级检查
-// ---------------------------------------------------------------------------
-
 #[allow(clippy::too_many_arguments)]
-/// 一级的比较：`error(参考, GPU, 通道)` 给出误差，最大值不超过 `limit`。
-fn check_stage(
+fn check_values(
     gpu: &TestGpu,
-    stage: &FilmStage,
+    probe: &[[f32; 4]],
     input: &LinearImage,
     traces: &[Trace],
-    entry: &str,
     label: &str,
     limit: f64,
     pick: impl Fn(&Trace) -> [f64; 3],
     error: impl Fn(f64, f64) -> f64,
 ) {
-    let probe = run_probe(gpu, stage, input, entry);
     let mut worst = (0.0f64, 0usize, 0usize);
     for (i, (gpu_value, trace)) in probe.iter().zip(traces).enumerate() {
         let expected = pick(trace);
@@ -313,18 +468,21 @@ fn check_stage(
     assert!(e <= limit, "{label} 超出阈值");
 }
 
-fn first_pair_stage(gpu: &TestGpu) -> FilmStage {
-    let mut stage = FilmStage::new(&gpu.device, library());
-    stage.load(
+fn default_stages(gpu: &TestGpu) -> (NegativeStage, PrintStage) {
+    let lib = library();
+    let mut negative = NegativeStage::new(&gpu.device, lib.clone());
+    let mut print = PrintStage::new(&gpu.device, lib);
+    negative.load(&gpu.device, crate::film::DEFAULT_NEGATIVE);
+    print.load(
         &gpu.device,
         crate::film::DEFAULT_NEGATIVE,
         crate::film::DEFAULT_PAPER,
     );
-    stage
+    (negative, print)
 }
 
-fn model(stage: &FilmStage) -> Arc<FilmModel> {
-    stage.model().expect("装好了").clone()
+fn model(print: &PrintStage) -> Arc<FilmModel> {
+    print.model().expect("装好了").clone()
 }
 
 macro_rules! gpu_or_skip {
@@ -336,19 +494,20 @@ macro_rules! gpu_or_skip {
     };
 }
 
-/// 逐级对比 L1–L5：第一对、默认参数。
+/// 逐级对比逐像素 L1–L5：默认一对、带参数（L1/L2 用探针，L3–L5 喂入纯 L2 c 检验印放环节）。
 #[test]
 fn stages_match_reference() {
     let gpu = gpu_or_skip!();
     let input = sweep_input();
-    let mut stage = first_pair_stage(gpu);
+    let (mut negative, mut print) = default_stages(gpu);
     let params = FilmParams {
         exposure: 0.7,
         print_exposure: -0.3,
         filters: [5.0, -10.0, 20.0],
+        ..FilmParams::pixel_only()
     };
-    run_stage(gpu, &mut stage, &state(&params), &input);
-    let model = model(&stage);
+    let (c_tex, _) = run_stages(gpu, &mut negative, &mut print, &state(&params), &input);
+    let model = model(&print);
     let traces: Vec<Trace> = input
         .values
         .iter()
@@ -356,67 +515,79 @@ fn stages_match_reference() {
         .collect();
     let absolute = |a: f64, b: f64| (a - b).abs();
     let [lo, hi] = model.negative_curve.range;
-    check_stage(
+    let probe_log_h = run_negative_probe(gpu, &negative, &input, "probe_l1", false);
+    check_values(
         gpu,
-        &stage,
+        &probe_log_h,
         &input,
         &traces,
-        "probe_log_h",
         "L1 lg H（夹到负片特性曲线的范围）",
         MAX_LOG_H_ERROR,
         |t| t.log_h,
         |a, b| (a.clamp(lo, hi) - b.clamp(lo, hi)).abs(),
     );
-    check_stage(
+    check_values(
         gpu,
-        &stage,
+        &probe_log_h,
         &input,
         &traces,
-        "probe_log_h",
         "L1 lg H（不夹，只打印）",
         f64::INFINITY,
         |t| t.log_h,
         absolute,
     );
-    check_stage(
+    let probe_c = run_negative_probe(gpu, &negative, &input, "probe_l2", true);
+    check_values(
         gpu,
-        &stage,
+        &probe_c,
         &input,
         &traces,
-        "probe_c",
         "L2 c",
         MAX_C_ERROR,
         |t| t.c,
         absolute,
     );
-    check_stage(
+    // 用无散射的纯 L2 c 测 L3–L5，单独隔离 PrintStage 的逐级误差。
+    let pure_c_tex = gpu.upload_texture(
+        NEGATIVE_FORMAT,
+        input.size.width,
+        input.size.height,
+        &f32_bytes(
+            &traces
+                .iter()
+                .map(|t| [t.c[0] as f32, t.c[1] as f32, t.c[2] as f32, 1.0])
+                .collect::<Vec<_>>(),
+        ),
+    );
+    let _ = c_tex;
+    let probe_l3 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_log_h_print");
+    check_values(
         gpu,
-        &stage,
+        &probe_l3,
         &input,
         &traces,
-        "probe_log_h_print",
         "L3 lg H′",
         MAX_LOG_H_PRINT_ERROR,
         |t| t.log_h_print,
         absolute,
     );
-    check_stage(
+    let probe_l4 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_p");
+    check_values(
         gpu,
-        &stage,
+        &probe_l4,
         &input,
         &traces,
-        "probe_p",
         "L4 p",
         MAX_P_ERROR,
         |t| t.p,
         absolute,
     );
-    check_stage(
+    let probe_l5 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_xyz");
+    check_values(
         gpu,
-        &stage,
+        &probe_l5,
         &input,
         &traces,
-        "probe_xyz",
         "L5 XYZ（相对）",
         MAX_XYZ_RELATIVE_ERROR,
         |t| t.xyz,
@@ -424,31 +595,280 @@ fn stages_match_reference() {
     );
 }
 
-/// 正式的环节（L1–L5 的输出）按 QA-02 的量法和参考比，几组参数。
+/// M4 空间效果（乳剂散射、大半径光晕）、DIR 耦合剂与物理颗粒逐级对比 f64 参考。
+#[test]
+fn spatial_dir_grain_stages_match_reference() {
+    let gpu = gpu_or_skip!();
+    // 构造含高光亮块（触发光晕）、锐利高反差边界（触发散射与 DIR）、饱和色块与均匀中灰块的 2D 图。
+    let size = Size::new(640, 400);
+    let mut pixels = vec![[0.18f32; 3]; size.pixels() as usize];
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let idx = (y * size.width + x) as usize;
+            if (80..140).contains(&x) && (60..120).contains(&y) {
+                // 强光源（高于 18% 灰 5 档）触发大半径红色光晕。
+                pixels[idx] = [6.0, 5.5, 4.5];
+            } else if (220..340).contains(&x) && (80..220).contains(&y) {
+                // 锐利棋盘格触发短半径乳剂散射与 DIR 边缘过冲。
+                let bright = ((x / 12) + (y / 12)) % 2 == 0;
+                pixels[idx] = if bright {
+                    [0.9, 0.9, 0.9]
+                } else {
+                    [0.02, 0.02, 0.02]
+                };
+            } else if (400..560).contains(&x) && (100..300).contains(&y) {
+                // 饱和红/绿/蓝块触发 DIR 层间串色。
+                let band = (y - 100) / 67;
+                pixels[idx] = match band {
+                    0 => [0.8, 0.05, 0.04],
+                    1 => [0.06, 0.7, 0.05],
+                    _ => [0.04, 0.08, 0.75],
+                };
+            }
+        }
+    }
+    let input = LinearImage::from_f32(size, pixels);
+    let (mut negative, mut print) = default_stages(gpu);
+    let params = FilmParams {
+        exposure: 0.3,
+        halation: 1.5,
+        dir: 1.2,
+        grain: 1.0,
+        print_exposure: -0.2,
+        filters: [5.0, -8.0, 12.0],
+    };
+    let (c_tex, _) = run_stages(gpu, &mut negative, &mut print, &state(&params), &input);
+    let model = model(&print);
+    let expected = reference::trace_negative_image(&model, &params, size, &input.values);
+    let scratch = negative.scratch().expect("跑过负片环节");
+
+    let check_buf = |label: &str, gpu_px: &[[f32; 4]], ref_px: &[[f64; 3]], limit: f64| {
+        let max_err = gpu_px
+            .iter()
+            .zip(ref_px)
+            .flat_map(|(g, r)| (0..3).map(move |k| (f64::from(g[k]) - r[k]).abs()))
+            .fold(0.0f64, f64::max);
+        eprintln!(
+            "M4 负片级间 {label}（{}）：最大误差 {max_err:.3e}，阈值 {limit:.1e}",
+            gpu.info.name
+        );
+        assert!(
+            max_err <= limit,
+            "{label} 超出阈值：{max_err:.3e} > {limit:.1e}"
+        );
+    };
+
+    check_buf(
+        "N1 线性曝光 E",
+        &gpu.read_rgba32f(&scratch.e_tex),
+        &expected.linear_e,
+        1e-4,
+    );
+    check_buf(
+        "N_hal 光晕低频图",
+        &gpu.read_rgba32f(&scratch.hal_out),
+        &expected.halation_e,
+        1e-4,
+    );
+    check_buf(
+        "N2 散射+光晕 lg H",
+        &gpu.read_rgba32f(&scratch.log_h_tex),
+        &expected.scattered_log_h,
+        5e-4,
+    );
+    check_buf(
+        "N2 初始染料量 c0",
+        &gpu.read_rgba32f(&scratch.c0_tex),
+        &expected.c0,
+        5e-5,
+    );
+    check_buf(
+        "N3 最终染料量 c′（含 DIR + 颗粒）",
+        &gpu.read_rgba32f(&c_tex),
+        &expected.c_out,
+        2e-4,
+    );
+}
+
+/// 规格 19.4：物理颗粒纯整数哈希 PRNG 在 GPU 与 f64 参考之间逐位相同（0 不一致）。
+#[test]
+fn grain_prng_is_bit_exact() {
+    let gpu = gpu_or_skip!();
+    let size = Size::new(256, 256);
+    let input = LinearImage::from_f32(size, vec![[0.18; 3]; size.pixels() as usize]);
+    let (mut negative, mut print) = default_stages(gpu);
+    let _ = run_stages(
+        gpu,
+        &mut negative,
+        &mut print,
+        &EditState::default(),
+        &input,
+    );
+
+    let source = format!(
+        "{NEGATIVE_SHADER_SOURCE}\n{}",
+        include_str!("../probe_negative.wgsl")
+    );
+    let module = gpu
+        .device
+        .create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("film-grain-probe"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+    let layout = gpu
+        .device
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("film-grain-probe"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 10,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: false },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+    let pipeline_layout = gpu
+        .device
+        .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("film-grain-probe"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+    let pipeline = gpu
+        .device
+        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("probe_grain_u32"),
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some("probe_grain_u32"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+    let probe = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("grain-probe"),
+        size: size.pixels() * 16,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("film-grain-probe"),
+        layout: &layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: negative.params_buffer().as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 10,
+                resource: probe.as_entire_binding(),
+            },
+        ],
+    });
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &bg, &[]);
+        pass.dispatch_workgroups(
+            size.width.div_ceil(WORKGROUP_SIZE),
+            size.height.div_ceil(WORKGROUP_SIZE),
+            1,
+        );
+    }
+    gpu.submit_and_wait(encoder);
+    let actual = gpu.read_vec4_u32(&probe);
+    let mut mismatches = 0usize;
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let expected = [
+                spatial::grain_u32(x, y, 0, 0),
+                spatial::grain_u32(x, y, 1, 1),
+                spatial::grain_u32(x, y, 2, 2),
+                spatial::grain_u32(x, y, 0, 3),
+            ];
+            if actual[(y * size.width + x) as usize] != expected {
+                mismatches += 1;
+            }
+        }
+    }
+    eprintln!(
+        "颗粒 PRNG 纯整数哈希（{}）：{} 个采样中不一致 {mismatches} 个，要求 0",
+        gpu.info.name,
+        size.pixels() * 4
+    );
+    assert_eq!(mismatches, 0);
+}
+
+/// 规格 19.3：大面积均匀灰阶上，无论 DIR 强度倍率取 0、1 还是 2，负片染料量严格不变。
+#[test]
+fn dir_preserves_uniform_gray() {
+    let model = data::default_pair();
+    for stops in [-2.5f64, -1.0, 0.0, 1.0, 2.5] {
+        let gray = 0.18 * stops.exp2();
+        let lh = reference::negative_exposure(model, 0.0, [gray; 3]);
+        let c0 = reference::develop_uniform_patch(model, 0.0, lh);
+        for s_dir in [0.5, 1.0, 2.0] {
+            let c = reference::develop_uniform_patch(model, s_dir, lh);
+            for k in 0..3 {
+                assert!(
+                    (c[k] - c0[k]).abs() < 1e-5,
+                    "stops={stops} s_dir={s_dir} ch={k}: c0={} c={}",
+                    c0[k],
+                    c[k]
+                );
+            }
+        }
+    }
+}
+
+/// 正式的 NegativeStage → PrintStage 输出（`rgba32float`）按 QA-02 的量法和参考比（含全套 M4 空间与颗粒）。
 #[test]
 fn output_matches_reference_in_codes() {
     let gpu = gpu_or_skip!();
     let input = sweep_input();
-    let mut stage = first_pair_stage(gpu);
-    let model = model(&stage);
+    let (mut negative, mut print) = default_stages(gpu);
+    let model = model(&print);
     for params in [
         FilmParams::default(),
         FilmParams {
             exposure: 2.5,
+            halation: 1.5,
+            dir: 1.3,
+            grain: 1.2,
             print_exposure: -1.3,
             filters: [30.0, -45.0, 120.0],
         },
         FilmParams {
             exposure: -4.0,
+            halation: 0.0,
+            dir: 0.0,
+            grain: 0.0,
             print_exposure: 2.0,
             filters: [-200.0, 200.0, 0.0],
         },
     ] {
-        let output = run_stage(gpu, &mut stage, &state(&params), &input);
+        let (_, output) = run_stages(gpu, &mut negative, &mut print, &state(&params), &input);
+        let expected_img = reference::apply_image(&model, &params, input.size, &input.values);
         let mut worst = (0.0f64, 0usize, 0usize);
-        for (i, (pixel, &x)) in output.iter().zip(&input.values).enumerate() {
+        for (i, (pixel, expected)) in output.iter().zip(&expected_img).enumerate() {
             assert_eq!(pixel[3], 1.0, "A 恒为 1");
-            let expected = reference::trace(&model, &params, x).rgb;
             for k in 0..3 {
                 let e = (code(expected[k]) - code(f64::from(pixel[k]))).abs();
                 if e.is_nan() || e > worst.0 {
@@ -458,7 +878,7 @@ fn output_matches_reference_in_codes() {
         }
         let (e, i, k) = worst;
         eprintln!(
-            "胶片环节输出 {params:?}（{}）：最大差 {e:.4} 个 10 位码值（像素 {i} 通道 {k}，输入 {:?}），阈值 {MAX_CODE_ERROR}",
+            "负片→印放输出 {params:?}（{}）：最大差 {e:.4} 个 10 位码值（像素 {i} 通道 {k}，输入 {:?}），阈值 {MAX_CODE_ERROR}",
             gpu.info.name, input.values[i]
         );
         assert!(e <= MAX_CODE_ERROR);

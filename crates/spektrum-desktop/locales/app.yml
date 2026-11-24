@@ -33,6 +33,15 @@ command:
   redo:
     zh-CN: 重做
     en: Redo
+  zoom_100:
+    zh-CN: "100%"
+    en: "100%"
+  zoom_fit:
+    zh-CN: 适应
+    en: Fit
+  zoom_toggle_tooltip:
+    zh-CN: 切换适应视口与 100% 视图
+    en: Toggle fit and 100% zoom
 
 editor:
   empty_title:
@@ -97,6 +106,24 @@ inspector:
   negative_exposure:
     zh-CN: 负片曝光
     en: Negative exposure
+  halation:
+    zh-CN: 光晕
+    en: Halation
+  halation_strength:
+    zh-CN: 光晕强度
+    en: Halation strength
+  dir:
+    zh-CN: DIR 效应
+    en: DIR effect
+  dir_strength:
+    zh-CN: DIR 效应强度
+    en: DIR effect strength
+  grain:
+    zh-CN: 颗粒
+    en: Grain
+  grain_strength:
+    zh-CN: 颗粒强度
+    en: Grain strength
   print_exposure:
     zh-CN: 印放曝光
     en: Print exposure

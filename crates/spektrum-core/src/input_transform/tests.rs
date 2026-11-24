@@ -579,10 +579,7 @@ fn chains_with_display_encode() {
     let state = EditState::default();
     let params = RenderParams {
         state: &state,
-        geometry: RenderGeometry {
-            source: image.size,
-            size: Size::new(65, 35),
-        },
+        geometry: RenderGeometry::full(image.size, Size::new(65, 35)),
     };
     let mut encoder = gpu
         .device

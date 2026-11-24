@@ -89,6 +89,10 @@ pub struct FigureRecipe {
     #[serde(default)]
     pub y2: Option<AxisRecipe>,
     pub curves: Vec<CurveRecipe>,
+    /// 框里多条曲线互相交叉且各自拆成多段按绘图顺序画出的短线（如 E-4021 特性曲线）：
+    /// 按 PDF 绘图指令顺序拼接（横坐标回跳时切分下一条），不走默认端点几何连接。
+    #[serde(default)]
+    pub join_by_draw_order: bool,
     #[serde(default)]
     pub notes: Vec<String>,
 }

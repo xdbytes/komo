@@ -7,6 +7,8 @@
 struct Params {
     // 规格 3.3 的矩阵 M，按行存，每行第 4 个分量不用。
     rows: array<vec4<f32>, 3>,
+    // 图块区域：xy = 在整幅目标中的左上角偏移，zw = 整幅目标尺寸（0 表示按 output_image 尺寸整幅渲染）。
+    region: vec4<u32>,
 }
 
 @group(0) @binding(0) var source_image: texture_2d<u32>;
@@ -74,10 +76,15 @@ fn to_working_space(a: vec3<f32>) -> vec3<f32> {
 
 @compute @workgroup_size(8, 8)
 fn transform(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let size = textureDimensions(output_image);
-    if (gid.x >= size.x || gid.y >= size.y) {
+    let tex_size = textureDimensions(output_image);
+    if (gid.x >= tex_size.x || gid.y >= tex_size.y) {
         return;
     }
-    let average = area_average(gid.xy, textureDimensions(source_image), size);
+    let full_size = select(
+        params.region.zw,
+        tex_size,
+        params.region.z == 0u || params.region.w == 0u,
+    );
+    let average = area_average(gid.xy + params.region.xy, textureDimensions(source_image), full_size);
     textureStore(output_image, gid.xy, vec4<f32>(to_working_space(average), 1.0));
 }

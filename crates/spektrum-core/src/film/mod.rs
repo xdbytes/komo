@@ -16,18 +16,20 @@ mod library;
 mod linear;
 pub(crate) mod model;
 pub mod reference;
+pub mod spatial;
 pub mod spectral;
 mod stock;
 
-pub use gpu::{FORMAT as TEXTURE_FORMAT, FilmStage};
+pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
 pub use model::{
-    DYE_CURVE_POINTS, DyeCurve, FilmModel, Lut3, MIDDLE_GRAY, ModelError, PRINT_LIGHT_KELVIN,
-    PRINT_TABLE_SIZE, SCAN_TABLE_SIZE,
+    DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3,
+    MIDDLE_GRAY, ModelError, PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE, SCAN_TABLE_SIZE,
 };
-pub use reference::{EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
+pub use reference::{EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
 pub use stock::{
-    CameraExposure, Densitometry, FORMAT, FilmDataError, FilmStock, Illuminant, Source, StockKind,
+    CameraExposure, Densitometry, FORMAT, FilmDataError, FilmStock, GranularityData, Illuminant,
+    Source, SpatialParams, StockKind,
 };
 
 #[cfg(test)]

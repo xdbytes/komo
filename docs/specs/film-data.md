@@ -110,7 +110,38 @@ blue = [……]
 | `[spectral]` | 模型格子上的光谱数据，已经补齐（第 16 节）、拆分（第 12 节）。染料按青、品、黄，感光度按红、绿、蓝感层 |
 | `[characteristic]` | 手册的中灰特性曲线，按读出的折线原样放（光谱的 5 nm 是模型的一部分，曲线的折线不是，所以不重采样）；引擎线性插值，范围外取端点值，再按规格第 11、14 节换成染料量 |
 
-印放光源（3200 K 黑体）和观看光源（D65）是模型的常数（D-28），不放进胶片包。手册里的 MTF、颗粒度 M4 用，到时加进格式第 2 版。
+印放光源（3200 K 黑体）和观看光源（D65）是模型的常数（D-28），不放进胶片包。
+
+### 3.1 格式第 2 版（M4，2026-11-24 定，D-35）
+
+`format = 2` 保持已有 `[exposure]`、`[spectral]`、原样折线 `[characteristic]` 不变（D-33），仅为 `kind = "negative"` 新增 `[spatial]` 和 `[granularity]` 两节（相纸不含这两节）；所有 MTF 拟合和 PGI 模板标定都在 `spektrum-digitize pack` 离线算一次写入胶片包（D-32）：
+
+```toml
+[spatial]
+# Frieser 指数乳剂散射半径（μm，红/绿/蓝层，由手册 MTF 离线拟合）
+scatter_um = [4.5, 3.5, 3.0]
+# 片基反射大半径光晕：半径（μm）与各层反射占比（红/绿/蓝层，∈ [0, 0.5]）
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
+# DIR 化学扩散高斯标准差（μm，由手册 MTF 离线拟合）与 3×3 抑制矩阵 A（行优先，非负）
+dir_sigma_um = [39.0, 25.0, 30.0]
+dir_matrix = [
+    [0.31, 0.09, 0.02],
+    [0.09, 0.56, 0.09],
+    [0.02, 0.09, 0.31],
+]
+
+[granularity]
+# 测量孔径直径（μm，通常 48.0）与有效染料云直径（μm）
+aperture_um = 48.0
+cloud_diameter_um = 12.0
+# 各层 [净染料密度, sigma_aperture] 折线（横坐标严格递增，值 ≥ 0）
+red = [[0.0, 0.005], ...]
+green = [[0.0, 0.005], ...]
+blue = [[0.0, 0.009], ...]
+```
+
+引擎同时校验：`scatter_um` ≥ 0、`halation_radius_um` > 0、`halation_weight` ∈ [0, 0.5]、`dir_sigma_um` ≥ 0、`dir_matrix` 各元素 ≥ 0 且行和使中灰反推曲线严格单调、`aperture_um` > 0、`cloud_diameter_um` ≥ 0、三条颗粒度曲线至少 2 点且横坐标严格递增。
 
 ## 4. 引擎怎么用
 
@@ -138,6 +169,30 @@ yellow = 0.0
 - 默认值是第一对（Portra 400 印到 Endura Premier）和全 0。读第 1 版时 `[exposure] ev` 搬到 `[film] exposure`，其余取默认值。
 - 编号找不到对应的胶片包（数据被删、版本更旧）：用默认的一对渲染，界面提示缺哪款数据；编辑状态里的编号不改，保存时原样写回（同 D-18 不动用户数据的态度）。
 - `kind` 不对（把相纸填进 `stock`）按找不到处理。
+
+### 5.1 编辑状态（格式第 3 版，M4，2026-11-24 定，D-34、D-35）
+
+M4 阶段 3 升版，默认值换为 `kodak-portra-endura`（D-34），并在 `[film]` 中新增克制型 3 项强度倍率（默认 `1.0`，`0.0` 为关闭，引擎有效范围 `[0.0, 5.0]`，界面滑块 `[0.0, 2.0]` 步长 `0.05`）：
+
+```toml
+format = 3
+
+[film]
+stock = "kodak-portra-400"
+exposure = 0.0
+halation = 1.0
+dir = 1.0
+grain = 1.0
+
+[print]
+paper = "kodak-portra-endura"
+exposure = 0.0
+cyan = 0.0
+magenta = 0.0
+yellow = 0.0
+```
+
+读第 1、2 版文件时，缺省的 `halation`、`dir`、`grain` 取 `1.0`，保留原有 `stock`、`paper` 和曝光/滤色值。
 
 ## 6. 放在哪
 

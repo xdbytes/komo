@@ -13,6 +13,8 @@ override BGRA: bool = false;
 struct Params {
     // 规格 3.0 的矩阵 M_d，按行存，每行第 4 个分量不用。由参考实现的 f64 值四舍五入成 f32。
     rows: array<vec4<f32>, 3>,
+    // 图块全局坐标偏移（xy），整幅渲染时为 (0, 0)，保证分块抖动噪声与整幅逐位一致。
+    tile_origin: vec4<u32>,
 }
 
 @group(0) @binding(0) var input_image: texture_2d<f32>;
@@ -105,7 +107,8 @@ fn encode(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let rgb = to_display_primaries(textureLoad(input_image, gid.xy, 0).rgb);
     let encoded = srgb_encode(clip(rgb));
-    let code = quantize(pre_quantize(encoded, dither_noise(gid.x, gid.y)));
+    let gxy = gid.xy + params.tile_origin.xy;
+    let code = quantize(pre_quantize(encoded, dither_noise(gxy.x, gxy.y)));
     // q / 255 写进 unorm8 时换算回整数 q（round(q / 255 · 255) = q）。
     let normalized = code / CODE_MAX;
     var out = vec4<f32>(normalized, 1.0);

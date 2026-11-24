@@ -60,7 +60,7 @@ mod tests {
 
     use super::StockChoice;
 
-    /// 仓库的胶片包：负片两款、相纸一款，按商品名排，值是编号。
+    /// 仓库的胶片包：负片两款、相纸两款，按商品名排，值是编号。
     #[test]
     fn lists_repository_stocks_by_kind() {
         let library = crate::films::load().unwrap();
@@ -76,7 +76,7 @@ mod tests {
             None
         );
         let papers = StockChoice::list(&library, StockKind::Paper);
-        assert_eq!(papers.len(), 1);
-        assert_eq!(papers[0].id, "kodak-endura-premier");
+        let paper_ids: Vec<_> = papers.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(paper_ids, ["kodak-endura-premier", "kodak-portra-endura"]);
     }
 }

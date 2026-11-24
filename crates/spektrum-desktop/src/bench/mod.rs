@@ -40,6 +40,24 @@ use record::Recorder;
 use spektrum_core::input_transform::SourceColorSpace;
 use spektrum_core::pipeline::Size;
 
+/// 基准测试拖哪个滑块。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BenchTarget {
+    /// 拖负片曝光（全链重跑：负片 + 印放 + 显示编码）。
+    Negative,
+    /// 拖印放曝光（命中负片缓存，只跑印放 + 显示编码，D-21）。
+    Print,
+}
+
+impl BenchTarget {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Negative => "negative",
+            Self::Print => "print",
+        }
+    }
+}
+
 /// 基准测试参数。
 #[derive(Clone, Debug)]
 pub struct BenchConfig {
@@ -53,6 +71,8 @@ pub struct BenchConfig {
     pub sweep_period: Duration,
     /// 内存采样间隔。
     pub memory_interval: Duration,
+    /// 拖动的目标滑块（负片曝光或印放曝光）。
+    pub target: BenchTarget,
     /// 结果目录。
     pub out_dir: PathBuf,
 }
@@ -69,6 +89,7 @@ impl BenchConfig {
             viewport: (2560, 1600),
             sweep_period: Duration::from_secs(4),
             memory_interval: Duration::from_secs(10),
+            target: BenchTarget::Negative,
             out_dir: PathBuf::from("bench-out").join(sysinfo::utc_timestamp()),
         };
         let mut args = args.iter();
@@ -81,6 +102,13 @@ impl BenchConfig {
                 "--sweep" => config.sweep_period = parse_seconds(value()?)?,
                 "--memory-interval" => config.memory_interval = parse_seconds(value()?)?,
                 "--viewport" => config.viewport = parse_viewport(value()?)?,
+                "--target" => {
+                    config.target = match value()?.as_str() {
+                        "negative" => BenchTarget::Negative,
+                        "print" => BenchTarget::Print,
+                        other => bail!("--target 只支持 negative 或 print，实际: {other}"),
+                    };
+                }
                 "--out" => config.out_dir = PathBuf::from(value()?),
                 other => bail!("不认识的参数: {other}"),
             }
@@ -113,7 +141,8 @@ pub fn start(
     cx: &mut App,
 ) {
     println!(
-        "基准测试：视口 {}×{}，预热 {:.0} s，连续拖动 {:.0} s，结果写到 {}",
+        "基准测试：目标 {}，视口 {}×{}，预热 {:.0} s，连续拖动 {:.0} s，结果写到 {}",
+        config.target.as_str(),
         config.viewport.0,
         config.viewport.1,
         config.warmup.as_secs_f64(),
@@ -223,6 +252,22 @@ struct Bench {
 }
 
 impl Bench {
+    fn target_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
+        let editor = self.view.read(cx);
+        match self.config.target {
+            BenchTarget::Negative => editor.exposure_slider_bounds(cx),
+            BenchTarget::Print => editor.print_exposure_slider_bounds(cx),
+        }
+    }
+
+    fn target_slider(&self, cx: &App) -> Entity<gpui_kit::component::slider::SliderState> {
+        let editor = self.view.read(cx);
+        match self.config.target {
+            BenchTarget::Negative => editor.exposure_slider(cx),
+            BenchTarget::Print => editor.print_exposure_slider(cx),
+        }
+    }
+
     /// 每帧开始时调用一次；返回 false 表示测试结束。
     fn tick(&mut self, window: &mut Window, cx: &mut App) -> bool {
         let now = Instant::now();
@@ -276,7 +321,7 @@ impl Bench {
             let pane = view.preview().read(cx);
             (pane.display_size(), pane.has_displayed_frame())
         };
-        let slider = self.view.read(cx).exposure_slider_bounds(cx);
+        let slider = self.target_slider_bounds(cx);
         let waited = now.duration_since(self.started);
 
         let ready = display == Some(viewport) && displayed && slider.is_some();
@@ -305,7 +350,7 @@ impl Bench {
 
     /// 把鼠标移到这一帧该在的位置；滑块值连续几帧不动就重新按下（拖拽被打断时自愈）。
     fn drag_step(&mut self, elapsed: Duration, window: &mut Window, cx: &mut App) {
-        let Some(bar) = self.view.read(cx).exposure_slider_bounds(cx) else {
+        let Some(bar) = self.target_slider_bounds(cx) else {
             return;
         };
         let fraction = sweep_fraction(elapsed, self.config.sweep_period);
@@ -329,7 +374,7 @@ impl Bench {
             self.press(position, window, cx);
         }
 
-        let value = slider_scalar(self.view.read(cx).exposure_slider(cx).read(cx).value());
+        let value = slider_scalar(self.target_slider(cx).read(cx).value());
         if self.drag.last_value == Some(value) {
             self.drag.frames_without_change += 1;
         } else {
@@ -349,8 +394,8 @@ impl Bench {
         self.drag.position = position;
         log::debug!(
             "按下 {position:?}，滑块区域 {:?}，滑块值 {:?}",
-            self.view.read(cx).exposure_slider_bounds(cx),
-            self.view.read(cx).exposure_slider(cx).read(cx).value()
+            self.target_slider_bounds(cx),
+            self.target_slider(cx).read(cx).value()
         );
         let result = window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
@@ -366,7 +411,7 @@ impl Bench {
             "按下后：propagate={} default_prevented={}，滑块值 {:?}",
             result.propagate,
             result.default_prevented,
-            self.view.read(cx).exposure_slider(cx).read(cx).value()
+            self.target_slider(cx).read(cx).value()
         );
     }
 

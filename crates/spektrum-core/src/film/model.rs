@@ -10,7 +10,7 @@ use super::jh::{self, Colorimetry};
 use super::linear::{max_abs, solve3};
 use super::reference;
 use super::spectral::{self, COUNT, Spectrum};
-use super::stock::{FilmStock, StockKind};
+use super::stock::{FilmStock, GranularityData, SpatialParams, StockKind};
 use crate::densitometry::integral_density;
 use crate::input_transform::reference::{
     D65, Mat3, REC2020_PRIMARIES, mat_inv, mat_vec, rgb_to_xyz,
@@ -18,6 +18,8 @@ use crate::input_transform::reference::{
 
 /// 染料量曲线的点数（第 1.4 节）。
 pub const DYE_CURVE_POINTS: usize = 4096;
+/// 颗粒度曲线的点数（第 19.4 节）。
+pub const GRANULARITY_POINTS: usize = 256;
 /// 印放表每边的节点数（第 13.1 节）。
 pub const PRINT_TABLE_SIZE: usize = 33;
 /// 扫描表每边的节点数（第 15 节）。
@@ -55,7 +57,26 @@ impl Lut3 {
     }
 }
 
-/// 一对胶片和相纸的模型：全部查找表和常数（第 1.4 节）。
+/// 无 DIR 原染料量曲线 `C_raw^(1)`（规格第 19.3 节）：标称 `s_dir = 1.0` 下离线反推得到，
+/// 使大面积均匀灰阶满足 `C_raw,j^(1)(x - Σ_i A_ji C_gray,i(x)) = C_gray,j(x)`。
+/// 各层独立范围 `range[j] = [g_j(x0), g_j(x1)]`，共 [`DYE_CURVE_POINTS`] 点。
+#[derive(Clone, Debug, PartialEq)]
+pub struct DirRawCurve {
+    pub range: [[f64; 2]; 3],
+    pub values: Vec<[f64; 3]>,
+}
+
+/// 颗粒度查找表（规格第 19.4 节）：按净染料密度 `[0, max_density[k]]` 等间隔采样
+/// [`GRANULARITY_POINTS`] 点，存测量孔径 `aperture_um` 下的 RMS 颗粒度 `sigma_aperture`。
+#[derive(Clone, Debug, PartialEq)]
+pub struct GranularityCurve {
+    pub aperture_um: f64,
+    pub cloud_diameter_um: f64,
+    pub max_density: [f64; 3],
+    pub values: Vec<[f64; 3]>,
+}
+
+/// 一对胶片和相纸的模型：全部查找表和常数（第 1.4、19 节）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct FilmModel {
     pub negative: String,
@@ -64,8 +85,14 @@ pub struct FilmModel {
     pub log_h_ref: f64,
     /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）。
     pub exposure: Vec<[f64; 3]>,
-    /// 负片的染料量曲线 C_j（第 11.2 节）。
+    /// 负片的染料量曲线 C_gray（第 11.2 节）。
     pub negative_curve: DyeCurve,
+    /// 负片空间效果参数（散射、光晕、DIR 扩散与抑制矩阵，第 19.2–19.3 节）。
+    pub spatial: SpatialParams,
+    /// 离线反推的无 DIR 原染料量曲线 C_raw^(1)（第 19.3 节）。
+    pub negative_curve_raw: DirRawCurve,
+    /// 物理颗粒度查找表（第 19.4 节）。
+    pub granularity: GranularityCurve,
     /// 印放表 c → lgH′⁰（第 13.1 节），33³。
     pub print: Lut3,
     /// 相纸的染料量曲线 P_j（第 14 节）。
@@ -96,8 +123,15 @@ impl FilmModel {
             });
         }
         let exposure_settings = negative.exposure.expect("负片的胶片包校验过 [exposure]");
+        let spatial = negative.spatial.expect("负片的胶片包校验过 [spatial]");
+        let gran_data = negative
+            .granularity
+            .as_ref()
+            .expect("负片的胶片包校验过 [granularity]");
         let exposure = exposure_table(negative);
         let negative_curve = dye_curve(negative)?;
+        let negative_curve_raw = dir_raw_curve(&negative.id, &negative_curve, spatial.dir_matrix)?;
+        let granularity = granularity_lut(gran_data);
         let paper_curve = dye_curve(paper)?;
         let print = print_table(negative, paper, value_range(&negative_curve));
         let scan = scan_table(paper, value_range(&paper_curve));
@@ -109,6 +143,9 @@ impl FilmModel {
             log_h_ref: exposure_settings.log_h_ref,
             exposure,
             negative_curve,
+            spatial,
+            negative_curve_raw,
+            granularity,
             print,
             paper_curve,
             scan,
@@ -457,6 +494,72 @@ pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], Mo
     }
 }
 
+/// 规格 19.3：由中灰染料量曲线 `C_gray` 与 3×3 抑制矩阵 `dir_matrix` 离线反推标称 `s_dir = 1`
+/// 下的无 DIR 原曲线 `C_raw^(1)`，使 `C_raw,j^(1)(x - Σ_i A_ji C_gray,i(x)) = C_gray,j(x)`。
+pub fn dir_raw_curve(
+    stock_id: &str,
+    negative_curve: &DyeCurve,
+    dir_matrix: [[f64; 3]; 3],
+) -> Result<DirRawCurve, ModelError> {
+    let n = negative_curve.values.len();
+    let mut g = [vec![0.0; n], vec![0.0; n], vec![0.0; n]];
+    for idx in 0..n {
+        let x = curve_x(negative_curve.range, idx);
+        let c = negative_curve.values[idx];
+        for j in 0..3 {
+            let inhib = dir_matrix[j][0] * c[0] + dir_matrix[j][1] * c[1] + dir_matrix[j][2] * c[2];
+            g[j][idx] = x - inhib;
+            if idx > 0 && g[j][idx] <= g[j][idx - 1] {
+                return Err(ModelError::DirNonMonotonic {
+                    id: stock_id.to_string(),
+                    channel: j,
+                });
+            }
+        }
+    }
+    let range: [[f64; 2]; 3] = std::array::from_fn(|j| [g[j][0], g[j][n - 1]]);
+    let mut values = vec![[0.0; 3]; DYE_CURVE_POINTS];
+    for j in 0..3 {
+        let [g0, g1] = range[j];
+        let mut cursor = 0usize;
+        for (i, slot) in values.iter_mut().enumerate() {
+            let target = g0 + (g1 - g0) * i as f64 / (DYE_CURVE_POINTS - 1) as f64;
+            while cursor + 2 < n && g[j][cursor + 1] < target {
+                cursor += 1;
+            }
+            let a = g[j][cursor];
+            let b = g[j][cursor + 1];
+            let t = ((target - a) / (b - a)).clamp(0.0, 1.0);
+            let c0 = negative_curve.values[cursor][j];
+            let c1 = negative_curve.values[cursor + 1][j];
+            slot[j] = c0 + t * (c1 - c0);
+        }
+    }
+    Ok(DirRawCurve { range, values })
+}
+
+/// 规格 19.4：把胶片包里的颗粒度折线重采样为 256 点等间隔表（下限 0，上限为折线最大净密度）。
+pub fn granularity_lut(data: &GranularityData) -> GranularityCurve {
+    let max_density: [f64; 3] = std::array::from_fn(|k| {
+        let last = data.curves[k][data.curves[k].len() - 1][0];
+        if last > 0.0 { last } else { 1.0 }
+    });
+    let mut values = vec![[0.0; 3]; GRANULARITY_POINTS];
+    for (i, slot) in values.iter_mut().enumerate() {
+        let frac = i as f64 / (GRANULARITY_POINTS - 1) as f64;
+        for k in 0..3 {
+            let d = frac * max_density[k];
+            slot[k] = curve_at(&data.curves[k], d).max(0.0);
+        }
+    }
+    GranularityCurve {
+        aperture_um: data.aperture_um,
+        cloud_diameter_um: data.cloud_diameter_um,
+        max_density,
+        values,
+    }
+}
+
 /// 建表出的错。用校验过的胶片包不该出现；出现时说明数据或模型有问题。
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModelError {
@@ -466,6 +569,8 @@ pub enum ModelError {
     Range { id: String },
     /// 特性曲线在 lg H = `log_h` 处反解不出染料量。
     Inversion { id: String, log_h: f64 },
+    /// DIR 抑制矩阵过强，导致中灰映射 `g_j(x) = x - Σ A_ji C_gray,i(x)` 非严格单调。
+    DirNonMonotonic { id: String, channel: usize },
     /// 自动平衡没有收敛。
     Balance { residual: f64 },
 }
@@ -486,6 +591,9 @@ impl fmt::Display for ModelError {
             Self::Range { id } => write!(f, "{id} 的三条特性曲线没有共同的范围"),
             Self::Inversion { id, log_h } => {
                 write!(f, "{id} 的特性曲线在 lg H = {log_h} 处反解不出染料量")
+            }
+            Self::DirNonMonotonic { id, channel } => {
+                write!(f, "{id} 的 DIR 抑制矩阵在第 {channel} 层不单调")
             }
             Self::Balance { residual } => write!(f, "自动平衡没有收敛（残差 {residual:e}）"),
         }

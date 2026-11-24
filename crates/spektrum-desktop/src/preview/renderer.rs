@@ -26,7 +26,8 @@ use spektrum_core::edit::EditState;
 use spektrum_core::film::FilmLibrary;
 use spektrum_core::pipeline::{Gpu, Size};
 use spektrum_core::schedule::{
-    DisplayGate, Phase, Progress, RenderRequest, Rendered, RequestClock, Scheduler, Seq,
+    DisplayGate, Phase, Progress, RenderRegion, RenderRequest, Rendered, RequestClock, Scheduler,
+    Seq,
 };
 
 use super::gpu::GpuContext;
@@ -34,13 +35,15 @@ use super::readback::{MapResult, StagingRing};
 use crate::photo::{self, Photo};
 
 /// 界面发给渲染线程的一次渲染。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PreviewRequest {
     pub phase: Phase,
     /// 这次渲染用的编辑状态（拖动中是还没记进撤销历史的临时值）。
     pub state: EditState,
     /// 照片在屏幕上占的物理像素（适应视口以后），不是整个视口。
     pub display: Size,
+    /// 100% 缩放模式下仅渲染的源图 1:1 视口子区域；`None` 表示整幅适应视口（UX-06）。
+    pub region: Option<RenderRegion>,
     /// 这是第几张打开的照片（[`PreviewRenderer::open`] 给的代号）。
     pub photo: u64,
 }
@@ -81,6 +84,7 @@ struct Pending {
 
 struct Queued {
     engine: RenderRequest,
+    region: Option<RenderRegion>,
     photo: u64,
     requested: Instant,
 }
@@ -170,6 +174,7 @@ impl PreviewRenderer {
                 state: request.state,
                 display: request.display,
             },
+            region: request.region,
             photo: request.photo,
             requested: Instant::now(),
         }
@@ -278,12 +283,25 @@ impl PreviewChain {
             // 发请求时的照片还没到渲染线程，或者已经换掉了。
             return None;
         }
-        let mut job = self.scheduler.start(queued.engine)?;
-        let rendered: Rendered = loop {
-            match self.scheduler.step(handles(gpu), &mut job, clock) {
-                Progress::Submitted => {}
-                Progress::Done(rendered) => break rendered,
-                Progress::Abandoned => return None,
+        let rendered: Rendered = if let Some(region) = queued.region {
+            let source = self.scheduler.photo_size()?;
+            self.scheduler.render_region(
+                handles(gpu),
+                queued.engine.seq,
+                queued.engine.phase,
+                &queued.engine.state,
+                source,
+                region,
+                clock,
+            )?
+        } else {
+            let mut job = self.scheduler.start(queued.engine)?;
+            loop {
+                match self.scheduler.step(handles(gpu), &mut job, clock) {
+                    Progress::Submitted => {}
+                    Progress::Done(rendered) => break rendered,
+                    Progress::Abandoned => return None,
+                }
             }
         };
         let submitted = Instant::now();

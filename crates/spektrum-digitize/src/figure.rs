@@ -172,7 +172,11 @@ pub fn extract(
     }
 
     let mut pieces = collect_pieces(content, &plot_box);
-    join_pieces(&mut pieces);
+    if recipe.join_by_draw_order {
+        join_pieces_by_draw_order(&mut pieces);
+    } else {
+        join_pieces(&mut pieces);
+    }
     // 太短的、外接框小于 3 点的（画成小圆圈的度数符号之类）不算曲线。
     pieces.retain(|p| {
         p.length() > 5.0
@@ -715,6 +719,40 @@ fn join_pieces(pieces: &mut Vec<Piece>) {
             return;
         }
     }
+}
+
+/// 按 PDF 绘图指令顺序把连续的短线段拼成完整曲线（供 `join_by_draw_order = true` 用，如 E-4021）。
+/// 每段先按横坐标从小到大整理；当下一段起点的 x 比当前曲线末点往回跳超过 1 点，或样式不同时，
+/// 认为开始了下一条曲线。
+fn join_pieces_by_draw_order(pieces: &mut Vec<Piece>) {
+    let input = std::mem::take(pieces);
+    let mut joined: Vec<Piece> = Vec::new();
+    for mut seg in input {
+        if seg.points.first().map(|p| p.x) > seg.points.last().map(|p| p.x) {
+            seg.points.reverse();
+        }
+        let Some(first) = seg.points.first().copied() else {
+            continue;
+        };
+        match joined.last_mut() {
+            Some(cur)
+                if cur.same_style(&seg)
+                    && cur
+                        .points
+                        .last()
+                        .is_some_and(|last| first.x >= last.x - 1.0) =>
+            {
+                let last = *cur.points.last().expect("非空");
+                if first.distance(last) < 0.05 {
+                    cur.points.extend(seg.points.into_iter().skip(1));
+                } else {
+                    cur.points.extend(seg.points);
+                }
+            }
+            _ => joined.push(seg),
+        }
+    }
+    *pieces = joined;
 }
 
 /// 标注的中心：一个词，或者同一行上连着的几个词。

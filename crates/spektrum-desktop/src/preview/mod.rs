@@ -18,7 +18,7 @@ use spektrum_core::display_encode::DisplaySpace;
 pub use gpu::GpuContext;
 #[cfg(feature = "bench")]
 pub use pane::PaintedFrame;
-pub use pane::PreviewPane;
+pub use pane::{PreviewPane, ZoomMode};
 pub use renderer::{FrameReceiver, PreviewRenderer};
 
 /// 预览编码到哪个显示色彩空间（COL-01，显示编码规格第 2 节）。

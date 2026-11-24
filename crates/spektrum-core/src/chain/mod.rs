@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use crate::display_encode::{self, ChannelOrder, DisplayEncoder, DisplaySpace};
-use crate::film::{self, FilmLibrary, FilmModel, FilmParams, FilmStage};
+use crate::film::{self, FilmLibrary, FilmModel, FilmParams, NegativeStage, PrintStage};
 use crate::input_transform::{self, SourceColorSpace};
 use crate::pipeline::{Pipeline, Size};
 use crate::schedule::Scheduler;
@@ -19,8 +19,8 @@ mod dng;
 #[cfg(test)]
 mod tests;
 
-/// 胶片 → 显示编码。胶片、相纸从 `library` 里按编辑状态的编号取；显示编码输出到 `space`
-/// （macOS 预览用 Display P3），按 `order` 的字节顺序写（桌面预览用 BGRA）。
+/// 负片 → 印放 → 显示编码（D-21、D-35）。胶片、相纸从 `library` 里按编辑状态的编号取；
+/// 负片环节按 `[film]` 缓存输出，拖动印放参数时不重算负片。
 pub fn pipeline(
     device: &wgpu::Device,
     library: Arc<FilmLibrary>,
@@ -28,10 +28,11 @@ pub fn pipeline(
     order: ChannelOrder,
 ) -> Pipeline {
     Pipeline::new(vec![
-        Box::new(FilmStage::new(device, library)),
+        Box::new(NegativeStage::new(device, library.clone())),
+        Box::new(PrintStage::new(device, library)),
         Box::new(DisplayEncoder::new(device, space, order)),
     ])
-    .expect("胶片环节输出 rgba32float，显示编码接受它")
+    .expect("负片输出 rgba32float，印放输出 rgba32float，显示编码都接受")
 }
 
 /// 跑胶片流水线的渲染调度：照片交给它（`set_photo`），它跑输入转换，再跑 [`pipeline`]。
@@ -74,5 +75,5 @@ pub fn reference_linear(
             .into_iter()
             .map(|trace| trace.output)
             .collect();
-    film::reference::apply_image(model, params, &linear)
+    film::reference::apply_image(model, params, size, &linear)
 }

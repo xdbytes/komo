@@ -9,7 +9,7 @@
 use serde::Deserialize;
 
 use super::tests::{
-    CHAIN_TOLERANCE, MAX_QA02_CODES, first_pair, qa02, reference_for, render, scheduler_for,
+    CHAIN_TOLERANCE, MAX_QA02_CODES, default_pair, qa02, reference_for, render, scheduler_for,
 };
 use crate::film::FilmParams;
 use crate::film::tests::gpu::state;
@@ -196,8 +196,8 @@ fn reference(sample: &Sample) -> Rgb8Image {
 
 #[test]
 fn golden_cpu_reference() {
-    // 先建好第一对的模型，三张共用。
-    let _ = first_pair();
+    // 先建好默认一对的模型，三张共用。
+    let _ = default_pair();
     for name in SAMPLES {
         let sample = load(name);
         golden::assert_matches(

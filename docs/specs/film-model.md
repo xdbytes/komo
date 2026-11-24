@@ -686,11 +686,12 @@ lgH′_k = lgH′⁰_k(c) + b_k + lg 2 · E_p − F_k / 100
 | `library.rs` | `FilmLibrary`：外壳交来的全部胶片包；编号找不到时用默认的一对，记下缺哪个 | `film-data.md` 第 5 节 |
 | `jh.rs`、`jh_coefficients.bin` | 光谱重建的系数表（f64 小端，3 × 65² × 3 个数，按 `jh::node_index` 的顺序）；拟合（只在测试里编译） | 4.1 |
 | `model.rs` | 建表：曝光表、染料量曲线（反解）、印放表、扫描表、自动平衡（`FilmModel::build`） | 4.4、11.2、13.1、13.3、14、15 |
-| `reference.rs` | 逐像素 L1–L5 的 f64 参考；四面体插值 | 4.1、11.2、13、15、1.4 |
-| `film.wgsl`、`gpu.rs` | GPU 版本（一个计算着色器）和 `FilmStage`（流水线的环节） | 同上 |
-| `probe.wgsl`、`tests/` | 逐级对比、L1、建表、离散误差、胶片包的测试 | 6、4.1 |
+| `reference.rs` | 逐像素 L1–L5 与整幅 M4 空间/DIR/颗粒的 f64 参考；四面体插值 | 4.1、11.2、13、15、19 |
+| `spatial.rs` | M4 物理尺度、Frieser 指数核、Nelson 高斯核、降采样大半径光晕、3×3 染料云相关与 Selwyn 缩放、`lowbias32` 整数颗粒 PRNG | 19.1–19.4 |
+| `negative.wgsl`、`spatial.wgsl`、`print.wgsl`、`gpu.rs` | GPU 版本与拆分后的 `NegativeStage`（L1–L2 + 空间/DIR/颗粒，含 `halo` 与 `prepare_global` 光晕预计算）和 `PrintStage`（L3–L5） | 1.4、19 |
+| `probe_negative.wgsl`、`probe_print.wgsl`、`tests/` | 逐级对比、L1–L5、光晕/DIR/颗粒逐级探针、UX-06 颗粒缩放一致性、建表、离散误差、胶片包 v2 的测试 | 6、4.1、19 |
 
-流水线：`spektrum_core::chain`（输入转换 → 胶片 → 显示编码），换掉了占位流水线；整条链的测试和金样图（`film_256x128.png`、`film_151x75.png`，输入是输入转换金样图用的合成 16 位图，第一对）在 `chain/tests.rs`；真相机的三张（`film_dng_*.png`，Canon 5D Mark III、Galaxy S23、iPhone 12 Pro，数据在 `testdata/dng/`，按 DNG 第 6 章构造色彩说明，第一对、默认参数，渲染尺寸是数据的一半）在 `chain/dng.rs`，QA-02 实测 ≤ 0.0009 个码值。
+流水线：`spektrum_core::chain`（输入转换 → `NegativeStage` → `PrintStage` → 显示编码），换掉了占位流水线；整条链的测试和金样图（`film_256x128.png`、`film_151x75.png`，输入是输入转换金样图用的合成 16 位图，默认一对 Portra 400 → Portra Endura）在 `chain/tests.rs`；真相机的三张（`film_dng_*.png`，Canon 5D Mark III、Galaxy S23、iPhone 12 Pro，数据在 `testdata/dng/`，按 DNG 第 6 章构造色彩说明，默认一对、默认参数，渲染尺寸是数据的一半）在 `chain/dng.rs`，QA-02 实测 ≤ 0.0024 个码值；另有 `tiled_and_region_match_full_frame_without_seams` 检验分块拼接与 100% 局部视口零接缝。
 
 实现时定下的细节（规格没写到的）：
 
@@ -700,11 +701,15 @@ lgH′_k = lgH′⁰_k(c) + b_k + lg 2 · E_p − F_k / 100
 - **L1 的最大分量相等时取靠前的分表**（R、G、B 的顺序）；接缝上两个分表的节点逐位相同，取哪个都一样（第 4.1 节）。系数表拟合时每个分表从中灰节点开始、按到它的距离由近到远逐个解，初值取已经解过的最近的相邻节点；接缝以 (i, 64, b) 为准抄到 ((i + 1) mod 3, b, 64)，中灰节点用解析解 c = (0, 0, S⁻¹(α₀))。
 - **L5 的矩阵**：XYZ → 工作空间的矩阵逐行除以片基白的 RGB，合成一个矩阵上传（参考实现先乘矩阵再除，差在 f32 的舍入以内）。
 - **建表的用时**（release，本机 M1 Pro，印放表、扫描表按 k 分给几个线程）：一对约 0.09 s。拖参数时不建表；换胶片或相纸时在渲染线程上建好再渲染。
-- **找不到的胶片包**：渲染时用默认的一对（Portra 400、Endura Premier，不在时用编号最小的负片、相纸），界面提示，编辑状态里的编号不改（`film-data.md` 第 5 节）。建表出错时（数据有问题）也退回默认的一对。
+- **找不到的胶片包**：渲染时用默认的一对（Portra 400、Portra Endura，D-34；不在时用编号最小的负片、相纸），界面提示，编辑状态里的编号不改（`film-data.md` 第 5 节）。建表出错时（数据有问题）也退回默认的一对。
 
-## 18. 第三层校验（2026-11-23）
+## 18. 第三层校验（2026-11-23；M4 DIR 更新于 2026-11-24）
 
-需求第 8 节的第三层：整条链路的灰阶和颜色。检查在开发工具里（`spektrum-digitize chain-check data/films data/validation`，代码在 `crates/spektrum-digitize/src/chain/`），用胶片包建引擎的模型、走参考实现；结果在 `data/validation/chain.toml`，`cargo test` 核对它是最新的。只查 1.0 的组合，M3 只有第一对（Portra 400 印到 Endura Premier）；VISION3 250D 要印到 2383（M5），不查。阈值和依据写在代码的 `LIMITS` 旁边。
+需求第 8 节的第三层：整条链路的灰阶和颜色。检查在开发工具里（`spektrum-digitize chain-check data/films data/validation`，代码在 `crates/spektrum-digitize/src/chain/`），用胶片包建引擎的模型、走参考实现（M4 起走 `develop_uniform_patch` 含标称 `dir = 1.0` 的均匀色块 DIR 响应）；结果在 `data/validation/chain.toml`，`cargo test` 核对它是最新的。M4 检查两对：默认一对 **Portra 400 → Portra Endura**（D-34）和 M3 第一对 **Portra 400 → Endura Premier**（D-19），共 14 项全过；VISION3 250D 要印到 2383（M5），不查。阈值和依据写在代码的 `LIMITS` 旁边。
+
+M4 引入统一 DIR 模型后的第三层校验变化（2026-11-24，14/14 全部通过）：
+- **大面积灰阶严格零回归**：两对组合的自动平衡 ΔE00 均为 `0.0000`，Portra 400 → Portra Endura 中间调最大 `2.2029` / 暗部最大 `2.6205` ΔE00，Portra 400 → Endura Premier 中间调 `1.7431` / 暗部 `4.6355` ΔE00，与引入 DIR 前逐位一致；
+- **CIE 224（99 块真色样）彩度与色相全面改善**：Portra 400 → Portra Endura 彩度中位比由 `0.7212` 提升至 `0.8411`，平均色相偏移由 `10.31°` 降至 `8.85°`，平均 ΔE00 由 `8.79` 降至 `7.76`；Portra 400 → Endura Premier 彩度中位比由 `0.8581` 提升至 `0.9829`。
 
 ### 18.1 灰阶
 
@@ -738,4 +743,81 @@ lgH′_k = lgH′⁰_k(c) + b_k + lg 2 · E_p − F_k / 100
 
 - **光谱重建**：同一块色样，一路按它在 D65 下的 RGB 走引擎（和照片一样），一路直接用真光谱算负片三层的曝光（第 4.4 节的定义），后面相同。差主要在红层，最大的是蓝、紫、绿：真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，红层的曝光少算（第 4.3 节）。阈值 0.17 是第一轮选 JH 时实验 2（第 4.2 节，合成数据）红层的平均，D-23 按这个量级接受；真色样只有它的一半。印片上的差被相纸的高反差放大，饱和的蓝紫最大到 17 ΔE00：这是“只有 RGB”的代价，任何由 RGB 重建光谱的方法都一样（缺的是 RGB 里没有的信息）；要减小只能知道相机的光谱感光度（第 4.3 节），1.0 不做。
 - **印出来的颜色**：不是对错（胶片和相纸本来就会改颜色），只抓量级上的错（通道接反、染料认错会让色相转几十到一百多度）。印片的彩度约为色样的 0.86–0.90（Portra 本来以低饱和著称；层间效应会提高饱和度，M4 的 DIR 补，第 11.1 节），色相平均偏 9–10°。
+
+## 19. M4 空间效果、DIR 耦合剂与物理颗粒（2026-11-24 定，D-35）
+
+M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒）** 与 **`PrintStage`（L3–L5，输出 `rgba16float` 或 `rgba32float`）**（D-21、D-35），渲染调度按 `(照片版本号, RenderGeometry::size, EditState::film)` 缓存负片输出。
+
+### 19.1 物理尺度（P0-1，固定 135 画幅）
+
+- 固定按标准 135 画幅长边 $L_{\text{film}} = 36.0\text{ mm}$（ISO 1007，24×36 mm）换算像素密度与单像素物理边长：
+  - `px_per_mm = max(render_width, render_height) / 36.0`
+  - `pixel_um = 36000.0 / max(render_width, render_height)`（单位 μm/px）
+- 空间卷积的边界延拓统一采用 `clamp-to-edge`（坐标夹在 `[0, width - 1] × [0, height - 1]`），f64 参考与 WGSL 严格一致。
+
+### 19.2 乳剂光学散射与大半径片基反射光晕（P0-3，作用在 L1 线性曝光 $E_k$）
+
+- **依据**：H. Frieser (1955/1960) 指数线扩散函数；T. H. James (Ed.), *The Theory of the Photographic Process*, 4th ed. (1977), Ch. 20。对仓库已数字化的 Portra 400 与 VISION3 250D MTF 实测拟合，Frieser 指数光学核 + Nelson 化学扩散的 RMSE 为 1.0%–2.9%（较纯高斯光学核准 2–3 倍），且各层散射半径严格满足蓝 < 绿 < 红。
+- **乳剂浊度散射（短半径）**：
+  - 对 L1 算出的三层线性曝光 $E_k \ge 0$（$\lg H$ 之前），各层独立按离散归一化 1D 指数核做可分离 2D 卷积：
+    - $r_{\text{px},k} = r_{\text{opt},k} / \text{pixel\_um}$，当 $r_{\text{px},k} < 0.05$ 时退化为单位冲激（不模糊）；
+    - 离散半宽 $R_k = \min(\lceil 3.5\,r_{\text{px},k} \rceil,\; R_{\max})$，权重 $w_k(d) = \exp(-|d| / r_{\text{px},k}) / \sum_{u=-R_k}^{R_k} \exp(-|u| / r_{\text{px},k})$。
+    - 卷积结果记为 $E_{\text{scat},k}$。
+- **片基反射光晕（大半径，与分块渲染统一定义）**：
+  - 为了同时兼容 4500 万像素按图块渲染（D-15）与 120 Hz 交互预算，光晕在**固定降采样尺度**上定义并写入 f64 参考：
+    - 将整幅线性曝光 $E$（经 L1 计算，或降采样后的工作空间输入走 L1）按面积平均缩放到长边 $\le 512\text{ px}$ 的尺寸 $(W_{\text{hal}}, H_{\text{hal}})$（若渲染尺寸本身 $\le 512\text{ px}$ 则不缩小）；
+    - 在该尺度下按 `px_per_mm_hal = max(W_hal, H_hal) / 36.0` 计算光晕半径 $r_{\text{hal,px}} = r_{\text{hal,um}} \cdot \text{px\_per\_mm\_hal} / 1000$，用可分离离散指数核（半宽 $\lceil 3.5\,r_{\text{hal,px}} \rceil$）卷积得光晕低频图 $E_{\text{hal}}$；
+    - 对目标像素整图坐标 $(g_x, g_y)$，按中心对齐坐标 $u = (g_x + 0.5) \cdot W_{\text{hal}} / W - 0.5$、$v = (g_y + 0.5) \cdot H_{\text{hal}} / H - 0.5$ 双线性采样 $E_{\text{hal}}(u, v)$（`clamp-to-edge`）；
+    - 能量守恒叠加（$s_{\text{hal}} \in [0, 5]$ 为界面光晕强度倍率，有效权重 $w_k = \min(s_{\text{hal}} \cdot h_k, 0.95)$）：
+      $$E'_k = (1 - w_k)\,E_{\text{scat},k} + w_k\,E_{\text{hal},k}$$
+  - 再按第 4.4 节取对数得 $\lg H_k = \lg(\max(E'_k, 10^{-10})) + \lg H_{\text{ref}} - \lg 0.18$。
+
+### 19.3 DIR 耦合剂效应（P0-2，作用在 L2 负片冲洗）
+
+- **依据**：C. N. Nelson (1971), *Photogr. Sci. Eng.* 15(1), 82–97（化学扩散函数 CSF 与边缘邻接效应）；R. W. G. Hunt, *The Reproduction of Colour*, 6th ed. (2004), Ch. 15 §15.5（层间抑制矩阵）。
+- **建表期离线反推无 DIR 原曲线 $C_{\text{raw}}$（保证大面积均匀灰阶严格不变）**：
+  - 胶片包给定 3×3 抑制矩阵 $A$（行优先，$A_{ji} \ge 0$）和化学扩散标准差 $\sigma_{\text{dir},i}$（单位 μm）。
+  - 已知中灰染料量曲线 $C_{\text{gray}}(x)$（第 11.2 节，范围 $[x_0, x_1]$）。对任意强度倍率 $s_{\text{dir}} \ge 0$，在大面积均匀灰阶 $\lg H = (x, x, x)$ 下，经化学扩散后的抑制曝光偏移为：
+    $$g_j(x; s_{\text{dir}}) = x - s_{\text{dir}}\sum_{i=1}^{3} A_{ji}\,C_{\text{gray},i}(x)$$
+  - 为避免拖动 `dir` 滑块时重建 4096 点曲线，实际采用等价的**相对中灰增量形式**或直接按 $s_{\text{dir}}$ 插值：
+    - 建表期在标称 $s_{\text{dir}} = 1.0$ 下反推一次基准无 DIR 曲线 $C_{\text{raw}}^{(1)}$（令 $C_{\text{raw},j}^{(1)}(g_j(x; 1)) = C_{\text{gray},j}(x)$，在 $[g_j(x_0), g_j(x_1)]$ 上等间隔重采样为 4096 点 LUT，单调性由彩色负片 $\gamma \le 0.7$ 保证）；
+    - 若界面调动 $s_{\text{dir}} \neq 1.0$，由于 $C_{\text{gray}}$ 与 $C_{\text{raw}}^{(1)}$ 已同时驻留 GPU，按等效映射 $c_{\text{dir}} = C_{\text{raw}}^{(1)}(\lg H - A\bar{c})$（标称 $s_{\text{dir}} = 1$ 的物理结果）与无 DIR 结果 $c_0 = C_{\text{gray}}(\lg H)$ 线性混合：
+      $$c = c_0 + s_{\text{dir}} \cdot \bigl(C_{\text{raw}}^{(1)}(\lg H - A\bar{c}) - c_0\bigr)$$
+      - 当 $s_{\text{dir}} = 0$ 时精确退化为 M3 无 DIR 结果；
+      - 当 $s_{\text{dir}} = 1$ 时精确等于物理反推结果 $C_{\text{raw}}^{(1)}(\lg H - A\bar{c})$；
+      - 对任意 $s_{\text{dir}}$ 和任意大面积均匀灰阶，$\bar{c} = c_0 = C_{\text{gray}}(x) \Rightarrow C_{\text{raw}}^{(1)}(\lg H - A c_0) \equiv c_0 \Rightarrow c \equiv c_0$，**大面积灰阶误差严格为 0**，且拖动 `dir` 滑块零重建表！
+- **空间化学扩散**：
+  - 先用中灰曲线算初始染料量 $c_0 = C_{\text{gray}}(\lg H)$；
+  - 对 $c_{0,i}$ 做可分离高斯卷积（标准差 $\sigma_{\text{px},i} = \sigma_{\text{dir},i} / \text{pixel\_um}$，半宽 $\lceil 3.0\,\sigma_{\text{px},i} \rceil$，`clamp-to-edge`）得 $\bar{c}_i$；
+  - 计算 $\lg H_{\text{eff},j} = \lg H_j - \sum_{i=1}^{3} A_{ji}\,\bar{c}_i$，查 $C_{\text{raw}}^{(1)}$ 得 $c_{\text{full}}$，再按 $s_{\text{dir}}$ 混合并夹到 $\ge 0$。
+
+### 19.4 物理颗粒（P0-4，作用在 L2 负片染料量 $c$ 上，DIR 之后）
+
+- **依据**：P. G. Nutting (1913)、H. Siedentopf (1917)、E. W. H. Selwyn (1935)（Dainty & Shaw, *Image Science*, 1974, Ch. 2–3）；Kodak Publication E-58；VISION3 250D（H-1-5207t）实测 48 μm 孔径 RMS 颗粒度曲线。
+- **纯整数哈希 PRNG（跨后端逐位一致）**：
+  - 复用 `display_encode` 的 `lowbias32` 哈希函数 $h(v)$（纯 `u32` 模 $2^{32}$ 运算）。
+  - 对整图全局像素坐标 $(g_x, g_y)$、通道 $k \in \{0, 1, 2\}$，生成 4 路独立均匀随机数 $u_m \in [0, 1)$（$2^{-24}$ 整数倍，f32 精确表示）：
+    - `base = h(g_x ^ h(g_y + 0x632be5ab) ^ (k * 0x9e3779b9))`
+    - `u_m = f32(h(base + m * 0x85ebca6b) >> 8) * 2^-24`（$m = 0, 1, 2, 3$）
+    - 单位方差、零均值类高斯随机变量：$z(g_x, g_y, k) = \sqrt{3}\,(u_0 + u_1 + u_2 + u_3 - 2)$（严格 $\mathbb{E}[z]=0$、$\text{Var}(z)=1$，零超越函数）。
+- **染料云空间相关与 Selwyn 面积缩放（UX-06）**：
+  - 设胶片包给定 48 μm 孔径（面积 $A_{48} = \pi \cdot 24^2 \approx 1809.557\text{ }\mu\text{m}^2$）下各层净密度-RMS 颗粒度曲线 $\sigma_{48,k}(c_k)$ 及染料云直径 $d_{\text{cloud}}$（单位 μm，典型 12 μm）。
+  - 染料云空间相关（3×3 各向同性核，在 `NegativeStage` 末 Pass 内直接按整图坐标现算邻域 3×3 的 $z$，**零额外纹理边界、天然分块零接缝**）：
+    - 相对核宽 $\tau = 0.35 \cdot d_{\text{cloud}} / \text{pixel\_um}$；
+    - 3×3 权重 $w(\Delta x, \Delta y) = \exp\bigl(-(\Delta x^2 + \Delta y^2) / (2\tau^2)\bigr)$（当 $\tau < 0.32$ 时邻像素权重 $< 0.8\%$，退化为单像素中心权重 1，在 2560×1600 预览下可省去 8/9 的哈希运算且不影响 100% 观感与 UX-06 统计），按 $L_2$ 范数归一化 $\hat{w} = w / \sqrt{\sum w^2}$，使相关后的噪声 $\tilde{z}_k = \sum_{\Delta x, \Delta y \in \{-1,0,1\}} \hat{w}(\Delta x, \Delta y)\,z(g_x + \Delta x, g_y + \Delta y, k)$ 保持**严格单位方差** $\text{Var}(\tilde{z}_k) = 1$！
+  - Selwyn 有效采样面积缩放：
+    $$A_{\text{eff}} = \text{pixel\_um}^2 + \frac{\pi}{4}\,d_{\text{cloud}}^2, \qquad \sigma_{\text{px},k}(c_k) = s_{\text{grain}} \cdot \sigma_{48,k}(c_k) \cdot \sqrt{\frac{A_{48}}{A_{\text{eff}}}}$$
+  - 输出负片染料量（夹到印放表下限 $\ge 0$）：
+    $$c'_k = \max\bigl(0,\; c_k + \sigma_{\text{px},k}(c_k)\,\tilde{z}_k\bigr)$$
+- **UX-06 缩放一致性验收判据与实测**：均匀灰块在全分辨率渲染后经 $m \times m$（$m \ge 2$）面积平均缩小，与直接在缩小 $m$ 倍分辨率下渲染的颗粒统计比对：均值差 $\le 0.002$ 染料量、标准差相对误差 $\le 10\%$。自动化测试（`ux06_grain_downscale_statistical_consistency`）实测：2×（6 → 12 μm）均值差 `0.00011`、标准差相对误差 **`2.78%`**；4×（6 → 24 μm）均值差 `0.00012`、标准差相对误差 **`5.03%`**，全部留有 2 倍以上余量。
+
+### 19.5 M4 性能实测与 120 Hz 预算落点（2560×1600 视口，M1 Pro Metal，2026-11-24）
+
+- **印放输出精度实测（2026-11-24，Apple M1 Pro Metal）**：阶段 1 实测 `PrintStage` 写 `rgba16float` 时 Metal 的 `textureStore` 截断误差达 `0.329` 个 10 位码值（工作空间 Rec.2020），传给 8 位 TPDF 显示编码后导致 `1.3%–2.4%` 像素 ±1 LSB 翻边（超过金样图 `0.1%` 容差，且 sRGB 下可达 ~2.35 码值）。最终保持 `PrintStage` 输出为 `rgba32float`，在全链路维持 `≤ 0.0024` 码值精度与金样图 `0.0051%` 一致率的同时，拖印放参数仍远低于预算。
+- **阶段 5 引擎实测（release，M1 Pro Metal，详见 `docs/measurements/2026-11-24-m4-checkpoint2-macos.md` 与 `2026-11-24-m4-fullres-macos.md`）**：
+  - **拖印放参数（命中负片缓存，全 2560×1600）**：`PrintStage` + `DisplayEncoder`，**`p50 = 1.99 ms`、`p95 = 2.93 ms`、`p99 = 3.13 ms`**（远优于 7 ms 引擎预算，稳跑 120 Hz）。
+  - **拖负片曝光（全 2560×1600 松手补全）**：N1 + N_hal + N2-H/V + N3-H/V + `PrintStage` + `DisplayEncoder`，实测 `p50 = 12.25 ms`、`p95 = 15.17 ms`，超出 7 ms 预算。
+  - **启用 D-35 120 Hz 保底退路（`NEGATIVE_INTERACTIVE_PIXEL_BUDGET = 1536 × 960` ≈ 1.47 MP）**：对 `Phase::Interactive` 且未命中负片缓存的请求自动启用该交互预算，实测 **`p50 = 4.18 ms`、`p95 = 5.42 ms`、`p99 = 7.55 ms`**（守住 7 ms 引擎预算与 120 Hz 跟手）；松手（`Phase::Settled`）立即以全 `2560×1600` 补全（~12 ms，人眼无感）；拖印放参数继续以全 `2560×1600` 渲染。同步更新 `UX-01` 与 `D-16`。
+  - **4500 万像素（`8192×5464`）全分辨率分块出图（PERF-03）**：实测 `tile=512` `623.3 ms`、`tile=1024` `464.7 ms`、**`tile=1536` `461.4 ms`（最优，24 块，为 2000 ms 预算的 23%）**、`tile=2048` `587.8 ms`。
+
 

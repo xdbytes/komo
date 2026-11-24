@@ -5,11 +5,11 @@ use super::{reference_image, reference_linear, scheduler};
 use crate::display_encode::{ChannelOrder, DisplaySpace};
 use crate::edit::EditState;
 use crate::film::tests::gpu::{code, handles, library, state};
-use crate::film::{FilmModel, FilmParams, FilmStage};
+use crate::film::{FilmModel, FilmParams, NegativeStage, PrintStage};
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
 use crate::input_transform::{InputTransform, SourceColorSpace};
 use crate::pipeline::Size;
-use crate::schedule::{Phase, Progress, RenderRequest, RequestClock, Scheduler};
+use crate::schedule::{Phase, Progress, RenderRegion, RenderRequest, RequestClock, Scheduler};
 use crate::testing::golden::{self, Rgb8Image, Tolerance};
 use crate::testing::gpu::{self as test_gpu, TestGpu};
 
@@ -19,8 +19,8 @@ pub(super) const CHAIN_TOLERANCE: Tolerance = Tolerance {
     max_mismatch_fraction: 1e-3,
 };
 
-/// QA-02（第 6.1 节）：胶片流水线的输出（显示编码之前）和 f64 参考的差，按工作空间原色的 10 位码值，
-/// 不超过 1。规格第 6.3 节的分配是 0.11，测试按分配查。
+/// QA-02（第 6.1 节）：胶片流水线的输出（显示编码之前，`rgba32float`）和 f64 参考的差，按工作空间原色的
+/// 10 位码值，不超过 1。规格第 6.3 节给输入转换 + 胶片分配 0.11。
 pub(super) const MAX_QA02_CODES: f64 = 0.11;
 
 macro_rules! gpu_or_skip {
@@ -91,8 +91,8 @@ pub(super) fn render(
     )
 }
 
-pub(super) fn first_pair() -> &'static FilmModel {
-    crate::film::tests::data::first_pair()
+pub(super) fn default_pair() -> &'static FilmModel {
+    crate::film::tests::data::default_pair()
 }
 
 fn reference(photo: &CodeImage, size: Size, params: &FilmParams) -> Rgb8Image {
@@ -113,7 +113,7 @@ pub(super) fn reference_for(
             &photo.codes,
             photo.size,
             size,
-            first_pair(),
+            default_pair(),
             params,
             DisplaySpace::Srgb,
         ),
@@ -135,6 +135,7 @@ fn matches_reference_chain() {
                 exposure: 1.3,
                 print_exposure: -0.5,
                 filters: [10.0, 0.0, -20.0],
+                ..FilmParams::default()
             },
         ),
         (
@@ -176,6 +177,7 @@ fn qa02_linear_output() {
         exposure: 0.4,
         print_exposure: 0.2,
         filters: [-5.0, 15.0, 0.0],
+        ..FilmParams::default()
     };
     let worst = qa02(
         gpu,
@@ -191,7 +193,7 @@ fn qa02_linear_output() {
     assert!(worst <= MAX_QA02_CODES);
 }
 
-/// 输入转换 → 胶片的输出（`rgba32float`）和 f64 参考的最大差，按第 6.1 节的量法（10 位码值）。
+/// 输入转换 → 负片 → 印放的输出（`rgba16float`）和 f64 参考的最大差，按第 6.1 节的量法（10 位码值）。
 pub(super) fn qa02(
     gpu: &TestGpu,
     photo: &CodeImage,
@@ -200,15 +202,20 @@ pub(super) fn qa02(
     params: &FilmParams,
 ) -> f64 {
     let input = InputTransform::new(&gpu.device, color_space);
-    let mut film = FilmStage::new(&gpu.device, library());
+    let lib = library();
+    let mut negative = NegativeStage::new(&gpu.device, lib.clone());
+    let mut print = PrintStage::new(&gpu.device, lib);
     let source = photo.upload(gpu);
     let linear = InputTransform::create_output(&gpu.device, size);
-    let output = FilmStage::create_output(&gpu.device, size);
+    let c_tex = NegativeStage::create_output(&gpu.device, size);
+    let output = PrintStage::create_output(&gpu.device, size);
     let mut encoder = gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     input.transform(&gpu.device, &mut encoder, &source, &linear);
-    film.apply(handles(gpu), &mut encoder, &state(params), &linear, &output);
+    let st = state(params);
+    negative.apply(handles(gpu), &mut encoder, &st, &linear, &c_tex);
+    print.apply(handles(gpu), &mut encoder, &st, &c_tex, &output);
     gpu.submit_and_wait(encoder);
     let actual = gpu.read_rgba32f(&output);
     let expected = reference_linear(
@@ -216,7 +223,7 @@ pub(super) fn qa02(
         &photo.codes,
         photo.size,
         size,
-        first_pair(),
+        default_pair(),
         params,
     );
     actual
@@ -226,9 +233,10 @@ pub(super) fn qa02(
         .fold(0.0f64, f64::max)
 }
 
-/// 拖动参数：第一帧要跑输入转换（两步），后面只跑胶片和显示编码（一步），结果跟着参数变。
+/// 拖动参数：第一帧跑输入转换（两步），拖负片曝光不命中负片缓存，拖印放参数（曝光/滤色/相纸）
+/// 全部命中负片缓存跳过负片环节（D-21）。
 #[test]
-fn dragging_reuses_input_transform() {
+fn dragging_reuses_input_transform_and_negative_cache() {
     let gpu = gpu_or_skip!();
     let photo = random_codes(Size::new(300, 200), 12);
     let mut scheduler = scheduler_with(gpu, &photo);
@@ -243,16 +251,39 @@ fn dragging_reuses_input_transform() {
         display,
     );
     assert_eq!(steps, 2);
+    assert_eq!(scheduler.pipeline_cache_hits(), 0);
+
+    // 拖负片曝光：输入转换命中（1步），负片缓存未命中（0 次命中）。
+    let neg_params = FilmParams {
+        exposure: 0.5,
+        ..FilmParams::default()
+    };
+    let (steps, actual) = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Interactive,
+        state(&neg_params),
+        display,
+    );
+    assert_eq!(steps, 1, "拖参数不重跑输入转换");
+    assert_eq!(
+        scheduler.pipeline_cache_hits(),
+        0,
+        "负片参数变了，不该命中负片缓存"
+    );
+    assert_ne!(actual, first);
+
+    // 接着只拖印放曝光、滤色：负片参数仍是 exposure = 0.5，每次都应命中负片缓存！
+    let mut expected_hits = 0;
     for params in [
         FilmParams {
             exposure: 0.5,
-            ..FilmParams::default()
-        },
-        FilmParams {
             print_exposure: 1.0,
             ..FilmParams::default()
         },
         FilmParams {
+            exposure: 0.5,
             filters: [0.0, 0.0, 40.0],
             ..FilmParams::default()
         },
@@ -265,14 +296,33 @@ fn dragging_reuses_input_transform() {
             state(&params),
             display,
         );
-        assert_eq!(steps, 1, "拖参数不重跑输入转换");
-        assert_ne!(actual, first, "参数变了，图也要变");
+        expected_hits += 1;
+        assert_eq!(steps, 1);
+        assert_eq!(
+            scheduler.pipeline_cache_hits(),
+            expected_hits,
+            "拖印放参数必须命中负片缓存"
+        );
         let comparison = golden::compare(&reference(&photo, display, &params), &actual);
         assert!(
             comparison.within(CHAIN_TOLERANCE),
             "{params:?}：{comparison:?}"
         );
     }
+
+    // 切换相纸（负片参数不变）：也命中负片缓存，且输出变化。
+    let mut premier_state = state(&neg_params);
+    premier_state.print.paper = "kodak-endura-premier".into();
+    let (_, premier_img) = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Interactive,
+        premier_state,
+        display,
+    );
+    assert_eq!(scheduler.pipeline_cache_hits(), expected_hits + 1);
+    assert_ne!(premier_img, actual);
 }
 
 /// 换胶片：编辑状态里换成 VISION3 250D，图跟着变；找不到的编号用默认的一对。
@@ -337,9 +387,432 @@ fn golden_cases() -> [(&'static str, Size, FilmParams); 2] {
                 exposure: -0.5,
                 print_exposure: 0.3,
                 filters: [0.0, 10.0, -15.0],
+                ..FilmParams::default()
             },
         ),
     ]
+}
+
+/// 阶段 4 分块接缝一致性集成测试（D-15）：
+/// 构造含强光源（触发大半径光晕）、锐利棋盘格（触发散射与 DIR）、饱和色块与中灰块（触发颗粒）的
+/// 非整除尺寸测试图（647×431），分别跑单次整幅渲染与按 200×200 分块渲染（含非整除边缘块）并拼接，
+/// 同时验证 `render_region`（100% 视口子区域）与整幅对应裁剪完全一致。
+#[test]
+fn tiled_and_region_match_full_frame_without_seams() {
+    let gpu = gpu_or_skip!();
+    let size = Size::new(647, 431);
+    let mut codes = vec![[30_000u16; 3]; size.pixels() as usize];
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let idx = (y * size.width + x) as usize;
+            if (170..230).contains(&x) && (170..230).contains(&y) {
+                // 强亮点恰好跨过 x=200、y=200 图块接缝，考验大半径光晕零接缝！
+                codes[idx] = [65_535, 64_000, 60_000];
+            } else if (350..460).contains(&x) && (150..260).contains(&y) {
+                // 高反差棋盘格恰好跨过 x=400、y=200 图块接缝，考验散射与 DIR halo 零接缝！
+                let bright = ((x / 10) + (y / 10)) % 2 == 0;
+                codes[idx] = if bright { [62_000; 3] } else { [4_000; 3] };
+            } else if (480..620).contains(&x) && (260..410).contains(&y) {
+                codes[idx] = [58_000, 14_000, 10_000];
+            }
+        }
+    }
+    let photo = CodeImage { size, codes };
+    let mut scheduler = scheduler_with(gpu, &photo);
+    let clock = RequestClock::new();
+    let params = FilmParams {
+        exposure: 0.4,
+        halation: 1.5,
+        dir: 1.2,
+        grain: 1.0,
+        print_exposure: -0.1,
+        filters: [5.0, -5.0, 10.0],
+    };
+    let st = state(&params);
+
+    // 1) 单次整幅渲染。
+    let (_, full_gpu) = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Settled,
+        st.clone(),
+        size,
+    );
+
+    // 2) 全管线分块渲染（tile_size = 200，4×3 块含右/底非整除边缘块）并拼回整幅。
+    let mut stitched = vec![[0u8; 3]; size.pixels() as usize];
+    let seq = clock.issue();
+    let ok = scheduler.render_tiled(handles(gpu), seq, &st, size, 200, &clock, |tile| {
+        let raw = gpu.read_rgba8(&tile.texture);
+        let tw = tile.texture.width() as usize;
+        for ty in 0..tile.core_size.height {
+            let src_y = (tile.core_offset[1] + ty) as usize;
+            let dst_y = (tile.origin[1] + ty) as usize;
+            for tx in 0..tile.core_size.width {
+                let src_x = (tile.core_offset[0] + tx) as usize;
+                let dst_x = (tile.origin[0] + tx) as usize;
+                let p = raw[src_y * tw + src_x];
+                stitched[dst_y * size.width as usize + dst_x] = [p[0], p[1], p[2]];
+            }
+        }
+    });
+    assert!(ok, "分块渲染不应中途取消");
+    let stitched_img = Rgb8Image {
+        width: size.width,
+        height: size.height,
+        pixels: stitched,
+    };
+
+    // 对比分块拼接与单次整幅 GPU 输出（零接缝验证）。
+    let vs_full = golden::compare(&full_gpu, &stitched_img);
+    eprintln!(
+        "分块拼接 vs 整幅 GPU（647×431，tile=200，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
+        gpu.info.name,
+        vs_full.max_abs_diff,
+        vs_full.mismatched,
+        vs_full.total,
+        vs_full.mismatch_fraction() * 100.0,
+    );
+    assert!(
+        vs_full.within(CHAIN_TOLERANCE),
+        "分块与整幅存在接缝或超容差：{vs_full:?}"
+    );
+
+    // 对比分块拼接与 f64 参考。
+    let ref_img = reference(&photo, size, &params);
+    let vs_ref = golden::compare(&ref_img, &stitched_img);
+    eprintln!(
+        "分块拼接 vs f64 参考（647×431，tile=200，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
+        gpu.info.name,
+        vs_ref.max_abs_diff,
+        vs_ref.mismatched,
+        vs_ref.total,
+        vs_ref.mismatch_fraction() * 100.0,
+    );
+    assert!(
+        vs_ref.within(CHAIN_TOLERANCE),
+        "分块与 f64 参考超容差：{vs_ref:?}"
+    );
+
+    // 3) 验证 `render_region`（100% 视口子区域，跨过亮点与棋盘格边界）与分块拼接精确一致。
+    let region = RenderRegion {
+        origin: [155, 160],
+        size: Size::new(280, 140),
+    };
+    let seq2 = clock.issue();
+    let rendered = scheduler
+        .render_region(
+            handles(gpu),
+            seq2,
+            Phase::Settled,
+            &st,
+            size,
+            region,
+            &clock,
+        )
+        .expect("局部渲染成功");
+    let reg_rgba = gpu.read_rgba8(&rendered.texture);
+    let reg_img = Rgb8Image {
+        width: region.size.width,
+        height: region.size.height,
+        pixels: reg_rgba.into_iter().map(|p| [p[0], p[1], p[2]]).collect(),
+    };
+    let mut expected_crop = Vec::with_capacity(region.size.pixels() as usize);
+    for dy in 0..region.size.height {
+        let y = (region.origin[1] + dy) as usize;
+        for dx in 0..region.size.width {
+            let x = (region.origin[0] + dx) as usize;
+            expected_crop.push(stitched_img.pixels[y * size.width as usize + x]);
+        }
+    }
+    let crop_img = Rgb8Image {
+        width: region.size.width,
+        height: region.size.height,
+        pixels: expected_crop,
+    };
+    let vs_crop = golden::compare(&crop_img, &reg_img);
+    eprintln!(
+        "100% 视口 render_region vs 分块拼接（{}）：最大差 {}，不一致 {} / {}",
+        gpu.info.name, vs_crop.max_abs_diff, vs_crop.mismatched, vs_crop.total,
+    );
+    assert_eq!(
+        vs_crop.mismatched, 0,
+        "100% 视口局部渲染与分块渲染应逐位相同"
+    );
+}
+
+/// 阶段 5 性能测量（`cargo test --release -p spektrum-core --lib perf03_and_checkpoint2_engine_bench -- --ignored --nocapture`）：
+/// 1. PERF-03：4500 万像素（8192×5464）全分辨率按图块渲染 + CPU 读回，对比 512/1024/1536/2048 图块耗时；
+/// 2. 检查点二引擎端帧时（2560×1600 视口）：拖印放参数（命中负片缓存）、拖负片曝光（全分辨率 vs 0.75× 2.3 MP）、
+///    100% 缩放视口平移（在 45 MP 原图上裁 2560×1600）。
+#[test]
+#[ignore = "性能测量（阶段 5，需 --release 与真实 GPU）"]
+fn perf03_and_checkpoint2_engine_bench() {
+    use std::time::Instant;
+
+    let gpu = gpu_or_skip!();
+    eprintln!("=== 阶段 5 性能测量（{}）===", gpu.info.name);
+
+    // 1) 构造 4500 万像素（8192×5464）合成 16 位测试图并上传。
+    let full = Size::new(8192, 5464);
+    let mut raw_u16 = vec![0u8; (full.pixels() * 8) as usize];
+    for y in 0..full.height {
+        let g_base = ((y * 50_000) / full.height) as u16;
+        for x in 0..full.width {
+            let r = ((x * 55_000) / full.width) as u16;
+            let b = (65_535u16).saturating_sub(r / 2);
+            let off = (y as usize * full.width as usize + x as usize) * 8;
+            raw_u16[off..off + 2].copy_from_slice(&r.to_le_bytes());
+            raw_u16[off + 2..off + 4].copy_from_slice(&g_base.to_le_bytes());
+            raw_u16[off + 4..off + 6].copy_from_slice(&b.to_le_bytes());
+            raw_u16[off + 6..off + 8].copy_from_slice(&65_535u16.to_le_bytes());
+        }
+    }
+    let photo_tex = gpu.upload_texture(
+        crate::input_transform::INPUT_FORMAT,
+        full.width,
+        full.height,
+        &raw_u16,
+    );
+    drop(raw_u16);
+
+    let mut scheduler = scheduler(
+        &gpu.device,
+        library(),
+        DisplaySpace::DisplayP3,
+        ChannelOrder::Bgra,
+    );
+    scheduler.set_photo(handles(gpu), photo_tex, &SourceColorSpace::srgb());
+    let clock = RequestClock::new();
+
+    // 预热模型建表。
+    let base_state = EditState::default();
+    let warm_req = RenderRequest {
+        seq: clock.issue(),
+        phase: Phase::Settled,
+        state: base_state.clone(),
+        display: Size::new(2560, 1600),
+    };
+    let warm = scheduler.render(handles(gpu), warm_req, &clock).unwrap();
+    let _ = gpu.device.poll(wgpu::PollType::Wait {
+        submission_index: Some(warm.submission),
+        timeout: None,
+    });
+
+    // --- PERF-03: 45 MP 全分辨率按图块渲染 + CPU 读回 ---
+    let mut out_rgba = vec![0u8; (full.pixels() * 4) as usize];
+    for tile_size in [512u32, 1024, 1536, 2048] {
+        // 复用双缓冲风格的 staging 缓冲测真实导出路径（仅拷贝有效 core 区域，不拷 halo）。
+        let max_padded_row = (tile_size * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let staging = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("perf03-staging"),
+            size: u64::from(max_padded_row) * u64::from(tile_size),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut tiles = 0u32;
+        // 换一点曝光避免复用前一次预计算光晕。
+        let mut st = base_state.clone();
+        st.film.exposure = 0.01 * f64::from(tile_size / 512);
+        let start = Instant::now();
+        let seq = clock.issue();
+        let ok = scheduler.render_tiled(handles(gpu), seq, &st, full, tile_size, &clock, |tile| {
+            tiles += 1;
+            let cw = tile.core_size.width;
+            let ch = tile.core_size.height;
+            let tight = (cw * 4) as usize;
+            let padded = (cw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+            let mut enc = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            enc.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &tile.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d {
+                        x: tile.core_offset[0],
+                        y: tile.core_offset[1],
+                        z: 0,
+                    },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &staging,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(padded),
+                        rows_per_image: Some(ch),
+                    },
+                },
+                wgpu::Extent3d {
+                    width: cw,
+                    height: ch,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let copy_sub = gpu.queue.submit([enc.finish()]);
+            let (tx, rx) = std::sync::mpsc::channel();
+            staging
+                .slice(0..u64::from(padded) * u64::from(ch))
+                .map_async(wgpu::MapMode::Read, move |r| {
+                    let _ = tx.send(r);
+                });
+            let _ = gpu.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(copy_sub),
+                timeout: None,
+            });
+            rx.recv().unwrap().unwrap();
+            {
+                let view = staging
+                    .slice(0..u64::from(padded) * u64::from(ch))
+                    .get_mapped_range()
+                    .unwrap();
+                for row in 0..ch as usize {
+                    let src = &view[row * padded as usize..row * padded as usize + tight];
+                    let dst_off = ((tile.origin[1] as usize + row) * full.width as usize
+                        + tile.origin[0] as usize)
+                        * 4;
+                    out_rgba[dst_off..dst_off + tight].copy_from_slice(src);
+                }
+            }
+            staging.unmap();
+        });
+        let elapsed_ms = start.elapsed().as_secs_f64() * 1e3;
+        assert!(ok);
+        eprintln!(
+            "PERF-03 45 MP (8192×5464) tile={tile_size}（{tiles} 块，含读回与拼接）：{elapsed_ms:.1} ms（目标 ≤ 2000 ms）"
+        );
+    }
+    drop(out_rgba);
+
+    // --- 检查点二引擎端帧时统计工具 ---
+    let summarize = |label: &str, mut samples: Vec<f64>| {
+        samples.sort_by(f64::total_cmp);
+        let pct = |p: f64| -> f64 {
+            let idx = ((samples.len() as f64 * p).ceil() as usize)
+                .saturating_sub(1)
+                .min(samples.len() - 1);
+            samples[idx]
+        };
+        eprintln!(
+            "引擎帧时 {label}（n={}）：p50={:.2} ms，p95={:.2} ms，p99={:.2} ms，max={:.2} ms",
+            samples.len(),
+            pct(0.50),
+            pct(0.95),
+            pct(0.99),
+            *samples.last().unwrap(),
+        );
+    };
+
+    let bench_drag =
+        |sched: &mut Scheduler, display: Size, vary_negative: bool, iters: usize| -> Vec<f64> {
+            let mut st = EditState::default();
+            // 预热缓存。
+            let req = RenderRequest {
+                seq: clock.issue(),
+                phase: Phase::Interactive,
+                state: st.clone(),
+                display,
+            };
+            let r = sched.render(handles(gpu), req, &clock).unwrap();
+            let _ = gpu.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(r.submission),
+                timeout: None,
+            });
+            let mut times = Vec::with_capacity(iters);
+            for i in 0..iters {
+                if vary_negative {
+                    st.film.exposure = -1.0 + 2.0 * (i as f64 / iters as f64);
+                } else {
+                    st.print.exposure = -1.0 + 2.0 * (i as f64 / iters as f64);
+                }
+                let t0 = Instant::now();
+                let req = RenderRequest {
+                    seq: clock.issue(),
+                    phase: Phase::Interactive,
+                    state: st.clone(),
+                    display,
+                };
+                let r = sched.render(handles(gpu), req, &clock).unwrap();
+                let _ = gpu.device.poll(wgpu::PollType::Wait {
+                    submission_index: Some(r.submission),
+                    timeout: None,
+                });
+                times.push(t0.elapsed().as_secs_f64() * 1e3);
+            }
+            times
+        };
+
+    let vp_full = Size::new(2560, 1600);
+    // 先跑一次 Settled 把 2560×1600 负片结果填进缓存，再测拖印放曝光（命中全分辨率负片缓存）。
+    let settle_req = RenderRequest {
+        seq: clock.issue(),
+        phase: Phase::Settled,
+        state: EditState::default(),
+        display: vp_full,
+    };
+    let settled = scheduler.render(handles(gpu), settle_req, &clock).unwrap();
+    let _ = gpu.device.poll(wgpu::PollType::Wait {
+        submission_index: Some(settled.submission),
+        timeout: None,
+    });
+    summarize(
+        "拖印放曝光 2560×1600（命中全分辨率负片缓存）",
+        bench_drag(&mut scheduler, vp_full, false, 120),
+    );
+    summarize(
+        "拖负片曝光 2560×1600（自动触发 D-35 1536×960 交互预算）",
+        bench_drag(&mut scheduler, vp_full, true, 120),
+    );
+    // 同时测松手补全 2560×1600 全分辨率单帧耗时。
+    let mut settled_times = Vec::with_capacity(40);
+    let mut st = EditState::default();
+    for i in 0..40usize {
+        st.film.exposure = -1.0 + 2.0 * (i as f64 / 40.0);
+        let t0 = Instant::now();
+        let req = RenderRequest {
+            seq: clock.issue(),
+            phase: Phase::Settled,
+            state: st.clone(),
+            display: vp_full,
+        };
+        let r = scheduler.render(handles(gpu), req, &clock).unwrap();
+        let _ = gpu.device.poll(wgpu::PollType::Wait {
+            submission_index: Some(r.submission),
+            timeout: None,
+        });
+        settled_times.push(t0.elapsed().as_secs_f64() * 1e3);
+    }
+    summarize("松手补全负片 2560×1600（全分辨率 4.1 MP）", settled_times);
+
+    // 100% 视口平移（在 8192×5464 原图上取 2560×1600 局部）。
+    let mut pan_times = Vec::with_capacity(60);
+    let st = EditState::default();
+    for i in 0..60u32 {
+        let region = RenderRegion {
+            origin: [i * 40, i * 25],
+            size: vp_full,
+        };
+        let t0 = Instant::now();
+        let r = scheduler
+            .render_region(
+                handles(gpu),
+                clock.issue(),
+                Phase::Interactive,
+                &st,
+                full,
+                region,
+                &clock,
+            )
+            .unwrap();
+        let _ = gpu.device.poll(wgpu::PollType::Wait {
+            submission_index: Some(r.submission),
+            timeout: None,
+        });
+        pan_times.push(t0.elapsed().as_secs_f64() * 1e3);
+    }
+    summarize("100% 视口平移 2560×1600（45 MP 原图）", pan_times);
 }
 
 #[test]

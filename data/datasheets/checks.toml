@@ -2,7 +2,7 @@
 # 手册自身的一致性检查和同系列互相核对；做法和阈值的依据见 crates/spektrum-digitize/src/check/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 34
+passed = 36
 failed = 0
 
 [[check]]
@@ -198,6 +198,28 @@ mean_difference = -0.1136
 red_balance = -0.0981
 red_characteristic = -2.5405
 yellow_forming_sensitivity = -2.644
+
+[[check]]
+check = "single_valued"
+subject = "kodak-portra-endura-e4021"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-portra-endura-e4021"
+title = "特性曲线（characteristic）到最高密度为止随曝光不下降"
+passed = true
+limit = "最高密度之前下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.001
+green_drop = 0.0031
+red_drop = 0.0
 
 [[check]]
 check = "single_valued"

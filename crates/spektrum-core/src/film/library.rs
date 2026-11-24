@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use super::stock::{FilmStock, StockKind};
 
-/// 默认的胶片：第一对的负片（D-19，film-data.md 第 5 节）。
+/// 默认的胶片：Portra 400（D-19、D-34，film-data.md 第 5 节）。
 pub const DEFAULT_NEGATIVE: &str = "kodak-portra-400";
-/// 默认的相纸。
-pub const DEFAULT_PAPER: &str = "kodak-endura-premier";
+/// 默认的相纸：Portra Endura（2026-11-24 M4 开工前观感实验定，D-34）。
+pub const DEFAULT_PAPER: &str = "kodak-portra-endura";
 
 /// 胶片包的集合。至少要有一款负片和一款相纸。
 #[derive(Clone, Debug)]

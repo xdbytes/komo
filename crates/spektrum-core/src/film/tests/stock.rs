@@ -21,6 +21,11 @@ fn repository_packs_parse() {
     assert_eq!(endura.kind, StockKind::Paper);
     assert_eq!(endura.densitometry, Densitometry::StatusA);
     assert!(endura.dmin.is_none() && endura.exposure.is_none());
+    let portra_endura = data::portra_endura();
+    assert_eq!(portra_endura.id, "kodak-portra-endura");
+    assert_eq!(portra_endura.kind, StockKind::Paper);
+    assert_eq!(portra_endura.densitometry, Densitometry::StatusA);
+    assert!(portra_endura.dmin.is_none() && portra_endura.exposure.is_none());
 }
 
 /// 把仓库里的 Portra 400 改一处，应该报哪一项。
@@ -40,10 +45,10 @@ fn key(error: FilmDataError) -> String {
 #[test]
 fn invalid_packs_are_rejected() {
     assert_eq!(
-        broken("format = 1", "format = 2"),
-        FilmDataError::Format { found: 2 }
+        broken("format = 2", "format = 3"),
+        FilmDataError::Format { found: 3 }
     );
-    assert_eq!(key(broken("format = 1", "format = \"1\"")), "format");
+    assert_eq!(key(broken("format = 2", "format = \"2\"")), "format");
     assert_eq!(
         key(broken("id = \"kodak-portra-400\"", "id = \"Kodak Portra\"")),
         "id"
@@ -68,12 +73,20 @@ fn invalid_packs_are_rejected() {
         key(broken("log_h_ref = -1.44", "log_h_ref = 3.0")),
         "exposure.log_h_ref"
     );
+    assert_eq!(
+        key(broken("halation_radius_um = 250", "halation_radius_um = 0")),
+        "spatial.halation_radius_um"
+    );
+    assert_eq!(
+        key(broken("aperture_um = 48", "aperture_um = -1")),
+        "granularity.aperture_um"
+    );
     assert!(matches!(
         broken("generated_by =", "colour = 1\ngenerated_by ="),
         FilmDataError::Fields(_)
     ));
     assert!(matches!(
-        broken("format = 1", "format = 1\n[[["),
+        broken("format = 2", "format = 2\n[[["),
         FilmDataError::Syntax(_)
     ));
 }
@@ -129,6 +142,7 @@ fn library_resolves_ids() {
         data::portra().clone(),
         data::vision3().clone(),
         data::endura().clone(),
+        data::portra_endura().clone(),
     ])
     .unwrap();
     let resolved = library.resolve("kodak-vision3-250d", DEFAULT_PAPER);
@@ -139,7 +153,7 @@ fn library_resolves_ids() {
     assert_eq!(resolved.negative.id, DEFAULT_NEGATIVE);
     assert_eq!(resolved.paper.id, DEFAULT_PAPER);
     assert_eq!(resolved.missing, ["acme-100", "kodak-portra-400"]);
-    assert_eq!(library.stocks().count(), 3);
+    assert_eq!(library.stocks().count(), 4);
 }
 
 #[test]
