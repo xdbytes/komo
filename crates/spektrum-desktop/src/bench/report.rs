@@ -10,8 +10,10 @@ use super::record::{DrawRecord, PaintedRecord, PresentRecord, Recorder};
 use super::sysinfo::Machine;
 use super::{BenchConfig, Environment};
 
-/// 验收线：读回 + 上传 + 显示合计每帧不超过 8 ms。
-const BUDGET_MS: f64 = 8.0;
+/// 硬验收线（PERF-01，D-40）：60 Hz 下读回 + 上传 + 显示合计每帧不超过 16 ms。
+const BUDGET_MS: f64 = 16.0;
+/// 高端高刷机型加分目标（D-40）：120 Hz 下每帧不超过 8 ms（不作为硬门禁）。
+const HIGH_REFRESH_TARGET_MS: f64 = 8.0;
 /// 内存判定：拖动 1 分钟以后的线性趋势低于这个值（MiB/分钟）算“不涨”。
 const MEMORY_SLOPE_LIMIT: f64 = 1.0;
 
@@ -379,6 +381,7 @@ pub fn write(input: &ReportInput) -> Result<String> {
 
     let start_env = input.environment_start.as_ref();
     let time_ok = total.count > 0 && total.p95 <= BUDGET_MS;
+    let high_refresh_bonus = total.count > 0 && total.p95 <= HIGH_REFRESH_TARGET_MS;
     let memory_ok = memory
         .as_ref()
         .is_some_and(|memory| memory.slope_after_one_minute < MEMORY_SLOPE_LIMIT);
@@ -575,7 +578,16 @@ pub fn write(input: &ReportInput) -> Result<String> {
     }
 
     let _ = writeln!(md, "\n## 自动判定（仅供参考，结论以人工分析为准）\n");
-    let _ = writeln!(md, "- 合计 p95 ≤ {BUDGET_MS} ms：{}", yes_no(time_ok));
+    let _ = writeln!(
+        md,
+        "- 硬底线 60 Hz（合计 p95 ≤ {BUDGET_MS} ms，PERF-01 / D-40）：{}",
+        yes_no(time_ok)
+    );
+    let _ = writeln!(
+        md,
+        "- 高端高刷加分项 120 Hz（合计 p95 ≤ {HIGH_REFRESH_TARGET_MS} ms，非硬门禁）：{}",
+        yes_no(high_refresh_bonus)
+    );
     let _ = writeln!(
         md,
         "- 内存不涨（1 分钟以后趋势 < {MEMORY_SLOPE_LIMIT} MiB/分钟）：{}",
@@ -682,7 +694,7 @@ pub fn write(input: &ReportInput) -> Result<String> {
     }
     let _ = writeln!(
         json,
-        "  \"verdict\": {{\"time_p95_within_budget\": {time_ok}, \"memory_flat\": {memory_ok}}}"
+        "  \"verdict\": {{\"time_p95_within_budget\": {time_ok}, \"high_refresh_120hz_bonus\": {high_refresh_bonus}, \"memory_flat\": {memory_ok}}}"
     );
     json.push_str("}\n");
     fs::write(dir.join("summary.json"), json)?;
