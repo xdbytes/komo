@@ -116,6 +116,42 @@ fn gaussian(center: f64, width: f64) -> impl Fn(f64) -> f64 {
 
 /// 合成的染料：中灰按三种染料加最小密度合成时通过并量回系数；中灰画错时不通过。
 #[test]
+fn mtf_layer_order_catches_swapped_labels() {
+    // 洛伦兹形的光学 MTF：半径越大，高频越低（红层最大）。
+    let mtf = |r_um: f64| {
+        move |f: f64| 100.0 / (1.0 + (2.0 * std::f64::consts::PI * r_um * 1e-3 * f).powi(2))
+    };
+    let sheet = |red: f64, blue: f64| Datasheet {
+        id: "test".to_string(),
+        facts: None,
+        figures: vec![figure(
+            "mtf",
+            "spatial_frequency",
+            vec![
+                ("red", curve(mtf(red), 2.0, 80.0)),
+                ("green", curve(mtf(3.4), 2.0, 80.0)),
+                ("blue", curve(mtf(blue), 2.0, 80.0)),
+            ],
+        )],
+    };
+    let right = mtf_layer_order(&sheet(5.0, 3.0)).unwrap();
+    assert!(right.passed, "{:?}", right.measured);
+    let swapped = mtf_layer_order(&sheet(3.0, 5.0)).unwrap();
+    assert!(!swapped.passed, "{:?}", swapped.measured);
+    // 只有单条 visual 的不查。
+    let visual = Datasheet {
+        id: "test".to_string(),
+        facts: None,
+        figures: vec![figure(
+            "mtf",
+            "spatial_frequency",
+            vec![("visual", curve(mtf(3.0), 2.0, 80.0))],
+        )],
+    };
+    assert!(mtf_layer_order(&visual).is_none());
+}
+
+#[test]
 fn neutral_fit_recovers_amounts() {
     let dyes = |neutral: Vec<[f64; 2]>| Datasheet {
         id: "synthetic".to_string(),

@@ -12,6 +12,8 @@
 //!   规定密度的曝光 lg H，和特性曲线上对应颜色（青层 ↔ 红密度，品层 ↔ 绿，黄层 ↔ 蓝）到达
 //!   D-min + 0.2 的位置比。三层的平均差是绝对位置（横轴是相对曝光时不比），各层偏离平均是三层
 //!   是否平衡（日光下的灰卡在负片上三层密度接近平衡）。
+//! - 分层的 MTF：红感层在乳剂最下面，光穿过上面各层散射得最多，高频处红层的响应应当最低
+//!   （VISION3 500T 手册把 R、B 两个标注印反过，2026-11-25 复核时查到，配方里改按位置认）。
 //!
 //! 同系列：
 //!
@@ -66,7 +68,14 @@ pub struct Limits {
     pub family_dye_max: f64,
     /// 叠到同系列别款位图上的中位距离（像素）。同一款两版对照的实线是 0.4 像素，取 1.5。
     pub bitmap_median_px: f64,
+    /// 分层 MTF 在 [`MTF_ORDER_FREQUENCY`] 处红层对绿、蓝两层中较低者的比。七款分层给的柯达负片
+    /// 实测 0.57–0.68（500T 按位置认线以后 0.66；按印反的标注认是 1.6）；20 c/mm 时 Ektar 100
+    /// 已到 0.99，所以只在散射为主的 40 c/mm 比。取 0.9：标注认反会远超 1。
+    pub mtf_red_ratio: f64,
 }
+
+/// 比 MTF 层序的空间频率（c/mm）。
+const MTF_ORDER_FREQUENCY: f64 = 40.0;
 
 pub const LIMITS: Limits = Limits {
     backtrack: 0.001,
@@ -82,6 +91,7 @@ pub const LIMITS: Limits = Limits {
     family_dye_rms: 0.04,
     family_dye_max: 0.1,
     bitmap_median_px: 1.5,
+    mtf_red_ratio: 0.9,
 };
 
 /// 光谱积分的波长范围（nm，每 1 nm）：CIE 1931 数表从 360 起；手册的感光度画到 250，但 360 以下
@@ -263,6 +273,7 @@ pub fn run(sheets: &[Datasheet]) -> Vec<Outcome> {
         outcomes.extend(dye_peaks(sheet));
         outcomes.extend(neutral_vs_dyes(sheet));
         outcomes.extend(sensitivity_vs_characteristic(sheet));
+        outcomes.extend(mtf_layer_order(sheet));
     }
     let mut series: Vec<&str> = sheets
         .iter()
@@ -591,6 +602,27 @@ fn dye_peaks(sheet: &Datasheet) -> Option<Outcome> {
         passed,
         format!("|峰值 − 1| ≤ {}", LIMITS.dye_peak),
         measured,
+    ))
+}
+
+/// 分层 MTF 的层序：高频处红层响应最低。只有单条（`visual`）MTF 的手册不查。
+fn mtf_layer_order(sheet: &Datasheet) -> Option<Outcome> {
+    let figure = sheet.figure("mtf")?;
+    let at = |name: &str| value_at(figure.curve(name)?, MTF_ORDER_FREQUENCY);
+    let (red, green, blue) = (at("red")?, at("green")?, at("blue")?);
+    let ratio = red / green.min(blue);
+    Some(outcome(
+        "mtf_layer_order",
+        &sheet.id,
+        format!("分层 MTF：{MTF_ORDER_FREQUENCY} c/mm 处红层（在乳剂最下面）的响应最低"),
+        ratio <= LIMITS.mtf_red_ratio,
+        format!("红 / min(绿, 蓝) ≤ {}", LIMITS.mtf_red_ratio),
+        [
+            ("red_pct".to_string(), red),
+            ("green_pct".to_string(), green),
+            ("blue_pct".to_string(), blue),
+            ("red_ratio".to_string(), ratio),
+        ],
     ))
 }
 

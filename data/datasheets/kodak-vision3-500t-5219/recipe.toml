@@ -1,6 +1,6 @@
 # 数字化配方：Kodak VISION3 500T 彩色负片 5219 / 7219 技术数据（H-1-5219t，2015 年 7 月）。
 # 和 VISION3 250D（H-1-5207t）的 2015 年版同一版式，图是矢量；拿来做同系列互相核对（需求第 8 节第二层）。
-# 只读特性曲线、光谱感光度、染料光谱密度三张，颗粒度和 MTF 没读。
+# 读特性曲线、颗粒度、光谱感光度、染料光谱密度、MTF 五张。
 # 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-vision3-500t-5219/recipe.toml <手册.pdf> --check <目录>
 # 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
 
@@ -103,8 +103,11 @@ page = 3
 region = [332, 265, 575, 465]
 x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10" }
 y = { quantity = "response", unit = "%", scale = "log10" }
+notes = [
+    "手册把 R、B 两个标注印反了（2026-11-25 复核）：图里 R 标在高频最上面那条线旁边、B 标在最下面那条旁边（80 c/mm 附近约 37%、14%），同系列同版式的 250D（H-1-5207t）、200T（H-1-5213t）都是 B 在最上、R 在最下；标 R 的线在 80 c/mm 是 38.3%，正好是 250D、200T 的蓝层（37.5%、38.8%），标 B 的 16.3% 正好是它们的红层（16.1%、18.4%）；彩色负片红感层在最下面，散射最多。所以不按标注认，按位置认：高频最低的是红层，最高的是蓝层。",
+]
 curves = [
-    { name = "red", label = "R" },
-    { name = "green", label = "G" },
-    { name = "blue", label = "B" },
+    { name = "red", near = [60.0, 25.4] },
+    { name = "green", near = [60.0, 42.8] },
+    { name = "blue", near = [60.0, 50.4] },
 ]

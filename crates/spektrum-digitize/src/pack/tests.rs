@@ -137,6 +137,37 @@ fn sensitivity_extrapolation() {
     assert_eq!(s[4], 1.0);
 }
 
+/// PGI–颗粒度曲线（D-35 补充）：拟合柯达 E-58、E-182 的放大倍率表，残差在 PGI 取整的量级；
+/// 放大倍率翻倍时 PGI 的增量和表里一致（4.4X → 8.8X 实测 +20…+22）；换算单调、自己对自己是 1。
+#[test]
+fn pgi_curve_matches_kodak_tables() {
+    let curve = spatial::PgiCurve::fit();
+    eprintln!(
+        "PGI = {:.3} + {:.3} u + {:.3} u²，均方根残差 {:.2} PGI，范围 {:?}；每翻一倍：PGI 30 处 {:.1}，50 处 {:.1}，80 处 {:.1}",
+        curve.a,
+        curve.b,
+        curve.c,
+        curve.rms,
+        curve.range,
+        curve.pgi_per_doubling(30.0),
+        curve.pgi_per_doubling(50.0),
+        curve.pgi_per_doubling(80.0)
+    );
+    assert!(curve.rms < 2.5, "残差 {}", curve.rms);
+    assert!((14.0..=24.0).contains(&curve.pgi_per_doubling(40.0)));
+    // 同一款 4×6 印 41、8×10 印 62（E-58 的 Portra 400NC）：颗粒度应当一样。
+    let same = curve.ratio(62.0, "8x10", 41.0, "4x6").unwrap();
+    assert!((same - 1.0).abs() < 0.08, "{same}");
+    assert_eq!(curve.ratio(37.0, "4x6", 37.0, "4x6").unwrap(), 1.0);
+    let finer = curve.ratio(28.0, "4x6", 34.0, "4x6").unwrap();
+    let coarser = curve.ratio(48.0, "4x6", 34.0, "4x6").unwrap();
+    assert!(finer < 1.0 && coarser > 1.0);
+    assert!(
+        curve.ratio(16.0, "4x6", 34.0, "4x6").is_err(),
+        "表的范围以外不外推"
+    );
+}
+
 #[test]
 fn dates() {
     assert_eq!(civil_date(0), "1970-01-01");

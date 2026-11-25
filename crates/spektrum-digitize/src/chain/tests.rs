@@ -2,16 +2,18 @@
 
 use std::path::Path;
 
-use super::{load, render, run, samples};
+use super::{datasheets_beside, load, mtf, negatives, render, run, samples};
 
 /// 仓库里的胶片包全部通过第三层校验，`data/validation/chain.toml` 是最新的（改了胶片包、引擎的
 /// 模型或检查要重新生成：`cargo run -p spektrum-digitize -- chain-check data/films data/validation`）。
 #[test]
 fn repository_chain_passes() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let pairs = load(&root.join("data/films")).unwrap();
+    let films = root.join("data/films");
+    let pairs = load(&films).unwrap();
     let sets = samples::load(&root.join("data/validation/cie")).unwrap();
-    let outcomes = run(&pairs, &sets);
+    let targets = mtf::load(&films, &datasheets_beside(&films), &negatives()).unwrap();
+    let outcomes = run(&pairs, &sets, &targets);
     let failed: Vec<_> = outcomes.iter().filter(|o| !o.passed).collect();
     assert!(failed.is_empty(), "不通过：{failed:#?}");
     let path = root.join("data/validation/chain.toml");

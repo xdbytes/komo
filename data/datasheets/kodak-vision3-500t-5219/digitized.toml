@@ -327,6 +327,7 @@ page = 3
 data_file = "mtf.csv"
 plot_box = [362.591, 302.181, 565.15, 455.177]
 annotations = ["R", "G", "B", "Exposure: 3200K Tungsten", "Process: ECN-2", "Densitometry: Status M"]
+notes = ["手册把 R、B 两个标注印反了（2026-11-25 复核）：图里 R 标在高频最上面那条线旁边、B 标在最下面那条旁边（80 c/mm 附近约 37%、14%），同系列同版式的 250D（H-1-5207t）、200T（H-1-5213t）都是 B 在最上、R 在最下；标 R 的线在 80 c/mm 是 38.3%，正好是 250D、200T 的蓝层（37.5%、38.8%），标 B 的 16.3% 正好是它们的红层（16.1%、18.4%）；彩色负片红感层在最下面，散射最多。所以不按标注认，按位置认：高频最低的是红层，最高的是蓝层。"]
 
 [figure.x]
 quantity = "spatial_frequency"
@@ -349,12 +350,12 @@ per_point = 0.01504
 [[figure.curve]]
 name = "red"
 axis = "y"
-points = 60
+points = 65
 x_range = [2.50176, 79.9696]
-y_range = [38.3178, 106.677]
+y_range = [16.2977, 104.66]
 dashed = false
-matched_by = "标注 “R”"
-match_distance_pt = 5.28
+matched_by = "数据点 [60, 25.4]"
+match_distance_pt = 0.0348
 roundtrip_max_pt = 0.0
 
 [[figure.curve]]
@@ -364,17 +365,17 @@ points = 68
 x_range = [2.50176, 79.9696]
 y_range = [29.4162, 106.932]
 dashed = false
-matched_by = "标注 “G”"
-match_distance_pt = 7.11
+matched_by = "数据点 [60, 42.8]"
+match_distance_pt = 0.0158
 roundtrip_max_pt = 0.0
 
 [[figure.curve]]
 name = "blue"
 axis = "y"
-points = 65
+points = 60
 x_range = [2.50176, 79.9696]
-y_range = [16.2977, 104.66]
+y_range = [38.3178, 106.677]
 dashed = false
-matched_by = "标注 “B”"
-match_distance_pt = 7.43
+matched_by = "数据点 [60, 50.4]"
+match_distance_pt = 0.0883
 roundtrip_max_pt = 0.0

@@ -16,8 +16,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
+use spektrum_core::film::reference::curve_lookup;
 use spektrum_core::film::spectral::{self, COUNT, Spectrum};
-use spektrum_core::film::{FilmStock, SpatialParams, StockKind};
+use spektrum_core::film::{FilmModel, FilmStock, SpatialParams, StockKind};
 
 use crate::check::read_csv;
 use crate::recipe::{Recipe, Source};
@@ -58,7 +59,8 @@ struct StockEntry {
     mtf_template: Option<String>,
     halation_radius_um: Option<f64>,
     halation_weight: Option<[f64; 3]>,
-    dir_matrix: Option<[[f64; 3]; 3]>,
+    /// DIR 抑制矩阵的层间（非对角）项，对角写 0：对角项由手册 MTF 拟合（[`calibrate_dir`]）。
+    dir_interlayer: Option<[[f64; 3]; 3]>,
     granularity: Option<GranularityConfig>,
 }
 
@@ -74,7 +76,11 @@ struct DyeSource {
 struct GranularityConfig {
     /// 缺省直接从本手册 `granularity.csv` 读；给出模板手册编号时按 PGI 步长或富士 48 μm RMS 标称值缩放模板曲线。
     template: Option<String>,
+    /// 手册给的 Print Grain Index（135 底片，印片尺寸见 `pgi_print`）。
     pgi: Option<f64>,
+    /// `pgi` 是哪个印片尺寸的（`4x6`、`8x10`、`16x20`，缺省 `4x6`）。
+    pgi_print: Option<String>,
+    /// 模板胶片当作 135 底片 4×6 印片的 PGI（手定，D-35 补充）。
     template_pgi: Option<f64>,
     /// 手册给出的 48 μm 孔径 Diffuse RMS Granularity 标称值（乘 1000 后的整数，如富士 Pro 400H = 4，Pro 160S = 3）。
     rms_at_1: Option<f64>,
@@ -148,6 +154,8 @@ struct Pack {
     characteristic: [Curve; 3],
     spatial: Option<SpatialParams>,
     granularity: Option<PackGranularity>,
+    /// 负片：拟合 DIR 对角项要贴合的三层 MTF（手册的，或借用的模板手册的；单条 visual 时三层同一条）。
+    mtf_target: Option<[Curve; 3]>,
 }
 
 /// 生成全部胶片包：返回（路径，文本）。`data_version` 照 film-data.md 第 3 节：数字和原来的文件一样
@@ -159,9 +167,22 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
             .with_context(|| format!("读 {}", list_path.display()))?,
     )
     .with_context(|| format!("解析 {}", list_path.display()))?;
-    let mut out = Vec::new();
+    let mut packs = Vec::new();
     for entry in &list.stock {
-        let pack = build(datasheets, entry).with_context(|| format!("胶片包 {}", entry.id))?;
+        packs.push(build(datasheets, entry).with_context(|| format!("胶片包 {}", entry.id))?);
+    }
+    // 拟合 DIR 对角项要用负片中灰处染料量曲线的斜率，由引擎按胶片包建表算（和相纸无关，任取一款相纸）。
+    let paper = packs
+        .iter()
+        .find(|p| p.kind == StockKind::Paper)
+        .context("stocks.toml 里没有相纸")?;
+    let paper = FilmStock::from_toml(&render(paper, "provisional"))
+        .with_context(|| format!("胶片包 {}", paper.id))?;
+    for pack in packs.iter_mut().filter(|p| p.kind == StockKind::Negative) {
+        calibrate_dir(pack, &paper).with_context(|| format!("胶片包 {} 的 DIR", pack.id))?;
+    }
+    let mut out = Vec::new();
+    for (entry, pack) in list.stock.iter().zip(packs) {
         let path = films.join(format!("{}.toml", entry.id));
         let existing = std::fs::read_to_string(&path).ok();
         let previous_version = existing.as_deref().and_then(|text| {
@@ -283,6 +304,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         }
     };
 
+    let mut mtf_target = None;
     let (spatial, granularity) = match kind {
         StockKind::Negative => {
             let (mtf_curves, mtf_source_note) = if let Some(tmpl_id) = &entry.mtf_template {
@@ -333,9 +355,28 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                 .halation_radius_um
                 .context("负片要写 halation_radius_um")?;
             let halation_weight = entry.halation_weight.context("负片要写 halation_weight")?;
-            let dir_matrix = entry.dir_matrix.context("负片要写 dir_matrix")?;
+            let interlayer = entry.dir_interlayer.context("负片要写 dir_interlayer")?;
+            for (j, row) in interlayer.iter().enumerate() {
+                if row[j] != 0.0 || row.iter().any(|&v| v.is_nan() || v < 0.0) {
+                    bail!("dir_interlayer 第 {j} 行：对角写 0（由 MTF 拟合），非对角 ≥ 0");
+                }
+            }
+            let lower_bound: Vec<&str> = ["红", "绿", "蓝"]
+                .iter()
+                .zip(&fit.channels)
+                .filter(|(_, c)| c.sigma_lower_bound_only)
+                .map(|(name, _)| *name)
+                .collect();
+            let lower_bound_note = if lower_bound.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "{}层的 σ 手册只给出下限（σ 再大拟合也不变好），取均方根不超过最优值 0.1 个百分点的最小 σ。",
+                    lower_bound.join("、")
+                )
+            };
             notes.push(format!(
-                "空间效果（胶片模型规格第 19.2–19.3 节，D-35）：{mtf_source_note} Frieser 指数散射半径 [{:.2}, {:.2}, {:.2}] μm、Nelson 高斯化学扩散 [{:.1}, {:.1}, {:.1}] μm 与增益 [{:.3}, {:.3}, {:.3}]（拟合 RMSE 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
+                "空间效果（胶片模型规格第 19.2–19.3 节，D-35）：{mtf_source_note} Frieser 指数散射半径 [{:.2}, {:.2}, {:.2}] μm、Nelson 高斯化学扩散 [{:.1}, {:.1}, {:.1}] μm 与增益 [{:.3}, {:.3}, {:.3}]（拟合 RMSE 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。{lower_bound_note}",
                 scatter_um[0],
                 scatter_um[1],
                 scatter_um[2],
@@ -349,6 +390,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                 fit.channels[1].rmse,
                 fit.channels[2].rmse,
             ));
+            mtf_target = Some(mtf_curves.clone());
 
             let gcfg = entry.granularity.as_ref().context("负片要写 granularity")?;
             let curves = match &gcfg.template {
@@ -409,13 +451,17 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                         let template_pgi = gcfg
                             .template_pgi
                             .context("使用 PGI 模板时要写 template_pgi")?;
-                        let scale = spatial::pgi_scale(pgi, template_pgi);
+                        let print = gcfg.pgi_print.as_deref().unwrap_or("4x6");
+                        let curve = spatial::PgiCurve::fit();
+                        let scale = curve.ratio(pgi, print, template_pgi, "4x6")?;
                         notes.push(format!(
-                            "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}，以 {}（{} {}，参考 PGI {template_pgi:.0}）的 {:.0} μm RMS 曲线为形状模板，按 Kodak E-58 步长（4 PGI = 1 JND ≈ 6.5%）缩放 ×{scale:.4}。",
+                            "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}（135 底片 {print} 印片），以 {}（{} {}，当作 4×6 印片 PGI {template_pgi:.0}，手定）的 {:.0} μm RMS 曲线为形状模板，按柯达 E-58（2000-07）、E-182（1997-02）放大倍率表拟合的 PGI–颗粒度曲线（均方根残差 {:.2} PGI；这一段颗粒度每翻一倍约 {:.1} PGI）缩放 ×{scale:.4}。",
                             tmpl.recipe.source.id,
                             tmpl.recipe.source.publication,
                             tmpl.recipe.source.edition,
                             gcfg.aperture_um,
+                            curve.rms,
+                            curve.pgi_per_doubling(pgi),
                         ));
                         spatial::extract_granularity(&dens, &sig, scale)?
                     }
@@ -427,7 +473,8 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     halation_radius_um,
                     halation_weight,
                     dir_sigma_um,
-                    dir_matrix,
+                    // 对角项先是 0，生成全部胶片包后由 calibrate_dir 按 MTF 拟合。
+                    dir_matrix: interlayer,
                 }),
                 Some(PackGranularity {
                     aperture_um: gcfg.aperture_um,
@@ -439,7 +486,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         StockKind::Paper | StockKind::PrintFilm => {
             if entry.halation_radius_um.is_some()
                 || entry.halation_weight.is_some()
-                || entry.dir_matrix.is_some()
+                || entry.dir_interlayer.is_some()
                 || entry.granularity.is_some()
             {
                 bail!("相纸和电影正片不写空间效果和颗粒度参数");
@@ -468,7 +515,67 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         characteristic,
         spatial,
         granularity,
+        mtf_target,
     })
+}
+
+/// DIR 抑制矩阵的对角项由手册 MTF 拟合（D-35；胶片模型规格第 19.3 节）：先按胶片包（对角为 0）
+/// 让引擎建表，取中灰正常曝光点处染料量对 lg H 的斜率 γ（DIR 不改中灰曲线，所以和对角项无关），
+/// 再逐行最小二乘拟合对角项，使引擎 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册的 MTF；
+/// 层间项（非对角）是 `stocks.toml` 手写的，单独就超过手册允许的增益时对角取 0、层间项整体缩小。
+fn calibrate_dir(pack: &mut Pack, paper: &FilmStock) -> Result<()> {
+    let target = pack.mtf_target.clone().context("负片没有 MTF")?;
+    let stock = FilmStock::from_toml(&render(pack, "provisional"))
+        .context("对角为 0 的胶片包通不过引擎的校验")?;
+    let model = FilmModel::build(&stock, paper).map_err(|e| anyhow::anyhow!("建表：{e:?}"))?;
+    const STEP: f64 = 0.005;
+    let x = model.log_h_ref;
+    let hi = curve_lookup(&model.negative_curve, [x + STEP; 3]);
+    let lo = curve_lookup(&model.negative_curve, [x - STEP; 3]);
+    let gamma: [f64; 3] = std::array::from_fn(|k| (hi[k] - lo[k]) / (2.0 * STEP));
+    let sp = pack.spatial.as_mut().context("负片没有空间参数")?;
+    let interlayer = sp.dir_matrix;
+    let mut rows = [[0.0; 3]; 3];
+    let mut rmse = [0.0; 3];
+    let mut scaled = Vec::new();
+    for j in 0..3 {
+        let fit = spatial::fit_dir_row(
+            &target[j],
+            j,
+            sp.scatter_um[j],
+            interlayer[j],
+            gamma,
+            sp.dir_sigma_um,
+        )?;
+        rows[j] = fit.row;
+        rmse[j] = fit.rmse;
+        if fit.interlayer_scale < 1.0 {
+            scaled.push(format!(
+                "{}层的层间项单独就超过手册 MTF 允许的增益，对角取 0、层间项缩到 {:.4} 倍",
+                ["红", "绿", "蓝"][j],
+                fit.interlayer_scale
+            ));
+        }
+    }
+    sp.dir_matrix = rows;
+    pack.notes.push(format!(
+        "DIR 抑制矩阵（胶片模型规格第 19.3 节，D-35）：层间（非对角）项按 stocks.toml；对角项由 MTF 拟合：取中灰正常曝光点处染料量对 lg H 的斜率 γ = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使引擎 DIR 模型的 MTF m_opt(f)·(1 − Σ A γ G(f))/(1 − Σ A γ) 贴合手册的 MTF，得对角 [{}, {}, {}]（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）{}。",
+        gamma[0],
+        gamma[1],
+        gamma[2],
+        rows[0][0],
+        rows[1][1],
+        rows[2][2],
+        rmse[0],
+        rmse[1],
+        rmse[2],
+        if scaled.is_empty() {
+            String::new()
+        } else {
+            format!("；{}", scaled.join("；"))
+        },
+    ));
+    Ok(())
 }
 
 fn split_note(result: &split::Split, templates: &[Curve; 3], template: &Source) -> String {

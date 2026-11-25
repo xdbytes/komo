@@ -13,10 +13,14 @@
 //!
 //! 颜色（CIE 公开的色样光谱，`data/validation/cie/`，有数据时才做）见 [`samples`]。
 //!
+//! 锐度（每一款负片）：引擎的散射 + DIR 在中性正弦靶上的 MTF 和手册的 MTF 比，见 [`mtf`]
+//! （手册在 `films` 旁边的 `datasheets/` 里）。
+//!
 //! 阈值都写在 [`LIMITS`] 旁边，依据写明；结果写进 `data/validation/chain.toml`，`cargo test` 核对
 //! 它是最新的。
 
 pub mod color;
+pub mod mtf;
 pub mod samples;
 
 #[cfg(test)]
@@ -174,8 +178,9 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
         .collect()
 }
 
-/// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）。
-pub fn run(pairs: &[Pair], samples: &[samples::SampleSet]) -> Vec<Outcome> {
+/// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）；`mtf` 是每款负片要比的
+/// 手册 MTF（[`mtf::load`]）。
+pub fn run(pairs: &[Pair], samples: &[samples::SampleSet], mtf: &[mtf::Target]) -> Vec<Outcome> {
     let mut outcomes = Vec::new();
     for pair in pairs {
         outcomes.push(gray_balance(pair));
@@ -185,7 +190,28 @@ pub fn run(pairs: &[Pair], samples: &[samples::SampleSet]) -> Vec<Outcome> {
             outcomes.extend(samples::check(pair, set));
         }
     }
+    for target in mtf {
+        if let Some(pair) = pairs.iter().find(|p| p.negative.id == target.negative) {
+            outcomes.push(mtf::check(pair, target));
+        }
+    }
     outcomes
+}
+
+/// [`PAIRS`] 里的负片，各一次，按出现的顺序。
+pub fn negatives() -> Vec<&'static str> {
+    let mut out: Vec<&str> = Vec::new();
+    for &(negative, _) in PAIRS {
+        if !out.contains(&negative) {
+            out.push(negative);
+        }
+    }
+    out
+}
+
+/// 手册目录：和 `films` 同级的 `datasheets/`（仓库里是 `data/datasheets`）。
+pub fn datasheets_beside(films: &Path) -> std::path::PathBuf {
+    films.join("../datasheets")
 }
 
 /// 负片曝光 `ev` 档时，场景的灰 `gray` 走完 L1–L5；印放偏移 `offsets` 是相纸三层 lgH′ 在表外
@@ -476,7 +502,8 @@ pub fn render(outcomes: &[Outcome]) -> Result<String> {
 pub fn command(films: &Path, validation: &Path) -> Result<()> {
     let pairs = load(films)?;
     let sets = samples::load(&validation.join("cie"))?;
-    let outcomes = run(&pairs, &sets);
+    let targets = mtf::load(films, &datasheets_beside(films), &negatives())?;
+    let outcomes = run(&pairs, &sets, &targets);
     let out = validation.join("chain.toml");
     std::fs::write(&out, render(&outcomes)?).with_context(|| format!("写 {}", out.display()))?;
     let mut failed = 0;
