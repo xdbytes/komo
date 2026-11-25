@@ -42,10 +42,12 @@ pub fn halation_size(full_size: Size) -> Size {
     Size::new(w.min(HALATION_MAX_LONG_EDGE), h.min(HALATION_MAX_LONG_EDGE))
 }
 
-/// 1D 对称卷积核（半宽 `radius` 与非负对称权重 `weights[0..=radius]`，满足 `w[0] + 2 Σ w[d] = 1`）。
+/// 1D 对称卷积核：每隔 `step` 个像素取一个样，两边各 `radius` 个，非负对称权重 `weights[0..=radius]`
+/// 满足 `w[0] + 2 Σ w[d] = 1`。只有光晕的后两级 `step > 1`。
 #[derive(Clone, Copy, Debug)]
 pub struct Kernel1D {
     pub radius: usize,
+    pub step: usize,
     pub weights: [f64; MAX_KERNEL_RADIUS + 1],
 }
 
@@ -53,29 +55,136 @@ impl Kernel1D {
     pub const fn identity() -> Self {
         let mut weights = [0.0; MAX_KERNEL_RADIUS + 1];
         weights[0] = 1.0;
-        Self { radius: 0, weights }
+        Self {
+            radius: 0,
+            step: 1,
+            weights,
+        }
     }
 }
 
-/// 规格 19.2：Frieser 指数核 `w(d) ∝ exp(-|d| / r_px)`，半宽 `ceil(3.5 * r_px)`。
+/// 规格 19.2：乳剂散射的 Frieser 指数核，每个权重是连续核 `exp(-|x| / r) / (2 r)` 在那个像素区间上的
+/// 积分：`w_0 = 1 − e^(−0.5 / r)`、`w_d = e^(−d / r) · sinh(0.5 / r)`，再归一；半宽 `ceil(3.5 r)`。
 /// 当 `r_px < 0.05` 时退化为单位冲激。
+///
+/// 不取格点上的值（点采样）：核在原点是个尖，`r` 小于一两个像素时点采样把中心的权重取得太高，
+/// 各尺度都比连续的核锐（规格 19.2 的实测）。
 pub fn exp_kernel_1d(radius_px: f64) -> Kernel1D {
     if !radius_px.is_finite() || radius_px < 0.05 {
         return Kernel1D::identity();
     }
     let r = ((3.5 * radius_px).ceil() as usize).clamp(1, MAX_KERNEL_RADIUS);
+    let half = 0.5 / radius_px;
     let mut weights = [0.0; MAX_KERNEL_RADIUS + 1];
-    let mut sum = 1.0;
-    weights[0] = 1.0;
+    weights[0] = 1.0 - (-half).exp();
+    let mut sum = weights[0];
     for (d, w) in weights.iter_mut().enumerate().take(r + 1).skip(1) {
-        let v = (-(d as f64) / radius_px).exp();
-        *w = v;
-        sum += 2.0 * v;
+        *w = (-(d as f64) / radius_px).exp() * half.sinh();
+        sum += 2.0 * *w;
     }
     for w in weights.iter_mut().take(r + 1) {
         *w /= sum;
     }
-    Kernel1D { radius: r, weights }
+    Kernel1D {
+        radius: r,
+        step: 1,
+        weights,
+    }
+}
+
+/// 规格 19.2：片基光晕的径向剖面 `exp(−ρ / r)`（ρ 是到光点的距离）用几个圆对称的高斯叠加：
+/// `(权重, σ / r)`，权重之和是 1，σ 从小到大。每个高斯各自可分离，叠加起来仍是圆的。
+///
+/// 拟合办法（规格 19.2）：ρ ∈ [0.1 r, 7 r]，最小二乘，误差是相对误差、按那一圈的能量
+/// `ρ e^(−ρ / r)` 加权，约束权重之和为 1；σ 用确定性的坐标搜索。残差由测试
+/// `halation_gaussians_fit_radial_exponential` 守住。
+pub const HALATION_GAUSSIANS: [(f64, f64); 3] =
+    [(0.1190, 0.5384), (0.4975, 1.2606), (0.3835, 2.3172)];
+
+/// 光晕后两级的取样间隔：前一级的 σ 除以这个数，向下取整（规格 19.2）。前一级已经把间隔以上的频率
+/// 压到 e^(−2π² · 0.6²) ≈ 8 × 10⁻⁴ 以下，隔着取样看不出来。
+const HALATION_STEP_SIGMA: f64 = 0.6;
+
+/// 误差函数：全是正项的级数 `erf(x) = 2 / √π · e^(−x²) Σ 2ⁿ x^(2n+1) / (2n+1)!!`，各平台结果一样。
+fn erf(x: f64) -> f64 {
+    let a = x.abs();
+    if a > 6.0 {
+        return x.signum();
+    }
+    let mut term = a;
+    let mut sum = a;
+    let mut n = 1.0;
+    while term > 1e-18 * sum {
+        term *= 2.0 * a * a / (2.0 * n + 1.0);
+        sum += term;
+        n += 1.0;
+    }
+    x.signum() * std::f64::consts::FRAC_2_SQRT_PI * (-a * a).exp() * sum
+}
+
+/// 规格 19.2：光晕第一级的高斯核，每个权重是连续高斯在那个像素区间上的积分（小图上 σ 不到一个像素，
+/// 点采样会偏），再归一；半宽 `ceil(3.5 σ)`。`σ_px < 0.05` 时退化为单位冲激。
+pub fn gaussian_interval_kernel_1d(sigma_px: f64) -> Kernel1D {
+    if !sigma_px.is_finite() || sigma_px < 0.05 {
+        return Kernel1D::identity();
+    }
+    let r = ((3.5 * sigma_px).ceil() as usize).clamp(1, MAX_KERNEL_RADIUS);
+    let scale = 1.0 / (std::f64::consts::SQRT_2 * sigma_px);
+    let mut weights = [0.0; MAX_KERNEL_RADIUS + 1];
+    let mut sum = 0.0;
+    for (d, w) in weights.iter_mut().enumerate().take(r + 1) {
+        let x = d as f64;
+        *w = 0.5 * (erf((x + 0.5) * scale) - erf((x - 0.5) * scale));
+        sum += if d == 0 { *w } else { 2.0 * *w };
+    }
+    for w in weights.iter_mut().take(r + 1) {
+        *w /= sum;
+    }
+    Kernel1D {
+        radius: r,
+        step: 1,
+        weights,
+    }
+}
+
+/// 规格 19.2：光晕后两级的高斯核，每隔 `step` 个像素取一个样 `exp(−(d · step)² / (2 σ²))`，再归一；
+/// 半宽 `ceil(3.5 σ / step)` 个样（最远不超过 [`MAX_KERNEL_RADIUS`] 个像素）。`σ_px < 0.05` 时退化为单位冲激。
+fn gaussian_step_kernel_1d(sigma_px: f64, step: usize) -> Kernel1D {
+    if !sigma_px.is_finite() || sigma_px < 0.05 {
+        return Kernel1D::identity();
+    }
+    let sigma = sigma_px / step as f64;
+    let r = ((3.5 * sigma).ceil() as usize).clamp(1, MAX_KERNEL_RADIUS / step);
+    let mut weights = [0.0; MAX_KERNEL_RADIUS + 1];
+    let mut sum = 0.0;
+    for (d, w) in weights.iter_mut().enumerate().take(r + 1) {
+        let x = d as f64;
+        *w = (-0.5 * x * x / (sigma * sigma)).exp();
+        sum += if d == 0 { *w } else { 2.0 * *w };
+    }
+    for w in weights.iter_mut().take(r + 1) {
+        *w /= sum;
+    }
+    Kernel1D {
+        radius: r,
+        step,
+        weights,
+    }
+}
+
+/// 规格 19.2：半径 `radius_px` 的光晕在光晕网格上的三级核。第一级把曝光模糊成 σ₁；第二级在第一级的
+/// 结果上再模糊 √(σ₂² − σ₁²)，合起来是 σ₂；第三级同理。后两级的图已经平滑，隔着取样。
+pub fn halation_kernels(radius_px: f64) -> [Kernel1D; HALATION_GAUSSIANS.len()] {
+    let sigma = HALATION_GAUSSIANS.map(|(_, s)| s * radius_px);
+    std::array::from_fn(|i| {
+        if i == 0 {
+            return gaussian_interval_kernel_1d(sigma[0]);
+        }
+        let step =
+            ((sigma[i - 1] / HALATION_STEP_SIGMA).floor() as usize).clamp(1, MAX_KERNEL_RADIUS);
+        let residual = (sigma[i] * sigma[i] - sigma[i - 1] * sigma[i - 1]).sqrt();
+        gaussian_step_kernel_1d(residual, step)
+    })
 }
 
 /// 规格 19.3：Nelson 高斯化学扩散核 `w(d) ∝ exp(-d² / (2 σ_px²))`，半宽 `ceil(3.0 * σ_px)`。
@@ -98,7 +207,11 @@ pub fn gaussian_kernel_1d(sigma_px: f64) -> Kernel1D {
     for w in weights.iter_mut().take(r + 1) {
         *w /= sum;
     }
-    Kernel1D { radius: r, weights }
+    Kernel1D {
+        radius: r,
+        step: 1,
+        weights,
+    }
 }
 
 /// 规格 19.4：3×3 染料云空间相关核（L2 归一化保持单位方差），返回 `[w_center, w_edge, w_corner]`。
@@ -186,7 +299,7 @@ pub fn convolve_h_3ch(src: &[[f64; 3]], size: Size, kernels: &[Kernel1D; 3]) -> 
                 let ker = &kernels[k];
                 let mut sum = ker.weights[0] * src[row + x][k];
                 for (d, &weight) in ker.weights.iter().enumerate().take(ker.radius + 1).skip(1) {
-                    let di = d as isize;
+                    let di = (d * ker.step) as isize;
                     let xl = (x as isize - di).clamp(0, max_x) as usize;
                     let xr = (x as isize + di).clamp(0, max_x) as usize;
                     sum += weight * (src[row + xl][k] + src[row + xr][k]);
@@ -212,7 +325,7 @@ pub fn convolve_v_3ch(src: &[[f64; 3]], size: Size, kernels: &[Kernel1D; 3]) -> 
                 let ker = &kernels[k];
                 let mut sum = ker.weights[0] * src[row + x][k];
                 for (d, &weight) in ker.weights.iter().enumerate().take(ker.radius + 1).skip(1) {
-                    let di = d as isize;
+                    let di = (d * ker.step) as isize;
                     let yu = (y as isize - di).clamp(0, max_y) as usize;
                     let yd = (y as isize + di).clamp(0, max_y) as usize;
                     sum += weight * (src[yu * w + x][k] + src[yd * w + x][k]);
@@ -223,6 +336,23 @@ pub fn convolve_v_3ch(src: &[[f64; 3]], size: Size, kernels: &[Kernel1D; 3]) -> 
         }
     }
     dst
+}
+
+/// 规格 19.2：光晕低频图 = Σ 权重 · 各级模糊的结果（级联，见 [`halation_kernels`]）。
+pub fn halation_blur(src: &[[f64; 3]], size: Size, radius_px: f64) -> Vec<[f64; 3]> {
+    let mut out = vec![[0.0; 3]; src.len()];
+    let mut level = src.to_vec();
+    for ((weight, _), kernel) in HALATION_GAUSSIANS.iter().zip(halation_kernels(radius_px)) {
+        let kernels = [kernel; 3];
+        let tmp = convolve_h_3ch(&level, size, &kernels);
+        level = convolve_v_3ch(&tmp, size, &kernels);
+        for (acc, value) in out.iter_mut().zip(&level) {
+            for k in 0..3 {
+                acc[k] += weight * value[k];
+            }
+        }
+    }
+    out
 }
 
 /// 与 `spatial.wgsl` 的 `area_overlap` 完全一致的面积重叠权重表。
@@ -313,6 +443,10 @@ pub fn bilinear_sample_rgb(
 mod tests {
     use super::*;
 
+    /// 同半径轴向和对角的最大相对差（规格 19.2）：离光点 4 r 以内、4 r 到 6 r。
+    const MAX_ANISOTROPY: f64 = 0.02;
+    const MAX_ANISOTROPY_FAR: f64 = 0.05;
+
     #[test]
     fn kernels_are_normalized() {
         for r in [0.01, 0.25, 1.0, 4.5, 15.0] {
@@ -324,6 +458,148 @@ mod tests {
             let k = gaussian_kernel_1d(s);
             let sum = k.weights[0] + 2.0 * k.weights[1..=k.radius].iter().sum::<f64>();
             assert!((sum - 1.0).abs() < 1e-12, "gauss s={s}: sum={sum}");
+            let k = gaussian_interval_kernel_1d(s);
+            let sum = k.weights[0] + 2.0 * k.weights[1..=k.radius].iter().sum::<f64>();
+            assert!((sum - 1.0).abs() < 1e-12, "interval gauss s={s}: sum={sum}");
+        }
+        for r in [0.01, 0.25, 1.0, 3.556, 15.0] {
+            for k in halation_kernels(r) {
+                let sum = k.weights[0] + 2.0 * k.weights[1..=k.radius].iter().sum::<f64>();
+                assert!((sum - 1.0).abs() < 1e-12, "光晕 r={r}: sum={sum}");
+                assert!(k.radius * k.step <= MAX_KERNEL_RADIUS);
+            }
+        }
+        let total: f64 = HALATION_GAUSSIANS.iter().map(|&(w, _)| w).sum();
+        assert!((total - 1.0).abs() < 1e-12, "光晕各高斯的权重之和 {total}");
+    }
+
+    /// 规格 19.2：乳剂散射核是连续的 `exp(−|x| / r) / (2 r)` 在像素区间上的积分（再归一，截断在 3.5 r）。
+    #[test]
+    fn exp_kernel_integrates_pixel_intervals() {
+        for r in [0.1, 0.32, 1.0, 2.5] {
+            let k = exp_kernel_1d(r);
+            let integral = |d: usize| {
+                // 指数在原点是个尖，从像素区间里把原点分开积分。
+                const STEPS: usize = 20_000;
+                let (lo, hi) = (d as f64 - 0.5, d as f64 + 0.5);
+                (0..STEPS)
+                    .map(|i| {
+                        let x = lo + (hi - lo) * (i as f64 + 0.5) / STEPS as f64;
+                        (-x.abs() / r).exp() / (2.0 * r) / STEPS as f64
+                    })
+                    .sum::<f64>()
+            };
+            let raw: Vec<f64> = (0..=k.radius).map(integral).collect();
+            let total = raw[0] + 2.0 * raw[1..].iter().sum::<f64>();
+            for (d, value) in raw.iter().enumerate() {
+                let expected = value / total;
+                assert!(
+                    (k.weights[d] - expected).abs() < 2e-5,
+                    "r={r} d={d}: {} 对 {expected}",
+                    k.weights[d]
+                );
+            }
+        }
+    }
+
+    /// 连续的径向剖面：归一的 `exp(−ρ)`（ρ 以 r 为单位）和它的多高斯拟合。
+    fn radial_exponential(rho: f64) -> f64 {
+        (-rho).exp() / std::f64::consts::TAU
+    }
+
+    fn radial_gaussians(rho: f64) -> f64 {
+        HALATION_GAUSSIANS
+            .iter()
+            .map(|&(w, s)| w * (-0.5 * rho * rho / (s * s)).exp() / (std::f64::consts::TAU * s * s))
+            .sum()
+    }
+
+    /// 规格 19.2：多高斯对径向指数的残差。`exp(−ρ / r)` 在 0.3 r 到 6 r 之间跨 300 倍；中心 0.3 r 以内
+    /// （135 画幅约 1 个光晕网格像素）高斯叠加比尖峰低，光点本身盖住，不要求。
+    #[test]
+    fn halation_gaussians_fit_radial_exponential() {
+        let mut worst = (0.0f64, 0.0);
+        for n in 0..=570 {
+            let rho = 0.3 + f64::from(n) * 0.01;
+            let e = radial_gaussians(rho) / radial_exponential(rho) - 1.0;
+            if e.abs() > worst.0.abs() {
+                worst = (e, rho);
+            }
+        }
+        // 包围能量：半径 ρ 以内的光占多少。
+        let mut energy = 0.0f64;
+        for n in 1..=1200 {
+            let rho = f64::from(n) * 0.01;
+            let exact = 1.0 - (1.0 + rho) * (-rho).exp();
+            let fit: f64 = HALATION_GAUSSIANS
+                .iter()
+                .map(|&(w, s)| w * (1.0 - (-0.5 * rho * rho / (s * s)).exp()))
+                .sum();
+            energy = energy.max((fit - exact).abs());
+        }
+        let moment: f64 = HALATION_GAUSSIANS
+            .iter()
+            .map(|&(w, s)| 2.0 * w * s * s)
+            .sum();
+        eprintln!(
+            "光晕径向剖面：0.3–6 r 相对残差最大 {:+.2}%（{:.2} r 处，阈值 6%），包围能量最大差 {:.2}%（阈值 0.5%），均方半径 {:.3} r²（指数 6）",
+            100.0 * worst.0,
+            worst.1,
+            100.0 * energy,
+            moment
+        );
+        assert!(worst.0.abs() <= 0.06);
+        assert!(energy <= 0.005);
+    }
+
+    /// 规格 19.2：点光源的光晕是圆的。光晕网格上放一个点，同半径的轴向和对角（轴向在 ln 上按三点抛物线
+    /// 插到对角的半径）之比；能量守恒。半径取胶片包的范围（220–260 μm，光晕网格 70.3 μm/px）。
+    #[test]
+    fn halation_is_round() {
+        let size = Size::new(161, 161);
+        let c = 80usize;
+        let mut point = vec![[0.0; 3]; size.pixels() as usize];
+        point[c * 161 + c] = [1.0; 3];
+        for radius_um in [220.0, 250.0, 260.0] {
+            let radius_px = radius_um / (36_000.0 / 512.0);
+            let blurred = halation_blur(&point, size, radius_px);
+            let total: f64 = blurred.iter().map(|v| v[0]).sum();
+            assert!((total - 1.0).abs() < 1e-9, "能量守恒：{total}");
+            let at = |x: usize, y: usize| blurred[(c + y) * 161 + c + x][1];
+            let mut worst = (0.0f64, 0.0);
+            let mut far = (0.0f64, 0.0);
+            let mut step = 1;
+            loop {
+                let rho = step as f64 * std::f64::consts::SQRT_2;
+                if rho > 6.0 * radius_px {
+                    break;
+                }
+                let i = rho.floor() as usize;
+                let f = rho - i as f64;
+                let [p0, p1, p2] = [i - 1, i, i + 1].map(|x| at(x, 0).ln());
+                let axis = (p1 + 0.5 * f * (p2 - p0) + 0.5 * f * f * (p2 - 2.0 * p1 + p0)).exp();
+                let e = axis / at(step, step) - 1.0;
+                let slot = if rho <= 4.0 * radius_px {
+                    &mut worst
+                } else {
+                    &mut far
+                };
+                if e.abs() > slot.0.abs() {
+                    *slot = (e, rho / radius_px);
+                }
+                step += 1;
+            }
+            eprintln!(
+                "光晕 {radius_um} μm（{radius_px:.2} px）：同半径轴向比对角，4 r 以内最大 {:+.2}%（{:.1} r，阈值 {:.0}%），4–6 r {:+.2}%（{:.1} r，阈值 {:.0}%）",
+                100.0 * worst.0,
+                worst.1,
+                100.0 * MAX_ANISOTROPY,
+                100.0 * far.0,
+                far.1,
+                100.0 * MAX_ANISOTROPY_FAR,
+            );
+            assert!(worst.0.abs() <= MAX_ANISOTROPY);
+            assert!(far.0.abs() <= MAX_ANISOTROPY_FAR);
         }
     }
 

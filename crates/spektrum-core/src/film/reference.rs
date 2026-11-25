@@ -199,7 +199,7 @@ pub fn dir_raw_lookup(curve: &DirRawCurve, log_h_eff: [f64; 3]) -> [f64; 3] {
     })
 }
 
-/// 规格 19.4：查颗粒度曲线（按净染料密度 `c[k]` 线性插值，得 `sigma_aperture`）。
+/// 规格 19.4：查颗粒度曲线（按染料量 `c[k]` 线性插值，得染料量的 `sigma_aperture`）。
 pub fn granularity_lookup(curve: &GranularityCurve, c: [f64; 3]) -> [f64; 3] {
     let last = (GRANULARITY_POINTS - 1) as f64;
     std::array::from_fn(|k| {
@@ -372,10 +372,7 @@ pub fn trace_negative_image(
     let halation_e = if need_hal {
         let down = spatial::downsample_area_rgb(&linear_e, size, hal_size);
         let hal_px_um = spatial::pixel_um(hal_size);
-        let ker = spatial::exp_kernel_1d(sp.halation_radius_um / hal_px_um);
-        let kernels = [ker, ker, ker];
-        let tmp = spatial::convolve_h_3ch(&down, hal_size, &kernels);
-        spatial::convolve_v_3ch(&tmp, hal_size, &kernels)
+        spatial::halation_blur(&down, hal_size, sp.halation_radius_um / hal_px_um)
     } else {
         vec![[0.0; 3]; hal_size.pixels() as usize]
     };

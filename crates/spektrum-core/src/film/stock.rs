@@ -116,7 +116,7 @@ pub struct CameraExposure {
 pub struct SpatialParams {
     /// Frieser 指数乳剂散射半径（μm，红/绿/蓝层，由手册 MTF 离线拟合）。
     pub scatter_um: [f64; 3],
-    /// 片基反射大半径光晕的指数核半径（μm，> 0）。
+    /// 片基反射大半径光晕的径向剖面 exp(−ρ / r) 的半径 r（μm，> 0）。
     pub halation_radius_um: f64,
     /// 各层片基反射占比（红/绿/蓝层，∈ [0, 0.5]）。
     pub halation_weight: [f64; 3],
@@ -133,7 +133,7 @@ pub struct GranularityData {
     pub aperture_um: f64,
     /// 有效染料云直径（μm，典型 12.0）。
     pub cloud_diameter_um: f64,
-    /// 红/绿/蓝层的 `[净染料密度, sigma_aperture]` 折线，横坐标严格递增，值 ≥ 0。
+    /// 红/绿/蓝层的 `[染料量, 染料量的 sigma_aperture]` 折线（染料量同 L2 的 c），横坐标严格递增，值 ≥ 0。
     pub curves: [Vec<[f64; 2]>; 3],
 }
 
@@ -493,7 +493,7 @@ fn granularity_curve(name: &str, points: Vec<[f64; 2]>) -> Result<Vec<[f64; 2]>,
         return Err(invalid(key, "有不是有限数的值"));
     }
     if points.iter().any(|p| p[0] < 0.0 || p[1] < 0.0) {
-        return Err(invalid(key, "净密度和颗粒度必须 ≥ 0"));
+        return Err(invalid(key, "染料量和颗粒度必须 ≥ 0"));
     }
     if let Some(pair) = points.windows(2).find(|pair| pair[1][0] <= pair[0][0]) {
         return Err(invalid(

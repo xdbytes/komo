@@ -168,6 +168,39 @@ fn pgi_curve_matches_kodak_tables() {
     );
 }
 
+/// Status M 颗粒度 → 染料量颗粒度（胶片模型规格第 19.4 节）：VISION3 250D 三个通道净密度都是 1.0 处的
+/// 染料量、σ_c；换回 Status M 等于原来的；三层独立解不出来（方差为负）时报错。
+#[test]
+fn status_m_granularity_to_dye() {
+    let (datasheets, _) = repository();
+    let sheet = Sheet::load(&datasheets, "kodak-vision3-250d-5207").unwrap();
+    let dyes = sheet_dyes(&sheet).unwrap();
+    let sigma_m = [5.38e-3, 6.31e-3, 13.41e-3];
+    let n = grain::from_status_m(&dyes, [1.0; 3], sigma_m, [0.9; 3]).unwrap();
+    eprintln!(
+        "250D 净密度 1.0：c = {:.3?}，σ_c × 1000 = {:.2?}",
+        n.c,
+        n.sigma.map(|s| 1e3 * s)
+    );
+    for (value, expected) in n.c.iter().zip([1.081, 0.941, 1.001]) {
+        assert!((value - expected).abs() < 5e-3, "{value} {expected}");
+    }
+    for (value, expected) in n.sigma.iter().zip([6.32e-3, 7.35e-3, 15.13e-3]) {
+        assert!((value - expected).abs() < 2e-5, "{value} {expected}");
+    }
+    let products = spectral::products(&spektrum_core::densitometry::STATUS_M);
+    for k in 0..3 {
+        let g = grain::density_gradient(&products[k], &dyes, n.c);
+        let back = (0..3)
+            .map(|j| (g[j] * n.sigma[j]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        assert!((back - sigma_m[k]).abs() < 1e-12);
+    }
+    let err = grain::from_status_m(&dyes, [1.0; 3], [1e-4, 6e-3, 13e-3], [0.9; 3]).unwrap_err();
+    assert!(err.to_string().contains("方差"), "{err}");
+}
+
 #[test]
 fn dates() {
     assert_eq!(civil_date(0), "1970-01-01");

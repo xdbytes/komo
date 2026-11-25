@@ -92,7 +92,7 @@ dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合�
     [0.07, 0.0, 0.07],
     [0.02, 0.07, 0.0],
 ]
-# H-1-5213t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves
+# H-1-5213t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
 granularity = { aperture_um = 48.0, cloud_diameter_um = 11.0 }
 
 [[stock]]
@@ -110,7 +110,7 @@ dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合�
     [0.07, 0.0, 0.07],
     [0.02, 0.07, 0.0],
 ]
-# H-1-5207t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves
+# H-1-5207t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
 granularity = { aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
 [[stock]]
@@ -128,7 +128,7 @@ dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合�
     [0.07, 0.0, 0.07],
     [0.02, 0.07, 0.0],
 ]
-# H-1-5219t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves
+# H-1-5219t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
 granularity = { aperture_um = 48.0, cloud_diameter_um = 14.0 }
 
 [[stock]]
@@ -184,7 +184,7 @@ dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合�
     [0.07, 0.0, 0.07],
     [0.02, 0.07, 0.0],
 ]
-# AF3-174E 第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径，净密度 1.0 处）
+# AF3-174E 第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 3.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
 [[stock]]
@@ -202,7 +202,7 @@ dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合�
     [0.08, 0.0, 0.08],
     [0.02, 0.08, 0.0],
 ]
-# AF3-207U 第 30 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处）
+# AF3-207U 第 30 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
 [[stock]]
@@ -220,7 +220,7 @@ dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合�
     [0.10, 0.0, 0.10],
     [0.02, 0.10, 0.0],
 ]
-# AF3-207U 第 33 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处）
+# AF3-207U 第 33 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
 
 [[stock]]

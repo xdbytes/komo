@@ -47,7 +47,7 @@ datasheet = "kodak-endura-premier-e4070"
 
 - 每个数（`log_h_ref`、`illuminant`）旁边写手册原文的出处，和 `recipe.toml` 的 `[check]` 一样。
 - 手册给了三条染料的（VISION3）不写 `dyes`，直接用。
-- 负片的空间效果（格式第 2 版，第 3.1 节）：`halation_radius_um`、`halation_weight`、`dir_interlayer`（DIR 抑制矩阵的层间项，对角写 0）、`granularity`，手册没附 MTF 的写 `mtf_template`。`granularity` 没有自己的颗粒度曲线时写 `template`（形状模板的手册）和富士的 `rms_at_1`，或柯达的 `pgi`（135 底片印片的 PGI，`pgi_print` 是印片尺寸 `4x6`、`8x10`、`16x20`，缺省 `4x6`）加 `template_pgi`（模板当作 4×6 的 PGI，手定），换算见胶片模型规格第 19.4 节。`halation_*` 和 `dir_interlayer` 是手定的常数，没有手册或论文给的数（2026-11-25 复核时查明，D-35 补充）；DIR 的对角项由 `pack` 按手册 MTF 拟合（胶片模型规格第 19.3 节）。
+- 负片的空间效果（格式第 2 版，第 3.1 节）：`halation_radius_um`、`halation_weight`、`dir_interlayer`（DIR 抑制矩阵的层间项，对角写 0）、`granularity`，手册没附 MTF 的写 `mtf_template`。`granularity` 没有自己的颗粒度曲线时写 `template`（形状模板的手册）和富士的 `rms_at_1`（手册的单个 48 μm Diffuse RMS × 1000，净密度 1.0，按视觉密度理解，是推断），或柯达的 `pgi`（135 底片印片的 PGI，`pgi_print` 是印片尺寸 `4x6`、`8x10`、`16x20`，缺省 `4x6`）加 `template_pgi`（模板当作 4×6 的 PGI，手定），换算见胶片模型规格第 19.4 节。`halation_*` 和 `dir_interlayer` 是手定的常数，没有手册或论文给的数（2026-11-25 复核时查明，D-35 补充）；DIR 的对角项由 `pack` 按手册 MTF 拟合（胶片模型规格第 19.3 节）。
 - M3 只生成第一对（Portra 400、Endura Premier）和 VISION3 250D（检验和 M5 用）。
 
 ## 3. 胶片包
@@ -137,11 +137,14 @@ dir_matrix = [
 # 测量孔径直径（μm，通常 48.0）与有效染料云直径（μm）
 aperture_um = 48.0
 cloud_diameter_um = 12.0
-# 各层 [净染料密度, sigma_aperture] 折线（横坐标严格递增，值 ≥ 0）
-red = [[0.0, 0.005], ...]
-green = [[0.0, 0.005], ...]
-blue = [[0.0, 0.009], ...]
+# 各层 [染料量, 染料量的 sigma_aperture] 折线（横坐标严格递增，值 ≥ 0）：染料量是这款负片峰值归一的染料的量，
+# 同 L2 输出的 c；sigma 是测量孔径下染料量的标准差，不是密度计读到的 σ
+red = [[0.0, 0.0057], ...]
+green = [[0.0, 0.0056], ...]
+blue = [[0.0, 0.0123], ...]
 ```
+
+**字段含义的更正（2026-11-25）**：`[granularity]` 的折线原来写的是“净染料密度”，`spektrum-digitize pack` 实际填的却是手册的 Status M 净密度和 σ；引擎从一开始就按染料量 c、染料量的 σ 用（第 19.4 节）。现在 `pack` 换算成染料量（胶片模型规格第 19.4 节），和引擎的用法一致。格式不升版：引擎怎么读、怎么校验都没变，变的只是生成的数字（`data_version` 记着），旧的第 2 版文件照样能读。
 
 引擎同时校验：`scatter_um` ≥ 0、`halation_radius_um` > 0、`halation_weight` ∈ [0, 0.5]、`dir_sigma_um` ≥ 0、`dir_matrix` 各元素 ≥ 0 且行和使中灰反推曲线严格单调、`aperture_um` > 0、`cloud_diameter_um` ≥ 0、三条颗粒度曲线至少 2 点且横坐标严格递增。
 

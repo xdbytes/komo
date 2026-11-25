@@ -67,8 +67,8 @@ pub struct DirRawCurve {
     pub values: Vec<[f64; 3]>,
 }
 
-/// 颗粒度查找表（规格第 19.4 节）：按净染料密度 `[0, max_density[k]]` 等间隔采样
-/// [`GRANULARITY_POINTS`] 点，存测量孔径 `aperture_um` 下的 RMS 颗粒度 `sigma_aperture`。
+/// 颗粒度查找表（规格第 19.4 节）：按染料量 `[0, max_density[k]]` 等间隔采样 [`GRANULARITY_POINTS`] 点，
+/// 存测量孔径 `aperture_um` 下染料量的 RMS `sigma_aperture`。
 #[derive(Clone, Debug, PartialEq)]
 pub struct GranularityCurve {
     pub aperture_um: f64,
@@ -631,7 +631,7 @@ pub fn dir_raw_curve(
     Ok(DirRawCurve { range, values })
 }
 
-/// 规格 19.4：把胶片包里的颗粒度折线重采样为 256 点等间隔表（下限 0，上限为折线最大净密度）。
+/// 规格 19.4：把胶片包里的颗粒度折线重采样为 256 点等间隔表（下限 0，上限为折线最大的染料量）。
 pub fn granularity_lut(data: &GranularityData) -> GranularityCurve {
     let max_density: [f64; 3] = std::array::from_fn(|k| {
         let last = data.curves[k][data.curves[k].len() - 1][0];

@@ -5,6 +5,7 @@
 //! 超出手册所画范围的外推（第 16.1 节）、只有中灰的手册拆染料（第 12.1 节）、染料峰值归一
 //! （第 11.1 节）。特性曲线按读出的折线原样放。生成的文本交给引擎的 `FilmStock::from_toml` 校验。
 
+pub mod grain;
 mod spatial;
 mod split;
 #[cfg(test)]
@@ -82,7 +83,8 @@ struct GranularityConfig {
     pgi_print: Option<String>,
     /// 模板胶片当作 135 底片 4×6 印片的 PGI（手定，D-35 补充）。
     template_pgi: Option<f64>,
-    /// 手册给出的 48 μm 孔径 Diffuse RMS Granularity 标称值（乘 1000 后的整数，如富士 Pro 400H = 4，Pro 160S = 3）。
+    /// 手册给出的 48 μm 孔径 Diffuse RMS Granularity 标称值（乘 1000 后的整数，如富士 Pro 400H = 4，Pro 160S = 3），
+    /// 净密度 1.0 处，按视觉密度理解（推断，胶片模型规格第 19.4 节、D-35 补充）。
     rms_at_1: Option<f64>,
     aperture_um: f64,
     cloud_diameter_um: f64,
@@ -139,6 +141,18 @@ struct PackGranularity {
     curves: [Curve; 3],
 }
 
+/// 只给一个视觉密度颗粒度的负片（富士）：模板的曲线还没乘倍数，要等引擎建好这款负片的中灰曲线才能定
+/// （[`calibrate_visual_rms`]）。
+struct VisualRms {
+    /// 手册的数（×1000）。
+    rms: f64,
+    /// 模板胶片沿中灰的染料量和 σ_c、它的染料。
+    template_neutral: Vec<grain::Neutral>,
+    template_dyes: grain::Dyes,
+    /// 写进说明的模板名。
+    template: String,
+}
+
 /// 一个胶片包的内容（还没写成文本）。
 struct Pack {
     id: String,
@@ -154,6 +168,8 @@ struct Pack {
     characteristic: [Curve; 3],
     spatial: Option<SpatialParams>,
     granularity: Option<PackGranularity>,
+    /// 负片：颗粒度的倍数要按单个视觉密度颗粒度定的。
+    visual_rms: Option<VisualRms>,
     /// 负片：拟合 DIR 对角项要贴合的三层 MTF（手册的，或借用的模板手册的；单条 visual 时三层同一条）。
     mtf_target: Option<[Curve; 3]>,
 }
@@ -179,7 +195,13 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
     let paper = FilmStock::from_toml(&render(paper, "provisional"))
         .with_context(|| format!("胶片包 {}", paper.id))?;
     for pack in packs.iter_mut().filter(|p| p.kind == StockKind::Negative) {
-        calibrate_dir(pack, &paper).with_context(|| format!("胶片包 {} 的 DIR", pack.id))?;
+        let stock = FilmStock::from_toml(&render(pack, "provisional"))
+            .with_context(|| format!("对角为 0 的胶片包 {} 通不过引擎的校验", pack.id))?;
+        let model = FilmModel::build(&stock, &paper)
+            .map_err(|e| anyhow::anyhow!("建 {} 的表：{e:?}", pack.id))?;
+        calibrate_dir(pack, &model).with_context(|| format!("胶片包 {} 的 DIR", pack.id))?;
+        calibrate_visual_rms(pack, &model)
+            .with_context(|| format!("胶片包 {} 的颗粒度", pack.id))?;
     }
     let mut out = Vec::new();
     for (entry, pack) in list.stock.iter().zip(packs) {
@@ -305,6 +327,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
     };
 
     let mut mtf_target = None;
+    let mut visual_rms = None;
     let (spatial, granularity) = match kind {
         StockKind::Negative => {
             let (mtf_curves, mtf_source_note) = if let Some(tmpl_id) = &entry.mtf_template {
@@ -393,37 +416,31 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             mtf_target = Some(mtf_curves.clone());
 
             let gcfg = entry.granularity.as_ref().context("负片要写 granularity")?;
+            let dyes = grain::Dyes {
+                dye,
+                dmin: dmin.context("负片没有最小密度")?,
+            };
             let curves = match &gcfg.template {
                 None => {
                     used_for.push("granularity");
-                    let dens = [
-                        sheet.curve("granularity", "density_red")?.clone(),
-                        sheet.curve("granularity", "density_green")?.clone(),
-                        sheet.curve("granularity", "density_blue")?.clone(),
-                    ];
-                    let sig = [
-                        sheet.curve("granularity", "granularity_red")?.clone(),
-                        sheet.curve("granularity", "granularity_green")?.clone(),
-                        sheet.curve("granularity", "granularity_blue")?.clone(),
-                    ];
+                    let (dens, sig) = granularity_figure(&sheet)?;
                     notes.push(format!(
-                        "颗粒度（胶片模型规格第 19.4 节，D-35）：直接取自手册 {:.0} μm 孔径 Diffuse rms Granularity 曲线。",
+                        "颗粒度（胶片模型规格第 19.4 节，D-35）：取自手册 {:.0} μm 孔径 Diffuse rms Granularity 曲线（Status M），沿中灰反解染料量、按三层独立换成染料量的颗粒度。",
                         gcfg.aperture_um
                     ));
-                    spatial::extract_granularity(&dens, &sig, 1.0)?
+                    grain::curves(&grain::neutral(&dyes, &dens, &sig)?, 1.0)?
                 }
                 Some(template_id) => {
                     let tmpl = Sheet::load(datasheets, template_id)?;
-                    let dens = [
-                        tmpl.curve("granularity", "density_red")?.clone(),
-                        tmpl.curve("granularity", "density_green")?.clone(),
-                        tmpl.curve("granularity", "density_blue")?.clone(),
-                    ];
-                    let sig = [
-                        tmpl.curve("granularity", "granularity_red")?.clone(),
-                        tmpl.curve("granularity", "granularity_green")?.clone(),
-                        tmpl.curve("granularity", "granularity_blue")?.clone(),
-                    ];
+                    let (dens, sig) = granularity_figure(&tmpl)?;
+                    let template_dyes = sheet_dyes(&tmpl)?;
+                    let template_neutral = grain::neutral(&template_dyes, &dens, &sig)?;
+                    let template = format!(
+                        "{}（{} {}）",
+                        tmpl.recipe.source.id,
+                        tmpl.recipe.source.publication,
+                        tmpl.recipe.source.edition
+                    );
                     if let Some((_, used)) = sources
                         .iter_mut()
                         .find(|(s, _)| s.id == tmpl.recipe.source.id)
@@ -432,20 +449,16 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     } else {
                         sources.push((tmpl.recipe.source.clone(), vec!["granularity_template"]));
                     }
-                    if let Some(rms_val) = gcfg.rms_at_1 {
-                        // 富士手册给出 48 μm Diffuse RMS 值（×1000，净密度 1.0 处）：以模板绿层在净密度 1.0 处的值按比例缩放。
-                        let base = spatial::extract_granularity(&dens, &sig, 1.0)?;
-                        let ref_sigma = at(&base[1], 1.0);
-                        let target_sigma = rms_val / 1000.0;
-                        let scale = target_sigma / ref_sigma.max(1e-6);
-                        notes.push(format!(
-                            "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册给出 {:.0} μm Diffuse RMS = {rms_val:.1}，以 {}（{} {}）的曲线为形状模板缩放 ×{scale:.4}。",
-                            gcfg.aperture_um,
-                            tmpl.recipe.source.id,
-                            tmpl.recipe.source.publication,
-                            tmpl.recipe.source.edition,
-                        ));
-                        spatial::extract_granularity(&dens, &sig, scale)?
+                    if let Some(rms) = gcfg.rms_at_1 {
+                        // 倍数等引擎建好这款负片的中灰曲线再定（calibrate_visual_rms）。
+                        let curves = grain::curves(&template_neutral, 1.0)?;
+                        visual_rms = Some(VisualRms {
+                            rms,
+                            template_neutral,
+                            template_dyes,
+                            template,
+                        });
+                        curves
                     } else {
                         let pgi = gcfg.pgi.context("使用颗粒度模板时要写 pgi 或 rms_at_1")?;
                         let template_pgi = gcfg
@@ -455,15 +468,12 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                         let curve = spatial::PgiCurve::fit();
                         let scale = curve.ratio(pgi, print, template_pgi, "4x6")?;
                         notes.push(format!(
-                            "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}（135 底片 {print} 印片），以 {}（{} {}，当作 4×6 印片 PGI {template_pgi:.0}，手定）的 {:.0} μm RMS 曲线为形状模板，按柯达 E-58（2000-07）、E-182（1997-02）放大倍率表拟合的 PGI–颗粒度曲线（均方根残差 {:.2} PGI；这一段颗粒度每翻一倍约 {:.1} PGI）缩放 ×{scale:.4}。",
-                            tmpl.recipe.source.id,
-                            tmpl.recipe.source.publication,
-                            tmpl.recipe.source.edition,
+                            "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}（135 底片 {print} 印片），以 {template}（当作 4×6 印片 PGI {template_pgi:.0}，手定）的 {:.0} μm RMS 曲线（Status M，按它自己的染料换成染料量的颗粒度）为形状模板，按柯达 E-58（2000-07）、E-182（1997-02）放大倍率表拟合的 PGI–颗粒度曲线（均方根残差 {:.2} PGI；这一段颗粒度每翻一倍约 {:.1} PGI）缩放 ×{scale:.4}。",
                             gcfg.aperture_um,
                             curve.rms,
                             curve.pgi_per_doubling(pgi),
                         ));
-                        spatial::extract_granularity(&dens, &sig, scale)?
+                        grain::curves(&template_neutral, scale)?
                     }
                 }
             };
@@ -515,19 +525,17 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         characteristic,
         spatial,
         granularity,
+        visual_rms,
         mtf_target,
     })
 }
 
-/// DIR 抑制矩阵的对角项由手册 MTF 拟合（D-35；胶片模型规格第 19.3 节）：先按胶片包（对角为 0）
-/// 让引擎建表，取中灰正常曝光点处染料量对 lg H 的斜率 γ（DIR 不改中灰曲线，所以和对角项无关），
+/// DIR 抑制矩阵的对角项由手册 MTF 拟合（D-35；胶片模型规格第 19.3 节）：`model` 是引擎按胶片包（对角
+/// 为 0）建的表，取中灰正常曝光点处染料量对 lg H 的斜率 γ（DIR 不改中灰曲线，所以和对角项无关），
 /// 再逐行最小二乘拟合对角项，使引擎 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册的 MTF；
 /// 层间项（非对角）是 `stocks.toml` 手写的，单独就超过手册允许的增益时对角取 0、层间项整体缩小。
-fn calibrate_dir(pack: &mut Pack, paper: &FilmStock) -> Result<()> {
+fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     let target = pack.mtf_target.clone().context("负片没有 MTF")?;
-    let stock = FilmStock::from_toml(&render(pack, "provisional"))
-        .context("对角为 0 的胶片包通不过引擎的校验")?;
-    let model = FilmModel::build(&stock, paper).map_err(|e| anyhow::anyhow!("建表：{e:?}"))?;
     const STEP: f64 = 0.005;
     let x = model.log_h_ref;
     let hi = curve_lookup(&model.negative_curve, [x + STEP; 3]);
@@ -542,7 +550,7 @@ fn calibrate_dir(pack: &mut Pack, paper: &FilmStock) -> Result<()> {
         let fit = spatial::fit_dir_row(
             &target[j],
             j,
-            sp.scatter_um[j],
+            sp.scatter_um,
             interlayer[j],
             gamma,
             sp.dir_sigma_um,
@@ -559,7 +567,7 @@ fn calibrate_dir(pack: &mut Pack, paper: &FilmStock) -> Result<()> {
     }
     sp.dir_matrix = rows;
     pack.notes.push(format!(
-        "DIR 抑制矩阵（胶片模型规格第 19.3 节，D-35）：层间（非对角）项按 stocks.toml；对角项由 MTF 拟合：取中灰正常曝光点处染料量对 lg H 的斜率 γ = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使引擎 DIR 模型的 MTF m_opt(f)·(1 − Σ A γ G(f))/(1 − Σ A γ) 贴合手册的 MTF，得对角 [{}, {}, {}]（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）{}。",
+        "DIR 抑制矩阵（胶片模型规格第 19.3 节，D-35）：层间（非对角）项按 stocks.toml；对角项由 MTF 拟合：取中灰正常曝光点处染料量对 lg H 的斜率 γ = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使引擎 DIR 模型的 MTF (m_opt,j(f) − Σ A γ G(f) m_opt(f))/(1 − Σ A γ) 贴合手册的 MTF，得对角 [{}, {}, {}]（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）{}。",
         gamma[0],
         gamma[1],
         gamma[2],
@@ -576,6 +584,79 @@ fn calibrate_dir(pack: &mut Pack, paper: &FilmStock) -> Result<()> {
         },
     ));
     Ok(())
+}
+
+/// 只给一个视觉密度颗粒度的负片（富士，胶片模型规格第 19.4 节，D-35 补充）：沿这款负片自己的中灰（引擎的
+/// L2 反解，`model`），在视觉净密度 1.0 处令视觉密度的 σ 等于手册的数，反求模板 σ_c 曲线的倍数。
+fn calibrate_visual_rms(pack: &mut Pack, model: &FilmModel) -> Result<()> {
+    let Some(target) = pack.visual_rms.take() else {
+        return Ok(());
+    };
+    let dyes = grain::Dyes {
+        dye: pack.dye,
+        dmin: pack.dmin.context("负片没有最小密度")?,
+    };
+    let granularity = pack.granularity.as_mut().context("负片没有颗粒度")?;
+    let c = grain::at_visual_density(&dyes, model.negative_curve.values.iter(), 1.0)
+        .context("中灰到不了视觉净密度 1.0")?;
+    let sigma = grain::visual_sigma(&dyes, c, grain::sigma_at(&granularity.curves, c));
+    let scale = target.rms / 1000.0 / sigma;
+    // 对照：按模板自己的染料和中灰算，倍数是多少。
+    let template_c = grain::at_visual_density(
+        &target.template_dyes,
+        target.template_neutral.iter().map(|n| &n.c),
+        1.0,
+    )
+    .context("模板的中灰到不了视觉净密度 1.0")?;
+    let template_sigma = grain::visual_sigma(
+        &target.template_dyes,
+        template_c,
+        grain::sigma_at(&granularity.curves, template_c),
+    );
+    let template_scale = target.rms / 1000.0 / template_sigma;
+    granularity.curves = grain::curves(&target.template_neutral, scale)?;
+    pack.notes.push(format!(
+        "颗粒度（胶片模型规格第 19.4 节，D-35 补充）：本手册给出 {:.0} μm Diffuse RMS = {:.0}（净密度 1.0，没写滤镜）。按视觉密度（ISO 5-3：2856 K 黑体 × CIE 1931 ȳ）理解，这是推断：柯达同类手册（EXR 100T H-1-7248、EXR 50D H-1-5245，1999-03）的单个数脚注写明按净视觉密度 1.0、48 μm 读。以 {} 的曲线（Status M，按它自己的染料换成染料量的颗粒度）为形状模板，沿本款中灰在视觉净密度 1.0（染料量 {:.3}、{:.3}、{:.3}）处令视觉 σ = {:.0} × 10⁻³，缩放 ×{scale:.4}（按模板自己的染料和中灰算是 ×{template_scale:.4}）。",
+        granularity.aperture_um,
+        target.rms,
+        target.template,
+        c[0],
+        c[1],
+        c[2],
+        target.rms,
+    ));
+    Ok(())
+}
+
+/// 手册颗粒度图的三条密度和三条 σD。
+fn granularity_figure(sheet: &Sheet) -> Result<([Curve; 3], [Curve; 3])> {
+    let three = |prefix: &str| -> Result<[Curve; 3]> {
+        Ok([
+            sheet
+                .curve("granularity", &format!("{prefix}_red"))?
+                .clone(),
+            sheet
+                .curve("granularity", &format!("{prefix}_green"))?
+                .clone(),
+            sheet
+                .curve("granularity", &format!("{prefix}_blue"))?
+                .clone(),
+        ])
+    };
+    Ok((three("density")?, three("granularity")?))
+}
+
+/// 手册给了三条染料的（VISION3）：重采样、峰值归一的染料和最小密度，同 [`build`]。
+fn sheet_dyes(sheet: &Sheet) -> Result<grain::Dyes> {
+    let dye = |name| -> Result<Spectrum> {
+        Ok(normalize_peak(clamped(
+            sheet.curve("spectral_dye_density", name)?,
+        )))
+    };
+    Ok(grain::Dyes {
+        dye: [dye("cyan")?, dye("magenta")?, dye("yellow")?],
+        dmin: clamped(sheet.curve("spectral_dye_density", "minimum_density")?),
+    })
 }
 
 fn split_note(result: &split::Split, templates: &[Curve; 3], template: &Source) -> String {
@@ -792,7 +873,7 @@ fn render(pack: &Pack, data_version: &str) -> String {
     if let Some(gr) = &pack.granularity {
         let _ = writeln!(
             out,
-            "\n[granularity]  # 物理颗粒度：[净染料密度, sigma_aperture]（film-data.md 第 3.1 节，D-35）"
+            "\n[granularity]  # 物理颗粒度：[染料量, 染料量的 sigma_aperture]（film-data.md 第 3.1 节，D-35）"
         );
         let _ = writeln!(out, "aperture_um = {}", gr.aperture_um);
         let _ = writeln!(out, "cloud_diameter_um = {}", gr.cloud_diameter_um);

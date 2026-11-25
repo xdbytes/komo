@@ -1,11 +1,12 @@
-//! 胶片包格式第 2 版的空间参数离线拟合（MTF → Frieser 散射半径 + Nelson DIR 化学扩散）
-//! 与颗粒度曲线提取（`docs/specs/film-model.md` 第 19 节、`docs/specs/film-data.md` 第 3.1 节）。
+//! 胶片包格式第 2 版的空间参数离线拟合（MTF → Frieser 散射半径 + Nelson DIR 化学扩散）与 Print Grain
+//! Index 的换算（`docs/specs/film-model.md` 第 19 节、`docs/specs/film-data.md` 第 3.1 节）。颗粒度曲线
+//! 的换算在 `grain.rs`。
 
 use std::f64::consts::PI;
 
 use anyhow::{Result, bail};
 
-use super::{Curve, at};
+use super::Curve;
 
 /// 单层 MTF 的离线拟合结果。
 #[derive(Clone, Copy, Debug)]
@@ -160,27 +161,31 @@ pub fn fit_channel_mtf(curve: &Curve) -> Result<ChannelMtfFit> {
     })
 }
 
-/// 引擎 DIR 模型（胶片模型规格第 19.3 节）在中性正弦靶下的 MTF（百分点），按小信号线性化：
-/// c = C_raw(lgH − A·c̄)、c̄ 是 c₀ 的高斯模糊、C_raw′ = γ / (1 − Σ A γ)，于是第 j 层
-/// M_j(f) = m_opt(f) · (1 − Σ_i A_ji γ_i G_i(f)) / (1 − Σ_i A_ji γ_i)，G_i(f) = exp(−2π²σ_i²f²)。
-/// 只有一个 σ 时就是 [`mtf_model`] 的形式，a = Σ A γ / (1 − Σ A γ)。
+/// 引擎 DIR 模型（胶片模型规格第 19.3 节）在中性正弦靶下第 `j` 层的 MTF（百分点），按小信号线性化：
+/// c = C_raw(lgH − A·c̄)、c̄ 是 c₀ 的高斯模糊、C_raw′ = γ / (1 − Σ A γ)，c₀ 的第 i 层带着自己的散射
+/// m_opt,i，于是
+/// M_j(f) = (m_opt,j − Σ_i A_ji γ_i G_i m_opt,i) / (1 − Σ_i A_ji γ_i)，G_i(f) = exp(−2π²σ_i²f²)。
+/// 三层散射相同、只有一个 σ 时就是 [`mtf_model`] 的形式，a = Σ A γ / (1 − Σ A γ)。
 pub fn engine_mtf(
     f: f64,
-    scatter_um: f64,
+    j: usize,
+    scatter_um: [f64; 3],
     row: [f64; 3],
     gamma: [f64; 3],
     sigma_um: [f64; 3],
 ) -> f64 {
-    let x = 2.0 * PI * scatter_um * 1e-3 * f;
-    let m_opt = 1.0 / (1.0 + x * x);
+    let m_opt = scatter_um.map(|r| {
+        let x = 2.0 * PI * r * 1e-3 * f;
+        1.0 / (1.0 + x * x)
+    });
     let total: f64 = (0..3).map(|i| row[i] * gamma[i]).sum();
     let blurred: f64 = (0..3)
         .map(|i| {
             let s_mm = sigma_um[i] * 1e-3;
-            row[i] * gamma[i] * (-2.0 * PI * PI * s_mm * s_mm * f * f).exp()
+            row[i] * gamma[i] * m_opt[i] * (-2.0 * PI * PI * s_mm * s_mm * f * f).exp()
         })
         .sum();
-    100.0 * m_opt * (1.0 - blurred) / (1.0 - total)
+    100.0 * (m_opt[j] - blurred) / (1.0 - total)
 }
 
 /// 由手册 MTF 拟合出的 DIR 对角项（D-35：“σ_dir 和对角抑制项由手册 MTF 拟合”）。
@@ -195,12 +200,12 @@ pub struct DirRowFit {
     pub rmse: f64,
 }
 
-/// 第 j 行：给定散射半径、各层 σ、各层中灰处染料量对 lg H 的斜率 γ 和层间项，最小二乘拟合
+/// 第 j 行：给定三层散射半径、各层 σ、各层中灰处染料量对 lg H 的斜率 γ 和层间项，最小二乘拟合
 /// 对角项使 [`engine_mtf`] 贴合手册的这条 MTF。行和 Σ A γ 限制在 0.9 以下（再大反推曲线会不单调）。
 pub fn fit_dir_row(
     curve: &Curve,
     j: usize,
-    scatter_um: f64,
+    scatter_um: [f64; 3],
     interlayer: [f64; 3],
     gamma: [f64; 3],
     sigma_um: [f64; 3],
@@ -209,7 +214,7 @@ pub fn fit_dir_row(
     let rmse_of = |row: [f64; 3]| {
         let sum: f64 = curve
             .iter()
-            .map(|&[f, y]| (engine_mtf(f, scatter_um, row, gamma, sigma_um) - y).powi(2))
+            .map(|&[f, y]| (engine_mtf(f, j, scatter_um, row, gamma, sigma_um) - y).powi(2))
             .sum();
         (sum / curve.len() as f64).sqrt()
     };
@@ -278,60 +283,6 @@ pub fn fit_mtf(curves: &[Curve; 3]) -> Result<MtfFit> {
             fit_channel_mtf(&curves[2])?,
         ],
     })
-}
-
-/// 将手册颗粒度图（同横轴 `log_relative_exposure` 上的 `density_*` 与 `granularity_*`）
-/// 映射为严格递增的 `[净染料密度, sigma_48um]` 折线（32 点），并乘以缩放系数 `scale`。
-pub fn extract_granularity(
-    density_curves: &[Curve; 3],
-    sigma_curves: &[Curve; 3],
-    scale: f64,
-) -> Result<[Curve; 3]> {
-    const SAMPLES: usize = 32;
-    let mut out: [Curve; 3] = Default::default();
-    for k in 0..3 {
-        let dens = &density_curves[k];
-        let sig = &sigma_curves[k];
-        let x0 = dens[0][0].max(sig[0][0]);
-        let x1 = dens[dens.len() - 1][0].min(sig[sig.len() - 1][0]);
-        if x1 <= x0 {
-            bail!("颗粒度曲线第 {k} 通道的横轴没有重叠区间");
-        }
-        let d_min = dens.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
-        let d_max = dens.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
-        let net_max = (d_max - d_min).max(1e-6);
-
-        // 先在 [x0, x1] 上致密采样建立单调非降的 (net_density, sigma) 表，再用等间隔净密度查表。
-        let dense_n = 512usize;
-        let mut mono: Vec<[f64; 2]> = Vec::with_capacity(dense_n + 1);
-        let mut best_d = -1.0f64;
-        for i in 0..=dense_n {
-            let x = x0 + (x1 - x0) * i as f64 / dense_n as f64;
-            let net_d = (at(dens, x) - d_min).max(0.0);
-            let s = (at(sig, x) * scale).max(0.0);
-            if net_d > best_d + 1e-6 {
-                mono.push([net_d, s]);
-                best_d = net_d;
-            }
-        }
-        if mono.len() < 2 {
-            bail!("颗粒度曲线第 {k} 通道的净密度没有上升段");
-        }
-        // 确保起点恰好在 0.0。
-        if mono[0][0] > 0.0 {
-            let first_s = mono[0][1];
-            mono.insert(0, [0.0, first_s]);
-        }
-        let max_d = mono[mono.len() - 1][0].min(net_max);
-        let mut resampled = Vec::with_capacity(SAMPLES);
-        for i in 0..SAMPLES {
-            let d = max_d * i as f64 / (SAMPLES - 1) as f64;
-            let s = at(&mono, d);
-            resampled.push([(d * 1e5).round() / 1e5, (s * 1e6).round() / 1e6]);
-        }
-        out[k] = resampled;
-    }
-    Ok(out)
 }
 
 // ---------------------------------------------------------------------------

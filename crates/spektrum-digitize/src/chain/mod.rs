@@ -16,10 +16,13 @@
 //! 锐度（每一款负片）：引擎的散射 + DIR 在中性正弦靶上的 MTF 和手册的 MTF 比，见 [`mtf`]
 //! （手册在 `films` 旁边的 `datasheets/` 里）。
 //!
+//! 颗粒度（VISION3 三款、富士三款）：引擎的颗粒换成密度计读到的 σ，和手册的颗粒度比，见 [`grain`]。
+//!
 //! 阈值都写在 [`LIMITS`] 旁边，依据写明；结果写进 `data/validation/chain.toml`，`cargo test` 核对
 //! 它是最新的。
 
 pub mod color;
+pub mod grain;
 pub mod mtf;
 pub mod samples;
 
@@ -178,9 +181,14 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
         .collect()
 }
 
-/// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）；`mtf` 是每款负片要比的
-/// 手册 MTF（[`mtf::load`]）。
-pub fn run(pairs: &[Pair], samples: &[samples::SampleSet], mtf: &[mtf::Target]) -> Vec<Outcome> {
+/// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）；`mtf`、`grain` 是每款负片要比的
+/// 手册 MTF（[`mtf::load`]）、颗粒度（[`grain::load`]）。
+pub fn run(
+    pairs: &[Pair],
+    samples: &[samples::SampleSet],
+    mtf: &[mtf::Target],
+    grain: &[grain::Target],
+) -> Vec<Outcome> {
     let mut outcomes = Vec::new();
     for pair in pairs {
         outcomes.push(gray_balance(pair));
@@ -193,6 +201,11 @@ pub fn run(pairs: &[Pair], samples: &[samples::SampleSet], mtf: &[mtf::Target]) 
     for target in mtf {
         if let Some(pair) = pairs.iter().find(|p| p.negative.id == target.negative) {
             outcomes.push(mtf::check(pair, target));
+        }
+    }
+    for target in grain {
+        if let Some(pair) = pairs.iter().find(|p| p.negative.id == target.negative) {
+            outcomes.push(grain::check(pair, target));
         }
     }
     outcomes
@@ -409,7 +422,7 @@ fn norm(v: [f64; 3]) -> f64 {
 }
 
 /// 解 3 × 3 的线性方程（克拉默法则）；奇异时返回 `None`。
-fn solve3(m: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
+pub(crate) fn solve3(m: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
     let det = |m: [[f64; 3]; 3]| {
         m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
             - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
@@ -502,8 +515,10 @@ pub fn render(outcomes: &[Outcome]) -> Result<String> {
 pub fn command(films: &Path, validation: &Path) -> Result<()> {
     let pairs = load(films)?;
     let sets = samples::load(&validation.join("cie"))?;
-    let targets = mtf::load(films, &datasheets_beside(films), &negatives())?;
-    let outcomes = run(&pairs, &sets, &targets);
+    let datasheets = datasheets_beside(films);
+    let mtf = mtf::load(films, &datasheets, &negatives())?;
+    let grain = grain::load(films, &datasheets, &negatives())?;
+    let outcomes = run(&pairs, &sets, &mtf, &grain);
     let out = validation.join("chain.toml");
     std::fs::write(&out, render(&outcomes)?).with_context(|| format!("写 {}", out.display()))?;
     let mut failed = 0;

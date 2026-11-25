@@ -1,4 +1,5 @@
-// 通用空间算子：精确面积平均降采样 + 1D 可分离对称卷积（水平/垂直，clamp-to-edge）。
+// 通用空间算子：精确面积平均降采样 + 1D 可分离对称卷积的水平一遍（clamp-to-edge，
+// 垂直一遍在 negative.wgsl 里和别的步骤合在一起）+ 光晕的三级高斯。
 //
 // 规格：docs/specs/film-model.md 第 19 节；f64 参考实现：spatial.rs。
 
@@ -70,22 +71,77 @@ fn convolve_h(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(dst_tex, id.xy, vec4<f32>(acc, 1.0));
 }
 
-// 1D 垂直对称卷积（三通道向量化，clamp-to-edge）。
+// ---------------------------------------------------------------------------
+// 光晕（第 19.2 节）：三级高斯，各横、竖一遍，逐级在前一级的结果上再模糊；最后一遍把三级按权重加起来
+// ---------------------------------------------------------------------------
+
+struct HalationParams {
+    // x：核半宽（样数）；y：取样间隔（像素）。
+    shape: vec4<u32>,
+    // 三级的权重（xyz）。
+    mix: vec4<f32>,
+    // 对称半核权重，weights[d].x 对应第 d 个样。
+    weights: array<vec4<f32>, 65>,
+}
+
+@group(0) @binding(3) var<uniform> halation: HalationParams;
+@group(0) @binding(4) var level_1: texture_2d<f32>;
+@group(0) @binding(5) var level_2: texture_2d<f32>;
+
+fn halation_sum_v(xy: vec2<u32>, height: u32) -> vec3<f32> {
+    let max_y = i32(height) - 1;
+    let x = i32(xy.x);
+    let y = i32(xy.y);
+    let step = i32(halation.shape.y);
+    var acc = halation.weights[0].x * textureLoad(src_tex, vec2<i32>(x, y), 0).rgb;
+    for (var d = 1; d <= i32(halation.shape.x); d = d + 1) {
+        let o = d * step;
+        let a = textureLoad(src_tex, vec2<i32>(x, clamp(y - o, 0, max_y)), 0).rgb;
+        let b = textureLoad(src_tex, vec2<i32>(x, clamp(y + o, 0, max_y)), 0).rgb;
+        acc = acc + halation.weights[d].x * (a + b);
+    }
+    return acc;
+}
+
 @compute @workgroup_size(8, 8)
-fn convolve_v(@builtin(global_invocation_id) id: vec3<u32>) {
+fn halation_h(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(dst_tex);
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let max_y = i32(size.y) - 1;
+    let max_x = i32(size.x) - 1;
     let x = i32(id.x);
     let y = i32(id.y);
-    let max_r = i32(min(conv.radii.w, MAX_KERNEL_RADIUS));
-    var acc = conv.weights[0].xyz * textureLoad(src_tex, vec2<i32>(x, y), 0).rgb;
-    for (var d = 1; d <= max_r; d = d + 1) {
-        let a = textureLoad(src_tex, vec2<i32>(x, clamp(y - d, 0, max_y)), 0).rgb;
-        let b = textureLoad(src_tex, vec2<i32>(x, clamp(y + d, 0, max_y)), 0).rgb;
-        acc = acc + conv.weights[d].xyz * (a + b);
+    let step = i32(halation.shape.y);
+    var acc = halation.weights[0].x * textureLoad(src_tex, vec2<i32>(x, y), 0).rgb;
+    for (var d = 1; d <= i32(halation.shape.x); d = d + 1) {
+        let o = d * step;
+        let a = textureLoad(src_tex, vec2<i32>(clamp(x - o, 0, max_x), y), 0).rgb;
+        let b = textureLoad(src_tex, vec2<i32>(clamp(x + o, 0, max_x), y), 0).rgb;
+        acc = acc + halation.weights[d].x * (a + b);
     }
     textureStore(dst_tex, id.xy, vec4<f32>(acc, 1.0));
+}
+
+// 前两级的竖向。
+@compute @workgroup_size(8, 8)
+fn halation_v(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(dst_tex);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    textureStore(dst_tex, id.xy, vec4<f32>(halation_sum_v(id.xy, size.y), 1.0));
+}
+
+// 第三级的竖向，连同前两级按权重加起来，得光晕低频图。
+@compute @workgroup_size(8, 8)
+fn halation_v_mix(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(dst_tex);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let sum = halation.mix.x * textureLoad(level_1, id.xy, 0).rgb
+        + halation.mix.y * textureLoad(level_2, id.xy, 0).rgb
+        + halation.mix.z * halation_sum_v(id.xy, size.y);
+    textureStore(dst_tex, id.xy, vec4<f32>(sum, 1.0));
 }

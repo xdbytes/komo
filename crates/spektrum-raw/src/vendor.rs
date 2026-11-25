@@ -20,12 +20,12 @@ use crate::planes::Planes;
 use crate::tags::{self, Layout, Mosaic};
 use crate::{Orientation, RawError, RawPhoto, Unsupported, demosaic, linearize, output};
 
-/// 1.0 承诺支持的 6 品牌 RAW 扩展名（小写，不含 DNG）。
+/// 支持的 6 品牌 RAW 扩展名（小写，不含 DNG）。
 pub(crate) const SUPPORTED_VENDOR_EXTS: &[&str] = &[
     "cr2", "cr3", "nef", "nrw", "arw", "rw2", "orf", "ori", "pef",
 ];
 
-/// 明确不在 1.0 范围内的常见 RAW 扩展名（路由到本模块给出“请转线性 DNG”的清晰提示）。
+/// 现在还不支持的常见 RAW 扩展名（路由到本模块给出“请转线性 DNG”的清晰提示）。
 pub(crate) const UNSUPPORTED_RAW_EXTS: &[&str] = &[
     "raf", "x3f", "srw", "rwl", "3fr", "fff", "iiq", "dcr", "kdc", "mrw", "mef", "mos", "erf",
     "crw", "ari",

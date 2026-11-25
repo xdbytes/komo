@@ -36,7 +36,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 | 文档 | 内容 |
 |---|---|
-| [docs/product/requirements.md](docs/product/requirements.md) | 产品需求（已确认，开发的核心指南）：1.0 做什么、不做什么，需求编号和验收标准 |
+| [docs/product/requirements.md](docs/product/requirements.md) | 产品需求（已确认，开发的核心指南）：要做什么、产品边界，需求编号和验收标准。没做的功能不以版本为限，有需求就可以排期（路线图的按需开发需求池） |
 | [docs/roadmap.md](docs/roadmap.md) | 里程碑，以及现在做到哪一步 |
 | [docs/architecture.md](docs/architecture.md) | 分层、接口、数据流 |
 | [docs/decisions.md](docs/decisions.md) | 关键决定的理由，以及什么情况下重新考虑 |
@@ -68,7 +68,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
   - 这批 crate（28 个）的源码原样放在 `vendor/`，经根目录 `Cargo.toml` 的 `[patch.crates-io]` 使用，构建不再从 crates.io 下载它们。**不要手改 `vendor/` 里的文件。** 来源、校验和、升级步骤见 [vendor/README.md](vendor/README.md)。其余依赖来自 crates.io，由 `Cargo.lock` 的校验和锁定。
   - 不要顺手 `cargo update`。升级 gpui-kit 要成套地做（gpui-kit、gpui-pre 及其 `gpui-pre-*` 子 crate 一起，连同 `vendor/` 和 `.claude/skills/`），升级后重跑预览基准测试，和 `docs/measurements/` 里的记录对比，再合并。
 - GPU 管线统一用 wgpu + WGSL；wgpu 和 gpui 在 Linux 上用的保持同一个大版本，避免编两份。
-- 不用 gpui-fast；1.0 不做 HDR，不做窗口叠放。
+- 预览走 GPUI 的图片通道：不用 gpui-fast，不做窗口叠放（D-02）。现在的预览是 8 位 SDR；开工做 HDR 时先按 D-02 重新评估预览通道。
 
 ## 架构约定
 

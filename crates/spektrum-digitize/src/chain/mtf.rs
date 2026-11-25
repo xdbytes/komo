@@ -3,8 +3,12 @@
 //! 散射半径、DIR 扩散和 DIR 对角项都是 `spektrum-digitize pack` 由手册 MTF 拟合的（D-35），层间项
 //! 是手写的。这里用引擎的 f64 参考实现（`trace_negative_image`）走一遍中性正弦靶，按染料量的调制
 //! 换回有效曝光的调制（除以中灰处染料量曲线的斜率），和手册的 MTF 比：拟合用的是线性化的连续模型，
-//! 这一项确认引擎实际给出的锐度和手册一致（2026-11-25 复核前，DIR 强度是手写的，引擎比手册锐
-//! 最多 49 个百分点）。光晕不算：它的半径、权重是手定的，不是由 MTF 拟合的。
+//! 这一项确认引擎在几个渲染尺度上实际给出的锐度和手册一致（2026-11-25 复核前，DIR 强度是手写的，
+//! 4500 万像素上引擎比手册锐最多 49 个百分点；同日把散射核改成像素区间积分，规格第 19.2 节）。光晕
+//! 不算：它的半径、权重是手定的，不是由 MTF 拟合的。
+//!
+//! 正弦靶直接取像素中心的值，不做面积平均：量的是引擎从像素到染料量的传递，不含缩小照片时
+//! 输入转换自己的面积平均。
 
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -18,21 +22,45 @@ use spektrum_core::pipeline::Size;
 use super::{Outcome, Pair, measured};
 use crate::check::read_csv;
 
-/// 比较的空间频率（c/mm）：DIR 的边缘效应主要在这一段；更高的频率上 4.39 μm/px 的离散散射核
-/// 比连续形式锐，比不准。
-pub const FREQUENCIES: [f64; 3] = [5.0, 10.0, 20.0];
+/// 比较的空间频率（c/mm）：低频看 DIR 的边缘效应，高频看乳剂散射。
+pub const FREQUENCIES: [f64; 4] = [5.0, 10.0, 20.0, 30.0];
 
-/// 引擎和手册差多少算通过（百分点，取 [`FREQUENCIES`] 上三层的最大绝对差）。拟合本身的均方根
-/// 1–3 个点，层间项各层的 σ 不同、对角项按一个数拟合带来的形状差和离散化，2026-11-25 实测 12 款
-/// 最大 7.5（PRO 400H 的 20 c/mm）；校准前 12 款里 11 款超过 10，最大 48.7（Superia X-TRA 400）。取 10：抓 DIR 强度和手册对不上这种量级的错。
-pub const MAX_DIFF: f64 = 10.0;
+/// 量的尺度：4500 万像素出图（4.39 μm/px）、2400 万像素（6 μm/px）、2560 像素宽的预览（14.1 μm/px，
+/// 奈奎斯特 35.6 c/mm）。
+///
+/// 阈值按 2026-11-25 的实测（12 款的最大值）定：8192 px 6.6（Gold 200，10 c/mm）、6000 px 5.8、2560 px
+/// 12.8（Ektar 100，30 c/mm，已是奈奎斯特的 84%，只有一两个像素半宽的核在这里压不下去；20 c/mm
+/// 以下最大 8.0）。拟合本身的均方根 1–3 个点，层间项各层的 σ 不同、对角项按一个数拟合带来的形状差
+/// 占其余的大部分。散射核原来取格点上的值（点采样），同样的量法 8192 px 最大 12.1、6000 px 15.5、
+/// 2560 px 37.6，高频全部偏锐。
+pub const SCALES: [Scale; 3] = [
+    Scale {
+        width: 8192,
+        max_diff: 8.0,
+    },
+    Scale {
+        width: 6000,
+        max_diff: 8.0,
+    },
+    Scale {
+        width: 2560,
+        max_diff: 14.0,
+    },
+];
 
-/// 正弦靶的宽度（px）：按 135 画幅长边 36 mm 是 4.39 μm/px（4500 万像素出图的尺度）。
-const WIDTH: u32 = 8192;
+/// 正弦靶的宽度（px，按 135 画幅长边 36 mm）和引擎对手册的最大绝对差（百分点，取 [`FREQUENCIES`] 上
+/// 三层的最大）。
+pub struct Scale {
+    pub width: u32,
+    pub max_diff: f64,
+}
+
 /// lg H 的调制幅度：小到线性化成立。
 const AMPLITUDE: f64 = 0.02;
 /// 两边不参与拟合的像素（DIR 核最大半宽 64 px，散射核更短）。
-const MARGIN: u32 = 300;
+const MARGIN: u32 = 150;
+
+const LAYERS: [&str; 3] = ["red", "green", "blue"];
 
 /// 一款负片要比的手册 MTF：三层（单条 visual 时三层同一条）。
 pub struct Target {
@@ -135,11 +163,11 @@ fn amplitude(samples: &[(f64, f64)]) -> f64 {
 
 /// 引擎在 `f`（c/mm）处的三层 MTF（百分点）：中性正弦靶（场景 0.18 · 10^(A sin)），默认的 DIR，
 /// 不加光晕和颗粒。
-pub fn engine_mtf(model: &FilmModel, f: f64) -> [f64; 3] {
-    let size = Size::new(WIDTH, 1);
+pub fn engine_mtf(model: &FilmModel, width: u32, f: f64) -> [f64; 3] {
+    let size = Size::new(width, 1);
     let px_mm = spatial::pixel_um(size) / 1000.0;
     let phase = |x: u32| 2.0 * PI * f * (f64::from(x) + 0.5) * px_mm;
-    let pixels: Vec<[f64; 3]> = (0..WIDTH)
+    let pixels: Vec<[f64; 3]> = (0..width)
         .map(|x| [0.18 * 10f64.powf(AMPLITUDE * phase(x).sin()); 3])
         .collect();
     let params = FilmParams {
@@ -154,7 +182,7 @@ pub fn engine_mtf(model: &FilmModel, f: f64) -> [f64; 3] {
     let lo = curve_lookup(&model.negative_curve, [x - STEP; 3]);
     std::array::from_fn(|k| {
         let gamma = (hi[k] - lo[k]) / (2.0 * STEP);
-        let samples: Vec<(f64, f64)> = (MARGIN..WIDTH - MARGIN)
+        let samples: Vec<(f64, f64)> = (MARGIN..width - MARGIN)
             .map(|x| (phase(x), trace.c_out[x as usize][k]))
             .collect();
         100.0 * amplitude(&samples) / (gamma * AMPLITUDE)
@@ -163,34 +191,46 @@ pub fn engine_mtf(model: &FilmModel, f: f64) -> [f64; 3] {
 
 pub fn check(pair: &Pair, target: &Target) -> Outcome {
     let mut values: BTreeMap<String, f64> = BTreeMap::new();
-    let mut max_diff: f64 = 0.0;
-    for f in FREQUENCIES {
-        let engine = engine_mtf(&pair.model, f);
-        for (k, layer) in ["red", "green", "blue"].iter().enumerate() {
+    let mut passed = true;
+    for (k, layer) in LAYERS.iter().enumerate() {
+        for f in FREQUENCIES {
             let sheet = datasheet_at(&target.curves[k], f).unwrap_or(f64::NAN);
-            let diff = (engine[k] - sheet).abs();
-            max_diff = if diff.is_nan() {
-                f64::NAN
-            } else {
-                max_diff.max(diff)
-            };
-            values.insert(format!("{layer}_{f:.0}_engine"), engine[k]);
             values.insert(format!("{layer}_{f:.0}_datasheet"), sheet);
         }
     }
-    let mut all: Vec<(&str, f64)> = values.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-    all.push(("max_diff", max_diff));
+    for scale in &SCALES {
+        let mut max_diff: f64 = 0.0;
+        for f in FREQUENCIES {
+            let engine = engine_mtf(&pair.model, scale.width, f);
+            for (k, layer) in LAYERS.iter().enumerate() {
+                let diff = (engine[k] - values[&format!("{layer}_{f:.0}_datasheet")]).abs();
+                max_diff = if diff.is_nan() {
+                    f64::NAN
+                } else {
+                    max_diff.max(diff)
+                };
+                values.insert(format!("{layer}_{f:.0}_{}px", scale.width), engine[k]);
+            }
+        }
+        passed &= max_diff <= scale.max_diff;
+        values.insert(format!("max_diff_{}px", scale.width), max_diff);
+    }
+    let all: Vec<(&str, f64)> = values.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    let limits: Vec<String> = SCALES
+        .iter()
+        .map(|s| format!("{} px 宽 ≤ {}", s.width, s.max_diff))
+        .collect();
     Outcome {
         check: "negative_mtf",
         subject: target.negative.clone(),
         title: format!(
-            "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 {} 的 MTF（百分点）",
+            "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 {} 的 MTF（百分点）",
             target.datasheet
         ),
-        passed: max_diff <= MAX_DIFF,
+        passed,
         limit: format!(
-            "{:?} c/mm 上三层的最大绝对差 ≤ {MAX_DIFF} 个百分点",
-            FREQUENCIES
+            "{FREQUENCIES:?} c/mm 上三层的最大绝对差（百分点）：{}",
+            limits.join("，")
         ),
         measured: measured(&all),
         notes: Vec::new(),

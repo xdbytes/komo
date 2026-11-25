@@ -14,7 +14,7 @@ use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, Lut3, MIDDLE_GRAY, NegativeModel,
 };
 use super::reference::{self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
-use super::spatial::{self, Kernel1D, MAX_KERNEL_RADIUS};
+use super::spatial::{self, HALATION_GAUSSIANS, Kernel1D, MAX_KERNEL_RADIUS};
 use crate::edit::EditState;
 use crate::pipeline::{Gpu, RenderParams, Size, Stage, StageCacheKey};
 
@@ -37,6 +37,8 @@ pub(super) const WORKGROUP_SIZE: u32 = 8;
 const NEGATIVE_PARAMS_SIZE: u64 = 11 * 16;
 /// `ConvolveParams` 的大小：1 个 vec4<u32> + 65 个 vec4<f32>（1056 字节）。
 const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
+/// `HalationParams` 的大小：2 个 vec4 + 65 个 vec4<f32>（1072 字节）。
+const HALATION_PARAMS_SIZE: u64 = (2 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `PrintParams` 的大小：9 个 vec4（144 字节）。
 const PRINT_PARAMS_SIZE: u64 = 9 * 16;
 
@@ -114,6 +116,7 @@ fn create_texture(
 }
 
 fn convolve_params_bytes(kernels: &[Kernel1D; 3]) -> Vec<u8> {
+    debug_assert!(kernels.iter().all(|k| k.step == 1), "通用卷积逐个像素取样");
     let r0 = kernels[0].radius as u32;
     let r1 = kernels[1].radius as u32;
     let r2 = kernels[2].radius as u32;
@@ -142,6 +145,23 @@ fn convolve_params_bytes(kernels: &[Kernel1D; 3]) -> Vec<u8> {
             0.0f32,
         ];
         for v in w {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    bytes
+}
+
+fn halation_params_bytes(kernel: &Kernel1D) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(HALATION_PARAMS_SIZE as usize);
+    for u in [kernel.radius as u32, kernel.step as u32, 0, 0] {
+        bytes.extend_from_slice(&u.to_le_bytes());
+    }
+    let [w0, w1, w2] = HALATION_GAUSSIANS.map(|(weight, _)| weight as f32);
+    for v in [w0, w1, w2, 0.0] {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    for &w in &kernel.weights {
+        for v in [w as f32, 0.0, 0.0, 0.0] {
             bytes.extend_from_slice(&v.to_le_bytes());
         }
     }
@@ -226,6 +246,7 @@ pub(super) struct NegativeScratch {
     hal_size: Size,
     pub hal_src: wgpu::Texture,
     pub hal_tmp: wgpu::Texture,
+    pub hal_levels: [wgpu::Texture; 2],
     pub hal_out: wgpu::Texture,
 }
 
@@ -241,6 +262,9 @@ impl NegativeScratch {
             hal_size,
             hal_src: create_texture(device, "film-neg-hal-src", NEGATIVE_FORMAT, hal_size),
             hal_tmp: create_texture(device, "film-neg-hal-tmp", NEGATIVE_FORMAT, hal_size),
+            hal_levels: std::array::from_fn(|_| {
+                create_texture(device, "film-neg-hal-level", NEGATIVE_FORMAT, hal_size)
+            }),
             hal_out: create_texture(device, "film-neg-hal-out", NEGATIVE_FORMAT, hal_size),
         }
     }
@@ -353,8 +377,12 @@ pub struct NegativeStage {
     downsample_pipeline: wgpu::ComputePipeline,
     downsample_layout: wgpu::BindGroupLayout,
     convolve_h_pipeline: wgpu::ComputePipeline,
-    convolve_v_pipeline: wgpu::ComputePipeline,
     convolve_layout: wgpu::BindGroupLayout,
+    halation_h_pipeline: wgpu::ComputePipeline,
+    halation_v_pipeline: wgpu::ComputePipeline,
+    halation_v_mix_pipeline: wgpu::ComputePipeline,
+    halation_layout: wgpu::BindGroupLayout,
+    halation_mix_layout: wgpu::BindGroupLayout,
     l1_pipeline: wgpu::ComputePipeline,
     l1_layout: wgpu::BindGroupLayout,
     scatter_pipeline: wgpu::ComputePipeline,
@@ -362,7 +390,8 @@ pub struct NegativeStage {
     dir_grain_pipeline: wgpu::ComputePipeline,
     dir_grain_layout: wgpu::BindGroupLayout,
     params: wgpu::Buffer,
-    hal_conv: wgpu::Buffer,
+    /// 光晕的三级高斯各一份。
+    hal_conv: [wgpu::Buffer; HALATION_GAUSSIANS.len()],
     scatter_conv: wgpu::Buffer,
     dir_conv: wgpu::Buffer,
     scratch: Option<NegativeScratch>,
@@ -410,12 +439,45 @@ impl NegativeStage {
             "convolve_h",
             &convolve_layout,
         );
-        let convolve_v_pipeline = make_compute(
+        let halation_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("film-halation"),
+            entries: &[
+                tex_entry(0),
+                storage_tex_entry(1, NEGATIVE_FORMAT),
+                uniform_entry(3),
+            ],
+        });
+        let halation_h_pipeline = make_compute(
             device,
-            "film-convolve-v",
+            "film-halation-h",
             &spatial_module,
-            "convolve_v",
-            &convolve_layout,
+            "halation_h",
+            &halation_layout,
+        );
+        let halation_v_pipeline = make_compute(
+            device,
+            "film-halation-v",
+            &spatial_module,
+            "halation_v",
+            &halation_layout,
+        );
+        let halation_mix_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("film-halation-mix"),
+                entries: &[
+                    tex_entry(0),
+                    storage_tex_entry(1, NEGATIVE_FORMAT),
+                    uniform_entry(3),
+                    tex_entry(4),
+                    tex_entry(5),
+                ],
+            });
+        let halation_v_mix_pipeline = make_compute(
+            device,
+            "film-halation-v-mix",
+            &spatial_module,
+            "halation_v_mix",
+            &halation_mix_layout,
         );
 
         let l1_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -483,8 +545,12 @@ impl NegativeStage {
             downsample_pipeline,
             downsample_layout,
             convolve_h_pipeline,
-            convolve_v_pipeline,
             convolve_layout,
+            halation_h_pipeline,
+            halation_v_pipeline,
+            halation_v_mix_pipeline,
+            halation_layout,
+            halation_mix_layout,
             l1_pipeline,
             l1_layout,
             scatter_pipeline,
@@ -492,7 +558,7 @@ impl NegativeStage {
             dir_grain_pipeline,
             dir_grain_layout,
             params: make_uniform("film-negative-params", NEGATIVE_PARAMS_SIZE),
-            hal_conv: make_uniform("film-hal-conv", CONVOLVE_PARAMS_SIZE),
+            hal_conv: std::array::from_fn(|_| make_uniform("film-hal-conv", HALATION_PARAMS_SIZE)),
             scatter_conv: make_uniform("film-scatter-conv", CONVOLVE_PARAMS_SIZE),
             dir_conv: make_uniform("film-dir-conv", CONVOLVE_PARAMS_SIZE),
             scratch: None,
@@ -617,13 +683,6 @@ impl NegativeStage {
         );
         gpu.queue
             .write_buffer(&self.dir_conv, 0, &convolve_params_bytes(&dir_kernels));
-        if need_hal {
-            let hal_px_um = spatial::pixel_um(hal_size);
-            let k = spatial::exp_kernel_1d(sp.halation_radius_um / hal_px_um);
-            gpu.queue
-                .write_buffer(&self.hal_conv, 0, &convolve_params_bytes(&[k, k, k]));
-        }
-
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let input_v = view(input);
         let e_v = view(&scratch.e_tex);
@@ -664,6 +723,7 @@ impl NegativeStage {
         } else if need_hal {
             let hal_src_v = view(&scratch.hal_src);
             let hal_tmp_v = view(&scratch.hal_tmp);
+            let hal_level_v = scratch.hal_levels.each_ref().map(view);
             let hal_out_v = view(&scratch.hal_out);
             let src_for_blur = if hal_size == tex_size {
                 &e_v
@@ -691,33 +751,15 @@ impl NegativeStage {
                 );
                 &hal_src_v
             };
-            let hal_h_bg = convolve_bg(
-                gpu.device,
-                &self.convolve_layout,
+            self.record_halation_blur(
+                gpu,
+                encoder,
+                sp.halation_radius_um,
+                hal_size,
                 src_for_blur,
                 &hal_tmp_v,
-                &self.hal_conv,
-            );
-            dispatch(
-                encoder,
-                "film-hal-h",
-                &self.convolve_h_pipeline,
-                &hal_h_bg,
-                hal_size,
-            );
-            let hal_v_bg = convolve_bg(
-                gpu.device,
-                &self.convolve_layout,
-                &hal_tmp_v,
+                &hal_level_v,
                 &hal_out_v,
-                &self.hal_conv,
-            );
-            dispatch(
-                encoder,
-                "film-hal-v",
-                &self.convolve_v_pipeline,
-                &hal_v_bg,
-                hal_size,
             );
             hal_out_v
         } else {
@@ -884,14 +926,11 @@ impl NegativeStage {
             0,
             &negative_params_bytes(&loaded.model, state, hal_size, [0, 0]),
         );
-        let hal_px_um = spatial::pixel_um(hal_size);
-        let k = spatial::exp_kernel_1d(loaded.model.spatial.halation_radius_um / hal_px_um);
-        gpu.queue
-            .write_buffer(&self.hal_conv, 0, &convolve_params_bytes(&[k, k, k]));
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let in_v = view(lowres_linear_input);
         let src_v = view(&scratch.hal_src);
         let tmp_v = view(&scratch.hal_tmp);
+        let level_v = scratch.hal_levels.each_ref().map(view);
         let out_v = view(hal_out);
 
         let l1_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -917,34 +956,80 @@ impl NegativeStage {
             ],
         });
         dispatch(encoder, "film-hal-l1", &self.l1_pipeline, &l1_bg, hal_size);
-        let h_bg = convolve_bg(
-            gpu.device,
-            &self.convolve_layout,
+        self.record_halation_blur(
+            gpu,
+            encoder,
+            loaded.model.spatial.halation_radius_um,
+            hal_size,
             &src_v,
             &tmp_v,
-            &self.hal_conv,
-        );
-        dispatch(
-            encoder,
-            "film-hal-h",
-            &self.convolve_h_pipeline,
-            &h_bg,
-            hal_size,
-        );
-        let v_bg = convolve_bg(
-            gpu.device,
-            &self.convolve_layout,
-            &tmp_v,
+            &level_v,
             &out_v,
-            &self.hal_conv,
         );
-        dispatch(
-            encoder,
-            "film-hal-v",
-            &self.convolve_v_pipeline,
-            &v_bg,
-            hal_size,
-        );
+    }
+
+    /// 规格 19.2：光晕低频图。`src` 是光晕网格上的线性曝光；三级高斯各横、竖一遍，前两级的结果留在
+    /// `levels`，最后一遍把三级按权重加起来写进 `out`（`tmp` 是横向的中间结果，都是光晕网格大小）。
+    #[allow(clippy::too_many_arguments)]
+    fn record_halation_blur(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        radius_um: f64,
+        hal_size: Size,
+        src: &wgpu::TextureView,
+        tmp: &wgpu::TextureView,
+        levels: &[wgpu::TextureView; 2],
+        out: &wgpu::TextureView,
+    ) {
+        let kernels = spatial::halation_kernels(radius_um / spatial::pixel_um(hal_size));
+        for (buffer, kernel) in self.hal_conv.iter().zip(&kernels) {
+            gpu.queue
+                .write_buffer(buffer, 0, &halation_params_bytes(kernel));
+        }
+        let texture = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        let bind = |layout, buffer: &wgpu::Buffer, src, dst, extra: &[(u32, _)]| {
+            let mut entries = vec![
+                texture(0, src),
+                texture(1, dst),
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: buffer.as_entire_binding(),
+                },
+            ];
+            entries.extend(extra.iter().map(|&(binding, view)| texture(binding, view)));
+            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("film-halation"),
+                layout,
+                entries: &entries,
+            })
+        };
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("film-hal"),
+            timestamp_writes: None,
+        });
+        let mut run = |pipeline, bind_group: &wgpu::BindGroup| {
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, bind_group, &[]);
+            let [x, y] = workgroups(hal_size);
+            pass.dispatch_workgroups(x, y, 1);
+        };
+        for (i, buffer) in self.hal_conv.iter().enumerate() {
+            let input = if i == 0 { src } else { &levels[i - 1] };
+            let h_bg = bind(&self.halation_layout, buffer, input, tmp, &[]);
+            run(&self.halation_h_pipeline, &h_bg);
+            if let Some(level) = levels.get(i) {
+                let v_bg = bind(&self.halation_layout, buffer, tmp, level, &[]);
+                run(&self.halation_v_pipeline, &v_bg);
+            } else {
+                let extra = [(4, &levels[0]), (5, &levels[1])];
+                let v_bg = bind(&self.halation_mix_layout, buffer, tmp, out, &extra);
+                run(&self.halation_v_mix_pipeline, &v_bg);
+            }
+        }
     }
 
     #[cfg(test)]
@@ -1012,6 +1097,13 @@ fn convolve_bg(
     })
 }
 
+fn workgroups(size: Size) -> [u32; 2] {
+    [
+        size.width.div_ceil(WORKGROUP_SIZE),
+        size.height.div_ceil(WORKGROUP_SIZE),
+    ]
+}
+
 fn dispatch(
     encoder: &mut wgpu::CommandEncoder,
     label: &str,
@@ -1025,11 +1117,8 @@ fn dispatch(
     });
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, bg, &[]);
-    pass.dispatch_workgroups(
-        size.width.div_ceil(WORKGROUP_SIZE),
-        size.height.div_ceil(WORKGROUP_SIZE),
-        1,
-    );
+    let [x, y] = workgroups(size);
+    pass.dispatch_workgroups(x, y, 1);
 }
 
 impl Stage for NegativeStage {

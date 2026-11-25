@@ -411,12 +411,12 @@ pub enum Unsupported {
     RequiredOpcode { list: u8, id: u32 },
     /// 分块或交错存放（SubTileBlockSize、RowInterleaveFactor、ColumnInterleaveFactor）。
     Interleaved,
-    /// 不在 1.0 支持范围的相机 RAW 格式（如富士 RAF/X-Trans），建议转线性 DNG。
+    /// 现在还不支持的相机 RAW 格式（如富士 RAF/X-Trans），建议转线性 DNG。
     CameraFormat(String),
     /// 6 品牌中尚未支持的特定机型或压缩子格式（如尼康 HE/HE*），建议转线性 DNG。
     CameraSubformat { camera: String, detail: String },
     /// 厂商 RAW 里不是拜耳数据的：佳能 sRAW / mRAW、尼康 sNEF、索尼小尺寸 RAW。机内已经合并、去过
-    /// 马赛克，1.0 不支持（项目所有者 2026-11-25 定）。
+    /// 马赛克，现在还不支持（D-20），按需排期（路线图）。
     ReducedRaw { camera: String },
 }
 

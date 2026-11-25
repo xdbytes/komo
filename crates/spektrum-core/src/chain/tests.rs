@@ -1,11 +1,13 @@
 //! 胶片流水线的端到端检查：经渲染调度在 GPU 上跑整条链，和三个环节的 f64 参考接起来比（QA-02），
 //! 再和金样图比。要求见胶片模型规格第 6.1、6.3 节。
 
+use std::sync::Arc;
+
 use super::{reference_image, reference_linear, scheduler};
 use crate::display_encode::{ChannelOrder, DisplaySpace};
 use crate::edit::EditState;
 use crate::film::tests::gpu::{code, handles, library, state};
-use crate::film::{FilmModel, FilmParams, NegativeStage, PrintStage};
+use crate::film::{FilmLibrary, FilmModel, FilmParams, FilmStock, NegativeStage, PrintStage};
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
 use crate::input_transform::{InputTransform, SourceColorSpace};
 use crate::pipeline::Size;
@@ -546,13 +548,34 @@ fn tiled_and_region_match_full_frame_without_seams() {
 /// 1. PERF-03：4500 万像素（8192×5464）全分辨率按图块渲染 + CPU 读回，对比 512/1024/1536/2048 图块耗时；
 /// 2. 检查点二引擎端帧时（2560×1600 视口）：拖印放参数（命中负片缓存）、拖负片曝光（全分辨率 vs 0.75× 2.3 MP）、
 ///    100% 缩放视口平移（在 45 MP 原图上裁 2560×1600）。
+///
+/// 默认用默认的一对；环境变量 `SPEKTRUM_BENCH_STOCK` 换负片（`data/films/` 里的编号，例如
+/// `fujicolor-pro-400h`，它的 DIR 扩散半径最大）。
 #[test]
 #[ignore = "性能测量（阶段 5，需 --release 与真实 GPU）"]
 fn perf03_and_checkpoint2_engine_bench() {
     use std::time::Instant;
 
     let gpu = gpu_or_skip!();
-    eprintln!("=== 阶段 5 性能测量（{}）===", gpu.info.name);
+    let mut base_state = EditState::default();
+    let library = match std::env::var("SPEKTRUM_BENCH_STOCK") {
+        Ok(id) => {
+            let films = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
+            let read = |id: &str| {
+                FilmStock::from_toml(
+                    &std::fs::read_to_string(films.join(format!("{id}.toml"))).unwrap(),
+                )
+                .unwrap()
+            };
+            base_state.film.stock = id.clone();
+            Arc::new(FilmLibrary::new([read(&id), read(&base_state.print.paper)]).unwrap())
+        }
+        Err(_) => library(),
+    };
+    eprintln!(
+        "=== 阶段 5 性能测量（{}，{} → {}）===",
+        gpu.info.name, base_state.film.stock, base_state.print.paper
+    );
 
     // 1) 构造 4500 万像素（8192×5464）合成 16 位测试图并上传。
     let full = Size::new(8192, 5464);
@@ -579,7 +602,7 @@ fn perf03_and_checkpoint2_engine_bench() {
 
     let mut scheduler = scheduler(
         &gpu.device,
-        library(),
+        library,
         DisplaySpace::DisplayP3,
         ChannelOrder::Bgra,
     );
@@ -587,7 +610,6 @@ fn perf03_and_checkpoint2_engine_bench() {
     let clock = RequestClock::new();
 
     // 预热模型建表。
-    let base_state = EditState::default();
     let warm_req = RenderRequest {
         seq: clock.issue(),
         phase: Phase::Settled,
@@ -707,7 +729,7 @@ fn perf03_and_checkpoint2_engine_bench() {
 
     let bench_drag =
         |sched: &mut Scheduler, display: Size, vary_negative: bool, iters: usize| -> Vec<f64> {
-            let mut st = EditState::default();
+            let mut st = base_state.clone();
             // 预热缓存。
             let req = RenderRequest {
                 seq: clock.issue(),
@@ -749,7 +771,7 @@ fn perf03_and_checkpoint2_engine_bench() {
     let settle_req = RenderRequest {
         seq: clock.issue(),
         phase: Phase::Settled,
-        state: EditState::default(),
+        state: base_state.clone(),
         display: vp_full,
     };
     let settled = scheduler.render(handles(gpu), settle_req, &clock).unwrap();
@@ -767,7 +789,7 @@ fn perf03_and_checkpoint2_engine_bench() {
     );
     // 同时测松手补全 2560×1600 全分辨率单帧耗时。
     let mut settled_times = Vec::with_capacity(40);
-    let mut st = EditState::default();
+    let mut st = base_state.clone();
     for i in 0..40usize {
         st.film.exposure = -1.0 + 2.0 * (i as f64 / 40.0);
         let t0 = Instant::now();
@@ -788,7 +810,7 @@ fn perf03_and_checkpoint2_engine_bench() {
 
     // 100% 视口平移（在 8192×5464 原图上取 2560×1600 局部）。
     let mut pan_times = Vec::with_capacity(60);
-    let st = EditState::default();
+    let st = base_state.clone();
     for i in 0..60u32 {
         let region = RenderRegion {
             origin: [i * 40, i * 25],
