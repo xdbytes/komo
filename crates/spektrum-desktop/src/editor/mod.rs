@@ -67,7 +67,8 @@ use crate::theme::{
     PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
 };
 use crate::ui::{
-    GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel, PaneShadowLayer, PanelSection,
+    GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel, PaneHeader, PaneShadowLayer,
+    PanelSection,
 };
 use browser::{
     BrowserEntry, QuickFolder, QuickFolderKind, folder_display_name, photo_format_tag,
@@ -2181,40 +2182,15 @@ impl Editor {
                 )
         };
 
-        let header = GlassSurface::header()
-            .rounded_t(tokens.pane_inner_radius)
-            .flex()
-            .flex_row()
-            .flex_none()
-            .h(rems(PANE_HEADER_HEIGHT_REMS))
-            .px_3()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .border_b_1()
-            .border_color(tokens.pane_divider)
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_1p5()
-                    .child(studio_icon(LucideIcon::Film).xsmall().text_color(muted_fg))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(fg)
-                            .child(t!("inspector.tab_stocks")),
-                    ),
-            )
-            .child(
-                GlassSurface::badge()
-                    .px_1p5()
-                    .py_0p5()
-                    .font_family(mono_font)
-                    .text_size(px(10.0))
-                    .text_color(muted_fg)
-                    .child(format!("{}", self.stock_gallery.total_tiles)),
-            );
+        let header = PaneHeader::new(t!("inspector.tab_stocks")).trailing(
+            GlassSurface::badge()
+                .px_1p5()
+                .py_0p5()
+                .font_family(mono_font)
+                .text_size(px(10.0))
+                .text_color(muted_fg)
+                .child(format!("{}", self.stock_gallery.total_tiles)),
+        );
 
         let active_neg = state.map(|s| s.film.stock.as_str());
         let active_paper = state.map(|s| s.print.paper.as_str());
@@ -2248,14 +2224,12 @@ impl Editor {
             );
         }
 
-        let print_media = PanelSection::new(t!("inspector.print_medium"))
-            .divided()
-            .child(
-                tile_grid().children(self.stock_gallery.print_tiles.iter().map(|tile| {
-                    let selected = active_paper == Some(tile.id.as_ref());
-                    render_stock_tile(tile, selected)
-                })),
-            );
+        let print_media = PanelSection::new(t!("inspector.print_medium")).child(
+            tile_grid().children(self.stock_gallery.print_tiles.iter().map(|tile| {
+                let selected = active_paper == Some(tile.id.as_ref());
+                render_stock_tile(tile, selected)
+            })),
+        );
 
         GlassSurface::pane()
             .flex()
@@ -2270,8 +2244,10 @@ impl Editor {
                     .id("film-stocks-scroll")
                     .flex_1()
                     .min_h_0()
-                    .p_3()
-                    .gap_3()
+                    .px_3()
+                    .pt_1()
+                    .pb_3()
+                    .gap_5()
                     .overflow_y_scrollbar()
                     .child(negatives)
                     .child(print_media),
@@ -2890,91 +2866,59 @@ impl Editor {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
-        let fg = theme.foreground;
         let muted_fg = theme.muted_foreground;
         let apply_exposure = cx
             .try_global::<AppSettings>()
             .map(|s| s.apply_exposure_on_preset)
             .unwrap_or(false);
 
-        let header = GlassSurface::header()
-            .rounded_t(tokens.pane_inner_radius)
-            .flex()
-            .flex_row()
-            .flex_none()
-            .h(rems(PANE_HEADER_HEIGHT_REMS))
-            .px_3()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .border_b_1()
-            .border_color(tokens.pane_divider)
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_1p5()
-                    .child(
-                        studio_icon(LucideIcon::SlidersHorizontal)
-                            .xsmall()
-                            .text_color(muted_fg),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(fg)
-                            .child(t!("inspector.tab_adjust")),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_0p5()
-                    .child(
-                        Button::new("copy-settings")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Copy)
-                            .accessibility_label(t!("command.copy_settings"))
-                            .tooltip_with_action(
-                                t!("command.copy_settings_tooltip"),
-                                &CopySettings,
-                                None,
-                            )
-                            .disabled(disabled)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.copy_settings(window, cx)),
-                            ),
-                    )
-                    .child(
-                        Button::new("paste-settings")
-                            .ghost()
-                            .xsmall()
-                            .icon(studio_icon(LucideIcon::ClipboardPaste).xsmall())
-                            .accessibility_label(t!("command.paste_settings"))
-                            .tooltip_with_action(
-                                t!("command.paste_settings_tooltip"),
-                                &PasteSettings,
-                                None,
-                            )
-                            .disabled(disabled)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.paste_settings(window, cx)),
-                            ),
-                    )
-                    .child(
-                        Button::new("reset-all")
-                            .ghost()
-                            .xsmall()
-                            .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
-                            .accessibility_label(t!("command.reset_all"))
-                            .tooltip_with_action(t!("command.reset_all_tooltip"), &ResetAll, None)
-                            .disabled(disabled)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.reset_all(window, cx)),
-                            ),
-                    ),
-            );
+        let header = PaneHeader::new(t!("inspector.tab_adjust")).trailing(
+            h_flex()
+                .items_center()
+                .gap_0p5()
+                .child(
+                    Button::new("copy-settings")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Copy)
+                        .accessibility_label(t!("command.copy_settings"))
+                        .tooltip_with_action(
+                            t!("command.copy_settings_tooltip"),
+                            &CopySettings,
+                            None,
+                        )
+                        .disabled(disabled)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.copy_settings(window, cx)),
+                        ),
+                )
+                .child(
+                    Button::new("paste-settings")
+                        .ghost()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::ClipboardPaste).xsmall())
+                        .accessibility_label(t!("command.paste_settings"))
+                        .tooltip_with_action(
+                            t!("command.paste_settings_tooltip"),
+                            &PasteSettings,
+                            None,
+                        )
+                        .disabled(disabled)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.paste_settings(window, cx)),
+                        ),
+                )
+                .child(
+                    Button::new("reset-all")
+                        .ghost()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                        .accessibility_label(t!("command.reset_all"))
+                        .tooltip_with_action(t!("command.reset_all_tooltip"), &ResetAll, None)
+                        .disabled(disabled)
+                        .on_click(cx.listener(|this, _, window, cx| this.reset_all(window, cx))),
+                ),
+        );
 
         let preset_placeholder = if self.presets.is_empty() {
             t!("preset.empty_placeholder")
@@ -2986,7 +2930,9 @@ impl Editor {
             .id("inspector-adjust")
             .flex_1()
             .min_h_0()
-            .p_3()
+            .px_3()
+            .pt_1()
+            .pb_3()
             .gap_3()
             .overflow_y_scrollbar()
             .child(self.histogram.clone())

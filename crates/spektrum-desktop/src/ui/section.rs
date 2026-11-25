@@ -80,7 +80,7 @@ impl RenderOnce for PanelSection {
                             .truncate()
                             .text_xs()
                             .font_semibold()
-                            .text_color(cx.theme().foreground)
+                            .text_color(cx.theme().muted_foreground)
                             .child(self.title),
                     )
                     .children(self.trailing),
