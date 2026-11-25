@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
+use super::model::{FilmModel, ModelError, NegativeModel};
+use super::model_cache::ModelCache;
 use super::stock::{FilmStock, StockKind};
 
 /// 默认的胶片：Portra 400（D-19、D-34，film-data.md 第 5 节）。
@@ -11,12 +13,14 @@ pub const DEFAULT_NEGATIVE: &str = "kodak-portra-400";
 /// 默认的相纸：Portra Endura（2026-11-24 M4 开工前观感实验定，D-34）。
 pub const DEFAULT_PAPER: &str = "kodak-portra-endura";
 
-/// 胶片包的集合。至少要有一款负片和一款相纸。
+/// 胶片包的集合。至少要有一款负片和一款相纸。建好的表也留在这里（[`FilmLibrary::model`]），
+/// 共用同一个库的各路渲染（预览、缩略图、导出）不重复建。
 #[derive(Clone, Debug)]
 pub struct FilmLibrary {
     stocks: BTreeMap<String, Arc<FilmStock>>,
     default_negative: Arc<FilmStock>,
     default_paper: Arc<FilmStock>,
+    models: Arc<ModelCache>,
 }
 
 /// 编辑状态里的编号查出来的一对。
@@ -50,11 +54,32 @@ impl FilmLibrary {
             .or_else(|| map.values().find(|s| s.kind.is_print_media()))
             .cloned()
             .ok_or(LibraryError::Missing(StockKind::Paper))?;
+        let models = Arc::new(ModelCache::new(map.len()));
         Ok(Self {
             stocks: map,
             default_negative,
             default_paper,
+            models,
         })
+    }
+
+    /// 这一对的模型，`resolved` 由 [`FilmLibrary::resolve`] 给出。建过的直接给（规格第 7.1 节）。
+    pub fn model(&self, resolved: &Resolved) -> Result<Arc<FilmModel>, ModelError> {
+        self.models.pair(&resolved.negative, &resolved.paper)
+    }
+
+    /// 这款负片的表，`stock` 由 [`FilmLibrary::resolve`] 给出。
+    pub(super) fn negative_model(
+        &self,
+        stock: &FilmStock,
+    ) -> Result<Arc<NegativeModel>, ModelError> {
+        self.models.negative(stock)
+    }
+
+    /// 留着几对的模型。
+    #[cfg(test)]
+    pub(super) fn cached_pairs(&self) -> usize {
+        self.models.pair_count()
     }
 
     pub fn get(&self, id: &str) -> Option<&Arc<FilmStock>> {

@@ -28,7 +28,7 @@ pub struct StockTile {
     pub is_cinema: bool,
 }
 
-/// 右侧「胶片」标签页的完整缩略图目录（负片按厂商分组 + 印放介质）。
+/// 左侧胶片栏的完整缩略图目录（负片按厂商分组 + 印放介质）。
 #[derive(Clone, Debug)]
 pub struct StockGallery {
     pub negative_groups: Vec<(&'static str, Vec<StockTile>)>,

@@ -246,6 +246,8 @@ pub struct Editor {
     thumb_renderer: ThumbnailRenderer,
     thumb_batch_id: u64,
     thumb_images: Vec<Option<Arc<RenderImage>>>,
+    /// 胶片栏收起期间参数变过，展开时要补一批缩略图。
+    thumbs_stale: bool,
     /// 底部照片条异步小缩略图缓存（路径 → BGRA `RenderImage`）。
     filmstrip_thumbs: HashMap<PathBuf, FilmstripThumb>,
     filmstrip_thumb_batch: u64,
@@ -463,6 +465,7 @@ impl Editor {
             thumb_renderer,
             thumb_batch_id: 0,
             thumb_images: vec![None; initial_thumb_count],
+            thumbs_stale: false,
             filmstrip_thumbs: HashMap::new(),
             filmstrip_thumb_batch: 0,
             stale_thumb_images: Vec::new(),
@@ -548,6 +551,7 @@ impl Editor {
         }
         self.panels_before_tab = None;
         self.sidebar_open = !self.sidebar_open;
+        self.refresh_stale_thumbnails(cx);
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         settings.sidebar_visible = self.sidebar_open;
         cx.set_global(settings);
@@ -608,6 +612,7 @@ impl Editor {
             self.sidebar_open = true;
             self.filmstrip_open = true;
         }
+        self.refresh_stale_thumbnails(cx);
         cx.notify();
     }
 
@@ -1559,7 +1564,7 @@ impl Editor {
     }
 
     // -----------------------------------------------------------------------
-    // 右侧胶片 / 印放介质实时缩略图刷新
+    // 左侧胶片 / 印放介质实时缩略图刷新
     // -----------------------------------------------------------------------
 
     fn clear_thumbnails(&mut self) {
@@ -1573,7 +1578,20 @@ impl Editor {
         }
     }
 
-    /// 后台刷新右侧 15 格胶片与印放介质缩略图；保留旧图直到新图逐格到达，避免闪烁。
+    /// 左侧胶片栏现在是否显示。
+    fn film_pane_visible(&self) -> bool {
+        self.sidebar_open && self.fixed_preview.is_none()
+    }
+
+    /// 胶片栏展开时，补上收起期间没有渲染的缩略图。
+    fn refresh_stale_thumbnails(&mut self, cx: &mut Context<Self>) {
+        if self.thumbs_stale {
+            self.refresh_stock_thumbnails(cx);
+        }
+    }
+
+    /// 后台刷新左侧全部胶片与印放介质缩略图；保留旧图直到新图逐格到达，避免闪烁。
+    /// 胶片栏收起时不渲染，只作废旧批次，等展开时再补。
     fn refresh_stock_thumbnails(&mut self, cx: &mut Context<Self>) {
         let Some(document) = &self.document else {
             return;
@@ -1589,6 +1607,10 @@ impl Editor {
         self.thumb_renderer.cancel();
         self._thumb_dispatch = None;
         self.thumb_batch_id = self.thumb_batch_id.wrapping_add(1);
+        self.thumbs_stale = !self.film_pane_visible();
+        if self.thumbs_stale {
+            return;
+        }
         let batch_id = self.thumb_batch_id;
         if self.thumb_images.len() != states.len() {
             self.thumb_images.resize(states.len(), None);
@@ -3417,7 +3439,7 @@ impl Render for Editor {
         }
 
         let foreground = cx.theme().foreground;
-        let show_film_pane = self.sidebar_open && self.fixed_preview.is_none();
+        let show_film_pane = self.film_pane_visible();
         let show_filmstrip = self.filmstrip_open && self.fixed_preview.is_none();
         let pane_shadows = PaneShadowLayer::default();
 

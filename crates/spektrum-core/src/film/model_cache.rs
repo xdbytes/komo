@@ -1,0 +1,109 @@
+//! 建好的表留着（`docs/specs/film-model.md` 第 7.1 节）：胶片库里的胶片包不变，同一款负片、同一款
+//! 印放介质、同一对的表只建一次，预览、缩略图、导出各路渲染共用。
+//!
+//! - 负片的表（曝光表、染料量曲线、颗粒度表）和相纸的表（染料量曲线、扫描表）全部留着，
+//!   份数不超过胶片包的数量；
+//! - 一对的印放表和自动平衡最多留 [`ModelCache::pair_capacity`] 份，最久没用的先丢；
+//! - 几个线程同时要同一份时只有一个去建，其余的等它；建表不占着锁，不挡别的表。
+//!   建表出错也记下来，不重复试。
+
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use super::model::{FilmModel, ModelError, NegativeModel, PaperModel};
+use super::stock::FilmStock;
+
+/// 一份表：还没建、正在建或者建好了。
+type Slot<T> = Arc<OnceLock<Result<Arc<T>, ModelError>>>;
+
+/// 配对的键：负片和相纸的内部编号。
+type PairKey = (String, String);
+
+pub(super) struct ModelCache {
+    negatives: Mutex<HashMap<String, Slot<NegativeModel>>>,
+    papers: Mutex<HashMap<String, Slot<PaperModel>>>,
+    /// 最近用过的在后面。
+    pairs: Mutex<Vec<(PairKey, Slot<FilmModel>)>>,
+    pair_capacity: usize,
+}
+
+impl ModelCache {
+    /// 胶片库有 `stocks` 款胶片包。缩略图选区一批要的配对是“每款负片配当前相纸、当前负片配每款
+    /// 相纸”，不超过 `stocks` 对；留两批，换一次胶片或相纸再换回来还在。
+    pub fn new(stocks: usize) -> Self {
+        Self {
+            negatives: Mutex::default(),
+            papers: Mutex::default(),
+            pairs: Mutex::default(),
+            pair_capacity: 2 * stocks,
+        }
+    }
+
+    /// 负片的表。`stock` 必须是胶片库里的（按编号认）。
+    pub fn negative(&self, stock: &FilmStock) -> Result<Arc<NegativeModel>, ModelError> {
+        let slot = single_slot(&self.negatives, &stock.id);
+        slot.get_or_init(|| NegativeModel::build(stock).map(Arc::new))
+            .clone()
+    }
+
+    /// 一对的模型。两个胶片包都必须是胶片库里的（按编号认）。
+    pub fn pair(
+        &self,
+        negative: &FilmStock,
+        paper: &FilmStock,
+    ) -> Result<Arc<FilmModel>, ModelError> {
+        let slot = self.pair_slot(negative, paper);
+        slot.get_or_init(|| {
+            let negative_model = self.negative(negative)?;
+            let paper_slot = single_slot(&self.papers, &paper.id);
+            let paper_model = paper_slot
+                .get_or_init(|| PaperModel::build(paper).map(Arc::new))
+                .clone()?;
+            FilmModel::assemble(negative, paper, &negative_model, &paper_model).map(Arc::new)
+        })
+        .clone()
+    }
+
+    fn pair_slot(&self, negative: &FilmStock, paper: &FilmStock) -> Slot<FilmModel> {
+        let mut pairs = self.pairs.lock().expect("配对缓存的锁中毒");
+        let position = pairs
+            .iter()
+            .position(|((n, p), _)| *n == negative.id && *p == paper.id);
+        let entry = match position {
+            Some(position) => pairs.remove(position),
+            None => {
+                if pairs.len() >= self.pair_capacity {
+                    pairs.remove(0);
+                }
+                let key = (negative.id.clone(), paper.id.clone());
+                (key, Slot::default())
+            }
+        };
+        let slot = entry.1.clone();
+        pairs.push(entry);
+        slot
+    }
+
+    /// 留着几对。
+    #[cfg(test)]
+    pub fn pair_count(&self) -> usize {
+        self.pairs.lock().unwrap().len()
+    }
+}
+
+/// 编号 `id` 的那一份，没有就放一个空的。
+fn single_slot<T>(slots: &Mutex<HashMap<String, Slot<T>>>, id: &str) -> Slot<T> {
+    let mut slots = slots.lock().expect("表缓存的锁中毒");
+    if let Some(slot) = slots.get(id) {
+        return slot.clone();
+    }
+    slots.entry(id.to_string()).or_default().clone()
+}
+
+/// 不把几 MB 的表打印出来。
+impl fmt::Debug for ModelCache {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ModelCache").finish_non_exhaustive()
+    }
+}

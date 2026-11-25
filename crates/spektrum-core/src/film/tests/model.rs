@@ -1,13 +1,16 @@
 //! 建表和自动平衡（第 11–15 节），以及表的离散误差（第 6.4 节）。
 
+use std::sync::Arc;
+
 use super::data;
 use super::gpu::code;
 use crate::display_encode::reference::uniform01;
 use crate::film::jh::Colorimetry;
 use crate::film::model as internals;
+use crate::film::model_cache::ModelCache;
 use crate::film::reference::{self, curve_lookup, scan};
 use crate::film::spectral::{self, COUNT, Spectrum};
-use crate::film::{FilmModel, FilmStock, MIDDLE_GRAY, PRINT_LIGHT_KELVIN};
+use crate::film::{FilmLibrary, FilmModel, FilmStock, MIDDLE_GRAY, PRINT_LIGHT_KELVIN};
 use crate::input_transform::reference::mat_vec;
 
 /// 第一对的正常曝光点：负片染料量（规格 11.2 记的 0.85、0.67、0.89）。
@@ -111,6 +114,93 @@ fn vision3_builds() {
 fn kinds_are_checked() {
     assert!(FilmModel::build(data::endura(), data::endura()).is_err());
     assert!(FilmModel::build(data::portra(), data::portra()).is_err());
+}
+
+// ---------------------------------------------------------------------------
+// 第 7.1 节 建好的表留在胶片库里
+// ---------------------------------------------------------------------------
+
+fn cache_library() -> FilmLibrary {
+    FilmLibrary::new([
+        data::portra().clone(),
+        data::vision3().clone(),
+        data::endura().clone(),
+        data::portra_endura().clone(),
+    ])
+    .unwrap()
+}
+
+/// 库里的模型和直接建的逐位相同（走缓存不改变任何一张表），再要一次给的是同一份。
+#[test]
+fn library_models_equal_fresh_builds() {
+    let library = cache_library();
+    for (negative, paper) in [
+        (data::portra(), data::endura()),
+        (data::vision3(), data::endura()),
+        (data::portra(), data::portra_endura()),
+    ] {
+        let resolved = library.resolve(&negative.id, &paper.id);
+        let cached = library.model(&resolved).unwrap();
+        assert_eq!(*cached, FilmModel::build(negative, paper).unwrap());
+        assert!(Arc::ptr_eq(&cached, &library.model(&resolved).unwrap()));
+    }
+}
+
+/// 换负片时沿用相纸的表，换相纸时沿用负片的表；库的副本共用同一份缓存。
+#[test]
+fn library_models_share_tables() {
+    let library = cache_library();
+    let get = |negative: &FilmStock, paper: &FilmStock| {
+        let resolved = library.resolve(&negative.id, &paper.id);
+        library.model(&resolved).unwrap()
+    };
+    let base = get(data::portra(), data::endura());
+    let other_negative = get(data::vision3(), data::endura());
+    assert!(Arc::ptr_eq(&base.scan, &other_negative.scan));
+    assert!(Arc::ptr_eq(&base.paper_curve, &other_negative.paper_curve));
+    let other_paper = get(data::portra(), data::portra_endura());
+    assert!(Arc::ptr_eq(&base.exposure, &other_paper.exposure));
+    assert!(Arc::ptr_eq(
+        &base.negative_curve,
+        &other_paper.negative_curve
+    ));
+    assert!(!Arc::ptr_eq(&base.scan, &other_paper.scan));
+
+    let copy = library.clone();
+    let resolved = copy.resolve(&data::portra().id, &data::endura().id);
+    assert!(Arc::ptr_eq(&base, &copy.model(&resolved).unwrap()));
+}
+
+/// 几个线程同时要同一对，只建一份。
+#[test]
+fn library_models_build_once_across_threads() {
+    let library = cache_library();
+    let resolved = library.resolve(&data::portra().id, &data::endura().id);
+    let models: Vec<_> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..4)
+            .map(|_| scope.spawn(|| library.model(&resolved).unwrap()))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    assert!(models.iter().all(|m| Arc::ptr_eq(m, &models[0])));
+    assert_eq!(library.cached_pairs(), 1);
+}
+
+/// 配对的份数有上限，最久没用的先丢；丢了的再要一次照样建得出来。
+#[test]
+fn cached_pairs_are_bounded() {
+    let cache = ModelCache::new(1);
+    let pair = |negative, paper| cache.pair(negative, paper).unwrap();
+    let first = pair(data::portra(), data::endura());
+    let second = pair(data::vision3(), data::endura());
+    // 用一下第一对，让第二对变成最久没用的，再挤进第三对。
+    assert!(Arc::ptr_eq(&first, &pair(data::portra(), data::endura())));
+    pair(data::portra(), data::portra_endura());
+    assert_eq!(cache.pair_count(), 2);
+    assert!(Arc::ptr_eq(&first, &pair(data::portra(), data::endura())));
+    let rebuilt = pair(data::vision3(), data::endura());
+    assert!(!Arc::ptr_eq(&second, &rebuilt));
+    assert_eq!(second, rebuilt);
 }
 
 // ---------------------------------------------------------------------------

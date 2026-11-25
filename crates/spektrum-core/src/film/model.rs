@@ -5,6 +5,7 @@
 //! 自动平衡（13.3）。
 
 use std::fmt;
+use std::sync::Arc;
 
 use super::jh::{self, Colorimetry};
 use super::linear::{max_abs, solve3};
@@ -76,7 +77,84 @@ pub struct GranularityCurve {
     pub values: Vec<[f64; 3]>,
 }
 
-/// 一对胶片和相纸的模型：全部查找表和常数（第 1.4、19 节）。
+/// 只和负片有关的表和常数（第 1.4、19 节）：换印放介质时不用重建。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct NegativeModel {
+    pub id: String,
+    pub log_h_ref: f64,
+    pub exposure: Arc<Vec<[f64; 3]>>,
+    pub curve: Arc<DyeCurve>,
+    pub curve_raw: Arc<DirRawCurve>,
+    pub spatial: SpatialParams,
+    pub granularity: Arc<GranularityCurve>,
+}
+
+impl NegativeModel {
+    /// 曝光表、染料量曲线、无 DIR 原曲线、颗粒度表。`negative` 不是负片时报错。
+    pub fn build(negative: &FilmStock) -> Result<Self, ModelError> {
+        if negative.kind != StockKind::Negative {
+            return Err(ModelError::Kind {
+                id: negative.id.clone(),
+                expected: StockKind::Negative,
+            });
+        }
+        let exposure_settings = negative.exposure.expect("负片的胶片包校验过 [exposure]");
+        let spatial = negative.spatial.expect("负片的胶片包校验过 [spatial]");
+        let gran_data = negative
+            .granularity
+            .as_ref()
+            .expect("负片的胶片包校验过 [granularity]");
+        let curve = dye_curve(negative)?;
+        let curve_raw = dir_raw_curve(&negative.id, &curve, spatial.dir_matrix)?;
+        Ok(Self {
+            id: negative.id.clone(),
+            log_h_ref: exposure_settings.log_h_ref,
+            exposure: Arc::new(exposure_table(negative)),
+            curve: Arc::new(curve),
+            curve_raw: Arc::new(curve_raw),
+            spatial,
+            granularity: Arc::new(granularity_lut(gran_data)),
+        })
+    }
+}
+
+/// 只和印放介质有关的表和常数（第 14、15 节）：换负片时不用重建。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct PaperModel {
+    pub id: String,
+    pub curve: Arc<DyeCurve>,
+    pub scan: Arc<Lut3>,
+    pub xyz_to_rgb: Mat3,
+    pub white_rgb: [f64; 3],
+}
+
+impl PaperModel {
+    /// 染料量曲线、扫描表、片基白。`paper` 不是印放介质时报错。
+    pub fn build(paper: &FilmStock) -> Result<Self, ModelError> {
+        if !paper.kind.is_print_media() {
+            return Err(ModelError::Kind {
+                id: paper.id.clone(),
+                expected: StockKind::Paper,
+            });
+        }
+        let curve = dye_curve(paper)?;
+        let mut scan_range = value_range(&curve);
+        for axis in &mut scan_range {
+            axis[0] = axis[0].min(0.0);
+        }
+        let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+        Ok(Self {
+            id: paper.id.clone(),
+            curve: Arc::new(curve),
+            scan: Arc::new(scan_table(paper, scan_range)),
+            white_rgb: scan_base_white_rgb(paper, &xyz_to_rgb),
+            xyz_to_rgb,
+        })
+    }
+}
+
+/// 一对胶片和相纸的模型：全部查找表和常数（第 1.4、19 节）。大的表用 `Arc` 和同一款负片或相纸的
+/// 其他配对共用（第 7.1 节）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct FilmModel {
     pub negative: String,
@@ -84,21 +162,21 @@ pub struct FilmModel {
     /// 负片的正常曝光点（第 4.4 节）。
     pub log_h_ref: f64,
     /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）。
-    pub exposure: Vec<[f64; 3]>,
+    pub exposure: Arc<Vec<[f64; 3]>>,
     /// 负片的染料量曲线 C_gray（第 11.2 节）。
-    pub negative_curve: DyeCurve,
+    pub negative_curve: Arc<DyeCurve>,
     /// 负片空间效果参数（散射、光晕、DIR 扩散与抑制矩阵，第 19.2–19.3 节）。
     pub spatial: SpatialParams,
     /// 离线反推的无 DIR 原染料量曲线 C_raw^(1)（第 19.3 节）。
-    pub negative_curve_raw: DirRawCurve,
+    pub negative_curve_raw: Arc<DirRawCurve>,
     /// 物理颗粒度查找表（第 19.4 节）。
-    pub granularity: GranularityCurve,
+    pub granularity: Arc<GranularityCurve>,
     /// 印放表 c → lgH′⁰（第 13.1 节），33³。
     pub print: Lut3,
     /// 相纸的染料量曲线 P_j（第 14 节）。
-    pub paper_curve: DyeCurve,
+    pub paper_curve: Arc<DyeCurve>,
     /// 扫描表 p → lg X、lg Y、lg Z（第 15 节），65³。
-    pub scan: Lut3,
+    pub scan: Arc<Lut3>,
     /// XYZ → 线性 Rec.2020（输入转换规格 4.1 的逆）。
     pub xyz_to_rgb: Mat3,
     /// 片基白（p = 0）的工作空间 RGB，输出逐通道除以它（第 15 节）。
@@ -108,53 +186,38 @@ pub struct FilmModel {
 }
 
 impl FilmModel {
-    /// 由负片 `negative` 和相纸 `paper` 建表、算自动平衡。本机单线程 f64 约 0.2 s（规格第 7.1 节）。
+    /// 由负片 `negative` 和相纸 `paper` 建表、算自动平衡，不经过缓存。要反复换胶片、相纸时用
+    /// [`FilmLibrary::model`](super::FilmLibrary::model)，它把建好的表留着（规格第 7.1 节）。
     pub fn build(negative: &FilmStock, paper: &FilmStock) -> Result<Self, ModelError> {
-        if negative.kind != StockKind::Negative {
-            return Err(ModelError::Kind {
-                id: negative.id.clone(),
-                expected: StockKind::Negative,
-            });
-        }
-        if !paper.kind.is_print_media() {
-            return Err(ModelError::Kind {
-                id: paper.id.clone(),
-                expected: StockKind::Paper,
-            });
-        }
-        let exposure_settings = negative.exposure.expect("负片的胶片包校验过 [exposure]");
-        let spatial = negative.spatial.expect("负片的胶片包校验过 [spatial]");
-        let gran_data = negative
-            .granularity
-            .as_ref()
-            .expect("负片的胶片包校验过 [granularity]");
-        let exposure = exposure_table(negative);
-        let negative_curve = dye_curve(negative)?;
-        let negative_curve_raw = dir_raw_curve(&negative.id, &negative_curve, spatial.dir_matrix)?;
-        let granularity = granularity_lut(gran_data);
-        let paper_curve = dye_curve(paper)?;
-        let print = print_table(negative, paper, value_range(&negative_curve));
-        let mut scan_range = value_range(&paper_curve);
-        for axis in &mut scan_range {
-            axis[0] = axis[0].min(0.0);
-        }
-        let scan = scan_table(paper, scan_range);
-        let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
-        let white_rgb = scan_base_white_rgb(paper, &xyz_to_rgb);
+        Self::assemble(
+            negative,
+            paper,
+            &NegativeModel::build(negative)?,
+            &PaperModel::build(paper)?,
+        )
+    }
+
+    /// 负片、相纸各自的表建好以后，再建这一对的印放表、算自动平衡。
+    pub(super) fn assemble(
+        negative: &FilmStock,
+        paper: &FilmStock,
+        negative_model: &NegativeModel,
+        paper_model: &PaperModel,
+    ) -> Result<Self, ModelError> {
         let mut model = Self {
-            negative: negative.id.clone(),
-            paper: paper.id.clone(),
-            log_h_ref: exposure_settings.log_h_ref,
-            exposure,
-            negative_curve,
-            spatial,
-            negative_curve_raw,
-            granularity,
-            print,
-            paper_curve,
-            scan,
-            xyz_to_rgb,
-            white_rgb,
+            negative: negative_model.id.clone(),
+            paper: paper_model.id.clone(),
+            log_h_ref: negative_model.log_h_ref,
+            exposure: negative_model.exposure.clone(),
+            negative_curve: negative_model.curve.clone(),
+            spatial: negative_model.spatial,
+            negative_curve_raw: negative_model.curve_raw.clone(),
+            granularity: negative_model.granularity.clone(),
+            print: print_table(negative, paper, value_range(&negative_model.curve)),
+            paper_curve: paper_model.curve.clone(),
+            scan: paper_model.scan.clone(),
+            xyz_to_rgb: paper_model.xyz_to_rgb,
+            white_rgb: paper_model.white_rgb,
             balance: [0.0; 3],
         };
         model.balance = auto_balance(&model, paper)?;

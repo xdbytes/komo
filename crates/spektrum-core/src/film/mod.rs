@@ -5,7 +5,8 @@
 //! - [`spectral`]：光谱网格（380–780 nm，每 5 nm）和网格上的常数光谱。
 //! - [`FilmStock`]：胶片包，外壳给文本，引擎解析、校验。
 //! - [`jh`]：光谱重建的系数表（Jakob & Hanika 2019，固定亮度切片）。
-//! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好。
+//! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好，
+//!   建好的留在 [`FilmLibrary`] 里（[`FilmLibrary::model`]）。
 //! - [`reference`](mod@reference)：逐像素 L1–L5 的 f64 参考实现，规格的可执行版本。
 //! - [`FilmStage`]：GPU 版本（WGSL），流水线的环节；[`FilmLibrary`]：外壳交来的全部胶片包。
 //! - 逐级对比、离散误差、QA-02 和金样图的测试在 `tests/`，阈值和规格第 6 节一致。
@@ -15,6 +16,7 @@ pub mod jh;
 mod library;
 mod linear;
 pub(crate) mod model;
+mod model_cache;
 pub mod reference;
 pub mod spatial;
 pub mod spectral;
