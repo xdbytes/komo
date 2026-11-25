@@ -568,7 +568,7 @@ impl StudioTokens {
                 }
             }
             // Pane 叠加在 Shell 上：默认 48% 时自身 alpha ≈ 0.67–0.71，通透且字迹锐利。
-            // 阴影会从半透明的卡面下透上来，alpha 已为此抬高；不透明时取浅灰，让白色分组卡分得出来。
+            // 阴影会从半透明的卡面下透上来，alpha 已为此抬高；不透明时取浅灰，和白色页头、对话框分组卡分得出来。
             (false, GlassTier::Pane) => {
                 let top_a = lerp(1.0, 0.48, t);
                 let bot_a = lerp(1.0, 0.42, t);

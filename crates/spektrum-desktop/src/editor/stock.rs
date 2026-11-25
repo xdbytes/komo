@@ -19,7 +19,7 @@ pub struct StockTile {
     pub id: SharedString,
     /// 完整商品名（如 `Kodak Portra 400`），用于提示与无障碍标签。
     pub name: SharedString,
-    /// 卡片下方显示的紧凑简称（去掉厂商前缀，如 `Portra 400`、`VISION3 250D`）。
+    /// 缩略图下方显示的紧凑简称（去掉厂商前缀，如 `Portra 400`、`VISION3 250D`、`X-TRA 400`）。
     pub short_name: SharedString,
     /// 厂商分组标题（如 `FUJIFILM`、`KODAK`）。
     pub brand: &'static str,
@@ -54,7 +54,7 @@ impl StockGallery {
                 index: next_index,
                 id: stock.id.clone().into(),
                 name: stock.name.clone().into(),
-                short_name: short.into(),
+                short_name: tile_label(short).into(),
                 brand,
                 kind: StockKind::Negative,
                 is_cinema,
@@ -86,7 +86,7 @@ impl StockGallery {
                 index: next_index,
                 id: stock.id.clone().into(),
                 name: stock.name.clone().into(),
-                short_name: short.into(),
+                short_name: tile_label(short).into(),
                 brand,
                 kind: stock.kind,
                 is_cinema: stock.kind == StockKind::PrintFilm,
@@ -134,33 +134,87 @@ fn split_brand_and_short(name: &str) -> (&'static str, String) {
     }
 }
 
-/// 将缩略图 `RenderImage` 按原图比例居中完整装裱（contain）进圆角画框，
+/// 缩略图下方只有一行，放不下的系列名略去，保住感光度（悬停提示里有全名）。
+fn tile_label(short: String) -> String {
+    match short.strip_prefix("Superia ") {
+        Some(rest) if rest.starts_with("X-TRA") => rest.to_owned(),
+        _ => short,
+    }
+}
+
+/// 选区缩略图画框允许的宽高比范围：竖图最多撑到正方形（栏高不随竖图猛涨），全景图不会压成细条。
+/// 超出范围时画框露出中性灰衬底，照片仍完整显示。
+const TILE_ASPECT_MIN: f32 = 1.0;
+const TILE_ASPECT_MAX: f32 = 2.0;
+/// 没有打开照片时的占位宽高比。
+const TILE_ASPECT_DEFAULT: f32 = 1.5;
+
+/// 选区缩略图画框的宽高比：同一批缩略图都是同一张照片，画框直接贴合照片比例。
+pub fn tile_aspect(photo_size: Option<Size>) -> f32 {
+    photo_size.map_or(TILE_ASPECT_DEFAULT, |size| {
+        photo_aspect(size).clamp(TILE_ASPECT_MIN, TILE_ASPECT_MAX)
+    })
+}
+
+/// 画框是否和照片同比例（照片铺满画框，不露衬底）。
+pub fn tile_fits_photo(photo_size: Size) -> bool {
+    (TILE_ASPECT_MIN..=TILE_ASPECT_MAX).contains(&photo_aspect(photo_size))
+}
+
+fn photo_aspect(size: Size) -> f32 {
+    size.width.max(1) as f32 / size.height.max(1) as f32
+}
+
+/// 将缩略图 `RenderImage` 按原图比例居中完整装裱（contain）进画框，
 /// 使横图与竖图都能看全主体画面与天空/前景色彩变化，避免竖图被腰斩裁切。
 pub fn render_thumb_tile_canvas(
     image: Arc<RenderImage>,
     photo_size: Size,
     corner_radius: Pixels,
 ) -> impl IntoElement {
+    thumb_canvas(image, corner_radius, move |bounds| {
+        let bw = f32::from(bounds.size.width).max(1.0);
+        let bh = f32::from(bounds.size.height).max(1.0);
+        let pw = (photo_size.width.max(1)) as f32;
+        let ph = (photo_size.height.max(1)) as f32;
+        let scale = (bw / pw).min(bh / ph);
+        let draw_w = (pw * scale).max(1.0);
+        let draw_h = (ph * scale).max(1.0);
+        Bounds::new(
+            point(
+                bounds.origin.x + px((bw - draw_w) * 0.5),
+                bounds.origin.y + px((bh - draw_h) * 0.5),
+            ),
+            size(px(draw_w), px(draw_h)),
+        )
+    })
+}
+
+/// 选区缩略图：画框和照片同比例时铺满（不会因取整留下灰边），否则居中装裱、照片保持直角。
+pub fn render_stock_thumb(
+    image: Arc<RenderImage>,
+    photo_size: Size,
+    corner_radius: Pixels,
+) -> AnyElement {
+    if tile_fits_photo(photo_size) {
+        thumb_canvas(image, corner_radius, |bounds| bounds).into_any_element()
+    } else {
+        render_thumb_tile_canvas(image, photo_size, px(0.0)).into_any_element()
+    }
+}
+
+fn thumb_canvas(
+    image: Arc<RenderImage>,
+    corner_radius: Pixels,
+    place: impl Fn(Bounds<Pixels>) -> Bounds<Pixels> + 'static,
+) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            let bw = f32::from(bounds.size.width).max(1.0);
-            let bh = f32::from(bounds.size.height).max(1.0);
-            let pw = (photo_size.width.max(1)) as f32;
-            let ph = (photo_size.height.max(1)) as f32;
-            let scale = (bw / pw).min(bh / ph);
-            let draw_w = (pw * scale).max(1.0);
-            let draw_h = (ph * scale).max(1.0);
-            let rect = Bounds::new(
-                point(
-                    bounds.origin.x + px((bw - draw_w) * 0.5),
-                    bounds.origin.y + px((bh - draw_h) * 0.5),
-                ),
-                size(px(draw_w), px(draw_h)),
-            );
+            let rect = place(bounds);
             if let Err(error) = window.paint_image(
                 rect,
-                bounds,
+                rect,
                 Corners::all(corner_radius),
                 image.clone(),
                 0,
@@ -177,7 +231,23 @@ pub fn render_thumb_tile_canvas(
 mod tests {
     use spektrum_core::edit::EditState;
 
-    use super::StockGallery;
+    use spektrum_core::pipeline::Size;
+
+    use super::{StockGallery, tile_aspect, tile_fits_photo};
+
+    #[test]
+    fn tile_frame_follows_photo_aspect_within_limits() {
+        let landscape = Size::new(3000, 2000);
+        assert_eq!(tile_aspect(Some(landscape)), 1.5);
+        assert!(tile_fits_photo(landscape));
+        let portrait = Size::new(2000, 3000);
+        assert_eq!(tile_aspect(Some(portrait)), 1.0);
+        assert!(!tile_fits_photo(portrait));
+        let panorama = Size::new(6000, 1000);
+        assert_eq!(tile_aspect(Some(panorama)), 2.0);
+        assert!(!tile_fits_photo(panorama));
+        assert_eq!(tile_aspect(None), 1.5);
+    }
 
     #[test]
     fn gallery_groups_negatives_by_brand_and_lists_print_media() {
@@ -188,6 +258,7 @@ mod tests {
         assert_eq!(gallery.negative_groups.len(), 2);
         assert_eq!(gallery.negative_groups[0].0, "FUJIFILM");
         assert_eq!(gallery.negative_groups[0].1.len(), 3);
+        assert_eq!(gallery.negative_groups[0].1[2].short_name, "X-TRA 400");
         assert_eq!(gallery.negative_groups[1].0, "KODAK");
         assert_eq!(gallery.negative_groups[1].1.len(), 9);
         assert_eq!(gallery.print_tiles.len(), 3);

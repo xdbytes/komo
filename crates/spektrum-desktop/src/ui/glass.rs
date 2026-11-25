@@ -5,7 +5,7 @@
 //! - 上层通过 [`GlassTier`] 统一管理 8 个光学深度层级，每个层级从 [`StudioTokens::glass`] 解析：
 //!   半透明中性填充、1 px 顶部 `inset` 镜面高光边、外投影；卡片不描灰边，只有深色浮卡留 0.5 px 亮边；
 //! - 提供两种组合方式：
-//!   1. 容器组件 [`GlassSurface`]（适用于静态或布局容器，如壳层、浮卡、页头、分组内卡、微徽标）；
+//!   1. 容器组件 [`GlassSurface`]（适用于静态或布局容器，如壳层、浮卡、页头、对话框分组卡、微徽标）；
 //!   2. 样式扩展 [`GlassStyleExt::glass_surface`]（适用于带 `.id()`、`.on_click()`、`.hover()` 的可交互 `Div` / `Stateful<Div>`，
 //!      如悬浮胶囊切换项、试条/胶片对比卡片）。
 //! - 主浮卡的外投影由 [`PaneShadowLayer`] 统一画在所有浮卡下面，不会落到相邻浮卡或照片上。
@@ -31,7 +31,8 @@ pub enum GlassTier {
     Pane,
     /// 浮卡 38 px 顶部页头玻璃条。
     Header,
-    /// 嵌套在浮卡内部的参数分组内卡（轻量磨砂 + 细微顶部高光，无厚重外影）。
+    /// 设置、导出等对话框里的分组卡（轻量磨砂 + 细微顶部高光，无厚重外影）。
+    /// 主窗口浮卡内不用它，改用平铺的 `PanelSection`，避免卡片套卡片。
     Section,
     /// 独立精致浮起卡片（空状态欢迎卡、试条与胶片对比印样卡、品牌徽章盒）。
     Card,
@@ -115,7 +116,7 @@ impl GlassSurface {
         Self::new(GlassTier::Header)
     }
 
-    /// 浮卡内部分组磨砂卡片。
+    /// 对话框里的分组磨砂卡片。
     pub fn section() -> Self {
         Self::new(GlassTier::Section)
     }

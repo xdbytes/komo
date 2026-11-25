@@ -4,8 +4,10 @@
 
 mod glass;
 mod histogram;
+mod section;
 mod slider;
 
 pub use glass::{GlassStyleExt, GlassSurface, GlassTier, PaneShadowLayer};
 pub use histogram::{HistogramData, HistogramPanel};
+pub use section::PanelSection;
 pub use slider::StudioSlider;
