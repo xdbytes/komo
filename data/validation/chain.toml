@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/spektrum-digitize/src/chain/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 91
+passed = 103
 failed = 0
 
 [[check]]
@@ -14,7 +14,7 @@ limit = "ΔE00 ≤ 0.01"
 
 [check.measured]
 blue = 0.18
-de00 = 0.0001
+de00 = 0.0002
 green = 0.18
 red = 0.18
 
@@ -88,9 +88,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 5.8753
-mean_de00 = 3.3923
-p95_de00 = 5.8753
+max_de00 = 5.8843
+mean_de00 = 3.3928
+p95_de00 = 5.8843
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 3.0
@@ -104,12 +104,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9853
-hue_shift_max_deg = 24.713
-hue_shift_mean_deg = 7.8316
-max_de00 = 15.4676
-mean_de00 = 9.609
-p95_de00 = 15.4676
+chroma_ratio_median = 0.9677
+hue_shift_max_deg = 24.6295
+hue_shift_mean_deg = 7.9983
+max_de00 = 15.6324
+mean_de00 = 9.7284
+p95_de00 = 15.6324
 worst_sample = 14.0
 
 [[check]]
@@ -125,9 +125,9 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 17.2732
-mean_de00 = 4.8181
-p95_de00 = 12.5435
+max_de00 = 17.2594
+mean_de00 = 4.8157
+p95_de00 = 12.5852
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
 worst_sample = 81.0
@@ -141,12 +141,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9829
-hue_shift_max_deg = 22.1425
-hue_shift_mean_deg = 9.058
-max_de00 = 15.7343
-mean_de00 = 9.3495
-p95_de00 = 14.4019
+chroma_ratio_median = 0.9658
+hue_shift_max_deg = 22.4933
+hue_shift_mean_deg = 9.2092
+max_de00 = 15.9635
+mean_de00 = 9.4403
+p95_de00 = 14.735
 worst_sample = 52.0
 
 [[check]]
@@ -158,7 +158,7 @@ limit = "ΔE00 ≤ 0.01"
 
 [check.measured]
 blue = 0.18
-de00 = 0.0
+de00 = 0.0001
 green = 0.18
 red = 0.18
 
@@ -209,7 +209,7 @@ notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0
 "ev+3_print_exposure" = 1.7942
 "ev+3_yellow" = 0.2887
 ev-1_cyan = 0.5712
-ev-1_magenta = -0.5155
+ev-1_magenta = -0.5156
 ev-1_print_exposure = -0.5944
 ev-1_yellow = -0.0556
 ev-2_cyan = 0.9785
@@ -232,9 +232,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 5.2911
-mean_de00 = 3.2345
-p95_de00 = 5.2911
+max_de00 = 5.2522
+mean_de00 = 3.2297
+p95_de00 = 5.2522
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 6.0
@@ -248,12 +248,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7956
-hue_shift_max_deg = 22.6982
-hue_shift_mean_deg = 8.109
-max_de00 = 12.2332
-mean_de00 = 7.8725
-p95_de00 = 12.2332
+chroma_ratio_median = 0.7908
+hue_shift_max_deg = 22.629
+hue_shift_mean_deg = 8.2798
+max_de00 = 12.519
+mean_de00 = 8.0251
+p95_de00 = 12.519
 worst_sample = 11.0
 
 [[check]]
@@ -269,9 +269,9 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 15.4012
-mean_de00 = 4.459
-p95_de00 = 10.7098
+max_de00 = 15.3732
+mean_de00 = 4.4502
+p95_de00 = 10.6507
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
 worst_sample = 81.0
@@ -285,12 +285,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8411
-hue_shift_max_deg = 24.3723
-hue_shift_mean_deg = 8.8484
-max_de00 = 13.6154
-mean_de00 = 7.7568
-p95_de00 = 11.9881
+chroma_ratio_median = 0.8331
+hue_shift_max_deg = 24.342
+hue_shift_mean_deg = 9.0048
+max_de00 = 13.9299
+mean_de00 = 7.8738
+p95_de00 = 12.2028
 worst_sample = 53.0
 
 [[check]]
@@ -302,7 +302,7 @@ limit = "ΔE00 ≤ 0.01"
 
 [check.measured]
 blue = 0.18
-de00 = 0.0002
+de00 = 0.0003
 green = 0.18
 red = 0.18
 
@@ -324,7 +324,7 @@ shadows_max_de00 = 4.5846
 shadows_worst_a = -3.2386
 shadows_worst_b = -1.5921
 shadows_worst_lightness = 17.8681
-shadows_worst_paper_only_de00 = 1.188
+shadows_worst_paper_only_de00 = 1.1882
 shadows_worst_stops = -1.75
 
 [[check]]
@@ -337,9 +337,9 @@ notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0
 
 [check.measured]
 "ev+0_cyan" = 0.0
-"ev+0_magenta" = 0.0
+"ev+0_magenta" = -0.0001
 "ev+0_print_exposure" = 0.0
-"ev+0_yellow" = -0.0001
+"ev+0_yellow" = 0.0001
 "ev+1_cyan" = -1.0468
 "ev+1_magenta" = 0.5381
 "ev+1_print_exposure" = 0.5911
@@ -376,9 +376,9 @@ blue_max_log_h = 0.0888
 blue_mean_log_h = 0.0302
 green_max_log_h = 0.0876
 green_mean_log_h = 0.0178
-max_de00 = 4.5961
-mean_de00 = 1.8801
-p95_de00 = 4.5961
+max_de00 = 4.6121
+mean_de00 = 1.882
+p95_de00 = 4.6121
 red_max_log_h = 0.1786
 red_mean_log_h = 0.0427
 worst_sample = 7.0
@@ -393,11 +393,11 @@ notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 1
 
 [check.measured]
 chroma_ratio_median = 0.6817
-hue_shift_max_deg = 24.6499
-hue_shift_mean_deg = 12.3513
-max_de00 = 13.8012
-mean_de00 = 9.0212
-p95_de00 = 13.8012
+hue_shift_max_deg = 24.8627
+hue_shift_mean_deg = 12.4761
+max_de00 = 13.8964
+mean_de00 = 9.1023
+p95_de00 = 13.8964
 worst_sample = 7.0
 
 [[check]]
@@ -413,9 +413,9 @@ blue_max_log_h = 0.194
 blue_mean_log_h = 0.0428
 green_max_log_h = 0.1317
 green_mean_log_h = 0.0224
-max_de00 = 13.1227
-mean_de00 = 2.9686
-p95_de00 = 7.9837
+max_de00 = 13.1767
+mean_de00 = 2.9692
+p95_de00 = 7.965
 red_max_log_h = 0.1462
 red_mean_log_h = 0.0396
 worst_sample = 87.0
@@ -429,12 +429,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.6686
-hue_shift_max_deg = 33.2635
-hue_shift_mean_deg = 13.2441
-max_de00 = 16.0374
-mean_de00 = 8.9647
-p95_de00 = 13.8987
+chroma_ratio_median = 0.6606
+hue_shift_max_deg = 33.6093
+hue_shift_mean_deg = 13.344
+max_de00 = 16.0737
+mean_de00 = 9.0279
+p95_de00 = 14.0326
 worst_sample = 81.0
 
 [[check]]
@@ -446,7 +446,7 @@ limit = "ΔE00 ≤ 0.01"
 
 [check.measured]
 blue = 0.18
-de00 = 0.0002
+de00 = 0.0004
 green = 0.18
 red = 0.18
 
@@ -468,7 +468,7 @@ shadows_max_de00 = 2.0213
 shadows_worst_a = -1.4111
 shadows_worst_b = 0.0645
 shadows_worst_lightness = 15.2527
-shadows_worst_paper_only_de00 = 1.2719
+shadows_worst_paper_only_de00 = 1.2718
 shadows_worst_stops = -2.0
 
 [[check]]
@@ -520,9 +520,9 @@ blue_max_log_h = 0.1007
 blue_mean_log_h = 0.0371
 green_max_log_h = 0.0979
 green_mean_log_h = 0.0148
-max_de00 = 6.492
-mean_de00 = 3.8211
-p95_de00 = 6.492
+max_de00 = 6.4709
+mean_de00 = 3.816
+p95_de00 = 6.4709
 red_max_log_h = 0.422
 red_mean_log_h = 0.1246
 worst_sample = 3.0
@@ -536,12 +536,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.767
-hue_shift_max_deg = 19.8391
-hue_shift_mean_deg = 6.9496
-max_de00 = 12.8371
-mean_de00 = 7.6211
-p95_de00 = 12.8371
+chroma_ratio_median = 0.7597
+hue_shift_max_deg = 19.8073
+hue_shift_mean_deg = 7.0234
+max_de00 = 12.9567
+mean_de00 = 7.6991
+p95_de00 = 12.9567
 worst_sample = 11.0
 
 [[check]]
@@ -557,9 +557,9 @@ blue_max_log_h = 0.2234
 blue_mean_log_h = 0.0502
 green_max_log_h = 0.0729
 green_mean_log_h = 0.0154
-max_de00 = 16.8088
-mean_de00 = 4.919
-p95_de00 = 12.1613
+max_de00 = 16.7213
+mean_de00 = 4.9067
+p95_de00 = 12.133
 red_max_log_h = 0.305
 red_mean_log_h = 0.1089
 worst_sample = 77.0
@@ -573,12 +573,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8104
-hue_shift_max_deg = 23.5184
-hue_shift_mean_deg = 7.4886
-max_de00 = 13.9916
-mean_de00 = 7.3648
-p95_de00 = 11.8202
+chroma_ratio_median = 0.8034
+hue_shift_max_deg = 23.864
+hue_shift_mean_deg = 7.5688
+max_de00 = 14.1377
+mean_de00 = 7.4262
+p95_de00 = 11.9552
 worst_sample = 53.0
 
 [[check]]
@@ -664,12 +664,12 @@ blue_max_log_h = 0.0855
 blue_mean_log_h = 0.0298
 green_max_log_h = 0.0956
 green_mean_log_h = 0.0194
-max_de00 = 6.3484
-mean_de00 = 3.6505
-p95_de00 = 6.3484
+max_de00 = 6.486
+mean_de00 = 3.6623
+p95_de00 = 6.486
 red_max_log_h = 0.4195
 red_mean_log_h = 0.1139
-worst_sample = 6.0
+worst_sample = 3.0
 
 [[check]]
 check = "samples_rendering"
@@ -680,12 +680,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.869
-hue_shift_max_deg = 25.0147
-hue_shift_mean_deg = 8.0463
-max_de00 = 12.4182
-mean_de00 = 7.8409
-p95_de00 = 12.4182
+chroma_ratio_median = 0.8458
+hue_shift_max_deg = 25.379
+hue_shift_mean_deg = 8.5294
+max_de00 = 13.4121
+mean_de00 = 8.2656
+p95_de00 = 13.4121
 worst_sample = 11.0
 
 [[check]]
@@ -701,9 +701,9 @@ blue_max_log_h = 0.189
 blue_mean_log_h = 0.0427
 green_max_log_h = 0.1418
 green_mean_log_h = 0.0234
-max_de00 = 18.879
-mean_de00 = 4.7881
-p95_de00 = 12.009
+max_de00 = 19.2702
+mean_de00 = 4.813
+p95_de00 = 12.2075
 red_max_log_h = 0.2876
 red_mean_log_h = 0.0991
 worst_sample = 81.0
@@ -717,12 +717,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.888
-hue_shift_max_deg = 27.2802
-hue_shift_mean_deg = 8.7103
-max_de00 = 14.4982
-mean_de00 = 7.95
-p95_de00 = 12.6026
+chroma_ratio_median = 0.8671
+hue_shift_max_deg = 27.2143
+hue_shift_mean_deg = 9.0986
+max_de00 = 14.7942
+mean_de00 = 8.2884
+p95_de00 = 13.1329
 worst_sample = 81.0
 
 [[check]]
@@ -808,9 +808,9 @@ blue_max_log_h = 0.0703
 blue_mean_log_h = 0.0206
 green_max_log_h = 0.098
 green_mean_log_h = 0.0193
-max_de00 = 7.7418
-mean_de00 = 4.1071
-p95_de00 = 7.7418
+max_de00 = 7.8017
+mean_de00 = 4.1127
+p95_de00 = 7.8017
 red_max_log_h = 0.3009
 red_mean_log_h = 0.1236
 worst_sample = 3.0
@@ -824,12 +824,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7838
-hue_shift_max_deg = 32.3036
-hue_shift_mean_deg = 8.8672
-max_de00 = 13.0755
-mean_de00 = 8.1741
-p95_de00 = 13.0755
+chroma_ratio_median = 0.7706
+hue_shift_max_deg = 32.527
+hue_shift_mean_deg = 9.15
+max_de00 = 13.3899
+mean_de00 = 8.4203
+p95_de00 = 13.3899
 worst_sample = 7.0
 
 [[check]]
@@ -845,9 +845,9 @@ blue_max_log_h = 0.156
 blue_mean_log_h = 0.032
 green_max_log_h = 0.1164
 green_mean_log_h = 0.0226
-max_de00 = 19.0829
-mean_de00 = 5.0458
-p95_de00 = 12.8394
+max_de00 = 18.9532
+mean_de00 = 5.0537
+p95_de00 = 12.9101
 red_max_log_h = 0.299
 red_mean_log_h = 0.1116
 worst_sample = 77.0
@@ -861,12 +861,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8064
-hue_shift_max_deg = 30.7929
-hue_shift_mean_deg = 9.607
-max_de00 = 13.8622
-mean_de00 = 7.9416
-p95_de00 = 12.3251
+chroma_ratio_median = 0.7929
+hue_shift_max_deg = 30.892
+hue_shift_mean_deg = 9.9979
+max_de00 = 14.2644
+mean_de00 = 8.1614
+p95_de00 = 12.7175
 worst_sample = 88.0
 
 [[check]]
@@ -878,7 +878,7 @@ limit = "ΔE00 ≤ 0.01"
 
 [check.measured]
 blue = 0.18
-de00 = 0.0001
+de00 = 0.0002
 green = 0.18
 red = 0.18
 
@@ -915,7 +915,7 @@ notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0
 "ev+0_cyan" = 0.0
 "ev+0_magenta" = 0.0
 "ev+0_print_exposure" = 0.0
-"ev+0_yellow" = -0.0001
+"ev+0_yellow" = 0.0001
 "ev+1_cyan" = -0.4005
 "ev+1_magenta" = 0.3021
 "ev+1_print_exposure" = 0.5779
@@ -952,9 +952,9 @@ blue_max_log_h = 0.0943
 blue_mean_log_h = 0.0344
 green_max_log_h = 0.1014
 green_mean_log_h = 0.0165
-max_de00 = 6.7826
-mean_de00 = 3.9152
-p95_de00 = 6.7826
+max_de00 = 6.7897
+mean_de00 = 3.9084
+p95_de00 = 6.7897
 red_max_log_h = 0.4015
 red_mean_log_h = 0.1269
 worst_sample = 3.0
@@ -968,12 +968,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7914
-hue_shift_max_deg = 20.7437
-hue_shift_mean_deg = 5.8724
-max_de00 = 11.8667
-mean_de00 = 7.2863
-p95_de00 = 11.8667
+chroma_ratio_median = 0.7777
+hue_shift_max_deg = 20.6855
+hue_shift_mean_deg = 6.073
+max_de00 = 12.2563
+mean_de00 = 7.4931
+p95_de00 = 12.2563
 worst_sample = 11.0
 
 [[check]]
@@ -989,9 +989,9 @@ blue_max_log_h = 0.2089
 blue_mean_log_h = 0.0472
 green_max_log_h = 0.079
 green_mean_log_h = 0.0174
-max_de00 = 17.5837
-mean_de00 = 4.974
-p95_de00 = 12.3953
+max_de00 = 17.4391
+mean_de00 = 4.9646
+p95_de00 = 12.4011
 red_max_log_h = 0.3133
 red_mean_log_h = 0.1118
 worst_sample = 77.0
@@ -1005,12 +1005,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8296
-hue_shift_max_deg = 19.8372
-hue_shift_mean_deg = 6.6746
-max_de00 = 13.0733
-mean_de00 = 7.004
-p95_de00 = 10.8586
+chroma_ratio_median = 0.8187
+hue_shift_max_deg = 19.8726
+hue_shift_mean_deg = 6.8854
+max_de00 = 13.5097
+mean_de00 = 7.1621
+p95_de00 = 11.2587
 worst_sample = 53.0
 
 [[check]]
@@ -1096,9 +1096,9 @@ blue_max_log_h = 0.0359
 blue_mean_log_h = 0.0103
 green_max_log_h = 0.1087
 green_mean_log_h = 0.0202
-max_de00 = 3.3153
-mean_de00 = 1.5362
-p95_de00 = 3.3153
+max_de00 = 3.2872
+mean_de00 = 1.5311
+p95_de00 = 3.2872
 red_max_log_h = 0.2481
 red_mean_log_h = 0.0455
 worst_sample = 6.0
@@ -1112,12 +1112,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7
-hue_shift_max_deg = 19.6586
-hue_shift_mean_deg = 9.3797
-max_de00 = 12.4066
-mean_de00 = 8.2669
-p95_de00 = 12.4066
+chroma_ratio_median = 0.6986
+hue_shift_max_deg = 19.6562
+hue_shift_mean_deg = 9.5515
+max_de00 = 12.6162
+mean_de00 = 8.3622
+p95_de00 = 12.6162
 worst_sample = 11.0
 
 [[check]]
@@ -1133,9 +1133,9 @@ blue_max_log_h = 0.083
 blue_mean_log_h = 0.0159
 green_max_log_h = 0.0835
 green_mean_log_h = 0.0228
-max_de00 = 7.2488
-mean_de00 = 2.4528
-p95_de00 = 5.681
+max_de00 = 7.2227
+mean_de00 = 2.4432
+p95_de00 = 5.6783
 red_max_log_h = 0.1574
 red_mean_log_h = 0.0386
 worst_sample = 40.0
@@ -1149,12 +1149,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.6553
-hue_shift_max_deg = 47.8939
-hue_shift_mean_deg = 12.3526
-max_de00 = 14.3859
-mean_de00 = 8.068
-p95_de00 = 12.7481
+chroma_ratio_median = 0.6509
+hue_shift_max_deg = 48.2935
+hue_shift_mean_deg = 12.5123
+max_de00 = 14.6103
+mean_de00 = 8.1431
+p95_de00 = 12.9469
 worst_sample = 53.0
 
 [[check]]
@@ -1240,9 +1240,9 @@ blue_max_log_h = 0.0417
 blue_mean_log_h = 0.014
 green_max_log_h = 0.1064
 green_mean_log_h = 0.0171
-max_de00 = 2.9265
-mean_de00 = 1.6209
-p95_de00 = 2.9265
+max_de00 = 2.9261
+mean_de00 = 1.6118
+p95_de00 = 2.9261
 red_max_log_h = 0.246
 red_mean_log_h = 0.0489
 worst_sample = 7.0
@@ -1256,12 +1256,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7251
-hue_shift_max_deg = 22.6662
-hue_shift_mean_deg = 7.8951
-max_de00 = 11.3053
-mean_de00 = 7.9538
-p95_de00 = 11.3053
+chroma_ratio_median = 0.7135
+hue_shift_max_deg = 22.5225
+hue_shift_mean_deg = 8.151
+max_de00 = 11.7452
+mean_de00 = 8.1646
+p95_de00 = 11.7452
 worst_sample = 11.0
 
 [[check]]
@@ -1277,9 +1277,9 @@ blue_max_log_h = 0.1071
 blue_mean_log_h = 0.0224
 green_max_log_h = 0.0857
 green_mean_log_h = 0.0166
-max_de00 = 8.0348
-mean_de00 = 2.4299
-p95_de00 = 5.6447
+max_de00 = 8.0509
+mean_de00 = 2.4154
+p95_de00 = 5.6139
 red_max_log_h = 0.1606
 red_mean_log_h = 0.0415
 worst_sample = 87.0
@@ -1293,12 +1293,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7159
-hue_shift_max_deg = 63.0677
-hue_shift_mean_deg = 13.0977
-max_de00 = 14.2146
-mean_de00 = 8.1569
-p95_de00 = 12.5089
+chroma_ratio_median = 0.705
+hue_shift_max_deg = 64.3775
+hue_shift_mean_deg = 13.4093
+max_de00 = 14.346
+mean_de00 = 8.3137
+p95_de00 = 12.8756
 worst_sample = 54.0
 
 [[check]]
@@ -1384,9 +1384,9 @@ blue_max_log_h = 0.0447
 blue_mean_log_h = 0.0111
 green_max_log_h = 0.1073
 green_mean_log_h = 0.0179
-max_de00 = 3.5254
-mean_de00 = 1.6106
-p95_de00 = 3.5254
+max_de00 = 3.3808
+mean_de00 = 1.5914
+p95_de00 = 3.3808
 red_max_log_h = 0.2455
 red_mean_log_h = 0.0462
 worst_sample = 6.0
@@ -1400,12 +1400,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9163
-hue_shift_max_deg = 18.5971
-hue_shift_mean_deg = 9.5072
-max_de00 = 11.8241
-mean_de00 = 8.0323
-p95_de00 = 11.8241
+chroma_ratio_median = 0.8998
+hue_shift_max_deg = 18.8254
+hue_shift_mean_deg = 10.2022
+max_de00 = 12.5506
+mean_de00 = 8.503
+p95_de00 = 12.5506
 worst_sample = 14.0
 
 [[check]]
@@ -1421,9 +1421,9 @@ blue_max_log_h = 0.1015
 blue_mean_log_h = 0.0191
 green_max_log_h = 0.069
 green_mean_log_h = 0.0197
-max_de00 = 7.8088
-mean_de00 = 2.7178
-p95_de00 = 6.4556
+max_de00 = 7.7184
+mean_de00 = 2.6762
+p95_de00 = 6.1617
 red_max_log_h = 0.1605
 red_mean_log_h = 0.0408
 worst_sample = 40.0
@@ -1437,12 +1437,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8834
-hue_shift_max_deg = 19.7042
-hue_shift_mean_deg = 9.5521
-max_de00 = 11.9588
-mean_de00 = 7.8337
-p95_de00 = 11.482
+chroma_ratio_median = 0.8484
+hue_shift_max_deg = 20.9713
+hue_shift_mean_deg = 10.2331
+max_de00 = 12.8182
+mean_de00 = 8.1886
+p95_de00 = 12.1162
 worst_sample = 34.0
 
 [[check]]
@@ -1454,7 +1454,7 @@ limit = "ΔE00 ≤ 0.01"
 
 [check.measured]
 blue = 0.18
-de00 = 0.0008
+de00 = 0.0006
 green = 0.18
 red = 0.18
 
@@ -1495,7 +1495,7 @@ notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0
 "ev+1_cyan" = 0.5724
 "ev+1_magenta" = -1.0596
 "ev+1_print_exposure" = 0.5245
-"ev+1_yellow" = 0.4872
+"ev+1_yellow" = 0.4873
 "ev+2_cyan" = 1.228
 "ev+2_magenta" = -2.2199
 "ev+2_print_exposure" = 1.0406
@@ -1528,9 +1528,9 @@ blue_max_log_h = 0.0908
 blue_mean_log_h = 0.0278
 green_max_log_h = 0.0985
 green_mean_log_h = 0.0169
-max_de00 = 7.6334
-mean_de00 = 3.5598
-p95_de00 = 7.6334
+max_de00 = 7.7001
+mean_de00 = 3.5648
+p95_de00 = 7.7001
 red_max_log_h = 0.4282
 red_mean_log_h = 0.1077
 worst_sample = 6.0
@@ -1544,12 +1544,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7741
-hue_shift_max_deg = 21.2527
-hue_shift_mean_deg = 10.8326
-max_de00 = 15.8155
-mean_de00 = 8.8702
-p95_de00 = 15.8155
+chroma_ratio_median = 0.7764
+hue_shift_max_deg = 21.4979
+hue_shift_mean_deg = 10.9215
+max_de00 = 15.8737
+mean_de00 = 8.8852
+p95_de00 = 15.8737
 worst_sample = 11.0
 
 [[check]]
@@ -1565,9 +1565,9 @@ blue_max_log_h = 0.1873
 blue_mean_log_h = 0.0396
 green_max_log_h = 0.0785
 green_mean_log_h = 0.0191
-max_de00 = 15.4992
-mean_de00 = 4.3398
-p95_de00 = 12.1282
+max_de00 = 15.624
+mean_de00 = 4.363
+p95_de00 = 12.1129
 red_max_log_h = 0.2886
 red_mean_log_h = 0.0931
 worst_sample = 77.0
@@ -1581,12 +1581,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7848
-hue_shift_max_deg = 39.1241
-hue_shift_mean_deg = 10.5522
-max_de00 = 17.7707
-mean_de00 = 8.1896
-p95_de00 = 12.9021
+chroma_ratio_median = 0.7872
+hue_shift_max_deg = 39.0745
+hue_shift_mean_deg = 10.5892
+max_de00 = 17.9031
+mean_de00 = 8.2197
+p95_de00 = 12.9928
 worst_sample = 53.0
 
 [[check]]
@@ -1672,9 +1672,9 @@ blue_max_log_h = 0.1145
 blue_mean_log_h = 0.0381
 green_max_log_h = 0.0985
 green_mean_log_h = 0.0157
-max_de00 = 7.8845
-mean_de00 = 4.0325
-p95_de00 = 7.8845
+max_de00 = 7.9131
+mean_de00 = 4.0308
+p95_de00 = 7.9131
 red_max_log_h = 0.4251
 red_mean_log_h = 0.1309
 worst_sample = 3.0
@@ -1688,12 +1688,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7766
-hue_shift_max_deg = 26.3797
-hue_shift_mean_deg = 9.2176
-max_de00 = 14.427
-mean_de00 = 8.5011
-p95_de00 = 14.427
+chroma_ratio_median = 0.7675
+hue_shift_max_deg = 26.464
+hue_shift_mean_deg = 9.3134
+max_de00 = 14.612
+mean_de00 = 8.6065
+p95_de00 = 14.612
 worst_sample = 11.0
 
 [[check]]
@@ -1709,9 +1709,9 @@ blue_max_log_h = 0.2348
 blue_mean_log_h = 0.0526
 green_max_log_h = 0.0752
 green_mean_log_h = 0.0163
-max_de00 = 17.721
+max_de00 = 17.6647
 mean_de00 = 4.9204
-p95_de00 = 12.7132
+p95_de00 = 12.727
 red_max_log_h = 0.3196
 red_mean_log_h = 0.1148
 worst_sample = 77.0
@@ -1725,12 +1725,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7912
-hue_shift_max_deg = 34.8956
-hue_shift_mean_deg = 9.3781
-max_de00 = 15.8468
-mean_de00 = 8.0633
-p95_de00 = 12.4886
+chroma_ratio_median = 0.7891
+hue_shift_max_deg = 35.4601
+hue_shift_mean_deg = 9.5136
+max_de00 = 15.9955
+mean_de00 = 8.1442
+p95_de00 = 12.7291
 worst_sample = 53.0
 
 [[check]]
@@ -1816,9 +1816,9 @@ blue_max_log_h = 0.1304
 blue_mean_log_h = 0.0424
 green_max_log_h = 0.0945
 green_mean_log_h = 0.0157
-max_de00 = 7.5629
-mean_de00 = 3.9958
-p95_de00 = 7.5629
+max_de00 = 7.5304
+mean_de00 = 3.9953
+p95_de00 = 7.5304
 red_max_log_h = 0.4398
 red_mean_log_h = 0.1288
 worst_sample = 6.0
@@ -1832,12 +1832,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.719
-hue_shift_max_deg = 25.6277
-hue_shift_mean_deg = 10.6255
-max_de00 = 15.7254
-mean_de00 = 9.2176
-p95_de00 = 15.7254
+chroma_ratio_median = 0.7163
+hue_shift_max_deg = 25.646
+hue_shift_mean_deg = 10.64
+max_de00 = 15.7769
+mean_de00 = 9.2563
+p95_de00 = 15.7769
 worst_sample = 11.0
 
 [[check]]
@@ -1853,9 +1853,9 @@ blue_max_log_h = 0.2614
 blue_mean_log_h = 0.057
 green_max_log_h = 0.074
 green_mean_log_h = 0.0177
-max_de00 = 17.9456
-mean_de00 = 5.0376
-p95_de00 = 13.3761
+max_de00 = 17.8986
+mean_de00 = 5.0359
+p95_de00 = 13.3781
 red_max_log_h = 0.3035
 red_mean_log_h = 0.1109
 worst_sample = 77.0
@@ -1869,10 +1869,346 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.768
-hue_shift_max_deg = 38.4856
-hue_shift_mean_deg = 10.763
-max_de00 = 18.0561
-mean_de00 = 8.6062
-p95_de00 = 13.538
+chroma_ratio_median = 0.7656
+hue_shift_max_deg = 38.7419
+hue_shift_mean_deg = 10.8273
+max_de00 = 18.1251
+mean_de00 = 8.6397
+p95_de00 = 13.6044
 worst_sample = 53.0
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-portra-400"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-portra-400-e4050 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 111.5268
+blue_10_engine = 111.5298
+blue_20_datasheet = 105.0322
+blue_20_engine = 106.2917
+blue_5_datasheet = 107.3109
+blue_5_engine = 106.5827
+green_10_datasheet = 116.7365
+green_10_engine = 119.9666
+green_20_datasheet = 111.2716
+green_20_engine = 112.2574
+green_5_datasheet = 108.8721
+green_5_engine = 112.2177
+max_diff = 3.3456
+red_10_datasheet = 105.7792
+red_10_engine = 108.2247
+red_20_datasheet = 90.9347
+red_20_engine = 92.6022
+red_5_datasheet = 107.8344
+red_5_engine = 107.7515
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-portra-160"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-portra-160-e4051 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 105.9669
+blue_10_engine = 102.9853
+blue_20_datasheet = 93.9514
+blue_20_engine = 96.6439
+blue_5_datasheet = 97.8488
+blue_5_engine = 101.672
+green_10_datasheet = 115.0364
+green_10_engine = 115.6974
+green_20_datasheet = 111.7431
+green_20_engine = 113.641
+green_5_datasheet = 105.0571
+green_5_engine = 106.6665
+max_diff = 7.0547
+red_10_datasheet = 99.193
+red_10_engine = 106.2476
+red_20_datasheet = 87.0862
+red_20_engine = 90.0041
+red_5_datasheet = 100.4917
+red_5_engine = 103.2198
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-portra-800"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-portra-800-e4040 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 108.3813
+blue_10_engine = 108.3932
+blue_20_datasheet = 102.0792
+blue_20_engine = 103.6937
+blue_5_datasheet = 104.0443
+blue_5_engine = 105.0643
+green_10_datasheet = 121.3292
+green_10_engine = 124.7021
+green_20_datasheet = 111.5705
+green_20_engine = 113.8492
+green_5_datasheet = 115.3595
+green_5_engine = 115.8255
+max_diff = 4.6707
+red_10_datasheet = 101.5874
+red_10_engine = 102.2427
+red_20_datasheet = 76.7266
+red_20_engine = 81.3973
+red_5_datasheet = 105.807
+red_5_engine = 104.8377
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-ektar-100"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-ektar-100-e4046 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 108.6228
+blue_10_engine = 107.0282
+blue_20_datasheet = 96.3348
+blue_20_engine = 98.7107
+blue_5_datasheet = 106.0938
+blue_5_engine = 104.8772
+green_10_datasheet = 120.1028
+green_10_engine = 120.8022
+green_20_datasheet = 109.9576
+green_20_engine = 110.3105
+green_5_datasheet = 113.9748
+green_5_engine = 113.1167
+max_diff = 6.4132
+red_10_datasheet = 113.8246
+red_10_engine = 120.2378
+red_20_datasheet = 95.8321
+red_20_engine = 96.1598
+red_5_datasheet = 111.8221
+red_5_engine = 110.6496
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-gold-200"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-portra-160-e4051 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 105.9669
+blue_10_engine = 101.5012
+blue_20_datasheet = 93.9514
+blue_20_engine = 95.2091
+blue_5_datasheet = 97.8488
+blue_5_engine = 100.1883
+green_10_datasheet = 115.0364
+green_10_engine = 115.6014
+green_20_datasheet = 111.7431
+green_20_engine = 113.7328
+green_5_datasheet = 105.0571
+green_5_engine = 106.6796
+max_diff = 7.3564
+red_10_datasheet = 99.193
+red_10_engine = 106.5494
+red_20_datasheet = 87.0862
+red_20_engine = 89.7337
+red_5_datasheet = 100.4917
+red_5_engine = 103.4232
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-ultramax-400"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-portra-400-e4050 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 111.5268
+blue_10_engine = 111.4356
+blue_20_datasheet = 105.0322
+blue_20_engine = 106.2896
+blue_5_datasheet = 107.3109
+blue_5_engine = 106.4502
+green_10_datasheet = 116.7365
+green_10_engine = 119.9251
+green_20_datasheet = 111.2716
+green_20_engine = 112.0251
+green_5_datasheet = 108.8721
+green_5_engine = 112.3801
+max_diff = 3.508
+red_10_datasheet = 105.7792
+red_10_engine = 108.0932
+red_20_datasheet = 90.9347
+red_20_engine = 92.5969
+red_5_datasheet = 107.8344
+red_5_engine = 107.4983
+
+[[check]]
+check = "negative_mtf"
+subject = "fujicolor-pro-160s"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 fujicolor-pro-160s-af3174e 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 113.267
+blue_10_engine = 115.0322
+blue_20_datasheet = 102.9821
+blue_20_engine = 108.1553
+blue_5_datasheet = 117.2513
+blue_5_engine = 116.5353
+green_10_datasheet = 113.267
+green_10_engine = 115.0262
+green_20_datasheet = 102.9821
+green_20_engine = 108.15
+green_5_datasheet = 117.2513
+green_5_engine = 116.5292
+max_diff = 5.2024
+red_10_datasheet = 113.267
+red_10_engine = 115.0638
+red_20_datasheet = 102.9821
+red_20_engine = 108.1844
+red_5_datasheet = 117.2513
+red_5_engine = 116.5673
+
+[[check]]
+check = "negative_mtf"
+subject = "fujicolor-pro-400h"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 fujicolor-pro-400h-af3207u 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 104.8057
+blue_10_engine = 106.8034
+blue_20_datasheet = 89.0066
+blue_20_engine = 96.4968
+blue_5_datasheet = 111.3442
+blue_5_engine = 109.4191
+green_10_datasheet = 104.8057
+green_10_engine = 106.8605
+green_20_datasheet = 89.0066
+green_20_engine = 96.5435
+green_5_datasheet = 111.3442
+green_5_engine = 109.4789
+max_diff = 7.5369
+red_10_datasheet = 104.8057
+red_10_engine = 106.8494
+red_20_datasheet = 89.0066
+red_20_engine = 96.537
+red_5_datasheet = 111.3442
+red_5_engine = 109.4666
+
+[[check]]
+check = "negative_mtf"
+subject = "fujicolor-superia-xtra-400"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 fujicolor-superia-xtra-400-af3207u 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 113.8629
+blue_10_engine = 114.1939
+blue_20_datasheet = 98.7092
+blue_20_engine = 104.4096
+blue_5_datasheet = 117.2863
+blue_5_engine = 116.665
+green_10_datasheet = 113.8629
+green_10_engine = 114.1796
+green_20_datasheet = 98.7092
+green_20_engine = 104.3971
+green_5_datasheet = 117.2863
+green_5_engine = 116.6503
+max_diff = 5.7004
+red_10_datasheet = 113.8629
+red_10_engine = 114.0886
+red_20_datasheet = 98.7092
+red_20_engine = 104.3172
+red_5_datasheet = 117.2863
+red_5_engine = 116.5564
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-vision3-200t"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-vision3-200t-5213 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 107.9661
+blue_10_engine = 108.9105
+blue_20_datasheet = 108.8471
+blue_20_engine = 111.3397
+blue_5_datasheet = 99.055
+blue_5_engine = 102.9977
+green_10_datasheet = 108.5192
+green_10_engine = 109.5772
+green_20_datasheet = 103.8784
+green_20_engine = 108.3541
+green_5_datasheet = 103.4933
+green_5_engine = 103.4812
+max_diff = 6.1879
+red_10_datasheet = 98.0727
+red_10_engine = 104.2606
+red_20_datasheet = 88.6284
+red_20_engine = 93.3627
+red_5_datasheet = 101.4579
+red_5_engine = 101.8757
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-vision3-250d"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-vision3-250d-5207 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 104.4149
+blue_10_engine = 105.4166
+blue_20_datasheet = 101.7223
+blue_20_engine = 102.409
+blue_5_datasheet = 99.5561
+blue_5_engine = 102.2325
+green_10_datasheet = 102.9357
+green_10_engine = 102.9047
+green_20_datasheet = 93.5944
+green_20_engine = 96.5388
+green_5_datasheet = 101.2318
+green_5_engine = 101.5174
+max_diff = 3.907
+red_10_datasheet = 96.7517
+red_10_engine = 98.6173
+red_20_datasheet = 77.1857
+red_20_engine = 81.0927
+red_5_datasheet = 100.7465
+red_5_engine = 100.5773
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-vision3-500t"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，4.39 μm/px）对手册 kodak-vision3-500t-5219 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0] c/mm 上三层的最大绝对差 ≤ 10 个百分点"
+
+[check.measured]
+blue_10_datasheet = 106.1681
+blue_10_engine = 109.2626
+blue_20_datasheet = 104.174
+blue_20_engine = 105.5011
+blue_5_datasheet = 104.4142
+blue_5_engine = 104.4464
+green_10_datasheet = 106.6767
+green_10_engine = 108.716
+green_20_datasheet = 98.6246
+green_20_engine = 101.1345
+green_5_datasheet = 104.4142
+green_5_engine = 106.2582
+max_diff = 5.6442
+red_10_datasheet = 98.8439
+red_10_engine = 100.9659
+red_20_datasheet = 78.4748
+red_20_engine = 84.119
+red_5_datasheet = 104.6604
+red_5_engine = 103.8174

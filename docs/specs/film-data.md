@@ -47,6 +47,7 @@ datasheet = "kodak-endura-premier-e4070"
 
 - 每个数（`log_h_ref`、`illuminant`）旁边写手册原文的出处，和 `recipe.toml` 的 `[check]` 一样。
 - 手册给了三条染料的（VISION3）不写 `dyes`，直接用。
+- 负片的空间效果（格式第 2 版，第 3.1 节）：`halation_radius_um`、`halation_weight`、`dir_interlayer`（DIR 抑制矩阵的层间项，对角写 0）、`granularity`，手册没附 MTF 的写 `mtf_template`。`granularity` 没有自己的颗粒度曲线时写 `template`（形状模板的手册）和富士的 `rms_at_1`，或柯达的 `pgi`（135 底片印片的 PGI，`pgi_print` 是印片尺寸 `4x6`、`8x10`、`16x20`，缺省 `4x6`）加 `template_pgi`（模板当作 4×6 的 PGI，手定），换算见胶片模型规格第 19.4 节。`halation_*` 和 `dir_interlayer` 是手定的常数，没有手册或论文给的数（2026-11-25 复核时查明，D-35 补充）；DIR 的对角项由 `pack` 按手册 MTF 拟合（胶片模型规格第 19.3 节）。
 - M3 只生成第一对（Portra 400、Endura Premier）和 VISION3 250D（检验和 M5 用）。
 
 ## 3. 胶片包
@@ -123,7 +124,8 @@ scatter_um = [4.5, 3.5, 3.0]
 # 片基反射大半径光晕：半径（μm）与各层反射占比（红/绿/蓝层，∈ [0, 0.5]）
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# DIR 化学扩散高斯标准差（μm，由手册 MTF 离线拟合）与 3×3 抑制矩阵 A（行优先，非负）
+# DIR 化学扩散高斯标准差（μm，由手册 MTF 离线拟合）与 3×3 抑制矩阵 A（行优先，非负）：
+# 层间项取 stocks.toml 的 dir_interlayer，对角项由 pack 按手册 MTF 拟合（胶片模型规格第 19.3 节）
 dir_sigma_um = [39.0, 25.0, 30.0]
 dir_matrix = [
     [0.31, 0.09, 0.02],
