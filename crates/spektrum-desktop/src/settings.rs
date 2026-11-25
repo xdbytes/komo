@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use gpui_kit::Global;
 
-use crate::sidecar::{user_dir, write_atomically};
+use crate::sidecar::{user_dir, write_user_file};
 
 /// 设置文件名（位于用户目录下）。
 const SETTINGS_FILE: &str = "settings.toml";
@@ -20,9 +20,9 @@ pub const DEFAULT_GLASS_TRANSPARENCY: f32 = 0.48;
 /// 应用外观模式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AppearanceMode {
-    #[default]
     System,
     Light,
+    #[default]
     Dark,
 }
 
@@ -108,6 +108,8 @@ pub struct AppSettings {
     pub stage_mat: StageMatTone,
     /// 左侧胶片工坊栏是否展开。
     pub sidebar_visible: bool,
+    /// 右侧参数工坊栏是否展开。
+    pub inspector_visible: bool,
     /// 底部照片条（Filmstrip）是否展开。
     pub filmstrip_visible: bool,
     /// 套用预设或粘贴参数时是否一并覆盖负片曝光（默认 `false`，仅应用胶片/印放/效果风格）。
@@ -117,10 +119,11 @@ pub struct AppSettings {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            appearance: AppearanceMode::System,
+            appearance: AppearanceMode::default(),
             glass_transparency: DEFAULT_GLASS_TRANSPARENCY,
             stage_mat: StageMatTone::NeutralGray,
             sidebar_visible: true,
+            inspector_visible: true,
             filmstrip_visible: true,
             apply_exposure_on_preset: false,
         }
@@ -160,7 +163,7 @@ impl AppSettings {
         let Some(path) = Self::file_path() else {
             return;
         };
-        if let Err(error) = write_atomically(&path, &self.to_toml()) {
+        if let Err(error) = write_user_file(&path, &self.to_toml()) {
             log::warn!("保存用户设置 {} 失败：{error}", path.display());
         }
     }
@@ -168,11 +171,12 @@ impl AppSettings {
     pub fn to_toml(self) -> String {
         let transparency = Self::clamp_transparency(self.glass_transparency);
         format!(
-            "# Spektrum desktop settings\nappearance = \"{}\"\nglass_transparency = {:.2}\nstage_mat = \"{}\"\nsidebar_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\n",
+            "# Spektrum desktop settings\nappearance = \"{}\"\nglass_transparency = {:.2}\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\n",
             self.appearance.as_str(),
             transparency,
             self.stage_mat.as_str(),
             self.sidebar_visible,
+            self.inspector_visible,
             self.filmstrip_visible,
             self.apply_exposure_on_preset,
         )
@@ -208,6 +212,11 @@ impl AppSettings {
                     "false" => settings.sidebar_visible = false,
                     _ => {}
                 },
+                "inspector_visible" => match value {
+                    "true" => settings.inspector_visible = true,
+                    "false" => settings.inspector_visible = false,
+                    _ => {}
+                },
                 "filmstrip_visible" => match value {
                     "true" => settings.filmstrip_visible = true,
                     "false" => settings.filmstrip_visible = false,
@@ -236,6 +245,7 @@ mod tests {
             glass_transparency: 0.63,
             stage_mat: StageMatTone::NeutralGray,
             sidebar_visible: false,
+            inspector_visible: false,
             filmstrip_visible: false,
             apply_exposure_on_preset: true,
         };
@@ -248,9 +258,11 @@ mod tests {
             "glass_transparency = 2.5\nappearance = \"unknown\"\nstage_mat = \"deep_black\"\n",
         );
         assert_eq!(clamped.glass_transparency, MAX_GLASS_TRANSPARENCY);
-        assert_eq!(clamped.appearance, AppearanceMode::System);
+        assert_eq!(clamped.appearance, AppearanceMode::Dark);
         assert_eq!(clamped.stage_mat, StageMatTone::DeepBlack);
         assert!(clamped.filmstrip_visible);
+        // 旧设置文件没有这一项，默认展开。
+        assert!(clamped.inspector_visible);
         assert!(!clamped.apply_exposure_on_preset);
     }
 }

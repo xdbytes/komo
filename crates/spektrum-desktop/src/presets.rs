@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use rust_i18n::t;
 use spektrum_core::edit::{self, EditState, FileError};
 
-use crate::sidecar::{user_dir, write_atomically};
+use crate::sidecar::{user_dir, write_user_file};
 
 /// 预设目录名（位于用户目录下）。
 const PRESETS_DIR: &str = "Presets";
@@ -186,11 +186,7 @@ impl PresetStore {
             path: path.clone(),
             error: io::Error::new(io::ErrorKind::InvalidData, error),
         })?;
-        fs::create_dir_all(&self.dir).map_err(|error| PresetError::Io {
-            path: self.dir.clone(),
-            error,
-        })?;
-        write_atomically(&path, &text).map_err(|error| PresetError::Io {
+        write_user_file(&path, &text).map_err(|error| PresetError::Io {
             path: path.clone(),
             error,
         })?;

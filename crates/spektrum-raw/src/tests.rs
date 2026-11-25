@@ -1077,6 +1077,75 @@ fn reads_camera_color_tags() {
     assert_eq!(camera.profile_calibration_signature, None);
 }
 
+/// 基准曝光写成 0/0（小蚁 M1）当作没有；AsShotNeutral 写成 0/0 不放过。
+#[test]
+fn zero_denominator_exposure_is_ignored() {
+    use spektrum_core::input_transform::SourceColorSpace;
+
+    let zero = || Value::SRational(vec![SRational::new(0, 0)]);
+    let photo = Dng::linear(8, 8, vec![1000; 8 * 8 * 3])
+        .tag(tags::BASELINE_EXPOSURE, zero())
+        .tag(tags::BASELINE_EXPOSURE_OFFSET, zero())
+        .decode()
+        .unwrap();
+    assert_eq!(photo.camera.baseline_exposure, 0.0);
+    assert_eq!(photo.camera.baseline_exposure_offset, 0.0);
+    SourceColorSpace::from_camera(&photo.camera).expect("引擎应接受");
+
+    let photo = Dng::linear(8, 8, vec![1000; 8 * 8 * 3])
+        .tag(
+            tags::AS_SHOT_NEUTRAL,
+            Value::SRational(vec![SRational::new(0, 0); 3]),
+        )
+        .decode()
+        .unwrap();
+    SourceColorSpace::from_camera(&photo.camera).expect_err("白平衡是 0/0 应当报错");
+}
+
+/// 不压缩的条带，StripByteCounts 写小了但数据完整（大疆 Mavic 3）：按实际大小读，和标签正确的逐位
+/// 相同；文件里字节不够的照旧打不开。
+#[test]
+fn short_strip_byte_counts() {
+    let (width, height) = (16, 12);
+    let data = samples(width * height, 16, 7);
+    let dng = || Dng::bayer(width, height, data.clone());
+    let plain = dng().decode().unwrap();
+
+    // 按 14 列算的字节数。
+    let short = dng().tag(tags::STRIP_BYTE_COUNTS, (14 * height * 2) as u32);
+    assert!(short.decode().unwrap().pixels == plain.pixels);
+
+    // 两条，各 6 行，字节数都写小：第 1 条的数据一直到第 2 条开头。
+    let strip_offset = {
+        let source = RawSource::new_from_slice(&dng().build());
+        use rawler::formats::tiff::reader::TiffReader;
+        let tiff =
+            rawler::formats::tiff::GenericTiffReader::new(&mut source.reader(), 0, 0, None, &[])
+                .unwrap();
+        tags::uint(tiff.root_ifd(), tags::STRIP_OFFSETS).unwrap() as u32
+    };
+    let half = (width * 6 * 2) as u32;
+    let two = |second: u32| {
+        dng()
+            .tag(tags::ROWS_PER_STRIP, 6u32)
+            .tag(tags::STRIP_OFFSETS, [strip_offset, second].as_slice())
+            .tag(tags::STRIP_BYTE_COUNTS, [half - 8, half - 8].as_slice())
+    };
+    assert!(two(strip_offset + half).decode().unwrap().pixels == plain.pixels);
+
+    // 第 2 条紧接在标称的字节数后面：补足会和它重叠，不补。
+    assert!(matches!(
+        two(strip_offset + half - 8).decode(),
+        Err(RawError::Malformed(_))
+    ));
+
+    // 高度写大，文件里没有那么多字节。
+    let truncated = dng()
+        .tag(tags::IMAGE_LENGTH, 4000u32)
+        .tag(tags::ROWS_PER_STRIP, 4000u32);
+    assert!(matches!(truncated.decode(), Err(RawError::Malformed(_))));
+}
+
 // ---------------------------------------------------------------------------
 // 不支持的写法
 // ---------------------------------------------------------------------------
@@ -1294,6 +1363,103 @@ fn vendor_bayer_converts_linearizes_rotates_and_builds_camera_color() {
     assert!(photo.camera.color_matrix[1].is_some());
     // 组装出的 CameraColor 必须能通过引擎 DNG 第 6 章校验。
     SourceColorSpace::from_camera(&photo.camera).expect("引擎应接受 6 品牌 RAW 的 CameraColor");
+}
+
+/// 机内缩小的 RAW（rawler 给 3 通道 LinearRaw）和非方形像素的都拒收；方形像素的放行。
+#[test]
+fn vendor_rejects_reduced_raw_and_non_square_pixels() {
+    use rawler::cfa::{CFA, PlaneColor};
+    use rawler::decoders::Camera;
+    use rawler::rawimage::{
+        BlackLevel, CFAConfig, RawImage, RawImageData, RawPhotometricInterpretation, WhiteLevel,
+    };
+
+    let camera = |scale: [[u32; 2]; 2]| {
+        let mut camera = Camera::new();
+        camera.clean_make = "Nikon".into();
+        camera.clean_model = "D1X".into();
+        camera.real_bps = 12;
+        camera.cfa = CFA::new("RGGB");
+        camera.default_scale.0 = scale;
+        camera
+    };
+    let convert = |raw| {
+        super::vendor::convert_raw_image(raw, None, super::RawExif::default(), 16_384)
+            .err()
+            .expect("应被拒绝")
+    };
+
+    let reduced = RawImage::new_with_data(
+        camera([[1, 1], [1, 1]]),
+        RawImageData::Integer(vec![1000u16; 16 * 16 * 3]),
+        16,
+        16,
+        3,
+        [2.0, 1.0, 1.5, f32::NAN],
+        RawPhotometricInterpretation::LinearRaw,
+        Some(BlackLevel::new(&[2047u16; 3], 1, 1, 3)),
+        Some(WhiteLevel::new(vec![30_000; 3])),
+        false,
+    );
+    assert!(matches!(
+        convert(reduced),
+        RawError::Unsupported(Unsupported::ReducedRaw { ref camera }) if camera == "Nikon D1X"
+    ));
+
+    let bayer = |scale| {
+        RawImage::new_with_data(
+            camera(scale),
+            RawImageData::Integer(vec![1000u16; 16 * 16]),
+            16,
+            16,
+            1,
+            [2.0, 1.0, 1.5, f32::NAN],
+            RawPhotometricInterpretation::Cfa(CFAConfig::new(
+                &CFA::new("RGGB"),
+                &PlaneColor::new("RGB"),
+            )),
+            Some(BlackLevel::zero(1, 1, 1)),
+            Some(WhiteLevel::new(vec![4095])),
+            false,
+        )
+    };
+    assert!(matches!(
+        convert(bayer([[3, 4], [3, 2]])),
+        RawError::Unsupported(Unsupported::NonSquarePixels)
+    ));
+    // 2/2 也是 1：不因为比例拒收（这张没有色彩矩阵，报的是另一个错）。
+    assert!(matches!(
+        convert(bayer([[2, 2], [1, 1]])),
+        RawError::Malformed(_)
+    ));
+}
+
+/// 尼康 HE / HE* 报成子格式不支持，不说文件损坏；别的解码失败原样。
+#[test]
+fn vendor_reports_nikon_high_efficiency_as_unsupported() {
+    let refine = |text: &str| {
+        super::vendor::refine_decode_error(RawError::Malformed(text.to_string()), None)
+    };
+    for (text, expected) in [
+        ("NEF compression Some(HighEfficency) is not supported", "HE"),
+        (
+            "NEF compression Some(HighEfficencyStar) is not supported",
+            "HE*",
+        ),
+    ] {
+        assert!(
+            matches!(
+                refine(text),
+                RawError::Unsupported(Unsupported::CameraSubformat { ref detail, .. })
+                    if detail == expected
+            ),
+            "{text}"
+        );
+    }
+    assert!(matches!(
+        refine("NEF: some other failure"),
+        RawError::Malformed(_)
+    ));
 }
 
 #[test]

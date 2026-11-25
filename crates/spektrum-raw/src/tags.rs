@@ -60,6 +60,9 @@ pub(crate) const BASELINE_EXPOSURE_OFFSET: u16 = 51109;
 pub(crate) const ILLUMINANT_DATA: [u16; 2] = [52533, 52534];
 pub(crate) const COLUMN_INTERLEAVE_FACTOR: u16 = 52547;
 
+/// Compression 1：不压缩。
+pub(crate) const COMPRESSION_NONE: u32 = 1;
+
 /// Compression 7：JPEG。原始图（CFA、LinearRaw）用它时是无损 JPEG（DNG 规范第 21 页）。
 pub(crate) const COMPRESSION_JPEG: u32 = 7;
 
@@ -508,12 +511,16 @@ pub(crate) fn camera_color(root: &IFD) -> Result<CameraColor, RawError> {
         }
         None => None,
     };
-    camera.baseline_exposure = numbers_of(root, BASELINE_EXPOSURE)
-        .and_then(|v| v.first().copied())
-        .unwrap_or(0.0);
-    camera.baseline_exposure_offset = numbers_of(root, BASELINE_EXPOSURE_OFFSET)
-        .and_then(|v| v.first().copied())
-        .unwrap_or(0.0);
+    // 分母是 0 的（小蚁 M1 的 BaselineExposure 是 0/0）当作没有这个标签；别的色彩标签不这样放过，
+    // 由引擎检查（输入转换规格 4.5.1）。
+    let exposure = |tag: u16| {
+        numbers_of(root, tag)
+            .and_then(|v| v.first().copied())
+            .filter(|value| value.is_finite())
+            .unwrap_or(0.0)
+    };
+    camera.baseline_exposure = exposure(BASELINE_EXPOSURE);
+    camera.baseline_exposure_offset = exposure(BASELINE_EXPOSURE_OFFSET);
     Ok(camera)
 }
 

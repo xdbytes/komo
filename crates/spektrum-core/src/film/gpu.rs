@@ -11,12 +11,10 @@ use wgpu::util::DeviceExt;
 
 use super::library::FilmLibrary;
 use super::model::{
-    self, DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve,
-    Lut3, MIDDLE_GRAY,
+    DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, Lut3, MIDDLE_GRAY, NegativeModel,
 };
 use super::reference::{self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
 use super::spatial::{self, Kernel1D, MAX_KERNEL_RADIUS};
-use super::stock::SpatialParams;
 use crate::edit::EditState;
 use crate::pipeline::{Gpu, RenderParams, Size, Stage, StageCacheKey};
 
@@ -57,11 +55,13 @@ impl FilmParams {
 }
 
 fn vec4_bytes(nodes: &[[f64; 3]]) -> Vec<u8> {
-    nodes
-        .iter()
-        .flat_map(|n| [n[0] as f32, n[1] as f32, n[2] as f32, 0.0])
-        .flat_map(f32::to_le_bytes)
-        .collect()
+    let mut bytes = Vec::with_capacity(nodes.len() * 16);
+    for n in nodes {
+        for v in [n[0] as f32, n[1] as f32, n[2] as f32, 0.0] {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    bytes
 }
 
 fn storage_buffer(device: &wgpu::Device, label: &str, nodes: &[[f64; 3]]) -> wgpu::Buffer {
@@ -212,12 +212,7 @@ pub(super) struct NegativeTables {
 }
 
 struct LoadedNegative {
-    stock_id: String,
-    log_h_ref: f64,
-    negative_curve: DyeCurve,
-    negative_curve_raw: DirRawCurve,
-    spatial: SpatialParams,
-    granularity: GranularityCurve,
+    model: Arc<NegativeModel>,
     tables: NegativeTables,
 }
 
@@ -252,7 +247,7 @@ impl NegativeScratch {
 }
 
 fn negative_params_bytes(
-    loaded: &LoadedNegative,
+    negative: &NegativeModel,
     state: &EditState,
     full_size: Size,
     tile_origin: [u32; 2],
@@ -270,7 +265,7 @@ fn negative_params_bytes(
         );
     }
     let px_um = spatial::pixel_um(full_size);
-    let sp = &loaded.spatial;
+    let sp = &negative.spatial;
     let hal_w: [f64; 3] = std::array::from_fn(|k| {
         (f.halation * sp.halation_weight[k]).clamp(0.0, spatial::MAX_HALATION_WEIGHT)
     });
@@ -279,29 +274,29 @@ fn negative_params_bytes(
     } else {
         0.0
     };
-    let gw = spatial::grain_kernel_3x3(loaded.granularity.cloud_diameter_um, px_um);
+    let gw = spatial::grain_kernel_3x3(negative.granularity.cloud_diameter_um, px_um);
     let g_scale = spatial::grain_scale(
-        loaded.granularity.aperture_um,
-        loaded.granularity.cloud_diameter_um,
+        negative.granularity.aperture_um,
+        negative.granularity.cloud_diameter_um,
         px_um,
         f.grain,
     );
 
-    let curve = curve_params(&loaded.negative_curve);
+    let curve = curve_params(&negative.curve);
     let raw_last = (DYE_CURVE_POINTS - 1) as f64;
-    let raw_x0: [f64; 3] = std::array::from_fn(|j| loaded.negative_curve_raw.range[j][0]);
+    let raw_x0: [f64; 3] = std::array::from_fn(|j| negative.curve_raw.range[j][0]);
     let raw_scale: [f64; 3] = std::array::from_fn(|j| {
-        let [a, b] = loaded.negative_curve_raw.range[j];
+        let [a, b] = negative.curve_raw.range[j];
         raw_last / (b - a)
     });
     let gran_last = (GRANULARITY_POINTS - 1) as f64;
     let gran_scale: [f64; 3] =
-        std::array::from_fn(|k| gran_last / loaded.granularity.max_density[k]);
+        std::array::from_fn(|k| gran_last / negative.granularity.max_density[k]);
 
     let float_words: [[f64; 4]; 10] = [
         [
             f.exposure.exp2(),
-            loaded.log_h_ref - MIDDLE_GRAY.log10(),
+            negative.log_h_ref - MIDDLE_GRAY.log10(),
             f.dir,
             g_scale,
         ],
@@ -513,52 +508,37 @@ impl NegativeStage {
 
     pub fn load(&mut self, device: &wgpu::Device, negative_id: &str) {
         let resolved = self.library.resolve(negative_id, "");
-        let stock = &resolved.negative;
+        let model = self
+            .library
+            .negative_model(&resolved.negative)
+            .unwrap_or_else(|_| {
+                let fallback = self.library.resolve("", "");
+                self.library
+                    .negative_model(&fallback.negative)
+                    .expect("默认的负片建表失败")
+            });
         if self
             .loaded
             .as_ref()
-            .is_some_and(|loaded| loaded.stock_id == stock.id)
+            .is_some_and(|loaded| Arc::ptr_eq(&loaded.model, &model))
         {
             return;
         }
-        let build = |s: &super::FilmStock| -> Option<LoadedNegative> {
-            let exposure_settings = s.exposure?;
-            let spatial = s.spatial?;
-            let gran_data = s.granularity.as_ref()?;
-            let exposure = model::exposure_table(s);
-            let negative_curve = model::dye_curve(s).ok()?;
-            let negative_curve_raw =
-                model::dir_raw_curve(&s.id, &negative_curve, spatial.dir_matrix).ok()?;
-            let granularity = model::granularity_lut(gran_data);
-            let tables = NegativeTables {
-                exposure: storage_buffer(device, "film-exposure-table", &exposure),
-                negative_curve: storage_buffer(
-                    device,
-                    "film-negative-curve",
-                    &negative_curve.values,
-                ),
-                negative_curve_raw: storage_buffer(
-                    device,
-                    "film-negative-curve-raw",
-                    &negative_curve_raw.values,
-                ),
-                granularity: storage_buffer(device, "film-granularity-table", &granularity.values),
-            };
-            Some(LoadedNegative {
-                stock_id: s.id.clone(),
-                log_h_ref: exposure_settings.log_h_ref,
-                negative_curve,
-                negative_curve_raw,
-                spatial,
-                granularity,
-                tables,
-            })
+        let tables = NegativeTables {
+            exposure: storage_buffer(device, "film-exposure-table", &model.exposure),
+            negative_curve: storage_buffer(device, "film-negative-curve", &model.curve.values),
+            negative_curve_raw: storage_buffer(
+                device,
+                "film-negative-curve-raw",
+                &model.curve_raw.values,
+            ),
+            granularity: storage_buffer(
+                device,
+                "film-granularity-table",
+                &model.granularity.values,
+            ),
         };
-        let loaded = build(stock).unwrap_or_else(|| {
-            let fallback = self.library.resolve("", "");
-            build(&fallback.negative).expect("默认的负片建表失败")
-        });
-        self.loaded = Some(loaded);
+        self.loaded = Some(LoadedNegative { model, tables });
     }
 
     /// 整幅渲染的便捷入口（`full_size` 等于输出纹理尺寸，`tile_origin = [0, 0]`）。
@@ -613,7 +593,7 @@ impl NegativeStage {
         let scratch = self.scratch.as_ref().expect("刚刚分配");
 
         let px_um = spatial::pixel_um(full_size);
-        let sp = &loaded.spatial;
+        let sp = &loaded.model.spatial;
         let scatter_kernels: [Kernel1D; 3] =
             std::array::from_fn(|k| spatial::exp_kernel_1d(sp.scatter_um[k] / px_um));
         let dir_kernels: [Kernel1D; 3] =
@@ -628,7 +608,7 @@ impl NegativeStage {
         gpu.queue.write_buffer(
             &self.params,
             0,
-            &negative_params_bytes(loaded, state, full_size, tile_origin),
+            &negative_params_bytes(&loaded.model, state, full_size, tile_origin),
         );
         gpu.queue.write_buffer(
             &self.scatter_conv,
@@ -902,10 +882,10 @@ impl NegativeStage {
         gpu.queue.write_buffer(
             &self.params,
             0,
-            &negative_params_bytes(loaded, state, hal_size, [0, 0]),
+            &negative_params_bytes(&loaded.model, state, hal_size, [0, 0]),
         );
         let hal_px_um = spatial::pixel_um(hal_size);
-        let k = spatial::exp_kernel_1d(loaded.spatial.halation_radius_um / hal_px_um);
+        let k = spatial::exp_kernel_1d(loaded.model.spatial.halation_radius_um / hal_px_um);
         gpu.queue
             .write_buffer(&self.hal_conv, 0, &convolve_params_bytes(&[k, k, k]));
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
@@ -1273,29 +1253,37 @@ impl PrintStage {
 
     pub fn load(&mut self, device: &wgpu::Device, negative: &str, paper: &str) {
         let resolved = self.library.resolve(negative, paper);
-        let current = self.loaded.as_ref().is_some_and(|loaded| {
-            loaded.model.negative == resolved.negative.id && loaded.model.paper == resolved.paper.id
+        let model = self.library.model(&resolved).unwrap_or_else(|_| {
+            let fallback = self.library.resolve("", "");
+            self.library
+                .model(&fallback)
+                .expect("默认的胶片和相纸建表失败")
         });
-        if current {
+        if self
+            .loaded
+            .as_ref()
+            .is_some_and(|loaded| Arc::ptr_eq(&loaded.model, &model))
+        {
             return;
         }
-        let model = match FilmModel::build(&resolved.negative, &resolved.paper) {
-            Ok(model) => model,
-            Err(_) => {
-                let fallback = self.library.resolve("", "");
-                FilmModel::build(&fallback.negative, &fallback.paper)
-                    .expect("默认的胶片和相纸建表失败")
-            }
+        // 只换负片时相纸的表不变：扫描表有 4 MB 多，沿用已经传上去的。
+        let same_paper = self
+            .loaded
+            .take()
+            .filter(|loaded| Arc::ptr_eq(&loaded.model.scan, &model.scan));
+        let (paper_curve, scan) = match same_paper {
+            Some(loaded) => (loaded.tables.paper_curve, loaded.tables.scan),
+            None => (
+                storage_buffer(device, "film-paper-curve", &model.paper_curve.values),
+                storage_buffer(device, "film-scan-table", &model.scan.nodes),
+            ),
         };
         let tables = PrintTables {
             print: storage_buffer(device, "film-print-table", &model.print.nodes),
-            paper_curve: storage_buffer(device, "film-paper-curve", &model.paper_curve.values),
-            scan: storage_buffer(device, "film-scan-table", &model.scan.nodes),
+            paper_curve,
+            scan,
         };
-        self.loaded = Some(LoadedPrint {
-            model: Arc::new(model),
-            tables,
-        });
+        self.loaded = Some(LoadedPrint { model, tables });
     }
 
     pub fn apply(

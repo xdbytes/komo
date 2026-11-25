@@ -16,7 +16,7 @@
 //! （`SourceColorSpace::from_camera`）。
 //!
 //! 这一版只收：DNG；颜色通道 3 个（2×2 拜耳阵列或 LinearRaw）；整数采样、位深不超过 16；方形像素。
-//! 浮点 DNG、四色 CFA、单色 DNG 打不开，说明原因。
+//! 浮点 DNG、四色 CFA、单色 DNG 打不开，说明原因。厂商 RAW 只收方形像素的拜耳数据（`vendor`）。
 
 mod demosaic;
 pub mod exif;
@@ -40,7 +40,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
 use rawler::decoders::plain_image_from_ifd;
-use rawler::formats::tiff::{GenericTiffReader, IFD, reader::TiffReader};
+use rawler::formats::tiff::{GenericTiffReader, IFD, Value, reader::TiffReader};
 use rawler::rawimage::RawImageData;
 use rawler::rawsource::RawSource;
 use spektrum_core::input_transform::CameraColor;
@@ -243,7 +243,7 @@ fn decompress(
     let data = if layout.compression == tags::COMPRESSION_JPEG {
         ljpeg::decode_ifd(ifd, source, layout, old_16bit)?
     } else {
-        decompress_rawler(ifd, source)?
+        decompress_rawler(ifd, source, layout)?
     };
     let expected = layout.width * layout.height * layout.samples;
     if data.len() != expected {
@@ -260,9 +260,12 @@ fn decompress(
     })
 }
 
-fn decompress_rawler(ifd: &IFD, source: &RawSource) -> Result<Vec<u16>, RawError> {
+fn decompress_rawler(ifd: &IFD, source: &RawSource, layout: &Layout) -> Result<Vec<u16>, RawError> {
     let mut ifd = ifd.clone();
     ifd.entries.remove(&tags::LINEARIZATION_TABLE);
+    if layout.compression == tags::COMPRESSION_NONE {
+        extend_short_strips(&mut ifd, layout, source.buf().len() as u64);
+    }
     let decoded = panic::catch_unwind(AssertUnwindSafe(|| plain_image_from_ifd(&ifd, source)))
         .map_err(|payload| {
             let text = payload
@@ -276,6 +279,54 @@ fn decompress_rawler(ifd: &IFD, source: &RawSource) -> Result<Vec<u16>, RawError
     match decoded {
         RawImageData::Integer(data) => Ok(data),
         RawImageData::Float(_) => Err(RawError::Unsupported(Unsupported::FloatingPoint)),
+    }
+}
+
+/// 不压缩的条带，大小由尺寸和位深定死。有的文件把 StripByteCounts 写小了（大疆 Mavic 3 的哈苏
+/// L2D-20c 按有效区的 5280 列算，数据是 5376 列，是完整的），rawler 按标签截断就读不出来。数据确实在
+/// 文件里、不和下一条重叠时，把标签改成实际的大小；文件里字节不够的不改，照旧报错。
+fn extend_short_strips(ifd: &mut IFD, layout: &Layout, file_len: u64) {
+    let uints = |tag: u16| -> Option<Vec<u64>> {
+        Some(
+            tags::numbers_of(ifd, tag)?
+                .into_iter()
+                .map(|v| v as u64)
+                .collect(),
+        )
+    };
+    let (Some(offsets), Some(mut counts)) =
+        (uints(tags::STRIP_OFFSETS), uints(tags::STRIP_BYTE_COUNTS))
+    else {
+        return;
+    };
+    if offsets.len() != counts.len() {
+        return;
+    }
+    let height = layout.height as u64;
+    let rows_per_strip = tags::uint(ifd, tags::ROWS_PER_STRIP)
+        .unwrap_or(height)
+        .clamp(1, height);
+    let row_bits = layout.width as u64 * layout.samples as u64 * u64::from(layout.bits);
+    let mut extended = false;
+    for (index, count) in counts.iter_mut().enumerate() {
+        let rows = height
+            .saturating_sub(index as u64 * rows_per_strip)
+            .min(rows_per_strip);
+        let need = (rows * row_bits).div_ceil(8);
+        let start = offsets[index];
+        // 后面最近的一条从哪开始（条带不一定按顺序放），没有就是文件末尾。
+        let limit = offsets.iter().filter(|&&other| other > start).fold(
+            file_len.saturating_sub(u64::from(ifd.base)),
+            |limit, &other| limit.min(other),
+        );
+        if *count < need && start + need <= limit {
+            log::warn!("不压缩的第 {index} 条标称 {count} 字节，实际 {need} 字节，按实际大小读");
+            *count = need;
+            extended = true;
+        }
+    }
+    if extended && let Some(entry) = ifd.entries.get_mut(&tags::STRIP_BYTE_COUNTS) {
+        entry.value = Value::Long(counts.into_iter().map(|count| count as u32).collect());
     }
 }
 
@@ -322,7 +373,7 @@ impl Orientation {
     }
 }
 
-/// DNG 打不开的原因。
+/// RAW 打不开的原因。
 #[derive(Debug)]
 pub enum RawError {
     /// 读文件出错。
@@ -354,7 +405,7 @@ pub enum Unsupported {
     BitDepth(u32),
     /// 分平面存放（PlanarConfiguration = 2）。
     Planar,
-    /// 非方形像素（DefaultScale 不是 1）。
+    /// 非方形像素（DNG 的 DefaultScale 不是 1，或 rawler 的机型表里记着比例，如尼康 D1X）。
     NonSquarePixels,
     /// 必需的（不是可选的）OpcodeList 操作本程序做不了。
     RequiredOpcode { list: u8, id: u32 },
@@ -364,6 +415,9 @@ pub enum Unsupported {
     CameraFormat(String),
     /// 6 品牌中尚未支持的特定机型或压缩子格式（如尼康 HE/HE*），建议转线性 DNG。
     CameraSubformat { camera: String, detail: String },
+    /// 厂商 RAW 里不是拜耳数据的：佳能 sRAW / mRAW、尼康 sNEF、索尼小尺寸 RAW。机内已经合并、去过
+    /// 马赛克，1.0 不支持（项目所有者 2026-11-25 定）。
+    ReducedRaw { camera: String },
 }
 
 impl fmt::Display for RawError {
@@ -371,7 +425,7 @@ impl fmt::Display for RawError {
         match self {
             Self::Io(error) => write!(f, "读文件出错：{error}"),
             Self::NotDng => write!(f, "不是 DNG 文件"),
-            Self::Malformed(detail) => write!(f, "DNG 文件损坏或写法不对：{detail}"),
+            Self::Malformed(detail) => write!(f, "RAW 文件解不开（损坏，或写法不支持）：{detail}"),
             Self::Unsupported(what) => write!(f, "{what}"),
             Self::TooLarge { width, height, max } => {
                 write!(f, "照片 {width}×{height} 超过 GPU 的上限 {max}")
@@ -383,14 +437,14 @@ impl fmt::Display for RawError {
 impl fmt::Display for Unsupported {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::FloatingPoint => write!(f, "浮点 DNG 还不支持"),
-            Self::ColorChannels(n) => write!(f, "只支持 3 个颜色通道的 DNG，这张有 {n} 个"),
+            Self::FloatingPoint => write!(f, "浮点 RAW 还不支持"),
+            Self::ColorChannels(n) => write!(f, "只支持 3 个颜色通道的 RAW，这张有 {n} 个"),
             Self::CfaPattern(pattern) => write!(f, "只支持 2×2 的 RGB 拜耳阵列，这张是 {pattern}"),
             Self::CfaLayout(layout) => write!(f, "CFALayout {layout} 还不支持"),
             Self::Photometric(value) => write!(f, "PhotometricInterpretation {value} 还不支持"),
             Self::BitDepth(bits) => write!(f, "{bits} 位的原始数据还不支持"),
             Self::Planar => write!(f, "分平面存放的 DNG 还不支持"),
-            Self::NonSquarePixels => write!(f, "非方形像素（DefaultScale 不是 1）的 DNG 还不支持"),
+            Self::NonSquarePixels => write!(f, "非方形像素的 RAW 还不支持"),
             Self::RequiredOpcode { list, id } => {
                 write!(f, "OpcodeList{list} 里有必需的操作 {id}，本程序还做不了")
             }
@@ -402,6 +456,10 @@ impl fmt::Display for Unsupported {
             Self::CameraSubformat { camera, detail } => write!(
                 f,
                 "暂不支持此 RAW 子格式（{camera}：{detail}），请先用 Adobe DNG Converter 转换为线性 DNG"
+            ),
+            Self::ReducedRaw { camera } => write!(
+                f,
+                "这张 {camera} 的照片是机内缩小的 RAW（如 sRAW、mRAW、sNEF），不是拜耳数据，还不支持"
             ),
         }
     }

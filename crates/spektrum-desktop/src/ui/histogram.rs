@@ -251,8 +251,6 @@ impl RenderOnce for HistogramView {
             .rounded(tokens.control_radius)
             .overflow_hidden()
             .bg(tokens.control_bg)
-            .border_1()
-            .border_color(tokens.pane_divider)
             .child(
                 canvas(
                     |_, _, _| {},

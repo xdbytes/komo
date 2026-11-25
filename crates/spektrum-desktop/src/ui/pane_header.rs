@@ -1,0 +1,57 @@
+//! 左右两栏浮卡的页头（`PaneHeader`）。
+//!
+//! 没有底色条和分隔线，标题直接写在卡面上；高度和舞台页头相同，三栏标题仍在同一条水平线上。
+
+use gpui_kit::base::StyledExt as _;
+use gpui_kit::component::{ActiveTheme as _, h_flex};
+use gpui_kit::{
+    AnyElement, App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _,
+    Window, div, rems,
+};
+
+use crate::theme::PANE_HEADER_HEIGHT_REMS;
+
+/// 浮卡页头：标题 + 右侧操作。
+#[derive(IntoElement)]
+pub struct PaneHeader {
+    title: SharedString,
+    trailing: Option<AnyElement>,
+}
+
+impl PaneHeader {
+    pub fn new(title: impl Into<SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            trailing: None,
+        }
+    }
+
+    /// 页头右侧的操作按钮或徽标。
+    pub fn trailing(mut self, trailing: impl IntoElement) -> Self {
+        self.trailing = Some(trailing.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for PaneHeader {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        h_flex()
+            .flex_none()
+            .w_full()
+            .h(rems(PANE_HEADER_HEIGHT_REMS))
+            .px_3()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_sm()
+                    .font_semibold()
+                    .text_color(cx.theme().foreground)
+                    .child(self.title),
+            )
+            .children(self.trailing)
+    }
+}

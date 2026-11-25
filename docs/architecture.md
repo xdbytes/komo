@@ -154,7 +154,7 @@ yellow = -10.0
 - 计算用 f32。级间存储改为 `rgba32float`（D-21）：负片染料量存 f16 时，合成链路上整条链最大差 0.54 个码值（按 D-22 的量法），按 sRGB 原色量是 5.1 个。输入转换的输出本来就是 f32（IN-02，它的规格第 2 节）。检查点一带宽紧时，胶片环节的输出是第一个可以改 f16 的地方（代价最大 0.16 个码值）。
 - 查找表是模型的一部分（D-22），在着色器里手动插值：曝光表二维，3 × 65²（光谱重建，D-23、D-28）；染料量曲线 4096 点；印放 33³、扫描 65³（存 lg XYZ），都用四面体插值。真数据（Portra 400 → Endura）上的离散误差：印放 33³ 0.12 个码值，扫描 65³ 0.11 个，组合 0.11 个（胶片模型规格第 6.4 节）。
 - QA-02 量的是胶片流水线的输出（显示编码之前），按工作空间原色、sRGB 传递函数编码成 10 位比较（D-22）。
-- 查找表只在换胶片、相纸时在 CPU 上按 f64 建（参考实现和 GPU 用同一张表），存 f32 上传，不做磁盘缓存；实验程序单线程，换胶片约 0.1 s、换相纸约 0.2 s（胶片模型规格第 7.1 节）。印放曝光和滤色（D-28）都只是相纸三层的 log 曝光各加一个数，拖动时不重建任何表。
+- 查找表只在第一次用到某款胶片、相纸时在 CPU 上按 f64 建（参考实现和 GPU 用同一张表），存 f32 上传，不做磁盘缓存；建好的留在 `FilmLibrary` 里，预览、缩略图、导出共用（胶片模型规格第 17 节），缩略图选区刷新一批不再逐格重建；实验程序单线程，换胶片约 0.1 s、换相纸约 0.2 s（胶片模型规格第 7.1 节）。印放曝光和滤色（D-28）都只是相纸三层的 log 曝光各加一个数，拖动时不重建任何表。
 - 性能的大头是光晕、DIR 扩散这类空间运算，不是逐像素的查表。
 - 不用 double-float 这类依赖精确浮点的技巧：Metal 后端默认开着快速数学。
 - 颗粒：缩小显示时只要求统计上一致，100% 放大时才按图块渲染真实颗粒。
@@ -188,9 +188,9 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 
 ### 编辑器（M2 实现，M3 加胶片参数，M4 加空间/颗粒控制与 100% 缩放，M5 补全暗房交互，2026-11-24 重构为悬浮磨砂暗房工作台，代码在 `src/theme.rs`、`src/settings.rs`、`src/ui/`、`src/assets.rs`、`src/editor/`、`src/presets.rs`）
 
-- 主题、用户设置与毛玻璃基础组件（`src/theme.rs`、`src/settings.rs`、`src/ui/glass.rs`、`src/assets.rs`，规格见 `docs/design/desktop-ui.md`）：内置中性无色偏的 `Spektrum Studio Light` 与 `Spektrum Studio Dark` 双套主题，支持跟随系统或手动锁定浅/深模式；窗口打开时显式将 `gpui_kit::base::Root` 底色设为透明（覆盖 `gpui-component` 的不透明背景插件），透出 macOS `WindowBackgroundAppearance::Blurred`（Windows 11 为 `MicaBackdrop`）硬件级模糊底层；所有壳层、主浮卡、页头、分组内卡、印样卡、胶囊切换器与微徽标统一复用 `GlassSurface` / `GlassTier` / `GlassStyleExt` 毛玻璃基础原语，透明度（0%–85%，默认 48%）、照片画布纯中性衬底明暗与左侧文件栏偏好均持久化到 `<用户目录>/settings.toml`（底线 4）；`SpektrumAssets` 组合 `assets/logo/` 矢量徽标、按需嵌入的 Lucide 摄影图标与 `gpui-kit` 默认组件图标。
-- 主窗口：采用无割裂一体式透明顶栏（`gpui_kit::component::TitleBar`，左区为侧栏开关 `⌘B`、Spektrum 光谱徽标、当前照片/配方身份与「打开…」，中区为悬浮磨砂胶囊模式切换器「预览 / 试条 / 对比」，右区为撤销/重做、精致主视觉「导出…」与关于），下方磨砂壳层以统一 `0.5rem` 外边距与间距托起三张等高页头（38 px）的圆角浮卡——左侧可折叠「文件浏览器浮卡」（`editor/browser.rs`，浏览文件夹/受支持照片并标出 `.spektrum` 参数指示点，左下角停靠「设置」入口 `⌘,`）、中间「暗房舞台浮卡」（页头带文件名/像素尺寸/状态徽标与「适应 / 100%」胶囊切换，后台导出时页头下方内嵌非阻塞进度条与取消按钮，主体为中性画廊/暗房底衬上的预览、试条或胶片对比网格，无照片时为美术馆级空状态，打开设置时通透承载 `editor/settings_page.rs` 实时预览毛玻璃透明度）与右侧「参数工坊浮卡」（页头带拷贝/粘贴参数快捷按钮，主体为三个圆角分组内卡）。打不开时弹出通知说明原因。
-- 参数面板（SIM-03，D-29、D-35、D-36）分三节圆角分组卡片，比窗口高时可以滚动：
+- 主题、用户设置与毛玻璃基础组件（`src/theme.rs`、`src/settings.rs`、`src/ui/glass.rs`、`src/assets.rs`，规格见 `docs/design/desktop-ui.md`）：内置中性无色偏的 `Spektrum Studio Light` 与 `Spektrum Studio Dark` 双套主题，默认深色，可改为跟随系统或锁定浅色；窗口打开时显式将 `gpui_kit::base::Root` 底色设为透明（覆盖 `gpui-component` 的不透明背景插件），透出 macOS `WindowBackgroundAppearance::Blurred`（Windows 11 为 `MicaBackdrop`）硬件级模糊底层；所有壳层、主浮卡、页头、对话框分组卡、印样卡、胶囊切换器与微徽标统一复用 `GlassSurface` / `GlassTier` / `GlassStyleExt` 毛玻璃基础原语，透明度（0%–85%，默认 48%）、照片画布纯中性衬底明暗与左侧文件栏偏好均持久化到 `<用户目录>/settings.toml`（底线 4）；`SpektrumAssets` 组合 `assets/logo/` 矢量徽标、按需嵌入的 Lucide 摄影图标与 `gpui-kit` 默认组件图标。
+- 主窗口：采用无割裂一体式透明顶栏（`gpui_kit::component::TitleBar`，左区为侧栏开关 `⌘B`、Spektrum 光谱徽标、当前照片/配方身份与「打开文件…」，中区为悬浮磨砂胶囊模式切换器「预览 / 试条 / 对比」，右区为撤销/重做、精致主视觉「导出…」与关于），下方磨砂壳层以统一 `0.5rem` 外边距与间距托起三张等高页头（38 px）的圆角浮卡——左侧可折叠「文件浏览器浮卡」（`editor/browser.rs`，浏览文件夹/受支持照片并标出 `.spektrum` 参数指示点，左下角停靠「设置」入口 `⌘,`）、中间「暗房舞台浮卡」（页头带文件名/像素尺寸/状态徽标与「适应 / 100%」胶囊切换，后台导出时页头下方内嵌非阻塞进度条与取消按钮，主体为中性画廊/暗房底衬上的预览、试条或胶片对比网格，无照片时为美术馆级空状态，打开设置时通透承载 `editor/settings_page.rs` 实时预览毛玻璃透明度）与右侧「参数工坊浮卡」（页头带拷贝/粘贴参数快捷按钮，主体为三个平铺分组，可用 `⌥⌘B` / `Ctrl+Alt+B` 折叠）。打不开时弹出通知说明原因。
+- 参数面板（SIM-03，D-29、D-35、D-36）分三节平铺分组（`ui::PanelSection`，不套卡片），比窗口高时可以滚动：
   - “预设”（`src/presets.rs`，UX-04）：整份保存、应用与删除 `<用户目录>/Presets/<名称>.spektrum`（复用引擎 `edit::to_toml`/`from_toml`，底线 4）；应用预设记一步撤销，删除走明确命名对象的 `AlertDialog` 确认。
   - “负片”：胶片（下拉选择，列出 12 款负片，按商品名显示、存内部编号，`editor/stock.rs`）、曝光（±5 档，步长 0.01，步进 0.1 档，打开默认仍为 `0.0`，标签旁设手动「自动测光」微胶囊按钮，经 `InputTransform` 降采样 ≤ 512 px 读回调用引擎 `film::auto_exposure_rgba32f` 并记一步撤销），以及 M4 克制型 3 项总控滑块：光晕、DIR 效应、颗粒（各 0.0–2.0，默认 1.0，步长 0.05，步进 0.1，0 为关闭）。
   - “印放”：印放介质（`SelectGroup` 分「彩色相纸」「电影正片」两组显示，默认 Kodak Portra Endura，允许与任意负片自由搭配，D-34、D-36）、曝光（±3 档，步长 0.01，步进 0.1）、滤色青、品、黄（各 ±50 CC，步长 1 CC，步进 5 CC，标签前附低饱和光学滤片圆点）。印放曝光和滤色的范围是界面定的（胶片模型规格第 13.2 节），比引擎的有效范围（±20 档、±200 CC）小，滑块才调得细；第三层校验核对过负片欠曝 2 档到过曝 3 档都能在这个范围里把中灰调回中性（规格第 18.1 节）。
@@ -243,6 +243,7 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 - OpcodeList（第 7 章）全部 14 种操作都做了：WarpRectilinear、WarpRectilinear2、WarpFisheye（三次卷积重采样）、FixVignetteRadial、FixBadPixelsConstant/List、TrimBounds、MapTable、MapPolynomial、GainMap、DeltaPerRow/Column、ScalePerRow/Column；规范没写的细节（增益图的像素中心、空区域等于整幅图、第 1 阶段的单位）照 Adobe DNG SDK 1.4。不认识的、版本比 1.7.1 新的操作：可选的跳过并写日志，必需的打不开并说明。“可选的 WarpRectilinear2 后面紧跟的 WarpRectilinear / WarpFisheye 跳过”的规则照做。
 - 主图取 NewSubFileType 为 0 的 CFA 或 LinearRaw 图（IFD 0、SubIFD、IFD 链里找），DNG 1.6 起的增强图、深度图、语义蒙版不会被选中。
 - 这一版只收：颜色通道 3 个（2×2 的 RGB 拜耳阵列、方格排列，或 LinearRaw）、整数采样、位深不超过 16、方形像素。浮点 DNG、四色 CFA、单色、非方形像素（DefaultScale 不是 1）、分平面存放、分块或交错存放（SubTileBlockSize、RowInterleaveFactor、ColumnInterleaveFactor 不是默认值；只有非无损 JPEG 的 2×2 交错交给 rawler 还原）的打不开，提示具体原因；OpcodeList1 里的 TrimBounds 也不支持（会让第 5 章的有效区对不上）。非方形像素先不支持，项目所有者 2026-11-23 同意。
+- 两处容错（2026-11-25，各由一张真 DNG 查出）：不压缩的条带 StripByteCounts 写小、但数据完整而且不和下一条重叠的（大疆 Mavic 3 的哈苏 L2D-20c），按尺寸和位深算的大小读；BaselineExposure、BaselineExposureOffset 分母是 0 的（小蚁 M1）当作没有。文件里字节真不够的、别的色彩标签不是有限数的，照旧打不开。
 - DNG 的色彩标签原样放进 `CameraColor` 交给引擎（胶片模型规格第 3.1 节的表）。AsShotNeutral 和 AsShotWhiteXY 都没有时，白点按 D65，工具栏提示一句（D-24 的补充）。
 - 宽或高超过 GPU 纹理上限时打不开，按默认裁切和方向算出的输出尺寸在解压之前查。
 - 内存：解码途中整幅图存 f32，每一步的结果替换上一步的；线性化和畸变校正时同时有两份，4800 万像素的 LinearRaw 峰值约 1.2 GB，打开以后释放。
@@ -262,8 +263,10 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 
 ### 照片导入（M5 阶段 2 扩展，代码在 `src/photo/` 和 `crates/spektrum-raw`）与成品导出（`src/export.rs`）
 
+- 照片条的缩略图（`photo/embedded.rs`）只用于浏览选片，不进引擎：按 TIFF 结构（IFD、SubIFD、IFD 链）找文件内嵌的 JPEG 或不压缩 RGB 预览，只读预览那一段；不是 TIFF 结构的（CR3）和预览记在厂商私有标签里的，在文件开头 8 MB 里找完整的 JPEG。文件里没有预览时显示图片图标，不为缩略图做整张去马赛克。
+
 - **8 位与 16 位常见格式（IN-02、IN-03）**：在 16 位 TIFF 基础上新增 JPEG（`image::codecs::jpeg::JpegDecoder` 底层 `zune-jpeg`）、PNG（`png` crate 0.18，8 位与 16 位，读 `iCCP` 与 `eXIf`）和 8 位 RGB TIFF 支持；8 位像素直接上传 `rgba8uint` 纹理，不强行扩成 16 位，工具栏提示“8 位图片（宽容度有限）”；无嵌入 ICC 时按 sRGB 并提示。
-- **6 品牌主流拜耳 RAW（IN-01，M5 阶段 2）**：`spektrum-raw` 在 DNG 之外通过 `rawler 0.8.0` 支持佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）的拜耳解码，统一走自有线性化、PPG 去马赛克与 `CameraColor` 组装进入引擎 DNG 第 6 章色彩链路；富士 X-Trans/RAF、单色/四色传感器与不支持的子格式明确拒收并提示转 Adobe DNG Converter 线性 DNG。
+- **6 品牌主流拜耳 RAW（IN-01，M5 阶段 2）**：`spektrum-raw` 在 DNG 之外通过 `rawler 0.8.0` 支持佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）的拜耳解码，统一走自有线性化、PPG 去马赛克与 `CameraColor` 组装进入引擎 DNG 第 6 章色彩链路；富士 X-Trans/RAF、单色/四色传感器与不支持的子格式明确拒收并提示转 Adobe DNG Converter 线性 DNG。机内缩小的 RAW（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW，rawler 给 3 通道 LinearRaw）和非方形像素的（尼康 D1X，按 rawler 机型表的比例）也拒收；尼康 HE/HE* 归到“子格式不支持”，不说成文件损坏。rawler 0.8.0 没实现的索尼 ARW6（A7 V 的有损压缩）和没登记的新机型（FX2）等 rawler 发布新版再升级（D-20）。
 - **统一 EXIF 与成品导出（OUT-01，D-36 第 7 条）**：`spektrum_raw::RawExif`（桌面别名 `photo::exif::ExifData`）在 DNG、6 品牌 RAW、TIFF、JPEG、PNG 间统一提取拍摄参数与 GPS。`src/export.rs` 调用 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024` 分块，块间查 `RequestClock` 取消），原子写临时文件并改名输出 JPEG 8 位（固定质量 95，sRGB/Display P3）或 TIFF 16 位（无损 Deflate + 水平预测，sRGB/Display P3/Adobe RGB），嵌入引擎自生成的 ICC.1:2022 配置与合并 EXIF（保留 GPS、固定 `Orientation = 1`、写入 `Software = "Spektrum <版本>"` 与 `ImageDescription = "Film: <胶片> | Print: <相纸>"`）。导出对话框（`src/editor/export_dialog.rs`）与后台非阻塞进度/取消交互已在 M5 阶段 3 接入。
 - **联网与基准测试**：只有 Velopack 的检查更新，可以关掉；不接任何统计或崩溃上报服务（PRV-01）；基准测试 `--features bench`，见 AGENTS.md。
 

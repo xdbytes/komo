@@ -5,7 +5,7 @@
 //! - 中间暗房舞台浮卡：等高 36 px 页头（文件名、尺寸、EXIF 摘要、状态徽标、胶片配方、衬底快切、
 //!   常驻缩放胶囊、按住看原图）、后台导出进度条，以及带装裱呼吸边距的中性暗房画布（支持拖入打开）。
 //! - 右侧参数工坊浮卡（SIM-03，D-29、D-35、D-36）：等高页头（拷贝/粘贴/全部复位），主体为
-//!   极简直方图、「预设（含是否应用曝光选项）」「负片」「印放」分组卡。
+//!   极简直方图、「预设（含是否应用曝光选项）」「负片」「印放」三个平铺分组。
 //! - 底部照片条浮卡（Filmstrip，可折叠，⌘⇧B / Ctrl+Shift+B）：目录导航与横向异步缩略图选片条。
 //!
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
@@ -66,7 +66,10 @@ use crate::theme::{
     self, FILM_PANEL_WIDTH_REMS, FILMSTRIP_HEIGHT_REMS, INSPECTOR_WIDTH_REMS,
     PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
 };
-use crate::ui::{GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel};
+use crate::ui::{
+    GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel, PaneHeader, PaneShadowLayer,
+    PanelSection,
+};
 use browser::{
     BrowserEntry, QuickFolder, QuickFolderKind, folder_display_name, photo_format_tag,
     quick_access_folders, scan_directory,
@@ -78,10 +81,15 @@ use filmstrip::{FilmstripThumb, RecentFiles, load_filmstrip_thumbnail};
 pub use param::slider_scalar;
 use param::{FilterAccent, ParamControl, ParamEvent, ParamSpec, TrackGradient};
 use settings_page::{SettingsPage, SettingsPageEvent};
-use stock::{StockGallery, StockTile, render_thumb_tile_canvas};
+use stock::{
+    StockGallery, StockTile, render_stock_thumb, render_thumb_tile_canvas, tile_aspect,
+    tile_fits_photo,
+};
 
 /// 左侧胶片缩略图网格单格长边渲染尺寸（物理像素，2× 视网膜屏下清晰且整批 15 张 < 80 ms）。
 const GALLERY_THUMB_MAX_SIDE: u32 = 180;
+/// 选区缩略图的选中框离画框边缘的距离（2 px 框线，留 1 px 缝）。
+const TILE_RING_OUTSET: Pixels = px(3.0);
 
 /// 适应视口模式下照片四周的暗房装裱呼吸留白（逻辑像素；`--bench` 模式下归 0）。
 const STAGE_FIT_PADDING_PX: f32 = 18.0;
@@ -93,6 +101,7 @@ actions!(
         OpenSettings,
         ToggleSidebar,
         ToggleFilmstrip,
+        ToggleInspector,
         Open,
         Export,
         Undo,
@@ -237,6 +246,8 @@ pub struct Editor {
     thumb_renderer: ThumbnailRenderer,
     thumb_batch_id: u64,
     thumb_images: Vec<Option<Arc<RenderImage>>>,
+    /// 胶片栏收起期间参数变过，展开时要补一批缩略图。
+    thumbs_stale: bool,
     /// 底部照片条异步小缩略图缓存（路径 → BGRA `RenderImage`）。
     filmstrip_thumbs: HashMap<PathBuf, FilmstripThumb>,
     filmstrip_thumb_batch: u64,
@@ -249,6 +260,7 @@ pub struct Editor {
     fixed_preview: Option<(u32, u32)>,
     /// 左侧胶片栏与底部照片条展开状态。
     sidebar_open: bool,
+    inspector_open: bool,
     filmstrip_open: bool,
     /// 按 `Tab` 沉浸收起面板前的显隐状态备份。
     panels_before_tab: Option<(bool, bool)>,
@@ -406,6 +418,8 @@ impl Editor {
         ));
         let app_settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         let initial_sidebar = fixed_preview.is_none() && app_settings.sidebar_visible;
+        // 固定预览尺寸（基准测试）时右栏必须在：拖的就是里面的滑块。
+        let initial_inspector = fixed_preview.is_some() || app_settings.inspector_visible;
         let initial_filmstrip = fixed_preview.is_none() && app_settings.filmstrip_visible;
         let quick_folders = quick_access_folders();
         let recent_files = RecentFiles::load();
@@ -451,6 +465,7 @@ impl Editor {
             thumb_renderer,
             thumb_batch_id: 0,
             thumb_images: vec![None; initial_thumb_count],
+            thumbs_stale: false,
             filmstrip_thumbs: HashMap::new(),
             filmstrip_thumb_batch: 0,
             stale_thumb_images: Vec::new(),
@@ -458,6 +473,7 @@ impl Editor {
             active_export: None,
             fixed_preview,
             sidebar_open: initial_sidebar,
+            inspector_open: initial_inspector,
             filmstrip_open: initial_filmstrip,
             panels_before_tab: None,
             backslash_original: false,
@@ -535,6 +551,7 @@ impl Editor {
         }
         self.panels_before_tab = None;
         self.sidebar_open = !self.sidebar_open;
+        self.refresh_stale_thumbnails(cx);
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         settings.sidebar_visible = self.sidebar_open;
         cx.set_global(settings);
@@ -560,6 +577,25 @@ impl Editor {
         cx.notify();
     }
 
+    /// 展开或折叠右侧参数工坊栏（⌥⌘B / Ctrl+Alt+B），并持久化偏好。
+    pub fn toggle_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fixed_preview.is_some() {
+            return;
+        }
+        self.inspector_open = !self.inspector_open;
+        if !self.inspector_open {
+            // 右栏里的数值框可能正有焦点；收起后把焦点还给主窗口，快捷键才继续有效。
+            self.focus_handle.focus(window, cx);
+        }
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        settings.inspector_visible = self.inspector_open;
+        cx.set_global(settings);
+        settings.save();
+        self.settings_page
+            .update(cx, |page, cx| page.sync_from_global(window, cx));
+        cx.notify();
+    }
+
     /// 按 `Tab` 一键收起/恢复左侧胶片栏与底部照片条，供小屏或沉浸审片使用。
     fn toggle_panels_tab(&mut self, cx: &mut Context<Self>) {
         if self.fixed_preview.is_some() {
@@ -576,6 +612,7 @@ impl Editor {
             self.sidebar_open = true;
             self.filmstrip_open = true;
         }
+        self.refresh_stale_thumbnails(cx);
         cx.notify();
     }
 
@@ -1527,7 +1564,7 @@ impl Editor {
     }
 
     // -----------------------------------------------------------------------
-    // 右侧胶片 / 印放介质实时缩略图刷新
+    // 左侧胶片 / 印放介质实时缩略图刷新
     // -----------------------------------------------------------------------
 
     fn clear_thumbnails(&mut self) {
@@ -1541,7 +1578,20 @@ impl Editor {
         }
     }
 
-    /// 后台刷新右侧 15 格胶片与印放介质缩略图；保留旧图直到新图逐格到达，避免闪烁。
+    /// 左侧胶片栏现在是否显示。
+    fn film_pane_visible(&self) -> bool {
+        self.sidebar_open && self.fixed_preview.is_none()
+    }
+
+    /// 胶片栏展开时，补上收起期间没有渲染的缩略图。
+    fn refresh_stale_thumbnails(&mut self, cx: &mut Context<Self>) {
+        if self.thumbs_stale {
+            self.refresh_stock_thumbnails(cx);
+        }
+    }
+
+    /// 后台刷新左侧全部胶片与印放介质缩略图；保留旧图直到新图逐格到达，避免闪烁。
+    /// 胶片栏收起时不渲染，只作废旧批次，等展开时再补。
     fn refresh_stock_thumbnails(&mut self, cx: &mut Context<Self>) {
         let Some(document) = &self.document else {
             return;
@@ -1557,6 +1607,10 @@ impl Editor {
         self.thumb_renderer.cancel();
         self._thumb_dispatch = None;
         self.thumb_batch_id = self.thumb_batch_id.wrapping_add(1);
+        self.thumbs_stale = !self.film_pane_visible();
+        if self.thumbs_stale {
+            return;
+        }
         let batch_id = self.thumb_batch_id;
         if self.thumb_images.len() != states.len() {
             self.thumb_images.resize(states.len(), None);
@@ -1846,6 +1900,11 @@ impl Editor {
         } else {
             LucideIcon::PanelBottomOpen
         };
+        let inspector_icon = if self.inspector_open {
+            IconName::PanelRightClose
+        } else {
+            IconName::PanelRightOpen
+        };
 
         let left = h_flex()
             .flex_none()
@@ -1889,6 +1948,21 @@ impl Editor {
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_filmstrip(window, cx)
                                 })),
+                        )
+                        .child(
+                            Button::new("toggle-inspector")
+                                .ghost()
+                                .xsmall()
+                                .icon(inspector_icon)
+                                .accessibility_label(t!("command.toggle_inspector"))
+                                .tooltip_with_action(
+                                    t!("command.toggle_inspector"),
+                                    &ToggleInspector,
+                                    None,
+                                )
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.toggle_inspector(window, cx)
+                                })),
                         ),
                 )
             })
@@ -1924,7 +1998,7 @@ impl Editor {
                 Button::new("open")
                     .ghost()
                     .xsmall()
-                    .icon(IconName::FolderOpen)
+                    .icon(studio_icon(LucideIcon::FileImage))
                     .label(t!("command.open"))
                     .loading(self.opening.is_some())
                     .tooltip_with_action(t!("command.open_tooltip"), &Open, None)
@@ -2006,24 +2080,11 @@ impl Editor {
         let photo_size = self.document.as_ref().map(Document::size);
         let fg = theme.foreground;
         let muted_fg = theme.muted_foreground;
-        let hover_bg = theme.list_hover;
         let mono_font = theme.mono_font_family.clone();
 
-        let section_header = |icon: LucideIcon, title: Cow<'static, str>| {
-            h_flex()
-                .items_center()
-                .gap_1p5()
-                .child(studio_icon(icon).xsmall().text_color(muted_fg))
-                .child(
-                    div()
-                        .text_xs()
-                        .font_semibold()
-                        .text_color(muted_fg)
-                        .child(title),
-                )
-        };
-
-        let section_card = || GlassSurface::section().flex().flex_col().p_2p5().gap_2p5();
+        let tile_ratio = tile_aspect(photo_size);
+        let frame_radius = tokens.badge_radius;
+        let hover_ring_color = muted_fg.opacity(0.6);
 
         let render_stock_tile = |tile: &StockTile, selected: bool| {
             let id_str = tile.id.to_string();
@@ -2032,16 +2093,26 @@ impl Editor {
                 .thumb_images
                 .get(tile.index)
                 .and_then(|slot| slot.clone());
-            let tile_tooltip = tile.name.clone();
+            let tile_tooltip: SharedString = if tile.is_cinema {
+                t!("inspector.cinema_tooltip", name = tile.name).into()
+            } else {
+                tile.name.clone()
+            };
             let cine_bg = tokens.cine_badge_bg;
             let cine_fg = tokens.cine_badge_fg;
             let label_col = if selected { fg } else { muted_fg };
 
+            // 同一批缩略图都是当前这张照片：画框贴合照片比例，照片铺满时不露灰底。
+            let shows_mat =
+                photo_size.is_some_and(|size| image.is_none() || !tile_fits_photo(size));
+            let tile_group: SharedString = format!("stock-tile-{}", tile.index).into();
+
             v_flex()
                 .id(("stock-tile", tile.index))
+                .group(tile_group.clone())
                 .w_full()
                 .min_w_0()
-                .gap_1()
+                .gap_1p5()
                 .items_center()
                 .when(!disabled, |el| el.cursor_pointer())
                 .when(disabled, |el| el.opacity(0.55))
@@ -2055,24 +2126,12 @@ impl Editor {
                     div()
                         .relative()
                         .w_full()
-                        .h(px(64.0))
-                        .rounded(px(6.0))
-                        .overflow_hidden()
-                        .bg(if photo_size.is_some() {
-                            tokens.stage_surface
-                        } else {
-                            tokens.control_bg
-                        })
-                        .when(selected, |el| el.border_2().border_color(fg))
-                        .when(!selected, |el| {
-                            el.border_1()
-                                .border_color(tokens.pane_divider)
-                                .when(!disabled, |el| el.hover(move |s| s.border_color(muted_fg)))
-                        })
+                        .aspect_ratio(tile_ratio)
+                        .rounded(frame_radius)
+                        .when(shows_mat, |el| el.bg(tokens.stage_surface))
+                        .when(photo_size.is_none(), |el| el.bg(tokens.control_bg))
                         .child(match (image, photo_size) {
-                            (Some(img), Some(sz)) => {
-                                render_thumb_tile_canvas(img, sz, px(4.0)).into_any_element()
-                            }
+                            (Some(img), Some(sz)) => render_stock_thumb(img, sz, frame_radius),
                             (None, Some(_)) => v_flex()
                                 .size_full()
                                 .items_center()
@@ -2108,103 +2167,91 @@ impl Editor {
                                     .line_height(relative(1.2))
                                     .font_semibold()
                                     .text_color(cine_fg)
-                                    .child("CINE"),
+                                    .child(t!("inspector.cinema_tag")),
                             )
-                        }),
+                        })
+                        // 选中与悬停框画在画框外圈，不占布局、不挤压照片。
+                        .child(
+                            div()
+                                .absolute()
+                                .top(-TILE_RING_OUTSET)
+                                .bottom(-TILE_RING_OUTSET)
+                                .left(-TILE_RING_OUTSET)
+                                .right(-TILE_RING_OUTSET)
+                                .rounded(frame_radius + TILE_RING_OUTSET)
+                                .border_2()
+                                .border_color(if selected { fg } else { transparent_black() })
+                                .when(!selected && !disabled, |ring| {
+                                    ring.group_hover(tile_group, move |s| {
+                                        s.border_color(hover_ring_color)
+                                    })
+                                }),
+                        ),
                 )
                 .child(
+                    // 名称只占一行，放不下就截断，同一行的画框和名称始终对齐（悬停提示里有全名）。
                     div()
                         .w_full()
+                        .min_w_0()
                         .text_center()
+                        .truncate()
                         .text_size(px(10.5))
                         .line_height(relative(1.2))
                         .when(selected, |el| el.font_semibold())
                         .when(!selected, |el| el.font_medium())
                         .text_color(label_col)
-                        .when(!disabled && !selected, |el| {
-                            el.hover(move |s| s.bg(hover_bg).rounded(px(3.0)))
-                        })
                         .child(tile.short_name.clone()),
                 )
         };
 
-        let header = GlassSurface::header()
-            .rounded_t(tokens.pane_inner_radius)
-            .flex()
-            .flex_row()
-            .flex_none()
-            .h(rems(PANE_HEADER_HEIGHT_REMS))
-            .px_3()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .border_b_1()
-            .border_color(tokens.pane_divider)
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_1p5()
-                    .child(studio_icon(LucideIcon::Film).xsmall().text_color(muted_fg))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(fg)
-                            .child(t!("inspector.tab_stocks")),
-                    ),
-            )
-            .child(
-                GlassSurface::badge()
-                    .px_1p5()
-                    .py_0p5()
-                    .font_family(mono_font)
-                    .text_size(px(10.0))
-                    .text_color(muted_fg)
-                    .child(format!("{}", self.stock_gallery.total_tiles)),
-            );
+        let header = PaneHeader::new(t!("inspector.tab_stocks")).trailing(
+            GlassSurface::badge()
+                .px_1p5()
+                .py_0p5()
+                .font_family(mono_font)
+                .text_size(px(10.0))
+                .text_color(muted_fg)
+                .child(format!("{}", self.stock_gallery.total_tiles)),
+        );
 
         let active_neg = state.map(|s| s.film.stock.as_str());
         let active_paper = state.map(|s| s.print.paper.as_str());
 
-        let mut neg_card =
-            section_card().child(section_header(LucideIcon::Film, t!("inspector.negative")));
-        for (brand, tiles) in &self.stock_gallery.negative_groups {
-            neg_card = neg_card.child(
+        let tile_grid = || {
+            div()
+                .grid()
+                .grid_cols(3)
+                .gap_x_1p5()
+                .gap_y_2p5()
+                .items_start()
+        };
+
+        let mut negatives = PanelSection::new(t!("inspector.negative"));
+        for (index, (brand, tiles)) in self.stock_gallery.negative_groups.iter().enumerate() {
+            negatives = negatives.child(
                 v_flex()
-                    .gap_1p5()
+                    .gap_2()
+                    .when(index > 0, |el| el.mt_1())
                     .child(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_size(px(10.0))
-                                    .font_semibold()
-                                    .text_color(muted_fg)
-                                    .child(*brand),
-                            )
-                            .child(div().flex_1().h(px(1.0)).bg(tokens.pane_divider)),
+                        div()
+                            .text_size(px(10.0))
+                            .font_semibold()
+                            .text_color(muted_fg)
+                            .child(*brand),
                     )
-                    .child(div().grid().grid_cols(3).gap_1p5().items_start().children(
-                        tiles.iter().map(|tile| {
-                            let selected = active_neg == Some(tile.id.as_ref());
-                            render_stock_tile(tile, selected)
-                        }),
-                    )),
+                    .child(tile_grid().children(tiles.iter().map(|tile| {
+                        let selected = active_neg == Some(tile.id.as_ref());
+                        render_stock_tile(tile, selected)
+                    }))),
             );
         }
 
-        let print_card = section_card()
-            .child(section_header(
-                LucideIcon::Layers,
-                t!("inspector.print_medium"),
-            ))
-            .child(div().grid().grid_cols(3).gap_1p5().items_start().children(
-                self.stock_gallery.print_tiles.iter().map(|tile| {
-                    let selected = active_paper == Some(tile.id.as_ref());
-                    render_stock_tile(tile, selected)
-                }),
-            ));
+        let print_media = PanelSection::new(t!("inspector.print_medium")).child(
+            tile_grid().children(self.stock_gallery.print_tiles.iter().map(|tile| {
+                let selected = active_paper == Some(tile.id.as_ref());
+                render_stock_tile(tile, selected)
+            })),
+        );
 
         GlassSurface::pane()
             .flex()
@@ -2219,11 +2266,13 @@ impl Editor {
                     .id("film-stocks-scroll")
                     .flex_1()
                     .min_h_0()
-                    .p_2()
-                    .gap_2()
+                    .px_3()
+                    .pt_1()
+                    .pb_3()
+                    .gap_5()
                     .overflow_y_scrollbar()
-                    .child(neg_card)
-                    .child(print_card),
+                    .child(negatives)
+                    .child(print_media),
             )
     }
 
@@ -2748,7 +2797,7 @@ impl Editor {
                         Button::new("open-empty")
                             .primary()
                             .small()
-                            .icon(IconName::FolderOpen)
+                            .icon(studio_icon(LucideIcon::FileImage))
                             .label(t!("command.open"))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.open_dialog(window, cx)),
@@ -2826,7 +2875,7 @@ impl Editor {
                             .border_t_1()
                             .border_color(tokens.pane_divider)
                             .w_full()
-                            .child(shortcut_item(k_open, t!("command.open_dialog_button")))
+                            .child(shortcut_item(k_open, t!("command.open_short")))
                             .child(shortcut_item(k_zoom, t!("command.zoom_100")))
                             .child(shortcut_item("\\", t!("command.compare_original"))),
                     ),
@@ -2834,104 +2883,64 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 右侧参数工坊浮卡：等高 36 px 页头（微调 + 拷贝/粘贴/全部复位）+ 极简直方图 + 预设 + 负片 + 印放。
+    /// 右侧参数工坊浮卡：等高 36 px 页头（参数 + 拷贝/粘贴/全部复位）+ 极简直方图 + 预设 + 负片 + 印放。
     fn render_inspector_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
-        let fg = theme.foreground;
         let muted_fg = theme.muted_foreground;
         let apply_exposure = cx
             .try_global::<AppSettings>()
             .map(|s| s.apply_exposure_on_preset)
             .unwrap_or(false);
 
-        let section_header = |icon: LucideIcon, title: Cow<'static, str>| {
+        let header = PaneHeader::new(t!("inspector.tab_adjust")).trailing(
             h_flex()
                 .items_center()
-                .gap_1p5()
-                .child(studio_icon(icon).xsmall().text_color(muted_fg))
+                .gap_0p5()
                 .child(
-                    div()
-                        .text_xs()
-                        .font_semibold()
-                        .text_color(muted_fg)
-                        .child(title),
+                    Button::new("copy-settings")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Copy)
+                        .accessibility_label(t!("command.copy_settings"))
+                        .tooltip_with_action(
+                            t!("command.copy_settings_tooltip"),
+                            &CopySettings,
+                            None,
+                        )
+                        .disabled(disabled)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.copy_settings(window, cx)),
+                        ),
                 )
-        };
-
-        let section_card = || GlassSurface::section().flex().flex_col().p_2p5().gap_2p5();
-
-        let header = GlassSurface::header()
-            .rounded_t(tokens.pane_inner_radius)
-            .flex()
-            .flex_row()
-            .flex_none()
-            .h(rems(PANE_HEADER_HEIGHT_REMS))
-            .px_3()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .border_b_1()
-            .border_color(tokens.pane_divider)
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_1p5()
-                    .child(
-                        studio_icon(LucideIcon::SlidersHorizontal)
-                            .xsmall()
-                            .text_color(muted_fg),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(fg)
-                            .child(t!("inspector.tab_adjust")),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_0p5()
-                    .child(
-                        Button::new("copy-settings")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Copy)
-                            .accessibility_label(t!("command.copy_settings"))
-                            .tooltip_with_action(t!("command.copy_settings"), &CopySettings, None)
-                            .disabled(disabled)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.copy_settings(window, cx)),
-                            ),
-                    )
-                    .child(
-                        Button::new("paste-settings")
-                            .ghost()
-                            .xsmall()
-                            .icon(studio_icon(LucideIcon::ClipboardPaste).xsmall())
-                            .accessibility_label(t!("command.paste_settings"))
-                            .tooltip_with_action(t!("command.paste_settings"), &PasteSettings, None)
-                            .disabled(disabled)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.paste_settings(window, cx)),
-                            ),
-                    )
-                    .child(
-                        Button::new("reset-all")
-                            .ghost()
-                            .xsmall()
-                            .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
-                            .accessibility_label(t!("command.reset_all"))
-                            .tooltip_with_action(t!("command.reset_all_tooltip"), &ResetAll, None)
-                            .disabled(disabled)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.reset_all(window, cx)),
-                            ),
-                    ),
-            );
+                .child(
+                    Button::new("paste-settings")
+                        .ghost()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::ClipboardPaste).xsmall())
+                        .accessibility_label(t!("command.paste_settings"))
+                        .tooltip_with_action(
+                            t!("command.paste_settings_tooltip"),
+                            &PasteSettings,
+                            None,
+                        )
+                        .disabled(disabled)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.paste_settings(window, cx)),
+                        ),
+                )
+                .child(
+                    Button::new("reset-all")
+                        .ghost()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                        .accessibility_label(t!("command.reset_all"))
+                        .tooltip_with_action(t!("command.reset_all_tooltip"), &ResetAll, None)
+                        .disabled(disabled)
+                        .on_click(cx.listener(|this, _, window, cx| this.reset_all(window, cx))),
+                ),
+        );
 
         let preset_placeholder = if self.presets.is_empty() {
             t!("preset.empty_placeholder")
@@ -2943,46 +2952,40 @@ impl Editor {
             .id("inspector-adjust")
             .flex_1()
             .min_h_0()
-            .p_2()
-            .gap_2()
+            .px_3()
+            .pt_1()
+            .pb_3()
+            .gap_3()
             .overflow_y_scrollbar()
             .child(self.histogram.clone())
             .child(
-                section_card()
-                    .gap_2()
-                    .child(
+                PanelSection::new(t!("preset.section"))
+                    .trailing(
                         h_flex()
                             .items_center()
-                            .justify_between()
-                            .gap_1()
-                            .child(section_header(LucideIcon::Bookmark, t!("preset.section")))
+                            .gap_0p5()
                             .child(
-                                h_flex()
-                                    .items_center()
-                                    .gap_0p5()
-                                    .child(
-                                        Button::new("preset-save")
-                                            .ghost()
-                                            .xsmall()
-                                            .icon(IconName::Plus)
-                                            .label(t!("preset.save"))
-                                            .disabled(disabled || self.preset_store.is_none())
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.open_save_preset_dialog(window, cx)
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("preset-delete")
-                                            .ghost()
-                                            .xsmall()
-                                            .icon(IconName::Delete)
-                                            .accessibility_label(t!("preset.delete_tooltip"))
-                                            .tooltip(t!("preset.delete_tooltip"))
-                                            .disabled(self.selected_preset.is_none())
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.confirm_delete_preset(window, cx)
-                                            })),
-                                    ),
+                                Button::new("preset-save")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(IconName::Plus)
+                                    .label(t!("preset.save"))
+                                    .disabled(disabled || self.preset_store.is_none())
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_save_preset_dialog(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("preset-delete")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(IconName::Delete)
+                                    .accessibility_label(t!("preset.delete_tooltip"))
+                                    .tooltip(t!("preset.delete_tooltip"))
+                                    .disabled(self.selected_preset.is_none())
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.confirm_delete_preset(window, cx)
+                                    })),
                             ),
                     )
                     .child(
@@ -3008,10 +3011,9 @@ impl Editor {
                     ),
             )
             .child(
-                section_card()
-                    .child(section_header(LucideIcon::Film, t!("inspector.negative")))
+                PanelSection::new(t!("inspector.negative"))
+                    .divided()
                     .child(self.control(Param::NegativeExposure).clone())
-                    .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
                     .child(
                         v_flex()
                             .gap_2()
@@ -3021,15 +3023,15 @@ impl Editor {
                     ),
             )
             .child(
-                section_card()
-                    .child(section_header(LucideIcon::Layers, t!("inspector.print")))
+                PanelSection::new(t!("inspector.print"))
+                    .divided()
                     .child(self.control(Param::PrintExposure).clone())
-                    .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
                     .child(
                         v_flex()
                             .gap_2()
                             .child(
                                 div()
+                                    .mt_1()
                                     .text_xs()
                                     .font_medium()
                                     .text_color(muted_fg)
@@ -3194,6 +3196,7 @@ impl Editor {
                         Button::new("filmstrip-empty-choose")
                             .outline()
                             .xsmall()
+                            .icon(IconName::FolderOpen)
                             .label(t!("browser.open_folder"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_folder_dialog(window, cx)
@@ -3332,7 +3335,7 @@ impl Editor {
                                                     .font_family(mono_font.clone())
                                                     .text_size(px(8.0))
                                                     .line_height(relative(1.2))
-                                                    .text_color(theme.primary_foreground)
+                                                    .text_color(tokens.photo_badge_fg)
                                                     .child(tag),
                                             )
                                         })
@@ -3436,8 +3439,9 @@ impl Render for Editor {
         }
 
         let foreground = cx.theme().foreground;
-        let show_film_pane = self.sidebar_open && self.fixed_preview.is_none();
+        let show_film_pane = self.film_pane_visible();
         let show_filmstrip = self.filmstrip_open && self.fixed_preview.is_none();
+        let pane_shadows = PaneShadowLayer::default();
 
         div()
             .id("editor-shell")
@@ -3451,7 +3455,9 @@ impl Render for Editor {
                     .flex()
                     .flex_col()
                     .size_full()
+                    .relative()
                     .text_color(foreground)
+                    .child(pane_shadows.element(cx))
                     .child(self.render_titlebar(cx))
                     .child(
                         v_flex()
@@ -3462,6 +3468,7 @@ impl Render for Editor {
                             .gap(rems(SHELL_GAP_REMS))
                             .child(
                                 h_flex()
+                                    .on_children_prepainted(pane_shadows.track())
                                     .flex_1()
                                     .min_h_0()
                                     .gap(rems(SHELL_GAP_REMS))
@@ -3470,10 +3477,18 @@ impl Render for Editor {
                                         row.child(self.render_film_pane(cx))
                                     })
                                     .child(self.render_stage_pane(window, cx))
-                                    .child(self.render_inspector_pane(cx)),
+                                    .when(self.inspector_open, |row| {
+                                        row.child(self.render_inspector_pane(cx))
+                                    }),
                             )
                             .when(show_filmstrip, |col| {
-                                col.child(self.render_filmstrip_pane(cx))
+                                col.child(
+                                    div()
+                                        .on_children_prepainted(pane_shadows.track())
+                                        .flex_none()
+                                        .w_full()
+                                        .child(self.render_filmstrip_pane(cx)),
+                                )
                             }),
                     ),
             )
