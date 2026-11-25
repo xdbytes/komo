@@ -8,7 +8,7 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
-use rawler::decoders::{FormatHint, RawDecodeParams, WellKnownIFD};
+use rawler::decoders::{FormatHint, RawDecodeParams, RawMetadata, WellKnownIFD};
 use rawler::imgop::xyz::Illuminant as RawlerIlluminant;
 use rawler::rawimage::{RawImage, RawImageData, RawPhotometricInterpretation};
 use rawler::rawsource::RawSource;
@@ -85,7 +85,8 @@ pub(crate) fn decode_vendor_raw(
         .flatten()
         .and_then(|ifd| tags::uint(&ifd, 0xA405))
         .and_then(|v| u16::try_from(v).ok());
-    let raw_image = catch_rawler(|| decoder.raw_image(source, &params, false))?;
+    let raw_image = catch_rawler(|| decoder.raw_image(source, &params, false))
+        .map_err(|error| refine_decode_error(error, metadata.as_ref()))?;
 
     let exif_orientation = metadata.as_ref().and_then(|m| m.exif.orientation);
     let exif = metadata
@@ -117,6 +118,28 @@ pub(crate) fn convert_raw_image(
         )));
     }
 
+    // 先拒收非拜耳的（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW）：rawler 0.8.0 对佳能的多减一次
+    // 黑电平（暗部全黑、发黄），另两种没有验证过。再拒收非方形像素的（尼康 D1X），画面会被压扁。
+    if cpp == 3
+        || matches!(
+            raw_image.photometric,
+            RawPhotometricInterpretation::LinearRaw
+        )
+    {
+        return Err(RawError::Unsupported(Unsupported::ReducedRaw {
+            camera: camera_name(&raw_image.clean_make, &raw_image.clean_model),
+        }));
+    }
+    if raw_image
+        .camera
+        .default_scale
+        .0
+        .iter()
+        .any(|[numerator, denominator]| numerator != denominator)
+    {
+        return Err(RawError::Unsupported(Unsupported::NonSquarePixels));
+    }
+
     // 有效区与默认裁切（rawler 的 active_area / crop_area 均为原图坐标，同 rawler/src/dng/writer.rs）。
     let active = match raw_image.active_area {
         Some(rect) => {
@@ -134,8 +157,8 @@ pub(crate) fn convert_raw_image(
     let active_w = active[3] - active[1];
     let active_h = active[2] - active[0];
 
-    // 校验 2×2 RGB 拜耳阵列或 3 通道 LinearRaw；拒绝 X-Trans、单色、四色等（D-36 第 3 条）。
-    let mosaic = match &raw_image.photometric {
+    // 校验 2×2 RGB 拜耳阵列；拒绝 X-Trans、单色、四色等（D-36 第 3 条）。
+    let pattern = match &raw_image.photometric {
         RawPhotometricInterpretation::Cfa(cfg) => {
             if cpp != 1 {
                 return Err(RawError::Malformed(format!("CFA 图每像素有 {cpp} 个采样")));
@@ -166,17 +189,10 @@ pub(crate) fn convert_raw_image(
                     cfa.name.clone(),
                 )));
             }
-            Mosaic::Bayer(pattern)
+            pattern
         }
-        RawPhotometricInterpretation::LinearRaw => {
-            if cpp != 3 {
-                return Err(RawError::Unsupported(Unsupported::ColorChannels(
-                    cpp as u32,
-                )));
-            }
-            Mosaic::Linear
-        }
-        RawPhotometricInterpretation::BlackIsZero => {
+        // LinearRaw 上面已经拒收。
+        RawPhotometricInterpretation::LinearRaw | RawPhotometricInterpretation::BlackIsZero => {
             return Err(RawError::Unsupported(Unsupported::ColorChannels(1)));
         }
     };
@@ -267,7 +283,7 @@ pub(crate) fn convert_raw_image(
         samples: cpp,
         bits: (raw_image.bps as u32).clamp(1, 16),
         compression: 1,
-        mosaic: mosaic.clone(),
+        mosaic: Mosaic::Bayer(pattern),
         active,
         linearization: None,
         black_repeat,
@@ -287,18 +303,9 @@ pub(crate) fn convert_raw_image(
         data: data.into_iter().map(f32::from).collect(),
     };
     let linear = linearize::linearize(&raw_planes, &layout)?;
-    let image = match mosaic {
-        Mosaic::Bayer(pattern) => demosaic::demosaic(linear, pattern, [0, 0])?,
-        Mosaic::Linear => linear,
-    };
+    let image = demosaic::demosaic(linear, pattern, [0, 0])?;
     let pixels_out = output::finish(&image, layout.default_crop(), [0, 0], orientation);
-    let camera_name = format!(
-        "{} {}",
-        raw_image.clean_make.trim(),
-        raw_image.clean_model.trim()
-    )
-    .trim()
-    .to_string();
+    let camera_name = camera_name(&raw_image.clean_make, &raw_image.clean_model);
 
     Ok(RawPhoto {
         width: pixels_out.width as u32,
@@ -383,6 +390,33 @@ pub(crate) fn build_camera_color(raw: &RawImage) -> Result<CameraColor, RawError
     }
 
     Ok(camera)
+}
+
+fn camera_name(make: &str, model: &str) -> String {
+    format!("{} {}", make.trim(), model.trim())
+        .trim()
+        .to_string()
+}
+
+/// rawler 把“不支持的压缩”也报成解码失败（[`rawler::RawlerError::DecoderFailed`]），认得出的换成
+/// 子格式不支持，免得界面说成文件损坏。现在认得出的：尼康高效率压缩（HE / HE*）。
+pub(crate) fn refine_decode_error(error: RawError, metadata: Option<&RawMetadata>) -> RawError {
+    match error {
+        // rawler 0.8.0 的原文是 "NEF compression Some(HighEfficency) is not supported"（拼写如此），
+        // HE* 是 HighEfficencyStar。
+        RawError::Malformed(detail)
+            if detail.starts_with("NEF compression") && detail.contains("HighEffic") =>
+        {
+            let detail = if detail.contains("Star") { "HE*" } else { "HE" };
+            RawError::Unsupported(Unsupported::CameraSubformat {
+                camera: metadata
+                    .map(|m| camera_name(&m.make, &m.model))
+                    .unwrap_or_default(),
+                detail: detail.into(),
+            })
+        }
+        other => other,
+    }
 }
 
 fn catch_rawler<T>(f: impl FnOnce() -> rawler::Result<T>) -> Result<T, RawError> {

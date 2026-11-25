@@ -419,7 +419,7 @@ fn real_files_match_rawler() {
             println!("{}：有重启间隔，rawler 解不对，只查能解开", path.display());
             continue;
         }
-        let theirs = crate::decompress_rawler(ifd, &source).expect("rawler 解码");
+        let theirs = crate::decompress_rawler(ifd, &source, &layout).expect("rawler 解码");
         assert!(ours == theirs, "{}：和 rawler 解出的不同", path.display());
         println!("{}：{} 个样本和 rawler 相同", path.display(), ours.len());
         compared += 1;

@@ -243,6 +243,7 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 - OpcodeList（第 7 章）全部 14 种操作都做了：WarpRectilinear、WarpRectilinear2、WarpFisheye（三次卷积重采样）、FixVignetteRadial、FixBadPixelsConstant/List、TrimBounds、MapTable、MapPolynomial、GainMap、DeltaPerRow/Column、ScalePerRow/Column；规范没写的细节（增益图的像素中心、空区域等于整幅图、第 1 阶段的单位）照 Adobe DNG SDK 1.4。不认识的、版本比 1.7.1 新的操作：可选的跳过并写日志，必需的打不开并说明。“可选的 WarpRectilinear2 后面紧跟的 WarpRectilinear / WarpFisheye 跳过”的规则照做。
 - 主图取 NewSubFileType 为 0 的 CFA 或 LinearRaw 图（IFD 0、SubIFD、IFD 链里找），DNG 1.6 起的增强图、深度图、语义蒙版不会被选中。
 - 这一版只收：颜色通道 3 个（2×2 的 RGB 拜耳阵列、方格排列，或 LinearRaw）、整数采样、位深不超过 16、方形像素。浮点 DNG、四色 CFA、单色、非方形像素（DefaultScale 不是 1）、分平面存放、分块或交错存放（SubTileBlockSize、RowInterleaveFactor、ColumnInterleaveFactor 不是默认值；只有非无损 JPEG 的 2×2 交错交给 rawler 还原）的打不开，提示具体原因；OpcodeList1 里的 TrimBounds 也不支持（会让第 5 章的有效区对不上）。非方形像素先不支持，项目所有者 2026-11-23 同意。
+- 两处容错（2026-11-25，各由一张真 DNG 查出）：不压缩的条带 StripByteCounts 写小、但数据完整而且不和下一条重叠的（大疆 Mavic 3 的哈苏 L2D-20c），按尺寸和位深算的大小读；BaselineExposure、BaselineExposureOffset 分母是 0 的（小蚁 M1）当作没有。文件里字节真不够的、别的色彩标签不是有限数的，照旧打不开。
 - DNG 的色彩标签原样放进 `CameraColor` 交给引擎（胶片模型规格第 3.1 节的表）。AsShotNeutral 和 AsShotWhiteXY 都没有时，白点按 D65，工具栏提示一句（D-24 的补充）。
 - 宽或高超过 GPU 纹理上限时打不开，按默认裁切和方向算出的输出尺寸在解压之前查。
 - 内存：解码途中整幅图存 f32，每一步的结果替换上一步的；线性化和畸变校正时同时有两份，4800 万像素的 LinearRaw 峰值约 1.2 GB，打开以后释放。
@@ -265,7 +266,7 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 - 照片条的缩略图（`photo/embedded.rs`）只用于浏览选片，不进引擎：按 TIFF 结构（IFD、SubIFD、IFD 链）找文件内嵌的 JPEG 或不压缩 RGB 预览，只读预览那一段；不是 TIFF 结构的（CR3）和预览记在厂商私有标签里的，在文件开头 8 MB 里找完整的 JPEG。文件里没有预览时显示图片图标，不为缩略图做整张去马赛克。
 
 - **8 位与 16 位常见格式（IN-02、IN-03）**：在 16 位 TIFF 基础上新增 JPEG（`image::codecs::jpeg::JpegDecoder` 底层 `zune-jpeg`）、PNG（`png` crate 0.18，8 位与 16 位，读 `iCCP` 与 `eXIf`）和 8 位 RGB TIFF 支持；8 位像素直接上传 `rgba8uint` 纹理，不强行扩成 16 位，工具栏提示“8 位图片（宽容度有限）”；无嵌入 ICC 时按 sRGB 并提示。
-- **6 品牌主流拜耳 RAW（IN-01，M5 阶段 2）**：`spektrum-raw` 在 DNG 之外通过 `rawler 0.8.0` 支持佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）的拜耳解码，统一走自有线性化、PPG 去马赛克与 `CameraColor` 组装进入引擎 DNG 第 6 章色彩链路；富士 X-Trans/RAF、单色/四色传感器与不支持的子格式明确拒收并提示转 Adobe DNG Converter 线性 DNG。
+- **6 品牌主流拜耳 RAW（IN-01，M5 阶段 2）**：`spektrum-raw` 在 DNG 之外通过 `rawler 0.8.0` 支持佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）的拜耳解码，统一走自有线性化、PPG 去马赛克与 `CameraColor` 组装进入引擎 DNG 第 6 章色彩链路；富士 X-Trans/RAF、单色/四色传感器与不支持的子格式明确拒收并提示转 Adobe DNG Converter 线性 DNG。机内缩小的 RAW（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW，rawler 给 3 通道 LinearRaw）和非方形像素的（尼康 D1X，按 rawler 机型表的比例）也拒收；尼康 HE/HE* 归到“子格式不支持”，不说成文件损坏。rawler 0.8.0 没实现的索尼 ARW6（A7 V 的有损压缩）和没登记的新机型（FX2）等 rawler 发布新版再升级（D-20）。
 - **统一 EXIF 与成品导出（OUT-01，D-36 第 7 条）**：`spektrum_raw::RawExif`（桌面别名 `photo::exif::ExifData`）在 DNG、6 品牌 RAW、TIFF、JPEG、PNG 间统一提取拍摄参数与 GPS。`src/export.rs` 调用 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024` 分块，块间查 `RequestClock` 取消），原子写临时文件并改名输出 JPEG 8 位（固定质量 95，sRGB/Display P3）或 TIFF 16 位（无损 Deflate + 水平预测，sRGB/Display P3/Adobe RGB），嵌入引擎自生成的 ICC.1:2022 配置与合并 EXIF（保留 GPS、固定 `Orientation = 1`、写入 `Software = "Spektrum <版本>"` 与 `ImageDescription = "Film: <胶片> | Print: <相纸>"`）。导出对话框（`src/editor/export_dialog.rs`）与后台非阻塞进度/取消交互已在 M5 阶段 3 接入。
 - **联网与基准测试**：只有 Velopack 的检查更新，可以关掉；不接任何统计或崩溃上报服务（PRV-01）；基准测试 `--features bench`，见 AGENTS.md。
 

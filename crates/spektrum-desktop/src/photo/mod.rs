@@ -257,9 +257,9 @@ pub enum ImportError {
     TooLarge { size: Size, max: u32 },
     /// 嵌入的 ICC 配置引擎读不了。
     Icc(IccError),
-    /// DNG 打不开（`spektrum-raw` 给的原因）。
+    /// RAW 打不开（`spektrum-raw` 给的原因）。
     Raw(RawError),
-    /// DNG 的相机色彩标签引擎用不了。
+    /// RAW 的相机色彩标签引擎用不了。
     CameraColor(CameraColorError),
 }
 
@@ -324,12 +324,12 @@ impl fmt::Display for ImportError {
     }
 }
 
-/// DNG 打不开的原因，每种一条界面文字（UX-08）。`spektrum-raw` 给的细节原样填进 `%{detail}`。
+/// RAW 打不开的原因，每种一条界面文字（UX-08）。`spektrum-raw` 给的细节原样填进 `%{detail}`。
 fn write_raw_error(f: &mut fmt::Formatter<'_>, error: &RawError) -> fmt::Result {
     let text = match error {
         RawError::Io(error) => t!("photo_error.io", detail = error),
         RawError::NotDng => t!("photo_error.not_dng"),
-        RawError::Malformed(detail) => t!("photo_error.dng_malformed", detail = detail),
+        RawError::Malformed(detail) => t!("photo_error.raw_malformed", detail = detail),
         RawError::TooLarge { width, height, max } => t!(
             "photo_error.too_large",
             width = width,
@@ -337,12 +337,12 @@ fn write_raw_error(f: &mut fmt::Formatter<'_>, error: &RawError) -> fmt::Result 
             max = max
         ),
         RawError::Unsupported(what) => match what {
-            RawUnsupported::FloatingPoint => t!("photo_error.dng_float"),
+            RawUnsupported::FloatingPoint => t!("photo_error.raw_float"),
             RawUnsupported::ColorChannels(count) => {
-                t!("photo_error.dng_color_channels", count = count)
+                t!("photo_error.raw_color_channels", count = count)
             }
             RawUnsupported::CfaPattern(pattern) => {
-                t!("photo_error.dng_cfa_pattern", detail = pattern)
+                t!("photo_error.raw_cfa_pattern", detail = pattern)
             }
             RawUnsupported::CfaLayout(layout) => {
                 t!("photo_error.dng_cfa_layout", value = layout)
@@ -352,7 +352,7 @@ fn write_raw_error(f: &mut fmt::Formatter<'_>, error: &RawError) -> fmt::Result 
             }
             RawUnsupported::BitDepth(bits) => t!("photo_error.dng_bit_depth", bits = bits),
             RawUnsupported::Planar => t!("photo_error.dng_planar"),
-            RawUnsupported::NonSquarePixels => t!("photo_error.dng_non_square"),
+            RawUnsupported::NonSquarePixels => t!("photo_error.raw_non_square"),
             RawUnsupported::RequiredOpcode { list, id } => {
                 t!("photo_error.dng_required_opcode", list = list, id = id)
             }
@@ -365,6 +365,9 @@ fn write_raw_error(f: &mut fmt::Formatter<'_>, error: &RawError) -> fmt::Result 
                 camera = camera,
                 detail = detail
             ),
+            RawUnsupported::ReducedRaw { camera } => {
+                t!("photo_error.raw_reduced", camera = camera)
+            }
         },
     };
     f.write_str(&text)

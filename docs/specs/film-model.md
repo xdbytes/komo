@@ -151,7 +151,7 @@ M4 的空间效果插在这几级之间（细节 M4 定）：光晕和乳剂里�
 | 相机校准 1、2 | CameraCalibration1/2，连同 CameraCalibrationSignature 和 ProfileCalibrationSignature | 单位矩阵；两个签名不同时不用 |
 | 模拟增益 | AnalogBalance | 单位矩阵 |
 | 拍摄时的白平衡 | AsShotNeutral 或 AsShotWhiteXY | 规范没有默认值，也没说两个都缺时怎么办：白点按 D65，界面提示一句（项目所有者 2026-11-23 定，同 D-17 没有 ICC 时的做法） |
-| 基准曝光 | BaselineExposure、BaselineExposureOffset | 0 |
+| 基准曝光 | BaselineExposure、BaselineExposureOffset | 0（分母是 0、算不出有限数的也当作没有） |
 
 不用的：ProfileHueSatMap、ProfileLookTable、ProfileToneCurve、ProfileGainTableMap（2）、RGBTables 这些配置标签。它们是给 Adobe 自己的渲染用的观感，胶片就是我们的观感；其中 HueSatMap 在第 6 章里排在相机 → XYZ D50 之后，带一点色度校正，1.0 先不用，记为已知的不足。不支持的：颜色通道不是 3 个的（四色 CFA、单色 DNG），浮点 DNG（M3 先打不开，说明原因）。
 

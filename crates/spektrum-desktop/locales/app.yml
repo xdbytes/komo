@@ -572,18 +572,18 @@ photo_error:
   not_dng:
     zh-CN: 不是 DNG 文件。
     en: This isn’t a DNG file.
-  dng_malformed:
-    zh-CN: DNG 文件损坏或者写法不对：%{detail}。
-    en: "The DNG file is damaged or malformed: %{detail}."
-  dng_float:
-    zh-CN: 这是浮点 DNG，现在还打不开。
-    en: This is a floating-point DNG, which can’t be opened yet.
-  dng_color_channels:
-    zh-CN: 这张 DNG 有 %{count} 个颜色通道，现在只能打开 3 个颜色通道的 DNG。
-    en: This DNG has %{count} color channels. Only DNG files with 3 color channels can be opened for now.
-  dng_cfa_pattern:
-    zh-CN: 这张 DNG 的滤色阵列是 %{detail}，现在只能打开 2×2 的 RGB 拜耳阵列。
-    en: This DNG uses the color filter pattern %{detail}. Only 2×2 RGB Bayer patterns can be opened for now.
+  raw_malformed:
+    zh-CN: RAW 文件解不开，可能是文件损坏，或者用了还不支持的写法：%{detail}。
+    en: "This RAW file couldn’t be decoded. It may be damaged or use an unsupported format: %{detail}."
+  raw_float:
+    zh-CN: 这是浮点 RAW，现在还打不开。
+    en: This is a floating-point RAW file, which can’t be opened yet.
+  raw_color_channels:
+    zh-CN: 这张 RAW 有 %{count} 个颜色通道，现在只能打开 3 个颜色通道的 RAW。
+    en: This RAW file has %{count} color channels. Only RAW files with 3 color channels can be opened for now.
+  raw_cfa_pattern:
+    zh-CN: 这张 RAW 的滤色阵列是 %{detail}，现在只能打开 2×2 的 RGB 拜耳阵列。
+    en: This RAW file uses the color filter pattern %{detail}. Only 2×2 RGB Bayer patterns can be opened for now.
   dng_cfa_layout:
     zh-CN: 这张 DNG 的滤色阵列排列方式（CFALayout %{value}）现在还不支持。
     en: This DNG’s color filter layout (CFALayout %{value}) isn’t supported yet.
@@ -596,9 +596,9 @@ photo_error:
   dng_planar:
     zh-CN: 这张 DNG 的颜色通道分开存放，现在还不支持。
     en: This DNG stores its color channels in separate planes, which isn’t supported yet.
-  dng_non_square:
-    zh-CN: 这张 DNG 的像素不是方形的，现在还不支持。
-    en: This DNG has non-square pixels, which aren’t supported yet.
+  raw_non_square:
+    zh-CN: 这张 RAW 的像素不是方形的，现在还不支持。
+    en: This RAW file has non-square pixels, which aren’t supported yet.
   dng_required_opcode:
     zh-CN: 这张 DNG 要求做的处理（OpcodeList%{list} 里的操作 %{id}）本程序还做不了。
     en: This DNG requires a processing step this version can’t perform yet (operation %{id} in OpcodeList%{list}).
@@ -611,9 +611,12 @@ photo_error:
   raw_camera_subformat:
     zh-CN: 暂不支持此 RAW 子格式（%{camera}：%{detail}），请先用 Adobe DNG Converter 转为线性 DNG。
     en: "This RAW subformat isn’t supported yet (%{camera}: %{detail}). Please convert to linear DNG with Adobe DNG Converter."
+  raw_reduced:
+    zh-CN: 这张 %{camera} 的照片是机内缩小的 RAW（如 sRAW、mRAW、sNEF），现在还不支持。请改拍全尺寸 RAW，或先用 Adobe DNG Converter 转为线性 DNG。
+    en: "This %{camera} photo is a reduced-size RAW (such as sRAW, mRAW, or sNEF), which isn’t supported yet. Please shoot full-size RAW, or convert to linear DNG with Adobe DNG Converter."
   camera_color:
-    zh-CN: DNG 的相机色彩数据用不了：%{detail}。
-    en: "The DNG’s camera color data can’t be used: %{detail}."
+    zh-CN: RAW 的相机色彩数据用不了：%{detail}。
+    en: "The RAW file’s camera color data can’t be used: %{detail}."
 
 sidecar:
   newer:
