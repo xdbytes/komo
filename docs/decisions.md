@@ -578,6 +578,24 @@
   - 黑白胶片与光谱级镜头滤镜、可变反差相纸结合能充分发挥本引擎全光谱建模的差异化优势；
   - 拆为 4 个清晰阶段交由独立会话执行，每阶段维持严格验证闭环且不破坏既有彩色负片金样图与移动端 C ABI 兼容（D-38）。
 - 什么情况下重新考虑：阶段 0 手册检索表明某核心候选型号官方公开曲线严重缺失时，在阶段 0 评审时调整名单；反转片目检发现用户强烈需要观片台色温/校色微调时，再评估是否放开轻度扫描校色控件；黑白显影液/多反差显影时间需要开放选择时，再按需扩展规格。
+- 补充（2026-11-26，阶段 0 核验后项目所有者拍板；核验结果、出处和 SHA-256 见专项方案 2.4 节，最终名单见 2.4.7）：
+  - **入库 20 款**：
+    - 彩色负片 5 款：VISION3 50D、Fujicolor Pro 160C、Pro 800Z、C200、Kodak Pro Image 100；
+    - 彩色相纸 3 款：Kodak Supra Endura、Ultra Endura、Fujicolor Ever-Beauty Paper Type II；
+    - 彩色正片 7 款：Velvia 50、Provia 100F、Ektachrome E100、Astia 100F、Kodachrome 64、Velvia 100、Ektachrome E100VS；
+    - 黑白负片 3 款：Tri-X 400、T-Max 100、T-Max 400；
+    - 黑白相纸 2 款：Ilford Multigrade V RC Deluxe、Multigrade FB Warmtone。
+  - **富士相纸**（接 D-36 第 2 条“取得含特性曲线的官方手册后再补入”）：
+    - 现行和历史的 Crystal Archive 手册共 14 份，都没有 D–log H 特性曲线；
+    - 收日本国内型号 Ever-Beauty Paper Type II（富士 PIB 013AR294A，2004-06，3000 K 光学曝光，三曲线齐全，矢量）；
+    - 特性曲线是激光曝光测的 Pro Laser Type II 和 Fujiflex 不收。
+  - **加密手册**：
+    - `spektrum-digitize` 补上空用户密码的 PDF 解密（RC4、AES）和 LZWDecode；
+    - C200 的手册权限位禁止复制和提取，项目所有者决定照样读数入库。
+  - **缺 MTF 或颗粒数据的黑白胶片暂不收**：Ilford HP5 Plus、FP4 Plus、Delta 100（都没有 MTF 和 RMS）；Fujifilm Acros、Acros II（没有 MTF）。有了资料再议。
+  - **不收**：Kodak ColorPlus 200（柯达没有发布技术手册）、Fujifilm Eterna-CP 3513DI（公开资料只有特性曲线）。
+  - **Pro Image 100**：手册没有 MTF，照 Gold 200 的先例用 `mtf_template` 借同厂负片。
+  - **顺带查到的完整手册本轮不收，需要时再加**：Velvia 100F、E100G / E100GX、Kodachrome 25 / 200、Tri-X 320。
 
 ## D-40 预览交互性能硬底线调整为 60 Hz，120 Hz 降级为高端机型加分项
 

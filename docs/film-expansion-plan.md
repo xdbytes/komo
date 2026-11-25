@@ -1,6 +1,6 @@
 # 胶片引擎扩展与胶片库扩容专项开发方案（彩色负片扩容 · 彩色正片/反转片 · 黑白暗房）
 
-> 状态：**方向与总体架构已拍板（2026-11-26，详见 [决定记录 D-39](decisions.md#d-39-引擎扩展支持彩色正片反转片黑白胶片相纸与胶片库扩容)），待阶段 0 启动**。
+> 状态：**方向与总体架构已拍板（2026-11-26，详见 [决定记录 D-39](decisions.md#d-39-引擎扩展支持彩色正片反转片黑白胶片相纸与胶片库扩容)）；阶段 0 已完成，项目所有者已拍板入库名单（2026-11-26，见 [2.4.7 节](#247-项目所有者拍板2026-11-26)），下一步阶段 1**。
 >
 > 对应[路线图](roadmap.md)「胶片模拟与画质进阶」、[产品需求](product/requirements.md) `SIM-01`–`SIM-06` / `UX-04`–`UX-08` / `OUT-01` / `QA-01`–`QA-04`，以及[决定记录](decisions.md) D-10、D-11、D-18、D-21、D-22、D-27、D-28、D-32、D-35、D-36、D-37、D-38、D-39。
 >
@@ -105,6 +105,239 @@
 - 在本文件或单独核验记录中补全「阶段 0 核验结果表」（列出每款候选的 PDF 出处、SHA-256、曲线完备度、入库/淘汰结论）。
 - 暂停并请项目所有者确认最终入库名单，再进入阶段 1。
 
+### 2.4 阶段 0 核验结果（2026-11-26）
+
+> 本节就是 2.3 要求的「阶段 0 核验结果表」。2.4.5 的事项**项目所有者已于 2026-11-26 拍板，最终名单以 2.4.7 为准**（2.4.2、2.4.4 里的“建议”“有条件”是拍板前的核验意见）。手册 PDF 只下载到仓库外的临时目录核验，不进仓库；开工数字化时按 2.4.3 的地址重新下载，`recipe.toml` 记 SHA-256，由工具核对。
+
+#### 2.4.1 核验方法
+
+- **只查厂商公开手册（底线 1、D-10）**：检索时屏蔽了 GitHub 等代码托管站；没有打开、搜索同类开源项目的任何代码或数据，也没看第三方胶片模拟项目整理过的数值。
+- **来源**：优先厂商自己的站点（kodak.com、kodakprofessional.com、business.kodakmoments.com、asset.fujifilm.com、ilfordphoto.com）。厂商已经下架的，用胶片资料站（125px.com 等，仓库已有配方同样做法）或经销商转载的手册原件，或 Internet Archive 存的 kodak.com 原址。能找到官方副本的都比了 SHA-256（2.4.3「逐字节相同」一列）。
+- **ilfordphoto.com 的手册下载链接**（`/amfile/file/download/...`）对命令行请求返回 Cloudflare 人机验证页。我没有绕过它，改用经销商镜像（同一份 HARMAN 手册）。ilfordphoto.com 的 WordPress 上传目录（Multigrade RC 那份）能直接下载。
+- **逐份核查**：
+  - 用 `spektrum-digitize dump` 逐页数路径、非横竖描边、嵌入图片和关键词，判断曲线是矢量还是位图；
+  - 用 PDFKit 把图页渲染出来逐张目视，确认必备曲线齐不齐、测定条件和刻度写法；
+  - 拿不准的局部放大到 600 dpi 看线边：矢量线锐利，扫描位图有锯齿或灰阶；位图记下像素尺寸。
+- **刻度粗查**：每张矢量图同一列、同一行的数字刻度做线性拟合，看有没有单个刻度明显偏离（Portra 160 那种印错）。线性轴没查出印错的刻度；对数轴（MTF、颗粒度）和横杠负号写法会被报“可疑”，逐个看过都是写法问题，不是印错。真正的定标核对仍在开工后 `extract` 的叠图里做。
+
+#### 2.4.2 结果总表
+
+- 图形：**矢量** = PDF 矢量路径，`spektrum-digitize` 能直接读坐标；**位图** = 嵌入图片，按 D-36 VISION 2383 的做法半手工描线，像素数是单张图的宽 × 高。
+- 工具：现在的 `spektrum-digitize` 能不能打开这份 PDF（2.4.6 第 2 条）。
+
+**A. 新增彩色负片（阶段 1）**
+
+| 候选 | 手册（出版方，编号，版本） | 必备曲线 | 附带 | 图形 / 工具 | 刻度与标注 | 结论 |
+|---|---|---|---|---|---|---|
+| Kodak VISION3 50D | Eastman Kodak，H-1-5203t，2015-07（Revised 7-15） | 特性曲线 Status M ✓；光谱感光度 ✓；染料：青品黄三条 + 中灰 + 最小密度 ✓ | MTF ✓；漫射 RMS 颗粒度曲线 ✓ | 矢量 / 能打开 | 特性曲线横轴是相机挡数（−8…+8），上方对数曝光只印 3 个数（−3.03、−0.515、2.006），和 500T 一样处理；2022-03 版（H-1-5203，位图，SHA 已记在 250D 配方里）可做 `[[compare]]` 叠图 | **建议入库** |
+| Fujicolor Pro 160C | Fuji Photo Film，AF3-175E，2005-01（EIGI-05.1） | 特性曲线 Status M ✓；光谱感光度 ✓（含第四青感层虚线）；染料：中灰 + 最小密度 ✓ | MTF ✓；RMS 3 | 矢量 / 能打开 | 和已入库的 Pro 160S（AF3-174E）同一版式：光谱感光度纵轴只有 1.0 标尺、没有数字；染料按 D-31 拆分 | **建议入库** |
+| Fujicolor Pro 800Z | Fuji Photo Film，AF3-177E，2005-01（EIGI-05.1） | 同 Pro 160C ✓ | MTF ✓；RMS 5 | 矢量 / 能打开 | 同 Pro 160C | **建议入库** |
+| Fujicolor C200 | FUJIFILM，AF3-0249E，2017-05（17.05-BX） | 特性曲线 Status M ✓；光谱感光度 ✓；染料：中灰 + 最小密度 ✓ | MTF ✓；RMS 4 | 位图（约 1700–1900 px，清晰）/ **打不开**：AES-128 加密，权限位禁止复制和提取 | 手册写明印放条件和 Superia 200 相同 | **有条件入库**（2.4.5 第 2 条） |
+| Kodak ColorPlus 200 | — | 柯达没有发布技术手册：官网、125px 和各资料站都没有；论坛转述柯达客服的答复是“没有” | — | — | — | **淘汰**（缺全部曲线，SIM-02） |
+| Kodak Pro Image 100 | Eastman Kodak，E-4L，1997-07 | 特性曲线 Status M ✓；光谱感光度（0.2 above D-min）✓；染料：中灰 + 最小密度 ✓ | **没有 MTF**；只有 PGI（印放颗粒指数表），没有 RMS | 矢量 / 能打开 | 取自 Internet Archive 存的 kodak.com 原址；MTF 可按 Gold 200 的先例用 `mtf_template` 借同厂负片，颗粒走已有的 PGI 换算 | **建议入库**（MTF 借模板，2.4.5 第 7 条） |
+
+**B. 新增彩色相纸与电影正片（阶段 1）**
+
+| 候选 | 手册（出版方，编号，版本） | 必备曲线 | 附带 | 图形 / 工具 | 刻度与标注 | 结论 |
+|---|---|---|---|---|---|---|
+| Kodak Supra Endura | Eastman Kodak，E-4021，2008-09（和已入库的 Portra Endura 是同一份 PDF，SHA 相同） | 特性曲线 Status A ✓（第 7 页单独一张）；光谱感光度、染料三条 ✓（第 8 页，两款相纸共用，已读过） | — | 矢量 / 能打开 | 横轴横杠负号；粗查中间刻度偏约 0.16 格，和 Portra Endura 那张“中间刻度画偏 0.5–1.2 点”是同一种问题，照已有配方处理 | **建议入库** |
+| Kodak Ultra Endura | Eastman Kodak，E-4020，2008-09 | 特性曲线 Status A ✓；光谱感光度 ✓；染料三条 ✓ | — | 矢量 / 能打开 | 125px 副本和 kodak.com 原址的存档逐字节相同 | **建议入库** |
+| 富士 Crystal Archive 全系（专项深挖） | 共查 14 份：Type II（AF3-190U2）、Crystal Archive Paper（AF3-198E）、DPII、Supreme、Super Type P、Type CA、Super Type CN、Type PDn、Pearl、Album、Album HD（AF3-0234U）、Professional Textured、Professional Maxima、Super Type C 宣传册 | **都没有 D–log H 特性曲线**，只有光谱感光度和染料（位图） | — | — | 和 D-36 的结论一致；现行版和能找到的旧版都一样 | **淘汰** |
+| 富士 Ever-Beauty Paper Type II（日本国内的彩色相纸） | 富士写真フイルム，013AR294A，2004-06（営技・04.6） | 特性曲线 ✓（3000 K + 色补正滤镜曝光，CP-45X，Status A 相当，横轴相对 log H，带 0.5 标尺）；光谱感光度 ✓（相对对数，1.0 标尺，判据为最小密度 + 1.0）；染料三条 ✓ | — | 矢量 / 能打开（日文字形工具读不出，刻度要像 Pro 160S 那样按网格用 `bounds` 定标） | 找到的富士相纸里，**唯一**在光学曝光条件下给齐三曲线的一份；来源是日本照相器材店 aoyagi-photo.jp 转载的富士 PIB，没找到富士官网副本 | **有条件入库**（建议作为富士相纸的代表，2.4.5 第 1 条） |
+| 富士 Pro Laser Type II（プロレーザーTYPEⅡ，Frontier GL 用） | 富士フイルム，163AR0107C，2018-08 | 三曲线 ✓；但特性曲线是**激光曝光**（CP-48S，相对 log H） | — | 矢量 / 能打开 | 数码冲印的激光曝光，和本引擎的光学印放（3200 K 黑体，D-28）不是一种曝光方式 | 有条件（2.4.5 第 1 条） |
+| Fujiflex Crystal Archive Printing Material | FUJIFILM，AF3-0172U6，2019-10（19.10-BX；文件名写的是 U4） | 三曲线 ✓；特性曲线也是**激光曝光**（RA-4RT，相对 log H） | — | 位图（约 940–965 px）/ 能打开 | 聚酯片基的高光泽展示材料 | 有条件（2.4.5 第 1 条） |
+| Fujifilm Eterna-CP 3513DI | 只找到《FUJIFILM Motion Picture Film Manual》（2007-11 印刷）里的一页 | 只有特性曲线（2854 K，Status A，绿、蓝曲线各平移 1.0 log H）；**没有光谱感光度和染料** | — | 工具打不开（RC4 加密，权限禁止提取） | 富士官网的产品页没有手册下载 | **淘汰**（缺两组必备曲线） |
+
+**C. 彩色正片 / 反转片（阶段 2）**
+
+| 候选 | 手册（出版方，编号，版本） | 必备曲线 | 附带 | 图形 / 工具 | 刻度与标注 | 结论 |
+|---|---|---|---|---|---|---|
+| Fujichrome Velvia 50 | FUJIFILM，AF3-0221E2，2007-03（KAMIQ-07.3） | 特性曲线 Status A ✓；光谱感光度（1.0 above D-min）✓；染料三条（分色、峰值归一）✓ | MTF ✓；RMS 9 | **位图**（扫描图，约 1760–1900 px）。官网副本 RC4-128 加密、禁止提取，打不开；125px 的另一份 `AF3-0221E2Velvia50PIB.pdf` 未加密、图相同，能打开 | 官网 EMEA 副本和 125px 的 `velvia_50_datasheet.pdf` 逐字节相同；找到的各版都是这批扫描图，没有矢量版 | **建议入库**（位图半手工描线，用未加密的那份） |
+| Fujichrome Provia 100F | Fuji Photo Film，AF3-036E，2000-10（EIGI-00.10） | 特性曲线（Fuji FAD-30S，Status A）✓；光谱感光度 ✓；染料三条 ✓ | MTF ✓；RMS 8 | 矢量（600 dpi 放大确认）/ **打不开**：RC4-40 加密（权限允许提取） | 官网 EMEA（2020）、CA（2025）副本和 125px 逐字节相同 | **建议入库**（工具要支持解密） |
+| Kodak Ektachrome E100 | Kodak Alaris，E-4000，2018-08 | 特性曲线 Status A ✓；光谱感光度（E.N.D. = 1.0）✓；染料三条（归一到 5000 K 下视觉中灰 1.0）✓ | MTF ✓；RMS 8 | 矢量 / 能打开 | 手册齐全，不用再查 E100G | **建议入库** |
+| Fujichrome Astia 100F | Fuji Photo Film，AF3-149E，2003-11（EIGI-03.11） | 同 Provia 100F ✓ | MTF ✓；RMS 7 | 矢量 / **打不开**：RC4-40 加密 + LZW 压缩（权限允许提取） | — | **建议入库**（工具要支持解密和 LZW） |
+| Kodachrome 64 | Eastman Kodak，E-55（专业版 PKR，与 25、200 合册）和 E-88（民用版 KR，与 200 合册），都是 2009-06；E-88 另有 2002-03 版 | 特性曲线 Status A ✓；光谱感光度（E.N.D. 1.00）✓；染料三条 + 视觉中灰 ✓ | MTF ✓；RMS 10 | 矢量 / 能打开 | 染料归一用的是 **3200 K** 观看光源下的视觉中灰 1.0（E100 用 5000 K），打包时要按手册写的光源；横轴横杠负号；二层自洽校验要等阶段 2 读数后跑 | **建议入库** |
+| Fujichrome Velvia 100 | Fuji Photo Film，AF3-202E，2005-02（EIGI-05.2） | 同 Velvia 50 ✓ | MTF ✓；RMS 8 | 矢量 / 能打开 | 官网 EMEA 副本和 125px 逐字节相同；2.2 节写的 `AF3-0148E` 其实是 Velvia **100F**（AF3-148E） | **建议入库** |
+| Kodak Ektachrome E100VS | Eastman Kodak，E-163，2005-09 | 特性曲线 Status A ✓；光谱感光度 ✓；染料三条 + 视觉中灰 ✓ | MTF ✓；RMS 11 | 矢量 / 能打开 | 125px 副本和 kodak.com 原址的存档逐字节相同；纵、横轴都有横杠负号 | **建议入库** |
+
+**D. 黑白负片与黑白相纸（阶段 3）**
+
+| 候选 | 手册（出版方，编号，版本） | 必备曲线 | 附带 | 图形 / 工具 | 刻度与标注 | 结论 |
+|---|---|---|---|---|---|---|
+| Kodak Tri-X 400 | Kodak Alaris，F-4017，2021-10（曲线和 2016-12 版相同） | 特性曲线（D-76 大罐 6/8/10/12 min，另有 T-MAX、HC-110；漫射视觉密度）✓；光谱感光度（gross fog 以上 0.3、1.0 两条）✓ | MTF ✓；RMS 17（2016 版） | 矢量 / 能打开 | 横轴横杠负号 | **建议入库** |
+| Ilford HP5 Plus | HARMAN technology，2010-04（现行 2018-11 版在 ilfordphoto.com，被人机验证挡住） | 特性曲线（ILFOTEC HC 1+31，6½ min，**相对** log 曝光）✓；光谱感光度：对 2850 K 钨丝灯的楔形光谱图 ✓ | **没有 MTF，没有 RMS** | 矢量 / 能打开 | 只有一种显影液、一个时间（不是 2.2 节设想的 ID-11）；楔形光谱图要除以光源光谱（2.4.6 第 3 条）；横轴是相对曝光，绝对位置要按 ISO 感光度定 | **建议入库**（MTF 和颗粒的补法待定，2.4.5 第 3 条） |
+| Kodak T-Max 100 | Kodak Alaris，F-4016，2018-06 | 特性曲线（D-76 6/7.5/10 min 等）✓；光谱感光度 ✓ | MTF ✓；RMS 8 | 矢量 / 能打开 | 两处官方副本和 125px 逐字节相同；横杠负号 | **建议入库** |
+| Fujifilm Neopan 100 Acros / Acros II | Acros：Fuji Photo Film，AF3-095E，2001-06；Acros II：FUJIFILM，AF3-0258E，2020-02 | 特性曲线（Microfine、D-76，Acros 另有 Fujidol E；绝对 log H）✓；光谱感光度：对 5400 K 日光的光谱图（相对对数，1.0 标尺）✓ | **没有 MTF**；RMS 7 | 位图：Acros 是 1 位扫描（约 880 px），Acros II 是 8 位（约 810–910 px）/ 都能打开（120 版 AF3-083E 加密 + LZW，打不开，不用） | 两版是不同的乳剂（Acros II 红光感光度更高）；光谱图同样要除以光源光谱 | **建议入库**（MTF 补法同 HP5；选哪一版待定，2.4.5 第 4 条） |
+| Kodak T-Max 400 | Kodak Alaris，F-4043，2016-02 | 特性曲线（D-76 6/8/11 min 等）✓；光谱感光度 ✓ | MTF ✓；RMS 10 | 矢量 / 能打开 | 官方副本和 125px 逐字节相同 | **建议入库** |
+| Ilford FP4 Plus | ILFORD Imaging UK，2004-04 | 同 HP5 Plus（ILFOTEC HC 1+31，8 min）✓ | **没有 MTF，没有 RMS** | 矢量 / 能打开 | 同 HP5 Plus | **建议入库**（补法同 HP5） |
+| Ilford Delta 100 | ILFORD Imaging UK，2002-09；HARMAN，2018-11 | 特性曲线（ID-11 原液 8½ min，相对 log 曝光）✓；楔形光谱图 ✓ | **没有 MTF，没有 RMS** | 位图（2002 版约 1190 px，2018 版约 500 px）/ 能打开 | 完备度和 FP4 Plus 一样，但只有位图 | 备选（建议先收 FP4 Plus，2.4.5 第 5 条） |
+| Ilford Multigrade V RC Deluxe（手册里叫 “NEW MULTIGRADE RC DELUXE”） | HARMAN technology，MULTIGRADE RC PAPERS 技术资料，2020-10 | 滤镜 00、0、1、2、3、4、5 共 7 条特性曲线 ✓（MULTIGRADE 显影液 1+9，1 min，相对 log 曝光；00–3、4–5 分两张图） | 光谱感光度小图；没有纸基反射光谱 | **位图，分辨率偏低**（646×417 和 443×287 px，约 140–200 dpi）/ 能打开 | 只有整号曲线，半号由插值得到，正合 5.1 节的方案 | **建议入库**（位图半手工） |
+| Ilford Multigrade FB Warmtone | HARMAN technology，2013-11（现行 2018-07 版被人机验证挡住；另有 2010-06 版） | 滤镜 00–5 共 7 条特性曲线 ✓（MULTIGRADE 1+9，2 min，相对 log 曝光） | 每档滤镜的 ISO P 感光度表；没有纸基和银调的光谱（只有文字描述） | 矢量 / 能打开 | 手册没给暖调的光谱依据，5.1 节说的“微暖调系数”要另找出处 | **建议入库** |
+
+**顺带查到、不在 2.2 节候选表里但手册完整的**：Fujichrome Velvia 100F（AF3-148E，2003-05，矢量，RC4-40 加密）、Kodak Ektachrome E100G / E100GX（E-4024，2009-09，矢量）、Kodachrome 25 / 200（和 64 同在 E-55）、Kodak Tri-X 320（和 400 同在 F-4017）。收不收由项目所有者定（2.4.5 第 6 条）。
+
+#### 2.4.3 出处与 SHA-256
+
+建议入库和有条件入库的：
+
+| 手册 | 建议用的地址 | SHA-256 | 字节 | 逐字节相同的其他地址 |
+|---|---|---|---|---|
+| VISION3 50D H-1-5203t 2015-07 | `https://www.kodak.com/content/products-brochures/Film/VISION3-50D-Color-Negative-Film-7203-TECHNICAL-DATA.pdf` | `adf0dedd974323b4e5d53a54023cd72bc85f447f5f814eb7882774c145d10eeb` | 285171 | — |
+| VISION3 50D H-1-5203 2022-03（位图，对照用） | `https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf` | `17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73` | 681486 | 和 250D 配方 `[[compare]]` 记的一致 |
+| Pro 160C AF3-175E | `https://125px.com/docs/film/fuji/pro_160c_datasheet.pdf` | `885baa2dece1ffde96f19b1b275288d828eaa0f762130878632e207d4afba393` | 465254 | 富士官网已下架 |
+| Pro 800Z AF3-177E | `https://125px.com/docs/film/fuji/pro_800z_datasheet.pdf` | `e69f128f613211cbb4e7069976457eb838218898f13fedaf50a1702854e0802b` | 459986 | 富士官网已下架 |
+| C200 AF3-0249E | `https://asset.fujifilm.com/master/emea/files/2020-10/98c3d5087c253f51c132a5d46059f131/films_c200_datasheet_01.pdf` | `fe9a94fb0adc8817e77156517ab8cfe60fe7ce1f6275cc223686db664d6f2629` | 687244 | — |
+| Pro Image 100 E-4L | `https://web.archive.org/web/20160508203549id_/http://www.kodak.com:80/global/en/professional/support/techPubs/e4L/e4L.pdf` | `f2d1a1faa32bbbc96ab4f69ffa5ee7d99f8bc554392dcec42f715fb934d92700` | 50830 | kodak.com 原址 2016-05-08 的存档 |
+| E-4021 2008-09（Supra Endura） | `https://125px.com/docs/paper/kodak/e4021.pdf` | `04691bc324f050cd27933e255aca072c37249cfd733b3c57be5fd156675c2610` | 171348 | 和 Portra Endura 配方一致 |
+| Ultra Endura E-4020 2008-09 | `https://125px.com/docs/paper/kodak/e4020-2.pdf` | `413a7b3ab59bc58b9ec77c4838f8fcb897c4f3e0e666d532338bec1f70c4ff25` | 171638 | kodak.com 原址 2016-06-15 的存档 |
+| Ever-Beauty Paper Type II 013AR294A | `https://www.aoyagi-photo.jp/pdf/fujicolor_ever-beauty_paper.pdf` | `5cdd47672e518dcd72bf8ab1bb8d133d2bc1e1eaddb11e4e674bd1bf3d2a63c8` | 335976 | — |
+| Pro Laser Type II 163AR0107C | `https://www.aoyagi-photo.jp/pdf/fujicolor_professional_paper.pdf` | `c616c346340308fd1dca287872debd740badbcae7ae8947022ab846d1b590d59` | 482410 | — |
+| Fujiflex AF3-0172U6 | `https://asset.fujifilm.com/www/us/files/2020-02/bb9863e9f2584c3d59a8ab302e7e5d11/FUJIFLEX_AF3-0172U4.pdf` | `f896cef8390b3019194c437f0c592b0ce18ab983eb39e3b33952dea8fa836eb2` | 807371 | — |
+| Velvia 50 AF3-0221E2（未加密） | `https://125px.com/docs/film/fuji/AF3-0221E2Velvia50PIB.pdf` | `bebfb4305fd3edc5e3505a9a0f4a0a1078da1db7672aacb4aa1bac1de3d64cfd` | 524708 | — |
+| Velvia 50 AF3-0221E2（官网，加密） | `https://asset.fujifilm.com/master/emea/files/2020-10/a71dda63e2662f012b3b74110794918a/films_velvia-50_datasheet_01.pdf` | `668844e4cf81d5d234645c90d0b3217ed81c3be925a063b4752f7a71c3954d4c` | 538337 | 125px `velvia_50_datasheet.pdf` |
+| Provia 100F AF3-036E | `https://asset.fujifilm.com/master/emea/files/2020-10/2c27854d5609945fbe7e48afc61f815d/films_provia-100f_datasheet_01.pdf` | `e28d54e76e8fcdf44c8ffacc930b5b8f2ea54a7cdaeedfcc91790e68eb599de8` | 215262 | 官网 CA 2025 版、125px |
+| Ektachrome E100 E-4000 | `https://business.kodakmoments.com/sites/default/files/files/products/e4000_ektachrome_100.pdf` | `d6e6fa1497c4fc16010997b1a8510d9df3b4692e34c48599c8a4338d5768fab6` | 188792 | — |
+| Astia 100F AF3-149E | `https://125px.com/docs/film/fuji/astia_100f_datasheet.pdf` | `a3ed5826d934743b91d750a7ce6c79041c8b3ba0b1afc05ff3cf0b8d175e0809` | 614771 | — |
+| Kodachrome E-55 2009-06 | `https://125px.com/docs/film/kodak/e55-2009_06.pdf` | `89ef8788a2a830e84e342d9f6f200336f31b0327adbc4ae5396517b3cfc0d2aa` | 83486 | — |
+| Kodachrome E-88 2009-06 | `https://125px.com/docs/film/kodak/e88-2009_06.pdf` | `484aa096910b000231c40ee57e75a0a20d7b525be6903aa3a4523ddcdca53ef0` | 74336 | — |
+| Velvia 100 AF3-202E | `https://asset.fujifilm.com/master/emea/files/2020-10/2f3c7f90a0b0c6e605e84f98b7d489c2/films_velvia-100_datasheet_01.pdf` | `4c57a27b978311ca2ef819f2bf2d74c757639d27f9f0bd94e5f49c4b1c3d5902` | 442939 | 125px |
+| E100VS E-163 | `https://125px.com/docs/film/kodak/e163-Ektachrome_E100VS.pdf` | `b9d88213a8bba696cf0b478e9e47145afb7db806319a5dab44a40639d4bc9fcd` | 216724 | kodak.com 原址 2016-06-15 的存档 |
+| Tri-X F-4017 2021-10 | `https://kodakprofessional.com/sites/default/files/wysiwyg/film/f4017_trix_320400.pdf` | `1d86b030cf7a8502e6f1414c630fa2cda30b68df53f49bccccce73c9c6562078` | 788169 | — |
+| Tri-X F-4017 2016-12（RMS 17 出自此版） | `https://125px.com/docs/film/kodak/f4017-2016.pdf` | `9c71b8b077f59bbbc6d941afd26b4b988bd0a28c603a2315e92170091c397c73` | 594960 | — |
+| HP5 Plus 2010-04 | `https://www.freestylephoto.com/pdf/product_pdfs/ilford/Ilford_HP5.pdf` | `f163f78517ddbc21b9572b1c57e8530c37603dcaddb10b6f854e8eb748a39200` | 376347 | — |
+| T-Max 100 F-4016 2018-06 | `https://www.kodakprofessional.com/sites/default/files/wysiwyg/pro/resources/f4016_TMax_100.pdf` | `00518d7d1e296d6065f6e41ea3db999e5d8714679fb3d2b76d9a49eb207113be` | 547354 | business.kodakmoments.com、125px |
+| Acros AF3-095E | `https://125px.com/docs/film/fuji/NeopanAcros100.pdf` | `269666098ae995180b3640a00b6900ef046238c1baab376e14099d2f65dbf336` | 112637 | — |
+| Acros II AF3-0258E | `https://asset.fujifilm.com/www/ca/files/2020-07/fb477bd9803b3c27ab592edcf9f3567c/AF3-0258E_PIB-NEOPAN-100-ACROSII-135-3_data-sheet.pdf` | `afb5e24db0d9b7a219b6682b640237a525b7927e8cf1b95ba2299c0be6385cdd` | 1028398 | — |
+| T-Max 400 F-4043 2016-02 | `https://business.kodakmoments.com/sites/default/files/files/resources/f4043_TMax_400.pdf` | `9bd252fdcf37019dc4fb73f40f4d316b28b814190a333b28e7d6c339689c9171` | 510102 | 125px |
+| FP4 Plus 2004-04 | `https://125px.com/docs/film/ilford/FP4+-200404.pdf` | `8f26fc5d888c5300bcb0d92d2c9d2c193bf240dfbb780def300aef735f433443` | 60427 | — |
+| Delta 100 2002-09 | `https://125px.com/docs/film/ilford/Delta_100-200209.pdf` | `e0e334872d33336ad8624fccb14fb270e26596f6c64bccd6cd3ec1cc9f5a9d27` | 183960 | — |
+| Delta 100 2018-11 | `https://analogfilm.space/assets/ilford-delta-100.C--c-HTa.pdf` | `1a9bf263f937d03432d4bb897d9c7158362b6944fe6064e7c17e007954328066` | 450126 | — |
+| MULTIGRADE RC PAPERS 2020-10 | `https://www.ilfordphoto.com/wp/wp-content/uploads/2021/01/MULTIGRADE-RC-Papers-J20.pdf` | `62c93069b0ae5dc340444651dbbe8e1b17102f7e25f12449297504a8e1d391e1` | 263179 | — |
+| MULTIGRADE FB WARMTONE 2013-11 | `https://www.darkroomdave.com/wp-content/uploads/2018/06/Multigrade_FB_Warmtone_tech_sheet.pdf` | `60b6e2e67b83a22c14d35ccc12c6ac95e8da2e28b364f34c1c5d456808471e23` | 62065 | — |
+| Velvia 100F AF3-148E（顺带） | `https://125px.com/docs/film/fuji/velvia_100f_datasheet.pdf` | `8d56da780e7be0540cde78da7fc722233822b880a08fae5d176d6cda586dbc53` | 459857 | — |
+| E100G / E100GX E-4024 2009-09（顺带） | `https://125px.com/docs/film/kodak/e4024-2009.pdf` | `ddf07f4642216f6fe6ec3e2bac2378f3efe5e7bd7e1d290ce156b4f281e32571` | 108492 | — |
+
+淘汰项核查过的文件（都没有必备曲线，只记出处备查）：
+
+| 手册 | 地址 | SHA-256 |
+|---|---|---|
+| Crystal Archive Paper Type II，AF3-190U2 | `https://www.freestylephoto.com/static/pdf/product_pdf/fujifilm/Fujicolor_Crystal_Archive_RA-_Color_Print_Paper_Type_II-Technical-Specs.pdf` | `4faa6af283046c49105e67702faebd57ff81b254de998621ed6b65d3bf6e6aed` |
+| Crystal Archive Paper，AF3-198E | `https://www.macodirect.de/media/pdf/a7/bd/17/FCA08F_datenblatt_de.pdf` | `2574dbf720014a069396db3bcb9703c90437764fd11c357052431498c837e287` |
+| Crystal Archive Digital Paper Type DPII | `https://asset.fujifilm.com/www/us/files/2020-02/58a3cafc83258dfc2560379e38fab76b/Fujicolor_Crystal_Archive_Paper_Type_DPII.pdf` | `21654c20d7a597a8501e4afa4ebf0b81b0943fe29a96a9e17fe0912719315eeb` |
+| Crystal Archive Paper Supreme | `https://asset.fujifilm.com/www/us/files/2020-02/0f6dce2af5d305cf5fa6cbe6b0ca6e44/Fujicolor_Crystal_Archive_Supreme.pdf` | `480545590ef27076f06a5939772202e43b669a27944c165a2a0a6650b444a47f` |
+| Crystal Archive Paper Super Type P | `https://asset.fujifilm.com/www/us/files/2020-02/06634e0346beeb9e340d85682df92b39/Fujicolor_Crystal_Archive_Paper_Super_Type-P-data-specs.pdf` | `4b2042aeafed08888c3cddaa86667128f3598152f8b709508fba673ac0b94f37` |
+| Crystal Archive Paper Type CA | `https://asset.fujifilm.com/www/ca/files/2020-02/9251484a0eda6ebb4b47cc6fec73173a/Fujicolor_Crystal_Archive_Type-CA-Data-Specs.pdf` | `e53c0940b9d9237a31684b14f1bb525eda4cf6350d572206c38f588e5958a0ba` |
+| Crystal Archive Digital Paper Super Type CN | `https://asset.fujifilm.com/www/ca/files/2020-02/9aecc540a016db59f1e59d44fc749eef/Fujicolor_Crystal_Archive_Paper_Type_Cn.pdf` | `65883ce734f72c345ea0f3f9f5e7542135bcb7c46e56f539b9440b1a756f314f` |
+| Crystal Archive Digital Paper Type PDn | `https://asset.fujifilm.com/www/us/files/2020-02/1dd2d0471e1e22dab01920a463588916/Fujicolor_Crystal_Archive_Paper_Type_PDn.pdf` | `4062c93b179ab1847254490e64aceccc98f2d99911bc09aae5620f22fd4b830f` |
+| Crystal Archive Digital Pearl Paper | `https://asset.fujifilm.com/www/us/files/2020-02/04d1bef46c15a1881cb15f3e3a9f46d1/Fujicolor_Crystal_Archive_Paper_Pearl.pdf` | `3e261b458ec8c100a03f9fbd31786d43950fa1b102309480f85e06915f53b167` |
+| Crystal Archive Album Paper | `https://asset.fujifilm.com/www/ca/files/2020-07/51af1dd2d930a8cf1d812fd1989a8e50/Fujicolor_Crystal_Archive_Album.pdf` | `f20347b2a875d7daf9e61ae884aaf9f4bf701a3737b0e2b3ad5dff326ee0858e` |
+| Crystal Archive Album HD，AF3-0234U | `https://asset.fujifilm.com/www/us/files/2020-02/163713cdabb935105a4cffb1cbfac572/AF3-0234U_Fujicolor-Crystal-Archive-Album-HD.pdf` | `f191302f1b3e3275540853e04b2011015bd7721ccd2220402a4520f24c9ef299` |
+| Crystal Archive Professional Textured Paper | `https://asset.fujifilm.com/www/us/files/2020-02/745abbae341f3e60e7cdd31c06429e00/Fujicolor_Crystal_Archive_Professional_Textured_Paper.pdf` | `c12b713609ef43545e1e2a0bdbe8b2aa91c89ef6b8d4ade9ce0a55ab92fe016a` |
+| Crystal Archive Professional Paper Maxima | `https://asset.fujifilm.com/www/co/files/2020-02/3c52ca90ea2aa254be14e75e06544dfd/Fujicolor_Crystal_Archive_Professional_Paper_Maxima_0419.pdf` | `c5009a710e95baf9a5460a731c9875d1e748f366d41da365d7d61b30b657dc44` |
+| Crystal Archive Super Type C 宣传册 | `https://asset.fujifilm.com/www/us/files/2020-02/acf01a559eaf7124dff4b0734605b8ad/4225.03-TypeC.pdf` | `46cbcc8aad91974871f0c8cbb56a5dba85a6d5cffe2c683de4ca96e1d39d9346` |
+| FUJIFILM Motion Picture Film Manual（Eterna-CP） | `https://www.theodoropoulos.info/attachments/076_fujifilm_motion_picture_film_manual.pdf` | `76c44cb30ce447eff57bc88743f10bcfdd62cfa55825323b82d1926c6fe3f44a` |
+
+#### 2.4.4 建议的入库名单
+
+- **阶段 1，彩色负片**：Kodak VISION3 50D、Fujicolor Pro 160C、Fujicolor Pro 800Z、Kodak Pro Image 100（MTF 借模板）；有条件：Fujicolor C200（加密，2.4.5 第 2 条）。
+- **阶段 1，彩色印放介质**：Kodak Supra Endura、Kodak Ultra Endura；有条件：富士相纸一款（建议 Ever-Beauty Paper Type II，2.4.5 第 1 条）。
+- **阶段 2，反转片**：Velvia 50、Provia 100F、Ektachrome E100、Astia 100F、Kodachrome 64、Velvia 100、Ektachrome E100VS。Provia 100F 和 Astia 100F 要先让工具支持加密 PDF。
+- **阶段 3，黑白负片**：Kodak Tri-X 400、T-Max 100、T-Max 400，Ilford HP5 Plus、FP4 Plus，Fujifilm Acros 或 Acros II。Ilford 三款和 Acros 缺 MTF，Ilford 还缺颗粒度（2.4.5 第 3 条）。备选：Ilford Delta 100。
+- **阶段 3，黑白相纸**：Ilford Multigrade V RC Deluxe、Ilford Multigrade FB Warmtone。
+- **淘汰**：
+  - Kodak ColorPlus 200：柯达没有发布技术手册；
+  - Fujifilm Eterna-CP 3513DI：公开资料只有特性曲线，没有光谱感光度和染料；
+  - 富士 Crystal Archive 全系：14 份手册都没有 D–log H 特性曲线。
+
+都依 SIM-02、D-10，不自造曲线，不借外部项目数据。
+
+#### 2.4.5 需要项目所有者拍板的事项
+
+1. **富士相纸收哪一款，还是都不收**：
+   - Ever-Beauty Paper Type II（2004，日本国内型号，光学 3000 K 曝光，矢量）是唯一和本引擎光学印放方式一致的富士相纸，**建议收它**。它的出处是日本照相器材店转载的富士 PIB，界面名按 D-11 用商品名。
+   - Pro Laser Type II（2018，矢量）和 Fujiflex（2019，位图）的特性曲线都是激光曝光测的，和光学印放不是一回事，建议不收。
+2. **加密的 PDF 怎么处理**：
+   - 富士这几份都用了标准安全处理器加密，用户密码为空，普通阅读器直接能开。Provia 100F、Astia 100F、Velvia 100F 的权限位**允许复制和提取**；C200（AES-128）和 Velvia 50 官网版**禁止复制和提取**。
+   - 可选做法：
+     - (a) 给 `spektrum-digitize` 加空用户密码的解密（RC4、AES）和 LZWDecode，Provia 100F、Astia 100F 可以直接按矢量读数；
+     - (b) C200 是否也用解密后的嵌入图片描线，还是不收，请定；
+     - Velvia 50 用未加密的那份 PIB 即可，不受影响。
+3. **黑白负片缺 MTF 和颗粒度时怎么补**（D-10 不自造；5.1 节需要邻接效应和颗粒标定）：
+   - Ilford 三款都没有 MTF 和 RMS，也没有 PGI；Acros 有 RMS 7 但没有 MTF。
+   - 可选做法：
+     - (a) 跨厂借同感光度柯达片的 MTF 和 RMS 形状（Ilford 没有任何一款给 MTF，同厂借不了）；
+     - (b) 这几款关掉邻接效应拟合，颗粒只用模板形状、强度另定；
+     - (c) 暂不收 Ilford 胶片。
+   - 选定后写进阶段 3 规格和 D-39。
+4. **Acros 收哪一版**：Acros（AF3-095E，已停产，1 位扫描图）还是现行的 Acros II（AF3-0258E，8 位图），或者两款都收。
+5. **Ilford Delta 100**：完备度和 FP4 Plus 一样，但只有位图，是否也收。
+6. **顺带查到的完整手册**：Velvia 100F、E100G / E100GX、Kodachrome 25 / 200、Tri-X 320，是否一并收。
+7. **Pro Image 100 的 MTF 借模板**：照 Gold 200、UltraMax 400 的 `mtf_template` 先例，借同厂负片（例如 Ektar 100 或 Portra 160）的 MTF，是否同意。
+8. **Ilford 现行版手册**：HP5 Plus 2018-11、MG FB Warmtone 2018-07 在 ilfordphoto.com 下载要过人机验证，我没有绕过。要用现行版的话，请项目所有者用浏览器下载后给我路径，我核对 SHA 再用；否则用 2.4.3 里的旧版。
+
+#### 2.4.6 对 2.2 节线索的更正与后续阶段的提醒
+
+1. **手册编号更正**（2.2 节表格保持原样，以本节为准）：
+   - C200 是 AF3-0249E（不是 AF3-0226E）；
+   - Supra Endura 在 E-4021，和 Portra Endura 同册（不是 E-4020）；Ultra Endura 是 E-4020（不是 E-4022）；
+   - Velvia 50 是 AF3-0221E2；Astia 100F 是 AF3-149E（不是 AF3-037E）；
+   - Velvia 100 是 AF3-202E，AF3-148E 是 Velvia 100F；
+   - Acros 是 AF3-095E（120 版 AF3-083E），Acros II 是 AF3-0258E（120 版 AF3-0259E），不是 AF3-105E 或 AF3-0244E；
+   - Pro Image 100 是 E-4L（不是 E-4003）。
+2. **工具缺口**：`spektrum-digitize` 现在打不开 C200、Provia 100F、Astia 100F、Velvia 100F、Velvia 50 官网版、Acros 120、富士电影胶片手册，报 `FlateDecode 失败` 或 `不支持的过滤器 LZWDecode`，原因是加密或 LZW 压缩。另外，日文手册的字形工具读不出（刻度要用 `bounds` 定标）。
+3. **光谱感光度的测法**：
+   - 柯达给的是“达到指定密度所需曝光的倒数”，可以直接用。
+   - Ilford 给的是对 2850 K 钨丝灯的楔形光谱图，富士 Acros 给的是对 5400 K 日光的光谱图，都要除以对应光源的光谱，才是单位能量的感光度。这是手册测法决定的换算，不是自造，阶段 3 规格里要写明。
+4. **染料归一的光源**：Kodachrome 归一到 3200 K 下的视觉中灰，E100 归一到 5000 K，富士反转片是峰值归一，打包时各按手册。
+5. **反转片的光谱感光度判据**：富士都是 1.0 above D-min，E100、Kodachrome 是 E.N.D. 1.0，正合 4.4 节的 `sensitivity_criterion`。
+6. **50D 的 README**：`data/datasheets/README.md` 说 VISION3 50D 只有 2022 年的位图版；kodak.com 上其实还有 2015-07 的矢量版（H-1-5203t）。阶段 1 收 50D 时同步改这句话。
+7. **核验用的 PDF**：放在本会话临时目录，没有进仓库，会话结束后可能被清掉；开工时按 2.4.3 的地址重新下载即可。
+
+#### 2.4.7 项目所有者拍板（2026-11-26）
+
+对 2.4.5 各条的决定：
+
+1. **富士相纸**：收 Fujicolor Ever-Beauty Paper Type II（013AR294A，2004-06），不收激光曝光的 Pro Laser Type II 和 Fujiflex。
+2. **加密 PDF**：同意给 `spektrum-digitize` 加空用户密码的标准安全处理器解密（RC4、AES）和 LZWDecode。C200 照收：它的权限位禁止复制和提取，由项目所有者决定照样读数。Velvia 50 仍用未加密的那份 PIB。
+3. **缺 MTF 或颗粒数据的黑白胶片暂不收**：Ilford HP5 Plus、FP4 Plus、Delta 100（都没有 MTF 和 RMS），Fujifilm Acros 和 Acros II（没有 MTF），以后有了资料再议。第 4、5 条随之不用定。
+4. **其余各条照核验意见**：
+   - Pro Image 100 的 MTF 照 Gold 200 的先例，用 `mtf_template` 借同厂负片；
+   - MG FB Warmtone 用 2013-11 版（2.4.3）；
+   - 顺带查到的 Velvia 100F、E100G / E100GX、Kodachrome 25 / 200、Tri-X 320 核验时没给推荐，本轮不收，需要时按需加。
+
+**最终入库名单（20 款）**：
+
+| 阶段 | 类别 | 型号 | 手册 |
+|---|---|---|---|
+| 1 | 彩色负片（5） | Kodak VISION3 50D | H-1-5203t（2015-07） |
+| 1 | | Fujicolor Pro 160C | AF3-175E（2005-01） |
+| 1 | | Fujicolor Pro 800Z | AF3-177E（2005-01） |
+| 1 | | Kodak Pro Image 100 | E-4L（1997-07），MTF 借模板 |
+| 1 | | Fujicolor C200 | AF3-0249E（2017-05），工具先加解密 |
+| 1 | 彩色相纸（3） | Kodak Supra Endura | E-4021（2008-09） |
+| 1 | | Kodak Ultra Endura | E-4020（2008-09） |
+| 1 | | Fujicolor Ever-Beauty Paper Type II | 013AR294A（2004-06） |
+| 2 | 彩色正片（7） | Fujichrome Velvia 50 | AF3-0221E2（2007-03） |
+| 2 | | Fujichrome Provia 100F | AF3-036E（2000-10） |
+| 2 | | Kodak Ektachrome E100 | E-4000（2018-08） |
+| 2 | | Fujichrome Astia 100F | AF3-149E（2003-11） |
+| 2 | | Kodachrome 64 | E-55 / E-88（2009-06） |
+| 2 | | Fujichrome Velvia 100 | AF3-202E（2005-02） |
+| 2 | | Kodak Ektachrome E100VS | E-163（2005-09） |
+| 3 | 黑白负片（3） | Kodak Tri-X 400 | F-4017（2021-10） |
+| 3 | | Kodak T-Max 100 | F-4016（2018-06） |
+| 3 | | Kodak T-Max 400 | F-4043（2016-02） |
+| 3 | 黑白相纸（2） | Ilford Multigrade V RC Deluxe | MULTIGRADE RC PAPERS（2020-10） |
+| 3 | | Ilford Multigrade FB Warmtone | 2013-11 |
+
+**不收**：
+
+- 缺必备曲线：Kodak ColorPlus 200、Fujifilm Eterna-CP 3513DI、富士 Crystal Archive 全系；
+- 激光曝光：富士 Pro Laser Type II、Fujiflex；
+- 缺 MTF 或颗粒数据（暂不收）：Ilford HP5 Plus、FP4 Plus、Delta 100，Fujifilm Acros、Acros II。
+
+2.2 节候选表保持原样，以这张表为准。
+
 ---
 
 ## 3. 阶段 1：彩色负片与彩色印放介质扩容（不动引擎，快速交付）
@@ -114,6 +347,12 @@
 ### 3.1 开发任务清单
 
 1. **手册数字化（`data/datasheets/`）**：
+   - **先补工具**（2.4.7 第 2 条）：`spektrum-digitize` 读 PDF 时支持空用户密码的标准安全处理器解密（RC4 40/128 位、AES-128）和 LZWDecode，带测试。C200 要靠它才能打开，阶段 2 的 Provia 100F、Astia 100F 也用得上。
+   - 本阶段名单见 2.4.7（5 款负片、3 款相纸），各款要点：
+     - Supra Endura 用已入库的 E-4021：第 7 页下方的特性曲线，光谱感光度和染料共用 Portra Endura 已读的第 8 页；
+     - Ever-Beauty Paper Type II 的日文刻度工具读不出，按网格用 `bounds` 定标；
+     - Pro Image 100 在 `stocks.toml` 用 `mtf_template`，颗粒走 PGI；
+     - VISION3 50D 读 2015 矢量版，叠到 2022 位图上 `[[compare]]`，同时改掉 `data/datasheets/README.md` 里“50D 只有位图”那句。
    - 为阶段 0 确认入库的新彩色负片与新彩色相纸/电影正片编写 `recipe.toml`，运行 `spektrum-digitize` 提取 CSV 与 `digitized.toml`，逐张生成第一层叠图 SVG 并人工/视觉核对曲线归属无误。
    - 特别核对：富士系负片（Pro 160C / Pro 800Z / C200）若为相对曝光横轴或四感色层，按 `Pro 400H` / `Pro 160S` 同等规矩记录出处与 `[check]` 参数。
 2. **第二层校验（`spektrum-digitize check`）**：
@@ -124,7 +363,7 @@
 4. **第三层整链校验（`spektrum-digitize chain-check`）**：
    - 在 `crates/spektrum-digitize/src/chain/` 中把新增负片（配默认相纸或对应电影正片）及新增印放介质（配代表负片）加入组合表，刷新 `data/validation/chain.toml`，核验灰阶、CIE 色样、多尺度 `negative_mtf`（8192/6000/2560 px）与 `negative_granularity` 全绿。
 5. **桌面端适配核查（`crates/spektrum-desktop`）**：
-   - 检查 `crates/spektrum-desktop/src/editor/stock.rs` 中 `split_brand_and_short`、`tile_label`、`is_cinema`（如识别富士 `eterna-cp` 标为电影正片）及缩略图单元测试里的固定数量断言（`gallery.total_tiles` 等），同步更新测试。
+   - 检查 `crates/spektrum-desktop/src/editor/stock.rs` 中 `split_brand_and_short`、`tile_label`、`is_cinema`（本轮没有新增电影正片，Eterna-CP 未收，见 2.4.7）及缩略图单元测试里的固定数量断言（`gallery.total_tiles` 等），同步更新测试。
    - 检查「关于」页动态列出全部新胶片/相纸出处无截断。
 
 ### 3.2 阶段 1 验收标准
@@ -402,7 +641,7 @@ cargo run --release -p spektrum-desktop --features bench -- --bench
 虽然移动端代码不进本仓库，但 `spektrum-core` 是三端共用核心，阶段 2 与阶段 3 完成后需确保：
 1. `StockKind`、`EditState`、`BwFilter`、`FilmLibrary::trim_caches`、`ModelError::code()` 等公开 API 清晰稳定、无桌面特有类型泄漏；
 2. 新胶片/正片/黑白胶片包同样完全由外部传入 TOML 文本给 `FilmStock::from_toml`，不内嵌进引擎，保障移动端加密打包机制（D-27 / D-38）；
-3. 阶段 2 / 3 完成后，在 `spektrum-mobile` 侧跟进扩展 C ABI 枚举与 App Store 5.2.1 合规中性代号映射表（如 `V50`、`P100F`、`E100`、`TX400`、`HP5`、`MG-V`）。
+3. 阶段 2 / 3 完成后，在 `spektrum-mobile` 侧跟进扩展 C ABI 枚举与 App Store 5.2.1 合规中性代号映射表（如 `V50`、`P100F`、`E100`、`TX400`、`TMX100`、`MG-V`）。
 
 ---
 
