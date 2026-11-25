@@ -42,7 +42,7 @@ command:
     zh-CN: 显示 / 隐藏照片条
     en: Toggle Filmstrip
   toggle_inspector:
-    zh-CN: 显示 / 隐藏微调栏
+    zh-CN: 显示 / 隐藏参数栏
     en: Toggle Adjust Panel
   open:
     zh-CN: 打开文件…
@@ -134,8 +134,8 @@ editor:
     zh-CN: 光谱胶片暗房
     en: Spectral Film Darkroom
   empty_title:
-    zh-CN: 没有打开照片
-    en: No photo open
+    zh-CN: 欢迎使用 Spektrum
+    en: Welcome to Spektrum
   empty_hint:
     zh-CN: 支持打开或拖入 RAW（DNG、CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF）、TIFF、JPEG 和 PNG。
     en: Open or drop RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG, and PNG files.
@@ -213,7 +213,7 @@ inspector:
     zh-CN: 胶片
     en: Film
   tab_adjust:
-    zh-CN: 微调
+    zh-CN: 参数
     en: Adjust
   negative:
     zh-CN: 负片

@@ -2861,7 +2861,7 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 右侧参数工坊浮卡：等高 36 px 页头（微调 + 拷贝/粘贴/全部复位）+ 极简直方图 + 预设 + 负片 + 印放。
+    /// 右侧参数工坊浮卡：等高 36 px 页头（参数 + 拷贝/粘贴/全部复位）+ 极简直方图 + 预设 + 负片 + 印放。
     fn render_inspector_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
