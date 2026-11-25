@@ -16,7 +16,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use spektrum_core::film::reference::{curve_lookup, trace_negative_image};
-use spektrum_core::film::{FilmModel, FilmParams, spatial};
+use spektrum_core::film::{FilmModel, FilmParams, Frame, spatial};
 use spektrum_core::pipeline::Size;
 
 use super::{Outcome, Pair, measured};
@@ -57,8 +57,8 @@ pub struct Scale {
 
 /// lg H 的调制幅度：小到线性化成立。
 const AMPLITUDE: f64 = 0.02;
-/// 两边不参与拟合的像素（DIR 核最大半宽 64 px，散射核更短）。
-const MARGIN: u32 = 150;
+/// 两边不参与拟合的像素（DIR 的边距 8192 px 宽最大约 136 px，散射核更短）。
+const MARGIN: u32 = 200;
 
 const LAYERS: [&str; 3] = ["red", "green", "blue"];
 
@@ -165,7 +165,7 @@ fn amplitude(samples: &[(f64, f64)]) -> f64 {
 /// 不加光晕和颗粒。
 pub fn engine_mtf(model: &FilmModel, width: u32, f: f64) -> [f64; 3] {
     let size = Size::new(width, 1);
-    let px_mm = spatial::pixel_um(size) / 1000.0;
+    let px_mm = spatial::pixel_um(size, Frame::F135) / 1000.0;
     let phase = |x: u32| 2.0 * PI * f * (f64::from(x) + 0.5) * px_mm;
     let pixels: Vec<[f64; 3]> = (0..width)
         .map(|x| [0.18 * 10f64.powf(AMPLITUDE * phase(x).sin()); 3])

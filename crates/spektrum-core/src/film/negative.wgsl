@@ -1,12 +1,13 @@
 // 负片环节（M4）：
 //   N1 (l1_linear)        : 工作空间线性 RGB → L1 线性有效曝光 E（rgba32float）
 //   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕能量守恒叠加 + lg H + 初始染料量 c0
-//   N3-V (dir_and_grain)   : DIR 化学扩散垂直卷积 + 统一层间抑制 C_raw^(1) + 3×3 染料云物理颗粒
+//   N3 (dir_and_grain、dir_up_and_grain) : DIR 化学扩散的最后一步（直接卷积的垂直一遍，或低分辨率格子
+//                             的横向插值）+ 统一层间抑制 C_raw^(1) + 物理颗粒
 //
 // 规格：docs/specs/film-model.md 第 4、11、19 节；f64 参考实现：reference.rs、spatial.rs。
 
 struct NegativeParams {
-    // x：2^ev；y：lgH_ref − lg 0.18；z：DIR 强度倍率 s_dir；w：Selwyn 颗粒总缩放系数 grain_scale。
+    // x：2^ev；y：lgH_ref − lg 0.18；z：DIR 强度倍率 s_dir；w：颗粒强度倍率 s_grain。
     l1: vec4<f32>,
     // 中灰负片染料量曲线 C_gray：x = x0，y = (4095) / (x1 - x0)。
     curve: vec4<f32>,
@@ -20,8 +21,6 @@ struct NegativeParams {
     dir_rows: array<vec4<f32>, 3>,
     // 颗粒度查找表各层比例 (255) / max_density[k]（xyz）。
     gran_scale: vec4<f32>,
-    // 3×3 染料云空间相关核权重：x = w_center，y = w_edge，z = w_corner。
-    grain_weights: vec4<f32>,
     // xy = 当前纹理左上角在整幅渲染图中的全局偏移 tile_origin，zw = 整幅渲染尺寸 full_size。
     tile_info: vec4<u32>,
 }
@@ -29,6 +28,21 @@ struct NegativeParams {
 struct ConvolveParams {
     radii: vec4<u32>,
     weights: array<vec4<f32>, 65>,
+}
+
+// DIR 低分辨率格子（第 19.3 节，和 spatial.wgsl 的一样）。
+struct DirParams {
+    shape: vec4<u32>,
+    grid: vec4<i32>,
+    origin: vec4<i32>,
+    decimation: array<vec4<f32>, 32>,
+    interpolation: array<vec4<f32>, 8>,
+}
+
+// 颗粒的相关核（第 19.4 节）。
+struct GrainParams {
+    // 一维核，weights[|i|].x；二维核是 k_i k_j。
+    weights: array<vec4<f32>, 9>,
 }
 
 @group(0) @binding(0) var tex_a: texture_2d<f32>;
@@ -40,6 +54,8 @@ struct ConvolveParams {
 @group(0) @binding(6) var<uniform> conv: ConvolveParams;
 @group(0) @binding(7) var<storage, read> table_a: array<vec4<f32>>;
 @group(0) @binding(8) var<storage, read> table_b: array<vec4<f32>>;
+@group(0) @binding(11) var<uniform> grain: GrainParams;
+@group(0) @binding(12) var<uniform> dir: DirParams;
 
 const ALPHA0: f32 = 0.1;
 const EXPOSURE_SIZE: u32 = 65u;
@@ -48,11 +64,12 @@ const CURVE_POINTS: u32 = 4096u;
 const GRANULARITY_POINTS: u32 = 256u;
 const MAX_KERNEL_RADIUS: u32 = 64u;
 const LOG10_2: f32 = 0.30102999566398120;
-const SQRT_3: f32 = 1.7320508075688772;
 
 const GRAIN_ROW_SALT: u32 = 0x632be5abu;
 const GRAIN_CHANNEL_MUL: u32 = 0x9e3779b9u;
-const GRAIN_SAMPLE_MUL: u32 = 0x85ebca6bu;
+// 4 个字节之和的均值，和 1 / √(4 · (256² − 1) / 12) = 1 / √21845。
+const GRAIN_SUM_MEAN: f32 = 510.0;
+const GRAIN_SUM_SCALE: f32 = 0.006765875086793228;
 
 fn lg(x: vec3<f32>) -> vec3<f32> {
     return log2(x) * LOG10_2;
@@ -227,7 +244,7 @@ fn scatter_blend_c0(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 // ---------------------------------------------------------------------------
-// 第 19.3–19.4 节：统一 DIR 耦合剂效应 + 3×3 染料云物理颗粒
+// 第 19.4 节：物理颗粒的噪声
 // ---------------------------------------------------------------------------
 
 fn lowbias32(x: u32) -> u32 {
@@ -240,76 +257,142 @@ fn lowbias32(x: u32) -> u32 {
     return v;
 }
 
-fn grain_u32(gx: u32, gy: u32, channel: u32, sample: u32) -> u32 {
-    let base = lowbias32(gx ^ lowbias32(gy + GRAIN_ROW_SALT) ^ (channel * GRAIN_CHANNEL_MUL));
-    return lowbias32(base + sample * GRAIN_SAMPLE_MUL) >> 8u;
+fn byte_sum(word: u32) -> u32 {
+    let pairs = (word & 0x00ff00ffu) + ((word >> 8u) & 0x00ff00ffu);
+    return (pairs & 0xffffu) + (pairs >> 16u);
 }
 
-fn grain_z(gx: u32, gy: u32, channel: u32) -> f32 {
-    let s = f32(grain_u32(gx, gy, channel, 0u))
-        + f32(grain_u32(gx, gy, channel, 1u))
-        + f32(grain_u32(gx, gy, channel, 2u))
-        + f32(grain_u32(gx, gy, channel, 3u));
-    return SQRT_3 * (s * (1.0 / 16777216.0) - 2.0);
+// 一个像素三个通道的 4 字节之和（纯整数）。
+fn grain_sums(g: vec2<u32>) -> vec3<u32> {
+    let base = lowbias32(g.x ^ lowbias32(g.y + GRAIN_ROW_SALT));
+    return vec3<u32>(
+        byte_sum(lowbias32(base)),
+        byte_sum(lowbias32(base + GRAIN_CHANNEL_MUL)),
+        byte_sum(lowbias32(base + 2u * GRAIN_CHANNEL_MUL)),
+    );
 }
 
-fn grain_correlated(gxy: vec2<u32>, channel: u32) -> f32 {
-    let w = params.grain_weights;
-    var acc = w.x * grain_z(gxy.x, gxy.y, channel);
-    if w.y != 0.0 {
-        let xm = gxy.x - 1u;
-        let xp = gxy.x + 1u;
-        let ym = gxy.y - 1u;
-        let yp = gxy.y + 1u;
-        acc = acc + w.y * (
-            grain_z(xm, gxy.y, channel)
-            + grain_z(xp, gxy.y, channel)
-            + grain_z(gxy.x, ym, channel)
-            + grain_z(gxy.x, yp, channel)
-        );
-        acc = acc + w.z * (
-            grain_z(xm, ym, channel)
-            + grain_z(xp, ym, channel)
-            + grain_z(xm, yp, channel)
-            + grain_z(xp, yp, channel)
-        );
+// 核半宽 R 和一个工作组要的样数 (8 + 2 R)²，建管线时给定：工作组共享内存只占用得着的那么多
+// （占多了，同时能跑的工作组就少）。
+override GRAIN_RADIUS: u32 = 1u;
+override GRAIN_SAMPLES: u32 = 100u;
+
+// 一个 8 × 8 工作组自己和周围 R 圈的 4 字节之和，三个通道各 10 位（不超过 1020）。
+var<workgroup> grain_noise: array<u32, GRAIN_SAMPLES>;
+
+// `group` 是工作组左上角在纹理里的坐标；每个调用算下标同余的那几个。整图坐标按 u32 回绕。
+fn fill_grain_noise(group: vec2<u32>, index: u32) {
+    let side = 8u + 2u * GRAIN_RADIUS;
+    let start = group + params.tile_info.xy - vec2<u32>(GRAIN_RADIUS);
+    for (var i = index; i < side * side; i = i + 64u) {
+        let s = grain_sums(start + vec2<u32>(i % side, i / side));
+        grain_noise[i] = s.x | (s.y << 10u) | (s.z << 20u);
     }
-    return acc;
 }
 
+// 下标 i 的 S − 510。
+fn grain_sample(i: u32) -> vec3<f32> {
+    let v = grain_noise[i];
+    return vec3<f32>(vec3<u32>(v & 1023u, (v >> 10u) & 1023u, v >> 20u)) - GRAIN_SUM_MEAN;
+}
+
+fn grain_field(local: vec2<u32>) -> vec3<f32> {
+    let side = 8u + 2u * GRAIN_RADIUS;
+    var acc = vec3<f32>(0.0);
+    for (var j = 0u; j <= 2u * GRAIN_RADIUS; j = j + 1u) {
+        let center = (local.y + j) * side + local.x + GRAIN_RADIUS;
+        var row = grain.weights[0].x * grain_sample(center);
+        for (var i = 1u; i <= GRAIN_RADIUS; i = i + 1u) {
+            row = row + grain.weights[i].x * (grain_sample(center - i) + grain_sample(center + i));
+        }
+        let d = select(GRAIN_RADIUS - j, j - GRAIN_RADIUS, j > GRAIN_RADIUS);
+        acc = acc + grain.weights[d].x * row;
+    }
+    return GRAIN_SUM_SCALE * acc;
+}
+
+// ---------------------------------------------------------------------------
+// 第 19.3–19.4 节：统一 DIR 耦合剂效应 + 物理颗粒
+// ---------------------------------------------------------------------------
+
+// DIR 的抑制：c̄ 是化学扩散后的染料量。
+fn develop(xy: vec2<u32>, c0: vec3<f32>, c_bar: vec3<f32>) -> vec3<f32> {
+    let log_h = textureLoad(tex_a, xy, 0).rgb;
+    let inhib = vec3<f32>(
+        dot(params.dir_rows[0].xyz, c_bar),
+        dot(params.dir_rows[1].xyz, c_bar),
+        dot(params.dir_rows[2].xyz, c_bar),
+    );
+    let log_h_eff = log_h - inhib;
+    let t = curve_taps(log_h_eff, params.raw_x0.xyz, params.raw_scale.xyz, CURVE_POINTS);
+    let c_full = lookup_table_a(t);
+    return max(c0 + params.l1.z * (c_full - c0), vec3<f32>(0.0));
+}
+
+fn add_grain(c: vec3<f32>, local: vec2<u32>) -> vec3<f32> {
+    let tg = curve_taps(c, vec3<f32>(0.0), params.gran_scale.xyz, GRANULARITY_POINTS);
+    return max(c + (params.l1.w * lookup_table_b(tg)) * grain_field(local), vec3<f32>(0.0));
+}
+
+// DIR 直接卷积：tex_c 是横向的一遍。
 @compute @workgroup_size(8, 8)
-fn dir_and_grain(@builtin(global_invocation_id) id: vec3<u32>) {
+fn dir_and_grain(
+    @builtin(global_invocation_id) id: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+    @builtin(local_invocation_index) index: u32,
+) {
+    if params.l1.w > 0.0 {
+        fill_grain_noise(id.xy - local.xy, index);
+    }
+    workgroupBarrier();
     let size = textureDimensions(out_a);
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let c0 = textureLoad(tex_b, id.xy, 0).rgb;
-    var c = c0;
-    let s_dir = params.l1.z;
-    if s_dir > 0.0 {
-        let log_h = textureLoad(tex_a, id.xy, 0).rgb;
-        let c_bar = convolve_v_tex_c(id.xy, size.y);
-        let inhib = vec3<f32>(
-            dot(params.dir_rows[0].xyz, c_bar),
-            dot(params.dir_rows[1].xyz, c_bar),
-            dot(params.dir_rows[2].xyz, c_bar),
-        );
-        let log_h_eff = log_h - inhib;
-        let t = curve_taps(log_h_eff, params.raw_x0.xyz, params.raw_scale.xyz, CURVE_POINTS);
-        let c_full = lookup_table_a(t);
-        c = max(c0 + s_dir * (c_full - c0), vec3<f32>(0.0));
+    var c = textureLoad(tex_b, id.xy, 0).rgb;
+    if params.l1.z > 0.0 {
+        c = develop(id.xy, c, convolve_v_tex_c(id.xy, size.y));
     }
-    let grain_scale = params.l1.w;
-    if grain_scale > 0.0 {
-        let gxy = id.xy + params.tile_info.xy;
-        let tg = curve_taps(c, vec3<f32>(0.0), params.gran_scale.xyz, GRANULARITY_POINTS);
-        let sig = lookup_table_b(tg);
-        let z = vec3<f32>(
-            grain_correlated(gxy, 0u),
-            grain_correlated(gxy, 1u),
-            grain_correlated(gxy, 2u),
-        );
-        c = max(c + (grain_scale * sig) * z, vec3<f32>(0.0));
+    if params.l1.w > 0.0 {
+        c = add_grain(c, local.xy);
+    }
+    textureStore(out_a, id.xy, vec4<f32>(c, 1.0));
+}
+
+// 第 19.3 节：低分辨率格子的横向插值，tex_c 是竖向插值好的。
+fn interpolate_h_tex_c(xy: vec2<u32>) -> vec3<f32> {
+    let m = i32(dir.shape.x);
+    let g = i32(xy.x) + dir.origin.x;
+    let cell = g / m;
+    let phase = g - cell * m;
+    let i = cell + select(-1, -2, 2 * phase < m - 1) - dir.grid.x;
+    let w = dir.interpolation[phase];
+    let y = i32(xy.y);
+    return w.x * textureLoad(tex_c, vec2<i32>(i, y), 0).rgb
+        + w.y * textureLoad(tex_c, vec2<i32>(i + 1, y), 0).rgb
+        + w.z * textureLoad(tex_c, vec2<i32>(i + 2, y), 0).rgb
+        + w.w * textureLoad(tex_c, vec2<i32>(i + 3, y), 0).rgb;
+}
+
+// DIR 走低分辨率格子：tex_c 是竖向插值好的格子。
+@compute @workgroup_size(8, 8)
+fn dir_up_and_grain(
+    @builtin(global_invocation_id) id: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+    @builtin(local_invocation_index) index: u32,
+) {
+    if params.l1.w > 0.0 {
+        fill_grain_noise(id.xy - local.xy, index);
+    }
+    workgroupBarrier();
+    let size = textureDimensions(out_a);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    var c = textureLoad(tex_b, id.xy, 0).rgb;
+    c = develop(id.xy, c, interpolate_h_tex_c(id.xy));
+    if params.l1.w > 0.0 {
+        c = add_grain(c, local.xy);
     }
     textureStore(out_a, id.xy, vec4<f32>(c, 1.0));
 }

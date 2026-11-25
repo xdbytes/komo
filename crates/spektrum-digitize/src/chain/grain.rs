@@ -9,9 +9,13 @@
 //!   1.0 处的灰，视觉密度的 σ 和它比；
 //! - 柯达静物片手册只有 Print Grain Index，没有能比的颗粒度，不查。
 //!
-//! 引擎的颗粒按 Selwyn 定律随像素面积缩放（规格第 19.4 节的 A_eff），这里除以同一个缩放系数折回 48 μm
-//! 孔径：查的是染料量和密度计之间的换算，不是像素尺度上的相关。真的用 48 μm 圆孔径在渲染图上平均、再量
-//! 的值也记下来（`aperture_*`，只记录）：相关核和像素面积的近似另有偏差。
+//! 两种量法：
+//!
+//! - **折回**：引擎的单像素标准差是 48 μm 孔径 σ 的固定倍数（规格第 19.4 节的 `GrainKernel::gain`），除掉它
+//!   再比。查的是染料量和密度计之间的换算，不含像素尺度上的相关。
+//! - **真的用孔径量**：在七个像素尺度的渲染图上用 48 μm 圆孔径（按面积覆盖的权重）平均、再量标准差。像素
+//!   本身是面积平均，粗的尺度上量到的本来就比手册小（14 μm/px 约 0.91、23 μm/px 约 0.83），所以和“白噪声 ⊗
+//!   染料云 ⊗ 像素面积”的模型在同一张网格、同样的权重下的值比；6 μm/px 以下再直接和手册比。
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -20,7 +24,9 @@ use anyhow::{Context, Result};
 use spektrum_core::densitometry::STATUS_M;
 use spektrum_core::film::reference::trace_negative_image;
 use spektrum_core::film::spectral::{self, Spectrum};
-use spektrum_core::film::{FilmParams, FilmStock, integral_densities, spatial, spectral_density};
+use spektrum_core::film::{
+    FilmParams, FilmStock, Frame, integral_densities, spatial, spectral_density,
+};
 use spektrum_core::pipeline::Size;
 
 use super::{Outcome, Pair, measured};
@@ -34,6 +40,22 @@ const NET_DENSITIES: [f64; 3] = [0.5, 1.0, 1.5];
 const SIZE: Size = Size::new(8192, 64);
 /// 换成密度的像素：隔这么多个取一个（换一个要积分 81 个波长）。
 const SAMPLE_EVERY: usize = 16;
+
+/// 真的用孔径量的尺度：135 画幅的渲染宽度（px），依次是 1.53（16 mm 画幅 4500 万像素的尺度）、3.09、4.39、
+/// 6.0、9.0、14.06、23.4 μm/px，和各自渲染的高度（孔径的个数约 2000–10000，σ 的统计误差 0.7%–1.6%）。
+const APERTURE_SCALES: [(u32, u32); 7] = [
+    (23_529, 100),
+    (11_648, 100),
+    (8192, 90),
+    (6000, 100),
+    (4000, 100),
+    (2560, 100),
+    (1536, 100),
+];
+/// 用孔径量的 σ 和模型差多少算通过（相对差，三个通道的均方根）；像素不大于 [`DIRECT_PIXEL_UM`] 时和手册也
+/// 比一次。
+pub const MAX_APERTURE: f64 = 0.05;
+const DIRECT_PIXEL_UM: f64 = 6.5;
 
 /// 引擎和手册差多少算通过（相对差）。2026-11-25 实测 6 款 30 个数最大 0.8%（取样的统计误差约 0.6%、折线
 /// 重采样和颗粒度图与特性曲线图的小差别）。原来把 Status M 的 σ 当成染料量的 σ，同样的量法 VISION3 只有
@@ -173,15 +195,8 @@ fn mean_std(values: &[f64]) -> (f64, f64) {
     (mean, variance.sqrt())
 }
 
-/// 引擎渲染一块 lg H 处的均匀灰，按三个光谱乘积读密度：三个通道的净密度均值、折回 48 μm 孔径的 σ、
-/// 真的用 48 μm 圆孔径量的 σ。
-struct Reading {
-    density: [f64; 3],
-    sigma: [f64; 3],
-    aperture: [f64; 3],
-}
-
-fn read_gray(pair: &Pair, products: &[Spectrum; 3], log_h: f64) -> Reading {
+/// 引擎渲染一块 lg H 处的均匀灰（负片染料量）。
+fn render_gray(pair: &Pair, size: Size, log_h: f64) -> Vec<[f64; 3]> {
     let model = &pair.model;
     let gray = 0.18 * 10f64.powf(log_h - model.log_h_ref);
     // 均匀的灰上散射、光晕、DIR 都是恒等，关掉省时间。
@@ -190,58 +205,142 @@ fn read_gray(pair: &Pair, products: &[Spectrum; 3], log_h: f64) -> Reading {
         dir: 0.0,
         ..FilmParams::default()
     };
-    let pixels = vec![[gray; 3]; SIZE.pixels() as usize];
-    let trace = trace_negative_image(model, &params, SIZE, &pixels);
+    let pixels = vec![[gray; 3]; size.pixels() as usize];
+    trace_negative_image(model, &params, size, &pixels).c_out
+}
+
+/// 折回的读数：按三个光谱乘积读密度，三个通道的净密度均值、折回 48 μm 孔径的 σ。
+struct Reading {
+    density: [f64; 3],
+    sigma: [f64; 3],
+}
+
+fn read_gray(pair: &Pair, products: &[Spectrum; 3], log_h: f64) -> Reading {
     let dyes = dyes(&pair.negative);
-    let g = &model.granularity;
-    let px_um = spatial::pixel_um(SIZE);
-    let scale = spatial::grain_scale(g.aperture_um, g.cloud_diameter_um, px_um, 1.0);
-    let densities: Vec<[f64; 3]> = trace
-        .c_out
+    let g = &pair.model.granularity;
+    let px_um = spatial::pixel_um(SIZE, Frame::F135);
+    let gain = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um).gain();
+    let densities: Vec<[f64; 3]> = render_gray(pair, SIZE, log_h)
         .iter()
         .step_by(SAMPLE_EVERY)
         .map(|&c| net_densities(products, &dyes, c))
         .collect();
-    // 48 μm 圆孔径：孔里各像素染料量的平均。
-    let radius = 0.5 * g.aperture_um / px_um;
-    let reach = radius.ceil() as i64;
-    let (w, h) = (i64::from(SIZE.width), i64::from(SIZE.height));
-    let mut apertures = Vec::new();
-    let mut cy = reach;
-    while cy + reach < h {
-        let mut cx = reach;
-        while cx + reach < w {
+    let column = |k: usize| mean_std(&densities.iter().map(|v| v[k]).collect::<Vec<_>>());
+    Reading {
+        density: std::array::from_fn(|k| column(k).0),
+        sigma: std::array::from_fn(|k| column(k).1 / gain),
+    }
+}
+
+/// 圆孔径落在像素网格上的面积覆盖权重（边长 `side`，归一），圆心在中间那个像素的中心。
+fn aperture_weights(diameter_px: f64) -> (usize, Vec<f64>) {
+    const SUB: usize = 24;
+    let radius = 0.5 * diameter_px;
+    let reach = (radius - 0.5).ceil().max(0.0) as usize;
+    let side = 2 * reach + 1;
+    let mut weights = vec![0.0; side * side];
+    for (i, w) in weights.iter_mut().enumerate() {
+        let (px, py) = ((i % side) as f64, (i / side) as f64);
+        for s in 0..SUB * SUB {
+            let x = px - reach as f64 - 0.5 + ((s % SUB) as f64 + 0.5) / SUB as f64;
+            let y = py - reach as f64 - 0.5 + ((s / SUB) as f64 + 0.5) / SUB as f64;
+            if x.hypot(y) <= radius {
+                *w += 1.0;
+            }
+        }
+    }
+    let total: f64 = weights.iter().sum();
+    for w in &mut weights {
+        *w /= total;
+    }
+    (side, weights)
+}
+
+/// 在一个像素尺度上真的用圆孔径量：三个通道的 σ，和模型在同样的网格、权重下该量到手册的几倍。
+fn read_apertures(
+    pair: &Pair,
+    products: &[Spectrum; 3],
+    log_h: f64,
+    size: Size,
+) -> ([f64; 3], f64) {
+    let dyes = dyes(&pair.negative);
+    let g = &pair.model.granularity;
+    let px_um = spatial::pixel_um(size, Frame::F135);
+    let (side, weights) = aperture_weights(g.aperture_um / px_um);
+    let image = render_gray(pair, size, log_h);
+    let (w, h) = (size.width as usize, size.height as usize);
+    let mut readings = Vec::new();
+    for y in (0..=h - side).step_by(side) {
+        for x in (0..=w - side).step_by(side) {
             let mut sum = [0.0; 3];
-            let mut count = 0.0;
-            for dy in -reach..=reach {
-                for dx in -reach..=reach {
-                    if ((dx * dx + dy * dy) as f64).sqrt() <= radius {
-                        let c = trace.c_out[((cy + dy) * w + cx + dx) as usize];
-                        for k in 0..3 {
-                            sum[k] += c[k];
-                        }
-                        count += 1.0;
-                    }
+            for (i, &weight) in weights.iter().enumerate() {
+                let c = image[(y + i / side) * w + x + i % side];
+                for k in 0..3 {
+                    sum[k] += weight * c[k];
                 }
             }
-            apertures.push(net_densities(products, &dyes, sum.map(|v| v / count)));
-            cx += 2 * reach;
+            readings.push(net_densities(products, &dyes, sum));
         }
-        cy += 2 * reach;
     }
-    let column = |values: &[[f64; 3]], k: usize| -> (f64, f64) {
-        mean_std(&values.iter().map(|v| v[k]).collect::<Vec<_>>())
-    };
-    Reading {
-        density: std::array::from_fn(|k| column(&densities, k).0),
-        sigma: std::array::from_fn(|k| column(&densities, k).1 / scale),
-        aperture: std::array::from_fn(|k| column(&apertures, k).1),
+    let sigma =
+        std::array::from_fn(|k| mean_std(&readings.iter().map(|v| v[k]).collect::<Vec<_>>()).1);
+    // 模型：可分离的协方差 c(m) c(n)，48 μm 孔径的 σ 归一成 1。
+    let lags: Vec<f64> = (0..side)
+        .map(|m| spatial::grain_covariance(g.cloud_diameter_um, px_um, m))
+        .collect();
+    let mut variance = 0.0;
+    for (i, a) in weights.iter().enumerate().filter(|(_, w)| **w != 0.0) {
+        for (j, b) in weights.iter().enumerate().filter(|(_, w)| **w != 0.0) {
+            variance +=
+                a * b * lags[(i % side).abs_diff(j % side)] * lags[(i / side).abs_diff(j / side)];
+        }
     }
+    let reference = spatial::grain_aperture_variance(g.aperture_um, g.cloud_diameter_um);
+    (sigma, (variance / reference).sqrt())
+}
+
+/// 一块灰在各个像素尺度上用孔径量的 σ：记下引擎 ÷ 手册、模型该有的比值，返回最大的相对差。
+fn check_apertures(
+    values: &mut BTreeMap<String, f64>,
+    pair: &Pair,
+    products: &[Spectrum; 3],
+    log_h: f64,
+    sheet: [f64; 3],
+) -> f64 {
+    // 每个尺度一个线程（各自渲染一张图），只为快，结果和顺序无关。
+    let readings = std::thread::scope(|scope| {
+        let handles = APERTURE_SCALES.map(|(width, height)| {
+            let size = Size::new(width, height);
+            scope.spawn(move || (size, read_apertures(pair, products, log_h, size)))
+        });
+        handles.map(|handle| handle.join().expect("渲染灰块"))
+    });
+    let mut worst: f64 = 0.0;
+    for (size, (sigma, expected)) in readings {
+        let px_um = spatial::pixel_um(size, Frame::F135);
+        // 三个通道合在一起（均方根）：一个尺度一个数。
+        let ratio = ((0..3).map(|k| (sigma[k] / sheet[k]).powi(2)).sum::<f64>() / 3.0).sqrt();
+        values.insert(format!("aperture_{px_um:.2}um"), ratio);
+        values.insert(format!("aperture_{px_um:.2}um_model"), expected);
+        let mut record = |difference: f64| {
+            worst = if difference.is_nan() {
+                f64::NAN
+            } else {
+                worst.max(difference)
+            };
+        };
+        record((ratio / expected - 1.0).abs());
+        if px_um <= DIRECT_PIXEL_UM {
+            record((ratio - 1.0).abs());
+        }
+    }
+    worst
 }
 
 pub fn check(pair: &Pair, target: &Target) -> Outcome {
     let mut values: BTreeMap<String, f64> = BTreeMap::new();
     let mut max_relative: f64 = 0.0;
+    let mut max_aperture = f64::NAN;
     let dyes = dyes(&pair.negative);
     let mut record = |values: &mut BTreeMap<String, f64>, name: &str, engine: f64, sheet: f64| {
         let relative = (engine / sheet - 1.0).abs();
@@ -271,7 +370,10 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
                         reading.sigma[k],
                         at(&curves[k], reading.density[k]),
                     );
-                    values.insert(format!("{name}_aperture"), 1000.0 * reading.aperture[k]);
+                }
+                if net == 1.0 {
+                    let sheet = std::array::from_fn(|k| at(&curves[k], reading.density[k]));
+                    max_aperture = check_apertures(&mut values, pair, &products, log_h, sheet);
                 }
             }
             format!(
@@ -289,7 +391,8 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
                 (Some(_), Some(log_h)) => {
                     let reading = read_gray(pair, &products, log_h);
                     record(&mut values, "visual", reading.sigma[0], rms / 1000.0);
-                    values.insert("visual_aperture".into(), 1000.0 * reading.aperture[0]);
+                    max_aperture =
+                        check_apertures(&mut values, pair, &products, log_h, [rms / 1000.0; 3]);
                 }
                 _ => record(&mut values, "visual", f64::NAN, f64::NAN),
             }
@@ -301,15 +404,20 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
     };
     let mut all: Vec<(&str, f64)> = values.iter().map(|(k, v)| (k.as_str(), *v)).collect();
     all.push(("max_relative", max_relative));
+    all.push(("max_aperture", max_aperture));
     Outcome {
         check: "negative_granularity",
         subject: target.negative.clone(),
         title,
-        passed: max_relative <= MAX_RELATIVE,
-        limit: format!("最大相对差 ≤ {:.0}%", 100.0 * MAX_RELATIVE),
+        passed: max_relative <= MAX_RELATIVE && max_aperture <= MAX_APERTURE,
+        limit: format!(
+            "折回 48 μm 孔径的最大相对差 ≤ {:.0}%；真的用 48 μm 圆孔径量，对模型（{DIRECT_PIXEL_UM} μm/px 以下也对手册）≤ {:.0}%",
+            100.0 * MAX_RELATIVE,
+            100.0 * MAX_APERTURE
+        ),
         measured: measured(&all),
         notes: vec![
-            "*_aperture：在 4.39 μm/px 的渲染图上真的用 48 μm 圆孔径平均后量的 σ（×1000），只记录。"
+            "aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"
                 .into(),
         ],
     }

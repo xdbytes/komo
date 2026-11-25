@@ -6,8 +6,11 @@ use std::sync::Arc;
 use super::{reference_image, reference_linear, scheduler};
 use crate::display_encode::{ChannelOrder, DisplaySpace};
 use crate::edit::EditState;
-use crate::film::tests::gpu::{code, handles, library, state};
-use crate::film::{FilmLibrary, FilmModel, FilmParams, FilmStock, NegativeStage, PrintStage};
+use crate::film::spatial;
+use crate::film::tests::gpu::{code, handles, library, magnified_library, state};
+use crate::film::{
+    FilmLibrary, FilmModel, FilmParams, FilmStock, Frame, NegativeStage, PrintStage,
+};
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
 use crate::input_transform::{InputTransform, SourceColorSpace};
 use crate::pipeline::Size;
@@ -399,9 +402,41 @@ fn golden_cases() -> [(&'static str, Size, FilmParams); 2] {
 /// 构造含强光源（触发大半径光晕）、锐利棋盘格（触发散射与 DIR）、饱和色块与中灰块（触发颗粒）的
 /// 非整除尺寸测试图（647×431），分别跑单次整幅渲染与按 200×200 分块渲染（含非整除边缘块）并拼接，
 /// 同时验证 `render_region`（100% 视口子区域）与整幅对应裁剪完全一致。
+///
+/// 默认负片在这个尺寸上 DIR 是直接卷积、颗粒核半宽 1；再把底片放大 7、13 倍（DIR 走 2、4 格的低分辨率
+/// 格子，图块左上角和格子不对齐；颗粒核半宽 2、3），检验格子按整图坐标对齐、边距够大。
 #[test]
 fn tiled_and_region_match_full_frame_without_seams() {
     let gpu = gpu_or_skip!();
+    for (magnify, frame, step, radius) in [
+        (1.0, Frame::F135, 1, 1),
+        (7.0, Frame::F135, 2, 2),
+        (13.0, Frame::F135, 4, 2),
+        (40.0, Frame::F6x7, 7, 4),
+    ] {
+        let (library, model) = magnified_library(magnify);
+        let px_um = spatial::pixel_um(Size::new(647, 431), frame);
+        let blur = spatial::DirBlur::new(model.spatial.dir_sigma_um.map(|s| s / px_um));
+        let g = &model.granularity;
+        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
+        assert_eq!((blur.step, kernel.radius), (step, radius), "{magnify}");
+        check_tiles(
+            gpu,
+            library,
+            &model,
+            frame,
+            &format!("放大 {magnify} 倍，{}", frame.id()),
+        );
+    }
+}
+
+fn check_tiles(
+    gpu: &TestGpu,
+    library: Arc<FilmLibrary>,
+    model: &FilmModel,
+    frame: Frame,
+    case: &str,
+) {
     let size = Size::new(647, 431);
     let mut codes = vec![[30_000u16; 3]; size.pixels() as usize];
     for y in 0..size.height {
@@ -420,13 +455,15 @@ fn tiled_and_region_match_full_frame_without_seams() {
         }
     }
     let photo = CodeImage { size, codes };
-    let mut scheduler = scheduler_with(gpu, &photo);
+    let mut scheduler = scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
+    scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
     let clock = RequestClock::new();
     let params = FilmParams {
         exposure: 0.4,
         halation: 1.5,
         dir: 1.2,
         grain: 1.0,
+        frame,
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
     };
@@ -469,7 +506,7 @@ fn tiled_and_region_match_full_frame_without_seams() {
     // 对比分块拼接与单次整幅 GPU 输出（零接缝验证）。
     let vs_full = golden::compare(&full_gpu, &stitched_img);
     eprintln!(
-        "分块拼接 vs 整幅 GPU（647×431，tile=200，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
+        "分块拼接 vs 整幅 GPU（647×431，tile=200，{case}，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
         gpu.info.name,
         vs_full.max_abs_diff,
         vs_full.mismatched,
@@ -482,10 +519,22 @@ fn tiled_and_region_match_full_frame_without_seams() {
     );
 
     // 对比分块拼接与 f64 参考。
-    let ref_img = reference(&photo, size, &params);
+    let ref_img = Rgb8Image {
+        width: size.width,
+        height: size.height,
+        pixels: reference_image(
+            &SourceColorSpace::srgb(),
+            &photo.codes,
+            photo.size,
+            size,
+            model,
+            &params,
+            DisplaySpace::Srgb,
+        ),
+    };
     let vs_ref = golden::compare(&ref_img, &stitched_img);
     eprintln!(
-        "分块拼接 vs f64 参考（647×431，tile=200，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
+        "分块拼接 vs f64 参考（647×431，tile=200，{case}，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
         gpu.info.name,
         vs_ref.max_abs_diff,
         vs_ref.mismatched,
@@ -535,7 +584,7 @@ fn tiled_and_region_match_full_frame_without_seams() {
     };
     let vs_crop = golden::compare(&crop_img, &reg_img);
     eprintln!(
-        "100% 视口 render_region vs 分块拼接（{}）：最大差 {}，不一致 {} / {}",
+        "100% 视口 render_region vs 分块拼接（{case}，{}）：最大差 {}，不一致 {} / {}",
         gpu.info.name, vs_crop.max_abs_diff, vs_crop.mismatched, vs_crop.total,
     );
     assert_eq!(
@@ -550,7 +599,8 @@ fn tiled_and_region_match_full_frame_without_seams() {
 ///    100% 缩放视口平移（在 45 MP 原图上裁 2560×1600）。
 ///
 /// 默认用默认的一对；环境变量 `SPEKTRUM_BENCH_STOCK` 换负片（`data/films/` 里的编号，例如
-/// `fujicolor-pro-400h`，它的 DIR 扩散半径最大）。
+/// `fujicolor-pro-400h`，它的 DIR 扩散半径最大）；再设 `SPEKTRUM_BENCH_FRAME_MM`（例如 12.52）模拟长边是这么多
+/// 毫米的画幅。
 #[test]
 #[ignore = "性能测量（阶段 5，需 --release 与真实 GPU）"]
 fn perf03_and_checkpoint2_engine_bench() {
@@ -568,7 +618,19 @@ fn perf03_and_checkpoint2_engine_bench() {
                 .unwrap()
             };
             base_state.film.stock = id.clone();
-            Arc::new(FilmLibrary::new([read(&id), read(&base_state.print.paper)]).unwrap())
+            let mut negative = read(&id);
+            if let Ok(mm) = std::env::var("SPEKTRUM_BENCH_FRAME_MM") {
+                // 模拟别的画幅：135 上把空间尺度都放大 36 / 长边 倍，像素和底片的比例就是那个画幅的。
+                let scale = 36.0 / mm.parse::<f64>().unwrap();
+                let spatial = negative.spatial.as_mut().unwrap();
+                spatial.scatter_um = spatial.scatter_um.map(|v| v * scale);
+                spatial.dir_sigma_um = spatial.dir_sigma_um.map(|v| v * scale);
+                spatial.halation_radius_um *= scale;
+                let granularity = negative.granularity.as_mut().unwrap();
+                granularity.aperture_um *= scale;
+                granularity.cloud_diameter_um *= scale;
+            }
+            Arc::new(FilmLibrary::new([negative, read(&base_state.print.paper)]).unwrap())
         }
         Err(_) => library(),
     };

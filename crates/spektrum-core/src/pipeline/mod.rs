@@ -16,6 +16,7 @@
 use std::fmt;
 
 use crate::edit::{EditState, Film};
+use crate::film::Frame;
 
 #[cfg(test)]
 mod tests;
@@ -24,9 +25,10 @@ mod tests;
 /// 浮点按位比较，避免 `-0.0`/`+0.0` 或精度歧义。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StageCacheKey {
-    /// 负片环节缓存键：对应 `[film]` 一节（含曝光与空间/颗粒强度倍率）。
+    /// 负片环节缓存键：对应 `[film]` 一节（含画幅、曝光与空间/颗粒强度倍率）。
     Film {
         stock: String,
+        frame: Frame,
         exposure_bits: u64,
         halation_bits: u64,
         dir_bits: u64,
@@ -38,6 +40,7 @@ impl StageCacheKey {
     pub fn from_film(film: &Film) -> Self {
         Self::Film {
             stock: film.stock.clone(),
+            frame: film.frame,
             exposure_bits: film.exposure.to_bits(),
             halation_bits: film.halation.to_bits(),
             dir_bits: film.dir.to_bits(),

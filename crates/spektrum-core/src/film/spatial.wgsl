@@ -1,5 +1,6 @@
-// 通用空间算子：精确面积平均降采样 + 1D 可分离对称卷积的水平一遍（clamp-to-edge，
-// 垂直一遍在 negative.wgsl 里和别的步骤合在一起）+ 光晕的三级高斯。
+// 通用空间算子：精确面积平均降采样 + 1D 可分离对称卷积（clamp-to-edge；逐像素卷积的垂直一遍在
+// negative.wgsl 里和别的步骤合在一起，这里的垂直一遍只给 DIR 的低分辨率格子用）+ 光晕的三级高斯 +
+// DIR 化学扩散的降采样和插值（第 19.3 节）。
 //
 // 规格：docs/specs/film-model.md 第 19 节；f64 参考实现：spatial.rs。
 
@@ -68,6 +69,98 @@ fn convolve_h(@builtin(global_invocation_id) id: vec3<u32>) {
         let b = textureLoad(src_tex, vec2<i32>(clamp(x + d, 0, max_x), y), 0).rgb;
         acc = acc + conv.weights[d].xyz * (a + b);
     }
+    textureStore(dst_tex, id.xy, vec4<f32>(acc, 1.0));
+}
+
+// 1D 垂直对称卷积（三通道向量化，clamp-to-edge）：DIR 的低分辨率格子。
+@compute @workgroup_size(8, 8)
+fn convolve_v(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(dst_tex);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let max_y = i32(size.y) - 1;
+    let x = i32(id.x);
+    let y = i32(id.y);
+    let max_r = i32(min(conv.radii.w, MAX_KERNEL_RADIUS));
+    var acc = conv.weights[0].xyz * textureLoad(src_tex, vec2<i32>(x, y), 0).rgb;
+    for (var d = 1; d <= max_r; d = d + 1) {
+        let a = textureLoad(src_tex, vec2<i32>(x, clamp(y - d, 0, max_y)), 0).rgb;
+        let b = textureLoad(src_tex, vec2<i32>(x, clamp(y + d, 0, max_y)), 0).rgb;
+        acc = acc + conv.weights[d].xyz * (a + b);
+    }
+    textureStore(dst_tex, id.xy, vec4<f32>(acc, 1.0));
+}
+
+// ---------------------------------------------------------------------------
+// DIR 化学扩散的降采样和竖向插值（第 19.3 节）：横向插值在 negative.wgsl 里
+// ---------------------------------------------------------------------------
+
+struct DirParams {
+    // x：降采样倍数 m；y：降采样的抽头数。
+    shape: vec4<u32>,
+    // xy：格子第一格的整图编号；z：降采样的第一个抽头相对 `编号 · m` 的偏移。
+    grid: vec4<i32>,
+    // xy：当前纹理左上角的整图坐标。
+    origin: vec4<i32>,
+    // 降采样的权重，decimation[n].x。
+    decimation: array<vec4<f32>, 32>,
+    // 插值的四个权重，下标是整图坐标除以 m 的余数。
+    interpolation: array<vec4<f32>, 8>,
+}
+
+@group(0) @binding(6) var<uniform> dir: DirParams;
+
+@compute @workgroup_size(8, 8)
+fn dir_down_h(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(dst_tex);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let max_x = i32(textureDimensions(src_tex).x) - 1;
+    let x0 = (dir.grid.x + i32(id.x)) * i32(dir.shape.x) + dir.grid.z - dir.origin.x;
+    var acc = vec3<f32>(0.0);
+    for (var n = 0; n < i32(dir.shape.y); n = n + 1) {
+        let value = textureLoad(src_tex, vec2<i32>(clamp(x0 + n, 0, max_x), i32(id.y)), 0).rgb;
+        acc = acc + dir.decimation[n].x * value;
+    }
+    textureStore(dst_tex, id.xy, vec4<f32>(acc, 1.0));
+}
+
+@compute @workgroup_size(8, 8)
+fn dir_down_v(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(dst_tex);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let max_y = i32(textureDimensions(src_tex).y) - 1;
+    let y0 = (dir.grid.y + i32(id.y)) * i32(dir.shape.x) + dir.grid.z - dir.origin.y;
+    var acc = vec3<f32>(0.0);
+    for (var n = 0; n < i32(dir.shape.y); n = n + 1) {
+        let value = textureLoad(src_tex, vec2<i32>(i32(id.x), clamp(y0 + n, 0, max_y)), 0).rgb;
+        acc = acc + dir.decimation[n].x * value;
+    }
+    textureStore(dst_tex, id.xy, vec4<f32>(acc, 1.0));
+}
+
+@compute @workgroup_size(8, 8)
+fn dir_up_v(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(dst_tex);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let m = i32(dir.shape.x);
+    let g = i32(id.y) + dir.origin.y;
+    let cell = g / m;
+    let phase = g - cell * m;
+    // 相位在格子中心之前的像素用前一格起的四格。
+    let j = cell + select(-1, -2, 2 * phase < m - 1) - dir.grid.y;
+    let w = dir.interpolation[phase];
+    let x = i32(id.x);
+    let acc = w.x * textureLoad(src_tex, vec2<i32>(x, j), 0).rgb
+        + w.y * textureLoad(src_tex, vec2<i32>(x, j + 1), 0).rgb
+        + w.z * textureLoad(src_tex, vec2<i32>(x, j + 2), 0).rgb
+        + w.w * textureLoad(src_tex, vec2<i32>(x, j + 3), 0).rgb;
     textureStore(dst_tex, id.xy, vec4<f32>(acc, 1.0));
 }
 

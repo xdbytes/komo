@@ -14,7 +14,7 @@ use crate::film::gpu::{
 };
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spatial;
-use crate::film::{FilmLibrary, FilmModel, NEGATIVE_FORMAT, NegativeStage, PrintStage};
+use crate::film::{FilmLibrary, FilmModel, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage};
 use crate::pipeline::{Gpu, Size};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
 
@@ -152,6 +152,7 @@ pub fn state(params: &FilmParams) -> EditState {
             halation: params.halation,
             dir: params.dir,
             grain: params.grain,
+            frame: params.frame,
             ..Film::default()
         },
         print: Print {
@@ -595,10 +596,71 @@ fn stages_match_reference() {
     );
 }
 
-/// M4 空间效果（乳剂散射、大半径光晕）、DIR 耦合剂与物理颗粒逐级对比 f64 参考。
+/// 把默认负片的散射、DIR 扩散、颗粒孔径和云径都放大 `magnify` 倍：小图上也有全分辨率的核（低分辨率格子、
+/// 大的颗粒核），和 f64 参考比。
+pub fn magnified_library(magnify: f64) -> (Arc<FilmLibrary>, Arc<FilmModel>) {
+    let mut negative = data::portra().clone();
+    let spatial = negative.spatial.as_mut().expect("负片有空间参数");
+    spatial.scatter_um = spatial.scatter_um.map(|v| v * magnify);
+    spatial.dir_sigma_um = spatial.dir_sigma_um.map(|v| v * magnify);
+    let granularity = negative.granularity.as_mut().expect("负片有颗粒度");
+    granularity.aperture_um *= magnify;
+    granularity.cloud_diameter_um *= magnify;
+    let paper = data::portra_endura().clone();
+    let model = Arc::new(FilmModel::build(&negative, &paper).unwrap());
+    (
+        Arc::new(FilmLibrary::new([negative, paper]).unwrap()),
+        model,
+    )
+}
+
+/// M4 空间效果（乳剂散射、大半径光晕）、DIR 耦合剂与物理颗粒逐级对比 f64 参考。放大 1、8、22 倍：DIR 走
+/// 直接卷积、2 格、7 格的低分辨率格子，颗粒核半宽 1、2、5。
 #[test]
 fn spatial_dir_grain_stages_match_reference() {
     let gpu = gpu_or_skip!();
+    for (magnify, frame, step, radius) in [
+        (1.0, Frame::F135, 1, 1),
+        (1.0, Frame::F6x7, 1, 1),
+        (8.0, Frame::F135, 2, 2),
+        (22.0, Frame::F135, 7, 4),
+        (22.0, Frame::F6x9, 3, 2),
+    ] {
+        let (library, model) = magnified_library(magnify);
+        let px_um = spatial::pixel_um(Size::new(640, 400), frame);
+        let blur = spatial::DirBlur::new(model.spatial.dir_sigma_um.map(|s| s / px_um));
+        let g = &model.granularity;
+        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
+        assert_eq!(
+            (blur.step, kernel.radius),
+            (step, radius),
+            "{magnify} {frame:?}"
+        );
+        let mut negative = NegativeStage::new(&gpu.device, library.clone());
+        let mut print = PrintStage::new(&gpu.device, library);
+        negative.load(&gpu.device, crate::film::DEFAULT_NEGATIVE);
+        print.load(
+            &gpu.device,
+            crate::film::DEFAULT_NEGATIVE,
+            crate::film::DEFAULT_PAPER,
+        );
+        check_spatial_stages(
+            gpu,
+            &mut negative,
+            &mut print,
+            frame,
+            &format!("放大 {magnify} 倍，{}", frame.id()),
+        );
+    }
+}
+
+fn check_spatial_stages(
+    gpu: &TestGpu,
+    negative: &mut NegativeStage,
+    print: &mut PrintStage,
+    frame: Frame,
+    case: &str,
+) {
     // 构造含高光亮块（触发光晕）、锐利高反差边界（触发散射与 DIR）、饱和色块与均匀中灰块的 2D 图。
     let size = Size::new(640, 400);
     let mut pixels = vec![[0.18f32; 3]; size.pixels() as usize];
@@ -628,17 +690,17 @@ fn spatial_dir_grain_stages_match_reference() {
         }
     }
     let input = LinearImage::from_f32(size, pixels);
-    let (mut negative, mut print) = default_stages(gpu);
     let params = FilmParams {
         exposure: 0.3,
         halation: 1.5,
         dir: 1.2,
         grain: 1.0,
+        frame,
         print_exposure: -0.2,
         filters: [5.0, -8.0, 12.0],
     };
-    let (c_tex, _) = run_stages(gpu, &mut negative, &mut print, &state(&params), &input);
-    let model = model(&print);
+    let (c_tex, _) = run_stages(gpu, negative, print, &state(&params), &input);
+    let model = model(print);
     let expected = reference::trace_negative_image(&model, &params, size, &input.values);
     let scratch = negative.scratch().expect("跑过负片环节");
 
@@ -649,7 +711,7 @@ fn spatial_dir_grain_stages_match_reference() {
             .flat_map(|(g, r)| (0..3).map(move |k| (f64::from(g[k]) - r[k]).abs()))
             .fold(0.0f64, f64::max);
         eprintln!(
-            "M4 负片级间 {label}（{}）：最大误差 {max_err:.3e}，阈值 {limit:.1e}",
+            "M4 负片级间 {label}（{case}，{}）：最大误差 {max_err:.3e}，阈值 {limit:.1e}",
             gpu.info.name
         );
         assert!(
@@ -752,10 +814,10 @@ fn grain_prng_is_bit_exact() {
     let pipeline = gpu
         .device
         .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("probe_grain_u32"),
+            label: Some("probe_grain_sums"),
             layout: Some(&pipeline_layout),
             module: &module,
-            entry_point: Some("probe_grain_u32"),
+            entry_point: Some("probe_grain_sums"),
             compilation_options: Default::default(),
             cache: None,
         });
@@ -797,12 +859,8 @@ fn grain_prng_is_bit_exact() {
     let mut mismatches = 0usize;
     for y in 0..size.height {
         for x in 0..size.width {
-            let expected = [
-                spatial::grain_u32(x, y, 0, 0),
-                spatial::grain_u32(x, y, 1, 1),
-                spatial::grain_u32(x, y, 2, 2),
-                spatial::grain_u32(x, y, 0, 3),
-            ];
+            let [a, b, c] = spatial::grain_sums(x, y);
+            let expected = [a, b, c, 0];
             if actual[(y * size.width + x) as usize] != expected {
                 mismatches += 1;
             }
@@ -811,7 +869,7 @@ fn grain_prng_is_bit_exact() {
     eprintln!(
         "颗粒 PRNG 纯整数哈希（{}）：{} 个采样中不一致 {mismatches} 个，要求 0",
         gpu.info.name,
-        size.pixels() * 4
+        size.pixels() * 3
     );
     assert_eq!(mismatches, 0);
 }
@@ -852,6 +910,7 @@ fn output_matches_reference_in_codes() {
             halation: 1.5,
             dir: 1.3,
             grain: 1.2,
+            frame: Frame::F6x6,
             print_exposure: -1.3,
             filters: [30.0, -45.0, 120.0],
         },
@@ -860,6 +919,7 @@ fn output_matches_reference_in_codes() {
             halation: 0.0,
             dir: 0.0,
             grain: 0.0,
+            frame: Frame::F135,
             print_exposure: 2.0,
             filters: [-200.0, 200.0, 0.0],
         },

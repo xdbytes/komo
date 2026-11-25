@@ -233,6 +233,24 @@ inspector:
   auto_exposure_tooltip:
     zh-CN: 按画面平均亮度估算建议负片曝光（记一步撤销）
     en: Estimate negative exposure from average scene luminance (undoable)
+  frame:
+    zh-CN: 画幅
+    en: Format
+  frame_tooltip:
+    zh-CN: 照片的长边对应多大的底片：画幅越大，颗粒和光晕在画面里越细；双击复位为 135
+    en: "Negative size along the photo’s long edge: a larger format makes grain and halation finer in the picture; double-click to reset to 135"
+  frame_135:
+    zh-CN: 135，长边 36 mm
+    en: 135, 36 mm long edge
+  frame_6x6:
+    zh-CN: 120 的 6×4.5 和 6×6，长边 56 mm
+    en: 120 6×4.5 and 6×6, 56 mm long edge
+  frame_6x7:
+    zh-CN: 120 的 6×7，长边 69 mm
+    en: 120 6×7, 69 mm long edge
+  frame_6x9:
+    zh-CN: 120 的 6×9，长边 82.6 mm
+    en: 120 6×9, 82.6 mm long edge
   negative_exposure:
     zh-CN: 负片曝光
     en: Negative Exposure

@@ -9,9 +9,11 @@ use crate::film::jh::Colorimetry;
 use crate::film::model as internals;
 use crate::film::model_cache::ModelCache;
 use crate::film::reference::{self, curve_lookup, scan};
+use crate::film::spatial;
 use crate::film::spectral::{self, COUNT, Spectrum};
-use crate::film::{FilmLibrary, FilmModel, FilmStock, MIDDLE_GRAY, PRINT_LIGHT_KELVIN};
+use crate::film::{FilmLibrary, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_LIGHT_KELVIN};
 use crate::input_transform::reference::mat_vec;
+use crate::pipeline::Size;
 
 /// 第一对的正常曝光点：负片染料量（规格 11.2 记的 0.85、0.67、0.89）。
 #[test]
@@ -409,4 +411,91 @@ fn white_points_agree() {
     let colorimetry = Colorimetry::new();
     let rgb = mat_vec(&model.xyz_to_rgb, colorimetry.white_xyz);
     assert_eq!(rgb, model.white_rgb);
+}
+
+/// 规格 19.3：化学扩散的算法误差（对不截断的高斯）在引擎 MTF 里合多少百分点。全部负片 × 几个渲染宽度和
+/// 画幅；MTF 的线性化公式同 19.3。
+#[test]
+fn dir_blur_error_in_engine_mtf_is_small() {
+    use std::f64::consts::{PI, TAU};
+
+    const MAX_POINTS: f64 = 0.2;
+    /// 测正弦的一行：两头去掉 `MARGIN`，中间 `WINDOW` 个像素上频率是 1 / WINDOW 的整数倍。
+    const WINDOW: usize = 1200;
+
+    let films = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
+    let mut negatives: Vec<FilmStock> = std::fs::read_dir(&films)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension().is_some_and(|e| e == "toml") && !path.ends_with("stocks.toml")
+        })
+        .map(|path| FilmStock::from_toml(&std::fs::read_to_string(path).unwrap()).unwrap())
+        .filter(|stock| stock.spatial.is_some())
+        .collect();
+    negatives.sort_by(|a, b| a.id.cmp(&b.id));
+    assert_eq!(negatives.len(), 12);
+
+    let mut worst = (0.0f64, String::new());
+    for stock in &negatives {
+        let spatial_params = stock.spatial.unwrap();
+        let curve = internals::dye_curve(stock).unwrap();
+        let x = stock.exposure.unwrap().log_h_ref;
+        let gamma: [f64; 3] = std::array::from_fn(|k| {
+            let at = |dx: f64| curve_lookup(&curve, [x + dx; 3])[k];
+            (at(0.005) - at(-0.005)) / 0.01
+        });
+        let mut stock_worst = 0.0f64;
+        for (width, frame) in [
+            (1536, Frame::F135),
+            (2560, Frame::F135),
+            (6000, Frame::F135),
+            (8192, Frame::F135),
+            (11_648, Frame::F135),
+            (8192, Frame::F6x6),
+            (2560, Frame::F6x9),
+        ] {
+            let px_um = spatial::pixel_um(Size::new(width, 1), frame);
+            let sigma = spatial_params.dir_sigma_um.map(|s| s / px_um);
+            let blur = spatial::DirBlur::new(sigma);
+            let margin = blur.halo() + 8;
+            let n = WINDOW + 2 * margin;
+            for i in (2..=WINDOW / 2).step_by(WINDOW / 50) {
+                let f = i as f64 / WINDOW as f64;
+                let src: Vec<[f64; 3]> = (0..n).map(|x| [(TAU * f * x as f64).cos(); 3]).collect();
+                let out = spatial::dir_blur(&src, Size::new(n as u32, 1), &blur);
+                let response: [f64; 3] = std::array::from_fn(|k| {
+                    (margin..margin + WINDOW)
+                        .map(|x| out[x][k] * (TAU * f * x as f64).cos())
+                        .sum::<f64>()
+                        * 2.0
+                        / WINDOW as f64
+                        * if i == WINDOW / 2 { 0.5 } else { 1.0 }
+                });
+                for row in &spatial_params.dir_matrix {
+                    let gain: f64 = (0..3).map(|i| row[i] * gamma[i]).sum();
+                    let error: f64 = (0..3)
+                        .map(|i| {
+                            let r = TAU * spatial_params.scatter_um[i] / px_um * f;
+                            let optical = 1.0 / (1.0 + r * r);
+                            let exact = (-2.0 * PI * PI * sigma[i] * sigma[i] * f * f).exp();
+                            // σ 不到 2 px 的直接卷积和连续高斯的差来自像素采样本身，不是截断或降采样。
+                            let exact = if sigma[i] < 2.0 { response[i] } else { exact };
+                            row[i] * gamma[i] * optical * (response[i] - exact)
+                        })
+                        .sum();
+                    stock_worst = stock_worst.max(100.0 * (error / (1.0 - gain)).abs());
+                }
+            }
+        }
+        eprintln!(
+            "{}：化学扩散的误差在引擎 MTF 里最大 {stock_worst:.3} 个百分点",
+            stock.id
+        );
+        if stock_worst > worst.0 {
+            worst = (stock_worst, stock.id.clone());
+        }
+    }
+    eprintln!("最大 {:.3}（{}），阈值 {MAX_POINTS}", worst.0, worst.1);
+    assert!(worst.0 <= MAX_POINTS);
 }

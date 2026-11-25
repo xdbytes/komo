@@ -3,6 +3,7 @@
 //! 这是规格的可执行版本，GPU 版本的对错以它为准。查找表是模型的一部分（D-22）：这里用
 //! [`FilmModel`] 里 f64 的表，插值方法和 GPU 一样。函数名和规格的小节对应。
 
+use super::frame::Frame;
 use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
     DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3,
@@ -32,6 +33,8 @@ pub struct FilmParams {
     pub dir: f64,
     /// 物理颗粒强度倍率（`[film] grain`，默认 1.0）。
     pub grain: f64,
+    /// 画幅（`[film] frame`，默认 135，第 19.1 节）。
+    pub frame: Frame,
     /// 印放曝光，档（`[print] exposure`）。
     pub print_exposure: f64,
     /// 印放滤色，CC：青、品、黄（`[print] cyan、magenta、yellow`）。
@@ -45,6 +48,7 @@ impl Default for FilmParams {
             halation: 1.0,
             dir: 1.0,
             grain: 1.0,
+            frame: Frame::F135,
             print_exposure: 0.0,
             filters: [0.0; 3],
         }
@@ -354,7 +358,7 @@ pub fn trace_negative_image(
     pixels: &[[f64; 3]],
 ) -> NegativeImageTrace {
     assert_eq!(pixels.len() as u64, size.pixels());
-    let px_um = spatial::pixel_um(size);
+    let px_um = spatial::pixel_um(size, params.frame);
     let sp = &model.spatial;
 
     // N1：L1 线性曝光 E。
@@ -371,7 +375,7 @@ pub fn trace_negative_image(
     let need_hal = hal_weights.iter().any(|&w| w > 0.0);
     let halation_e = if need_hal {
         let down = spatial::downsample_area_rgb(&linear_e, size, hal_size);
-        let hal_px_um = spatial::pixel_um(hal_size);
+        let hal_px_um = spatial::pixel_um(hal_size, params.frame);
         spatial::halation_blur(&down, hal_size, sp.halation_radius_um / hal_px_um)
     } else {
         vec![[0.0; 3]; hal_size.pixels() as usize]
@@ -411,15 +415,8 @@ pub fn trace_negative_image(
 
     // N3：DIR 化学扩散与统一层间抑制。
     let (c_bar, c_dir) = if params.dir > 0.0 {
-        let dir_kernels: [spatial::Kernel1D; 3] =
-            std::array::from_fn(|k| spatial::gaussian_kernel_1d(sp.dir_sigma_um[k] / px_um));
-        let need_blur = dir_kernels.iter().any(|k| k.radius > 0);
-        let bar = if need_blur {
-            let tmp = spatial::convolve_h_3ch(&c0, size, &dir_kernels);
-            spatial::convolve_v_3ch(&tmp, size, &dir_kernels)
-        } else {
-            c0.clone()
-        };
+        let blur = spatial::DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um));
+        let bar = spatial::dir_blur(&c0, size, &blur);
         let a = &sp.dir_matrix;
         let dir_out: Vec<[f64; 3]> = (0..pixels.len())
             .map(|i| {
@@ -437,29 +434,19 @@ pub fn trace_negative_image(
         (c0.clone(), c0.clone())
     };
 
-    // N3 末步：物理颗粒（3×3 染料云空间相关 + Selwyn 面积缩放）。
+    // N3 末步：物理颗粒（染料云和像素面积的空间相关）。
     let c_out = if params.grain > 0.0 {
-        let gw = spatial::grain_kernel_3x3(model.granularity.cloud_diameter_um, px_um);
-        let scale = spatial::grain_scale(
-            model.granularity.aperture_um,
-            model.granularity.cloud_diameter_um,
-            px_um,
-            params.grain,
-        );
-        let mut out = Vec::with_capacity(pixels.len());
-        for y in 0..size.height {
-            for x in 0..size.width {
-                let idx = y as usize * w_usize + x as usize;
-                let c = c_dir[idx];
-                let sig = granularity_lookup(&model.granularity, c);
-                let noisy: [f64; 3] = std::array::from_fn(|k| {
-                    let z = spatial::grain_correlated(x, y, k as u32, gw);
-                    (c[k] + scale * sig[k] * z).max(0.0)
-                });
-                out.push(noisy);
-            }
-        }
-        out
+        let g = &model.granularity;
+        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
+        let field = spatial::grain_field([0, 0], size, &kernel);
+        c_dir
+            .iter()
+            .zip(&field)
+            .map(|(&c, z)| {
+                let sigma = granularity_lookup(g, c);
+                std::array::from_fn(|k| (c[k] + params.grain * sigma[k] * z[k]).max(0.0))
+            })
+            .collect()
     } else {
         c_dir.clone()
     };

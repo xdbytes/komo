@@ -11,6 +11,7 @@
 //! - [`FilmStage`]：GPU 版本（WGSL），流水线的环节；[`FilmLibrary`]：外壳交来的全部胶片包。
 //! - 逐级对比、离散误差、QA-02 和金样图的测试在 `tests/`，阈值和规格第 6 节一致。
 
+mod frame;
 mod gpu;
 pub mod jh;
 mod library;
@@ -22,6 +23,7 @@ pub mod spatial;
 pub mod spectral;
 mod stock;
 
+pub use frame::Frame;
 pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
 pub use model::{

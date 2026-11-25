@@ -7,9 +7,8 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 3 版（M4）：`[film]` 新增克制型空间与颗粒强度倍率 `halation`、`dir`、`grain`
-//! （默认 1.0，范围 0.0–5.0），默认相纸换为 `kodak-portra-endura`（D-34、D-35，
-//! `docs/specs/film-data.md` 第 5.1 节）。
+//! 格式第 4 版（2026-11-25）：`[film]` 新增画幅 `frame`（默认 135，`docs/specs/film-data.md` 第 5.2 节）。
+//! 各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -19,7 +18,9 @@ pub use history::History;
 
 use std::fmt;
 
-use crate::film::{DEFAULT_NEGATIVE, DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
+use crate::film::{
+    DEFAULT_NEGATIVE, DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, Frame,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -41,12 +42,14 @@ fn default_effect() -> f64 {
     1.0
 }
 
-/// `[film]`：负片、负片曝光和空间/颗粒强度倍率。
+/// `[film]`：负片、画幅、负片曝光和空间/颗粒强度倍率。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Film {
     /// 胶片的内部编号。找不到对应的胶片包时用默认的渲染，编号原样保留（film-data.md 第 5 节）。
     pub stock: String,
+    /// 画幅（胶片模型规格第 19.1 节）：照片的长边对上这种底片的长边，空间效果和颗粒按它换算尺度。
+    pub frame: Frame,
     /// 负片曝光，单位是档：场景光乘 2^exposure，0 是不调整，有效范围 ±[`EXPOSURE_LIMIT`]
     /// （胶片模型规格第 1.5 节；第 1 版的 `[exposure] ev`）。
     pub exposure: f64,
@@ -79,6 +82,7 @@ impl Default for Film {
     fn default() -> Self {
         Self {
             stock: DEFAULT_NEGATIVE.to_string(),
+            frame: Frame::F135,
             exposure: 0.0,
             halation: 1.0,
             dir: 1.0,

@@ -9,12 +9,16 @@ use std::sync::Arc;
 
 use wgpu::util::DeviceExt;
 
+use super::frame::Frame;
 use super::library::FilmLibrary;
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, Lut3, MIDDLE_GRAY, NegativeModel,
 };
 use super::reference::{self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
-use super::spatial::{self, HALATION_GAUSSIANS, Kernel1D, MAX_KERNEL_RADIUS};
+use super::spatial::{
+    self, DIR_MAX_STEP, DirBlur, GRAIN_MAX_RADIUS, GrainKernel, HALATION_GAUSSIANS, Kernel1D,
+    MAX_KERNEL_RADIUS,
+};
 use crate::edit::EditState;
 use crate::pipeline::{Gpu, RenderParams, Size, Stage, StageCacheKey};
 
@@ -33,12 +37,16 @@ pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
 pub(super) const WORKGROUP_SIZE: u32 = 8;
 
-/// `NegativeParams` 的大小：11 个 vec4（176 字节）。
-const NEGATIVE_PARAMS_SIZE: u64 = 11 * 16;
+/// `NegativeParams` 的大小：10 个 vec4（160 字节）。
+const NEGATIVE_PARAMS_SIZE: u64 = 10 * 16;
 /// `ConvolveParams` 的大小：1 个 vec4<u32> + 65 个 vec4<f32>（1056 字节）。
 const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `HalationParams` 的大小：2 个 vec4 + 65 个 vec4<f32>（1072 字节）。
 const HALATION_PARAMS_SIZE: u64 = (2 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
+/// `DirParams` 的大小：3 个 vec4 + 降采样 32 个、插值 8 个 vec4<f32>。
+const DIR_PARAMS_SIZE: u64 = (3 + 4 * DIR_MAX_STEP as u64 + DIR_MAX_STEP as u64) * 16;
+/// `GrainParams` 的大小：9 个 vec4<f32>。
+const GRAIN_PARAMS_SIZE: u64 = (GRAIN_MAX_RADIUS as u64 + 1) * 16;
 /// `PrintParams` 的大小：9 个 vec4（144 字节）。
 const PRINT_PARAMS_SIZE: u64 = 9 * 16;
 
@@ -50,6 +58,7 @@ impl FilmParams {
             halation: state.film.halation,
             dir: state.film.dir,
             grain: state.film.grain,
+            frame: state.film.frame,
             print_exposure: state.print.exposure,
             filters: [state.print.cyan, state.print.magenta, state.print.yellow],
         }
@@ -168,6 +177,55 @@ fn halation_params_bytes(kernel: &Kernel1D) -> Vec<u8> {
     bytes
 }
 
+fn push_vec4<T: Copy>(bytes: &mut Vec<u8>, values: [T; 4], to_bytes: impl Fn(T) -> [u8; 4]) {
+    for v in values {
+        bytes.extend_from_slice(&to_bytes(v));
+    }
+}
+
+fn grain_params_bytes(kernel: &GrainKernel) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(GRAIN_PARAMS_SIZE as usize);
+    for &w in &kernel.weights {
+        push_vec4(&mut bytes, [w as f32, 0.0, 0.0, 0.0], f32::to_le_bytes);
+    }
+    bytes
+}
+
+/// DIR 低分辨率格子在当前纹理（整图坐标 `origin` 起）上的参数。
+fn dir_params_bytes(step: usize, origin: [u32; 2]) -> Vec<u8> {
+    let (offset, taps) = spatial::dir_decimation(step);
+    let mut bytes = Vec::with_capacity(DIR_PARAMS_SIZE as usize);
+    push_vec4(
+        &mut bytes,
+        [step as u32, taps.len() as u32, 0, 0],
+        u32::to_le_bytes,
+    );
+    let first = origin.map(|o| spatial::dir_grid(o, 1, step).0 as i32);
+    push_vec4(
+        &mut bytes,
+        [first[0], first[1], offset as i32, 0],
+        i32::to_le_bytes,
+    );
+    push_vec4(
+        &mut bytes,
+        [origin[0] as i32, origin[1] as i32, 0, 0],
+        i32::to_le_bytes,
+    );
+    for n in 0..4 * DIR_MAX_STEP {
+        let w = taps.get(n).copied().unwrap_or(0.0) as f32;
+        push_vec4(&mut bytes, [w, 0.0, 0.0, 0.0], f32::to_le_bytes);
+    }
+    for phase in 0..DIR_MAX_STEP {
+        let w = if phase < step {
+            spatial::dir_interpolation(step, phase).1
+        } else {
+            [0.0; 4]
+        };
+        push_vec4(&mut bytes, w.map(|v| v as f32), f32::to_le_bytes);
+    }
+    bytes
+}
+
 fn tex_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
@@ -242,7 +300,7 @@ pub(super) struct NegativeScratch {
     pub e_scat_h: wgpu::Texture,
     pub log_h_tex: wgpu::Texture,
     pub c0_tex: wgpu::Texture,
-    pub c_bar_h: wgpu::Texture,
+    dir: DirScratch,
     hal_size: Size,
     pub hal_src: wgpu::Texture,
     pub hal_tmp: wgpu::Texture,
@@ -250,15 +308,67 @@ pub(super) struct NegativeScratch {
     pub hal_out: wgpu::Texture,
 }
 
+/// DIR 化学扩散的中间纹理（规格第 19.3 节）。
+enum DirScratch {
+    /// 不用模糊。
+    None,
+    /// 直接卷积：横向一遍的结果。
+    Direct(wgpu::Texture),
+    Grid(Box<DirGrid>),
+}
+
+/// 低分辨率格子的纹理：`rows` 是横向降采样、竖向插值的结果（格子宽、全高），`cells` 是格子（乒乓两张）。
+struct DirGrid {
+    step: usize,
+    rows: [wgpu::Texture; 2],
+    cells: [wgpu::Texture; 2],
+}
+
+impl DirScratch {
+    fn new(device: &wgpu::Device, size: Size, blur: Option<&DirBlur>) -> Self {
+        match blur {
+            None => Self::None,
+            Some(blur) if blur.step == 1 => Self::Direct(create_texture(
+                device,
+                "film-neg-cbar-h",
+                NEGATIVE_FORMAT,
+                size,
+            )),
+            Some(blur) => {
+                let (_, width) = spatial::dir_grid(0, size.width, blur.step);
+                let (_, height) = spatial::dir_grid(0, size.height, blur.step);
+                let texture = |label, size| {
+                    std::array::from_fn(|_| create_texture(device, label, NEGATIVE_FORMAT, size))
+                };
+                Self::Grid(Box::new(DirGrid {
+                    step: blur.step,
+                    rows: texture("film-neg-dir-rows", Size::new(width, size.height)),
+                    cells: texture("film-neg-dir-cells", Size::new(width, height)),
+                }))
+            }
+        }
+    }
+
+    /// 现有的纹理够不够这次用（多出来的不释放：拖动 DIR 强度经过 0 时不来回分配）。
+    fn fits(&self, blur: Option<&DirBlur>) -> bool {
+        match (self, blur) {
+            (_, None) => true,
+            (Self::Direct(_), Some(blur)) => blur.step == 1,
+            (Self::Grid(grid), Some(blur)) => blur.step == grid.step,
+            (Self::None, Some(_)) => false,
+        }
+    }
+}
+
 impl NegativeScratch {
-    fn new(device: &wgpu::Device, size: Size, hal_size: Size) -> Self {
+    fn new(device: &wgpu::Device, size: Size, hal_size: Size, blur: Option<&DirBlur>) -> Self {
         Self {
             size,
             e_tex: create_texture(device, "film-neg-e", NEGATIVE_FORMAT, size),
             e_scat_h: create_texture(device, "film-neg-scat-h", NEGATIVE_FORMAT, size),
             log_h_tex: create_texture(device, "film-neg-logh", NEGATIVE_FORMAT, size),
             c0_tex: create_texture(device, "film-neg-c0", NEGATIVE_FORMAT, size),
-            c_bar_h: create_texture(device, "film-neg-cbar-h", NEGATIVE_FORMAT, size),
+            dir: DirScratch::new(device, size, blur),
             hal_size,
             hal_src: create_texture(device, "film-neg-hal-src", NEGATIVE_FORMAT, hal_size),
             hal_tmp: create_texture(device, "film-neg-hal-tmp", NEGATIVE_FORMAT, hal_size),
@@ -288,7 +398,6 @@ fn negative_params_bytes(
             "{name}强度 {v} 超出范围 [0, {EFFECT_LIMIT}]"
         );
     }
-    let px_um = spatial::pixel_um(full_size);
     let sp = &negative.spatial;
     let hal_w: [f64; 3] = std::array::from_fn(|k| {
         (f.halation * sp.halation_weight[k]).clamp(0.0, spatial::MAX_HALATION_WEIGHT)
@@ -298,14 +407,6 @@ fn negative_params_bytes(
     } else {
         0.0
     };
-    let gw = spatial::grain_kernel_3x3(negative.granularity.cloud_diameter_um, px_um);
-    let g_scale = spatial::grain_scale(
-        negative.granularity.aperture_um,
-        negative.granularity.cloud_diameter_um,
-        px_um,
-        f.grain,
-    );
-
     let curve = curve_params(&negative.curve);
     let raw_last = (DYE_CURVE_POINTS - 1) as f64;
     let raw_x0: [f64; 3] = std::array::from_fn(|j| negative.curve_raw.range[j][0]);
@@ -317,12 +418,12 @@ fn negative_params_bytes(
     let gran_scale: [f64; 3] =
         std::array::from_fn(|k| gran_last / negative.granularity.max_density[k]);
 
-    let float_words: [[f64; 4]; 10] = [
+    let float_words: [[f64; 4]; 9] = [
         [
             f.exposure.exp2(),
             negative.log_h_ref - MIDDLE_GRAY.log10(),
             f.dir,
-            g_scale,
+            f.grain,
         ],
         [curve[0], curve[1], 0.0, 0.0],
         [raw_x0[0], raw_x0[1], raw_x0[2], 0.0],
@@ -347,7 +448,6 @@ fn negative_params_bytes(
             0.0,
         ],
         [gran_scale[0], gran_scale[1], gran_scale[2], 0.0],
-        [gw[0], gw[1], gw[2], 0.0],
     ];
     let mut bytes = Vec::with_capacity(NEGATIVE_PARAMS_SIZE as usize);
     for v in float_words.iter().flatten() {
@@ -369,6 +469,7 @@ fn negative_params_bytes(
 struct HalCacheKey {
     stock_id: String,
     exposure_bits: u64,
+    frame: Frame,
     hal_size: Size,
 }
 
@@ -377,7 +478,12 @@ pub struct NegativeStage {
     downsample_pipeline: wgpu::ComputePipeline,
     downsample_layout: wgpu::BindGroupLayout,
     convolve_h_pipeline: wgpu::ComputePipeline,
+    convolve_v_pipeline: wgpu::ComputePipeline,
     convolve_layout: wgpu::BindGroupLayout,
+    dir_down_h_pipeline: wgpu::ComputePipeline,
+    dir_down_v_pipeline: wgpu::ComputePipeline,
+    dir_up_v_pipeline: wgpu::ComputePipeline,
+    dir_layout: wgpu::BindGroupLayout,
     halation_h_pipeline: wgpu::ComputePipeline,
     halation_v_pipeline: wgpu::ComputePipeline,
     halation_v_mix_pipeline: wgpu::ComputePipeline,
@@ -387,13 +493,20 @@ pub struct NegativeStage {
     l1_layout: wgpu::BindGroupLayout,
     scatter_pipeline: wgpu::ComputePipeline,
     scatter_layout: wgpu::BindGroupLayout,
-    dir_grain_pipeline: wgpu::ComputePipeline,
-    dir_grain_layout: wgpu::BindGroupLayout,
+    neg_module: wgpu::ShaderModule,
+    /// 最后一遍（DIR 的最后一步 + 颗粒），下标是 DIR 走不走低分辨率格子。
+    final_layouts: [wgpu::BindGroupLayout; 2],
+    /// 最后一遍的管线：`[走不走格子][颗粒核半宽 − 1]`，用到才建。
+    final_pipelines: [[Option<wgpu::ComputePipeline>; GRAIN_MAX_RADIUS]; 2],
     params: wgpu::Buffer,
     /// 光晕的三级高斯各一份。
     hal_conv: [wgpu::Buffer; HALATION_GAUSSIANS.len()],
     scatter_conv: wgpu::Buffer,
     dir_conv: wgpu::Buffer,
+    dir_params: wgpu::Buffer,
+    grain_params: wgpu::Buffer,
+    /// 上一次的颗粒核：`(孔径, 云径, 像素尺度)` 不变就不重算。
+    grain_kernel: Option<([f64; 3], GrainKernel)>,
     scratch: Option<NegativeScratch>,
     /// 分块 / 100% 视口渲染时缓存的整幅低频光晕图。
     external_hal: Option<(HalCacheKey, wgpu::Texture)>,
@@ -439,6 +552,26 @@ impl NegativeStage {
             "convolve_h",
             &convolve_layout,
         );
+        let convolve_v_pipeline = make_compute(
+            device,
+            "film-convolve-v",
+            &spatial_module,
+            "convolve_v",
+            &convolve_layout,
+        );
+        let dir_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("film-dir-grid"),
+            entries: &[
+                tex_entry(0),
+                storage_tex_entry(1, NEGATIVE_FORMAT),
+                uniform_entry(6),
+            ],
+        });
+        let dir_pipeline =
+            |entry: &str| make_compute(device, entry, &spatial_module, entry, &dir_layout);
+        let dir_down_h_pipeline = dir_pipeline("dir_down_h");
+        let dir_down_v_pipeline = dir_pipeline("dir_down_v");
+        let dir_up_v_pipeline = dir_pipeline("dir_up_v");
         let halation_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("film-halation"),
             entries: &[
@@ -511,26 +644,31 @@ impl NegativeStage {
             &scatter_layout,
         );
 
-        let dir_grain_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("film-dir-grain"),
-            entries: &[
-                tex_entry(0),
-                tex_entry(1),
-                tex_entry(2),
-                storage_tex_entry(3, NEGATIVE_FORMAT),
-                uniform_entry(5),
-                uniform_entry(6),
-                ro_storage_entry(7),
-                ro_storage_entry(8),
-            ],
+        let dir_grain_entries = [
+            tex_entry(0),
+            tex_entry(1),
+            tex_entry(2),
+            storage_tex_entry(3, NEGATIVE_FORMAT),
+            uniform_entry(5),
+            uniform_entry(6),
+            ro_storage_entry(7),
+            ro_storage_entry(8),
+            uniform_entry(11),
+        ];
+        // 低分辨率格子的那一种：没有卷积核（6），多一个格子参数（12）。
+        let final_layouts = [false, true].map(|grid| {
+            let entries = dir_grain_entries.map(|e| {
+                if grid && e.binding == 6 {
+                    uniform_entry(12)
+                } else {
+                    e
+                }
+            });
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("film-dir-grain"),
+                entries: &entries,
+            })
         });
-        let dir_grain_pipeline = make_compute(
-            device,
-            "film-dir-grain",
-            &neg_module,
-            "dir_and_grain",
-            &dir_grain_layout,
-        );
 
         let make_uniform = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -545,7 +683,12 @@ impl NegativeStage {
             downsample_pipeline,
             downsample_layout,
             convolve_h_pipeline,
+            convolve_v_pipeline,
             convolve_layout,
+            dir_down_h_pipeline,
+            dir_down_v_pipeline,
+            dir_up_v_pipeline,
+            dir_layout,
             halation_h_pipeline,
             halation_v_pipeline,
             halation_v_mix_pipeline,
@@ -555,12 +698,16 @@ impl NegativeStage {
             l1_layout,
             scatter_pipeline,
             scatter_layout,
-            dir_grain_pipeline,
-            dir_grain_layout,
+            neg_module,
+            final_layouts,
+            final_pipelines: Default::default(),
             params: make_uniform("film-negative-params", NEGATIVE_PARAMS_SIZE),
             hal_conv: std::array::from_fn(|_| make_uniform("film-hal-conv", HALATION_PARAMS_SIZE)),
             scatter_conv: make_uniform("film-scatter-conv", CONVOLVE_PARAMS_SIZE),
             dir_conv: make_uniform("film-dir-conv", CONVOLVE_PARAMS_SIZE),
+            dir_params: make_uniform("film-dir-params", DIR_PARAMS_SIZE),
+            grain_params: make_uniform("film-grain-params", GRAIN_PARAMS_SIZE),
+            grain_kernel: None,
             scratch: None,
             external_hal: None,
             library,
@@ -649,27 +796,35 @@ impl NegativeStage {
         let loaded = self.loaded.as_ref().expect("刚刚建好");
         let tex_size = Size::new(output.width(), output.height());
         let hal_size = spatial::halation_size(full_size);
-        let need_alloc = self
-            .scratch
-            .as_ref()
-            .is_none_or(|s| s.size != tex_size || s.hal_size != hal_size);
-        if need_alloc {
-            self.scratch = Some(NegativeScratch::new(gpu.device, tex_size, hal_size));
-        }
-        let scratch = self.scratch.as_ref().expect("刚刚分配");
 
-        let px_um = spatial::pixel_um(full_size);
+        let px_um = spatial::pixel_um(full_size, state.film.frame);
         let sp = &loaded.model.spatial;
         let scatter_kernels: [Kernel1D; 3] =
             std::array::from_fn(|k| spatial::exp_kernel_1d(sp.scatter_um[k] / px_um));
-        let dir_kernels: [Kernel1D; 3] =
-            std::array::from_fn(|k| spatial::gaussian_kernel_1d(sp.dir_sigma_um[k] / px_um));
         let need_scatter = scatter_kernels.iter().any(|k| k.radius > 0);
         let need_hal = external_hal.is_none()
             && state.film.halation > 0.0
             && sp.halation_weight.iter().any(|&w| w > 0.0);
-        let need_dir = state.film.dir > 0.0;
-        let need_dir_blur = need_dir && dir_kernels.iter().any(|k| k.radius > 0);
+        let blur = DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um));
+        let blur = Some(blur).filter(|b| state.film.dir > 0.0 && !b.is_identity());
+
+        match &mut self.scratch {
+            Some(s) if s.size == tex_size && s.hal_size == hal_size => {
+                // 尺寸没变，只是换了 DIR 的算法（换胶片、换画幅）：别的纹理留着用。
+                if !s.dir.fits(blur.as_ref()) {
+                    s.dir = DirScratch::new(gpu.device, tex_size, blur.as_ref());
+                }
+            }
+            slot => {
+                *slot = Some(NegativeScratch::new(
+                    gpu.device,
+                    tex_size,
+                    hal_size,
+                    blur.as_ref(),
+                ));
+            }
+        }
+        let scratch = self.scratch.as_ref().expect("刚刚分配");
 
         gpu.queue.write_buffer(
             &self.params,
@@ -681,15 +836,35 @@ impl NegativeStage {
             0,
             &convolve_params_bytes(&scatter_kernels),
         );
+        if let Some(blur) = &blur {
+            gpu.queue
+                .write_buffer(&self.dir_conv, 0, &convolve_params_bytes(&blur.kernels));
+            if blur.step > 1 {
+                gpu.queue.write_buffer(
+                    &self.dir_params,
+                    0,
+                    &dir_params_bytes(blur.step, tile_origin),
+                );
+            }
+        }
+        let g = &loaded.model.granularity;
+        let key = [g.aperture_um, g.cloud_diameter_um, px_um];
+        let grain = match self.grain_kernel {
+            Some((cached, kernel)) if cached == key => kernel,
+            _ => {
+                let kernel = spatial::grain_kernel(key[0], key[1], key[2]);
+                self.grain_kernel = Some((key, kernel));
+                kernel
+            }
+        };
         gpu.queue
-            .write_buffer(&self.dir_conv, 0, &convolve_params_bytes(&dir_kernels));
+            .write_buffer(&self.grain_params, 0, &grain_params_bytes(&grain));
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let input_v = view(input);
         let e_v = view(&scratch.e_tex);
         let scat_h_v = view(&scratch.e_scat_h);
         let log_h_v = view(&scratch.log_h_tex);
         let c0_v = view(&scratch.c0_tex);
-        let c_bar_h_v = view(&scratch.c_bar_h);
         let output_v = view(output);
 
         // N1：L1 线性有效曝光 E。
@@ -754,7 +929,7 @@ impl NegativeStage {
             self.record_halation_blur(
                 gpu,
                 encoder,
-                sp.halation_radius_um,
+                sp.halation_radius_um / spatial::pixel_um(hal_size, state.film.frame),
                 hal_size,
                 src_for_blur,
                 &hal_tmp_v,
@@ -830,73 +1005,135 @@ impl NegativeStage {
             tex_size,
         );
 
-        // N3-H：DIR 化学扩散水平高斯卷积（仅在 s_dir > 0 且核非单位冲激时跑）。
-        let n3_cbar_v = if need_dir_blur {
-            let bg = convolve_bg(
-                gpu.device,
-                &self.convolve_layout,
-                &c0_v,
-                &c_bar_h_v,
-                &self.dir_conv,
-            );
-            dispatch(
-                encoder,
-                "film-dir-h",
-                &self.convolve_h_pipeline,
-                &bg,
-                tex_size,
-            );
-            &c_bar_h_v
-        } else {
-            &c0_v
+        // N3：DIR 化学扩散（直接卷积的横向一遍，或低分辨率格子），再是最后一遍（扩散的最后一步 +
+        // C_raw^(1) 抑制 + 物理颗粒）。
+        let use_grid = matches!(&blur, Some(b) if b.step > 1);
+        let c_bar_v = match (&scratch.dir, &blur) {
+            (DirScratch::Direct(tmp), Some(_)) => {
+                let tmp_v = view(tmp);
+                let bg = convolve_bg(
+                    gpu.device,
+                    &self.convolve_layout,
+                    &c0_v,
+                    &tmp_v,
+                    &self.dir_conv,
+                );
+                dispatch(
+                    encoder,
+                    "film-dir-h",
+                    &self.convolve_h_pipeline,
+                    &bg,
+                    tex_size,
+                );
+                tmp_v
+            }
+            (DirScratch::Grid(grid), Some(_)) => self.record_dir_grid(gpu, encoder, &c0_v, grid),
+            _ => c0_v.clone(),
         };
-
-        // N3-V：DIR 垂直扩散 + C_raw^(1) 抑制 + 3×3 染料云物理颗粒。
-        let dir_grain_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let conv_entry = if use_grid {
+            buffer_bind(12, &self.dir_params)
+        } else {
+            if blur.is_none() {
+                // 不用模糊：最后一遍的竖向卷积只取中心。
+                gpu.queue.write_buffer(
+                    &self.dir_conv,
+                    0,
+                    &convolve_params_bytes(&[Kernel1D::identity(); 3]),
+                );
+            }
+            buffer_bind(6, &self.dir_conv)
+        };
+        let layout = &self.final_layouts[usize::from(use_grid)];
+        let pipeline = self.final_pipelines[usize::from(use_grid)][grain.radius - 1]
+            .get_or_insert_with(|| {
+                make_final(gpu.device, &self.neg_module, layout, use_grid, grain.radius)
+            });
+        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("film-dir-grain"),
-            layout: &self.dir_grain_layout,
+            layout,
             entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&log_h_v),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&c0_v),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(n3_cbar_v),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&output_v),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: self.params.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: self.dir_conv.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: loaded.tables.negative_curve_raw.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 8,
-                    resource: loaded.tables.granularity.as_entire_binding(),
-                },
+                texture_bind(0, &log_h_v),
+                texture_bind(1, &c0_v),
+                texture_bind(2, &c_bar_v),
+                texture_bind(3, &output_v),
+                buffer_bind(5, &self.params),
+                conv_entry,
+                buffer_bind(7, &loaded.tables.negative_curve_raw),
+                buffer_bind(8, &loaded.tables.granularity),
+                buffer_bind(11, &self.grain_params),
             ],
         });
-        dispatch(
-            encoder,
-            "film-dir-grain",
-            &self.dir_grain_pipeline,
-            &dir_grain_bg,
-            tex_size,
-        );
+        dispatch(encoder, "film-dir-grain", pipeline, &bg, tex_size);
+    }
+
+    /// 规格 19.3：DIR 化学扩散的低分辨率格子：横、竖降采样，格子上横、竖卷积，竖向插值。返回的纹理是格子
+    /// 宽、全高，横向插值在最后一遍里做。
+    fn record_dir_grid(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        c0: &wgpu::TextureView,
+        grid: &DirGrid,
+    ) -> wgpu::TextureView {
+        let DirGrid { rows, cells, .. } = grid;
+        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
+        let size = |t: &wgpu::Texture| Size::new(t.width(), t.height());
+        let rows_v = rows.each_ref().map(view);
+        let cells_v = cells.each_ref().map(view);
+        let grid_bg = |src: &wgpu::TextureView, dst: &wgpu::TextureView| {
+            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("film-dir-grid"),
+                layout: &self.dir_layout,
+                entries: &[
+                    texture_bind(0, src),
+                    texture_bind(1, dst),
+                    buffer_bind(6, &self.dir_params),
+                ],
+            })
+        };
+        let conv_bg = |src: &wgpu::TextureView, dst: &wgpu::TextureView| {
+            convolve_bg(gpu.device, &self.convolve_layout, src, dst, &self.dir_conv)
+        };
+        let steps = [
+            (
+                &self.dir_down_h_pipeline,
+                grid_bg(c0, &rows_v[0]),
+                size(&rows[0]),
+            ),
+            (
+                &self.dir_down_v_pipeline,
+                grid_bg(&rows_v[0], &cells_v[0]),
+                size(&cells[0]),
+            ),
+            (
+                &self.convolve_h_pipeline,
+                conv_bg(&cells_v[0], &cells_v[1]),
+                size(&cells[1]),
+            ),
+            (
+                &self.convolve_v_pipeline,
+                conv_bg(&cells_v[1], &cells_v[0]),
+                size(&cells[0]),
+            ),
+            (
+                &self.dir_up_v_pipeline,
+                grid_bg(&cells_v[0], &rows_v[1]),
+                size(&rows[1]),
+            ),
+        ];
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("film-dir-grid"),
+            timestamp_writes: None,
+        });
+        for (pipeline, bind_group, size) in &steps {
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, bind_group, &[]);
+            let [x, y] = workgroups(*size);
+            pass.dispatch_workgroups(x, y, 1);
+        }
+        drop(pass);
+        let [_, up] = rows_v;
+        up
     }
 
     /// 计算整幅光晕低频图并写进 `hal_out`（供阶段 4 分块渲染在循环前预计算一次）。
@@ -918,7 +1155,7 @@ impl NegativeStage {
         let need_alloc = self.scratch.as_ref().is_none_or(|s| s.hal_size != hal_size);
         if need_alloc {
             let cur_size = self.scratch.as_ref().map_or(hal_size, |s| s.size);
-            self.scratch = Some(NegativeScratch::new(gpu.device, cur_size, hal_size));
+            self.scratch = Some(NegativeScratch::new(gpu.device, cur_size, hal_size, None));
         }
         let scratch = self.scratch.as_ref().expect("刚刚分配");
         gpu.queue.write_buffer(
@@ -959,7 +1196,7 @@ impl NegativeStage {
         self.record_halation_blur(
             gpu,
             encoder,
-            loaded.model.spatial.halation_radius_um,
+            loaded.model.spatial.halation_radius_um / spatial::pixel_um(hal_size, state.film.frame),
             hal_size,
             &src_v,
             &tmp_v,
@@ -975,14 +1212,14 @@ impl NegativeStage {
         &self,
         gpu: Gpu<'_>,
         encoder: &mut wgpu::CommandEncoder,
-        radius_um: f64,
+        radius_px: f64,
         hal_size: Size,
         src: &wgpu::TextureView,
         tmp: &wgpu::TextureView,
         levels: &[wgpu::TextureView; 2],
         out: &wgpu::TextureView,
     ) {
-        let kernels = spatial::halation_kernels(radius_um / spatial::pixel_um(hal_size));
+        let kernels = spatial::halation_kernels(radius_px);
         for (buffer, kernel) in self.hal_conv.iter().zip(&kernels) {
             gpu.queue
                 .write_buffer(buffer, 0, &halation_params_bytes(kernel));
@@ -1070,6 +1307,56 @@ fn make_compute(
     })
 }
 
+/// 负片环节的最后一遍：DIR 的最后一步（`grid` 是低分辨率格子的横向插值，否则是直接卷积的竖向一遍）、
+/// 抑制、半宽 `radius` 的颗粒核。
+fn make_final(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::BindGroupLayout,
+    grid: bool,
+    radius: usize,
+) -> wgpu::ComputePipeline {
+    let side = WORKGROUP_SIZE as usize + 2 * radius;
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("film-dir-grain"),
+        bind_group_layouts: &[Some(layout)],
+        immediate_size: 0,
+    });
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("film-dir-grain"),
+        layout: Some(&pipeline_layout),
+        module,
+        entry_point: Some(if grid {
+            "dir_up_and_grain"
+        } else {
+            "dir_and_grain"
+        }),
+        compilation_options: wgpu::PipelineCompilationOptions {
+            constants: &[
+                ("GRAIN_RADIUS", radius as f64),
+                ("GRAIN_SAMPLES", (side * side) as f64),
+            ],
+            // 用之前都写满了，不用先清零。
+            zero_initialize_workgroup_memory: false,
+        },
+        cache: None,
+    })
+}
+
+fn texture_bind(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
+fn buffer_bind(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: buffer.as_entire_binding(),
+    }
+}
+
 fn convolve_bg(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
@@ -1143,7 +1430,7 @@ impl Stage for NegativeStage {
         let Some(sp) = resolved.negative.spatial else {
             return 0;
         };
-        let px_um = spatial::pixel_um(params.geometry.size);
+        let px_um = spatial::pixel_um(params.geometry.size, params.state.film.frame);
         let scatter_r = sp
             .scatter_um
             .iter()
@@ -1151,11 +1438,7 @@ impl Stage for NegativeStage {
             .max()
             .unwrap_or(0);
         let dir_r = if params.state.film.dir > 0.0 {
-            sp.dir_sigma_um
-                .iter()
-                .map(|&s| spatial::gaussian_kernel_1d(s / px_um).radius)
-                .max()
-                .unwrap_or(0)
+            DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um)).halo()
         } else {
             0
         };
@@ -1174,6 +1457,7 @@ impl Stage for NegativeStage {
         let key = HalCacheKey {
             stock_id: resolved.negative.id.clone(),
             exposure_bits: state.film.exposure.to_bits(),
+            frame: state.film.frame,
             hal_size,
         };
         if self.external_hal.as_ref().is_some_and(|(k, _)| *k == key) {

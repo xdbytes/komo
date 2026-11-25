@@ -33,18 +33,13 @@ fn probe_l2(@builtin(global_invocation_id) id: vec3<u32>) {
     probe_out[id.y * size.x + id.x] = vec4<f32>(c0, 0.0);
 }
 
-// 颗粒纯整数 PRNG 探针：输出每个像素通道 0 的 4 个 24 位整数采样，验证与 Rust 参考逐位相同。
+// 颗粒纯整数 PRNG 探针：输出每个像素三个通道的 4 字节之和，验证与 Rust 参考逐位相同。
 @compute @workgroup_size(8, 8)
-fn probe_grain_u32(@builtin(global_invocation_id) id: vec3<u32>) {
+fn probe_grain_sums(@builtin(global_invocation_id) id: vec3<u32>) {
     let full = params.tile_info.zw;
     if id.x >= full.x || id.y >= full.y {
         return;
     }
-    let gxy = id.xy + params.tile_info.xy;
-    probe_u32[id.y * full.x + id.x] = vec4<u32>(
-        grain_u32(gxy.x, gxy.y, 0u, 0u),
-        grain_u32(gxy.x, gxy.y, 1u, 1u),
-        grain_u32(gxy.x, gxy.y, 2u, 2u),
-        grain_u32(gxy.x, gxy.y, 0u, 3u),
-    );
+    probe_u32[id.y * full.x + id.x] =
+        vec4<u32>(grain_sums(id.xy + params.tile_info.xy), 0u);
 }

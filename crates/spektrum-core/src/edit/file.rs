@@ -1,17 +1,21 @@
 //! 编辑状态的 TOML 文本格式。参数附属文件、预设、复制设置都用它（UX-04、UX-07）。
 //!
-//! 第 2 版写出来是这样：
+//! 第 4 版写出来是这样：
 //!
 //! ```toml
-//! format = 2
+//! format = 4
 //! app = "0.1.0"
 //!
 //! [film]
 //! stock = "kodak-portra-400"
+//! frame = "135"
 //! exposure = 0.5
+//! halation = 1.0
+//! dir = 1.0
+//! grain = 1.0
 //!
 //! [print]
-//! paper = "kodak-endura-premier"
+//! paper = "kodak-portra-endura"
 //! exposure = 0.0
 //! cyan = 0.0
 //! magenta = 0.0
@@ -21,7 +25,7 @@
 //! 规则（和 `docs/architecture.md` 第 3 节一致）：
 //!
 //! - `format`：格式版本，整数。写出的内容有任何变化（加参数、删参数、改名、改单位或含义）
-//!   都要把 [`FORMAT_VERSION`] 加一，同时改测试里的格式样本（`tests.rs` 的 `FORMAT_2_SAMPLE`），
+//!   都要把 [`FORMAT_VERSION`] 加一，同时改测试里的格式样本（`tests.rs` 的 `FORMAT_4_SAMPLE`），
 //!   并在本文件写明这一版改了什么。版本号不加，旧程序读到新文件就可能悄悄丢参数。
 //! - `app`：写入它的程序版本，由外壳给出。只做记录，读的时候不看，缺了也能读。
 //! - 读到比 [`FORMAT_VERSION`] 新的格式：报 [`FileError::NewerFormat`]。外壳不能覆盖这样的文件，
@@ -39,6 +43,8 @@
 //! - 第 3 版（M4，空间效果与颗粒，D-34、D-35）：`[film]` 新增 `halation`、`dir`、`grain`（默认 1.0），
 //!   默认相纸换为 `kodak-portra-endura`（`docs/specs/film-data.md` 第 5.1 节）。读第 1、2 版时
 //!   缺省字段自动取默认值，原 `paper` 保留。
+//! - 第 4 版（120 画幅，SIM-03）：`[film]` 新增画幅 `frame`（`135`、`6x6`、`6x7`、`6x9`，默认 `135`，
+//!   `docs/specs/film-data.md` 第 5.2 节）。读旧版时缺省取 135。
 
 use std::fmt;
 
@@ -47,7 +53,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;

@@ -49,7 +49,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::edit::{self, EditState, FileError};
 use spektrum_core::export_encode::ExportSpace;
-use spektrum_core::film::{FilmLibrary, StockKind};
+use spektrum_core::film::{FilmLibrary, Frame, StockKind};
 use spektrum_core::schedule::{Phase, RequestClock};
 
 use crate::assets::{brand_icon_large, brand_icon_small, studio_icon};
@@ -68,7 +68,7 @@ use crate::theme::{
 };
 use crate::ui::{
     GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel, PaneHeader, PaneShadowLayer,
-    PanelSection,
+    PanelSection, PillSwitch,
 };
 use browser::{
     BrowserEntry, QuickFolder, QuickFolderKind, folder_display_name, photo_format_tag,
@@ -1250,6 +1250,16 @@ impl Editor {
             StockKind::Negative => state.film.stock = id,
             StockKind::Paper | StockKind::PrintFilm => state.print.paper = id,
         }
+        self.commit(state, window, cx);
+    }
+
+    /// 换画幅：记一步（胶片模型规格第 19.1 节，SIM-03）。
+    fn on_frame(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        state.film.frame = frame;
         self.commit(state, window, cx);
     }
 
@@ -3013,6 +3023,7 @@ impl Editor {
             .child(
                 PanelSection::new(t!("inspector.negative"))
                     .divided()
+                    .child(self.render_frame_row(cx))
                     .child(self.control(Param::NegativeExposure).clone())
                     .child(
                         v_flex()
@@ -3052,6 +3063,78 @@ impl Editor {
             .overflow_hidden()
             .child(header)
             .child(body)
+    }
+
+    /// “负片”节的画幅：标签（不是 135 时带指示点，双击复位）+ 分段胶囊，和下面的数值参数同一条脊线。
+    fn render_frame_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let tokens = StudioTokens::of(cx);
+        let disabled = self.document.is_none();
+        let frame = self
+            .document
+            .as_ref()
+            .map(|document| document.state().film.frame)
+            .unwrap_or_default();
+        let selected = Frame::ALL.iter().position(|f| *f == frame).unwrap_or(0);
+        let editor = cx.entity().downgrade();
+        let switch = Frame::ALL
+            .iter()
+            .fold(
+                PillSwitch::new("frame", selected, t!("inspector.frame")),
+                |switch, frame| {
+                    let (label, description) = frame_text(*frame);
+                    switch.option(label, description)
+                },
+            )
+            .disabled(disabled)
+            .on_change(move |index, window, cx| {
+                let _ = editor.update(cx, |editor, cx| {
+                    editor.on_frame(Frame::ALL[index], window, cx);
+                });
+            });
+        h_flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                h_flex()
+                    .id("frame-label")
+                    .items_center()
+                    .gap_1p5()
+                    .tooltip(|window, cx| {
+                        Tooltip::new(SharedString::from(t!("inspector.frame_tooltip")))
+                            .build(window, cx)
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            if event.click_count >= 2 {
+                                this.on_frame(Frame::default(), window, cx);
+                            }
+                        }),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_medium()
+                            .text_color(if disabled {
+                                theme.muted_foreground
+                            } else {
+                                theme.foreground
+                            })
+                            .child(t!("inspector.frame")),
+                    )
+                    .when(frame != Frame::default(), |row| {
+                        row.child(
+                            div()
+                                .flex_none()
+                                .size(px(4.0))
+                                .rounded_full()
+                                .bg(tokens.modified_dot),
+                        )
+                    }),
+            )
+            .child(switch)
     }
 
     /// 底部照片条浮卡（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + 右横向异步缩略图条。
@@ -3497,6 +3580,17 @@ impl Render for Editor {
 
 /// 后台打开的结果：照片、它的附属文件、读附属文件的结果。
 type Opened = (Photo, Sidecar, Result<Option<EditState>, LoadError>);
+
+/// 画幅在胶囊上的字（各语言一样的通称）和悬停说明。
+fn frame_text(frame: Frame) -> (&'static str, SharedString) {
+    let (label, description) = match frame {
+        Frame::F135 => ("135", t!("inspector.frame_135")),
+        Frame::F6x6 => ("645/66", t!("inspector.frame_6x6")),
+        Frame::F6x7 => ("67", t!("inspector.frame_6x7")),
+        Frame::F6x9 => ("69", t!("inspector.frame_6x9")),
+    };
+    (label, description.into())
+}
 
 fn file_name(path: &std::path::Path) -> String {
     path.file_name()
