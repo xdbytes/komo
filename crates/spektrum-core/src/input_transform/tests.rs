@@ -982,3 +982,293 @@ fn golden_gpu_8bit() {
         golden_check_8(&name, "GPU 8 位", size, &actual);
     }
 }
+
+// ---------------------------------------------------------------------------
+// 线性浮点输入（v5，D-24：Rgba16Float / Rgba32Float）
+// ---------------------------------------------------------------------------
+
+/// 将有限 f32 转为 IEEE 754 半精度位模式（就近偶舍入，用于构造 Rgba16Float 测试纹理）。
+fn f32_to_f16(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xff) as i32;
+    let frac = bits & 0x007f_ffff;
+    assert!(exp != 0xff, "测试输入必须是有限数：{value}");
+    let unbiased = exp - 127;
+    if unbiased < -24 {
+        return sign;
+    }
+    if unbiased < -14 {
+        let mant = frac | 0x0080_0000;
+        let shift = (-14 - unbiased + 13) as u32;
+        let half_lsb = 1u32 << (shift - 1);
+        let rounded = mant + half_lsb - 1 + ((mant >> shift) & 1);
+        return sign | ((rounded >> shift) as u16);
+    }
+    if unbiased > 15 {
+        return sign | 0x7bff;
+    }
+    let h_exp = ((unbiased + 15) as u16) << 10;
+    let rounded = frac + 0x0000_0fff + ((frac >> 13) & 1);
+    if rounded >= 0x0080_0000 {
+        return sign | (h_exp + 0x0400);
+    }
+    sign | h_exp | ((rounded >> 13) as u16)
+}
+
+/// 一幅半精度线性浮点原图（v5，含 < 0 广色域边缘值与 > 1.0 扩展高光场景光）。
+struct LinearF16Image {
+    size: Size,
+    /// 每个像素存储精确的 f16 位模式（R, G, B），A 固定 1.0（0x3c00）。
+    bits: Vec<[u16; 3]>,
+}
+
+impl LinearF16Image {
+    fn random(size: Size, salt: u32) -> Self {
+        let bits = (0..size.pixels() as u32)
+            .map(|i| {
+                let h0 = lowbias32(i ^ salt);
+                let h1 = lowbias32(h0 ^ 0x9e37_79b9);
+                let h2 = lowbias32(h1 ^ 0x85eb_ca6b);
+                // 映射到 [-0.25, 4.75]，同时覆盖负色域分量、常规 [0, 1] 与 > 1 HDR 场景高光。
+                let to_val = |h: u32| (f64::from(h) / f64::from(u32::MAX) * 5.0 - 0.25) as f32;
+                [
+                    f32_to_f16(to_val(h0)),
+                    f32_to_f16(to_val(h1)),
+                    f32_to_f16(to_val(h2)),
+                ]
+            })
+            .collect();
+        Self { size, bits }
+    }
+
+    fn as_f64(&self) -> Vec<[f64; 3]> {
+        self.bits
+            .iter()
+            .map(|rgb| rgb.map(test_gpu::f16_to_f64))
+            .collect()
+    }
+
+    fn upload_f16(&self, gpu: &TestGpu) -> wgpu::Texture {
+        let pixels: Vec<[u16; 4]> = self
+            .bits
+            .iter()
+            .map(|&[r, g, b]| [r, g, b, 0x3c00])
+            .collect();
+        gpu.upload_texture(
+            super::INPUT_FORMAT_F16,
+            self.size.width,
+            self.size.height,
+            &test_gpu::f16_bytes(&pixels),
+        )
+    }
+
+    fn upload_f32(&self, gpu: &TestGpu) -> wgpu::Texture {
+        let pixels: Vec<[f32; 4]> = self
+            .bits
+            .iter()
+            .map(|&[r, g, b]| {
+                [
+                    test_gpu::f16_to_f64(r) as f32,
+                    test_gpu::f16_to_f64(g) as f32,
+                    test_gpu::f16_to_f64(b) as f32,
+                    1.0,
+                ]
+            })
+            .collect();
+        gpu.upload_texture(
+            super::INPUT_FORMAT_F32,
+            self.size.width,
+            self.size.height,
+            &test_gpu::f32_bytes(&pixels),
+        )
+    }
+}
+
+/// 含符号浮点输入的面积平均绝对值和对应的第 3 级误差阈值（抵消项按绝对值累积舍入）。
+fn signed_output_bound(abs_avg: [f64; 3], span: [u32; 2], matrix: &Mat3, channel: usize) -> f64 {
+    let relative = (f64::from(span[0] + span[1]) + AVERAGE_EXTRA_TERMS) * TWO_U + MATRIX_RELATIVE;
+    let magnitude: f64 = (0..3).map(|j| matrix[channel][j].abs() * abs_avg[j]).sum();
+    relative * magnitude
+}
+
+fn check_float_output(
+    gpu: &TestGpu,
+    label: &str,
+    color_space: &SourceColorSpace,
+    image: &LinearF16Image,
+    source_tex: &wgpu::Texture,
+    size: Size,
+) {
+    let transform = InputTransform::new(&gpu.device, color_space);
+    let output = InputTransform::create_output(&gpu.device, size);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    transform.transform(&gpu.device, &mut encoder, source_tex, &output);
+    gpu.submit_and_wait(encoder);
+    let actual = gpu.read_rgba32f(&output);
+
+    let linear = image.as_f64();
+    let abs_linear: Vec<[f64; 3]> = linear.iter().map(|p| p.map(f64::abs)).collect();
+    let traces = reference::transform_image_linear(color_space, &linear, image.size, size);
+    let matrix = color_space.to_working_space_matrix();
+    let mut worst = (0.0f64, 0.0f64);
+    let mut range = (f64::INFINITY, f64::NEG_INFINITY);
+    let mut failures = Vec::new();
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let index = (y * size.width + x) as usize;
+            let pixel = actual[index];
+            let trace = &traces[index];
+            let abs_avg = reference::area_average(&abs_linear, image.size, size, x, y);
+            if pixel[3] != 1.0 {
+                failures.push(format!("像素 ({x}, {y}) 的 A = {}", pixel[3]));
+            }
+            for k in 0..3 {
+                let expected = trace.output[k];
+                range = (range.0.min(expected), range.1.max(expected));
+                let error = (f64::from(pixel[k]) - expected).abs();
+                let bound = signed_output_bound(abs_avg, trace.span, &matrix, k);
+                let ratio = if bound > 0.0 { error / bound } else { error };
+                if ratio > worst.0 {
+                    worst = (ratio, error);
+                }
+                if error > bound {
+                    failures.push(format!(
+                        "像素 ({x}, {y}) 通道 {k}：GPU {}，参考 {expected}，误差 {error:e}，阈值 {bound:e}",
+                        pixel[k]
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "第 3 级 浮点输出（{label}，{}×{} → {}×{}，{}）：最多用掉阈值的 {:.1}%（误差 {:.2e}），范围 [{:.3}, {:.3}]",
+        image.size.width,
+        image.size.height,
+        size.width,
+        size.height,
+        gpu.info.name,
+        worst.0 * 100.0,
+        worst.1,
+        range.0,
+        range.1,
+    );
+    assert!(
+        failures.is_empty(),
+        "{} 处不符合要求，前几处：\n{}",
+        failures.len(),
+        failures[..failures.len().min(8)].join("\n")
+    );
+}
+
+/// v5 浮点输入（Rgba16Float 与 Rgba32Float）：验证扩展范围（< 0 与 > 1.0 HDR）、
+/// 线性 Display P3 / sRGB / Rec.2020 以及 `with_exposure_ev` 与 f64 参考一致。
+#[test]
+fn stage3_output_linear_float() {
+    let gpu = gpu_or_skip!();
+    let image = LinearF16Image::random(Size::new(197, 149), 0xf160_2026);
+    let tex_f16 = image.upload_f16(gpu);
+    let tex_f32 = image.upload_f32(gpu);
+    for (label, color_space) in [
+        ("线性 Display P3", SourceColorSpace::linear_display_p3()),
+        ("线性 sRGB", SourceColorSpace::linear_srgb()),
+        ("线性 Rec.2020", SourceColorSpace::linear_rec2020()),
+        (
+            "线性 Display P3 +1.5 EV",
+            SourceColorSpace::linear_display_p3().with_exposure_ev(1.5),
+        ),
+    ] {
+        for size in [Size::new(197, 149), Size::new(83, 61), Size::new(17, 11)] {
+            check_float_output(
+                gpu,
+                &format!("{label} f16"),
+                &color_space,
+                &image,
+                &tex_f16,
+                size,
+            );
+            check_float_output(
+                gpu,
+                &format!("{label} f32"),
+                &color_space,
+                &image,
+                &tex_f32,
+                size,
+            );
+        }
+    }
+}
+
+/// v5 浮点输入局部区域渲染（`transform_region`）与整幅渲染在重叠区域逐位一致。
+#[test]
+fn linear_float_transform_region_matches_full() {
+    use crate::pipeline::Gpu;
+
+    let gpu = gpu_or_skip!();
+    let image = LinearF16Image::random(Size::new(163, 127), 0x711e_f160);
+    let source = image.upload_f16(gpu);
+    let color_space = SourceColorSpace::linear_display_p3();
+    let full_size = Size::new(89, 67);
+    let tile_origin = [23u32, 17u32];
+    let tile_size = Size::new(41, 31);
+
+    let transform = InputTransform::new(&gpu.device, &color_space);
+    let full_out = InputTransform::create_output(&gpu.device, full_size);
+    let tile_out = InputTransform::create_output(&gpu.device, tile_size);
+
+    let mut enc1 = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    transform.transform(&gpu.device, &mut enc1, &source, &full_out);
+    gpu.submit_and_wait(enc1);
+    let full_pixels = gpu.read_rgba32f(&full_out);
+
+    let mut enc2 = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    transform.transform_region(
+        Gpu {
+            device: &gpu.device,
+            queue: &gpu.queue,
+        },
+        &mut enc2,
+        &source,
+        &tile_out,
+        full_size,
+        tile_origin,
+    );
+    gpu.submit_and_wait(enc2);
+    let tile_pixels = gpu.read_rgba32f(&tile_out);
+
+    for ty in 0..tile_size.height {
+        for tx in 0..tile_size.width {
+            let tile_idx = (ty * tile_size.width + tx) as usize;
+            let full_idx =
+                ((tile_origin[1] + ty) * full_size.width + (tile_origin[0] + tx)) as usize;
+            for k in 0..4 {
+                assert_eq!(
+                    tile_pixels[tile_idx][k].to_bits(),
+                    full_pixels[full_idx][k].to_bits(),
+                    "浮点分块 ({tx}, {ty}) 通道 {k} 与整幅渲染不一致"
+                );
+            }
+        }
+    }
+}
+
+/// 线性浮点输入若传入非线性曲线（如 sRGB 编码曲线），应明确拒绝。
+#[test]
+#[should_panic(expected = "Curve::Identity")]
+fn linear_float_rejects_nonlinear_color_space() {
+    let gpu = gpu_or_skip!();
+    let image = LinearF16Image::random(Size::new(4, 4), 1);
+    let source = image.upload_f16(gpu);
+    let transform = InputTransform::new(&gpu.device, &SourceColorSpace::srgb());
+    let output = InputTransform::create_output(&gpu.device, Size::new(4, 4));
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    transform.transform(&gpu.device, &mut encoder, &source, &output);
+}

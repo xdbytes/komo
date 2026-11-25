@@ -16,6 +16,9 @@ targets = [
     # iOS 真机和模拟器。
     "aarch64-apple-ios",
     "aarch64-apple-ios-sim",
+    # Android 与鸿蒙（HarmonyOS）真机。
+    "aarch64-linux-android",
+    "aarch64-unknown-linux-ohos",
 ]
 all-features = true
 

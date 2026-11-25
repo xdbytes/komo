@@ -11,6 +11,39 @@ pub const INTERACTIVE_PIXEL_BUDGET: u64 = 2560 * 1600;
 /// （1536 × 960 ≈ 1.47 MP，0.6× 边长，松手立即补全至全分辨率，保 120 Hz 跟手，D-35、UX-01）。
 pub const NEGATIVE_INTERACTIVE_PIXEL_BUDGET: u64 = 1536 * 960;
 
+/// 交互拖动时的渲染像素预算（D-16、D-35）。
+///
+/// 桌面默认沿用 M1 Pro 120 Hz 标定值；移动端（iOS / 鸿蒙 / 安卓）可按设备 GPU 档位或发热状态
+/// 经 [`super::Scheduler::set_budget`] 动态调整。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RenderBudget {
+    /// 常规交互拖动（如命中负片缓存的印放参数拖动）的像素上限。
+    pub interactive: u64,
+    /// 未命中负片缓存（需重算空间效果与颗粒）的交互拖动像素上限。
+    pub negative_interactive: u64,
+}
+
+impl Default for RenderBudget {
+    fn default() -> Self {
+        Self {
+            interactive: INTERACTIVE_PIXEL_BUDGET,
+            negative_interactive: NEGATIVE_INTERACTIVE_PIXEL_BUDGET,
+        }
+    }
+}
+
+impl RenderBudget {
+    /// 构造自定义像素预算。两个上限均不能为 0。
+    pub const fn new(interactive: u64, negative_interactive: u64) -> Self {
+        assert!(interactive > 0, "常规交互像素预算不能为 0");
+        assert!(negative_interactive > 0, "负片交互像素预算不能为 0");
+        Self {
+            interactive,
+            negative_interactive,
+        }
+    }
+}
+
 /// 这次渲染多大。
 ///
 /// - `source`：原图尺寸。

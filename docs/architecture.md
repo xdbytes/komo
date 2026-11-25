@@ -7,16 +7,19 @@
 
 ## 1. 总览
 
-一个 Rust 引擎，两个外壳。引擎只写一份，GPU 部分统一用 wgpu；桌面版和 iOS 版只在界面、照片解码和上屏方式上不同。所有引擎代码都要先过验证闭环（规格 → f64 参考 → GPU 逐级对比 → 金样图 → 三平台 CI；CI 到 M6 才在 GitHub 上运行，见第 6 节）。
+一个 Rust 引擎，开源桌面端与闭源移动端（iOS、鸿蒙 HarmonyOS、安卓 Android）多端共用。引擎只写一份，GPU 部分统一用 wgpu；各端只在界面、照片解码和上屏方式上不同（D-03、D-38）。所有引擎代码都要先过验证闭环（规格 → f64 参考 → GPU 逐级对比 → 金样图 → 三平台 CI；CI 到 M6 才在 GitHub 上运行，见第 6 节）。
 
 ```mermaid
 flowchart TB
-  desktop["桌面版 spektrum-desktop（本仓库）<br/>GPUI + gpui-kit"] -->|Rust 直接调用| core
-  ios["iOS 版（另一个私有仓库，规划中）<br/>SwiftUI"] -->|C 接口 · XCFramework| core
-  core["引擎 spektrum-core<br/>编辑状态 · 渲染调度 · 输入转换 · 胶片环节 · 显示编码 · 导出编码"] --> wgpu["wgpu 30 + WGSL"]
+  desktop["桌面版 spektrum-desktop（本开源仓库）<br/>GPUI + gpui-kit"] -->|Rust 直接调用| core
+  mobile["移动共享 FFI 层（独立私有仓库 spektrum-mobile）<br/>纯 C ABI · wgpu::Surface 零拷贝 · AEAD 胶片解密"] -->|Rust 依赖引用| core
+  ios["iOS 壳（SwiftUI · CAMetalLayer · XCFramework）"] --> mobile
+  android["Android 壳（规划中 · Compose · ANativeWindow）"] --> mobile
+  harmony["鸿蒙壳（规划中 · ArkUI · OHNativeWindow）"] --> mobile
+  core["引擎 spektrum-core<br/>编辑状态 · 渲染调度 · 输入转换 v5 · 胶片环节 · 显示/导出编码 · GPU 直方图"] --> wgpu["wgpu 30 + WGSL"]
   wgpu --> metal["Metal：macOS、iOS"]
   wgpu --> dx["DX12 或 Vulkan：Windows"]
-  wgpu --> vk["Vulkan：Linux"]
+  wgpu --> vk["Vulkan：Linux、Android、HarmonyOS"]
 ```
 
 ## 2. 仓库和 crate
@@ -271,14 +274,14 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 - **统一 EXIF 与成品导出（OUT-01，D-36 第 7 条）**：`spektrum_raw::RawExif`（桌面别名 `photo::exif::ExifData`）在 DNG、6 品牌 RAW、TIFF、JPEG、PNG 间统一提取拍摄参数与 GPS。`src/export.rs` 调用 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024` 分块，块间查 `RequestClock` 取消），原子写临时文件并改名输出 JPEG 8 位（固定质量 95，sRGB/Display P3）或 TIFF 16 位（无损 Deflate + 水平预测，sRGB/Display P3/Adobe RGB），嵌入引擎自生成的 ICC.1:2022 配置与合并 EXIF（保留 GPS、固定 `Orientation = 1`、写入 `Software = "Spektrum <版本>"` 与 `ImageDescription = "Film: <胶片> | Print: <相纸>"`）。导出对话框（`src/editor/export_dialog.rs`）与后台非阻塞进度/取消交互已在 M5 阶段 3 接入。
 - **联网与基准测试**：只有 Velopack 的检查更新，可以关掉；不接任何统计或崩溃上报服务（PRV-01）；基准测试 `--features bench`，见 AGENTS.md。
 
-## 5. iOS 外壳（规划中，独立私有仓库）
+## 5. 移动端外壳（iOS 先行，独立私有仓库 `spektrum-mobile`，D-38）
 
-- 在另一个私有仓库。SwiftUI 写界面。
-- 引擎经 C 接口（UniFFI 或 cbindgen）打包成 XCFramework。iOS 仓库怎么引用本仓库的引擎，待定，最晚 iOS 版开工前定（D-09）。
-- 预览不读回：通过 wgpu 的 Metal 互操作接口取出引擎输出的纹理，直接交给 MTKView。
-- RAW 用系统的 Core Image 解码，解码结果和色彩空间说明交给引擎，和桌面走同一个输入接口（第 3 节）。Core Image 给不出相机原生的 RGB，交的是它输出的线性场景 RGB（浮点，可以大于 1）加线性的色彩说明；输入转换到时升版收浮点（D-24）。
-- 胶片数据是本项目自己数字化的（D-10），iOS 版的胶片包可以加密，解密后交给引擎。商品名的用法写 iOS 版需求时另外考虑（D-11）。
-- 本仓库对 iOS 只检查 `spektrum-core` 能编译到 iOS：M2 起在本地查（`aarch64-apple-ios`，命令见 AGENTS.md；2026-11-22 加了 serde、toml 以后查过），M6 建好远端后加进 CI（路线图）。
+- 位于独立私有仓库 `spektrum-mobile`，严禁进入本开源仓库（D-09）；内部分跨三端共享 Rust 层 `crates/spektrum-mobile-ffi`（纯 C ABI）与 `apple/`（iOS SwiftUI）、`android/`（规划中）、`harmony/`（规划中）。开发期通过本地路径引用 `spektrum-core`，开源仓库建远端后切为锁定 SHA 的 Git Submodule。
+- **跨三端统一零拷贝上屏**：由各平台原生视图提供窗口层句柄（iOS `CAMetalLayer`、Android `ANativeWindow`、鸿蒙 `OHNativeWindow`），在 `spektrum-mobile-ffi` 内直接创建 `wgpu::Surface`（Display P3）零拷贝呈现，零整帧 CPU 读回；实时直方图调用引擎 `spektrum_core::histogram::GpuHistogram`，每帧仅回读 1,040 字节。
+- **照片解码与输入**：iOS 端用 `CIRAWFilter` 解码 Apple ProRAW / DNG / 主流相机 RAW，输出扩展线性浮点 `RGBAh`（`Rgba16Float`）配合线性色彩空间交引擎 `input_transform` v5（D-24）；HEIC / 16 位 TIFF / JPEG / PNG 用 `ImageIO` 解码并保留原样 ICC 交 `SourceColorSpace::from_icc`。FFI 同时保留 16 位原生 + `CameraColor` 入口供未来安卓/鸿蒙纯宽松许可解码器接入。
+- **性能预算与内存保护**：通过 `Scheduler::set_budget(RenderBudget)` 按机型 GPU 档位配置交互像素预算，收到系统内存告警或退后台时调用 `Scheduler::release_caches()` 与 `FilmLibrary::trim_caches()` 主动释放中间显存与非活跃查找表。
+- **胶片包加密与合规代号**：离线打包为 AEAD 加密资产包 `stocks.spkp`，运行期在 Rust 内存解密交 `FilmStock::from_toml` 后立即清零（D-27、D-32）。内部胶片编号与桌面端完全一致（`.spektrum` 跨端互通），移动端界面与商店元数据使用中性代号规避商标拒审风险（D-11、D-38）。
+- 本仓库对移动端只守引擎侧通用能力、宽松许可（`deny-core.toml` 覆盖 iOS / Android / HarmonyOS 目标）与 `aarch64-apple-ios` 编译检查（M6 建好远端后进 CI）。
 
 ## 6. 验证和 CI
 

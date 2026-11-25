@@ -190,5 +190,7 @@
 
 ### 平台与协作
 
-- [ ] **iOS 版**（另一个私有仓库）：SwiftUI 写界面，引擎经 C 接口打包成 XCFramework。写 iOS 版需求时，按决定记录 D-11 重新看商品名的用法
+- [ ] **移动端双轨闭源版（iOS 先行 → 鸿蒙 / 安卓，独立私有仓库 `spektrum-mobile`，D-38）**：
+  - [x] **iOS-M0a 开源引擎前置增强（2026-11-25）**：`input_transform` 升 v5 支持 `Rgba16Float`/`Rgba32Float` 线性浮点输入、`Scheduler` 开放 `RenderBudget` 与 `release_caches`、`FilmLibrary::trim_caches`、新增 `spektrum_core::histogram` 64 档 GPU 直方图、核心错误统一结构化 `code()`、`deny-core.toml` 覆盖 iOS/Android/HarmonyOS 目标
+  - [ ] **iOS-M0b～M4（在私有仓库 `spektrum-mobile` 推进）**：跨三端纯 C ABI + `wgpu::Surface` 零拷贝上屏 + 加密胶片包 + SwiftUI 暗房界面 + StoreKit 2 订阅/买断 + 合规代号上架
 - [ ] **外部代码贡献机制**：按需要开启外部贡献接收，届时启用授权式 CLA（见 [CONTRIBUTING.md](../CONTRIBUTING.md)）

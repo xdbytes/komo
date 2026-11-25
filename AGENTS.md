@@ -7,13 +7,13 @@
 Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用中文。
 
 - 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit。
-- iOS 版：闭源收费；SwiftUI 写界面，复用同一个 Rust 引擎，经 C 接口打包成 XCFramework。
+- 移动版（iOS、鸿蒙 HarmonyOS、安卓 Android）：闭源收费，复用同一个 Rust 引擎 `spektrum-core`，经纯 C ABI 与 `wgpu::Surface` 零拷贝上屏（iOS 打包为 XCFramework，见决定记录 D-38）。
 - **核心产品优先级（2026-11-24 确立）**：**UI 美观性与精致度** 与 **图片处理效果、运行流畅、运行效率** 处于同等最高优先级（四项并列的核心产品支柱）。桌面端必须呈现一眼可感知的精致感与高级感（对标原生精密桌面软件，遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)），绝不接受粗糙、简陋的“能用就行”式界面；同时所有视觉打磨都不得以牺牲 120 Hz 预览跟手度和渲染效率为代价。
-- 仓库分工（2026-11-21 定）：本仓库放 Rust 引擎和桌面版，以后在 GitHub 公开（还没建远端，建在哪个账号下、什么时候推送由项目所有者决定，最晚 M6 开工前；在那之前 CI 不运行，只在本地验证，见架构第 6 节）；iOS 版放另一个私有仓库。**iOS 的代码、SwiftUI 界面、签名和商店配置一律不放进本仓库。**
+- 仓库分工（2026-11-21 定，2026-11-25 扩展至三端移动，D-09 / D-38）：本仓库放 Rust 引擎和桌面版，以后在 GitHub 公开（还没建远端，建在哪个账号下、什么时候推送由项目所有者决定，最晚 M6 开工前；在那之前 CI 不运行，只在本地验证，见架构第 6 节）；移动版全部放在独立的单一私有仓库 `spektrum-mobile`。**iOS / 鸿蒙 / 安卓的界面代码、移动端 FFI 封装、加密密钥、签名和商店配置一律不放进本仓库。**
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版和 iOS 版共用（目前有编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（含 DNG 相机色彩的换算）、胶片环节 `film`（L1–L5、胶片包、建表）、显示编码 `display_encode`、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
+| `crates/spektrum-core` | 胶片引擎，桌面版和移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v5：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算）、胶片环节 `film`（L1–L5、胶片包、建表与缓存裁剪）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
 | `crates/spektrum-raw` | 桌面专用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler），DNG 的无损 JPEG 解压、线性化和 OpcodeList 自己写 |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：主题与毛玻璃光学令牌（`src/theme.rs`）、用户通用设置（`src/settings.rs`）、毛玻璃基础组件（`src/ui/`）、图标与品牌资源（`src/assets.rs`）、界面与左侧文件浏览器/设置页（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |

@@ -1,7 +1,9 @@
 //! 渲染调度对象：渲染线程持有，按请求选尺寸、缓存输入转换、一步一步提交。
 
 use super::request::{Phase, RequestClock, Seq};
-use super::resolution::{INTERACTIVE_PIXEL_BUDGET, NEGATIVE_INTERACTIVE_PIXEL_BUDGET, fit};
+use super::resolution::{
+    INTERACTIVE_PIXEL_BUDGET, NEGATIVE_INTERACTIVE_PIXEL_BUDGET, RenderBudget, fit,
+};
 use crate::edit::EditState;
 use crate::film::spatial;
 use crate::input_transform::{self, InputTransform, SourceColorSpace};
@@ -139,8 +141,10 @@ pub struct Scheduler {
     region_output: Option<wgpu::Texture>,
     /// 整幅低分辨率（≤ 512 px）线性工作空间输入缓存，供分块/100% 渲染预计算全局光晕。
     hal_input: Option<(Size, wgpu::Texture)>,
-    /// 拖动中的像素门槛，正常就是 [`INTERACTIVE_PIXEL_BUDGET`]；测试里改小。
+    /// 拖动中的常规像素门槛，正常就是 [`INTERACTIVE_PIXEL_BUDGET`]；测试或移动端按需调整。
     pub(super) budget: u64,
+    /// 拖动中未命中负片缓存时的像素门槛，默认 [`NEGATIVE_INTERACTIVE_PIXEL_BUDGET`]。
+    negative_budget: u64,
 }
 
 impl Scheduler {
@@ -158,7 +162,35 @@ impl Scheduler {
             region_output: None,
             hal_input: None,
             budget: INTERACTIVE_PIXEL_BUDGET,
+            negative_budget: NEGATIVE_INTERACTIVE_PIXEL_BUDGET,
         })
+    }
+
+    /// 当前的交互拖动像素预算。
+    pub fn budget(&self) -> RenderBudget {
+        RenderBudget {
+            interactive: self.budget,
+            negative_interactive: self.negative_budget,
+        }
+    }
+
+    /// 设置交互拖动像素预算（供移动端按设备 GPU 档位或发热状态动态分档）。
+    pub fn set_budget(&mut self, budget: RenderBudget) {
+        assert!(budget.interactive > 0, "常规交互像素预算不能为 0");
+        assert!(budget.negative_interactive > 0, "负片交互像素预算不能为 0");
+        self.budget = budget.interactive;
+        self.negative_budget = budget.negative_interactive;
+    }
+
+    /// 主动释放中间缓存与流水线输出纹理（保留当前原图纹理与照片代号，供移动端退后台或内存告警调用）。
+    ///
+    /// 下次渲染会自动按需重建输入转换、负片缓存与全图光晕上下文，渲染结果不变。
+    pub fn release_caches(&mut self) {
+        self.cache.clear();
+        self.region_input = None;
+        self.region_output = None;
+        self.hal_input = None;
+        self.pipeline.release_resources();
     }
 
     /// 换照片。`texture` 是外壳上传好的原图，格式是 [`input_transform::INPUT_FORMAT`]，
@@ -215,7 +247,7 @@ impl Scheduler {
             && self.pipeline.has_cached_stage()
             && !self.pipeline.would_hit_cache(size, &request.state)
         {
-            let neg_budget = self.budget.min(NEGATIVE_INTERACTIVE_PIXEL_BUDGET);
+            let neg_budget = self.budget.min(self.negative_budget);
             size = fit(source, request.display, Phase::Interactive, neg_budget);
         }
         Some(Job {

@@ -14,14 +14,28 @@ pub const INPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
 /// 8 位输入纹理的格式（v4，IN-03）：R、G、B 是 8 位码值，A 不读（规格第 2 节）。
 pub const INPUT_FORMAT_8: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Uint;
 
+/// 16 位半精度线性浮点输入纹理的格式（v5，D-24，适配 iOS Core Image `RGBAh` 输出）。
+pub const INPUT_FORMAT_F16: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+
+/// 32 位单精度线性浮点输入纹理的格式（v5，D-24）。
+pub const INPUT_FORMAT_F32: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+
 /// 输入转换接受的全部输入纹理格式。
-pub const INPUT_FORMATS: [wgpu::TextureFormat; 2] = [INPUT_FORMAT, INPUT_FORMAT_8];
+pub const INPUT_FORMATS: [wgpu::TextureFormat; 4] = [
+    INPUT_FORMAT,
+    INPUT_FORMAT_8,
+    INPUT_FORMAT_F16,
+    INPUT_FORMAT_F32,
+];
 
 /// 输出纹理的格式：工作空间里的线性 RGB，A 恒为 1（规格第 2 节）。
 pub const OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
-/// 着色器源码。测试会在后面接上 `probe.wgsl` 编译逐级对比用的入口。
+/// 整数输入着色器源码。测试会在后面接上 `probe.wgsl` 编译逐级对比用的入口。
 pub(crate) const SHADER_SOURCE: &str = include_str!("input_transform.wgsl");
+
+/// 线性浮点输入着色器源码（v5）。
+pub(crate) const FLOAT_SHADER_SOURCE: &str = include_str!("input_transform_float.wgsl");
 
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
 pub(crate) const WORKGROUP_SIZE: u32 = 8;
@@ -38,7 +52,9 @@ const TABLE_LEN_8: usize = 1 << 8;
 pub struct InputTransform {
     pipeline_16: wgpu::ComputePipeline,
     pipeline_8: wgpu::ComputePipeline,
+    pipeline_float: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
+    layout_float: wgpu::BindGroupLayout,
     /// 规格 3.1 的表：前 3 × 65536 个 f32 为 16 位表，后 3 × 256 个 f32 为 8 位表。
     pub(crate) table: wgpu::Buffer,
     /// 规格 3.3 的矩阵，3 个 vec4（每行第 4 个分量不用），后跟图块区域。
@@ -51,6 +67,10 @@ impl InputTransform {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("input-transform"),
             source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SHADER_SOURCE)),
+        });
+        let module_float = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("input-transform-float"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(FLOAT_SHADER_SOURCE)),
         });
         let compute = wgpu::ShaderStages::COMPUTE;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -98,11 +118,52 @@ impl InputTransform {
                 },
             ],
         });
+        let layout_float = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("input-transform-float"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: compute,
+                    ty: wgpu::BindingType::StorageTexture {
+                        access: wgpu::StorageTextureAccess::WriteOnly,
+                        format: OUTPUT_FORMAT,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("input-transform"),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
+        let pipeline_layout_float =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("input-transform-float"),
+                bind_group_layouts: &[Some(&layout_float)],
+                immediate_size: 0,
+            });
         let pipeline_16 = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("input-transform-16"),
             layout: Some(&pipeline_layout),
@@ -125,6 +186,14 @@ impl InputTransform {
             },
             cache: None,
         });
+        let pipeline_float = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("input-transform-float"),
+            layout: Some(&pipeline_layout_float),
+            module: &module_float,
+            entry_point: Some("transform"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
         let table = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("input-transform-table"),
             contents: &f32_bytes(&linear_table(color_space)),
@@ -138,7 +207,9 @@ impl InputTransform {
         Self {
             pipeline_16,
             pipeline_8,
+            pipeline_float,
             layout,
+            layout_float,
             table,
             params,
             color_space: color_space.clone(),
@@ -198,9 +269,17 @@ impl InputTransform {
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        let pipeline = match input.format() {
-            INPUT_FORMAT => &self.pipeline_16,
-            INPUT_FORMAT_8 => &self.pipeline_8,
+        let (pipeline, is_float) = match input.format() {
+            INPUT_FORMAT => (&self.pipeline_16, false),
+            INPUT_FORMAT_8 => (&self.pipeline_8, false),
+            INPUT_FORMAT_F16 | INPUT_FORMAT_F32 => {
+                assert!(
+                    self.color_space.is_linear(),
+                    "线性浮点输入（{:?}）要求色彩空间三条传递曲线均为 Curve::Identity",
+                    input.format()
+                );
+                (&self.pipeline_float, true)
+            }
             other => panic!("输入转换只接受 {INPUT_FORMATS:?}，实际是 {other:?}"),
         };
         assert_eq!(output.format(), OUTPUT_FORMAT, "输出纹理格式不对");
@@ -219,7 +298,11 @@ impl InputTransform {
             input.height()
         );
 
-        let bind_group = self.bind_group(device, input, output);
+        let bind_group = if is_float {
+            self.bind_group_float(device, input, output)
+        } else {
+            self.bind_group(device, input, output)
+        };
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("input-transform"),
             timestamp_writes: None,
@@ -311,6 +394,34 @@ impl InputTransform {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
+                    resource: self.params.as_entire_binding(),
+                },
+            ],
+        })
+    }
+
+    fn bind_group_float(
+        &self,
+        device: &wgpu::Device,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+    ) -> wgpu::BindGroup {
+        let input_view = input.create_view(&wgpu::TextureViewDescriptor::default());
+        let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("input-transform-float"),
+            layout: &self.layout_float,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&input_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&output_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
                     resource: self.params.as_entire_binding(),
                 },
             ],

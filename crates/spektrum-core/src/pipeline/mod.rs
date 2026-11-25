@@ -248,6 +248,16 @@ impl Pipeline {
         self.clear_global();
     }
 
+    /// 主动释放流水线持有的全部中间缓存与输出纹理（供移动端退后台或系统内存告警时释放显存）。
+    ///
+    /// 下次 [`Self::record`] 会自动按需重新分配，输出逐位不变。
+    pub fn release_resources(&mut self) {
+        self.clear_caches();
+        for output in &mut self.outputs {
+            *output = None;
+        }
+    }
+
     /// 整条流水线所需的累计单侧边界填充像素数（各环节 `halo` 之和，D-15）。
     pub fn total_halo(&self, params: &RenderParams<'_>) -> u32 {
         self.stages.iter().map(|s| s.halo(params)).sum()
@@ -472,6 +482,16 @@ pub enum ChainError {
         to: &'static str,
         accepts: Vec<wgpu::TextureFormat>,
     },
+}
+
+impl ChainError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Empty => "pipeline.empty",
+            Self::FormatMismatch { .. } => "pipeline.format_mismatch",
+        }
+    }
 }
 
 impl fmt::Display for ChainError {

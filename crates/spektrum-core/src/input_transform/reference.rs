@@ -18,6 +18,8 @@ pub const CODE_MAX_8: f64 = 255.0;
 
 /// 规格 4.0：工作空间的原色，ITU-R BT.2020 的 R、G、B (x, y)。
 pub const REC2020_PRIMARIES: [[f64; 2]; 3] = [[0.708, 0.292], [0.170, 0.797], [0.131, 0.046]];
+/// Display P3 原色（SMPTE EG 432-1），供线性浮点输入与显示编码共用。
+pub const DISPLAY_P3_PRIMARIES: [[f64; 2]; 3] = [[0.680, 0.320], [0.265, 0.690], [0.150, 0.060]];
 /// 规格 4.4：sRGB（BT.709）的原色。
 pub const SRGB_PRIMARIES: [[f64; 2]; 3] = [[0.64, 0.33], [0.30, 0.60], [0.15, 0.06]];
 /// D65 白点 (x, y)：工作空间、sRGB、BT.2020 共用。
@@ -387,6 +389,33 @@ pub fn transform_image_8(
     (0..size.height)
         .flat_map(|y| (0..size.width).map(move |x| (x, y)))
         .map(|(x, y)| trace_pixel(&linear, &matrix, source, size, x, y))
+        .collect()
+}
+
+/// 整幅线性浮点图做完输入转换（v5，D-24）：跳过 3.1 查表线性化，直接保留 `< 0` 或 `> 1.0`
+/// 的场景线性值执行面积平均与工作空间矩阵转换。要求 `color_space.is_linear()`。
+pub fn transform_image_linear(
+    color_space: &SourceColorSpace,
+    linear: &[[f64; 3]],
+    source: Size,
+    size: Size,
+) -> Vec<PixelTrace> {
+    assert!(
+        color_space.is_linear(),
+        "线性浮点输入要求色彩空间三条传递曲线均为 Curve::Identity"
+    );
+    assert!(
+        size.width >= 1
+            && size.height >= 1
+            && size.width <= source.width
+            && size.height <= source.height,
+        "渲染尺寸 {size:?} 必须在 1 和原图尺寸 {source:?} 之间"
+    );
+    assert_eq!(linear.len() as u64, source.pixels(), "原图像素数和尺寸不符");
+    let matrix = color_space.to_working_space_matrix();
+    (0..size.height)
+        .flat_map(|y| (0..size.width).map(move |x| (x, y)))
+        .map(|(x, y)| trace_pixel(linear, &matrix, source, size, x, y))
         .collect()
 }
 

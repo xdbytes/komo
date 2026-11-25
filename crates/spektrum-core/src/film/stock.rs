@@ -556,6 +556,18 @@ pub enum FilmDataError {
     Invalid { key: String, reason: String },
 }
 
+impl FilmDataError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Syntax(_) => "film_data.syntax",
+            Self::Format { .. } => "film_data.unsupported_format",
+            Self::Fields(_) => "film_data.fields",
+            Self::Invalid { .. } => "film_data.invalid",
+        }
+    }
+}
+
 impl fmt::Display for FilmDataError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

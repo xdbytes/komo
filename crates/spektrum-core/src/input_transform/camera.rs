@@ -671,6 +671,24 @@ pub enum CameraColorError {
     ColorSpace(ColorSpaceError),
 }
 
+impl CameraColorError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::MissingColorMatrix1 => "camera.missing_color_matrix1",
+            Self::NotFinite(_) => "camera.not_finite",
+            Self::NotPositive(_) => "camera.not_positive",
+            Self::InvalidWhiteXy(_) => "camera.invalid_white_xy",
+            Self::InvalidIlluminantData(_) => "camera.invalid_illuminant_data",
+            Self::BaselineExposure(_) => "camera.baseline_exposure",
+            Self::Singular(_) => "camera.singular_matrix",
+            Self::WhiteOutOfRange(_) => "camera.white_out_of_range",
+            Self::CameraWhite(_) => "camera.invalid_camera_white",
+            Self::ColorSpace(error) => error.code(),
+        }
+    }
+}
+
 impl fmt::Display for CameraColorError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

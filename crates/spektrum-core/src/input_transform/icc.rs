@@ -209,6 +209,25 @@ fn show(signature: &[u8; 4]) -> String {
     String::from_utf8_lossy(signature).trim_end().to_string()
 }
 
+impl IccError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::TooShort { .. } => "icc.too_short",
+            Self::NotIcc => "icc.not_icc",
+            Self::UnsupportedVersion(_) => "icc.unsupported_version",
+            Self::NotRgb(_) => "icc.not_rgb",
+            Self::NotXyzPcs(_) => "icc.not_xyz_pcs",
+            Self::TagTableOutOfBounds => "icc.tag_table_out_of_bounds",
+            Self::MissingTag(_) => "icc.missing_tag",
+            Self::TagOutOfBounds(_) => "icc.tag_out_of_bounds",
+            Self::WrongType { .. } => "icc.wrong_type",
+            Self::UnsupportedParametric { .. } => "icc.unsupported_parametric",
+            Self::Invalid(error) => error.code(),
+        }
+    }
+}
+
 impl fmt::Display for IccError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
