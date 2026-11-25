@@ -4,7 +4,8 @@
 //! 经 Adobe DNG Converter 的无损 DNG、Galaxy S23、iPhone 12 Pro ProRAW；放缩小的解码结果，不放原 DNG）。
 //! 由桌面的 DNG 解码（`spektrum-raw` 的 `update_core_dng_fixtures`）生成：同名 PNG 是相机原生的线性 RGB
 //! （16 位，未白平衡），TOML 是 DNG 的相机色彩标签原样。这里按 DNG 第 6 章构造色彩说明
-//! （[`SourceColorSpace::from_camera`]，D-24），再走输入转换 → 胶片 → 显示编码。
+//! （[`SourceColorSpace::from_camera`]，D-24），和外壳一样先恢复高光（输入转换规格 4.6），再走
+//! 输入转换 → 胶片 → 显示编码。
 
 use serde::Deserialize;
 
@@ -126,7 +127,7 @@ fn load(name: &'static str) -> Sample {
         .collect();
     let camera_name = fixture.source["camera"].as_str().unwrap().to_string();
     Sample {
-        photo: CodeImage { size, codes },
+        photo: CodeImage::new(size, codes).recover_highlights(&camera),
         color_space,
         camera: camera_name,
     }

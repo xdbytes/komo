@@ -113,6 +113,10 @@ pub const HALATION_GAUSSIANS: [(f64, f64); 3] =
 /// 压到 e^(−2π² · 0.6²) ≈ 8 × 10⁻⁴ 以下，隔着取样看不出来。
 const HALATION_STEP_SIGMA: f64 = 0.6;
 
+/// 光晕后两级取样间隔的上限（像素）。135 到 6×9 用不到；画幅小、半径大时不限制的话，隔着取样的残余在
+/// Super 16 上让同半径的轴向和对角差到 3%（规格 19.2）。
+const HALATION_MAX_STEP: usize = 8;
+
 /// 误差函数：全是正项的级数 `erf(x) = 2 / √π · e^(−x²) Σ 2ⁿ x^(2n+1) / (2n+1)!!`，各平台结果一样。
 fn erf(x: f64) -> f64 {
     let a = x.abs();
@@ -156,13 +160,13 @@ pub fn gaussian_interval_kernel_1d(sigma_px: f64) -> Kernel1D {
 }
 
 /// 规格 19.2：光晕后两级的高斯核，每隔 `step` 个像素取一个样 `exp(−(d · step)² / (2 σ²))`，再归一；
-/// 半宽 `ceil(3.5 σ / step)` 个样（最远不超过 [`MAX_KERNEL_RADIUS`] 个像素）。`σ_px < 0.05` 时退化为单位冲激。
+/// 半宽 `ceil(3.5 σ / step)` 个样。`σ_px < 0.05` 时退化为单位冲激。DIR 的低分辨率格子也用它（`step = 1`）。
 fn gaussian_step_kernel_1d(sigma_px: f64, step: usize) -> Kernel1D {
     if !sigma_px.is_finite() || sigma_px < 0.05 {
         return Kernel1D::identity();
     }
     let sigma = sigma_px / step as f64;
-    let r = ((3.5 * sigma).ceil() as usize).clamp(1, MAX_KERNEL_RADIUS / step);
+    let r = ((3.5 * sigma).ceil() as usize).clamp(1, MAX_KERNEL_RADIUS);
     let mut weights = [0.0; MAX_KERNEL_RADIUS + 1];
     let mut sum = 0.0;
     for (d, w) in weights.iter_mut().enumerate().take(r + 1) {
@@ -189,7 +193,7 @@ pub fn halation_kernels(radius_px: f64) -> [Kernel1D; HALATION_GAUSSIANS.len()] 
             return gaussian_interval_kernel_1d(sigma[0]);
         }
         let step =
-            ((sigma[i - 1] / HALATION_STEP_SIGMA).floor() as usize).clamp(1, MAX_KERNEL_RADIUS);
+            ((sigma[i - 1] / HALATION_STEP_SIGMA).floor() as usize).clamp(1, HALATION_MAX_STEP);
         let residual = (sigma[i] * sigma[i] - sigma[i - 1] * sigma[i - 1]).sqrt();
         gaussian_step_kernel_1d(residual, step)
     })
@@ -767,11 +771,21 @@ mod tests {
             let sum = k.weights[0] + 2.0 * k.weights[1..=k.radius].iter().sum::<f64>();
             assert!((sum - 1.0).abs() < 1e-12, "interval gauss s={s}: sum={sum}");
         }
-        for r in [0.01, 0.25, 1.0, 3.556, 15.0] {
-            for k in halation_kernels(r) {
+        for r in [0.01, 0.25, 1.0, 3.556, 10.8, 15.0] {
+            for (i, k) in halation_kernels(r).into_iter().enumerate() {
                 let sum = k.weights[0] + 2.0 * k.weights[1..=k.radius].iter().sum::<f64>();
                 assert!((sum - 1.0).abs() < 1e-12, "光晕 r={r}: sum={sum}");
-                assert!(k.radius * k.step <= MAX_KERNEL_RADIUS);
+                // 三级都不截断：半宽盖住 3.5 σ（Super 16 的第三级 84 px）。
+                let sigma = |i: usize| HALATION_GAUSSIANS[i].1 * r;
+                let level = if i == 0 {
+                    sigma(0)
+                } else {
+                    (sigma(i).powi(2) - sigma(i - 1).powi(2)).sqrt()
+                };
+                assert!(
+                    level < 0.05 || (k.radius * k.step) as f64 >= 3.5 * level,
+                    "光晕 r={r} 第 {i} 级"
+                );
             }
         }
         let total: f64 = HALATION_GAUSSIANS.iter().map(|&(w, _)| w).sum();
@@ -858,19 +872,28 @@ mod tests {
     }
 
     /// 规格 19.2：点光源的光晕是圆的。光晕网格上放一个点，同半径的轴向和对角（轴向在 ln 上按三点抛物线
-    /// 插到对角的半径）之比；能量守恒。半径取胶片包的范围（220–260 μm，光晕网格 70.3 μm/px）。
+    /// 插到对角的半径）之比；能量守恒。半径取胶片包的范围（220–260 μm），135、半格、Super 16（光晕网格 70.3、46.9、24.1 μm/px）。
     #[test]
     fn halation_is_round() {
-        let size = Size::new(161, 161);
-        let c = 80usize;
-        let mut point = vec![[0.0; 3]; size.pixels() as usize];
-        point[c * 161 + c] = [1.0; 3];
-        for radius_um in [220.0, 250.0, 260.0] {
-            let radius_px = radius_um / (36_000.0 / 512.0);
+        for (radius_um, frame) in [220.0, 250.0, 260.0]
+            .into_iter()
+            .flat_map(|r| [Frame::F135, Frame::Half, Frame::Super16].map(|f| (r, f)))
+        {
+            // 图开得够大，光晕的尾巴（三级的半宽加起来）不碰边。
+            let n = if frame == Frame::Super16 {
+                321usize
+            } else {
+                161
+            };
+            let size = Size::new(n as u32, n as u32);
+            let c = n / 2;
+            let mut point = vec![[0.0; 3]; size.pixels() as usize];
+            point[c * n + c] = [1.0; 3];
+            let radius_px = radius_um / pixel_um(Size::new(512, 1), frame);
             let blurred = halation_blur(&point, size, radius_px);
             let total: f64 = blurred.iter().map(|v| v[0]).sum();
             assert!((total - 1.0).abs() < 1e-9, "能量守恒：{total}");
-            let at = |x: usize, y: usize| blurred[(c + y) * 161 + c + x][1];
+            let at = |x: usize, y: usize| blurred[(c + y) * n + c + x][1];
             let mut worst = (0.0f64, 0.0);
             let mut far = (0.0f64, 0.0);
             let mut step = 1;
@@ -895,7 +918,8 @@ mod tests {
                 step += 1;
             }
             eprintln!(
-                "光晕 {radius_um} μm（{radius_px:.2} px）：同半径轴向比对角，4 r 以内最大 {:+.2}%（{:.1} r，阈值 {:.0}%），4–6 r {:+.2}%（{:.1} r，阈值 {:.0}%）",
+                "光晕 {radius_um} μm，{}（{radius_px:.2} px）：同半径轴向比对角，4 r 以内最大 {:+.2}%（{:.1} r，阈值 {:.0}%），4–6 r {:+.2}%（{:.1} r，阈值 {:.0}%）",
+                frame.id(),
                 100.0 * worst.0,
                 worst.1,
                 100.0 * MAX_ANISOTROPY,
@@ -1324,9 +1348,15 @@ mod tests {
                 .collect()
         };
         let mut worst = [0.0f64; 2];
+        let pixel = |long_edge, frame| pixel_um(Size::new(long_edge, 1), frame);
         for (cloud, p) in [
             (12.0, 1.53),
             (12.0, 3.09),
+            // 真画幅：Super 16 的 4500 万、2400 万像素，半格的 4500 万像素。
+            (12.0, pixel(8192, Frame::Super16)),
+            (14.0, pixel(8192, Frame::Super16)),
+            (14.0, pixel(6000, Frame::Super16)),
+            (9.0, pixel(8192, Frame::Half)),
             (14.0, 4.39),
             (9.0, 4.39),
             (12.0, 6.0),

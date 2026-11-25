@@ -380,7 +380,7 @@ fn orientation_rotates() {
     }
 }
 
-/// 拜耳阵列：每种颜色的格子值都一样时，去马赛克以后整幅图就是这个颜色（PPG 在常数场上精确）。
+/// 拜耳阵列：每种颜色的格子值都一样时，去马赛克以后整幅图就是这个颜色（常数场上精确）。
 #[test]
 fn bayer_constant_field() {
     let (width, height) = (24, 16);

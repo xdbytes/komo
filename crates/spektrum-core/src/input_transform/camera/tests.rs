@@ -347,21 +347,18 @@ fn camera_calibration_needs_matching_signatures() {
     }
 }
 
-/// 构造出的说明：三条曲线裁到相机白，原色矩阵就是第 6 章的结果乘基准曝光。
+/// 构造出的说明：三条曲线是恒等、A 通道是分母，原色矩阵就是第 6 章的结果乘基准曝光。
 #[test]
-fn from_camera_builds_clip_curves() {
+fn from_camera_builds_identity_curves() {
     let solution = solve(&synthetic_camera()).unwrap();
     let space = synthetic_camera_space();
-    for (k, &w) in solution.camera_white.iter().enumerate() {
-        assert_eq!(space.curves()[k], Curve::ClipAt(w));
-        // 码值 65535 · w 附近：以下原样，以上裁到 w。
-        let edge = (w * 65_535.0).floor() as u16;
-        assert_eq!(
-            reference::linearize(&space.curves()[k], edge),
-            f64::from(edge) / 65_535.0
-        );
-        assert_eq!(reference::linearize(&space.curves()[k], u16::MAX), w);
-    }
+    assert_eq!(
+        *space.curves(),
+        [Curve::Identity, Curve::Identity, Curve::Identity]
+    );
+    assert!(space.alpha_is_denominator());
+    assert!(!SourceColorSpace::srgb().alpha_is_denominator());
+    assert!(space.with_exposure_ev(1.0).alpha_is_denominator());
     assert_eq!(*space.colorants(), solution.colorants);
 }
 

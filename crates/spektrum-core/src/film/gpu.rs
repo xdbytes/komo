@@ -15,6 +15,7 @@ use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, Lut3, MIDDLE_GRAY, NegativeModel,
 };
 use super::reference::{self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
+use super::scene_light::SceneLight;
 use super::spatial::{
     self, DIR_MAX_STEP, DirBlur, GRAIN_MAX_RADIUS, GrainKernel, HALATION_GAUSSIANS, Kernel1D,
     MAX_KERNEL_RADIUS,
@@ -59,6 +60,7 @@ impl FilmParams {
             dir: state.film.dir,
             grain: state.film.grain,
             frame: state.film.frame,
+            light: state.film.light,
             print_exposure: state.print.exposure,
             filters: [state.print.cyan, state.print.magenta, state.print.yellow],
         }
@@ -291,6 +293,8 @@ pub(super) struct NegativeTables {
 
 struct LoadedNegative {
     model: Arc<NegativeModel>,
+    /// 曝光表是哪种场景光源的。
+    light: SceneLight,
     tables: NegativeTables,
 }
 
@@ -470,6 +474,7 @@ struct HalCacheKey {
     stock_id: String,
     exposure_bits: u64,
     frame: Frame,
+    light: SceneLight,
     hal_size: Size,
 }
 
@@ -719,7 +724,7 @@ impl NegativeStage {
         create_texture(device, "film-negative-output", NEGATIVE_FORMAT, size)
     }
 
-    pub fn load(&mut self, device: &wgpu::Device, negative_id: &str) {
+    pub fn load(&mut self, device: &wgpu::Device, negative_id: &str, light: SceneLight) {
         let resolved = self.library.resolve(negative_id, "");
         let model = self
             .library
@@ -730,15 +735,19 @@ impl NegativeStage {
                     .negative_model(&fallback.negative)
                     .expect("默认的负片建表失败")
             });
-        if self
-            .loaded
-            .as_ref()
-            .is_some_and(|loaded| Arc::ptr_eq(&loaded.model, &model))
+        let exposure = || storage_buffer(device, "film-exposure-table", model.exposure.get(light));
+        if let Some(loaded) = &mut self.loaded
+            && Arc::ptr_eq(&loaded.model, &model)
         {
+            // 同一款负片换场景光源：只有曝光表变。
+            if loaded.light != light {
+                loaded.tables.exposure = exposure();
+                loaded.light = light;
+            }
             return;
         }
         let tables = NegativeTables {
-            exposure: storage_buffer(device, "film-exposure-table", &model.exposure),
+            exposure: exposure(),
             negative_curve: storage_buffer(device, "film-negative-curve", &model.curve.values),
             negative_curve_raw: storage_buffer(
                 device,
@@ -751,7 +760,11 @@ impl NegativeStage {
                 &model.granularity.values,
             ),
         };
-        self.loaded = Some(LoadedNegative { model, tables });
+        self.loaded = Some(LoadedNegative {
+            model,
+            light,
+            tables,
+        });
     }
 
     /// 整幅渲染的便捷入口（`full_size` 等于输出纹理尺寸，`tile_origin = [0, 0]`）。
@@ -792,7 +805,7 @@ impl NegativeStage {
             (output.width(), output.height()),
             "输入和输出尺寸不同"
         );
-        self.load(gpu.device, &state.film.stock);
+        self.load(gpu.device, &state.film.stock, state.film.light);
         let loaded = self.loaded.as_ref().expect("刚刚建好");
         let tex_size = Size::new(output.width(), output.height());
         let hal_size = spatial::halation_size(full_size);
@@ -1150,7 +1163,7 @@ impl NegativeStage {
             (lowres_linear_input.width(), lowres_linear_input.height()),
             (hal_size.width, hal_size.height)
         );
-        self.load(gpu.device, &state.film.stock);
+        self.load(gpu.device, &state.film.stock, state.film.light);
         let loaded = self.loaded.as_ref().expect("刚刚建好");
         let need_alloc = self.scratch.as_ref().is_none_or(|s| s.hal_size != hal_size);
         if need_alloc {
@@ -1458,6 +1471,7 @@ impl Stage for NegativeStage {
             stock_id: resolved.negative.id.clone(),
             exposure_bits: state.film.exposure.to_bits(),
             frame: state.film.frame,
+            light: state.film.light,
             hal_size,
         };
         if self.external_hal.as_ref().is_some_and(|(k, _)| *k == key) {

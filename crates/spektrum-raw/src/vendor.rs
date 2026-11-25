@@ -1,7 +1,7 @@
 //! 主流 6 品牌拜耳 RAW 解码（IN-01，D-20、D-36 第 3 条）：
 //! 佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）。
 //!
-//! rawler 只负责格式解析、原始像素解压和相机标定参数提取；黑/白电平线性化、PPG 去马赛克、
+//! rawler 只负责格式解析、原始像素解压和相机标定参数提取；黑/白电平线性化、去马赛克、
 //! 裁切方向和 16 位量化复用本 crate 与 DNG 相同的链路，并组装标准 [`CameraColor`] 交给引擎
 //! 按 DNG 第 6 章统一换算（D-24）。
 
@@ -102,7 +102,7 @@ pub(crate) fn decode_vendor_raw(
     convert_raw_image(raw_image, exif_orientation, exif, max_dimension)
 }
 
-/// 将 `rawler::RawImage` 经本 crate 线性化、PPG 去马赛克、方向与 16 位量化并组装 `CameraColor`。
+/// 将 `rawler::RawImage` 经本 crate 线性化、去马赛克、方向与 16 位量化并组装 `CameraColor`。
 pub(crate) fn convert_raw_image(
     raw_image: RawImage,
     exif_orientation: Option<u16>,
@@ -303,7 +303,7 @@ pub(crate) fn convert_raw_image(
         data: data.into_iter().map(f32::from).collect(),
     };
     let linear = linearize::linearize(&raw_planes, &layout)?;
-    let image = demosaic::demosaic(linear, pattern, [0, 0])?;
+    let image = demosaic::demosaic(linear, pattern, [0, 0], crate::demosaic_white(&camera))?;
     let pixels_out = output::finish(&image, layout.default_crop(), [0, 0], orientation);
     let camera_name = camera_name(&raw_image.clean_make, &raw_image.clean_model);
 

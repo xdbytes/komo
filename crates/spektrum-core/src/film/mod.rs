@@ -5,6 +5,7 @@
 //! - [`spectral`]：光谱网格（380–780 nm，每 5 nm）和网格上的常数光谱。
 //! - [`FilmStock`]：胶片包，外壳给文本，引擎解析、校验。
 //! - [`jh`]：光谱重建的系数表（Jakob & Hanika 2019，固定亮度切片）。
+//! - [`Frame`]、[`SceneLight`]：画幅和场景光源（编辑状态的 `[film]`）。
 //! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好，
 //!   建好的留在 [`FilmLibrary`] 里（[`FilmLibrary::model`]）。
 //! - [`reference`](mod@reference)：逐像素 L1–L5 的 f64 参考实现，规格的可执行版本。
@@ -19,6 +20,7 @@ mod linear;
 pub(crate) mod model;
 mod model_cache;
 pub mod reference;
+mod scene_light;
 pub mod spatial;
 pub mod spectral;
 mod stock;
@@ -27,14 +29,15 @@ pub use frame::Frame;
 pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
 pub use model::{
-    DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3,
-    MIDDLE_GRAY, ModelError, PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE, SCAN_TABLE_SIZE,
-    integral_densities, invert, spectral_density,
+    DYE_CURVE_POINTS, DirRawCurve, DyeCurve, ExposureTables, FilmModel, GRANULARITY_POINTS,
+    GranularityCurve, Lut3, MIDDLE_GRAY, ModelError, PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE,
+    SCAN_TABLE_SIZE, integral_densities, invert, spectral_density,
 };
 pub use reference::{
     AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
     FilmParams, auto_exposure, auto_exposure_rgba32f,
 };
+pub use scene_light::SceneLight;
 pub use stock::{
     CameraExposure, Densitometry, FORMAT, FilmDataError, FilmStock, GranularityData, Illuminant,
     Source, SpatialParams, StockKind,

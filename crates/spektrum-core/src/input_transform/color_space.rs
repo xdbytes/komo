@@ -77,9 +77,6 @@ pub enum Curve {
     Parametric(Parametric),
     /// 查表曲线（ICC `curv`，n ≥ 2）：等距的 16 位值，中间线性插值。
     Table(Vec<u16>),
-    /// 恒等，大于 w 的裁到 w：min(X, w)，0 < w ≤ 1。RAW 的高光按相机白裁剪（规格 3.1、4.5.8，
-    /// D-24），只由 [`SourceColorSpace::from_camera`] 构造。
-    ClipAt(f64),
 }
 
 /// 原图的色彩空间说明（规格第 2 节）。构造时检查过，一定合法。
@@ -88,6 +85,8 @@ pub struct SourceColorSpace {
     curves: [Curve; 3],
     /// 原色矩阵 C：第 k 列是原色 k 在 D50 连接空间里的 XYZ。
     colorants: Mat3,
+    /// A 通道是三个码值共用的分母（相机说明，规格第 2、4.6.5 节）。
+    alpha_denominator: bool,
 }
 
 /// 规格第 2 节：原色矩阵行列式绝对值的下限。常见配置在 0.16 到 0.44 之间。
@@ -115,7 +114,11 @@ impl SourceColorSpace {
         for (channel, curve) in curves.iter().enumerate() {
             check_curve(channel, curve)?;
         }
-        Ok(Self { curves, colorants })
+        Ok(Self {
+            curves,
+            colorants,
+            alpha_denominator: false,
+        })
     }
 
     /// 由色度坐标构造（规格 4.4）：`primaries` 是 R、G、B 的 (x, y)，`white` 是白点的 (x, y)。
@@ -140,6 +143,17 @@ impl SourceColorSpace {
         .expect("sRGB 的说明一定合法")
     }
 
+    /// 由相机 → D50 的原色列构造相机说明（规格 4.5.8）：三条曲线是恒等，A 通道是分母。
+    pub(super) fn from_camera_columns(
+        colorant_columns: [[f64; 3]; 3],
+    ) -> Result<Self, ColorSpaceError> {
+        let curves = [Curve::Identity, Curve::Identity, Curve::Identity];
+        Ok(Self {
+            alpha_denominator: true,
+            ..Self::new(curves, colorant_columns)?
+        })
+    }
+
     /// 解析照片里嵌入的 ICC 配置（规格第 5 节）。只支持矩阵/TRC 模型的 RGB 配置。
     pub fn from_icc(bytes: &[u8]) -> Result<Self, super::IccError> {
         super::icc::parse(bytes)
@@ -153,6 +167,11 @@ impl SourceColorSpace {
     /// 原色矩阵 C（第 k 列是原色 k 的 XYZ）。
     pub fn colorants(&self) -> &Mat3 {
         &self.colorants
+    }
+
+    /// A 通道是不是三个码值共用的分母（规格第 2 节，只有相机说明是）。
+    pub fn alpha_is_denominator(&self) -> bool {
+        self.alpha_denominator
     }
 
     /// 规格 3.3 的矩阵 M = M_ws⁻¹ · C：原图的线性 RGB → 工作空间。
@@ -171,12 +190,13 @@ impl SourceColorSpace {
         Self {
             curves: self.curves.clone(),
             colorants,
+            alpha_denominator: self.alpha_denominator,
         }
     }
 }
 
 /// 规格第 2 节对一条曲线的检查：参数是有限数、类型 1 和 2 的 a ≠ 0、查表至少 2 项、
-/// 裁剪曲线的白在 (0, 1] 里，每个码值都得到有限数，乘方的底数不为负。
+/// 每个码值都得到有限数，乘方的底数不为负。
 fn check_curve(channel: usize, curve: &Curve) -> Result<(), ColorSpaceError> {
     match curve {
         Curve::Identity => {}
@@ -199,14 +219,6 @@ fn check_curve(channel: usize, curve: &Curve) -> Result<(), ColorSpaceError> {
                 return Err(ColorSpaceError::TableTooShort {
                     channel,
                     len: values.len(),
-                });
-            }
-        }
-        Curve::ClipAt(white) => {
-            if !(white.is_finite() && *white > 0.0 && *white <= 1.0) {
-                return Err(ColorSpaceError::ClipOutOfRange {
-                    channel,
-                    white: *white,
                 });
             }
         }
@@ -235,8 +247,6 @@ pub enum ColorSpaceError {
     TableTooShort { channel: usize, len: usize },
     /// 这个码值算出来无定义：乘方的底数为负，或者结果不是有限数。
     Undefined { channel: usize, code: u16 },
-    /// 裁剪曲线的白不在 (0, 1] 里。
-    ClipOutOfRange { channel: usize, white: f64 },
 }
 
 impl fmt::Display for ColorSpaceError {
@@ -263,11 +273,6 @@ impl fmt::Display for ColorSpaceError {
             Self::Undefined { channel, code } => write!(
                 f,
                 "{} 通道的曲线在码值 {code} 处无定义（乘方的底数为负，或结果不是有限数）",
-                CHANNEL_NAMES[channel]
-            ),
-            Self::ClipOutOfRange { channel, white } => write!(
-                f,
-                "{} 通道的裁剪曲线的白是 {white}，要在 (0, 1] 里",
                 CHANNEL_NAMES[channel]
             ),
         }

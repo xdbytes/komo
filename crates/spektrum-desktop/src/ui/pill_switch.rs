@@ -28,6 +28,7 @@ pub struct PillSwitch {
     options: Vec<PillOption>,
     selected: usize,
     disabled: bool,
+    stretch: bool,
     accessibility_label: SharedString,
     on_change: Option<ChangeHandler>,
 }
@@ -44,6 +45,7 @@ impl PillSwitch {
             options: Vec::new(),
             selected,
             disabled: false,
+            stretch: false,
             accessibility_label: accessibility_label.into(),
             on_change: None,
         }
@@ -66,6 +68,12 @@ impl PillSwitch {
         self
     }
 
+    /// 占满一行，各项等分宽度（选项多、标签放在上一行的时候用）。
+    pub fn stretch(mut self) -> Self {
+        self.stretch = true;
+        self
+    }
+
     /// 选了另一个：参数是第几个。
     pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
@@ -80,7 +88,7 @@ impl RenderOnce for PillSwitch {
         let transparent = theme.transparent;
         let mono_font = theme.mono_font_family.clone();
         let count = self.options.len();
-        let disabled = self.disabled;
+        let (disabled, stretch) = (self.disabled, self.stretch);
         let pills: Vec<_> = self
             .options
             .into_iter()
@@ -100,8 +108,9 @@ impl RenderOnce for PillSwitch {
                     .track_focus(&focus_handle)
                     .set_position(index + 1, count)
                     .accessibility_label(option.description)
-                    .px_2()
+                    .px(px(if stretch { 4.0 } else { 8.0 }))
                     .py(px(1.0))
+                    .when(stretch, |el| el.flex_1().flex().justify_center())
                     .rounded_full()
                     .border_1()
                     .font_family(mono_font.clone())
@@ -129,12 +138,14 @@ impl RenderOnce for PillSwitch {
             .axis(Axis::Horizontal)
             .aria_label(self.accessibility_label)
             .flex_none()
+            .when(stretch, |el| el.w_full())
             .when(disabled, |el| el.opacity(0.45))
             .child(
                 GlassSurface::pill_track()
                     .flex()
                     .flex_row()
                     .items_center()
+                    .when(stretch, |el| el.w_full())
                     .p(px(2.0))
                     .gap_0p5()
                     .children(pills),

@@ -8,6 +8,12 @@ use serde::{Deserialize, Serialize};
 /// 画幅。文件里写编号（[`Frame::id`]），定了不改、不重用。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Frame {
+    /// Super 16，16 mm 胶片的 W 型片窗：7.42 × 12.35 mm（SMPTE 201M-1996 表 1）。
+    #[serde(rename = "super16")]
+    Super16,
+    /// 135 的半格：18 × 24 mm（ISO 1007:1995 第 1 节）。
+    #[serde(rename = "half")]
+    Half,
     /// 135：24 × 36 mm（ISO 1007）。
     #[default]
     #[serde(rename = "135")]
@@ -25,11 +31,21 @@ pub enum Frame {
 
 impl Frame {
     /// 全部画幅，从小到大（界面按这个顺序列）。
-    pub const ALL: [Self; 4] = [Self::F135, Self::F6x6, Self::F6x7, Self::F6x9];
+    pub const ALL: [Self; 6] = [
+        Self::Super16,
+        Self::Half,
+        Self::F135,
+        Self::F6x6,
+        Self::F6x7,
+        Self::F6x9,
+    ];
 
-    /// 长边（mm）。135 按 ISO 1007；120 按 ISO 1203:1984 表 2 的图像尺寸（公差 ±1.0 mm）。
+    /// 长边（mm）。135 和半格按 ISO 1007:1995，Super 16 按 SMPTE 201M-1996 表 1（标称值），120 按
+    /// ISO 1203:1984 表 2 的图像尺寸（公差 ±1.0 mm）。
     pub const fn long_edge_mm(self) -> f64 {
         match self {
+            Self::Super16 => 12.35,
+            Self::Half => 24.0,
             Self::F135 => 36.0,
             Self::F6x6 => 56.0,
             Self::F6x7 => 69.0,
@@ -40,6 +56,8 @@ impl Frame {
     /// 编辑状态文件里的编号。
     pub const fn id(self) -> &'static str {
         match self {
+            Self::Super16 => "super16",
+            Self::Half => "half",
             Self::F135 => "135",
             Self::F6x6 => "6x6",
             Self::F6x7 => "6x7",

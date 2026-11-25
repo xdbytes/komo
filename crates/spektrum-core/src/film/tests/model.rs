@@ -454,6 +454,11 @@ fn dir_blur_error_in_engine_mtf_is_small() {
             (11_648, Frame::F135),
             (8192, Frame::F6x6),
             (2560, Frame::F6x9),
+            (2560, Frame::Half),
+            (8192, Frame::Half),
+            (1536, Frame::Super16),
+            (2560, Frame::Super16),
+            (8192, Frame::Super16),
         ] {
             let px_um = spatial::pixel_um(Size::new(width, 1), frame);
             let sigma = spatial_params.dir_sigma_um.map(|s| s / px_um);

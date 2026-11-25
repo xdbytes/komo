@@ -49,6 +49,16 @@ pub fn blackbody(kelvin: f64) -> Spectrum {
     std::array::from_fn(|i| planck(lambda(i)) / reference)
 }
 
+/// CIE 标准光源 A（白炽灯，约 2856 K）：ISO/CIE DIS 11664-2:2020 式 1、4，560 nm 处是 100。场景光源用
+/// （第 4.5 节）。
+pub fn illuminant_a() -> Spectrum {
+    // c₂ / T = 1.435 × 10⁷ / 2848 nm（1931 年的定义，温标改了以后合约 2856 K）。
+    const C2_OVER_T: f64 = 1.435e7 / 2848.0;
+    let shape = |nm: f64| nm.powi(-5) / ((C2_OVER_T / nm).exp() - 1.0);
+    let reference = shape(560.0);
+    std::array::from_fn(|i| 100.0 * shape(lambda(i)) / reference)
+}
+
 /// CIE 1931 2° 色匹配函数（数表，D-25），每个波长 [x̄, ȳ, z̄]。
 pub fn cmf() -> [[f64; 3]; COUNT] {
     std::array::from_fn(|i| cie1931_2deg::CMF[(lambda_nm(i) - cie1931_2deg::LAMBDA_MIN) as usize])
@@ -71,6 +81,16 @@ mod tests {
         assert_eq!(d55()[0], d55::SPD[16]);
         assert_eq!(blackbody(3200.0)[36], 1.0);
         assert!(blackbody(3200.0)[80] > blackbody(3200.0)[0]);
+        // 光源 A 约等于 2856 K 的黑体（CIE 015:2018 的说法）：形状相差不到 0.1%。
+        let (a, black) = (illuminant_a(), blackbody(2856.0));
+        assert_eq!(a[36], 100.0);
+        for i in 0..COUNT {
+            assert!(
+                (a[i] / (100.0 * black[i]) - 1.0).abs() < 1e-3,
+                "{}",
+                lambda(i)
+            );
+        }
         assert_eq!(cmf()[35][1], 1.0, "555 nm 的 ȳ 是 1（CIE 015:2018 表 B.1）");
     }
 }

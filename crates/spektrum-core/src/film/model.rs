@@ -5,13 +5,14 @@
 //! 自动平衡（13.3）。
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::jh::{self, Colorimetry};
 use super::linear::{max_abs, solve3};
 use super::reference;
+use super::scene_light::SceneLight;
 use super::spectral::{self, COUNT, Spectrum};
-use super::stock::{FilmStock, GranularityData, SpatialParams, StockKind};
+use super::stock::{FilmStock, GranularityData, Illuminant, SpatialParams, StockKind};
 use crate::densitometry::integral_density;
 use crate::input_transform::reference::{
     D65, Mat3, REC2020_PRIMARIES, mat_inv, mat_vec, rgb_to_xyz,
@@ -82,7 +83,7 @@ pub struct GranularityCurve {
 pub(super) struct NegativeModel {
     pub id: String,
     pub log_h_ref: f64,
-    pub exposure: Arc<Vec<[f64; 3]>>,
+    pub exposure: Arc<ExposureTables>,
     pub curve: Arc<DyeCurve>,
     pub curve_raw: Arc<DirRawCurve>,
     pub spatial: SpatialParams,
@@ -109,7 +110,7 @@ impl NegativeModel {
         Ok(Self {
             id: negative.id.clone(),
             log_h_ref: exposure_settings.log_h_ref,
-            exposure: Arc::new(exposure_table(negative)),
+            exposure: Arc::new(ExposureTables::new(negative)),
             curve: Arc::new(curve),
             curve_raw: Arc::new(curve_raw),
             spatial,
@@ -161,8 +162,8 @@ pub struct FilmModel {
     pub paper: String,
     /// 负片的正常曝光点（第 4.4 节）。
     pub log_h_ref: f64,
-    /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）。
-    pub exposure: Arc<Vec<[f64; 3]>>,
+    /// 曝光表 T_k，每种场景光源一张（第 4.4、4.5 节）。
+    pub exposure: Arc<ExposureTables>,
     /// 负片的染料量曲线 C_gray（第 11.2 节）。
     pub negative_curve: Arc<DyeCurve>,
     /// 负片空间效果参数（散射、光晕、DIR 扩散与抑制矩阵，第 19.2–19.3 节）。
@@ -226,23 +227,19 @@ impl FilmModel {
 }
 
 // ---------------------------------------------------------------------------
-// 第 4.4 节 曝光表
+// 第 4.4、4.5 节 曝光表
 // ---------------------------------------------------------------------------
 
-/// 规格 4.4：T_k(i, u, v) = Σ f W S_k / Σ W S_k，f 是节点的重建反射率，W 是胶片的标定光源，
-/// S_k 是第 k 层的光谱感光度（lg 换成线性，只用形状）。
-pub fn exposure_table(negative: &FilmStock) -> Vec<[f64; 3]> {
-    let light = negative
-        .exposure
-        .expect("负片的胶片包校验过 [exposure]")
-        .illuminant
-        .spectrum();
-    let weights: [Spectrum; 3] = std::array::from_fn(|k| {
-        let raw: Spectrum =
-            std::array::from_fn(|i| light[i] * 10f64.powf(negative.sensitivity[k][i]));
-        let total: f64 = raw.iter().sum();
-        raw.map(|w| w / total)
-    });
+/// 规格 4.5：场景光源 `light` 照明时的曝光表，3 × 65² 个节点，下标同 [`jh::node_index`]：
+/// T_k(i, u, v) = (Y_film / Y_s) · Σ f W_s S_k / Σ W_film S_k，f 是节点的重建反射率，W_film 是胶片的标定
+/// 光源 `film`，W_s 是场景光源，S_k 是第 k 层的光谱感光度（`sensitivity`，lg 换成线性，只用形状），
+/// Y = Σ W ȳ。W_s = W_film 时 Y 的比正好是 1，就是规格 4.4 的表。
+pub fn exposure_table(
+    film: Illuminant,
+    sensitivity: &[Spectrum; 3],
+    light: SceneLight,
+) -> Vec<[f64; 3]> {
+    let weights = exposure_weights(film, sensitivity, light);
     jh::coefficients()
         .iter()
         .map(|&c| {
@@ -250,6 +247,61 @@ pub fn exposure_table(negative: &FilmStock) -> Vec<[f64; 3]> {
             weights.map(|w| w.iter().zip(&f).map(|(w, f)| w * f).sum())
         })
         .collect()
+}
+
+/// 规格 4.5：三层的权重 (Y_film / Y_s) · W_s S_k / Σ W_film S_k，反射率乘上它求和就是有效曝光。
+pub fn exposure_weights(
+    illuminant: Illuminant,
+    sensitivity: &[Spectrum; 3],
+    light: SceneLight,
+) -> [Spectrum; 3] {
+    let cmf = spectral::cmf();
+    let luminance = |w: &Spectrum| (0..COUNT).map(|i| w[i] * cmf[i][1]).sum::<f64>();
+    let film = illuminant.spectrum();
+    let scene = light.spectrum(illuminant);
+    let gain = luminance(&film) / luminance(&scene);
+    std::array::from_fn(|k| {
+        let layer = |w: &Spectrum| -> Spectrum {
+            std::array::from_fn(|i| w[i] * 10f64.powf(sensitivity[k][i]))
+        };
+        let total: f64 = layer(&film).iter().sum();
+        layer(&scene).map(|w| gain * w / total)
+    })
+}
+
+/// 一款负片的曝光表，每种场景光源一张（规格第 4.5 节）：用到才建，建好留着，几路渲染共用。
+#[derive(Debug)]
+pub struct ExposureTables {
+    illuminant: Illuminant,
+    sensitivity: [Spectrum; 3],
+    tables: [OnceLock<Vec<[f64; 3]>>; SceneLight::ALL.len()],
+}
+
+impl ExposureTables {
+    /// `negative` 是校验过的负片胶片包。
+    pub fn new(negative: &FilmStock) -> Self {
+        Self {
+            illuminant: negative
+                .exposure
+                .expect("负片的胶片包校验过 [exposure]")
+                .illuminant,
+            sensitivity: negative.sensitivity,
+            tables: Default::default(),
+        }
+    }
+
+    /// 场景光源 `light` 照明时的曝光表，3 × 65² 个节点，下标同 [`jh::node_index`]。
+    pub fn get(&self, light: SceneLight) -> &[[f64; 3]] {
+        self.tables[light.index()]
+            .get_or_init(|| exposure_table(self.illuminant, &self.sensitivity, light))
+    }
+}
+
+/// 表由标定光源和感光度定，建没建过不算区别。
+impl PartialEq for ExposureTables {
+    fn eq(&self, other: &Self) -> bool {
+        self.illuminant == other.illuminant && self.sensitivity == other.sensitivity
+    }
 }
 
 // ---------------------------------------------------------------------------

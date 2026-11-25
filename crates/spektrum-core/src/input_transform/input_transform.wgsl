@@ -1,13 +1,13 @@
 // 输入转换：16 位或 8 位码值 → 查表线性化 → 面积平均 → 乘矩阵转到工作空间（线性 Rec.2020，D65）。
 //
-// 规格：docs/specs/input-transform.md（v4）；f64 参考实现：reference.rs。
+// 规格：docs/specs/input-transform.md（v6）；f64 参考实现：reference.rs。
 // 每个函数对应规格里的一节，名字和参考实现一样。改这里要同步改规格和参考实现，
 // 逐级对比测试会抓出不一致；有意改变输出时要重新生成金样图（cargo update-golden）。
 
 override IS_8BIT: bool = false;
 
 struct Params {
-    // 规格 3.3 的矩阵 M，按行存，每行第 4 个分量不用。
+    // 规格 3.3 的矩阵 M，按行存；第一行的第 4 个分量是“A 通道是分母”（规格 3.1），另两行的不用。
     rows: array<vec4<f32>, 3>,
     // 图块区域：xy = 在整幅目标中的左上角偏移，zw = 整幅目标尺寸（0 表示按 output_image 尺寸整幅渲染）。
     region: vec4<u32>,
@@ -40,8 +40,13 @@ fn linearize(code: vec3<u32>) -> vec3<f32> {
     );
 }
 
+// 规格 3.1（v6）：相机说明的 A 通道是分母，A = 65535 的像素照旧查表（逐位相同）。
 fn load_linear(p: vec2<u32>) -> vec3<f32> {
-    return linearize(textureLoad(source_image, p, 0).rgb);
+    let code = textureLoad(source_image, p, 0);
+    if (params.rows[0].w != 0.0 && code.a != 65535u) {
+        return vec3<f32>(code.rgb) / f32(max(code.a, 1u));
+    }
+    return linearize(code.rgb);
 }
 
 // 规格 3.2：o(i) = max(0, min((i+1)·size, (x+1)·source) − max(i·size, x·source))。

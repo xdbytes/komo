@@ -126,7 +126,7 @@ fn xyz_d65(reflectance: &Spectrum) -> [f64; 3] {
 }
 
 /// 色样在 D65 下的工作空间 RGB：XYZ → 线性 Rec.2020，按完美白归一（和 L5 的做法一样，规格第 15 节）。
-fn working_rgb(pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
+pub(super) fn working_rgb(pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
     let m = &pair.model.xyz_to_rgb;
     let to_rgb = |xyz: [f64; 3]| -> [f64; 3] {
         std::array::from_fn(|k| (0..3).map(|j| m[k][j] * xyz[j]).sum())
@@ -167,7 +167,7 @@ fn print_from_spectrum(
 /// 均匀色块按 RGB 走整条链（含 DIR 层间抑制矩阵，不含随机颗粒）。
 fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3], [f64; 3]) {
     let model = &pair.model;
-    let log_h = negative_exposure(model, params.exposure, rgb);
+    let log_h = negative_exposure(model, params.light, params.exposure, rgb);
     let c = develop_uniform_patch(model, params.dir, log_h);
     let log_h_print = print_exposure(model, print_offsets(model, params), c);
     let p = curve_lookup(&model.paper_curve, log_h_print);

@@ -49,7 +49,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::edit::{self, EditState, FileError};
 use spektrum_core::export_encode::ExportSpace;
-use spektrum_core::film::{FilmLibrary, Frame, StockKind};
+use spektrum_core::film::{FilmLibrary, Frame, SceneLight, StockKind};
 use spektrum_core::schedule::{Phase, RequestClock};
 
 use crate::assets::{brand_icon_large, brand_icon_small, studio_icon};
@@ -1260,6 +1260,16 @@ impl Editor {
         };
         let mut state = document.state().clone();
         state.film.frame = frame;
+        self.commit(state, window, cx);
+    }
+
+    /// 换场景光源：记一步（胶片模型规格第 4.5 节，SIM-03）。
+    fn on_light(&mut self, light: SceneLight, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        state.film.light = light;
         self.commit(state, window, cx);
     }
 
@@ -3024,6 +3034,7 @@ impl Editor {
                 PanelSection::new(t!("inspector.negative"))
                     .divided()
                     .child(self.render_frame_row(cx))
+                    .child(self.render_light_row(cx))
                     .child(self.control(Param::NegativeExposure).clone())
                     .child(
                         v_flex()
@@ -3065,76 +3076,150 @@ impl Editor {
             .child(body)
     }
 
-    /// “负片”节的画幅：标签（不是 135 时带指示点，双击复位）+ 分段胶囊，和下面的数值参数同一条脊线。
+    /// “负片”节的画幅（胶片模型规格第 19.1 节）。
     fn render_frame_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let tokens = StudioTokens::of(cx);
-        let disabled = self.document.is_none();
         let frame = self
             .document
             .as_ref()
             .map(|document| document.state().film.frame)
             .unwrap_or_default();
         let selected = Frame::ALL.iter().position(|f| *f == frame).unwrap_or(0);
-        let editor = cx.entity().downgrade();
-        let switch = Frame::ALL
+        let switch = Frame::ALL.iter().fold(
+            PillSwitch::new("frame", selected, t!("inspector.frame")),
+            |switch, frame| {
+                let (label, description) = frame_text(*frame);
+                switch.option(label, description)
+            },
+        );
+        self.render_switch_row(
+            SwitchRow {
+                id: "frame-label",
+                label: t!("inspector.frame").into(),
+                tooltip: t!("inspector.frame_tooltip").into(),
+                value: format!("{} mm", frame.long_edge_mm()).into(),
+                modified: frame != Frame::default(),
+            },
+            switch,
+            |editor, index, window, cx| editor.on_frame(Frame::ALL[index], window, cx),
+            |editor, window, cx| editor.on_frame(Frame::default(), window, cx),
+            cx,
+        )
+    }
+
+    /// “负片”节的场景光源（胶片模型规格第 4.5 节）。
+    fn render_light_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let light = self
+            .document
+            .as_ref()
+            .map(|document| document.state().film.light)
+            .unwrap_or_default();
+        let selected = SceneLight::ALL
             .iter()
-            .fold(
-                PillSwitch::new("frame", selected, t!("inspector.frame")),
-                |switch, frame| {
-                    let (label, description) = frame_text(*frame);
-                    switch.option(label, description)
-                },
-            )
+            .position(|l| *l == light)
+            .unwrap_or(0);
+        let switch = SceneLight::ALL.iter().fold(
+            PillSwitch::new("scene-light", selected, t!("inspector.light")),
+            |switch, light| {
+                let text = light_text(*light);
+                switch.option(text.label, text.description)
+            },
+        );
+        self.render_switch_row(
+            SwitchRow {
+                id: "scene-light-label",
+                label: t!("inspector.light").into(),
+                tooltip: t!("inspector.light_tooltip").into(),
+                value: light_text(light).value,
+                modified: light != SceneLight::default(),
+            },
+            switch,
+            |editor, index, window, cx| editor.on_light(SceneLight::ALL[index], window, cx),
+            |editor, window, cx| editor.on_light(SceneLight::default(), window, cx),
+            cx,
+        )
+    }
+
+    /// 一个分段胶囊参数：标签（不是默认值时带指示点，双击复位）和右边的当前值一行，下面一条整宽的胶囊，
+    /// 左右两端和数值参数的脊线对齐。
+    fn render_switch_row(
+        &self,
+        row: SwitchRow,
+        switch: PillSwitch,
+        on_change: impl Fn(&mut Self, usize, &mut Window, &mut Context<Self>) + 'static,
+        on_reset: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = cx.theme();
+        let tokens = StudioTokens::of(cx);
+        let disabled = self.document.is_none();
+        let editor = cx.entity().downgrade();
+        let switch = switch
+            .stretch()
             .disabled(disabled)
             .on_change(move |index, window, cx| {
-                let _ = editor.update(cx, |editor, cx| {
-                    editor.on_frame(Frame::ALL[index], window, cx);
-                });
+                let _ = editor.update(cx, |editor, cx| on_change(editor, index, window, cx));
             });
-        h_flex()
-            .items_center()
-            .justify_between()
-            .gap_2()
+        let SwitchRow {
+            id,
+            label,
+            tooltip,
+            value,
+            modified,
+        } = row;
+        v_flex()
+            .gap_1()
             .child(
                 h_flex()
-                    .id("frame-label")
                     .items_center()
-                    .gap_1p5()
-                    .tooltip(|window, cx| {
-                        Tooltip::new(SharedString::from(t!("inspector.frame_tooltip")))
-                            .build(window, cx)
-                    })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                            if event.click_count >= 2 {
-                                this.on_frame(Frame::default(), window, cx);
-                            }
-                        }),
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        h_flex()
+                            .id(id)
+                            .items_center()
+                            .gap_1p5()
+                            .tooltip(move |window, cx| {
+                                Tooltip::new(tooltip.clone()).build(window, cx)
+                            })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                    if event.click_count >= 2 {
+                                        on_reset(this, window, cx);
+                                    }
+                                }),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_medium()
+                                    .text_color(if disabled {
+                                        theme.muted_foreground
+                                    } else {
+                                        theme.foreground
+                                    })
+                                    .child(label),
+                            )
+                            .when(modified, |row| {
+                                row.child(
+                                    div()
+                                        .flex_none()
+                                        .size(px(4.0))
+                                        .rounded_full()
+                                        .bg(tokens.modified_dot),
+                                )
+                            }),
                     )
                     .child(
                         div()
-                            .text_xs()
-                            .font_medium()
-                            .text_color(if disabled {
-                                theme.muted_foreground
-                            } else {
-                                theme.foreground
-                            })
-                            .child(t!("inspector.frame")),
-                    )
-                    .when(frame != Frame::default(), |row| {
-                        row.child(
-                            div()
-                                .flex_none()
-                                .size(px(4.0))
-                                .rounded_full()
-                                .bg(tokens.modified_dot),
-                        )
-                    }),
+                            .font_family(theme.mono_font_family.clone())
+                            .text_size(px(11.0))
+                            .text_color(theme.muted_foreground)
+                            .child(value),
+                    ),
             )
             .child(switch)
+            .into_any_element()
     }
 
     /// 底部照片条浮卡（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + 右横向异步缩略图条。
@@ -3581,15 +3666,60 @@ impl Render for Editor {
 /// 后台打开的结果：照片、它的附属文件、读附属文件的结果。
 type Opened = (Photo, Sidecar, Result<Option<EditState>, LoadError>);
 
-/// 画幅在胶囊上的字（各语言一样的通称）和悬停说明。
-fn frame_text(frame: Frame) -> (&'static str, SharedString) {
-    let (label, description) = match frame {
-        Frame::F135 => ("135", t!("inspector.frame_135")),
-        Frame::F6x6 => ("645/66", t!("inspector.frame_6x6")),
-        Frame::F6x7 => ("67", t!("inspector.frame_6x7")),
-        Frame::F6x9 => ("69", t!("inspector.frame_6x9")),
+/// 分段胶囊参数的一行字（[`Editor::render_switch_row`]）。
+struct SwitchRow {
+    id: &'static str,
+    label: SharedString,
+    tooltip: SharedString,
+    /// 右边的当前值。
+    value: SharedString,
+    /// 不是默认值。
+    modified: bool,
+}
+
+/// 画幅在胶囊上的字和悬停说明。
+fn frame_text(frame: Frame) -> (SharedString, SharedString) {
+    match frame {
+        Frame::Super16 => ("S16".into(), t!("inspector.frame_super16").into()),
+        Frame::Half => (
+            t!("inspector.frame_half_label").into(),
+            t!("inspector.frame_half").into(),
+        ),
+        Frame::F135 => ("135".into(), t!("inspector.frame_135").into()),
+        Frame::F6x6 => ("645/66".into(), t!("inspector.frame_6x6").into()),
+        Frame::F6x7 => ("67".into(), t!("inspector.frame_6x7").into()),
+        Frame::F6x9 => ("69".into(), t!("inspector.frame_6x9").into()),
+    }
+}
+
+/// 一种场景光源的字：胶囊上的、悬停说明、标签右边的当前值。
+struct LightText {
+    label: SharedString,
+    description: SharedString,
+    value: SharedString,
+}
+
+fn light_text(light: SceneLight) -> LightText {
+    let (label, description, value): (SharedString, _, SharedString) = match light {
+        SceneLight::Matched => (
+            t!("inspector.light_matched_label").into(),
+            t!("inspector.light_matched"),
+            t!("inspector.light_matched_value").into(),
+        ),
+        SceneLight::D55 => ("D55".into(), t!("inspector.light_d55"), "5500 K".into()),
+        SceneLight::D65 => ("D65".into(), t!("inspector.light_d65"), "6500 K".into()),
+        SceneLight::Blackbody3200 => (
+            t!("inspector.light_3200_label").into(),
+            t!("inspector.light_3200"),
+            "3200 K".into(),
+        ),
+        SceneLight::A => ("A".into(), t!("inspector.light_a"), "2856 K".into()),
     };
-    (label, description.into())
+    LightText {
+        label,
+        description: description.into(),
+        value,
+    }
 }
 
 fn file_name(path: &std::path::Path) -> String {
