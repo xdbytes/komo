@@ -57,6 +57,12 @@ rayon = "1.12.0"
 flate2 = "1.1.11"
 sha2 = "0.11.1"
 base64 = "0.22.1"
+# 读加密的手册 PDF（标准安全处理器，D-39 补充）：md-5（MD5）、aes（AES-128）；weezl（LZWDecode）。
+# 都是 MIT OR Apache-2.0，依赖树里已有的版本（md-5、aes 经 gpui 的 Linux 平台层 oo7 引入，weezl 经
+# image 的 gif 解码引入），不额外下载。
+md-5 = "0.10.6"
+aes = "0.8.4"
+weezl = "0.1.12"
 
 anyhow = "1.0.104"
 async-channel = "2.5.0"

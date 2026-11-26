@@ -1,0 +1,196 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "kodak-ultra-endura-e4020"
+title = "KODAK PROFESSIONAL ULTRA ENDURA Paper"
+publisher = "Eastman Kodak Company"
+publication = "E-4020"
+edition = "2008-09"
+url = "https://125px.com/docs/paper/kodak/e4020-2.pdf"
+sha256 = "413a7b3ab59bc58b9ec77c4838f8fcb897c4f3e0e666d532338bec1f70c4ff25"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 2008"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["125px 的副本和 kodak.com 原址 2016-06-15 的存档逐字节相同（专项方案 2.4.3）。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。", "第 7 页三张图都是矢量路径、刻度是文字：特性曲线（Status A）、光谱感光度（达到规定密度所需曝光的倒数，lg(cm²/erg)）、染料光谱密度（青、品、黄三条）。", "染料光谱密度图的横轴刻度和曲线对不上，按框是 350–700 nm 读（项目所有者 2026-11-26 定，见那张图的说明）。"]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 7
+data_file = "characteristic.csv"
+plot_box = [97.755, 523.97, 282.987, 708.025]
+annotations = ["Exposure: 0.5 sec G", "Process: RA-4, 95 F (35C),", "R", "45 sec", "Densitometry: Status A", "B"]
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-3.0, 97.755], [-2.0, 159.303], [-1.0, 220.851], [0.0, 282.961]]
+max_residual_pt = 0.225
+per_point = 0.0162
+
+[figure.y]
+quantity = "density"
+unit = "Status A"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 523.97], [1.0, 585.3], [2.0, 646.604], [3.0, 707.908]]
+max_residual_pt = 0.0104
+per_point = 0.01631
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 116
+x_range = [-2.99104, -0.14973]
+y_range = [0.0928239, 2.67747]
+dashed = false
+matched_by = "标注 “R”"
+match_distance_pt = 5.24
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 117
+x_range = [-2.99104, -0.14973]
+y_range = [0.0928239, 2.72149]
+dashed = false
+matched_by = "标注 “G”"
+match_distance_pt = 7.12
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 121
+x_range = [-2.99104, -0.14973]
+y_range = [0.10124, 2.43851]
+dashed = false
+matched_by = "标注 “B”"
+match_distance_pt = 5.56
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 7
+data_file = "spectral_sensitivity.csv"
+plot_box = [364.055, 552.882, 564.583, 703.998]
+annotations = ["Effective Exposure: 1/2 sec", "Process: RA-4", "Magenta-", "Forming", "Layer", "Yellow-", "Forming", "Layer", "Cyan-", "Forming", "Layer"]
+notes = ["黄感层曲线拆成三段：峰顶一段线宽 1.00 点，两边两段 0.96 点，首尾正好相接；按 line_width_tolerance = 0.05 接成一条。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[250.0, 364.055], [300.0, 384.129], [350.0, 404.161], [400.0, 424.236], [450.0, 444.267], [500.0, 464.342], [550.0, 484.373], [600.0, 504.448], [650.0, 524.479], [700.0, 544.554], [750.0, 564.583]]
+max_residual_pt = 0.0125
+per_point = 2.493
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "lg(cm²/erg)"
+scale = "linear"
+side = "left"
+ticks = [[-2.0, 552.882], [-1.0, 590.647], [0.0, 628.414], [1.0, 666.232], [2.0, 703.997]]
+max_residual_pt = 0.0204
+per_point = 0.02647
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 174
+x_range = [380.006, 509.932]
+y_range = [-1.55548, 1.64291]
+dashed = false
+matched_by = "标注 “Yellow-”"
+match_distance_pt = 10.6
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 208
+x_range = [419.943, 584.961]
+y_range = [-1.70587, 1.141]
+dashed = false
+matched_by = "标注 “Magenta-”"
+match_distance_pt = 19.9
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 176
+x_range = [529.951, 739.96]
+y_range = [-1.68343, -0.0286489]
+dashed = false
+matched_by = "标注 “Cyan-”"
+match_distance_pt = 9.64
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 7
+data_file = "spectral_dye_density.csv"
+plot_box = [234.29, 253.362, 418.628, 437.645]
+annotations = ["Process: RA-4", "Yellow", "Cyan", "Magenta"]
+notes = ["横轴按框是 350–700 nm 读（项目所有者 2026-11-26 定），不按印的 400–700：按印的读，三条染料的峰在 483、570、640 nm，同一年同一模板的 Portra Endura（E-4021）是 447、549、631；按框是 350–700 读，峰落到 447、548、630，黄染料整条和 Portra Endura 的重合到均方根 0.011 密度（品 0.040、青 0.051），第三层校验的色样也全过（按印的读色相偏移平均 29–31°，不过）。像是染料曲线按 350–700 nm 画好、套进了 400–700 的刻度。同页的光谱感光度按印的读就和 Portra Endura 对得上（峰 473、550、694 nm），不改。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[350.0, 234.29], [700.0, 418.628]]
+max_residual_pt = 0.0
+per_point = 1.899
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 253.362], [0.5, 290.219], [1.0, 327.076], [1.5, 363.931], [2.0, 400.788], [2.5, 437.645]]
+max_residual_pt = 0.000743
+per_point = 0.01357
+
+[[figure.curve]]
+name = "yellow"
+axis = "y"
+points = 126
+x_range = [400.063, 699.983]
+y_range = [-0.00472489, 0.992389]
+dashed = false
+matched_by = "标注 “Yellow”"
+match_distance_pt = 14.2
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta"
+axis = "y"
+points = 164
+x_range = [400.063, 699.983]
+y_range = [-0.00472489, 0.994202]
+dashed = false
+matched_by = "标注 “Magenta”"
+match_distance_pt = 18.1
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan"
+axis = "y"
+points = 139
+x_range = [400.063, 699.983]
+y_range = [0.0102793, 0.993173]
+dashed = false
+matched_by = "标注 “Cyan”"
+match_distance_pt = 13.7
+roundtrip_max_pt = 0.0

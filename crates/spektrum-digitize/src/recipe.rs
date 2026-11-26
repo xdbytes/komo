@@ -82,6 +82,10 @@ pub struct FigureRecipe {
     pub id: String,
     /// 图的标题，必须在这一页上找得到（防止页号写错）。
     pub title: String,
+    /// 这一页的字工具读不出（CID 字体没有 ToUnicode，如富士的日文 PIB），标题没法核对：配方里照
+    /// 手册写标题，页号靠叠图核对；清单里记一条注意。
+    #[serde(default)]
+    pub title_unreadable: bool,
     /// 页号，从 1 起。
     pub page: usize,
     /// 在哪个区域里找这张图：[x0, y0, x1, y1]，页面坐标（点）。要包住坐标框和刻度数字，
@@ -97,6 +101,10 @@ pub struct FigureRecipe {
     /// 按 PDF 绘图指令顺序拼接（横坐标回跳时切分下一条），不走默认端点几何连接。
     #[serde(default)]
     pub join_by_draw_order: bool,
+    /// 接线时线宽相差多少（点）以内算同一样式，缺省 0.01。同一条曲线被拆成线宽略不同的几段时放宽
+    /// （E-4020 光谱感光度的黄感层：峰顶一段 1.00 点，两边 0.96 点）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_width_tolerance: Option<f64>,
     #[serde(default)]
     pub notes: Vec<String>,
 }
@@ -164,6 +172,11 @@ pub struct CurveRecipe {
     /// 用哪个纵轴：`y`（默认）或 `y2`。
     #[serde(default)]
     pub axis: Option<String>,
+    /// 几条曲线重合的部分只画了一条线、这条只在分开的那段单独画出时（Ever-Beauty 相纸特性曲线的
+    /// G、B 只画了肩部，趾部和直线段和 R 是同一条线）：写那条共用线的曲线名（要在本条前面、用同一
+    /// 个纵轴），本条画出的范围以外取那条的点。
+    #[serde(default)]
+    pub base: Option<String>,
 }
 
 /// 和别的手册的位图对照：同一款的另一版（VISION3 250D：2015 年版矢量，2022 年版位图），

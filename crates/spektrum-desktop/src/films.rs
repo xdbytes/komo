@@ -63,13 +63,15 @@ pub fn load() -> Result<FilmLibrary> {
 
 #[cfg(test)]
 mod tests {
-    use spektrum_core::film::{DEFAULT_PAPER, FilmModel, StockKind};
+    use spektrum_core::film::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmModel, StockKind};
 
     /// 开发时读仓库的 data/films/：全部胶片包都可读且能与默认相纸成功建表。
     #[test]
     fn repository_films_load() {
         let library = super::load().unwrap();
         for id in [
+            "fujicolor-c200",
+            "fujicolor-pro-160c",
             "fujicolor-pro-160s",
             "fujicolor-pro-400h",
             "fujicolor-superia-xtra-400",
@@ -78,12 +80,17 @@ mod tests {
             "kodak-portra-160",
             "kodak-portra-400",
             "kodak-portra-800",
+            "kodak-pro-image-100",
             "kodak-ultramax-400",
+            "kodak-vision3-50d",
             "kodak-vision3-200t",
             "kodak-vision3-250d",
             "kodak-vision3-500t",
             "kodak-endura-premier",
             "kodak-portra-endura",
+            "kodak-supra-endura",
+            "kodak-ultra-endura",
+            "fujicolor-ever-beauty-type-ii",
             "kodak-vision-2383",
         ] {
             assert!(library.get(id).is_some(), "{id}");
@@ -97,6 +104,15 @@ mod tests {
                 FilmModel::build(neg, paper)
                     .unwrap_or_else(|e| panic!("{} → {} 建表失败：{e}", neg.id, paper.id));
             }
+        }
+        // 每款相纸、电影正片也和默认负片建一次表。
+        let negative = library.get(DEFAULT_NEGATIVE).unwrap();
+        for print in library
+            .stocks()
+            .filter(|stock| stock.kind != StockKind::Negative)
+        {
+            FilmModel::build(negative, print)
+                .unwrap_or_else(|e| panic!("{} → {} 建表失败：{e}", negative.id, print.id));
         }
     }
 }

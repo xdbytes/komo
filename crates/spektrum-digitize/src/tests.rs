@@ -63,6 +63,11 @@ impl PdfBuilder {
     }
 
     pub fn finish(self, root: u32) -> Vec<u8> {
+        self.finish_with_trailer(root, "")
+    }
+
+    /// 文件尾的字典里再加几项（加密的测试要 `/Encrypt`、`/ID`）。
+    pub fn finish_with_trailer(self, root: u32, extra: &str) -> Vec<u8> {
         let mut out = b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n".to_vec();
         let mut offsets = Vec::new();
         for (i, body) in self.objects.iter().enumerate() {
@@ -78,7 +83,7 @@ impl PdfBuilder {
         }
         write!(
             out,
-            "trailer\n<< /Size {} /Root {root} 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            "trailer\n<< /Size {} /Root {root} 0 R {extra}>>\nstartxref\n{xref}\n%%EOF\n",
             self.objects.len() + 1
         )
         .unwrap();
@@ -293,6 +298,7 @@ fn curve(
         near,
         dashed,
         axis: None,
+        base: None,
     }
 }
 
@@ -300,12 +306,14 @@ fn first_recipe() -> FigureRecipe {
     FigureRecipe {
         id: "test".into(),
         title: "Test Figure".into(),
+        title_unreadable: false,
         page: 1,
         region: [60.0, 80.0, 420.0, 310.0],
         x: axis("x", Scale::Linear, None),
         y: axis("y", Scale::Linear, None),
         y2: None,
         join_by_draw_order: false,
+        line_width_tolerance: None,
         curves: vec![
             curve("line", Some("A"), None, None),
             curve("bump", None, Some([5.0, 1.5]), Some(false)),
@@ -728,4 +736,120 @@ fn compares_with_bitmap() {
         results.iter().map(|r| r.median_px).collect::<Vec<_>>()
     );
     std::fs::remove_dir_all(&check).ok();
+}
+
+/// 按绘图顺序拼接（`join_by_draw_order`）：曲线平的那几段是水平线，首尾接上的要并进曲线（Supra
+/// Endura 特性曲线的趾部）；没接上的横线（刻度、网格那种）不算曲线。
+#[test]
+fn draw_order_keeps_flat_pieces() {
+    fn toe(x: f64) -> f64 {
+        if x < 3.0 { 0.3 } else { 0.3 + 0.15 * (x - 3.0) }
+    }
+    let mut c = figure_content();
+    // 先画一段没接上的横线，再画曲线：0.5–3.0 是三段水平线，之后是斜线，一段一个子路径。
+    writeln!(c, "{} S", polyline(|_| 1.9, 0.1, 0.4, 1)).unwrap();
+    let knots = [0.5, 1.0, 2.0, 3.0, 4.5, 6.0, 7.5, 9.5];
+    for pair in knots.windows(2) {
+        writeln!(c, "{} S", polyline(toe, pair[0], pair[1], 1)).unwrap();
+    }
+    // 曲线后面又一段横线（往回跳）。
+    writeln!(c, "{} S", polyline(|_| 1.8, 6.0, 7.0, 1)).unwrap();
+    let pdf = one_page_pdf(&c, &[]);
+    let mut recipe = first_recipe();
+    recipe.join_by_draw_order = true;
+    recipe.curves = vec![curve("toe", None, Some([6.0, toe(6.0)]), Some(false))];
+    let result = extract(&pdf, &recipe).unwrap();
+    let toe_curve = &result.curves[0];
+    assert!(
+        (toe_curve.data[0][0] - 0.5).abs() < 1e-3,
+        "趾部的水平线要并进来，从 0.5 起，读出的从 {} 起",
+        toe_curve.data[0][0]
+    );
+    assert!((toe_curve.data.last().unwrap()[0] - 9.5).abs() < 1e-3);
+    assert_on(&result, "toe", toe, 1e-4);
+}
+
+/// 只有框、刻度线和刻度数字（照抄 [`figure_content`] 的，不带曲线）。
+fn frame_and_labels() -> String {
+    let mut c = String::new();
+    writeln!(c, "0 0 0 RG 1 w {X0} {Y0} 300 200 re S").unwrap();
+    for v in (0..=10).step_by(2) {
+        writeln!(
+            c,
+            "{x} {Y0} m {x} {} l S",
+            Y0 + 5.0,
+            x = page_x(f64::from(v))
+        )
+        .unwrap();
+    }
+    for v in [0.5, 1.0, 1.5] {
+        writeln!(c, "{X0} {y} m {} {y} l S", X0 + 5.0, y = page_y(v)).unwrap();
+    }
+    let labels: String = figure_content()
+        .lines()
+        .filter(|l| l.contains("BT"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    c.push_str(&labels);
+    c
+}
+
+/// `line_width_tolerance`：同一条曲线拆成线宽 0.96、1.00 两段（E-4020 的黄感层），缺省的 0.01 不接，
+/// 放宽到 0.05 才接成一条。
+#[test]
+fn joins_pieces_with_slightly_different_widths() {
+    let mut c = frame_and_labels();
+    writeln!(c, "0.96 w {} S", polyline(bump_curve, 0.5, 5.0, 20)).unwrap();
+    writeln!(c, "1.00 w {} S", polyline(bump_curve, 5.0, 9.5, 20)).unwrap();
+    let pdf = one_page_pdf(&c, &[]);
+    let mut recipe = first_recipe();
+    recipe.curves = vec![curve(
+        "split",
+        None,
+        Some([2.0, bump_curve(2.0)]),
+        Some(false),
+    )];
+    let strict = extract(&pdf, &recipe).unwrap();
+    let last = strict.curves[0].data.last().unwrap()[0];
+    assert!(last < 5.5, "缺省不该接上线宽不同的一段，读到 {last}");
+    recipe.line_width_tolerance = Some(0.05);
+    let loose = extract(&pdf, &recipe).unwrap();
+    assert!((loose.curves[0].data.last().unwrap()[0] - 9.5).abs() < 1e-3);
+    assert_on(&loose, "split", bump_curve, 1e-4);
+}
+
+/// 曲线 `base`：几条线重合的部分只画了一条（Ever-Beauty 的 G、B 只画了肩部），这条在分岔处接上共用线，
+/// 另一头是自己的终点，不接回共用线。
+#[test]
+fn partial_curve_takes_the_shared_part_from_its_base() {
+    fn shared(x: f64) -> f64 {
+        0.2 + 0.15 * x
+    }
+    fn branch(x: f64) -> f64 {
+        shared(x) - 0.02 * (x - 6.0) * (x - 6.0)
+    }
+    let mut c = frame_and_labels();
+    writeln!(c, "{} S", polyline(shared, 0.5, 9.5, 18)).unwrap();
+    writeln!(c, "[3 2] 0 d {} S [] 0 d", polyline(branch, 6.0, 9.5, 14)).unwrap();
+    let pdf = one_page_pdf(&c, &[]);
+    let mut recipe = first_recipe();
+    let mut b = curve("branch", None, Some([9.0, branch(9.0)]), Some(true));
+    b.base = Some("shared".into());
+    recipe.curves = vec![
+        curve("shared", None, Some([2.0, shared(2.0)]), Some(false)),
+        b,
+    ];
+    let result = extract(&pdf, &recipe).unwrap();
+    let branch_curve = &result.curves[1];
+    assert!(
+        (branch_curve.data[0][0] - 0.5).abs() < 1e-3,
+        "分岔以前接共用线"
+    );
+    assert!((branch_curve.data.last().unwrap()[0] - 9.5).abs() < 1e-3);
+    assert_on(
+        &result,
+        "branch",
+        |x| if x < 6.0 { shared(x) } else { branch(x) },
+        1e-3,
+    );
 }

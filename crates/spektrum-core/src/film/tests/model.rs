@@ -434,7 +434,7 @@ fn dir_blur_error_in_engine_mtf_is_small() {
         .filter(|stock| stock.spatial.is_some())
         .collect();
     negatives.sort_by(|a, b| a.id.cmp(&b.id));
-    assert_eq!(negatives.len(), 12);
+    assert_eq!(negatives.len(), 16);
 
     let mut worst = (0.0f64, String::new());
     for stock in &negatives {

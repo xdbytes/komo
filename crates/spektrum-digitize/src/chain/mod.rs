@@ -42,9 +42,10 @@ use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY};
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖 1.0 全部 12 款负片与 3 款印放介质
-/// （SIM-02、D-19、D-34、D-36）：每款负片连同代表印放介质（静态负片配默认相纸 Portra Endura，
-/// 电影负片配电影正片 VISION 2383，并保留 M3 第一对 Portra 400 → Endura Premier）。
+/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 16 款负片与 6 款印放介质
+/// （SIM-02、D-19、D-34、D-36、D-39）：每款负片连同代表印放介质（静态负片配默认相纸 Portra Endura，
+/// 电影负片配电影正片 VISION 2383，并保留 M3 第一对 Portra 400 → Endura Premier）；胶片扩容阶段 1
+/// 新增的相纸各配代表负片 Portra 400。
 pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-portra-400", "kodak-endura-premier"),
     ("kodak-portra-400", "kodak-portra-endura"),
@@ -59,6 +60,13 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-vision3-200t", "kodak-vision-2383"),
     ("kodak-vision3-250d", "kodak-vision-2383"),
     ("kodak-vision3-500t", "kodak-vision-2383"),
+    ("kodak-vision3-50d", "kodak-vision-2383"),
+    ("fujicolor-pro-160c", "kodak-portra-endura"),
+    ("fujicolor-c200", "kodak-portra-endura"),
+    ("kodak-pro-image-100", "kodak-portra-endura"),
+    ("kodak-portra-400", "kodak-supra-endura"),
+    ("kodak-portra-400", "kodak-ultra-endura"),
+    ("kodak-portra-400", "fujicolor-ever-beauty-type-ii"),
 ];
 
 /// 界面上印放曝光的范围（档）和滤色的范围（CC），和桌面 `editor/param.rs` 的

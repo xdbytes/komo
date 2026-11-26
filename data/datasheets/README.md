@@ -10,7 +10,7 @@
 
 本目录下的 `checks.toml` 是第二层校验的结果（工具生成，不要手改），见下面“校验”。
 
-现有十五份：
+现有二十二份（2026-11-26 胶片扩容阶段 1 加了 7 份，D-39 补充、专项方案 2.4.7；Pro 800Z（AF3-177E）读过、校验不过，暂不收，见专项方案 3.3 节）：
 
 | 目录 | 手册 | 读了什么 |
 |---|---|---|
@@ -29,9 +29,17 @@
 | `fujicolor-pro-400h-af3207u` | Fujicolor Pro 400H Professional，AF3-207U，2005 年 7 月 | 特性曲线（相对曝光）、光谱感光度、染料光谱密度、MTF |
 | `fujicolor-superia-xtra-400-af3207u` | Fujicolor Superia X-TRA 400，AF3-207U，2005 年 7 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
 | `kodak-vision-2383-h12383` | Kodak VISION Color Print Film 2383 / 3383，H-1-2383，2022 年 3 月（嵌入位图追踪并叠图目检，D-36 A2） | 特性曲线（Status A）、光谱感光度、染料光谱密度 |
+| `kodak-vision3-50d-5203` | Kodak VISION3 50D 5203/7203，H-1-5203t，2015 年 7 月（和 2022 年 3 月版的位图对照过，见配方的说明） | 特性曲线（相机挡数）、颗粒度、光谱感光度、染料光谱密度（MTF 拟合不了、不用，胶片包借 250D 的，见配方的说明） |
+| `fujicolor-pro-160c-af3175e` | Fujicolor Pro 160C Professional，AF3-175E，2005 年 1 月 | 特性曲线、光谱感光度、染料光谱密度、MTF |
+| `fujicolor-c200-af30249e` | Fujicolor C200，AF3-0249E，2017 年 5 月（加密 PDF，嵌入位图半手工描线并叠图目检，D-36 A2） | 特性曲线、光谱感光度、染料光谱密度、MTF |
+| `kodak-pro-image-100-e4l` | Kodak Professional Pro Image 100，E-4L，1997 年 7 月 | 特性曲线、光谱感光度、染料光谱密度 |
+| `kodak-supra-endura-e4021` | Kodak Professional Supra Endura 相纸，E-4021，2008 年 9 月（和 Portra Endura 同册） | 特性曲线、光谱感光度、染料光谱密度 |
+| `kodak-ultra-endura-e4020` | Kodak Professional Ultra Endura 相纸，E-4020，2008 年 9 月 | 特性曲线、光谱感光度、染料光谱密度（横轴按框是 350–700 nm 读，见配方的说明） |
+| `fujicolor-ever-beauty-paper-type-ii-013ar294a` | Fujicolor Ever-Beauty Paper Type II（日本国内型号），富士 PIB 013AR294A，2004 年 6 月 | 特性曲线（相对曝光）、光谱感光度（相对）、染料光谱密度 |
 
-VISION3 50D（H-1-5203，2022 年 3 月）只有位图，没有另读，把 250D 的染料光谱密度叠到它的位图上对照
-（250D 配方里的 `[[compare]]`）。
+VISION3 50D 在 kodak.com 上有两版：2022 年 3 月版（H-1-5203）的图是位图，2015 年 7 月版（H-1-5203t）
+是矢量图。从 2015 年版读数，再叠到 2022 年版的位图上逐点对照（50D 配方里的 `[[compare]]`）；250D 配方里
+把 250D 的染料叠到 50D 2022 年版位图上的那一组对照照旧保留（同系列互相核对）。
 
 ## 重新生成
 
@@ -41,10 +49,20 @@ VISION3 50D（H-1-5203，2022 年 3 月）只有位图，没有另读，把 250D
 cargo run --release -p spektrum-digitize -- extract data/datasheets/<目录>/recipe.toml <手册.pdf> --check <核对目录>
 ```
 
-VISION3 250D 还要给对照的两份手册：`--compare <250D 2022 年版.pdf> --compare <50D 2022 年版.pdf>`。
+VISION3 250D 还要给对照的两份手册：`--compare <250D 2022 年版.pdf> --compare <50D 2022 年版.pdf>`；VISION3 50D
+要给 `--compare <50D 2022 年版.pdf>`。
+
+富士的 PDF 多数加密（标准安全处理器，用户密码为空，普通阅读器不问密码就能打开）：工具读的时候自己解密
+（RC4 40/128 位、AES-128，`crates/spektrum-digitize/src/pdf/crypt.rs`），也认 LZWDecode。C200（AF3-0249E）
+的权限位禁止复制和提取，项目所有者决定照样读数（D-39 补充）。
+
+只有位图的手册（VISION 2383、C200）不经 `extract`：用 `spektrum-digitize dump <手册.pdf> <页号> --images <目录>`
+存出位图，按位图里的网格线定标、半手工描线，叠图目检（D-36 A2）；做法、定标的网格线和残差写在各自配方的
+说明里，数据和清单是描线的结果。
 叠图核对用的 SVG 写到 `--check` 指定的目录，不进仓库（里面有手册原图的线条）：原图画灰色，读出的
 数据换回页面坐标画彩色，刻度标红圈。写配方时用 `spektrum-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]`
-查坐标。做法见架构文档第 2 节“胶片数据的数字化工具”。
+查坐标（加 `--lines` 逐条列出横线、竖线：刻度数字转成了轮廓、只能按网格线定 `bounds` 的图要用）。做法见架构
+文档第 2 节“胶片数据的数字化工具”。
 
 ## 校验
 

@@ -112,11 +112,16 @@ struct Piece {
     line_width: f64,
     dash: Vec<f64>,
     color: Color,
+    /// 全是横线、竖线（`join_by_draw_order` 时才收：接在曲线上的才留，见那个函数）。
+    axis_aligned: bool,
 }
 
+/// 线宽相差多少以内算同一样式（点）的缺省值。
+const LINE_WIDTH_TOLERANCE: f64 = 0.01;
+
 impl Piece {
-    fn same_style(&self, other: &Piece) -> bool {
-        (self.line_width - other.line_width).abs() < 0.01
+    fn same_style(&self, other: &Piece, width_tolerance: f64) -> bool {
+        (self.line_width - other.line_width).abs() < width_tolerance
             && self.dash.len() == other.dash.len()
             && self
                 .dash
@@ -171,11 +176,12 @@ pub fn extract(
         bail!("图 {}：横轴的刻度要在上下两边，纵轴的在左右两边", recipe.id);
     }
 
-    let mut pieces = collect_pieces(content, &plot_box);
+    let mut pieces = collect_pieces(content, &plot_box, recipe.join_by_draw_order);
+    let width_tolerance = recipe.line_width_tolerance.unwrap_or(LINE_WIDTH_TOLERANCE);
     if recipe.join_by_draw_order {
-        join_pieces_by_draw_order(&mut pieces);
+        join_pieces_by_draw_order(&mut pieces, width_tolerance);
     } else {
-        join_pieces(&mut pieces);
+        join_pieces(&mut pieces, width_tolerance);
     }
     // 太短的、外接框小于 3 点的（画成小圆圈的度数符号之类）不算曲线。
     pieces.retain(|p| {
@@ -238,6 +244,51 @@ pub fn extract(
             page_points.reverse();
         }
         page_points.dedup_by(|a, b| a.distance(*b) < 1e-9);
+        let mut matched_by = matched_by;
+        if let Some(base_name) = &curve.base {
+            let base = curves
+                .iter()
+                .find(|c| &c.name == base_name && c.uses_y2 == uses_y2)
+                .with_context(|| {
+                    format!(
+                        "图 {} 的曲线 {}：base 写的 {base_name} 要在前面、用同一个纵轴",
+                        recipe.id, curve.name
+                    )
+                })?;
+            // 只在画出的这段和共用线接上的一端（分岔处，相距不到 BRANCH 点）接：另一端是本条自己的
+            // 终点（Ever-Beauty 的 B 在肩部比 R 低，终点不能接回 R）。
+            const BRANCH: f64 = 1.5;
+            let (first, last) = (page_points[0], page_points[page_points.len() - 1]);
+            let joins = |p: Pt| distance_to_polyline(p, &base.page_points) < BRANCH;
+            let (join_first, join_last) = (joins(first), joins(last));
+            if !join_first && !join_last {
+                bail!(
+                    "图 {} 的曲线 {}：两端都没接上 base {base_name}（相距 {BRANCH} 点以上）",
+                    recipe.id,
+                    curve.name
+                );
+            }
+            let before: Vec<Pt> = base
+                .page_points
+                .iter()
+                .filter(|p| join_first && p.x < first.x - 0.05)
+                .copied()
+                .collect();
+            let after: Vec<Pt> = base
+                .page_points
+                .iter()
+                .filter(|p| join_last && p.x > last.x + 0.05)
+                .copied()
+                .collect();
+            let sides = match (before.is_empty(), after.is_empty()) {
+                (false, false) => "两头",
+                (false, true) => "左边",
+                (true, false) => "右边",
+                (true, true) => "（没有可接的）",
+            };
+            matched_by.push_str(&format!("，{sides}接 {base_name} 的线"));
+            page_points = before.into_iter().chain(page_points).chain(after).collect();
+        }
         let data: Vec<[f64; 2]> = page_points
             .iter()
             .map(|p| [x.to_data(p.x), y_axis.to_data(p.y)])
@@ -657,11 +708,14 @@ fn least_squares(points: &[(f64, f64)]) -> Option<(f64, f64)> {
 }
 
 /// 框里描边的、不全是横竖线的子路径。
-fn collect_pieces(content: &PageContent, plot: &Rect) -> Vec<Piece> {
+/// 框里的描边子路径。横线、竖线是网格和刻度，不收；`keep_axis_aligned` 时也收下来、做上记号
+/// （按绘图顺序拼接的曲线里，平的那几段短线也是横线）。
+fn collect_pieces(content: &PageContent, plot: &Rect, keep_axis_aligned: bool) -> Vec<Piece> {
     let mut pieces = Vec::new();
     for item in content.paths.iter().filter(|p| p.strokes()) {
         for subpath in &item.subpaths {
-            if subpath.is_axis_aligned(0.05) || subpath.segments.is_empty() {
+            let axis_aligned = subpath.is_axis_aligned(0.05);
+            if axis_aligned && !keep_axis_aligned || subpath.segments.is_empty() {
                 continue;
             }
             let Some(bounds) = Rect::bounding(subpath.points()) else {
@@ -675,6 +729,7 @@ fn collect_pieces(content: &PageContent, plot: &Rect) -> Vec<Piece> {
                 line_width: item.line_width,
                 dash: item.dash.clone(),
                 color: item.stroke.clone(),
+                axis_aligned,
             });
         }
     }
@@ -702,7 +757,7 @@ fn direction(points: &[Pt], from_end: bool) -> Pt {
 /// 画图软件拆成了几段。接点 1 点以内还有别的端点时不接：几条线从差不多同一点出发（MTF 的三条
 /// 曲线左端相距不到 1 点）；从同一点出发的两条线接起来会在接点掉头，走向那一条也拦得住
 /// （Endura 的特性曲线）。
-fn join_pieces(pieces: &mut Vec<Piece>) {
+fn join_pieces(pieces: &mut Vec<Piece>, width_tolerance: f64) {
     const GAP: f64 = 0.05;
     const CROWD: f64 = 1.0;
     loop {
@@ -714,7 +769,7 @@ fn join_pieces(pieces: &mut Vec<Piece>) {
         let mut joined = false;
         'outer: for i in 0..pieces.len() {
             for j in 0..pieces.len() {
-                if i == j || !pieces[i].same_style(&pieces[j]) {
+                if i == j || !pieces[i].same_style(&pieces[j], width_tolerance) {
                     continue;
                 }
                 let (a_first, a_last) = (pieces[i].points[0], *pieces[i].points.last().unwrap());
@@ -753,7 +808,10 @@ fn join_pieces(pieces: &mut Vec<Piece>) {
 /// 按 PDF 绘图指令顺序把连续的短线段拼成完整曲线（供 `join_by_draw_order = true` 用，如 E-4021）。
 /// 每段先按横坐标从小到大整理；当下一段起点的 x 比当前曲线末点往回跳超过 1 点，或样式不同时，
 /// 认为开始了下一条曲线。
-fn join_pieces_by_draw_order(pieces: &mut Vec<Piece>) {
+///
+/// 横线、竖线（`axis_aligned`）只在首尾正好接上（相距不到 0.05 点）时并进去：曲线平的那几段
+/// （Supra Endura 特性曲线趾部的头四段是水平线）。最后只由横线、竖线组成的那些（网格、刻度）去掉。
+fn join_pieces_by_draw_order(pieces: &mut Vec<Piece>, width_tolerance: f64) {
     let input = std::mem::take(pieces);
     let mut joined: Vec<Piece> = Vec::new();
     for mut seg in input {
@@ -765,11 +823,12 @@ fn join_pieces_by_draw_order(pieces: &mut Vec<Piece>) {
         };
         match joined.last_mut() {
             Some(cur)
-                if cur.same_style(&seg)
-                    && cur
-                        .points
-                        .last()
-                        .is_some_and(|last| first.x >= last.x - 1.0) =>
+                if cur.same_style(&seg, width_tolerance)
+                    && cur.points.last().is_some_and(|last| {
+                        first.x >= last.x - 1.0
+                            && (!(seg.axis_aligned || cur.axis_aligned)
+                                || first.distance(*last) < 0.05)
+                    }) =>
             {
                 let last = *cur.points.last().expect("非空");
                 if first.distance(last) < 0.05 {
@@ -777,10 +836,12 @@ fn join_pieces_by_draw_order(pieces: &mut Vec<Piece>) {
                 } else {
                     cur.points.extend(seg.points);
                 }
+                cur.axis_aligned &= seg.axis_aligned;
             }
             _ => joined.push(seg),
         }
     }
+    joined.retain(|p| !p.axis_aligned);
     *pieces = joined;
 }
 

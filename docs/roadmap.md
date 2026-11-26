@@ -182,7 +182,8 @@
 - [ ] **跨品牌颗粒锚点定标**：柯达静物片（PGI）和富士、VISION3（RMS）之间的绝对高低没有文献桥（D-35 补充），有资料或项目所有者看图定
 - [ ] **胶片库扩容、彩色正片（反转片）与黑白暗房专项**（2026-11-26 立项，专项方案见 [`docs/film-expansion-plan.md`](film-expansion-plan.md)，D-39）：
   - [x] 阶段 0：候选彩色负片、彩色相纸/电影正片、彩色正片（反转片）与黑白胶片/相纸官方 PDF 手册检索与曲线完备度盘点（2026-11-26 完成并经项目所有者拍板，入库 20 款，名单见专项方案 2.4.7、D-39 补充）
-  - [ ] 阶段 1：先给 `spektrum-digitize` 补上加密 PDF（空用户密码）和 LZW 的读取，再不动引擎完成新增彩色负片（VISION3 50D、Pro 160C、Pro 800Z、C200、Pro Image 100）与彩色相纸（Supra Endura、Ultra Endura、Fujicolor Ever-Beauty Paper Type II）的数字化、打包与全量三层校验
+  - [x] 阶段 1：先给 `spektrum-digitize` 补上加密 PDF（空用户密码）和 LZW 的读取，再不动引擎完成新增彩色负片（VISION3 50D、Pro 160C、Pro 800Z、C200、Pro Image 100）与彩色相纸（Supra Endura、Ultra Endura、Fujicolor Ever-Beauty Paper Type II）的数字化、打包与全量三层校验
+    - 进展（2026-11-26）：工具的解密和 LZW 做完；8 份手册都读了，入库 7 款（共 22 款胶片包，原有 15 款逐字节不变），桌面胶片栏、「关于」页跟上。项目所有者定了 VISION3 50D 借 250D 的 MTF、Pro Image 100 单独成系列、Ultra Endura 染料图按 350–700 nm 读，Pro 800Z 校验不过、暂不收（见专项方案 3.3 节、D-39 补充）。第二层 85 项、第三层 165 项全过；macOS 本地 fmt、clippy、`SPEKTRUM_REQUIRE_GPU=1` 的全部测试通过，既有金样图逐位不变；Linux（lavapipe）没跑
   - [ ] 阶段 2：引擎、工具与桌面 UI 支持彩色正片（`StockKind::Reversal`，单一标量曝光锚定保原厂色偏、DIR 符号翻转、透射直扫、界面方案 A），上线首批经典反转片（Velvia 50、Provia 100F、Ektachrome E100、Astia 100F、Kodachrome 64、Velvia 100、Ektachrome E100VS）
   - [ ] 阶段 3：引擎、工具与桌面 UI 支持黑白负片与可变反差黑白相纸（`StockKind::BwNegative` / `BwPaper`，光谱级镜头色滤镜无/黄/橙/红/绿、单色银盐颗粒、Grade 00–5 反差插值，胶片包升 `format = 3`、编辑状态升 `format = 5`），上线首批经典黑白胶片（Tri-X 400、T-Max 100、T-Max 400；缺 MTF 或颗粒数据的 Ilford 胶片和 Acros 暂不收）与 Ilford Multigrade V RC Deluxe、Multigrade FB Warmtone 相纸
 - [ ] **拍真胶片冲印扫描对照验证**（需求第 8 节）

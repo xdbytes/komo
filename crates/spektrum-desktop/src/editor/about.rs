@@ -1,5 +1,5 @@
-//! 「关于」页（SIM-06）：展示应用品牌徽标、版本、开源许可、商标声明以及胶片库中全部 15 款
-//! 胶片与印放介质依据的厂商数据手册出处与版本日期。
+//! 「关于」页（SIM-06）：展示应用品牌徽标、版本、开源许可、商标声明以及胶片库中全部胶片与印放
+//! 介质依据的厂商数据手册出处与版本日期（条目按胶片包动态列出，不写死款数）。
 
 use std::sync::Arc;
 
@@ -11,6 +11,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::film::{FilmLibrary, FilmStock, Source, StockKind};
 
+use super::stock::natural_cmp;
 use crate::assets::brand_icon_large;
 use crate::ui::GlassSurface;
 
@@ -24,7 +25,7 @@ pub fn grouped_stocks(
             .filter(|stock| stock.kind == kind)
             .map(Arc::as_ref)
             .collect();
-        items.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+        items.sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
         items
     };
     (
@@ -55,10 +56,16 @@ pub fn format_source_line(source: &Source) -> String {
             .iter()
             .all(|usage| usage.ends_with("_template"));
     let base = parts.join(" · ");
-    if is_template_only {
-        t!("about.source_template_line", source = base).into_owned()
-    } else {
-        base
+    if !is_template_only {
+        return base;
+    }
+    // 借来当模板的手册：拆分染料、颗粒形状（dye_template、granularity_template）和借 MTF（mtf_template）分开写。
+    let mtf = source.used_for.iter().any(|usage| usage == "mtf_template");
+    let other = source.used_for.iter().any(|usage| usage != "mtf_template");
+    match (mtf, other) {
+        (true, false) => t!("about.source_mtf_template_line", source = base).into_owned(),
+        (true, true) => t!("about.source_dye_mtf_template_line", source = base).into_owned(),
+        _ => t!("about.source_template_line", source = base).into_owned(),
     }
 }
 
@@ -251,11 +258,11 @@ mod tests {
     use super::{format_source_line, grouped_stocks};
 
     #[test]
-    fn about_lists_all_fifteen_stocks_with_datasheet_sources() {
+    fn about_lists_all_stocks_with_datasheet_sources() {
         let library = crate::films::load().unwrap();
         let (negatives, papers, print_films) = grouped_stocks(&library);
-        assert_eq!(negatives.len(), 12);
-        assert_eq!(papers.len(), 2);
+        assert_eq!(negatives.len(), 16);
+        assert_eq!(papers.len(), 5);
         assert_eq!(print_films.len(), 1);
         for stock in negatives.into_iter().chain(papers).chain(print_films) {
             assert!(!stock.sources.is_empty(), "{} 缺少手册出处", stock.id);
@@ -265,5 +272,14 @@ mod tests {
                 assert!(!source.publication.is_empty(), "{} 缺手册编号", stock.id);
             }
         }
+        // 借 MTF 的手册标成 MTF 模板（Pro Image 100 借 Portra 160），不写成拆分 / 颗粒模板。
+        let pro_image = library.get("kodak-pro-image-100").unwrap();
+        let lines: Vec<String> = pro_image.sources.iter().map(format_source_line).collect();
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains("E-4051") && l.contains("MTF")),
+            "{lines:?}"
+        );
     }
 }

@@ -1,5 +1,6 @@
-//! 流的解码过滤器（第 7.4 节）：FlateDecode（含 PNG、TIFF 预测器）、ASCII85Decode、ASCIIHexDecode。
-//! 厂商手册里只见到 FlateDecode；图片的 DCTDecode 等不解，报错。
+//! 流的解码过滤器（第 7.4 节）：FlateDecode、LZWDecode（都含 PNG、TIFF 预测器）、ASCII85Decode、
+//! ASCIIHexDecode。厂商手册里多是 FlateDecode，富士的旧手册有 LZWDecode；图片的 DCTDecode 等不解，
+//! 报错。`Crypt` 过滤器什么也不做：解密在读文件时已经做了（`crypt`）。
 
 use std::io::Read;
 
@@ -32,6 +33,14 @@ pub fn decode(document: &Document, dict: &Dict, raw: &[u8]) -> Result<Vec<u8>> {
         let params = params.get(index).copied().flatten();
         data = match filter.as_str() {
             "FlateDecode" | "Fl" => predict(document, params, inflate(&data)?)?,
+            "LZWDecode" | "LZW" => {
+                let early = params
+                    .and_then(|p| document.get(p, "EarlyChange"))
+                    .and_then(Object::as_i64)
+                    .unwrap_or(1);
+                predict(document, params, lzw(&data, early != 0)?)?
+            }
+            "Crypt" => data,
             "ASCII85Decode" | "A85" => ascii85(&data)?,
             "ASCIIHexDecode" | "AHx" => ascii_hex(&data)?,
             other => bail!("不支持的过滤器 {other}"),
@@ -47,6 +56,24 @@ pub fn inflate(data: &[u8]) -> Result<Vec<u8>> {
         Ok(_) => Ok(out),
         Err(_) if !out.is_empty() => Ok(out),
         Err(error) => Err(anyhow!("FlateDecode 失败：{error}")),
+    }
+}
+
+/// LZW 解压（第 7.4.4 节）：高位在前，8 位符号，256 清表、257 结束。`early_change` 为真（缺省）时
+/// 码长提前一个码加长，和 TIFF 一样。缺结束码、后面多出垃圾的，保留已解出的部分。
+pub fn lzw(data: &[u8], early_change: bool) -> Result<Vec<u8>> {
+    use weezl::{BitOrder, decode::Decoder};
+    let mut decoder = if early_change {
+        Decoder::with_tiff_size_switch(BitOrder::Msb, 8)
+    } else {
+        Decoder::new(BitOrder::Msb, 8)
+    };
+    let mut out = Vec::new();
+    let status = decoder.into_vec(&mut out).decode(data).status;
+    match status {
+        Ok(_) => Ok(out),
+        Err(_) if !out.is_empty() => Ok(out),
+        Err(error) => Err(anyhow!("LZWDecode 失败：{error}")),
     }
 }
 

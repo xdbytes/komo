@@ -1,0 +1,63 @@
+# 数字化配方：Kodak Professional Ultra Endura 相纸技术数据（E-4020，2008 年 9 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-ultra-endura-e4020/recipe.toml <e4020-2.pdf> --check <目录>
+
+[source]
+id = "kodak-ultra-endura-e4020"
+title = "KODAK PROFESSIONAL ULTRA ENDURA Paper"
+publisher = "Eastman Kodak Company"
+publication = "E-4020"
+edition = "2008-09"
+url = "https://125px.com/docs/paper/kodak/e4020-2.pdf"
+sha256 = "413a7b3ab59bc58b9ec77c4838f8fcb897c4f3e0e666d532338bec1f70c4ff25"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 2008"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "125px 的副本和 kodak.com 原址 2016-06-15 的存档逐字节相同（专项方案 2.4.3）。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。",
+    "第 7 页三张图都是矢量路径、刻度是文字：特性曲线（Status A）、光谱感光度（达到规定密度所需曝光的倒数，lg(cm²/erg)）、染料光谱密度（青、品、黄三条）。",
+    "染料光谱密度图的横轴刻度和曲线对不上，按框是 350–700 nm 读（项目所有者 2026-11-26 定，见那张图的说明）。",
+]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 7
+region = [55, 495, 300, 735]
+x = { quantity = "log_exposure", unit = "lg(lx·s)" }
+y = { quantity = "density", unit = "Status A" }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 7
+region = [335, 535, 575, 712]
+line_width_tolerance = 0.05
+notes = ["黄感层曲线拆成三段：峰顶一段线宽 1.00 点，两边两段 0.96 点，首尾正好相接；按 line_width_tolerance = 0.05 接成一条。"]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+curves = [
+    { name = "yellow_forming", label = "Yellow-" },
+    { name = "magenta_forming", label = "Magenta-" },
+    { name = "cyan_forming", label = "Cyan-" },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 7
+region = [205, 225, 430, 445]
+x = { quantity = "wavelength", unit = "nm", bounds = [350.0, 700.0] }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+notes = [
+    "横轴按框是 350–700 nm 读（项目所有者 2026-11-26 定），不按印的 400–700：按印的读，三条染料的峰在 483、570、640 nm，同一年同一模板的 Portra Endura（E-4021）是 447、549、631；按框是 350–700 读，峰落到 447、548、630，黄染料整条和 Portra Endura 的重合到均方根 0.011 密度（品 0.040、青 0.051），第三层校验的色样也全过（按印的读色相偏移平均 29–31°，不过）。像是染料曲线按 350–700 nm 画好、套进了 400–700 的刻度。同页的光谱感光度按印的读就和 Portra Endura 对得上（峰 473、550、694 nm），不改。",
+]
+curves = [
+    { name = "yellow", label = "Yellow" },
+    { name = "magenta", label = "Magenta" },
+    { name = "cyan", label = "Cyan" },
+]

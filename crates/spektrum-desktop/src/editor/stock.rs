@@ -1,5 +1,6 @@
 //! 胶片与印放介质的实时缩略图选区数据模型（SIM-02、SIM-06）：
-//! - 负片按厂商分组（`FUJIFILM`、`KODAK`），电影负片自动标注「电影」；
+//! - 负片按厂商分组（`FUJIFILM`、`KODAK`），组内按商品名的自然顺序（数字按大小：VISION3 50D 在
+//!   200T 前面），电影负片自动标注「电影」；
 //! - 印放介质按「彩色相纸 → 电影正片」排序，电影正片同样标注「电影」；
 //! - 所有条目按稳定顺序编号，直接映射到后台 GPU 缩略图渲染批次。
 
@@ -43,7 +44,7 @@ impl StockGallery {
             .stocks()
             .filter(|stock| stock.kind == StockKind::Negative)
             .collect();
-        negatives.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+        negatives.sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
 
         let mut next_index = 0usize;
         let mut negative_groups: Vec<(&'static str, Vec<StockTile>)> = Vec::new();
@@ -71,13 +72,13 @@ impl StockGallery {
             .stocks()
             .filter(|stock| stock.kind == StockKind::Paper)
             .collect();
-        papers.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+        papers.sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
 
         let mut print_films: Vec<_> = library
             .stocks()
             .filter(|stock| stock.kind == StockKind::PrintFilm)
             .collect();
-        print_films.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+        print_films.sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
 
         let mut print_tiles = Vec::with_capacity(papers.len() + print_films.len());
         for stock in papers.into_iter().chain(print_films) {
@@ -134,12 +135,49 @@ fn split_brand_and_short(name: &str) -> (&'static str, String) {
     }
 }
 
-/// 缩略图下方只有一行，放不下的系列名略去，保住感光度（悬停提示里有全名）。
-fn tile_label(short: String) -> String {
-    match short.strip_prefix("Superia ") {
-        Some(rest) if rest.starts_with("X-TRA") => rest.to_owned(),
-        _ => short,
+/// 商品名的自然顺序：连续的数字按数值比，其余按字符比（`VISION3 50D` < `VISION3 200T`，
+/// `Pro 160C` < `Pro 400H`）。
+pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (a.peek().copied(), b.peek().copied()) {
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let take = |it: &mut std::iter::Peekable<std::str::Chars<'_>>| {
+                    let mut n: u64 = 0;
+                    while let Some(d) = it.peek().and_then(|c| c.to_digit(10)) {
+                        n = n.saturating_mul(10).saturating_add(u64::from(d));
+                        it.next();
+                    }
+                    n
+                };
+                let (n, m) = (take(&mut a), take(&mut b));
+                if n != m {
+                    return n.cmp(&m);
+                }
+            }
+            (Some(x), Some(y)) => {
+                if x != y {
+                    return x.cmp(&y);
+                }
+                a.next();
+                b.next();
+            }
+        }
     }
+}
+
+/// 缩略图下方只有一行，放不下的系列名略去，保住感光度（悬停提示里有全名）：`Superia X-TRA 400` →
+/// `X-TRA 400`，`Ever-Beauty Paper Type II` → `Ever-Beauty II`。
+fn tile_label(short: String) -> String {
+    if let Some(rest) = short.strip_prefix("Superia ")
+        && rest.starts_with("X-TRA")
+    {
+        return rest.to_owned();
+    }
+    short.replace(" Paper Type ", " ")
 }
 
 /// 选区缩略图画框允许的宽高比范围：竖图最多撑到正方形（栏高不随竖图猛涨），全景图不会压成细条。
@@ -233,7 +271,7 @@ mod tests {
 
     use spektrum_core::pipeline::Size;
 
-    use super::{StockGallery, tile_aspect, tile_fits_photo};
+    use super::{StockGallery, natural_cmp, tile_aspect, tile_fits_photo};
 
     #[test]
     fn tile_frame_follows_photo_aspect_within_limits() {
@@ -254,14 +292,50 @@ mod tests {
         let library = crate::films::load().unwrap();
         let gallery = StockGallery::from_library(&library);
 
-        assert_eq!(gallery.total_tiles, 15);
+        assert_eq!(gallery.total_tiles, 22);
         assert_eq!(gallery.negative_groups.len(), 2);
-        assert_eq!(gallery.negative_groups[0].0, "FUJIFILM");
-        assert_eq!(gallery.negative_groups[0].1.len(), 3);
-        assert_eq!(gallery.negative_groups[0].1[2].short_name, "X-TRA 400");
-        assert_eq!(gallery.negative_groups[1].0, "KODAK");
-        assert_eq!(gallery.negative_groups[1].1.len(), 9);
-        assert_eq!(gallery.print_tiles.len(), 3);
+        let fuji = &gallery.negative_groups[0];
+        assert_eq!(fuji.0, "FUJIFILM");
+        let fuji_names: Vec<&str> = fuji.1.iter().map(|t| t.short_name.as_ref()).collect();
+        assert_eq!(
+            fuji_names,
+            ["C200", "Pro 160C", "Pro 160S", "Pro 400H", "X-TRA 400"]
+        );
+        let kodak = &gallery.negative_groups[1];
+        assert_eq!(kodak.0, "KODAK");
+        assert_eq!(kodak.1.len(), 11);
+        let vision3: Vec<&str> = kodak
+            .1
+            .iter()
+            .filter(|t| t.short_name.starts_with("VISION3"))
+            .map(|t| t.short_name.as_ref())
+            .collect();
+        assert_eq!(
+            vision3,
+            [
+                "VISION3 50D",
+                "VISION3 200T",
+                "VISION3 250D",
+                "VISION3 500T"
+            ]
+        );
+        let prints: Vec<&str> = gallery
+            .print_tiles
+            .iter()
+            .map(|t| t.short_name.as_ref())
+            .collect();
+        assert_eq!(
+            prints,
+            [
+                "Ever-Beauty II",
+                "Endura Premier",
+                "Portra Endura",
+                "Supra Endura",
+                "Ultra Endura",
+                "VISION 2383"
+            ]
+        );
+        assert_eq!(gallery.print_tiles[0].brand, "FUJIFILM");
 
         // 电影负片与电影正片都标有「电影」标记。
         let cine_neg = gallery.negative_groups[1]
@@ -269,12 +343,28 @@ mod tests {
             .iter()
             .filter(|t| t.is_cinema)
             .count();
-        assert_eq!(cine_neg, 3);
+        assert_eq!(cine_neg, 4);
         assert!(gallery.print_tiles.last().unwrap().is_cinema);
 
         // 生成的缩略图批次长度与槽位严格对应。
         let states = gallery.build_states(&EditState::default());
-        assert_eq!(states.len(), 15);
-        assert_eq!(states[14].print.paper, "kodak-vision-2383");
+        assert_eq!(states.len(), 22);
+        assert_eq!(states[21].print.paper, "kodak-vision-2383");
+    }
+
+    #[test]
+    fn natural_order_compares_numbers_by_value() {
+        use std::cmp::Ordering::*;
+        assert_eq!(natural_cmp("Kodak VISION3 50D", "Kodak VISION3 200T"), Less);
+        assert_eq!(
+            natural_cmp("Kodak VISION3 500T", "Kodak VISION3 50D"),
+            Greater
+        );
+        assert_eq!(
+            natural_cmp("Fujicolor Pro 160C", "Fujicolor Pro 160S"),
+            Less
+        );
+        assert_eq!(natural_cmp("Kodak Portra 400", "Kodak Portra 400"), Equal);
+        assert_eq!(natural_cmp("Kodak Gold", "Kodak Gold 200"), Less);
     }
 }

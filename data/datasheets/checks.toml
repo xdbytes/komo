@@ -2,8 +2,118 @@
 # 手册自身的一致性检查和同系列互相核对；做法和阈值的依据见 crates/spektrum-digitize/src/check/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 63
+passed = 85
 failed = 0
+
+[[check]]
+check = "single_valued"
+subject = "fujicolor-c200-af30249e"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "fujicolor-c200-af30249e"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0015
+green_before_min = 0.0015
+green_drop = 0.0015
+red_drop = 0.0016
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujicolor-c200-af30249e"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 6 页特性曲线：Exposure: Daylight, 1/125 sec., Process: CN-16, Densitometry: Status M；光谱感光度 Density: 1.0 above D-min."]
+
+[check.measured]
+blue_balance = -0.1192
+blue_characteristic = -2.424
+cyan_forming_sensitivity = -2.1867
+green_balance = -0.0298
+green_characteristic = -2.3895
+magenta_forming_sensitivity = -2.345
+red_balance = 0.149
+red_characteristic = -2.41
+yellow_forming_sensitivity = -2.4689
+
+[[check]]
+check = "single_valued"
+subject = "fujicolor-ever-beauty-paper-type-ii-013ar294a"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "fujicolor-ever-beauty-paper-type-ii-013ar294a"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_after_max = 0.0063
+blue_drop = 0.0
+green_after_max = 0.0046
+green_drop = 0.0034
+red_after_max = 0.0037
+red_drop = 0.0
+
+[[check]]
+check = "single_valued"
+subject = "fujicolor-pro-160c-af3175e"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "fujicolor-pro-160c-af3175e"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_before_min = 0.0009
+blue_drop = 0.0
+green_before_min = 0.0026
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujicolor-pro-160c-af3175e"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 8 页特性曲线：Exposure: Daylight, 1/125 sec., Process: C-41, Densitometry: Status M"]
+
+[check.measured]
+blue_balance = -0.0754
+blue_characteristic = -2.191
+cyan_forming_sensitivity = -1.7397
+green_balance = -0.0145
+green_characteristic = -2.1256
+magenta_forming_sensitivity = -1.9533
+red_balance = 0.0899
+red_characteristic = -2.0164
+yellow_forming_sensitivity = -2.0795
 
 [[check]]
 check = "single_valued"
@@ -453,6 +563,98 @@ red_drop = 0.0
 
 [[check]]
 check = "single_valued"
+subject = "kodak-pro-image-100-e4l"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-pro-image-100-e4l"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-pro-image-100-e4l"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.2，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 3 页特性曲线写 “Exposure: Daylight”；光谱感光度写 “Density: 0.2 above D-min”"]
+
+[check.measured]
+blue_balance = -0.079
+blue_characteristic = -2.1347
+cyan_forming_sensitivity = -2.1271
+green_balance = -0.0628
+green_characteristic = -2.0896
+magenta_forming_sensitivity = -2.312
+mean_difference = -0.1596
+red_balance = 0.1418
+red_characteristic = -2.1094
+yellow_forming_sensitivity = -2.3732
+
+[[check]]
+check = "single_valued"
+subject = "kodak-supra-endura-e4021"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-supra-endura-e4021"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+notes = ["最高密度之后又降了（red 0.0313，green 0.0125，blue 0.0418）：只记录，不算错；要对照原图确认是手册画的"]
+
+[check.measured]
+blue_after_max = 0.0418
+blue_before_min = 0.0021
+blue_drop = 0.0
+green_after_max = 0.0125
+green_drop = 0.0
+red_after_max = 0.0313
+red_drop = 0.0
+
+[[check]]
+check = "single_valued"
+subject = "kodak-ultra-endura-e4020"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-ultra-endura-e4020"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0021
+red_before_min = 0.0042
+red_drop = 0.0
+
+[[check]]
+check = "single_valued"
 subject = "kodak-ultramax-400-e7023"
 title = "每条曲线对横轴单值（横坐标不往回走）"
 passed = true
@@ -786,6 +988,102 @@ red_pct = 42.733
 red_ratio = 0.662
 
 [[check]]
+check = "single_valued"
+subject = "kodak-vision3-50d-5203"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-vision3-50d-5203"
+title = "特性曲线（sensitometry）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0007
+red_drop = 0.0006
+
+[[check]]
+check = "dye_peaks"
+subject = "kodak-vision3-50d-5203"
+title = "手册说峰值归一的青、品、黄染料曲线，峰值是 1"
+passed = true
+limit = "|峰值 − 1| ≤ 0.02"
+
+[check.measured]
+cyan_peak = 1.0032
+magenta_peak = 1.0013
+yellow_peak = 1.0035
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-vision3-50d-5203"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 最小密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["401–760 nm 每 1 nm 拟合；最小密度的系数固定为 1，放开拟合时是 free_dmin_coefficient"]
+
+[check.measured]
+cyan = 0.6724
+free_dmin_coefficient = 0.9125
+magenta = 0.6249
+max = 0.0254
+max_at_nm = 578.0
+rms = 0.0122
+yellow = 0.6572
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-vision3-50d-5203"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["特性曲线的横轴是相对曝光（相机挡数），只比三层是否平衡，不比绝对位置", "光源：第 4 页特性曲线写 “Exposure: 5500K Daylight 1/50 sec”；第 1 页 “balanced for exposure with daylight illumination (5500K)”"]
+
+[check.measured]
+blue_balance = -0.1256
+blue_characteristic = -1.184
+cyan_forming_sensitivity = -1.3729
+green_balance = 0.0387
+green_characteristic = -1.1654
+magenta_forming_sensitivity = -1.4577
+red_balance = 0.0869
+red_characteristic = -1.1287
+yellow_forming_sensitivity = -1.6407
+
+[[check]]
+check = "speed_point_vs_speed"
+subject = "fujicolor-pro"
+title = "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）"
+passed = true
+limit = "极差 ≤ 0.1"
+notes = ["fujicolor-pro-160c-af3175e：感光度 160（第 1 页：“an ISO film speed 160 daylight-type color negative film”）", "fujicolor-pro-160s-af3174e：感光度 160（第 1 页：ISO 160/23°，Daylight Type）", "fujicolor-pro-400h-af3207u 的特性曲线只有相对曝光，不参加"]
+
+[check.measured]
+fujicolor-pro-160c-af3175e = 0.0785
+fujicolor-pro-160s-af3174e = 0.1194
+spread = 0.0408
+
+[[check]]
+check = "speed_point_vs_speed"
+subject = "fujicolor-superia"
+title = "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）"
+passed = true
+limit = "极差 ≤ 0.1"
+notes = ["fujicolor-c200-af30249e：感光度 200（第 1 页：“a daylight-type ISO 200 color negative film”；Speed 表 Daylight ISO 200/24°）", "fujicolor-superia-xtra-400-af3207u：感光度 400（第 33 页（印页 66）：ISO 400/27°, Daylight Type）"]
+
+[check.measured]
+fujicolor-c200-af30249e = -0.0884
+fujicolor-superia-xtra-400-af3207u = -0.0114
+spread = 0.077
+
+[[check]]
 check = "log_h_ref_vs_speed"
 subject = "kodak-consumer-c41"
 title = "同系列：lg 标称感光度 + 特性曲线图上印的 Log H Ref 一样"
@@ -847,7 +1145,7 @@ subject = "kodak-vision3"
 title = "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）"
 passed = true
 limit = "极差 ≤ 0.1"
-notes = ["kodak-vision3-200t-5213：感光度 200（第 2 页 Exposure Indexes：“Tungsten (3200K) - 200”）", "kodak-vision3-250d-5207：感光度 250（第 2 页 Exposure Indexes：“Daylight (5500K): 250”）", "kodak-vision3-500t-5219 的特性曲线只有相对曝光，不参加"]
+notes = ["kodak-vision3-200t-5213：感光度 200（第 2 页 Exposure Indexes：“Tungsten (3200K) - 200”）", "kodak-vision3-250d-5207：感光度 250（第 2 页 Exposure Indexes：“Daylight (5500K): 250”）", "kodak-vision3-500t-5219、kodak-vision3-50d-5203 的特性曲线只有相对曝光，不参加"]
 
 [check.measured]
 kodak-vision3-200t-5213 = -0.0314
@@ -875,6 +1173,12 @@ notes = ["和 kodak-vision3-200t-5213 比"]
 "kodak-vision3-500t-5219/magenta_rms" = 0.0272
 "kodak-vision3-500t-5219/yellow_max" = 0.0795
 "kodak-vision3-500t-5219/yellow_rms" = 0.0301
+"kodak-vision3-50d-5203/cyan_max" = 0.0349
+"kodak-vision3-50d-5203/cyan_rms" = 0.0148
+"kodak-vision3-50d-5203/magenta_max" = 0.0641
+"kodak-vision3-50d-5203/magenta_rms" = 0.0234
+"kodak-vision3-50d-5203/yellow_max" = 0.0374
+"kodak-vision3-50d-5203/yellow_rms" = 0.0179
 
 [[check]]
 check = "family_dyes_bitmap"
