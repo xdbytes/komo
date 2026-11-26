@@ -1,8 +1,8 @@
 //! 由相机色彩构造色彩空间说明（规格 4.5，DNG 规范 1.7.1 第 6 章，决定记录 D-24）。
 //!
 //! 外壳解码 DNG 以后，把色彩标签原样放进 [`CameraColor`] 交给引擎；引擎在这里算出相机 → D50
-//! 连接空间的矩阵和相机白，构造成普通的 [`SourceColorSpace`]：三条曲线是“裁到相机白”
-//! （[`Curve::ClipAt`]，规格 3.1），原色矩阵是 2^(BaselineExposure + BaselineExposureOffset) 乘
+//! 连接空间的矩阵和相机白，构造成普通的 [`SourceColorSpace`]：三条曲线是恒等、A 通道是分母
+//! （规格第 2 节；高光由 [`recover_highlights`](super::recover_highlights) 恢复，规格 4.6），原色矩阵是 2^(BaselineExposure + BaselineExposureOffset) 乘
 //! 相机 → D50 的矩阵。之后的线性化、缩小、转工作空间和 TIFF 走同一套代码，GPU 不用改。
 //!
 //! 全部用 f64，函数名和规格 4.5 的小节对应。规范没写的细节照 Adobe DNG SDK 1.4 的实现
@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use super::color_space::{ColorSpaceError, Curve, SourceColorSpace};
+use super::color_space::{ColorSpaceError, SourceColorSpace};
 use super::reference::{self, D50_PCS, Mat3};
 use crate::cie;
 
@@ -102,9 +102,8 @@ impl SourceColorSpace {
 
 /// 规格 4.5.8：由第 6 章的结果组成色彩空间说明。
 pub fn from_solution(solution: &CameraSolution) -> Result<SourceColorSpace, ColorSpaceError> {
-    let curves = solution.camera_white.map(Curve::ClipAt);
     let columns = [0, 1, 2].map(|column| [0, 1, 2].map(|row| solution.colorants[row][column]));
-    SourceColorSpace::new(curves, columns)
+    SourceColorSpace::from_camera_columns(columns)
 }
 
 /// 规格 4.5：整个第 6 章，求出白点、相机白和相机 → D50 的矩阵。

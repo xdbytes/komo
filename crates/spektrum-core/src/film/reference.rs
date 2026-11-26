@@ -10,6 +10,7 @@ use super::model::{
     DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3,
     MIDDLE_GRAY, PrintOutput,
 };
+use super::scene_light::SceneLight;
 use super::spatial;
 use crate::input_transform::reference::mat_vec;
 use crate::pipeline::Size;
@@ -36,6 +37,8 @@ pub struct FilmParams {
     pub grain: f64,
     /// 画幅（`[film] frame`，默认 135，第 19.1 节）。
     pub frame: Frame,
+    /// 场景光源（`[film] light`，默认匹配胶片，第 4.5 节）。
+    pub light: SceneLight,
     /// 印放曝光，档（`[print] exposure`）。
     pub print_exposure: f64,
     /// 印放滤色，CC：青、品、黄（`[print] cyan、magenta、yellow`）。
@@ -54,6 +57,7 @@ impl Default for FilmParams {
             dir: 1.0,
             grain: 1.0,
             frame: Frame::F135,
+            light: SceneLight::Matched,
             print_exposure: 0.0,
             filters: [0.0; 3],
             bw_filter: BwFilter::None,
@@ -163,22 +167,28 @@ pub fn exposure_lookup(table: &[[f64; 3]], n: Normalized) -> [f64; 3] {
     })
 }
 
-/// 规格 4.1、4.4、19.2：负片三层的线性有效曝光 `E_k = 2^ev · s · bilerp(T_k)`（≥ 0，取对数之前）。
-/// 黑白负片按不加滤镜算，要滤镜用 [`linear_exposure_filtered`]。
-pub fn linear_exposure(model: &FilmModel, exposure: f64, x: [f64; 3]) -> [f64; 3] {
-    linear_exposure_filtered(model, exposure, BwFilter::None, x)
+/// 规格 4.1、4.4、4.5、19.2：场景光源 `light` 下负片三层的线性有效曝光 `E_k = 2^ev · s · bilerp(T_k)`
+/// （≥ 0，取对数之前）。黑白负片按不加滤镜算，要滤镜用 [`linear_exposure_filtered`]。
+pub fn linear_exposure(
+    model: &FilmModel,
+    light: SceneLight,
+    exposure: f64,
+    x: [f64; 3],
+) -> [f64; 3] {
+    linear_exposure_filtered(model, light, exposure, BwFilter::None, x)
 }
 
-/// 规格 4.4、22.2：同 [`linear_exposure`]，黑白负片用 `filter` 那张曝光表（彩色胶片不看 `filter`）。
+/// 规格 4.4、4.5、22.2：同 [`linear_exposure`]，黑白负片用 `filter` 那张曝光表（彩色胶片不看 `filter`）。
 pub fn linear_exposure_filtered(
     model: &FilmModel,
+    light: SceneLight,
     exposure: f64,
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 3] {
     match gamut_map(x).and_then(normalize) {
         Some(n) => {
-            let t = exposure_lookup(model.exposure_for(filter), n);
+            let t = exposure_lookup(model.exposure_for(light, filter), n);
             let gain = exposure.exp2() * n.scale;
             t.map(|t| gain * t)
         }
@@ -188,19 +198,25 @@ pub fn linear_exposure_filtered(
 
 /// 规格 4.1、4.4：负片三层的 lg H。E_k = 2^ev · s · bilerp(T_k)，lgH_k = lg E_k + lgH_ref − lg 0.18；
 /// E_k 不小于 [`MIN_EXPOSURE`]。
-pub fn negative_exposure(model: &FilmModel, exposure: f64, x: [f64; 3]) -> [f64; 3] {
-    negative_exposure_filtered(model, exposure, BwFilter::None, x)
+pub fn negative_exposure(
+    model: &FilmModel,
+    light: SceneLight,
+    exposure: f64,
+    x: [f64; 3],
+) -> [f64; 3] {
+    negative_exposure_filtered(model, light, exposure, BwFilter::None, x)
 }
 
-/// 规格 4.4、22.2：同 [`negative_exposure`]，黑白负片用 `filter` 那张曝光表。
+/// 规格 4.4、4.5、22.2：同 [`negative_exposure`]，黑白负片用 `filter` 那张曝光表。
 pub fn negative_exposure_filtered(
     model: &FilmModel,
+    light: SceneLight,
     exposure: f64,
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 3] {
     let offset = model.log_h_ref - MIDDLE_GRAY.log10();
-    linear_exposure_filtered(model, exposure, filter, x)
+    linear_exposure_filtered(model, light, exposure, filter, x)
         .map(|e| e.max(MIN_EXPOSURE).log10() + offset)
 }
 
@@ -396,7 +412,8 @@ pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
 
 /// 一个像素走完 L1–L5，记下每一级。反转片直扫跳过 L3/L4（`log_h_print = [0; 3]`，`p = c`）。
 pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
-    let log_h = negative_exposure_filtered(model, params.exposure, params.bw_filter, x);
+    let log_h =
+        negative_exposure_filtered(model, params.light, params.exposure, params.bw_filter, x);
     let c = curve_lookup(&model.negative_curve, log_h);
     if model.bw().is_some() {
         let printed = bw_print(model, print_offsets(model, params), c[0]);
@@ -469,7 +486,9 @@ pub fn trace_negative_image(
     // N1：L1 线性曝光 E。
     let linear_e: Vec<[f64; 3]> = pixels
         .iter()
-        .map(|&x| linear_exposure_filtered(model, params.exposure, params.bw_filter, x))
+        .map(|&x| {
+            linear_exposure_filtered(model, params.light, params.exposure, params.bw_filter, x)
+        })
         .collect();
 
     // N_hal：大半径片基反射光晕（固定 ≤ 512 px 网格）。

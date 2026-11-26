@@ -8,11 +8,14 @@ use super::gpu::{
     LinearImage, MAX_C_ERROR, MAX_LOG_H_ERROR, check_values, code, run_negative_probe,
     run_print_probe, run_stages, state, sweep_input,
 };
-use crate::film::bw::{self, BwFilter, GRADE_TABLE_POINTS, middle_gray_density};
+use crate::film::bw::{self, BW_FILTER_COUNT, BwFilter, GRADE_TABLE_POINTS, middle_gray_density};
+use crate::film::jh;
 use crate::film::model::{curve_at, curve_x};
 use crate::film::reference::{self, FilmParams, Trace};
+use crate::film::spectral::{self, COUNT, Spectrum};
 use crate::film::{
-    Densitometry, FilmLibrary, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage, StockKind,
+    Densitometry, FilmLibrary, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage, SceneLight,
+    StockKind,
 };
 use crate::pipeline::Size;
 use crate::testing::gpu::{self as test_gpu, f32_bytes};
@@ -59,7 +62,8 @@ fn bw_packs_parse() {
 #[test]
 fn filters_keep_middle_gray_and_move_colors() {
     let model = data::tri_x_rc_model();
-    let gray = |f| reference::negative_exposure_filtered(model, 0.0, f, [0.18; 3])[0];
+    let gray =
+        |f| reference::negative_exposure_filtered(model, SceneLight::Matched, 0.0, f, [0.18; 3])[0];
     let reference_gray = gray(BwFilter::None);
     assert!(
         (reference_gray - model.log_h_ref).abs() < 1e-12,
@@ -106,6 +110,68 @@ fn filters_keep_middle_gray_and_move_colors() {
     for filter in BwFilter::ALL {
         let ff = bw::filter_factor(data::tri_x(), filter);
         eprintln!("Tri-X 滤镜因数 {filter:?}：{ff:.3}");
+    }
+}
+
+/// 第 4.5、22.2 节：场景光源下的黑白曝光表。匹配胶片（和直接选 D55，黑白负片的标定光源）就是第 22.2 节
+/// 的表，逐位不变；别的光源下按亮度对齐、滤镜按日光下的滤镜因数补，中灰的 lg H 偏移是
+/// lg[(Y_film / Y_s) · Σ W_s τ_f S / Σ W_film τ_f S]，挂滤镜和不挂的差正好是 lg(FF_日光 / FF_光源)。
+#[test]
+fn scene_light_composes_with_filters() {
+    let stock = data::tri_x();
+    let film = stock.exposure.unwrap().illuminant;
+    let tau = BwFilter::ALL.map(|f| bw::filter_transmittance(stock, f));
+    let s = &stock.sensitivity[0];
+    let film_light = film.spectrum();
+    // 第 22.2 节的式子（没有场景光源那一项）。
+    let mut expected = Vec::new();
+    for t in &tau {
+        let raw: Spectrum = std::array::from_fn(|i| film_light[i] * t[i] * 10f64.powf(s[i]));
+        let total: f64 = raw.iter().sum();
+        let weights = raw.map(|w| w / total);
+        expected.extend(jh::coefficients().iter().map(|&c| {
+            let f = jh::reflectance(c);
+            let v: f64 = weights.iter().zip(&f).map(|(w, f)| w * f).sum();
+            [v, v, v]
+        }));
+    }
+    let tables = |light| bw::bw_exposure_tables(film, s, &tau, light);
+    assert_eq!(tables(SceneLight::Matched), expected);
+    assert_eq!(tables(SceneLight::D55), expected);
+
+    let model = data::tri_x_rc_model();
+    let cmf = spectral::cmf();
+    let luminance = |w: &Spectrum| (0..COUNT).map(|i| w[i] * cmf[i][1]).sum::<f64>();
+    let filtered = |w: &Spectrum, t: &Spectrum| {
+        (0..COUNT)
+            .map(|i| w[i] * t[i] * 10f64.powf(s[i]))
+            .sum::<f64>()
+    };
+    for light in [SceneLight::Blackbody3200, SceneLight::A, SceneLight::D65] {
+        let scene = light.spectrum(film);
+        let mut shifts = [0.0; BW_FILTER_COUNT];
+        for filter in BwFilter::ALL {
+            let t = &tau[filter.index()];
+            let gray =
+                |l| reference::negative_exposure_filtered(model, l, 0.0, filter, [0.18; 3])[0];
+            let shift = gray(light) - gray(SceneLight::Matched);
+            let direct = (luminance(&film_light) / luminance(&scene) * filtered(&scene, t)
+                / filtered(&film_light, t))
+            .log10();
+            eprintln!(
+                "Tri-X {} {filter:?}：中灰 lg H 偏移 {shift:+.4}（直接积分 {direct:+.4}）",
+                light.id()
+            );
+            assert!((shift - direct).abs() < 1e-9, "{shift} {direct}");
+            shifts[filter.index()] = shift;
+        }
+        // 灯光偏红：按日光的滤镜因数补，红镜下比不挂滤镜多曝光、黄镜也多，D65 反过来。
+        let red_minus_none = shifts[BwFilter::Red.index()] - shifts[BwFilter::None.index()];
+        if light == SceneLight::D65 {
+            assert!(red_minus_none < 0.0, "{red_minus_none}");
+        } else {
+            assert!(red_minus_none > 0.0, "{red_minus_none}");
+        }
     }
 }
 

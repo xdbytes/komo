@@ -7,7 +7,7 @@
 //! 2. OpcodeList1（DNG 规范 1.7.1 第 7 章，`opcode`）。
 //! 3. 第 5 章：线性化表、黑电平、白电平，裁到有效区（`linearize`）。
 //! 4. OpcodeList2。
-//! 5. 拜耳阵列去马赛克，用 rawler 的 PPG（`demosaic`）；LinearRaw 不用。
+//! 5. 拜耳阵列去马赛克（`demosaic`，规格 `docs/specs/demosaic.md`）；LinearRaw 不用。
 //! 6. OpcodeList3。
 //! 7. 默认裁切、方向（`output`），量化成 16 位：0 是黑电平、65535 是白电平，相机原生的 RGB，
 //!    没有白平衡。
@@ -55,7 +55,7 @@ pub struct RawPhoto {
     pub width: u32,
     pub height: u32,
     /// R、G、B、A 交错的 16 位码值（本机字节序），每像素 8 字节，行优先，没有行间填充。
-    /// 相机原生的线性 RGB，没有白平衡；0 是黑电平，65535 是白电平。A 是 65535，引擎不读。
+    /// 相机原生的线性 RGB，没有白平衡；0 是黑电平，65535 是白电平。A 是 65535（引擎恢复高光时拿它当分母，输入转换规格第 2 节）。
     pub pixels: Vec<u8>,
     /// DNG / RAW 的相机色彩标签，原样。
     pub camera: CameraColor,
@@ -186,7 +186,9 @@ pub(crate) fn decode_dng(source: &RawSource, max_dimension: u32) -> Result<RawPh
         opcode::apply_list(&mut stage2, list, Stage::Two, &mut trim, &mut skipped)?;
     }
     let mut image = match layout.mosaic {
-        Mosaic::Bayer(pattern) => demosaic::demosaic(stage2, pattern, trim)?,
+        Mosaic::Bayer(pattern) => {
+            demosaic::demosaic(stage2, pattern, trim, demosaic_white(&camera))?
+        }
         Mosaic::Linear => stage2,
     };
     if let Some(list) = &layout.opcode_lists[2] {
@@ -205,6 +207,13 @@ pub(crate) fn decode_dng(source: &RawSource, max_dimension: u32) -> Result<RawPh
         camera_name: tags::camera_name(root),
         exif: exif::from_dng_ifd(root),
     })
+}
+
+/// 去马赛克用的相机白：只决定在什么域里算，输出仍是没有白平衡的值。标签算不出来时不做白平衡（照片
+/// 交给引擎时会按同样的原因打不开，说明原因）。
+pub(crate) fn demosaic_white(camera: &CameraColor) -> [f32; 3] {
+    spektrum_core::input_transform::camera::solve(camera)
+        .map_or([1.0; 3], |solution| solution.camera_white.map(|w| w as f32))
 }
 
 /// 主图：NewSubFileType 是 0（没有这个标签也算 0），PhotometricInterpretation 是 CFA 或

@@ -9,7 +9,7 @@ use crate::edit::EditState;
 use crate::film::spatial;
 use crate::film::tests::gpu::{code, handles, library, magnified_library, state};
 use crate::film::{
-    FilmLibrary, FilmModel, FilmParams, FilmStock, Frame, NegativeStage, PrintStage,
+    FilmLibrary, FilmModel, FilmParams, FilmStock, Frame, NegativeStage, PrintStage, SceneLight,
 };
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
 use crate::input_transform::{InputTransform, SourceColorSpace};
@@ -436,6 +436,8 @@ fn tiled_and_region_match_full_frame_without_seams() {
         (7.0, Frame::F135, 2, 2),
         (13.0, Frame::F135, 4, 2),
         (40.0, Frame::F6x7, 7, 4),
+        (14.0, Frame::Super16, 8, 7),
+        (22.0, Frame::Half, 8, 6),
     ] {
         let (library, model) = magnified_library(magnify);
         let px_um = spatial::pixel_um(Size::new(647, 431), frame);
@@ -477,7 +479,7 @@ fn check_tiles(
             }
         }
     }
-    let photo = CodeImage { size, codes };
+    let photo = CodeImage::new(size, codes);
     let mut scheduler = scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
     scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
     let clock = RequestClock::new();
@@ -487,6 +489,7 @@ fn check_tiles(
         dir: 1.2,
         grain: 1.0,
         frame,
+        light: SceneLight::D65,
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
         ..FilmParams::default()
@@ -626,6 +629,99 @@ fn check_tiles(
     );
 }
 
+/// 4500 万像素真画幅的分块零接缝（规格第 19.3 节，D-15）：Super 16 上 Pro 400H 的 DIR 单侧边距最大（约 330 px）。
+/// 同一张图按 1024、1536 两种块大小渲染，接缝落在不同的地方，拼出来要一样（≤ 1 个码值、不一致 ≤ 0.1%）。
+/// 慢，平时不跑：`cargo test --release -p spektrum-core --lib fullres_tiles_agree -- --ignored --nocapture`。
+#[test]
+#[ignore = "4500 万像素，慢"]
+fn fullres_tiles_agree() {
+    let gpu = gpu_or_skip!();
+    let films = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
+    let read = |id: &str| {
+        FilmStock::from_toml(&std::fs::read_to_string(films.join(format!("{id}.toml"))).unwrap())
+            .unwrap()
+    };
+    let full = Size::new(8192, 5464);
+    // 大块的明暗、细条和噪声：散射、DIR、光晕在每一处都有东西可算。
+    let mut raw = vec![0u8; (full.pixels() * 8) as usize];
+    for y in 0..full.height {
+        for x in 0..full.width {
+            let block = ((x / 700) + (y / 500)) % 2 == 0;
+            let stripe = (x / 3 + y / 5) % 2 == 0;
+            let base = if block { 50_000 } else { 6_000 };
+            let v = base + if stripe { 4_000 } else { 0 };
+            let off = (y as usize * full.width as usize + x as usize) * 8;
+            for (k, c) in [v, v * 9 / 10, v * 8 / 10, 65_535u32]
+                .into_iter()
+                .enumerate()
+            {
+                raw[off + 2 * k..off + 2 * k + 2].copy_from_slice(&(c as u16).to_le_bytes());
+            }
+        }
+    }
+    let photo = gpu.upload_texture(
+        crate::input_transform::INPUT_FORMAT,
+        full.width,
+        full.height,
+        &raw,
+    );
+    drop(raw);
+    for (stock, frame) in [
+        ("fujicolor-pro-400h", Frame::Super16),
+        ("kodak-portra-400", Frame::Super16),
+        ("fujicolor-pro-400h", Frame::Half),
+    ] {
+        let mut st = EditState::default();
+        st.film.stock = stock.into();
+        st.film.frame = frame;
+        let library = Arc::new(FilmLibrary::new([read(stock), read(&st.print.paper)]).unwrap());
+        let mut scheduler = scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
+        scheduler.set_photo(handles(gpu), photo.clone(), &SourceColorSpace::srgb());
+        let clock = RequestClock::new();
+        let mut render = |tile_size: u32| {
+            let mut out = vec![[0u8; 3]; full.pixels() as usize];
+            let seq = clock.issue();
+            assert!(scheduler.render_tiled(
+                handles(gpu),
+                seq,
+                &st,
+                full,
+                tile_size,
+                &clock,
+                |tile| {
+                    let raw = gpu.read_rgba8(&tile.texture);
+                    let tw = tile.texture.width() as usize;
+                    for ty in 0..tile.core_size.height {
+                        let src_y = (tile.core_offset[1] + ty) as usize;
+                        let dst_y = (tile.origin[1] + ty) as usize;
+                        for tx in 0..tile.core_size.width {
+                            let p = raw[src_y * tw + (tile.core_offset[0] + tx) as usize];
+                            out[dst_y * full.width as usize + (tile.origin[0] + tx) as usize] =
+                                [p[0], p[1], p[2]];
+                        }
+                    }
+                }
+            ));
+            Rgb8Image {
+                width: full.width,
+                height: full.height,
+                pixels: out,
+            }
+        };
+        let diff = golden::compare(&render(1024), &render(1536));
+        eprintln!(
+            "4500 万像素分块 1024 对 1536（{stock}，{}，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
+            frame.id(),
+            gpu.info.name,
+            diff.max_abs_diff,
+            diff.mismatched,
+            diff.total,
+            100.0 * diff.mismatch_fraction(),
+        );
+        assert!(diff.within(CHAIN_TOLERANCE), "{diff:?}");
+    }
+}
+
 /// 反转片（D-39）分块与 100% 视口零接缝验证（覆盖直接卷积与低分辨率 DIR 格子）。
 #[test]
 fn reversal_tiled_and_region_match_full_frame_without_seams() {
@@ -696,8 +792,7 @@ fn bw_tiled_and_region_match_full_frame_without_seams() {
 ///    100% 缩放视口平移（在 45 MP 原图上裁 2560×1600）。
 ///
 /// 默认用默认的一对；环境变量 `SPEKTRUM_BENCH_STOCK` 换负片（`data/films/` 里的编号，例如
-/// `fujicolor-pro-400h`，它的 DIR 扩散半径最大）；再设 `SPEKTRUM_BENCH_FRAME_MM`（例如 12.52）模拟长边是这么多
-/// 毫米的画幅。
+/// `fujicolor-pro-400h`，它的 DIR 扩散半径最大）；`SPEKTRUM_BENCH_FRAME` 换画幅（编号，例如 `super16`）。
 #[test]
 #[ignore = "性能测量（阶段 5，需 --release 与真实 GPU）"]
 fn perf03_and_checkpoint2_engine_bench() {
@@ -715,18 +810,7 @@ fn perf03_and_checkpoint2_engine_bench() {
                 .unwrap()
             };
             base_state.film.stock = id.clone();
-            let mut negative = read(&id);
-            if let Ok(mm) = std::env::var("SPEKTRUM_BENCH_FRAME_MM") {
-                // 模拟别的画幅：135 上把空间尺度都放大 36 / 长边 倍，像素和底片的比例就是那个画幅的。
-                let scale = 36.0 / mm.parse::<f64>().unwrap();
-                let spatial = negative.spatial.as_mut().unwrap();
-                spatial.scatter_um = spatial.scatter_um.map(|v| v * scale);
-                spatial.dir_sigma_um = spatial.dir_sigma_um.map(|v| v * scale);
-                spatial.halation_radius_um *= scale;
-                let granularity = negative.granularity.as_mut().unwrap();
-                granularity.aperture_um *= scale;
-                granularity.cloud_diameter_um *= scale;
-            }
+            let negative = read(&id);
             let mut stocks = vec![negative, read(&base_state.print.paper)];
             if stocks[0].kind.is_reversal() || stocks[0].kind.is_bw_negative() {
                 stocks.push(read(crate::film::DEFAULT_NEGATIVE));
@@ -740,10 +824,15 @@ fn perf03_and_checkpoint2_engine_bench() {
         }
         Err(_) => library(),
     };
+    if let Ok(id) = std::env::var("SPEKTRUM_BENCH_FRAME") {
+        base_state.film.frame = Frame::ALL.into_iter().find(|f| f.id() == id).unwrap();
+    }
     let paper = library.print_paper_id(&base_state).to_string();
     eprintln!(
-        "=== 阶段 5 性能测量（{}，{} → {paper}）===",
-        gpu.info.name, base_state.film.stock
+        "=== 阶段 5 性能测量（{}，{} → {paper}，{}）===",
+        gpu.info.name,
+        base_state.film.stock,
+        base_state.film.frame.id()
     );
 
     // 1) 构造 4500 万像素（8192×5464）合成 16 位测试图并上传。

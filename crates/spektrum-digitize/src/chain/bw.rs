@@ -3,18 +3,20 @@
 //! - **中灰锁定**：任何号数（−1 到 5，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18（第 22.7 节）；
 //! - **灰阶**：场景的灰从以下 3 档到以上 3 档，00、2、5 号印出来随曝光单调变亮，R = G = B；
 //! - **镜头滤镜**（有 CIE 色样时）：按真光谱和按 RGB 重建算出的 lg H 差多少（同彩色的光谱重建检查），
-//!   以及 CIE 13.3 的强红（TCS 09）、强绿（TCS 11）、强蓝（TCS 12）在各滤镜下变亮、变暗的方向。
+//!   以及 CIE 13.3 的强红（TCS 09）、强绿（TCS 11）、强蓝（TCS 12）在各滤镜下变亮、变暗的方向；
+//! - **场景光源**：各光源、各滤镜下中灰的 lg H 偏移对直接光谱积分（第 4.5、22.2 节，2026-11-26 合并第 3 批时加）。
 //!
 //! 锐度（`negative_mtf`）、颗粒度（`negative_granularity`）和彩色一样走 [`super::mtf`]、[`super::grain`]。
 
-use spektrum_core::film::bw::BwFilter;
+use spektrum_core::film::bw::{BwFilter, filter_transmittance};
 use spektrum_core::film::reference::{
     FilmParams, bw_print, develop_uniform_patch, negative_exposure_filtered, print_offsets,
 };
-use spektrum_core::film::spectral::{COUNT, Spectrum};
-use spektrum_core::film::{BW_GRADE_MAX, BW_GRADE_MIN, MIDDLE_GRAY};
+use spektrum_core::film::spectral::{self, COUNT, Spectrum};
+use spektrum_core::film::{BW_GRADE_MAX, BW_GRADE_MIN, MIDDLE_GRAY, SceneLight};
 
 use super::color::{delta_e00, lab};
+use super::light::MAX_SHIFT_ERROR;
 use super::samples::{SampleSet, working_rgb};
 use super::{LIMITS, LIMITS_SAMPLES, Outcome, Pair, measured};
 
@@ -38,7 +40,7 @@ fn params(filter: BwFilter, grade: f64, ev: f64) -> FilmParams {
 /// 均匀的反射率 `rgb`（工作空间）按 RGB 走完整条链，返回 (lg H, 反射率 ρ)。
 fn print_rgb(pair: &Pair, rgb: [f64; 3], p: &FilmParams) -> (f64, f64) {
     let model = &pair.model;
-    let log_h = negative_exposure_filtered(model, p.exposure, p.bw_filter, rgb);
+    let log_h = negative_exposure_filtered(model, p.light, p.exposure, p.bw_filter, rgb);
     let c = develop_uniform_patch(model, p.dir, log_h);
     (
         log_h[0],
@@ -51,7 +53,7 @@ fn print_spectrum(pair: &Pair, reflectance: &Spectrum, p: &FilmParams) -> (f64, 
     let stock = &pair.negative;
     let exposure = stock.exposure.expect("黑白负片有 [exposure]");
     let light = exposure.illuminant.spectrum();
-    let tau = spektrum_core::film::bw::filter_transmittance(stock, p.bw_filter);
+    let tau = filter_transmittance(stock, p.bw_filter);
     let (mut num, mut den) = (0.0, 0.0);
     for i in 0..COUNT {
         let w = light[i] * tau[i] * 10f64.powf(stock.sensitivity[0][i]);
@@ -217,4 +219,52 @@ pub fn filters(pair: &Pair, set: &SampleSet) -> Vec<Outcome> {
         });
     }
     out
+}
+
+/// 场景光源（第 4.5、22.2 节）：每种和标定光源不同的光源、每片镜头滤镜，引擎曝光表算出的中灰 lg H 偏移对直接
+/// 光谱积分 lg[(Y_film / Y_s) · Σ W_s τ_f S / Σ W_film τ_f S]（分母按标定光源，滤镜按日光下的因数补）。
+/// 黑白三层相同、不偏色，不查印放滤色，只记偏移。
+pub fn scene_light(pair: &Pair) -> Outcome {
+    let stock = &pair.negative;
+    let illuminant = stock.exposure.expect("黑白负片有 [exposure]").illuminant;
+    let cmf = spectral::cmf();
+    let film = illuminant.spectrum();
+    let luminance = |w: &Spectrum| -> f64 { (0..COUNT).map(|i| w[i] * cmf[i][1]).sum() };
+    let mut values: Vec<(String, f64)> = Vec::new();
+    let mut worst = 0.0f64;
+    for light in SceneLight::ALL {
+        // 匹配胶片，或者就是标定光源本身：没有偏移（引擎测试守住逐位相同）。
+        let scene = light.spectrum(illuminant);
+        if scene == film {
+            continue;
+        }
+        let gain = luminance(&film) / luminance(&scene);
+        for filter in BwFilter::ALL {
+            let tau = filter_transmittance(stock, filter);
+            let weighted = |w: &Spectrum| -> f64 {
+                (0..COUNT)
+                    .map(|i| w[i] * tau[i] * 10f64.powf(stock.sensitivity[0][i]))
+                    .sum()
+            };
+            let direct = (gain * weighted(&scene) / weighted(&film)).log10();
+            let gray =
+                |l| negative_exposure_filtered(&pair.model, l, 0.0, filter, [MIDDLE_GRAY; 3])[0];
+            let shift = gray(light) - gray(SceneLight::Matched);
+            worst = worst.max((shift - direct).abs());
+            values.push((format!("{}_{}_shift", light.id(), filter.id()), shift));
+        }
+    }
+    values.push(("max_shift_error".into(), worst));
+    let all: Vec<(&str, f64)> = values.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    Outcome {
+        check: "bw_scene_light",
+        subject: pair.subject(),
+        title: "黑白：场景光源（规格第 4.5、22.2 节）下各镜头滤镜的中灰 lg H 偏移，曝光表对直接光谱积分".into(),
+        passed: worst <= MAX_SHIFT_ERROR,
+        limit: format!("偏移的差 ≤ {MAX_SHIFT_ERROR:e}"),
+        measured: measured(&all),
+        notes: vec![
+            "shift：中灰在这种光源、这片滤镜下的 lg H 减匹配胶片时的（亮度已对齐，滤镜按日光下的因数补，挂滤镜比不挂多出的是 lg(日光因数 / 该光源下的因数)）；黑白三层相同、不偏色，不查印放滤色".into(),
+        ],
+    }
 }

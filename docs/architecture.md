@@ -16,7 +16,7 @@ flowchart TB
   ios["iOS 壳（SwiftUI · CAMetalLayer · XCFramework）"] --> mobile
   android["Android 壳（规划中 · Compose · ANativeWindow）"] --> mobile
   harmony["鸿蒙壳（规划中 · ArkUI · OHNativeWindow）"] --> mobile
-  core["引擎 spektrum-core<br/>编辑状态 · 渲染调度 · 输入转换 v5 · 胶片环节 · 显示/导出编码 · GPU 直方图"] --> wgpu["wgpu 30 + WGSL"]
+  core["引擎 spektrum-core<br/>编辑状态 · 渲染调度 · 输入转换 v6 · 胶片环节 · 显示/导出编码 · GPU 直方图"] --> wgpu["wgpu 30 + WGSL"]
   wgpu --> metal["Metal：macOS、iOS"]
   wgpu --> dx["DX12 或 Vulkan：Windows"]
   wgpu --> vk["Vulkan：Linux、Android、HarmonyOS"]
@@ -26,7 +26,7 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/spektrum-core` | 已有 | 引擎，桌面和移动端共用；含编辑状态、流水线接口、输入转换（v5，支持 16/8 位整数与线性浮点输入、ICC 与 DNG 相机色彩换算）、胶片环节（含 16 款彩色负片 + 7 款彩色正片反转片 + 3 款黑白负片 + 6 款反射/透射印放介质 + 2 款黑白可变反差相纸的解析、建表、`ModelCache::trim` 与自动测光；黑白的镜头色滤镜、号数插值在 `film::bw`）、显示编码（v5，方案 A 收域 + 自定义 Matrix-TRC 显示器 ICC）、导出编码（v1，8/16 位 + 自生成 ICC.1:2022）、GPU 实时直方图、胶片流水线、渲染调度、CIE 数表和密度计响应 | 只用宽松许可；不依赖任何界面库（`deny-core.toml` 检查） |
+| `crates/spektrum-core` | 已有 | 引擎，桌面和移动端共用；含编辑状态、流水线接口、输入转换（v6，支持 16/8 位整数与线性浮点输入、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节（含 16 款彩色负片 + 7 款彩色正片反转片 + 3 款黑白负片 + 6 款反射/透射印放介质 + 2 款黑白可变反差相纸的解析、建表、`ModelCache::trim` 与自动测光；黑白的镜头色滤镜、号数插值在 `film::bw`，场景光源在 `film::SceneLight`）、显示编码（v5，方案 A 收域 + 自定义 Matrix-TRC 显示器 ICC）、导出编码（v1，8/16 位 + 自生成 ICC.1:2022）、GPU 实时直方图、胶片流水线、渲染调度、CIE 数表和密度计响应 | 只用宽松许可；不依赖任何界面库（`deny-core.toml` 检查） |
 | `crates/spektrum-desktop` | 已有 | 桌面程序 `spektrum`：界面（含手动自动测光、印放介质分组、预设、剪贴板、试条/胶片对比、导出对话框与关于页）、照片导入（TIFF/JPEG/PNG/DNG/6 品牌 RAW + 统一 EXIF）、预览与批量缩略图通道（含 Windows/Linux 显示器 ICC 读取）、分块成品导出、基准测试 | 工作区许可规则（`deny.toml`，含 3 个已接受的 MPL-2.0 例外和 `spektrum-raw` 的 LGPL-2.1 例外） |
 | `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌） | 桌面专用的 RAW 解码：包装 rawler，解码 DNG（M3）和 6 个主流拜耳品牌（Canon/Nikon/Sony/Panasonic/Olympus-OM/Pentax，M5）；rawler 不执行的 DNG OpcodeList（GainMap、WarpRectilinear 等）在这里按 DNG 规范 1.7 第 7 章自己写，它解不对的无损 JPEG（带重启标记的）照 ITU-T T.81 自己解。交给引擎相机原生的线性 RGB（未白平衡）、DNG 第 6 章色彩标签原样（D-24）和统一 `RawExif`。做法见第 4 节“照片导入” | 只给桌面用；rawler（LGPL-2.1）2026-11-22 项目所有者同意（D-20），记在 AGENTS.md 底线 3 和 `deny.toml` |
 | `crates/spektrum-digitize` | 已有（M3） | 开发工具：从厂商手册 PDF 的矢量图形里读出胶片曲线，按刻度文字自动定标，记录出处；不进发行版。做法见下面“胶片数据的数字化工具” | 工作区许可规则；只用依赖树里已有的库 |
@@ -53,7 +53,7 @@ flowchart TB
 ### 对外接口
 
 - 外壳创建 `wgpu::Device`，交给引擎使用；引擎和外壳的读回或上屏在同一个设备上。
-- 输入（已定，M2；M5 升 v4 支持 8 位）：外壳只负责解码，交给引擎像素值和色彩空间说明。像素值保留原有精度（IN-02、IN-03），16 位整数用 `rgba16uint` 纹理，8 位整数（JPEG、PNG、8 位 TIFF）用 `rgba8uint` 纹理（不强行扩展到 16 位，引擎内用 256 项线性化表）。色彩空间说明（`input_transform::SourceColorSpace`：三条传递曲线加原色矩阵）有 ICC 配置时由引擎解析：外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，自己不读 ICC（D-14）；没有 ICC 时由色度坐标构造（TIFF/JPEG/PNG 没有 ICC 时按 sRGB，见第 4 节“照片导入”，D-17）。线性化、缩小到渲染尺寸、转到工作空间是引擎的“输入转换”环节（`spektrum_core::input_transform`，规格 `docs/specs/input-transform.md` v4），走验证闭环；除了 RAW 解码，外壳不做颜色运算。RAW 的解码（含去马赛克）留在外壳（D-03）：外壳交给引擎相机原生的线性 RGB（未白平衡）和 DNG 的色彩标签原样（`input_transform::CameraColor`），引擎按 DNG 规范第 6 章算相机 → 工作空间的矩阵（`SourceColorSpace::from_camera`），高光裁剪和 BaselineExposure 也在引擎里（D-24，胶片模型规格第 3 节；输入转换规格第 4.5 节）。
+- 输入（已定，M2；M5 升 v4 支持 8 位；2026-11-26 升 v6 加 RAW 高光恢复）：外壳只负责解码，交给引擎像素值和色彩空间说明。像素值保留原有精度（IN-02、IN-03），16 位整数用 `rgba16uint` 纹理，8 位整数（JPEG、PNG、8 位 TIFF）用 `rgba8uint` 纹理（不强行扩展到 16 位，引擎内用 256 项线性化表）。色彩空间说明（`input_transform::SourceColorSpace`：三条传递曲线加原色矩阵）有 ICC 配置时由引擎解析：外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，自己不读 ICC（D-14）；没有 ICC 时由色度坐标构造（TIFF/JPEG/PNG 没有 ICC 时按 sRGB，见第 4 节“照片导入”，D-17）。线性化、缩小到渲染尺寸、转到工作空间是引擎的“输入转换”环节（`spektrum_core::input_transform`，规格 `docs/specs/input-transform.md` v6），走验证闭环；除了 RAW 解码，外壳不做颜色运算。RAW 的解码（含去马赛克）留在外壳（D-03）：外壳交给引擎相机原生的线性 RGB（未白平衡）和 DNG 的色彩标签原样（`input_transform::CameraColor`），引擎按 DNG 规范第 6 章算相机 → 工作空间的矩阵（`SourceColorSpace::from_camera`），BaselineExposure 也在引擎里；高光不裁到相机白，外壳在上传前调用引擎的 `recover_highlights` 原地恢复饱和的通道，比相机白亮的值用 A 通道当分母存（D-24 和它的补充二，胶片模型规格第 3 节；输入转换规格第 4.5、4.6 节）。
 - 工作空间（已定，D-13）：线性 Rec.2020 原色、D65 白点，1.0 是原图的白；值可以是负数或大于 1，各环节之间不裁剪。M3 胶片模型规格第一轮复核过，不改（2026-11-22，规格第 5 节）。
 - 输出：一张 wgpu 纹理，内容是工作空间里的线性 RGB。
 - 显示编码（`spektrum_core::display_encode::DisplayEncoder`，规格 v5）把工作空间的线性 RGB 转到显示目标的原色（`DisplayTarget::Preset(DisplaySpace)`：sRGB / Display P3，或 `DisplayTarget::Icc(DisplayProfile)`：自定义显示器 Matrix-TRC ICC），对负分量做域内无损保亮度直线收域（方案 A，D-36 第 9 条），裁剪后按解析 sRGB 或 4096 项 `u = √c` 反 TRC 查表编码、加 TPDF 抖动（支持 `tile_origin`）、量化成 8 位，可以按 RGBA 或 BGRA 字节顺序输出。macOS 预览用 Display P3；Windows、Linux 预览读显示器 Matrix-TRC ICC 交给引擎转换（不支持的纯 LUT 配置退回 sRGB 并提示），见第 4 节。
@@ -67,7 +67,7 @@ flowchart TB
 ### 流水线接口（已实现，M2，代码在 `spektrum_core::pipeline`）
 
 - **环节**：实现 `Stage`。声明接受哪些输入纹理格式、输出什么格式；`record` 把这一环节的 GPU 命令记进调用方的 `CommandEncoder`：读一张输入纹理，写一张输出纹理。输入转换、胶片、显示编码都实现了它（显示编码的字节顺序在创建时定）。
-- **胶片流水线**（M3 初始实现，M4 2026-11-24 拆分与扩展，2026-11-26 扩展彩色正片直扫与黑白暗房，`spektrum_core::chain`）：输入转换 → `NegativeStage`（负片/正片曝光 L1 + Frieser 乳剂散射 + ≤ 512 px 圆形片基反射光晕 + L2 冲洗（负片递增 Status M / 正片递减 Status A 反向续接反解）+ Nelson/Hunt DIR 耦合剂（通过 `dir_sign = ±1` 统一负片减号与正片加号，扩散大的在整图坐标对齐的低分辨率格子上算）+ 染料云物理颗粒；尺度按 `[film] frame` 的画幅换算）→ `PrintStage`（彩色负片走 L3 印放 + L4 相纸/电影正片冲洗 + L5 扫描；彩色正片 `PrintOutput::DirectScan` 走独立 `reversal_scan` 入口，跳过 L3/L4 直接查 65³ 透射扫描表；黑白负片 `PrintOutput::Bw` 走 `bw_print_stage` 入口：一维印放 `u = −d + b + lg2·E_p` → 相邻两号相纸曲线按号数线性插值（32768 点号数表，中灰锁在 0.18）→ 中性反射，R = G = B 逐位相同）。黑白负片在 `NegativeStage` 里是“三层相同”的特例：五种滤镜的曝光表首尾相接、着色器参数里的表下标选滤镜，单色标志让颗粒三个通道共用一个噪声，彩色胶片的分支不变（规格第 22 节）→ 显示编码。`chain::pipeline` 给出负片/正片、印放/直扫和显示编码三个环节，`chain::scheduler` 用它建好渲染调度（输入转换由渲染调度单独跑并缓存，L1–L2 输出由 `Pipeline` 按 `[film]` 缓存，见下面“渲染调度”）。胶片包（`FilmLibrary`，format = 3，引擎也读第 2 版）按编辑状态的编号取（黑白负片的印放介质取 `[print] bw_paper`，彩色取 `[print] paper`），换胶片/印放介质时在 CPU 上按 f64 建表、存 f32 上传并留存在 `ModelCache`（分 `pairs`、`reversals` 和黑白相纸 `bw_papers` 三池，均支持 `trim_caches` 按活跃项回收，规格 `docs/specs/film-model.md` 第 1.4、17、19、21、22 节）。整条链和参考实现接起来比（QA-02，D-22），有负片、反转片与黑白合成图及真相机 DNG 金样图，以及整幅 vs 分块零接缝集成测试。
+- **胶片流水线**（M3 初始实现，M4 2026-11-24 拆分与扩展，2026-11-26 扩展彩色正片直扫与黑白暗房，`spektrum_core::chain`）：输入转换 → `NegativeStage`（负片/正片曝光 L1 + Frieser 乳剂散射 + ≤ 512 px 圆形片基反射光晕 + L2 冲洗（负片递增 Status M / 正片递减 Status A 反向续接反解）+ Nelson/Hunt DIR 耦合剂（通过 `dir_sign = ±1` 统一负片减号与正片加号，扩散大的在整图坐标对齐的低分辨率格子上算）+ 染料云物理颗粒；尺度按 `[film] frame` 的画幅换算，L1 的照明光谱按 `[film] light` 的场景光源）→ `PrintStage`（彩色负片走 L3 印放 + L4 相纸/电影正片冲洗 + L5 扫描；彩色正片 `PrintOutput::DirectScan` 走独立 `reversal_scan` 入口，跳过 L3/L4 直接查 65³ 透射扫描表；黑白负片 `PrintOutput::Bw` 走 `bw_print_stage` 入口：一维印放 `u = −d + b + lg2·E_p` → 相邻两号相纸曲线按号数线性插值（32768 点号数表，中灰锁在 0.18）→ 中性反射，R = G = B 逐位相同）。黑白负片在 `NegativeStage` 里是“三层相同”的特例：每种场景光源下五种滤镜的曝光表首尾相接、着色器参数里的表下标选滤镜，单色标志让颗粒三个通道共用一个噪声，彩色胶片的分支不变（规格第 22 节）→ 显示编码。`chain::pipeline` 给出负片/正片、印放/直扫和显示编码三个环节，`chain::scheduler` 用它建好渲染调度（输入转换由渲染调度单独跑并缓存，L1–L2 输出由 `Pipeline` 按 `[film]` 缓存，见下面“渲染调度”）。胶片包（`FilmLibrary`，format = 3，引擎也读第 2 版）按编辑状态的编号取（黑白负片的印放介质取 `[print] bw_paper`，彩色取 `[print] paper`），换胶片/印放介质时在 CPU 上按 f64 建表、存 f32 上传并留存在 `ModelCache`（分 `pairs`、`reversals` 和黑白相纸 `bw_papers` 三池，均支持 `trim_caches` 按活跃项回收，规格 `docs/specs/film-model.md` 第 1.4、17、19、21、22 节）。整条链和参考实现接起来比（QA-02，D-22），有负片、反转片与黑白合成图及真相机 DNG 金样图，以及整幅 vs 分块零接缝集成测试。
 - **串起来**：`Pipeline` 按顺序持有环节。创建时检查相邻环节接得上（前一个的输出格式在后一个接受的格式里），接不上就报错，不等到渲染时才发现。渲染时 `Pipeline::record` 依次记录各环节，返回最后一个环节的输出纹理；每个环节的输出纹理由 Pipeline 持有，尺寸不变就复用，且支持声明 `Stage::cache_key` 的前缀环节复用上次结果（M4 用于缓存 `NegativeStage`，拖印放参数时跳过负片）。`Stage` 另支持 `halo`（声明空间边距）和 `prepare_global` / `clear_global`（分块循环前预计算整图低频光晕）。它只记录、不提交：什么时候提交、要不要拆开提交，由渲染调度决定。桌面预览已经经过它调用显示编码。
 - **环节之间传什么**：一张 2D 纹理，4 个通道（存储纹理没有 3 通道的格式，A 不用）。
   - 格式由各环节声明，写进该环节的规格：f16 还是 f32，看那一级的精度预算（见下面“数值和性能的设计约束”）。显示编码接受 `rgba16float`、`rgba32float`，输出 `rgba8unorm`。
@@ -106,34 +106,38 @@ M4 已落地的接口与机制：
 - `Scheduler::render_region` 渲染 100% 放大时的可见视口（含 halo 扩展与 GPU 中心裁剪，并缓存同区域的输入转换）；`Scheduler::render_tiled` 执行整幅全分辨率按块循环并经回调逐块交出。
 - 实测（M1 Pro Metal，8192×5464，详见 `docs/measurements/2026-11-24-m4-fullres-macos.md`）：最优默认块大小为 `1536×1536`（24 块），全链路含读回与拼接总耗时 **`461.4 ms`**（PERF-03 目标 ≤ 2000 ms）；647×431 接缝测试（Metal 与 lavapipe）分块拼接与整幅一致，100% 视口与分块拼接逐位相同。
 
-### 编辑状态（已实现，M2；M3 升第 2 版；M4 升第 3 版；120 画幅升第 4 版，代码在 `spektrum_core::edit`）
+### 编辑状态（已实现，M2；M3 升第 2 版；M4 升第 3 版；120 画幅升第 4 版；阶段 3 黑白升第 5 版；半格、Super 16 和场景光源升第 6 版，代码在 `spektrum_core::edit`）
 
-- `EditState`：一张照片的全部参数，是一个普通的值（可以克隆、比较），每个字段对应文件里的一节。格式第 4 版（2026-11-25，SIM-03）：`[film]` 含 `stock`、`frame`、`exposure`、`halation`、`dir`、`grain`（负片内部编号、画幅、负片曝光，以及克制型 3 项空间/颗粒强度倍率，默认 `1.0`、引擎有效范围 `[0.0, 5.0]`、界面范围 `0.0–2.0`），`[print]` 含 `paper`、`exposure`、`cyan`、`magenta`、`yellow`（相纸内部编号、印放曝光、滤色）；范围见胶片模型规格第 1.5、13.2、19 节，`validate` 检查。第 1 版（`[exposure] ev`）、第 2 版（缺 `halation`/`dir`/`grain`）、第 3 版（缺 `frame`，按 135）自动迁移到当前版本。胶片、相纸存内部编号（SIM-06）：找不到对应的胶片包时用默认的一对（Portra 400 → Portra Endura，D-34）渲染、界面提示，编号原样保留（`docs/specs/film-data.md` 第 5 节）。
+- `EditState`：一张照片的全部参数，是一个普通的值（可以克隆、比较），每个字段对应文件里的一节。格式第 6 版（2026-11-26，SIM-03、D-39）：`[film]` 含 `stock`、`frame`、`light`、`exposure`、`halation`、`dir`、`grain`、`bw_filter`（负片内部编号、画幅、场景光源、负片曝光、克制型 3 项空间/颗粒强度倍率（默认 `1.0`、引擎有效范围 `[0.0, 5.0]`、界面范围 `0.0–2.0`）、黑白负片的镜头滤镜），`[print]` 含 `paper`、`bw_paper`、`bw_grade`、`exposure`、`cyan`、`magenta`、`yellow`（彩色相纸内部编号、黑白相纸内部编号、反差号数、印放曝光、滤色）；范围见胶片模型规格第 1.5、13.2、19、22 节，`validate` 检查。第 1 版（`[exposure] ev`）、第 2 版（缺 `halation`/`dir`/`grain`）、第 3 版（缺 `frame`，按 135）、第 4 版（缺黑白三项，取默认）、第 5 版（缺 `light`，按匹配胶片）自动迁移到当前版本。胶片、相纸存内部编号（SIM-06）：找不到对应的胶片包时用默认的一对（Portra 400 → Portra Endura，D-34）渲染、界面提示，编号原样保留（`docs/specs/film-data.md` 第 5 节）。
 - `History`：撤销、重做（UX-03）。`commit` 记一步（值没变不算），`undo`、`redo` 换回旧值；每一步存一份完整的值，不限步数。拖动滑块时外壳拿临时值去渲染，松手才 `commit`，一次拖动算一步。撤销历史不存进文件。
 - 读写：`to_toml(编辑状态, 程序版本)`、`from_toml(文本)`。参数附属文件、预设、复制设置都用这一种格式（UX-04、UX-07）；文件放在哪里由外壳决定（桌面的附属文件见第 4 节）。
 - 文件格式的规则：
   - 开头是 `format = <整数>`（格式版本）和 `app = "<写入它的程序版本>"`。`app` 由外壳给出，只做记录，读的时候不看，缺了也能读。后面是各节参数。
-  - 写出的内容有任何变化（加参数、删参数、改名、改单位或含义），格式版本都要加一，同时换掉测试里的格式样本（`edit/tests.rs` 的 `FORMAT_4_SAMPLE`，它和写出的文本逐字比对）。不加的话，旧程序读到新文件可能悄悄丢参数。
-  - 读到比程序新的格式：报错，外壳不能覆盖这个文件，否则新版本写的参数会丢。读到旧格式：逐版迁移到当前版本（已覆盖第 1–3 版迁移测试）。
+  - 写出的内容有任何变化（加参数、删参数、改名、改单位或含义），格式版本都要加一，同时换掉测试里的格式样本（`edit/tests.rs` 的 `FORMAT_6_SAMPLE`，它和写出的文本逐字比对）。不加的话，旧程序读到新文件可能悄悄丢参数。
+  - 读到比程序新的格式：报错，外壳不能覆盖这个文件，否则新版本写的参数会丢。读到旧格式：逐版迁移到当前版本（已覆盖第 1–5 版迁移测试）。
   - 缺的节、缺的参数取默认值（默认就是“不调整”或标称物理量），认不得的键报错，不悄悄丢掉；数值必须是有限数（TOML 能写 `nan`、`inf`）。
 - 软件更新改了胶片数据或模型时，旧照片按新版本渲染，不做“处理版本”（需求第 9 节）；文件里的 `app` 只用来查问题。
 
-参数附属文件当前（格式第 4 版）示例：
+参数附属文件当前（格式第 6 版）示例：
 
 ```toml
-format = 4
+format = 6
 app = "0.1.0"
 
 [film]
 stock = "kodak-portra-400"
 frame = "135"
+light = "matched"
 exposure = 0.5
 halation = 1.0
 dir = 1.0
 grain = 1.0
+bw_filter = "none"
 
 [print]
 paper = "kodak-portra-endura"
+bw_paper = "ilford-multigrade-v-rc"
+bw_grade = 2.0
 exposure = -0.3
 cyan = 0.0
 magenta = 5.0
@@ -144,7 +148,7 @@ yellow = -10.0
 
 | 部件 | 做法 | 对应需求 |
 |---|---|---|
-| 输入转换（M2 实现，M5 升 v4，`spektrum_core::input_transform`） | 按色彩空间说明把外壳交来的 16 位（`rgba16uint`）或 8 位（`rgba8uint`）像素查表线性化，按面积平均缩小到渲染尺寸（支持按图块区域 `transform_region`），乘矩阵转到工作空间；输出 `rgba32float`。不读编辑状态，渲染调度缓存其输出 | IN-01、IN-02、IN-03 |
+| 输入转换（M2 实现，M5 升 v4，2026-11-26 升 v6，`spektrum_core::input_transform`） | 按色彩空间说明把外壳交来的 16 位（`rgba16uint`）或 8 位（`rgba8uint`）像素查表线性化（RAW 的 A 通道是分母，见 `recover_highlights`），按面积平均缩小到渲染尺寸（支持按图块区域 `transform_region`），乘矩阵转到工作空间；输出 `rgba32float`。不读编辑状态，渲染调度缓存其输出 | IN-01、IN-02、IN-03 |
 | 渲染调度（M2 实现，M4 扩展，`spektrum_core::schedule`） | 请求序号、过时结果的判定、拖动先出低分辨率（含 M4 负片交互预算 `1536×960`）、输入转换与负片前缀缓存、分步提交、100% 局部视口（`render_region`）与全分辨率分块（`render_tiled`）。桌面预览、批量缩略图（试条/胶片对比）与后台分块导出各用独立 `Scheduler` 实例与独立 `RequestClock`，互不干扰 | UX-01、UX-02、UX-05、UX-06、PERF-03 |
 | 胶片流水线（M3 实现，M4 拆分与空间/颗粒，M5 透射正片与自动测光，2026-11-26 扩展彩色正片，`spektrum_core::film`、`spektrum_core::chain`） | 拆分为 `NegativeStage`（L1–L2 + 散射/光晕/DIR（`dir_sign = ±1`）/颗粒）和 `PrintStage`（负片走 L3–L5 反射相纸或透射电影正片 VISION 2383；彩色正片走 `reversal_scan` 透射直扫跳过 L3/L4），按 `[film]` 缓存 L1–L2 输出，均输出 `rgba32float`；接 `DisplayEncoder`（v5）或 `ExportEncoder`（v1）；内置确定性自动测光 | SIM-01、SIM-02、SIM-04 |
 | 胶片数据（M3 实现，M4 升 v2，M5 扩至 1.0 全库，2026-11-26 阶段 1–3 扩容，阶段 3 升 v3） | 胶片和印放介质的光谱数据、MTF 拟合空间参数与 48 μm 颗粒度曲线，全部自己从厂商数据手册数字化（D-10），格式 v3 见 `docs/specs/film-data.md`（D-32、D-35、D-39）。含 16 款彩色负片 + 7 款彩色正片（反转片）+ 3 款黑白负片（带 Kodak WRATTEN 2 No. 8、21、25、58 四片滤镜的光谱）+ 6 款印放介质 + 2 款黑白可变反差相纸共 34 款胶片包，外壳读出文本交给 `FilmStock::from_toml` | SIM-05、SIM-06 |
@@ -203,7 +207,7 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 - 试条与胶片对比（`editor/darkroom.rs`、`preview/thumbnails.rs`，UX-05）：独立 `ThumbnailRenderer` 线程持有独立 `Scheduler` 与 `RequestClock`，复用主预览已上传的 `wgpu::Texture`（零额外原图显存拷贝），长边 ≤ 560 px 批量渲染；同批自动复用输入转换缓存（印放类试条同时命中负片缓存）。试条支持选维度（负片曝光、印放曝光、青/品/黄滤色）、步进（±1/3、±1/2、±1 档或 ±5、±10、±20 CC）与格数（5 或 7 格）；胶片对比支持在负片或印放介质间多选 2–6 款同屏网格并排。点击任一格直接应用到主编辑并记一步撤销；退出视图或换批立即取消剩余格并通过 `window.drop_image` 释放图集。
 - 导出对话框与「关于」页：`editor/export_dialog.rs`（`⌘E` / `Ctrl+E`）选择 JPEG 8 位（sRGB / Display P3）或 TIFF 16 位（sRGB / Display P3 / Adobe RGB）并经系统保存框指定路径，在独立 `"spektrum-export"` 线程共用 `wgpu::Device`/`Queue` 与原图纹理分块渲染写出，导出途中不阻塞主预览（选中彩色正片时隐藏印放介质并仅在 EXIF `ImageDescription` 写入 `Film: <正片>`）；`editor/about.rs` 展示版本、许可、SIM-06 商标声明，并动态按四组（彩色负片、彩色正片、彩色相纸、电影正片）列出 `FilmLibrary` 中全部 29 款胶片/印放介质依据的厂商手册编号、标题、版本日期与版权出处。
 - 彩色正片（反转片）界面交互遵循 D-39 方案 A：左侧胶片工坊新增「彩色正片」分组（`FUJIFILM` / `KODAK`）；选中任意彩色正片时，舞台页头仅显示正片名，右栏胶片节动态切换为「正片 / 正片曝光」，右栏「印放」节折叠为「正片直扫」说明卡，左栏「印放介质」节灰显禁用并标注「正片直扫」，底层 `EditState.print` 原值保留不清空（`EditState` 维持 `format = 4`），切回任意负片即无缝恢复印放参数。
-- 黑白暗房（阶段 3，D-39）：左栏胶片工坊新增「黑白负片」分组（`KODAK`），印放介质节在选中黑白负片时换成「黑白相纸」（`ILFORD` 两款），选中彩色负片时换回彩色相纸；`[print] paper` 和 `[print] bw_paper` 各存各的（`EditState` 升 `format = 5`，第 1–4 版无损迁移）。右栏胶片节在黑白时多一行「镜头滤镜」胶囊切换（无 / 黄 / 橙 / 红 / 绿，色点用 `theme.rs` 的镜片令牌），印放节把 CMY 滤色换成「反差号数」滑块（00、0、½ … 5，每半号一档，数字按等宽排版）；导出 EXIF、预设、剪贴板、关于页都带上滤镜和号数。
+- 黑白暗房（阶段 3，D-39）：左栏胶片工坊新增「黑白负片」分组（`KODAK`），印放介质节在选中黑白负片时换成「黑白相纸」（`ILFORD` 两款），选中彩色负片时换回彩色相纸；`[print] paper` 和 `[print] bw_paper` 各存各的（`EditState` 升 `format = 5`，第 1–4 版无损迁移；第 3 批合入后当前是第 6 版）。右栏胶片节在黑白时多一行「镜头滤镜」胶囊切换（无 / 黄 / 橙 / 红 / 绿，色点用 `theme.rs` 的镜片令牌），印放节把 CMY 滤色换成「反差号数」滑块（00、0、½ … 5，每半号一档，数字按等宽排版）；导出 EXIF、预设、剪贴板、关于页都带上滤镜和号数。
 - 编辑状态归编辑器：撤销历史是 `edit::History`（UX-03）。拖滑块时拿临时值渲染，松手才 `commit`，一次拖动算一步；在数值框里回车、离开或点步进按钮、换胶片/印放介质、自动测光、应用预设、粘贴参数、点选试条/对比格也各算一步。数值按各自的步长取整后才记下来，附属文件里不会出现 f32 的尾数。换胶片、相纸时渲染线程先建表（约 0.1 s）再渲染。
 - 打开（⌘O）、导出（⌘E）、撤销（⌘Z）、重做（⇧⌘Z / Ctrl+Y）、拷贝参数（⌘⇧C）、粘贴参数（⌘⇧V，读写 `EditState` TOML 到系统剪贴板，UX-04）、视图切换（⌘1 缩放、⌘2 试条、⌘3 对比）与关于均在应用一级注册，菜单、快捷键和工具栏调同一组方法。数值框有焦点时，⌘Z 先撤销框里的文字。
 - 解码在后台线程做，不卡界面；命令行给了照片路径时启动就打开它。
@@ -243,9 +247,9 @@ GPUI 自己的渲染器在 macOS 用 Metal，Windows 用 DirectX 11，Linux 用 
 
 DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DNG（只读文件头和 IFD 0 判断），交给 `spektrum-raw`：
 
-- rawler 只用来解析 TIFF 结构、解压原始图（不压缩、有损 JPEG、JPEG XL）和去马赛克（PPG）。它的线性化查表带随机抖动、遇到不支持的写法有时 `todo!()`，所以线性化表、黑电平、白电平（DNG 第 5 章）自己做，解压交给它之前去掉 LinearizationTable 标签，它的 panic 接住当成解码失败。
+- rawler 只用来解析 TIFF 结构、解压原始图（不压缩、有损 JPEG、JPEG XL）；去马赛克 2026-11-26 起自己按论文写（`spektrum-raw` 的 `demosaic`，规格 `docs/specs/demosaic.md`，D-20 补充二），在白平衡后的平方根域里算，交给引擎的仍是未白平衡的值。它的线性化查表带随机抖动、遇到不支持的写法有时 `todo!()`，所以线性化表、黑电平、白电平（DNG 第 5 章）自己做，解压交给它之前去掉 LinearizationTable 标签，它的 panic 接住当成解码失败。
 - 无损 JPEG（压缩方式 7，相机和手机 DNG 最常用的）自己解（`spektrum-raw` 的 `ljpeg`，照 ITU-T T.81 附录 H）：rawler 0.8.0 的解码器不认重启标记（DRI、RSTm），三星 Galaxy S23 的 DNG 从第一个重启点起就解坏了。支持预测器 1–7、点变换、重启间隔（整行的倍数）、1–4 个分量，条带和瓦片（瓦片并行）；JPEG 帧的宽、高、分量数不必和块一致，样本按顺序铺进块里（DNG 规范第 21 页）；DNG 1.1 以前的 16 位差值写法照第 123 页。2026-11-23 用 4 张没有重启间隔的真 DNG（Ricoh GR III、Canon 5D Mark III 经 DNG Converter、Pixel 7 Pro、iPhone 12 Pro）对照 rawler，逐位相同（`real_files_match_rawler`，要手动指定样张目录）。
-- 顺序照 DNG 规范：文件里的原始值 → OpcodeList1 → 第 5 章（线性化表、BlackLevel 加 BlackLevelDeltaH/V、除以白电平减最大黑电平，裁到有效区）→ OpcodeList2 → 去马赛克 → OpcodeList3 → 默认裁切 → 方向 → 量化成 16 位（0 是黑电平、65535 是白电平；黑电平以下的值留到这一步才裁成 0）。
+- 顺序照 DNG 规范：文件里的原始值 → OpcodeList1 → 第 5 章（线性化表、BlackLevel 加 BlackLevelDeltaH/V、除以白电平减最大黑电平，裁到有效区）→ OpcodeList2 → 去马赛克 → OpcodeList3 → 默认裁切 → 方向 → 量化成 16 位（0 是黑电平、65535 是白电平；黑电平以下的值留到这一步才裁成 0）。上传之前引擎的 `recover_highlights` 原地恢复高光（输入转换规格第 4.6 节，2026-11-26；写回的 A 通道是分母），外壳只调用、不自己写。
 - OpcodeList（第 7 章）全部 14 种操作都做了：WarpRectilinear、WarpRectilinear2、WarpFisheye（三次卷积重采样）、FixVignetteRadial、FixBadPixelsConstant/List、TrimBounds、MapTable、MapPolynomial、GainMap、DeltaPerRow/Column、ScalePerRow/Column；规范没写的细节（增益图的像素中心、空区域等于整幅图、第 1 阶段的单位）照 Adobe DNG SDK 1.4。不认识的、版本比 1.7.1 新的操作：可选的跳过并写日志，必需的打不开并说明。“可选的 WarpRectilinear2 后面紧跟的 WarpRectilinear / WarpFisheye 跳过”的规则照做。
 - 主图取 NewSubFileType 为 0 的 CFA 或 LinearRaw 图（IFD 0、SubIFD、IFD 链里找），DNG 1.6 起的增强图、深度图、语义蒙版不会被选中。
 - 这一版只收：颜色通道 3 个（2×2 的 RGB 拜耳阵列、方格排列，或 LinearRaw）、整数采样、位深不超过 16、方形像素。浮点 DNG、四色 CFA、单色、非方形像素（DefaultScale 不是 1）、分平面存放、分块或交错存放（SubTileBlockSize、RowInterleaveFactor、ColumnInterleaveFactor 不是默认值；只有非无损 JPEG 的 2×2 交错交给 rawler 还原）的打不开，提示具体原因；OpcodeList1 里的 TrimBounds 也不支持（会让第 5 章的有效区对不上）。非方形像素先不支持，项目所有者 2026-11-23 同意。
@@ -272,7 +276,7 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 - 照片条的缩略图（`photo/embedded.rs`）只用于浏览选片，不进引擎：按 TIFF 结构（IFD、SubIFD、IFD 链）找文件内嵌的 JPEG 或不压缩 RGB 预览，只读预览那一段；不是 TIFF 结构的（CR3）和预览记在厂商私有标签里的，在文件开头 8 MB 里找完整的 JPEG。文件里没有预览时显示图片图标，不为缩略图做整张去马赛克。
 
 - **8 位与 16 位常见格式（IN-02、IN-03）**：在 16 位 TIFF 基础上新增 JPEG（`image::codecs::jpeg::JpegDecoder` 底层 `zune-jpeg`）、PNG（`png` crate 0.18，8 位与 16 位，读 `iCCP` 与 `eXIf`）和 8 位 RGB TIFF 支持；8 位像素直接上传 `rgba8uint` 纹理，不强行扩成 16 位，工具栏提示“8 位图片（宽容度有限）”；无嵌入 ICC 时按 sRGB 并提示。
-- **6 品牌主流拜耳 RAW（IN-01，M5 阶段 2）**：`spektrum-raw` 在 DNG 之外通过 `rawler 0.8.0` 支持佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）的拜耳解码，统一走自有线性化、PPG 去马赛克与 `CameraColor` 组装进入引擎 DNG 第 6 章色彩链路；富士 X-Trans/RAF、单色/四色传感器与不支持的子格式明确拒收并提示转 Adobe DNG Converter 线性 DNG。机内缩小的 RAW（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW，rawler 给 3 通道 LinearRaw）和非方形像素的（尼康 D1X，按 rawler 机型表的比例）也拒收；尼康 HE/HE* 归到“子格式不支持”，不说成文件损坏。rawler 0.8.0 没实现的索尼 ARW6（A7 V 的有损压缩）和没登记的新机型（FX2）等 rawler 发布新版再升级（D-20）。
+- **6 品牌主流拜耳 RAW（IN-01，M5 阶段 2）**：`spektrum-raw` 在 DNG 之外通过 `rawler 0.8.0` 支持佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）的拜耳解码，统一走自有线性化、自有去马赛克（`docs/specs/demosaic.md`）与 `CameraColor` 组装进入引擎 DNG 第 6 章色彩链路；富士 X-Trans/RAF、单色/四色传感器与不支持的子格式明确拒收并提示转 Adobe DNG Converter 线性 DNG。机内缩小的 RAW（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW，rawler 给 3 通道 LinearRaw）和非方形像素的（尼康 D1X，按 rawler 机型表的比例）也拒收；尼康 HE/HE* 归到“子格式不支持”，不说成文件损坏。rawler 0.8.0 没实现的索尼 ARW6（A7 V 的有损压缩）和没登记的新机型（FX2）等 rawler 发布新版再升级（D-20）。
 - **统一 EXIF 与成品导出（OUT-01，D-36 第 7 条）**：`spektrum_raw::RawExif`（桌面别名 `photo::exif::ExifData`）在 DNG、6 品牌 RAW、TIFF、JPEG、PNG 间统一提取拍摄参数与 GPS。`src/export.rs` 调用 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024` 分块，块间查 `RequestClock` 取消），原子写临时文件并改名输出 JPEG 8 位（固定质量 95，sRGB/Display P3）或 TIFF 16 位（无损 Deflate + 水平预测，sRGB/Display P3/Adobe RGB），嵌入引擎自生成的 ICC.1:2022 配置与合并 EXIF（保留 GPS、固定 `Orientation = 1`、写入 `Software = "Spektrum <版本>"` 与 `ImageDescription = "Film: <胶片> | Print: <相纸>"`）。导出对话框（`src/editor/export_dialog.rs`）与后台非阻塞进度/取消交互已在 M5 阶段 3 接入。
 - **联网与基准测试**：只有 Velopack 的检查更新，可以关掉；不接任何统计或崩溃上报服务（PRV-01）；基准测试 `--features bench`，见 AGENTS.md。
 
@@ -280,7 +284,7 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 
 - 位于独立私有仓库 `spektrum-mobile`，严禁进入本开源仓库（D-09）；内部分跨三端共享 Rust 层 `crates/spektrum-mobile-ffi`（纯 C ABI）与 `apple/`（iOS SwiftUI）、`android/`（规划中）、`harmony/`（规划中）。开发期通过本地路径引用 `spektrum-core`，开源仓库建远端后切为锁定 SHA 的 Git Submodule。
 - **跨三端统一零拷贝上屏**：由各平台原生视图提供窗口层句柄（iOS `CAMetalLayer`、Android `ANativeWindow`、鸿蒙 `OHNativeWindow`），在 `spektrum-mobile-ffi` 内直接创建 `wgpu::Surface`（Display P3）零拷贝呈现，零整帧 CPU 读回；实时直方图调用引擎 `spektrum_core::histogram::GpuHistogram`，每帧仅回读 1,040 字节。
-- **照片解码与输入**：iOS 端用 `CIRAWFilter` 解码 Apple ProRAW / DNG / 主流相机 RAW，输出扩展线性浮点 `RGBAh`（`Rgba16Float`）配合线性色彩空间交引擎 `input_transform` v5（D-24）；HEIC / 16 位 TIFF / JPEG / PNG 用 `ImageIO` 解码并保留原样 ICC 交 `SourceColorSpace::from_icc`。FFI 同时保留 16 位原生 + `CameraColor` 入口供未来安卓/鸿蒙纯宽松许可解码器接入。
+- **照片解码与输入**：iOS 端用 `CIRAWFilter` 解码 Apple ProRAW / DNG / 主流相机 RAW，输出扩展线性浮点 `RGBAh`（`Rgba16Float`）配合线性色彩空间交引擎 `input_transform` v5（D-24）；HEIC / 16 位 TIFF / JPEG / PNG 用 `ImageIO` 解码并保留原样 ICC 交 `SourceColorSpace::from_icc`。FFI 同时保留 16 位原生 + `CameraColor` 入口供未来安卓/鸿蒙纯宽松许可解码器接入；走这个入口的外壳 A 通道要填 65535，上传前调用 `recover_highlights`（v6 起 A 是分母，D-24 补充二）。
 - **性能预算与内存保护**：通过 `Scheduler::set_budget(RenderBudget)` 按机型 GPU 档位配置交互像素预算，收到系统内存告警或退后台时调用 `Scheduler::release_caches()` 与 `FilmLibrary::trim_caches()` 主动释放中间显存与非活跃查找表。
 - **胶片包加密与合规代号**：离线打包为 AEAD 加密资产包 `stocks.spkp`，运行期在 Rust 内存解密交 `FilmStock::from_toml` 后立即清零（D-27、D-32）。内部胶片编号与桌面端完全一致（`.spektrum` 跨端互通），移动端界面与商店元数据使用中性代号规避商标拒审风险（D-11、D-38）。
 - 本仓库对移动端只守引擎侧通用能力、宽松许可（`deny-core.toml` 覆盖 iOS / Android / HarmonyOS 目标）与 `aarch64-apple-ios` 编译检查（M6 建好远端后进 CI）。

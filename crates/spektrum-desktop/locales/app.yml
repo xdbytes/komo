@@ -321,8 +321,17 @@ inspector:
     zh-CN: 画幅
     en: Format
   frame_tooltip:
-    zh-CN: 照片的长边对应多大的底片：画幅越大，颗粒和光晕在画面里越细；双击复位为 135
-    en: "Negative size along the photo’s long edge: a larger format makes grain and halation finer in the picture; double-click to reset to 135"
+    zh-CN: 照片的长边对应多大的底片：画幅越小，颗粒和光晕在画面里越粗；双击复位为 135
+    en: "Negative size along the photo’s long edge: a smaller format makes grain and halation coarser in the picture; double-click to reset to 135"
+  frame_super16:
+    zh-CN: Super 16（16 mm 电影卷），长边 12.35 mm
+    en: Super 16 (16 mm cine film), 12.35 mm long edge
+  frame_half_label:
+    zh-CN: 半格
+    en: Half
+  frame_half:
+    zh-CN: 135 的半格 18×24，长边 24 mm
+    en: 135 half-frame 18×24, 24 mm long edge
   frame_135:
     zh-CN: 135，长边 36 mm
     en: 135, 36 mm long edge
@@ -335,6 +344,36 @@ inspector:
   frame_6x9:
     zh-CN: 120 的 6×9，长边 82.6 mm
     en: 120 6×9, 82.6 mm long edge
+  light:
+    zh-CN: 场景光源
+    en: Scene Light
+  light_tooltip:
+    zh-CN: 假装在哪种标准光下拍：和胶片的标定光源不同就会偏色（负片可以用印放滤色校回，正片的偏色留在片上；黑白负片不偏色，各种颜色的明暗跟着变）；场景亮度不变。双击复位为匹配胶片
+    en: "The standard light the scene is lit by: a light other than the film’s own balance casts a color (print filtration can correct it on negative film; slide film keeps it; black-and-white film shows no cast, but colors render lighter or darker); scene brightness stays the same. Double-click to reset to the film’s balance"
+  light_matched_label:
+    zh-CN: 匹配
+    en: Film
+  light_matched_value:
+    zh-CN: 匹配胶片
+    en: Film balance
+  light_matched:
+    zh-CN: 匹配胶片：日光卷按 D55、灯光卷按 3200 K，不偏色
+    en: "Matches the film: D55 for daylight stocks, 3200 K for tungsten stocks; no color cast"
+  light_d55:
+    zh-CN: 日光 D55，5500 K
+    en: Daylight D55, 5500 K
+  light_d65:
+    zh-CN: 日光 D65，6500 K（阴天）
+    en: Daylight D65, 6500 K (overcast)
+  light_3200_label:
+    zh-CN: 钨丝
+    en: 3200K
+  light_3200:
+    zh-CN: 钨丝灯 3200 K（影视灯）
+    en: Tungsten 3200 K (studio lights)
+  light_a:
+    zh-CN: 白炽灯，CIE 标准光源 A，约 2856 K（家用灯泡）
+    en: Incandescent, CIE illuminant A, about 2856 K (household bulbs)
   negative_exposure:
     zh-CN: 负片曝光
     en: Negative Exposure

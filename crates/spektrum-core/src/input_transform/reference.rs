@@ -103,7 +103,6 @@ pub fn transfer(curve: &Curve, x: f64) -> Option<f64> {
         Curve::Gamma(gamma) => Some(x.powf(*gamma)),
         Curve::Parametric(parametric) => parametric_value(parametric, x),
         Curve::Table(values) => Some(table_value(values, x)),
-        Curve::ClipAt(white) => Some(x.min(*white)),
     }
 }
 
@@ -178,8 +177,19 @@ pub fn linearize_all(curve: &Curve) -> Vec<f64> {
     (0..=u16::MAX).map(|code| linearize(curve, code)).collect()
 }
 
-/// 规格 3.1：16 位整幅图逐像素线性化。`codes` 按行优先。
-pub fn linearize_image(color_space: &SourceColorSpace, codes: &[[u16; 3]]) -> Vec<[f64; 3]> {
+/// 规格 3.1（v6）：相机说明的线性值 L = q / A，A 是这个像素共用的分母（A = 0 不合法，按 1 算）。
+pub fn linearize_scaled(code: u16, denominator: u16) -> f64 {
+    f64::from(code) / f64::from(denominator.max(1))
+}
+
+/// 规格 3.1：16 位整幅图逐像素线性化。`codes` 是 R、G、B、A，按行优先；A 只有相机说明读（v6）。
+pub fn linearize_image(color_space: &SourceColorSpace, codes: &[[u16; 4]]) -> Vec<[f64; 3]> {
+    if color_space.alpha_is_denominator() {
+        return codes
+            .iter()
+            .map(|&[r, g, b, a]| [r, g, b].map(|code| linearize_scaled(code, a)))
+            .collect();
+    }
     let tables = color_space.curves().each_ref().map(linearize_all);
     codes
         .iter()
@@ -348,10 +358,10 @@ pub fn trace_pixel(
     }
 }
 
-/// 整幅 16 位图做完输入转换，返回 `size` 那么大的工作空间线性值，按行优先。
+/// 整幅 16 位图（R、G、B、A）做完输入转换，返回 `size` 那么大的工作空间线性值，按行优先。
 pub fn transform_image(
     color_space: &SourceColorSpace,
-    codes: &[[u16; 3]],
+    codes: &[[u16; 4]],
     source: Size,
     size: Size,
 ) -> Vec<PixelTrace> {

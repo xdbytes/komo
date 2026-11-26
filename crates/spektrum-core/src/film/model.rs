@@ -5,14 +5,15 @@
 //! 自动平衡（13.3）。
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::bw::{self, BwFilter, GradeTable};
 use super::jh::{self, Colorimetry};
 use super::linear::{max_abs, solve3};
 use super::reference;
+use super::scene_light::SceneLight;
 use super::spectral::{self, COUNT, Spectrum};
-use super::stock::{FilmStock, GranularityData, SpatialParams, StockKind};
+use super::stock::{FilmStock, GranularityData, Illuminant, SpatialParams, StockKind};
 use crate::densitometry::integral_density;
 use crate::input_transform::reference::{
     D65, Mat3, REC2020_PRIMARIES, mat_inv, mat_vec, rgb_to_xyz,
@@ -87,7 +88,7 @@ pub(super) struct NegativeModel {
     pub mono: bool,
     pub log_h_ref: f64,
     pub dir_sign: f64,
-    pub exposure: Arc<Vec<[f64; 3]>>,
+    pub exposure: Arc<ExposureTables>,
     pub curve: Arc<DyeCurve>,
     pub curve_raw: Arc<DirRawCurve>,
     pub spatial: SpatialParams,
@@ -111,11 +112,12 @@ impl NegativeModel {
             .expect("相机胶片的胶片包校验过 [granularity]");
         let dir_sign = stock.kind.dir_sign();
         let mono = stock.kind.is_bw_negative();
-        // 黑白负片：净银密度不用反解，五种滤镜各一张曝光表（第 22.2、22.4 节）。
-        let (curve, exposure) = if mono {
-            (bw::bw_density_curve(stock), bw::bw_exposure_tables(stock))
+        // 黑白负片：净银密度不用反解（第 22.4 节）；曝光表每种场景光源是五种滤镜各一张（第 22.2 节，
+        // `ExposureTables` 按光源用到才建）。
+        let curve = if mono {
+            bw::bw_density_curve(stock)
         } else {
-            (dye_curve(stock)?, exposure_table(stock))
+            dye_curve(stock)?
         };
         let curve_raw = dir_raw_curve(&stock.id, &curve, spatial.dir_matrix, dir_sign)?;
         Ok(Self {
@@ -124,7 +126,7 @@ impl NegativeModel {
             mono,
             log_h_ref: exposure_settings.log_h_ref,
             dir_sign,
-            exposure: Arc::new(exposure),
+            exposure: Arc::new(ExposureTables::new(stock)),
             curve: Arc::new(curve),
             curve_raw: Arc::new(curve_raw),
             spatial,
@@ -237,9 +239,9 @@ pub struct FilmModel {
     pub log_h_ref: f64,
     /// DIR 化学扩散抑制符号：负片为 −1.0，反转片为 +1.0（第 21.3 节）。
     pub dir_sign: f64,
-    /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）；黑白负片是五种滤镜的五张
-    /// 首尾相接（第 22.2 节，用 [`FilmModel::exposure_for`] 取）。
-    pub exposure: Arc<Vec<[f64; 3]>>,
+    /// 曝光表 T_k，每种场景光源一张（第 4.4、4.5 节）；黑白负片每种光源是五种滤镜的五张首尾相接
+    /// （第 22.2 节，用 [`FilmModel::exposure_for`] 取一张）。
+    pub exposure: Arc<ExposureTables>,
     /// 相机胶片的染料量曲线 C_gray（第 11.2、21.2 节）。
     pub negative_curve: Arc<DyeCurve>,
     /// 空间效果参数（散射、光晕、DIR 扩散与抑制矩阵，第 19.2–19.3 节）。
@@ -281,15 +283,16 @@ impl FilmModel {
         }
     }
 
-    /// 这种滤镜的曝光表（3 × 65² 个节点）：黑白负片按滤镜取五张里的一张，彩色胶片只有一张、不看滤镜
-    /// （第 22.2 节）。
-    pub fn exposure_for(&self, filter: BwFilter) -> &[[f64; 3]] {
+    /// 场景光源 `light`、镜头滤镜 `filter` 的曝光表（3 × 65² 个节点）：黑白负片按滤镜取五张里的一张，
+    /// 彩色胶片只有一张、不看滤镜（第 4.5、22.2 节）。
+    pub fn exposure_for(&self, light: SceneLight, filter: BwFilter) -> &[[f64; 3]] {
+        let tables = self.exposure.get(light);
         let per_table = jh::coefficients().len();
-        if self.exposure.len() == per_table {
-            &self.exposure
+        if tables.len() == per_table {
+            tables
         } else {
             let start = filter.index() * per_table;
-            &self.exposure[start..start + per_table]
+            &tables[start..start + per_table]
         }
     }
 
@@ -425,23 +428,19 @@ impl FilmModel {
 }
 
 // ---------------------------------------------------------------------------
-// 第 4.4 节 曝光表
+// 第 4.4、4.5 节 曝光表
 // ---------------------------------------------------------------------------
 
-/// 规格 4.4：T_k(i, u, v) = Σ f W S_k / Σ W S_k，f 是节点的重建反射率，W 是胶片的标定光源，
-/// S_k 是第 k 层的光谱感光度（lg 换成线性，只用形状）。
-pub fn exposure_table(negative: &FilmStock) -> Vec<[f64; 3]> {
-    let light = negative
-        .exposure
-        .expect("负片的胶片包校验过 [exposure]")
-        .illuminant
-        .spectrum();
-    let weights: [Spectrum; 3] = std::array::from_fn(|k| {
-        let raw: Spectrum =
-            std::array::from_fn(|i| light[i] * 10f64.powf(negative.sensitivity[k][i]));
-        let total: f64 = raw.iter().sum();
-        raw.map(|w| w / total)
-    });
+/// 规格 4.5：场景光源 `light` 照明时的曝光表，3 × 65² 个节点，下标同 [`jh::node_index`]：
+/// T_k(i, u, v) = (Y_film / Y_s) · Σ f W_s S_k / Σ W_film S_k，f 是节点的重建反射率，W_film 是胶片的标定
+/// 光源 `film`，W_s 是场景光源，S_k 是第 k 层的光谱感光度（`sensitivity`，lg 换成线性，只用形状），
+/// Y = Σ W ȳ。W_s = W_film 时 Y 的比正好是 1，就是规格 4.4 的表。
+pub fn exposure_table(
+    film: Illuminant,
+    sensitivity: &[Spectrum; 3],
+    light: SceneLight,
+) -> Vec<[f64; 3]> {
+    let weights = exposure_weights(film, sensitivity, light);
     jh::coefficients()
         .iter()
         .map(|&c| {
@@ -449,6 +448,81 @@ pub fn exposure_table(negative: &FilmStock) -> Vec<[f64; 3]> {
             weights.map(|w| w.iter().zip(&f).map(|(w, f)| w * f).sum())
         })
         .collect()
+}
+
+/// 规格 4.5：标定光源 W_film、场景光源 W_s 的光谱和按亮度对齐的比 Y_film / Y_s（匹配胶片时正好是 1）。
+pub fn scene_illumination(illuminant: Illuminant, light: SceneLight) -> (Spectrum, Spectrum, f64) {
+    let cmf = spectral::cmf();
+    let luminance = |w: &Spectrum| (0..COUNT).map(|i| w[i] * cmf[i][1]).sum::<f64>();
+    let film = illuminant.spectrum();
+    let scene = light.spectrum(illuminant);
+    let gain = luminance(&film) / luminance(&scene);
+    (film, scene, gain)
+}
+
+/// 规格 4.5：三层的权重 (Y_film / Y_s) · W_s S_k / Σ W_film S_k，反射率乘上它求和就是有效曝光。
+pub fn exposure_weights(
+    illuminant: Illuminant,
+    sensitivity: &[Spectrum; 3],
+    light: SceneLight,
+) -> [Spectrum; 3] {
+    let (film, scene, gain) = scene_illumination(illuminant, light);
+    std::array::from_fn(|k| {
+        let layer = |w: &Spectrum| -> Spectrum {
+            std::array::from_fn(|i| w[i] * 10f64.powf(sensitivity[k][i]))
+        };
+        let total: f64 = layer(&film).iter().sum();
+        layer(&scene).map(|w| gain * w / total)
+    })
+}
+
+/// 一款相机胶片的曝光表，每种场景光源一张（规格第 4.5 节）：用到才建，建好留着，几路渲染共用。
+/// 黑白负片每种光源是五种镜头滤镜的五张首尾相接（第 22.2 节）。
+#[derive(Debug)]
+pub struct ExposureTables {
+    illuminant: Illuminant,
+    sensitivity: [Spectrum; 3],
+    /// 黑白负片：五种镜头滤镜的光谱透过率，按 [`BwFilter::ALL`] 的顺序（第 22.2 节）；彩色胶片是 `None`。
+    filters: Option<[Spectrum; bw::BW_FILTER_COUNT]>,
+    tables: [OnceLock<Vec<[f64; 3]>>; SceneLight::ALL.len()],
+}
+
+impl ExposureTables {
+    /// `negative` 是校验过的相机胶片的胶片包。
+    pub fn new(negative: &FilmStock) -> Self {
+        Self {
+            illuminant: negative
+                .exposure
+                .expect("相机胶片的胶片包校验过 [exposure]")
+                .illuminant,
+            sensitivity: negative.sensitivity,
+            filters: negative
+                .kind
+                .is_bw_negative()
+                .then(|| BwFilter::ALL.map(|filter| bw::filter_transmittance(negative, filter))),
+            tables: Default::default(),
+        }
+    }
+
+    /// 场景光源 `light` 照明时的曝光表，3 × 65² 个节点，下标同 [`jh::node_index`]；黑白负片是五张
+    /// 首尾相接，共 5 × 3 × 65² 个（用 [`FilmModel::exposure_for`] 按滤镜取一张）。
+    pub fn get(&self, light: SceneLight) -> &[[f64; 3]] {
+        self.tables[light.index()].get_or_init(|| match &self.filters {
+            Some(transmittance) => {
+                bw::bw_exposure_tables(self.illuminant, &self.sensitivity[0], transmittance, light)
+            }
+            None => exposure_table(self.illuminant, &self.sensitivity, light),
+        })
+    }
+}
+
+/// 表由标定光源、感光度和滤镜定，建没建过不算区别。
+impl PartialEq for ExposureTables {
+    fn eq(&self, other: &Self) -> bool {
+        self.illuminant == other.illuminant
+            && self.sensitivity == other.sensitivity
+            && self.filters == other.filters
+    }
 }
 
 // ---------------------------------------------------------------------------

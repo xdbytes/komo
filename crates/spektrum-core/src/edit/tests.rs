@@ -1,13 +1,38 @@
 //! 编辑状态的测试：TOML 读写往返、格式版本检查、撤销和重做。
 
 use super::{EditState, FORMAT_VERSION, FileError, Film, History, Print, from_toml, to_toml};
-use crate::film::{BwFilter, DEFAULT_BW_PAPER, Frame};
+use crate::film::{BwFilter, DEFAULT_BW_PAPER, Frame, SceneLight};
 
-/// 第 5 版格式的样本，和 `to_toml` 的输出逐字相同。
+/// 第 6 版格式的样本，和 `to_toml` 的输出逐字相同。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_6_SAMPLE: &str = "\
+format = 6
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-tri-x-400\"
+frame = \"super16\"
+light = \"D55\"
+exposure = 0.5
+halation = 1.25
+dir = 0.75
+grain = 1.0
+bw_filter = \"red\"
+
+[print]
+paper = \"kodak-portra-endura\"
+bw_paper = \"ilford-multigrade-fb-warmtone\"
+bw_grade = 3.5
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+";
+
+/// 第 5 版（阶段 3 黑白）的样本：缺省的场景光源取匹配胶片。
 const FORMAT_5_SAMPLE: &str = "\
 format = 5
 app = \"0.1.0\"
@@ -31,7 +56,7 @@ magenta = 10.0
 yellow = -5.0
 ";
 
-/// 第 4 版（120 画幅）的样本：缺省的黑白三项取默认值（无滤镜、默认黑白相纸、2 号）。
+/// 第 4 版（120 画幅）的样本：缺省的黑白三项取默认值（无滤镜、默认黑白相纸、2 号），场景光源取匹配胶片。
 const FORMAT_4_SAMPLE: &str = "\
 format = 4
 app = \"0.1.0\"
@@ -108,6 +133,13 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_6() -> EditState {
+    let mut state = sample_5();
+    state.film.frame = Frame::Super16;
+    state.film.light = SceneLight::D55;
+    state
+}
+
 fn sample_5() -> EditState {
     let mut state = sample_4();
     state.film.stock = "kodak-tri-x-400".to_string();
@@ -128,6 +160,7 @@ fn sample_3() -> EditState {
         film: Film {
             stock: "kodak-portra-400".to_string(),
             frame: Frame::F135,
+            light: SceneLight::Matched,
             exposure: 0.5,
             halation: 1.25,
             dir: 0.75,
@@ -151,6 +184,7 @@ fn sample_2() -> EditState {
         film: Film {
             stock: "kodak-portra-400".to_string(),
             frame: Frame::F135,
+            light: SceneLight::Matched,
             exposure: 0.5,
             halation: 1.0,
             dir: 1.0,
@@ -185,21 +219,31 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_5_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 5, "格式版本变了：换上新版本的样本");
-    let text = to_toml(&sample_5(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_5_SAMPLE);
+fn format_6_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 6, "格式版本变了：换上新版本的样本");
+    let text = to_toml(&sample_6(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_6_SAMPLE);
 }
 
 #[test]
-fn format_5_sample_reads_back() {
+fn format_6_sample_reads_back() {
+    let loaded = from_toml(FORMAT_6_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_6());
+    assert_eq!(loaded.format, 6);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+}
+
+/// 第 5 版没有场景光源：按匹配胶片读（以前渲染的就是标定光源，film-data.md 第 5.4 节）。
+#[test]
+fn format_5_sample_migrates() {
     let loaded = from_toml(FORMAT_5_SAMPLE).unwrap();
     assert_eq!(loaded.state, sample_5());
+    assert_eq!(loaded.state.film.light, SceneLight::Matched);
     assert_eq!(loaded.format, 5);
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
 }
 
-/// 第 4 版没有黑白三项：取默认值，原有参数一个不变（film-data.md 第 5.3 节）。
+/// 第 4 版没有黑白三项和场景光源：取默认值，原有参数一个不变（film-data.md 第 5.3、5.4 节）。
 #[test]
 fn format_4_sample_migrates() {
     let loaded = from_toml(FORMAT_4_SAMPLE).unwrap();
@@ -207,6 +251,7 @@ fn format_4_sample_migrates() {
     assert_eq!(loaded.state.film.bw_filter, BwFilter::None);
     assert_eq!(loaded.state.print.bw_paper, DEFAULT_BW_PAPER);
     assert_eq!(loaded.state.print.bw_grade, 2.0);
+    assert_eq!(loaded.state.film.light, SceneLight::Matched);
     assert_eq!(loaded.format, 4);
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
 }
@@ -272,7 +317,27 @@ fn frames_round_trip_and_unknown_frames_are_rejected() {
         assert_eq!(from_toml(&text).unwrap().state, state);
     }
     for value in ["\"120\"", "\"\"", "135", "true"] {
-        let text = format!("format = 4\n[film]\nframe = {value}\n");
+        let text = format!("format = 6\n[film]\nframe = {value}\n");
+        let error = from_toml(&text).unwrap_err();
+        assert!(matches!(error, FileError::Params(_)), "{text}\n{error}");
+    }
+}
+
+/// 场景光源的每个编号都能读写；认不得的编号报错，不悄悄换成匹配胶片。
+#[test]
+fn scene_lights_round_trip_and_unknown_lights_are_rejected() {
+    for light in SceneLight::ALL {
+        let mut state = EditState::default();
+        state.film.light = light;
+        let text = to_toml(&state, "0.1.0").unwrap();
+        assert!(
+            text.contains(&format!("light = \"{}\"", light.id())),
+            "{text}"
+        );
+        assert_eq!(from_toml(&text).unwrap().state, state);
+    }
+    for value in ["\"d55\"", "\"F2\"", "\"\"", "5500"] {
+        let text = format!("format = 6\n[film]\nlight = {value}\n");
         let error = from_toml(&text).unwrap_err();
         assert!(matches!(error, FileError::Params(_)), "{text}\n{error}");
     }
@@ -412,9 +477,9 @@ fn non_integer_format_is_rejected() {
 fn newer_format_is_rejected_before_reading_params() {
     // 新版本的文件可能有本程序认不得的参数；要报“格式太新”，而不是“参数不对”，
     // 外壳据此不覆盖这个文件。
-    let text = "format = 6\napp = \"9.0.0\"\n[tone]\ncontrast = 1.0\n";
+    let text = "format = 7\napp = \"9.0.0\"\n[tone]\ncontrast = 1.0\n";
     let error = from_toml(text).unwrap_err();
-    assert_eq!(error, FileError::NewerFormat { found: 6 });
+    assert_eq!(error, FileError::NewerFormat { found: 7 });
     assert!(error.to_string().contains("请升级程序"), "{error}");
 
     let error = from_toml(&format!("format = {}", i64::MAX)).unwrap_err();

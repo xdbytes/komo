@@ -3,11 +3,13 @@
 //! 阈值和规格（`docs/specs/input-transform.md`）第 7 节一致，改阈值要同时改规格并写明理由。
 //! 每个测试都把实测值和阈值打印出来（`cargo test -- --nocapture` 可见），方便看余量。
 
-use super::camera::CAMERA_WHITE_MIN;
-use super::camera::tests::synthetic_camera_space;
+use super::camera::CameraColor;
+use super::camera::tests::{synthetic_camera, synthetic_camera_space};
 use super::gpu::{SHADER_SOURCE, WORKGROUP_SIZE};
 use super::reference::{self, Mat3, PixelTrace};
-use super::{ColorSpaceError, Curve, InputTransform, Parametric, SourceColorSpace};
+use super::{
+    ColorSpaceError, Curve, InputTransform, Parametric, SourceColorSpace, recover_highlights,
+};
 use crate::display_encode::reference::lowbias32;
 use crate::pipeline::Size;
 use crate::testing::golden::{self, RgbF32Image};
@@ -121,25 +123,48 @@ fn golden_codes_8() -> CodeImage8 {
     CodeImage8::new(size, codes)
 }
 
-/// 一幅 16 位原图。
+/// 一幅 16 位原图，R、G、B、A（A 只有相机说明读，规格第 2 节）。
 pub(crate) struct CodeImage {
     pub(crate) size: Size,
-    pub(crate) codes: Vec<[u16; 3]>,
+    pub(crate) codes: Vec<[u16; 4]>,
 }
 
 impl CodeImage {
-    fn new(size: Size, codes: Vec<[u16; 3]>) -> Self {
+    /// A 填 65535。
+    pub(crate) fn new(size: Size, codes: Vec<[u16; 3]>) -> Self {
         assert_eq!(codes.len() as u64, size.pixels());
+        let codes = codes
+            .into_iter()
+            .map(|[r, g, b]| [r, g, b, u16::MAX])
+            .collect();
         Self { size, codes }
     }
 
-    /// 上传成 rgba16uint 纹理，A 填 65535（规格第 2 节：A 不读）。
+    /// 按相机色彩恢复高光（规格 4.6），和外壳解码以后做的一样。
+    pub(crate) fn recover_highlights(mut self, camera: &CameraColor) -> Self {
+        let mut bytes: Vec<u8> = self
+            .codes
+            .iter()
+            .flatten()
+            .flat_map(|c| c.to_ne_bytes())
+            .collect();
+        recover_highlights(&mut bytes, self.size.width as usize, camera).unwrap();
+        self.codes = bytes
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|p| std::array::from_fn(|k| u16::from_ne_bytes([p[2 * k], p[2 * k + 1]])))
+            .collect();
+        self
+    }
+
+    /// 上传成 rgba16uint 纹理。
     pub(crate) fn upload(&self, gpu: &TestGpu) -> wgpu::Texture {
         let bytes: Vec<u8> = self
             .codes
             .iter()
-            .flat_map(|[r, g, b]| [*r, *g, *b, u16::MAX])
-            .flat_map(u16::to_le_bytes)
+            .flatten()
+            .flat_map(|code| code.to_le_bytes())
             .collect();
         gpu.upload_texture(
             super::INPUT_FORMAT,
@@ -268,14 +293,6 @@ fn curve_sets() -> Vec<(&'static str, [Curve; 3])> {
             ],
         ),
         (
-            "相机白裁剪（规格 4.5.8）",
-            [
-                Curve::ClipAt(0.4718),
-                Curve::ClipAt(1.0),
-                Curve::ClipAt(CAMERA_WHITE_MIN),
-            ],
-        ),
-        (
             "会裁到 0 和 1 的参数",
             [
                 parametric(2, &[1.0, 1.2, -0.1, -0.05]),
@@ -343,6 +360,10 @@ fn run_probe(
         wgpu::BindGroupEntry {
             binding: 2,
             resource: transform.table.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 3,
+            resource: transform.params.as_entire_binding(),
         },
         wgpu::BindGroupEntry {
             binding: 4,
@@ -438,6 +459,55 @@ fn stage1_linear_is_bit_exact() {
             "{label}：和参考不一致，前几个（通道、码值、GPU、参考）：{:?}",
             &mismatches[..mismatches.len().min(8)]
         );
+    }
+}
+
+/// 第 1 级（v6）：相机说明的 A 通道是分母。A = 65535 的像素逐位等于 q / 65535，别的是一次除法，
+/// WGSL 的 f32 除法允许 2.5 ulp。A = 0 按 1 算。
+#[test]
+fn stage1_alpha_denominator() {
+    const MAX_RELATIVE: f64 = 2.5 * TWO_U;
+    let gpu = gpu_or_skip!();
+    let mut image = all_codes();
+    for (i, code) in image.codes.iter_mut().enumerate() {
+        code[3] = match i % 4 {
+            0 => u16::MAX,
+            1 => 21_845 + (lowbias32(i as u32) % 43_690) as u16,
+            2 => 65_534,
+            _ => (i % 3) as u16,
+        };
+    }
+    let space = synthetic_camera_space();
+    assert!(space.alpha_is_denominator());
+    let transform = InputTransform::new(&gpu.device, &space);
+    let probe = run_probe(gpu, &transform, &image.upload(gpu), None, "probe_linear");
+    let mut worst = 0.0f64;
+    for (pixel, codes) in probe.iter().zip(&image.codes) {
+        for k in 0..3 {
+            let expected = reference::linearize_scaled(codes[k], codes[3]);
+            if codes[3] == u16::MAX {
+                assert_eq!(pixel[k].to_bits(), (expected as f32).to_bits());
+            } else if expected > 0.0 {
+                worst = worst.max((f64::from(pixel[k]) / expected - 1.0).abs());
+            } else {
+                assert_eq!(pixel[k], 0.0);
+            }
+        }
+    }
+    eprintln!(
+        "第 1 级 分母（{}）：A < 65535 的最大相对误差 {worst:.2e}，阈值 {MAX_RELATIVE:.2e}",
+        gpu.info.name
+    );
+    assert!(worst <= MAX_RELATIVE);
+    // 别的说明不读 A。
+    let srgb = SourceColorSpace::srgb();
+    let transform = InputTransform::new(&gpu.device, &srgb);
+    let probe = run_probe(gpu, &transform, &image.upload(gpu), None, "probe_linear");
+    for (pixel, codes) in probe.iter().zip(&image.codes) {
+        for k in 0..3 {
+            let expected = reference::linearize(&srgb.curves()[k], codes[k]) as f32;
+            assert_eq!(pixel[k].to_bits(), expected.to_bits());
+        }
     }
 }
 
@@ -604,17 +674,24 @@ fn check_output(
 fn stage3_output() {
     let gpu = gpu_or_skip!();
     let image = random_codes(Size::new(1027, 1021), 0x5bd1_e995);
-    for (label, color_space) in [
-        ("sRGB", SourceColorSpace::srgb()),
-        ("ProPhoto", prophoto()),
-        ("合成相机", synthetic_camera_space()),
+    let recovered =
+        random_codes(Size::new(1027, 1021), 0x5bd1_e995).recover_highlights(&synthetic_camera());
+    assert!(
+        recovered.codes.iter().any(|c| c[3] < u16::MAX),
+        "有恢复出大于 1 的像素"
+    );
+    for (label, color_space, image) in [
+        ("sRGB", SourceColorSpace::srgb(), &image),
+        ("ProPhoto", prophoto(), &image),
+        ("合成相机", synthetic_camera_space(), &image),
+        ("合成相机，高光恢复过", synthetic_camera_space(), &recovered),
     ] {
         for size in [
             Size::new(1027, 1021),
             Size::new(400, 333),
             Size::new(97, 61),
         ] {
-            check_output(gpu, label, &color_space, &image, size);
+            check_output(gpu, label, &color_space, image, size);
         }
     }
 }
@@ -737,13 +814,6 @@ fn rejects_invalid_color_spaces() {
             code: 0
         })
     );
-    // 裁剪曲线的白在 (0, 1] 里。
-    for white in [0.0, 1.5, f64::NAN] {
-        assert!(matches!(
-            with(2, Curve::ClipAt(white)),
-            Err(ColorSpaceError::ClipOutOfRange { channel: 2, .. })
-        ));
-    }
     // 参数曲线类型只有 0–4，参数个数要对。
     assert!(Parametric::new(5, &[1.0]).is_none());
     assert!(Parametric::new(3, &[1.0, 2.0]).is_none());
@@ -754,6 +824,16 @@ fn rejects_invalid_color_spaces() {
 // ---------------------------------------------------------------------------
 
 const GOLDEN_SIZES: [Size; 2] = [Size::new(256, 128), Size::new(151, 75)];
+
+/// 金样图的输入：合成相机的先恢复高光（和外壳解码以后做的一样）。
+fn golden_input(color_space: &SourceColorSpace) -> CodeImage {
+    let image = golden_codes();
+    if color_space.alpha_is_denominator() {
+        image.recover_highlights(&synthetic_camera())
+    } else {
+        image
+    }
+}
 
 fn golden_cases() -> Vec<(String, SourceColorSpace, Size)> {
     let mut cases = Vec::new();
@@ -789,7 +869,7 @@ fn golden_check(
     size: Size,
     actual: &RgbF32Image,
 ) {
-    let image = golden_codes();
+    let image = golden_input(color_space);
     let traces = reference::transform_image(color_space, &image.codes, image.size, size);
     let matrix = color_space.to_working_space_matrix();
     golden::assert_matches_f32(name, label, actual, |index, channel, stored| {
@@ -799,8 +879,8 @@ fn golden_check(
 
 #[test]
 fn golden_cpu_reference() {
-    let image = golden_codes();
     for (name, color_space, size) in golden_cases() {
+        let image = golden_input(&color_space);
         let traces = reference::transform_image(&color_space, &image.codes, image.size, size);
         let actual = to_image(size, traces.iter().map(|t| t.output.map(|v| v as f32)));
         golden_check(&name, "CPU 参考", &color_space, size, &actual);
@@ -810,8 +890,8 @@ fn golden_cpu_reference() {
 #[test]
 fn golden_gpu() {
     let gpu = gpu_or_skip!();
-    let image = golden_codes();
     for (name, color_space, size) in golden_cases() {
+        let image = golden_input(&color_space);
         let output = run_transform(gpu, &color_space, &image, size);
         let actual = to_image(size, output.iter().map(|p| [p[0], p[1], p[2]]));
         golden_check(&name, "GPU", &color_space, size, &actual);
@@ -928,8 +1008,8 @@ fn stage3_output_8bit() {
 #[test]
 #[ignore = "只在有意改变输出时运行：cargo update-golden"]
 fn update_golden() {
-    let image = golden_codes();
     for (name, color_space, size) in golden_cases() {
+        let image = golden_input(&color_space);
         let traces = reference::transform_image(&color_space, &image.codes, image.size, size);
         golden::update_f32(
             &name,

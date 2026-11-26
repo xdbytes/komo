@@ -100,7 +100,7 @@ pub fn export_scheduler(
 /// 按 `model`、`params` 走胶片环节，再编码到 `space`。返回 8 位 RGB，按行优先。
 pub fn reference_image(
     color_space: &SourceColorSpace,
-    codes: &[[u16; 3]],
+    codes: &[[u16; 4]],
     source: Size,
     size: Size,
     model: &FilmModel,
@@ -114,7 +114,7 @@ pub fn reference_image(
 /// 整条链到胶片环节为止的 f64 参考（工作空间线性 RGB，显示编码之前）：QA-02 量的就是它（D-22）。
 pub fn reference_linear(
     color_space: &SourceColorSpace,
-    codes: &[[u16; 3]],
+    codes: &[[u16; 4]],
     source: Size,
     size: Size,
     model: &FilmModel,

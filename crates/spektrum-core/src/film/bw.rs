@@ -1,7 +1,7 @@
 //! 黑白负片与黑白可变反差相纸（`docs/specs/film-model.md` 第 22 节，D-39）。
 //!
 //! - [`BwFilter`]：镜头色滤镜（无 / 黄 No. 8 / 橙 No. 21 / 红 No. 25 / 绿 No. 58，Kodak WRATTEN 2）；
-//! - [`bw_exposure_tables`]：五种滤镜各一张曝光表，首尾相接（第 22.2 节）；
+//! - [`bw_exposure_tables`]：一种场景光源下五种滤镜各一张曝光表，首尾相接（第 22.2、4.5 节）；
 //! - [`bw_density_curve`]：净银密度曲线（第 22.4 节）；
 //! - [`GradeTable`]：按中灰对齐、重采样到同一个 u 轴的号数表，和号数插值（第 22.7 节）。
 //!
@@ -10,9 +10,12 @@
 use serde::{Deserialize, Serialize};
 
 use super::jh;
-use super::model::{DYE_CURVE_POINTS, DyeCurve, MIDDLE_GRAY, ModelError, curve_at, curve_x};
+use super::model::{
+    DYE_CURVE_POINTS, DyeCurve, MIDDLE_GRAY, ModelError, curve_at, curve_x, scene_illumination,
+};
+use super::scene_light::SceneLight;
 use super::spectral::{COUNT, Spectrum};
-use super::stock::FilmStock;
+use super::stock::{FilmStock, Illuminant};
 
 /// 默认的黑白相纸（film-data.md 第 5.3 节）。
 pub const DEFAULT_BW_PAPER: &str = "ilford-multigrade-v-rc";
@@ -107,23 +110,27 @@ pub fn filter_transmittance(stock: &FilmStock, filter: BwFilter) -> Spectrum {
     }
 }
 
-/// 第 22.2 节：五种滤镜的曝光表，按 [`BwFilter::ALL`] 的顺序首尾相接，每张 3 × 65²（下标同
-/// [`jh::node_index`]），节点存 `[T, T, T]`：
-/// `T_f(i, u, v) = Σ f W τ_f S / Σ W τ_f S`。
-pub fn bw_exposure_tables(stock: &FilmStock) -> Vec<[f64; 3]> {
-    let light = stock
-        .exposure
-        .expect("黑白负片的胶片包校验过 [exposure]")
-        .illuminant
-        .spectrum();
+/// 第 22.2、4.5 节：场景光源 `light` 照明时五种滤镜的曝光表，按 [`BwFilter::ALL`] 的顺序首尾相接，
+/// 每张 3 × 65²（下标同 [`jh::node_index`]），节点存 `[T, T, T]`：
+/// `T_f(i, u, v) = (Y_film / Y_s) · Σ f W_s τ_f S / Σ W_film τ_f S`。
+///
+/// `illuminant` 是胶片的标定光源 W_film，`sensitivity` 是 lg 光谱感光度，`transmittance` 是五种滤镜的
+/// τ_f（[`filter_transmittance`]）。匹配胶片时 W_s = W_film、比值正好是 1，就是第 22.2 节的表，逐位不变。
+pub fn bw_exposure_tables(
+    illuminant: Illuminant,
+    sensitivity: &Spectrum,
+    transmittance: &[Spectrum; BW_FILTER_COUNT],
+    light: SceneLight,
+) -> Vec<[f64; 3]> {
+    let (film, scene, gain) = scene_illumination(illuminant, light);
     let coefficients = jh::coefficients();
     let mut tables = Vec::with_capacity(BW_FILTER_COUNT * coefficients.len());
-    for filter in BwFilter::ALL {
-        let tau = filter_transmittance(stock, filter);
-        let raw: Spectrum =
-            std::array::from_fn(|i| light[i] * tau[i] * 10f64.powf(stock.sensitivity[0][i]));
-        let total: f64 = raw.iter().sum();
-        let weights = raw.map(|w| w / total);
+    for tau in transmittance {
+        let raw = |w: &Spectrum| -> Spectrum {
+            std::array::from_fn(|i| w[i] * tau[i] * 10f64.powf(sensitivity[i]))
+        };
+        let total: f64 = raw(&film).iter().sum();
+        let weights = raw(&scene).map(|w| gain * w / total);
         tables.extend(coefficients.iter().map(|&c| {
             let f = jh::reflectance(c);
             let t: f64 = weights.iter().zip(&f).map(|(w, f)| w * f).sum();

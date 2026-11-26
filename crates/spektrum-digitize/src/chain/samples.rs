@@ -174,7 +174,7 @@ fn print_from_spectrum(
 /// 均匀色块按 RGB 走整条链（含 DIR 层间抑制矩阵，不含随机颗粒）。
 fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3], [f64; 3]) {
     let model = &pair.model;
-    let log_h = negative_exposure(model, params.exposure, rgb);
+    let log_h = negative_exposure(model, params.light, params.exposure, rgb);
     let c = develop_uniform_patch(model, params.dir, log_h);
     let xyz = match &model.output {
         PrintOutput::Optical(opt) => {

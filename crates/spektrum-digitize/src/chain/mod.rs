@@ -13,6 +13,8 @@
 //!
 //! 颜色（CIE 公开的色样光谱，`data/validation/cie/`，有数据时才做）见 [`samples`]。
 //!
+//! 场景光源（每一对）：曝光表算出的中灰三层偏移对直接光谱积分、校回中性要的滤色，见 [`light`]。
+//!
 //! 锐度（每一款负片）：引擎的散射 + DIR 在中性正弦靶上的 MTF 和手册的 MTF 比，见 [`mtf`]
 //! （手册在 `films` 旁边的 `datasheets/` 里）。
 //!
@@ -24,6 +26,7 @@
 pub mod bw;
 pub mod color;
 pub mod grain;
+pub mod light;
 pub mod mtf;
 pub mod samples;
 
@@ -39,7 +42,7 @@ use serde::Serialize;
 use spektrum_core::film::reference::{
     curve_lookup, develop_uniform_patch, luminance, negative_exposure, scan, tetrahedral,
 };
-use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY};
+use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY, SceneLight};
 
 use color::{delta_e00, lab};
 
@@ -240,6 +243,7 @@ pub fn run(
             for set in samples {
                 outcomes.extend(bw::filters(pair, set));
             }
+            outcomes.push(bw::scene_light(pair));
             continue;
         }
         if pair.model.is_direct_scan() {
@@ -253,6 +257,7 @@ pub fn run(
         for set in samples {
             outcomes.extend(samples::check(pair, set));
         }
+        outcomes.push(light::check(pair, samples));
     }
     for target in mtf {
         if let Some(pair) = pairs.iter().find(|p| p.negative.id == target.negative) {
@@ -293,7 +298,7 @@ pub fn datasheets_beside(films: &Path) -> std::path::PathBuf {
     films.join("../datasheets")
 }
 
-/// 负片曝光 `ev` 档时，场景的灰 `gray` 走完 L1–L5；印放偏移 `offsets` 是相纸三层 lgH′ 在表外
+/// 匹配胶片的光源、负片曝光 `ev` 档时，场景的灰 `gray` 走完 L1–L5；印放偏移 `offsets` 是相纸三层 lgH′ 在表外
 /// 加的数（自动平衡 b 加上印放曝光、滤色，规格 13.2）。返回 (相纸三层 lgH′, XYZ, 工作空间 RGB)。
 fn print_gray(
     pair: &Pair,
@@ -301,9 +306,20 @@ fn print_gray(
     gray: f64,
     offsets: [f64; 3],
 ) -> ([f64; 3], [f64; 3], [f64; 3]) {
+    print_gray_light(pair, SceneLight::Matched, ev, gray, offsets)
+}
+
+/// 同 [`print_gray`]，场景光源是 `light`（规格第 4.5 节）。
+fn print_gray_light(
+    pair: &Pair,
+    light: SceneLight,
+    ev: f64,
+    gray: f64,
+    offsets: [f64; 3],
+) -> ([f64; 3], [f64; 3], [f64; 3]) {
     let model = &pair.model;
     let opt = model.optical().expect("负片对有光学印放模型");
-    let log_h = negative_exposure(model, ev, [gray; 3]);
+    let log_h = negative_exposure(model, light, ev, [gray; 3]);
     let c = develop_uniform_patch(model, 1.0, log_h);
     let printed = tetrahedral(&opt.print, c);
     let log_h_print = std::array::from_fn(|k| printed[k] + offsets[k]);
@@ -317,7 +333,7 @@ fn print_gray(
 fn reversal_exposure_anchor(pair: &Pair) -> Outcome {
     const MAX_LUMA_DIFF: f64 = 0.0005;
     let model = &pair.model;
-    let log_h = negative_exposure(model, 0.0, [MIDDLE_GRAY; 3]);
+    let log_h = negative_exposure(model, SceneLight::Matched, 0.0, [MIDDLE_GRAY; 3]);
     let c = develop_uniform_patch(model, 1.0, log_h);
     let scanned = scan(model, c);
     let y_out = luminance(scanned.rgb);
@@ -361,7 +377,12 @@ fn reversal_gray_scale(pair: &Pair) -> Outcome {
     let steps = ((2.5 - (-2.5)) / GRAY_STEP).round() as i32;
     for n in 0..=steps {
         let stops = -2.5 + f64::from(n) * GRAY_STEP;
-        let log_h = negative_exposure(model, 0.0, [MIDDLE_GRAY * stops.exp2(); 3]);
+        let log_h = negative_exposure(
+            model,
+            SceneLight::Matched,
+            0.0,
+            [MIDDLE_GRAY * stops.exp2(); 3],
+        );
         let c = develop_uniform_patch(model, 1.0, log_h);
         let scanned = scan(model, c);
         let p = lab(scanned.xyz, white);
@@ -529,22 +550,32 @@ fn gray_scale(pair: &Pair) -> Outcome {
 fn printing_density(pair: &Pair, stops: f64) -> [f64; 3] {
     let model = &pair.model;
     let opt = model.optical().expect("负片对有光学印放模型");
-    let log_h = negative_exposure(model, 0.0, [MIDDLE_GRAY * stops.exp2(); 3]);
+    let log_h = negative_exposure(
+        model,
+        SceneLight::Matched,
+        0.0,
+        [MIDDLE_GRAY * stops.exp2(); 3],
+    );
     let c = curve_lookup(&model.negative_curve, log_h);
     tetrahedral(&opt.print, c).map(|v| -v)
 }
 
 /// 负片曝光 `ev` 档时，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）。
 pub fn rebalance(pair: &Pair, ev: f64) -> Option<(f64, [f64; 3])> {
+    rebalance_light(pair, SceneLight::Matched, ev)
+}
+
+/// 同 [`rebalance`]，场景光源是 `light`。
+pub fn rebalance_light(pair: &Pair, light: SceneLight, ev: f64) -> Option<(f64, [f64; 3])> {
     let opt = pair.model.optical()?;
     let aim = MIDDLE_GRAY.log10();
     let residual = |offsets: [f64; 3]| -> [f64; 3] {
-        let (_, _, rgb) = print_gray(pair, ev, MIDDLE_GRAY, offsets);
+        let (_, _, rgb) = print_gray_light(pair, light, ev, MIDDLE_GRAY, offsets);
         rgb.map(|v| v.max(1e-12).log10() - aim)
     };
     // 初值直接补齐负片印放曝光差，避免高反差正片（如 2383）在 +3 档直接落进趾部平坦区导致雅可比奇异。
     let (mid0, _, _) = print_gray(pair, 0.0, MIDDLE_GRAY, [0.0; 3]);
-    let (midev, _, _) = print_gray(pair, ev, MIDDLE_GRAY, [0.0; 3]);
+    let (midev, _, _) = print_gray_light(pair, light, ev, MIDDLE_GRAY, [0.0; 3]);
     let mut o: [f64; 3] = std::array::from_fn(|k| opt.balance[k] + (mid0[k] - midev[k]));
     let mut r = residual(o);
     for _ in 0..100 {

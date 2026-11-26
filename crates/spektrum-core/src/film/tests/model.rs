@@ -11,7 +11,9 @@ use crate::film::model_cache::ModelCache;
 use crate::film::reference::{self, curve_lookup, scan};
 use crate::film::spatial;
 use crate::film::spectral::{self, COUNT, Spectrum};
-use crate::film::{FilmLibrary, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_LIGHT_KELVIN};
+use crate::film::{
+    FilmLibrary, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_LIGHT_KELVIN, SceneLight,
+};
 use crate::input_transform::reference::mat_vec;
 use crate::pipeline::Size;
 
@@ -470,6 +472,11 @@ fn dir_blur_error_in_engine_mtf_is_small() {
             (11_648, Frame::F135),
             (8192, Frame::F6x6),
             (2560, Frame::F6x9),
+            (2560, Frame::Half),
+            (8192, Frame::Half),
+            (1536, Frame::Super16),
+            (2560, Frame::Super16),
+            (8192, Frame::Super16),
         ] {
             let px_um = spatial::pixel_um(Size::new(width, 1), frame);
             let sigma = spatial_params.dir_sigma_um.map(|s| s / px_um);
@@ -567,7 +574,7 @@ fn reversal_curve_inversion_dir_and_discretization() {
     // 2. DIR 均匀灰阶不变性（s_dir = 0, 0.5, 1.0, 2.0）。
     for stops in [-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         let gray = MIDDLE_GRAY * stops.exp2();
-        let lh = reference::negative_exposure(model, 0.0, [gray; 3]);
+        let lh = reference::negative_exposure(model, SceneLight::Matched, 0.0, [gray; 3]);
         let c0 = reference::develop_uniform_patch(model, 0.0, lh);
         for s_dir in [0.5, 1.0, 2.0] {
             let c = reference::develop_uniform_patch(model, s_dir, lh);
@@ -615,7 +622,7 @@ fn reversal_curve_inversion_dir_and_discretization() {
     );
 
     // 4. DIR 层间色彩增强（IIE）方向：纯红块开启 DIR 后，青染料减少（红更透）、品红/黄染料增加（绿蓝吸收更强）。
-    let lh_red = reference::negative_exposure(model, 0.0, [0.50, 0.05, 0.05]);
+    let lh_red = reference::negative_exposure(model, SceneLight::Matched, 0.0, [0.50, 0.05, 0.05]);
     let c_red_0 = reference::develop_uniform_patch(model, 0.0, lh_red);
     let c_red_1 = reference::develop_uniform_patch(model, 1.0, lh_red);
     assert!(

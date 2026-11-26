@@ -4,7 +4,8 @@
 //! - DNG（IN-01，M3）：文件里有 DNGVersion 标签就当 DNG，由 `spektrum-raw` 解码（rawler 加自己写的
 //!   OpcodeList，D-20）。交给引擎相机原生的线性 RGB（没有白平衡）和 DNG 的色彩标签，色彩空间说明
 //!   由引擎的 [`SourceColorSpace::from_camera`] 按 DNG 第 6 章构造（D-24）。拍摄时的白平衡标签都
-//!   没有时按 D65，界面提示一句。
+//!   没有时按 D65，界面提示一句。高光由引擎的 [`recover_highlights`] 恢复（输入转换规格第 4.6 节），
+//!   在上传之前做一次，就地写回像素。
 //! - 16 位无符号整数的 RGB TIFF（`decode.rs`）。带 Alpha 或其他附加通道的也收，只取
 //!   R、G、B。8 位、浮点、灰度、CMYK 等打不开，说明原因（2026-11-22 定；8 位在 M5，IN-03）。
 //! - 文件里嵌入的 ICC 配置原样交给引擎的 [`SourceColorSpace::from_icc`]，外壳自己不读 ICC（D-14）。
@@ -26,13 +27,15 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use rust_i18n::t;
-use spektrum_core::input_transform::{self, CameraColorError, IccError, SourceColorSpace};
+use spektrum_core::input_transform::{
+    self, CameraColorError, IccError, SourceColorSpace, recover_highlights,
+};
 use spektrum_core::pipeline::Size;
 use spektrum_raw::{RawError, Unsupported as RawUnsupported};
 
 pub use exif::ExifData;
 
-/// 16 位像素每像素的字节数：R、G、B、A 各 16 位，A 引擎不读。
+/// 16 位像素每像素的字节数：R、G、B、A 各 16 位；A 只有 RAW 的引擎会读（高光恢复的分母）。
 pub const BYTES_PER_PIXEL: usize = 8;
 
 /// 8 位像素每像素的字节数：R、G、B、A 各 8 位，A 引擎不读（IN-03）。
@@ -145,9 +148,19 @@ impl Photo {
     }
 
     fn open_raw(path: &Path, max_dimension: u32) -> Result<Self, ImportError> {
-        let raw = spektrum_raw::decode_file(path, max_dimension).map_err(ImportError::Raw)?;
+        let mut raw = spektrum_raw::decode_file(path, max_dimension).map_err(ImportError::Raw)?;
         let color_space =
             SourceColorSpace::from_camera(&raw.camera).map_err(ImportError::CameraColor)?;
+        let recovery = recover_highlights(&mut raw.pixels, raw.width as usize, &raw.camera)
+            .map_err(ImportError::CameraColor)?;
+        if let Some(recovery) = recovery {
+            log::info!(
+                "高光恢复：饱和电平 {:.3?}，余量 {:.2} 档，改动 {} 个像素",
+                recovery.saturation,
+                recovery.white.log2(),
+                recovery.pixels
+            );
+        }
         let color_source = if raw.camera.white_balance_assumed() {
             ColorSource::CameraAssumedD65
         } else {

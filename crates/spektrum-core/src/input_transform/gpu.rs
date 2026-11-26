@@ -57,8 +57,8 @@ pub struct InputTransform {
     layout_float: wgpu::BindGroupLayout,
     /// 规格 3.1 的表：前 3 × 65536 个 f32 为 16 位表，后 3 × 256 个 f32 为 8 位表。
     pub(crate) table: wgpu::Buffer,
-    /// 规格 3.3 的矩阵，3 个 vec4（每行第 4 个分量不用），后跟图块区域。
-    params: wgpu::Buffer,
+    /// 规格 3.3 的矩阵，3 个 vec4（第一行第 4 个分量是“A 通道是分母”），后跟图块区域。
+    pub(crate) params: wgpu::Buffer,
     color_space: SourceColorSpace,
 }
 
@@ -451,13 +451,18 @@ pub(crate) fn linear_table(color_space: &SourceColorSpace) -> Vec<f32> {
     table
 }
 
-/// 规格 3.3：矩阵 M 四舍五入成 f32，按行存，每行补一个 0 凑成 vec4。
+/// 规格 3.3：矩阵 M 四舍五入成 f32，按行存，每行补一个 0 凑成 vec4；第一行补的那个数是“A 通道是分母”
+/// （规格 3.1，相机说明是 1）。
 pub(crate) fn matrix_rows(color_space: &SourceColorSpace) -> Vec<f32> {
-    color_space
+    let mut rows: Vec<f32> = color_space
         .to_working_space_matrix()
         .iter()
         .flat_map(|row| [row[0] as f32, row[1] as f32, row[2] as f32, 0.0])
-        .collect()
+        .collect();
+    if color_space.alpha_is_denominator() {
+        rows[3] = 1.0;
+    }
+    rows
 }
 
 fn params_bytes(color_space: &SourceColorSpace, tile_origin: [u32; 2], full_size: Size) -> Vec<u8> {

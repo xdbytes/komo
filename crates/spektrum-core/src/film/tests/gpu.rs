@@ -15,7 +15,9 @@ use crate::film::gpu::{
 };
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spatial;
-use crate::film::{FilmLibrary, FilmModel, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage};
+use crate::film::{
+    FilmLibrary, FilmModel, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage, SceneLight,
+};
 use crate::pipeline::{Gpu, Size};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
 
@@ -160,6 +162,7 @@ pub fn state(params: &FilmParams) -> EditState {
             dir: params.dir,
             grain: params.grain,
             frame: params.frame,
+            light: params.light,
             bw_filter: params.bw_filter,
             ..Film::default()
         },
@@ -507,7 +510,11 @@ fn default_stages(gpu: &TestGpu) -> (NegativeStage, PrintStage) {
     let lib = library();
     let mut negative = NegativeStage::new(&gpu.device, lib.clone());
     let mut print = PrintStage::new(&gpu.device, lib);
-    negative.load(&gpu.device, crate::film::DEFAULT_NEGATIVE);
+    negative.load(
+        &gpu.device,
+        crate::film::DEFAULT_NEGATIVE,
+        SceneLight::Matched,
+    );
     print.load(
         &gpu.device,
         crate::film::DEFAULT_NEGATIVE,
@@ -535,14 +542,29 @@ fn stages_match_reference() {
     let gpu = gpu_or_skip!();
     let input = sweep_input();
     let (mut negative, mut print) = default_stages(gpu);
+    // 场景光源换来换去（第 4.5 节）：曝光表跟着换，其余各级不变。
+    for light in SceneLight::ALL {
+        eprintln!("场景光源 {}", light.id());
+        check_stages(gpu, &input, &mut negative, &mut print, light);
+    }
+}
+
+fn check_stages(
+    gpu: &TestGpu,
+    input: &LinearImage,
+    negative: &mut NegativeStage,
+    print: &mut PrintStage,
+    light: SceneLight,
+) {
     let params = FilmParams {
         exposure: 0.7,
+        light,
         print_exposure: -0.3,
         filters: [5.0, -10.0, 20.0],
         ..FilmParams::pixel_only()
     };
-    let (c_tex, _) = run_stages(gpu, &mut negative, &mut print, &state(&params), &input);
-    let model = model(&print);
+    let (c_tex, _) = run_stages(gpu, negative, print, &state(&params), input);
+    let model = model(print);
     let traces: Vec<Trace> = input
         .values
         .iter()
@@ -550,11 +572,11 @@ fn stages_match_reference() {
         .collect();
     let absolute = |a: f64, b: f64| (a - b).abs();
     let [lo, hi] = model.negative_curve.range;
-    let probe_log_h = run_negative_probe(gpu, &negative, &input, "probe_l1", false);
+    let probe_log_h = run_negative_probe(gpu, negative, input, "probe_l1", false);
     check_values(
         gpu,
         &probe_log_h,
-        &input,
+        input,
         &traces,
         "L1 lg H（夹到负片特性曲线的范围）",
         MAX_LOG_H_ERROR,
@@ -564,18 +586,18 @@ fn stages_match_reference() {
     check_values(
         gpu,
         &probe_log_h,
-        &input,
+        input,
         &traces,
         "L1 lg H（不夹，只打印）",
         f64::INFINITY,
         |t| t.log_h,
         absolute,
     );
-    let probe_c = run_negative_probe(gpu, &negative, &input, "probe_l2", true);
+    let probe_c = run_negative_probe(gpu, negative, input, "probe_l2", true);
     check_values(
         gpu,
         &probe_c,
-        &input,
+        input,
         &traces,
         "L2 c",
         MAX_C_ERROR,
@@ -595,33 +617,33 @@ fn stages_match_reference() {
         ),
     );
     let _ = c_tex;
-    let probe_l3 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_log_h_print");
+    let probe_l3 = run_print_probe(gpu, print, &pure_c_tex, input.size, "probe_log_h_print");
     check_values(
         gpu,
         &probe_l3,
-        &input,
+        input,
         &traces,
         "L3 lg H′",
         MAX_LOG_H_PRINT_ERROR,
         |t| t.log_h_print,
         absolute,
     );
-    let probe_l4 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_p");
+    let probe_l4 = run_print_probe(gpu, print, &pure_c_tex, input.size, "probe_p");
     check_values(
         gpu,
         &probe_l4,
-        &input,
+        input,
         &traces,
         "L4 p",
         MAX_P_ERROR,
         |t| t.p,
         absolute,
     );
-    let probe_l5 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_xyz");
+    let probe_l5 = run_print_probe(gpu, print, &pure_c_tex, input.size, "probe_xyz");
     check_values(
         gpu,
         &probe_l5,
-        &input,
+        input,
         &traces,
         "L5 XYZ（相对）",
         MAX_XYZ_RELATIVE_ERROR,
@@ -659,6 +681,8 @@ fn spatial_dir_grain_stages_match_reference() {
         (8.0, Frame::F135, 2, 2),
         (22.0, Frame::F135, 7, 4),
         (22.0, Frame::F6x9, 3, 2),
+        (1.0, Frame::Super16, 1, 1),
+        (12.0, Frame::Super16, 8, 6),
     ] {
         let (library, model) = magnified_library(magnify);
         let px_um = spatial::pixel_um(Size::new(640, 400), frame);
@@ -672,7 +696,11 @@ fn spatial_dir_grain_stages_match_reference() {
         );
         let mut negative = NegativeStage::new(&gpu.device, library.clone());
         let mut print = PrintStage::new(&gpu.device, library);
-        negative.load(&gpu.device, crate::film::DEFAULT_NEGATIVE);
+        negative.load(
+            &gpu.device,
+            crate::film::DEFAULT_NEGATIVE,
+            SceneLight::Matched,
+        );
         print.load(
             &gpu.device,
             crate::film::DEFAULT_NEGATIVE,
@@ -730,6 +758,7 @@ fn check_spatial_stages(
         dir: 1.2,
         grain: 1.0,
         frame,
+        light: SceneLight::Matched,
         print_exposure: -0.2,
         filters: [5.0, -8.0, 12.0],
         ..FilmParams::default()
@@ -915,7 +944,7 @@ fn dir_preserves_uniform_gray() {
     let model = data::default_pair();
     for stops in [-2.5f64, -1.0, 0.0, 1.0, 2.5] {
         let gray = 0.18 * stops.exp2();
-        let lh = reference::negative_exposure(model, 0.0, [gray; 3]);
+        let lh = reference::negative_exposure(model, SceneLight::Matched, 0.0, [gray; 3]);
         let c0 = reference::develop_uniform_patch(model, 0.0, lh);
         for s_dir in [0.5, 1.0, 2.0] {
             let c = reference::develop_uniform_patch(model, s_dir, lh);
@@ -946,6 +975,7 @@ fn output_matches_reference_in_codes() {
             dir: 1.3,
             grain: 1.2,
             frame: Frame::F6x6,
+            light: SceneLight::Blackbody3200,
             print_exposure: -1.3,
             filters: [30.0, -45.0, 120.0],
             ..FilmParams::default()
@@ -956,6 +986,7 @@ fn output_matches_reference_in_codes() {
             dir: 0.0,
             grain: 0.0,
             frame: Frame::F135,
+            light: SceneLight::D65,
             print_exposure: 2.0,
             filters: [-200.0, 200.0, 0.0],
             ..FilmParams::default()
