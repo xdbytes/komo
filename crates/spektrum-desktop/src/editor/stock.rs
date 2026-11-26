@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use gpui_kit::*;
 use spektrum_core::edit::EditState;
-use spektrum_core::film::{DEFAULT_NEGATIVE, FilmLibrary, StockKind};
+use spektrum_core::film::{DEFAULT_NEGATIVE, DirectScanProfile, FilmLibrary, StockKind};
 use spektrum_core::pipeline::Size;
 
 /// 缩略图选区的单个胶片或印放介质条目。
@@ -18,7 +18,7 @@ use spektrum_core::pipeline::Size;
 pub struct StockTile {
     /// 在 `ThumbnailBatch` 中的稳定槽位索引。
     pub index: usize,
-    /// 内部编号（如 `kodak-portra-400`），写入编辑状态。
+    /// 内部编号（如 `kodak-portra-400`、`direct-scan-standard`），写入编辑状态。
     pub id: SharedString,
     /// 完整商品名（如 `Kodak Portra 400`），用于提示与无障碍标签。
     pub name: SharedString,
@@ -29,10 +29,12 @@ pub struct StockTile {
     pub kind: StockKind,
     /// 是否为电影胶片/电影正片（缩略图左上角显示「电影」微徽标）。
     pub is_cinema: bool,
+    /// 若为内置彩色负片底片直扫配置，标明对应档位（规格第 23 节，Phase 1）。
+    pub direct_scan: Option<DirectScanProfile>,
 }
 
-/// 左侧胶片栏的完整缩略图目录（彩色负片、彩色正片、黑白负片各按厂商分组 + 彩色印放介质 + 黑白相纸）。
-/// 槽位顺序：彩色负片、彩色正片、彩色印放介质、黑白负片、黑白相纸（黑白追加在最后，原有槽位不变）。
+/// 左侧胶片栏的完整缩略图目录（彩色负片、彩色正片、黑白负片各按厂商分组 + 彩色印放介质 + 黑白相纸 + 底片直扫）。
+/// 槽位顺序：彩色负片、彩色正片、彩色印放介质、黑白负片、黑白相纸、底片直扫（新增项追加在最后，原有槽位不变）。
 #[derive(Clone, Debug)]
 pub struct StockGallery {
     pub negative_groups: Vec<(&'static str, Vec<StockTile>)>,
@@ -40,6 +42,7 @@ pub struct StockGallery {
     pub print_tiles: Vec<StockTile>,
     pub bw_negative_groups: Vec<(&'static str, Vec<StockTile>)>,
     pub bw_paper_tiles: Vec<StockTile>,
+    pub direct_scan_tiles: Vec<StockTile>,
     pub total_tiles: usize,
 }
 
@@ -65,6 +68,7 @@ impl StockGallery {
                     brand,
                     kind,
                     is_cinema,
+                    direct_scan: None,
                 };
                 *next_index += 1;
                 if let Some((_, list)) = groups.iter_mut().find(|(b, _)| *b == brand) {
@@ -102,6 +106,7 @@ impl StockGallery {
                 brand,
                 kind: stock.kind,
                 is_cinema: stock.kind == StockKind::PrintFilm,
+                direct_scan: None,
             };
             next_index += 1;
             print_tiles.push(tile);
@@ -125,6 +130,30 @@ impl StockGallery {
                     brand,
                     kind: stock.kind,
                     is_cinema: false,
+                    direct_scan: None,
+                };
+                next_index += 1;
+                tile
+            })
+            .collect();
+
+        // 内置彩色负片底片直扫两档（标准 / 柔顺），追加在末尾保持既有槽位稳定。
+        let direct_scan_tiles = DirectScanProfile::ALL
+            .into_iter()
+            .map(|profile| {
+                let short = match profile {
+                    DirectScanProfile::Standard => "Standard",
+                    DirectScanProfile::Soft => "Soft",
+                };
+                let tile = StockTile {
+                    index: next_index,
+                    id: profile.id().into(),
+                    name: profile.ascii_name().into(),
+                    short_name: short.into(),
+                    brand: "SCANNER",
+                    kind: StockKind::Paper,
+                    is_cinema: false,
+                    direct_scan: Some(profile),
                 };
                 next_index += 1;
                 tile
@@ -137,6 +166,7 @@ impl StockGallery {
             print_tiles,
             bw_negative_groups,
             bw_paper_tiles,
+            direct_scan_tiles,
             total_tiles: next_index,
         }
     }
@@ -156,14 +186,24 @@ impl StockGallery {
     }
 
     /// 基于当前编辑状态生成整批缩略图渲染参数：
-    /// 依次遍历全部彩色负片（沿用当前印放介质与曝光）、全部彩色正片（直扫，沿用当前曝光与效果）、
-    /// 全部印放介质（当前为负片时沿用当前负片；当前为正片时改用默认负片作为试样基底以展示真实相纸差异）。
-    pub fn build_states(&self, base: &EditState, library: &FilmLibrary) -> Vec<EditState> {
+    /// - 彩色负片：未手动锁定介质（`!paper_locked`）时按各自推荐默认介质渲染预览（修订 D-34），
+    ///   手动锁定后统一使用当前选中的印放介质或底片直扫；
+    /// - 彩色正片：直扫，沿用当前曝光与效果；
+    /// - 彩色印放介质与底片直扫：当前为彩色负片时沿用当前负片，否则用默认负片作为试样基底。
+    pub fn build_states(
+        &self,
+        base: &EditState,
+        library: &FilmLibrary,
+        paper_locked: bool,
+    ) -> Vec<EditState> {
         let mut states = Vec::with_capacity(self.total_tiles);
         for (_, group) in &self.negative_groups {
             for tile in group {
                 let mut s = base.clone();
                 s.film.stock = tile.id.to_string();
+                if !paper_locked {
+                    s.print.paper = library.recommended_paper(&tile.id).to_string();
+                }
                 states.push(s);
             }
         }
@@ -174,7 +214,7 @@ impl StockGallery {
                 states.push(s);
             }
         }
-        // 彩色印放介质的试样要一款彩色负片：当前是正片或黑白负片时改用默认负片。
+        // 彩色印放介质与底片直扫的试样要一款彩色负片：当前是正片或黑白负片时改用默认负片。
         let active_is_color_negative = library
             .get(&base.film.stock)
             .is_some_and(|stock| stock.kind == StockKind::Negative);
@@ -200,6 +240,14 @@ impl StockGallery {
                 s.film.stock = negative.clone();
             }
             s.print.bw_paper = tile.id.to_string();
+            states.push(s);
+        }
+        for tile in &self.direct_scan_tiles {
+            let mut s = base.clone();
+            if !active_is_color_negative {
+                s.film.stock = DEFAULT_NEGATIVE.to_string();
+            }
+            s.print.paper = tile.id.to_string();
             states.push(s);
         }
         states
@@ -388,7 +436,7 @@ mod tests {
         let library = crate::films::load().unwrap();
         let gallery = StockGallery::from_library(&library);
 
-        assert_eq!(gallery.total_tiles, 34);
+        assert_eq!(gallery.total_tiles, 36);
         assert_eq!(gallery.negative_groups.len(), 2);
         let fuji = &gallery.negative_groups[0];
         assert_eq!(fuji.0, "FUJIFILM");
@@ -480,10 +528,52 @@ mod tests {
         assert_eq!(bw_papers, ["FB Warmtone", "V RC Deluxe"]);
         assert_eq!(gallery.bw_paper_tiles[0].brand, "ILFORD");
         assert_eq!(gallery.bw_paper_tiles[1].index, 33);
+        assert_eq!(gallery.direct_scan_tiles.len(), 2);
+        assert_eq!(
+            gallery.direct_scan_tiles[0].id.as_ref(),
+            "direct-scan-standard"
+        );
+        assert_eq!(gallery.direct_scan_tiles[0].index, 34);
+        assert_eq!(gallery.direct_scan_tiles[1].id.as_ref(), "direct-scan-soft");
+        assert_eq!(gallery.direct_scan_tiles[1].index, 35);
 
-        // 生成的缩略图批次长度与槽位严格对应。
-        let states = gallery.build_states(&EditState::default(), &library);
-        assert_eq!(states.len(), 34);
+        // 生成的缩略图批次长度与槽位严格对应；未锁定时各彩色负片按各自推荐默认介质预览（修订 D-34）。
+        let states = gallery.build_states(&EditState::default(), &library, false);
+        assert_eq!(states.len(), 36);
+        let ektar_idx = gallery.negative_groups[1]
+            .1
+            .iter()
+            .find(|t| t.id.as_ref() == "kodak-ektar-100")
+            .unwrap()
+            .index;
+        let vision_idx = gallery.negative_groups[1]
+            .1
+            .iter()
+            .find(|t| t.id.as_ref() == "kodak-vision3-250d")
+            .unwrap()
+            .index;
+        let portra_idx = gallery.negative_groups[1]
+            .1
+            .iter()
+            .find(|t| t.id.as_ref() == "kodak-portra-400")
+            .unwrap()
+            .index;
+        assert_eq!(states[ektar_idx].print.paper, "kodak-endura-premier");
+        assert_eq!(states[vision_idx].print.paper, "kodak-vision-2383");
+        assert_eq!(states[portra_idx].print.paper, "kodak-supra-endura");
+        assert_eq!(states[34].print.paper, "direct-scan-standard");
+        assert_eq!(states[35].print.paper, "direct-scan-soft");
+
+        // 手动锁定为底片直扫后，全部彩色负片缩略图统一使用锁定介质。
+        let mut locked_base = EditState::default();
+        locked_base.print.paper = "direct-scan-standard".into();
+        let locked_states = gallery.build_states(&locked_base, &library, true);
+        assert_eq!(locked_states[ektar_idx].print.paper, "direct-scan-standard");
+        assert_eq!(
+            locked_states[vision_idx].print.paper,
+            "direct-scan-standard"
+        );
+
         assert_eq!(states[29].film.stock, "kodak-t-max-100");
         // 当前是彩色负片时，黑白相纸试样用第一款黑白负片。
         assert_eq!(states[33].film.stock, "kodak-t-max-100");
@@ -491,17 +581,19 @@ mod tests {
         assert_eq!(states[16].film.stock, "fujichrome-astia-100f");
         assert_eq!(states[28].print.paper, "kodak-vision-2383");
 
-        // 选中正片时，印放试样槽位自动回退默认负片作为基底以展示真实相纸差异。
+        // 选中正片时，印放与直扫试样槽位自动回退默认负片作为基底以展示真实差异。
         let mut rev_base = EditState::default();
         rev_base.film.stock = "fujichrome-velvia-50".into();
-        let rev_states = gallery.build_states(&rev_base, &library);
+        let rev_states = gallery.build_states(&rev_base, &library, false);
         assert_eq!(rev_states[28].film.stock, "kodak-portra-400");
         assert_eq!(rev_states[28].print.paper, "kodak-vision-2383");
+        assert_eq!(rev_states[34].film.stock, "kodak-portra-400");
+        assert_eq!(rev_states[34].print.paper, "direct-scan-standard");
 
         // 选中黑白负片时：彩色印放试样回退默认负片，黑白相纸试样沿用当前黑白负片。
         let mut bw_base = EditState::default();
         bw_base.film.stock = "kodak-tri-x-400".into();
-        let bw_states = gallery.build_states(&bw_base, &library);
+        let bw_states = gallery.build_states(&bw_base, &library, false);
         assert_eq!(bw_states[23].film.stock, "kodak-portra-400");
         assert_eq!(bw_states[32].film.stock, "kodak-tri-x-400");
         assert_eq!(

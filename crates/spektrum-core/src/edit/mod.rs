@@ -7,9 +7,9 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 6 版（2026-11-26，第 3 批）：画幅加半格和 Super 16，`[film]` 新增场景光源 `light`（默认匹配胶片，
-//! `docs/specs/film-data.md` 第 5.4 节）。上一版（第 5 版，阶段 3 黑白）加了镜头滤镜 `bw_filter`、黑白相纸
-//! `bw_paper` 和反差号数 `bw_grade`（第 5.3 节）。各版的变化见 `file.rs` 开头。
+//! 格式第 7 版（2026-11-26，成片质量升级 Phase 1，D-41）：默认相纸修订为 `kodak-supra-endura`，
+//! `[print] paper` 新增识别内置底片直扫编号 `direct-scan-standard` / `direct-scan-soft`
+//! （`docs/specs/film-data.md` 第 5.5 节）。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 /// 一张照片的全部参数。
 ///
 /// 每个字段对应文件里的一节（`[film]`、`[print]`）。读文件时缺的节、缺的参数取默认值，
-/// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Portra Endura）、
+/// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
 /// 曝光滤色全 0、空间与颗粒强度均为 1.0。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -74,7 +74,7 @@ pub struct Film {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Print {
-    /// 彩色相纸或电影正片的内部编号（彩色负片用）。
+    /// 彩色相纸、电影正片或内置底片直扫档案（`direct-scan-standard` / `direct-scan-soft`）的内部编号（彩色负片用）。
     pub paper: String,
     /// 黑白相纸的内部编号（黑白负片用，和 `paper` 分开存，格式第 5 版，film-data.md 第 5.3 节）。
     pub bw_paper: String,

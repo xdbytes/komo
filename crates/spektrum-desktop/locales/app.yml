@@ -233,6 +233,30 @@ inspector:
   print_medium:
     zh-CN: 印放介质
     en: Print Media
+  direct_neg_scan:
+    zh-CN: 底片直扫
+    en: Direct Scan
+  darkroom_media:
+    zh-CN: 暗房相纸与电影正片
+    en: Darkroom Papers & Print Film
+  direct_neg_scan_standard_short:
+    zh-CN: 标准
+    en: Standard
+  direct_neg_scan_soft_short:
+    zh-CN: 柔顺
+    en: Soft
+  direct_neg_scan_standard_full:
+    zh-CN: 底片直扫（标准）
+    en: Direct Scan (Standard)
+  direct_neg_scan_soft_full:
+    zh-CN: 底片直扫（柔顺）
+    en: Direct Scan (Soft)
+  direct_neg_scan_standard_tooltip:
+    zh-CN: 底片直扫（标准）：窄带透射读取 + 去串色 + 确定性 Grade-2 S 曲线与黑点补偿，黑位沉实、色彩通透
+    en: "Direct Scan (Standard): narrowband transmission scan, dye unmix, deterministic Grade-2 S-curve with black-point compensation for deep blacks and crisp color"
+  direct_neg_scan_soft_tooltip:
+    zh-CN: 底片直扫（柔顺）：较温和的确定性曲线（Γ = 1.75），保留更多暗部与高光宽容度，适合大光比场景或后期微调
+    en: "Direct Scan (Soft): gentler deterministic curve (Γ = 1.75) preserving extra shadow and highlight latitude for high-contrast scenes"
   direct_scan_badge:
     zh-CN: 正片直扫
     en: Direct Scan

@@ -502,6 +502,8 @@ fn check_tiles(
         params.bw_grade = 3.5;
         st = state(&params);
         st.print.bw_paper = bw.paper.clone();
+    } else if let Some(dns) = model.direct_neg_scan() {
+        st.print.paper = dns.profile.id().into();
     }
     st.film.stock = model.negative.clone();
 
@@ -826,6 +828,9 @@ fn perf03_and_checkpoint2_engine_bench() {
     };
     if let Ok(id) = std::env::var("SPEKTRUM_BENCH_FRAME") {
         base_state.film.frame = Frame::ALL.into_iter().find(|f| f.id() == id).unwrap();
+    }
+    if let Ok(paper) = std::env::var("SPEKTRUM_BENCH_PAPER") {
+        base_state.print.paper = paper;
     }
     let paper = library.print_paper_id(&base_state).to_string();
     eprintln!(
@@ -1328,6 +1333,134 @@ fn bw_golden_gpu() {
 fn update_golden_bw() {
     let photo = golden_codes();
     for (name, model, size, params) in bw_golden_cases() {
+        golden::update(
+            name,
+            &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
+        );
+    }
+}
+
+/// 彩色负片底片直扫（规格第 23 节，Phase 1）金样图：Portra 400 标准与柔顺两档。
+fn direct_neg_scan_golden_cases() -> [(&'static str, &'static FilmModel, Size, FilmParams); 2] {
+    [
+        (
+            "film_direct_scan_portra400_std_256x128",
+            crate::film::tests::data::portra_direct_scan_standard(),
+            Size::new(256, 128),
+            FilmParams {
+                exposure: 0.5,
+                ..FilmParams::default()
+            },
+        ),
+        (
+            "film_direct_scan_portra400_soft_151x75",
+            crate::film::tests::data::portra_direct_scan_soft(),
+            Size::new(151, 75),
+            FilmParams {
+                exposure: -0.4,
+                print_exposure: 0.25,
+                filters: [-8.0, 6.0, -10.0],
+                ..FilmParams::default()
+            },
+        ),
+    ]
+}
+
+fn direct_neg_scan_state(model: &FilmModel, params: &FilmParams) -> EditState {
+    let mut st = state(params);
+    st.film.stock = model.negative.clone();
+    st.print.paper = model
+        .direct_neg_scan()
+        .expect("底片直扫模型")
+        .profile
+        .id()
+        .into();
+    st
+}
+
+#[test]
+fn direct_neg_scan_qa02_linear_output() {
+    let gpu = gpu_or_skip!();
+    let photo = random_codes(Size::new(640, 480), 37);
+    for (name, model, _, params) in direct_neg_scan_golden_cases() {
+        let st = direct_neg_scan_state(model, &params);
+        let worst = qa02_for_stock(
+            gpu,
+            &photo,
+            &SourceColorSpace::srgb(),
+            Size::new(301, 227),
+            model,
+            &st,
+            &params,
+        );
+        eprintln!(
+            "QA-02 底片直扫 {name}（随机码值，{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}",
+            gpu.info.name
+        );
+        assert!(worst <= MAX_QA02_CODES);
+    }
+}
+
+/// 彩色负片底片直扫（规格第 23 节）分块与 100% 视口零接缝验证（含解耦 DIR 与 P0-5 颗粒包络）。
+#[test]
+fn direct_neg_scan_tiled_and_region_match_full_frame_without_seams() {
+    let gpu = gpu_or_skip!();
+    for (magnify, frame) in [(1.0, Frame::F135), (13.0, Frame::F135)] {
+        let mut neg = crate::film::tests::data::portra().clone();
+        let sp = neg.spatial.as_mut().unwrap();
+        sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
+        sp.dir_sigma_um = sp.dir_sigma_um.map(|v| v * magnify);
+        let gr = neg.granularity.as_mut().unwrap();
+        gr.aperture_um *= magnify;
+        gr.cloud_diameter_um *= magnify;
+        let model =
+            FilmModel::build_direct_neg_scan(&neg, crate::film::DirectScanProfile::Standard)
+                .unwrap();
+        let library = Arc::new(
+            FilmLibrary::new([neg, crate::film::tests::data::supra_endura().clone()]).unwrap(),
+        );
+        check_tiles(
+            gpu,
+            library,
+            &model,
+            frame,
+            &format!("底片直扫放大 {magnify} 倍，{}", frame.id()),
+        );
+    }
+}
+
+#[test]
+fn direct_neg_scan_golden_cpu_reference() {
+    let photo = golden_codes();
+    for (name, model, size, params) in direct_neg_scan_golden_cases() {
+        golden::assert_matches(
+            name,
+            "CPU 参考",
+            &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
+            CHAIN_TOLERANCE,
+        );
+    }
+}
+
+#[test]
+fn direct_neg_scan_golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let photo = golden_codes();
+    let mut scheduler = scheduler_with(gpu, &photo);
+    let clock = RequestClock::new();
+    for (name, model, size, params) in direct_neg_scan_golden_cases() {
+        let st = direct_neg_scan_state(model, &params);
+        let (_, actual) = render(gpu, &mut scheduler, &clock, Phase::Settled, st, size);
+        golden::assert_matches(name, "GPU", &actual, CHAIN_TOLERANCE);
+    }
+}
+
+/// 生成/更新底片直扫金样图：`cargo test -p spektrum-core --lib -- --ignored update_golden_direct_neg_scan`。
+#[test]
+#[ignore = "只在有意改变底片直扫输出时运行"]
+fn update_golden_direct_neg_scan() {
+    let photo = golden_codes();
+    for (name, model, size, params) in direct_neg_scan_golden_cases() {
         golden::update(
             name,
             &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),

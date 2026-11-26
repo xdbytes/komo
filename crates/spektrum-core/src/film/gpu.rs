@@ -10,6 +10,7 @@ use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
 use super::bw::{BwFilter, GRADE_TABLE_POINTS, grade_taps};
+use super::direct_scan::S_CURVE_A0;
 use super::frame::Frame;
 use super::library::FilmLibrary;
 use super::model::{
@@ -191,8 +192,11 @@ fn push_vec4<T: Copy>(bytes: &mut Vec<u8>, values: [T; 4], to_bytes: impl Fn(T) 
 
 fn grain_params_bytes(kernel: &GrainKernel) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(GRAIN_PARAMS_SIZE as usize);
-    for &w in &kernel.weights {
-        push_vec4(&mut bytes, [w as f32, 0.0, 0.0, 0.0], f32::to_le_bytes);
+    let gain = kernel.gain() as f32;
+    for (idx, &w) in kernel.weights.iter().enumerate() {
+        // 第 19.4 节（P0-5）：weights[0].y 存放 GrainKernel::gain()，供低密度 C¹ 包络算单像素 σ。
+        let extra = if idx == 0 { gain } else { 0.0 };
+        push_vec4(&mut bytes, [w as f32, extra, 0.0, 0.0], f32::to_le_bytes);
     }
     bytes
 }
@@ -1550,6 +1554,10 @@ pub(super) enum PrintTables {
     Bw {
         grades: wgpu::Buffer,
     },
+    /// 彩色负片底片直扫（第 23 节）：33³ 四面体去串色表 `unmix`（复用 binding 3）。
+    DirectNegScan {
+        unmix: wgpu::Buffer,
+    },
 }
 
 struct LoadedPrint {
@@ -1558,7 +1566,9 @@ struct LoadedPrint {
 }
 
 pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<u8> {
-    let (paper_word, offsets_word, print_lo, print_scale) = match &model.output {
+    let (paper_word, offsets_word, print_lo, print_scale, scan_lo, scan_scale, rows) = match &model
+        .output
+    {
         PrintOutput::Optical(opt) => {
             for (name, value, limit) in [
                 ("印放曝光", params.print_exposure, EXPOSURE_LIMIT),
@@ -1574,14 +1584,33 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             let paper = curve_params(&opt.paper_curve);
             let offsets = reference::print_offsets(model, params);
             let (print_lo, print_scale) = lut_params(&opt.print);
+            let (scan_lo, scan_scale) = lut_params(&model.scan);
+            let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
+                let m = model.xyz_to_rgb[k];
+                let w = model.white_rgb[k];
+                [m[0] / w, m[1] / w, m[2] / w, 0.0]
+            });
             (
                 [paper[0], paper[1], 0.0, 0.0],
                 [offsets[0], offsets[1], offsets[2], 0.0],
                 print_lo,
                 print_scale,
+                scan_lo,
+                scan_scale,
+                rows,
             )
         }
-        PrintOutput::DirectScan => ([0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]),
+        PrintOutput::DirectScan => {
+            let (scan_lo, scan_scale) = lut_params(&model.scan);
+            let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
+                let m = model.xyz_to_rgb[k];
+                let w = model.white_rgb[k];
+                [m[0] / w, m[1] / w, m[2] / w, 0.0]
+            });
+            (
+                [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], scan_lo, scan_scale, rows,
+            )
+        }
         PrintOutput::Bw(bw) => {
             assert!(
                 params.print_exposure.is_finite() && params.print_exposure.abs() <= EXPOSURE_LIMIT,
@@ -1601,15 +1630,45 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
                 [offsets[0], k as f64, t, 0.0],
                 [0.0; 4],
                 [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [[0.0; 4]; 3],
+            )
+        }
+        PrintOutput::DirectNegScan(dns) => {
+            for (name, value, limit) in [
+                ("印放曝光", params.print_exposure, EXPOSURE_LIMIT),
+                ("青滤色", params.filters[0], FILTER_LIMIT),
+                ("品滤色", params.filters[1], FILTER_LIMIT),
+                ("黄滤色", params.filters[2], FILTER_LIMIT),
+            ] {
+                assert!(
+                    value.is_finite() && value.abs() <= limit,
+                    "{name} {value} 超出范围 ±{limit}"
+                );
+            }
+            let offsets = reference::print_offsets(model, params);
+            let (print_lo, print_scale) = lut_params(&dns.unmix);
+            let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
+                let m = dns.srgb_to_2020[k];
+                [m[0], m[1], m[2], 0.0]
+            });
+            (
+                [
+                    dns.profile.gamma() * std::f64::consts::LOG2_10,
+                    S_CURVE_A0,
+                    0.0,
+                    0.0,
+                ],
+                [offsets[0], offsets[1], offsets[2], 0.0],
+                print_lo,
+                print_scale,
+                [dns.y_base[0], dns.y_base[1], dns.y_base[2], 0.0],
+                [dns.inv_span[0], dns.inv_span[1], dns.inv_span[2], 0.0],
+                rows,
             )
         }
     };
-    let (scan_lo, scan_scale) = lut_params(&model.scan);
-    let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
-        let m = model.xyz_to_rgb[k];
-        let w = model.white_rgb[k];
-        [m[0] / w, m[1] / w, m[2] / w, 0.0]
-    });
     let words: [[f64; 4]; 9] = [
         paper_word,
         offsets_word,
@@ -1714,6 +1773,36 @@ pub(super) fn bw_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgpu::
     })
 }
 
+/// 彩色负片底片直扫绑定组布局（第 23 节）：0 输入纹理，1 输出纹理，2 参数，3 去串色表（33³）；`probe` 加 6。
+pub(super) fn direct_neg_bind_group_layout(
+    device: &wgpu::Device,
+    probe: bool,
+) -> wgpu::BindGroupLayout {
+    let compute = wgpu::ShaderStages::COMPUTE;
+    let mut entries = vec![
+        tex_entry(0),
+        storage_tex_entry(1, PRINT_OUTPUT_FORMAT),
+        uniform_entry(2),
+        ro_storage_entry(3),
+    ];
+    if probe {
+        entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 6,
+            visibility: compute,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: false },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        });
+    }
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("film-direct-neg-scan"),
+        entries: &entries,
+    })
+}
+
 /// 号数表（第 22.7 节）：每条 [`GRADE_TABLE_POINTS`] 个相纸密度，按号数一条接一条，每个 vec4 存 4 个。
 fn grade_buffer(device: &wgpu::Device, values: &[f64]) -> wgpu::Buffer {
     assert_eq!(values.len() % 4, 0);
@@ -1728,8 +1817,8 @@ fn grade_buffer(device: &wgpu::Device, values: &[f64]) -> wgpu::Buffer {
     })
 }
 
-/// 印放/直扫环节（负片：L3 印放 → L4 相纸冲洗 → L5 扫描；反转片：直接 L5 透射扫描；黑白：一维印放 →
-/// 号数插值 → 中性反射，输出 `rgba32float` 工作空间 RGB）。
+/// 印放/直扫环节（负片：L3 印放 → L4 相纸冲洗 → L5 扫描，或底片直扫；反转片：直接 L5 透射扫描 + 高光肩部；
+/// 黑白：一维印放 → 号数插值 → 中性反射，输出 `rgba32float` 工作空间 RGB）。
 pub struct PrintStage {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
@@ -1737,6 +1826,8 @@ pub struct PrintStage {
     reversal_layout: wgpu::BindGroupLayout,
     bw_pipeline: wgpu::ComputePipeline,
     bw_layout: wgpu::BindGroupLayout,
+    direct_neg_pipeline: wgpu::ComputePipeline,
+    direct_neg_layout: wgpu::BindGroupLayout,
     params: wgpu::Buffer,
     library: Arc<FilmLibrary>,
     loaded: Option<LoadedPrint>,
@@ -1766,6 +1857,14 @@ impl PrintStage {
             "bw_print_stage",
             &bw_layout,
         );
+        let direct_neg_layout = direct_neg_bind_group_layout(device, false);
+        let direct_neg_pipeline = make_compute(
+            device,
+            "film-direct-neg-scan",
+            &module,
+            "direct_neg_scan",
+            &direct_neg_layout,
+        );
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("film-print-params"),
             size: PRINT_PARAMS_SIZE,
@@ -1779,6 +1878,8 @@ impl PrintStage {
             reversal_layout,
             bw_pipeline,
             bw_layout,
+            direct_neg_pipeline,
+            direct_neg_layout,
             params,
             library,
             loaded: None,
@@ -1846,6 +1947,22 @@ impl PrintStage {
                 });
                 PrintTables::Bw {
                     grades: reused.unwrap_or_else(|| grade_buffer(device, &bw.table.values)),
+                }
+            }
+            PrintOutput::DirectNegScan(dns) => {
+                // 同一款负片切换「标准 ↔ 柔顺」直扫时 33³ 去串色表完全相同，沿用已上传缓冲。
+                let reused = prev.and_then(|loaded| match (loaded.tables, &loaded.model.output) {
+                    (PrintTables::DirectNegScan { unmix }, PrintOutput::DirectNegScan(old))
+                        if Arc::ptr_eq(&old.unmix, &dns.unmix) =>
+                    {
+                        Some(unmix)
+                    }
+                    _ => None,
+                });
+                PrintTables::DirectNegScan {
+                    unmix: reused.unwrap_or_else(|| {
+                        storage_buffer(device, "film-direct-neg-unmix", &dns.unmix.nodes)
+                    }),
                 }
             }
         };
@@ -1943,6 +2060,25 @@ impl PrintStage {
                     encoder,
                     "film-bw-print",
                     &self.bw_pipeline,
+                    &bind_group,
+                    size,
+                );
+            }
+            PrintTables::DirectNegScan { unmix } => {
+                let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("film-direct-neg-scan"),
+                    layout: &self.direct_neg_layout,
+                    entries: &[
+                        texture_bind(0, &input_view),
+                        texture_bind(1, &output_view),
+                        buffer_bind(2, &self.params),
+                        buffer_bind(3, unmix),
+                    ],
+                });
+                dispatch(
+                    encoder,
+                    "film-direct-neg-scan",
+                    &self.direct_neg_pipeline,
                     &bind_group,
                     size,
                 );

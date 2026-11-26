@@ -23,6 +23,31 @@ pub const FILTER_LIMIT: f64 = 200.0;
 pub const EFFECT_LIMIT: f64 = 5.0;
 /// 三层有效曝光的下限：黑（E = 0）的 lg 按它取（第 4.4 节）。
 pub const MIN_EXPOSURE: f64 = 1e-10;
+/// 反转片 SDR 高光肩部滚降拐点（规格第 21.6 节）：`x ≤ 0.82` 逐位不变，保留原厂白平衡（D-39）。
+pub const REVERSAL_SHOULDER_KNEE: f64 = 0.82;
+/// 反转片 SDR 高光肩部余量 `1 − k`（规格第 21.6 节）。
+pub const REVERSAL_SHOULDER_HEADROOM: f64 = 1.0 - REVERSAL_SHOULDER_KNEE;
+
+/// 规格 21.6：反转片温和 SDR 高光肩部滚降（拐点 0.82 以下逐位不变，$C^2$ 连续，零超越函数，
+/// $f(1.0) \approx 0.9473$）。
+pub fn reversal_shoulder(rgb: [f64; 3]) -> [f64; 3] {
+    rgb.map(|x| {
+        if x <= REVERSAL_SHOULDER_KNEE {
+            x
+        } else {
+            let t = (x - REVERSAL_SHOULDER_KNEE) / REVERSAL_SHOULDER_HEADROOM;
+            REVERSAL_SHOULDER_KNEE + REVERSAL_SHOULDER_HEADROOM * t / (1.0 + t * t).sqrt()
+        }
+    })
+}
+
+/// 规格 23.2：彩色负片底片直扫的 33³ 去串色表查表 `c → u(c)`。
+pub fn direct_neg_unmix(model: &FilmModel, c: [f64; 3]) -> [f64; 3] {
+    let dns = model
+        .direct_neg_scan()
+        .expect("底片直扫去串色查表需要 DirectNegScan 模型");
+    tetrahedral(&dns.unmix, c)
+}
 
 /// 编辑状态里胶片环节读的参数（第 1.2、19 节）。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -324,10 +349,12 @@ pub fn tetrahedral(lut: &Lut3, x: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|k| (0..4).map(|n| weights[n] * corners[n][k]).sum())
 }
 
-/// 规格 13.2：印放表外面加的数 b_k + lg 2 · E_p − F_k / 100；反转片直扫无印放，返回 0。
-///
-/// 黑白（第 22.7 节，和 GPU 参数的写法一致）：第 0 个是 `b + lg 2 · E_p`，第 1 个是反差号数（夹到相纸的
-/// 号数范围里），第 2 个是 0。
+/// 规格 13.2、22.7、23.3：印放表外面加的数。
+/// - 彩色光学印放：`b_k + lg 2 · E_p − F_k / 100`；
+/// - 彩色负片底片直扫：`−u_mid_k − lg 2 · E_p + F_k / 100 + δ_k`；
+/// - 反转片直扫无印放，返回 0；
+/// - 黑白（第 22.7 节，和 GPU 参数的写法一致）：第 0 个是 `b + lg 2 · E_p`，第 1 个是反差号数
+///   （夹到相纸的号数范围里），第 2 个是 0。
 pub fn print_offsets(model: &FilmModel, params: &FilmParams) -> [f64; 3] {
     if let Some(bw) = model.bw() {
         let last = bw.table.grades.len() - 1;
@@ -339,6 +366,9 @@ pub fn print_offsets(model: &FilmModel, params: &FilmParams) -> [f64; 3] {
             grade,
             0.0,
         ];
+    }
+    if let Some(dns) = model.direct_neg_scan() {
+        return dns.offsets(params.print_exposure, params.filters);
     }
     let Some(opt) = model.optical() else {
         return [0.0; 3];
@@ -431,16 +461,36 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
             rgb: [rho; 3],
         };
     }
-    let (log_h_print, p) = match &model.output {
+    if let Some(dns) = model.direct_neg_scan() {
+        let u = tetrahedral(&dns.unmix, c);
+        let rgb = dns.tone_map(print_offsets(model, params), u);
+        let to_xyz = crate::input_transform::reference::mat_inv(&model.xyz_to_rgb);
+        return Trace {
+            log_h,
+            c,
+            log_h_print: u,
+            p: [0.0; 3],
+            xyz: mat_vec(&to_xyz, rgb),
+            rgb,
+        };
+    }
+    let (log_h_print, p, is_reversal) = match &model.output {
         PrintOutput::Optical(opt) => {
             let log_h_print = print_exposure(model, print_offsets(model, params), c);
             let p = curve_lookup(&opt.paper_curve, log_h_print);
-            (log_h_print, p)
+            (log_h_print, p, false)
         }
-        PrintOutput::DirectScan => ([0.0; 3], c),
-        PrintOutput::Bw(_) => unreachable!("黑白在上面已经返回"),
+        PrintOutput::DirectScan => ([0.0; 3], c, true),
+        PrintOutput::Bw(_) | PrintOutput::DirectNegScan(_) => {
+            unreachable!("黑白与底片直扫在上面已经返回")
+        }
     };
     let Scanned { xyz, rgb } = scan(model, p);
+    let rgb = if is_reversal {
+        reversal_shoulder(rgb)
+    } else {
+        rgb
+    };
     Trace {
         log_h,
         c,
@@ -537,7 +587,8 @@ pub fn trace_negative_image(
         }
     }
 
-    // N3：DIR 化学扩散与统一层间抑制。
+    // N3：DIR 化学扩散与解耦层间抑制（规格第 19.3、21.3 节：对角项作用于化学扩散后的 c̄_j，
+    // 非对角层间项作用于局域未模糊 c0_i，大面积均匀灰阶下 c̄ = c0 保持严格零误差）。
     let (c_bar, c_dir) = if params.dir > 0.0 {
         let blur = spatial::DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um));
         let bar = spatial::dir_blur(&c0, size, &blur);
@@ -546,8 +597,11 @@ pub fn trace_negative_image(
             .map(|i| {
                 let lh = scattered_log_h[i];
                 let cb = bar[i];
+                let cl = c0[i];
                 let log_h_eff: [f64; 3] = std::array::from_fn(|j| {
-                    let inhib = a[j][0] * cb[0] + a[j][1] * cb[1] + a[j][2] * cb[2];
+                    let inhib = (0..3)
+                        .map(|k| a[j][k] * if k == j { cb[k] } else { cl[k] })
+                        .sum::<f64>();
                     if model.dir_sign > 0.0 {
                         lh[j] + inhib
                     } else {
@@ -555,7 +609,7 @@ pub fn trace_negative_image(
                     }
                 });
                 let c_full = dir_raw_lookup(&model.negative_curve_raw, log_h_eff);
-                std::array::from_fn(|j| (c0[i][j] + params.dir * (c_full[j] - c0[i][j])).max(0.0))
+                std::array::from_fn(|j| (cl[j] + params.dir * (c_full[j] - cl[j])).max(0.0))
             })
             .collect();
         (bar, dir_out)
@@ -563,10 +617,11 @@ pub fn trace_negative_image(
         (c0.clone(), c0.clone())
     };
 
-    // N3 末步：物理颗粒（染料云和像素面积的空间相关）。
+    // N3 末步：物理颗粒（染料云和像素面积的空间相关 + 低密度 C¹ 防偏置包络，规格第 19.4 节 / P0-5）。
     let c_out = if params.grain > 0.0 {
         let g = &model.granularity;
         let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
+        let gain = kernel.gain();
         let field = spatial::grain_field([0, 0], size, &kernel);
         c_dir
             .iter()
@@ -575,7 +630,13 @@ pub fn trace_negative_image(
                 let sigma = granularity_lookup(g, c);
                 // 黑白：三个通道都用第 0 个通道的噪声（单色颗粒，第 22.6 节）。
                 let z = if model.mono { [z[0]; 3] } else { *z };
-                std::array::from_fn(|k| (c[k] + params.grain * sigma[k] * z[k]).max(0.0))
+                std::array::from_fn(|k| {
+                    let s = params.grain * sigma[k];
+                    let sigma_px = s * gain;
+                    let u = (c[k] / (3.0 * sigma_px).max(1e-12)).clamp(0.0, 1.0);
+                    let env = u * u * (3.0 - 2.0 * u);
+                    (c[k] + env * s * z[k]).max(0.0)
+                })
             })
             .collect()
     } else {
@@ -594,7 +655,8 @@ pub fn trace_negative_image(
     }
 }
 
-/// 印放/直扫单像素（L3–L5 或反转片 L5）：胶片染料量 `c` → 工作空间线性 RGB。
+/// 印放/直扫单像素（L3–L5、反转片 L5 + 高光肩部、黑白印放或彩色负片底片直扫）：
+/// 胶片染料量 `c` → 工作空间线性 RGB。
 pub fn print_pixel(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3] {
     match &model.output {
         PrintOutput::Optical(opt) => {
@@ -602,8 +664,9 @@ pub fn print_pixel(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3
             let p = curve_lookup(&opt.paper_curve, log_h_print);
             scan(model, p).rgb
         }
-        PrintOutput::DirectScan => scan(model, c).rgb,
+        PrintOutput::DirectScan => reversal_shoulder(scan(model, c).rgb),
         PrintOutput::Bw(_) => [bw_print(model, offsets, c[0]).reflectance; 3],
+        PrintOutput::DirectNegScan(dns) => dns.tone_map(offsets, tetrahedral(&dns.unmix, c)),
     }
 }
 

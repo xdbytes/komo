@@ -6,6 +6,8 @@
 
 > **第 3 批（2026-11-25 定，2026-11-26 合并进 main）**：编辑状态升第 6 版（半格、Super 16、场景光源，第 5.4 节）；胶片包格式不变。
 
+> **成片质量升级 Phase 1（2026-11-26 定，D-41）**：胶片包维持 `format = 3` 不升版，为彩色负片新增向后兼容的可选字段 `recommended_paper`（第 3.3 节）；编辑状态升第 7 版（默认相纸修订为 `kodak-supra-endura`，`[print] paper` 接纳内置底片直扫档案 `direct-scan-standard` / `direct-scan-soft`，第 5.5 节）。
+
 胶片模型要的胶片、相纸数据怎么存、怎么生成、怎么交给引擎。要满足的（需求 SIM-05、SIM-06、第 8 节）：
 
 - 内部编号和显示名分开：改显示名不影响预设、参数附属文件和金样图（SIM-06）。
@@ -232,6 +234,16 @@ curve = [……]
 
 `stocks.toml` 的写法：黑白负片写 `curve`（用手册里哪一张图、哪一条线，例如 D-76 8 min）、`sensitivity`（用哪一条判据，`"1.0"`）、`filters`（四个键各指向一份 `data/datasheets/` 里的滤镜配方）、`log_h_ref`（数，旁边写 lg(8.125/ISO)）、`halation_*`、`granularity = { rms_at_1, rms_basis = "net", aperture_um, cloud_diameter_um }`；黑白相纸只写 `datasheet`。
 
+### 3.3 格式第 3 版向后兼容扩展：推荐印放介质 `recommended_paper`（Phase 1，2026-11-26 定）
+
+为落实「按胶片品类智能匹配默认印放介质」（修订 D-34），胶片包维持 `format = 3` 不升版（预留 `format = 4` 给 Phase 2），仅在 `kind = "negative"` 的顶层增加可选字符串字段 `recommended_paper`（缺省为 `None`；已有 v2/v3 胶片包无此字段照常解析；非彩色负片不允许写此字段）：
+
+- 人像/柔和类 5 款（Portra 160 / 400 / 800、Pro 160S / 400H）：`recommended_paper = "kodak-supra-endura"`
+- 通用/消费/高饱和类 7 款（Ektar 100、Gold 200、UltraMax 400、Pro Image 100、C200、Superia X-TRA 400、Pro 160C）：`recommended_paper = "kodak-endura-premier"`
+- 电影负片 4 款（VISION3 50D / 200T / 250D / 500T）：`recommended_paper = "kodak-vision-2383"`
+
+`FilmStock::from_toml` 校验 `recommended_paper` 若存在则必须合规（同 `id` 规则）且仅能出现在 `kind = "negative"`；`FilmLibrary::recommended_paper(stock_id)` 在库中存在匹配印放介质时返回该推荐编号，否则退回库默认相纸 `kodak-supra-endura`。
+
 ## 4. 引擎怎么用
 
 - `spektrum_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片 `status-m`、必需 `dmin`、`[exposure]`、`[spatial]`、`[granularity]`；反转片 `status-a`、必需 `[exposure]`、`[spatial]`、`[granularity]`、可选 `dmin`；相纸 `status-a`、无 `dmin`/`[exposure]`/`[spatial]`/`[granularity]`；电影正片 `status-a`、可选 `dmin`、无 `[exposure]`/`[spatial]`/`[granularity]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在相机胶片特性曲线的范围里；`illuminant` 认得。
@@ -368,6 +380,37 @@ yellow = 0.0
 - 认不得的光源编号按参数错误处理，不悄悄换成匹配胶片。编号定了不改、不重用。
 - 场景光源算“风格”：预设、复制粘贴参数都带上它（2026-11-25 项目所有者定）；照片的白平衡已按拍摄时校正，它只是“假装在哪种标准光下拍”。旧预设没有 `light`，套用后是匹配胶片。
 - 对所有相机胶片都起作用：彩色负片、彩色正片偏色，黑白负片不偏色、按光谱改变各颜色的明暗（胶片模型规格第 4.5、22.2 节）。
+
+### 5.5 编辑状态（格式第 7 版，成片质量升级 Phase 1，2026-11-26 定，D-41）
+
+第 7 版在字段结构上与第 6 版完全一致，仅扩展 `[print] paper` 的合法取值语义与默认相纸（遵循 `edit/file.rs`“改含义/默认值亦升版”的规矩，防止旧程序读到内置直扫编号后误报缺失胶片包）：
+
+```toml
+format = 7
+
+[film]
+stock = "kodak-portra-400"
+frame = "135"
+light = "matched"
+exposure = 0.0
+halation = 1.0
+dir = 1.0
+grain = 1.0
+bw_filter = "none"
+
+[print]
+paper = "kodak-supra-endura"  # 彩色相纸、电影正片，或内置底片直扫 "direct-scan-standard" / "direct-scan-soft"
+bw_paper = "ilford-multigrade-v-rc"
+bw_grade = 2.0
+exposure = 0.0
+cyan = 0.0
+magenta = 0.0
+yellow = 0.0
+```
+
+- **默认相纸修订（修订 D-34）**：`EditState::default()` 与 `FilmLibrary::DEFAULT_PAPER` 均更新为 `"kodak-supra-endura"`（匹配默认负片 `kodak-portra-400` 的推荐相纸，开箱获得舒展的人像影调与饱满饱和度）。
+- **内置底片直扫编号**：`[print] paper` 新增识别两个引擎内置编号 `"direct-scan-standard"`（标准）与 `"direct-scan-soft"`（柔顺）（胶片模型规格第 23 节）；`FilmLibrary::resolve` 在彩色负片搭配这两个编号时不记入 `missing`，并直接构建 `PrintOutput::DirectNegScan` 模型。
+- **既有附属文件严格保留原值**：读取第 1–6 版 `.spektrum` 文件时，文件中显式写明的 `[print] paper`（例如旧默认 `"kodak-portra-endura"` 或 `"kodak-endura-premier"`）原样保留、绝不自动改写；桌面端打开无附属文件的新照片时，切换彩色负片自动跟随 `recommended_paper`，用户一旦手动点击任意相纸、电影正片或底片直扫即锁定当前印放介质，直到点击「全部复位」恢复自动跟随。
 
 ## 6. 放在哪
 

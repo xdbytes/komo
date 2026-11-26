@@ -26,6 +26,9 @@ pub struct Document {
     exif_summary: Option<SharedString>,
     /// 当前照片的负片曝光基准值（入片自动测光后即为测光值；用于已修改圆点与双击/全部复位基准）。
     baseline_exposure: f64,
+    /// 用户是否已手动锁定彩色负片的印放介质（修订 D-34）：为 `false` 时切换彩色负片自动匹配推荐介质，
+    /// 一旦手动点击任意相纸、电影正片或底片直扫则锁定，直至点击「全部复位」。
+    paper_locked: bool,
     history: History,
     /// 参数附属文件（UX-07）；基准测试的合成照片没有。
     sidecar: Option<Sidecar>,
@@ -35,7 +38,12 @@ pub struct Document {
 
 impl Document {
     /// 刚打开的照片，从 `state` 开始，没有可撤销的步骤。`sidecar` 是已经读过的附属文件。
-    pub fn new(photo: &Photo, state: EditState, sidecar: Option<Sidecar>) -> Self {
+    pub fn new(
+        photo: &Photo,
+        state: EditState,
+        sidecar: Option<Sidecar>,
+        paper_locked: bool,
+    ) -> Self {
         let name = photo
             .path
             .file_name()
@@ -51,10 +59,19 @@ impl Document {
             exif: Arc::new(photo.exif.clone()),
             exif_summary,
             baseline_exposure: 0.0,
+            paper_locked,
             history: History::new(state),
             sidecar,
             save_failure_reported: false,
         }
+    }
+
+    pub fn paper_locked(&self) -> bool {
+        self.paper_locked
+    }
+
+    pub fn set_paper_locked(&mut self, locked: bool) {
+        self.paper_locked = locked;
     }
 
     pub fn path(&self) -> &Path {

@@ -169,7 +169,19 @@ fn bw_print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(output_image, id.xy, vec4<f32>(vec3<f32>(rho), 1.0));
 }
 
-// 规格 21.5（D-39）：彩色正片（反转片）直接透射扫描，跳过 L3/L4，输入即正片染料量 c。
+// 规格 21.6：反转片温和 SDR 高光肩部滚降（拐点 0.82 以下逐位不变，C² 连续，仅用 sqrt）。
+const REVERSAL_SHOULDER_KNEE: f32 = 0.82;
+const REVERSAL_SHOULDER_HEADROOM: f32 = 0.18;
+
+fn reversal_shoulder(rgb: vec3<f32>) -> vec3<f32> {
+    let excess = max(rgb - vec3<f32>(REVERSAL_SHOULDER_KNEE), vec3<f32>(0.0));
+    let t = excess / REVERSAL_SHOULDER_HEADROOM;
+    let rolled = vec3<f32>(REVERSAL_SHOULDER_KNEE)
+        + REVERSAL_SHOULDER_HEADROOM * t / sqrt(vec3<f32>(1.0) + t * t);
+    return select(rgb, rolled, rgb > vec3<f32>(REVERSAL_SHOULDER_KNEE));
+}
+
+// 规格 21.5、21.6（D-39）：彩色正片（反转片）直接透射扫描，跳过 L3/L4，输入即正片染料量 c。
 @compute @workgroup_size(8, 8)
 fn reversal_scan(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(output_image);
@@ -177,5 +189,43 @@ fn reversal_scan(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let c = textureLoad(input_image, id.xy, 0).rgb;
-    textureStore(output_image, id.xy, vec4<f32>(scan_rgb(scan_xyz(c)), 1.0));
+    textureStore(output_image, id.xy, vec4<f32>(reversal_shoulder(scan_rgb(scan_xyz(c))), 1.0));
+}
+
+// 规格 23.2：彩色负片底片直扫 33³ 四面体去串色查表 c → u(c)（复用 print_table 绑定 3）。
+fn direct_neg_unmix(c: vec3<f32>) -> vec3<f32> {
+    let t = tetrahedron(c, params.print_lo.xyz, params.print_scale.xyz, PRINT_SIZE);
+    return t.weights.x * print_table[t.corners.x].xyz
+        + t.weights.y * print_table[t.corners.y].xyz
+        + t.weights.z * print_table[t.corners.z].xyz
+        + t.weights.w * print_table[t.corners.w].xyz;
+}
+
+// 规格 23.3：彩色负片底片直扫（Grade-2 S 曲线 + 精确黑点补偿 + sRGB→Rec.2020）。
+// 参数复用 PrintParams：
+// - paper_curve.xy = [Γ · log2(10), a0]
+// - print_offsets.xyz = −u_mid − lg 2 · E_p + F / 100 + δ
+// - print_lo / print_scale = 33³ 去串色表范围
+// - scan_lo.xyz = y_base，scan_scale.xyz = 1 / (1 − y_base)
+// - rgb_rows = M_sRGB→2020
+const DIRECT_SCAN_EXP_LIMIT: f32 = 80.0;
+
+@compute @workgroup_size(8, 8)
+fn direct_neg_scan(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(output_image);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let c = textureLoad(input_image, id.xy, 0).rgb;
+    let u = direct_neg_unmix(c);
+    let d = u + params.print_offsets.xyz;
+    let exponent = clamp(
+        -params.paper_curve.x * d,
+        vec3<f32>(-DIRECT_SCAN_EXP_LIMIT),
+        vec3<f32>(DIRECT_SCAN_EXP_LIMIT),
+    );
+    let inv = vec3<f32>(1.0) / (vec3<f32>(1.0) + params.paper_curve.y * exp2(exponent));
+    let s = inv * inv;
+    let y = max((s - params.scan_lo.xyz) * params.scan_scale.xyz, vec3<f32>(0.0));
+    textureStore(output_image, id.xy, vec4<f32>(scan_rgb(y), 1.0));
 }

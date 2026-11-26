@@ -11,7 +11,7 @@ use crate::display_encode::reference::{srgb_encode, uniform01};
 use crate::edit::{EditState, Film, Print};
 use crate::film::gpu::{
     NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, PrintTables, WORKGROUP_SIZE, bw_bind_group_layout,
-    print_bind_group_layout, reversal_bind_group_layout,
+    direct_neg_bind_group_layout, print_bind_group_layout, reversal_bind_group_layout,
 };
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spatial;
@@ -136,6 +136,7 @@ pub fn library() -> Arc<FilmLibrary> {
                     data::provia100f().clone(),
                     data::endura().clone(),
                     data::portra_endura().clone(),
+                    data::supra_endura().clone(),
                     data::tri_x().clone(),
                     data::t_max_100().clone(),
                     data::multigrade_rc().clone(),
@@ -370,6 +371,7 @@ pub(super) fn run_print_probe(
         PrintTables::Optical { .. } => print_bind_group_layout(&gpu.device, true),
         PrintTables::DirectScan { .. } => reversal_bind_group_layout(&gpu.device, true),
         PrintTables::Bw { .. } => bw_bind_group_layout(&gpu.device, true),
+        PrintTables::DirectNegScan { .. } => direct_neg_bind_group_layout(&gpu.device, true),
     };
     let pipeline_layout = gpu
         .device
@@ -440,6 +442,12 @@ pub(super) fn run_print_probe(
             entries.push(wgpu::BindGroupEntry {
                 binding: 4,
                 resource: grades.as_entire_binding(),
+            });
+        }
+        PrintTables::DirectNegScan { unmix } => {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 3,
+                resource: unmix.as_entire_binding(),
             });
         }
     }
@@ -1179,4 +1187,149 @@ fn reversal_stages_and_spatial_match_reference() {
         );
         assert!(code_err <= MAX_CODE_ERROR);
     }
+}
+
+/// 规格第 23 节（Phase 1）：彩色负片底片直扫（标准与柔顺）的 GPU 逐级对比——
+/// `probe_direct_neg_unmix`（u(c) ≤ 1e-4）+ 完整输出（10 位码值 ≤ 0.1）+ 含空间/DIR/颗粒整图对比，
+/// 以及标准 ↔ 柔顺切换复用 GPU 去串色表缓冲。
+#[test]
+fn direct_neg_scan_matches_reference_at_every_stage() {
+    use crate::film::{DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID};
+
+    let Some(gpu) = test_gpu::gpu() else {
+        return;
+    };
+    let lib = library();
+    let mut negative = NegativeStage::new(&gpu.device, lib.clone());
+    let mut print = PrintStage::new(&gpu.device, lib.clone());
+    let input = sweep_input();
+
+    for (paper_id, model, params) in [
+        (
+            DIRECT_SCAN_STANDARD_ID,
+            data::portra_direct_scan_standard(),
+            FilmParams {
+                exposure: 0.35,
+                print_exposure: -0.4,
+                filters: [12.0, -8.0, 5.0],
+                ..FilmParams::pixel_only()
+            },
+        ),
+        (
+            DIRECT_SCAN_SOFT_ID,
+            data::portra_direct_scan_soft(),
+            FilmParams {
+                exposure: -0.5,
+                print_exposure: 0.75,
+                filters: [-15.0, 6.0, -10.0],
+                ..FilmParams::pixel_only()
+            },
+        ),
+    ] {
+        let mut st = state(&params);
+        st.print.paper = paper_id.into();
+        let traces: Vec<Trace> = input
+            .values
+            .iter()
+            .map(|&x| reference::trace(model, &params, x))
+            .collect();
+        // 用无散射的纯 L2 c 喂入 PrintStage，单独隔离直扫去串色与 S 曲线的逐像素误差。
+        let pure_c: Vec<[f32; 4]> = traces
+            .iter()
+            .map(|t| [t.c[0] as f32, t.c[1] as f32, t.c[2] as f32, 1.0])
+            .collect();
+        let pure_c_tex = gpu.upload_texture(
+            NEGATIVE_FORMAT,
+            input.size.width,
+            input.size.height,
+            &f32_bytes(&pure_c),
+        );
+        let out_tex = PrintStage::create_output(&gpu.device, input.size);
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        print.apply(handles(gpu), &mut encoder, &st, &pure_c_tex, &out_tex);
+        gpu.submit_and_wait(encoder);
+        let out_rgb = gpu.read_rgba32f(&out_tex);
+
+        // 1. 探针比对 33³ 四面体去串色净密度 u(c)。
+        let probe_u = run_print_probe(
+            gpu,
+            &print,
+            &pure_c_tex,
+            input.size,
+            "probe_direct_neg_unmix",
+        );
+        check_values(
+            gpu,
+            &probe_u,
+            &input,
+            &traces,
+            &format!("底片直扫 {paper_id} u(c)"),
+            1e-4,
+            |t| t.log_h_print,
+            |a, b| (a - b).abs(),
+        );
+
+        // 2. 完整输出工作空间线性 RGB（10 位码值 ≤ 0.1）。
+        let worst_code = out_rgb
+            .iter()
+            .zip(&traces)
+            .flat_map(|(g, t)| (0..3).map(move |k| (code(t.rgb[k]) - code(f64::from(g[k]))).abs()))
+            .fold(0.0f64, f64::max);
+        eprintln!(
+            "底片直扫 {paper_id} 完整输出（{}）：最大差 {worst_code:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
+            gpu.info.name
+        );
+        assert!(worst_code <= MAX_CODE_ERROR);
+    }
+
+    // 3. 含完整空间散射、光晕、解耦 DIR 与低密度防偏置颗粒的整图对比。
+    let size = Size::new(320, 240);
+    let mut pixels = vec![[0.18f32; 3]; size.pixels() as usize];
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let idx = (y * size.width + x) as usize;
+            if x < 80 {
+                // 含纯黑与 −3 EV 极暗区，同时考验 P0-5 低密度颗粒包络 GPU vs f64 精度。
+                pixels[idx] = if y < 120 { [0.0; 3] } else { [0.0225; 3] };
+            } else if x < 160 {
+                let hi = ((x / 8) + (y / 8)) % 2 == 0;
+                pixels[idx] = if hi { [0.9; 3] } else { [0.03; 3] };
+            } else if x < 240 {
+                pixels[idx] = [0.65, 0.12, 0.08];
+            } else {
+                pixels[idx] = [3.0, 2.5, 2.0];
+            }
+        }
+    }
+    let img = LinearImage::from_f32(size, pixels);
+    let full_params = FilmParams {
+        exposure: 0.25,
+        halation: 1.0,
+        dir: 1.0,
+        grain: 1.0,
+        print_exposure: -0.2,
+        filters: [5.0, -4.0, 3.0],
+        ..Default::default()
+    };
+    let mut full_st = state(&full_params);
+    full_st.print.paper = DIRECT_SCAN_STANDARD_ID.into();
+    let (_, out_rgb) = run_stages(gpu, &mut negative, &mut print, &full_st, &img);
+    let ref_rgb = reference::apply_image(
+        data::portra_direct_scan_standard(),
+        &full_params,
+        size,
+        &img.values,
+    );
+    let worst = out_rgb
+        .iter()
+        .zip(&ref_rgb)
+        .flat_map(|(g, r)| (0..3).map(move |k| (code(r[k]) - code(f64::from(g[k]))).abs()))
+        .fold(0.0f64, f64::max);
+    eprintln!(
+        "底片直扫完整空间+DIR+P0-5颗粒输出（{}）：最大差 {worst:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
+        gpu.info.name
+    );
+    assert!(worst <= MAX_CODE_ERROR);
 }

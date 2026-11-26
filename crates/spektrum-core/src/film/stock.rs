@@ -207,6 +207,8 @@ pub struct FilmStock {
     pub kind: StockKind,
     /// 显示名。
     pub name: String,
+    /// 彩色负片按品类推荐的默认印放介质编号（向后兼容扩展，格式第 3 版，见 `film-data.md` 第 3.3 节）。
+    pub recommended_paper: Option<String>,
     pub data_version: String,
     pub generated_by: String,
     pub license: String,
@@ -240,6 +242,8 @@ struct RawStock {
     id: String,
     kind: String,
     name: String,
+    #[serde(default)]
+    recommended_paper: Option<String>,
     data_version: String,
     generated_by: String,
     license: String,
@@ -520,10 +524,31 @@ impl RawStock {
             (StockKind::BwNegative | StockKind::BwPaper, _) => return Err(bw_in_color_layout()),
         };
 
+        let recommended_paper = match (kind, self.recommended_paper) {
+            (StockKind::Negative, Some(paper)) => {
+                check_id(&paper).map_err(|_| {
+                    invalid(
+                        "recommended_paper",
+                        format!("“{paper}” 只能用小写字母、数字、连字符"),
+                    )
+                })?;
+                Some(paper)
+            }
+            (StockKind::Negative, None) => None,
+            (_, Some(_)) => {
+                return Err(invalid(
+                    "recommended_paper",
+                    "只有彩色负片可以写 recommended_paper",
+                ));
+            }
+            (_, None) => None,
+        };
+
         Ok(FilmStock {
             id: self.id,
             kind,
             name: self.name,
+            recommended_paper,
             data_version: self.data_version,
             generated_by: self.generated_by,
             license: self.license,
@@ -737,6 +762,7 @@ impl RawBwNegative {
             id: self.id,
             kind,
             name: self.name,
+            recommended_paper: None,
             data_version: self.data_version,
             generated_by: self.generated_by,
             license: self.license,
@@ -802,6 +828,7 @@ impl RawBwPaper {
             id: self.id,
             kind,
             name: self.name,
+            recommended_paper: None,
             data_version: self.data_version,
             generated_by: self.generated_by,
             license: self.license,

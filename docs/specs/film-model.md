@@ -887,10 +887,14 @@ M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒�
       - 当 $s_{\text{dir}} = 0$ 时精确退化为 M3 无 DIR 结果；
       - 当 $s_{\text{dir}} = 1$ 时精确等于物理反推结果 $C_{\text{raw}}^{(1)}(\lg H - A\bar{c})$；
       - 对任意 $s_{\text{dir}}$ 和任意大面积均匀灰阶，$\bar{c} = c_0 = C_{\text{gray}}(x) \Rightarrow C_{\text{raw}}^{(1)}(\lg H - A c_0) \equiv c_0 \Rightarrow c \equiv c_0$，**大面积灰阶误差严格为 0**，且拖动 `dir` 滑块零重建表！
-- **空间化学扩散**：
+- **空间化学扩散与层间耦合解耦（2026-11-26 修订，D-35 补充 / Phase 1）**：
+  - 物理上，同层横向显影剂耗竭（Eberhard 边缘过冲效应，化学扩散尺度 $\sigma_{\text{dir},j} \approx 15\text{–}126\;\mu\text{m}$）跨越多个像素产生空间模糊 $\bar{c}_j$；而相邻乳剂层之间的纵向层间抑制（IIE，乳剂层间距仅 $2\text{–}5\;\mu\text{m}$）在所有预览与出图尺度下均处于亚像素局域范围，直接作用于未模糊的初始染料量 $c_{0,i}$。
   - 先用中灰曲线算初始染料量 $c_0 = C_{\text{gray}}(\lg H)$；
-  - 对 $c_{0,i}$ 做高斯卷积（标准差 $\sigma_{\text{px},i} = \sigma_{\text{dir},i} / \text{pixel\_um}$，`clamp-to-edge`）得 $\bar{c}_i$，算法见下面“化学扩散怎么算”；
-  - 计算 $\lg H_{\text{eff},j} = \lg H_j - \sum_{i=1}^{3} A_{ji}\,\bar{c}_i$，查 $C_{\text{raw}}^{(1)}$ 得 $c_{\text{full}}$，再按 $s_{\text{dir}}$ 混合并夹到 $\ge 0$。
+  - 对 $c_{0,j}$ 做高斯卷积（标准差 $\sigma_{\text{px},j} = \sigma_{\text{dir},j} / \text{pixel\_um}$，`clamp-to-edge`）得 $\bar{c}_j$，算法见下面“化学扩散怎么算”；
+  - 计算解耦抑制量与有效曝光：
+    $$\text{inhib}_j = A_{jj}\,\bar{c}_j + \sum_{i \neq j} A_{ji}\,c_{0,i}, \qquad \lg H_{\text{eff},j} = \lg H_j - \text{inhib}_j$$
+    查 $C_{\text{raw}}^{(1)}$ 得 $c_{\text{full}}$，再按 $s_{\text{dir}}$ 混合并夹到 $\ge 0$。
+  - 对任意大面积均匀灰阶与均匀色块，$\bar{c}_j \equiv c_{0,j}$，因此 $g_j(x)$、$C_{\text{raw}}^{(1)}$ 与大面积灰阶严格零误差性质完全保持不变。
 - **化学扩散怎么算（2026-11-25 改，第 2 批）**：三层共用一个整数倍数 $m$，由三层里最小的 $\sigma$ 定：
   $$m = \operatorname{clamp}\bigl(\lfloor (\min_i \sigma_{\text{px},i} + 0.4) / 1.5 \rfloor,\ 1,\ 8\bigr)$$
   - $m = 1$（最小的 $\sigma$ 不到 2.6 px）：逐像素直接卷积，可分离，权重 $\propto e^{-d^2/(2\sigma^2)}$，半宽 $\lceil 3\,\sigma_{\text{px},i} \rceil$，和原来一样（上限 64 px 还在，但只有最大的 $\sigma$ 是最小的 8 倍以上才碰得到；12 款最多差 3.6 倍）。
@@ -916,9 +920,9 @@ M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒�
 - **参数从哪来（2026-11-25 复核后改，D-35 补充）**：
   - 散射半径 $r_{\text{opt},k}$、化学扩散 $\sigma_{\text{dir},k}$ 由手册各层 MTF 按 $m(f) = m_{\text{opt}}(f)\,[1 + a_k(1 - e^{-2\pi^2\sigma^2 f^2})]$ 离线拟合（`spektrum-digitize pack`）。拟合的散射半径、增益落在搜索边界上时报错。手册只给出 $\sigma$ 的下限时（$\sigma$ 再大均方根也不超过最优值 0.1 个百分点；富士三款单条 visual MTF 在最低频就到 113%–119%，按化学扩散理解，项目所有者 2026-11-25 定），取满足这个容差的最小 $\sigma$（三款 105–126 μm）。
   - 层间（非对角）项 $A_{ji}$（$i \ne j$）是手定的常数（`stocks.toml` 的 `dir_interlayer`），没有手册或论文给的数。
-  - **对角项 $A_{jj}$ 由手册 MTF 拟合**：引擎在中性正弦靶上的 MTF 按小信号线性化是
-    $$M_j(f) = \frac{m_{\text{opt},j}(f) - \sum_i A_{ji}\gamma_i G_i(f)\,m_{\text{opt},i}(f)}{1 - \sum_i A_{ji}\gamma_i},\qquad G_i(f) = e^{-2\pi^2\sigma_{\text{dir},i}^2 f^2}$$
-    （第 $i$ 层的初始染料量带着自己的散射 $m_{\text{opt},i}$，所以抑制项乘的是 $m_{\text{opt},i}$，不是被抑制的第 $j$ 层的；2026-11-25 由 $m_{\text{opt},j}(1 - \sum A\gamma G)/(1 - \sum A\gamma)$ 补上，对角拟合值变化 ≤ 0.003，第三层校验里色样的 ΔE00 变化 ≤ 0.007。$\gamma_i$ 是中灰正常曝光点处染料量对 $\lg H$ 的斜率，DIR 不改中灰曲线，所以和 $A$ 无关；三层散射相同、$\sigma$ 只有一个时就是上面拟合的形式，$a = \sum A\gamma / (1 - \sum A\gamma)$）。`pack` 先按对角为 0 的胶片包让引擎建表取 $\gamma$，再逐行最小二乘拟合 $A_{jj} \ge 0$ 使 $M_j$ 贴合手册这一层的 MTF；层间项单独就超过手册允许的增益时，对角取 0、层间项按比例缩小（PRO 400H、Superia X-TRA 400 的绿层，缩到 0.965、0.978 倍）。复核前对角项是手写的，引擎在 10–20 c/mm 比手册锐 10–49 个百分点（D-35 补充）。
+  - **对角项 $A_{jj}$ 由手册 MTF 拟合（2026-11-26 解耦后修订）**：解耦后仅对角项带化学扩散传递函数 $G_j(f) = e^{-2\pi^2\sigma_{\text{dir},j}^2 f^2}$，非对角层间项作用于局域 $c_{0,i}$，引擎在中性正弦靶上的小信号线性化 MTF 为：
+    $$M_j(f) = \frac{m_{\text{opt},j}(f)\bigl(1 - A_{jj}\gamma_j G_j(f)\bigr) - \sum_{i \neq j} A_{ji}\gamma_i\,m_{\text{opt},i}(f)}{1 - \sum_{i=0}^{2} A_{ji}\gamma_i},\qquad G_j(f) = e^{-2\pi^2\sigma_{\text{dir},j}^2 f^2}$$
+    当 $A_{jj} = 0$ 时（无化学过冲的胶片），若各层散射相近则 $M_j(f) \approx m_{\text{opt},j}(f)$，高频增益自然为 1，不再出现旧耦合式把无过冲胶片（尤其是反转片 Astia 100F、E100、E100VS 红层）的手写层间串色 $A_{ji}$ 误清零或压缩的缺陷。`pack` 先按对角为 0 的胶片包让引擎建表取 $\gamma$，再逐行最小二乘只拟合对角项 $A_{jj} \ge 0$ 使 $M_j$ 贴合手册这一层的 MTF，层间项 `dir_interlayer` 始终原样保留、不再缩小。
   - 第三层校验的 `negative_mtf` 检查引擎实际的 MTF（第 18 节）。
 
 ### 19.4 物理颗粒（P0-4，作用在 L2 负片染料量 $c$ 上，DIR 之后）
@@ -946,8 +950,12 @@ M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒�
   - $1.1 < q \le 3.25$：$R = 2$，再加 $A(1) = \hat c(1)$，牛顿法（从下一条的高斯起步，3–4 步收敛，固定最多 16 步）；
   - $q > 3.25$：$R = \min(\lceil 3\sigma_k \rceil, 8)$ 的高斯取样，$\sigma_k = \sqrt{q^2/16 + 1/12}$（云的方差加像素面积的一半三角形方差），按零频功率归一。
   - 归一：$(\sum k)^2 = 1/(p \sqrt{V_{48}})$ 恒成立（$\sum_m c(m) = 1/p$）。相关的误差见下面的验收；$q > 10$（$R$ 到 8 被夹住）以上误差变大，那是 1.2 μm/px 以下，16 mm 的 1 亿像素才碰到。
-- **输出**：$\sigma_{48,k}(c_k)$ 是胶片包的“染料量 → 染料量的 RMS”曲线，夹到印放表下限 $\ge 0$：
-  $$c'_k = \max\bigl(0,\; c_k + s_{\text{grain}}\,\sigma_{48,k}(c_k)\,\tilde z_k\bigr)$$
+- **输出与低密度暗部 $C^1$ 防偏置包络（2026-11-26 修订，落实 2026-11-25 审计 P0-5 预警）**：
+  - 彩色负片在 $c = 0$（未曝光片基）处的颗粒度模板 $\sigma_{48,k}(0) > 0$（蓝层尤其高，约为红/绿层的 2 倍）；直接执行 $\max(0, c_k + \sigma_{\text{px},k} z)$ 会在片基附近单边截断负半支，使三通道产生不等的正向期望漂移 $\mathbb{E}[\max(0, \sigma z)] \approx 0.4\sigma$，经底片直扫的确定性黑点补偿后会在极暗部引发偏蓝/绿雾化。
+  - 记单像素噪声标准差 $\sigma_{\text{px},k}(c_k) = s_{\text{grain}}\,\sigma_{48,k}(c_k)\,g_{\text{grain}}$（其中 $g_{\text{grain}} = \text{GrainKernel::gain()} = \sum k_i^2$）。在 $c_k \in [0, 3\sigma_{\text{px},k}]$ 内施加 $C^1$ 光滑过渡包络：
+    $$u_k = \operatorname{clamp}\!\left(\frac{c_k}{\max(3\sigma_{\text{px},k},\; 10^{-12})},\; 0,\; 1\right), \qquad w_k = u_k^2(3 - 2u_k)$$
+    $$c'_k = \max\bigl(0,\; c_k + w_k\,s_{\text{grain}}\,\sigma_{48,k}(c_k)\,\tilde z_k\bigr)$$
+  - 性质：$c_k = 0$ 时 $w_k = 0$，零均值截断偏置严格归零；对任意 $c_k > 0$，有效信噪比 $c_k / (w_k \sigma_{\text{px},k}) \ge 8/3 \approx 2.67$（均值截断偏置 $< 0.05\%$）；对所有 $c_k \ge 3\sigma_{\text{px},k}$（45 MP 下 $c \ge 0.06$、2560 px 预览下 $c \ge 0.04$），$w_k \equiv 1$ 严格恒等，中间调、高光及全部 `negative_granularity`（净密度 0.5 / 1.0 / 1.5）逐位不变。GPU 将 `kernel.gain()` 打包入已有 `GrainParams.weights[0].y`，零额外绑定与零结构扩容。
 - **GPU**：DIR 的最后一遍里，每个 8 × 8 的工作组先把自己和周围 $R$ 圈的 $z$ 算进工作组共享内存（$(8 + 2R)^2$ 个样，$R = 1$ 时每像素 1.56 个，$R = 2$ 时 2.25 个），再各自求和。$z$ 只由整图坐标决定，所以零额外纹理边界、分块零接缝。
 - **颗粒度曲线从哪来（`spektrum-digitize pack`，`pack/grain.rs`，D-35；2026-11-25 补充）**：
   - **密度计的 σ 换成染料量的 σ**：手册的颗粒度是密度计读出的，引擎的颗粒加在染料量 $c$ 上（三层各自独立的噪声），两者不是一回事：密度计的每个通道看到的是三层染料加在一起的。VISION3 三款手册给了分层的 48 μm 漫射 rms 颗粒度曲线（Status M），沿中灰（颗粒度图自己的三条密度曲线，同一横轴）逐点换算：由 Status M 净密度反解染料量 $c$（同 L2 的反解，第 11.2 节），取雅可比 $J_{kj} = \partial D_{M,k}/\partial c_j = \sum \Pi_k 10^{-D} d_j / \sum \Pi_k 10^{-D}$，三层颗粒独立时 $\sigma_{M,k}^2 = \sum_j J_{kj}^2 \sigma_{c,j}^2$，解 $(J \circ J)\,\sigma_c^2 = \sigma_M^2$。解出负的方差说明数据和“三层独立”对不上，报错，不夹成 0（三款都没有负的）。250D 在三个通道净密度都是 1.0 处：$c$ = 1.080、0.940、0.998，$\sigma_M \times 10^3$ = 5.38、6.31、13.41，$\sigma_c \times 10^3$ = 6.32、7.35、15.13。2026-11-25 以前把 Status M 的净密度、$\sigma_M$ 直接当 $c$ 和 $\sigma_c$ 用，引擎实际的 Status M 颗粒只有手册的 0.81–0.97 倍。
@@ -1027,18 +1035,18 @@ M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒�
 ### 21.3 DIR 边缘与层间效应的符号翻转（`dir_sign = +1.0`）
 
 - **物理机制**：在 E-6 / K-14 反转工艺中，高曝光区在一显（黑白负像显影）消耗更多显影剂并向邻近释放抑制剂，抑制邻近一显 → 邻近保留更多卤化银 → 二显成色生成**更多染料（更暗）**，从而使亮边更亮、暗边更暗，产生与负片一致的边缘过冲锐化（MTF > 100%）与层间增饱和（IIE）。
-- **统一公式**：定义符号常数 $\text{dir\_sign} = -1.0$（负片）或 $+1.0$（反转片），与第 19.3 节完全合并为一套代码与着色器（`NegativeParams.curve.z = dir_sign`，零分支开销）：
-  $$\lg H_{\text{eff}, j} = \lg H_j + \text{dir\_sign} \cdot \sum_{i=0}^{2} A_{ji}\,\bar{c}_i$$
+- **统一解耦公式（2026-11-26 修订，同第 19.3 节）**：定义符号常数 $\text{dir\_sign} = -1.0$（负片）或 $+1.0$（反转片），对角项作用于化学扩散后的 $\bar{c}_j$，非对角层间项作用于局域 $c_{0,i}$，与第 19.3 节完全合并为一套代码与着色器（`NegativeParams.curve.z = dir_sign`，零分支开销）：
+  $$\text{inhib}_j = A_{jj}\,\bar{c}_j + \sum_{i \neq j} A_{ji}\,c_{0,i}, \qquad \lg H_{\text{eff}, j} = \lg H_j + \text{dir\_sign} \cdot \text{inhib}_j$$
 - **离线反推无 DIR 原曲线 $C_{\text{raw}}^{(1)}$**：
-  - 大面积均匀灰阶映射为
+  - 大面积均匀灰阶（$\bar{c} = c_0$）映射不变：
     $$g_j(x) = x + \text{dir\_sign} \cdot \sum_{i=0}^{2} A_{ji}\,C_{\text{gray},i}(x)$$
   - 对反转片（$C_{\text{gray},i}'(x) \le 0$），导数满足
     $$g_j'(x) = 1 - \sum_{i=0}^{2} A_{ji}\,|C_{\text{gray},i}'(x)| > 0$$
   - 只要整条特性曲线上 $\max_x \sum_i A_{ji} |C_{\text{gray},i}'(x)| < 1$，$g_j(x)$ 严格单调递增，反推曲线 $C_{\text{raw},j}^{(1)}(g_j(x)) = C_{\text{gray},j}(x)$ 存在唯一，**对任意 $s_{\text{dir}}$ 大面积均匀灰阶误差严格为 0**。
 - **线性化 MTF 与 `pack` 对角项拟合**：
-  - 记 $|\gamma_i| = |C_{\text{gray},i}'(x_{\text{ref}})| > 0$，反转片在中性正弦靶下的小信号 MTF 与第 19.3 节负片公式完全同构（仅以 $|\gamma_i|$ 替换 $\gamma_i$）：
-    $$M_j(f) = \frac{m_{\text{opt},j}(f) - \sum_i A_{ji}\,|\gamma_i|\,G_i(f)\,m_{\text{opt},i}(f)}{1 - \sum_i A_{ji}\,|\gamma_i|}$$
-  - 因反转片直线段斜率 $|\gamma_i| \approx 1.5\text{–}2.3$ 约为负片（$0.5\text{–}0.7$）的 3 倍，`stocks.toml` 中手定的层间非对角项 $A_{ji}$ 相应按斜率倒数取负片约 $1/3$（`0.025–0.045`），使层间增益 $A_{ji}|\gamma_i|$ 保持合理量级；对角项 $A_{jj}$ 仍由 `pack` 贴合手册 MTF 离线拟合，同时约束整条特性曲线上 $g_j(x)$ 严格单调递增。
+  - 记 $|\gamma_i| = |C_{\text{gray},i}'(x_{\text{ref}})| > 0$，解耦后反转片在中性正弦靶下的小信号 MTF 与第 19.3 节负片公式完全同构（仅以 $|\gamma_i|$ 替换 $\gamma_i$）：
+    $$M_j(f) = \frac{m_{\text{opt},j}(f)\bigl(1 - A_{jj}|\gamma_j|G_j(f)\bigr) - \sum_{i \neq j} A_{ji}\,|\gamma_i|\,m_{\text{opt},i}(f)}{1 - \sum_{i=0}^{2} A_{ji}\,|\gamma_i|}$$
+  - 因反转片直线段斜率 $|\gamma_i| \approx 1.5\text{–}2.3$ 约为负片（$0.5\text{–}0.7$）的 3 倍，`stocks.toml` 中手定的层间非对角项 $A_{ji}$ 相应按斜率倒数取负片约 $1/3$（`0.025–0.045`），使层间增益 $A_{ji}|\gamma_i|$ 保持合理量级；对角项 $A_{jj} \ge 0$ 由 `pack` 贴合手册 MTF 离线拟合（并受全曲线单调上界约束），`dir_interlayer` 完整保留不再被无过冲 MTF（Astia 100F、E100、E100VS 红层）误清零。
 
 ### 21.4 物理颗粒（Siedentopf 平方根模型与手册毛/净视觉密度标定，2026-11-26 定）
 
@@ -1059,7 +1067,19 @@ M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒�
 
 - **逐级对比与整链阈值（QA-01 / QA-02）**：与负片完全一致——L1 `log_h`（夹到曲线范围）≤ `5 × 10⁻⁴`、L2 `c0` ≤ `5 × 10⁻⁵`、DIR 后 `c_dir` ≤ `5 × 10⁻⁴`、颗粒 PRNG 整数逐位一致、L5 `xyz` 相对误差 ≤ `2 × 10⁻⁴`、输出按第 6.1 节工作空间 10 位码值 ≤ `0.1`（整链 ≤ `1.0`）。
 - **离散误差阈值（D-22）**：特性曲线（4096 点）≤ `0.05`、扫描表（65³ 存 $\lg XYZ$）≤ `0.25`、合计 ≤ `1.0` 个 10 位码值（跳过 33³ 印放表，离散误差更低）。
-- **性能预期（D-40）**：`PrintStage` 跳过 L3/L4 仅执行一次 65³ 四面体查表与 3×3 矩阵乘，`NegativeStage` 无额外分支开销，耗时不高于彩色负片，轻松满足 60 Hz 硬底线（引擎 ≤ 14 ms、预览链路 ≤ 16 ms）与高端机型 120 Hz 加分项（≤ 7 ms / ≤ 8 ms）。
+- **性能预期（D-40）**：`PrintStage` 跳过 L3/L4 仅执行一次 65³ 四面体查表、3×3 矩阵乘与高光肩部滚降，`NegativeStage` 无额外分支开销，耗时不高于彩色负片，轻松满足 60 Hz 硬底线（引擎 ≤ 14 ms、预览链路 ≤ 16 ms）与高端机型 120 Hz 加分项（≤ 7 ms / ≤ 8 ms）。
+
+### 21.6 温和 SDR 高光肩部滚降（2026-11-26 增补，Phase 1 / D-39 补充）
+
+- **动机**：反转片直接透射扫描经透明片基白归一后，部分极亮高光逼近 `1.0` 容易在 8 位 SDR 显示上呈现数码硬切白，而传统幻灯片观片灯箱与投影银幕的高光受环境杂散光与人眼亮适应影响，呈现温和的胶片肩部压缩。
+- **公式（拐点以下逐位不变、$C^2$ 连续、零超越函数）**：在 `reversal_scan` 输出工作空间线性 Rec.2020 RGB 的最后一步，对三个通道独立施加拐点 $k = 0.82$、余量 $h = 1 - k = 0.18$ 的双曲平方根滚降：
+  $$f(x) = \begin{cases} x, & x \le k \\[4pt] k + h\,\dfrac{t}{\sqrt{1 + t^2}}, & x > k,\quad t = \dfrac{x - k}{h} \end{cases}$$
+- **性质**：
+  - $x \le 0.82$（覆盖全部暗部、中灰 0.18 与绝大部分亮部）**逐位不变**，严格坚守 D-39“保留各款反转片原厂白平衡与中灰曝光锚定”；
+  - 拐点 $x = 0.82$ 处 $f(k) = k$、$f'(k) = 1$、$f''(k) = 0$（$C^2$ 光滑衔接，无色带突变）；
+  - $x = 1.0$ 映射至 $0.82 + 0.18 / \sqrt{2} \approx 0.9473$（约合 sRGB 8 位码值 `248/255`），保持通透白点上限的同时保留高光渐变层次；
+  - 仅用单次 `sqrt`（IEEE-754 0.5 ULP），无超越函数，跨 Metal / Vulkan / DX12 一致，且几乎零性能开销。
+  - `reference::scan()` 本身仍返回滚降前的原始线性扫描 RGB 与 XYZ（供 `probe_reversal_xyz` 与 `65³` 扫描表离散误差检验），`reversal_shoulder()` 仅施加于 `PrintOutput::DirectScan` 的最终 RGB 输出（`reference::trace`、`reference::print_pixel` 与 WGSL `reversal_scan`）。
 
 ## 22. 黑白负片与黑白可变反差相纸（`StockKind::BwNegative` / `StockKind::BwPaper`，阶段 3，D-39）
 
@@ -1191,5 +1211,63 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
 | [ISO6846] | ISO 6846:1992 黑白相纸的感光度和范围（Ilford 两份手册的 ISO R 按它）。原文没有读到 | 第二层校验 |
 | [Nut13] | P. G. Nutting, On the absorption of light in heterogeneous suspended media, Phil. Mag. 26 (1913)；Dainty & Shaw, *Image Science*（1974）第 2–3 章 | 22.6 |
 | [Nel71] | C. N. Nelson, Photogr. Sci. Eng. 15(1), 1971（同第 19.3 节） | 22.5 |
+
+## 23. 彩色负片底片直扫 / 数字反转（`PrintOutput::DirectNegScan`，2026-11-26 定，Phase 1 / D-41）
+
+> 状态：**已定（2026-11-26，项目所有者确认 Phase 1 规格细节）**。在 `PrintStage` 中与光学印放（`Optical`）、反转片直扫（`DirectScan`）、黑白印放（`Bw`）并列新增第四条输出分支 `DirectNegScan`（面向彩色负片），提供商业冲印店电分/台式扫描仪式（无暗房相纸染料串色、高宽容度、中灰准确、暗部扎实）的物理数字反转管线。**严禁在实体相纸与反转片分支引入任何非物理去串色；严禁在底片直扫中做分通道反差矫正（严守每卷胶片自带的红/绿/蓝曲线差异与个性）或随帧直方图自适应漂移（保证拖动参数、分块出图与序列帧严格确定性一致）。**
+
+### 23.1 两种内置预设档案（`DirectScanProfile`）
+
+底片直扫作为引擎内置虚拟扫描仪输出模式，不依赖外部胶片包文件，其编号直接存于编辑状态 `[print] paper`（`EditState` 格式第 7 版，见 `film-data.md` 第 5.5 节）：
+
+| 编号 | 显示名（中 / 英） | 曲线反差 $\Gamma$ | 定位与观感 |
+|---|---|---:|---|
+| `direct-scan-standard` | 底片直扫（标准） / Direct Scan (Standard) | `2.20` | 经典商业扫描仪标准 2 号反差：CIE 224 静物彩度中位比约 `1.00–1.05`，$-3\text{ EV}$ 暗部 $L^* \le 2.5$ 扎实通透 |
+| `direct-scan-soft` | 底片直扫（柔顺） / Direct Scan (Soft) | `1.75` | 宽容度优先的柔和扫描：暗部层次舒展（$-3\text{ EV}$ $L^* \approx 3.5\text{–}6.2$）、高光肩部更平缓，适合大光比人像与后期微调 |
+
+### 23.2 窄带透射读取与固定参考染料基宽带去串色
+
+1. **窄带 RGB 扫描仪通道光谱权重 $W_k(\lambda)$**：模拟专业底片扫描仪的红/绿/蓝窄带 LED 光源与滤镜组合，在模型光谱网格（380–780 nm 每 5 nm，81 点）上定义三个中心波长为 $(655,\; 545,\; 450)\text{ nm}$、半高全宽 $\text{FWHM} = 22\text{ nm}$（高斯标准差 $\sigma = 22 / (2\sqrt{2\ln 2}) \approx 9.3426\text{ nm}$）的归一化高斯权重：
+   $$W_k(\lambda) = \frac{\exp\!\left(-\dfrac{(\lambda - \mu_k)^2}{2\sigma^2}\right)}{\sum_{\lambda'} \exp\!\left(-\dfrac{(\lambda' - \mu_k)^2}{2\sigma^2}\right)}, \qquad \mu = (655,\; 545,\; 450)\text{ nm}$$
+2. **固定解析参考 C-41 染料基 $d^{\text{ref}}_j(\lambda)$（洁净室解析常数，全胶片共用）**：
+   - 不读取、不内嵌任何厂商手册曲线（严守 D-27 / D-32），用高斯叠加构造典型 C-41 青/品/黄染料的解析形状（主吸收峰 + 典型次吸收）：
+     $$\begin{aligned}
+     d^{\text{raw}}_C(\lambda) &= g(\lambda;\, 685, 58) + 0.030\,g(\lambda;\, 430, 45) + 0.010\,g(\lambda;\, 555, 40) \\
+     d^{\text{raw}}_M(\lambda) &= g(\lambda;\, 548, 36) + 0.008\,g(\lambda;\, 435, 35) + 0.012\,g(\lambda;\, 635, 45) \\
+     d^{\text{raw}}_Y(\lambda) &= g(\lambda;\, 445, 38) + 0.016\,g(\lambda;\, 510, 28)
+     \end{aligned}$$
+     其中 $g(\lambda;\, \mu, \sigma) = \exp\!\left(-\frac{(\lambda - \mu)^2}{2\sigma^2}\right)$，每条先按峰值归一。
+   - **中性单位增益归一**：离线/建表期一次性求解唯一正标量三元组 $(s_C, s_M, s_Y)$，使单位中性参考染料和在窄带扫描仪下精确读出等密度 $(1, 1, 1)$：
+     $$D_k^{\text{scan}}\!\left[\sum_{j=0}^{2} s_j d^{\text{raw}}_j\right] = 1.0 \quad (k = 0, 1, 2), \qquad d^{\text{ref}}_j(\lambda) = s_j\,d^{\text{raw}}_j(\lambda)$$
+     该归一保证等密度中性灰 $\Delta D = (d, d, d)$ 经去串色后恒为 $u = (d, d, d)$，消除参考染料峰值偏移对灰阶斜率的人为扭曲，同时仅移除染料间的色度串扰、**绝不做分通道反差矫正**。
+3. **净透射密度读取与宽带反解（33³ 四面体去串色表 `unmix`）**：
+   - 对负片染料量 $c = (c_C, c_M, c_Y)$，总光谱密度为 $D(\lambda; c) = D_{\min}(\lambda) + \sum_{j=0}^{2} c_j d_j(\lambda)$；扣除未曝光片基密度得净窄带扫描密度：
+     $$\Delta D_k(c) = D_k^{\text{scan}}[D(\cdot; c)] - D_k^{\text{scan}}[D_{\min}]$$
+   - 以牛顿法（残差 $< 10^{-12}$）反解等效纯通道净密度 $u(c) = (u_R, u_G, u_B)$：
+     $$D_k^{\text{scan}}\!\left[\sum_{j=0}^{2} u_j\,d^{\text{ref}}_j\right] = \Delta D_k(c), \qquad k \in \{0, 1, 2\}$$
+   - 建表期在负片染料量范围 $[\min(0, \text{lo}_j),\; \text{hi}_j]$ 上预计算 33³ 四面体查表 `unmix`（与 `print_table` 同结构，按负片编号缓存在 `ModelCache` 中，`standard ↔ soft` 共享同一张 `Arc<Lut3>`，受 `trim_caches` 裁剪）。因 `c → u(c)` 近乎线性，33³ 四面体离散误差极小（实测 $< 0.01$ 个 10 位码值）。
+
+### 23.3 印放曝光 / 滤色偏移、确定性 Grade-2 S 曲线与精确黑点补偿
+
+1. **中灰锚定与暗房参数复用**：
+   - 正常曝光点中灰的负片染料量 $c_{\text{mid}} = C_{\text{gray}}(\lg H_{\text{ref}})$（大面积均匀，DIR 不改它），查去串色表得 $u_{\text{mid}} = u(c_{\text{mid}})$（仅三个偏移量，三通道共享完全相同的密度刻度，无分通道斜率缩放）。
+   - 复用界面现有的印放曝光 $E_p$（档，加大变暗、减小变亮）与 CMY 滤色 $F = (F_C, F_M, F_Y)$（CC，增大对应红/绿/蓝变亮），与第 13.2、22.7 节保持同一物理密度单位与暗房方向：
+     $$d_k = (u_k - u_{\text{mid},k}) - \lg 2 \cdot E_p + \frac{F_k}{100}$$
+2. **确定性 $C^\infty$ Grade-2 S 曲线与精确黑点补偿**：
+   - 令 $p = 2$、$a_0 = 0.18^{-1/2} - 1 = \frac{10}{3\sqrt{2}} - 1 \approx 1.3570226039551585$，定义解析单调 S 曲线（仅需 `exp2`、倒数与平方，无 `pow`，指数夹在 $[-80, 80]$ 防止极端参数下 `f32` 溢出）：
+     $$S_\Gamma(x) = \left(1 + a_0 \cdot 2^{\operatorname{clamp}(-\Gamma \log_2 10 \cdot x,\; -80,\; 80)}\right)^{-2}$$
+   - **建表期一次性黑点补偿**：对每个通道 $k$，未曝光片基 $c = (0, 0, 0)$ 对应 $u = (0, 0, 0)$，即 $d_{\text{base},k} = -u_{\text{mid},k}$。建表期用单调二分法（残差 $< 10^{-13}$）求解微偏移 $\delta_k$，使同时满足 $c = 0 \mapsto y_k = 0$ 与 $c = c_{\text{mid}} \mapsto y_k = 0.18$：
+     $$y_{\text{base},k} = S_\Gamma(d_{\text{base},k} + \delta_k), \qquad \frac{S_\Gamma(\delta_k) - y_{\text{base},k}}{1 - y_{\text{base},k}} = 0.18$$
+   - 逐像素求值（零每帧直方图统计、零重建表）：
+     $$y_k = \max\!\left(0,\; \frac{S_\Gamma(d_k + \delta_k) - y_{\text{base},k}}{1 - y_{\text{base},k}}\right)$$
+3. **输出色彩空间变换**：将线性的 $(y_R, y_G, y_B)$（以 sRGB 原色与 D65 白点定义，保证扫描色域自然不过饱和）经固定 3×3 矩阵 $M_{\text{sRGB} \to \text{Rec.2020}}$ 换算至工作空间线性 Rec.2020 RGB 输出给显示编码或导出编码。
+
+### 23.4 精度、GPU 布局与性能预期
+
+- **GPU 布局**：`print.wgsl` 新增计算入口 `direct_neg_scan`，复用既有 144 字节 `PrintParams` 统一缓冲（`paper_curve.xy = [Γ·log2(10), a0]`、`print_offsets.xyz = −u_mid − lg2·E_p + F/100 + δ`、`print_lo/print_scale` 存 33³ `unmix` 表范围、`scan_lo.xyz = y_base`、`scan_scale.xyz = 1 / (1 − y_base)`、`rgb_rows = M_sRGB→2020`），仅绑定 1 张 33³ 存储缓冲（不分配相纸曲线与 65³ 扫描表）。
+- **逐级对比探针与阈值**：`probe_print.wgsl` 新增 `probe_direct_neg_unmix`（探针读回 $u(c)$，阈值 ≤ `1 × 10⁻⁴`）；最终输出工作空间线性 RGB 按第 6.1 节 10 位码值与 f64 参考对比 ≤ `0.1`（整链 QA-02 ≤ `0.11`）；33³ `unmix` 表对逐点精确光谱牛顿反解的离散误差 ≤ `0.05` 个 10 位码值。
+- **性能预期（D-40）**：`direct_neg_scan` 仅执行一次 33³ 四面体查表 + 一次解析 `exp2` + 3×3 矩阵乘（少一次 4096 点曲线查表与 65³ 四面体查表），速度优于光学印放，拖动曝光/滤色与切换 `standard ↔ soft` 零重建表，轻松守住 60 Hz 硬底线与 120 Hz 加分项。
+
+---
 
 都没有打开、搜索或引用同类开源项目的源码和数据（底线 1）。

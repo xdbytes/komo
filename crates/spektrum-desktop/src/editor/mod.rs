@@ -49,7 +49,9 @@ use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::edit::{self, EditState, FileError};
 use spektrum_core::export_encode::ExportSpace;
-use spektrum_core::film::{BwFilter, FilmLibrary, Frame, SceneLight, StockKind};
+use spektrum_core::film::{
+    BwFilter, DirectScanProfile, FilmLibrary, Frame, SceneLight, StockKind, is_direct_scan_id,
+};
 use spektrum_core::schedule::{Phase, RequestClock};
 
 use crate::assets::{brand_icon_large, brand_icon_small, studio_icon};
@@ -694,11 +696,12 @@ impl Editor {
         self.open_path(target, window, cx);
     }
 
-    /// 复位全部参数（保留当前照片的自动测光基准曝光，恢复胶片、印放与效果为默认值并记一步撤销）。
+    /// 复位全部参数（保留当前照片的自动测光基准曝光，恢复胶片、印放与效果为默认值、解除介质手动锁定并记一步撤销）。
     pub fn reset_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = &self.document else {
+        let Some(document) = &mut self.document else {
             return;
         };
+        document.set_paper_locked(false);
         let mut state = EditState::default();
         state.film.exposure = document.baseline_exposure();
         self.selected_preset = None;
@@ -970,6 +973,7 @@ impl Editor {
             Ok((photo, sidecar, loaded)) => {
                 // 首次打开且尚未保存 `.spektrum` 参数附属文件时，默认自动测光设置初始负片曝光（D-36）。
                 let auto_meter = matches!(&loaded, Ok(None));
+                let has_sidecar_state = matches!(&loaded, Ok(Some(_)));
                 let state = match loaded {
                     Ok(state) => state.unwrap_or_default(),
                     Err(error) => {
@@ -982,7 +986,17 @@ impl Editor {
                         EditState::default()
                     }
                 };
-                self.show_photo(photo, state, Some(sidecar), auto_meter, window, cx);
+                // 既有 `.spektrum` 附属文件若显式指定了非推荐介质，打开即视为手动锁定，保留原值不漂移。
+                let paper_locked = has_sidecar_state && self.is_paper_locked(&state);
+                self.show_photo(
+                    photo,
+                    state,
+                    Some(sidecar),
+                    auto_meter,
+                    paper_locked,
+                    window,
+                    cx,
+                );
             }
             Err(error) => {
                 log::warn!("打不开 {}: {error}", path.display());
@@ -1005,7 +1019,13 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_photo(photo, state, None, false, window, cx);
+        let paper_locked = self.is_paper_locked(&state);
+        self.show_photo(photo, state, None, false, paper_locked, window, cx);
+    }
+
+    /// 给定编辑状态的彩色印放介质是否偏离了该胶片的推荐默认介质（修订 D-34）。
+    fn is_paper_locked(&self, state: &EditState) -> bool {
+        state.print.paper != self.library.recommended_paper(&state.film.stock)
     }
 
     /// 判定给定编辑状态当前选中的是否为彩色正片（反转片，D-39 方案 A）。
@@ -1065,6 +1085,21 @@ impl Editor {
             };
             return (film, Some(paper));
         }
+        if let Some(profile) = DirectScanProfile::from_id(&state.print.paper) {
+            let scan_name = if exif {
+                profile.ascii_name().to_owned()
+            } else {
+                match profile {
+                    DirectScanProfile::Standard => {
+                        t!("inspector.direct_neg_scan_standard_full").into_owned()
+                    }
+                    DirectScanProfile::Soft => {
+                        t!("inspector.direct_neg_scan_soft_full").into_owned()
+                    }
+                }
+            };
+            return (film, Some(scan_name));
+        }
         (film, Some(name(&state.print.paper)))
     }
 
@@ -1093,12 +1128,14 @@ impl Editor {
             .update(cx, |ctrl, cx| ctrl.set_label(dir_label, dir_a11y, cx));
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn show_photo(
         &mut self,
         photo: Photo,
         state: EditState,
         sidecar: Option<Sidecar>,
         auto_meter: bool,
+        paper_locked: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1121,7 +1158,7 @@ impl Editor {
         } else {
             None
         };
-        let document = Document::new(&photo, state.clone(), sidecar);
+        let document = Document::new(&photo, state.clone(), sidecar, paper_locked);
         window.set_window_title(document.name());
         self.show_values(&state, window, cx);
         self.sync_stock_mode(&state, cx);
@@ -1336,7 +1373,9 @@ impl Editor {
     }
 
     /// 换胶片或印放介质：记一步。换的时候渲染线程要重新建表（规格第 7.1 节，约 0.1 s）。
-    /// 切到彩色正片（反转片）时仅替换 `film.stock`，保留 `print` 原值不清空（D-39 方案 A）。
+    /// - 切换彩色负片时：未手动锁定介质则自动匹配该负片的推荐默认介质（修订 D-34）；
+    /// - 手动点击任意彩色相纸、电影正片或底片直扫后锁定，之后切负片保持所选介质不变（直至全部复位）；
+    /// - 切到彩色正片（反转片）或黑白负片时仅替换 `film.stock`，保留 `print.paper` 原值不清空（D-39）。
     fn on_stock(
         &mut self,
         kind: StockKind,
@@ -1344,15 +1383,24 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(document) = &self.document else {
+        let Some(document) = &mut self.document else {
             return;
         };
         let mut state = document.state().clone();
         match kind {
-            StockKind::Negative | StockKind::Reversal | StockKind::BwNegative => {
+            StockKind::Negative => {
+                if !document.paper_locked() {
+                    state.print.paper = self.library.recommended_paper(&id).to_string();
+                }
                 state.film.stock = id;
             }
-            StockKind::Paper | StockKind::PrintFilm => state.print.paper = id,
+            StockKind::Reversal | StockKind::BwNegative => {
+                state.film.stock = id;
+            }
+            StockKind::Paper | StockKind::PrintFilm => {
+                document.set_paper_locked(true);
+                state.print.paper = id;
+            }
             // 黑白相纸和彩色相纸分开存，切换黑白/彩色胶片互不覆盖（film-data.md 第 5.3 节）。
             StockKind::BwPaper => state.print.bw_paper = id,
         }
@@ -1463,6 +1511,10 @@ impl Editor {
                 if !apply_exposure && let Some(doc) = &self.document {
                     target.film.exposure = doc.state().film.exposure;
                 }
+                let locked = self.is_paper_locked(&target);
+                if let Some(doc) = &mut self.document {
+                    doc.set_paper_locked(locked);
+                }
                 self.warn_missing_stocks(&target, window, cx);
                 self.show_values(&target, window, cx);
                 self.commit(target, window, cx);
@@ -1537,6 +1589,10 @@ impl Editor {
                     .unwrap_or(false);
                 if !apply_exposure && let Some(doc) = &self.document {
                     state.film.exposure = doc.state().film.exposure;
+                }
+                let locked = self.is_paper_locked(&state);
+                if let Some(doc) = &mut self.document {
+                    doc.set_paper_locked(locked);
                 }
                 self.selected_preset = Some(name.to_string());
                 self.warn_missing_stocks(&state, window, cx);
@@ -1740,9 +1796,11 @@ impl Editor {
             };
             (photo_id, pane.uploaded_waiter())
         };
-        let states = self
-            .stock_gallery
-            .build_states(document.state(), &self.library);
+        let states = self.stock_gallery.build_states(
+            document.state(),
+            &self.library,
+            document.paper_locked(),
+        );
         self.thumb_renderer.cancel();
         self._thumb_dispatch = None;
         self.thumb_batch_id = self.thumb_batch_id.wrapping_add(1);
@@ -2208,10 +2266,22 @@ impl Editor {
                 .thumb_images
                 .get(tile.index)
                 .and_then(|slot| slot.clone());
-            let tile_tooltip: SharedString = if tile.is_cinema {
-                t!("inspector.cinema_tooltip", name = tile.name).into()
-            } else {
-                tile.name.clone()
+            let tile_tooltip: SharedString = match tile.direct_scan {
+                Some(DirectScanProfile::Standard) => {
+                    t!("inspector.direct_neg_scan_standard_tooltip").into()
+                }
+                Some(DirectScanProfile::Soft) => {
+                    t!("inspector.direct_neg_scan_soft_tooltip").into()
+                }
+                None if tile.is_cinema => t!("inspector.cinema_tooltip", name = tile.name).into(),
+                None => tile.name.clone(),
+            };
+            let tile_short_name: SharedString = match tile.direct_scan {
+                Some(DirectScanProfile::Standard) => {
+                    t!("inspector.direct_neg_scan_standard_short").into()
+                }
+                Some(DirectScanProfile::Soft) => t!("inspector.direct_neg_scan_soft_short").into(),
+                None => tile.short_name.clone(),
             };
             let cine_bg = tokens.cine_badge_bg;
             let cine_fg = tokens.cine_badge_fg;
@@ -2315,7 +2385,7 @@ impl Editor {
                         .when(selected, |el| el.font_semibold())
                         .when(!selected, |el| el.font_medium())
                         .text_color(label_col)
-                        .child(tile.short_name.clone()),
+                        .child(tile_short_name),
                 )
         };
 
@@ -2412,23 +2482,56 @@ impl Editor {
                     .child(t!("inspector.direct_scan_badge")),
             );
         }
-        let print_media = if is_bw {
-            print_media.child(
-                tile_grid().children(self.stock_gallery.bw_paper_tiles.iter().map(|tile| {
-                    let selected = active_bw_paper == Some(tile.id.as_ref());
-                    render_stock_tile(tile, selected, disabled)
-                })),
-            )
-        } else {
-            print_media.child(
-                tile_grid()
-                    .when(is_reversal, |el| el.opacity(0.65))
-                    .children(self.stock_gallery.print_tiles.iter().map(|tile| {
-                        let selected = !is_reversal && active_paper == Some(tile.id.as_ref());
-                        render_stock_tile(tile, selected, print_disabled)
-                    })),
-            )
-        };
+        let print_media =
+            if is_bw {
+                print_media.child(tile_grid().children(
+                    self.stock_gallery.bw_paper_tiles.iter().map(|tile| {
+                        let selected = active_bw_paper == Some(tile.id.as_ref());
+                        render_stock_tile(tile, selected, disabled)
+                    }),
+                ))
+            } else {
+                print_media
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .when(is_reversal, |el| el.opacity(0.65))
+                            .child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .font_semibold()
+                                    .text_color(muted_fg)
+                                    .child(t!("inspector.direct_neg_scan")),
+                            )
+                            .child(tile_grid().children(
+                                self.stock_gallery.direct_scan_tiles.iter().map(|tile| {
+                                    let selected =
+                                        !is_reversal && active_paper == Some(tile.id.as_ref());
+                                    render_stock_tile(tile, selected, print_disabled)
+                                }),
+                            )),
+                    )
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .mt_1()
+                            .when(is_reversal, |el| el.opacity(0.65))
+                            .child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .font_semibold()
+                                    .text_color(muted_fg)
+                                    .child(t!("inspector.darkroom_media")),
+                            )
+                            .child(tile_grid().children(
+                                self.stock_gallery.print_tiles.iter().map(|tile| {
+                                    let selected =
+                                        !is_reversal && active_paper == Some(tile.id.as_ref());
+                                    render_stock_tile(tile, selected, print_disabled)
+                                }),
+                            )),
+                    )
+            };
 
         GlassSurface::pane()
             .flex()
@@ -3164,8 +3267,22 @@ impl Editor {
                 .child(self.control(Param::PrintExposure).clone())
                 .child(self.control(Param::BwGrade).clone())
         } else {
-            PanelSection::new(t!("inspector.print"))
-                .divided()
+            let is_direct_neg = self
+                .document
+                .as_ref()
+                .is_some_and(|doc| is_direct_scan_id(&doc.state().print.paper));
+            let mut section = PanelSection::new(t!("inspector.print")).divided();
+            if is_direct_neg {
+                section = section.trailing(
+                    GlassSurface::badge()
+                        .px_1p5()
+                        .py_0p5()
+                        .text_size(px(9.5))
+                        .text_color(muted_fg)
+                        .child(t!("inspector.direct_neg_scan")),
+                );
+            }
+            section
                 .child(self.control(Param::PrintExposure).clone())
                 .child(
                     v_flex()

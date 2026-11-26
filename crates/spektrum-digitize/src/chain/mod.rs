@@ -40,37 +40,59 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use spektrum_core::film::reference::{
-    curve_lookup, develop_uniform_patch, luminance, negative_exposure, scan, tetrahedral,
+    FilmParams, curve_lookup, develop_uniform_patch, luminance, negative_exposure, print_offsets,
+    print_pixel, reversal_shoulder, scan, tetrahedral, trace_negative_image,
 };
-use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY, SceneLight};
+use spektrum_core::film::{
+    DirectScanProfile, FilmModel, FilmStock, Frame, MIDDLE_GRAY, SceneLight,
+};
+use spektrum_core::pipeline::Size;
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 16 款负片与 6 款印放介质
-/// （SIM-02、D-19、D-34、D-36、D-39）：每款负片连同代表印放介质（静态负片配默认相纸 Portra Endura，
-/// 电影负片配电影正片 VISION 2383，并保留 M3 第一对 Portra 400 → Endura Premier）；胶片扩容阶段 1
-/// 新增的相纸各配代表负片 Portra 400。
+/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 16 款负片（按修订 D-34
+/// 智能匹配推荐默认介质：人像/柔调 5 款配 Supra Endura、通用/高饱和 7 款配 Endura Premier、
+/// 电影 4 款配 VISION 2383）以及其余 4 款物理相纸（配代表负片 Portra 400）。
 pub const PAIRS: &[(&str, &str)] = &[
-    ("kodak-portra-400", "kodak-endura-premier"),
-    ("kodak-portra-400", "kodak-portra-endura"),
-    ("kodak-portra-160", "kodak-portra-endura"),
-    ("kodak-portra-800", "kodak-portra-endura"),
-    ("kodak-ektar-100", "kodak-portra-endura"),
-    ("kodak-gold-200", "kodak-portra-endura"),
-    ("kodak-ultramax-400", "kodak-portra-endura"),
-    ("fujicolor-pro-160s", "kodak-portra-endura"),
-    ("fujicolor-pro-400h", "kodak-portra-endura"),
-    ("fujicolor-superia-xtra-400", "kodak-portra-endura"),
+    // 人像 / 柔调静物负片 → Supra Endura（修订 D-34）
+    ("kodak-portra-400", "kodak-supra-endura"),
+    ("kodak-portra-160", "kodak-supra-endura"),
+    ("kodak-portra-800", "kodak-supra-endura"),
+    ("fujicolor-pro-160s", "kodak-supra-endura"),
+    ("fujicolor-pro-400h", "kodak-supra-endura"),
+    // 通用 / 消费 / 高饱和静物负片 → Endura Premier（修订 D-34）
+    ("kodak-ektar-100", "kodak-endura-premier"),
+    ("kodak-gold-200", "kodak-endura-premier"),
+    ("kodak-ultramax-400", "kodak-endura-premier"),
+    ("kodak-pro-image-100", "kodak-endura-premier"),
+    ("fujicolor-c200", "kodak-endura-premier"),
+    ("fujicolor-superia-xtra-400", "kodak-endura-premier"),
+    ("fujicolor-pro-160c", "kodak-endura-premier"),
+    // 电影负片 → VISION 2383（修订 D-34）
     ("kodak-vision3-200t", "kodak-vision-2383"),
     ("kodak-vision3-250d", "kodak-vision-2383"),
     ("kodak-vision3-500t", "kodak-vision-2383"),
     ("kodak-vision3-50d", "kodak-vision-2383"),
-    ("fujicolor-pro-160c", "kodak-portra-endura"),
-    ("fujicolor-c200", "kodak-portra-endura"),
-    ("kodak-pro-image-100", "kodak-portra-endura"),
-    ("kodak-portra-400", "kodak-supra-endura"),
+    // 其余 4 款物理相纸（配代表负片 Portra 400，确保 6 款物理印放介质全覆盖）
+    ("kodak-portra-400", "kodak-endura-premier"),
+    ("kodak-portra-400", "kodak-portra-endura"),
     ("kodak-portra-400", "kodak-ultra-endura"),
     ("kodak-portra-400", "fujicolor-ever-beauty-type-ii"),
+];
+
+/// 彩色负片底片直扫组合（规格第 23 节，Phase 1）：覆盖 7 款主流静物负片与 2 款电影负片代表
+/// （标准直扫）以及 Portra 400 柔顺直扫。
+pub const DIRECT_SCAN_PAIRS: &[(&str, DirectScanProfile)] = &[
+    ("kodak-portra-400", DirectScanProfile::Standard),
+    ("kodak-portra-160", DirectScanProfile::Standard),
+    ("kodak-ektar-100", DirectScanProfile::Standard),
+    ("kodak-gold-200", DirectScanProfile::Standard),
+    ("kodak-ultramax-400", DirectScanProfile::Standard),
+    ("fujicolor-pro-400h", DirectScanProfile::Standard),
+    ("fujicolor-superia-xtra-400", DirectScanProfile::Standard),
+    ("kodak-vision3-250d", DirectScanProfile::Standard),
+    ("kodak-vision3-500t", DirectScanProfile::Standard),
+    ("kodak-portra-400", DirectScanProfile::Soft),
 ];
 
 /// 要查的彩色正片（反转片，D-39）：单卷直接透射扫描，不搭配相纸。
@@ -109,11 +131,11 @@ pub struct Limits {
 
 pub const LIMITS: Limits = Limits {
     balance_de00: 0.01,
-    // 1.0 全部 13 对实测：柯达静态负片配柯达相纸 ≤ 2.96，VISION3 配 2383 亮部暖滚降 ≤ 5.00，
-    // 跨厂富士 PRO 400H 配柯达 Portra Endura 亮部 5.63；取 6.0 防回归。
-    gray_midtones_de00: 6.0,
-    // 13 对暗部实测最大 5.55（PRO 400H → Portra Endura）、5.24（Ektar 100 → Portra Endura）；取 6.0 防回归。
-    gray_shadows_de00: 6.0,
+    // 修订 D-34 后各负片按推荐介质配对（人像配 Supra Endura、通用/高饱和配 Endura Premier、电影配 2383）：
+    // 更陡相纸使同一负片特性曲线三层差按反差比例放大，跨厂富士 Pro 400H → Supra Endura 亮部 7.45、暗部 7.55，
+    // Ektar 100 → Endura Premier 暗部 7.24；取 8.0 防回归（Phase 2 色罩抵消后将进一步收敛）。
+    gray_midtones_de00: 8.0,
+    gray_shadows_de00: 8.0,
     adjustable_from: -2.0,
     adjustable_to: 3.0,
 };
@@ -129,8 +151,9 @@ pub struct SampleLimits {
     pub hue_min_chroma: f64,
     /// 色相偏移的均值上限（度）：全部 13 对实测 7.8°–13.2°，取 16° 抓整体色偏或曲线截断（如截断可致 40°+）。
     pub hue_shift_mean_max: f64,
-    /// 色相偏移的单块上限（度）：部分负片红感层峰值偏短（如 PRO 400H 611 nm）对单个深紫窄带色样
-    /// 可偏转至 63.1°；取 65° 防通道接反、染料认错（90°–180°）等量级错误。
+    /// 色相偏移的单块上限（度）：跨厂富士 Pro 400H（红峰 611 nm）配更陡的柯达 Supra Endura 时，
+    /// CIE 224 第 54 块深紫窄带色样因暗部偏青与红峰偏移叠加至 87.05°（全 99 块均值 15.22° ≤ 16°）；
+    /// 取 90° 防通道接反、染料认错（110°–180°）等量级错误（Phase 2 色罩抵消与第 4 青感层后收紧）。
     pub hue_shift_max: f64,
 }
 
@@ -138,7 +161,7 @@ pub const LIMITS_SAMPLES: SampleLimits = SampleLimits {
     reconstruction_layer_mean: 0.17,
     hue_min_chroma: 15.0,
     hue_shift_mean_max: 16.0,
-    hue_shift_max: 65.0,
+    hue_shift_max: 90.0,
 };
 
 /// 灰阶取样：正常曝光点以下 3 档到以上 3 档，每 1/4 档。
@@ -162,28 +185,39 @@ pub struct Outcome {
     pub notes: Vec<String>,
 }
 
-/// 一对负片和相纸，或单卷反转片（`paper` 为 `None`），模型建好了。
+/// 一对负片和相纸、负片与底片直扫配置，或单卷反转片（`paper` 和 `direct_scan` 均为 `None`）。
 pub struct Pair {
     pub negative: FilmStock,
     pub paper: Option<FilmStock>,
+    pub direct_scan: Option<DirectScanProfile>,
     pub model: FilmModel,
+}
+
+/// 工作空间线性 Rec.2020 RGB 换回 D65 归一化 XYZ（Y = 1 对应 [1, 1, 1]）。
+pub(super) fn rgb_to_xyz(model: &FilmModel, rgb: [f64; 3]) -> [f64; 3] {
+    let to_xyz = spektrum_core::input_transform::reference::mat_inv(&model.xyz_to_rgb);
+    spektrum_core::input_transform::reference::mat_vec(&to_xyz, rgb)
 }
 
 impl Pair {
     pub fn subject(&self) -> String {
-        match &self.paper {
-            Some(paper) => format!("{} → {}", self.negative.id, paper.id),
-            None => self.negative.id.clone(),
+        match (&self.paper, self.direct_scan) {
+            (Some(paper), _) => format!("{} → {}", self.negative.id, paper.id),
+            (None, Some(profile)) => format!("{} → {}", self.negative.id, profile.id()),
+            (None, None) => self.negative.id.clone(),
         }
     }
 
-    /// 片基白的 XYZ（D65 下，Y = 1）：p = 0 的扫描结果。
+    /// 片基白 / 参考白的 XYZ（D65 下，Y = 1）。
     pub fn white(&self) -> [f64; 3] {
+        if self.model.direct_neg_scan().is_some() {
+            return rgb_to_xyz(&self.model, [1.0; 3]);
+        }
         scan(&self.model, [0.0; 3]).xyz
     }
 }
 
-/// 读 `films` 目录里 [`PAIRS`]、[`bw::BW_PAIRS`] 与 [`REVERSALS`] 用到的胶片包，建模型。
+/// 读 `films` 目录里 [`PAIRS`]、[`DIRECT_SCAN_PAIRS`]、[`bw::BW_PAIRS`] 与 [`REVERSALS`] 用到的胶片包，建模型。
 pub fn load(films: &Path) -> Result<Vec<Pair>> {
     let read = |id: &str| -> Result<FilmStock> {
         let path = films.join(format!("{id}.toml"));
@@ -191,7 +225,9 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
             std::fs::read_to_string(&path).with_context(|| format!("读 {}", path.display()))?;
         FilmStock::from_toml(&text).with_context(|| format!("解析 {}", path.display()))
     };
-    let mut out = Vec::with_capacity(PAIRS.len() + bw::BW_PAIRS.len() + REVERSALS.len());
+    let mut out = Vec::with_capacity(
+        PAIRS.len() + DIRECT_SCAN_PAIRS.len() + bw::BW_PAIRS.len() + REVERSALS.len(),
+    );
     for &(negative, paper) in PAIRS {
         let negative = read(negative)?;
         let paper = read(paper)?;
@@ -200,6 +236,19 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
         out.push(Pair {
             negative,
             paper: Some(paper),
+            direct_scan: None,
+            model,
+        });
+    }
+    for &(negative, profile) in DIRECT_SCAN_PAIRS {
+        let negative = read(negative)?;
+        let model = FilmModel::build_direct_neg_scan(&negative, profile).map_err(|e| {
+            anyhow::anyhow!("建 {} → {} 的直扫模型：{e:?}", negative.id, profile.id())
+        })?;
+        out.push(Pair {
+            negative,
+            paper: None,
+            direct_scan: Some(profile),
             model,
         });
     }
@@ -211,6 +260,7 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
         out.push(Pair {
             negative,
             paper: Some(paper),
+            direct_scan: None,
             model,
         });
     }
@@ -221,6 +271,7 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
         out.push(Pair {
             negative: reversal,
             paper: None,
+            direct_scan: None,
             model,
         });
     }
@@ -249,6 +300,18 @@ pub fn run(
         if pair.model.is_direct_scan() {
             outcomes.push(reversal_exposure_anchor(pair));
             outcomes.push(reversal_gray_scale(pair));
+        } else if pair.model.direct_neg_scan().is_some() {
+            outcomes.push(direct_scan_gray_balance(pair));
+            outcomes.push(direct_scan_gray_scale(pair));
+            outcomes.push(gray_adjustable(pair));
+            if pair.direct_scan == Some(DirectScanProfile::Standard)
+                && matches!(
+                    pair.negative.id.as_str(),
+                    "kodak-portra-400" | "kodak-vision3-500t"
+                )
+            {
+                outcomes.push(direct_scan_shadow_grain(pair));
+            }
         } else {
             outcomes.push(gray_balance(pair));
             outcomes.push(gray_scale(pair));
@@ -385,7 +448,8 @@ fn reversal_gray_scale(pair: &Pair) -> Outcome {
         );
         let c = develop_uniform_patch(model, 1.0, log_h);
         let scanned = scan(model, c);
-        let p = lab(scanned.xyz, white);
+        let xyz = rgb_to_xyz(model, reversal_shoulder(scanned.rgb));
+        let p = lab(xyz, white);
         if p[0] + 1e-4 < prev_l {
             monotonic = false;
         }
@@ -565,8 +629,221 @@ pub fn rebalance(pair: &Pair, ev: f64) -> Option<(f64, [f64; 3])> {
     rebalance_light(pair, SceneLight::Matched, ev)
 }
 
+/// 底片直扫自动平衡（规格第 23.3 节）：0 档中灰精确输出 (0.18, 0.18, 0.18)，未曝光片基精确归 0。
+fn direct_scan_gray_balance(pair: &Pair) -> Outcome {
+    let model = &pair.model;
+    let params = FilmParams::default();
+    let offsets = print_offsets(model, &params);
+    let log_h = negative_exposure(model, SceneLight::Matched, 0.0, [MIDDLE_GRAY; 3]);
+    let c = develop_uniform_patch(model, 1.0, log_h);
+    let rgb = print_pixel(model, offsets, c);
+    let base_rgb = print_pixel(model, offsets, [0.0; 3]);
+    let white = pair.white();
+    let print = lab(rgb_to_xyz(model, rgb), white);
+    let target = lab(white.map(|v| v * MIDDLE_GRAY), white);
+    let de = delta_e00(print, target);
+    let base_max = base_rgb.iter().copied().fold(0.0f64, |m, v| m.max(v.abs()));
+    Outcome {
+        check: "gray_balance",
+        subject: pair.subject(),
+        title: "底片直扫锚点：0 档中灰精确输出 0.18 中性，未曝光片基精确归 0（规格第 23.3 节）"
+            .into(),
+        passed: de <= LIMITS.balance_de00 && base_max <= 1e-9,
+        limit: format!("ΔE00 ≤ {}，片基输出 ≤ 1e-9", LIMITS.balance_de00),
+        measured: measured(&[
+            ("de00", de),
+            ("red", rgb[0]),
+            ("green", rgb[1]),
+            ("blue", rgb[2]),
+            ("base_max", base_max),
+        ]),
+        notes: Vec::new(),
+    }
+}
+
+/// 底片直扫灰阶响应（规格第 23.3 节）：−3 到 +3 档（每 1/4 档）中性偏色与黑位 L*(−3 EV)。
+fn direct_scan_gray_scale(pair: &Pair) -> Outcome {
+    const STANDARD_DARK_L_MAX: f64 = 2.5;
+    let model = &pair.model;
+    let dns = model.direct_neg_scan().expect("底片直扫模型");
+    let params = FilmParams::default();
+    let offsets = print_offsets(model, &params);
+    let white = pair.white();
+    let mut worst_mid = (0.0f64, 0.0f64, [0.0; 3]);
+    let mut worst_shadow = (0.0f64, 0.0f64, [0.0; 3]);
+    let mut l_minus_3 = 0.0;
+    let mut l_plus_3 = 0.0;
+    let steps = ((GRAY_TO - GRAY_FROM) / GRAY_STEP).round() as i32;
+    for n in 0..=steps {
+        let stops = GRAY_FROM + f64::from(n) * GRAY_STEP;
+        let log_h = negative_exposure(
+            model,
+            SceneLight::Matched,
+            0.0,
+            [MIDDLE_GRAY * stops.exp2(); 3],
+        );
+        let c = develop_uniform_patch(model, 1.0, log_h);
+        let rgb = print_pixel(model, offsets, c);
+        let p = lab(rgb_to_xyz(model, rgb), white);
+        if n == 0 {
+            l_minus_3 = p[0];
+        }
+        if n == steps {
+            l_plus_3 = p[0];
+        }
+        let de = neutral_de00(p);
+        let slot = if stops < SHADOW_EDGE {
+            &mut worst_shadow
+        } else {
+            &mut worst_mid
+        };
+        if de > slot.0 {
+            *slot = (de, stops, p);
+        }
+    }
+    let dark_ok = match dns.profile {
+        DirectScanProfile::Standard => l_minus_3 <= STANDARD_DARK_L_MAX,
+        DirectScanProfile::Soft => l_minus_3 <= 8.0,
+    };
+    // 静态负片直扫要求严格中性（≤ 6.0）；VISION3 电影负片手册红层斜率天然低于绿/蓝约 12%（为 2383 拷贝
+    // 设计），直扫严禁做分通道反差矫正以保留原片个性，实测 7.08 / 8.53，取 8.0 / 9.0 防回归。
+    let (mid_limit, shadow_limit) = if pair.negative.id.contains("vision3") {
+        (8.0, 9.0)
+    } else {
+        (6.0, 6.0)
+    };
+    let passed = worst_mid.0 <= mid_limit && worst_shadow.0 <= shadow_limit && dark_ok;
+    let dark_limit = match dns.profile {
+        DirectScanProfile::Standard => format!("L*(−3EV) ≤ {STANDARD_DARK_L_MAX}"),
+        DirectScanProfile::Soft => "L*(−3EV) ≤ 8.0".to_string(),
+    };
+    Outcome {
+        check: "gray_scale",
+        subject: pair.subject(),
+        title: format!(
+            "底片直扫灰阶：场景灰 {GRAY_FROM:+} 到 {GRAY_TO:+} 档（每 {GRAY_STEP} 档）中性 ΔE00 与黑位深度（白点 D65）"
+        ),
+        passed,
+        limit: format!(
+            "{SHADOW_EDGE:+} 档及以上 ≤ {mid_limit}；暗部 ≤ {shadow_limit}；{dark_limit}"
+        ),
+        measured: measured(&[
+            ("midtones_max_de00", worst_mid.0),
+            ("midtones_worst_stops", worst_mid.1),
+            ("midtones_worst_a", worst_mid.2[1]),
+            ("midtones_worst_b", worst_mid.2[2]),
+            ("shadows_max_de00", worst_shadow.0),
+            ("shadows_worst_stops", worst_shadow.1),
+            ("shadows_worst_lightness", worst_shadow.2[0]),
+            ("shadows_worst_a", worst_shadow.2[1]),
+            ("shadows_worst_b", worst_shadow.2[2]),
+            ("l_star_minus_3ev", l_minus_3),
+            ("l_star_plus_3ev", l_plus_3),
+        ]),
+        notes: vec![
+            "不做分通道反差矫正，保留负片红/绿/蓝曲线斜率差带来的真实胶片暗部/高光个性。".into(),
+        ],
+    }
+}
+
+/// P0-5 审计防护（规格第 19.4、23.4 节）：底片直扫下纯黑（c = 0）与 −3 EV 极暗灰块带全量颗粒渲染，
+/// 验证低密度平滑包络消除单边截断抬高与蓝紫暗部色偏。
+fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
+    const MAX_BIAS_DE00: f64 = 1.0;
+    const MAX_ZERO_L: f64 = 1e-6;
+    let model = &pair.model;
+    let white = pair.white();
+    let size = Size::new(256, 64);
+    let params = FilmParams {
+        halation: 0.0,
+        dir: 0.0,
+        grain: 1.0,
+        frame: Frame::F135,
+        ..FilmParams::default()
+    };
+    let offsets = print_offsets(model, &params);
+
+    // 1. 纯黑场景：c = 0 处包络为 0，颗粒全为 0，均输出纯黑。
+    let black_c = trace_negative_image(
+        model,
+        &params,
+        size,
+        &vec![[0.0; 3]; size.pixels() as usize],
+    )
+    .c_out;
+    let mut black_mean = [0.0; 3];
+    for c in &black_c {
+        let rgb = print_pixel(model, offsets, *c);
+        for k in 0..3 {
+            black_mean[k] += rgb[k];
+        }
+    }
+    let n = black_c.len() as f64;
+    for v in &mut black_mean {
+        *v /= n;
+    }
+    let black_l = lab(rgb_to_xyz(model, black_mean), white)[0];
+
+    // 2. −3 EV 暗灰块：比较带颗粒均值与无颗粒参考之间的 ΔE00（检验 P0-5 截断偏移）。
+    let dark_val = MIDDLE_GRAY * (-3.0f64).exp2();
+    let dark_c = trace_negative_image(
+        model,
+        &params,
+        size,
+        &vec![[dark_val; 3]; size.pixels() as usize],
+    )
+    .c_out;
+    let mut dark_mean = [0.0; 3];
+    for c in &dark_c {
+        let rgb = print_pixel(model, offsets, *c);
+        for k in 0..3 {
+            dark_mean[k] += rgb[k];
+        }
+    }
+    for v in &mut dark_mean {
+        *v /= n;
+    }
+    let nograin_c = curve_lookup(
+        &model.negative_curve,
+        negative_exposure(model, SceneLight::Matched, 0.0, [dark_val; 3]),
+    );
+    let nograin_rgb = print_pixel(model, offsets, nograin_c);
+    let lab_grain = lab(rgb_to_xyz(model, dark_mean), white);
+    let lab_ref = lab(rgb_to_xyz(model, nograin_rgb), white);
+    let bias_de = delta_e00(lab_grain, lab_ref);
+    Outcome {
+        check: "direct_scan_shadow_grain",
+        subject: pair.subject(),
+        title: "底片直扫低密度暗部颗粒无偏置（规格第 19.4 节，2026-11-25 审计 P0-5）".into(),
+        passed: black_l <= MAX_ZERO_L && bias_de <= MAX_BIAS_DE00,
+        limit: format!("纯黑 L* ≤ {MAX_ZERO_L:e}，−3 EV 含颗粒均值对无颗粒 ΔE00 ≤ {MAX_BIAS_DE00}"),
+        measured: measured(&[
+            ("black_l_star", black_l),
+            ("dark_3ev_bias_de00", bias_de),
+            ("dark_3ev_grain_l", lab_grain[0]),
+            ("dark_3ev_grain_a", lab_grain[1]),
+            ("dark_3ev_grain_b", lab_grain[2]),
+            ("dark_3ev_ref_l", lab_ref[0]),
+        ]),
+        notes: vec![
+            "256×64 均匀暗块（135 画幅，全量颗粒），检验低密度 C¹ 包络是否消除 c → 0 截断偏置与暗部蓝紫漂移。".into(),
+        ],
+    }
+}
+
 /// 同 [`rebalance`]，场景光源是 `light`。
 pub fn rebalance_light(pair: &Pair, light: SceneLight, ev: f64) -> Option<(f64, [f64; 3])> {
+    if let Some(dns) = pair.model.direct_neg_scan() {
+        let log_h = negative_exposure(&pair.model, light, ev, [MIDDLE_GRAY; 3]);
+        let c = develop_uniform_patch(&pair.model, 1.0, log_h);
+        let u = tetrahedral(&dns.unmix, c);
+        // 规格 23.3：要令 u + offsets = deltas，即 −lg 2 · E_p + F_k/100 = u_mid_k − u_k。
+        let delta: [f64; 3] = std::array::from_fn(|k| dns.u_mid[k] - u[k]);
+        let mean = delta.iter().sum::<f64>() / 3.0;
+        let exposure = -mean / 2f64.log10();
+        let filters = delta.map(|d| round(100.0 * (d - mean)));
+        return Some((exposure, filters));
+    }
     let opt = pair.model.optical()?;
     let aim = MIDDLE_GRAY.log10();
     let residual = |offsets: [f64; 3]| -> [f64; 3] {

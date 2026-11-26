@@ -11,6 +11,7 @@ pub const VISION3_200T: &str = include_str!("../../../../../data/films/kodak-vis
 pub const ENDURA_PREMIER: &str =
     include_str!("../../../../../data/films/kodak-endura-premier.toml");
 pub const PORTRA_ENDURA: &str = include_str!("../../../../../data/films/kodak-portra-endura.toml");
+pub const SUPRA_ENDURA: &str = include_str!("../../../../../data/films/kodak-supra-endura.toml");
 pub const VELVIA_50: &str = include_str!("../../../../../data/films/fujichrome-velvia-50.toml");
 pub const PROVIA_100F: &str = include_str!("../../../../../data/films/fujichrome-provia-100f.toml");
 pub const TRI_X_400: &str = include_str!("../../../../../data/films/kodak-tri-x-400.toml");
@@ -48,6 +49,11 @@ pub fn endura() -> &'static FilmStock {
 pub fn portra_endura() -> &'static FilmStock {
     static STOCK: OnceLock<FilmStock> = OnceLock::new();
     STOCK.get_or_init(|| FilmStock::from_toml(PORTRA_ENDURA).unwrap())
+}
+
+pub fn supra_endura() -> &'static FilmStock {
+    static STOCK: OnceLock<FilmStock> = OnceLock::new();
+    STOCK.get_or_init(|| FilmStock::from_toml(SUPRA_ENDURA).unwrap())
 }
 
 pub fn velvia50() -> &'static FilmStock {
@@ -98,10 +104,27 @@ pub fn first_pair() -> &'static FilmModel {
     MODEL.get_or_init(|| FilmModel::build(portra(), endura()).unwrap())
 }
 
-/// M4 起默认的一对：Portra 400 印到 Portra Endura（D-34）。建一次，各测试共用。
+/// Phase 1 起默认的一对：Portra 400 印到 Supra Endura（修订 D-34）。建一次，各测试共用。
 pub fn default_pair() -> &'static FilmModel {
     static MODEL: OnceLock<FilmModel> = OnceLock::new();
-    MODEL.get_or_init(|| FilmModel::build(portra(), portra_endura()).unwrap())
+    MODEL.get_or_init(|| FilmModel::build(portra(), supra_endura()).unwrap())
+}
+
+/// 彩色负片底片直扫（标准）代表模型：Portra 400 → direct-scan-standard（第 23 节）。
+pub fn portra_direct_scan_standard() -> &'static FilmModel {
+    static MODEL: OnceLock<FilmModel> = OnceLock::new();
+    MODEL.get_or_init(|| {
+        FilmModel::build_direct_neg_scan(portra(), crate::film::DirectScanProfile::Standard)
+            .unwrap()
+    })
+}
+
+/// 彩色负片底片直扫（柔顺）代表模型：Portra 400 → direct-scan-soft（第 23 节）。
+pub fn portra_direct_scan_soft() -> &'static FilmModel {
+    static MODEL: OnceLock<FilmModel> = OnceLock::new();
+    MODEL.get_or_init(|| {
+        FilmModel::build_direct_neg_scan(portra(), crate::film::DirectScanProfile::Soft).unwrap()
+    })
 }
 
 /// 真实反转片（Velvia 50）模型，建一次，金样图与端到端测试共用（D-39）。
@@ -124,6 +147,7 @@ pub fn synthetic_reversal_toml() -> String {
     table.insert("id".into(), "test-reversal-100".into());
     table.insert("kind".into(), "reversal".into());
     table.insert("name".into(), "Test Reversal 100".into());
+    table.remove("recommended_paper");
 
     // 反转片使用 Status A 染料，默认无 dmin 光谱（按清晰片基处理）。
     let spectral = table["spectral"].as_table_mut().unwrap();

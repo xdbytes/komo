@@ -8,6 +8,7 @@ use std::fmt;
 use std::sync::{Arc, OnceLock};
 
 use super::bw::{self, BwFilter, GradeTable};
+use super::direct_scan::{self, DirectNegScanPrint, DirectScanProfile};
 use super::jh::{self, Colorimetry};
 use super::linear::{max_abs, solve3};
 use super::reference;
@@ -215,7 +216,7 @@ pub struct OpticalPrint {
     pub balance: [f64; 3],
 }
 
-/// 胶片模型的后段输出路径（第 13–15、21.5 节）。
+/// 胶片模型的后段输出路径（第 13–15、21.5、22.7、23 节）。
 #[derive(Clone, Debug, PartialEq)]
 pub enum PrintOutput {
     /// 彩色负片：经 L3 印放表、L4 相纸/电影正片冲洗与自动平衡，再由 L5 扫描。
@@ -224,6 +225,8 @@ pub enum PrintOutput {
     DirectScan,
     /// 黑白负片：一维印放 → 号数插值的相纸曲线 → 中性反射（第 22.7 节）。
     Bw(BwPrint),
+    /// 彩色负片底片直扫 / 数字反转：窄带透射读取 → 参考染料基去串色 → Grade-2 S 曲线与精确黑点补偿（第 23 节）。
+    DirectNegScan(DirectNegScanPrint),
 }
 
 /// 胶片模型：全部查找表和常数（第 1.4、19、21 节）。大的表用 `Arc` 和同一款负片或相纸的
@@ -267,11 +270,11 @@ impl FilmModel {
         matches!(self.output, PrintOutput::DirectScan)
     }
 
-    /// 光学印放后段的表与自动平衡；反转片直扫、黑白模型返回 `None`。
+    /// 光学印放后段的表与自动平衡；反转片直扫、黑白、底片直扫模型返回 `None`。
     pub fn optical(&self) -> Option<&OpticalPrint> {
         match &self.output {
             PrintOutput::Optical(opt) => Some(opt),
-            PrintOutput::DirectScan | PrintOutput::Bw(_) => None,
+            PrintOutput::DirectScan | PrintOutput::Bw(_) | PrintOutput::DirectNegScan(_) => None,
         }
     }
 
@@ -279,7 +282,17 @@ impl FilmModel {
     pub fn bw(&self) -> Option<&BwPrint> {
         match &self.output {
             PrintOutput::Bw(bw) => Some(bw),
-            PrintOutput::Optical(_) | PrintOutput::DirectScan => None,
+            PrintOutput::Optical(_) | PrintOutput::DirectScan | PrintOutput::DirectNegScan(_) => {
+                None
+            }
+        }
+    }
+
+    /// 彩色负片底片直扫后段（第 23 节）；别的模型返回 `None`。
+    pub fn direct_neg_scan(&self) -> Option<&DirectNegScanPrint> {
+        match &self.output {
+            PrintOutput::DirectNegScan(dns) => Some(dns),
+            PrintOutput::Optical(_) | PrintOutput::DirectScan | PrintOutput::Bw(_) => None,
         }
     }
 
@@ -328,6 +341,68 @@ impl FilmModel {
             });
         }
         Self::assemble_reversal(reversal, &NegativeModel::build(reversal)?)
+    }
+
+    /// 由彩色负片 `negative` 与内置底片直扫档案 `profile` 建表，不经过缓存（规格第 23 节，Phase 1）。
+    pub fn build_direct_neg_scan(
+        negative: &FilmStock,
+        profile: DirectScanProfile,
+    ) -> Result<Self, ModelError> {
+        if negative.kind != StockKind::Negative {
+            return Err(ModelError::Kind {
+                id: negative.id.clone(),
+                expected: StockKind::Negative,
+            });
+        }
+        let negative_model = NegativeModel::build(negative)?;
+        let unmix = Arc::new(Self::build_unmix_table(negative, &negative_model)?);
+        Ok(Self::assemble_direct_neg_scan(
+            &negative_model,
+            unmix,
+            profile,
+        ))
+    }
+
+    /// 为彩色负片建 33³ 底片直扫去串色表（包含 `c = 0` 未曝光片基，规格第 23.2 节）。
+    pub(super) fn build_unmix_table(
+        negative: &FilmStock,
+        negative_model: &NegativeModel,
+    ) -> Result<Lut3, ModelError> {
+        let mut range = value_range(&negative_model.curve);
+        for axis in &mut range {
+            axis[0] = axis[0].min(0.0);
+        }
+        direct_scan::unmix_table(negative, range)
+    }
+
+    /// 彩色负片前段表与 33³ 去串色表建好以后，按指定档案标定黑点补偿并装配底片直扫模型（第 23 节）。
+    pub(super) fn assemble_direct_neg_scan(
+        negative_model: &NegativeModel,
+        unmix: Arc<Lut3>,
+        profile: DirectScanProfile,
+    ) -> Self {
+        let c_mid = reference::curve_lookup(&negative_model.curve, [negative_model.log_h_ref; 3]);
+        let direct = DirectNegScanPrint::build(unmix, c_mid, profile);
+        Self {
+            negative: negative_model.id.clone(),
+            kind: StockKind::Negative,
+            mono: false,
+            log_h_ref: negative_model.log_h_ref,
+            dir_sign: negative_model.dir_sign,
+            exposure: negative_model.exposure.clone(),
+            negative_curve: negative_model.curve.clone(),
+            spatial: negative_model.spatial,
+            negative_curve_raw: negative_model.curve_raw.clone(),
+            granularity: negative_model.granularity.clone(),
+            output: PrintOutput::DirectNegScan(direct),
+            scan: Arc::new(Lut3 {
+                size: 2,
+                range: [[0.0, 1.0]; 3],
+                nodes: vec![[0.0; 3]; 8],
+            }),
+            xyz_to_rgb: mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65)),
+            white_rgb: [1.0; 3],
+        }
     }
 
     /// 负片、相纸各自的表建好以后，再建这一对的印放表、算自动平衡。

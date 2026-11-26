@@ -11,13 +11,14 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use super::model::{BwPaperModel, FilmModel, ModelError, NegativeModel, PaperModel};
+use super::direct_scan::DirectScanProfile;
+use super::model::{BwPaperModel, FilmModel, Lut3, ModelError, NegativeModel, PaperModel};
 use super::stock::FilmStock;
 
 /// 一份表：还没建、正在建或者建好了。
 type Slot<T> = Arc<OnceLock<Result<Arc<T>, ModelError>>>;
 
-/// 配对的键：负片和相纸的内部编号。
+/// 配对的键：负片和相纸（或内置底片直扫档案）的内部编号。
 type PairKey = (String, String);
 
 pub(super) struct ModelCache {
@@ -27,6 +28,8 @@ pub(super) struct ModelCache {
     bw_papers: Mutex<HashMap<String, Slot<BwPaperModel>>>,
     /// 彩色正片（反转片）的单卷直扫模型（按胶片编号缓存，与相纸无关，D-39）。
     reversals: Mutex<HashMap<String, Slot<FilmModel>>>,
+    /// 彩色负片底片直扫的 33³ 去串色表（按负片编号缓存，标准/柔顺共用，规格第 23.2 节）。
+    direct_unmix: Mutex<HashMap<String, Slot<Lut3>>>,
     /// 最近用过的在后面。
     pairs: Mutex<Vec<(PairKey, Slot<FilmModel>)>>,
     pair_capacity: usize,
@@ -41,6 +44,7 @@ impl ModelCache {
             papers: Mutex::default(),
             bw_papers: Mutex::default(),
             reversals: Mutex::default(),
+            direct_unmix: Mutex::default(),
             pairs: Mutex::default(),
             pair_capacity: 2 * stocks,
         }
@@ -63,6 +67,31 @@ impl ModelCache {
         .clone()
     }
 
+    /// 彩色负片底片直扫模型（规格第 23 节）：33³ 去串色表按负片编号缓存，标准/柔顺共用；
+    /// 完整模型按 `(负片编号, 直扫档案编号)` 纳入 `pairs` LRU 缓存。
+    pub fn direct_neg_scan(
+        &self,
+        negative: &FilmStock,
+        profile: DirectScanProfile,
+    ) -> Result<Arc<FilmModel>, ModelError> {
+        let slot = self.pair_slot_by_id(&negative.id, profile.id());
+        slot.get_or_init(|| {
+            let negative_model = self.negative(negative)?;
+            let unmix_slot = single_slot(&self.direct_unmix, &negative.id);
+            let unmix = unmix_slot
+                .get_or_init(|| {
+                    FilmModel::build_unmix_table(negative, &negative_model).map(Arc::new)
+                })
+                .clone()?;
+            Ok(Arc::new(FilmModel::assemble_direct_neg_scan(
+                &negative_model,
+                unmix,
+                profile,
+            )))
+        })
+        .clone()
+    }
+
     /// 一对负片与印放介质的模型（彩色负片配彩色相纸或电影正片，黑白负片配黑白相纸）。两个胶片包都必须
     /// 是胶片库里的（按编号认）。
     pub fn pair(
@@ -70,7 +99,7 @@ impl ModelCache {
         negative: &FilmStock,
         paper: &FilmStock,
     ) -> Result<Arc<FilmModel>, ModelError> {
-        let slot = self.pair_slot(negative, paper);
+        let slot = self.pair_slot_by_id(&negative.id, &paper.id);
         slot.get_or_init(|| {
             let negative_model = self.negative(negative)?;
             if negative.kind.is_bw_negative() {
@@ -92,18 +121,18 @@ impl ModelCache {
         .clone()
     }
 
-    fn pair_slot(&self, negative: &FilmStock, paper: &FilmStock) -> Slot<FilmModel> {
+    fn pair_slot_by_id(&self, negative_id: &str, paper_id: &str) -> Slot<FilmModel> {
         let mut pairs = self.pairs.lock().expect("配对缓存的锁中毒");
         let position = pairs
             .iter()
-            .position(|((n, p), _)| *n == negative.id && *p == paper.id);
+            .position(|((n, p), _)| n == negative_id && p == paper_id);
         let entry = match position {
             Some(position) => pairs.remove(position),
             None => {
                 if pairs.len() >= self.pair_capacity {
                     pairs.remove(0);
                 }
-                let key = (negative.id.clone(), paper.id.clone());
+                let key = (negative_id.to_string(), paper_id.to_string());
                 (key, Slot::default())
             }
         };
@@ -129,6 +158,10 @@ impl ModelCache {
         self.reversals
             .lock()
             .expect("反转片缓存的锁中毒")
+            .retain(|id, _| keep_negative == Some(id.as_str()));
+        self.direct_unmix
+            .lock()
+            .expect("直扫去串色表缓存的锁中毒")
             .retain(|id, _| keep_negative == Some(id.as_str()));
         self.pairs
             .lock()

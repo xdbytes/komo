@@ -27,13 +27,13 @@ use anyhow::{Context, Result, bail};
 
 use spektrum_core::film::reference::{
     FilmParams, curve_lookup, develop_uniform_patch, negative_exposure, print_exposure,
-    print_offsets, scan,
+    print_offsets, print_pixel, reversal_shoulder, scan,
 };
 use spektrum_core::film::spectral::{self, COUNT, LAMBDA_MIN, STEP, Spectrum};
 use spektrum_core::film::{MIDDLE_GRAY, PrintOutput};
 
 use super::color::{chroma, delta_e00, hue, hue_difference, lab};
-use super::{LIMITS_SAMPLES as LIMITS, Outcome, Pair, measured};
+use super::{LIMITS_SAMPLES as LIMITS, Outcome, Pair, measured, rgb_to_xyz};
 
 /// 一组色样。
 pub struct SampleSet {
@@ -165,7 +165,10 @@ fn print_from_spectrum(
             let p = curve_lookup(&opt.paper_curve, log_h_print);
             scan(model, p).xyz
         }
-        PrintOutput::DirectScan => scan(model, c).xyz,
+        PrintOutput::DirectScan => rgb_to_xyz(model, reversal_shoulder(scan(model, c).rgb)),
+        PrintOutput::DirectNegScan(_) => {
+            rgb_to_xyz(model, print_pixel(model, print_offsets(model, params), c))
+        }
         PrintOutput::Bw(_) => bw_xyz(model, params, c),
     };
     (log_h, xyz)
@@ -182,7 +185,10 @@ fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3],
             let p = curve_lookup(&opt.paper_curve, log_h_print);
             scan(model, p).xyz
         }
-        PrintOutput::DirectScan => scan(model, c).xyz,
+        PrintOutput::DirectScan => rgb_to_xyz(model, reversal_shoulder(scan(model, c).rgb)),
+        PrintOutput::DirectNegScan(_) => {
+            rgb_to_xyz(model, print_pixel(model, print_offsets(model, params), c))
+        }
         PrintOutput::Bw(_) => bw_xyz(model, params, c),
     };
     (log_h, xyz)

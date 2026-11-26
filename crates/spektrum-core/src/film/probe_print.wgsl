@@ -67,3 +67,13 @@ fn probe_bw_density(@builtin(global_invocation_id) gid: vec3<u32>) {
     let density = (1.0 - t) * grade_lookup(k, u) + t * grade_lookup(k + 1u, u);
     probe[index] = vec4<f32>(u, density, 0.0, 0.0);
 }
+
+// 彩色负片底片直扫（第 23.2 节）：33³ 四面体去串色净密度 u(c)。
+@compute @workgroup_size(8, 8)
+fn probe_direct_neg_unmix(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let index = probe_index(gid);
+    if index < 0 {
+        return;
+    }
+    probe[index] = vec4<f32>(direct_neg_unmix(probe_c_input(gid)), 0.0);
+}

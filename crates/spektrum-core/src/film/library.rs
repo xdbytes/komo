@@ -5,6 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::bw::DEFAULT_BW_PAPER;
+use super::direct_scan::{DirectScanProfile, is_direct_scan_id};
 use super::model::{FilmModel, ModelError, NegativeModel};
 use super::model_cache::ModelCache;
 use super::stock::{FilmStock, StockKind};
@@ -12,8 +13,8 @@ use crate::edit::EditState;
 
 /// 默认的胶片：Portra 400（D-19、D-34，film-data.md 第 5 节）。
 pub const DEFAULT_NEGATIVE: &str = "kodak-portra-400";
-/// 默认的相纸：Portra Endura（2026-11-24 M4 开工前观感实验定，D-34）。
-pub const DEFAULT_PAPER: &str = "kodak-portra-endura";
+/// 默认的相纸：Supra Endura（2026-11-26 Phase 1 修订 D-34，与默认负片 Portra 400 的推荐相纸一致）。
+pub const DEFAULT_PAPER: &str = "kodak-supra-endura";
 
 /// 胶片包的集合。至少要有一款负片和一款相纸。建好的表也留在这里（[`FilmLibrary::model`]），
 /// 共用同一个库的各路渲染（预览、缩略图、导出）不重复建。
@@ -31,8 +32,11 @@ pub struct FilmLibrary {
 #[derive(Clone, Debug)]
 pub struct Resolved {
     pub negative: Arc<FilmStock>,
-    /// 印放介质：彩色负片配彩色相纸或电影正片，黑白负片配黑白相纸；反转片不用，这里是默认的彩色相纸。
+    /// 印放介质：彩色负片配彩色相纸或电影正片，黑白负片配黑白相纸；反转片或底片直扫不用实体相纸，
+    /// 这里是默认的彩色相纸。
     pub paper: Arc<FilmStock>,
+    /// 若彩色负片选用了内置底片直扫档案（`direct-scan-standard` / `direct-scan-soft`），记录该档案（第 23 节）。
+    pub direct_scan: Option<DirectScanProfile>,
     /// 找不到（或种类不对）的编号：这时用默认的那款代替，界面提示缺哪款数据（film-data.md 第 5 节）。
     pub missing: Vec<String>,
 }
@@ -79,11 +83,14 @@ impl FilmLibrary {
     }
 
     /// 这一组胶片/印放的模型，`resolved` 由 [`FilmLibrary::resolve`] 给出。建过的直接给（规格第 7.1 节）。
-    /// 当 `resolved.negative` 为反转片时直接返回其透射直扫模型，与 `resolved.paper` 无关（D-39）；黑白负片
-    /// 配 `resolved.paper` 里的黑白相纸（第 22 节）。
+    /// - 反转片：返回透射直扫模型（D-39）；
+    /// - 彩色负片配内置底片直扫：返回 `DirectNegScan` 模型（第 23 节）；
+    /// - 其余：负片配 `resolved.paper`（光学印放或黑白印放）。
     pub fn model(&self, resolved: &Resolved) -> Result<Arc<FilmModel>, ModelError> {
         if resolved.negative.kind == StockKind::Reversal {
             self.models.reversal(&resolved.negative)
+        } else if let Some(profile) = resolved.direct_scan {
+            self.models.direct_neg_scan(&resolved.negative, profile)
         } else {
             self.models.pair(&resolved.negative, &resolved.paper)
         }
@@ -131,6 +138,24 @@ impl FilmLibrary {
 
     pub fn get(&self, id: &str) -> Option<&Arc<FilmStock>> {
         self.stocks.get(id)
+    }
+
+    /// 彩色负片按品类推荐的默认印放介质编号（修订 D-34，film-data.md 第 3.3 节）：
+    /// 若胶片包声明了 `recommended_paper` 且该介质在库中可用（或为内置底片直扫），返回之；
+    /// 否则退回库默认相纸（`kodak-supra-endura`）。
+    pub fn recommended_paper(&self, stock_id: &str) -> &str {
+        if let Some(stock) = self.stocks.get(stock_id)
+            && stock.kind == StockKind::Negative
+            && let Some(rec) = stock.recommended_paper.as_deref()
+            && (is_direct_scan_id(rec)
+                || self
+                    .stocks
+                    .get(rec)
+                    .is_some_and(|paper| paper.kind.is_print_media()))
+        {
+            return rec;
+        }
+        &self.default_paper.id
     }
 
     /// 全部胶片包，按编号排。
@@ -185,6 +210,7 @@ impl FilmLibrary {
                 self.default_negative.clone()
             }
         };
+        let mut direct_scan = None;
         let paper = if negative.kind.is_bw_negative() {
             let default = self
                 .default_bw_paper
@@ -197,6 +223,11 @@ impl FilmLibrary {
                     default
                 }
             }
+        } else if negative.kind == StockKind::Negative
+            && let Some(profile) = DirectScanProfile::from_id(paper)
+        {
+            direct_scan = Some(profile);
+            self.default_paper.clone()
         } else {
             match self.stocks.get(paper).filter(|s| s.kind.is_print_media()) {
                 Some(stock) => stock.clone(),
@@ -211,6 +242,7 @@ impl FilmLibrary {
         Resolved {
             negative,
             paper,
+            direct_scan,
             missing,
         }
     }

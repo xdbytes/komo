@@ -495,18 +495,15 @@ fn dir_blur_error_in_engine_mtf_is_small() {
                         / WINDOW as f64
                         * if i == WINDOW / 2 { 0.5 } else { 1.0 }
                 });
-                for row in &spatial_params.dir_matrix {
+                // 第 19.3 节解耦 DIR：只有对角项 A_jj 经化学扩散，非对角层间项作用于局域 c0_i。
+                for (j, row) in spatial_params.dir_matrix.iter().enumerate() {
                     let gain: f64 = (0..3).map(|i| row[i] * gamma[i]).sum();
-                    let error: f64 = (0..3)
-                        .map(|i| {
-                            let r = TAU * spatial_params.scatter_um[i] / px_um * f;
-                            let optical = 1.0 / (1.0 + r * r);
-                            let exact = (-2.0 * PI * PI * sigma[i] * sigma[i] * f * f).exp();
-                            // σ 不到 2 px 的直接卷积和连续高斯的差来自像素采样本身，不是截断或降采样。
-                            let exact = if sigma[i] < 2.0 { response[i] } else { exact };
-                            row[i] * gamma[i] * optical * (response[i] - exact)
-                        })
-                        .sum();
+                    let r = TAU * spatial_params.scatter_um[j] / px_um * f;
+                    let optical = 1.0 / (1.0 + r * r);
+                    let exact = (-2.0 * PI * PI * sigma[j] * sigma[j] * f * f).exp();
+                    // σ 不到 2 px 的直接卷积和连续高斯的差来自像素采样本身，不是截断或降采样。
+                    let exact = if sigma[j] < 2.0 { response[j] } else { exact };
+                    let error = row[j] * gamma[j] * optical * (response[j] - exact);
                     stock_worst = stock_worst.max(100.0 * (error / (1.0 - gain)).abs());
                 }
             }
@@ -688,4 +685,196 @@ fn reversal_curve_inversion_dir_and_discretization() {
     assert!(worst_curve <= MAX_CURVE_DISCRETIZATION);
     assert!(worst_scan <= MAX_SCAN_DISCRETIZATION);
     assert!(worst_both <= 1.0);
+}
+
+/// 规格第 21.6 节：反转片温和 SDR 高光肩部滚降的数学性质（拐点 0.82 以下逐位不变、C² 连续、
+/// 严格单调且 < 1.0、f(1.0) ≈ 0.9473）。
+#[test]
+fn reversal_shoulder_properties() {
+    use crate::film::{REVERSAL_SHOULDER_HEADROOM, REVERSAL_SHOULDER_KNEE, reversal_shoulder};
+
+    // 拐点以下逐位不变（包括负值与 0.18 中灰）。
+    for x in [
+        -0.25,
+        0.0,
+        0.18,
+        0.5,
+        0.819_999_999_999,
+        REVERSAL_SHOULDER_KNEE,
+    ] {
+        let out = reversal_shoulder([x, x, x]);
+        assert_eq!(out[0].to_bits(), x.to_bits(), "x={x} 应逐位不变");
+    }
+    // f(1.0) = 0.82 + 0.18 / sqrt(2) ≈ 0.94727922。
+    let at_one = reversal_shoulder([1.0; 3])[0];
+    let expected_one = REVERSAL_SHOULDER_KNEE + REVERSAL_SHOULDER_HEADROOM / 2f64.sqrt();
+    assert!((at_one - expected_one).abs() < 1e-14);
+    assert!(at_one > 0.94 && at_one < 0.95);
+
+    // 拐点右侧一阶导数为 1、二阶导数为 0（C² 连续：f(k+u) = k + u − u³/(2h²) + …），且全范围严格递增、< 1.0。
+    let h = 1e-5;
+    let y0 = reversal_shoulder([REVERSAL_SHOULDER_KNEE; 3])[0];
+    let y1 = reversal_shoulder([REVERSAL_SHOULDER_KNEE + h; 3])[0];
+    let y2 = reversal_shoulder([REVERSAL_SHOULDER_KNEE + 2.0 * h; 3])[0];
+    let slope = (y1 - y0) / h;
+    let curv = (y2 - 2.0 * y1 + y0) / (h * h);
+    let expected_curv = -3.0 * h / (REVERSAL_SHOULDER_HEADROOM * REVERSAL_SHOULDER_HEADROOM);
+    assert!((slope - 1.0).abs() < 1e-6, "一阶导数应为 1：{slope}");
+    assert!(
+        (curv - expected_curv).abs() < 1e-4 && curv.abs() < 1e-3,
+        "二阶导数趋于 0：实测 {curv}，解析近似 {expected_curv}"
+    );
+
+    let mut prev = y0;
+    for &x in &[0.85, 0.9, 1.0, 1.5, 3.0, 10.0, 100.0] {
+        let v = reversal_shoulder([x; 3])[0];
+        assert!(
+            v > prev && v < 1.0,
+            "应严格单调且 < 1：x={x} prev={prev} v={v}"
+        );
+        prev = v;
+    }
+}
+
+/// 规格第 23 节：彩色负片底片直扫的物理性质（未曝光片基精确归 0、中灰精确归 0.18、
+/// 33³ 去串色表离散误差 ≤ 0.05 个 10 位码值、印放曝光/CMY 方向一致、标准与柔顺对比、
+/// P0-5 低密度颗粒防偏置包络确保 c = 0 零漂移）。
+#[test]
+fn direct_neg_scan_properties_and_discretization() {
+    use crate::film::direct_scan::{self, DirectScanProfile};
+    use crate::film::{FilmParams, MIDDLE_GRAY};
+
+    let stock = data::portra();
+    let m_std = data::portra_direct_scan_standard();
+    let m_soft = data::portra_direct_scan_soft();
+    let dns_std = m_std.direct_neg_scan().unwrap();
+
+    // 1. 中性单位增益验证：单位密度 (1, 1, 1) 精确满足 D_scan = (1, 1, 1)，其余中性密度受 22 nm
+    //    窄带多色 Beer–Lambert 微弯影响偏差在 2e-3 以内。
+    let channels = direct_scan::scanner_channels();
+    let ref_dyes = direct_scan::reference_dyes();
+    let zero = [0.0; COUNT];
+    let u_one = internals::invert(channels, ref_dyes, &zero, [1.0; 3], [1.0; 3]).unwrap();
+    for k in 0..3 {
+        assert!(
+            (u_one[k] - 1.0).abs() < 1e-11,
+            "单位中性增益偏移：u={u_one:?}"
+        );
+    }
+    for d in [0.25, 0.75, 1.5] {
+        let u = internals::invert(channels, ref_dyes, &zero, [d; 3], [d; 3]).unwrap();
+        for k in 0..3 {
+            assert!((u[k] - d).abs() < 6e-3, "中性增益偏差过大：d={d} u={u:?}");
+        }
+    }
+
+    // 2. c = 0（未曝光片基）精确归 0，0 档中灰精确归 0.18（标准与柔顺均成立）。
+    for model in [m_std, m_soft] {
+        let offsets = reference::print_offsets(model, &FilmParams::default());
+        let at_zero = reference::print_pixel(model, offsets, [0.0; 3]);
+        for ch in at_zero {
+            assert!(ch.abs() < 1e-12, "未曝光片基应归 0：{at_zero:?}");
+        }
+        let mid = reference::trace(model, &FilmParams::default(), [MIDDLE_GRAY; 3]).rgb;
+        for ch in mid {
+            assert!((ch - MIDDLE_GRAY).abs() < 1e-12, "中灰应为 0.18：{mid:?}");
+        }
+    }
+
+    // 3. 暗房参数方向一致：print_exposure > 0 变暗，cyan/magenta/yellow > 0 使对应 R/G/B 变亮。
+    let p_dark = FilmParams {
+        print_exposure: 1.0,
+        ..Default::default()
+    };
+    let dark = reference::trace(m_std, &p_dark, [MIDDLE_GRAY; 3]).rgb;
+    assert!(dark[1] < MIDDLE_GRAY - 0.05, "印放曝光 +1 应变暗：{dark:?}");
+    for (k, filters) in [
+        (0, [20.0, 0.0, 0.0]),
+        (1, [0.0, 20.0, 0.0]),
+        (2, [0.0, 0.0, 20.0]),
+    ] {
+        let p = FilmParams {
+            filters,
+            ..Default::default()
+        };
+        let shifted = reference::trace(m_std, &p, [MIDDLE_GRAY; 3]).rgb;
+        assert!(
+            shifted[k] > MIDDLE_GRAY + 0.05,
+            "滤色通道 {k} 增大应使对应通道变亮：{shifted:?}"
+        );
+    }
+
+    // 4. 标准反差 > 柔顺反差：−2 EV 暗部标准更深，+2 EV 亮部标准更亮。
+    let dark_std = reference::trace(m_std, &FilmParams::default(), [MIDDLE_GRAY * 0.25; 3]).rgb[1];
+    let dark_soft =
+        reference::trace(m_soft, &FilmParams::default(), [MIDDLE_GRAY * 0.25; 3]).rgb[1];
+    let hi_std = reference::trace(m_std, &FilmParams::default(), [MIDDLE_GRAY * 4.0; 3]).rgb[1];
+    let hi_soft = reference::trace(m_soft, &FilmParams::default(), [MIDDLE_GRAY * 4.0; 3]).rgb[1];
+    assert!(
+        dark_std < dark_soft,
+        "标准暗部应更扎实：{dark_std} vs {dark_soft}"
+    );
+    assert!(
+        hi_std > hi_soft,
+        "标准亮部反差应高于柔顺：{hi_std} vs {hi_soft}"
+    );
+
+    // 5. 33³ 去串色表离散误差（相对逐点精确光谱牛顿反解）≤ 0.05 个 10 位码值。
+    let offsets = reference::print_offsets(m_std, &FilmParams::default());
+    let set = exposures(m_std.log_h_ref, 307, 600);
+    let mut worst_code = 0.0f64;
+    for &lh in &set {
+        let c = curve_lookup(&m_std.negative_curve, lh);
+        let u_exact = direct_scan::unmix_exact(stock, c).unwrap();
+        let u_lut = reference::direct_neg_unmix(m_std, c);
+        let rgb_exact = dns_std.tone_map(offsets, u_exact);
+        let rgb_lut = dns_std.tone_map(offsets, u_lut);
+        for k in 0..3 {
+            worst_code = worst_code.max((code(rgb_exact[k]) - code(rgb_lut[k])).abs());
+        }
+    }
+    eprintln!("底片直扫 33³ 去串色表离散误差：{worst_code:.4} 个 10 位码值（阈值 0.05）");
+    assert!(worst_code <= 0.05);
+
+    // 6. P0-5 防偏置验证：全黑输入（c = 0）开启颗粒后，经底片直扫输出仍严格为 0（零截断色偏）。
+    let dark_size = Size::new(64, 64);
+    let black = vec![[0.0; 3]; dark_size.pixels() as usize];
+    let p_grain = FilmParams {
+        halation: 0.0,
+        dir: 0.0,
+        grain: 1.0,
+        ..Default::default()
+    };
+    let out_black = reference::apply_image(m_std, &p_grain, dark_size, &black);
+    let max_black = out_black
+        .iter()
+        .flat_map(|px| px.iter().copied())
+        .fold(0.0f64, f64::max);
+    assert!(
+        max_black < 1e-12,
+        "P0-5：全黑输入经低密度颗粒包络 + 底片直扫应严格为 0，实测 {max_black}"
+    );
+    // 500T 在 −3 EV 极暗灰下开启颗粒与关闭颗粒的均值差极小（无偏蓝雾化）。
+    let m_500t =
+        FilmModel::build_direct_neg_scan(data::vision3_500t(), DirectScanProfile::Standard)
+            .unwrap();
+    let shadow_gray = vec![[MIDDLE_GRAY * (-3.0f64).exp2(); 3]; dark_size.pixels() as usize];
+    let p_no_grain = FilmParams {
+        grain: 0.0,
+        ..p_grain
+    };
+    let out_nog = reference::apply_image(&m_500t, &p_no_grain, dark_size, &shadow_gray);
+    let out_g = reference::apply_image(&m_500t, &p_grain, dark_size, &shadow_gray);
+    let mean = |img: &[[f64; 3]]| -> [f64; 3] {
+        let n = img.len() as f64;
+        std::array::from_fn(|k| img.iter().map(|p| p[k]).sum::<f64>() / n)
+    };
+    let mg = mean(&out_g);
+    let mn = mean(&out_nog);
+    for k in 0..3 {
+        assert!(
+            (mg[k] - mn[k]).abs() < 0.002,
+            "P0-5：500T −3EV 暗部颗粒均值偏移过大：grain={mg:?} no_grain={mn:?}"
+        );
+    }
 }

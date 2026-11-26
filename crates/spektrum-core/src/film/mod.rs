@@ -14,6 +14,7 @@
 //! - 逐级对比、离散误差、QA-02 和金样图的测试在 `tests/`，阈值和规格第 6 节一致。
 
 pub mod bw;
+pub mod direct_scan;
 mod frame;
 mod gpu;
 pub mod jh;
@@ -30,6 +31,10 @@ mod stock;
 pub use bw::{
     BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER, GradeTable,
 };
+pub use direct_scan::{
+    DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, DirectNegScanPrint, DirectScanProfile,
+    is_direct_scan_id,
+};
 pub use frame::Frame;
 pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
@@ -41,7 +46,8 @@ pub use model::{
 };
 pub use reference::{
     AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
-    FilmParams, auto_exposure, auto_exposure_rgba32f,
+    FilmParams, REVERSAL_SHOULDER_HEADROOM, REVERSAL_SHOULDER_KNEE, auto_exposure,
+    auto_exposure_rgba32f, reversal_shoulder,
 };
 pub use scene_light::SceneLight;
 pub use stock::{

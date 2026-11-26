@@ -61,6 +61,8 @@ struct StockEntry {
     id: String,
     name: String,
     kind: String,
+    /// 彩色负片推荐默认印放介质编号（film-data.md 第 3.3 节，修订 D-34）；仅 `kind = "negative"` 可写。
+    recommended_paper: Option<String>,
     datasheet: String,
     log_h_ref: Option<LogHRefSpec>,
     illuminant: Option<String>,
@@ -191,6 +193,7 @@ struct Pack {
     id: String,
     kind: StockKind,
     name: String,
+    recommended_paper: Option<String>,
     notes: Vec<String>,
     sources: Vec<(Source, Vec<&'static str>)>,
     exposure: Option<(String, f64)>,
@@ -234,6 +237,21 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
             _ => build(datasheets, entry),
         };
         packs.push(pack.with_context(|| format!("胶片包 {}", entry.id))?);
+    }
+    // 校验每款彩色负片的 recommended_paper 指向真实存在的印放介质或内置直扫配置。
+    for pack in &packs {
+        if let Some(paper_id) = &pack.recommended_paper {
+            let valid_media = packs
+                .iter()
+                .any(|p| p.id == *paper_id && p.kind.is_print_media())
+                || spektrum_core::film::is_direct_scan_id(paper_id);
+            if !valid_media {
+                bail!(
+                    "胶片包 {} 的 recommended_paper = “{paper_id}” 不是已知的彩色印放介质或内置直扫配置",
+                    pack.id
+                );
+            }
+        }
     }
     // 拟合 DIR 对角项要用负片中灰处染料量曲线的斜率，由引擎按胶片包建表算（和相纸无关，任取一款相纸）。
     let paper = packs
@@ -669,6 +687,9 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         Some(_) => "外推（胶片模型规格第 16.1 节）：光谱感光度按端点 20 nm 内的对数斜率往外降（往外是升的就取端点值）；最小密度取端点值；拆分出的染料短波一侧取端点值，长波一侧用平移后的模板尾巴。".to_string(),
         None => "外推（胶片模型规格第 16.1 节）：光谱感光度按端点 20 nm 内的对数斜率往外降（往外是升的就取端点值）；染料、最小密度取端点值。".to_string(),
     });
+    if entry.recommended_paper.is_some() && kind != StockKind::Negative {
+        bail!("recommended_paper 只允许写在彩色负片（kind = \"negative\"）上");
+    }
     let iso_speed = sheet.recipe.check.as_ref().and_then(|c| c.speed);
     sources.insert(0, (sheet.recipe.source.clone(), used_for));
 
@@ -676,6 +697,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         id: entry.id.clone(),
         kind,
         name: entry.name.clone(),
+        recommended_paper: entry.recommended_paper.clone(),
         notes,
         sources,
         exposure,
@@ -780,10 +802,10 @@ fn reversal_max_diag(
     Ok(diag_hi)
 }
 
-/// DIR 抑制矩阵的对角项由手册 MTF 拟合（D-35；胶片模型规格第 19.3、21.3 节）：`model` 是引擎按胶片包（对角
-/// 为 0）建的表，取中灰正常曝光点处染料量对 lg H 的斜率绝对值 |γ|（DIR 不改中灰曲线，所以和对角项无关），
-/// 再逐行最小二乘拟合对角项，使引擎 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册的 MTF；
-/// 层间项（非对角）是 `stocks.toml` 手写的，单独就超过手册允许的增益时对角取 0、层间项整体缩小。
+/// DIR 抑制矩阵的对角项由手册 MTF 拟合（D-35 补充；胶片模型规格第 19.3、21.3 节）：`model` 是引擎按胶片包
+/// （对角为 0）建的表，取中灰正常曝光点处染料量对 lg H 的斜率绝对值 |γ|（DIR 不改中灰曲线，所以和对角项无关），
+/// 再逐行最小二乘拟合对角自抑制项 `A_jj ≥ 0`，使解耦 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册 MTF；
+/// 非对角层间色彩抑制项原样保留 `stocks.toml` 的值，绝不因无过冲 MTF 被缩减或归零。
 fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     let target = pack.mtf_target.clone().context("相机胶片没有 MTF")?;
     const STEP: f64 = 0.005;
@@ -795,7 +817,6 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     let interlayer = sp.dir_matrix;
     let mut rows = [[0.0; 3]; 3];
     let mut rmse = [0.0; 3];
-    let mut scaled = Vec::new();
     for j in 0..3 {
         let max_diag = if pack.kind == StockKind::Reversal {
             Some(reversal_max_diag(&model.negative_curve, j, interlayer[j])?)
@@ -813,13 +834,6 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
         )?;
         rows[j] = fit.row;
         rmse[j] = fit.rmse;
-        if fit.interlayer_scale < 1.0 {
-            scaled.push(format!(
-                "{}层的层间项单独就超过手册 MTF 允许的增益，对角取 0、层间项缩到 {:.4} 倍",
-                ["红", "绿", "蓝"][j],
-                fit.interlayer_scale
-            ));
-        }
     }
     sp.dir_matrix = rows;
     if pack.kind == StockKind::BwNegative {
@@ -830,7 +844,7 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
         return Ok(());
     }
     pack.notes.push(format!(
-        "DIR 抑制矩阵（胶片模型规格第 19.3 节，D-35）：层间（非对角）项按 stocks.toml；对角项由 MTF 拟合：取中灰正常曝光点处染料量对 lg H 的斜率 γ = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使引擎 DIR 模型的 MTF (m_opt,j(f) − Σ A γ G(f) m_opt(f))/(1 − Σ A γ) 贴合手册的 MTF，得对角 [{}, {}, {}]（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）{}。",
+        "DIR 抑制矩阵（胶片模型规格第 19.3、21.3 节，D-35 补充）：非对角层间色彩抑制项原样保留 stocks.toml；对角自抑制项由 MTF 拟合：取中灰正常曝光点处染料量对 lg H 的斜率 γ = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使解耦 DIR 模型的 MTF (m_opt,j(f)·(1 − A_jj γ_j G_j(f)) − Σ_{{i≠j}} A_ji γ_i m_opt,i(f))/(1 − Σ_i A_ji γ_i) 贴合手册的 MTF，得对角 [{}, {}, {}]（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
         gamma[0],
         gamma[1],
         gamma[2],
@@ -840,11 +854,6 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
         rmse[0],
         rmse[1],
         rmse[2],
-        if scaled.is_empty() {
-            String::new()
-        } else {
-            format!("；{}", scaled.join("；"))
-        },
     ));
     Ok(())
 }
@@ -1105,6 +1114,9 @@ fn render_header(out: &mut String, pack: &Pack, data_version: &str) {
     let _ = writeln!(out, "id = {}", string(&pack.id));
     let _ = writeln!(out, "kind = {}", string(pack.kind.as_str()));
     let _ = writeln!(out, "name = {}", string(&pack.name));
+    if let Some(paper) = &pack.recommended_paper {
+        let _ = writeln!(out, "recommended_paper = {}", string(paper));
+    }
     let _ = writeln!(out, "data_version = {}", string(data_version));
     let _ = writeln!(
         out,

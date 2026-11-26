@@ -1,13 +1,41 @@
 //! 编辑状态的测试：TOML 读写往返、格式版本检查、撤销和重做。
 
 use super::{EditState, FORMAT_VERSION, FileError, Film, History, Print, from_toml, to_toml};
-use crate::film::{BwFilter, DEFAULT_BW_PAPER, Frame, SceneLight};
+use crate::film::{
+    BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, Frame,
+    SceneLight,
+};
 
-/// 第 6 版格式的样本，和 `to_toml` 的输出逐字相同。
+/// 第 7 版格式的样本，和 `to_toml` 的输出逐字相同（Phase 1：内置底片直扫编号 + 默认相纸 Supra Endura）。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_7_SAMPLE: &str = "\
+format = 7
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+frame = \"super16\"
+light = \"D55\"
+exposure = 0.5
+halation = 1.25
+dir = 0.75
+grain = 1.0
+bw_filter = \"red\"
+
+[print]
+paper = \"direct-scan-standard\"
+bw_paper = \"ilford-multigrade-fb-warmtone\"
+bw_grade = 3.5
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+";
+
+/// 第 6 版（第 3 批：半格、Super 16、场景光源）的样本：读进来原样保留旧 `paper = "kodak-portra-endura"`。
 const FORMAT_6_SAMPLE: &str = "\
 format = 6
 app = \"0.1.0\"
@@ -133,6 +161,13 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_7() -> EditState {
+    let mut state = sample_6();
+    state.film.stock = "kodak-portra-400".to_string();
+    state.print.paper = DIRECT_SCAN_STANDARD_ID.to_string();
+    state
+}
+
 fn sample_6() -> EditState {
     let mut state = sample_5();
     state.film.frame = Frame::Super16;
@@ -219,16 +254,34 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_6_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 6, "格式版本变了：换上新版本的样本");
-    let text = to_toml(&sample_6(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_6_SAMPLE);
+fn format_7_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 7, "格式版本变了：换上新版本的样本");
+    assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
+    let text = to_toml(&sample_7(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_7_SAMPLE);
 }
 
 #[test]
-fn format_6_sample_reads_back() {
+fn format_7_sample_reads_back() {
+    let loaded = from_toml(FORMAT_7_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_7());
+    assert_eq!(loaded.format, 7);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+    // 两种内置底片直扫编号都能原样读写。
+    for id in [DIRECT_SCAN_STANDARD_ID, DIRECT_SCAN_SOFT_ID] {
+        let mut s = EditState::default();
+        s.print.paper = id.to_string();
+        let text = to_toml(&s, "0.1.0").unwrap();
+        assert_eq!(from_toml(&text).unwrap().state.print.paper, id);
+    }
+}
+
+/// 第 6 版样本迁移：原有显式 `paper = "kodak-portra-endura"` 严格保留，不被新默认相纸覆盖（film-data.md 第 5.5 节）。
+#[test]
+fn format_6_sample_migrates() {
     let loaded = from_toml(FORMAT_6_SAMPLE).unwrap();
     assert_eq!(loaded.state, sample_6());
+    assert_eq!(loaded.state.print.paper, "kodak-portra-endura");
     assert_eq!(loaded.format, 6);
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
 }
@@ -477,9 +530,10 @@ fn non_integer_format_is_rejected() {
 fn newer_format_is_rejected_before_reading_params() {
     // 新版本的文件可能有本程序认不得的参数；要报“格式太新”，而不是“参数不对”，
     // 外壳据此不覆盖这个文件。
-    let text = "format = 7\napp = \"9.0.0\"\n[tone]\ncontrast = 1.0\n";
-    let error = from_toml(text).unwrap_err();
-    assert_eq!(error, FileError::NewerFormat { found: 7 });
+    let next = i64::from(FORMAT_VERSION) + 1;
+    let text = format!("format = {next}\napp = \"9.0.0\"\n[tone]\ncontrast = 1.0\n");
+    let error = from_toml(&text).unwrap_err();
+    assert_eq!(error, FileError::NewerFormat { found: next });
     assert!(error.to_string().contains("请升级程序"), "{error}");
 
     let error = from_toml(&format!("format = {}", i64::MAX)).unwrap_err();

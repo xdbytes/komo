@@ -195,11 +195,11 @@ fn fit_channel_mtf_bounded(
     })
 }
 
-/// 引擎 DIR 模型（胶片模型规格第 19.3 节）在中性正弦靶下第 `j` 层的 MTF（百分点），按小信号线性化：
-/// c = C_raw(lgH − A·c̄)、c̄ 是 c₀ 的高斯模糊、C_raw′ = γ / (1 − Σ A γ)，c₀ 的第 i 层带着自己的散射
-/// m_opt,i，于是
-/// M_j(f) = (m_opt,j − Σ_i A_ji γ_i G_i m_opt,i) / (1 − Σ_i A_ji γ_i)，G_i(f) = exp(−2π²σ_i²f²)。
-/// 三层散射相同、只有一个 σ 时就是 [`mtf_model`] 的形式，a = Σ A γ / (1 − Σ A γ)。
+/// 引擎解耦 DIR 模型（胶片模型规格第 19.3、21.3 节）在中性正弦靶下第 `j` 层的 MTF（百分点）：
+/// 对角自抑制 `A_jj` 经高斯扩散核 `G_j(f) = exp(−2π²σ_j²f²)` 作用在 `c̄_j` 上；非对角层间项 `A_ji (i≠j)`
+/// 直接作用在未模糊的局部染料量 `c₀,i` 上，于是小信号线性化得
+/// M_j(f) = (m_opt,j·(1 − A_jj γ_j G_j) − Σ_{i≠j} A_ji γ_i m_opt,i) / (1 − Σ_i A_ji γ_i)。
+/// 由此非对角层间色彩抑制不会对 1D 中性 MTF 引入虚假过冲，对角自抑制独立贴合手册 MTF。
 pub fn engine_mtf(
     f: f64,
     j: usize,
@@ -213,30 +213,30 @@ pub fn engine_mtf(
         1.0 / (1.0 + x * x)
     });
     let total: f64 = (0..3).map(|i| row[i] * gamma[i]).sum();
-    let blurred: f64 = (0..3)
+    let s_mm = sigma_um[j] * 1e-3;
+    let g_j = (-2.0 * PI * PI * s_mm * s_mm * f * f).exp();
+    let inhib: f64 = (0..3)
         .map(|i| {
-            let s_mm = sigma_um[i] * 1e-3;
-            row[i] * gamma[i] * m_opt[i] * (-2.0 * PI * PI * s_mm * s_mm * f * f).exp()
+            let spatial_factor = if i == j { g_j } else { 1.0 };
+            row[i] * gamma[i] * m_opt[i] * spatial_factor
         })
         .sum();
-    100.0 * (m_opt[j] - blurred) / (1.0 - total)
+    100.0 * (m_opt[j] - inhib) / (1.0 - total)
 }
 
-/// 由手册 MTF 拟合出的 DIR 对角项（D-35：“σ_dir 和对角抑制项由手册 MTF 拟合”）。
+/// 由手册 MTF 拟合出的 DIR 对角项（D-35 补充：仅拟合对角自抑制项，完整保留非对角层间项）。
 #[derive(Clone, Copy, Debug)]
 pub struct DirRowFit {
-    /// 这一行的抑制系数（对角项是拟合的，非对角项是层间串色的手写值，不够时整体缩小）。
+    /// 这一行的抑制系数（对角项由 MTF 拟合，非对角项原样保留 `stocks.toml` 的层间项）。
     pub row: [f64; 3],
-    /// 非对角项缩小的比例（1 = 没缩）：手写的层间项单独就超过手册 MTF 允许的增益时，对角项取 0，
-    /// 改拟合这一行非对角项的比例。
-    pub interlayer_scale: f64,
     /// 引擎 MTF 对手册 MTF 的均方根（百分点）。
     pub rmse: f64,
 }
 
 /// 第 j 行：给定三层散射半径、各层 σ、各层中灰处染料量对 lg H 的斜率绝对值 `|γ|` 和层间项，最小二乘拟合
-/// 对角项使 [`engine_mtf`] 贴合手册的这条 MTF。行和 Σ A |γ| 限制在 0.9 以下；若给出 `max_diag_limit`
-/// （如陡峭反转片的全曲线严格单调上界），对角项再受该上限约束。
+/// 对角项 `A_jj ≥ 0` 使 [`engine_mtf`] 贴合手册的这条 MTF。行和 Σ A |γ| 限制在 0.9 以下；若给出
+/// `max_diag_limit`（如陡峭反转片的全曲线严格单调上界），对角项再受该上限约束；无论对角项是否为 0，
+/// 非对角层间项均原样保留、绝不缩减或归零。
 pub fn fit_dir_row(
     curve: &Curve,
     j: usize,
@@ -298,28 +298,15 @@ pub fn fit_dir_row(
     } else {
         (0.0, rmse_of(with_diag(0.0)))
     };
-    if d > 0.0 {
-        // 截断至不超过 diag_hi，避免 4 位小数向上舍入越过全曲线单调上界。
-        let d_round = if max_diag_limit.is_some() {
-            ((d * 1e4).floor() / 1e4).min(diag_hi)
-        } else {
-            (d * 1e4).round() / 1e4
-        };
-        let row = with_diag(d_round);
-        return Ok(DirRowFit {
-            row,
-            interlayer_scale: 1.0,
-            rmse: rmse_of(row),
-        });
-    }
-    // 对角取 0 还嫌增益大：缩层间项。
-    let scaled = |s: f64| interlayer.map(|v| v * s);
-    let (s, _) = search(1.0, &scaled);
-    let s = (s * 1e4).round() / 1e4;
-    let row = scaled(s).map(|v| (v * 1e4).round() / 1e4);
+    // 截断至不超过 diag_hi，避免 4 位小数向上舍入越过全曲线单调上界。
+    let d_round = if max_diag_limit.is_some() {
+        ((d * 1e4).floor() / 1e4).min(diag_hi)
+    } else {
+        (d * 1e4).round() / 1e4
+    };
+    let row = with_diag(d_round);
     Ok(DirRowFit {
         row,
-        interlayer_scale: s,
         rmse: rmse_of(row),
     })
 }

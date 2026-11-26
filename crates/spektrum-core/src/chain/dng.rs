@@ -405,3 +405,82 @@ fn update_golden_bw() {
     let sample = load(BW_DNG_SAMPLE);
     golden::update(BW_DNG_GOLDEN, &bw_dng_reference(&sample));
 }
+
+const DIRECT_SCAN_DNG_SAMPLE: &str = "canon-5d3";
+const DIRECT_SCAN_DNG_GOLDEN: &str = "film_direct_scan_dng_canon-5d3_portra400_std";
+
+fn direct_scan_dng_state() -> crate::edit::EditState {
+    let model = film_data::portra_direct_scan_standard();
+    let mut st = state(&FilmParams::default());
+    st.film.stock = model.negative.clone();
+    st.print.paper = crate::film::DIRECT_SCAN_STANDARD_ID.into();
+    st
+}
+
+fn direct_scan_dng_reference(sample: &Sample) -> Rgb8Image {
+    reference_for_model(
+        &sample.photo,
+        &sample.color_space,
+        render_size(&sample.photo),
+        film_data::portra_direct_scan_standard(),
+        &FilmParams::default(),
+    )
+}
+
+/// 彩色负片底片直扫（Phase 1）真相机 DNG 端到端 QA-02 精度验收。
+#[test]
+fn direct_neg_scan_qa02_on_camera_data() {
+    let gpu = gpu_or_skip!();
+    let sample = load(DIRECT_SCAN_DNG_SAMPLE);
+    let size = render_size(&sample.photo);
+    let worst = qa02_for_stock(
+        gpu,
+        &sample.photo,
+        &sample.color_space,
+        size,
+        film_data::portra_direct_scan_standard(),
+        &direct_scan_dng_state(),
+        &FilmParams::default(),
+    );
+    eprintln!(
+        "QA-02 底片直扫 DNG {DIRECT_SCAN_DNG_SAMPLE} Portra 400 标准直扫（{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}",
+        gpu.info.name
+    );
+    assert!(worst <= MAX_QA02_CODES);
+}
+
+#[test]
+fn direct_neg_scan_golden_cpu_reference() {
+    let sample = load(DIRECT_SCAN_DNG_SAMPLE);
+    golden::assert_matches(
+        DIRECT_SCAN_DNG_GOLDEN,
+        "CPU 参考",
+        &direct_scan_dng_reference(&sample),
+        CHAIN_TOLERANCE,
+    );
+}
+
+#[test]
+fn direct_neg_scan_golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let sample = load(DIRECT_SCAN_DNG_SAMPLE);
+    let mut scheduler = scheduler_for(gpu, &sample.photo, &sample.color_space);
+    let clock = RequestClock::new();
+    let (_, actual) = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Settled,
+        direct_scan_dng_state(),
+        render_size(&sample.photo),
+    );
+    golden::assert_matches(DIRECT_SCAN_DNG_GOLDEN, "GPU", &actual, CHAIN_TOLERANCE);
+}
+
+/// 生成/更新真相机 DNG 底片直扫金样图。
+#[test]
+#[ignore = "只在有意改变底片直扫输出时运行"]
+fn update_golden_direct_neg_scan() {
+    let sample = load(DIRECT_SCAN_DNG_SAMPLE);
+    golden::update(DIRECT_SCAN_DNG_GOLDEN, &direct_scan_dng_reference(&sample));
+}

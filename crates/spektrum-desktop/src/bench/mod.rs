@@ -76,6 +76,8 @@ pub struct BenchConfig {
     pub target: BenchTarget,
     /// 可选指定胶片编号（例如 `fujichrome-velvia-50`）；缺省用默认负片。
     pub stock: Option<String>,
+    /// 可选指定彩色印放介质或底片直扫编号（例如 `direct-scan-standard`）。
+    pub paper: Option<String>,
     /// 结果目录。
     pub out_dir: PathBuf,
 }
@@ -94,6 +96,7 @@ impl BenchConfig {
             memory_interval: Duration::from_secs(10),
             target: BenchTarget::Negative,
             stock: None,
+            paper: None,
             out_dir: PathBuf::from("bench-out").join(sysinfo::utc_timestamp()),
         };
         let mut args = args.iter();
@@ -114,6 +117,7 @@ impl BenchConfig {
                     };
                 }
                 "--stock" => config.stock = Some(value()?.clone()),
+                "--paper" => config.paper = Some(value()?.clone()),
                 "--out" => config.out_dir = PathBuf::from(value()?),
                 other => bail!("不认识的参数: {other}"),
             }
@@ -173,6 +177,9 @@ pub fn start(
     let mut initial_state = spektrum_core::edit::EditState::default();
     if let Some(stock) = &config.stock {
         initial_state.film.stock = stock.clone();
+    }
+    if let Some(paper) = &config.paper {
+        initial_state.print.paper = paper.clone();
     }
     let opened = window.update(cx, |_, window, cx| {
         view.update(cx, |editor, cx| {

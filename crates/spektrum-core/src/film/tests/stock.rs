@@ -149,17 +149,111 @@ fn library_resolves_ids() {
         data::vision3().clone(),
         data::endura().clone(),
         data::portra_endura().clone(),
+        data::supra_endura().clone(),
     ])
     .unwrap();
     let resolved = library.resolve("kodak-vision3-250d", DEFAULT_PAPER);
     assert_eq!(resolved.negative.id, "kodak-vision3-250d");
+    assert_eq!(resolved.paper.id, DEFAULT_PAPER);
+    assert!(resolved.direct_scan.is_none());
     assert!(resolved.missing.is_empty());
     // 找不到、种类不对：用默认的，记下缺哪个编号。
     let resolved = library.resolve("acme-100", "kodak-portra-400");
     assert_eq!(resolved.negative.id, DEFAULT_NEGATIVE);
     assert_eq!(resolved.paper.id, DEFAULT_PAPER);
+    assert!(resolved.direct_scan.is_none());
     assert_eq!(resolved.missing, ["acme-100", "kodak-portra-400"]);
-    assert_eq!(library.stocks().count(), 4);
+    assert_eq!(library.stocks().count(), 5);
+}
+
+#[test]
+fn direct_neg_scan_resolves_shares_unmix_and_trims_caches() {
+    use crate::film::{DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, DirectScanProfile};
+    use std::sync::Arc;
+
+    let library = FilmLibrary::new([
+        data::portra().clone(),
+        data::vision3().clone(),
+        data::supra_endura().clone(),
+    ])
+    .unwrap();
+
+    // 彩色负片配内置底片直扫编号：不记入 missing，且标准/柔顺共享同一份 33³ 去串色表 Arc<Lut3>。
+    let r_std = library.resolve("kodak-portra-400", DIRECT_SCAN_STANDARD_ID);
+    assert!(r_std.missing.is_empty());
+    assert_eq!(r_std.direct_scan, Some(DirectScanProfile::Standard));
+    let m_std = library.model(&r_std).unwrap();
+
+    let r_soft = library.resolve("kodak-portra-400", DIRECT_SCAN_SOFT_ID);
+    assert!(r_soft.missing.is_empty());
+    assert_eq!(r_soft.direct_scan, Some(DirectScanProfile::Soft));
+    let m_soft = library.model(&r_soft).unwrap();
+
+    assert!(Arc::ptr_eq(
+        &m_std.direct_neg_scan().unwrap().unmix,
+        &m_soft.direct_neg_scan().unwrap().unmix,
+    ));
+
+    // trim_caches 仅保留活跃负片与活跃直扫档案，清空后仍可无缝重建。
+    let r_v3 = library.resolve("kodak-vision3-250d", DIRECT_SCAN_STANDARD_ID);
+    let _ = library.model(&r_v3).unwrap();
+    assert_eq!(library.cached_pairs(), 3);
+    library.trim_caches(Some("kodak-portra-400"), Some(DIRECT_SCAN_STANDARD_ID));
+    assert_eq!(library.cached_pairs(), 1);
+    assert_eq!(library.cached_negatives(), 1);
+    library.trim_caches(None, None);
+    assert_eq!(library.cached_pairs(), 0);
+    assert_eq!(library.cached_negatives(), 0);
+    let rebuilt = library.model(&r_std).unwrap();
+    assert_eq!(
+        rebuilt.direct_neg_scan().unwrap().profile,
+        DirectScanProfile::Standard
+    );
+}
+
+#[test]
+fn recommended_paper_validation_and_library_fallback() {
+    // 彩色负片允许写合规的 recommended_paper。
+    let mut neg: toml::Table = data::PORTRA_400.parse().unwrap();
+    neg.insert("recommended_paper".into(), "kodak-supra-endura".into());
+    let stock = FilmStock::from_toml(&toml::to_string(&neg).unwrap()).unwrap();
+    assert_eq!(
+        stock.recommended_paper.as_deref(),
+        Some("kodak-supra-endura")
+    );
+
+    // 非法编号报错。
+    let mut bad_id = neg.clone();
+    bad_id.insert("recommended_paper".into(), "Kodak Supra".into());
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&bad_id).unwrap()).unwrap_err()),
+        "recommended_paper"
+    );
+
+    // 相纸不允许写 recommended_paper。
+    let mut paper: toml::Table = data::SUPRA_ENDURA.parse().unwrap();
+    paper.insert("recommended_paper".into(), "kodak-supra-endura".into());
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&paper).unwrap()).unwrap_err()),
+        "recommended_paper"
+    );
+
+    // FilmLibrary::recommended_paper：推荐相纸存在时返回之，不存在时退回默认相纸。
+    let mut missing_rec = stock.clone();
+    missing_rec.id = "test-neg-missing".into();
+    missing_rec.recommended_paper = Some("nonexistent-paper".into());
+    let library = FilmLibrary::new([
+        stock,
+        missing_rec,
+        data::endura().clone(),
+        data::supra_endura().clone(),
+    ])
+    .unwrap();
+    assert_eq!(
+        library.recommended_paper("kodak-portra-400"),
+        "kodak-supra-endura"
+    );
+    assert_eq!(library.recommended_paper("test-neg-missing"), DEFAULT_PAPER);
 }
 
 #[test]

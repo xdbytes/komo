@@ -318,13 +318,13 @@ fn grain_field(local: vec2<u32>) -> vec3<f32> {
 // 第 19.3–19.4 节：统一 DIR 耦合剂效应 + 物理颗粒
 // ---------------------------------------------------------------------------
 
-// DIR 的抑制：c̄ 是化学扩散后的染料量。
+// DIR 的解耦抑制（规格第 19.3、21.3 节）：对角项用化学扩散后的 c̄_j，非对角层间项用局域 c0_i。
 fn develop(xy: vec2<u32>, c0: vec3<f32>, c_bar: vec3<f32>) -> vec3<f32> {
     let log_h = textureLoad(tex_a, xy, 0).rgb;
     let inhib = vec3<f32>(
-        dot(params.dir_rows[0].xyz, c_bar),
-        dot(params.dir_rows[1].xyz, c_bar),
-        dot(params.dir_rows[2].xyz, c_bar),
+        params.dir_rows[0].x * c_bar.x + params.dir_rows[0].y * c0.y + params.dir_rows[0].z * c0.z,
+        params.dir_rows[1].x * c0.x + params.dir_rows[1].y * c_bar.y + params.dir_rows[1].z * c0.z,
+        params.dir_rows[2].x * c0.x + params.dir_rows[2].y * c0.y + params.dir_rows[2].z * c_bar.z,
     );
     let log_h_eff = select(log_h - inhib, log_h + inhib, params.curve.z > 0.0);
     let t = curve_taps(log_h_eff, params.raw_x0.xyz, params.raw_scale.xyz, CURVE_POINTS);
@@ -339,7 +339,12 @@ fn add_grain(c: vec3<f32>, local: vec2<u32>) -> vec3<f32> {
     if params.bw.y != 0u {
         z = vec3<f32>(z.x);
     }
-    return max(c + (params.l1.w * lookup_table_b(tg)) * z, vec3<f32>(0.0));
+    // 第 19.4 节（P0-5）：低密度 C¹ 防截断偏置包络，grain.weights[0].y 存放 GrainKernel::gain()。
+    let sigma = params.l1.w * lookup_table_b(tg);
+    let sigma_px = sigma * grain.weights[0].y;
+    let u = clamp(c / max(3.0 * sigma_px, vec3<f32>(1e-12)), vec3<f32>(0.0), vec3<f32>(1.0));
+    let env = u * u * (vec3<f32>(3.0) - 2.0 * u);
+    return max(c + (env * sigma) * z, vec3<f32>(0.0));
 }
 
 // DIR 直接卷积：tex_c 是横向的一遍。
