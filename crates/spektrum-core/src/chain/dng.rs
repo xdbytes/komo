@@ -10,9 +10,11 @@
 use serde::Deserialize;
 
 use super::tests::{
-    CHAIN_TOLERANCE, MAX_QA02_CODES, default_pair, qa02, reference_for, render, scheduler_for,
+    CHAIN_TOLERANCE, MAX_QA02_CODES, default_pair, qa02, qa02_for_stock, reference_for,
+    reference_for_model, render, scheduler_for,
 };
 use crate::film::FilmParams;
+use crate::film::tests::data as film_data;
 use crate::film::tests::gpu::state;
 use crate::input_transform::reference::Mat3;
 use crate::input_transform::tests::CodeImage;
@@ -238,4 +240,81 @@ fn update_golden() {
         let sample = load(name);
         golden::update(&golden_name(name), &reference(&sample));
     }
+}
+
+const REVERSAL_DNG_SAMPLE: &str = "canon-5d3";
+const REVERSAL_DNG_GOLDEN: &str = "film_reversal_dng_canon-5d3_provia";
+
+fn reversal_dng_reference(sample: &Sample) -> Rgb8Image {
+    reference_for_model(
+        &sample.photo,
+        &sample.color_space,
+        render_size(&sample.photo),
+        film_data::provia100f_model(),
+        &FilmParams::default(),
+    )
+}
+
+/// 反转片（D-39）真相机 DNG 端到端 QA-02 精度验收。
+#[test]
+fn reversal_qa02_on_camera_data() {
+    let gpu = gpu_or_skip!();
+    let sample = load(REVERSAL_DNG_SAMPLE);
+    let size = render_size(&sample.photo);
+    let params = FilmParams::default();
+    let model = film_data::provia100f_model();
+    let mut st = state(&params);
+    st.film.stock = model.negative.clone();
+    let worst = qa02_for_stock(
+        gpu,
+        &sample.photo,
+        &sample.color_space,
+        size,
+        model,
+        &st,
+        &params,
+    );
+    eprintln!(
+        "QA-02 反转片 DNG {REVERSAL_DNG_SAMPLE} Provia 100F（{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}",
+        gpu.info.name
+    );
+    assert!(worst <= MAX_QA02_CODES);
+}
+
+#[test]
+fn reversal_golden_cpu_reference() {
+    let sample = load(REVERSAL_DNG_SAMPLE);
+    golden::assert_matches(
+        REVERSAL_DNG_GOLDEN,
+        "CPU 参考",
+        &reversal_dng_reference(&sample),
+        CHAIN_TOLERANCE,
+    );
+}
+
+#[test]
+fn reversal_golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let sample = load(REVERSAL_DNG_SAMPLE);
+    let mut scheduler = scheduler_for(gpu, &sample.photo, &sample.color_space);
+    let clock = RequestClock::new();
+    let mut st = state(&FilmParams::default());
+    st.film.stock = film_data::provia100f_model().negative.clone();
+    let (_, actual) = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Settled,
+        st,
+        render_size(&sample.photo),
+    );
+    golden::assert_matches(REVERSAL_DNG_GOLDEN, "GPU", &actual, CHAIN_TOLERANCE);
+}
+
+/// 生成/更新真相机 DNG 反转片金样图（不触碰原有负片金样图）。
+#[test]
+#[ignore = "只在有意改变反转片输出时运行"]
+fn update_golden_reversal() {
+    let sample = load(REVERSAL_DNG_SAMPLE);
+    golden::update(REVERSAL_DNG_GOLDEN, &reversal_dng_reference(&sample));
 }

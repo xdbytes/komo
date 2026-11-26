@@ -1,0 +1,87 @@
+# 数字化配方：Fujichrome Provia 100F Professional 彩色反转片技术数据（AF3-036E，2000 年 10 月）。
+# 注：第 6 页中，图 19（光谱感光度）是 PDF 矢量路径，可由 `spektrum-digitize extract` 直接无损提取；
+# 图 18（特性曲线）、图 20（MTF）、图 21（染料光谱密度）是嵌入的 1 位 CCITTFaxDecode 分色 ImageMask 位图
+# （红/绿/蓝与黄/品/青各自分色），按 D-36 A2 方法以 600 dpi 渲染后按分色通道与网格线最小二乘定标追踪中心线并逐张叠图目检。
+
+[source]
+id = "fujichrome-provia-100f-af3036e"
+title = "FUJICHROME PROVIA 100F Professional [RDP III]"
+publisher = "Fuji Photo Film Co., Ltd."
+publication = "AF3-036E"
+edition = "2000-10"
+url = "https://asset.fujifilm.com/master/emea/files/2020-10/2c27854d5609945fbe7e48afc61f815d/films_provia-100f_datasheet_01.pdf"
+sha256 = "e28d54e76e8fcdf44c8ffacc930b5b8f2ea54a7cdaeedfcc91790e68eb599de8"
+retrieved = "2026-11-26"
+copyright = "Fuji Photo Film Co., Ltd.（手册末页 Ref. No. AF3-036E (EIGI-00.10-HB·5-4)）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "PDF 用标准安全处理器加密（RC4-40，用户密码为空，权限允许提取）。第 6 页图 19（光谱感光度）为纯矢量路径，由 spektrum-digitize extract 原生解密提取。",
+    "第 6 页图 18（特性曲线，对象 50–53，1004×886×4 1 位分色 ImageMask）、图 20（MTF，对象 54，941×767）、图 21（染料光谱密度，对象 55–58，972×734×4）在 600 dpi 渲染下按分色色度掩膜与网格线最小二乘定标追踪中心线（残差 ≤ 3.4 px 特性曲线 / ≤ 6.6 px 染料与 MTF），并经叠图目检确认。",
+    "特性曲线中绿线与蓝线在直线段与趾部与最上层的红线完全重合（绿线于 lg H ≈ -1.45 汇入、蓝线于 lg H ≈ -2.15 汇入），重合段沿红线无缝续接。",
+    "第 5 页图 16 标明 Diffuse RMS Granularity Value = 8（48 μm 孔径，Sample Density: 1.0 above minimum density）。",
+    "染料光谱密度（图 21）为分色曝光的黄、品、青三条峰值归一曲线（峰值 1.0）。",
+]
+
+[check]
+series = "fujichrome-provia"
+speed = 100
+speed_text = "第 1 页：“an ultra-high-quality, daylight-type ISO 100-color reversal film”"
+light = "D55"
+light_text = "第 6 页特性曲线：Exposure: Daylight, 1/50 sec, Process: E-6/CR-56, Densitometry: Fuji FAD-30S (Status A)；光谱感光度 Density: 1.0 above D-min"
+dyes_peak_normalized = true
+curve_direction = "decreasing"
+sensitivity_criterion = { above_dmin = 1.0 }
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 6
+region = [52.9, 418.5, 294.1, 631.3]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-3.4959, 0.9993] }
+y = { quantity = "density", unit = "Status A", bounds = [-0.0001, 4.0022] }
+notes = ["600 dpi 彩色分色描线并经高斯加权局部二次平滑（σ = 20 px，消除 1 px 阶梯量化锯齿、保曲率），网格线最小二乘残差 x ≤ 3.35 px (0.009 lg)、y ≤ 1.55 px (0.0042 D)。"]
+curves = [
+    { name = "red", near = [-3.0, 3.28] },
+    { name = "green", near = [-3.0, 3.43] },
+    { name = "blue", near = [-3.0, 3.34] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL SENSITIVITY CURVES"
+page = 6
+region = [312, 418, 548, 630]
+x = { quantity = "wavelength", unit = "nm", bounds = [380.8110, 717.5105] }
+y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [-1.4444, 1.5353] }
+notes = ["纯 PDF 矢量提取（裁去 yellow_forming 起笔 3 点 / 0.046 nm 及 magenta_forming 收笔 2 点 / 0.016 nm 的贝塞尔垂直回折小钩，合 ≤ 0.027 PDF 点）；图注写 Density: 1.0 above D-min，纵轴为相对对数感光度（峰值约 1.0）。"]
+curves = [
+    { name = "yellow_forming", near = [445, 1.0] },
+    { name = "magenta_forming", near = [550, 0.85] },
+    { name = "cyan_forming", near = [642, 1.0] },
+]
+
+[[figure]]
+id = "mtf"
+title = "MTF CURVE"
+page = 6
+region = [59.3, 176.5, 284.9, 360.3]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [0.9907, 201.4788] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [2.0171, 153.1677] }
+notes = ["600 dpi 描线，网格线最小二乘残差 x ≤ 6.57 px (0.010 dec)、y ≤ 5.93 px (0.009 dec)。"]
+curves = [
+    { name = "visual", near = [10.0, 110.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL DYE DENSITY CURVES"
+page = 6
+region = [306.7, 180.4, 540.1, 356.7]
+x = { quantity = "wavelength", unit = "nm", bounds = [378.8384, 719.4358] }
+y = { quantity = "diffuse_spectral_density", unit = "", bounds = [0.0021, 1.2314] }
+notes = ["600 dpi 彩色分色描线，网格线最小二乘残差 x ≤ 6.52 px (1.3 nm)、y ≤ 4.10 px (0.004 D)。"]
+curves = [
+    { name = "yellow", near = [445, 1.0] },
+    { name = "magenta", near = [545, 1.0] },
+    { name = "cyan", near = [655, 1.0] },
+]

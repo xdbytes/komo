@@ -1,0 +1,86 @@
+# 数字化配方：Kodak Professional Ektachrome Film E100VS 彩色反转片技术数据（E-163，2005 年 9 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-ektachrome-e100vs-e163/recipe.toml <ektachrome_e100vs.pdf> --check <目录>
+
+[source]
+id = "kodak-ektachrome-e100vs-e163"
+title = "KODAK PROFESSIONAL EKTACHROME Film E100VS"
+publisher = "Eastman Kodak Company"
+publication = "E-163"
+edition = "2005-09"
+url = "https://125px.com/docs/film/kodak/e163-Ektachrome_E100VS.pdf"
+sha256 = "b9d88213a8bba696cf0b478e9e47145afb7db806319a5dab44a40639d4bc9fcd"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 2003（Minor Revision 9-05）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "第 5 页四张图均为 PDF 矢量路径；特性曲线横轴与光谱感光度纵轴使用横杠负号（3̄.0、2̄.0、1̄.0），用 bounds 精确标定坐标框两端。",
+    "第 5 页标明 Diffuse rms Granularity = 11（Read at a gross diffuse visual of 1.0, using a 48-micrometre aperture, 12X magnification）。",
+    "染料光谱密度给出黄、品、青三条分色曲线与 5000 K 观看光源下视觉中性密度 1.0 的 Visual Neutral 曲线。",
+]
+
+[check]
+series = "kodak-ektachrome"
+speed = 100
+speed_text = "第 1 页：“a 100-speed transparency film”；Speed 表 Daylight ISO 100/21°"
+light = "D55"
+light_text = "第 5 页特性曲线：Exposure: Daylight, 1/100 second, Process: E-6, Densitometry: Status A；光谱感光度 Densitometry: 1.0"
+curve_direction = "decreasing"
+sensitivity_criterion = { gross = 1.0 }
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 5
+region = [58, 452, 282, 672]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-3.0, 1.0] }
+y = { quantity = "density", unit = "Status A" }
+curves = [
+    { name = "blue", label = "B" },
+    { name = "green", label = "G" },
+    { name = "red", label = "R" },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 5
+region = [58, 195, 282, 412]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+notes = ["归一化到 5000 K 观看光源下视觉中性密度 1.0。"]
+curves = [
+    { name = "yellow", near = [445, 0.90] },
+    { name = "magenta", near = [550, 0.90] },
+    { name = "cyan", near = [655, 0.92] },
+    { name = "midscale_neutral", near = [555, 1.13] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 5
+region = [332, 520, 572, 706]
+x = { quantity = "wavelength", unit = "nm", exclude = [750.0] }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)", bounds = [-2.0, 2.0] }
+notes = ["判据 Densitometry: 1.0，单位 lg(cm²/erg)。横轴 250–700 nm 网格均匀（每 50 nm 20.096 点，残差 0.0006 点），右框 750 线偏短 0.43 点，exclude = [750.0]。"]
+curves = [
+    { name = "yellow_forming", near = [430, 1.5] },
+    { name = "magenta_forming", near = [550, 1.3] },
+    { name = "cyan_forming", near = [645, 1.4] },
+]
+
+[[figure]]
+id = "mtf"
+title = "Modulation-Transfer Curves"
+page = 5
+region = [332, 250, 572, 442]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [1.0108, 615.5610] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [0.9978, 194.6216] }
+notes = [
+    "柯达旧版对数 MTF 底图网格线存在轻微非均匀偏差（横轴 1–600 最小二乘最大残差 0.81 点；纵轴 1–100 最小二乘最大残差 0.37 点，框顶边 200 线比外推偏低 0.87 点），按全部网格线最小二乘外推 bounds 定标。",
+]
+curves = [
+    { name = "blue", label = "B" },
+    { name = "green", label = "G" },
+    { name = "red", label = "R" },
+]

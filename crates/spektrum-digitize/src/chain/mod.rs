@@ -39,15 +39,16 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use spektrum_core::film::reference::{
-    curve_lookup, develop_uniform_patch, negative_exposure, scan, tetrahedral,
+    curve_lookup, develop_uniform_patch, luminance, negative_exposure, scan, tetrahedral,
 };
 use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY, SceneLight};
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖 1.0 全部 12 款负片与 3 款印放介质
-/// （SIM-02、D-19、D-34、D-36）：每款负片连同代表印放介质（静态负片配默认相纸 Portra Endura，
-/// 电影负片配电影正片 VISION 2383，并保留 M3 第一对 Portra 400 → Endura Premier）。
+/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 16 款负片与 6 款印放介质
+/// （SIM-02、D-19、D-34、D-36、D-39）：每款负片连同代表印放介质（静态负片配默认相纸 Portra Endura，
+/// 电影负片配电影正片 VISION 2383，并保留 M3 第一对 Portra 400 → Endura Premier）；胶片扩容阶段 1
+/// 新增的相纸各配代表负片 Portra 400。
 pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-portra-400", "kodak-endura-premier"),
     ("kodak-portra-400", "kodak-portra-endura"),
@@ -62,6 +63,24 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-vision3-200t", "kodak-vision-2383"),
     ("kodak-vision3-250d", "kodak-vision-2383"),
     ("kodak-vision3-500t", "kodak-vision-2383"),
+    ("kodak-vision3-50d", "kodak-vision-2383"),
+    ("fujicolor-pro-160c", "kodak-portra-endura"),
+    ("fujicolor-c200", "kodak-portra-endura"),
+    ("kodak-pro-image-100", "kodak-portra-endura"),
+    ("kodak-portra-400", "kodak-supra-endura"),
+    ("kodak-portra-400", "kodak-ultra-endura"),
+    ("kodak-portra-400", "fujicolor-ever-beauty-type-ii"),
+];
+
+/// 要查的彩色正片（反转片，D-39）：单卷直接透射扫描，不搭配相纸。
+pub const REVERSALS: &[&str] = &[
+    "fujichrome-velvia-50",
+    "fujichrome-provia-100f",
+    "fujichrome-astia-100f",
+    "fujichrome-velvia-100",
+    "kodak-ektachrome-e100",
+    "kodak-ektachrome-e100vs",
+    "kodak-kodachrome-64",
 ];
 
 /// 界面上印放曝光的范围（档）和滤色的范围（CC），和桌面 `editor/param.rs` 的
@@ -142,25 +161,28 @@ pub struct Outcome {
     pub notes: Vec<String>,
 }
 
-/// 一对胶片和相纸，模型建好了。
+/// 一对负片和相纸，或单卷反转片（`paper` 为 `None`），模型建好了。
 pub struct Pair {
     pub negative: FilmStock,
-    pub paper: FilmStock,
+    pub paper: Option<FilmStock>,
     pub model: FilmModel,
 }
 
 impl Pair {
     pub fn subject(&self) -> String {
-        format!("{} → {}", self.negative.id, self.paper.id)
+        match &self.paper {
+            Some(paper) => format!("{} → {}", self.negative.id, paper.id),
+            None => self.negative.id.clone(),
+        }
     }
 
-    /// 相纸白的 XYZ（D65 下，Y = 1）：p = 0 的扫描结果。
+    /// 片基白的 XYZ（D65 下，Y = 1）：p = 0 的扫描结果。
     pub fn white(&self) -> [f64; 3] {
         scan(&self.model, [0.0; 3]).xyz
     }
 }
 
-/// 读 `films` 目录里 [`PAIRS`] 用到的胶片包，建模型。
+/// 读 `films` 目录里 [`PAIRS`] 与 [`REVERSALS`] 用到的胶片包，建模型。
 pub fn load(films: &Path) -> Result<Vec<Pair>> {
     let read = |id: &str| -> Result<FilmStock> {
         let path = films.join(format!("{id}.toml"));
@@ -168,23 +190,32 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
             std::fs::read_to_string(&path).with_context(|| format!("读 {}", path.display()))?;
         FilmStock::from_toml(&text).with_context(|| format!("解析 {}", path.display()))
     };
-    PAIRS
-        .iter()
-        .map(|&(negative, paper)| {
-            let negative = read(negative)?;
-            let paper = read(paper)?;
-            let model = FilmModel::build(&negative, &paper)
-                .map_err(|e| anyhow::anyhow!("建 {} → {} 的模型：{e:?}", negative.id, paper.id))?;
-            Ok(Pair {
-                negative,
-                paper,
-                model,
-            })
-        })
-        .collect()
+    let mut out = Vec::with_capacity(PAIRS.len() + REVERSALS.len());
+    for &(negative, paper) in PAIRS {
+        let negative = read(negative)?;
+        let paper = read(paper)?;
+        let model = FilmModel::build(&negative, &paper)
+            .map_err(|e| anyhow::anyhow!("建 {} → {} 的模型：{e:?}", negative.id, paper.id))?;
+        out.push(Pair {
+            negative,
+            paper: Some(paper),
+            model,
+        });
+    }
+    for &reversal in REVERSALS {
+        let reversal = read(reversal)?;
+        let model = FilmModel::build_reversal(&reversal)
+            .map_err(|e| anyhow::anyhow!("建反转片 {} 的模型：{e:?}", reversal.id))?;
+        out.push(Pair {
+            negative: reversal,
+            paper: None,
+            model,
+        });
+    }
+    Ok(out)
 }
 
-/// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）；`mtf`、`grain` 是每款负片要比的
+/// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）；`mtf`、`grain` 是每款相机胶片要比的
 /// 手册 MTF（[`mtf::load`]）、颗粒度（[`grain::load`]）。
 pub fn run(
     pairs: &[Pair],
@@ -194,9 +225,14 @@ pub fn run(
 ) -> Vec<Outcome> {
     let mut outcomes = Vec::new();
     for pair in pairs {
-        outcomes.push(gray_balance(pair));
-        outcomes.push(gray_scale(pair));
-        outcomes.push(gray_adjustable(pair));
+        if pair.model.is_direct_scan() {
+            outcomes.push(reversal_exposure_anchor(pair));
+            outcomes.push(reversal_gray_scale(pair));
+        } else {
+            outcomes.push(gray_balance(pair));
+            outcomes.push(gray_scale(pair));
+            outcomes.push(gray_adjustable(pair));
+        }
         for set in samples {
             outcomes.extend(samples::check(pair, set));
         }
@@ -215,12 +251,17 @@ pub fn run(
     outcomes
 }
 
-/// [`PAIRS`] 里的负片，各一次，按出现的顺序。
+/// [`PAIRS`] 里的负片与 [`REVERSALS`] 里的反转片，各一次，按出现的顺序。
 pub fn negatives() -> Vec<&'static str> {
     let mut out: Vec<&str> = Vec::new();
     for &(negative, _) in PAIRS {
         if !out.contains(&negative) {
             out.push(negative);
+        }
+    }
+    for &rev in REVERSALS {
+        if !out.contains(&rev) {
+            out.push(rev);
         }
     }
     out
@@ -251,13 +292,115 @@ fn print_gray_light(
     offsets: [f64; 3],
 ) -> ([f64; 3], [f64; 3], [f64; 3]) {
     let model = &pair.model;
+    let opt = model.optical().expect("负片对有光学印放模型");
     let log_h = negative_exposure(model, light, ev, [gray; 3]);
     let c = develop_uniform_patch(model, 1.0, log_h);
-    let printed = tetrahedral(&model.print, c);
+    let printed = tetrahedral(&opt.print, c);
     let log_h_print = std::array::from_fn(|k| printed[k] + offsets[k]);
-    let p = curve_lookup(&model.paper_curve, log_h_print);
+    let p = curve_lookup(&opt.paper_curve, log_h_print);
     let scanned = scan(model, p);
     (log_h_print, scanned.xyz, scanned.rgb)
+}
+
+/// 反转片单卷曝光锚定检查（规格第 21.1 节，D-39）：0 档 18% 灰输出 Rec.2020 亮度精确锚定 0.18，
+/// 并记录原厂白平衡色度（不强制归零）。
+fn reversal_exposure_anchor(pair: &Pair) -> Outcome {
+    const MAX_LUMA_DIFF: f64 = 0.0005;
+    let model = &pair.model;
+    let log_h = negative_exposure(model, SceneLight::Matched, 0.0, [MIDDLE_GRAY; 3]);
+    let c = develop_uniform_patch(model, 1.0, log_h);
+    let scanned = scan(model, c);
+    let y_out = luminance(scanned.rgb);
+    let white = pair.white();
+    let mid_lab = lab(scanned.xyz, white);
+    let neutral_de = neutral_de00(mid_lab);
+    Outcome {
+        check: "reversal_exposure_anchor",
+        subject: pair.subject(),
+        title: "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+            .into(),
+        passed: (y_out - MIDDLE_GRAY).abs() <= MAX_LUMA_DIFF,
+        limit: format!("|Y_out − 0.18| ≤ {MAX_LUMA_DIFF}"),
+        measured: measured(&[
+            ("y_out", y_out),
+            ("red", scanned.rgb[0]),
+            ("green", scanned.rgb[1]),
+            ("blue", scanned.rgb[2]),
+            ("mid_l", mid_lab[0]),
+            ("mid_a", mid_lab[1]),
+            ("mid_b", mid_lab[2]),
+            ("native_neutral_de00", neutral_de),
+        ]),
+        notes: vec![
+            "反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。".into(),
+        ],
+    }
+}
+
+/// 反转片灰阶响应检查：沿 −2.5 到 +2.5 档（每 1/4 档）量灰阶明度单调性与原厂灰阶偏色分布。
+fn reversal_gray_scale(pair: &Pair) -> Outcome {
+    const MAX_REV_GRAY_DE00: f64 = 12.0;
+    let model = &pair.model;
+    let white = pair.white();
+    let mut prev_l = -1.0f64;
+    let mut monotonic = true;
+    let mut worst_mid = (0.0f64, 0.0f64, [0.0; 3]);
+    let mut worst_shadow = (0.0f64, 0.0f64, [0.0; 3]);
+    let mut min_l = f64::INFINITY;
+    let mut max_l = f64::NEG_INFINITY;
+    let steps = ((2.5 - (-2.5)) / GRAY_STEP).round() as i32;
+    for n in 0..=steps {
+        let stops = -2.5 + f64::from(n) * GRAY_STEP;
+        let log_h = negative_exposure(
+            model,
+            SceneLight::Matched,
+            0.0,
+            [MIDDLE_GRAY * stops.exp2(); 3],
+        );
+        let c = develop_uniform_patch(model, 1.0, log_h);
+        let scanned = scan(model, c);
+        let p = lab(scanned.xyz, white);
+        if p[0] + 1e-4 < prev_l {
+            monotonic = false;
+        }
+        prev_l = p[0];
+        min_l = min_l.min(p[0]);
+        max_l = max_l.max(p[0]);
+        let de = neutral_de00(p);
+        let slot = if stops < SHADOW_EDGE {
+            &mut worst_shadow
+        } else {
+            &mut worst_mid
+        };
+        if de > slot.0 {
+            *slot = (de, stops, p);
+        }
+    }
+    let passed =
+        monotonic && worst_mid.0 <= MAX_REV_GRAY_DE00 && worst_shadow.0 <= MAX_REV_GRAY_DE00;
+    Outcome {
+        check: "reversal_gray_scale",
+        subject: pair.subject(),
+        title:
+            "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+                .into(),
+        passed,
+        limit: format!("明度单调递增，各段 ΔE00 ≤ {MAX_REV_GRAY_DE00}（防通道接反或曲线损坏）"),
+        measured: measured(&[
+            ("monotonic", if monotonic { 1.0 } else { 0.0 }),
+            ("min_lightness", min_l),
+            ("max_lightness", max_l),
+            ("midtones_max_de00", worst_mid.0),
+            ("midtones_worst_stops", worst_mid.1),
+            ("midtones_worst_a", worst_mid.2[1]),
+            ("midtones_worst_b", worst_mid.2[2]),
+            ("shadows_max_de00", worst_shadow.0),
+            ("shadows_worst_stops", worst_shadow.1),
+            ("shadows_worst_a", worst_shadow.2[1]),
+            ("shadows_worst_b", worst_shadow.2[2]),
+        ]),
+        notes: Vec::new(),
+    }
 }
 
 /// 和同样明度的中性灰的 ΔE00。
@@ -279,7 +422,8 @@ fn measured(values: &[(&str, f64)]) -> BTreeMap<String, f64> {
 
 /// 自动平衡：正常曝光点的中灰印成 0.18 灰。
 fn gray_balance(pair: &Pair) -> Outcome {
-    let (_, xyz, rgb) = print_gray(pair, 0.0, MIDDLE_GRAY, pair.model.balance);
+    let opt = pair.model.optical().expect("负片对有光学印放模型");
+    let (_, xyz, rgb) = print_gray(pair, 0.0, MIDDLE_GRAY, opt.balance);
     let white = pair.white();
     let print = lab(xyz, white);
     let target = lab(white.map(|v| v * MIDDLE_GRAY), white);
@@ -304,8 +448,9 @@ fn gray_balance(pair: &Pair) -> Outcome {
 /// 灰阶的中性和偏色的来源。
 fn gray_scale(pair: &Pair) -> Outcome {
     let model = &pair.model;
+    let opt = model.optical().expect("负片对有光学印放模型");
     let white = pair.white();
-    let (mid_log_h_print, _, _) = print_gray(pair, 0.0, MIDDLE_GRAY, model.balance);
+    let (mid_log_h_print, _, _) = print_gray(pair, 0.0, MIDDLE_GRAY, opt.balance);
     let mid_printing = printing_density(pair, 0.0);
     let mut worst_mid = (0.0f64, 0.0f64, [0.0; 3]);
     let mut worst_shadow = (0.0f64, 0.0f64, [0.0; 3]);
@@ -314,7 +459,7 @@ fn gray_scale(pair: &Pair) -> Outcome {
     let steps = ((GRAY_TO - GRAY_FROM) / GRAY_STEP).round() as i32;
     for n in 0..=steps {
         let stops = GRAY_FROM + f64::from(n) * GRAY_STEP;
-        let (_, xyz, _) = print_gray(pair, 0.0, MIDDLE_GRAY * stops.exp2(), model.balance);
+        let (_, xyz, _) = print_gray(pair, 0.0, MIDDLE_GRAY * stops.exp2(), opt.balance);
         let print = lab(xyz, white);
         let de = neutral_de00(print);
         // 负片一侧：印放密度三层各自的变化偏离三层平均多少（相纸看到的曝光是否“中性”地移动）。
@@ -327,7 +472,7 @@ fn gray_scale(pair: &Pair) -> Outcome {
         // 相纸一侧：三层按印放密度的平均同样移动时，相纸自己印出来的偏色。
         let equal: [f64; 3] = std::array::from_fn(|k| mid_log_h_print[k] - mean);
         let paper_only = neutral_de00(lab(
-            scan(model, curve_lookup(&model.paper_curve, equal)).xyz,
+            scan(model, curve_lookup(&opt.paper_curve, equal)).xyz,
             white,
         ));
         let slot = if stops < SHADOW_EDGE {
@@ -378,6 +523,7 @@ fn gray_scale(pair: &Pair) -> Outcome {
 /// 场景的灰在正常曝光点 `stops` 档处，负片对相纸三层的印放密度 −lgH′⁰（规格 13.1，查印放表）。
 fn printing_density(pair: &Pair, stops: f64) -> [f64; 3] {
     let model = &pair.model;
+    let opt = model.optical().expect("负片对有光学印放模型");
     let log_h = negative_exposure(
         model,
         SceneLight::Matched,
@@ -385,7 +531,7 @@ fn printing_density(pair: &Pair, stops: f64) -> [f64; 3] {
         [MIDDLE_GRAY * stops.exp2(); 3],
     );
     let c = curve_lookup(&model.negative_curve, log_h);
-    tetrahedral(&model.print, c).map(|v| -v)
+    tetrahedral(&opt.print, c).map(|v| -v)
 }
 
 /// 负片曝光 `ev` 档时，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）。
@@ -395,6 +541,7 @@ pub fn rebalance(pair: &Pair, ev: f64) -> Option<(f64, [f64; 3])> {
 
 /// 同 [`rebalance`]，场景光源是 `light`。
 pub fn rebalance_light(pair: &Pair, light: SceneLight, ev: f64) -> Option<(f64, [f64; 3])> {
+    let opt = pair.model.optical()?;
     let aim = MIDDLE_GRAY.log10();
     let residual = |offsets: [f64; 3]| -> [f64; 3] {
         let (_, _, rgb) = print_gray_light(pair, light, ev, MIDDLE_GRAY, offsets);
@@ -403,11 +550,11 @@ pub fn rebalance_light(pair: &Pair, light: SceneLight, ev: f64) -> Option<(f64, 
     // 初值直接补齐负片印放曝光差，避免高反差正片（如 2383）在 +3 档直接落进趾部平坦区导致雅可比奇异。
     let (mid0, _, _) = print_gray(pair, 0.0, MIDDLE_GRAY, [0.0; 3]);
     let (midev, _, _) = print_gray_light(pair, light, ev, MIDDLE_GRAY, [0.0; 3]);
-    let mut o: [f64; 3] = std::array::from_fn(|k| pair.model.balance[k] + (mid0[k] - midev[k]));
+    let mut o: [f64; 3] = std::array::from_fn(|k| opt.balance[k] + (mid0[k] - midev[k]));
     let mut r = residual(o);
     for _ in 0..100 {
         if r.iter().all(|v| v.abs() < 1e-10) {
-            let delta: [f64; 3] = std::array::from_fn(|k| o[k] - pair.model.balance[k]);
+            let delta: [f64; 3] = std::array::from_fn(|k| o[k] - opt.balance[k]);
             let mean = delta.iter().sum::<f64>() / 3.0;
             let exposure = mean / 2f64.log10();
             let filters = delta.map(|d| round(-100.0 * (d - mean)));

@@ -110,6 +110,16 @@ pub(super) fn reference_for(
     size: Size,
     params: &FilmParams,
 ) -> Rgb8Image {
+    reference_for_model(photo, color_space, size, default_pair(), params)
+}
+
+pub(super) fn reference_for_model(
+    photo: &CodeImage,
+    color_space: &SourceColorSpace,
+    size: Size,
+    model: &FilmModel,
+    params: &FilmParams,
+) -> Rgb8Image {
     Rgb8Image {
         width: size.width,
         height: size.height,
@@ -118,7 +128,7 @@ pub(super) fn reference_for(
             &photo.codes,
             photo.size,
             size,
-            default_pair(),
+            model,
             params,
             DisplaySpace::Srgb,
         ),
@@ -206,6 +216,27 @@ pub(super) fn qa02(
     size: Size,
     params: &FilmParams,
 ) -> f64 {
+    qa02_for_stock(
+        gpu,
+        photo,
+        color_space,
+        size,
+        default_pair(),
+        &state(params),
+        params,
+    )
+}
+
+/// 指定胶片模型与编辑状态的 QA-02 检查（兼容负片+印放与反转片直扫）。
+pub(super) fn qa02_for_stock(
+    gpu: &TestGpu,
+    photo: &CodeImage,
+    color_space: &SourceColorSpace,
+    size: Size,
+    model: &FilmModel,
+    st: &EditState,
+    params: &FilmParams,
+) -> f64 {
     let input = InputTransform::new(&gpu.device, color_space);
     let lib = library();
     let mut negative = NegativeStage::new(&gpu.device, lib.clone());
@@ -218,19 +249,11 @@ pub(super) fn qa02(
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     input.transform(&gpu.device, &mut encoder, &source, &linear);
-    let st = state(params);
-    negative.apply(handles(gpu), &mut encoder, &st, &linear, &c_tex);
-    print.apply(handles(gpu), &mut encoder, &st, &c_tex, &output);
+    negative.apply(handles(gpu), &mut encoder, st, &linear, &c_tex);
+    print.apply(handles(gpu), &mut encoder, st, &c_tex, &output);
     gpu.submit_and_wait(encoder);
     let actual = gpu.read_rgba32f(&output);
-    let expected = reference_linear(
-        color_space,
-        &photo.codes,
-        photo.size,
-        size,
-        default_pair(),
-        params,
-    );
+    let expected = reference_linear(color_space, &photo.codes, photo.size, size, model, params);
     actual
         .iter()
         .zip(&expected)
@@ -470,7 +493,8 @@ fn check_tiles(
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
     };
-    let st = state(&params);
+    let mut st = state(&params);
+    st.film.stock = model.negative.clone();
 
     // 1) 单次整幅渲染。
     let (_, full_gpu) = render(
@@ -689,6 +713,37 @@ fn fullres_tiles_agree() {
     }
 }
 
+/// 反转片（D-39）分块与 100% 视口零接缝验证（覆盖直接卷积与低分辨率 DIR 格子）。
+#[test]
+fn reversal_tiled_and_region_match_full_frame_without_seams() {
+    let gpu = gpu_or_skip!();
+    for (magnify, frame) in [(1.0, Frame::F135), (13.0, Frame::F135)] {
+        let mut rev = crate::film::tests::data::synthetic_reversal().clone();
+        let sp = rev.spatial.as_mut().unwrap();
+        sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
+        sp.dir_sigma_um = sp.dir_sigma_um.map(|v| v * magnify);
+        let gr = rev.granularity.as_mut().unwrap();
+        gr.aperture_um *= magnify;
+        gr.cloud_diameter_um *= magnify;
+        let model = FilmModel::build_reversal(&rev).unwrap();
+        let library = Arc::new(
+            FilmLibrary::new([
+                crate::film::tests::data::portra().clone(),
+                rev,
+                crate::film::tests::data::portra_endura().clone(),
+            ])
+            .unwrap(),
+        );
+        check_tiles(
+            gpu,
+            library,
+            &model,
+            frame,
+            &format!("反转片放大 {magnify} 倍，{}", frame.id()),
+        );
+    }
+}
+
 /// 阶段 5 性能测量（`cargo test --release -p spektrum-core --lib perf03_and_checkpoint2_engine_bench -- --ignored --nocapture`）：
 /// 1. PERF-03：4500 万像素（8192×5464）全分辨率按图块渲染 + CPU 读回，对比 512/1024/1536/2048 图块耗时；
 /// 2. 检查点二引擎端帧时（2560×1600 视口）：拖印放参数（命中负片缓存）、拖负片曝光（全分辨率 vs 0.75× 2.3 MP）、
@@ -713,7 +768,12 @@ fn perf03_and_checkpoint2_engine_bench() {
                 .unwrap()
             };
             base_state.film.stock = id.clone();
-            Arc::new(FilmLibrary::new([read(&id), read(&base_state.print.paper)]).unwrap())
+            let negative = read(&id);
+            let mut stocks = vec![negative, read(&base_state.print.paper)];
+            if stocks[0].kind.is_reversal() {
+                stocks.push(read(crate::film::DEFAULT_NEGATIVE));
+            }
+            Arc::new(FilmLibrary::new(stocks).unwrap())
         }
         Err(_) => library(),
     };
@@ -1027,5 +1087,96 @@ fn update_golden() {
     let photo = golden_codes();
     for (name, size, params) in golden_cases() {
         golden::update(name, &reference(&photo, size, &params));
+    }
+}
+
+/// 反转片（D-39）金样图：真实 Velvia 50 与 Provia 100F 胶片包，独立于既有负片金样图。
+fn reversal_golden_cases() -> [(&'static str, &'static FilmModel, Size, FilmParams); 2] {
+    [
+        (
+            "film_reversal_velvia50_256x128",
+            crate::film::tests::data::velvia50_model(),
+            Size::new(256, 128),
+            FilmParams {
+                exposure: 0.5,
+                ..FilmParams::default()
+            },
+        ),
+        (
+            "film_reversal_provia100f_151x75",
+            crate::film::tests::data::provia100f_model(),
+            Size::new(151, 75),
+            FilmParams {
+                exposure: -0.3,
+                ..FilmParams::default()
+            },
+        ),
+    ]
+}
+
+#[test]
+fn reversal_qa02_linear_output() {
+    let gpu = gpu_or_skip!();
+    let photo = random_codes(Size::new(640, 480), 29);
+    let params = FilmParams {
+        exposure: 0.25,
+        ..FilmParams::default()
+    };
+    let model = crate::film::tests::data::velvia50_model();
+    let mut st = state(&params);
+    st.film.stock = model.negative.clone();
+    let worst = qa02_for_stock(
+        gpu,
+        &photo,
+        &SourceColorSpace::srgb(),
+        Size::new(301, 227),
+        model,
+        &st,
+        &params,
+    );
+    eprintln!(
+        "QA-02 反转片 Velvia 50（随机码值，{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}，QA-02 是 1",
+        gpu.info.name
+    );
+    assert!(worst <= MAX_QA02_CODES);
+}
+
+#[test]
+fn reversal_golden_cpu_reference() {
+    let photo = golden_codes();
+    for (name, model, size, params) in reversal_golden_cases() {
+        golden::assert_matches(
+            name,
+            "CPU 参考",
+            &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
+            CHAIN_TOLERANCE,
+        );
+    }
+}
+
+#[test]
+fn reversal_golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let photo = golden_codes();
+    let mut scheduler = scheduler_with(gpu, &photo);
+    let clock = RequestClock::new();
+    for (name, model, size, params) in reversal_golden_cases() {
+        let mut st = state(&params);
+        st.film.stock = model.negative.clone();
+        let (_, actual) = render(gpu, &mut scheduler, &clock, Phase::Settled, st, size);
+        golden::assert_matches(name, "GPU", &actual, CHAIN_TOLERANCE);
+    }
+}
+
+/// 生成/更新反转片金样图（不触碰原有负片金样图）。
+#[test]
+#[ignore = "只在有意改变反转片输出时运行"]
+fn update_golden_reversal() {
+    let photo = golden_codes();
+    for (name, model, size, params) in reversal_golden_cases() {
+        golden::update(
+            name,
+            &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
+        );
     }
 }

@@ -25,12 +25,12 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-use spektrum_core::film::MIDDLE_GRAY;
 use spektrum_core::film::reference::{
     FilmParams, curve_lookup, develop_uniform_patch, negative_exposure, print_exposure,
     print_offsets, scan,
 };
 use spektrum_core::film::spectral::{self, COUNT, LAMBDA_MIN, STEP, Spectrum};
+use spektrum_core::film::{MIDDLE_GRAY, PrintOutput};
 
 use super::color::{chroma, delta_e00, hue, hue_difference, lab};
 use super::{LIMITS_SAMPLES as LIMITS, Outcome, Pair, measured};
@@ -159,9 +159,15 @@ fn print_from_spectrum(
     });
     let model = &pair.model;
     let c = develop_uniform_patch(model, params.dir, log_h);
-    let log_h_print = print_exposure(model, print_offsets(model, params), c);
-    let p = curve_lookup(&model.paper_curve, log_h_print);
-    (log_h, scan(model, p).xyz)
+    let xyz = match &model.output {
+        PrintOutput::Optical(opt) => {
+            let log_h_print = print_exposure(model, print_offsets(model, params), c);
+            let p = curve_lookup(&opt.paper_curve, log_h_print);
+            scan(model, p).xyz
+        }
+        PrintOutput::DirectScan => scan(model, c).xyz,
+    };
+    (log_h, xyz)
 }
 
 /// 均匀色块按 RGB 走整条链（含 DIR 层间抑制矩阵，不含随机颗粒）。
@@ -169,9 +175,15 @@ fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3],
     let model = &pair.model;
     let log_h = negative_exposure(model, params.light, params.exposure, rgb);
     let c = develop_uniform_patch(model, params.dir, log_h);
-    let log_h_print = print_exposure(model, print_offsets(model, params), c);
-    let p = curve_lookup(&model.paper_curve, log_h_print);
-    (log_h, scan(model, p).xyz)
+    let xyz = match &model.output {
+        PrintOutput::Optical(opt) => {
+            let log_h_print = print_exposure(model, print_offsets(model, params), c);
+            let p = curve_lookup(&opt.paper_curve, log_h_print);
+            scan(model, p).xyz
+        }
+        PrintOutput::DirectScan => scan(model, c).xyz,
+    };
+    (log_h, xyz)
 }
 
 /// 一组数的平均、95% 分位、最大和最大的那一块（从 1 数）。

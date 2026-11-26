@@ -23,7 +23,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use spektrum_core::densitometry::STATUS_M;
 use spektrum_core::film::reference::trace_negative_image;
-use spektrum_core::film::spectral::{self, Spectrum};
+use spektrum_core::film::spectral::{self, COUNT, Spectrum};
 use spektrum_core::film::{
     FilmParams, FilmStock, Frame, integral_densities, spatial, spectral_density,
 };
@@ -72,11 +72,11 @@ pub struct Target {
 pub enum Kind {
     /// 手册的 Status M 曲线：三个通道的 [净密度, σ]。
     StatusM([Curve; 3]),
-    /// 手册的单个 RMS（×1000）。
-    Visual(f64),
+    /// 手册的单个 RMS（×1000）以及视觉密度 1.0 口径（`gross = true` 表示总视觉密度 1.0，需扣绿层 D-min）。
+    Visual { rms: f64, gross: bool },
 }
 
-/// 按 `films/stocks.toml` 找每款负片的颗粒度：自己有曲线的、写了 `rms_at_1` 的；只有 PGI 的跳过。
+/// 按 `films/stocks.toml` 找每款负片/反转片的颗粒度：自己有曲线的、写了 `rms_at_1` 的；只有 PGI 的跳过。
 pub fn load(films: &Path, datasheets: &Path, negatives: &[&str]) -> Result<Vec<Target>> {
     let list_path = films.join("stocks.toml");
     let list: toml::Table = toml::from_str(
@@ -103,8 +103,12 @@ pub fn load(films: &Path, datasheets: &Path, negatives: &[&str]) -> Result<Vec<T
             .get("granularity")
             .and_then(|v| v.as_table())
             .with_context(|| format!("{id} 没写 granularity"))?;
-        let kind = if let Some(rms) = granularity.get("rms_at_1").and_then(toml::Value::as_float) {
-            Kind::Visual(rms)
+        let kind = if let Some(rms) = granularity
+            .get("rms_at_1")
+            .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
+        {
+            let gross = granularity.get("rms_basis").and_then(toml::Value::as_str) == Some("gross");
+            Kind::Visual { rms, gross }
         } else if granularity.contains_key("template") {
             continue;
         } else {
@@ -156,7 +160,7 @@ fn status_m_curves(path: &Path) -> Result<[Curve; 3]> {
 fn dyes(stock: &FilmStock) -> Dyes {
     Dyes {
         dye: stock.dye,
-        dmin: stock.dmin.expect("负片的胶片包校验过最小密度"),
+        dmin: stock.dmin.unwrap_or([0.0; COUNT]),
     }
 }
 
@@ -168,11 +172,26 @@ fn net_densities(products: &[Spectrum; 3], dyes: &Dyes, c: [f64; 3]) -> [f64; 3]
     std::array::from_fn(|k| d[k] - base[k])
 }
 
-/// 中灰曲线上第一个满足 `net(c) ≥ target` 的地方的 lg H（相邻两点线性插值）。
+/// 中灰曲线上第一个满足 `net(c) ≥ target` 的地方的 lg H（相邻两点线性插值）；反转片反向遍历（从高曝光 c = 0 起）。
 fn gray_at(pair: &Pair, net: impl Fn([f64; 3]) -> f64, target: f64) -> Option<f64> {
     let curve = &pair.model.negative_curve;
     let last = (curve.values.len() - 1) as f64;
     let x = |n: usize| curve.range[0] + (curve.range[1] - curve.range[0]) * n as f64 / last;
+    if pair.negative.kind.is_reversal() {
+        let mut previous: Option<(usize, f64)> = None;
+        for (n, &c) in curve.values.iter().enumerate().rev() {
+            let d = net(c);
+            if let Some((n0, d0)) = previous
+                && d0 <= target
+                && target <= d
+                && d > d0
+            {
+                return Some(x(n0) + (x(n) - x(n0)) * (target - d0) / (d - d0));
+            }
+            previous = Some((n, d));
+        }
+        return None;
+    }
     let mut previous: Option<f64> = None;
     for (n, &c) in curve.values.iter().enumerate() {
         let d = net(c);
@@ -381,12 +400,29 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
                 target.datasheet
             )
         }
-        Kind::Visual(rms) => {
+        Kind::Visual { rms, gross } => {
             let products = [visual_product(); 3];
-            let c = at_visual_density(&dyes, pair.model.negative_curve.values.iter(), 1.0);
+            let target_net = if *gross {
+                let dmin_g = pair.negative.characteristic[1]
+                    .iter()
+                    .map(|p| p[1])
+                    .fold(f64::INFINITY, f64::min);
+                1.0 - dmin_g
+            } else {
+                1.0
+            };
+            let c = if pair.negative.kind.is_reversal() {
+                at_visual_density(
+                    &dyes,
+                    pair.model.negative_curve.values.iter().rev(),
+                    target_net,
+                )
+            } else {
+                at_visual_density(&dyes, pair.model.negative_curve.values.iter(), target_net)
+            };
             match (
                 c,
-                gray_at(pair, |c| net_densities(&products, &dyes, c)[0], 1.0),
+                gray_at(pair, |c| net_densities(&products, &dyes, c)[0], target_net),
             ) {
                 (Some(_), Some(log_h)) => {
                     let reading = read_gray(pair, &products, log_h);
@@ -396,10 +432,17 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
                 }
                 _ => record(&mut values, "visual", f64::NAN, f64::NAN),
             }
-            format!(
-                "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 {} 的单个 RMS（按视觉密度理解是推断，D-35 补充）",
-                target.datasheet
-            )
+            if pair.negative.kind.is_reversal() {
+                format!(
+                    "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 {target_net:.3} 处的灰）对手册 {} 的单个 RMS（Siedentopf 平方根模型，D-39）",
+                    target.datasheet
+                )
+            } else {
+                format!(
+                    "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 {} 的单个 RMS（按视觉密度理解是推断，D-35 补充）",
+                    target.datasheet
+                )
+            }
         }
     };
     let mut all: Vec<(&str, f64)> = values.iter().map(|(k, v)| (k.as_str(), *v)).collect();

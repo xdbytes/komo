@@ -1,0 +1,69 @@
+# 数字化配方：Fujicolor Ever-Beauty Paper Type II 彩色相纸技术资料（富士 PIB 013AR294A，2004 年 6 月，日文）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/fujicolor-ever-beauty-paper-type-ii-013ar294a/recipe.toml <fujicolor_ever-beauty_paper.pdf> --check <目录>
+
+[source]
+id = "fujicolor-ever-beauty-paper-type-ii-013ar294a"
+title = "FUJICOLOR EVER-BEAUTY PAPER TYPE II（フジカラー エバービューティペーパー TYPE II）"
+publisher = "富士写真フイルム株式会社（Fuji Photo Film Co., Ltd.）"
+publication = "013AR294A"
+edition = "2004-06"
+url = "https://www.aoyagi-photo.jp/pdf/fujicolor_ever-beauty_paper.pdf"
+sha256 = "5cdd47672e518dcd72bf8ab1bb8d133d2bc1e1eaddb11e4e674bd1bf3d2a63c8"
+retrieved = "2026-11-26"
+copyright = "富士写真フイルム株式会社（手册上没印 © 行；末页 Ref. No. 013AR294A（営技・04.6））"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "日本国内型号的富士 PIB，取自日本照相器材店 aoyagi-photo.jp 转载的副本，没找到富士官网的副本（专项方案 2.4.2）。胶片扩容阶段 1 收入，作为富士相纸的代表（D-39 补充，专项方案 2.4.7）。",
+    "第 4 页三张图（15 特性曲线、16 分光感度曲线、17 色素の分光濃度曲線）都是 PDF 矢量路径；这一页的字（日文和刻度数字）用的是没有 ToUnicode 的 CID 字体，工具读不出，标题照手册写（title_unreadable），各轴按网格线最小二乘定标，框两边的数值写进 bounds（spektrum-digitize dump --lines 逐条列出网格线）。",
+    "特性曲线：露光 3000K＋色補正フィルター（光学曝光，和本引擎的光学印放一致），処理 CP-45X，濃度測定 ステータスA相当；横轴只给了 0.5 的标尺（相对 log H）。",
+    "分光感度曲線：比感度（対数），1.0 的标尺；濃度 最小濃度＋1.0，感度 = 得到规定浓度所需曝光量（J/cm²）的倒数。",
+    "色素の分光濃度曲線：イエロー、マゼンタ、シアン三条，峰值都画到 1.0（分光反射濃度），処理 CP-45X。",
+]
+
+[[figure]]
+id = "characteristic"
+title = "15. 特性曲線"
+title_unreadable = true
+page = 4
+region = [80, 308, 290, 492]
+x = { quantity = "relative_log_exposure", unit = "相对 lg H", bounds = [-0.0044, 4.511] }
+y = { quantity = "density", unit = "Status A", bounds = [0.0023, 4.0] }
+notes = [
+    "横轴：网格线每格 0.5（图下的 0.5 标尺两端的箭头正对两条网格线），以框左边为 0 起算，网格线残差 ≤ 0.17 点；绝对位置手册没给（相纸的绝对位置由引擎的自动平衡吸收，胶片模型规格第 13.3 节）。纵轴：网格线 0.5…3.5（每单位 44.38 点）。纵轴印的是 “ステータスA相当”（相当于 Status A），按 Status A 用。",
+    "R 是实线、G 是点划线、B 是虚线（图例）。三条在趾部和直线段重合，只画了一条实线；G、B 只在肩部（横坐标 2.94 以上）单独画出，画出的范围以外按 base 接 R 的线。",
+]
+curves = [
+    { name = "red", near = [2.6, 1.3], dashed = false },
+    { name = "green", near = [3.6, 2.77], dashed = true, base = "red" },
+    { name = "blue", near = [3.6, 2.62], dashed = true, base = "red" },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "16. 分光感度曲線"
+title_unreadable = true
+page = 4
+region = [318, 305, 540, 492]
+x = { quantity = "wavelength", unit = "nm", bounds = [376.1, 725.3] }
+y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [-0.0071, 3.014] }
+notes = ["横轴网格线 400、500、600、700 nm（残差 ≤ 0.25 点）；纵轴两条横线相距 59.10 点，正是左边 1.0 标尺两端的箭头，定为 1.0、2.0。三条依次是青感層（黄色形成层）、緑感層（品红形成层）、赤感層（青色形成层）；赤感層的长波一端到框边为止。"]
+curves = [
+    { name = "yellow_forming", near = [475, 2.85] },
+    { name = "magenta_forming", near = [548, 2.2] },
+    { name = "cyan_forming", near = [712, 1.15] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "17. 色素の分光濃度曲線"
+title_unreadable = true
+page = 4
+region = [50, 70, 300, 262]
+x = { quantity = "wavelength", unit = "nm", bounds = [377.5, 724.0] }
+y = { quantity = "diffuse_spectral_density", unit = "", bounds = [0.001, 1.238] }
+notes = ["横轴网格线 400、500、600、700 nm（残差 ≤ 0.57 点）；纵轴网格线 0.5、1.0。纵轴是分光反射濃度。"]
+curves = [
+    { name = "yellow", near = [455, 1.0] },
+    { name = "magenta", near = [553, 1.0] },
+    { name = "cyan", near = [645, 1.0] },
+]

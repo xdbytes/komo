@@ -65,7 +65,12 @@ fn mtf_rmse(curve: &Curve, scatter_um: f64, a_dir: f64, sigma_um: f64) -> f64 {
 
 /// 确定性的坐标精化（六轮步长减半，精到 0.05 μm / 0.002 / 0.25 μm）。`sigma_fixed` 时 σ 不动，
 /// 只精化 r、a。
-fn refine(curve: &Curve, start: (f64, f64, f64), sigma_fixed: bool) -> (f64, f64, f64, f64) {
+fn refine(
+    curve: &Curve,
+    start: (f64, f64, f64),
+    sigma_fixed: bool,
+    sigma_min: f64,
+) -> (f64, f64, f64, f64) {
     let (mut r, mut a, mut s) = start;
     let mut e = mtf_rmse(curve, r, a, s);
     let (mut dr, mut da, mut ds) = (0.5, 0.04, 4.0);
@@ -80,7 +85,7 @@ fn refine(curve: &Curve, start: (f64, f64, f64), sigma_fixed: bool) -> (f64, f64
                 (r, (a + da).min(A_DIR_MAX), s),
             ];
             if !sigma_fixed {
-                candidates.push((r, a, (s - ds).max(SIGMA_RANGE_UM.0)));
+                candidates.push((r, a, (s - ds).max(sigma_min)));
                 candidates.push((r, a, (s + ds).min(SIGMA_RANGE_UM.1)));
             }
             for (nr, na, ns) in candidates {
@@ -103,17 +108,33 @@ fn refine(curve: &Curve, start: (f64, f64, f64), sigma_fixed: bool) -> (f64, f64
 /// 散射半径、增益落在搜索边界上时报错。σ 只有下限（σ 趋于无穷时均方根也不超过最优值加
 /// [`SIGMA_TOLERANCE`]）时，取满足这个容差的最小 σ（按对数二分），并标出 `sigma_lower_bound_only`。
 pub fn fit_channel_mtf(curve: &Curve) -> Result<ChannelMtfFit> {
+    fit_channel_mtf_bounded(curve, SIGMA_RANGE_UM.0, false)
+}
+
+/// 反转片单层 MTF 拟合：部分反转片（如 Ektachrome E100 / Astia 100F）MTF 无明显超 100% 化学过冲，
+/// 若允许 σ 小至 3–10 μm（与光学散射半径 r 同量级），优化器会产生“虚高 r + 超窄高频高增益 a_dir 抵消”
+/// 的非物理共线性伪解；限定物理化学扩散下界 σ ≥ 15 μm（与现有 16 款负片实测范围 15–126 μm 一致），
+/// 并在最优 a_dir = 0（无过冲、σ 不可辨识）时以 25 μm 作为层间扩散默认尺度。
+pub fn fit_channel_mtf_reversal(curve: &Curve) -> Result<ChannelMtfFit> {
+    fit_channel_mtf_bounded(curve, 15.0, true)
+}
+
+fn fit_channel_mtf_bounded(
+    curve: &Curve,
+    sigma_min: f64,
+    allow_zero_overshoot: bool,
+) -> Result<ChannelMtfFit> {
     if curve.len() < 4 {
         bail!("MTF 曲线点数太少（{}）", curve.len());
     }
-    let mut best = (4.0f64, 0.15f64, 25.0f64, f64::INFINITY);
-    // 粗网格搜索覆盖全部合理物理范围：r ∈ [1.5, 12.0] μm, a ∈ [0.0, 0.6], σ ∈ [8.0, 60.0] μm。
+    let mut best = (4.0f64, 0.15f64, 25.0f64.max(sigma_min), f64::INFINITY);
+    // 粗网格搜索覆盖全部合理物理范围：r ∈ [1.5, 12.0] μm, a ∈ [0.0, 0.6], σ ∈ [max(8, sigma_min), 60] μm。
     for ir in 0..=21 {
         let r = 1.5 + ir as f64 * 0.5;
         for ia in 0..=15 {
             let a = ia as f64 * 0.04;
             for is in 0..=13 {
-                let s = 8.0 + is as f64 * 4.0;
+                let s = (8.0 + is as f64 * 4.0).max(sigma_min);
                 let e = mtf_rmse(curve, r, a, s);
                 if e < best.3 {
                     best = (r, a, s, e);
@@ -121,7 +142,7 @@ pub fn fit_channel_mtf(curve: &Curve) -> Result<ChannelMtfFit> {
             }
         }
     }
-    let (r, a, s, e) = refine(curve, (best.0, best.1, best.2), false);
+    let (r, a, s, e) = refine(curve, (best.0, best.1, best.2), false, sigma_min);
     let edge = |v: f64, lo: f64, hi: f64| v <= lo * (1.0 + 1e-9) || v >= hi * (1.0 - 1e-9);
     if edge(r, SCATTER_RANGE_UM.0, SCATTER_RANGE_UM.1) {
         bail!("MTF 拟合的散射半径 {r:.2} μm 落在搜索边界上（{SCATTER_RANGE_UM:?}）");
@@ -129,15 +150,25 @@ pub fn fit_channel_mtf(curve: &Curve) -> Result<ChannelMtfFit> {
     if a >= A_DIR_MAX * (1.0 - 1e-9) {
         bail!("MTF 拟合的 DIR 增益 {a:.3} 落在搜索上界 {A_DIR_MAX} 上");
     }
+    if allow_zero_overshoot && a <= 1e-6 {
+        // 无化学过冲（a_dir = 0），MTF 曲线不含 σ 信息，取典型化学扩散尺度 25 μm 供层间项使用。
+        return Ok(ChannelMtfFit {
+            scatter_um: (r * 100.0).round() / 100.0,
+            dir_sigma_um: 25.0,
+            a_dir: 0.0,
+            rmse: e,
+            sigma_lower_bound_only: true,
+        });
+    }
     // σ 趋于无穷的极限：化学 MTF 在全部频率上都是 1 + a。
-    let (_, _, _, e_inf) = refine(curve, (r, a, SIGMA_RANGE_UM.1), true);
+    let (_, _, _, e_inf) = refine(curve, (r, a, SIGMA_RANGE_UM.1), true, sigma_min);
     let (r, a, s, e, lower_bound_only) = if e_inf <= e + SIGMA_TOLERANCE {
         let target = e + SIGMA_TOLERANCE;
-        let (mut lo, mut hi) = (SIGMA_RANGE_UM.0, SIGMA_RANGE_UM.1);
-        let mut at_hi = refine(curve, (r, a, hi), true);
+        let (mut lo, mut hi) = (sigma_min, SIGMA_RANGE_UM.1);
+        let mut at_hi = refine(curve, (r, a, hi), true, sigma_min);
         for _ in 0..40 {
             let mid = (lo * hi).sqrt();
-            let trial = refine(curve, (at_hi.0, at_hi.1, mid), true);
+            let trial = refine(curve, (at_hi.0, at_hi.1, mid), true, sigma_min);
             if trial.3 <= target {
                 hi = mid;
                 at_hi = trial;
@@ -147,8 +178,11 @@ pub fn fit_channel_mtf(curve: &Curve) -> Result<ChannelMtfFit> {
         }
         (at_hi.0, at_hi.1, hi, at_hi.3, true)
     } else {
-        if edge(s, SIGMA_RANGE_UM.0, SIGMA_RANGE_UM.1) {
-            bail!("MTF 拟合的化学扩散 σ {s:.1} μm 落在搜索边界上（{SIGMA_RANGE_UM:?}）");
+        if edge(s, sigma_min, SIGMA_RANGE_UM.1) {
+            bail!(
+                "MTF 拟合的化学扩散 σ {s:.1} μm 落在搜索边界上（({sigma_min}, {})）",
+                SIGMA_RANGE_UM.1
+            );
         }
         (r, a, s, e, false)
     };
@@ -200,8 +234,9 @@ pub struct DirRowFit {
     pub rmse: f64,
 }
 
-/// 第 j 行：给定三层散射半径、各层 σ、各层中灰处染料量对 lg H 的斜率 γ 和层间项，最小二乘拟合
-/// 对角项使 [`engine_mtf`] 贴合手册的这条 MTF。行和 Σ A γ 限制在 0.9 以下（再大反推曲线会不单调）。
+/// 第 j 行：给定三层散射半径、各层 σ、各层中灰处染料量对 lg H 的斜率绝对值 `|γ|` 和层间项，最小二乘拟合
+/// 对角项使 [`engine_mtf`] 贴合手册的这条 MTF。行和 Σ A |γ| 限制在 0.9 以下；若给出 `max_diag_limit`
+/// （如陡峭反转片的全曲线严格单调上界），对角项再受该上限约束。
 pub fn fit_dir_row(
     curve: &Curve,
     j: usize,
@@ -209,6 +244,7 @@ pub fn fit_dir_row(
     interlayer: [f64; 3],
     gamma: [f64; 3],
     sigma_um: [f64; 3],
+    max_diag_limit: Option<f64>,
 ) -> Result<DirRowFit> {
     const MAX_ROW_GAIN: f64 = 0.9;
     let rmse_of = |row: [f64; 3]| {
@@ -246,16 +282,30 @@ pub fn fit_dir_row(
         .map(|i| interlayer[i] * gamma[i])
         .sum();
     if off >= MAX_ROW_GAIN {
-        bail!("第 {j} 行的层间项太大（Σ A γ = {off:.3}）");
+        bail!("第 {j} 行的层间项太大（Σ A |γ| = {off:.3}）");
     }
     let with_diag = |d: f64| {
         let mut row = interlayer;
         row[j] = d;
         row
     };
-    let (d, _) = search((MAX_ROW_GAIN - off) / gamma[j], &with_diag);
+    let mut diag_hi = (MAX_ROW_GAIN - off) / gamma[j];
+    if let Some(limit) = max_diag_limit {
+        diag_hi = diag_hi.min(limit.max(0.0));
+    }
+    let (d, _) = if diag_hi > 0.0 {
+        search(diag_hi, &with_diag)
+    } else {
+        (0.0, rmse_of(with_diag(0.0)))
+    };
     if d > 0.0 {
-        let row = with_diag((d * 1e4).round() / 1e4);
+        // 截断至不超过 diag_hi，避免 4 位小数向上舍入越过全曲线单调上界。
+        let d_round = if max_diag_limit.is_some() {
+            ((d * 1e4).floor() / 1e4).min(diag_hi)
+        } else {
+            (d * 1e4).round() / 1e4
+        };
+        let row = with_diag(d_round);
         return Ok(DirRowFit {
             row,
             interlayer_scale: 1.0,
@@ -281,6 +331,17 @@ pub fn fit_mtf(curves: &[Curve; 3]) -> Result<MtfFit> {
             fit_channel_mtf(&curves[0])?,
             fit_channel_mtf(&curves[1])?,
             fit_channel_mtf(&curves[2])?,
+        ],
+    })
+}
+
+/// 拟合反转片红、绿、蓝三层 MTF（物理扩散下界 σ ≥ 15 μm，避免无过冲曲线的高频共线性伪解）。
+pub fn fit_mtf_reversal(curves: &[Curve; 3]) -> Result<MtfFit> {
+    Ok(MtfFit {
+        channels: [
+            fit_channel_mtf_reversal(&curves[0])?,
+            fit_channel_mtf_reversal(&curves[1])?,
+            fit_channel_mtf_reversal(&curves[2])?,
         ],
     })
 }

@@ -284,3 +284,341 @@ fn rotated_text_direction() {
     assert_eq!(page.glyphs[0].up, Pt::new(-1.0, 0.0));
     assert!((page.glyphs[1].origin.y - (60.0 + 0.6 * 8.0)).abs() < 1e-9);
 }
+
+// ---------------------------------------------------------------------------
+// 加密（标准安全处理器，空用户密码）和 LZWDecode
+// ---------------------------------------------------------------------------
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+/// RC4 的公开测试向量。
+#[test]
+fn rc4_vectors() {
+    use super::crypt::rc4;
+    assert_eq!(hex(&rc4(b"Key", b"Plaintext")), "bbf316e8d940af0ad3");
+    assert_eq!(hex(&rc4(b"Wiki", b"pedia")), "1021bf0420");
+    assert_eq!(
+        hex(&rc4(b"Secret", b"Attack at dawn")),
+        "45a01f645fc35b383552544b9bf5"
+    );
+}
+
+/// AES-128-CBC：NIST SP 800-38A F.2.2 的前两块；再试 PKCS#5 填充的去掉、不满一块的尾巴、只有 IV。
+#[test]
+fn aes_cbc_vectors() {
+    use super::crypt::aes_cbc;
+    let key = unhex("2b7e151628aed2a6abf7158809cf4f3c");
+    let data = unhex(concat!(
+        "000102030405060708090a0b0c0d0e0f",
+        "7649abac8119b246cee98e9b12e9197d",
+        "5086cb9b507219ee95db113a917678b2",
+    ));
+    assert_eq!(
+        hex(&aes_cbc(&key, &data)),
+        "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
+    );
+    let sealed = aes_encrypt(&key, &[7; 16], b"hello");
+    assert_eq!(sealed.len(), 32);
+    assert_eq!(aes_cbc(&key, &sealed), b"hello");
+    let mut ragged = sealed.clone();
+    ragged.extend([1, 2, 3]);
+    assert_eq!(aes_cbc(&key, &ragged), b"hello");
+    assert!(aes_cbc(&key, &sealed[..16]).is_empty());
+}
+
+/// 测试用的 AES-128-CBC 加密：IV 放前面，PKCS#5 填充。
+fn aes_encrypt(key: &[u8], iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
+    use aes::Aes128;
+    use aes::cipher::{BlockEncrypt, KeyInit, generic_array::GenericArray};
+    let cipher = Aes128::new(GenericArray::from_slice(key));
+    let pad = 16 - data.len() % 16;
+    let mut plain = data.to_vec();
+    plain.extend(std::iter::repeat_n(pad as u8, pad));
+    let mut out = iv.to_vec();
+    let mut previous = *iv;
+    for chunk in plain.as_chunks::<16>().0 {
+        let mut block = GenericArray::clone_from_slice(chunk);
+        for (b, p) in block.iter_mut().zip(previous) {
+            *b ^= p;
+        }
+        cipher.encrypt_block(&mut block);
+        previous.copy_from_slice(&block);
+        out.extend(block);
+    }
+    out
+}
+
+/// 一种加密方式：V、R、密钥位数、用 AES 还是 RC4、元数据加不加密。
+#[derive(Clone, Copy)]
+struct Sealing {
+    version: i64,
+    revision: i64,
+    bits: usize,
+    aes: bool,
+    encrypt_metadata: bool,
+}
+
+/// 加密的一页文件：内容流画一条线（FlateDecode 后再加密）；对象流里有一个带字符串的字典；一个
+/// 带字符串的普通字典；一个元数据流。`tamper` 为真时把 U 改坏（就是要密码的文件）。
+fn sealed_pdf(sealing: Sealing, tamper: bool) -> Vec<u8> {
+    use super::crypt::{file_key, object_key, rc4, user_entry};
+    use std::io::Write as _;
+    let owner = [0x5a; 32];
+    let permissions = -1340;
+    let id0 = b"0123456789abcdef";
+    let length = sealing.bits / 8;
+    let key = file_key(
+        &owner,
+        permissions,
+        id0,
+        sealing.revision,
+        length,
+        sealing.encrypt_metadata,
+    );
+    let mut user = user_entry(&key, sealing.revision, id0);
+    if tamper {
+        user[0] ^= 1;
+    }
+    let seal = |number: u32, data: &[u8]| -> Vec<u8> {
+        let object = object_key(&key, number, 0, sealing.aes);
+        if sealing.aes {
+            aes_encrypt(&object, &[number as u8; 16], data)
+        } else {
+            rc4(&object, data)
+        }
+    };
+    let mut builder = PdfBuilder::new();
+    let stream = |builder: &mut PdfBuilder, dict: &str, data: &[u8], sealed: bool| -> u32 {
+        let number = builder.reserve();
+        let data = if sealed {
+            seal(number, data)
+        } else {
+            data.to_vec()
+        };
+        let mut body = format!("<< {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
+        body.extend(&data);
+        body.extend(b"\nendstream");
+        builder.set(number, &body);
+        number
+    };
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(b"0 0 m 10 10 l S").unwrap();
+    let contents = stream(
+        &mut builder,
+        "/Filter /FlateDecode",
+        &encoder.finish().unwrap(),
+        true,
+    );
+    // 对象流里的字符串不单独加密，跟着对象流一起解。`note` 先占个号（文件里的占位最后删掉）。
+    let objstm = builder.reserve();
+    let note = builder.reserve();
+    builder.set(note, b"null");
+    let header = format!("{note} 0 ");
+    let sealed = seal(objstm, format!("{header}<< /Note (inner) >>").as_bytes());
+    let mut body = format!(
+        "<< /Type /ObjStm /N 1 /First {} /Length {} >>\nstream\n",
+        header.len(),
+        sealed.len()
+    )
+    .into_bytes();
+    body.extend(&sealed);
+    body.extend(b"\nendstream");
+    builder.set(objstm, &body);
+    let info = builder.reserve();
+    builder.set(
+        info,
+        format!("<< /Title <{}> >>", hex(&seal(info, b"secret"))).as_bytes(),
+    );
+    let metadata = stream(
+        &mut builder,
+        "/Type /Metadata /Subtype /XML",
+        b"xmp",
+        sealing.encrypt_metadata,
+    );
+    let pages = builder.reserve();
+    let page = builder.add(&format!(
+        "<< /Type /Page /Parent {pages} 0 R /Contents {contents} 0 R >>"
+    ));
+    builder.set(
+        pages,
+        format!("<< /Type /Pages /Kids [{page} 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .as_bytes(),
+    );
+    let filters = if sealing.version == 4 {
+        format!(
+            "/CF << /StdCF << /CFM /{} /AuthEvent /DocOpen /Length 16 >> >> /StmF /StdCF /StrF /StdCF",
+            if sealing.aes { "AESV2" } else { "V2" }
+        )
+    } else {
+        String::new()
+    };
+    let encrypt = builder.add(&format!(
+        "<< /Filter /Standard /V {} /R {} /Length {} /O <{}> /U <{}> /P {permissions} {filters} {} >>",
+        sealing.version,
+        sealing.revision,
+        sealing.bits,
+        hex(&owner),
+        hex(&user),
+        if sealing.encrypt_metadata {
+            ""
+        } else {
+            "/EncryptMetadata false"
+        }
+    ));
+    let catalog = builder.add(&format!(
+        "<< /Type /Catalog /Pages {pages} 0 R /Metadata {metadata} 0 R >>"
+    ));
+    let mut pdf = builder.finish_with_trailer(
+        catalog,
+        &format!(
+            "/Info {info} 0 R /Encrypt {encrypt} 0 R /ID [<{}> <{}>] ",
+            hex(id0),
+            hex(id0)
+        ),
+    );
+    // 对象流里的号不能在文件里另有定义（直接定义的优先）：删掉占位的那个。
+    let needle = format!("{note} 0 obj\nnull\nendobj\n");
+    let at = pdf
+        .windows(needle.len())
+        .position(|w| w == needle.as_bytes())
+        .unwrap();
+    pdf.drain(at..at + needle.len());
+    pdf
+}
+
+#[test]
+fn decrypts_standard_security_handler() {
+    let cases = [
+        // RC4 40 位（Provia 100F、Astia 100F 的那种）。
+        Sealing {
+            version: 1,
+            revision: 2,
+            bits: 40,
+            aes: false,
+            encrypt_metadata: true,
+        },
+        // RC4 128 位。
+        Sealing {
+            version: 2,
+            revision: 3,
+            bits: 128,
+            aes: false,
+            encrypt_metadata: true,
+        },
+        // AES-128（C200 的那种）。
+        Sealing {
+            version: 4,
+            revision: 4,
+            bits: 128,
+            aes: true,
+            encrypt_metadata: true,
+        },
+        // V4 的 RC4，元数据不加密。
+        Sealing {
+            version: 4,
+            revision: 4,
+            bits: 128,
+            aes: false,
+            encrypt_metadata: false,
+        },
+    ];
+    for sealing in cases {
+        let label = format!(
+            "V{} R{} AES {}",
+            sealing.version, sealing.revision, sealing.aes
+        );
+        let document = Document::parse(&sealed_pdf(sealing, false)).expect(&label);
+        let pages = document.pages().unwrap();
+        let page = interpret_page(&document, &pages[0]).unwrap();
+        assert_eq!(page.paths.len(), 1, "{label}");
+        let find = |key: &str| {
+            (1..32)
+                .filter_map(|n| document.object(n).and_then(Object::as_dict))
+                .find_map(|d| d.get(key).cloned())
+        };
+        assert_eq!(
+            find("Title"),
+            Some(Object::Str(b"secret".to_vec())),
+            "{label}"
+        );
+        assert_eq!(
+            find("Note"),
+            Some(Object::Str(b"inner".to_vec())),
+            "{label}"
+        );
+        let metadata = (1..32)
+            .find(|&n| {
+                document
+                    .object(n)
+                    .and_then(Object::as_dict)
+                    .and_then(|d| d.get("Type"))
+                    .and_then(Object::as_name)
+                    == Some("Metadata")
+            })
+            .unwrap();
+        assert_eq!(document.stream(metadata).unwrap(), b"xmp", "{label}");
+    }
+    // U 对不上：要密码，不能当成没加密往下读。
+    let error = Document::parse(&sealed_pdf(cases[2], true))
+        .err()
+        .expect("U 改坏了应报错");
+    assert!(format!("{error:#}").contains("密码"), "{error:#}");
+}
+
+/// LZWDecode：ISO 32000-1 第 7.4.4.2 节的例子（EarlyChange 缺省为 1），和不提前加长码长的写法。
+#[test]
+fn lzw_decode() {
+    use super::filter::lzw;
+    let example = [0x80, 0x0b, 0x60, 0x50, 0x22, 0x0c, 0x0c, 0x85, 0x01];
+    assert_eq!(lzw(&example, true).unwrap(), b"-----A---B");
+    let text: Vec<u8> = (0..4000u32)
+        .map(|i| b"spektrum film "[i as usize % 14] ^ (i / 700) as u8)
+        .collect();
+    for early in [true, false] {
+        let encoded = if early {
+            weezl::encode::Encoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
+                .encode(&text)
+                .unwrap()
+        } else {
+            weezl::encode::Encoder::new(weezl::BitOrder::Msb, 8)
+                .encode(&text)
+                .unwrap()
+        };
+        assert_eq!(lzw(&encoded, early).unwrap(), text, "EarlyChange {early}");
+    }
+    // 流字典里写 LZWDecode 和 EarlyChange。
+    let encoded = weezl::encode::Encoder::new(weezl::BitOrder::Msb, 8)
+        .encode(b"0 0 m 10 10 l S")
+        .unwrap();
+    let mut builder = PdfBuilder::new();
+    let contents = builder.reserve();
+    let mut body = format!(
+        "<< /Length {} /Filter [/LZWDecode] /DecodeParms [<< /EarlyChange 0 >>] >>\nstream\n",
+        encoded.len()
+    )
+    .into_bytes();
+    body.extend(&encoded);
+    body.extend(b"\nendstream");
+    builder.set(contents, &body);
+    let pages = builder.reserve();
+    let page = builder.add(&format!(
+        "<< /Type /Page /Parent {pages} 0 R /Contents {contents} 0 R >>"
+    ));
+    builder.set(
+        pages,
+        format!("<< /Type /Pages /Kids [{page} 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .as_bytes(),
+    );
+    let catalog = builder.add(&format!("<< /Type /Catalog /Pages {pages} 0 R >>"));
+    let document = Document::parse(&builder.finish(catalog)).unwrap();
+    assert_eq!(document.stream(contents).unwrap(), b"0 0 m 10 10 l S");
+}

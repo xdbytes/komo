@@ -985,10 +985,42 @@ impl Editor {
         }
     }
 
-    /// 显示一张解码好的照片，参数从默认值开始，不读写附属文件（基准测试的合成照片用）。
+    /// 显示一张解码好的照片并指定初始编辑状态，不读写附属文件（基准测试用）。
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
-    pub fn open_photo(&mut self, photo: Photo, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_photo(photo, EditState::default(), None, false, window, cx);
+    pub fn open_photo_with_state(
+        &mut self,
+        photo: Photo,
+        state: EditState,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_photo(photo, state, None, false, window, cx);
+    }
+
+    /// 判定给定编辑状态当前选中的是否为彩色正片（反转片，D-39 方案 A）。
+    fn is_reversal_state(&self, state: &EditState) -> bool {
+        self.library
+            .get(&state.film.stock)
+            .is_some_and(|stock| stock.kind.is_reversal())
+    }
+
+    /// 当前打开照片是否处于彩色正片（反转片）直扫模式。
+    fn active_is_reversal(&self) -> bool {
+        self.document
+            .as_ref()
+            .is_some_and(|doc| self.is_reversal_state(doc.state()))
+    }
+
+    /// 随当前胶片类别（彩色负片 ↔ 彩色正片）同步右栏曝光控件标签。
+    fn sync_stock_mode(&self, state: &EditState, cx: &mut Context<Self>) {
+        let label: SharedString = if self.is_reversal_state(state) {
+            t!("inspector.reversal_exposure")
+        } else {
+            t!("inspector.negative_exposure")
+        }
+        .into();
+        self.control(Param::NegativeExposure)
+            .update(cx, |ctrl, cx| ctrl.set_label(label.clone(), label, cx));
     }
 
     fn show_photo(
@@ -1022,6 +1054,7 @@ impl Editor {
         let document = Document::new(&photo, state.clone(), sidecar);
         window.set_window_title(document.name());
         self.show_values(&state, window, cx);
+        self.sync_stock_mode(&state, cx);
         for (_, control) in &self.params {
             control.update(cx, |control, cx| control.set_disabled(false, cx));
         }
@@ -1078,6 +1111,7 @@ impl Editor {
     /// 撤销、重做以后：控件和预览都换成记下来的值，存进附属文件。
     fn show_committed(&mut self, state: EditState, window: &mut Window, cx: &mut Context<Self>) {
         self.show_values(&state, window, cx);
+        self.sync_stock_mode(&state, cx);
         self.preview
             .update(cx, |pane, _| pane.show(state, Phase::Settled));
         self.save(window, cx);
@@ -1235,6 +1269,7 @@ impl Editor {
     }
 
     /// 换胶片或印放介质：记一步。换的时候渲染线程要重新建表（规格第 7.1 节，约 0.1 s）。
+    /// 切到彩色正片（反转片）时仅替换 `film.stock`，保留 `print` 原值不清空（D-39 方案 A）。
     fn on_stock(
         &mut self,
         kind: StockKind,
@@ -1247,7 +1282,7 @@ impl Editor {
         };
         let mut state = document.state().clone();
         match kind {
-            StockKind::Negative => state.film.stock = id,
+            StockKind::Negative | StockKind::Reversal => state.film.stock = id,
             StockKind::Paper | StockKind::PrintFilm => state.print.paper = id,
         }
         self.commit(state, window, cx);
@@ -1279,6 +1314,7 @@ impl Editor {
             return;
         };
         let changed = document.commit(state.clone());
+        self.sync_stock_mode(&state, cx);
         self.preview
             .update(cx, |pane, _| pane.show(state, Phase::Settled));
         if changed {
@@ -1623,7 +1659,9 @@ impl Editor {
             };
             (photo_id, pane.uploaded_waiter())
         };
-        let states = self.stock_gallery.build_states(document.state());
+        let states = self
+            .stock_gallery
+            .build_states(document.state(), &self.library);
         self.thumb_renderer.cancel();
         self._thumb_dispatch = None;
         self.thumb_batch_id = self.thumb_batch_id.wrapping_add(1);
@@ -1670,18 +1708,20 @@ impl Editor {
             return;
         }
         let state = document.state();
+        let is_reversal = self.is_reversal_state(state);
         let film_name: SharedString = self
             .library
             .get(&state.film.stock)
             .map(|s| s.name.clone())
             .unwrap_or_else(|| state.film.stock.clone())
             .into();
-        let paper_name: SharedString = self
-            .library
-            .get(&state.print.paper)
-            .map(|s| s.name.clone())
-            .unwrap_or_else(|| state.print.paper.clone())
-            .into();
+        let paper_name: Option<SharedString> = (!is_reversal).then(|| {
+            self.library
+                .get(&state.print.paper)
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| state.print.paper.clone())
+                .into()
+        });
         let photo_size = document.size();
         let editor = cx.entity().downgrade();
 
@@ -1755,16 +1795,18 @@ impl Editor {
             (photo_id, pane.gpu(), pane.uploaded_waiter())
         };
         let state = document.state().clone();
+        let is_reversal = self.is_reversal_state(&state);
         let film_name = self
             .library
             .get(&state.film.stock)
             .map(|s| s.name.clone())
             .unwrap_or_else(|| state.film.stock.clone());
-        let paper_name = self
-            .library
-            .get(&state.print.paper)
-            .map(|s| s.name.clone())
-            .unwrap_or_else(|| state.print.paper.clone());
+        let paper_name = (!is_reversal).then(|| {
+            self.library
+                .get(&state.print.paper)
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| state.print.paper.clone())
+        });
         let out_name: SharedString = file_name(&output_path).into();
         let request = ExportRequest {
             format,
@@ -1882,7 +1924,7 @@ impl Editor {
     // 界面渲染（悬浮磨砂暗房工作台 · docs/design/desktop-ui.md）
     // -----------------------------------------------------------------------
 
-    /// 当前打开照片的胶片配方副标题（如 `Kodak Portra 400 → Kodak Portra Endura`）。
+    /// 当前打开照片的胶片配方副标题（负片：`Kodak Portra 400 → Kodak Portra Endura`；正片：`Fujichrome Velvia 50`）。
     fn active_recipe_subtitle(&self) -> SharedString {
         let Some(document) = &self.document else {
             return t!("editor.brand_tagline").into();
@@ -1893,6 +1935,9 @@ impl Editor {
             .get(&state.film.stock)
             .map(|s| s.name.as_str())
             .unwrap_or(state.film.stock.as_str());
+        if self.is_reversal_state(state) {
+            return film.to_owned().into();
+        }
         let paper = self
             .library
             .get(&state.print.paper)
@@ -2091,11 +2136,12 @@ impl Editor {
             )
     }
 
-    /// 左侧胶片工坊浮卡：等高 36 px 页头 + 均分三列顶对齐的负片与印放介质实时缩略图选区。
+    /// 左侧胶片工坊浮卡：等高 36 px 页头 + 均分三列顶对齐的彩色负片、彩色正片与印放介质实时缩略图选区。
     fn render_film_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
+        let is_reversal = self.active_is_reversal();
         let state = self.document.as_ref().map(Document::state);
         let photo_size = self.document.as_ref().map(Document::size);
         let fg = theme.foreground;
@@ -2106,7 +2152,7 @@ impl Editor {
         let frame_radius = tokens.badge_radius;
         let hover_ring_color = muted_fg.opacity(0.6);
 
-        let render_stock_tile = |tile: &StockTile, selected: bool| {
+        let render_stock_tile = |tile: &StockTile, selected: bool, tile_disabled: bool| {
             let id_str = tile.id.to_string();
             let kind = tile.kind;
             let image = self
@@ -2134,10 +2180,10 @@ impl Editor {
                 .min_w_0()
                 .gap_1p5()
                 .items_center()
-                .when(!disabled, |el| el.cursor_pointer())
-                .when(disabled, |el| el.opacity(0.55))
+                .when(!tile_disabled, |el| el.cursor_pointer())
+                .when(tile_disabled, |el| el.opacity(0.55))
                 .tooltip(move |window, cx| Tooltip::new(tile_tooltip.clone()).build(window, cx))
-                .when(!disabled, |el| {
+                .when(!tile_disabled, |el| {
                     el.on_click(cx.listener(move |this, _, window, cx| {
                         this.on_stock(kind, id_str.clone(), window, cx);
                     }))
@@ -2163,7 +2209,7 @@ impl Editor {
                                 .items_center()
                                 .justify_center()
                                 .child(
-                                    studio_icon(if kind == StockKind::Negative {
+                                    studio_icon(if kind.is_camera_film() {
                                         LucideIcon::Film
                                     } else {
                                         LucideIcon::Layers
@@ -2201,7 +2247,7 @@ impl Editor {
                                 .rounded(frame_radius + TILE_RING_OUTSET)
                                 .border_2()
                                 .border_color(if selected { fg } else { transparent_black() })
-                                .when(!selected && !disabled, |ring| {
+                                .when(!selected && !tile_disabled, |ring| {
                                     ring.group_hover(tile_group, move |s| {
                                         s.border_color(hover_ring_color)
                                     })
@@ -2234,7 +2280,7 @@ impl Editor {
                 .child(format!("{}", self.stock_gallery.total_tiles)),
         );
 
-        let active_neg = state.map(|s| s.film.stock.as_str());
+        let active_film = state.map(|s| s.film.stock.as_str());
         let active_paper = state.map(|s| s.print.paper.as_str());
 
         let tile_grid = || {
@@ -2246,7 +2292,7 @@ impl Editor {
                 .items_start()
         };
 
-        let mut negatives = PanelSection::new(t!("inspector.negative"));
+        let mut negatives = PanelSection::new(t!("inspector.color_negative"));
         for (index, (brand, tiles)) in self.stock_gallery.negative_groups.iter().enumerate() {
             negatives = negatives.child(
                 v_flex()
@@ -2260,17 +2306,52 @@ impl Editor {
                             .child(*brand),
                     )
                     .child(tile_grid().children(tiles.iter().map(|tile| {
-                        let selected = active_neg == Some(tile.id.as_ref());
-                        render_stock_tile(tile, selected)
+                        let selected = active_film == Some(tile.id.as_ref());
+                        render_stock_tile(tile, selected, disabled)
                     }))),
             );
         }
 
-        let print_media = PanelSection::new(t!("inspector.print_medium")).child(
-            tile_grid().children(self.stock_gallery.print_tiles.iter().map(|tile| {
-                let selected = active_paper == Some(tile.id.as_ref());
-                render_stock_tile(tile, selected)
-            })),
+        let mut reversals = PanelSection::new(t!("inspector.color_reversal")).divided();
+        for (index, (brand, tiles)) in self.stock_gallery.reversal_groups.iter().enumerate() {
+            reversals = reversals.child(
+                v_flex()
+                    .gap_2()
+                    .when(index > 0, |el| el.mt_1())
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .font_semibold()
+                            .text_color(muted_fg)
+                            .child(*brand),
+                    )
+                    .child(tile_grid().children(tiles.iter().map(|tile| {
+                        let selected = active_film == Some(tile.id.as_ref());
+                        render_stock_tile(tile, selected, disabled)
+                    }))),
+            );
+        }
+
+        // 选中彩色正片时，印放介质区灰显禁用并加注「正片直扫」微徽标，底层 EditState.print 原值保留（D-39 方案 A）。
+        let print_disabled = disabled || is_reversal;
+        let mut print_media = PanelSection::new(t!("inspector.print_medium")).divided();
+        if is_reversal {
+            print_media = print_media.trailing(
+                GlassSurface::badge()
+                    .px_1p5()
+                    .py_0p5()
+                    .text_size(px(9.5))
+                    .text_color(muted_fg)
+                    .child(t!("inspector.direct_scan_badge")),
+            );
+        }
+        let print_media = print_media.child(
+            tile_grid()
+                .when(is_reversal, |el| el.opacity(0.65))
+                .children(self.stock_gallery.print_tiles.iter().map(|tile| {
+                    let selected = !is_reversal && active_paper == Some(tile.id.as_ref());
+                    render_stock_tile(tile, selected, print_disabled)
+                })),
         );
 
         GlassSurface::pane()
@@ -2289,9 +2370,10 @@ impl Editor {
                     .px_3()
                     .pt_1()
                     .pb_3()
-                    .gap_5()
+                    .gap_4()
                     .overflow_y_scrollbar()
                     .child(negatives)
+                    .child(reversals)
                     .child(print_media),
             )
     }
@@ -2968,6 +3050,54 @@ impl Editor {
             t!("preset.placeholder")
         };
 
+        let is_reversal = self.active_is_reversal();
+        let film_section_title = if is_reversal {
+            t!("inspector.reversal")
+        } else {
+            t!("inspector.negative")
+        };
+
+        let print_section = if is_reversal {
+            PanelSection::new(t!("inspector.print"))
+                .divided()
+                .trailing(
+                    GlassSurface::badge()
+                        .px_1p5()
+                        .py_0p5()
+                        .text_size(px(9.5))
+                        .text_color(muted_fg)
+                        .child(t!("inspector.direct_scan_badge")),
+                )
+                .child(
+                    GlassSurface::section()
+                        .px_2p5()
+                        .py_2()
+                        .text_xs()
+                        .line_height(relative(1.45))
+                        .text_color(muted_fg)
+                        .child(t!("inspector.reversal_print_notice")),
+                )
+        } else {
+            PanelSection::new(t!("inspector.print"))
+                .divided()
+                .child(self.control(Param::PrintExposure).clone())
+                .child(
+                    v_flex()
+                        .gap_2()
+                        .child(
+                            div()
+                                .mt_1()
+                                .text_xs()
+                                .font_medium()
+                                .text_color(muted_fg)
+                                .child(t!("inspector.filtration")),
+                        )
+                        .child(self.control(Param::Cyan).clone())
+                        .child(self.control(Param::Magenta).clone())
+                        .child(self.control(Param::Yellow).clone()),
+                )
+        };
+
         let body = v_flex()
             .id("inspector-adjust")
             .flex_1()
@@ -3031,7 +3161,7 @@ impl Editor {
                     ),
             )
             .child(
-                PanelSection::new(t!("inspector.negative"))
+                PanelSection::new(film_section_title)
                     .divided()
                     .child(self.render_frame_row(cx))
                     .child(self.render_light_row(cx))
@@ -3044,26 +3174,7 @@ impl Editor {
                             .child(self.control(Param::Grain).clone()),
                     ),
             )
-            .child(
-                PanelSection::new(t!("inspector.print"))
-                    .divided()
-                    .child(self.control(Param::PrintExposure).clone())
-                    .child(
-                        v_flex()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .mt_1()
-                                    .text_xs()
-                                    .font_medium()
-                                    .text_color(muted_fg)
-                                    .child(t!("inspector.filtration")),
-                            )
-                            .child(self.control(Param::Cyan).clone())
-                            .child(self.control(Param::Magenta).clone())
-                            .child(self.control(Param::Yellow).clone()),
-                    ),
-            );
+            .child(print_section);
 
         GlassSurface::pane()
             .flex()

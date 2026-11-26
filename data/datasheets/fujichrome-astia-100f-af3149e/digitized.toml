@@ -1,0 +1,232 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "fujichrome-astia-100f-af3149e"
+title = "FUJICHROME ASTIA 100F Professional [RAP100F]"
+publisher = "Fuji Photo Film Co., Ltd."
+publication = "AF3-149E"
+edition = "2003-11"
+url = "https://125px.com/docs/film/fuji/astia_100f_datasheet.pdf"
+sha256 = "a3ed5826d934743b91d750a7ce6c79041c8b3ba0b1afc05ff3cf0b8d175e0809"
+retrieved = "2026-11-26"
+copyright = "Fuji Photo Film Co., Ltd.（手册末页 Ref. No. AF3-149E (EIGI-03.11-HB·5-3)）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["PDF 用标准安全处理器加密（RC4-40，用户密码为空，权限允许提取）并使用 LZW 压缩；spektrum-digitize 原生解密并解压提取矢量坐标。", "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）均为 PDF 矢量路径；网格线存在轻微手工制图抖动（特性曲线最大 0.39 点，MTF 最大 0.63 点），按全部网格线最小二乘拟合坐标框两端（bounds）。", "第 8 页图 18 标明 Diffuse RMS Granularity Value = 7（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture）。", "染料光谱密度（图 23）为分色曝光的黄、品、青三条峰值归一曲线（峰值 1.0）。"]
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 8
+data_file = "characteristic.csv"
+plot_box = [84.041, 423.068, 280.082, 596.398]
+annotations = ["Exposure : Daylight, 1/50 sec", "Process : E-6/ CR-56", "Densitometry : Fuji FAD-30S (Status A)", "Red", "Green", "Blue"]
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-3.4993, 84.041], [1.0016, 280.082]]
+max_residual_pt = 0.0
+per_point = 0.02296
+
+[figure.y]
+quantity = "density"
+unit = "Status A"
+scale = "linear"
+side = "left"
+ticks = [[0.0086, 423.068], [3.9966, 596.398]]
+max_residual_pt = 0.0
+per_point = 0.02301
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 242
+x_range = [-3.39481, 1.00337]
+y_range = [0.133903, 3.29814]
+dashed = false
+matched_by = "数据点 [-3, 3.3]"
+match_distance_pt = 0.106
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 226
+x_range = [-3.39481, 1.00337]
+y_range = [0.133903, 3.43941]
+dashed = true
+matched_by = "数据点 [-3, 3.45]"
+match_distance_pt = 0.462
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 229
+x_range = [-3.39481, 1.00337]
+y_range = [0.133903, 3.50249]
+dashed = true
+matched_by = "数据点 [-3, 3.52]"
+match_distance_pt = 0.787
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL SENSITIVITY CURVES"
+page = 8
+data_file = "spectral_sensitivity.csv"
+plot_box = [336.142, 421.269, 537.366, 596.936]
+annotations = ["Blue Green Red", "Sensitive Sensitive Sensitive", "Layer Layer Layer", "Process : E-6/ CR-56", "Densitometry : Fuji FAD-30S (Status A)", "Density : 1.0 above D-min"]
+notes = ["图注写 Sensitivity equals the reciprocal of the exposure (J/cm²) required to produce a specified density（判据 1.0 above D-min），纵轴已平移为相对对数尺度（峰值约 1.0）。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[379.8335, 336.142], [720.4299, 537.366]]
+max_residual_pt = 0.0
+per_point = 1.693
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "relative lg"
+scale = "linear"
+side = "left"
+ticks = [[-1.4922, 421.269], [1.5387, 596.936]]
+max_residual_pt = 0.0
+per_point = 0.01725
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 360
+x_range = [395.651, 520.402]
+y_range = [-0.730882, 0.945373]
+dashed = false
+matched_by = "数据点 [445, 0.95]"
+match_distance_pt = 0.27
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 319
+x_range = [479.786, 599.942]
+y_range = [-0.730882, 0.923693]
+dashed = false
+matched_by = "数据点 [550, 0.9]"
+match_distance_pt = 1.31
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 278
+x_range = [549.736, 683.148]
+y_range = [-0.728018, 1.02306]
+dashed = false
+matched_by = "数据点 [645, 1]"
+match_distance_pt = 1.33
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "mtf"
+title = "MTF CURVE"
+page = 8
+data_file = "mtf.csv"
+plot_box = [89.279, 173.599, 270.347, 320.633]
+annotations = ["Exposure : Daylight", "Process : E-6/ CR-56"]
+
+[figure.x]
+quantity = "spatial_frequency"
+unit = "cycles/mm"
+scale = "log10"
+side = "bottom"
+ticks = [[0.9899, 89.279], [200.9059, 270.347]]
+max_residual_pt = 0.0
+per_point = 0.01274
+
+[figure.y]
+quantity = "response"
+unit = "%"
+scale = "log10"
+side = "left"
+ticks = [[2.0198, 173.599], [151.8429, 320.633]]
+max_residual_pt = 0.0
+per_point = 0.01276
+
+[[figure.curve]]
+name = "visual"
+axis = "y"
+points = 184
+x_range = [0.987463, 98.7858]
+y_range = [20.0415, 105.475]
+dashed = false
+matched_by = "数据点 [10, 95]"
+match_distance_pt = 0.696
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL DYE DENSITY CURVES"
+page = 8
+data_file = "spectral_dye_density.csv"
+plot_box = [336.723, 174.598, 537.948, 321.999]
+annotations = ["Exposure : Separated Light", "Process : E-6/ CR-56", "Yellow Magenta Cyan"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[379.8324, 336.723], [720.431, 537.948]]
+max_residual_pt = 0.0
+per_point = 1.693
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 174.598], [1.2381, 321.999]]
+max_residual_pt = 0.0
+per_point = 0.0084
+
+[[figure.curve]]
+name = "yellow"
+axis = "y"
+points = 355
+x_range = [396.298, 710.79]
+y_range = [-0.000171977, 0.99684]
+dashed = false
+matched_by = "数据点 [445, 1]"
+match_distance_pt = 0.394
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta"
+axis = "y"
+points = 345
+x_range = [394.042, 711.636]
+y_range = [0.000512372, 0.998243]
+dashed = false
+matched_by = "数据点 [555, 1]"
+match_distance_pt = 0.443
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan"
+axis = "y"
+points = 326
+x_range = [394.042, 709.943]
+y_range = [0.0198208, 0.9983]
+dashed = false
+matched_by = "数据点 [660, 1]"
+match_distance_pt = 0.339
+roundtrip_max_pt = 0.0

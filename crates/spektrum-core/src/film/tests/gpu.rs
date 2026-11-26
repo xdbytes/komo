@@ -10,7 +10,8 @@ use super::data;
 use crate::display_encode::reference::{srgb_encode, uniform01};
 use crate::edit::{EditState, Film, Print};
 use crate::film::gpu::{
-    NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, WORKGROUP_SIZE, print_bind_group_layout,
+    NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, PrintTables, WORKGROUP_SIZE,
+    print_bind_group_layout, reversal_bind_group_layout,
 };
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spatial;
@@ -131,6 +132,8 @@ pub fn library() -> Arc<FilmLibrary> {
                 FilmLibrary::new([
                     data::portra().clone(),
                     data::vision3().clone(),
+                    data::velvia50().clone(),
+                    data::provia100f().clone(),
                     data::endura().clone(),
                     data::portra_endura().clone(),
                 ])
@@ -356,7 +359,11 @@ fn run_print_probe(
             label: Some("film-print-probe"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-    let layout = print_bind_group_layout(&gpu.device, true);
+    let tables = stage.tables().expect("已跑过 run_stages");
+    let layout = match tables {
+        PrintTables::Optical { .. } => print_bind_group_layout(&gpu.device, true),
+        PrintTables::DirectScan { .. } => reversal_bind_group_layout(&gpu.device, true),
+    };
     let pipeline_layout = gpu
         .device
         .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -383,40 +390,54 @@ fn run_print_probe(
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     });
-    let tables = stage.tables().expect("已跑过 run_stages");
+    let mut entries = vec![
+        wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(&view),
+        },
+        wgpu::BindGroupEntry {
+            binding: 1,
+            resource: wgpu::BindingResource::TextureView(&unused_view),
+        },
+        wgpu::BindGroupEntry {
+            binding: 2,
+            resource: stage.params_buffer().as_entire_binding(),
+        },
+    ];
+    match tables {
+        PrintTables::Optical {
+            print,
+            paper_curve,
+            scan,
+        } => {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 3,
+                resource: print.as_entire_binding(),
+            });
+            entries.push(wgpu::BindGroupEntry {
+                binding: 4,
+                resource: paper_curve.as_entire_binding(),
+            });
+            entries.push(wgpu::BindGroupEntry {
+                binding: 5,
+                resource: scan.as_entire_binding(),
+            });
+        }
+        PrintTables::DirectScan { scan } => {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 5,
+                resource: scan.as_entire_binding(),
+            });
+        }
+    }
+    entries.push(wgpu::BindGroupEntry {
+        binding: 6,
+        resource: probe.as_entire_binding(),
+    });
     let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("film-print-probe"),
         layout: &layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&unused_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: stage.params_buffer().as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: tables.print.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 4,
-                resource: tables.paper_curve.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 5,
-                resource: tables.scan.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 6,
-                resource: probe.as_entire_binding(),
-            },
-        ],
+        entries: &entries,
     });
     let mut encoder = gpu
         .device
@@ -973,5 +994,173 @@ fn output_matches_reference_in_codes() {
             gpu.info.name, input.values[i]
         );
         assert!(e <= MAX_CODE_ERROR);
+    }
+}
+
+/// 反转片（D-39）GPU 逐级对比 f64 参考：L1、L2、L5 直扫（`probe_reversal_xyz`）、空间+DIR(dir_sign=+1)+颗粒、
+/// 完整输出 QA-02 码值误差，并验证修改 `[print]` 参数时输出逐位不变。
+#[test]
+fn reversal_stages_and_spatial_match_reference() {
+    let gpu = gpu_or_skip!();
+    let rev = data::synthetic_reversal().clone();
+    let rev_id = rev.id.clone();
+    let lib = Arc::new(
+        FilmLibrary::new([data::portra().clone(), rev, data::portra_endura().clone()]).unwrap(),
+    );
+    let mut negative = NegativeStage::new(&gpu.device, lib.clone());
+    let mut print = PrintStage::new(&gpu.device, lib);
+
+    // 1. 逐像素 L1、L2、L5（直扫）探针 + 完整输出对比。
+    let input = sweep_input();
+    let params = FilmParams {
+        exposure: 0.4,
+        ..FilmParams::pixel_only()
+    };
+    let mut st = state(&params);
+    st.film.stock = rev_id.clone();
+    let (_, out_base) = run_stages(gpu, &mut negative, &mut print, &st, &input);
+    let model = model(&print);
+    assert!(model.is_direct_scan());
+    let traces: Vec<Trace> = input
+        .values
+        .iter()
+        .map(|&x| reference::trace(&model, &params, x))
+        .collect();
+    let absolute = |a: f64, b: f64| (a - b).abs();
+    let [lo, hi] = model.negative_curve.range;
+    let probe_l1 = run_negative_probe(gpu, &negative, &input, "probe_l1", false);
+    check_values(
+        gpu,
+        &probe_l1,
+        &input,
+        &traces,
+        "反转片 L1 lg H（夹到范围）",
+        MAX_LOG_H_ERROR,
+        |t| t.log_h,
+        |a, b| (a.clamp(lo, hi) - b.clamp(lo, hi)).abs(),
+    );
+    let probe_l2 = run_negative_probe(gpu, &negative, &input, "probe_l2", true);
+    check_values(
+        gpu,
+        &probe_l2,
+        &input,
+        &traces,
+        "反转片 L2 c",
+        MAX_C_ERROR,
+        |t| t.c,
+        absolute,
+    );
+    let pure_c_tex = gpu.upload_texture(
+        NEGATIVE_FORMAT,
+        input.size.width,
+        input.size.height,
+        &f32_bytes(
+            &traces
+                .iter()
+                .map(|t| [t.c[0] as f32, t.c[1] as f32, t.c[2] as f32, 1.0])
+                .collect::<Vec<_>>(),
+        ),
+    );
+    let probe_l5 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_reversal_xyz");
+    check_values(
+        gpu,
+        &probe_l5,
+        &input,
+        &traces,
+        "反转片 L5 XYZ（直扫，相对）",
+        MAX_XYZ_RELATIVE_ERROR,
+        |t| t.xyz,
+        |a, b| (a - b).abs() / a.abs().max(1e-30),
+    );
+
+    // 修改 EditState.print（曝光、滤色、相纸）时，反转片直扫输出应逐位一致。
+    let mut st_diff_print = st.clone();
+    st_diff_print.print.paper = "nonexistent-paper".into();
+    st_diff_print.print.exposure = 3.5;
+    st_diff_print.print.cyan = 80.0;
+    st_diff_print.print.magenta = -60.0;
+    st_diff_print.print.yellow = 120.0;
+    let (_, out_diff_print) = run_stages(gpu, &mut negative, &mut print, &st_diff_print, &input);
+    assert_eq!(
+        out_base, out_diff_print,
+        "反转片模式下改动 EditState.print 不应影响任何像素"
+    );
+
+    // 2. 含空间散射、光晕、DIR（dir_sign=+1，覆盖直接卷积和 7 格低分辨率格子）与颗粒的整图对比。
+    for (magnify, frame) in [(1.0, Frame::F135), (14.0, Frame::F135)] {
+        let mut rev_mag = data::synthetic_reversal().clone();
+        let sp = rev_mag.spatial.as_mut().unwrap();
+        sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
+        sp.dir_sigma_um = sp.dir_sigma_um.map(|v| v * magnify);
+        let gr = rev_mag.granularity.as_mut().unwrap();
+        gr.aperture_um *= magnify;
+        gr.cloud_diameter_um *= magnify;
+        let mag_lib = Arc::new(
+            FilmLibrary::new([
+                data::portra().clone(),
+                rev_mag,
+                data::portra_endura().clone(),
+            ])
+            .unwrap(),
+        );
+        let mut neg_s = NegativeStage::new(&gpu.device, mag_lib.clone());
+        let mut prt_s = PrintStage::new(&gpu.device, mag_lib);
+
+        let size = Size::new(512, 320);
+        let mut pixels = vec![[0.18f32; 3]; size.pixels() as usize];
+        for y in 0..size.height {
+            for x in 0..size.width {
+                let idx = (y * size.width + x) as usize;
+                if (60..110).contains(&x) && (50..100).contains(&y) {
+                    pixels[idx] = [5.0, 4.5, 4.0];
+                } else if (180..280).contains(&x) && (60..200).contains(&y) {
+                    let bright = ((x / 10) + (y / 10)) % 2 == 0;
+                    pixels[idx] = if bright { [0.85; 3] } else { [0.03; 3] };
+                } else if (320..460).contains(&x) && (80..240).contains(&y) {
+                    pixels[idx] = match (y - 80) / 54 {
+                        0 => [0.75, 0.06, 0.05],
+                        1 => [0.06, 0.68, 0.06],
+                        _ => [0.05, 0.08, 0.72],
+                    };
+                }
+            }
+        }
+        let img = LinearImage::from_f32(size, pixels);
+        let full_params = FilmParams {
+            exposure: 0.2,
+            halation: 1.5,
+            dir: 1.2,
+            grain: 1.0,
+            frame,
+            ..Default::default()
+        };
+        let mut full_st = state(&full_params);
+        full_st.film.stock = rev_id.clone();
+        let (c_tex, out_rgb) = run_stages(gpu, &mut neg_s, &mut prt_s, &full_st, &img);
+        let m = prt_s.model().expect("装好了").clone();
+        let ref_neg = reference::trace_negative_image(&m, &full_params, size, &img.values);
+        let c_gpu = gpu.read_rgba32f(&c_tex);
+        let c_err = c_gpu
+            .iter()
+            .zip(&ref_neg.c_out)
+            .flat_map(|(g, r)| (0..3).map(move |k| (f64::from(g[k]) - r[k]).abs()))
+            .fold(0.0f64, f64::max);
+        eprintln!(
+            "反转片空间+DIR+颗粒 c′（放大 {magnify} 倍，{}）：最大误差 {c_err:.3e}，阈值 2.0e-4",
+            gpu.info.name
+        );
+        assert!(c_err <= 2e-4);
+
+        let ref_rgb = reference::apply_image(&m, &full_params, size, &img.values);
+        let code_err = out_rgb
+            .iter()
+            .zip(&ref_rgb)
+            .flat_map(|(g, r)| (0..3).map(move |k| (code(r[k]) - code(f64::from(g[k]))).abs()))
+            .fold(0.0f64, f64::max);
+        eprintln!(
+            "反转片完整输出（放大 {magnify} 倍，{}）：最大差 {code_err:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
+            gpu.info.name
+        );
+        assert!(code_err <= MAX_CODE_ERROR);
     }
 }

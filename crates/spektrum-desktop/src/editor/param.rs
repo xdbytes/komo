@@ -300,6 +300,22 @@ impl ParamControl {
         cx.notify();
     }
 
+    /// 随胶片类别动态切换标签文字（例如彩色负片「负片曝光」↔ 彩色正片「正片曝光」）。
+    pub fn set_label(
+        &mut self,
+        label: impl Into<SharedString>,
+        accessibility_label: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let label = label.into();
+        let accessibility_label = accessibility_label.into();
+        if self.label != label || self.accessibility_label != accessibility_label {
+            self.label = label;
+            self.accessibility_label = accessibility_label;
+            cx.notify();
+        }
+    }
+
     /// 没有照片时不能调。
     pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
         self.disabled = disabled;

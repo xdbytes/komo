@@ -1,0 +1,44 @@
+# 由 600 dpi 渲染的嵌入位图（对象 66–69）半手工描线按 recipe.toml 提取，并经叠图目检确认（D-36 A2）。
+# 数据在同目录的 CSV 里，每张图一个文件，列是 curve、x、y，单位见 recipe.toml 里各轴。
+
+generated_by = "位图半手工描线（D-36 A2；600 dpi 渲染 AF3-0221E2 第 8 页，网格线最小二乘定标，逐列追踪中心线）"
+
+[source]
+id = "fujichrome-velvia-50-af30221e2"
+title = "FUJICHROME Velvia 50 Professional [RVP50]"
+publisher = "FUJIFILM Corporation"
+publication = "AF3-0221E2"
+edition = "2007-03"
+url = "https://125px.com/docs/film/fuji/AF3-0221E2Velvia50PIB.pdf"
+sha256 = "bebfb4305fd3edc5e3505a9a0f4a0a1078da1db7672aacb4aa1bac1de3d64cfd"
+retrieved = "2026-11-26"
+copyright = "FUJIFILM Corporation（手册末页 Ref. No. AF3-0221E2 (KAMIQ-07.3-FP)）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 8
+data_file = "characteristic.csv"
+annotations = ["Exposure : Daylight", "Process : E-6/CR-56", "Densitometry : Status A"]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL SENSITIVITY CURVES"
+page = 8
+data_file = "spectral_sensitivity.csv"
+annotations = ["Process : E-6/CR-56", "Densitometry : Status A", "Density : 1.0 above D-min"]
+
+[[figure]]
+id = "mtf"
+title = "MTF CURVE"
+page = 8
+data_file = "mtf.csv"
+annotations = ["Exposure : Daylight", "Process : E-6/CR-56"]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL DYE DENSITY CURVES"
+page = 8
+data_file = "spectral_dye_density.csv"
+annotations = ["Exposure : Separated", "Process : E-6/CR-56"]

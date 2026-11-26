@@ -218,12 +218,27 @@ inspector:
   negative:
     zh-CN: 负片
     en: Negative
+  reversal:
+    zh-CN: 正片
+    en: Reversal
+  color_negative:
+    zh-CN: 彩色负片
+    en: Color Negative
+  color_reversal:
+    zh-CN: 彩色正片
+    en: Color Reversal
   print:
     zh-CN: 印放
     en: Print
   print_medium:
     zh-CN: 印放介质
     en: Print Media
+  direct_scan_badge:
+    zh-CN: 正片直扫
+    en: Direct Scan
+  reversal_print_notice:
+    zh-CN: 彩色正片（反转片）冲洗后直接透射扫描，不经过放大机印放与滤色。切换回负片将自动恢复此前的印放参数。
+    en: Color reversal (slide) film is direct-scanned after development without optical printing or filtration. Switching back to a negative restores your print settings.
   reset_hint:
     zh-CN: 双击标签或滑块复位
     en: Double-click label or slider to reset
@@ -264,8 +279,8 @@ inspector:
     zh-CN: 场景光源
     en: Scene Light
   light_tooltip:
-    zh-CN: 假装在哪种标准光下拍：和胶片的标定光源不同就会偏色，可以用印放滤色校回；场景亮度不变。双击复位为匹配胶片
-    en: "The standard light the scene is lit by: a light other than the film’s own balance casts a color, which print filtration can correct; scene brightness stays the same. Double-click to reset to the film’s balance"
+    zh-CN: 假装在哪种标准光下拍：和胶片的标定光源不同就会偏色（负片可以用印放滤色校回，正片的偏色留在片上）；场景亮度不变。双击复位为匹配胶片
+    en: "The standard light the scene is lit by: a light other than the film’s own balance casts a color (print filtration can correct it on negative film; slide film keeps it); scene brightness stays the same. Double-click to reset to the film’s balance"
   light_matched_label:
     zh-CN: 匹配
     en: Film
@@ -293,6 +308,9 @@ inspector:
   negative_exposure:
     zh-CN: 负片曝光
     en: Negative Exposure
+  reversal_exposure:
+    zh-CN: 正片曝光
+    en: Reversal Exposure
   halation:
     zh-CN: 光晕
     en: Halation
@@ -511,9 +529,15 @@ export:
   summary_stock:
     zh-CN: 胶片与印放
     en: Film and print
+  summary_reversal_stock:
+    zh-CN: 彩色正片
+    en: Reversal film
   summary_metadata:
     zh-CN: 自动嵌入标准 Matrix-TRC ICC 配置，保留原图 EXIF 并写入胶片与印放介质名称。
     en: Embeds a standard Matrix-TRC ICC profile, preserves original EXIF, and records the film and print medium names.
+  summary_metadata_reversal:
+    zh-CN: 自动嵌入标准 Matrix-TRC ICC 配置，保留原图 EXIF 并写入正片名称。
+    en: Embeds a standard Matrix-TRC ICC profile, preserves original EXIF, and records the reversal film name.
   confirm_button:
     zh-CN: 选择位置并导出…
     en: Choose Location & Export…
@@ -550,8 +574,8 @@ about:
     zh-CN: 版本 %{version}
     en: Version %{version}
   subtitle:
-    zh-CN: 光谱胶片模拟软件（负片曝光 → 冲洗 → 印放 → 扫描）。
-    en: Spectral film simulation (negative exposure, development, printing, and scanning).
+    zh-CN: 光谱胶片模拟软件（彩色负片印放与彩色正片直扫）。
+    en: Spectral film simulation (color negative printing and color reversal direct scan).
   license:
     zh-CN: 桌面版按 GPL-3.0-or-later 开源；数字化胶片数据保留所有权利，不随代码 GPL 授权。
     en: The desktop app is open source under GPL-3.0-or-later. Digitized film data has all rights reserved and is not covered by the GPL.
@@ -559,14 +583,17 @@ about:
     zh-CN: 商标声明
     en: Trademarks
   trademarks_body:
-    zh-CN: Kodak、Portra、Ektar、Gold、UltraMax、Endura、VISION3、VISION、Fujicolor、Superia 等胶片和相纸的商品名是各自所有者的商标。Spektrum 用这些名字只是为了说明模拟的是哪一款胶片或相纸；本软件和这些公司没有关联，也没有得到它们的认可。
-    en: Kodak, Portra, Ektar, Gold, UltraMax, Endura, VISION3, VISION, Fujicolor, Superia, and other film and paper product names are trademarks of their respective owners. Spektrum uses these names only to identify the film or paper being simulated. Spektrum is not affiliated with, endorsed by, or sponsored by these companies.
+    zh-CN: Kodak、Portra、Ektar、Gold、UltraMax、Pro Image、Ektachrome、Kodachrome、Endura、Supra、VISION3、VISION、Fujicolor、Fujichrome、Superia、Velvia、Provia、Astia、Ever-Beauty 等胶片和相纸的商品名是各自所有者的商标。Spektrum 用这些名字只是为了说明模拟的是哪一款胶片或相纸；本软件和这些公司没有关联，也没有得到它们的认可。
+    en: Kodak, Portra, Ektar, Gold, UltraMax, Pro Image, Ektachrome, Kodachrome, Endura, Supra, VISION3, VISION, Fujicolor, Fujichrome, Superia, Velvia, Provia, Astia, Ever-Beauty, and other film and paper product names are trademarks of their respective owners. Spektrum uses these names only to identify the film or paper being simulated. Spektrum is not affiliated with, endorsed by, or sponsored by these companies.
   sources_title:
     zh-CN: 胶片与印放介质数据出处（共 %{count} 款）
     en: Film & Print Media Datasheet Sources (%{count} stocks)
   group_negatives:
     zh-CN: 彩色负片（%{count}）
     en: Color Negative Films (%{count})
+  group_reversals:
+    zh-CN: 彩色正片（%{count}）
+    en: Color Reversal Films (%{count})
   group_papers:
     zh-CN: 彩色相纸（%{count}）
     en: Color Papers (%{count})
@@ -576,6 +603,12 @@ about:
   source_template_line:
     zh-CN: 拆分 / 颗粒模板：%{source}
     en: "Dye / granularity template: %{source}"
+  source_mtf_template_line:
+    zh-CN: MTF 模板：%{source}
+    en: "MTF template: %{source}"
+  source_dye_mtf_template_line:
+    zh-CN: 拆分 / 颗粒 / MTF 模板：%{source}
+    en: "Dye / granularity / MTF template: %{source}"
 
 photo_error:
   io:

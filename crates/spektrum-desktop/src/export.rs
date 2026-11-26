@@ -61,7 +61,8 @@ pub struct ExportRequest {
     pub output_path: PathBuf,
     pub state: EditState,
     pub film_name: String,
-    pub paper_name: String,
+    /// 印放介质名称；彩色正片（反转片）直扫时为 `None`，EXIF 不写印放字段。
+    pub paper_name: Option<String>,
     pub exif: ExifData,
 }
 
@@ -163,7 +164,7 @@ pub fn export_photo_with_tile_size(
                 request.space,
                 &request.exif,
                 &request.film_name,
-                &request.paper_name,
+                request.paper_name.as_deref(),
             )?;
         }
         ExportFormat::Tiff16 => {
@@ -194,7 +195,7 @@ pub fn export_photo_with_tile_size(
                 request.space,
                 &request.exif,
                 &request.film_name,
-                &request.paper_name,
+                request.paper_name.as_deref(),
             )?;
         }
     }
@@ -323,7 +324,7 @@ pub fn write_jpeg_file(
     space: ExportSpace,
     exif: &ExifData,
     film_name: &str,
-    paper_name: &str,
+    paper_name: Option<&str>,
 ) -> Result<()> {
     if !ExportFormat::Jpeg8.supports_space(space) {
         bail!("JPEG 导出仅支持 sRGB 或 Display P3，不支持 {space:?}");
@@ -357,7 +358,7 @@ pub fn write_tiff16_file(
     space: ExportSpace,
     exif: &ExifData,
     film_name: &str,
-    paper_name: &str,
+    paper_name: Option<&str>,
 ) -> Result<()> {
     let icc = export_encode::icc_profile(space);
     let (software, description) =
@@ -460,7 +461,7 @@ mod tests {
             ExportSpace::DisplayP3,
             &exif,
             "Kodak Portra 400",
-            "Kodak Portra Endura",
+            Some("Kodak Portra Endura"),
         )
         .unwrap();
 
@@ -498,7 +499,7 @@ mod tests {
             ExportSpace::AdobeRgb,
             &exif,
             "Kodak VISION3 250D",
-            "Kodak VISION 2383",
+            Some("Kodak VISION 2383"),
         )
         .unwrap();
 
@@ -511,6 +512,26 @@ mod tests {
             .get_tag_ascii_string(::tiff::tags::Tag::ImageDescription)
             .unwrap();
         let _ = std::fs::remove_file(&path);
+
+        // 验证彩色正片（paper_name = None）导出仅写入 Film 字段，不写 Print。
+        let rev_path = temp_path("reversal-srgb.tif");
+        write_tiff16_file(
+            &rev_path,
+            size,
+            &rgb16,
+            ExportSpace::Srgb,
+            &exif,
+            "Fujichrome Velvia 50",
+            None,
+        )
+        .unwrap();
+        let mut rev_dec =
+            ::tiff::decoder::Decoder::new(std::fs::File::open(&rev_path).unwrap()).unwrap();
+        let rev_desc = rev_dec
+            .get_tag_ascii_string(::tiff::tags::Tag::ImageDescription)
+            .unwrap();
+        let _ = std::fs::remove_file(&rev_path);
+        assert_eq!(rev_desc, "Film: Fujichrome Velvia 50");
 
         assert_eq!(opened.size, size);
         assert_eq!(opened.pixel_format, PixelFormat::Rgba16);
@@ -608,7 +629,7 @@ mod tests {
             output_path: jpg_path.clone(),
             state: spektrum_core::edit::EditState::default(),
             film_name: "Kodak Portra 400".into(),
-            paper_name: "Kodak Portra Endura".into(),
+            paper_name: Some("Kodak Portra Endura".into()),
             exif: photo.exif.clone(),
         };
         let mut last = None;
@@ -647,7 +668,7 @@ mod tests {
             output_path: tif_path.clone(),
             state: spektrum_core::edit::EditState::default(),
             film_name: "Kodak Portra 400".into(),
-            paper_name: "Kodak Portra Endura".into(),
+            paper_name: Some("Kodak Portra Endura".into()),
             exif: photo.exif.clone(),
         };
         let outcome = super::export_photo_with_tile_size(

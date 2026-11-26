@@ -1,0 +1,133 @@
+# 数字化配方：Kodak VISION3 50D 彩色负片 5203/7203 技术数据（H-1-5203t，2015 年 7 月）。
+# kodak.com 上现行的 2022 年 3 月版（H-1-5203）里这些图是位图；2015 年版是矢量图，版面、标注、曲线
+# 和 2022 年版的位图一样。从 2015 年版读数，再叠到 2022 年版的位图上逐点对照（[[compare]]），同 250D。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-vision3-50d-5203/recipe.toml \
+#   <2015 年版.pdf> --check <目录> --compare <2022 年版.pdf>
+
+[source]
+id = "kodak-vision3-50d-5203"
+title = "KODAK VISION3 50D Color Negative Film 5203 / 7203"
+publisher = "Eastman Kodak Company"
+publication = "H-1-5203t"
+edition = "2015-07"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION3-50D-Color-Negative-Film-7203-TECHNICAL-DATA.pdf"
+sha256 = "adf0dedd974323b4e5d53a54023cd72bc85f447f5f814eb7882774c145d10eeb"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 2015"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "末页印 “Revised 7-15”。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。",
+    "2022 年 3 月版（https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf，SHA-256 17abe14a…320d73）的同一批图是位图；逐点对照的结果在各曲线的 comparison 里。",
+    "染料光谱密度的青、品、黄三条是峰值归一的（图里的 “D-mins subtracted”，同 250D）；另有中灰和最小密度（虚线）。",
+    "第 3 页的 MTF 不读、不用，胶片包借 VISION3 250D 的 MTF（stocks.toml 的 mtf_template，项目所有者 2026-11-26 定）。读过一遍的结果：横轴是 1–700 c/mm（网格线 1、10、100 在 360.68、431.86、503.04 点，框右边正是 lg 700；刻度数字越往右越偏，要按框定标），和 2022 年版位图对照中位 0.4 像素；40 c/mm 处红 43.5%、绿 54.6%、蓝 46.7%，红/min(绿, 蓝) = 0.93，超过第二层校验的层序阈值 0.9；蓝层 20 c/mm 已降到 74%、70 c/mm 反而三层最高，pack 的散射 × DIR 模型要 DIR 增益约 1.45（σ 约 3 μm）才拟合得上，超出搜索上界 1.0。",
+]
+
+[check]
+series = "kodak-vision3"
+speed = 50
+speed_text = "第 1 页 Exposure Indexes：“Daylight (5500K): 50”"
+light = "D55"
+light_text = "第 4 页特性曲线写 “Exposure: 5500K Daylight 1/50 sec”；第 1 页 “balanced for exposure with daylight illumination (5500K)”"
+dyes_peak_normalized = true
+
+[[figure]]
+id = "sensitometry"
+title = "Sensitometric Curves"
+page = 4
+region = [335, 462, 560, 692]
+x = { quantity = "camera_stops", unit = "挡" }
+y = { quantity = "density", unit = "Status M", exclude = [1.0, 2.0] }
+notes = [
+    "纵轴中间两条刻度线画偏：1.0 偏上 0.57 点、2.0 偏上 1.24 点（框边 0.0、3.0 和同一版式的 500T 一样，框高 184.49 点合 3.0），两条都排除，按框边定标。",
+    "横轴按下边的相机挡数（Camera Stops，−8 到 8，等距）读，单位是挡（1 挡 = lg 2 ≈ 0.301），同 500T。上边的 LOG EXPOSURE (lux-seconds) 只印了三个数（−3.03、−0.515、2.006），两端的数在框的两边，等于框宽合 5.036 个 lg 单位，而下边 16 挡只合 4.816，两个刻度对不上；只取正中（0 挡）印的 −0.515 当绝对位置（stocks.toml 的 log_h_ref）。",
+    "红层曲线是虚线，绿、蓝是实线。",
+]
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "granularity"
+title = "Diffuse rms Granularity Curves"
+page = 4
+region = [44, 419, 283, 643]
+x = { quantity = "log_relative_exposure", unit = "" }
+y = { quantity = "density", unit = "" }
+y2 = { quantity = "granularity_sigma_d", unit = "", scale = "log10" }
+notes = [
+    "细实线（线宽 0.96）是特性曲线（左边的密度轴），粗实线（线宽 1.92）是颗粒度（右边的 σD 轴，乘 1000 是 rms 颗粒度）。用 48 微米孔径的显微密度计读（正文）。",
+]
+curves = [
+    { name = "density_red", near = [5.0, 1.99] },
+    { name = "density_green", near = [5.0, 2.62] },
+    { name = "density_blue", near = [5.0, 2.87] },
+    { name = "granularity_red", near = [4.6, 0.0025], axis = "y2" },
+    { name = "granularity_green", near = [4.6, 0.0037], axis = "y2" },
+    { name = "granularity_blue", near = [4.6, 0.0051], axis = "y2" },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral Sensitivity Curves"
+page = 4
+region = [325, 100, 570, 285]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+notes = ["纵轴是感光度的对数，感光度 = 产生指定密度（D-min 以上 0.2）所需曝光量（erg/cm²）的倒数。"]
+curves = [
+    { name = "yellow_forming", label = "Yellow-" },
+    { name = "magenta_forming", label = "Magenta-" },
+    { name = "cyan_forming", label = "Cyan-" },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral Dye Density Curves"
+page = 5
+region = [49, 412, 269, 631]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+notes = ["青、品、黄峰值归一，D-min 已减去（图里的 “D-mins subtracted”）。"]
+curves = [
+    { name = "yellow", near = [445, 1.0], dashed = false },
+    { name = "magenta", near = [545, 1.0], dashed = false },
+    { name = "cyan", near = [690, 1.0], dashed = false },
+    { name = "midscale_neutral", near = [450, 1.57], dashed = false },
+    { name = "minimum_density", near = [500, 0.5], dashed = true },
+]
+
+# 和 2022 年 3 月版的位图对照。第 3 页的图片按画的顺序：颗粒度、感光测定、MTF；第 4 页：光谱感光度、
+# Kodak 标志、染料光谱密度（同 250D 的 2022 年版）。
+[[compare]]
+figure = "sensitometry"
+edition = "2022-03"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+page = 3
+image = 1
+
+[[compare]]
+figure = "granularity"
+edition = "2022-03"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+page = 3
+image = 0
+
+[[compare]]
+figure = "spectral_sensitivity"
+edition = "2022-03"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+page = 4
+image = 0
+
+[[compare]]
+figure = "spectral_dye_density"
+edition = "2022-03"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+page = 4
+image = 2

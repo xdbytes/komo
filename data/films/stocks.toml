@@ -224,6 +224,84 @@ dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合�
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
 
 [[stock]]
+id = "kodak-vision3-50d"
+name = "Kodak VISION3 50D"
+kind = "negative"
+datasheet = "kodak-vision3-50d-5203"
+log_h_ref = -0.515   # H-1-5203t 第 4 页特性曲线：横轴按相机挡数读（同 500T），0 挡（框正中）上边印的 lg H 是 −0.515（D-28）
+illuminant = "D55"   # H-1-5203t 第 4 页 “Exposure: 5500K Daylight 1/50 sec”，第 1 页 “balanced for exposure with daylight illumination (5500K)”
+# H-1-5203t 自己的 MTF 不用（拟合不了：蓝层 20 c/mm 已降到 74%、70 c/mm 反而三层最高，散射 × DIR 模型要
+# DIR 增益约 1.45、σ 约 3 μm，超出搜索上界 1.0；层序比 0.93 也超第二层阈值 0.9），借同系列 VISION3 250D 的
+# MTF（同一代乳剂、同一版式手册；项目所有者 2026-11-26 定，读数记在 50D 配方的说明里）
+mtf_template = "kodak-vision3-250d-5207"
+# 电影片带碳黑防光晕背层（Remjet），片基反射极弱
+halation_radius_um = 220.0
+halation_weight = [0.004, 0.001, 0.0]
+dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
+    [0.0, 0.07, 0.02],
+    [0.07, 0.0, 0.07],
+    [0.02, 0.07, 0.0],
+]
+# H-1-5203t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
+granularity = { aperture_um = 48.0, cloud_diameter_um = 10.0 }
+
+[[stock]]
+id = "fujicolor-pro-160c"
+name = "Fujicolor Pro 160C"
+kind = "negative"
+datasheet = "fujicolor-pro-160c-af3175e"
+log_h_ref = -1.13    # 手册没印 Log H Ref：照 Pro 160S 的做法取绿层感光度点 −2.126 以上 +1.00 lg（直线段中心）
+illuminant = "D55"   # AF3-175E 第 8 页 “Exposure: Daylight, 1/125 sec.”
+dyes = { split = "kodak-vision3-250d-5207" }
+halation_radius_um = 245.0
+halation_weight = [0.032, 0.006, 0.0]
+dir_interlayer = [  # 层间（非对角）项，手定（同 Pro 160S）；对角由 MTF 拟合（D-35 补充）
+    [0.0, 0.07, 0.02],
+    [0.07, 0.0, 0.07],
+    [0.02, 0.07, 0.0],
+]
+# AF3-175E 第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径，D-min 以上 1.0，没写滤镜）；按视觉密度理解是推断（D-35 补充）
+granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 3.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
+
+
+[[stock]]
+id = "fujicolor-c200"
+name = "Fujicolor C200"
+kind = "negative"
+datasheet = "fujicolor-c200-af30249e"
+log_h_ref = -1.39    # 手册没印 Log H Ref：照 Pro 160S 的做法取绿层感光度点 −2.390 以上 +1.00 lg（直线段中心）
+illuminant = "D55"   # AF3-0249E 第 6 页 “Exposure: Daylight, 1/125 sec.”
+dyes = { split = "kodak-vision3-250d-5207" }
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
+dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
+    [0.0, 0.08, 0.02],
+    [0.08, 0.0, 0.08],
+    [0.02, 0.08, 0.0],
+]
+# AF3-0249E 第 5 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，D-min 以上 1.0，没写滤镜）；按视觉密度理解是推断（D-35 补充）
+granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
+
+[[stock]]
+id = "kodak-pro-image-100"
+name = "Kodak Pro Image 100"
+kind = "negative"
+datasheet = "kodak-pro-image-100-e4l"
+log_h_ref = -0.84    # E-4L 没印 Log H Ref：按柯达同系列 lg 感光度 + Log H Ref = 1.16（Portra、Ektar、Gold、UltraMax 印的都是 1.15–1.16），EI 100 取 −0.84（同 Ektar 100 印的数）
+illuminant = "D55"   # E-4L 第 3 页特性曲线写 “Exposure: Daylight”
+dyes = { split = "kodak-vision3-250d-5207" }
+mtf_template = "kodak-portra-160-e4051" # E-4L 未附 MTF：照 Gold 200 的先例借同厂 C-41 负片 Portra 160（D-39 补充、专项方案 2.4.7）
+halation_radius_um = 250.0
+halation_weight = [0.038, 0.008, 0.0]
+dir_interlayer = [  # 层间（非对角）项，手定（同 Gold 200）；对角由 MTF 拟合（D-35 补充）
+    [0.0, 0.10, 0.02],
+    [0.10, 0.0, 0.10],
+    [0.02, 0.10, 0.0],
+]
+# E-4L 第 4 页 135 画幅 4×6 印片 Print Grain Index = 43（8×10 为 65）
+granularity = { template = "kodak-vision3-250d-5207", pgi = 43.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
+
+[[stock]]
 id = "kodak-endura-premier"
 name = "Kodak Endura Premier"
 kind = "paper"
@@ -236,7 +314,148 @@ kind = "paper"
 datasheet = "kodak-portra-endura-e4021"
 
 [[stock]]
+id = "kodak-supra-endura"
+name = "Kodak Supra Endura"
+kind = "paper"
+datasheet = "kodak-supra-endura-e4021"
+
+[[stock]]
+id = "kodak-ultra-endura"
+name = "Kodak Ultra Endura"
+kind = "paper"
+datasheet = "kodak-ultra-endura-e4020"
+
+[[stock]]
+id = "fujicolor-ever-beauty-type-ii"
+name = "Fujicolor Ever-Beauty Paper Type II"
+kind = "paper"
+datasheet = "fujicolor-ever-beauty-paper-type-ii-013ar294a"
+
+[[stock]]
 id = "kodak-vision-2383"
 name = "Kodak VISION 2383"
 kind = "print_film"
 datasheet = "kodak-vision-2383-h12383"
+
+# ---------- 彩色正片（反转片，D-39，阶段 2） ----------
+
+[[stock]]
+id = "fujichrome-velvia-50"
+name = "Fujichrome Velvia 50"
+kind = "reversal"
+datasheet = "fujichrome-velvia-50-af30221e2"
+log_h_ref = "auto_y18"
+illuminant = "D55"   # AF3-0221E2 第 8 页 “Exposure: Daylight”，E-6/CR-56
+# E-6 反转片具防光晕底层（AHU），片基反射弱于 C-41 负片（D-39）
+halation_radius_um = 220.0
+halation_weight = [0.010, 0.002, 0.0]
+dir_interlayer = [  # 反转片特性曲线更陡，非对角层间项取手定值，对角由 MTF 拟合（D-39）
+    [0.0, 0.040, 0.008],
+    [0.040, 0.0, 0.040],
+    [0.008, 0.040, 0.0],
+]
+# AF3-0221E2 第 7 页：Diffuse RMS Granularity Value = 9（48 μm，Sample Density: 1.0 above minimum density）
+granularity = { rms_at_1 = 9.0, rms_basis = "net", aperture_um = 48.0, cloud_diameter_um = 10.5 }
+
+[[stock]]
+id = "fujichrome-provia-100f"
+name = "Fujichrome Provia 100F"
+kind = "reversal"
+datasheet = "fujichrome-provia-100f-af3036e"
+log_h_ref = "auto_y18"
+illuminant = "D55"   # AF3-036E 第 6 页 “Exposure: Daylight, 1/50 sec”，E-6/CR-56
+halation_radius_um = 220.0
+halation_weight = [0.010, 0.002, 0.0]
+dir_interlayer = [
+    [0.0, 0.028, 0.006],
+    [0.028, 0.0, 0.028],
+    [0.006, 0.028, 0.0],
+]
+# AF3-036E 第 5 页：Diffuse RMS Granularity Value = 8（48 μm，Sample Density: 1.0 above minimum density）
+granularity = { rms_at_1 = 8.0, rms_basis = "net", aperture_um = 48.0, cloud_diameter_um = 10.0 }
+
+[[stock]]
+id = "fujichrome-astia-100f"
+name = "Fujichrome Astia 100F"
+kind = "reversal"
+datasheet = "fujichrome-astia-100f-af3149e"
+log_h_ref = "auto_y18"
+illuminant = "D55"   # AF3-149E 第 8 页 “Exposure: Daylight, 1/50 sec”，E-6/CR-56
+halation_radius_um = 220.0
+halation_weight = [0.010, 0.002, 0.0]
+dir_interlayer = [
+    [0.0, 0.025, 0.005],
+    [0.025, 0.0, 0.025],
+    [0.005, 0.025, 0.0],
+]
+# AF3-149E 第 8 页：Diffuse RMS Granularity Value = 7（48 μm，gross diffuse visual density of 1.0）
+granularity = { rms_at_1 = 7.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 9.0 }
+
+[[stock]]
+id = "fujichrome-velvia-100"
+name = "Fujichrome Velvia 100"
+kind = "reversal"
+datasheet = "fujichrome-velvia-100-af3202e"
+log_h_ref = "auto_y18"
+illuminant = "D55"   # AF3-202E 第 8 页 “Exposure: Daylight”，E-6/CR-56
+halation_radius_um = 220.0
+halation_weight = [0.010, 0.002, 0.0]
+dir_interlayer = [
+    [0.0, 0.042, 0.008],
+    [0.042, 0.0, 0.042],
+    [0.008, 0.042, 0.0],
+]
+# AF3-202E 第 8 页：Diffuse RMS Granularity Value = 8（48 μm，gross diffuse visual density of 1.0）
+granularity = { rms_at_1 = 8.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 10.0 }
+
+[[stock]]
+id = "kodak-ektachrome-e100"
+name = "Kodak Ektachrome E100"
+kind = "reversal"
+datasheet = "kodak-ektachrome-e100-e4000"
+log_h_ref = "auto_y18"
+illuminant = "D55"   # E-4000 第 3 页 “Exposure: Daylight 1/100 second”，E-6
+halation_radius_um = 220.0
+halation_weight = [0.010, 0.002, 0.0]
+dir_interlayer = [
+    [0.0, 0.028, 0.006],
+    [0.028, 0.0, 0.028],
+    [0.006, 0.028, 0.0],
+]
+# E-4000 第 3 页：Diffuse rms Granularity = 8（48 μm，gross diffuse visual density of 1.0）
+granularity = { rms_at_1 = 8.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 10.0 }
+
+[[stock]]
+id = "kodak-ektachrome-e100vs"
+name = "Kodak Ektachrome E100VS"
+kind = "reversal"
+datasheet = "kodak-ektachrome-e100vs-e163"
+log_h_ref = "auto_y18"
+illuminant = "D55"   # E-163 第 5 页 “Exposure: Daylight, 1/100 second”，E-6
+halation_radius_um = 220.0
+halation_weight = [0.010, 0.002, 0.0]
+dir_interlayer = [
+    [0.0, 0.045, 0.009],
+    [0.045, 0.0, 0.045],
+    [0.009, 0.045, 0.0],
+]
+# E-163 第 5 页：Diffuse rms Granularity = 11（48 μm，gross diffuse visual of 1.0）
+granularity = { rms_at_1 = 11.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 12.0 }
+
+[[stock]]
+id = "kodak-kodachrome-64"
+name = "Kodak Kodachrome 64"
+kind = "reversal"
+datasheet = "kodak-kodachrome-64-e88"
+log_h_ref = "auto_y18"
+illuminant = "D55"   # E-88 第 4 页 “Exposure: Daylight 1/50 second”，K-14
+# Kodachrome 64 具碳黑防光晕背层（Remjet），片基反射极弱（同 VISION3 电影片，D-39）
+halation_radius_um = 220.0
+halation_weight = [0.004, 0.001, 0.0]
+dir_interlayer = [
+    [0.0, 0.030, 0.006],
+    [0.030, 0.0, 0.030],
+    [0.006, 0.030, 0.0],
+]
+# E-88 第 4 页：Diffuse rms Granularity = 10（48 μm，gross diffuse visual density of 1.0）
+granularity = { rms_at_1 = 10.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 11.0 }

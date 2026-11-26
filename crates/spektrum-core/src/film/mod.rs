@@ -30,8 +30,8 @@ pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
 pub use model::{
     DYE_CURVE_POINTS, DirRawCurve, DyeCurve, ExposureTables, FilmModel, GRANULARITY_POINTS,
-    GranularityCurve, Lut3, MIDDLE_GRAY, ModelError, PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE,
-    SCAN_TABLE_SIZE, integral_densities, invert, spectral_density,
+    GranularityCurve, Lut3, MIDDLE_GRAY, ModelError, OpticalPrint, PRINT_LIGHT_KELVIN,
+    PRINT_TABLE_SIZE, PrintOutput, SCAN_TABLE_SIZE, integral_densities, invert, spectral_density,
 };
 pub use reference::{
     AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,

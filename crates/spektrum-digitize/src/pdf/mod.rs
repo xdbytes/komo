@@ -2,9 +2,11 @@
 //! 对象流（第 7.5 节）、页面树（第 7.7.3 节）；内容流的解释在 `content`，字体在 `font`。
 //!
 //! 文件结构不靠交叉引用表：顺序扫描 `n g obj … endobj`，再展开对象流。厂商手册多是增量保存的，
-//! 同一个对象号出现多次时取文件里靠后的那个（对象流里的只补没出现过的号）。
+//! 同一个对象号出现多次时取文件里靠后的那个（对象流里的只补没出现过的号）。加密的文件（第 7.6 节，
+//! 用户密码为空的标准安全处理器）在展开对象流之前解密，见 `crypt`。
 
 pub mod content;
+pub mod crypt;
 pub mod filter;
 pub mod font;
 
@@ -384,8 +386,10 @@ pub(crate) fn object_from(token: Token<'_>, lexer: &mut Lexer<'_>, refs: bool) -
 
 struct Indirect {
     object: Object,
-    /// 流的原始字节（还没解码）。
+    /// 流的原始字节（已解密，还没解码）。
     stream: Option<Vec<u8>>,
+    /// 代号：解密时算对象的密钥要用（第 7.6.2 节）。对象流里的对象是 0。
+    generation: u16,
 }
 
 /// 一个 PDF 文件里的全部间接对象。
@@ -404,8 +408,10 @@ impl Document {
         let mut objects = HashMap::new();
         let mut order = Vec::new();
         let mut pending_lengths = Vec::new();
+        // 文件尾的字典（`trailer` 后面的，或交叉引用流的）：[位置, 字典]，找加密字典和文件标识用。
+        let mut trailers = Vec::new();
         let mut pos = 0;
-        while let Some((number, body)) = find_object(data, pos) {
+        while let Some((number, generation, body)) = find_object(data, pos) {
             let mut lexer = Lexer::new(data, body);
             let Ok(object) = parse_object(&mut lexer, true) else {
                 pos = body;
@@ -440,9 +446,21 @@ impl Document {
                 };
                 stream = Some(data[start..end].to_vec());
                 pos = find(data, b"endstream", end).map_or(end, |p| p + 9);
+                if let Some(dict) = object.as_dict()
+                    && dict.get("Type").and_then(Object::as_name) == Some("XRef")
+                {
+                    trailers.push((body, dict.clone()));
+                }
             }
             if objects
-                .insert(number, Indirect { object, stream })
+                .insert(
+                    number,
+                    Indirect {
+                        object,
+                        stream,
+                        generation,
+                    },
+                )
                 .is_some()
             {
                 order.retain(|&n| n != number);
@@ -461,10 +479,21 @@ impl Document {
                 entry.stream = Some(data[start..start + length].to_vec());
             }
         }
+        let mut from = 0;
+        while let Some(at) = find(data, b"trailer", from) {
+            from = at + 7;
+            let mut lexer = Lexer::new(data, from);
+            if let Ok(Object::Dict(dict)) = parse_object(&mut lexer, true) {
+                trailers.push((at, dict));
+            }
+        }
+        trailers.sort_by_key(|(at, _)| *at);
+        let trailers: Vec<Dict> = trailers.into_iter().map(|(_, dict)| dict).collect();
         let mut document = Self {
             objects,
             catalog: None,
         };
+        document.decrypt(&trailers)?;
         document.expand_object_streams()?;
         document.catalog = order
             .iter()
@@ -483,6 +512,70 @@ impl Document {
             bail!("找不到文档目录（Type /Catalog）");
         }
         Ok(document)
+    }
+
+    /// 加密的文件（文件尾有 `Encrypt`）：把各对象的字符串和流解开（第 7.6 节）。
+    fn decrypt(&mut self, trailers: &[Dict]) -> Result<()> {
+        let Some(trailer) = trailers.iter().rev().find(|t| t.contains_key("Encrypt")) else {
+            return Ok(());
+        };
+        let (encrypt, encrypt_number) = match &trailer["Encrypt"] {
+            Object::Ref(number) => (
+                self.object(*number)
+                    .and_then(Object::as_dict)
+                    .cloned()
+                    .ok_or_else(|| anyhow!("加密字典（对象 {number}）找不到"))?,
+                Some(*number),
+            ),
+            Object::Dict(dict) => (dict.clone(), None),
+            other => bail!("文件尾的 Encrypt 是 {other:?}"),
+        };
+        // 文件标识：ID 的第一个字符串（不加密）。
+        let id0 = trailers
+            .iter()
+            .rev()
+            .find_map(|t| match self.resolve(t.get("ID")?) {
+                Object::Array(items) => match items.first().map(|o| self.resolve(o)) {
+                    Some(Object::Str(id)) => Some(id.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .unwrap_or_default();
+        let crypt = crypt::Decryptor::new(self, &encrypt, &id0).context("解密")?;
+        for (&number, entry) in &mut self.objects {
+            if Some(number) == encrypt_number {
+                continue;
+            }
+            let kind = entry
+                .object
+                .as_dict()
+                .and_then(|d| d.get("Type"))
+                .and_then(Object::as_name);
+            // 交叉引用流不加密（第 7.5.8.4 节）。
+            if kind == Some("XRef") {
+                continue;
+            }
+            let stream_method = match entry.object.as_dict() {
+                Some(_) if kind == Some("Metadata") && !crypt.encrypt_metadata => {
+                    crypt::Method::Identity
+                }
+                Some(dict) => match crypt_filter_name(dict) {
+                    Some(name) => crypt.named(name.as_deref()),
+                    None => crypt.streams(),
+                },
+                None => crypt.streams(),
+            };
+            let generation = entry.generation;
+            let strings = crypt.strings();
+            crypt::decrypt_strings(&mut entry.object, &|s| {
+                crypt.decrypt(strings, number, generation, s)
+            });
+            if let Some(raw) = &mut entry.stream {
+                *raw = crypt.decrypt(stream_method, number, generation, raw);
+            }
+        }
+        Ok(())
     }
 
     /// 对象流（第 7.5.7 节）：里面的对象只补没出现过的号。
@@ -537,6 +630,7 @@ impl Document {
                         Indirect {
                             object,
                             stream: None,
+                            generation: 0,
                         },
                     );
                 }
@@ -572,6 +666,16 @@ impl Document {
 
     /// 流对象 `number` 解码后的数据。
     pub fn stream(&self, number: u32) -> Result<Vec<u8>> {
+        let dict = self
+            .objects
+            .get(&number)
+            .and_then(|entry| entry.object.as_dict())
+            .ok_or_else(|| anyhow!("对象 {number} 的流没有字典"))?;
+        self.stream_with(number, dict)
+    }
+
+    /// 流对象 `number` 按给定的字典（Filter、DecodeParms）解码：存原样的 JPEG 时去掉 DCTDecode 用。
+    pub fn stream_with(&self, number: u32, dict: &Dict) -> Result<Vec<u8>> {
         let entry = self
             .objects
             .get(&number)
@@ -580,10 +684,6 @@ impl Document {
             .stream
             .as_ref()
             .ok_or_else(|| anyhow!("对象 {number} 不是流"))?;
-        let dict = entry
-            .object
-            .as_dict()
-            .ok_or_else(|| anyhow!("对象 {number} 的流没有字典"))?;
         filter::decode(self, dict, raw)
     }
 
@@ -668,8 +768,36 @@ impl Document {
     }
 }
 
-/// 从 `pos` 起找下一个 `n g obj`，返回对象号和 `obj` 之后的位置。
-fn find_object(data: &[u8], mut pos: usize) -> Option<(u32, usize)> {
+impl crypt::Lookup for Document {
+    fn lookup<'a>(&'a self, dict: &'a Dict, key: &str) -> Option<&'a Object> {
+        self.get(dict, key)
+    }
+}
+
+/// 流的过滤器里有 `/Crypt` 时（第 7.4.10 节）：它的 `DecodeParms` 里 `Name` 指的加密过滤器
+/// （没写是 `Identity`）。没有 `/Crypt` 是 `None`。只看直接写在字典里的。
+fn crypt_filter_name(dict: &Dict) -> Option<Option<String>> {
+    let filters: Vec<&str> = match dict.get("Filter")? {
+        Object::Name(name) => vec![name.as_str()],
+        Object::Array(items) => items.iter().filter_map(Object::as_name).collect(),
+        _ => return None,
+    };
+    let index = filters.iter().position(|&f| f == "Crypt")?;
+    let params = match dict.get("DecodeParms") {
+        Some(Object::Array(items)) => items.get(index).and_then(Object::as_dict),
+        Some(Object::Dict(params)) if index == 0 => Some(params),
+        _ => None,
+    };
+    Some(
+        params
+            .and_then(|p| p.get("Name"))
+            .and_then(Object::as_name)
+            .map(str::to_string),
+    )
+}
+
+/// 从 `pos` 起找下一个 `n g obj`，返回对象号、代号和 `obj` 之后的位置。
+fn find_object(data: &[u8], mut pos: usize) -> Option<(u32, u16, usize)> {
     while let Some(at) = find(data, b"obj", pos) {
         pos = at + 3;
         if data.get(at + 3).is_some_and(|&b| is_regular(b)) {
@@ -696,7 +824,13 @@ fn find_object(data: &[u8], mut pos: usize) -> Option<(u32, usize)> {
                     .ok()
             })?
         };
-        if !skip_white(&mut i) || digits(&mut i).is_none() || !skip_white(&mut i) {
+        if !skip_white(&mut i) {
+            continue;
+        }
+        let Some(generation) = digits(&mut i) else {
+            continue;
+        };
+        if !skip_white(&mut i) {
             continue;
         }
         let Some(number) = digits(&mut i) else {
@@ -705,8 +839,8 @@ fn find_object(data: &[u8], mut pos: usize) -> Option<(u32, usize)> {
         if i > 0 && is_regular(data[i - 1]) {
             continue;
         }
-        if let Ok(number) = u32::try_from(number) {
-            return Some((number, at + 3));
+        if let (Ok(number), Ok(generation)) = (u32::try_from(number), u16::try_from(generation)) {
+            return Some((number, generation, at + 3));
         }
     }
     None

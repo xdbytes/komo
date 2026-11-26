@@ -23,6 +23,8 @@ type PairKey = (String, String);
 pub(super) struct ModelCache {
     negatives: Mutex<HashMap<String, Slot<NegativeModel>>>,
     papers: Mutex<HashMap<String, Slot<PaperModel>>>,
+    /// 彩色正片（反转片）的单卷直扫模型（按胶片编号缓存，与相纸无关，D-39）。
+    reversals: Mutex<HashMap<String, Slot<FilmModel>>>,
     /// 最近用过的在后面。
     pairs: Mutex<Vec<(PairKey, Slot<FilmModel>)>>,
     pair_capacity: usize,
@@ -35,19 +37,30 @@ impl ModelCache {
         Self {
             negatives: Mutex::default(),
             papers: Mutex::default(),
+            reversals: Mutex::default(),
             pairs: Mutex::default(),
             pair_capacity: 2 * stocks,
         }
     }
 
-    /// 负片的表。`stock` 必须是胶片库里的（按编号认）。
+    /// 相机胶片（负片或反转片）的前段表。`stock` 必须是胶片库里的（按编号认）。
     pub fn negative(&self, stock: &FilmStock) -> Result<Arc<NegativeModel>, ModelError> {
         let slot = single_slot(&self.negatives, &stock.id);
         slot.get_or_init(|| NegativeModel::build(stock).map(Arc::new))
             .clone()
     }
 
-    /// 一对的模型。两个胶片包都必须是胶片库里的（按编号认）。
+    /// 彩色正片（反转片）的完整模型（含前段表与直接透射扫描表）。`stock` 必须是胶片库里的反转片。
+    pub fn reversal(&self, stock: &FilmStock) -> Result<Arc<FilmModel>, ModelError> {
+        let slot = single_slot(&self.reversals, &stock.id);
+        slot.get_or_init(|| {
+            let negative_model = self.negative(stock)?;
+            FilmModel::assemble_reversal(stock, &negative_model).map(Arc::new)
+        })
+        .clone()
+    }
+
+    /// 一对负片与印放介质的模型。两个胶片包都必须是胶片库里的（按编号认）。
     pub fn pair(
         &self,
         negative: &FilmStock,
@@ -85,7 +98,7 @@ impl ModelCache {
         slot
     }
 
-    /// 释放非活跃的查找表缓存（保留指定的负片、印放介质及二者配对，供移动端内存告警调用）。
+    /// 释放非活跃的查找表缓存（保留指定的负片/反转片、印放介质及二者配对，供移动端内存告警调用）。
     pub fn trim(&self, keep_negative: Option<&str>, keep_paper: Option<&str>) {
         self.negatives
             .lock()
@@ -95,6 +108,10 @@ impl ModelCache {
             .lock()
             .expect("相纸缓存的锁中毒")
             .retain(|id, _| keep_paper == Some(id.as_str()));
+        self.reversals
+            .lock()
+            .expect("反转片缓存的锁中毒")
+            .retain(|id, _| keep_negative == Some(id.as_str()));
         self.pairs
             .lock()
             .expect("配对缓存的锁中毒")
@@ -117,6 +134,11 @@ impl ModelCache {
     #[cfg(test)]
     pub fn paper_count(&self) -> usize {
         self.papers.lock().unwrap().len()
+    }
+
+    #[cfg(test)]
+    pub fn reversal_count(&self) -> usize {
+        self.reversals.lock().unwrap().len()
     }
 }
 

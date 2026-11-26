@@ -47,7 +47,11 @@ datasheet = "kodak-endura-premier-e4070"
 
 - 每个数（`log_h_ref`、`illuminant`）旁边写手册原文的出处，和 `recipe.toml` 的 `[check]` 一样。
 - 手册给了三条染料的（VISION3）不写 `dyes`，直接用。
-- 负片的空间效果（格式第 2 版，第 3.1 节）：`halation_radius_um`、`halation_weight`、`dir_interlayer`（DIR 抑制矩阵的层间项，对角写 0）、`granularity`，手册没附 MTF 的写 `mtf_template`。`granularity` 没有自己的颗粒度曲线时写 `template`（形状模板的手册）和富士的 `rms_at_1`（手册的单个 48 μm Diffuse RMS × 1000，净密度 1.0，按视觉密度理解，是推断），或柯达的 `pgi`（135 底片印片的 PGI，`pgi_print` 是印片尺寸 `4x6`、`8x10`、`16x20`，缺省 `4x6`）加 `template_pgi`（模板当作 4×6 的 PGI，手定），换算见胶片模型规格第 19.4 节。`halation_*` 和 `dir_interlayer` 是手定的常数，没有手册或论文给的数（2026-11-25 复核时查明，D-35 补充）；DIR 的对角项由 `pack` 按手册 MTF 拟合（胶片模型规格第 19.3 节）。
+- 负片与反转片的空间效果（格式第 2 版，第 3.1 节）：`halation_radius_um`、`halation_weight`、`dir_interlayer`（DIR 抑制矩阵的层间项，对角写 0）、`granularity`，手册没附 MTF 的写 `mtf_template`。`granularity` 没有自己的颗粒度曲线时：
+  - 负片写 `template`（形状模板的手册）和富士的 `rms_at_1`（手册的单个 48 μm Diffuse RMS × 1000，净密度 1.0，按视觉密度理解，是推断），或柯达的 `pgi`（135 底片印片的 PGI，`pgi_print` 是印片尺寸 `4x6`、`8x10`、`16x20`，缺省 `4x6`）加 `template_pgi`（模板当作 4×6 的 PGI，手定），换算见胶片模型规格第 19.4 节；
+  - 反转片写 `rms_at_1`（不写 `template`）和 `rms_basis`（`"gross"` 表示手册原文的毛漫射视觉密度 1.0，扣除绿层最小密度 $D_{\min,G}$ 后标定；`"net"` 表示手册原文的净密度 1.0 above D-min），按 Siedentopf 平方根物理模型 $\sigma_{c,j}(c_j) = k\sqrt{c_j}$ 标定（胶片模型规格第 21.4 节）。
+- 反转片的 `log_h_ref` 可显式写数值，或写 `"auto_y18"` 由 `pack` 离线求解工作空间 18% 中灰输出亮度 $Y_{\text{out}} = 0.18$ 的共同横坐标并固化写入胶片包（胶片模型规格第 21.1 节，D-39）。
+- `halation_*` 和 `dir_interlayer` 是手定的常数，没有手册或论文给的数（2026-11-25 复核时查明，D-35 补充）；DIR 的对角项由 `pack` 按手册 MTF 拟合（胶片模型规格第 19.3、21.3 节）。
 - M3 只生成第一对（Portra 400、Endura Premier）和 VISION3 250D（检验和 M5 用）。
 
 ## 3. 胶片包
@@ -102,7 +106,7 @@ blue = [……]
 |---|---|
 | `format` | 胶片包格式的版本。引擎只认得的版本；以后加 MTF、颗粒（M4）、透射的正片（M5）时升版 |
 | `id` | **内部编号**（SIM-06）：小写字母、数字、连字符，“厂商-型号”；定了就不改、不重用。编辑状态、预设、金样图都只记它。手册换版不换编号（`kodak-portra-400` 不带手册号） |
-| `kind` | `negative`（彩色负片）、`paper`（彩色相纸，反射）或 `print_film`（电影正片，透射，M5；Status A 特性曲线，可选 `spectral.dmin`，界面按介质分组并与负片自由搭配，D-36） |
+| `kind` | `negative`（彩色负片）、`reversal`（彩色正片 / 反转片，阶段 2，D-39；Status A 递减特性曲线，必需 `[exposure]`/`[spatial]`/`[granularity]`，可选 `spectral.dmin`，跳过印放直连 L5 透射扫描）、`paper`（彩色相纸，反射）或 `print_film`（电影正片，透射，M5；Status A 特性曲线，可选 `spectral.dmin`，界面按介质分组并与负片自由搭配，D-36） |
 | `name` | **显示名**：商品名（D-11），中英文界面一样，不进语言文件 |
 | `data_version` | 这一版数据生成的日期：数字变了它就变（数字没变、只改说明的不变）。“关于”页显示；金样图测试记下它，对不上时提示重新生成 |
 | `license`、`[[source]]` | 许可和出处（SIM-05）。“关于”页按它列出每款数据依据的手册（SIM-06） |
@@ -115,7 +119,7 @@ blue = [……]
 
 ### 3.1 格式第 2 版（M4，2026-11-24 定，D-35）
 
-`format = 2` 保持已有 `[exposure]`、`[spectral]`、原样折线 `[characteristic]` 不变（D-33），仅为 `kind = "negative"` 新增 `[spatial]` 和 `[granularity]` 两节（相纸不含这两节）；所有 MTF 拟合和 PGI 模板标定都在 `spektrum-digitize pack` 离线算一次写入胶片包（D-32）：
+`format = 2` 保持已有 `[exposure]`、`[spectral]`、原样折线 `[characteristic]` 不变（D-33），为相机胶片（`kind = "negative"` 与 `kind = "reversal"`）包含 `[spatial]` 和 `[granularity]` 两节（相纸与电影正片不含这两节）；所有 MTF 拟合、反转片 `log_h_ref` 求解与颗粒度标定都在 `spektrum-digitize pack` 离线算一次写入胶片包（D-32、D-39）。阶段 2 仅放宽 `kind = "reversal"` 的组合校验，胶片包维持 `format = 2` 不升版，既有彩色胶片包文件逐字节不变：
 
 ```toml
 [spatial]
@@ -150,8 +154,8 @@ blue = [[0.0, 0.0123], ...]
 
 ## 4. 引擎怎么用
 
-- `spektrum_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片有 `dmin`、`[exposure]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在负片特性曲线的范围里；`illuminant` 认得。
-- 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款相纸），胶片环节按编辑状态的编号从里面取两个 `FilmStock`（负片、相纸）建表（规格第 1.4、7.1 节）；`FilmLibrary::resolve` 给出找不到的编号，外壳据此提示。
+- `spektrum_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片 `status-m`、必需 `dmin`、`[exposure]`、`[spatial]`、`[granularity]`；反转片 `status-a`、必需 `[exposure]`、`[spatial]`、`[granularity]`、可选 `dmin`；相纸 `status-a`、无 `dmin`/`[exposure]`/`[spatial]`/`[granularity]`；电影正片 `status-a`、可选 `dmin`、无 `[exposure]`/`[spatial]`/`[granularity]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在相机胶片特性曲线的范围里；`illuminant` 认得。
+- 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款印放介质），`FilmLibrary::resolve(film, paper)` 允许 `film` 匹配负片或反转片：解析为负片时组合印放介质建表，解析为反转片时直连透射扫描且不将无关的 `paper` 记入 `missing`；`FilmLibrary::trim_caches` 同步支持保留活跃的反转片缓存（D-38、D-39）。
 - 测试用仓库里的 `data/films/*.toml`（`include_str!` 只在测试里）。
 
 ## 5. 编辑状态（格式第 2 版）
@@ -218,7 +222,8 @@ grain = 1.0
 - 读第 1–3 版文件时 `frame` 取 `"135"`：以前渲染的就是 135，画面不变。
 - 认不得的编号按参数错误处理，不悄悄换成 135（和认不得的键一样）。编号定了不改、不重用；第 5 版加了半格和 Super 16（第 5.3 节）。
 - 画幅算“风格”：预设、复制粘贴参数都带上它（2026-11-25 项目所有者定）。旧预设没有 `frame`，套用后是 135，和 `halation`、`dir`、`grain` 的缺省做法一致。
-- 任何负片都能选任何画幅，没有 120 规格的胶片也不限制、不提示（同日项目所有者定，照 D-36）。
+- 任何负片或正片都能选任何画幅，没有 120 规格的胶片也不限制、不提示（同日项目所有者定，照 D-36）。
+- **彩色正片兼容（阶段 2，D-39 方案 A）**：`EditState` 维持 `format = 4` 不升版。`[film] stock` 可填反转片内部编号；选中反转片时界面隐藏/禁用 `[print]` 区，而 `EditState.print` 原值原样保留，切回负片时无缝还原，旧附属文件与预设 100% 向前向后兼容。
 
 ### 5.3 编辑状态（格式第 5 版，半格、Super 16、场景光源，2026-11-25 定，SIM-03）
 

@@ -1,0 +1,184 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "kodak-pro-image-100-e4l"
+title = "KODAK PROFESSIONAL PRO IMAGE 100 Color Negative Film"
+publisher = "Eastman Kodak Company"
+publication = "E-4L"
+edition = "1997-07"
+url = "https://web.archive.org/web/20160508203549id_/http://www.kodak.com:80/global/en/professional/support/techPubs/e4L/e4L.pdf"
+sha256 = "f2d1a1faa32bbbc96ab4f69ffa5ee7d99f8bc554392dcec42f715fb934d92700"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 1997"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["取自 Internet Archive 存的 kodak.com 原址（2016-05-08）。末页印 “KODAK Publication No. E-4L New 7-97”。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。", "第 3 页三张图都是矢量路径：特性曲线（Status M）、光谱感光度（达到 D-min 以上 0.2 所需曝光的倒数，lg(cm²/erg)）、染料光谱密度（只有中灰和最小密度，按胶片模型规格第 12 节拆分，D-31）。", "手册没有 MTF 曲线，也没有 rms 颗粒度；第 4 页 Print Grain Index：135 底片 4×6 印片 43（8×10 为 65，16×20 为 94）。特性曲线图上没印 Log H Ref。"]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 3
+data_file = "characteristic.csv"
+plot_box = [86.73361, 532.1629, 287.1883, 716.6551]
+annotations = ["Exposure: Daylight", "Process: C-41", "Densitometry: Status M", "B", "G", "R"]
+notes = ["横轴刻度用横杠负号写法（3.0、2.0、1.0 上加横杠是 −3.0、−2.0、−1.0），框右边又印了正的 1.0，和 Gold 200 一样用 bounds：刻度线 −3.0、−2.0、−1.0、0.0 在 102.88、148.96、195.03、241.11 点（每单位 46.08 点，残差 < 0.01 点），框右边 287.19 点正是 1.0，框左边 86.73 点合 −3.351。", "标注 B、G、R 印在各自曲线的左上方（G 离上面那条蓝层曲线更近），按标注认会认错，改按趾部的位置认：蓝层最上、绿层居中、红层最下，和标注的上下次序一致。"]
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-3.351, 86.73361], [1.0, 287.1883]]
+max_residual_pt = 0.0
+per_point = 0.02171
+
+[figure.y]
+quantity = "density"
+unit = "Status M"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 532.1629], [1.0, 578.286], [2.0, 624.409], [3.0, 670.5321], [4.0, 716.6551]]
+max_residual_pt = 0.000000000000114
+per_point = 0.02168
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 118
+x_range = [-3.14054, 0.85996]
+y_range = [0.247007, 2.03698]
+dashed = false
+matched_by = "数据点 [-3, 0.26]"
+match_distance_pt = 0.346
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 116
+x_range = [-3.14054, 0.85996]
+y_range = [0.704013, 2.58905]
+dashed = false
+matched_by = "数据点 [-3, 0.71]"
+match_distance_pt = 0.142
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 118
+x_range = [-3.14054, 0.85996]
+y_range = [0.955011, 3.14803]
+dashed = false
+matched_by = "数据点 [-3, 0.96]"
+match_distance_pt = 0.0208
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 3
+data_file = "spectral_sensitivity.csv"
+plot_box = [362.7565, 564.8093, 563.0703, 716.27]
+annotations = ["Effective Exposure: 1/50 second", "Process: C-41", "Densitometry: Status M", "Density: 0.2 above D-min", "Yellow-", "Magenta- Cyan-", "Forming", "Forming Forming", "Layer", "Layer Layer"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[250.0, 362.7565], [300.0, 382.8345], [350.0, 402.9084], [400.0, 422.9824], [450.0, 443.0574], [500.0, 463.1313], [550.0, 483.2063], [600.0, 503.2802], [650.0, 523.3542], [700.0, 543.4291], [750.0, 563.0703]]
+max_residual_pt = 0.296
+per_point = 2.493
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "lg(cm²/erg)"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 564.8093], [1.0, 602.6732], [2.0, 640.5381], [3.0, 678.402], [4.0, 716.269]]
+max_residual_pt = 0.0011
+per_point = 0.02641
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 97
+x_range = [369.971, 510.111]
+y_range = [0.305016, 2.52264]
+dashed = false
+matched_by = "标注 “Yellow-”"
+match_distance_pt = 15.4
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 104
+x_range = [440.038, 590.183]
+y_range = [0.702021, 2.41481]
+dashed = false
+matched_by = "标注 “Magenta-”"
+match_distance_pt = 14.1
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 88
+x_range = [530.126, 660.259]
+y_range = [0.611998, 2.35562]
+dashed = false
+matched_by = "标注 “Cyan-”"
+match_distance_pt = 12.6
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 3
+data_file = "spectral_dye_density.csv"
+plot_box = [225.1064, 277.3106, 409.2553, 461.6437]
+annotations = ["Typical densities for a midscale neutral subject", "and D-min.", "Process: C-41", "Midscale Neutral", "Minimum Density"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[400.0, 225.1064], [500.0, 286.4897], [600.0, 347.873], [700.0, 409.2553]]
+max_residual_pt = 0.0004
+per_point = 1.629
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 277.3106], [0.5, 314.176], [1.0, 351.0434], [1.5, 387.9099], [2.0, 424.7773], [2.5, 461.6437]]
+max_residual_pt = 0.000696
+per_point = 0.01356
+
+[[figure.curve]]
+name = "midscale_neutral"
+axis = "y"
+points = 216
+x_range = [402.97, 699.689]
+y_range = [0.760722, 2.49489]
+dashed = false
+matched_by = "标注 “Midscale”"
+match_distance_pt = 6.21
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "minimum_density"
+axis = "y"
+points = 208
+x_range = [400.239, 699.689]
+y_range = [0.242462, 2.12281]
+dashed = false
+matched_by = "标注 “Minimum”"
+match_distance_pt = 11.9
+roundtrip_max_pt = 0.0

@@ -237,7 +237,7 @@ impl Scheduler {
 
     /// 开始一个请求：选渲染尺寸，拆成几步。还没有照片时返回 `None`。
     ///
-    /// D-35（优先保 120 Hz 跟手）：若流水线含负片前缀缓存且本次拖动未命中负片缓存，
+    /// D-35 / D-40（60 Hz 硬底线，兼顾高端机 120 Hz 加分体验）：若流水线含负片前缀缓存且本次拖动未命中负片缓存，
     /// 拖动中按 [`NEGATIVE_INTERACTIVE_PIXEL_BUDGET`]（1536×960）渲染，松手立即补全至全分辨率；
     /// 拖动印放参数命中负片缓存时保持全分辨率 [`INTERACTIVE_PIXEL_BUDGET`]（2560×1600）。
     pub fn start(&self, request: RenderRequest) -> Option<Job> {

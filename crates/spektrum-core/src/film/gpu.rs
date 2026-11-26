@@ -13,6 +13,7 @@ use super::frame::Frame;
 use super::library::FilmLibrary;
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, Lut3, MIDDLE_GRAY, NegativeModel,
+    PrintOutput,
 };
 use super::reference::{self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
 use super::scene_light::SceneLight;
@@ -429,7 +430,7 @@ fn negative_params_bytes(
             f.dir,
             f.grain,
         ],
-        [curve[0], curve[1], 0.0, 0.0],
+        [curve[0], curve[1], negative.dir_sign, 0.0],
         [raw_x0[0], raw_x0[1], raw_x0[2], 0.0],
         [raw_scale[0], raw_scale[1], raw_scale[2], 0.0],
         [hal_w[0], hal_w[1], hal_w[2], need_hal],
@@ -1516,13 +1517,18 @@ impl Stage for NegativeStage {
 }
 
 // ---------------------------------------------------------------------------
-// 印放环节（L3–L5）
+// 印放 / 反转片直扫环节（L3–L5 或反转片 L5）
 // ---------------------------------------------------------------------------
 
-pub(super) struct PrintTables {
-    pub print: wgpu::Buffer,
-    pub paper_curve: wgpu::Buffer,
-    pub scan: wgpu::Buffer,
+pub(super) enum PrintTables {
+    Optical {
+        print: wgpu::Buffer,
+        paper_curve: wgpu::Buffer,
+        scan: wgpu::Buffer,
+    },
+    DirectScan {
+        scan: wgpu::Buffer,
+    },
 }
 
 struct LoadedPrint {
@@ -1531,20 +1537,31 @@ struct LoadedPrint {
 }
 
 pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<u8> {
-    for (name, value, limit) in [
-        ("印放曝光", params.print_exposure, EXPOSURE_LIMIT),
-        ("青滤色", params.filters[0], FILTER_LIMIT),
-        ("品滤色", params.filters[1], FILTER_LIMIT),
-        ("黄滤色", params.filters[2], FILTER_LIMIT),
-    ] {
-        assert!(
-            value.is_finite() && value.abs() <= limit,
-            "{name} {value} 超出范围 ±{limit}"
-        );
-    }
-    let paper = curve_params(&model.paper_curve);
-    let offsets = reference::print_offsets(model, params);
-    let (print_lo, print_scale) = lut_params(&model.print);
+    let (paper_word, offsets_word, print_lo, print_scale) = match &model.output {
+        PrintOutput::Optical(opt) => {
+            for (name, value, limit) in [
+                ("印放曝光", params.print_exposure, EXPOSURE_LIMIT),
+                ("青滤色", params.filters[0], FILTER_LIMIT),
+                ("品滤色", params.filters[1], FILTER_LIMIT),
+                ("黄滤色", params.filters[2], FILTER_LIMIT),
+            ] {
+                assert!(
+                    value.is_finite() && value.abs() <= limit,
+                    "{name} {value} 超出范围 ±{limit}"
+                );
+            }
+            let paper = curve_params(&opt.paper_curve);
+            let offsets = reference::print_offsets(model, params);
+            let (print_lo, print_scale) = lut_params(&opt.print);
+            (
+                [paper[0], paper[1], 0.0, 0.0],
+                [offsets[0], offsets[1], offsets[2], 0.0],
+                print_lo,
+                print_scale,
+            )
+        }
+        PrintOutput::DirectScan => ([0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]),
+    };
     let (scan_lo, scan_scale) = lut_params(&model.scan);
     let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
         let m = model.xyz_to_rgb[k];
@@ -1552,8 +1569,8 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
         [m[0] / w, m[1] / w, m[2] / w, 0.0]
     });
     let words: [[f64; 4]; 9] = [
-        [paper[0], paper[1], 0.0, 0.0],
-        [offsets[0], offsets[1], offsets[2], 0.0],
+        paper_word,
+        offsets_word,
         print_lo,
         print_scale,
         scan_lo,
@@ -1598,10 +1615,42 @@ pub(super) fn print_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgp
     })
 }
 
-/// 印放环节（L3 印放 → L4 相纸冲洗 → L5 扫描，输入 `rgba32float` `c`，输出 `rgba32float` 工作空间 RGB）。
+/// 反转片直扫绑定组布局（D-39）：0 输入纹理，1 输出纹理，2 参数，5 扫描表（不分配印放表与相纸曲线）；`probe` 加 6。
+pub(super) fn reversal_bind_group_layout(
+    device: &wgpu::Device,
+    probe: bool,
+) -> wgpu::BindGroupLayout {
+    let compute = wgpu::ShaderStages::COMPUTE;
+    let mut entries = vec![
+        tex_entry(0),
+        storage_tex_entry(1, PRINT_OUTPUT_FORMAT),
+        uniform_entry(2),
+        ro_storage_entry(5),
+    ];
+    if probe {
+        entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 6,
+            visibility: compute,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: false },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        });
+    }
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("film-reversal-scan"),
+        entries: &entries,
+    })
+}
+
+/// 印放/直扫环节（负片：L3 印放 → L4 相纸冲洗 → L5 扫描；反转片：直接 L5 透射扫描，输出 `rgba32float` 工作空间 RGB）。
 pub struct PrintStage {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
+    reversal_pipeline: wgpu::ComputePipeline,
+    reversal_layout: wgpu::BindGroupLayout,
     params: wgpu::Buffer,
     library: Arc<FilmLibrary>,
     loaded: Option<LoadedPrint>,
@@ -1615,6 +1664,14 @@ impl PrintStage {
         });
         let layout = print_bind_group_layout(device, false);
         let pipeline = make_compute(device, "film-print", &module, "print_stage", &layout);
+        let reversal_layout = reversal_bind_group_layout(device, false);
+        let reversal_pipeline = make_compute(
+            device,
+            "film-reversal-scan",
+            &module,
+            "reversal_scan",
+            &reversal_layout,
+        );
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("film-print-params"),
             size: PRINT_PARAMS_SIZE,
@@ -1624,6 +1681,8 @@ impl PrintStage {
         Self {
             pipeline,
             layout,
+            reversal_pipeline,
+            reversal_layout,
             params,
             library,
             loaded: None,
@@ -1653,22 +1712,32 @@ impl PrintStage {
         {
             return;
         }
-        // 只换负片时相纸的表不变：扫描表有 4 MB 多，沿用已经传上去的。
-        let same_paper = self
-            .loaded
-            .take()
-            .filter(|loaded| Arc::ptr_eq(&loaded.model.scan, &model.scan));
-        let (paper_curve, scan) = match same_paper {
-            Some(loaded) => (loaded.tables.paper_curve, loaded.tables.scan),
-            None => (
-                storage_buffer(device, "film-paper-curve", &model.paper_curve.values),
-                storage_buffer(device, "film-scan-table", &model.scan.nodes),
-            ),
-        };
-        let tables = PrintTables {
-            print: storage_buffer(device, "film-print-table", &model.print.nodes),
-            paper_curve,
-            scan,
+        let prev = self.loaded.take();
+        let tables = match &model.output {
+            PrintOutput::Optical(opt) => {
+                // 只换负片时相纸的表不变：扫描表有 4 MB 多，沿用已经传上去的。
+                let reused = prev.and_then(|loaded| match loaded.tables {
+                    PrintTables::Optical {
+                        paper_curve, scan, ..
+                    } if Arc::ptr_eq(&loaded.model.scan, &model.scan) => Some((paper_curve, scan)),
+                    _ => None,
+                });
+                let (paper_curve, scan) = match reused {
+                    Some((paper_curve, scan)) => (paper_curve, scan),
+                    None => (
+                        storage_buffer(device, "film-paper-curve", &opt.paper_curve.values),
+                        storage_buffer(device, "film-scan-table", &model.scan.nodes),
+                    ),
+                };
+                PrintTables::Optical {
+                    print: storage_buffer(device, "film-print-table", &opt.print.nodes),
+                    paper_curve,
+                    scan,
+                }
+            }
+            PrintOutput::DirectScan => PrintTables::DirectScan {
+                scan: storage_buffer(device, "film-scan-table", &model.scan.nodes),
+            },
         };
         self.loaded = Some(LoadedPrint { model, tables });
     }
@@ -1705,38 +1774,47 @@ impl PrintStage {
         );
         let input_view = input.create_view(&wgpu::TextureViewDescriptor::default());
         let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("film-print"),
-            layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&input_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&output_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: self.params.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: loaded.tables.print.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: loaded.tables.paper_curve.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: loaded.tables.scan.as_entire_binding(),
-                },
-            ],
-        });
         let size = Size::new(output.width(), output.height());
-        dispatch(encoder, "film-print", &self.pipeline, &bind_group, size);
+        match &loaded.tables {
+            PrintTables::Optical {
+                print,
+                paper_curve,
+                scan,
+            } => {
+                let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("film-print"),
+                    layout: &self.layout,
+                    entries: &[
+                        texture_bind(0, &input_view),
+                        texture_bind(1, &output_view),
+                        buffer_bind(2, &self.params),
+                        buffer_bind(3, print),
+                        buffer_bind(4, paper_curve),
+                        buffer_bind(5, scan),
+                    ],
+                });
+                dispatch(encoder, "film-print", &self.pipeline, &bind_group, size);
+            }
+            PrintTables::DirectScan { scan } => {
+                let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("film-reversal-scan"),
+                    layout: &self.reversal_layout,
+                    entries: &[
+                        texture_bind(0, &input_view),
+                        texture_bind(1, &output_view),
+                        buffer_bind(2, &self.params),
+                        buffer_bind(5, scan),
+                    ],
+                });
+                dispatch(
+                    encoder,
+                    "film-reversal-scan",
+                    &self.reversal_pipeline,
+                    &bind_group,
+                    size,
+                );
+            }
+        }
     }
 
     #[cfg(test)]

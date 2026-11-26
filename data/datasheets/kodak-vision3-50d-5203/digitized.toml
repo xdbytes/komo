@@ -1,0 +1,493 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "kodak-vision3-50d-5203"
+title = "KODAK VISION3 50D Color Negative Film 5203 / 7203"
+publisher = "Eastman Kodak Company"
+publication = "H-1-5203t"
+edition = "2015-07"
+url = "https://www.kodak.com/content/products-brochures/Film/VISION3-50D-Color-Negative-Film-7203-TECHNICAL-DATA.pdf"
+sha256 = "adf0dedd974323b4e5d53a54023cd72bc85f447f5f814eb7882774c145d10eeb"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 2015"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["末页印 “Revised 7-15”。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。", "2022 年 3 月版（https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf，SHA-256 17abe14a…320d73）的同一批图是位图；逐点对照的结果在各曲线的 comparison 里。", "染料光谱密度的青、品、黄三条是峰值归一的（图里的 “D-mins subtracted”，同 250D）；另有中灰和最小密度（虚线）。", "第 3 页的 MTF 不读、不用，胶片包借 VISION3 250D 的 MTF（stocks.toml 的 mtf_template，项目所有者 2026-11-26 定）。读过一遍的结果：横轴是 1–700 c/mm（网格线 1、10、100 在 360.68、431.86、503.04 点，框右边正是 lg 700；刻度数字越往右越偏，要按框定标），和 2022 年版位图对照中位 0.4 像素；40 c/mm 处红 43.5%、绿 54.6%、蓝 46.7%，红/min(绿, 蓝) = 0.93，超过第二层校验的层序阈值 0.9；蓝层 20 c/mm 已降到 74%、70 c/mm 反而三层最高，pack 的散射 × DIR 模型要 DIR 增益约 1.45（σ 约 3 μm）才拟合得上，超出搜索上界 1.0。"]
+
+[[figure]]
+id = "sensitometry"
+title = "Sensitometric Curves"
+page = 4
+data_file = "sensitometry.csv"
+plot_box = [356.135, 485.219, 540.599, 669.708]
+annotations = ["Exposure: 5500K Daylight 1/50 sec B", "Process: ECN-2 G", "Densitometry: Status M", "R"]
+notes = ["纵轴中间两条刻度线画偏：1.0 偏上 0.57 点、2.0 偏上 1.24 点（框边 0.0、3.0 和同一版式的 500T 一样，框高 184.49 点合 3.0），两条都排除，按框边定标。", "横轴按下边的相机挡数（Camera Stops，−8 到 8，等距）读，单位是挡（1 挡 = lg 2 ≈ 0.301），同 500T。上边的 LOG EXPOSURE (lux-seconds) 只印了三个数（−3.03、−0.515、2.006），两端的数在框的两边，等于框宽合 5.036 个 lg 单位，而下边 16 挡只合 4.816，两个刻度对不上；只取正中（0 挡）印的 −0.515 当绝对位置（stocks.toml 的 log_h_ref）。", "红层曲线是虚线，绿、蓝是实线。"]
+
+[figure.x]
+quantity = "camera_stops"
+unit = "挡"
+scale = "linear"
+side = "bottom"
+ticks = [[-8.0, 356.135], [-7.0, 367.636], [-6.0, 379.182], [-5.0, 390.727], [-4.0, 402.227], [-3.0, 413.774], [-2.0, 425.32], [-1.0, 436.821], [0.0, 448.367], [1.0, 459.867], [2.0, 471.412], [3.0, 482.957], [4.0, 494.458], [5.0, 506.005], [6.0, 517.552], [7.0, 529.052], [8.0, 540.599]]
+max_residual_pt = 0.0206
+per_point = 0.08674
+
+[figure.y]
+quantity = "density"
+unit = "Status M"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 485.219], [3.0, 669.708]]
+max_residual_pt = 0.000000000000114
+per_point = 0.01626
+excluded = [1.0, 2.0]
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 123
+x_range = [-7.99907, 8.00066]
+y_range = [0.171766, 1.89675]
+dashed = true
+matched_by = "标注 “R”"
+match_distance_pt = 5.35
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1335
+missing = 0
+median_px = 0.635
+p95_px = 1.76
+max_px = 2.52
+pt_per_px = 0.341
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 115
+x_range = [-7.99907, 8.00058]
+y_range = [0.580457, 2.62812]
+dashed = false
+matched_by = "标注 “G”"
+match_distance_pt = 4.94
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1403
+missing = 0
+median_px = 0.402
+p95_px = 0.597
+max_px = 0.706
+pt_per_px = 0.341
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 132
+x_range = [-7.99907, 8.00058]
+y_range = [0.854701, 2.82882]
+dashed = false
+matched_by = "标注 “B”"
+match_distance_pt = 4.1
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1400
+missing = 0
+median_px = 0.406
+p95_px = 0.587
+max_px = 0.693
+pt_per_px = 0.341
+
+[[figure]]
+id = "granularity"
+title = "Diffuse rms Granularity Curves"
+page = 4
+data_file = "granularity.csv"
+plot_box = [66.807, 450.447, 251.473, 634.914]
+annotations = ["Process: ECN-2 B", "G", "R", "B", "G", "R"]
+notes = ["细实线（线宽 0.96）是特性曲线（左边的密度轴），粗实线（线宽 1.92）是颗粒度（右边的 σD 轴，乘 1000 是 rms 颗粒度）。用 48 微米孔径的显微密度计读（正文）。"]
+
+[figure.x]
+quantity = "log_relative_exposure"
+unit = ""
+scale = "linear"
+side = "bottom"
+ticks = [[0.0, 66.807], [1.0, 103.73], [2.0, 140.652], [3.0, 177.629], [4.0, 214.552], [5.0, 251.473]]
+max_residual_pt = 0.0203
+per_point = 0.02707
+
+[figure.y]
+quantity = "density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 450.447], [1.0, 511.957], [2.0, 573.404], [3.0, 634.914]]
+max_residual_pt = 0.0189
+per_point = 0.01626
+
+[figure.y2]
+quantity = "granularity_sigma_d"
+unit = ""
+scale = "log10"
+side = "right"
+ticks = [[0.001, 450.447], [0.002, 467.9335], [0.003, 478.1515], [0.004, 485.4], [0.005, 491.0275], [0.006, 495.619], [0.01, 508.493], [0.02, 525.963], [0.03, 536.1835], [0.04, 543.4305], [0.05, 549.058], [0.1, 566.524]]
+max_residual_pt = 0.0114
+per_point = 0.01723
+
+[[figure.curve]]
+name = "density_red"
+axis = "y"
+points = 137
+x_range = [0.000201226, 4.99977]
+y_range = [0.1776, 1.99966]
+dashed = false
+matched_by = "数据点 [5, 1.99]"
+match_distance_pt = 0.587
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1150
+missing = 0
+median_px = 0.391
+p95_px = 0.588
+max_px = 0.702
+pt_per_px = 0.4173
+
+[[figure.curve]]
+name = "density_green"
+axis = "y"
+points = 151
+x_range = [0.000201226, 4.99977]
+y_range = [0.61509, 2.63502]
+dashed = false
+matched_by = "数据点 [5, 2.62]"
+match_distance_pt = 0.909
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1184
+missing = 0
+median_px = 0.419
+p95_px = 0.608
+max_px = 0.718
+pt_per_px = 0.4173
+
+[[figure.curve]]
+name = "density_blue"
+axis = "y"
+points = 155
+x_range = [0.000201226, 4.99977]
+y_range = [0.904495, 2.883]
+dashed = false
+matched_by = "数据点 [5, 2.87]"
+match_distance_pt = 0.788
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1190
+missing = 0
+median_px = 0.404
+p95_px = 0.598
+max_px = 0.691
+pt_per_px = 0.4173
+
+[[figure.curve]]
+name = "granularity_red"
+axis = "y2"
+points = 265
+x_range = [0.000201226, 4.99977]
+y_range = [0.0020095, 0.00656716]
+dashed = false
+matched_by = "数据点 [4.6, 0.0025]"
+match_distance_pt = 0.243
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1093
+missing = 0
+median_px = 0.41
+p95_px = 0.605
+max_px = 0.693
+pt_per_px = 0.4173
+
+[[figure.curve]]
+name = "granularity_green"
+axis = "y2"
+points = 303
+x_range = [0.000201226, 4.99977]
+y_range = [0.00186862, 0.00679375]
+dashed = false
+matched_by = "数据点 [4.6, 0.0037]"
+match_distance_pt = 0.206
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1132
+missing = 0
+median_px = 0.401
+p95_px = 0.6
+max_px = 0.7
+pt_per_px = 0.4173
+
+[[figure.curve]]
+name = "granularity_blue"
+axis = "y2"
+points = 288
+x_range = [0.000201226, 4.99977]
+y_range = [0.00340384, 0.0123535]
+dashed = false
+matched_by = "数据点 [4.6, 0.0051]"
+match_distance_pt = 0.0805
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1127
+missing = 0
+median_px = 0.407
+p95_px = 0.595
+max_px = 0.706
+pt_per_px = 0.4173
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral Sensitivity Curves"
+page = 4
+data_file = "spectral_sensitivity.csv"
+plot_box = [352.664, 126.331, 553.248, 277.734]
+annotations = ["Effective Exposure: 1/10 sec", "Process: ECN-2", "Densitometry: Status M", "Density: 0.2>D-min", "Magenta-", "Yellow- Cyan-", "Forming", "Forming Forming", "Layer", "Layer Layer"]
+notes = ["纵轴是感光度的对数，感光度 = 产生指定密度（D-min 以上 0.2）所需曝光量（erg/cm²）的倒数。"]
+warnings = ["曲线 yellow_forming 离标注 “Yellow-”有 26.1 点，可能认错了", "曲线 magenta_forming 离标注 “Magenta-”有 25.6 点，可能认错了", "曲线 cyan_forming 离标注 “Cyan-”有 25.1 点，可能认错了"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[250.0, 352.664], [300.0, 372.71], [350.0, 392.756], [400.0, 412.844], [450.0, 432.89], [500.0, 452.936], [550.0, 473.024], [600.0, 493.07], [650.0, 513.157], [700.0, 533.204], [750.0, 553.248]]
+max_residual_pt = 0.0199
+per_point = 2.492
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "lg(cm²/erg)"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 126.331], [1.0, 164.171], [2.0, 202.057], [3.0, 239.895], [4.0, 277.733]]
+max_residual_pt = 0.0196
+per_point = 0.02642
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 279
+x_range = [359.971, 498.672]
+y_range = [0.00106211, 1.82658]
+dashed = false
+matched_by = "标注 “Yellow-”"
+match_distance_pt = 26.1
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1073
+missing = 0
+median_px = 0.404
+p95_px = 0.638
+max_px = 1.68
+pt_per_px = 0.3411
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 202
+x_range = [477.1, 593.299]
+y_range = [0.000797924, 1.60757]
+dashed = false
+matched_by = "标注 “Magenta-”"
+match_distance_pt = 25.6
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 888
+missing = 0
+median_px = 0.403
+p95_px = 0.606
+max_px = 0.805
+pt_per_px = 0.3411
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 193
+x_range = [573.402, 678.687]
+y_range = [0.000111053, 1.55653]
+dashed = false
+matched_by = "标注 “Cyan-”"
+match_distance_pt = 25.1
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 869
+missing = 0
+median_px = 0.402
+p95_px = 0.619
+max_px = 0.837
+pt_per_px = 0.3411
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral Dye Density Curves"
+page = 5
+data_file = "spectral_dye_density.csv"
+plot_box = [81.351, 434.783, 265.763, 619.136]
+annotations = ["Process: ECN-2; D-mins subtracted", "Midscale Neutral", "Cyan", "Yellow Magenta", "Minimum Density"]
+notes = ["青、品、黄峰值归一，D-min 已减去（图里的 “D-mins subtracted”）。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[400.0, 81.351], [500.0, 127.468], [600.0, 173.584], [700.0, 219.702], [800.0, 265.763]]
+max_residual_pt = 0.0226
+per_point = 2.169
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[-0.2, 434.783], [0.2, 471.641], [0.6, 508.497], [1.0, 545.357], [1.4, 582.28], [1.8, 619.136]]
+max_residual_pt = 0.0283
+per_point = 0.01085
+
+[[figure.curve]]
+name = "yellow"
+axis = "y"
+points = 249
+x_range = [400.065, 760.013]
+y_range = [0.00751588, 1.0035]
+dashed = false
+matched_by = "数据点 [445, 1]"
+match_distance_pt = 0.156
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1625
+missing = 0
+median_px = 0.394
+p95_px = 0.593
+max_px = 0.692
+pt_per_px = 0.3412
+
+[[figure.curve]]
+name = "magenta"
+axis = "y"
+points = 297
+x_range = [400.065, 760.013]
+y_range = [-0.00150873, 1.00129]
+dashed = false
+matched_by = "数据点 [545, 1]"
+match_distance_pt = 1.32
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1818
+missing = 0
+median_px = 0.411
+p95_px = 0.6
+max_px = 0.707
+pt_per_px = 0.3412
+
+[[figure.curve]]
+name = "cyan"
+axis = "y"
+points = 247
+x_range = [400.065, 760.013]
+y_range = [0.0378056, 1.00319]
+dashed = false
+matched_by = "数据点 [690, 1]"
+match_distance_pt = 0.000148
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1562
+missing = 0
+median_px = 0.402
+p95_px = 0.596
+max_px = 0.707
+pt_per_px = 0.3412
+
+[[figure.curve]]
+name = "midscale_neutral"
+axis = "y"
+points = 441
+x_range = [400.065, 760.013]
+y_range = [0.460485, 1.55685]
+dashed = false
+matched_by = "数据点 [450, 1.57]"
+match_distance_pt = 2.04
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1804
+missing = 0
+median_px = 0.399
+p95_px = 0.62
+max_px = 2.13
+pt_per_px = 0.3412
+
+[[figure.curve]]
+name = "minimum_density"
+axis = "y"
+points = 380
+x_range = [400.065, 760.011]
+y_range = [0.124408, 0.857708]
+dashed = true
+matched_by = "数据点 [500, 0.5]"
+match_distance_pt = 12.4
+roundtrip_max_pt = 0.0
+
+[[figure.curve.comparison]]
+edition = "2022-03"
+sha256 = "17abe14a5ec417a44ff76e5dc64f5d1391080116cc062d1ea74080e654320d73"
+samples = 1402
+missing = 0
+median_px = 0.521
+p95_px = 3.92
+max_px = 4.97
+pt_per_px = 0.3412

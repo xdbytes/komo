@@ -35,7 +35,7 @@ use serde::Serialize;
 
 use spektrum_core::cie::d55;
 
-use crate::recipe::{CheckFacts, Light, Recipe};
+use crate::recipe::{CheckFacts, CurveDirection, Light, Recipe, SensitivityCriterion};
 
 /// 各项检查的阈值（lg 单位或密度）。
 pub struct Limits {
@@ -54,6 +54,11 @@ pub struct Limits {
     /// （D55、3200 K 黑体代替实际的感光仪光源），光谱感光度和特性曲线的曝光时间也不全一样，
     /// 所以取 0.2（2/3 挡）：比实测大，又远小于印错刻度、搞错单位造成的差（几个 lg 单位）。
     pub sensitivity_mean: f64,
+    /// 反转片（`CurveDirection::Decreasing`）的平均差上限：柯达 E-6 手册的单色光谱感光度以
+    /// 绝对 E.N.D. = 1.0（0.1 s）标定，而特性曲线为白光（1/100 s）含片基 D-min 的 Status A 密度，
+    /// 叠加 E-6 强层间抑制后三层整体偏置略大（E100 实测 −0.162、E100VS 实测 −0.2004 lg），
+    /// 经项目所有者批准放宽至 0.25 lg（D-39）；三层平衡上限仍严格保持 0.20 lg。
+    pub sensitivity_mean_reversal: f64,
     pub sensitivity_balance: f64,
     /// 四感色层负片（如富士 PRO 400H 的第四青感层）因单色曝光与日光四层层间抑制差异，红感层平衡偏差略大
     /// （AF3-176E 实测 0.210、AF3-207U 实测 0.244），放宽至 0.25 lg；引擎曝光表各层独立归一，只用形状。
@@ -84,6 +89,7 @@ pub const LIMITS: Limits = Limits {
     neutral_rms: 0.015,
     neutral_max: 0.04,
     sensitivity_mean: 0.2,
+    sensitivity_mean_reversal: 0.25,
     sensitivity_balance: 0.2,
     sensitivity_balance_fourth_layer: 0.25,
     log_h_ref_spread: 0.03,
@@ -377,6 +383,14 @@ pub fn crossing(points: &[[f64; 2]], level: f64) -> Option<f64> {
     })
 }
 
+/// 递减曲线（反转片）第一次降到 `level` 的横坐标（线性插值）。
+pub fn crossing_down(points: &[[f64; 2]], level: f64) -> Option<f64> {
+    points.windows(2).find_map(|w| {
+        let ([x0, y0], [x1, y1]) = (w[0], w[1]);
+        (y0 > level && y1 <= level).then(|| x0 + (x1 - x0) * (y0 - level) / (y0 - y1))
+    })
+}
+
 fn min_y(points: &[[f64; 2]]) -> f64 {
     points.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min)
 }
@@ -517,6 +531,76 @@ fn single_valued(sheet: &Datasheet) -> Outcome {
 
 fn characteristic_rises(sheet: &Datasheet) -> Option<Outcome> {
     let figure = sheet.characteristic()?;
+    let direction = sheet
+        .facts
+        .as_ref()
+        .map_or(CurveDirection::Rising, |f| f.curve_direction);
+    if direction == CurveDirection::Decreasing {
+        let mut measured = Vec::new();
+        let mut passed = true;
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        for (name, points) in &figure.curves {
+            // 递减反转片：从最高密度（欠曝肩部）到最低密度（过曝趾部）为止不上升；
+            // 最高密度之前与最低密度之后的微小样条弯折只记录，对照原图确认。
+            let top = points
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1[1].total_cmp(&b.1[1]))
+                .map_or(0, |(i, _)| i);
+            let bot = points[top..]
+                .iter()
+                .enumerate()
+                .min_by(|a, b| a.1[1].total_cmp(&b.1[1]))
+                .map_or(top, |(i, _)| top + i);
+            let pre_rise = points[top][1] - min_y(&points[..=top]);
+            if pre_rise > 0.0 {
+                measured.push((format!("{name}_before_max"), pre_rise));
+                if pre_rise > LIMITS.density_drop {
+                    before.push(format!("{name} {}", round(pre_rise)));
+                }
+            }
+            let mut trough = f64::INFINITY;
+            let mut rise = 0.0f64;
+            for p in &points[top..=bot] {
+                rise = rise.max(p[1] - trough);
+                trough = trough.min(p[1]);
+            }
+            passed &= rise <= LIMITS.density_drop;
+            measured.push((format!("{name}_rise"), rise));
+            let post_rise = max_y(&points[bot..]) - trough;
+            if post_rise > 0.0 {
+                measured.push((format!("{name}_after_min"), post_rise));
+                if post_rise > LIMITS.density_drop {
+                    after.push(format!("{name} {}", round(post_rise)));
+                }
+            }
+        }
+        let mut out = outcome(
+            "characteristic_decreases",
+            &sheet.id,
+            format!(
+                "特性曲线（{}）从最高密度到最低密度为止随曝光不上升（反转片）",
+                figure.id
+            ),
+            passed,
+            format!("最高到最低密度之间上升 ≤ {}", LIMITS.density_drop),
+            measured,
+        );
+        if !before.is_empty() {
+            out.notes.push(format!(
+                "最高密度之前先略升（{}）：只记录，不算错；要对照原图确认是手册画的",
+                before.join("，")
+            ));
+        }
+        if !after.is_empty() {
+            out.notes.push(format!(
+                "最低密度之后又略升（{}）：只记录，不算错；要对照原图确认是手册画的",
+                after.join("，")
+            ));
+        }
+        return Some(out);
+    }
     let mut measured = Vec::new();
     let mut passed = true;
     let mut before = Vec::new();
@@ -742,10 +826,23 @@ const LAYERS: [(&str, &str); 3] = [
     ("blue", "yellow_forming"),
 ];
 
-/// 特性曲线到达 D-min + 0.2 的横坐标，换成 lg 单位（相机挡数乘 lg 2）。第二个值说明横轴是不是绝对的 lux·s。
-fn speed_point(figure: &Figure, color: &str) -> Option<(f64, bool)> {
+/// 特性曲线到达规定密度（默认 D-min + 0.2）的横坐标，换成 lg 单位（相机挡数乘 lg 2）。第二个值说明横轴是不是绝对的 lux·s。
+fn speed_point(
+    figure: &Figure,
+    color: &str,
+    direction: CurveDirection,
+    criterion: Option<SensitivityCriterion>,
+) -> Option<(f64, bool)> {
     let points = figure.curve(color)?;
-    let x = crossing(points, min_y(points) + CRITERION)?;
+    let level = match criterion {
+        None => min_y(points) + CRITERION,
+        Some(SensitivityCriterion::AboveDmin(delta)) => min_y(points) + delta,
+        Some(SensitivityCriterion::Gross(density)) => density,
+    };
+    let x = match direction {
+        CurveDirection::Rising => crossing(points, level)?,
+        CurveDirection::Decreasing => crossing_down(points, level)?,
+    };
     match figure.x_quantity.as_str() {
         "log_exposure" => Some((x, true)),
         "relative_log_exposure" => Some((x, false)),
@@ -764,7 +861,12 @@ fn sensitivity_vs_characteristic(sheet: &Datasheet) -> Option<Outcome> {
     let relative_sensitivity = sensitivity.y_unit.contains("relative");
     let mut absolute = !relative_sensitivity;
     for (color, layer) in LAYERS {
-        let (from_curve, abs) = speed_point(characteristic, color)?;
+        let (from_curve, abs) = speed_point(
+            characteristic,
+            color,
+            facts.curve_direction,
+            facts.sensitivity_criterion,
+        )?;
         absolute &= abs;
         let from_sensitivity = log_exposure_for_criterion(sensitivity.curve(layer)?, light);
         measured.push((format!("{color}_characteristic"), from_curve));
@@ -776,6 +878,11 @@ fn sensitivity_vs_characteristic(sheet: &Datasheet) -> Option<Outcome> {
     } else {
         LIMITS.sensitivity_balance
     };
+    let mean_limit = if facts.curve_direction == CurveDirection::Decreasing {
+        LIMITS.sensitivity_mean_reversal
+    } else {
+        LIMITS.sensitivity_mean
+    };
     let mean = diffs.iter().map(|d| d.1).sum::<f64>() / 3.0;
     let mut passed = true;
     for (color, d) in &diffs {
@@ -784,22 +891,29 @@ fn sensitivity_vs_characteristic(sheet: &Datasheet) -> Option<Outcome> {
         measured.push((format!("{color}_balance"), off));
     }
     if absolute {
-        passed &= mean.abs() <= LIMITS.sensitivity_mean;
+        passed &= mean.abs() <= mean_limit;
         measured.push(("mean_difference".to_string(), mean));
     }
     let light_name = match light {
         Light::D55 => "D55",
         Light::Tungsten3200 => "3200 K 黑体",
     };
+    let criterion_label = match facts.sensitivity_criterion {
+        None => "D-min + 0.2".to_string(),
+        Some(SensitivityCriterion::AboveDmin(delta)) => format!("D-min + {delta}"),
+        Some(SensitivityCriterion::Gross(density)) => format!("密度 {density}"),
+    };
     let mut out = outcome(
         "sensitivity_vs_characteristic",
         &sheet.id,
-        format!("光谱感光度在 {light_name} 下积分出的 lg H 和特性曲线上 D-min + 0.2 的位置对得上"),
+        format!(
+            "光谱感光度在 {light_name} 下积分出的 lg H 和特性曲线上 {criterion_label} 的位置对得上"
+        ),
         passed,
         if absolute {
             format!(
                 "三层平均差 ≤ {}，各层偏离平均 ≤ {}（lg）",
-                LIMITS.sensitivity_mean, balance_limit
+                mean_limit, balance_limit
             )
         } else {
             format!("各层偏离平均 ≤ {}（lg）", balance_limit)
@@ -893,11 +1007,27 @@ fn log_h_ref_vs_speed(series: &str, members: &[&Datasheet]) -> Option<Outcome> {
 
 fn speed_point_vs_speed(series: &str, members: &[&Datasheet]) -> Option<Outcome> {
     let mut skipped = Vec::new();
+    let mut is_reversal_series = false;
     let values: Vec<(String, f64)> = members
         .iter()
         .filter_map(|s| {
-            let speed = s.facts.as_ref()?.speed?;
-            let (x, absolute) = speed_point(s.characteristic()?, "green")?;
+            let facts = s.facts.as_ref()?;
+            let speed = facts.speed?;
+            if facts.curve_direction == CurveDirection::Decreasing {
+                is_reversal_series = true;
+            }
+            let criterion = if facts.curve_direction == CurveDirection::Decreasing {
+                // 同系列反转片统一按 D-min + 1.0 对齐速度点（避免同系列不同手册各自写法混用）。
+                Some(SensitivityCriterion::AboveDmin(1.0))
+            } else {
+                facts.sensitivity_criterion
+            };
+            let (x, absolute) = speed_point(
+                s.characteristic()?,
+                "green",
+                facts.curve_direction,
+                criterion,
+            )?;
             if !absolute {
                 skipped.push(s.id.clone());
                 return None;
@@ -912,10 +1042,15 @@ fn speed_point_vs_speed(series: &str, members: &[&Datasheet]) -> Option<Outcome>
     let notes = speed_notes(members, &values);
     let mut measured = values;
     measured.push(("spread".to_string(), range));
+    let title = if is_reversal_series {
+        "同系列：lg 标称感光度 + 绿密度到 D-min + 1.0 的 lg H 一样（各款在自己的平衡光源下）"
+    } else {
+        "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）"
+    };
     let mut out = outcome(
         "speed_point_vs_speed",
         series,
-        "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）",
+        title,
         range <= LIMITS.speed_point_spread,
         format!("极差 ≤ {}", LIMITS.speed_point_spread),
         measured,

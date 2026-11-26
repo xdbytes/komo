@@ -94,12 +94,14 @@ pub fn ensure_extension(path: PathBuf, format: ExportFormat) -> PathBuf {
 }
 
 /// 打开导出配置对话框；点击「选择位置并导出…」关闭弹窗并回调所选格式与色彩空间。
+///
+/// 彩色正片（反转片）直扫时 `paper_name` 为 `None`。
 #[allow(clippy::too_many_arguments)]
 pub fn open_export_dialog(
     state: Entity<ExportDialogState>,
     photo_size: Size,
     film_name: SharedString,
-    paper_name: SharedString,
+    paper_name: Option<SharedString>,
     on_confirm: impl Fn(ExportFormat, ExportSpace, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
@@ -237,20 +239,28 @@ pub fn open_export_dialog(
                             .items_center()
                             .justify_between()
                             .gap_2()
-                            .child(t!("export.summary_stock"))
-                            .child(
-                                div()
-                                    .font_medium()
-                                    .text_color(theme.foreground)
-                                    .child(format!("{film_name} → {paper_name}")),
-                            ),
+                            .child(if paper_name.is_some() {
+                                t!("export.summary_stock")
+                            } else {
+                                t!("export.summary_reversal_stock")
+                            })
+                            .child(div().font_medium().text_color(theme.foreground).child(
+                                match &paper_name {
+                                    Some(paper) => format!("{film_name} → {paper}"),
+                                    None => film_name.to_string(),
+                                },
+                            )),
                     )
                     .child(
                         div()
                             .pt_1p5()
                             .border_t_1()
                             .border_color(tokens.pane_divider)
-                            .child(t!("export.summary_metadata")),
+                            .child(if paper_name.is_some() {
+                                t!("export.summary_metadata")
+                            } else {
+                                t!("export.summary_metadata_reversal")
+                            }),
                     ),
             );
 

@@ -1,0 +1,89 @@
+# 数字化配方：Fujicolor C200 彩色负片技术资料（富士 PIB AF3-0249E，2017 年 5 月）。
+# 注：手册第 6 页的四张曲线图都是嵌入位图（没有矢量路径），PDF 用 AES-128 加密（用户密码为空，权限位禁止复制和
+# 提取；项目所有者决定照样读数，D-39 补充）。按 D-36 A2（VISION 2383）的做法半手工描线：用
+#   spektrum-digitize dump <手册.pdf> 6 --images <目录>
+# 解密并存出位图，按位图里的网格线定标、逐列追踪曲线中心线，再在位图上叠图目检。数据和清单不由 extract 生成，
+# 下面各图的 region、bounds 只是记录（图片在页面上的位置、框两边按网格线外推的数值），没有给 extract 用。
+
+[source]
+id = "fujicolor-c200-af30249e"
+title = "FUJICOLOR C200"
+publisher = "FUJIFILM Corporation"
+publication = "AF3-0249E"
+edition = "2017-05"
+url = "https://asset.fujifilm.com/master/emea/files/2020-10/98c3d5087c253f51c132a5d46059f131/films_c200_datasheet_01.pdf"
+sha256 = "fe9a94fb0adc8817e77156517ab8cfe60fe7ce1f6275cc223686db664d6f2629"
+retrieved = "2026-11-26"
+copyright = "FUJIFILM Corporation（手册上没印 © 行；末页 Ref.No. AF3-0249E（17.05-BX））"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "富士官网 EMEA 的副本（专项方案 2.4.3）。PDF 用标准安全处理器加密（V4 R4，AES-128，用户密码为空），权限位禁止复制和提取；项目所有者决定照样读数入库（D-39 补充，专项方案 2.4.7）。spektrum-digitize 已能解密（src/pdf/crypt.rs）。",
+    "第 6 页四张图都是 600 dpi 左右的索引色位图（特性曲线 1843×1662、MTF 1726×1456、染料光谱密度 1926×1440；光谱感光度拆成上下两张 1844×964 和 1843×479，交界正是相对 lg 1.0 那条网格线），每张带一个 CCITTFaxDecode 的显式遮罩（工具不解，遮掉的是背景，深色的线不受影响）。",
+    "描线：深色像素（亮度 < 90）当线；按网格线（深色占一行/列 40% 以上）最小二乘定标；网格线那几行（列）里只连着网格线的深色清掉；从种子点向左右逐列取接着上一列的深色段，段的中心就是这一列上中心线的纵坐标，和别的线并段时只取外推位置附近、上一段长度的那部分；线两端各去掉 6 像素（线端的圆头）；每 3 像素取一个点，再做 5 点滑动中位数（约 ±6 像素），去掉穿过横网格线时一两个点的跳动（不滤时特性曲线在 D = 0.5、1.0、1.5 处有 0.012–0.018 的假下降）。叠图（原图变淡、读出的点画红）逐张目检，曲线全程贴在原图的线上。",
+    "染料光谱密度只有中灰（Mid-scale Density）与最小密度两条，按胶片模型规格第 12 节拆分（D-31）。",
+    "第 5 页：Diffuse RMS Granularity Value: 4*（48 μm 孔径，Sample Density: 1.0 above minimum density）。手册没有 Log H Ref。",
+]
+
+[check]
+series = "fujicolor-superia"
+speed = 200
+speed_text = "第 1 页：“a daylight-type ISO 200 color negative film”；Speed 表 Daylight ISO 200/24°"
+light = "D55"
+light_text = "第 6 页特性曲线：Exposure: Daylight, 1/125 sec., Process: CN-16, Densitometry: Status M；光谱感光度 Density: 1.0 above D-min."
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 6
+region = [57.6, 528.68, 278.64, 728.0]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-3.999, 0.4995] }
+y = { quantity = "density", unit = "Status M", bounds = [0.0097, 3.996] }
+notes = ["位图对象 689（1843×1662）。横轴网格线 −4.0…0.5 每 0.5 一条（每 0.5 合 180.5 像素，残差 ≤ 3.3 像素即 0.009 lg），纵轴 0.0…4.0 每 0.5 一条（残差 ≤ 3.5 像素即 0.010）。种子：红、绿、蓝趾部。"]
+curves = [
+    { name = "red", near = [-3.5, 0.14] },
+    { name = "green", near = [-3.5, 0.43] },
+    { name = "blue", near = [-3.5, 0.73] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL SENSITIVITY CURVES"
+page = 6
+region = [306.96, 556.52, 528.12, 729.08]
+x = { quantity = "wavelength", unit = "nm", bounds = [379.9, 720.7] }
+y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [0.0, 3.0] }
+notes = [
+    "上下两张位图（对象 685、679）分别按各自的 400、500、600、700 nm 网格线定标（残差 ≤ 2 像素即 0.4 nm）。纵轴是相对对数感光度，只有 1.0 的标尺：685 里的横网格线（页面 y 671.42）和两图交界的那条线（细条位图 683，y 613.70）相距 57.72 点，正是标尺两端，定为 2.0、1.0；框上下边（细条位图 682，y 728.90、556.70）合 3.00、0.01。",
+    "两图交界处（相对 lg 1.0 上下各约 0.025）的点去掉（列扫描在图边上的段被截断），合并后按横坐标严格递增。蓝感层（黄色形成层）的长波一侧和红感层的短波一侧画到 1.0 那条线为止，绿感层两侧和红感层长波一侧往下画到约 0.75。",
+    "判据是 D-min 以上 1.0（图里的 “Density: 1.0 above D-min.”）；感光度 = 产生规定密度所需曝光（J/cm²）的倒数。",
+]
+curves = [
+    { name = "yellow_forming", near = [470, 2.75] },
+    { name = "magenta_forming", near = [550, 2.65] },
+    { name = "cyan_forming", near = [640, 2.2] },
+]
+
+[[figure]]
+id = "mtf"
+title = "MTF CURVE"
+page = 6
+region = [59.64, 278.48, 266.64, 453.08]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [0.9701, 202.4] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [1.969, 148.5] }
+notes = ["位图对象 681（1726×1456）。对数轴的网格线画得不太匀：横轴 1、5、10、20、50、100、200 七条最小二乘残差最大 9.2 像素（0.014 个十倍程，频率约 3%），纵轴 2…150 十一条最大 8.5 像素（响应约 3%）。只有一条曲线（没有分层）。"]
+curves = [
+    { name = "visual", near = [10.0, 110.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL DYE DENSITY CURVES"
+page = 6
+region = [307.32, 278.24, 538.32, 450.92]
+x = { quantity = "wavelength", unit = "nm", bounds = [381.6, 719.6] }
+y = { quantity = "diffuse_spectral_density", unit = "", bounds = [0.0, 2.503] }
+notes = ["位图对象 677（1926×1440）。横轴网格线 400、500、600、700 nm（残差 ≤ 4.1 像素即 0.8 nm），纵轴 0.0…2.0 每 0.5 一条（残差 ≤ 2.4 像素即 0.005）。"]
+curves = [
+    { name = "midscale_neutral", near = [450, 1.95] },
+    { name = "minimum_density", near = [450, 0.9] },
+]

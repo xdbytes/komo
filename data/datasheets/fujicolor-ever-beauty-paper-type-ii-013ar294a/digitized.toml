@@ -1,0 +1,200 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "fujicolor-ever-beauty-paper-type-ii-013ar294a"
+title = "FUJICOLOR EVER-BEAUTY PAPER TYPE II（フジカラー エバービューティペーパー TYPE II）"
+publisher = "富士写真フイルム株式会社（Fuji Photo Film Co., Ltd.）"
+publication = "013AR294A"
+edition = "2004-06"
+url = "https://www.aoyagi-photo.jp/pdf/fujicolor_ever-beauty_paper.pdf"
+sha256 = "5cdd47672e518dcd72bf8ab1bb8d133d2bc1e1eaddb11e4e674bd1bf3d2a63c8"
+retrieved = "2026-11-26"
+copyright = "富士写真フイルム株式会社（手册上没印 © 行；末页 Ref. No. 013AR294A（営技・04.6））"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["日本国内型号的富士 PIB，取自日本照相器材店 aoyagi-photo.jp 转载的副本，没找到富士官网的副本（专项方案 2.4.2）。胶片扩容阶段 1 收入，作为富士相纸的代表（D-39 补充，专项方案 2.4.7）。", "第 4 页三张图（15 特性曲线、16 分光感度曲线、17 色素の分光濃度曲線）都是 PDF 矢量路径；这一页的字（日文和刻度数字）用的是没有 ToUnicode 的 CID 字体，工具读不出，标题照手册写（title_unreadable），各轴按网格线最小二乘定标，框两边的数值写进 bounds（spektrum-digitize dump --lines 逐条列出网格线）。", "特性曲线：露光 3000K＋色補正フィルター（光学曝光，和本引擎的光学印放一致），処理 CP-45X，濃度測定 ステータスA相当；横轴只给了 0.5 的标尺（相对 log H）。", "分光感度曲線：比感度（対数），1.0 的标尺；濃度 最小濃度＋1.0，感度 = 得到规定浓度所需曝光量（J/cm²）的倒数。", "色素の分光濃度曲線：イエロー、マゼンタ、シアン三条，峰值都画到 1.0（分光反射濃度），処理 CP-45X。"]
+
+[[figure]]
+id = "characteristic"
+title = "15. 特性曲線"
+page = 4
+data_file = "characteristic.csv"
+plot_box = [83.544, 310.585, 285.439, 488.0]
+annotations = ["��������������������", "������������", "��������������", "�", "�", "�"]
+notes = ["横轴：网格线每格 0.5（图下的 0.5 标尺两端的箭头正对两条网格线），以框左边为 0 起算，网格线残差 ≤ 0.17 点；绝对位置手册没给（相纸的绝对位置由引擎的自动平衡吸收，胶片模型规格第 13.3 节）。纵轴：网格线 0.5…3.5（每单位 44.38 点）。纵轴印的是 “ステータスA相当”（相当于 Status A），按 Status A 用。", "R 是实线、G 是点划线、B 是虚线（图例）。三条在趾部和直线段重合，只画了一条实线；G、B 只在肩部（横坐标 2.94 以上）单独画出，画出的范围以外按 base 接 R 的线。"]
+warnings = ["第 4 页的字读不出，没核对标题 “15. 特性曲線”（配方 title_unreadable），页号靠叠图核对"]
+
+[figure.x]
+quantity = "relative_log_exposure"
+unit = "相对 lg H"
+scale = "linear"
+side = "bottom"
+ticks = [[-0.0044, 83.544], [4.511, 285.439]]
+max_residual_pt = 0.0
+per_point = 0.02237
+
+[figure.y]
+quantity = "density"
+unit = "Status A"
+scale = "linear"
+side = "left"
+ticks = [[0.0023, 310.585], [4.0, 488.0]]
+max_residual_pt = 0.0
+per_point = 0.02253
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 203
+x_range = [1.50175, 3.65661]
+y_range = [0.0808277, 2.7354]
+dashed = false
+matched_by = "数据点 [2.6, 1.3]"
+match_distance_pt = 5.66
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 221
+x_range = [1.50175, 3.65867]
+y_range = [0.0808277, 2.70879]
+dashed = true
+matched_by = "数据点 [3.6, 2.77]，左边接 red 的线"
+match_distance_pt = 2.74
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 205
+x_range = [1.50175, 3.65439]
+y_range = [0.0808277, 2.62152]
+dashed = true
+matched_by = "数据点 [3.6, 2.62]，左边接 red 的线"
+match_distance_pt = 0.0537
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "16. 分光感度曲線"
+page = 4
+data_file = "spectral_sensitivity.csv"
+plot_box = [322.922, 309.541, 532.491, 488.09]
+annotations = ["������������", "��������������", "��������������", "�������������������", "�", "�������������� �����", "����", "����", "����"]
+notes = ["横轴网格线 400、500、600、700 nm（残差 ≤ 0.25 点）；纵轴两条横线相距 59.10 点，正是左边 1.0 标尺两端的箭头，定为 1.0、2.0。三条依次是青感層（黄色形成层）、緑感層（品红形成层）、赤感層（青色形成层）；赤感層的长波一端到框边为止。"]
+warnings = ["第 4 页的字读不出，没核对标题 “16. 分光感度曲線”（配方 title_unreadable），页号靠叠图核对"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[376.1, 322.922], [725.3, 532.491]]
+max_residual_pt = 0.0
+per_point = 1.666
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "relative lg"
+scale = "linear"
+side = "left"
+ticks = [[-0.0071, 309.541], [3.014, 488.09]]
+max_residual_pt = 0.0
+per_point = 0.01692
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 371
+x_range = [380.604, 521.766]
+y_range = [0.437548, 2.88458]
+dashed = false
+matched_by = "数据点 [475, 2.85]"
+match_distance_pt = 0.281
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 375
+x_range = [435.185, 572.564]
+y_range = [0.200715, 2.26881]
+dashed = false
+matched_by = "数据点 [548, 2.2]"
+match_distance_pt = 1.15
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 179
+x_range = [611.422, 725.165]
+y_range = [0.268379, 1.19458]
+dashed = false
+matched_by = "数据点 [712, 1.15]"
+match_distance_pt = 2.27
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "17. 色素の分光濃度曲線"
+page = 4
+data_file = "spectral_dye_density.csv"
+plot_box = [81.889, 82.647, 289.737, 230.616]
+annotations = ["���������", "����� ����� ����"]
+notes = ["横轴网格线 400、500、600、700 nm（残差 ≤ 0.57 点）；纵轴网格线 0.5、1.0。纵轴是分光反射濃度。"]
+warnings = ["第 4 页的字读不出，没核对标题 “17. 色素の分光濃度曲線”（配方 title_unreadable），页号靠叠图核对"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[377.5, 81.889], [724.0, 289.737]]
+max_residual_pt = 0.0
+per_point = 1.667
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.001, 82.647], [1.238, 230.616]]
+max_residual_pt = 0.0
+per_point = 0.00836
+
+[[figure.curve]]
+name = "yellow"
+axis = "y"
+points = 340
+x_range = [377.422, 723.455]
+y_range = [0.0136485, 0.995932]
+dashed = false
+matched_by = "数据点 [455, 1]"
+match_distance_pt = 2.06
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta"
+axis = "y"
+points = 319
+x_range = [377.422, 665.504]
+y_range = [0.0160143, 0.995932]
+dashed = false
+matched_by = "数据点 [553, 1]"
+match_distance_pt = 1.68
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan"
+axis = "y"
+points = 331
+x_range = [377.422, 721.369]
+y_range = [0.0394006, 0.995932]
+dashed = false
+matched_by = "数据点 [645, 1]"
+match_distance_pt = 0.838
+roundtrip_max_pt = 0.0

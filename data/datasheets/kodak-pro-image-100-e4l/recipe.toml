@@ -1,0 +1,67 @@
+# 数字化配方：Kodak Professional Pro Image 100 彩色负片技术数据（E-4L，1997 年 7 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-pro-image-100-e4l/recipe.toml <e4L.pdf> --check <目录>
+
+[source]
+id = "kodak-pro-image-100-e4l"
+title = "KODAK PROFESSIONAL PRO IMAGE 100 Color Negative Film"
+publisher = "Eastman Kodak Company"
+publication = "E-4L"
+edition = "1997-07"
+url = "https://web.archive.org/web/20160508203549id_/http://www.kodak.com:80/global/en/professional/support/techPubs/e4L/e4L.pdf"
+sha256 = "f2d1a1faa32bbbc96ab4f69ffa5ee7d99f8bc554392dcec42f715fb934d92700"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 1997"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "取自 Internet Archive 存的 kodak.com 原址（2016-05-08）。末页印 “KODAK Publication No. E-4L New 7-97”。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。",
+    "第 3 页三张图都是矢量路径：特性曲线（Status M）、光谱感光度（达到 D-min 以上 0.2 所需曝光的倒数，lg(cm²/erg)）、染料光谱密度（只有中灰和最小密度，按胶片模型规格第 12 节拆分，D-31）。",
+    "第二层校验的系列单独记作 kodak-pro-image（项目所有者 2026-11-26 定）：1997 年的手册，和 2025 年版的 Portra、Ektar（kodak-professional-c41）不是同一代体例，放在一起时 lg 感光度 + 绿层 D-min + 0.2 的位置是 −0.09，它们是 0.23–0.26（极差 0.35，阈值 0.1）；本手册自己的光谱感光度和特性曲线对得上（平均差 −0.16）。",
+    "手册没有 MTF 曲线，也没有 rms 颗粒度；第 4 页 Print Grain Index：135 底片 4×6 印片 43（8×10 为 65，16×20 为 94）。特性曲线图上没印 Log H Ref。",
+]
+
+[check]
+series = "kodak-pro-image"
+speed = 100
+speed_text = "第 1 页：“a medium speed (EI 100) film”"
+light = "D55"
+light_text = "第 3 页特性曲线写 “Exposure: Daylight”；光谱感光度写 “Density: 0.2 above D-min”"
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 3
+region = [55, 505, 295, 725]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-3.351, 1.0] }
+y = { quantity = "density", unit = "Status M" }
+notes = ["横轴刻度用横杠负号写法（3.0、2.0、1.0 上加横杠是 −3.0、−2.0、−1.0），框右边又印了正的 1.0，和 Gold 200 一样用 bounds：刻度线 −3.0、−2.0、−1.0、0.0 在 102.88、148.96、195.03、241.11 点（每单位 46.08 点，残差 < 0.01 点），框右边 287.19 点正是 1.0，框左边 86.73 点合 −3.351。",
+    "标注 B、G、R 印在各自曲线的左上方（G 离上面那条蓝层曲线更近），按标注认会认错，改按趾部的位置认：蓝层最上、绿层居中、红层最下，和标注的上下次序一致。"]
+curves = [
+    { name = "red", near = [-3.0, 0.26] },
+    { name = "green", near = [-3.0, 0.71] },
+    { name = "blue", near = [-3.0, 0.96] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 3
+region = [335, 545, 575, 722]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+curves = [
+    { name = "yellow_forming", label = "Yellow-" },
+    { name = "magenta_forming", label = "Magenta-" },
+    { name = "cyan_forming", label = "Cyan-" },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 3
+region = [195, 250, 435, 470]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+curves = [
+    { name = "midscale_neutral", label = "Midscale" },
+    { name = "minimum_density", label = "Minimum" },
+]

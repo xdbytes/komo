@@ -43,3 +43,13 @@ fn probe_xyz(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     probe[index] = vec4<f32>(scan_xyz(develop_paper(print_exposure(probe_c_input(gid)))), 0.0);
 }
+
+// 反转片直扫 L5：XYZ（输入即正片染料量 c，跳过 L3/L4）。
+@compute @workgroup_size(8, 8)
+fn probe_reversal_xyz(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let index = probe_index(gid);
+    if index < 0 {
+        return;
+    }
+    probe[index] = vec4<f32>(scan_xyz(probe_c_input(gid)), 0.0);
+}
