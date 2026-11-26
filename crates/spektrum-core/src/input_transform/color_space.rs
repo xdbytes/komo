@@ -154,6 +154,42 @@ impl SourceColorSpace {
         })
     }
 
+    /// 线性 sRGB（BT.709 原色、D65、恒等曲线，v5，供扩展线性浮点输入使用）。
+    pub fn linear_srgb() -> Self {
+        Self::from_chromaticities(
+            reference::SRGB_PRIMARIES,
+            reference::D65,
+            [Curve::Identity, Curve::Identity, Curve::Identity],
+        )
+        .expect("线性 sRGB 的说明一定合法")
+    }
+
+    /// 线性 Display P3（P3 原色、D65、恒等曲线，v5，对应 iOS `kCGColorSpaceExtendedLinearDisplayP3`）。
+    pub fn linear_display_p3() -> Self {
+        Self::from_chromaticities(
+            reference::DISPLAY_P3_PRIMARIES,
+            reference::D65,
+            [Curve::Identity, Curve::Identity, Curve::Identity],
+        )
+        .expect("线性 Display P3 的说明一定合法")
+    }
+
+    /// 线性 Rec.2020（BT.2020 原色、D65、恒等曲线，v5，对应引擎工作空间原色）。
+    pub fn linear_rec2020() -> Self {
+        Self::from_chromaticities(
+            reference::REC2020_PRIMARIES,
+            reference::D65,
+            [Curve::Identity, Curve::Identity, Curve::Identity],
+        )
+        .expect("线性 Rec.2020 的说明一定合法")
+    }
+
+    /// 能不能用线性浮点输入（规格第 2 节 v5）：三条传递曲线都是 [`Curve::Identity`]，并且不是相机说明
+    /// （v6 起相机说明的曲线也是恒等，但它的像素只收 16 位整数：A 通道是分母）。
+    pub fn is_linear(&self) -> bool {
+        !self.alpha_denominator && self.curves.iter().all(|c| matches!(c, Curve::Identity))
+    }
+
     /// 解析照片里嵌入的 ICC 配置（规格第 5 节）。只支持矩阵/TRC 模型的 RGB 配置。
     pub fn from_icc(bytes: &[u8]) -> Result<Self, super::IccError> {
         super::icc::parse(bytes)
@@ -247,6 +283,20 @@ pub enum ColorSpaceError {
     TableTooShort { channel: usize, len: usize },
     /// 这个码值算出来无定义：乘方的底数为负，或者结果不是有限数。
     Undefined { channel: usize, code: u16 },
+}
+
+impl ColorSpaceError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::ColorantNotFinite => "color_space.colorant_not_finite",
+            Self::ColorantsSingular { .. } => "color_space.colorants_singular",
+            Self::ParameterNotFinite { .. } => "color_space.parameter_not_finite",
+            Self::ZeroSlope { .. } => "color_space.zero_slope",
+            Self::TableTooShort { .. } => "color_space.table_too_short",
+            Self::Undefined { .. } => "color_space.curve_undefined",
+        }
+    }
 }
 
 impl fmt::Display for ColorSpaceError {

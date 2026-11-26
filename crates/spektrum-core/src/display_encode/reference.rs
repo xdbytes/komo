@@ -124,6 +124,17 @@ pub enum DisplayIccError {
     NonInvertibleTrc { channel: usize },
 }
 
+impl DisplayIccError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Icc(error) => error.code(),
+            Self::NonPositiveLuminance => "display_icc.non_positive_luminance",
+            Self::NonInvertibleTrc { .. } => "display_icc.non_invertible_trc",
+        }
+    }
+}
+
 impl fmt::Display for DisplayIccError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

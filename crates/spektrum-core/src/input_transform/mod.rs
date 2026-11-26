@@ -23,7 +23,10 @@ pub use camera::{CameraColor, CameraColorError, Illuminant};
 pub use color_space::{
     ColorSpaceError, Curve, MIN_COLORANT_DETERMINANT, Parametric, SourceColorSpace,
 };
-pub use gpu::{INPUT_FORMAT, INPUT_FORMAT_8, INPUT_FORMATS, InputTransform, OUTPUT_FORMAT};
+pub use gpu::{
+    INPUT_FORMAT, INPUT_FORMAT_8, INPUT_FORMAT_F16, INPUT_FORMAT_F32, INPUT_FORMATS,
+    InputTransform, OUTPUT_FORMAT,
+};
 pub use highlights::{HighlightRecovery, recover_highlights};
 pub use icc::IccError;
 

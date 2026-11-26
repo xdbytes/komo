@@ -793,3 +793,42 @@ fn interleaved_jobs_share_the_cache() {
         Progress::Done(_)
     ));
 }
+
+/// 可配置渲染预算与主动释放缓存（D-38，供移动端 GPU 分档与内存告警回收）。
+#[test]
+fn custom_budget_and_release_caches() {
+    let gpu = gpu_or_skip!();
+    let size = Size::new(64, 64);
+    let photo = upload_photo(gpu, size, 42);
+    let mut scheduler = gain_scheduler(gpu);
+    let budget = super::RenderBudget::new(1024, 512);
+    scheduler.set_budget(budget);
+    assert_eq!(scheduler.budget(), budget);
+
+    scheduler.set_photo(handles(gpu), photo, &SourceColorSpace::srgb());
+    let clock = RequestClock::new();
+    let first = scheduler
+        .render(
+            handles(gpu),
+            request(&clock, Interactive, 0.0, 64, 64),
+            &clock,
+        )
+        .expect("首次渲染成功");
+    assert!(first.geometry.size.pixels() <= 1024);
+    assert!(!scheduler.cached_sizes().is_empty());
+    let pixels_before = gpu.read_rgba32f(&first.texture);
+
+    // 释放中间缓存后原图仍在，下次渲染自动重建且结果逐位一致。
+    scheduler.release_caches();
+    assert!(scheduler.cached_sizes().is_empty());
+    assert_eq!(scheduler.photo_size(), Some(size));
+
+    let second = scheduler
+        .render(
+            handles(gpu),
+            request(&clock, Interactive, 0.0, 64, 64),
+            &clock,
+        )
+        .expect("释放缓存后再次渲染成功");
+    assert_eq!(gpu.read_rgba32f(&second.texture), pixels_before);
+}

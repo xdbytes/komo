@@ -720,6 +720,19 @@ pub enum ModelError {
     Balance { residual: f64 },
 }
 
+impl ModelError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Kind { .. } => "film_model.wrong_kind",
+            Self::Range { .. } => "film_model.disjoint_range",
+            Self::Inversion { .. } => "film_model.inversion_failed",
+            Self::DirNonMonotonic { .. } => "film_model.dir_non_monotonic",
+            Self::Balance { .. } => "film_model.balance_failed",
+        }
+    }
+}
+
 impl fmt::Display for ModelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

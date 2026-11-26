@@ -76,10 +76,26 @@ impl FilmLibrary {
         self.models.negative(stock)
     }
 
+    /// 主动裁剪已建好的胶片/印放查找表缓存，仅保留 `keep_negative`、`keep_paper` 及其配对
+    /// （传 `None` 表示全部释放，供移动端收到内存警告时回收 CPU 内存）。下次用到时自动重建。
+    pub fn trim_caches(&self, keep_negative: Option<&str>, keep_paper: Option<&str>) {
+        self.models.trim(keep_negative, keep_paper);
+    }
+
     /// 留着几对的模型。
     #[cfg(test)]
     pub(super) fn cached_pairs(&self) -> usize {
         self.models.pair_count()
+    }
+
+    #[cfg(test)]
+    pub(super) fn cached_negatives(&self) -> usize {
+        self.models.negative_count()
+    }
+
+    #[cfg(test)]
+    pub(super) fn cached_papers(&self) -> usize {
+        self.models.paper_count()
     }
 
     pub fn get(&self, id: &str) -> Option<&Arc<FilmStock>> {
@@ -129,6 +145,19 @@ pub enum LibraryError {
     Missing(StockKind),
 }
 
+impl LibraryError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Duplicate(_) => "film_library.duplicate_id",
+            Self::Missing(StockKind::Negative) => "film_library.missing_negative",
+            Self::Missing(StockKind::Paper | StockKind::PrintFilm) => {
+                "film_library.missing_print_media"
+            }
+        }
+    }
+}
+
 impl fmt::Display for LibraryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -142,3 +171,51 @@ impl fmt::Display for LibraryError {
 }
 
 impl std::error::Error for LibraryError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::film::FilmStock;
+    use std::path::Path;
+
+    fn load_stock(name: &str) -> FilmStock {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/films")
+            .join(format!("{name}.toml"));
+        let text = std::fs::read_to_string(&path).expect("读取胶片包");
+        FilmStock::from_toml(&text).expect("解析胶片包")
+    }
+
+    #[test]
+    fn trim_caches_evicts_unused_models() {
+        let lib = FilmLibrary::new([
+            load_stock("kodak-portra-400"),
+            load_stock("kodak-gold-200"),
+            load_stock("kodak-portra-endura"),
+            load_stock("kodak-endura-premier"),
+        ])
+        .expect("构建胶片库");
+
+        let r1 = lib.resolve("kodak-portra-400", "kodak-portra-endura");
+        let r2 = lib.resolve("kodak-gold-200", "kodak-endura-premier");
+        lib.model(&r1).expect("建表 1");
+        lib.model(&r2).expect("建表 2");
+        assert_eq!(lib.cached_negatives(), 2);
+        assert_eq!(lib.cached_papers(), 2);
+        assert_eq!(lib.cached_pairs(), 2);
+
+        // 仅保留当前活跃的一对。
+        lib.trim_caches(Some("kodak-portra-400"), Some("kodak-portra-endura"));
+        assert_eq!(lib.cached_negatives(), 1);
+        assert_eq!(lib.cached_papers(), 1);
+        assert_eq!(lib.cached_pairs(), 1);
+
+        // 全部清空后仍可无缝重建。
+        lib.trim_caches(None, None);
+        assert_eq!(lib.cached_negatives(), 0);
+        assert_eq!(lib.cached_papers(), 0);
+        assert_eq!(lib.cached_pairs(), 0);
+        lib.model(&r2).expect("重建表 2");
+        assert_eq!(lib.cached_pairs(), 1);
+    }
+}

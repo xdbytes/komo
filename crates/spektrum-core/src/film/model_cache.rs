@@ -85,10 +85,38 @@ impl ModelCache {
         slot
     }
 
+    /// 释放非活跃的查找表缓存（保留指定的负片、印放介质及二者配对，供移动端内存告警调用）。
+    pub fn trim(&self, keep_negative: Option<&str>, keep_paper: Option<&str>) {
+        self.negatives
+            .lock()
+            .expect("负片缓存的锁中毒")
+            .retain(|id, _| keep_negative == Some(id.as_str()));
+        self.papers
+            .lock()
+            .expect("相纸缓存的锁中毒")
+            .retain(|id, _| keep_paper == Some(id.as_str()));
+        self.pairs
+            .lock()
+            .expect("配对缓存的锁中毒")
+            .retain(|((n, p), _)| {
+                keep_negative == Some(n.as_str()) && keep_paper == Some(p.as_str())
+            });
+    }
+
     /// 留着几对。
     #[cfg(test)]
     pub fn pair_count(&self) -> usize {
         self.pairs.lock().unwrap().len()
+    }
+
+    #[cfg(test)]
+    pub fn negative_count(&self) -> usize {
+        self.negatives.lock().unwrap().len()
+    }
+
+    #[cfg(test)]
+    pub fn paper_count(&self) -> usize {
+        self.papers.lock().unwrap().len()
     }
 }
 

@@ -358,6 +358,9 @@ fn from_camera_builds_identity_curves() {
     );
     assert!(space.alpha_is_denominator());
     assert!(!SourceColorSpace::srgb().alpha_is_denominator());
+    // 曲线也是恒等，但线性浮点输入（v5）不收相机说明。
+    assert!(!space.is_linear());
+    assert!(SourceColorSpace::linear_rec2020().is_linear());
     assert!(space.with_exposure_ev(1.0).alpha_is_denominator());
     assert_eq!(*space.colorants(), solution.colorants);
 }

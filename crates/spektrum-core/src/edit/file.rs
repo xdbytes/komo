@@ -168,6 +168,22 @@ pub enum FileError {
     Invalid(InvalidParam),
 }
 
+impl FileError {
+    /// 稳定的机器可读错误码，供跨语言 FFI 与多语言界面本地化使用。
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Syntax(_) => "edit.file.syntax",
+            Self::MissingFormat => "edit.file.missing_format",
+            Self::FormatNotInteger => "edit.file.format_not_integer",
+            Self::NewerFormat { .. } => "edit.file.newer_format",
+            Self::UnsupportedFormat { .. } => "edit.file.unsupported_format",
+            Self::AppNotString => "edit.file.app_not_string",
+            Self::Params(_) => "edit.file.params",
+            Self::Invalid(error) => error.code(),
+        }
+    }
+}
+
 impl fmt::Display for FileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

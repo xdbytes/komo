@@ -33,6 +33,7 @@ pub mod display_encode;
 pub mod edit;
 pub mod export_encode;
 pub mod film;
+pub mod histogram;
 pub mod input_transform;
 pub mod pipeline;
 pub mod schedule;
@@ -45,8 +46,48 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(test)]
 mod tests {
+    use crate::{display_encode, edit, film, input_transform, pipeline};
+
     #[test]
     fn version_is_set() {
         assert!(!super::VERSION.is_empty());
+    }
+
+    #[test]
+    fn structured_error_codes_are_stable() {
+        assert_eq!(
+            edit::FileError::MissingFormat.code(),
+            "edit.file.missing_format"
+        );
+        assert_eq!(
+            edit::FileError::NewerFormat { found: 99 }.code(),
+            "edit.file.newer_format"
+        );
+        assert_eq!(input_transform::IccError::NotIcc.code(), "icc.not_icc");
+        assert_eq!(
+            input_transform::ColorSpaceError::ColorantNotFinite.code(),
+            "color_space.colorant_not_finite"
+        );
+        assert_eq!(
+            input_transform::CameraColorError::MissingColorMatrix1.code(),
+            "camera.missing_color_matrix1"
+        );
+        assert_eq!(
+            film::FilmDataError::Format { found: 99 }.code(),
+            "film_data.unsupported_format"
+        );
+        assert_eq!(
+            film::LibraryError::Missing(film::StockKind::Negative).code(),
+            "film_library.missing_negative"
+        );
+        assert_eq!(
+            film::ModelError::Balance { residual: 1.0 }.code(),
+            "film_model.balance_failed"
+        );
+        assert_eq!(
+            display_encode::DisplayIccError::NonPositiveLuminance.code(),
+            "display_icc.non_positive_luminance"
+        );
+        assert_eq!(pipeline::ChainError::Empty.code(), "pipeline.empty");
     }
 }
