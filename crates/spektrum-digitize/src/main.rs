@@ -220,6 +220,19 @@ fn run_recipe(
         {
             bail!("第 {number} 页上找不到图的标题 “{}”", figure_recipe.title);
         }
+        // 转了 90° 的图（recipe 的 rotate）：内容、字和区域一起转回来再读。
+        let rotated;
+        let (content, words, figure_recipe) = match figure_recipe.rotate {
+            None => (content, &words[..], figure_recipe),
+            Some(90) => {
+                rotated = rotate_figure(content, figure_recipe);
+                (&rotated.0, &rotated.1[..], &rotated.2)
+            }
+            Some(other) => bail!(
+                "图 {}：rotate 只认 90，配方写的是 {other}",
+                figure_recipe.id
+            ),
+        };
         let mut result = figure::extract(content, words, figure_recipe)?;
         if figure_recipe.title_unreadable {
             result.warnings.push(format!(
@@ -238,6 +251,46 @@ fn run_recipe(
         results.push(result);
     }
     Ok(results)
+}
+
+/// 把一页的内容转 90°：(x, y) → (y, −x)（横轴沿页面 y 向上、纵轴沿页面 x 向左的图转正），区域照转。
+fn rotate_figure(
+    content: &PageContent,
+    recipe: &recipe::FigureRecipe,
+) -> (PageContent, Vec<Word>, recipe::FigureRecipe) {
+    use geom::{Segment, Subpath};
+    let point = |p: Pt| Pt::new(p.y, -p.x);
+    let mut out = content.clone();
+    for path in &mut out.paths {
+        for sub in &mut path.subpaths {
+            *sub = Subpath {
+                start: point(sub.start),
+                segments: sub
+                    .segments
+                    .iter()
+                    .map(|s| match *s {
+                        Segment::Line(p) => Segment::Line(point(p)),
+                        Segment::Cubic(a, b, p) => Segment::Cubic(point(a), point(b), point(p)),
+                    })
+                    .collect(),
+                closed: sub.closed,
+            };
+        }
+    }
+    for glyph in &mut out.glyphs {
+        glyph.origin = point(glyph.origin);
+        glyph.advance = point(glyph.advance);
+        glyph.up = point(glyph.up);
+    }
+    out.media_box = content
+        .media_box
+        .map(|r| Rect::new(r.y0, -r.x1, r.y1, -r.x0));
+    let words = figure_words(&out.glyphs);
+    let mut recipe = recipe.clone();
+    let [x0, y0, x1, y1] = recipe.region;
+    recipe.region = [y0, -x1, y1, -x0];
+    recipe.rotate = None;
+    (out, words, recipe)
 }
 
 /// 生成胶片包，写进 films 目录；数字没变的文件保持原样。

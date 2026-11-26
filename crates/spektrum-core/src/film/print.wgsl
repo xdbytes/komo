@@ -135,6 +135,40 @@ fn print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(output_image, id.xy, vec4<f32>(scan_rgb(scan_xyz(p)), 1.0));
 }
 
+// 规格 22.7：号数表第 k 条在 u 上的值（线性插值，范围外取端点值）。号数表借用 paper_curve 绑定，
+// 每条 GRADE_POINTS 个相纸密度，每个 vec4 存 4 个。
+const GRADE_POINTS: u32 = 32768u;
+
+fn grade_node(k: u32, i: u32) -> f32 {
+    let n = k * GRADE_POINTS + i;
+    return paper_curve[n / 4u][n % 4u];
+}
+
+fn grade_lookup(k: u32, u: f32) -> f32 {
+    let last = f32(GRADE_POINTS - 1u);
+    let g = clamp((u - params.paper_curve.x) * params.paper_curve.y, 0.0, last);
+    let i = min(u32(floor(g)), GRADE_POINTS - 2u);
+    let f = g - f32(i);
+    return grade_node(k, i) * (1.0 - f) + grade_node(k, i + 1u) * f;
+}
+
+// 规格 22.7：黑白负片 → 黑白可变反差相纸。输入的第 0 个通道是净银密度 d；
+// print_offsets：x = b + lg 2 · E_p，y = 号数所在的第 k 条，z = 权重 t。
+@compute @workgroup_size(8, 8)
+fn bw_print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(output_image);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let d = textureLoad(input_image, id.xy, 0).x;
+    let u = params.print_offsets.x - d;
+    let k = u32(params.print_offsets.y);
+    let t = params.print_offsets.z;
+    let density = (1.0 - t) * grade_lookup(k, u) + t * grade_lookup(k + 1u, u);
+    let rho = exp2(-density * LOG2_10);
+    textureStore(output_image, id.xy, vec4<f32>(vec3<f32>(rho), 1.0));
+}
+
 // 规格 21.5（D-39）：彩色正片（反转片）直接透射扫描，跳过 L3/L4，输入即正片染料量 c。
 @compute @workgroup_size(8, 8)
 fn reversal_scan(@builtin(global_invocation_id) id: vec3<u32>) {

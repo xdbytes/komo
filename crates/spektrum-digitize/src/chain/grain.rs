@@ -158,6 +158,14 @@ fn status_m_curves(path: &Path) -> Result<[Curve; 3]> {
 }
 
 fn dyes(stock: &FilmStock) -> Dyes {
+    if stock.kind.is_bw_negative() {
+        // 黑白（第 22.6 节）：三层相同，“染料”是中性的银；只让第 0 层带一个平坦的密度，视觉密度就正好
+        // 是净银密度 d。
+        return Dyes {
+            dye: [[1.0; COUNT], [0.0; COUNT], [0.0; COUNT]],
+            dmin: [0.0; COUNT],
+        };
+    }
     Dyes {
         dye: stock.dye,
         dmin: stock.dmin.unwrap_or([0.0; COUNT]),

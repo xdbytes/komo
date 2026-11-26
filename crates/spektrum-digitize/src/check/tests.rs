@@ -24,6 +24,12 @@ fn facts(series: &str, speed: f64, light: Option<Light>) -> CheckFacts {
         has_fourth_layer: false,
         curve_direction: CurveDirection::Rising,
         sensitivity_criterion: None,
+        bw_curve: None,
+        bw_sensitivity: None,
+        filter_factors: Default::default(),
+        filter_factors_text: None,
+        iso_range: Default::default(),
+        iso_range_text: None,
     }
 }
 
@@ -378,4 +384,18 @@ fn report_comparison_tolerance() {
         )
         .is_err()
     );
+}
+
+/// ISO 6846 的范围 R（黑白相纸，`check::bw`）：纸基 + 0.04 到最大密度的 0.9 之间的 lg 曝光差 × 100。
+#[test]
+fn bw_iso_range_of_a_straight_line() {
+    // 纸基 0.05、斜率 2、最大密度 2.05（纸基以上 2.0）：0.04 → x = 0.02，0.9 × 2.0 = 1.8 → x = 0.9。
+    let points: Vec<[f64; 2]> = (0..=200)
+        .map(|i| {
+            let x = f64::from(i) * 0.01;
+            [x, 0.05 + (2.0 * x).min(2.0)]
+        })
+        .collect();
+    let r = super::bw::iso_range(&points).unwrap();
+    assert!((r - 88.0).abs() < 1e-9, "{r}");
 }

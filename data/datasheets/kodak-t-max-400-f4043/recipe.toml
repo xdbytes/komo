@@ -1,0 +1,70 @@
+# 数字化配方：Kodak Professional T-Max 400 黑白负片技术数据（F-4043，2016 年 2 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-t-max-400-f4043/recipe.toml <f4043_TMax_400.pdf> --check <目录>
+
+[source]
+id = "kodak-t-max-400-f4043"
+title = "KODAK PROFESSIONAL T-MAX 400 Film"
+publisher = "Kodak Alaris Inc."
+publication = "F-4043"
+edition = "2016-02"
+url = "https://business.kodakmoments.com/sites/default/files/files/resources/f4043_TMax_400.pdf"
+sha256 = "9bd252fdcf37019dc4fb73f40f4d316b28b814190a333b28e7d6c339689c9171"
+retrieved = "2026-11-26"
+copyright = "© 2016 Kodak Alaris Inc."
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "第 7、8 页各图都是 PDF 矢量路径，刻度用 ASCII 负号。",
+    "第 7 页：IMAGE STRUCTURE 的数据按 KODAK Developer D-76，68°F（20°C）显影；Diffuse rms Granularity 10，“Read at a net diffuse density of 1.00, using a 48-micrometre aperture, 12X magnification”。MTF：Exposure: Tungsten，Process: Small tank, KODAK PROFESSIONAL Developer D-76; 20°C，Densitometry: Diffuse Visual。光谱感光度：Process: KODAK PROFESSIONAL Developer D-76, 20°C，D=0.3、D=1.0 greater than D-min 两条。",
+    "第 2 页滤镜因数（Daylight）：No. 8 为 1.6、No. 11 为 4、No. 25 为 8、No. 58 为 6。",
+    "第 8 页左上特性曲线：Exposure: Daylight，Process: KODAK PROFESSIONAL Developer D-76; Small Tank; 20°C，6、8、11 min。第 3 页小罐 D-76 68°F 推荐 7½ min，胶片包取最接近的已印曲线 8 min（D-39 补充）。",
+]
+
+[check]
+series = "kodak-bw"
+speed = 400
+speed_text = "第 1 页：T-MAX 400 Film，ISO 400/27°"
+light = "D55"
+light_text = "第 8 页特性曲线 Exposure: Daylight"
+sensitivity_criterion = { above_dmin = 1.0 }
+bw_curve = "d76_8min"
+bw_sensitivity = "d_1_0"
+filter_factors = { "8" = 1.6, "11" = 4.0, "25" = 8.0, "58" = 6.0 }
+filter_factors_text = "第 2 页 Filter Corrections，KODAK WRATTEN Gelatin Filter 的 Daylight Filter Factor：No. 8 (yellow) 1.6、No. 11 (yellowish green) 4、No. 25 (red) 8、No. 58 (green) 6"
+
+[[figure]]
+id = "mtf"
+title = "Modulation Transfer Function Curves"
+page = 7
+region = [330, 370, 600, 555]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10" }
+y = { quantity = "response", unit = "%", scale = "log10" }
+curves = [
+    { name = "visual", near = [10, 110] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 7
+region = [330, 150, 600, 332]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+notes = ["判据 D=0.3、D=1.0 greater than D-min，单位 lg(cm²/erg)；胶片包用 1.0 那条（胶片模型规格第 22.2 节）。"]
+curves = [
+    { name = "d_1_0", near = [500, 2.05] },
+    { name = "d_0_3", near = [500, 2.95] },
+]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 8
+region = [55, 530, 300, 745]
+x = { quantity = "log_exposure", unit = "lg(lx·s)" }
+y = { quantity = "density", unit = "diffuse visual" }
+notes = ["Exposure: Daylight; Process: KODAK PROFESSIONAL Developer D-76; Small Tank; 20°C (68°F)。"]
+curves = [
+    { name = "d76_6min", label = "6 minutes" },
+    { name = "d76_8min", label = "8 minutes" },
+    { name = "d76_11min", label = "11 minutes" },
+]

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use super::model::{FilmModel, ModelError, NegativeModel, PaperModel};
+use super::model::{BwPaperModel, FilmModel, ModelError, NegativeModel, PaperModel};
 use super::stock::FilmStock;
 
 /// 一份表：还没建、正在建或者建好了。
@@ -23,6 +23,8 @@ type PairKey = (String, String);
 pub(super) struct ModelCache {
     negatives: Mutex<HashMap<String, Slot<NegativeModel>>>,
     papers: Mutex<HashMap<String, Slot<PaperModel>>>,
+    /// 黑白相纸的号数表（第 22.7 节）。
+    bw_papers: Mutex<HashMap<String, Slot<BwPaperModel>>>,
     /// 彩色正片（反转片）的单卷直扫模型（按胶片编号缓存，与相纸无关，D-39）。
     reversals: Mutex<HashMap<String, Slot<FilmModel>>>,
     /// 最近用过的在后面。
@@ -37,6 +39,7 @@ impl ModelCache {
         Self {
             negatives: Mutex::default(),
             papers: Mutex::default(),
+            bw_papers: Mutex::default(),
             reversals: Mutex::default(),
             pairs: Mutex::default(),
             pair_capacity: 2 * stocks,
@@ -60,7 +63,8 @@ impl ModelCache {
         .clone()
     }
 
-    /// 一对负片与印放介质的模型。两个胶片包都必须是胶片库里的（按编号认）。
+    /// 一对负片与印放介质的模型（彩色负片配彩色相纸或电影正片，黑白负片配黑白相纸）。两个胶片包都必须
+    /// 是胶片库里的（按编号认）。
     pub fn pair(
         &self,
         negative: &FilmStock,
@@ -69,6 +73,16 @@ impl ModelCache {
         let slot = self.pair_slot(negative, paper);
         slot.get_or_init(|| {
             let negative_model = self.negative(negative)?;
+            if negative.kind.is_bw_negative() {
+                let paper_slot = single_slot(&self.bw_papers, &paper.id);
+                let paper_model = paper_slot
+                    .get_or_init(|| BwPaperModel::build(paper).map(Arc::new))
+                    .clone()?;
+                return Ok(Arc::new(FilmModel::assemble_bw(
+                    &negative_model,
+                    &paper_model,
+                )));
+            }
             let paper_slot = single_slot(&self.papers, &paper.id);
             let paper_model = paper_slot
                 .get_or_init(|| PaperModel::build(paper).map(Arc::new))
@@ -108,6 +122,10 @@ impl ModelCache {
             .lock()
             .expect("相纸缓存的锁中毒")
             .retain(|id, _| keep_paper == Some(id.as_str()));
+        self.bw_papers
+            .lock()
+            .expect("黑白相纸缓存的锁中毒")
+            .retain(|id, _| keep_paper == Some(id.as_str()));
         self.reversals
             .lock()
             .expect("反转片缓存的锁中毒")
@@ -134,6 +152,11 @@ impl ModelCache {
     #[cfg(test)]
     pub fn paper_count(&self) -> usize {
         self.papers.lock().unwrap().len()
+    }
+
+    #[cfg(test)]
+    pub fn bw_paper_count(&self) -> usize {
+        self.bw_papers.lock().unwrap().len()
     }
 
     #[cfg(test)]

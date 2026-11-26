@@ -42,8 +42,8 @@ fn repository_packs_are_fresh() {
     let packs = generate(&datasheets, &films, "（重新生成）").unwrap();
     assert_eq!(
         packs.len(),
-        29,
-        "当前仓库含 16 款负片、7 款彩色正片（Velvia 50、Provia 100F、Astia 100F、Velvia 100、Ektachrome E100、Ektachrome E100VS、Kodachrome 64）和 6 款印放介质"
+        34,
+        "当前仓库含 16 款负片、7 款彩色正片（Velvia 50、Provia 100F、Astia 100F、Velvia 100、Ektachrome E100、Ektachrome E100VS、Kodachrome 64）、6 款印放介质、3 款黑白负片（Tri-X 400、T-Max 100、T-Max 400）和 2 款黑白相纸（Multigrade V RC、Multigrade FB Warmtone）"
     );
     for (path, text) in packs {
         let committed = std::fs::read_to_string(&path)

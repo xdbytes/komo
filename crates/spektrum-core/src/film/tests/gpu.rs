@@ -10,7 +10,7 @@ use super::data;
 use crate::display_encode::reference::{srgb_encode, uniform01};
 use crate::edit::{EditState, Film, Print};
 use crate::film::gpu::{
-    NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, PrintTables, WORKGROUP_SIZE,
+    NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, PrintTables, WORKGROUP_SIZE, bw_bind_group_layout,
     print_bind_group_layout, reversal_bind_group_layout,
 };
 use crate::film::reference::{self, FilmParams, Trace};
@@ -23,8 +23,8 @@ use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
 // 阈值（规格第 6.3 节）
 // ---------------------------------------------------------------------------
 
-const MAX_LOG_H_ERROR: f64 = 5e-4;
-const MAX_C_ERROR: f64 = 5e-5;
+pub(super) const MAX_LOG_H_ERROR: f64 = 5e-4;
+pub(super) const MAX_C_ERROR: f64 = 5e-5;
 const MAX_LOG_H_PRINT_ERROR: f64 = 5e-5;
 const MAX_P_ERROR: f64 = 1e-4;
 const MAX_XYZ_RELATIVE_ERROR: f64 = 2e-4;
@@ -134,6 +134,10 @@ pub fn library() -> Arc<FilmLibrary> {
                     data::provia100f().clone(),
                     data::endura().clone(),
                     data::portra_endura().clone(),
+                    data::tri_x().clone(),
+                    data::t_max_100().clone(),
+                    data::multigrade_rc().clone(),
+                    data::multigrade_fb().clone(),
                 ])
                 .unwrap(),
             )
@@ -156,9 +160,11 @@ pub fn state(params: &FilmParams) -> EditState {
             dir: params.dir,
             grain: params.grain,
             frame: params.frame,
+            bw_filter: params.bw_filter,
             ..Film::default()
         },
         print: Print {
+            bw_grade: params.bw_grade,
             exposure: params.print_exposure,
             cyan: params.filters[0],
             magenta: params.filters[1],
@@ -189,7 +195,7 @@ pub fn run_stages(
     (c_tex, pixels)
 }
 
-fn run_negative_probe(
+pub(super) fn run_negative_probe(
     gpu: &TestGpu,
     stage: &NegativeStage,
     input: &LinearImage,
@@ -339,7 +345,7 @@ fn run_negative_probe(
     gpu.read_vec4_f32(&probe)
 }
 
-fn run_print_probe(
+pub(super) fn run_print_probe(
     gpu: &TestGpu,
     stage: &PrintStage,
     c_tex: &wgpu::Texture,
@@ -360,6 +366,7 @@ fn run_print_probe(
     let layout = match tables {
         PrintTables::Optical { .. } => print_bind_group_layout(&gpu.device, true),
         PrintTables::DirectScan { .. } => reversal_bind_group_layout(&gpu.device, true),
+        PrintTables::Bw { .. } => bw_bind_group_layout(&gpu.device, true),
     };
     let pipeline_layout = gpu
         .device
@@ -426,6 +433,12 @@ fn run_print_probe(
                 resource: scan.as_entire_binding(),
             });
         }
+        PrintTables::Bw { grades } => {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 4,
+                resource: grades.as_entire_binding(),
+            });
+        }
     }
     entries.push(wgpu::BindGroupEntry {
         binding: 6,
@@ -459,7 +472,7 @@ pub fn code(value: f64) -> f64 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn check_values(
+pub(super) fn check_values(
     gpu: &TestGpu,
     probe: &[[f32; 4]],
     input: &LinearImage,
@@ -719,6 +732,7 @@ fn check_spatial_stages(
         frame,
         print_exposure: -0.2,
         filters: [5.0, -8.0, 12.0],
+        ..FilmParams::default()
     };
     let (c_tex, _) = run_stages(gpu, negative, print, &state(&params), &input);
     let model = model(print);
@@ -934,6 +948,7 @@ fn output_matches_reference_in_codes() {
             frame: Frame::F6x6,
             print_exposure: -1.3,
             filters: [30.0, -45.0, 120.0],
+            ..FilmParams::default()
         },
         FilmParams {
             exposure: -4.0,
@@ -943,6 +958,7 @@ fn output_matches_reference_in_codes() {
             frame: Frame::F135,
             print_exposure: 2.0,
             filters: [-200.0, 200.0, 0.0],
+            ..FilmParams::default()
         },
     ] {
         let (_, output) = run_stages(gpu, &mut negative, &mut print, &state(&params), &input);

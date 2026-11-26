@@ -317,3 +317,90 @@ fn update_golden_reversal() {
     let sample = load(REVERSAL_DNG_SAMPLE);
     golden::update(REVERSAL_DNG_GOLDEN, &reversal_dng_reference(&sample));
 }
+
+const BW_DNG_SAMPLE: &str = "canon-5d3";
+const BW_DNG_GOLDEN: &str = "film_bw_dng_canon-5d3_tmax100_yellow";
+
+/// 黑白（第 22.9 节）：T-Max 100、黄镜，印到 Multigrade FB Warmtone 2 号。
+fn bw_dng_params() -> FilmParams {
+    FilmParams {
+        bw_filter: crate::film::BwFilter::Yellow,
+        bw_grade: 2.0,
+        ..FilmParams::default()
+    }
+}
+
+fn bw_dng_state() -> crate::edit::EditState {
+    let model = film_data::t_max_fb_model();
+    let mut st = state(&bw_dng_params());
+    st.film.stock = model.negative.clone();
+    st.print.bw_paper = model.bw().unwrap().paper.clone();
+    st
+}
+
+fn bw_dng_reference(sample: &Sample) -> Rgb8Image {
+    reference_for_model(
+        &sample.photo,
+        &sample.color_space,
+        render_size(&sample.photo),
+        film_data::t_max_fb_model(),
+        &bw_dng_params(),
+    )
+}
+
+#[test]
+fn bw_qa02_on_camera_data() {
+    let gpu = gpu_or_skip!();
+    let sample = load(BW_DNG_SAMPLE);
+    let size = render_size(&sample.photo);
+    let worst = qa02_for_stock(
+        gpu,
+        &sample.photo,
+        &sample.color_space,
+        size,
+        film_data::t_max_fb_model(),
+        &bw_dng_state(),
+        &bw_dng_params(),
+    );
+    eprintln!(
+        "QA-02 黑白 DNG {BW_DNG_SAMPLE} T-Max 100 黄镜（{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}",
+        gpu.info.name
+    );
+    assert!(worst <= MAX_QA02_CODES);
+}
+
+#[test]
+fn bw_golden_cpu_reference() {
+    let sample = load(BW_DNG_SAMPLE);
+    golden::assert_matches(
+        BW_DNG_GOLDEN,
+        "CPU 参考",
+        &bw_dng_reference(&sample),
+        CHAIN_TOLERANCE,
+    );
+}
+
+#[test]
+fn bw_golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let sample = load(BW_DNG_SAMPLE);
+    let mut scheduler = scheduler_for(gpu, &sample.photo, &sample.color_space);
+    let clock = RequestClock::new();
+    let (_, actual) = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Settled,
+        bw_dng_state(),
+        render_size(&sample.photo),
+    );
+    golden::assert_matches(BW_DNG_GOLDEN, "GPU", &actual, CHAIN_TOLERANCE);
+}
+
+/// 生成/更新真相机 DNG 黑白金样图（不触碰原有金样图）。
+#[test]
+#[ignore = "只在有意改变黑白输出时运行"]
+fn update_golden_bw() {
+    let sample = load(BW_DNG_SAMPLE);
+    golden::update(BW_DNG_GOLDEN, &bw_dng_reference(&sample));
+}

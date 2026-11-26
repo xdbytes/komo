@@ -43,6 +43,12 @@
 | `kodak-ektachrome-e100-e4000` | Kodak Professional Ektachrome E100 彩色正片，E-4000，2018 年 8 月（纯矢量） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
 | `kodak-ektachrome-e100vs-e163` | Kodak Professional Ektachrome E100VS 彩色正片，E-163，2005 年 9 月（纯矢量，上划线负号刻度） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
 | `kodak-kodachrome-64-e88` | Kodak Professional Kodachrome 64 (PKR) 彩色正片，E-88，2009 年 6 月（纯矢量；MTF 纵轴顶部 150 印错按 1–100 网格定标，见配方说明） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
+| `kodak-tri-x-400-f4017` | Kodak Professional Tri-X 320 and 400 黑白负片，F-4017，2021 年 10 月（纯矢量；光谱感光度两条判据的图例和画法对调，按画法认，见配方说明） | 特性曲线（D-76 一族，漫射视觉密度）、光谱感光度、MTF；颗粒度 RMS 和滤镜因数在第二层的事实里 |
+| `kodak-t-max-100-f4016` | Kodak Professional T-Max 100 黑白负片，F-4016，2018 年 6 月（纯矢量） | 同上 |
+| `kodak-t-max-400-f4043` | Kodak Professional T-Max 400 黑白负片，F-4043，2016 年 2 月（纯矢量） | 同上 |
+| `ilford-multigrade-v-rc-2020` | HARMAN Multigrade RC Papers（Multigrade V RC Deluxe），2020 年 10 月（特性曲线是位图，按网格线定标、半手工描线并叠图目检，D-36 A2） | 00–3、4–5 两张号数特性曲线（相对 lg 曝光，反射视觉密度）；ISO 范围 R 在第二层的事实里 |
+| `ilford-multigrade-fb-warmtone-2013` | HARMAN Multigrade FB Warmtone，2013 年 11 月（经销商转载的手册；纯矢量） | 同上 |
+| `kodak-wratten-2-no-8`、`-21`、`-25`、`-58` | Kodak WRATTEN 2 Optical Filter No. 8（黄）、21（橙）、25（红）、58（绿）的光谱曲线页（文件上没印日期；整页转了 90°，配方写 `rotate = 90`） | 光谱漫射密度（0–3.0，出了图顶的按 3.0） |
 
 VISION3 50D 在 kodak.com 上有两版：2022 年 3 月版（H-1-5203）的图是位图，2015 年 7 月版（H-1-5203t）
 是矢量图。从 2015 年版读数，再叠到 2022 年版的位图上逐点对照（50D 配方里的 `[[compare]]`）；250D 配方里
@@ -59,11 +65,14 @@ cargo run --release -p spektrum-digitize -- extract data/datasheets/<目录>/rec
 VISION3 250D 还要给对照的两份手册：`--compare <250D 2022 年版.pdf> --compare <50D 2022 年版.pdf>`；VISION3 50D
 要给 `--compare <50D 2022 年版.pdf>`。
 
+Kodak WRATTEN 2 的滤镜曲线页整页转了 90°（横轴沿页面向上），配方里写 `rotate = 90`，工具读的时候先转回来，`region` 仍照页面坐标写。
+Ilford 官网的现行手册下载要过人机验证，没有绕过：Multigrade FB Warmtone 用的是经销商转载的 2013 年版（SHA-256 写在配方里）。
+
 富士的 PDF 多数加密（标准安全处理器，用户密码为空，普通阅读器不问密码就能打开）：工具读的时候自己解密
 （RC4 40/128 位、AES-128，`crates/spektrum-digitize/src/pdf/crypt.rs`），也认 LZWDecode。C200（AF3-0249E）
 的权限位禁止复制和提取，项目所有者决定照样读数（D-39 补充）。
 
-只有位图的手册（VISION 2383、C200）不经 `extract`：用 `spektrum-digitize dump <手册.pdf> <页号> --images <目录>`
+只有位图的手册（VISION 2383、C200、Multigrade V RC 的特性曲线）不经 `extract`：用 `spektrum-digitize dump <手册.pdf> <页号> --images <目录>`
 存出位图，按位图里的网格线定标、半手工描线，叠图目检（D-36 A2）；做法、定标的网格线和残差写在各自配方的
 说明里，数据和清单是描线的结果。
 叠图核对用的 SVG 写到 `--check` 指定的目录，不进仓库（里面有手册原图的线条）：原图画灰色，读出的

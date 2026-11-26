@@ -1,0 +1,148 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "ilford-multigrade-fb-warmtone-2013"
+title = "MULTIGRADE FB WARMTONE"
+publisher = "HARMAN technology Limited"
+publication = "MULTIGRADE FB WARMTONE technical information"
+edition = "2013-11"
+url = "https://www.darkroomdave.com/wp-content/uploads/2018/06/Multigrade_FB_Warmtone_tech_sheet.pdf"
+sha256 = "60b6e2e67b83a22c14d35ccc12c6ac95e8da2e28b364f34c1c5d456808471e23"
+retrieved = "2026-11-26"
+copyright = "HARMAN technology Limited（手册上没印 © 行）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["经销商转载的 HARMAN 手册（专项方案 2.4.3；ilfordphoto.com 的现行 2018-07 版下载要过人机验证，没有绕过）。", "第 2 页两张特性曲线图（00、0、1、2、3 一张，4、5 一张）是 PDF 矢量路径，曲线是一条带几个子路径的粗线（1.2 点）；刻度数字、号数标注都转成了轮廓（没有文字），按网格线定 bounds：横轴主刻度 1、2、3、4 在 367.80、408.78、449.70、490.62 点（每单位 40.95 点），框是相对 lg 曝光 0.0–4.5；纵轴 1.0、2.0 在 690.92、731.66 点（下面一张 544.10、584.84），框是密度 0.0–2.5。", "图注：MULTIGRADE FB WARMTONE glossy paper exposed through filters 00, 0, 1, 2, 3, 4 and 5. Developer: MULTIGRADE diluted 1+9. Development: 2 minutes at 20°C/68°F。纵轴写 Density，按反射漫射视觉密度理解（胶片模型规格第 22.7 节）。", "第 1 页 ISO range（ISO 6846:1992）：滤镜 00、0、1、2、3、4、5 依次是 R170、160、130、110、90、70、50；第 2 页 ISO paper speed：00–3 为 P100，4、5 为 P50（“The exposure time for filters 00–3½ is the same; that for filters 4–5 is double”）。", "影调：“a warm black image tone on a warm white base”，“The image colour … can be varied with the choice of developer”；没有纸基、银像的光谱或色度数字，按中性输出（D-39 补充）。"]
+
+[[figure]]
+id = "grades_00_3"
+title = "Characteristic curves"
+page = 2
+data_file = "grades_00_3.csv"
+plot_box = [326.82, 647.36, 513.36, 752.12]
+annotations = []
+notes = ["号数标注（轮廓）从左到右是 3、2、1、0、00，引线落在各条曲线肩部 D ≈ 2.04 处，横坐标 2.78、2.90、3.09、3.33、3.58。"]
+
+[figure.x]
+quantity = "relative_log_exposure"
+unit = "lg"
+scale = "linear"
+side = "bottom"
+ticks = [[0.0, 326.82], [4.5, 513.36]]
+max_residual_pt = 0.0
+per_point = 0.02412
+
+[figure.y]
+quantity = "density"
+unit = "reflection, visual"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 647.36], [2.5, 752.12]]
+max_residual_pt = 0.0
+per_point = 0.02386
+
+[[figure.curve]]
+name = "grade_3"
+axis = "y"
+points = 106
+x_range = [1.1724, 3.81972]
+y_range = [0.0672967, 2.23081]
+dashed = false
+matched_by = "数据点 [2.78, 2.04]"
+match_distance_pt = 1.55
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "grade_2"
+axis = "y"
+points = 78
+x_range = [1.65729, 3.50418]
+y_range = [0.0672967, 2.22509]
+dashed = false
+matched_by = "数据点 [2.9, 2.04]"
+match_distance_pt = 1.54
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "grade_1"
+axis = "y"
+points = 77
+x_range = [1.65005, 3.60261]
+y_range = [0.0687285, 2.22938]
+dashed = false
+matched_by = "数据点 [3.09, 2.04]"
+match_distance_pt = 1.76
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "grade_0"
+axis = "y"
+points = 96
+x_range = [1.71373, 3.79801]
+y_range = [0.0859107, 2.23511]
+dashed = false
+matched_by = "数据点 [3.33, 2.04]"
+match_distance_pt = 2.03
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "grade_00"
+axis = "y"
+points = 101
+x_range = [1.679, 3.90801]
+y_range = [0.0787514, 2.23368]
+dashed = false
+matched_by = "数据点 [3.58, 2.04]"
+match_distance_pt = 1.97
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "grades_4_5"
+title = "Relative log exposure"
+page = 2
+data_file = "grades_4_5.csv"
+plot_box = [326.46, 500.54, 513.0, 605.3]
+annotations = []
+notes = ["这张图没有自己的标题，页上的标题核对用横轴说明 Relative log exposure；4、5 两条近乎平行、标注是一条横引线连着两个号数，按斜率认：中灰（纸基以上 0.745）处斜率 4.45 的是 5 号，3.76 的是 4 号。中灰的横坐标比 00–3 那张大 0.26–0.28，和“4–5 号曝光加倍”（0.30）相符。"]
+
+[figure.x]
+quantity = "relative_log_exposure"
+unit = "lg"
+scale = "linear"
+side = "bottom"
+ticks = [[0.0, 326.46], [4.5, 513.0]]
+max_residual_pt = 0.0
+per_point = 0.02412
+
+[figure.y]
+quantity = "density"
+unit = "reflection, visual"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 500.54], [2.5, 605.3]]
+max_residual_pt = 0.0
+per_point = 0.02386
+
+[[figure.curve]]
+name = "grade_5"
+axis = "y"
+points = 117
+x_range = [1.66597, 3.81537]
+y_range = [0.0701604, 2.2394]
+dashed = false
+matched_by = "数据点 [2.7, 2.1]"
+match_distance_pt = 6.29
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "grade_4"
+axis = "y"
+points = 129
+x_range = [1.66307, 3.53458]
+y_range = [0.0701604, 2.2394]
+dashed = false
+matched_by = "数据点 [2.8, 2.1]"
+match_distance_pt = 4.09
+roundtrip_max_pt = 0.0

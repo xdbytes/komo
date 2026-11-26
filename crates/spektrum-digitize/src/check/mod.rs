@@ -24,6 +24,7 @@
 //! 阈值是用来抓量级上的错（印错的刻度、认错的曲线、搞错的单位），不是胶片模型的精度；
 //! 每个阈值的依据写在 [`LIMITS`] 旁边。结果写进 `data/datasheets/checks.toml`。
 
+pub(crate) mod bw;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -102,8 +103,8 @@ pub const LIMITS: Limits = Limits {
 
 /// 光谱积分的波长范围（nm，每 1 nm）：CIE 1931 数表从 360 起；手册的感光度画到 250，但 360 以下
 /// 日光很弱、曲线多半没画。
-const LAMBDA_FROM: u32 = 360;
-const LAMBDA_TO: u32 = 780;
+pub(super) const LAMBDA_FROM: u32 = 360;
+pub(super) const LAMBDA_TO: u32 = 780;
 /// 最大光视效能（lm/W）。
 const KM: f64 = 683.0;
 /// 规定密度：D-min 以上 0.2（手册光谱感光度图里的 “Density: 0.2>D-min”）。
@@ -130,7 +131,7 @@ pub struct Figure {
 }
 
 impl Datasheet {
-    fn figure(&self, id: &str) -> Option<&Figure> {
+    pub(super) fn figure(&self, id: &str) -> Option<&Figure> {
         self.figures.iter().find(|f| f.id == id)
     }
 
@@ -142,7 +143,7 @@ impl Datasheet {
 }
 
 impl Figure {
-    fn curve(&self, name: &str) -> Option<&[[f64; 2]]> {
+    pub(super) fn curve(&self, name: &str) -> Option<&[[f64; 2]]> {
         self.curves
             .iter()
             .find(|(n, _)| n == name)
@@ -280,6 +281,10 @@ pub fn run(sheets: &[Datasheet]) -> Vec<Outcome> {
         outcomes.extend(neutral_vs_dyes(sheet));
         outcomes.extend(sensitivity_vs_characteristic(sheet));
         outcomes.extend(mtf_layer_order(sheet));
+        outcomes.extend(bw::sensitivity_vs_characteristic(sheet));
+        outcomes.extend(bw::filter_factors(sheet, sheets));
+        outcomes.extend(bw::paper_grades_rise(sheet));
+        outcomes.extend(bw::paper_iso_range(sheet));
     }
     let mut series: Vec<&str> = sheets
         .iter()
@@ -323,11 +328,11 @@ pub fn render(outcomes: &[Outcome]) -> Result<String> {
     ))
 }
 
-fn round(value: f64) -> f64 {
+pub(super) fn round(value: f64) -> f64 {
     (value * 1e4).round() / 1e4
 }
 
-fn outcome(
+pub(super) fn outcome(
     check: &'static str,
     subject: &str,
     title: impl Into<String>,
@@ -391,11 +396,11 @@ pub fn crossing_down(points: &[[f64; 2]], level: f64) -> Option<f64> {
     })
 }
 
-fn min_y(points: &[[f64; 2]]) -> f64 {
+pub(super) fn min_y(points: &[[f64; 2]]) -> f64 {
     points.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min)
 }
 
-fn max_y(points: &[[f64; 2]]) -> f64 {
+pub(super) fn max_y(points: &[[f64; 2]]) -> f64 {
     points
         .iter()
         .map(|p| p[1])
@@ -477,7 +482,7 @@ pub fn planck(kelvin: f64, lambda_nm: f64) -> f64 {
 }
 
 /// CIE 1931 2° 的 ȳ，即明视觉光谱光视效率 V(λ)（整数 nm）。
-fn v_lambda(lambda: u32) -> f64 {
+pub(super) fn v_lambda(lambda: u32) -> f64 {
     use spektrum_core::cie::cie1931_2deg::{CMF, LAMBDA_MIN};
     CMF[(lambda - LAMBDA_MIN) as usize][1]
 }

@@ -11,6 +11,12 @@ pub const ENDURA_PREMIER: &str =
 pub const PORTRA_ENDURA: &str = include_str!("../../../../../data/films/kodak-portra-endura.toml");
 pub const VELVIA_50: &str = include_str!("../../../../../data/films/fujichrome-velvia-50.toml");
 pub const PROVIA_100F: &str = include_str!("../../../../../data/films/fujichrome-provia-100f.toml");
+pub const TRI_X_400: &str = include_str!("../../../../../data/films/kodak-tri-x-400.toml");
+pub const T_MAX_100: &str = include_str!("../../../../../data/films/kodak-t-max-100.toml");
+pub const MULTIGRADE_RC: &str =
+    include_str!("../../../../../data/films/ilford-multigrade-v-rc.toml");
+pub const MULTIGRADE_FB_WARMTONE: &str =
+    include_str!("../../../../../data/films/ilford-multigrade-fb-warmtone.toml");
 
 pub fn portra() -> &'static FilmStock {
     static STOCK: OnceLock<FilmStock> = OnceLock::new();
@@ -40,6 +46,38 @@ pub fn velvia50() -> &'static FilmStock {
 pub fn provia100f() -> &'static FilmStock {
     static STOCK: OnceLock<FilmStock> = OnceLock::new();
     STOCK.get_or_init(|| FilmStock::from_toml(PROVIA_100F).unwrap())
+}
+
+pub fn tri_x() -> &'static FilmStock {
+    static STOCK: OnceLock<FilmStock> = OnceLock::new();
+    STOCK.get_or_init(|| FilmStock::from_toml(TRI_X_400).unwrap())
+}
+
+pub fn t_max_100() -> &'static FilmStock {
+    static STOCK: OnceLock<FilmStock> = OnceLock::new();
+    STOCK.get_or_init(|| FilmStock::from_toml(T_MAX_100).unwrap())
+}
+
+pub fn multigrade_rc() -> &'static FilmStock {
+    static STOCK: OnceLock<FilmStock> = OnceLock::new();
+    STOCK.get_or_init(|| FilmStock::from_toml(MULTIGRADE_RC).unwrap())
+}
+
+pub fn multigrade_fb() -> &'static FilmStock {
+    static STOCK: OnceLock<FilmStock> = OnceLock::new();
+    STOCK.get_or_init(|| FilmStock::from_toml(MULTIGRADE_FB_WARMTONE).unwrap())
+}
+
+/// 黑白（第 22 节）：Tri-X 400 印到 Multigrade V RC，建一次，各测试共用。
+pub fn tri_x_rc_model() -> &'static FilmModel {
+    static MODEL: OnceLock<FilmModel> = OnceLock::new();
+    MODEL.get_or_init(|| FilmModel::build(tri_x(), multigrade_rc()).unwrap())
+}
+
+/// 黑白：T-Max 100 印到 Multigrade FB Warmtone。
+pub fn t_max_fb_model() -> &'static FilmModel {
+    static MODEL: OnceLock<FilmModel> = OnceLock::new();
+    MODEL.get_or_init(|| FilmModel::build(t_max_100(), multigrade_fb()).unwrap())
 }
 
 /// M3 跑通的第一对：Portra 400 印到 Endura Premier（D-19）。建一次，各测试共用。

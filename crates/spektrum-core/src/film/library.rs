@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
+use super::bw::DEFAULT_BW_PAPER;
 use super::model::{FilmModel, ModelError, NegativeModel};
 use super::model_cache::ModelCache;
 use super::stock::{FilmStock, StockKind};
+use crate::edit::EditState;
 
 /// 默认的胶片：Portra 400（D-19、D-34，film-data.md 第 5 节）。
 pub const DEFAULT_NEGATIVE: &str = "kodak-portra-400";
@@ -20,6 +22,8 @@ pub struct FilmLibrary {
     stocks: BTreeMap<String, Arc<FilmStock>>,
     default_negative: Arc<FilmStock>,
     default_paper: Arc<FilmStock>,
+    /// 默认的黑白相纸；库里没有黑白负片时可以没有（film-data.md 第 4 节）。
+    default_bw_paper: Option<Arc<FilmStock>>,
     models: Arc<ModelCache>,
 }
 
@@ -27,13 +31,15 @@ pub struct FilmLibrary {
 #[derive(Clone, Debug)]
 pub struct Resolved {
     pub negative: Arc<FilmStock>,
+    /// 印放介质：彩色负片配彩色相纸或电影正片，黑白负片配黑白相纸；反转片不用，这里是默认的彩色相纸。
     pub paper: Arc<FilmStock>,
     /// 找不到（或种类不对）的编号：这时用默认的那款代替，界面提示缺哪款数据（film-data.md 第 5 节）。
     pub missing: Vec<String>,
 }
 
 impl FilmLibrary {
-    /// 编号重复、缺负片或缺相纸时报错。默认的一对不在里面时，用编号最小的负片、相纸代替。
+    /// 编号重复、缺负片或缺相纸时报错；有黑白负片却没有黑白相纸也报错。默认的一对（和默认的黑白相纸）
+    /// 不在里面时，用编号最小的负片、相纸代替。
     pub fn new(stocks: impl IntoIterator<Item = FilmStock>) -> Result<Self, LibraryError> {
         let mut map = BTreeMap::new();
         for stock in stocks {
@@ -54,17 +60,27 @@ impl FilmLibrary {
             .or_else(|| map.values().find(|s| s.kind.is_print_media()))
             .cloned()
             .ok_or(LibraryError::Missing(StockKind::Paper))?;
+        let default_bw_paper = map
+            .get(DEFAULT_BW_PAPER)
+            .filter(|s| s.kind.is_bw_paper())
+            .or_else(|| map.values().find(|s| s.kind.is_bw_paper()))
+            .cloned();
+        if default_bw_paper.is_none() && map.values().any(|s| s.kind.is_bw_negative()) {
+            return Err(LibraryError::Missing(StockKind::BwPaper));
+        }
         let models = Arc::new(ModelCache::new(map.len()));
         Ok(Self {
             stocks: map,
             default_negative,
             default_paper,
+            default_bw_paper,
             models,
         })
     }
 
     /// 这一组胶片/印放的模型，`resolved` 由 [`FilmLibrary::resolve`] 给出。建过的直接给（规格第 7.1 节）。
-    /// 当 `resolved.negative` 为反转片时直接返回其透射直扫模型，与 `resolved.paper` 无关（D-39）。
+    /// 当 `resolved.negative` 为反转片时直接返回其透射直扫模型，与 `resolved.paper` 无关（D-39）；黑白负片
+    /// 配 `resolved.paper` 里的黑白相纸（第 22 节）。
     pub fn model(&self, resolved: &Resolved) -> Result<Arc<FilmModel>, ModelError> {
         if resolved.negative.kind == StockKind::Reversal {
             self.models.reversal(&resolved.negative)
@@ -104,6 +120,11 @@ impl FilmLibrary {
     }
 
     #[cfg(test)]
+    pub(super) fn cached_bw_papers(&self) -> usize {
+        self.models.bw_paper_count()
+    }
+
+    #[cfg(test)]
     pub(super) fn cached_reversals(&self) -> usize {
         self.models.reversal_count()
     }
@@ -117,8 +138,40 @@ impl FilmLibrary {
         self.stocks.values()
     }
 
-    /// 按编辑状态里的胶片（负片或反转片）、相纸编号查；找不到或种类不对的用默认的代替，并记进 `missing`。
-    /// 选中反转片时不需要印放介质：即便 `paper` 缺失也不会记入 `missing`（film-data.md 第 5 节）。
+    /// 按编辑状态查这一组：胶片是黑白负片时印放介质取 `[print] bw_paper`，否则取 `[print] paper`
+    /// （film-data.md 第 4、5.3 节）。规则同 [`FilmLibrary::resolve`]。
+    pub fn resolve_state(&self, state: &EditState) -> Resolved {
+        let film = &state.film.stock;
+        let bw = self
+            .stocks
+            .get(film)
+            .is_some_and(|s| s.kind.is_bw_negative());
+        let paper = if bw {
+            &state.print.bw_paper
+        } else {
+            &state.print.paper
+        };
+        self.resolve(film, paper)
+    }
+
+    /// 编辑状态里胶片的那款印放介质的编号：黑白负片是 `bw_paper`，别的是 `paper`（找不到的胶片按默认的
+    /// 彩色负片算）。
+    pub fn print_paper_id<'a>(&self, state: &'a EditState) -> &'a str {
+        if self
+            .stocks
+            .get(&state.film.stock)
+            .is_some_and(|s| s.kind.is_bw_negative())
+        {
+            &state.print.bw_paper
+        } else {
+            &state.print.paper
+        }
+    }
+
+    /// 按编辑状态里的胶片（负片、反转片或黑白负片）、印放介质编号查；找不到或种类不对的用默认的代替，
+    /// 并记进 `missing`。印放介质要和胶片配：彩色负片配彩色相纸或电影正片，黑白负片配黑白相纸
+    /// （`paper` 是黑白相纸的编号）。选中反转片时不需要印放介质：即便 `paper` 缺失也不会记入 `missing`
+    /// （film-data.md 第 4、5 节）。
     pub fn resolve(&self, negative: &str, paper: &str) -> Resolved {
         let mut missing = Vec::new();
         let negative = match self
@@ -132,13 +185,27 @@ impl FilmLibrary {
                 self.default_negative.clone()
             }
         };
-        let paper = match self.stocks.get(paper).filter(|s| s.kind.is_print_media()) {
-            Some(stock) => stock.clone(),
-            None => {
-                if !negative.kind.is_reversal() {
+        let paper = if negative.kind.is_bw_negative() {
+            let default = self
+                .default_bw_paper
+                .clone()
+                .expect("有黑白负片的库校验过有黑白相纸");
+            match self.stocks.get(paper).filter(|s| s.kind.is_bw_paper()) {
+                Some(stock) => stock.clone(),
+                None => {
                     missing.push(paper.to_string());
+                    default
                 }
-                self.default_paper.clone()
+            }
+        } else {
+            match self.stocks.get(paper).filter(|s| s.kind.is_print_media()) {
+                Some(stock) => stock.clone(),
+                None => {
+                    if !negative.kind.is_reversal() {
+                        missing.push(paper.to_string());
+                    }
+                    self.default_paper.clone()
+                }
             }
         };
         Resolved {
@@ -168,6 +235,8 @@ impl LibraryError {
             Self::Missing(StockKind::Paper | StockKind::PrintFilm) => {
                 "film_library.missing_print_media"
             }
+            Self::Missing(StockKind::BwNegative) => "film_library.missing_bw_negative",
+            Self::Missing(StockKind::BwPaper) => "film_library.missing_bw_paper",
         }
     }
 }
@@ -181,6 +250,8 @@ impl fmt::Display for LibraryError {
             Self::Missing(StockKind::Paper | StockKind::PrintFilm) => {
                 write!(f, "没有相纸或电影正片的胶片包")
             }
+            Self::Missing(StockKind::BwNegative) => write!(f, "没有黑白负片的胶片包"),
+            Self::Missing(StockKind::BwPaper) => write!(f, "有黑白负片，却没有黑白相纸的胶片包"),
         }
     }
 }

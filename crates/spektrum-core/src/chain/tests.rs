@@ -489,8 +489,17 @@ fn check_tiles(
         frame,
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
+        ..FilmParams::default()
     };
+    let mut params = params;
     let mut st = state(&params);
+    // 黑白（第 22 节）：红镜、3.5 号，印到模型的那款黑白相纸。
+    if let Some(bw) = model.bw() {
+        params.bw_filter = crate::film::BwFilter::Red;
+        params.bw_grade = 3.5;
+        st = state(&params);
+        st.print.bw_paper = bw.paper.clone();
+    }
     st.film.stock = model.negative.clone();
 
     // 1) 单次整幅渲染。
@@ -648,6 +657,39 @@ fn reversal_tiled_and_region_match_full_frame_without_seams() {
     }
 }
 
+/// 黑白（第 22.9 节）分块与 100% 视口零接缝验证（单色颗粒、邻接效应的直接卷积与低分辨率格子、红镜）。
+#[test]
+fn bw_tiled_and_region_match_full_frame_without_seams() {
+    let gpu = gpu_or_skip!();
+    for (magnify, frame) in [(1.0, Frame::F135), (13.0, Frame::F135)] {
+        let mut tri_x = crate::film::tests::data::tri_x().clone();
+        let sp = tri_x.spatial.as_mut().unwrap();
+        sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
+        sp.dir_sigma_um = sp.dir_sigma_um.map(|v| v * magnify);
+        let gr = tri_x.granularity.as_mut().unwrap();
+        gr.aperture_um *= magnify;
+        gr.cloud_diameter_um *= magnify;
+        let rc = crate::film::tests::data::multigrade_rc().clone();
+        let model = FilmModel::build(&tri_x, &rc).unwrap();
+        let library = Arc::new(
+            FilmLibrary::new([
+                crate::film::tests::data::portra().clone(),
+                crate::film::tests::data::portra_endura().clone(),
+                tri_x,
+                rc,
+            ])
+            .unwrap(),
+        );
+        check_tiles(
+            gpu,
+            library,
+            &model,
+            frame,
+            &format!("黑白放大 {magnify} 倍，{}", frame.id()),
+        );
+    }
+}
+
 /// 阶段 5 性能测量（`cargo test --release -p spektrum-core --lib perf03_and_checkpoint2_engine_bench -- --ignored --nocapture`）：
 /// 1. PERF-03：4500 万像素（8192×5464）全分辨率按图块渲染 + CPU 读回，对比 512/1024/1536/2048 图块耗时；
 /// 2. 检查点二引擎端帧时（2560×1600 视口）：拖印放参数（命中负片缓存）、拖负片曝光（全分辨率 vs 0.75× 2.3 MP）、
@@ -686,16 +728,22 @@ fn perf03_and_checkpoint2_engine_bench() {
                 granularity.cloud_diameter_um *= scale;
             }
             let mut stocks = vec![negative, read(&base_state.print.paper)];
-            if stocks[0].kind.is_reversal() {
+            if stocks[0].kind.is_reversal() || stocks[0].kind.is_bw_negative() {
                 stocks.push(read(crate::film::DEFAULT_NEGATIVE));
+            }
+            if stocks[0].kind.is_bw_negative() {
+                // 黑白负片印到黑白相纸（`print.bw_paper`），红镜：滤镜只换曝光表的起点，耗时和无滤镜一样。
+                stocks.push(read(&base_state.print.bw_paper));
+                base_state.film.bw_filter = crate::film::BwFilter::Red;
             }
             Arc::new(FilmLibrary::new(stocks).unwrap())
         }
         Err(_) => library(),
     };
+    let paper = library.print_paper_id(&base_state).to_string();
     eprintln!(
-        "=== 阶段 5 性能测量（{}，{} → {}）===",
-        gpu.info.name, base_state.film.stock, base_state.print.paper
+        "=== 阶段 5 性能测量（{}，{} → {paper}）===",
+        gpu.info.name, base_state.film.stock
     );
 
     // 1) 构造 4500 万像素（8192×5464）合成 16 位测试图并上传。
@@ -1084,6 +1132,113 @@ fn reversal_golden_gpu() {
 fn update_golden_reversal() {
     let photo = golden_codes();
     for (name, model, size, params) in reversal_golden_cases() {
+        golden::update(
+            name,
+            &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
+        );
+    }
+}
+
+/// 黑白（第 22.9 节）金样图：Tri-X 400 印到 Multigrade V RC，无镜 2 号、红镜 4 号；独立于既有金样图。
+fn bw_golden_cases() -> [(&'static str, &'static FilmModel, Size, FilmParams); 2] {
+    use crate::film::BwFilter;
+    [
+        (
+            "film_bw_trix400_none_g2_256x128",
+            crate::film::tests::data::tri_x_rc_model(),
+            Size::new(256, 128),
+            FilmParams {
+                exposure: 0.3,
+                bw_filter: BwFilter::None,
+                bw_grade: 2.0,
+                ..FilmParams::default()
+            },
+        ),
+        (
+            "film_bw_trix400_red_g4_151x75",
+            crate::film::tests::data::tri_x_rc_model(),
+            Size::new(151, 75),
+            FilmParams {
+                exposure: -0.2,
+                bw_filter: BwFilter::Red,
+                bw_grade: 4.0,
+                ..FilmParams::default()
+            },
+        ),
+    ]
+}
+
+fn bw_state(model: &FilmModel, params: &FilmParams) -> EditState {
+    let mut st = state(params);
+    st.film.stock = model.negative.clone();
+    st.print.bw_paper = model.bw().expect("黑白模型").paper.clone();
+    st
+}
+
+#[test]
+fn bw_qa02_linear_output() {
+    let gpu = gpu_or_skip!();
+    let photo = random_codes(Size::new(640, 480), 31);
+    for (_, model, _, params) in bw_golden_cases() {
+        let st = bw_state(model, &params);
+        let worst = qa02_for_stock(
+            gpu,
+            &photo,
+            &SourceColorSpace::srgb(),
+            Size::new(301, 227),
+            model,
+            &st,
+            &params,
+        );
+        eprintln!(
+            "QA-02 黑白 {:?} {}（随机码值，{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}",
+            params.bw_filter, params.bw_grade, gpu.info.name
+        );
+        assert!(worst <= MAX_QA02_CODES);
+    }
+}
+
+#[test]
+fn bw_golden_cpu_reference() {
+    let photo = golden_codes();
+    for (name, model, size, params) in bw_golden_cases() {
+        golden::assert_matches(
+            name,
+            "CPU 参考",
+            &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
+            CHAIN_TOLERANCE,
+        );
+    }
+}
+
+#[test]
+fn bw_golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let photo = golden_codes();
+    let mut scheduler = scheduler_with(gpu, &photo);
+    let clock = RequestClock::new();
+    for (name, model, size, params) in bw_golden_cases() {
+        let st = bw_state(model, &params);
+        let (_, actual) = render(gpu, &mut scheduler, &clock, Phase::Settled, st, size);
+        // 胶片环节的输出 R = G = B 逐位相同（film::tests::bw）；显示编码的 TPDF 抖动按通道独立、幅度
+        // ±1 个码值（显示编码规格），8 位输出的通道之间最多差 2 个码值。
+        let spread = actual
+            .pixels
+            .iter()
+            .map(|p| p.iter().max().unwrap() - p.iter().min().unwrap())
+            .max()
+            .unwrap();
+        assert!(spread <= 2, "黑白 8 位输出通道之间差 {spread}");
+        golden::assert_matches(name, "GPU", &actual, CHAIN_TOLERANCE);
+    }
+}
+
+/// 生成/更新黑白金样图（不触碰原有金样图）：`cargo test -p spektrum-core --lib -- --ignored update_golden_bw`。
+#[test]
+#[ignore = "只在有意改变黑白输出时运行"]
+fn update_golden_bw() {
+    let photo = golden_codes();
+    for (name, model, size, params) in bw_golden_cases() {
         golden::update(
             name,
             &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),

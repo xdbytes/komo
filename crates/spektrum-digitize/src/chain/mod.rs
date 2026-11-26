@@ -21,6 +21,7 @@
 //! 阈值都写在 [`LIMITS`] 旁边，依据写明；结果写进 `data/validation/chain.toml`，`cargo test` 核对
 //! 它是最新的。
 
+pub mod bw;
 pub mod color;
 pub mod grain;
 pub mod mtf;
@@ -179,7 +180,7 @@ impl Pair {
     }
 }
 
-/// 读 `films` 目录里 [`PAIRS`] 与 [`REVERSALS`] 用到的胶片包，建模型。
+/// 读 `films` 目录里 [`PAIRS`]、[`bw::BW_PAIRS`] 与 [`REVERSALS`] 用到的胶片包，建模型。
 pub fn load(films: &Path) -> Result<Vec<Pair>> {
     let read = |id: &str| -> Result<FilmStock> {
         let path = films.join(format!("{id}.toml"));
@@ -187,8 +188,19 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
             std::fs::read_to_string(&path).with_context(|| format!("读 {}", path.display()))?;
         FilmStock::from_toml(&text).with_context(|| format!("解析 {}", path.display()))
     };
-    let mut out = Vec::with_capacity(PAIRS.len() + REVERSALS.len());
+    let mut out = Vec::with_capacity(PAIRS.len() + bw::BW_PAIRS.len() + REVERSALS.len());
     for &(negative, paper) in PAIRS {
+        let negative = read(negative)?;
+        let paper = read(paper)?;
+        let model = FilmModel::build(&negative, &paper)
+            .map_err(|e| anyhow::anyhow!("建 {} → {} 的模型：{e:?}", negative.id, paper.id))?;
+        out.push(Pair {
+            negative,
+            paper: Some(paper),
+            model,
+        });
+    }
+    for &(negative, paper) in bw::BW_PAIRS {
         let negative = read(negative)?;
         let paper = read(paper)?;
         let model = FilmModel::build(&negative, &paper)
@@ -222,6 +234,14 @@ pub fn run(
 ) -> Vec<Outcome> {
     let mut outcomes = Vec::new();
     for pair in pairs {
+        if pair.model.bw().is_some() {
+            outcomes.push(bw::gray_lock(pair));
+            outcomes.push(bw::gray_scale(pair));
+            for set in samples {
+                outcomes.extend(bw::filters(pair, set));
+            }
+            continue;
+        }
         if pair.model.is_direct_scan() {
             outcomes.push(reversal_exposure_anchor(pair));
             outcomes.push(reversal_gray_scale(pair));
@@ -258,6 +278,11 @@ pub fn negatives() -> Vec<&'static str> {
     for &rev in REVERSALS {
         if !out.contains(&rev) {
             out.push(rev);
+        }
+    }
+    for &(negative, _) in bw::BW_PAIRS {
+        if !out.contains(&negative) {
+            out.push(negative);
         }
     }
     out

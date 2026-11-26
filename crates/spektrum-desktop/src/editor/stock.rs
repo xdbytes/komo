@@ -3,6 +3,7 @@
 //!   200T 前面），电影负片自动标注「电影」；
 //! - 彩色正片（反转片）按厂商分组（`FUJIFILM`、`KODAK`），组内按自然顺序排列；
 //! - 印放介质按「彩色相纸 → 电影正片」排序，电影正片同样标注「电影」；
+//! - 黑白负片按厂商分组，黑白相纸单列（阶段 3，D-39）：选中黑白负片时印放区换成黑白相纸；
 //! - 所有条目按稳定顺序编号，直接映射到后台 GPU 缩略图渲染批次。
 
 use std::sync::Arc;
@@ -30,12 +31,15 @@ pub struct StockTile {
     pub is_cinema: bool,
 }
 
-/// 左侧胶片栏的完整缩略图目录（彩色负片按厂商分组 + 彩色正片按厂商分组 + 印放介质）。
+/// 左侧胶片栏的完整缩略图目录（彩色负片、彩色正片、黑白负片各按厂商分组 + 彩色印放介质 + 黑白相纸）。
+/// 槽位顺序：彩色负片、彩色正片、彩色印放介质、黑白负片、黑白相纸（黑白追加在最后，原有槽位不变）。
 #[derive(Clone, Debug)]
 pub struct StockGallery {
     pub negative_groups: Vec<(&'static str, Vec<StockTile>)>,
     pub reversal_groups: Vec<(&'static str, Vec<StockTile>)>,
     pub print_tiles: Vec<StockTile>,
+    pub bw_negative_groups: Vec<(&'static str, Vec<StockTile>)>,
+    pub bw_paper_tiles: Vec<StockTile>,
     pub total_tiles: usize,
 }
 
@@ -103,12 +107,52 @@ impl StockGallery {
             print_tiles.push(tile);
         }
 
+        let bw_negative_groups = group_by_brand(StockKind::BwNegative, &mut next_index);
+        let mut bw_papers: Vec<_> = library
+            .stocks()
+            .filter(|stock| stock.kind == StockKind::BwPaper)
+            .collect();
+        bw_papers.sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
+        let bw_paper_tiles = bw_papers
+            .into_iter()
+            .map(|stock| {
+                let (brand, short) = split_brand_and_short(&stock.name);
+                let tile = StockTile {
+                    index: next_index,
+                    id: stock.id.clone().into(),
+                    name: stock.name.clone().into(),
+                    short_name: tile_label(short).into(),
+                    brand,
+                    kind: stock.kind,
+                    is_cinema: false,
+                };
+                next_index += 1;
+                tile
+            })
+            .collect();
+
         Self {
             negative_groups,
             reversal_groups,
             print_tiles,
+            bw_negative_groups,
+            bw_paper_tiles,
             total_tiles: next_index,
         }
+    }
+
+    /// 黑白相纸试样用的负片：当前是黑白负片就用它，否则用目录里第一款黑白负片。
+    fn bw_sample_negative(&self, base: &EditState, library: &FilmLibrary) -> Option<String> {
+        if library
+            .get(&base.film.stock)
+            .is_some_and(|stock| stock.kind.is_bw_negative())
+        {
+            return Some(base.film.stock.clone());
+        }
+        self.bw_negative_groups
+            .first()
+            .and_then(|(_, tiles)| tiles.first())
+            .map(|tile| tile.id.to_string())
     }
 
     /// 基于当前编辑状态生成整批缩略图渲染参数：
@@ -130,15 +174,32 @@ impl StockGallery {
                 states.push(s);
             }
         }
-        let active_is_reversal = library
+        // 彩色印放介质的试样要一款彩色负片：当前是正片或黑白负片时改用默认负片。
+        let active_is_color_negative = library
             .get(&base.film.stock)
-            .is_some_and(|stock| stock.kind.is_reversal());
+            .is_some_and(|stock| stock.kind == StockKind::Negative);
         for tile in &self.print_tiles {
             let mut s = base.clone();
-            if active_is_reversal {
+            if !active_is_color_negative {
                 s.film.stock = DEFAULT_NEGATIVE.to_string();
             }
             s.print.paper = tile.id.to_string();
+            states.push(s);
+        }
+        for (_, group) in &self.bw_negative_groups {
+            for tile in group {
+                let mut s = base.clone();
+                s.film.stock = tile.id.to_string();
+                states.push(s);
+            }
+        }
+        let bw_negative = self.bw_sample_negative(base, library);
+        for tile in &self.bw_paper_tiles {
+            let mut s = base.clone();
+            if let Some(negative) = &bw_negative {
+                s.film.stock = negative.clone();
+            }
+            s.print.bw_paper = tile.id.to_string();
             states.push(s);
         }
         states
@@ -154,6 +215,8 @@ fn split_brand_and_short(name: &str) -> (&'static str, String) {
         ("FUJIFILM", rest.to_owned())
     } else if let Some(rest) = name.strip_prefix("Fujifilm ") {
         ("FUJIFILM", rest.to_owned())
+    } else if let Some(rest) = name.strip_prefix("Ilford ") {
+        ("ILFORD", rest.to_owned())
     } else {
         ("OTHER", name.to_owned())
     }
@@ -194,7 +257,8 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 /// 缩略图下方只有一行，放不下的系列名略去，保住感光度与型号后缀（悬停提示里有全名）：
-/// `Superia X-TRA 400` → `X-TRA 400`、`Ektachrome E100VS` → `E100VS`、`Ever-Beauty Paper Type II` → `Ever-Beauty II`。
+/// `Superia X-TRA 400` → `X-TRA 400`、`Ektachrome E100VS` → `E100VS`、`Ever-Beauty Paper Type II` → `Ever-Beauty II`、
+/// `Multigrade V RC Deluxe` → `V RC Deluxe`。
 fn tile_label(short: String) -> String {
     if let Some(rest) = short.strip_prefix("Superia ")
         && rest.starts_with("X-TRA")
@@ -204,6 +268,9 @@ fn tile_label(short: String) -> String {
     if let Some(rest) = short.strip_prefix("Ektachrome ")
         && rest.starts_with('E')
     {
+        return rest.to_owned();
+    }
+    if let Some(rest) = short.strip_prefix("Multigrade ") {
         return rest.to_owned();
     }
     short.replace(" Paper Type ", " ")
@@ -321,7 +388,7 @@ mod tests {
         let library = crate::films::load().unwrap();
         let gallery = StockGallery::from_library(&library);
 
-        assert_eq!(gallery.total_tiles, 29);
+        assert_eq!(gallery.total_tiles, 34);
         assert_eq!(gallery.negative_groups.len(), 2);
         let fuji = &gallery.negative_groups[0];
         assert_eq!(fuji.0, "FUJIFILM");
@@ -396,9 +463,31 @@ mod tests {
         assert_eq!(cine_neg, 4);
         assert!(gallery.print_tiles.last().unwrap().is_cinema);
 
+        // 黑白负片（KODAK 3 款）与黑白相纸（ILFORD 2 款）追加在最后，原有槽位不变。
+        assert_eq!(gallery.bw_negative_groups.len(), 1);
+        assert_eq!(gallery.bw_negative_groups[0].0, "KODAK");
+        let bw: Vec<&str> = gallery.bw_negative_groups[0]
+            .1
+            .iter()
+            .map(|t| t.short_name.as_ref())
+            .collect();
+        assert_eq!(bw, ["T-Max 100", "T-Max 400", "Tri-X 400"]);
+        let bw_papers: Vec<&str> = gallery
+            .bw_paper_tiles
+            .iter()
+            .map(|t| t.short_name.as_ref())
+            .collect();
+        assert_eq!(bw_papers, ["FB Warmtone", "V RC Deluxe"]);
+        assert_eq!(gallery.bw_paper_tiles[0].brand, "ILFORD");
+        assert_eq!(gallery.bw_paper_tiles[1].index, 33);
+
         // 生成的缩略图批次长度与槽位严格对应。
         let states = gallery.build_states(&EditState::default(), &library);
-        assert_eq!(states.len(), 29);
+        assert_eq!(states.len(), 34);
+        assert_eq!(states[29].film.stock, "kodak-t-max-100");
+        // 当前是彩色负片时，黑白相纸试样用第一款黑白负片。
+        assert_eq!(states[33].film.stock, "kodak-t-max-100");
+        assert_eq!(states[33].print.bw_paper, "ilford-multigrade-v-rc");
         assert_eq!(states[16].film.stock, "fujichrome-astia-100f");
         assert_eq!(states[28].print.paper, "kodak-vision-2383");
 
@@ -408,6 +497,17 @@ mod tests {
         let rev_states = gallery.build_states(&rev_base, &library);
         assert_eq!(rev_states[28].film.stock, "kodak-portra-400");
         assert_eq!(rev_states[28].print.paper, "kodak-vision-2383");
+
+        // 选中黑白负片时：彩色印放试样回退默认负片，黑白相纸试样沿用当前黑白负片。
+        let mut bw_base = EditState::default();
+        bw_base.film.stock = "kodak-tri-x-400".into();
+        let bw_states = gallery.build_states(&bw_base, &library);
+        assert_eq!(bw_states[23].film.stock, "kodak-portra-400");
+        assert_eq!(bw_states[32].film.stock, "kodak-tri-x-400");
+        assert_eq!(
+            bw_states[32].print.bw_paper,
+            "ilford-multigrade-fb-warmtone"
+        );
     }
 
     #[test]

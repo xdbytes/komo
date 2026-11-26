@@ -19,7 +19,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use spektrum_core::film::{EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
+use spektrum_core::film::{BW_GRADE_MAX, BW_GRADE_MIN, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
 
 use crate::assets::studio_icon;
 use crate::theme::StudioTokens;
@@ -59,6 +59,17 @@ pub struct ParamSpec {
     input_step: f64,
     /// 数值框里显示几位小数。
     decimals: usize,
+    /// 数值的写法：普通的数，或黑白相纸的反差号数（−1 写作 `00`，只取 Ilford 的 12 片滤镜）。
+    style: ValueStyle,
+}
+
+/// 数值框里的数怎么写、怎么取整。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValueStyle {
+    Number,
+    /// 反差号数（胶片模型规格第 22.7 节）：00、0、½、1 … 5 共 12 档（Ilford MULTIGRADE 的 12 片滤镜），
+    /// −1 写作 `00`，00 和 0 之间没有半号。
+    Grade,
 }
 
 /// 负片曝光：±5 档，0.01 档（2026-11-22 项目所有者定），步进 0.1 档。
@@ -70,6 +81,7 @@ pub const NEGATIVE_EXPOSURE: ParamSpec = ParamSpec {
     step: 0.01,
     input_step: 0.1,
     decimals: 2,
+    style: ValueStyle::Number,
 };
 
 /// 空间效果与物理颗粒强度倍率：0.00–2.00，默认 1.00，步长 0.05，步进 0.10（D-35）。
@@ -81,6 +93,7 @@ pub const EFFECT: ParamSpec = ParamSpec {
     step: 0.05,
     input_step: 0.1,
     decimals: 2,
+    style: ValueStyle::Number,
 };
 
 /// 印放曝光：±3 档，0.01 档，步进 0.1 档。负片曝光 ±5 档时，把中灰印回 18% 灰要的印放曝光
@@ -93,6 +106,7 @@ pub const PRINT_EXPOSURE: ParamSpec = ParamSpec {
     step: 0.01,
     input_step: 0.1,
     decimals: 2,
+    style: ValueStyle::Number,
 };
 
 /// 印放滤色：±50 CC，1 CC，步进 5 CC（暗房的滤色片按 5 CC 一档）。
@@ -104,16 +118,37 @@ pub const FILTER: ParamSpec = ParamSpec {
     step: 1.0,
     input_step: 5.0,
     decimals: 0,
+    style: ValueStyle::Number,
+};
+
+/// 黑白相纸的反差号数：00（−1）到 5，半号一档，默认 2（胶片模型规格第 22.7 节）。
+pub const GRADE: ParamSpec = ParamSpec {
+    min: -1.0,
+    max: 5.0,
+    default: 2.0,
+    signed: false,
+    step: 0.5,
+    input_step: 0.5,
+    decimals: 1,
+    style: ValueStyle::Grade,
 };
 
 const _: () = assert!(NEGATIVE_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(PRINT_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(FILTER.max <= FILTER_LIMIT);
 const _: () = assert!(EFFECT.min >= 0.0 && EFFECT.max <= EFFECT_LIMIT);
+const _: () = assert!(GRADE.min >= BW_GRADE_MIN && GRADE.max <= BW_GRADE_MAX);
 
 impl ParamSpec {
     /// 限在 `[min, max]` 内，按 step 取整。
     pub fn snap(&self, value: f64) -> f64 {
+        if self.style == ValueStyle::Grade {
+            // 00 和 0 之间没有半号：(−1, 0) 里的值归到近的一头。
+            let v = value.clamp(self.min, self.max);
+            if v < 0.0 {
+                return if v < -0.5 { -1.0 } else { 0.0 };
+            }
+        }
         let steps = (value.clamp(self.min, self.max) / self.step).round();
         // 除以 1 / step，得到离 n × step 最近的 f64（乘 step 会多一次舍入，例如 29 × 0.01 = 0.29000000000000004）。
         let snapped = steps / (1.0 / self.step).round();
@@ -122,6 +157,15 @@ impl ParamSpec {
 
     /// 数值框里的字：带符号（例如 `+0.50`、`-1.25`、`0.00`）或不带符号（例如 `1.00`、`0.00`）。
     pub fn format(&self, value: f64) -> String {
+        if self.style == ValueStyle::Grade {
+            return if value <= -1.0 {
+                "00".to_string()
+            } else if value.fract() == 0.0 {
+                format!("{value:.0}")
+            } else {
+                format!("{value:.1}")
+            };
+        }
         let decimals = self.decimals;
         if !self.signed || value == 0.0 {
             format!("{:.decimals$}", if value == 0.0 { 0.0 } else { value })
@@ -132,6 +176,9 @@ impl ParamSpec {
 
     /// 读数值框里的字，限在范围内、取整；不是数时返回 `None`。也认全角减号 `−`。
     pub fn parse(&self, text: &str) -> Option<f64> {
+        if self.style == ValueStyle::Grade && text.trim() == "00" {
+            return Some(-1.0);
+        }
         let value: f64 = text.trim().replace('−', "-").parse().ok()?;
         value.is_finite().then(|| self.snap(value))
     }
@@ -580,11 +627,30 @@ pub fn slider_scalar(value: SliderValue) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{EFFECT, FILTER, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec};
+    use super::{EFFECT, FILTER, GRADE, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec};
+
+    /// 反差号数：Ilford 的 12 档（00、0、½ … 5），00 和 0 之间没有半号；−1 写作 00（第 22.7 节）。
+    #[test]
+    fn grade_snaps_to_ilford_filters() {
+        assert_eq!(GRADE.snap(-0.8), -1.0);
+        assert_eq!(GRADE.snap(-0.3), 0.0);
+        assert_eq!(GRADE.snap(2.3), 2.5);
+        assert_eq!(GRADE.snap(9.0), 5.0);
+        assert_eq!(GRADE.format(-1.0), "00");
+        assert_eq!(GRADE.format(0.0), "0");
+        assert_eq!(GRADE.format(3.5), "3.5");
+        assert_eq!(GRADE.parse("00"), Some(-1.0));
+        assert_eq!(GRADE.parse("4.4"), Some(4.5));
+        let mut positions: Vec<f64> = (0..=12)
+            .map(|i| GRADE.snap(-1.0 + 0.5 * f64::from(i)))
+            .collect();
+        positions.dedup();
+        assert_eq!(positions.len(), 12);
+    }
 
     #[test]
     fn steps_divide_one() {
-        for spec in [NEGATIVE_EXPOSURE, EFFECT, PRINT_EXPOSURE, FILTER] {
+        for spec in [NEGATIVE_EXPOSURE, EFFECT, PRINT_EXPOSURE, FILTER, GRADE] {
             let per_unit = 1.0 / spec.step;
             assert!((per_unit - per_unit.round()).abs() < 1e-9, "{spec:?}");
             assert!(spec.input_step >= spec.step, "{spec:?}");

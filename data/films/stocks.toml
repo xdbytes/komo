@@ -459,3 +459,65 @@ dir_interlayer = [
 ]
 # E-88 第 4 页：Diffuse rms Granularity = 10（48 μm，gross diffuse visual density of 1.0）
 granularity = { rms_at_1 = 10.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 11.0 }
+
+# ---------------------------------------------------------------------------
+# 黑白负片与黑白相纸（阶段 3，格式第 3 版，胶片模型规格第 22 节，D-39）
+# ---------------------------------------------------------------------------
+
+[[stock]]
+id = "kodak-tri-x-400"
+name = "Kodak Tri-X 400"
+kind = "bw_negative"
+datasheet = "kodak-tri-x-400-f4017"
+curve = "d76_8min"           # F-4017 第 9 页 D-76 大罐 8 min（第 5 页 68°F 推荐 7¾ min，D-39 补充）
+sensitivity = "d_1_0"        # F-4017 第 8 页 D = 1.0 > Gross Fog（胶片模型规格第 22.2 节）
+log_h_ref = -1.6922366216770504   # lg(8.125 / 400)，胶片模型规格第 22.3 节
+illuminant = "D55"           # F-4017 第 2 页 Daylight（D-28）
+filters = { yellow = "kodak-wratten-2-no-8", orange = "kodak-wratten-2-no-21", red = "kodak-wratten-2-no-25", green = "kodak-wratten-2-no-58" }
+# 135 带防光晕层，光晕手定（照第 21.4 节 E-6 的做法，D-39 补充）
+halation_radius_um = 220.0
+halation_weight = 0.010
+# F-4017 第 6 页：Diffuse rms Granularity 17（net diffuse density 1.0，48 μm；HC-110 B 显影）
+granularity = { rms_at_1 = 17.0, rms_basis = "net", aperture_um = 48.0, cloud_diameter_um = 13.0 }
+
+[[stock]]
+id = "kodak-t-max-100"
+name = "Kodak T-Max 100"
+kind = "bw_negative"
+datasheet = "kodak-t-max-100-f4016"
+curve = "d76_7_5min"         # F-4016 第 8 页 D-76 小罐 7.5 min（第 3 页 68°F 推荐 7¼ min，D-39 补充）
+sensitivity = "d_1_0"        # F-4016 第 8 页 1.0 greater than D-min
+log_h_ref = -1.090176630349088    # lg(8.125 / 100)，胶片模型规格第 22.3 节
+illuminant = "D55"           # F-4016 第 8 页特性曲线 Exposure: Daylight
+filters = { yellow = "kodak-wratten-2-no-8", orange = "kodak-wratten-2-no-21", red = "kodak-wratten-2-no-25", green = "kodak-wratten-2-no-58" }
+halation_radius_um = 220.0
+halation_weight = 0.010
+# F-4016 第 8 页：Diffuse rms Granularity 8（net diffuse density 1.00，48 μm；D-76 显影）
+granularity = { rms_at_1 = 8.0, rms_basis = "net", aperture_um = 48.0, cloud_diameter_um = 9.0 }
+
+[[stock]]
+id = "kodak-t-max-400"
+name = "Kodak T-Max 400"
+kind = "bw_negative"
+datasheet = "kodak-t-max-400-f4043"
+curve = "d76_8min"           # F-4043 第 8 页 D-76 小罐 8 min（第 3 页 68°F 推荐 7½ min，D-39 补充）
+sensitivity = "d_1_0"        # F-4043 第 7 页 D=1.0 greater than D-min
+log_h_ref = -1.6922366216770504   # lg(8.125 / 400)，胶片模型规格第 22.3 节
+illuminant = "D55"           # F-4043 第 8 页特性曲线 Exposure: Daylight
+filters = { yellow = "kodak-wratten-2-no-8", orange = "kodak-wratten-2-no-21", red = "kodak-wratten-2-no-25", green = "kodak-wratten-2-no-58" }
+halation_radius_um = 220.0
+halation_weight = 0.010
+# F-4043 第 7 页：Diffuse rms Granularity 10（net diffuse density 1.00，48 μm；D-76 显影）
+granularity = { rms_at_1 = 10.0, rms_basis = "net", aperture_um = 48.0, cloud_diameter_um = 10.0 }
+
+[[stock]]
+id = "ilford-multigrade-v-rc"
+name = "Ilford Multigrade V RC Deluxe"
+kind = "bw_paper"
+datasheet = "ilford-multigrade-v-rc-2020"
+
+[[stock]]
+id = "ilford-multigrade-fb-warmtone"
+name = "Ilford Multigrade FB Warmtone"
+kind = "bw_paper"
+datasheet = "ilford-multigrade-fb-warmtone-2013"

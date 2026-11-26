@@ -2,6 +2,8 @@
 
 > 状态：**已定（2026-11-23，项目所有者照推荐定）**，和[胶片模型规格](film-model.md)第二轮一起定（路线图 M3“胶片数据格式”，决定记录 D-32）。许可是保留所有权利（D-27）。2026-11-23 随“按规格逐级实现”做了：工具 `spektrum-digitize pack`（`crates/spektrum-digitize/src/pack/`），引擎 `spektrum_core::film::FilmStock`、`FilmLibrary`，桌面 `crates/spektrum-desktop/src/films.rs`；生成的胶片包在 `data/films/`。
 
+> **阶段 3（2026-11-26 定，D-39）**：胶片包升格式第 3 版（加 `kind = "bw_negative"`、`"bw_paper"`，第 3.2 节），编辑状态升第 5 版（第 5.3 节），和胶片模型规格第 22 节一起定。
+
 胶片模型要的胶片、相纸数据怎么存、怎么生成、怎么交给引擎。要满足的（需求 SIM-05、SIM-06、第 8 节）：
 
 - 内部编号和显示名分开：改显示名不影响预设、参数附属文件和金样图（SIM-06）。
@@ -106,7 +108,7 @@ blue = [……]
 |---|---|
 | `format` | 胶片包格式的版本。引擎只认得的版本；以后加 MTF、颗粒（M4）、透射的正片（M5）时升版 |
 | `id` | **内部编号**（SIM-06）：小写字母、数字、连字符，“厂商-型号”；定了就不改、不重用。编辑状态、预设、金样图都只记它。手册换版不换编号（`kodak-portra-400` 不带手册号） |
-| `kind` | `negative`（彩色负片）、`reversal`（彩色正片 / 反转片，阶段 2，D-39；Status A 递减特性曲线，必需 `[exposure]`/`[spatial]`/`[granularity]`，可选 `spectral.dmin`，跳过印放直连 L5 透射扫描）、`paper`（彩色相纸，反射）或 `print_film`（电影正片，透射，M5；Status A 特性曲线，可选 `spectral.dmin`，界面按介质分组并与负片自由搭配，D-36） |
+| `kind` | `negative`（彩色负片）、`reversal`（彩色正片 / 反转片，阶段 2，D-39；Status A 递减特性曲线，必需 `[exposure]`/`[spatial]`/`[granularity]`，可选 `spectral.dmin`，跳过印放直连 L5 透射扫描）、`bw_negative`（黑白负片，阶段 3，格式第 3 版）、`bw_paper`（黑白可变反差相纸，阶段 3，格式第 3 版）、`paper`（彩色相纸，反射）或 `print_film`（电影正片，透射，M5；Status A 特性曲线，可选 `spectral.dmin`，界面按介质分组并与负片自由搭配，D-36） |
 | `name` | **显示名**：商品名（D-11），中英文界面一样，不进语言文件 |
 | `data_version` | 这一版数据生成的日期：数字变了它就变（数字没变、只改说明的不变）。“关于”页显示；金样图测试记下它，对不上时提示重新生成 |
 | `license`、`[[source]]` | 许可和出处（SIM-05）。“关于”页按它列出每款数据依据的手册（SIM-06） |
@@ -152,10 +154,87 @@ blue = [[0.0, 0.0123], ...]
 
 引擎同时校验：`scatter_um` ≥ 0、`halation_radius_um` > 0、`halation_weight` ∈ [0, 0.5]、`dir_sigma_um` ≥ 0、`dir_matrix` 各元素 ≥ 0 且行和使中灰反推曲线严格单调、`aperture_um` > 0、`cloud_diameter_um` ≥ 0、三条颗粒度曲线至少 2 点且横坐标严格递增。
 
+### 3.2 格式第 3 版（阶段 3，黑白负片与黑白相纸，2026-11-26 定，D-39）
+
+`format = 3`：`spektrum-digitize pack` 统一生成第 3 版，原有 29 款只是 `format` 由 2 变 3，别的字节不变，`data_version` 不变（数字没变），金样图逐位不变。引擎认第 2、3 版（第 2 版里不能出现两种黑白的 `kind`），移动端已加密的第 2 版包照样能读。
+
+**黑白负片**（`kind = "bw_negative"`）：
+
+```toml
+format = 3
+id = "kodak-tri-x-400"
+kind = "bw_negative"
+name = "Kodak Tri-X 400"
+# data_version、generated_by、license、notes、[[source]] 同第 3 节；滤镜曲线的出处 used_for = ["lens_filter"]
+
+[exposure]
+illuminant = "D55"
+log_h_ref = -1.6922            # lg(8.125 / ISO)，胶片模型规格第 22.3 节
+
+[spectral]
+start = 380
+step = 5
+sensitivity = { mono = [……] }  # 81 个，lg(cm²/erg)，全色光谱感光度（第 22.2 节）
+
+[filters]                      # 镜头滤镜的漫射光谱密度，81 个（Kodak WRATTEN 2，第 22.2 节）
+yellow = [……]                  # No. 8
+orange = [……]                  # No. 21
+red = [……]                     # No. 25
+green = [……]                   # No. 58
+
+[characteristic]
+densitometry = "visual"        # ISO 5-3 漫射视觉密度
+mono = [[-3.40, 0.31], ……]     # [lg H（lx·s）, 密度]，读出的折线原样，横坐标严格递增
+
+[spatial]                      # 都是标量（第 22.5 节）
+scatter_um = 3.2
+halation_radius_um = 220.0
+halation_weight = 0.010
+dir_sigma_um = 40.0
+dir_self = 0.25                # 邻接效应的标量抑制系数 a（A = a·I），由 pack 按手册 MTF 拟合
+
+[granularity]
+aperture_um = 48.0
+cloud_diameter_um = 13.0
+mono = [[0.0, 0.0], ……]        # [净银密度, 48 μm 下净银密度的 σ]，σ = k√d（第 22.6 节）
+```
+
+- 没有 `dye`、`dmin`（银近乎中性，L2 用净密度，第 22.4 节）。
+- `[filters]` 四条都必需，值是有限数、≥ 0；缺的、多的键报错。引擎按 无、黄、橙、红、绿 建五张曝光表（第 22.2 节）。（滤镜曲线是数字化的 Kodak 数据，同胶片数据保留所有权利，不编进引擎，胶片模型规格第 22.0 节第 2 项。）
+- `[exposure]`、`[spatial]`、`[granularity]` 必需，校验同第 3.1 节（`halation_weight` ∈ [0, 0.5]，`dir_self` ≥ 0 且使反推曲线严格单调）。
+
+**黑白相纸**（`kind = "bw_paper"`）：
+
+```toml
+format = 3
+id = "ilford-multigrade-v-rc"
+kind = "bw_paper"
+name = "Ilford Multigrade V RC Deluxe"
+
+[characteristic]
+densitometry = "visual"
+
+[[characteristic.grade]]
+grade = -1.0                   # 00 号；0–5 号写 0.0–5.0
+curve = [[1.52, 0.05], ……]     # [相对 lg H, 反射密度]，读出的折线原样
+
+[[characteristic.grade]]
+grade = 0.0
+curve = [……]
+# ……共 7 条
+```
+
+- 没有 `[spectral]`、`[exposure]`、`[spatial]`、`[granularity]`、`[filters]`。
+- `grade` 严格递增、在 [−1, 5] 里、至少 2 条；每条至少 2 点、横坐标严格递增、密度有限；每条都要能达到中灰的相纸密度 0.744727（纸基以上，第 22.7 节），否则报错。
+- 横坐标只用相对值（第 22.7 节按中灰对齐），各条之间的平移不影响结果。
+
+`stocks.toml` 的写法：黑白负片写 `curve`（用手册里哪一张图、哪一条线，例如 D-76 8 min）、`sensitivity`（用哪一条判据，`"1.0"`）、`filters`（四个键各指向一份 `data/datasheets/` 里的滤镜配方）、`log_h_ref`（数，旁边写 lg(8.125/ISO)）、`halation_*`、`granularity = { rms_at_1, rms_basis = "net", aperture_um, cloud_diameter_um }`；黑白相纸只写 `datasheet`。
+
 ## 4. 引擎怎么用
 
 - `spektrum_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片 `status-m`、必需 `dmin`、`[exposure]`、`[spatial]`、`[granularity]`；反转片 `status-a`、必需 `[exposure]`、`[spatial]`、`[granularity]`、可选 `dmin`；相纸 `status-a`、无 `dmin`/`[exposure]`/`[spatial]`/`[granularity]`；电影正片 `status-a`、可选 `dmin`、无 `[exposure]`/`[spatial]`/`[granularity]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在相机胶片特性曲线的范围里；`illuminant` 认得。
 - 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款印放介质），`FilmLibrary::resolve(film, paper)` 允许 `film` 匹配负片或反转片：解析为负片时组合印放介质建表，解析为反转片时直连透射扫描且不将无关的 `paper` 记入 `missing`；`FilmLibrary::trim_caches` 同步支持保留活跃的反转片缓存（D-38、D-39）。
+- **黑白（阶段 3）**：`FilmLibrary` 按编辑状态解析：胶片是黑白负片时，印放介质取 `[print] bw_paper`（必须是 `bw_paper`，找不到或种类不对时用默认黑白相纸 `ilford-multigrade-v-rc` 并记进 `missing`），`[print] paper` 不看；胶片是彩色负片时只看 `paper`（必须是 `paper` 或 `print_film`），`bw_paper` 不看；反转片两个都不看。库里有黑白负片就至少要有一款黑白相纸。`trim_caches` 照样按“保留的胶片 + 保留的相纸”裁。
 - 测试用仓库里的 `data/films/*.toml`（`include_str!` 只在测试里）。
 
 ## 5. 编辑状态（格式第 2 版）
@@ -225,11 +304,40 @@ grain = 1.0
 - 任何负片或正片都能选任何画幅，没有 120 规格的胶片也不限制、不提示（同日项目所有者定，照 D-36）。
 - **彩色正片兼容（阶段 2，D-39 方案 A）**：`EditState` 维持 `format = 4` 不升版。`[film] stock` 可填反转片内部编号；选中反转片时界面隐藏/禁用 `[print]` 区，而 `EditState.print` 原值原样保留，切回负片时无缝还原，旧附属文件与预设 100% 向前向后兼容。
 
+### 5.3 编辑状态（格式第 5 版，阶段 3 黑白，2026-11-26 定，D-39）
+
+```toml
+format = 5
+
+[film]
+stock = "kodak-tri-x-400"
+frame = "135"
+exposure = 0.0
+halation = 1.0
+dir = 1.0
+grain = 1.0
+bw_filter = "none"            # 镜头滤镜："none"、"yellow"、"orange"、"red"、"green"，默认 "none"
+
+[print]
+paper = "kodak-portra-endura" # 彩色相纸 / 电影正片
+bw_paper = "ilford-multigrade-v-rc"  # 黑白相纸，和 paper 分开存
+bw_grade = 2.0                # 反差号数，[-1, 5]，-1 是 00 号，默认 2
+exposure = 0.0
+cyan = 0.0
+magenta = 0.0
+yellow = 0.0
+```
+
+- 只加参数：读第 1–4 版时三项取默认值，不用写迁移代码（`edit/file.rs` 的规矩），其余照原样；测试加 `FORMAT_5_SAMPLE`，并逐版核对第 1–4 版的样本读进来以后原有参数一个不变。
+- 认不得的 `bw_filter` 按参数错误处理（同 `frame`）；`bw_grade` 必须是有限数、在 [−1, 5] 里。
+- 三项都只在用到时起作用、平时原样保留：选彩色胶片时 `bw_filter`、`bw_paper`、`bw_grade` 不动，选黑白负片时 `paper` 和青、品、黄滤色不动，切回去时各自的选择都在（D-39）。印放曝光 `exposure` 两边共用（含义一样：相对自动平衡的档数）。
+- 三项都算“风格”：预设、复制粘贴参数都带上（同 `frame`）。旧预设没有它们，套用后取默认值。
+
 ## 6. 放在哪
 
 - **仓库**：`data/films/`（`stocks.toml` 和生成的胶片包）。和 `data/datasheets/` 一样保留所有权利，不随代码的 GPL 授权（D-27），`data/films/README.md` 写明。
 - **桌面版**：打包时把胶片包放进程序的资源目录（macOS 是程序包的 `Contents/Resources/films/`，Windows、Linux 是程序目录下的 `films/`），只读；开发时（`cargo run`）读仓库的 `data/films/`（按这个顺序找，用第一个存在的目录）。启动时扫一遍目录（除了 `stocks.toml` 的 `.toml` 都当胶片包读，读不了的记日志后跳过），按 `id` 建索引。只读程序目录不违反 AGENTS.md 底线 4（那一条管的是写）。数据文件和 GPL 的程序分开存放、分发，M6 打包时核对（D-27）。
-- **iOS 版**：外壳把胶片包加密放进 App，运行时解密成同样的文本交给引擎。在 iOS 仓库里做，本仓库只保证引擎收的是文本、不内嵌数据。
+- **iOS 版**：外壳把胶片包（可以压缩）放进 App，运行时读成同样的文本交给引擎；公开仓库里有的胶片包不加密（2026-11-26 改，D-38 补充）。在移动端仓库里做，本仓库只保证引擎收的是文本、不内嵌数据。
 
 ## 7. 放弃的方案
 

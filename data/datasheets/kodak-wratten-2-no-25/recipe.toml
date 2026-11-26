@@ -1,0 +1,33 @@
+# 数字化配方：KODAK WRATTEN 2 Optical Filter No. 25（Red Tricolor）的光谱曲线（漫射密度）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-wratten-2-no-25/recipe.toml <Basic-Color-Filters-W2-25.pdf> --check <目录>
+
+[source]
+id = "kodak-wratten-2-no-25"
+title = "KODAK WRATTEN 2 Optical Filter / 25"
+publisher = "Eastman Kodak Company"
+publication = "KODAK WRATTEN 2 Optical Filter / 25 spectral curve"
+edition = "下载于 2026-11-26（文件上没印日期）"
+url = "https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-W2-25.pdf"
+sha256 = "a7f209922fce39413a1632a53952c9c0c5dc10a4e22103812d4a272d661234bb"
+retrieved = "2026-11-26"
+copyright = "Eastman Kodak Company（曲线页上没印 © 行）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "Kodak WRATTEN 2 页面（https://www.kodak.com/en/motion/page/wratten-2-filters/）的 Download Curve 链接；一页一张图，PDF 矢量路径，整页转了 90°（横轴波长沿页面 y、纵轴密度沿页面 x），配方用 rotate = 90 转回来读。",
+    "页上的说明：“While the data presented are typical of production coatings, they do not represent standards which must be met by Eastman Kodak Company.”",
+    "曲线在图里分两段：300–378 nm 的紫外漏光（在模型的 380–780 nm 以外，读出来只作记录）和 575 nm 以后的通带；两段之间出了图顶。",
+    "纵轴只画到漫射密度 3.0，曲线出了图顶的波段在图上没有数（胶片模型规格第 22.2 节：按 3.0 取）。",
+]
+
+[[figure]]
+id = "spectral_density"
+title = "KODAK WRATTEN 2 Optical Filter"
+page = 1
+rotate = 90
+region = [90, 80, 505, 660]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_density", unit = "" }
+curves = [
+    { name = "filter", near = [700, 0.05] },
+    { name = "filter_uv", near = [340, 1.8] },
+]

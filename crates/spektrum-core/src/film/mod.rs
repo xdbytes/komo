@@ -3,6 +3,7 @@
 //! 规格见仓库里的 `docs/specs/film-model.md`（各级的公式）和 `docs/specs/film-data.md`（胶片包）。
 //!
 //! - [`spectral`]：光谱网格（380–780 nm，每 5 nm）和网格上的常数光谱。
+//! - [`bw`]：黑白负片的镜头滤镜与曝光表、黑白相纸的号数表（规格第 22 节）。
 //! - [`FilmStock`]：胶片包，外壳给文本，引擎解析、校验。
 //! - [`jh`]：光谱重建的系数表（Jakob & Hanika 2019，固定亮度切片）。
 //! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好，
@@ -11,6 +12,7 @@
 //! - [`FilmStage`]：GPU 版本（WGSL），流水线的环节；[`FilmLibrary`]：外壳交来的全部胶片包。
 //! - 逐级对比、离散误差、QA-02 和金样图的测试在 `tests/`，阈值和规格第 6 节一致。
 
+pub mod bw;
 mod frame;
 mod gpu;
 pub mod jh;
@@ -23,13 +25,16 @@ pub mod spatial;
 pub mod spectral;
 mod stock;
 
+pub use bw::{
+    BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER, GradeTable,
+};
 pub use frame::Frame;
 pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
 pub use model::{
-    DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3,
-    MIDDLE_GRAY, ModelError, OpticalPrint, PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE, PrintOutput,
-    SCAN_TABLE_SIZE, integral_densities, invert, spectral_density,
+    BwPrint, DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS,
+    GranularityCurve, Lut3, MIDDLE_GRAY, ModelError, OpticalPrint, PRINT_LIGHT_KELVIN,
+    PRINT_TABLE_SIZE, PrintOutput, SCAN_TABLE_SIZE, integral_densities, invert, spectral_density,
 };
 pub use reference::{
     AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
@@ -37,7 +42,7 @@ pub use reference::{
 };
 pub use stock::{
     CameraExposure, Densitometry, FORMAT, FilmDataError, FilmStock, GranularityData, Illuminant,
-    Source, SpatialParams, StockKind,
+    OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind,
 };
 
 #[cfg(test)]

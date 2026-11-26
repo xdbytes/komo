@@ -49,7 +49,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::edit::{self, EditState, FileError};
 use spektrum_core::export_encode::ExportSpace;
-use spektrum_core::film::{FilmLibrary, Frame, StockKind};
+use spektrum_core::film::{BwFilter, FilmLibrary, Frame, StockKind};
 use spektrum_core::schedule::{Phase, RequestClock};
 
 use crate::assets::{brand_icon_large, brand_icon_small, studio_icon};
@@ -127,10 +127,12 @@ enum Param {
     Cyan,
     Magenta,
     Yellow,
+    /// 黑白相纸的反差号数（第 22.7 节）。
+    BwGrade,
 }
 
 impl Param {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::NegativeExposure,
         Self::Halation,
         Self::Dir,
@@ -139,6 +141,7 @@ impl Param {
         Self::Cyan,
         Self::Magenta,
         Self::Yellow,
+        Self::BwGrade,
     ];
 
     fn spec(self) -> ParamSpec {
@@ -147,6 +150,7 @@ impl Param {
             Self::Halation | Self::Dir | Self::Grain => param::EFFECT,
             Self::PrintExposure => param::PRINT_EXPOSURE,
             Self::Cyan | Self::Magenta | Self::Yellow => param::FILTER,
+            Self::BwGrade => param::GRADE,
         }
     }
 
@@ -161,6 +165,7 @@ impl Param {
             Self::Cyan => t!("inspector.cyan"),
             Self::Magenta => t!("inspector.magenta"),
             Self::Yellow => t!("inspector.yellow"),
+            Self::BwGrade => t!("inspector.bw_grade"),
         }
         .into()
     }
@@ -176,6 +181,7 @@ impl Param {
             Self::Cyan => t!("inspector.cyan_filter"),
             Self::Magenta => t!("inspector.magenta_filter"),
             Self::Yellow => t!("inspector.yellow_filter"),
+            Self::BwGrade => t!("inspector.bw_grade_full"),
         }
         .into()
     }
@@ -190,6 +196,7 @@ impl Param {
             Self::Cyan => state.print.cyan,
             Self::Magenta => state.print.magenta,
             Self::Yellow => state.print.yellow,
+            Self::BwGrade => state.print.bw_grade,
         }
     }
 
@@ -203,6 +210,7 @@ impl Param {
             Self::Cyan => &mut state.print.cyan,
             Self::Magenta => &mut state.print.magenta,
             Self::Yellow => &mut state.print.yellow,
+            Self::BwGrade => &mut state.print.bw_grade,
         };
         *field = value;
     }
@@ -369,6 +377,9 @@ impl Editor {
                                 t!("inspector.filter_more_yellow"),
                                 t!("inspector.filter_more_blue"),
                             ),
+                        Param::BwGrade => ctrl
+                            .with_tooltip(t!("inspector.bw_grade_tooltip"))
+                            .with_hints(t!("inspector.grade_soft"), t!("inspector.grade_hard")),
                         _ => ctrl.with_tooltip(t!("inspector.reset_hint")),
                     }
                 });
@@ -1011,7 +1022,53 @@ impl Editor {
             .is_some_and(|doc| self.is_reversal_state(doc.state()))
     }
 
-    /// 随当前胶片类别（彩色负片 ↔ 彩色正片）同步右栏曝光控件标签。
+    /// 判定给定编辑状态当前选中的是否为黑白负片（第 22 节）。
+    fn is_bw_state(&self, state: &EditState) -> bool {
+        self.library
+            .get(&state.film.stock)
+            .is_some_and(|stock| stock.kind.is_bw_negative())
+    }
+
+    /// 当前打开照片是否用黑白负片。
+    fn active_is_bw(&self) -> bool {
+        self.document
+            .as_ref()
+            .is_some_and(|doc| self.is_bw_state(doc.state()))
+    }
+
+    /// 当前一组的显示名：胶片（黑白附镜头滤镜）、印放介质（黑白附反差号数；正片没有）。`exif` 为真时
+    /// 写英文 ASCII（导出的 EXIF ImageDescription 用），否则按界面语言。
+    fn recipe_names(&self, state: &EditState, exif: bool) -> (String, Option<String>) {
+        let name = |id: &str| {
+            self.library
+                .get(id)
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| id.to_owned())
+        };
+        let film = name(&state.film.stock);
+        if self.is_reversal_state(state) {
+            return (film, None);
+        }
+        if self.is_bw_state(state) {
+            let filter = state.film.bw_filter;
+            let film = match filter.wratten() {
+                None => film,
+                Some(number) if exif => format!("{film} + Wratten No. {number}"),
+                Some(_) => format!("{film} · {}", lens_filter_text(filter).0),
+            };
+            let grade = param::GRADE.format(state.print.bw_grade);
+            let paper = name(&state.print.bw_paper);
+            let paper = if exif {
+                format!("{paper} (grade {grade})")
+            } else {
+                t!("inspector.paper_with_grade", paper = paper, grade = grade).into_owned()
+            };
+            return (film, Some(paper));
+        }
+        (film, Some(name(&state.print.paper)))
+    }
+
+    /// 随当前胶片类别（彩色负片 ↔ 彩色正片 ↔ 黑白负片）同步右栏曝光、DIR 控件标签。
     fn sync_stock_mode(&self, state: &EditState, cx: &mut Context<Self>) {
         let label: SharedString = if self.is_reversal_state(state) {
             t!("inspector.reversal_exposure")
@@ -1021,6 +1078,19 @@ impl Editor {
         .into();
         self.control(Param::NegativeExposure)
             .update(cx, |ctrl, cx| ctrl.set_label(label.clone(), label, cx));
+        let (dir_label, dir_a11y): (SharedString, SharedString) = if self.is_bw_state(state) {
+            (
+                t!("inspector.bw_adjacency").into(),
+                t!("inspector.bw_adjacency_strength").into(),
+            )
+        } else {
+            (
+                t!("inspector.dir").into(),
+                t!("inspector.dir_strength").into(),
+            )
+        };
+        self.control(Param::Dir)
+            .update(cx, |ctrl, cx| ctrl.set_label(dir_label, dir_a11y, cx));
     }
 
     fn show_photo(
@@ -1080,10 +1150,7 @@ impl Editor {
     }
 
     fn warn_missing_stocks(&self, state: &EditState, window: &mut Window, cx: &mut App) {
-        let missing = self
-            .library
-            .resolve(&state.film.stock, &state.print.paper)
-            .missing;
+        let missing = self.library.resolve_state(state).missing;
         if !missing.is_empty() {
             log::warn!("参数里的胶片数据找不到：{missing:?}，用默认的胶片和相纸显示");
             window.push_notification(
@@ -1282,9 +1349,23 @@ impl Editor {
         };
         let mut state = document.state().clone();
         match kind {
-            StockKind::Negative | StockKind::Reversal => state.film.stock = id,
+            StockKind::Negative | StockKind::Reversal | StockKind::BwNegative => {
+                state.film.stock = id;
+            }
             StockKind::Paper | StockKind::PrintFilm => state.print.paper = id,
+            // 黑白相纸和彩色相纸分开存，切换黑白/彩色胶片互不覆盖（film-data.md 第 5.3 节）。
+            StockKind::BwPaper => state.print.bw_paper = id,
         }
+        self.commit(state, window, cx);
+    }
+
+    /// 换黑白负片的镜头滤镜：记一步（胶片模型规格第 22.2 节）。
+    fn on_bw_filter(&mut self, filter: BwFilter, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        state.film.bw_filter = filter;
         self.commit(state, window, cx);
     }
 
@@ -1697,21 +1778,9 @@ impl Editor {
             window.push_notification(Notification::info(t!("export.already_running")), cx);
             return;
         }
-        let state = document.state();
-        let is_reversal = self.is_reversal_state(state);
-        let film_name: SharedString = self
-            .library
-            .get(&state.film.stock)
-            .map(|s| s.name.clone())
-            .unwrap_or_else(|| state.film.stock.clone())
-            .into();
-        let paper_name: Option<SharedString> = (!is_reversal).then(|| {
-            self.library
-                .get(&state.print.paper)
-                .map(|s| s.name.clone())
-                .unwrap_or_else(|| state.print.paper.clone())
-                .into()
-        });
+        let (film_name, paper_name) = self.recipe_names(document.state(), false);
+        let film_name: SharedString = film_name.into();
+        let paper_name: Option<SharedString> = paper_name.map(Into::into);
         let photo_size = document.size();
         let editor = cx.entity().downgrade();
 
@@ -1785,18 +1854,8 @@ impl Editor {
             (photo_id, pane.gpu(), pane.uploaded_waiter())
         };
         let state = document.state().clone();
-        let is_reversal = self.is_reversal_state(&state);
-        let film_name = self
-            .library
-            .get(&state.film.stock)
-            .map(|s| s.name.clone())
-            .unwrap_or_else(|| state.film.stock.clone());
-        let paper_name = (!is_reversal).then(|| {
-            self.library
-                .get(&state.print.paper)
-                .map(|s| s.name.clone())
-                .unwrap_or_else(|| state.print.paper.clone())
-        });
+        // EXIF 的 ImageDescription 写英文 ASCII（黑白附 Wratten 编号和号数）。
+        let (film_name, paper_name) = self.recipe_names(&state, true);
         let out_name: SharedString = file_name(&output_path).into();
         let request = ExportRequest {
             format,
@@ -1919,21 +1978,10 @@ impl Editor {
         let Some(document) = &self.document else {
             return t!("editor.brand_tagline").into();
         };
-        let state = document.state();
-        let film = self
-            .library
-            .get(&state.film.stock)
-            .map(|s| s.name.as_str())
-            .unwrap_or(state.film.stock.as_str());
-        if self.is_reversal_state(state) {
-            return film.to_owned().into();
+        match self.recipe_names(document.state(), false) {
+            (film, None) => film.into(),
+            (film, Some(paper)) => format!("{film} → {paper}").into(),
         }
-        let paper = self
-            .library
-            .get(&state.print.paper)
-            .map(|s| s.name.as_str())
-            .unwrap_or(state.print.paper.as_str());
-        format!("{film} → {paper}").into()
     }
 
     /// 顶栏一体式透明标题栏：左区胶片栏/照片条开关与品牌标识 + 右区精炼工具簇。
@@ -2132,6 +2180,7 @@ impl Editor {
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
         let is_reversal = self.active_is_reversal();
+        let is_bw = self.active_is_bw();
         let state = self.document.as_ref().map(Document::state);
         let photo_size = self.document.as_ref().map(Document::size);
         let fg = theme.foreground;
@@ -2272,6 +2321,7 @@ impl Editor {
 
         let active_film = state.map(|s| s.film.stock.as_str());
         let active_paper = state.map(|s| s.print.paper.as_str());
+        let active_bw_paper = state.map(|s| s.print.bw_paper.as_str());
 
         let tile_grid = || {
             div()
@@ -2302,29 +2352,46 @@ impl Editor {
             );
         }
 
-        let mut reversals = PanelSection::new(t!("inspector.color_reversal")).divided();
-        for (index, (brand, tiles)) in self.stock_gallery.reversal_groups.iter().enumerate() {
-            reversals = reversals.child(
-                v_flex()
-                    .gap_2()
-                    .when(index > 0, |el| el.mt_1())
-                    .child(
-                        div()
-                            .text_size(px(10.0))
-                            .font_semibold()
-                            .text_color(muted_fg)
-                            .child(*brand),
-                    )
-                    .child(tile_grid().children(tiles.iter().map(|tile| {
-                        let selected = active_film == Some(tile.id.as_ref());
-                        render_stock_tile(tile, selected, disabled)
-                    }))),
-            );
-        }
+        let brand_groups = |title: SharedString, groups: &[(&'static str, Vec<StockTile>)]| {
+            let mut section = PanelSection::new(title).divided();
+            for (index, (brand, tiles)) in groups.iter().enumerate() {
+                section = section.child(
+                    v_flex()
+                        .gap_2()
+                        .when(index > 0, |el| el.mt_1())
+                        .child(
+                            div()
+                                .text_size(px(10.0))
+                                .font_semibold()
+                                .text_color(muted_fg)
+                                .child(*brand),
+                        )
+                        .child(tile_grid().children(tiles.iter().map(|tile| {
+                            let selected = active_film == Some(tile.id.as_ref());
+                            render_stock_tile(tile, selected, disabled)
+                        }))),
+                );
+            }
+            section
+        };
+        let reversals = brand_groups(
+            t!("inspector.color_reversal").into(),
+            &self.stock_gallery.reversal_groups,
+        );
+        let bw_negatives = brand_groups(
+            t!("inspector.bw_negative").into(),
+            &self.stock_gallery.bw_negative_groups,
+        );
 
-        // 选中彩色正片时，印放介质区灰显禁用并加注「正片直扫」微徽标，底层 EditState.print 原值保留（D-39 方案 A）。
+        // 印放介质区随胶片切换：彩色负片列彩色相纸与电影正片，黑白负片列黑白相纸（第 22.7 节）；选中彩色
+        // 正片时灰显禁用并加注「正片直扫」微徽标，底层 EditState.print 原值保留（D-39 方案 A）。
         let print_disabled = disabled || is_reversal;
-        let mut print_media = PanelSection::new(t!("inspector.print_medium")).divided();
+        let print_title = if is_bw {
+            t!("inspector.bw_paper")
+        } else {
+            t!("inspector.print_medium")
+        };
+        let mut print_media = PanelSection::new(print_title).divided();
         if is_reversal {
             print_media = print_media.trailing(
                 GlassSurface::badge()
@@ -2335,14 +2402,23 @@ impl Editor {
                     .child(t!("inspector.direct_scan_badge")),
             );
         }
-        let print_media = print_media.child(
-            tile_grid()
-                .when(is_reversal, |el| el.opacity(0.65))
-                .children(self.stock_gallery.print_tiles.iter().map(|tile| {
-                    let selected = !is_reversal && active_paper == Some(tile.id.as_ref());
-                    render_stock_tile(tile, selected, print_disabled)
+        let print_media = if is_bw {
+            print_media.child(
+                tile_grid().children(self.stock_gallery.bw_paper_tiles.iter().map(|tile| {
+                    let selected = active_bw_paper == Some(tile.id.as_ref());
+                    render_stock_tile(tile, selected, disabled)
                 })),
-        );
+            )
+        } else {
+            print_media.child(
+                tile_grid()
+                    .when(is_reversal, |el| el.opacity(0.65))
+                    .children(self.stock_gallery.print_tiles.iter().map(|tile| {
+                        let selected = !is_reversal && active_paper == Some(tile.id.as_ref());
+                        render_stock_tile(tile, selected, print_disabled)
+                    })),
+            )
+        };
 
         GlassSurface::pane()
             .flex()
@@ -2364,6 +2440,7 @@ impl Editor {
                     .overflow_y_scrollbar()
                     .child(negatives)
                     .child(reversals)
+                    .child(bw_negatives)
                     .child(print_media),
             )
     }
@@ -3041,8 +3118,11 @@ impl Editor {
         };
 
         let is_reversal = self.active_is_reversal();
+        let is_bw = self.active_is_bw();
         let film_section_title = if is_reversal {
             t!("inspector.reversal")
+        } else if is_bw {
+            t!("inspector.bw_negative_section")
         } else {
             t!("inspector.negative")
         };
@@ -3067,6 +3147,12 @@ impl Editor {
                         .text_color(muted_fg)
                         .child(t!("inspector.reversal_print_notice")),
                 )
+        } else if is_bw {
+            // 黑白：印放曝光 + 反差号数，不显示青、品、黄滤色（原值保留，第 22.7 节）。
+            PanelSection::new(t!("inspector.print"))
+                .divided()
+                .child(self.control(Param::PrintExposure).clone())
+                .child(self.control(Param::BwGrade).clone())
         } else {
             PanelSection::new(t!("inspector.print"))
                 .divided()
@@ -3154,6 +3240,9 @@ impl Editor {
                 PanelSection::new(film_section_title)
                     .divided()
                     .child(self.render_frame_row(cx))
+                    .when(is_bw, |section| {
+                        section.child(self.render_lens_filter_row(cx))
+                    })
                     .child(self.control(Param::NegativeExposure).clone())
                     .child(
                         v_flex()
@@ -3236,6 +3325,93 @@ impl Editor {
                             .child(t!("inspector.frame")),
                     )
                     .when(frame != Frame::default(), |row| {
+                        row.child(
+                            div()
+                                .flex_none()
+                                .size(px(4.0))
+                                .rounded_full()
+                                .bg(tokens.modified_dot),
+                        )
+                    }),
+            )
+            .child(switch)
+    }
+
+    /// 黑白负片的镜头滤镜（第 22.2 节）：标签（不是“无”时带指示点，双击复位）+ 带滤片色点的分段胶囊，
+    /// 和画幅那一行同一条脊线。
+    fn render_lens_filter_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let tokens = StudioTokens::of(cx);
+        let disabled = self.document.is_none();
+        let filter = self
+            .document
+            .as_ref()
+            .map(|document| document.state().film.bw_filter)
+            .unwrap_or_default();
+        let selected = filter.index();
+        let editor = cx.entity().downgrade();
+        let switch = BwFilter::ALL
+            .iter()
+            .fold(
+                PillSwitch::new("lens-filter", selected, t!("inspector.lens_filter")),
+                |switch, filter| {
+                    let (label, description) = lens_filter_text(*filter);
+                    match filter {
+                        BwFilter::None => switch.option(label, description),
+                        BwFilter::Yellow => {
+                            switch.option_with_dot(label, description, tokens.lens_yellow)
+                        }
+                        BwFilter::Orange => {
+                            switch.option_with_dot(label, description, tokens.lens_orange)
+                        }
+                        BwFilter::Red => {
+                            switch.option_with_dot(label, description, tokens.lens_red)
+                        }
+                        BwFilter::Green => {
+                            switch.option_with_dot(label, description, tokens.lens_green)
+                        }
+                    }
+                },
+            )
+            .disabled(disabled)
+            .on_change(move |index, window, cx| {
+                let _ = editor.update(cx, |editor, cx| {
+                    editor.on_bw_filter(BwFilter::ALL[index], window, cx);
+                });
+            });
+        h_flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                h_flex()
+                    .id("lens-filter-label")
+                    .items_center()
+                    .gap_1p5()
+                    .tooltip(|window, cx| {
+                        Tooltip::new(SharedString::from(t!("inspector.lens_filter_tooltip")))
+                            .build(window, cx)
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            if event.click_count >= 2 {
+                                this.on_bw_filter(BwFilter::None, window, cx);
+                            }
+                        }),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_medium()
+                            .text_color(if disabled {
+                                theme.muted_foreground
+                            } else {
+                                theme.foreground
+                            })
+                            .child(t!("inspector.lens_filter")),
+                    )
+                    .when(filter != BwFilter::None, |row| {
                         row.child(
                             div()
                                 .flex_none()
@@ -3693,6 +3869,27 @@ impl Render for Editor {
 type Opened = (Photo, Sidecar, Result<Option<EditState>, LoadError>);
 
 /// 画幅在胶囊上的字（各语言一样的通称）和悬停说明。
+/// 黑白负片镜头滤镜胶囊上的字和悬停说明（第 22.2 节）。
+fn lens_filter_text(filter: BwFilter) -> (SharedString, SharedString) {
+    let (label, description) = match filter {
+        BwFilter::None => (t!("inspector.lens_none"), t!("inspector.lens_none_tooltip")),
+        BwFilter::Yellow => (
+            t!("inspector.lens_yellow"),
+            t!("inspector.lens_yellow_tooltip"),
+        ),
+        BwFilter::Orange => (
+            t!("inspector.lens_orange"),
+            t!("inspector.lens_orange_tooltip"),
+        ),
+        BwFilter::Red => (t!("inspector.lens_red"), t!("inspector.lens_red_tooltip")),
+        BwFilter::Green => (
+            t!("inspector.lens_green"),
+            t!("inspector.lens_green_tooltip"),
+        ),
+    };
+    (label.into(), description.into())
+}
+
 fn frame_text(frame: Frame) -> (&'static str, SharedString) {
     let (label, description) = match frame {
         Frame::F135 => ("135", t!("inspector.frame_135")),

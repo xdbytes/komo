@@ -239,6 +239,75 @@ inspector:
   reversal_print_notice:
     zh-CN: 彩色正片（反转片）冲洗后直接透射扫描，不经过放大机印放与滤色。切换回负片将自动恢复此前的印放参数。
     en: Color reversal (slide) film is direct-scanned after development without optical printing or filtration. Switching back to a negative restores your print settings.
+  bw_negative:
+    zh-CN: 黑白负片
+    en: B&W Negative
+  bw_negative_section:
+    zh-CN: 黑白负片
+    en: B&W Negative
+  bw_paper:
+    zh-CN: 黑白相纸
+    en: B&W Paper
+  bw_grade:
+    zh-CN: 反差号数
+    en: Grade
+  bw_grade_full:
+    zh-CN: 黑白相纸反差号数
+    en: B&W paper contrast grade
+  bw_grade_tooltip:
+    zh-CN: Ilford MULTIGRADE 的滤镜号数：00 最软、5 最硬，半号一档。换号数时中灰的亮度不变（相当于暗房里换号数后重新试条）。双击复位到 2 号。
+    en: Ilford MULTIGRADE filter grade, from 00 (softest) to 5 (hardest) in half grades. Changing grade keeps the mid-gray brightness (like re-testing after a grade change in the darkroom). Double-click to reset to grade 2.
+  grade_soft:
+    zh-CN: 软
+    en: Soft
+  grade_hard:
+    zh-CN: 硬
+    en: Hard
+  paper_with_grade:
+    zh-CN: "%{paper}（%{grade} 号）"
+    en: "%{paper} (grade %{grade})"
+  bw_adjacency:
+    zh-CN: 边缘（邻接效应）
+    en: Edges (Adjacency)
+  bw_adjacency_strength:
+    zh-CN: 邻接效应强度
+    en: Adjacency effect strength
+  lens_filter:
+    zh-CN: 镜头滤镜
+    en: Lens Filter
+  lens_filter_tooltip:
+    zh-CN: 黑白摄影的镜头色滤镜（Kodak WRATTEN 2 的光谱曲线）。按挂上滤镜以后的光测光：中灰亮度不变，彩色物体按滤镜透过的光谱拉开明暗。双击复位到无滤镜。
+    en: Color lens filters for black-and-white photography (Kodak WRATTEN 2 spectral curves). Metered through the filter, mid-gray stays the same while colored subjects get lighter or darker by what the filter passes. Double-click to remove the filter.
+  lens_none:
+    zh-CN: 无
+    en: "Off"
+  lens_none_tooltip:
+    zh-CN: 不加滤镜
+    en: No filter
+  lens_yellow:
+    zh-CN: 黄
+    en: "Y"
+  lens_yellow_tooltip:
+    zh-CN: 黄镜（Kodak WRATTEN 2 No. 8）：适度压暗蓝天，云层更清楚
+    en: "Yellow (Kodak WRATTEN 2 No. 8): moderately darkens blue sky, brings out clouds"
+  lens_orange:
+    zh-CN: 橙
+    en: "O"
+  lens_orange_tooltip:
+    zh-CN: 橙镜（Kodak WRATTEN 2 No. 21）：明显压暗蓝天，肤色更亮、更通透
+    en: "Orange (Kodak WRATTEN 2 No. 21): strongly darkens blue sky, lightens skin tones"
+  lens_red:
+    zh-CN: 红
+    en: "R"
+  lens_red_tooltip:
+    zh-CN: 红镜（Kodak WRATTEN 2 No. 25）：蓝天几乎压成黑色，风光更戏剧化，红色物体变亮
+    en: "Red (Kodak WRATTEN 2 No. 25): turns blue sky nearly black for dramatic landscapes, lightens reds"
+  lens_green:
+    zh-CN: 绿
+    en: "G"
+  lens_green_tooltip:
+    zh-CN: 绿镜（Kodak WRATTEN 2 No. 58）：树叶变亮，肤色和红色变暗
+    en: "Green (Kodak WRATTEN 2 No. 58): lightens foliage, darkens skin tones and reds"
   reset_hint:
     zh-CN: 双击标签或滑块复位
     en: Double-click label or slider to reset
@@ -555,6 +624,15 @@ about:
   group_reversals:
     zh-CN: 彩色正片（%{count}）
     en: Color Reversal Films (%{count})
+  group_bw_negatives:
+    zh-CN: 黑白负片（%{count}）
+    en: B&W Negative Films (%{count})
+  group_bw_papers:
+    zh-CN: 黑白相纸（%{count}）
+    en: B&W Papers (%{count})
+  source_lens_filter_line:
+    zh-CN: 镜头滤镜曲线：%{source}
+    en: "Lens filter curve: %{source}"
   group_papers:
     zh-CN: 彩色相纸（%{count}）
     en: Color Papers (%{count})

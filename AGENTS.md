@@ -13,7 +13,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版和移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v5：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算）、胶片环节 `film`（L1–L5、胶片包、建表与缓存裁剪）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
+| `crates/spektrum-core` | 胶片引擎，桌面版和移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v5：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算）、胶片环节 `film`（L1–L5、彩色负片 / 彩色正片 / 黑白（`film::bw`）、胶片包、建表与缓存裁剪）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
 | `crates/spektrum-raw` | 桌面专用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler），DNG 的无损 JPEG 解压、线性化和 OpcodeList 自己写 |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：主题与毛玻璃光学令牌（`src/theme.rs`）、用户通用设置（`src/settings.rs`）、毛玻璃基础组件（`src/ui/`）、图标与品牌资源（`src/assets.rs`）、界面与左侧文件浏览器/设置页（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |

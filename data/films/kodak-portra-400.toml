@@ -1,5 +1,5 @@
 # 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
-format = 2
+format = 3
 id = "kodak-portra-400"
 kind = "negative"
 name = "Kodak Portra 400"

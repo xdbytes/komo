@@ -53,3 +53,17 @@ fn probe_reversal_xyz(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     probe[index] = vec4<f32>(scan_xyz(probe_c_input(gid)), 0.0);
 }
+
+// 黑白（第 22.7 节）：号数插值后的相纸密度 D_g（输入的第 0 个通道是净银密度 d）。
+@compute @workgroup_size(8, 8)
+fn probe_bw_density(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let index = probe_index(gid);
+    if index < 0 {
+        return;
+    }
+    let u = params.print_offsets.x - probe_c_input(gid).x;
+    let k = u32(params.print_offsets.y);
+    let t = params.print_offsets.z;
+    let density = (1.0 - t) * grade_lookup(k, u) + t * grade_lookup(k + 1u, u);
+    probe[index] = vec4<f32>(u, density, 0.0, 0.0);
+}

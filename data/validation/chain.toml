@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/spektrum-digitize/src/chain/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 221
+passed = 247
 failed = 0
 
 [[check]]
@@ -2886,6 +2886,362 @@ p95_de00 = 12.96
 worst_sample = 88.0
 
 [[check]]
+check = "bw_gray_lock"
+subject = "kodak-tri-x-400 → ilford-multigrade-v-rc"
+title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+notes = ["号数表按中灰对齐，自动平衡 b = 正常曝光点中灰的负片净密度（闭式解）；号数插值不改变中灰"]
+
+[check.measured]
+cases = 65.0
+max_de00 = 0.0
+max_reflectance_error = 0.0
+
+[[check]]
+check = "bw_gray_scale"
+subject = "kodak-tri-x-400 → ilford-multigrade-v-rc"
+title = "黑白：00、2、5 号上场景的灰（以下 3 档到以上 3 档）印出来随曝光单调变亮，输出 R = G = B"
+passed = true
+limit = "单调"
+notes = ["中灰（0 档）恒为 L* 49.5；lstar_±2 是正常曝光点以下、以上 2 档的灰印出来的明度，号数越高两头拉得越开"]
+
+[check.measured]
+"grade_00_lstar_+2" = 76.6658
+grade_00_lstar_-2 = 32.5219
+"grade_2_lstar_+2" = 92.4819
+grade_2_lstar_-2 = 14.2939
+"grade_5_lstar_+2" = 98.9721
+grade_5_lstar_-2 = 9.928
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-tri-x-400 → ilford-multigrade-v-rc / cie-13.3"
+title = "黑白：CIE 13.3:1995 的 14 块测试色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.0926
+green_mean = 0.0151
+none_max = 0.0887
+none_mean = 0.0312
+orange_max = 0.1417
+orange_mean = 0.0212
+red_max = 0.2489
+red_mean = 0.0534
+yellow_max = 0.119
+yellow_mean = 0.0137
+
+[[check]]
+check = "bw_filter_direction"
+subject = "kodak-tri-x-400 → ilford-multigrade-v-rc"
+title = "黑白：CIE 13.3 的强蓝（TCS 12）在 无 → 黄 → 橙 下依次变暗、红镜不比黄镜亮，强红（TCS 09）反过来，强绿（TCS 11）在绿镜下变亮（按真光谱，2 号相纸的反射率）"
+passed = true
+limit = "方向对"
+notes = ["橙、红两镜之间不排先后：深蓝色样印到 2 号已到纸的最大黑度（反射率约 0.010），TCS 12 在 650 nm 以后反射率回升，红镜的 TTL 补偿会把这一段放大（T-Max 400 红镜比橙镜亮 0.0004）"]
+
+[check.measured]
+tcs09_red_none = 0.0904
+tcs09_red_orange = 0.2661
+tcs09_red_red = 0.5223
+tcs09_red_yellow = 0.1647
+tcs11_green_green = 0.2846
+tcs11_green_none = 0.149
+tcs12_blue_none = 0.0909
+tcs12_blue_orange = 0.0112
+tcs12_blue_red = 0.011
+tcs12_blue_yellow = 0.0236
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-tri-x-400 → ilford-multigrade-v-rc / cie-224"
+title = "黑白：CIE 224:2017 的 99 块色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.1322
+green_mean = 0.0157
+none_max = 0.2305
+none_mean = 0.0376
+orange_max = 0.0944
+orange_mean = 0.0158
+red_max = 0.1685
+red_mean = 0.0443
+yellow_max = 0.0793
+yellow_mean = 0.011
+
+[[check]]
+check = "bw_gray_lock"
+subject = "kodak-t-max-100 → ilford-multigrade-v-rc"
+title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+notes = ["号数表按中灰对齐，自动平衡 b = 正常曝光点中灰的负片净密度（闭式解）；号数插值不改变中灰"]
+
+[check.measured]
+cases = 65.0
+max_de00 = 0.0
+max_reflectance_error = 0.0
+
+[[check]]
+check = "bw_gray_scale"
+subject = "kodak-t-max-100 → ilford-multigrade-v-rc"
+title = "黑白：00、2、5 号上场景的灰（以下 3 档到以上 3 档）印出来随曝光单调变亮，输出 R = G = B"
+passed = true
+limit = "单调"
+notes = ["中灰（0 档）恒为 L* 49.5；lstar_±2 是正常曝光点以下、以上 2 档的灰印出来的明度，号数越高两头拉得越开"]
+
+[check.measured]
+"grade_00_lstar_+2" = 78.5563
+grade_00_lstar_-2 = 27.318
+"grade_2_lstar_+2" = 94.1396
+grade_2_lstar_-2 = 10.4984
+"grade_5_lstar_+2" = 99.0399
+grade_5_lstar_-2 = 9.1451
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-t-max-100 → ilford-multigrade-v-rc / cie-13.3"
+title = "黑白：CIE 13.3:1995 的 14 块测试色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.0959
+green_mean = 0.0164
+none_max = 0.132
+none_mean = 0.0367
+orange_max = 0.0428
+orange_mean = 0.0117
+red_max = 0.2295
+red_mean = 0.0407
+yellow_max = 0.0233
+yellow_mean = 0.0058
+
+[[check]]
+check = "bw_filter_direction"
+subject = "kodak-t-max-100 → ilford-multigrade-v-rc"
+title = "黑白：CIE 13.3 的强蓝（TCS 12）在 无 → 黄 → 橙 下依次变暗、红镜不比黄镜亮，强红（TCS 09）反过来，强绿（TCS 11）在绿镜下变亮（按真光谱，2 号相纸的反射率）"
+passed = true
+limit = "方向对"
+notes = ["橙、红两镜之间不排先后：深蓝色样印到 2 号已到纸的最大黑度（反射率约 0.010），TCS 12 在 650 nm 以后反射率回升，红镜的 TTL 补偿会把这一段放大（T-Max 400 红镜比橙镜亮 0.0004）"]
+
+[check.measured]
+tcs09_red_none = 0.032
+tcs09_red_orange = 0.2486
+tcs09_red_red = 0.5468
+tcs09_red_yellow = 0.0954
+tcs11_green_green = 0.3217
+tcs11_green_none = 0.1479
+tcs12_blue_none = 0.0972
+tcs12_blue_orange = 0.0099
+tcs12_blue_red = 0.0099
+tcs12_blue_yellow = 0.0205
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-t-max-100 → ilford-multigrade-v-rc / cie-224"
+title = "黑白：CIE 224:2017 的 99 块色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.1647
+green_mean = 0.0198
+none_max = 0.2975
+none_mean = 0.0539
+orange_max = 0.056
+orange_mean = 0.0135
+red_max = 0.1662
+red_mean = 0.0388
+yellow_max = 0.0248
+yellow_mean = 0.0082
+
+[[check]]
+check = "bw_gray_lock"
+subject = "kodak-t-max-400 → ilford-multigrade-v-rc"
+title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+notes = ["号数表按中灰对齐，自动平衡 b = 正常曝光点中灰的负片净密度（闭式解）；号数插值不改变中灰"]
+
+[check.measured]
+cases = 65.0
+max_de00 = 0.0
+max_reflectance_error = 0.0
+
+[[check]]
+check = "bw_gray_scale"
+subject = "kodak-t-max-400 → ilford-multigrade-v-rc"
+title = "黑白：00、2、5 号上场景的灰（以下 3 档到以上 3 档）印出来随曝光单调变亮，输出 R = G = B"
+passed = true
+limit = "单调"
+notes = ["中灰（0 档）恒为 L* 49.5；lstar_±2 是正常曝光点以下、以上 2 档的灰印出来的明度，号数越高两头拉得越开"]
+
+[check.measured]
+"grade_00_lstar_+2" = 78.7063
+grade_00_lstar_-2 = 33.8118
+"grade_2_lstar_+2" = 94.2312
+grade_2_lstar_-2 = 16.0193
+"grade_5_lstar_+2" = 99.0399
+grade_5_lstar_-2 = 10.3253
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-t-max-400 → ilford-multigrade-v-rc / cie-13.3"
+title = "黑白：CIE 13.3:1995 的 14 块测试色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.1431
+green_mean = 0.0226
+none_max = 0.0723
+none_mean = 0.0268
+orange_max = 0.0974
+orange_mean = 0.0208
+red_max = 0.4333
+red_mean = 0.084
+yellow_max = 0.0795
+yellow_mean = 0.0172
+
+[[check]]
+check = "bw_filter_direction"
+subject = "kodak-t-max-400 → ilford-multigrade-v-rc"
+title = "黑白：CIE 13.3 的强蓝（TCS 12）在 无 → 黄 → 橙 下依次变暗、红镜不比黄镜亮，强红（TCS 09）反过来，强绿（TCS 11）在绿镜下变亮（按真光谱，2 号相纸的反射率）"
+passed = true
+limit = "方向对"
+notes = ["橙、红两镜之间不排先后：深蓝色样印到 2 号已到纸的最大黑度（反射率约 0.010），TCS 12 在 650 nm 以后反射率回升，红镜的 TTL 补偿会把这一段放大（T-Max 400 红镜比橙镜亮 0.0004）"]
+
+[check.measured]
+tcs09_red_none = 0.0928
+tcs09_red_orange = 0.2801
+tcs09_red_red = 0.6029
+tcs09_red_yellow = 0.1527
+tcs11_green_green = 0.2967
+tcs11_green_none = 0.1717
+tcs12_blue_none = 0.0969
+tcs12_blue_orange = 0.0127
+tcs12_blue_red = 0.0131
+tcs12_blue_yellow = 0.0351
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-t-max-400 → ilford-multigrade-v-rc / cie-224"
+title = "黑白：CIE 224:2017 的 99 块色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.1837
+green_mean = 0.023
+none_max = 0.1748
+none_mean = 0.0321
+orange_max = 0.0723
+orange_mean = 0.016
+red_max = 0.2161
+red_mean = 0.0673
+yellow_max = 0.0827
+yellow_mean = 0.0182
+
+[[check]]
+check = "bw_gray_lock"
+subject = "kodak-tri-x-400 → ilford-multigrade-fb-warmtone"
+title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+notes = ["号数表按中灰对齐，自动平衡 b = 正常曝光点中灰的负片净密度（闭式解）；号数插值不改变中灰"]
+
+[check.measured]
+cases = 65.0
+max_de00 = 0.0
+max_reflectance_error = 0.0
+
+[[check]]
+check = "bw_gray_scale"
+subject = "kodak-tri-x-400 → ilford-multigrade-fb-warmtone"
+title = "黑白：00、2、5 号上场景的灰（以下 3 档到以上 3 档）印出来随曝光单调变亮，输出 R = G = B"
+passed = true
+limit = "单调"
+notes = ["中灰（0 档）恒为 L* 49.5；lstar_±2 是正常曝光点以下、以上 2 档的灰印出来的明度，号数越高两头拉得越开"]
+
+[check.measured]
+"grade_00_lstar_+2" = 84.2818
+grade_00_lstar_-2 = 27.824
+"grade_2_lstar_+2" = 89.0476
+grade_2_lstar_-2 = 21.3316
+"grade_5_lstar_+2" = 98.9097
+grade_5_lstar_-2 = 6.4777
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-tri-x-400 → ilford-multigrade-fb-warmtone / cie-13.3"
+title = "黑白：CIE 13.3:1995 的 14 块测试色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.0926
+green_mean = 0.0151
+none_max = 0.0887
+none_mean = 0.0312
+orange_max = 0.1417
+orange_mean = 0.0212
+red_max = 0.2489
+red_mean = 0.0534
+yellow_max = 0.119
+yellow_mean = 0.0137
+
+[[check]]
+check = "bw_filter_direction"
+subject = "kodak-tri-x-400 → ilford-multigrade-fb-warmtone"
+title = "黑白：CIE 13.3 的强蓝（TCS 12）在 无 → 黄 → 橙 下依次变暗、红镜不比黄镜亮，强红（TCS 09）反过来，强绿（TCS 11）在绿镜下变亮（按真光谱，2 号相纸的反射率）"
+passed = true
+limit = "方向对"
+notes = ["橙、红两镜之间不排先后：深蓝色样印到 2 号已到纸的最大黑度（反射率约 0.010），TCS 12 在 650 nm 以后反射率回升，红镜的 TTL 补偿会把这一段放大（T-Max 400 红镜比橙镜亮 0.0004）"]
+
+[check.measured]
+tcs09_red_none = 0.1091
+tcs09_red_orange = 0.2711
+tcs09_red_red = 0.4993
+tcs09_red_yellow = 0.17
+tcs11_green_green = 0.2939
+tcs11_green_none = 0.1583
+tcs12_blue_none = 0.1095
+tcs12_blue_orange = 0.0109
+tcs12_blue_red = 0.0102
+tcs12_blue_yellow = 0.0446
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-tri-x-400 → ilford-multigrade-fb-warmtone / cie-224"
+title = "黑白：CIE 224:2017 的 99 块色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.1322
+green_mean = 0.0157
+none_max = 0.2305
+none_mean = 0.0376
+orange_max = 0.0944
+orange_mean = 0.0158
+red_max = 0.1685
+red_mean = 0.0443
+yellow_max = 0.0793
+yellow_mean = 0.011
+
+[[check]]
 check = "reversal_exposure_anchor"
 subject = "fujichrome-velvia-50"
 title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
@@ -5050,6 +5406,186 @@ red_5_8192px = 119.1642
 red_5_datasheet = 118.089
 
 [[check]]
+check = "negative_mtf"
+subject = "kodak-tri-x-400"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 kodak-tri-x-400-f4017 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 112.1284
+blue_10_6000px = 112.1644
+blue_10_8192px = 112.9715
+blue_10_datasheet = 110.7849
+blue_20_2560px = 105.7939
+blue_20_6000px = 104.0298
+blue_20_8192px = 106.5123
+blue_20_datasheet = 103.8898
+blue_30_2560px = 94.6094
+blue_30_6000px = 84.9663
+blue_30_8192px = 88.0375
+blue_30_datasheet = 91.6933
+blue_5_2560px = 105.0261
+blue_5_6000px = 105.0667
+blue_5_8192px = 105.2621
+blue_5_datasheet = 109.226
+green_10_2560px = 112.1284
+green_10_6000px = 112.1644
+green_10_8192px = 112.9715
+green_10_datasheet = 110.7849
+green_20_2560px = 105.7939
+green_20_6000px = 104.0298
+green_20_8192px = 106.5123
+green_20_datasheet = 103.8898
+green_30_2560px = 94.6094
+green_30_6000px = 84.9663
+green_30_8192px = 88.0375
+green_30_datasheet = 91.6933
+green_5_2560px = 105.0261
+green_5_6000px = 105.0667
+green_5_8192px = 105.2621
+green_5_datasheet = 109.226
+max_diff_2560px = 4.1999
+max_diff_6000px = 6.727
+max_diff_8192px = 3.9639
+red_10_2560px = 112.1284
+red_10_6000px = 112.1644
+red_10_8192px = 112.9715
+red_10_datasheet = 110.7849
+red_20_2560px = 105.7939
+red_20_6000px = 104.0298
+red_20_8192px = 106.5123
+red_20_datasheet = 103.8898
+red_30_2560px = 94.6094
+red_30_6000px = 84.9663
+red_30_8192px = 88.0375
+red_30_datasheet = 91.6933
+red_5_2560px = 105.0261
+red_5_6000px = 105.0667
+red_5_8192px = 105.2621
+red_5_datasheet = 109.226
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-t-max-100"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 kodak-t-max-100-f4016 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 115.8889
+blue_10_6000px = 115.2147
+blue_10_8192px = 115.1344
+blue_10_datasheet = 111.9102
+blue_20_2560px = 117.8909
+blue_20_6000px = 115.0032
+blue_20_8192px = 114.6562
+blue_20_datasheet = 113.3837
+blue_30_2560px = 117.2725
+blue_30_6000px = 110.569
+blue_30_8192px = 109.7063
+blue_30_datasheet = 111.3594
+blue_5_2560px = 107.2701
+blue_5_6000px = 107.1348
+blue_5_8192px = 107.1161
+blue_5_datasheet = 108.6973
+green_10_2560px = 115.8889
+green_10_6000px = 115.2147
+green_10_8192px = 115.1344
+green_10_datasheet = 111.9102
+green_20_2560px = 117.8909
+green_20_6000px = 115.0032
+green_20_8192px = 114.6562
+green_20_datasheet = 113.3837
+green_30_2560px = 117.2725
+green_30_6000px = 110.569
+green_30_8192px = 109.7063
+green_30_datasheet = 111.3594
+green_5_2560px = 107.2701
+green_5_6000px = 107.1348
+green_5_8192px = 107.1161
+green_5_datasheet = 108.6973
+max_diff_2560px = 5.9131
+max_diff_6000px = 3.3046
+max_diff_8192px = 3.2242
+red_10_2560px = 115.8889
+red_10_6000px = 115.2147
+red_10_8192px = 115.1344
+red_10_datasheet = 111.9102
+red_20_2560px = 117.8909
+red_20_6000px = 115.0032
+red_20_8192px = 114.6562
+red_20_datasheet = 113.3837
+red_30_2560px = 117.2725
+red_30_6000px = 110.569
+red_30_8192px = 109.7063
+red_30_datasheet = 111.3594
+red_5_2560px = 107.2701
+red_5_6000px = 107.1348
+red_5_8192px = 107.1161
+red_5_datasheet = 108.6973
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-t-max-400"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 kodak-t-max-400-f4043 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 121.6343
+blue_10_6000px = 121.3465
+blue_10_8192px = 121.4588
+blue_10_datasheet = 120.4038
+blue_20_2560px = 118.4027
+blue_20_6000px = 115.5874
+blue_20_8192px = 115.9852
+blue_20_datasheet = 121.1215
+blue_30_2560px = 111.8832
+blue_30_6000px = 101.1805
+blue_30_8192px = 101.806
+blue_30_datasheet = 102.5371
+blue_5_2560px = 109.7639
+blue_5_6000px = 109.7484
+blue_5_8192px = 109.7741
+blue_5_datasheet = 110.9797
+green_10_2560px = 121.6343
+green_10_6000px = 121.3465
+green_10_8192px = 121.4588
+green_10_datasheet = 120.4038
+green_20_2560px = 118.4027
+green_20_6000px = 115.5874
+green_20_8192px = 115.9852
+green_20_datasheet = 121.1215
+green_30_2560px = 111.8832
+green_30_6000px = 101.1805
+green_30_8192px = 101.806
+green_30_datasheet = 102.5371
+green_5_2560px = 109.7639
+green_5_6000px = 109.7484
+green_5_8192px = 109.7741
+green_5_datasheet = 110.9797
+max_diff_2560px = 9.3461
+max_diff_6000px = 5.5341
+max_diff_8192px = 5.1363
+red_10_2560px = 121.6343
+red_10_6000px = 121.3465
+red_10_8192px = 121.4588
+red_10_datasheet = 120.4038
+red_20_2560px = 118.4027
+red_20_6000px = 115.5874
+red_20_8192px = 115.9852
+red_20_datasheet = 121.1215
+red_30_2560px = 111.8832
+red_30_6000px = 101.1805
+red_30_8192px = 101.806
+red_30_datasheet = 102.5371
+red_5_2560px = 109.7639
+red_5_6000px = 109.7484
+red_5_8192px = 109.7741
+red_5_datasheet = 110.9797
+
+[[check]]
 check = "negative_granularity"
 subject = "fujicolor-pro-160s"
 title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 fujicolor-pro-160s-af3174e 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
@@ -5560,3 +6096,87 @@ max_aperture = 0.0267
 max_relative = 0.0071
 visual_datasheet = 10.0
 visual_engine = 9.9289
+
+[[check]]
+check = "negative_granularity"
+subject = "kodak-tri-x-400"
+title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 kodak-tri-x-400-f4017 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9784
+"aperture_1.53um_model" = 0.9986
+"aperture_14.06um" = 0.9296
+"aperture_14.06um_model" = 0.931
+"aperture_23.44um" = 0.7881
+"aperture_23.44um_model" = 0.7828
+"aperture_3.09um" = 0.977
+"aperture_3.09um_model" = 0.994
+"aperture_4.39um" = 0.9985
+"aperture_4.39um_model" = 0.9884
+"aperture_6.00um" = 0.9734
+"aperture_6.00um_model" = 0.9745
+"aperture_9.00um" = 0.979
+"aperture_9.00um_model" = 0.9642
+max_aperture = 0.0266
+max_relative = 0.0026
+visual_datasheet = 17.0
+visual_engine = 16.9556
+
+[[check]]
+check = "negative_granularity"
+subject = "kodak-t-max-100"
+title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 kodak-t-max-100-f4016 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9787
+"aperture_1.53um_model" = 0.998
+"aperture_14.06um" = 0.9279
+"aperture_14.06um_model" = 0.9269
+"aperture_23.44um" = 0.7846
+"aperture_23.44um_model" = 0.7787
+"aperture_3.09um" = 0.9743
+"aperture_3.09um_model" = 0.992
+"aperture_4.39um" = 0.9956
+"aperture_4.39um_model" = 0.985
+"aperture_6.00um" = 0.9675
+"aperture_6.00um_model" = 0.9685
+"aperture_9.00um" = 0.9703
+"aperture_9.00um_model" = 0.9592
+max_aperture = 0.0325
+max_relative = 0.0041
+visual_datasheet = 8.0
+visual_engine = 7.9669
+
+[[check]]
+check = "negative_granularity"
+subject = "kodak-t-max-400"
+title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 kodak-t-max-400-f4043 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9786
+"aperture_1.53um_model" = 0.9982
+"aperture_14.06um" = 0.9283
+"aperture_14.06um_model" = 0.9278
+"aperture_23.44um" = 0.7854
+"aperture_23.44um_model" = 0.7796
+"aperture_3.09um" = 0.9751
+"aperture_3.09um_model" = 0.9926
+"aperture_4.39um" = 0.9964
+"aperture_4.39um_model" = 0.986
+"aperture_6.00um" = 0.9691
+"aperture_6.00um_model" = 0.9702
+"aperture_9.00um" = 0.9748
+"aperture_9.00um_model" = 0.9605
+max_aperture = 0.0309
+max_relative = 0.0041
+visual_datasheet = 10.0
+visual_engine = 9.9591

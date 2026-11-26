@@ -7,8 +7,8 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 4 版（2026-11-25）：`[film]` 新增画幅 `frame`（默认 135，`docs/specs/film-data.md` 第 5.2 节）。
-//! 各版的变化见 `file.rs` 开头。
+//! 格式第 5 版（2026-11-26，阶段 3 黑白）：`[film]` 新增镜头滤镜 `bw_filter`，`[print]` 新增黑白相纸
+//! `bw_paper` 和反差号数 `bw_grade`（`docs/specs/film-data.md` 第 5.3 节）。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -19,7 +19,8 @@ pub use history::History;
 use std::fmt;
 
 use crate::film::{
-    DEFAULT_NEGATIVE, DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, Frame,
+    BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER, DEFAULT_NEGATIVE,
+    DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, Frame,
 };
 
 use serde::{Deserialize, Serialize};
@@ -62,14 +63,20 @@ pub struct Film {
     /// 物理颗粒强度倍率：1.0 为标称物理值，0.0 关闭，有效范围 [0, [`EFFECT_LIMIT`]]（D-35）。
     #[serde(default = "default_effect")]
     pub grain: f64,
+    /// 镜头色滤镜：只对黑白负片起作用，别的胶片原样保留（胶片模型规格第 22.2 节，格式第 5 版）。
+    pub bw_filter: BwFilter,
 }
 
 /// `[print]`：相纸、印放曝光和滤色（胶片模型规格第 13.2 节）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Print {
-    /// 相纸的内部编号。
+    /// 彩色相纸或电影正片的内部编号（彩色负片用）。
     pub paper: String,
+    /// 黑白相纸的内部编号（黑白负片用，和 `paper` 分开存，格式第 5 版，film-data.md 第 5.3 节）。
+    pub bw_paper: String,
+    /// 黑白相纸的反差号数：−1 是 00 号，有效范围 [[`BW_GRADE_MIN`], [`BW_GRADE_MAX`]]（第 22.7 节）。
+    pub bw_grade: f64,
     /// 印放曝光，档，0 是自动平衡的曝光，有效范围 ±[`EXPOSURE_LIMIT`]。
     pub exposure: f64,
     /// 印放滤色，CC，0 是自动平衡的滤色，有效范围 ±[`FILTER_LIMIT`]。
@@ -87,6 +94,7 @@ impl Default for Film {
             halation: 1.0,
             dir: 1.0,
             grain: 1.0,
+            bw_filter: BwFilter::None,
         }
     }
 }
@@ -95,6 +103,8 @@ impl Default for Print {
     fn default() -> Self {
         Self {
             paper: DEFAULT_PAPER.to_string(),
+            bw_paper: DEFAULT_BW_PAPER.to_string(),
+            bw_grade: DEFAULT_BW_GRADE,
             exposure: 0.0,
             cyan: 0.0,
             magenta: 0.0,
@@ -113,6 +123,12 @@ impl EditState {
         within_range("film.halation", self.film.halation, 0.0, EFFECT_LIMIT)?;
         within_range("film.dir", self.film.dir, 0.0, EFFECT_LIMIT)?;
         within_range("film.grain", self.film.grain, 0.0, EFFECT_LIMIT)?;
+        within_range(
+            "print.bw_grade",
+            self.print.bw_grade,
+            BW_GRADE_MIN,
+            BW_GRADE_MAX,
+        )?;
         within("print.exposure", self.print.exposure, EXPOSURE_LIMIT)?;
         within("print.cyan", self.print.cyan, FILTER_LIMIT)?;
         within("print.magenta", self.print.magenta, FILTER_LIMIT)?;

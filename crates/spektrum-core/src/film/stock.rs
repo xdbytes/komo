@@ -10,8 +10,12 @@ use serde::Deserialize;
 use super::spectral::{self, COUNT, Spectrum};
 use crate::densitometry::{self, Response};
 
-/// 引擎认得的胶片包格式版本（film-data.md 第 3、3.1 节）。
-pub const FORMAT: i64 = 2;
+/// 引擎认得的最新胶片包格式版本（film-data.md 第 3、3.1、3.2 节），`spektrum-digitize pack` 写这一版。
+pub const FORMAT: i64 = 3;
+/// 引擎还认得的最旧的格式版本：第 2 版里没有黑白（film-data.md 第 3.2 节）。
+pub const OLDEST_FORMAT: i64 = 2;
+/// 黑白相纸每条号数曲线必须能达到的密度（纸基以上）：中灰 −lg 0.18（胶片模型规格第 22.7 节）。
+const BW_PAPER_MIDDLE_DENSITY: f64 = 0.744_727_494_896_693_9;
 
 /// 峰值归一的染料曲线，最大值离 1 允许的差（film-data.md 第 4 节）。
 const DYE_PEAK_TOLERANCE: f64 = 1e-9;
@@ -27,6 +31,10 @@ pub enum StockKind {
     Paper,
     /// 电影正片（透射，例如 Kodak VISION 2383，M5）。
     PrintFilm,
+    /// 黑白负片（阶段 3，胶片模型规格第 22 节）。
+    BwNegative,
+    /// 黑白可变反差相纸（阶段 3，第 22.7 节）。
+    BwPaper,
 }
 
 impl StockKind {
@@ -36,12 +44,24 @@ impl StockKind {
             Self::Reversal => "reversal",
             Self::Paper => "paper",
             Self::PrintFilm => "print_film",
+            Self::BwNegative => "bw_negative",
+            Self::BwPaper => "bw_paper",
         }
     }
 
-    /// 是否为相机拍摄胶片（彩色负片或彩色正片/反转片）。
+    /// 是否为相机拍摄胶片（彩色负片、彩色正片/反转片或黑白负片）。
     pub fn is_camera_film(self) -> bool {
-        matches!(self, Self::Negative | Self::Reversal)
+        matches!(self, Self::Negative | Self::Reversal | Self::BwNegative)
+    }
+
+    /// 是否为黑白负片（第 22 节）。
+    pub fn is_bw_negative(self) -> bool {
+        matches!(self, Self::BwNegative)
+    }
+
+    /// 是否为黑白相纸（第 22.7 节）。
+    pub fn is_bw_paper(self) -> bool {
+        matches!(self, Self::BwPaper)
     }
 
     /// 是否为彩色正片（反转片，冲洗后直接透射扫描，无相纸印放阶段，D-39）。
@@ -49,16 +69,20 @@ impl StockKind {
         matches!(self, Self::Reversal)
     }
 
-    /// 是否为印放介质（反射相纸或透射电影正片，界面允许与任意负片自由搭配，D-36）。
+    /// 是否为彩色印放介质（反射相纸或透射电影正片，界面允许与任意彩色负片自由搭配，D-36）。
+    /// 黑白相纸不算（只配黑白负片，见 [`StockKind::is_bw_paper`]）。
     pub fn is_print_media(self) -> bool {
         matches!(self, Self::Paper | Self::PrintFilm)
     }
 
-    /// DIR 化学扩散抑制的符号：负片为 −1（有效曝光 x − A·c̄），反转片为 +1（x + A·c̄，规格第 21.3 节）。
+    /// DIR 化学扩散抑制的符号：负片（彩色、黑白）为 −1（有效曝光 x − A·c̄），反转片为 +1
+    /// （x + A·c̄，规格第 21.3、22.5 节）。
     pub fn dir_sign(self) -> f64 {
         match self {
             Self::Reversal => 1.0,
-            Self::Negative | Self::Paper | Self::PrintFilm => -1.0,
+            Self::Negative | Self::Paper | Self::PrintFilm | Self::BwNegative | Self::BwPaper => {
+                -1.0
+            }
         }
     }
 }
@@ -97,14 +121,17 @@ pub enum Densitometry {
     StatusM,
     /// 相纸（第 14 节）。
     StatusA,
+    /// 黑白负片、黑白相纸：ISO 5-3 漫射视觉密度（第 22.4、22.7 节）。
+    Visual,
 }
 
 impl Densitometry {
-    /// 红、绿、蓝三个通道的光谱乘积表。
-    pub fn responses(self) -> &'static [Response; 3] {
+    /// 红、绿、蓝三个通道的光谱乘积表；视觉密度（黑白）只有一个通道，引擎也不用它反解，返回 `None`。
+    pub fn responses(self) -> Option<&'static [Response; 3]> {
         match self {
-            Self::StatusM => &densitometry::STATUS_M,
-            Self::StatusA => &densitometry::STATUS_A,
+            Self::StatusM => Some(&densitometry::STATUS_M),
+            Self::StatusA => Some(&densitometry::STATUS_A),
+            Self::Visual => None,
         }
     }
 }
@@ -158,7 +185,21 @@ pub struct GranularityData {
     pub curves: [Vec<[f64; 2]>; 3],
 }
 
+/// 黑白相纸的一条号数曲线（film-data.md 第 3.2 节）。
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaperGrade {
+    /// 反差号数：−1 是 00 号，0–5 是 0–5 号。
+    pub grade: f64,
+    /// `[相对 lg H, 反射密度]` 的折线，横坐标严格递增。
+    pub curve: Vec<[f64; 2]>,
+}
+
 /// 一款胶片或相纸，已经校验过。光谱都在胶片模型的网格上（380–780 nm，每 5 nm）。
+///
+/// 黑白负片是“三层相同”的特例（胶片模型规格第 22.1 节）：`sensitivity`、`characteristic` 三项都是
+/// 胶片包里那一条，`dye` 三条都是 1（银近乎中性，不用），空间参数的三层写同样的数、DIR 矩阵是标量乘单位阵，
+/// 颗粒度三条相同。黑白相纸只有 `grades`；`sensitivity` 是 0、`dye` 是 1、`characteristic` 是空的，都不用。
 #[derive(Clone, Debug, PartialEq)]
 pub struct FilmStock {
     /// 内部编号（SIM-06）。
@@ -186,6 +227,11 @@ pub struct FilmStock {
     pub spatial: Option<SpatialParams>,
     /// 颗粒度曲线，只有负片有（格式第 2 版）。
     pub granularity: Option<GranularityData>,
+    /// 镜头滤镜的漫射光谱密度：黄、橙、红、绿（Kodak WRATTEN 2 No. 8、21、25、58），只有黑白负片有
+    /// （格式第 3 版，第 22.2 节）。
+    pub filters: Option<[Spectrum; 4]>,
+    /// 黑白相纸的号数曲线，号数严格递增（格式第 3 版，第 22.7 节）；别的种类是空的。
+    pub grades: Vec<PaperGrade>,
 }
 
 #[derive(Deserialize)]
@@ -274,30 +320,62 @@ impl FilmStock {
     /// 解析并校验胶片包的文本（film-data.md 第 4 节）。
     pub fn from_toml(text: &str) -> Result<Self, FilmDataError> {
         let mut table: toml::Table = text.parse().map_err(FilmDataError::Syntax)?;
-        match table.remove("format") {
-            Some(toml::Value::Integer(FORMAT)) => {}
+        let format = match table.remove("format") {
+            Some(toml::Value::Integer(found)) if (OLDEST_FORMAT..=FORMAT).contains(&found) => found,
             Some(toml::Value::Integer(found)) => return Err(FilmDataError::Format { found }),
             Some(_) => return Err(invalid("format", "应该是整数")),
             None => return Err(invalid("format", "缺少格式版本")),
+        };
+        let bw = match table.get("kind") {
+            Some(toml::Value::String(kind)) if kind == "bw_negative" => Some(StockKind::BwNegative),
+            Some(toml::Value::String(kind)) if kind == "bw_paper" => Some(StockKind::BwPaper),
+            _ => None,
+        };
+        match bw {
+            Some(kind) if format < 3 => Err(invalid(
+                "kind",
+                format!("{} 要格式第 3 版，这个文件是第 {format} 版", kind.as_str()),
+            )),
+            Some(StockKind::BwNegative) => {
+                let raw: RawBwNegative = table.try_into().map_err(FilmDataError::Fields)?;
+                raw.validate()
+            }
+            Some(_) => {
+                let raw: RawBwPaper = table.try_into().map_err(FilmDataError::Fields)?;
+                raw.validate()
+            }
+            None => {
+                let raw: RawStock = table.try_into().map_err(FilmDataError::Fields)?;
+                raw.validate()
+            }
         }
-        let raw: RawStock = table.try_into().map_err(FilmDataError::Fields)?;
-        raw.validate()
     }
+}
+
+/// 黑白的两种 kind 有自己的字段布局（film-data.md 第 3.2 节），`RawStock` 不收；`from_toml` 按 kind 分流，
+/// 走不到这里。
+fn bw_in_color_layout() -> FilmDataError {
+    invalid("kind", "黑白负片、黑白相纸按格式第 3 版的黑白布局读")
+}
+
+/// 内部编号只能用小写字母、数字、连字符。
+fn check_id(id: &str) -> Result<(), FilmDataError> {
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        return Err(invalid(
+            "id",
+            format!("“{id}” 只能用小写字母、数字、连字符"),
+        ));
+    }
+    Ok(())
 }
 
 impl RawStock {
     fn validate(self) -> Result<FilmStock, FilmDataError> {
-        if self.id.is_empty()
-            || !self
-                .id
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        {
-            return Err(invalid(
-                "id",
-                format!("“{}” 只能用小写字母、数字、连字符", self.id),
-            ));
-        }
+        check_id(&self.id)?;
         let kind = match self.kind.as_str() {
             "negative" => StockKind::Negative,
             "reversal" => StockKind::Reversal,
@@ -411,6 +489,7 @@ impl RawStock {
             (StockKind::PrintFilm, Some(_), _) => {
                 return Err(invalid("exposure", "电影正片没有 [exposure]"));
             }
+            (StockKind::BwNegative | StockKind::BwPaper, _, _) => return Err(bw_in_color_layout()),
         };
 
         let spatial = match (kind, self.spatial) {
@@ -422,6 +501,7 @@ impl RawStock {
             (StockKind::Paper | StockKind::PrintFilm, Some(_)) => {
                 return Err(invalid("spatial", "相纸和电影正片没有 [spatial]"));
             }
+            (StockKind::BwNegative | StockKind::BwPaper, _) => return Err(bw_in_color_layout()),
         };
         let granularity = match (kind, self.granularity) {
             (StockKind::Negative | StockKind::Reversal, Some(raw)) => {
@@ -437,6 +517,7 @@ impl RawStock {
             (StockKind::Paper | StockKind::PrintFilm, Some(_)) => {
                 return Err(invalid("granularity", "相纸和电影正片没有 [granularity]"));
             }
+            (StockKind::BwNegative | StockKind::BwPaper, _) => return Err(bw_in_color_layout()),
         };
 
         Ok(FilmStock {
@@ -456,6 +537,286 @@ impl RawStock {
             characteristic,
             spatial,
             granularity,
+            filters: None,
+            grades: Vec::new(),
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 格式第 3 版：黑白负片、黑白相纸（film-data.md 第 3.2 节）
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBwNegative {
+    id: String,
+    #[allow(dead_code)]
+    kind: String,
+    name: String,
+    data_version: String,
+    generated_by: String,
+    license: String,
+    #[serde(default)]
+    notes: Vec<String>,
+    #[serde(default, rename = "source")]
+    sources: Vec<Source>,
+    exposure: RawExposure,
+    spectral: RawBwSpectral,
+    filters: RawFilters,
+    characteristic: RawBwCharacteristic,
+    spatial: RawBwSpatial,
+    granularity: RawBwGranularity,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBwSpectral {
+    start: i64,
+    step: i64,
+    sensitivity: RawMono,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMono {
+    mono: Vec<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFilters {
+    yellow: Vec<f64>,
+    orange: Vec<f64>,
+    red: Vec<f64>,
+    green: Vec<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBwCharacteristic {
+    densitometry: String,
+    mono: Vec<[f64; 2]>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBwSpatial {
+    scatter_um: f64,
+    halation_radius_um: f64,
+    halation_weight: f64,
+    dir_sigma_um: f64,
+    dir_self: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBwGranularity {
+    aperture_um: f64,
+    cloud_diameter_um: f64,
+    mono: Vec<[f64; 2]>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBwPaper {
+    id: String,
+    #[allow(dead_code)]
+    kind: String,
+    name: String,
+    data_version: String,
+    generated_by: String,
+    license: String,
+    #[serde(default)]
+    notes: Vec<String>,
+    #[serde(default, rename = "source")]
+    sources: Vec<Source>,
+    characteristic: RawBwPaperCharacteristic,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBwPaperCharacteristic {
+    densitometry: String,
+    #[serde(default, rename = "grade")]
+    grades: Vec<PaperGrade>,
+}
+
+fn check_visual(densitometry: &str, kind: StockKind) -> Result<(), FilmDataError> {
+    if densitometry != "visual" {
+        return Err(invalid(
+            "characteristic.densitometry",
+            format!("{} 不能用 “{densitometry}”（应该是 visual）", kind.as_str()),
+        ));
+    }
+    Ok(())
+}
+
+fn check_grid(start: i64, step: i64) -> Result<(), FilmDataError> {
+    if start != i64::from(spectral::LAMBDA_MIN) || step != i64::from(spectral::STEP) {
+        return Err(invalid(
+            "spectral",
+            format!(
+                "网格是 start = {start}、step = {step}，固定为 {}、{}",
+                spectral::LAMBDA_MIN,
+                spectral::STEP
+            ),
+        ));
+    }
+    Ok(())
+}
+
+impl RawBwNegative {
+    fn validate(self) -> Result<FilmStock, FilmDataError> {
+        let kind = StockKind::BwNegative;
+        check_id(&self.id)?;
+        check_visual(&self.characteristic.densitometry, kind)?;
+        check_grid(self.spectral.start, self.spectral.step)?;
+        let sensitivity = spectrum("spectral.sensitivity.mono", self.spectral.sensitivity.mono)?;
+        let filters = [
+            ("yellow", self.filters.yellow),
+            ("orange", self.filters.orange),
+            ("red", self.filters.red),
+            ("green", self.filters.green),
+        ]
+        .map(|(name, values)| {
+            let key = format!("filters.{name}");
+            let values = spectrum(&key, values)?;
+            if values.iter().any(|v| *v < 0.0) {
+                return Err(invalid(key, "滤镜的密度必须 ≥ 0"));
+            }
+            Ok(values)
+        });
+        let [yellow, orange, red, green] = filters;
+        let filters = [yellow?, orange?, red?, green?];
+        let mono = curve("mono", self.characteristic.mono)?;
+
+        let illuminant = Illuminant::parse(&self.exposure.illuminant).ok_or_else(|| {
+            invalid(
+                "exposure.illuminant",
+                format!("认不得 “{}”", self.exposure.illuminant),
+            )
+        })?;
+        let log_h_ref = self.exposure.log_h_ref;
+        if !log_h_ref.is_finite() || log_h_ref < mono[0][0] || log_h_ref > mono[mono.len() - 1][0] {
+            return Err(invalid(
+                "exposure.log_h_ref",
+                format!("{log_h_ref} 不在特性曲线的范围里"),
+            ));
+        }
+
+        let sp = self.spatial;
+        if !sp.dir_self.is_finite() || sp.dir_self < 0.0 {
+            return Err(invalid("spatial.dir_self", "必须是 ≥ 0 的有限数"));
+        }
+        let a = sp.dir_self;
+        let spatial = validate_spatial(RawSpatial {
+            scatter_um: [sp.scatter_um; 3],
+            halation_radius_um: sp.halation_radius_um,
+            halation_weight: [sp.halation_weight; 3],
+            dir_sigma_um: [sp.dir_sigma_um; 3],
+            dir_matrix: [[a, 0.0, 0.0], [0.0, a, 0.0], [0.0, 0.0, a]],
+        })?;
+        let g = self.granularity;
+        let granularity = validate_granularity(RawGranularity {
+            aperture_um: g.aperture_um,
+            cloud_diameter_um: g.cloud_diameter_um,
+            red: g.mono.clone(),
+            green: g.mono.clone(),
+            blue: g.mono,
+        })
+        .map_err(|error| match error {
+            FilmDataError::Invalid { key, reason } => FilmDataError::Invalid {
+                key: key.replace("granularity.red", "granularity.mono"),
+                reason,
+            },
+            other => other,
+        })?;
+
+        Ok(FilmStock {
+            id: self.id,
+            kind,
+            name: self.name,
+            data_version: self.data_version,
+            generated_by: self.generated_by,
+            license: self.license,
+            notes: self.notes,
+            sources: self.sources,
+            exposure: Some(CameraExposure {
+                illuminant,
+                log_h_ref,
+            }),
+            sensitivity: [sensitivity; 3],
+            dye: [[1.0; COUNT]; 3],
+            dmin: None,
+            densitometry: Densitometry::Visual,
+            characteristic: [mono.clone(), mono.clone(), mono],
+            spatial: Some(spatial),
+            granularity: Some(granularity),
+            filters: Some(filters),
+            grades: Vec::new(),
+        })
+    }
+}
+
+impl RawBwPaper {
+    fn validate(self) -> Result<FilmStock, FilmDataError> {
+        let kind = StockKind::BwPaper;
+        check_id(&self.id)?;
+        check_visual(&self.characteristic.densitometry, kind)?;
+        let mut grades = self.characteristic.grades;
+        if grades.len() < 2 {
+            return Err(invalid("characteristic.grade", "至少要 2 条号数曲线"));
+        }
+        for (n, grade) in grades.iter_mut().enumerate() {
+            let key = format!("characteristic.grade[{n}]");
+            if !grade.grade.is_finite() || !(-1.0..=5.0).contains(&grade.grade) {
+                return Err(invalid(
+                    key,
+                    format!("号数 {} 不在 [-1, 5] 里", grade.grade),
+                ));
+            }
+            grade.curve = curve(&format!("grade[{n}]"), std::mem::take(&mut grade.curve))?;
+            let lo = grade.curve.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+            let hi = grade.curve.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
+            if hi - lo < BW_PAPER_MIDDLE_DENSITY {
+                return Err(invalid(
+                    key,
+                    format!(
+                        "纸基以上最高只到 {:.4}，达不到中灰的 {BW_PAPER_MIDDLE_DENSITY:.6}",
+                        hi - lo
+                    ),
+                ));
+            }
+        }
+        if let Some(pair) = grades.windows(2).find(|w| w[1].grade <= w[0].grade) {
+            return Err(invalid(
+                "characteristic.grade",
+                format!(
+                    "号数没有严格递增：{} 之后是 {}",
+                    pair[0].grade, pair[1].grade
+                ),
+            ));
+        }
+        Ok(FilmStock {
+            id: self.id,
+            kind,
+            name: self.name,
+            data_version: self.data_version,
+            generated_by: self.generated_by,
+            license: self.license,
+            notes: self.notes,
+            sources: self.sources,
+            exposure: None,
+            sensitivity: [[0.0; COUNT]; 3],
+            dye: [[1.0; COUNT]; 3],
+            dmin: None,
+            densitometry: Densitometry::Visual,
+            characteristic: [Vec::new(), Vec::new(), Vec::new()],
+            spatial: None,
+            granularity: None,
+            filters: None,
+            grades,
         })
     }
 }
@@ -603,7 +964,10 @@ impl fmt::Display for FilmDataError {
         match self {
             Self::Syntax(error) => write!(f, "胶片包不是合法的 TOML：{error}"),
             Self::Format { found } => {
-                write!(f, "胶片包的格式版本是 {found}，本程序只认得 {FORMAT}")
+                write!(
+                    f,
+                    "胶片包的格式版本是 {found}，本程序只认得第 {OLDEST_FORMAT}–{FORMAT} 版"
+                )
             }
             Self::Fields(error) => write!(f, "胶片包的字段不对：{error}"),
             Self::Invalid { key, reason } => write!(f, "胶片包的 {key}：{reason}"),

@@ -1,6 +1,8 @@
 //! 配方：一份手册要读哪几张图、每张图的坐标轴是什么量、曲线叫什么。手写，放在仓库里
 //! （`data/datasheets/<编号>/recipe.toml`），和读出的数据放在一起，谁拿到同一份 PDF 都能重做一遍。
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -45,6 +47,21 @@ pub struct CheckFacts {
     /// 光谱感光度图的规定密度标准（默认负片 `D-min + 0.2`；反转片常为 `above_dmin = 1.0` 或绝对密度 `gross = 1.0`）。
     #[serde(default)]
     pub sensitivity_criterion: Option<SensitivityCriterion>,
+    /// 黑白负片：胶片包用的那条特性曲线、那条光谱感光度（胶片模型规格第 22.2、22.4 节）。
+    #[serde(default)]
+    pub bw_curve: Option<String>,
+    #[serde(default)]
+    pub bw_sensitivity: Option<String>,
+    /// 黑白负片：手册的日光滤镜因数，键是 Kodak WRATTEN 编号（"8"、"25"…），和原文出处。
+    #[serde(default)]
+    pub filter_factors: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub filter_factors_text: Option<String>,
+    /// 黑白相纸：手册的 ISO 范围 R（ISO 6846），键是号数（"00"、"0"…"5"），和原文出处。
+    #[serde(default)]
+    pub iso_range: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub iso_range_text: Option<String>,
 }
 
 /// 特性曲线随曝光的变化方向。
@@ -128,6 +145,10 @@ pub struct FigureRecipe {
     /// 按 PDF 绘图指令顺序拼接（横坐标回跳时切分下一条），不走默认端点几何连接。
     #[serde(default)]
     pub join_by_draw_order: bool,
+    /// 图在页面上转了 90°（Kodak WRATTEN 2 滤镜的曲线页：横轴沿页面 y 向上、纵轴沿页面 x 向左）：
+    /// 写 `90`，读的时候先把这一页的内容转回来，(x, y) → (y, −x)。`region` 照页面坐标写。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotate: Option<i32>,
     /// 接线时线宽相差多少（点）以内算同一样式，缺省 0.01。同一条曲线被拆成线宽略不同的几段时放宽
     /// （E-4020 光谱感光度的黄感层：峰顶一段 1.00 点，两边 0.96 点）。
     #[serde(default, skip_serializing_if = "Option::is_none")]

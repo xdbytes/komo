@@ -57,7 +57,7 @@ fn negative_dye_curves_rise_from_zero() {
 fn inversion_satisfies_the_characteristic_curves() {
     for stock in [data::portra(), data::endura()] {
         let curve = internals::dye_curve(stock).unwrap();
-        let products = spectral::products(stock.densitometry.responses());
+        let products = spectral::products(stock.densitometry.responses().unwrap());
         let base = stock.dmin.unwrap_or([0.0; COUNT]);
         let base_density = internals::integral_densities(&products, &base);
         let minimum = stock
@@ -253,8 +253,8 @@ impl<'a> Exact<'a> {
             model,
             negative,
             paper,
-            status_m: spectral::products(negative.densitometry.responses()),
-            status_a: spectral::products(paper.densitometry.responses()),
+            status_m: spectral::products(negative.densitometry.responses().unwrap()),
+            status_a: spectral::products(paper.densitometry.responses().unwrap()),
             print_weights,
             view_weights: std::array::from_fn(|k| {
                 std::array::from_fn(|i| d65[i] * cmf[i][k] / norm)
@@ -446,12 +446,16 @@ fn dir_blur_error_in_engine_mtf_is_small() {
         .filter(|stock| stock.spatial.is_some())
         .collect();
     camera_films.sort_by(|a, b| a.id.cmp(&b.id));
-    assert_eq!(camera_films.len(), 23);
+    assert_eq!(camera_films.len(), 26, "23 款彩色 + 3 款黑白（第 22 节）");
 
     let mut worst = (0.0f64, String::new());
     for stock in &camera_films {
         let spatial_params = stock.spatial.unwrap();
-        let curve = internals::dye_curve(stock).unwrap();
+        let curve = if stock.kind.is_bw_negative() {
+            crate::film::bw::bw_density_curve(stock)
+        } else {
+            internals::dye_curve(stock).unwrap()
+        };
         let x = stock.exposure.unwrap().log_h_ref;
         let gamma: [f64; 3] = std::array::from_fn(|k| {
             let at = |dx: f64| curve_lookup(&curve, [x + dx; 3])[k];
@@ -538,7 +542,7 @@ fn reversal_curve_inversion_dir_and_discretization() {
             );
         }
     }
-    let products = spectral::products(stock.densitometry.responses());
+    let products = spectral::products(stock.densitometry.responses().unwrap());
     let base = stock.dmin.unwrap_or([0.0; COUNT]);
     let base_density = internals::integral_densities(&products, &base);
     let minimum = stock

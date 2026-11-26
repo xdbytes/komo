@@ -1,0 +1,55 @@
+# 数字化配方：Ilford Multigrade FB Warmtone 黑白可变反差相纸技术资料（HARMAN technology，2013 年 11 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/ilford-multigrade-fb-warmtone-2013/recipe.toml <Multigrade_FB_Warmtone_tech_sheet.pdf> --check <目录>
+
+[source]
+id = "ilford-multigrade-fb-warmtone-2013"
+title = "MULTIGRADE FB WARMTONE"
+publisher = "HARMAN technology Limited"
+publication = "MULTIGRADE FB WARMTONE technical information"
+edition = "2013-11"
+url = "https://www.darkroomdave.com/wp-content/uploads/2018/06/Multigrade_FB_Warmtone_tech_sheet.pdf"
+sha256 = "60b6e2e67b83a22c14d35ccc12c6ac95e8da2e28b364f34c1c5d456808471e23"
+retrieved = "2026-11-26"
+copyright = "HARMAN technology Limited（手册上没印 © 行）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "经销商转载的 HARMAN 手册（专项方案 2.4.3；ilfordphoto.com 的现行 2018-07 版下载要过人机验证，没有绕过）。",
+    "第 2 页两张特性曲线图（00、0、1、2、3 一张，4、5 一张）是 PDF 矢量路径，曲线是一条带几个子路径的粗线（1.2 点）；刻度数字、号数标注都转成了轮廓（没有文字），按网格线定 bounds：横轴主刻度 1、2、3、4 在 367.80、408.78、449.70、490.62 点（每单位 40.95 点），框是相对 lg 曝光 0.0–4.5；纵轴 1.0、2.0 在 690.92、731.66 点（下面一张 544.10、584.84），框是密度 0.0–2.5。",
+    "图注：MULTIGRADE FB WARMTONE glossy paper exposed through filters 00, 0, 1, 2, 3, 4 and 5. Developer: MULTIGRADE diluted 1+9. Development: 2 minutes at 20°C/68°F。纵轴写 Density，按反射漫射视觉密度理解（胶片模型规格第 22.7 节）。",
+    "第 1 页 ISO range（ISO 6846:1992）：滤镜 00、0、1、2、3、4、5 依次是 R170、160、130、110、90、70、50；第 2 页 ISO paper speed：00–3 为 P100，4、5 为 P50（“The exposure time for filters 00–3½ is the same; that for filters 4–5 is double”）。",
+    "影调：“a warm black image tone on a warm white base”，“The image colour … can be varied with the choice of developer”；没有纸基、银像的光谱或色度数字，按中性输出（D-39 补充）。",
+]
+
+[check]
+series = "ilford-multigrade"
+iso_range = { "00" = 170.0, "0" = 160.0, "1" = 130.0, "2" = 110.0, "3" = 90.0, "4" = 70.0, "5" = 50.0 }
+iso_range_text = "第 1 页 ISO range，MULTIGRADE FB WARMTONE paper and MULTIGRADE filters：滤镜 00、0、1、2、3、4、5 依次 Range (R) 170、160、130、110、90、70、50"
+
+[[figure]]
+id = "grades_00_3"
+title = "Characteristic curves"
+page = 2
+region = [320, 640, 520, 755]
+x = { quantity = "relative_log_exposure", unit = "lg", bounds = [0.0, 4.5] }
+y = { quantity = "density", unit = "reflection, visual", bounds = [0.0, 2.5] }
+notes = ["号数标注（轮廓）从左到右是 3、2、1、0、00，引线落在各条曲线肩部 D ≈ 2.04 处，横坐标 2.78、2.90、3.09、3.33、3.58。"]
+curves = [
+    { name = "grade_3", near = [2.78, 2.04] },
+    { name = "grade_2", near = [2.90, 2.04] },
+    { name = "grade_1", near = [3.09, 2.04] },
+    { name = "grade_0", near = [3.33, 2.04] },
+    { name = "grade_00", near = [3.58, 2.04] },
+]
+
+[[figure]]
+id = "grades_4_5"
+title = "Relative log exposure"
+page = 2
+region = [320, 495, 520, 610]
+x = { quantity = "relative_log_exposure", unit = "lg", bounds = [0.0, 4.5] }
+y = { quantity = "density", unit = "reflection, visual", bounds = [0.0, 2.5] }
+notes = ["这张图没有自己的标题，页上的标题核对用横轴说明 Relative log exposure；4、5 两条近乎平行、标注是一条横引线连着两个号数，按斜率认：中灰（纸基以上 0.745）处斜率 4.45 的是 5 号，3.76 的是 4 号。中灰的横坐标比 00–3 那张大 0.26–0.28，和“4–5 号曝光加倍”（0.30）相符。"]
+curves = [
+    { name = "grade_5", near = [2.70, 2.10] },
+    { name = "grade_4", near = [2.80, 2.10] },
+]

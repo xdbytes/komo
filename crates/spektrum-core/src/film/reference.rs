@@ -3,6 +3,7 @@
 //! 这是规格的可执行版本，GPU 版本的对错以它为准。查找表是模型的一部分（D-22）：这里用
 //! [`FilmModel`] 里 f64 的表，插值方法和 GPU 一样。函数名和规格的小节对应。
 
+use super::bw::{self, BwFilter, DEFAULT_BW_GRADE};
 use super::frame::Frame;
 use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
@@ -39,6 +40,10 @@ pub struct FilmParams {
     pub print_exposure: f64,
     /// 印放滤色，CC：青、品、黄（`[print] cyan、magenta、yellow`）。
     pub filters: [f64; 3],
+    /// 黑白负片的镜头滤镜（`[film] bw_filter`，第 22.2 节）。
+    pub bw_filter: BwFilter,
+    /// 黑白相纸的反差号数（`[print] bw_grade`，第 22.7 节）。
+    pub bw_grade: f64,
 }
 
 impl Default for FilmParams {
@@ -51,6 +56,8 @@ impl Default for FilmParams {
             frame: Frame::F135,
             print_exposure: 0.0,
             filters: [0.0; 3],
+            bw_filter: BwFilter::None,
+            bw_grade: DEFAULT_BW_GRADE,
         }
     }
 }
@@ -157,10 +164,21 @@ pub fn exposure_lookup(table: &[[f64; 3]], n: Normalized) -> [f64; 3] {
 }
 
 /// 规格 4.1、4.4、19.2：负片三层的线性有效曝光 `E_k = 2^ev · s · bilerp(T_k)`（≥ 0，取对数之前）。
+/// 黑白负片按不加滤镜算，要滤镜用 [`linear_exposure_filtered`]。
 pub fn linear_exposure(model: &FilmModel, exposure: f64, x: [f64; 3]) -> [f64; 3] {
+    linear_exposure_filtered(model, exposure, BwFilter::None, x)
+}
+
+/// 规格 4.4、22.2：同 [`linear_exposure`]，黑白负片用 `filter` 那张曝光表（彩色胶片不看 `filter`）。
+pub fn linear_exposure_filtered(
+    model: &FilmModel,
+    exposure: f64,
+    filter: BwFilter,
+    x: [f64; 3],
+) -> [f64; 3] {
     match gamut_map(x).and_then(normalize) {
         Some(n) => {
-            let t = exposure_lookup(&model.exposure, n);
+            let t = exposure_lookup(model.exposure_for(filter), n);
             let gain = exposure.exp2() * n.scale;
             t.map(|t| gain * t)
         }
@@ -171,8 +189,19 @@ pub fn linear_exposure(model: &FilmModel, exposure: f64, x: [f64; 3]) -> [f64; 3
 /// 规格 4.1、4.4：负片三层的 lg H。E_k = 2^ev · s · bilerp(T_k)，lgH_k = lg E_k + lgH_ref − lg 0.18；
 /// E_k 不小于 [`MIN_EXPOSURE`]。
 pub fn negative_exposure(model: &FilmModel, exposure: f64, x: [f64; 3]) -> [f64; 3] {
+    negative_exposure_filtered(model, exposure, BwFilter::None, x)
+}
+
+/// 规格 4.4、22.2：同 [`negative_exposure`]，黑白负片用 `filter` 那张曝光表。
+pub fn negative_exposure_filtered(
+    model: &FilmModel,
+    exposure: f64,
+    filter: BwFilter,
+    x: [f64; 3],
+) -> [f64; 3] {
     let offset = model.log_h_ref - MIDDLE_GRAY.log10();
-    linear_exposure(model, exposure, x).map(|e| e.max(MIN_EXPOSURE).log10() + offset)
+    linear_exposure_filtered(model, exposure, filter, x)
+        .map(|e| e.max(MIN_EXPOSURE).log10() + offset)
 }
 
 // ---------------------------------------------------------------------------
@@ -280,7 +309,21 @@ pub fn tetrahedral(lut: &Lut3, x: [f64; 3]) -> [f64; 3] {
 }
 
 /// 规格 13.2：印放表外面加的数 b_k + lg 2 · E_p − F_k / 100；反转片直扫无印放，返回 0。
+///
+/// 黑白（第 22.7 节，和 GPU 参数的写法一致）：第 0 个是 `b + lg 2 · E_p`，第 1 个是反差号数（夹到相纸的
+/// 号数范围里），第 2 个是 0。
 pub fn print_offsets(model: &FilmModel, params: &FilmParams) -> [f64; 3] {
+    if let Some(bw) = model.bw() {
+        let last = bw.table.grades.len() - 1;
+        let grade = params
+            .bw_grade
+            .clamp(bw.table.grades[0], bw.table.grades[last]);
+        return [
+            bw.balance + 2f64.log10() * params.print_exposure,
+            grade,
+            0.0,
+        ];
+    }
     let Some(opt) = model.optical() else {
         return [0.0; 3];
     };
@@ -289,8 +332,35 @@ pub fn print_offsets(model: &FilmModel, params: &FilmParams) -> [f64; 3] {
     })
 }
 
+/// 规格 22.7：黑白印放的中间结果。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BwPrinted {
+    /// L3：相纸的 u = −d + b + lg 2 · E_p（中灰对齐后的相对 lg H′）。
+    pub u: f64,
+    /// L4：号数插值后的相纸密度（纸基以上）。
+    pub density: f64,
+    /// L5：反射率 10^(−D)，也是输出的 R = G = B。
+    pub reflectance: f64,
+}
+
+/// 规格 22.7：黑白负片的净银密度 `d`（染料量的第 0 个分量）→ 相纸。`offsets` 由 [`print_offsets`] 给。
+pub fn bw_print(model: &FilmModel, offsets: [f64; 3], d: f64) -> BwPrinted {
+    let bw = model.bw().expect("黑白印放要黑白模型");
+    let (k, t) = bw::grade_taps(&bw.table.grades, offsets[1]);
+    let u = -d + offsets[0];
+    let density = bw.table.density(k, t, u);
+    BwPrinted {
+        u,
+        density,
+        reflectance: 10f64.powf(-density),
+    }
+}
+
 /// 规格 13.1、13.2：lgH′_k = lgH′⁰_k(c) + 偏移；反转片直扫无印放，返回 0。
 pub fn print_exposure(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3] {
+    if model.bw().is_some() {
+        return [bw_print(model, offsets, c[0]).u; 3];
+    }
     let Some(opt) = model.optical() else {
         return [0.0; 3];
     };
@@ -326,8 +396,24 @@ pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
 
 /// 一个像素走完 L1–L5，记下每一级。反转片直扫跳过 L3/L4（`log_h_print = [0; 3]`，`p = c`）。
 pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
-    let log_h = negative_exposure(model, params.exposure, x);
+    let log_h = negative_exposure_filtered(model, params.exposure, params.bw_filter, x);
     let c = curve_lookup(&model.negative_curve, log_h);
+    if model.bw().is_some() {
+        let printed = bw_print(model, print_offsets(model, params), c[0]);
+        let rho = printed.reflectance;
+        let white = mat_vec(
+            &crate::input_transform::reference::mat_inv(&model.xyz_to_rgb),
+            [1.0; 3],
+        );
+        return Trace {
+            log_h,
+            c,
+            log_h_print: [printed.u; 3],
+            p: [printed.density; 3],
+            xyz: white.map(|w| w * rho),
+            rgb: [rho; 3],
+        };
+    }
     let (log_h_print, p) = match &model.output {
         PrintOutput::Optical(opt) => {
             let log_h_print = print_exposure(model, print_offsets(model, params), c);
@@ -335,6 +421,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
             (log_h_print, p)
         }
         PrintOutput::DirectScan => ([0.0; 3], c),
+        PrintOutput::Bw(_) => unreachable!("黑白在上面已经返回"),
     };
     let Scanned { xyz, rgb } = scan(model, p);
     Trace {
@@ -382,7 +469,7 @@ pub fn trace_negative_image(
     // N1：L1 线性曝光 E。
     let linear_e: Vec<[f64; 3]> = pixels
         .iter()
-        .map(|&x| linear_exposure(model, params.exposure, x))
+        .map(|&x| linear_exposure_filtered(model, params.exposure, params.bw_filter, x))
         .collect();
 
     // N_hal：大半径片基反射光晕（固定 ≤ 512 px 网格）。
@@ -467,6 +554,8 @@ pub fn trace_negative_image(
             .zip(&field)
             .map(|(&c, z)| {
                 let sigma = granularity_lookup(g, c);
+                // 黑白：三个通道都用第 0 个通道的噪声（单色颗粒，第 22.6 节）。
+                let z = if model.mono { [z[0]; 3] } else { *z };
                 std::array::from_fn(|k| (c[k] + params.grain * sigma[k] * z[k]).max(0.0))
             })
             .collect()
@@ -495,6 +584,7 @@ pub fn print_pixel(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3
             scan(model, p).rgb
         }
         PrintOutput::DirectScan => scan(model, c).rgb,
+        PrintOutput::Bw(_) => [bw_print(model, offsets, c[0]).reflectance; 3],
     }
 }
 

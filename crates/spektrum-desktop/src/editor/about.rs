@@ -15,12 +15,14 @@ use super::stock::natural_cmp;
 use crate::assets::brand_icon_large;
 use crate::ui::GlassSurface;
 
-/// 按类别整理后的胶片库清单（彩色负片、彩色正片、彩色相纸、电影正片）。
+/// 按类别整理后的胶片库清单（彩色负片、彩色正片、彩色相纸、电影正片、黑白负片、黑白相纸）。
 pub struct GroupedStocks<'a> {
     pub negatives: Vec<&'a FilmStock>,
     pub reversals: Vec<&'a FilmStock>,
     pub papers: Vec<&'a FilmStock>,
     pub print_films: Vec<&'a FilmStock>,
+    pub bw_negatives: Vec<&'a FilmStock>,
+    pub bw_papers: Vec<&'a FilmStock>,
 }
 
 /// 按类别（负片、正片、彩色相纸、电影正片）整理胶片库并按商品名排序。
@@ -39,6 +41,8 @@ pub fn grouped_stocks(library: &FilmLibrary) -> GroupedStocks<'_> {
         reversals: sort_kind(StockKind::Reversal),
         papers: sort_kind(StockKind::Paper),
         print_films: sort_kind(StockKind::PrintFilm),
+        bw_negatives: sort_kind(StockKind::BwNegative),
+        bw_papers: sort_kind(StockKind::BwPaper),
     }
 }
 
@@ -63,6 +67,10 @@ pub fn format_source_line(source: &Source) -> String {
             .iter()
             .all(|usage| usage.ends_with("_template"));
     let base = parts.join(" · ");
+    // 黑白负片胶片包里的 Kodak WRATTEN 2 滤镜曲线（第 22.2 节）。
+    if !source.used_for.is_empty() && source.used_for.iter().all(|usage| usage == "lens_filter") {
+        return t!("about.source_lens_filter_line", source = base).into_owned();
+    }
     if !is_template_only {
         return base;
     }
@@ -85,7 +93,9 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
         let total = grouped.negatives.len()
             + grouped.reversals.len()
             + grouped.papers.len()
-            + grouped.print_films.len();
+            + grouped.print_films.len()
+            + grouped.bw_negatives.len()
+            + grouped.bw_papers.len();
 
         let render_group = |heading: SharedString, stocks: &[&FilmStock]| {
             v_flex()
@@ -254,6 +264,18 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                     .child(render_group(
                         t!("about.group_print_films", count = grouped.print_films.len()).into(),
                         &grouped.print_films,
+                    ))
+                    .child(render_group(
+                        t!(
+                            "about.group_bw_negatives",
+                            count = grouped.bw_negatives.len()
+                        )
+                        .into(),
+                        &grouped.bw_negatives,
+                    ))
+                    .child(render_group(
+                        t!("about.group_bw_papers", count = grouped.bw_papers.len()).into(),
+                        &grouped.bw_papers,
                     )),
             );
 
@@ -279,12 +301,16 @@ mod tests {
         assert_eq!(grouped.reversals.len(), 7);
         assert_eq!(grouped.papers.len(), 5);
         assert_eq!(grouped.print_films.len(), 1);
+        assert_eq!(grouped.bw_negatives.len(), 3);
+        assert_eq!(grouped.bw_papers.len(), 2);
         for stock in grouped
             .negatives
             .into_iter()
             .chain(grouped.reversals)
             .chain(grouped.papers)
             .chain(grouped.print_films)
+            .chain(grouped.bw_negatives)
+            .chain(grouped.bw_papers)
         {
             assert!(!stock.sources.is_empty(), "{} 缺少手册出处", stock.id);
             for source in &stock.sources {
@@ -293,6 +319,14 @@ mod tests {
                 assert!(!source.publication.is_empty(), "{} 缺手册编号", stock.id);
             }
         }
+        // 黑白负片列出 Kodak WRATTEN 2 的四份滤镜曲线，标成镜头滤镜。
+        let tri_x = library.get("kodak-tri-x-400").unwrap();
+        let filters = tri_x
+            .sources
+            .iter()
+            .filter(|s| s.used_for == ["lens_filter"])
+            .count();
+        assert_eq!(filters, 4);
         // 借 MTF 的手册标成 MTF 模板（Pro Image 100 借 Portra 160），不写成拆分 / 颗粒模板。
         let pro_image = library.get("kodak-pro-image-100").unwrap();
         let lines: Vec<String> = pro_image.sources.iter().map(format_source_line).collect();

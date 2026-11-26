@@ -13,10 +13,11 @@ use gpui_kit::*;
 
 use super::{GlassStyleExt as _, GlassSurface, GlassTier};
 
-/// 一个选项：胶囊上的字和悬停说明（也是读屏软件念的名字）。
+/// 一个选项：胶囊上的字和悬停说明（也是读屏软件念的名字），可带一个低饱和的色点（黑白负片的镜头滤镜）。
 struct PillOption {
     label: SharedString,
     description: SharedString,
+    dot: Option<Hsla>,
 }
 
 type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -57,6 +58,22 @@ impl PillSwitch {
         self.options.push(PillOption {
             label: label.into(),
             description: description.into(),
+            dot: None,
+        });
+        self
+    }
+
+    /// 带色点的选项：字前面一个 6 px 的低饱和圆点（色值取自 `theme.rs` 的令牌）。
+    pub fn option_with_dot(
+        mut self,
+        label: impl Into<SharedString>,
+        description: impl Into<SharedString>,
+        dot: Hsla,
+    ) -> Self {
+        self.options.push(PillOption {
+            label: label.into(),
+            description: description.into(),
+            dot: Some(dot),
         });
         self
     }
@@ -121,6 +138,13 @@ impl RenderOnce for PillSwitch {
                     .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
                     .when_some(self.on_change.clone(), |el, on_change| {
                         el.on_change(move |_, _, window, cx| on_change(index, window, cx))
+                    })
+                    .when_some(option.dot, |el, dot| {
+                        el.flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .child(div().flex_none().size(px(6.0)).rounded_full().bg(dot))
                     })
                     .child(option.label)
             })

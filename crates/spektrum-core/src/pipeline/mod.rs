@@ -16,7 +16,7 @@
 use std::fmt;
 
 use crate::edit::{EditState, Film};
-use crate::film::Frame;
+use crate::film::{BwFilter, Frame};
 
 #[cfg(test)]
 mod tests;
@@ -33,6 +33,8 @@ pub enum StageCacheKey {
         halation_bits: u64,
         dir_bits: u64,
         grain_bits: u64,
+        /// 黑白负片的镜头滤镜（第 22.2 节）。
+        bw_filter: BwFilter,
     },
 }
 
@@ -45,6 +47,7 @@ impl StageCacheKey {
             halation_bits: film.halation.to_bits(),
             dir_bits: film.dir.to_bits(),
             grain_bits: film.grain.to_bits(),
+            bw_filter: film.bw_filter,
         }
     }
 }

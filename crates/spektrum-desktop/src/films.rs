@@ -99,6 +99,11 @@ mod tests {
             "kodak-ultra-endura",
             "fujicolor-ever-beauty-type-ii",
             "kodak-vision-2383",
+            "kodak-tri-x-400",
+            "kodak-t-max-100",
+            "kodak-t-max-400",
+            "ilford-multigrade-v-rc",
+            "ilford-multigrade-fb-warmtone",
         ] {
             assert!(library.get(id).is_some(), "{id}");
         }
@@ -121,6 +126,21 @@ mod tests {
         for rev in reversals {
             FilmModel::build_reversal(rev)
                 .unwrap_or_else(|e| panic!("反转片 {} 建表失败：{e}", rev.id));
+        }
+        // 黑白负片 × 黑白相纸两两建表（第 22 节）。
+        let bw_papers: Vec<_> = library
+            .stocks()
+            .filter(|stock| stock.kind == StockKind::BwPaper)
+            .collect();
+        assert_eq!(bw_papers.len(), 2);
+        for neg in library
+            .stocks()
+            .filter(|stock| stock.kind == StockKind::BwNegative)
+        {
+            for paper in &bw_papers {
+                FilmModel::build(neg, paper)
+                    .unwrap_or_else(|e| panic!("{} → {} 建表失败：{e}", neg.id, paper.id));
+            }
         }
         // 每款相纸、电影正片也和默认负片建一次表。
         let negative = library.get(DEFAULT_NEGATIVE).unwrap();

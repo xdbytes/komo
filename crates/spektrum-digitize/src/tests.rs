@@ -313,6 +313,7 @@ fn first_recipe() -> FigureRecipe {
         y: axis("y", Scale::Linear, None),
         y2: None,
         join_by_draw_order: false,
+        rotate: None,
         line_width_tolerance: None,
         curves: vec![
             curve("line", Some("A"), None, None),

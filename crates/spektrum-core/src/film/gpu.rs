@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use wgpu::util::DeviceExt;
 
+use super::bw::{BwFilter, GRADE_TABLE_POINTS, grade_taps};
 use super::frame::Frame;
 use super::library::FilmLibrary;
 use super::model::{
@@ -38,8 +39,8 @@ pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
 pub(super) const WORKGROUP_SIZE: u32 = 8;
 
-/// `NegativeParams` 的大小：10 个 vec4（160 字节）。
-const NEGATIVE_PARAMS_SIZE: u64 = 10 * 16;
+/// `NegativeParams` 的大小：11 个 vec4（176 字节）。
+const NEGATIVE_PARAMS_SIZE: u64 = 11 * 16;
 /// `ConvolveParams` 的大小：1 个 vec4<u32> + 65 个 vec4<f32>（1056 字节）。
 const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `HalationParams` 的大小：2 个 vec4 + 65 个 vec4<f32>（1072 字节）。
@@ -62,6 +63,8 @@ impl FilmParams {
             frame: state.film.frame,
             print_exposure: state.print.exposure,
             filters: [state.print.cyan, state.print.magenta, state.print.yellow],
+            bw_filter: state.film.bw_filter,
+            bw_grade: state.print.bw_grade,
         }
     }
 }
@@ -454,11 +457,22 @@ fn negative_params_bytes(
     for v in float_words.iter().flatten() {
         bytes.extend_from_slice(&(*v as f32).to_le_bytes());
     }
+    // 黑白（第 22.2、22.6 节）：x = 这种滤镜的曝光表从第几个分表起（五张首尾相接，每张 3 个分表），
+    // y = 单色颗粒。彩色胶片都是 0，着色器的结果和原来逐位相同。
+    let (table_base, mono) = if negative.mono {
+        (3 * f.bw_filter.index() as u32, 1)
+    } else {
+        (0, 0)
+    };
     for u in [
         tile_origin[0],
         tile_origin[1],
         full_size.width,
         full_size.height,
+        table_base,
+        mono,
+        0,
+        0,
     ] {
         bytes.extend_from_slice(&u.to_le_bytes());
     }
@@ -469,6 +483,8 @@ fn negative_params_bytes(
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct HalCacheKey {
     stock_id: String,
+    /// 黑白负片的镜头滤镜改变 L1（第 22.2 节）。
+    bw_filter: BwFilter,
     exposure_bits: u64,
     frame: Frame,
     hal_size: Size,
@@ -1457,6 +1473,7 @@ impl Stage for NegativeStage {
         let hal_size = Size::new(lowres_linear.width(), lowres_linear.height());
         let key = HalCacheKey {
             stock_id: resolved.negative.id.clone(),
+            bw_filter: state.film.bw_filter,
             exposure_bits: state.film.exposure.to_bits(),
             frame: state.film.frame,
             hal_size,
@@ -1515,6 +1532,10 @@ pub(super) enum PrintTables {
     DirectScan {
         scan: wgpu::Buffer,
     },
+    /// 黑白（第 22.7 节）：号数表，每条 [`GRADE_TABLE_POINTS`] 个相纸密度，每个 vec4 存 4 个。
+    Bw {
+        grades: wgpu::Buffer,
+    },
 }
 
 struct LoadedPrint {
@@ -1547,6 +1568,27 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             )
         }
         PrintOutput::DirectScan => ([0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]),
+        PrintOutput::Bw(bw) => {
+            assert!(
+                params.print_exposure.is_finite() && params.print_exposure.abs() <= EXPOSURE_LIMIT,
+                "印放曝光 {} 超出范围 ±{EXPOSURE_LIMIT}",
+                params.print_exposure
+            );
+            assert!(
+                params.bw_grade.is_finite(),
+                "反差号数 {} 不是有限数",
+                params.bw_grade
+            );
+            let offsets = reference::print_offsets(model, params);
+            let (k, t) = grade_taps(&bw.table.grades, offsets[1]);
+            let [lo, hi] = bw.table.range;
+            (
+                [lo, (GRADE_TABLE_POINTS - 1) as f64 / (hi - lo), 0.0, 0.0],
+                [offsets[0], k as f64, t, 0.0],
+                [0.0; 4],
+                [0.0; 4],
+            )
+        }
     };
     let (scan_lo, scan_scale) = lut_params(&model.scan);
     let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
@@ -1631,12 +1673,56 @@ pub(super) fn reversal_bind_group_layout(
     })
 }
 
-/// 印放/直扫环节（负片：L3 印放 → L4 相纸冲洗 → L5 扫描；反转片：直接 L5 透射扫描，输出 `rgba32float` 工作空间 RGB）。
+/// 黑白印放绑定组布局（第 22.7 节）：0 输入纹理，1 输出纹理，2 参数，4 号数表；`probe` 加 6。
+pub(super) fn bw_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgpu::BindGroupLayout {
+    let compute = wgpu::ShaderStages::COMPUTE;
+    let mut entries = vec![
+        tex_entry(0),
+        storage_tex_entry(1, PRINT_OUTPUT_FORMAT),
+        uniform_entry(2),
+        ro_storage_entry(4),
+    ];
+    if probe {
+        entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 6,
+            visibility: compute,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: false },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        });
+    }
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("film-bw-print"),
+        entries: &entries,
+    })
+}
+
+/// 号数表（第 22.7 节）：每条 [`GRADE_TABLE_POINTS`] 个相纸密度，按号数一条接一条，每个 vec4 存 4 个。
+fn grade_buffer(device: &wgpu::Device, values: &[f64]) -> wgpu::Buffer {
+    assert_eq!(values.len() % 4, 0);
+    let bytes: Vec<u8> = values
+        .iter()
+        .flat_map(|&d| (d as f32).to_le_bytes())
+        .collect();
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("film-bw-grades"),
+        contents: &bytes,
+        usage: wgpu::BufferUsages::STORAGE,
+    })
+}
+
+/// 印放/直扫环节（负片：L3 印放 → L4 相纸冲洗 → L5 扫描；反转片：直接 L5 透射扫描；黑白：一维印放 →
+/// 号数插值 → 中性反射，输出 `rgba32float` 工作空间 RGB）。
 pub struct PrintStage {
     pipeline: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
     reversal_pipeline: wgpu::ComputePipeline,
     reversal_layout: wgpu::BindGroupLayout,
+    bw_pipeline: wgpu::ComputePipeline,
+    bw_layout: wgpu::BindGroupLayout,
     params: wgpu::Buffer,
     library: Arc<FilmLibrary>,
     loaded: Option<LoadedPrint>,
@@ -1658,6 +1744,14 @@ impl PrintStage {
             "reversal_scan",
             &reversal_layout,
         );
+        let bw_layout = bw_bind_group_layout(device, false);
+        let bw_pipeline = make_compute(
+            device,
+            "film-bw-print",
+            &module,
+            "bw_print_stage",
+            &bw_layout,
+        );
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("film-print-params"),
             size: PRINT_PARAMS_SIZE,
@@ -1669,6 +1763,8 @@ impl PrintStage {
             layout,
             reversal_pipeline,
             reversal_layout,
+            bw_pipeline,
+            bw_layout,
             params,
             library,
             loaded: None,
@@ -1724,6 +1820,20 @@ impl PrintStage {
             PrintOutput::DirectScan => PrintTables::DirectScan {
                 scan: storage_buffer(device, "film-scan-table", &model.scan.nodes),
             },
+            PrintOutput::Bw(bw) => {
+                // 只换负片时号数表不变，沿用已经传上去的。
+                let reused = prev.and_then(|loaded| match (loaded.tables, &loaded.model.output) {
+                    (PrintTables::Bw { grades }, PrintOutput::Bw(old))
+                        if Arc::ptr_eq(&old.table, &bw.table) =>
+                    {
+                        Some(grades)
+                    }
+                    _ => None,
+                });
+                PrintTables::Bw {
+                    grades: reused.unwrap_or_else(|| grade_buffer(device, &bw.table.values)),
+                }
+            }
         };
         self.loaded = Some(LoadedPrint { model, tables });
     }
@@ -1751,7 +1861,11 @@ impl PrintStage {
             (output.width(), output.height()),
             "输入和输出尺寸不同"
         );
-        self.load(gpu.device, &state.film.stock, &state.print.paper);
+        self.load(
+            gpu.device,
+            &state.film.stock,
+            self.library.print_paper_id(state),
+        );
         let loaded = self.loaded.as_ref().expect("刚刚建好");
         gpu.queue.write_buffer(
             &self.params,
@@ -1796,6 +1910,25 @@ impl PrintStage {
                     encoder,
                     "film-reversal-scan",
                     &self.reversal_pipeline,
+                    &bind_group,
+                    size,
+                );
+            }
+            PrintTables::Bw { grades } => {
+                let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("film-bw-print"),
+                    layout: &self.bw_layout,
+                    entries: &[
+                        texture_bind(0, &input_view),
+                        texture_bind(1, &output_view),
+                        buffer_bind(2, &self.params),
+                        buffer_bind(4, grades),
+                    ],
+                });
+                dispatch(
+                    encoder,
+                    "film-bw-print",
+                    &self.bw_pipeline,
                     &bind_group,
                     size,
                 );

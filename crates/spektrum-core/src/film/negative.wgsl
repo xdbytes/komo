@@ -23,6 +23,9 @@ struct NegativeParams {
     gran_scale: vec4<f32>,
     // xy = 当前纹理左上角在整幅渲染图中的全局偏移 tile_origin，zw = 整幅渲染尺寸 full_size。
     tile_info: vec4<u32>,
+    // 黑白负片（第 22.2、22.6 节）：x = 这种镜头滤镜的曝光表从第几个分表起，y = 1 时单色颗粒。
+    // 彩色胶片都是 0。
+    bw: vec4<u32>,
 }
 
 struct ConvolveParams {
@@ -101,7 +104,7 @@ fn exposure_lookup(table: u32, u: f32, v: f32) -> vec3<f32> {
     let b = min(u32(floor(gb)), EXPOSURE_SIZE - 2u);
     let fa = ga - f32(a);
     let fb = gb - f32(b);
-    let row = (table * EXPOSURE_SIZE + b) * EXPOSURE_SIZE + a;
+    let row = ((params.bw.x + table) * EXPOSURE_SIZE + b) * EXPOSURE_SIZE + a;
     let n00 = table_a[row].xyz;
     let n10 = table_a[row + 1u].xyz;
     let n01 = table_a[row + EXPOSURE_SIZE].xyz;
@@ -331,7 +334,12 @@ fn develop(xy: vec2<u32>, c0: vec3<f32>, c_bar: vec3<f32>) -> vec3<f32> {
 
 fn add_grain(c: vec3<f32>, local: vec2<u32>) -> vec3<f32> {
     let tg = curve_taps(c, vec3<f32>(0.0), params.gran_scale.xyz, GRANULARITY_POINTS);
-    return max(c + (params.l1.w * lookup_table_b(tg)) * grain_field(local), vec3<f32>(0.0));
+    var z = grain_field(local);
+    // 第 22.6 节：黑白负片三个通道都用第 0 个通道的噪声（单色颗粒，零彩噪）。
+    if params.bw.y != 0u {
+        z = vec3<f32>(z.x);
+    }
+    return max(c + (params.l1.w * lookup_table_b(tg)) * z, vec3<f32>(0.0));
 }
 
 // DIR 直接卷积：tex_c 是横向的一遍。

@@ -1,0 +1,163 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "kodak-t-max-400-f4043"
+title = "KODAK PROFESSIONAL T-MAX 400 Film"
+publisher = "Kodak Alaris Inc."
+publication = "F-4043"
+edition = "2016-02"
+url = "https://business.kodakmoments.com/sites/default/files/files/resources/f4043_TMax_400.pdf"
+sha256 = "9bd252fdcf37019dc4fb73f40f4d316b28b814190a333b28e7d6c339689c9171"
+retrieved = "2026-11-26"
+copyright = "© 2016 Kodak Alaris Inc."
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["第 7、8 页各图都是 PDF 矢量路径，刻度用 ASCII 负号。", "第 7 页：IMAGE STRUCTURE 的数据按 KODAK Developer D-76，68°F（20°C）显影；Diffuse rms Granularity 10，“Read at a net diffuse density of 1.00, using a 48-micrometre aperture, 12X magnification”。MTF：Exposure: Tungsten，Process: Small tank, KODAK PROFESSIONAL Developer D-76; 20°C，Densitometry: Diffuse Visual。光谱感光度：Process: KODAK PROFESSIONAL Developer D-76, 20°C，D=0.3、D=1.0 greater than D-min 两条。", "第 8 页左上特性曲线：Exposure: Daylight，Process: KODAK PROFESSIONAL Developer D-76; Small Tank; 20°C，6、8、11 min。第 3 页小罐 D-76 68°F 推荐 7½ min，胶片包取最接近的已印曲线 8 min（D-39 补充）。"]
+
+[[figure]]
+id = "mtf"
+title = "Modulation Transfer Function Curves"
+page = 7
+data_file = "mtf.csv"
+plot_box = [360.92, 390.349, 563.433, 543.442]
+annotations = ["Exposure: Tungsten", "Process: Small tank, KODAK PROFESSIONAL", "Developer D-76; 20 C (68 F)", "Densitometry: Diffuse Visual"]
+
+[figure.x]
+quantity = "spatial_frequency"
+unit = "cycles/mm"
+scale = "log10"
+side = "bottom"
+ticks = [[1.0, 360.92], [2.0, 382.843], [3.0, 395.721], [4.0, 404.812], [5.0, 411.867], [10.0, 433.836], [20.0, 455.76], [50.0, 484.786], [100.0, 506.707], [200.0, 528.677], [600.0, 563.433]]
+max_residual_pt = 0.0228
+per_point = 0.01372
+
+[figure.y]
+quantity = "response"
+unit = "%"
+scale = "log10"
+side = "left"
+ticks = [[1.0, 390.349], [2.0, 410.378], [3.0, 422.1], [5.0, 436.891], [7.0, 446.591], [10.0, 456.917], [20.0, 476.942], [30.0, 488.665], [50.0, 503.388], [70.0, 513.156], [100.0, 523.414], [200.0, 543.442]]
+max_residual_pt = 0.0278
+per_point = 0.01503
+
+[[figure.curve]]
+name = "visual"
+axis = "y"
+points = 87
+x_range = [2.50123, 79.9969]
+y_range = [51.9428, 123.895]
+dashed = false
+matched_by = "数据点 [10, 110]"
+match_distance_pt = 2.6
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 7
+data_file = "spectral_sensitivity.csv"
+plot_box = [361.568, 170.324, 562.142, 322.137]
+annotations = ["Process: KODAK PROFESSIONAL", "Developer D-76, 20 C (68 F)", "Densitometry: Diffuse Visual", "D=0.3 greater than D-min", "D=1.0 greater than D-min"]
+notes = ["判据 D=0.3、D=1.0 greater than D-min，单位 lg(cm²/erg)；胶片包用 1.0 那条（胶片模型规格第 22.2 节）。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[250.0, 361.568], [300.0, 381.694], [350.0, 401.79], [400.0, 421.886], [450.0, 441.982], [500.0, 462.078], [550.0, 482.174], [600.0, 502.271], [650.0, 522.368], [700.0, 542.463], [750.0, 562.126]]
+max_residual_pt = 0.3
+per_point = 2.49
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "lg(cm²/erg)"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 170.664], [1.0, 208.532], [2.0, 246.4], [3.0, 284.169], [4.0, 322.135]]
+max_residual_pt = 0.0689
+per_point = 0.02641
+
+[[figure.curve]]
+name = "d_1_0"
+axis = "y"
+points = 186
+x_range = [379.695, 639.374]
+y_range = [1.32442, 1.88562]
+dashed = true
+matched_by = "数据点 [500, 2.05]"
+match_distance_pt = 11.5
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "d_0_3"
+axis = "y"
+points = 307
+x_range = [359.728, 649.352]
+y_range = [1.5649, 3.06427]
+dashed = false
+matched_by = "数据点 [500, 2.95]"
+match_distance_pt = 7.52
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 8
+data_file = "characteristic.csv"
+plot_box = [83.861, 551.038, 268.282, 735.549]
+annotations = ["Exposure: Daylight", "Process: KODAK PROFESSIONAL Developer", "D-76; Small Tank; 20 C (68 F)", "Densitometry: Diffuse Visual", "11 minutes", "8 minutes", "6 minutes"]
+notes = ["Exposure: Daylight; Process: KODAK PROFESSIONAL Developer D-76; Small Tank; 20°C (68°F)。"]
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-4.0, 83.861], [-3.0, 120.739], [-2.0, 157.616], [-1.0, 194.527], [0.0, 231.406], [1.0, 268.282]]
+max_residual_pt = 0.0127
+per_point = 0.02711
+
+[figure.y]
+quantity = "density"
+unit = "diffuse visual"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 551.038], [1.0, 597.149], [2.0, 643.263], [3.0, 689.437], [4.0, 735.549]]
+max_residual_pt = 0.0242
+per_point = 0.02168
+
+[[figure.curve]]
+name = "d76_6min"
+axis = "y"
+points = 84
+x_range = [-3.50091, 0.334566]
+y_range = [0.217463, 1.63055]
+dashed = true
+matched_by = "标注 “6 minutes”"
+match_distance_pt = 13.1
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "d76_8min"
+axis = "y"
+points = 90
+x_range = [-3.50091, 0.334566]
+y_range = [0.222731, 2.16695]
+dashed = true
+matched_by = "标注 “8 minutes”"
+match_distance_pt = 5.87
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "d76_11min"
+axis = "y"
+points = 98
+x_range = [-3.50091, 0.334566]
+y_range = [0.246251, 3.0789]
+dashed = false
+matched_by = "标注 “11 minutes”"
+match_distance_pt = 10.0
+roundtrip_max_pt = 0.0

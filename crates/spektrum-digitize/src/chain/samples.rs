@@ -126,7 +126,7 @@ fn xyz_d65(reflectance: &Spectrum) -> [f64; 3] {
 }
 
 /// 色样在 D65 下的工作空间 RGB：XYZ → 线性 Rec.2020，按完美白归一（和 L5 的做法一样，规格第 15 节）。
-fn working_rgb(pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
+pub(super) fn working_rgb(pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
     let m = &pair.model.xyz_to_rgb;
     let to_rgb = |xyz: [f64; 3]| -> [f64; 3] {
         std::array::from_fn(|k| (0..3).map(|j| m[k][j] * xyz[j]).sum())
@@ -166,6 +166,7 @@ fn print_from_spectrum(
             scan(model, p).xyz
         }
         PrintOutput::DirectScan => scan(model, c).xyz,
+        PrintOutput::Bw(_) => bw_xyz(model, params, c),
     };
     (log_h, xyz)
 }
@@ -182,8 +183,17 @@ fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3],
             scan(model, p).xyz
         }
         PrintOutput::DirectScan => scan(model, c).xyz,
+        PrintOutput::Bw(_) => bw_xyz(model, params, c),
     };
     (log_h, xyz)
+}
+
+/// 黑白（胶片模型规格第 22.7 节）：中性反射 ρ 的 XYZ（D65 白的 Y = 1 乘 ρ）。
+fn bw_xyz(model: &spektrum_core::film::FilmModel, params: &FilmParams, c: [f64; 3]) -> [f64; 3] {
+    let rho = spektrum_core::film::reference::bw_print(model, print_offsets(model, params), c[0])
+        .reflectance;
+    let to_xyz = spektrum_core::input_transform::reference::mat_inv(&model.xyz_to_rgb);
+    spektrum_core::input_transform::reference::mat_vec(&to_xyz, [rho; 3])
 }
 
 /// 一组数的平均、95% 分位、最大和最大的那一块（从 1 数）。

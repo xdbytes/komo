@@ -7,6 +7,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use super::bw::{self, BwFilter, GradeTable};
 use super::jh::{self, Colorimetry};
 use super::linear::{max_abs, solve3};
 use super::reference;
@@ -82,6 +83,8 @@ pub struct GranularityCurve {
 pub(super) struct NegativeModel {
     pub id: String,
     pub kind: StockKind,
+    /// 黑白负片：三层相同、单色颗粒（第 22.1、22.6 节）。
+    pub mono: bool,
     pub log_h_ref: f64,
     pub dir_sign: f64,
     pub exposure: Arc<Vec<[f64; 3]>>,
@@ -107,14 +110,21 @@ impl NegativeModel {
             .as_ref()
             .expect("相机胶片的胶片包校验过 [granularity]");
         let dir_sign = stock.kind.dir_sign();
-        let curve = dye_curve(stock)?;
+        let mono = stock.kind.is_bw_negative();
+        // 黑白负片：净银密度不用反解，五种滤镜各一张曝光表（第 22.2、22.4 节）。
+        let (curve, exposure) = if mono {
+            (bw::bw_density_curve(stock), bw::bw_exposure_tables(stock))
+        } else {
+            (dye_curve(stock)?, exposure_table(stock))
+        };
         let curve_raw = dir_raw_curve(&stock.id, &curve, spatial.dir_matrix, dir_sign)?;
         Ok(Self {
             id: stock.id.clone(),
             kind: stock.kind,
+            mono,
             log_h_ref: exposure_settings.log_h_ref,
             dir_sign,
-            exposure: Arc::new(exposure_table(stock)),
+            exposure: Arc::new(exposure),
             curve: Arc::new(curve),
             curve_raw: Arc::new(curve_raw),
             spatial,
@@ -158,6 +168,39 @@ impl PaperModel {
     }
 }
 
+/// 只和黑白相纸有关的表（第 22.7 节）：换负片时不用重建。
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct BwPaperModel {
+    pub id: String,
+    pub table: Arc<GradeTable>,
+}
+
+impl BwPaperModel {
+    /// 号数表。`paper` 不是黑白相纸时报错。
+    pub fn build(paper: &FilmStock) -> Result<Self, ModelError> {
+        if !paper.kind.is_bw_paper() {
+            return Err(ModelError::Kind {
+                id: paper.id.clone(),
+                expected: StockKind::BwPaper,
+            });
+        }
+        Ok(Self {
+            id: paper.id.clone(),
+            table: Arc::new(bw::grade_table(paper)?),
+        })
+    }
+}
+
+/// 黑白印放后段（黑白负片 → 黑白可变反差相纸）的号数表与自动平衡（第 22.7 节）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct BwPrint {
+    pub paper: String,
+    /// 中灰对齐的号数表。
+    pub table: Arc<GradeTable>,
+    /// 自动平衡 b：正常曝光点中灰的负片净密度 `d_ref`（第 22.7 节）。
+    pub balance: f64,
+}
+
 /// 光学印放后段（彩色负片 → 反射相纸或透射电影正片）的表与自动平衡（第 13–14 节）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpticalPrint {
@@ -177,6 +220,8 @@ pub enum PrintOutput {
     Optical(OpticalPrint),
     /// 彩色正片（反转片）：冲洗后直接透射扫描，跳过 L3/L4 与自动平衡（D-39）。
     DirectScan,
+    /// 黑白负片：一维印放 → 号数插值的相纸曲线 → 中性反射（第 22.7 节）。
+    Bw(BwPrint),
 }
 
 /// 胶片模型：全部查找表和常数（第 1.4、19、21 节）。大的表用 `Arc` 和同一款负片或相纸的
@@ -184,13 +229,16 @@ pub enum PrintOutput {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FilmModel {
     pub negative: String,
-    /// 相机胶片种类（负片或反转片）。
+    /// 相机胶片种类（负片、反转片或黑白负片）。
     pub kind: StockKind,
+    /// 黑白负片：三层相同、单色颗粒（第 22.1、22.6 节）。
+    pub mono: bool,
     /// 相机胶片的正常曝光点（第 4.4、21.1 节）。
     pub log_h_ref: f64,
     /// DIR 化学扩散抑制符号：负片为 −1.0，反转片为 +1.0（第 21.3 节）。
     pub dir_sign: f64,
-    /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）。
+    /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）；黑白负片是五种滤镜的五张
+    /// 首尾相接（第 22.2 节，用 [`FilmModel::exposure_for`] 取）。
     pub exposure: Arc<Vec<[f64; 3]>>,
     /// 相机胶片的染料量曲线 C_gray（第 11.2、21.2 节）。
     pub negative_curve: Arc<DyeCurve>,
@@ -202,7 +250,8 @@ pub struct FilmModel {
     pub granularity: Arc<GranularityCurve>,
     /// 后段输出路径：光学印放（负片）或直接透射扫描（反转片，第 21.5 节）。
     pub output: PrintOutput,
-    /// 扫描表 p/c → lg X、lg Y、lg Z（第 15、21.5 节），65³。
+    /// 扫描表 p/c → lg X、lg Y、lg Z（第 15、21.5 节），65³。黑白不用（中性反射，第 22.7 节），
+    /// 放一张 2³ 的空表。
     pub scan: Arc<Lut3>,
     /// XYZ → 线性 Rec.2020（输入转换规格 4.1 的逆）。
     pub xyz_to_rgb: Mat3,
@@ -216,17 +265,43 @@ impl FilmModel {
         matches!(self.output, PrintOutput::DirectScan)
     }
 
-    /// 光学印放后段的表与自动平衡；反转片直扫模型返回 `None`。
+    /// 光学印放后段的表与自动平衡；反转片直扫、黑白模型返回 `None`。
     pub fn optical(&self) -> Option<&OpticalPrint> {
         match &self.output {
             PrintOutput::Optical(opt) => Some(opt),
-            PrintOutput::DirectScan => None,
+            PrintOutput::DirectScan | PrintOutput::Bw(_) => None,
+        }
+    }
+
+    /// 黑白印放后段；别的模型返回 `None`。
+    pub fn bw(&self) -> Option<&BwPrint> {
+        match &self.output {
+            PrintOutput::Bw(bw) => Some(bw),
+            PrintOutput::Optical(_) | PrintOutput::DirectScan => None,
+        }
+    }
+
+    /// 这种滤镜的曝光表（3 × 65² 个节点）：黑白负片按滤镜取五张里的一张，彩色胶片只有一张、不看滤镜
+    /// （第 22.2 节）。
+    pub fn exposure_for(&self, filter: BwFilter) -> &[[f64; 3]] {
+        let per_table = jh::coefficients().len();
+        if self.exposure.len() == per_table {
+            &self.exposure
+        } else {
+            let start = filter.index() * per_table;
+            &self.exposure[start..start + per_table]
         }
     }
 
     /// 由负片 `negative` 和相纸 `paper` 建表、算自动平衡，不经过缓存。要反复换胶片、相纸时用
     /// [`FilmLibrary::model`](super::FilmLibrary::model)，它把建好的表留着（规格第 7.1 节）。
     pub fn build(negative: &FilmStock, paper: &FilmStock) -> Result<Self, ModelError> {
+        if negative.kind == StockKind::BwNegative {
+            return Ok(Self::assemble_bw(
+                &NegativeModel::build(negative)?,
+                &BwPaperModel::build(paper)?,
+            ));
+        }
         if negative.kind != StockKind::Negative {
             return Err(ModelError::Kind {
                 id: negative.id.clone(),
@@ -262,6 +337,7 @@ impl FilmModel {
         let mut model = Self {
             negative: negative_model.id.clone(),
             kind: StockKind::Negative,
+            mono: false,
             log_h_ref: negative_model.log_h_ref,
             dir_sign: negative_model.dir_sign,
             exposure: negative_model.exposure.clone(),
@@ -299,6 +375,7 @@ impl FilmModel {
         Ok(Self {
             negative: negative_model.id.clone(),
             kind: StockKind::Reversal,
+            mono: false,
             log_h_ref: negative_model.log_h_ref,
             dir_sign: negative_model.dir_sign,
             exposure: negative_model.exposure.clone(),
@@ -311,6 +388,39 @@ impl FilmModel {
             white_rgb: scan_base_white_rgb(reversal, &xyz_to_rgb),
             xyz_to_rgb,
         })
+    }
+}
+
+impl FilmModel {
+    /// 黑白负片的前段表、黑白相纸的号数表建好以后，算自动平衡（第 22.7 节）：`b = d_ref`，正常曝光点的
+    /// 中灰在任何号数下都印成 0.18。闭式解，不用迭代。
+    pub(super) fn assemble_bw(negative_model: &NegativeModel, paper_model: &BwPaperModel) -> Self {
+        let d_ref =
+            reference::curve_lookup(&negative_model.curve, [negative_model.log_h_ref; 3])[0];
+        Self {
+            negative: negative_model.id.clone(),
+            kind: StockKind::BwNegative,
+            mono: true,
+            log_h_ref: negative_model.log_h_ref,
+            dir_sign: negative_model.dir_sign,
+            exposure: negative_model.exposure.clone(),
+            negative_curve: negative_model.curve.clone(),
+            spatial: negative_model.spatial,
+            negative_curve_raw: negative_model.curve_raw.clone(),
+            granularity: negative_model.granularity.clone(),
+            output: PrintOutput::Bw(BwPrint {
+                paper: paper_model.id.clone(),
+                table: paper_model.table.clone(),
+                balance: d_ref,
+            }),
+            scan: Arc::new(Lut3 {
+                size: 2,
+                range: [[0.0, 1.0]; 3],
+                nodes: vec![[0.0; 3]; 8],
+            }),
+            xyz_to_rgb: mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65)),
+            white_rgb: [1.0; 3],
+        }
     }
 }
 
@@ -424,7 +534,16 @@ pub fn invert(
 /// 逐点反解；递增曲线从 `x₀` 向 `x₁`、递减反转片从 `x₁`（最小密度 `c = 0`）向 `x₀`（最大密度 `D_max`）
 /// 反向续接，结果均按 `lg H` 升序存入 `values`。
 pub fn dye_curve(stock: &FilmStock) -> Result<DyeCurve, ModelError> {
-    let products = spectral::products(stock.densitometry.responses());
+    let products =
+        spectral::products(
+            stock
+                .densitometry
+                .responses()
+                .ok_or_else(|| ModelError::Kind {
+                    id: stock.id.clone(),
+                    expected: StockKind::Negative,
+                })?,
+        );
     let base = stock.dmin.unwrap_or([0.0; COUNT]);
     let x0 = stock
         .characteristic
@@ -805,6 +924,8 @@ impl fmt::Display for ModelError {
                         StockKind::Reversal => "反转片",
                         StockKind::Paper => "相纸",
                         StockKind::PrintFilm => "电影正片",
+                        StockKind::BwNegative => "黑白负片",
+                        StockKind::BwPaper => "黑白相纸",
                     }
                 )
             }

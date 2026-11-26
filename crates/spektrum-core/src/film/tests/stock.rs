@@ -44,11 +44,17 @@ fn key(error: FilmDataError) -> String {
 
 #[test]
 fn invalid_packs_are_rejected() {
-    assert_eq!(
-        broken("format = 2", "format = 3"),
-        FilmDataError::Format { found: 3 }
-    );
-    assert_eq!(key(broken("format = 2", "format = \"2\"")), "format");
+    let format = data::PORTRA_400
+        .lines()
+        .find(|line| line.starts_with("format = "))
+        .expect("胶片包有格式版本");
+    for found in [1, 4] {
+        assert_eq!(
+            broken(format, &format!("format = {found}")),
+            FilmDataError::Format { found }
+        );
+    }
+    assert_eq!(key(broken(format, "format = \"3\"")), "format");
     assert_eq!(
         key(broken("id = \"kodak-portra-400\"", "id = \"Kodak Portra\"")),
         "id"
@@ -86,7 +92,7 @@ fn invalid_packs_are_rejected() {
         FilmDataError::Fields(_)
     ));
     assert!(matches!(
-        broken("format = 2", "format = 2\n[[["),
+        broken(format, &format!("{format}\n[[[")),
         FilmDataError::Syntax(_)
     ));
 }

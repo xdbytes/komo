@@ -5,6 +5,7 @@
 //! 超出手册所画范围的外推（第 16.1 节）、只有中灰的手册拆染料（第 12.1 节）、染料峰值归一
 //! （第 11.1 节）。特性曲线按读出的折线原样放。生成的文本交给引擎的 `FilmStock::from_toml` 校验。
 
+mod bw;
 pub mod grain;
 mod spatial;
 mod split;
@@ -28,8 +29,8 @@ use crate::recipe::{Recipe, Source};
 /// 读出的一条曲线：[x, y] 的折线，横坐标递增。
 pub type Curve = Vec<[f64; 2]>;
 
-/// 胶片包的格式版本（film-data.md 第 3、3.1 节）。
-const FORMAT: u32 = 2;
+/// 胶片包的格式版本（film-data.md 第 3、3.1、3.2 节）：阶段 3 起统一写第 3 版。
+const FORMAT: u32 = 3;
 
 /// 感光度外推时看端点多宽的一段（nm，第 16.1 节）。
 const SENSITIVITY_SLOPE_WINDOW: f64 = 20.0;
@@ -67,10 +68,24 @@ struct StockEntry {
     /// 手册未附 MTF 曲线时（如 Gold 200 / UltraMax 400），指定同系列模板手册的 MTF。
     mtf_template: Option<String>,
     halation_radius_um: Option<f64>,
-    halation_weight: Option<[f64; 3]>,
+    /// 彩色写三层 `[红, 绿, 蓝]`，黑白负片写一个数（胶片模型规格第 22.5 节）。
+    halation_weight: Option<HalationWeight>,
     /// DIR 抑制矩阵的层间（非对角）项，对角写 0：对角项由手册 MTF 拟合（[`calibrate_dir`]）。
     dir_interlayer: Option<[[f64; 3]; 3]>,
     granularity: Option<GranularityConfig>,
+    /// 黑白负片：胶片包用手册特性曲线图里的哪一条（例如 D-76 8 min，胶片模型规格第 22.4 节）。
+    curve: Option<String>,
+    /// 黑白负片：用光谱感光度图里的哪一条判据（`d_1_0`，第 22.2 节）。
+    sensitivity: Option<String>,
+    /// 黑白负片：镜头滤镜 `yellow`、`orange`、`red`、`green` 各用 `data/datasheets/` 里哪一份滤镜曲线。
+    filters: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum HalationWeight {
+    Mono(f64),
+    Layers([f64; 3]),
 }
 
 #[derive(Debug, Deserialize)]
@@ -196,6 +211,10 @@ struct Pack {
     reversal_rms: Option<ReversalRms>,
     /// 相机胶片：拟合 DIR 对角项要贴合的三层 MTF（手册的，或借用的模板手册的；单条 visual 时三层同一条）。
     mtf_target: Option<[Curve; 3]>,
+    /// 黑白负片：镜头滤镜的漫射光谱密度，黄、橙、红、绿（格式第 3 版，胶片模型规格第 22.2 节）。
+    filters: Option<[Spectrum; 4]>,
+    /// 黑白相纸：（号数，特性曲线），号数严格递增（格式第 3 版，第 22.7 节）。
+    grades: Vec<(f64, Curve)>,
 }
 
 /// 生成全部胶片包：返回（路径，文本）。`data_version` 照 film-data.md 第 3 节：数字和原来的文件一样
@@ -209,7 +228,12 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
     .with_context(|| format!("解析 {}", list_path.display()))?;
     let mut packs = Vec::new();
     for entry in &list.stock {
-        packs.push(build(datasheets, entry).with_context(|| format!("胶片包 {}", entry.id))?);
+        let pack = match entry.kind.as_str() {
+            "bw_negative" => bw::build_negative(datasheets, entry),
+            "bw_paper" => bw::build_paper(datasheets, entry),
+            _ => build(datasheets, entry),
+        };
+        packs.push(pack.with_context(|| format!("胶片包 {}", entry.id))?);
     }
     // 拟合 DIR 对角项要用负片中灰处染料量曲线的斜率，由引擎按胶片包建表算（和相纸无关，任取一款相纸）。
     let paper = packs
@@ -226,6 +250,22 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
         calibrate_dir(pack, &model).with_context(|| format!("胶片包 {} 的 DIR", pack.id))?;
         calibrate_visual_rms(pack, &model)
             .with_context(|| format!("胶片包 {} 的颗粒度", pack.id))?;
+    }
+    // 黑白负片（第 22.5 节）：配一款黑白相纸建表，按手册 MTF 拟合邻接效应的标量对角项。
+    if let Some(bw_paper) = packs.iter().find(|p| p.kind == StockKind::BwPaper) {
+        let bw_paper = FilmStock::from_toml(&render(bw_paper, "provisional"))
+            .with_context(|| format!("胶片包 {}", bw_paper.id))?;
+        for pack in packs.iter_mut().filter(|p| p.kind == StockKind::BwNegative) {
+            let stock = FilmStock::from_toml(&render(pack, "provisional"))
+                .with_context(|| format!("邻接系数为 0 的胶片包 {} 通不过引擎的校验", pack.id))?;
+            let model = FilmModel::build(&stock, &bw_paper)
+                .map_err(|e| anyhow::anyhow!("建 {} 的表：{e:?}", pack.id))?;
+            calibrate_dir(pack, &model)
+                .with_context(|| format!("胶片包 {} 的邻接效应", pack.id))?;
+            bw::check_dir_rows(pack)?;
+        }
+    } else if packs.iter().any(|p| p.kind == StockKind::BwNegative) {
+        bail!("stocks.toml 里有黑白负片，却没有黑白相纸");
     }
     // 彩色正片（反转片，D-39）：单卷直扫建表，依次自动求解 log_h_ref（若为 auto_y18）、拟合 DIR 对角项与 Siedentopf 颗粒度。
     for pack in packs.iter_mut().filter(|p| p.kind == StockKind::Reversal) {
@@ -257,7 +297,12 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
                 .as_str()
                 .map(str::to_string)
         });
-        let text = match (&existing, previous_version) {
+        // 格式由第 2 版升到第 3 版只改 `format` 这一行（film-data.md 第 3.2 节）：数字没变，沿用原来的
+        // data_version。
+        let upgraded = existing
+            .as_deref()
+            .map(|text| text.replacen("\nformat = 2\n", "\nformat = 3\n", 1));
+        let text = match (&upgraded, previous_version) {
             (Some(existing), Some(version)) if render(&pack, &version) == *existing => {
                 existing.clone()
             }
@@ -357,6 +402,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             .curve("spectral_dye_density", "minimum_density")
             .ok()
             .map(clamped),
+        StockKind::BwNegative | StockKind::BwPaper => unreachable!("黑白在 build 开头分走"),
     };
     let mut auto_log_h_ref = false;
     let exposure = match kind {
@@ -398,6 +444,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             }
             None
         }
+        StockKind::BwNegative | StockKind::BwPaper => unreachable!("黑白在 build 开头分走"),
     };
 
     let mut mtf_target = None;
@@ -456,9 +503,11 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             let halation_radius_um = entry
                 .halation_radius_um
                 .context("相机胶片要写 halation_radius_um")?;
-            let halation_weight = entry
-                .halation_weight
-                .context("相机胶片要写 halation_weight")?;
+            let halation_weight = match entry.halation_weight {
+                Some(HalationWeight::Layers(w)) => w,
+                Some(HalationWeight::Mono(_)) => bail!("彩色胶片的 halation_weight 写三层"),
+                None => bail!("相机胶片要写 halation_weight"),
+            };
             let interlayer = entry
                 .dir_interlayer
                 .context("相机胶片要写 dir_interlayer")?;
@@ -603,6 +652,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                 }),
             )
         }
+        StockKind::BwNegative | StockKind::BwPaper => unreachable!("黑白在 build 开头分走"),
         StockKind::Paper | StockKind::PrintFilm => {
             if entry.halation_radius_um.is_some()
                 || entry.halation_weight.is_some()
@@ -641,6 +691,8 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         visual_rms,
         reversal_rms,
         mtf_target,
+        filters: None,
+        grades: Vec::new(),
     })
 }
 
@@ -770,6 +822,13 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
         }
     }
     sp.dir_matrix = rows;
+    if pack.kind == StockKind::BwNegative {
+        pack.notes.push(format!(
+            "邻接效应（胶片模型规格第 22.5 节）：A = a·I，标量 a 由手册 MTF 拟合：取正常曝光点处净银密度对 lg H 的斜率 γ = {:.4}，最小二乘使 m_opt(f)·(1 − a γ G(f)) / (1 − a γ) 贴合手册的 MTF，得 a = {}（均方根 {:.2}%）。",
+            gamma[0], rows[0][0], rmse[0]
+        ));
+        return Ok(());
+    }
     pack.notes.push(format!(
         "DIR 抑制矩阵（胶片模型规格第 19.3 节，D-35）：层间（非对角）项按 stocks.toml；对角项由 MTF 拟合：取中灰正常曝光点处染料量对 lg H 的斜率 γ = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使引擎 DIR 模型的 MTF (m_opt,j(f) − Σ A γ G(f) m_opt(f))/(1 − Σ A γ) 贴合手册的 MTF，得对角 [{}, {}, {}]（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）{}。",
         gamma[0],
@@ -1022,7 +1081,22 @@ fn curve_array(points: &Curve) -> String {
 
 /// 写成胶片包的文本（film-data.md 第 3 节）。
 fn render(pack: &Pack, data_version: &str) -> String {
+    if matches!(pack.kind, StockKind::BwNegative | StockKind::BwPaper) {
+        return bw::render(pack, data_version);
+    }
     let mut out = String::new();
+    render_header(&mut out, pack, data_version);
+    if let Some((illuminant, log_h_ref)) = &pack.exposure {
+        let _ = writeln!(out, "\n[exposure]");
+        let _ = writeln!(out, "illuminant = {}", string(illuminant));
+        let _ = writeln!(out, "log_h_ref = {log_h_ref}");
+    }
+    render_body(&mut out, pack);
+    out
+}
+
+/// 胶片包开头：格式版本、编号、名字、说明、出处（各种类一样）。
+fn render_header(out: &mut String, pack: &Pack, data_version: &str) {
     let _ = writeln!(
         out,
         "# 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。"
@@ -1055,11 +1129,10 @@ fn render(pack: &Pack, data_version: &str) -> String {
         let list: Vec<String> = used_for.iter().map(|u| string(u)).collect();
         let _ = writeln!(out, "used_for = [{}]", list.join(", "));
     }
-    if let Some((illuminant, log_h_ref)) = &pack.exposure {
-        let _ = writeln!(out, "\n[exposure]");
-        let _ = writeln!(out, "illuminant = {}", string(illuminant));
-        let _ = writeln!(out, "log_h_ref = {log_h_ref}");
-    }
+}
+
+/// 彩色胶片包的光谱、特性曲线、空间效果和颗粒度。
+fn render_body(out: &mut String, pack: &Pack) {
     let _ = writeln!(
         out,
         "\n[spectral]  # {}–{} nm，每 {} nm，{COUNT} 个",
@@ -1129,7 +1202,6 @@ fn render(pack: &Pack, data_version: &str) -> String {
             let _ = writeln!(out, "{name} = {}", curve_array(points));
         }
     }
-    out
 }
 
 /// 今天的日期（UTC），YYYY-MM-DD。

@@ -1,0 +1,60 @@
+# 数字化配方：Ilford Multigrade RC 黑白可变反差相纸技术资料（HARMAN technology，MULTIGRADE RC PAPERS，2020 年 10 月），
+# 只读其中的 NEW MULTIGRADE RC DELUXE（即 Multigrade V RC Deluxe）。
+# 注：第 3 页的特性曲线都是嵌入位图（没有矢量路径），NEW RC DELUXE 的两张是最后两张（对象 11、12，FlateDecode）。
+# 按 D-36 A2（VISION 2383、C200）的做法半手工描线：用
+#   spektrum-digitize dump <手册.pdf> 3 --images <目录>
+# 存出位图，按位图里的网格线定标、逐行（陡的一段）和逐列（趾部、肩部）追踪曲线中心线，再在位图上叠图目检。数据和
+# 清单不由 extract 生成，下面各图的 region、bounds 只是记录（图片在页面上的位置、框两边的数值），没有给 extract 用。
+
+[source]
+id = "ilford-multigrade-v-rc-2020"
+title = "MULTIGRADE RC PAPERS"
+publisher = "HARMAN technology Limited"
+publication = "MULTIGRADE RC PAPERS technical information"
+edition = "2020-10"
+url = "https://www.ilfordphoto.com/wp/wp-content/uploads/2021/01/MULTIGRADE-RC-Papers-J20.pdf"
+sha256 = "62c93069b0ae5dc340444651dbbe8e1b17102f7e25f12449297504a8e1d391e1"
+retrieved = "2026-11-26"
+copyright = "HARMAN technology Limited（手册上没印 © 行；页脚 Oct 2020）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "ilfordphoto.com 的 WordPress 上传目录，能直接下载（专项方案 2.4.1）。手册里叫 “NEW - MULTIGRADE RC DELUXE & PORTFOLIO”，第 1 页写明它在替换 MULTIGRADE IV RC DELUXE；商品名按 D-11 用 Multigrade V RC Deluxe。",
+    "第 3 页图注：MULTIGRADE RC papers exposed through filters 00 - 5. Development MULTIGRADE Dev @1+9. 1 minute at 20°C/68°F。横轴 Relative Log Exposure，纵轴 Density（按反射漫射视觉密度理解，胶片模型规格第 22.7 节）。第 1 页 Base Tone Neutral、Image Tone Neutral/Warm。",
+    "第 2 页 ISO Range（R，ISO 6846:1992）：滤镜 00、0、1、2、3、4、5 依次 R160、130、110、90、70、60、50；ISO Speed（P）：00–3 为 240，4、5 为 220。",
+    "描线：深色像素（亮度 < 110；网格线经过的行、列上要 < 55，图 12 的网格暗到 96）当线；网格线按亮度 40–215 占一列（行）80% 以上找出，最小二乘定标；号数标注（图 11 的 “3”“00”，图 12 的 “4”“5”）遮掉。陡的一段从中间（图 11 密度 1.45、图 12 密度 1.2）逐行往上、往下追：每行找深色段，每条线认领离自己预测位置最近的段；几条线重在一段里时各按自己单独成段时的斜率直线外推、夹在段内（交叉处线不会被“抹平”），分开后再按最近的预测认领；横向段比线宽长 10 像素以上（线平了）就换逐列追踪趾部和肩部。同一横坐标的点取平均，每 3 像素一个点，5 点滑动中位数，再把扫描噪声造成的小回落单调化（最大回落 0.019）。叠图（原图变淡、读出的点上色）逐张放大目检，曲线全程贴在原图的线上。",
+    "分辨率的限制：图 11 每单位相对 lg 曝光 129 像素、每单位密度 134 像素（一个像素约 0.008 lg、0.0075 密度），线宽约 3 像素。交叉点（密度约 0.64）以下 1、2、3 号三条在线宽以内重合，按实测记成同一位置；0、00 号在左边分得开。图 12 的 4、5 号在密度 1.3 以上重合。",
+]
+
+[check]
+series = "ilford-multigrade"
+iso_range = { "00" = 160.0, "0" = 130.0, "1" = 110.0, "2" = 90.0, "3" = 70.0, "4" = 60.0, "5" = 50.0 }
+iso_range_text = "第 2 页 ISO Range (R)（ISO 6846 – 1992），MULTIGRADE RC DELUXE (NEW)：滤镜 00、0、1、2、3、4、5 依次 160、130、110、90、70、60、50"
+
+[[figure]]
+id = "grades_00_3"
+title = "Characteristic Curves"
+page = 3
+region = [56.25, 100.03, 285.0, 247.78]
+x = { quantity = "relative_log_exposure", unit = "lg", bounds = [0.0, 4.5] }
+y = { quantity = "density", unit = "reflection, visual", bounds = [0.0, 2.5] }
+notes = ["位图对象 11（646×417）。横轴网格线 0.0…4.5 每 0.5 一条（每单位 129.0 像素，残差 ≤ 0.33 像素即 0.0025），纵轴 0.0…2.5 每 0.5 一条（每单位 133.6 像素，残差 ≤ 0.45 像素即 0.0034）。从左到右（密度 1.45 处）是 3、2、1、0、00 号，和图里 “3”“00” 两个标注的位置一致。"]
+curves = [
+    { name = "grade_3" },
+    { name = "grade_2" },
+    { name = "grade_1" },
+    { name = "grade_0" },
+    { name = "grade_00" },
+]
+
+[[figure]]
+id = "grades_4_5"
+title = "Characteristic Curves"
+page = 3
+region = [302.25, 102.73, 526.5, 248.23]
+x = { quantity = "relative_log_exposure", unit = "lg", bounds = [0.0, 4.5] }
+y = { quantity = "density", unit = "reflection, visual", bounds = [0.0, 2.5] }
+notes = ["位图对象 12（443×287）。横轴网格线每单位 89.0 像素（残差 ≤ 0.66 像素即 0.0074），纵轴每单位 92.3 像素（残差 ≤ 0.43 像素即 0.0047）。左边一条（标注 “4”）密度 0.3–1.6 一段平均斜率 3.96，右边一条（标注 “5”）4.81，右边更陡，是 5 号。"]
+curves = [
+    { name = "grade_4" },
+    { name = "grade_5" },
+]
