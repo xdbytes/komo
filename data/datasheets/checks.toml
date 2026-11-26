@@ -2,8 +2,236 @@
 # 手册自身的一致性检查和同系列互相核对；做法和阈值的依据见 crates/spektrum-digitize/src/check/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 85
+passed = 119
 failed = 0
+
+[[check]]
+check = "single_valued"
+subject = "fujichrome-astia-100f-af3149e"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_decreases"
+subject = "fujichrome-astia-100f-af3149e"
+title = "特性曲线（characteristic）从最高密度到最低密度为止随曝光不上升（反转片）"
+passed = true
+limit = "最高到最低密度之间上升 ≤ 0.01"
+
+[check.measured]
+blue_after_min = 0.0007
+blue_before_max = 0.0023
+blue_rise = 0.0
+green_after_min = 0.0007
+green_before_max = 0.0045
+green_rise = 0.0
+red_after_min = 0.0007
+red_before_max = 0.0003
+red_rise = 0.0
+
+[[check]]
+check = "dye_peaks"
+subject = "fujichrome-astia-100f-af3149e"
+title = "手册说峰值归一的青、品、黄染料曲线，峰值是 1"
+passed = true
+limit = "|峰值 − 1| ≤ 0.02"
+
+[check.measured]
+cyan_peak = 0.9983
+magenta_peak = 0.9982
+yellow_peak = 0.9968
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujichrome-astia-100f-af3149e"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 1 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 8 页特性曲线：Exposure: Daylight, 1/50 sec, Process: E-6/CR-56, Densitometry: Fuji FAD-30S (Status A)；光谱感光度 Density: 1.0 above D-min"]
+
+[check.measured]
+blue_balance = -0.0332
+blue_characteristic = -1.0933
+cyan_forming_sensitivity = -0.7688
+green_balance = 0.0172
+green_characteristic = -1.0958
+magenta_forming_sensitivity = -0.7733
+red_balance = 0.016
+red_characteristic = -1.0901
+yellow_forming_sensitivity = -0.8213
+
+[[check]]
+check = "single_valued"
+subject = "fujichrome-provia-100f-af3036e"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_decreases"
+subject = "fujichrome-provia-100f-af3036e"
+title = "特性曲线（characteristic）从最高密度到最低密度为止随曝光不上升（反转片）"
+passed = true
+limit = "最高到最低密度之间上升 ≤ 0.01"
+
+[check.measured]
+blue_after_min = 0.0004
+blue_before_max = 0.0002
+blue_rise = 0.0
+green_after_min = 0.0004
+green_before_max = 0.0004
+green_rise = 0.0002
+red_after_min = 0.0004
+red_before_max = 0.0029
+red_rise = 0.0
+
+[[check]]
+check = "dye_peaks"
+subject = "fujichrome-provia-100f-af3036e"
+title = "手册说峰值归一的青、品、黄染料曲线，峰值是 1"
+passed = true
+limit = "|峰值 − 1| ≤ 0.02"
+
+[check.measured]
+cyan_peak = 1.0005
+magenta_peak = 0.9985
+yellow_peak = 0.9985
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujichrome-provia-100f-af3036e"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 1 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 6 页特性曲线：Exposure: Daylight, 1/50 sec, Process: E-6/CR-56, Densitometry: Fuji FAD-30S (Status A)；光谱感光度 Density: 1.0 above D-min"]
+
+[check.measured]
+blue_balance = -0.1397
+blue_characteristic = -1.0606
+cyan_forming_sensitivity = -0.662
+green_balance = 0.003
+green_characteristic = -1.0606
+magenta_forming_sensitivity = -0.7958
+red_balance = 0.1367
+red_characteristic = -1.0606
+yellow_forming_sensitivity = -0.9385
+
+[[check]]
+check = "single_valued"
+subject = "fujichrome-velvia-100-af3202e"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_decreases"
+subject = "fujichrome-velvia-100-af3202e"
+title = "特性曲线（characteristic）从最高密度到最低密度为止随曝光不上升（反转片）"
+passed = true
+limit = "最高到最低密度之间上升 ≤ 0.01"
+
+[check.measured]
+blue_after_min = 0.0029
+blue_before_max = 0.002
+blue_rise = 0.0
+green_before_max = 0.002
+green_rise = 0.0
+red_before_max = 0.0029
+red_rise = 0.0
+
+[[check]]
+check = "dye_peaks"
+subject = "fujichrome-velvia-100-af3202e"
+title = "手册说峰值归一的青、品、黄染料曲线，峰值是 1"
+passed = true
+limit = "|峰值 − 1| ≤ 0.02"
+
+[check.measured]
+cyan_peak = 0.9983
+magenta_peak = 0.9982
+yellow_peak = 0.9968
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujichrome-velvia-100-af3202e"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 1 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 8 页特性曲线：Exposure: Daylight, Process: E-6/CR-56, Densitometry: Status A；光谱感光度 Density: 1.0 above D-min"]
+
+[check.measured]
+blue_balance = -0.0306
+blue_characteristic = -1.0854
+cyan_forming_sensitivity = -0.8039
+green_balance = -0.0376
+green_characteristic = -1.0833
+magenta_forming_sensitivity = -0.905
+red_balance = 0.0682
+red_characteristic = -1.0881
+yellow_forming_sensitivity = -0.9
+
+[[check]]
+check = "single_valued"
+subject = "fujichrome-velvia-50-af30221e2"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_decreases"
+subject = "fujichrome-velvia-50-af30221e2"
+title = "特性曲线（characteristic）从最高密度到最低密度为止随曝光不上升（反转片）"
+passed = true
+limit = "最高到最低密度之间上升 ≤ 0.01"
+
+[check.measured]
+blue_rise = 0.0041
+green_rise = 0.0041
+red_rise = 0.0041
+
+[[check]]
+check = "dye_peaks"
+subject = "fujichrome-velvia-50-af30221e2"
+title = "手册说峰值归一的青、品、黄染料曲线，峰值是 1"
+passed = true
+limit = "|峰值 − 1| ≤ 0.02"
+
+[check.measured]
+cyan_peak = 1.0026
+magenta_peak = 1.0026
+yellow_peak = 1.0016
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujichrome-velvia-50-af30221e2"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 1 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 8 页特性曲线：Exposure: Daylight, Process: E-6/CR-56, Densitometry: Status A；光谱感光度 Density: 1.0 above D-min"]
+
+[check.measured]
+blue_balance = -0.0624
+blue_characteristic = -0.7904
+cyan_forming_sensitivity = -0.2693
+green_balance = -0.0379
+green_characteristic = -0.772
+magenta_forming_sensitivity = -0.4305
+red_balance = 0.1003
+red_characteristic = -0.7491
+yellow_forming_sensitivity = -0.4733
 
 [[check]]
 check = "single_valued"
@@ -246,6 +474,150 @@ yellow_forming_sensitivity = -2.4463
 
 [[check]]
 check = "single_valued"
+subject = "kodak-ektachrome-e100-e4000"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_decreases"
+subject = "kodak-ektachrome-e100-e4000"
+title = "特性曲线（characteristic）从最高密度到最低密度为止随曝光不上升（反转片）"
+passed = true
+limit = "最高到最低密度之间上升 ≤ 0.01"
+
+[check.measured]
+blue_rise = 0.0
+green_rise = 0.0
+red_rise = 0.0
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-ektachrome-e100-e4000"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 常数片基密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["401–700 nm 每 1 nm 拟合（手册未单画最小密度曲线，按常数片基密度拟合）"]
+
+[check.measured]
+base_density = -0.0156
+cyan = 1.003
+magenta = 1.0023
+max = 0.0045
+max_at_nm = 445.0
+rms = 0.0011
+yellow = 1.0043
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-ektachrome-e100-e4000"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 密度 1 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.25，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 3 页特性曲线：Exposure: Daylight 1/100 second, Process: E-6, Densitometry: Status A；第 4 页光谱感光度 Density: E.N.D. = 1.0"]
+
+[check.measured]
+blue_balance = -0.0951
+blue_characteristic = -1.0351
+cyan_forming_sensitivity = -1.0956
+green_balance = 0.0168
+green_characteristic = -0.9908
+magenta_forming_sensitivity = -1.1362
+mean_difference = -0.1622
+red_balance = 0.0783
+red_characteristic = -1.0117
+yellow_forming_sensitivity = -1.2924
+
+[[check]]
+check = "mtf_layer_order"
+subject = "kodak-ektachrome-e100-e4000"
+title = "分层 MTF：40 c/mm 处红层（在乳剂最下面）的响应最低"
+passed = true
+limit = "红 / min(绿, 蓝) ≤ 0.9"
+
+[check.measured]
+blue_pct = 55.7485
+green_pct = 46.958
+red_pct = 31.4853
+red_ratio = 0.6705
+
+[[check]]
+check = "single_valued"
+subject = "kodak-ektachrome-e100vs-e163"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_decreases"
+subject = "kodak-ektachrome-e100vs-e163"
+title = "特性曲线（characteristic）从最高密度到最低密度为止随曝光不上升（反转片）"
+passed = true
+limit = "最高到最低密度之间上升 ≤ 0.01"
+
+[check.measured]
+blue_rise = 0.0
+green_rise = 0.0
+red_rise = 0.0
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-ektachrome-e100vs-e163"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 常数片基密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["401–699 nm 每 1 nm 拟合（手册未单画最小密度曲线，按常数片基密度拟合）"]
+
+[check.measured]
+base_density = -0.0163
+cyan = 1.0071
+magenta = 1.0056
+max = 0.005
+max_at_nm = 401.0
+rms = 0.0012
+yellow = 1.0072
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-ektachrome-e100vs-e163"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 密度 1 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.25，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 5 页特性曲线：Exposure: Daylight, 1/100 second, Process: E-6, Densitometry: Status A；光谱感光度 Densitometry: 1.0"]
+
+[check.measured]
+blue_balance = -0.0439
+blue_characteristic = -1.1114
+cyan_forming_sensitivity = -1.1396
+green_balance = -0.0245
+green_characteristic = -1.0077
+magenta_forming_sensitivity = -1.2327
+mean_difference = -0.2004
+red_balance = 0.0684
+red_characteristic = -1.0076
+yellow_forming_sensitivity = -1.3557
+
+[[check]]
+check = "mtf_layer_order"
+subject = "kodak-ektachrome-e100vs-e163"
+title = "分层 MTF：40 c/mm 处红层（在乳剂最下面）的响应最低"
+passed = true
+limit = "红 / min(绿, 蓝) ≤ 0.9"
+
+[check.measured]
+blue_pct = 71.5323
+green_pct = 51.8047
+red_pct = 30.2365
+red_ratio = 0.5837
+
+[[check]]
+check = "single_valued"
 subject = "kodak-ektar-100-e4046"
 title = "每条曲线对横轴单值（横坐标不往回走）"
 passed = true
@@ -371,6 +743,65 @@ mean_difference = -0.0568
 red_balance = 0.08
 red_characteristic = -2.0186
 yellow_forming_sensitivity = -2.1804
+
+[[check]]
+check = "single_valued"
+subject = "kodak-kodachrome-64-e88"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_decreases"
+subject = "kodak-kodachrome-64-e88"
+title = "特性曲线（characteristic）从最高密度到最低密度为止随曝光不上升（反转片）"
+passed = true
+limit = "最高到最低密度之间上升 ≤ 0.01"
+
+[check.measured]
+blue_rise = 0.0
+green_rise = 0.0
+red_rise = 0.0
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-kodachrome-64-e88"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 常数片基密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["420–699 nm 每 1 nm 拟合（手册未单画最小密度曲线，按常数片基密度拟合）"]
+
+[check.measured]
+base_density = 0.0101
+cyan = 0.9979
+magenta = 0.9934
+max = 0.0223
+max_at_nm = 616.0
+rms = 0.0079
+yellow = 0.9907
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "kodak-kodachrome-64-e88"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 密度 1 的位置对得上"
+passed = true
+limit = "三层平均差 ≤ 0.25，各层偏离平均 ≤ 0.2（lg）"
+notes = ["光源：第 4 页特性曲线：Exposure: Daylight 1/50 second, Process: K-14, Densitometry: Status A；光谱感光度 Densitometry: E.N.D., Density: 1.00"]
+
+[check.measured]
+blue_balance = -0.0194
+blue_characteristic = -0.7941
+cyan_forming_sensitivity = -0.6711
+green_balance = 0.1129
+green_characteristic = -0.7434
+magenta_forming_sensitivity = -0.5669
+mean_difference = 0.0637
+red_balance = -0.0935
+red_characteristic = -0.6413
+yellow_forming_sensitivity = -0.7498
 
 [[check]]
 check = "single_valued"
@@ -1059,6 +1490,35 @@ yellow_forming_sensitivity = -1.6407
 
 [[check]]
 check = "speed_point_vs_speed"
+subject = "fujichrome"
+title = "同系列：lg 标称感光度 + 绿密度到 D-min + 1.0 的 lg H 一样（各款在自己的平衡光源下）"
+passed = true
+limit = "极差 ≤ 0.1"
+notes = ["fujichrome-astia-100f-af3149e：感光度 100（第 1 页：“an ISO 100 daylight-type color reversal film for professional use”）", "fujichrome-velvia-100-af3202e：感光度 100（第 1 页：“a daylight-type high-image-quality color reversal film with an ISO speed rating of 100”）"]
+
+[check.measured]
+fujichrome-astia-100f-af3149e = 0.9042
+fujichrome-velvia-100-af3202e = 0.9167
+spread = 0.0124
+
+[[check]]
+check = "family_dyes"
+subject = "fujichrome"
+title = "同一套染料：各款的青、品、黄曲线和第一款重合"
+passed = true
+limit = "均方根 ≤ 0.04，最大差 ≤ 0.1（密度，峰值 1）"
+notes = ["和 fujichrome-astia-100f-af3149e 比"]
+
+[check.measured]
+"fujichrome-velvia-100-af3202e/cyan_max" = 0.0
+"fujichrome-velvia-100-af3202e/cyan_rms" = 0.0
+"fujichrome-velvia-100-af3202e/magenta_max" = 0.0001
+"fujichrome-velvia-100-af3202e/magenta_rms" = 0.0
+"fujichrome-velvia-100-af3202e/yellow_max" = 0.0001
+"fujichrome-velvia-100-af3202e/yellow_rms" = 0.0
+
+[[check]]
+check = "speed_point_vs_speed"
 subject = "fujicolor-pro"
 title = "同系列：lg 标称感光度 + 绿密度到 D-min + 0.2 的 lg H 一样（各款在自己的平衡光源下）"
 passed = true
@@ -1108,6 +1568,35 @@ notes = ["kodak-gold-200-e7022：感光度 200（第 1 页：Daylight / Electron
 kodak-gold-200-e7022 = 0.2101
 kodak-ultramax-400-e7023 = 0.1328
 spread = 0.0774
+
+[[check]]
+check = "speed_point_vs_speed"
+subject = "kodak-ektachrome"
+title = "同系列：lg 标称感光度 + 绿密度到 D-min + 1.0 的 lg H 一样（各款在自己的平衡光源下）"
+passed = true
+limit = "极差 ≤ 0.1"
+notes = ["kodak-ektachrome-e100-e4000：感光度 100（第 1 页 Speed 表：Daylight / Electronic Flash，ISO 100/21°）", "kodak-ektachrome-e100vs-e163：感光度 100（第 1 页：“a 100-speed transparency film”；Speed 表 Daylight ISO 100/21°）"]
+
+[check.measured]
+kodak-ektachrome-e100-e4000 = 0.9026
+kodak-ektachrome-e100vs-e163 = 0.8805
+spread = 0.022
+
+[[check]]
+check = "family_dyes"
+subject = "kodak-ektachrome"
+title = "同一套染料：各款的青、品、黄曲线和第一款重合"
+passed = true
+limit = "均方根 ≤ 0.04，最大差 ≤ 0.1（密度，峰值 1）"
+notes = ["和 kodak-ektachrome-e100-e4000 比"]
+
+[check.measured]
+"kodak-ektachrome-e100vs-e163/cyan_max" = 0.0274
+"kodak-ektachrome-e100vs-e163/cyan_rms" = 0.0124
+"kodak-ektachrome-e100vs-e163/magenta_max" = 0.0481
+"kodak-ektachrome-e100vs-e163/magenta_rms" = 0.0197
+"kodak-ektachrome-e100vs-e163/yellow_max" = 0.0422
+"kodak-ektachrome-e100vs-e163/yellow_rms" = 0.0124
 
 [[check]]
 check = "log_h_ref_vs_speed"

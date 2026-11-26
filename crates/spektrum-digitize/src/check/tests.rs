@@ -22,6 +22,8 @@ fn facts(series: &str, speed: f64, light: Option<Light>) -> CheckFacts {
         light_text: None,
         dyes_peak_normalized: true,
         has_fourth_layer: false,
+        curve_direction: CurveDirection::Rising,
+        sensitivity_criterion: None,
     }
 }
 
@@ -251,6 +253,57 @@ fn sensitivity_matches_characteristic() {
     assert!((decade.measured["mean_difference"] + 1.0).abs() < 1e-3);
     let unbalanced = sensitivity_vs_characteristic(&sheet([o, o, o + 0.5])).unwrap();
     assert!(!unbalanced.passed);
+}
+
+#[test]
+fn reversal_decreasing_curve_and_sensitivity_check() {
+    let down = [[0.0, 3.0], [1.0, 2.0], [2.0, 1.0], [3.0, 0.2]];
+    assert_eq!(crossing_down(&down, 1.2), Some(1.8));
+    let mut f = facts("rev", 100.0, Some(Light::D55));
+    f.curve_direction = CurveDirection::Decreasing;
+    f.sensitivity_criterion = Some(SensitivityCriterion::Gross(1.0));
+    let layer = curve(
+        |l| (v_lambda(l as u32) * KM / 1e3).log10() + 1.0,
+        380.0,
+        700.0,
+    );
+    // D = 3.0 - 2.0 * (x + 2.0)，在 x = -1.0 处到达 gross 1.0（与 shift=+1.0 对应 lg H = -1.0 对齐）。
+    let char_pts: Vec<[f64; 2]> = (0..=40)
+        .map(|i| {
+            let x = -2.5 + i as f64 * 0.1;
+            [x, (3.0 - 2.0 * (x + 2.0)).clamp(0.15, 3.5)]
+        })
+        .collect();
+    let sheet = Datasheet {
+        id: "rev-test".to_string(),
+        facts: Some(f),
+        figures: vec![
+            figure(
+                "characteristic",
+                "log_exposure",
+                vec![
+                    ("red", char_pts.clone()),
+                    ("green", char_pts.clone()),
+                    ("blue", char_pts),
+                ],
+            ),
+            figure(
+                "spectral_sensitivity",
+                "wavelength",
+                vec![
+                    ("cyan_forming", layer.clone()),
+                    ("magenta_forming", layer.clone()),
+                    ("yellow_forming", layer),
+                ],
+            ),
+        ],
+    };
+    let mono = characteristic_rises(&sheet).unwrap();
+    assert_eq!(mono.check, "characteristic_decreases");
+    assert!(mono.passed, "{mono:?}");
+    let sens = sensitivity_vs_characteristic(&sheet).unwrap();
+    assert!(sens.passed, "{sens:?}");
+    assert!(sens.measured["mean_difference"].abs() < 1e-3, "{sens:?}");
 }
 
 /// 仓库里的数据全部通过，`data/datasheets/checks.toml` 是最新的（改了数据或检查要重新生成：

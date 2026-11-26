@@ -1,0 +1,83 @@
+# 数字化配方：Kodak Professional Ektachrome Film E100 彩色反转片技术数据（E-4000，2018 年 8 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-ektachrome-e100-e4000/recipe.toml <e4000_ektachrome_100.pdf> --check <目录>
+
+[source]
+id = "kodak-ektachrome-e100-e4000"
+title = "KODAK PROFESSIONAL EKTACHROME Film E100"
+publisher = "Kodak Alaris Inc."
+publication = "E-4000"
+edition = "2018-08"
+url = "https://business.kodakmoments.com/sites/default/files/files/products/e4000_ektachrome_100.pdf"
+sha256 = "d6e6fa1497c4fc16010997b1a8510d9df3b4692e34c48599c8a4338d5768fab6"
+retrieved = "2026-11-26"
+copyright = "© 2018 Kodak Alaris Inc."
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "第 3–4 页四张图均为 PDF 矢量路径，使用标准 ASCII 负号刻度。",
+    "第 3 页标明 Diffuse rms Granularity = 8（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture）。",
+    "第 4 页染料光谱密度给出黄、品、青三条分色曲线与 5000 K 观看光源下视觉中性密度 1.0 的合成曲线。",
+]
+
+[check]
+series = "kodak-ektachrome"
+speed = 100
+speed_text = "第 1 页 Speed 表：Daylight / Electronic Flash，ISO 100/21°"
+light = "D55"
+light_text = "第 3 页特性曲线：Exposure: Daylight 1/100 second, Process: E-6, Densitometry: Status A；第 4 页光谱感光度 Density: E.N.D. = 1.0"
+curve_direction = "decreasing"
+sensitivity_criterion = { gross = 1.0 }
+
+[[figure]]
+id = "mtf"
+title = "Modulation-Transfer Curves"
+page = 3
+region = [334, 485, 568, 675]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10" }
+y = { quantity = "response", unit = "%", scale = "log10" }
+curves = [
+    { name = "blue", label = "B" },
+    { name = "green", label = "G" },
+    { name = "red", label = "R" },
+]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic Curves"
+page = 3
+region = [340, 222, 565, 440]
+x = { quantity = "log_exposure", unit = "lg(lx·s)" }
+y = { quantity = "density", unit = "Status A" }
+curves = [
+    { name = "blue", label = "B" },
+    { name = "green", label = "G" },
+    { name = "red", label = "R" },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral-Sensitivity Curves"
+page = 4
+region = [45, 505, 285, 692]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)" }
+notes = ["判据 Density: E.N.D. = 1.0，单位 lg(cm²/erg)。"]
+curves = [
+    { name = "yellow_forming", near = [430, 1.5] },
+    { name = "magenta_forming", near = [560, 1.2] },
+    { name = "cyan_forming", near = [650, 1.4] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral-Dye-Density Curves"
+page = 4
+region = [45, 262, 280, 448]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+notes = ["归一化到 5000 K 观看光源下视觉中性密度 1.0。"]
+curves = [
+    { name = "yellow", near = [445, 0.93] },
+    { name = "magenta", near = [550, 0.94] },
+    { name = "cyan", near = [655, 0.95] },
+    { name = "midscale_neutral", near = [555, 1.15] },
+]

@@ -16,11 +16,13 @@ pub const FORMAT: i64 = 2;
 /// 峰值归一的染料曲线，最大值离 1 允许的差（film-data.md 第 4 节）。
 const DYE_PEAK_TOLERANCE: f64 = 1e-9;
 
-/// 胶片、相纸还是电影正片。
+/// 胶片、反转片、相纸还是电影正片。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StockKind {
     /// 彩色负片。
     Negative,
+    /// 彩色正片（反转片，直扫透射，D-39）。
+    Reversal,
     /// 彩色相纸（反射）。
     Paper,
     /// 电影正片（透射，例如 Kodak VISION 2383，M5）。
@@ -31,14 +33,33 @@ impl StockKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Negative => "negative",
+            Self::Reversal => "reversal",
             Self::Paper => "paper",
             Self::PrintFilm => "print_film",
         }
     }
 
+    /// 是否为相机拍摄胶片（彩色负片或彩色正片/反转片）。
+    pub fn is_camera_film(self) -> bool {
+        matches!(self, Self::Negative | Self::Reversal)
+    }
+
+    /// 是否为彩色正片（反转片，冲洗后直接透射扫描，无相纸印放阶段，D-39）。
+    pub fn is_reversal(self) -> bool {
+        matches!(self, Self::Reversal)
+    }
+
     /// 是否为印放介质（反射相纸或透射电影正片，界面允许与任意负片自由搭配，D-36）。
     pub fn is_print_media(self) -> bool {
         matches!(self, Self::Paper | Self::PrintFilm)
+    }
+
+    /// DIR 化学扩散抑制的符号：负片为 −1（有效曝光 x − A·c̄），反转片为 +1（x + A·c̄，规格第 21.3 节）。
+    pub fn dir_sign(self) -> f64 {
+        match self {
+            Self::Reversal => 1.0,
+            Self::Negative | Self::Paper | Self::PrintFilm => -1.0,
+        }
     }
 }
 
@@ -279,18 +300,21 @@ impl RawStock {
         }
         let kind = match self.kind.as_str() {
             "negative" => StockKind::Negative,
+            "reversal" => StockKind::Reversal,
             "paper" => StockKind::Paper,
             "print_film" => StockKind::PrintFilm,
             other => return Err(invalid("kind", format!("认不得 “{other}”"))),
         };
         let densitometry = match (kind, self.characteristic.densitometry.as_str()) {
             (StockKind::Negative, "status-m") => Densitometry::StatusM,
-            (StockKind::Paper | StockKind::PrintFilm, "status-a") => Densitometry::StatusA,
+            (StockKind::Reversal | StockKind::Paper | StockKind::PrintFilm, "status-a") => {
+                Densitometry::StatusA
+            }
             (_, other) => {
                 return Err(invalid(
                     "characteristic.densitometry",
                     format!(
-                        "{} 不能用 “{other}”（负片 status-m，相纸与电影正片 status-a）",
+                        "{} 不能用 “{other}”（负片 status-m，反转片、相纸与电影正片 status-a）",
                         kind.as_str()
                     ),
                 ));
@@ -346,7 +370,8 @@ impl RawStock {
         let characteristic = [red?, green?, blue?];
 
         let exposure = match (kind, self.exposure, &dmin) {
-            (StockKind::Negative, Some(exposure), Some(_)) => {
+            (StockKind::Negative, Some(exposure), Some(_))
+            | (StockKind::Reversal, Some(exposure), _) => {
                 let illuminant = Illuminant::parse(&exposure.illuminant).ok_or_else(|| {
                     invalid(
                         "exposure.illuminant",
@@ -368,8 +393,8 @@ impl RawStock {
                     log_h_ref,
                 })
             }
-            (StockKind::Negative, None, _) => {
-                return Err(invalid("exposure", "负片要有 [exposure]"));
+            (StockKind::Negative | StockKind::Reversal, None, _) => {
+                return Err(invalid("exposure", "负片和反转片要有 [exposure]"));
             }
             (StockKind::Negative, _, None) => {
                 return Err(invalid("spectral.dmin", "负片要有最小密度"));
@@ -389,9 +414,9 @@ impl RawStock {
         };
 
         let spatial = match (kind, self.spatial) {
-            (StockKind::Negative, Some(raw)) => Some(validate_spatial(raw)?),
-            (StockKind::Negative, None) => {
-                return Err(invalid("spatial", "负片要有 [spatial]（格式 2）"));
+            (StockKind::Negative | StockKind::Reversal, Some(raw)) => Some(validate_spatial(raw)?),
+            (StockKind::Negative | StockKind::Reversal, None) => {
+                return Err(invalid("spatial", "负片和反转片要有 [spatial]（格式 2）"));
             }
             (StockKind::Paper | StockKind::PrintFilm, None) => None,
             (StockKind::Paper | StockKind::PrintFilm, Some(_)) => {
@@ -399,9 +424,14 @@ impl RawStock {
             }
         };
         let granularity = match (kind, self.granularity) {
-            (StockKind::Negative, Some(raw)) => Some(validate_granularity(raw)?),
-            (StockKind::Negative, None) => {
-                return Err(invalid("granularity", "负片要有 [granularity]（格式 2）"));
+            (StockKind::Negative | StockKind::Reversal, Some(raw)) => {
+                Some(validate_granularity(raw)?)
+            }
+            (StockKind::Negative | StockKind::Reversal, None) => {
+                return Err(invalid(
+                    "granularity",
+                    "负片和反转片要有 [granularity]（格式 2）",
+                ));
             }
             (StockKind::Paper | StockKind::PrintFilm, None) => None,
             (StockKind::Paper | StockKind::PrintFilm, Some(_)) => {

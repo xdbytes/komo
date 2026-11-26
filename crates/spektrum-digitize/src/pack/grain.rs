@@ -186,3 +186,44 @@ pub fn at_visual_density<'a>(
 pub fn sigma_at(curves: &[Curve; 3], c: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|k| at(&curves[k], c[k]))
 }
+
+/// 规格 21.4（D-39）：反转片 Siedentopf 平方根颗粒度模型 `σ_{c,j}(c_j) = k · √(max(c_j, 0))`，
+/// 沿中灰在目标视觉净密度 `target_net` 处令视觉密度标准差精确等于 `rms / 1000`，再按平方加密网格
+/// `c_i = c_max,j · (i / 31)²`（32 点）输出三层 `[染料量, σ_c]` 折线。
+/// 返回 `(三层曲线, 标定点染料量 c*, 共享系数 k)`。
+pub fn siedentopf_reversal<'a>(
+    dyes: &Dyes,
+    neutral_increasing: impl Iterator<Item = &'a [f64; 3]> + Clone,
+    target_net: f64,
+    rms: f64,
+) -> Result<([Curve; 3], [f64; 3], f64)> {
+    let c_star = at_visual_density(dyes, neutral_increasing.clone(), target_net)
+        .with_context(|| format!("反转片中灰到不了视觉净密度 {target_net:.3}"))?;
+    let g = density_gradient(&visual_product(), dyes, c_star);
+    let denom: f64 = (0..3)
+        .map(|j| g[j] * g[j] * c_star[j].max(0.0))
+        .sum::<f64>()
+        .sqrt();
+    if !denom.is_finite() || denom <= 1e-12 {
+        bail!("反转片颗粒度标定点视觉密度梯度奇异（c* = {c_star:.3?}）");
+    }
+    let k = (rms / 1000.0) / denom;
+    let mut c_max = [0.0f64; 3];
+    for c in neutral_increasing {
+        for j in 0..3 {
+            c_max[j] = c_max[j].max(c[j]);
+        }
+    }
+    let curves: [Curve; 3] = std::array::from_fn(|j| {
+        let hi = c_max[j].max(1.0);
+        (0..SAMPLES)
+            .map(|i| {
+                let frac = i as f64 / (SAMPLES - 1) as f64;
+                let c = hi * frac * frac;
+                let sigma = k * c.sqrt();
+                [(c * 1e5).round() / 1e5, (sigma * 1e6).round() / 1e6]
+            })
+            .collect()
+    });
+    Ok((curves, c_star, k))
+}

@@ -17,10 +17,11 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
-use spektrum_core::film::reference::curve_lookup;
+use spektrum_core::film::reference::{curve_lookup, luminance, scan};
 use spektrum_core::film::spectral::{self, COUNT, Spectrum};
-use spektrum_core::film::{FilmModel, FilmStock, SpatialParams, StockKind};
+use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY, SpatialParams, StockKind};
 
+use crate::chain::color::{delta_e00, lab};
 use crate::check::read_csv;
 use crate::recipe::{Recipe, Source};
 
@@ -46,6 +47,13 @@ struct StockList {
     stock: Vec<StockEntry>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+enum LogHRefSpec {
+    Explicit(f64),
+    Auto(String),
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StockEntry {
@@ -53,7 +61,7 @@ struct StockEntry {
     name: String,
     kind: String,
     datasheet: String,
-    log_h_ref: Option<f64>,
+    log_h_ref: Option<LogHRefSpec>,
     illuminant: Option<String>,
     dyes: Option<DyeSource>,
     /// 手册未附 MTF 曲线时（如 Gold 200 / UltraMax 400），指定同系列模板手册的 MTF。
@@ -83,9 +91,10 @@ struct GranularityConfig {
     pgi_print: Option<String>,
     /// 模板胶片当作 135 底片 4×6 印片的 PGI（手定，D-35 补充）。
     template_pgi: Option<f64>,
-    /// 手册给出的 48 μm 孔径 Diffuse RMS Granularity 标称值（乘 1000 后的整数，如富士 Pro 400H = 4，Pro 160S = 3），
-    /// 净密度 1.0 处，按视觉密度理解（推断，胶片模型规格第 19.4 节、D-35 补充）。
+    /// 手册给出的 48 μm 孔径 Diffuse RMS Granularity 标称值（乘 1000 后的整数，如富士 Pro 400H = 4，Velvia 50 = 9）。
     rms_at_1: Option<f64>,
+    /// 反转片 `rms_at_1` 的密度 1.0 口径（规格第 21.4 节，D-39）：`"gross"`（总视觉密度 1.0，扣绿层 D-min）或 `"net"`（高于最小密度 1.0）。
+    rms_basis: Option<String>,
     aperture_um: f64,
     cloud_diameter_um: f64,
 }
@@ -153,6 +162,15 @@ struct VisualRms {
     template: String,
 }
 
+/// 反转片单数 48 μm 视觉 RMS 标定参数（Siedentopf 平方根模型，规格第 21.4 节，D-39）。
+#[derive(Clone, Copy, Debug)]
+struct ReversalRms {
+    /// 手册标称值（×1000）。
+    rms: f64,
+    /// `true` 表示总视觉密度 1.0（需扣绿层 D-min）；`false` 表示高于最小密度 1.0（净密度 1.0）。
+    gross: bool,
+}
+
 /// 一个胶片包的内容（还没写成文本）。
 struct Pack {
     id: String,
@@ -161,6 +179,10 @@ struct Pack {
     notes: Vec<String>,
     sources: Vec<(Source, Vec<&'static str>)>,
     exposure: Option<(String, f64)>,
+    /// 反转片：`log_h_ref = "auto_y18"`，建表后按 18% 灰输出 Rec.2020 亮度 0.18 自动反求（D-39）。
+    auto_log_h_ref: bool,
+    /// 手册标称 ISO（若有，供反转片曝光锚点对照记录）。
+    iso_speed: Option<f64>,
     sensitivity: [Spectrum; 3],
     dye: [Spectrum; 3],
     dmin: Option<Spectrum>,
@@ -170,7 +192,9 @@ struct Pack {
     granularity: Option<PackGranularity>,
     /// 负片：颗粒度的倍数要按单个视觉密度颗粒度定的。
     visual_rms: Option<VisualRms>,
-    /// 负片：拟合 DIR 对角项要贴合的三层 MTF（手册的，或借用的模板手册的；单条 visual 时三层同一条）。
+    /// 反转片：Siedentopf 平方根颗粒度标定。
+    reversal_rms: Option<ReversalRms>,
+    /// 相机胶片：拟合 DIR 对角项要贴合的三层 MTF（手册的，或借用的模板手册的；单条 visual 时三层同一条）。
     mtf_target: Option<[Curve; 3]>,
 }
 
@@ -203,6 +227,25 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
         calibrate_visual_rms(pack, &model)
             .with_context(|| format!("胶片包 {} 的颗粒度", pack.id))?;
     }
+    // 彩色正片（反转片，D-39）：单卷直扫建表，依次自动求解 log_h_ref（若为 auto_y18）、拟合 DIR 对角项与 Siedentopf 颗粒度。
+    for pack in packs.iter_mut().filter(|p| p.kind == StockKind::Reversal) {
+        let stock = FilmStock::from_toml(&render(pack, "provisional"))
+            .with_context(|| format!("临时胶片包 {} 通不过引擎的校验", pack.id))?;
+        let mut model = FilmModel::build_reversal(&stock)
+            .map_err(|e| anyhow::anyhow!("建反转片 {} 的表：{e:?}", pack.id))?;
+        if pack.auto_log_h_ref {
+            calibrate_reversal_log_h_ref(pack, &mut model)
+                .with_context(|| format!("胶片包 {} 的曝光锚定", pack.id))?;
+        }
+        calibrate_dir(pack, &model).with_context(|| format!("胶片包 {} 的 DIR", pack.id))?;
+        calibrate_reversal_grain(pack, &model)
+            .with_context(|| format!("胶片包 {} 的颗粒度", pack.id))?;
+        // 最终自检：确认带拟合 DIR 对角项与颗粒度的胶片包能通过引擎完整建表。
+        let final_stock = FilmStock::from_toml(&render(pack, "provisional"))
+            .with_context(|| format!("拟合后的反转片 {} 通不过引擎校验", pack.id))?;
+        FilmModel::build_reversal(&final_stock)
+            .map_err(|e| anyhow::anyhow!("拟合后的反转片 {} 建表失败：{e:?}", pack.id))?;
+    }
     let mut out = Vec::new();
     for (entry, pack) in list.stock.iter().zip(packs) {
         let path = films.join(format!("{}.toml", entry.id));
@@ -231,6 +274,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
     let sheet = Sheet::load(datasheets, &entry.datasheet)?;
     let kind = match entry.kind.as_str() {
         "negative" => StockKind::Negative,
+        "reversal" => StockKind::Reversal,
         "paper" => StockKind::Paper,
         "print_film" => StockKind::PrintFilm,
         other => bail!("认不得 kind = “{other}”"),
@@ -248,9 +292,10 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
     ];
     let mut notes = Vec::new();
     if x_quantity == "camera_stops" {
-        let log_h_ref = entry
-            .log_h_ref
-            .context("按相机挡数换算特性曲线要写 log_h_ref")?;
+        let log_h_ref = match &entry.log_h_ref {
+            Some(LogHRefSpec::Explicit(v)) => *v,
+            _ => bail!("按相机挡数换算特性曲线要写显式数值 log_h_ref"),
+        };
         let stop_to_log10 = 2.0_f64.log10();
         for curve in &mut characteristic {
             for point in curve {
@@ -308,16 +353,45 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             sheet.curve("spectral_dye_density", "minimum_density")?,
         )),
         StockKind::Paper => None,
-        StockKind::PrintFilm => sheet
+        StockKind::PrintFilm | StockKind::Reversal => sheet
             .curve("spectral_dye_density", "minimum_density")
             .ok()
             .map(clamped),
     };
+    let mut auto_log_h_ref = false;
     let exposure = match kind {
-        StockKind::Negative => Some((
-            entry.illuminant.clone().context("负片要写 illuminant")?,
-            entry.log_h_ref.context("负片要写 log_h_ref")?,
-        )),
+        StockKind::Negative => {
+            let illuminant = entry.illuminant.clone().context("负片要写 illuminant")?;
+            let log_h_ref = match &entry.log_h_ref {
+                Some(LogHRefSpec::Explicit(v)) => *v,
+                Some(LogHRefSpec::Auto(s)) => bail!("负片不支持 log_h_ref = “{s}”"),
+                None => bail!("负片要写 log_h_ref"),
+            };
+            Some((illuminant, log_h_ref))
+        }
+        StockKind::Reversal => {
+            let illuminant = entry.illuminant.clone().context("反转片要写 illuminant")?;
+            let log_h_ref = match &entry.log_h_ref {
+                Some(LogHRefSpec::Explicit(v)) => *v,
+                Some(LogHRefSpec::Auto(s)) if s == "auto_y18" => {
+                    auto_log_h_ref = true;
+                    let x0 = characteristic
+                        .iter()
+                        .map(|c| c[0][0])
+                        .fold(f64::MIN, f64::max);
+                    let x1 = characteristic
+                        .iter()
+                        .map(|c| c[c.len() - 1][0])
+                        .fold(f64::MAX, f64::min);
+                    0.5 * (x0 + x1)
+                }
+                Some(LogHRefSpec::Auto(s)) => {
+                    bail!("反转片不认得 log_h_ref = “{s}”（仅支持数值或 \"auto_y18\"）")
+                }
+                None => bail!("反转片要写 log_h_ref（数值或 \"auto_y18\"）"),
+            };
+            Some((illuminant, log_h_ref))
+        }
         StockKind::Paper | StockKind::PrintFilm => {
             if entry.illuminant.is_some() || entry.log_h_ref.is_some() {
                 bail!("相纸和电影正片不写 illuminant、log_h_ref");
@@ -328,8 +402,9 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
 
     let mut mtf_target = None;
     let mut visual_rms = None;
+    let mut reversal_rms = None;
     let (spatial, granularity) = match kind {
-        StockKind::Negative => {
+        StockKind::Negative | StockKind::Reversal => {
             let (mtf_curves, mtf_source_note) = if let Some(tmpl_id) = &entry.mtf_template {
                 let tmpl = Sheet::load(datasheets, tmpl_id)?;
                 if let Some((_, used)) = sources
@@ -371,14 +446,22 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     "由手册 MTF 离线拟合".to_string(),
                 )
             };
-            let fit = spatial::fit_mtf(&mtf_curves)?;
+            let fit = if kind == StockKind::Reversal {
+                spatial::fit_mtf_reversal(&mtf_curves)?
+            } else {
+                spatial::fit_mtf(&mtf_curves)?
+            };
             let scatter_um = fit.channels.map(|c| c.scatter_um);
             let dir_sigma_um = fit.channels.map(|c| c.dir_sigma_um);
             let halation_radius_um = entry
                 .halation_radius_um
-                .context("负片要写 halation_radius_um")?;
-            let halation_weight = entry.halation_weight.context("负片要写 halation_weight")?;
-            let interlayer = entry.dir_interlayer.context("负片要写 dir_interlayer")?;
+                .context("相机胶片要写 halation_radius_um")?;
+            let halation_weight = entry
+                .halation_weight
+                .context("相机胶片要写 halation_weight")?;
+            let interlayer = entry
+                .dir_interlayer
+                .context("相机胶片要写 dir_interlayer")?;
             for (j, row) in interlayer.iter().enumerate() {
                 if row[j] != 0.0 || row.iter().any(|&v| v.is_nan() || v < 0.0) {
                     bail!("dir_interlayer 第 {j} 行：对角写 0（由 MTF 拟合），非对角 ≥ 0");
@@ -415,65 +498,92 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             ));
             mtf_target = Some(mtf_curves.clone());
 
-            let gcfg = entry.granularity.as_ref().context("负片要写 granularity")?;
-            let dyes = grain::Dyes {
-                dye,
-                dmin: dmin.context("负片没有最小密度")?,
-            };
-            let curves = match &gcfg.template {
-                None => {
-                    used_for.push("granularity");
-                    let (dens, sig) = granularity_figure(&sheet)?;
-                    notes.push(format!(
-                        "颗粒度（胶片模型规格第 19.4 节，D-35）：取自手册 {:.0} μm 孔径 Diffuse rms Granularity 曲线（Status M），沿中灰反解染料量、按三层独立换成染料量的颗粒度。",
-                        gcfg.aperture_um
-                    ));
-                    grain::curves(&grain::neutral(&dyes, &dens, &sig)?, 1.0)?
-                }
-                Some(template_id) => {
-                    let tmpl = Sheet::load(datasheets, template_id)?;
-                    let (dens, sig) = granularity_figure(&tmpl)?;
-                    let template_dyes = sheet_dyes(&tmpl)?;
-                    let template_neutral = grain::neutral(&template_dyes, &dens, &sig)?;
-                    let template = format!(
-                        "{}（{} {}）",
-                        tmpl.recipe.source.id,
-                        tmpl.recipe.source.publication,
-                        tmpl.recipe.source.edition
-                    );
-                    if let Some((_, used)) = sources
-                        .iter_mut()
-                        .find(|(s, _)| s.id == tmpl.recipe.source.id)
-                    {
-                        used.push("granularity_template");
-                    } else {
-                        sources.push((tmpl.recipe.source.clone(), vec!["granularity_template"]));
+            let gcfg = entry
+                .granularity
+                .as_ref()
+                .context("相机胶片要写 granularity")?;
+            let curves = if kind == StockKind::Reversal && gcfg.template.is_none() {
+                let rms = gcfg.rms_at_1.context(
+                    "反转片颗粒度要写 rms_at_1（48 μm 视觉密度 1.0 Diffuse RMS × 1000）",
+                )?;
+                let gross = match gcfg.rms_basis.as_deref() {
+                    Some("gross") => true,
+                    Some("net") => false,
+                    Some(other) => {
+                        bail!(
+                            "反转片 granularity.rms_basis 认不得 “{other}”（仅支持 \"gross\" 或 \"net\"）"
+                        )
                     }
-                    if let Some(rms) = gcfg.rms_at_1 {
-                        // 倍数等引擎建好这款负片的中灰曲线再定（calibrate_visual_rms）。
-                        let curves = grain::curves(&template_neutral, 1.0)?;
-                        visual_rms = Some(VisualRms {
-                            rms,
-                            template_neutral,
-                            template_dyes,
-                            template,
-                        });
-                        curves
-                    } else {
-                        let pgi = gcfg.pgi.context("使用颗粒度模板时要写 pgi 或 rms_at_1")?;
-                        let template_pgi = gcfg
-                            .template_pgi
-                            .context("使用 PGI 模板时要写 template_pgi")?;
-                        let print = gcfg.pgi_print.as_deref().unwrap_or("4x6");
-                        let curve = spatial::PgiCurve::fit();
-                        let scale = curve.ratio(pgi, print, template_pgi, "4x6")?;
+                    None => bail!("反转片 granularity 要写 rms_basis（\"gross\" 或 \"net\"）"),
+                };
+                reversal_rms = Some(ReversalRms { rms, gross });
+                // 占位折线，建表后由 calibrate_reversal_grain 按 Siedentopf 模型填满。
+                [
+                    vec![[0.0, 0.0], [1.0, 0.001]],
+                    vec![[0.0, 0.0], [1.0, 0.001]],
+                    vec![[0.0, 0.0], [1.0, 0.001]],
+                ]
+            } else {
+                let dyes = grain::Dyes {
+                    dye,
+                    dmin: dmin.context("负片没有最小密度")?,
+                };
+                match &gcfg.template {
+                    None => {
+                        used_for.push("granularity");
+                        let (dens, sig) = granularity_figure(&sheet)?;
                         notes.push(format!(
-                            "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}（135 底片 {print} 印片），以 {template}（当作 4×6 印片 PGI {template_pgi:.0}，手定）的 {:.0} μm RMS 曲线（Status M，按它自己的染料换成染料量的颗粒度）为形状模板，按柯达 E-58（2000-07）、E-182（1997-02）放大倍率表拟合的 PGI–颗粒度曲线（均方根残差 {:.2} PGI；这一段颗粒度每翻一倍约 {:.1} PGI）缩放 ×{scale:.4}。",
-                            gcfg.aperture_um,
-                            curve.rms,
-                            curve.pgi_per_doubling(pgi),
+                            "颗粒度（胶片模型规格第 19.4 节，D-35）：取自手册 {:.0} μm 孔径 Diffuse rms Granularity 曲线（Status M），沿中灰反解染料量、按三层独立换成染料量的颗粒度。",
+                            gcfg.aperture_um
                         ));
-                        grain::curves(&template_neutral, scale)?
+                        grain::curves(&grain::neutral(&dyes, &dens, &sig)?, 1.0)?
+                    }
+                    Some(template_id) => {
+                        let tmpl = Sheet::load(datasheets, template_id)?;
+                        let (dens, sig) = granularity_figure(&tmpl)?;
+                        let template_dyes = sheet_dyes(&tmpl)?;
+                        let template_neutral = grain::neutral(&template_dyes, &dens, &sig)?;
+                        let template = format!(
+                            "{}（{} {}）",
+                            tmpl.recipe.source.id,
+                            tmpl.recipe.source.publication,
+                            tmpl.recipe.source.edition
+                        );
+                        if let Some((_, used)) = sources
+                            .iter_mut()
+                            .find(|(s, _)| s.id == tmpl.recipe.source.id)
+                        {
+                            used.push("granularity_template");
+                        } else {
+                            sources
+                                .push((tmpl.recipe.source.clone(), vec!["granularity_template"]));
+                        }
+                        if let Some(rms) = gcfg.rms_at_1 {
+                            // 倍数等引擎建好这款负片的中灰曲线再定（calibrate_visual_rms）。
+                            let curves = grain::curves(&template_neutral, 1.0)?;
+                            visual_rms = Some(VisualRms {
+                                rms,
+                                template_neutral,
+                                template_dyes,
+                                template,
+                            });
+                            curves
+                        } else {
+                            let pgi = gcfg.pgi.context("使用颗粒度模板时要写 pgi 或 rms_at_1")?;
+                            let template_pgi = gcfg
+                                .template_pgi
+                                .context("使用 PGI 模板时要写 template_pgi")?;
+                            let print = gcfg.pgi_print.as_deref().unwrap_or("4x6");
+                            let curve = spatial::PgiCurve::fit();
+                            let scale = curve.ratio(pgi, print, template_pgi, "4x6")?;
+                            notes.push(format!(
+                                "颗粒度（胶片模型规格第 19.4 节，D-35）：本手册仅给出 Print Grain Index = {pgi:.0}（135 底片 {print} 印片），以 {template}（当作 4×6 印片 PGI {template_pgi:.0}，手定）的 {:.0} μm RMS 曲线（Status M，按它自己的染料换成染料量的颗粒度）为形状模板，按柯达 E-58（2000-07）、E-182（1997-02）放大倍率表拟合的 PGI–颗粒度曲线（均方根残差 {:.2} PGI；这一段颗粒度每翻一倍约 {:.1} PGI）缩放 ×{scale:.4}。",
+                                gcfg.aperture_um,
+                                curve.rms,
+                                curve.pgi_per_doubling(pgi),
+                            ));
+                            grain::curves(&template_neutral, scale)?
+                        }
                     }
                 }
             };
@@ -509,6 +619,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         Some(_) => "外推（胶片模型规格第 16.1 节）：光谱感光度按端点 20 nm 内的对数斜率往外降（往外是升的就取端点值）；最小密度取端点值；拆分出的染料短波一侧取端点值，长波一侧用平移后的模板尾巴。".to_string(),
         None => "外推（胶片模型规格第 16.1 节）：光谱感光度按端点 20 nm 内的对数斜率往外降（往外是升的就取端点值）；染料、最小密度取端点值。".to_string(),
     });
+    let iso_speed = sheet.recipe.check.as_ref().and_then(|c| c.speed);
     sources.insert(0, (sheet.recipe.source.clone(), used_for));
 
     Ok(Pack {
@@ -518,6 +629,8 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         notes,
         sources,
         exposure,
+        auto_log_h_ref,
+        iso_speed,
         sensitivity,
         dye,
         dmin,
@@ -526,27 +639,117 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         spatial,
         granularity,
         visual_rms,
+        reversal_rms,
         mtf_target,
     })
 }
 
-/// DIR 抑制矩阵的对角项由手册 MTF 拟合（D-35；胶片模型规格第 19.3 节）：`model` 是引擎按胶片包（对角
-/// 为 0）建的表，取中灰正常曝光点处染料量对 lg H 的斜率 γ（DIR 不改中灰曲线，所以和对角项无关），
+/// 反转片单一标量曝光锚定（规格第 21.1 节，D-39）：按 18% 灰输出 Rec.2020 亮度 Y = 0.18 单调二分反求
+/// `log_h_ref`，保留原厂中灰白平衡色温个性。
+fn calibrate_reversal_log_h_ref(pack: &mut Pack, model: &mut FilmModel) -> Result<()> {
+    let [x0, x1] = model.negative_curve.range;
+    let y_at = |x: f64| -> f64 {
+        let c = curve_lookup(&model.negative_curve, [x; 3]);
+        luminance(scan(model, c).rgb)
+    };
+    let y_lo = y_at(x0);
+    let y_hi = y_at(x1);
+    if !(y_lo < MIDDLE_GRAY && MIDDLE_GRAY < y_hi) {
+        bail!(
+            "反转片 {} 亮度范围 [{y_lo:.5}, {y_hi:.5}] 不包含 {MIDDLE_GRAY}",
+            pack.id
+        );
+    }
+    let (mut lo, mut hi) = (x0, x1);
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        if y_at(mid) < MIDDLE_GRAY {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let solved = ((0.5 * (lo + hi)) * 1e6).round() / 1e6;
+    if let Some((_, ref_slot)) = &mut pack.exposure {
+        *ref_slot = solved;
+    }
+    model.log_h_ref = solved;
+
+    let c_mid = curve_lookup(&model.negative_curve, [solved; 3]);
+    let scanned = scan(model, c_mid);
+    let y_out = luminance(scanned.rgb);
+    let white = scan(model, [0.0; 3]).xyz;
+    let lab_mid = lab(scanned.xyz, white);
+    let de_neutral = delta_e00(lab_mid, [lab_mid[0], 0.0, 0.0]);
+    let iso_note = pack.iso_speed.map_or_else(String::new, |iso| {
+        let iso_hm = (10.0 / iso).log10();
+        format!(
+            "；ISO 2240 经验点 lg(10/{iso:.0}) = {iso_hm:.3}，差 {:+.3} lg",
+            solved - iso_hm
+        )
+    });
+    pack.notes.push(format!(
+        "曝光锚定（胶片模型规格第 21.1 节，D-39）：单一标量 log_h_ref = {solved:.6}（由 0 档 18% 灰输出 Rec.2020 亮度 Y = 0.18 自动反求，实测 Y = {y_out:.6}，RGB = [{:.4}, {:.4}, {:.4}]，保留原厂白平衡 CIE a* = {:+.2}、b* = {:+.2}、中性 ΔE00 = {:.2}{iso_note}）。",
+        scanned.rgb[0], scanned.rgb[1], scanned.rgb[2], lab_mid[1], lab_mid[2], de_neutral,
+    ));
+    Ok(())
+}
+
+/// 反转片整条 4096 点染料量曲线下保证 `g_j(x) = x + Σ A_ji c_i(x)` 严格单调（每步 Δg ≥ 0.08 Δx）
+/// 所需的第 `j` 行对角项上限（规格第 21.3 节）。
+fn reversal_max_diag(
+    curve: &spektrum_core::film::DyeCurve,
+    j: usize,
+    interlayer: [f64; 3],
+) -> Result<f64> {
+    const MAX_SLOPE_SUM: f64 = 0.92;
+    let n = curve.values.len();
+    let dx = (curve.range[1] - curve.range[0]) / (n - 1) as f64;
+    let mut diag_hi = f64::INFINITY;
+    for idx in 1..n {
+        let prev = curve.values[idx - 1];
+        let curr = curve.values[idx];
+        let dc_j = (prev[j] - curr[j]).max(0.0);
+        let off: f64 = (0..3)
+            .filter(|&i| i != j)
+            .map(|i| interlayer[i] * (prev[i] - curr[i]).max(0.0))
+            .sum();
+        let avail = MAX_SLOPE_SUM * dx - off;
+        if avail <= 0.0 {
+            bail!(
+                "反转片第 {j} 层非对角层间项在最陡段（点 {idx}）已使全曲线不单调：off/dx = {:.3} ≥ {MAX_SLOPE_SUM}",
+                off / dx
+            );
+        }
+        if dc_j > 1e-12 {
+            diag_hi = diag_hi.min(avail / dc_j);
+        }
+    }
+    Ok(diag_hi)
+}
+
+/// DIR 抑制矩阵的对角项由手册 MTF 拟合（D-35；胶片模型规格第 19.3、21.3 节）：`model` 是引擎按胶片包（对角
+/// 为 0）建的表，取中灰正常曝光点处染料量对 lg H 的斜率绝对值 |γ|（DIR 不改中灰曲线，所以和对角项无关），
 /// 再逐行最小二乘拟合对角项，使引擎 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册的 MTF；
 /// 层间项（非对角）是 `stocks.toml` 手写的，单独就超过手册允许的增益时对角取 0、层间项整体缩小。
 fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
-    let target = pack.mtf_target.clone().context("负片没有 MTF")?;
+    let target = pack.mtf_target.clone().context("相机胶片没有 MTF")?;
     const STEP: f64 = 0.005;
     let x = model.log_h_ref;
     let hi = curve_lookup(&model.negative_curve, [x + STEP; 3]);
     let lo = curve_lookup(&model.negative_curve, [x - STEP; 3]);
-    let gamma: [f64; 3] = std::array::from_fn(|k| (hi[k] - lo[k]) / (2.0 * STEP));
-    let sp = pack.spatial.as_mut().context("负片没有空间参数")?;
+    let gamma: [f64; 3] = std::array::from_fn(|k| ((hi[k] - lo[k]) / (2.0 * STEP)).abs());
+    let sp = pack.spatial.as_mut().context("相机胶片没有空间参数")?;
     let interlayer = sp.dir_matrix;
     let mut rows = [[0.0; 3]; 3];
     let mut rmse = [0.0; 3];
     let mut scaled = Vec::new();
     for j in 0..3 {
+        let max_diag = if pack.kind == StockKind::Reversal {
+            Some(reversal_max_diag(&model.negative_curve, j, interlayer[j])?)
+        } else {
+            None
+        };
         let fit = spatial::fit_dir_row(
             &target[j],
             j,
@@ -554,6 +757,7 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
             interlayer[j],
             gamma,
             sp.dir_sigma_um,
+            max_diag,
         )?;
         rows[j] = fit.row;
         rmse[j] = fit.rmse;
@@ -582,6 +786,50 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
         } else {
             format!("；{}", scaled.join("；"))
         },
+    ));
+    Ok(())
+}
+
+/// 反转片单数 48 μm Diffuse RMS 颗粒度标定（Siedentopf 平方根物理模型，规格第 21.4 节，D-39）。
+fn calibrate_reversal_grain(pack: &mut Pack, model: &FilmModel) -> Result<()> {
+    let Some(target) = pack.reversal_rms.take() else {
+        return Ok(());
+    };
+    let dyes = grain::Dyes {
+        dye: pack.dye,
+        dmin: pack.dmin.unwrap_or([0.0; COUNT]),
+    };
+    let dmin_g = pack.characteristic[1]
+        .iter()
+        .map(|p| p[1])
+        .fold(f64::INFINITY, f64::min);
+    let (target_net, basis_note) = if target.gross {
+        (
+            1.0 - dmin_g,
+            format!(
+                "总视觉密度 1.0（扣除绿层特性曲线最低密度 D-min = {dmin_g:.3}，对应净视觉密度 {:.3}）",
+                1.0 - dmin_g
+            ),
+        )
+    } else {
+        (1.0, "高于最小密度 1.0（净视觉密度 1.000）".to_string())
+    };
+    let (curves, c_star, k) = grain::siedentopf_reversal(
+        &dyes,
+        model.negative_curve.values.iter().rev(),
+        target_net,
+        target.rms,
+    )?;
+    let granularity = pack.granularity.as_mut().context("反转片没有颗粒度")?;
+    granularity.curves = curves;
+    pack.notes.push(format!(
+        "颗粒度（胶片模型规格第 21.4 节，D-39）：手册给出 {:.0} μm Diffuse RMS = {:.0}（{basis_note}）。按 Siedentopf 平方根物理模型 σ_c,j(c_j) = k·√c_j（c = 0 处 σ = 0，确保高光无截断色偏），沿本款中灰在净视觉密度 {target_net:.3}（染料量 c* = [{:.3}, {:.3}, {:.3}]）处令 ISO 5-3 视觉密度 σ_V = {:.0} × 10⁻³，解得共享系数 k = {k:.6}，按 32 点平方加密网格写入。",
+        granularity.aperture_um,
+        target.rms,
+        c_star[0],
+        c_star[1],
+        c_star[2],
+        target.rms,
     ));
     Ok(())
 }

@@ -181,7 +181,7 @@ pub fn engine_mtf(model: &FilmModel, width: u32, f: f64) -> [f64; 3] {
     let hi = curve_lookup(&model.negative_curve, [x + STEP; 3]);
     let lo = curve_lookup(&model.negative_curve, [x - STEP; 3]);
     std::array::from_fn(|k| {
-        let gamma = (hi[k] - lo[k]) / (2.0 * STEP);
+        let gamma = ((hi[k] - lo[k]) / (2.0 * STEP)).abs();
         let samples: Vec<(f64, f64)> = (MARGIN..width - MARGIN)
             .map(|x| (phase(x), trace.c_out[x as usize][k]))
             .collect();

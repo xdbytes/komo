@@ -234,3 +234,97 @@ fn auto_exposure_metering_properties() {
     ];
     assert_eq!(auto_exposure_rgba32f(&rgba), 1.0);
 }
+
+#[test]
+fn reversal_parses_resolves_and_trims_caches() {
+    use crate::film::{FilmModel, reference};
+    use std::sync::Arc;
+
+    let rev_toml = data::synthetic_reversal_toml();
+    let rev = FilmStock::from_toml(&rev_toml).unwrap();
+    assert_eq!(rev.kind, StockKind::Reversal);
+    assert!(rev.kind.is_camera_film());
+    assert!(rev.kind.is_reversal());
+    assert!(!rev.kind.is_print_media());
+    assert_eq!(rev.kind.dir_sign(), 1.0);
+    assert_eq!(rev.densitometry, Densitometry::StatusA);
+    assert!(rev.dmin.is_none());
+
+    // 反转片不允许使用 status-m；必须包含 [exposure]、[spatial]、[granularity]。
+    assert_eq!(
+        key(FilmStock::from_toml(&rev_toml.replacen("status-a", "status-m", 1)).unwrap_err()),
+        "characteristic.densitometry"
+    );
+    let mut no_exp: toml::Table = rev_toml.parse().unwrap();
+    no_exp.remove("exposure");
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&no_exp).unwrap()).unwrap_err()),
+        "exposure"
+    );
+    let mut no_sp: toml::Table = rev_toml.parse().unwrap();
+    no_sp.remove("spatial");
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&no_sp).unwrap()).unwrap_err()),
+        "spatial"
+    );
+    let mut no_gr: toml::Table = rev_toml.parse().unwrap();
+    no_gr.remove("granularity");
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&no_gr).unwrap()).unwrap_err()),
+        "granularity"
+    );
+
+    // 可选 dmin 光谱：允许携带，且 p = 0 依然归一到片基白 (1, 1, 1)。
+    let mut with_dmin: toml::Table = rev_toml.parse().unwrap();
+    let base: Vec<toml::Value> = (0..81)
+        .map(|i| toml::Value::Float(0.12 + 0.03 * (i as f64 / 80.0)))
+        .collect();
+    with_dmin["spectral"]
+        .as_table_mut()
+        .unwrap()
+        .insert("dmin".into(), toml::Value::Array(base));
+    let rev_dmin = FilmStock::from_toml(&toml::to_string(&with_dmin).unwrap()).unwrap();
+    assert!(rev_dmin.dmin.is_some());
+    let model_dmin = FilmModel::build_reversal(&rev_dmin).unwrap();
+    let white = reference::scan(&model_dmin, [0.0; 3]).rgb;
+    for ch in white {
+        assert!((ch - 1.0).abs() < 1e-4, "片基白应归一到 1.0：{white:?}");
+    }
+
+    // FilmLibrary::resolve 选中反转片时，相纸编号缺失不记入 missing；不同相纸拿到同一个反转片模型 Arc。
+    let library = FilmLibrary::new([
+        data::portra().clone(),
+        rev.clone(),
+        data::portra_endura().clone(),
+        data::endura().clone(),
+    ])
+    .unwrap();
+    let r_missing_paper = library.resolve("test-reversal-100", "nonexistent-paper");
+    assert_eq!(r_missing_paper.negative.id, "test-reversal-100");
+    assert!(
+        r_missing_paper.missing.is_empty(),
+        "选中反转片时相纸缺失不应报 missing：{:?}",
+        r_missing_paper.missing
+    );
+    let r_other_paper = library.resolve("test-reversal-100", "kodak-endura-premier");
+    let m1 = library.model(&r_missing_paper).unwrap();
+    let m2 = library.model(&r_other_paper).unwrap();
+    assert!(m1.is_direct_scan());
+    assert!(Arc::ptr_eq(&m1, &m2), "反转片模型应按单卷缓存，与相纸无关");
+    assert_eq!(library.cached_reversals(), 1);
+    assert_eq!(library.cached_pairs(), 0);
+
+    // trim_caches 保留或回收反转片缓存。
+    let r_neg = library.resolve(DEFAULT_NEGATIVE, DEFAULT_PAPER);
+    library.model(&r_neg).unwrap();
+    assert_eq!(library.cached_reversals(), 1);
+    assert_eq!(library.cached_pairs(), 1);
+    library.trim_caches(Some("test-reversal-100"), None);
+    assert_eq!(library.cached_reversals(), 1);
+    assert_eq!(library.cached_negatives(), 1);
+    assert_eq!(library.cached_pairs(), 0);
+    assert_eq!(library.cached_papers(), 0);
+    library.trim_caches(None, None);
+    assert_eq!(library.cached_reversals(), 0);
+    assert_eq!(library.cached_negatives(), 0);
+}

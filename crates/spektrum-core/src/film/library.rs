@@ -63,12 +63,17 @@ impl FilmLibrary {
         })
     }
 
-    /// 这一对的模型，`resolved` 由 [`FilmLibrary::resolve`] 给出。建过的直接给（规格第 7.1 节）。
+    /// 这一组胶片/印放的模型，`resolved` 由 [`FilmLibrary::resolve`] 给出。建过的直接给（规格第 7.1 节）。
+    /// 当 `resolved.negative` 为反转片时直接返回其透射直扫模型，与 `resolved.paper` 无关（D-39）。
     pub fn model(&self, resolved: &Resolved) -> Result<Arc<FilmModel>, ModelError> {
-        self.models.pair(&resolved.negative, &resolved.paper)
+        if resolved.negative.kind == StockKind::Reversal {
+            self.models.reversal(&resolved.negative)
+        } else {
+            self.models.pair(&resolved.negative, &resolved.paper)
+        }
     }
 
-    /// 这款负片的表，`stock` 由 [`FilmLibrary::resolve`] 给出。
+    /// 这款相机胶片（负片或反转片）的表，`stock` 由 [`FilmLibrary::resolve`] 给出。
     pub(super) fn negative_model(
         &self,
         stock: &FilmStock,
@@ -98,6 +103,11 @@ impl FilmLibrary {
         self.models.paper_count()
     }
 
+    #[cfg(test)]
+    pub(super) fn cached_reversals(&self) -> usize {
+        self.models.reversal_count()
+    }
+
     pub fn get(&self, id: &str) -> Option<&Arc<FilmStock>> {
         self.stocks.get(id)
     }
@@ -107,13 +117,14 @@ impl FilmLibrary {
         self.stocks.values()
     }
 
-    /// 按编辑状态里的负片、相纸编号查；找不到或种类不对的用默认的代替，并记进 `missing`。
+    /// 按编辑状态里的胶片（负片或反转片）、相纸编号查；找不到或种类不对的用默认的代替，并记进 `missing`。
+    /// 选中反转片时不需要印放介质：即便 `paper` 缺失也不会记入 `missing`（film-data.md 第 5 节）。
     pub fn resolve(&self, negative: &str, paper: &str) -> Resolved {
         let mut missing = Vec::new();
         let negative = match self
             .stocks
             .get(negative)
-            .filter(|s| s.kind == StockKind::Negative)
+            .filter(|s| s.kind.is_camera_film())
         {
             Some(stock) => stock.clone(),
             None => {
@@ -124,7 +135,9 @@ impl FilmLibrary {
         let paper = match self.stocks.get(paper).filter(|s| s.kind.is_print_media()) {
             Some(stock) => stock.clone(),
             None => {
-                missing.push(paper.to_string());
+                if !negative.kind.is_reversal() {
+                    missing.push(paper.to_string());
+                }
                 self.default_paper.clone()
             }
         };
@@ -151,6 +164,7 @@ impl LibraryError {
         match self {
             Self::Duplicate(_) => "film_library.duplicate_id",
             Self::Missing(StockKind::Negative) => "film_library.missing_negative",
+            Self::Missing(StockKind::Reversal) => "film_library.missing_reversal",
             Self::Missing(StockKind::Paper | StockKind::PrintFilm) => {
                 "film_library.missing_print_media"
             }
@@ -163,6 +177,7 @@ impl fmt::Display for LibraryError {
         match self {
             Self::Duplicate(id) => write!(f, "有两个胶片包的编号都是 {id}"),
             Self::Missing(StockKind::Negative) => write!(f, "没有负片的胶片包"),
+            Self::Missing(StockKind::Reversal) => write!(f, "没有反转片的胶片包"),
             Self::Missing(StockKind::Paper | StockKind::PrintFilm) => {
                 write!(f, "没有相纸或电影正片的胶片包")
             }

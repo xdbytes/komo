@@ -65,14 +65,19 @@ const TAG_GPS_ALTITUDE: u16 = 0x0006;
 const TAG_GPS_TIMESTAMP: u16 = 0x0007;
 const TAG_GPS_DATE_STAMP: u16 = 0x001D;
 
-/// 格式化导出写入的 `Software` 与 `ImageDescription` 字符串（OUT-01，D-36 第 7 条）。
+/// 格式化导出写入的 `Software` 与 `ImageDescription` 字符串（OUT-01，D-36 第 7 条、D-39）。
+///
+/// 彩色负片附带 `| Print: <印放介质>`；彩色正片（反转片）直接透射扫描，不写印放字段。
 pub fn format_export_tags(
     app_version: &str,
     film_name: &str,
-    paper_name: &str,
+    paper_name: Option<&str>,
 ) -> (String, String) {
     let software = format!("Spektrum {app_version}");
-    let description = format!("Film: {film_name} | Print: {paper_name}");
+    let description = match paper_name {
+        Some(paper) => format!("Film: {film_name} | Print: {paper}"),
+        None => format!("Film: {film_name}"),
+    };
     (software, description)
 }
 
@@ -795,7 +800,8 @@ mod tests {
             ..ExifData::default()
         };
 
-        let (sw, desc) = format_export_tags("0.1.0", "Kodak Portra 400", "Kodak Portra Endura");
+        let (sw, desc) =
+            format_export_tags("0.1.0", "Kodak Portra 400", Some("Kodak Portra Endura"));
         let block = build_exif_tiff_block(&original, &sw, &desc);
         let (parsed, orientation) = parse_exif_tiff(&block);
         assert_eq!(orientation, 1);
@@ -817,6 +823,11 @@ mod tests {
             .and_then(|e| reader.ascii(e));
         assert_eq!(got_sw.as_deref(), Some(sw.as_str()));
         assert_eq!(got_desc.as_deref(), Some(desc.as_str()));
+
+        // 彩色正片（反转片）直扫不写 Print 字段。
+        let (rev_sw, rev_desc) = format_export_tags("0.1.0", "Fujichrome Velvia 50", None);
+        assert_eq!(rev_sw, "Spektrum 0.1.0");
+        assert_eq!(rev_desc, "Film: Fujichrome Velvia 50");
     }
 
     #[test]

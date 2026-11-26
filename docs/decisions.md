@@ -601,6 +601,12 @@
   - **VISION3 50D 不用自己手册的 MTF**，`stocks.toml` 用 `mtf_template` 借 VISION3 250D：手册的 MTF 散射 × DIR 模型拟合不了（DIR 增益要约 1.45，超出上界 1.0），层序比 0.93 也超第二层阈值 0.9。
   - **Pro 800Z 暂不收**：AF3-177E 读过一遍，第二层三层平衡红层 +0.273 lg 超过四感色层阈值 0.25，第三层灰阶中间调 ΔE00 7.37 > 6、色样色相偏移平均 16.1° / 最大 86.6° > 16° / 65°，是手册数据本身的问题，阈值不放宽。入库名单由 20 款减为 19 款（阶段 1 负片 4 款）。
   - **Pro Image 100（E-4L，1997）第二层校验单独成系列** `kodak-pro-image`，不和 2025 年版的 Portra、Ektar 比同系列感光度点。
+- 补充（2026-11-26，阶段 2 彩色正片数字化、引擎实现与校验拍板；细节见 `docs/specs/film-model.md` 第 21 节、`docs/film-expansion-plan.md` 4.7 节与 `docs/measurements/2026-11-26-stage2-reversal-macos.md`）：
+  - **7 款经典彩色正片全部通过三层校验入库**（总库达 29 款，原有 22 款胶片包零改动）：`fujichrome-velvia-50`、`fujichrome-provia-100f`、`fujichrome-astia-100f`、`fujichrome-velvia-100`、`kodak-ektachrome-e100`、`kodak-ektachrome-e100vs`、`kodak-kodachrome-64`；自动反求的单一标量 `log_h_ref` 均落在 ISO 2240 经验点 $\lg(10/\text{ISO})$ 附近 `+0.041..+0.092 lg` 内，完整保留原厂白平衡个性。
+  - **Siedentopf 平方根颗粒标定**：反转片手册均只给单一 48 μm Diffuse RMS（视觉密度 1.0），统一采用 $\sigma_{c,j}(c_j) = k\sqrt{\max(c_j, 0)}$（高光 $c=0$ 处 $\sigma=0$ 无截断色偏），按 32 点平方加密网格写入胶片包并区分手册原话总密度（gross：Astia 100F、Velvia 100、E100、E100VS、Kodachrome 64）与净密度（net：Provia 100F、Velvia 50）；7 款第三层 `negative_granularity` 相对差均在 `0.6%–0.9%`（阈值 2%）。
+  - **第二层 `sensitivity_vs_characteristic` 反转片整体均值容差放宽至 `0.25 lg`**（项目所有者 2026-11-26 拍板，`LIMITS.sensitivity_mean_reversal = 0.25`）：保持三层平衡容差严格 `≤ 0.20 lg` 不动，放宽仅针对递减反转片整体均值差，以容纳纯矢量官方手册 `Kodak Ektachrome E100VS`（`mean_difference = -0.2004 lg`，三层平衡仅 `0.068 lg`；源于单色 E.N.D.=1.0 @ 0.1 s 与日光 Status A 1.0 @ 1/100 s 口径、含基片 D-min 及强 E-6 层间抑制共同造成的约 0.2 lg 固定平移）。
+  - **反转片 MTF 拟合防共线与位图特性曲线平滑**：非过冲反转片 MTF 拟合采用物理下界 $\sigma_{\text{dir}} \ge 15\ \mu\text{m}$（与现有 16 款负片实测范围一致）避免高频 $r \approx \sigma$ 共线伪解；两款 600 dpi 位图手册（Provia 100F、Velvia 50）追踪出的特性曲线施加高斯加权局部二次平滑（$\sigma = 20/24\ \text{px}$，保留曲率且消除 1 px 量化锯齿引起的局部导数毛刺），7 款第三层 `negative_mtf` 全部 0 失败通过（8192 px 最大差 `2.2%–7.6%` ≤ 8%）。
+  - **Kodachrome 64 MTF 纵轴印错记录**：E-88 原图纵轴顶部标注 `150` 但矢量网格线与 E-163 逐点一致（1–100 对数网格实为 200% 顶边），改按 1–100 网格最小二乘定标并在配方中写明。
 
 ## D-40 预览交互性能硬底线调整为 60 Hz，120 Hz 降级为高端机型加分项
 

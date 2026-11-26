@@ -9,7 +9,7 @@
 struct NegativeParams {
     // x：2^ev；y：lgH_ref − lg 0.18；z：DIR 强度倍率 s_dir；w：颗粒强度倍率 s_grain。
     l1: vec4<f32>,
-    // 中灰负片染料量曲线 C_gray：x = x0，y = (4095) / (x1 - x0)。
+    // 中灰染料量曲线 C_gray：x = x0，y = (4095) / (x1 - x0)，z = dir_sign（负片 -1，反转片 +1）。
     curve: vec4<f32>,
     // 无 DIR 原曲线 C_raw^(1) 各层下限 x0（xyz）。
     raw_x0: vec4<f32>,
@@ -323,7 +323,7 @@ fn develop(xy: vec2<u32>, c0: vec3<f32>, c_bar: vec3<f32>) -> vec3<f32> {
         dot(params.dir_rows[1].xyz, c_bar),
         dot(params.dir_rows[2].xyz, c_bar),
     );
-    let log_h_eff = log_h - inhib;
+    let log_h_eff = select(log_h - inhib, log_h + inhib, params.curve.z > 0.0);
     let t = curve_taps(log_h_eff, params.raw_x0.xyz, params.raw_scale.xyz, CURVE_POINTS);
     let c_full = lookup_table_a(t);
     return max(c0 + params.l1.z * (c_full - c0), vec3<f32>(0.0));

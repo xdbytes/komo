@@ -10,7 +10,7 @@
 
 本目录下的 `checks.toml` 是第二层校验的结果（工具生成，不要手改），见下面“校验”。
 
-现有二十二份（2026-11-26 胶片扩容阶段 1 加了 7 份，D-39 补充、专项方案 2.4.7；Pro 800Z（AF3-177E）读过、校验不过，暂不收，见专项方案 3.3 节）：
+现有二十九份（2026-11-26 胶片扩容阶段 1 加了 7 份彩色负片/相纸、阶段 2 加了 7 份彩色正片反转片，D-39 补充、专项方案 2.4.7；Pro 800Z（AF3-177E）读过、校验不过，暂不收，见专项方案 3.3 节）：
 
 | 目录 | 手册 | 读了什么 |
 |---|---|---|
@@ -36,6 +36,13 @@
 | `kodak-supra-endura-e4021` | Kodak Professional Supra Endura 相纸，E-4021，2008 年 9 月（和 Portra Endura 同册） | 特性曲线、光谱感光度、染料光谱密度 |
 | `kodak-ultra-endura-e4020` | Kodak Professional Ultra Endura 相纸，E-4020，2008 年 9 月 | 特性曲线、光谱感光度、染料光谱密度（横轴按框是 350–700 nm 读，见配方的说明） |
 | `fujicolor-ever-beauty-paper-type-ii-013ar294a` | Fujicolor Ever-Beauty Paper Type II（日本国内型号），富士 PIB 013AR294A，2004 年 6 月 | 特性曲线（相对曝光）、光谱感光度（相对）、染料光谱密度 |
+| `fujichrome-velvia-50-af30221e2` | Fujichrome Velvia 50 Professional [RVP50] 彩色正片，AF3-0221E2，2007 年 3 月（600 dpi 1 位位图追踪、特性曲线局部二次平滑并叠图目检，D-36 A2） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
+| `fujichrome-provia-100f-af3036e` | Fujichrome Provia 100F Professional [RDP III] 彩色正片，AF3-036E，2000 年 10 月（RC4-40 加密；光谱感光度矢量提取，其余三图为 600 dpi 分色位图追踪、特性曲线局部二次平滑并叠图目检） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
+| `fujichrome-astia-100f-af3149e` | Fujichrome Astia 100F Professional [RAP100F] 彩色正片，AF3-149E，2003 年 11 月（RC4-40 + LZW 加密，纯矢量，网格线定标） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
+| `fujichrome-velvia-100-af3202e` | Fujichrome Velvia 100 Professional [RVP100] 彩色正片，AF3-202E，2005 年 2 月（纯矢量，网格线定标） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
+| `kodak-ektachrome-e100-e4000` | Kodak Professional Ektachrome E100 彩色正片，E-4000，2018 年 8 月（纯矢量） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
+| `kodak-ektachrome-e100vs-e163` | Kodak Professional Ektachrome E100VS 彩色正片，E-163，2005 年 9 月（纯矢量，上划线负号刻度） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
+| `kodak-kodachrome-64-e88` | Kodak Professional Kodachrome 64 (PKR) 彩色正片，E-88，2009 年 6 月（纯矢量；MTF 纵轴顶部 150 印错按 1–100 网格定标，见配方说明） | 特性曲线（递减 Status A）、光谱感光度、染料光谱密度、MTF |
 
 VISION3 50D 在 kodak.com 上有两版：2022 年 3 月版（H-1-5203）的图是位图，2015 年 7 月版（H-1-5203t）
 是矢量图。从 2015 年版读数，再叠到 2022 年版的位图上逐点对照（50D 配方里的 `[[compare]]`）；250D 配方里

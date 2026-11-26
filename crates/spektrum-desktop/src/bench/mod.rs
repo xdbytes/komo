@@ -74,6 +74,8 @@ pub struct BenchConfig {
     pub memory_interval: Duration,
     /// 拖动的目标滑块（负片曝光或印放曝光）。
     pub target: BenchTarget,
+    /// 可选指定胶片编号（例如 `fujichrome-velvia-50`）；缺省用默认负片。
+    pub stock: Option<String>,
     /// 结果目录。
     pub out_dir: PathBuf,
 }
@@ -91,6 +93,7 @@ impl BenchConfig {
             sweep_period: Duration::from_secs(4),
             memory_interval: Duration::from_secs(10),
             target: BenchTarget::Negative,
+            stock: None,
             out_dir: PathBuf::from("bench-out").join(sysinfo::utc_timestamp()),
         };
         let mut args = args.iter();
@@ -110,6 +113,7 @@ impl BenchConfig {
                         other => bail!("--target 只支持 negative 或 print，实际: {other}"),
                     };
                 }
+                "--stock" => config.stock = Some(value()?.clone()),
                 "--out" => config.out_dir = PathBuf::from(value()?),
                 other => bail!("不认识的参数: {other}"),
             }
@@ -166,8 +170,14 @@ pub fn start(
     });
 
     let photo = synthetic_photo(config.viewport);
+    let mut initial_state = spektrum_core::edit::EditState::default();
+    if let Some(stock) = &config.stock {
+        initial_state.film.stock = stock.clone();
+    }
     let opened = window.update(cx, |_, window, cx| {
-        view.update(cx, |editor, cx| editor.open_photo(photo, window, cx))
+        view.update(cx, |editor, cx| {
+            editor.open_photo_with_state(photo, initial_state, window, cx)
+        })
     });
     if let Err(error) = opened {
         log::error!("基准测试打不开合成照片: {error:#}");

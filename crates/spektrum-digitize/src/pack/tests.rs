@@ -42,8 +42,8 @@ fn repository_packs_are_fresh() {
     let packs = generate(&datasheets, &films, "（重新生成）").unwrap();
     assert_eq!(
         packs.len(),
-        22,
-        "当前仓库含 16 款负片（Kodak Ektar 100 / Gold 200 / UltraMax 400 / Portra 160/400/800 / Pro Image 100 / VISION3 50D/200T/250D/500T、Fujicolor C200 / Pro 160C/160S/400H / Superia X-TRA 400）和 6 款印放介质（Endura Premier、Portra Endura、Supra Endura、Ultra Endura、Ever-Beauty Paper Type II、VISION 2383）"
+        29,
+        "当前仓库含 16 款负片、7 款彩色正片（Velvia 50、Provia 100F、Astia 100F、Velvia 100、Ektachrome E100、Ektachrome E100VS、Kodachrome 64）和 6 款印放介质"
     );
     for (path, text) in packs {
         let committed = std::fs::read_to_string(&path)

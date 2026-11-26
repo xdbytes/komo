@@ -7,7 +7,7 @@ use super::frame::Frame;
 use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
     DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3,
-    MIDDLE_GRAY,
+    MIDDLE_GRAY, PrintOutput,
 };
 use super::spatial;
 use crate::input_transform::reference::mat_vec;
@@ -214,7 +214,7 @@ pub fn granularity_lookup(curve: &GranularityCurve, c: [f64; 3]) -> [f64; 3] {
     })
 }
 
-/// 规格 19.3：大面积均匀色块的负片冲洗（空间卷积为恒等，仅作用 DIR 层间串色矩阵，不含随机颗粒）。
+/// 规格 19.3、21.3：大面积均匀色块的冲洗（空间卷积为恒等，仅作用 DIR 层间串色矩阵，不含随机颗粒）。
 /// 供第三层校验（`chain-check`）检查均匀灰阶与 CIE 色样。
 pub fn develop_uniform_patch(model: &FilmModel, dir_strength: f64, log_h: [f64; 3]) -> [f64; 3] {
     let c0 = curve_lookup(&model.negative_curve, log_h);
@@ -222,8 +222,14 @@ pub fn develop_uniform_patch(model: &FilmModel, dir_strength: f64, log_h: [f64; 
         return c0;
     }
     let a = &model.spatial.dir_matrix;
-    let log_h_eff: [f64; 3] =
-        std::array::from_fn(|j| log_h[j] - (a[j][0] * c0[0] + a[j][1] * c0[1] + a[j][2] * c0[2]));
+    let log_h_eff: [f64; 3] = std::array::from_fn(|j| {
+        let inhib = a[j][0] * c0[0] + a[j][1] * c0[1] + a[j][2] * c0[2];
+        if model.dir_sign > 0.0 {
+            log_h[j] + inhib
+        } else {
+            log_h[j] - inhib
+        }
+    });
     let c_full = dir_raw_lookup(&model.negative_curve_raw, log_h_eff);
     std::array::from_fn(|j| (c0[j] + dir_strength * (c_full[j] - c0[j])).max(0.0))
 }
@@ -273,16 +279,22 @@ pub fn tetrahedral(lut: &Lut3, x: [f64; 3]) -> [f64; 3] {
     std::array::from_fn(|k| (0..4).map(|n| weights[n] * corners[n][k]).sum())
 }
 
-/// 规格 13.2：印放表外面加的数 b_k + lg 2 · E_p − F_k / 100。
+/// 规格 13.2：印放表外面加的数 b_k + lg 2 · E_p − F_k / 100；反转片直扫无印放，返回 0。
 pub fn print_offsets(model: &FilmModel, params: &FilmParams) -> [f64; 3] {
+    let Some(opt) = model.optical() else {
+        return [0.0; 3];
+    };
     std::array::from_fn(|k| {
-        model.balance[k] + 2f64.log10() * params.print_exposure - params.filters[k] / 100.0
+        opt.balance[k] + 2f64.log10() * params.print_exposure - params.filters[k] / 100.0
     })
 }
 
-/// 规格 13.1、13.2：lgH′_k = lgH′⁰_k(c) + 偏移。
+/// 规格 13.1、13.2：lgH′_k = lgH′⁰_k(c) + 偏移；反转片直扫无印放，返回 0。
 pub fn print_exposure(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3] {
-    let printed = tetrahedral(&model.print, c);
+    let Some(opt) = model.optical() else {
+        return [0.0; 3];
+    };
+    let printed = tetrahedral(&opt.print, c);
     std::array::from_fn(|k| printed[k] + offsets[k])
 }
 
@@ -312,12 +324,18 @@ pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
 // 整个环节
 // ---------------------------------------------------------------------------
 
-/// 一个像素走完 L1–L5，记下每一级。
+/// 一个像素走完 L1–L5，记下每一级。反转片直扫跳过 L3/L4（`log_h_print = [0; 3]`，`p = c`）。
 pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     let log_h = negative_exposure(model, params.exposure, x);
     let c = curve_lookup(&model.negative_curve, log_h);
-    let log_h_print = print_exposure(model, print_offsets(model, params), c);
-    let p = curve_lookup(&model.paper_curve, log_h_print);
+    let (log_h_print, p) = match &model.output {
+        PrintOutput::Optical(opt) => {
+            let log_h_print = print_exposure(model, print_offsets(model, params), c);
+            let p = curve_lookup(&opt.paper_curve, log_h_print);
+            (log_h_print, p)
+        }
+        PrintOutput::DirectScan => ([0.0; 3], c),
+    };
     let Scanned { xyz, rgb } = scan(model, p);
     Trace {
         log_h,
@@ -423,7 +441,12 @@ pub fn trace_negative_image(
                 let lh = scattered_log_h[i];
                 let cb = bar[i];
                 let log_h_eff: [f64; 3] = std::array::from_fn(|j| {
-                    lh[j] - (a[j][0] * cb[0] + a[j][1] * cb[1] + a[j][2] * cb[2])
+                    let inhib = a[j][0] * cb[0] + a[j][1] * cb[1] + a[j][2] * cb[2];
+                    if model.dir_sign > 0.0 {
+                        lh[j] + inhib
+                    } else {
+                        lh[j] - inhib
+                    }
                 });
                 let c_full = dir_raw_lookup(&model.negative_curve_raw, log_h_eff);
                 std::array::from_fn(|j| (c0[i][j] + params.dir * (c_full[j] - c0[i][j])).max(0.0))
@@ -463,11 +486,16 @@ pub fn trace_negative_image(
     }
 }
 
-/// 印放单像素（L3–L5）：负片染料量 `c` → 工作空间线性 RGB。
+/// 印放/直扫单像素（L3–L5 或反转片 L5）：胶片染料量 `c` → 工作空间线性 RGB。
 pub fn print_pixel(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3] {
-    let log_h_print = print_exposure(model, offsets, c);
-    let p = curve_lookup(&model.paper_curve, log_h_print);
-    scan(model, p).rgb
+    match &model.output {
+        PrintOutput::Optical(opt) => {
+            let log_h_print = print_exposure(model, offsets, c);
+            let p = curve_lookup(&opt.paper_curve, log_h_print);
+            scan(model, p).rgb
+        }
+        PrintOutput::DirectScan => scan(model, c).rgb,
+    }
 }
 
 /// 整幅图走完负片环节（含空间效果与物理颗粒）和印放环节，输出工作空间线性 RGB。

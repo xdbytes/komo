@@ -15,10 +15,16 @@ use super::stock::natural_cmp;
 use crate::assets::brand_icon_large;
 use crate::ui::GlassSurface;
 
-/// 按类别（负片、彩色相纸、电影正片）整理胶片库并按商品名排序。
-pub fn grouped_stocks(
-    library: &FilmLibrary,
-) -> (Vec<&FilmStock>, Vec<&FilmStock>, Vec<&FilmStock>) {
+/// 按类别整理后的胶片库清单（彩色负片、彩色正片、彩色相纸、电影正片）。
+pub struct GroupedStocks<'a> {
+    pub negatives: Vec<&'a FilmStock>,
+    pub reversals: Vec<&'a FilmStock>,
+    pub papers: Vec<&'a FilmStock>,
+    pub print_films: Vec<&'a FilmStock>,
+}
+
+/// 按类别（负片、正片、彩色相纸、电影正片）整理胶片库并按商品名排序。
+pub fn grouped_stocks(library: &FilmLibrary) -> GroupedStocks<'_> {
     let sort_kind = |kind: StockKind| {
         let mut items: Vec<&FilmStock> = library
             .stocks()
@@ -28,11 +34,12 @@ pub fn grouped_stocks(
         items.sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
         items
     };
-    (
-        sort_kind(StockKind::Negative),
-        sort_kind(StockKind::Paper),
-        sort_kind(StockKind::PrintFilm),
-    )
+    GroupedStocks {
+        negatives: sort_kind(StockKind::Negative),
+        reversals: sort_kind(StockKind::Reversal),
+        papers: sort_kind(StockKind::Paper),
+        print_films: sort_kind(StockKind::PrintFilm),
+    }
 }
 
 /// 将单条手册出处格式化为清晰的一行文本。
@@ -74,8 +81,11 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
     window.open_dialog(cx, move |dialog, _window, cx| {
         let theme = cx.theme();
         let mono_font = theme.mono_font_family.clone();
-        let (negatives, papers, print_films) = grouped_stocks(&library);
-        let total = negatives.len() + papers.len() + print_films.len();
+        let grouped = grouped_stocks(&library);
+        let total = grouped.negatives.len()
+            + grouped.reversals.len()
+            + grouped.papers.len()
+            + grouped.print_films.len();
 
         let render_group = |heading: SharedString, stocks: &[&FilmStock]| {
             v_flex()
@@ -230,16 +240,20 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                             .child(t!("about.sources_title", count = total)),
                     )
                     .child(render_group(
-                        t!("about.group_negatives", count = negatives.len()).into(),
-                        &negatives,
+                        t!("about.group_negatives", count = grouped.negatives.len()).into(),
+                        &grouped.negatives,
                     ))
                     .child(render_group(
-                        t!("about.group_papers", count = papers.len()).into(),
-                        &papers,
+                        t!("about.group_reversals", count = grouped.reversals.len()).into(),
+                        &grouped.reversals,
                     ))
                     .child(render_group(
-                        t!("about.group_print_films", count = print_films.len()).into(),
-                        &print_films,
+                        t!("about.group_papers", count = grouped.papers.len()).into(),
+                        &grouped.papers,
+                    ))
+                    .child(render_group(
+                        t!("about.group_print_films", count = grouped.print_films.len()).into(),
+                        &grouped.print_films,
                     )),
             );
 
@@ -260,11 +274,18 @@ mod tests {
     #[test]
     fn about_lists_all_stocks_with_datasheet_sources() {
         let library = crate::films::load().unwrap();
-        let (negatives, papers, print_films) = grouped_stocks(&library);
-        assert_eq!(negatives.len(), 16);
-        assert_eq!(papers.len(), 5);
-        assert_eq!(print_films.len(), 1);
-        for stock in negatives.into_iter().chain(papers).chain(print_films) {
+        let grouped = grouped_stocks(&library);
+        assert_eq!(grouped.negatives.len(), 16);
+        assert_eq!(grouped.reversals.len(), 7);
+        assert_eq!(grouped.papers.len(), 5);
+        assert_eq!(grouped.print_films.len(), 1);
+        for stock in grouped
+            .negatives
+            .into_iter()
+            .chain(grouped.reversals)
+            .chain(grouped.papers)
+            .chain(grouped.print_films)
+        {
             assert!(!stock.sources.is_empty(), "{} 缺少手册出处", stock.id);
             for source in &stock.sources {
                 let line = format_source_line(source);

@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/spektrum-digitize/src/chain/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 165
+passed = 221
 failed = 0
 
 [[check]]
@@ -2886,6 +2886,790 @@ p95_de00 = 12.96
 worst_sample = 88.0
 
 [[check]]
+check = "reversal_exposure_anchor"
+subject = "fujichrome-velvia-50"
+title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+passed = true
+limit = "|Y_out − 0.18| ≤ 0.0005"
+notes = ["反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。"]
+
+[check.measured]
+blue = 0.2024
+green = 0.1829
+mid_a = -2.0778
+mid_b = -4.3985
+mid_l = 49.496
+native_neutral_de00 = 4.8076
+red = 0.1675
+y_out = 0.18
+
+[[check]]
+check = "reversal_gray_scale"
+subject = "fujichrome-velvia-50"
+title = "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+passed = true
+limit = "明度单调递增，各段 ΔE00 ≤ 12（防通道接反或曲线损坏）"
+
+[check.measured]
+max_lightness = 93.6779
+midtones_max_de00 = 4.9277
+midtones_worst_a = -2.2473
+midtones_worst_b = -4.3994
+midtones_worst_stops = -0.5
+min_lightness = 6.3028
+monotonic = 1.0
+shadows_max_de00 = 5.2167
+shadows_worst_a = -2.8194
+shadows_worst_b = -4.1294
+shadows_worst_stops = -2.25
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujichrome-velvia-50"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1042
+blue_mean_log_h = 0.0468
+green_max_log_h = 0.0836
+green_mean_log_h = 0.0165
+max_de00 = 8.478
+mean_de00 = 4.6437
+p95_de00 = 8.478
+red_max_log_h = 0.5772
+red_mean_log_h = 0.162
+worst_sample = 11.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujichrome-velvia-50"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9401
+hue_shift_max_deg = 18.1949
+hue_shift_mean_deg = 9.0679
+max_de00 = 15.4251
+mean_de00 = 7.5181
+p95_de00 = 15.4251
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujichrome-velvia-50"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.2332
+blue_mean_log_h = 0.0619
+green_max_log_h = 0.0829
+green_mean_log_h = 0.0205
+max_de00 = 16.8889
+mean_de00 = 5.7789
+p95_de00 = 12.5889
+red_max_log_h = 0.3521
+red_mean_log_h = 0.1321
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujichrome-velvia-50"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.982
+hue_shift_max_deg = 26.7734
+hue_shift_mean_deg = 9.0063
+max_de00 = 17.6004
+mean_de00 = 7.386
+p95_de00 = 13.5163
+worst_sample = 58.0
+
+[[check]]
+check = "reversal_exposure_anchor"
+subject = "fujichrome-provia-100f"
+title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+passed = true
+limit = "|Y_out − 0.18| ≤ 0.0005"
+notes = ["反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。"]
+
+[check.measured]
+blue = 0.191
+green = 0.1824
+mid_a = -1.808
+mid_b = -2.2187
+mid_l = 49.4961
+native_neutral_de00 = 3.2479
+red = 0.1714
+y_out = 0.18
+
+[[check]]
+check = "reversal_gray_scale"
+subject = "fujichrome-provia-100f"
+title = "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+passed = true
+limit = "明度单调递增，各段 ΔE00 ≤ 12（防通道接反或曲线损坏）"
+
+[check.measured]
+max_lightness = 94.3162
+midtones_max_de00 = 3.7035
+midtones_worst_a = -2.1354
+midtones_worst_b = -2.4624
+midtones_worst_stops = -0.5
+min_lightness = 8.0138
+monotonic = 1.0
+shadows_max_de00 = 4.2278
+shadows_worst_a = -2.5947
+shadows_worst_b = -2.5852
+shadows_worst_stops = -1.5
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujichrome-provia-100f"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0351
+blue_mean_log_h = 0.0159
+green_max_log_h = 0.0853
+green_mean_log_h = 0.0139
+max_de00 = 5.627
+mean_de00 = 2.9447
+p95_de00 = 5.627
+red_max_log_h = 0.4002
+red_mean_log_h = 0.0979
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujichrome-provia-100f"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.7931
+hue_shift_max_deg = 18.8622
+hue_shift_mean_deg = 9.1871
+max_de00 = 12.2753
+mean_de00 = 7.134
+p95_de00 = 12.2753
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujichrome-provia-100f"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0993
+blue_mean_log_h = 0.0261
+green_max_log_h = 0.0701
+green_mean_log_h = 0.0161
+max_de00 = 11.0327
+mean_de00 = 3.6281
+p95_de00 = 9.2866
+red_max_log_h = 0.2734
+red_mean_log_h = 0.0846
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujichrome-provia-100f"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8296
+hue_shift_max_deg = 19.8959
+hue_shift_mean_deg = 9.2111
+max_de00 = 14.0808
+mean_de00 = 6.7749
+p95_de00 = 12.2467
+worst_sample = 53.0
+
+[[check]]
+check = "reversal_exposure_anchor"
+subject = "fujichrome-astia-100f"
+title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+passed = true
+limit = "|Y_out − 0.18| ≤ 0.0005"
+notes = ["反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。"]
+
+[check.measured]
+blue = 0.197
+green = 0.1841
+mid_a = -3.1635
+mid_b = -3.3842
+mid_l = 49.4961
+native_neutral_de00 = 5.1524
+red = 0.1656
+y_out = 0.18
+
+[[check]]
+check = "reversal_gray_scale"
+subject = "fujichrome-astia-100f"
+title = "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+passed = true
+limit = "明度单调递增，各段 ΔE00 ≤ 12（防通道接反或曲线损坏）"
+
+[check.measured]
+max_lightness = 90.049
+midtones_max_de00 = 6.2486
+midtones_worst_a = -4.1286
+midtones_worst_b = -3.8112
+midtones_worst_stops = -0.5
+min_lightness = 7.3612
+monotonic = 1.0
+shadows_max_de00 = 8.8675
+shadows_worst_a = -6.8855
+shadows_worst_b = -4.0197
+shadows_worst_stops = -2.25
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujichrome-astia-100f"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0154
+blue_mean_log_h = 0.0066
+green_max_log_h = 0.0866
+green_mean_log_h = 0.0173
+max_de00 = 5.5854
+mean_de00 = 2.9645
+p95_de00 = 5.5854
+red_max_log_h = 0.374
+red_mean_log_h = 0.0993
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujichrome-astia-100f"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8848
+hue_shift_max_deg = 18.2161
+hue_shift_mean_deg = 12.7942
+max_de00 = 12.5283
+mean_de00 = 7.2417
+p95_de00 = 12.5283
+worst_sample = 12.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujichrome-astia-100f"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0415
+blue_mean_log_h = 0.0091
+green_max_log_h = 0.0809
+green_mean_log_h = 0.0199
+max_de00 = 11.6359
+mean_de00 = 3.7296
+p95_de00 = 8.935
+red_max_log_h = 0.268
+red_mean_log_h = 0.0875
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujichrome-astia-100f"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8457
+hue_shift_max_deg = 24.1819
+hue_shift_mean_deg = 11.434
+max_de00 = 13.6239
+mean_de00 = 6.9519
+p95_de00 = 11.9269
+worst_sample = 58.0
+
+[[check]]
+check = "reversal_exposure_anchor"
+subject = "fujichrome-velvia-100"
+title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+passed = true
+limit = "|Y_out − 0.18| ≤ 0.0005"
+notes = ["反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。"]
+
+[check.measured]
+blue = 0.1934
+green = 0.1851
+mid_a = -4.0401
+mid_b = -2.6873
+mid_l = 49.4961
+native_neutral_de00 = 5.7684
+red = 0.1639
+y_out = 0.18
+
+[[check]]
+check = "reversal_gray_scale"
+subject = "fujichrome-velvia-100"
+title = "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+passed = true
+limit = "明度单调递增，各段 ΔE00 ≤ 12（防通道接反或曲线损坏）"
+
+[check.measured]
+max_lightness = 95.8544
+midtones_max_de00 = 5.8796
+midtones_worst_a = -4.4616
+midtones_worst_b = -1.0646
+midtones_worst_stops = 0.5
+min_lightness = 3.1758
+monotonic = 1.0
+shadows_max_de00 = 5.4197
+shadows_worst_a = -2.6228
+shadows_worst_b = -4.7565
+shadows_worst_stops = -0.75
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujichrome-velvia-100"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0234
+blue_mean_log_h = 0.0122
+green_max_log_h = 0.0835
+green_mean_log_h = 0.0177
+max_de00 = 7.0644
+mean_de00 = 3.3671
+p95_de00 = 7.0644
+red_max_log_h = 0.3874
+red_mean_log_h = 0.1088
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujichrome-velvia-100"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 1.1779
+hue_shift_max_deg = 29.9813
+hue_shift_mean_deg = 12.6296
+max_de00 = 20.6172
+mean_de00 = 8.6316
+p95_de00 = 20.6172
+worst_sample = 12.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujichrome-velvia-100"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0625
+blue_mean_log_h = 0.0159
+green_max_log_h = 0.0914
+green_mean_log_h = 0.0221
+max_de00 = 13.7803
+mean_de00 = 4.4462
+p95_de00 = 10.3112
+red_max_log_h = 0.2831
+red_mean_log_h = 0.0973
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujichrome-velvia-100"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 1.2085
+hue_shift_max_deg = 25.4665
+hue_shift_mean_deg = 9.826
+max_de00 = 15.1603
+mean_de00 = 7.8487
+p95_de00 = 12.7081
+worst_sample = 10.0
+
+[[check]]
+check = "reversal_exposure_anchor"
+subject = "kodak-ektachrome-e100"
+title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+passed = true
+limit = "|Y_out − 0.18| ≤ 0.0005"
+notes = ["反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。"]
+
+[check.measured]
+blue = 0.2163
+green = 0.1813
+mid_a = -0.5613
+mid_b = -6.9691
+mid_l = 49.4961
+native_neutral_de00 = 6.0622
+red = 0.1685
+y_out = 0.18
+
+[[check]]
+check = "reversal_gray_scale"
+subject = "kodak-ektachrome-e100"
+title = "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+passed = true
+limit = "明度单调递增，各段 ΔE00 ≤ 12（防通道接反或曲线损坏）"
+
+[check.measured]
+max_lightness = 94.5048
+midtones_max_de00 = 6.0622
+midtones_worst_a = -0.5613
+midtones_worst_b = -6.9691
+midtones_worst_stops = 0.0
+min_lightness = 6.4091
+monotonic = 1.0
+shadows_max_de00 = 6.0998
+shadows_worst_a = -0.7081
+shadows_worst_b = -6.99
+shadows_worst_stops = -1.25
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-ektachrome-e100"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0651
+blue_mean_log_h = 0.0338
+green_max_log_h = 0.097
+green_mean_log_h = 0.0169
+max_de00 = 5.758
+mean_de00 = 3.2346
+p95_de00 = 5.758
+red_max_log_h = 0.4435
+red_mean_log_h = 0.1133
+worst_sample = 11.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-ektachrome-e100"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8728
+hue_shift_max_deg = 26.2333
+hue_shift_mean_deg = 10.715
+max_de00 = 12.5962
+mean_de00 = 7.0699
+p95_de00 = 12.5962
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-ektachrome-e100"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.16
+blue_mean_log_h = 0.0462
+green_max_log_h = 0.0863
+green_mean_log_h = 0.0202
+max_de00 = 11.1234
+mean_de00 = 4.1958
+p95_de00 = 9.176
+red_max_log_h = 0.3086
+red_mean_log_h = 0.097
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-ektachrome-e100"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8719
+hue_shift_max_deg = 36.9193
+hue_shift_mean_deg = 11.9741
+max_de00 = 14.865
+mean_de00 = 6.9891
+p95_de00 = 12.0203
+worst_sample = 58.0
+
+[[check]]
+check = "reversal_exposure_anchor"
+subject = "kodak-ektachrome-e100vs"
+title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+passed = true
+limit = "|Y_out − 0.18| ≤ 0.0005"
+notes = ["反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。"]
+
+[check.measured]
+blue = 0.2441
+green = 0.1803
+mid_a = 0.6686
+mid_b = -11.7831
+mid_l = 49.496
+native_neutral_de00 = 9.3403
+red = 0.1649
+y_out = 0.18
+
+[[check]]
+check = "reversal_gray_scale"
+subject = "kodak-ektachrome-e100vs"
+title = "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+passed = true
+limit = "明度单调递增，各段 ΔE00 ≤ 12（防通道接反或曲线损坏）"
+
+[check.measured]
+max_lightness = 94.7798
+midtones_max_de00 = 9.3403
+midtones_worst_a = 0.6686
+midtones_worst_b = -11.7831
+midtones_worst_stops = 0.0
+min_lightness = 5.0593
+monotonic = 1.0
+shadows_max_de00 = 9.0213
+shadows_worst_a = 0.5093
+shadows_worst_b = -11.2931
+shadows_worst_stops = -0.75
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-ektachrome-e100vs"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0787
+blue_mean_log_h = 0.0385
+green_max_log_h = 0.0994
+green_mean_log_h = 0.017
+max_de00 = 5.4896
+mean_de00 = 3.0978
+p95_de00 = 5.4896
+red_max_log_h = 0.3708
+red_mean_log_h = 0.0983
+worst_sample = 11.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-ektachrome-e100vs"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9327
+hue_shift_max_deg = 32.3791
+hue_shift_mean_deg = 12.7919
+max_de00 = 12.7746
+mean_de00 = 7.3786
+p95_de00 = 12.7746
+worst_sample = 12.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-ektachrome-e100vs"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1699
+blue_mean_log_h = 0.052
+green_max_log_h = 0.0821
+green_mean_log_h = 0.0198
+max_de00 = 9.8358
+mean_de00 = 4.0521
+p95_de00 = 8.3858
+red_max_log_h = 0.2744
+red_mean_log_h = 0.0869
+worst_sample = 40.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-ektachrome-e100vs"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9418
+hue_shift_max_deg = 42.4638
+hue_shift_mean_deg = 14.8227
+max_de00 = 14.169
+mean_de00 = 7.8033
+p95_de00 = 12.382
+worst_sample = 58.0
+
+[[check]]
+check = "reversal_exposure_anchor"
+subject = "kodak-kodachrome-64"
+title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+passed = true
+limit = "|Y_out − 0.18| ≤ 0.0005"
+notes = ["反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。"]
+
+[check.measured]
+blue = 0.2055
+green = 0.1831
+mid_a = -2.2129
+mid_b = -4.9938
+mid_l = 49.4961
+native_neutral_de00 = 5.2833
+red = 0.1663
+y_out = 0.18
+
+[[check]]
+check = "reversal_gray_scale"
+subject = "kodak-kodachrome-64"
+title = "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+passed = true
+limit = "明度单调递增，各段 ΔE00 ≤ 12（防通道接反或曲线损坏）"
+
+[check.measured]
+max_lightness = 92.4893
+midtones_max_de00 = 5.3872
+midtones_worst_a = -2.6926
+midtones_worst_b = -4.6122
+midtones_worst_stops = 0.25
+min_lightness = 7.3778
+monotonic = 1.0
+shadows_max_de00 = 4.9599
+shadows_worst_a = -0.1644
+shadows_worst_b = -5.5775
+shadows_worst_stops = -0.75
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-kodachrome-64"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0738
+blue_mean_log_h = 0.0372
+green_max_log_h = 0.1027
+green_mean_log_h = 0.0181
+max_de00 = 5.7866
+mean_de00 = 3.3066
+p95_de00 = 5.7866
+red_max_log_h = 0.4154
+red_mean_log_h = 0.1202
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-kodachrome-64"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8625
+hue_shift_max_deg = 22.6567
+hue_shift_mean_deg = 8.5571
+max_de00 = 8.9051
+mean_de00 = 5.6428
+p95_de00 = 8.9051
+worst_sample = 10.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-kodachrome-64"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1788
+blue_mean_log_h = 0.0481
+green_max_log_h = 0.0718
+green_mean_log_h = 0.0198
+max_de00 = 13.4817
+mean_de00 = 4.3742
+p95_de00 = 9.5382
+red_max_log_h = 0.3105
+red_mean_log_h = 0.1058
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-kodachrome-64"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 65°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9556
+hue_shift_max_deg = 23.229
+hue_shift_mean_deg = 9.2015
+max_de00 = 10.7194
+mean_de00 = 5.4558
+p95_de00 = 9.3314
+worst_sample = 21.0
+
+[[check]]
 check = "negative_mtf"
 subject = "kodak-portra-400"
 title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 kodak-portra-400-e4050 的 MTF（百分点）"
@@ -3846,6 +4630,426 @@ red_5_8192px = 103.4821
 red_5_datasheet = 100.4917
 
 [[check]]
+check = "negative_mtf"
+subject = "fujichrome-velvia-50"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujichrome-velvia-50-af30221e2 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 120.8265
+blue_10_6000px = 122.5051
+blue_10_8192px = 122.9854
+blue_10_datasheet = 121.629
+blue_20_2560px = 100.2903
+blue_20_6000px = 101.913
+blue_20_8192px = 103.2586
+blue_20_datasheet = 104.4785
+blue_30_2560px = 84.2884
+blue_30_6000px = 76.7147
+blue_30_8192px = 78.3505
+blue_30_datasheet = 80.674
+blue_5_2560px = 114.7203
+blue_5_6000px = 115.1809
+blue_5_8192px = 115.3024
+blue_5_datasheet = 116.7959
+green_10_2560px = 121.5118
+green_10_6000px = 123.2043
+green_10_8192px = 123.6881
+green_10_datasheet = 121.629
+green_20_2560px = 100.8158
+green_20_6000px = 102.4521
+green_20_8192px = 103.8092
+green_20_datasheet = 104.4785
+green_30_2560px = 84.6779
+green_30_6000px = 77.0351
+green_30_8192px = 78.6847
+green_30_datasheet = 80.674
+green_5_2560px = 115.3166
+green_5_6000px = 115.7802
+green_5_8192px = 115.9026
+green_5_datasheet = 116.7959
+max_diff_2560px = 4.1882
+max_diff_6000px = 3.9593
+max_diff_8192px = 2.3234
+red_10_2560px = 121.6818
+red_10_6000px = 123.3772
+red_10_8192px = 123.8619
+red_10_datasheet = 121.629
+red_20_2560px = 100.9564
+red_20_6000px = 102.5956
+red_20_8192px = 103.9554
+red_20_datasheet = 104.4785
+red_30_2560px = 84.7893
+red_30_6000px = 77.1325
+red_30_8192px = 78.7852
+red_30_datasheet = 80.674
+red_5_2560px = 115.4612
+red_5_6000px = 115.9251
+red_5_8192px = 116.0476
+red_5_datasheet = 116.7959
+
+[[check]]
+check = "negative_mtf"
+subject = "fujichrome-provia-100f"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujichrome-provia-100f-af3036e 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 109.4229
+blue_10_6000px = 111.1308
+blue_10_8192px = 111.5771
+blue_10_datasheet = 112.941
+blue_20_2560px = 88.8947
+blue_20_6000px = 90.679
+blue_20_8192px = 91.9416
+blue_20_datasheet = 93.2411
+blue_30_2560px = 74.0429
+blue_30_6000px = 67.4452
+blue_30_8192px = 68.9598
+blue_30_datasheet = 70.3944
+blue_5_2560px = 116.7079
+blue_5_6000px = 117.2385
+blue_5_8192px = 117.3594
+blue_5_datasheet = 115.356
+green_10_2560px = 109.4192
+green_10_6000px = 111.1271
+green_10_8192px = 111.5734
+green_10_datasheet = 112.941
+green_20_2560px = 88.8924
+green_20_6000px = 90.6766
+green_20_8192px = 91.9391
+green_20_datasheet = 93.2411
+green_30_2560px = 74.0416
+green_30_6000px = 67.4444
+green_30_8192px = 68.9589
+green_30_datasheet = 70.3944
+green_5_2560px = 116.7042
+green_5_6000px = 117.2348
+green_5_8192px = 117.3557
+green_5_datasheet = 115.356
+max_diff_2560px = 4.3487
+max_diff_6000px = 2.9501
+max_diff_8192px = 2.9196
+red_10_2560px = 110.2836
+red_10_6000px = 112.0078
+red_10_8192px = 112.4585
+red_10_datasheet = 112.941
+red_20_2560px = 89.5325
+red_20_6000px = 91.3364
+red_20_8192px = 92.6129
+red_20_datasheet = 93.2411
+red_30_2560px = 74.5189
+red_30_6000px = 67.8512
+red_30_8192px = 69.3821
+red_30_datasheet = 70.3944
+red_5_2560px = 117.6218
+red_5_6000px = 118.1543
+red_5_8192px = 118.2756
+red_5_datasheet = 115.356
+
+[[check]]
+check = "negative_mtf"
+subject = "fujichrome-astia-100f"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujichrome-astia-100f-af3149e 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 93.6194
+blue_10_6000px = 94.6342
+blue_10_8192px = 94.9603
+blue_10_datasheet = 93.0276
+blue_20_2560px = 78.3058
+blue_20_6000px = 78.9126
+blue_20_8192px = 79.8541
+blue_20_datasheet = 73.4989
+blue_30_2560px = 66.8732
+blue_30_6000px = 60.5457
+blue_30_8192px = 61.7254
+blue_30_datasheet = 58.3539
+blue_5_2560px = 98.9393
+blue_5_6000px = 99.2611
+blue_5_8192px = 99.3489
+blue_5_datasheet = 102.4449
+green_10_2560px = 93.421
+green_10_6000px = 94.4327
+green_10_8192px = 94.7579
+green_10_datasheet = 93.0276
+green_20_2560px = 78.1549
+green_20_6000px = 78.7592
+green_20_8192px = 79.698
+green_20_datasheet = 73.4989
+green_30_2560px = 66.7564
+green_30_6000px = 60.4477
+green_30_8192px = 61.6237
+green_30_datasheet = 58.3539
+green_5_2560px = 98.7363
+green_5_6000px = 99.0585
+green_5_8192px = 99.1464
+green_5_datasheet = 102.4449
+max_diff_2560px = 8.5193
+max_diff_6000px = 5.4138
+max_diff_8192px = 6.3553
+red_10_2560px = 92.696
+red_10_6000px = 93.6959
+red_10_8192px = 94.0172
+red_10_datasheet = 93.0276
+red_20_2560px = 77.6078
+red_20_6000px = 78.2053
+red_20_8192px = 79.1331
+red_20_datasheet = 73.4989
+red_30_2560px = 66.3422
+red_30_6000px = 60.1063
+red_30_8192px = 61.2687
+red_30_datasheet = 58.3539
+red_5_2560px = 97.9484
+red_5_6000px = 98.2668
+red_5_8192px = 98.3538
+red_5_datasheet = 102.4449
+
+[[check]]
+check = "negative_mtf"
+subject = "fujichrome-velvia-100"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujichrome-velvia-100-af3202e 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 103.192
+blue_10_6000px = 103.3342
+blue_10_8192px = 104.2172
+blue_10_datasheet = 106.2623
+blue_20_2560px = 89.9655
+blue_20_6000px = 88.7879
+blue_20_8192px = 91.3362
+blue_20_datasheet = 84.3411
+blue_30_2560px = 78.9544
+blue_30_6000px = 71.0069
+blue_30_8192px = 74.1189
+blue_30_datasheet = 66.3448
+blue_5_2560px = 107.486
+blue_5_6000px = 107.5517
+blue_5_8192px = 107.7906
+blue_5_datasheet = 108.5878
+green_10_2560px = 102.6851
+green_10_6000px = 102.8265
+green_10_8192px = 103.71
+green_10_datasheet = 106.2623
+green_20_2560px = 89.4258
+green_20_6000px = 88.2471
+green_20_8192px = 90.8009
+green_20_datasheet = 84.3411
+green_30_2560px = 78.4279
+green_30_6000px = 70.5324
+green_30_8192px = 73.6222
+green_30_datasheet = 66.3448
+green_5_2560px = 106.9766
+green_5_6000px = 107.0419
+green_5_8192px = 107.2808
+green_5_datasheet = 108.5878
+max_diff_2560px = 12.6096
+max_diff_6000px = 4.6621
+max_diff_8192px = 7.774
+red_10_2560px = 102.8726
+red_10_6000px = 103.0148
+red_10_8192px = 103.8995
+red_10_datasheet = 106.2623
+red_20_2560px = 89.6329
+red_20_6000px = 88.4568
+red_20_8192px = 91.0016
+red_20_datasheet = 84.3411
+red_30_2560px = 78.6618
+red_30_6000px = 70.7641
+red_30_8192px = 73.8587
+red_30_datasheet = 66.3448
+red_5_2560px = 107.1741
+red_5_6000px = 107.2399
+red_5_8192px = 107.479
+red_5_datasheet = 108.5878
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-ektachrome-e100"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 kodak-ektachrome-e100-e4000 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 95.3065
+blue_10_6000px = 95.3054
+blue_10_8192px = 95.9599
+blue_10_datasheet = 94.7267
+blue_20_2560px = 84.6532
+blue_20_6000px = 83.1597
+blue_20_8192px = 85.0581
+blue_20_datasheet = 85.7867
+blue_30_2560px = 75.8285
+blue_30_6000px = 68.0426
+blue_30_8192px = 70.3949
+blue_30_datasheet = 70.0691
+blue_5_2560px = 98.7676
+blue_5_6000px = 98.793
+blue_5_8192px = 98.9697
+blue_5_datasheet = 95.6644
+green_10_2560px = 92.6238
+green_10_6000px = 93.6978
+green_10_8192px = 94.0286
+green_10_datasheet = 90.2605
+green_20_2560px = 77.1445
+green_20_6000px = 77.8971
+green_20_8192px = 78.8484
+green_20_datasheet = 80.2049
+green_30_2560px = 65.6496
+green_30_6000px = 59.5296
+green_30_8192px = 60.7123
+green_30_datasheet = 62.0265
+green_5_2560px = 98.0303
+green_5_6000px = 98.3705
+green_5_8192px = 98.46
+green_5_datasheet = 95.5631
+max_diff_2560px = 5.8412
+max_diff_6000px = 6.7493
+max_diff_8192px = 7.5591
+red_10_2560px = 86.7104
+red_10_6000px = 88.738
+red_10_8192px = 89.5478
+red_10_datasheet = 81.9887
+red_20_2560px = 61.7255
+red_20_6000px = 64.0904
+red_20_8192px = 65.7498
+red_20_datasheet = 67.5668
+red_30_2560px = 46.4696
+red_30_6000px = 42.2458
+red_30_8192px = 43.1956
+red_30_datasheet = 47.2982
+red_5_2560px = 96.3755
+red_5_6000px = 97.0127
+red_5_8192px = 97.249
+red_5_datasheet = 90.7625
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-ektachrome-e100vs"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 kodak-ektachrome-e100vs-e163 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 101.2145
+blue_10_6000px = 100.8584
+blue_10_8192px = 100.9486
+blue_10_datasheet = 102.4103
+blue_20_2560px = 95.6728
+blue_20_6000px = 93.1322
+blue_20_8192px = 93.4377
+blue_20_datasheet = 94.759
+blue_30_2560px = 90.9433
+blue_30_6000px = 82.1414
+blue_30_8192px = 82.6042
+blue_30_datasheet = 84.366
+blue_5_2560px = 102.5288
+blue_5_6000px = 102.4561
+blue_5_8192px = 102.4787
+blue_5_datasheet = 99.2018
+green_10_2560px = 100.0638
+green_10_6000px = 101.1244
+green_10_8192px = 101.4612
+green_10_datasheet = 102.9301
+green_20_2560px = 85.431
+green_20_6000px = 86.0599
+green_20_8192px = 87.0753
+green_20_datasheet = 84.8167
+green_30_2560px = 73.1079
+green_30_6000px = 66.2274
+green_30_8192px = 67.5022
+green_30_datasheet = 68.592
+green_5_2560px = 101.1994
+green_5_6000px = 101.5303
+green_5_8192px = 101.6146
+green_5_datasheet = 105.0423
+max_diff_2560px = 6.5774
+max_diff_6000px = 4.099
+max_diff_8192px = 4.9527
+red_10_2560px = 86.1025
+red_10_6000px = 88.2482
+red_10_8192px = 89.1019
+red_10_datasheet = 84.1491
+red_20_2560px = 60.514
+red_20_6000px = 63.0515
+red_20_8192px = 64.7841
+red_20_datasheet = 63.8196
+red_30_2560px = 45.175
+red_30_6000px = 41.0689
+red_30_8192px = 42.0139
+red_30_datasheet = 44.9847
+red_5_2560px = 96.0772
+red_5_6000px = 96.7511
+red_5_8192px = 97.0005
+red_5_datasheet = 96.5233
+
+[[check]]
+check = "negative_mtf"
+subject = "kodak-kodachrome-64"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 kodak-kodachrome-64-e88 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 121.0613
+blue_10_6000px = 123.4727
+blue_10_8192px = 124.4634
+blue_10_datasheet = 122.4596
+blue_20_2560px = 89.5855
+blue_20_6000px = 92.3105
+blue_20_8192px = 94.3845
+blue_20_datasheet = 92.1135
+blue_30_2560px = 68.8521
+blue_30_6000px = 62.5955
+blue_30_8192px = 63.9259
+blue_30_datasheet = 67.9292
+blue_5_2560px = 118.4027
+blue_5_6000px = 119.065
+blue_5_8192px = 119.3242
+blue_5_datasheet = 118.089
+green_10_2560px = 120.4548
+green_10_6000px = 122.8503
+green_10_8192px = 123.832
+green_10_datasheet = 122.4596
+green_20_2560px = 89.0498
+green_20_6000px = 91.7863
+green_20_8192px = 93.8627
+green_20_datasheet = 92.1135
+green_30_2560px = 68.3236
+green_30_6000px = 62.1175
+green_30_8192px = 63.4337
+green_30_datasheet = 67.9292
+green_5_2560px = 117.8513
+green_5_6000px = 118.5103
+green_5_8192px = 118.7682
+green_5_datasheet = 118.089
+max_diff_2560px = 3.0637
+max_diff_6000px = 5.8117
+max_diff_8192px = 4.4955
+red_10_2560px = 120.8779
+red_10_6000px = 123.2851
+red_10_8192px = 124.2722
+red_10_datasheet = 122.4596
+red_20_2560px = 89.3603
+red_20_6000px = 92.0976
+red_20_8192px = 94.1773
+red_20_datasheet = 92.1135
+red_30_2560px = 68.5557
+red_30_6000px = 62.3097
+red_30_8192px = 63.6334
+red_30_datasheet = 67.9292
+red_5_2560px = 118.2431
+red_5_6000px = 118.9056
+red_5_8192px = 119.1642
+red_5_datasheet = 118.089
+
+[[check]]
 check = "negative_granularity"
 subject = "fujicolor-pro-160s"
 title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 fujicolor-pro-160s-af3174e 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
@@ -4160,3 +5364,199 @@ max_aperture = 0.0289
 max_relative = 0.008
 visual_datasheet = 4.0
 visual_engine = 3.968
+
+[[check]]
+check = "negative_granularity"
+subject = "fujichrome-velvia-50"
+title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.000 处的灰）对手册 fujichrome-velvia-50-af30221e2 的单个 RMS（Siedentopf 平方根模型，D-39）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9788
+"aperture_1.53um_model" = 0.9983
+"aperture_14.06um" = 0.9251
+"aperture_14.06um_model" = 0.9283
+"aperture_23.44um" = 0.7776
+"aperture_23.44um_model" = 0.7801
+"aperture_3.09um" = 0.969
+"aperture_3.09um_model" = 0.9929
+"aperture_4.39um" = 0.9917
+"aperture_4.39um_model" = 0.9864
+"aperture_6.00um" = 0.9808
+"aperture_6.00um_model" = 0.971
+"aperture_9.00um" = 0.9667
+"aperture_9.00um_model" = 0.9611
+max_aperture = 0.031
+max_relative = 0.0073
+visual_datasheet = 9.0
+visual_engine = 8.934
+
+[[check]]
+check = "negative_granularity"
+subject = "fujichrome-provia-100f"
+title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.000 处的灰）对手册 fujichrome-provia-100f-af3036e 的单个 RMS（Siedentopf 平方根模型，D-39）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9776
+"aperture_1.53um_model" = 0.9982
+"aperture_14.06um" = 0.9247
+"aperture_14.06um_model" = 0.9278
+"aperture_23.44um" = 0.7773
+"aperture_23.44um_model" = 0.7796
+"aperture_3.09um" = 0.969
+"aperture_3.09um_model" = 0.9926
+"aperture_4.39um" = 0.9915
+"aperture_4.39um_model" = 0.986
+"aperture_6.00um" = 0.9807
+"aperture_6.00um_model" = 0.9702
+"aperture_9.00um" = 0.966
+"aperture_9.00um_model" = 0.9605
+max_aperture = 0.031
+max_relative = 0.007
+visual_datasheet = 8.0
+visual_engine = 7.944
+
+[[check]]
+check = "negative_granularity"
+subject = "fujichrome-astia-100f"
+title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.866 处的灰）对手册 fujichrome-astia-100f-af3149e 的单个 RMS（Siedentopf 平方根模型，D-39）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9784
+"aperture_1.53um_model" = 0.998
+"aperture_14.06um" = 0.9246
+"aperture_14.06um_model" = 0.9269
+"aperture_23.44um" = 0.776
+"aperture_23.44um_model" = 0.7787
+"aperture_3.09um" = 0.9684
+"aperture_3.09um_model" = 0.992
+"aperture_4.39um" = 0.9904
+"aperture_4.39um_model" = 0.985
+"aperture_6.00um" = 0.9807
+"aperture_6.00um_model" = 0.9685
+"aperture_9.00um" = 0.9607
+"aperture_9.00um_model" = 0.9592
+max_aperture = 0.0316
+max_relative = 0.006
+visual_datasheet = 7.0
+visual_engine = 6.958
+
+[[check]]
+check = "negative_granularity"
+subject = "fujichrome-velvia-100"
+title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.866 处的灰）对手册 fujichrome-velvia-100-af3202e 的单个 RMS（Siedentopf 平方根模型，D-39）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9795
+"aperture_1.53um_model" = 0.9982
+"aperture_14.06um" = 0.9254
+"aperture_14.06um_model" = 0.9278
+"aperture_23.44um" = 0.7771
+"aperture_23.44um_model" = 0.7796
+"aperture_3.09um" = 0.9701
+"aperture_3.09um_model" = 0.9926
+"aperture_4.39um" = 0.9918
+"aperture_4.39um_model" = 0.986
+"aperture_6.00um" = 0.9829
+"aperture_6.00um_model" = 0.9702
+"aperture_9.00um" = 0.9659
+"aperture_9.00um_model" = 0.9605
+max_aperture = 0.0299
+max_relative = 0.0066
+visual_datasheet = 8.0
+visual_engine = 7.9474
+
+[[check]]
+check = "negative_granularity"
+subject = "kodak-ektachrome-e100"
+title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.843 处的灰）对手册 kodak-ektachrome-e100-e4000 的单个 RMS（Siedentopf 平方根模型，D-39）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9794
+"aperture_1.53um_model" = 0.9982
+"aperture_14.06um" = 0.9252
+"aperture_14.06um_model" = 0.9278
+"aperture_23.44um" = 0.7771
+"aperture_23.44um_model" = 0.7796
+"aperture_3.09um" = 0.9697
+"aperture_3.09um_model" = 0.9926
+"aperture_4.39um" = 0.9916
+"aperture_4.39um_model" = 0.986
+"aperture_6.00um" = 0.9822
+"aperture_6.00um_model" = 0.9702
+"aperture_9.00um" = 0.9658
+"aperture_9.00um_model" = 0.9605
+max_aperture = 0.0303
+max_relative = 0.0068
+visual_datasheet = 8.0
+visual_engine = 7.9452
+
+[[check]]
+check = "negative_granularity"
+subject = "kodak-ektachrome-e100vs"
+title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.830 处的灰）对手册 kodak-ektachrome-e100vs-e163 的单个 RMS（Siedentopf 平方根模型，D-39）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.98
+"aperture_1.53um_model" = 0.9985
+"aperture_14.06um" = 0.9257
+"aperture_14.06um_model" = 0.9299
+"aperture_23.44um" = 0.7787
+"aperture_23.44um_model" = 0.7817
+"aperture_3.09um" = 0.9714
+"aperture_3.09um_model" = 0.9936
+"aperture_4.39um" = 0.9932
+"aperture_4.39um_model" = 0.9877
+"aperture_6.00um" = 0.985
+"aperture_6.00um_model" = 0.9732
+"aperture_9.00um" = 0.9688
+"aperture_9.00um_model" = 0.963
+max_aperture = 0.0286
+max_relative = 0.009
+visual_datasheet = 11.0
+visual_engine = 10.9012
+
+[[check]]
+check = "negative_granularity"
+subject = "kodak-kodachrome-64"
+title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.810 处的灰）对手册 kodak-kodachrome-64-e88 的单个 RMS（Siedentopf 平方根模型，D-39）"
+passed = true
+limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
+notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+
+[check.measured]
+"aperture_1.53um" = 0.9872
+"aperture_1.53um_model" = 0.9983
+"aperture_14.06um" = 0.9277
+"aperture_14.06um_model" = 0.9288
+"aperture_23.44um" = 0.7777
+"aperture_23.44um_model" = 0.7807
+"aperture_3.09um" = 0.9733
+"aperture_3.09um_model" = 0.9932
+"aperture_4.39um" = 0.9931
+"aperture_4.39um_model" = 0.9869
+"aperture_6.00um" = 0.9874
+"aperture_6.00um_model" = 0.9718
+"aperture_9.00um" = 0.9669
+"aperture_9.00um_model" = 0.9617
+max_aperture = 0.0267
+max_relative = 0.0071
+visual_datasheet = 10.0
+visual_engine = 9.9289

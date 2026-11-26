@@ -102,14 +102,15 @@ fn match_frame<'a>(
     Some((draw, present))
 }
 
-fn rows(recorder: &Recorder, viewport: (u32, u32)) -> (Vec<FrameRow>, usize) {
+fn rows(recorder: &Recorder) -> (Vec<FrameRow>, usize) {
     let drag_start = recorder.drag_start.unwrap_or(0);
     let mut unmatched = 0;
     let rows = recorder
         .painted
         .iter()
         .filter(|frame: &&PaintedRecord| {
-            frame.requested >= drag_start && (frame.width, frame.height) == viewport
+            // 拖动开始后显示的新图全部纳入统计（含 D-35 交互像素预算 1536×960 与松手全视口补全帧）。
+            frame.requested >= drag_start && frame.width > 0 && frame.height > 0
         })
         .map(|frame| {
             let upload = ms(frame.upload_ns);
@@ -281,7 +282,7 @@ pub fn write(input: &ReportInput) -> Result<String> {
     let dir = &config.out_dir;
     fs::create_dir_all(dir).with_context(|| format!("创建 {}", dir.display()))?;
 
-    let (rows, unmatched) = rows(input.recorder, config.viewport);
+    let (rows, unmatched) = rows(input.recorder);
     let pick = |f: &dyn Fn(&FrameRow) -> Option<f64>| stats(rows.iter().filter_map(f));
     let readback = pick(&|r| Some(r.readback()));
     let readback_gpu = pick(&|r| Some(r.readback_gpu));

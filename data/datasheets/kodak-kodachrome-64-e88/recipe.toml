@@ -1,0 +1,84 @@
+# 数字化配方：Kodak Kodachrome 64 Film 彩色反转片技术数据（E-88，2009 年 6 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-kodachrome-64-e88/recipe.toml <kodachrome_e88.pdf> --check <目录>
+
+[source]
+id = "kodak-kodachrome-64-e88"
+title = "KODACHROME 64 Film"
+publisher = "Eastman Kodak Company"
+publication = "E-88"
+edition = "2009-06"
+url = "https://125px.com/docs/film/kodak/e88-2009_06.pdf"
+sha256 = "484aa096910b000231c40ee57e75a0a20d7b525be6903aa3a4523ddcdca53ef0"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 2005（June 2009）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "第 4 页四张图（Kodachrome 64，K-14 工艺）均为 PDF 矢量路径；特性曲线横轴与光谱感光度纵轴使用横杠负号，用 bounds 精确标定坐标框两端。",
+    "第 4 页标明 Diffuse rms Granularity = 10（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture, 12X magnification）。",
+    "染料光谱密度给出黄、品、青三条分色曲线与 3200 K 观看光源下视觉中性密度 1.0 的 Visual Neutral 曲线。",
+]
+
+[check]
+series = "kodak-kodachrome"
+speed = 64
+speed_text = "第 1 页：KODACHROME 64 Film，ISO 64/19°（Daylight）"
+light = "D55"
+light_text = "第 4 页特性曲线：Exposure: Daylight 1/50 second, Process: K-14, Densitometry: Status A；光谱感光度 Densitometry: E.N.D., Density: 1.00"
+curve_direction = "decreasing"
+sensitivity_criterion = { gross = 1.0 }
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 4
+region = [44, 444, 266, 662]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-3.0, 1.0] }
+y = { quantity = "density", unit = "Status A" }
+curves = [
+    { name = "red", label = "R" },
+    { name = "green", label = "G" },
+    { name = "blue", label = "B" },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL-SENSITIVITY CURVES"
+page = 4
+region = [44, 212, 282, 400]
+x = { quantity = "wavelength", unit = "nm", exclude = [750.0] }
+y = { quantity = "log_sensitivity", unit = "lg(cm²/erg)", bounds = [-2.0, 2.0] }
+notes = ["判据 Densitometry: E.N.D., Density: 1.00，单位 lg(cm²/erg)。横轴 250–700 nm 网格均匀，右框 750 线偏短 0.43 点，exclude = [750.0]。"]
+curves = [
+    { name = "yellow_forming", near = [430, 0.9] },
+    { name = "magenta_forming", near = [550, 0.75] },
+    { name = "cyan_forming", near = [648, 0.9] },
+]
+
+[[figure]]
+id = "mtf"
+title = "MODULATION-TRANSFER CURVE"
+page = 4
+region = [320, 468, 560, 656]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [1.0109, 615.6545] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [0.9978, 194.6216] }
+notes = [
+    "实测底图网格与 E-163 等同代柯达 MTF 图逐点相同（1→10→100 每十倍程 66.87 点，框顶边比 100 高 19.26 点即 195–200%），手册把顶边刻度文字 200 误印成 150（偏差 5.31 点）；横轴 1–600 网格最大残差 0.81 点，纵轴 1–100 最大残差 0.37 点，按 1–100 网格最小二乘外推 bounds 定标。",
+]
+curves = [
+    { name = "visual", near = [10.0, 110.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL-DYE-DENSITY CURVES"
+page = 4
+region = [322, 190, 545, 408]
+x = { quantity = "wavelength", unit = "nm" }
+y = { quantity = "diffuse_spectral_density", unit = "" }
+notes = ["归一化到 3200 K 观看光源下视觉中性密度 1.0。"]
+curves = [
+    { name = "yellow", near = [442, 0.78] },
+    { name = "magenta", near = [542, 1.07] },
+    { name = "cyan", near = [642, 1.28] },
+    { name = "midscale_neutral", near = [642, 1.38] },
+]

@@ -39,6 +39,33 @@ pub struct CheckFacts {
     /// 平衡阈值放宽至 `LIMITS.sensitivity_balance_fourth_layer`（0.25 lg）。
     #[serde(default)]
     pub has_fourth_layer: bool,
+    /// 特性曲线随曝光的变化方向（默认 Rising 负片/相纸/电影正片；反转片写 `decreasing`）。
+    #[serde(default)]
+    pub curve_direction: CurveDirection,
+    /// 光谱感光度图的规定密度标准（默认负片 `D-min + 0.2`；反转片常为 `above_dmin = 1.0` 或绝对密度 `gross = 1.0`）。
+    #[serde(default)]
+    pub sensitivity_criterion: Option<SensitivityCriterion>,
+}
+
+/// 特性曲线随曝光的变化方向。
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CurveDirection {
+    /// 递增（负片、相纸、电影正片）。
+    #[default]
+    Rising,
+    /// 递减（彩色正片 / 反转片，D-39）。
+    Decreasing,
+}
+
+/// 光谱感光度图的规定密度标准。
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum SensitivityCriterion {
+    /// D-min 以上多少密度（例如富士反转片 `above_dmin = 1.0`）。
+    AboveDmin(f64),
+    /// 绝对密度 / 等效中性密度（例如柯达反转片 `gross = 1.0`）。
+    Gross(f64),
 }
 
 /// 测定用的光源。

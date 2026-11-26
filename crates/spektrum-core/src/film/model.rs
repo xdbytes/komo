@@ -77,11 +77,13 @@ pub struct GranularityCurve {
     pub values: Vec<[f64; 3]>,
 }
 
-/// 只和负片有关的表和常数（第 1.4、19 节）：换印放介质时不用重建。
+/// 只和相机胶片（负片或反转片）有关的表和常数（第 1.4、19、21 节）：换印放介质时不用重建。
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct NegativeModel {
     pub id: String,
+    pub kind: StockKind,
     pub log_h_ref: f64,
+    pub dir_sign: f64,
     pub exposure: Arc<Vec<[f64; 3]>>,
     pub curve: Arc<DyeCurve>,
     pub curve_raw: Arc<DirRawCurve>,
@@ -90,26 +92,29 @@ pub(super) struct NegativeModel {
 }
 
 impl NegativeModel {
-    /// 曝光表、染料量曲线、无 DIR 原曲线、颗粒度表。`negative` 不是负片时报错。
-    pub fn build(negative: &FilmStock) -> Result<Self, ModelError> {
-        if negative.kind != StockKind::Negative {
+    /// 曝光表、染料量曲线、无 DIR 原曲线、颗粒度表。`stock` 不是相机胶片（负片或反转片）时报错。
+    pub fn build(stock: &FilmStock) -> Result<Self, ModelError> {
+        if !stock.kind.is_camera_film() {
             return Err(ModelError::Kind {
-                id: negative.id.clone(),
+                id: stock.id.clone(),
                 expected: StockKind::Negative,
             });
         }
-        let exposure_settings = negative.exposure.expect("负片的胶片包校验过 [exposure]");
-        let spatial = negative.spatial.expect("负片的胶片包校验过 [spatial]");
-        let gran_data = negative
+        let exposure_settings = stock.exposure.expect("相机胶片的胶片包校验过 [exposure]");
+        let spatial = stock.spatial.expect("相机胶片的胶片包校验过 [spatial]");
+        let gran_data = stock
             .granularity
             .as_ref()
-            .expect("负片的胶片包校验过 [granularity]");
-        let curve = dye_curve(negative)?;
-        let curve_raw = dir_raw_curve(&negative.id, &curve, spatial.dir_matrix)?;
+            .expect("相机胶片的胶片包校验过 [granularity]");
+        let dir_sign = stock.kind.dir_sign();
+        let curve = dye_curve(stock)?;
+        let curve_raw = dir_raw_curve(&stock.id, &curve, spatial.dir_matrix, dir_sign)?;
         Ok(Self {
-            id: negative.id.clone(),
+            id: stock.id.clone(),
+            kind: stock.kind,
             log_h_ref: exposure_settings.log_h_ref,
-            exposure: Arc::new(exposure_table(negative)),
+            dir_sign,
+            exposure: Arc::new(exposure_table(stock)),
             curve: Arc::new(curve),
             curve_raw: Arc::new(curve_raw),
             spatial,
@@ -153,48 +158,98 @@ impl PaperModel {
     }
 }
 
-/// 一对胶片和相纸的模型：全部查找表和常数（第 1.4、19 节）。大的表用 `Arc` 和同一款负片或相纸的
-/// 其他配对共用（第 7.1 节）。
+/// 光学印放后段（彩色负片 → 反射相纸或透射电影正片）的表与自动平衡（第 13–14 节）。
 #[derive(Clone, Debug, PartialEq)]
-pub struct FilmModel {
-    pub negative: String,
+pub struct OpticalPrint {
     pub paper: String,
-    /// 负片的正常曝光点（第 4.4 节）。
-    pub log_h_ref: f64,
-    /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）。
-    pub exposure: Arc<Vec<[f64; 3]>>,
-    /// 负片的染料量曲线 C_gray（第 11.2 节）。
-    pub negative_curve: Arc<DyeCurve>,
-    /// 负片空间效果参数（散射、光晕、DIR 扩散与抑制矩阵，第 19.2–19.3 节）。
-    pub spatial: SpatialParams,
-    /// 离线反推的无 DIR 原染料量曲线 C_raw^(1)（第 19.3 节）。
-    pub negative_curve_raw: Arc<DirRawCurve>,
-    /// 物理颗粒度查找表（第 19.4 节）。
-    pub granularity: Arc<GranularityCurve>,
     /// 印放表 c → lgH′⁰（第 13.1 节），33³。
     pub print: Lut3,
-    /// 相纸的染料量曲线 P_j（第 14 节）。
+    /// 相纸或电影正片的染料量曲线 P_j（第 14 节）。
     pub paper_curve: Arc<DyeCurve>,
-    /// 扫描表 p → lg X、lg Y、lg Z（第 15 节），65³。
-    pub scan: Arc<Lut3>,
-    /// XYZ → 线性 Rec.2020（输入转换规格 4.1 的逆）。
-    pub xyz_to_rgb: Mat3,
-    /// 片基白（p = 0）的工作空间 RGB，输出逐通道除以它（第 15 节）。
-    pub white_rgb: [f64; 3],
     /// 自动平衡 b（第 13.3 节）。
     pub balance: [f64; 3],
 }
 
+/// 胶片模型的后段输出路径（第 13–15、21.5 节）。
+#[derive(Clone, Debug, PartialEq)]
+pub enum PrintOutput {
+    /// 彩色负片：经 L3 印放表、L4 相纸/电影正片冲洗与自动平衡，再由 L5 扫描。
+    Optical(OpticalPrint),
+    /// 彩色正片（反转片）：冲洗后直接透射扫描，跳过 L3/L4 与自动平衡（D-39）。
+    DirectScan,
+}
+
+/// 胶片模型：全部查找表和常数（第 1.4、19、21 节）。大的表用 `Arc` 和同一款负片或相纸的
+/// 其他配对共用（第 7.1 节）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct FilmModel {
+    pub negative: String,
+    /// 相机胶片种类（负片或反转片）。
+    pub kind: StockKind,
+    /// 相机胶片的正常曝光点（第 4.4、21.1 节）。
+    pub log_h_ref: f64,
+    /// DIR 化学扩散抑制符号：负片为 −1.0，反转片为 +1.0（第 21.3 节）。
+    pub dir_sign: f64,
+    /// 曝光表 T_k，3 × 65² 个节点，下标同 [`jh::node_index`]（第 4.4 节）。
+    pub exposure: Arc<Vec<[f64; 3]>>,
+    /// 相机胶片的染料量曲线 C_gray（第 11.2、21.2 节）。
+    pub negative_curve: Arc<DyeCurve>,
+    /// 空间效果参数（散射、光晕、DIR 扩散与抑制矩阵，第 19.2–19.3 节）。
+    pub spatial: SpatialParams,
+    /// 离线反推的无 DIR 原染料量曲线 C_raw^(1)（第 19.3、21.3 节）。
+    pub negative_curve_raw: Arc<DirRawCurve>,
+    /// 物理颗粒度查找表（第 19.4、21.4 节）。
+    pub granularity: Arc<GranularityCurve>,
+    /// 后段输出路径：光学印放（负片）或直接透射扫描（反转片，第 21.5 节）。
+    pub output: PrintOutput,
+    /// 扫描表 p/c → lg X、lg Y、lg Z（第 15、21.5 节），65³。
+    pub scan: Arc<Lut3>,
+    /// XYZ → 线性 Rec.2020（输入转换规格 4.1 的逆）。
+    pub xyz_to_rgb: Mat3,
+    /// 片基白（染料量 = 0）的工作空间 RGB，输出逐通道除以它（第 15、21.5 节）。
+    pub white_rgb: [f64; 3],
+}
+
 impl FilmModel {
+    /// 是否为反转片直扫模型（无印放阶段）。
+    pub fn is_direct_scan(&self) -> bool {
+        matches!(self.output, PrintOutput::DirectScan)
+    }
+
+    /// 光学印放后段的表与自动平衡；反转片直扫模型返回 `None`。
+    pub fn optical(&self) -> Option<&OpticalPrint> {
+        match &self.output {
+            PrintOutput::Optical(opt) => Some(opt),
+            PrintOutput::DirectScan => None,
+        }
+    }
+
     /// 由负片 `negative` 和相纸 `paper` 建表、算自动平衡，不经过缓存。要反复换胶片、相纸时用
     /// [`FilmLibrary::model`](super::FilmLibrary::model)，它把建好的表留着（规格第 7.1 节）。
     pub fn build(negative: &FilmStock, paper: &FilmStock) -> Result<Self, ModelError> {
+        if negative.kind != StockKind::Negative {
+            return Err(ModelError::Kind {
+                id: negative.id.clone(),
+                expected: StockKind::Negative,
+            });
+        }
         Self::assemble(
             negative,
             paper,
             &NegativeModel::build(negative)?,
             &PaperModel::build(paper)?,
         )
+    }
+
+    /// 由彩色正片（反转片）`reversal` 单独建表，不经过缓存（规格第 21 节，D-39）。
+    pub fn build_reversal(reversal: &FilmStock) -> Result<Self, ModelError> {
+        if reversal.kind != StockKind::Reversal {
+            return Err(ModelError::Kind {
+                id: reversal.id.clone(),
+                expected: StockKind::Reversal,
+            });
+        }
+        Self::assemble_reversal(reversal, &NegativeModel::build(reversal)?)
     }
 
     /// 负片、相纸各自的表建好以后，再建这一对的印放表、算自动平衡。
@@ -206,22 +261,56 @@ impl FilmModel {
     ) -> Result<Self, ModelError> {
         let mut model = Self {
             negative: negative_model.id.clone(),
-            paper: paper_model.id.clone(),
+            kind: StockKind::Negative,
             log_h_ref: negative_model.log_h_ref,
+            dir_sign: negative_model.dir_sign,
             exposure: negative_model.exposure.clone(),
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
             negative_curve_raw: negative_model.curve_raw.clone(),
             granularity: negative_model.granularity.clone(),
-            print: print_table(negative, paper, value_range(&negative_model.curve)),
-            paper_curve: paper_model.curve.clone(),
+            output: PrintOutput::Optical(OpticalPrint {
+                paper: paper_model.id.clone(),
+                print: print_table(negative, paper, value_range(&negative_model.curve)),
+                paper_curve: paper_model.curve.clone(),
+                balance: [0.0; 3],
+            }),
             scan: paper_model.scan.clone(),
             xyz_to_rgb: paper_model.xyz_to_rgb,
             white_rgb: paper_model.white_rgb,
-            balance: [0.0; 3],
         };
-        model.balance = auto_balance(&model, paper)?;
+        let balance = auto_balance(&model, paper)?;
+        if let PrintOutput::Optical(opt) = &mut model.output {
+            opt.balance = balance;
+        }
         Ok(model)
+    }
+
+    /// 反转片前段表建好以后，再建直接透射扫描表（规格第 21.5 节）。
+    pub(super) fn assemble_reversal(
+        reversal: &FilmStock,
+        negative_model: &NegativeModel,
+    ) -> Result<Self, ModelError> {
+        let mut scan_range = value_range(&negative_model.curve);
+        for axis in &mut scan_range {
+            axis[0] = axis[0].min(0.0);
+        }
+        let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+        Ok(Self {
+            negative: negative_model.id.clone(),
+            kind: StockKind::Reversal,
+            log_h_ref: negative_model.log_h_ref,
+            dir_sign: negative_model.dir_sign,
+            exposure: negative_model.exposure.clone(),
+            negative_curve: negative_model.curve.clone(),
+            spatial: negative_model.spatial,
+            negative_curve_raw: negative_model.curve_raw.clone(),
+            granularity: negative_model.granularity.clone(),
+            output: PrintOutput::DirectScan,
+            scan: Arc::new(scan_table(reversal, scan_range)),
+            white_rgb: scan_base_white_rgb(reversal, &xyz_to_rgb),
+            xyz_to_rgb,
+        })
     }
 }
 
@@ -330,9 +419,10 @@ pub fn invert(
     (max_abs(r) < NEWTON_TOLERANCE).then_some(c)
 }
 
-/// 规格 11.2（负片，Status M，base = 最小密度）、第 14 节（相纸，Status A，片基当完美的白，
-/// base = 0）：特性曲线减去自己的最低点，在三条曲线范围的交集上等间隔取 4096 点逐点反解，按 lg H
-/// 从小到大、每点从上一点的解开始。
+/// 规格 11.2（负片，Status M，base = 最小密度）、第 14 节（相纸/电影正片，Status A）、第 21.2 节
+/// （反转片，Status A，递减曲线）：特性曲线减去自己的最低点，在三条曲线范围的交集上等间隔取 4096 点
+/// 逐点反解；递增曲线从 `x₀` 向 `x₁`、递减反转片从 `x₁`（最小密度 `c = 0`）向 `x₀`（最大密度 `D_max`）
+/// 反向续接，结果均按 `lg H` 升序存入 `values`。
 pub fn dye_curve(stock: &FilmStock) -> Result<DyeCurve, ModelError> {
     let products = spectral::products(stock.densitometry.responses());
     let base = stock.dmin.unwrap_or([0.0; COUNT]);
@@ -355,20 +445,36 @@ pub fn dye_curve(stock: &FilmStock) -> Result<DyeCurve, ModelError> {
         .characteristic
         .clone()
         .map(|c| c.iter().map(|p| p[1]).fold(f64::MAX, f64::min));
-    let mut values = Vec::with_capacity(DYE_CURVE_POINTS);
+    let mut values = vec![[0.0; 3]; DYE_CURVE_POINTS];
     let mut init = [0.0; 3];
-    for n in 0..DYE_CURVE_POINTS {
-        let x = curve_x([x0, x1], n);
-        let target: [f64; 3] =
-            std::array::from_fn(|k| curve_at(&stock.characteristic[k], x) - minimum[k]);
-        let c = invert(&products, &stock.dye, &base, target, init).ok_or_else(|| {
-            ModelError::Inversion {
-                id: stock.id.clone(),
-                log_h: x,
-            }
-        })?;
-        values.push(c);
-        init = c;
+    if stock.kind == StockKind::Reversal {
+        for n in (0..DYE_CURVE_POINTS).rev() {
+            let x = curve_x([x0, x1], n);
+            let target: [f64; 3] =
+                std::array::from_fn(|k| curve_at(&stock.characteristic[k], x) - minimum[k]);
+            let c = invert(&products, &stock.dye, &base, target, init).ok_or_else(|| {
+                ModelError::Inversion {
+                    id: stock.id.clone(),
+                    log_h: x,
+                }
+            })?;
+            values[n] = c;
+            init = c;
+        }
+    } else {
+        for (n, slot) in values.iter_mut().enumerate() {
+            let x = curve_x([x0, x1], n);
+            let target: [f64; 3] =
+                std::array::from_fn(|k| curve_at(&stock.characteristic[k], x) - minimum[k]);
+            let c = invert(&products, &stock.dye, &base, target, init).ok_or_else(|| {
+                ModelError::Inversion {
+                    id: stock.id.clone(),
+                    log_h: x,
+                }
+            })?;
+            *slot = c;
+            init = c;
+        }
     }
     Ok(DyeCurve {
         range: [x0, x1],
@@ -523,12 +629,16 @@ fn table3(
 /// 牛顿法（差分雅可比、步长减半），残差（输出的 lg）< 10⁻¹²；走的是表（模型的一部分）。初值让相纸三层
 /// 落在特性曲线比最低点高 lg(1/0.18) 的地方。
 pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], ModelError> {
+    let opt = model.optical().ok_or_else(|| ModelError::Kind {
+        id: model.negative.clone(),
+        expected: StockKind::Negative,
+    })?;
     let c = reference::curve_lookup(&model.negative_curve, [model.log_h_ref; 3]);
-    let printed = reference::tetrahedral(&model.print, c);
+    let printed = reference::tetrahedral(&opt.print, c);
     let aim = MIDDLE_GRAY.log10();
     let residual = |b: [f64; 3]| -> [f64; 3] {
         let log_h = [0, 1, 2].map(|k| printed[k] + b[k]);
-        let p = reference::curve_lookup(&model.paper_curve, log_h);
+        let p = reference::curve_lookup(&opt.paper_curve, log_h);
         let rgb = reference::scan(model, p).rgb;
         rgb.map(|v| v.max(1e-12).log10() - aim)
     };
@@ -587,12 +697,14 @@ pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], Mo
     }
 }
 
-/// 规格 19.3：由中灰染料量曲线 `C_gray` 与 3×3 抑制矩阵 `dir_matrix` 离线反推标称 `s_dir = 1`
-/// 下的无 DIR 原曲线 `C_raw^(1)`，使 `C_raw,j^(1)(x - Σ_i A_ji C_gray,i(x)) = C_gray,j(x)`。
+/// 规格 19.3、21.3：由中灰染料量曲线 `C_gray` 与 3×3 抑制矩阵 `dir_matrix` 离线反推标称 `s_dir = 1`
+/// 下的无 DIR 原曲线 `C_raw^(1)`，使 `C_raw,j^(1)(x + dir_sign · Σ_i A_ji C_gray,i(x)) = C_gray,j(x)`
+/// （负片 `dir_sign = -1.0`，反转片 `dir_sign = +1.0`）。
 pub fn dir_raw_curve(
     stock_id: &str,
     negative_curve: &DyeCurve,
     dir_matrix: [[f64; 3]; 3],
+    dir_sign: f64,
 ) -> Result<DirRawCurve, ModelError> {
     let n = negative_curve.values.len();
     let mut g = [vec![0.0; n], vec![0.0; n], vec![0.0; n]];
@@ -601,7 +713,7 @@ pub fn dir_raw_curve(
         let c = negative_curve.values[idx];
         for j in 0..3 {
             let inhib = dir_matrix[j][0] * c[0] + dir_matrix[j][1] * c[1] + dir_matrix[j][2] * c[2];
-            g[j][idx] = x - inhib;
+            g[j][idx] = if dir_sign > 0.0 { x + inhib } else { x - inhib };
             if idx > 0 && g[j][idx] <= g[j][idx - 1] {
                 return Err(ModelError::DirNonMonotonic {
                     id: stock_id.to_string(),
@@ -690,6 +802,7 @@ impl fmt::Display for ModelError {
                     "{id} 不是{}",
                     match expected {
                         StockKind::Negative => "负片",
+                        StockKind::Reversal => "反转片",
                         StockKind::Paper => "相纸",
                         StockKind::PrintFilm => "电影正片",
                     }

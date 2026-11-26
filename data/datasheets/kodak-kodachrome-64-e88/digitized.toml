@@ -1,0 +1,246 @@
+# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "spektrum-digitize 0.1.0"
+
+[source]
+id = "kodak-kodachrome-64-e88"
+title = "KODACHROME 64 Film"
+publisher = "Eastman Kodak Company"
+publication = "E-88"
+edition = "2009-06"
+url = "https://125px.com/docs/film/kodak/e88-2009_06.pdf"
+sha256 = "484aa096910b000231c40ee57e75a0a20d7b525be6903aa3a4523ddcdca53ef0"
+retrieved = "2026-11-26"
+copyright = "© Eastman Kodak Company, 2005（June 2009）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["第 4 页四张图（Kodachrome 64，K-14 工艺）均为 PDF 矢量路径；特性曲线横轴与光谱感光度纵轴使用横杠负号，用 bounds 精确标定坐标框两端。", "第 4 页标明 Diffuse rms Granularity = 10（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture, 12X magnification）。", "染料光谱密度给出黄、品、青三条分色曲线与 3200 K 观看光源下视觉中性密度 1.0 的 Visual Neutral 曲线。"]
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 4
+data_file = "characteristic.csv"
+plot_box = [71.271, 471.005, 255.778, 655.513]
+annotations = ["R", "G", "Exposure: Daylight", "1/50 second", "B", "Process: K-14", "Densitometry: Status A"]
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-3.0, 71.271], [1.0, 255.778]]
+max_residual_pt = 0.0
+per_point = 0.02168
+
+[figure.y]
+quantity = "density"
+unit = "Status A"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 471.005], [1.0, 517.132], [2.0, 563.259], [3.0, 609.386], [4.0, 655.513]]
+max_residual_pt = 0.000000000000114
+per_point = 0.02168
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 122
+x_range = [-2.4, 0.400088]
+y_range = [0.179981, 3.67999]
+dashed = false
+matched_by = "标注 “R”"
+match_distance_pt = 5.77
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 134
+x_range = [-2.4, 0.400088]
+y_range = [0.190062, 3.45]
+dashed = false
+matched_by = "标注 “G”"
+match_distance_pt = 5.07
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 119
+x_range = [-2.4, 0.400088]
+y_range = [0.199948, 3.33]
+dashed = false
+matched_by = "标注 “B”"
+match_distance_pt = 5.67
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL-SENSITIVITY CURVES"
+page = 4
+data_file = "spectral_sensitivity.csv"
+plot_box = [74.648, 241.493, 275.179, 392.967]
+annotations = ["Magenta-", "Forming", "Layer", "Yellow-", "Forming", "Layer Cyan-", "Forming", "Layer", "Effective Exposure:", "1.4 seconds", "Process: K-14", "Densitometry: E.N.D.", "Density: 1.00"]
+notes = ["判据 Densitometry: E.N.D., Density: 1.00，单位 lg(cm²/erg)。横轴 250–700 nm 网格均匀，右框 750 线偏短 0.43 点，exclude = [750.0]。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[250.0, 74.648], [300.0, 94.748], [350.0, 114.844], [400.0, 134.94], [450.0, 155.036], [500.0, 175.131], [550.0, 195.228], [600.0, 215.324], [650.0, 235.42], [700.0, 255.516]]
+max_residual_pt = 0.00255
+per_point = 2.488
+excluded = [750.0]
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "lg(cm²/erg)"
+scale = "linear"
+side = "left"
+ticks = [[-2.0, 241.493], [2.0, 392.967]]
+max_residual_pt = 0.0
+per_point = 0.02641
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 75
+x_range = [410.006, 529.999]
+y_range = [-1.69999, 0.998482]
+dashed = false
+matched_by = "数据点 [430, 0.9]"
+match_distance_pt = 2.44
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 146
+x_range = [440.0, 609.992]
+y_range = [-1.96995, 0.726093]
+dashed = false
+matched_by = "数据点 [550, 0.75]"
+match_distance_pt = 0.997
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 207
+x_range = [480.0, 699.991]
+y_range = [-1.85999, 0.930113]
+dashed = false
+matched_by = "数据点 [648, 0.9]"
+match_distance_pt = 0.951
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "mtf"
+title = "MODULATION-TRANSFER CURVE"
+page = 4
+data_file = "mtf.csv"
+plot_box = [348.22, 494.87, 550.728, 647.881]
+annotations = ["Exposure: Daylight", "Process: K-14", "Densitometry: Diffuse visual"]
+notes = ["实测底图网格与 E-163 等同代柯达 MTF 图逐点相同（1→10→100 每十倍程 66.87 点，框顶边比 100 高 19.26 点即 195–200%），手册把顶边刻度文字 200 误印成 150（偏差 5.31 点）；横轴 1–600 网格最大残差 0.81 点，纵轴 1–100 最大残差 0.37 点，按 1–100 网格最小二乘外推 bounds 定标。"]
+
+[figure.x]
+quantity = "spatial_frequency"
+unit = "cycles/mm"
+scale = "log10"
+side = "bottom"
+ticks = [[1.0109, 348.22], [615.6545, 550.728]]
+max_residual_pt = 0.0
+per_point = 0.01375
+
+[figure.y]
+quantity = "response"
+unit = "%"
+scale = "log10"
+side = "left"
+ticks = [[0.9978, 494.87], [194.6216, 647.881]]
+max_residual_pt = 0.0
+per_point = 0.01497
+
+[[figure.curve]]
+name = "visual"
+axis = "y"
+points = 87
+x_range = [2.4802, 80.3656]
+y_range = [10.5885, 123.157]
+dashed = false
+matched_by = "数据点 [10, 110]"
+match_distance_pt = 3.1
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL-DYE-DENSITY CURVES"
+page = 4
+data_file = "spectral_dye_density.csv"
+plot_box = [351.977, 217.401, 536.326, 401.75]
+annotations = ["Normalized dyes to form a visual", "density of 1.0 for a viewing", "illuminant of 3200 K.", "Visual Neutral", "Cyan", "Magenta", "Yellow"]
+notes = ["归一化到 3200 K 观看光源下视觉中性密度 1.0。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[400.0, 351.977], [500.0, 413.427], [600.0, 474.877], [700.0, 536.326]]
+max_residual_pt = 0.0004
+per_point = 1.627
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 217.401], [0.5, 280.905], [1.0, 344.41]]
+max_residual_pt = 0.000333
+per_point = 0.007873
+
+[[figure.curve]]
+name = "yellow"
+axis = "y"
+points = 114
+x_range = [420.0, 699.998]
+y_range = [-0.000149225, 0.773167]
+dashed = false
+matched_by = "数据点 [442, 0.78]"
+match_distance_pt = 0.917
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta"
+axis = "y"
+points = 267
+x_range = [420.0, 699.998]
+y_range = [0.0199841, 1.06271]
+dashed = false
+matched_by = "数据点 [542, 1.07]"
+match_distance_pt = 1.09
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan"
+axis = "y"
+points = 147
+x_range = [420.0, 699.998]
+y_range = [0.0167999, 1.26635]
+dashed = false
+matched_by = "数据点 [642, 1.28]"
+match_distance_pt = 1.75
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "midscale_neutral"
+axis = "y"
+points = 245
+x_range = [420.0, 699.998]
+y_range = [0.619981, 1.36876]
+dashed = false
+matched_by = "数据点 [642, 1.38]"
+match_distance_pt = 1.64
+roundtrip_max_pt = 0.0

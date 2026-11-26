@@ -134,3 +134,14 @@ fn print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
     let p = develop_paper(print_exposure(c));
     textureStore(output_image, id.xy, vec4<f32>(scan_rgb(scan_xyz(p)), 1.0));
 }
+
+// 规格 21.5（D-39）：彩色正片（反转片）直接透射扫描，跳过 L3/L4，输入即正片染料量 c。
+@compute @workgroup_size(8, 8)
+fn reversal_scan(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(output_image);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let c = textureLoad(input_image, id.xy, 0).rgb;
+    textureStore(output_image, id.xy, vec4<f32>(scan_rgb(scan_xyz(c)), 1.0));
+}

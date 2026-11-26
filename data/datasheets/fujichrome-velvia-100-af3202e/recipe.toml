@@ -1,0 +1,80 @@
+# 数字化配方：Fujichrome Velvia 100 Professional 彩色反转片技术数据（AF3-202E，2005 年 2 月）。
+# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/fujichrome-velvia-100-af3202e/recipe.toml <velvia_100.pdf> --check <目录>
+
+[source]
+id = "fujichrome-velvia-100-af3202e"
+title = "FUJICHROME Velvia 100 Professional [RVP100]"
+publisher = "Fuji Photo Film Co., Ltd."
+publication = "AF3-202E"
+edition = "2005-02"
+url = "https://asset.fujifilm.com/master/emea/files/2020-10/2f3c7f90a0b0c6e605e84f98b7d489c2/films_velvia-100_datasheet_01.pdf"
+sha256 = "4c57a27b978311ca2ef819f2bf2d74c757639d27f9f0bd94e5f49c4b1c3d5902"
+retrieved = "2026-11-26"
+copyright = "Fuji Photo Film Co., Ltd.（手册末页 Ref. No. AF3-202E (EIGI-05.2-FG(HB)·5-1)）"
+data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）均为 PDF 矢量路径，刻度数字已转为轮廓路径，按实测网格线最小二乘拟合坐标框两端（bounds，最大残差 ≤ 0.68 点）。",
+    "第 8 页图 19 标明 Diffuse RMS Granularity Value = 8（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture）。",
+    "染料光谱密度（图 24）为分色曝光的黄、品、青三条峰值归一曲线（峰值 1.0）。",
+]
+
+[check]
+series = "fujichrome"
+speed = 100
+speed_text = "第 1 页：“a daylight-type high-image-quality color reversal film with an ISO speed rating of 100”"
+light = "D55"
+light_text = "第 8 页特性曲线：Exposure: Daylight, Process: E-6/CR-56, Densitometry: Status A；光谱感光度 Density: 1.0 above D-min"
+dyes_peak_normalized = true
+curve_direction = "decreasing"
+sensitivity_criterion = { above_dmin = 1.0 }
+
+[[figure]]
+id = "characteristic"
+title = "CHARACTERISTIC CURVES"
+page = 8
+region = [60, 425, 290, 628]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-3.4993, 1.0016] }
+y = { quantity = "density", unit = "Status A", bounds = [0.0080, 4.0009] }
+curves = [
+    { name = "red", near = [-3.0, 3.40], dashed = false },
+    { name = "green", near = [-3.0, 3.70], dashed = true },
+    { name = "blue", near = [-3.0, 3.82], dashed = true },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "SPECTRAL SENSITIVITY CURVES"
+page = 8
+region = [312, 425, 545, 628]
+x = { quantity = "wavelength", unit = "nm", bounds = [379.8356, 720.4314] }
+y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [-1.4278, 1.5238] }
+notes = ["纵轴标明 Relative Sensitivity* (log)，判据 Density: 1.0 above D-min。"]
+curves = [
+    { name = "yellow_forming", near = [445, 1.0] },
+    { name = "magenta_forming", near = [550, 1.0] },
+    { name = "cyan_forming", near = [642, 1.0] },
+]
+
+[[figure]]
+id = "mtf"
+title = "MTF CURVE"
+page = 8
+region = [65, 175, 290, 355]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [0.9899, 200.9067] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [2.0198, 151.8422] }
+curves = [
+    { name = "visual", near = [10.0, 100.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "SPECTRAL DYE DENSITY CURVES"
+page = 8
+region = [310, 175, 545, 355]
+x = { quantity = "wavelength", unit = "nm", bounds = [379.8245, 720.4304] }
+y = { quantity = "diffuse_spectral_density", unit = "", bounds = [0.0, 1.2381] }
+curves = [
+    { name = "yellow", near = [445, 1.0] },
+    { name = "magenta", near = [552, 1.0] },
+    { name = "cyan", near = [658, 1.0] },
+]

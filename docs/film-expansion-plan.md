@@ -519,6 +519,13 @@ flowchart LR
 - `spektrum-core` 通过 `aarch64-apple-ios` clippy 检查，双 `cargo deny` 全绿。
 - 预览基准测试（`--bench`，含反转片切换）达标 60 Hz 硬底线（M1 Pro 上同步校验 120 Hz 加分项），内存无泄漏；项目所有者对首批经典正片（Velvia 50、Provia 100F、Ektachrome E100、Astia 100F 等）在真实 RAW 样张上完成目视验收。
 
+### 4.7 阶段 2 结果（2026-11-26）
+
+- **规格与引擎**：`docs/specs/film-model.md` 新增第 21 节、`docs/specs/film-data.md` 补充 `kind = "reversal"`（保持 `format = 2`）；`spektrum-core` 实现递减 Status A 反向牛顿法续接反解、`dir_sign = +1.0`、`PrintOutput::DirectScan` / `reversal_scan` 透射直扫管线、`ModelCache::reversals` 与 `trim_caches` 兼容；新增 3 张反转片金样图（`film_reversal_velvia50_256x128.png`、`film_reversal_provia100f_151x75.png`、`film_reversal_dng_canon-5d3_provia.png`），既有 5 张负片金样图逐位未变。
+- **数字化、打包与三层校验**：首批 7 款经典彩色正片（Velvia 50、Provia 100F、Astia 100F、Velvia 100、Ektachrome E100、Ektachrome E100VS、Kodachrome 64）全部入库（总库 29 款，原有 22 款胶片包零改动）。经项目所有者拍板，递减反转片第二层 `sensitivity_vs_characteristic` 整体均值容差放宽至 `0.25 lg`（三层平衡保持 `≤ 0.20 lg`），E100VS（`-0.2004 lg`）合规纳入；两款 600 dpi 位图手册（Provia 100F、Velvia 50）特性曲线施加高斯加权局部二次平滑消除 1 px 阶梯导数毛刺；第二层 29 册 119 项、第三层 27 组 221 项均 0 失败通过。
+- **桌面端方案 A**：左栏新增「彩色正片」按厂商分组，选中正片时舞台页头仅显示正片名，右栏动态显示「正片 / 正片曝光」并将印放区折叠为「正片直扫」说明卡，左栏印放介质区灰显禁用，底层 `EditState.print` 原值保留（`EditState` 维持 `format = 4` 不升版）；导出 EXIF 与对话框仅写正片名，关于页四分组列出 29 款出处，中英双语全覆盖。
+- **双后端与性能验证**：macOS Metal 与 Linux Docker lavapipe 双后端 `clippy` 零警告、`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 `377 passed / 0 failed`，`aarch64-apple-ios` 与双 `cargo deny` 全绿；Velvia 50 引擎交互 `p95 6.20 ms`、桌面预览链路 `p95 7.15 ms`（`0 / 3,445` 帧超 16 ms）、45 MP 出图 `284.6 ms`，双达 D-40 60 Hz 硬底线与 120 Hz 加分项（详见 `docs/measurements/2026-11-26-stage2-reversal-macos.md`）。
+
 ---
 
 ## 5. 阶段 3：引擎改造支持黑白胶片与黑白相纸（含光学色滤镜与可变反差号数）
