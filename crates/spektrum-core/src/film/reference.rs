@@ -5,6 +5,7 @@
 
 use super::bw::{self, BwFilter, DEFAULT_BW_GRADE};
 use super::frame::Frame;
+use super::grain;
 use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY,
@@ -735,31 +736,20 @@ pub fn trace_negative_image(
         (r_local.clone(), c0.clone())
     };
 
-    // N3 末步：物理颗粒（染料云和像素面积的空间相关 + 低密度 C¹ 防偏置包络，规格第 19.4 节 / P0-5）。
-    let c_out = if params.grain > 0.0 {
-        let g = &model.granularity;
-        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
-        let gain = kernel.gain();
-        let field = spatial::grain_field([0, 0], size, &kernel);
-        c_dir
-            .iter()
-            .zip(&field)
-            .map(|(&c, z)| {
-                let sigma = granularity_lookup(g, c);
-                // 黑白：三个通道都用第 0 个通道的噪声（单色颗粒，第 22.6 节）。
-                let z = if model.mono { [z[0]; 3] } else { *z };
-                std::array::from_fn(|k| {
-                    let s = params.grain * sigma[k];
-                    let sigma_px = s * gain;
-                    let u = (c[k] / (3.0 * sigma_px).max(1e-12)).clamp(0.0, 1.0);
-                    let env = u * u * (3.0 - 2.0 * u);
-                    (c[k] + env * s * z[k]).max(0.0)
-                })
-            })
-            .collect()
-    } else {
-        c_dir.clone()
-    };
+    // N3 末步：物理毫米坐标晶体 / 染料云预计算瓦片颗粒（3 层 D4 单纯形 SAT 透射率面积积分 +
+    // P0-5 低密度 C¹ 防偏置包络，规格第 26 节 / Phase 4A）。
+    let c_out = grain::apply_grain_field(
+        &model.grain,
+        &model.granularity,
+        model.c_max,
+        model.mono,
+        params.grain,
+        params.frame,
+        size,
+        [0, 0],
+        size,
+        &c_dir,
+    );
 
     NegativeImageTrace {
         linear_e,

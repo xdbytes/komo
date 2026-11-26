@@ -170,6 +170,10 @@ pub trait Stage: Send {
     /// 清除全图分块上下文，回到整幅模式（换照片或切回整幅预览时调用）。
     fn clear_global(&mut self) {}
 
+    /// 主动释放该环节内部持有的中间显存与预计算瓦片缓存（如 Phase 4A 物理颗粒 SAT 瓦片池与暂存纹理，
+    /// D-38 移动端内存告警 / 退后台回收）。下次 [`Stage::record`] 按需重建，结果不变。
+    fn release_caches(&mut self) {}
+
     /// 把这一环节的 GPU 命令记进 `encoder`：读 `input`，写 `output`。
     ///
     /// - `output` 由 [`Pipeline`] 分配：格式是 [`Stage::output_format`]，尺寸是
@@ -260,6 +264,9 @@ impl Pipeline {
         self.clear_caches();
         for output in &mut self.outputs {
             *output = None;
+        }
+        for stage in &mut self.stages {
+            stage.release_caches();
         }
     }
 

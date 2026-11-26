@@ -1,10 +1,10 @@
-// 负片环节（M4）：
-//   N1 (l1_linear)        : 工作空间线性 RGB → L1 线性有效曝光 E（rgba32float）
-//   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕能量守恒叠加 + lg H + 初始染料量 c0
-//   N3 (dir_and_grain、dir_up_and_grain) : DIR 化学扩散的最后一步（直接卷积的垂直一遍，或低分辨率格子
-//                             的横向插值）+ 统一层间抑制 C_raw^(1) + 物理颗粒
+// 负片环节（M4 + Phase 2 + Phase 4A）：
+//   N1 (l1_linear)        : 工作空间线性 RGB → L1 线性有效曝光 E（rgba32float，.w 含第 4 青感层）
+//   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕能量守恒叠加 + lg H + 非线性竞争释放 r_local
+//   N3 (dir_and_grain、dir_up_and_grain) : DIR 化学扩散的最后一步 + 解耦前向中性补偿 +
+//                             物理毫米坐标晶体 / 染料云 Q14 i32 SAT 颗粒（3 层 D4 单纯形无缝拼接）
 //
-// 规格：docs/specs/film-model.md 第 4、11、19 节；f64 参考实现：reference.rs、spatial.rs。
+// 规格：docs/specs/film-model.md 第 4、11、19、24、26 节；f64 参考实现：reference.rs、spatial.rs、grain.rs。
 
 struct NegativeParams {
     // x：2^ev；y：lgH_ref − lg 0.18；z：DIR 强度倍率 s_dir；w：颗粒强度倍率 s_grain。
@@ -42,10 +42,12 @@ struct DirParams {
     interpolation: array<vec4<f32>, 8>,
 }
 
-// 颗粒的相关核（第 19.4 节）。
-struct GrainParams {
-    // 一维核，weights[|i|].x；二维核是 k_i k_j。
-    weights: array<vec4<f32>, 9>,
+// Phase 4A 物理瓦片 SAT 颗粒参数（规格第 26.4 节）。
+struct GrainTileParams {
+    // x = pt (pixel_um / texel_um)，y = pixel_gain（供低密度 P0-5 包络定宽），z = 1 / baked_step，w = 保留。
+    scale: vec4<f32>,
+    // x = tile_channels（1 或 3），y = baked_mask (baked_size - 1)，zw = 保留。
+    flags: vec4<u32>,
 }
 
 @group(0) @binding(0) var tex_a: texture_2d<f32>;
@@ -57,8 +59,10 @@ struct GrainParams {
 @group(0) @binding(6) var<uniform> conv: ConvolveParams;
 @group(0) @binding(7) var<storage, read> table_a: array<vec4<f32>>;
 @group(0) @binding(8) var<storage, read> table_b: array<vec4<f32>>;
-@group(0) @binding(11) var<uniform> grain: GrainParams;
+@group(0) @binding(11) var<uniform> grain: GrainTileParams;
 @group(0) @binding(12) var<uniform> dir: DirParams;
+@group(0) @binding(13) var grain_baked: texture_2d_array<f32>;
+@group(0) @binding(14) var<storage, read> grain_meta: array<vec4<f32>>;
 
 const ALPHA0: f32 = 0.1;
 const EXPOSURE_SIZE: u32 = 65u;
@@ -67,12 +71,17 @@ const CURVE_POINTS: u32 = 4096u;
 const GRANULARITY_POINTS: u32 = 256u;
 const MAX_KERNEL_RADIUS: u32 = 64u;
 const LOG10_2: f32 = 0.30102999566398120;
+const LN_10: f32 = 2.302585092994046;
 
-const GRAIN_ROW_SALT: u32 = 0x632be5abu;
+const GRAIN_TILE_SIZE: u32 = 256u;
+const GRAIN_LEVELS: u32 = 17u;
+const GRAIN_BAKED_GROUPS: u32 = 6u;
+const GRAIN_SIMPLEX_SCALE: f32 = 627.0693741524936;
+const GRAIN_SIMPLEX_K1: f32 = 0.36602540378443865;
+const GRAIN_MIN_TRANSMITTANCE: f32 = 0.05;
+const GRAIN_CRYSTAL_SALT: u32 = 0x632be5abu;
 const GRAIN_CHANNEL_MUL: u32 = 0x9e3779b9u;
-// 4 个字节之和的均值，和 1 / √(4 · (256² − 1) / 12) = 1 / √21845。
-const GRAIN_SUM_MEAN: f32 = 510.0;
-const GRAIN_SUM_SCALE: f32 = 0.006765875086793228;
+const GRAIN_VERTEX_SALT: u32 = 0x517cc1b7u;
 
 fn lg(x: vec3<f32>) -> vec3<f32> {
     return log2(x) * LOG10_2;
@@ -295,7 +304,7 @@ fn scatter_blend_c0(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 // ---------------------------------------------------------------------------
-// 第 19.4 节：物理颗粒的噪声
+// 第 26 节（Phase 4A）：Q14 i32 SAT 物理瓦片采样与 3 层 D4 单纯形无缝拼接
 // ---------------------------------------------------------------------------
 
 fn lowbias32(x: u32) -> u32 {
@@ -308,62 +317,136 @@ fn lowbias32(x: u32) -> u32 {
     return v;
 }
 
-fn byte_sum(word: u32) -> u32 {
-    let pairs = (word & 0x00ff00ffu) + ((word >> 8u) & 0x00ff00ffu);
-    return (pairs & 0xffffu) + (pairs >> 16u);
+struct SimplexTri {
+    v0: vec2<i32>,
+    v1: vec2<i32>,
+    v2: vec2<i32>,
+    w: vec3<f32>,
 }
 
-// 一个像素三个通道的 4 字节之和（纯整数）。
-fn grain_sums(g: vec2<u32>) -> vec3<u32> {
-    let base = lowbias32(g.x ^ lowbias32(g.y + GRAIN_ROW_SALT));
-    return vec3<u32>(
-        byte_sum(lowbias32(base)),
-        byte_sum(lowbias32(base + GRAIN_CHANNEL_MUL)),
-        byte_sum(lowbias32(base + 2u * GRAIN_CHANNEL_MUL)),
+fn simplex_vertices(xc: f32, yc: f32) -> SimplexTri {
+    let sx = xc / GRAIN_SIMPLEX_SCALE;
+    let sy = yc / GRAIN_SIMPLEX_SCALE;
+    let skew = (sx + sy) * GRAIN_SIMPLEX_K1;
+    let u = sx + skew;
+    let v = sy + skew;
+    let i = i32(floor(u));
+    let j = i32(floor(v));
+    let fx = u - f32(i);
+    let fy = v - f32(j);
+
+    var v1: vec2<i32>;
+    var b: vec3<f32>;
+    if fx >= fy {
+        v1 = vec2<i32>(i + 1, j);
+        b = vec3<f32>(1.0 - fx, fx - fy, fy);
+    } else {
+        v1 = vec2<i32>(i, j + 1);
+        b = vec3<f32>(1.0 - fy, fy - fx, fx);
+    }
+    let inv_norm = 1.0 / sqrt(dot(b, b));
+    return SimplexTri(vec2<i32>(i, j), v1, vec2<i32>(i + 1, j + 1), b * inv_norm);
+}
+
+fn simplex_vertex_rect(v: vec2<i32>, ch_hash: u32, rx: f32, ry: f32, pt_mod: f32) -> vec2<f32> {
+    let m = f32(GRAIN_TILE_SIZE);
+    let h0 = lowbias32(
+        bitcast<u32>(v.x)
+            ^ lowbias32(bitcast<u32>(v.y) + GRAIN_VERTEX_SALT)
+            ^ (ch_hash * GRAIN_CHANNEL_MUL),
     );
-}
-
-// 核半宽 R 和一个工作组要的样数 (8 + 2 R)²，建管线时给定：工作组共享内存只占用得着的那么多
-// （占多了，同时能跑的工作组就少）。
-override GRAIN_RADIUS: u32 = 1u;
-override GRAIN_SAMPLES: u32 = 100u;
-
-// 一个 8 × 8 工作组自己和周围 R 圈的 4 字节之和，三个通道各 10 位（不超过 1020）。
-var<workgroup> grain_noise: array<u32, GRAIN_SAMPLES>;
-
-// `group` 是工作组左上角在纹理里的坐标；每个调用算下标同余的那几个。整图坐标按 u32 回绕。
-fn fill_grain_noise(group: vec2<u32>, index: u32) {
-    let side = 8u + 2u * GRAIN_RADIUS;
-    let start = group + params.tile_info.xy - vec2<u32>(GRAIN_RADIUS);
-    for (var i = index; i < side * side; i = i + 64u) {
-        let s = grain_sums(start + vec2<u32>(i % side, i / side));
-        grain_noise[i] = s.x | (s.y << 10u) | (s.z << 20u);
+    let h1 = lowbias32(h0 + GRAIN_CRYSTAL_SALT);
+    let c_raw = (v.x + v.y * 2) % 3;
+    let color = u32(select(c_raw, c_raw + 3, c_raw < 0));
+    var rot: u32;
+    if color == 0u {
+        rot = select(0u, 3u, (h0 & 1u) != 0u);
+    } else if color == 1u {
+        rot = select(5u, 6u, (h0 & 1u) != 0u);
+    } else {
+        let m_idx = h0 & 3u;
+        rot = select(select(select(7u, 4u, m_idx == 2u), 2u, m_idx == 1u), 1u, m_idx == 0u);
     }
+    let ox = f32(h1 & 0xffu);
+    let oy = f32((h1 >> 8u) & 0xffu);
+
+    let ax = select(rx, m - rx - pt_mod, (rot & 1u) != 0u);
+    let ay = select(ry, m - ry - pt_mod, (rot & 2u) != 0u);
+    let tx = select(ax, ay, (rot & 4u) != 0u);
+    let ty = select(ay, ax, (rot & 4u) != 0u);
+    return vec2<f32>(tx + ox, ty + oy);
 }
 
-// 下标 i 的 S − 510。
-fn grain_sample(i: u32) -> vec3<f32> {
-    let v = grain_noise[i];
-    return vec3<f32>(vec3<u32>(v & 1023u, (v >> 10u) & 1023u, v >> 20u)) - GRAIN_SUM_MEAN;
+fn sample_baked_vertex(
+    v: vec2<i32>,
+    tile_ch: u32,
+    rx: f32,
+    ry: f32,
+    pt_mod: f32,
+    layer: i32,
+    coef: vec4<f32>,
+) -> f32 {
+    let uv = simplex_vertex_rect(v, tile_ch, rx, ry, pt_mod) * grain.scale.z;
+    let fl = floor(uv);
+    let mask = i32(grain.flags.y);
+    let ix0 = i32(fl.x) & mask;
+    let iy0 = i32(fl.y) & mask;
+    let ix1 = (ix0 + 1) & mask;
+    let iy1 = (iy0 + 1) & mask;
+    let f = uv - fl;
+
+    let v00 = dot(textureLoad(grain_baked, vec2<i32>(ix0, iy0), layer, 0), coef);
+    let v10 = dot(textureLoad(grain_baked, vec2<i32>(ix1, iy0), layer, 0), coef);
+    let v01 = dot(textureLoad(grain_baked, vec2<i32>(ix0, iy1), layer, 0), coef);
+    let v11 = dot(textureLoad(grain_baked, vec2<i32>(ix1, iy1), layer, 0), coef);
+    return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
 }
 
-fn grain_field(local: vec2<u32>) -> vec3<f32> {
-    let side = 8u + 2u * GRAIN_RADIUS;
-    var acc = vec3<f32>(0.0);
-    for (var j = 0u; j <= 2u * GRAIN_RADIUS; j = j + 1u) {
-        let center = (local.y + j) * side + local.x + GRAIN_RADIUS;
-        var row = grain.weights[0].x * grain_sample(center);
-        for (var i = 1u; i <= GRAIN_RADIUS; i = i + 1u) {
-            row = row + grain.weights[i].x * (grain_sample(center - i) + grain_sample(center + i));
-        }
-        let d = select(GRAIN_RADIUS - j, j - GRAIN_RADIUS, j > GRAIN_RADIUS);
-        acc = acc + grain.weights[d].x * row;
+fn sample_channel_unit(
+    ch: u32,
+    c: f32,
+    inv_cmax: f32,
+    tri: SimplexTri,
+    rx: f32,
+    ry: f32,
+    pt_mod: f32,
+) -> f32 {
+    let tile_ch = select(ch, 0u, grain.flags.x == 1u);
+    let last = f32(GRAIN_LEVELS - 1u);
+    let u = clamp(c * inv_cmax, 0.0, 1.0) * last;
+    let l0 = min(u32(floor(u)), GRAIN_LEVELS - 2u);
+    let t = u - f32(l0);
+
+    let rho = grain_meta[tile_ch * GRAIN_LEVELS + l0].y;
+    let omt = 1.0 - t;
+    let inv_norm = 1.0 / sqrt(max(omt * omt + t * t + 2.0 * t * omt * rho, 1e-12));
+    let a0 = omt * inv_norm;
+    let a1 = t * inv_norm;
+
+    let group = l0 / 3u;
+    let sub = l0 - group * 3u;
+    let layer = i32(tile_ch * GRAIN_BAKED_GROUPS + group);
+    let coef = select(
+        select(vec4<f32>(0.0, 0.0, a0, a1), vec4<f32>(0.0, a0, a1, 0.0), sub == 1u),
+        vec4<f32>(a0, a1, 0.0, 0.0),
+        sub == 0u,
+    );
+
+    var acc = 0.0;
+    if tri.w.x > 1e-6 {
+        acc = acc + tri.w.x * sample_baked_vertex(tri.v0, tile_ch, rx, ry, pt_mod, layer, coef);
     }
-    return GRAIN_SUM_SCALE * acc;
+    if tri.w.y > 1e-6 {
+        acc = acc + tri.w.y * sample_baked_vertex(tri.v1, tile_ch, rx, ry, pt_mod, layer, coef);
+    }
+    if tri.w.z > 1e-6 {
+        acc = acc + tri.w.z * sample_baked_vertex(tri.v2, tile_ch, rx, ry, pt_mod, layer, coef);
+    }
+    return acc;
 }
 
 // ---------------------------------------------------------------------------
-// 第 19.3–19.4 节：统一 DIR 耦合剂效应 + 物理颗粒
+// 第 19.3、24.2–24.3、26.4 节：统一 DIR 耦合剂效应 + 物理瓦片 SAT 颗粒
 // ---------------------------------------------------------------------------
 
 // DIR 的非线性解耦抑制与前向中性补偿（规格第 24.2、24.3 节）：对角项用化学扩散后的 r̄_j，
@@ -382,32 +465,43 @@ fn develop(xy: vec2<u32>, r_all: vec4<f32>, r_bar: vec3<f32>) -> vec3<f32> {
     return lookup_table_a(t_eff);
 }
 
-fn add_grain(c: vec3<f32>, local: vec2<u32>) -> vec3<f32> {
+fn add_grain(c: vec3<f32>, gxy: vec2<u32>) -> vec3<f32> {
     let tg = curve_taps(c, vec3<f32>(0.0), params.gran_scale.xyz, GRANULARITY_POINTS);
-    var z = grain_field(local);
-    // 第 22.6 节：黑白负片三个通道都用第 0 个通道的噪声（单色颗粒，零彩噪）。
-    if params.bw.y != 0u {
-        z = vec3<f32>(z.x);
-    }
-    // 第 19.4 节（P0-5）：低密度 C¹ 防截断偏置包络，grain.weights[0].y 存放 GrainKernel::gain()。
     let sigma = params.l1.w * lookup_table_b(tg);
-    let sigma_px = sigma * grain.weights[0].y;
-    let u = clamp(c / max(3.0 * sigma_px, vec3<f32>(1e-12)), vec3<f32>(0.0), vec3<f32>(1.0));
-    let env = u * u * (vec3<f32>(3.0) - 2.0 * u);
-    return max(c + (env * sigma) * z, vec3<f32>(0.0));
+    let pt = grain.scale.x;
+    let m = f32(GRAIN_TILE_SIZE);
+    let pt_mod = pt - m * floor(pt / m);
+    let x0 = f32(gxy.x) * pt;
+    let y0 = f32(gxy.y) * pt;
+    let rx = x0 - m * floor(x0 / m);
+    let ry = y0 - m * floor(y0 / m);
+    let tri = simplex_vertices(x0 + 0.5 * pt, y0 + 0.5 * pt);
+
+    // 第 19.4 / 26.4 节（P0-5）：低密度 C¹ 防偏置包络，grain.scale.y 存放解析单像素增益。
+    let sigma_px = sigma * grain.scale.y;
+    let u_env = clamp(c / max(3.0 * sigma_px, vec3<f32>(1e-12)), vec3<f32>(0.0), vec3<f32>(1.0));
+    let env = u_env * u_env * (vec3<f32>(3.0) - 2.0 * u_env);
+
+    // 第 22.6 / 26.4 节：黑白负片仅采样通道 0 并复制到三通道（单色银盐，严格 R = G = B 零彩噪）。
+    if params.bw.y != 0u {
+        let unit = sample_channel_unit(0u, c.x, params.inv_cmax.x, tri, rx, ry, pt_mod);
+        let delta_tau = LN_10 * env.x * sigma.x * unit;
+        let t_val = max(1.0 + delta_tau, GRAIN_MIN_TRANSMITTANCE);
+        let v = max(c.x - log2(t_val) * LOG10_2, 0.0);
+        return vec3<f32>(v);
+    }
+
+    let u0 = sample_channel_unit(0u, c.x, params.inv_cmax.x, tri, rx, ry, pt_mod);
+    let u1 = sample_channel_unit(1u, c.y, params.inv_cmax.y, tri, rx, ry, pt_mod);
+    let u2 = sample_channel_unit(2u, c.z, params.inv_cmax.z, tri, rx, ry, pt_mod);
+    let delta_tau = LN_10 * env * sigma * vec3<f32>(u0, u1, u2);
+    let t_val = max(vec3<f32>(1.0) + delta_tau, vec3<f32>(GRAIN_MIN_TRANSMITTANCE));
+    return max(c - lg(t_val), vec3<f32>(0.0));
 }
 
 // DIR 直接卷积：tex_c 是横向的一遍。
 @compute @workgroup_size(8, 8)
-fn dir_and_grain(
-    @builtin(global_invocation_id) id: vec3<u32>,
-    @builtin(local_invocation_id) local: vec3<u32>,
-    @builtin(local_invocation_index) index: u32,
-) {
-    if params.l1.w > 0.0 {
-        fill_grain_noise(id.xy - local.xy, index);
-    }
-    workgroupBarrier();
+fn dir_and_grain(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(out_a);
     if id.x >= size.x || id.y >= size.y {
         return;
@@ -422,7 +516,7 @@ fn dir_and_grain(
         c = lookup_table_a(t);
     }
     if params.l1.w > 0.0 {
-        c = add_grain(c, local.xy);
+        c = add_grain(c, id.xy + params.tile_info.xy);
     }
     textureStore(out_a, id.xy, vec4<f32>(c, 1.0));
 }
@@ -444,15 +538,7 @@ fn interpolate_h_tex_c(xy: vec2<u32>) -> vec3<f32> {
 
 // DIR 走低分辨率格子：tex_c 是竖向插值好的格子。
 @compute @workgroup_size(8, 8)
-fn dir_up_and_grain(
-    @builtin(global_invocation_id) id: vec3<u32>,
-    @builtin(local_invocation_id) local: vec3<u32>,
-    @builtin(local_invocation_index) index: u32,
-) {
-    if params.l1.w > 0.0 {
-        fill_grain_noise(id.xy - local.xy, index);
-    }
-    workgroupBarrier();
+fn dir_up_and_grain(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(out_a);
     if id.x >= size.x || id.y >= size.y {
         return;
@@ -460,7 +546,7 @@ fn dir_up_and_grain(
     let r_all = textureLoad(tex_b, id.xy, 0);
     var c = develop(id.xy, r_all, interpolate_h_tex_c(id.xy));
     if params.l1.w > 0.0 {
-        c = add_grain(c, local.xy);
+        c = add_grain(c, id.xy + params.tile_info.xy);
     }
     textureStore(out_a, id.xy, vec4<f32>(c, 1.0));
 }

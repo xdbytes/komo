@@ -17,6 +17,7 @@ pub mod bw;
 pub mod direct_scan;
 mod frame;
 mod gpu;
+pub mod grain;
 pub mod jh;
 mod library;
 mod linear;
@@ -38,6 +39,7 @@ pub use direct_scan::{
 };
 pub use frame::Frame;
 pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
+pub use grain::{GrainKind, GrainRecipe, GrainTileCache, GrainTileSet};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
 pub use model::{
     BwPrint, DYE_CURVE_POINTS, DyeCurve, ExposureTables, FilmModel, GRANULARITY_POINTS,

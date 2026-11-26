@@ -12,6 +12,10 @@ use wgpu::util::DeviceExt;
 use super::bw::{BwFilter, GRADE_TABLE_POINTS, grade_taps};
 use super::direct_scan::S_CURVE_A0;
 use super::frame::Frame;
+use super::grain::{
+    self, GRAIN_BAKED_GROUPS, GRAIN_CALIB_GRID, GRAIN_CELL_COUNT, GRAIN_LEVELS, GRAIN_TILE_PIXELS,
+    GRAIN_TILE_SIZE, GrainKind, GrainRecipe,
+};
 use super::library::FilmLibrary;
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, Lut3, MIDDLE_GRAY, NegativeModel,
@@ -20,8 +24,7 @@ use super::model::{
 use super::reference::{self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
 use super::scene_light::SceneLight;
 use super::spatial::{
-    self, DIR_MAX_STEP, DirBlur, GRAIN_MAX_RADIUS, GrainKernel, HALATION_GAUSSIANS, Kernel1D,
-    MAX_KERNEL_RADIUS,
+    self, DIR_MAX_STEP, DirBlur, HALATION_GAUSSIANS, Kernel1D, MAX_KERNEL_RADIUS,
 };
 use crate::edit::EditState;
 use crate::pipeline::{Gpu, RenderParams, Size, Stage, StageCacheKey};
@@ -35,6 +38,10 @@ pub const PRINT_OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32
 pub(super) const SPATIAL_SHADER_SOURCE: &str = include_str!("spatial.wgsl");
 /// 负片着色器源码。
 pub(super) const NEGATIVE_SHADER_SOURCE: &str = include_str!("negative.wgsl");
+/// Phase 4A 物理颗粒瓦片 Compute 预生成着色器源码。
+pub(super) const GRAIN_TILE_SHADER_SOURCE: &str = include_str!("grain_tile.wgsl");
+/// Phase 4A 两级颗粒预烘焙着色器源码（Q14 i32 SAT → 当前帧 pt 的 Rgba16Float 纹理数组）。
+pub(super) const GRAIN_BAKE_SHADER_SOURCE: &str = include_str!("grain_bake.wgsl");
 /// 印放着色器源码。
 pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
 
@@ -49,8 +56,20 @@ const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 const HALATION_PARAMS_SIZE: u64 = (2 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `DirParams` 的大小：3 个 vec4 + 降采样 32 个、插值 8 个 vec4<f32>。
 const DIR_PARAMS_SIZE: u64 = (3 + 4 * DIR_MAX_STEP as u64 + DIR_MAX_STEP as u64) * 16;
-/// `GrainParams` 的大小：9 个 vec4<f32>。
-const GRAIN_PARAMS_SIZE: u64 = (GRAIN_MAX_RADIUS as u64 + 1) * 16;
+/// `GrainTileParams` 的大小：2 个 vec4（32 字节，Phase 4A 物理瓦片采样参数）。
+const GRAIN_TILE_PARAMS_SIZE: u64 = 2 * 16;
+/// `GrainBakeParams` 的大小：2 个 vec4（32 字节）。
+const GRAIN_BAKE_PARAMS_SIZE: u64 = 2 * 16;
+/// `TileGenParams` 的大小：4 个头 vec4 + 17 个 `dev_prob` vec4（336 字节）。
+const TILE_GEN_PARAMS_SIZE: u64 = (4 + GRAIN_LEVELS as u64) * 16;
+/// 颗粒瓦片标定元数据缓冲大小：3 通道 × 17 层 × vec4<f32>（816 字节）。
+const GRAIN_META_BYTES: u64 = (3 * GRAIN_LEVELS * 16) as u64;
+/// GPU 颗粒瓦片 LRU 缓存池上限（4 卷彩色峰值 51 MiB，随 D-38 `release_caches` 清空）。
+const MAX_GPU_GRAIN_TILES: usize = 4;
+/// GPU 预烘焙颗粒纹理池上限（2 槽：交互 128² 4.5 MiB + 补全 256² 18.0 MiB 同时命中，峰值 ≤ 22.5 MiB，随 `release_caches` 清空）。
+const MAX_GPU_GRAIN_BAKED: usize = 2;
+/// 预烘焙颗粒纹理格式（满 24 位 f32，零峰值截断与 16 位量化抖动，Metal / Vulkan / DX12 / CPU 高度一致）。
+const GRAIN_BAKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 /// `PrintParams` 的大小：9 个 vec4（144 字节）。
 const PRINT_PARAMS_SIZE: u64 = 9 * 16;
 
@@ -232,13 +251,91 @@ fn push_vec4<T: Copy>(bytes: &mut Vec<u8>, values: [T; 4], to_bytes: impl Fn(T) 
     }
 }
 
-fn grain_params_bytes(kernel: &GrainKernel) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(GRAIN_PARAMS_SIZE as usize);
-    let gain = kernel.gain() as f32;
-    for (idx, &w) in kernel.weights.iter().enumerate() {
-        // 第 19.4 节（P0-5）：weights[0].y 存放 GrainKernel::gain()，供低密度 C¹ 包络算单像素 σ。
-        let extra = if idx == 0 { gain } else { 0.0 };
-        push_vec4(&mut bytes, [w as f32, extra, 0.0, 0.0], f32::to_le_bytes);
+fn grain_tile_params_bytes(
+    pt: f64,
+    pixel_gain: f64,
+    tile_channels: usize,
+    baked_step: usize,
+) -> Vec<u8> {
+    let baked_size = (GRAIN_TILE_SIZE / baked_step) as u32;
+    let mut bytes = Vec::with_capacity(GRAIN_TILE_PARAMS_SIZE as usize);
+    push_vec4(
+        &mut bytes,
+        [
+            pt as f32,
+            pixel_gain as f32,
+            (1.0 / baked_step as f64) as f32,
+            0.0,
+        ],
+        f32::to_le_bytes,
+    );
+    push_vec4(
+        &mut bytes,
+        [tile_channels as u32, baked_size - 1, 0, 0],
+        u32::to_le_bytes,
+    );
+    bytes
+}
+
+fn tile_gen_params_bytes(recipe: &GrainRecipe, ch: usize) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(TILE_GEN_PARAMS_SIZE as usize);
+    let is_bw = recipe.kind == GrainKind::BwNegative;
+    let inv_norm_beta = if !is_bw {
+        1.0 / (1.0 - (-recipe.beta).exp())
+    } else {
+        0.0
+    };
+    let inv_pool = if !is_bw {
+        1.0 / recipe.pool_density
+    } else {
+        0.0
+    };
+    push_vec4(
+        &mut bytes,
+        [
+            recipe.stock_seed,
+            recipe.kind as u32,
+            ch as u32,
+            u32::from(recipe.channels == 1),
+        ],
+        u32::to_le_bytes,
+    );
+    push_vec4(
+        &mut bytes,
+        [
+            recipe.cloud_sigma_texels as f32,
+            recipe.aperture_texels as f32,
+            recipe.beta as f32,
+            recipe.pool_density as f32,
+        ],
+        f32::to_le_bytes,
+    );
+    push_vec4(
+        &mut bytes,
+        [
+            recipe.strata_radius_mul[0] as f32,
+            recipe.strata_radius_mul[1] as f32,
+            recipe.strata_radius_mul[2] as f32,
+            inv_norm_beta as f32,
+        ],
+        f32::to_le_bytes,
+    );
+    push_vec4(
+        &mut bytes,
+        [
+            recipe.strata_peak[0] as f32,
+            recipe.strata_peak[1] as f32,
+            recipe.strata_peak[2] as f32,
+            inv_pool as f32,
+        ],
+        f32::to_le_bytes,
+    );
+    for p in &recipe.dev_prob[ch] {
+        push_vec4(
+            &mut bytes,
+            [p[0] as f32, p[1] as f32, p[2] as f32, 0.0],
+            f32::to_le_bytes,
+        );
     }
     bytes
 }
@@ -327,6 +424,362 @@ fn ro_storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
             min_binding_size: None,
         },
         count: None,
+    }
+}
+
+fn rw_storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only: false },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
+fn tex_array_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn storage_tex_array_entry(
+    binding: u32,
+    format: wgpu::TextureFormat,
+) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::StorageTexture {
+            access: wgpu::StorageTextureAccess::WriteOnly,
+            format,
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+        },
+        count: None,
+    }
+}
+
+/// 从精确 Q14 `i32` SAT 预烘焙当前帧 `(pt, baked_step)` 纹理数组的 Compute 管线。
+struct GrainBakePipeline {
+    layout: wgpu::BindGroupLayout,
+    pipeline: wgpu::ComputePipeline,
+}
+
+impl GrainBakePipeline {
+    fn new(device: &wgpu::Device) -> Self {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("film-grain-bake"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(GRAIN_BAKE_SHADER_SOURCE)),
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("film-grain-bake"),
+            entries: &[
+                uniform_entry(0),
+                ro_storage_entry(1),
+                ro_storage_entry(2),
+                storage_tex_array_entry(3, GRAIN_BAKED_FORMAT),
+            ],
+        });
+        let pipeline = make_compute(
+            device,
+            "film-grain-bake",
+            &module,
+            "grain_bake_footprint",
+            &layout,
+        );
+        Self { layout, pipeline }
+    }
+}
+
+/// 单槽已按 `(recipe, pt)` 预烘焙的步长-3 `Rgba32Float` 颗粒纹理数组（128² 交互仅 4.5 MiB，256² 补全 18.0 MiB）。
+struct GpuBakedGrain {
+    recipe: GrainRecipe,
+    pt_bits: u32,
+    channels: usize,
+    baked_size: u32,
+    texture: wgpu::Texture,
+}
+
+fn create_baked_grain_texture(
+    device: &wgpu::Device,
+    channels: usize,
+    baked_size: u32,
+) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("film-grain-baked"),
+        size: wgpu::Extent3d {
+            width: baked_size,
+            height: baked_size,
+            depth_or_array_layers: (channels * GRAIN_BAKED_GROUPS) as u32,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: GRAIN_BAKED_FORMAT,
+        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
+}
+
+fn baked_grain_view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4A：物理毫米坐标晶体 / 染料云瓦片 GPU Compute 生成管线与 LRU 池
+// ---------------------------------------------------------------------------
+
+struct GrainTileGenPipelines {
+    layout: wgpu::BindGroupLayout,
+    synthesize: wgpu::ComputePipeline,
+    mean_part: wgpu::ComputePipeline,
+    mean_finish: wgpu::ComputePipeline,
+    max_part: wgpu::ComputePipeline,
+    max_finish: wgpu::ComputePipeline,
+    quantize_part: wgpu::ComputePipeline,
+    quantize_finish: wgpu::ComputePipeline,
+    sat_rows: wgpu::ComputePipeline,
+    sat_cols: wgpu::ComputePipeline,
+    calib_sample: wgpu::ComputePipeline,
+    calib_reduce: wgpu::ComputePipeline,
+}
+
+impl GrainTileGenPipelines {
+    fn new(device: &wgpu::Device) -> Self {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("film-grain-tile"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(GRAIN_TILE_SHADER_SOURCE)),
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("film-grain-tile"),
+            entries: &[
+                uniform_entry(0),
+                rw_storage_entry(1),
+                rw_storage_entry(2),
+                rw_storage_entry(3),
+                rw_storage_entry(4),
+                rw_storage_entry(5),
+            ],
+        });
+        let pipe = |entry: &str| make_compute(device, entry, &module, entry, &layout);
+        Self {
+            synthesize: pipe("grain_synthesize"),
+            mean_part: pipe("grain_mean_part"),
+            mean_finish: pipe("grain_mean_finish"),
+            max_part: pipe("grain_max_part"),
+            max_finish: pipe("grain_max_finish"),
+            quantize_part: pipe("grain_quantize_part"),
+            quantize_finish: pipe("grain_quantize_finish"),
+            sat_rows: pipe("grain_sat_rows"),
+            sat_cols: pipe("grain_sat_cols"),
+            calib_sample: pipe("grain_calib_sample"),
+            calib_reduce: pipe("grain_calib_reduce"),
+            layout,
+        }
+    }
+}
+
+/// 颗粒瓦片预生成期的复用临时显存（4.32 MiB；惰性分配，随 `release_caches` 立即释放）。
+struct GrainTileGenScratch {
+    trans_buf: wgpu::Buffer,
+    work_buf: wgpu::Buffer,
+    stats_buf: wgpu::Buffer,
+    params: [wgpu::Buffer; 3],
+}
+
+impl GrainTileGenScratch {
+    fn new(device: &wgpu::Device) -> Self {
+        let trans_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("film-grain-gen-trans"),
+            size: (GRAIN_LEVELS * GRAIN_TILE_PIXELS * 4) as u64,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let work_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("film-grain-gen-work"),
+            size: (GRAIN_LEVELS * GRAIN_CALIB_GRID * GRAIN_CALIB_GRID * 4) as u64,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let stats_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("film-grain-gen-stats"),
+            size: (GRAIN_LEVELS * 16) as u64,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let params = std::array::from_fn(|_| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("film-grain-gen-params"),
+                size: TILE_GEN_PARAMS_SIZE,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
+        Self {
+            trans_buf,
+            work_buf,
+            stats_buf,
+            params,
+        }
+    }
+}
+
+/// 单卷已预计算完成的物理颗粒 GPU 常驻缓冲（彩色 12.75 MiB，黑白 4.25 MiB）。
+struct GpuGrainTile {
+    recipe: GrainRecipe,
+    sat_buf: wgpu::Buffer,
+    meta_buf: wgpu::Buffer,
+}
+
+fn dispatch_grid(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    pipeline: &wgpu::ComputePipeline,
+    bg: &wgpu::BindGroup,
+    x: u32,
+    y: u32,
+) {
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(label),
+        timestamp_writes: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, bg, &[]);
+    pass.dispatch_workgroups(x, y, 1);
+}
+
+/// 将单卷物理颗粒瓦片的全部 Compute 预生成步编码进当前 `encoder`（零 CPU 停顿、按通道复用 4.25 MiB 临时缓冲）。
+fn record_grain_tile_gen(
+    pipes: &GrainTileGenPipelines,
+    scratch: &GrainTileGenScratch,
+    gpu: Gpu<'_>,
+    encoder: &mut wgpu::CommandEncoder,
+    recipe: &GrainRecipe,
+    sat_buf: &wgpu::Buffer,
+    meta_buf: &wgpu::Buffer,
+) {
+    let levels = GRAIN_LEVELS as u32;
+    let tile_size = GRAIN_TILE_SIZE as u32;
+    let cell_count = GRAIN_CELL_COUNT as u32;
+    let calib_groups = ((GRAIN_CALIB_GRID * GRAIN_CALIB_GRID) as u32).div_ceil(64);
+
+    for ch in 0..recipe.channels {
+        gpu.queue
+            .write_buffer(&scratch.params[ch], 0, &tile_gen_params_bytes(recipe, ch));
+        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("film-grain-tile-gen"),
+            layout: &pipes.layout,
+            entries: &[
+                buffer_bind(0, &scratch.params[ch]),
+                buffer_bind(1, &scratch.trans_buf),
+                buffer_bind(2, &scratch.work_buf),
+                buffer_bind(3, &scratch.stats_buf),
+                buffer_bind(4, sat_buf),
+                buffer_bind(5, meta_buf),
+            ],
+        });
+        // 各步独立 ComputePass 保证全后端（Metal / Vulkan / DX12）storage buffer 写入可见性零竞态。
+        dispatch_grid(
+            encoder,
+            "grain-synthesize",
+            &pipes.synthesize,
+            &bg,
+            cell_count,
+            cell_count,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-mean-part",
+            &pipes.mean_part,
+            &bg,
+            tile_size,
+            levels,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-mean-finish",
+            &pipes.mean_finish,
+            &bg,
+            levels,
+            1,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-max-part",
+            &pipes.max_part,
+            &bg,
+            tile_size,
+            levels,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-max-finish",
+            &pipes.max_finish,
+            &bg,
+            levels,
+            1,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-quantize-part",
+            &pipes.quantize_part,
+            &bg,
+            tile_size,
+            levels,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-quantize-finish",
+            &pipes.quantize_finish,
+            &bg,
+            levels,
+            1,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-sat-rows",
+            &pipes.sat_rows,
+            &bg,
+            tile_size,
+            levels,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-sat-cols",
+            &pipes.sat_cols,
+            &bg,
+            tile_size,
+            levels,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-calib-sample",
+            &pipes.calib_sample,
+            &bg,
+            calib_groups,
+            levels,
+        );
+        dispatch_grid(
+            encoder,
+            "grain-calib-reduce",
+            &pipes.calib_reduce,
+            &bg,
+            levels,
+            1,
+        );
     }
 }
 
@@ -575,11 +1028,17 @@ pub struct NegativeStage {
     l1_layout: wgpu::BindGroupLayout,
     scatter_pipeline: wgpu::ComputePipeline,
     scatter_layout: wgpu::BindGroupLayout,
-    neg_module: wgpu::ShaderModule,
-    /// 最后一遍（DIR 的最后一步 + 颗粒），下标是 DIR 走不走低分辨率格子。
+    /// 最后一遍（DIR 的最后一步 + Phase 4A 物理瓦片 SAT 颗粒），下标是 DIR 走不走低分辨率格子。
     final_layouts: [wgpu::BindGroupLayout; 2],
-    /// 最后一遍的管线：`[走不走格子][颗粒核半宽 − 1]`，用到才建。
-    final_pipelines: [[Option<wgpu::ComputePipeline>; GRAIN_MAX_RADIUS]; 2],
+    final_pipelines: [wgpu::ComputePipeline; 2],
+    /// Phase 4A 物理颗粒瓦片 Compute 预生成管线、临时缓冲、两级 GPU 缓存池及 `grain == 0` 占位资源。
+    grain_gen: GrainTileGenPipelines,
+    grain_bake: GrainBakePipeline,
+    grain_gen_scratch: Option<GrainTileGenScratch>,
+    grain_tiles: Vec<GpuGrainTile>,
+    grain_baked: Vec<GpuBakedGrain>,
+    dummy_grain_baked: wgpu::Texture,
+    dummy_grain_meta: wgpu::Buffer,
     params: wgpu::Buffer,
     /// 光晕的三级高斯各一份。
     hal_conv: [wgpu::Buffer; HALATION_GAUSSIANS.len()],
@@ -587,8 +1046,7 @@ pub struct NegativeStage {
     dir_conv: wgpu::Buffer,
     dir_params: wgpu::Buffer,
     grain_params: wgpu::Buffer,
-    /// 上一次的颗粒核：`(孔径, 云径, 像素尺度)` 不变就不重算。
-    grain_kernel: Option<([f64; 3], GrainKernel)>,
+    grain_bake_params: wgpu::Buffer,
     scratch: Option<NegativeScratch>,
     /// 分块 / 100% 视口渲染时缓存的整幅低频光晕图。
     external_hal: Option<(HalCacheKey, wgpu::Texture)>,
@@ -736,6 +1194,8 @@ impl NegativeStage {
             ro_storage_entry(7),
             ro_storage_entry(8),
             uniform_entry(11),
+            tex_array_entry(13),
+            ro_storage_entry(14),
         ];
         // 低分辨率格子的那一种：没有卷积核（6），多一个格子参数（12）。
         let final_layouts = [false, true].map(|grid| {
@@ -750,6 +1210,43 @@ impl NegativeStage {
                 label: Some("film-dir-grain"),
                 entries: &entries,
             })
+        });
+        let final_pipelines = [
+            make_compute(
+                device,
+                "film-dir-grain",
+                &neg_module,
+                "dir_and_grain",
+                &final_layouts[0],
+            ),
+            make_compute(
+                device,
+                "film-dir-up-grain",
+                &neg_module,
+                "dir_up_and_grain",
+                &final_layouts[1],
+            ),
+        ];
+        let grain_gen = GrainTileGenPipelines::new(device);
+        let grain_bake = GrainBakePipeline::new(device);
+        let dummy_grain_baked = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("film-grain-dummy-baked"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: GRAIN_BAKED_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let dummy_grain_meta = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("film-grain-dummy-meta"),
+            contents: &[0u8; 16],
+            usage: wgpu::BufferUsages::STORAGE,
         });
 
         let make_uniform = |label, size| {
@@ -780,16 +1277,22 @@ impl NegativeStage {
             l1_layout,
             scatter_pipeline,
             scatter_layout,
-            neg_module,
             final_layouts,
-            final_pipelines: Default::default(),
+            final_pipelines,
+            grain_gen,
+            grain_bake,
+            grain_gen_scratch: None,
+            grain_tiles: Vec::new(),
+            grain_baked: Vec::new(),
+            dummy_grain_baked,
+            dummy_grain_meta,
             params: make_uniform("film-negative-params", NEGATIVE_PARAMS_SIZE),
             hal_conv: std::array::from_fn(|_| make_uniform("film-hal-conv", HALATION_PARAMS_SIZE)),
             scatter_conv: make_uniform("film-scatter-conv", CONVOLVE_PARAMS_SIZE),
             dir_conv: make_uniform("film-dir-conv", CONVOLVE_PARAMS_SIZE),
             dir_params: make_uniform("film-dir-params", DIR_PARAMS_SIZE),
-            grain_params: make_uniform("film-grain-params", GRAIN_PARAMS_SIZE),
-            grain_kernel: None,
+            grain_params: make_uniform("film-grain-params", GRAIN_TILE_PARAMS_SIZE),
+            grain_bake_params: make_uniform("film-grain-bake-params", GRAIN_BAKE_PARAMS_SIZE),
             scratch: None,
             external_hal: None,
             library,
@@ -884,11 +1387,27 @@ impl NegativeStage {
             "输入和输出尺寸不同"
         );
         self.load(gpu.device, &state.film.stock, state.film.light);
+        let grain_recipe = self
+            .loaded
+            .as_ref()
+            .expect("刚刚建好")
+            .model
+            .grain
+            .recipe()
+            .clone();
+        let px_um = spatial::pixel_um(full_size, state.film.frame);
+        let pt = px_um / grain_recipe.texel_um;
+        // 仅在启用颗粒时惰性生成或复用该卷 GPU 物理 SAT 瓦片与当前像素尺寸预烘焙纹理（`grain == 0.0` 零分配）。
+        let grain_pair = (state.film.grain > 0.0).then(|| {
+            let tile_idx = self.ensure_grain_tile(gpu, encoder, &grain_recipe);
+            let baked_idx = self.ensure_grain_baked(gpu, encoder, tile_idx, pt);
+            (tile_idx, baked_idx)
+        });
+
         let loaded = self.loaded.as_ref().expect("刚刚建好");
         let tex_size = Size::new(output.width(), output.height());
         let hal_size = spatial::halation_size(full_size);
 
-        let px_um = spatial::pixel_um(full_size, state.film.frame);
         let sp = &loaded.model.spatial;
         let scatter_kernels: [Kernel1D; 3] =
             std::array::from_fn(|k| spatial::exp_kernel_1d(sp.scatter_um[k] / px_um));
@@ -939,17 +1458,13 @@ impl NegativeStage {
             }
         }
         let g = &loaded.model.granularity;
-        let key = [g.aperture_um, g.cloud_diameter_um, px_um];
-        let grain = match self.grain_kernel {
-            Some((cached, kernel)) if cached == key => kernel,
-            _ => {
-                let kernel = spatial::grain_kernel(key[0], key[1], key[2]);
-                self.grain_kernel = Some((key, kernel));
-                kernel
-            }
-        };
-        gpu.queue
-            .write_buffer(&self.grain_params, 0, &grain_params_bytes(&grain));
+        let px_gain = grain::pixel_gain(g.aperture_um, g.cloud_diameter_um, px_um);
+        let baked_step = grain::grain_baked_step(pt);
+        gpu.queue.write_buffer(
+            &self.grain_params,
+            0,
+            &grain_tile_params_bytes(pt, px_gain, grain_recipe.channels, baked_step),
+        );
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let input_v = view(input);
         let e_v = view(&scratch.e_tex);
@@ -1135,10 +1650,17 @@ impl NegativeStage {
             buffer_bind(6, &self.dir_conv)
         };
         let layout = &self.final_layouts[usize::from(use_grid)];
-        let pipeline = self.final_pipelines[usize::from(use_grid)][grain.radius - 1]
-            .get_or_insert_with(|| {
-                make_final(gpu.device, &self.neg_module, layout, use_grid, grain.radius)
-            });
+        let pipeline = &self.final_pipelines[usize::from(use_grid)];
+        let (baked_view, meta_buf) = match grain_pair {
+            Some((tile_idx, baked_idx)) => (
+                baked_grain_view(&self.grain_baked[baked_idx].texture),
+                &self.grain_tiles[tile_idx].meta_buf,
+            ),
+            None => (
+                baked_grain_view(&self.dummy_grain_baked),
+                &self.dummy_grain_meta,
+            ),
+        };
         let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("film-dir-grain"),
             layout,
@@ -1152,9 +1674,154 @@ impl NegativeStage {
                 buffer_bind(7, &loaded.tables.negative_curve),
                 buffer_bind(8, &loaded.tables.granularity),
                 buffer_bind(11, &self.grain_params),
+                texture_bind(13, &baked_view),
+                buffer_bind(14, meta_buf),
             ],
         });
         dispatch(encoder, "film-dir-grain", pipeline, &bg, tex_size);
+    }
+
+    /// 查找或按需从精确 Q14 `i32` SAT 预烘焙当前帧 `(pt, baked_step)` 的步长-3 `Rgba32Float` 纹理数组（2 槽 LRU）。
+    fn ensure_grain_baked(
+        &mut self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        tile_idx: usize,
+        pt: f64,
+    ) -> usize {
+        let recipe = self.grain_tiles[tile_idx].recipe.clone();
+        let pt_f32 = pt as f32;
+        let pt_bits = pt_f32.to_bits();
+        if let Some(pos) = self
+            .grain_baked
+            .iter()
+            .position(|b| b.recipe == recipe && b.pt_bits == pt_bits)
+        {
+            let last = self.grain_baked.len() - 1;
+            if pos != last {
+                let entry = self.grain_baked.remove(pos);
+                self.grain_baked.push(entry);
+            }
+            return last;
+        }
+        let channels = recipe.channels;
+        let baked_step = grain::grain_baked_step(pt) as u32;
+        let baked_size = (GRAIN_TILE_SIZE as u32) / baked_step;
+        // 淘汰最久未用槽位；若通道数与网格尺寸一致则原地复用纹理，避免窗口缩放时反复申请释放。
+        let reused_tex = if self.grain_baked.len() >= MAX_GPU_GRAIN_BAKED {
+            let old = self.grain_baked.remove(0);
+            (old.channels == channels && old.baked_size == baked_size).then_some(old.texture)
+        } else {
+            None
+        };
+        let texture = reused_tex
+            .unwrap_or_else(|| create_baked_grain_texture(gpu.device, channels, baked_size));
+
+        let mut bake_bytes = Vec::with_capacity(GRAIN_BAKE_PARAMS_SIZE as usize);
+        push_vec4(&mut bake_bytes, [pt_f32, 0.0, 0.0, 0.0], f32::to_le_bytes);
+        push_vec4(
+            &mut bake_bytes,
+            [baked_step, baked_size, 0, 0],
+            u32::to_le_bytes,
+        );
+        gpu.queue
+            .write_buffer(&self.grain_bake_params, 0, &bake_bytes);
+
+        let out_view = baked_grain_view(&texture);
+        let tile = &self.grain_tiles[tile_idx];
+        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("film-grain-bake"),
+            layout: &self.grain_bake.layout,
+            entries: &[
+                buffer_bind(0, &self.grain_bake_params),
+                buffer_bind(1, &tile.sat_buf),
+                buffer_bind(2, &tile.meta_buf),
+                texture_bind(3, &out_view),
+            ],
+        });
+        let groups_xy = baked_size.div_ceil(WORKGROUP_SIZE);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("grain-bake-footprint"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.grain_bake.pipeline);
+        pass.set_bind_group(0, &bg, &[]);
+        pass.dispatch_workgroups(groups_xy, groups_xy, (channels * GRAIN_BAKED_GROUPS) as u32);
+        drop(pass);
+
+        self.grain_baked.push(GpuBakedGrain {
+            recipe,
+            pt_bits,
+            channels,
+            baked_size,
+            texture,
+        });
+        self.grain_baked.len() - 1
+    }
+
+    /// 查找或按需在 GPU 上预计算一卷物理颗粒瓦片（LRU 池上限 4 卷，编码进当前 `encoder` 零停顿）。
+    fn ensure_grain_tile(
+        &mut self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        recipe: &GrainRecipe,
+    ) -> usize {
+        if let Some(pos) = self.grain_tiles.iter().position(|t| t.recipe == *recipe) {
+            let last = self.grain_tiles.len() - 1;
+            if pos != last {
+                let tile = self.grain_tiles.remove(pos);
+                self.grain_tiles.push(tile);
+            }
+            return last;
+        }
+        if self.grain_tiles.len() >= MAX_GPU_GRAIN_TILES {
+            self.grain_tiles.remove(0);
+        }
+        let sat_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("film-grain-tile-sat"),
+            size: recipe.sat_buffer_bytes(),
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let meta_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("film-grain-tile-meta"),
+            size: GRAIN_META_BYTES,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let scratch = self
+            .grain_gen_scratch
+            .get_or_insert_with(|| GrainTileGenScratch::new(gpu.device));
+        record_grain_tile_gen(
+            &self.grain_gen,
+            scratch,
+            gpu,
+            encoder,
+            recipe,
+            &sat_buf,
+            &meta_buf,
+        );
+        self.grain_tiles.push(GpuGrainTile {
+            recipe: recipe.clone(),
+            sat_buf,
+            meta_buf,
+        });
+        self.grain_tiles.len() - 1
+    }
+
+    /// 裁剪 GPU 颗粒瓦片池、预烘焙纹理与临时生成缓冲（D-38 内存压力回收；`keep_stock_seed` 为 `None` 时全部清空）。
+    pub fn trim_grain_tiles(&mut self, keep_stock_seed: Option<u32>) {
+        match keep_stock_seed {
+            Some(seed) => {
+                self.grain_tiles.retain(|t| t.recipe.stock_seed == seed);
+                self.grain_baked.retain(|b| b.recipe.stock_seed == seed);
+            }
+            None => {
+                self.grain_tiles.clear();
+                self.grain_baked.clear();
+            }
+        }
+        self.grain_gen_scratch = None;
     }
 
     /// 规格 19.3：DIR 化学扩散的低分辨率格子：横、竖降采样，格子上横、竖卷积，竖向插值。返回的纹理是格子
@@ -1371,6 +2038,38 @@ impl NegativeStage {
     }
 
     #[cfg(test)]
+    pub(super) fn grain_params_buffer(&self) -> &wgpu::Buffer {
+        &self.grain_params
+    }
+
+    #[cfg(test)]
+    pub(super) fn latest_grain_tile(&self) -> Option<(&wgpu::Buffer, &wgpu::Buffer)> {
+        self.grain_tiles.last().map(|t| (&t.sat_buf, &t.meta_buf))
+    }
+
+    #[cfg(test)]
+    pub(super) fn latest_grain_baked(&self) -> Option<wgpu::TextureView> {
+        self.grain_baked
+            .last()
+            .map(|b| baked_grain_view(&b.texture))
+    }
+
+    #[cfg(test)]
+    pub(super) fn grain_tile_count(&self) -> usize {
+        self.grain_tiles.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn grain_baked_count(&self) -> usize {
+        self.grain_baked.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_grain_gen_scratch(&self) -> bool {
+        self.grain_gen_scratch.is_some()
+    }
+
+    #[cfg(test)]
     pub(super) fn scratch(&self) -> Option<&NegativeScratch> {
         self.scratch.as_ref()
     }
@@ -1394,42 +2093,6 @@ fn make_compute(
         module,
         entry_point: Some(entry),
         compilation_options: Default::default(),
-        cache: None,
-    })
-}
-
-/// 负片环节的最后一遍：DIR 的最后一步（`grid` 是低分辨率格子的横向插值，否则是直接卷积的竖向一遍）、
-/// 抑制、半宽 `radius` 的颗粒核。
-fn make_final(
-    device: &wgpu::Device,
-    module: &wgpu::ShaderModule,
-    layout: &wgpu::BindGroupLayout,
-    grid: bool,
-    radius: usize,
-) -> wgpu::ComputePipeline {
-    let side = WORKGROUP_SIZE as usize + 2 * radius;
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("film-dir-grain"),
-        bind_group_layouts: &[Some(layout)],
-        immediate_size: 0,
-    });
-    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some("film-dir-grain"),
-        layout: Some(&pipeline_layout),
-        module,
-        entry_point: Some(if grid {
-            "dir_up_and_grain"
-        } else {
-            "dir_and_grain"
-        }),
-        compilation_options: wgpu::PipelineCompilationOptions {
-            constants: &[
-                ("GRAIN_RADIUS", radius as f64),
-                ("GRAIN_SAMPLES", (side * side) as f64),
-            ],
-            // 用之前都写满了，不用先清零。
-            zero_initialize_workgroup_memory: false,
-        },
         cache: None,
     })
 }
@@ -1570,6 +2233,15 @@ impl Stage for NegativeStage {
 
     fn clear_global(&mut self) {
         self.external_hal = None;
+    }
+
+    fn release_caches(&mut self) {
+        self.grain_tiles.clear();
+        self.grain_baked.clear();
+        self.grain_gen_scratch = None;
+        self.scratch = None;
+        self.external_hal = None;
+        self.loaded = None;
     }
 
     fn record(
@@ -2200,5 +2872,9 @@ impl Stage for PrintStage {
         output: &wgpu::Texture,
     ) {
         self.apply(gpu, encoder, params.state, input, output);
+    }
+
+    fn release_caches(&mut self) {
+        self.loaded = None;
     }
 }

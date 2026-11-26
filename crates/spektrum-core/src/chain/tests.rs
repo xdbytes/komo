@@ -426,25 +426,26 @@ fn golden_cases() -> [(&'static str, Size, FilmParams); 2] {
 /// 非整除尺寸测试图（647×431），分别跑单次整幅渲染与按 200×200 分块渲染（含非整除边缘块）并拼接，
 /// 同时验证 `render_region`（100% 视口子区域）与整幅对应裁剪完全一致。
 ///
-/// 默认负片在这个尺寸上 DIR 是直接卷积、颗粒核半宽 1；再把底片放大 7、13 倍（DIR 走 2、4 格的低分辨率
-/// 格子，图块左上角和格子不对齐；颗粒核半宽 2、3），检验格子按整图坐标对齐、边距够大。
+/// 默认负片在这个尺寸上 DIR 是直接卷积；再把底片放大 7、13、14、22、40 倍（DIR 走 2、4、7、8 格的低分辨率
+/// 格子，图块左上角和格子不对齐），并完整覆盖全部 6 个 `Frame::ALL`（7 种物理画幅）检验物理颗粒瓦片与光晕、
+/// DIR 分块零接缝。
 #[test]
 fn tiled_and_region_match_full_frame_without_seams() {
     let gpu = gpu_or_skip!();
-    for (magnify, frame, step, radius) in [
-        (1.0, Frame::F135, 1, 1),
-        (7.0, Frame::F135, 2, 2),
-        (13.0, Frame::F135, 4, 2),
-        (40.0, Frame::F6x7, 7, 4),
-        (14.0, Frame::Super16, 8, 7),
-        (22.0, Frame::Half, 8, 6),
+    for (magnify, frame, step) in [
+        (1.0, Frame::F135, 1),
+        (7.0, Frame::F135, 2),
+        (13.0, Frame::F135, 4),
+        (1.0, Frame::F6x6, 1),
+        (40.0, Frame::F6x7, 7),
+        (1.0, Frame::F6x9, 1),
+        (14.0, Frame::Super16, 8),
+        (22.0, Frame::Half, 8),
     ] {
         let (library, model) = magnified_library(magnify);
         let px_um = spatial::pixel_um(Size::new(647, 431), frame);
         let blur = spatial::DirBlur::new(model.spatial.dir_sigma_um.map(|s| s / px_um));
-        let g = &model.granularity;
-        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
-        assert_eq!((blur.step, kernel.radius), (step, radius), "{magnify}");
+        assert_eq!(blur.step, step, "{magnify} {}", frame.id());
         check_tiles(
             gpu,
             library,
@@ -1098,6 +1099,81 @@ fn perf03_and_checkpoint2_engine_bench() {
         pan_times.push(t0.elapsed().as_secs_f64() * 1e3);
     }
     summarize("100% 视口平移 2560×1600（45 MP 原图）", pan_times);
+
+    // Phase 4A 换卷颗粒瓦片 GPU 建表与尺寸烘焙耗时（冷启动 64×64 剔除主渲染开销，目标 < 250 ms）。
+    {
+        use crate::film::NegativeStage;
+        let tiny = Size::new(64, 64);
+        let tiny_bytes: Vec<u8> = [0.18f32; 4]
+            .into_iter()
+            .flat_map(f32::to_le_bytes)
+            .cycle()
+            .take((tiny.pixels() * 16) as usize)
+            .collect();
+        let tiny_in = gpu.upload_texture(
+            crate::film::NEGATIVE_FORMAT,
+            tiny.width,
+            tiny.height,
+            &tiny_bytes,
+        );
+        let tiny_out = NegativeStage::create_output(&gpu.device, tiny);
+        let films = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
+        let read_stock = |id: &str| {
+            FilmStock::from_toml(
+                &std::fs::read_to_string(films.join(format!("{id}.toml"))).unwrap(),
+            )
+            .unwrap()
+        };
+        let bench_lib = Arc::new(
+            FilmLibrary::new(vec![
+                read_stock("kodak-portra-400"),
+                read_stock("fujichrome-velvia-50"),
+                read_stock("kodak-tri-x-400"),
+                read_stock("kodak-supra-endura"),
+                read_stock("ilford-multigrade-v-rc"),
+            ])
+            .unwrap(),
+        );
+        let mut neg = NegativeStage::new(&gpu.device, bench_lib);
+        for (stock_id, label) in [
+            ("kodak-portra-400", "彩负 3 通道 12.75 MiB"),
+            ("fujichrome-velvia-50", "反转 3 通道 12.75 MiB"),
+            ("kodak-tri-x-400", "黑白 1 通道 4.25 MiB"),
+        ] {
+            let mut st_cold = EditState::default();
+            st_cold.film.stock = stock_id.into();
+            // 先用 grain=0 预热 CPU 表与负片缓冲，只纯测 GPU 物理瓦片建表 + 首次尺寸烘焙。
+            st_cold.film.grain = 0.0;
+            let mut enc = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            neg.apply(handles(gpu), &mut enc, &st_cold, &tiny_in, &tiny_out);
+            gpu.submit_and_wait(enc);
+
+            st_cold.film.grain = 1.0;
+            let t0 = Instant::now();
+            let mut enc = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            neg.apply(handles(gpu), &mut enc, &st_cold, &tiny_in, &tiny_out);
+            gpu.submit_and_wait(enc);
+            let cold_ms = t0.elapsed().as_secs_f64() * 1e3;
+
+            // 改变画幅触发一次纯 Tier-2 尺寸预烘焙（命中 Tier-1 Q14 i32 SAT）。
+            st_cold.film.frame = Frame::F6x7;
+            let t1 = Instant::now();
+            let mut enc = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            neg.apply(handles(gpu), &mut enc, &st_cold, &tiny_in, &tiny_out);
+            gpu.submit_and_wait(enc);
+            let bake_ms = t1.elapsed().as_secs_f64() * 1e3;
+
+            eprintln!(
+                "Phase 4A 换卷 GPU 瓦片建表（{stock_id}，{label}）：首次建表={cold_ms:.2} ms（目标 < 250 ms），单次 pt 预烘焙={bake_ms:.2} ms"
+            );
+        }
+    }
 }
 
 #[test]

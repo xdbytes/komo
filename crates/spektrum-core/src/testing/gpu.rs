@@ -229,6 +229,28 @@ impl TestGpu {
             .to_vec()
     }
 
+    /// 读回一块存 `array<i32>` 的存储缓冲（要有 COPY_SRC 用途）。
+    pub fn read_i32(&self, source: &wgpu::Buffer) -> Vec<i32> {
+        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("test-readback"),
+            size: source.size(),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_buffer_to_buffer(source, 0, &staging, 0, source.size());
+        self.submit_and_wait(encoder);
+        let bytes = self.map_and_copy(&staging);
+        bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&word| i32::from_le_bytes(word))
+            .collect()
+    }
+
     /// 读回一块存 `array<vec4<u32>>` 的存储缓冲（要有 COPY_SRC 用途）。
     pub fn read_vec4_u32(&self, source: &wgpu::Buffer) -> Vec<[u32; 4]> {
         let staging = self.device.create_buffer(&wgpu::BufferDescriptor {

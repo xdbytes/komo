@@ -927,6 +927,8 @@ M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒�
 
 ### 19.4 物理颗粒（P0-4，作用在 L2 负片染料量 $c$ 上，DIR 之后）
 
+> **Phase 4A 升级说明（2026-11-27，D-35 / D-41）**：自 Phase 4A 起，引擎的颗粒生成与采样已全量升级为**第 26 节「物理毫米坐标晶体 / 染料云预计算瓦片颗粒（WGSL Compute + Q14 `i32` SAT 透射率面积积分 + 3 层 $D_4$ 单纯形无缝拼接）」**，取代本节原像素网格哈希卷积核；本节保留的**胶片包 `[granularity]` 48 μm 孔径曲线标定口径（Status M / ISO 5-3 视觉密度 / PGI 曲线与 Phase 3 跨品牌锚点）**、**低密度 P0-5 $C^1$ 防截断偏置包络**及**解析单像素增益公式**继续沿用。
+
 - **依据**：P. G. Nutting (1913)、H. Siedentopf (1917)、E. W. H. Selwyn (1935)（Dainty & Shaw, *Image Science*, 1974, Ch. 2–3）；Kodak Publication E-58；VISION3 250D（H-1-5207t）实测 48 μm 孔径 RMS 颗粒度曲线。
 - **纯整数哈希 PRNG（跨后端逐位一致；2026-11-25 换成每个通道一个字）**：
   - 复用 `display_encode` 的 `lowbias32` 哈希函数 $h(v)$（纯 `u32` 模 $2^{32}$ 运算）。
@@ -1367,6 +1369,122 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
   - 消费与高速档：`VISION3 500T (4.47)` < `Pro Image 100 (4.48)` < `Gold 200 (4.58)` < `UltraMax 400 (4.70)` < `Portra 800 (5.13)`。
   同速跨品牌比值：`Portra 160 / Pro 160S = 0.7933`、`Portra 400 / Pro 400H = 0.9086`、`UltraMax 400 / Superia X-TRA 400 = 1.1751`（完全落于 `[0.65, 1.45]` 与富士一位有效数字的量化区间内）。
 - **收口决定（项目所有者 2026-11-27 拍板，方案 3B）**：维持现行 `template_pgi = 34.0` 不动（保留 `D-35` 标注其为经验锚点，免无故扰动 7 款柯达静物片金样图），在 `spektrum-digitize chain-check` 中新增 `cross_brand_granularity` 跨品牌颗粒合理性检查，以自动化门禁防跨品牌断层回归。
+
+## 26. 物理毫米坐标晶体 / 染料云预计算瓦片颗粒（2026-11-27 定，Phase 4A / D-35、D-38、D-41）
+
+> 状态：**已定（2026-11-27，项目所有者拍板方案 `1A / 2A / 3A / 4A`）**。全量替换第 19.4 / 21.4 / 22.6 节原像素网格滤波噪声，升级为固定在胶片物理毫米坐标上的多速级卤化银晶体 / Jarvis 染料云 / 黑白单色银粒周期预计算瓦片 + Q14 `i32` 定点二维前缀和（SAT）透射率面积积分 + 3 层 $D_4$ 正交旋转单纯形无缝拼接。`FilmStock` 维持 `format = 4`（34 份胶片包零改动），`EditState` 维持 `format = 8`（v1–v8 无损兼容），颗粒强度锚点 100% 承接 Phase 3 跨品牌定标基准（第 25.3 节）。
+
+### 26.1 物理依据（洁净室，纯公开学术文献）
+
+| 编号 | 文献出处 | 对应模型环节 |
+|---|---|---|
+| [Nut13] | P. G. Nutting, *On the absorption of light in heterogeneous suspended media*, Phil. Mag. 26 (1913) | 黑白单色金属银粒投影面积与随机遮挡透射率叠加 |
+| [Sie17] | H. Siedentopf, *Über Körnigkeit, Auflösungsvermögen und Vergrößerungsfähigkeit photographischer Negative*, Phys. Z. 38 (1937)；综见 J. C. Dainty & R. Shaw, *Image Science* (1974), Ch. 2–3 | 多晶粒面积分布、多速级卤化银对数正态感光阈值分布与显影概率 |
+| [Sel35] | E. W. H. Selwyn, *A Theory of Graininess*, Photogr. J. 75 (1935), 571–580 | 物理面积积分标度律与 48 μm 圆孔径颗粒度标定 |
+| [GS85] | H. M. Graves & A. E. Saunders, *The Noise-Power Spectrum of Colour Negative Film with Incorporated Couplers*, J. Photogr. Sci. 33(4) (1985), 145–153 | 内偶联彩色负片染料云微剖面与噪声功率谱 |
+| [Jar92/95] | J. R. Jarvis, *The Structure of Dye Clouds in Colour Negative Films* / *Modelling the Granularity of Colour Negative Film*, J. Photogr. Sci. 40 (1992) & 43 (1995)；亦见 James (1977) Ch. 21、Hunt (2004) §15 | C-41 氧化显影剂径向扩散、局部成色剂耗尽饱和平顶染料云与成色剂池宏观饱和 |
+
+### 26.2 周期物理瓦片、空间晶胞与多速级卤化银晶体群
+
+1. **瓦片几何与晶胞划分**：
+   - 瓦片固定为 $M \times M = 256 \times 256$ 纹元、周期无缝边界（toroidal wrap），含 $L = 17$ 档密度层级（$l = 0, 1, \dots, 16$）。
+   - 纹元物理边长 `texel_um` 对全部真实胶片（`aperture_um ≤ 64 μm` 且 `cloud_diameter_um ≤ 24 μm`）恒为 **`1.5 μm`**（瓦片物理尺寸 **`384 μm × 384 μm`**，48 μm 孔径精确对应 32.0 纹元；在保持 `256 × 256` 纹元 12.75 / 4.25 MiB 显存不变的同时，提供 2.25× 物理面积自由度与更低周期截断误差，且仍精细覆及最小画幅 Super 16 45 MP 1.51 μm/px）；仅当放大测试（如 `magnified_library`）超过上述界限时，按 $\text{texel\_um} = \max(\text{aperture\_um} / 32,\; \text{cloud\_diameter\_um} / 16,\; 1.5)$ 等比缩放。
+   - 将 $256 \times 256$ 纹元平面划分为 $32 \times 32$ 个边长 $C = 8$ 纹元的空间晶胞（与 GPU `@workgroup_size(8, 8)` 一一对应，零原子写入竞争，CPU f64 与 GPU WGSL 计算顺序严格一致）。
+2. **确定性多速级晶体布局（跨后端逐位一致）**：
+   - 胶片唯一编号 `id` 经 FNV-1a 32 位哈希派生卷种子 `stock_seed: u32`，使不同型号胶片拥有各自独立的晶体微观排布。
+   - 每个 $8 \times 8$ 晶胞先由 `lowbias32` 经 24 位截断泊松分布 $N_{\text{cell}} \sim \operatorname{Poisson}(\lambda = 5.5) \cap [0, 12]$（Fano 因子 $\approx 0.982$）确定真实涂布晶体数（遵循 Nutting / Siedentopf 空间泊松涂布定律，消除定额晶胞的蓝噪声低频方差压制），每颗有效晶体再以 `1/6 : 2/6 : 3/6` 比例独立赋予三个速级：
+     - 速级 0（Fast 粗晶）：占比 `1/6`，相对半径倍率 `1.18`（黑白 `1.20`），单颗峰值密度权 `0.16`（黑白 `0.18`）；
+     - 速级 1（Medium 中晶）：占比 `2/6`，相对半径倍率 `1.00`，单颗峰值密度权 `0.11`（黑白 `0.12`）；
+     - 速级 2（Slow 细晶）：占比 `3/6`，相对半径倍率 `0.82`（黑白 `0.80`），单颗峰值密度权 `0.075`（黑白 `0.08`）（对标 Jarvis 1992/1995 单染料云显微峰值密度量级，配合单晶粒径微扰 `[0.85, 1.15]` 构成约 2× 自然多尺度颗粒分布）。
+   - 每颗晶体由 `lowbias32` 确定性生成晶胞内位置 $(u_x, u_y) \in [0, 8)^2$、粒径微扰因子 $f_{\text{sz}} = 0.85 + 0.30\,u_{\text{sz}} \in [0.85, 1.15]$ 与显影概率阈值 $U_i \in (0, 1)$。
+3. **由特性曲线拟合的 17 档单调共享显影概率 $p_{s,k}(l)$**：
+   - 从每款胶片每层 4096 点 `DyeCurve` 提取有效动态范围（归一化显影度 $a = 0.05$ 至 $0.95$ 对应的曝光 $[\lg H_{05}, \lg H_{95}]$，宽度 $W_k = \max(\lg H_{95} - \lg H_{05}, 0.2)$）。
+   - 对 17 档归一化密度 $a_l = l / 16$（$l = 1\dots 16$），由特性曲线反查对应曝光并归一得 $\xi_{l,k} = \operatorname{clamp}\bigl((\lg H(a_l) - \lg H_{05}) / W_k,\; 0.04,\; 1.0\bigr)$（对 $l = 0$ 取趾部微晶态 $\xi_{0,k} = 0.04$；反转片按正像密度 $a_l = l/16$ 由高光向暗部递增反查，使高光端先留存慢细晶、深暗部逐步汇入中粗晶）。
+   - 三速级感光阈值服从对数正态分布（高斯累积分布 $\Phi$，中心与宽度 $(\mu_s, \sigma_s) = \{(0.22, 0.16),\; (0.50, 0.18),\; (0.78, 0.16)\}$）：
+     - 彩色负片与黑白负片（正序：快粗晶 → 中晶 → 慢细晶）：$p_{s,k}(l) = \Phi\bigl((\xi_{l,k} - \mu_s) / \sigma_s\bigr)$；
+     - 彩色正片 / 反转片（二显留存逆序：慢细晶 → 中晶 → 快粗晶）：$p_{2-s,k}(l) = \Phi\bigl((\xi_{l,k} - \mu_s) / \sigma_s\bigr)$。
+   - **同批晶体单调演进**：全部 17 档共享同一套晶体位置、尺寸与阈值 $U_i$；层级 $l$ 中仅当 $U_i < p_{s,k}(l)$ 时该晶体显影激活。由于 $p_{s,k}(l)$ 随 $l$ 单调上升，相邻层级高度正相关（$\rho \approx 0.92\text{–}0.99$），彻底消除层间插值方差坍缩，同时在 WGSL Compute 中 17 层复用单次空间核求值。
+4. **三类胶片的微观光密度与透射率合成**：
+   - 胶片包 `cloud_diameter_um` 定义为与直径 $d$ 均匀圆盘二阶矩等价的云径（$\langle r^2 \rangle = d^2 / 8$）。为保证三种微观核的二阶矩精确对齐标称云径，换算至纹元坐标的基础核参数为 $\sigma_c = (d / 4) \cdot c_{\text{mom}} / \text{texel\_um}$（彩负 $\beta=2.0$ 取 $c_{\text{mom}} = 0.9038$，反转 $\beta=1.6$ 取 $0.9191$，黑白 4 阶超高斯取 $\pi^{1/4} \approx 1.3313$）；晶体 $i$ 的有效参数 $\sigma_i = \sigma_c \cdot m_s \cdot f_{\text{sz}}$（对任意纹元收集其周围 $5 \times 5$ 晶胞内的泊松涂布晶体，所有核截断半径均 $< 16 = 2C$，100% 无截断边界）：
+   - **彩色负片（`StockKind::Negative`，C-41 Jarvis 扩散-饱和平顶 + 成色剂池饱和）**：
+     $$k_{\text{C41}}(r) = \frac{1 - \exp\!\bigl(-\beta\, e^{-r^2 / (2\sigma_i^2)}\bigr)}{1 - e^{-\beta}}\quad (r < 3\sigma_i,\; \beta = 2.0), \qquad D_{\text{micro}} = D_{\text{pool}}\bigl(1 - e^{-D_{\text{sum}} / D_{\text{pool}}}\bigr)\quad (D_{\text{pool}} = 2.8)$$
+   - **彩色正片（`StockKind::Reversal`，E-6 / K-14 二显染料云）**：
+     同上式，取 $\beta = 1.6,\; D_{\text{pool}} = 3.5$；
+   - **黑白负片（`StockKind::BwNegative`，Nutting 单色银盐投影面积）**：
+     仅生成通道 0（单通道），采用 4 阶超高斯紧凑投影剖面（无染料扩散与成色剂池饱和）：
+     $$k_{\text{Ag}}(r) = \exp\!\left(-\left(\frac{r^2}{2\sigma_i^2}\right)^2\right)\quad (r < 2.45\,\sigma_i), \qquad D_{\text{micro}} = D_{\text{sum}}$$
+   - 微观光透射率：$T_{l,k}^{\text{raw}}(x, y) = 10^{-D_{\text{micro}, l, k}(x, y)}$；去均值相对透射率残差：
+     $$\tilde{\tau}_{l,k}(x, y) = \frac{T_{l,k}^{\text{raw}}(x, y)}{\langle T_{l,k}^{\text{raw}} \rangle} - 1$$
+
+### 26.3 Q14 `i32` 定点 SAT 防漂移设计与 48 μm 精确圆孔径标定
+
+1. **Q14 定点有符号整数化与精确零均值配平（遵循 D-04，零 double-float、零浮点漂移）**：
+   - 对每层规约最大绝对值 $M_{l,k} = \max_{x,y}|\tilde{\tau}_{l,k}(x, y)|$，归一化并四舍五入量化为 Q14 `i32`：
+     $$q_0(x, y) = \operatorname{round}\!\left(\frac{\tilde{\tau}_{l,k}(x, y)}{M_{l,k}} \cdot 16384\right) \in [-16384,\; +16384]$$
+   - 规约全瓦片 65,536 个纹元的精确整数和 $\Sigma = \sum_{x,y} q_0(x, y)$；令 `base = Σ >> 16`（算术右移向下取整）、`rem = u32(Σ - (base << 16))`（$\in [0, 65536)$），按 16 位位反转双射排列 $\text{rank}(x, y) = \operatorname{reverseBits}(256 y + x) \gg 16$ 均匀散布余数：
+     $$q(x, y) = q_0(x, y) - \text{base} - \mathbb{I}[\text{rank}(x, y) < \text{rem}]$$
+   - **严格性质**：
+     - 全瓦片整数总和 $\sum_{x,y} q(x, y) \equiv 0$ 逐位精确成立；
+     - 最坏情况（哪怕全瓦片同号满幅）累加和 $\le 65536 \times 16386 \approx 1.074 \times 10^9 < 2^{31} - 1$，数学上永不溢出 `i32`；
+     - 2D 前缀和 $S[y, x] = \sum_{j=0}^{y-1}\sum_{i=0}^{x-1} q(i, j)$ 全程在 `i32` 上完成（行、列各一遍 256 线程共享内存 Blelloch 扫描），按平面 `array<i32>` 存 `S[1..=256, 1..=256]`（0 索引隐式为 0，`S[256, 256] ≡ 0`），Metal / Vulkan / DX12 / CPU 逐位相同。
+2. **周期延拓与无大数相减的连续矩形精确 SAT 面积积分**：
+   - 因 $S[M, M] \equiv 0$，任意周期整数格点 $(k_x M + r_x,\; k_y M + r_y)$（$r_x, r_y \in [0, M-1]$）的累积和闭合为纯 `i32` 表达式：
+     $$S_{\text{ext}}(k_x M + r_x,\; k_y M + r_y) = S[r_y, r_x] + k_x\,S[r_y, M] + k_y\,S[M, r_x]$$
+   - 对任意连续矩形 $[x_0, x_1] \times [y_0, y_1]$（先平移使 $x_0, y_0 \in [0, M)$），令 $i_0 = \lfloor x_0 \rfloor, f_{x0} = x_0 - i_0$ 等，将双线性 SAT 4 角点差分改写为纯 `i32` 差分项之和后再转 `f32`：
+     $$\begin{aligned}
+     \iint_{[x_0,x_1]\times[y_0,y_1]} q &= \bigl(S_{\text{ext}}(i_1, j_1) - S_{\text{ext}}(i_0, j_1) - S_{\text{ext}}(i_1, j_0) + S_{\text{ext}}(i_0, j_0)\bigr) \\
+     &\quad + f_{x1}\,\Delta_{\text{col}}(i_1; j_0, j_1) - f_{x0}\,\Delta_{\text{col}}(i_0; j_0, j_1) \\
+     &\quad + f_{y1}\,\Delta_{\text{row}}(j_1; i_0, i_1) - f_{y0}\,\Delta_{\text{row}}(j_0; i_0, i_1) \\
+     &\quad + f_{x1}f_{y1}\,q_{\text{cell}}(i_1, j_1) - f_{x0}f_{y1}\,q_{\text{cell}}(i_0, j_1) - f_{x1}f_{y0}\,q_{\text{cell}}(i_1, j_0) + f_{x0}f_{y0}\,q_{\text{cell}}(i_0, j_0)
+     \end{aligned}$$
+     其中 $\Delta_{\text{col}}, \Delta_{\text{row}}, q_{\text{cell}}$ 全部在 `i32` 中完成精确差分抵消，零灾难相减，面积平均 $\bar{q}_R = (\iint q) / ((x_1 - x_0)(y_1 - y_0))$ 保持满 23 位相对精度。
+3. **48 μm 精确圆孔径方差标定与层间相关系数（承接 Phase 3 跨品牌锚点）**：
+   - 在 Compute 建表末 Pass，对每层在周期瓦片上均匀布设 $32 \times 32 = 1024$ 个步长 8 纹元的圆心 $(8m, 8n)$，按 `dy` 遍历直径 $D_t = \text{aperture\_um} / \text{texel\_um}$ 的圆内全部 1 纹元高水平弦（精确弦半宽 $h_x = \sqrt{(D_t/2)^2 - (dy + 0.5)^2}$），经 `i32` SAT 精确积分求和并除以总弦面积得圆孔径样本 $a_{l,k}(m, n)$；
+   - 算得每层标准差 $s_{48}(l, k) = \operatorname{std}(a_{l,k})$ 及相邻层相关系数 $\rho_{l, l+1, k} = \operatorname{clamp}(\operatorname{corr}(a_{l,k}, a_{l+1,k}),\; -0.95,\; 1.0)$；
+   - 存入元数据缓冲：`scale[l, k] = 1 / s_{48}(l, k)`（使 `bar_q * scale[l, k]` 的 48 μm 圆孔径 RMS 精确等于 `1.0`）与 `rho[l, k]`。
+
+### 26.4 两级自适应 `Rgba32Float` 预烘焙、3 层 $D_4$ 正交旋转单纯形无缝拼接与透射率回转（拍板 1A / 2A）
+
+1. **物理毫米坐标与全画幅覆写**：
+   - 像素边长 $p = 1000 \cdot L_{\text{film}} / \max(W_{\text{full}}, H_{\text{full}})$（覆盖全部 6 个 `Frame` 枚举 / 7 种物理画幅：`super16` / `half` / `135` / `6x6`［含 645 与 66］/ `6x7` / `6x9`）；纹元单位像素边长 $p_t = p / \text{texel\_um}$。
+   - 全局像素坐标 $(g_x, g_y) = (\text{tile\_origin.x} + \text{id.x},\; \text{tile\_origin.y} + \text{id.y})$ 对应物理纹元矩形 $[g_x p_t,\; (g_x + 1) p_t] \times [g_y p_t,\; (g_y + 1) p_t]$，中心 $(x_c, y_c) = ((g_x + 0.5) p_t,\; (g_y + 0.5) p_t)$，整幅、100% 视口与分块渲染逐位一致。
+2. **Tier 2 两级自适应步长预烘焙（同一帧全图共享固定 $p_t$）**：
+   - 渲染同一帧（或整幅 45 MP 分块出图的所有图块）时，全部像素共享完全相同的物理像素边长 $p_t$。在渲染期直接查 18 次 16-tap 线性存储缓冲 SAT 会造成严重访存带宽瓶颈（M1 Pro 上 1536×960 拖负片达 `70.5 ms`）。
+   - 为此在 Tier 1 精确 Q14 `i32` SAT 之上增加极轻量 Compute 预烘焙 Pass（`grain_bake.wgsl`，入口 `grain_bake_footprint`），按当前帧 $p_t$ 选择自适应网格步长 `baked_step`：
+     $$\text{baked\_step}(p_t) = \begin{cases} 4 & p_t \ge 48.0 \quad (64 \times 64\text{ 网格}) \\ 2 & 12.0 \le p_t < 48.0 \quad (128 \times 128\text{ 网格}) \\ 1 & p_t < 12.0 \quad (256 \times 256\text{ 网格}) \end{cases}$$
+   - 对每个对齐格点 $(i_0, j_0) = (\text{id.x} \cdot \text{step},\; \text{id.y} \cdot \text{step}) \in [0, 255]^2$，从精确 `i32` SAT 一次性求出边长 $p_t$ 正方形的精确面积均值并乘以 `scale[l, k]`，按**步长 3 重叠打包**写入 `Rgba32Float` 2D 数组纹理（每通道 6 层：`group g` 存 `(B[3g], B[3g+1], B[3g+2], B[3g+3])`，`group 5` 存 `(B[15], B[16], B[16], B[16])`），保证任意相邻层级对 $(l, l+1)$（$l \in [0, 15]$）均落于同一纹理层内一次读出；彩色 3 通道共 18 层、黑白 1 通道共 6 层。
+   - **为何选用满 24 位 `Rgba32Float` + 标量化 `dot(textureLoad(...), coef)` 而非 `Rgba16Float` / 16 位定点**：实测 `Rgba16Float` + 硬件 `FilterMode::Linear` 因半浮点精度与 Metal 8 位子纹元插值权重在 8× 放大探针上产生 `1.09e-3` 超标误差；`R32Uint` / `Rgba16Sint` 16 位定点则在反转片高密度稀疏峰上触及满量程截断（误差 `4.12e-2`）且引入分块抖动翻边。改用 `Rgba32Float` 与标量化 `dot(v00, coef)` 4 点周期双线性后，全 24 位浮点无截断、无量化抖动，且每像素仅需 3 顶点 × 4 纹理加载（每通道），CPU 参考（`LazyFootprintCache` 惰性按平面烘焙）与 GPU 数学逐位对齐。
+3. **3 层 3-着色互斥 $D_4$ 正交旋转单纯形宏块（等边三角形边长 $B_t = 512$ 纹元 / 物理 $768\;\mu\text{m}$）**：
+   - 令 $B_{\text{eff}} = 512\sqrt{3/2}$，$K_1 = (\sqrt{3} - 1) / 2$，将像素中心映射到等边三角形整数晶格：
+     $$s_x = \frac{x_c}{B_{\text{eff}}},\quad s_y = \frac{y_c}{B_{\text{eff}}},\quad s = (s_x + s_y)K_1,\quad (i, j) = (\lfloor s_x + s \rfloor,\; \lfloor s_y + s \rfloor)$$
+     由局部小数 $(f_x, f_y) = (s_x + s - i,\; s_y + s - j)$ 按对角线 $f_x \ge f_y$ 划分出所在等边三角形的 3 个顶点 $v_0, v_1, v_2$ 及重心坐标 $(b_0, b_1, b_2)$，做方差守恒归一化：
+     $$w_m = \frac{b_m}{\sqrt{b_0^2 + b_1^2 + b_2^2}}, \qquad \sum_{m=0}^{2} w_m^2 \equiv 1$$
+   - 对晶格顶点 $v_m = (vx, vy)$ 按 $(vx + 2\,vy) \bmod 3 \in \{0, 1, 2\}$ 进行 3-着色，保证同一三角形 3 个顶点的 $D_4$ 正交变换严格落入三个互斥陪集（颜色 0 取 $\{0^\circ, 180^\circ\}$，颜色 1 取 $\{90^\circ, 270^\circ\}$，颜色 2 取 4 种镜像翻转），并由 `lowbias32` 赋予 $[0, 255]^2$ 随机整数偏移 $(ox, oy)$；彩色胶片三通道使用**独立通道哈希 `ch_hash = tile_ch`**（消除有限周期瓦片间零滞后样本交叉相关导致的视觉密度标定偏离），黑白负片强制通道 `tile_ch = 0`（保证 R = G = B 零彩噪）。像素正方形经 $D_4$ 变换后**仍 100% 严格轴对齐**，杜绝同向重影碰撞、无外接盒面积失真、全底片无限非周期彻底消除视觉重复。
+4. **层间方差守恒插值与透射率域 $-\log_{10}$ 返回**：
+   - 对每通道 $k$ 的当前染料量 $c_k$，计算连续层级索引 $u_k = \operatorname{clamp}(c_k / c_{\max,k},\; 0,\; 1) \cdot 16$，$l = \min(\lfloor u_k \rfloor,\; 15)$，$t = u_k - l$；
+   - 由预计算的相邻层相关系数 $\rho = \text{rho}[l, k]$ 算方差守恒层间权重：
+     $$N = \sqrt{(1 - t)^2 + t^2 + 2t(1 - t)\rho}, \qquad \alpha_0 = \frac{1 - t}{N},\qquad \alpha_1 = \frac{t}{N}$$
+   - 将 $(\alpha_0, \alpha_1)$ 填入对应 `group = l / 3` 的 4 元组系数向量 `coef`（在局部索引 `sub = l % 3` 与 `sub + 1` 处分别置 $\alpha_0, \alpha_1$，其余置 0），对 3 个单纯形顶点在 `grain_baked` 对应数组层执行周期双线性 `dot(textureLoad(...), coef)` 并按 $w_m$ 加权合成为无量纲场 $\hat{\delta}_{R, k}$；
+   - 查既有 256 点 `GranularityCurve` 得目标 48 μm 标准差 $\sigma_{48, k}(c_k)$，并按第 19.4 节解析单像素增益 $g_{\text{px}} = c(0) / \sqrt{V_{48}}$ 计算 P0-5 低密度 $C^1$ 防偏置包络 $w_{\text{env}}(c_k) = \operatorname{smoothstep}(0,\; 3 s_{\text{grain}} \sigma_{48, k} g_{\text{px}},\; c_k)$：
+     $$\delta\tau_k = \ln(10) \cdot s_{\text{grain}} \cdot w_{\text{env}}(c_k) \cdot \sigma_{48, k}(c_k) \cdot \hat{\delta}_{R, k}$$
+     $$c'_k = \max\!\Bigl(0,\; c_k - \log_{10}\bigl(\max(1 + \delta\tau_k,\; 0.05)\bigr)\Bigr)$$
+
+### 26.5 显存布局、缓存治理（D-38）与实测验收
+
+- **显存与两级 LRU 缓存**：
+  - **Tier 1（每卷常驻精确 SAT 池，`MAX_GPU_GRAIN_TILES = 4`）**：彩色单卷 `12.75 MiB`（`3 × 17 × 256 × 256 × 4 B`）、黑白单卷 `4.25 MiB`（单通道），4 卷上限峰值 ≤ `51 MiB`；建表期复用单份 `4.32 MiB` 临时工作缓冲（浮点密度/透射率 + 规约槽）；
+  - **Tier 2（按 `(stock_id, pt_bits)` 缓存的预烘焙 `Rgba32Float` 纹理池，`MAX_GPU_GRAIN_BAKED = 2`）**：彩色单槽 `256²` `18.0 MiB`、`128²` `4.5 MiB`、`64²` `1.125 MiB`（黑白为 1/3），2 槽恰好同时命中交互拖动 `128²`（`4.5 MiB`）与松手全视口补全 `256²`（`18.0 MiB`），峰值 ≤ `22.5 MiB`，连续拖动与松手切换期间零重复烘焙；
+  - **`grain == 0.0` 惰性零分配**：用户关闭颗粒时绑定极小占位纹理与元数据，完全跳过 Tier 1 建表与 Tier 2 烘焙；
+  - **统一内存回收（D-38）**：`NegativeModel`（`ModelCache`）仅常驻 ~1 KB `GrainRecipe`（CPU 参考瓦片按需惰性构建并受 `FilmLibrary::trim_caches` 回收）；新增 `Stage::release_caches(&mut self)` 接入 `Pipeline::release_resources()` 与 `Scheduler::release_caches()`，一键清空 Tier 1、Tier 2 及建表临时显存。
+- **格式版本号**：`FilmStock` 维持 `format = 4`（34 份胶片包零改动），`EditState` 维持 `format = 8`（v1–v8 无损兼容）。
+- **双后端逐级对比与验收实测（2026-11-27，详见 `docs/measurements/2026-11-27-phase4a-macos.md`）**：
+  - `grain_tile_compute_and_sat_sampling_match_reference`（`S[256, 256] == 0` 精确逐位成立；`scale` / `rho` 阈值 ≤ `5 × 10⁻⁴`，`probe_grain_unit` 阈值 ≤ `2 × 10⁻³`）：
+    - Apple M1 Pro（Metal）：Portra 400 `1.515e-6 / 1.308e-6 / 5.539e-6`，Velvia 50 `5.862e-6 / 5.905e-6 / 1.692e-5`，Tri-X 400 `6.702e-7 / 1.810e-7 / 2.624e-6`；
+    - Linux Mesa 25.2.8 `llvmpipe`（Vulkan）：Portra 400 `2.451e-6 / 9.736e-7 / 5.124e-6`，Velvia 50 `3.414e-6 / 1.477e-6 / 6.574e-6`，Tri-X 400 `3.073e-7 / 1.975e-7 / 4.311e-6`；
+  - `NegativeStage` 最终输出 $c'$ 对 CPU f64 参考（7 组跨 `135 / 6x7 / 6x9 / super16` 与 1×–22× 放大，阈值 ≤ `2 × 10⁻⁴`）：Metal 实测 `6.530e-7` 至 `1.758e-5`；全 6 画幅（`Frame::ALL`）整幅 / 100% 视口 / 分块零接缝双后端全过；
+  - UX-06 跨尺度一致性（Super 16 / Half / 135 / 6×6 共 18 组 2×/4×/8×）：均值差 `0.00009–0.00102`（≤ `0.002`），标准差相对差 `-0.29% .. +3.13%`（≤ `4%`，验收 `10%`）；
+  - 第三层 `chain-check`（41 对 363 项全绿）：19 卷 `negative_granularity` 最坏 `max_relative = 1.80%`（≤ `2%`）、最坏 `max_aperture = 4.44%`（≤ `5%`）；`direct_scan_shadow_grain` 纯黑 `L* = 0.0`、−3 EV 暗部偏置 `0.0034 / 0.0068 ΔE00`（≤ `1.0`）；`cross_brand_granularity` 完整承接 Phase 3 定标基准；
+  - 换卷建表实测（M1 Pro Metal，目标 `< 250 ms`）：彩负 `Portra 400` `33.14–33.58 ms`（预烘焙 `1.68–1.70 ms`）、反转 `Velvia 50` `30.01–31.80 ms`（预烘焙 `0.82–0.87 ms`）、黑白 `Tri-X 400` `11.84–11.98 ms`（预烘焙 `1.08–1.14 ms`）；45 MP 出图 `329.2–437.5 ms`（PERF-03 ≤ `2000 ms`），拖负片交互 `p95 6.77–9.65 ms`（D-40 硬底线 ≤ `14 ms`）。
 
 ---
 

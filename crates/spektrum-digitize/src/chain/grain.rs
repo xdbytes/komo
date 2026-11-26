@@ -11,9 +11,9 @@
 //!
 //! 两种量法：
 //!
-//! - **折回**：引擎的单像素标准差是 48 μm 孔径 σ 的固定倍数（规格第 19.4 节的 `GrainKernel::gain`），除掉它
-//!   再比。查的是染料量和密度计之间的换算，不含像素尺度上的相关。
-//! - **真的用孔径量**：在七个像素尺度的渲染图上用 48 μm 圆孔径（按面积覆盖的权重）平均、再量标准差。像素
+//! - **基准 48 μm 孔径测量**：在 4500 万像素 135 画幅尺度（4.39 μm/px）的渲染灰块上直接以 48 μm 精确圆孔径
+//!   采集上万个互不重叠孔径读数，将孔径内平均染料量换算为密度计积分密度（Status M / 视觉密度），检验引擎与手册对齐；
+//! - **跨 7 尺度孔径一致性**：在七个像素尺度的渲染图上用 48 μm 圆孔径（按面积覆盖的权重）平均、再量标准差。像素
 //!   本身是面积平均，粗的尺度上量到的本来就比手册小（14 μm/px 约 0.91、23 μm/px 约 0.83），所以和“白噪声 ⊗
 //!   染料云 ⊗ 像素面积”的模型在同一张网格、同样的权重下的值比；6 μm/px 以下再直接和手册比。
 
@@ -36,17 +36,16 @@ use crate::pack::{Curve, at};
 
 /// 灰块的净密度（VISION3，绿层 Status M）。
 const NET_DENSITIES: [f64; 3] = [0.5, 1.0, 1.5];
-/// 灰块的大小（px）：宽 8192 px 是 4500 万像素出图的尺度（4.39 μm/px）。
-const SIZE: Size = Size::new(8192, 64);
-/// 换成密度的像素：隔这么多个取一个（换一个要积分 81 个波长）。
-const SAMPLE_EVERY: usize = 16;
+/// 基准 48 μm 圆孔径测量的灰块大小（px）：宽 8192 px 是 4500 万像素 135 画幅尺度（4.39 μm/px），
+/// 高 352 px 可排布 744 × 32 = 23,808 个互不重叠 48 μm 圆孔径，统计标准误差约 0.46%。
+const SIZE: Size = Size::new(8192, 352);
 
 /// 真的用孔径量的尺度：135 画幅的渲染宽度（px），依次是 1.53（16 mm 画幅 4500 万像素的尺度）、3.09、4.39、
-/// 6.0、9.0、14.06、23.4 μm/px，和各自渲染的高度（孔径的个数约 2000–10000，σ 的统计误差 0.7%–1.6%）。
+/// 6.0、9.0、14.06、23.4 μm/px，和各自渲染的高度（孔径的个数约 4500–16000，σ 的统计误差 ≤ 1.0%）。
 const APERTURE_SCALES: [(u32, u32); 7] = [
-    (23_529, 100),
-    (11_648, 100),
-    (8192, 90),
+    (23_529, 192),
+    (11_648, 128),
+    (8192, 110),
     (6000, 100),
     (4000, 100),
     (2560, 100),
@@ -236,7 +235,7 @@ fn render_gray(pair: &Pair, size: Size, log_h: f64) -> Vec<[f64; 3]> {
     trace_negative_image(model, &params, size, &pixels).c_out
 }
 
-/// 折回的读数：按三个光谱乘积读密度，三个通道的净密度均值、折回 48 μm 孔径的 σ。
+/// 48 μm 圆孔径读数：按三个光谱乘积读密度，三个通道的净密度均值与 48 μm 圆孔径 σ。
 struct Reading {
     density: [f64; 3],
     sigma: [f64; 3],
@@ -246,17 +245,56 @@ fn read_gray(pair: &Pair, products: &[Spectrum; 3], log_h: f64) -> Reading {
     let dyes = dyes(&pair.negative);
     let g = &pair.model.granularity;
     let px_um = spatial::pixel_um(SIZE, Frame::F135);
-    let gain = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um).gain();
-    let densities: Vec<[f64; 3]> = render_gray(pair, SIZE, log_h)
-        .iter()
-        .step_by(SAMPLE_EVERY)
-        .map(|&c| net_densities(products, &dyes, c))
-        .collect();
+    let (side, weights) = aperture_weights(g.aperture_um / px_um);
+    let expected =
+        aperture_window_factor(g.aperture_um, g.cloud_diameter_um, px_um, side, &weights);
+    let image = render_gray(pair, SIZE, log_h);
+    let (w, h) = (SIZE.width as usize, SIZE.height as usize);
+    let mut densities = Vec::new();
+    for y in (0..=h - side).step_by(side) {
+        for x in (0..=w - side).step_by(side) {
+            // 按微密度计光学定义在光透射率域面积平均各染料层透射率 10^{-c_k}，再取 -log10 回到有效染料量。
+            let mut trans = [0.0; 3];
+            for (i, &weight) in weights.iter().enumerate() {
+                if weight == 0.0 {
+                    continue;
+                }
+                let c = image[(y + i / side) * w + x + i % side];
+                for k in 0..3 {
+                    trans[k] += weight * 10f64.powf(-c[k]);
+                }
+            }
+            let c_eff = trans.map(|t| -t.max(1e-12).log10());
+            densities.push(net_densities(products, &dyes, c_eff));
+        }
+    }
     let column = |k: usize| mean_std(&densities.iter().map(|v| v[k]).collect::<Vec<_>>());
     Reading {
         density: std::array::from_fn(|k| column(k).0),
-        sigma: std::array::from_fn(|k| column(k).1 / gain),
+        sigma: std::array::from_fn(|k| column(k).1 / expected),
     }
+}
+
+/// 像素离散网格（像素边长 `px_um`）与 48 μm 圆孔径核叠加后，相对连续 48 μm 圆孔径的理论标准差比值。
+fn aperture_window_factor(
+    aperture_um: f64,
+    cloud_diameter_um: f64,
+    px_um: f64,
+    side: usize,
+    weights: &[f64],
+) -> f64 {
+    let lags: Vec<f64> = (0..side)
+        .map(|m| spatial::grain_covariance(cloud_diameter_um, px_um, m))
+        .collect();
+    let mut variance = 0.0;
+    for (i, a) in weights.iter().enumerate().filter(|(_, w)| **w != 0.0) {
+        for (j, b) in weights.iter().enumerate().filter(|(_, w)| **w != 0.0) {
+            variance +=
+                a * b * lags[(i % side).abs_diff(j % side)] * lags[(i / side).abs_diff(j / side)];
+        }
+    }
+    let reference = spatial::grain_aperture_variance(aperture_um, cloud_diameter_um);
+    (variance / reference).sqrt()
 }
 
 /// 圆孔径落在像素网格上的面积覆盖权重（边长 `side`，归一），圆心在中间那个像素的中心。
@@ -299,31 +337,25 @@ fn read_apertures(
     let mut readings = Vec::new();
     for y in (0..=h - side).step_by(side) {
         for x in (0..=w - side).step_by(side) {
-            let mut sum = [0.0; 3];
+            let mut trans = [0.0; 3];
             for (i, &weight) in weights.iter().enumerate() {
+                if weight == 0.0 {
+                    continue;
+                }
                 let c = image[(y + i / side) * w + x + i % side];
                 for k in 0..3 {
-                    sum[k] += weight * c[k];
+                    trans[k] += weight * 10f64.powf(-c[k]);
                 }
             }
-            readings.push(net_densities(products, &dyes, sum));
+            let c_eff = trans.map(|t| -t.max(1e-12).log10());
+            readings.push(net_densities(products, &dyes, c_eff));
         }
     }
     let sigma =
         std::array::from_fn(|k| mean_std(&readings.iter().map(|v| v[k]).collect::<Vec<_>>()).1);
-    // 模型：可分离的协方差 c(m) c(n)，48 μm 孔径的 σ 归一成 1。
-    let lags: Vec<f64> = (0..side)
-        .map(|m| spatial::grain_covariance(g.cloud_diameter_um, px_um, m))
-        .collect();
-    let mut variance = 0.0;
-    for (i, a) in weights.iter().enumerate().filter(|(_, w)| **w != 0.0) {
-        for (j, b) in weights.iter().enumerate().filter(|(_, w)| **w != 0.0) {
-            variance +=
-                a * b * lags[(i % side).abs_diff(j % side)] * lags[(i / side).abs_diff(j / side)];
-        }
-    }
-    let reference = spatial::grain_aperture_variance(g.aperture_um, g.cloud_diameter_um);
-    (sigma, (variance / reference).sqrt())
+    let expected =
+        aperture_window_factor(g.aperture_um, g.cloud_diameter_um, px_um, side, &weights);
+    (sigma, expected)
 }
 
 /// 一块灰在各个像素尺度上用孔径量的 σ：记下引擎 ÷ 手册、模型该有的比值，返回最大的相对差。

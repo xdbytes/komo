@@ -3734,10 +3734,10 @@ notes = ["256×64 均匀暗块（135 画幅，全量颗粒），检验低密度 
 
 [check.measured]
 black_l_star = 0.0
-dark_3ev_bias_de00 = 0.002
-dark_3ev_grain_a = 0.3519
-dark_3ev_grain_b = 1.0276
-dark_3ev_grain_l = 1.7929
+dark_3ev_bias_de00 = 0.0034
+dark_3ev_grain_a = 0.3549
+dark_3ev_grain_b = 1.0255
+dark_3ev_grain_l = 1.7923
 dark_3ev_ref_l = 1.7911
 
 [[check]]
@@ -5204,10 +5204,10 @@ notes = ["256×64 均匀暗块（135 画幅，全量颗粒），检验低密度 
 
 [check.measured]
 black_l_star = 0.0
-dark_3ev_bias_de00 = 0.0136
-dark_3ev_grain_a = 3.0797
-dark_3ev_grain_b = 0.0421
-dark_3ev_grain_l = 2.4524
+dark_3ev_bias_de00 = 0.0068
+dark_3ev_grain_a = 3.0759
+dark_3ev_grain_b = 0.0483
+dark_3ev_grain_l = 2.4522
 dark_3ev_ref_l = 2.4496
 
 [[check]]
@@ -8468,24 +8468,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.983
+"aperture_1.53um" = 1.0026
 "aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9259
+"aperture_14.06um" = 0.9311
 "aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7765
+"aperture_23.44um" = 0.7688
 "aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9695
+"aperture_3.09um" = 1.0019
 "aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9911
+"aperture_4.39um" = 0.9934
 "aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9822
+"aperture_6.00um" = 0.9714
 "aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9649
+"aperture_9.00um" = 0.9652
 "aperture_9.00um_model" = 0.9605
-max_aperture = 0.0305
-max_relative = 0.0066
+max_aperture = 0.0286
+max_relative = 0.0141
 visual_datasheet = 3.0
-visual_engine = 2.9801
+visual_engine = 3.0424
 
 [[check]]
 check = "negative_granularity"
@@ -8496,24 +8496,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.99
+"aperture_1.53um" = 0.988
 "aperture_1.53um_model" = 0.9985
-"aperture_14.06um" = 0.9285
+"aperture_14.06um" = 0.9471
 "aperture_14.06um_model" = 0.9299
-"aperture_23.44um" = 0.7784
+"aperture_23.44um" = 0.7915
 "aperture_23.44um_model" = 0.7817
-"aperture_3.09um" = 0.9714
+"aperture_3.09um" = 0.9928
 "aperture_3.09um_model" = 0.9936
-"aperture_4.39um" = 0.9926
+"aperture_4.39um" = 1.0182
 "aperture_4.39um_model" = 0.9877
-"aperture_6.00um" = 0.9849
+"aperture_6.00um" = 0.991
 "aperture_6.00um_model" = 0.9732
-"aperture_9.00um" = 0.9678
+"aperture_9.00um" = 0.9899
 "aperture_9.00um_model" = 0.963
-max_aperture = 0.0286
-max_relative = 0.0077
+max_aperture = 0.0309
+max_relative = 0.0163
 visual_datasheet = 4.0
-visual_engine = 3.9693
+visual_engine = 4.0654
 
 [[check]]
 check = "negative_granularity"
@@ -8524,24 +8524,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9895
+"aperture_1.53um" = 1.0084
 "aperture_1.53um_model" = 0.9985
-"aperture_14.06um" = 0.9284
+"aperture_14.06um" = 0.931
 "aperture_14.06um_model" = 0.9299
-"aperture_23.44um" = 0.7784
+"aperture_23.44um" = 0.7907
 "aperture_23.44um_model" = 0.7817
-"aperture_3.09um" = 0.9716
+"aperture_3.09um" = 0.9891
 "aperture_3.09um_model" = 0.9936
-"aperture_4.39um" = 0.9927
+"aperture_4.39um" = 1.0073
 "aperture_4.39um_model" = 0.9877
-"aperture_6.00um" = 0.9851
+"aperture_6.00um" = 0.9774
 "aperture_6.00um_model" = 0.9732
-"aperture_9.00um" = 0.9679
+"aperture_9.00um" = 0.9674
 "aperture_9.00um_model" = 0.963
-max_aperture = 0.0284
+max_aperture = 0.0226
 max_relative = 0.0078
 visual_datasheet = 4.0
-visual_engine = 3.9686
+visual_engine = 4.0314
 
 [[check]]
 check = "negative_granularity"
@@ -8552,24 +8552,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9876
+"aperture_1.53um" = 0.9975
 "aperture_1.53um_model" = 0.9986
-"aperture_14.06um" = 0.9282
+"aperture_14.06um" = 0.9363
 "aperture_14.06um_model" = 0.931
-"aperture_23.44um" = 0.7795
+"aperture_23.44um" = 0.7749
 "aperture_23.44um_model" = 0.7828
-"aperture_3.09um" = 0.9728
+"aperture_3.09um" = 0.9901
 "aperture_3.09um_model" = 0.994
-"aperture_4.39um" = 0.9939
+"aperture_4.39um" = 1.0039
 "aperture_4.39um_model" = 0.9884
-"aperture_6.00um" = 0.9868
+"aperture_6.00um" = 0.9799
 "aperture_6.00um_model" = 0.9745
-"aperture_9.00um" = 0.9698
+"aperture_9.00um" = 0.9595
 "aperture_9.00um_model" = 0.9642
-max_aperture = 0.0272
-max_relative = 0.0089
+max_aperture = 0.0201
+max_relative = 0.0007
 visual_datasheet = 4.0
-visual_engine = 3.9642
+visual_engine = 3.9972
 
 [[check]]
 check = "negative_granularity"
@@ -8580,24 +8580,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9821
+"aperture_1.53um" = 1.0006
 "aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.926
+"aperture_14.06um" = 0.9439
 "aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.777
+"aperture_23.44um" = 0.7772
 "aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9701
+"aperture_3.09um" = 0.9957
 "aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9917
+"aperture_4.39um" = 0.9863
 "aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9828
+"aperture_6.00um" = 0.982
 "aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9656
+"aperture_9.00um" = 0.966
 "aperture_9.00um_model" = 0.9605
-max_aperture = 0.0299
-max_relative = 0.0063
+max_aperture = 0.018
+max_relative = 0.0054
 visual_datasheet = 3.0
-visual_engine = 2.9811
+visual_engine = 3.0163
 
 [[check]]
 check = "negative_granularity"
@@ -8608,40 +8608,40 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9943
+"aperture_1.53um" = 0.9964
 "aperture_1.53um_model" = 0.9983
-"aperture_14.06um" = 0.9319
+"aperture_14.06um" = 0.9285
 "aperture_14.06um_model" = 0.9288
-"aperture_23.44um" = 0.7859
+"aperture_23.44um" = 0.7729
 "aperture_23.44um_model" = 0.7807
-"aperture_3.09um" = 0.9824
+"aperture_3.09um" = 0.993
 "aperture_3.09um_model" = 0.9932
-"aperture_4.39um" = 0.9916
+"aperture_4.39um" = 0.9884
 "aperture_4.39um_model" = 0.9869
-"aperture_6.00um" = 0.9801
+"aperture_6.00um" = 0.9752
 "aperture_6.00um_model" = 0.9718
-"aperture_9.00um" = 0.9694
+"aperture_9.00um" = 0.9648
 "aperture_9.00um_model" = 0.9617
-"blue_0.5_datasheet" = 15.6642
-"blue_0.5_engine" = 15.801
-"blue_1.5_datasheet" = 15.7095
-"blue_1.5_engine" = 15.7159
-blue_1_datasheet = 15.1995
-blue_1_engine = 15.1948
-"green_0.5_datasheet" = 7.7024
-"green_0.5_engine" = 7.6883
-"green_1.5_datasheet" = 6.3864
-"green_1.5_engine" = 6.3251
-green_1_datasheet = 6.3784
-green_1_engine = 6.3698
-max_aperture = 0.0199
-max_relative = 0.0096
-"red_0.5_datasheet" = 6.5236
-"red_0.5_engine" = 6.5316
+"blue_0.5_datasheet" = 15.6627
+"blue_0.5_engine" = 15.847
+"blue_1.5_datasheet" = 15.7086
+"blue_1.5_engine" = 15.7985
+blue_1_datasheet = 15.2001
+blue_1_engine = 15.2949
+"green_0.5_datasheet" = 7.7031
+"green_0.5_engine" = 7.7812
+"green_1.5_datasheet" = 6.3858
+"green_1.5_engine" = 6.2814
+green_1_datasheet = 6.3794
+green_1_engine = 6.3785
+max_aperture = 0.0248
+max_relative = 0.0163
+"red_0.5_datasheet" = 6.5237
+"red_0.5_engine" = 6.5821
 "red_1.5_datasheet" = 5.3316
-"red_1.5_engine" = 5.3031
-red_1_datasheet = 5.1021
-red_1_engine = 5.0921
+"red_1.5_engine" = 5.3603
+red_1_datasheet = 5.102
+red_1_engine = 5.1766
 
 [[check]]
 check = "negative_granularity"
@@ -8652,40 +8652,40 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9926
+"aperture_1.53um" = 0.9996
 "aperture_1.53um_model" = 0.9985
-"aperture_14.06um" = 0.9303
+"aperture_14.06um" = 0.9304
 "aperture_14.06um_model" = 0.9299
-"aperture_23.44um" = 0.7851
+"aperture_23.44um" = 0.7772
 "aperture_23.44um_model" = 0.7817
-"aperture_3.09um" = 0.9808
+"aperture_3.09um" = 0.9962
 "aperture_3.09um_model" = 0.9936
-"aperture_4.39um" = 0.9901
+"aperture_4.39um" = 0.9894
 "aperture_4.39um_model" = 0.9877
-"aperture_6.00um" = 0.9795
+"aperture_6.00um" = 0.9823
 "aperture_6.00um_model" = 0.9732
-"aperture_9.00um" = 0.9687
+"aperture_9.00um" = 0.969
 "aperture_9.00um_model" = 0.963
-"blue_0.5_datasheet" = 13.201
-"blue_0.5_engine" = 13.2778
+"blue_0.5_datasheet" = 13.2006
+"blue_0.5_engine" = 13.4377
 "blue_1.5_datasheet" = 12.2358
-"blue_1.5_engine" = 12.2511
-blue_1_datasheet = 13.1176
-blue_1_engine = 13.1053
-"green_0.5_datasheet" = 7.959
-"green_0.5_engine" = 7.9143
-"green_1.5_datasheet" = 6.8897
-"green_1.5_engine" = 6.8448
-green_1_datasheet = 6.3096
-green_1_engine = 6.2721
-max_aperture = 0.0205
-max_relative = 0.0065
+"blue_1.5_engine" = 12.2825
+blue_1_datasheet = 13.1177
+blue_1_engine = 13.2382
+"green_0.5_datasheet" = 7.9568
+"green_0.5_engine" = 8.0143
+"green_1.5_datasheet" = 6.8888
+"green_1.5_engine" = 6.8486
+green_1_datasheet = 6.31
+green_1_engine = 6.3102
+max_aperture = 0.0177
+max_relative = 0.018
 "red_0.5_datasheet" = 7.6563
-"red_0.5_engine" = 7.647
-"red_1.5_datasheet" = 5.0725
-"red_1.5_engine" = 5.0502
-red_1_datasheet = 5.6625
-red_1_engine = 5.6409
+"red_0.5_engine" = 7.6934
+"red_1.5_datasheet" = 5.0726
+"red_1.5_engine" = 5.1152
+red_1_datasheet = 5.6626
+red_1_engine = 5.6725
 
 [[check]]
 check = "negative_granularity"
@@ -8696,40 +8696,40 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9977
+"aperture_1.53um" = 0.9966
 "aperture_1.53um_model" = 0.9986
-"aperture_14.06um" = 0.9347
+"aperture_14.06um" = 0.9314
 "aperture_14.06um_model" = 0.9321
-"aperture_23.44um" = 0.7895
+"aperture_23.44um" = 0.7747
 "aperture_23.44um_model" = 0.784
-"aperture_3.09um" = 0.9841
+"aperture_3.09um" = 0.9993
 "aperture_3.09um_model" = 0.9943
-"aperture_4.39um" = 0.9937
+"aperture_4.39um" = 0.9861
 "aperture_4.39um_model" = 0.989
-"aperture_6.00um" = 0.9831
+"aperture_6.00um" = 0.9849
 "aperture_6.00um_model" = 0.9757
-"aperture_9.00um" = 0.974
+"aperture_9.00um" = 0.969
 "aperture_9.00um_model" = 0.9654
-"blue_0.5_datasheet" = 25.2286
-"blue_0.5_engine" = 25.3001
-"blue_1.5_datasheet" = 19.9363
-"blue_1.5_engine" = 19.9212
-blue_1_datasheet = 19.136
-blue_1_engine = 19.127
-"green_0.5_datasheet" = 9.4934
-"green_0.5_engine" = 9.4691
-"green_1.5_datasheet" = 8.2318
-"green_1.5_engine" = 8.1516
-green_1_datasheet = 7.0968
-green_1_engine = 7.0773
-max_aperture = 0.0169
-max_relative = 0.0097
-"red_0.5_datasheet" = 7.4079
-"red_0.5_engine" = 7.4319
+"blue_0.5_datasheet" = 25.2147
+"blue_0.5_engine" = 25.3673
+"blue_1.5_datasheet" = 19.936
+"blue_1.5_engine" = 19.9226
+blue_1_datasheet = 19.1362
+blue_1_engine = 19.1719
+"green_0.5_datasheet" = 9.4895
+"green_0.5_engine" = 9.6557
+"green_1.5_datasheet" = 8.231
+"green_1.5_engine" = 8.2573
+green_1_datasheet = 7.0965
+green_1_engine = 7.1772
+max_aperture = 0.0151
+max_relative = 0.0175
+"red_0.5_datasheet" = 7.4085
+"red_0.5_engine" = 7.4027
 "red_1.5_datasheet" = 5.984
-"red_1.5_engine" = 5.9689
-red_1_datasheet = 6.015
-red_1_engine = 6.024
+"red_1.5_engine" = 5.9814
+red_1_datasheet = 6.0149
+red_1_engine = 6.004
 
 [[check]]
 check = "negative_granularity"
@@ -8740,40 +8740,40 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9957
+"aperture_1.53um" = 0.9914
 "aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9319
+"aperture_14.06um" = 0.9336
 "aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7854
+"aperture_23.44um" = 0.7762
 "aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9825
+"aperture_3.09um" = 0.9883
 "aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9913
+"aperture_4.39um" = 0.9773
 "aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9788
+"aperture_6.00um" = 0.9724
 "aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9685
+"aperture_9.00um" = 0.9661
 "aperture_9.00um_model" = 0.9605
-"blue_0.5_datasheet" = 10.2878
-"blue_0.5_engine" = 10.2575
-"blue_1.5_datasheet" = 8.226
-"blue_1.5_engine" = 8.2127
-blue_1_datasheet = 8.4252
-blue_1_engine = 8.4762
-"green_0.5_datasheet" = 4.8824
-"green_0.5_engine" = 4.8634
+"blue_0.5_datasheet" = 10.2875
+"blue_0.5_engine" = 10.3379
+"blue_1.5_datasheet" = 8.2263
+"blue_1.5_engine" = 8.2186
+blue_1_datasheet = 8.4259
+blue_1_engine = 8.4685
+"green_0.5_datasheet" = 4.882
+"green_0.5_engine" = 4.8963
 "green_1.5_datasheet" = 4.8376
-"green_1.5_engine" = 4.8092
-green_1_datasheet = 4.4042
-green_1_engine = 4.4045
-max_aperture = 0.0212
-max_relative = 0.0065
-"red_0.5_datasheet" = 4.7151
-"red_0.5_engine" = 4.6997
-"red_1.5_datasheet" = 3.8512
-"red_1.5_engine" = 3.8571
+"green_1.5_engine" = 4.8585
+green_1_datasheet = 4.4043
+green_1_engine = 4.4421
+max_aperture = 0.0276
+max_relative = 0.0142
+"red_0.5_datasheet" = 4.715
+"red_0.5_engine" = 4.7817
+"red_1.5_datasheet" = 3.8513
+"red_1.5_engine" = 3.8856
 red_1_datasheet = 4.7998
-red_1_engine = 4.7685
+red_1_engine = 4.7938
 
 [[check]]
 check = "negative_granularity"
@@ -8784,24 +8784,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9788
+"aperture_1.53um" = 0.9946
 "aperture_1.53um_model" = 0.9983
-"aperture_14.06um" = 0.9251
+"aperture_14.06um" = 0.9345
 "aperture_14.06um_model" = 0.9283
-"aperture_23.44um" = 0.7776
+"aperture_23.44um" = 0.7895
 "aperture_23.44um_model" = 0.7801
-"aperture_3.09um" = 0.969
+"aperture_3.09um" = 0.9891
 "aperture_3.09um_model" = 0.9929
-"aperture_4.39um" = 0.9917
+"aperture_4.39um" = 0.9889
 "aperture_4.39um_model" = 0.9864
-"aperture_6.00um" = 0.9808
+"aperture_6.00um" = 0.9759
 "aperture_6.00um_model" = 0.971
-"aperture_9.00um" = 0.9667
+"aperture_9.00um" = 0.9631
 "aperture_9.00um_model" = 0.9611
-max_aperture = 0.031
-max_relative = 0.0073
+max_aperture = 0.0241
+max_relative = 0.0053
 visual_datasheet = 9.0
-visual_engine = 8.934
+visual_engine = 9.0478
 
 [[check]]
 check = "negative_granularity"
@@ -8812,24 +8812,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9776
+"aperture_1.53um" = 0.9953
 "aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9247
+"aperture_14.06um" = 0.9321
 "aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7773
+"aperture_23.44um" = 0.782
 "aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.969
+"aperture_3.09um" = 1.0008
 "aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9915
+"aperture_4.39um" = 0.9934
 "aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9807
+"aperture_6.00um" = 0.9809
 "aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.966
+"aperture_9.00um" = 0.9528
 "aperture_9.00um_model" = 0.9605
-max_aperture = 0.031
-max_relative = 0.007
+max_aperture = 0.0191
+max_relative = 0.0044
 visual_datasheet = 8.0
-visual_engine = 7.944
+visual_engine = 8.0356
 
 [[check]]
 check = "negative_granularity"
@@ -8840,24 +8840,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9784
+"aperture_1.53um" = 1.0079
 "aperture_1.53um_model" = 0.998
-"aperture_14.06um" = 0.9246
+"aperture_14.06um" = 0.9293
 "aperture_14.06um_model" = 0.9269
-"aperture_23.44um" = 0.776
+"aperture_23.44um" = 0.7733
 "aperture_23.44um_model" = 0.7787
-"aperture_3.09um" = 0.9684
+"aperture_3.09um" = 0.9904
 "aperture_3.09um_model" = 0.992
-"aperture_4.39um" = 0.9904
+"aperture_4.39um" = 0.9849
 "aperture_4.39um_model" = 0.985
-"aperture_6.00um" = 0.9807
+"aperture_6.00um" = 0.971
 "aperture_6.00um_model" = 0.9685
-"aperture_9.00um" = 0.9607
+"aperture_9.00um" = 0.9574
 "aperture_9.00um_model" = 0.9592
-max_aperture = 0.0316
-max_relative = 0.006
+max_aperture = 0.029
+max_relative = 0.0093
 visual_datasheet = 7.0
-visual_engine = 6.958
+visual_engine = 7.0651
 
 [[check]]
 check = "negative_granularity"
@@ -8868,24 +8868,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9795
+"aperture_1.53um" = 0.9925
 "aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9254
+"aperture_14.06um" = 0.9162
 "aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7771
+"aperture_23.44um" = 0.7651
 "aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9701
+"aperture_3.09um" = 1.0004
 "aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9918
+"aperture_4.39um" = 1.004
 "aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9829
+"aperture_6.00um" = 0.9556
 "aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9659
+"aperture_9.00um" = 0.9639
 "aperture_9.00um_model" = 0.9605
-max_aperture = 0.0299
-max_relative = 0.0066
+max_aperture = 0.0444
+max_relative = 0.0044
 visual_datasheet = 8.0
-visual_engine = 7.9474
+visual_engine = 8.0354
 
 [[check]]
 check = "negative_granularity"
@@ -8896,24 +8896,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9794
+"aperture_1.53um" = 0.9884
 "aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9252
+"aperture_14.06um" = 0.9037
 "aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7771
+"aperture_23.44um" = 0.7568
 "aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9697
+"aperture_3.09um" = 1.0031
 "aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9916
+"aperture_4.39um" = 0.9958
 "aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9822
+"aperture_6.00um" = 0.9732
 "aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9658
+"aperture_9.00um" = 0.9571
 "aperture_9.00um_model" = 0.9605
-max_aperture = 0.0303
-max_relative = 0.0068
+max_aperture = 0.0293
+max_relative = 0.0151
 visual_datasheet = 8.0
-visual_engine = 7.9452
+visual_engine = 7.8794
 
 [[check]]
 check = "negative_granularity"
@@ -8924,24 +8924,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.98
+"aperture_1.53um" = 0.9996
 "aperture_1.53um_model" = 0.9985
-"aperture_14.06um" = 0.9257
+"aperture_14.06um" = 0.9335
 "aperture_14.06um_model" = 0.9299
-"aperture_23.44um" = 0.7787
+"aperture_23.44um" = 0.7555
 "aperture_23.44um_model" = 0.7817
-"aperture_3.09um" = 0.9714
+"aperture_3.09um" = 1.0065
 "aperture_3.09um_model" = 0.9936
-"aperture_4.39um" = 0.9932
+"aperture_4.39um" = 0.9866
 "aperture_4.39um_model" = 0.9877
-"aperture_6.00um" = 0.985
+"aperture_6.00um" = 0.9848
 "aperture_6.00um_model" = 0.9732
-"aperture_9.00um" = 0.9688
+"aperture_9.00um" = 0.9643
 "aperture_9.00um_model" = 0.963
-max_aperture = 0.0286
+max_aperture = 0.0335
 max_relative = 0.009
 visual_datasheet = 11.0
-visual_engine = 10.9012
+visual_engine = 11.0994
 
 [[check]]
 check = "negative_granularity"
@@ -8952,24 +8952,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9872
+"aperture_1.53um" = 1.0073
 "aperture_1.53um_model" = 0.9983
 "aperture_14.06um" = 0.9277
 "aperture_14.06um_model" = 0.9288
-"aperture_23.44um" = 0.7777
+"aperture_23.44um" = 0.7641
 "aperture_23.44um_model" = 0.7807
-"aperture_3.09um" = 0.9733
+"aperture_3.09um" = 1.011
 "aperture_3.09um_model" = 0.9932
-"aperture_4.39um" = 0.9931
+"aperture_4.39um" = 0.9999
 "aperture_4.39um_model" = 0.9869
-"aperture_6.00um" = 0.9874
+"aperture_6.00um" = 0.9784
 "aperture_6.00um_model" = 0.9718
-"aperture_9.00um" = 0.9669
+"aperture_9.00um" = 0.9616
 "aperture_9.00um_model" = 0.9617
-max_aperture = 0.0267
-max_relative = 0.0071
+max_aperture = 0.0216
+max_relative = 0.0065
 visual_datasheet = 10.0
-visual_engine = 9.9289
+visual_engine = 10.065
 
 [[check]]
 check = "negative_granularity"
@@ -8980,24 +8980,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9784
+"aperture_1.53um" = 1.0154
 "aperture_1.53um_model" = 0.9986
-"aperture_14.06um" = 0.9296
+"aperture_14.06um" = 0.9391
 "aperture_14.06um_model" = 0.931
-"aperture_23.44um" = 0.7881
+"aperture_23.44um" = 0.7928
 "aperture_23.44um_model" = 0.7828
-"aperture_3.09um" = 0.977
+"aperture_3.09um" = 1.0074
 "aperture_3.09um_model" = 0.994
-"aperture_4.39um" = 0.9985
+"aperture_4.39um" = 0.9892
 "aperture_4.39um_model" = 0.9884
-"aperture_6.00um" = 0.9734
+"aperture_6.00um" = 0.9785
 "aperture_6.00um_model" = 0.9745
-"aperture_9.00um" = 0.979
+"aperture_9.00um" = 0.9786
 "aperture_9.00um_model" = 0.9642
-max_aperture = 0.0266
-max_relative = 0.0026
+max_aperture = 0.0215
+max_relative = 0.004
 visual_datasheet = 17.0
-visual_engine = 16.9556
+visual_engine = 17.0677
 
 [[check]]
 check = "negative_granularity"
@@ -9008,24 +9008,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9787
+"aperture_1.53um" = 1.0008
 "aperture_1.53um_model" = 0.998
-"aperture_14.06um" = 0.9279
+"aperture_14.06um" = 0.9237
 "aperture_14.06um_model" = 0.9269
-"aperture_23.44um" = 0.7846
+"aperture_23.44um" = 0.7674
 "aperture_23.44um_model" = 0.7787
-"aperture_3.09um" = 0.9743
+"aperture_3.09um" = 0.9938
 "aperture_3.09um_model" = 0.992
-"aperture_4.39um" = 0.9956
+"aperture_4.39um" = 0.9845
 "aperture_4.39um_model" = 0.985
-"aperture_6.00um" = 0.9675
+"aperture_6.00um" = 0.9784
 "aperture_6.00um_model" = 0.9685
-"aperture_9.00um" = 0.9703
+"aperture_9.00um" = 0.9537
 "aperture_9.00um_model" = 0.9592
-max_aperture = 0.0325
-max_relative = 0.0041
+max_aperture = 0.0216
+max_relative = 0.001
 visual_datasheet = 8.0
-visual_engine = 7.9669
+visual_engine = 8.0081
 
 [[check]]
 check = "negative_granularity"
@@ -9036,24 +9036,24 @@ limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔
 notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.9786
+"aperture_1.53um" = 1.0068
 "aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9283
+"aperture_14.06um" = 0.93
 "aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7854
+"aperture_23.44um" = 0.7667
 "aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9751
+"aperture_3.09um" = 0.9894
 "aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9964
+"aperture_4.39um" = 0.9842
 "aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9691
+"aperture_6.00um" = 0.967
 "aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9748
+"aperture_9.00um" = 0.9646
 "aperture_9.00um_model" = 0.9605
-max_aperture = 0.0309
-max_relative = 0.0041
+max_aperture = 0.033
+max_relative = 0.0036
 visual_datasheet = 10.0
-visual_engine = 9.9591
+visual_engine = 10.0363
 
 [[check]]
 check = "cross_brand_granularity"

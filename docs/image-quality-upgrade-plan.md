@@ -256,6 +256,8 @@
   - 换卷时用 WGSL Compute 一次性生成瓦片（目标 M1 Pro < 0.2 s，驻留 `ModelCache` 并在 `trim_caches` 中受控回收）；
   - 渲染期每个像素按物理画幅坐标（mm）通过双层错位旋转无缝拼接块查 SAT（仅 4 次角点采样即可得任意像素面积的精确光透射率均值，再取 $-\lg T$），完美实现“100% 放大见真晶体染料云、缩略图与高分降采样强一致、暗部/高光颗粒统计自然且零帧率回退”。
 
+> **Phase 4A 完成小结（2026-11-27）**：已按项目所有者拍板方案（`1A / 2A / 3A / 4A`）全部闭环落地。① 彻底替换旧像素网格滤波噪声（移除 `GRAIN_RADIUS = 1..8` 16 份特化管线与共享内存卷积），新建 [`crates/spektrum-core/src/film/grain.rs`](../crates/spektrum-core/src/film/grain.rs)、[`grain_tile.wgsl`](../crates/spektrum-core/src/film/grain_tile.wgsl) 与 [`grain_bake.wgsl`](../crates/spektrum-core/src/film/grain_bake.wgsl)，在固定物理毫米坐标（`256 × 256` 纹元、`1.5 μm/纹元` 覆盖 `384 μm × 384 μm`、17 档单调共享显影）上构建泊松涂布三速级卤化银晶体群 + C-41 Jarvis 扩散饱和平顶染料云 / E-6 二显留存逆序 / 黑白 Nutting 4 阶超高斯单色银粒模型，覆盖全部 3 类胶片与全部 6 个 `Frame::ALL`（7 种物理画幅）；② 采用两级 GPU 加速与 D-04 零漂移方案：Tier 1 经 11 个 WGSL Compute 入口生成精确零均值 Q14 `i32` 2D SAT（`S[256, 256] ≡ 0` 逐位成立，4 卷 LRU ≤ `51 MiB`）与 48 μm 精确圆孔径弦积分标定，Tier 2 按当前帧共享物理像素尺寸 `pt` 预烘焙自适应步长（`1 / 2 / 4`）`Rgba32Float` 2D 数组纹理（2 槽 LRU ≤ `22.5 MiB`），渲染期以 3 层 3-着色互斥 $D_4$ 正交旋转单纯形无缝拼接 + 三通道独立 `ch_hash = tile_ch` + 标量化 `dot` 双线性读取并叠 P0-5 防偏置包络回转密度域；`grain == 0.0` 惰性零分配，`Stage::release_caches` 接入 `Scheduler::release_caches` 落实 D-38 显存回收；③ `FilmStock` 维持 `format = 4`、`EditState` 维持 `format = 8`；`check` 38 册 141 项、`chain-check` 41 对 363 项全过（19 卷 `negative_granularity` ≤ `1.80%` / 7 尺度 ≤ `4.44%`、`direct_scan_shadow_grain` 纯黑 `L* = 0` 与 −3 EV 偏置 `0.0034 / 0.0068 ΔE00`、`cross_brand_granularity` 完整承接 Phase 3）；UX-06 18 组（含 Super 16）标准差差 `-0.29% .. +3.13%`（≤ `4%`）；集中刷新 16 张胶片链金样图（16 张输入/显示/导出金样图逐字节未变）；macOS Metal 与 Linux Docker lavapipe 双后端均 **`450/450`** 全过、`aarch64-apple-ios` 与双 `cargo deny` 全绿；性能详记于 [`docs/measurements/2026-11-27-phase4a-macos.md`](measurements/2026-11-27-phase4a-macos.md)（M1 Pro 换卷建表 `11.8–33.6 ms`、预烘焙 `0.82–1.70 ms`、45 MP 出图 `329.2–437.5 ms`、拖负片交互 `p95 6.77–9.65 ms`、桌面 `--bench` 合计 `p95 5.03–11.50 ms`、内存趋势 `+0.000 MiB/min`，全面守住 D-40 与 PERF-03 红线）。
+
 ### 5.2 子项 4B：多层光学传输片基光晕
 
 - **核心原理**：
@@ -288,7 +290,8 @@
 | **已完成（2026-11-26）** | **Phase 1**：默认介质匹配 + 底片直扫 + 反转片 DIR 修复与 SDR 肩部 | 维持 `format = 3`（彩色负片新增可选 `recommended_paper`，向后兼容） | `format = 6 → 7`（`DEFAULT_PAPER = "kodak-supra-endura"`，`[print] paper` 接受内置 `direct-scan-standard` / `direct-scan-soft`） | 集中更新 5 张负片与 3 张反转片金样图；新增 3 张底片直扫金样图；黑白/输入/显示/导出金样图逐字节不变 |
 | **已完成（2026-11-26）** | **Phase 2**：C-41 色罩抵消 + 非线性分卷 DIR + 富士第 4 青感层 | 升级 `format = 4`（新增可选 `[spectral.donor]`、`[spatial.donor]`、`dir_kappa`、`dir_gamma`，兼容 v2–v4） | 维持 `format = 7`（未新增编辑字段；场景光源已在第 6 版，v1–v7 无损迁移全过） | 集中更新 11 张彩色金样图（5 负片 + 3 直扫 + 3 反转片）；黑白/输入/显示/导出金样图逐字节不变 |
 | **已完成（2026-11-27）** | **Phase 3**：2383 LAD 与窄带加法印片灯 + 彩/黑白相纸纸面 + 跨品牌颗粒收口 | 维持 `format = 4`（34 份胶片包零改动） | `format = 7 → 8`（新增 `[print] surface`，v1–v7 无损迁移全过） | 既有 30 张金样图逐字节不变；新增 2 张 Phase 3 金样图（2383 LAD、Matte 纸面） |
-| **Session 4A–4D** | **Phase 4**：晶体瓦片颗粒 / 多层光晕 / 宽域光谱与 SSF / HDR（每项独立会话） | 按各子项规格逐项评审升版 | 按各子项规格逐项评审升版 | 每子项单独验收并记录测量基线 |
+| **已完成（2026-11-27）** | **Phase 4A**：物理毫米坐标晶体 / 染料云预计算瓦片颗粒（WGSL Compute Q14 `i32` SAT + 两级 `Rgba32Float` 预烘焙） | 维持 `format = 4`（34 份胶片包零改动） | 维持 `format = 8`（未新增编辑字段，v1–v8 无损兼容） | 集中刷新全部 16 张胶片链金样图（含彩负/直扫/反转/黑白/Phase 3）；16 张输入/显示/导出金样图逐字节未变 |
+| **Session 4B–4D** | **Phase 4 其余子项**：多层光晕 / 宽域光谱与 SSF / HDR（每项独立会话） | 按各子项规格逐项评审升版 | 按各子项规格逐项评审升版 | 每子项单独验收并记录测量基线 |
 
 > **若项目所有者决定先做 Phase 1 再做 D-39 黑白暗房**：只需在开工会话中将两者对调版本号，并在同一提交中更新本表与 `docs/specs/film-data.md`、`docs/architecture.md` 即可，确保任何时刻版本号单调递增、旧 `.spektrum` 无损迁移。
 
