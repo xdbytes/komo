@@ -82,10 +82,47 @@ fn vec4_bytes(nodes: &[[f64; 3]]) -> Vec<u8> {
     bytes
 }
 
+fn vec4_bytes_4(nodes: &[[f64; 4]]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(nodes.len() * 16);
+    for n in nodes {
+        for v in [n[0] as f32, n[1] as f32, n[2] as f32, n[3] as f32] {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    bytes
+}
+
 fn storage_buffer(device: &wgpu::Device, label: &str, nodes: &[[f64; 3]]) -> wgpu::Buffer {
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some(label),
         contents: &vec4_bytes(nodes),
+        usage: wgpu::BufferUsages::STORAGE,
+    })
+}
+
+fn storage_buffer_4(device: &wgpu::Device, label: &str, nodes: &[[f64; 4]]) -> wgpu::Buffer {
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        contents: &vec4_bytes_4(nodes),
+        usage: wgpu::BufferUsages::STORAGE,
+    })
+}
+
+fn storage_buffer_pair(
+    device: &wgpu::Device,
+    label: &str,
+    first: &[[f64; 3]],
+    second: &[[f64; 3]],
+) -> wgpu::Buffer {
+    let mut bytes = Vec::with_capacity((first.len() + second.len()) * 16);
+    for n in first.iter().chain(second) {
+        for v in [n[0] as f32, n[1] as f32, n[2] as f32, 0.0] {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        contents: &bytes,
         usage: wgpu::BufferUsages::STORAGE,
     })
 }
@@ -158,7 +195,12 @@ fn convolve_params_bytes(kernels: &[Kernel1D; 3]) -> Vec<u8> {
             } else {
                 0.0
             },
-            0.0f32,
+            // .w 复用绿层核，供第 4 青感捐助层在同一次 vec4 散射卷积中完成乳剂散射（第 24.3 节）。
+            if d <= kernels[1].radius {
+                kernels[1].weights[d] as f32
+            } else {
+                0.0
+            },
         ];
         for v in w {
             bytes.extend_from_slice(&v.to_le_bytes());
@@ -294,8 +336,8 @@ fn ro_storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 
 pub(super) struct NegativeTables {
     pub exposure: wgpu::Buffer,
+    /// 前 4096 项为中灰曲线 `C_gray`，后 4096 项为前向中性补偿表 `N_j`（第 24.2、24.3 节）。
     pub negative_curve: wgpu::Buffer,
-    pub negative_curve_raw: wgpu::Buffer,
     pub granularity: wgpu::Buffer,
 }
 
@@ -420,12 +462,16 @@ fn negative_params_bytes(
         0.0
     };
     let curve = curve_params(&negative.curve);
-    let raw_last = (DYE_CURVE_POINTS - 1) as f64;
-    let raw_x0: [f64; 3] = std::array::from_fn(|j| negative.curve_raw.range[j][0]);
-    let raw_scale: [f64; 3] = std::array::from_fn(|j| {
-        let [a, b] = negative.curve_raw.range[j];
-        raw_last / (b - a)
-    });
+    let is_reversal = if negative.kind == super::stock::StockKind::Reversal {
+        1.0
+    } else {
+        0.0
+    };
+    let has_donor = if negative.has_donor { 1.0 } else { 0.0 };
+    let (donor_w, donor_kappa) = match sp.donor {
+        Some(d) => (d.weights, d.kappa),
+        None => ([0.0; 3], 1.0),
+    };
     let gran_last = (GRANULARITY_POINTS - 1) as f64;
     let gran_scale: [f64; 3] =
         std::array::from_fn(|k| gran_last / negative.granularity.max_density[k]);
@@ -437,27 +483,37 @@ fn negative_params_bytes(
             f.dir,
             f.grain,
         ],
-        [curve[0], curve[1], negative.dir_sign, 0.0],
-        [raw_x0[0], raw_x0[1], raw_x0[2], 0.0],
-        [raw_scale[0], raw_scale[1], raw_scale[2], 0.0],
+        [curve[0], curve[1], is_reversal, sp.dir_gamma],
+        [
+            1.0 / negative.c_max[0],
+            1.0 / negative.c_max[1],
+            1.0 / negative.c_max[2],
+            has_donor,
+        ],
+        [
+            sp.dir_kappa[0],
+            sp.dir_kappa[1],
+            sp.dir_kappa[2],
+            donor_kappa,
+        ],
         [hal_w[0], hal_w[1], hal_w[2], need_hal],
         [
             sp.dir_matrix[0][0],
             sp.dir_matrix[0][1],
             sp.dir_matrix[0][2],
-            0.0,
+            donor_w[0],
         ],
         [
             sp.dir_matrix[1][0],
             sp.dir_matrix[1][1],
             sp.dir_matrix[1][2],
-            0.0,
+            donor_w[1],
         ],
         [
             sp.dir_matrix[2][0],
             sp.dir_matrix[2][1],
             sp.dir_matrix[2][2],
-            0.0,
+            donor_w[2],
         ],
         [gran_scale[0], gran_scale[1], gran_scale[2], 0.0],
     ];
@@ -756,7 +812,8 @@ impl NegativeStage {
                     .negative_model(&fallback.negative)
                     .expect("默认的负片建表失败")
             });
-        let exposure = || storage_buffer(device, "film-exposure-table", model.exposure.get(light));
+        let exposure =
+            || storage_buffer_4(device, "film-exposure-table", model.exposure.get(light));
         if let Some(loaded) = &mut self.loaded
             && Arc::ptr_eq(&loaded.model, &model)
         {
@@ -769,11 +826,11 @@ impl NegativeStage {
         }
         let tables = NegativeTables {
             exposure: exposure(),
-            negative_curve: storage_buffer(device, "film-negative-curve", &model.curve.values),
-            negative_curve_raw: storage_buffer(
+            negative_curve: storage_buffer_pair(
                 device,
-                "film-negative-curve-raw",
-                &model.curve_raw.values,
+                "film-negative-curve-and-comp",
+                &model.curve.values,
+                &model.neutral_comp.values,
             ),
             granularity: storage_buffer(
                 device,
@@ -1092,7 +1149,7 @@ impl NegativeStage {
                 texture_bind(3, &output_v),
                 buffer_bind(5, &self.params),
                 conv_entry,
-                buffer_bind(7, &loaded.tables.negative_curve_raw),
+                buffer_bind(7, &loaded.tables.negative_curve),
                 buffer_bind(8, &loaded.tables.granularity),
                 buffer_bind(11, &self.grain_params),
             ],

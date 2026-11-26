@@ -811,9 +811,9 @@ fn check_spatial_stages(
         5e-4,
     );
     check_buf(
-        "N2 初始染料量 c0",
+        "N2 局域抑制剂释放率 r_local",
         &gpu.read_rgba32f(&scratch.c0_tex),
-        &expected.c0,
+        &expected.r_local,
         5e-5,
     );
     check_buf(
@@ -1332,4 +1332,145 @@ fn direct_neg_scan_matches_reference_at_every_stage() {
         gpu.info.name
     );
     assert!(worst <= MAX_CODE_ERROR);
+}
+
+/// 规格第 24.2–24.3 节（Phase 2）：非线性竞争释放 DIR + 第 4 青感捐助层（`.w` 打包）GPU 逐级比对 f64 参考，
+/// 涵盖多种场景光源的 `probe_l1`（含 `.w` 第 4 层 lg H）、整图 N1/N2/N3 含 `.w` 通道与最终输出码值误差。
+#[test]
+fn donor_layer_and_nonlinear_dir_match_reference() {
+    use crate::film::DonorSpatial;
+    use crate::film::bw::BwFilter;
+    use crate::film::spectral::Spectrum;
+
+    let gpu = gpu_or_skip!();
+    let mut stock = data::portra().clone();
+    stock.id = "test-fuji-donor-gpu".into();
+    let cl_sens: Spectrum = std::array::from_fn(|i| {
+        let lam = 380.0 + 5.0 * i as f64;
+        let d = (lam - 490.0) / 22.0;
+        0.3 - 0.5 * d * d
+    });
+    stock.donor_sensitivity = Some(cl_sens);
+    let sp = stock.spatial.as_mut().unwrap();
+    sp.dir_kappa = [0.75, 0.70, 0.70];
+    sp.dir_gamma = 1.15;
+    sp.donor = Some(DonorSpatial {
+        weights: [0.25, 0.0, 0.0],
+        kappa: 0.60,
+    });
+    let stock_id = stock.id.clone();
+    let lib = Arc::new(
+        FilmLibrary::new([data::portra().clone(), stock, data::portra_endura().clone()]).unwrap(),
+    );
+    let mut negative = NegativeStage::new(&gpu.device, lib.clone());
+    let mut print = PrintStage::new(&gpu.device, lib);
+
+    // 1. 多光源 probe_l1（含 .w 通道第 4 层 lg H）比对 f64 参考。
+    let sweep = sweep_input();
+    for light in [
+        SceneLight::Matched,
+        SceneLight::D65,
+        SceneLight::Blackbody3200,
+    ] {
+        let params = FilmParams {
+            exposure: 0.35,
+            light,
+            ..FilmParams::pixel_only()
+        };
+        let mut st = state(&params);
+        st.film.stock = stock_id.clone();
+        let _ = run_stages(gpu, &mut negative, &mut print, &st, &sweep);
+        let m = model(&print);
+        let [lo, hi] = m.negative_curve.range;
+        let probe = run_negative_probe(gpu, &negative, &sweep, "probe_l1", false);
+        let mut worst_cl = 0.0f64;
+        for (g, &x) in probe.iter().zip(&sweep.values) {
+            let expected_cl = reference::negative_exposure_with_donor(
+                &m,
+                light,
+                params.exposure,
+                BwFilter::None,
+                x,
+            )[3];
+            let e = (expected_cl.clamp(lo, hi) - f64::from(g[3]).clamp(lo, hi)).abs();
+            worst_cl = worst_cl.max(e);
+        }
+        eprintln!(
+            "第 4 青感层 L1 lg H_CL（{}，{}）：最大误差 {worst_cl:.3e}，阈值 {MAX_LOG_H_ERROR:.1e}",
+            light.id(),
+            gpu.info.name
+        );
+        assert!(worst_cl <= MAX_LOG_H_ERROR);
+    }
+
+    // 2. 完整 2D 空间+非线性 DIR+第 4 青感层+颗粒全链路（含 .w 通道逐级与最终码值校验）。
+    let size = Size::new(320, 240);
+    let mut pixels = vec![[0.18f32; 3]; size.pixels() as usize];
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let idx = (y * size.width + x) as usize;
+            if (30..90).contains(&x) && (30..90).contains(&y) {
+                pixels[idx] = [5.0, 4.5, 4.0];
+            } else if (120..210).contains(&x) && (40..200).contains(&y) {
+                let hi = ((x / 8) + (y / 8)) % 2 == 0;
+                pixels[idx] = if hi {
+                    [0.08, 0.65, 0.55]
+                } else {
+                    [0.55, 0.08, 0.06]
+                };
+            } else if (230..300).contains(&x) {
+                pixels[idx] = [0.05, 0.45, 0.40];
+            }
+        }
+    }
+    let img = LinearImage::from_f32(size, pixels);
+    let full_params = FilmParams {
+        exposure: 0.2,
+        halation: 1.3,
+        dir: 1.25,
+        grain: 1.0,
+        light: SceneLight::D65,
+        ..Default::default()
+    };
+    let mut st = state(&full_params);
+    st.film.stock = stock_id;
+    let (c_tex, out_rgb) = run_stages(gpu, &mut negative, &mut print, &st, &img);
+    let m = model(&print);
+    let expected = reference::trace_negative_image(&m, &full_params, size, &img.values);
+    let scratch = negative.scratch().expect("跑过负片环节");
+
+    let max_w = |gpu_px: &[[f32; 4]], ref_w: &[f64]| -> f64 {
+        gpu_px
+            .iter()
+            .zip(ref_w)
+            .map(|(g, &r)| (f64::from(g[3]) - r).abs())
+            .fold(0.0f64, f64::max)
+    };
+    let err_e_cl = max_w(&gpu.read_rgba32f(&scratch.e_tex), &expected.linear_e_cl);
+    let err_lh_cl = max_w(
+        &gpu.read_rgba32f(&scratch.log_h_tex),
+        &expected.scattered_log_h_cl,
+    );
+    let err_r_cl = max_w(&gpu.read_rgba32f(&scratch.c0_tex), &expected.r_cl);
+    let c_gpu = gpu.read_rgba32f(&c_tex);
+    let err_c = c_gpu
+        .iter()
+        .zip(&expected.c_out)
+        .flat_map(|(g, r)| (0..3).map(move |k| (f64::from(g[k]) - r[k]).abs()))
+        .fold(0.0f64, f64::max);
+    let ref_rgb = reference::apply_image(&m, &full_params, size, &img.values);
+    let err_code = out_rgb
+        .iter()
+        .zip(&ref_rgb)
+        .flat_map(|(g, r)| (0..3).map(move |k| (code(r[k]) - code(f64::from(g[k]))).abs()))
+        .fold(0.0f64, f64::max);
+    eprintln!(
+        "第 4 青感层+非线性 DIR 全链路（{}）：E_CL={err_e_cl:.3e} lgH_CL={err_lh_cl:.3e} r_CL={err_r_cl:.3e} c′={err_c:.3e} 码值={err_code:.4}",
+        gpu.info.name
+    );
+    assert!(err_e_cl <= 1e-4);
+    assert!(err_lh_cl <= 5e-4);
+    assert!(err_r_cl <= 5e-5);
+    assert!(err_c <= 2e-4);
+    assert!(err_code <= MAX_CODE_ERROR);
 }

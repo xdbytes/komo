@@ -121,7 +121,7 @@ pub fn bw_exposure_tables(
     sensitivity: &Spectrum,
     transmittance: &[Spectrum; BW_FILTER_COUNT],
     light: SceneLight,
-) -> Vec<[f64; 3]> {
+) -> Vec<[f64; 4]> {
     let (film, scene, gain) = scene_illumination(illuminant, light);
     let coefficients = jh::coefficients();
     let mut tables = Vec::with_capacity(BW_FILTER_COUNT * coefficients.len());
@@ -134,7 +134,7 @@ pub fn bw_exposure_tables(
         tables.extend(coefficients.iter().map(|&c| {
             let f = jh::reflectance(c);
             let t: f64 = weights.iter().zip(&f).map(|(w, f)| w * f).sum();
-            [t, t, t]
+            [t, t, t, 0.0]
         }));
     }
     tables

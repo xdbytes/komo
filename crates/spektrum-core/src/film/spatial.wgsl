@@ -52,7 +52,7 @@ fn downsample_area(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(dst_tex, id.xy, vec4<f32>(sum, 1.0));
 }
 
-// 1D 水平对称卷积（三通道向量化，clamp-to-edge）。
+// 1D 水平对称卷积（四通道向量化，clamp-to-edge；.w 供第 4 青感层复用绿层乳剂散射核）。
 @compute @workgroup_size(8, 8)
 fn convolve_h(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(dst_tex);
@@ -63,13 +63,13 @@ fn convolve_h(@builtin(global_invocation_id) id: vec3<u32>) {
     let x = i32(id.x);
     let y = i32(id.y);
     let max_r = i32(min(conv.radii.w, MAX_KERNEL_RADIUS));
-    var acc = conv.weights[0].xyz * textureLoad(src_tex, vec2<i32>(x, y), 0).rgb;
+    var acc = conv.weights[0] * textureLoad(src_tex, vec2<i32>(x, y), 0);
     for (var d = 1; d <= max_r; d = d + 1) {
-        let a = textureLoad(src_tex, vec2<i32>(clamp(x - d, 0, max_x), y), 0).rgb;
-        let b = textureLoad(src_tex, vec2<i32>(clamp(x + d, 0, max_x), y), 0).rgb;
-        acc = acc + conv.weights[d].xyz * (a + b);
+        let a = textureLoad(src_tex, vec2<i32>(clamp(x - d, 0, max_x), y), 0);
+        let b = textureLoad(src_tex, vec2<i32>(clamp(x + d, 0, max_x), y), 0);
+        acc = acc + conv.weights[d] * (a + b);
     }
-    textureStore(dst_tex, id.xy, vec4<f32>(acc, 1.0));
+    textureStore(dst_tex, id.xy, acc);
 }
 
 // 1D 垂直对称卷积（三通道向量化，clamp-to-edge）：DIR 的低分辨率格子。

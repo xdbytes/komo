@@ -195,115 +195,99 @@ fn fit_channel_mtf_bounded(
     })
 }
 
-/// 引擎解耦 DIR 模型（胶片模型规格第 19.3、21.3 节）在中性正弦靶下第 `j` 层的 MTF（百分点）：
-/// 对角自抑制 `A_jj` 经高斯扩散核 `G_j(f) = exp(−2π²σ_j²f²)` 作用在 `c̄_j` 上；非对角层间项 `A_ji (i≠j)`
-/// 直接作用在未模糊的局部染料量 `c₀,i` 上，于是小信号线性化得
-/// M_j(f) = (m_opt,j·(1 − A_jj γ_j G_j) − Σ_{i≠j} A_ji γ_i m_opt,i) / (1 − Σ_i A_ji γ_i)。
-/// 由此非对角层间色彩抑制不会对 1D 中性 MTF 引入虚假过冲，对角自抑制独立贴合手册 MTF。
+/// 引擎解耦非线性 DIR + 前向中性补偿模型（胶片模型规格第 24.2 节）在中性正弦靶下第 `j` 层的
+/// 小信号 MTF（百分点）：
+/// 对角自抑制 `A_jj` 经高斯扩散核 `G_j(f) = exp(−2π²σ_j²f²)` 作用在 `r̄_j` 上；非对角层间项
+/// `A_jk (k≠j)` 与富士第 4 青感捐助层 `B_j` 作用于局域释放率 `r_k`、`r_CL`（CL 复用绿层光学散射）。
+/// 记中灰正常曝光点处的释放斜率 `β_k = |dr_k/dx|`，小信号线性化得
+/// M_j(f) = 100 · [m_opt,j·(1 + A_jj β_j (1 − G_j)) + Σ_{k≠j} A_jk β_k (m_opt,j − m_opt,k) + B_j β_CL (m_opt,j − m_opt,G)]。
+/// 与 Frieser × Nelson 手册公式形式完全一致，无分母 `(1 − Σ Aγ)` 耦合畸变。
+#[allow(clippy::too_many_arguments)]
 pub fn engine_mtf(
     f: f64,
     j: usize,
     scatter_um: [f64; 3],
     row: [f64; 3],
-    gamma: [f64; 3],
+    beta: [f64; 3],
     sigma_um: [f64; 3],
+    donor_weight: f64,
+    beta_cl: f64,
 ) -> f64 {
     let m_opt = scatter_um.map(|r| {
         let x = 2.0 * PI * r * 1e-3 * f;
         1.0 / (1.0 + x * x)
     });
-    let total: f64 = (0..3).map(|i| row[i] * gamma[i]).sum();
     let s_mm = sigma_um[j] * 1e-3;
     let g_j = (-2.0 * PI * PI * s_mm * s_mm * f * f).exp();
-    let inhib: f64 = (0..3)
-        .map(|i| {
-            let spatial_factor = if i == j { g_j } else { 1.0 };
-            row[i] * gamma[i] * m_opt[i] * spatial_factor
-        })
-        .sum();
-    100.0 * (m_opt[j] - inhib) / (1.0 - total)
+    let mut resp = m_opt[j] * (1.0 + row[j] * beta[j] * (1.0 - g_j));
+    for k in 0..3 {
+        if k != j {
+            resp += row[k] * beta[k] * (m_opt[j] - m_opt[k]);
+        }
+    }
+    resp += donor_weight * beta_cl * (m_opt[j] - m_opt[1]);
+    100.0 * resp
 }
 
-/// 由手册 MTF 拟合出的 DIR 对角项（D-35 补充：仅拟合对角自抑制项，完整保留非对角层间项）。
+/// 由手册 MTF 拟合出的 DIR 对角项（修订 D-35：仅拟合对角自抑制项，与非对角层间先验及第 4 层彻底解耦）。
 #[derive(Clone, Copy, Debug)]
 pub struct DirRowFit {
-    /// 这一行的抑制系数（对角项由 MTF 拟合，非对角项原样保留 `stocks.toml` 的层间项）。
+    /// 这一行的抑制系数（对角项由 MTF 拟合，非对角项原样保留 `stocks.toml` 的层间先验）。
     pub row: [f64; 3],
     /// 引擎 MTF 对手册 MTF 的均方根（百分点）。
     pub rmse: f64,
 }
 
-/// 第 j 行：给定三层散射半径、各层 σ、各层中灰处染料量对 lg H 的斜率绝对值 `|γ|` 和层间项，最小二乘拟合
-/// 对角项 `A_jj ≥ 0` 使 [`engine_mtf`] 贴合手册的这条 MTF。行和 Σ A |γ| 限制在 0.9 以下；若给出
-/// `max_diag_limit`（如陡峭反转片的全曲线严格单调上界），对角项再受该上限约束；无论对角项是否为 0，
-/// 非对角层间项均原样保留、绝不缩减或归零。
+/// 第 j 行：给定三层散射半径、各层 σ、中灰正常曝光点处的竞争释放斜率 `β_k = |dr_k/dx|`、
+/// 非对角层间项与第 4 青感层耦合 `(donor_weight, beta_cl)`，最小二乘拟合对角自抑制项 `A_jj ≥ 0`
+/// 使 [`engine_mtf`] 贴合手册的这条 MTF；非对角层间项与第 4 层项原样保留、绝不缩减。
+#[allow(clippy::too_many_arguments)]
 pub fn fit_dir_row(
     curve: &Curve,
     j: usize,
     scatter_um: [f64; 3],
     interlayer: [f64; 3],
-    gamma: [f64; 3],
+    beta: [f64; 3],
     sigma_um: [f64; 3],
-    max_diag_limit: Option<f64>,
+    donor_weight: f64,
+    beta_cl: f64,
 ) -> Result<DirRowFit> {
-    const MAX_ROW_GAIN: f64 = 0.9;
-    let rmse_of = |row: [f64; 3]| {
-        let sum: f64 = curve
-            .iter()
-            .map(|&[f, y]| (engine_mtf(f, j, scatter_um, row, gamma, sigma_um) - y).powi(2))
-            .sum();
-        (sum / curve.len() as f64).sqrt()
-    };
-    // 一维的确定性搜索：等分扫一遍，再在最好的格子两边逐步缩小。
-    let search = |hi: f64, make: &dyn Fn(f64) -> [f64; 3]| -> (f64, f64) {
-        let n = 400;
-        let mut best = (0.0, rmse_of(make(0.0)));
-        for k in 1..=n {
-            let v = hi * f64::from(k) / f64::from(n);
-            let e = rmse_of(make(v));
-            if e < best.1 {
-                best = (v, e);
-            }
-        }
-        let mut step = hi / f64::from(n);
-        for _ in 0..30 {
-            step *= 0.5;
-            for v in [(best.0 - step).max(0.0), (best.0 + step).min(hi)] {
-                let e = rmse_of(make(v));
-                if e + 1e-12 < best.1 {
-                    best = (v, e);
-                }
-            }
-        }
-        best
-    };
-    let off: f64 = (0..3)
-        .filter(|&i| i != j)
-        .map(|i| interlayer[i] * gamma[i])
-        .sum();
-    if off >= MAX_ROW_GAIN {
-        bail!("第 {j} 行的层间项太大（Σ A |γ| = {off:.3}）");
-    }
     let with_diag = |d: f64| {
         let mut row = interlayer;
         row[j] = d;
         row
     };
-    let mut diag_hi = (MAX_ROW_GAIN - off) / gamma[j];
-    if let Some(limit) = max_diag_limit {
-        diag_hi = diag_hi.min(limit.max(0.0));
+    let rmse_of = |row: [f64; 3]| {
+        let sum: f64 = curve
+            .iter()
+            .map(|&[f, y]| {
+                (engine_mtf(f, j, scatter_um, row, beta, sigma_um, donor_weight, beta_cl) - y)
+                    .powi(2)
+            })
+            .sum();
+        (sum / curve.len() as f64).sqrt()
+    };
+    let diag_hi = 3.0 / beta[j].max(0.05);
+    let n = 400;
+    let mut best = (0.0, rmse_of(with_diag(0.0)));
+    for k in 1..=n {
+        let v = diag_hi * f64::from(k) / f64::from(n);
+        let e = rmse_of(with_diag(v));
+        if e < best.1 {
+            best = (v, e);
+        }
     }
-    let (d, _) = if diag_hi > 0.0 {
-        search(diag_hi, &with_diag)
-    } else {
-        (0.0, rmse_of(with_diag(0.0)))
-    };
-    // 截断至不超过 diag_hi，避免 4 位小数向上舍入越过全曲线单调上界。
-    let d_round = if max_diag_limit.is_some() {
-        ((d * 1e4).floor() / 1e4).min(diag_hi)
-    } else {
-        (d * 1e4).round() / 1e4
-    };
+    let mut step = diag_hi / f64::from(n);
+    for _ in 0..30 {
+        step *= 0.5;
+        for v in [(best.0 - step).max(0.0), (best.0 + step).min(diag_hi)] {
+            let e = rmse_of(with_diag(v));
+            if e + 1e-12 < best.1 {
+                best = (v, e);
+            }
+        }
+    }
+    let d_round = (best.0 * 1e4).round() / 1e4;
     let row = with_diag(d_round);
     Ok(DirRowFit {
         row,

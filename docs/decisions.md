@@ -440,6 +440,9 @@
 - 放弃的方案：参数化的染料形状；模板加伸缩；直接用 VISION3 的染料不变形（拟合 Portra 中灰 rms 0.054）；按 D-19 的退路先做 VISION3 印 2383。
 - 已知的不足：检验用的模板是相纸染料（手里没有别的、三条分开的负片染料数据），所以“VISION3 模板拆 Portra”的误差是推断的，不是量出来的。下载富士等别家负片的手册（三条分开给的）可以做交叉检验，要的话先问项目所有者。
 - 什么情况下重新考虑：第三层校验看出 Portra 的颜色有系统性的偏差；找到带分开染料曲线的 Portra 或同代柯达负片的手册时。
+- 修订（2026-11-26，D-41 Phase 2，项目所有者拍板；公式与校验见 `docs/specs/film-model.md` 第 24.1 节）：
+  - **静物 C-41 负片拆分升级为「有色成色剂（橘色色罩）副吸收抵消」纯手册推导模型**（Hunt §15.3）：直接从本款手册自有的 `dmin(λ)` 提取红端底雾基准 $D_{\text{fog}}$、分离短波（蓝峰 $\lambda_B \in [430, 465]\;\text{nm}$ 以下）非反应性 UV 吸收剂，并按 $w_C(\lambda) = 0.25 + 0.75 / (1 + e^{-(\lambda - 495)/12})$ 将净色罩包络分账为红橙成色剂 $M_C$ 与黄成色剂 $M_M$（$M_C + M_M \equiv M_{\text{tot}}$）；通过 8 参数联合 Levenberg–Marquardt（6 个模板波数平移/幅值 + 2 个中灰消耗系数 $\theta_C, \theta_M \in (0, 0.38)$）与 3 项 ISO Status M 副吸收抵消正则项 `(2.5, 1.25, 2.5)` 求解，对原料按比例分配后再扣除已消耗的色罩，保证中灰严格守恒（$\sum d_j^{\text{eff}} \equiv N - D_{\min}$，误差 $< 10^{-15}$）。
+  - **VISION3 盲拆复验（`vision3_blind_split_matches_spec`）**：以无色罩 `Endura Premier` 为模板盲拆 `VISION3 250D / 200T / 500T`，灰阶最大 `0.15 / 0.21 / 0.07 ΔE00`（≤ 0.50）、颜色平均 `1.35 / 1.37 / 1.34`（≤ 2.66）、p95 `3.48 / 3.85 / 4.40`（≤ 6.62），三款全面达标；12 款静物 C-41 负片中灰拟合残差全部下降 12%–35%（Portra 400 0.021 → 0.0171），青→绿正向寄生串色全面归零/微负抵消，富士专业卷青峰自然落于 695 nm、柯达人像卷落于 705–715 nm，打破 12 卷染料同质化。
 
 ## D-32 胶片数据格式：胶片包
 
@@ -540,6 +543,10 @@
 - 补充五（2026-11-26，D-41 Phase 1，项目所有者确认方案；细节见胶片模型规格第 19.3、19.4、21.3 节）：
   1. **解耦 DIR 空间扩散对角项与局部非对角层间项**：在引擎 `NegativeStage` 与 `spektrum-digitize pack` 中，令对角自抑制项 $A_{jj}$ 作用于空间扩散后的 $\bar{c}_j$，非对角层间抑制项 $A_{ji}\ (i \ne j)$ 作用于局部未模糊的 $c_{0,i}$；由此 `pack` 的 1D 中性 MTF 拟合仅求解 $A_{jj} \ge 0$，不再把 `stocks.toml` 的 `dir_interlayer` 整行压低或归零。此前被误归零/压缩的 `fujichrome-astia-100f`、`kodak-ektachrome-e100`、`kodak-ektachrome-e100vs`、`fujichrome-velvia-100`、`fujicolor-pro-400h`、`fujicolor-superia-xtra-400` 全部恢复原样非对角层间 DIR；大面积灰阶由离线反推无 DIR 原曲线严格保持零畸变；全部 23 款彩色胶片 `negative_mtf` 第三层校验全过。
   2. **低密度暗部颗粒防单边截断偏置（承接 2026-11-25 审计 P0-5 预警，采用方案 A）**：在 `NegativeStage`（f64 参考与 WGSL）加颗粒前对幅度乘以 $C^1$ 光滑包络 $w(c) = \operatorname{smoothstep}(0,\ 3\sigma_{\text{px}},\ c)$ 再非负钳位；正常密度区域 $c \ge 3\sigma_{\text{px}}$（含中灰与高光）$w \equiv 1$ 逐位不变，极暗部趋近片基（$c \to 0$）噪声平滑归零，消除底片直扫或提亮暗部时的蓝紫截断漂移。第三层 `direct_scan_shadow_grain` 校验实测：纯黑 $L^* = 0.0$，−3 EV 暗部含颗粒均值相对无颗粒参考 `ΔE00 = 0.0020`（Portra 400）与 `0.0136`（VISION3 500T），远低于阈值 `1.0`。
+- 补充六（2026-11-26，D-41 Phase 2，项目所有者拍板；公式见 `docs/specs/film-model.md` 第 24.2–24.3 节，格式见 `docs/specs/film-data.md` 第 3.4 节）：
+  1. **非线性竞争释放 DIR + 前向中性补偿（彻底取代离线 `DirRawCurve` 与 `dir_sign`）**：统一定义随曝光单调递增的第一阶段显影度 $a_j \in [0, 1]$（负片/黑白取 $c_{0,j}/c_{\max,j}$，反转片取 $1 - c_{0,j}/c_{\max,j}$），经竞争动力学 Hill / QDI 释放律 $r_j(a_j) = a_j^{\gamma_r} / (a_j^{\gamma_r} + \kappa_j(1 - a_j)^{\gamma_r})$ 算得局域释放率；对角自抑制 $A_{jj}$ 作用于 `dir_blur` 后的 $\bar{r}_j$，非对角层间项 $A_{jk}$ 与可选第 4 层 $B_j$ 作用于局域释放率，并减去预计算的 4096 点大面积中性灰基准抑制表 $N_j(\lg H_j)$。由此：① 任意大面积中性灰阶与任意 $s_{\text{dir}}$ 精确还原厂商特性曲线；② 永久消除 `DirNonMonotonic` 报错，陡峭反转片不再受单调上限卡死；③ 1D MTF 小信号线性化彻底摆脱 $(1 - \sum A\gamma)$ 分母畸变，对角拟合与层间先验完全解耦。
+  2. **洁净室可审计分档不对称先验矩阵**：依据 Hunt §15.5、Giorgianni & Madden 与各厂商官方手册产品定位，在 `data/films/stocks.toml` 建立人像柔肤 / 高饱和鲜艳 / 消费通用暖调与富士日常 / 标准全能与电影四档不对称层间先验矩阵与 $(\kappa, \gamma_r)$（黑白负片维持 $\kappa=[1,1,1], \gamma_r=1.0$ 严格线性退化），经第三层校验严控 26 卷 MTF 与 23 卷 CIE 224 色相边界。
+  3. **富士第 4 青感层（CL 捐助层）原生建模与零额外纹理 `.w` 打包**：从已校验 SHA-256 的 4 份官方富士手册 PDF 原生提取 `cyan_sensitive` 虚线（`Pro 400H` 峰 518.3 nm、`Superia X-TRA 400` 516.3 nm、`Pro 160S` 520.2 nm、`Pro 160C` 519.4 nm；核实 `Fujicolor C200` AF3-0249E 600 dpi 位图仅 3 层实线不启用），接入 L1 全 `SceneLight` 第 4 曝光表与 L2 红层抑制耦合；GPU 侧全部打包进既有 `vec4<f32>` / `rgba32float` 的空闲 `.w` 分量，并将 `C_gray` 与 `N_j` 合并为单个 8192×`vec4` 缓冲，实现**零额外纹理、零额外 Pass、零额外绑定**（M1 Pro 桌面 `--bench` 4 层 Pro 400H 仅比 3 层 Portra 400 多 `+0.11 ms`）。胶片包升 `format = 4`（向后兼容 v2 / v3）。
 
 ## D-36 M5 开工前拍板：RAW 机型范围、胶片库扩充方向、自动测光、色域收域与暗房交互边界
 
@@ -693,6 +700,9 @@
   - **版本接力确认**：胶片包维持 `format = 3`（彩色负片新增可选 `recommended_paper`，向后兼容）；编辑状态升 `format = 7`（`DEFAULT_PAPER` 换为 `"kodak-supra-endura"`，`[print] paper` 支持内置 `direct-scan-standard` 与 `direct-scan-soft`，1–6 版旧文件无损读取、原值保留）。
   - **底片直扫（`PrintOutput::DirectNegScan`，规格第 23 节）**：窄带 `(655, 545, 450) nm` FWHM 22 nm 透射扫描 + 固定解析参考 C-41 染料基（零内嵌手册数据，中性 $d=1$ 单位增益归一）经 `33³` 四面体去串色表解出等效净记录密度 $u(c)$，三通道共用绿层净跨度标量缩放（不做分通道反差矫正，保留卷间特性曲线性格），经确定性 $C^\infty$ Grade-2 S 曲线（$p=2$，标准 $\Gamma = 2.20$ / 柔顺 $\Gamma = 1.75$）与精确黑点补偿（$c=0 \to 0.0$、中灰 $\to 0.18$、零逐帧直方图漂移）输出线性 Rec.2020；复用右侧印放曝光与 CMY 滤色滑块。
   - **数据校验与第三方校验阈值记录**：`spektrum-digitize check` 38 册 141 项全过，`chain-check` 扩至 41 对 360 项全过（0 失败）。伴随智能默认相纸换为反差更高的 `Supra Endura` / `Endura Premier`，光学灰阶中性阈值由 `6.0` 调整为 `8.0`（最坏为跨品牌 `Pro 400H → Supra Endura` 7.45 / 7.55）、单色样极端色相偏移阈值由 `65°` 调整为 `90°`（平均仍严守 `≤ 16°`，跨品牌 `Pro 400H → Supra Endura` 仅暗紫 Sample #54 达 `87.05°`）；`DirectNegScan` 静物负片灰阶严守 `≤ 6.0 / 6.0`，电影负片 `VISION3` 因原生红层 Status M 伽马低 ~12%（直扫故意不做分通道矫正）定为 `≤ 8.0 / 9.0`。详细实测见 [`docs/measurements/2026-11-26-phase1-macos.md`](measurements/2026-11-26-phase1-macos.md)。
+- 补充三（2026-11-26，Phase 2 实施完成）：
+  - **版本接力确认**：`FilmStock` 升 **`format = 4`**（`OLDEST_FORMAT = 2`，向后兼容 v2 / v3，新增可选 `[spectral.donor]`、`[spatial.donor]`、`dir_kappa`、`dir_gamma`，全部 34 份胶片包由 `pack` 统一生成第 4 版）；因场景标准光源（`[film] light`）已在第 3 批落地（v6），Phase 2 未新增用户编辑字段，`EditState` **维持 `format = 7` 不空升版**，全部 v1–v7 `.spektrum` 无损迁移测试继续全过。
+  - **校验与量化验收**：`spektrum-digitize check` 38 册 141 项全过、`chain-check` 41 对 362 项全过（新增 `inter_stock_separation` 门禁与富士第 4 层 `scene_light` 直接光谱积分检验 `≤ 1e-9 lg H`）；7 款静物负片饱和色卷间平均 ΔE00 在 `Endura Premier` 达 **`4.70 / 4.98`**（CIE 224 高彩度 / 饱和四色）、在 `direct-scan-standard` 达 **`4.84 / 6.17`**（门禁 `≥ 3.2`）；全库 CIE 224 最大色相偏移由 `87.05°` 收敛至 `77.05°`；双后端（macOS Metal + Linux Docker lavapipe）均 `440/440` 全过、`aarch64-apple-ios` 与双 `cargo deny` 全绿；集中更新 11 张彩色金样图（黑白/输入/显示/导出金样图逐字节不变）；实测性能全面优于 Phase 1 基线并守住 D-40 与 PERF-03 红线，详记于 [`docs/measurements/2026-11-26-phase2-macos.md`](measurements/2026-11-26-phase2-macos.md)。
 
 
 

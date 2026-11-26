@@ -195,6 +195,8 @@
 - `VISION3 500T` 在 `D55` 场景光源下呈现符合色温物理的冷青蓝偏移（第 3 批已做到，第三层校验 `scene_light`）；
 - Metal + Linux lavapipe + `aarch64-apple-ios` + 双 `cargo deny` 全绿；集中刷新一次金样图；M1 Pro `--bench` 保持 60 Hz 硬底线（目标 ≤ 8 ms / 120 Hz）。
 
+> **Phase 2 完成小结（2026-11-26）**：已全部落地并通过双后端、三层校验与性能验收。`FilmStock` 升至 `format = 4`（兼容 v2 / v3），全部 34 份胶片包由 `spektrum-digitize pack` 统一生成；因场景光源已在第 3 批纳入 v6、Phase 2 未新增用户编辑字段，`EditState` 维持 `format = 7` 不空升版。VISION3 250D / 200T / 500T 盲拆通过（灰阶 `0.07–0.21`、色均 `1.34–1.37`、p95 `3.48–4.40`）；富士 4 卷（`Pro 400H` / `Superia X-TRA 400` / `Pro 160S` / `Pro 160C`）原生提取第 4 青感层并以零额外纹理/零额外 Pass 打包入 `.w` 通道（`C200` 核实仅三层不启用）；`check` 38 册 141 项、`chain-check` 41 对 362 项全过（7 款静物负片饱和色卷间平均 ΔE00 在 `Endura Premier` 达 `4.70 / 4.98`、在 `direct-scan-standard` 达 `4.84 / 6.17`，远超 `≥ 3.2` 门禁；CIE 224 最大色相偏收敛至 `77.05°`）；macOS Metal 与 Linux Docker lavapipe 双后端均 `440/440` 全过、`aarch64-apple-ios` 与双 `cargo deny` 全绿；集中更新 11 张彩色金样图（黑白/输入/显示/导出逐字节不变）；实测性能详记于 [`docs/measurements/2026-11-26-phase2-macos.md`](measurements/2026-11-26-phase2-macos.md)。
+
 ---
 
 ## 4. Phase 3：RAW 源头画质与暗房质感精修
@@ -282,8 +284,8 @@
 | **前置接力（既有计划）** | D-39 阶段 3：黑白负片与可变反差黑白相纸 | `format = 2 → 3`（黑白负片 `[filters]` / 黑白相纸多 Grade） | `format = 4 → 5`（镜头滤镜、黑白相纸、`bw_grade`） | 既有 8 张彩色金样图逐位不变；仅新增黑白金样图 |
 | **已完成（2026-11-26 合并）** | 第 3 批：半格与 Super 16、场景光源、RAW 高光恢复、去马赛克（原 Phase 2 的场景光源、原 Phase 3 的 RAW 前端与画幅） | 不变（`format = 3`） | `format = 5 → 6`（`[film] light`，`frame` 加 `super16`、`half`） | 3 张 DNG 金样图、2 张输入转换金样图更新；其余逐位不变 |
 | **已完成（2026-11-26）** | **Phase 1**：默认介质匹配 + 底片直扫 + 反转片 DIR 修复与 SDR 肩部 | 维持 `format = 3`（彩色负片新增可选 `recommended_paper`，向后兼容） | `format = 6 → 7`（`DEFAULT_PAPER = "kodak-supra-endura"`，`[print] paper` 接受内置 `direct-scan-standard` / `direct-scan-soft`） | 集中更新 5 张负片与 3 张反转片金样图；新增 3 张底片直扫金样图；黑白/输入/显示/导出金样图逐字节不变 |
-| **Session 2（下一步）** | **Phase 2**：C-41 色罩抵消 + 非线性分卷 DIR + 富士第 4 青感层 | 升级 `format = 4`（新增可选 `[spectral.donor]`、`[spatial.donor]` 与非线性 DIR 参数） | 有新字段才顺延升 1 版（当前第 7 版；场景光源已在第 6 版） | 集中更新一次全量彩色金样图；覆盖全版本迁移测试 |
-| **Session 3** | **Phase 3**：2383 LAD + 相纸纸面 + 跨品牌颗粒定标 | 维持 `format = 4`（可选纸面与 LAD 参数字段） | 视新增字段顺延升 1 版（含 `print.surface`） | 更新 2383 金样图 |
+| **已完成（2026-11-26）** | **Phase 2**：C-41 色罩抵消 + 非线性分卷 DIR + 富士第 4 青感层 | 升级 `format = 4`（新增可选 `[spectral.donor]`、`[spatial.donor]`、`dir_kappa`、`dir_gamma`，兼容 v2–v4） | 维持 `format = 7`（未新增编辑字段；场景光源已在第 6 版，v1–v7 无损迁移全过） | 集中更新 11 张彩色金样图（5 负片 + 3 直扫 + 3 反转片）；黑白/输入/显示/导出金样图逐字节不变 |
+| **Session 3（下一步）** | **Phase 3**：2383 LAD + 相纸纸面 + 跨品牌颗粒定标 | 维持 `format = 4`（可选纸面与 LAD 参数字段） | 视新增字段顺延升 1 版（含 `print.surface`） | 更新 2383 金样图 |
 | **Session 4A–4D** | **Phase 4**：晶体瓦片颗粒 / 多层光晕 / 宽域光谱与 SSF / HDR（每项独立会话） | 按各子项规格逐项评审升版 | 按各子项规格逐项评审升版 | 每子项单独验收并记录测量基线 |
 
 > **若项目所有者决定先做 Phase 1 再做 D-39 黑白暗房**：只需在开工会话中将两者对调版本号，并在同一提交中更新本表与 `docs/specs/film-data.md`、`docs/architecture.md` 即可，确保任何时刻版本号单调递增、旧 `.spektrum` 无损迁移。

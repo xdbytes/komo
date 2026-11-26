@@ -61,12 +61,12 @@ impl Lut3 {
     }
 }
 
-/// 无 DIR 原染料量曲线 `C_raw^(1)`（规格第 19.3 节）：标称 `s_dir = 1.0` 下离线反推得到，
-/// 使大面积均匀灰阶满足 `C_raw,j^(1)(x - Σ_i A_ji C_gray,i(x)) = C_gray,j(x)`。
-/// 各层独立范围 `range[j] = [g_j(x0), g_j(x1)]`，共 [`DYE_CURVE_POINTS`] 点。
+/// 前向中性补偿表 `N_j(x)`（规格第 24.2 节，Phase 2 / D-35）：与 `negative_curve` 同 4096 点等间隔网格
+/// `[x0, x1]`，存大面积中性灰曝光 `x` 处各层承受的 DIR + 捐助层基准抑制总和，保证任意 `s_dir` 下大面积
+/// 灰阶零畸变且无需反解无 DIR 原曲线。
 #[derive(Clone, Debug, PartialEq)]
-pub struct DirRawCurve {
-    pub range: [[f64; 2]; 3],
+pub struct NeutralCompCurve {
+    pub range: [f64; 2],
     pub values: Vec<[f64; 3]>,
 }
 
@@ -80,7 +80,7 @@ pub struct GranularityCurve {
     pub values: Vec<[f64; 3]>,
 }
 
-/// 只和相机胶片（负片或反转片）有关的表和常数（第 1.4、19、21 节）：换印放介质时不用重建。
+/// 只和相机胶片（负片或反转片）有关的表和常数（第 1.4、19、21、24 节）：换印放介质时不用重建。
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct NegativeModel {
     pub id: String,
@@ -88,16 +88,19 @@ pub(super) struct NegativeModel {
     /// 黑白负片：三层相同、单色颗粒（第 22.1、22.6 节）。
     pub mono: bool,
     pub log_h_ref: f64,
-    pub dir_sign: f64,
+    /// 各层中灰曲线最大染料量 `c_max[j]`（用于计算归一化第一阶段显影度 `a_j`，第 24.2 节）。
+    pub c_max: [f64; 3],
+    /// 是否启用第 4 青感捐助层（第 24.3 节）。
+    pub has_donor: bool,
     pub exposure: Arc<ExposureTables>,
     pub curve: Arc<DyeCurve>,
-    pub curve_raw: Arc<DirRawCurve>,
+    pub neutral_comp: Arc<NeutralCompCurve>,
     pub spatial: SpatialParams,
     pub granularity: Arc<GranularityCurve>,
 }
 
 impl NegativeModel {
-    /// 曝光表、染料量曲线、无 DIR 原曲线、颗粒度表。`stock` 不是相机胶片（负片或反转片）时报错。
+    /// 曝光表、染料量曲线、前向中性补偿表、颗粒度表。`stock` 不是相机胶片（负片或反转片）时报错。
     pub fn build(stock: &FilmStock) -> Result<Self, ModelError> {
         if !stock.kind.is_camera_film() {
             return Err(ModelError::Kind {
@@ -111,7 +114,6 @@ impl NegativeModel {
             .granularity
             .as_ref()
             .expect("相机胶片的胶片包校验过 [granularity]");
-        let dir_sign = stock.kind.dir_sign();
         let mono = stock.kind.is_bw_negative();
         // 黑白负片：净银密度不用反解（第 22.4 节）；曝光表每种场景光源是五种滤镜各一张（第 22.2 节，
         // `ExposureTables` 按光源用到才建）。
@@ -120,16 +122,20 @@ impl NegativeModel {
         } else {
             dye_curve(stock)?
         };
-        let curve_raw = dir_raw_curve(&stock.id, &curve, spatial.dir_matrix, dir_sign)?;
+        let c_max = max_dye_amounts(&curve);
+        let is_reversal = stock.kind == StockKind::Reversal;
+        let has_donor = stock.donor_sensitivity.is_some() && spatial.donor.is_some();
+        let neutral_comp = neutral_comp_curve(&curve, c_max, is_reversal, &spatial);
         Ok(Self {
             id: stock.id.clone(),
             kind: stock.kind,
             mono,
             log_h_ref: exposure_settings.log_h_ref,
-            dir_sign,
+            c_max,
+            has_donor,
             exposure: Arc::new(ExposureTables::new(stock)),
             curve: Arc::new(curve),
-            curve_raw: Arc::new(curve_raw),
+            neutral_comp: Arc::new(neutral_comp),
             spatial,
             granularity: Arc::new(granularity_lut(gran_data)),
         })
@@ -240,17 +246,19 @@ pub struct FilmModel {
     pub mono: bool,
     /// 相机胶片的正常曝光点（第 4.4、21.1 节）。
     pub log_h_ref: f64,
-    /// DIR 化学扩散抑制符号：负片为 −1.0，反转片为 +1.0（第 21.3 节）。
-    pub dir_sign: f64,
-    /// 曝光表 T_k，每种场景光源一张（第 4.4、4.5 节）；黑白负片每种光源是五种滤镜的五张首尾相接
-    /// （第 22.2 节，用 [`FilmModel::exposure_for`] 取一张）。
+    /// 各层中灰染料量曲线最大值 `c_max`（用于归一化显影度 `a_j`，第 24.2 节）。
+    pub c_max: [f64; 3],
+    /// 是否启用第 4 青感捐助层（第 24.3 节）。
+    pub has_donor: bool,
+    /// 曝光表 T_k（含第 4 青感层分量 `[3]`），每种场景光源一张（第 4.4、4.5、24.3 节）；黑白负片每种光源
+    /// 是五种滤镜的五张首尾相接（第 22.2 节，用 [`FilmModel::exposure_for`] 取一张）。
     pub exposure: Arc<ExposureTables>,
     /// 相机胶片的染料量曲线 C_gray（第 11.2、21.2 节）。
     pub negative_curve: Arc<DyeCurve>,
-    /// 空间效果参数（散射、光晕、DIR 扩散与抑制矩阵，第 19.2–19.3 节）。
+    /// 空间效果参数（散射、光晕、非线性 DIR 扩散与抑制矩阵、可选第 4 捐助层，第 19.2–19.3、24.2 节）。
     pub spatial: SpatialParams,
-    /// 离线反推的无 DIR 原染料量曲线 C_raw^(1)（第 19.3、21.3 节）。
-    pub negative_curve_raw: Arc<DirRawCurve>,
+    /// 前向中性补偿表 `N_j(x)`（第 24.2 节）。
+    pub neutral_comp: Arc<NeutralCompCurve>,
     /// 物理颗粒度查找表（第 19.4、21.4 节）。
     pub granularity: Arc<GranularityCurve>,
     /// 后段输出路径：光学印放（负片）或直接透射扫描（反转片，第 21.5 节）。
@@ -296,9 +304,9 @@ impl FilmModel {
         }
     }
 
-    /// 场景光源 `light`、镜头滤镜 `filter` 的曝光表（3 × 65² 个节点）：黑白负片按滤镜取五张里的一张，
-    /// 彩色胶片只有一张、不看滤镜（第 4.5、22.2 节）。
-    pub fn exposure_for(&self, light: SceneLight, filter: BwFilter) -> &[[f64; 3]] {
+    /// 场景光源 `light`、镜头滤镜 `filter` 的曝光表（3 × 65² 个节点，每节点 4 分量含第 4 青感层）：
+    /// 黑白负片按滤镜取五张里的一张，彩色胶片只有一张、不看滤镜（第 4.5、22.2、24.3 节）。
+    pub fn exposure_for(&self, light: SceneLight, filter: BwFilter) -> &[[f64; 4]] {
         let tables = self.exposure.get(light);
         let per_table = jh::coefficients().len();
         if tables.len() == per_table {
@@ -388,11 +396,12 @@ impl FilmModel {
             kind: StockKind::Negative,
             mono: false,
             log_h_ref: negative_model.log_h_ref,
-            dir_sign: negative_model.dir_sign,
+            c_max: negative_model.c_max,
+            has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
-            negative_curve_raw: negative_model.curve_raw.clone(),
+            neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
             output: PrintOutput::DirectNegScan(direct),
             scan: Arc::new(Lut3 {
@@ -417,11 +426,12 @@ impl FilmModel {
             kind: StockKind::Negative,
             mono: false,
             log_h_ref: negative_model.log_h_ref,
-            dir_sign: negative_model.dir_sign,
+            c_max: negative_model.c_max,
+            has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
-            negative_curve_raw: negative_model.curve_raw.clone(),
+            neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
             output: PrintOutput::Optical(OpticalPrint {
                 paper: paper_model.id.clone(),
@@ -455,11 +465,12 @@ impl FilmModel {
             kind: StockKind::Reversal,
             mono: false,
             log_h_ref: negative_model.log_h_ref,
-            dir_sign: negative_model.dir_sign,
+            c_max: negative_model.c_max,
+            has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
-            negative_curve_raw: negative_model.curve_raw.clone(),
+            neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
             output: PrintOutput::DirectScan,
             scan: Arc::new(scan_table(reversal, scan_range)),
@@ -480,11 +491,12 @@ impl FilmModel {
             kind: StockKind::BwNegative,
             mono: true,
             log_h_ref: negative_model.log_h_ref,
-            dir_sign: negative_model.dir_sign,
+            c_max: negative_model.c_max,
+            has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
-            negative_curve_raw: negative_model.curve_raw.clone(),
+            neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
             output: PrintOutput::Bw(BwPrint {
                 paper: paper_model.id.clone(),
@@ -506,23 +518,53 @@ impl FilmModel {
 // 第 4.4、4.5 节 曝光表
 // ---------------------------------------------------------------------------
 
-/// 规格 4.5：场景光源 `light` 照明时的曝光表，3 × 65² 个节点，下标同 [`jh::node_index`]：
-/// T_k(i, u, v) = (Y_film / Y_s) · Σ f W_s S_k / Σ W_film S_k，f 是节点的重建反射率，W_film 是胶片的标定
-/// 光源 `film`，W_s 是场景光源，S_k 是第 k 层的光谱感光度（`sensitivity`，lg 换成线性，只用形状），
-/// Y = Σ W ȳ。W_s = W_film 时 Y 的比正好是 1，就是规格 4.4 的表。
+/// 规格 4.5、24.3：场景光源 `light` 照明时的曝光表（3 × 65² 个节点，每节点 `[R, G, B, CL]`，无第 4 捐助层时
+/// `[3] = 0.0`），下标同 [`jh::node_index`]。
+pub fn exposure_table_with_donor(
+    film: Illuminant,
+    sensitivity: &[Spectrum; 3],
+    donor_sensitivity: Option<&Spectrum>,
+    light: SceneLight,
+) -> Vec<[f64; 4]> {
+    let weights = exposure_weights(film, sensitivity, light);
+    let donor_weights = donor_sensitivity.map(|s| exposure_weight_single(film, s, light));
+    jh::coefficients()
+        .iter()
+        .map(|&c| {
+            let f = jh::reflectance(c);
+            let rgb = weights.map(|w| w.iter().zip(&f).map(|(w, f)| w * f).sum());
+            let cl = donor_weights
+                .as_ref()
+                .map_or(0.0, |w| w.iter().zip(&f).map(|(w, f)| w * f).sum());
+            [rgb[0], rgb[1], rgb[2], cl]
+        })
+        .collect()
+}
+
+/// 规格 4.5：场景光源 `light` 照明时的三层曝光表（3 × 65² 个节点，兼容单测调用）。
+#[cfg(test)]
 pub fn exposure_table(
     film: Illuminant,
     sensitivity: &[Spectrum; 3],
     light: SceneLight,
 ) -> Vec<[f64; 3]> {
-    let weights = exposure_weights(film, sensitivity, light);
-    jh::coefficients()
-        .iter()
-        .map(|&c| {
-            let f = jh::reflectance(c);
-            weights.map(|w| w.iter().zip(&f).map(|(w, f)| w * f).sum())
-        })
+    exposure_table_with_donor(film, sensitivity, None, light)
+        .into_iter()
+        .map(|v| [v[0], v[1], v[2]])
         .collect()
+}
+
+/// 规格 4.5：单层光谱曝光权重 `(Y_film / Y_s) · W_s S / Σ W_film S`。
+pub fn exposure_weight_single(
+    illuminant: Illuminant,
+    sensitivity: &Spectrum,
+    light: SceneLight,
+) -> Spectrum {
+    let (film, scene, gain) = scene_illumination(illuminant, light);
+    let layer =
+        |w: &Spectrum| -> Spectrum { std::array::from_fn(|i| w[i] * 10f64.powf(sensitivity[i])) };
+    let total: f64 = layer(&film).iter().sum();
+    layer(&scene).map(|w| gain * w / total)
 }
 
 /// 规格 4.5：标定光源 W_film、场景光源 W_s 的光谱和按亮度对齐的比 Y_film / Y_s（匹配胶片时正好是 1）。
@@ -551,15 +593,17 @@ pub fn exposure_weights(
     })
 }
 
-/// 一款相机胶片的曝光表，每种场景光源一张（规格第 4.5 节）：用到才建，建好留着，几路渲染共用。
-/// 黑白负片每种光源是五种镜头滤镜的五张首尾相接（第 22.2 节）。
+/// 一款相机胶片的曝光表，每种场景光源一张（规格第 4.5、24.3 节）：用到才建，建好留着，几路渲染共用。
+/// 每节点为 `[R, G, B, CL]`（无第 4 青感捐助层时 `[3] = 0.0`）；黑白负片每种光源是五种镜头滤镜的五张首尾相接
+/// （第 22.2 节）。
 #[derive(Debug)]
 pub struct ExposureTables {
     illuminant: Illuminant,
     sensitivity: [Spectrum; 3],
+    donor_sensitivity: Option<Spectrum>,
     /// 黑白负片：五种镜头滤镜的光谱透过率，按 [`BwFilter::ALL`] 的顺序（第 22.2 节）；彩色胶片是 `None`。
     filters: Option<[Spectrum; bw::BW_FILTER_COUNT]>,
-    tables: [OnceLock<Vec<[f64; 3]>>; SceneLight::ALL.len()],
+    tables: [OnceLock<Vec<[f64; 4]>>; SceneLight::ALL.len()],
 }
 
 impl ExposureTables {
@@ -571,6 +615,7 @@ impl ExposureTables {
                 .expect("相机胶片的胶片包校验过 [exposure]")
                 .illuminant,
             sensitivity: negative.sensitivity,
+            donor_sensitivity: negative.donor_sensitivity,
             filters: negative
                 .kind
                 .is_bw_negative()
@@ -579,23 +624,29 @@ impl ExposureTables {
         }
     }
 
-    /// 场景光源 `light` 照明时的曝光表，3 × 65² 个节点，下标同 [`jh::node_index`]；黑白负片是五张
-    /// 首尾相接，共 5 × 3 × 65² 个（用 [`FilmModel::exposure_for`] 按滤镜取一张）。
-    pub fn get(&self, light: SceneLight) -> &[[f64; 3]] {
+    /// 场景光源 `light` 照明时的曝光表，3 × 65² 个节点（每节点 4 分量含第 4 层），下标同 [`jh::node_index`]；
+    /// 黑白负片是五张首尾相接，共 5 × 3 × 65² 个（用 [`FilmModel::exposure_for`] 按滤镜取一张）。
+    pub fn get(&self, light: SceneLight) -> &[[f64; 4]] {
         self.tables[light.index()].get_or_init(|| match &self.filters {
             Some(transmittance) => {
                 bw::bw_exposure_tables(self.illuminant, &self.sensitivity[0], transmittance, light)
             }
-            None => exposure_table(self.illuminant, &self.sensitivity, light),
+            None => exposure_table_with_donor(
+                self.illuminant,
+                &self.sensitivity,
+                self.donor_sensitivity.as_ref(),
+                light,
+            ),
         })
     }
 }
 
-/// 表由标定光源、感光度和滤镜定，建没建过不算区别。
+/// 表由标定光源、感光度、捐助层感光度和滤镜定，建没建过不算区别。
 impl PartialEq for ExposureTables {
     fn eq(&self, other: &Self) -> bool {
         self.illuminant == other.illuminant
             && self.sensitivity == other.sensitivity
+            && self.donor_sensitivity == other.donor_sensitivity
             && self.filters == other.filters
     }
 }
@@ -965,50 +1016,71 @@ pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], Mo
     }
 }
 
-/// 规格 19.3、21.3：由中灰染料量曲线 `C_gray` 与 3×3 抑制矩阵 `dir_matrix` 离线反推标称 `s_dir = 1`
-/// 下的无 DIR 原曲线 `C_raw^(1)`，使 `C_raw,j^(1)(x + dir_sign · Σ_i A_ji C_gray,i(x)) = C_gray,j(x)`
-/// （负片 `dir_sign = -1.0`，反转片 `dir_sign = +1.0`）。
-pub fn dir_raw_curve(
-    stock_id: &str,
+/// 规格 24.2：Hill / QDI 竞争动力学非线性释放函数 `r(a) = a^γ / (a^γ + κ (1 − a)^γ)`。
+/// `κ = 1, γ = 1` 时严格退化为线性 `r(a) = a`；`a ≤ 0 → 0`，`a ≥ 1 → 1`。
+#[inline]
+pub fn hill_release(a: f64, kappa: f64, gamma_r: f64) -> f64 {
+    let a = a.clamp(0.0, 1.0);
+    if a <= 0.0 {
+        return 0.0;
+    }
+    if a >= 1.0 {
+        return 1.0;
+    }
+    if (gamma_r - 1.0).abs() <= 1e-12 {
+        return a / (a + kappa * (1.0 - a));
+    }
+    let ag = a.powf(gamma_r);
+    let bg = (1.0 - a).powf(gamma_r);
+    ag / (ag + kappa * bg)
+}
+
+/// 各层中灰染料量曲线的最大值 `c_max[j]`（下限 `1e-9` 防除零）。
+pub fn max_dye_amounts(curve: &DyeCurve) -> [f64; 3] {
+    std::array::from_fn(|j| {
+        curve
+            .values
+            .iter()
+            .map(|c| c[j])
+            .fold(0.0_f64, f64::max)
+            .max(1e-9)
+    })
+}
+
+/// 规格 24.2：在 `negative_curve` 同 4096 点等间隔网格 `[x0, x1]` 上预计算前向中性补偿表
+/// `N_j(x) = Σ_k A_jk r_k(a_gray,k(x)) + B_j r_CL(a_gray,CL(x))`。
+pub fn neutral_comp_curve(
     negative_curve: &DyeCurve,
-    dir_matrix: [[f64; 3]; 3],
-    dir_sign: f64,
-) -> Result<DirRawCurve, ModelError> {
-    let n = negative_curve.values.len();
-    let mut g = [vec![0.0; n], vec![0.0; n], vec![0.0; n]];
-    for idx in 0..n {
-        let x = curve_x(negative_curve.range, idx);
-        let c = negative_curve.values[idx];
-        for j in 0..3 {
-            let inhib = dir_matrix[j][0] * c[0] + dir_matrix[j][1] * c[1] + dir_matrix[j][2] * c[2];
-            g[j][idx] = if dir_sign > 0.0 { x + inhib } else { x - inhib };
-            if idx > 0 && g[j][idx] <= g[j][idx - 1] {
-                return Err(ModelError::DirNonMonotonic {
-                    id: stock_id.to_string(),
-                    channel: j,
-                });
-            }
-        }
+    c_max: [f64; 3],
+    is_reversal: bool,
+    spatial: &SpatialParams,
+) -> NeutralCompCurve {
+    let a_mat = &spatial.dir_matrix;
+    let kappa = spatial.dir_kappa;
+    let gamma_r = spatial.dir_gamma;
+    let donor = spatial.donor;
+    let values = negative_curve
+        .values
+        .iter()
+        .map(|&c| {
+            let a: [f64; 3] = std::array::from_fn(|k| {
+                let frac = (c[k] / c_max[k]).clamp(0.0, 1.0);
+                if is_reversal { 1.0 - frac } else { frac }
+            });
+            let r: [f64; 3] = std::array::from_fn(|k| hill_release(a[k], kappa[k], gamma_r));
+            let (b_w, r_cl) = match donor {
+                Some(d) => (d.weights, hill_release(a[1], d.kappa, gamma_r)),
+                None => ([0.0; 3], 0.0),
+            };
+            std::array::from_fn(|j| {
+                a_mat[j][0] * r[0] + a_mat[j][1] * r[1] + a_mat[j][2] * r[2] + b_w[j] * r_cl
+            })
+        })
+        .collect();
+    NeutralCompCurve {
+        range: negative_curve.range,
+        values,
     }
-    let range: [[f64; 2]; 3] = std::array::from_fn(|j| [g[j][0], g[j][n - 1]]);
-    let mut values = vec![[0.0; 3]; DYE_CURVE_POINTS];
-    for j in 0..3 {
-        let [g0, g1] = range[j];
-        let mut cursor = 0usize;
-        for (i, slot) in values.iter_mut().enumerate() {
-            let target = g0 + (g1 - g0) * i as f64 / (DYE_CURVE_POINTS - 1) as f64;
-            while cursor + 2 < n && g[j][cursor + 1] < target {
-                cursor += 1;
-            }
-            let a = g[j][cursor];
-            let b = g[j][cursor + 1];
-            let t = ((target - a) / (b - a)).clamp(0.0, 1.0);
-            let c0 = negative_curve.values[cursor][j];
-            let c1 = negative_curve.values[cursor + 1][j];
-            slot[j] = c0 + t * (c1 - c0);
-        }
-    }
-    Ok(DirRawCurve { range, values })
 }
 
 /// 规格 19.4：把胶片包里的颗粒度折线重采样为 256 点等间隔表（下限 0，上限为折线最大的染料量）。
@@ -1042,8 +1114,6 @@ pub enum ModelError {
     Range { id: String },
     /// 特性曲线在 lg H = `log_h` 处反解不出染料量。
     Inversion { id: String, log_h: f64 },
-    /// DIR 抑制矩阵过强，导致中灰映射 `g_j(x) = x - Σ A_ji C_gray,i(x)` 非严格单调。
-    DirNonMonotonic { id: String, channel: usize },
     /// 自动平衡没有收敛。
     Balance { residual: f64 },
 }
@@ -1055,7 +1125,6 @@ impl ModelError {
             Self::Kind { .. } => "film_model.wrong_kind",
             Self::Range { .. } => "film_model.disjoint_range",
             Self::Inversion { .. } => "film_model.inversion_failed",
-            Self::DirNonMonotonic { .. } => "film_model.dir_non_monotonic",
             Self::Balance { .. } => "film_model.balance_failed",
         }
     }
@@ -1081,9 +1150,6 @@ impl fmt::Display for ModelError {
             Self::Range { id } => write!(f, "{id} 的三条特性曲线没有共同的范围"),
             Self::Inversion { id, log_h } => {
                 write!(f, "{id} 的特性曲线在 lg H = {log_h} 处反解不出染料量")
-            }
-            Self::DirNonMonotonic { id, channel } => {
-                write!(f, "{id} 的 DIR 抑制矩阵在第 {channel} 层不单调")
             }
             Self::Balance { residual } => write!(f, "自动平衡没有收敛（残差 {residual:e}）"),
         }

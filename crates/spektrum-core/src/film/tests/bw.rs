@@ -132,7 +132,7 @@ fn scene_light_composes_with_filters() {
         expected.extend(jh::coefficients().iter().map(|&c| {
             let f = jh::reflectance(c);
             let v: f64 = weights.iter().zip(&f).map(|(w, f)| w * f).sum();
-            [v, v, v]
+            [v, v, v, 0.0]
         }));
     }
     let tables = |light| bw::bw_exposure_tables(film, s, &tau, light);

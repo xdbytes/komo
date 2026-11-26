@@ -9,15 +9,15 @@
 struct NegativeParams {
     // x：2^ev；y：lgH_ref − lg 0.18；z：DIR 强度倍率 s_dir；w：颗粒强度倍率 s_grain。
     l1: vec4<f32>,
-    // 中灰染料量曲线 C_gray：x = x0，y = (4095) / (x1 - x0)，z = dir_sign（负片 -1，反转片 +1）。
+    // 中灰染料量曲线 C_gray：x = x0，y = (4095) / (x1 - x0)，z = is_reversal（反转片 1，负片 0），w = dir_gamma。
     curve: vec4<f32>,
-    // 无 DIR 原曲线 C_raw^(1) 各层下限 x0（xyz）。
-    raw_x0: vec4<f32>,
-    // 无 DIR 原曲线 C_raw^(1) 各层比例 (4095) / (x1 - x0)（xyz）。
-    raw_scale: vec4<f32>,
+    // xyz = 1 / c_max[j]；w = has_donor（启用第 4 青感层为 1，否则 0）。
+    inv_cmax: vec4<f32>,
+    // xyz = dir_kappa[j]；w = donor_kappa。
+    dir_kappa: vec4<f32>,
     // 光晕有效权重 w_k = min(s_hal * h_k, 0.95)（xyz）；w > 0.5 表示启用光晕叠加。
     hal_weight: vec4<f32>,
-    // 3×3 DIR 抑制矩阵 A，按行存（.xyz）。
+    // 3×3 DIR 抑制矩阵 A（.xyz）与第 4 捐助层权重 B_j（.w），按行存。
     dir_rows: array<vec4<f32>, 3>,
     // 颗粒度查找表各层比例 (255) / max_density[k]（xyz）。
     gran_scale: vec4<f32>,
@@ -96,7 +96,7 @@ fn gamut_map(x: vec3<f32>, y: f32) -> vec3<f32> {
     return max(vec3<f32>(y) + t * (x - vec3<f32>(y)), vec3<f32>(0.0));
 }
 
-fn exposure_lookup(table: u32, u: f32, v: f32) -> vec3<f32> {
+fn exposure_lookup(table: u32, u: f32, v: f32) -> vec4<f32> {
     let last = f32(EXPOSURE_SIZE - 1u);
     let ga = clamp(u * last, 0.0, last);
     let gb = clamp(v * last, 0.0, last);
@@ -105,15 +105,15 @@ fn exposure_lookup(table: u32, u: f32, v: f32) -> vec3<f32> {
     let fa = ga - f32(a);
     let fb = gb - f32(b);
     let row = ((params.bw.x + table) * EXPOSURE_SIZE + b) * EXPOSURE_SIZE + a;
-    let n00 = table_a[row].xyz;
-    let n10 = table_a[row + 1u].xyz;
-    let n01 = table_a[row + EXPOSURE_SIZE].xyz;
-    let n11 = table_a[row + EXPOSURE_SIZE + 1u].xyz;
+    let n00 = table_a[row];
+    let n10 = table_a[row + 1u];
+    let n01 = table_a[row + EXPOSURE_SIZE];
+    let n11 = table_a[row + EXPOSURE_SIZE + 1u];
     return (n00 * (1.0 - fa) + n10 * fa) * (1.0 - fb) + (n01 * (1.0 - fa) + n11 * fa) * fb;
 }
 
-fn linear_exposure(x: vec3<f32>) -> vec3<f32> {
-    var e = vec3<f32>(0.0);
+fn linear_exposure(x: vec3<f32>) -> vec4<f32> {
+    var e = vec4<f32>(0.0);
     let y = luminance(x);
     if y > 0.0 {
         let mapped = gamut_map(x, y);
@@ -141,7 +141,7 @@ fn l1_linear(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let x = textureLoad(tex_a, id.xy, 0).rgb;
-    textureStore(out_a, id.xy, vec4<f32>(linear_exposure(x), 1.0));
+    textureStore(out_a, id.xy, linear_exposure(x));
 }
 
 // ---------------------------------------------------------------------------
@@ -160,12 +160,43 @@ fn curve_taps(x: vec3<f32>, x0: vec3<f32>, scale: vec3<f32>, points: u32) -> Cur
     return CurveTaps(index, g - vec3<f32>(index));
 }
 
-fn lookup_table_a(t: CurveTaps) -> vec3<f32> {
+fn lookup_table_a_offset(t: CurveTaps, base: u32) -> vec3<f32> {
+    let ix = base + t.index.x;
+    let iy = base + t.index.y;
+    let iz = base + t.index.z;
     return vec3<f32>(
-        table_a[t.index.x].x * (1.0 - t.fraction.x) + table_a[t.index.x + 1u].x * t.fraction.x,
-        table_a[t.index.y].y * (1.0 - t.fraction.y) + table_a[t.index.y + 1u].y * t.fraction.y,
-        table_a[t.index.z].z * (1.0 - t.fraction.z) + table_a[t.index.z + 1u].z * t.fraction.z,
+        table_a[ix].x * (1.0 - t.fraction.x) + table_a[ix + 1u].x * t.fraction.x,
+        table_a[iy].y * (1.0 - t.fraction.y) + table_a[iy + 1u].y * t.fraction.y,
+        table_a[iz].z * (1.0 - t.fraction.z) + table_a[iz + 1u].z * t.fraction.z,
     );
+}
+
+fn lookup_table_a(t: CurveTaps) -> vec3<f32> {
+    return lookup_table_a_offset(t, 0u);
+}
+
+fn lookup_table_a_green(x: f32) -> f32 {
+    let last = f32(CURVE_POINTS - 1u);
+    let g = clamp((x - params.curve.x) * params.curve.y, 0.0, last);
+    let i = min(u32(floor(g)), CURVE_POINTS - 2u);
+    let f = g - f32(i);
+    return table_a[i].y * (1.0 - f) + table_a[i + 1u].y * f;
+}
+
+fn hill_release_1(a_in: f32, kappa: f32, gamma_r: f32) -> f32 {
+    let a = clamp(a_in, 0.0, 1.0);
+    if a <= 0.0 {
+        return 0.0;
+    }
+    if a >= 1.0 {
+        return 1.0;
+    }
+    if abs(gamma_r - 1.0) <= 1e-6 {
+        return a / (a + kappa * (1.0 - a));
+    }
+    let ag = pow(a, gamma_r);
+    let bg = pow(1.0 - a, gamma_r);
+    return ag / (ag + kappa * bg);
 }
 
 fn lookup_table_b(t: CurveTaps) -> vec3<f32> {
@@ -176,16 +207,16 @@ fn lookup_table_b(t: CurveTaps) -> vec3<f32> {
     );
 }
 
-fn convolve_v_tex_a(xy: vec2<u32>, height: u32) -> vec3<f32> {
+fn convolve_v_tex_a(xy: vec2<u32>, height: u32) -> vec4<f32> {
     let max_y = i32(height) - 1;
     let x = i32(xy.x);
     let y = i32(xy.y);
     let max_r = i32(min(conv.radii.w, MAX_KERNEL_RADIUS));
-    var acc = conv.weights[0].xyz * textureLoad(tex_a, vec2<i32>(x, y), 0).rgb;
+    var acc = conv.weights[0] * textureLoad(tex_a, vec2<i32>(x, y), 0);
     for (var d = 1; d <= max_r; d = d + 1) {
-        let a = textureLoad(tex_a, vec2<i32>(x, clamp(y - d, 0, max_y)), 0).rgb;
-        let b = textureLoad(tex_a, vec2<i32>(x, clamp(y + d, 0, max_y)), 0).rgb;
-        acc = acc + conv.weights[d].xyz * (a + b);
+        let a = textureLoad(tex_a, vec2<i32>(x, clamp(y - d, 0, max_y)), 0);
+        let b = textureLoad(tex_a, vec2<i32>(x, clamp(y + d, 0, max_y)), 0);
+        acc = acc + conv.weights[d] * (a + b);
     }
     return acc;
 }
@@ -233,17 +264,34 @@ fn scatter_blend_c0(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    var e = convolve_v_tex_a(id.xy, size.y);
+    let e4 = convolve_v_tex_a(id.xy, size.y);
+    var e = e4.xyz;
     if params.hal_weight.w > 0.5 {
         let hal = sample_halation(id.xy + params.tile_info.xy);
         let w = params.hal_weight.xyz;
         e = (vec3<f32>(1.0) - w) * e + w * hal;
     }
     let log_h = lg(max(e, vec3<f32>(MIN_EXPOSURE))) + params.l1.y;
+    let has_donor = params.inv_cmax.w > 0.5;
+    let log_h_cl = select(0.0, log2(max(e4.w, MIN_EXPOSURE)) * LOG10_2 + params.l1.y, has_donor);
     let t = curve_taps(log_h, vec3<f32>(params.curve.x), vec3<f32>(params.curve.y), CURVE_POINTS);
     let c0 = lookup_table_a(t);
-    textureStore(out_a, id.xy, vec4<f32>(log_h, 1.0));
-    textureStore(out_b, id.xy, vec4<f32>(c0, 1.0));
+    let frac = clamp(c0 * params.inv_cmax.xyz, vec3<f32>(0.0), vec3<f32>(1.0));
+    let a = select(frac, vec3<f32>(1.0) - frac, params.curve.z > 0.5);
+    let gamma_r = params.curve.w;
+    let r_local = vec3<f32>(
+        hill_release_1(a.x, params.dir_kappa.x, gamma_r),
+        hill_release_1(a.y, params.dir_kappa.y, gamma_r),
+        hill_release_1(a.z, params.dir_kappa.z, gamma_r),
+    );
+    var r_cl = 0.0;
+    if has_donor {
+        let cg = lookup_table_a_green(log_h_cl);
+        let a_cl = clamp(cg * params.inv_cmax.y, 0.0, 1.0);
+        r_cl = hill_release_1(a_cl, params.dir_kappa.w, gamma_r);
+    }
+    textureStore(out_a, id.xy, vec4<f32>(log_h, log_h_cl));
+    textureStore(out_b, id.xy, vec4<f32>(r_local, r_cl));
 }
 
 // ---------------------------------------------------------------------------
@@ -318,18 +366,20 @@ fn grain_field(local: vec2<u32>) -> vec3<f32> {
 // 第 19.3–19.4 节：统一 DIR 耦合剂效应 + 物理颗粒
 // ---------------------------------------------------------------------------
 
-// DIR 的解耦抑制（规格第 19.3、21.3 节）：对角项用化学扩散后的 c̄_j，非对角层间项用局域 c0_i。
-fn develop(xy: vec2<u32>, c0: vec3<f32>, c_bar: vec3<f32>) -> vec3<f32> {
+// DIR 的非线性解耦抑制与前向中性补偿（规格第 24.2、24.3 节）：对角项用化学扩散后的 r̄_j，
+// 非对角层间项与第 4 捐助层用局域 r_local / r_CL；table_a[0..4096] = C_gray，[4096..8192] = N_j。
+fn develop(xy: vec2<u32>, r_all: vec4<f32>, r_bar: vec3<f32>) -> vec3<f32> {
     let log_h = textureLoad(tex_a, xy, 0).rgb;
+    let t_in = curve_taps(log_h, vec3<f32>(params.curve.x), vec3<f32>(params.curve.y), CURVE_POINTS);
+    let n_comp = lookup_table_a_offset(t_in, CURVE_POINTS);
     let inhib = vec3<f32>(
-        params.dir_rows[0].x * c_bar.x + params.dir_rows[0].y * c0.y + params.dir_rows[0].z * c0.z,
-        params.dir_rows[1].x * c0.x + params.dir_rows[1].y * c_bar.y + params.dir_rows[1].z * c0.z,
-        params.dir_rows[2].x * c0.x + params.dir_rows[2].y * c0.y + params.dir_rows[2].z * c_bar.z,
+        dot(params.dir_rows[0], vec4<f32>(r_bar.x, r_all.y, r_all.z, r_all.w)),
+        dot(params.dir_rows[1], vec4<f32>(r_all.x, r_bar.y, r_all.z, r_all.w)),
+        dot(params.dir_rows[2], vec4<f32>(r_all.x, r_all.y, r_bar.z, r_all.w)),
     );
-    let log_h_eff = select(log_h - inhib, log_h + inhib, params.curve.z > 0.0);
-    let t = curve_taps(log_h_eff, params.raw_x0.xyz, params.raw_scale.xyz, CURVE_POINTS);
-    let c_full = lookup_table_a(t);
-    return max(c0 + params.l1.z * (c_full - c0), vec3<f32>(0.0));
+    let log_h_eff = log_h - params.l1.z * (inhib - n_comp);
+    let t_eff = curve_taps(log_h_eff, vec3<f32>(params.curve.x), vec3<f32>(params.curve.y), CURVE_POINTS);
+    return lookup_table_a(t_eff);
 }
 
 fn add_grain(c: vec3<f32>, local: vec2<u32>) -> vec3<f32> {
@@ -362,9 +412,14 @@ fn dir_and_grain(
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    var c = textureLoad(tex_b, id.xy, 0).rgb;
+    var c: vec3<f32>;
     if params.l1.z > 0.0 {
-        c = develop(id.xy, c, convolve_v_tex_c(id.xy, size.y));
+        let r_all = textureLoad(tex_b, id.xy, 0);
+        c = develop(id.xy, r_all, convolve_v_tex_c(id.xy, size.y));
+    } else {
+        let log_h = textureLoad(tex_a, id.xy, 0).rgb;
+        let t = curve_taps(log_h, vec3<f32>(params.curve.x), vec3<f32>(params.curve.y), CURVE_POINTS);
+        c = lookup_table_a(t);
     }
     if params.l1.w > 0.0 {
         c = add_grain(c, local.xy);
@@ -402,8 +457,8 @@ fn dir_up_and_grain(
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    var c = textureLoad(tex_b, id.xy, 0).rgb;
-    c = develop(id.xy, c, interpolate_h_tex_c(id.xy));
+    let r_all = textureLoad(tex_b, id.xy, 0);
+    var c = develop(id.xy, r_all, interpolate_h_tex_c(id.xy));
     if params.l1.w > 0.0 {
         c = add_grain(c, local.xy);
     }

@@ -3,6 +3,14 @@
 #   cargo run -p spektrum-digitize -- pack data/datasheets data/films
 # 重新生成胶片包等于改输出，金样图跟着重新生成，提交说明写明原因（QA-04）。
 
+# ---------------------------------------------------------------------------
+# 洁净室可审计分档不对称 DIR 先验依据（修订 D-35，规格第 24.2 节）：
+#   依据 Hunt §15.5（乳剂纵深顺序蓝顶/绿中/[富士 CL]/红底：近邻耦合强于隔层、红行受抑克制护
+#   肤色、红→绿提纯暖色、绿→蓝净化草木绿）、Giorgianni & Madden 第 5–6 章及各官方手册产品
+#   定位建立四档先验矩阵与竞争释放参数 (dir_kappa, dir_gamma)；对角自抑制项一律写 0 并由
+#   `spektrum-digitize pack` 按手册 1D MTF 独立拟合。
+# ---------------------------------------------------------------------------
+
 [[stock]]
 id = "kodak-portra-160"
 name = "Kodak Portra 160"
@@ -14,11 +22,14 @@ illuminant = "D55"   # E-4051 第 4 页特性曲线、光谱感光度都写 “E
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.08, 0.02],
-    [0.08, 0.0, 0.08],
-    [0.02, 0.08, 0.0],
+# 档位 1（人像柔肤档，E-4051）：红行受抑克制防肤色过红，柔和竞争释放护高光肤色过渡
+dir_interlayer = [
+    [0.0, 0.12, 0.02],
+    [0.18, 0.0, 0.16],
+    [0.02, 0.18, 0.0],
 ]
+dir_kappa = [0.80, 0.75, 0.80]
+dir_gamma = 1.10
 # E-4051 第 3 页 135 画幅 4×6 印片 Print Grain Index = 28（较 Portra 400 的 37 低 9 步）
 granularity = { template = "kodak-vision3-250d-5207", pgi = 28.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -30,15 +41,18 @@ recommended_paper = "kodak-supra-endura"
 datasheet = "kodak-portra-400-e4050"
 log_h_ref = -1.44    # E-4050 第 4 页特性曲线图上的 “Log H Ref: -1.44”（D-28）
 illuminant = "D55"   # E-4050 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
-dyes = { split = "kodak-vision3-250d-5207" }   # 只有中灰和最小密度：按胶片模型规格第 12 节拆，模板取这份手册（D-31）
-# 空间效果（D-35）：散射半径、DIR 扩散和 DIR 对角项由 E-4050 MTF 离线拟合；片基光晕和 DIR 层间项是手定的常数（D-35 补充）
+dyes = { split = "kodak-vision3-250d-5207" }   # 只有中灰和最小密度：按胶片模型规格第 12、24.1 节带 C-41 色罩抵消拆分（修订 D-31）
+# 空间效果（修订 D-35）：散射半径、DIR 扩散和 DIR 对角项由 E-4050 MTF 离线独立拟合；片基光晕和分档层间先验手定
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.09, 0.02],
-    [0.09, 0.0, 0.09],
-    [0.02, 0.09, 0.0],
+# 档位 1（人像柔肤档，E-4050）：较 Portra 160 略增色纯度，红行克制、R→G 与 G→B 适中
+dir_interlayer = [
+    [0.0, 0.15, 0.03],
+    [0.22, 0.0, 0.19],
+    [0.03, 0.21, 0.0],
 ]
+dir_kappa = [0.70, 0.65, 0.70]
+dir_gamma = 1.15
 # 颗粒度（D-35）：E-4050 只标 Print Grain Index = 37（第 3 页 135 4×6），以 VISION3 250D 的 48 μm 曲线为模板（当作 4×6 PGI 34，手定），按柯达 E-58、E-182 放大倍率表拟合的 PGI–颗粒度曲线缩放（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", pgi = 37.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -53,11 +67,14 @@ illuminant = "D55"   # E-4040 第 4 页特性曲线、光谱感光度都写 “E
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 260.0
 halation_weight = [0.04, 0.008, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.09, 0.02],
-    [0.09, 0.0, 0.09],
-    [0.02, 0.09, 0.0],
+# 档位 1（人像柔肤档，E-4040）：高速人像卷略强色纯度与中调竞争释放
+dir_interlayer = [
+    [0.0, 0.17, 0.03],
+    [0.24, 0.0, 0.21],
+    [0.03, 0.22, 0.0],
 ]
+dir_kappa = [0.65, 0.65, 0.70]
+dir_gamma = 1.15
 # E-4040 第 3 页 135 画幅 4×6 印片 Print Grain Index = 48（较 Portra 400 的 37 高 11 步）
 granularity = { template = "kodak-vision3-250d-5207", pgi = 48.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 14.0 }
 
@@ -72,12 +89,14 @@ illuminant = "D55"   # E-4046 第 4 页特性曲线、光谱感光度都写 “E
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 240.0
 halation_weight = [0.032, 0.006, 0.0]
-# Ektar 100 高饱和度设计，层间抑制（Hunt §15.5）强于 Portra 系列
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.12, 0.02],
-    [0.12, 0.0, 0.12],
-    [0.02, 0.12, 0.0],
+# 档位 2（高饱和鲜艳档，E-4046）：强双向 R↔G 与 G↔B 互抑 + 较强竞争释放，突出风光红黄与纯净绿蓝
+dir_interlayer = [
+    [0.0, 0.28, 0.05],
+    [0.35, 0.0, 0.28],
+    [0.05, 0.30, 0.0],
 ]
+dir_kappa = [0.50, 0.50, 0.55]
+dir_gamma = 1.20
 # E-4046 第 3 页 135 画幅 4×6 标 < 25（低于看得出颗粒的门槛，没有数），8×10 为 38：用 8×10 的数，按 PGI–颗粒度曲线换算
 granularity = { template = "kodak-vision3-250d-5207", pgi = 38.0, pgi_print = "8x10", template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 9.0 }
 
@@ -92,11 +111,14 @@ illuminant = "blackbody-3200" # H-1-5213t 第 1 页 “balanced for exposure wit
 # 电影片带碳黑防光晕背层（Remjet），片基反射极弱
 halation_radius_um = 220.0
 halation_weight = [0.004, 0.001, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.07, 0.02],
-    [0.07, 0.0, 0.07],
-    [0.02, 0.07, 0.0],
+# 档位 4（标准全能与电影档，H-1-5213t）：宽容度优先、均衡准确互抑
+dir_interlayer = [
+    [0.0, 0.20, 0.04],
+    [0.24, 0.0, 0.20],
+    [0.04, 0.20, 0.0],
 ]
+dir_kappa = [0.65, 0.65, 0.65]
+dir_gamma = 1.10
 # H-1-5213t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
 granularity = { aperture_um = 48.0, cloud_diameter_um = 11.0 }
 
@@ -108,14 +130,17 @@ recommended_paper = "kodak-vision-2383"
 datasheet = "kodak-vision3-250d-5207"
 log_h_ref = -1.3     # H-1-5207t 第 4 页特性曲线：相机挡数的 0 挡，上边 lg H 刻度 −3.7…1.1 的中点（D-28）
 illuminant = "D55"   # H-1-5207t 第 4 页 “Exposure: 5500 K Daylight”，第 1 页 “balanced for exposure with daylight illumination (5500K)”
-# 电影片带碳黑防光晕背层（Remjet），片基反射极弱；DIR 矩阵按 H-1-5207t MTF 拟合幅度与 Hunt §15.5 定标
+# 电影片带碳黑防光晕背层（Remjet），片基反射极弱
 halation_radius_um = 220.0
 halation_weight = [0.004, 0.001, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.07, 0.02],
-    [0.07, 0.0, 0.07],
-    [0.02, 0.07, 0.0],
+# 档位 4（标准全能与电影档，H-1-5207t）：宽容度优先、均衡准确互抑
+dir_interlayer = [
+    [0.0, 0.20, 0.04],
+    [0.24, 0.0, 0.20],
+    [0.04, 0.20, 0.0],
 ]
+dir_kappa = [0.65, 0.65, 0.65]
+dir_gamma = 1.10
 # H-1-5207t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
 granularity = { aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -130,11 +155,14 @@ illuminant = "blackbody-3200" # H-1-5219t 第 1 页 “balanced for exposure wit
 # 电影片带碳黑防光晕背层（Remjet），片基反射极弱
 halation_radius_um = 220.0
 halation_weight = [0.004, 0.001, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.07, 0.02],
-    [0.07, 0.0, 0.07],
-    [0.02, 0.07, 0.0],
+# 档位 4（标准全能与电影档，H-1-5219t）：宽容度优先、均衡准确互抑
+dir_interlayer = [
+    [0.0, 0.20, 0.04],
+    [0.24, 0.0, 0.20],
+    [0.04, 0.20, 0.0],
 ]
+dir_kappa = [0.65, 0.65, 0.65]
+dir_gamma = 1.10
 # H-1-5219t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
 granularity = { aperture_um = 48.0, cloud_diameter_um = 14.0 }
 
@@ -150,11 +178,14 @@ dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-160-e4051" # E-7022 未附 MTF，借用同厂近感光度 C-41 负片 Portra 160
 halation_radius_um = 250.0
 halation_weight = [0.038, 0.008, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.10, 0.02],
-    [0.10, 0.0, 0.10],
-    [0.02, 0.10, 0.0],
+# 档位 3（消费通用暖调档，E-7022）：偏强 R→G 暖调提纯，强化金黄与暖红色表现
+dir_interlayer = [
+    [0.0, 0.23, 0.04],
+    [0.29, 0.0, 0.20],
+    [0.04, 0.20, 0.0],
 ]
+dir_kappa = [0.60, 0.60, 0.65]
+dir_gamma = 1.15
 # E-7022 第 3 页 135 画幅 4×6 印片 Print Grain Index = 44
 granularity = { template = "kodak-vision3-250d-5207", pgi = 44.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -170,11 +201,14 @@ dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-400-e4050" # E-7023 未附 MTF，借用同厂同感光度 C-41 负片 Portra 400
 halation_radius_um = 255.0
 halation_weight = [0.04, 0.008, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.10, 0.02],
-    [0.10, 0.0, 0.10],
-    [0.02, 0.10, 0.0],
+# 档位 3（消费通用暖调档，E-7023）：均衡偏明快的日常彩色提纯，G↔B 略强于 Gold 200
+dir_interlayer = [
+    [0.0, 0.21, 0.04],
+    [0.27, 0.0, 0.23],
+    [0.04, 0.24, 0.0],
 ]
+dir_kappa = [0.60, 0.60, 0.65]
+dir_gamma = 1.15
 # E-7023 第 3 页 135 画幅 4×6 印片 Print Grain Index = 46
 granularity = { template = "kodak-vision3-250d-5207", pgi = 46.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
 
@@ -189,11 +223,15 @@ illuminant = "D55"   # AF3-174E 第 8 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 245.0
 halation_weight = [0.032, 0.006, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.07, 0.02],
-    [0.07, 0.0, 0.07],
-    [0.02, 0.07, 0.0],
+# 档位 1（人像柔肤档，AF3-174E）：富士 4 层乳剂柔和人像卷，红行克制、G↔B 清透 + 第 4 青感捐助层定向抑红
+dir_interlayer = [
+    [0.0, 0.10, 0.02],
+    [0.15, 0.0, 0.19],
+    [0.02, 0.21, 0.0],
 ]
+dir_kappa = [0.80, 0.75, 0.75]
+dir_gamma = 1.10
+donor = { weights = [0.20, 0.0, 0.0], kappa = 0.65 }
 # AF3-174E 第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 3.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -208,11 +246,15 @@ illuminant = "D55"   # AF3-207U 第 30 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.08, 0.02],
-    [0.08, 0.0, 0.08],
-    [0.02, 0.08, 0.0],
+# 档位 1（人像柔肤档，AF3-207U）：富士 4 层乳剂专业人像卷，清透绿青过渡 + 第 4 青感捐助层定向抑红
+dir_interlayer = [
+    [0.0, 0.12, 0.03],
+    [0.17, 0.0, 0.22],
+    [0.03, 0.24, 0.0],
 ]
+dir_kappa = [0.75, 0.70, 0.70]
+dir_gamma = 1.15
+donor = { weights = [0.25, 0.0, 0.0], kappa = 0.60 }
 # AF3-207U 第 30 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -227,11 +269,15 @@ illuminant = "D55"   # AF3-207U 第 33 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 255.0
 halation_weight = [0.04, 0.008, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.10, 0.02],
-    [0.10, 0.0, 0.10],
-    [0.02, 0.10, 0.0],
+# 档位 3（富士日常档，AF3-207U）：偏强 G↔B 清脆绿蓝 + 较强第 4 青感捐助层（B_R = 0.30），应对混合光偏绿
+dir_interlayer = [
+    [0.0, 0.19, 0.04],
+    [0.23, 0.0, 0.27],
+    [0.04, 0.29, 0.0],
 ]
+dir_kappa = [0.60, 0.55, 0.60]
+dir_gamma = 1.20
+donor = { weights = [0.30, 0.0, 0.0], kappa = 0.55 }
 # AF3-207U 第 33 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
 
@@ -250,11 +296,14 @@ mtf_template = "kodak-vision3-250d-5207"
 # 电影片带碳黑防光晕背层（Remjet），片基反射极弱
 halation_radius_um = 220.0
 halation_weight = [0.004, 0.001, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.07, 0.02],
-    [0.07, 0.0, 0.07],
-    [0.02, 0.07, 0.0],
+# 档位 4（标准全能与电影档，H-1-5203t）：宽容度优先、均衡准确互抑
+dir_interlayer = [
+    [0.0, 0.20, 0.04],
+    [0.24, 0.0, 0.20],
+    [0.04, 0.20, 0.0],
 ]
+dir_kappa = [0.65, 0.65, 0.65]
+dir_gamma = 1.10
 # H-1-5203t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
 granularity = { aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -269,11 +318,15 @@ illuminant = "D55"   # AF3-175E 第 8 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 245.0
 halation_weight = [0.032, 0.006, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定（同 Pro 160S）；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.07, 0.02],
-    [0.07, 0.0, 0.07],
-    [0.02, 0.07, 0.0],
+# 档位 2（高饱和鲜艳档，AF3-175E）：高反差 4 层专业卷，显著强于 Pro 160S + 第 4 青感捐助层定向抑红
+dir_interlayer = [
+    [0.0, 0.18, 0.04],
+    [0.25, 0.0, 0.24],
+    [0.04, 0.26, 0.0],
 ]
+dir_kappa = [0.65, 0.60, 0.65]
+dir_gamma = 1.15
+donor = { weights = [0.24, 0.0, 0.0], kappa = 0.60 }
 # AF3-175E 第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径，D-min 以上 1.0，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 3.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -289,11 +342,15 @@ illuminant = "D55"   # AF3-0249E 第 6 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.08, 0.02],
-    [0.08, 0.0, 0.08],
-    [0.02, 0.08, 0.0],
+# 档位 3（富士日常档，AF3-0249E）：偏强 G↔B 绿蓝清透感；经 AF3-0249E p.6 600 dpi 嵌入位图核实仅含 B/G/R 三条实线，属传统三层乳剂，不启用第 4 青感层
+dir_interlayer = [
+    [0.0, 0.18, 0.03],
+    [0.22, 0.0, 0.24],
+    [0.03, 0.25, 0.0],
 ]
+dir_kappa = [0.65, 0.60, 0.65]
+dir_gamma = 1.15
+note = "第 4 青感层核验：AF3-0249E 第 6 页光谱感光度图（600 dpi 嵌入位图）仅含蓝、绿、红三条实线，Fujicolor C200 为传统三层乳剂，不启用第 4 青感捐助层。"
 # AF3-0249E 第 5 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，D-min 以上 1.0，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -309,11 +366,14 @@ dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-160-e4051" # E-4L 未附 MTF：照 Gold 200 的先例借同厂 C-41 负片 Portra 160（D-39 补充、专项方案 2.4.7）
 halation_radius_um = 250.0
 halation_weight = [0.038, 0.008, 0.0]
-dir_interlayer = [  # 层间（非对角）项，手定（同 Gold 200）；对角由 MTF 拟合（D-35 补充）
-    [0.0, 0.10, 0.02],
-    [0.10, 0.0, 0.10],
-    [0.02, 0.10, 0.0],
+# 档位 3（消费通用暖调档，E-4L）：婚礼与日常人像兼顾，介于 Portra 与 Gold 之间的适中暖调
+dir_interlayer = [
+    [0.0, 0.20, 0.04],
+    [0.26, 0.0, 0.21],
+    [0.04, 0.22, 0.0],
 ]
+dir_kappa = [0.65, 0.65, 0.65]
+dir_gamma = 1.15
 # E-4L 第 4 页 135 画幅 4×6 印片 Print Grain Index = 43（8×10 为 65）
 granularity = { template = "kodak-vision3-250d-5207", pgi = 43.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -365,11 +425,14 @@ illuminant = "D55"   # AF3-0221E2 第 8 页 “Exposure: Daylight”，E-6/CR-56
 # E-6 反转片具防光晕底层（AHU），片基反射弱于 C-41 负片（D-39）
 halation_radius_um = 220.0
 halation_weight = [0.010, 0.002, 0.0]
-dir_interlayer = [  # 反转片特性曲线更陡，非对角层间项取手定值，对角由 MTF 拟合（D-39）
-    [0.0, 0.040, 0.008],
-    [0.040, 0.0, 0.040],
-    [0.008, 0.040, 0.0],
+# 档位 2（高饱和鲜艳档，AF3-0221E2）：风光正片强第一显影层间抑制，突出高饱和红黄与深绿蓝
+dir_interlayer = [
+    [0.0, 0.26, 0.04],
+    [0.34, 0.0, 0.28],
+    [0.04, 0.30, 0.0],
 ]
+dir_kappa = [0.50, 0.50, 0.55]
+dir_gamma = 1.20
 # AF3-0221E2 第 7 页：Diffuse RMS Granularity Value = 9（48 μm，Sample Density: 1.0 above minimum density）
 granularity = { rms_at_1 = 9.0, rms_basis = "net", aperture_um = 48.0, cloud_diameter_um = 10.5 }
 
@@ -382,11 +445,14 @@ log_h_ref = "auto_y18"
 illuminant = "D55"   # AF3-036E 第 6 页 “Exposure: Daylight, 1/50 sec”，E-6/CR-56
 halation_radius_um = 220.0
 halation_weight = [0.010, 0.002, 0.0]
+# 档位 4（标准全能档，AF3-036E）：中性精准色彩与均衡层间抑制
 dir_interlayer = [
-    [0.0, 0.028, 0.006],
-    [0.028, 0.0, 0.028],
-    [0.006, 0.028, 0.0],
+    [0.0, 0.14, 0.03],
+    [0.17, 0.0, 0.16],
+    [0.03, 0.16, 0.0],
 ]
+dir_kappa = [0.70, 0.70, 0.70]
+dir_gamma = 1.15
 # AF3-036E 第 5 页：Diffuse RMS Granularity Value = 8（48 μm，Sample Density: 1.0 above minimum density）
 granularity = { rms_at_1 = 8.0, rms_basis = "net", aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -399,11 +465,14 @@ log_h_ref = "auto_y18"
 illuminant = "D55"   # AF3-149E 第 8 页 “Exposure: Daylight, 1/50 sec”，E-6/CR-56
 halation_radius_um = 220.0
 halation_weight = [0.010, 0.002, 0.0]
+# 档位 1（人像柔肤档，AF3-149E）：柔和肤色与平滑渐层，最克制的第一显影层间抑制
 dir_interlayer = [
-    [0.0, 0.025, 0.005],
-    [0.025, 0.0, 0.025],
-    [0.005, 0.025, 0.0],
+    [0.0, 0.08, 0.02],
+    [0.11, 0.0, 0.10],
+    [0.02, 0.11, 0.0],
 ]
+dir_kappa = [0.80, 0.75, 0.80]
+dir_gamma = 1.10
 # AF3-149E 第 8 页：Diffuse RMS Granularity Value = 7（48 μm，gross diffuse visual density of 1.0）
 granularity = { rms_at_1 = 7.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 9.0 }
 
@@ -416,11 +485,14 @@ log_h_ref = "auto_y18"
 illuminant = "D55"   # AF3-202E 第 8 页 “Exposure: Daylight”，E-6/CR-56
 halation_radius_um = 220.0
 halation_weight = [0.010, 0.002, 0.0]
+# 档位 2（高饱和鲜艳档，AF3-202E）：略低于 Velvia 50 的高饱和风光正片
 dir_interlayer = [
-    [0.0, 0.042, 0.008],
-    [0.042, 0.0, 0.042],
-    [0.008, 0.042, 0.0],
+    [0.0, 0.22, 0.04],
+    [0.28, 0.0, 0.24],
+    [0.04, 0.26, 0.0],
 ]
+dir_kappa = [0.55, 0.50, 0.55]
+dir_gamma = 1.20
 # AF3-202E 第 8 页：Diffuse RMS Granularity Value = 8（48 μm，gross diffuse visual density of 1.0）
 granularity = { rms_at_1 = 8.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -433,11 +505,14 @@ log_h_ref = "auto_y18"
 illuminant = "D55"   # E-4000 第 3 页 “Exposure: Daylight 1/100 second”，E-6
 halation_radius_um = 220.0
 halation_weight = [0.010, 0.002, 0.0]
+# 档位 4（标准全能档，E-4000）：清爽中性白平衡与均衡层间抑制
 dir_interlayer = [
-    [0.0, 0.028, 0.006],
-    [0.028, 0.0, 0.028],
-    [0.006, 0.028, 0.0],
+    [0.0, 0.15, 0.03],
+    [0.18, 0.0, 0.16],
+    [0.03, 0.16, 0.0],
 ]
+dir_kappa = [0.70, 0.70, 0.70]
+dir_gamma = 1.15
 # E-4000 第 3 页：Diffuse rms Granularity = 8（48 μm，gross diffuse visual density of 1.0）
 granularity = { rms_at_1 = 8.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -450,11 +525,14 @@ log_h_ref = "auto_y18"
 illuminant = "D55"   # E-163 第 5 页 “Exposure: Daylight, 1/100 second”，E-6
 halation_radius_um = 220.0
 halation_weight = [0.010, 0.002, 0.0]
+# 档位 2（高饱和鲜艳档，E-163）：Vivid Saturation 强双向互抑与陡峭竞争释放
 dir_interlayer = [
-    [0.0, 0.045, 0.009],
-    [0.045, 0.0, 0.045],
-    [0.009, 0.045, 0.0],
+    [0.0, 0.26, 0.05],
+    [0.32, 0.0, 0.26],
+    [0.05, 0.28, 0.0],
 ]
+dir_kappa = [0.55, 0.55, 0.60]
+dir_gamma = 1.20
 # E-163 第 5 页：Diffuse rms Granularity = 11（48 μm，gross diffuse visual of 1.0）
 granularity = { rms_at_1 = 11.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -468,11 +546,14 @@ illuminant = "D55"   # E-88 第 4 页 “Exposure: Daylight 1/50 second”，K-1
 # Kodachrome 64 具碳黑防光晕背层（Remjet），片基反射极弱（同 VISION3 电影片，D-39）
 halation_radius_um = 220.0
 halation_weight = [0.004, 0.001, 0.0]
+# 档位 4（标准全能档，E-88）：K-14 外偶联工艺无内嵌 DIR 成色剂，取弱非线性（κ = 0.85, γ_r = 1.05）反映第一显影碘离子层间效应
 dir_interlayer = [
-    [0.0, 0.030, 0.006],
-    [0.030, 0.0, 0.030],
-    [0.006, 0.030, 0.0],
+    [0.0, 0.16, 0.03],
+    [0.20, 0.0, 0.14],
+    [0.03, 0.14, 0.0],
 ]
+dir_kappa = [0.85, 0.85, 0.85]
+dir_gamma = 1.05
 # E-88 第 4 页：Diffuse rms Granularity = 10（48 μm，gross diffuse visual density of 1.0）
 granularity = { rms_at_1 = 10.0, rms_basis = "gross", aperture_um = 48.0, cloud_diameter_um = 11.0 }
 

@@ -576,6 +576,48 @@ pub fn convolve_v_3ch(src: &[[f64; 3]], size: Size, kernels: &[Kernel1D; 3]) -> 
     dst
 }
 
+/// 1D 水平可分离卷积（单通道对称核，`clamp-to-edge`，供第 4 青感层光学散射）。
+pub fn convolve_h_1ch(src: &[f64], size: Size, ker: &Kernel1D) -> Vec<f64> {
+    let (w, h) = (size.width as usize, size.height as usize);
+    let mut dst = vec![0.0; w * h];
+    let max_x = (w - 1) as isize;
+    for y in 0..h {
+        let row = y * w;
+        for x in 0..w {
+            let mut sum = ker.weights[0] * src[row + x];
+            for (d, &weight) in ker.weights.iter().enumerate().take(ker.radius + 1).skip(1) {
+                let di = (d * ker.step) as isize;
+                let xl = (x as isize - di).clamp(0, max_x) as usize;
+                let xr = (x as isize + di).clamp(0, max_x) as usize;
+                sum += weight * (src[row + xl] + src[row + xr]);
+            }
+            dst[row + x] = sum;
+        }
+    }
+    dst
+}
+
+/// 1D 垂直可分离卷积（单通道对称核，`clamp-to-edge`，供第 4 青感层光学散射）。
+pub fn convolve_v_1ch(src: &[f64], size: Size, ker: &Kernel1D) -> Vec<f64> {
+    let (w, h) = (size.width as usize, size.height as usize);
+    let mut dst = vec![0.0; w * h];
+    let max_y = (h - 1) as isize;
+    for y in 0..h {
+        let row = y * w;
+        for x in 0..w {
+            let mut sum = ker.weights[0] * src[row + x];
+            for (d, &weight) in ker.weights.iter().enumerate().take(ker.radius + 1).skip(1) {
+                let di = (d * ker.step) as isize;
+                let yu = (y as isize - di).clamp(0, max_y) as usize;
+                let yd = (y as isize + di).clamp(0, max_y) as usize;
+                sum += weight * (src[yu * w + x] + src[yd * w + x]);
+            }
+            dst[row + x] = sum;
+        }
+    }
+    dst
+}
+
 /// 规格 19.3：DIR 的化学扩散（整幅，`clamp-to-edge`）。
 pub fn dir_blur(src: &[[f64; 3]], size: Size, blur: &DirBlur) -> Vec<[f64; 3]> {
     if blur.is_identity() {

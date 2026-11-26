@@ -17,13 +17,13 @@ use crate::film::{
 use crate::input_transform::reference::mat_vec;
 use crate::pipeline::Size;
 
-/// 第一对的正常曝光点：负片染料量（规格 11.2 记的 0.85、0.67、0.89）。
+/// 第一对的正常曝光点：负片染料量（Phase 2 修订 D-31 带 C-41 色罩抵消后约 0.845、0.730、0.943）。
 #[test]
 fn normal_exposure_dye_amounts() {
     let model = data::first_pair();
     let c = curve_lookup(&model.negative_curve, [model.log_h_ref; 3]);
     eprintln!("Portra 400 正常曝光点 c = {c:?}");
-    for (value, expected) in c.iter().zip([0.85, 0.67, 0.89]) {
+    for (value, expected) in c.iter().zip([0.845, 0.730, 0.943]) {
         assert!((value - expected).abs() < 0.005, "{c:?}");
     }
     assert_eq!(model.negative_curve.range, [-3.440111, 0.559856]);
@@ -458,10 +458,20 @@ fn dir_blur_error_in_engine_mtf_is_small() {
         } else {
             internals::dye_curve(stock).unwrap()
         };
+        let is_rev = stock.kind.is_reversal();
+        let c_max = internals::max_dye_amounts(&curve);
         let x = stock.exposure.unwrap().log_h_ref;
-        let gamma: [f64; 3] = std::array::from_fn(|k| {
-            let at = |dx: f64| curve_lookup(&curve, [x + dx; 3])[k];
-            ((at(0.005) - at(-0.005)) / 0.01).abs()
+        let beta: [f64; 3] = std::array::from_fn(|k| {
+            let r_at = |dx: f64| {
+                let c = curve_lookup(&curve, [x + dx; 3])[k];
+                let a = if is_rev {
+                    (1.0 - c / c_max[k]).clamp(0.0, 1.0)
+                } else {
+                    (c / c_max[k]).clamp(0.0, 1.0)
+                };
+                internals::hill_release(a, spatial_params.dir_kappa[k], spatial_params.dir_gamma)
+            };
+            ((r_at(0.005) - r_at(-0.005)) / 0.01).abs()
         });
         let mut stock_worst = 0.0f64;
         for (width, frame) in [
@@ -495,16 +505,15 @@ fn dir_blur_error_in_engine_mtf_is_small() {
                         / WINDOW as f64
                         * if i == WINDOW / 2 { 0.5 } else { 1.0 }
                 });
-                // 第 19.3 节解耦 DIR：只有对角项 A_jj 经化学扩散，非对角层间项作用于局域 c0_i。
+                // 第 24.2 节解耦非线性 DIR：只有对角项 A_jj 经化学扩散，且不再出现全局分母 1 - gain。
                 for (j, row) in spatial_params.dir_matrix.iter().enumerate() {
-                    let gain: f64 = (0..3).map(|i| row[i] * gamma[i]).sum();
                     let r = TAU * spatial_params.scatter_um[j] / px_um * f;
                     let optical = 1.0 / (1.0 + r * r);
                     let exact = (-2.0 * PI * PI * sigma[j] * sigma[j] * f * f).exp();
                     // σ 不到 2 px 的直接卷积和连续高斯的差来自像素采样本身，不是截断或降采样。
                     let exact = if sigma[j] < 2.0 { response[j] } else { exact };
-                    let error = row[j] * gamma[j] * optical * (response[j] - exact);
-                    stock_worst = stock_worst.max(100.0 * (error / (1.0 - gain)).abs());
+                    let error = row[j] * beta[j] * optical * (response[j] - exact);
+                    stock_worst = stock_worst.max(100.0 * error.abs());
                 }
             }
         }
@@ -527,7 +536,6 @@ fn reversal_curve_inversion_dir_and_discretization() {
     let stock = data::synthetic_reversal();
     let model = data::synthetic_reversal_model();
     assert!(model.is_direct_scan());
-    assert_eq!(model.dir_sign, 1.0);
 
     // 1. 递减染料量曲线：右端（高曝光）是 0，从左到右单调递减，任意点代回 Status A 残差 < 1e-10。
     let curve = &model.negative_curve;
@@ -877,4 +885,148 @@ fn direct_neg_scan_properties_and_discretization() {
             "P0-5：500T −3EV 暗部颗粒均值偏移过大：grain={mg:?} no_grain={mn:?}"
         );
     }
+}
+
+/// 规格第 24.2–24.3 节（Phase 2）：非线性竞争释放 DIR、前向中性补偿严格灰阶不变性，
+/// 以及富士第 4 青感捐助层在全部场景光源下的曝光精度与红层抑制物理方向。
+#[test]
+fn nonlinear_dir_and_fuji_donor_properties() {
+    use crate::film::DonorSpatial;
+    use crate::film::bw::BwFilter;
+
+    // 1. Hill / QDI 释放律数学性质：边界 0/1、κ=1,γ=1 退化为恒等、严格单调、κ>1 压低中低阶释放。
+    assert_eq!(internals::hill_release(0.0, 1.5, 1.3), 0.0);
+    assert_eq!(internals::hill_release(1.0, 1.5, 1.3), 1.0);
+    for step in 0..=20 {
+        let a = step as f64 / 20.0;
+        assert!((internals::hill_release(a, 1.0, 1.0) - a).abs() < 1e-15);
+    }
+    assert!(internals::hill_release(0.4, 1.5, 1.0) < 0.4);
+    assert!(internals::hill_release(0.4, 0.7, 1.0) > 0.4);
+    let mut prev = 0.0;
+    for step in 1..=100 {
+        let a = step as f64 / 100.0;
+        let r = internals::hill_release(a, 1.4, 1.3);
+        assert!(r > prev, "Hill 释放律应严格单调递增");
+        prev = r;
+    }
+
+    // 2. 构造含强非线性 DIR 与第 4 青感捐助层（峰值 490 nm）的合成负片。
+    let mut donor_stock = data::portra().clone();
+    donor_stock.id = "test-fuji-donor".into();
+    let cl_sens: Spectrum = std::array::from_fn(|i| {
+        let lam = 380.0 + 5.0 * i as f64;
+        let d = (lam - 490.0) / 22.0;
+        0.3 - 0.5 * d * d
+    });
+    donor_stock.donor_sensitivity = Some(cl_sens);
+    let sp = donor_stock.spatial.as_mut().unwrap();
+    sp.dir_kappa = [0.75, 0.70, 0.70];
+    sp.dir_gamma = 1.15;
+    sp.donor = Some(DonorSpatial {
+        weights: [0.25, 0.0, 0.0],
+        kappa: 0.60,
+    });
+    let mut no_donor_stock = donor_stock.clone();
+    no_donor_stock.donor_sensitivity = None;
+    no_donor_stock.spatial.as_mut().unwrap().donor = None;
+
+    let m_donor = FilmModel::build(&donor_stock, data::endura()).unwrap();
+    let m_nodonor = FilmModel::build(&no_donor_stock, data::endura()).unwrap();
+    assert!(m_donor.has_donor);
+    assert!(!m_nodonor.has_donor);
+
+    // 3. 前向中性补偿：负片、反转片与含第 4 层负片在均匀灰阶上，任意 s_dir 染料量精确不变（< 1e-6，
+    //    仅含 4096 点中性补偿表的二阶插值微差）。
+    let mut rev_nl = data::synthetic_reversal().clone();
+    rev_nl.spatial.as_mut().unwrap().dir_kappa = [0.65, 0.60, 0.70];
+    rev_nl.spatial.as_mut().unwrap().dir_gamma = 1.15;
+    let m_rev_nl = FilmModel::build_reversal(&rev_nl).unwrap();
+    for model in [&m_donor, &m_nodonor, &m_rev_nl] {
+        for stops in [-2.5f64, -1.0, 0.0, 1.0, 2.5] {
+            let gray = MIDDLE_GRAY * stops.exp2();
+            let lh4 = reference::negative_exposure_with_donor(
+                model,
+                SceneLight::Matched,
+                0.0,
+                BwFilter::None,
+                [gray; 3],
+            );
+            let lh = [lh4[0], lh4[1], lh4[2]];
+            let lh_cl = model.has_donor.then_some(lh4[3]);
+            let c0 = reference::develop_uniform_patch_with_donor(model, 0.0, lh, lh_cl);
+            for s_dir in [0.5, 1.0, 1.8, 2.0] {
+                let c = reference::develop_uniform_patch_with_donor(model, s_dir, lh, lh_cl);
+                for k in 0..3 {
+                    assert!(
+                        (c[k] - c0[k]).abs() < 1e-6,
+                        "前向中性补偿应精确保持均匀灰阶不变：{} stops={stops} s_dir={s_dir} ch={k} diff={}",
+                        model.negative,
+                        (c[k] - c0[k]).abs()
+                    );
+                }
+            }
+        }
+    }
+
+    // 4. 第 4 青感捐助层在全部场景光源下与直接光谱积分一致（≤ 1e-9 lg H）。
+    let film_illum = donor_stock.exposure.unwrap().illuminant;
+    let film_spec = film_illum.spectrum();
+    let cmf = spectral::cmf();
+    let lum = |w: &Spectrum| (0..COUNT).map(|i| w[i] * cmf[i][1]).sum::<f64>();
+    let cl_int = |w: &Spectrum| {
+        (0..COUNT)
+            .map(|i| w[i] * 10f64.powf(cl_sens[i]))
+            .sum::<f64>()
+    };
+    for light in SceneLight::ALL {
+        let scene_spec = light.spectrum(film_illum);
+        let lh_matched = reference::negative_exposure_with_donor(
+            &m_donor,
+            SceneLight::Matched,
+            0.0,
+            BwFilter::None,
+            [MIDDLE_GRAY; 3],
+        )[3];
+        let lh_light = reference::negative_exposure_with_donor(
+            &m_donor,
+            light,
+            0.0,
+            BwFilter::None,
+            [MIDDLE_GRAY; 3],
+        )[3];
+        let shift = lh_light - lh_matched;
+        let direct =
+            (lum(&film_spec) / lum(&scene_spec) * cl_int(&scene_spec) / cl_int(&film_spec)).log10();
+        assert!(
+            (shift - direct).abs() < 1e-9,
+            "第 4 层场景光源 {} 偏移不一致：表={shift} 直接积分={direct}",
+            light.id()
+        );
+    }
+
+    // 5. 第 4 层物理方向：青绿色块中 CL 强曝光抑制红层显影，使青染料量明显下降；绿/蓝层几乎不受影响。
+    let cyan_patch = [0.05, 0.45, 0.40];
+    let lh4_c = reference::negative_exposure_with_donor(
+        &m_donor,
+        SceneLight::Matched,
+        0.0,
+        BwFilter::None,
+        cyan_patch,
+    );
+    let lh_c = [lh4_c[0], lh4_c[1], lh4_c[2]];
+    let lh_cl_c = lh4_c[3];
+    assert!(
+        lh_cl_c > lh_c[0] + 0.3,
+        "青绿色块中第 4 青感层曝光应明显高于红层：lh={lh_c:?} lh_cl={lh_cl_c}"
+    );
+    let c_with_donor =
+        reference::develop_uniform_patch_with_donor(&m_donor, 1.0, lh_c, Some(lh_cl_c));
+    let c_without_donor = reference::develop_uniform_patch(&m_nodonor, 1.0, lh_c);
+    assert!(
+        c_with_donor[0] < c_without_donor[0] - 0.005,
+        "第 4 层应对青绿色块的红层产生明显抑制：{c_without_donor:?} -> {c_with_donor:?}"
+    );
+    assert!((c_with_donor[1] - c_without_donor[1]).abs() < 1e-12);
+    assert!((c_with_donor[2] - c_without_donor[2]).abs() < 1e-12);
 }

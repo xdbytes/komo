@@ -14,7 +14,7 @@ sha256 = "64c6455651b9f13f5cd190219e4928d1fdf13ecf33859c4691d830bced8d3d36"
 retrieved = "2026-11-24"
 copyright = "© Fuji Photo Film Co., Ltd."
 data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
-notes = ["光谱感光度另有第四青感层（虚线），本 1.0 三层模型仅提取蓝、绿、红三个主感层；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。", "染料光谱密度只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "本页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，Sample Density: 1.0 above minimum density）。"]
+notes = ["光谱感光度含第四青感捐助层（虚线，峰约 516 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。", "染料光谱密度只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "本页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，Sample Density: 1.0 above minimum density）。"]
 
 [[figure]]
 id = "characteristic"
@@ -82,8 +82,8 @@ page = 33
 data_file = "spectral_sensitivity.csv"
 plot_box = [71.505, 398.279, 173.883, 483.319]
 annotations = ["Green", "Sensitive", "Layer", "Blue", "Sensitive", "Layer", "Cyan Red", "Sensitive Sensitive", "Layer Layer"]
-notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），仅提取蓝、绿、红三条主感层实线，跳过第四青感层虚线。"]
-warnings = ["框里还有 3 条线没认领（叠图里是灰的）"]
+notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），提取蓝、绿、红三条主感层实线及第四青感捐助层虚线（cyan_sensitive）。"]
+warnings = ["框里还有 2 条线没认领（叠图里是灰的）"]
 
 [figure.x]
 quantity = "wavelength"
@@ -134,6 +134,17 @@ y_range = [0.959584, 2.23283]
 dashed = false
 matched_by = "数据点 [625, 2.25]"
 match_distance_pt = 0.541
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_sensitive"
+axis = "y"
+points = 91
+x_range = [472.87, 554.319]
+y_range = [0.710913, 1.58343]
+dashed = true
+matched_by = "数据点 [516, 1.58]"
+match_distance_pt = 0.0921
 roundtrip_max_pt = 0.0
 
 [[figure]]

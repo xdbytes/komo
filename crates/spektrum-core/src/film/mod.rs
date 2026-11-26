@@ -39,10 +39,10 @@ pub use frame::Frame;
 pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
 pub use model::{
-    BwPrint, DYE_CURVE_POINTS, DirRawCurve, DyeCurve, ExposureTables, FilmModel,
-    GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY, ModelError, OpticalPrint,
-    PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE, PrintOutput, SCAN_TABLE_SIZE, integral_densities, invert,
-    spectral_density,
+    BwPrint, DYE_CURVE_POINTS, DyeCurve, ExposureTables, FilmModel, GRANULARITY_POINTS,
+    GranularityCurve, Lut3, MIDDLE_GRAY, ModelError, NeutralCompCurve, OpticalPrint,
+    PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE, PrintOutput, SCAN_TABLE_SIZE, hill_release,
+    integral_densities, invert, spectral_density,
 };
 pub use reference::{
     AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
@@ -51,8 +51,8 @@ pub use reference::{
 };
 pub use scene_light::SceneLight;
 pub use stock::{
-    CameraExposure, Densitometry, FORMAT, FilmDataError, FilmStock, GranularityData, Illuminant,
-    OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind,
+    CameraExposure, Densitometry, DonorSpatial, FORMAT, FilmDataError, FilmStock, GranularityData,
+    Illuminant, OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind,
 };
 
 #[cfg(test)]

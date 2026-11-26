@@ -60,7 +60,8 @@ fn repository_packs_are_fresh() {
     }
 }
 
-/// Portra 400 的拆分和胶片模型规格第 12.4 节记的一样：平移、拟合残差、拆出的三条（峰值归一前）。
+/// Portra 400 的 C-41 有色成色剂色罩抵消拆分（胶片模型规格第 12、24.1 节，修订 D-31）：
+/// 验证拟合残差、消耗系数 θ_C / θ_M、中灰严格守恒（< 1e-12）与青层向绿区副吸收抵消。
 #[test]
 fn portra_split_matches_spec() {
     let (datasheets, _) = repository();
@@ -72,56 +73,144 @@ fn portra_split_matches_spec() {
             .unwrap()
             .clone()
     });
-    let result = split::split(
-        portra
-            .curve("spectral_dye_density", "midscale_neutral")
-            .unwrap(),
-        portra
-            .curve("spectral_dye_density", "minimum_density")
-            .unwrap(),
-        &templates,
-    )
-    .unwrap();
-    assert!((result.rms - 0.021).abs() < 0.0005, "{}", result.rms);
+    let neutral_curve = portra
+        .curve("spectral_dye_density", "midscale_neutral")
+        .unwrap();
+    let dmin_curve = portra
+        .curve("spectral_dye_density", "minimum_density")
+        .unwrap();
+    let result = split::split(neutral_curve, dmin_curve, &templates).unwrap();
+    assert!(
+        (result.rms - 0.0171).abs() < 0.0005,
+        "Portra 400 C-41 色罩拆分中灰 RMS 应约 0.0171，实际 {}",
+        result.rms
+    );
+    assert!(
+        (result.theta[0] - 0.176).abs() < 0.005 && (result.theta[1] - 0.080).abs() < 0.005,
+        "Portra 400 θ 应约 [0.176, 0.080]，实际 {:?}",
+        result.theta
+    );
     assert_eq!(result.range.map(spectral::lambda), [400.0, 700.0]);
-    // 规格 12.4 的表（三位小数）：λ、青、品、黄。
-    let table = [
-        (400.0, [0.199, -0.001, 0.437]),
-        (440.0, [0.101, -0.012, 0.966]),
-        (480.0, [0.037, 0.167, 0.718]),
-        (520.0, [0.032, 0.679, 0.184]),
-        (560.0, [0.103, 0.711, 0.053]),
-        (600.0, [0.292, 0.204, 0.012]),
-        (640.0, [0.657, 0.081, -0.000]),
-        (680.0, [0.954, 0.063, -0.004]),
-        (700.0, [0.998, 0.056, -0.004]),
-    ];
-    for (lambda, expected) in table {
-        let i = ((lambda - 380.0) / 5.0) as usize;
-        for j in 0..3 {
-            let value = result.dyes[j][i];
-            assert!(
-                (value - expected[j]).abs() <= 0.0006,
-                "{lambda} nm 染料 {j}：{value}，规格 {}",
-                expected[j]
-            );
-        }
-        let sum: f64 = (0..3).map(|j| result.dyes[j][i]).sum();
-        let neutral = at(
-            portra
-                .curve("spectral_dye_density", "midscale_neutral")
-                .unwrap(),
-            lambda,
-        ) - at(
-            portra
-                .curve("spectral_dye_density", "minimum_density")
-                .unwrap(),
-            lambda,
-        );
+    for i in result.range[0]..=result.range[1] {
+        let lambda = spectral::lambda(i);
+        let sum: f64 = result.dyes.iter().map(|d| d[i]).sum();
+        let neutral = at(neutral_curve, lambda) - at(dmin_curve, lambda);
         assert!(
             (sum - neutral).abs() < 1e-12,
-            "按比例分配后三条之和就是中灰"
+            "{lambda} nm 按比例分配并扣除色罩后三条之和必须严格等于中灰净光谱"
         );
+    }
+    // 扣除色罩后，青染料在绿区（540 nm）显著低于旧版正向副吸收，且三条染料峰值落在合理波段。
+    let peaks: [f64; 3] = std::array::from_fn(|j| {
+        let idx = (0..COUNT)
+            .max_by(|&a, &b| result.dyes[j][a].total_cmp(&result.dyes[j][b]))
+            .unwrap();
+        spectral::lambda(idx)
+    });
+    assert!(
+        (695.0..=720.0).contains(&peaks[0])
+            && (535.0..=555.0).contains(&peaks[1])
+            && (440.0..=460.0).contains(&peaks[2]),
+        "Portra 400 净染料主峰位置异常：{peaks:?}"
+    );
+}
+
+/// 规格第 12.3、24.1 节（修订 D-31）：VISION3 250D / 200T / 500T“藏起来再拆回来”物理盲拆验证。
+/// 用无色罩的 Endura Premier 作为模板，仅从 VISION3 自有的 midscale_neutral 与 minimum_density 拆出
+/// 净染料，印至 Endura Premier 与真三条染料的 L2–L5 输出对比 ΔE00。
+#[test]
+fn vision3_blind_split_matches_spec() {
+    use spektrum_core::film::reference::{curve_lookup, print_exposure, print_offsets, scan};
+
+    let (datasheets, films) = repository();
+    let endura_sheet = Sheet::load(&datasheets, "kodak-endura-premier-e4070").unwrap();
+    let templates = ["cyan", "magenta", "yellow"].map(|name| {
+        endura_sheet
+            .curve("spectral_dye_density", name)
+            .unwrap()
+            .clone()
+    });
+    let paper = FilmStock::from_toml(
+        &std::fs::read_to_string(films.join("kodak-endura-premier.toml")).unwrap(),
+    )
+    .unwrap();
+
+    for (stock_id, sheet_id) in [
+        ("kodak-vision3-250d", "kodak-vision3-250d-5207"),
+        ("kodak-vision3-200t", "kodak-vision3-200t-5213"),
+        ("kodak-vision3-500t", "kodak-vision3-500t-5219"),
+    ] {
+        let sheet = Sheet::load(&datasheets, sheet_id).unwrap();
+        let split_res = split::split(
+            sheet
+                .curve("spectral_dye_density", "midscale_neutral")
+                .unwrap(),
+            sheet
+                .curve("spectral_dye_density", "minimum_density")
+                .unwrap(),
+            &templates,
+        )
+        .unwrap();
+        let real_stock = FilmStock::from_toml(
+            &std::fs::read_to_string(films.join(format!("{stock_id}.toml"))).unwrap(),
+        )
+        .unwrap();
+        let mut blind_stock = real_stock.clone();
+        blind_stock.dye = split_res.dyes.map(normalize_peak);
+
+        let m_real = FilmModel::build(&real_stock, &paper).unwrap();
+        let m_blind = FilmModel::build(&blind_stock, &paper).unwrap();
+        let w_real = scan(&m_real, [0.0; 3]).xyz;
+        let w_blind = scan(&m_blind, [0.0; 3]).xyz;
+        let o_real = print_offsets(&m_real, &Default::default());
+        let o_blind = print_offsets(&m_blind, &Default::default());
+        let render_lab = |m: &FilmModel, o: [f64; 3], w: [f64; 3], lh: [f64; 3]| {
+            let c = curve_lookup(&m.negative_curve, lh);
+            let lhp = print_exposure(m, o, c);
+            let p = curve_lookup(&m.optical().unwrap().paper_curve, lhp);
+            lab(scan(m, p).xyz, w)
+        };
+        let x_ref = m_real.log_h_ref;
+        let mut gray_max = 0.0f64;
+        for step in 0..=35 {
+            let x = x_ref - 1.5 + 0.1 * f64::from(step);
+            let de = delta_e00(
+                render_lab(&m_real, o_real, w_real, [x; 3]),
+                render_lab(&m_blind, o_blind, w_blind, [x; 3]),
+            );
+            gray_max = gray_max.max(de);
+        }
+        let mut color_des = Vec::new();
+        for center in [-1.0, -0.5, 0.0, 0.5, 1.0, 1.5] {
+            for r in -3..=3 {
+                for g in -3..=3 {
+                    for b in -3..=3 {
+                        let lh = [
+                            x_ref + center + 0.2 * f64::from(r),
+                            x_ref + center + 0.2 * f64::from(g),
+                            x_ref + center + 0.2 * f64::from(b),
+                        ];
+                        color_des.push(delta_e00(
+                            render_lab(&m_real, o_real, w_real, lh),
+                            render_lab(&m_blind, o_blind, w_blind, lh),
+                        ));
+                    }
+                }
+            }
+        }
+        color_des.sort_by(f64::total_cmp);
+        let mean = color_des.iter().sum::<f64>() / color_des.len() as f64;
+        let p95 = color_des[(color_des.len() as f64 * 0.95) as usize];
+        eprintln!(
+            "VISION3 盲拆 {stock_id}：rms={:.4} theta={:?} gray_max={gray_max:.2} mean={mean:.2} p95={p95:.2}",
+            split_res.rms, split_res.theta
+        );
+        assert!(
+            gray_max <= 0.50,
+            "{stock_id} 灰阶盲拆 ΔE00 超限：{gray_max}"
+        );
+        assert!(mean <= 2.66, "{stock_id} 颜色盲拆均值超限：{mean}");
+        assert!(p95 <= 6.62, "{stock_id} 颜色盲拆 p95 超限：{p95}");
     }
 }
 

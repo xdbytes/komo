@@ -48,7 +48,7 @@ fn invalid_packs_are_rejected() {
         .lines()
         .find(|line| line.starts_with("format = "))
         .expect("胶片包有格式版本");
-    for found in [1, 4] {
+    for found in [1, 5] {
         assert_eq!(
             broken(format, &format!("format = {found}")),
             FilmDataError::Format { found }
@@ -346,7 +346,6 @@ fn reversal_parses_resolves_and_trims_caches() {
     assert!(rev.kind.is_camera_film());
     assert!(rev.kind.is_reversal());
     assert!(!rev.kind.is_print_media());
-    assert_eq!(rev.kind.dir_sign(), 1.0);
     assert_eq!(rev.densitometry, Densitometry::StatusA);
     assert!(rev.dmin.is_none());
 
@@ -427,4 +426,143 @@ fn reversal_parses_resolves_and_trims_caches() {
     library.trim_caches(None, None);
     assert_eq!(library.cached_reversals(), 0);
     assert_eq!(library.cached_negatives(), 0);
+}
+
+#[test]
+fn format4_dir_and_donor_validation() {
+    use crate::film::spectral::COUNT;
+
+    // 1. 旧格式（format = 3，无 v4 字段）向后兼容：dir_kappa = [1; 3], dir_gamma = 1.0, donor = None。
+    let mut v3: toml::Table = data::PORTRA_400.parse().unwrap();
+    v3.insert("format".into(), toml::Value::Integer(3));
+    if let Some(sp) = v3.get_mut("spatial").and_then(|v| v.as_table_mut()) {
+        sp.remove("dir_kappa");
+        sp.remove("dir_gamma");
+        sp.remove("donor");
+    }
+    if let Some(spec) = v3.get_mut("spectral").and_then(|v| v.as_table_mut()) {
+        spec.remove("donor");
+    }
+    let parsed_v3 = FilmStock::from_toml(&toml::to_string(&v3).unwrap()).unwrap();
+    let sp3 = parsed_v3.spatial.unwrap();
+    assert_eq!(sp3.dir_kappa, [1.0; 3]);
+    assert_eq!(sp3.dir_gamma, 1.0);
+    assert!(sp3.donor.is_none());
+    assert!(parsed_v3.donor_sensitivity.is_none());
+
+    // 2. format = 3 中出现 v4 字段时应拒绝。
+    let mut v3_with_kappa = v3.clone();
+    v3_with_kappa["spatial"].as_table_mut().unwrap().insert(
+        "dir_kappa".into(),
+        toml::Value::Array(vec![toml::Value::Float(1.2); 3]),
+    );
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&v3_with_kappa).unwrap()).unwrap_err()),
+        "spatial.dir_kappa"
+    );
+
+    // 3. format = 4 合法的非线性 DIR 与第 4 青感捐助层字段能完整解析。
+    let mut v4 = v3.clone();
+    v4.insert("format".into(), toml::Value::Integer(4));
+    let donor_curve: Vec<toml::Value> = (0..COUNT)
+        .map(|i| {
+            let lam = 380.0 + 5.0 * i as f64;
+            let d = (lam - 490.0) / 25.0;
+            toml::Value::Float(0.2 - 0.5 * d * d)
+        })
+        .collect();
+    let mut spec_donor = toml::Table::new();
+    spec_donor.insert("cyan_sensitive".into(), toml::Value::Array(donor_curve));
+    v4["spectral"]
+        .as_table_mut()
+        .unwrap()
+        .insert("donor".into(), toml::Value::Table(spec_donor));
+    let sp4 = v4["spatial"].as_table_mut().unwrap();
+    sp4.insert(
+        "dir_kappa".into(),
+        toml::Value::Array(vec![
+            toml::Value::Float(0.75),
+            toml::Value::Float(0.70),
+            toml::Value::Float(0.70),
+        ]),
+    );
+    sp4.insert("dir_gamma".into(), toml::Value::Float(1.15));
+    let mut sp_donor = toml::Table::new();
+    sp_donor.insert(
+        "weights".into(),
+        toml::Value::Array(vec![
+            toml::Value::Float(0.25),
+            toml::Value::Float(0.0),
+            toml::Value::Float(0.0),
+        ]),
+    );
+    sp_donor.insert("kappa".into(), toml::Value::Float(0.60));
+    sp4.insert("donor".into(), toml::Value::Table(sp_donor));
+
+    let parsed_v4 = FilmStock::from_toml(&toml::to_string(&v4).unwrap()).unwrap();
+    assert!(parsed_v4.donor_sensitivity.is_some());
+    let sp = parsed_v4.spatial.unwrap();
+    assert_eq!(sp.dir_kappa, [0.75, 0.70, 0.70]);
+    assert_eq!(sp.dir_gamma, 1.15);
+    let d = sp.donor.unwrap();
+    assert_eq!(d.weights, [0.25, 0.0, 0.0]);
+    assert_eq!(d.kappa, 0.60);
+
+    // 4. 超界与配对一致性校验。
+    let mut bad_kappa = v4.clone();
+    bad_kappa["spatial"].as_table_mut().unwrap().insert(
+        "dir_kappa".into(),
+        toml::Value::Array(vec![toml::Value::Float(1.2); 3]),
+    );
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&bad_kappa).unwrap()).unwrap_err()),
+        "spatial.dir_kappa"
+    );
+
+    let mut bad_gamma = v4.clone();
+    bad_gamma["spatial"]
+        .as_table_mut()
+        .unwrap()
+        .insert("dir_gamma".into(), toml::Value::Float(4.5));
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&bad_gamma).unwrap()).unwrap_err()),
+        "spatial.dir_gamma"
+    );
+
+    let mut bad_weights = v4.clone();
+    bad_weights["spatial"]["donor"]
+        .as_table_mut()
+        .unwrap()
+        .insert(
+            "weights".into(),
+            toml::Value::Array(vec![
+                toml::Value::Float(-0.1),
+                toml::Value::Float(0.0),
+                toml::Value::Float(0.0),
+            ]),
+        );
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&bad_weights).unwrap()).unwrap_err()),
+        "spatial.donor.weights"
+    );
+
+    // 只有 [spectral.donor] 没有 [spatial.donor]（或反过来）应拒绝。
+    let mut only_spec_donor = v4.clone();
+    only_spec_donor["spatial"]
+        .as_table_mut()
+        .unwrap()
+        .remove("donor");
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&only_spec_donor).unwrap()).unwrap_err()),
+        "spatial.donor"
+    );
+    let mut only_sp_donor = v4.clone();
+    only_sp_donor["spectral"]
+        .as_table_mut()
+        .unwrap()
+        .remove("donor");
+    assert_eq!(
+        key(FilmStock::from_toml(&toml::to_string(&only_sp_donor).unwrap()).unwrap_err()),
+        "spectral.donor"
+    );
 }

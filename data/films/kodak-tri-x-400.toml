@@ -1,5 +1,5 @@
 # 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
-format = 3
+format = 4
 id = "kodak-tri-x-400"
 kind = "bw_negative"
 name = "Kodak Tri-X 400"
@@ -16,7 +16,7 @@ notes = [
     "镜头滤镜 green：KODAK WRATTEN 2 Optical Filter / 58（https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-W2-58.pdf），漫射密度重采样到 380–780 nm 每 5 nm；出了图顶（密度 > 3.0）的 34 个波长按 3.0，这几段在中灰挂镜后的曝光里占 0.35%：任何颜色（反射率 ≤ 1）的曝光因此最多多算中灰曝光的这么多，真值只会更暗。",
     "空间效果（第 22.5 节，D-35）：由手册单条 MTF（漫射视觉）拟合 Frieser 指数散射半径 3.50 μm、Nelson 高斯化学扩散 24.5 μm 与增益 0.264（拟合 RMSE 3.53%）；片基反射光晕半径 220 μm、权重 0.01 是手定的（三款 135 都有防光晕层，照第 21.4 节 E-6 的做法）。",
     "颗粒（第 22.6 节）：Nutting / Siedentopf 随机点模型 σ_d = k √d，手册 Diffuse rms Granularity 17（净漫射密度 1.0，48 μm）→ k = 0.017；在 [0, 1.8000] 上按平方加密写 32 点；染料云（银颗粒团）直径 13 μm 是手定的。",
-    "邻接效应（胶片模型规格第 22.5 节）：A = a·I，标量 a 由手册 MTF 拟合：取正常曝光点处净银密度对 lg H 的斜率 γ = 0.6009，最小二乘使 m_opt(f)·(1 − a γ G(f)) / (1 − a γ) 贴合手册的 MTF，得 a = 0.3473（均方根 3.53%）。",
+    "邻接效应（胶片模型规格第 22.5、24.2 节）：A = a·I（线性退化 κ = 1、γ_r = 1），标量 a 由手册 MTF 拟合：取正常曝光点处归一化银量释放斜率 β = 0.3338，最小二乘使 m_opt(f)·(1 + a β (1 − G(f))) 贴合手册的 MTF，得 a = 0.79（均方根 3.53%）。",
 ]
 
 [[source]]
@@ -283,7 +283,7 @@ scatter_um = 3.5
 halation_radius_um = 220
 halation_weight = 0.01
 dir_sigma_um = 24.5
-dir_self = 0.3473
+dir_self = 0.79
 
 [granularity]  # 物理颗粒度：[净银密度, 净银密度的 sigma_aperture]（第 22.6 节）
 aperture_um = 48

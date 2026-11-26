@@ -7,11 +7,12 @@ use super::bw::{self, BwFilter, DEFAULT_BW_GRADE};
 use super::frame::Frame;
 use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
-    DYE_CURVE_POINTS, DirRawCurve, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3,
-    MIDDLE_GRAY, PrintOutput,
+    DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY,
+    NeutralCompCurve, PrintOutput, hill_release,
 };
 use super::scene_light::SceneLight;
 use super::spatial;
+use super::stock::StockKind;
 use crate::input_transform::reference::mat_vec;
 use crate::pipeline::Size;
 
@@ -176,8 +177,8 @@ pub fn normalize(x: [f64; 3]) -> Option<Normalized> {
     })
 }
 
-/// 规格 4.1：曝光表的双线性插值 bilerp(T_k, i, u, v)。
-pub fn exposure_lookup(table: &[[f64; 3]], n: Normalized) -> [f64; 3] {
+/// 规格 4.1、24.3：4 通道曝光表的双线性插值（`[R, G, B, CL]`，无第 4 捐助层时 `[3] = 0.0`）。
+pub fn exposure_lookup4(table: &[[f64; 4]], n: Normalized) -> [f64; 4] {
     let last = (SIZE - 1) as f64;
     let (ga, gb) = ((n.u * last).clamp(0.0, last), (n.v * last).clamp(0.0, last));
     let (a, b) = (
@@ -190,6 +191,31 @@ pub fn exposure_lookup(table: &[[f64; 3]], n: Normalized) -> [f64; 3] {
     std::array::from_fn(|k| {
         (n00[k] * (1.0 - fa) + n10[k] * fa) * (1.0 - fb) + (n01[k] * (1.0 - fa) + n11[k] * fa) * fb
     })
+}
+
+/// 规格 4.1：曝光表的双线性插值 bilerp(T_k, i, u, v)（返回主三层 `[R, G, B]`）。
+pub fn exposure_lookup(table: &[[f64; 4]], n: Normalized) -> [f64; 3] {
+    let t = exposure_lookup4(table, n);
+    [t[0], t[1], t[2]]
+}
+
+/// 规格 4.4、4.5、22.2、24.3：场景光源 `light` 下负片主三层与第 4 青感捐助层的线性有效曝光
+/// `[E_R, E_G, E_B, E_CL]`（无第 4 层时 `E_CL = 0.0`）。
+pub fn linear_exposure_with_donor(
+    model: &FilmModel,
+    light: SceneLight,
+    exposure: f64,
+    filter: BwFilter,
+    x: [f64; 3],
+) -> [f64; 4] {
+    match gamut_map(x).and_then(normalize) {
+        Some(n) => {
+            let t = exposure_lookup4(model.exposure_for(light, filter), n);
+            let gain = exposure.exp2() * n.scale;
+            t.map(|t| gain * t)
+        }
+        None => [0.0; 4],
+    }
 }
 
 /// 规格 4.1、4.4、4.5、19.2：场景光源 `light` 下负片三层的线性有效曝光 `E_k = 2^ev · s · bilerp(T_k)`
@@ -211,14 +237,31 @@ pub fn linear_exposure_filtered(
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 3] {
-    match gamut_map(x).and_then(normalize) {
-        Some(n) => {
-            let t = exposure_lookup(model.exposure_for(light, filter), n);
-            let gain = exposure.exp2() * n.scale;
-            t.map(|t| gain * t)
-        }
-        None => [0.0; 3],
-    }
+    let e = linear_exposure_with_donor(model, light, exposure, filter, x);
+    [e[0], e[1], e[2]]
+}
+
+/// 规格 4.4、4.5、24.3：负片主三层与第 4 青感捐助层的 lg H（无第 4 层时第 4 分量返回 `0.0`）。
+pub fn negative_exposure_with_donor(
+    model: &FilmModel,
+    light: SceneLight,
+    exposure: f64,
+    filter: BwFilter,
+    x: [f64; 3],
+) -> [f64; 4] {
+    let offset = model.log_h_ref - MIDDLE_GRAY.log10();
+    let e = linear_exposure_with_donor(model, light, exposure, filter, x);
+    let cl = if model.has_donor {
+        e[3].max(MIN_EXPOSURE).log10() + offset
+    } else {
+        0.0
+    };
+    [
+        e[0].max(MIN_EXPOSURE).log10() + offset,
+        e[1].max(MIN_EXPOSURE).log10() + offset,
+        e[2].max(MIN_EXPOSURE).log10() + offset,
+        cl,
+    ]
 }
 
 /// 规格 4.1、4.4：负片三层的 lg H。E_k = 2^ev · s · bilerp(T_k)，lgH_k = lg E_k + lgH_ref − lg 0.18；
@@ -240,9 +283,8 @@ pub fn negative_exposure_filtered(
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 3] {
-    let offset = model.log_h_ref - MIDDLE_GRAY.log10();
-    linear_exposure_filtered(model, light, exposure, filter, x)
-        .map(|e| e.max(MIN_EXPOSURE).log10() + offset)
+    let lh = negative_exposure_with_donor(model, light, exposure, filter, x);
+    [lh[0], lh[1], lh[2]]
 }
 
 // ---------------------------------------------------------------------------
@@ -261,16 +303,52 @@ pub fn curve_lookup(curve: &DyeCurve, log_h: [f64; 3]) -> [f64; 3] {
     })
 }
 
-/// 规格 19.3：查离线反推的无 DIR 原曲线 `C_raw^(1)`（每层有各自的范围 `range[j]`）。
-pub fn dir_raw_lookup(curve: &DirRawCurve, log_h_eff: [f64; 3]) -> [f64; 3] {
+/// 规格 11.2：查单通道染料量曲线 `C_gray,channel(x)`。
+#[inline]
+pub fn curve_lookup_channel(curve: &DyeCurve, channel: usize, x: f64) -> f64 {
     let last = (DYE_CURVE_POINTS - 1) as f64;
+    let [x0, x1] = curve.range;
+    let g = ((x - x0) / (x1 - x0) * last).clamp(0.0, last);
+    let i = (g.floor() as usize).min(DYE_CURVE_POINTS - 2);
+    let f = g - i as f64;
+    curve.values[i][channel] * (1.0 - f) + curve.values[i + 1][channel] * f
+}
+
+/// 规格 24.2：查前向中性补偿表 `N_j(log_h[j])`（与 `negative_curve` 同 4096 点等间隔网格）。
+pub fn neutral_comp_lookup(curve: &NeutralCompCurve, log_h: [f64; 3]) -> [f64; 3] {
+    let last = (DYE_CURVE_POINTS - 1) as f64;
+    let [x0, x1] = curve.range;
     std::array::from_fn(|j| {
-        let [x0, x1] = curve.range[j];
-        let g = ((log_h_eff[j] - x0) / (x1 - x0) * last).clamp(0.0, last);
+        let g = ((log_h[j] - x0) / (x1 - x0) * last).clamp(0.0, last);
         let i = (g.floor() as usize).min(DYE_CURVE_POINTS - 2);
         let f = g - i as f64;
         curve.values[i][j] * (1.0 - f) + curve.values[i + 1][j] * f
     })
+}
+
+/// 规格 24.2、24.3：由初始染料量 `c0` 与可选第 4 层曝光 `log_h_cl` 计算归一化竞争释放场 `(r_local, r_cl)`。
+#[inline]
+pub fn compute_dir_release(
+    model: &FilmModel,
+    c0: [f64; 3],
+    log_h_cl: Option<f64>,
+) -> ([f64; 3], f64) {
+    let sp = &model.spatial;
+    let is_rev = model.kind == StockKind::Reversal;
+    let r = std::array::from_fn(|j| {
+        let frac = (c0[j] / model.c_max[j]).clamp(0.0, 1.0);
+        let a = if is_rev { 1.0 - frac } else { frac };
+        hill_release(a, sp.dir_kappa[j], sp.dir_gamma)
+    });
+    let r_cl = match (sp.donor, log_h_cl) {
+        (Some(d), Some(x_cl)) => {
+            let cg = curve_lookup_channel(&model.negative_curve, 1, x_cl);
+            let a_cl = (cg / model.c_max[1]).clamp(0.0, 1.0);
+            hill_release(a_cl, d.kappa, sp.dir_gamma)
+        }
+        _ => 0.0,
+    };
+    (r, r_cl)
 }
 
 /// 规格 19.4：查颗粒度曲线（按染料量 `c[k]` 线性插值，得染料量的 `sigma_aperture`）。
@@ -284,24 +362,34 @@ pub fn granularity_lookup(curve: &GranularityCurve, c: [f64; 3]) -> [f64; 3] {
     })
 }
 
-/// 规格 19.3、21.3：大面积均匀色块的冲洗（空间卷积为恒等，仅作用 DIR 层间串色矩阵，不含随机颗粒）。
-/// 供第三层校验（`chain-check`）检查均匀灰阶与 CIE 色样。
-pub fn develop_uniform_patch(model: &FilmModel, dir_strength: f64, log_h: [f64; 3]) -> [f64; 3] {
+/// 规格 24.2、24.3：大面积均匀色块的冲洗（含非线性 DIR 层间抑制与可选第 4 青感捐助层，不含随机颗粒）。
+/// 空间卷积为恒等（`r_bar = r`）；任意大面积中性灰阶下前向中性补偿严格归零。
+pub fn develop_uniform_patch_with_donor(
+    model: &FilmModel,
+    dir_strength: f64,
+    log_h: [f64; 3],
+    log_h_cl: Option<f64>,
+) -> [f64; 3] {
     let c0 = curve_lookup(&model.negative_curve, log_h);
     if dir_strength <= 0.0 {
         return c0;
     }
+    let (r, r_cl) = compute_dir_release(model, c0, log_h_cl);
+    let n_comp = neutral_comp_lookup(&model.neutral_comp, log_h);
     let a = &model.spatial.dir_matrix;
+    let b = model.spatial.donor.map_or([0.0; 3], |d| d.weights);
     let log_h_eff: [f64; 3] = std::array::from_fn(|j| {
-        let inhib = a[j][0] * c0[0] + a[j][1] * c0[1] + a[j][2] * c0[2];
-        if model.dir_sign > 0.0 {
-            log_h[j] + inhib
-        } else {
-            log_h[j] - inhib
-        }
+        let inhib = a[j][0] * r[0] + a[j][1] * r[1] + a[j][2] * r[2] + b[j] * r_cl;
+        log_h[j] - dir_strength * (inhib - n_comp[j])
     });
-    let c_full = dir_raw_lookup(&model.negative_curve_raw, log_h_eff);
-    std::array::from_fn(|j| (c0[j] + dir_strength * (c_full[j] - c0[j])).max(0.0))
+    curve_lookup(&model.negative_curve, log_h_eff)
+}
+
+/// 规格 24.2：大面积均匀色块的冲洗（未显式传入第 4 层曝光时，若胶片启用第 4 层则按绿层曝光 `log_h[1]`
+/// 对齐，确保中性灰与三通道测试严格不变；彩色色样校验请调用 [`develop_uniform_patch_with_donor`]）。
+pub fn develop_uniform_patch(model: &FilmModel, dir_strength: f64, log_h: [f64; 3]) -> [f64; 3] {
+    let cl = model.has_donor.then_some(log_h[1]);
+    develop_uniform_patch_with_donor(model, dir_strength, log_h, cl)
 }
 
 // ---------------------------------------------------------------------------
@@ -501,28 +589,35 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     }
 }
 
-/// 负片环节 2D 整图的全部中间结果（规格第 19 节），用于逐级对比测试。
+/// 负片环节 2D 整图的全部中间结果（规格第 19、24 节），用于逐级对比测试。
 #[derive(Clone, Debug)]
 pub struct NegativeImageTrace {
-    /// N1：L1 线性有效曝光 E（取对数前）。
+    /// N1：L1 线性有效曝光 E（取对数前，主三层）。
     pub linear_e: Vec<[f64; 3]>,
+    /// N1：第 4 青感捐助层线性有效曝光 E_CL（无第 4 层为 0）。
+    pub linear_e_cl: Vec<f64>,
     /// N_hal：降采样尺度（≤ 512 px）上的光晕低频图及其尺寸。
     pub halation_size: Size,
     pub halation_e: Vec<[f64; 3]>,
     /// N2：乳剂散射 + 光晕混合后的三层 lg H。
     pub scattered_log_h: Vec<[f64; 3]>,
+    /// N2：乳剂散射后的第 4 青感捐助层 lg H_CL（无第 4 层为 0）。
+    pub scattered_log_h_cl: Vec<f64>,
     /// N2：中灰曲线初始染料量 c0。
     pub c0: Vec<[f64; 3]>,
-    /// N3-H/V：DIR 化学扩散后的局部染料量 c_bar。
-    pub c_bar: Vec<[f64; 3]>,
+    /// N2：非线性竞争动力学局域释放场 r（三层）与第 4 层释放 r_CL。
+    pub r_local: Vec<[f64; 3]>,
+    pub r_cl: Vec<f64>,
+    /// N3-H/V：DIR 化学扩散后的局部释放场 r_bar。
+    pub r_bar: Vec<[f64; 3]>,
     /// N3-V：DIR 作用后的染料量 c（加颗粒前）。
     pub c_dir: Vec<[f64; 3]>,
     /// N3-V：最终负片输出染料量 c′（含物理颗粒）。
     pub c_out: Vec<[f64; 3]>,
 }
 
-/// 规格第 19 节：整幅图走完负片环节（L1 线性曝光 → 乳剂散射 + 光晕 → L2 初始冲洗 → DIR → 物理颗粒），
-/// 返回每一级的中间缓冲。
+/// 规格第 19、24 节：整幅图走完负片环节（L1 线性曝光含第 4 层 → 乳剂散射 + 光晕 → L2 竞争释放 →
+/// 解耦前向中性补偿 DIR → 物理颗粒），返回每一级的中间缓冲。
 pub fn trace_negative_image(
     model: &FilmModel,
     params: &FilmParams,
@@ -533,13 +628,15 @@ pub fn trace_negative_image(
     let px_um = spatial::pixel_um(size, params.frame);
     let sp = &model.spatial;
 
-    // N1：L1 线性曝光 E。
-    let linear_e: Vec<[f64; 3]> = pixels
-        .iter()
-        .map(|&x| {
-            linear_exposure_filtered(model, params.light, params.exposure, params.bw_filter, x)
-        })
-        .collect();
+    // N1：L1 线性曝光 E（主三层 + 第 4 青感捐助层）。
+    let mut linear_e = Vec::with_capacity(pixels.len());
+    let mut linear_e_cl = Vec::with_capacity(pixels.len());
+    for &x in pixels {
+        let e4 =
+            linear_exposure_with_donor(model, params.light, params.exposure, params.bw_filter, x);
+        linear_e.push([e4[0], e4[1], e4[2]]);
+        linear_e_cl.push(e4[3]);
+    }
 
     // N_hal：大半径片基反射光晕（固定 ≤ 512 px 网格）。
     let hal_size = spatial::halation_size(size);
@@ -555,7 +652,7 @@ pub fn trace_negative_image(
         vec![[0.0; 3]; hal_size.pixels() as usize]
     };
 
-    // N2：短半径乳剂散射（Frieser 指数核）+ 光晕能量守恒混合 + lg H + c0。
+    // N2：短半径乳剂散射（Frieser 指数核；第 4 青感层复用绿层核）+ 光晕能量守恒混合 + lg H + r_local。
     let scatter_kernels: [spatial::Kernel1D; 3] =
         std::array::from_fn(|k| spatial::exp_kernel_1d(sp.scatter_um[k] / px_um));
     let need_scatter = scatter_kernels.iter().any(|k| k.radius > 0);
@@ -565,11 +662,20 @@ pub fn trace_negative_image(
     } else {
         linear_e.clone()
     };
+    let e_scat_cl = if model.has_donor && scatter_kernels[1].radius > 0 {
+        let tmp = spatial::convolve_h_1ch(&linear_e_cl, size, &scatter_kernels[1]);
+        spatial::convolve_v_1ch(&tmp, size, &scatter_kernels[1])
+    } else {
+        linear_e_cl.clone()
+    };
 
     let offset = model.log_h_ref - MIDDLE_GRAY.log10();
     let w_usize = size.width as usize;
     let mut scattered_log_h = Vec::with_capacity(pixels.len());
+    let mut scattered_log_h_cl = Vec::with_capacity(pixels.len());
     let mut c0 = Vec::with_capacity(pixels.len());
+    let mut r_local = Vec::with_capacity(pixels.len());
+    let mut r_cl = Vec::with_capacity(pixels.len());
     for y in 0..size.height {
         for x in 0..size.width {
             let idx = y as usize * w_usize + x as usize;
@@ -582,39 +688,49 @@ pub fn trace_negative_image(
                 }
             }
             let log_h = e.map(|v| v.max(MIN_EXPOSURE).log10() + offset);
+            let lh_cl = if model.has_donor {
+                e_scat_cl[idx].max(MIN_EXPOSURE).log10() + offset
+            } else {
+                0.0
+            };
+            let c_init = curve_lookup(&model.negative_curve, log_h);
+            let (r_init, rcl_init) =
+                compute_dir_release(model, c_init, model.has_donor.then_some(lh_cl));
             scattered_log_h.push(log_h);
-            c0.push(curve_lookup(&model.negative_curve, log_h));
+            scattered_log_h_cl.push(lh_cl);
+            c0.push(c_init);
+            r_local.push(r_init);
+            r_cl.push(rcl_init);
         }
     }
 
-    // N3：DIR 化学扩散与解耦层间抑制（规格第 19.3、21.3 节：对角项作用于化学扩散后的 c̄_j，
-    // 非对角层间项作用于局域未模糊 c0_i，大面积均匀灰阶下 c̄ = c0 保持严格零误差）。
-    let (c_bar, c_dir) = if params.dir > 0.0 {
+    // N3：DIR 化学扩散与解耦非线性前向中性补偿（规格第 24.2、24.3 节：对角项作用于化学扩散后的 r̄_j，
+    // 非对角层间项与第 4 捐助层作用于局域 r_k、r_CL，大面积均匀灰阶下误差严格为 0）。
+    let (r_bar, c_dir) = if params.dir > 0.0 {
         let blur = spatial::DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um));
-        let bar = spatial::dir_blur(&c0, size, &blur);
+        let bar = spatial::dir_blur(&r_local, size, &blur);
         let a = &sp.dir_matrix;
+        let b = sp.donor.map_or([0.0; 3], |d| d.weights);
         let dir_out: Vec<[f64; 3]> = (0..pixels.len())
             .map(|i| {
                 let lh = scattered_log_h[i];
-                let cb = bar[i];
-                let cl = c0[i];
+                let rb = bar[i];
+                let rl = r_local[i];
+                let rcl = r_cl[i];
+                let n_comp = neutral_comp_lookup(&model.neutral_comp, lh);
                 let log_h_eff: [f64; 3] = std::array::from_fn(|j| {
                     let inhib = (0..3)
-                        .map(|k| a[j][k] * if k == j { cb[k] } else { cl[k] })
-                        .sum::<f64>();
-                    if model.dir_sign > 0.0 {
-                        lh[j] + inhib
-                    } else {
-                        lh[j] - inhib
-                    }
+                        .map(|k| a[j][k] * if k == j { rb[k] } else { rl[k] })
+                        .sum::<f64>()
+                        + b[j] * rcl;
+                    lh[j] - params.dir * (inhib - n_comp[j])
                 });
-                let c_full = dir_raw_lookup(&model.negative_curve_raw, log_h_eff);
-                std::array::from_fn(|j| (cl[j] + params.dir * (c_full[j] - cl[j])).max(0.0))
+                curve_lookup(&model.negative_curve, log_h_eff)
             })
             .collect();
         (bar, dir_out)
     } else {
-        (c0.clone(), c0.clone())
+        (r_local.clone(), c0.clone())
     };
 
     // N3 末步：物理颗粒（染料云和像素面积的空间相关 + 低密度 C¹ 防偏置包络，规格第 19.4 节 / P0-5）。
@@ -645,11 +761,15 @@ pub fn trace_negative_image(
 
     NegativeImageTrace {
         linear_e,
+        linear_e_cl,
         halation_size: hal_size,
         halation_e,
         scattered_log_h,
+        scattered_log_h_cl,
         c0,
-        c_bar,
+        r_local,
+        r_cl,
+        r_bar,
         c_dir,
         c_out,
     }

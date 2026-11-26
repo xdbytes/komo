@@ -20,7 +20,9 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use spektrum_core::film::reference::{curve_lookup, luminance, scan};
 use spektrum_core::film::spectral::{self, COUNT, Spectrum};
-use spektrum_core::film::{FilmModel, FilmStock, MIDDLE_GRAY, SpatialParams, StockKind};
+use spektrum_core::film::{
+    DonorSpatial, FilmModel, FilmStock, MIDDLE_GRAY, SpatialParams, StockKind, hill_release,
+};
 
 use crate::chain::color::{delta_e00, lab};
 use crate::check::read_csv;
@@ -29,8 +31,8 @@ use crate::recipe::{Recipe, Source};
 /// 读出的一条曲线：[x, y] 的折线，横坐标递增。
 pub type Curve = Vec<[f64; 2]>;
 
-/// 胶片包的格式版本（film-data.md 第 3、3.1、3.2 节）：阶段 3 起统一写第 3 版。
-const FORMAT: u32 = 3;
+/// 胶片包的格式版本（film-data.md 第 3、3.1–3.4 节）：Phase 2 起统一写第 4 版。
+const FORMAT: u32 = 4;
 
 /// 感光度外推时看端点多宽的一段（nm，第 16.1 节）。
 const SENSITIVITY_SLOPE_WINDOW: f64 = 20.0;
@@ -74,6 +76,14 @@ struct StockEntry {
     halation_weight: Option<HalationWeight>,
     /// DIR 抑制矩阵的层间（非对角）项，对角写 0：对角项由手册 MTF 拟合（[`calibrate_dir`]）。
     dir_interlayer: Option<[[f64; 3]; 3]>,
+    /// 非线性竞争释放半饱和常数 `[κ_R, κ_G, κ_B] ∈ (0, 1]`（格式第 4 版，规格第 24.2 节）。
+    dir_kappa: Option<[f64; 3]>,
+    /// 非线性竞争释放 Hill 指数 `γ_r > 0`（格式第 4 版，规格第 24.2 节）。
+    dir_gamma: Option<f64>,
+    /// 富士第 4 青感层（CL 捐助层）空间耦合配置（格式第 4 版，规格第 24.3 节）。
+    donor: Option<DonorConfig>,
+    /// 附加进胶片包 `notes` 的人工说明（例如明确某款富士胶片手册无第 4 青感层）。
+    note: Option<String>,
     granularity: Option<GranularityConfig>,
     /// 黑白负片：胶片包用手册特性曲线图里的哪一条（例如 D-76 8 min，胶片模型规格第 22.4 节）。
     curve: Option<String>,
@@ -88,6 +98,15 @@ struct StockEntry {
 enum HalationWeight {
     Mono(f64),
     Layers([f64; 3]),
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DonorConfig {
+    /// 第 4 青感捐助层对红/绿/蓝三层的抑制权重 `[B_R, B_G, B_B]`（单位 lg H）。
+    weights: [f64; 3],
+    /// 第 4 层竞争释放半饱和常数 `κ_CL ∈ (0, 1]`。
+    kappa: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -202,6 +221,8 @@ struct Pack {
     /// 手册标称 ISO（若有，供反转片曝光锚点对照记录）。
     iso_speed: Option<f64>,
     sensitivity: [Spectrum; 3],
+    /// 富士第 4 青感层（CL 捐助层）光谱感光度（格式第 4 版，规格第 24.3 节）。
+    donor_sensitivity: Option<Spectrum>,
     dye: [Spectrum; 3],
     dmin: Option<Spectrum>,
     densitometry: &'static str,
@@ -315,11 +336,10 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
                 .as_str()
                 .map(str::to_string)
         });
-        // 格式由第 2 版升到第 3 版只改 `format` 这一行（film-data.md 第 3.2 节）：数字没变，沿用原来的
-        // data_version。
+        // 格式由第 3 版升到第 4 版且数据未变时（如相纸、黑白相纸），只改 `format` 行并沿用原来的 data_version。
         let upgraded = existing
             .as_deref()
-            .map(|text| text.replacen("\nformat = 2\n", "\nformat = 3\n", 1));
+            .map(|text| text.replacen("\nformat = 3\n", "\nformat = 4\n", 1));
         let text = match (&upgraded, previous_version) {
             (Some(existing), Some(version)) if render(&pack, &version) == *existing => {
                 existing.clone()
@@ -374,6 +394,25 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         log_sensitivity(sheet.curve("spectral_sensitivity", "magenta_forming")?),
         log_sensitivity(sheet.curve("spectral_sensitivity", "yellow_forming")?),
     ];
+    let donor_sensitivity = match &entry.donor {
+        Some(donor_cfg) => {
+            if kind != StockKind::Negative {
+                bail!("donor（第 4 青感捐助层）只允许写在彩色负片上");
+            }
+            let raw_cl = sheet.curve("spectral_sensitivity", "cyan_sensitive")?;
+            let spec = log_sensitivity(raw_cl);
+            let peak_nm = raw_cl
+                .iter()
+                .max_by(|a, b| a[1].total_cmp(&b[1]))
+                .map_or(0.0, |p| p[0]);
+            notes.push(format!(
+                "第 4 青感捐助层（胶片模型规格第 24.3 节）：从手册光谱感光度图提取 cyan_sensitive 虚线（峰 {peak_nm:.1} nm，按第 16.1 节端点 20 nm 对数斜率外推），L2 抑制权重 {:?} lg H，竞争释放 κ_CL = {}。",
+                donor_cfg.weights, donor_cfg.kappa
+            ));
+            Some(spec)
+        }
+        None => None,
+    };
 
     let mut used_for = vec![
         "characteristic",
@@ -662,6 +701,12 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     dir_sigma_um,
                     // 对角项先是 0，生成全部胶片包后由 calibrate_dir 按 MTF 拟合。
                     dir_matrix: interlayer,
+                    dir_kappa: entry.dir_kappa.unwrap_or([1.0; 3]),
+                    dir_gamma: entry.dir_gamma.unwrap_or(1.0),
+                    donor: entry.donor.map(|d| DonorSpatial {
+                        weights: d.weights,
+                        kappa: d.kappa,
+                    }),
                 }),
                 Some(PackGranularity {
                     aperture_um: gcfg.aperture_um,
@@ -675,6 +720,9 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             if entry.halation_radius_um.is_some()
                 || entry.halation_weight.is_some()
                 || entry.dir_interlayer.is_some()
+                || entry.dir_kappa.is_some()
+                || entry.dir_gamma.is_some()
+                || entry.donor.is_some()
                 || entry.granularity.is_some()
             {
                 bail!("相纸和电影正片不写空间效果和颗粒度参数");
@@ -690,6 +738,9 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
     if entry.recommended_paper.is_some() && kind != StockKind::Negative {
         bail!("recommended_paper 只允许写在彩色负片（kind = \"negative\"）上");
     }
+    if let Some(extra) = &entry.note {
+        notes.push(extra.clone());
+    }
     let iso_speed = sheet.recipe.check.as_ref().and_then(|c| c.speed);
     sources.insert(0, (sheet.recipe.source.clone(), used_for));
 
@@ -704,6 +755,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         auto_log_h_ref,
         iso_speed,
         sensitivity,
+        donor_sensitivity,
         dye,
         dmin,
         densitometry,
@@ -769,68 +821,50 @@ fn calibrate_reversal_log_h_ref(pack: &mut Pack, model: &mut FilmModel) -> Resul
     Ok(())
 }
 
-/// 反转片整条 4096 点染料量曲线下保证 `g_j(x) = x + Σ A_ji c_i(x)` 严格单调（每步 Δg ≥ 0.08 Δx）
-/// 所需的第 `j` 行对角项上限（规格第 21.3 节）。
-fn reversal_max_diag(
-    curve: &spektrum_core::film::DyeCurve,
-    j: usize,
-    interlayer: [f64; 3],
-) -> Result<f64> {
-    const MAX_SLOPE_SUM: f64 = 0.92;
-    let n = curve.values.len();
-    let dx = (curve.range[1] - curve.range[0]) / (n - 1) as f64;
-    let mut diag_hi = f64::INFINITY;
-    for idx in 1..n {
-        let prev = curve.values[idx - 1];
-        let curr = curve.values[idx];
-        let dc_j = (prev[j] - curr[j]).max(0.0);
-        let off: f64 = (0..3)
-            .filter(|&i| i != j)
-            .map(|i| interlayer[i] * (prev[i] - curr[i]).max(0.0))
-            .sum();
-        let avail = MAX_SLOPE_SUM * dx - off;
-        if avail <= 0.0 {
-            bail!(
-                "反转片第 {j} 层非对角层间项在最陡段（点 {idx}）已使全曲线不单调：off/dx = {:.3} ≥ {MAX_SLOPE_SUM}",
-                off / dx
-            );
-        }
-        if dc_j > 1e-12 {
-            diag_hi = diag_hi.min(avail / dc_j);
-        }
-    }
-    Ok(diag_hi)
-}
-
-/// DIR 抑制矩阵的对角项由手册 MTF 拟合（D-35 补充；胶片模型规格第 19.3、21.3 节）：`model` 是引擎按胶片包
-/// （对角为 0）建的表，取中灰正常曝光点处染料量对 lg H 的斜率绝对值 |γ|（DIR 不改中灰曲线，所以和对角项无关），
-/// 再逐行最小二乘拟合对角自抑制项 `A_jj ≥ 0`，使解耦 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册 MTF；
-/// 非对角层间色彩抑制项原样保留 `stocks.toml` 的值，绝不因无过冲 MTF 被缩减或归零。
+/// DIR 抑制矩阵的对角项由手册 MTF 拟合（修订 D-35；胶片模型规格第 24.2 节）：
+/// `model` 是引擎按胶片包（对角为 0）建的表，取中灰正常曝光点处各层归一化竞争释放斜率
+/// `β_k = |dr_k(a_k(x))/dx|`（及可选富士第 4 青感层 `β_CL`），逐行最小二乘拟合对角自抑制项
+/// `A_jj ≥ 0`，使解耦非线性 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册 MTF；
+/// 非对角层间色彩先验矩阵与第 4 层权重原样保留 `stocks.toml`，彻底与 1D MTF 拟合解耦。
 fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     let target = pack.mtf_target.clone().context("相机胶片没有 MTF")?;
     const STEP: f64 = 0.005;
     let x = model.log_h_ref;
+    let is_rev = pack.kind == StockKind::Reversal;
+    let c_max = model.c_max;
+    let sp = pack.spatial.as_mut().context("相机胶片没有空间参数")?;
+    let dev = |c: f64, k: usize| -> f64 {
+        let u = (c / c_max[k]).clamp(0.0, 1.0);
+        if is_rev { 1.0 - u } else { u }
+    };
     let hi = curve_lookup(&model.negative_curve, [x + STEP; 3]);
     let lo = curve_lookup(&model.negative_curve, [x - STEP; 3]);
-    let gamma: [f64; 3] = std::array::from_fn(|k| ((hi[k] - lo[k]) / (2.0 * STEP)).abs());
-    let sp = pack.spatial.as_mut().context("相机胶片没有空间参数")?;
+    let beta: [f64; 3] = std::array::from_fn(|k| {
+        let r_hi = hill_release(dev(hi[k], k), sp.dir_kappa[k], sp.dir_gamma);
+        let r_lo = hill_release(dev(lo[k], k), sp.dir_kappa[k], sp.dir_gamma);
+        ((r_hi - r_lo) / (2.0 * STEP)).abs()
+    });
+    let (donor_weights, beta_cl) = match sp.donor {
+        Some(d) => {
+            let r_hi = hill_release(dev(hi[1], 1), d.kappa, sp.dir_gamma);
+            let r_lo = hill_release(dev(lo[1], 1), d.kappa, sp.dir_gamma);
+            (d.weights, ((r_hi - r_lo) / (2.0 * STEP)).abs())
+        }
+        None => ([0.0; 3], 0.0),
+    };
     let interlayer = sp.dir_matrix;
     let mut rows = [[0.0; 3]; 3];
     let mut rmse = [0.0; 3];
     for j in 0..3 {
-        let max_diag = if pack.kind == StockKind::Reversal {
-            Some(reversal_max_diag(&model.negative_curve, j, interlayer[j])?)
-        } else {
-            None
-        };
         let fit = spatial::fit_dir_row(
             &target[j],
             j,
             sp.scatter_um,
             interlayer[j],
-            gamma,
+            beta,
             sp.dir_sigma_um,
-            max_diag,
+            donor_weights[j],
+            beta_cl,
         )?;
         rows[j] = fit.row;
         rmse[j] = fit.rmse;
@@ -838,16 +872,18 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     sp.dir_matrix = rows;
     if pack.kind == StockKind::BwNegative {
         pack.notes.push(format!(
-            "邻接效应（胶片模型规格第 22.5 节）：A = a·I，标量 a 由手册 MTF 拟合：取正常曝光点处净银密度对 lg H 的斜率 γ = {:.4}，最小二乘使 m_opt(f)·(1 − a γ G(f)) / (1 − a γ) 贴合手册的 MTF，得 a = {}（均方根 {:.2}%）。",
-            gamma[0], rows[0][0], rmse[0]
+            "邻接效应（胶片模型规格第 22.5、24.2 节）：A = a·I（线性退化 κ = 1、γ_r = 1），标量 a 由手册 MTF 拟合：取正常曝光点处归一化银量释放斜率 β = {:.4}，最小二乘使 m_opt(f)·(1 + a β (1 − G(f))) 贴合手册的 MTF，得 a = {}（均方根 {:.2}%）。",
+            beta[0], rows[0][0], rmse[0]
         ));
         return Ok(());
     }
     pack.notes.push(format!(
-        "DIR 抑制矩阵（胶片模型规格第 19.3、21.3 节，D-35 补充）：非对角层间色彩抑制项原样保留 stocks.toml；对角自抑制项由 MTF 拟合：取中灰正常曝光点处染料量对 lg H 的斜率 γ = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使解耦 DIR 模型的 MTF (m_opt,j(f)·(1 − A_jj γ_j G_j(f)) − Σ_{{i≠j}} A_ji γ_i m_opt,i(f))/(1 − Σ_i A_ji γ_i) 贴合手册的 MTF，得对角 [{}, {}, {}]（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
-        gamma[0],
-        gamma[1],
-        gamma[2],
+        "DIR 抑制矩阵（胶片模型规格第 24.2 节，修订 D-35）：非线性竞争释放 κ = {:?}、γ_r = {}，非对角层间色彩先验原样保留 stocks.toml；对角自抑制项由 MTF 独立拟合：取中灰正常曝光点处释放斜率 β = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使解耦前向中性补偿 MTF 贴合手册，得对角 [{}, {}, {}] lg H（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
+        sp.dir_kappa,
+        sp.dir_gamma,
+        beta[0],
+        beta[1],
+        beta[2],
         rows[0][0],
         rows[1][1],
         rows[2][2],
@@ -988,11 +1024,14 @@ fn split_note(result: &split::Split, templates: &[Curve; 3], template: &Source) 
     }
     let [lo, hi] = result.range;
     format!(
-        "染料：手册只有中灰和最小密度，按胶片模型规格第 12.1 节拆分（D-31）：模板 {}（{} {}）的三条在波数上平移，{}；中灰 − 最小密度在 {:.0}–{:.0} nm 的拟合均方根 {:.3}，残差按比例分配（{:.0} nm 处的分配系数 青 {:.3}、品 {:.3}、黄 {:.3}）；之后峰值归一。",
+        "染料：手册只有中灰和最小密度，按胶片模型规格第 12.1、24.1 节带 C-41 有色成色剂（橘色色罩）副吸收抵消拆分（修订 D-31）：从 dmin 提取底雾 D_fog = {:.3} 与红橙/黄成色剂包络，联合模板 {}（{} {}）波数平移 {} 与中灰消耗系数 θ_C = {:.3}、θ_M = {:.3}；在 {:.0}–{:.0} nm 中灰拟合均方根 {:.3}，按比例分配原料并扣除消耗色罩（{:.0} nm 原料分配系数 青 {:.3}、品 {:.3}、黄 {:.3}），保证中灰严格守恒；之后峰值归一。",
+        result.d_fog,
         template.id,
         template.publication,
         template.edition,
         shifts.join("、"),
+        result.theta[0],
+        result.theta[1],
         spectral::lambda(lo),
         spectral::lambda(hi),
         result.rms,
@@ -1164,6 +1203,13 @@ fn render_body(out: &mut String, pack: &Pack) {
     for (name, values) in ["red", "green", "blue"].iter().zip(&pack.sensitivity) {
         let _ = writeln!(out, "{name} = {}", spectrum_array(values));
     }
+    if let Some(donor) = &pack.donor_sensitivity {
+        let _ = writeln!(
+            out,
+            "\n[spectral.donor]  # lg(cm²/erg)，富士第 4 青感捐助层光谱感光度（film-data.md 第 3.4 节）"
+        );
+        let _ = writeln!(out, "cyan_sensitive = {}", spectrum_array(donor));
+    }
     let _ = writeln!(out, "\n[spectral.dye]  # 光谱密度，峰值归一");
     for (name, values) in ["cyan", "magenta", "yellow"].iter().zip(&pack.dye) {
         let _ = writeln!(out, "{name} = {}", spectrum_array(values));
@@ -1202,6 +1248,24 @@ fn render_body(out: &mut String, pack: &Pack) {
             let _ = writeln!(out, "    [{}, {}, {}],", row[0], row[1], row[2]);
         }
         let _ = writeln!(out, "]");
+        let _ = writeln!(
+            out,
+            "dir_kappa = [{}, {}, {}]",
+            sp.dir_kappa[0], sp.dir_kappa[1], sp.dir_kappa[2]
+        );
+        let _ = writeln!(out, "dir_gamma = {}", sp.dir_gamma);
+        if let Some(donor) = sp.donor {
+            let _ = writeln!(
+                out,
+                "\n[spatial.donor]  # 富士第 4 青感捐助层空间抑制参数（film-data.md 第 3.4 节）"
+            );
+            let _ = writeln!(
+                out,
+                "weights = [{}, {}, {}]",
+                donor.weights[0], donor.weights[1], donor.weights[2]
+            );
+            let _ = writeln!(out, "kappa = {}", donor.kappa);
+        }
     }
     if let Some(gr) = &pack.granularity {
         let _ = writeln!(

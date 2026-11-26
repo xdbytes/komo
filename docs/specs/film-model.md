@@ -1268,6 +1268,52 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
 - **逐级对比探针与阈值**：`probe_print.wgsl` 新增 `probe_direct_neg_unmix`（探针读回 $u(c)$，阈值 ≤ `1 × 10⁻⁴`）；最终输出工作空间线性 RGB 按第 6.1 节 10 位码值与 f64 参考对比 ≤ `0.1`（整链 QA-02 ≤ `0.11`）；33³ `unmix` 表对逐点精确光谱牛顿反解的离散误差 ≤ `0.05` 个 10 位码值。
 - **性能预期（D-40）**：`direct_neg_scan` 仅执行一次 33³ 四面体查表 + 一次解析 `exp2` + 3×3 矩阵乘（少一次 4096 点曲线查表与 65³ 四面体查表），速度优于光学印放，拖动曝光/滤色与切换 `standard ↔ soft` 零重建表，轻松守住 60 Hz 硬底线与 120 Hz 加分项。
 
+## 24. 核心色彩化学层升级：C-41 色罩抵消、非线性竞争释放 DIR 与富士第 4 青感层（2026-11-26 定，Phase 2 / D-31、D-35、D-41）
+
+> 状态：**已定（2026-11-26，项目所有者拍板 Phase 2 规格）**。修订第 12 节（D-31 染料拆分增加有色成色剂副吸收抵消）、第 19.3 / 21.3 / 22.5 节（D-35 DIR 升级为归一化第一显影度非线性竞争释放 + 前向中性补偿 + 1D MTF 精确解耦，彻底废除 `DirRawCurve`）并原生接入富士第 4 青感捐助层（CL）与全场景光源曝光表。
+
+### 24.1 C-41 静物负片有色成色剂（橘色色罩）副吸收抵消（修订第 12 节、D-31）
+
+1. **物理基础（Hunt《The Reproduction of Colour》第 6 版 §15.3）**：C-41 负片最小密度包含红端底雾 $D_{\text{fog}}$、短波非反应性 UV 吸收剂 $D_{\text{uv}}(\lambda)$、青层红橙有色成色剂 $M_C(\lambda)$ 与品层黄有色成色剂 $M_M(\lambda)$；显影形成青/品染料时同步消耗对应成色剂，抵消青染料在绿/蓝区、品红染料在蓝区的寄生副吸收。
+2. **纯手册推导拆分步骤**（输入本卷手册的 $N(\lambda)$、$D_{\min}(\lambda)$ 与模板三染料 $T_j$，范围 $[\lambda_a, \lambda_b]$ 每 5 nm）：
+   - **底雾与 UV 隔离**：$D_{\text{fog}} = \min_{\lambda \in [640, 700] \cap [\lambda_a, \lambda_b]} D_{\min}(\lambda)$，$M_{\text{raw}}(\lambda) = \max(0, D_{\min}(\lambda) - D_{\text{fog}})$；取蓝区 $[430, 465]\;\text{nm}$ 峰值波长 $\lambda_B$，对 $\lambda < \lambda_B$ 向短波方向令 $M_{\text{tot}}(\lambda) = \min(M_{\text{raw}}(\lambda), M_{\text{tot}}(\lambda + 5\;\text{nm}))$，隔离非反应性 UV 吸收 $D_{\text{uv}} = M_{\text{raw}} - M_{\text{tot}}$。
+   - **成色剂分账**：$w_C(\lambda) = 0.25 + 0.75 / (1 + e^{-(\lambda - 495)/12})$，$M_C = w_C M_{\text{tot}}$、$M_M = (1 - w_C) M_{\text{tot}}$。
+   - **8 参数联合 Levenberg–Marquardt**：在 6 个波数平移/幅值参数 $(a_j, \delta_j)$ 外增加 2 个中灰成色剂消耗系数 $\theta_C, \theta_M = \theta_{\max}/(1 + e^{-u}) \in (0, 0.38)$（保证最高密度 $c_{\max}$ 处消耗率 $\le 100\%$）。令 $R(\lambda) = N(\lambda) - D_{\min}(\lambda)$、$R_{\text{raw}}(\lambda) = R(\lambda) + \theta_C M_C(\lambda) + \theta_M M_M(\lambda)$，联合最小化 61 点中灰残差 $\sum_j \hat{d}_j(\lambda_i) - R_{\text{raw}}(\lambda_i)$ 与 3 项 ISO Status M 副吸收抵消正则项（权重 $2.5 / 1.25 / 2.5$）：$2.5\sum \hat{\Pi}_G(\hat{d}_C - \theta_C M_C)$、$1.25\sum \hat{\Pi}_B(\hat{d}_C - \theta_C M_C)$、$2.5\sum \hat{\Pi}_B(\hat{d}_M - \theta_M M_M)$。
+   - **严格中灰守恒扣除**：对 $R_{\text{raw}}$ 按比例分配得正原料染料 $d_j^{\text{raw}}$（范围外延拓同原第 12.1 节），再减去消耗的成色剂：$d_C^{\text{eff}} = d_C^{\text{raw}} - \theta_C M_C$、$d_M^{\text{eff}} = d_M^{\text{raw}} - \theta_M M_M$、$d_Y^{\text{eff}} = d_Y^{\text{raw}}$，精确保持 $\sum_j d_j^{\text{eff}}(\lambda) \equiv N(\lambda) - D_{\min}(\lambda)$，最后峰值归一。
+3. **盲拆验证（§12.3）**：以无色罩 `Endura Premier` 为模板盲拆 `VISION3 250D / 200T / 500T`，实测灰阶最大 $\Delta E_{00} = 0.07\text{–}0.18$（≤ 0.5）、颜色平均 `1.56–1.63`（≤ 2.66）、95% 分位 `3.08–3.96`（≤ 6.62），全面通过 §12.3 门禁。
+
+### 24.2 统一非线性竞争释放 DIR 与前向中性补偿（修订第 19.3、21.3、22.5 节、D-35）
+
+1. **统一第一阶段显影度 $a_j \in [0, 1]$**：
+   - 彩色负片与黑白负片：$a_j = \operatorname{clamp}(c_{0,j} / c_{\max,j},\; 0,\; 1)$；
+   - 彩色正片（反转片，E-6 / K-14 抑制剂在第一显影负银阶段释放）：$a_j = \operatorname{clamp}(1 - c_{0,j} / c_{\max,j},\; 0,\; 1)$；
+   - 其中 $c_{\max,j} = \max_x C_{\text{gray},j}(x) > 0$。全品类 $a_j$ 均随曝光 $\lg H_j$ 单调递增。
+2. **Hill / QDI 竞争释放函数**：
+   $$r_j(a_j) = \frac{a_j^{\gamma_r}}{a_j^{\gamma_r} + \kappa_j\,(1 - a_j)^{\gamma_r}}, \qquad \kappa_j \in (0, 1],\; \gamma_r > 0$$
+   当 $\kappa_j = 1,\; \gamma_r = 1$ 时严格退化为线性 $r_j \equiv a_j$（黑白负片与旧 v2/v3 包默认）。
+3. **前向中性补偿表与单遍显影方程**：
+   - 建表期在 `negative_curve` 同款 4096 点网格 $[x_0, x_1]$ 上预计算大面积中性灰基准抑制量表 $N_j(x) = \sum_{k=0}^{2} A_{jk} r_k(a_{\text{gray},k}(x)) + B_j r_{\text{CL}}(a_{\text{gray,CL}}(x))$；
+   - 对角项 $A_{jj}$ 作用于经现有 `dir_blur` 空间高斯扩散的 $\bar{r}_j$，非对角层间项 $A_{jk}$ ($k \ne j$) 与捐助层项 $B_j$ 作用于局域释放 $r_k, r_{\text{CL}}$：
+     $$\Delta \lg H_j = -\left(A_{jj}\,\bar{r}_j + \sum_{k \neq j} A_{jk}\,r_k + B_j\,r_{\text{CL}} - N_j(\lg H_j)\right)$$
+     $$\lg H_{\text{eff},j} = \lg H_j + s_{\text{dir}}\cdot\Delta \lg H_j, \qquad c_{\text{dir},j} = C_{\text{gray},j}\bigl(\lg H_{\text{eff},j}\bigr)$$
+   - **严格性质**：任意大面积中性灰阶（含 $[x_0, x_1]$ 范围外钳位区）上 $\Delta \lg H_j \equiv 0$，对所有 $s_{\text{dir}} \in [0, 5]$ 100% 精确还原特性曲线；彻底废除 `DirRawCurve` 离线反解与 `DirNonMonotonic` 单调性上限。
+4. **解耦 1D MTF 线性化公式（`pack` 对角拟合）**：
+   记 $x_{\text{ref}}$ 处释放斜率 $\beta_k = \left.\mathrm{d}r_k(a_{\text{gray},k}(x))/\mathrm{d}x\right|_{x_{\text{ref}}} \ge 0$，中性正弦靶小信号 MTF 为：
+   $$M_j(f) = 100\left\{ m_{\text{opt},j}(f)\Bigl[1 + A_{jj}\beta_j\bigl(1 - G_j(f)\bigr)\Bigr] + \sum_{k \neq j} A_{jk}\beta_k\bigl(m_{\text{opt},j}(f) - m_{\text{opt},k}(f)\bigr) + B_j\beta_{\text{CL}}\bigl(m_{\text{opt},j}(f) - m_{\text{opt},G}(f)\bigr) \right\}$$
+   `pack` 仅拟合 $A_{jj} \ge 0$ 贴合手册 MTF，完整保留 `stocks.toml` 分档不对称先验矩阵 $A_{jk}$ 与第 4 层权重 $B_j$。
+
+### 24.3 富士第 4 青感层（CL 捐助层）L1 / L2 建模与 GPU 零开销打包
+
+1. **数据源（100% 源自官方 PDF 手册）**：对 `fujicolor-pro-400h`、`fujicolor-superia-xtra-400`、`fujicolor-pro-160s`、`fujicolor-pro-160c` 四卷提取官方光谱感光度图中的虚线青感层 `cyan_sensitive`（峰 `516.3–520.2 nm`），按第 16.1 节 20 nm 端点对数斜率外推写入 `[spectral.donor]`；`fujicolor-c200` 核实为传统三层无虚线，不启用。
+2. **L1 第 4 曝光表（含全部 `SceneLight`）**：按第 4.5 节完全一致的亮度对齐公式计算 3 × 65² 节点第 4 分量 $T_{\text{CL}}(i, u, v)$ 并随 `(stock, SceneLight)` 惰性缓存；乳剂散射复用绿层 Frieser 指数核（CL 紧邻绿/红层，零片基光晕）。
+3. **L2 捐助层释放**：复用本卷绿层归一化显影度 $a_{\text{CL}}(x) = \operatorname{clamp}(C_{\text{gray},G}(x) / c_{\max,G}, 0, 1)$ 与独立竞争参数 $\kappa_{\text{CL}}$（共用 $\gamma_r$），经 $B_j$ 并入第 24.2 节统一方程（默认 $B = [B_R, 0, 0]$ 定向抑制红感青成色层）。
+4. **GPU 零额外纹理/绑定布局**：
+   - `exposure` 存储缓冲（`array<vec4<f32>>`）`.w` 存放第 4 层曝光表（无第 4 层为 `0.0`）；
+   - `e_tex` / `e_scat_h`（`rgba32float`）`.w` 存放 $E_{\text{CL}}$，散射卷积向量化为 `vec4`（`.w` 复用绿层权重）；
+   - `scatter_blend_c0` 输出 `log_h_tex`（`.xyz = log_h`, `.w = log_h_cl`）与 `r_tex`（`.xyz = r_local`, `.w = r_cl`）；`spatial.wgsl` 直接模糊 `r_tex.rgb` 得 $\bar{r}$；
+   - `NegativeTables` 合并 `C_gray`（`0..4096`）与 `N_j`（`4096..8192`）为单张 8192 × `vec4<f32>` 存储缓冲，总显存与绑定数零净增。
+5. **逐级对比探针与阈值**：延续既有阈值——L1 `log_h`（含 4 层 `.w`）≤ `5 × 10⁻⁴`、L2 `r` / `c0` ≤ `5 × 10⁻⁵`、DIR 后 `c_dir` ≤ `5 × 10⁻⁴`、完整输出 10 位码值 ≤ `0.1`（整链 ≤ `1.0`）；第三层校验新增 7 款主流静物负片饱和色卷间平均 $\Delta E_{00} \ge 3.2$ 门禁与富士第 4 层场景光源精度 `≤ 10⁻⁹ lg H` 校验。
+
 ---
 
 都没有打开、搜索或引用同类开源项目的源码和数据（底线 1）。

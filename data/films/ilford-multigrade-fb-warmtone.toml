@@ -1,5 +1,5 @@
 # 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
-format = 3
+format = 4
 id = "ilford-multigrade-fb-warmtone"
 kind = "bw_paper"
 name = "Ilford Multigrade FB Warmtone"

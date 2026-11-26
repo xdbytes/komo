@@ -25,12 +25,13 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
+use spektrum_core::film::bw::BwFilter;
 use spektrum_core::film::reference::{
-    FilmParams, curve_lookup, develop_uniform_patch, negative_exposure, print_exposure,
-    print_offsets, print_pixel, reversal_shoulder, scan,
+    FilmParams, curve_lookup, develop_uniform_patch_with_donor, negative_exposure_with_donor,
+    print_exposure, print_offsets, print_pixel, reversal_shoulder, scan,
 };
 use spektrum_core::film::spectral::{self, COUNT, LAMBDA_MIN, STEP, Spectrum};
-use spektrum_core::film::{MIDDLE_GRAY, PrintOutput};
+use spektrum_core::film::{DirectScanProfile, FilmModel, MIDDLE_GRAY, PrintOutput};
 
 use super::color::{chroma, delta_e00, hue, hue_difference, lab};
 use super::{LIMITS_SAMPLES as LIMITS, Outcome, Pair, measured, rgb_to_xyz};
@@ -136,7 +137,8 @@ pub(super) fn working_rgb(pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
     std::array::from_fn(|k| rgb[k] / white[k])
 }
 
-/// 不经重建：真光谱在胶片的标定光源下的三层 lg H（规格第 4.4 节的定义）和走完 L2–L5 的 XYZ。
+/// 不经重建：真光谱在胶片的标定光源下的三层 lg H（规格第 4.4 节的定义）和走完 L2–L5 的 XYZ
+/// （若胶片含第 4 青感捐助层，同步以真光谱积分计算第 4 层曝光）。
 fn print_from_spectrum(
     pair: &Pair,
     reflectance: &Spectrum,
@@ -149,16 +151,16 @@ fn print_from_spectrum(
         .expect("负片的胶片包都有 [exposure]");
     let light = exposure.illuminant.spectrum();
     let offset = exposure.log_h_ref - MIDDLE_GRAY.log10();
-    let log_h: [f64; 3] = std::array::from_fn(|k| {
-        let s: Vec<f64> = (0..COUNT)
-            .map(|i| light[i] * 10f64.powf(pair.negative.sensitivity[k][i]))
-            .collect();
+    let layer_log_h = |sens: &Spectrum| -> f64 {
+        let s: Vec<f64> = (0..COUNT).map(|i| light[i] * 10f64.powf(sens[i])).collect();
         let num: f64 = (0..COUNT).map(|i| reflectance[i] * s[i]).sum();
         let den: f64 = s.iter().sum();
         (params.exposure.exp2() * num / den).max(1e-10).log10() + offset
-    });
+    };
+    let log_h: [f64; 3] = std::array::from_fn(|k| layer_log_h(&pair.negative.sensitivity[k]));
+    let log_h_cl = pair.negative.donor_sensitivity.as_ref().map(layer_log_h);
     let model = &pair.model;
-    let c = develop_uniform_patch(model, params.dir, log_h);
+    let c = develop_uniform_patch_with_donor(model, params.dir, log_h, log_h_cl);
     let xyz = match &model.output {
         PrintOutput::Optical(opt) => {
             let log_h_print = print_exposure(model, print_offsets(model, params), c);
@@ -174,11 +176,14 @@ fn print_from_spectrum(
     (log_h, xyz)
 }
 
-/// 均匀色块按 RGB 走整条链（含 DIR 层间抑制矩阵，不含随机颗粒）。
+/// 均匀色块按 RGB 走整条链（含非线性 DIR 层间抑制矩阵与可选第 4 青感捐助层，不含随机颗粒）。
 fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3], [f64; 3]) {
     let model = &pair.model;
-    let log_h = negative_exposure(model, params.light, params.exposure, rgb);
-    let c = develop_uniform_patch(model, params.dir, log_h);
+    let lh4 =
+        negative_exposure_with_donor(model, params.light, params.exposure, BwFilter::None, rgb);
+    let log_h = [lh4[0], lh4[1], lh4[2]];
+    let log_h_cl = model.has_donor.then_some(lh4[3]);
+    let c = develop_uniform_patch_with_donor(model, params.dir, log_h, log_h_cl);
     let xyz = match &model.output {
         PrintOutput::Optical(opt) => {
             let log_h_print = print_exposure(model, print_offsets(model, params), c);
@@ -312,4 +317,165 @@ pub fn check(pair: &Pair, set: &SampleSet) -> Vec<Outcome> {
             )],
         },
     ]
+}
+
+/// Phase 2 胶片辨识度校验：7 款主流静物彩色负片在同款相纸（Endura Premier）与底片直扫（标准）上，
+/// 饱和色卷间平均 ΔE00 ≥ 3.2（修订 D-31、D-35 与富士第 4 青感层验收门禁）。
+pub fn inter_stock_separation(pairs: &[Pair], cie224: &SampleSet) -> Vec<Outcome> {
+    const SEVEN_STILLS: [&str; 7] = [
+        "kodak-portra-400",
+        "kodak-portra-160",
+        "kodak-ektar-100",
+        "kodak-gold-200",
+        "kodak-ultramax-400",
+        "fujicolor-pro-400h",
+        "fujicolor-superia-xtra-400",
+    ];
+    const SATURATED_QUAD: [[f64; 3]; 4] = [
+        [0.42, 0.04, 0.03], // 饱和红
+        [0.05, 0.35, 0.06], // 饱和绿
+        [0.04, 0.08, 0.42], // 饱和蓝
+        [0.50, 0.44, 0.04], // 饱和黄
+    ];
+    const MIN_CHROMA: f64 = 35.0;
+    const MIN_MEAN_DE00: f64 = 3.2;
+
+    let perfect_white = xyz_d65(&[1.0; COUNT]);
+    let high_chroma: Vec<&Spectrum> = cie224
+        .samples
+        .iter()
+        .filter(|s| chroma(lab(xyz_d65(s), perfect_white)) >= MIN_CHROMA)
+        .collect();
+    let params = FilmParams::default();
+
+    let eval_group = |subject: &str, group: &[Pair]| -> Outcome {
+        let mut pair_quad = Vec::new();
+        let mut pair_cie = Vec::new();
+        let quad_labs: Vec<Vec<[f64; 3]>> = group
+            .iter()
+            .map(|p| {
+                let w = p.white();
+                SATURATED_QUAD
+                    .iter()
+                    .map(|&rgb| lab(print_from_rgb(p, rgb, &params).1, w))
+                    .collect()
+            })
+            .collect();
+        let cie_labs: Vec<Vec<[f64; 3]>> = group
+            .iter()
+            .map(|p| {
+                let w = p.white();
+                high_chroma
+                    .iter()
+                    .map(|s| {
+                        let rgb = working_rgb(p, s);
+                        lab(print_from_rgb(p, rgb, &params).1, w)
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut min_pair_de = f64::INFINITY;
+        let mut max_pair_de = 0.0f64;
+        for a in 0..group.len() {
+            for b in (a + 1)..group.len() {
+                let q_mean = (0..SATURATED_QUAD.len())
+                    .map(|i| delta_e00(quad_labs[a][i], quad_labs[b][i]))
+                    .sum::<f64>()
+                    / SATURATED_QUAD.len() as f64;
+                let c_mean = (0..high_chroma.len())
+                    .map(|i| delta_e00(cie_labs[a][i], cie_labs[b][i]))
+                    .sum::<f64>()
+                    / high_chroma.len() as f64;
+                pair_quad.push(q_mean);
+                pair_cie.push(c_mean);
+                min_pair_de = min_pair_de.min(c_mean);
+                max_pair_de = max_pair_de.max(c_mean);
+            }
+        }
+        let quad_mean = pair_quad.iter().sum::<f64>() / pair_quad.len() as f64;
+        let cie_mean = pair_cie.iter().sum::<f64>() / pair_cie.len() as f64;
+        Outcome {
+            check: "inter_stock_separation",
+            subject: subject.to_string(),
+            title: "7 款静物负片饱和色卷间辨识度：饱和四色与 CIE 224 高彩度色样（C*≥35）卷间平均 ΔE00（Phase 2 门禁）"
+                .into(),
+            passed: quad_mean >= MIN_MEAN_DE00 && cie_mean >= MIN_MEAN_DE00,
+            limit: format!("卷间平均 ΔE00 ≥ {MIN_MEAN_DE00}"),
+            measured: measured(&[
+                ("saturated_quad_mean_de00", quad_mean),
+                ("cie224_high_chroma_mean_de00", cie_mean),
+                ("cie224_min_pair_de00", min_pair_de),
+                ("cie224_max_pair_de00", max_pair_de),
+                ("high_chroma_sample_count", high_chroma.len() as f64),
+            ]),
+            notes: vec![
+                "7 款静物负片：Portra 400、Portra 160、Ektar 100、Gold 200、UltraMax 400、Pro 400H、Superia X-TRA 400（21 组两两卷间配对）。".into(),
+            ],
+        }
+    };
+
+    let mut out = Vec::new();
+    // 1. 同款物理相纸 Endura Premier 下的 7 款静物负片辨识度（优先复用 pairs 里已建好的模型，仅对未配对者建表）。
+    if let Some(endura) = pairs.iter().find_map(|p| {
+        p.paper
+            .as_ref()
+            .filter(|paper| paper.id == "kodak-endura-premier")
+    }) {
+        let mut group = Vec::new();
+        for id in SEVEN_STILLS {
+            if let Some(existing) = pairs.iter().find(|p| {
+                p.negative.id == id
+                    && p.paper
+                        .as_ref()
+                        .is_some_and(|paper| paper.id == "kodak-endura-premier")
+            }) {
+                group.push(Pair {
+                    negative: existing.negative.clone(),
+                    paper: existing.paper.clone(),
+                    direct_scan: None,
+                    model: existing.model.clone(),
+                });
+            } else if let Some(neg) = pairs
+                .iter()
+                .find(|p| p.negative.id == id)
+                .map(|p| p.negative.clone())
+                && let Ok(model) = FilmModel::build(&neg, endura)
+            {
+                group.push(Pair {
+                    negative: neg,
+                    paper: Some(endura.clone()),
+                    direct_scan: None,
+                    model,
+                });
+            }
+        }
+        if group.len() == SEVEN_STILLS.len() {
+            out.push(eval_group(
+                "7-still-negatives → kodak-endura-premier",
+                &group,
+            ));
+        }
+    }
+    // 2. 底片直扫（标准）下的 7 款静物负片辨识度。
+    let mut scan_group = Vec::new();
+    for id in SEVEN_STILLS {
+        if let Some(p) = pairs
+            .iter()
+            .find(|p| p.negative.id == id && p.direct_scan == Some(DirectScanProfile::Standard))
+        {
+            scan_group.push(Pair {
+                negative: p.negative.clone(),
+                paper: None,
+                direct_scan: Some(DirectScanProfile::Standard),
+                model: p.model.clone(),
+            });
+        }
+    }
+    if scan_group.len() == SEVEN_STILLS.len() {
+        out.push(eval_group(
+            "7-still-negatives → direct-scan-standard",
+            &scan_group,
+        ));
+    }
+    out
 }

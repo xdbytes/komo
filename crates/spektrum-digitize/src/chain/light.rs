@@ -6,7 +6,8 @@
 //! - 有色样数据时另记：色样在这种光源下，按 RGB 重建光谱和直接用真光谱算的三层 |Δ lg H|（光谱重建的代价，
 //!   D-23），和匹配胶片时同一个阈值。
 
-use spektrum_core::film::reference::{FilmParams, negative_exposure};
+use spektrum_core::film::bw::BwFilter;
+use spektrum_core::film::reference::{FilmParams, negative_exposure, negative_exposure_with_donor};
 use spektrum_core::film::spectral::{self, COUNT, Spectrum};
 use spektrum_core::film::{MIDDLE_GRAY, SceneLight};
 
@@ -62,13 +63,31 @@ pub fn check(pair: &Pair, sets: &[SampleSet]) -> Outcome {
         if light.spectrum(illuminant) == illuminant.spectrum() {
             continue;
         }
-        let gray = |light| negative_exposure(&pair.model, light, 0.0, [MIDDLE_GRAY; 3]);
+        let gray = |light| {
+            negative_exposure_with_donor(&pair.model, light, 0.0, BwFilter::None, [MIDDLE_GRAY; 3])
+        };
         let (matched, mismatched) = (gray(SceneLight::Matched), gray(light));
         let direct = direct_log_exposure(pair, light, &[1.0; COUNT]);
         for (k, layer) in ["red", "green", "blue"].iter().enumerate() {
             let shift = mismatched[k] - matched[k];
             worst_shift = worst_shift.max((shift - direct[k]).abs());
             values.push((format!("{}_{layer}_shift", light.id()), shift));
+        }
+        if let Some(donor_sens) = &pair.negative.donor_sensitivity {
+            let cmf = spectral::cmf();
+            let (film, scene) = (illuminant.spectrum(), light.spectrum(illuminant));
+            let lum = |w: &Spectrum| -> f64 { (0..COUNT).map(|i| w[i] * cmf[i][1]).sum() };
+            let gain = lum(&film) / lum(&scene);
+            let num: f64 = (0..COUNT)
+                .map(|i| scene[i] * 10f64.powf(donor_sens[i]))
+                .sum();
+            let den: f64 = (0..COUNT)
+                .map(|i| film[i] * 10f64.powf(donor_sens[i]))
+                .sum();
+            let direct_cl = (gain * num / den).max(1e-10).log10();
+            let shift_cl = mismatched[3] - matched[3];
+            worst_shift = worst_shift.max((shift_cl - direct_cl).abs());
+            values.push((format!("{}_donor_shift", light.id()), shift_cl));
         }
         // 反转片直扫没有印放环节（D-39），偏色就留在片上，和真的正片一样（实拍要在镜头前加滤镜），
         // 不查“能用印放滤色校回”。

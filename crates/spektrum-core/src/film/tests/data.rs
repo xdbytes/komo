@@ -211,9 +211,9 @@ pub fn synthetic_reversal_toml() -> String {
     spatial.insert(
         "dir_matrix".into(),
         toml::Value::Array(vec![
-            row([0.08, 0.03, 0.025]),
-            row([0.03, 0.08, 0.03]),
-            row([0.025, 0.03, 0.08]),
+            row([0.24, 0.14, 0.03]),
+            row([0.17, 0.24, 0.16]),
+            row([0.03, 0.16, 0.24]),
         ]),
     );
 

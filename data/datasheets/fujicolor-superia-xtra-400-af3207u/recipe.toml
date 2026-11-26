@@ -13,7 +13,7 @@ retrieved = "2026-11-24"
 copyright = "© Fuji Photo Film Co., Ltd."
 data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
-    "光谱感光度另有第四青感层（虚线），本 1.0 三层模型仅提取蓝、绿、红三个主感层；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。",
+    "光谱感光度含第四青感捐助层（虚线，峰约 516 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。",
     "染料光谱密度只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。",
     "本页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，Sample Density: 1.0 above minimum density）。",
 ]
@@ -45,11 +45,12 @@ page = 33
 region = [70, 386, 178, 486]
 x = { quantity = "wavelength", unit = "nm" }
 y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [0.0, 3.0] }
-notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），仅提取蓝、绿、红三条主感层实线，跳过第四青感层虚线。"]
+notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），提取蓝、绿、红三条主感层实线及第四青感捐助层虚线（cyan_sensitive）。"]
 curves = [
     { name = "yellow_forming", near = [465, 2.50], dashed = false },
     { name = "magenta_forming", near = [550, 2.50], dashed = false },
     { name = "cyan_forming", near = [625, 2.25], dashed = false },
+    { name = "cyan_sensitive", near = [516, 1.58], dashed = true },
 ]
 
 [[figure]]

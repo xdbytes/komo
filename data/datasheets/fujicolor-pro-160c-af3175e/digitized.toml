@@ -14,7 +14,7 @@ sha256 = "885baa2dece1ffde96f19b1b275288d828eaa0f762130878632e207d4afba393"
 retrieved = "2026-11-26"
 copyright = "© Fuji Photo Film Co., Ltd."
 data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
-notes = ["富士官网已下架，取自 125px.com 的副本（专项方案 2.4.3）。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。", "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）都是 PDF 矢量路径，版式和 Pro 160S（AF3-174E）一样；刻度数字转成了曲线轮廓（没有 PDF 文字），各轴按网格线最小二乘定标（spektrum-digitize dump --lines 逐条列出网格线），框两边的数值由此算出写进 bounds，网格线残差 ≤ 0.44 点。", "光谱感光度（图 20）另有第四青感层（虚线），本 1.0 三层模型只取蓝、绿、红三个主感层实线；纵轴是相对对数感光度（每格 1.0，全高 3.0），判据是 D-min 以上 1.0（图里的 “Density: 1.0 above D-min.”）。", "染料光谱密度（图 22）只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "第 7 页：Diffuse RMS Granularity Value = 3*（48 μm 孔径，D-min 以上 +1.0）。"]
+notes = ["富士官网已下架，取自 125px.com 的副本（专项方案 2.4.3）。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。", "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）都是 PDF 矢量路径，版式和 Pro 160S（AF3-174E）一样；刻度数字转成了曲线轮廓（没有 PDF 文字），各轴按网格线最小二乘定标（spektrum-digitize dump --lines 逐条列出网格线），框两边的数值由此算出写进 bounds，网格线残差 ≤ 0.44 点。", "光谱感光度（图 20）含第四青感捐助层（虚线，峰约 519 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴是相对对数感光度（每格 1.0，全高 3.0），判据是 D-min 以上 1.0（图里的 “Density: 1.0 above D-min.”）。", "染料光谱密度（图 22）只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "第 7 页：Diffuse RMS Granularity Value = 3*（48 μm 孔径，D-min 以上 +1.0）。"]
 
 [[figure]]
 id = "characteristic"
@@ -83,8 +83,7 @@ page = 8
 data_file = "spectral_sensitivity.csv"
 plot_box = [334.167, 512.206, 534.617, 688.95]
 annotations = []
-notes = ["横轴网格线 400、500、600、700 nm，纵轴两条网格线相距 58.90 点、即标尺 1.0；只取蓝、绿、红三条主感层实线，跳过第四青感层虚线。"]
-warnings = ["框里还有 1 条线没认领（叠图里是灰的）"]
+notes = ["横轴网格线 400、500、600、700 nm，纵轴两条网格线相距 58.90 点、即标尺 1.0；提取蓝、绿、红三条主感层实线及第四青感捐助层虚线（cyan_sensitive）。"]
 
 [figure.x]
 quantity = "wavelength"
@@ -135,6 +134,17 @@ y_range = [0.257525, 1.92558]
 dashed = false
 matched_by = "数据点 [620, 2.2]"
 match_distance_pt = 16.2
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_sensitive"
+axis = "y"
+points = 144
+x_range = [474.057, 552.503]
+y_range = [0.879611, 1.42241]
+dashed = true
+matched_by = "数据点 [519, 1.42]"
+match_distance_pt = 0.136
 roundtrip_max_pt = 0.0
 
 [[figure]]

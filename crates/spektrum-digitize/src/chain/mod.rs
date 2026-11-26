@@ -332,6 +332,9 @@ pub fn run(
             outcomes.push(grain::check(pair, target));
         }
     }
+    if let Some(cie224) = samples.iter().find(|s| s.id == "cie-224") {
+        outcomes.extend(samples::inter_stock_separation(pairs, cie224));
+    }
     outcomes
 }
 

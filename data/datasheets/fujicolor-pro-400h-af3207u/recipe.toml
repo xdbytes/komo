@@ -14,7 +14,7 @@ copyright = "© Fuji Photo Film Co., Ltd."
 data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "选用 2005-07 专业数据手册 AF3-207U（与 2005-01 单行本 AF3-176E 交叉核对一致）：富士将 PRO 400H（及 PRO 800Z）特性曲线画在与 PRO 160S 相同的 −2.05 附近而非 ISO 400 的绝对 −2.50，属相对曝光横轴（标为 relative_log_exposure）。",
-    "光谱感光度另有第四青感层（虚线），本 1.0 三层模型仅提取蓝、绿、红三个主感层；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）；受第四感层与层间抑制影响，单色感光度红层平衡偏差为 0.24 lg（AF3-176E 为 0.21 lg），引擎曝光表各层独立归一仅用光谱形状。",
+    "光谱感光度含第四青感捐助层（虚线，峰约 518 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）；受第四感层与层间抑制影响，单色感光度红层平衡偏差为 0.24 lg（AF3-176E 为 0.21 lg），引擎曝光表各层独立归一仅用光谱形状。",
     "染料光谱密度只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。",
     "本页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，Sample Density: 1.0 above minimum density）。",
 ]
@@ -47,11 +47,12 @@ page = 30
 region = [364, 386, 470, 486]
 x = { quantity = "wavelength", unit = "nm" }
 y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [0.0, 3.0] }
-notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），仅提取蓝、绿、红三条主感层实线，跳过第四青感层虚线。"]
+notes = ["纵轴为相对对数感光度（标尺 1.0 = 1 格），提取蓝、绿、红三条主感层实线及第四青感捐助层虚线（cyan_sensitive）。"]
 curves = [
     { name = "yellow_forming", near = [460, 2.55], dashed = false },
     { name = "magenta_forming", near = [550, 2.45], dashed = false },
     { name = "cyan_forming", near = [625, 2.25], dashed = false },
+    { name = "cyan_sensitive", near = [518, 1.45], dashed = true },
 ]
 
 [[figure]]

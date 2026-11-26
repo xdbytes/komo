@@ -167,11 +167,16 @@ pub(super) fn build_negative(datasheets: &Path, entry: &StockEntry) -> Result<Pa
         None => bail!("黑白负片要写 halation_weight"),
     };
     if entry.dir_interlayer.is_some()
+        || entry.dir_kappa.is_some()
+        || entry.dir_gamma.is_some()
+        || entry.donor.is_some()
         || entry.dyes.is_some()
         || entry.mtf_template.is_some()
         || entry.recommended_paper.is_some()
     {
-        bail!("黑白负片不写 dir_interlayer、dyes、mtf_template、recommended_paper");
+        bail!(
+            "黑白负片不写 dir_interlayer、dir_kappa、dir_gamma、donor、dyes、mtf_template、recommended_paper"
+        );
     }
     notes.push(format!(
         "空间效果（第 22.5 节，D-35）：由手册单条 MTF（漫射视觉）拟合 Frieser 指数散射半径 {:.2} μm、Nelson 高斯化学扩散 {:.1} μm 与增益 {:.3}（拟合 RMSE {:.2}%）{}；片基反射光晕半径 {halation_radius_um} μm、权重 {halation_weight} 是手定的（三款 135 都有防光晕层，照第 21.4 节 E-6 的做法）。",
@@ -226,6 +231,7 @@ pub(super) fn build_negative(datasheets: &Path, entry: &StockEntry) -> Result<Pa
         auto_log_h_ref: false,
         iso_speed,
         sensitivity: [sensitivity; 3],
+        donor_sensitivity: None,
         dye: [[1.0; COUNT]; 3],
         dmin: None,
         densitometry: "visual",
@@ -240,6 +246,9 @@ pub(super) fn build_negative(datasheets: &Path, entry: &StockEntry) -> Result<Pa
             halation_weight: [halation_weight; 3],
             dir_sigma_um: [channel.dir_sigma_um; 3],
             dir_matrix: [[0.0; 3]; 3],
+            dir_kappa: [1.0; 3],
+            dir_gamma: 1.0,
+            donor: None,
         }),
         granularity: Some(PackGranularity {
             aperture_um: gcfg.aperture_um,
@@ -276,6 +285,9 @@ pub(super) fn build_paper(datasheets: &Path, entry: &StockEntry) -> Result<Pack>
         || entry.log_h_ref.is_some()
         || entry.halation_radius_um.is_some()
         || entry.halation_weight.is_some()
+        || entry.dir_kappa.is_some()
+        || entry.dir_gamma.is_some()
+        || entry.donor.is_some()
         || entry.granularity.is_some()
         || entry.filters.is_some()
         || entry.curve.is_some()
@@ -312,6 +324,7 @@ pub(super) fn build_paper(datasheets: &Path, entry: &StockEntry) -> Result<Pack>
         auto_log_h_ref: false,
         iso_speed: None,
         sensitivity: [[0.0; COUNT]; 3],
+        donor_sensitivity: None,
         dye: [[1.0; COUNT]; 3],
         dmin: None,
         densitometry: "visual",
