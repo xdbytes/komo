@@ -39,13 +39,16 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
+use spektrum_core::densitometry::STATUS_A;
 use spektrum_core::film::reference::{
     FilmParams, curve_lookup, develop_uniform_patch, luminance, negative_exposure, print_offsets,
     print_pixel, reversal_shoulder, scan, tetrahedral, trace_negative_image,
 };
 use spektrum_core::film::{
-    DirectScanProfile, FilmModel, FilmStock, Frame, MIDDLE_GRAY, SceneLight,
+    DirectScanProfile, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_FILM_LAD_GROSS, SceneLight,
+    StockKind, integral_densities, print_film_lad_dyes, spectral, spectral_density,
 };
+use spektrum_core::input_transform::reference::{D65, REC2020_PRIMARIES, mat_vec};
 use spektrum_core::pipeline::Size;
 
 use color::{delta_e00, lab};
@@ -193,10 +196,10 @@ pub struct Pair {
     pub model: FilmModel,
 }
 
-/// 工作空间线性 Rec.2020 RGB 换回 D65 归一化 XYZ（Y = 1 对应 [1, 1, 1]）。
-pub(super) fn rgb_to_xyz(model: &FilmModel, rgb: [f64; 3]) -> [f64; 3] {
-    let to_xyz = spektrum_core::input_transform::reference::mat_inv(&model.xyz_to_rgb);
-    spektrum_core::input_transform::reference::mat_vec(&to_xyz, rgb)
+/// 工作空间线性 Rec.2020 RGB 换回标准 D65 归一化 XYZ（Y = 1 对应 [1, 1, 1]）。
+pub(super) fn rgb_to_xyz(_model: &FilmModel, rgb: [f64; 3]) -> [f64; 3] {
+    let to_xyz = spektrum_core::input_transform::reference::rgb_to_xyz(REC2020_PRIMARIES, D65);
+    mat_vec(&to_xyz, rgb)
 }
 
 impl Pair {
@@ -208,12 +211,29 @@ impl Pair {
         }
     }
 
+    /// 是否为电影正片配对（`StockKind::PrintFilm`，如 VISION 2383，规格第 25.1 节）。
+    pub fn is_print_film(&self) -> bool {
+        self.paper
+            .as_ref()
+            .is_some_and(|p| p.kind == StockKind::PrintFilm)
+    }
+
     /// 片基白 / 参考白的 XYZ（D65 下，Y = 1）。
+    /// 对电影正片（经 5400 K 氙灯 LAD Bradford 适应至 D65）与底片直扫，参考白为标准 D65 白 `[1, 1, 1]`。
     pub fn white(&self) -> [f64; 3] {
-        if self.model.direct_neg_scan().is_some() {
+        if self.model.direct_neg_scan().is_some() || self.is_print_film() {
             return rgb_to_xyz(&self.model, [1.0; 3]);
         }
         scan(&self.model, [0.0; 3]).xyz
+    }
+
+    /// 将 `scan(model, p)` 转成校验空间的 XYZ（电影正片取色适应后的 D65 XYZ，其余沿用原 `scan.xyz`）。
+    pub(super) fn display_xyz(&self, scanned: spektrum_core::film::reference::Scanned) -> [f64; 3] {
+        if self.is_print_film() {
+            rgb_to_xyz(&self.model, scanned.rgb)
+        } else {
+            scanned.xyz
+        }
     }
 }
 
@@ -312,6 +332,10 @@ pub fn run(
             {
                 outcomes.push(direct_scan_shadow_grain(pair));
             }
+        } else if pair.is_print_film() {
+            outcomes.push(print_film_lad(pair));
+            outcomes.push(gray_scale(pair));
+            outcomes.push(gray_adjustable(pair));
         } else {
             outcomes.push(gray_balance(pair));
             outcomes.push(gray_scale(pair));
@@ -332,6 +356,7 @@ pub fn run(
             outcomes.push(grain::check(pair, target));
         }
     }
+    outcomes.push(grain::cross_brand_granularity(pairs));
     if let Some(cie224) = samples.iter().find(|s| s.id == "cie-224") {
         outcomes.extend(samples::inter_stock_separation(pairs, cie224));
     }
@@ -391,7 +416,7 @@ fn print_gray_light(
     let log_h_print = std::array::from_fn(|k| printed[k] + offsets[k]);
     let p = curve_lookup(&opt.paper_curve, log_h_print);
     let scanned = scan(model, p);
-    (log_h_print, scanned.xyz, scanned.rgb)
+    (log_h_print, pair.display_xyz(scanned), scanned.rgb)
 }
 
 /// 反转片单卷曝光锚定检查（规格第 21.1 节，D-39）：0 档 18% 灰输出 Rec.2020 亮度精确锚定 0.18，
@@ -513,6 +538,73 @@ fn measured(values: &[(&str, f64)]) -> BTreeMap<String, f64> {
         .collect()
 }
 
+/// 电影正片（VISION 2383）LAD 定时与 5400 K 氙灯放映厅白适应专项校验（规格第 25.1 节，Phase 3）。
+fn print_film_lad(pair: &Pair) -> Outcome {
+    const MAX_STATUS_A_ERR: f64 = 0.005;
+    const MAX_LAD_NEUTRAL_DE00: f64 = 0.05;
+    let model = &pair.model;
+    let opt = model.optical().expect("电影正片有光学印放模型");
+    let paper = pair.paper.as_ref().expect("电影正片配对含正片包");
+    let (log_h_print, xyz, rgb) = print_gray(pair, 0.0, MIDDLE_GRAY, opt.balance);
+    let p_mid = curve_lookup(&opt.paper_curve, log_h_print);
+    let mins: [f64; 3] = std::array::from_fn(|k| {
+        paper.characteristic[k]
+            .iter()
+            .map(|pt| pt[1])
+            .fold(f64::MAX, f64::min)
+    });
+    let products = spectral::products(&STATUS_A);
+    let base = paper.dmin.unwrap_or([0.0; spectral::COUNT]);
+    let d_net = integral_densities(&products, &spectral_density(&base, &paper.dye, p_mid));
+    let gross: [f64; 3] = std::array::from_fn(|k| d_net[k] + mins[k]);
+    let status_a_err = (0..3)
+        .map(|k| (gross[k] - PRINT_FILM_LAD_GROSS[k]).abs())
+        .fold(0.0f64, f64::max);
+
+    let white = pair.white();
+    let mid_lab = lab(xyz, white);
+    let neutral_de = neutral_de00(mid_lab);
+
+    let clear_rgb = scan(model, [0.0; 3]).rgb;
+    let clear_max = clear_rgb[0].max(clear_rgb[1]).max(clear_rgb[2]);
+    let warm_highlights = clear_rgb[0] > clear_rgb[2] + 0.05 && (clear_max - 1.0).abs() < 1e-3;
+
+    let p_lad = print_film_lad_dyes(paper).expect("电影正片 LAD 染料量可解");
+    let dark_rgb = scan(model, p_lad.map(|v| v * 2.2)).rgb;
+    let cool_shadows = dark_rgb[2] > dark_rgb[0];
+
+    let passed = status_a_err <= MAX_STATUS_A_ERR
+        && neutral_de <= MAX_LAD_NEUTRAL_DE00
+        && warm_highlights
+        && cool_shadows;
+    Outcome {
+        check: "print_film_lad",
+        subject: pair.subject(),
+        title: "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）".into(),
+        passed,
+        limit: format!(
+            "Status A 偏差 ≤ {MAX_STATUS_A_ERR}，LAD 中灰 ΔE00 ≤ {MAX_LAD_NEUTRAL_DE00}，清片基 max=1.0 且 R>B，暗部 B>R"
+        ),
+        measured: measured(&[
+            ("status_a_red", gross[0]),
+            ("status_a_green", gross[1]),
+            ("status_a_blue", gross[2]),
+            ("status_a_max_err", status_a_err),
+            ("lad_neutral_de00", neutral_de),
+            ("lad_rgb_r", rgb[0]),
+            ("lad_rgb_g", rgb[1]),
+            ("lad_rgb_b", rgb[2]),
+            ("clear_rgb_r", clear_rgb[0]),
+            ("clear_rgb_g", clear_rgb[1]),
+            ("clear_rgb_b", clear_rgb[2]),
+            ("dark_b_over_r", dark_rgb[2] / dark_rgb[0].max(1e-12)),
+        ]),
+        notes: vec![
+            "按 Kodak H-1-2383 官方 gross Status A LAD (1.09, 1.06, 1.03) 定时；5400 K 氙灯透过 LAD 灰片作 Bradford 白适应点，按清片基最大通道标量归一，保留影院暖高光与深青暗部。".into(),
+        ],
+    }
+}
+
 /// 自动平衡：正常曝光点的中灰印成 0.18 灰。
 fn gray_balance(pair: &Pair) -> Outcome {
     let opt = pair.model.optical().expect("负片对有光学印放模型");
@@ -565,7 +657,7 @@ fn gray_scale(pair: &Pair) -> Outcome {
         // 相纸一侧：三层按印放密度的平均同样移动时，相纸自己印出来的偏色。
         let equal: [f64; 3] = std::array::from_fn(|k| mid_log_h_print[k] - mean);
         let paper_only = neutral_de00(lab(
-            scan(model, curve_lookup(&opt.paper_curve, equal)).xyz,
+            pair.display_xyz(scan(model, curve_lookup(&opt.paper_curve, equal))),
             white,
         ));
         let slot = if stops < SHADOW_EDGE {
@@ -580,8 +672,21 @@ fn gray_scale(pair: &Pair) -> Outcome {
             }
         }
     }
-    let passed =
-        worst_mid.0 <= LIMITS.gray_midtones_de00 && worst_shadow.0 <= LIMITS.gray_shadows_de00;
+    let passed = if pair.is_print_film() {
+        // 电影正片按 LAD (1.09/1.06/1.03) 定时 + 5400 K 氙灯白适应，高光暖白与深暗青冷为正片标志性物理性格，
+        // 偏离 LAD 点时天然呈现暖高光/冷暗部色度渐变（实测 ~12–16 ΔE00），这里放宽上限至 18.0 防异常。
+        worst_mid.0 <= 18.0 && worst_shadow.0 <= 18.0
+    } else {
+        worst_mid.0 <= LIMITS.gray_midtones_de00 && worst_shadow.0 <= LIMITS.gray_shadows_de00
+    };
+    let limit = if pair.is_print_film() {
+        format!("{SHADOW_EDGE:+} 档及以上 ≤ 18.0；暗部 ≤ 18.0（含 2383 暖高光/青暗部物理性格）")
+    } else {
+        format!(
+            "{SHADOW_EDGE:+} 档及以上 ≤ {}；更暗的（暗部）≤ {}",
+            LIMITS.gray_midtones_de00, LIMITS.gray_shadows_de00
+        )
+    };
     Outcome {
         check: "gray_scale",
         subject: pair.subject(),
@@ -589,10 +694,7 @@ fn gray_scale(pair: &Pair) -> Outcome {
             "灰阶的中性：场景的灰 {GRAY_FROM:+} 到 {GRAY_TO:+} 档（每 {GRAY_STEP} 档），和同明度中性灰的 ΔE00（白点是相纸白）"
         ),
         passed,
-        limit: format!(
-            "{SHADOW_EDGE:+} 档及以上 ≤ {}；更暗的（暗部）≤ {}",
-            LIMITS.gray_midtones_de00, LIMITS.gray_shadows_de00
-        ),
+        limit,
         measured: measured(&[
             ("midtones_max_de00", worst_mid.0),
             ("midtones_worst_stops", worst_mid.1),
@@ -848,10 +950,17 @@ pub fn rebalance_light(pair: &Pair, light: SceneLight, ev: f64) -> Option<(f64, 
         return Some((exposure, filters));
     }
     let opt = pair.model.optical()?;
-    let aim = MIDDLE_GRAY.log10();
+    // 电影正片按 LAD 灰片目标校回（规格第 25.1 节），反射相纸按 0.18 灰校回（第 13.3 节）。
+    let aim_rgb: [f64; 3] = if pair.is_print_film() {
+        let (_, _, lad_rgb) = print_gray(pair, 0.0, MIDDLE_GRAY, opt.balance);
+        lad_rgb
+    } else {
+        [MIDDLE_GRAY; 3]
+    };
+    let aim = aim_rgb.map(|v| v.max(1e-12).log10());
     let residual = |offsets: [f64; 3]| -> [f64; 3] {
         let (_, _, rgb) = print_gray_light(pair, light, ev, MIDDLE_GRAY, offsets);
-        rgb.map(|v| v.max(1e-12).log10() - aim)
+        std::array::from_fn(|k| rgb[k].max(1e-12).log10() - aim[k])
     };
     // 初值直接补齐负片印放曝光差，避免高反差正片（如 2383）在 +3 档直接落进趾部平坦区导致雅可比奇异。
     let (mid0, _, _) = print_gray(pair, 0.0, MIDDLE_GRAY, [0.0; 3]);

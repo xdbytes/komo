@@ -3,14 +3,40 @@
 use super::{EditState, FORMAT_VERSION, FileError, Film, History, Print, from_toml, to_toml};
 use crate::film::{
     BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, Frame,
-    SceneLight,
+    PrintSurface, SceneLight,
 };
 
-/// 第 7 版格式的样本，和 `to_toml` 的输出逐字相同（Phase 1：内置底片直扫编号 + 默认相纸 Supra Endura）。
+/// 第 8 版格式的样本，和 `to_toml` 的输出逐字相同（Phase 3：反射相纸表面质感 `print.surface`）。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_8_SAMPLE: &str = "\
+format = 8
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+frame = \"super16\"
+light = \"D55\"
+exposure = 0.5
+halation = 1.25
+dir = 0.75
+grain = 1.0
+bw_filter = \"red\"
+
+[print]
+paper = \"direct-scan-standard\"
+bw_paper = \"ilford-multigrade-fb-warmtone\"
+bw_grade = 3.5
+surface = \"lustre\"
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+";
+
+/// 第 7 版（Phase 1：内置底片直扫编号 + 默认相纸 Supra Endura）的样本：缺省 `surface` 自动取 `clean`。
 const FORMAT_7_SAMPLE: &str = "\
 format = 7
 app = \"0.1.0\"
@@ -161,6 +187,12 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_8() -> EditState {
+    let mut state = sample_7();
+    state.print.surface = PrintSurface::Lustre;
+    state
+}
+
 fn sample_7() -> EditState {
     let mut state = sample_6();
     state.film.stock = "kodak-portra-400".to_string();
@@ -206,6 +238,7 @@ fn sample_3() -> EditState {
             paper: "kodak-portra-endura".to_string(),
             bw_paper: DEFAULT_BW_PAPER.to_string(),
             bw_grade: 2.0,
+            surface: PrintSurface::Clean,
             exposure: -1.0,
             cyan: 0.0,
             magenta: 10.0,
@@ -230,6 +263,7 @@ fn sample_2() -> EditState {
             paper: "kodak-endura-premier".to_string(),
             bw_paper: DEFAULT_BW_PAPER.to_string(),
             bw_grade: 2.0,
+            surface: PrintSurface::Clean,
             exposure: -1.0,
             cyan: 0.0,
             magenta: 10.0,
@@ -254,18 +288,18 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_7_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 7, "格式版本变了：换上新版本的样本");
+fn format_8_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 8, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
-    let text = to_toml(&sample_7(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_7_SAMPLE);
+    let text = to_toml(&sample_8(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_8_SAMPLE);
 }
 
 #[test]
-fn format_7_sample_reads_back() {
-    let loaded = from_toml(FORMAT_7_SAMPLE).unwrap();
-    assert_eq!(loaded.state, sample_7());
-    assert_eq!(loaded.format, 7);
+fn format_8_sample_reads_back() {
+    let loaded = from_toml(FORMAT_8_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_8());
+    assert_eq!(loaded.format, 8);
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
     // 两种内置底片直扫编号都能原样读写。
     for id in [DIRECT_SCAN_STANDARD_ID, DIRECT_SCAN_SOFT_ID] {
@@ -273,6 +307,36 @@ fn format_7_sample_reads_back() {
         s.print.paper = id.to_string();
         let text = to_toml(&s, "0.1.0").unwrap();
         assert_eq!(from_toml(&text).unwrap().state.print.paper, id);
+    }
+}
+
+/// 第 7 版样本迁移：缺省 `surface` 自动取 `clean`，原有参数一个不变（film-data.md 第 5.6 节）。
+#[test]
+fn format_7_sample_migrates() {
+    let loaded = from_toml(FORMAT_7_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_7());
+    assert_eq!(loaded.state.print.surface, PrintSurface::Clean);
+    assert_eq!(loaded.format, 7);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+}
+
+/// 纸面质感的每个编号都能读写；认不得的编号报错，不静默回退到 clean。
+#[test]
+fn print_surfaces_round_trip_and_unknown_surfaces_are_rejected() {
+    for surface in PrintSurface::ALL {
+        let mut state = EditState::default();
+        state.print.surface = surface;
+        let text = to_toml(&state, "0.1.0").unwrap();
+        assert!(
+            text.contains(&format!("surface = \"{}\"", surface.id())),
+            "{text}"
+        );
+        assert_eq!(from_toml(&text).unwrap().state, state);
+    }
+    for value in ["\"pearl\"", "\"satin\"", "\"\"", "1", "true"] {
+        let text = format!("format = 8\n[print]\nsurface = {value}\n");
+        let error = from_toml(&text).unwrap_err();
+        assert!(matches!(error, FileError::Params(_)), "{text}\n{error}");
     }
 }
 

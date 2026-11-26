@@ -477,16 +477,18 @@ pub struct BwPrinted {
     pub reflectance: f64,
 }
 
-/// 规格 22.7：黑白负片的净银密度 `d`（染料量的第 0 个分量）→ 相纸。`offsets` 由 [`print_offsets`] 给。
+/// 规格 22.7、25.2：黑白负片的净银密度 `d`（染料量的第 0 个分量）→ 相纸（含反射纸面质感）。
+/// `offsets` 由 [`print_offsets`] 给。
 pub fn bw_print(model: &FilmModel, offsets: [f64; 3], d: f64) -> BwPrinted {
     let bw = model.bw().expect("黑白印放要黑白模型");
     let (k, t) = bw::grade_taps(&bw.table.grades, offsets[1]);
     let u = -d + offsets[0];
     let density = bw.table.density(k, t, u);
+    let reflectance = bw.surface.apply_reflectance(10f64.powf(-density));
     BwPrinted {
         u,
         density,
-        reflectance: 10f64.powf(-density),
+        reflectance,
     }
 }
 

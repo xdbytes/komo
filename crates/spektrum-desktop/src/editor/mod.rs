@@ -50,7 +50,8 @@ use rust_i18n::t;
 use spektrum_core::edit::{self, EditState, FileError};
 use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::film::{
-    BwFilter, DirectScanProfile, FilmLibrary, Frame, SceneLight, StockKind, is_direct_scan_id,
+    BwFilter, DirectScanProfile, FilmLibrary, Frame, PrintSurface, SceneLight, StockKind,
+    is_direct_scan_id,
 };
 use spektrum_core::schedule::{Phase, RequestClock};
 
@@ -1056,8 +1057,32 @@ impl Editor {
             .is_some_and(|doc| self.is_bw_state(doc.state()))
     }
 
-    /// 当前一组的显示名：胶片（黑白附镜头滤镜）、印放介质（黑白附反差号数；正片没有）。`exif` 为真时
-    /// 写英文 ASCII（导出的 EXIF ImageDescription 用），否则按界面语言。
+    /// 给定编辑状态当前是否处于反射相纸（彩色相纸或黑白相纸），即纸面质感选项生效（规格第 25.2 节）。
+    /// 电影正片、底片直扫与反转片不显示纸面选项并原样保留 `print.surface`。
+    fn supports_print_surface(&self, state: &EditState) -> bool {
+        if self.is_reversal_state(state) {
+            return false;
+        }
+        if self.is_bw_state(state) {
+            return true;
+        }
+        !is_direct_scan_id(&state.print.paper)
+            && self
+                .library
+                .get(&state.print.paper)
+                .is_none_or(|stock| stock.kind == StockKind::Paper)
+    }
+
+    /// 当前打开照片是否支持相纸表面质感选项（未打开照片时保持默认禁用态可见）。
+    fn active_supports_print_surface(&self) -> bool {
+        match &self.document {
+            Some(doc) => self.supports_print_surface(doc.state()),
+            None => true,
+        }
+    }
+
+    /// 当前一组的显示名：胶片（黑白附镜头滤镜）、印放介质（黑白附反差号数，反射相纸非纯净纸面附纸面；正片没有）。
+    /// `exif` 为真时写英文 ASCII（导出的 EXIF ImageDescription 用），否则按界面语言。
     fn recipe_names(&self, state: &EditState, exif: bool) -> (String, Option<String>) {
         let name = |id: &str| {
             self.library
@@ -1078,7 +1103,20 @@ impl Editor {
             };
             let grade = param::GRADE.format(state.print.bw_grade);
             let paper = name(&state.print.bw_paper);
-            let paper = if exif {
+            let surface = state.print.surface;
+            let paper = if let Some(exif_surface) = surface.exif_name() {
+                if exif {
+                    format!("{paper} (grade {grade}, {exif_surface})")
+                } else {
+                    t!(
+                        "inspector.paper_with_grade_surface",
+                        paper = paper,
+                        grade = grade,
+                        surface = print_surface_text(surface).0
+                    )
+                    .into_owned()
+                }
+            } else if exif {
                 format!("{paper} (grade {grade})")
             } else {
                 t!("inspector.paper_with_grade", paper = paper, grade = grade).into_owned()
@@ -1100,7 +1138,23 @@ impl Editor {
             };
             return (film, Some(scan_name));
         }
-        (film, Some(name(&state.print.paper)))
+        let paper = name(&state.print.paper);
+        if self.supports_print_surface(state)
+            && let Some(exif_surface) = state.print.surface.exif_name()
+        {
+            let formatted = if exif {
+                format!("{paper} ({exif_surface})")
+            } else {
+                t!(
+                    "inspector.paper_with_surface",
+                    paper = paper,
+                    surface = print_surface_text(state.print.surface).0
+                )
+                .into_owned()
+            };
+            return (film, Some(formatted));
+        }
+        (film, Some(paper))
     }
 
     /// 随当前胶片类别（彩色负片 ↔ 彩色正片 ↔ 黑白负片）同步右栏曝光、DIR 控件标签。
@@ -1434,6 +1488,21 @@ impl Editor {
         };
         let mut state = document.state().clone();
         state.film.light = light;
+        self.commit(state, window, cx);
+    }
+
+    /// 换实体相纸表面质感：记一步（胶片模型规格第 25.2 节，补充 D-28）。
+    fn on_print_surface(
+        &mut self,
+        surface: PrintSurface,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        state.print.surface = surface;
         self.commit(state, window, cx);
     }
 
@@ -3261,9 +3330,10 @@ impl Editor {
                         .child(t!("inspector.reversal_print_notice")),
                 )
         } else if is_bw {
-            // 黑白：印放曝光 + 反差号数，不显示青、品、黄滤色（原值保留，第 22.7 节）。
+            // 黑白：纸面质感 + 印放曝光 + 反差号数，不显示青、品、黄滤色（原值保留，第 22.7 / 25.2 节）。
             PanelSection::new(t!("inspector.print"))
                 .divided()
+                .child(self.render_print_surface_row(cx))
                 .child(self.control(Param::PrintExposure).clone())
                 .child(self.control(Param::BwGrade).clone())
         } else {
@@ -3271,6 +3341,7 @@ impl Editor {
                 .document
                 .as_ref()
                 .is_some_and(|doc| is_direct_scan_id(&doc.state().print.paper));
+            let supports_surface = self.active_supports_print_surface();
             let mut section = PanelSection::new(t!("inspector.print")).divided();
             if is_direct_neg {
                 section = section.trailing(
@@ -3283,6 +3354,9 @@ impl Editor {
                 );
             }
             section
+                .when(supports_surface, |section| {
+                    section.child(self.render_print_surface_row(cx))
+                })
                 .child(self.control(Param::PrintExposure).clone())
                 .child(
                     v_flex()
@@ -3580,6 +3654,48 @@ impl Editor {
             switch,
             |editor, index, window, cx| editor.on_bw_filter(BwFilter::ALL[index], window, cx),
             |editor, window, cx| editor.on_bw_filter(BwFilter::None, window, cx),
+            cx,
+        )
+    }
+
+    /// “印放”节的相纸表面质感（胶片模型规格第 25.2 节，补充 D-28）：仅反射相纸显示，
+    /// 电影正片、底片直扫与反转片隐藏并保留原值。右侧以等宽字体显示表面眩光百分比。
+    fn render_print_surface_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let surface = self
+            .document
+            .as_ref()
+            .map(|document| document.state().print.surface)
+            .unwrap_or_default();
+        let switch = PrintSurface::ALL.iter().fold(
+            PillSwitch::new(
+                "print-surface",
+                surface.index(),
+                t!("inspector.print_surface"),
+            ),
+            |switch, s| {
+                let (label, description) = print_surface_text(*s);
+                switch.option(label, description)
+            },
+        );
+        let flare_pct = surface.flare() * 100.0;
+        let value: SharedString = if flare_pct == 0.0 {
+            "0%".into()
+        } else {
+            format!("{flare_pct:.1}%").into()
+        };
+        self.render_switch_row(
+            SwitchRow {
+                id: "print-surface-label",
+                label: t!("inspector.print_surface").into(),
+                tooltip: t!("inspector.print_surface_tooltip").into(),
+                value,
+                modified: surface != PrintSurface::default(),
+            },
+            switch,
+            |editor, index, window, cx| {
+                editor.on_print_surface(PrintSurface::ALL[index], window, cx)
+            },
+            |editor, window, cx| editor.on_print_surface(PrintSurface::default(), window, cx),
             cx,
         )
     }
@@ -4044,6 +4160,29 @@ fn lens_filter_text(filter: BwFilter) -> (SharedString, SharedString) {
         BwFilter::Green => (
             t!("inspector.lens_green"),
             t!("inspector.lens_green_tooltip"),
+        ),
+    };
+    (label.into(), description.into())
+}
+
+/// 实体相纸表面质感胶囊上的字和悬停说明（规格第 25.2 节，补充 D-28）。
+fn print_surface_text(surface: PrintSurface) -> (SharedString, SharedString) {
+    let (label, description) = match surface {
+        PrintSurface::Clean => (
+            t!("inspector.surface_clean"),
+            t!("inspector.surface_clean_tooltip"),
+        ),
+        PrintSurface::Glossy => (
+            t!("inspector.surface_glossy"),
+            t!("inspector.surface_glossy_tooltip"),
+        ),
+        PrintSurface::Lustre => (
+            t!("inspector.surface_lustre"),
+            t!("inspector.surface_lustre_tooltip"),
+        ),
+        PrintSurface::Matte => (
+            t!("inspector.surface_matte"),
+            t!("inspector.surface_matte_tooltip"),
         ),
     };
     (label.into(), description.into())

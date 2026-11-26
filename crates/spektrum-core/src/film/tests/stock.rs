@@ -273,9 +273,13 @@ fn library_needs_both_kinds_and_unique_ids() {
 
 #[test]
 fn print_film_parses_and_builds_model() {
-    use crate::film::{FilmModel, MIDDLE_GRAY, reference};
+    use crate::densitometry::STATUS_A;
+    use crate::film::{
+        FilmModel, MIDDLE_GRAY, PRINT_FILM_LAD_GROSS, integral_densities, reference, spectral,
+        spectral_density,
+    };
 
-    // 1. 不带 dmin（清晰片基按 0 处理）
+    // 1. 不带 dmin（清晰片基按 0 处理）：按规格第 25.1 节走 Kodak H-1-2383 LAD 定时与 5400 K 氙灯白适应
     let mut table: toml::Table = data::PORTRA_ENDURA.parse().unwrap();
     table.insert("id".into(), "test-print-2383".into());
     table.insert("kind".into(), "print_film".into());
@@ -291,12 +295,31 @@ fn print_film_parses_and_builds_model() {
     assert_eq!(resolved.paper.kind, StockKind::PrintFilm);
 
     let model = FilmModel::build(data::vision3(), &pf).unwrap();
-    let mid = reference::trace(&model, &Default::default(), [MIDDLE_GRAY; 3]).rgb;
-    for ch in mid {
-        assert!((ch - MIDDLE_GRAY).abs() < 1e-4, "自动平衡中灰偏差：{mid:?}");
+    let tr = reference::trace(&model, &Default::default(), [MIDDLE_GRAY; 3]);
+    // 中灰严格中性（三个通道一致），且 gross Status A 密度命中 (1.09, 1.06, 1.03)
+    assert!(
+        (tr.rgb[0] - tr.rgb[1]).abs() < 1e-4 && (tr.rgb[1] - tr.rgb[2]).abs() < 1e-4,
+        "电影正片 LAD 中灰应中性：{:?}",
+        tr.rgb
+    );
+    let mins: [f64; 3] = std::array::from_fn(|k| {
+        pf.characteristic[k]
+            .iter()
+            .map(|p| p[1])
+            .fold(f64::MAX, f64::min)
+    });
+    let products = spectral::products(&STATUS_A);
+    let status_a_net = integral_densities(&products, &spectral_density(&[0.0; 81], &pf.dye, tr.p));
+    for k in 0..3 {
+        let gross = status_a_net[k] + mins[k];
+        assert!(
+            (gross - PRINT_FILM_LAD_GROSS[k]).abs() < 1e-3,
+            "通道 {k} gross Status A = {gross:.4}，预期 {}",
+            PRINT_FILM_LAD_GROSS[k]
+        );
     }
 
-    // 2. 带可选片基 dmin 光谱：p = 0 依然精确归一到片基白 (1, 1, 1)
+    // 2. 带可选片基 dmin 光谱：清片基最高通道归一到 1.0，保留暖高光色偏而不逐通道抹平
     let mut table_dmin = table;
     let base: Vec<toml::Value> = (0..81)
         .map(|i| toml::Value::Float(0.05 + 0.02 * (i as f64 / 80.0)))
@@ -309,9 +332,88 @@ fn print_film_parses_and_builds_model() {
     assert!(pf_dmin.dmin.is_some());
     let model_dmin = FilmModel::build(data::vision3(), &pf_dmin).unwrap();
     let white = reference::scan(&model_dmin, [0.0; 3]).rgb;
-    for ch in white {
-        assert!((ch - 1.0).abs() < 1e-4, "片基白应归一到 1.0：{white:?}");
-    }
+    let max_ch = white[0].max(white[1]).max(white[2]);
+    assert!(
+        (max_ch - 1.0).abs() < 1e-4,
+        "电影正片清片基最高通道应归一到 1.0：{white:?}"
+    );
+}
+
+#[test]
+fn print_surface_cache_and_trim_behavior() {
+    use crate::edit::EditState;
+    use crate::film::PrintSurface;
+    use std::sync::Arc;
+
+    let library = FilmLibrary::new([
+        data::portra().clone(),
+        data::supra_endura().clone(),
+        data::vision_2383().clone(),
+        data::tri_x().clone(),
+        data::multigrade_rc().clone(),
+        data::velvia50().clone(),
+    ])
+    .unwrap();
+
+    // 1. 彩色反射相纸：不同纸面分别缓存，共享同一条相纸染料曲线与同一套 Clean 自动平衡
+    let r_clean = library.resolve_with_surface(
+        "kodak-portra-400",
+        "kodak-supra-endura",
+        PrintSurface::Clean,
+    );
+    let r_matte = library.resolve_with_surface(
+        "kodak-portra-400",
+        "kodak-supra-endura",
+        PrintSurface::Matte,
+    );
+    assert_eq!(r_clean.surface, PrintSurface::Clean);
+    assert_eq!(r_matte.surface, PrintSurface::Matte);
+    let m_clean = library.model(&r_clean).unwrap();
+    let m_matte = library.model(&r_matte).unwrap();
+    assert!(!Arc::ptr_eq(&m_clean, &m_matte));
+    assert_eq!(
+        m_clean.optical().unwrap().balance,
+        m_matte.optical().unwrap().balance,
+        "切换纸面不重平衡"
+    );
+    assert!(Arc::ptr_eq(
+        &m_clean.optical().unwrap().paper_curve,
+        &m_matte.optical().unwrap().paper_curve
+    ));
+    assert!(library.cached_papers() >= 2);
+
+    // 2. 黑白反射相纸：保留纸面，共享号数表
+    let mut bw_state = EditState::default();
+    bw_state.film.stock = "kodak-tri-x-400".into();
+    bw_state.print.surface = PrintSurface::Lustre;
+    let r_bw = library.resolve_state(&bw_state);
+    assert_eq!(r_bw.surface, PrintSurface::Lustre);
+    let m_bw = library.model(&r_bw).unwrap();
+    assert_eq!(m_bw.bw().unwrap().surface, PrintSurface::Lustre);
+
+    // 3. 电影正片、底片直扫、反转片自动归一为 Clean（忽略纸面）
+    let r_2383 =
+        library.resolve_with_surface("kodak-portra-400", "kodak-vision-2383", PrintSurface::Matte);
+    assert_eq!(r_2383.surface, PrintSurface::Clean);
+    let r_dns = library.resolve_with_surface(
+        "kodak-portra-400",
+        "direct-scan-standard",
+        PrintSurface::Matte,
+    );
+    assert_eq!(r_dns.surface, PrintSurface::Clean);
+    let r_rev = library.resolve_with_surface(
+        "fujichrome-velvia-50",
+        "kodak-supra-endura",
+        PrintSurface::Matte,
+    );
+    assert_eq!(r_rev.surface, PrintSurface::Clean);
+
+    // 4. trim_caches 完整回收所有纸面缓存
+    library.trim_caches(Some("kodak-portra-400"), Some("kodak-supra-endura"));
+    assert_eq!(library.cached_bw_papers(), 0);
+    library.trim_caches(None, None);
+    assert_eq!(library.cached_papers(), 0);
+    assert_eq!(library.cached_pairs(), 0);
 }
 
 #[test]

@@ -1682,12 +1682,13 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             let offsets = reference::print_offsets(model, params);
             let (k, t) = grade_taps(&bw.table.grades, offsets[1]);
             let [lo, hi] = bw.table.range;
+            let (scale, flare) = bw.surface.scale_and_flare();
             (
                 [lo, (GRADE_TABLE_POINTS - 1) as f64 / (hi - lo), 0.0, 0.0],
                 [offsets[0], k as f64, t, 0.0],
                 [0.0; 4],
                 [0.0; 4],
-                [0.0; 4],
+                [scale, flare, 0.0, 0.0],
                 [0.0; 4],
                 [[0.0; 4]; 3],
             )
@@ -1951,8 +1952,14 @@ impl PrintStage {
         self.loaded.as_ref().map(|loaded| &loaded.model)
     }
 
-    pub fn load(&mut self, device: &wgpu::Device, negative: &str, paper: &str) {
-        let resolved = self.library.resolve(negative, paper);
+    pub fn load(
+        &mut self,
+        device: &wgpu::Device,
+        negative: &str,
+        paper: &str,
+        surface: super::PrintSurface,
+    ) {
+        let resolved = self.library.resolve_with_surface(negative, paper, surface);
         let model = self.library.model(&resolved).unwrap_or_else(|_| {
             let fallback = self.library.resolve("", "");
             self.library
@@ -1969,24 +1976,40 @@ impl PrintStage {
         let prev = self.loaded.take();
         let tables = match &model.output {
             PrintOutput::Optical(opt) => {
-                // 只换负片时相纸的表不变：扫描表有 4 MB 多，沿用已经传上去的。
-                let reused = prev.and_then(|loaded| match loaded.tables {
-                    PrintTables::Optical {
-                        paper_curve, scan, ..
-                    } if Arc::ptr_eq(&loaded.model.scan, &model.scan) => Some((paper_curve, scan)),
-                    _ => None,
-                });
-                let (paper_curve, scan) = match reused {
-                    Some((paper_curve, scan)) => (paper_curve, scan),
-                    None => (
-                        storage_buffer(device, "film-paper-curve", &opt.paper_curve.values),
-                        storage_buffer(device, "film-scan-table", &model.scan.nodes),
-                    ),
-                };
+                // 只换负片时复用 paper_curve 与 scan；只换纸面时复用 paper_curve（甚至 print）。
+                let (reused_print, reused_curve, reused_scan) = prev
+                    .and_then(|loaded| match (loaded.tables, &loaded.model.output) {
+                        (
+                            PrintTables::Optical {
+                                print,
+                                paper_curve,
+                                scan,
+                            },
+                            PrintOutput::Optical(old),
+                        ) => {
+                            let same_print =
+                                loaded.model.negative == model.negative && old.paper == opt.paper;
+                            let same_curve = Arc::ptr_eq(&old.paper_curve, &opt.paper_curve);
+                            let same_scan = Arc::ptr_eq(&loaded.model.scan, &model.scan);
+                            Some((
+                                same_print.then_some(print),
+                                same_curve.then_some(paper_curve),
+                                same_scan.then_some(scan),
+                            ))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or((None, None, None));
                 PrintTables::Optical {
-                    print: storage_buffer(device, "film-print-table", &opt.print.nodes),
-                    paper_curve,
-                    scan,
+                    print: reused_print.unwrap_or_else(|| {
+                        storage_buffer(device, "film-print-table", &opt.print.nodes)
+                    }),
+                    paper_curve: reused_curve.unwrap_or_else(|| {
+                        storage_buffer(device, "film-paper-curve", &opt.paper_curve.values)
+                    }),
+                    scan: reused_scan.unwrap_or_else(|| {
+                        storage_buffer(device, "film-scan-table", &model.scan.nodes)
+                    }),
                 }
             }
             PrintOutput::DirectScan => PrintTables::DirectScan {
@@ -2053,6 +2076,7 @@ impl PrintStage {
             gpu.device,
             &state.film.stock,
             self.library.print_paper_id(state),
+            state.print.surface,
         );
         let loaded = self.loaded.as_ref().expect("刚刚建好");
         gpu.queue.write_buffer(

@@ -290,6 +290,42 @@ inspector:
   paper_with_grade:
     zh-CN: "%{paper}（%{grade} 号）"
     en: "%{paper} (grade %{grade})"
+  paper_with_surface:
+    zh-CN: "%{paper} · %{surface}"
+    en: "%{paper} · %{surface}"
+  paper_with_grade_surface:
+    zh-CN: "%{paper}（%{grade} 号 · %{surface}）"
+    en: "%{paper} (grade %{grade}, %{surface})"
+  print_surface:
+    zh-CN: 纸面
+    en: Surface
+  print_surface_tooltip:
+    zh-CN: 实体相纸的表面反射特性（在 L5 扫纸表内吸收，零运行期开销）：仅反射相纸生效，电影正片与底片直扫不适用。双击复位为纯净
+    en: "Physical surface reflectance of reflective photo paper (baked into the L5 scan LUT with zero runtime cost). Hidden for print film and direct scan. Double-click to reset to Clean"
+  surface_clean:
+    zh-CN: 纯净
+    en: Clean
+  surface_clean_tooltip:
+    zh-CN: 纯净（默认）：100% 理想纸基白，0% 表面眩光，黑位最深
+    en: "Clean (default): 100% ideal paper base, 0% surface flare, deepest blacks"
+  surface_glossy:
+    zh-CN: 光泽
+    en: Glossy
+  surface_glossy_tooltip:
+    zh-CN: 光泽相纸：98.5% 纸基白，0.5% 第一表面漫反射眩光
+    en: "Glossy paper: 98.5% paper base reflectance, 0.5% first-surface diffuse flare"
+  surface_lustre:
+    zh-CN: 绒面
+    en: Lustre
+  surface_lustre_tooltip:
+    zh-CN: 绒面相纸：97% 纸基白，1.2% 第一表面漫反射眩光，暗部温和柔化
+    en: "Lustre paper: 97% paper base reflectance, 1.2% first-surface diffuse flare, gently softened blacks"
+  surface_matte:
+    zh-CN: 哑光
+    en: Matte
+  surface_matte_tooltip:
+    zh-CN: 哑光相纸：95% 纸基白，2.5% 第一表面漫反射眩光，柔和抬黑的画册质感
+    en: "Matte paper: 95% paper base reflectance, 2.5% first-surface diffuse flare, lifted art-book blacks"
   bw_adjacency:
     zh-CN: 边缘（邻接效应）
     en: Edges (Adjacency)

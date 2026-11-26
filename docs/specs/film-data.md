@@ -10,6 +10,8 @@
 
 > **成片质量升级 Phase 2（2026-11-26 定，D-41）**：胶片包升格式第 4 版（新增非线性竞争释放 DIR 字段 `spatial.dir_kappa`、`spatial.dir_gamma` 及富士第 4 青感层可选节 `[spectral.donor]`、`[spatial.donor]`，第 3.4 节；引擎仍兼容读取第 2–4 版）；因场景光源（`[film] light`）已在第 3 批第 6 版落地且本阶段未新增用户编辑字段，编辑状态维持 `format = 7` 不空升版。
 
+> **成片质量升级 Phase 3（2026-11-27 定，D-28 / D-35 / D-41）**：胶片包维持 `format = 4` 不升版（VISION 2383 LAD 目标与 3 通道窄带加法印片灯、5400 K 氙灯白适应均为模型常数，第 25.1 节）；编辑状态升格式第 8 版（`[print]` 新增可选反射相纸表面质感 `surface`，覆盖彩色与黑白反射相纸，第 5.6 节；v1–v7 全历史版本无损自动迁移）。
+
 胶片模型要的胶片、相纸数据怎么存、怎么生成、怎么交给引擎。要满足的（需求 SIM-05、SIM-06、第 8 节）：
 
 - 内部编号和显示名分开：改显示名不影响预设、参数附属文件和金样图（SIM-06）。
@@ -450,6 +452,39 @@ yellow = 0.0
 - **默认相纸修订（修订 D-34）**：`EditState::default()` 与 `FilmLibrary::DEFAULT_PAPER` 均更新为 `"kodak-supra-endura"`（匹配默认负片 `kodak-portra-400` 的推荐相纸，开箱获得舒展的人像影调与饱满饱和度）。
 - **内置底片直扫编号**：`[print] paper` 新增识别两个引擎内置编号 `"direct-scan-standard"`（标准）与 `"direct-scan-soft"`（柔顺）（胶片模型规格第 23 节）；`FilmLibrary::resolve` 在彩色负片搭配这两个编号时不记入 `missing`，并直接构建 `PrintOutput::DirectNegScan` 模型。
 - **既有附属文件严格保留原值**：读取第 1–6 版 `.spektrum` 文件时，文件中显式写明的 `[print] paper`（例如旧默认 `"kodak-portra-endura"` 或 `"kodak-endura-premier"`）原样保留、绝不自动改写；桌面端打开无附属文件的新照片时，切换彩色负片自动跟随 `recommended_paper`，用户一旦手动点击任意相纸、电影正片或底片直扫即锁定当前印放介质，直到点击「全部复位」恢复自动跟随。
+
+### 5.6 编辑状态（格式第 8 版，成片质量升级 Phase 3：相纸表面质感，2026-11-27 定，D-28 / D-41）
+
+`[print]` 新增实体反射相纸表面质感 `surface`（`film::PrintSurface`，胶片模型规格第 25.2 节），同时适用于彩色反射相纸（`StockKind::Paper`）与黑白反射相纸（`StockKind::BwPaper`）：
+
+```toml
+format = 8
+
+[film]
+stock = "kodak-portra-400"
+frame = "135"
+light = "matched"
+exposure = 0.0
+halation = 1.0
+dir = 1.0
+grain = 1.0
+bw_filter = "none"
+
+[print]
+paper = "kodak-supra-endura"
+bw_paper = "ilford-multigrade-v-rc"
+bw_grade = 2.0
+surface = "clean"             # "clean"（默认，纯净）、"glossy"（光泽）、"lustre"（绒面）、"matte"（哑光）
+exposure = 0.0
+cyan = 0.0
+magenta = 0.0
+yellow = 0.0
+```
+
+- **向后兼容**：只加参数，读取第 1–7 版 `.spektrum` 文件与旧预设时缺省 `surface` 自动取 `"clean"`（理想纸基白、零眩光），既有相纸渲染与金样图逐位不变；测试加 `FORMAT_8_SAMPLE`，v1–v7 全部保留无损自动迁移单测。
+- **严格校验**：认不得的 `surface` 字符串按 `FileError::Params` 报错，不静默回退；编号定了不改、不重用。
+- **介质无关保留**：选中电影正片（`VISION 2383`）、底片直扫（`direct-scan-*`）或彩色正片（反转片）时，`surface` 不生效但原值原样保留，切回反射相纸时无缝还原；桌面界面在非反射相纸时自动隐藏纸面胶囊切换器。
+- **风格语义**：纸面算“风格”，预设与剪贴板拷贝/粘贴参数均携带 `print.surface`。
 
 ## 6. 放在哪
 

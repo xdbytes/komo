@@ -7,9 +7,9 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 7 版（2026-11-26，成片质量升级 Phase 1，D-41）：默认相纸修订为 `kodak-supra-endura`，
-//! `[print] paper` 新增识别内置底片直扫编号 `direct-scan-standard` / `direct-scan-soft`
-//! （`docs/specs/film-data.md` 第 5.5 节）。各版的变化见 `file.rs` 开头。
+//! 格式第 8 版（2026-11-27，成片质量升级 Phase 3，D-28 / D-41）：`[print]` 新增反射相纸表面质感
+//! `surface`（`clean` / `glossy` / `lustre` / `matte`，默认 `clean`，同时适用于彩色与黑白反射相纸，
+//! `docs/specs/film-data.md` 第 5.6 节）。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -21,7 +21,7 @@ use std::fmt;
 
 use crate::film::{
     BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER, DEFAULT_NEGATIVE,
-    DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, Frame, SceneLight,
+    DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, Frame, PrintSurface, SceneLight,
 };
 
 use serde::{Deserialize, Serialize};
@@ -80,6 +80,8 @@ pub struct Print {
     pub bw_paper: String,
     /// 黑白相纸的反差号数：−1 是 00 号，有效范围 [[`BW_GRADE_MIN`], [`BW_GRADE_MAX`]]（第 22.7 节）。
     pub bw_grade: f64,
+    /// 实体反射相纸表面质感（彩色与黑白反射相纸生效，电影正片/底片直扫/反转片忽略并保留原值，第 25.2 节，格式第 8 版）。
+    pub surface: PrintSurface,
     /// 印放曝光，档，0 是自动平衡的曝光，有效范围 ±[`EXPOSURE_LIMIT`]。
     pub exposure: f64,
     /// 印放滤色，CC，0 是自动平衡的滤色，有效范围 ±[`FILTER_LIMIT`]。
@@ -109,6 +111,7 @@ impl Default for Print {
             paper: DEFAULT_PAPER.to_string(),
             bw_paper: DEFAULT_BW_PAPER.to_string(),
             bw_grade: DEFAULT_BW_GRADE,
+            surface: PrintSurface::Clean,
             exposure: 0.0,
             cyan: 0.0,
             magenta: 0.0,

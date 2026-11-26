@@ -1314,6 +1314,60 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
    - `NegativeTables` 合并 `C_gray`（`0..4096`）与 `N_j`（`4096..8192`）为单张 8192 × `vec4<f32>` 存储缓冲，总显存与绑定数零净增。
 5. **逐级对比探针与阈值**：延续既有阈值——L1 `log_h`（含 4 层 `.w`）≤ `5 × 10⁻⁴`、L2 `r` / `c0` ≤ `5 × 10⁻⁵`、DIR 后 `c_dir` ≤ `5 × 10⁻⁴`、完整输出 10 位码值 ≤ `0.1`（整链 ≤ `1.0`）；第三层校验新增 7 款主流静物负片饱和色卷间平均 $\Delta E_{00} \ge 3.2$ 门禁与富士第 4 层场景光源精度 `≤ 10⁻⁹ lg H` 校验。
 
+## 25. 暗房质感精修与跨品牌颗粒定标收口（2026-11-27 定，Phase 3 / D-28、D-35、D-41）
+
+> 状态：**已定（2026-11-27，项目所有者拍板 Phase 3 方案 1A / 2A / 3B）**。补充第 13、15、22.7 节（电影正片 `StockKind::PrintFilm` 的 3 通道窄带加法印片灯、Kodak H-1-2383 LAD 定时与 5400 K 氙灯放映白适应；彩色与黑白反射相纸的可选实体纸面质感）及第 19.4 节（跨品牌颗粒度锚点实证收口）。既有彩色相纸默认 `clean`、反转片、底片直扫与黑白默认 `clean` 的全部公式与既有金样图**逐位不变**。
+
+### 25.1 电影正片 `StockKind::PrintFilm`（VISION 2383）：3 通道窄带加法印片灯与放映厅 LAD 白适应
+
+1. **L3 3 通道窄带加法印片灯（补充第 13.1 节，仅 `StockKind::PrintFilm`）**：
+   - 依据 Kodak H-1-2383（Bell & Howell Model 6123 加法印片机 + KODAK WRATTEN No. 2B 紫外截止滤片），电影正片三层感光度峰值位于红 695 nm、绿 550 nm、蓝 465 nm；反射相纸维持第 13.1 节 3200 K 黑体不变，电影正片 `StockKind::PrintFilm` 的 L3 印放表对第 $k \in \{0, 1, 2\}$ 层采用独立 UV 截止窄带加法光源：
+     $$L_k(\lambda) = L_{3200\text{K}}(\lambda) \cdot U_{\text{cut}}(\lambda) \cdot \exp\!\left(-\frac{(\lambda - \mu_k)^2}{2\sigma_{\text{add}}^2}\right)$$
+     其中 $U_{\text{cut}}(\lambda) = 1$（$\lambda \ge 400\;\text{nm}$）且 $U_{\text{cut}}(\lambda) = 0$（$\lambda < 400\;\text{nm}$），三通道中心波长 $\mu = (685,\; 548,\; 455)\;\text{nm}$，半高全宽 $\text{FWHM} = 35\;\text{nm}$（$\sigma_{\text{add}} = 35 / (2\sqrt{2\ln 2}) \approx 14.863\;\text{nm}$）。
+   - 印放表仍为 `33³` 四面体查表，运行期 GPU 零结构变动、零性能开销增长。
+2. **L5 5400 K 氙灯放映光谱与 LAD 白适应（补充第 15 节，仅 `StockKind::PrintFilm`）**：
+   - 依据 Kodak H-1-2383 官方公布的 gross Status A Laboratory Aim Density（LAD）目标：
+     $$D_{\text{LAD,gross}} = (1.09,\; 1.06,\; 1.03)$$
+   - 扣除正片特性曲线三通道最低点 $F_{k,\min}$ 得净 Status A 目标 $\Delta D_{\text{LAD},k} = \max(0,\; D_{\text{LAD,gross},k} - F_{k,\min})$，由第 11.2 节 Status A 牛顿法精确反解正片 LAD 染料量 $p_{\text{LAD}}$（VISION 2383 实测 $p_{\text{LAD}} \approx (1.1325,\; 0.8994,\; 0.7745)$）。
+   - 放映观看光源采用 5400 K 连续普朗克光谱 $S_{\text{xenon}}(\lambda) = B(\lambda;\, 5400\;\text{K})$（近似影院氙弧灯 5400 K 可见光连续谱，零外部数表依赖），与 CIE 1931 2° 观察者积分出 $XYZ_{\text{xenon}}(p)$（65³ 扫描表存 $\lg XYZ_{\text{xenon}}$）。
+   - 计算 LAD 灰片在 5400 K 氙灯下的三刺激值 $XYZ_{\text{LAD}} = XYZ_{\text{xenon}}(p_{\text{LAD}})$，归一化到单位亮度得影院观影白适应点 $W_{\text{LAD}} = XYZ_{\text{LAD}} / Y_{\text{LAD}}$，经 Bradford 色适应矩阵（复用 `input_transform::reference::bradford`）适应至 D65：
+     $$M_{\text{scan}} = M_{\text{XYZ}\to\text{Rec.2020}} \cdot M_{\text{Bradford}}(W_{\text{LAD}} \to W_{\text{D65}})$$
+   - **标量开放片门白归一（保留暖高光与深青暗部）**：计算清片基（$p = 0$）经色适应后的工作空间 RGB $w_{\text{clear}} = M_{\text{scan}} \cdot XYZ_{\text{xenon}}(0)$，取三通道最大值 $s_{\text{white}} = \max(w_{\text{clear},R},\, w_{\text{clear},G},\, w_{\text{clear},B})$ 作统一标量分母（`white_rgb = [s_white; 3]`，不做逐通道白平衡抹平）。由此清片基高光最高通道恒为 `1.0` 且呈正宗电影银幕暖白（VISION 2383 实测 `[1.000, 0.983, 0.837]`），LAD 灰片严格中性（`RGB ≈ [0.110, 0.110, 0.110]`，视觉密度 ≈ `0.95`），深暗部呈标志性青冷反差；GPU 复用既有 `rgb_rows`，零运行期额外开销。
+3. **L3 严格 LAD 自动定时（补充第 13.3 节，仅 `StockKind::PrintFilm`）**：
+   - `auto_balance` 对 `StockKind::PrintFilm` 求解自动平衡偏移 $b_k$，使正常曝光 18% 灰负片（三层 $\lg H = \lg H_{\text{ref}}$）经 L3 33³ 印放表与 L4 4096 点正片曲线冲洗后的染料量精确等于 $p_{\text{LAD}}$（即 gross Status A 密度精确命中 `1.09 / 1.06 / 1.03`，输出严格视觉中性 `R = G = B ≈ 0.110`；与真实暗房一致，用户可通过 `print.exposure` 自由调节亮暗）。
+   - `spektrum-digitize chain-check` 为电影正片配对启用 `print_film_lad` 专项校验：核验 Status A LAD 偏差 ≤ `0.005`、LAD 中灰中性 `ΔE00 ≤ 0.05`、清片基高光最大通道 `= 1.0` 且呈暖白（$R > B$）、深暗部呈青冷（$B > R$），同时 `gray_adjustable` 与 `scene_light` 以 LAD 中性灰为校色锚点。
+
+### 25.2 实体反射相纸可选表面质感（`PrintSurface`，补充第 15、22.7 节与 D-28）
+
+1. **适用范围与参数表（方案 1A）**：同时适用于**彩色反射相纸（`StockKind::Paper`）**与**黑白反射相纸（`StockKind::BwPaper`）**；电影正片（`PrintFilm`）、底片直扫（`DirectNegScan`）与反转片（`Reversal`）为透射或数字扫描介质，忽略该参数并原样保留编辑状态中的值。编辑状态新增 `[print] surface`（格式升第 8 版，见 `film-data.md` 第 5.6 节）：
+
+   | 枚举 / 编号 | 中 / 英显示名 | 第一表面漫反射眩光 $r_{\text{flare}}$ | 纸基有效反射率 $\rho_{\text{base}}$ | 物理说明 |
+   |---|---|---:|---:|---|
+   | `Clean` / `"clean"`（默认） | 纯净 / Clean | `0.000` | `1.000` | 理想扫描件：纸基白 `(1,1,1)`、零眩光，与既有金样逐位不变 |
+   | `Glossy` / `"glossy"` | 光泽 / Glossy | `0.005` | `0.985` | 低漫反射眩光（0.5%），深黑扎实、高光微敛 |
+   | `Lustre` / `"lustre"` | 绒面 / Lustre | `0.012` | `0.970` | 经典人像/暗房半光面纸感（1.2% 眩光） |
+   | `Matte` / `"matte"` | 哑光 / Matte | `0.025` | `0.950` | 柔和抬黑与画廊美术纸观感（2.5% 眩光） |
+
+2. **物理反射公式与零运行期开销吸收**：
+   - 设相纸理想漫反射光谱（或中性反射率）为 $\rho_0(\lambda)$，第一表面非选择性漫反射眩光为 $r_{\text{flare}}$，纸基有效反射率为 $\rho_{\text{base}}$，则实体相纸有效反射率为：
+     $$\rho_{\text{eff}}(\lambda) = (1 - r_{\text{flare}})\,\rho_{\text{base}}\,\rho_0(\lambda) + r_{\text{flare}}$$
+     - 当 `Clean`（$r_{\text{flare}} = 0,\ \rho_{\text{base}} = 1$）时，$\rho_{\text{eff}} \equiv \rho_0$，**逐位不变**；
+     - 未曝光纸基（$\rho_0 = 1$）反射率为 $(1 - r_{\text{flare}})\,\rho_{\text{base}} + r_{\text{flare}} \in \{1.000,\; 0.985075,\; 0.97036,\; 0.95125\}$；
+     - 极深暗部（$\rho_0 \to 0$）反射率平滑抬升至 $r_{\text{flare}}$（等效最大视觉反射密度分别约 $\infty / 2.30 / 1.92 / 1.60$）。
+   - **彩色反射相纸**：在 L5 65³ 扫描表建表期直接以 $\rho_{\text{eff}}(\lambda)$ 积分成 $\lg XYZ$，`white_rgb` 与 L3 `auto_balance` 仍按 `Clean` 理想白定标（换纸面不触发重平衡，真实体现纸白微敛与柔和抬黑，且 33³ 印放表与 `balance` 跨纸面共享）；`ModelCache` 按 `(paper_id, surface)` 缓存扫描表、按 `(negative_id, paper_id, surface)` 缓存配对并完整纳入 `trim_caches` 回收；GPU 运行期与 `Clean` 共用同一套 `print_stage` 着色器，**零运行期开销增长**。
+   - **黑白反射相纸**：`bw_print_stage` 复用已有 `PrintParams.scan_lo.xy` 传入 `(scale = (1 - r_flare) * rho_base, flare = r_flare)`，逐像素求值 $\rho_{\text{eff}} = \text{scale}\cdot 10^{-D_g(u)} + \text{flare}$（`Clean` 时 `scale = 1, flare = 0` 精确恒等；`auto_balance` 保持 $b = d_{\text{ref}}$ 不变），零额外显存、零额外绑定、零额外缓存副本。
+3. **精度与离散误差阈值**：带纸面（`Glossy / Lustre / Matte`）的彩色相纸 L5 65³ 扫描表对精确光谱积分的离散误差 ≤ `0.25` 个 10 位码值（眩光使对数曲线在暗部更平缓，实测误差更低）；GPU 对 f64 参考输出按第 6.1 节 10 位码值 ≤ `0.1`（黑白与彩色均然）。
+
+### 25.3 跨品牌颗粒锚点定标实证收口（补充第 19.4 节与 D-35）
+
+- **文献桥核查**：经查证 Kodak E-58（2000-07）、E-182（1997-02）与 1990s 公开资料，Kodak 明确声明 Print Grain Index（14 英寸印片感知评价刻度）与 ANSI 48 μm 负片 Diffuse RMS 刻度不同且未公开换算公式，公开渠道无可核验原文 PDF 的同乳剂双标文献桥。
+- **全库 16 款彩色负片视觉 RMS 实证对账（`chain.toml` `cross_brand_granularity` 实测）**：自第 1 批（D-35 补充二，富士单个 RMS 改按 ISO 5-3 视觉密度 1.0 换算）与 Phase 2（C-41 色罩抵消）落地后，原 2026-11-25 审计 1.4 节的 `1.77×–2.41×` 跨品牌断层已自然收口。在 ISO 5-3 净视觉密度 1.0 处全库 16 款彩色负片的等效 48 μm 视觉 RMS（×1000）覆盖 `1.94–5.13`：
+  - 超细专业档：`Ektar 100 (1.94)` < `Portra 160 (2.38)` < `VISION3 50D (2.83)` < `Pro 160S / 160C (3.00)`；
+  - 主力专业档：`Portra 400 (3.63)` < `VISION3 200T (3.66)` < `VISION3 250D (3.82)` < `C200 (4.00)` ≈ `Pro 400H (4.00)` ≈ `Superia X-TRA 400 (4.00)`；
+  - 消费与高速档：`VISION3 500T (4.47)` < `Pro Image 100 (4.48)` < `Gold 200 (4.58)` < `UltraMax 400 (4.70)` < `Portra 800 (5.13)`。
+  同速跨品牌比值：`Portra 160 / Pro 160S = 0.7933`、`Portra 400 / Pro 400H = 0.9086`、`UltraMax 400 / Superia X-TRA 400 = 1.1751`（完全落于 `[0.65, 1.45]` 与富士一位有效数字的量化区间内）。
+- **收口决定（项目所有者 2026-11-27 拍板，方案 3B）**：维持现行 `template_pgi = 34.0` 不动（保留 `D-35` 标注其为经验锚点，免无故扰动 7 款柯达静物片金样图），在 `spektrum-digitize chain-check` 中新增 `cross_brand_granularity` 跨品牌颗粒合理性检查，以自动化门禁防跨品牌断层回归。
+
 ---
 
 都没有打开、搜索或引用同类开源项目的源码和数据（底线 1）。

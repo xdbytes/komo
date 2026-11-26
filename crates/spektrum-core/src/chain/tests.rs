@@ -1467,3 +1467,110 @@ fn update_golden_direct_neg_scan() {
         );
     }
 }
+
+/// Phase 3 专属金样图：VISION 2383 电影正片（LAD + 5400 K 氙灯 + 窄带印片）与 Supra Endura 哑光纸面。
+fn phase3_golden_cases() -> [(
+    &'static str,
+    &'static FilmModel,
+    Size,
+    FilmParams,
+    crate::film::PrintSurface,
+); 2] {
+    use crate::film::PrintSurface;
+    [
+        (
+            "film_2383_vision3_250d_256x128",
+            crate::film::tests::data::vision3_2383_model(),
+            Size::new(256, 128),
+            FilmParams {
+                exposure: 0.3,
+                ..FilmParams::default()
+            },
+            PrintSurface::Clean,
+        ),
+        (
+            "film_surface_matte_256x128",
+            crate::film::tests::data::portra_supra_matte_model(),
+            Size::new(256, 128),
+            FilmParams {
+                exposure: 0.5,
+                ..FilmParams::default()
+            },
+            PrintSurface::Matte,
+        ),
+    ]
+}
+
+fn phase3_state(
+    model: &FilmModel,
+    params: &FilmParams,
+    surface: crate::film::PrintSurface,
+) -> EditState {
+    let mut st = state(params);
+    st.film.stock = model.negative.clone();
+    st.print.paper = model.optical().expect("光学印放模型").paper.clone();
+    st.print.surface = surface;
+    st
+}
+
+#[test]
+fn phase3_qa02_linear_output() {
+    let gpu = gpu_or_skip!();
+    let photo = random_codes(Size::new(640, 480), 41);
+    for (name, model, _, params, surface) in phase3_golden_cases() {
+        let st = phase3_state(model, &params, surface);
+        let worst = qa02_for_stock(
+            gpu,
+            &photo,
+            &SourceColorSpace::srgb(),
+            Size::new(301, 227),
+            model,
+            &st,
+            &params,
+        );
+        eprintln!(
+            "QA-02 Phase 3 {name}（随机码值，{}）：最大差 {worst:.4} 个 10 位码值，分配 {MAX_QA02_CODES}",
+            gpu.info.name
+        );
+        assert!(worst <= MAX_QA02_CODES);
+    }
+}
+
+#[test]
+fn phase3_golden_cpu_reference() {
+    let photo = golden_codes();
+    for (name, model, size, params, _) in phase3_golden_cases() {
+        golden::assert_matches(
+            name,
+            "CPU 参考",
+            &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
+            CHAIN_TOLERANCE,
+        );
+    }
+}
+
+#[test]
+fn phase3_golden_gpu() {
+    let gpu = gpu_or_skip!();
+    let photo = golden_codes();
+    let mut scheduler = scheduler_with(gpu, &photo);
+    let clock = RequestClock::new();
+    for (name, model, size, params, surface) in phase3_golden_cases() {
+        let st = phase3_state(model, &params, surface);
+        let (_, actual) = render(gpu, &mut scheduler, &clock, Phase::Settled, st, size);
+        golden::assert_matches(name, "GPU", &actual, CHAIN_TOLERANCE);
+    }
+}
+
+/// 生成/更新 Phase 3 金样图：`cargo test -p spektrum-core --lib -- --ignored update_golden_phase3`。
+#[test]
+#[ignore = "只在有意改变 Phase 3（2383 / 纸面）输出时运行"]
+fn update_golden_phase3() {
+    let photo = golden_codes();
+    for (name, model, size, params, _) in phase3_golden_cases() {
+        golden::update(
+            name,
+            &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
+        );
+    }
+}

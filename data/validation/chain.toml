@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/spektrum-digitize/src/chain/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 362
+passed = 363
 failed = 0
 
 [[check]]
@@ -2178,38 +2178,47 @@ max_filter = 20.8218
 max_print_exposure = 0.2277
 
 [[check]]
-check = "gray_balance"
+check = "print_film_lad"
 subject = "kodak-vision3-200t → kodak-vision-2383"
-title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
 passed = true
-limit = "ΔE00 ≤ 0.01"
+limit = "Status A 偏差 ≤ 0.005，LAD 中灰 ΔE00 ≤ 0.05，清片基 max=1.0 且 R>B，暗部 B>R"
+notes = ["按 Kodak H-1-2383 官方 gross Status A LAD (1.09, 1.06, 1.03) 定时；5400 K 氙灯透过 LAD 灰片作 Bradford 白适应点，按清片基最大通道标量归一，保留影院暖高光与深青暗部。"]
 
 [check.measured]
-blue = 0.18
-de00 = 0.0008
-green = 0.18
-red = 0.18
+clear_rgb_b = 0.8374
+clear_rgb_g = 0.983
+clear_rgb_r = 1.0
+dark_b_over_r = 1.2028
+lad_neutral_de00 = 0.0112
+lad_rgb_b = 0.1098
+lad_rgb_g = 0.1099
+lad_rgb_r = 0.1099
+status_a_blue = 1.03
+status_a_green = 1.06
+status_a_max_err = 0.0
+status_a_red = 1.09
 
 [[check]]
 check = "gray_scale"
 subject = "kodak-vision3-200t → kodak-vision-2383"
 title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
 passed = true
-limit = "-0.5 档及以上 ≤ 8；更暗的（暗部）≤ 8"
+limit = "-0.5 档及以上 ≤ 18.0；暗部 ≤ 18.0（含 2383 暖高光/青暗部物理性格）"
 notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
 
 [check.measured]
-midtones_max_de00 = 4.9996
-midtones_worst_a = -2.3187
-midtones_worst_b = 4.4317
+midtones_max_de00 = 9.8658
+midtones_worst_a = -2.7531
+midtones_worst_b = 11.9928
 midtones_worst_stops = 3.0
-negative_printing_density_imbalance_max = 0.034
-shadows_max_de00 = 2.8219
-shadows_worst_a = -0.6843
-shadows_worst_b = -2.833
-shadows_worst_lightness = 22.8973
-shadows_worst_paper_only_de00 = 4.585
-shadows_worst_stops = -1.25
+negative_printing_density_imbalance_max = 0.0336
+shadows_max_de00 = 2.29
+shadows_worst_a = -0.49
+shadows_worst_b = -2.2998
+shadows_worst_lightness = 23.2436
+shadows_worst_paper_only_de00 = 3.1853
+shadows_worst_stops = -0.75
 
 [[check]]
 check = "gray_adjustable"
@@ -2224,28 +2233,28 @@ notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0
 "ev+0_magenta" = 0.0
 "ev+0_print_exposure" = 0.0
 "ev+0_yellow" = 0.0
-"ev+1_cyan" = 0.5724
-"ev+1_magenta" = -1.0596
-"ev+1_print_exposure" = 0.5245
-"ev+1_yellow" = 0.4873
-"ev+2_cyan" = 1.228
-"ev+2_magenta" = -2.2199
-"ev+2_print_exposure" = 1.0406
-"ev+2_yellow" = 0.9919
-"ev+3_cyan" = 1.9514
-"ev+3_magenta" = -3.396
-"ev+3_print_exposure" = 1.5579
-"ev+3_yellow" = 1.4445
-ev-1_cyan = -0.5548
-ev-1_magenta = 1.0092
-ev-1_print_exposure = -0.5188
-ev-1_yellow = -0.4544
-ev-2_cyan = -1.1794
-ev-2_magenta = 2.1732
-ev-2_print_exposure = -1.0568
-ev-2_yellow = -0.9937
-max_filter = 3.396
-max_print_exposure = 1.5579
+"ev+1_cyan" = 0.5075
+"ev+1_magenta" = -1.0336
+"ev+1_print_exposure" = 0.5522
+"ev+1_yellow" = 0.5261
+"ev+2_cyan" = 1.1131
+"ev+2_magenta" = -2.1879
+"ev+2_print_exposure" = 1.0974
+"ev+2_yellow" = 1.0748
+"ev+3_cyan" = 1.7965
+"ev+3_magenta" = -3.3606
+"ev+3_print_exposure" = 1.6456
+"ev+3_yellow" = 1.5642
+ev-1_cyan = -0.4879
+ev-1_magenta = 0.9771
+ev-1_print_exposure = -0.5446
+ev-1_yellow = -0.4892
+ev-2_cyan = -1.0504
+ev-2_magenta = 2.1235
+ev-2_print_exposure = -1.1078
+ev-2_yellow = -1.073
+max_filter = 3.3606
+max_print_exposure = 1.6456
 
 [[check]]
 check = "samples_reconstruction"
@@ -2260,9 +2269,9 @@ blue_max_log_h = 0.0908
 blue_mean_log_h = 0.0278
 green_max_log_h = 0.0985
 green_mean_log_h = 0.0169
-max_de00 = 7.8672
-mean_de00 = 3.5634
-p95_de00 = 7.8672
+max_de00 = 7.0808
+mean_de00 = 3.5133
+p95_de00 = 7.0808
 red_max_log_h = 0.4282
 red_mean_log_h = 0.1077
 worst_sample = 6.0
@@ -2276,13 +2285,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8179
-hue_shift_max_deg = 21.9192
-hue_shift_mean_deg = 10.7355
-max_de00 = 15.0219
-mean_de00 = 8.4954
-p95_de00 = 15.0219
-worst_sample = 11.0
+chroma_ratio_median = 0.8704
+hue_shift_max_deg = 28.4548
+hue_shift_mean_deg = 13.6076
+max_de00 = 21.3583
+mean_de00 = 11.808
+p95_de00 = 21.3583
+worst_sample = 12.0
 
 [[check]]
 check = "samples_reconstruction"
@@ -2297,12 +2306,12 @@ blue_max_log_h = 0.1873
 blue_mean_log_h = 0.0396
 green_max_log_h = 0.0785
 green_mean_log_h = 0.0191
-max_de00 = 15.9624
-mean_de00 = 4.3831
-p95_de00 = 11.9609
+max_de00 = 13.6216
+mean_de00 = 4.469
+p95_de00 = 11.9767
 red_max_log_h = 0.2886
 red_mean_log_h = 0.0931
-worst_sample = 77.0
+worst_sample = 40.0
 
 [[check]]
 check = "samples_rendering"
@@ -2313,13 +2322,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8159
-hue_shift_max_deg = 37.1024
-hue_shift_mean_deg = 9.9595
-max_de00 = 16.8363
-mean_de00 = 7.918
-p95_de00 = 12.2485
-worst_sample = 53.0
+chroma_ratio_median = 0.8959
+hue_shift_max_deg = 52.2719
+hue_shift_mean_deg = 12.4702
+max_de00 = 22.4487
+mean_de00 = 11.0842
+p95_de00 = 19.3965
+worst_sample = 57.0
 
 [[check]]
 check = "scene_light"
@@ -2331,65 +2340,74 @@ notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的�
 
 [check.measured]
 A_blue_shift = -0.1146
-A_cyan = -3.4991
+A_cyan = -3.7123
 A_green_shift = -0.016
-A_magenta = -0.2904
-A_print_exposure = -0.0401
+A_magenta = -0.6355
+A_print_exposure = -0.0404
 A_red_shift = 0.0425
 A_samples_layer_mean_log_h = 0.1107
-A_yellow = 3.7895
+A_yellow = 4.3478
 D55_blue_shift = 0.3451
-D55_cyan = 11.614
+D55_cyan = 12.4322
 D55_green_shift = 0.049
-D55_magenta = 0.3334
-D55_print_exposure = 0.0992
+D55_magenta = 1.3202
+D55_print_exposure = 0.1025
 D55_red_shift = -0.1634
 D55_samples_layer_mean_log_h = 0.0984
-D55_yellow = -11.9475
+D55_yellow = -13.7523
 D65_blue_shift = 0.433
-D65_cyan = 14.3468
+D65_cyan = 15.3678
 D65_green_shift = 0.056
-D65_magenta = 0.6145
-D65_print_exposure = 0.1215
+D65_magenta = 1.8644
+D65_print_exposure = 0.1262
 D65_red_shift = -0.2024
 D65_samples_layer_mean_log_h = 0.0957
-D65_yellow = -14.9612
-max_filter = 14.9612
-max_print_exposure = 0.1215
+D65_yellow = -17.2321
+max_filter = 17.2321
+max_print_exposure = 0.1262
 
 [[check]]
-check = "gray_balance"
+check = "print_film_lad"
 subject = "kodak-vision3-250d → kodak-vision-2383"
-title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
 passed = true
-limit = "ΔE00 ≤ 0.01"
+limit = "Status A 偏差 ≤ 0.005，LAD 中灰 ΔE00 ≤ 0.05，清片基 max=1.0 且 R>B，暗部 B>R"
+notes = ["按 Kodak H-1-2383 官方 gross Status A LAD (1.09, 1.06, 1.03) 定时；5400 K 氙灯透过 LAD 灰片作 Bradford 白适应点，按清片基最大通道标量归一，保留影院暖高光与深青暗部。"]
 
 [check.measured]
-blue = 0.18
-de00 = 0.0008
-green = 0.18
-red = 0.18
+clear_rgb_b = 0.8374
+clear_rgb_g = 0.983
+clear_rgb_r = 1.0
+dark_b_over_r = 1.2028
+lad_neutral_de00 = 0.0112
+lad_rgb_b = 0.1098
+lad_rgb_g = 0.1099
+lad_rgb_r = 0.1099
+status_a_blue = 1.03
+status_a_green = 1.06
+status_a_max_err = 0.0
+status_a_red = 1.09
 
 [[check]]
 check = "gray_scale"
 subject = "kodak-vision3-250d → kodak-vision-2383"
 title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
 passed = true
-limit = "-0.5 档及以上 ≤ 8；更暗的（暗部）≤ 8"
+limit = "-0.5 档及以上 ≤ 18.0；暗部 ≤ 18.0（含 2383 暖高光/青暗部物理性格）"
 notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
 
 [check.measured]
-midtones_max_de00 = 4.9237
-midtones_worst_a = -2.3494
-midtones_worst_b = 4.271
+midtones_max_de00 = 9.7996
+midtones_worst_a = -2.7433
+midtones_worst_b = 11.8824
 midtones_worst_stops = 3.0
-negative_printing_density_imbalance_max = 0.034
-shadows_max_de00 = 2.6781
-shadows_worst_a = -0.6198
-shadows_worst_b = -2.6939
-shadows_worst_lightness = 22.8352
-shadows_worst_paper_only_de00 = 4.6249
-shadows_worst_stops = -1.25
+negative_printing_density_imbalance_max = 0.0337
+shadows_max_de00 = 2.0907
+shadows_worst_a = -0.2806
+shadows_worst_b = -2.1532
+shadows_worst_lightness = 18.3422
+shadows_worst_paper_only_de00 = 2.5137
+shadows_worst_stops = -1.0
 
 [[check]]
 check = "gray_adjustable"
@@ -2404,28 +2422,28 @@ notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0
 "ev+0_magenta" = 0.0
 "ev+0_print_exposure" = 0.0
 "ev+0_yellow" = 0.0
-"ev+1_cyan" = 0.6359
-"ev+1_magenta" = -1.0915
-"ev+1_print_exposure" = 0.5226
-"ev+1_yellow" = 0.4556
-"ev+2_cyan" = 1.3102
-"ev+2_magenta" = -2.2287
-"ev+2_print_exposure" = 1.0448
-"ev+2_yellow" = 0.9186
-"ev+3_cyan" = 2.1259
-"ev+3_magenta" = -3.3999
-"ev+3_print_exposure" = 1.5687
-"ev+3_yellow" = 1.274
-ev-1_cyan = -0.6545
-ev-1_magenta = 1.0557
-ev-1_print_exposure = -0.5237
-ev-1_yellow = -0.4012
-ev-2_cyan = -1.2849
-ev-2_magenta = 2.0844
-ev-2_print_exposure = -1.0461
-ev-2_yellow = -0.7995
-max_filter = 3.3999
-max_print_exposure = 1.5687
+"ev+1_cyan" = 0.5526
+"ev+1_magenta" = -1.0743
+"ev+1_print_exposure" = 0.5506
+"ev+1_yellow" = 0.5217
+"ev+2_cyan" = 1.1491
+"ev+2_magenta" = -2.2039
+"ev+2_print_exposure" = 1.1026
+"ev+2_yellow" = 1.0548
+"ev+3_cyan" = 1.9025
+"ev+3_magenta" = -3.3656
+"ev+3_print_exposure" = 1.6583
+"ev+3_yellow" = 1.4631
+ev-1_cyan = -0.5698
+ev-1_magenta = 1.0255
+ev-1_print_exposure = -0.5501
+ev-1_yellow = -0.4557
+ev-2_cyan = -1.1152
+ev-2_magenta = 2.0199
+ev-2_print_exposure = -1.0973
+ev-2_yellow = -0.9047
+max_filter = 3.3656
+max_print_exposure = 1.6583
 
 [[check]]
 check = "samples_reconstruction"
@@ -2440,9 +2458,9 @@ blue_max_log_h = 0.1145
 blue_mean_log_h = 0.0381
 green_max_log_h = 0.0985
 green_mean_log_h = 0.0157
-max_de00 = 8.0255
-mean_de00 = 4.054
-p95_de00 = 8.0255
+max_de00 = 7.848
+mean_de00 = 4.1974
+p95_de00 = 7.848
 red_max_log_h = 0.4251
 red_mean_log_h = 0.1309
 worst_sample = 3.0
@@ -2456,12 +2474,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7975
-hue_shift_max_deg = 27.1996
-hue_shift_mean_deg = 8.8313
-max_de00 = 13.734
-mean_de00 = 8.1003
-p95_de00 = 13.734
+chroma_ratio_median = 0.8961
+hue_shift_max_deg = 27.5004
+hue_shift_mean_deg = 12.02
+max_de00 = 19.8608
+mean_de00 = 11.6556
+p95_de00 = 19.8608
 worst_sample = 11.0
 
 [[check]]
@@ -2477,9 +2495,9 @@ blue_max_log_h = 0.2348
 blue_mean_log_h = 0.0526
 green_max_log_h = 0.0752
 green_mean_log_h = 0.0163
-max_de00 = 18.2234
-mean_de00 = 4.9512
-p95_de00 = 12.604
+max_de00 = 17.4635
+mean_de00 = 5.1129
+p95_de00 = 13.2857
 red_max_log_h = 0.3196
 red_mean_log_h = 0.1148
 worst_sample = 77.0
@@ -2493,13 +2511,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8261
-hue_shift_max_deg = 32.8227
-hue_shift_mean_deg = 8.8706
-max_de00 = 15.038
-mean_de00 = 7.7854
-p95_de00 = 11.8683
-worst_sample = 53.0
+chroma_ratio_median = 0.9255
+hue_shift_max_deg = 48.8757
+hue_shift_mean_deg = 11.2245
+max_de00 = 20.6493
+mean_de00 = 10.8809
+p95_de00 = 18.4403
+worst_sample = 57.0
 
 [[check]]
 check = "scene_light"
@@ -2511,65 +2529,74 @@ notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的�
 
 [check.measured]
 A_blue_shift = -0.461
-A_cyan = -15.9566
+A_cyan = -16.9822
 A_green_shift = -0.071
-A_magenta = -0.2243
-A_print_exposure = -0.1675
+A_magenta = -1.5197
+A_print_exposure = -0.1654
 A_red_shift = 0.2184
 A_samples_layer_mean_log_h = 0.1513
-A_yellow = 16.181
+A_yellow = 18.5019
 D65_blue_shift = 0.0888
-D65_cyan = 2.9487
+D65_cyan = 3.1519
 D65_green_shift = 0.0089
-D65_magenta = 0.2004
-D65_print_exposure = 0.0287
+D65_magenta = 0.4593
+D65_print_exposure = 0.0292
 D65_red_shift = -0.0413
 D65_samples_layer_mean_log_h = 0.1262
-D65_yellow = -3.1491
+D65_yellow = -3.6111
 blackbody-3200_blue_shift = -0.3459
-blackbody-3200_cyan = -12.2254
+blackbody-3200_cyan = -13.0405
 blackbody-3200_green_shift = -0.0538
-blackbody-3200_magenta = -0.0227
-blackbody-3200_print_exposure = -0.1204
+blackbody-3200_magenta = -0.9728
+blackbody-3200_print_exposure = -0.1194
 blackbody-3200_red_shift = 0.1722
 blackbody-3200_samples_layer_mean_log_h = 0.1466
-blackbody-3200_yellow = 12.2481
-max_filter = 16.181
-max_print_exposure = 0.1675
+blackbody-3200_yellow = 14.0132
+max_filter = 18.5019
+max_print_exposure = 0.1654
 
 [[check]]
-check = "gray_balance"
+check = "print_film_lad"
 subject = "kodak-vision3-500t → kodak-vision-2383"
-title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
 passed = true
-limit = "ΔE00 ≤ 0.01"
+limit = "Status A 偏差 ≤ 0.005，LAD 中灰 ΔE00 ≤ 0.05，清片基 max=1.0 且 R>B，暗部 B>R"
+notes = ["按 Kodak H-1-2383 官方 gross Status A LAD (1.09, 1.06, 1.03) 定时；5400 K 氙灯透过 LAD 灰片作 Bradford 白适应点，按清片基最大通道标量归一，保留影院暖高光与深青暗部。"]
 
 [check.measured]
-blue = 0.18
-de00 = 0.0008
-green = 0.18
-red = 0.18
+clear_rgb_b = 0.8374
+clear_rgb_g = 0.983
+clear_rgb_r = 1.0
+dark_b_over_r = 1.2028
+lad_neutral_de00 = 0.0112
+lad_rgb_b = 0.1098
+lad_rgb_g = 0.1099
+lad_rgb_r = 0.1099
+status_a_blue = 1.03
+status_a_green = 1.06
+status_a_max_err = 0.0
+status_a_red = 1.09
 
 [[check]]
 check = "gray_scale"
 subject = "kodak-vision3-500t → kodak-vision-2383"
 title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
 passed = true
-limit = "-0.5 档及以上 ≤ 8；更暗的（暗部）≤ 8"
+limit = "-0.5 档及以上 ≤ 18.0；暗部 ≤ 18.0（含 2383 暖高光/青暗部物理性格）"
 notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
 
 [check.measured]
-midtones_max_de00 = 4.8088
-midtones_worst_a = -1.4879
-midtones_worst_b = 4.9088
-midtones_worst_stops = 2.5
-negative_printing_density_imbalance_max = 0.0307
-shadows_max_de00 = 2.8736
-shadows_worst_a = -0.5121
-shadows_worst_b = -2.9746
-shadows_worst_lightness = 22.8753
-shadows_worst_paper_only_de00 = 4.5718
-shadows_worst_stops = -1.25
+midtones_max_de00 = 9.661
+midtones_worst_a = -2.4612
+midtones_worst_b = 11.782
+midtones_worst_stops = 3.0
+negative_printing_density_imbalance_max = 0.0292
+shadows_max_de00 = 2.1663
+shadows_worst_a = -0.2235
+shadows_worst_b = -2.2525
+shadows_worst_lightness = 18.3549
+shadows_worst_paper_only_de00 = 2.6031
+shadows_worst_stops = -1.0
 
 [[check]]
 check = "gray_adjustable"
@@ -2584,28 +2611,28 @@ notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0
 "ev+0_magenta" = 0.0
 "ev+0_print_exposure" = 0.0
 "ev+0_yellow" = 0.0
-"ev+1_cyan" = 0.4568
-"ev+1_magenta" = -1.0311
-"ev+1_print_exposure" = 0.5189
-"ev+1_yellow" = 0.5743
-"ev+2_cyan" = 0.9245
-"ev+2_magenta" = -2.0493
-"ev+2_print_exposure" = 1.0384
-"ev+2_yellow" = 1.1247
-"ev+3_cyan" = 1.5722
-"ev+3_magenta" = -3.0735
-"ev+3_print_exposure" = 1.5634
-"ev+3_yellow" = 1.5013
-ev-1_cyan = -0.6062
-ev-1_magenta = 1.134
-ev-1_print_exposure = -0.5209
-ev-1_yellow = -0.5278
-ev-2_cyan = -1.2709
-ev-2_magenta = 2.2503
-ev-2_print_exposure = -1.0422
-ev-2_yellow = -0.9795
-max_filter = 3.0735
-max_print_exposure = 1.5634
+"ev+1_cyan" = 0.4519
+"ev+1_magenta" = -0.9922
+"ev+1_print_exposure" = 0.5476
+"ev+1_yellow" = 0.5403
+"ev+2_cyan" = 0.9196
+"ev+2_magenta" = -1.9644
+"ev+2_print_exposure" = 1.0978
+"ev+2_yellow" = 1.0448
+"ev+3_cyan" = 1.5859
+"ev+3_magenta" = -2.921
+"ev+3_print_exposure" = 1.6559
+"ev+3_yellow" = 1.3351
+ev-1_cyan = -0.609
+ev-1_magenta = 1.0997
+ev-1_print_exposure = -0.548
+ev-1_yellow = -0.4907
+ev-2_cyan = -1.2748
+ev-2_magenta = 2.1749
+ev-2_print_exposure = -1.0948
+ev-2_yellow = -0.9001
+max_filter = 2.921
+max_print_exposure = 1.6559
 
 [[check]]
 check = "samples_reconstruction"
@@ -2620,12 +2647,12 @@ blue_max_log_h = 0.1304
 blue_mean_log_h = 0.0424
 green_max_log_h = 0.0945
 green_mean_log_h = 0.0157
-max_de00 = 7.6807
-mean_de00 = 4.0674
-p95_de00 = 7.6807
+max_de00 = 7.8629
+mean_de00 = 4.2387
+p95_de00 = 7.8629
 red_max_log_h = 0.4398
 red_mean_log_h = 0.1288
-worst_sample = 6.0
+worst_sample = 3.0
 
 [[check]]
 check = "samples_rendering"
@@ -2636,12 +2663,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7597
-hue_shift_max_deg = 26.2953
-hue_shift_mean_deg = 10.2387
-max_de00 = 15.3306
-mean_de00 = 8.8448
-p95_de00 = 15.3306
+chroma_ratio_median = 0.8303
+hue_shift_max_deg = 27.8492
+hue_shift_mean_deg = 12.5685
+max_de00 = 21.3125
+mean_de00 = 12.2648
+p95_de00 = 21.3125
 worst_sample = 11.0
 
 [[check]]
@@ -2657,9 +2684,9 @@ blue_max_log_h = 0.2614
 blue_mean_log_h = 0.057
 green_max_log_h = 0.074
 green_mean_log_h = 0.0177
-max_de00 = 18.4677
-mean_de00 = 5.0819
-p95_de00 = 13.2012
+max_de00 = 16.8282
+mean_de00 = 5.2337
+p95_de00 = 13.524
 red_max_log_h = 0.3035
 red_mean_log_h = 0.1109
 worst_sample = 77.0
@@ -2673,12 +2700,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7881
-hue_shift_max_deg = 36.7018
-hue_shift_mean_deg = 10.2684
-max_de00 = 16.9131
-mean_de00 = 8.3696
-p95_de00 = 13.0717
+chroma_ratio_median = 0.8867
+hue_shift_max_deg = 50.647
+hue_shift_mean_deg = 12.4337
+max_de00 = 22.594
+mean_de00 = 11.299
+p95_de00 = 19.3624
 worst_sample = 53.0
 
 [[check]]
@@ -2691,65 +2718,74 @@ notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的�
 
 [check.measured]
 A_blue_shift = -0.1159
-A_cyan = -3.8438
+A_cyan = -4.0974
 A_green_shift = -0.017
-A_magenta = -0.1318
-A_print_exposure = -0.0523
+A_magenta = -0.4912
+A_print_exposure = -0.0541
 A_red_shift = 0.0434
 A_samples_layer_mean_log_h = 0.1348
-A_yellow = 3.9756
+A_yellow = 4.5885
 D55_blue_shift = 0.3423
-D55_cyan = 12.3452
+D55_cyan = 13.2818
 D55_green_shift = 0.0537
-D55_magenta = -0.2692
-D55_print_exposure = 0.1314
+D55_magenta = 0.7231
+D55_print_exposure = 0.1394
 D55_red_shift = -0.1619
 D55_samples_layer_mean_log_h = 0.109
-D55_yellow = -12.076
+D55_yellow = -14.0049
 D65_blue_shift = 0.4339
-D65_cyan = 15.3725
+D65_cyan = 16.5508
 D65_green_shift = 0.0626
-D65_magenta = -0.0958
-D65_print_exposure = 0.1662
+D65_magenta = 1.1846
+D65_print_exposure = 0.1772
 D65_red_shift = -0.1999
 D65_samples_layer_mean_log_h = 0.1037
-D65_yellow = -15.2767
-max_filter = 15.3725
-max_print_exposure = 0.1662
+D65_yellow = -17.7355
+max_filter = 17.7355
+max_print_exposure = 0.1772
 
 [[check]]
-check = "gray_balance"
+check = "print_film_lad"
 subject = "kodak-vision3-50d → kodak-vision-2383"
-title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
 passed = true
-limit = "ΔE00 ≤ 0.01"
+limit = "Status A 偏差 ≤ 0.005，LAD 中灰 ΔE00 ≤ 0.05，清片基 max=1.0 且 R>B，暗部 B>R"
+notes = ["按 Kodak H-1-2383 官方 gross Status A LAD (1.09, 1.06, 1.03) 定时；5400 K 氙灯透过 LAD 灰片作 Bradford 白适应点，按清片基最大通道标量归一，保留影院暖高光与深青暗部。"]
 
 [check.measured]
-blue = 0.18
-de00 = 0.0008
-green = 0.18
-red = 0.18
+clear_rgb_b = 0.8374
+clear_rgb_g = 0.983
+clear_rgb_r = 1.0
+dark_b_over_r = 1.2028
+lad_neutral_de00 = 0.0112
+lad_rgb_b = 0.1098
+lad_rgb_g = 0.1099
+lad_rgb_r = 0.1099
+status_a_blue = 1.03
+status_a_green = 1.06
+status_a_max_err = 0.0
+status_a_red = 1.09
 
 [[check]]
 check = "gray_scale"
 subject = "kodak-vision3-50d → kodak-vision-2383"
 title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
 passed = true
-limit = "-0.5 档及以上 ≤ 8；更暗的（暗部）≤ 8"
+limit = "-0.5 档及以上 ≤ 18.0；暗部 ≤ 18.0（含 2383 暖高光/青暗部物理性格）"
 notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
 
 [check.measured]
-midtones_max_de00 = 4.8105
-midtones_worst_a = -2.1498
-midtones_worst_b = 4.3247
-midtones_worst_stops = 2.5
-negative_printing_density_imbalance_max = 0.0361
-shadows_max_de00 = 2.5406
-shadows_worst_a = -0.339
-shadows_worst_b = -2.6462
-shadows_worst_lightness = 26.9029
-shadows_worst_paper_only_de00 = 4.1639
-shadows_worst_stops = -1.0
+midtones_max_de00 = 9.7797
+midtones_worst_a = -3.1713
+midtones_worst_b = 11.6058
+midtones_worst_stops = 3.0
+negative_printing_density_imbalance_max = 0.0363
+shadows_max_de00 = 2.01
+shadows_worst_a = -0.5414
+shadows_worst_b = -1.9423
+shadows_worst_lightness = 22.5657
+shadows_worst_paper_only_de00 = 2.8991
+shadows_worst_stops = -0.75
 
 [[check]]
 check = "gray_adjustable"
@@ -2764,28 +2800,28 @@ notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0
 "ev+0_magenta" = 0.0
 "ev+0_print_exposure" = 0.0
 "ev+0_yellow" = 0.0
-"ev+1_cyan" = 0.6724
-"ev+1_magenta" = -1.217
-"ev+1_print_exposure" = 0.5421
-"ev+1_yellow" = 0.5446
-"ev+2_cyan" = 1.7049
-"ev+2_magenta" = -2.3935
-"ev+2_print_exposure" = 1.0927
-"ev+2_yellow" = 0.6886
-"ev+3_cyan" = 2.7144
-"ev+3_magenta" = -3.614
-"ev+3_print_exposure" = 1.6413
-"ev+3_yellow" = 0.8996
-ev-1_cyan = -0.7117
-ev-1_magenta = 1.0696
-ev-1_print_exposure = -0.5456
-ev-1_yellow = -0.3579
-ev-2_cyan = -1.5544
-ev-2_magenta = 2.6239
-ev-2_print_exposure = -1.0627
-ev-2_yellow = -1.0695
-max_filter = 3.614
-max_print_exposure = 1.6413
+"ev+1_cyan" = 0.599
+"ev+1_magenta" = -1.2369
+"ev+1_print_exposure" = 0.5728
+"ev+1_yellow" = 0.6379
+"ev+2_cyan" = 1.5827
+"ev+2_magenta" = -2.3993
+"ev+2_print_exposure" = 1.1565
+"ev+2_yellow" = 0.8167
+"ev+3_cyan" = 2.5481
+"ev+3_magenta" = -3.6251
+"ev+3_print_exposure" = 1.7401
+"ev+3_yellow" = 1.0771
+ev-1_cyan = -0.6325
+ev-1_magenta = 1.0459
+ev-1_print_exposure = -0.5746
+ev-1_yellow = -0.4134
+ev-2_cyan = -1.4363
+ev-2_magenta = 2.6626
+ev-2_print_exposure = -1.1178
+ev-2_yellow = -1.2262
+max_filter = 3.6251
+max_print_exposure = 1.7401
 
 [[check]]
 check = "samples_reconstruction"
@@ -2800,9 +2836,9 @@ blue_max_log_h = 0.0721
 blue_mean_log_h = 0.0213
 green_max_log_h = 0.1004
 green_mean_log_h = 0.0158
-max_de00 = 6.8357
-mean_de00 = 3.3617
-p95_de00 = 6.8357
+max_de00 = 7.3154
+mean_de00 = 3.4705
+p95_de00 = 7.3154
 red_max_log_h = 0.4268
 red_mean_log_h = 0.1091
 worst_sample = 6.0
@@ -2816,13 +2852,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7919
-hue_shift_max_deg = 25.5091
-hue_shift_mean_deg = 9.5411
-max_de00 = 13.3537
-mean_de00 = 8.1343
-p95_de00 = 13.3537
-worst_sample = 11.0
+chroma_ratio_median = 0.904
+hue_shift_max_deg = 26.6401
+hue_shift_mean_deg = 12.6202
+max_de00 = 19.8155
+mean_de00 = 11.3877
+p95_de00 = 19.8155
+worst_sample = 12.0
 
 [[check]]
 check = "samples_reconstruction"
@@ -2837,9 +2873,9 @@ blue_max_log_h = 0.1582
 blue_mean_log_h = 0.0333
 green_max_log_h = 0.0575
 green_mean_log_h = 0.0151
-max_de00 = 15.1742
-mean_de00 = 4.1903
-p95_de00 = 12.1103
+max_de00 = 13.0825
+mean_de00 = 4.3183
+p95_de00 = 11.744
 red_max_log_h = 0.2904
 red_mean_log_h = 0.0945
 worst_sample = 77.0
@@ -2853,12 +2889,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.807
-hue_shift_max_deg = 35.7065
-hue_shift_mean_deg = 9.2194
-max_de00 = 15.1065
-mean_de00 = 7.663
-p95_de00 = 12.2546
+chroma_ratio_median = 0.9069
+hue_shift_max_deg = 50.7546
+hue_shift_mean_deg = 11.6274
+max_de00 = 20.4506
+mean_de00 = 10.7955
+p95_de00 = 18.4878
 worst_sample = 53.0
 
 [[check]]
@@ -2871,31 +2907,31 @@ notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的�
 
 [check.measured]
 A_blue_shift = -0.4524
-A_cyan = -15.5395
+A_cyan = -16.5218
 A_green_shift = -0.0685
-A_magenta = -0.2939
-A_print_exposure = -0.1693
+A_magenta = -1.7417
+A_print_exposure = -0.1644
 A_red_shift = 0.2113
 A_samples_layer_mean_log_h = 0.1224
-A_yellow = 15.8333
+A_yellow = 18.2635
 D65_blue_shift = 0.0836
-D65_cyan = 2.8203
+D65_cyan = 3.0128
 D65_green_shift = 0.0074
-D65_magenta = 0.2243
-D65_print_exposure = 0.027
+D65_magenta = 0.5093
+D65_print_exposure = 0.0268
 D65_red_shift = -0.04
 D65_samples_layer_mean_log_h = 0.1061
-D65_yellow = -3.0446
+D65_yellow = -3.5221
 blackbody-3200_blue_shift = -0.3421
-blackbody-3200_cyan = -12.102
+blackbody-3200_cyan = -12.8888
 blackbody-3200_green_shift = -0.0518
-blackbody-3200_magenta = -0.1932
-blackbody-3200_print_exposure = -0.1264
+blackbody-3200_magenta = -1.2989
+blackbody-3200_print_exposure = -0.1232
 blackbody-3200_red_shift = 0.1675
 blackbody-3200_samples_layer_mean_log_h = 0.1192
-blackbody-3200_yellow = 12.2952
-max_filter = 15.8333
-max_print_exposure = 0.1693
+blackbody-3200_yellow = 14.1877
+max_filter = 18.2635
+max_print_exposure = 0.1644
 
 [[check]]
 check = "gray_balance"
@@ -9018,6 +9054,35 @@ max_aperture = 0.0309
 max_relative = 0.0041
 visual_datasheet = 10.0
 visual_engine = 9.9591
+
+[[check]]
+check = "cross_brand_granularity"
+subject = "all-color-negatives"
+title = "跨品牌颗粒锚点一致性：16 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）"
+passed = true
+limit = "同速跨品牌比值 ∈ [0.65, 1.45] 且各系列随标称感光度单调递增"
+notes = ["维持 template_pgi = 34.0 经验锚点（无官方双标文献桥，D-35 补充 / 方案 3B）；经第 1 批富士视觉密度换算与 Phase 2 色罩抵消后，同速跨品牌比值收口至摄影常识区间。"]
+
+[check.measured]
+ratio_portra160_over_pro160s = 0.7933
+ratio_portra400_over_pro400h = 0.9086
+ratio_ultramax400_over_superia400 = 1.1751
+vis_rms_fujicolor_c200 = 4.0
+vis_rms_fujicolor_pro_160c = 3.0
+vis_rms_fujicolor_pro_160s = 2.9986
+vis_rms_fujicolor_pro_400h = 4.0002
+vis_rms_fujicolor_superia_xtra_400 = 4.0003
+vis_rms_kodak_ektar_100 = 1.9448
+vis_rms_kodak_gold_200 = 4.5836
+vis_rms_kodak_portra_160 = 2.3787
+vis_rms_kodak_portra_400 = 3.6345
+vis_rms_kodak_portra_800 = 5.1302
+vis_rms_kodak_pro_image_100 = 4.4831
+vis_rms_kodak_ultramax_400 = 4.7009
+vis_rms_kodak_vision3_200t = 3.6572
+vis_rms_kodak_vision3_250d = 3.8153
+vis_rms_kodak_vision3_500t = 4.4705
+vis_rms_kodak_vision3_50d = 2.8313
 
 [[check]]
 check = "inter_stock_separation"

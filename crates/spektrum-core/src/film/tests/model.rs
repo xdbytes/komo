@@ -206,7 +206,11 @@ fn library_models_build_once_across_threads() {
 #[test]
 fn cached_pairs_are_bounded() {
     let cache = ModelCache::new(1);
-    let pair = |negative, paper| cache.pair(negative, paper).unwrap();
+    let pair = |negative, paper| {
+        cache
+            .pair(negative, paper, crate::film::PrintSurface::Clean)
+            .unwrap()
+    };
     let first = pair(data::portra(), data::endura());
     let second = pair(data::vision3(), data::endura());
     // 用一下第一对，让第二对变成最久没用的，再挤进第三对。
@@ -1029,4 +1033,223 @@ fn nonlinear_dir_and_fuji_donor_properties() {
     );
     assert!((c_with_donor[1] - c_without_donor[1]).abs() < 1e-12);
     assert!((c_with_donor[2] - c_without_donor[2]).abs() < 1e-12);
+}
+
+/// 规格第 25.1 节（Phase 3）：VISION 2383 电影正片 LAD (1.09/1.06/1.03) 定时、5400 K 氙灯放映白适应、
+/// 暖白清片基与青冷暗部、UV 截止 3 通道窄带加法印片灯及离散误差。
+#[test]
+fn vision_2383_lad_timing_and_xenon_adaptation() {
+    use crate::densitometry::STATUS_A;
+    use crate::film::model::additive_printer_light;
+    use crate::film::{
+        PRINT_FILM_LAD_GROSS, PRINT_FILM_UV_CUTOFF_NM, integral_densities, print_film_lad_dyes,
+        spectral, spectral_density,
+    };
+
+    // 1. UV 截止 3 通道窄带加法印片灯：400 nm 以下严格归零，红/绿/蓝峰彼此分离
+    for ch in 0..3 {
+        let light = additive_printer_light(ch);
+        for (i, &val) in light.iter().enumerate() {
+            if spectral::lambda(i) < PRINT_FILM_UV_CUTOFF_NM {
+                assert_eq!(
+                    val,
+                    0.0,
+                    "通道 {ch} 在 {} nm 应 UV 截止",
+                    spectral::lambda(i)
+                );
+            }
+        }
+        let peak_idx = light
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .unwrap()
+            .0;
+        let peak_nm = spectral::lambda(peak_idx);
+        let expected_range = match ch {
+            0 => 675.0..=705.0,
+            1 => 540.0..=565.0,
+            _ => 450.0..=475.0,
+        };
+        assert!(
+            expected_range.contains(&peak_nm),
+            "加法灯通道 {ch} 峰值 {peak_nm} nm 不在预期区间 {expected_range:?}"
+        );
+    }
+
+    // 2. VISION3 250D → VISION 2383：0 EV 中灰精确命中 gross Status A LAD (1.09, 1.06, 1.03)
+    let stock_2383 = data::vision_2383();
+    let model = data::vision3_2383_model();
+    let p_lad = print_film_lad_dyes(stock_2383).unwrap();
+    let tr_mid = reference::trace(model, &crate::film::FilmParams::default(), [MIDDLE_GRAY; 3]);
+    let mins: [f64; 3] = std::array::from_fn(|k| {
+        stock_2383.characteristic[k]
+            .iter()
+            .map(|p| p[1])
+            .fold(f64::MAX, f64::min)
+    });
+    let products = spectral::products(&STATUS_A);
+    let base = stock_2383.dmin.unwrap_or([0.0; spectral::COUNT]);
+    let d_net = integral_densities(
+        &products,
+        &spectral_density(&base, &stock_2383.dye, tr_mid.p),
+    );
+    for k in 0..3 {
+        let gross = d_net[k] + mins[k];
+        assert!(
+            (gross - PRINT_FILM_LAD_GROSS[k]).abs() < 1e-4,
+            "2383 通道 {k} gross Status A = {gross:.6}，目标 {}",
+            PRINT_FILM_LAD_GROSS[k]
+        );
+        assert!(
+            (tr_mid.p[k] - p_lad[k]).abs() < 1e-6,
+            "2383 通道 {k} 染料量偏差过大"
+        );
+    }
+
+    // 3. 5400 K 氙灯 Bradford 白适应：LAD 灰片严格中性，清片基暖白 max = 1.0，深暗部青冷
+    let mid_rgb = tr_mid.rgb;
+    assert!(
+        (mid_rgb[0] - mid_rgb[1]).abs() < 2e-4 && (mid_rgb[1] - mid_rgb[2]).abs() < 2e-4,
+        "2383 LAD 灰片应严格中性：{mid_rgb:?}"
+    );
+    assert!(
+        (mid_rgb[1] - 0.11).abs() < 0.015,
+        "2383 LAD 灰片亮度应约 0.11：{mid_rgb:?}"
+    );
+    let clear_rgb = reference::scan(model, [0.0; 3]).rgb;
+    let clear_max = clear_rgb[0].max(clear_rgb[1]).max(clear_rgb[2]);
+    assert!(
+        (clear_max - 1.0).abs() < 1e-4,
+        "清片基最大通道应为 1.0：{clear_rgb:?}"
+    );
+    assert!(
+        clear_rgb[0] > clear_rgb[2] + 0.08,
+        "清片基高光应呈暖白（R > B）：{clear_rgb:?}"
+    );
+    let dark_rgb = reference::scan(model, p_lad.map(|v| v * 2.2)).rgb;
+    assert!(
+        dark_rgb[2] > dark_rgb[0],
+        "深暗部应呈电影青冷反差（B > R）：{dark_rgb:?}"
+    );
+}
+
+/// 规格第 25.2 节（Phase 3）：实体反射相纸表面质感（Clean / Glossy / Lustre / Matte），
+/// 覆盖彩色相纸与黑白相纸的物理单调性、Clean 逐位不变及 65³ 扫描表离散误差检验。
+#[test]
+fn print_surface_optics_and_discretization() {
+    use crate::film::PrintSurface;
+
+    // 1. 彩色反射相纸：Clean 与 build() 逐位一致；光泽 → 绒面 → 哑光 纸白单调微敛、深暗部单调抬黑
+    let m_default = data::default_pair();
+    let m_clean =
+        FilmModel::build_with_surface(data::portra(), data::supra_endura(), PrintSurface::Clean)
+            .unwrap();
+    assert_eq!(*m_default, m_clean, "Clean 纸面必须与默认建表逐位一致");
+
+    let mut white_luma = Vec::new();
+    let mut black_luma = Vec::new();
+    for surface in PrintSurface::ALL {
+        let m =
+            FilmModel::build_with_surface(data::portra(), data::supra_endura(), surface).unwrap();
+        let w = reference::scan(&m, [0.0; 3]).rgb;
+        let b = reference::scan(&m, [3.0; 3]).rgb;
+        white_luma.push(reference::luminance(w));
+        black_luma.push(reference::luminance(b));
+        // 核对与精确反射率公式在片基与高密度端一致
+        let expected_w = surface.apply_reflectance(1.0);
+        assert!(
+            (w[1] - expected_w).abs() < 2e-3,
+            "彩色相纸 {:?} 纸白偏差：实测 {:?} 预期 {expected_w}",
+            surface,
+            w
+        );
+        if surface != PrintSurface::Clean {
+            assert!(
+                b[1] >= surface.flare() - 1e-4,
+                "彩色相纸 {:?} 暗部应不低于眩光底噪：{b:?}",
+                surface
+            );
+        }
+    }
+    for i in 0..3 {
+        assert!(
+            white_luma[i] > white_luma[i + 1],
+            "纸白应单调微敛：{white_luma:?}"
+        );
+        assert!(
+            black_luma[i] < black_luma[i + 1],
+            "暗部眩光应单调抬黑：{black_luma:?}"
+        );
+    }
+
+    // 2. 彩色 Matte 扫描表离散误差 ≤ 0.25 个 10 位码值
+    let m_matte = data::portra_supra_matte_model();
+    let paper = data::supra_endura();
+    let d65 = spectral::d65();
+    let cmf = spectral::cmf();
+    let norm: f64 = (0..spectral::COUNT).map(|i| d65[i] * cmf[i][1]).sum();
+    let mut worst_code = 0.0f64;
+    for r in 0..=10 {
+        for g in 0..=10 {
+            for b in 0..=10 {
+                let p = [
+                    m_matte.scan.range[0][1] * r as f64 / 10.0,
+                    m_matte.scan.range[1][1] * g as f64 / 10.0,
+                    m_matte.scan.range[2][1] * b as f64 / 10.0,
+                ];
+                let lut_rgb = reference::scan(m_matte, p).rgb;
+                let exact_xyz: [f64; 3] = std::array::from_fn(|k| {
+                    (0..spectral::COUNT)
+                        .map(|i| {
+                            let rho0 = 10f64.powf(
+                                -(p[0] * paper.dye[0][i]
+                                    + p[1] * paper.dye[1][i]
+                                    + p[2] * paper.dye[2][i]),
+                            );
+                            d65[i] * cmf[i][k] * PrintSurface::Matte.apply_reflectance(rho0) / norm
+                        })
+                        .sum()
+                });
+                let exact_rgb_raw =
+                    crate::input_transform::reference::mat_vec(&m_matte.xyz_to_rgb, exact_xyz);
+                let exact_rgb: [f64; 3] =
+                    std::array::from_fn(|k| exact_rgb_raw[k] / m_matte.white_rgb[k]);
+                for k in 0..3 {
+                    let srgb = |v: f64| {
+                        let v = v.clamp(0.0, 1.0);
+                        if v <= 0.0031308 {
+                            12.92 * v
+                        } else {
+                            1.055 * v.powf(1.0 / 2.4) - 0.055
+                        }
+                    };
+                    worst_code =
+                        worst_code.max((srgb(lut_rgb[k]) - srgb(exact_rgb[k])).abs() * 1023.0);
+                }
+            }
+        }
+    }
+    eprintln!("Matte 65³ 扫描表离散误差：{worst_code:.4} 个 10 位码值（阈值 0.25）");
+    assert!(worst_code <= 0.25);
+
+    // 3. 黑白反射相纸：Clean 逐位不变，Matte 柔和抬黑与纸白微敛且 R = G = B 逐位成立
+    let bw_clean = data::tri_x_rc_model();
+    let bw_matte = data::tri_x_rc_matte_model();
+    let params = crate::film::FilmParams::default();
+    let off_clean = reference::print_offsets(bw_clean, &params);
+    let off_matte = reference::print_offsets(bw_matte, &params);
+    assert_eq!(off_clean, off_matte, "黑白切换纸面不改中灰自动平衡");
+    let black_clean = reference::bw_print(bw_clean, off_clean, 0.0).reflectance;
+    let black_matte = reference::bw_print(bw_matte, off_matte, 0.0).reflectance;
+    assert!(
+        black_matte > black_clean + 0.02,
+        "黑白哑光纸应明显柔和抬黑：{black_clean} -> {black_matte}"
+    );
+    let high_clean = reference::bw_print(bw_clean, off_clean, 3.0).reflectance;
+    let high_matte = reference::bw_print(bw_matte, off_matte, 3.0).reflectance;
+    assert!(
+        high_matte < high_clean - 0.03,
+        "黑白哑光纸白应微敛：{high_clean} -> {high_matte}"
+    );
 }

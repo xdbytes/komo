@@ -15,9 +15,10 @@ use super::reference;
 use super::scene_light::SceneLight;
 use super::spectral::{self, COUNT, Spectrum};
 use super::stock::{FilmStock, GranularityData, Illuminant, SpatialParams, StockKind};
-use crate::densitometry::integral_density;
+use super::surface::PrintSurface;
+use crate::densitometry::{STATUS_A, integral_density};
 use crate::input_transform::reference::{
-    D65, Mat3, REC2020_PRIMARIES, mat_inv, mat_vec, rgb_to_xyz,
+    D65, Mat3, REC2020_PRIMARIES, bradford, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
 };
 
 /// 染料量曲线的点数（第 1.4 节）。
@@ -32,6 +33,16 @@ pub const SCAN_TABLE_SIZE: usize = 65;
 pub const PRINT_LIGHT_KELVIN: f64 = 3200.0;
 /// 正常曝光点的灰：工作空间 0.18（D-28），自动平衡也印成 0.18（第 13.3 节）。
 pub const MIDDLE_GRAY: f64 = 0.18;
+/// Kodak H-1-2383 官方 gross Status A LAD 目标（红、绿、蓝，规格第 25.1 节）。
+pub const PRINT_FILM_LAD_GROSS: [f64; 3] = [1.09, 1.06, 1.03];
+/// 电影正片放映厅观看氙弧灯近似连续谱色温（K，规格第 25.1 节）。
+pub const PRINT_FILM_XENON_KELVIN: f64 = 5400.0;
+/// 电影正片 3 通道窄带加法印片灯中心波长（红、绿、蓝，nm，规格第 25.1 节）。
+pub const PRINT_FILM_ADDITIVE_CENTERS_NM: [f64; 3] = [685.0, 548.0, 455.0];
+/// 电影正片 3 通道窄带加法印片灯半高全宽（nm，规格第 25.1 节）。
+pub const PRINT_FILM_ADDITIVE_FWHM_NM: f64 = 35.0;
+/// 电影正片加法印片灯 UV 截止波长（Kodak WRATTEN No. 2B，nm，规格第 25.1 节）。
+pub const PRINT_FILM_UV_CUTOFF_NM: f64 = 400.0;
 
 /// 反解和自动平衡的残差要求（第 11.2、13.3 节）。
 const NEWTON_TOLERANCE: f64 = 1e-12;
@@ -142,10 +153,11 @@ impl NegativeModel {
     }
 }
 
-/// 只和印放介质有关的表和常数（第 14、15 节）：换负片时不用重建。
+/// 只和印放介质有关的表和常数（第 14、15、25 节）：换负片时不用重建。
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PaperModel {
     pub id: String,
+    pub surface: PrintSurface,
     pub curve: Arc<DyeCurve>,
     pub scan: Arc<Lut3>,
     pub xyz_to_rgb: Mat3,
@@ -153,26 +165,59 @@ pub(super) struct PaperModel {
 }
 
 impl PaperModel {
-    /// 染料量曲线、扫描表、片基白。`paper` 不是印放介质时报错。
+    /// 染料量曲线、扫描表、片基白（默认 `PrintSurface::Clean`）。`paper` 不是印放介质时报错。
     pub fn build(paper: &FilmStock) -> Result<Self, ModelError> {
+        Self::build_with_surface(paper, PrintSurface::Clean, None)
+    }
+
+    /// 按指定纸面质感构建印放介质模型（规格第 25.1、25.2 节）：
+    /// - 反射相纸（`StockKind::Paper`）：将 `surface` 的第一表面眩光与纸基反射率吸收进 L5 65³ 扫描表；
+    /// - 透射电影正片（`StockKind::PrintFilm`）：忽略 `surface`（按 `Clean` 归一化），使用 5400 K 氙灯与
+    ///   LAD Bradford 色适应矩阵及标量清片基白归一。
+    ///
+    /// 若已持有同款相纸的 `existing_curve`，直接复用避免重复反解 4096 点曲线。
+    pub fn build_with_surface(
+        paper: &FilmStock,
+        surface: PrintSurface,
+        existing_curve: Option<Arc<DyeCurve>>,
+    ) -> Result<Self, ModelError> {
         if !paper.kind.is_print_media() {
             return Err(ModelError::Kind {
                 id: paper.id.clone(),
                 expected: StockKind::Paper,
             });
         }
-        let curve = dye_curve(paper)?;
+        let effective_surface = if paper.kind == StockKind::Paper {
+            surface
+        } else {
+            PrintSurface::Clean
+        };
+        let curve = match existing_curve {
+            Some(c) => c,
+            None => Arc::new(dye_curve(paper)?),
+        };
         let mut scan_range = value_range(&curve);
         for axis in &mut scan_range {
             axis[0] = axis[0].min(0.0);
         }
-        let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+        let (xyz_to_rgb, white_rgb) = if paper.kind == StockKind::PrintFilm {
+            print_film_scan_setup(paper)?
+        } else {
+            let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+            let white_rgb = scan_base_white_rgb(paper, &xyz_to_rgb);
+            (xyz_to_rgb, white_rgb)
+        };
         Ok(Self {
             id: paper.id.clone(),
-            curve: Arc::new(curve),
-            scan: Arc::new(scan_table(paper, scan_range)),
-            white_rgb: scan_base_white_rgb(paper, &xyz_to_rgb),
+            surface: effective_surface,
+            curve,
+            scan: Arc::new(scan_table_with_surface(
+                paper,
+                scan_range,
+                effective_surface,
+            )),
             xyz_to_rgb,
+            white_rgb,
         })
     }
 }
@@ -200,7 +245,7 @@ impl BwPaperModel {
     }
 }
 
-/// 黑白印放后段（黑白负片 → 黑白可变反差相纸）的号数表与自动平衡（第 22.7 节）。
+/// 黑白印放后段（黑白负片 → 黑白可变反差相纸）的号数表、自动平衡与纸面质感（第 22.7、25.2 节）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct BwPrint {
     pub paper: String,
@@ -208,18 +253,22 @@ pub struct BwPrint {
     pub table: Arc<GradeTable>,
     /// 自动平衡 b：正常曝光点中灰的负片净密度 `d_ref`（第 22.7 节）。
     pub balance: f64,
+    /// 黑白反射相纸表面质感（第 25.2 节，默认 `Clean`）。
+    pub surface: PrintSurface,
 }
 
-/// 光学印放后段（彩色负片 → 反射相纸或透射电影正片）的表与自动平衡（第 13–14 节）。
+/// 光学印放后段（彩色负片 → 反射相纸或透射电影正片）的表与自动平衡（第 13–14、25 节）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpticalPrint {
     pub paper: String,
-    /// 印放表 c → lgH′⁰（第 13.1 节），33³。
+    /// 印放表 c → lgH′⁰（第 13.1、25.1 节），33³。
     pub print: Lut3,
     /// 相纸或电影正片的染料量曲线 P_j（第 14 节）。
     pub paper_curve: Arc<DyeCurve>,
-    /// 自动平衡 b（第 13.3 节）。
+    /// 自动平衡 b（第 13.3、25.1 节）。
     pub balance: [f64; 3],
+    /// 反射相纸表面质感（透射电影正片恒为 `Clean`，第 25.2 节）。
+    pub surface: PrintSurface,
 }
 
 /// 胶片模型的后段输出路径（第 13–15、21.5、22.7、23 节）。
@@ -317,13 +366,25 @@ impl FilmModel {
         }
     }
 
-    /// 由负片 `negative` 和相纸 `paper` 建表、算自动平衡，不经过缓存。要反复换胶片、相纸时用
-    /// [`FilmLibrary::model`](super::FilmLibrary::model)，它把建好的表留着（规格第 7.1 节）。
+    /// 由负片 `negative` 和相纸 `paper` 建表、算自动平衡（默认 `PrintSurface::Clean`），不经过缓存。
+    /// 要反复换胶片、相纸时用 [`FilmLibrary::model`](super::FilmLibrary::model)，它把建好的表留着（规格第 7.1 节）。
     pub fn build(negative: &FilmStock, paper: &FilmStock) -> Result<Self, ModelError> {
+        Self::build_with_surface(negative, paper, PrintSurface::Clean)
+    }
+
+    /// 由负片 `negative`、印放介质 `paper` 与反射相纸表面质感 `surface` 建表，不经过缓存（规格第 25.2 节）。
+    /// 对电影正片 `PrintFilm` 忽略 `surface`（恒为 `Clean`）；对非 `Clean` 的彩色反射相纸，自动平衡仍按
+    /// `Clean` 扫描表定标以保留纸白微敛与眩光抬黑。
+    pub fn build_with_surface(
+        negative: &FilmStock,
+        paper: &FilmStock,
+        surface: PrintSurface,
+    ) -> Result<Self, ModelError> {
         if negative.kind == StockKind::BwNegative {
-            return Ok(Self::assemble_bw(
+            return Ok(Self::assemble_bw_with_surface(
                 &NegativeModel::build(negative)?,
                 &BwPaperModel::build(paper)?,
+                surface,
             ));
         }
         if negative.kind != StockKind::Negative {
@@ -332,12 +393,15 @@ impl FilmModel {
                 expected: StockKind::Negative,
             });
         }
-        Self::assemble(
-            negative,
-            paper,
-            &NegativeModel::build(negative)?,
-            &PaperModel::build(paper)?,
-        )
+        let negative_model = NegativeModel::build(negative)?;
+        if paper.kind == StockKind::Paper && surface != PrintSurface::Clean {
+            let clean_paper = PaperModel::build(paper)?;
+            let clean_model = Self::assemble(negative, paper, &negative_model, &clean_paper)?;
+            let surface_paper =
+                PaperModel::build_with_surface(paper, surface, Some(clean_paper.curve.clone()))?;
+            return Ok(Self::with_paper_surface(&clean_model, &surface_paper));
+        }
+        Self::assemble(negative, paper, &negative_model, &PaperModel::build(paper)?)
     }
 
     /// 由彩色正片（反转片）`reversal` 单独建表，不经过缓存（规格第 21 节，D-39）。
@@ -438,6 +502,7 @@ impl FilmModel {
                 print: print_table(negative, paper, value_range(&negative_model.curve)),
                 paper_curve: paper_model.curve.clone(),
                 balance: [0.0; 3],
+                surface: paper_model.surface,
             }),
             scan: paper_model.scan.clone(),
             xyz_to_rgb: paper_model.xyz_to_rgb,
@@ -448,6 +513,19 @@ impl FilmModel {
             opt.balance = balance;
         }
         Ok(model)
+    }
+
+    /// 由同一对 `(negative, paper)` 的 `Clean` 光学印放模型替换 L5 扫描表得到带纸面质感的模型：
+    /// 复用 33³ 印放表、相纸曲线与 `Clean` 自动平衡，确保切换纸面不重平衡（规格第 25.2 节）。
+    pub(super) fn with_paper_surface(clean: &Self, paper_model: &PaperModel) -> Self {
+        let mut model = clean.clone();
+        if let PrintOutput::Optical(opt) = &mut model.output {
+            opt.surface = paper_model.surface;
+        }
+        model.scan = paper_model.scan.clone();
+        model.xyz_to_rgb = paper_model.xyz_to_rgb;
+        model.white_rgb = paper_model.white_rgb;
+        model
     }
 
     /// 反转片前段表建好以后，再建直接透射扫描表（规格第 21.5 节）。
@@ -483,7 +561,11 @@ impl FilmModel {
 impl FilmModel {
     /// 黑白负片的前段表、黑白相纸的号数表建好以后，算自动平衡（第 22.7 节）：`b = d_ref`，正常曝光点的
     /// 中灰在任何号数下都印成 0.18。闭式解，不用迭代。
-    pub(super) fn assemble_bw(negative_model: &NegativeModel, paper_model: &BwPaperModel) -> Self {
+    pub(super) fn assemble_bw_with_surface(
+        negative_model: &NegativeModel,
+        paper_model: &BwPaperModel,
+        surface: PrintSurface,
+    ) -> Self {
         let d_ref =
             reference::curve_lookup(&negative_model.curve, [negative_model.log_h_ref; 3])[0];
         Self {
@@ -502,6 +584,7 @@ impl FilmModel {
                 paper: paper_model.id.clone(),
                 table: paper_model.table.clone(),
                 balance: d_ref,
+                surface,
             }),
             scan: Arc::new(Lut3 {
                 size: 2,
@@ -821,16 +904,42 @@ pub fn node_value(range: [f64; 2], size: usize, n: usize) -> f64 {
 }
 
 // ---------------------------------------------------------------------------
-// 第 13 节 L3 印放表
+// 第 13、25.1 节 L3 印放表
 // ---------------------------------------------------------------------------
 
-/// 规格 13.1：lgH′⁰_k(c) = lg( Σ S′_k L 10^(−D(c)) / Σ S′_k L )，L 是 3200 K 黑体，S′_k 是相纸第 k 层的
-/// 光谱感光度（线性，只用形状），D(c) 是负片的光谱密度（第 11.1 节）。
+/// 规格 25.1：电影正片（`StockKind::PrintFilm`）3 通道窄带加法印片灯光谱：
+/// `L_k(λ) = L_3200K(λ) · 1_{λ ≥ 400 nm} · exp(-(λ - μ_k)² / (2σ²))`，
+/// 模拟 Bell & Howell 6123 类加法电影印片机配合 WRATTEN No. 2B UV 截止滤片。
+pub fn additive_printer_light(channel: usize) -> Spectrum {
+    let base = spectral::blackbody(PRINT_LIGHT_KELVIN);
+    let center = PRINT_FILM_ADDITIVE_CENTERS_NM[channel];
+    let sigma = PRINT_FILM_ADDITIVE_FWHM_NM / (2.0 * (2.0 * 2f64.ln()).sqrt());
+    let inv_2sig2 = 1.0 / (2.0 * sigma * sigma);
+    std::array::from_fn(|i| {
+        let nm = spectral::lambda(i);
+        if nm < PRINT_FILM_UV_CUTOFF_NM {
+            0.0
+        } else {
+            let d = nm - center;
+            base[i] * (-d * d * inv_2sig2).exp()
+        }
+    })
+}
+
+/// 规格 13.1、25.1：lgH′⁰_k(c) = lg( Σ S′_k L_k 10^(−D(c)) / Σ S′_k L_k )，
+/// 反射相纸 L_k 取 3200 K 黑体（D-28），电影正片（`StockKind::PrintFilm`）取 UV 截止 3 通道窄带加法灯；
+/// S′_k 是印放介质第 k 层的光谱感光度（线性，只用形状），D(c) 是负片的光谱密度（第 11.1 节）。
 /// 10^(−D) 按 10^(−D_min) · Π_j 10^(−c_j d_j) 算（数学上相同），各轴的因子先算好。
 pub fn print_table(negative: &FilmStock, paper: &FilmStock, range: [[f64; 2]; 3]) -> Lut3 {
-    let light = spectral::blackbody(PRINT_LIGHT_KELVIN);
+    let lights: [Spectrum; 3] = if paper.kind == StockKind::PrintFilm {
+        std::array::from_fn(additive_printer_light)
+    } else {
+        let bb = spectral::blackbody(PRINT_LIGHT_KELVIN);
+        [bb; 3]
+    };
     let base = negative.dmin.expect("负片的胶片包校验过最小密度");
     let weights: [Spectrum; 3] = std::array::from_fn(|k| {
+        let light = &lights[k];
         let raw: Spectrum = std::array::from_fn(|i| {
             10f64.powf(paper.sensitivity[k][i]) * light[i] * 10f64.powf(-base[i])
         });
@@ -853,32 +962,113 @@ pub fn print_table(negative: &FilmStock, paper: &FilmStock, range: [[f64; 2]; 3]
 }
 
 // ---------------------------------------------------------------------------
-// 第 15 节 L5 扫描表
+// 第 15、25.1、25.2 节 L5 扫描表与电影正片 LAD 放映厅白适应
 // ---------------------------------------------------------------------------
 
-/// 规格 15：
-/// - 反射相纸（`Paper`，无 `dmin`）：反射率 ρ(λ) = 10^(−Σ p_j a_j(λ))；
-/// - 透射电影正片（`PrintFilm`，可选 `dmin`）：透射率 τ(λ) = 10^(−(base(λ) + Σ p_j a_j(λ)))，
-///   其中 `base = dmin.unwrap_or(0)`。
-///
-/// 均按 D65 与 CIE 1931 2° 积分得 XYZ，存 lg X、lg Y、lg Z。
-pub fn scan_table(paper: &FilmStock, range: [[f64; 2]; 3]) -> Lut3 {
-    let d65 = spectral::d65();
+/// 规格 25.1：由电影正片特性曲线最低点与 Kodak H-1-2383 gross Status A LAD 目标 `(1.09, 1.06, 1.03)`
+/// 反解正片 LAD 染料量 `p_LAD`。
+pub fn print_film_lad_dyes(paper: &FilmStock) -> Result<[f64; 3], ModelError> {
+    let products = spectral::products(&STATUS_A);
+    let base = paper.dmin.unwrap_or([0.0; COUNT]);
+    let minimum = paper
+        .characteristic
+        .clone()
+        .map(|c| c.iter().map(|p| p[1]).fold(f64::MAX, f64::min));
+    let target: [f64; 3] = std::array::from_fn(|k| (PRINT_FILM_LAD_GROSS[k] - minimum[k]).max(0.0));
+    invert(&products, &paper.dye, &base, target, [1.0; 3]).ok_or_else(|| ModelError::Inversion {
+        id: paper.id.clone(),
+        log_h: 0.0,
+    })
+}
+
+/// 规格 25.1：电影正片在 5400 K 氙灯下的放映白适应矩阵 `M_Rec2020 · M_Bradford(W_LAD → W_D65)`
+/// 及标量开放片门白归一因子 `[s_white; 3]`（保留暖白高光与深青暗部，且清片基最高通道恒为 1.0）。
+fn print_film_scan_setup(paper: &FilmStock) -> Result<(Mat3, [f64; 3]), ModelError> {
+    let p_lad = print_film_lad_dyes(paper)?;
+    let xenon = spectral::blackbody(PRINT_FILM_XENON_KELVIN);
     let cmf = spectral::cmf();
-    let norm: f64 = (0..COUNT).map(|i| d65[i] * cmf[i][1]).sum();
+    let norm: f64 = (0..COUNT).map(|i| xenon[i] * cmf[i][1]).sum();
+    let base = paper.dmin.unwrap_or([0.0; COUNT]);
+    let xyz_of = |p: [f64; 3]| -> [f64; 3] {
+        let d = spectral_density(&base, &paper.dye, p);
+        std::array::from_fn(|k| {
+            (0..COUNT)
+                .map(|i| xenon[i] * cmf[i][k] * 10f64.powf(-d[i]) / norm)
+                .sum()
+        })
+    };
+    let xyz_clear = xyz_of([0.0; 3]);
+    let xyz_lad = xyz_of(p_lad);
+    let w_lad = xyz_lad.map(|v| v / xyz_lad[1]);
+    let w_d65 = Colorimetry::new().white_xyz;
+    let ca = bradford(w_lad, w_d65);
+    let rec2020 = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+    let xyz_to_rgb = mat_mul(&rec2020, &ca);
+    let clear_rgb = mat_vec(&xyz_to_rgb, xyz_clear);
+    let s_white = clear_rgb[0].max(clear_rgb[1]).max(clear_rgb[2]);
+    Ok((xyz_to_rgb, [s_white; 3]))
+}
+
+/// 规格 15、25.1、25.2：构建 65³ L5 扫描表（默认 `PrintSurface::Clean`）。
+pub fn scan_table(paper: &FilmStock, range: [[f64; 2]; 3]) -> Lut3 {
+    scan_table_with_surface(paper, range, PrintSurface::Clean)
+}
+
+/// 规格 15、25.1、25.2：
+/// - 反射相纸（`Paper`）：在 D65 下积分，并按 `surface` 吸收第一表面眩光与纸基反射率
+///   `ρ_eff(λ) = (1 − r_flare) · ρ_base · ρ_0(λ) + r_flare`（`Clean` 逐位不变）；
+/// - 透射电影正片（`PrintFilm`）：在 5400 K 氙灯下积分（忽略 `surface`）；
+/// - 透射反转片（`Reversal`）：在 D65 下积分（忽略 `surface`）。
+///
+/// 均按 CIE 1931 2° 积分得 XYZ，存 lg X、lg Y、lg Z。
+pub fn scan_table_with_surface(
+    paper: &FilmStock,
+    range: [[f64; 2]; 3],
+    surface: PrintSurface,
+) -> Lut3 {
+    let illuminant = if paper.kind == StockKind::PrintFilm {
+        spectral::blackbody(PRINT_FILM_XENON_KELVIN)
+    } else {
+        spectral::d65()
+    };
+    let cmf = spectral::cmf();
+    let norm: f64 = (0..COUNT).map(|i| illuminant[i] * cmf[i][1]).sum();
     let base_trans: Spectrum = match paper.dmin {
         Some(base) => std::array::from_fn(|i| 10f64.powf(-base[i])),
         None => [1.0; COUNT],
     };
-    let weights: [Spectrum; 3] =
-        std::array::from_fn(|k| std::array::from_fn(|i| d65[i] * cmf[i][k] * base_trans[i] / norm));
+    let effective_surface = if paper.kind == StockKind::Paper {
+        surface
+    } else {
+        PrintSurface::Clean
+    };
+    let (scale, flare) = effective_surface.scale_and_flare();
+    let weights: [Spectrum; 3] = std::array::from_fn(|k| {
+        std::array::from_fn(|i| illuminant[i] * cmf[i][k] * base_trans[i] / norm)
+    });
+    let flare_xyz: [f64; 3] = if effective_surface == PrintSurface::Clean {
+        [0.0; 3]
+    } else {
+        std::array::from_fn(|k| {
+            flare
+                * (0..COUNT)
+                    .map(|i| illuminant[i] * cmf[i][k] / norm)
+                    .sum::<f64>()
+        })
+    };
     table3(SCAN_TABLE_SIZE, range, &paper.dye, |transmittance| {
-        weights.map(|w| {
-            w.iter()
+        std::array::from_fn(|k| {
+            let sum: f64 = weights[k]
+                .iter()
                 .zip(transmittance)
                 .map(|(w, r)| w * r)
-                .sum::<f64>()
-                .log10()
+                .sum();
+            let xyz_k = if effective_surface == PrintSurface::Clean {
+                sum
+            } else {
+                scale * sum + flare_xyz[k]
+            };
+            xyz_k.log10()
         })
     })
 }
@@ -944,9 +1134,11 @@ fn table3(
 // 第 13.3 节 自动平衡
 // ---------------------------------------------------------------------------
 
-/// 规格 13.3：b 使正常曝光点的中灰（三层 lgH = lgH_ref）印出来以后输出 (0.18, 0.18, 0.18)。三元方程，
-/// 牛顿法（差分雅可比、步长减半），残差（输出的 lg）< 10⁻¹²；走的是表（模型的一部分）。初值让相纸三层
-/// 落在特性曲线比最低点高 lg(1/0.18) 的地方。
+/// 规格 13.3、25.1：
+/// - 反射相纸（`StockKind::Paper`）：b 使正常曝光点的中灰（三层 lgH = lgH_ref）印出来以后输出
+///   `(0.18, 0.18, 0.18)`（残差 < 10⁻¹²）；
+/// - 电影正片（`StockKind::PrintFilm`）：按 Kodak H-1-2383 官方 gross Status A LAD 目标 `(1.09, 1.06, 1.03)`
+///   定时，使正常曝光中灰负片冲洗后精确落于 `p_LAD`（在 4096 点正片曲线上闭式线性反解）。
 pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], ModelError> {
     let opt = model.optical().ok_or_else(|| ModelError::Kind {
         id: model.negative.clone(),
@@ -954,6 +1146,36 @@ pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], Mo
     })?;
     let c = reference::curve_lookup(&model.negative_curve, [model.log_h_ref; 3]);
     let printed = reference::tetrahedral(&opt.print, c);
+    if paper.kind == StockKind::PrintFilm {
+        let p_lad = print_film_lad_dyes(paper)?;
+        let mut b = [0.0; 3];
+        let curve = &opt.paper_curve;
+        let last = curve.values.len() - 1;
+        for k in 0..3 {
+            let goal = p_lad[k];
+            let mut found = None;
+            for i in 0..last {
+                let y0 = curve.values[i][k];
+                let y1 = curve.values[i + 1][k];
+                if y0 <= goal && goal <= y1 && y1 > y0 {
+                    let t = (goal - y0) / (y1 - y0);
+                    let x0 = curve_x(curve.range, i);
+                    let x1 = curve_x(curve.range, i + 1);
+                    found = Some(x0 + t * (x1 - x0));
+                    break;
+                }
+            }
+            let x_lad = found.ok_or(ModelError::Balance { residual: goal })?;
+            b[k] = x_lad - printed[k];
+        }
+        let log_h = [0, 1, 2].map(|k| printed[k] + b[k]);
+        let p_out = reference::curve_lookup(curve, log_h);
+        let err = max_abs([0, 1, 2].map(|k| p_out[k] - p_lad[k]));
+        if err < 1e-9 {
+            return Ok(b);
+        }
+        return Err(ModelError::Balance { residual: err });
+    }
     let aim = MIDDLE_GRAY.log10();
     let residual = |b: [f64; 3]| -> [f64; 3] {
         let log_h = [0, 1, 2].map(|k| printed[k] + b[k]);

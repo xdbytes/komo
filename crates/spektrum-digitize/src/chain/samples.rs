@@ -127,13 +127,14 @@ fn xyz_d65(reflectance: &Spectrum) -> [f64; 3] {
 }
 
 /// 色样在 D65 下的工作空间 RGB：XYZ → 线性 Rec.2020，按完美白归一（和 L5 的做法一样，规格第 15 节）。
-pub(super) fn working_rgb(pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
-    let m = &pair.model.xyz_to_rgb;
-    let to_rgb = |xyz: [f64; 3]| -> [f64; 3] {
-        std::array::from_fn(|k| (0..3).map(|j| m[k][j] * xyz[j]).sum())
-    };
-    let white = to_rgb(xyz_d65(&[1.0; COUNT]));
-    let rgb = to_rgb(xyz_d65(reflectance));
+pub(super) fn working_rgb(_pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
+    use spektrum_core::input_transform::reference::{D65, REC2020_PRIMARIES, mat_inv, mat_vec};
+    let m = mat_inv(&spektrum_core::input_transform::reference::rgb_to_xyz(
+        REC2020_PRIMARIES,
+        D65,
+    ));
+    let white = mat_vec(&m, xyz_d65(&[1.0; COUNT]));
+    let rgb = mat_vec(&m, xyz_d65(reflectance));
     std::array::from_fn(|k| rgb[k] / white[k])
 }
 
@@ -165,7 +166,7 @@ fn print_from_spectrum(
         PrintOutput::Optical(opt) => {
             let log_h_print = print_exposure(model, print_offsets(model, params), c);
             let p = curve_lookup(&opt.paper_curve, log_h_print);
-            scan(model, p).xyz
+            pair.display_xyz(scan(model, p))
         }
         PrintOutput::DirectScan => rgb_to_xyz(model, reversal_shoulder(scan(model, c).rgb)),
         PrintOutput::DirectNegScan(_) => {
@@ -188,7 +189,7 @@ fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3],
         PrintOutput::Optical(opt) => {
             let log_h_print = print_exposure(model, print_offsets(model, params), c);
             let p = curve_lookup(&opt.paper_curve, log_h_print);
-            scan(model, p).xyz
+            pair.display_xyz(scan(model, p))
         }
         PrintOutput::DirectScan => rgb_to_xyz(model, reversal_shoulder(scan(model, c).rgb)),
         PrintOutput::DirectNegScan(_) => {

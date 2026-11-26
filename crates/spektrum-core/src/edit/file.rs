@@ -1,9 +1,9 @@
 //! 编辑状态的 TOML 文本格式。参数附属文件、预设、复制设置都用它（UX-04、UX-07）。
 //!
-//! 第 7 版写出来是这样：
+//! 第 8 版写出来是这样：
 //!
 //! ```toml
-//! format = 7
+//! format = 8
 //! app = "0.1.0"
 //!
 //! [film]
@@ -20,6 +20,7 @@
 //! paper = "kodak-supra-endura"
 //! bw_paper = "ilford-multigrade-v-rc"
 //! bw_grade = 2.0
+//! surface = "clean"
 //! exposure = 0.0
 //! cyan = 0.0
 //! magenta = 0.0
@@ -29,7 +30,7 @@
 //! 规则（和 `docs/architecture.md` 第 3 节一致）：
 //!
 //! - `format`：格式版本，整数。写出的内容有任何变化（加参数、删参数、改名、改单位或含义）
-//!   都要把 [`FORMAT_VERSION`] 加一，同时改测试里的格式样本（`tests.rs` 的 `FORMAT_7_SAMPLE`），
+//!   都要把 [`FORMAT_VERSION`] 加一，同时改测试里的格式样本（`tests.rs` 的 `FORMAT_8_SAMPLE`），
 //!   并在本文件写明这一版改了什么。版本号不加，旧程序读到新文件就可能悄悄丢参数。
 //! - `app`：写入它的程序版本，由外壳给出。只做记录，读的时候不看，缺了也能读。
 //! - 读到比 [`FORMAT_VERSION`] 新的格式：报 [`FileError::NewerFormat`]。外壳不能覆盖这样的文件，
@@ -59,6 +60,9 @@
 //! - 第 7 版（成片质量升级 Phase 1，D-41）：默认相纸修订为 `kodak-supra-endura`（修订 D-34），`[print] paper`
 //!   新增识别引擎内置底片直扫编号 `direct-scan-standard` / `direct-scan-soft`（`docs/specs/film-data.md`
 //!   第 5.5 节）。读第 1–6 版文件时，原文件里写明的 `paper` 原样保留。
+//! - 第 8 版（成片质量升级 Phase 3，D-28 / D-41）：`[print]` 新增实体反射相纸表面质感 `surface`
+//!   （`clean`、`glossy`、`lustre`、`matte`，默认 `clean`，同时适用于彩色与黑白反射相纸，
+//!   `docs/specs/film-data.md` 第 5.6 节）。只加参数，读第 1–7 版文件时缺省取 `clean`，不用迁移代码。
 
 use std::fmt;
 
@@ -67,7 +71,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;

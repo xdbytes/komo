@@ -20,6 +20,7 @@ pub const MULTIGRADE_RC: &str =
     include_str!("../../../../../data/films/ilford-multigrade-v-rc.toml");
 pub const MULTIGRADE_FB_WARMTONE: &str =
     include_str!("../../../../../data/films/ilford-multigrade-fb-warmtone.toml");
+pub const VISION_2383: &str = include_str!("../../../../../data/films/kodak-vision-2383.toml");
 
 pub fn portra() -> &'static FilmStock {
     static STOCK: OnceLock<FilmStock> = OnceLock::new();
@@ -84,6 +85,35 @@ pub fn multigrade_rc() -> &'static FilmStock {
 pub fn multigrade_fb() -> &'static FilmStock {
     static STOCK: OnceLock<FilmStock> = OnceLock::new();
     STOCK.get_or_init(|| FilmStock::from_toml(MULTIGRADE_FB_WARMTONE).unwrap())
+}
+
+pub fn vision_2383() -> &'static FilmStock {
+    static STOCK: OnceLock<FilmStock> = OnceLock::new();
+    STOCK.get_or_init(|| FilmStock::from_toml(VISION_2383).unwrap())
+}
+
+/// Phase 3：VISION3 250D → VISION 2383 电影正片（LAD + 5400 K 氙灯 + 3 通道窄带印片灯）。
+pub fn vision3_2383_model() -> &'static FilmModel {
+    static MODEL: OnceLock<FilmModel> = OnceLock::new();
+    MODEL.get_or_init(|| FilmModel::build(vision3(), vision_2383()).unwrap())
+}
+
+/// Phase 3：Portra 400 → Supra Endura 哑光纸面（Matte）。
+pub fn portra_supra_matte_model() -> &'static FilmModel {
+    static MODEL: OnceLock<FilmModel> = OnceLock::new();
+    MODEL.get_or_init(|| {
+        FilmModel::build_with_surface(portra(), supra_endura(), crate::film::PrintSurface::Matte)
+            .unwrap()
+    })
+}
+
+/// Phase 3：Tri-X 400 → Multigrade V RC 哑光纸面（Matte）。
+pub fn tri_x_rc_matte_model() -> &'static FilmModel {
+    static MODEL: OnceLock<FilmModel> = OnceLock::new();
+    MODEL.get_or_init(|| {
+        FilmModel::build_with_surface(tri_x(), multigrade_rc(), crate::film::PrintSurface::Matte)
+            .unwrap()
+    })
 }
 
 /// 黑白（第 22 节）：Tri-X 400 印到 Multigrade V RC，建一次，各测试共用。

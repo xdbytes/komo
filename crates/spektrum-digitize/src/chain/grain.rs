@@ -473,3 +473,88 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
         ],
     }
 }
+
+/// 规格第 25.3 节（Phase 3 / D-35 补充，方案 3B）：全库 16 款彩色负片在净视觉密度 1.0 处的等效
+/// 48 μm 视觉 RMS（×1000）跨品牌一致性检查，防 1.77×–2.41× 断层回归。
+pub fn cross_brand_granularity(pairs: &[Pair]) -> Outcome {
+    use spektrum_core::film::reference::granularity_lookup;
+
+    let vis_w = visual_product();
+    let mut seen = BTreeMap::<String, f64>::new();
+    for pair in pairs {
+        if pair.negative.kind != spektrum_core::film::StockKind::Negative {
+            continue;
+        }
+        if seen.contains_key(&pair.negative.id) {
+            continue;
+        }
+        let d = dyes(&pair.negative);
+        let Some(c0) = at_visual_density(&d, pair.model.negative_curve.values.iter(), 1.0) else {
+            continue;
+        };
+        let spec = spectral_density(&d.dmin, &d.dye, c0);
+        let den: f64 = (0..COUNT).map(|i| vis_w[i] * 10f64.powf(-spec[i])).sum();
+        let grad: [f64; 3] = std::array::from_fn(|j| {
+            (0..COUNT)
+                .map(|i| vis_w[i] * 10f64.powf(-spec[i]) * d.dye[j][i])
+                .sum::<f64>()
+                / den
+        });
+        let sig = granularity_lookup(&pair.model.granularity, c0);
+        let vis_rms = (0..3)
+            .map(|j| (grad[j] * sig[j]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+            * 1000.0;
+        seen.insert(pair.negative.id.clone(), vis_rms);
+    }
+
+    let get = |id: &str| seen.get(id).copied().unwrap_or(f64::NAN);
+    let portra400_over_pro400h = get("kodak-portra-400") / get("fujicolor-pro-400h");
+    let ultramax400_over_superia400 = get("kodak-ultramax-400") / get("fujicolor-superia-xtra-400");
+    let portra160_over_pro160s = get("kodak-portra-160") / get("fujicolor-pro-160s");
+
+    let within = |r: f64| (0.65..=1.45).contains(&r);
+    let monotonic = get("kodak-ektar-100") < get("kodak-portra-160")
+        && get("kodak-portra-160") < get("kodak-portra-400")
+        && get("kodak-portra-400") < get("kodak-portra-800")
+        && get("kodak-gold-200") < get("kodak-ultramax-400")
+        && get("fujicolor-pro-160s") < get("fujicolor-pro-400h")
+        && get("kodak-vision3-50d") < get("kodak-vision3-250d")
+        && get("kodak-vision3-250d") < get("kodak-vision3-500t");
+
+    let passed = within(portra400_over_pro400h)
+        && within(ultramax400_over_superia400)
+        && within(portra160_over_pro160s)
+        && monotonic;
+
+    let mut entries: Vec<(String, f64)> = seen
+        .iter()
+        .map(|(k, v)| (format!("vis_rms_{}", k.replace('-', "_")), *v))
+        .collect();
+    entries.push((
+        "ratio_portra400_over_pro400h".into(),
+        portra400_over_pro400h,
+    ));
+    entries.push((
+        "ratio_ultramax400_over_superia400".into(),
+        ultramax400_over_superia400,
+    ));
+    entries.push((
+        "ratio_portra160_over_pro160s".into(),
+        portra160_over_pro160s,
+    ));
+    let refs: Vec<(&str, f64)> = entries.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+
+    Outcome {
+        check: "cross_brand_granularity",
+        subject: "all-color-negatives".into(),
+        title: "跨品牌颗粒锚点一致性：16 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）".into(),
+        passed,
+        limit: "同速跨品牌比值 ∈ [0.65, 1.45] 且各系列随标称感光度单调递增".into(),
+        measured: measured(&refs),
+        notes: vec![
+            "维持 template_pgi = 34.0 经验锚点（无官方双标文献桥，D-35 补充 / 方案 3B）；经第 1 批富士视觉密度换算与 Phase 2 色罩抵消后，同速跨品牌比值收口至摄影常识区间。".into(),
+        ],
+    }
+}

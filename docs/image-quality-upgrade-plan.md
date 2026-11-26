@@ -1,6 +1,6 @@
 # 成片质量与美观性四阶段优化升级总开发计划
 
-> 状态：**总体方向与关键设计决策已拍板（2026-11-26，详见 [决定记录 D-41](decisions.md#d-41-成片质量与美观性四阶段优化升级总方案)）；Phase 1（开箱观感与输出链路升级）已于 2026-11-26 实施完成，下一步按序推进 Phase 2**。
+> 状态：**总体方向与关键设计决策已拍板（2026-11-26，详见 [决定记录 D-41](decisions.md#d-41-成片质量与美观性四阶段优化升级总方案)）；Phase 1（2026-11-26）、Phase 2（2026-11-26）与 Phase 3（2026-11-27）均已实施完成，下一步按需推进 Phase 4（子项 4A–4D）**。
 >
 > 对应[路线图](roadmap.md)「胶片模拟与画质进阶」、[产品需求](product/requirements.md) `SIM-01`–`SIM-06` / `UX-01` / `UX-05` / `UX-06` / `OUT-01` / `QA-01`–`QA-04`，以及[决定记录](decisions.md) `D-02`、`D-05`、`D-10`、`D-20`、`D-23`、`D-24`、`D-28`、`D-29`、`D-31`、`D-34`、`D-35`、`D-36`、`D-38`、`D-39`、`D-40`、`D-41`。
 >
@@ -240,6 +240,8 @@
 - `VISION 2383` LAD 定时精度与 `chain-check` 电影正片专项全部通过；
 - Metal + Linux lavapipe + `aarch64-apple-ios` + 双 `cargo deny` 全过；45 MP 全分辨率分块出图保持 ≤ 1.0 s（远优于 PERF-03 2 s 门槛）。
 
+> **Phase 3 完成小结（2026-11-27）**：已按项目所有者拍板方案（`1A / 2A / 3B`）全部闭环落地。① `VISION 2383` 电影正片采用 Kodak H-1-2383 官方 gross Status A LAD `(1.09, 1.06, 1.03)` 定时 + 5400 K 黑体近似氙灯 LAD Bradford 色适应至 D65 + 清片基最大通道标量归一（LAD 中灰 `[0.1099, 0.1099, 0.1098]` `ΔE00 = 0.0112`、暖白高光 `[1.000, 0.983, 0.837]`、−2 EV 青冷暗部 `B/R = 1.2028`）+ UV 截止 `(685, 548, 455) nm` FWHM `35 nm` 3 通道窄带加法印片灯（复用 `33³` LUT，零运行期开销，D-28 补充二）；② 实体反射相纸可选表面质感 `PrintSurface`（`Clean` / `Glossy` / `Lustre` / `Matte`）同时覆盖彩色相纸（L5 `65³` 扫纸表建表期吸收）与黑白相纸（`bw_print_stage` 线性映射），默认 `Clean` 逐位不变，`EditState` 升 `format = 8`（v1–v7 无损迁移全过），桌面右侧印放节接入 `ui::PillSwitch` 胶囊并同步预设、剪贴板、舞台配方、EXIF 与中英双语（电影正片/底片直扫/反转片隐藏并保留原值）；③ 跨品牌颗粒锚点收口（方案 3B，D-35 补充七）：核实无官方双标 RMS+PGI 文献桥，且 16 款彩色负片在 ISO 5-3 净视觉密度 1.0 的等效 48 μm 视觉 RMS 已自然收口至常识区间（`Portra 160 / Pro 160S = 0.7933`、`Portra 400 / Pro 400H = 0.9086`、`UltraMax 400 / Superia 400 = 1.1751`），维持 `template_pgi = 34.0` 并新增 `cross_brand_granularity` 门禁。`FilmStock` 维持 `format = 4`；`check` 38 册 141 项、`chain-check` 41 对 363 项全过；既有 30 张金样图逐字节不变、新增 2 张 Phase 3 金样图；macOS Metal 与 Linux Docker lavapipe 双后端均 `450/450` 全过、`aarch64-apple-ios` 与双 `cargo deny` 全绿；性能详记于 [`docs/measurements/2026-11-27-phase3-macos.md`](measurements/2026-11-27-phase3-macos.md)（45 MP 出图 `314.0–413.3 ms`，桌面 `--bench` 拖 2383 印放 `p95 6.74 ms`、拖负片 `p95 12.06–12.37 ms`，全面守住 D-40 与 PERF-03 红线）。
+
 ---
 
 ## 5. Phase 4：微质感与光谱天花板（中远期代际领先）
@@ -285,7 +287,7 @@
 | **已完成（2026-11-26 合并）** | 第 3 批：半格与 Super 16、场景光源、RAW 高光恢复、去马赛克（原 Phase 2 的场景光源、原 Phase 3 的 RAW 前端与画幅） | 不变（`format = 3`） | `format = 5 → 6`（`[film] light`，`frame` 加 `super16`、`half`） | 3 张 DNG 金样图、2 张输入转换金样图更新；其余逐位不变 |
 | **已完成（2026-11-26）** | **Phase 1**：默认介质匹配 + 底片直扫 + 反转片 DIR 修复与 SDR 肩部 | 维持 `format = 3`（彩色负片新增可选 `recommended_paper`，向后兼容） | `format = 6 → 7`（`DEFAULT_PAPER = "kodak-supra-endura"`，`[print] paper` 接受内置 `direct-scan-standard` / `direct-scan-soft`） | 集中更新 5 张负片与 3 张反转片金样图；新增 3 张底片直扫金样图；黑白/输入/显示/导出金样图逐字节不变 |
 | **已完成（2026-11-26）** | **Phase 2**：C-41 色罩抵消 + 非线性分卷 DIR + 富士第 4 青感层 | 升级 `format = 4`（新增可选 `[spectral.donor]`、`[spatial.donor]`、`dir_kappa`、`dir_gamma`，兼容 v2–v4） | 维持 `format = 7`（未新增编辑字段；场景光源已在第 6 版，v1–v7 无损迁移全过） | 集中更新 11 张彩色金样图（5 负片 + 3 直扫 + 3 反转片）；黑白/输入/显示/导出金样图逐字节不变 |
-| **Session 3（下一步）** | **Phase 3**：2383 LAD + 相纸纸面 + 跨品牌颗粒定标 | 维持 `format = 4`（可选纸面与 LAD 参数字段） | 视新增字段顺延升 1 版（含 `print.surface`） | 更新 2383 金样图 |
+| **已完成（2026-11-27）** | **Phase 3**：2383 LAD 与窄带加法印片灯 + 彩/黑白相纸纸面 + 跨品牌颗粒收口 | 维持 `format = 4`（34 份胶片包零改动） | `format = 7 → 8`（新增 `[print] surface`，v1–v7 无损迁移全过） | 既有 30 张金样图逐字节不变；新增 2 张 Phase 3 金样图（2383 LAD、Matte 纸面） |
 | **Session 4A–4D** | **Phase 4**：晶体瓦片颗粒 / 多层光晕 / 宽域光谱与 SSF / HDR（每项独立会话） | 按各子项规格逐项评审升版 | 按各子项规格逐项评审升版 | 每子项单独验收并记录测量基线 |
 
 > **若项目所有者决定先做 Phase 1 再做 D-39 黑白暗房**：只需在开工会话中将两者对调版本号，并在同一提交中更新本表与 `docs/specs/film-data.md`、`docs/architecture.md` 即可，确保任何时刻版本号单调递增、旧 `.spektrum` 无损迁移。

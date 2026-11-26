@@ -9,6 +9,7 @@ use super::direct_scan::{DirectScanProfile, is_direct_scan_id};
 use super::model::{FilmModel, ModelError, NegativeModel};
 use super::model_cache::ModelCache;
 use super::stock::{FilmStock, StockKind};
+use super::surface::PrintSurface;
 use crate::edit::EditState;
 
 /// 默认的胶片：Portra 400（D-19、D-34，film-data.md 第 5 节）。
@@ -37,6 +38,8 @@ pub struct Resolved {
     pub paper: Arc<FilmStock>,
     /// 若彩色负片选用了内置底片直扫档案（`direct-scan-standard` / `direct-scan-soft`），记录该档案（第 23 节）。
     pub direct_scan: Option<DirectScanProfile>,
+    /// 生效的反射相纸表面质感（仅彩色/黑白反射相纸生效；电影正片/底片直扫/反转片归一为 `Clean`，第 25.2 节）。
+    pub surface: PrintSurface,
     /// 找不到（或种类不对）的编号：这时用默认的那款代替，界面提示缺哪款数据（film-data.md 第 5 节）。
     pub missing: Vec<String>,
 }
@@ -92,7 +95,8 @@ impl FilmLibrary {
         } else if let Some(profile) = resolved.direct_scan {
             self.models.direct_neg_scan(&resolved.negative, profile)
         } else {
-            self.models.pair(&resolved.negative, &resolved.paper)
+            self.models
+                .pair(&resolved.negative, &resolved.paper, resolved.surface)
         }
     }
 
@@ -176,7 +180,7 @@ impl FilmLibrary {
         } else {
             &state.print.paper
         };
-        self.resolve(film, paper)
+        self.resolve_with_surface(film, paper, state.print.surface)
     }
 
     /// 编辑状态里胶片的那款印放介质的编号：黑白负片是 `bw_paper`，别的是 `paper`（找不到的胶片按默认的
@@ -198,6 +202,17 @@ impl FilmLibrary {
     /// （`paper` 是黑白相纸的编号）。选中反转片时不需要印放介质：即便 `paper` 缺失也不会记入 `missing`
     /// （film-data.md 第 4、5 节）。
     pub fn resolve(&self, negative: &str, paper: &str) -> Resolved {
+        self.resolve_with_surface(negative, paper, PrintSurface::Clean)
+    }
+
+    /// 同 [`FilmLibrary::resolve`]，并携带反射相纸表面质感 `surface`（第 25.2 节）：
+    /// 仅当解析出的介质为彩色或黑白反射相纸时保留 `surface`，其余介质自动归一为 `Clean`。
+    pub fn resolve_with_surface(
+        &self,
+        negative: &str,
+        paper: &str,
+        surface: PrintSurface,
+    ) -> Resolved {
         let mut missing = Vec::new();
         let negative = match self
             .stocks
@@ -239,10 +254,19 @@ impl FilmLibrary {
                 }
             }
         };
+        let effective_surface = if direct_scan.is_none()
+            && !negative.kind.is_reversal()
+            && matches!(paper.kind, StockKind::Paper | StockKind::BwPaper)
+        {
+            surface
+        } else {
+            PrintSurface::Clean
+        };
         Resolved {
             negative,
             paper,
             direct_scan,
+            surface: effective_surface,
             missing,
         }
     }

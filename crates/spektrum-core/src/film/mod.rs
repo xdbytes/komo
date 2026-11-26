@@ -27,6 +27,7 @@ mod scene_light;
 pub mod spatial;
 pub mod spectral;
 mod stock;
+mod surface;
 
 pub use bw::{
     BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER, GradeTable,
@@ -41,8 +42,10 @@ pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Re
 pub use model::{
     BwPrint, DYE_CURVE_POINTS, DyeCurve, ExposureTables, FilmModel, GRANULARITY_POINTS,
     GranularityCurve, Lut3, MIDDLE_GRAY, ModelError, NeutralCompCurve, OpticalPrint,
-    PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE, PrintOutput, SCAN_TABLE_SIZE, hill_release,
-    integral_densities, invert, spectral_density,
+    PRINT_FILM_ADDITIVE_CENTERS_NM, PRINT_FILM_ADDITIVE_FWHM_NM, PRINT_FILM_LAD_GROSS,
+    PRINT_FILM_UV_CUTOFF_NM, PRINT_FILM_XENON_KELVIN, PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE,
+    PrintOutput, SCAN_TABLE_SIZE, hill_release, integral_densities, invert, print_film_lad_dyes,
+    spectral_density,
 };
 pub use reference::{
     AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
@@ -54,6 +57,7 @@ pub use stock::{
     CameraExposure, Densitometry, DonorSpatial, FORMAT, FilmDataError, FilmStock, GranularityData,
     Illuminant, OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind,
 };
+pub use surface::PrintSurface;
 
 #[cfg(test)]
 pub(crate) mod tests;

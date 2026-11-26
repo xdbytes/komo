@@ -137,6 +137,7 @@ pub fn library() -> Arc<FilmLibrary> {
                     data::endura().clone(),
                     data::portra_endura().clone(),
                     data::supra_endura().clone(),
+                    data::vision_2383().clone(),
                     data::tri_x().clone(),
                     data::t_max_100().clone(),
                     data::multigrade_rc().clone(),
@@ -527,6 +528,7 @@ fn default_stages(gpu: &TestGpu) -> (NegativeStage, PrintStage) {
         &gpu.device,
         crate::film::DEFAULT_NEGATIVE,
         crate::film::DEFAULT_PAPER,
+        crate::film::PrintSurface::Clean,
     );
     (negative, print)
 }
@@ -713,6 +715,7 @@ fn spatial_dir_grain_stages_match_reference() {
             &gpu.device,
             crate::film::DEFAULT_NEGATIVE,
             crate::film::DEFAULT_PAPER,
+            crate::film::PrintSurface::Clean,
         );
         check_spatial_stages(
             gpu,
@@ -1473,4 +1476,182 @@ fn donor_layer_and_nonlinear_dir_match_reference() {
     assert!(err_r_cl <= 5e-5);
     assert!(err_c <= 2e-4);
     assert!(err_code <= MAX_CODE_ERROR);
+}
+
+/// 规格第 25.1–25.2 节（Phase 3）：VISION 2383（LAD + 5400 K 氙灯 + 3 通道窄带印片灯）与
+/// 彩色/黑白反射相纸表面质感（Matte）GPU 逐级比对 f64 参考。
+#[test]
+fn vision_2383_and_print_surface_match_reference() {
+    use crate::film::PrintSurface;
+
+    let gpu = gpu_or_skip!();
+    let lib = library();
+    let mut print = PrintStage::new(&gpu.device, lib);
+    let input = sweep_input();
+
+    // 1. VISION3 250D → VISION 2383 电影正片（probe L3/L4/L5 + 完整输出码值）
+    {
+        let params = FilmParams {
+            exposure: 0.2,
+            print_exposure: 0.35,
+            filters: [-6.0, 4.0, 2.0],
+            ..FilmParams::pixel_only()
+        };
+        let mut st = state(&params);
+        st.film.stock = "kodak-vision3-250d".into();
+        st.print.paper = "kodak-vision-2383".into();
+        st.print.surface = PrintSurface::Matte; // 电影正片应自动忽略纸面
+
+        let model_2383 = data::vision3_2383_model();
+        let traces: Vec<Trace> = input
+            .values
+            .iter()
+            .map(|&x| reference::trace(model_2383, &params, x))
+            .collect();
+        let pure_c: Vec<[f32; 4]> = traces
+            .iter()
+            .map(|t| [t.c[0] as f32, t.c[1] as f32, t.c[2] as f32, 1.0])
+            .collect();
+        let pure_c_tex = gpu.upload_texture(
+            NEGATIVE_FORMAT,
+            input.size.width,
+            input.size.height,
+            &f32_bytes(&pure_c),
+        );
+        let out_tex = PrintStage::create_output(&gpu.device, input.size);
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        print.apply(handles(gpu), &mut encoder, &st, &pure_c_tex, &out_tex);
+        gpu.submit_and_wait(encoder);
+        let out_rgb = gpu.read_rgba32f(&out_tex);
+
+        let probe_l3 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_log_h_print");
+        check_values(
+            gpu,
+            &probe_l3,
+            &input,
+            &traces,
+            "2383 L3 窄带加法印片 lg H′",
+            5e-5,
+            |t| t.log_h_print,
+            |a, b| (a - b).abs(),
+        );
+        let probe_l5 = run_print_probe(gpu, &print, &pure_c_tex, input.size, "probe_xyz");
+        check_values(
+            gpu,
+            &probe_l5,
+            &input,
+            &traces,
+            "2383 L5 5400K 氙灯 XYZ",
+            2e-4,
+            |t| t.xyz,
+            |a, b| (a - b).abs() / b.abs().max(1e-12),
+        );
+        let worst_code = out_rgb
+            .iter()
+            .zip(&traces)
+            .flat_map(|(g, t)| (0..3).map(move |k| (code(t.rgb[k]) - code(f64::from(g[k]))).abs()))
+            .fold(0.0f64, f64::max);
+        eprintln!(
+            "VISION 2383 LAD 输出（{}）：最大差 {worst_code:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
+            gpu.info.name
+        );
+        assert!(worst_code <= MAX_CODE_ERROR);
+    }
+
+    // 2. 彩色反射相纸 Matte（Portra 400 → Supra Endura Matte）
+    {
+        let params = FilmParams {
+            exposure: 0.1,
+            print_exposure: -0.25,
+            filters: [5.0, -3.0, 2.0],
+            ..FilmParams::pixel_only()
+        };
+        let mut st = state(&params);
+        st.print.surface = PrintSurface::Matte;
+        let model_matte = data::portra_supra_matte_model();
+        let traces: Vec<Trace> = input
+            .values
+            .iter()
+            .map(|&x| reference::trace(model_matte, &params, x))
+            .collect();
+        let pure_c: Vec<[f32; 4]> = traces
+            .iter()
+            .map(|t| [t.c[0] as f32, t.c[1] as f32, t.c[2] as f32, 1.0])
+            .collect();
+        let pure_c_tex = gpu.upload_texture(
+            NEGATIVE_FORMAT,
+            input.size.width,
+            input.size.height,
+            &f32_bytes(&pure_c),
+        );
+        let out_tex = PrintStage::create_output(&gpu.device, input.size);
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        print.apply(handles(gpu), &mut encoder, &st, &pure_c_tex, &out_tex);
+        gpu.submit_and_wait(encoder);
+        let out_rgb = gpu.read_rgba32f(&out_tex);
+
+        let worst_code = out_rgb
+            .iter()
+            .zip(&traces)
+            .flat_map(|(g, t)| (0..3).map(move |k| (code(t.rgb[k]) - code(f64::from(g[k]))).abs()))
+            .fold(0.0f64, f64::max);
+        eprintln!(
+            "彩色相纸 Matte 输出（{}）：最大差 {worst_code:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
+            gpu.info.name
+        );
+        assert!(worst_code <= MAX_CODE_ERROR);
+    }
+
+    // 3. 黑白反射相纸 Matte（Tri-X 400 → Multigrade V RC Matte）
+    {
+        let params = FilmParams {
+            exposure: -0.2,
+            print_exposure: 0.3,
+            bw_grade: 3.0,
+            ..FilmParams::pixel_only()
+        };
+        let mut st = state(&params);
+        st.film.stock = "kodak-tri-x-400".into();
+        st.print.bw_paper = "ilford-multigrade-v-rc".into();
+        st.print.bw_grade = 3.0;
+        st.print.surface = PrintSurface::Matte;
+        let model_bw_matte = data::tri_x_rc_matte_model();
+        let traces: Vec<Trace> = input
+            .values
+            .iter()
+            .map(|&x| reference::trace(model_bw_matte, &params, x))
+            .collect();
+        let pure_c: Vec<[f32; 4]> = traces
+            .iter()
+            .map(|t| [t.c[0] as f32, t.c[1] as f32, t.c[2] as f32, 1.0])
+            .collect();
+        let pure_c_tex = gpu.upload_texture(
+            NEGATIVE_FORMAT,
+            input.size.width,
+            input.size.height,
+            &f32_bytes(&pure_c),
+        );
+        let out_tex = PrintStage::create_output(&gpu.device, input.size);
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        print.apply(handles(gpu), &mut encoder, &st, &pure_c_tex, &out_tex);
+        gpu.submit_and_wait(encoder);
+        let out_rgb = gpu.read_rgba32f(&out_tex);
+
+        let worst_code = out_rgb
+            .iter()
+            .zip(&traces)
+            .flat_map(|(g, t)| (0..3).map(move |k| (code(t.rgb[k]) - code(f64::from(g[k]))).abs()))
+            .fold(0.0f64, f64::max);
+        eprintln!(
+            "黑白相纸 Matte 输出（{}）：最大差 {worst_code:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
+            gpu.info.name
+        );
+        assert!(worst_code <= MAX_CODE_ERROR);
+    }
 }

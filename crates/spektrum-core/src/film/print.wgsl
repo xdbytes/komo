@@ -152,8 +152,10 @@ fn grade_lookup(k: u32, u: f32) -> f32 {
     return grade_node(k, i) * (1.0 - f) + grade_node(k, i + 1u) * f;
 }
 
-// 规格 22.7：黑白负片 → 黑白可变反差相纸。输入的第 0 个通道是净银密度 d；
-// print_offsets：x = b + lg 2 · E_p，y = 号数所在的第 k 条，z = 权重 t。
+// 规格 22.7、25.2：黑白负片 → 黑白可变反差相纸（含可选反射纸面质感）。
+// 输入的第 0 个通道是净银密度 d；
+// print_offsets：x = b + lg 2 · E_p，y = 号数所在的第 k 条，z = 权重 t；
+// scan_lo：x = (1 − r_flare) · ρ_base，y = r_flare（Clean 时为 1.0, 0.0，逐位恒等）。
 @compute @workgroup_size(8, 8)
 fn bw_print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(output_image);
@@ -165,7 +167,7 @@ fn bw_print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
     let k = u32(params.print_offsets.y);
     let t = params.print_offsets.z;
     let density = (1.0 - t) * grade_lookup(k, u) + t * grade_lookup(k + 1u, u);
-    let rho = exp2(-density * LOG2_10);
+    let rho = exp2(-density * LOG2_10) * params.scan_lo.x + params.scan_lo.y;
     textureStore(output_image, id.xy, vec4<f32>(vec3<f32>(rho), 1.0));
 }
 
