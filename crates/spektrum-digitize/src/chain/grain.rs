@@ -11,8 +11,11 @@
 //!
 //! 两种量法：
 //!
-//! - **基准 48 μm 孔径测量**：在 4500 万像素 135 画幅尺度（4.39 μm/px）的渲染灰块上直接以 48 μm 精确圆孔径
-//!   采集上万个互不重叠孔径读数，将孔径内平均染料量换算为密度计积分密度（Status M / 视觉密度），检验引擎与手册对齐；
+//! - **基准 48 μm 孔径测量**：在 4500 万像素 135 整幅（8192×5464，4.39 μm/px）里等距排开 [`STRIPS`] 条互不
+//!   重叠的灰带，每条用 48 μm 精确圆孔径采集上万个互不重叠的孔径读数（孔径内按透射率平均，换算为密度计积分
+//!   密度：Status M / 视觉密度），各条带的 σ 取平均后和手册比，条带间的标准误差一起记下。灰带的颗粒前染料量
+//!   由 `trace_negative_image` 在小块上算出（均匀灰上散射、光晕、DIR 都是恒等，测试守着），颗粒直接调引擎的
+//!   `apply_grain_field` 按整幅坐标放在各条带的位置上；
 //! - **跨 7 尺度孔径一致性**：在七个像素尺度的渲染图上用 48 μm 圆孔径（按面积覆盖的权重）平均、再量标准差。像素
 //!   本身是面积平均，粗的尺度上量到的本来就比手册小（14 μm/px 约 0.91、23 μm/px 约 0.83），所以和“白噪声 ⊗
 //!   染料云 ⊗ 像素面积”的模型在同一张网格、同样的权重下的值比；6 μm/px 以下再直接和手册比。
@@ -22,6 +25,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use spektrum_core::densitometry::STATUS_M;
+use spektrum_core::film::grain::apply_grain_field;
 use spektrum_core::film::reference::trace_negative_image;
 use spektrum_core::film::spectral::{self, COUNT, Spectrum};
 use spektrum_core::film::{
@@ -36,9 +40,14 @@ use crate::pack::{Curve, at};
 
 /// 灰块的净密度（VISION3，绿层 Status M）。
 const NET_DENSITIES: [f64; 3] = [0.5, 1.0, 1.5];
-/// 基准 48 μm 圆孔径测量的灰块大小（px）：宽 8192 px 是 4500 万像素 135 画幅尺度（4.39 μm/px），
-/// 高 704 px 可排布 744 × 64 = 47,616 个互不重叠 48 μm 圆孔径，统计标准误差约 0.32%（含单纯形顶点抽样起伏 < 0.5%）。
-const SIZE: Size = Size::new(8192, 704);
+/// 基准 48 μm 圆孔径测量的整幅：4500 万像素 135 画幅（4.39 μm/px）。
+const FRAME: Size = Size::new(8192, 5464);
+/// 基准测量的一条灰带：整幅宽、352 px 高，可排 744 × 32 = 23,808 个互不重叠的 48 μm 圆孔径。
+const STRIP: Size = Size::new(8192, 352);
+/// 基准测量的条带数：在整幅里从上到下等距排开、互不重叠，σ 取平均。条带数事先定死，不按结果调。
+/// 2026-11-27 实测（19 款、27 组灰）：单条带之间 σ 的标准差 0.25%–0.63%（中位约 0.43%），比孔径个数算出的
+/// 0.46% 多出的部分来自单纯形顶点的抽样起伏；15 条平均后标准误差 ≤ 0.16%。
+const STRIPS: u32 = 15;
 
 /// 真的用孔径量的尺度：135 画幅的渲染宽度（px），依次是 1.53（16 mm 画幅 4500 万像素的尺度）、3.09、4.39、
 /// 6.0、9.0、14.06、23.4 μm/px，和各自渲染的高度（孔径的个数约 4500–16000，σ 的统计误差 ≤ 1.0%）。
@@ -56,9 +65,11 @@ const APERTURE_SCALES: [(u32, u32); 7] = [
 pub const MAX_APERTURE: f64 = 0.05;
 const DIRECT_PIXEL_UM: f64 = 6.5;
 
-/// 引擎和手册差多少算通过（相对差）。2026-11-25 实测 6 款 30 个数最大 0.8%（取样的统计误差约 0.6%、折线
-/// 重采样和颗粒度图与特性曲线图的小差别）。原来把 Status M 的 σ 当成染料量的 σ，同样的量法 VISION3 只有
-/// 手册的 0.81–0.97 倍；富士的倍数按模板绿层的 Status M σ 换算，视觉密度的 σ 只有手册的 0.43–0.52 倍。
+/// 引擎和手册差多少算通过（相对差，[`STRIPS`] 条带的平均）。2026-11-25 实测 6 款 30 个数最大 0.8%（取样的
+/// 统计误差约 0.6%、折线重采样和颗粒度图与特性曲线图的小差别）。原来把 Status M 的 σ 当成染料量的 σ，同样的
+/// 量法 VISION3 只有手册的 0.81–0.97 倍；富士的倍数按模板绿层的 Status M σ 换算，视觉密度的 σ 只有手册的
+/// 0.43–0.52 倍。2026-11-27（Phase 4A 瓦片颗粒，条带平均）19 款最大 1.88%，在 VISION3 200T 蓝层净密度 0.5
+/// 处；VISION3 四款蓝层净密度 0.5 都偏高 1.4%–1.9%，是固定差，不是抽样起伏。
 pub const MAX_RELATIVE: f64 = 0.02;
 
 /// 一款负片要比的颗粒度。
@@ -235,21 +246,69 @@ fn render_gray(pair: &Pair, size: Size, log_h: f64) -> Vec<[f64; 3]> {
     trace_negative_image(model, &params, size, &pixels).c_out
 }
 
-/// 48 μm 圆孔径读数：按三个光谱乘积读密度，三个通道的净密度均值与 48 μm 圆孔径 σ。
-struct Reading {
-    density: [f64; 3],
-    sigma: [f64; 3],
+/// 均匀灰在 lg H 处加颗粒之前的染料量：`trace_negative_image` 在一条 8192×8 的小条上走负片环节（光晕、DIR、
+/// 颗粒关），均匀灰上每个像素都相同。
+fn gray_dyes(pair: &Pair, log_h: f64) -> [f64; 3] {
+    // 宽和整幅相同，像素边长就相同，散射核也相同：均匀灰经过散射卷积的舍入和整幅逐位一致（64×64 的小块
+    // 像素大到散射核为 0，会差一个最低位）。
+    const PATCH: Size = Size::new(FRAME.width, 8);
+    let model = &pair.model;
+    let gray = 0.18 * 10f64.powf(log_h - model.log_h_ref);
+    let params = FilmParams {
+        halation: 0.0,
+        dir: 0.0,
+        grain: 0.0,
+        ..FilmParams::default()
+    };
+    let pixels = vec![[gray; 3]; PATCH.pixels() as usize];
+    let c = trace_negative_image(model, &params, PATCH, &pixels).c_out;
+    assert!(
+        c.iter().all(|v| *v == c[0]),
+        "{}：均匀灰加颗粒前的染料量不均匀",
+        pair.negative.id
+    );
+    c[0]
 }
 
-fn read_gray(pair: &Pair, products: &[Spectrum; 3], log_h: f64) -> Reading {
+/// 整幅 [`FRAME`] 里从 `y0` 行起的一条 [`STRIP`]：颗粒前染料量处处为 `c_dir`，颗粒由引擎按整幅坐标加上。
+fn render_strip(pair: &Pair, c_dir: [f64; 3], y0: u32) -> Vec<[f64; 3]> {
+    let model = &pair.model;
+    let params = FilmParams::default();
+    let input = vec![c_dir; STRIP.pixels() as usize];
+    apply_grain_field(
+        &model.grain,
+        &model.granularity,
+        model.c_max,
+        model.mono,
+        params.grain,
+        params.frame,
+        FRAME,
+        [0, y0],
+        STRIP,
+        &input,
+    )
+}
+
+/// 第 `i` 条带的起始行：整幅里从上到下等距排开，互不重叠。
+fn strip_origin(i: u32) -> u32 {
+    i * ((FRAME.height - STRIP.height) / (STRIPS - 1))
+}
+
+/// 一条灰带上 48 μm 圆孔径的读数：三个通道的净密度均值和 σ（已除以像素网格的孔径窗口因子）。
+fn read_strip(
+    pair: &Pair,
+    products: &[Spectrum; 3],
+    c_dir: [f64; 3],
+    y0: u32,
+) -> ([f64; 3], [f64; 3]) {
     let dyes = dyes(&pair.negative);
     let g = &pair.model.granularity;
-    let px_um = spatial::pixel_um(SIZE, Frame::F135);
+    let px_um = spatial::pixel_um(FRAME, Frame::F135);
     let (side, weights) = aperture_weights(g.aperture_um / px_um);
     let expected =
         aperture_window_factor(g.aperture_um, g.cloud_diameter_um, px_um, side, &weights);
-    let image = render_gray(pair, SIZE, log_h);
-    let (w, h) = (SIZE.width as usize, SIZE.height as usize);
+    let image = render_strip(pair, c_dir, y0);
+    let (w, h) = (STRIP.width as usize, STRIP.height as usize);
     let mut densities = Vec::new();
     for y in (0..=h - side).step_by(side) {
         for x in (0..=w - side).step_by(side) {
@@ -269,9 +328,46 @@ fn read_gray(pair: &Pair, products: &[Spectrum; 3], log_h: f64) -> Reading {
         }
     }
     let column = |k: usize| mean_std(&densities.iter().map(|v| v[k]).collect::<Vec<_>>());
+    (
+        std::array::from_fn(|k| column(k).0),
+        std::array::from_fn(|k| column(k).1 / expected),
+    )
+}
+
+/// [`STRIPS`] 条灰带的 48 μm 圆孔径读数：净密度、σ 都是各条带的平均，`sigma_se` 是 σ 的标准误差（条带间
+/// 标准差 ÷ √条带数）。
+struct Reading {
+    density: [f64; 3],
+    sigma: [f64; 3],
+    sigma_se: [f64; 3],
+}
+
+fn read_gray(pair: &Pair, products: &[Spectrum; 3], log_h: f64) -> Reading {
+    let c_dir = gray_dyes(pair, log_h);
+    // 条带并行，同时在跑的条带数不超过核数（每条约 140 MB）；结果和并行方式无关。
+    let workers = std::thread::available_parallelism().map_or(4, usize::from);
+    let origins: Vec<u32> = (0..STRIPS).map(strip_origin).collect();
+    let mut strips = Vec::with_capacity(origins.len());
+    for chunk in origins.chunks(workers) {
+        strips.extend(std::thread::scope(|scope| {
+            let handles: Vec<_> = chunk
+                .iter()
+                .map(|&y0| scope.spawn(move || read_strip(pair, products, c_dir, y0)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().expect("渲染灰带"))
+                .collect::<Vec<_>>()
+        }));
+    }
+    let n = strips.len() as f64;
+    let density = |k: usize| mean_std(&strips.iter().map(|s| s.0[k]).collect::<Vec<_>>()).0;
+    let sigma = |k: usize| mean_std(&strips.iter().map(|s| s.1[k]).collect::<Vec<_>>());
     Reading {
-        density: std::array::from_fn(|k| column(k).0),
-        sigma: std::array::from_fn(|k| column(k).1 / expected),
+        density: std::array::from_fn(density),
+        sigma: std::array::from_fn(|k| sigma(k).0),
+        // 样本标准差（n − 1）÷ √n。
+        sigma_se: std::array::from_fn(|k| sigma(k).1 * (n / (n - 1.0)).sqrt() / n.sqrt()),
     }
 }
 
@@ -401,7 +497,11 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
     let mut max_relative: f64 = 0.0;
     let mut max_aperture = f64::NAN;
     let dyes = dyes(&pair.negative);
-    let mut record = |values: &mut BTreeMap<String, f64>, name: &str, engine: f64, sheet: f64| {
+    let mut record = |values: &mut BTreeMap<String, f64>,
+                      name: &str,
+                      engine: f64,
+                      engine_se: f64,
+                      sheet: f64| {
         let relative = (engine / sheet - 1.0).abs();
         max_relative = if relative.is_nan() {
             f64::NAN
@@ -409,6 +509,7 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
             max_relative.max(relative)
         };
         values.insert(format!("{name}_engine"), 1000.0 * engine);
+        values.insert(format!("{name}_engine_se"), 1000.0 * engine_se);
         values.insert(format!("{name}_datasheet"), 1000.0 * sheet);
     };
     let title = match &target.kind {
@@ -417,7 +518,13 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
             for net in NET_DENSITIES {
                 let Some(log_h) = gray_at(pair, |c| net_densities(&products, &dyes, c)[1], net)
                 else {
-                    record(&mut values, &format!("net{net}"), f64::NAN, f64::NAN);
+                    record(
+                        &mut values,
+                        &format!("net{net}"),
+                        f64::NAN,
+                        f64::NAN,
+                        f64::NAN,
+                    );
                     continue;
                 };
                 let reading = read_gray(pair, &products, log_h);
@@ -427,6 +534,7 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
                         &mut values,
                         &name,
                         reading.sigma[k],
+                        reading.sigma_se[k],
                         at(&curves[k], reading.density[k]),
                     );
                 }
@@ -466,11 +574,17 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
             ) {
                 (Some(_), Some(log_h)) => {
                     let reading = read_gray(pair, &products, log_h);
-                    record(&mut values, "visual", reading.sigma[0], rms / 1000.0);
+                    record(
+                        &mut values,
+                        "visual",
+                        reading.sigma[0],
+                        reading.sigma_se[0],
+                        rms / 1000.0,
+                    );
                     max_aperture =
                         check_apertures(&mut values, pair, &products, log_h, [rms / 1000.0; 3]);
                 }
-                _ => record(&mut values, "visual", f64::NAN, f64::NAN),
+                _ => record(&mut values, "visual", f64::NAN, f64::NAN, f64::NAN),
             }
             if pair.negative.kind.is_reversal() {
                 format!(
@@ -494,12 +608,16 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
         title,
         passed: max_relative <= MAX_RELATIVE && max_aperture <= MAX_APERTURE,
         limit: format!(
-            "基准 48 μm 圆孔径实测的最大相对差 ≤ {:.0}%；跨 7 尺度用 48 μm 圆孔径量，对模型（{DIRECT_PIXEL_UM} μm/px 以下也对手册）≤ {:.0}%",
+            "基准 48 μm 圆孔径实测（{STRIPS} 条带平均）的最大相对差 ≤ {:.0}%；跨 7 尺度用 48 μm 圆孔径量，对模型（{DIRECT_PIXEL_UM} μm/px 以下也对手册）≤ {:.0}%",
             100.0 * MAX_RELATIVE,
             100.0 * MAX_APERTURE
         ),
         measured: measured(&all),
         notes: vec![
+            format!(
+                "*_engine：4500 万像素 135 整幅（{}×{}）里从上到下等距排开的 {STRIPS} 条 {}×{} 灰带，各自用 48 μm 圆孔径量 σ 后取平均；*_engine_se 是它的标准误差（条带间的标准差 ÷ √{STRIPS}，同单位）。",
+                FRAME.width, FRAME.height, STRIP.width, STRIP.height
+            ),
             "aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"
                 .into(),
         ],
@@ -588,5 +706,57 @@ pub fn cross_brand_granularity(pairs: &[Pair]) -> Outcome {
         notes: vec![
             "维持 template_pgi = 34.0 经验锚点（无官方双标文献桥，D-35 补充 / 方案 3B）；经第 1 批富士视觉密度换算与 Phase 2 色罩抵消后，同速跨品牌比值收口至摄影常识区间。".into(),
         ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use spektrum_core::densitometry::STATUS_M;
+    use spektrum_core::film::{FilmModel, FilmStock, spectral};
+    use spektrum_core::pipeline::Size;
+
+    use super::super::{PAIRS, Pair};
+    use super::{STRIP, dyes, gray_at, net_densities, render_gray, render_strip};
+
+    /// 基准量法的捷径（小块算颗粒前染料量 + 引擎 `apply_grain_field` 按整幅坐标加颗粒）和整条
+    /// `trace_negative_image`（光晕、DIR 关）渲染同一块灰逐位相同：8192×64 的整幅和 4500 万像素整幅的像素
+    /// 边长相同，前 64 行的整幅坐标也相同。
+    #[test]
+    fn strip_render_matches_full_trace() {
+        let films = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
+        let read = |id: &str| {
+            FilmStock::from_toml(
+                &std::fs::read_to_string(films.join(format!("{id}.toml"))).unwrap(),
+            )
+            .unwrap()
+        };
+        let &(negative, paper) = PAIRS
+            .iter()
+            .find(|(n, _)| *n == "kodak-vision3-50d")
+            .unwrap();
+        let (negative, paper) = (read(negative), read(paper));
+        let model = FilmModel::build(&negative, &paper).unwrap();
+        let pair = Pair {
+            negative,
+            paper: Some(paper),
+            direct_scan: None,
+            model,
+        };
+        let products = spectral::products(&STATUS_M);
+        let dyes = dyes(&pair.negative);
+        let log_h = gray_at(&pair, |c| net_densities(&products, &dyes, c)[1], 1.0).unwrap();
+
+        let rows = 64;
+        let full = render_gray(&pair, Size::new(STRIP.width, rows), log_h);
+        let strip = render_strip(&pair, super::gray_dyes(&pair, log_h), 0);
+        let head = &strip[..full.len()];
+        assert!(
+            full.iter().zip(head).all(|(a, b)| a == b),
+            "条带捷径和整条 trace_negative_image 不一致"
+        );
+        // 颗粒确实加上了（不是两边都没颗粒）。
+        assert!(full.iter().any(|c| *c != full[0]));
     }
 }
