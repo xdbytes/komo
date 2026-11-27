@@ -37,8 +37,8 @@ use crate::pack::{Curve, at};
 /// 灰块的净密度（VISION3，绿层 Status M）。
 const NET_DENSITIES: [f64; 3] = [0.5, 1.0, 1.5];
 /// 基准 48 μm 圆孔径测量的灰块大小（px）：宽 8192 px 是 4500 万像素 135 画幅尺度（4.39 μm/px），
-/// 高 352 px 可排布 744 × 32 = 23,808 个互不重叠 48 μm 圆孔径，统计标准误差约 0.46%。
-const SIZE: Size = Size::new(8192, 352);
+/// 高 704 px 可排布 744 × 64 = 47,616 个互不重叠 48 μm 圆孔径，统计标准误差约 0.32%（含单纯形顶点抽样起伏 < 0.5%）。
+const SIZE: Size = Size::new(8192, 704);
 
 /// 真的用孔径量的尺度：135 画幅的渲染宽度（px），依次是 1.53（16 mm 画幅 4500 万像素的尺度）、3.09、4.39、
 /// 6.0、9.0、14.06、23.4 μm/px，和各自渲染的高度（孔径的个数约 4500–16000，σ 的统计误差 ≤ 1.0%）。
@@ -436,7 +436,7 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
                 }
             }
             format!(
-                "负片的颗粒度：引擎的 Status M σ（×1000，折回 48 μm 孔径）对手册 {}（绿层净密度 {NET_DENSITIES:?} 处的灰）",
+                "负片的颗粒度：引擎的 Status M σ（×1000，48 μm 圆孔径实测）对手册 {}（绿层净密度 {NET_DENSITIES:?} 处的灰）",
                 target.datasheet
             )
         }
@@ -474,12 +474,12 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
             }
             if pair.negative.kind.is_reversal() {
                 format!(
-                    "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 {target_net:.3} 处的灰）对手册 {} 的单个 RMS（Siedentopf 平方根模型，D-39）",
+                    "反转片的颗粒度：引擎的视觉密度 σ（×1000，48 μm 圆孔径实测，视觉净密度 {target_net:.3} 处的灰）对手册 {} 的单个 RMS（Siedentopf 平方根模型，D-39）",
                     target.datasheet
                 )
             } else {
                 format!(
-                    "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 {} 的单个 RMS（按视觉密度理解是推断，D-35 补充）",
+                    "负片的颗粒度：引擎的视觉密度 σ（×1000，48 μm 圆孔径实测，视觉净密度 1.0 处的灰）对手册 {} 的单个 RMS（按视觉密度理解是推断，D-35 补充）",
                     target.datasheet
                 )
             }
@@ -494,7 +494,7 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
         title,
         passed: max_relative <= MAX_RELATIVE && max_aperture <= MAX_APERTURE,
         limit: format!(
-            "折回 48 μm 孔径的最大相对差 ≤ {:.0}%；真的用 48 μm 圆孔径量，对模型（{DIRECT_PIXEL_UM} μm/px 以下也对手册）≤ {:.0}%",
+            "基准 48 μm 圆孔径实测的最大相对差 ≤ {:.0}%；跨 7 尺度用 48 μm 圆孔径量，对模型（{DIRECT_PIXEL_UM} μm/px 以下也对手册）≤ {:.0}%",
             100.0 * MAX_RELATIVE,
             100.0 * MAX_APERTURE
         ),

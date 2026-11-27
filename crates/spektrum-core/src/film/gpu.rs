@@ -40,7 +40,7 @@ pub(super) const SPATIAL_SHADER_SOURCE: &str = include_str!("spatial.wgsl");
 pub(super) const NEGATIVE_SHADER_SOURCE: &str = include_str!("negative.wgsl");
 /// Phase 4A 物理颗粒瓦片 Compute 预生成着色器源码。
 pub(super) const GRAIN_TILE_SHADER_SOURCE: &str = include_str!("grain_tile.wgsl");
-/// Phase 4A 两级颗粒预烘焙着色器源码（Q14 i32 SAT → 当前帧 pt 的 Rgba16Float 纹理数组）。
+/// Phase 4A 两级颗粒预烘焙着色器源码（Q14 i32 SAT → 当前帧 pt 的 6 层 Rgba32Float 纹理数组）。
 pub(super) const GRAIN_BAKE_SHADER_SOURCE: &str = include_str!("grain_bake.wgsl");
 /// 印放着色器源码。
 pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
@@ -66,7 +66,7 @@ const TILE_GEN_PARAMS_SIZE: u64 = (4 + GRAIN_LEVELS as u64) * 16;
 const GRAIN_META_BYTES: u64 = (3 * GRAIN_LEVELS * 16) as u64;
 /// GPU 颗粒瓦片 LRU 缓存池上限（4 卷彩色峰值 51 MiB，随 D-38 `release_caches` 清空）。
 const MAX_GPU_GRAIN_TILES: usize = 4;
-/// GPU 预烘焙颗粒纹理池上限（2 槽：交互 128² 4.5 MiB + 补全 256² 18.0 MiB 同时命中，峰值 ≤ 22.5 MiB，随 `release_caches` 清空）。
+/// GPU 预烘焙颗粒纹理池上限（2 槽：128² 交互 4.5 MiB、256² 补全/100% 18.0 MiB；双 256² 峰值 ≤ 36.0 MiB，随 `release_caches` 清空）。
 const MAX_GPU_GRAIN_BAKED: usize = 2;
 /// 预烘焙颗粒纹理格式（满 24 位 f32，零峰值截断与 16 位量化抖动，Metal / Vulkan / DX12 / CPU 高度一致）。
 const GRAIN_BAKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
@@ -1807,21 +1807,6 @@ impl NegativeStage {
             meta_buf,
         });
         self.grain_tiles.len() - 1
-    }
-
-    /// 裁剪 GPU 颗粒瓦片池、预烘焙纹理与临时生成缓冲（D-38 内存压力回收；`keep_stock_seed` 为 `None` 时全部清空）。
-    pub fn trim_grain_tiles(&mut self, keep_stock_seed: Option<u32>) {
-        match keep_stock_seed {
-            Some(seed) => {
-                self.grain_tiles.retain(|t| t.recipe.stock_seed == seed);
-                self.grain_baked.retain(|b| b.recipe.stock_seed == seed);
-            }
-            None => {
-                self.grain_tiles.clear();
-                self.grain_baked.clear();
-            }
-        }
-        self.grain_gen_scratch = None;
     }
 
     /// 规格 19.3：DIR 化学扩散的低分辨率格子：横、竖降采样，格子上横、竖卷积，竖向插值。返回的纹理是格子

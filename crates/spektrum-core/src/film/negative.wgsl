@@ -76,7 +76,7 @@ const LN_10: f32 = 2.302585092994046;
 const GRAIN_TILE_SIZE: u32 = 256u;
 const GRAIN_LEVELS: u32 = 17u;
 const GRAIN_BAKED_GROUPS: u32 = 6u;
-const GRAIN_SIMPLEX_SCALE: f32 = 627.0693741524936;
+const GRAIN_SIMPLEX_SCALE: f32 = 156.7673435381234;
 const GRAIN_SIMPLEX_K1: f32 = 0.36602540378443865;
 const GRAIN_MIN_TRANSMITTANCE: f32 = 0.05;
 const GRAIN_CRYSTAL_SALT: u32 = 0x632be5abu;
@@ -356,7 +356,7 @@ fn simplex_vertex_rect(v: vec2<i32>, ch_hash: u32, rx: f32, ry: f32, pt_mod: f32
             ^ (ch_hash * GRAIN_CHANNEL_MUL),
     );
     let h1 = lowbias32(h0 + GRAIN_CRYSTAL_SALT);
-    let c_raw = (v.x + v.y * 2) % 3;
+    let c_raw = (v.x + v.y) % 3;
     let color = u32(select(c_raw, c_raw + 3, c_raw < 0));
     var rot: u32;
     if color == 0u {

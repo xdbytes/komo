@@ -23,7 +23,7 @@ use super::stock::StockKind;
 use crate::display_encode::reference::lowbias32;
 use crate::pipeline::Size;
 
-/// 瓦片边长（纹元数，2 的幂以利位运算与 256 线程 Blelloch 扫描，规格第 26.2 节）。
+/// 瓦片边长（纹元数，2 的幂以利位运算与 256 线程 Hillis-Steele 扫描，规格第 26.2 节）。
 pub const GRAIN_TILE_SIZE: usize = 256;
 /// 瓦片纹元总数（`256 × 256 = 65536`）。
 pub const GRAIN_TILE_PIXELS: usize = GRAIN_TILE_SIZE * GRAIN_TILE_SIZE;
@@ -31,7 +31,7 @@ pub const GRAIN_TILE_PIXELS: usize = GRAIN_TILE_SIZE * GRAIN_TILE_SIZE;
 pub const GRAIN_CELL_SIZE: usize = 8;
 /// 每边晶胞数（`256 / 8 = 32`）。
 pub const GRAIN_CELL_COUNT: usize = GRAIN_TILE_SIZE / GRAIN_CELL_SIZE;
-/// 每晶胞三速级晶体数（快 2 + 中 4 + 慢 6 = 12 颗，整张瓦片 12,288 颗）。
+/// 每晶胞三速级晶体上限（截断泊松均值 5.5，上限 12 颗）。
 pub const GRAIN_CRYSTALS_PER_CELL: usize = 12;
 /// 密度层级数（`l = 0..=16`）。
 pub const GRAIN_LEVELS: usize = 17;
@@ -41,10 +41,12 @@ pub const GRAIN_BAKED_GROUPS: usize = 6;
 pub const GRAIN_Q_SCALE: f64 = 16_384.0;
 /// 48 μm 圆孔径标定采样网格每边步数（`32 × 32 = 1024` 个圆心，步长 8 纹元）。
 pub const GRAIN_CALIB_GRID: usize = 32;
-/// 3 层正三角形单纯形宏块有效边长（纹元）：`512 * sqrt(3/2)` 使原平面等边三角形边长精确等于 512 纹元
-/// （常规 1.5 μm 纹元下物理边长 768 μm，135 画幅切分为 ~1500 个独立 3-着色互斥 $D_4$ 宏块，零周期感且
-/// 48 μm / 23.44 μm 孔径权重梯度衰减 < 0.25%）。
-pub const GRAIN_SIMPLEX_SCALE: f64 = 627.069_374_152_493_6;
+/// 48 μm 圆孔径标定圆心步长（纹元，`256 / 32 = 8`）。
+pub const GRAIN_CALIB_STRIDE: usize = GRAIN_TILE_SIZE / GRAIN_CALIB_GRID;
+/// 3 层正三角形单纯形宏块有效边长（纹元）：`128 * sqrt(3/2)` 使原平面等边三角形边长精确等于 128 纹元
+/// （常规 1.5 μm 纹元下物理边长 192 μm，严格等于瓦片周期 `M = 256` 纹元的一半）：位移 1 个瓦片周期
+/// 时不再共享任何单纯形顶点，将长程自相关从 ~0.66 降至噪声底并彻底消除周期壁纸与莫尔干涉波纹。
+pub const GRAIN_SIMPLEX_SCALE: f64 = 156.767_343_538_123_4;
 /// 2D Simplex 剪切常数 `K1 = (sqrt(3) - 1) / 2`。
 pub const GRAIN_SIMPLEX_K1: f64 = 0.366_025_403_784_438_65;
 /// 透射率域返回密度域的最小透射率下限（防极端 `s_grain` 下 `log10(<= 0)`）。
@@ -113,9 +115,9 @@ pub struct GrainRecipe {
     pub kind: GrainKind,
     /// 瓦片独立通道数（彩色 3，黑白 1）。
     pub channels: usize,
-    /// 单纹元物理边长（μm）：真实胶片恒为 1.0 μm；测试大幅放大孔径/云径时等比缩放。
+    /// 单纹元物理边长（μm）：真实胶片恒为 1.5 μm（256×256 覆盖 384×384 μm）；测试大幅放大孔径/云径时等比缩放。
     pub texel_um: f64,
-    /// 测量孔径直径（纹元单位，`aperture_um / texel_um`，真实胶片为 48.0）。
+    /// 测量孔径直径（纹元单位，`aperture_um / texel_um`，真实胶片为 32.0）。
     pub aperture_texels: f64,
     /// 基础染料云/银粒高斯标准差（纹元单位，`(cloud_diameter_um / 4) / texel_um`）。
     pub cloud_sigma_texels: f64,
@@ -241,7 +243,7 @@ pub struct GrainTileSet {
     pub sat: Vec<i32>,
     /// 每通道每层的 48 μm 圆孔径单位化系数 `1 / s_48(l, k)`（黑白三通道复制通道 0）。
     pub scale: [[f64; GRAIN_LEVELS]; 3],
-    /// 每通道相邻层级 `(l, l+1)` 的 48 μm 圆孔径相关系数 `ρ_{l, l+1}`（槽 16 恒为 1.0）。
+    /// 每通道相邻层级 `(l, l+1)` 的 48 μm 圆孔径相关系数 `ρ_{l, l+1}`（末槽恒为 1.0）。
     pub rho: [[f64; GRAIN_LEVELS]; 3],
 }
 
@@ -601,7 +603,7 @@ pub fn build_reference_tiles(recipe: &GrainRecipe) -> GrainTileSet {
                 sum_i32 = sum_i32.wrapping_add(v);
             }
 
-            // 精确整数零均值配平：位反转双射将余数均匀散布全瓦片，使 Σ q ≡ 0。
+            // 精确整数零均值配平：16 位位反转双射将余数均匀散布全瓦片（65536 纹元），使 Σ q ≡ 0。
             let base = sum_i32 >> 16;
             let rem = (sum_i32 - (base << 16)) as u32;
             let plane_offset = (ch * GRAIN_LEVELS + l) * GRAIN_TILE_PIXELS;
@@ -760,9 +762,9 @@ pub fn calibrate_aperture_48um(
         let dst = &mut samples[l * sample_count..(l + 1) * sample_count];
         let mut sum = 0.0;
         for gy in 0..GRAIN_CALIB_GRID {
-            let cy = (gy * GRAIN_CELL_SIZE) as i32;
+            let cy = (gy * GRAIN_CALIB_STRIDE) as i32;
             for gx in 0..GRAIN_CALIB_GRID {
-                let cx = (gx * GRAIN_CELL_SIZE) as f64;
+                let cx = (gx * GRAIN_CALIB_STRIDE) as f64;
                 let mut acc = 0.0;
                 for &(dy, hx) in &chords {
                     let y = (cy + dy).rem_euclid(GRAIN_TILE_SIZE as i32) as usize;
@@ -869,7 +871,8 @@ pub fn sat_rect_mean(sat: &[i32], plane_base: usize, x0: f64, y0: f64, w: f64, h
 }
 
 /// 像素物理矩形经单纯形顶点 3-着色互斥 `D4` 群正交旋转/镜像 + 随机整数平移后的轴对齐矩形起点 `(u0, v0)`。
-/// 等边三角形晶格 `(vx, vy)` 按 `(vx + 2*vy) mod 3` 3-着色，保证同一三角形 3 个顶点的变换分属
+/// 等边三角形晶格 `(vx, vy)` 按 `(vx + vy) mod 3` 3-着色（任一三角形 3 个顶点 `(i,j)`、`(i+1,j)`/`(i,j+1)`、
+/// `(i+1,j+1)` 的坐标和依次相差 1，模 3 严格两两互异），保证同一三角形 3 个顶点的变换分属
 /// `{0°, 180°}`、`{90°, 270°}` 与 `{4 种镜像}` 三个互斥陪集，彻底杜绝同向重影碰撞与交叉方差偏置。
 #[inline]
 fn simplex_vertex_rect(vx: i32, vy: i32, ch_hash: u32, rx: f64, ry: f64, pt: f64) -> (f64, f64) {
@@ -880,7 +883,7 @@ fn simplex_vertex_rect(vx: i32, vy: i32, ch_hash: u32, rx: f64, ry: f64, pt: f64
             ^ ch_hash.wrapping_mul(GRAIN_CHANNEL_MUL),
     );
     let h1 = lowbias32(h0.wrapping_add(GRAIN_CRYSTAL_SALT));
-    let color = (vx.wrapping_add(vy.wrapping_mul(2))).rem_euclid(3) as u32;
+    let color = (vx.wrapping_add(vy)).rem_euclid(3) as u32;
     let rot = match color {
         // 0° 或 180° 纯旋转（rot = 0 或 3）
         0 => {
@@ -911,7 +914,7 @@ fn simplex_vertex_rect(vx: i32, vy: i32, ch_hash: u32, rx: f64, ry: f64, pt: f64
     (tx + ox, ty + oy)
 }
 
-/// 规格第 26.4 节：3 层正三角形单纯形宏块（等边三角形边长 256 纹元）在像素中心 `(xc, yc)` 处的
+/// 规格第 26.4 节：3 层正三角形单纯形宏块（等边三角形边长 128 纹元 / 192 μm）在像素中心 `(xc, yc)` 处的
 /// 3 个晶格顶点与方差守恒归一化权重（`Σ w_m^2 ≡ 1`）。
 #[inline]
 pub fn simplex_vertices(xc: f64, yc: f64) -> ([[i32; 2]; 3], [f64; 3]) {
@@ -983,8 +986,10 @@ pub fn sat_rect_mean_int_scaled(
     tiles.scale[ch][l] * (sum / (pt * pt))
 }
 
-/// 规格第 26.3 节：按当前帧物理像素边长 `pt`（纹元）选择预烘焙网格步长（1 / 2 / 4，对应 256² / 128² / 64²），
-/// 粗尺度预览自动降网格步长避免 L1/L2 缓存抖动，细尺度（45 MP / 2560 补全）保持满分辨率 256×256。
+/// 规格第 26.4 节：按当前帧物理像素边长 `pt`（纹元）选择预烘焙网格步长（1 / 2 / 4，对应 256² / 128² / 64²）：
+/// - `pt >= 48`（极粗尺度）：`step = 4`（64²，彩 1.125 MiB）；
+/// - `12 ≤ pt < 48`（1536×960 交互拖动等，步长 3 μm）：`step = 2`（128²，彩 4.5 MiB 全驻 GPU L2）；
+/// - `pt < 12`（2560×1600 补全、100% 审片与 45 MP 出图，步长 1.5 μm 满分辨率）：`step = 1`（256²，彩 18.0 MiB）。
 #[inline]
 pub fn grain_baked_step(pt: f64) -> usize {
     if pt >= 48.0 {
@@ -1365,7 +1370,7 @@ mod tests {
             sum / (w * h)
         };
 
-        // 覆盖：单纹元内部、跨单边、普通像素、跨周期边界、跨多个周期、负坐标。
+        // 覆盖：单纹元内部、跨单边、普通像素、跨 256 周期边界、跨多个周期、负坐标。
         for (x0, y0, w, h) in [
             (10.2, 20.3, 0.4, 0.5),
             (10.7, 20.8, 0.6, 0.7),
@@ -1431,6 +1436,24 @@ mod tests {
                         frame.id()
                     );
                 }
+            }
+        }
+
+        // 核验 3-着色公式 `(vx + vy) mod 3`：任一单纯形三角形 3 个顶点颜色严格两两互异（0/1/2 各占其一），
+        // 保证 3 个 D4 旋转/镜像陪集严格互斥，杜绝同向重影碰撞。
+        for iy in -20..=20 {
+            for ix in -20..=20 {
+                let (verts, _) = simplex_vertices(f64::from(ix) * 73.1, f64::from(iy) * 61.7);
+                let mut seen = [false; 3];
+                for [vx, vy] in verts {
+                    let c = (vx + vy).rem_euclid(3) as usize;
+                    seen[c] = true;
+                }
+                assert_eq!(
+                    seen,
+                    [true, true, true],
+                    "三角形顶点 {verts:?} 未满足 3-着色两两互异"
+                );
             }
         }
     }
@@ -1553,5 +1576,235 @@ mod tests {
         for c in &rev_zero {
             assert_eq!(*c, [0.0; 3], "反转片高光 c=0 必须严格零颗粒");
         }
+    }
+
+    /// 规格第 26.5 节（防周期平铺与莫尔干涉永久回归门禁）：在大面积均匀灰阶（含最严苛的黑白单通道
+    /// 高密度天空与彩负中灰，覆盖预览 1700 px 与 2560 px 尺度）上验证：
+    /// 1) 2D 长程自相关（半径 5..=80 px）最大绝对值 ≤ 0.12（彻底杜绝周期壁纸重复）；
+    /// 2) 2D Hann 窗 FFT 功率谱同半径环带（r ∈ [6, 128)）峰均比 ≤ 16.0×（杜绝布拉格衍射尖峰）。
+    #[test]
+    fn no_periodic_tiling_or_moire_in_uniform_sky() {
+        const W: usize = 384;
+        const H: usize = 384;
+        const FFT_N: usize = 256;
+        const MAX_LONG_CORR: f64 = 0.12;
+        const MAX_RADIAL_PEAK_RATIO: f64 = 16.0;
+
+        fn fft1d(re: &mut [f64], im: &mut [f64]) {
+            let n = re.len();
+            let mut j = 0usize;
+            for i in 1..n {
+                let mut bit = n >> 1;
+                while (j & bit) != 0 {
+                    j ^= bit;
+                    bit >>= 1;
+                }
+                j ^= bit;
+                if i < j {
+                    re.swap(i, j);
+                    im.swap(i, j);
+                }
+            }
+            let mut len = 2usize;
+            while len <= n {
+                let ang = -2.0 * std::f64::consts::PI / len as f64;
+                let (wlen_r, wlen_i) = (ang.cos(), ang.sin());
+                let half = len >> 1;
+                for i in (0..n).step_by(len) {
+                    let (mut wr, mut wi) = (1.0, 0.0);
+                    for k in 0..half {
+                        let u_r = re[i + k];
+                        let u_i = im[i + k];
+                        let v_r = re[i + k + half] * wr - im[i + k + half] * wi;
+                        let v_i = re[i + k + half] * wi + im[i + k + half] * wr;
+                        re[i + k] = u_r + v_r;
+                        im[i + k] = u_i + v_i;
+                        re[i + k + half] = u_r - v_r;
+                        im[i + k + half] = u_i - v_i;
+                        let nwr = wr * wlen_r - wi * wlen_i;
+                        wi = wr * wlen_i + wi * wlen_r;
+                        wr = nwr;
+                    }
+                }
+                len <<= 1;
+            }
+        }
+
+        let check_case = |label: &str,
+                          cache: &GrainTileCache,
+                          gran: &GranularityCurve,
+                          c_max: [f64; 3],
+                          mono: bool,
+                          base_c: [f64; 3],
+                          full_long: u32| {
+            let tile = Size::new(W as u32, H as u32);
+            let input = vec![base_c; W * H];
+            let out = apply_grain_field(
+                cache,
+                gran,
+                c_max,
+                mono,
+                1.0,
+                Frame::F135,
+                Size::new(full_long, full_long * 2 / 3),
+                [0, 0],
+                tile,
+                &input,
+            );
+            let vals: Vec<f64> = out.iter().map(|c| c[1]).collect();
+            let mean = vals.iter().sum::<f64>() / vals.len() as f64;
+            let centered: Vec<f64> = vals.iter().map(|&v| v - mean).collect();
+            let var = centered.iter().map(|&v| v * v).sum::<f64>() / centered.len() as f64;
+            assert!(var > 1e-10, "{label} 颗粒方差过小");
+
+            // 1. 2D 长程自相关：覆盖 5..=80 px 全平面滞后（包含 18/31/36/54/62/72 px 等一切潜在瓦片谐波）。
+            let (sx0, sy0, sw, sh) = (84usize, 84usize, W - 168, H - 168);
+            let mut max_corr = 0.0f64;
+            let mut worst_lag = (0i32, 0i32);
+            for dy in 0..=80i32 {
+                for dx in -80..=80i32 {
+                    if dx * dx + dy * dy < 25 {
+                        continue;
+                    }
+                    let mut acc = 0.0;
+                    let mut n = 0usize;
+                    for y in (sy0..sy0 + sh).step_by(3) {
+                        let r1 = &centered[y * W..(y + 1) * W];
+                        let y2 = (y as i32 + dy) as usize;
+                        let r2 = &centered[y2 * W..(y2 + 1) * W];
+                        for x in (sx0..sx0 + sw).step_by(3) {
+                            let x2 = (x as i32 + dx) as usize;
+                            acc += r1[x] * r2[x2];
+                            n += 1;
+                        }
+                    }
+                    let c = (acc / (n as f64 * var)).abs();
+                    if c > max_corr {
+                        max_corr = c;
+                        worst_lag = (dx, dy);
+                    }
+                }
+            }
+
+            // 2. 2D Hann 窗 FFT 功率谱峰值比（检测布拉格衍射尖峰）。
+            let hann: Vec<f64> = (0..FFT_N)
+                .map(|i| {
+                    0.5 * (1.0 - (2.0 * std::f64::consts::PI * i as f64 / (FFT_N - 1) as f64).cos())
+                })
+                .collect();
+            let ox = (W - FFT_N) / 2;
+            let oy = (H - FFT_N) / 2;
+            let mut re = vec![0.0; FFT_N * FFT_N];
+            let mut im = vec![0.0; FFT_N * FFT_N];
+            for y in 0..FFT_N {
+                for x in 0..FFT_N {
+                    re[y * FFT_N + x] = centered[(oy + y) * W + (ox + x)] * hann[x] * hann[y];
+                }
+                fft1d(
+                    &mut re[y * FFT_N..(y + 1) * FFT_N],
+                    &mut im[y * FFT_N..(y + 1) * FFT_N],
+                );
+            }
+            let mut col_r = vec![0.0; FFT_N];
+            let mut col_i = vec![0.0; FFT_N];
+            for x in 0..FFT_N {
+                for y in 0..FFT_N {
+                    col_r[y] = re[y * FFT_N + x];
+                    col_i[y] = im[y * FFT_N + x];
+                }
+                fft1d(&mut col_r, &mut col_i);
+                for y in 0..FFT_N {
+                    re[y * FFT_N + x] = col_r[y];
+                    im[y * FFT_N + x] = col_i[y];
+                }
+            }
+            // 2. 2D Hann 窗 FFT 同半径环带峰均比（剔除物理低通/像素 sinc 衰减斜率，专门精准抓取布拉格衍射尖峰）。
+            let max_r = FFT_N / 2;
+            let mut ring_sum = vec![0.0f64; max_r + 1];
+            let mut ring_cnt = vec![0usize; max_r + 1];
+            let mut ring_max = vec![0.0f64; max_r + 1];
+            let mut ring_best_k = vec![(0i32, 0i32); max_r + 1];
+            for ky in 0..FFT_N {
+                let sy = if ky <= FFT_N / 2 {
+                    ky as i32
+                } else {
+                    ky as i32 - FFT_N as i32
+                };
+                for kx in 0..FFT_N {
+                    let sx = if kx <= FFT_N / 2 {
+                        kx as i32
+                    } else {
+                        kx as i32 - FFT_N as i32
+                    };
+                    let r = ((sx * sx + sy * sy) as f64).sqrt().round() as usize;
+                    if r < 6 || r >= max_r {
+                        continue;
+                    }
+                    let idx = ky * FFT_N + kx;
+                    let p = re[idx] * re[idx] + im[idx] * im[idx];
+                    ring_sum[r] += p;
+                    ring_cnt[r] += 1;
+                    if p > ring_max[r] {
+                        ring_max[r] = p;
+                        ring_best_k[r] = (sx, sy);
+                    }
+                }
+            }
+            let mut fft_ratio = 0.0f64;
+            let mut worst_k = (0i32, 0i32);
+            for r in 6..max_r {
+                if ring_cnt[r] >= 32 && ring_sum[r] > 0.0 {
+                    let avg = ring_sum[r] / ring_cnt[r] as f64;
+                    let ratio = ring_max[r] / avg;
+                    if ratio > fft_ratio {
+                        fft_ratio = ratio;
+                        worst_k = ring_best_k[r];
+                    }
+                }
+            }
+            eprintln!(
+                "Phase 4A 防周期平铺门禁（{label}，full={full_long}px）：max_long_|corr|={max_corr:.4} @ {worst_lag:?}（≤ {MAX_LONG_CORR}），2D FFT 环带峰均比={fft_ratio:.2}× @ k={worst_k:?}（≤ {MAX_RADIAL_PEAK_RATIO}×）"
+            );
+            assert!(
+                max_corr <= MAX_LONG_CORR,
+                "{label} 检出长程周期重复：|corr|={max_corr:.4} @ {worst_lag:?} > {MAX_LONG_CORR}"
+            );
+            assert!(
+                fft_ratio <= MAX_RADIAL_PEAK_RATIO,
+                "{label} 检出 2D FFT 布拉格尖峰：环带峰均比={fft_ratio:.2}× @ k={worst_k:?} > {MAX_RADIAL_PEAK_RATIO}×"
+            );
+        };
+
+        let bw = data::tri_x_rc_model();
+        let sky_c = [bw.c_max[0] * 0.82; 3];
+        check_case(
+            "Tri-X 400 黑白亮天空",
+            &bw.grain,
+            &bw.granularity,
+            bw.c_max,
+            true,
+            sky_c,
+            1700,
+        );
+        check_case(
+            "Tri-X 400 黑白亮天空",
+            &bw.grain,
+            &bw.granularity,
+            bw.c_max,
+            true,
+            sky_c,
+            2560,
+        );
+
+        let color = data::default_pair();
+        check_case(
+            "Portra 400 彩负中灰",
+            &color.grain,
+            &color.granularity,
+            color.c_max,
+            false,
+            [0.85, 0.67, 0.89],
+            1700,
+        );
     }
 }

@@ -1103,6 +1103,7 @@ fn perf03_and_checkpoint2_engine_bench() {
     // Phase 4A 换卷颗粒瓦片 GPU 建表与尺寸烘焙耗时（冷启动 64×64 剔除主渲染开销，目标 < 250 ms）。
     {
         use crate::film::NegativeStage;
+        use crate::pipeline::{RenderGeometry, Stage};
         let tiny = Size::new(64, 64);
         let tiny_bytes: Vec<u8> = [0.18f32; 4]
             .into_iter()
@@ -1159,18 +1160,36 @@ fn perf03_and_checkpoint2_engine_bench() {
             gpu.submit_and_wait(enc);
             let cold_ms = t0.elapsed().as_secs_f64() * 1e3;
 
-            // 改变画幅触发一次纯 Tier-2 尺寸预烘焙（命中 Tier-1 Q14 i32 SAT）。
-            st_cold.film.frame = Frame::F6x7;
-            let t1 = Instant::now();
-            let mut enc = gpu
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-            neg.apply(handles(gpu), &mut enc, &st_cold, &tiny_in, &tiny_out);
-            gpu.submit_and_wait(enc);
-            let bake_ms = t1.elapsed().as_secs_f64() * 1e3;
+            // 用真实 1536×960（128² 网格）与 2560×1600（256² 网格）视口几何分别实测纯 Tier-2 尺寸预烘焙（命中 Tier-1 Q14 i32 SAT）。
+            let bake_with_full = |neg: &mut NegativeStage, full_w: u32, full_h: u32| -> f64 {
+                let geom = RenderGeometry {
+                    source: Size::new(full_w, full_h),
+                    size: Size::new(full_w, full_h),
+                    tile_origin: [0, 0],
+                    tile_size: Some(tiny),
+                };
+                let t = Instant::now();
+                let mut enc = gpu
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                neg.record(
+                    handles(gpu),
+                    &crate::pipeline::RenderParams {
+                        state: &st_cold,
+                        geometry: geom,
+                    },
+                    &mut enc,
+                    &tiny_in,
+                    &tiny_out,
+                );
+                gpu.submit_and_wait(enc);
+                t.elapsed().as_secs_f64() * 1e3
+            };
+            let bake_128_ms = bake_with_full(&mut neg, 1536, 960);
+            let bake_256_ms = bake_with_full(&mut neg, 2560, 1600);
 
             eprintln!(
-                "Phase 4A 换卷 GPU 瓦片建表（{stock_id}，{label}）：首次建表={cold_ms:.2} ms（目标 < 250 ms），单次 pt 预烘焙={bake_ms:.2} ms"
+                "Phase 4A 换卷 GPU 瓦片建表（{stock_id}，{label}）：首次建表={cold_ms:.2} ms（目标 < 250 ms），预烘焙 128²={bake_128_ms:.2} ms / 256²={bake_256_ms:.2} ms"
             );
         }
     }

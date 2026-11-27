@@ -196,10 +196,14 @@ impl StockGallery {
         library: &FilmLibrary,
         paper_locked: bool,
     ) -> Vec<EditState> {
+        // 180 px 缩略图上（~200 μm/px）物理颗粒视觉差异 < 1 个 8 位码值；关闭缩略图颗粒可避免
+        // 左侧胶片栏每批 26 款胶片在 GPU 队列上轮番重建颗粒瓦片（节省 ~0.8 s 抢占与数十 MiB 显存）。
+        let mut thumb_base = base.clone();
+        thumb_base.film.grain = 0.0;
         let mut states = Vec::with_capacity(self.total_tiles);
         for (_, group) in &self.negative_groups {
             for tile in group {
-                let mut s = base.clone();
+                let mut s = thumb_base.clone();
                 s.film.stock = tile.id.to_string();
                 if !paper_locked {
                     s.print.paper = library.recommended_paper(&tile.id).to_string();
@@ -209,17 +213,17 @@ impl StockGallery {
         }
         for (_, group) in &self.reversal_groups {
             for tile in group {
-                let mut s = base.clone();
+                let mut s = thumb_base.clone();
                 s.film.stock = tile.id.to_string();
                 states.push(s);
             }
         }
         // 彩色印放介质与底片直扫的试样要一款彩色负片：当前是正片或黑白负片时改用默认负片。
         let active_is_color_negative = library
-            .get(&base.film.stock)
+            .get(&thumb_base.film.stock)
             .is_some_and(|stock| stock.kind == StockKind::Negative);
         for tile in &self.print_tiles {
-            let mut s = base.clone();
+            let mut s = thumb_base.clone();
             if !active_is_color_negative {
                 s.film.stock = DEFAULT_NEGATIVE.to_string();
             }
@@ -228,14 +232,14 @@ impl StockGallery {
         }
         for (_, group) in &self.bw_negative_groups {
             for tile in group {
-                let mut s = base.clone();
+                let mut s = thumb_base.clone();
                 s.film.stock = tile.id.to_string();
                 states.push(s);
             }
         }
-        let bw_negative = self.bw_sample_negative(base, library);
+        let bw_negative = self.bw_sample_negative(&thumb_base, library);
         for tile in &self.bw_paper_tiles {
-            let mut s = base.clone();
+            let mut s = thumb_base.clone();
             if let Some(negative) = &bw_negative {
                 s.film.stock = negative.clone();
             }
@@ -243,7 +247,7 @@ impl StockGallery {
             states.push(s);
         }
         for tile in &self.direct_scan_tiles {
-            let mut s = base.clone();
+            let mut s = thumb_base.clone();
             if !active_is_color_negative {
                 s.film.stock = DEFAULT_NEGATIVE.to_string();
             }
@@ -537,9 +541,11 @@ mod tests {
         assert_eq!(gallery.direct_scan_tiles[1].id.as_ref(), "direct-scan-soft");
         assert_eq!(gallery.direct_scan_tiles[1].index, 35);
 
-        // 生成的缩略图批次长度与槽位严格对应；未锁定时各彩色负片按各自推荐默认介质预览（修订 D-34）。
+        // 生成的缩略图批次长度与槽位严格对应；未锁定时各彩色负片按各自推荐默认介质预览（修订 D-34），
+        // 且全部缩略图关闭物理颗粒以避免 26 款胶片在 GPU 队列上轮番重建颗粒瓦片。
         let states = gallery.build_states(&EditState::default(), &library, false);
         assert_eq!(states.len(), 36);
+        assert!(states.iter().all(|s| s.film.grain == 0.0));
         let ektar_idx = gallery.negative_groups[1]
             .1
             .iter()
