@@ -12,6 +12,41 @@ use crate::pipeline::{ChainError, Gpu, Pipeline, RenderGeometry, RenderParams, S
 /// 输入转换的输出最多缓存几份：拖动中的尺寸和松手后的尺寸各一份。
 const INPUT_CACHE_CAPACITY: usize = 2;
 
+/// 100% 视口的读取窗口长大时，每个方向按这个粒度取整（像素）。
+const REGION_WINDOW_QUANTUM: u32 = 64;
+
+/// 100% 视口的读取窗口比这次最少要的长出多少以内（每个方向，像素），就沿用上次的尺寸，不重建纹理。
+/// 可见区域会抖 1 px（视口和照片的相对位置不是整数像素时，左右边各取整一次），照片拖出视口一部分时
+/// 还会每帧缩小；有这段余量才不会每帧重建（每帧缩 8 px 时约 16 帧重建一次）。多算的像素最多是这么宽
+/// 一条，2560×1600 视口最多多算约 12%。
+const REGION_WINDOW_SLACK: u32 = 128;
+
+/// 一个方向上最少要读多长：核心两侧各 `halo`，超出整幅的部分不要（贴边时整幅边缘就是边界，D-15）。
+pub(super) fn min_window(core_len: u32, halo: u32, full: u32) -> u32 {
+    (core_len + 2 * halo).min(full)
+}
+
+/// 一个方向上长 `window` 的读取窗口放在哪：尽量从 `core - halo` 起；贴边时整体往里移，不裁短。
+///
+/// 要求 `min_window(核心长, halo, full) <= window <= full`，这样窗口一定盖住核心两侧各 `halo`
+/// （或者到整幅边缘）。多出来的边距只让核心离窗口边缘更远：各环节的结果只由整图坐标和 `halo` 以内的
+/// 邻域决定（颗粒、光晕低频图、DIR 格子都按整图坐标对齐），所以核心像素和窗口怎么放无关，逐位相同；
+/// 而窗口尺寸固定，流水线各环节的中间纹理就能一直复用。
+pub(super) fn window_start(core: u32, halo: u32, full: u32, window: u32) -> u32 {
+    debug_assert!(window <= full);
+    core.saturating_sub(halo).min(full - window)
+}
+
+/// 100% 视口这一个方向的窗口长度：上次的 `previous` 够用、又没长出 [`REGION_WINDOW_SLACK`] 以上就沿用，
+/// 否则按 [`REGION_WINDOW_QUANTUM`] 取整重选（不超过整幅）。
+pub(super) fn region_window(core_len: u32, halo: u32, full: u32, previous: Option<u32>) -> u32 {
+    let need = min_window(core_len, halo, full);
+    match previous {
+        Some(prev) if (need..=full).contains(&prev) && prev - need <= REGION_WINDOW_SLACK => prev,
+        _ => need.next_multiple_of(REGION_WINDOW_QUANTUM).min(full),
+    }
+}
+
 /// 局部渲染区域（100% 视口预览或分块导出）：在整幅目标尺寸 `full_size` 内的有效区域。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RenderRegion {
@@ -30,7 +65,8 @@ pub struct TiledTile {
     pub core_size: Size,
     /// 有效核心在 `texture` 中的起点偏移（剔除单侧 halo 边界）。
     pub core_offset: [u32; 2],
-    /// 流水线输出纹理（尺寸为扩展后的 `core_size + halo`，在下次渲染前有效）。
+    /// 流水线输出纹理：读取窗口那么大（每块相同：标称块大小两侧各加 `halo`，不超过整幅；边上的块
+    /// 窗口整体往里移），在下次渲染前有效。
     pub texture: wgpu::Texture,
     /// 写这张纹理的 GPU 提交序号。
     pub submission: wgpu::SubmissionIndex,
@@ -137,6 +173,8 @@ pub struct Scheduler {
     /// 局部/分块渲染的输入转换单槽缓存：`(full_size, ext_origin, ext_size, tex)`，
     /// 100% 视口下拖曝光/印放参数时不重跑输入转换。
     region_input: Option<(Size, [u32; 2], Size, wgpu::Texture)>,
+    /// 上一次 100% 视口的读取窗口：`(full_size, 窗口尺寸)`。只由 `render_region` 记，分块出图的窗口不算。
+    region_window: Option<(Size, Size)>,
     /// 100% 视口裁剪后的干净输出纹理（按 `region.size` 复用）。
     region_output: Option<wgpu::Texture>,
     /// 整幅低分辨率（≤ 512 px）线性工作空间输入缓存，供分块/100% 渲染预计算全局光晕。
@@ -159,6 +197,7 @@ impl Scheduler {
             photo_generation: 0,
             cache: InputCache::default(),
             region_input: None,
+            region_window: None,
             region_output: None,
             hal_input: None,
             budget: INTERACTIVE_PIXEL_BUDGET,
@@ -188,6 +227,7 @@ impl Scheduler {
     pub fn release_caches(&mut self) {
         self.cache.clear();
         self.region_input = None;
+        self.region_window = None;
         self.region_output = None;
         self.hal_input = None;
         self.pipeline.release_resources();
@@ -223,6 +263,7 @@ impl Scheduler {
         self.photo_generation += 1;
         self.cache.clear();
         self.region_input = None;
+        self.region_window = None;
         self.region_output = None;
         self.hal_input = None;
         self.pipeline.clear_caches();
@@ -355,6 +396,7 @@ impl Scheduler {
     /// 渲染整幅尺寸 `full_size` 内的局部区域 `region`（供桌面 100% 缩放视口预览使用，UX-06）。
     ///
     /// 自动按流水线所需 `halo` 扩展读取区、复用全图光晕低频图、并在 GPU 端裁剪回精确的 `region.size` 纹理返回。
+    /// 读取窗口的尺寸不随贴边变（贴边时整体往里移），上次的够用就沿用，流水线的中间纹理不用每帧重建。
     #[allow(clippy::too_many_arguments)]
     pub fn render_region(
         &mut self,
@@ -383,13 +425,34 @@ impl Scheduler {
             geometry: RenderGeometry::full(source, full_size),
         };
         let halo = self.pipeline.total_halo(&full_params);
-        let ext_x0 = region.origin[0].saturating_sub(halo);
-        let ext_y0 = region.origin[1].saturating_sub(halo);
-        let ext_x1 = (region.origin[0] + region.size.width + halo).min(full_size.width);
-        let ext_y1 = (region.origin[1] + region.size.height + halo).min(full_size.height);
-        let ext_origin = [ext_x0, ext_y0];
-        let ext_size = Size::new(ext_x1 - ext_x0, ext_y1 - ext_y0);
-        let core_offset = [region.origin[0] - ext_x0, region.origin[1] - ext_y0];
+        // 读取窗口的尺寸不随贴边裁切变：沿用上次的（够用时），贴边时整体往里移（见 `window_start`）。
+        let previous = self
+            .region_window
+            .filter(|(fs, _)| *fs == full_size)
+            .map(|(_, window)| window);
+        let ext_size = Size::new(
+            region_window(
+                region.size.width,
+                halo,
+                full_size.width,
+                previous.map(|s| s.width),
+            ),
+            region_window(
+                region.size.height,
+                halo,
+                full_size.height,
+                previous.map(|s| s.height),
+            ),
+        );
+        let ext_origin = [
+            window_start(region.origin[0], halo, full_size.width, ext_size.width),
+            window_start(region.origin[1], halo, full_size.height, ext_size.height),
+        ];
+        let core_offset = [
+            region.origin[0] - ext_origin[0],
+            region.origin[1] - ext_origin[1],
+        ];
+        self.region_window = Some((full_size, ext_size));
 
         let mut encoder = gpu
             .device
@@ -519,6 +582,11 @@ impl Scheduler {
             geometry: RenderGeometry::full(source, full_size),
         };
         let halo = self.pipeline.total_halo(&full_params);
+        // 每块的读取窗口一样大（按标称块大小算）：边上的块整体往里移，不裁短，流水线的中间纹理块块复用。
+        let ext_size = Size::new(
+            min_window(tile_size, halo, full_size.width),
+            min_window(tile_size, halo, full_size.height),
+        );
 
         let mut y = 0u32;
         while y < full_size.height {
@@ -529,13 +597,11 @@ impl Scheduler {
                     return false;
                 }
                 let core_w = tile_size.min(full_size.width - x);
-                let ext_x0 = x.saturating_sub(halo);
-                let ext_y0 = y.saturating_sub(halo);
-                let ext_x1 = (x + core_w + halo).min(full_size.width);
-                let ext_y1 = (y + core_h + halo).min(full_size.height);
-                let ext_origin = [ext_x0, ext_y0];
-                let ext_size = Size::new(ext_x1 - ext_x0, ext_y1 - ext_y0);
-                let core_offset = [x - ext_x0, y - ext_y0];
+                let ext_origin = [
+                    window_start(x, halo, full_size.width, ext_size.width),
+                    window_start(y, halo, full_size.height, ext_size.height),
+                ];
+                let core_offset = [x - ext_origin[0], y - ext_origin[1]];
 
                 let mut encoder =
                     gpu.device
@@ -607,6 +673,12 @@ impl Scheduler {
     #[cfg(test)]
     pub(super) fn cached_sizes(&self) -> Vec<Size> {
         self.cache.entries.iter().map(|(size, _)| *size).collect()
+    }
+
+    /// 上一次 100% 视口的读取窗口（扩展后的输入纹理）尺寸。
+    #[cfg(test)]
+    pub(crate) fn region_window_size(&self) -> Option<Size> {
+        self.region_window.map(|(_, window)| window)
     }
 
     /// 流水线内部前缀缓存（如负片缓存）累计命中次数。

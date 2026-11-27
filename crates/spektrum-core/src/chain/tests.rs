@@ -463,24 +463,8 @@ fn check_tiles(
     frame: Frame,
     case: &str,
 ) {
-    let size = Size::new(647, 431);
-    let mut codes = vec![[30_000u16; 3]; size.pixels() as usize];
-    for y in 0..size.height {
-        for x in 0..size.width {
-            let idx = (y * size.width + x) as usize;
-            if (170..230).contains(&x) && (170..230).contains(&y) {
-                // 强亮点恰好跨过 x=200、y=200 图块接缝，考验大半径光晕零接缝！
-                codes[idx] = [65_535, 64_000, 60_000];
-            } else if (350..460).contains(&x) && (150..260).contains(&y) {
-                // 高反差棋盘格恰好跨过 x=400、y=200 图块接缝，考验散射与 DIR halo 零接缝！
-                let bright = ((x / 10) + (y / 10)) % 2 == 0;
-                codes[idx] = if bright { [62_000; 3] } else { [4_000; 3] };
-            } else if (480..620).contains(&x) && (260..410).contains(&y) {
-                codes[idx] = [58_000, 14_000, 10_000];
-            }
-        }
-    }
-    let photo = CodeImage::new(size, codes);
+    let size = SEAM_PHOTO;
+    let photo = seam_photo();
     let mut scheduler = scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
     scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
     let clock = RequestClock::new();
@@ -519,28 +503,7 @@ fn check_tiles(
     );
 
     // 2) 全管线分块渲染（tile_size = 200，4×3 块含右/底非整除边缘块）并拼回整幅。
-    let mut stitched = vec![[0u8; 3]; size.pixels() as usize];
-    let seq = clock.issue();
-    let ok = scheduler.render_tiled(handles(gpu), seq, &st, size, 200, &clock, |tile| {
-        let raw = gpu.read_rgba8(&tile.texture);
-        let tw = tile.texture.width() as usize;
-        for ty in 0..tile.core_size.height {
-            let src_y = (tile.core_offset[1] + ty) as usize;
-            let dst_y = (tile.origin[1] + ty) as usize;
-            for tx in 0..tile.core_size.width {
-                let src_x = (tile.core_offset[0] + tx) as usize;
-                let dst_x = (tile.origin[0] + tx) as usize;
-                let p = raw[src_y * tw + src_x];
-                stitched[dst_y * size.width as usize + dst_x] = [p[0], p[1], p[2]];
-            }
-        }
-    });
-    assert!(ok, "分块渲染不应中途取消");
-    let stitched_img = Rgb8Image {
-        width: size.width,
-        height: size.height,
-        pixels: stitched,
-    };
+    let stitched_img = render_stitched(gpu, &mut scheduler, &clock, &st, size, 200);
 
     // 对比分块拼接与单次整幅 GPU 输出（零接缝验证）。
     let vs_full = golden::compare(&full_gpu, &stitched_img);
@@ -602,26 +565,8 @@ fn check_tiles(
             &clock,
         )
         .expect("局部渲染成功");
-    let reg_rgba = gpu.read_rgba8(&rendered.texture);
-    let reg_img = Rgb8Image {
-        width: region.size.width,
-        height: region.size.height,
-        pixels: reg_rgba.into_iter().map(|p| [p[0], p[1], p[2]]).collect(),
-    };
-    let mut expected_crop = Vec::with_capacity(region.size.pixels() as usize);
-    for dy in 0..region.size.height {
-        let y = (region.origin[1] + dy) as usize;
-        for dx in 0..region.size.width {
-            let x = (region.origin[0] + dx) as usize;
-            expected_crop.push(stitched_img.pixels[y * size.width as usize + x]);
-        }
-    }
-    let crop_img = Rgb8Image {
-        width: region.size.width,
-        height: region.size.height,
-        pixels: expected_crop,
-    };
-    let vs_crop = golden::compare(&crop_img, &reg_img);
+    let reg_img = read_rgb8(gpu, &rendered.texture);
+    let vs_crop = golden::compare(&crop(&stitched_img, region), &reg_img);
     eprintln!(
         "100% 视口 render_region vs 分块拼接（{case}，{}）：最大差 {}，不一致 {} / {}",
         gpu.info.name, vs_crop.max_abs_diff, vs_crop.mismatched, vs_crop.total,
@@ -629,6 +574,197 @@ fn check_tiles(
     assert_eq!(
         vs_crop.mismatched, 0,
         "100% 视口局部渲染与分块渲染应逐位相同"
+    );
+}
+
+/// 分块接缝测试用的照片尺寸（非整除）。
+const SEAM_PHOTO: Size = Size::new(647, 431);
+
+/// 分块接缝测试用的照片：强光源（触发大半径光晕）、锐利棋盘格（触发散射与 DIR）、饱和色块与中灰底（触发颗粒）。
+fn seam_photo() -> CodeImage {
+    let size = SEAM_PHOTO;
+    let mut codes = vec![[30_000u16; 3]; size.pixels() as usize];
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let idx = (y * size.width + x) as usize;
+            if (170..230).contains(&x) && (170..230).contains(&y) {
+                // 强亮点恰好跨过 x=200、y=200 图块接缝，考验大半径光晕零接缝！
+                codes[idx] = [65_535, 64_000, 60_000];
+            } else if (350..460).contains(&x) && (150..260).contains(&y) {
+                // 高反差棋盘格恰好跨过 x=400、y=200 图块接缝，考验散射与 DIR halo 零接缝！
+                let bright = ((x / 10) + (y / 10)) % 2 == 0;
+                codes[idx] = if bright { [62_000; 3] } else { [4_000; 3] };
+            } else if (480..620).contains(&x) && (260..410).contains(&y) {
+                codes[idx] = [58_000, 14_000, 10_000];
+            }
+        }
+    }
+    CodeImage::new(size, codes)
+}
+
+/// 按 `tile` 分块渲染整幅 `size` 并拼回整幅；顺带检查每块的读取窗口一样大。
+fn render_stitched(
+    gpu: &TestGpu,
+    scheduler: &mut Scheduler,
+    clock: &RequestClock,
+    st: &EditState,
+    size: Size,
+    tile: u32,
+) -> Rgb8Image {
+    let mut stitched = vec![[0u8; 3]; size.pixels() as usize];
+    let mut window = None;
+    let seq = clock.issue();
+    let ok = scheduler.render_tiled(handles(gpu), seq, st, size, tile, clock, |tile| {
+        let tile_window = (tile.texture.width(), tile.texture.height());
+        assert_eq!(
+            *window.get_or_insert(tile_window),
+            tile_window,
+            "每块的读取窗口应一样大"
+        );
+        let raw = gpu.read_rgba8(&tile.texture);
+        let tw = tile.texture.width() as usize;
+        for ty in 0..tile.core_size.height {
+            let src_y = (tile.core_offset[1] + ty) as usize;
+            let dst_y = (tile.origin[1] + ty) as usize;
+            for tx in 0..tile.core_size.width {
+                let src_x = (tile.core_offset[0] + tx) as usize;
+                let dst_x = (tile.origin[0] + tx) as usize;
+                let p = raw[src_y * tw + src_x];
+                stitched[dst_y * size.width as usize + dst_x] = [p[0], p[1], p[2]];
+            }
+        }
+    });
+    assert!(ok, "分块渲染不应中途取消");
+    Rgb8Image {
+        width: size.width,
+        height: size.height,
+        pixels: stitched,
+    }
+}
+
+fn read_rgb8(gpu: &TestGpu, texture: &wgpu::Texture) -> Rgb8Image {
+    Rgb8Image {
+        width: texture.width(),
+        height: texture.height(),
+        pixels: gpu
+            .read_rgba8(texture)
+            .into_iter()
+            .map(|p| [p[0], p[1], p[2]])
+            .collect(),
+    }
+}
+
+/// 从整幅 `image` 裁出 `region`。
+fn crop(image: &Rgb8Image, region: RenderRegion) -> Rgb8Image {
+    let mut pixels = Vec::with_capacity(region.size.pixels() as usize);
+    for dy in 0..region.size.height {
+        let y = (region.origin[1] + dy) as usize;
+        for dx in 0..region.size.width {
+            pixels.push(image.pixels[y * image.width as usize + (region.origin[0] + dx) as usize]);
+        }
+    }
+    Rgb8Image {
+        width: region.size.width,
+        height: region.size.height,
+        pixels,
+    }
+}
+
+/// 100% 视口贴着图像边缘平移（离边缘不到 halo）：读取窗口尺寸不变（流水线的中间纹理不用每帧重建），
+/// 每个位置的结果都和分块拼接逐位相同；可见区域缩小（照片拖出视口一部分）时窗口沿用上次的尺寸，结果也不变。
+/// 底片放大 7 倍让 DIR 走 2 格的低分辨率格子，halo 比照片宽高的一半还大。
+#[test]
+fn edge_regions_keep_read_window_and_match_tiles() {
+    let gpu = gpu_or_skip!();
+    let (library, model) = magnified_library(7.0);
+    let size = SEAM_PHOTO;
+    let photo = seam_photo();
+    let mut scheduler = scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
+    scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
+    let clock = RequestClock::new();
+    let params = FilmParams {
+        exposure: 0.4,
+        halation: 1.5,
+        dir: 1.2,
+        grain: 1.0,
+        frame: Frame::F135,
+        light: SceneLight::D65,
+        print_exposure: -0.1,
+        filters: [5.0, -5.0, 10.0],
+        ..FilmParams::default()
+    };
+    let mut st = state(&params);
+    st.film.stock = model.negative.clone();
+    let stitched = render_stitched(gpu, &mut scheduler, &clock, &st, size, 160);
+
+    let view = Size::new(180, 120);
+    let mut cases: Vec<(RenderRegion, Phase)> = Vec::new();
+    // 沿左上角、上边、右边、下边贴边平移，拖动中和松手各一次。
+    for (x, y) in [
+        (0, 0),
+        (3, 5),
+        (40, 25),
+        (120, 0),
+        (size.width - view.width, 0),
+        (size.width - view.width - 6, 9),
+        (size.width - view.width, size.height - view.height),
+        (0, size.height - view.height),
+        (230, 150),
+    ] {
+        for phase in [Phase::Interactive, Phase::Settled] {
+            cases.push((
+                RenderRegion {
+                    origin: [x, y],
+                    size: view,
+                },
+                phase,
+            ));
+        }
+    }
+    // 照片拖出视口一部分：可见区域在右下角一点点缩小。
+    for shrink in [1, 7, 30] {
+        cases.push((
+            RenderRegion {
+                origin: [
+                    size.width - view.width + shrink,
+                    size.height - view.height + shrink,
+                ],
+                size: Size::new(view.width - shrink, view.height - shrink),
+            },
+            Phase::Interactive,
+        ));
+    }
+
+    let count = cases.len();
+    let mut window = None;
+    for (region, phase) in cases {
+        let rendered = scheduler
+            .render_region(
+                handles(gpu),
+                clock.issue(),
+                phase,
+                &st,
+                size,
+                region,
+                &clock,
+            )
+            .expect("局部渲染成功");
+        let got = scheduler.region_window_size().expect("有读取窗口");
+        assert_eq!(
+            *window.get_or_insert(got),
+            got,
+            "{region:?}：读取窗口尺寸不该随贴边或可见区域略缩而变"
+        );
+        let diff = golden::compare(&crop(&stitched, region), &read_rgb8(gpu, &rendered.texture));
+        assert_eq!(
+            diff.mismatched, 0,
+            "{region:?} {phase:?}：100% 视口应与分块拼接逐位相同：{diff:?}"
+        );
+    }
+    eprintln!(
+        "贴边 100% 视口（{}）：读取窗口固定为 {:?}，{count} 次渲染都与分块拼接逐位相同",
+        gpu.info.name,
+        window.expect("至少渲染了一次"),
     );
 }
 
@@ -1073,32 +1209,50 @@ fn perf03_and_checkpoint2_engine_bench() {
     summarize("松手补全负片 2560×1600（全分辨率 4.1 MP）", settled_times);
 
     // 100% 视口平移（在 8192×5464 原图上取 2560×1600 局部）。
-    let mut pan_times = Vec::with_capacity(60);
     let st = base_state.clone();
-    for i in 0..60u32 {
-        let region = RenderRegion {
-            origin: [i * 40, i * 25],
-            size: vp_full,
-        };
-        let t0 = Instant::now();
-        let r = scheduler
-            .render_region(
-                handles(gpu),
-                clock.issue(),
-                Phase::Interactive,
-                &st,
-                full,
-                region,
-                &clock,
-            )
-            .unwrap();
-        let _ = gpu.device.poll(wgpu::PollType::Wait {
-            submission_index: Some(r.submission),
-            timeout: None,
-        });
-        pan_times.push(t0.elapsed().as_secs_f64() * 1e3);
-    }
+    let mut bench_pan = |region_at: &dyn Fn(u32) -> RenderRegion| -> Vec<f64> {
+        let mut times = Vec::with_capacity(60);
+        for i in 0..60u32 {
+            let t0 = Instant::now();
+            let r = scheduler
+                .render_region(
+                    handles(gpu),
+                    clock.issue(),
+                    Phase::Interactive,
+                    &st,
+                    full,
+                    region_at(i),
+                    &clock,
+                )
+                .unwrap();
+            let _ = gpu.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(r.submission),
+                timeout: None,
+            });
+            times.push(t0.elapsed().as_secs_f64() * 1e3);
+        }
+        times
+    };
+    let pan_times = bench_pan(&|i| RenderRegion {
+        origin: [i * 40, i * 25],
+        size: vp_full,
+    });
     summarize("100% 视口平移 2560×1600（45 MP 原图）", pan_times);
+    // 贴着上边平移：离上边 0–59 px 来回变（不到 halo），读取窗口在这个方向上一直碰到整幅边缘。
+    let pan_times = bench_pan(&|i| RenderRegion {
+        origin: [3000 + i * 40, (i * 7) % 60],
+        size: vp_full,
+    });
+    summarize("100% 视口贴上边平移 2560×1600（离上边 0–59 px）", pan_times);
+    // 照片往左上拖出视口：右下角的可见区域每帧缩小 8 px。
+    let pan_times = bench_pan(&|i| {
+        let size = Size::new(vp_full.width - 8 * i, vp_full.height - 8 * i);
+        RenderRegion {
+            origin: [full.width - size.width, full.height - size.height],
+            size,
+        }
+    });
+    summarize("100% 视口照片拖出视口（可见区每帧缩 8 px）", pan_times);
 
     // Phase 4A 换卷颗粒瓦片 GPU 建表与尺寸烘焙耗时（冷启动 64×64 剔除主渲染开销，目标 < 250 ms）。
     {

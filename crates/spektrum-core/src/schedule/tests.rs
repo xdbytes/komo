@@ -4,6 +4,7 @@
 use std::thread;
 
 use super::resolution::fit;
+use super::scheduler::{min_window, region_window, window_start};
 use super::{
     DisplayGate, INTERACTIVE_PIXEL_BUDGET, Phase, Progress, RenderRequest, Rendered, RequestClock,
     Scheduler, render_size,
@@ -204,6 +205,77 @@ fn extreme_aspect_still_fits() {
 #[should_panic(expected = "显示尺寸不能为 0")]
 fn empty_display_is_rejected() {
     render_size(Size::new(10, 10), Size::new(0, 10), Interactive);
+}
+
+// ---------------------------------------------------------------------------
+// 局部/分块渲染的读取窗口（不用 GPU）
+// ---------------------------------------------------------------------------
+
+/// 窗口一定在整幅以内，并盖住核心两侧各 `halo`（贴边时到整幅边缘为止）。
+fn assert_covers(core: u32, len: u32, halo: u32, full: u32, window: u32) {
+    let start = window_start(core, halo, full, window);
+    let case = format!(
+        "核心 [{core}, {}) halo {halo} 整幅 {full} 窗口 {window}",
+        core + len
+    );
+    assert!(start + window <= full, "{case}：窗口超出整幅");
+    assert!(start <= core.saturating_sub(halo), "{case}：左边距不够");
+    assert!(
+        start + window >= (core + len + halo).min(full),
+        "{case}：右边距不够"
+    );
+}
+
+#[test]
+fn read_window_always_covers_halo_within_image() {
+    for full in [1u32, 7, 64, 200, 647] {
+        for halo in [0u32, 1, 13, 64, 400] {
+            for len in [1u32, 5, 64, 200].into_iter().filter(|&l| l <= full) {
+                for core in 0..=full - len {
+                    assert_covers(core, len, halo, full, min_window(len, halo, full));
+                    for previous in [None, Some(1), Some(full), Some(len + 2 * halo)] {
+                        let window = region_window(len, halo, full, previous);
+                        assert!(window >= min_window(len, halo, full));
+                        assert_covers(core, len, halo, full, window);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 贴边时窗口不裁短、整体往里移：平移过程中尺寸不变，流水线的中间纹理就不用每帧重建。
+#[test]
+fn read_window_size_does_not_follow_edge_clipping() {
+    let (full, halo, len) = (8192, 64, 2560);
+    let window = region_window(len, halo, full, None);
+    assert_eq!(window, 2688);
+    for core in [0, 1, 40, 63, 64, 65, 3000, full - len - 64, full - len] {
+        assert_eq!(region_window(len, halo, full, Some(window)), window);
+        let start = window_start(core, halo, full, window);
+        assert!(start <= core && core + len <= start + window);
+    }
+    assert_eq!(window_start(0, halo, full, window), 0);
+    assert_eq!(window_start(40, halo, full, window), 0);
+    assert_eq!(window_start(3000, halo, full, window), 3000 - halo);
+    assert_eq!(window_start(full - len, halo, full, window), full - window);
+}
+
+/// 可见区域缩小（照片拖出视口一部分）时在余量以内沿用上次的尺寸；缩得多了、或者不够用了才重选。
+#[test]
+fn region_window_is_sticky_within_slack() {
+    let (full, halo) = (8192, 64);
+    let prev = region_window(2560, halo, full, None);
+    assert_eq!(region_window(2561, halo, full, Some(prev)), 2752);
+    assert_eq!(region_window(2560, halo, full, Some(2752)), 2752);
+    assert_eq!(region_window(2500, halo, full, Some(prev)), prev);
+    assert_eq!(region_window(2560 - 128, halo, full, Some(prev)), prev);
+    assert_eq!(region_window(2560 - 129, halo, full, Some(prev)), 2560);
+    assert_eq!(region_window(2300, halo, full, Some(prev)), 2432);
+    assert_eq!(region_window(2600, halo, full, Some(prev)), 2752);
+    // 不超过整幅；整幅比核心加边距还小时窗口就是整幅。
+    assert_eq!(region_window(600, 64, 647, None), 647);
+    assert_eq!(min_window(200, 400, 647), 647);
 }
 
 // ---------------------------------------------------------------------------
