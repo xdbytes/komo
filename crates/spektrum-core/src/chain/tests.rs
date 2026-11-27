@@ -768,6 +768,113 @@ fn edge_regions_keep_read_window_and_match_tiles() {
     );
 }
 
+/// 100% 视口拖动中降分辨率（D-40 补充一）：负片缓存不命中（平移到新位置）时按负片交互预算缩小整幅，
+/// 结果和同样缩小的整幅分块拼接逐位相同（和缩小的整幅单次渲染在整链容差内），盖住的原图矩形包住请求的区域；
+/// 松手补全照旧满分辨率；只拖印放参数（负片缓存命中同一读取窗口）不降。预算调小，免得在 GPU 上跑大图。
+#[test]
+fn interactive_region_is_downscaled_and_matches_scaled_frame() {
+    let gpu = gpu_or_skip!();
+    let (library, model) = magnified_library(7.0);
+    let size = SEAM_PHOTO;
+    let photo = seam_photo();
+    let mut scheduler = scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
+    scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
+    // 180×120 = 21 600 px：在常规预算 40 000 以内，超过 100% 视口的负片预算 14 400 × 25/36 = 10 000，
+    // 比例取 0.65。
+    scheduler.set_budget(crate::schedule::RenderBudget::new(40_000, 14_400));
+    let clock = RequestClock::new();
+    let params = FilmParams {
+        exposure: 0.4,
+        halation: 1.5,
+        dir: 1.2,
+        grain: 1.0,
+        frame: Frame::F135,
+        light: SceneLight::D65,
+        print_exposure: -0.1,
+        filters: [5.0, -5.0, 10.0],
+        ..FilmParams::default()
+    };
+    let mut st = state(&params);
+    st.film.stock = model.negative.clone();
+    let region = RenderRegion {
+        origin: [301, 197],
+        size: Size::new(180, 120),
+    };
+    let render_at = |scheduler: &mut Scheduler, phase: Phase, st: &EditState| {
+        scheduler
+            .render_region(handles(gpu), clock.issue(), phase, st, size, region, &clock)
+            .expect("局部渲染成功")
+    };
+
+    // 1) 拖动中、负片缓存不命中：降分辨率。
+    let lo = render_at(&mut scheduler, Phase::Interactive, &st);
+    let lo_img = read_rgb8(gpu, &lo.texture);
+    let scaled = lo.geometry.size;
+    assert_eq!(
+        scaled,
+        Size::new(
+            (f64::from(size.width) * 0.65).round() as u32,
+            (f64::from(size.height) * 0.65).round() as u32
+        )
+    );
+    let lo_region = RenderRegion {
+        origin: lo.geometry.tile_origin,
+        size: lo.geometry.tile_size.expect("局部渲染"),
+    };
+    assert_eq!(
+        (lo.texture.width(), lo.texture.height()),
+        (lo_region.size.width, lo_region.size.height)
+    );
+    let [x, y, w, h] = lo.geometry.source_rect();
+    assert!(x <= f64::from(region.origin[0]) && y <= f64::from(region.origin[1]));
+    assert!(x + w >= f64::from(region.origin[0] + region.size.width) - 1e-9);
+    assert!(y + h >= f64::from(region.origin[1] + region.size.height) - 1e-9);
+
+    let stitched = render_stitched(gpu, &mut scheduler, &clock, &st, scaled, 160);
+    let vs_tiles = golden::compare(&crop(&stitched, lo_region), &lo_img);
+    assert_eq!(
+        vs_tiles.mismatched, 0,
+        "降分辨率的 100% 视口应与同样缩小的整幅分块拼接逐位相同：{vs_tiles:?}"
+    );
+    let (_, whole) = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Settled,
+        st.clone(),
+        scaled,
+    );
+    let vs_whole = golden::compare(&crop(&whole, lo_region), &lo_img);
+    eprintln!(
+        "100% 视口拖动中降分辨率（{}）：{:?} → 整幅 {scaled:?} 里的 {lo_region:?}，对分块拼接逐位相同，对整幅单次渲染最大差 {}、不一致 {} / {}",
+        gpu.info.name, region, vs_whole.max_abs_diff, vs_whole.mismatched, vs_whole.total
+    );
+    assert!(vs_whole.within(CHAIN_TOLERANCE), "{vs_whole:?}");
+
+    // 2) 松手补全：满分辨率，结果就是请求的区域。
+    let full = render_at(&mut scheduler, Phase::Settled, &st);
+    assert_eq!(full.geometry.size, size);
+    assert_eq!(full.geometry.tile_origin, region.origin);
+    assert_eq!(full.geometry.tile_size, Some(region.size));
+    assert_eq!(
+        full.geometry.source_rect(),
+        [
+            f64::from(region.origin[0]),
+            f64::from(region.origin[1]),
+            f64::from(region.size.width),
+            f64::from(region.size.height)
+        ]
+    );
+
+    // 3) 只拖印放参数：负片缓存命中，按常规预算不降。
+    let hits = scheduler.pipeline_cache_hits();
+    let mut print_drag = st.clone();
+    print_drag.print.exposure += 0.3;
+    let print = render_at(&mut scheduler, Phase::Interactive, &print_drag);
+    assert_eq!(print.geometry.size, size, "拖印放参数时不该降分辨率");
+    assert_eq!(scheduler.pipeline_cache_hits(), hits + 1, "应命中负片缓存");
+}
+
 /// 4500 万像素真画幅的分块零接缝（规格第 19.3 节，D-15）：Super 16 上 Pro 400H 的 DIR 单侧边距最大（约 330 px）。
 /// 同一张图按 1024、1536 两种块大小渲染，接缝落在不同的地方，拼出来要一样（≤ 1 个码值、不一致 ≤ 0.1%）。
 /// 慢，平时不跑：`cargo test --release -p spektrum-core --lib fullres_tiles_agree -- --ignored --nocapture`。
@@ -1208,44 +1315,53 @@ fn perf03_and_checkpoint2_engine_bench() {
     }
     summarize("松手补全负片 2560×1600（全分辨率 4.1 MP）", settled_times);
 
-    // 100% 视口平移（在 8192×5464 原图上取 2560×1600 局部）。
+    // 100% 视口平移（在 8192×5464 原图上取 2560×1600 局部）。拖动中（Interactive）的帧按交互预算降分辨率
+    // （D-40 补充一）；“满分辨率”一段用松手补全（Settled）的路径，对照降分辨率前的开销。
     let st = base_state.clone();
-    let mut bench_pan = |region_at: &dyn Fn(u32) -> RenderRegion| -> Vec<f64> {
-        let mut times = Vec::with_capacity(60);
-        for i in 0..60u32 {
-            let t0 = Instant::now();
-            let r = scheduler
-                .render_region(
-                    handles(gpu),
-                    clock.issue(),
-                    Phase::Interactive,
-                    &st,
-                    full,
-                    region_at(i),
-                    &clock,
-                )
-                .unwrap();
-            let _ = gpu.device.poll(wgpu::PollType::Wait {
-                submission_index: Some(r.submission),
-                timeout: None,
-            });
-            times.push(t0.elapsed().as_secs_f64() * 1e3);
-        }
-        times
+    let mut render_pan = |phase: Phase, region: RenderRegion| -> f64 {
+        let t0 = Instant::now();
+        let r = scheduler
+            .render_region(
+                handles(gpu),
+                clock.issue(),
+                phase,
+                &st,
+                full,
+                region,
+                &clock,
+            )
+            .unwrap();
+        let _ = gpu.device.poll(wgpu::PollType::Wait {
+            submission_index: Some(r.submission),
+            timeout: None,
+        });
+        t0.elapsed().as_secs_f64() * 1e3
     };
-    let pan_times = bench_pan(&|i| RenderRegion {
+    let mut bench_pan = |phase: Phase, region_at: &dyn Fn(u32) -> RenderRegion| -> Vec<f64> {
+        (0..60u32)
+            .map(|i| render_pan(phase, region_at(i)))
+            .collect()
+    };
+    let diagonal = |i: u32| RenderRegion {
         origin: [i * 40, i * 25],
         size: vp_full,
-    });
-    summarize("100% 视口平移 2560×1600（45 MP 原图）", pan_times);
+    };
+    summarize(
+        "100% 视口平移 2560×1600（45 MP 原图）",
+        bench_pan(Phase::Interactive, &diagonal),
+    );
+    summarize(
+        "100% 视口平移满分辨率 2560×1600（松手补全的路径）",
+        bench_pan(Phase::Settled, &diagonal),
+    );
     // 贴着上边平移：离上边 0–59 px 来回变（不到 halo），读取窗口在这个方向上一直碰到整幅边缘。
-    let pan_times = bench_pan(&|i| RenderRegion {
+    let pan_times = bench_pan(Phase::Interactive, &|i| RenderRegion {
         origin: [3000 + i * 40, (i * 7) % 60],
         size: vp_full,
     });
     summarize("100% 视口贴上边平移 2560×1600（离上边 0–59 px）", pan_times);
     // 照片往左上拖出视口：右下角的可见区域每帧缩小 8 px。
-    let pan_times = bench_pan(&|i| {
+    let pan_times = bench_pan(Phase::Interactive, &|i| {
         let size = Size::new(vp_full.width - 8 * i, vp_full.height - 8 * i);
         RenderRegion {
             origin: [full.width - size.width, full.height - size.height],
@@ -1253,6 +1369,23 @@ fn perf03_and_checkpoint2_engine_bench() {
         }
     });
     summarize("100% 视口照片拖出视口（可见区每帧缩 8 px）", pan_times);
+    // 起步和停手：松手补全一帧（满分辨率），再平移 6 帧（拖动中），再停手补全；20 轮。拖动中的第一帧和
+    // 停手补全那一帧要换一套尺寸不同的中间纹理。
+    let (mut first_moves, mut settles) = (Vec::new(), Vec::new());
+    for round in 0..20u32 {
+        let at = |i: u32| RenderRegion {
+            origin: [500 + round * 150 + i * 30, 400 + round * 90 + i * 20],
+            size: vp_full,
+        };
+        render_pan(Phase::Settled, at(0));
+        first_moves.push(render_pan(Phase::Interactive, at(1)));
+        for i in 2..7 {
+            render_pan(Phase::Interactive, at(i));
+        }
+        settles.push(render_pan(Phase::Settled, at(6)));
+    }
+    summarize("100% 视口起步第一帧（拖动中）", first_moves);
+    summarize("100% 视口停手补全帧（满分辨率）", settles);
 
     // Phase 4A 换卷颗粒瓦片 GPU 建表与尺寸烘焙耗时（冷启动 64×64 剔除主渲染开销，目标 < 250 ms）。
     {

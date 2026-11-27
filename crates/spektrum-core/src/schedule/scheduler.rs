@@ -47,6 +47,119 @@ pub(super) fn region_window(core_len: u32, halo: u32, full: u32, previous: Optio
     }
 }
 
+/// 100% 视口拖动中降分辨率的比例取 `1 / REGION_SCALE_STEPS` 的整数倍（往下取）：可见区域每帧抖 1 px、
+/// 照片拖出视口一部分时，比例不跟着每帧变，颗粒的预烘焙表和中间纹理不用每帧重建。
+const REGION_SCALE_STEPS: f64 = 20.0;
+
+/// 100% 视口负片缓存不命中（平移、拖负片参数）时的预算是负片交互预算的几分之几：25/36，边长 5/6，默认
+/// 1280×800。同样的像素，100% 视口每帧还要从满分辨率原图重做区域的输入转换、多算一圈 halo，比整幅拖负片
+/// 贵约 1/4；按这个比例缩，每帧开销和整幅拖负片相当（M1 Pro 桌面上整幅拖负片稳 60 帧，100% 视口按 1536×960
+/// 时约 50 帧，D-40 补充一）。
+const REGION_NEGATIVE_BUDGET: (u64, u64) = (25, 36);
+
+/// 100% 视口的交互预算按像素数留 1% 的余量：视口和照片的相对位置不是整数像素时，可见区域比视口多 1 px
+/// （2561×1601 比 2560×1600 多 0.1%），不该因此多缩一档。
+const REGION_BUDGET_TOLERANCE: f64 = 1.01;
+
+/// `region` 缩到 `scale` 以后在不在预算 `budget` 以内（按 [`REGION_BUDGET_TOLERANCE`] 留余量）。
+fn fits_budget(region: Size, scale: f64, budget: u64) -> bool {
+    region.pixels() as f64 * scale * scale <= budget as f64 * REGION_BUDGET_TOLERANCE
+}
+
+/// 100% 视口拖动中的缩小比例：`region` 在 `budget` 以内是 1；否则取不超过 `√(budget / 像素数)` 的
+/// 1/20 整数倍（2560×1600、2561×1601 对 1536×960 都是 0.6，对 1280×800 都是 0.5），最小 1/20。
+pub(super) fn region_scale(region: Size, budget: u64) -> f64 {
+    if fits_budget(region, 1.0, budget) {
+        return 1.0;
+    }
+    let exact = (budget as f64 * REGION_BUDGET_TOLERANCE / region.pixels() as f64).sqrt();
+    ((exact * REGION_SCALE_STEPS + 1e-9).floor() / REGION_SCALE_STEPS).max(1.0 / REGION_SCALE_STEPS)
+}
+
+/// 拖动中这一帧的缩小比例，`previous` 是这次拖动上一帧（或上一次拖动）降分辨率时用的比例。
+///
+/// 可见区域还超预算、上次的比例缩出来又还在预算以内，就沿用上次的：照片拖出视口一部分时可见区域每帧
+/// 都在缩，比例不跟着变，整幅尺寸、颗粒的像素尺度和中间纹理就都不用变。可见区域缩到预算以内才回到满分辨率，
+/// 长大到上次的比例装不下才重选。
+pub(super) fn sticky_region_scale(region: Size, budget: u64, previous: Option<f64>) -> f64 {
+    let target = region_scale(region, budget);
+    match previous {
+        Some(prev) if target < 1.0 && prev < 1.0 && fits_budget(region, prev, budget) => prev,
+        _ => target,
+    }
+}
+
+/// 整幅 `full` 按 `scale` 缩小后的尺寸：每边乘 `scale` 四舍五入。
+///
+/// 全图光晕低频图的尺寸只看宽高比（[`spatial::halation_size`]），取整让它和满分辨率的差一格时，宽或高
+/// 挪 1 px 对齐：拖动中和松手后用同一张低频图，来回切换时不用重算（重算要把整幅原图缩一遍）。
+pub(super) fn scaled_full_size(full: Size, scale: f64) -> Size {
+    let w = ((f64::from(full.width) * scale).round() as u32).clamp(1, full.width);
+    let h = ((f64::from(full.height) * scale).round() as u32).clamp(1, full.height);
+    let target = spatial::halation_size(full);
+    [(0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)]
+        .into_iter()
+        .map(|(dw, dh): (i64, i64)| {
+            Size::new(
+                (i64::from(w) + dw).clamp(1, i64::from(full.width)) as u32,
+                (i64::from(h) + dh).clamp(1, i64::from(full.height)) as u32,
+            )
+        })
+        .find(|size| spatial::halation_size(*size) == target)
+        .unwrap_or(Size::new(w, h))
+}
+
+/// 整幅 `full` 里的 `region` 换到缩小后的整幅 `scaled` 上：盖住它的整数像素区域。
+///
+/// 输入转换按面积平均缩小，缩小后的像素 `x` 盖住原来的 `[x·F/S, (x+1)·F/S)`（输入转换规格第 3.2 节），
+/// 所以起点向下取整、尺寸取 `⌈长 · S / F⌉ + 1`：尺寸只由 `region` 的尺寸定，平移时不跟着起点的小数部分
+/// 抖动；贴边时整体往里移。外壳按 [`RenderGeometry::source_rect`] 落位，多出来的那一点画在视口外。
+pub(super) fn scaled_region(region: RenderRegion, full: Size, scaled: Size) -> RenderRegion {
+    let axis = |origin: u32, len: u32, full: u32, scaled: u32| {
+        let size =
+            ((u64::from(len) * u64::from(scaled)).div_ceil(u64::from(full)) as u32 + 1).min(scaled);
+        let start = (u64::from(origin) * u64::from(scaled) / u64::from(full)) as u32;
+        (start.min(scaled - size), size)
+    };
+    let (x, w) = axis(
+        region.origin[0],
+        region.size.width,
+        full.width,
+        scaled.width,
+    );
+    let (y, h) = axis(
+        region.origin[1],
+        region.size.height,
+        full.height,
+        scaled.height,
+    );
+    RenderRegion {
+        origin: [x, y],
+        size: Size::new(w, h),
+    }
+}
+
+/// 取一张 `size` 大的纹理：`current` 尺寸对就用它；不对就看备用的那张，换下来的 `current` 留作备用，
+/// 两张都不对才新建。拖动中降分辨率和松手补全两种尺寸来回换时不用重建（D-40 补充一）。
+fn sized_texture(
+    current: Option<wgpu::Texture>,
+    spare: &mut Option<wgpu::Texture>,
+    size: Size,
+    create: impl FnOnce() -> wgpu::Texture,
+) -> wgpu::Texture {
+    let fits = |t: &wgpu::Texture| (t.width(), t.height()) == (size.width, size.height);
+    match current {
+        Some(texture) if fits(&texture) => texture,
+        current => {
+            let reused = spare.take().filter(fits);
+            if current.is_some() {
+                *spare = current;
+            }
+            reused.unwrap_or_else(create)
+        }
+    }
+}
+
 /// 局部渲染区域（100% 视口预览或分块导出）：在整幅目标尺寸 `full_size` 内的有效区域。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RenderRegion {
@@ -144,7 +257,8 @@ pub struct Rendered {
     pub seq: Seq,
     pub phase: Phase,
     pub geometry: RenderGeometry,
-    /// 流水线最后一个环节的输出，`geometry.size` 那么大。
+    /// 流水线最后一个环节的输出，`geometry.output_size()` 那么大（整幅渲染是 `geometry.size`，
+    /// [`Scheduler::render_region`] 是 `geometry.tile_size`）。
     ///
     /// 尺寸不变时流水线每次写的是同一张纹理，所以内容只保证到下一次 [`Scheduler::step`] 之前：
     /// 外壳要在那之前把读回或上屏的命令提交上去（同一个队列按提交顺序执行，后面的渲染不会抢先覆盖）。
@@ -175,8 +289,14 @@ pub struct Scheduler {
     region_input: Option<(Size, [u32; 2], Size, wgpu::Texture)>,
     /// 上一次 100% 视口的读取窗口：`(full_size, 窗口尺寸)`。只由 `render_region` 记，分块出图的窗口不算。
     region_window: Option<(Size, Size)>,
+    /// 100% 视口拖动中上一次降分辨率用的比例：`(full_size, 比例)`（见 [`sticky_region_scale`]）。
+    region_scale: Option<(Size, f64)>,
+    /// 换尺寸时换下来的输入纹理，留着备用（拖动中降分辨率和松手补全两种尺寸来回换，D-40 补充一）。
+    region_input_spare: Option<wgpu::Texture>,
     /// 100% 视口裁剪后的干净输出纹理（按 `region.size` 复用）。
     region_output: Option<wgpu::Texture>,
+    /// 换尺寸时换下来的裁剪输出纹理，留着备用。
+    region_output_spare: Option<wgpu::Texture>,
     /// 整幅低分辨率（≤ 512 px）线性工作空间输入缓存，供分块/100% 渲染预计算全局光晕。
     hal_input: Option<(Size, wgpu::Texture)>,
     /// 拖动中的常规像素门槛，正常就是 [`INTERACTIVE_PIXEL_BUDGET`]；测试或移动端按需调整。
@@ -198,7 +318,10 @@ impl Scheduler {
             cache: InputCache::default(),
             region_input: None,
             region_window: None,
+            region_scale: None,
+            region_input_spare: None,
             region_output: None,
+            region_output_spare: None,
             hal_input: None,
             budget: INTERACTIVE_PIXEL_BUDGET,
             negative_budget: NEGATIVE_INTERACTIVE_PIXEL_BUDGET,
@@ -228,7 +351,10 @@ impl Scheduler {
         self.cache.clear();
         self.region_input = None;
         self.region_window = None;
+        self.region_scale = None;
+        self.region_input_spare = None;
         self.region_output = None;
+        self.region_output_spare = None;
         self.hal_input = None;
         self.pipeline.release_resources();
     }
@@ -264,7 +390,10 @@ impl Scheduler {
         self.cache.clear();
         self.region_input = None;
         self.region_window = None;
+        self.region_scale = None;
+        self.region_input_spare = None;
         self.region_output = None;
+        self.region_output_spare = None;
         self.hal_input = None;
         self.pipeline.clear_caches();
     }
@@ -395,8 +524,19 @@ impl Scheduler {
 
     /// 渲染整幅尺寸 `full_size` 内的局部区域 `region`（供桌面 100% 缩放视口预览使用，UX-06）。
     ///
-    /// 自动按流水线所需 `halo` 扩展读取区、复用全图光晕低频图、并在 GPU 端裁剪回精确的 `region.size` 纹理返回。
+    /// 自动按流水线所需 `halo` 扩展读取区、复用全图光晕低频图、并在 GPU 端裁剪回有效区域返回。
     /// 读取窗口的尺寸不随贴边变（贴边时整体往里移），上次的够用就沿用，流水线的中间纹理不用每帧重建。
+    ///
+    /// 拖动中（[`Phase::Interactive`]：平移、缩放、拖滑块）`region` 超过交互像素预算时降分辨率（D-40
+    /// 补充一）：负片缓存命中（只拖印放参数）时预算是 [`INTERACTIVE_PIXEL_BUDGET`]，和整幅拖动一样；不命中
+    /// （平移每帧都不命中）时是 [`NEGATIVE_INTERACTIVE_PIXEL_BUDGET`] 的 25/36（默认 1280×800，见
+    /// `REGION_NEGATIVE_BUDGET`）；按比例把整幅缩小（比例取 1/20 的整数倍），渲染盖住 `region` 的那一块，
+    /// 外壳放大显示。降分辨率的结果和同样缩小的整幅分块渲染逐位相同。松手补全
+    /// （[`Phase::Settled`]）照旧满分辨率。
+    ///
+    /// 返回的 [`Rendered::geometry`] 说明实际画的是什么：`size` 是这次的整幅尺寸（降分辨率时比 `full_size`
+    /// 小），`tile_origin`、`tile_size` 是输出纹理在其中的位置；[`RenderGeometry::source_rect`] 换算成原图像素，
+    /// 外壳按它落位。
     #[allow(clippy::too_many_arguments)]
     pub fn render_region(
         &mut self,
@@ -418,36 +558,14 @@ impl Scheduler {
                 && region.origin[1] + region.size.height <= full_size.height,
             "局部区域 {region:?} 超出整幅尺寸 {full_size:?}"
         );
+        let (full_size, region) = match phase {
+            Phase::Interactive => self.interactive_region(source, state, full_size, region),
+            Phase::Settled => (full_size, region),
+        };
         self.ensure_global_context(gpu, state, full_size);
 
-        let full_params = RenderParams {
-            state,
-            geometry: RenderGeometry::full(source, full_size),
-        };
-        let halo = self.pipeline.total_halo(&full_params);
-        // 读取窗口的尺寸不随贴边裁切变：沿用上次的（够用时），贴边时整体往里移（见 `window_start`）。
-        let previous = self
-            .region_window
-            .filter(|(fs, _)| *fs == full_size)
-            .map(|(_, window)| window);
-        let ext_size = Size::new(
-            region_window(
-                region.size.width,
-                halo,
-                full_size.width,
-                previous.map(|s| s.width),
-            ),
-            region_window(
-                region.size.height,
-                halo,
-                full_size.height,
-                previous.map(|s| s.height),
-            ),
-        );
-        let ext_origin = [
-            window_start(region.origin[0], halo, full_size.width, ext_size.width),
-            window_start(region.origin[1], halo, full_size.height, ext_size.height),
-        ];
+        let halo = self.region_halo(source, state, full_size);
+        let (ext_origin, ext_size) = self.read_window(full_size, region, halo);
         let core_offset = [
             region.origin[0] - ext_origin[0],
             region.origin[1] - ext_origin[1],
@@ -465,12 +583,12 @@ impl Scheduler {
         if !hit_region_input {
             let photo = self.photo.as_ref().expect("已检查照片存在");
             let input = self.input.as_ref().expect("有照片就有输入转换");
-            let tex = self
-                .region_input
-                .take()
-                .map(|(_, _, _, t)| t)
-                .filter(|t| (t.width(), t.height()) == (ext_size.width, ext_size.height))
-                .unwrap_or_else(|| InputTransform::create_output(gpu.device, ext_size));
+            let tex = sized_texture(
+                self.region_input.take().map(|(_, _, _, t)| t),
+                &mut self.region_input_spare,
+                ext_size,
+                || InputTransform::create_output(gpu.device, ext_size),
+            );
             input.transform_region(gpu, &mut encoder, photo, &tex, full_size, ext_origin);
             self.region_input = Some((full_size, ext_origin, ext_size, tex));
         }
@@ -492,29 +610,30 @@ impl Scheduler {
 
         // 裁剪出有效核心到 `region.size` 纹理，便于外壳统一按整帧尺寸读回与显示。
         let out_format = self.pipeline.output_format();
-        let fits = self.region_output.as_ref().is_some_and(|t| {
-            (t.width(), t.height()) == (region.size.width, region.size.height)
-                && t.format() == out_format
-        });
-        if !fits {
-            self.region_output = Some(gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("schedule-region-output"),
-                size: wgpu::Extent3d {
-                    width: region.size.width,
-                    height: region.size.height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: out_format,
-                usage: wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::COPY_SRC
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            }));
-        }
-        let cropped = self.region_output.as_ref().expect("刚刚建好").clone();
+        let cropped = sized_texture(
+            self.region_output.take(),
+            &mut self.region_output_spare,
+            region.size,
+            || {
+                gpu.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("schedule-region-output"),
+                    size: wgpu::Extent3d {
+                        width: region.size.width,
+                        height: region.size.height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: out_format,
+                    usage: wgpu::TextureUsages::COPY_DST
+                        | wgpu::TextureUsages::COPY_SRC
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+            },
+        );
+        self.region_output = Some(cropped.clone());
         encoder.copy_texture_to_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &raw_out,
@@ -544,13 +663,83 @@ impl Scheduler {
             phase,
             geometry: RenderGeometry {
                 source,
-                size: region.size,
+                size: full_size,
                 tile_origin: region.origin,
                 tile_size: Some(region.size),
             },
             texture: cropped,
             submission,
         })
+    }
+
+    /// 整幅按 `full_size` 渲染时流水线要的单侧边距。
+    fn region_halo(&self, source: Size, state: &EditState, full_size: Size) -> u32 {
+        self.pipeline.total_halo(&RenderParams {
+            state,
+            geometry: RenderGeometry::full(source, full_size),
+        })
+    }
+
+    /// 100% 视口的读取窗口 `(起点, 尺寸)`：每个方向沿用上次的尺寸（够用时，见 [`region_window`]），贴边时
+    /// 整体往里移（见 [`window_start`]）。
+    fn read_window(&self, full_size: Size, region: RenderRegion, halo: u32) -> ([u32; 2], Size) {
+        let previous = self
+            .region_window
+            .filter(|(fs, _)| *fs == full_size)
+            .map(|(_, window)| window);
+        let size = Size::new(
+            region_window(
+                region.size.width,
+                halo,
+                full_size.width,
+                previous.map(|s| s.width),
+            ),
+            region_window(
+                region.size.height,
+                halo,
+                full_size.height,
+                previous.map(|s| s.height),
+            ),
+        );
+        let origin = [
+            window_start(region.origin[0], halo, full_size.width, size.width),
+            window_start(region.origin[1], halo, full_size.height, size.height),
+        ];
+        (origin, size)
+    }
+
+    /// 拖动中的 100% 视口这一帧按多大的整幅渲染（D-40 补充一）：负片缓存命中用常规预算，不命中用负片预算的
+    /// 25/36；`region` 在预算以内就照旧，否则缩小整幅，返回 `(缩小后的整幅, 盖住 region 的区域)`。
+    fn interactive_region(
+        &mut self,
+        source: Size,
+        state: &EditState,
+        full_size: Size,
+        region: RenderRegion,
+    ) -> (Size, RenderRegion) {
+        let mut budget = self.budget;
+        if self.pipeline.has_cached_stage() {
+            let halo = self.region_halo(source, state, full_size);
+            let (origin, size) = self.read_window(full_size, region, halo);
+            if !self
+                .pipeline
+                .would_hit_cache_at(size, full_size, origin, state)
+            {
+                let (num, den) = REGION_NEGATIVE_BUDGET;
+                budget = budget.min(self.negative_budget * num / den);
+            }
+        }
+        let previous = self
+            .region_scale
+            .filter(|(fs, _)| *fs == full_size)
+            .map(|(_, scale)| scale);
+        let scale = sticky_region_scale(region.size, budget, previous);
+        if scale >= 1.0 {
+            return (full_size, region);
+        }
+        self.region_scale = Some((full_size, scale));
+        let scaled = scaled_full_size(full_size, scale);
+        (scaled, scaled_region(region, full_size, scaled))
     }
 
     /// 全管线按图块渲染整幅图（D-15，供 4500 万像素出图与 PERF-03 验证）。
@@ -608,12 +797,12 @@ impl Scheduler {
                         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                             label: Some("schedule-tile"),
                         });
-                let tex = self
-                    .region_input
-                    .take()
-                    .map(|(_, _, _, t)| t)
-                    .filter(|t| (t.width(), t.height()) == (ext_size.width, ext_size.height))
-                    .unwrap_or_else(|| InputTransform::create_output(gpu.device, ext_size));
+                let tex = sized_texture(
+                    self.region_input.take().map(|(_, _, _, t)| t),
+                    &mut self.region_input_spare,
+                    ext_size,
+                    || InputTransform::create_output(gpu.device, ext_size),
+                );
                 {
                     let photo = self.photo.as_ref().expect("已检查照片存在");
                     let input = self.input.as_ref().expect("有照片就有输入转换");

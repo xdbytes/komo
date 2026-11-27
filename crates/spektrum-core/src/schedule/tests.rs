@@ -3,14 +3,19 @@
 
 use std::thread;
 
+use super::RenderRegion;
 use super::resolution::fit;
-use super::scheduler::{min_window, region_window, window_start};
+use super::scheduler::{
+    min_window, region_scale, region_window, scaled_full_size, scaled_region, sticky_region_scale,
+    window_start,
+};
 use super::{
     DisplayGate, INTERACTIVE_PIXEL_BUDGET, Phase, Progress, RenderRequest, Rendered, RequestClock,
     Scheduler, render_size,
 };
 use crate::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
 use crate::edit::{EditState, Film};
+use crate::film::spatial;
 use crate::input_transform::{self, InputTransform, SourceColorSpace};
 use crate::pipeline::{ChainError, Gpu, Pipeline, RenderParams, Size, Stage};
 use crate::testing::gpu::{self as test_gpu, TestGpu};
@@ -276,6 +281,141 @@ fn region_window_is_sticky_within_slack() {
     // 不超过整幅；整幅比核心加边距还小时窗口就是整幅。
     assert_eq!(region_window(600, 64, 647, None), 647);
     assert_eq!(min_window(200, 400, 647), 647);
+}
+
+/// 100% 视口拖动中的缩小比例：预算以内不缩；超了取 1/20 的整数倍，缩完在预算以内。
+#[test]
+fn region_scale_steps_within_budget() {
+    let viewport = Size::new(2560, 1600);
+    assert_eq!(region_scale(viewport, 2560 * 1600), 1.0);
+    assert_eq!(region_scale(viewport, 1536 * 960), 0.6);
+    assert_eq!(region_scale(Size::new(5120, 2880), 1536 * 960), 0.3);
+    assert_eq!(region_scale(Size::new(2561, 1601), 1536 * 960), 0.6);
+    assert_eq!(
+        region_scale(Size::new(2561, 1601), 2560 * 1600),
+        1.0,
+        "多 1 px 不降"
+    );
+    assert_eq!(region_scale(Size::new(2600, 1600), 2560 * 1600), 0.95);
+    assert_eq!(region_scale(Size::new(100_000, 100_000), 1), 0.05);
+    for (w, h, budget) in [
+        (2560, 1600, 1536 * 960),
+        (3000, 2000, 1_000_000),
+        (900, 700, 77_777),
+    ] {
+        let s = region_scale(Size::new(w, h), budget);
+        assert!(f64::from(w) * s * f64::from(h) * s <= budget as f64 * 1.01);
+        assert_eq!((s * 20.0).round() / 20.0, s);
+    }
+}
+
+/// 比例的滞回：照片拖出视口一部分、可见区域缩小时沿用上次的比例；缩到预算以内回满分辨率；长大到装不下才重选。
+#[test]
+fn region_scale_is_sticky_while_region_shrinks() {
+    let budget = 1536 * 960;
+    let first = sticky_region_scale(Size::new(2561, 1601), budget, None);
+    assert_eq!(first, 0.6);
+    for w in [2500, 2200, 1900, 1700] {
+        assert_eq!(
+            sticky_region_scale(Size::new(w, 1500), budget, Some(first)),
+            0.6
+        );
+    }
+    assert_eq!(
+        sticky_region_scale(Size::new(1200, 1200), budget, Some(first)),
+        1.0
+    );
+    assert_eq!(
+        sticky_region_scale(Size::new(3200, 2000), budget, Some(first)),
+        0.45
+    );
+    assert_eq!(
+        sticky_region_scale(Size::new(2000, 1500), budget, None),
+        0.7
+    );
+}
+
+/// 缩小后的整幅：宽高按比例取整，全图光晕低频图和满分辨率的同样大（拖动中、松手后共用一张）。
+#[test]
+fn scaled_full_size_keeps_halation_map_size() {
+    for full in [
+        Size::new(8192, 5464),
+        Size::new(6000, 4000),
+        Size::new(3840, 2400),
+        Size::new(4032, 3024),
+        Size::new(5464, 8192),
+    ] {
+        for step in 1..20 {
+            let s = f64::from(step) / 20.0;
+            let scaled = scaled_full_size(full, s);
+            assert!(scaled.width <= full.width && scaled.height <= full.height);
+            assert!((f64::from(scaled.width) - f64::from(full.width) * s).abs() <= 1.5);
+            assert!((f64::from(scaled.height) - f64::from(full.height) * s).abs() <= 1.5);
+            if spatial::halation_size(scaled)
+                .width
+                .max(spatial::halation_size(scaled).height)
+                == 512
+            {
+                assert_eq!(
+                    spatial::halation_size(scaled),
+                    spatial::halation_size(full),
+                    "{full:?} × {s}"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        scaled_full_size(Size::new(8192, 5464), 0.6),
+        Size::new(4915, 3279)
+    );
+}
+
+/// 区域换到缩小后的整幅：一定盖住原区域（按输入转换的面积平均映射），尺寸只由原区域的尺寸定。
+#[test]
+fn scaled_region_covers_and_keeps_size() {
+    let full = Size::new(8192, 5464);
+    let scaled = scaled_full_size(full, 0.6);
+    let view = Size::new(2560, 1600);
+    let mut size = None;
+    for (x, y) in [
+        (0, 0),
+        (1, 2),
+        (37, 41),
+        (3000, 1999),
+        (8192 - 2560, 5464 - 1600),
+        (8192 - 2561, 7),
+    ] {
+        let region = RenderRegion {
+            origin: [x, y],
+            size: view,
+        };
+        let lo = scaled_region(region, full, scaled);
+        assert_eq!(*size.get_or_insert(lo.size), lo.size, "尺寸不随位置抖动");
+        assert!(lo.origin[0] + lo.size.width <= scaled.width);
+        assert!(lo.origin[1] + lo.size.height <= scaled.height);
+        // 缩小后的像素 i 盖住原来的 [i·F/S, (i+1)·F/S)，用整数比较。
+        let covers = |o: u32, len: u32, lo_o: u32, lo_len: u32, f: u32, s: u32| {
+            u64::from(lo_o) * u64::from(f) <= u64::from(o) * u64::from(s)
+                && u64::from(lo_o + lo_len) * u64::from(f) >= u64::from(o + len) * u64::from(s)
+        };
+        assert!(covers(
+            x,
+            view.width,
+            lo.origin[0],
+            lo.size.width,
+            full.width,
+            scaled.width
+        ));
+        assert!(covers(
+            y,
+            view.height,
+            lo.origin[1],
+            lo.size.height,
+            full.height,
+            scaled.height
+        ));
+    }
+    assert_eq!(size, Some(Size::new(1537, 962)));
 }
 
 // ---------------------------------------------------------------------------

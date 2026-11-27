@@ -430,6 +430,11 @@ pub fn write(input: &ReportInput) -> Result<String> {
     );
     let _ = writeln!(
         md,
+        "- 拖动目标：{}（negative 负片曝光、print 印放曝光、pan 100% 视口平移）",
+        config.target.as_str()
+    );
+    let _ = writeln!(
+        md,
         "- 连续拖动 {:.1} s：合成鼠标移动 {} 次，拖拽重新按下 {} 次",
         input.drag_seconds, input.drag_moves, input.drag_restarts
     );
@@ -632,6 +637,11 @@ pub fn write(input: &ReportInput) -> Result<String> {
         json,
         "  \"viewport\": [{}, {}],",
         config.viewport.0, config.viewport.1
+    );
+    let _ = writeln!(
+        json,
+        "  \"target\": {},",
+        json_string(config.target.as_str())
     );
     let _ = writeln!(json, "  \"drag_seconds\": {:.2},", input.drag_seconds);
     let _ = writeln!(json, "  \"drag_moves\": {},", input.drag_moves);

@@ -417,6 +417,12 @@ impl PreviewPane {
         self.renderer.superseded_frames()
     }
 
+    /// 预览区在窗口里的位置（逻辑像素），基准测试拖动照片用。
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn bounds(&self) -> Option<Bounds<Pixels>> {
+        self.bounds
+    }
+
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn rendered_frames(&self) -> u64 {
         self.renderer.rendered_frames()
@@ -751,12 +757,13 @@ impl PreviewPane {
             let photo_left = vw * 0.5 + self.pan_offset.0 - sw * scale * 0.5;
             let photo_top = vh * 0.5 + self.pan_offset.1 - sh * scale * 0.5;
 
-            let (left_px, top_px, w_px, h_px) = match frame.region {
-                Some(region) => (
-                    photo_left + f64::from(region.origin[0]) * scale,
-                    photo_top + f64::from(region.origin[1]) * scale,
-                    f64::from(region.size.width) * scale,
-                    f64::from(region.size.height) * scale,
+            // 局部帧按它实际盖住的原图矩形落位：拖动中降分辨率的图比区域小，在这里放大（D-40 补充一）。
+            let (left_px, top_px, w_px, h_px) = match frame.source_rect {
+                Some([x, y, w, h]) => (
+                    photo_left + x * scale,
+                    photo_top + y * scale,
+                    w * scale,
+                    h * scale,
                 ),
                 None => (photo_left, photo_top, sw * scale, sh * scale),
             };

@@ -802,7 +802,7 @@ fn check_spatial_stages(
     );
     check_buf(
         "N_hal 光晕低频图",
-        &gpu.read_rgba32f(&scratch.hal_out),
+        &gpu.read_rgba32f(&negative.hal_scratch().expect("跑过负片环节").out),
         &expected.halation_e,
         1e-4,
     );

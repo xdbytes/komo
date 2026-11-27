@@ -13,6 +13,9 @@
 //! - 用 `Window::dispatch_event` 合成鼠标按下、每帧一次的移动和松开，走 gpui-kit 滑块自己的
 //!   拖拽代码，拖的是负片曝光的滑块；每次移动都改变参数，渲染线程每次都跑一遍胶片环节和显示编码
 //!   （输入转换的输出已经缓存，不重跑），出一张全新的图。
+//! - `--target pan`：照片切到 100%，在预览区按住拖动照片（横竖两个方向各走一条三角波，周期不同，
+//!   走的是斜线；照片一直盖满视口），每次移动都是新的可见区域，负片缓存不命中，拖动中按交互预算降分辨率（D-40 补充一）；
+//!   结束时松开，补全满分辨率。合成照片是视口的 1.5 倍，100% 时左右、上下各有 1/4 视口的余量。
 //! - 逐帧记录：渲染线程的读回时间点、`paint_image`（上传）和 `drop_image`（释放）的耗时、
 //!   GPUI 自带 profiler 记下的 draw / present 起止时间。
 //! - 另起线程每 `--memory-interval` 秒记一次进程的 phys_footprint。
@@ -35,6 +38,7 @@ use gpui_kit::*;
 
 use crate::editor::{Editor, slider_scalar};
 use crate::photo::{BYTES_PER_PIXEL, ColorSource, ExifData, Photo, PixelFormat};
+use crate::preview::ZoomMode;
 use crate::theme::{CHROME_EXTRA_HEIGHT_REMS, CHROME_EXTRA_WIDTH_REMS};
 use memory::MemorySampler;
 use record::Recorder;
@@ -48,6 +52,8 @@ pub enum BenchTarget {
     Negative,
     /// 拖印放曝光（命中负片缓存，只跑印放 + 显示编码，D-21）。
     Print,
+    /// 100% 视口里拖动照片平移（UX-06，D-40 补充一）。
+    Pan,
 }
 
 impl BenchTarget {
@@ -55,6 +61,7 @@ impl BenchTarget {
         match self {
             Self::Negative => "negative",
             Self::Print => "print",
+            Self::Pan => "pan",
         }
     }
 }
@@ -113,7 +120,8 @@ impl BenchConfig {
                     config.target = match value()?.as_str() {
                         "negative" => BenchTarget::Negative,
                         "print" => BenchTarget::Print,
-                        other => bail!("--target 只支持 negative 或 print，实际: {other}"),
+                        "pan" => BenchTarget::Pan,
+                        other => bail!("--target 只支持 negative、print 或 pan，实际: {other}"),
                     };
                 }
                 "--stock" => config.stock = Some(value()?.clone()),
@@ -270,19 +278,23 @@ struct Bench {
 }
 
 impl Bench {
+    /// 拖动的区域：滑块，或者平移时的预览区。
     fn target_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
         let editor = self.view.read(cx);
         match self.config.target {
             BenchTarget::Negative => editor.exposure_slider_bounds(cx),
             BenchTarget::Print => editor.print_exposure_slider_bounds(cx),
+            BenchTarget::Pan => editor.preview().read(cx).bounds(),
         }
     }
 
-    fn target_slider(&self, cx: &App) -> Entity<gpui_kit::component::slider::SliderState> {
+    /// 拖的滑块；平移时没有。
+    fn target_slider(&self, cx: &App) -> Option<Entity<gpui_kit::component::slider::SliderState>> {
         let editor = self.view.read(cx);
         match self.config.target {
-            BenchTarget::Negative => editor.exposure_slider(cx),
-            BenchTarget::Print => editor.print_exposure_slider(cx),
+            BenchTarget::Negative => Some(editor.exposure_slider(cx)),
+            BenchTarget::Print => Some(editor.print_exposure_slider(cx)),
+            BenchTarget::Pan => None,
         }
     }
 
@@ -342,7 +354,15 @@ impl Bench {
         let slider = self.target_slider_bounds(cx);
         let waited = now.duration_since(self.started);
 
-        let ready = display == Some(viewport) && displayed && slider.is_some();
+        let mut ready = display == Some(viewport) && displayed && slider.is_some();
+        if self.config.target == BenchTarget::Pan && ready {
+            // 平移：先切到 100%（照片是视口的 1.5 倍，100% 时可见区域正好是整个视口），预热期间补全。
+            let preview = self.view.read(cx).preview().clone();
+            if preview.read(cx).zoom() != ZoomMode::OneToOne {
+                preview.update(cx, |pane, cx| pane.set_zoom_one_to_one(cx));
+                ready = false;
+            }
+        }
         if !ready || waited < self.config.warmup {
             if waited > self.config.warmup + Duration::from_secs(20) {
                 log::error!(
@@ -372,10 +392,20 @@ impl Bench {
             return;
         };
         let fraction = sweep_fraction(elapsed, self.config.sweep_period);
-        let position = point(
-            bar.origin.x + bar.size.width * fraction,
-            bar.origin.y + bar.size.height * 0.5,
-        );
+        let position = if self.config.target == BenchTarget::Pan {
+            // 在预览区中心附近按住，横竖各 ±0.2 个预览区宽高来回拖（照片按住的点跟着走）。照片是视口的
+            // 1.5 倍，100% 时左右、上下各有 1/4 视口的余量，这样拖照片一直盖满视口，是平常看片时的平移。
+            let vertical = sweep_fraction(elapsed, self.config.sweep_period.mul_f32(1.37));
+            point(
+                bar.origin.x + bar.size.width * (0.5 + 0.4 * (fraction - 0.5)),
+                bar.origin.y + bar.size.height * (0.5 + 0.4 * (vertical - 0.5)),
+            )
+        } else {
+            point(
+                bar.origin.x + bar.size.width * fraction,
+                bar.origin.y + bar.size.height * 0.5,
+            )
+        };
 
         if self.drag.pressed {
             self.drag.position = position;
@@ -392,7 +422,10 @@ impl Bench {
             self.press(position, window, cx);
         }
 
-        let value = slider_scalar(self.target_slider(cx).read(cx).value());
+        let Some(slider) = self.target_slider(cx) else {
+            return;
+        };
+        let value = slider_scalar(slider.read(cx).value());
         if self.drag.last_value == Some(value) {
             self.drag.frames_without_change += 1;
         } else {
@@ -411,9 +444,9 @@ impl Bench {
         self.drag.pressed = true;
         self.drag.position = position;
         log::debug!(
-            "按下 {position:?}，滑块区域 {:?}，滑块值 {:?}",
+            "按下 {position:?}，拖动区域 {:?}，滑块值 {:?}",
             self.target_slider_bounds(cx),
-            self.target_slider(cx).read(cx).value()
+            self.target_slider(cx).map(|slider| slider.read(cx).value())
         );
         let result = window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
@@ -429,7 +462,7 @@ impl Bench {
             "按下后：propagate={} default_prevented={}，滑块值 {:?}",
             result.propagate,
             result.default_prevented,
-            self.target_slider(cx).read(cx).value()
+            self.target_slider(cx).map(|slider| slider.read(cx).value())
         );
     }
 

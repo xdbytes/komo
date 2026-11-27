@@ -803,6 +803,10 @@ struct LoadedNegative {
     tables: NegativeTables,
 }
 
+/// 负片环节按渲染尺寸的中间纹理最多留几种尺寸：拖动中、松手后各一份，来回换时不用重建（D-40 补充一）。
+const SCRATCH_SIZES: usize = 2;
+
+/// 负片环节的中间纹理，和输出一样大。
 pub(super) struct NegativeScratch {
     size: Size,
     pub e_tex: wgpu::Texture,
@@ -810,11 +814,29 @@ pub(super) struct NegativeScratch {
     pub log_h_tex: wgpu::Texture,
     pub c0_tex: wgpu::Texture,
     dir: DirScratch,
-    hal_size: Size,
-    pub hal_src: wgpu::Texture,
-    pub hal_tmp: wgpu::Texture,
-    pub hal_levels: [wgpu::Texture; 2],
-    pub hal_out: wgpu::Texture,
+}
+
+/// 整幅光晕低频图（长边 ≤ 512 px）的中间纹理：尺寸只由整幅尺寸定，整幅渲染和预计算全图光晕共用。
+pub(super) struct HalScratch {
+    size: Size,
+    pub src: wgpu::Texture,
+    pub tmp: wgpu::Texture,
+    pub levels: [wgpu::Texture; 2],
+    pub out: wgpu::Texture,
+}
+
+impl HalScratch {
+    fn new(device: &wgpu::Device, size: Size) -> Self {
+        Self {
+            size,
+            src: create_texture(device, "film-neg-hal-src", NEGATIVE_FORMAT, size),
+            tmp: create_texture(device, "film-neg-hal-tmp", NEGATIVE_FORMAT, size),
+            levels: std::array::from_fn(|_| {
+                create_texture(device, "film-neg-hal-level", NEGATIVE_FORMAT, size)
+            }),
+            out: create_texture(device, "film-neg-hal-out", NEGATIVE_FORMAT, size),
+        }
+    }
 }
 
 /// DIR 化学扩散的中间纹理（规格第 19.3 节）。
@@ -870,7 +892,7 @@ impl DirScratch {
 }
 
 impl NegativeScratch {
-    fn new(device: &wgpu::Device, size: Size, hal_size: Size, blur: Option<&DirBlur>) -> Self {
+    fn new(device: &wgpu::Device, size: Size, blur: Option<&DirBlur>) -> Self {
         Self {
             size,
             e_tex: create_texture(device, "film-neg-e", NEGATIVE_FORMAT, size),
@@ -878,13 +900,6 @@ impl NegativeScratch {
             log_h_tex: create_texture(device, "film-neg-logh", NEGATIVE_FORMAT, size),
             c0_tex: create_texture(device, "film-neg-c0", NEGATIVE_FORMAT, size),
             dir: DirScratch::new(device, size, blur),
-            hal_size,
-            hal_src: create_texture(device, "film-neg-hal-src", NEGATIVE_FORMAT, hal_size),
-            hal_tmp: create_texture(device, "film-neg-hal-tmp", NEGATIVE_FORMAT, hal_size),
-            hal_levels: std::array::from_fn(|_| {
-                create_texture(device, "film-neg-hal-level", NEGATIVE_FORMAT, hal_size)
-            }),
-            hal_out: create_texture(device, "film-neg-hal-out", NEGATIVE_FORMAT, hal_size),
         }
     }
 }
@@ -1049,7 +1064,9 @@ pub struct NegativeStage {
     dir_params: wgpu::Buffer,
     grain_params: wgpu::Buffer,
     grain_bake_params: wgpu::Buffer,
-    scratch: Option<NegativeScratch>,
+    /// 按渲染尺寸的中间纹理，每种尺寸一份（最多 [`SCRATCH_SIZES`] 种），最近用过的在后面。
+    scratch: Vec<NegativeScratch>,
+    hal_scratch: Option<HalScratch>,
     /// 分块 / 100% 视口渲染时缓存的整幅低频光晕图。
     external_hal: Option<(HalCacheKey, wgpu::Texture)>,
     library: Arc<FilmLibrary>,
@@ -1295,7 +1312,8 @@ impl NegativeStage {
             dir_params: make_uniform("film-dir-params", DIR_PARAMS_SIZE),
             grain_params: make_uniform("film-grain-params", GRAIN_TILE_PARAMS_SIZE),
             grain_bake_params: make_uniform("film-grain-bake-params", GRAIN_BAKE_PARAMS_SIZE),
-            scratch: None,
+            scratch: Vec::new(),
+            hal_scratch: None,
             external_hal: None,
             library,
             loaded: None,
@@ -1420,23 +1438,28 @@ impl NegativeStage {
         let blur = DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um));
         let blur = Some(blur).filter(|b| state.film.dir > 0.0 && !b.is_identity());
 
-        match &mut self.scratch {
-            Some(s) if s.size == tex_size && s.hal_size == hal_size => {
+        match self.scratch.iter().position(|s| s.size == tex_size) {
+            Some(pos) => {
+                let mut s = self.scratch.remove(pos);
                 // 尺寸没变，只是换了 DIR 的算法（换胶片、换画幅）：别的纹理留着用。
                 if !s.dir.fits(blur.as_ref()) {
                     s.dir = DirScratch::new(gpu.device, tex_size, blur.as_ref());
                 }
+                self.scratch.push(s);
             }
-            slot => {
-                *slot = Some(NegativeScratch::new(
-                    gpu.device,
-                    tex_size,
-                    hal_size,
-                    blur.as_ref(),
-                ));
+            None => {
+                if self.scratch.len() == SCRATCH_SIZES {
+                    self.scratch.remove(0);
+                }
+                self.scratch
+                    .push(NegativeScratch::new(gpu.device, tex_size, blur.as_ref()));
             }
         }
-        let scratch = self.scratch.as_ref().expect("刚刚分配");
+        if self.hal_scratch.as_ref().is_none_or(|h| h.size != hal_size) {
+            self.hal_scratch = Some(HalScratch::new(gpu.device, hal_size));
+        }
+        let scratch = self.scratch.last().expect("刚刚分配");
+        let hal = self.hal_scratch.as_ref().expect("刚刚分配");
 
         gpu.queue.write_buffer(
             &self.params,
@@ -1504,10 +1527,10 @@ impl NegativeStage {
         let hal_view = if let Some(ext) = external_hal {
             view(ext)
         } else if need_hal {
-            let hal_src_v = view(&scratch.hal_src);
-            let hal_tmp_v = view(&scratch.hal_tmp);
-            let hal_level_v = scratch.hal_levels.each_ref().map(view);
-            let hal_out_v = view(&scratch.hal_out);
+            let hal_src_v = view(&hal.src);
+            let hal_tmp_v = view(&hal.tmp);
+            let hal_level_v = hal.levels.each_ref().map(view);
+            let hal_out_v = view(&hal.out);
             let src_for_blur = if hal_size == tex_size {
                 &e_v
             } else {
@@ -1546,7 +1569,7 @@ impl NegativeStage {
             );
             hal_out_v
         } else {
-            view(&scratch.hal_out)
+            view(&hal.out)
         };
 
         // N2-H：短半径乳剂散射水平卷积（若半径全为 0 则跳过，N2-V 直接读 e_tex）。
@@ -1897,12 +1920,10 @@ impl NegativeStage {
         );
         self.load(gpu.device, &state.film.stock, state.film.light);
         let loaded = self.loaded.as_ref().expect("刚刚建好");
-        let need_alloc = self.scratch.as_ref().is_none_or(|s| s.hal_size != hal_size);
-        if need_alloc {
-            let cur_size = self.scratch.as_ref().map_or(hal_size, |s| s.size);
-            self.scratch = Some(NegativeScratch::new(gpu.device, cur_size, hal_size, None));
+        if self.hal_scratch.as_ref().is_none_or(|h| h.size != hal_size) {
+            self.hal_scratch = Some(HalScratch::new(gpu.device, hal_size));
         }
-        let scratch = self.scratch.as_ref().expect("刚刚分配");
+        let hal = self.hal_scratch.as_ref().expect("刚刚分配");
         gpu.queue.write_buffer(
             &self.params,
             0,
@@ -1910,9 +1931,9 @@ impl NegativeStage {
         );
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let in_v = view(lowres_linear_input);
-        let src_v = view(&scratch.hal_src);
-        let tmp_v = view(&scratch.hal_tmp);
-        let level_v = scratch.hal_levels.each_ref().map(view);
+        let src_v = view(&hal.src);
+        let tmp_v = view(&hal.tmp);
+        let level_v = hal.levels.each_ref().map(view);
         let out_v = view(hal_out);
 
         let l1_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -2058,7 +2079,12 @@ impl NegativeStage {
 
     #[cfg(test)]
     pub(super) fn scratch(&self) -> Option<&NegativeScratch> {
-        self.scratch.as_ref()
+        self.scratch.last()
+    }
+
+    #[cfg(test)]
+    pub(super) fn hal_scratch(&self) -> Option<&HalScratch> {
+        self.hal_scratch.as_ref()
     }
 }
 
@@ -2226,7 +2252,8 @@ impl Stage for NegativeStage {
         self.grain_tiles.clear();
         self.grain_baked.clear();
         self.grain_gen_scratch = None;
-        self.scratch = None;
+        self.scratch.clear();
+        self.hal_scratch = None;
         self.external_hal = None;
         self.loaded = None;
     }

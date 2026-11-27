@@ -109,8 +109,11 @@ pub struct RenderedFrame {
     pub photo: u64,
     /// 渲染尺寸。拖动中超过门槛时比显示尺寸小，界面放大显示。
     pub size: (u32, u32),
-    /// 若本次为局部 1:1 区域渲染，记录它覆盖的源图矩形；`None` 表示整幅照片。
+    /// 若本次为局部 1:1 区域渲染，记录请求的源图区域；`None` 表示整幅照片。
     pub region: Option<RenderRegion>,
+    /// 局部区域渲染时这张图实际盖住的原图矩形 `[x, y, 宽, 高]`（原图像素，可以是小数）：拖动中降分辨率时
+    /// 图比区域小、按这块矩形放大显示（D-40 补充一）。整幅照片时为 `None`。
+    pub source_rect: Option<[f64; 4]>,
     pub image: Arc<RenderImage>,
     /// 整幅预览帧统计出的极简 RGB/亮度直方图（局部 1:1 区域渲染时为 `None`，保持整幅统计稳定）。
     pub histogram: Option<HistogramData>,
@@ -297,6 +300,7 @@ struct InFlight {
     photo: u64,
     size: Size,
     region: Option<RenderRegion>,
+    source_rect: Option<[f64; 4]>,
     requested: Instant,
     slot: usize,
     render_index: wgpu::SubmissionIndex,
@@ -414,7 +418,8 @@ impl PreviewChain {
         let submitted = Instant::now();
 
         // 流水线每次写同一张输出纹理：读回要在下一次 step 之前提交（同一个队列按提交顺序执行）。
-        let size = rendered.geometry.size;
+        let size = rendered.geometry.output_size();
+        let source_rect = queued.region.map(|_| rendered.geometry.source_rect());
         let slot = self.staging.acquire(&gpu.device, (size.width, size.height));
         let mut encoder = gpu
             .device
@@ -432,6 +437,7 @@ impl PreviewChain {
             photo: queued.photo,
             size,
             region: queued.region,
+            source_rect,
             requested: queued.requested,
             slot,
             render_index: rendered.submission,
@@ -506,6 +512,14 @@ impl PreviewChain {
             photo: queued.photo,
             size,
             region: queued.region,
+            source_rect: queued.region.map(|region| {
+                [
+                    f64::from(region.origin[0]),
+                    f64::from(region.origin[1]),
+                    f64::from(size.width),
+                    f64::from(size.height),
+                ]
+            }),
             requested: queued.requested,
             slot,
             render_index,
@@ -569,6 +583,7 @@ impl PreviewChain {
             photo: frame.photo,
             size: (width, height),
             region: frame.region,
+            source_rect: frame.source_rect,
             image,
             histogram,
             times: FrameTimes {
