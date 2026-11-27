@@ -121,3 +121,12 @@ opt-level = 2
 
 [profile.dev.package.spektrum-raw]
 opt-level = 2
+
+# 引擎的 f64 参考实现和第三层校验（`spektrum-digitize` 的 `repository_chain_passes` 重算全部胶片的颗粒度等）
+# 不开优化时一次 `cargo test` 要十几分钟（2026-11-27 项目所有者同意开）。只改优化级别：浮点结果不变，
+# debug_assert 与整数溢出检查照常生效。
+[profile.dev.package.spektrum-core]
+opt-level = 2
+
+[profile.dev.package.spektrum-digitize]
+opt-level = 2
