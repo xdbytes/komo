@@ -35,7 +35,7 @@ pub const GRAIN_CELL_COUNT: usize = GRAIN_TILE_SIZE / GRAIN_CELL_SIZE;
 pub const GRAIN_CRYSTALS_PER_CELL: usize = 12;
 /// 密度层级数（`l = 0..=16`）。
 pub const GRAIN_LEVELS: usize = 17;
-/// 两级预烘焙纹理每通道的步长-3 `Rgba32Float` 数组层数（6 层覆盖全部 16 组相邻层级 `(l0, l0+1)`）。
+/// 两级预烘焙纹理每通道的步长-3 `Rgba16Float` 数组层数（6 层覆盖全部 16 组相邻层级 `(l0, l0+1)`）。
 pub const GRAIN_BAKED_GROUPS: usize = 6;
 /// Q14 定点量化倍率（`2^14 = 16384`，全图 65536 纹元最坏累加和 ≤ 2^30 < i32::MAX，永不溢出）。
 pub const GRAIN_Q_SCALE: f64 = 16_384.0;
@@ -988,8 +988,8 @@ pub fn sat_rect_mean_int_scaled(
 
 /// 规格第 26.4 节：按当前帧物理像素边长 `pt`（纹元）选择预烘焙网格步长（1 / 2 / 4，对应 256² / 128² / 64²）：
 /// - `pt >= 48`（极粗尺度）：`step = 4`（64²，彩 1.125 MiB）；
-/// - `12 ≤ pt < 48`（1536×960 交互拖动等，步长 3 μm）：`step = 2`（128²，彩 4.5 MiB 全驻 GPU L2）；
-/// - `pt < 12`（2560×1600 补全、100% 审片与 45 MP 出图，步长 1.5 μm 满分辨率）：`step = 1`（256²，彩 18.0 MiB）。
+/// - `12 ≤ pt < 48`（1536×960 交互拖动等，步长 3 μm）：`step = 2`（128²，彩 2.25 MiB）；
+/// - `pt < 12`（2560×1600 补全、100% 审片与 45 MP 出图，步长 1.5 μm 满分辨率）：`step = 1`（256²，彩 9.0 MiB）。
 #[inline]
 pub fn grain_baked_step(pt: f64) -> usize {
     if pt >= 48.0 {
@@ -999,6 +999,31 @@ pub fn grain_baked_step(pt: f64) -> usize {
     } else {
         1
     }
+}
+
+/// 规格第 26.4 节：烘焙值以 IEEE 754 binary16 存储，就近取偶舍入（与 `grain_bake.wgsl` 的 `round_to_f16` 对应）。
+///
+/// |x| ≥ 2⁻¹⁴ 时保留 11 位有效数字；更小的是半精度的非正规数，间距固定 2⁻²⁴。烘焙值是归一到单位 RMS 的
+/// 残差，远小于半精度的上限 65504，不处理溢出。
+pub fn round_to_f16(x: f64) -> f64 {
+    const MIN_NORMAL: f64 = 6.103_515_625e-5; // 2⁻¹⁴
+    let a = x.abs();
+    debug_assert!(a <= 65_504.0, "烘焙值 {x} 超出半精度范围");
+    let ulp = if a < MIN_NORMAL {
+        MIN_NORMAL / 1024.0
+    } else {
+        // a 的二进制指数 e（a ∈ [2^e, 2^(e+1))），半精度在这一段的间距是 2^(e − 10)。
+        let e = ((a.to_bits() >> 52) & 0x7ff) as i32 - 1023;
+        2f64.powi(e - 10)
+    };
+    // 乘除 2 的整数次幂是精确的，误差只来自 round_ties_even 这一次舍入。
+    (x / ulp).round_ties_even() * ulp
+}
+
+/// 格点 `(i0, j0)` 上存进预烘焙纹理的值：精确面积均值按半精度舍入（规格第 26.4 节）。
+#[inline]
+fn baked_value(tiles: &GrainTileSet, ch: usize, l: usize, i0: i32, j0: i32, pt: f64) -> f64 {
+    round_to_f16(sat_rect_mean_int_scaled(tiles, ch, l, i0, j0, pt))
 }
 
 /// 在周期 `baked_size × baked_size` 已烘焙平面上按 SAT 纹元坐标 `(u0, v0)` 做双线性插值。
@@ -1050,10 +1075,10 @@ fn bilerp_int_sat_direct(
     let iy1 = (((((bv_fl as i32 as usize) & mask) + 1) & mask) * step) as i32;
     let fx = bu - bu_fl;
     let fy = bv - bv_fl;
-    let v00 = sat_rect_mean_int_scaled(tiles, ch, l, ix0, iy0, pt);
-    let v10 = sat_rect_mean_int_scaled(tiles, ch, l, ix1, iy0, pt);
-    let v01 = sat_rect_mean_int_scaled(tiles, ch, l, ix0, iy1, pt);
-    let v11 = sat_rect_mean_int_scaled(tiles, ch, l, ix1, iy1, pt);
+    let v00 = baked_value(tiles, ch, l, ix0, iy0, pt);
+    let v10 = baked_value(tiles, ch, l, ix1, iy0, pt);
+    let v01 = baked_value(tiles, ch, l, ix0, iy1, pt);
+    let v11 = baked_value(tiles, ch, l, ix1, iy1, pt);
     (v00 * (1.0 - fx) + v10 * fx) * (1.0 - fy) + (v01 * (1.0 - fx) + v11 * fx) * fy
 }
 
@@ -1086,8 +1111,7 @@ impl<'a> LazyFootprintCache<'a> {
                 let row = y * size;
                 let iy = (y * step) as i32;
                 for x in 0..size {
-                    buf[row + x] =
-                        sat_rect_mean_int_scaled(self.tiles, ch, l, (x * step) as i32, iy, self.pt);
+                    buf[row + x] = baked_value(self.tiles, ch, l, (x * step) as i32, iy, self.pt);
                 }
             }
             self.planes[idx] = Some(buf);
@@ -1300,6 +1324,34 @@ mod tests {
     use super::*;
     use crate::film::FilmModel;
     use crate::film::tests::data;
+
+    /// 规格第 26.4 节：烘焙值按 binary16 就近取偶舍入（正规数、恰在中点、非正规数、负数）。
+    #[test]
+    fn baked_values_round_to_f16_ties_even() {
+        let p = |e: i32| 2f64.powi(e);
+        assert_eq!(round_to_f16(1.0), 1.0);
+        assert_eq!(round_to_f16(1.0 + p(-11)), 1.0, "中点取偶（尾数 0）");
+        assert_eq!(
+            round_to_f16(1.0 + 3.0 * p(-11)),
+            1.0 + p(-9),
+            "中点取偶（尾数 2）"
+        );
+        assert_eq!(round_to_f16(1.0 + 0.6 * p(-10)), 1.0 + p(-10));
+        assert_eq!(round_to_f16(0.1), 0.099_975_585_937_5);
+        assert_eq!(round_to_f16(-0.1), -0.099_975_585_937_5);
+        assert_eq!(round_to_f16(65_504.0), 65_504.0);
+        assert_eq!(round_to_f16(1.5 * p(-24)), p(-23), "非正规数中点取偶");
+        assert_eq!(round_to_f16(0.5 * p(-24)), 0.0);
+        assert_eq!(round_to_f16(p(-14) - p(-25)), p(-14), "进位到最小正规数");
+        assert_eq!(round_to_f16(0.0), 0.0);
+        // 任意值：结果再舍入不变，误差不超过半个间距（11 位有效数字）。
+        for i in 0..20_000 {
+            let x = (f64::from(i) * 0.618_033_988_7).fract() * 40.0 - 20.0;
+            let r = round_to_f16(x);
+            assert_eq!(round_to_f16(r), r);
+            assert!((r - x).abs() <= x.abs().max(p(-14)) * p(-11), "{x} → {r}");
+        }
+    }
 
     /// 规格第 26.3 节：Q14 `i32` SAT 精确零均值（右下角严格为 0）、任意小数/跨周期矩形积分
     /// 与直接逐纹元积分严格一致（零累加漂移），以及 48 μm 圆孔径标定精度。

@@ -32,6 +32,11 @@ const MAX_P_ERROR: f64 = 1e-4;
 const MAX_XYZ_RELATIVE_ERROR: f64 = 2e-4;
 /// 负片 → 印放的输出按 QA-02 的量法（第 6.1 节）的最大差：规格第 6.3 节给胶片环节分配 0.1。
 const MAX_CODE_ERROR: f64 = 0.1;
+/// 含彩色颗粒的负片最终染料量 c′ 对 f64 参考的最大差（规格第 26.5 节）。预烘焙值以半精度存储，参考
+/// 同样舍入；GPU 用 f32、参考用 f64 算烘焙值，偶尔恰好落在半精度舍入分界两侧，那个格点就差一个半精度
+/// 间距（一张烘焙表约千分之一的值）。实测最大 Metal 1.70e-4、lavapipe 2.28e-4，原来存 f32 时的 2e-4
+/// 放宽到 4e-4（2026-11-27，D-35 补充十）。
+const MAX_GRAIN_C_ERROR: f64 = 4e-4;
 
 // ---------------------------------------------------------------------------
 // 测试输入
@@ -817,7 +822,7 @@ fn check_spatial_stages(
         "N3 最终染料量 c′（含 DIR + 颗粒）",
         &gpu.read_rgba32f(&c_tex),
         &expected.c_out,
-        2e-4,
+        MAX_GRAIN_C_ERROR,
     );
 }
 
@@ -1371,10 +1376,10 @@ fn reversal_stages_and_spatial_match_reference() {
             .flat_map(|(g, r)| (0..3).map(move |k| (f64::from(g[k]) - r[k]).abs()))
             .fold(0.0f64, f64::max);
         eprintln!(
-            "反转片空间+DIR+颗粒 c′（放大 {magnify} 倍，{}）：最大误差 {c_err:.3e}，阈值 2.0e-4",
+            "反转片空间+DIR+颗粒 c′（放大 {magnify} 倍，{}）：最大误差 {c_err:.3e}，阈值 {MAX_GRAIN_C_ERROR:.1e}",
             gpu.info.name
         );
-        assert!(c_err <= 2e-4);
+        assert!(c_err <= MAX_GRAIN_C_ERROR);
 
         let ref_rgb = reference::apply_image(&m, &full_params, size, &img.values);
         let code_err = out_rgb
