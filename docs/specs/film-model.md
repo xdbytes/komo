@@ -1292,7 +1292,7 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
    - 其中 $c_{\max,j} = \max_x C_{\text{gray},j}(x) > 0$。全品类 $a_j$ 均随曝光 $\lg H_j$ 单调递增。
 2. **Hill / QDI 竞争释放函数**：
    $$r_j(a_j) = \frac{a_j^{\gamma_r}}{a_j^{\gamma_r} + \kappa_j\,(1 - a_j)^{\gamma_r}}, \qquad \kappa_j \in (0, 1],\; \gamma_r > 0$$
-   当 $\kappa_j = 1,\; \gamma_r = 1$ 时严格退化为线性 $r_j \equiv a_j$（黑白负片与旧 v2/v3 包默认）。
+   当 $\kappa_j = 1,\; \gamma_r = 1$ 时严格退化为线性 $r_j \equiv a_j$（黑白负片，以及第 4 版胶片包不写这两项时的缺省值；引擎不读第 2/3 版，`film-data.md` 第 3.4 节）。
 3. **前向中性补偿表与单遍显影方程**：
    - 建表期在 `negative_curve` 同款 4096 点网格 $[x_0, x_1]$ 上预计算大面积中性灰基准抑制量表 $N_j(x) = \sum_{k=0}^{2} A_{jk} r_k(a_{\text{gray},k}(x)) + B_j r_{\text{CL}}(a_{\text{gray,CL}}(x))$；
    - 对角项 $A_{jj}$ 作用于经现有 `dir_blur` 空间高斯扩散的 $\bar{r}_j$，非对角层间项 $A_{jk}$ ($k \ne j$) 与捐助层项 $B_j$ 作用于局域释放 $r_k, r_{\text{CL}}$：

@@ -12,8 +12,10 @@ use crate::densitometry::{self, Response};
 
 /// 引擎认得的最新胶片包格式版本（film-data.md 第 3–3.4 节），`spektrum-digitize pack` 写这一版。
 pub const FORMAT: i64 = 4;
-/// 引擎还认得的最旧的格式版本：第 2 版里没有黑白，第 2/3 版里没有非线性 DIR 参数与第 4 青感层。
-pub const OLDEST_FORMAT: i64 = 2;
+/// 引擎还认得的最旧的格式版本。第 4 版起 `spatial.dir_matrix` 乘的是归一化释放量 `r = c / c_max`，第 2/3 版
+/// 乘的是染料量 `c`：旧数按新含义读，DIR 只剩 25%–61%，又不报错，所以不再读第 2/3 版，要用
+/// `spektrum-digitize pack` 重新生成（film-data.md 第 3.4 节，2026-11-27 项目所有者定）。
+pub const OLDEST_FORMAT: i64 = 4;
 /// 黑白相纸每条号数曲线必须能达到的密度（纸基以上）：中灰 −lg 0.18（胶片模型规格第 22.7 节）。
 const BW_PAPER_MIDDLE_DENSITY: f64 = 0.744_727_494_896_693_9;
 
@@ -351,22 +353,18 @@ impl FilmStock {
     /// 解析并校验胶片包的文本（film-data.md 第 4 节）。
     pub fn from_toml(text: &str) -> Result<Self, FilmDataError> {
         let mut table: toml::Table = text.parse().map_err(FilmDataError::Syntax)?;
-        let format = match table.remove("format") {
-            Some(toml::Value::Integer(found)) if (OLDEST_FORMAT..=FORMAT).contains(&found) => found,
+        match table.remove("format") {
+            Some(toml::Value::Integer(found)) if (OLDEST_FORMAT..=FORMAT).contains(&found) => {}
             Some(toml::Value::Integer(found)) => return Err(FilmDataError::Format { found }),
             Some(_) => return Err(invalid("format", "应该是整数")),
             None => return Err(invalid("format", "缺少格式版本")),
-        };
+        }
         let bw = match table.get("kind") {
             Some(toml::Value::String(kind)) if kind == "bw_negative" => Some(StockKind::BwNegative),
             Some(toml::Value::String(kind)) if kind == "bw_paper" => Some(StockKind::BwPaper),
             _ => None,
         };
         match bw {
-            Some(kind) if format < 3 => Err(invalid(
-                "kind",
-                format!("{} 要格式第 3 版，这个文件是第 {format} 版", kind.as_str()),
-            )),
             Some(StockKind::BwNegative) => {
                 let raw: RawBwNegative = table.try_into().map_err(FilmDataError::Fields)?;
                 raw.validate()
@@ -377,7 +375,7 @@ impl FilmStock {
             }
             None => {
                 let raw: RawStock = table.try_into().map_err(FilmDataError::Fields)?;
-                raw.validate(format)
+                raw.validate()
             }
         }
     }
@@ -405,7 +403,7 @@ fn check_id(id: &str) -> Result<(), FilmDataError> {
 }
 
 impl RawStock {
-    fn validate(self, format: i64) -> Result<FilmStock, FilmDataError> {
+    fn validate(self) -> Result<FilmStock, FilmDataError> {
         check_id(&self.id)?;
         let kind = match self.kind.as_str() {
             "negative" => StockKind::Negative,
@@ -469,12 +467,6 @@ impl RawStock {
             .map(|values| spectrum("spectral.dmin", values))
             .transpose()?;
         let donor_sensitivity = match spectral.donor {
-            Some(_) if format < 4 => {
-                return Err(invalid(
-                    "spectral.donor",
-                    format!("第 4 青感层需要格式第 4 版，这个文件是第 {format} 版"),
-                ));
-            }
             Some(_) if kind != StockKind::Negative => {
                 return Err(invalid(
                     "spectral.donor",
@@ -541,7 +533,7 @@ impl RawStock {
 
         let spatial = match (kind, self.spatial) {
             (StockKind::Negative | StockKind::Reversal, Some(raw)) => {
-                Some(validate_spatial(raw, format, kind)?)
+                Some(validate_spatial(raw, kind)?)
             }
             (StockKind::Negative | StockKind::Reversal, None) => {
                 return Err(invalid("spatial", "负片和反转片要有 [spatial]（格式 2）"));
@@ -803,7 +795,6 @@ impl RawBwNegative {
                 dir_gamma: None,
                 donor: None,
             },
-            FORMAT,
             StockKind::BwNegative,
         )?;
         let g = self.granularity;
@@ -914,11 +905,7 @@ impl RawBwPaper {
     }
 }
 
-fn validate_spatial(
-    raw: RawSpatial,
-    format: i64,
-    kind: StockKind,
-) -> Result<SpatialParams, FilmDataError> {
+fn validate_spatial(raw: RawSpatial, kind: StockKind) -> Result<SpatialParams, FilmDataError> {
     if raw.scatter_um.iter().any(|v| !v.is_finite() || *v < 0.0) {
         return Err(invalid("spatial.scatter_um", "必须是 ≥ 0 的有限数"));
     }
@@ -944,12 +931,6 @@ fn validate_spatial(
         return Err(invalid("spatial.dir_matrix", "各元素必须是 ≥ 0 的有限数"));
     }
     let dir_kappa = match raw.dir_kappa {
-        Some(_) if format < 4 => {
-            return Err(invalid(
-                "spatial.dir_kappa",
-                format!("dir_kappa 需要格式第 4 版，这个文件是第 {format} 版"),
-            ));
-        }
         Some(k) => {
             if k.iter().any(|v| !v.is_finite() || *v <= 0.0 || *v > 1.0) {
                 return Err(invalid("spatial.dir_kappa", "各元素必须在 (0, 1] 内"));
@@ -959,12 +940,6 @@ fn validate_spatial(
         None => [1.0; 3],
     };
     let dir_gamma = match raw.dir_gamma {
-        Some(_) if format < 4 => {
-            return Err(invalid(
-                "spatial.dir_gamma",
-                format!("dir_gamma 需要格式第 4 版，这个文件是第 {format} 版"),
-            ));
-        }
         Some(g) => {
             if !g.is_finite() || g <= 0.0 || g > 4.0 {
                 return Err(invalid("spatial.dir_gamma", "必须在 (0, 4] 内"));
@@ -974,12 +949,6 @@ fn validate_spatial(
         None => 1.0,
     };
     let donor = match raw.donor {
-        Some(_) if format < 4 => {
-            return Err(invalid(
-                "spatial.donor",
-                format!("spatial.donor 需要格式第 4 版，这个文件是第 {format} 版"),
-            ));
-        }
         Some(_) if kind != StockKind::Negative => {
             return Err(invalid("spatial.donor", "只有彩色负片可以写 spatial.donor"));
         }
@@ -1121,10 +1090,16 @@ impl fmt::Display for FilmDataError {
         match self {
             Self::Syntax(error) => write!(f, "胶片包不是合法的 TOML：{error}"),
             Self::Format { found } => {
-                write!(
-                    f,
-                    "胶片包的格式版本是 {found}，本程序只认得第 {OLDEST_FORMAT}–{FORMAT} 版"
-                )
+                let supported = if OLDEST_FORMAT == FORMAT {
+                    format!("第 {FORMAT} 版")
+                } else {
+                    format!("第 {OLDEST_FORMAT}–{FORMAT} 版")
+                };
+                write!(f, "胶片包的格式版本是 {found}，本程序只认得{supported}")?;
+                if *found < OLDEST_FORMAT {
+                    write!(f, "；旧版胶片包请用 spektrum-digitize pack 重新生成")?;
+                }
+                Ok(())
             }
             Self::Fields(error) => write!(f, "胶片包的字段不对：{error}"),
             Self::Invalid { key, reason } => write!(f, "胶片包的 {key}：{reason}"),

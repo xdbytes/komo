@@ -48,7 +48,8 @@ fn invalid_packs_are_rejected() {
         .lines()
         .find(|line| line.starts_with("format = "))
         .expect("胶片包有格式版本");
-    for found in [1, 5] {
+    // 第 2/3 版的 DIR 系数和第 4 版含义不同，一律拒读（film-data.md 第 3.4 节）。
+    for found in [1, 2, 3, 5] {
         assert_eq!(
             broken(format, &format!("format = {found}")),
             FilmDataError::Format { found }
@@ -534,38 +535,37 @@ fn reversal_parses_resolves_and_trims_caches() {
 fn format4_dir_and_donor_validation() {
     use crate::film::spectral::COUNT;
 
-    // 1. 旧格式（format = 3，无 v4 字段）向后兼容：dir_kappa = [1; 3], dir_gamma = 1.0, donor = None。
-    let mut v3: toml::Table = data::PORTRA_400.parse().unwrap();
-    v3.insert("format".into(), toml::Value::Integer(3));
-    if let Some(sp) = v3.get_mut("spatial").and_then(|v| v.as_table_mut()) {
+    // 不写可选的非线性 DIR 字段和第 4 青感层的第 4 版胶片包。
+    let mut base: toml::Table = data::PORTRA_400.parse().unwrap();
+    if let Some(sp) = base.get_mut("spatial").and_then(|v| v.as_table_mut()) {
         sp.remove("dir_kappa");
         sp.remove("dir_gamma");
         sp.remove("donor");
     }
-    if let Some(spec) = v3.get_mut("spectral").and_then(|v| v.as_table_mut()) {
+    if let Some(spec) = base.get_mut("spectral").and_then(|v| v.as_table_mut()) {
         spec.remove("donor");
     }
-    let parsed_v3 = FilmStock::from_toml(&toml::to_string(&v3).unwrap()).unwrap();
-    let sp3 = parsed_v3.spatial.unwrap();
-    assert_eq!(sp3.dir_kappa, [1.0; 3]);
-    assert_eq!(sp3.dir_gamma, 1.0);
-    assert!(sp3.donor.is_none());
-    assert!(parsed_v3.donor_sensitivity.is_none());
 
-    // 2. format = 3 中出现 v4 字段时应拒绝。
-    let mut v3_with_kappa = v3.clone();
-    v3_with_kappa["spatial"].as_table_mut().unwrap().insert(
-        "dir_kappa".into(),
-        toml::Value::Array(vec![toml::Value::Float(1.2); 3]),
-    );
-    assert_eq!(
-        key(FilmStock::from_toml(&toml::to_string(&v3_with_kappa).unwrap()).unwrap_err()),
-        "spatial.dir_kappa"
-    );
+    // 1. 第 2/3 版的 dir_matrix 乘的是染料量，第 4 版改乘归一化释放量 c / c_max；旧数按新含义读会让 DIR
+    //    只剩 25%–61%，所以一律拒读，并提示重新生成（film-data.md 第 3.4 节，2026-11-27 项目所有者定）。
+    for old in [2, 3] {
+        let mut stale = base.clone();
+        stale.insert("format".into(), toml::Value::Integer(old));
+        let error = FilmStock::from_toml(&toml::to_string(&stale).unwrap()).unwrap_err();
+        assert!(error.to_string().contains("重新生成"), "{error}");
+        assert_eq!(error, FilmDataError::Format { found: old });
+    }
 
-    // 3. format = 4 合法的非线性 DIR 与第 4 青感捐助层字段能完整解析。
-    let mut v4 = v3.clone();
-    v4.insert("format".into(), toml::Value::Integer(4));
+    // 2. 第 4 版不写可选字段时：dir_kappa = [1; 3]、dir_gamma = 1.0（线性释放），没有第 4 层。
+    let parsed_plain = FilmStock::from_toml(&toml::to_string(&base).unwrap()).unwrap();
+    let sp_plain = parsed_plain.spatial.unwrap();
+    assert_eq!(sp_plain.dir_kappa, [1.0; 3]);
+    assert_eq!(sp_plain.dir_gamma, 1.0);
+    assert!(sp_plain.donor.is_none());
+    assert!(parsed_plain.donor_sensitivity.is_none());
+
+    // 3. 第 4 版合法的非线性 DIR 与第 4 青感捐助层字段能完整解析。
+    let mut v4 = base.clone();
     let donor_curve: Vec<toml::Value> = (0..COUNT)
         .map(|i| {
             let lam = 380.0 + 5.0 * i as f64;

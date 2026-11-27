@@ -8,7 +8,7 @@
 
 > **成片质量升级 Phase 1（2026-11-26 定，D-41）**：胶片包维持 `format = 3` 不升版，为彩色负片新增向后兼容的可选字段 `recommended_paper`（第 3.3 节）；编辑状态升第 7 版（默认相纸修订为 `kodak-supra-endura`，`[print] paper` 接纳内置底片直扫档案 `direct-scan-standard` / `direct-scan-soft`，第 5.5 节）。
 
-> **成片质量升级 Phase 2（2026-11-26 定，D-41）**：胶片包升格式第 4 版（新增非线性竞争释放 DIR 字段 `spatial.dir_kappa`、`spatial.dir_gamma` 及富士第 4 青感层可选节 `[spectral.donor]`、`[spatial.donor]`，第 3.4 节；引擎仍兼容读取第 2–4 版）；因场景光源（`[film] light`）已在第 3 批第 6 版落地且本阶段未新增用户编辑字段，编辑状态维持 `format = 7` 不空升版。
+> **成片质量升级 Phase 2（2026-11-26 定，D-41）**：胶片包升格式第 4 版（新增非线性竞争释放 DIR 字段 `spatial.dir_kappa`、`spatial.dir_gamma` 及富士第 4 青感层可选节 `[spectral.donor]`、`[spatial.donor]`，第 3.4 节；当时引擎仍兼容读取第 2–4 版，2026-11-27 起只读第 4 版，见第 3.4 节）；因场景光源（`[film] light`）已在第 3 批第 6 版落地且本阶段未新增用户编辑字段，编辑状态维持 `format = 7` 不空升版。
 
 > **成片质量升级 Phase 3（2026-11-27 定，D-28 / D-35 / D-41）**：胶片包维持 `format = 4` 不升版（VISION 2383 LAD 目标与 3 通道窄带加法印片灯、5400 K 氙灯白适应均为模型常数，第 25.1 节）；编辑状态升格式第 8 版（`[print]` 新增可选反射相纸表面质感 `surface`，覆盖彩色与黑白反射相纸，第 5.6 节；v1–v7 全历史版本无损自动迁移）。
 
@@ -164,7 +164,7 @@ blue = [[0.0, 0.0123], ...]
 
 ### 3.2 格式第 3 版（阶段 3，黑白负片与黑白相纸，2026-11-26 定，D-39）
 
-`format = 3`：`spektrum-digitize pack` 统一生成第 3 版，原有 29 款只是 `format` 由 2 变 3，别的字节不变，`data_version` 不变（数字没变），金样图逐位不变。引擎认第 2、3 版（第 2 版里不能出现两种黑白的 `kind`），移动端已加密的第 2 版包照样能读。
+`format = 3`：`spektrum-digitize pack` 统一生成第 3 版，原有 29 款只是 `format` 由 2 变 3，别的字节不变，`data_version` 不变（数字没变），金样图逐位不变。引擎认第 2、3 版（第 2 版里不能出现两种黑白的 `kind`），移动端已加密的第 2 版包照样能读。（2026-11-27 起引擎只读第 4 版，见第 3.4 节；公开的胶片包移动端也已不再加密，D-38 补充。）
 
 **黑白负片**（`kind = "bw_negative"`）：
 
@@ -250,7 +250,7 @@ curve = [……]
 
 ### 3.4 格式第 4 版（Phase 2：非线性竞争释放 DIR、C-41 色罩抵消与富士第 4 青感层，2026-11-26 定，D-31 / D-35 / D-41）
 
-`format = 4`：`spektrum-digitize pack` 统一生成第 4 版；引擎兼容读取第 2、3、4 版（`OLDEST_FORMAT = 2`，`FORMAT = 4`），读取旧第 2/3 版文件时 `dir_kappa` 缺省 `[1.0, 1.0, 1.0]`、`dir_gamma` 缺省 `1.0`（严格退化为线性释放），`donor` 缺省 `None`；第 2/3 版不允许出现第 4 版新增字段。
+`format = 4`：`spektrum-digitize pack` 统一生成第 4 版；**引擎只读第 4 版**（`OLDEST_FORMAT = FORMAT = 4`，2026-11-27 项目所有者定，D-41 补充六）。第 4 版把 `spatial.dir_matrix`（黑白是 `dir_self`）乘的量从染料量 $c$ 改成归一化释放量 $r = c / c_{\max}$（胶片模型规格第 24.2 节），第 2/3 版的数按新含义读，DIR 只剩 25%–61%，所以第 2、3 版一律报 `film_data.unsupported_format`，要用 `spektrum-digitize pack` 重新生成。第 4 版里 `dir_kappa`、`dir_gamma`、`donor` 可以不写，缺省是 `[1.0, 1.0, 1.0]`、`1.0`（线性释放 $r = a$）和 `None`。（2026-11-26 Phase 2 时曾兼容读取第 2、3 版并按上面的缺省值补齐，那样读出来的 DIR 偏弱，已取消。）
 
 1. **`[spatial]` 新增可选非线性竞争释放参数（彩色负片与反转片；黑白负片保持标量布局、缺省退化为线性）**：
    ```toml
