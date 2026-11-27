@@ -231,8 +231,8 @@ inspector:
     zh-CN: 印放
     en: Print
   print_medium:
-    zh-CN: 印放介质
-    en: Print Media
+    zh-CN: 相纸
+    en: Paper
   direct_neg_scan:
     zh-CN: 底片直扫
     en: Direct Scan
@@ -662,8 +662,8 @@ export:
     zh-CN: 彩色正片
     en: Reversal film
   summary_metadata:
-    zh-CN: 自动嵌入标准 Matrix-TRC ICC 配置，保留原图 EXIF 并写入胶片与印放介质名称。
-    en: Embeds a standard Matrix-TRC ICC profile, preserves original EXIF, and records the film and print medium names.
+    zh-CN: 自动嵌入标准 Matrix-TRC ICC 配置，保留原图 EXIF 并写入胶片与相纸名称。
+    en: Embeds a standard Matrix-TRC ICC profile, preserves original EXIF, and records the film and paper names.
   summary_metadata_reversal:
     zh-CN: 自动嵌入标准 Matrix-TRC ICC 配置，保留原图 EXIF 并写入正片名称。
     en: Embeds a standard Matrix-TRC ICC profile, preserves original EXIF, and records the reversal film name.
@@ -715,8 +715,8 @@ about:
     zh-CN: Kodak、Portra、Ektar、Gold、UltraMax、Pro Image、Ektachrome、Kodachrome、Endura、Supra、VISION3、VISION、Fujicolor、Fujichrome、Superia、Velvia、Provia、Astia、Ever-Beauty 等胶片和相纸的商品名是各自所有者的商标。Spektrum 用这些名字只是为了说明模拟的是哪一款胶片或相纸；本软件和这些公司没有关联，也没有得到它们的认可。
     en: Kodak, Portra, Ektar, Gold, UltraMax, Pro Image, Ektachrome, Kodachrome, Endura, Supra, VISION3, VISION, Fujicolor, Fujichrome, Superia, Velvia, Provia, Astia, Ever-Beauty, and other film and paper product names are trademarks of their respective owners. Spektrum uses these names only to identify the film or paper being simulated. Spektrum is not affiliated with, endorsed by, or sponsored by these companies.
   sources_title:
-    zh-CN: 胶片与印放介质数据出处（共 %{count} 款）
-    en: Film & Print Media Datasheet Sources (%{count} stocks)
+    zh-CN: 胶片与相纸数据出处（共 %{count} 款）
+    en: Film & Paper Datasheet Sources (%{count} stocks)
   group_negatives:
     zh-CN: 彩色负片（%{count}）
     en: Color Negative Films (%{count})
@@ -984,8 +984,8 @@ settings:
     zh-CN: 无法定位本机用户数据目录
     en: User data directory unavailable
   about_desc:
-    zh-CN: 查看胶片与印放介质数据手册出处、许可协议与商标声明。
-    en: View film and print media datasheet citations, license, and trademark notices.
+    zh-CN: 查看胶片与相纸数据手册出处、许可协议与商标声明。
+    en: View film and paper datasheet citations, license, and trademark notices.
   reset_defaults:
     zh-CN: 恢复默认设置
     en: Reset Defaults
