@@ -436,6 +436,24 @@ fn auto_exposure_metering_properties() {
         0.09, 0.09, 0.09, 1.0,
     ];
     assert_eq!(auto_exposure_rgba32f(&rgba), 1.0);
+
+    // 剔除最亮 5%（2026-11-29）：19 个中灰 + 1 个极亮高光 → 高光被剔除，仍为 0 档。
+    let mut with_sky = vec![[MIDDLE_GRAY; 3]; 19];
+    with_sky.push([1000.0; 3]);
+    assert_eq!(auto_exposure(&with_sky), 0.0);
+    // 不足 20 个有效像素时一个都不剔除：1 个中灰 + 1 个 +2 档 → 平均 +1 档 → 建议 -1.0。
+    assert_eq!(
+        auto_exposure(&[[MIDDLE_GRAY; 3], [MIDDLE_GRAY * 4.0; 3]]),
+        -1.0
+    );
+    // 一半亮天空（+3 档）一半暗部（-2 档）：剔除最亮 5% 后均值偏暗，建议补偿比不剔除时更正。
+    let mut half = vec![[MIDDLE_GRAY * 8.0; 3]; 50];
+    half.extend(vec![[MIDDLE_GRAY * 0.25; 3]; 50]);
+    // 100 个有效像素剔除 5 个最亮：45 × (+3) + 50 × (-2) = 35 → 均值 +35/95 档。
+    assert_eq!(auto_exposure(&half), -0.37);
+    // 与像素顺序无关。
+    half.reverse();
+    assert_eq!(auto_exposure(&half), -0.37);
 }
 
 #[test]

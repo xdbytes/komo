@@ -54,9 +54,9 @@ pub use model::{
     spectral_density,
 };
 pub use reference::{
-    AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
-    FilmParams, REVERSAL_SHOULDER_HEADROOM, REVERSAL_SHOULDER_KNEE, auto_exposure,
-    auto_exposure_rgba32f, reversal_shoulder,
+    AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_HIGHLIGHT_EXCLUDE, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT,
+    EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams, REVERSAL_SHOULDER_HEADROOM, REVERSAL_SHOULDER_KNEE,
+    auto_exposure, auto_exposure_rgba32f, reversal_shoulder,
 };
 pub use scene_light::SceneLight;
 pub use stock::{
