@@ -1,0 +1,408 @@
+/*
+ * Spektrum Web 悬浮磨砂暗房工作台设计令牌（Floating Frosted Studio）
+ * 1:1 复刻 crates/spektrum-desktop/src/theme.rs 与 docs/design/desktop-ui.md。
+ *
+ * 原则：
+ * - 绝对零饱和度中性灰阶（除低饱和光学滤色圆点/轨道渐变、直方图通道与克制告警外）；
+ * - 8 级毛玻璃层次全部通过 --glass-t（0..1）平滑插值，兼顾 0% 实色、48% 标准与 85% 通透；
+ * - 照片正后方衬底（--stage-surface）严格 100% 不透明零饱和度中性灰。
+ */
+
+:root {
+  /* 空间尺 */
+  --titlebar-h: 2.5rem;      /* 40 px */
+  --pane-header-h: 2.25rem;  /* 36 px */
+  --film-pane-w: 17.5rem;    /* 280 px */
+  --inspector-w: 18.5rem;    /* 296 px */
+  --filmstrip-h: 6.25rem;    /* 100 px */
+  --shell-gap: 0.5rem;       /* 8 px */
+
+  /* 同心圆角层级 */
+  --radius-pane: 16px;
+  --radius-pane-inner: 15.5px;
+  --radius-dialog: 12px;
+  --radius-card: 9px;
+  --radius-control: 7px;
+  --radius-badge: 5px;
+  --radius-thumb-ring: 8px;
+
+  /* 毛玻璃归一化通透强度：48% / 85% ≈ 0.5647（可通过外观面板实时调节 0..1） */
+  --glass-t: 0.5647;
+
+  /* 字体栈（零外部 CDN，PRV-01） */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+/* ── Spektrum Studio Dark（默认深色暗房） ─────────────────────────────────── */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --radius-pane-inner: 15.5px;
+
+  /* 基础语义灰阶（零饱和） */
+  --fg: hsl(0 0% 95%);
+  --muted-fg: hsl(0 0% 62%);
+  --border: hsl(0 0% 100% / 0.08);
+  --input-border: hsl(0 0% 100% / 0.12);
+  --ring: hsl(0 0% 100% / 0.26);
+  --hover-bg: hsl(0 0% 100% / 0.065);
+  --active-bg: hsl(0 0% 100% / 0.11);
+  --primary-bg: hsl(0 0% 95%);
+  --primary-hover-bg: hsl(0 0% 89%);
+  --primary-fg: hsl(0 0% 8%);
+  --secondary-bg: hsl(0 0% 100% / 0.06);
+  --secondary-hover-bg: hsl(0 0% 100% / 0.10);
+  --popover-bg: hsl(0 0% 14% / 0.94);
+
+  --pane-divider: hsl(0 0% 100% / 0.08);
+  --control-bg: hsl(0 0% 100% / 0.06);
+  --kbd-bg: hsl(0 0% 100% / 0.07);
+  --kbd-border: hsl(0 0% 100% / 0.13);
+  --modified-dot: hsl(0 0% 92% / 0.90);
+
+  /* 克制提示与告警 */
+  --notice-bg: hsl(38 80% 54% / 0.16);
+  --notice-fg: hsl(42 85% 72%);
+  --notice-border: hsl(38 75% 56% / 0.26);
+  --danger-bg: hsl(0 72% 45% / 0.22);
+  --danger-fg: hsl(0 86% 82%);
+  --danger-border: hsl(0 72% 55% / 0.36);
+
+  /* 电影 / 照片角标 */
+  --cine-badge-bg: hsl(0 0% 7% / 0.78);
+  --cine-badge-fg: hsl(42 85% 74%);
+  --photo-badge-fg: hsl(0 0% 96%);
+
+  /* 低饱和光学滤色圆点（CMY） */
+  --filter-cyan: hsl(192 58% 56%);
+  --filter-magenta: hsl(328 56% 62%);
+  --filter-yellow: hsl(44 74% 60%);
+
+  /* 黑白镜头色滤镜圆点（Kodak WRATTEN 2） */
+  --lens-yellow: hsl(50 70% 58%);
+  --lens-orange: hsl(28 70% 58%);
+  --lens-red: hsl(4 58% 58%);
+  --lens-green: hsl(128 40% 52%);
+
+  /* 滑块轨道、手柄与暗房方向淡渐变 */
+  --slider-track: hsl(0 0% 100% / 0.16);
+  --slider-fill: hsl(0 0% 92% / 0.80);
+  --slider-thumb: hsl(0 0% 95% / 0.98);
+  --slider-thumb-border: hsl(0 0% 0% / 0.35);
+  --slider-thumb-shadow: 0 1px 5px hsl(0 0% 0% / 0.45);
+
+  --slider-print-light: hsl(0 0% 95% / 0.34);
+  --slider-print-dark: hsl(0 0% 5% / 0.45);
+  --slider-cyan-left: hsl(190 58% 54% / 0.40);
+  --slider-cyan-right: hsl(4 62% 56% / 0.40);
+  --slider-magenta-left: hsl(322 56% 58% / 0.40);
+  --slider-magenta-right: hsl(136 48% 50% / 0.40);
+  --slider-yellow-left: hsl(46 72% 56% / 0.42);
+  --slider-yellow-right: hsl(218 64% 60% / 0.42);
+
+  /* 极简直方图 */
+  --hist-red: hsla(4, 68%, 58%, 0.28);
+  --hist-green: hsla(142, 54%, 52%, 0.26);
+  --hist-blue: hsla(214, 68%, 60%, 0.30);
+  --hist-luma-stroke: hsla(0, 0%, 92%, 0.72);
+  --hist-grid: hsla(0, 0%, 100%, 0.06);
+  --hist-clip-idle: hsl(0 0% 100% / 0.16);
+  --hist-clip-shadow: hsl(212 72% 65% / 0.92);
+  --hist-clip-highlight: hsl(4 78% 62% / 0.92);
+
+  /* 照片画布衬底（100% 不透明零饱和中性灰） */
+  --stage-mat-neutral-gray: hsl(0 0% 46%);
+  --stage-mat-dark-charcoal: hsl(0 0% 9%);
+  --stage-mat-deep-black: hsl(0 0% 3%);
+  --stage-mat-follow-theme: hsl(0 0% 8%);
+
+  /* Web 底层克制零饱和微光暗房环境背景（为 backdrop-filter 磨砂浮卡提供真实层次，0% 饱和度） */
+  --studio-backdrop:
+    radial-gradient(ellipse 68% 56% at 14% 12%, hsl(0 0% 21% / 0.46), transparent 64%),
+    radial-gradient(ellipse 60% 54% at 88% 82%, hsl(0 0% 17% / 0.38), transparent 62%),
+    radial-gradient(ellipse 52% 48% at 52% 48%, hsl(0 0% 12% / 0.40), transparent 70%),
+    hsl(0 0% 5%);
+
+  /* 8 级毛玻璃光学层次（Dark） */
+  --glass-shell-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 7.5% / calc(1 - 0.82 * var(--glass-t))),
+    hsl(0 0% 4.5% / calc(1 - 0.74 * var(--glass-t)))
+  );
+  --glass-pane-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 14% / calc(1 - 0.56 * var(--glass-t))),
+    hsl(0 0% 10.5% / calc(1 - 0.62 * var(--glass-t)))
+  );
+  --glass-pane-edge: 0.5px solid hsl(0 0% 100% / calc(0.11 + 0.03 * var(--glass-t)));
+  --glass-pane-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / calc(0.08 + 0.10 * var(--glass-t))),
+    0 0 2px hsl(0 0% 0% / 0.34),
+    0 2px 8px -1px hsl(0 0% 0% / 0.22),
+    0 6px 22px -3px hsl(0 0% 0% / 0.24);
+
+  --glass-header-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 100% / calc(0.04 + 0.03 * var(--glass-t))),
+    hsl(0 0% 100% / 0.02)
+  );
+  --glass-header-shadow: inset 0 1px 0 hsl(0 0% 100% / calc(0.05 + 0.07 * var(--glass-t)));
+
+  --glass-section-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 100% / calc(0.045 + 0.02 * var(--glass-t))),
+    hsl(0 0% 100% / calc(0.03 + 0.005 * var(--glass-t)))
+  );
+  --glass-section-shadow: inset 0 1px 0 hsl(0 0% 100% / calc(0.04 + 0.06 * var(--glass-t)));
+
+  --glass-card-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 18% / calc(1 - 0.36 * var(--glass-t))),
+    hsl(0 0% 14% / calc(1 - 0.44 * var(--glass-t)))
+  );
+  --glass-card-edge: 0.5px solid hsl(0 0% 100% / calc(0.11 + 0.03 * var(--glass-t)));
+  --glass-card-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / calc(0.08 + 0.08 * var(--glass-t))),
+    0 2px 10px hsl(0 0% 0% / 0.32);
+
+  --glass-pill-track-bg: hsl(0 0% 0% / calc(0.24 + 0.08 * var(--glass-t)));
+  --glass-pill-track-edge: 1px solid hsl(0 0% 100% / 0.095);
+  --glass-pill-track-shadow: inset 0 1px 0 hsl(0 0% 0% / 0.34);
+
+  --glass-pill-active-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 28% / calc(1 - 0.22 * var(--glass-t))),
+    hsl(0 0% 22% / calc(1 - 0.32 * var(--glass-t)))
+  );
+  --glass-pill-active-edge: 1px solid hsl(0 0% 100% / 0.14);
+  --glass-pill-active-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.20),
+    0 1px 5px hsl(0 0% 0% / 0.32);
+
+  --glass-badge-bg: hsl(0 0% 100% / calc(0.08 + 0.01 * var(--glass-t)));
+
+  --scrollbar-thumb: hsl(0 0% 100% / 0.18);
+  --scrollbar-thumb-hover: hsl(0 0% 100% / 0.32);
+}
+
+/* ── Spektrum Studio Light（浅色画廊灯箱） ────────────────────────────────── */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --radius-pane-inner: 16px;
+
+  --fg: hsl(0 0% 9.5%);
+  --muted-fg: hsl(0 0% 39%);
+  --border: hsl(0 0% 0% / 0.08);
+  --input-border: hsl(0 0% 0% / 0.11);
+  --ring: hsl(0 0% 0% / 0.22);
+  --hover-bg: hsl(0 0% 0% / 0.06);
+  --active-bg: hsl(0 0% 0% / 0.10);
+  --primary-bg: hsl(0 0% 11%);
+  --primary-hover-bg: hsl(0 0% 19%);
+  --primary-fg: hsl(0 0% 98%);
+  --secondary-bg: hsl(0 0% 0% / 0.05);
+  --secondary-hover-bg: hsl(0 0% 0% / 0.085);
+  --popover-bg: hsl(0 0% 97% / 0.94);
+
+  --pane-divider: hsl(0 0% 0% / 0.07);
+  --control-bg: hsl(0 0% 0% / 0.045);
+  --kbd-bg: hsl(0 0% 100% / 0.55);
+  --kbd-border: hsl(0 0% 0% / 0.10);
+  --modified-dot: hsl(0 0% 14% / 0.88);
+
+  --notice-bg: hsl(38 85% 50% / 0.12);
+  --notice-fg: hsl(30 80% 34%);
+  --notice-border: hsl(36 75% 45% / 0.24);
+  --danger-bg: hsl(0 72% 50% / 0.10);
+  --danger-fg: hsl(0 72% 38%);
+  --danger-border: hsl(0 70% 48% / 0.26);
+
+  --cine-badge-bg: hsl(0 0% 7% / 0.76);
+  --cine-badge-fg: hsl(42 85% 74%);
+  --photo-badge-fg: hsl(0 0% 96%);
+
+  --filter-cyan: hsl(192 56% 42%);
+  --filter-magenta: hsl(328 52% 48%);
+  --filter-yellow: hsl(44 72% 47%);
+
+  --lens-yellow: hsl(50 70% 46%);
+  --lens-orange: hsl(28 68% 48%);
+  --lens-red: hsl(4 56% 48%);
+  --lens-green: hsl(128 40% 38%);
+
+  --slider-track: hsl(0 0% 0% / 0.14);
+  --slider-fill: hsl(0 0% 16% / 0.74);
+  --slider-thumb: hsl(0 0% 98% / 0.98);
+  --slider-thumb-border: hsl(0 0% 0% / 0.22);
+  --slider-thumb-shadow: 0 1px 5px hsl(0 0% 0% / 0.16);
+
+  --slider-print-light: hsl(0 0% 98% / 0.65);
+  --slider-print-dark: hsl(0 0% 10% / 0.36);
+  --slider-cyan-left: hsl(190 62% 44% / 0.36);
+  --slider-cyan-right: hsl(4 65% 48% / 0.36);
+  --slider-magenta-left: hsl(322 58% 48% / 0.36);
+  --slider-magenta-right: hsl(136 50% 40% / 0.36);
+  --slider-yellow-left: hsl(46 76% 48% / 0.42);
+  --slider-yellow-right: hsl(218 66% 50% / 0.38);
+
+  --hist-red: hsla(4, 68%, 50%, 0.28);
+  --hist-green: hsla(142, 54%, 42%, 0.26);
+  --hist-blue: hsla(214, 68%, 50%, 0.30);
+  --hist-luma-stroke: hsla(0, 0%, 16%, 0.72);
+  --hist-grid: hsla(0, 0%, 0%, 0.06);
+  --hist-clip-idle: hsl(0 0% 0% / 0.14);
+  --hist-clip-shadow: hsl(212 72% 46% / 0.92);
+  --hist-clip-highlight: hsl(4 78% 48% / 0.92);
+
+  --stage-mat-neutral-gray: hsl(0 0% 46%);
+  --stage-mat-dark-charcoal: hsl(0 0% 9%);
+  --stage-mat-deep-black: hsl(0 0% 3%);
+  --stage-mat-follow-theme: hsl(0 0% 94%);
+
+  /* Web 底层清透零饱和画廊微光背景 */
+  --studio-backdrop:
+    radial-gradient(ellipse 68% 58% at 14% 10%, hsl(0 0% 100% / 0.85), transparent 62%),
+    radial-gradient(ellipse 60% 54% at 86% 86%, hsl(0 0% 78% / 0.58), transparent 60%),
+    radial-gradient(ellipse 52% 46% at 54% 46%, hsl(0 0% 93% / 0.65), transparent 72%),
+    hsl(0 0% 87%);
+
+  /* 8 级毛玻璃光学层次（Light） */
+  --glass-shell-bg: linear-gradient(
+    180deg,
+    hsl(0 0% calc(92.5% + 6% * var(--glass-t)) / calc(1 - 0.86 * var(--glass-t))),
+    hsl(0 0% calc(92.5% + 3% * var(--glass-t)) / calc(1 - 0.80 * var(--glass-t)))
+  );
+  --glass-pane-bg: linear-gradient(
+    180deg,
+    hsl(0 0% calc(95.8% + 4.2% * var(--glass-t)) / calc(1 - 0.44 * var(--glass-t))),
+    hsl(0 0% calc(95% + 4.2% * var(--glass-t)) / calc(1 - 0.50 * var(--glass-t)))
+  );
+  --glass-pane-edge: none;
+  --glass-pane-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / calc(0.52 * var(--glass-t))),
+    0 0 1.5px hsl(0 0% 0% / 0.11),
+    0 1.5px 7px -0.5px hsl(0 0% 0% / 0.08),
+    0 6px 22px -3px hsl(0 0% 0% / 0.10);
+
+  --glass-header-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 100% / calc(0.96 - 0.72 * var(--glass-t))),
+    hsl(0 0% 98.5% / calc(0.92 - 0.80 * var(--glass-t)))
+  );
+  --glass-header-shadow: inset 0 1px 0 hsl(0 0% 100% / calc(0.72 * var(--glass-t)));
+
+  --glass-section-bg: hsl(0 0% 100% / calc(1 - 0.48 * var(--glass-t)));
+  --glass-section-shadow: none;
+
+  --glass-card-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 100% / calc(1 - 0.36 * var(--glass-t))),
+    hsl(0 0% 99% / calc(1 - 0.46 * var(--glass-t)))
+  );
+  --glass-card-edge: none;
+  --glass-card-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / calc(0.92 * var(--glass-t))),
+    0 0 1.5px hsl(0 0% 0% / 0.10),
+    0 1.5px 6px -0.5px hsl(0 0% 0% / 0.06),
+    0 6px 20px -3px hsl(0 0% 0% / 0.08);
+
+  --glass-pill-track-bg: hsl(0 0% 0% / calc(0.055 + 0.03 * var(--glass-t)));
+  --glass-pill-track-edge: 1px solid hsl(0 0% 0% / 0.06);
+  --glass-pill-track-shadow: inset 0 1px 0 hsl(0 0% 0% / 0.05);
+
+  --glass-pill-active-bg: linear-gradient(
+    180deg,
+    hsl(0 0% 0% / calc(0.09 + 0.02 * var(--glass-t))),
+    hsl(0 0% 0% / calc(0.11 + 0.03 * var(--glass-t)))
+  );
+  --glass-pill-active-edge: 1px solid hsl(0 0% 0% / 0.10);
+  --glass-pill-active-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / calc(0.35 + 0.20 * var(--glass-t))),
+    0 1px 3px hsl(0 0% 0% / 0.05);
+
+  --glass-badge-bg: hsl(0 0% 0% / calc(0.055 + 0.02 * var(--glass-t)));
+
+  --scrollbar-thumb: hsl(0 0% 0% / 0.18);
+  --scrollbar-thumb-hover: hsl(0 0% 0% / 0.30);
+}
+
+/* ── 衬底选择器映射（100% 不透明零饱和度） ───────────────────────────────── */
+:root[data-stage-mat='neutral-gray'] {
+  --stage-surface: var(--stage-mat-neutral-gray);
+}
+:root[data-stage-mat='dark-charcoal'] {
+  --stage-surface: var(--stage-mat-dark-charcoal);
+}
+:root[data-stage-mat='deep-black'] {
+  --stage-surface: var(--stage-mat-deep-black);
+}
+:root[data-stage-mat='follow-theme'] {
+  --stage-surface: var(--stage-mat-follow-theme);
+}
+
+/* ── 8 级毛玻璃语义工具类 ─────────────────────────────────────────────────── */
+.studio-backdrop {
+  background: var(--studio-backdrop);
+}
+
+.glass-shell {
+  background: var(--glass-shell-bg);
+}
+
+.glass-pane {
+  background: var(--glass-pane-bg);
+  border: var(--glass-pane-edge);
+  border-radius: var(--radius-pane);
+  box-shadow: var(--glass-pane-shadow);
+  backdrop-filter: blur(calc(26px * var(--glass-t)));
+  -webkit-backdrop-filter: blur(calc(26px * var(--glass-t)));
+}
+
+.glass-header {
+  background: var(--glass-header-bg);
+  box-shadow: var(--glass-header-shadow);
+}
+
+.glass-section {
+  background: var(--glass-section-bg);
+  border-radius: var(--radius-card);
+  box-shadow: var(--glass-section-shadow);
+}
+
+.glass-card {
+  background: var(--glass-card-bg);
+  border: var(--glass-card-edge);
+  border-radius: var(--radius-card);
+  box-shadow: var(--glass-card-shadow);
+  backdrop-filter: blur(calc(24px * var(--glass-t)));
+  -webkit-backdrop-filter: blur(calc(24px * var(--glass-t)));
+}
+
+.glass-pill-track {
+  background: var(--glass-pill-track-bg);
+  border: var(--glass-pill-track-edge);
+  border-radius: 9999px;
+  box-shadow: var(--glass-pill-track-shadow);
+}
+
+.glass-pill-active {
+  background: var(--glass-pill-active-bg);
+  border: var(--glass-pill-active-edge);
+  border-radius: 9999px;
+  box-shadow: var(--glass-pill-active-shadow);
+}
+
+.glass-badge {
+  background: var(--glass-badge-bg);
+  border-radius: var(--radius-badge);
+}
+
+.glass-popover {
+  background: var(--popover-bg);
+  border: var(--glass-card-edge);
+  border-radius: var(--radius-dialog);
+  box-shadow: var(--glass-pane-shadow);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}

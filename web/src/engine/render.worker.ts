@@ -110,9 +110,10 @@ let pendingPhase: RenderPhase | null = null;
 let rafScheduled = false;
 let histogramInFlight = false;
 
-let activeThumbTask: WasmThumbnailTask | null = null;
 let activeThumbRunId = 0;
-let activeExportTask: WasmExportTask | null = null;
+let thumbChain: Promise<void> = Promise.resolve();
+let activeExportRunId = 0;
+let activeExportCancelled = false;
 
 function scheduleRender(phase: RenderPhase) {
   // 若已有待渲染请求，Settled 优先于 Interactive（防止松手补全被覆盖）
@@ -347,71 +348,79 @@ ctx.onmessage = async (ev: MessageEvent) => {
       }
 
       case 'cancelThumbnails': {
+        // 仅递增代数标记，让进行中的 await render_next() 自然退出并释放，严禁跨 await 重入 &mut self。
         activeThumbRunId++;
-        if (activeThumbTask) {
-          activeThumbTask.cancel();
-        }
         break;
       }
 
       case 'renderThumbnails': {
         const eng = requireEngine();
-        activeThumbRunId++;
-        const runId = activeThumbRunId;
-        if (activeThumbTask) {
-          activeThumbTask.cancel();
-        }
-        const task = eng.create_thumbnail_task(Number(msg.maxSide), Boolean(msg.paperLocked));
-        activeThumbTask = task;
-        try {
-          while (runId === activeThumbRunId) {
-            const frame = await task.render_next();
-            if (!frame) break;
-            const rgba = frame.take_rgba();
-            const payload = {
-              type: 'thumbFrame',
-              reqId: id,
-              index: frame.index,
-              width: frame.width,
-              height: frame.height,
-              rgbaBuffer: rgba.buffer,
-            };
-            frame.free();
-            ctx.postMessage(payload, [rgba.buffer]);
-          }
-          replyOk(id!, { completed: runId === activeThumbRunId });
-        } finally {
-          if (activeThumbTask === task) {
-            activeThumbTask = null;
-          }
-          task.free();
-        }
+        const runId = ++activeThumbRunId;
+        const maxSide = Number(msg.maxSide);
+        const paperLocked = Boolean(msg.paperLocked);
+        const reqId = id!;
+
+        // 串行等待上一个缩略图任务的最后一步 render_next() 归还控制权，再开启新任务
+        thumbChain = thumbChain
+          .catch(() => {})
+          .then(async () => {
+            if (runId !== activeThumbRunId || !engine) {
+              replyOk(reqId, { completed: false });
+              return;
+            }
+            const task = eng.create_thumbnail_task(maxSide, paperLocked);
+            try {
+              while (runId === activeThumbRunId && engine) {
+                const frame = await task.render_next();
+                if (!frame) break;
+                if (runId !== activeThumbRunId) {
+                  frame.free();
+                  break;
+                }
+                const rgba = frame.take_rgba();
+                const payload = {
+                  type: 'thumbFrame',
+                  reqId,
+                  index: frame.index,
+                  width: frame.width,
+                  height: frame.height,
+                  rgbaBuffer: rgba.buffer,
+                };
+                frame.free();
+                ctx.postMessage(payload, [rgba.buffer]);
+              }
+              replyOk(reqId, { completed: runId === activeThumbRunId });
+            } catch (err) {
+              replyErr(reqId, err);
+            } finally {
+              task.free();
+            }
+          });
         break;
       }
 
       case 'cancelExport': {
-        if (activeExportTask) {
-          activeExportTask.cancel();
-        }
+        // 仅设 JS 取消标记，让进行中的 await step_tile() 完成后自然退出，避免跨 await 重入 &mut self。
+        activeExportCancelled = true;
+        activeExportRunId++;
         break;
       }
 
       case 'exportPhoto': {
         const eng = requireEngine();
-        if (activeExportTask) {
-          activeExportTask.cancel();
-        }
+        const exportRunId = ++activeExportRunId;
+        activeExportCancelled = false;
         const task = eng.create_export_task(
           msg.format as ExportFormat,
           msg.space as ExportSpace,
           Number(msg.tileSize ?? 1024),
         );
-        activeExportTask = task;
         const totalTiles = task.total_tiles;
         try {
           let more = true;
-          while (more && !task.cancelled) {
+          while (more && !activeExportCancelled && exportRunId === activeExportRunId) {
             more = await task.step_tile();
+            if (activeExportCancelled || exportRunId !== activeExportRunId) break;
             ctx.postMessage({
               type: 'exportProgress',
               reqId: id,
@@ -419,16 +428,13 @@ ctx.onmessage = async (ev: MessageEvent) => {
               totalTiles,
             });
           }
-          if (task.cancelled) {
+          if (activeExportCancelled || exportRunId !== activeExportRunId) {
             replyOk(id!, { cancelled: true });
           } else {
             const bytes = task.finish_bytes();
             replyOk(id!, { cancelled: false, buffer: bytes.buffer }, [bytes.buffer]);
           }
         } finally {
-          if (activeExportTask === task) {
-            activeExportTask = null;
-          }
           task.free();
         }
         break;
@@ -445,8 +451,9 @@ ctx.onmessage = async (ev: MessageEvent) => {
       }
 
       case 'dispose': {
-        activeThumbTask?.cancel();
-        activeExportTask?.cancel();
+        activeThumbRunId++;
+        activeExportCancelled = true;
+        activeExportRunId++;
         engine?.free();
         engine = null;
         break;

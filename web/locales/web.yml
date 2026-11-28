@@ -1,0 +1,97 @@
+# Spektrum Web 端专属双语词条（与 crates/spektrum-desktop/locales/app.yml 合并，UX-08）
+# 规范同 app.yml：占位符 %{name}、省略号用单字符 “…”、英文不含汉字、统一用“相纸”而非“印放介质”。
+
+web:
+  app_title:
+    zh-CN: Spektrum — 光谱胶片暗房
+    en: Spektrum — Spectral Film Darkroom
+  add_photos:
+    zh-CN: 添加照片…
+    en: Add Photos…
+  clear_queue:
+    zh-CN: 清空列表
+    en: Clear List
+  filmstrip_empty:
+    zh-CN: 拖入或点击「打开文件…」可一次载入多张照片快速切换对比。
+    en: Drop or click “Open File…” to load multiple photos and switch with arrow keys.
+  drop_overlay_title:
+    zh-CN: 松开以在本地暗房打开
+    en: Drop to Open in Local Darkroom
+  drop_overlay_subtitle:
+    zh-CN: 照片全程在您的浏览器内处理，绝不上传至任何服务器。
+    en: Processed 100% locally in your browser — never uploaded.
+  embedded_preview_loading:
+    zh-CN: 已先显内嵌预览（%{ms} ms），正在解码 16 位 RAW…
+    en: Embedded preview ready (%{ms} ms), decoding 16-bit RAW…
+  embedded_preview_failed_badge:
+    zh-CN: 16 位 RAW 解码失败，当前仅显示内嵌预览
+    en: 16-bit RAW decode failed; showing embedded preview only
+  raw_decode_failed_banner:
+    zh-CN: 16 位 RAW 解码失败（当前仅显示 8 位内嵌预览，已暂停导出）：%{detail}
+    en: "16-bit RAW decode failed (showing 8-bit preview only; export disabled): %{detail}"
+  lut_building:
+    zh-CN: 正在构建 %{name} 光谱查找表…
+    en: Building spectral LUT for %{name}…
+  init_engine:
+    zh-CN: 正在初始化 WebGPU 光谱引擎…
+    en: Initializing WebGPU spectral engine…
+  init_failed_title:
+    zh-CN: WebGPU 暗房无法启动
+    en: Unable to Start WebGPU Darkroom
+  init_failed_hint:
+    zh-CN: 请确认您正在使用支持 WebGPU 的桌面浏览器（Chrome / Edge / Safari 26+ / Firefox）。
+    en: Please use a desktop browser with WebGPU enabled (Chrome, Edge, Safari 26+, or Firefox).
+  appearance_and_language:
+    zh-CN: 外观与语言
+    en: Appearance & Language
+  appearance_and_language_tooltip:
+    zh-CN: 切换浅色 / 深色外观、毛玻璃通透度、衬底与语言
+    en: Switch light/dark appearance, glass translucency, photo mat, and language
+  locale_label:
+    zh-CN: 界面语言
+    en: Language
+  locale_zh:
+    zh-CN: 简体中文
+    en: Chinese (Simplified)
+  locale_en:
+    zh-CN: 英文
+    en: English
+  export_quick_jpeg:
+    zh-CN: 快速导出 JPEG（8 位 · 质量 95）
+    en: Quick Export JPEG (8-bit · Q95)
+  export_quick_tiff:
+    zh-CN: 快速导出 TIFF（16 位无损）
+    en: Quick Export TIFF (16-bit Lossless)
+  export_space_hint:
+    zh-CN: 色彩空间：%{space}（完整导出选项将在后续版本上线）
+    en: "Color space: %{space} (full export dialog coming next)"
+  privacy_local_badge:
+    zh-CN: 本地 WebGPU · 零上传
+    en: Local WebGPU · Zero Upload
+  toggle_zen_hint:
+    zh-CN: 按 Tab 键沉浸看图
+    en: Press Tab for Zen view
+  copied_toast:
+    zh-CN: 已拷贝当前参数到剪贴板
+    en: Copied settings to clipboard
+  pasted_toast:
+    zh-CN: 已从剪贴板套用参数
+    en: Applied settings from clipboard
+  auto_exposed_toast:
+    zh-CN: 自动测光：%{ev} EV
+    en: "Auto exposure: %{ev} EV"
+  reset_done_toast:
+    zh-CN: 已复位至默认参数
+    en: Reset to default settings
+  paste_clipboard_denied:
+    zh-CN: 无法读取剪贴板，请允许浏览器剪贴板权限。
+    en: Couldn’t read clipboard. Please allow clipboard access in your browser.
+  copy_clipboard_denied:
+    zh-CN: 无法写入剪贴板，请允许浏览器剪贴板权限。
+    en: Couldn’t write to clipboard. Please allow clipboard access in your browser.
+  pan_hint:
+    zh-CN: 拖拽平移 · 双击适应
+    en: Drag to pan · Double-click to fit
+  film_count_tooltip:
+    zh-CN: 共 %{count} 款胶片与相纸选项
+    en: "%{count} film & paper options"

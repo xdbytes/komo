@@ -36,9 +36,10 @@ export class MainThreadRenderTransport implements RenderTransport {
   private pendingPhase: RenderPhase | null = null;
   private rafScheduled = false;
   private histogramInFlight = false;
-  private activeThumbTask: any = null;
   private activeThumbRunId = 0;
-  private activeExportTask: any = null;
+  private thumbChain: Promise<void> = Promise.resolve();
+  private activeExportRunId = 0;
+  private activeExportCancelled = false;
 
   private histListeners = new Set<(h: HistogramData) => void>();
   private frameListeners = new Set<(m: RenderFrameMetrics) => void>();
@@ -222,33 +223,39 @@ export class MainThreadRenderTransport implements RenderTransport {
     paperLocked: boolean,
     onFrame: (frame: ThumbnailResult) => void,
   ): Promise<void> {
-    this.activeThumbRunId++;
-    const runId = this.activeThumbRunId;
-    this.activeThumbTask?.cancel();
-    const task = this.engine.create_thumbnail_task(maxSide, paperLocked);
-    this.activeThumbTask = task;
-    try {
-      while (runId === this.activeThumbRunId) {
-        const frame = await task.render_next();
-        if (!frame) break;
-        const rgba = frame.take_rgba();
-        onFrame({
-          index: frame.index,
-          width: frame.width,
-          height: frame.height,
-          rgba: new Uint8ClampedArray(rgba.buffer),
-        });
-        frame.free();
-      }
-    } finally {
-      if (this.activeThumbTask === task) this.activeThumbTask = null;
-      task.free();
-    }
+    const runId = ++this.activeThumbRunId;
+    const job = this.thumbChain
+      .catch(() => {})
+      .then(async () => {
+        if (runId !== this.activeThumbRunId || !this.engine) return;
+        const task = this.engine.create_thumbnail_task(maxSide, paperLocked);
+        try {
+          while (runId === this.activeThumbRunId && this.engine) {
+            const frame = await task.render_next();
+            if (!frame) break;
+            if (runId !== this.activeThumbRunId) {
+              frame.free();
+              break;
+            }
+            const rgba = frame.take_rgba();
+            onFrame({
+              index: frame.index,
+              width: frame.width,
+              height: frame.height,
+              rgba: new Uint8ClampedArray(rgba.buffer),
+            });
+            frame.free();
+          }
+        } finally {
+          task.free();
+        }
+      });
+    this.thumbChain = job;
+    return job;
   }
 
   cancelThumbnails() {
     this.activeThumbRunId++;
-    this.activeThumbTask?.cancel();
   }
 
   async exportPhoto(
@@ -257,26 +264,27 @@ export class MainThreadRenderTransport implements RenderTransport {
     tileSize: number,
     onProgress: (p: ExportProgress) => void,
   ): Promise<Uint8Array | null> {
-    this.activeExportTask?.cancel();
+    const runId = ++this.activeExportRunId;
+    this.activeExportCancelled = false;
     const task = this.engine.create_export_task(format, space, tileSize);
-    this.activeExportTask = task;
     const totalTiles = task.total_tiles as number;
     try {
       let more = true;
-      while (more && !task.cancelled) {
+      while (more && !this.activeExportCancelled && runId === this.activeExportRunId) {
         more = await task.step_tile();
+        if (this.activeExportCancelled || runId !== this.activeExportRunId) break;
         onProgress({ completedTiles: task.completed_tiles, totalTiles });
       }
-      if (task.cancelled) return null;
+      if (this.activeExportCancelled || runId !== this.activeExportRunId) return null;
       return task.finish_bytes() as Uint8Array;
     } finally {
-      if (this.activeExportTask === task) this.activeExportTask = null;
       task.free();
     }
   }
 
   cancelExport() {
-    this.activeExportTask?.cancel();
+    this.activeExportCancelled = true;
+    this.activeExportRunId++;
   }
 
   releaseCaches() {
@@ -298,8 +306,9 @@ export class MainThreadRenderTransport implements RenderTransport {
   }
 
   dispose() {
-    this.activeThumbTask?.cancel();
-    this.activeExportTask?.cancel();
+    this.activeThumbRunId++;
+    this.activeExportCancelled = true;
+    this.activeExportRunId++;
     this.engine?.free();
     this.engine = null;
   }

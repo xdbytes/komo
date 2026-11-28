@@ -1,8 +1,14 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
   esbuild: {
     jsx: 'automatic',
+  },
+  resolve: {
+    alias: {
+      '@repo-assets': resolve(__dirname, '..', 'assets'),
+    },
   },
   worker: {
     format: 'es',
@@ -10,6 +16,9 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
+    fs: {
+      allow: [resolve(__dirname, '..')],
+    },
     headers: {
       // PRV-01 严格本地自托管 CSP（零第三方 CDN 外链）
       'Content-Security-Policy':

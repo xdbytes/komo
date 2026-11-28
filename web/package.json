@@ -6,13 +6,15 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "build:wasm": "node scripts/build-wasm.mjs",
-    "dev": "vite",
-    "typecheck": "tsc --noEmit",
-    "build": "vite build",
+    "build:locales": "node scripts/build-locales.mjs",
+    "dev": "pnpm run build:locales && vite",
+    "typecheck": "pnpm run build:locales && tsc --noEmit",
+    "build": "pnpm run build:locales && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "check:licenses": "node scripts/check-licenses.mjs"
   },
   "dependencies": {
+    "lucide-react": "^1.82.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

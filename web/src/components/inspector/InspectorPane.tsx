@@ -1,0 +1,528 @@
+import { memo, useCallback, useMemo } from 'react';
+import { ClipboardPaste, Copy, RotateCcw } from 'lucide-react';
+import type { EditState, ParamSpecs, RenderTransport, StockGallery } from '../../engine/types';
+import { useI18n } from '../../i18n';
+import {
+  BW_FILTER_OPTIONS,
+  FRAME_OPTIONS,
+  getActiveFilmKind,
+  isDirectScanId,
+  isMacPlatform,
+  LIGHT_OPTIONS,
+  PRINT_SURFACE_OPTIONS,
+  supportsPrintSurface,
+} from '../../utils/format';
+import { GlassBadge, PaneHeader, PanelSection, PillSwitch, StudioButton } from '../ui/Glass';
+import { HistogramPanel } from './HistogramPanel';
+import { ParamControl } from './ParamControl';
+
+function SwitchRow<T extends string>({
+  label,
+  tooltip,
+  valueText,
+  modified,
+  disabled,
+  options,
+  value,
+  onChange,
+  onReset,
+}: {
+  label: string;
+  tooltip: string;
+  valueText: string;
+  modified: boolean;
+  disabled: boolean;
+  options: { value: T; label: string; description: string; dotClass?: string }[];
+  value: T;
+  onChange: (next: T) => void;
+  onReset: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <div
+          title={tooltip}
+          onDoubleClick={(e) => {
+            e.preventDefault();
+            if (!disabled && modified) onReset();
+          }}
+          className="flex min-w-0 items-center gap-1.5"
+        >
+          <span
+            className={`truncate text-xs font-medium ${
+              disabled ? 'text-studio-muted' : 'text-studio-fg'
+            }`}
+          >
+            {label}
+          </span>
+          {modified && !disabled && (
+            <span className="h-1 w-1 shrink-0 rounded-full bg-studio-modified-dot" />
+          )}
+        </div>
+        <span className="font-mono-nums shrink-0 text-[11px] text-studio-muted">{valueText}</span>
+      </div>
+      <PillSwitch<T>
+        stretch
+        ariaLabel={label}
+        disabled={disabled}
+        value={value}
+        onChange={onChange}
+        options={options}
+      />
+    </div>
+  );
+}
+
+export type NumericParamPath =
+  | 'film.exposure'
+  | 'film.halation'
+  | 'film.dir'
+  | 'film.grain'
+  | 'print.exposure'
+  | 'print.cyan'
+  | 'print.magenta'
+  | 'print.yellow'
+  | 'print.bw_grade';
+
+export const InspectorPane = memo(function InspectorPane({
+  transport,
+  themeKey,
+  gallery,
+  specs,
+  state,
+  hasPhoto,
+  exposureBaseline,
+  autoExposureLoading,
+  onPreviewParam,
+  onCommitParam,
+  onAutoExposure,
+  onFrameChange,
+  onLightChange,
+  onBwFilterChange,
+  onSurfaceChange,
+  onCopySettings,
+  onPasteSettings,
+  onResetAll,
+}: {
+  transport: RenderTransport | null;
+  themeKey: string;
+  gallery: StockGallery | null;
+  specs: ParamSpecs | null;
+  state: EditState | null;
+  hasPhoto: boolean;
+  exposureBaseline: number;
+  autoExposureLoading: boolean;
+  onPreviewParam: (path: NumericParamPath, value: number) => void;
+  onCommitParam: (path: NumericParamPath, value: number) => void;
+  onAutoExposure: () => void;
+  onFrameChange: (frame: EditState['film']['frame']) => void;
+  onLightChange: (light: EditState['film']['light']) => void;
+  onBwFilterChange: (filter: EditState['film']['bw_filter']) => void;
+  onSurfaceChange: (surface: EditState['print']['surface']) => void;
+  onCopySettings: () => void;
+  onPasteSettings: () => void;
+  onResetAll: () => void;
+}) {
+  const { t } = useI18n();
+  const isMac = isMacPlatform();
+  const disabled = !hasPhoto || !state || !specs;
+
+  const filmKind = state ? getActiveFilmKind(gallery, state.film.stock) : 'negative';
+  const isReversal = filmKind === 'reversal';
+  const isBw = filmKind === 'bw_negative';
+  const isDirectNeg = Boolean(state && isDirectScanId(state.print.paper));
+  const showSurface = Boolean(state && supportsPrintSurface(gallery, state));
+
+  const kCopy = isMac ? '⌘⇧C' : 'Ctrl+Shift+C';
+  const kPaste = isMac ? '⌘⇧V' : 'Ctrl+Shift+V';
+  const kReset = isMac ? '⌘⇧R' : 'Ctrl+Shift+R';
+
+  // 稳定回调避免打断 ParamControl 的 memo
+  const previewNegExp = useCallback((v: number) => onPreviewParam('film.exposure', v), [onPreviewParam]);
+  const commitNegExp = useCallback((v: number) => onCommitParam('film.exposure', v), [onCommitParam]);
+  const previewHalation = useCallback((v: number) => onPreviewParam('film.halation', v), [onPreviewParam]);
+  const commitHalation = useCallback((v: number) => onCommitParam('film.halation', v), [onCommitParam]);
+  const previewDir = useCallback((v: number) => onPreviewParam('film.dir', v), [onPreviewParam]);
+  const commitDir = useCallback((v: number) => onCommitParam('film.dir', v), [onCommitParam]);
+  const previewGrain = useCallback((v: number) => onPreviewParam('film.grain', v), [onPreviewParam]);
+  const commitGrain = useCallback((v: number) => onCommitParam('film.grain', v), [onCommitParam]);
+  const previewPrintExp = useCallback((v: number) => onPreviewParam('print.exposure', v), [onPreviewParam]);
+  const commitPrintExp = useCallback((v: number) => onCommitParam('print.exposure', v), [onCommitParam]);
+  const previewCyan = useCallback((v: number) => onPreviewParam('print.cyan', v), [onPreviewParam]);
+  const commitCyan = useCallback((v: number) => onCommitParam('print.cyan', v), [onCommitParam]);
+  const previewMagenta = useCallback((v: number) => onPreviewParam('print.magenta', v), [onPreviewParam]);
+  const commitMagenta = useCallback((v: number) => onCommitParam('print.magenta', v), [onCommitParam]);
+  const previewYellow = useCallback((v: number) => onPreviewParam('print.yellow', v), [onPreviewParam]);
+  const commitYellow = useCallback((v: number) => onCommitParam('print.yellow', v), [onCommitParam]);
+  const previewGrade = useCallback((v: number) => onPreviewParam('print.bw_grade', v), [onPreviewParam]);
+  const commitGrade = useCallback((v: number) => onCommitParam('print.bw_grade', v), [onCommitParam]);
+
+  const framePills = useMemo(
+    () =>
+      FRAME_OPTIONS.map((f) => ({
+        value: f.id,
+        label: f.shortLabel(t),
+        description: f.description(t),
+      })),
+    [t],
+  );
+  const lightPills = useMemo(
+    () =>
+      LIGHT_OPTIONS.map((l) => ({
+        value: l.id,
+        label: l.shortLabel(t),
+        description: l.description(t),
+      })),
+    [t],
+  );
+  const bwFilterPills = useMemo(
+    () =>
+      BW_FILTER_OPTIONS.map((f) => ({
+        value: f.id,
+        label: f.shortLabel(t),
+        description: f.description(t),
+        dotClass: f.dotClass,
+      })),
+    [t],
+  );
+  const surfacePills = useMemo(
+    () =>
+      PRINT_SURFACE_OPTIONS.map((s) => ({
+        value: s.id,
+        label: s.shortLabel(t),
+        description: s.description(t),
+      })),
+    [t],
+  );
+
+  const activeFrame = state?.film.frame ?? '135';
+  const activeFrameMeta = FRAME_OPTIONS.find((f) => f.id === activeFrame) ?? FRAME_OPTIONS[2];
+
+  const activeLight = state?.film.light ?? 'matched';
+  const activeLightMeta = LIGHT_OPTIONS.find((l) => l.id === activeLight) ?? LIGHT_OPTIONS[0];
+
+  const activeBwFilter = state?.film.bw_filter ?? 'none';
+  const activeBwFilterMeta =
+    BW_FILTER_OPTIONS.find((f) => f.id === activeBwFilter) ?? BW_FILTER_OPTIONS[0];
+
+  const activeSurface = state?.print.surface ?? 'clean';
+  const activeSurfaceMeta =
+    PRINT_SURFACE_OPTIONS.find((s) => s.id === activeSurface) ?? PRINT_SURFACE_OPTIONS[0];
+
+  const filmSectionTitle = isReversal
+    ? t('inspector.reversal')
+    : isBw
+      ? t('inspector.bw_negative_section')
+      : t('inspector.negative');
+
+  const autoAction = useMemo(
+    () => ({
+      label: t('inspector.auto_exposure'),
+      tooltip: t('inspector.auto_exposure_tooltip'),
+      loading: autoExposureLoading,
+      onClick: onAutoExposure,
+    }),
+    [t, autoExposureLoading, onAutoExposure],
+  );
+
+  const printExpHints = useMemo(
+    () => [t('inspector.print_lighter'), t('inspector.print_darker')] as const,
+    [t],
+  );
+  const cyanHints = useMemo(
+    () => [t('inspector.filter_more_cyan'), t('inspector.filter_more_red')] as const,
+    [t],
+  );
+  const magentaHints = useMemo(
+    () => [t('inspector.filter_more_magenta'), t('inspector.filter_more_green')] as const,
+    [t],
+  );
+  const yellowHints = useMemo(
+    () => [t('inspector.filter_more_yellow'), t('inspector.filter_more_blue')] as const,
+    [t],
+  );
+  const gradeHints = useMemo(
+    () => [t('inspector.grade_soft'), t('inspector.grade_hard')] as const,
+    [t],
+  );
+
+  const renderSurfaceRow = () => (
+    <SwitchRow<EditState['print']['surface']>
+      label={t('inspector.print_surface')}
+      tooltip={t('inspector.print_surface_tooltip')}
+      valueText={activeSurfaceMeta.flareLabel}
+      modified={activeSurface !== 'clean'}
+      disabled={disabled}
+      options={surfacePills}
+      value={activeSurface}
+      onChange={onSurfaceChange}
+      onReset={() => onSurfaceChange('clean')}
+    />
+  );
+
+  return (
+    <aside className="glass-pane relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
+      <PaneHeader
+        title={t('inspector.tab_adjust')}
+        trailing={
+          <>
+            <StudioButton
+              disabled={disabled}
+              onClick={onCopySettings}
+              title={`${t('command.copy_settings_tooltip')} (${kCopy})`}
+              aria-label={t('command.copy_settings')}
+            >
+              <Copy className="h-[13.5px] w-[13.5px]" strokeWidth={1.75} />
+            </StudioButton>
+            <StudioButton
+              disabled={disabled}
+              onClick={onPasteSettings}
+              title={`${t('command.paste_settings_tooltip')} (${kPaste})`}
+              aria-label={t('command.paste_settings')}
+            >
+              <ClipboardPaste className="h-[13.5px] w-[13.5px]" strokeWidth={1.75} />
+            </StudioButton>
+            <StudioButton
+              disabled={disabled}
+              onClick={onResetAll}
+              title={`${t('command.reset_all_tooltip')} (${kReset})`}
+              aria-label={t('command.reset_all')}
+            >
+              <RotateCcw className="h-[13.5px] w-[13.5px]" strokeWidth={1.75} />
+            </StudioButton>
+          </>
+        }
+      />
+
+      <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 pt-1">
+        {/* 64 px 极简直方图（完全局部订阅，零父树重渲染） */}
+        <HistogramPanel transport={transport} hasPhoto={hasPhoto} themeKey={themeKey} />
+
+        {/* 胶片分组（负片 / 正片 / 黑白负片） */}
+        <PanelSection title={filmSectionTitle} divided>
+          {/* 画幅 6 档两行等宽分段胶囊 */}
+          <SwitchRow<EditState['film']['frame']>
+            label={t('inspector.frame')}
+            tooltip={t('inspector.frame_tooltip')}
+            valueText={activeFrameMeta.longEdgeMm}
+            modified={activeFrame !== '135'}
+            disabled={disabled}
+            options={framePills}
+            value={activeFrame}
+            onChange={onFrameChange}
+            onReset={() => onFrameChange('135')}
+          />
+
+          {/* 场景光源 5 档两行等宽分段胶囊 */}
+          <SwitchRow<EditState['film']['light']>
+            label={t('inspector.light')}
+            tooltip={t('inspector.light_tooltip')}
+            valueText={activeLightMeta.valueLabel(t)}
+            modified={activeLight !== 'matched'}
+            disabled={disabled}
+            options={lightPills}
+            value={activeLight}
+            onChange={onLightChange}
+            onReset={() => onLightChange('matched')}
+          />
+
+          {/* 黑白镜头色滤镜 5 档（带 6 px 光学镜片色点 + WRATTEN 编号） */}
+          {isBw && (
+            <SwitchRow<EditState['film']['bw_filter']>
+              label={t('inspector.lens_filter')}
+              tooltip={t('inspector.lens_filter_tooltip')}
+              valueText={activeBwFilterMeta.wratten ?? t('inspector.lens_none')}
+              modified={activeBwFilter !== 'none'}
+              disabled={disabled}
+              options={bwFilterPills}
+              value={activeBwFilter}
+              onChange={onBwFilterChange}
+              onReset={() => onBwFilterChange('none')}
+            />
+          )}
+
+          {specs && state && (
+            <>
+              <ParamControl
+                spec={specs.negativeExposure}
+                label={isReversal ? t('inspector.reversal_exposure') : t('inspector.negative_exposure')}
+                accessibilityLabel={
+                  isReversal ? t('inspector.reversal_exposure') : t('inspector.negative_exposure')
+                }
+                tooltip={t('inspector.reset_hint')}
+                value={state.film.exposure}
+                baseline={exposureBaseline}
+                disabled={disabled}
+                action={autoAction}
+                onPreview={previewNegExp}
+                onCommit={commitNegExp}
+              />
+
+              <div className="flex flex-col gap-2">
+                <ParamControl
+                  spec={specs.effect}
+                  label={t('inspector.halation')}
+                  accessibilityLabel={t('inspector.halation_strength')}
+                  tooltip={t('inspector.reset_hint')}
+                  value={state.film.halation}
+                  baseline={specs.effect.default}
+                  disabled={disabled}
+                  onPreview={previewHalation}
+                  onCommit={commitHalation}
+                />
+                <ParamControl
+                  spec={specs.effect}
+                  label={isBw ? t('inspector.bw_adjacency') : t('inspector.dir')}
+                  accessibilityLabel={
+                    isBw ? t('inspector.bw_adjacency_strength') : t('inspector.dir_strength')
+                  }
+                  tooltip={t('inspector.dir_tooltip')}
+                  value={state.film.dir}
+                  baseline={specs.effect.default}
+                  disabled={disabled}
+                  onPreview={previewDir}
+                  onCommit={commitDir}
+                />
+                <ParamControl
+                  spec={specs.effect}
+                  label={t('inspector.grain')}
+                  accessibilityLabel={t('inspector.grain_strength')}
+                  tooltip={t('inspector.reset_hint')}
+                  value={state.film.grain}
+                  baseline={specs.effect.default}
+                  disabled={disabled}
+                  onPreview={previewGrain}
+                  onCommit={commitGrain}
+                />
+              </div>
+            </>
+          )}
+        </PanelSection>
+
+        {/* 相纸 / 印放分组 */}
+        {isReversal ? (
+          <PanelSection
+            title={t('inspector.print')}
+            divided
+            trailing={
+              <GlassBadge className="text-[9.5px]">{t('inspector.direct_scan_badge')}</GlassBadge>
+            }
+          >
+            <div className="glass-section px-2.5 py-2 text-xs leading-[1.45] text-studio-muted">
+              {t('inspector.reversal_print_notice')}
+            </div>
+          </PanelSection>
+        ) : isBw ? (
+          <PanelSection title={t('inspector.print')} divided>
+            {renderSurfaceRow()}
+            {specs && state && (
+              <>
+                <ParamControl
+                  spec={specs.printExposure}
+                  label={t('inspector.print_exposure')}
+                  accessibilityLabel={t('inspector.print_exposure')}
+                  tooltip={t('inspector.print_exposure_tooltip')}
+                  value={state.print.exposure}
+                  baseline={specs.printExposure.default}
+                  disabled={disabled}
+                  gradient="print-exposure"
+                  hints={printExpHints}
+                  onPreview={previewPrintExp}
+                  onCommit={commitPrintExp}
+                />
+                <ParamControl
+                  spec={specs.grade}
+                  label={t('inspector.bw_grade')}
+                  accessibilityLabel={t('inspector.bw_grade_full')}
+                  tooltip={t('inspector.bw_grade_tooltip')}
+                  value={state.print.bw_grade}
+                  baseline={specs.grade.default}
+                  disabled={disabled}
+                  hints={gradeHints}
+                  onPreview={previewGrade}
+                  onCommit={commitGrade}
+                />
+              </>
+            )}
+          </PanelSection>
+        ) : (
+          <PanelSection
+            title={t('inspector.print')}
+            divided
+            trailing={
+              isDirectNeg ? (
+                <GlassBadge className="text-[9.5px]">{t('inspector.direct_neg_scan')}</GlassBadge>
+              ) : undefined
+            }
+          >
+            {showSurface && renderSurfaceRow()}
+            {specs && state && (
+              <>
+                <ParamControl
+                  spec={specs.printExposure}
+                  label={t('inspector.print_exposure')}
+                  accessibilityLabel={t('inspector.print_exposure')}
+                  tooltip={t('inspector.print_exposure_tooltip')}
+                  value={state.print.exposure}
+                  baseline={specs.printExposure.default}
+                  disabled={disabled}
+                  gradient="print-exposure"
+                  hints={printExpHints}
+                  onPreview={previewPrintExp}
+                  onCommit={commitPrintExp}
+                />
+                <div className="mt-0.5 flex flex-col gap-2">
+                  <span className="text-xs font-medium text-studio-muted">
+                    {t('inspector.filtration')}
+                  </span>
+                  <ParamControl
+                    spec={specs.filter}
+                    label={t('inspector.cyan')}
+                    accessibilityLabel={t('inspector.cyan_filter')}
+                    tooltip={t('inspector.reset_hint')}
+                    value={state.print.cyan}
+                    baseline={specs.filter.default}
+                    disabled={disabled}
+                    dotClass="bg-studio-filter-cyan"
+                    gradient="cyan"
+                    hints={cyanHints}
+                    onPreview={previewCyan}
+                    onCommit={commitCyan}
+                  />
+                  <ParamControl
+                    spec={specs.filter}
+                    label={t('inspector.magenta')}
+                    accessibilityLabel={t('inspector.magenta_filter')}
+                    tooltip={t('inspector.reset_hint')}
+                    value={state.print.magenta}
+                    baseline={specs.filter.default}
+                    disabled={disabled}
+                    dotClass="bg-studio-filter-magenta"
+                    gradient="magenta"
+                    hints={magentaHints}
+                    onPreview={previewMagenta}
+                    onCommit={commitMagenta}
+                  />
+                  <ParamControl
+                    spec={specs.filter}
+                    label={t('inspector.yellow')}
+                    accessibilityLabel={t('inspector.yellow_filter')}
+                    tooltip={t('inspector.reset_hint')}
+                    value={state.print.yellow}
+                    baseline={specs.filter.default}
+                    disabled={disabled}
+                    dotClass="bg-studio-filter-yellow"
+                    gradient="yellow"
+                    hints={yellowHints}
+                    onPreview={previewYellow}
+                    onCommit={commitYellow}
+                  />
+                </div>
+              </>
+            )}
+          </PanelSection>
+        )}
+      </div>
+    </aside>
+  );
+});
