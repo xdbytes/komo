@@ -18,6 +18,9 @@ interface RenderWasmModule {
   default: (moduleOrPath?: string | URL) => Promise<unknown>;
   is_raw_file: (header: Uint8Array, fileName: string) => boolean;
   param_specs_json: () => string;
+  parse_toml_json: (text: string) => string;
+  state_to_toml: (stateJson: string) => string;
+  validate_state_json: (stateJson: string) => string;
   WebEngine: {
     create_offscreen: (
       canvas: OffscreenCanvas,
@@ -27,6 +30,10 @@ interface RenderWasmModule {
       filmTomls: string[],
     ) => Promise<WasmWebEngine>;
   };
+}
+
+interface WasmDeviceLostMonitor {
+  wait: () => Promise<string>;
 }
 
 interface WasmHistogramReadback {
@@ -77,9 +84,11 @@ interface WasmWebEngine {
   commit_state_json: (json: string) => string;
   undo: () => string;
   redo: () => string;
+  reset_history: (stateJson: string, paperLocked: boolean) => string;
   reset_all: (baseline: number) => string;
   export_toml: () => string;
   import_toml: (text: string) => string;
+  take_device_lost_monitor: () => WasmDeviceLostMonitor | undefined;
   render_frame: (
     phase: string,
     zoomMode: string,
@@ -114,6 +123,7 @@ let activeThumbRunId = 0;
 let thumbChain: Promise<void> = Promise.resolve();
 let activeExportRunId = 0;
 let activeExportCancelled = false;
+let isDisposing = false;
 
 function scheduleRender(phase: RenderPhase) {
   // 若已有待渲染请求，Settled 优先于 Interactive（防止松手补全被覆盖）
@@ -192,6 +202,27 @@ ctx.onmessage = async (ev: MessageEvent) => {
           Boolean(msg.preferDisplayP3),
           msg.initialFilmTomls as string[],
         );
+        isDisposing = false;
+        const lostMonitor = engine.take_device_lost_monitor();
+        if (lostMonitor) {
+          void lostMonitor
+            .wait()
+            .then((json) => {
+              if (isDisposing) return;
+              try {
+                const parsed = JSON.parse(json) as { reason?: string; message?: string };
+                if (parsed.reason === 'disposed') return;
+                ctx.postMessage({
+                  type: 'deviceLost',
+                  reason: parsed.reason ?? 'unknown',
+                  message: parsed.message ?? '',
+                });
+              } catch {
+                ctx.postMessage({ type: 'deviceLost', reason: 'unknown', message: '' });
+              }
+            })
+            .catch(() => {});
+        }
         const info = {
           ...JSON.parse(engine.engine_info_json()),
           backendMode: 'offscreen-worker',
@@ -290,6 +321,16 @@ ctx.onmessage = async (ev: MessageEvent) => {
         break;
       }
 
+      case 'resetHistory': {
+        const eng = requireEngine();
+        const snap = JSON.parse(
+          eng.reset_history(JSON.stringify(msg.state as EditState), Boolean(msg.paperLocked)),
+        );
+        scheduleRender('settled');
+        replyOk(id!, snap);
+        break;
+      }
+
       case 'resetAll': {
         const eng = requireEngine();
         const snap = JSON.parse(eng.reset_all(Number(msg.exposureBaseline ?? 0)));
@@ -322,6 +363,24 @@ ctx.onmessage = async (ev: MessageEvent) => {
         const res = JSON.parse(eng.import_toml(String(msg.text)));
         scheduleRender('settled');
         replyOk(id!, res);
+        break;
+      }
+
+      case 'parseToml': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(id!, JSON.parse(wasmMod.parse_toml_json(String(msg.text))));
+        break;
+      }
+
+      case 'stateToToml': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(id!, wasmMod.state_to_toml(JSON.stringify(msg.state as EditState)));
+        break;
+      }
+
+      case 'validateState': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(id!, JSON.parse(wasmMod.validate_state_json(JSON.stringify(msg.state as EditState))));
         break;
       }
 
@@ -451,6 +510,7 @@ ctx.onmessage = async (ev: MessageEvent) => {
       }
 
       case 'dispose': {
+        isDisposing = true;
         activeThumbRunId++;
         activeExportCancelled = true;
         activeExportRunId++;

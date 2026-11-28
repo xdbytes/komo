@@ -8,8 +8,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use spektrum_core::edit::{
-    EFFECT, EditState, FILTER, GRADE, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
+    self, EFFECT, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, NEGATIVE_EXPOSURE,
+    PRINT_EXPOSURE, ParamSpec,
 };
+use spektrum_core::film::{DirectScanProfile, FilmLibrary, StockKind};
 use spektrum_core::histogram::HistogramData;
 use spektrum_core::input_transform::CameraColor;
 use spektrum_photo::{ColorSource, ExifData, PixelFormat};
@@ -170,6 +172,108 @@ pub struct TomlLoadDto {
     pub can_redo: bool,
 }
 
+/// 不修改历史栈的纯 `.spektrum` TOML 解析结果（精确区分 `NewerFormat` 与损坏内容，对齐 D-18）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TomlParseOutcomeDto {
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<EditState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format_version: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub migrated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub found_version: Option<i64>,
+    pub supported_version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// 纯函数解析 `.spektrum` TOML，保留结构化错误码以便外壳严格遵守 D-18 不覆盖规则。
+pub fn parse_toml_outcome(text: &str) -> TomlParseOutcomeDto {
+    match edit::from_toml(text) {
+        Ok(loaded) => TomlParseOutcomeDto {
+            ok: true,
+            state: Some(loaded.state),
+            format_version: Some(loaded.format),
+            migrated: Some(loaded.format < FORMAT_VERSION),
+            error_code: None,
+            found_version: None,
+            supported_version: FORMAT_VERSION,
+            message: None,
+        },
+        Err(err) => {
+            let found_version = match &err {
+                FileError::NewerFormat { found } | FileError::UnsupportedFormat { found } => {
+                    Some(*found)
+                }
+                _ => None,
+            };
+            TomlParseOutcomeDto {
+                ok: false,
+                state: None,
+                format_version: None,
+                migrated: None,
+                error_code: Some(err.code().to_string()),
+                found_version,
+                supported_version: FORMAT_VERSION,
+                message: Some(err.to_string()),
+            }
+        }
+    }
+}
+
+/// 构造写入导出 EXIF 的胶片与相纸名称（与桌面端 `editor::recipe_names(..., true)` 100% 逐字一致）。
+pub fn export_exif_recipe_names(
+    library: &FilmLibrary,
+    state: &EditState,
+) -> (String, Option<String>) {
+    let resolved = library.resolve_state(state);
+    let film = library
+        .get(&state.film.stock)
+        .map(|s| s.name.clone())
+        .unwrap_or_else(|| resolved.negative.name.clone());
+
+    if resolved.negative.kind == StockKind::Reversal {
+        return (film, None);
+    }
+
+    if resolved.negative.kind == StockKind::BwNegative {
+        let film = match state.film.bw_filter.wratten() {
+            None => film,
+            Some(number) => format!("{film} + Wratten No. {number}"),
+        };
+        let grade = GRADE.format(state.print.bw_grade);
+        let paper = library
+            .get(&state.print.bw_paper)
+            .map(|s| s.name.clone())
+            .unwrap_or_else(|| resolved.paper.name.clone());
+        let paper = if let Some(exif_surface) = state.print.surface.exif_name() {
+            format!("{paper} (grade {grade}, {exif_surface})")
+        } else {
+            format!("{paper} (grade {grade})")
+        };
+        return (film, Some(paper));
+    }
+
+    if let Some(profile) = DirectScanProfile::from_id(&state.print.paper) {
+        return (film, Some(profile.ascii_name().to_owned()));
+    }
+
+    let paper = library
+        .get(&state.print.paper)
+        .map(|s| s.name.clone())
+        .unwrap_or_else(|| resolved.paper.name.clone());
+    let is_reflective_paper = resolved.paper.kind == StockKind::Paper;
+    if is_reflective_paper && let Some(exif_surface) = state.print.surface.exif_name() {
+        return (film, Some(format!("{paper} ({exif_surface})")));
+    }
+    (film, Some(paper))
+}
+
 /// `GpuHistogram` 异步读回（1,040 B）归一化后的前端 DTO。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -234,5 +338,26 @@ mod tests {
         let json = serde_json::to_string(&ParamSpecsDto::current()).unwrap();
         assert!(json.contains("negativeExposure"));
         assert!(json.contains("\"grade\""));
+    }
+
+    #[test]
+    fn parse_toml_outcome_distinguishes_newer_format_and_corrupt() {
+        let newer = super::parse_toml_outcome("format = 99\napp = \"9.0.0\"\n");
+        assert!(!newer.ok);
+        assert_eq!(newer.error_code.as_deref(), Some("edit.file.newer_format"));
+        assert_eq!(newer.found_version, Some(99));
+        assert_eq!(newer.supported_version, super::FORMAT_VERSION);
+
+        let broken = super::parse_toml_outcome("not valid = [toml");
+        assert!(!broken.ok);
+        assert_eq!(broken.error_code.as_deref(), Some("edit.file.syntax"));
+        assert_eq!(broken.found_version, None);
+
+        let valid_toml = spektrum_core::edit::to_toml(&super::EditState::default(), "0.1.0")
+            .expect("默认状态可序列化");
+        let parsed = super::parse_toml_outcome(&valid_toml);
+        assert!(parsed.ok);
+        assert_eq!(parsed.format_version, Some(super::FORMAT_VERSION));
+        assert_eq!(parsed.migrated, Some(false));
     }
 }

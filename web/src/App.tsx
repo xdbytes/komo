@@ -25,15 +25,49 @@ import {
   saveStudioSettings,
 } from './state/settings';
 import type { StudioSettings } from './state/settings';
+import {
+  collectDroppedPhotos,
+  collectWebkitDirectoryFiles,
+  computePhotoFingerprint,
+  openDirectoryWithFsAccess,
+  pickExportFileHandle,
+  readDirectorySidecar,
+  supportsDirectoryPicker,
+  writeDirectorySidecar,
+} from './storage/directory';
+import type { FsDirectoryHandle, FsFileHandle } from './storage/directory';
+import { idbGetSidecar, idbHasSidecar, idbPutSidecar } from './storage/idb';
+import {
+  deletePreset,
+  downloadSpektrumPresetFile,
+  listPresets,
+  savePreset,
+} from './storage/presets';
+import type { PresetRecord } from './storage/presets';
 import { TitleBar } from './components/chrome/TitleBar';
+import { ExportDialog } from './components/dialogs/ExportDialog';
+import { DeletePresetDialog, SavePresetDialog } from './components/dialogs/PresetDialogs';
+import { MobileGuidePage } from './components/fallback/MobileGuidePage';
+import { NoWebGpuGallery } from './components/fallback/NoWebGpuGallery';
 import { FilmPane } from './components/film/FilmPane';
 import { FilmstripPane } from './components/filmstrip/FilmstripPane';
 import type { FilmstripEntry } from './components/filmstrip/FilmstripPane';
 import { InspectorPane } from './components/inspector/InspectorPane';
 import type { NumericParamPath } from './components/inspector/InspectorPane';
 import { StagePane } from './components/stage/StagePane';
+import {
+  hasNavigatorGpu,
+  isMobileOrTabletDevice,
+  isWebGpuUnavailableError,
+} from './utils/deviceDetect';
 import { extractFilmstripThumbnail } from './utils/filmstripThumbs';
-import { findStockTile, formatRecipeSubtitle } from './utils/format';
+import { findStockTile, formatRecipeParts, formatRecipeSubtitle } from './utils/format';
+import {
+  buildRecipeShareUrl,
+  clearRecipeHashFromUrl,
+  DEFAULT_EDIT_STATE,
+  extractRecipeFromHash,
+} from './utils/recipeHash';
 
 const ACCEPTED_FILE_EXTENSIONS =
   '.jpg,.jpeg,.png,.tif,.tiff,.dng,.cr2,.cr3,.nef,.nrw,.arw,.rw2,.orf,.ori,.pef,.raf';
@@ -65,16 +99,40 @@ function fileEntryKey(file: File): string {
   return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
+function suggestedExportName(photoName: string, format: ExportFormat): string {
+  const ext = format === 'jpeg8' ? 'jpg' : 'tif';
+  const stem = (photoName || 'spektrum').replace(/\.[^.]+$/, '') || 'spektrum';
+  return `${stem}.${ext}`;
+}
+
+interface PendingSharedRecipe {
+  state: EditState;
+  hasExposure: boolean;
+  hasCustomPaper: boolean;
+  applied: boolean;
+}
+
 export function App() {
   const { t } = useI18n();
+
+  // ── 终端探测（D-42 1A：手机/平板引导下载原生 App；桌面无 WebGPU 展示本地对比画廊） ──
+  const [forceDesktopAnyway, setForceDesktopAnyway] = useState(false);
+  const isMobileDevice = useMemo(() => isMobileOrTabletDevice(), []);
+  const showMobileGuide = isMobileDevice && !forceDesktopAnyway;
+  const [webGpuUnsupported, setWebGpuUnsupported] = useState<boolean>(() => !hasNavigatorGpu());
 
   // ── 引擎与底层引用 ────────────────────────────────────────────────────────
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<SpektrumEngine | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const rawCrashCountRef = useRef(0);
+  const recoveringRef = useRef(false);
 
-  // ── 外观、毛玻璃与照片衬底设置 ────────────────────────────────────────────
+  // ── 外观、毛玻璃、衬底与偏好设置 ──────────────────────────────────────────
   const [settings, setSettings] = useState<StudioSettings>(loadStudioSettings);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(() =>
     applyStudioSettingsToDom(loadStudioSettings()),
   );
@@ -87,17 +145,25 @@ export function App() {
 
   // ── 引擎与编辑状态 ────────────────────────────────────────────────────────
   const [initError, setInitError] = useState<string | null>(null);
+  const [recoveringDevice, setRecoveringDevice] = useState(false);
   const [engineInfo, setEngineInfo] = useState<EngineInfo | null>(null);
   const [specs, setSpecs] = useState<ParamSpecs | null>(null);
   const [gallery, setGallery] = useState<StockGallery | null>(null);
   const [history, setHistory] = useState<HistorySnapshot | null>(null);
   const [editState, setEditState] = useState<EditState | null>(null);
 
+  // 轻量历史镜像（用于 WebGPU device.lost 自动重建后完整还原撤销/重做栈）
+  const mirrorHistoryRef = useRef<{ stack: EditState[]; index: number; paperLocked: boolean }>({
+    stack: [DEFAULT_EDIT_STATE],
+    index: 0,
+    paperLocked: false,
+  });
+
   // 拖动参数期间维持零重渲染 rAF 合并提交
   const liveStateRef = useRef<EditState | null>(null);
   const previewRafRef = useRef<number | null>(null);
 
-  // ── 照片、队列与缩略图状态 ────────────────────────────────────────────────
+  // ── 照片、本地目录与 sidecar 状态（严格对齐 D-18） ────────────────────────
   const [photoMeta, setPhotoMeta] = useState<PhotoMeta | null>(null);
   const [photoName, setPhotoName] = useState('');
   const [photoGen, setPhotoGen] = useState(0);
@@ -107,7 +173,19 @@ export function App() {
 
   const [entries, setEntries] = useState<FilmstripEntry[]>([]);
   const [activeEntryKey, setActiveEntryKey] = useState<string | null>(null);
+  const activeEntryRef = useRef<FilmstripEntry | null>(null);
+  const activeFingerprintRef = useRef<string | null>(null);
   const requestedFilmstripThumbsRef = useRef<Set<string>>(new Set());
+
+  const [directoryName, setDirectoryName] = useState<string | null>(null);
+  const [directoryWritable, setDirectoryWritable] = useState(false);
+  const directoryWritableRef = useRef(false);
+  directoryWritableRef.current = directoryWritable;
+  const activeDirHandleRef = useRef<FsDirectoryHandle | null>(null);
+
+  // D-18：读到高版本（NewerFormat）或损坏 sidecar 时严禁覆盖，本次编辑不保存并在页头标示
+  const [sidecarNotSavedReason, setSidecarNotSavedReason] = useState<string | null>(null);
+  const sidecarLockedRef = useRef(false);
 
   const [isOpening, setIsOpening] = useState(false);
   const [embeddedMs, setEmbeddedMs] = useState<number | null>(null);
@@ -130,10 +208,23 @@ export function App() {
   const [buildingStockId, setBuildingStockId] = useState<string | null>(null);
   const [buildingStockName, setBuildingStockName] = useState<string | null>(null);
 
-  // 导出进度
+  // 预设管理与弹窗状态
+  const [presets, setPresets] = useState<PresetRecord[]>([]);
+  const [selectedPresetName, setSelectedPresetName] = useState('');
+  const [savePresetOpen, setSavePresetOpen] = useState(false);
+  const [deletePresetTarget, setDeletePresetTarget] = useState<string | null>(null);
+
+  // 纯本地 URL Hash 分享配方（/#r=...）
+  const [sharedRecipe, setSharedRecipe] = useState<PendingSharedRecipe | null>(null);
+  const sharedRecipeRef = useRef<PendingSharedRecipe | null>(null);
+  sharedRecipeRef.current = sharedRecipe;
+
+  // 导出弹窗与流式落盘进度
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [exportFileName, setExportFileName] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+  const exportCancelledRef = useRef(false);
 
   // 拖入浮层与轻量提示条
   const dragDepthRef = useRef(0);
@@ -147,7 +238,7 @@ export function App() {
     toastTimerRef.current = window.setTimeout(() => {
       toastTimerRef.current = null;
       setToast(null);
-    }, 2400);
+    }, 2800);
   }, []);
 
   // 动态绑定 favicon 为官方 assets/logo/icon.svg
@@ -175,6 +266,11 @@ export function App() {
     return () => mq.removeEventListener('change', onChange);
   }, [settings]);
 
+  // 加载 IndexedDB 本地预设列表
+  useEffect(() => {
+    void listPresets().then(setPresets);
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<StudioSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
@@ -183,8 +279,151 @@ export function App() {
     setSettings((prev) => ({ ...prev, stageMat: nextStageMat(prev.stageMat) }));
   }, []);
 
+  // ── 侧边参数自动持久化（严格遵守 D-18：损坏/高版本绝不覆盖；可写目录旁写 .spektrum，否则写 IndexedDB） ──
+  const persistCurrentSidecar = useCallback(async (nextState: EditState) => {
+    const eng = engineRef.current;
+    const entry = activeEntryRef.current;
+    if (!eng || !entry || sidecarLockedRef.current) return;
+
+    let toml: string;
+    try {
+      toml = await eng.transport.stateToToml(nextState);
+    } catch {
+      return;
+    }
+
+    const dirHandle = entry.dirHandle;
+    if (dirHandle && directoryWritableRef.current) {
+      try {
+        await writeDirectorySidecar(dirHandle, entry.file.name, toml);
+        setEntries((prev) =>
+          prev.map((item) => (item.key === entry.key ? { ...item, hasSidecar: true } : item)),
+        );
+        return;
+      } catch (err) {
+        console.warn('[Spektrum] 旁写目录 .spektrum 失败，降级写入本地 IndexedDB：', err);
+      }
+    }
+
+    const fp = activeFingerprintRef.current ?? (await computePhotoFingerprint(entry.file));
+    activeFingerprintRef.current = fp;
+    await idbPutSidecar({
+      fingerprint: fp,
+      fileName: entry.file.name,
+      toml,
+      updatedAt: Date.now(),
+    });
+    setEntries((prev) =>
+      prev.map((item) => (item.key === entry.key ? { ...item, hasSidecar: true } : item)),
+    );
+  }, []);
+
+  // ── 引擎启动、绑定事件监听与 device.lost 自动重建闭环 ────────────────────
+  const bindEngineEvents = useCallback(
+    (engine: SpektrumEngine, handleDeviceLost: (reason: string, message: string) => void) => {
+      engine.transport.onFrame((m) => {
+        if (m.rendered) {
+          setBuildingStockId(null);
+          setBuildingStockName(null);
+        }
+      });
+
+      engine.transport.onDeviceLost((ev) => {
+        handleDeviceLost(ev.reason, ev.message);
+      });
+
+      rawCrashCountRef.current = engine.rawManager.getStatus().crashRecoverCount;
+      engine.onRawWorkerStatus((status) => {
+        if (status.crashRecoverCount > rawCrashCountRef.current) {
+          rawCrashCountRef.current = status.crashRecoverCount;
+          showToast(t('web.raw_worker_recovered_toast'));
+        }
+      });
+    },
+    [showToast, t],
+  );
+
+  const recoverFromDeviceLost = useCallback(async () => {
+    if (recoveringRef.current) return;
+    const host = canvasHostRef.current;
+    if (!host) return;
+
+    recoveringRef.current = true;
+    setRecoveringDevice(true);
+    builtLutsRef.current.clear();
+
+    const prevFile = activeEntryRef.current?.file ?? null;
+    const savedHistory = {
+      stack: [...mirrorHistoryRef.current.stack],
+      index: mirrorHistoryRef.current.index,
+      paperLocked: mirrorHistoryRef.current.paperLocked,
+    };
+
+    try {
+      engineRef.current?.dispose();
+      engineRef.current = null;
+
+      const dpr = window.devicePixelRatio || 1;
+      const rect = host.getBoundingClientRect();
+      const w = Math.max(320, Math.round(rect.width * dpr));
+      const h = Math.max(240, Math.round(rect.height * dpr));
+
+      const { engine } = await SpektrumEngine.create(host, w, h);
+      engineRef.current = engine;
+      bindEngineEvents(engine, () => {
+        void recoverFromDeviceLost();
+      });
+
+      const fullGallery = await engine.loadAllStocks();
+      setEngineInfo({ ...engine.info });
+      setSpecs(engine.paramSpecs);
+      setGallery(fullGallery);
+
+      // 恢复已打开的照片、EditState 与完整撤销/重做历史
+      if (prevFile) {
+        const res = await engine.openFile(prevFile, { autoExpose: false });
+        if (!res.cancelled) {
+          setPhotoMeta(res.meta);
+        }
+      }
+
+      const base = savedHistory.stack[0] ?? DEFAULT_EDIT_STATE;
+      let snap = await engine.transport.resetHistory(base, savedHistory.paperLocked);
+      for (let i = 1; i < savedHistory.stack.length; i++) {
+        snap = await engine.transport.commitState(savedHistory.stack[i]);
+      }
+      const undoCount = Math.max(0, savedHistory.stack.length - 1 - savedHistory.index);
+      for (let u = 0; u < undoCount; u++) {
+        snap = await engine.transport.undo();
+      }
+      engine.transport.setPaperLocked(savedHistory.paperLocked);
+      engine.transport.setViewport(
+        zoomModeRef.current,
+        panRef.current.x,
+        panRef.current.y,
+        compareOriginalRef.current,
+        'settled',
+      );
+      engine.history = snap;
+      liveStateRef.current = snap.state;
+      setHistory(snap);
+      setEditState(snap.state);
+      thumbRenderedKeyRef.current = '';
+      setPhotoGen((g) => g + 1);
+      showToast(t('web.device_lost_recovered_toast'));
+    } catch (err) {
+      console.error('[Spektrum] device.lost 自动重建失败：', err);
+      setInitError(t('web.device_lost_failed'));
+    } finally {
+      recoveringRef.current = false;
+      setRecoveringDevice(false);
+    }
+  }, [bindEngineEvents, showToast, t]);
+
   // ── 初始化 WebGPU 双 Worker 引擎（首屏先载默认对，后台静默注入全部 34 卷） ──
   useEffect(() => {
+    if (showMobileGuide || webGpuUnsupported) return;
+
     let cancelled = false;
     const host = canvasHostRef.current;
     if (!host) return;
@@ -207,29 +446,62 @@ export function App() {
         setHistory(engine.history);
         setEditState(engine.history.state);
         liveStateRef.current = engine.history.state;
+        mirrorHistoryRef.current = {
+          stack: [engine.history.state],
+          index: 0,
+          paperLocked: engine.history.paperLocked,
+        };
 
-        // 帧落盘后清除冷建 LUT 微加载提示
-        engine.transport.onFrame((m) => {
-          if (m.rendered) {
-            setBuildingStockId(null);
-            setBuildingStockName(null);
-          }
+        bindEngineEvents(engine, () => {
+          void recoverFromDeviceLost();
         });
 
         // 后台一次性注入全部 34 款第 4 版胶片包（不阻塞首屏呈现）
+        let latestGallery = engine.gallery;
         try {
-          const fullGallery = await engine.loadAllStocks();
+          latestGallery = await engine.loadAllStocks();
           if (!cancelled) {
-            setGallery(fullGallery);
+            setGallery(latestGallery);
             setEngineInfo({ ...engine.info });
           }
         } catch (err) {
           console.warn('[Spektrum] 后台加载全量胶片包失败：', err);
         }
+
+        // 启动时检测纯本地 URL Hash 分享配方（/#r=...），经引擎 validateState 严格校验
+        if (!cancelled && window.location.hash.includes('r=')) {
+          const candidate = extractRecipeFromHash(window.location.hash);
+          if (!candidate) {
+            showToast(t('web.recipe_invalid_toast'));
+            clearRecipeHashFromUrl();
+          } else {
+            try {
+              const validated = await engine.transport.validateState(candidate.state);
+              if (!cancelled) {
+                setSharedRecipe({
+                  state: validated,
+                  hasExposure: candidate.hasExposure,
+                  hasCustomPaper: candidate.hasCustomPaper,
+                  applied: false,
+                });
+              }
+            } catch {
+              if (!cancelled) {
+                showToast(t('web.recipe_invalid_toast'));
+                clearRecipeHashFromUrl();
+              }
+            }
+          }
+        }
       })
       .catch((err) => {
         if (!cancelled) {
-          setInitError(err instanceof Error ? err.message : String(err));
+          if (isWebGpuUnavailableError(err)) {
+            setWebGpuUnsupported(true);
+            setInitError(err instanceof Error ? err.message : String(err));
+          } else {
+            setInitError(err instanceof Error ? err.message : String(err));
+          }
         }
       });
 
@@ -242,7 +514,36 @@ export function App() {
       engineRef.current?.dispose();
       engineRef.current = null;
     };
-  }, []);
+  }, [showMobileGuide, webGpuUnsupported, bindEngineEvents, recoverFromDeviceLost, showToast, t]);
+
+  // 运行期监听 URL Hash 变化（在已打开暗房页面中切换 #r=... 链接时实时解析）
+  useEffect(() => {
+    if (showMobileGuide || webGpuUnsupported) return;
+    const onHashChange = async () => {
+      const eng = engineRef.current;
+      if (!eng || !window.location.hash.includes('r=')) return;
+      const candidate = extractRecipeFromHash(window.location.hash);
+      if (!candidate) {
+        showToast(t('web.recipe_invalid_toast'));
+        clearRecipeHashFromUrl();
+        return;
+      }
+      try {
+        const validated = await eng.transport.validateState(candidate.state);
+        setSharedRecipe({
+          state: validated,
+          hasExposure: candidate.hasExposure,
+          hasCustomPaper: candidate.hasCustomPaper,
+          applied: false,
+        });
+      } catch {
+        showToast(t('web.recipe_invalid_toast'));
+        clearRecipeHashFromUrl();
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [showMobileGuide, webGpuUnsupported, showToast, t]);
 
   // ── 左栏 GPU 实时缩略图（折叠时不渲染，展开自动补渲） ───────────────────
   useEffect(() => {
@@ -284,7 +585,6 @@ export function App() {
       .then(() => {
         if (!cancelled) {
           setStockThumbs(new Map(localMap));
-          // 批量缩略图已经把对应卷的 3D LUT 建进 ModelCache
           for (const entry of eng.manifest.stocks) {
             builtLutsRef.current.add(entry.id);
           }
@@ -302,62 +602,165 @@ export function App() {
     };
   }, [sidebarOpen, photoGen, photoMeta, gallery, history?.paperLocked]);
 
-  // ── 打开照片（单张 / 批量入照片条） ──────────────────────────────────────
-  const openPhotoFile = useCallback(async (file: File, entryKey?: string) => {
-    const eng = engineRef.current;
-    if (!eng) return;
+  // ── 打开照片（接入 D-18 `.spektrum` 自动读写、IndexedDB 降级与 URL `#r=...` 配方套用） ──
+  const openPhotoEntry = useCallback(
+    async (entry: FilmstripEntry) => {
+      const eng = engineRef.current;
+      if (!eng) return;
 
-    const key = entryKey ?? fileEntryKey(file);
-    setActiveEntryKey(key);
-    setIsOpening(true);
-    setOpenError(null);
-    setPhotoName(file.name);
-    setEmbeddedMs(null);
-    setZoomMode('fit');
-    panRef.current = { x: 0, y: 0 };
-    setCompareOriginal(false);
-    setStockThumbs(new Map());
-    thumbRenderedKeyRef.current = '';
-    eng.transport.setViewport('fit', 0, 0, false, 'settled');
+      const { file, key } = entry;
+      activeEntryRef.current = entry;
+      activeFingerprintRef.current = null;
+      sidecarLockedRef.current = false;
+      setSidecarNotSavedReason(null);
+      setSelectedPresetName('');
 
-    try {
-      const res = await eng.openFile(file, {
-        autoExpose: true,
-        onEmbeddedPreview: (meta, ms) => {
-          setPhotoMeta(meta);
-          setEmbeddedMs(ms);
-        },
-      });
-      if (res.cancelled) return;
+      setActiveEntryKey(key);
+      setIsOpening(true);
+      setOpenError(null);
+      setPhotoName(file.name);
+      setEmbeddedMs(null);
+      setZoomMode('fit');
+      panRef.current = { x: 0, y: 0 };
+      setCompareOriginal(false);
+      setStockThumbs(new Map());
+      thumbRenderedKeyRef.current = '';
+      eng.transport.setViewport('fit', 0, 0, false, 'settled');
 
-      const base = liveStateRef.current ?? eng.history.state;
-      const nextEv = res.autoExposureEv ?? base.film.exposure;
-      const nextState: EditState = {
-        ...base,
-        film: { ...base.film, exposure: nextEv },
-      };
-      const snap = await eng.transport.commitState(nextState);
-      eng.history = snap;
-      liveStateRef.current = snap.state;
+      try {
+        // 1. 优先读取同目录 `<完整文件名>.spektrum`，否则退回本地 IndexedDB 指纹记录
+        let rawSidecarToml: string | null = null;
+        const fpPromise = computePhotoFingerprint(file);
 
-      // 批量更新，避免 photoMeta 与 history 分两次触发导致缩略图任务刚启动就被重跑取消
-      setPhotoMeta(res.meta);
-      setEmbeddedMs(res.embeddedPreviewMs);
-      setExposureBaseline(nextEv);
-      setHistory(snap);
-      setEditState(snap.state);
-      builtLutsRef.current.add(snap.state.film.stock);
-      builtLutsRef.current.add(snap.state.print.paper);
-      setPhotoGen((g) => g + 1);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setOpenError(msg);
-    } finally {
-      setIsOpening(false);
-    }
-  }, []);
+        if (entry.dirHandle) {
+          try {
+            rawSidecarToml = await readDirectorySidecar(entry.dirHandle, file.name);
+          } catch (err) {
+            // 读取目录 sidecar 发生权限/IO 错误：严禁覆盖（D-18）
+            sidecarLockedRef.current = true;
+            setSidecarNotSavedReason(
+              t('sidecar.unreadable', {
+                file: `${file.name}.spektrum`,
+                detail: err instanceof Error ? err.message : String(err),
+              }),
+            );
+          }
+        }
 
-  // 异步提取底部照片条缩略图（独立 effect 兼容 React 19 批量更新与 StrictMode，零唤醒 RAW Worker）
+        const fingerprint = await fpPromise;
+        activeFingerprintRef.current = fingerprint;
+
+        if (rawSidecarToml === null && !sidecarLockedRef.current) {
+          const cached = await idbGetSidecar(fingerprint);
+          if (cached) {
+            rawSidecarToml = cached.toml;
+          }
+        }
+
+        // 2. 经引擎 parseToml 解析校验 sidecar（不修改历史、精准识别 NewerFormat 与损坏文件）
+        let loadedSidecarState: EditState | null = null;
+        if (rawSidecarToml !== null) {
+          const parsed = await eng.transport.parseToml(rawSidecarToml);
+          if (parsed.ok && parsed.state) {
+            loadedSidecarState = parsed.state;
+          } else {
+            // D-18 红线：高版本或损坏文件严禁覆盖，本次编辑不保存并在页头提示
+            sidecarLockedRef.current = true;
+            if (parsed.errorCode === 'edit.file.newer_format') {
+              setSidecarNotSavedReason(
+                t('web.sidecar_newer_not_saved', {
+                  found: parsed.foundVersion ?? '?',
+                  supported: parsed.supportedVersion,
+                }),
+              );
+            } else {
+              setSidecarNotSavedReason(t('web.sidecar_corrupt_not_saved'));
+            }
+          }
+        }
+
+        // 3. 打开并上传照片到 GPU（若无 sidecar 则执行入片自动测光作为该照片曝光基准）
+        const res = await eng.openFile(file, {
+          autoExpose: loadedSidecarState === null,
+          onEmbeddedPreview: (meta, ms) => {
+            setPhotoMeta(meta);
+            setEmbeddedMs(ms);
+          },
+        });
+        if (res.cancelled) return;
+
+        // 4. 确定该照片的初始 EditState 与 paperLocked（刚打开未改动不写文件！）
+        let initialState: EditState;
+        let baselineEv: number;
+        let paperLocked = false;
+
+        if (loadedSidecarState) {
+          await eng.ensureStocksLoaded([
+            loadedSidecarState.film.stock,
+            loadedSidecarState.print.paper,
+            loadedSidecarState.print.bw_paper,
+          ]);
+          setGallery(eng.gallery);
+          initialState = loadedSidecarState;
+          baselineEv = loadedSidecarState.film.exposure;
+          const recPaper = await eng.transport.getRecommendedPaper(loadedSidecarState.film.stock);
+          paperLocked = loadedSidecarState.print.paper !== recPaper;
+        } else {
+          const autoEv = res.autoExposureEv ?? 0;
+          baselineEv = autoEv;
+          const pendingRecipe = sharedRecipeRef.current;
+          if (pendingRecipe) {
+            await eng.ensureStocksLoaded([
+              pendingRecipe.state.film.stock,
+              pendingRecipe.state.print.paper,
+              pendingRecipe.state.print.bw_paper,
+            ]);
+            setGallery(eng.gallery);
+            initialState = {
+              ...pendingRecipe.state,
+              film: {
+                ...pendingRecipe.state.film,
+                exposure: pendingRecipe.hasExposure ? pendingRecipe.state.film.exposure : autoEv,
+              },
+            };
+            paperLocked = pendingRecipe.hasCustomPaper;
+            setSharedRecipe({ ...pendingRecipe, applied: true });
+          } else {
+            initialState = {
+              ...DEFAULT_EDIT_STATE,
+              film: { ...DEFAULT_EDIT_STATE.film, exposure: autoEv },
+            };
+          }
+        }
+
+        const snap = await eng.transport.resetHistory(initialState, paperLocked);
+        eng.history = snap;
+        liveStateRef.current = snap.state;
+        mirrorHistoryRef.current = {
+          stack: [snap.state],
+          index: 0,
+          paperLocked: snap.paperLocked,
+        };
+
+        setPhotoMeta(res.meta);
+        setEmbeddedMs(res.embeddedPreviewMs);
+        setExposureBaseline(baselineEv);
+        setHistory(snap);
+        setEditState(snap.state);
+        builtLutsRef.current.add(snap.state.film.stock);
+        builtLutsRef.current.add(snap.state.print.paper);
+        setPhotoGen((g) => g + 1);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setOpenError(msg);
+      } finally {
+        setIsOpening(false);
+      }
+    },
+    [t],
+  );
+
+  // 异步提取底部照片条缩略图 + 探测 IndexedDB 是否已有本地保存的参数指示点
   useEffect(() => {
     const pending = entries.filter(
       (e) => e.thumbUrl === null && !requestedFilmstripThumbsRef.current.has(e.key),
@@ -372,33 +775,103 @@ export function App() {
           prev.map((item) => (item.key === entry.key ? { ...item, thumbUrl } : item)),
         );
       });
+      if (!entry.hasSidecar) {
+        void computePhotoFingerprint(entry.file)
+          .then((fp) => idbHasSidecar(fp))
+          .then((exists) => {
+            if (!exists) return;
+            setEntries((prev) =>
+              prev.map((item) => (item.key === entry.key ? { ...item, hasSidecar: true } : item)),
+            );
+          })
+          .catch(() => {});
+      }
     }
   }, [entries]);
 
   const addFilesAndOpenFirst = useCallback(
-    (files: File[]) => {
+    (files: File[], droppedDirName?: string | null) => {
       if (files.length === 0) return;
 
-      setEntries((prev) => {
-        const existingKeys = new Set(prev.map((e) => e.key));
-        const next = [...prev];
-        for (const f of files) {
-          const k = fileEntryKey(f);
-          if (!existingKeys.has(k)) {
-            existingKeys.add(k);
-            next.push({ key: k, file: f, thumbUrl: null });
-          }
-        }
-        return next;
-      });
+      const createdEntries: FilmstripEntry[] = files.map((f) => ({
+        key: fileEntryKey(f),
+        file: f,
+        thumbUrl: null,
+        hasSidecar: false,
+      }));
 
-      const first = files[0];
-      void openPhotoFile(first, fileEntryKey(first));
+      if (droppedDirName) {
+        requestedFilmstripThumbsRef.current.clear();
+        activeDirHandleRef.current = null;
+        setDirectoryName(droppedDirName);
+        setDirectoryWritable(false);
+        setEntries(createdEntries);
+      } else {
+        setEntries((prev) => {
+          const existingKeys = new Set(prev.map((e) => e.key));
+          const next = [...prev];
+          for (const ent of createdEntries) {
+            if (!existingKeys.has(ent.key)) {
+              existingKeys.add(ent.key);
+              next.push(ent);
+            }
+          }
+          return next;
+        });
+      }
+
+      void openPhotoEntry(createdEntries[0]);
     },
-    [openPhotoFile],
+    [openPhotoEntry],
   );
 
-  // ── 60 Hz 零父树重渲染滑块预览 & 历史提交 ────────────────────────────────
+  // ── 打开本地文件夹（Chrome/Edge 优先 showDirectoryPicker + 旁写 .spektrum；Safari/Firefox 降级 webkitdirectory） ──
+  const handleOpenFolder = useCallback(async () => {
+    if (supportsDirectoryPicker()) {
+      try {
+        const opened = await openDirectoryWithFsAccess();
+        if (!opened) return;
+        if (opened.items.length === 0) {
+          showToast(t('web.folder_empty_toast'));
+          return;
+        }
+        requestedFilmstripThumbsRef.current.clear();
+        activeDirHandleRef.current = opened.dirHandle ?? null;
+        setDirectoryName(opened.directoryName);
+        setDirectoryWritable(opened.writable);
+
+        const nextEntries: FilmstripEntry[] = opened.items.map((item) => ({
+          key: fileEntryKey(item.file),
+          file: item.file,
+          thumbUrl: null,
+          hasSidecar: item.hasSidecar,
+          dirHandle: item.dirHandle,
+        }));
+        setEntries(nextEntries);
+        showToast(
+          opened.writable
+            ? t('web.folder_opened_writable', {
+                name: opened.directoryName,
+                count: nextEntries.length,
+              })
+            : t('web.folder_opened_readonly', {
+                name: opened.directoryName,
+                count: nextEntries.length,
+              }),
+        );
+        void openPhotoEntry(nextEntries[0]);
+      } catch (err) {
+        showToast(
+          t('browser.read_failed', { detail: err instanceof Error ? err.message : String(err) }),
+        );
+      }
+      return;
+    }
+
+    folderInputRef.current?.click();
+  }, [openPhotoEntry, showToast, t]);
+
+  // ── 60 Hz 零父树重渲染滑块预览 & 历史提交 + 自动保存 sidecar ───────────────
   const handlePreviewParam = useCallback((path: NumericParamPath, value: number) => {
     const cur = liveStateRef.current;
     if (!cur) return;
@@ -413,17 +886,29 @@ export function App() {
     });
   }, []);
 
-  const commitState = useCallback(async (next: EditState) => {
-    const eng = engineRef.current;
-    if (!eng) return;
-    liveStateRef.current = next;
-    setEditState(next);
-    const snap = await eng.transport.commitState(next);
-    eng.history = snap;
-    liveStateRef.current = snap.state;
-    setHistory(snap);
-    setEditState(snap.state);
-  }, []);
+  const commitState = useCallback(
+    async (next: EditState) => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      liveStateRef.current = next;
+      setEditState(next);
+      const snap = await eng.transport.commitState(next);
+      eng.history = snap;
+      liveStateRef.current = snap.state;
+      const mh = mirrorHistoryRef.current;
+      const truncated = mh.stack.slice(0, mh.index + 1);
+      truncated.push(snap.state);
+      mirrorHistoryRef.current = {
+        stack: truncated,
+        index: truncated.length - 1,
+        paperLocked: snap.paperLocked,
+      };
+      setHistory(snap);
+      setEditState(snap.state);
+      void persistCurrentSidecar(snap.state);
+    },
+    [persistCurrentSidecar],
+  );
 
   const handleCommitParam = useCallback(
     (path: NumericParamPath, value: number) => {
@@ -473,7 +958,6 @@ export function App() {
           builtLutsRef.current.add(tile.id);
           builtLutsRef.current.add(nextPaper);
         } else if (tile.kind === 'reversal' || tile.kind === 'bw_negative') {
-          // 反转片按 D-39 方案 A 保留 EditState.print 原值；黑白保留彩负相纸原值
           await commitState({
             ...cur,
             film: { ...cur.film, stock: tile.id },
@@ -486,7 +970,6 @@ export function App() {
           });
           builtLutsRef.current.add(tile.id);
         } else {
-          // 彩色相纸 / 电影正片 / 底片直扫：手动选择即锁定介质直至全部复位
           eng.transport.setPaperLocked(true);
           await commitState({
             ...cur,
@@ -540,7 +1023,7 @@ export function App() {
     [commitState],
   );
 
-  // ── 自动测光 / 撤销 / 重做 / 拷贝 / 粘贴 / 全部复位 ───────────────────────
+  // ── 自动测光 / 撤销 / 重做 / 拷贝 / 粘贴（遵循「包含负片曝光」）/ 全部复位 ──
   const handleAutoExposure = useCallback(async () => {
     const eng = engineRef.current;
     const cur = liveStateRef.current;
@@ -568,9 +1051,12 @@ export function App() {
     const snap = await eng.transport.undo();
     eng.history = snap;
     liveStateRef.current = snap.state;
+    mirrorHistoryRef.current.index = Math.max(0, mirrorHistoryRef.current.index - 1);
+    mirrorHistoryRef.current.paperLocked = snap.paperLocked;
     setHistory(snap);
     setEditState(snap.state);
-  }, [history?.canUndo]);
+    void persistCurrentSidecar(snap.state);
+  }, [history?.canUndo, persistCurrentSidecar]);
 
   const handleRedo = useCallback(async () => {
     const eng = engineRef.current;
@@ -578,9 +1064,43 @@ export function App() {
     const snap = await eng.transport.redo();
     eng.history = snap;
     liveStateRef.current = snap.state;
+    mirrorHistoryRef.current.index = Math.min(
+      mirrorHistoryRef.current.stack.length - 1,
+      mirrorHistoryRef.current.index + 1,
+    );
+    mirrorHistoryRef.current.paperLocked = snap.paperLocked;
     setHistory(snap);
     setEditState(snap.state);
-  }, [history?.canRedo]);
+    void persistCurrentSidecar(snap.state);
+  }, [history?.canRedo, persistCurrentSidecar]);
+
+  // 统一套用外部 TOML 状态（供预设、剪贴板粘贴与导入 `.spektrum` 共用，对齐 D-37）
+  const applyExternalState = useCallback(
+    async (incoming: EditState) => {
+      const eng = engineRef.current;
+      const cur = liveStateRef.current;
+      if (!eng || !cur) return;
+
+      await eng.ensureStocksLoaded([
+        incoming.film.stock,
+        incoming.print.paper,
+        incoming.print.bw_paper,
+      ]);
+      setGallery(eng.gallery);
+
+      const includeExp = settingsRef.current.includeExposureInPreset;
+      const merged: EditState = includeExp
+        ? incoming
+        : {
+            ...incoming,
+            film: { ...incoming.film, exposure: cur.film.exposure },
+          };
+      const recPaper = await eng.transport.getRecommendedPaper(merged.film.stock);
+      eng.transport.setPaperLocked(merged.print.paper !== recPaper);
+      await commitState(merged);
+    },
+    [commitState],
+  );
 
   const handleCopySettings = useCallback(async () => {
     const eng = engineRef.current;
@@ -609,28 +1129,28 @@ export function App() {
       return;
     }
     try {
-      const loaded = await eng.transport.importToml(text);
-      await eng.ensureStocksLoaded([
-        loaded.state.film.stock,
-        loaded.state.print.paper,
-        loaded.state.print.bw_paper,
-      ]);
-      setGallery(eng.gallery);
-      liveStateRef.current = loaded.state;
-      setEditState(loaded.state);
-      setHistory((prev) => ({
-        state: loaded.state,
-        canUndo: loaded.canUndo,
-        canRedo: loaded.canRedo,
-        paperLocked: prev?.paperLocked ?? false,
-      }));
+      const parsed = await eng.transport.parseToml(text);
+      if (!parsed.ok || !parsed.state) {
+        if (parsed.errorCode === 'edit.file.newer_format') {
+          showToast(
+            t('clipboard.newer', {
+              found: parsed.foundVersion ?? '?',
+              supported: parsed.supportedVersion,
+            }),
+          );
+        } else {
+          showToast(t('clipboard.invalid', { detail: parsed.message ?? '' }));
+        }
+        return;
+      }
+      await applyExternalState(parsed.state);
       showToast(t('web.pasted_toast'));
     } catch (err) {
       showToast(
         t('clipboard.invalid', { detail: err instanceof Error ? err.message : String(err) }),
       );
     }
-  }, [photoMeta, showToast, t]);
+  }, [photoMeta, applyExternalState, showToast, t]);
 
   const handleResetAll = useCallback(async () => {
     const eng = engineRef.current;
@@ -638,10 +1158,170 @@ export function App() {
     const snap = await eng.transport.resetAll(exposureBaselineRef.current);
     eng.history = snap;
     liveStateRef.current = snap.state;
+    const mh = mirrorHistoryRef.current;
+    const truncated = mh.stack.slice(0, mh.index + 1);
+    truncated.push(snap.state);
+    mirrorHistoryRef.current = {
+      stack: truncated,
+      index: truncated.length - 1,
+      paperLocked: snap.paperLocked,
+    };
     setHistory(snap);
     setEditState(snap.state);
+    setSelectedPresetName('');
+    void persistCurrentSidecar(snap.state);
     showToast(t('web.reset_done_toast'));
-  }, [photoMeta, showToast, t]);
+  }, [photoMeta, persistCurrentSidecar, showToast, t]);
+
+  // ── 预设管理操作（选择 / 保存 / 删除 / 导入 .spektrum / 导出 .spektrum / 复制配方链接） ──
+  const handleSelectPreset = useCallback(
+    async (name: string) => {
+      const eng = engineRef.current;
+      const preset = presets.find((p) => p.name === name);
+      if (!eng || !preset || !photoMeta) return;
+
+      const parsed = await eng.transport.parseToml(preset.toml);
+      if (!parsed.ok || !parsed.state) {
+        if (parsed.errorCode === 'edit.file.newer_format') {
+          showToast(
+            t('preset_error.newer', {
+              name,
+              found: parsed.foundVersion ?? '?',
+              supported: parsed.supportedVersion,
+            }),
+          );
+        } else {
+          showToast(t('preset_error.invalid_file', { name, detail: parsed.message ?? '' }));
+        }
+        return;
+      }
+      await applyExternalState(parsed.state);
+      setSelectedPresetName(name);
+      showToast(t('web.preset_applied_toast', { name }));
+    },
+    [presets, photoMeta, applyExternalState, showToast, t],
+  );
+
+  const handleSavePreset = useCallback(
+    async (name: string) => {
+      const eng = engineRef.current;
+      const cur = liveStateRef.current;
+      if (!eng || !cur) return;
+      try {
+        const toml = await eng.transport.stateToToml(cur);
+        await savePreset(name, toml);
+        const updated = await listPresets();
+        setPresets(updated);
+        setSelectedPresetName(name);
+        setSavePresetOpen(false);
+        showToast(t('preset.saved', { name }));
+      } catch (err) {
+        showToast(
+          t('preset_error.io', {
+            path: name,
+            detail: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }
+    },
+    [showToast, t],
+  );
+
+  const handleConfirmDeletePreset = useCallback(
+    async (name: string) => {
+      try {
+        await deletePreset(name);
+        const updated = await listPresets();
+        setPresets(updated);
+        if (selectedPresetName === name) setSelectedPresetName('');
+        setDeletePresetTarget(null);
+        showToast(t('preset.deleted', { name }));
+      } catch (err) {
+        showToast(
+          t('preset_error.io', {
+            path: name,
+            detail: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }
+    },
+    [selectedPresetName, showToast, t],
+  );
+
+  const handleImportPresetFile = useCallback(
+    async (file: File) => {
+      const eng = engineRef.current;
+      if (!eng) return;
+      try {
+        const text = await file.text();
+        const parsed = await eng.transport.parseToml(text);
+        if (!parsed.ok || !parsed.state) {
+          if (parsed.errorCode === 'edit.file.newer_format') {
+            showToast(
+              t('preset_error.newer', {
+                name: file.name,
+                found: parsed.foundVersion ?? '?',
+                supported: parsed.supportedVersion,
+              }),
+            );
+          } else {
+            showToast(
+              t('preset_error.invalid_file', {
+                name: file.name,
+                detail: parsed.message ?? '',
+              }),
+            );
+          }
+          return;
+        }
+        const presetName = file.name.replace(/\.spektrum$/i, '').trim() || 'Imported Preset';
+        const canonicalToml = await eng.transport.stateToToml(parsed.state);
+        await savePreset(presetName, canonicalToml);
+        const updated = await listPresets();
+        setPresets(updated);
+        setSelectedPresetName(presetName);
+        if (photoMeta) {
+          await applyExternalState(parsed.state);
+          showToast(t('web.preset_imported_toast', { name: presetName }));
+        } else {
+          showToast(t('preset.saved', { name: presetName }));
+        }
+      } catch (err) {
+        showToast(
+          t('preset_error.invalid_file', {
+            name: file.name,
+            detail: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }
+    },
+    [photoMeta, applyExternalState, showToast, t],
+  );
+
+  const handleExportPresetFile = useCallback(async () => {
+    const eng = engineRef.current;
+    const cur = liveStateRef.current;
+    if (!eng || !cur) return;
+    try {
+      const toml = await eng.transport.stateToToml(cur);
+      const defaultName = selectedPresetName || cur.film.stock || 'spektrum-preset';
+      downloadSpektrumPresetFile(defaultName, toml);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+    }
+  }, [selectedPresetName, showToast]);
+
+  const handleCopyRecipeLink = useCallback(async () => {
+    const cur = liveStateRef.current;
+    if (!cur) return;
+    try {
+      const url = buildRecipeShareUrl(cur, settingsRef.current.includeExposureInPreset);
+      await navigator.clipboard.writeText(url);
+      showToast(t('web.share_recipe_copied'));
+    } catch {
+      showToast(t('web.copy_clipboard_denied'));
+    }
+  }, [showToast, t]);
 
   // ── 视口缩放、平移、原图对比与 Surface 尺寸同步 ───────────────────────────
   const handleSetZoomMode = useCallback((mode: ZoomMode) => {
@@ -679,42 +1359,89 @@ export function App() {
     engineRef.current?.transport.resize(physW, physH);
   }, []);
 
-  // ── 快速导出（W2 轻量入口；W3 升级为完整流式落盘导出弹窗） ────────────────
-  const displayExportSpace: ExportSpace =
-    engineInfo?.surfaceColorSpace === 'display-p3' ? 'display_p3' : 'srgb';
-  const displaySpaceLabel =
-    displayExportSpace === 'display_p3' ? t('export.space_p3') : t('export.space_srgb');
-
-  const handleQuickExport = useCallback(
-    async (format: ExportFormat) => {
+  // ── 完整无限制成品导出（同步用户手势内弹 showSaveFilePicker → 流式写盘 / Blob 降级） ──
+  const handleConfirmExport = useCallback(
+    async (format: ExportFormat, space: ExportSpace) => {
       const eng = engineRef.current;
-      if (!eng || !photoMeta || photoMeta.isEmbeddedPreview || isExporting) return;
+      if (!eng || !photoMeta || photoMeta.isEmbeddedPreview) return;
+      if (isExporting) {
+        showToast(t('export.already_running'));
+        return;
+      }
 
-      const ext = format === 'jpeg8' ? 'jpg' : 'tif';
+      const defaultName = suggestedExportName(photoName, format);
+      let fileHandle: FsFileHandle | null = null;
+
+      // 关键（WEB-02）：必须在点击按钮的同步用户手势内立刻调用 showSaveFilePicker，避免异步渲染后触发 SecurityError
+      try {
+        const picked = await pickExportFileHandle(defaultName, format);
+        if (picked === null) {
+          // 用户主动取消了保存对话框，保留导出弹窗或直接退出不启动渲染
+          return;
+        }
+        if (picked !== 'unsupported') {
+          fileHandle = picked;
+        }
+      } catch (err) {
+        showToast(
+          t('export.failed', { detail: err instanceof Error ? err.message : String(err) }),
+        );
+        return;
+      }
+
+      // 拿到保存句柄（或降级下载模式）后立即关闭模态框，滑入非阻塞内嵌进度条
+      setExportDialogOpen(false);
+      const outName = fileHandle?.name || defaultName;
       const mime = format === 'jpeg8' ? 'image/jpeg' : 'image/tiff';
-      const stem = (photoName || 'spektrum').replace(/\.[^.]+$/, '');
-      const outName = `${stem}-spektrum.${ext}`;
 
+      exportCancelledRef.current = false;
       setIsExporting(true);
       setExportFileName(outName);
       setExportProgress({ completedTiles: 0, totalTiles: 0 });
 
       try {
-        const bytes = await eng.transport.exportPhoto(format, displayExportSpace, 1024, (p) => {
+        const bytes = await eng.transport.exportPhoto(format, space, 1024, (p) => {
           setExportProgress(p);
         });
-        if (!bytes) {
+
+        if (!bytes || exportCancelledRef.current) {
           showToast(t('export.cancelled'));
           return;
         }
-        const blob = new Blob([new Uint8Array(bytes)], { type: mime });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = outName;
-        a.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-        showToast(t('export.completed', { name: outName }));
+
+        if (fileHandle) {
+          const writable = await fileHandle.createWritable();
+          try {
+            if (exportCancelledRef.current) {
+              await writable.abort?.();
+              showToast(t('export.cancelled'));
+              return;
+            }
+            const copy = new Uint8Array(bytes.byteLength);
+            copy.set(bytes);
+            await writable.write(copy);
+            await writable.close();
+          } catch (writeErr) {
+            try {
+              await writable.abort?.();
+            } catch {
+              // ignore abort error
+            }
+            throw writeErr;
+          }
+          showToast(t('export.completed', { name: outName }));
+        } else {
+          const copy = new Uint8Array(bytes.byteLength);
+          copy.set(bytes);
+          const blob = new Blob([copy], { type: mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = outName;
+          a.click();
+          window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+          showToast(t('export.completed', { name: outName }));
+        }
       } catch (err) {
         showToast(
           t('export.failed', { detail: err instanceof Error ? err.message : String(err) }),
@@ -724,14 +1451,15 @@ export function App() {
         setExportProgress(null);
       }
     },
-    [displayExportSpace, isExporting, photoMeta, photoName, showToast, t],
+    [isExporting, photoMeta, photoName, showToast, t],
   );
 
   const handleCancelExport = useCallback(() => {
+    exportCancelledRef.current = true;
     engineRef.current?.transport.cancelExport();
   }, []);
 
-  // ── 面板沉浸切换（Tab）与键盘快捷键 ──────────────────────────────────────
+  // ── 面板沉浸切换（Tab）与全套键盘快捷键（含 ⌘E / Ctrl+E 导出弹窗） ──────
   const toggleZenPanels = useCallback(() => {
     if (sidebarOpen || filmstripOpen) {
       preZenPanelsRef.current = { sidebar: sidebarOpen, filmstrip: filmstripOpen };
@@ -748,17 +1476,18 @@ export function App() {
     (delta: -1 | 1) => {
       if (entries.length < 2) return;
       const curIdx = entries.findIndex((e) => e.key === activeEntryKey);
-      const nextIdx =
-        curIdx < 0
-          ? 0
-          : (curIdx + delta + entries.length) % entries.length;
+      const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + entries.length) % entries.length;
       const target = entries[nextIdx];
-      if (target) void openPhotoFile(target.file, target.key);
+      if (target) void openPhotoEntry(target);
     },
-    [entries, activeEntryKey, openPhotoFile],
+    [entries, activeEntryKey, openPhotoEntry],
   );
 
+  const canExport = Boolean(photoMeta && !photoMeta.isEmbeddedPreview && !openError);
+
   useEffect(() => {
+    if (showMobileGuide || webGpuUnsupported) return;
+
     const isTypingTarget = (el: EventTarget | null) => {
       if (!(el instanceof HTMLElement)) return false;
       const tag = el.tagName;
@@ -766,12 +1495,12 @@ export function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (exportDialogOpen || savePresetOpen || deletePresetTarget) return;
       if (isTypingTarget(e.target)) return;
 
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
 
-      // 按住 `\` 查看匹配曝光原图
       if (e.key === '\\' && !mod && !e.altKey) {
         if (photoMeta && !compareOriginalRef.current) {
           e.preventDefault();
@@ -802,6 +1531,11 @@ export function App() {
       if (key === 'o' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         fileInputRef.current?.click();
+      } else if (key === 'e' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        if (canExport && !isExporting) {
+          setExportDialogOpen(true);
+        }
       } else if (key === 'b' && e.altKey && !e.shiftKey) {
         e.preventDefault();
         setInspectorOpen((v) => !v);
@@ -856,7 +1590,14 @@ export function App() {
       window.removeEventListener('blur', onBlur);
     };
   }, [
+    showMobileGuide,
+    webGpuUnsupported,
+    exportDialogOpen,
+    savePresetOpen,
+    deletePresetTarget,
     photoMeta,
+    canExport,
+    isExporting,
     handleCompareOriginalChange,
     toggleZenPanels,
     navigateFilmstrip,
@@ -874,15 +1615,46 @@ export function App() {
     return formatRecipeSubtitle(editState, gallery, specs?.grade ?? null, t);
   }, [photoMeta, editState, gallery, specs?.grade, t]);
 
-  const canExport = Boolean(photoMeta && !photoMeta.isEmbeddedPreview && !openError);
+  const recipeParts = useMemo(() => {
+    if (!editState) return { filmName: '', paperName: null as string | null };
+    return formatRecipeParts(editState, gallery, specs?.grade ?? null, t);
+  }, [editState, gallery, specs?.grade, t]);
+
+  const sharedRecipeBanner = useMemo(() => {
+    if (!sharedRecipe) return null;
+    const summary = formatRecipeSubtitle(sharedRecipe.state, gallery, specs?.grade ?? null, t);
+    return { summary, applied: sharedRecipe.applied };
+  }, [sharedRecipe, gallery, specs?.grade, t]);
+
   const triggerFilePicker = useCallback(() => fileInputRef.current?.click(), []);
 
-  // 构建当前冷建 LUT 的显示名（若当前未在建表则 null）
   const activeBuildingName = useMemo(() => {
     if (buildingStockName) return buildingStockName;
     if (!buildingStockId) return null;
     return findStockTile(gallery, buildingStockId)?.name ?? buildingStockId;
   }, [buildingStockId, buildingStockName, gallery]);
+
+  // ── 手机 / 平板下载引导页（D-42 1A） ──────────────────────────────────────
+  if (showMobileGuide) {
+    return (
+      <MobileGuidePage
+        settings={settings}
+        onUpdateSettings={updateSettings}
+        onContinueDesktop={() => setForceDesktopAnyway(true)}
+      />
+    );
+  }
+
+  // ── 桌面无 WebGPU 本地自托管对比画廊（守 D-04 不做 WebGL2） ───────────────
+  if (webGpuUnsupported) {
+    return (
+      <NoWebGpuGallery
+        errorDetail={initError}
+        settings={settings}
+        onUpdateSettings={updateSettings}
+      />
+    );
+  }
 
   return (
     <div
@@ -906,8 +1678,15 @@ export function App() {
         e.preventDefault();
         dragDepthRef.current = 0;
         setIsDragOver(false);
-        const files = Array.from(e.dataTransfer.files ?? []);
-        if (files.length > 0) addFilesAndOpenFirst(files);
+        const dt = e.dataTransfer;
+        if (!dt) return;
+        void collectDroppedPhotos(dt).then(({ files, directoryName: droppedDir }) => {
+          if (files.length > 0) {
+            addFilesAndOpenFirst(files, droppedDir);
+          } else {
+            showToast(t('web.folder_empty_toast'));
+          }
+        });
       }}
     >
       {/* 隐藏多文件选择器 */}
@@ -921,6 +1700,42 @@ export function App() {
           const files = Array.from(e.target.files ?? []);
           if (files.length > 0) addFilesAndOpenFirst(files);
           e.target.value = '';
+        }}
+      />
+
+      {/* Safari / Firefox 降级文件夹选择器（webkitdirectory） */}
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+        className="hidden"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          const collected = collectWebkitDirectoryFiles(files);
+          if (!collected || collected.items.length === 0) {
+            if (files.length > 0) showToast(t('web.folder_empty_toast'));
+            return;
+          }
+          requestedFilmstripThumbsRef.current.clear();
+          activeDirHandleRef.current = null;
+          setDirectoryName(collected.directoryName);
+          setDirectoryWritable(false);
+          const nextEntries: FilmstripEntry[] = collected.items.map((item) => ({
+            key: fileEntryKey(item.file),
+            file: item.file,
+            thumbUrl: null,
+            hasSidecar: item.hasSidecar,
+          }));
+          setEntries(nextEntries);
+          showToast(
+            t('web.folder_opened_readonly', {
+              name: collected.directoryName,
+              count: nextEntries.length,
+            }),
+          );
+          void openPhotoEntry(nextEntries[0]);
         }}
       />
 
@@ -943,8 +1758,7 @@ export function App() {
           onUndo={() => void handleUndo()}
           onRedo={() => void handleRedo()}
           isExporting={isExporting}
-          displaySpaceLabel={displaySpaceLabel}
-          onQuickExport={(fmt) => void handleQuickExport(fmt)}
+          onOpenExportDialog={() => setExportDialogOpen(true)}
           settings={settings}
           onUpdateSettings={updateSettings}
         />
@@ -982,10 +1796,23 @@ export function App() {
               onPanViewport={handlePanViewport}
               onCanvasResize={handleCanvasResize}
               onOpenFileClick={triggerFilePicker}
+              onOpenFolderClick={() => void handleOpenFolder()}
               isOpening={isOpening}
               embeddedMs={embeddedMs}
               openError={openError}
               onDismissOpenError={() => setOpenError(null)}
+              sidecarNotSavedReason={sidecarNotSavedReason}
+              sharedRecipeBanner={sharedRecipeBanner}
+              onResetSharedRecipe={() => {
+                setSharedRecipe(null);
+                clearRecipeHashFromUrl();
+                void handleResetAll();
+              }}
+              onDismissSharedRecipe={() => {
+                setSharedRecipe(null);
+                clearRecipeHashFromUrl();
+              }}
+              recoveringDevice={recoveringDevice}
               buildingStockName={activeBuildingName}
               exportProgress={exportProgress}
               exportFileName={exportFileName}
@@ -1012,6 +1839,18 @@ export function App() {
                 onCopySettings={() => void handleCopySettings()}
                 onPasteSettings={() => void handlePasteSettings()}
                 onResetAll={() => void handleResetAll()}
+                presets={presets}
+                selectedPresetName={selectedPresetName}
+                includeExposureInPreset={settings.includeExposureInPreset}
+                onSelectPreset={(name) => void handleSelectPreset(name)}
+                onOpenSavePresetDialog={() => setSavePresetOpen(true)}
+                onRequestDeletePreset={(name) => setDeletePresetTarget(name)}
+                onToggleIncludeExposure={(checked) =>
+                  updateSettings({ includeExposureInPreset: checked })
+                }
+                onImportPresetFile={(file) => void handleImportPresetFile(file)}
+                onExportPresetFile={() => void handleExportPresetFile()}
+                onCopyRecipeLink={() => void handleCopyRecipeLink()}
               />
             )}
           </div>
@@ -1021,14 +1860,20 @@ export function App() {
             <FilmstripPane
               entries={entries}
               activeKey={activeEntryKey}
+              directoryName={directoryName}
+              directoryWritable={directoryWritable}
               onSelectEntry={(entry) => {
                 if (entry.key !== activeEntryKey) {
-                  void openPhotoFile(entry.file, entry.key);
+                  void openPhotoEntry(entry);
                 }
               }}
+              onOpenFolderClick={() => void handleOpenFolder()}
               onAddPhotosClick={triggerFilePicker}
               onClearEntries={() => {
                 requestedFilmstripThumbsRef.current.clear();
+                activeDirHandleRef.current = null;
+                setDirectoryName(null);
+                setDirectoryWritable(false);
                 setEntries([]);
               }}
             />
@@ -1036,7 +1881,40 @@ export function App() {
         </div>
       </div>
 
-      {/* 全窗文件拖入磨砂引导浮层 */}
+      {/* 完整无限制成品导出模态框（⌘E / Ctrl+E） */}
+      {photoMeta && (
+        <ExportDialog
+          open={exportDialogOpen}
+          format={settings.exportFormat}
+          space={settings.exportSpace}
+          photoWidth={photoMeta.width}
+          photoHeight={photoMeta.height}
+          filmDisplayName={recipeParts.filmName}
+          paperDisplayName={recipeParts.paperName}
+          onChangeFormat={(exportFormat) => updateSettings({ exportFormat })}
+          onChangeSpace={(exportSpace) => updateSettings({ exportSpace })}
+          onClose={() => setExportDialogOpen(false)}
+          onConfirm={(fmt, sp) => {
+            void handleConfirmExport(fmt, sp);
+          }}
+        />
+      )}
+
+      {/* 保存 / 删除预设弹窗 */}
+      <SavePresetDialog
+        open={savePresetOpen}
+        existingNames={presets.map((p) => p.name)}
+        initialName={selectedPresetName}
+        onClose={() => setSavePresetOpen(false)}
+        onSave={(name) => void handleSavePreset(name)}
+      />
+      <DeletePresetDialog
+        presetName={deletePresetTarget}
+        onClose={() => setDeletePresetTarget(null)}
+        onConfirm={(name) => void handleConfirmDeletePreset(name)}
+      />
+
+      {/* 全窗文件/文件夹拖入磨砂引导浮层 */}
       {isDragOver && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-studio-cine-bg/50 backdrop-blur-sm">
           <div className="glass-card flex flex-col items-center gap-2.5 rounded-pane px-10 py-8 text-center">
@@ -1049,7 +1927,7 @@ export function App() {
         </div>
       )}
 
-      {/* 克制浮层通知条（拷贝/粘贴/复位/自动测光/导出反馈） */}
+      {/* 克制浮层通知条 */}
       {toast && (
         <div
           role="status"

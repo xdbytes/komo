@@ -5,6 +5,7 @@
  */
 
 import type {
+  DeviceLostEvent,
   EditState,
   EngineInfo,
   ExportFormat,
@@ -20,6 +21,7 @@ import type {
   StockGallery,
   ThumbnailResult,
   TomlLoadResult,
+  TomlParseOutcome,
   ZoomMode,
 } from './types';
 
@@ -43,6 +45,8 @@ export class MainThreadRenderTransport implements RenderTransport {
 
   private histListeners = new Set<(h: HistogramData) => void>();
   private frameListeners = new Set<(m: RenderFrameMetrics) => void>();
+  private deviceLostListeners = new Set<(ev: DeviceLostEvent) => void>();
+  private isDisposing = false;
 
   async init(
     canvas: HTMLCanvasElement,
@@ -67,6 +71,27 @@ export class MainThreadRenderTransport implements RenderTransport {
       preferDisplayP3,
       initialFilmTomls,
     );
+    this.isDisposing = false;
+    const lostMonitor = this.engine.take_device_lost_monitor?.();
+    if (lostMonitor) {
+      void lostMonitor
+        .wait()
+        .then((json: string) => {
+          if (this.isDisposing) return;
+          try {
+            const parsed = JSON.parse(json) as { reason?: string; message?: string };
+            if (parsed.reason === 'disposed') return;
+            const ev: DeviceLostEvent = {
+              reason: parsed.reason ?? 'unknown',
+              message: parsed.message ?? '',
+            };
+            for (const cb of this.deviceLostListeners) cb(ev);
+          } catch {
+            for (const cb of this.deviceLostListeners) cb({ reason: 'unknown', message: '' });
+          }
+        })
+        .catch(() => {});
+    }
     const info: EngineInfo = {
       ...JSON.parse(this.engine.engine_info_json()),
       backendMode: 'main-thread',
@@ -136,6 +161,12 @@ export class MainThreadRenderTransport implements RenderTransport {
     return snap;
   }
 
+  async resetHistory(state: EditState, paperLocked: boolean): Promise<HistorySnapshot> {
+    const snap = JSON.parse(this.engine.reset_history(JSON.stringify(state), paperLocked));
+    this.requestRender('settled');
+    return snap;
+  }
+
   async resetAll(exposureBaseline: number): Promise<HistorySnapshot> {
     const snap = JSON.parse(this.engine.reset_all(exposureBaseline));
     this.requestRender('settled');
@@ -158,6 +189,18 @@ export class MainThreadRenderTransport implements RenderTransport {
     const res = JSON.parse(this.engine.import_toml(text));
     this.requestRender('settled');
     return res;
+  }
+
+  async parseToml(text: string): Promise<TomlParseOutcome> {
+    return JSON.parse(this.wasmMod.parse_toml_json(text));
+  }
+
+  async stateToToml(state: EditState): Promise<string> {
+    return this.wasmMod.state_to_toml(JSON.stringify(state));
+  }
+
+  async validateState(state: EditState): Promise<EditState> {
+    return JSON.parse(this.wasmMod.validate_state_json(JSON.stringify(state)));
   }
 
   setViewport(
@@ -305,7 +348,13 @@ export class MainThreadRenderTransport implements RenderTransport {
     return () => this.frameListeners.delete(cb);
   }
 
+  onDeviceLost(cb: (ev: DeviceLostEvent) => void): () => void {
+    this.deviceLostListeners.add(cb);
+    return () => this.deviceLostListeners.delete(cb);
+  }
+
   dispose() {
+    this.isDisposing = true;
     this.activeThumbRunId++;
     this.activeExportCancelled = true;
     this.activeExportRunId++;

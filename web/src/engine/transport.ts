@@ -12,6 +12,7 @@
 import { MainThreadRenderTransport } from './mainThreadTransport';
 import { RawCancelledError, RawWorkerManager } from './rawManager';
 import type {
+  DeviceLostEvent,
   EditState,
   EngineInfo,
   ExportFormat,
@@ -30,6 +31,7 @@ import type {
   StockGallery,
   ThumbnailResult,
   TomlLoadResult,
+  TomlParseOutcome,
   ZoomMode,
 } from './types';
 
@@ -46,6 +48,8 @@ class WorkerRenderTransport implements RenderTransport {
   private exportCallbacks = new Map<number, (p: ExportProgress) => void>();
   private histListeners = new Set<(h: HistogramData) => void>();
   private frameListeners = new Set<(m: RenderFrameMetrics) => void>();
+  private deviceLostListeners = new Set<(ev: DeviceLostEvent) => void>();
+  private isDisposed = false;
 
   private call<T>(
     payload: Record<string, unknown>,
@@ -105,6 +109,14 @@ class WorkerRenderTransport implements RenderTransport {
         if (cb) {
           cb({ completedTiles: msg.completedTiles, totalTiles: msg.totalTiles });
         }
+      } else if (msg.type === 'deviceLost') {
+        if (!this.isDisposed) {
+          const ev: DeviceLostEvent = {
+            reason: String(msg.reason ?? 'unknown'),
+            message: String(msg.message ?? ''),
+          };
+          for (const cb of this.deviceLostListeners) cb(ev);
+        }
       } else if (msg.type === 'renderError') {
         console.error('[RenderWorker Error]', msg.error);
       }
@@ -114,6 +126,13 @@ class WorkerRenderTransport implements RenderTransport {
       const err = new Error(ev.message || 'Render Worker 发生未捕获异常');
       for (const [, p] of this.pending) p.reject(err);
       this.pending.clear();
+      if (!this.isDisposed) {
+        const lostEv: DeviceLostEvent = {
+          reason: 'worker-error',
+          message: err.message,
+        };
+        for (const cb of this.deviceLostListeners) cb(lostEv);
+      }
     };
 
     return this.call<{
@@ -181,6 +200,10 @@ class WorkerRenderTransport implements RenderTransport {
     return this.call<HistorySnapshot>({ type: 'redo' });
   }
 
+  resetHistory(state: EditState, paperLocked: boolean) {
+    return this.call<HistorySnapshot>({ type: 'resetHistory', state, paperLocked });
+  }
+
   resetAll(exposureBaseline: number) {
     return this.call<HistorySnapshot>({ type: 'resetAll', exposureBaseline });
   }
@@ -199,6 +222,18 @@ class WorkerRenderTransport implements RenderTransport {
 
   importToml(text: string) {
     return this.call<TomlLoadResult>({ type: 'importToml', text });
+  }
+
+  parseToml(text: string) {
+    return this.call<TomlParseOutcome>({ type: 'parseToml', text });
+  }
+
+  stateToToml(state: EditState) {
+    return this.call<string>({ type: 'stateToToml', state });
+  }
+
+  validateState(state: EditState) {
+    return this.call<EditState>({ type: 'validateState', state });
   }
 
   setViewport(
@@ -287,7 +322,13 @@ class WorkerRenderTransport implements RenderTransport {
     return () => this.frameListeners.delete(cb);
   }
 
+  onDeviceLost(cb: (ev: DeviceLostEvent) => void): () => void {
+    this.deviceLostListeners.add(cb);
+    return () => this.deviceLostListeners.delete(cb);
+  }
+
   dispose() {
+    this.isDisposed = true;
     this.worker?.postMessage({ type: 'dispose' });
     this.worker?.terminate();
     this.worker = null;

@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { AlertTriangle, Aperture, Contrast, Eye, FileImage, Loader2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Aperture,
+  Contrast,
+  Eye,
+  FileImage,
+  FolderOpen,
+  Link2,
+  Loader2,
+  X,
+} from 'lucide-react';
 import type { ExportProgress, PhotoMeta, RenderPhase, ZoomMode } from '../../engine/types';
 import { useI18n } from '../../i18n';
 import type { StageMatTone } from '../../state/settings';
@@ -27,10 +37,16 @@ export function StagePane({
   onPanViewport,
   onCanvasResize,
   onOpenFileClick,
+  onOpenFolderClick,
   isOpening,
   embeddedMs,
   openError,
   onDismissOpenError,
+  sidecarNotSavedReason,
+  sharedRecipeBanner,
+  onResetSharedRecipe,
+  onDismissSharedRecipe,
+  recoveringDevice,
   buildingStockName,
   exportProgress,
   exportFileName,
@@ -51,10 +67,16 @@ export function StagePane({
   onPanViewport: (mode: ZoomMode, panX: number, panY: number, phase: RenderPhase) => void;
   onCanvasResize: (physW: number, physH: number) => void;
   onOpenFileClick: () => void;
+  onOpenFolderClick: () => void;
   isOpening: boolean;
   embeddedMs: number | null;
   openError: string | null;
   onDismissOpenError: () => void;
+  sidecarNotSavedReason: string | null;
+  sharedRecipeBanner: { summary: string; applied: boolean } | null;
+  onResetSharedRecipe: () => void;
+  onDismissSharedRecipe: () => void;
+  recoveringDevice: boolean;
   buildingStockName: string | null;
   exportProgress: ExportProgress | null;
   exportFileName: string;
@@ -263,6 +285,15 @@ export function StagePane({
                   {t('editor.assumed_d65')}
                 </span>
               )}
+
+              {sidecarNotSavedReason && (
+                <span
+                  title={sidecarNotSavedReason}
+                  className="inline-flex shrink-0 items-center rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-0.5 text-[10.5px] leading-tight text-studio-notice-fg"
+                >
+                  {t('editor.not_saved')}
+                </span>
+              )}
             </>
           )}
         </div>
@@ -341,11 +372,52 @@ export function StagePane({
         </div>
       </div>
 
+      {/* WebGPU 设备丢失自动重建提示条 */}
+      {recoveringDevice && (
+        <div className="glass-header flex shrink-0 items-center gap-2 border-b border-studio-notice-border bg-studio-notice-bg px-3.5 py-1.5 text-xs text-studio-notice-fg">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" strokeWidth={1.75} />
+          <span className="truncate">{t('web.device_lost_recovering')}</span>
+        </div>
+      )}
+
+      {/* 纯本地 URL Hash 分享配方提示条 */}
+      {sharedRecipeBanner && (
+        <div className="glass-header flex shrink-0 items-center justify-between gap-2 border-b border-studio-divider px-3.5 py-1.5 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link2 className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
+            <span className="truncate text-studio-fg">
+              {sharedRecipeBanner.applied
+                ? t('web.recipe_applied_banner', { recipe: sharedRecipeBanner.summary })
+                : t('web.recipe_pending_banner', { recipe: sharedRecipeBanner.summary })}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {sharedRecipeBanner.applied && hasPhoto && (
+              <StudioButton
+                variant="outline"
+                onClick={onResetSharedRecipe}
+                className="h-[22px] px-2 text-[11px]"
+              >
+                {t('command.reset_all')}
+              </StudioButton>
+            )}
+            <button
+              type="button"
+              onClick={onDismissSharedRecipe}
+              aria-label={t('command.close')}
+              className="rounded-badge p-0.5 text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 非阻塞分块导出进度条 */}
       {exportProgress && (
         <div className="glass-header flex shrink-0 items-center justify-between gap-3 border-b border-studio-divider px-3.5 py-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="shrink-0 text-xs font-medium text-studio-fg">
+            <span className="font-mono-nums shrink-0 text-xs font-medium text-studio-fg">
               {exportProgress.totalTiles > 0
                 ? t('export.progress_status', {
                     name: exportFileName,
@@ -506,10 +578,16 @@ export function StagePane({
                 ))}
               </div>
 
-              <StudioButton variant="primary" onClick={onOpenFileClick} className="mt-0.5">
-                <FileImage className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>{t('command.open')}</span>
-              </StudioButton>
+              <div className="mt-0.5 flex flex-wrap items-center justify-center gap-2">
+                <StudioButton variant="primary" onClick={onOpenFileClick}>
+                  <FileImage className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{t('command.open')}</span>
+                </StudioButton>
+                <StudioButton variant="outline" onClick={onOpenFolderClick} className="h-[30px] px-3">
+                  <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{t('browser.open_folder')}</span>
+                </StudioButton>
+              </div>
 
               <div className="flex w-full flex-wrap items-center justify-center gap-3 border-t border-studio-divider pt-3">
                 <div className="flex items-center gap-1.5">

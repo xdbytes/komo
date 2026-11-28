@@ -8,18 +8,39 @@ web:
   add_photos:
     zh-CN: 添加照片…
     en: Add Photos…
+  open_folder_short:
+    zh-CN: 打开文件夹…
+    en: Folder…
+  folder_writable_tooltip:
+    zh-CN: 已获得目录写权限：调色修改将自动旁写至照片旁的 .spektrum 文件
+    en: Folder write permission granted; edits auto-save to sidecar .spektrum files beside photos
+  folder_readonly_tooltip:
+    zh-CN: 只读目录：调色参数自动保存于浏览器本地 IndexedDB（不修改原文件夹）
+    en: Read-only folder; edits auto-save in browser IndexedDB without modifying your folder
+  folder_opened_writable:
+    zh-CN: 已打开文件夹“%{name}”（共 %{count} 张，自动旁写 .spektrum）
+    en: Opened folder “%{name}” (%{count} photos, auto-saving .spektrum sidecars)
+  folder_opened_readonly:
+    zh-CN: 已打开文件夹“%{name}”（共 %{count} 张，参数保存在浏览器本地）
+    en: Opened folder “%{name}” (%{count} photos, edits saved locally in browser)
+  folder_empty_toast:
+    zh-CN: 该文件夹中没有受支持的照片文件。
+    en: No supported photo files were found in that folder.
+  has_sidecar_tooltip:
+    zh-CN: 已保存 .spektrum 调色参数
+    en: Saved .spektrum parameters
   clear_queue:
     zh-CN: 清空列表
     en: Clear List
   filmstrip_empty:
-    zh-CN: 拖入或点击「打开文件…」可一次载入多张照片快速切换对比。
-    en: Drop or click “Open File…” to load multiple photos and switch with arrow keys.
+    zh-CN: 拖入照片/文件夹，或点击左侧「打开文件夹…」与顶栏「打开文件…」载入照片。
+    en: Drop photos or a folder, or use “Folder…” / “Open File…” to load photos.
   drop_overlay_title:
     zh-CN: 松开以在本地暗房打开
     en: Drop to Open in Local Darkroom
   drop_overlay_subtitle:
-    zh-CN: 照片全程在您的浏览器内处理，绝不上传至任何服务器。
-    en: Processed 100% locally in your browser — never uploaded.
+    zh-CN: 支持多张照片或整个文件夹；全部处理在浏览器本地完成，绝不上传。
+    en: Supports multiple photos or a folder — processed 100% locally in your browser.
   embedded_preview_loading:
     zh-CN: 已先显内嵌预览（%{ms} ms），正在解码 16 位 RAW…
     en: Embedded preview ready (%{ms} ms), decoding 16-bit RAW…
@@ -29,6 +50,9 @@ web:
   raw_decode_failed_banner:
     zh-CN: 16 位 RAW 解码失败（当前仅显示 8 位内嵌预览，已暂停导出）：%{detail}
     en: "16-bit RAW decode failed (showing 8-bit preview only; export disabled): %{detail}"
+  raw_worker_recovered_toast:
+    zh-CN: RAW 解码器异常已自动隔离并恢复，可继续打开其他照片。
+    en: RAW decoder fault was isolated and recovered; you can open other photos safely.
   lut_building:
     zh-CN: 正在构建 %{name} 光谱查找表…
     en: Building spectral LUT for %{name}…
@@ -56,15 +80,12 @@ web:
   locale_en:
     zh-CN: 英文
     en: English
-  export_quick_jpeg:
-    zh-CN: 快速导出 JPEG（8 位 · 质量 95）
-    en: Quick Export JPEG (8-bit · Q95)
-  export_quick_tiff:
-    zh-CN: 快速导出 TIFF（16 位无损）
-    en: Quick Export TIFF (16-bit Lossless)
-  export_space_hint:
-    zh-CN: 色彩空间：%{space}（完整导出选项将在后续版本上线）
-    en: "Color space: %{space} (full export dialog coming next)"
+  export_download_button:
+    zh-CN: 渲染并下载…
+    en: Render & Download…
+  export_writing_file:
+    zh-CN: 正在写入文件“%{name}”…
+    en: Writing “%{name}”…
   privacy_local_badge:
     zh-CN: 本地 WebGPU · 零上传
     en: Local WebGPU · Zero Upload
@@ -95,3 +116,141 @@ web:
   film_count_tooltip:
     zh-CN: 共 %{count} 款胶片与相纸选项
     en: "%{count} film & paper options"
+  preset_import:
+    zh-CN: 导入 .spektrum…
+    en: Import .spektrum…
+  preset_import_tooltip:
+    zh-CN: 从本机导入 .spektrum 预设文件（与桌面端双向互通）
+    en: Import a .spektrum preset file (100% compatible with Desktop)
+  preset_export:
+    zh-CN: 导出 .spektrum…
+    en: Export .spektrum…
+  preset_export_tooltip:
+    zh-CN: 将当前参数导出为标准 .spektrum 文件（可供桌面端或移动端打开）
+    en: Export current settings as a standard .spektrum file for Desktop or Mobile
+  preset_imported_toast:
+    zh-CN: 已导入并套用预设“%{name}”
+    en: Imported and applied preset “%{name}”
+  preset_applied_toast:
+    zh-CN: 已套用预设“%{name}”
+    en: Applied preset “%{name}”
+  preset_delete_confirm_body:
+    zh-CN: 将从浏览器本地存储中永久移除该预设，此操作无法撤销。
+    en: This permanently removes the preset from your browser’s local storage and cannot be undone.
+  share_recipe:
+    zh-CN: 复制配方链接
+    en: Copy Recipe Link
+  share_recipe_tooltip:
+    zh-CN: 生成纯本地 URL 配方链接（仅编码参数，照片永不上传）
+    en: Copy a local-only URL recipe link (parameters only; photos never leave your device)
+  share_recipe_copied:
+    zh-CN: 已复制本地配方链接
+    en: Copied local recipe link
+  recipe_pending_banner:
+    zh-CN: 已载入分享配方（%{recipe}），打开任意照片即可自动套用。
+    en: Shared recipe ready (%{recipe}) — open any photo to apply it automatically.
+  recipe_applied_banner:
+    zh-CN: 已自动套用分享配方：%{recipe}
+    en: "Applied shared recipe: %{recipe}"
+  recipe_invalid_toast:
+    zh-CN: 链接中的配方格式无效，已使用默认参数。
+    en: Shared recipe link is invalid; using default settings.
+  sidecar_newer_not_saved:
+    zh-CN: 参数文件由更新版本写入（格式第 %{found} 版，当前支持至第 %{supported} 版），未覆盖且本次修改不会保存。
+    en: Sidecar was written by a newer Spektrum version (format %{found}; supported up to %{supported}). Not overwritten; edits won’t be saved.
+  sidecar_corrupt_not_saved:
+    zh-CN: 参数文件损坏或格式无效，未覆盖且本次修改不会保存。
+    en: Sidecar file is corrupted or invalid. Not overwritten; edits won’t be saved.
+  device_lost_recovering:
+    zh-CN: 检测到 GPU 设备重置，正在自动重建光谱引擎并恢复当前编辑状态…
+    en: GPU device reset detected — automatically rebuilding the spectral engine and restoring your edit…
+  device_lost_recovered_toast:
+    zh-CN: WebGPU 引擎已自动重建并恢复当前照片与参数。
+    en: WebGPU engine recovered and restored your photo and edits.
+  device_lost_failed:
+    zh-CN: WebGPU 设备丢失后自动重建失败，请刷新页面重试。
+    en: Couldn’t recover after GPU device loss. Please reload the page.
+  mobile_guide_title:
+    zh-CN: 在桌面或移动客户端体验 Spektrum
+    en: Experience Spektrum on Desktop or Mobile
+  mobile_guide_subtitle:
+    zh-CN: 在线完整光谱暗房专为桌面端 WebGPU 浏览器打造；在手机和平板上，原生客户端提供更流畅的实时取景与暗房修图体验。
+    en: The full online spectral darkroom is built for desktop WebGPU browsers. On phones and tablets, our native apps deliver real-time viewfinder shooting and smooth darkroom editing.
+  mobile_badge_ios:
+    zh-CN: iOS 原生
+    en: iOS Native
+  mobile_badge_harmony:
+    zh-CN: 鸿蒙 HarmonyOS
+    en: HarmonyOS
+  mobile_badge_android:
+    zh-CN: 安卓 Android
+    en: Android
+  mobile_app_card_title:
+    zh-CN: 移动端原生 App（iOS / 鸿蒙 / 安卓）
+    en: Native Mobile App (iOS / HarmonyOS / Android)
+  mobile_app_card_desc:
+    zh-CN: 复用同一套 Spektrum 物理光谱引擎，支持随身实时胶片取景器拍摄、ProRAW 导入与随时随地暗房精修，纯本地运算无账号。
+    en: Powered by the same Spektrum spectral engine — real-time film viewfinder shooting, ProRAW support, and offline darkroom editing with zero account required.
+  mobile_download_cta:
+    zh-CN: 获取移动端 App
+    en: Get Mobile App
+  coming_soon_badge:
+    zh-CN: 即将发布
+    en: Coming Soon
+  mobile_desktop_card_title:
+    zh-CN: 桌面端开源版 & 桌面浏览器在线暗房
+    en: Open-Source Desktop App & Desktop Web Darkroom
+  mobile_desktop_card_desc:
+    zh-CN: 在电脑上可直接打开本网页使用免费完整 WebGPU 暗房，或下载原生桌面端享受多核极速 45 MP RAW 解码与离线文件夹工作流。
+    en: Open this site on a desktop browser for the free WebGPU darkroom, or download the native desktop app for multi-core 45 MP RAW decoding and full folder workflows.
+  mobile_films_reserved_hint:
+    zh-CN: 34 款原厂手册胶片/相纸双语图鉴即将上线
+    en: 34 datasheet-verified film & paper guides coming soon
+  mobile_continue_anyway:
+    zh-CN: 仍尝试打开工作台
+    en: Try Darkroom Anyway
+  no_webgpu_title:
+    zh-CN: 当前浏览器未启用或不支持 WebGPU
+    en: WebGPU Is Unavailable in This Browser
+  no_webgpu_subtitle:
+    zh-CN: Spektrum 在线暗房坚持与桌面端共享同一份物理光谱 WGSL 引擎（不提供简化 WebGL 降级）。请使用支持 WebGPU 的桌面浏览器，或下载免费开源桌面版。
+    en: Spektrum Web runs the exact same WGSL spectral engine as Desktop (no simplified WebGL fallback). Switch to a WebGPU-enabled desktop browser or download the free open-source desktop app.
+  no_webgpu_download_desktop:
+    zh-CN: 下载开源桌面端（GPL-3.0）
+    en: Download Desktop App (GPL-3.0)
+  fallback_gallery_heading:
+    zh-CN: 真实光谱引擎成片对比（本地自托管样张）
+    en: Real Spectral Engine Comparisons (Locally Hosted)
+  fallback_gallery_drag_hint:
+    zh-CN: 左右拖动拉杆对比原图与胶片成片
+    en: Drag the handle to compare original and film output
+  fallback_film_output:
+    zh-CN: 胶片成片
+    en: Film
+  fallback_pair1_title:
+    zh-CN: 彩色负片光学印放
+    en: Color Negative Optical Print
+  fallback_pair1_recipe:
+    zh-CN: Portra 400 → Supra Endura
+    en: Portra 400 → Supra Endura
+  fallback_pair2_title:
+    zh-CN: 光谱黑白与黄镜暗房
+    en: Spectral B&W with Yellow Filter
+  fallback_pair2_recipe:
+    zh-CN: T-Max 100 · #8 → MG V RC
+    en: T-Max 100 · #8 → MG V RC
+  no_webgpu_browsers_title:
+    zh-CN: 支持 WebGPU 的桌面浏览器
+    en: Supported Desktop Browsers
+  no_webgpu_dual_gpu_title:
+    zh-CN: 双显卡笔记本提示
+    en: Dual-GPU Laptop Tip
+  no_webgpu_dual_gpu_desc:
+    zh-CN: 若系统将浏览器分配至集显或省电模式，请在系统图形设置（Windows 图形设置 / 显卡控制面板）中为浏览器指定“高性能 GPU”后重启浏览器。
+    en: If your laptop assigns the browser to power-saving graphics, set the browser to “High Performance GPU” in your OS graphics settings and restart it.
+  no_webgpu_desktop_title:
+    zh-CN: 原生开源桌面版
+    en: Native Open-Source Desktop
+  no_webgpu_desktop_desc:
+    zh-CN: 支持 macOS（Apple Silicon）、Windows 与 Linux，原生 Metal / DX12 / Vulkan 硬件加速，多核极速解码 45 MP RAW。
+    en: Native Metal, DX12, and Vulkan acceleration on macOS (Apple Silicon), Windows, and Linux with fast multi-core 45 MP RAW decoding.

@@ -17,7 +17,7 @@ use spektrum_core::chain::{self, EXPORT_TILE_SIZE};
 use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
 use spektrum_core::edit::{self, EditState, History, NEGATIVE_EXPOSURE};
 use spektrum_core::export_encode::ExportSpace;
-use spektrum_core::film::{self, FilmLibrary, FilmStock, StockGallery, StockKind};
+use spektrum_core::film::{self, FilmLibrary, FilmStock, StockGallery};
 use spektrum_core::histogram::{GpuHistogram, HISTOGRAM_BUFFER_SIZE, HistogramRaw};
 use spektrum_core::input_transform::{InputTransform, SourceColorSpace};
 use spektrum_core::pipeline::{Gpu, RenderGeometry, RenderParams, Size, Stage};
@@ -30,7 +30,7 @@ use wasm_bindgen::prelude::*;
 use crate::blit::{BlitPass, BlitRect};
 use crate::protocol::{
     HistogramDto, HistorySnapshotDto, IncomingRawMeta, ParamSpecsDto, PhotoMetaDto, TomlLoadDto,
-    is_raw_candidate,
+    export_exif_recipe_names, is_raw_candidate, parse_toml_outcome,
 };
 
 const AUTO_EXPOSURE_MAX_SIDE: u32 = 512;
@@ -51,6 +51,53 @@ pub fn is_raw_file(header_bytes: &[u8], file_name: &str) -> bool {
 #[wasm_bindgen]
 pub fn param_specs_json() -> String {
     serde_json::to_string(&ParamSpecsDto::current()).expect("ParamSpecsDto 序列化不会失败")
+}
+
+/// 纯函数解析 `.spektrum` TOML，返回结构化 JSON（不改历史，精确区分 `NewerFormat` 与损坏内容）。
+#[wasm_bindgen]
+pub fn parse_toml_json(text: &str) -> String {
+    serde_json::to_string(&parse_toml_outcome(text)).expect("TomlParseOutcomeDto 序列化不会失败")
+}
+
+/// 将任意 `EditState` JSON 校验并序列化为第 8 版 `.spektrum` TOML 文本。
+#[wasm_bindgen]
+pub fn state_to_toml(state_json: &str) -> Result<String, JsValue> {
+    let state: EditState = serde_json::from_str(state_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
+    edit::to_toml(&state, env!("CARGO_PKG_VERSION"))
+        .map_err(|e| JsValue::from_str(&format!("导出 .spektrum TOML 失败：{e}")))
+}
+
+/// 校验并规范化 `EditState` JSON（用于 URL `#r=...` 配方解码后的引擎级单一真相校验）。
+#[wasm_bindgen]
+pub fn validate_state_json(state_json: &str) -> Result<String, JsValue> {
+    let state: EditState = serde_json::from_str(state_json)
+        .map_err(|e| JsValue::from_str(&format!("解析配方失败：{e}")))?;
+    state
+        .validate()
+        .map_err(|e| JsValue::from_str(&format!("配方参数越界：{e}")))?;
+    serde_json::to_string(&state).map_err(|e| JsValue::from_str(&format!("序列化配方失败：{e}")))
+}
+
+/// 独立异步 `device.lost` 监听句柄（不跨 `.await` 借用 `WebEngine`）。
+#[wasm_bindgen]
+pub struct DeviceLostMonitor {
+    rx: async_channel::Receiver<(String, String)>,
+}
+
+#[wasm_bindgen]
+impl DeviceLostMonitor {
+    /// 等待 WebGPU 设备丢失；返回 JSON `{ reason, message }`（正常释放时 `reason` 为 `"disposed"`）。
+    pub async fn wait(self) -> String {
+        match self.rx.recv().await {
+            Ok((reason, message)) => serde_json::json!({
+                "reason": reason,
+                "message": message,
+            })
+            .to_string(),
+            Err(_) => r#"{"reason":"disposed","message":""}"#.to_string(),
+        }
+    }
 }
 
 /// 当前已上传到 GPU 的照片上下文。
@@ -492,6 +539,8 @@ pub struct WebEngine {
     adapter_backend: String,
     max_texture_2d: u32,
     max_buffer_size: u64,
+    device_lost_rx: Option<async_channel::Receiver<(String, String)>>,
+    _device_lost_guard: async_channel::Sender<(String, String)>,
 }
 
 #[wasm_bindgen]
@@ -591,6 +640,16 @@ impl WebEngine {
                 "[Spektrum WebGPU Uncaptured Error] {err}"
             )));
         }));
+
+        let (lost_tx, lost_rx) = async_channel::bounded::<(String, String)>(1);
+        let lost_tx_cb = lost_tx.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            let reason_str = match reason {
+                wgpu::DeviceLostReason::Destroyed => "destroyed",
+                wgpu::DeviceLostReason::Unknown => "unknown",
+            };
+            let _ = lost_tx_cb.try_send((reason_str.to_string(), message));
+        });
 
         let caps = surface.get_capabilities(&adapter);
         let surface_format = caps
@@ -705,7 +764,16 @@ impl WebEngine {
             adapter_backend: format!("{:?}", info.backend),
             max_texture_2d: device_limits.max_texture_dimension_2d,
             max_buffer_size: device_limits.max_buffer_size,
+            device_lost_rx: Some(lost_rx),
+            _device_lost_guard: lost_tx,
         })
+    }
+
+    /// 取出一次性的 `device.lost` 异步监听句柄（供 Worker / 主线程在后台等待设备丢失并自动重建）。
+    pub fn take_device_lost_monitor(&mut self) -> Option<DeviceLostMonitor> {
+        self.device_lost_rx
+            .take()
+            .map(|rx| DeviceLostMonitor { rx })
     }
 
     /// 返回适配器、色域、纹理上限与当前胶片库状态 JSON。
@@ -1025,6 +1093,23 @@ impl WebEngine {
             self.preview_state = next.clone();
         }
         self.get_history_snapshot_json()
+    }
+
+    /// 以指定初始状态重置干净撤销历史（打开新照片/载入 sidecar 时避免污染撤销栈）。
+    pub fn reset_history(
+        &mut self,
+        state_json: &str,
+        paper_locked: bool,
+    ) -> Result<String, JsValue> {
+        let state: EditState = serde_json::from_str(state_json)
+            .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
+        state
+            .validate()
+            .map_err(|e| JsValue::from_str(&format!("参数越界：{e}")))?;
+        self.paper_locked = paper_locked;
+        self.history = History::new(state.clone());
+        self.preview_state = state;
+        Ok(self.get_history_snapshot_json())
     }
 
     /// 全部复位为默认状态（保留自动测光可选由调用方传入 `exposure_baseline`），记一步撤销。
@@ -1514,15 +1599,7 @@ impl WebEngine {
             oy += tile;
         }
 
-        let resolved = self.library.resolve_state(&self.preview_state);
-        let film_name = resolved.negative.name.clone();
-        let paper_name = if resolved.negative.kind == StockKind::Reversal {
-            None
-        } else if let Some(ds) = resolved.direct_scan {
-            Some(ds.ascii_name().to_string())
-        } else {
-            Some(resolved.paper.name.clone())
-        };
+        let (film_name, paper_name) = export_exif_recipe_names(&self.library, &self.preview_state);
 
         let mut scheduler = chain::export_scheduler(
             &self.device,

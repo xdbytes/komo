@@ -1,6 +1,7 @@
 import { memo } from 'react';
-import { FolderOpen, Image as ImageIcon, Plus, Trash2 } from 'lucide-react';
+import { FolderOpen, Image as ImageIcon, Lock, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import type { FsDirectoryHandle } from '../../storage/directory';
 import { fileFormatTag } from '../../utils/format';
 import { StudioButton } from '../ui/Glass';
 
@@ -8,18 +9,27 @@ export interface FilmstripEntry {
   key: string;
   file: File;
   thumbUrl: string | null;
+  hasSidecar: boolean;
+  /** 若由 Chrome/Edge 本地目录打开，附带目录句柄以旁写 `<完整文件名>.spektrum`。 */
+  dirHandle?: FsDirectoryHandle;
 }
 
 export const FilmstripPane = memo(function FilmstripPane({
   entries,
   activeKey,
+  directoryName,
+  directoryWritable,
   onSelectEntry,
+  onOpenFolderClick,
   onAddPhotosClick,
   onClearEntries,
 }: {
   entries: readonly FilmstripEntry[];
   activeKey: string | null;
+  directoryName: string | null;
+  directoryWritable: boolean;
   onSelectEntry: (entry: FilmstripEntry) => void;
+  onOpenFolderClick: () => void;
   onAddPhotosClick: () => void;
   onClearEntries: () => void;
 }) {
@@ -27,29 +37,55 @@ export const FilmstripPane = memo(function FilmstripPane({
 
   return (
     <section className="glass-pane relative z-0 flex h-filmstrip w-full shrink-0 flex-row overflow-hidden">
-      {/* 左侧目录/照片信息区（164 px，与 desktop-ui.md 对齐） */}
+      {/* 左侧目录工具区（164 px，与 desktop-ui.md 对齐） */}
       <div className="flex h-full w-[164px] shrink-0 flex-col justify-between border-r border-studio-divider px-2.5 py-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <FolderOpen className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
-            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-studio-fg">
-              {t('browser.title')}
+            <span
+              title={directoryName ?? t('browser.title')}
+              className="min-w-0 flex-1 truncate text-xs font-semibold text-studio-fg"
+            >
+              {directoryName ?? t('browser.title')}
             </span>
+            {directoryName && !directoryWritable && (
+              <span title={t('web.folder_readonly_tooltip')} className="shrink-0 text-studio-muted">
+                <Lock className="h-3 w-3" strokeWidth={1.75} />
+              </span>
+            )}
           </div>
-          <span className="font-mono-nums text-[10.5px] text-studio-muted">
-            {t('browser.photo_count', { count: entries.length })}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono-nums text-[10.5px] text-studio-muted">
+              {t('browser.photo_count', { count: entries.length })}
+            </span>
+            {directoryName && directoryWritable && (
+              <span
+                title={t('web.folder_writable_tooltip')}
+                className="truncate text-[10px] text-studio-muted/85"
+              >
+                · .spektrum
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-0.5">
           <StudioButton
+            onClick={onOpenFolderClick}
+            title={t('browser.open_folder')}
+            aria-label={t('browser.open_folder')}
+            className="h-[24px] flex-1 justify-start px-1.5 text-[11px]"
+          >
+            <FolderOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">{t('web.open_folder_short')}</span>
+          </StudioButton>
+          <StudioButton
             onClick={onAddPhotosClick}
             title={t('web.add_photos')}
             aria-label={t('web.add_photos')}
-            className="h-[24px] px-1.5 text-[11px]"
+            className="h-[24px] px-1.5"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>{t('web.add_photos')}</span>
           </StudioButton>
           {entries.length > 0 && (
             <StudioButton
@@ -78,7 +114,11 @@ export const FilmstripPane = memo(function FilmstripPane({
               <button
                 key={entry.key}
                 type="button"
-                title={entry.file.name}
+                title={
+                  entry.hasSidecar
+                    ? `${entry.file.name} · ${t('web.has_sidecar_tooltip')}`
+                    : entry.file.name
+                }
                 onClick={() => onSelectEntry(entry)}
                 className={`flex h-[78px] w-[84px] shrink-0 flex-col items-center gap-1 rounded-control border p-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
                   active
@@ -105,6 +145,12 @@ export const FilmstripPane = memo(function FilmstripPane({
                   <span className="font-mono-nums pointer-events-none absolute bottom-0.5 left-0.5 rounded-[3px] bg-studio-cine-bg px-1 text-[8px] font-medium leading-[1.25] text-studio-photo-badge-fg">
                     {tag}
                   </span>
+                  {entry.hasSidecar && (
+                    <span
+                      aria-label={t('web.has_sidecar_tooltip')}
+                      className="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-studio-modified-dot shadow-sm"
+                    />
+                  )}
                 </div>
                 <span
                   className={`w-full truncate text-center text-[10px] leading-tight ${

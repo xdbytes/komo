@@ -259,19 +259,19 @@ export function supportsPrintSurface(gallery: StockGallery | null, state: EditSt
   return true;
 }
 
-/** 生成与桌面端舞台页头 100% 一致的当前胶片/相纸配方字符串。 */
-export function formatRecipeSubtitle(
+/** 生成与桌面端 100% 一致的胶片名与相纸名（彩色正片直扫时 `paperName = null`）。 */
+export function formatRecipeParts(
   state: EditState,
   gallery: StockGallery | null,
   gradeSpec: ParamSpec | null,
   t: TranslateFn,
-): string {
+): { filmName: string; paperName: string | null } {
   const filmTile = findStockTile(gallery, state.film.stock);
   const filmName = filmTile?.name ?? state.film.stock;
   const filmKind = getActiveFilmKind(gallery, state.film.stock);
 
   if (filmKind === 'reversal') {
-    return filmName;
+    return { filmName, paperName: null };
   }
 
   const surfaceOpt = PRINT_SURFACE_OPTIONS.find((s) => s.id === state.print.surface);
@@ -299,14 +299,14 @@ export function formatRecipeSubtitle(
           paper: bwPaperName,
           grade: gradeStr,
         });
-    return `${filmPart} → ${paperPart}`;
+    return { filmName: filmPart, paperName: paperPart };
   }
 
   if (state.print.paper === 'direct-scan-standard') {
-    return `${filmName} → ${t('inspector.direct_neg_scan_standard_full')}`;
+    return { filmName, paperName: t('inspector.direct_neg_scan_standard_full') };
   }
   if (state.print.paper === 'direct-scan-soft') {
-    return `${filmName} → ${t('inspector.direct_neg_scan_soft_full')}`;
+    return { filmName, paperName: t('inspector.direct_neg_scan_soft_full') };
   }
 
   const paperTile = findStockTile(gallery, state.print.paper);
@@ -315,7 +315,18 @@ export function formatRecipeSubtitle(
     supportsPrintSurface(gallery, state) && surfaceText
       ? t('inspector.paper_with_surface', { paper: paperName, surface: surfaceText })
       : paperName;
-  return `${filmName} → ${paperPart}`;
+  return { filmName, paperName: paperPart };
+}
+
+/** 生成与桌面端舞台页头 100% 一致的当前胶片/相纸配方字符串。 */
+export function formatRecipeSubtitle(
+  state: EditState,
+  gallery: StockGallery | null,
+  gradeSpec: ParamSpec | null,
+  t: TranslateFn,
+): string {
+  const { filmName, paperName } = formatRecipeParts(state, gallery, gradeSpec, t);
+  return paperName ? `${filmName} → ${paperName}` : filmName;
 }
 
 export function fileFormatTag(fileName: string): string {

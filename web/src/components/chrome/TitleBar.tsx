@@ -17,7 +17,6 @@ import {
   Sun,
   Undo2,
 } from 'lucide-react';
-import type { ExportFormat } from '../../engine/types';
 import { useI18n } from '../../i18n';
 import type { AppearanceMode, StageMatTone, StudioSettings } from '../../state/settings';
 import { MAX_GLASS_TRANSPARENCY } from '../../state/settings';
@@ -41,8 +40,7 @@ export function TitleBar({
   onUndo,
   onRedo,
   isExporting,
-  displaySpaceLabel,
-  onQuickExport,
+  onOpenExportDialog,
   settings,
   onUpdateSettings,
 }: {
@@ -61,33 +59,26 @@ export function TitleBar({
   onUndo: () => void;
   onRedo: () => void;
   isExporting: boolean;
-  displaySpaceLabel: string;
-  onQuickExport: (format: ExportFormat) => void;
+  onOpenExportDialog: () => void;
   settings: StudioSettings;
   onUpdateSettings: (patch: Partial<StudioSettings>) => void;
 }) {
   const { locale, setLocale, t } = useI18n();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement | null>(null);
-  const exportRef = useRef<HTMLDivElement | null>(null);
   const isMac = isMacPlatform();
 
   useEffect(() => {
-    if (!settingsOpen && !exportMenuOpen) return;
+    if (!settingsOpen) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (settingsOpen && settingsRef.current && !settingsRef.current.contains(target)) {
+      if (settingsRef.current && !settingsRef.current.contains(target)) {
         setSettingsOpen(false);
-      }
-      if (exportMenuOpen && exportRef.current && !exportRef.current.contains(target)) {
-        setExportMenuOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSettingsOpen(false);
-        setExportMenuOpen(false);
       }
     };
     window.addEventListener('mousedown', onDown);
@@ -96,7 +87,7 @@ export function TitleBar({
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [settingsOpen, exportMenuOpen]);
+  }, [settingsOpen]);
 
   const kSidebar = isMac ? '⌘B' : 'Ctrl+B';
   const kFilmstrip = isMac ? '⌘⇧B' : 'Ctrl+Shift+B';
@@ -104,6 +95,7 @@ export function TitleBar({
   const kOpen = isMac ? '⌘O' : 'Ctrl+O';
   const kUndo = isMac ? '⌘Z' : 'Ctrl+Z';
   const kRedo = isMac ? '⇧⌘Z' : 'Ctrl+Y';
+  const kExport = isMac ? '⌘E' : 'Ctrl+E';
 
   const glassPct = Math.round(settings.glassTransparency * 100);
 
@@ -198,7 +190,6 @@ export function TitleBar({
             active={settingsOpen}
             onClick={() => {
               setSettingsOpen((v) => !v);
-              setExportMenuOpen(false);
             }}
             title={t('web.appearance_and_language_tooltip')}
             aria-label={t('web.appearance_and_language')}
@@ -357,54 +348,23 @@ export function TitleBar({
           )}
         </div>
 
-        {/* 克制的描边导出入口（W2 轻量快速导出；W3 升级为完整流式落盘导出弹窗） */}
-        <div ref={exportRef} className="relative">
-          <StudioButton
-            variant={hasPhoto ? 'outline' : 'ghost'}
-            disabled={!canExport || isExporting}
-            onClick={() => {
-              setExportMenuOpen((v) => !v);
-              setSettingsOpen(false);
-            }}
-            title={t('command.export_tooltip')}
-            aria-expanded={exportMenuOpen}
-          >
-            {isExporting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
-            ) : (
-              <Share className="h-3.5 w-3.5" strokeWidth={1.75} />
-            )}
-            <span>{t('command.export')}</span>
-          </StudioButton>
-
-          {exportMenuOpen && canExport && (
-            <div className="glass-popover absolute right-0 top-[calc(100%+6px)] z-50 w-[240px] p-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setExportMenuOpen(false);
-                  onQuickExport('jpeg8');
-                }}
-                className="flex w-full items-center justify-between rounded-control px-2.5 py-1.5 text-left text-xs text-studio-fg transition-colors hover:bg-studio-hover cursor-pointer"
-              >
-                <span>{t('web.export_quick_jpeg')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setExportMenuOpen(false);
-                  onQuickExport('tiff16');
-                }}
-                className="flex w-full items-center justify-between rounded-control px-2.5 py-1.5 text-left text-xs text-studio-fg transition-colors hover:bg-studio-hover cursor-pointer"
-              >
-                <span>{t('web.export_quick_tiff')}</span>
-              </button>
-              <div className="mt-1 border-t border-studio-divider px-2.5 pb-1 pt-1.5 text-[10px] leading-snug text-studio-muted">
-                {t('web.export_space_hint', { space: displaySpaceLabel })}
-              </div>
-            </div>
+        {/* 克制的描边导出入口（打开完整导出模态框，⌘E / Ctrl+E） */}
+        <StudioButton
+          variant={hasPhoto ? 'outline' : 'ghost'}
+          disabled={!canExport || isExporting}
+          onClick={() => {
+            setSettingsOpen(false);
+            onOpenExportDialog();
+          }}
+          title={`${t('command.export_tooltip')} (${kExport})`}
+        >
+          {isExporting ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+          ) : (
+            <Share className="h-3.5 w-3.5" strokeWidth={1.75} />
           )}
-        </div>
+          <span>{t('command.export')}</span>
+        </StudioButton>
       </div>
     </header>
   );

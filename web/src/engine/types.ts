@@ -117,6 +117,22 @@ export interface TomlLoadResult {
   canRedo: boolean;
 }
 
+export interface TomlParseOutcome {
+  ok: boolean;
+  state?: EditState;
+  formatVersion?: number;
+  migrated?: boolean;
+  errorCode?: string;
+  foundVersion?: number;
+  supportedVersion: number;
+  message?: string;
+}
+
+export interface DeviceLostEvent {
+  reason: 'destroyed' | 'unknown' | 'worker-error' | string;
+  message: string;
+}
+
 export interface ExifData {
   make?: string | null;
   model?: string | null;
@@ -222,11 +238,15 @@ export interface RenderTransport {
   commitState(state: EditState): Promise<HistorySnapshot>;
   undo(): Promise<HistorySnapshot>;
   redo(): Promise<HistorySnapshot>;
+  resetHistory(state: EditState, paperLocked: boolean): Promise<HistorySnapshot>;
   resetAll(exposureBaseline: number): Promise<HistorySnapshot>;
   setPaperLocked(locked: boolean): void;
   getRecommendedPaper(stockId: string): Promise<string>;
   exportToml(): Promise<string>;
   importToml(text: string): Promise<TomlLoadResult>;
+  parseToml(text: string): Promise<TomlParseOutcome>;
+  stateToToml(state: EditState): Promise<string>;
+  validateState(state: EditState): Promise<EditState>;
   setViewport(
     zoomMode: ZoomMode,
     panX: number,
@@ -253,5 +273,6 @@ export interface RenderTransport {
   trimCaches(): void;
   onHistogram(cb: (hist: HistogramData) => void): () => void;
   onFrame(cb: (metrics: RenderFrameMetrics) => void): () => void;
+  onDeviceLost(cb: (ev: DeviceLostEvent) => void): () => void;
   dispose(): void;
 }

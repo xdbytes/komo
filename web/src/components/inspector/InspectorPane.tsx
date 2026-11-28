@@ -13,8 +13,10 @@ import {
   supportsPrintSurface,
 } from '../../utils/format';
 import { GlassBadge, PaneHeader, PanelSection, PillSwitch, StudioButton } from '../ui/Glass';
+import type { PresetRecord } from '../../storage/presets';
 import { HistogramPanel } from './HistogramPanel';
 import { ParamControl } from './ParamControl';
+import { PresetSection } from './PresetSection';
 
 function SwitchRow<T extends string>({
   label,
@@ -103,6 +105,16 @@ export const InspectorPane = memo(function InspectorPane({
   onCopySettings,
   onPasteSettings,
   onResetAll,
+  presets,
+  selectedPresetName,
+  includeExposureInPreset,
+  onSelectPreset,
+  onOpenSavePresetDialog,
+  onRequestDeletePreset,
+  onToggleIncludeExposure,
+  onImportPresetFile,
+  onExportPresetFile,
+  onCopyRecipeLink,
 }: {
   transport: RenderTransport | null;
   themeKey: string;
@@ -122,6 +134,16 @@ export const InspectorPane = memo(function InspectorPane({
   onCopySettings: () => void;
   onPasteSettings: () => void;
   onResetAll: () => void;
+  presets: readonly PresetRecord[];
+  selectedPresetName: string;
+  includeExposureInPreset: boolean;
+  onSelectPreset: (name: string) => void;
+  onOpenSavePresetDialog: () => void;
+  onRequestDeletePreset: (name: string) => void;
+  onToggleIncludeExposure: (checked: boolean) => void;
+  onImportPresetFile: (file: File) => void;
+  onExportPresetFile: () => void;
+  onCopyRecipeLink: () => void;
 }) {
   const { t } = useI18n();
   const isMac = isMacPlatform();
@@ -297,6 +319,21 @@ export const InspectorPane = memo(function InspectorPane({
       <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 pt-1">
         {/* 64 px 极简直方图（完全局部订阅，零父树重渲染） */}
         <HistogramPanel transport={transport} hasPhoto={hasPhoto} themeKey={themeKey} />
+
+        {/* 预设平铺分组（直方图下方、胶片分组上方） */}
+        <PresetSection
+          presets={presets}
+          selectedPresetName={selectedPresetName}
+          includeExposure={includeExposureInPreset}
+          disabled={disabled}
+          onSelectPreset={onSelectPreset}
+          onOpenSaveDialog={onOpenSavePresetDialog}
+          onRequestDeletePreset={onRequestDeletePreset}
+          onToggleIncludeExposure={onToggleIncludeExposure}
+          onImportPresetFile={onImportPresetFile}
+          onExportPresetFile={onExportPresetFile}
+          onCopyRecipeLink={onCopyRecipeLink}
+        />
 
         {/* 胶片分组（负片 / 正片 / 黑白负片） */}
         <PanelSection title={filmSectionTitle} divided>

@@ -1,0 +1,221 @@
+import { useEffect } from 'react';
+import { Download, X } from 'lucide-react';
+import type { ExportFormat, ExportSpace } from '../../engine/types';
+import { useI18n } from '../../i18n';
+import { supportsSaveFilePicker } from '../../storage/directory';
+import { StudioButton } from '../ui/Glass';
+
+function RadioRow({
+  checked,
+  disabled = false,
+  label,
+  onSelect,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={onSelect}
+      className={`flex w-full items-center gap-2.5 rounded-control px-2 py-1.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
+        disabled
+          ? 'cursor-not-allowed opacity-40'
+          : checked
+            ? 'bg-studio-active text-studio-fg font-medium cursor-pointer'
+            : 'text-studio-fg/90 hover:bg-studio-hover cursor-pointer'
+      }`}
+    >
+      <span
+        className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+          checked ? 'border-studio-fg' : 'border-studio-input-border'
+        }`}
+      >
+        {checked && <span className="h-1.5 w-1.5 rounded-full bg-studio-fg" />}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </button>
+  );
+}
+
+/**
+ * 完整无限制成品导出模态框（OUT-01 / WEB-02，1:1 对齐 desktop-ui.md 与 export_dialog.rs）：
+ * - 外层 `glass-pane` + 一级 `glass-section` 分组卡，绝不卡套卡，零硬编码色值；
+ * - JPEG 8 位（质量 95，sRGB / Display P3）与 TIFF 16 位无损（sRGB / Display P3 / Adobe RGB）；
+ * - 切换至 JPEG 时若原为 Adobe RGB 自动回落 Display P3；
+ * - 点击导出按钮在同步用户手势内触发回调，供 Chrome/Edge 立即弹出 `showSaveFilePicker()`。
+ */
+export function ExportDialog({
+  open,
+  format,
+  space,
+  photoWidth,
+  photoHeight,
+  filmDisplayName,
+  paperDisplayName,
+  onChangeFormat,
+  onChangeSpace,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  format: ExportFormat;
+  space: ExportSpace;
+  photoWidth: number;
+  photoHeight: number;
+  filmDisplayName: string;
+  paperDisplayName: string | null;
+  onChangeFormat: (format: ExportFormat) => void;
+  onChangeSpace: (space: ExportSpace) => void;
+  onClose: () => void;
+  onConfirm: (format: ExportFormat, space: ExportSpace) => void;
+}) {
+  const { t } = useI18n();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const allowAdobe = format === 'tiff16';
+  const hasNativePicker = supportsSaveFilePicker();
+  const isReversal = paperDisplayName === null;
+
+  const handleFormatSelect = (next: ExportFormat) => {
+    onChangeFormat(next);
+    if (next === 'jpeg8' && space === 'adobe_rgb') {
+      onChangeSpace('display_p3');
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="export-dialog-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-studio-cine-bg/55 p-4 backdrop-blur-sm"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="glass-pane flex w-full max-w-[468px] flex-col overflow-hidden rounded-dialog">
+        {/* 页头 */}
+        <div className="flex items-center justify-between border-b border-studio-divider px-4 py-3">
+          <h2 id="export-dialog-title" className="text-sm font-semibold text-studio-fg">
+            {t('export.dialog_title')}
+          </h2>
+          <StudioButton onClick={onClose} aria-label={t('command.close')}>
+            <X className="h-4 w-4" strokeWidth={1.75} />
+          </StudioButton>
+        </div>
+
+        {/* 内容区：严格一级 glass-section 分组卡 */}
+        <div className="flex flex-col gap-3.5 p-4">
+          {/* 文件格式 */}
+          <div className="glass-section flex flex-col gap-2 p-3">
+            <span className="text-xs font-semibold text-studio-muted">{t('export.format')}</span>
+            <div role="radiogroup" aria-label={t('export.format')} className="flex flex-col gap-1">
+              <RadioRow
+                checked={format === 'jpeg8'}
+                label={t('export.format_jpeg')}
+                onSelect={() => handleFormatSelect('jpeg8')}
+              />
+              <RadioRow
+                checked={format === 'tiff16'}
+                label={t('export.format_tiff')}
+                onSelect={() => handleFormatSelect('tiff16')}
+              />
+            </div>
+          </div>
+
+          {/* 色彩空间 */}
+          <div className="glass-section flex flex-col gap-2 p-3">
+            <span className="text-xs font-semibold text-studio-muted">
+              {t('export.color_space')}
+            </span>
+            <div
+              role="radiogroup"
+              aria-label={t('export.color_space')}
+              className="flex flex-col gap-1"
+            >
+              <RadioRow
+                checked={space === 'srgb'}
+                label={t('export.space_srgb')}
+                onSelect={() => onChangeSpace('srgb')}
+              />
+              <RadioRow
+                checked={space === 'display_p3'}
+                label={t('export.space_p3')}
+                onSelect={() => onChangeSpace('display_p3')}
+              />
+              <RadioRow
+                checked={space === 'adobe_rgb'}
+                disabled={!allowAdobe}
+                label={t('export.space_adobe')}
+                onSelect={() => {
+                  if (allowAdobe) onChangeSpace('adobe_rgb');
+                }}
+              />
+            </div>
+          </div>
+
+          {/* 导出摘要（像素尺寸 / 当前配方 / ICC 与 EXIF 说明） */}
+          <div className="glass-section flex flex-col gap-2 p-3 text-xs text-studio-muted">
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0">{t('export.summary_size')}</span>
+              <span className="font-mono-nums font-medium text-studio-fg">
+                {photoWidth} × {photoHeight}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <span className="shrink-0">
+                {isReversal ? t('export.summary_reversal_stock') : t('export.summary_stock')}
+              </span>
+              <span className="min-w-0 truncate text-right font-medium text-studio-fg">
+                {isReversal ? filmDisplayName : `${filmDisplayName} → ${paperDisplayName}`}
+              </span>
+            </div>
+
+            <div className="border-t border-studio-divider pt-2 leading-relaxed">
+              {isReversal ? t('export.summary_metadata_reversal') : t('export.summary_metadata')}
+            </div>
+          </div>
+        </div>
+
+        {/* 底栏动作 */}
+        <div className="flex items-center justify-end gap-2 border-t border-studio-divider px-4 py-3">
+          <StudioButton variant="outline" onClick={onClose}>
+            {t('command.cancel')}
+          </StudioButton>
+          <StudioButton
+            variant="primary"
+            onClick={() => {
+              // 注意：同步用户手势内直接触发，保证 Chrome/Edge showSaveFilePicker 不报 SecurityError
+              onConfirm(format, space);
+            }}
+          >
+            <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>
+              {hasNativePicker ? t('export.confirm_button') : t('web.export_download_button')}
+            </span>
+          </StudioButton>
+        </div>
+      </div>
+    </div>
+  );
+}
