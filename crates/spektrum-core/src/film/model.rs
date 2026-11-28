@@ -163,6 +163,52 @@ impl NegativeModel {
             grain,
         })
     }
+
+    /// 用外部持久化缓存（如 Web OPFS）恢复的 `DyeCurve` 直接组装相机胶片模型，跳过 4096 点牛顿反解。
+    pub(super) fn from_cached_curve(
+        stock: &FilmStock,
+        curve: DyeCurve,
+    ) -> Result<Self, ModelError> {
+        if !stock.kind.is_camera_film() {
+            return Err(ModelError::Kind {
+                id: stock.id.clone(),
+                expected: StockKind::Negative,
+            });
+        }
+        let exposure_settings = stock.exposure.expect("相机胶片的胶片包校验过 [exposure]");
+        let spatial = stock.spatial.expect("相机胶片的胶片包校验过 [spatial]");
+        let gran_data = stock
+            .granularity
+            .as_ref()
+            .expect("相机胶片的胶片包校验过 [granularity]");
+        let mono = stock.kind.is_bw_negative();
+        let c_max = max_dye_amounts(&curve);
+        let is_reversal = stock.kind == StockKind::Reversal;
+        let has_donor = stock.donor_sensitivity.is_some() && spatial.donor.is_some();
+        let neutral_comp = neutral_comp_curve(&curve, c_max, is_reversal, &spatial);
+        let granularity = Arc::new(granularity_lut(gran_data));
+        let grain = GrainTileCache::new(GrainRecipe::build(
+            &stock.id,
+            stock.kind,
+            &curve,
+            c_max,
+            &granularity,
+        ));
+        Ok(Self {
+            id: stock.id.clone(),
+            kind: stock.kind,
+            mono,
+            log_h_ref: exposure_settings.log_h_ref,
+            c_max,
+            has_donor,
+            exposure: Arc::new(ExposureTables::new(stock)),
+            curve: Arc::new(curve),
+            neutral_comp: Arc::new(neutral_comp),
+            spatial,
+            granularity,
+            grain,
+        })
+    }
 }
 
 /// 只和印放介质有关的表和常数（第 14、15、25 节）：换负片时不用重建。
@@ -228,6 +274,41 @@ impl PaperModel {
                 scan_range,
                 effective_surface,
             )),
+            xyz_to_rgb,
+            white_rgb,
+        })
+    }
+
+    /// 用外部持久化缓存恢复的 `DyeCurve` 与 65³ `scan` 表直接组装印放介质模型。
+    pub(super) fn from_cached(
+        paper: &FilmStock,
+        surface: PrintSurface,
+        curve: Arc<DyeCurve>,
+        scan: Arc<Lut3>,
+    ) -> Result<Self, ModelError> {
+        if !paper.kind.is_print_media() {
+            return Err(ModelError::Kind {
+                id: paper.id.clone(),
+                expected: StockKind::Paper,
+            });
+        }
+        let effective_surface = if paper.kind == StockKind::Paper {
+            surface
+        } else {
+            PrintSurface::Clean
+        };
+        let (xyz_to_rgb, white_rgb) = if paper.kind == StockKind::PrintFilm {
+            print_film_scan_setup(paper)?
+        } else {
+            let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+            let white_rgb = scan_base_white_rgb(paper, &xyz_to_rgb);
+            (xyz_to_rgb, white_rgb)
+        };
+        Ok(Self {
+            id: paper.id.clone(),
+            surface: effective_surface,
+            curve,
+            scan,
             xyz_to_rgb,
             white_rgb,
         })
@@ -544,6 +625,66 @@ impl FilmModel {
         model
     }
 
+    /// 用外部持久化缓存恢复的 33³ 印放表与自动平衡直接组装光学印放模型。
+    pub(super) fn from_cached_optical(
+        negative_model: &NegativeModel,
+        paper_model: &PaperModel,
+        print: Lut3,
+        balance: [f64; 3],
+    ) -> Self {
+        Self {
+            negative: negative_model.id.clone(),
+            kind: StockKind::Negative,
+            mono: false,
+            log_h_ref: negative_model.log_h_ref,
+            c_max: negative_model.c_max,
+            has_donor: negative_model.has_donor,
+            exposure: negative_model.exposure.clone(),
+            negative_curve: negative_model.curve.clone(),
+            spatial: negative_model.spatial,
+            neutral_comp: negative_model.neutral_comp.clone(),
+            granularity: negative_model.granularity.clone(),
+            grain: negative_model.grain.clone(),
+            output: PrintOutput::Optical(OpticalPrint {
+                paper: paper_model.id.clone(),
+                print,
+                paper_curve: paper_model.curve.clone(),
+                balance,
+                surface: paper_model.surface,
+            }),
+            scan: paper_model.scan.clone(),
+            xyz_to_rgb: paper_model.xyz_to_rgb,
+            white_rgb: paper_model.white_rgb,
+        }
+    }
+
+    /// 用外部持久化缓存恢复的 65³ 透射扫描表直接组装反转片直扫模型。
+    pub(super) fn from_cached_reversal(
+        reversal: &FilmStock,
+        negative_model: &NegativeModel,
+        scan: Arc<Lut3>,
+    ) -> Self {
+        let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+        Self {
+            negative: negative_model.id.clone(),
+            kind: StockKind::Reversal,
+            mono: false,
+            log_h_ref: negative_model.log_h_ref,
+            c_max: negative_model.c_max,
+            has_donor: negative_model.has_donor,
+            exposure: negative_model.exposure.clone(),
+            negative_curve: negative_model.curve.clone(),
+            spatial: negative_model.spatial,
+            neutral_comp: negative_model.neutral_comp.clone(),
+            granularity: negative_model.granularity.clone(),
+            grain: negative_model.grain.clone(),
+            output: PrintOutput::DirectScan,
+            scan,
+            white_rgb: scan_base_white_rgb(reversal, &xyz_to_rgb),
+            xyz_to_rgb,
+        }
+    }
+
     /// 反转片前段表建好以后，再建直接透射扫描表（规格第 21.5 节）。
     pub(super) fn assemble_reversal(
         reversal: &FilmStock,
@@ -629,17 +770,38 @@ pub fn exposure_table_with_donor(
 ) -> Vec<[f64; 4]> {
     let weights = exposure_weights(film, sensitivity, light);
     let donor_weights = donor_sensitivity.map(|s| exposure_weight_single(film, s, light));
-    jh::coefficients()
-        .iter()
-        .map(|&c| {
-            let f = jh::reflectance(c);
-            let rgb = weights.map(|w| w.iter().zip(&f).map(|(w, f)| w * f).sum());
-            let cl = donor_weights
-                .as_ref()
-                .map_or(0.0, |w| w.iter().zip(&f).map(|(w, f)| w * f).sum());
-            [rgb[0], rgb[1], rgb[2], cl]
-        })
-        .collect()
+    let w0 = &weights[0];
+    let w1 = &weights[1];
+    let w2 = &weights[2];
+    match donor_weights {
+        Some(wd) => jh::reflectances()
+            .iter()
+            .map(|f| {
+                let (mut r, mut g, mut b, mut cl) = (0.0, 0.0, 0.0, 0.0);
+                for i in 0..COUNT {
+                    let v = f[i];
+                    r += w0[i] * v;
+                    g += w1[i] * v;
+                    b += w2[i] * v;
+                    cl += wd[i] * v;
+                }
+                [r, g, b, cl]
+            })
+            .collect(),
+        None => jh::reflectances()
+            .iter()
+            .map(|f| {
+                let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
+                for i in 0..COUNT {
+                    let v = f[i];
+                    r += w0[i] * v;
+                    g += w1[i] * v;
+                    b += w2[i] * v;
+                }
+                [r, g, b, 0.0]
+            })
+            .collect(),
+    }
 }
 
 /// 规格 4.5：场景光源 `light` 照明时的三层曝光表（3 × 65² 个节点，兼容单测调用）。
@@ -780,7 +942,122 @@ pub fn spectral_density(base: &Spectrum, dyes: &[Spectrum; 3], c: [f64; 3]) -> S
     std::array::from_fn(|i| base[i] + c[0] * dyes[0][i] + c[1] * dyes[1][i] + c[2] * dyes[2][i])
 }
 
-/// 规格 11.2：解 D_k[base + Σ c_j d_j] − D_k[base] = `target`_k。牛顿法，雅可比用差分，残差最大分量
+/// 预计算好归一化光谱权重与解析雅可比系数的反解上下文：
+/// - 每次牛顿迭代仅算 1 次 81 波长 `exp(-ln10 · Σ c_j d_j)`，三通道共用同一份透过率光谱，
+///   并用精确解析雅可比 `J_{k,j} = (Σ W_k T d_j) / (Σ W_k T)` 取代有限差分（消除 12× 冗余 `pow`）。
+pub(crate) struct InvertContext {
+    norm_weights: [Spectrum; 3],
+    w_dye: [[Spectrum; 3]; 3],
+    dyes: [Spectrum; 3],
+    base_trans: Spectrum,
+    base_density: [f64; 3],
+}
+
+impl InvertContext {
+    pub(crate) fn new(products: &[Spectrum; 3], dyes: &[Spectrum; 3], base: &Spectrum) -> Self {
+        let norm_weights: [Spectrum; 3] = std::array::from_fn(|k| {
+            let total: f64 = products[k].iter().sum();
+            let inv = 1.0 / total;
+            std::array::from_fn(|i| products[k][i] * inv)
+        });
+        let w_dye: [[Spectrum; 3]; 3] = std::array::from_fn(|k| {
+            std::array::from_fn(|j| std::array::from_fn(|i| norm_weights[k][i] * dyes[j][i]))
+        });
+        let base_trans: Spectrum =
+            std::array::from_fn(|i| (-std::f64::consts::LN_10 * base[i]).exp());
+        let base_density: [f64; 3] = std::array::from_fn(|k| {
+            let mut s = 0.0;
+            for i in 0..COUNT {
+                s += norm_weights[k][i] * base_trans[i];
+            }
+            -s.log10()
+        });
+        Self {
+            norm_weights,
+            w_dye,
+            dyes: *dyes,
+            base_trans,
+            base_density,
+        }
+    }
+
+    #[inline]
+    fn eval(&self, c: [f64; 3], target: [f64; 3]) -> ([f64; 3], [f64; 3], Spectrum) {
+        let mut trans = [0.0; COUNT];
+        let (c0, c1, c2) = (c[0], c[1], c[2]);
+        let (d0, d1, d2) = (&self.dyes[0], &self.dyes[1], &self.dyes[2]);
+        let (w0, w1, w2) = (
+            &self.norm_weights[0],
+            &self.norm_weights[1],
+            &self.norm_weights[2],
+        );
+        let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
+        for i in 0..COUNT {
+            let d = c0 * d0[i] + c1 * d1[i] + c2 * d2[i];
+            let t = self.base_trans[i] * (-std::f64::consts::LN_10 * d).exp();
+            trans[i] = t;
+            s0 += w0[i] * t;
+            s1 += w1[i] * t;
+            s2 += w2[i] * t;
+        }
+        let s = [s0, s1, s2];
+        let r = [
+            -s0.log10() - self.base_density[0] - target[0],
+            -s1.log10() - self.base_density[1] - target[1],
+            -s2.log10() - self.base_density[2] - target[2],
+        ];
+        (r, s, trans)
+    }
+
+    pub(crate) fn invert(&self, target: [f64; 3], init: [f64; 3]) -> Option<[f64; 3]> {
+        let norm = |r: [f64; 3]| r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
+        let mut c = init;
+        let (mut r, mut s, mut trans) = self.eval(c, target);
+        let mut r_norm = norm(r);
+        for _ in 0..NEWTON_ITERATIONS {
+            if max_abs(r) < NEWTON_TOLERANCE {
+                return Some(c);
+            }
+            let mut jacobian = [[0.0; 3]; 3];
+            for k in 0..3 {
+                let inv_sk = 1.0 / s[k];
+                let (wd0, wd1, wd2) = (&self.w_dye[k][0], &self.w_dye[k][1], &self.w_dye[k][2]);
+                let (mut a0, mut a1, mut a2) = (0.0, 0.0, 0.0);
+                for i in 0..COUNT {
+                    let t = trans[i];
+                    a0 += wd0[i] * t;
+                    a1 += wd1[i] * t;
+                    a2 += wd2[i] * t;
+                }
+                jacobian[k][0] = a0 * inv_sk;
+                jacobian[k][1] = a1 * inv_sk;
+                jacobian[k][2] = a2 * inv_sk;
+            }
+            let step = solve3(jacobian, r)?;
+            let mut t = 1.0;
+            loop {
+                let next = [c[0] - t * step[0], c[1] - t * step[1], c[2] - t * step[2]];
+                let (rn, sn, tn) = self.eval(next, target);
+                let rn_norm = norm(rn);
+                if rn_norm < r_norm {
+                    c = next;
+                    r = rn;
+                    s = sn;
+                    trans = tn;
+                    r_norm = rn_norm;
+                    break;
+                }
+                t *= 0.5;
+                if t < 1e-6 {
+                    return (max_abs(r) < NEWTON_TOLERANCE).then_some(c);
+                }
+            }
+        }
+        (max_abs(r) < NEWTON_TOLERANCE).then_some(c)
+    }
+}
+
+/// 规格 11.2：解 D_k[base + Σ c_j d_j] − D_k[base] = `target`_k。牛顿法解析雅可比，残差最大分量
 /// < 10⁻¹²；牛顿步使残差变大时步长减半。从 `init` 开始。
 pub fn invert(
     products: &[Spectrum; 3],
@@ -789,45 +1066,7 @@ pub fn invert(
     target: [f64; 3],
     init: [f64; 3],
 ) -> Option<[f64; 3]> {
-    let base_density = integral_densities(products, base);
-    let residual = |c: [f64; 3]| {
-        let d = integral_densities(products, &spectral_density(base, dyes, c));
-        [0, 1, 2].map(|k| d[k] - base_density[k] - target[k])
-    };
-    let norm = |r: [f64; 3]| r.iter().map(|v| v * v).sum::<f64>();
-    let mut c = init;
-    let mut r = residual(c);
-    for _ in 0..NEWTON_ITERATIONS {
-        if max_abs(r) < NEWTON_TOLERANCE {
-            return Some(c);
-        }
-        let mut jacobian = [[0.0; 3]; 3];
-        for j in 0..3 {
-            let h = 1e-7;
-            let mut d = c;
-            d[j] += h;
-            let rd = residual(d);
-            for k in 0..3 {
-                jacobian[k][j] = (rd[k] - r[k]) / h;
-            }
-        }
-        let step = solve3(jacobian, r)?;
-        let mut t = 1.0;
-        loop {
-            let next = [0, 1, 2].map(|j| c[j] - t * step[j]);
-            let rn = residual(next);
-            if norm(rn) < norm(r) {
-                c = next;
-                r = rn;
-                break;
-            }
-            t *= 0.5;
-            if t < 1e-6 {
-                return (max_abs(r) < NEWTON_TOLERANCE).then_some(c);
-            }
-        }
-    }
-    (max_abs(r) < NEWTON_TOLERANCE).then_some(c)
+    InvertContext::new(products, dyes, base).invert(target, init)
 }
 
 /// 规格 11.2（负片，Status M，base = 最小密度）、第 14 节（相纸/电影正片，Status A）、第 21.2 节
@@ -865,6 +1104,7 @@ pub fn dye_curve(stock: &FilmStock) -> Result<DyeCurve, ModelError> {
         .characteristic
         .clone()
         .map(|c| c.iter().map(|p| p[1]).fold(f64::MAX, f64::min));
+    let solver = InvertContext::new(&products, &stock.dye, &base);
     let mut values = vec![[0.0; 3]; DYE_CURVE_POINTS];
     let mut init = [0.0; 3];
     if stock.kind == StockKind::Reversal {
@@ -872,12 +1112,12 @@ pub fn dye_curve(stock: &FilmStock) -> Result<DyeCurve, ModelError> {
             let x = curve_x([x0, x1], n);
             let target: [f64; 3] =
                 std::array::from_fn(|k| curve_at(&stock.characteristic[k], x) - minimum[k]);
-            let c = invert(&products, &stock.dye, &base, target, init).ok_or_else(|| {
-                ModelError::Inversion {
+            let c = solver
+                .invert(target, init)
+                .ok_or_else(|| ModelError::Inversion {
                     id: stock.id.clone(),
                     log_h: x,
-                }
-            })?;
+                })?;
             values[n] = c;
             init = c;
         }
@@ -886,12 +1126,12 @@ pub fn dye_curve(stock: &FilmStock) -> Result<DyeCurve, ModelError> {
             let x = curve_x([x0, x1], n);
             let target: [f64; 3] =
                 std::array::from_fn(|k| curve_at(&stock.characteristic[k], x) - minimum[k]);
-            let c = invert(&products, &stock.dye, &base, target, init).ok_or_else(|| {
-                ModelError::Inversion {
+            let c = solver
+                .invert(target, init)
+                .ok_or_else(|| ModelError::Inversion {
                     id: stock.id.clone(),
                     log_h: x,
-                }
-            })?;
+                })?;
             *slot = c;
             init = c;
         }
@@ -968,14 +1208,16 @@ pub fn print_table(negative: &FilmStock, paper: &FilmStock, range: [[f64; 2]; 3]
         .sum();
         raw.map(|w| w / total)
     });
+    let (w0, w1, w2) = (&weights[0], &weights[1], &weights[2]);
     table3(PRINT_TABLE_SIZE, range, &negative.dye, |transmittance| {
-        weights.map(|w| {
-            w.iter()
-                .zip(transmittance)
-                .map(|(w, t)| w * t)
-                .sum::<f64>()
-                .log10()
-        })
+        let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
+        for i in 0..COUNT {
+            let t = transmittance[i];
+            s0 += w0[i] * t;
+            s1 += w1[i] * t;
+            s2 += w2[i] * t;
+        }
+        [s0.log10(), s1.log10(), s2.log10()]
     })
 }
 
@@ -1074,21 +1316,34 @@ pub fn scan_table_with_surface(
                     .sum::<f64>()
         })
     };
-    table3(SCAN_TABLE_SIZE, range, &paper.dye, |transmittance| {
-        std::array::from_fn(|k| {
-            let sum: f64 = weights[k]
-                .iter()
-                .zip(transmittance)
-                .map(|(w, r)| w * r)
-                .sum();
-            let xyz_k = if effective_surface == PrintSurface::Clean {
-                sum
-            } else {
-                scale * sum + flare_xyz[k]
-            };
-            xyz_k.log10()
+    let (w0, w1, w2) = (&weights[0], &weights[1], &weights[2]);
+    if effective_surface == PrintSurface::Clean {
+        table3(SCAN_TABLE_SIZE, range, &paper.dye, |transmittance| {
+            let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
+            for i in 0..COUNT {
+                let t = transmittance[i];
+                s0 += w0[i] * t;
+                s1 += w1[i] * t;
+                s2 += w2[i] * t;
+            }
+            [s0.log10(), s1.log10(), s2.log10()]
         })
-    })
+    } else {
+        table3(SCAN_TABLE_SIZE, range, &paper.dye, |transmittance| {
+            let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
+            for i in 0..COUNT {
+                let t = transmittance[i];
+                s0 += w0[i] * t;
+                s1 += w1[i] * t;
+                s2 += w2[i] * t;
+            }
+            [
+                (scale * s0 + flare_xyz[0]).log10(),
+                (scale * s1 + flare_xyz[1]).log10(),
+                (scale * s2 + flare_xyz[2]).log10(),
+            ]
+        })
+    }
 }
 
 /// 规格 15：片基白（p = 0）的工作空间 RGB，输出逐通道除以它使未曝光片基恒为 (1, 1, 1)（D-28）。
@@ -1142,23 +1397,37 @@ pub(crate) fn table3_with_threads(
     let mut nodes = vec![[0.0; 3]; size * size * size];
     let threads = threads.min(size);
     let slab = size * size;
-    let fill_chunk = |chunk_index: usize, per_thread: usize, chunk: &mut [[f64; 3]]| {
-        for (offset, value) in chunk.iter_mut().enumerate() {
-            let index = chunk_index * slab * per_thread + offset;
-            let (i, j, k) = (index % size, (index / size) % size, index / slab);
-            let spectrum: Spectrum =
-                std::array::from_fn(|l| factors[0][i][l] * factors[1][j][l] * factors[2][k][l]);
-            *value = node(&spectrum);
+    let fill_chunk = |k_start: usize, chunk: &mut [[f64; 3]]| {
+        let mut jk = [0.0; COUNT];
+        let mut spectrum = [0.0; COUNT];
+        for (offset, k_slab) in chunk.chunks_mut(slab).enumerate() {
+            let k = k_start + offset;
+            let fk = &factors[2][k];
+            for j in 0..size {
+                let fj = &factors[1][j];
+                for l in 0..COUNT {
+                    jk[l] = fj[l] * fk[l];
+                }
+                let row = &mut k_slab[j * size..(j + 1) * size];
+                for (i, value) in row.iter_mut().enumerate() {
+                    let fi = &factors[0][i];
+                    for l in 0..COUNT {
+                        spectrum[l] = fi[l] * jk[l];
+                    }
+                    *value = node(&spectrum);
+                }
+            }
         }
     };
     if threads <= 1 {
-        fill_chunk(0, size, &mut nodes);
+        fill_chunk(0, &mut nodes);
     } else {
         let per_thread = size.div_ceil(threads);
         std::thread::scope(|scope| {
             for (chunk_index, chunk) in nodes.chunks_mut(slab * per_thread).enumerate() {
+                let k_start = chunk_index * per_thread;
                 let fill_chunk = &fill_chunk;
-                scope.spawn(move || fill_chunk(chunk_index, per_thread, chunk));
+                scope.spawn(move || fill_chunk(k_start, chunk));
             }
         });
     }

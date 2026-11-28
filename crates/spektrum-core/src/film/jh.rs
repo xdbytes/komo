@@ -81,6 +81,12 @@ pub fn reflectance(c: Coefficients) -> Spectrum {
     })
 }
 
+/// 全部 3 × 65² 个节点预计算好的反射率光谱（全局常量缓存，避免 26 款相机胶片重复算百万次 `sqrt`）。
+pub fn reflectances() -> &'static [Spectrum] {
+    static REFLECTANCES: OnceLock<Vec<Spectrum>> = OnceLock::new();
+    REFLECTANCES.get_or_init(|| coefficients().iter().map(|&c| reflectance(c)).collect())
+}
+
 /// 规格 4.1 的色度约定：反射率在 D65 下的颜色，按 CIE 1931 2°、5 nm 求和。
 pub struct Colorimetry {
     /// D65 × x̄、ȳ、z̄ / Σ D65 ȳ：反射率 1 的 Y = 1。

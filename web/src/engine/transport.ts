@@ -44,7 +44,7 @@ class WorkerRenderTransport implements RenderTransport {
     number,
     { resolve: (v: unknown) => void; reject: (e: Error) => void }
   >();
-  private thumbCallbacks = new Map<number, (frame: ThumbnailResult) => void>();
+  private thumbCallbacks = new Map<number, (frames: ThumbnailResult[]) => void>();
   private exportCallbacks = new Map<number, (p: ExportProgress) => void>();
   private histListeners = new Set<(h: HistogramData) => void>();
   private frameListeners = new Set<(m: RenderFrameMetrics) => void>();
@@ -94,15 +94,26 @@ class WorkerRenderTransport implements RenderTransport {
         for (const cb of this.histListeners) cb(msg.data as HistogramData);
       } else if (msg.type === 'frame') {
         for (const cb of this.frameListeners) cb(msg.metrics as RenderFrameMetrics);
-      } else if (msg.type === 'thumbFrame') {
+      } else if (msg.type === 'thumbBatch') {
         const cb = this.thumbCallbacks.get(msg.reqId);
         if (cb) {
-          cb({
-            index: msg.index,
-            width: msg.width,
-            height: msg.height,
-            rgba: new Uint8ClampedArray(msg.rgbaBuffer as ArrayBuffer),
-          });
+          cb(msg.frames as ThumbnailResult[]);
+        }
+      } else if (msg.type === 'thumbBatchRaw') {
+        const cb = this.thumbCallbacks.get(msg.reqId);
+        if (cb) {
+          const indices = msg.indices as number[];
+          const width = msg.width as number;
+          const height = msg.height as number;
+          const allBuf = msg.rgbaBuffer as ArrayBuffer;
+          const frameBytes = width * height * 4;
+          const frames: ThumbnailResult[] = indices.map((index, i) => ({
+            index,
+            width,
+            height,
+            rgba: new Uint8ClampedArray(allBuf, i * frameBytes, frameBytes),
+          }));
+          cb(frames);
         }
       } else if (msg.type === 'exportProgress') {
         const cb = this.exportCallbacks.get(msg.reqId);
@@ -178,10 +189,20 @@ class WorkerRenderTransport implements RenderTransport {
     return this.call<PhotoMeta | null>({ type: 'openEmbeddedPreview', buffer }, [buffer]);
   }
 
-  openRawDecoded(pixelsBuffer: ArrayBuffer, metaJson: string) {
-    return this.call<PhotoMeta>({ type: 'openRawDecoded', pixelsBuffer, metaJson }, [
-      pixelsBuffer,
-    ]);
+  openRawDecoded(
+    pixelsBuffer: ArrayBuffer,
+    metaJson: string,
+    opts?: { deferRender?: boolean },
+  ) {
+    return this.call<PhotoMeta>(
+      {
+        type: 'openRawDecoded',
+        pixelsBuffer,
+        metaJson,
+        deferRender: Boolean(opts?.deferRender),
+      },
+      [pixelsBuffer],
+    );
   }
 
   previewState(state: EditState) {
@@ -264,12 +285,17 @@ class WorkerRenderTransport implements RenderTransport {
   async renderThumbnails(
     maxSide: number,
     paperLocked: boolean,
-    onFrame: (frame: ThumbnailResult) => void,
+    onBatch: (frames: ThumbnailResult[]) => void,
+    priorityIndices?: number[],
   ): Promise<void> {
     const reqId = this.nextId++;
-    this.thumbCallbacks.set(reqId, onFrame);
+    this.thumbCallbacks.set(reqId, onBatch);
     try {
-      await this.call({ type: 'renderThumbnails', maxSide, paperLocked }, undefined, reqId);
+      await this.call(
+        { type: 'renderThumbnails', maxSide, paperLocked, priorityIndices },
+        undefined,
+        reqId,
+      );
     } finally {
       this.thumbCallbacks.delete(reqId);
     }
@@ -433,8 +459,11 @@ export class SpektrumEngine {
 
     eng.visibilityHandler = () => {
       if (document.visibilityState === 'hidden') {
+        // 仅释放 GPU 临时显存（保留已建 CPU LUT 缓存避免切回重算），且只回收空闲 RAW Worker
         eng.transport.releaseCaches();
-        eng.rawManager.terminateNow('tab-hidden');
+        if (eng.rawManager.getStatus().state === 'idle') {
+          eng.rawManager.terminateNow('tab-hidden');
+        }
       }
     };
     document.addEventListener('visibilitychange', eng.visibilityHandler);
@@ -485,6 +514,7 @@ export class SpektrumEngine {
     file: File,
     opts?: {
       autoExpose?: boolean;
+      deferRawRender?: boolean;
       onEmbeddedPreview?: (meta: PhotoMeta, elapsedMs: number) => void;
       onLog?: (line: string) => void;
     },
@@ -497,7 +527,9 @@ export class SpektrumEngine {
       opts?.onLog?.('检测到解码中切图：已立即 terminate() 旧 RAW Worker 取消并回收内存');
     }
 
-    const buffer = await file.arrayBuffer();
+    // 仅读前 64 KiB 识别 RAW/DNG，避免先阻塞等待整份 60–120 MiB 读盘完毕
+    const headLen = Math.min(file.size, 65_536);
+    const headBuf = await file.slice(0, headLen).arrayBuffer();
     if (gen !== this.openGeneration) {
       return {
         fileName: file.name,
@@ -510,7 +542,7 @@ export class SpektrumEngine {
       };
     }
 
-    const headSlice = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 65_536));
+    const headSlice = new Uint8Array(headBuf);
     const isRaw = await this.transport.isRawFile(headSlice, file.name);
     if (gen !== this.openGeneration) {
       return {
@@ -528,6 +560,18 @@ export class SpektrumEngine {
       // 切到常规图时顺手回收任何挂起的 RAW Worker
       this.rawManager.terminateNow('open-regular');
       opts?.onLog?.(`常规图直走 RenderWorker（零下载 spektrum-web-raw.wasm）：${file.name}`);
+      const buffer = await file.arrayBuffer();
+      if (gen !== this.openGeneration) {
+        return {
+          fileName: file.name,
+          isRaw: false,
+          embeddedPreviewMs: null,
+          rawDecodeMs: null,
+          meta: {} as PhotoMeta,
+          autoExposureEv: null,
+          cancelled: true,
+        };
+      }
       const meta = await this.transport.openRegularPhoto(buffer);
       let autoExposureEv: number | null = null;
       if (opts?.autoExpose && gen === this.openGeneration) {
@@ -543,12 +587,19 @@ export class SpektrumEngine {
       };
     }
 
-    // RAW 路径：先复制一份缓冲给 RenderWorker 秒提内嵌预览，主缓冲零拷贝移交 RawWorker
+    // RAW 路径：并行读取前 12 MiB 供 RenderWorker 秒提内嵌预览（零复制整份 120 MiB 文件、控制 Render Worker 堆峰值）
+    // 与完整文件字节流移交 RawWorker 解码。
+    const EMBEDDED_SLICE_LIMIT = 12 * 1024 * 1024;
     let embeddedPreviewMs: number | null = null;
     const tEmb0 = performance.now();
-    const previewCopy = buffer.slice(0);
-    const embPromise = this.transport
-      .openEmbeddedPreview(previewCopy)
+    const fullBufPromise = file.arrayBuffer();
+    const embPromise = file
+      .slice(0, Math.min(file.size, EMBEDDED_SLICE_LIMIT))
+      .arrayBuffer()
+      .then((previewSlice) => {
+        if (gen !== this.openGeneration) return null;
+        return this.transport.openEmbeddedPreview(previewSlice);
+      })
       .then((embMeta) => {
         if (embMeta && gen === this.openGeneration) {
           embeddedPreviewMs = performance.now() - tEmb0;
@@ -559,6 +610,19 @@ export class SpektrumEngine {
         }
       })
       .catch(() => {});
+
+    const buffer = await fullBufPromise;
+    if (gen !== this.openGeneration) {
+      return {
+        fileName: file.name,
+        isRaw: true,
+        embeddedPreviewMs,
+        rawDecodeMs: null,
+        meta: {} as PhotoMeta,
+        autoExposureEv: null,
+        cancelled: true,
+      };
+    }
 
     opts?.onLog?.(`触发按需 RAW Worker 解码：${file.name}（${(file.size / 1048576).toFixed(1)} MiB）`);
     let rawOut;
@@ -600,7 +664,9 @@ export class SpektrumEngine {
       `RAW Worker 完成：${rawOut.width}×${rawOut.height}，WASM 加载 ${rawOut.wasmLoadMs.toFixed(1)} ms，解码+高光恢复 ${rawOut.decodeMs.toFixed(1)} ms，Transferable 移交 ${(rawOut.pixelsBuffer.byteLength / 1048576).toFixed(1)} MiB`,
     );
 
-    const meta = await this.transport.openRawDecoded(rawOut.pixelsBuffer, rawOut.metaJson);
+    const meta = await this.transport.openRawDecoded(rawOut.pixelsBuffer, rawOut.metaJson, {
+      deferRender: opts?.deferRawRender,
+    });
     let autoExposureEv: number | null = null;
     if (opts?.autoExpose && gen === this.openGeneration) {
       autoExposureEv = await this.transport.computeAutoExposure();

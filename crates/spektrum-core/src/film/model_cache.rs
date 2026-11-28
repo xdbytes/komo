@@ -232,6 +232,134 @@ impl ModelCache {
         self.pairs.lock().unwrap().len()
     }
 
+    pub fn has_negative(&self, id: &str) -> bool {
+        self.negatives
+            .lock()
+            .expect("负片缓存的锁中毒")
+            .get(id)
+            .and_then(|slot| slot.get())
+            .is_some_and(Result::is_ok)
+    }
+
+    pub fn has_paper(&self, id: &str, surface: PrintSurface) -> bool {
+        self.papers
+            .lock()
+            .expect("相纸缓存的锁中毒")
+            .get(&(id.to_string(), surface))
+            .and_then(|slot| slot.get())
+            .is_some_and(Result::is_ok)
+    }
+
+    pub fn has_reversal(&self, id: &str) -> bool {
+        self.reversals
+            .lock()
+            .expect("反转片缓存的锁中毒")
+            .get(id)
+            .and_then(|slot| slot.get())
+            .is_some_and(Result::is_ok)
+    }
+
+    pub fn has_direct_unmix(&self, id: &str) -> bool {
+        self.direct_unmix
+            .lock()
+            .expect("直扫去串色表缓存的锁中毒")
+            .get(id)
+            .and_then(|slot| slot.get())
+            .is_some_and(Result::is_ok)
+    }
+
+    pub fn has_pair(&self, neg_id: &str, paper_id: &str, surface: PrintSurface) -> bool {
+        self.pairs
+            .lock()
+            .expect("配对缓存的锁中毒")
+            .iter()
+            .find(|((n, p, s), _)| n == neg_id && p == paper_id && *s == surface)
+            .and_then(|(_, slot)| slot.get())
+            .is_some_and(Result::is_ok)
+    }
+
+    pub fn get_cached_negative(&self, id: &str) -> Option<Arc<NegativeModel>> {
+        self.negatives
+            .lock()
+            .expect("负片缓存的锁中毒")
+            .get(id)
+            .and_then(|slot| slot.get())
+            .and_then(|res| res.as_ref().ok().cloned())
+    }
+
+    pub fn get_cached_paper(&self, id: &str, surface: PrintSurface) -> Option<Arc<PaperModel>> {
+        self.papers
+            .lock()
+            .expect("相纸缓存的锁中毒")
+            .get(&(id.to_string(), surface))
+            .and_then(|slot| slot.get())
+            .and_then(|res| res.as_ref().ok().cloned())
+    }
+
+    pub fn get_cached_reversal(&self, id: &str) -> Option<Arc<FilmModel>> {
+        self.reversals
+            .lock()
+            .expect("反转片缓存的锁中毒")
+            .get(id)
+            .and_then(|slot| slot.get())
+            .and_then(|res| res.as_ref().ok().cloned())
+    }
+
+    pub fn get_cached_direct_unmix(&self, id: &str) -> Option<Arc<Lut3>> {
+        self.direct_unmix
+            .lock()
+            .expect("直扫去串色表缓存的锁中毒")
+            .get(id)
+            .and_then(|slot| slot.get())
+            .and_then(|res| res.as_ref().ok().cloned())
+    }
+
+    pub fn get_cached_pair(
+        &self,
+        neg_id: &str,
+        paper_id: &str,
+        surface: PrintSurface,
+    ) -> Option<Arc<FilmModel>> {
+        self.pairs
+            .lock()
+            .expect("配对缓存的锁中毒")
+            .iter()
+            .find(|((n, p, s), _)| n == neg_id && p == paper_id && *s == surface)
+            .and_then(|(_, slot)| slot.get())
+            .and_then(|res| res.as_ref().ok().cloned())
+    }
+
+    pub fn insert_negative(&self, id: &str, model: Arc<NegativeModel>) {
+        let slot = single_slot(&self.negatives, id);
+        let _ = slot.set(Ok(model));
+    }
+
+    pub fn insert_paper(&self, id: &str, surface: PrintSurface, model: Arc<PaperModel>) {
+        let slot = paper_slot(&self.papers, id, surface);
+        let _ = slot.set(Ok(model));
+    }
+
+    pub fn insert_reversal(&self, id: &str, model: Arc<FilmModel>) {
+        let slot = single_slot(&self.reversals, id);
+        let _ = slot.set(Ok(model));
+    }
+
+    pub fn insert_direct_unmix(&self, id: &str, lut: Arc<Lut3>) {
+        let slot = single_slot(&self.direct_unmix, id);
+        let _ = slot.set(Ok(lut));
+    }
+
+    pub fn insert_pair(
+        &self,
+        neg_id: &str,
+        paper_id: &str,
+        surface: PrintSurface,
+        model: Arc<FilmModel>,
+    ) {
+        let slot = self.pair_slot_by_id(neg_id, paper_id, surface);
+        let _ = slot.set(Ok(model));
+    }
+
     #[cfg(test)]
     pub fn negative_count(&self) -> usize {
         self.negatives.lock().unwrap().len()

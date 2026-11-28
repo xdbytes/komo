@@ -178,6 +178,9 @@ export function App() {
   const activeEntryRef = useRef<FilmstripEntry | null>(null);
   const activeFingerprintRef = useRef<string | null>(null);
   const requestedFilmstripThumbsRef = useRef<Set<string>>(new Set());
+  const filmstripQueueRef = useRef<FilmstripEntry[]>([]);
+  const filmstripWorkersActiveRef = useRef(0);
+  const filmstripGenRef = useRef(0);
 
   const [directoryName, setDirectoryName] = useState<string | null>(null);
   const [directoryWritable, setDirectoryWritable] = useState(false);
@@ -205,10 +208,30 @@ export function App() {
 
   // 左侧胶片栏实时 GPU 缩略图 & 单线程冷建 LUT 微加载态
   const [stockThumbs, setStockThumbs] = useState<Map<number, string>>(() => new Map());
+  const stockThumbUrlsRef = useRef<Map<number, string>>(new Map());
+  const thumbFallbackCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const thumbRenderedKeyRef = useRef<string>('');
   const builtLutsRef = useRef<Set<string>>(new Set());
   const [buildingStockId, setBuildingStockId] = useState<string | null>(null);
   const [buildingStockName, setBuildingStockName] = useState<string | null>(null);
+
+  const clearStockThumbs = useCallback(() => {
+    for (const url of stockThumbUrlsRef.current.values()) {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+    }
+    stockThumbUrlsRef.current.clear();
+    setStockThumbs(new Map());
+    thumbRenderedKeyRef.current = '';
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      for (const url of stockThumbUrlsRef.current.values()) {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      }
+      stockThumbUrlsRef.current.clear();
+    };
+  }, []);
 
   // 预设管理与弹窗状态
   const [presets, setPresets] = useState<PresetRecord[]>([]);
@@ -588,46 +611,89 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [showMobileGuide, webGpuUnsupported, showToast, t]);
 
-  // ── 左栏 GPU 实时缩略图（折叠时不渲染，展开自动补渲） ───────────────────
+  // ── 左栏 GPU 实时缩略图（折叠时不渲染；RAW 内嵌预览即刻出图，16 位 RAW 就绪后合批毫秒级无缝刷新） ──
   useEffect(() => {
     const eng = engineRef.current;
-    if (!eng || !photoMeta || photoMeta.isEmbeddedPreview || !gallery) return;
+    if (!eng || !photoMeta || !gallery) return;
 
     if (!sidebarOpen) {
       eng.transport.cancelThumbnails();
       return;
     }
 
-    const renderKey = `${photoGen}:${gallery.total_tiles}:${history?.paperLocked ? 1 : 0}`;
+    const stageTag = photoMeta.isEmbeddedPreview ? 'emb' : 'full';
+    const renderKey = `${photoGen}:${stageTag}:${photoMeta.width}x${photoMeta.height}:${gallery.total_tiles}:${history?.paperLocked ? 1 : 0}`;
     if (thumbRenderedKeyRef.current === renderKey) return;
     thumbRenderedKeyRef.current = renderKey;
 
-    let cancelled = false;
-    const localMap = new Map<number, string>();
-    let flushCount = 0;
+    // 优先排序：当前选中胶片/相纸最先出，其次是左栏首屏可见的前 18 款彩负与正片
+    const priorityIndices: number[] = [];
+    const curState = liveStateRef.current;
+    if (curState) {
+      const activeFilmTile = findStockTile(gallery, curState.film.stock);
+      if (activeFilmTile) priorityIndices.push(activeFilmTile.index);
+      const activePaperTile = findStockTile(gallery, curState.print.paper);
+      if (activePaperTile) priorityIndices.push(activePaperTile.index);
+    }
+    for (const [, tiles] of gallery.negative_groups) {
+      for (const tile of tiles) priorityIndices.push(tile.index);
+    }
+    for (const [, tiles] of gallery.reversal_groups) {
+      for (const tile of tiles) priorityIndices.push(tile.index);
+    }
 
-    void eng.transport
-      .renderThumbnails(160, Boolean(history?.paperLocked), (frame: ThumbnailResult) => {
-        if (cancelled) return;
-        const c = document.createElement('canvas');
+    let cancelled = false;
+
+    const frameToUrl = (frame: ThumbnailResult): string | null => {
+      if (frame.blob) {
+        return URL.createObjectURL(frame.blob);
+      }
+      if (!frame.rgba) return null;
+      let c = thumbFallbackCanvasRef.current;
+      if (!c) {
+        c = document.createElement('canvas');
+        thumbFallbackCanvasRef.current = c;
+      }
+      if (c.width !== frame.width || c.height !== frame.height) {
         c.width = frame.width;
         c.height = frame.height;
-        const ctx = c.getContext('2d');
-        if (!ctx) return;
-        ctx.putImageData(
-          new ImageData(new Uint8ClampedArray(frame.rgba), frame.width, frame.height),
-          0,
-          0,
-        );
-        localMap.set(frame.index, c.toDataURL('image/jpeg', 0.84));
-        flushCount++;
-        if (flushCount === 1 || flushCount % 3 === 0) {
-          setStockThumbs(new Map(localMap));
-        }
-      })
+      }
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      ctx.putImageData(
+        new ImageData(new Uint8ClampedArray(frame.rgba), frame.width, frame.height),
+        0,
+        0,
+      );
+      return c.toDataURL('image/jpeg', 0.85);
+    };
+
+    void eng.transport
+      .renderThumbnails(
+        160,
+        Boolean(history?.paperLocked),
+        (frames: ThumbnailResult[]) => {
+          if (cancelled || frames.length === 0) return;
+          const map = stockThumbUrlsRef.current;
+          let changed = false;
+          for (const frame of frames) {
+            const nextUrl = frameToUrl(frame);
+            if (!nextUrl) continue;
+            const prevUrl = map.get(frame.index);
+            if (prevUrl && prevUrl.startsWith('blob:')) {
+              URL.revokeObjectURL(prevUrl);
+            }
+            map.set(frame.index, nextUrl);
+            changed = true;
+          }
+          if (changed) {
+            setStockThumbs(new Map(map));
+          }
+        },
+        priorityIndices,
+      )
       .then(() => {
         if (!cancelled) {
-          setStockThumbs(new Map(localMap));
           for (const entry of eng.manifest.stocks) {
             builtLutsRef.current.add(entry.id);
           }
@@ -652,6 +718,8 @@ export function App() {
       if (!eng) return;
 
       const { file, key } = entry;
+      // 切图第一时间中断上一张图的缩略图批次，防止 Render Worker 队列堵住随后的 parseToml / isRawFile / openEmbeddedPreview
+      eng.transport.cancelThumbnails();
       activeEntryRef.current = entry;
       activeFingerprintRef.current = null;
       sidecarLockedRef.current = false;
@@ -666,8 +734,7 @@ export function App() {
       setZoomMode('fit');
       panRef.current = { x: 0, y: 0 };
       setCompareOriginal(false);
-      setStockThumbs(new Map());
-      thumbRenderedKeyRef.current = '';
+      clearStockThumbs();
       eng.transport.setViewport('fit', 0, 0, false, 'settled');
 
       try {
@@ -722,9 +789,11 @@ export function App() {
           }
         }
 
-        // 3. 打开并上传照片到 GPU（若无 sidecar 则执行入片自动测光作为该照片曝光基准）
+        // 3. 打开并上传照片到 GPU（若无 sidecar 则执行入片自动测光作为该照片曝光基准；
+        //    RAW 解码完后延后至 resetHistory 一次性以正确初始状态渲染，避免白渲一帧旧状态）
         const res = await eng.openFile(file, {
           autoExpose: loadedSidecarState === null,
+          deferRawRender: true,
           onEmbeddedPreview: (meta, ms) => {
             setPhotoMeta(meta);
             setEmbeddedMs(ms);
@@ -800,10 +869,10 @@ export function App() {
         setIsOpening(false);
       }
     },
-    [t],
+    [clearStockThumbs, t],
   );
 
-  // 异步提取底部照片条缩略图 + 探测 IndexedDB 是否已有本地保存的参数指示点
+  // 异步限流提取底部照片条缩略图（最多 3 并发 + 合并刷新），避免打开大目录时数十张 RAW 同时读 4 MiB 抢占主图 I/O
   useEffect(() => {
     const pending = entries.filter(
       (e) => e.thumbUrl === null && !requestedFilmstripThumbsRef.current.has(e.key),
@@ -812,25 +881,97 @@ export function App() {
 
     for (const entry of pending) {
       requestedFilmstripThumbsRef.current.add(entry.key);
-      void extractFilmstripThumbnail(entry.file).then((thumbUrl) => {
-        if (!thumbUrl) return;
-        setEntries((prev) =>
-          prev.map((item) => (item.key === entry.key ? { ...item, thumbUrl } : item)),
-        );
-      });
-      if (!entry.hasSidecar) {
-        void computePhotoFingerprint(entry.file)
-          .then((fp) => idbHasSidecar(fp))
-          .then((exists) => {
-            if (!exists) return;
-            setEntries((prev) =>
-              prev.map((item) => (item.key === entry.key ? { ...item, hasSidecar: true } : item)),
-            );
-          })
-          .catch(() => {});
+      filmstripQueueRef.current.push(entry);
+    }
+
+    const gen = filmstripGenRef.current;
+    const thumbUpdates = new Map<string, string>();
+    const sidecarUpdates = new Set<string>();
+    let flushTimer: number | null = null;
+
+    const flush = () => {
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer);
+        flushTimer = null;
       }
+      if (gen !== filmstripGenRef.current || (thumbUpdates.size === 0 && sidecarUpdates.size === 0)) {
+        return;
+      }
+      const thumbsSnap = new Map(thumbUpdates);
+      const sidecarsSnap = new Set(sidecarUpdates);
+      thumbUpdates.clear();
+      sidecarUpdates.clear();
+      setEntries((prev) =>
+        prev.map((item) => {
+          const nextThumb = thumbsSnap.get(item.key);
+          const nextSidecar = sidecarsSnap.has(item.key);
+          if (nextThumb === undefined && !nextSidecar) return item;
+          return {
+            ...item,
+            thumbUrl: nextThumb ?? item.thumbUrl,
+            hasSidecar: nextSidecar ? true : item.hasSidecar,
+          };
+        }),
+      );
+    };
+
+    const scheduleFlush = () => {
+      if (thumbUpdates.size + sidecarUpdates.size >= 4) {
+        flush();
+      } else if (flushTimer === null) {
+        flushTimer = window.setTimeout(flush, 80);
+      }
+    };
+
+    const CONCURRENCY = 3;
+    const runWorker = async () => {
+      filmstripWorkersActiveRef.current++;
+      try {
+        while (gen === filmstripGenRef.current) {
+          const entry = filmstripQueueRef.current.shift();
+          if (!entry) break;
+          const thumbUrl = await extractFilmstripThumbnail(entry.file);
+          if (gen !== filmstripGenRef.current) break;
+          if (thumbUrl) {
+            thumbUpdates.set(entry.key, thumbUrl);
+            scheduleFlush();
+          }
+          if (!entry.hasSidecar) {
+            try {
+              const fp = await computePhotoFingerprint(entry.file);
+              if (gen !== filmstripGenRef.current) break;
+              const exists = await idbHasSidecar(fp);
+              if (gen === filmstripGenRef.current && exists) {
+                sidecarUpdates.add(entry.key);
+                scheduleFlush();
+              }
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } finally {
+        filmstripWorkersActiveRef.current--;
+        if (filmstripWorkersActiveRef.current === 0) {
+          flush();
+        }
+      }
+    };
+
+    while (
+      filmstripWorkersActiveRef.current < CONCURRENCY &&
+      filmstripQueueRef.current.length > 0
+    ) {
+      void runWorker();
     }
   }, [entries]);
+
+  useEffect(() => {
+    return () => {
+      filmstripGenRef.current++;
+      filmstripQueueRef.current.length = 0;
+    };
+  }, []);
 
   const addFilesAndOpenFirst = useCallback(
     (files: File[], droppedDirName?: string | null) => {
@@ -844,6 +985,8 @@ export function App() {
       }));
 
       if (droppedDirName) {
+        filmstripGenRef.current++;
+        filmstripQueueRef.current.length = 0;
         requestedFilmstripThumbsRef.current.clear();
         activeDirHandleRef.current = null;
         setDirectoryName(droppedDirName);
@@ -878,6 +1021,8 @@ export function App() {
           showToast(t('web.folder_empty_toast'));
           return;
         }
+        filmstripGenRef.current++;
+        filmstripQueueRef.current.length = 0;
         requestedFilmstripThumbsRef.current.clear();
         activeDirHandleRef.current = opened.dirHandle ?? null;
         setDirectoryName(opened.directoryName);
@@ -1761,6 +1906,8 @@ export function App() {
             if (files.length > 0) showToast(t('web.folder_empty_toast'));
             return;
           }
+          filmstripGenRef.current++;
+          filmstripQueueRef.current.length = 0;
           requestedFilmstripThumbsRef.current.clear();
           activeDirHandleRef.current = null;
           setDirectoryName(collected.directoryName);
@@ -1916,6 +2063,8 @@ export function App() {
               onOpenFolderClick={() => void handleOpenFolder()}
               onAddPhotosClick={triggerFilePicker}
               onClearEntries={() => {
+                filmstripGenRef.current++;
+                filmstripQueueRef.current.length = 0;
                 requestedFilmstripThumbsRef.current.clear();
                 activeDirHandleRef.current = null;
                 setDirectoryName(null);

@@ -31,8 +31,12 @@ const PUBLIC_FILMS_DIR = join(WEB_DIR, 'public', 'films');
 const EXPECTED_WASM_BINDGEN = '0.2.130';
 const EXPECTED_WASM_OPT = '133';
 
-function run(cmd, args, cwd = ROOT_DIR) {
-  execFileSync(cmd, args, { cwd, stdio: 'inherit' });
+function run(cmd, args, cwd = ROOT_DIR, extraEnv = {}) {
+  execFileSync(cmd, args, {
+    cwd,
+    stdio: 'inherit',
+    env: { ...process.env, ...extraEnv },
+  });
 }
 
 function capture(cmd, args) {
@@ -59,20 +63,28 @@ function checkTools() {
 }
 
 function buildWasmPair() {
-  console.log('==> 编译双 WASM (spektrum-web-render + spektrum-web-raw, --profile wasm-release wasm32)...');
-  run('cargo', [
-    'build',
-    '--manifest-path',
-    join(ROOT_DIR, 'Cargo.toml'),
-    '-p',
-    'spektrum-web-render',
-    '-p',
-    'spektrum-web-raw',
-    '--profile',
-    'wasm-release',
-    '--target',
-    'wasm32-unknown-unknown',
-  ]);
+  console.log(
+    '==> 编译双 WASM (spektrum-web-render + spektrum-web-raw, --profile wasm-release wasm32 +simd128)...',
+  );
+  const existingRustflags = process.env.RUSTFLAGS ? `${process.env.RUSTFLAGS} ` : '';
+  run(
+    'cargo',
+    [
+      'build',
+      '--manifest-path',
+      join(ROOT_DIR, 'Cargo.toml'),
+      '-p',
+      'spektrum-web-render',
+      '-p',
+      'spektrum-web-raw',
+      '--profile',
+      'wasm-release',
+      '--target',
+      'wasm32-unknown-unknown',
+    ],
+    ROOT_DIR,
+    { RUSTFLAGS: `${existingRustflags}-C target-feature=+simd128` },
+  );
 
   const targets = [
     {
@@ -115,6 +127,7 @@ function buildWasmPair() {
       '--enable-nontrapping-float-to-int',
       '--enable-sign-ext',
       '--enable-mutable-globals',
+      '--enable-simd',
       bgWasm,
       '-o',
       optWasm,

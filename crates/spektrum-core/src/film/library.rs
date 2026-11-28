@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use super::bw::DEFAULT_BW_PAPER;
 use super::direct_scan::{DirectScanProfile, is_direct_scan_id};
@@ -17,16 +17,52 @@ pub const DEFAULT_NEGATIVE: &str = "kodak-portra-400";
 /// 默认的相纸：Supra Endura（2026-11-26 Phase 1 修订 D-34，与默认负片 Portra 400 的推荐相纸一致）。
 pub const DEFAULT_PAPER: &str = "kodak-supra-endura";
 
-/// 胶片包的集合。至少要有一款负片和一款相纸。建好的表也留在这里（[`FilmLibrary::model`]），
-/// 共用同一个库的各路渲染（预览、缩略图、导出）不重复建。
 #[derive(Clone, Debug)]
-pub struct FilmLibrary {
+struct LibraryCatalog {
     stocks: BTreeMap<String, Arc<FilmStock>>,
     default_negative: Arc<FilmStock>,
     default_paper: Arc<FilmStock>,
     /// 默认的黑白相纸；库里没有黑白负片时可以没有（film-data.md 第 4 节）。
     default_bw_paper: Option<Arc<FilmStock>>,
-    models: Arc<ModelCache>,
+}
+
+impl LibraryCatalog {
+    fn from_map(map: BTreeMap<String, Arc<FilmStock>>) -> Result<Self, LibraryError> {
+        let default_negative = map
+            .get(DEFAULT_NEGATIVE)
+            .filter(|s| s.kind == StockKind::Negative)
+            .or_else(|| map.values().find(|s| s.kind == StockKind::Negative))
+            .cloned()
+            .ok_or(LibraryError::Missing(StockKind::Negative))?;
+        let default_paper = map
+            .get(DEFAULT_PAPER)
+            .filter(|s| s.kind.is_print_media())
+            .or_else(|| map.values().find(|s| s.kind.is_print_media()))
+            .cloned()
+            .ok_or(LibraryError::Missing(StockKind::Paper))?;
+        let default_bw_paper = map
+            .get(DEFAULT_BW_PAPER)
+            .filter(|s| s.kind.is_bw_paper())
+            .or_else(|| map.values().find(|s| s.kind.is_bw_paper()))
+            .cloned();
+        if default_bw_paper.is_none() && map.values().any(|s| s.kind.is_bw_negative()) {
+            return Err(LibraryError::Missing(StockKind::BwPaper));
+        }
+        Ok(Self {
+            stocks: map,
+            default_negative,
+            default_paper,
+            default_bw_paper,
+        })
+    }
+}
+
+/// 胶片包的集合。至少要有一款负片和一款相纸。建好的表也留在这里（[`FilmLibrary::model`]），
+/// 共用同一个库的各路渲染（预览、缩略图、导出）不重复建；支持就地增补胶片包而无需重建 GPU 管线。
+#[derive(Clone, Debug)]
+pub struct FilmLibrary {
+    catalog: Arc<RwLock<LibraryCatalog>>,
+    pub(super) models: Arc<ModelCache>,
 }
 
 /// 编辑状态里的编号查出来的一对。
@@ -55,77 +91,43 @@ impl FilmLibrary {
                 return Err(LibraryError::Duplicate(id));
             }
         }
-        let default_negative = map
-            .get(DEFAULT_NEGATIVE)
-            .filter(|s| s.kind == StockKind::Negative)
-            .or_else(|| map.values().find(|s| s.kind == StockKind::Negative))
-            .cloned()
-            .ok_or(LibraryError::Missing(StockKind::Negative))?;
-        let default_paper = map
-            .get(DEFAULT_PAPER)
-            .filter(|s| s.kind.is_print_media())
-            .or_else(|| map.values().find(|s| s.kind.is_print_media()))
-            .cloned()
-            .ok_or(LibraryError::Missing(StockKind::Paper))?;
-        let default_bw_paper = map
-            .get(DEFAULT_BW_PAPER)
-            .filter(|s| s.kind.is_bw_paper())
-            .or_else(|| map.values().find(|s| s.kind.is_bw_paper()))
-            .cloned();
-        if default_bw_paper.is_none() && map.values().any(|s| s.kind.is_bw_negative()) {
-            return Err(LibraryError::Missing(StockKind::BwPaper));
-        }
-        let models = Arc::new(ModelCache::new(map.len()));
+        let catalog = LibraryCatalog::from_map(map)?;
+        let models = Arc::new(ModelCache::new(catalog.stocks.len()));
         Ok(Self {
-            stocks: map,
-            default_negative,
-            default_paper,
-            default_bw_paper,
+            catalog: Arc::new(RwLock::new(catalog)),
             models,
         })
     }
 
-    /// 在已有胶片库基础上动态增补新的第 4 版胶片包（Web 端按需懒加载胶片包用，D-42）。
-    ///
-    /// 复用同一份底层 `ModelCache`，已建好的 3D LUT 查找表与负片模型完全保留不重算；
-    /// 已存在同 `id` 的胶片包自动忽略（幂等）。
-    pub fn with_added_stocks(
+    /// 就地动态增补新的第 4 版胶片包（Web 端按需懒加载胶片包用，D-42）：
+    /// - 共享同一 `Arc<FilmLibrary>` 的所有 `Scheduler`（主预览、缩略图、导出）立即可见，**无需重建 GPU 管线**；
+    /// - 保留既有 `ModelCache` 全部已建查找表不重算；已存在同 `id` 的胶片包自动忽略（幂等）；
+    /// - 返回增补后的胶片包总数。
+    pub fn add_stocks(
         &self,
         added: impl IntoIterator<Item = FilmStock>,
-    ) -> Result<Self, LibraryError> {
-        let mut map = self.stocks.clone();
+    ) -> Result<usize, LibraryError> {
+        let mut guard = self.catalog.write().expect("胶片库目录锁中毒");
+        let mut map = guard.stocks.clone();
         for stock in added {
             map.entry(stock.id.clone())
                 .or_insert_with(|| Arc::new(stock));
         }
-        let default_negative = map
-            .get(DEFAULT_NEGATIVE)
-            .filter(|s| s.kind == StockKind::Negative)
-            .or_else(|| map.values().find(|s| s.kind == StockKind::Negative))
-            .cloned()
-            .ok_or(LibraryError::Missing(StockKind::Negative))?;
-        let default_paper = map
-            .get(DEFAULT_PAPER)
-            .filter(|s| s.kind.is_print_media())
-            .or_else(|| map.values().find(|s| s.kind.is_print_media()))
-            .cloned()
-            .ok_or(LibraryError::Missing(StockKind::Paper))?;
-        let default_bw_paper = map
-            .get(DEFAULT_BW_PAPER)
-            .filter(|s| s.kind.is_bw_paper())
-            .or_else(|| map.values().find(|s| s.kind.is_bw_paper()))
-            .cloned();
-        if default_bw_paper.is_none() && map.values().any(|s| s.kind.is_bw_negative()) {
-            return Err(LibraryError::Missing(StockKind::BwPaper));
-        }
-        self.models.ensure_pair_capacity(map.len());
-        Ok(Self {
-            stocks: map,
-            default_negative,
-            default_paper,
-            default_bw_paper,
-            models: Arc::clone(&self.models),
-        })
+        let next = LibraryCatalog::from_map(map)?;
+        let count = next.stocks.len();
+        *guard = next;
+        drop(guard);
+        self.models.ensure_pair_capacity(count);
+        Ok(count)
+    }
+
+    /// 在已有胶片库基础上动态增补新的第 4 版胶片包（兼容旧入口，内部等价于 [`Self::add_stocks`]）。
+    pub fn with_added_stocks(
+        &self,
+        added: impl IntoIterator<Item = FilmStock>,
+    ) -> Result<Self, LibraryError> {
+        self.add_stocks(added)?;
+        Ok(self.clone())
     }
 
     /// 这一组胶片/印放的模型，`resolved` 由 [`FilmLibrary::resolve`] 给出。建过的直接给（规格第 7.1 节）。
@@ -183,31 +185,50 @@ impl FilmLibrary {
         self.models.reversal_count()
     }
 
-    pub fn get(&self, id: &str) -> Option<&Arc<FilmStock>> {
-        self.stocks.get(id)
+    pub fn get(&self, id: &str) -> Option<Arc<FilmStock>> {
+        self.catalog
+            .read()
+            .expect("胶片库目录锁中毒")
+            .stocks
+            .get(id)
+            .cloned()
     }
 
     /// 彩色负片按品类推荐的默认印放介质编号（修订 D-34，film-data.md 第 3.3 节）：
     /// 若胶片包声明了 `recommended_paper` 且该介质在库中可用（或为内置底片直扫），返回之；
     /// 否则退回库默认相纸（`kodak-supra-endura`）。
-    pub fn recommended_paper(&self, stock_id: &str) -> &str {
-        if let Some(stock) = self.stocks.get(stock_id)
+    pub fn recommended_paper(&self, stock_id: &str) -> String {
+        let catalog = self.catalog.read().expect("胶片库目录锁中毒");
+        if let Some(stock) = catalog.stocks.get(stock_id)
             && stock.kind == StockKind::Negative
             && let Some(rec) = stock.recommended_paper.as_deref()
             && (is_direct_scan_id(rec)
-                || self
+                || catalog
                     .stocks
                     .get(rec)
                     .is_some_and(|paper| paper.kind.is_print_media()))
         {
-            return rec;
+            return rec.to_string();
         }
-        &self.default_paper.id
+        catalog.default_paper.id.clone()
     }
 
     /// 全部胶片包，按编号排。
-    pub fn stocks(&self) -> impl Iterator<Item = &Arc<FilmStock>> {
-        self.stocks.values()
+    pub fn stocks(&self) -> std::vec::IntoIter<Arc<FilmStock>> {
+        let list: Vec<Arc<FilmStock>> = self
+            .catalog
+            .read()
+            .expect("胶片库目录锁中毒")
+            .stocks
+            .values()
+            .cloned()
+            .collect();
+        list.into_iter()
+    }
+
+    /// 当前已加载的胶片包数量。
+    pub fn stock_count(&self) -> usize {
+        self.catalog.read().expect("胶片库目录锁中毒").stocks.len()
     }
 
     /// 按编辑状态查这一组：胶片是黑白负片时印放介质取 `[print] bw_paper`，否则取 `[print] paper`
@@ -215,6 +236,9 @@ impl FilmLibrary {
     pub fn resolve_state(&self, state: &EditState) -> Resolved {
         let film = &state.film.stock;
         let bw = self
+            .catalog
+            .read()
+            .expect("胶片库目录锁中毒")
             .stocks
             .get(film)
             .is_some_and(|s| s.kind.is_bw_negative());
@@ -230,6 +254,9 @@ impl FilmLibrary {
     /// 彩色负片算）。
     pub fn print_paper_id<'a>(&self, state: &'a EditState) -> &'a str {
         if self
+            .catalog
+            .read()
+            .expect("胶片库目录锁中毒")
             .stocks
             .get(&state.film.stock)
             .is_some_and(|s| s.kind.is_bw_negative())
@@ -256,8 +283,9 @@ impl FilmLibrary {
         paper: &str,
         surface: PrintSurface,
     ) -> Resolved {
+        let catalog = self.catalog.read().expect("胶片库目录锁中毒");
         let mut missing = Vec::new();
-        let negative = match self
+        let negative = match catalog
             .stocks
             .get(negative)
             .filter(|s| s.kind.is_camera_film())
@@ -265,16 +293,16 @@ impl FilmLibrary {
             Some(stock) => stock.clone(),
             None => {
                 missing.push(negative.to_string());
-                self.default_negative.clone()
+                catalog.default_negative.clone()
             }
         };
         let mut direct_scan = None;
         let paper = if negative.kind.is_bw_negative() {
-            let default = self
+            let default = catalog
                 .default_bw_paper
                 .clone()
                 .expect("有黑白负片的库校验过有黑白相纸");
-            match self.stocks.get(paper).filter(|s| s.kind.is_bw_paper()) {
+            match catalog.stocks.get(paper).filter(|s| s.kind.is_bw_paper()) {
                 Some(stock) => stock.clone(),
                 None => {
                     missing.push(paper.to_string());
@@ -285,15 +313,19 @@ impl FilmLibrary {
             && let Some(profile) = DirectScanProfile::from_id(paper)
         {
             direct_scan = Some(profile);
-            self.default_paper.clone()
+            catalog.default_paper.clone()
         } else {
-            match self.stocks.get(paper).filter(|s| s.kind.is_print_media()) {
+            match catalog
+                .stocks
+                .get(paper)
+                .filter(|s| s.kind.is_print_media())
+            {
                 Some(stock) => stock.clone(),
                 None => {
                     if !negative.kind.is_reversal() {
                         missing.push(paper.to_string());
                     }
-                    self.default_paper.clone()
+                    catalog.default_paper.clone()
                 }
             }
         };

@@ -123,17 +123,19 @@ pub fn bw_exposure_tables(
     light: SceneLight,
 ) -> Vec<[f64; 4]> {
     let (film, scene, gain) = scene_illumination(illuminant, light);
-    let coefficients = jh::coefficients();
-    let mut tables = Vec::with_capacity(BW_FILTER_COUNT * coefficients.len());
+    let reflectances = jh::reflectances();
+    let mut tables = Vec::with_capacity(BW_FILTER_COUNT * reflectances.len());
     for tau in transmittance {
         let raw = |w: &Spectrum| -> Spectrum {
             std::array::from_fn(|i| w[i] * tau[i] * 10f64.powf(sensitivity[i]))
         };
         let total: f64 = raw(&film).iter().sum();
         let weights = raw(&scene).map(|w| gain * w / total);
-        tables.extend(coefficients.iter().map(|&c| {
-            let f = jh::reflectance(c);
-            let t: f64 = weights.iter().zip(&f).map(|(w, f)| w * f).sum();
+        tables.extend(reflectances.iter().map(|f| {
+            let mut t = 0.0;
+            for i in 0..COUNT {
+                t += weights[i] * f[i];
+            }
             [t, t, t, 0.0]
         }));
     }

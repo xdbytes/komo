@@ -164,12 +164,14 @@ export class RawWorkerManager {
 
   /**
    * 解码内存中的 RAW 文件字节：
-   * - 若已有旧任务在运行或上一次 Worker 占用了大量堆，切新图时直接 terminate() 回收后再启动新实例，
-   *   彻底杜绝连续切高像素 RAW 时的线性内存堆顶累积 OOM。
+   * - 若已有旧任务在运行，立即 terminate() 秒取消并回收内存；
+   * - 若上一次解的是高像素大图（> 24 MP），先回收再启新实例以防线性内存堆顶叠加 OOM；
+   * - 常规尺寸且空闲时复用已加载好的 WASM 实例，避免每次切图重编译 4.3 MiB WASM。
    */
+  private lastDecodedPixels = 0;
+
   decode(buffer: ArrayBuffer, fileName: string, maxDimension: number): Promise<RawDecodeOutput> {
-    // 若正在解码旧图，立即 terminate() 秒取消；若刚解完大图留在内存里，也先回收再解新图以稳控峰值内存。
-    if (this.worker) {
+    if (this.worker && (this.activeJob !== null || this.lastDecodedPixels > 24_000_000)) {
       this.terminateNow('switch-photo');
     }
     this.clearIdleTimer();
@@ -178,7 +180,14 @@ export class RawWorkerManager {
     this.emit({ state: 'decoding', lastError: null });
 
     return new Promise<RawDecodeOutput>((resolve, reject) => {
-      this.activeJob = { id, resolve, reject };
+      this.activeJob = {
+        id,
+        resolve: (out) => {
+          this.lastDecodedPixels = out.width * out.height;
+          resolve(out);
+        },
+        reject,
+      };
       worker.postMessage(
         {
           id,

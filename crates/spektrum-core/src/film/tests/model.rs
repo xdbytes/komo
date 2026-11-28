@@ -1329,3 +1329,106 @@ fn lut3_serial_fallback_matches_parallel_bitwise() {
         assert_lut_bitwise_eq(&unmix_serial, &unmix_parallel, "direct_scan::unmix_table");
     }
 }
+
+/// D-42：验证 `FilmLibrary::add_stocks` 就地增补保留缓存，以及二进制 LUT 缓存导出/注入
+/// （含光学印放、纸面质感、反转片、底片直扫）与冷建在 GPU `f32` 域逐位一致，损坏字节安全拒绝。
+#[test]
+fn library_in_place_add_and_binary_cache_roundtrip() {
+    use crate::edit::EditState;
+    use crate::film::{DIRECT_SCAN_STANDARD_ID, PrintSurface};
+
+    let lib_a =
+        Arc::new(FilmLibrary::new([data::portra().clone(), data::endura().clone()]).unwrap());
+    let r0 = lib_a.resolve(&data::portra().id, &data::endura().id);
+    let m0 = lib_a.model(&r0).unwrap();
+
+    // 就地增补反转片与第二款相纸，不丢失已建模型且同一 Arc 立即可见。
+    let count = lib_a
+        .add_stocks([
+            data::synthetic_reversal().clone(),
+            data::portra_endura().clone(),
+        ])
+        .unwrap();
+    assert_eq!(count, 4);
+    assert!(Arc::ptr_eq(&m0, &lib_a.model(&r0).unwrap()));
+    assert!(lib_a.get(&data::synthetic_reversal().id).is_some());
+
+    let mut optical_state = EditState::default();
+    optical_state.film.stock = data::portra().id.clone();
+    optical_state.print.paper = data::endura().id.clone();
+    optical_state.print.surface = PrintSurface::Matte;
+
+    let mut rev_state = EditState::default();
+    rev_state.film.stock = data::synthetic_reversal().id.clone();
+
+    let mut direct_state = EditState::default();
+    direct_state.film.stock = data::portra().id.clone();
+    direct_state.print.paper = DIRECT_SCAN_STANDARD_ID.to_string();
+
+    // 在 lib_a 中建表并导出全部条目（按 key 去重）
+    let mut exported: Vec<(String, Vec<u8>)> = Vec::new();
+    for st in [&optical_state, &rev_state, &direct_state] {
+        let all_keys = lib_a.cache_keys_for_state(st);
+        let _ = lib_a.model(&lib_a.resolve_state(st)).unwrap();
+        assert!(lib_a.is_state_cached(st));
+        for key in all_keys {
+            if exported.iter().any(|(k, _)| k == &key) {
+                continue;
+            }
+            let blob = lib_a
+                .export_cache_entry(&key)
+                .unwrap_or_else(|| panic!("应导出缓存项：{key}"));
+            exported.push((key, blob));
+        }
+    }
+
+    // 在全新空 lib_b 中导入缓存，不应再缺失任何键
+    let lib_b = FilmLibrary::new([
+        data::portra().clone(),
+        data::endura().clone(),
+        data::synthetic_reversal().clone(),
+        data::portra_endura().clone(),
+    ])
+    .unwrap();
+    for (key, blob) in &exported {
+        assert!(
+            !lib_b.import_cache_entry(key, &blob[..blob.len() - 4]),
+            "截断数据应拒绝"
+        );
+        assert!(
+            lib_b.import_cache_entry(key, blob),
+            "合法缓存应成功导入：{key}"
+        );
+    }
+    for st in [&optical_state, &rev_state, &direct_state] {
+        assert!(lib_b.is_state_cached(st), "导入后应全命中内存缓存");
+        let ma = lib_a.model(&lib_a.resolve_state(st)).unwrap();
+        let mb = lib_b.model(&lib_b.resolve_state(st)).unwrap();
+        // GPU 域（f32）逐位相同
+        assert_eq!(ma.negative_curve.range, mb.negative_curve.range);
+        for (a, b) in ma
+            .negative_curve
+            .values
+            .iter()
+            .zip(&mb.negative_curve.values)
+        {
+            for ch in 0..3 {
+                assert_eq!((a[ch] as f32).to_bits(), (b[ch] as f32).to_bits());
+            }
+        }
+        assert_eq!(ma.scan.size, mb.scan.size);
+        for (a, b) in ma.scan.nodes.iter().zip(&mb.scan.nodes) {
+            for ch in 0..3 {
+                assert_eq!((a[ch] as f32).to_bits(), (b[ch] as f32).to_bits());
+            }
+        }
+        if let (Some(oa), Some(ob)) = (ma.optical(), mb.optical()) {
+            assert_eq!(oa.balance, ob.balance);
+            for (a, b) in oa.print.nodes.iter().zip(&ob.print.nodes) {
+                for ch in 0..3 {
+                    assert_eq!((a[ch] as f32).to_bits(), (b[ch] as f32).to_bits());
+                }
+            }
+        }
+    }
+}

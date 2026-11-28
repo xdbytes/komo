@@ -113,7 +113,7 @@ mod tests {
                 .stocks()
                 .filter(|stock| stock.kind == StockKind::Negative)
             {
-                FilmModel::build(neg, paper)
+                FilmModel::build(&neg, &paper)
                     .unwrap_or_else(|e| panic!("{} → {} 建表失败：{e}", neg.id, paper.id));
             }
         }
@@ -124,7 +124,7 @@ mod tests {
             .collect();
         assert_eq!(reversals.len(), 7);
         for rev in reversals {
-            FilmModel::build_reversal(rev)
+            FilmModel::build_reversal(&rev)
                 .unwrap_or_else(|e| panic!("反转片 {} 建表失败：{e}", rev.id));
         }
         // 黑白负片 × 黑白相纸两两建表（第 22 节）。
@@ -138,14 +138,14 @@ mod tests {
             .filter(|stock| stock.kind == StockKind::BwNegative)
         {
             for paper in &bw_papers {
-                FilmModel::build(neg, paper)
+                FilmModel::build(&neg, paper)
                     .unwrap_or_else(|e| panic!("{} → {} 建表失败：{e}", neg.id, paper.id));
             }
         }
         // 每款相纸、电影正片也和默认负片建一次表。
         let negative = library.get(DEFAULT_NEGATIVE).unwrap();
         for print in library.stocks().filter(|stock| stock.kind.is_print_media()) {
-            FilmModel::build(negative, print)
+            FilmModel::build(&negative, &print)
                 .unwrap_or_else(|e| panic!("{} → {} 建表失败：{e}", negative.id, print.id));
         }
     }

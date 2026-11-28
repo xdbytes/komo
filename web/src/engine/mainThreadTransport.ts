@@ -1,9 +1,10 @@
 /**
  * 主线程渲染传输层回退实现（D-42）：
  * 当浏览器不支持 Dedicated Worker 内 OffscreenCanvas WebGPU 时，无缝以同一份
- * spektrum-web-render.wasm + HtmlCanvasElement 运行，对上层暴露完全一致的 RenderTransport 接口。
+ * spektrum-web-render.wasm + HtmlCanvasElement 运行，同样接入 OPFS/IDB LUT 缓存与合批缩略图调度。
  */
 
+import { hydrateKeysFromCache, persistBuiltKeys } from './lutCache';
 import type {
   DeviceLostEvent,
   EditState,
@@ -25,6 +26,54 @@ import type {
   ZoomMode,
 } from './types';
 
+interface ThumbPlanItem {
+  index: number;
+  cached: boolean;
+  missingKeys: string[];
+}
+
+interface ThumbPlan {
+  width: number;
+  height: number;
+  items: ThumbPlanItem[];
+}
+
+const CACHED_THUMB_BATCH_SIZE = 8;
+
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function buildOrderedIndices(plan: ThumbPlan, priorityIndices?: number[]): number[] {
+  const seen = new Set<number>();
+  const ordered: number[] = [];
+  const total = plan.items.length;
+
+  if (priorityIndices && priorityIndices.length > 0) {
+    const priCached: number[] = [];
+    const priCold: number[] = [];
+    for (const idx of priorityIndices) {
+      if (idx >= 0 && idx < total && !seen.has(idx)) {
+        seen.add(idx);
+        if (plan.items[idx].cached) priCached.push(idx);
+        else priCold.push(idx);
+      }
+    }
+    ordered.push(...priCached, ...priCold);
+  }
+
+  const restCached: number[] = [];
+  const restCold: number[] = [];
+  for (const item of plan.items) {
+    if (seen.has(item.index)) continue;
+    seen.add(item.index);
+    if (item.cached) restCached.push(item.index);
+    else restCold.push(item.index);
+  }
+  ordered.push(...restCached, ...restCold);
+  return ordered;
+}
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export class MainThreadRenderTransport implements RenderTransport {
   readonly mode = 'main-thread' as const;
@@ -38,6 +87,7 @@ export class MainThreadRenderTransport implements RenderTransport {
   private pendingPhase: RenderPhase | null = null;
   private rafScheduled = false;
   private histogramInFlight = false;
+  private mainHydrateGen = 0;
   private activeThumbRunId = 0;
   private thumbChain: Promise<void> = Promise.resolve();
   private activeExportRunId = 0;
@@ -131,9 +181,15 @@ export class MainThreadRenderTransport implements RenderTransport {
     return JSON.parse(json);
   }
 
-  async openRawDecoded(pixelsBuffer: ArrayBuffer, metaJson: string): Promise<PhotoMeta> {
+  async openRawDecoded(
+    pixelsBuffer: ArrayBuffer,
+    metaJson: string,
+    opts?: { deferRender?: boolean },
+  ): Promise<PhotoMeta> {
     const meta = JSON.parse(this.engine.open_raw_decoded(new Uint8Array(pixelsBuffer), metaJson));
-    this.requestRender('settled');
+    if (!opts?.deferRender) {
+      this.requestRender('settled');
+    }
     return meta;
   }
 
@@ -217,6 +273,38 @@ export class MainThreadRenderTransport implements RenderTransport {
     this.requestRender(phase);
   }
 
+  private executeRenderFrame(runPhase: RenderPhase, persistKeys: string[]) {
+    if (!this.engine) return;
+    const metrics: RenderFrameMetrics = JSON.parse(
+      this.engine.render_frame(
+        runPhase,
+        this.zoomMode,
+        this.panX,
+        this.panY,
+        this.compareOriginal,
+      ),
+    );
+    if (persistKeys.length > 0) {
+      persistBuiltKeys(this.engine, persistKeys);
+    }
+    for (const cb of this.frameListeners) cb(metrics);
+    if (metrics.hasHistogram && !this.histogramInFlight) {
+      const rb = this.engine.take_histogram_readback();
+      if (rb) {
+        this.histogramInFlight = true;
+        rb.read_json()
+          .then((hj: string) => {
+            const hist: HistogramData = JSON.parse(hj);
+            for (const cb of this.histListeners) cb(hist);
+          })
+          .catch(() => {})
+          .finally(() => {
+            this.histogramInFlight = false;
+          });
+      }
+    }
+  }
+
   requestRender(phase: RenderPhase) {
     if (this.pendingPhase === null || phase === 'settled') {
       this.pendingPhase = phase;
@@ -228,31 +316,24 @@ export class MainThreadRenderTransport implements RenderTransport {
       const runPhase = this.pendingPhase;
       this.pendingPhase = null;
       if (!this.engine || !runPhase) return;
-      const metrics: RenderFrameMetrics = JSON.parse(
-        this.engine.render_frame(
-          runPhase,
-          this.zoomMode,
-          this.panX,
-          this.panY,
-          this.compareOriginal,
-        ),
-      );
-      for (const cb of this.frameListeners) cb(metrics);
-      if (metrics.hasHistogram && !this.histogramInFlight) {
-        const rb = this.engine.take_histogram_readback();
-        if (rb) {
-          this.histogramInFlight = true;
-          rb.read_json()
-            .then((hj: string) => {
-              const hist: HistogramData = JSON.parse(hj);
-              for (const cb of this.histListeners) cb(hist);
-            })
-            .catch(() => {})
-            .finally(() => {
-              this.histogramInFlight = false;
-            });
-        }
+
+      const missing = this.engine.missing_cache_keys_for_current() as string[];
+      if (missing.length === 0) {
+        this.executeRenderFrame(runPhase, []);
+        return;
       }
+
+      const gen = ++this.mainHydrateGen;
+      const eng = this.engine;
+      void hydrateKeysFromCache(eng, missing)
+        .then((stillMissing) => {
+          if (!this.engine || this.engine !== eng || gen !== this.mainHydrateGen) return;
+          this.executeRenderFrame(runPhase, stillMissing);
+        })
+        .catch(() => {
+          if (!this.engine || this.engine !== eng || gen !== this.mainHydrateGen) return;
+          this.executeRenderFrame(runPhase, missing);
+        });
     });
   }
 
@@ -264,33 +345,91 @@ export class MainThreadRenderTransport implements RenderTransport {
   async renderThumbnails(
     maxSide: number,
     paperLocked: boolean,
-    onFrame: (frame: ThumbnailResult) => void,
+    onBatch: (frames: ThumbnailResult[]) => void,
+    priorityIndices?: number[],
   ): Promise<void> {
     const runId = ++this.activeThumbRunId;
     const job = this.thumbChain
       .catch(() => {})
       .then(async () => {
         if (runId !== this.activeThumbRunId || !this.engine) return;
-        const task = this.engine.create_thumbnail_task(maxSide, paperLocked);
-        try {
-          while (runId === this.activeThumbRunId && this.engine) {
-            const frame = await task.render_next();
-            if (!frame) break;
-            if (runId !== this.activeThumbRunId) {
-              frame.free();
-              break;
-            }
-            const rgba = frame.take_rgba();
-            onFrame({
-              index: frame.index,
-              width: frame.width,
-              height: frame.height,
-              rgba: new Uint8ClampedArray(rgba.buffer),
-            });
-            frame.free();
+        const eng = this.engine;
+        const plan = JSON.parse(eng.prepare_thumbnails(maxSide, paperLocked)) as ThumbPlan;
+        const queue = buildOrderedIndices(plan, priorityIndices);
+        let cursor = 0;
+
+        while (cursor < queue.length && runId === this.activeThumbRunId && this.engine === eng) {
+          if (this.pendingPhase !== null || this.rafScheduled) {
+            await yieldToEventLoop();
+            continue;
           }
-        } finally {
-          task.free();
+
+          const batchIndices: number[] = [];
+          const keysToPersist: string[] = [];
+
+          while (
+            cursor < queue.length &&
+            batchIndices.length < CACHED_THUMB_BATCH_SIZE &&
+            runId === this.activeThumbRunId &&
+            this.engine === eng
+          ) {
+            const idx = queue[cursor];
+            const missing = eng.missing_cache_keys_for_thumb(idx) as string[];
+            if (missing.length === 0) {
+              batchIndices.push(idx);
+              cursor++;
+              continue;
+            }
+            const stillMissing = await hydrateKeysFromCache(eng, missing);
+            if (runId !== this.activeThumbRunId || this.engine !== eng) break;
+
+            if (stillMissing.length === 0) {
+              batchIndices.push(idx);
+              cursor++;
+              continue;
+            }
+            if (batchIndices.length > 0) break;
+            batchIndices.push(idx);
+            keysToPersist.push(...stillMissing);
+            cursor++;
+            break;
+          }
+
+          if (batchIndices.length === 0 || runId !== this.activeThumbRunId || this.engine !== eng) {
+            continue;
+          }
+
+          const readback = eng.render_thumbnail_batch(new Uint32Array(batchIndices));
+          if (keysToPersist.length > 0) {
+            persistBuiltKeys(eng, keysToPersist);
+          }
+          if (!readback) continue;
+
+          const result = await readback.read_all();
+          if (runId !== this.activeThumbRunId || this.engine !== eng) {
+            result.free();
+            break;
+          }
+          const indices = JSON.parse(result.indices_json()) as number[];
+          const width = result.width as number;
+          const height = result.height as number;
+          const rgbaAll = result.take_rgba() as Uint8Array;
+          result.free();
+
+          const frameBytes = width * height * 4;
+          const frames: ThumbnailResult[] = indices.map((index, i) => ({
+            index,
+            width,
+            height,
+            rgba: new Uint8ClampedArray(
+              rgbaAll.buffer.slice(
+                rgbaAll.byteOffset + i * frameBytes,
+                rgbaAll.byteOffset + (i + 1) * frameBytes,
+              ),
+            ),
+          }));
+          onBatch(frames);
+          await yieldToEventLoop();
         }
       });
     this.thumbChain = job;

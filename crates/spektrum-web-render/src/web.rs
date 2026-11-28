@@ -212,22 +212,17 @@ impl AutoExposureTask {
     }
 }
 
-/// 单张缩略图渲染结果（RGBA8，可直接交给 `ImageData` / `createImageBitmap`）。
+/// 批量缩略图读回结果（多张紧密排列的 RGBA8 字节流 + 对应槽位索引，单次 Transfer 回主线程）。
 #[wasm_bindgen]
-pub struct ThumbnailFrame {
-    index: usize,
+pub struct ThumbnailBatchResult {
+    indices: Vec<usize>,
     width: u32,
     height: u32,
     rgba: Vec<u8>,
 }
 
 #[wasm_bindgen]
-impl ThumbnailFrame {
-    #[wasm_bindgen(getter)]
-    pub fn index(&self) -> usize {
-        self.index
-    }
-
+impl ThumbnailBatchResult {
     #[wasm_bindgen(getter)]
     pub fn width(&self) -> u32 {
         self.width
@@ -238,84 +233,54 @@ impl ThumbnailFrame {
         self.height
     }
 
-    /// 取出独立 `Uint8Array`（其 `.buffer` 可零拷贝 Transfer 回主线程）。
+    pub fn indices_json(&self) -> String {
+        serde_json::to_string(&self.indices).expect("缩略图索引序列化不会失败")
+    }
+
+    /// 取出整批紧密拼接的 RGBA8 `Uint8Array`（每张占 `width * height * 4` 字节）。
     pub fn take_rgba(&mut self) -> js_sys::Uint8Array {
         let bytes = std::mem::take(&mut self.rgba);
         js_sys::Uint8Array::from(bytes.as_slice())
     }
 }
 
-/// 批量胶片/相纸缩略图逐张流式渲染任务（全部关颗粒 `grain = 0.0` 零颗粒显存分配，不借用 `WebEngine`）。
+/// 批量缩略图异步读回句柄（不跨 `.await` 借用 `WebEngine`；整批 4–8 张合为单次 `map_async` 往返）。
 #[wasm_bindgen]
-pub struct ThumbnailTask {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    scheduler: Scheduler,
-    clock: RequestClock,
-    target_size: Size,
-    states: Vec<EditState>,
-    next_index: usize,
-    cancelled: bool,
+pub struct ThumbnailBatchReadback {
+    buffer: wgpu::Buffer,
+    indices: Vec<usize>,
+    width: u32,
+    height: u32,
+    padded_row: u32,
+    slot_bytes: u64,
+    total_bytes: u64,
 }
 
 #[wasm_bindgen]
-impl ThumbnailTask {
-    #[wasm_bindgen(getter)]
-    pub fn count(&self) -> usize {
-        self.states.len()
-    }
-
-    #[wasm_bindgen(getter)]
-    pub fn width(&self) -> u32 {
-        self.target_size.width
-    }
-
-    #[wasm_bindgen(getter)]
-    pub fn height(&self) -> u32 {
-        self.target_size.height
-    }
-
-    pub fn cancel(&mut self) {
-        self.cancelled = true;
-        let _ = self.clock.issue();
-    }
-
-    /// 渲染下一张缩略图并读回 RGBA8；全部完成或已取消时返回 `None`。
-    pub async fn render_next(&mut self) -> Result<Option<ThumbnailFrame>, JsValue> {
-        if self.cancelled || self.next_index >= self.states.len() {
-            return Ok(None);
-        }
-        let idx = self.next_index;
-        self.next_index += 1;
-        let state = &self.states[idx];
-        let seq = self.clock.issue();
-        let gpu = Gpu {
-            device: &self.device,
-            queue: &self.queue,
-        };
-        let rendered = self
-            .scheduler
-            .render(
-                gpu,
-                RenderRequest {
-                    seq,
-                    phase: Phase::Settled,
-                    state: state.clone(),
-                    display: self.target_size,
-                },
-                &self.clock,
-            )
-            .ok_or_else(|| JsValue::from_str("缩略图渲染已取消"))?;
-
-        let rgba = read_texture_rgba8_tight(&self.device, &self.queue, &rendered.texture)
+impl ThumbnailBatchReadback {
+    /// 异步映射整批暂存缓冲并解包为紧密排列的 RGBA8 字节流。
+    pub async fn read_all(self) -> Result<ThumbnailBatchResult, JsValue> {
+        let raw = map_read_buffer(&self.buffer, self.total_bytes)
             .await
             .map_err(|e| JsValue::from_str(&e))?;
-        Ok(Some(ThumbnailFrame {
-            index: idx,
-            width: rendered.texture.width(),
-            height: rendered.texture.height(),
+        let tight_row = (self.width * 4) as usize;
+        let padded_row = self.padded_row as usize;
+        let height = self.height as usize;
+        let slot_bytes = self.slot_bytes as usize;
+        let mut rgba = Vec::with_capacity(self.indices.len() * tight_row * height);
+        for slot in 0..self.indices.len() {
+            let base = slot * slot_bytes;
+            for row in 0..height {
+                let start = base + row * padded_row;
+                rgba.extend_from_slice(&raw[start..start + tight_row]);
+            }
+        }
+        Ok(ThumbnailBatchResult {
+            indices: self.indices,
+            width: self.width,
+            height: self.height,
             rgba,
-        }))
+        })
     }
 }
 
@@ -525,11 +490,18 @@ pub struct WebEngine {
     library: Arc<FilmLibrary>,
     scheduler: Scheduler,
     clock: RequestClock,
+    /// 持久复用的左侧缩略图渲染调度（惰性建一次，避免每次切图重编 20+ 个 Compute Pipeline）。
+    thumb_scheduler: Option<Scheduler>,
+    thumb_clock: RequestClock,
+    thumb_photo_gen: u64,
+    thumb_states: Vec<EditState>,
+    thumb_target_size: Size,
     original_display: DisplayEncoder,
     original_input: Option<InputTransform>,
     original_linear_tex: Option<wgpu::Texture>,
     original_out_tex: Option<wgpu::Texture>,
     photo: Option<LoadedPhoto>,
+    photo_gen: u64,
     history: History,
     preview_state: EditState,
     paper_locked: bool,
@@ -750,11 +722,17 @@ impl WebEngine {
             library,
             scheduler,
             clock: RequestClock::new(),
+            thumb_scheduler: None,
+            thumb_clock: RequestClock::new(),
+            thumb_photo_gen: 0,
+            thumb_states: Vec::new(),
+            thumb_target_size: Size::new(1, 1),
             original_display,
             original_input: None,
             original_linear_tex: None,
             original_out_tex: None,
             photo: None,
+            photo_gen: 0,
             history: History::new(initial_state.clone()),
             preview_state: initial_state,
             paper_locked: false,
@@ -788,7 +766,7 @@ impl WebEngine {
             "maxBufferSize": self.max_buffer_size,
             "canvasWidth": self.surface_config.width,
             "canvasHeight": self.surface_config.height,
-            "loadedStockCount": self.library.stocks().count(),
+            "loadedStockCount": self.library.stock_count(),
         });
         info.to_string()
     }
@@ -798,33 +776,15 @@ impl WebEngine {
         self.max_texture_2d
     }
 
-    /// 动态增补第 4 版胶片包（保留已有 `ModelCache` 3D LUT 不重算），返回增补后的总胶片数。
+    /// 就地动态增补第 4 版胶片包（零管线重建，保留全部已有 `ModelCache` 3D LUT），返回总胶片数。
     pub fn add_film_stocks(&mut self, film_tomls: js_sys::Array) -> Result<usize, JsValue> {
         let stocks = parse_stocks_from_js(&film_tomls)?;
         if stocks.is_empty() {
-            return Ok(self.library.stocks().count());
+            return Ok(self.library.stock_count());
         }
-        let next_lib = Arc::new(
-            self.library
-                .with_added_stocks(stocks)
-                .map_err(|e| JsValue::from_str(&format!("更新 FilmLibrary 失败：{e}")))?,
-        );
-        self.library = Arc::clone(&next_lib);
-        self.scheduler = chain::scheduler(
-            &self.device,
-            next_lib,
-            self.display_space,
-            ChannelOrder::Rgba,
-        );
-        if let Some(photo) = &self.photo {
-            let gpu = Gpu {
-                device: &self.device,
-                queue: &self.queue,
-            };
-            self.scheduler
-                .set_photo(gpu, photo.texture.clone(), &photo.color_space);
-        }
-        Ok(self.library.stocks().count())
+        self.library
+            .add_stocks(stocks)
+            .map_err(|e| JsValue::from_str(&format!("更新 FilmLibrary 失败：{e}")))
     }
 
     /// 返回共享 `StockGallery` 目录 JSON（分组、自然排序、简称与槽位索引）。
@@ -835,7 +795,55 @@ impl WebEngine {
 
     /// 查询某款彩色负片的推荐默认相纸编号。
     pub fn get_recommended_paper(&self, stock_id: &str) -> String {
-        self.library.recommended_paper(stock_id).to_string()
+        self.library.recommended_paper(stock_id)
+    }
+
+    /// 查询当前预览状态缺少哪些持久化 LUT 缓存键（供 Worker 先从 OPFS 恢复）。
+    pub fn missing_cache_keys_for_current(&self) -> js_sys::Array {
+        let arr = js_sys::Array::new();
+        for key in self.library.missing_cache_keys(&self.preview_state) {
+            arr.push(&JsValue::from_str(&key));
+        }
+        arr
+    }
+
+    /// 查询指定 `EditState` JSON 缺少哪些持久化 LUT 缓存键。
+    pub fn missing_cache_keys_for_state(&self, state_json: &str) -> Result<js_sys::Array, JsValue> {
+        let state: EditState = serde_json::from_str(state_json)
+            .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
+        let arr = js_sys::Array::new();
+        for key in self.library.missing_cache_keys(&state) {
+            arr.push(&JsValue::from_str(&key));
+        }
+        Ok(arr)
+    }
+
+    /// 查询指定缩略图槽位缺少哪些持久化 LUT 缓存键。
+    pub fn missing_cache_keys_for_thumb(&self, index: usize) -> js_sys::Array {
+        let arr = js_sys::Array::new();
+        if let Some(state) = self.thumb_states.get(index) {
+            for key in self.library.missing_cache_keys(state) {
+                arr.push(&JsValue::from_str(&key));
+            }
+        }
+        arr
+    }
+
+    /// 将从浏览器 OPFS 读取出的紧凑二进制 LUT 缓存注入内存 `ModelCache`。
+    pub fn import_cache_entry(&self, key: &str, bytes: &[u8]) -> bool {
+        self.library.import_cache_entry(key, bytes)
+    }
+
+    /// 从内存 `ModelCache` 导出刚建好的紧凑二进制 LUT 缓存供浏览器写入 OPFS。
+    pub fn export_cache_entry(&self, key: &str) -> Option<js_sys::Uint8Array> {
+        let bytes = self.library.export_cache_entry(key)?;
+        Some(js_sys::Uint8Array::from(bytes.as_slice()))
+    }
+
+    /// 检查给定 `EditState` JSON 所需查找表是否已全部命中内存缓存。
+    pub fn is_state_cached_json(&self, state_json: &str) -> bool {
+        serde_json::from_str::<EditState>(state_json)
+            .is_ok_and(|state| self.library.is_state_cached(&state))
     }
 
     /// 调整 WebGPU Surface 画布物理像素尺寸。
@@ -947,11 +955,11 @@ impl WebEngine {
         Ok(Some(json))
     }
 
-    /// 接收来自 `RAW Worker`（`spektrum-web-raw`）零拷贝移交的 16 位 `RGBA16` 像素与元数据 JSON，
-    /// 按 32 MiB 分块写入 GPU 纹理并无缝切换为真 16 位 RAW 渲染。
+    /// 接收来自 `RAW Worker`（`spektrum-web-raw`）零拷贝移交的 16 位 `RGBA16` JS `Uint8Array` 与元数据 JSON，
+    /// 经单块 32 MiB 复用缓冲分块流式写入 GPU 纹理（避免向常驻 `Render Worker` WASM 堆整体拷贝数百 MiB）。
     pub fn open_raw_decoded(
         &mut self,
-        pixels_rgba16: &[u8],
+        pixels_rgba16: &js_sys::Uint8Array,
         meta_json: &str,
     ) -> Result<String, JsValue> {
         let t0 = performance_now();
@@ -971,10 +979,10 @@ impl WebEngine {
             .checked_mul(incoming.height as usize)
             .and_then(|n| n.checked_mul(PixelFormat::Rgba16.bytes_per_pixel()))
             .ok_or_else(|| JsValue::from_str("RAW 像素尺寸溢出"))?;
-        if pixels_rgba16.len() != expected_bytes {
+        let actual_bytes = pixels_rgba16.byte_length() as usize;
+        if actual_bytes != expected_bytes {
             return Err(JsValue::from_str(&format!(
-                "RAW 像素字节数不符：收到 {}，应有 {expected_bytes}",
-                pixels_rgba16.len()
+                "RAW 像素字节数不符：收到 {actual_bytes}，应有 {expected_bytes}"
             )));
         }
 
@@ -987,13 +995,7 @@ impl WebEngine {
         };
 
         let size = Size::new(incoming.width, incoming.height);
-        let texture = spektrum_photo::upload_pixels(
-            &self.device,
-            &self.queue,
-            size,
-            PixelFormat::Rgba16,
-            pixels_rgba16,
-        );
+        let texture = upload_js_rgba16_in_chunks(&self.device, &self.queue, size, pixels_rgba16);
         let t1 = performance_now();
 
         let summary = photo_exif::format_shooting_summary(&incoming.exif);
@@ -1036,6 +1038,7 @@ impl WebEngine {
         self.original_linear_tex = None;
         self.original_out_tex = None;
         self.photo = Some(loaded);
+        self.photo_gen = self.photo_gen.wrapping_add(1);
     }
 
     // -----------------------------------------------------------------------
@@ -1512,12 +1515,13 @@ impl WebEngine {
         })
     }
 
-    /// 构造批量胶片/相纸缩略图流式渲染任务（使用共享 `StockGallery::build_states`，自动关闭颗粒）。
-    pub fn create_thumbnail_task(
-        &self,
+    /// 准备批量胶片/相纸缩略图计划（持久复用 `thumb_scheduler`，零管线重编译；自动关闭颗粒），
+    /// 返回 JSON `{ width, height, items: [{ index, cached, missingKeys }] }`。
+    pub fn prepare_thumbnails(
+        &mut self,
         max_side: u32,
         paper_locked: bool,
-    ) -> Result<ThumbnailTask, JsValue> {
+    ) -> Result<String, JsValue> {
         let photo = self
             .photo
             .as_ref()
@@ -1526,28 +1530,140 @@ impl WebEngine {
         let states = gallery.build_states(&self.preview_state, &self.library, paper_locked);
         let target_size = fit_max_side(photo.size, max_side.clamp(32, 512));
 
-        let mut scheduler = chain::scheduler(
-            &self.device,
-            Arc::clone(&self.library),
-            self.display_space,
-            ChannelOrder::Rgba,
-        );
+        let thumb_sched = self.thumb_scheduler.get_or_insert_with(|| {
+            chain::scheduler(
+                &self.device,
+                Arc::clone(&self.library),
+                self.display_space,
+                ChannelOrder::Rgba,
+            )
+        });
+        if self.thumb_photo_gen != self.photo_gen {
+            let gpu = Gpu {
+                device: &self.device,
+                queue: &self.queue,
+            };
+            thumb_sched.set_photo(gpu, photo.texture.clone(), &photo.color_space);
+            self.thumb_photo_gen = self.photo_gen;
+        }
+
+        let items: Vec<serde_json::Value> = states
+            .iter()
+            .enumerate()
+            .map(|(index, st)| {
+                let missing = self.library.missing_cache_keys(st);
+                serde_json::json!({
+                    "index": index,
+                    "cached": missing.is_empty(),
+                    "missingKeys": missing,
+                })
+            })
+            .collect();
+
+        self.thumb_states = states;
+        self.thumb_target_size = target_size;
+
+        Ok(serde_json::json!({
+            "width": target_size.width,
+            "height": target_size.height,
+            "items": items,
+        })
+        .to_string())
+    }
+
+    /// 批量渲染指定索引集合的缩略图（复用持久化 `thumb_scheduler` 与 `InputTransform` 缓存），
+    /// 将整批拷入单块共享暂存缓冲后返回独立的 [`ThumbnailBatchReadback`]，实现多张合批单次 `map_async`。
+    pub fn render_thumbnail_batch(
+        &mut self,
+        indices: &[u32],
+    ) -> Result<Option<ThumbnailBatchReadback>, JsValue> {
+        if indices.is_empty() {
+            return Ok(None);
+        }
+        let Some(thumb_sched) = self.thumb_scheduler.as_mut() else {
+            return Err(JsValue::from_str("尚未调用 prepare_thumbnails"));
+        };
+        let target_size = self.thumb_target_size;
+        let width = target_size.width;
+        let height = target_size.height;
+        let padded_row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let slot_bytes = u64::from(padded_row) * u64::from(height);
+
+        let valid_indices: Vec<usize> = indices
+            .iter()
+            .map(|&i| i as usize)
+            .filter(|&i| i < self.thumb_states.len())
+            .collect();
+        if valid_indices.is_empty() {
+            return Ok(None);
+        }
+        let total_bytes = slot_bytes * (valid_indices.len() as u64);
+        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("web-thumb-batch-readback"),
+            size: total_bytes,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
         let gpu = Gpu {
             device: &self.device,
             queue: &self.queue,
         };
-        scheduler.set_photo(gpu, photo.texture.clone(), &photo.color_space);
 
-        Ok(ThumbnailTask {
-            device: self.device.clone(),
-            queue: self.queue.clone(),
-            scheduler,
-            clock: RequestClock::new(),
-            target_size,
-            states,
-            next_index: 0,
-            cancelled: false,
-        })
+        for (slot, &idx) in valid_indices.iter().enumerate() {
+            let state = &self.thumb_states[idx];
+            let seq = self.thumb_clock.issue();
+            let rendered = thumb_sched
+                .render(
+                    gpu,
+                    RenderRequest {
+                        seq,
+                        phase: Phase::Settled,
+                        state: state.clone(),
+                        display: target_size,
+                    },
+                    &self.thumb_clock,
+                )
+                .ok_or_else(|| JsValue::from_str("缩略图渲染已取消"))?;
+
+            let mut encoder = self
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("web-thumb-batch-copy"),
+                });
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &rendered.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &staging,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: (slot as u64) * slot_bytes,
+                        bytes_per_row: Some(padded_row),
+                        rows_per_image: Some(height),
+                    },
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            self.queue.submit([encoder.finish()]);
+        }
+
+        Ok(Some(ThumbnailBatchReadback {
+            buffer: staging,
+            indices: valid_indices,
+            width,
+            height,
+            padded_row,
+            slot_bytes,
+            total_bytes,
+        }))
     }
 
     /// 构造分块异步导出任务（`format`: `"jpeg8"` / `"tiff16"`；`space`: `"srgb"` / `"display_p3"` / `"adobe_rgb"`）。
@@ -1644,12 +1760,14 @@ impl WebEngine {
     // 显存与 CPU 缓存治理（visibilitychange / 低内存告警，D-38 / D-42）
     // -----------------------------------------------------------------------
 
-    /// 释放 GPU 中间纹理、颗粒 SAT / 预烘焙池并裁剪 CPU 建表缓存（保留当前激活胶片对）。
+    /// 释放 GPU 中间纹理、颗粒 SAT / 预烘焙池（切标签页调用；保留已建 CPU LUT 缓存避免切回重算）。
     pub fn release_caches(&mut self) {
         self.scheduler.release_caches();
+        if let Some(thumb) = &mut self.thumb_scheduler {
+            thumb.release_caches();
+        }
         self.original_linear_tex = None;
         self.original_out_tex = None;
-        self.trim_caches();
     }
 
     /// 仅保留当前正在使用的胶片与相纸查找表，释放其余 CPU 3D LUT 缓存。
@@ -1720,51 +1838,72 @@ async fn map_read_buffer(buffer: &wgpu::Buffer, size: u64) -> Result<Vec<u8>, St
     Ok(bytes)
 }
 
-async fn read_texture_rgba8_tight(
+/// 从 JS `Uint8Array` 按单块 ≤ 32 MiB 复用缓冲流式上传 16 位 `Rgba16Uint` 原图纹理，
+/// 避免 `wasm-bindgen` 将 360–488 MiB 整张 RAW 像素一次拷入常驻 `Render Worker` 的 WASM 线性内存。
+fn upload_js_rgba16_in_chunks(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-) -> Result<Vec<u8>, String> {
-    let width = texture.width();
-    let height = texture.height();
-    let tight = (width * 4) as usize;
-    let padded = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let byte_len = u64::from(padded) * u64::from(height);
-    let staging = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("web-thumb-readback"),
-        size: byte_len,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("web-thumb-copy"),
-    });
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &staging,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(padded),
-                rows_per_image: Some(height),
-            },
-        },
-        wgpu::Extent3d {
+    size: Size,
+    pixels: &js_sys::Uint8Array,
+) -> wgpu::Texture {
+    let Size { width, height } = size;
+    let bpp = PixelFormat::Rgba16.bytes_per_pixel();
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("photo"),
+        size: wgpu::Extent3d {
             width,
             height,
             depth_or_array_layers: 1,
         },
-    );
-    queue.submit([encoder.finish()]);
-    let raw = map_read_buffer(&staging, byte_len).await?;
-    let mut out = Vec::with_capacity(tight * (height as usize));
-    for row in 0..height as usize {
-        out.extend_from_slice(&raw[row * padded as usize..row * padded as usize + tight]);
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: PixelFormat::Rgba16.texture_format(),
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+
+    let row_bytes = (width as usize) * bpp;
+    let rows_per_chunk = (spektrum_photo::UPLOAD_CHUNK_BYTES / row_bytes)
+        .max(1)
+        .min(height as usize);
+    let mut chunk_buf = vec![0u8; rows_per_chunk * row_bytes];
+
+    let mut y = 0usize;
+    while y < height as usize {
+        let rows = rows_per_chunk.min((height as usize) - y);
+        let byte_len = rows * row_bytes;
+        let byte_start = (y * row_bytes) as u32;
+        let byte_end = byte_start + (byte_len as u32);
+        pixels
+            .subarray(byte_start, byte_end)
+            .copy_to(&mut chunk_buf[..byte_len]);
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: 0,
+                    y: y as u32,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            &chunk_buf[..byte_len],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row_bytes as u32),
+                rows_per_image: Some(rows as u32),
+            },
+            wgpu::Extent3d {
+                width,
+                height: rows as u32,
+                depth_or_array_layers: 1,
+            },
+        );
+        y += rows;
     }
-    Ok(out)
+    texture
 }

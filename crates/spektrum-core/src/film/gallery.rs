@@ -204,7 +204,7 @@ impl StockGallery {
                 let mut s = thumb_base.clone();
                 s.film.stock = tile.id.clone();
                 if !paper_locked {
-                    s.print.paper = library.recommended_paper(&tile.id).to_string();
+                    s.print.paper = library.recommended_paper(&tile.id);
                 }
                 states.push(s);
             }

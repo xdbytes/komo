@@ -185,7 +185,10 @@ export interface ThumbnailResult {
   index: number;
   width: number;
   height: number;
-  rgba: Uint8ClampedArray;
+  /** Worker 内已编码的轻量 JPEG Blob（优先，零主线程 canvas/toDataURL 开销）。 */
+  blob?: Blob;
+  /** 回退路径（无 OffscreenCanvas.convertToBlob 时）传原始 RGBA 字节。 */
+  rgba?: Uint8ClampedArray;
 }
 
 export interface ExportProgress {
@@ -233,7 +236,11 @@ export interface RenderTransport {
   resize(width: number, height: number): void;
   openRegularPhoto(buffer: ArrayBuffer): Promise<PhotoMeta>;
   openEmbeddedPreview(buffer: ArrayBuffer): Promise<PhotoMeta | null>;
-  openRawDecoded(pixelsBuffer: ArrayBuffer, metaJson: string): Promise<PhotoMeta>;
+  openRawDecoded(
+    pixelsBuffer: ArrayBuffer,
+    metaJson: string,
+    opts?: { deferRender?: boolean },
+  ): Promise<PhotoMeta>;
   previewState(state: EditState): void;
   commitState(state: EditState): Promise<HistorySnapshot>;
   undo(): Promise<HistorySnapshot>;
@@ -259,7 +266,8 @@ export interface RenderTransport {
   renderThumbnails(
     maxSide: number,
     paperLocked: boolean,
-    onFrame: (frame: ThumbnailResult) => void,
+    onBatch: (frames: ThumbnailResult[]) => void,
+    priorityIndices?: number[],
   ): Promise<void>;
   cancelThumbnails(): void;
   exportPhoto(

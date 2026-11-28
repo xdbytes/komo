@@ -16,22 +16,21 @@ use crate::assets::brand_icon_large;
 use crate::ui::GlassSurface;
 
 /// 按类别整理后的胶片库清单（彩色负片、彩色正片、彩色相纸、电影正片、黑白负片、黑白相纸）。
-pub struct GroupedStocks<'a> {
-    pub negatives: Vec<&'a FilmStock>,
-    pub reversals: Vec<&'a FilmStock>,
-    pub papers: Vec<&'a FilmStock>,
-    pub print_films: Vec<&'a FilmStock>,
-    pub bw_negatives: Vec<&'a FilmStock>,
-    pub bw_papers: Vec<&'a FilmStock>,
+pub struct GroupedStocks {
+    pub negatives: Vec<Arc<FilmStock>>,
+    pub reversals: Vec<Arc<FilmStock>>,
+    pub papers: Vec<Arc<FilmStock>>,
+    pub print_films: Vec<Arc<FilmStock>>,
+    pub bw_negatives: Vec<Arc<FilmStock>>,
+    pub bw_papers: Vec<Arc<FilmStock>>,
 }
 
 /// 按类别（负片、正片、彩色相纸、电影正片）整理胶片库并按商品名排序。
-pub fn grouped_stocks(library: &FilmLibrary) -> GroupedStocks<'_> {
+pub fn grouped_stocks(library: &FilmLibrary) -> GroupedStocks {
     let sort_kind = |kind: StockKind| {
-        let mut items: Vec<&FilmStock> = library
+        let mut items: Vec<Arc<FilmStock>> = library
             .stocks()
             .filter(|stock| stock.kind == kind)
-            .map(Arc::as_ref)
             .collect();
         items.sort_by(|a, b| natural_cmp(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
         items
@@ -97,7 +96,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
             + grouped.bw_negatives.len()
             + grouped.bw_papers.len();
 
-        let render_group = |heading: SharedString, stocks: &[&FilmStock]| {
+        let render_group = |heading: SharedString, stocks: &[Arc<FilmStock>]| {
             v_flex()
                 .gap_2()
                 .child(

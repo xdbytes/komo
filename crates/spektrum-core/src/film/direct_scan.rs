@@ -13,8 +13,8 @@ use std::sync::{Arc, OnceLock};
 use serde::{Deserialize, Serialize};
 
 use super::model::{
-    Lut3, MIDDLE_GRAY, ModelError, PRINT_TABLE_SIZE, integral_densities, invert, node_value,
-    spectral_density,
+    InvertContext, Lut3, MIDDLE_GRAY, ModelError, PRINT_TABLE_SIZE, integral_densities, invert,
+    node_value, spectral_density,
 };
 use super::reference;
 use super::spectral::{COUNT, LAMBDA_MIN, STEP, Spectrum};
@@ -193,12 +193,13 @@ pub(crate) fn unmix_table_with_threads(
             .collect()
     });
     let zero = [0.0; COUNT];
+    let solver = InvertContext::new(channels, ref_dyes, &zero);
     let mut nodes = vec![[0.0; 3]; size * size * size];
     let threads = threads.min(size);
     let slab = size * size;
     let fill_chunk = |k_start: usize, chunk: &mut [[f64; 3]]| -> bool {
-        let mut trans = [0.0; COUNT];
         let mut jk_trans = [0.0; COUNT];
+        let (ch0, ch1, ch2) = (&channels[0], &channels[1], &channels[2]);
         for (offset, k_slab) in chunk.chunks_mut(slab).enumerate() {
             let k = k_start + offset;
             let fk = &factors[2][k];
@@ -210,16 +211,22 @@ pub(crate) fn unmix_table_with_threads(
                 let mut init = [0.0; 3];
                 for i in 0..size {
                     let fi = &factors[0][i];
+                    let (mut t0, mut t1, mut t2) = (0.0, 0.0, 0.0);
                     for l in 0..COUNT {
-                        trans[l] = fi[l] * jk_trans[l];
+                        let t = fi[l] * jk_trans[l];
+                        t0 += ch0[l] * t;
+                        t1 += ch1[l] * t;
+                        t2 += ch2[l] * t;
                     }
-                    let net: [f64; 3] = std::array::from_fn(|ch| {
-                        let t: f64 = channels[ch].iter().zip(&trans).map(|(w, v)| w * v).sum();
-                        -t.log10() - base_scan[ch]
-                    });
+                    let net = [
+                        -t0.log10() - base_scan[0],
+                        -t1.log10() - base_scan[1],
+                        -t2.log10() - base_scan[2],
+                    ];
                     let start = if i == 0 { net } else { init };
-                    match invert(channels, ref_dyes, &zero, net, start)
-                        .or_else(|| invert(channels, ref_dyes, &zero, net, net))
+                    match solver
+                        .invert(net, start)
+                        .or_else(|| solver.invert(net, net))
                     {
                         Some(u) => {
                             k_slab[j * size + i] = u;

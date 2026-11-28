@@ -1444,7 +1444,7 @@ impl Editor {
         match kind {
             StockKind::Negative => {
                 if !document.paper_locked() {
-                    state.print.paper = self.library.recommended_paper(&id).to_string();
+                    state.print.paper = self.library.recommended_paper(&id);
                 }
                 state.film.stock = id;
             }
