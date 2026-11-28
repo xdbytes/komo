@@ -7,12 +7,13 @@
 
 ## 1. 总览
 
-一个 Rust 引擎，开源桌面端与闭源移动端（iOS、鸿蒙 HarmonyOS、安卓 Android）多端共用。引擎只写一份，GPU 部分统一用 wgpu；各端只在界面、照片解码和上屏方式上不同（D-03、D-38）。所有引擎代码都要先过验证闭环（规格 → f64 参考 → GPU 逐级对比 → 金样图 → 三平台 CI；CI 到 M6 才在 GitHub 上运行，见第 6 节）。
+一个 Rust 引擎，开源桌面端、开源 Web 端与闭源移动端（iOS、鸿蒙 HarmonyOS、安卓 Android）多端共用。引擎只写一份，GPU 部分统一用 wgpu；各端只在界面、照片解码和上屏方式上不同（D-03、D-38、D-42）。所有引擎代码都要先过验证闭环（规格 → f64 参考 → GPU 逐级对比 → 金样图 → 三平台 CI；CI 到 M6 才在 GitHub 上运行，见第 6 节）。
 
 ```mermaid
 flowchart TB
   desktop["桌面版 spektrum-desktop（本开源仓库）<br/>GPUI + gpui-kit"] -->|Rust 直接调用| core
-  mobile["移动共享 FFI 层（独立私有仓库 spektrum-mobile）<br/>纯 C ABI · wgpu::Surface 零拷贝 · AEAD 胶片解密"] -->|Rust 依赖引用| core
+  web["Web 端（规划中 · 本开源仓库 · D-42）<br/>React/TS/Tailwind · 双 Worker · OffscreenCanvas 零拷贝"] -->|wasm32 WebGPU| core
+  mobile["移动共享 FFI 层（独立私有仓库 spektrum-mobile）<br/>纯 C ABI · wgpu::Surface 零拷贝"] -->|Rust 依赖引用| core
   ios["iOS 壳（SwiftUI · CAMetalLayer · XCFramework）"] --> mobile
   android["Android 壳（规划中 · Compose · ANativeWindow）"] --> mobile
   harmony["鸿蒙壳（规划中 · ArkUI · OHNativeWindow）"] --> mobile
@@ -20,20 +21,23 @@ flowchart TB
   wgpu --> metal["Metal：macOS、iOS"]
   wgpu --> dx["DX12 或 Vulkan：Windows"]
   wgpu --> vk["Vulkan：Linux、Android、HarmonyOS"]
+  wgpu --> webgpu["WebGPU：桌面浏览器（Chrome / Edge / Safari 26+ / Firefox）"]
 ```
 
 ## 2. 仓库和 crate
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/spektrum-core` | 已有 | 引擎，桌面和移动端共用；含编辑状态、流水线接口、输入转换（v6，支持 16/8 位整数与线性浮点输入、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节（含 16 款彩色负片 + 7 款彩色正片反转片 + 3 款黑白负片 + 6 款反射/透射印放介质 + 2 款黑白可变反差相纸的解析、建表、`ModelCache::trim` 与自动测光；黑白的镜头色滤镜、号数插值在 `film::bw`，场景光源在 `film::SceneLight`）、显示编码（v5，方案 A 收域 + 自定义 Matrix-TRC 显示器 ICC）、导出编码（v1，8/16 位 + 自生成 ICC.1:2022）、GPU 实时直方图、胶片流水线、渲染调度、CIE 数表和密度计响应 | 只用宽松许可；不依赖任何界面库（`deny-core.toml` 检查） |
-| `crates/spektrum-desktop` | 已有 | 桌面程序 `spektrum`：界面（含手动自动测光、印放介质分组、预设、剪贴板、试条/胶片对比、导出对话框与关于页）、照片导入（TIFF/JPEG/PNG/DNG/6 品牌 RAW + 统一 EXIF）、预览与批量缩略图通道（含 Windows/Linux 显示器 ICC 读取）、分块成品导出、基准测试 | 工作区许可规则（`deny.toml`，含 3 个已接受的 MPL-2.0 例外和 `spektrum-raw` 的 LGPL-2.1 例外） |
-| `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌） | 桌面专用的 RAW 解码：包装 rawler，解码 DNG（M3）和 6 个主流拜耳品牌（Canon/Nikon/Sony/Panasonic/Olympus-OM/Pentax，M5）；rawler 不执行的 DNG OpcodeList（GainMap、WarpRectilinear 等）在这里按 DNG 规范 1.7 第 7 章自己写，它解不对的无损 JPEG（带重启标记的）照 ITU-T T.81 自己解。交给引擎相机原生的线性 RGB（未白平衡）、DNG 第 6 章色彩标签原样（D-24）和统一 `RawExif`。做法见第 4 节“照片导入” | 只给桌面用；rawler（LGPL-2.1）2026-11-22 项目所有者同意（D-20），记在 AGENTS.md 底线 3 和 `deny.toml` |
+| `crates/spektrum-core` | 已有 | 引擎，桌面、Web 与移动端共用；含编辑状态、流水线接口、输入转换（v6，支持 16/8 位整数与线性浮点输入、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节（含 16 款彩色负片 + 7 款彩色正片反转片 + 3 款黑白负片 + 6 款反射/透射印放介质 + 2 款黑白可变反差相纸的解析、建表、`ModelCache::trim` 与自动测光；黑白的镜头色滤镜、号数插值在 `film::bw`，场景光源在 `film::SceneLight`）、显示编码（v5，方案 A 收域 + 自定义 Matrix-TRC 显示器 ICC）、导出编码（v1，8/16 位 + 自生成 ICC.1:2022）、GPU 实时直方图、胶片流水线、渲染调度、CIE 数表和密度计响应 | 只用宽松许可；不依赖任何界面库或 Web 绑定库（`deny-core.toml` 检查，含 iOS/Android/HarmonyOS/`wasm32` 目标） |
+| `crates/spektrum-desktop` | 已有 | 桌面程序 `spektrum`：界面（含手动自动测光、相纸分组、预设、剪贴板、导出对话框与关于页）、照片导入（TIFF/JPEG/PNG/DNG/6 品牌 RAW + 统一 EXIF）、预览与批量缩略图通道（含 Windows/Linux 显示器 ICC 读取）、分块成品导出、基准测试 | 工作区许可规则（`deny.toml`，含 3 个已接受的 MPL-2.0 例外和 `spektrum-raw` 的 LGPL-2.1 例外） |
+| `crates/spektrum-photo` | 规划中（Web W1，D-42） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规解码（JPEG/PNG/TIFF）、ICC/EXIF、内嵌预览提取与 JPEG 95 / 16 位无损 TIFF 导出打包层（从 `spektrum-desktop` 抽出，无 GPUI 与路径依赖） | 宽松许可，不反向污染 `spektrum-core` |
+| `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌；Web W1 补 `decode_bytes`） | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler，解码 DNG（M3）和 6 个主流拜耳品牌（Canon/Nikon/Sony/Panasonic/Olympus-OM/Pentax，M5）；rawler 不执行的 DNG OpcodeList（GainMap、WarpRectilinear 等）在这里按 DNG 规范 1.7 第 7 章自己写，它解不对的无损 JPEG（带重启标记的）照 ITU-T T.81 自己解。交给引擎相机原生的线性 RGB（未白平衡）、DNG 第 6 章色彩标签原样（D-24）和统一 `RawExif`。做法见第 4 节“照片导入” | 只给开源桌面端与开源 Web 端用（严禁进 `spektrum-core` 与闭源移动端）；rawler（LGPL-2.1）经项目所有者同意（D-20、D-42），记在 AGENTS.md 底线 3 和 `deny.toml` |
+| `crates/spektrum-web-render` / `crates/spektrum-web-raw` / `web/` | 规划中（Web W0–W5，D-42） | 开源 Web 端：常驻渲染 WASM（`spektrum-core` + `spektrum-photo` + WebGPU Blit 上屏）、按需懒加载可销毁 RAW WASM（`spektrum-raw` + `recover_highlights`）与 React + TypeScript + Tailwind + SSG 静态站点（见第 8 节与 `docs/web-plan.md`） | 工作区许可规则；前端 npm 依赖同样仅限宽松许可并由 CI 检查 |
 | `crates/spektrum-digitize` | 已有（M3） | 开发工具：从厂商手册 PDF 的矢量图形里读出胶片曲线，按刻度文字自动定标，记录出处；不进发行版。做法见下面“胶片数据的数字化工具” | 工作区许可规则；只用依赖树里已有的库 |
 | `data/datasheets/` | 已有（M3） | 数字化的胶片数据：每份手册一个目录，手写的配方、工具生成的 CSV 和清单。手册的 PDF 不进仓库 | 数据保留所有权利，不随代码的 GPL 授权（D-27） |
 | `data/films/` | 已有（M3，格式见 `docs/specs/film-data.md`，D-32） | 胶片包：手写的 `stocks.toml` 加数字化工具生成的每款一个 TOML（补齐到模型的波长格子、外推、拆分染料），外壳读文件交给引擎 | 同上（D-27） |
 | `data/validation/` | 已有（M3） | 第三层校验：结果 `chain.toml`（数字化工具生成）和 CIE 的色样光谱（`cie/`） | 色样是 CIE 的数据集，CC BY-SA 4.0，照 D-25 署名；只用于校验，不编进程序 |
-| iOS 外壳 | 规划中 | 另一个私有仓库，不进本仓库 | — |
+| 移动端外壳（iOS / 安卓 / 鸿蒙） | 进行中（独立私有仓） | 独立私有仓库 `spektrum-mobile`，不进本仓库（D-38） | — |
 
 ### 胶片数据的数字化工具（M3，代码在 `crates/spektrum-digitize`，数据在 `data/datasheets/`）
 
@@ -320,3 +324,13 @@ DNG（IN-01，2026-11-23 实现）。文件的 IFD 0 里有 DNGVersion 就当 DN
 - 数字化工具 `spektrum-digitize`（开发工具，不进发行版）用 flate2 1.1.11、sha2 0.11.1、base64 0.22.1（都是 MIT OR Apache-2.0）和工作区已有的 serde、toml、png、anyhow。2026-11-23 加入，都是依赖树里已有的版本，Cargo.lock 只多了这个 crate 自己。第二层校验另用本仓库的 `spektrum-core`（CIE 1931 数表的 V(λ)）和工具里自带的 CIE D55 数表（照 D-25 署名，出处在 `src/check/d55.rs`），没有新的第三方依赖。
 - 桌面的 JPEG / PNG 导入与 JPEG 导出（2026-11-24，M5 阶段 2）启用工作区已有的 `image`（0.25.10，MIT OR Apache-2.0，仅开 `jpeg`、`png` 特性，底层为 `zune-jpeg` 0.5.15 与 `png` 0.18.1）和 `png`（0.18.1，MIT OR Apache-2.0），并扩展 `libc` 至 Linux（运行时 `dlopen("libX11.so.6")`）；均为 `Cargo.lock` 中已锁定的包，零新增第三方 crate。
 - 升级规则见 AGENTS.md 的“依赖和工具链”。
+
+## 8. Web 端外壳（规划中，开源放本仓库，D-42）
+
+详细设计与 W0–W5 拆解见 [`docs/web-plan.md`](web-plan.md)。
+
+- **双独立 WASM + 双 Worker 生命周期隔离**：
+  - **Worker 1（常驻 `Render Worker`，`spektrum-web-render.wasm`）**：封装 `spektrum-core`、`spektrum-photo` 与极简全屏 Blit Render Pass；通过 `OffscreenCanvas` 直接创建 `wgpu::Surface` 零拷贝上屏（利用 `wgpu 30.0.2` 原生 `SurfaceColorSpace::DisplayP3` 支持广色域，经 `RenderGeometry::source_rect` 继承 D-40 补充一的 100% 拖动降分辨率优化），每帧经 `GpuHistogram` 仅异步回读 1,040 字节；仅支持 WebGPU，绝不另写 WebGL2 着色器副本（D-04）；
+  - **Worker 2（按需懒加载 `RAW Worker`，`spektrum-web-raw.wasm`）**：封装 `spektrum-raw`（含 `rawler 0.8.0` + `uuid/js`，Brotli 实测 811 KiB）与 `recover_highlights`；仅在用户打开 DNG / 6 品牌 RAW 时加载，打开时先由 `spektrum-photo::embedded` `< 50 ms` 秒提内嵌 JPEG 预览上屏，解码后以 `Transferable ArrayBuffer` 零拷贝移交 `Render Worker`（按 32 MiB 分块写入 GPU 显存），随后空闲即 `terminate()` 彻底归还 1.2 GB 峰值线性内存，同时隔离 `wasm32` 默认 `panic = "abort"` 对主渲染器的冲击。
+- **三层共享与引擎兼容**：`spektrum-core` 将 `Stage: Send` 改为 `wgpu::WasmNotSend` 并为 4 处 `std::thread::scope` 补 `threads <= 1` 串行退路；桌面与 Web 共用 `spektrum-photo`（常规解码、EXIF、内嵌预览、JPEG 95 / 16 位无损 TIFF 导出打包）、下沉的 `ParamSpec` 与缩略图 `StockGallery::build_states`。
+- **前端界面、本地工作流与强 SEO**：采用 React + TypeScript + Tailwind（Vite + `pnpm`，`wasm-bindgen-cli` + `wasm-opt` 锁版本构建），在线暗房面向桌面浏览器并沿用 [docs/design/desktop-ui.md](design/desktop-ui.md) 悬浮磨砂暗房设计系统（手机/平板访问暗房时引导下载 App）；全站零第三方 CDN（字体/图标/WASM 全自托管并配 CSP，严守 PRV-01），设置与预设存本地 OPFS / IndexedDB（Chrome/Edge 目录授权支持旁写 `.spektrum`），支持纯本地 URL Hash 配方分享与 Service Worker 离线使用；构建期静态预渲染（SSG）68 个原厂品牌名双语胶片/相纸 SEO 页与 `/download` 导流页（桌面与手机均自适应阅读）。

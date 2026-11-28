@@ -13,7 +13,8 @@
 Spektrum 是光谱胶片模拟软件。它按胶片和相纸的光谱特性，模拟“负片曝光 → 冲洗 → 印放 → 扫描”的成像过程，把一张数码照片变成某一款胶片冲印出来的样子。
 
 - 桌面版（macOS、Windows、Linux）开源，GPL-3.0-or-later，就是本仓库。
-- iOS 版闭源收费，在另一个私有仓库，复用本仓库的引擎。
+- Web 端开源，GPL-3.0-or-later，同样在本仓库，作为零门槛在线完整光谱暗房与原生端入口（决定记录 D-42）。
+- 移动版（iOS / 鸿蒙 / 安卓）闭源收费，在独立私有仓库 `spektrum-mobile`，复用本仓库的引擎（决定记录 D-38）。
 
 ## 2. 差异点
 
@@ -89,7 +90,18 @@ Spektrum 是光谱胶片模拟软件。它按胶片和相纸的光谱特性，�
 
 | 编号 | 需求 | 验收 |
 |---|---|---|
-| PRV-01 | 不收集使用数据，离线可用 | 没有使用统计、没有账号，照片和参数都不离开本机。唯一的联网是检查更新（Velopack），可以在设置里关掉。崩溃信息只写在本地，由用户决定要不要附到 issue 里 |
+| PRV-01 | 不收集使用数据，离线可用 | 没有使用统计、没有账号，照片和参数都不离开本机。桌面版唯一的联网是检查更新（Velopack），可以在设置里关掉；Web 端纯静态托管、零第三方 CDN（字体/图标/WASM 全自托管），经 Service Worker 缓存后支持离线处理本地照片。崩溃信息只写在本地，由用户决定要不要附到 issue 里 |
+
+### Web 端（2026-11-28 确立，D-42）
+
+| 编号 | 需求 | 验收 |
+|---|---|---|
+| WEB-01 | 零门槛免费完整在线暗房与设备范围 | 桌面浏览器（Windows / macOS / Linux 上的 Chrome、Edge、Safari 26+、Firefox）提供与桌面版同引擎、同规则的完整调色暗房（全量 34 款胶片/相纸 + 底片直扫，内置高宽容度样张 0 秒体验）；手机和平板访问暗房时展示原生 App 下载引导页，不支持 WebGPU 的桌面浏览器展示精选原图/成片对比画廊与下载引导 |
+| WEB-02 | 浏览器端 RAW / 常规导入与无限制导出 | 复用 `spektrum-raw` 与共享 `spektrum-photo` 在本地 WASM 解码 DNG、6 品牌主流拜耳 RAW、16 位 TIFF、JPEG 与 PNG（保留 ICC 与 EXIF，不走浏览器自带色彩转换）；支持无限制全分辨率 JPEG 8 位（质量 95，sRGB / Display P3）与 TIFF 16 位无损（sRGB / Display P3 / Adobe RGB）导出并嵌入自生成 ICC.1:2022 与 EXIF；连续切图 20 张 45 MP RAW 不发生内存泄漏/OOM |
+| WEB-03 | 悬浮磨砂暗房界面与本地工作流 | 采用 React + TypeScript + Tailwind 沿用 [desktop-ui.md](../design/desktop-ui.md) 悬浮磨砂暗房视觉体系与完整 `EditState format = 8` 交互；设置与预设存浏览器本地 OPFS / IndexedDB，Chrome/Edge 经目录授权支持直接旁写 `.spektrum` 附属文件，支持 `.spektrum` 跨端互通、剪贴板复制粘贴与纯本地 URL Hash 配方分享 |
+| WEB-04 | 浏览器性能与画质闸门 | 走原生 WebGPU 零拷贝上屏（支持 Display P3）与 `GpuHistogram`；400 万像素视口拖动参数守住 60 Hz 硬底线（p95 ≤ 16 ms，D-40），45 MP 分块出图 ≤ 2 s（PERF-03），输出与桌面金样图误差在 QA-02 阈值内；先过 W0 真机闸门再推进 W1–W5 |
+| WEB-05 | 强 SEO 静态预渲染与合规声明 | 界面采用原厂品牌商品名（同 D-11 / SIM-06）；构建期静态预渲染全部 34 款胶片/相纸的中英双语专属落地页（共 68 页）与 `/download` 导流页（桌面与手机均自适应可读），附 `sitemap.xml`、`hreflang`、JSON-LD、官方手册出处、SIM-06 商标声明与 D-27 数据声明 |
+| WEB-06 | 隐私、自托管与宽松许可边界 | 照片与参数零上传、无账号无追踪、零第三方 CDN（全部字体/图标/WASM 自托管并配 CSP）；前端 npm 与 Rust 依赖均严守底线 3 宽松许可（`rawler` LGPL-2.1 仅限开源桌面与开源 Web 的 `spektrum-raw`，不污染 `spektrum-core`） |
 
 ## 6. 性能目标
 

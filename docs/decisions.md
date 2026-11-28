@@ -100,8 +100,8 @@
 
 ## D-09 仓库分工
 
-- 状态：已定（2026-11-21）；**2026-11-25 由 D-38 落实移动单一私有仓库与引用方式**
-- 决定：本仓库放引擎和桌面版，以后在 GitHub 公开；移动版（iOS / 鸿蒙 / 安卓）放独立的单一私有仓库 `spektrum-mobile`。移动端的界面代码、FFI 封装、加密密钥、签名和商店配置一律不放进本仓库。
+- 状态：已定（2026-11-21）；**2026-11-25 由 D-38 落实移动单一私有仓库与引用方式；2026-11-28 由 D-42 明确开源 Web 端并入本仓库**
+- 决定：本仓库放引擎、开源桌面版与开源 Web 端，以后在 GitHub 公开；移动版（iOS / 鸿蒙 / 安卓）放独立的单一私有仓库 `spektrum-mobile`。移动端的界面代码、FFI 封装、加密密钥、签名和商店配置一律不放进本仓库。
 - 待定：什么时候建 GitHub 远端、建在哪个账号下（2026-11-22 推到 M6，最晚 M6 开工前定，三平台 CI 随它一起）。移动仓库对引擎的引用方式已由 D-38 定。
 
 ## D-10 胶片数据自己从厂商数据手册数字化
@@ -248,11 +248,11 @@
 - 什么情况下重新考虑：拆分方法在 VISION3 上检验不过、一时又找不到别的办法时，先改用 VISION3 印到 2383 跑通链路（要先解决 2383 的位图数字化）。2026-11-23 拆分方法在 VISION3 三款上检验通过（D-31），第一对不改。
 - 更正（2026-11-22）：VISION3 250D 2022 年 3 月版手册的曲线也是位图（见 D-10 的更正），用它检验染料拆分，要先解决它的数字化，办法到“数字化工具”那一项定。2026-11-23 定了：用 2015 年版的矢量图，和 2022 年版的位图对照一致（D-10）。
 
-## D-20 RAW 解码用 rawler（LGPL-2.1），只进桌面专用的 crate
+## D-20 RAW 解码用 rawler（LGPL-2.1），只进开源专用的 crate `spektrum-raw`
 
-- 状态：已定（2026-11-22）
+- 状态：已定（2026-11-22）；**2026-11-28 由 D-42 扩展至开源 Web 端（仍严禁进 `spektrum-core` 与闭源移动端）**
 - 决定：
-  - 桌面版的 RAW 解码（DNG 在 M3，主流拜耳机型在 M5）用 rawler（crates.io 上的 0.8.0，dnglab 项目，LGPL-2.1），只由桌面专用的 crate `spektrum-raw` 依赖。引擎 `spektrum-core` 不依赖它，iOS 用系统的 Core Image（D-03）。可选功能 `rawdb`（会拉进网络库）、`clap` 不开。
+  - 开源桌面版与开源 Web 端的 RAW 解码（DNG 在 M3，主流拜耳机型在 M5，Web 在 W1）用 rawler（crates.io 上的 0.8.0，dnglab 项目，LGPL-2.1），只由 `spektrum-raw` 依赖。引擎 `spektrum-core` 不依赖它，iOS 用系统的 Core Image（D-03）。可选功能 `rawdb`（会拉进网络库）、`clap` 不开。
   - rawler 不执行 DNG 的 OpcodeList（GainMap、WarpRectilinear、坏点修补等），在 `spektrum-raw` 里按 Adobe DNG 规范 1.7 第 7 章自己写。安卓手机的 DNG 靠这些操作带上镜头暗角和畸变校正，不执行的话四角发暗、偏色，直线弯。
   - 记在 AGENTS.md 底线 3 和 `deny.toml` 的例外里。
 - 理由：
@@ -772,3 +772,21 @@
   - 放弃的方案：读第 2/3 版时把 DIR 系数乘各层的 $c_{\max}$。只能近似（边缘那部分因为拟合公式也变了，只补回约八成），旧包的染料仍是旧的，还要在桌面和移动端共用的引擎里永久维护一条近似路径。
   - 影响：本仓库 34 份胶片包都已是第 4 版，桌面版不变；移动端换上新引擎后要重跑 `pack-films`，旧的 `stocks.spkp` 会在载入时报错。
   - 什么情况下重新考虑：将来有已经发到用户手里、又不能随程序一起更新的胶片包，而胶片包的含义又要变时，再按编辑状态的规矩（升版并写迁移）逐案定。
+
+## D-42 Web 端完整开源架构、双 Worker 隔离、强 SEO 静态站点与 W0 验证闸门
+
+- 状态：已定（2026-11-28，项目所有者对照评审 `docs/web-plans/opus-plan-1` 与 `neon-plan-2` 后拍板定稿；总开发计划见 [`docs/web-plan.md`](web-plan.md)；扩展 D-09、D-20）
+- 决定：
+  1. **定位、开源与合规**：Web 端作为零门槛免费完整版在线光谱暗房，按 GPL-3.0-or-later **并入本开源仓库**，纯静态部署、无账号无服务端、照片与参数 100% 本地计算、零第三方 CDN（字体/图标/WASM 全自托管，严守 PRV-01）；全量开放全部 34 款第 4 版胶片/相纸与底片直扫（明文按需下发，保留所有权利 D-27）、完整 DNG 与 6 品牌 RAW 解码（复用 `spektrum-raw`，仍严禁进 `spektrum-core` 与闭源移动端，扩展 D-20）以及无限制成品导出（JPEG 8 位质量 95 / TIFF 16 位无损，嵌入自生成 ICC.1:2022 与原图 EXIF）。前端 `npm` 依赖同样仅限宽松许可并纳入 CI 检查（延伸底线 3）。
+  2. **设备范围**：**在线暗房工作台仅面向桌面浏览器**（Windows / macOS / Linux 上的 Chrome、Edge、Safari 26+、Firefox），手机与平板打开暗房页时展示精致原生 App 下载引导页；同时全部胶片 SEO 落地页与 `/download` 页面完整自适应手机阅读，将移动搜索流量转化为闭源移动端下载。
+  3. **GPU 与引擎兼容**：仅走浏览器原生 WebGPU，坚决不做 WebGL2 / GLSL 降级副本（守 D-04）；`spektrum-core` 将 `pipeline::Stage: Send` 改为 `wgpu::WasmNotSend`（非 WASM 平台严格等价 `Send`，零 `fragile` 不安全开关），并为 4 处 `std::thread::scope`（`film/model.rs`、`film/direct_scan.rs`、`input_transform/highlights.rs` ×2）补 `threads <= 1` 串行退路且测试验证逐位相同；利用 `wgpu 30.0.2` 原生 `SurfaceConfiguration::color_space = SurfaceColorSpace::DisplayP3` 与极简全屏 Blit Render Pass 零拷贝上屏，`GpuHistogram` 每帧异步回读 1,040 字节。
+  4. **双独立 WASM + 双 Worker 生命周期隔离**：拆分为常驻 `Render Worker`（`spektrum-web-render.wasm`：`spektrum-core` + 抽离共享的 `spektrum-photo` + Blit 上屏）与按需懒加载、用完可 `terminate()` 销毁的 `RAW Worker`（`spektrum-web-raw.wasm`：`spektrum-raw` + `recover_highlights` + `uuid/js`，Brotli 实测 811 KiB），打开 RAW 时 `< 50 ms` 先抽内嵌 JPEG 预览上屏，解码完成后经 `Transferable ArrayBuffer` 零拷贝移交并销毁回收 1.2 GB 线性内存，同时隔离 `wasm32` 默认 `panic = "abort"` 对主渲染器的冲击。
+  5. **三层共享抽离**：从 `spektrum-desktop` 抽出 `crates/spektrum-photo`（常规解码、EXIF、内嵌预览、JPEG/TIFF 导出打包）供桌面与 Web 共用；将 `ParamSpec` 与缩略图 `StockGallery::build_states` 下沉共享层，惠及桌面、Web 与移动端。
+  6. **前端栈、视觉与强 SEO**：采用 **React + TypeScript + Tailwind CSS**（Vite + `pnpm`，WASM 构建锁死 `wasm-bindgen-cli` + `wasm-opt`），直接沿用桌面端「悬浮磨砂暗房工作台」设计体系（`docs/design/desktop-ui.md` + `theme.rs` 令牌）；界面采用原厂品牌商品名并完整呈现 SIM-06 商标免责声明与手册出处；Vite 构建期静态预渲染（SSG）68 个胶片/相纸双语 SEO 落地页，配内置高宽容度样张 0 秒体验、Chrome/Edge 目录授权旁写 `.spektrum` 与纯前端 URL Hash 配方分享。
+  7. **排期与 W0 验证闸门**：文档定稿后立即启动 **W0**（引擎 WASM 兼容 + 最小页面在 M1 Pro 的 Chrome/Safari 26/Firefox 真机实测 60 Hz 底线、45 MP 出图、单线程建表耗时与金样图比对，记录至 `docs/measurements/`），通过 W0 门禁后再推进 W1–W5。
+- 理由：
+  - 单 WASM / 单 Worker 无法回收 `wasm32` 只涨不缩的 1.2 GB RAW 解码堆，也无法隔离 `panic = "abort"`；双 Worker 隔离以极小通信成本同时解决首屏体积、连续切 RAW OOM 与崩溃恢复；
+  - 暗房限定桌面浏览器避开移动端浏览器低内存 OOM 泥潭，同时用自适应手机的 68 个原厂商品名 SEO 落地页精准收口移动搜索流量至闭源 App；
+  - 先跑 W0 真机闸门验证 60 Hz 与金样图对齐，再投入前端全量开发，把技术风险前置到最低成本阶段。
+- 放弃的方案：GPUI-Web（`gpui-pre-web`，依赖实验性多线程/COOP-COEP、包体过大且不利 SEO）；Svelte 5；单 WASM 单 Worker；`wgpu/fragile-send-sync-non-atomic-wasm` 开关；WebGL2 降级着色器副本；移动端浏览器完整调色暗房；依赖 `wasm-pack`；第三方 CDN 加载字体/图标。
+- 什么情况下重新考虑：W0 实测表明单线程建表耗时不可接受时，先评估 OPFS 缓存已建 f32 表，再评估 WASM 多线程（COOP/COEP）；W1/W5 实测 45 MP 单线程去马赛克耗时影响口碑时，可为 `RAW Worker` 单独评估多核渐进增强；收到商标异议时按 D-11 重新评估网页商品名策略。

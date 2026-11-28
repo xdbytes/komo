@@ -8,7 +8,7 @@
 > - M6 仍是 1.0 公开发布的验收与发版清单；下方“按需开发需求池”中的条目可随时与 M6 穿插或前置排期。想开工具体条目前，仍按规矩先与项目所有者确认范围和涉及的决定记录。
 > - 写着“开工前要定”的事，到时候先问项目所有者，定了再动手。
 
-**现在：M5 已完成（阶段 0–3 全部完成，2026-11-24；下一步 M6 发布 1.0；2026-11-25 项目所有者定 M6 的前四项暂缓，先做按需需求池；第 1、2、3 批已完成；胶片扩容阶段 0–3 已完成；D-41 成片质量专项 Phase 1–3 与 Phase 4A 均已完成（2026-11-27），下一步按需推进 Phase 4B–4D 或 M6）**（M4 已于 2026-11-24 完成，见 D-34、D-35 与 `docs/measurements/2026-11-24-m4-*.md`；M5 拆解见 `docs/m5-plan.md` 与 D-36）。M1 原来剩下的三项 2026-11-22 挪到了 M6。
+**现在：M5 已完成（阶段 0–3 全部完成，2026-11-24；下一步 M6 发布 1.0；2026-11-25 项目所有者定 M6 的前四项暂缓，先做按需需求池；第 1、2、3 批已完成；胶片扩容阶段 0–3 已完成；D-41 成片质量专项 Phase 1–3 与 Phase 4A 均已完成（2026-11-27）；2026-11-28 Web 端开源在线暗房专项已定稿（D-42，见 [`docs/web-plan.md`](web-plan.md)），下一步立即启动 **Web W0 浏览器实机验证闸门**，其后按需推进 W1–W5 / Phase 4B–4D / M6）**（M4 已于 2026-11-24 完成，见 D-34、D-35 与 `docs/measurements/2026-11-24-m4-*.md`；M5 拆解见 `docs/m5-plan.md` 与 D-36）。M1 原来剩下的三项 2026-11-22 挪到了 M6。
 
 ## 这样排的理由（2026-11-22 定）
 
@@ -220,6 +220,13 @@
 
 ### 平台与协作
 
+- [ ] **Web 端开源在线暗房专项（本仓库 GPL-3.0，2026-11-28 定稿，D-42，总开发计划见 [`docs/web-plan.md`](web-plan.md)）**：
+  - [ ] **W0 引擎 `wasm32` 兼容与真实浏览器 Go/No-Go 验证闸门**：`Stage: wgpu::WasmNotSend`、4 处 `std::thread::scope` 串行退路及逐位一致单测、`deny*.toml` 增 `wasm32`、极简 `spektrum-web-render` 原型在 M1 Pro 的 Chrome / Safari 26 / Firefox 实测 60 Hz 底线、45 MP 分块出图、单线程建表耗时与金样图比对（写进 `docs/measurements/`）
+  - [ ] **W1 三层共享抽离与双 Worker RAW 闭环**：抽出 `crates/spektrum-photo`（含 `photo/` 与 `export.rs`）、下沉 `ParamSpec` 与 `StockGallery::build_states`、`spektrum-raw::decode_bytes`、落地按需懒加载可 `terminate()` 的 `spektrum-web-raw` Worker + `< 50 ms` 内嵌预览先显 + `web/`（React + TS + Tailwind）双 Worker 通信层，真机验证 DNG / 6 品牌 RAW 解码与内存回落
+  - [ ] **W2 React + Tailwind 悬浮磨砂暗房工作台**：复刻 [desktop-ui.md](design/desktop-ui.md) 令牌与三浮卡+底照片条布局，接入全量 34 款胶片/相纸、底片直扫、反转片、黑白滤镜/号数、纸面质感、实时缩略图选区、`GpuHistogram`、按住原图对比、100% 缩放平移与双语词条同步
+  - [ ] **W3 无限制导出、本地工作流与离线可用**：JPEG 95 / 16 位无损 TIFF 分块导出（`showSaveFilePicker()` 流式写盘 + `Blob` 降级）、本地文件夹照片条与 Chrome/Edge 目录授权旁写 `.spektrum`、OPFS/IndexedDB 预设、纯本地 URL Hash 配方分享、Service Worker 离线缓存、异常 RAW 自动恢复、无 WebGPU 对比画廊与手机/平板下载引导
+  - [ ] **W4 强 SEO 静态预渲染（68 双语页）、内置精选样张与导流**：Vite 构建期由 `data/films/*.toml` 自动预渲染 34×2 原厂品牌名双语胶片落地页 + `/download` 导流页（手机/桌面自适应）、0 秒内置样张、零第三方 CDN 自托管校验与「关于」页合规声明
+  - [ ] **W5 跨浏览器兼容矩阵、Web 基准页与 CI 集成**：`/bench` 基准页（对齐桌面 `--bench`）、macOS / Windows / 双显卡 / Linux 真机实测记录、连续 20 张 45 MP RAW 内存回归、CI 接入 `wasm32` / 前端构建 / npm 宽松许可检查与线上 CSP 配置
 - [ ] **移动端双轨闭源版（iOS 先行 → 鸿蒙 / 安卓，独立私有仓库 `spektrum-mobile`，D-38）**：
   - [x] **iOS-M0a 开源引擎前置增强（2026-11-25）**：`input_transform` 升 v5 支持 `Rgba16Float`/`Rgba32Float` 线性浮点输入、`Scheduler` 开放 `RenderBudget` 与 `release_caches`、`FilmLibrary::trim_caches`、新增 `spektrum_core::histogram` 64 档 GPU 直方图、核心错误统一结构化 `code()`、`deny-core.toml` 覆盖 iOS/Android/HarmonyOS 目标
   - [ ] **iOS-M0b～M4（在私有仓库 `spektrum-mobile` 推进）**：跨三端纯 C ABI + `wgpu::Surface` 零拷贝上屏 + 加密胶片包 + SwiftUI 暗房界面 + StoreKit 2 订阅/买断 + 合规代号上架

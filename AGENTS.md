@@ -7,16 +7,18 @@
 Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用中文。
 
 - 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit。
+- Web 端（规划中，D-42）：GPL-3.0-or-later 开源，位于本仓库；桌面浏览器原生 WebGPU 零拷贝在线完整暗房 + 68 个原厂品牌名双语静态 SEO 页（React + TypeScript + Tailwind + 双独立 WASM/Worker，见 [docs/web-plan.md](docs/web-plan.md)）；手机和平板访问暗房页时引导下载移动端。
 - 移动版（iOS、鸿蒙 HarmonyOS、安卓 Android）：闭源收费，复用同一个 Rust 引擎 `spektrum-core`，经纯 C ABI 与 `wgpu::Surface` 零拷贝上屏（iOS 打包为 XCFramework，见决定记录 D-38）。
-- **核心产品优先级（2026-11-24 确立，2026-11-26 按 D-40 修订帧率口径）**：**UI 美观性与精致度** 与 **图片处理效果、运行流畅、运行效率** 处于同等最高优先级（四项并列的核心产品支柱）。桌面端必须呈现一眼可感知的精致感与高级感（对标原生精密桌面软件，遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)），绝不接受粗糙、简陋的“能用就行”式界面；同时所有视觉打磨都不得以牺牲 60 Hz 预览跟手度（硬底线，高端高刷机型追求 120 Hz 加分体验，见 D-40）和渲染效率为代价。
-- 仓库分工（2026-11-21 定，2026-11-25 扩展至三端移动，D-09 / D-38）：本仓库放 Rust 引擎和桌面版，以后在 GitHub 公开（还没建远端，建在哪个账号下、什么时候推送由项目所有者决定，最晚 M6 开工前；在那之前 CI 不运行，只在本地验证，见架构第 6 节）；移动版全部放在独立的单一私有仓库 `spektrum-mobile`。**iOS / 鸿蒙 / 安卓的界面代码、移动端 FFI 封装、加密密钥、签名和商店配置一律不放进本仓库。**
+- **核心产品优先级（2026-11-24 确立，2026-11-26 按 D-40 修订帧率口径）**：**UI 美观性与精致度** 与 **图片处理效果、运行流畅、运行效率** 处于同等最高优先级（四项并列的核心产品支柱）。桌面端与 Web 端暗房必须呈现一眼可感知的精致感与高级感（对标原生精密桌面软件，遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)），绝不接受粗糙、简陋的“能用就行”式界面；同时所有视觉打磨都不得以牺牲 60 Hz 预览跟手度（硬底线，高端高刷机型追求 120 Hz 加分体验，见 D-40）和渲染效率为代价。
+- 仓库分工（2026-11-21 定，2026-11-25 扩展至三端移动，2026-11-28 纳入开源 Web 端，D-09 / D-38 / D-42）：本仓库放 Rust 引擎、开源桌面版与开源 Web 端，以后在 GitHub 公开（还没建远端，建在哪个账号下、什么时候推送由项目所有者决定，最晚 M6 开工前；在那之前 CI 不运行，只在本地验证，见架构第 6 节）；移动版全部放在独立的单一私有仓库 `spektrum-mobile`。**iOS / 鸿蒙 / 安卓的界面代码、移动端 FFI 封装、加密密钥、签名和商店配置一律不放进本仓库。**
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版和移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v6：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节 `film`（L1–L5、彩色负片 / 彩色正片 / 黑白（`film::bw`）、场景光源、胶片包、建表与缓存裁剪）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
+| `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v6：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节 `film`（L1–L5、彩色负片 / 彩色正片 / 黑白（`film::bw`）、场景光源、胶片包、建表与缓存裁剪）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
-| `crates/spektrum-raw` | 桌面专用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写 |
+| `crates/spektrum-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `spektrum-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写 |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：主题与毛玻璃光学令牌（`src/theme.rs`）、用户通用设置（`src/settings.rs`）、毛玻璃基础组件（`src/ui/`）、图标与品牌资源（`src/assets.rs`）、界面与左侧文件浏览器/设置页（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
+| `crates/spektrum-photo` / `crates/spektrum-web-*` / `web/` | 规划中（Web W0–W5，见 [docs/web-plan.md](docs/web-plan.md)）：桌面与 Web 共享常规编解码/导出层、Web 常驻渲染与懒加载 RAW 双 WASM 及 React/TypeScript/Tailwind 前端工程 |
 | `crates/spektrum-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线，做数据的第二层校验（`check`）和整条链路的第三层校验（`chain-check`），生成胶片包（`pack`） |
 | `data/datasheets/` | 数字化的胶片数据：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml` |
 | `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 `<编号>.toml`（不手改），外壳读出来交给引擎 |
@@ -51,13 +53,13 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 1. **不读取、不抓取同类开源胶片模拟项目的源码。** 不 clone、不打开、不搜索、不引用它们的代码片段，也不把它们的代码放进 AI 上下文。实现依据只用论文、厂商数据手册和项目所有者写的规格。它们的胶片数据文件也不打开、不对照：胶片数据只从厂商公开的数据手册自己数字化（决定记录 D-10）。遇到“看看它们怎么做的”这类需要，停下来问项目所有者。
 2. **issue、讨论区、邮件里别人贴的代码不搬进仓库**，改写后再搬也不行，只当问题描述看。1.0 之前不接受外部代码贡献，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-3. **第三方依赖只用宽松许可**：MIT、Apache-2.0、BSD、ISC、Zlib 及类似许可。
-   - `spektrum-core` 要编进闭源的 iOS 版：只能依赖宽松许可的库，不能依赖 GPUI 或任何界面库。
-   - 桌面专用的 crate 如果确实需要其他许可的库，先问项目所有者，同意后记在本文件。
+3. **第三方依赖只用宽松许可**：MIT、Apache-2.0、BSD、ISC、Zlib 及类似许可（含 Web 前端 `web/` 的 npm 依赖，由 CI 自动检查）。
+   - `spektrum-core` 要编进闭源的移动版：只能依赖宽松许可的库，不能依赖 GPUI、Web 绑定或任何界面库。
+   - 开源桌面端或开源 Web 端专用 crate 如果确实需要其他许可的库，先问项目所有者，同意后记在本文件。
    - 加依赖前查清许可证，在提交说明里写明。
-   - 已接受的例外，都只进桌面版，不修改它们的源码；新增其他非宽松许可的依赖仍要先问：
-     - 选了 GPUI 就自带的（2026-11-21 记录）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容。
-     - `rawler`（LGPL-2.1，RAW 解码，IN-01；2026-11-22 项目所有者同意，决定记录 D-20）：只能由桌面专用的 crate `spektrum-raw` 依赖，不开可选功能 `rawdb`、`clap`。LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；发行包附上它的许可证文本。
+   - 已接受的例外，都只进开源桌面端/Web 端，不修改它们的源码；新增其他非宽松许可的依赖仍要先问：
+     - 选了 GPUI 就自带的（2026-11-21 记录，只进桌面版）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容。
+     - `rawler`（LGPL-2.1，RAW 解码，IN-01；2026-11-22 项目所有者同意用于桌面，2026-11-28 由 D-42 扩展至开源 Web 端，决定记录 D-20 / D-42）：只能由 `spektrum-raw` 依赖（严禁进 `spektrum-core` 与闭源移动端），不开可选功能 `rawdb`、`clap`。LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；发行包与 Web「关于」页附上它的许可证文本。
    - CI 用 cargo-deny 自动检查：`deny.toml` 管整个工作区（含上面 4 个例外），`deny-core.toml` 单独管 `spektrum-core`（没有例外，并禁止 gpui 系 crate）。经项目所有者同意的新例外，同时记在本文件和 `deny.toml`。
 4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Spektrum`，Windows 用 `%LocalAppData%\Spektrum`（漫游设置用 `%AppData%`），Linux 用 XDG 目录。基准测试之类开发工具的输出写到命令行指定的位置。
 
@@ -72,8 +74,8 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 ## 架构约定
 
-- 引擎只有一份，桌面和 iOS 共用。平台相关的只有界面、RAW 解码和上屏方式。
-- **每个处理环节只能有一份实现，就是 `spektrum-core` 里经过验证的那份。** 外壳（桌面版、iOS 版）不得自带引擎环节的副本，照抄、改写、简化或“临时”的都不行；需要哪个环节就调用 `spektrum-core`，接口不够用就先改引擎（连同规格和测试）。例如桌面预览的显示编码直接用 `spektrum_core::display_encode::DisplayEncoder`（`ChannelOrder::Bgra`）。
+- 引擎只有一份，桌面、Web 和移动端共用。平台相关的只有界面、RAW 解码和上屏方式。
+- **每个处理环节只能有一份实现，就是 `spektrum-core` 里经过验证的那份。** 外壳（桌面版、Web 端、移动版）不得自带引擎环节的副本，照抄、改写、简化或“临时”的都不行（Web 端亦不得另写 WebGL2/GLSL 副本，D-42）；需要哪个环节就调用 `spektrum-core`，接口不够用就先改引擎（连同规格和测试）。例如桌面预览的显示编码直接用 `spektrum_core::display_encode::DisplayEncoder`（`ChannelOrder::Bgra`）。
 - 引擎用调用方创建的 `wgpu::Device` 渲染，结果以一张 wgpu 纹理交出。读回 CPU 只在桌面侧做；iOS 直接把纹理交给 MTKView。
 - 桌面预览通道在 `crates/spektrum-desktop/src/preview/`：渲染线程用引擎的渲染调度（`spektrum_core::chain::scheduler`，`ChannelOrder::Bgra`）跑流水线，编成 8 位、BGRA 字节顺序（显示色彩空间由 `preview::DISPLAY_SPACE` 定：macOS 是 Display P3，主窗口图层也标成 Display P3）→ `copy_texture_to_buffer` 读回（两块缓冲轮换，在下一次 `Scheduler::step` 之前提交）→ `DisplayGate::admit` 判定还要不要显示 → `RenderImage` → GPUI `paint_image` → 上一帧 `drop_image`。请求序号用引擎的 `RequestClock`，桌面不另写一套。每个新的 `RenderImage` 都有新的 `ImageId`，换帧时必须 `drop_image`，否则图集会一直涨。
 - 每个引擎模块先有书面规格和 f64 的 CPU 参考实现，GPU 版本逐级和它对比，误差阈值写进测试，再固定金样图。照第一个模块的结构写：
