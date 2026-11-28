@@ -1,12 +1,7 @@
-//! 统一 EXIF 元数据的解析与写出（OUT-01，D-36 第 7 条）。
+//! 统一 EXIF 元数据的结构定义、解析与写出（OUT-01，D-36 第 7 条、D-42）。
 //!
-//! 复用了 `spektrum_raw::RawExif` 结构（起名为 [`ExifData`]），让 DNG、6 品牌拜耳 RAW、
-//! TIFF、JPEG、PNG 导入和 JPEG / 16 位 TIFF 导出共享同一份类型：
-//! - [`parse_exif_tiff`]：从标准 TIFF 字节块（TIFF 文件本身、JPEG APP1 或 PNG eXIf）解析拍摄与 GPS 标签；
-//! - [`build_exif_tiff_block`]：拼装标准小端 TIFF EXIF 块（供 JPEG APP1 嵌入），固定 `Orientation = 1`
-//!   （导出像素已转正，避免查看器二次旋转），写入 `Software` 与胶片/相纸说明；
-//! - [`write_tiff_sub_ifds`] 与 [`write_tiff_main_tags`]：把 `Software`、`ImageDescription`、`IccProfile`、
-//!   IFD0、ExifIFD 与 GPSInfo 写入 16 位 TIFF 导出文件。
+//! 独立于 `spektrum-raw::RawExif`（保持逐字段同构并实现 `Serialize`/`Deserialize`），
+//! 确保 `spektrum-photo` 与常驻 `spektrum-web-render` 零 `rawler` 依赖。
 
 use std::borrow::Cow;
 use std::io::{Seek, Write};
@@ -15,7 +10,58 @@ use ::tiff::encoder::{
     DirectoryEncoder, Rational, SRational, TiffEncoder, TiffKindStandard, TiffValue,
 };
 use ::tiff::tags::{Tag, Type};
-pub use spektrum_raw::{RawExif as ExifData, RawExifGps as ExifGps};
+use serde::{Deserialize, Serialize};
+
+/// 统一的拍摄 EXIF 元数据（与具体文件格式无关，供桌面与 Web 导出写回 JPEG / TIFF）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExifData {
+    pub make: Option<String>,
+    pub model: Option<String>,
+    pub artist: Option<String>,
+    pub copyright: Option<String>,
+    pub date_time: Option<String>,
+    pub date_time_original: Option<String>,
+    pub create_date: Option<String>,
+    pub offset_time: Option<String>,
+    pub offset_time_original: Option<String>,
+    pub offset_time_digitized: Option<String>,
+    pub sub_sec_time: Option<String>,
+    pub sub_sec_time_original: Option<String>,
+    pub sub_sec_time_digitized: Option<String>,
+    pub exposure_time: Option<(u32, u32)>,
+    pub f_number: Option<(u32, u32)>,
+    pub iso_speed_ratings: Option<u16>,
+    pub exposure_bias: Option<(i32, i32)>,
+    pub focal_length: Option<(u32, u32)>,
+    pub focal_length_35mm: Option<u16>,
+    pub exposure_program: Option<u16>,
+    pub metering_mode: Option<u16>,
+    pub light_source: Option<u16>,
+    pub flash: Option<u16>,
+    pub exposure_mode: Option<u16>,
+    pub white_balance: Option<u16>,
+    pub scene_capture_type: Option<u16>,
+    pub lens_make: Option<String>,
+    pub lens_model: Option<String>,
+    pub lens_spec: Option<[(u32, u32); 4]>,
+    pub gps: Option<ExifGps>,
+}
+
+/// 保留的 GPS EXIF 标签（D-36 第 7 条：保留原图 EXIF，不设去除 GPS 选项）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExifGps {
+    pub version_id: Option<[u8; 4]>,
+    pub latitude_ref: Option<String>,
+    pub latitude: Option<[(u32, u32); 3]>,
+    pub longitude_ref: Option<String>,
+    pub longitude: Option<[(u32, u32); 3]>,
+    pub altitude_ref: Option<u8>,
+    pub altitude: Option<(u32, u32)>,
+    pub timestamp: Option<[(u32, u32); 3]>,
+    pub date_stamp: Option<String>,
+}
 
 // 标准 TIFF / EXIF / GPS 标签号。
 const TAG_MAKE: u16 = 0x010F;
@@ -344,7 +390,6 @@ impl<'a> TiffBuf<'a> {
         let elem = Self::type_size(entry.ty)?;
         let total = entry.count.checked_mul(elem)?;
         if total <= 4 {
-            // 值直接内联在 value_field 前 total 字节里。
             return None;
         }
         let off = if self.big {

@@ -6,52 +6,21 @@
 //! - 保留原图 EXIF（含 GPS，导出像素已转正故固定 `Orientation = 1`），写入 `Software` 与所用胶片/相纸名。
 
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
-use ::tiff::encoder::{Compression, DeflateLevel, TiffEncoder, colortype};
-use ::tiff::tags::Predictor;
 use anyhow::{Context as _, Result, bail};
-use image::codecs::jpeg::JpegEncoder;
-use image::{ExtendedColorType, ImageEncoder};
 use spektrum_core::chain::{self, EXPORT_TILE_SIZE};
 use spektrum_core::edit::EditState;
-use spektrum_core::export_encode::{self, ExportBitDepth, ExportSpace};
+use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::film::FilmLibrary;
 use spektrum_core::input_transform::SourceColorSpace;
 use spektrum_core::pipeline::{Gpu, Size};
 use spektrum_core::schedule::{RequestClock, TiledTile};
 
-use crate::photo::exif::{self, ExifData};
-
-/// JPEG 导出固定质量（D-36 第 7 条：95，不可调）。
-pub const JPEG_QUALITY: u8 = 95;
-
-/// 导出文件格式（OUT-01）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ExportFormat {
-    /// JPEG 8 位，固定质量 95（仅支持 sRGB / Display P3）。
-    Jpeg8,
-    /// TIFF 16 位无损 Deflate 压缩（支持 sRGB / Display P3 / Adobe RGB）。
-    Tiff16,
-}
-
-impl ExportFormat {
-    pub fn bit_depth(self) -> ExportBitDepth {
-        match self {
-            Self::Jpeg8 => ExportBitDepth::Bit8,
-            Self::Tiff16 => ExportBitDepth::Bit16,
-        }
-    }
-
-    pub fn supports_space(self, space: ExportSpace) -> bool {
-        match self {
-            Self::Jpeg8 => matches!(space, ExportSpace::Srgb | ExportSpace::DisplayP3),
-            Self::Tiff16 => true,
-        }
-    }
-}
+use spektrum_photo::ExifData;
+pub use spektrum_photo::ExportFormat;
 
 /// 一次成品导出请求。
 #[derive(Clone, Debug)]
@@ -277,20 +246,15 @@ fn read_tile_rgb8(
     full_width: u32,
     dst: &mut [u8],
 ) {
-    let (bytes, padded_row, tight_row) = read_tile_bytes(device, queue, tile, 4);
-    let w = tile.core_size.width as usize;
-    let ox = tile.origin[0] as usize;
-    let oy = tile.origin[1] as usize;
-    let full_w = full_width as usize;
-    for (row_idx, src_row) in bytes.chunks_exact(padded_row).enumerate() {
-        let dst_start = ((oy + row_idx) * full_w + ox) * 3;
-        let dst_row = &mut dst[dst_start..dst_start + w * 3];
-        for (x, px) in src_row[..tight_row].as_chunks::<4>().0.iter().enumerate() {
-            dst_row[x * 3] = px[0];
-            dst_row[x * 3 + 1] = px[1];
-            dst_row[x * 3 + 2] = px[2];
-        }
-    }
+    let (bytes, padded_row, _) = read_tile_bytes(device, queue, tile, 4);
+    spektrum_photo::unpack_rgba8_tile_to_rgb8(
+        &bytes,
+        padded_row,
+        tile.origin,
+        tile.core_size,
+        full_width,
+        dst,
+    );
 }
 
 fn read_tile_rgb16(
@@ -300,20 +264,15 @@ fn read_tile_rgb16(
     full_width: u32,
     dst: &mut [u16],
 ) {
-    let (bytes, padded_row, tight_row) = read_tile_bytes(device, queue, tile, 8);
-    let w = tile.core_size.width as usize;
-    let ox = tile.origin[0] as usize;
-    let oy = tile.origin[1] as usize;
-    let full_w = full_width as usize;
-    for (row_idx, src_row) in bytes.chunks_exact(padded_row).enumerate() {
-        let dst_start = ((oy + row_idx) * full_w + ox) * 3;
-        let dst_row = &mut dst[dst_start..dst_start + w * 3];
-        for (x, px) in src_row[..tight_row].as_chunks::<8>().0.iter().enumerate() {
-            dst_row[x * 3] = u16::from_le_bytes([px[0], px[1]]);
-            dst_row[x * 3 + 1] = u16::from_le_bytes([px[2], px[3]]);
-            dst_row[x * 3 + 2] = u16::from_le_bytes([px[4], px[5]]);
-        }
-    }
+    let (bytes, padded_row, _) = read_tile_bytes(device, queue, tile, 8);
+    spektrum_photo::unpack_rgba16_tile_to_rgb16(
+        &bytes,
+        padded_row,
+        tile.origin,
+        tile.core_size,
+        full_width,
+        dst,
+    );
 }
 
 /// 写出 JPEG 8 位（质量固定 95），嵌入生成 ICC 与合并 EXIF（先写临时文件再原子改名）。
@@ -326,27 +285,19 @@ pub fn write_jpeg_file(
     film_name: &str,
     paper_name: Option<&str>,
 ) -> Result<()> {
-    if !ExportFormat::Jpeg8.supports_space(space) {
-        bail!("JPEG 导出仅支持 sRGB 或 Display P3，不支持 {space:?}");
-    }
-    let icc = export_encode::icc_profile(space);
-    let (software, description) =
-        exif::format_export_tags(env!("CARGO_PKG_VERSION"), film_name, paper_name);
-    let exif_block = exif::build_exif_tiff_block(exif, &software, &description);
-
     write_atomic(path, |file| {
-        let mut writer = BufWriter::new(file);
-        let mut encoder = JpegEncoder::new_with_quality(&mut writer, JPEG_QUALITY);
-        encoder
-            .set_icc_profile(icc)
-            .context("设置 JPEG ICC 配置失败")?;
-        encoder
-            .set_exif_metadata(exif_block)
-            .context("设置 JPEG EXIF 元数据失败")?;
-        encoder
-            .write_image(rgb8, size.width, size.height, ExtendedColorType::Rgb8)
-            .context("编码 JPEG 失败")?;
-        writer.flush().context("刷新 JPEG 文件失败")
+        let writer = BufWriter::new(file);
+        spektrum_photo::encode_jpeg_to_writer(
+            writer,
+            size,
+            rgb8,
+            space,
+            exif,
+            env!("CARGO_PKG_VERSION"),
+            film_name,
+            paper_name,
+        )
+        .map_err(anyhow::Error::from)
     })
 }
 
@@ -360,33 +311,19 @@ pub fn write_tiff16_file(
     film_name: &str,
     paper_name: Option<&str>,
 ) -> Result<()> {
-    let icc = export_encode::icc_profile(space);
-    let (software, description) =
-        exif::format_export_tags(env!("CARGO_PKG_VERSION"), film_name, paper_name);
-
     write_atomic(path, |file| {
-        let mut writer = BufWriter::new(file);
-        let mut tiff = TiffEncoder::new(&mut writer)
-            .context("创建 TIFF 编码器失败")?
-            .with_compression(Compression::Deflate(DeflateLevel::Balanced))
-            .with_predictor(Predictor::Horizontal);
-        let (exif_off, gps_off) =
-            exif::write_tiff_sub_ifds(&mut tiff, exif).context("写 TIFF EXIF 子目录失败")?;
-        let mut image = tiff
-            .new_image::<colortype::RGB16>(size.width, size.height)
-            .context("创建 TIFF 主图目录失败")?;
-        exif::write_tiff_main_tags(
-            image.encoder(),
+        let writer = BufWriter::new(file);
+        spektrum_photo::encode_tiff16_to_writer(
+            writer,
+            size,
+            rgb16,
+            space,
             exif,
-            &software,
-            &description,
-            &icc,
-            exif_off,
-            gps_off,
+            env!("CARGO_PKG_VERSION"),
+            film_name,
+            paper_name,
         )
-        .context("写 TIFF 元数据标签失败")?;
-        image.write_data(rgb16).context("写 16 位 TIFF 像素失败")?;
-        writer.flush().context("刷新 TIFF 文件失败")
+        .map_err(anyhow::Error::from)
     })
 }
 

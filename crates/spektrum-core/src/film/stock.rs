@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::spectral::{self, COUNT, Spectrum};
 use crate::densitometry::{self, Response};
@@ -23,7 +23,8 @@ const BW_PAPER_MIDDLE_DENSITY: f64 = 0.744_727_494_896_693_9;
 const DYE_PEAK_TOLERANCE: f64 = 1e-9;
 
 /// 胶片、反转片、相纸还是电影正片。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StockKind {
     /// 彩色负片。
     Negative,

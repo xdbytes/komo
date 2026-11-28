@@ -16,6 +16,7 @@
 pub mod bw;
 pub mod direct_scan;
 mod frame;
+pub mod gallery;
 mod gpu;
 pub mod grain;
 pub mod jh;
@@ -38,6 +39,7 @@ pub use direct_scan::{
     is_direct_scan_id,
 };
 pub use frame::Frame;
+pub use gallery::{StockGallery, StockTile, natural_cmp};
 pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use grain::{GrainKind, GrainRecipe, GrainTileCache, GrainTileSet};
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};

@@ -2,9 +2,7 @@
 //!
 //! 外壳只解码：取出 R、G、B 码值、嵌入的 ICC 字节、方向与原图 EXIF，不做颜色运算。
 
-use std::fs::File;
-use std::io::{self, BufReader, Cursor, Read, Seek};
-use std::path::Path;
+use std::io::{self, Cursor, Read, Seek};
 
 use ::tiff::decoder::{Decoder, DecodingResult, Limits};
 use ::tiff::tags::Tag;
@@ -13,9 +11,9 @@ use image::ImageDecoder;
 use image::codecs::jpeg::JpegDecoder;
 use spektrum_core::pipeline::Size;
 
-use super::exif::{self, ExifData};
-use super::{
-    BYTES_PER_PIXEL, BYTES_PER_PIXEL_8, ColorModel, ImportError, PixelFormat, SampleKind,
+use crate::exif::{self, ExifData};
+use crate::{
+    BYTES_PER_PIXEL, BYTES_PER_PIXEL_8, ColorModel, PhotoError, PixelFormat, SampleKind,
     Unsupported,
 };
 
@@ -23,7 +21,7 @@ use super::{
 const IFD_VALUE_LIMIT: usize = 64 << 20;
 
 /// 解码的结果，还没解析 ICC。
-pub(super) struct Decoded {
+pub struct Decoded {
     /// 按方向标签转正以后的尺寸。
     pub size: Size,
     /// 像素字节（格式由 `pixel_format` 指定）。
@@ -39,28 +37,28 @@ pub(super) struct Decoded {
 // TIFF（16 位与 8 位无符号整数 RGB）
 // ---------------------------------------------------------------------------
 
-pub(super) fn decode_tiff(path: &Path, max_dimension: u32) -> Result<Decoded, ImportError> {
-    let raw_bytes = std::fs::read(path)?;
-    let (exif, _) = exif::parse_exif_tiff(&raw_bytes);
-    let mut decoded = decode_from(Cursor::new(raw_bytes), max_dimension)?;
+/// 从内存字节流解码 TIFF（含原图 EXIF 解析）。
+pub fn decode_tiff_bytes(raw_bytes: &[u8], max_dimension: u32) -> Result<Decoded, PhotoError> {
+    let (exif, _) = exif::parse_exif_tiff(raw_bytes);
+    let mut decoded = decode_tiff_from(Cursor::new(raw_bytes), max_dimension)?;
     decoded.exif = exif;
     Ok(decoded)
 }
 
 /// 只读第一幅图（多页 TIFF 的其余页不看）。支持 16 位与 8 位无符号整数 RGB。
-pub(super) fn decode_from<R: Read + Seek>(
+pub fn decode_tiff_from<R: Read + Seek>(
     reader: R,
     max_dimension: u32,
-) -> Result<Decoded, ImportError> {
+) -> Result<Decoded, PhotoError> {
     let mut decoder = Decoder::new(reader).map_err(from_tiff)?;
 
     let (width, height) = decoder.dimensions().map_err(from_tiff)?;
     let stored = Size::new(width, height);
     if width == 0 || height == 0 {
-        return Err(ImportError::Malformed(format!("尺寸是 {width}×{height}")));
+        return Err(PhotoError::Malformed(format!("尺寸是 {width}×{height}")));
     }
     if width > max_dimension || height > max_dimension {
-        return Err(ImportError::TooLarge {
+        return Err(PhotoError::TooLarge {
             size: stored,
             max: max_dimension,
         });
@@ -69,7 +67,7 @@ pub(super) fn decode_from<R: Read + Seek>(
     let bits = check_pixel_format(&mut decoder)?;
     let samples = usize::from(tag_or(&mut decoder, Tag::SamplesPerPixel, 1)?);
     if samples < 3 {
-        return Err(ImportError::Malformed(format!(
+        return Err(PhotoError::Malformed(format!(
             "RGB 图片只有 {samples} 个通道"
         )));
     }
@@ -96,10 +94,10 @@ pub(super) fn decode_from<R: Read + Seek>(
             .read_image_to_buffer(&mut result)
             .map_err(from_tiff)?;
         let DecodingResult::U16(data) = result else {
-            return Err(ImportError::Malformed("解码出来的不是 16 位整数".into()));
+            return Err(PhotoError::Malformed("解码出来的不是 16 位整数".into()));
         };
         if data.len() < total_samples {
-            return Err(ImportError::Malformed(format!(
+            return Err(PhotoError::Malformed(format!(
                 "像素数据不完整：应有 {total_samples} 个采样，只读出 {}",
                 data.len()
             )));
@@ -118,10 +116,10 @@ pub(super) fn decode_from<R: Read + Seek>(
             .read_image_to_buffer(&mut result)
             .map_err(from_tiff)?;
         let DecodingResult::U8(data) = result else {
-            return Err(ImportError::Malformed("解码出来的不是 8 位整数".into()));
+            return Err(PhotoError::Malformed("解码出来的不是 8 位整数".into()));
         };
         if data.len() < total_samples {
-            return Err(ImportError::Malformed(format!(
+            return Err(PhotoError::Malformed(format!(
                 "像素数据不完整：应有 {total_samples} 个采样，只读出 {}",
                 data.len()
             )));
@@ -138,11 +136,11 @@ pub(super) fn decode_from<R: Read + Seek>(
 }
 
 /// 收 16 位或 8 位无符号整数的 RGB（IN-02、IN-03）。返回位深（8 或 16）。
-fn check_pixel_format<R: Read + Seek>(decoder: &mut Decoder<R>) -> Result<u16, ImportError> {
+fn check_pixel_format<R: Read + Seek>(decoder: &mut Decoder<R>) -> Result<u16, PhotoError> {
     let photometric = decoder
         .find_tag_unsigned::<u16>(Tag::PhotometricInterpretation)
         .map_err(from_tiff)?
-        .ok_or_else(|| ImportError::Malformed("缺少 PhotometricInterpretation 标签".into()))?;
+        .ok_or_else(|| PhotoError::Malformed("缺少 PhotometricInterpretation 标签".into()))?;
     let model = match photometric {
         2 => None,
         0 | 1 => Some(ColorModel::Gray),
@@ -153,7 +151,7 @@ fn check_pixel_format<R: Read + Seek>(decoder: &mut Decoder<R>) -> Result<u16, I
         _ => Some(ColorModel::Multiband),
     };
     if let Some(model) = model {
-        return Err(ImportError::Unsupported(Unsupported::ColorModel(model)));
+        return Err(PhotoError::Unsupported(Unsupported::ColorModel(model)));
     }
 
     let bits = decoder
@@ -167,7 +165,7 @@ fn check_pixel_format<R: Read + Seek>(decoder: &mut Decoder<R>) -> Result<u16, I
             .copied()
             .find(|&b| !matches!(b, 8 | 16))
             .unwrap_or(first_bits);
-        return Err(ImportError::Unsupported(Unsupported::BitDepth(
+        return Err(PhotoError::Unsupported(Unsupported::BitDepth(
             u8::try_from(bad).unwrap_or(u8::MAX),
         )));
     }
@@ -182,7 +180,7 @@ fn check_pixel_format<R: Read + Seek>(decoder: &mut Decoder<R>) -> Result<u16, I
             3 => SampleKind::Float,
             code => SampleKind::Unknown(code),
         };
-        return Err(ImportError::Unsupported(Unsupported::SampleFormat(kind)));
+        return Err(PhotoError::Unsupported(Unsupported::SampleFormat(kind)));
     }
     Ok(first_bits)
 }
@@ -191,7 +189,7 @@ fn tag_or<R: Read + Seek>(
     decoder: &mut Decoder<R>,
     tag: Tag,
     default: u16,
-) -> Result<u16, ImportError> {
+) -> Result<u16, PhotoError> {
     Ok(decoder
         .find_tag_unsigned::<u16>(tag)
         .map_err(from_tiff)?
@@ -202,23 +200,18 @@ fn tag_or<R: Read + Seek>(
 // JPEG（8 位，zune-jpeg，含 ICC 与 EXIF / 方向）
 // ---------------------------------------------------------------------------
 
-pub(super) fn decode_jpeg(path: &Path, max_dimension: u32) -> Result<Decoded, ImportError> {
-    decode_jpeg_from(BufReader::new(File::open(path)?), max_dimension)
-}
-
-pub(super) fn decode_jpeg_from<R: io::BufRead + Seek>(
+pub fn decode_jpeg_from<R: io::BufRead + Seek>(
     reader: R,
     max_dimension: u32,
-) -> Result<Decoded, ImportError> {
-    let mut decoder =
-        JpegDecoder::new(reader).map_err(|e| ImportError::Malformed(e.to_string()))?;
+) -> Result<Decoded, PhotoError> {
+    let mut decoder = JpegDecoder::new(reader).map_err(|e| PhotoError::Malformed(e.to_string()))?;
     let (width, height) = decoder.dimensions();
     if width == 0 || height == 0 {
-        return Err(ImportError::Malformed(format!("尺寸是 {width}×{height}")));
+        return Err(PhotoError::Malformed(format!("尺寸是 {width}×{height}")));
     }
     let stored = Size::new(width, height);
     if width > max_dimension || height > max_dimension {
-        return Err(ImportError::TooLarge {
+        return Err(PhotoError::TooLarge {
             size: stored,
             max: max_dimension,
         });
@@ -229,7 +222,7 @@ pub(super) fn decode_jpeg_from<R: io::BufRead + Seek>(
         image::ColorType::Rgba8 => 4,
         image::ColorType::L8 => 1,
         _ => {
-            return Err(ImportError::Unsupported(Unsupported::ColorModel(
+            return Err(PhotoError::Unsupported(Unsupported::ColorModel(
                 ColorModel::Cmyk,
             )));
         }
@@ -237,10 +230,10 @@ pub(super) fn decode_jpeg_from<R: io::BufRead + Seek>(
 
     let icc = decoder
         .icc_profile()
-        .map_err(|e| ImportError::Malformed(e.to_string()))?;
+        .map_err(|e| PhotoError::Malformed(e.to_string()))?;
     let exif_bytes = decoder
         .exif_metadata()
-        .map_err(|e| ImportError::Malformed(e.to_string()))?;
+        .map_err(|e| PhotoError::Malformed(e.to_string()))?;
     let (exif, orientation) = exif_bytes
         .as_deref()
         .map(exif::parse_exif_tiff)
@@ -250,7 +243,7 @@ pub(super) fn decode_jpeg_from<R: io::BufRead + Seek>(
     let mut raw = vec![0u8; total_bytes];
     decoder
         .read_image(&mut raw)
-        .map_err(|e| ImportError::Malformed(e.to_string()))?;
+        .map_err(|e| PhotoError::Malformed(e.to_string()))?;
 
     let (size, pixels) = if samples == 1 {
         assemble_gray_u8(&raw, stored, orientation)
@@ -270,31 +263,27 @@ pub(super) fn decode_jpeg_from<R: io::BufRead + Seek>(
 // PNG（8 位与 16 位 RGB/RGBA/调色板/灰度，含 iCCP 与 eXIf）
 // ---------------------------------------------------------------------------
 
-pub(super) fn decode_png(path: &Path, max_dimension: u32) -> Result<Decoded, ImportError> {
-    decode_png_from(BufReader::new(File::open(path)?), max_dimension)
-}
-
-pub(super) fn decode_png_from<R: io::BufRead + Seek>(
+pub fn decode_png_from<R: io::BufRead + Seek>(
     reader: R,
     max_dimension: u32,
-) -> Result<Decoded, ImportError> {
+) -> Result<Decoded, PhotoError> {
     let mut decoder = png::Decoder::new(reader);
     decoder.set_transformations(png::Transformations::EXPAND);
     decoder.set_limits(png::Limits { bytes: 512 << 20 });
 
     let mut png_reader = decoder
         .read_info()
-        .map_err(|e| ImportError::Malformed(e.to_string()))?;
+        .map_err(|e| PhotoError::Malformed(e.to_string()))?;
     let header_width = png_reader.info().width;
     let header_height = png_reader.info().height;
     if header_width == 0 || header_height == 0 {
-        return Err(ImportError::Malformed(format!(
+        return Err(PhotoError::Malformed(format!(
             "尺寸是 {header_width}×{header_height}"
         )));
     }
     let stored = Size::new(header_width, header_height);
     if header_width > max_dimension || header_height > max_dimension {
-        return Err(ImportError::TooLarge {
+        return Err(PhotoError::TooLarge {
             size: stored,
             max: max_dimension,
         });
@@ -310,11 +299,11 @@ pub(super) fn decode_png_from<R: io::BufRead + Seek>(
 
     let buf_size = png_reader
         .output_buffer_size()
-        .ok_or_else(|| ImportError::Malformed("PNG 解码缓冲溢出".into()))?;
+        .ok_or_else(|| PhotoError::Malformed("PNG 解码缓冲溢出".into()))?;
     let mut buf = vec![0u8; buf_size];
     let info = png_reader
         .next_frame(&mut buf)
-        .map_err(|e| ImportError::Malformed(e.to_string()))?;
+        .map_err(|e| PhotoError::Malformed(e.to_string()))?;
     let data = &buf[..info.buffer_size()];
 
     match info.bit_depth {
@@ -328,7 +317,7 @@ pub(super) fn decode_png_from<R: io::BufRead + Seek>(
                     assemble_gray_u8(&gray, stored, orientation)
                 }
                 png::ColorType::Indexed => {
-                    return Err(ImportError::Unsupported(Unsupported::ColorModel(
+                    return Err(PhotoError::Unsupported(Unsupported::ColorModel(
                         ColorModel::Palette,
                     )));
                 }
@@ -366,7 +355,7 @@ pub(super) fn decode_png_from<R: io::BufRead + Seek>(
                     assemble_u16(&rgb, stored, 3, false, orientation)
                 }
                 png::ColorType::Indexed => {
-                    return Err(ImportError::Unsupported(Unsupported::ColorModel(
+                    return Err(PhotoError::Unsupported(Unsupported::ColorModel(
                         ColorModel::Palette,
                     )));
                 }
@@ -379,7 +368,7 @@ pub(super) fn decode_png_from<R: io::BufRead + Seek>(
                 exif,
             })
         }
-        other => Err(ImportError::Unsupported(Unsupported::BitDepth(other as u8))),
+        other => Err(PhotoError::Unsupported(Unsupported::BitDepth(other as u8))),
     }
 }
 
@@ -497,18 +486,18 @@ fn assemble_gray_u8(data: &[u8], stored: Size, orientation: u16) -> (Size, Vec<u
     (size, pixels)
 }
 
-fn from_tiff(error: TiffError) -> ImportError {
+fn from_tiff(error: TiffError) -> PhotoError {
     match error {
         TiffError::FormatError(
             TiffFormatError::TiffSignatureNotFound | TiffFormatError::TiffSignatureInvalid,
-        ) => ImportError::NotTiff,
+        ) => PhotoError::NotTiff,
         TiffError::IoError(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
-            ImportError::Malformed("文件不完整".into())
+            PhotoError::Malformed("文件不完整".into())
         }
-        TiffError::IoError(error) => ImportError::Io(error),
+        TiffError::IoError(error) => PhotoError::Io(error),
         TiffError::UnsupportedError(error) => {
-            ImportError::Unsupported(Unsupported::Other(error.to_string()))
+            PhotoError::Unsupported(Unsupported::Other(error.to_string()))
         }
-        other => ImportError::Malformed(other.to_string()),
+        other => PhotoError::Malformed(other.to_string()),
     }
 }

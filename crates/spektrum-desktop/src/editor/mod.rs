@@ -2343,14 +2343,14 @@ impl Editor {
                     t!("inspector.direct_neg_scan_soft_tooltip").into()
                 }
                 None if tile.is_cinema => t!("inspector.cinema_tooltip", name = tile.name).into(),
-                None => tile.name.clone(),
+                None => tile.name.clone().into(),
             };
             let tile_short_name: SharedString = match tile.direct_scan {
                 Some(DirectScanProfile::Standard) => {
                     t!("inspector.direct_neg_scan_standard_short").into()
                 }
                 Some(DirectScanProfile::Soft) => t!("inspector.direct_neg_scan_soft_short").into(),
-                None => tile.short_name.clone(),
+                None => tile.short_name.clone().into(),
             };
             let cine_bg = tokens.cine_badge_bg;
             let cine_fg = tokens.cine_badge_fg;

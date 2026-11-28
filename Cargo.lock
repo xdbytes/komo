@@ -6280,10 +6280,10 @@ dependencies = [
  "image",
  "libc",
  "log",
- "png 0.18.1",
  "pollster",
  "rust-i18n",
  "spektrum-core",
+ "spektrum-photo",
  "spektrum-raw",
  "sys-locale",
  "tiff",
@@ -6305,6 +6305,19 @@ dependencies = [
  "spektrum-core",
  "toml 1.2.2+spec-1.1.0",
  "weezl",
+]
+
+[[package]]
+name = "spektrum-photo"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "png 0.18.1",
+ "pollster",
+ "serde",
+ "spektrum-core",
+ "tiff",
+ "wgpu",
 ]
 
 [[package]]

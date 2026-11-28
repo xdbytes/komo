@@ -1519,3 +1519,48 @@ fn dng_extracts_basic_exif() {
     assert_eq!(photo.exif.make.as_deref(), Some("TestMake"));
     assert_eq!(photo.exif.model.as_deref(), Some("TestModel"));
 }
+
+#[test]
+fn decode_bytes_matches_decode_file_bitwise() {
+    let mut raw = Vec::with_capacity(24 * 16);
+    for y in 0..16u16 {
+        for x in 0..24u16 {
+            raw.push(512 + x * 80 + y * 95);
+        }
+    }
+    let bytes = Dng::bayer(24, 16, raw)
+        .tag(tags::MAKE, "SpektrumCam")
+        .tag(tags::MODEL, "MemTest 1")
+        .build();
+
+    assert!(super::is_dng_bytes(&bytes));
+    assert!(super::is_raw_bytes(&bytes, "sample.dng"));
+    assert!(super::is_raw_bytes(&[0u8; 16], "IMG_0001.CR3"));
+    assert!(super::is_raw_bytes(&[0u8; 16], "DSCF0001.RAF"));
+    assert!(!super::is_raw_bytes(&[0u8; 16], "photo.jpg"));
+
+    let path = std::env::temp_dir().join(format!(
+        "spektrum-raw-mem-vs-file-{}.dng",
+        std::process::id()
+    ));
+    std::fs::write(&path, &bytes).unwrap();
+    let from_file = super::decode_file(&path, 16_384).unwrap();
+    let _ = std::fs::remove_file(&path);
+    let from_bytes = super::decode_bytes(&bytes, "sample.dng", 16_384).unwrap();
+
+    assert_eq!(from_bytes.width, from_file.width);
+    assert_eq!(from_bytes.height, from_file.height);
+    assert_eq!(from_bytes.pixels, from_file.pixels);
+    assert_eq!(from_bytes.camera, from_file.camera);
+    assert_eq!(from_bytes.camera_name, from_file.camera_name);
+    assert_eq!(from_bytes.exif, from_file.exif);
+
+    // 内存入口同样通过扩展名拒收不支持的相机格式。
+    let raf_err = super::decode_bytes(&[0u8; 64], "DSCF1234.RAF", 16_384)
+        .err()
+        .expect("RAF 应被拒绝");
+    assert!(matches!(
+        raf_err,
+        RawError::Unsupported(Unsupported::CameraFormat(ref fmt)) if fmt == "RAF"
+    ));
+}

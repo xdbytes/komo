@@ -10,6 +10,8 @@
 
 use std::sync::{Arc, OnceLock};
 
+use serde::{Deserialize, Serialize};
+
 use super::model::{
     Lut3, MIDDLE_GRAY, ModelError, PRINT_TABLE_SIZE, integral_densities, invert, node_value,
     spectral_density,
@@ -37,7 +39,8 @@ pub const S_CURVE_A0: f64 = 1.357_022_603_955_158_5;
 pub const S_CURVE_EXP_LIMIT: f64 = 80.0;
 
 /// 彩色负片底片直扫的内置反差档案（规格第 23.1 节）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DirectScanProfile {
     /// 标准（Grade-2，$\Gamma = 2.20$）：暗部扎实、自然通透的商业扫描仪观感。
     Standard,

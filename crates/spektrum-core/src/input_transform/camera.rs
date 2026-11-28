@@ -10,12 +10,14 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use super::color_space::{ColorSpaceError, SourceColorSpace};
 use super::reference::{self, D50_PCS, Mat3};
 use crate::cie;
 
 /// 标定光源（DNG 的 CalibrationIlluminant1/2，规格 4.5.2）。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Illuminant {
     /// EXIF LightSource 的代码（DNG 规范第 4 章 CalibrationIlluminant1）。255（Other）而且没有
     /// IlluminantData 时也用它，色温当作未知。
@@ -35,7 +37,7 @@ pub enum Illuminant {
 /// 矩阵都按 DNG 的存法：`m[行][列]`，ColorMatrix 是 XYZ → 参考相机（3 行对应相机的 3 个通道），
 /// ForwardMatrix 是白平衡后的相机 → XYZ D50，CameraCalibration 是相机 → 参考相机。下标 0、1
 /// 是第 1、2 组标定；第 3 组（DNG 1.6 起）不用（D-24 的补充）。
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CameraColor {
     pub calibration_illuminant: [Option<Illuminant>; 2],
     pub color_matrix: [Option<Mat3>; 2],

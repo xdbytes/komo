@@ -13,9 +13,11 @@
 
 mod file;
 mod history;
+pub mod param;
 
 pub use file::{FORMAT_VERSION, FileError, Loaded, from_toml, to_toml};
 pub use history::History;
+pub use param::{EFFECT, FILTER, GRADE, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, ValueStyle};
 
 use std::fmt;
 

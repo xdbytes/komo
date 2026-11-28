@@ -35,7 +35,7 @@ mod tests;
 
 use std::fmt;
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
@@ -65,6 +65,24 @@ pub struct RawPhoto {
     pub camera_name: String,
     /// 从原文件提取的 EXIF 元数据（供导出透传，OUT-01）。
     pub exif: RawExif,
+}
+
+/// 内存字节流是不是 DNG：TIFF 文件头、IFD 0 里有 DNGVersion 标签。
+pub fn is_dng_bytes(bytes: &[u8]) -> bool {
+    sniff_dng(&mut Cursor::new(bytes)).unwrap_or(false)
+}
+
+/// 内存字节流与文件名是不是应交给 `spektrum-raw` 处理的 RAW（DNG、6 品牌主流 RAW 或已知不支持 RAW 扩展名）。
+pub fn is_raw_bytes(bytes: &[u8], file_name: &str) -> bool {
+    if is_dng_bytes(bytes) {
+        return true;
+    }
+    let Some(ext) = Path::new(file_name).extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    let lower = ext.to_ascii_lowercase();
+    vendor::SUPPORTED_VENDOR_EXTS.contains(&lower.as_str())
+        || vendor::UNSUPPORTED_RAW_EXTS.contains(&lower.as_str())
 }
 
 /// 文件是不是 DNG：TIFF 文件头、IFD 0 里有 DNGVersion 标签。只读文件头和 IFD 0，不读整个文件。
@@ -131,6 +149,24 @@ pub fn decode_file(path: &Path, max_dimension: u32) -> Result<RawPhoto, RawError
         decode_dng(&source, max_dimension)
     } else {
         vendor::decode_vendor_raw(path, &source, max_dimension)
+    }
+}
+
+/// 从内存字节流解码 RAW（DNG 或 6 品牌主流拜耳 RAW），供 Web 端 WASM 与测试直接调用（D-42）。
+///
+/// 内部走 `RawSource::new_from_slice` + `Cursor::new(bytes)` 的 `sniff_dng` 探测 + `file_name` 取扩展名，
+/// 与 [`decode_file`] 共享同一条解码、线性化、去马赛克与输出链路。
+pub fn decode_bytes(
+    bytes: &[u8],
+    file_name: &str,
+    max_dimension: u32,
+) -> Result<RawPhoto, RawError> {
+    let dng = is_dng_bytes(bytes);
+    let source = RawSource::new_from_slice(bytes);
+    if dng {
+        decode_dng(&source, max_dimension)
+    } else {
+        vendor::decode_vendor_raw_with_name(file_name, &source, max_dimension)
     }
 }
 

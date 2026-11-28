@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/spektrum-core",
+    "crates/spektrum-photo",
     "crates/spektrum-raw",
     "crates/spektrum-desktop",
     "crates/spektrum-digitize",
@@ -19,6 +20,7 @@ publish = false
 
 [workspace.dependencies]
 spektrum-core = { path = "crates/spektrum-core" }
+spektrum-photo = { path = "crates/spektrum-photo" }
 spektrum-raw = { path = "crates/spektrum-raw" }
 
 # 界面栈：GPUI + gpui-kit（Longbridge 发行版）。
@@ -121,6 +123,9 @@ gpui-pre-ztracing-macro = { path = "vendor/gpui-pre-ztracing-macro-0.3.12" }
 opt-level = 2
 
 [profile.dev.package.spektrum-raw]
+opt-level = 2
+
+[profile.dev.package.spektrum-photo]
 opt-level = 2
 
 # 引擎的 f64 参考实现和第三层校验（`spektrum-digitize` 的 `repository_chain_passes` 重算全部胶片的颗粒度等）

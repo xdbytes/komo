@@ -1,6 +1,6 @@
-//! 从照片文件里取出内嵌的预览图，给照片条的缩略图用（只用于浏览选片，不进引擎）。
+//! 从照片文件或内存字节流里取出内嵌的预览图（供照片条缩略图与 Web 端 `< 50 ms` RAW 首屏先显，D-42）。
 //!
-//! 按文件结构找，不整个读文件：
+//! 按文件结构找，不解码主 RAW 像素：
 //! - TIFF 结构的文件（DNG、TIFF、CR2、NEF、ARW、PEF、ORF、RW2）遍历 IFD、SubIFD 和 IFD 链，收集 JPEG
 //!   预览和不压缩的 8 位 RGB 预览。预览可能有好几 MB（Galaxy S23 的是 2.7 MB），也可能在文件末尾
 //!   （理光 GR 的在 30 MB 处）。
@@ -9,14 +9,14 @@
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
 use image::{DynamicImage, ImageFormat, RgbImage};
 
-use super::exif::parse_exif_tiff;
+use crate::exif::parse_exif_tiff;
 
-/// 预览的长边至少要这么大才算够用；都不够时取最大的。
+/// 缩略图预览的长边至少要这么大才算够用；都不够时取最大的。
 const ENOUGH_SIDE: u32 = 320;
 /// 单个预览的字节数上限。
 const MAX_PREVIEW_BYTES: u64 = 64 << 20;
@@ -59,35 +59,69 @@ struct Candidate {
     height: u32,
 }
 
-/// 取出内嵌预览，按文件的方向转正。没有可用的预览时返回 `None`。
-pub fn embedded_preview(path: &Path) -> Option<DynamicImage> {
-    let mut file = File::open(path).ok()?;
-    read_preview(&mut file)
+/// 内嵌预览挑选策略。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewPreference {
+    /// 照片条缩略图优先：够用（长边 ≥ 320 px）里最小的，解码最快。
+    Thumbnail,
+    /// 主舞台首屏先显优先：取分辨率最大的内嵌预览（Web 端 `< 50 ms` RAW 秒显，D-42）。
+    Largest,
 }
 
-fn read_preview<R: Read + Seek>(reader: &mut R) -> Option<DynamicImage> {
+/// 取出文件内嵌预览（缩略图优先），按文件的方向转正。没有可用的预览时返回 `None`。
+pub fn embedded_preview(path: &Path) -> Option<DynamicImage> {
+    let mut file = File::open(path).ok()?;
+    read_preview(&mut file, PreviewPreference::Thumbnail)
+}
+
+/// 从内存字节流取出内嵌预览（缩略图优先），按文件方向转正。
+pub fn embedded_preview_from_bytes(bytes: &[u8]) -> Option<DynamicImage> {
+    read_preview(&mut Cursor::new(bytes), PreviewPreference::Thumbnail)
+}
+
+/// 从内存字节流取出分辨率最大的内嵌预览（Web 端 RAW 秒提首屏预览，D-42），按文件方向转正。
+pub fn embedded_preview_largest_from_bytes(bytes: &[u8]) -> Option<DynamicImage> {
+    read_preview(&mut Cursor::new(bytes), PreviewPreference::Largest)
+}
+
+/// 从任意 `Read + Seek` 取出内嵌预览。
+pub fn read_preview<R: Read + Seek>(
+    reader: &mut R,
+    preference: PreviewPreference,
+) -> Option<DynamicImage> {
     let (mut candidates, orientation) = tiff_candidates(reader).unwrap_or_default();
-    if let Some(image) = decode_best(reader, &mut candidates, orientation) {
+    if let Some(image) = decode_best(reader, &mut candidates, orientation, preference) {
         return Some(image);
     }
     let mut candidates = scan_candidates(reader).unwrap_or_default();
-    decode_best(reader, &mut candidates, orientation)
+    decode_best(reader, &mut candidates, orientation, preference)
 }
 
-/// 先试够用的里面最小的，再按从大到小试其余的；解不开就换下一个。
 fn decode_best<R: Read + Seek>(
     reader: &mut R,
     candidates: &mut [Candidate],
     orientation: u16,
+    preference: PreviewPreference,
 ) -> Option<DynamicImage> {
-    candidates.sort_by_key(|c| {
-        let side = c.width.max(c.height);
-        if side >= ENOUGH_SIDE {
-            (0, side)
-        } else {
-            (1, u32::MAX - side)
+    match preference {
+        PreviewPreference::Thumbnail => {
+            // 先试够用的里面最小的，再按从大到小试其余的；解不开就换下一个。
+            candidates.sort_by_key(|c| {
+                let side = c.width.max(c.height);
+                if side >= ENOUGH_SIDE {
+                    (0, side)
+                } else {
+                    (1, u32::MAX - side)
+                }
+            });
         }
-    });
+        PreviewPreference::Largest => {
+            candidates.sort_by_key(|c| {
+                let area = u64::from(c.width) * u64::from(c.height);
+                std::cmp::Reverse(area)
+            });
+        }
+    }
     candidates.iter().find_map(|candidate| {
         let bytes = read_at(reader, candidate.offset, candidate.bytes)?;
         match candidate.kind {
@@ -478,7 +512,7 @@ mod tests {
 
     use image::{DynamicImage, ImageFormat, RgbImage};
 
-    use super::read_preview;
+    use super::{PreviewPreference, read_preview};
 
     fn jpeg(width: u32, height: u32, seed: u32) -> Vec<u8> {
         // 噪声图，压缩后体积大。
@@ -558,17 +592,24 @@ mod tests {
 
     #[test]
     fn reads_a_preview_larger_than_the_old_scan_limit() {
-        // Galaxy S23：预览 2.7 MB，原来只找 1.5 MB 以内的结尾，缩略图一直是空的。
         let preview = jpeg(2400, 1350, 7);
         assert!(preview.len() > 1536 * 1024, "{} 字节", preview.len());
-        let image = read_preview(&mut Cursor::new(dng(&preview, 1, 0))).unwrap();
+        let image = read_preview(
+            &mut Cursor::new(dng(&preview, 1, 0)),
+            PreviewPreference::Thumbnail,
+        )
+        .unwrap();
         assert_eq!((image.width(), image.height()), (2400, 1350));
     }
 
     #[test]
     fn reads_a_preview_at_the_end_of_the_file_and_applies_orientation() {
         let preview = jpeg(640, 480, 3);
-        let image = read_preview(&mut Cursor::new(dng(&preview, 6, 9 << 20))).unwrap();
+        let image = read_preview(
+            &mut Cursor::new(dng(&preview, 6, 9 << 20)),
+            PreviewPreference::Largest,
+        )
+        .unwrap();
         assert_eq!((image.width(), image.height()), (480, 640));
     }
 
@@ -578,7 +619,7 @@ mod tests {
         let mut file = b"not a tiff header".to_vec();
         file.extend(outer);
         file.extend([0x55; 64]);
-        let image = read_preview(&mut Cursor::new(file)).unwrap();
+        let image = read_preview(&mut Cursor::new(file), PreviewPreference::Thumbnail).unwrap();
         assert_eq!((image.width(), image.height()), (800, 600));
     }
 
@@ -590,17 +631,17 @@ mod tests {
             vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00],
             dng(&[0xFF, 0xD8, 0xFF, 0xDA], 1, 0),
         ] {
-            assert!(read_preview(&mut Cursor::new(bytes)).is_none());
+            assert!(read_preview(&mut Cursor::new(bytes), PreviewPreference::Thumbnail).is_none());
         }
         // IFD 链指回自己。
         let mut looped = b"II\x2a\x00\x08\x00\x00\x00".to_vec();
         looped.extend(ifd(&[entry(259, 3, 1, 7)]));
         let end = looped.len();
         looped[end - 4..].copy_from_slice(&8u32.to_le_bytes());
-        assert!(read_preview(&mut Cursor::new(looped)).is_none());
+        assert!(read_preview(&mut Cursor::new(looped), PreviewPreference::Thumbnail).is_none());
     }
 
-    /// 对照真文件：`SPEKTRUM_DNG_DIR=… cargo test -p spektrum-desktop -- --ignored real_previews`。
+    /// 对照真文件：`SPEKTRUM_DNG_DIR=… cargo test -p spektrum-photo -- --ignored real_previews`。
     #[test]
     #[ignore = "要真 DNG：设 SPEKTRUM_DNG_DIR"]
     fn real_previews() {

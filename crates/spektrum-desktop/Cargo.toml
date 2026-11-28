@@ -17,24 +17,24 @@ bench = ["gpui-kit/profiler"]
 
 [dependencies]
 spektrum-core.workspace = true
-# 桌面专用的 RAW 解码（IN-01），包装 rawler（LGPL-2.1，D-20）。
+# 开源桌面与开源 Web 共用的常规照片编解码、EXIF、内嵌预览与导出打包（D-42）。
+spektrum-photo.workspace = true
+# 桌面与 Web 开源端共用的 RAW 解码（IN-01），包装 rawler（LGPL-2.1，D-20 / D-42）。
 spektrum-raw.workspace = true
 gpui-kit.workspace = true
 wgpu.workspace = true
-# 仅开启 jpeg（解码用 zune-jpeg，编码用内置 JPEG 编码器）和 png；依赖均已在 Cargo.lock 中锁定。
+# 仅开启 jpeg 和 png，供照片条缩略图与 RenderImage 帧构造使用；依赖均已在 Cargo.lock 中锁定。
 image = { workspace = true, features = ["jpeg", "png"] }
-# MIT OR Apache-2.0。直接读取 PNG 像素、iCCP 和 eXIf（已在 Cargo.lock 中）。
-png.workspace = true
 anyhow.workspace = true
 async-channel.workspace = true
 log.workspace = true
 pollster.workspace = true
-# MIT。解码 16 位 TIFF（IN-02）；工作区版本只开了 deflate，这里再开 LZW（weezl：MIT OR Apache-2.0），
-# 两种都是 16 位 TIFF 常见的压缩方式。用的是依赖树里已有的版本，不额外下载。
-tiff = { workspace = true, features = ["lzw"] }
 # 界面文字放在 locales/ 的 YAML 里（UX-08），跟随系统语言。
 rust-i18n.workspace = true
 sys-locale.workspace = true
+
+[dev-dependencies]
+tiff = { workspace = true, features = ["lzw"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 libc.workspace = true

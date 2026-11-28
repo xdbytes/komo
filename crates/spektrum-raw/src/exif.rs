@@ -3,11 +3,13 @@
 use rawler::decoders::RawMetadata;
 use rawler::exif::{Exif, ExifGPS};
 use rawler::formats::tiff::{IFD, Rational, SRational};
+use serde::{Deserialize, Serialize};
 
 use crate::tags;
 
-/// 提取出的拍摄 EXIF 元数据（与具体文件格式无关，供桌面导出写回 JPEG / TIFF）。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// 提取出的拍摄 EXIF 元数据（与具体文件格式无关，供桌面与 Web 导出写回 JPEG / TIFF）。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RawExif {
     pub make: Option<String>,
     pub model: Option<String>,
@@ -42,7 +44,8 @@ pub struct RawExif {
 }
 
 /// 保留的 GPS EXIF 标签（D-36 第 7 条：保留原图 EXIF，不设去除 GPS 选项）。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RawExifGps {
     pub version_id: Option<[u8; 4]>,
     pub latitude_ref: Option<String>,

@@ -55,7 +55,20 @@ pub(crate) fn decode_vendor_raw(
     source: &RawSource,
     max_dimension: u32,
 ) -> Result<RawPhoto, RawError> {
-    let ext = path
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    decode_vendor_raw_with_name(file_name, source, max_dimension)
+}
+
+/// 按文件名扩展名与内存 [`RawSource`] 解码非 DNG 主流相机 RAW（供桌面与 Web 共享）。
+pub(crate) fn decode_vendor_raw_with_name(
+    file_name: &str,
+    source: &RawSource,
+    max_dimension: u32,
+) -> Result<RawPhoto, RawError> {
+    let ext = Path::new(file_name)
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
