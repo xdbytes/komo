@@ -21,6 +21,7 @@ export default {
           'primary-fg': 'var(--primary-fg)',
           secondary: 'var(--secondary-bg)',
           'secondary-hover': 'var(--secondary-hover-bg)',
+          popover: 'var(--popover-bg)',
           divider: 'var(--pane-divider)',
           control: 'var(--control-bg)',
           stage: 'var(--stage-surface)',

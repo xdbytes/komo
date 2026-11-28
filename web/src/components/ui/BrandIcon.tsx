@@ -1,7 +1,6 @@
-import brandIconUrl from '@repo-assets/logo/icon.svg';
-
 /**
- * Spektrum 官方矢量光谱徽标（直接复用仓库 assets/logo/icon.svg 原稿，零手改、零外链）。
+ * Spektrum 官方矢量光谱徽标（由 build-catalog.mjs 原样复制自仓库 assets/logo/icon.svg -> /favicon.svg，
+ * 零手改、零外链、SSG 76 页共用单份根绝对路径零重复内联）。
  */
 export function BrandIcon({
   size = 18,
@@ -12,7 +11,7 @@ export function BrandIcon({
 }) {
   return (
     <img
-      src={brandIconUrl}
+      src="/favicon.svg"
       alt="Spektrum"
       width={size}
       height={size}

@@ -7,11 +7,13 @@
   "scripts": {
     "build:wasm": "node scripts/build-wasm.mjs",
     "build:locales": "node scripts/build-locales.mjs",
-    "dev": "pnpm run build:locales && vite",
-    "typecheck": "pnpm run build:locales && tsc --noEmit",
-    "build": "pnpm run build:locales && vite build",
+    "build:catalog": "node scripts/build-catalog.mjs",
+    "dev": "pnpm run build:catalog && pnpm run build:locales && vite",
+    "typecheck": "pnpm run build:catalog && pnpm run build:locales && tsc --noEmit",
+    "build": "pnpm run build:catalog && pnpm run build:locales && vite build && node scripts/prerender.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "check:licenses": "node scripts/check-licenses.mjs"
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:no-external": "node scripts/check-no-external.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.82.0",

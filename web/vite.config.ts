@@ -5,9 +5,18 @@ import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 
 /**
+ * 与 Cloudflare Pages (`web/public/_headers`) 及 Vercel (`web/vercel.json`) 完全对齐的严格自托管 CSP（PRV-01 / WEB-06）：
+ * - 零第三方 CDN，禁止外部脚本/样式/字体/图片/连接；
+ * - 允许 WebAssembly 编译 (`'wasm-unsafe-eval'`) 与 Worker / Blob 图片导出。
+ */
+const STRICT_PREVIEW_CSP =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';";
+
+/**
  * 构建期原生 Service Worker 清单与版本哈希注入插件（零外部 Workbox 依赖，WEB-06）：
- * - 仅在生产构建（closeBundle）重写 dist/sw.js 中的构建哈希与外壳/常驻 WASM 预缓存清单；
- * - 严禁预缓存 spektrum-web-raw（遵守 D-42 按需懒加载原则，待首次打开 RAW 时由 SW 动态缓存）。
+ * - 全量采用根绝对路径（`/`、`/assets/...`、`/wasm/...`、`/films/...`），确保 `/zh/` 等多级路径绝不 404；
+ * - 严禁预缓存 `spektrum-web-raw` 或全部 76 个 HTML（遵守 D-42 按需懒加载原则）；
+ * - 若随后运行 `scripts/prerender.mjs`，预渲染脚本会在最终 `dist/index.html` 落盘后再同步刷新一次哈希。
  */
 function spektrumServiceWorkerPlugin(): Plugin {
   let outDir = resolve(__dirname, 'dist');
@@ -27,32 +36,34 @@ function spektrumServiceWorkerPlugin(): Plugin {
       }
 
       const precache: string[] = [
-        './',
-        './index.html',
-        './wasm/render/spektrum_web_render.js',
-        './wasm/render/spektrum_web_render_bg.wasm',
-        './films/manifest.json',
-        './films/kodak-portra-400.toml',
-        './films/kodak-supra-endura.toml',
+        '/',
+        '/index.html',
+        '/favicon.svg',
+        '/wasm/render/spektrum_web_render.js',
+        '/wasm/render/spektrum_web_render_bg.wasm',
+        '/films/manifest.json',
+        '/films/kodak-portra-400.toml',
+        '/films/kodak-supra-endura.toml',
       ];
 
       const assetsDir = join(outDir, 'assets');
       try {
         for (const name of readdirSync(assetsDir).sort()) {
-          precache.push(`./assets/${name}`);
+          precache.push(`/assets/${name}`);
         }
       } catch {
         // ignore missing assets dir
       }
 
       const hash = createHash('sha256');
-      for (const rel of precache) {
-        const full = join(outDir, rel.replace(/^\.\//, ''));
+      for (const url of precache) {
+        const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '');
+        const full = join(outDir, rel);
         try {
-          hash.update(rel);
+          hash.update(url);
           hash.update(readFileSync(full));
         } catch {
-          hash.update(rel);
+          hash.update(url);
         }
       }
       const version = hash.digest('hex').slice(0, 12);
@@ -66,6 +77,7 @@ function spektrumServiceWorkerPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: '/',
   plugins: [spektrumServiceWorkerPlugin()],
   esbuild: {
     jsx: 'automatic',
@@ -85,17 +97,20 @@ export default defineConfig({
       allow: [resolve(__dirname, '..')],
     },
     headers: {
-      // PRV-01 严格本地自托管 CSP（零第三方 CDN 外链）
+      // PRV-01 严格本地自托管 CSP（dev 模式额外允许 Vite HMR inline script）
       'Content-Security-Policy':
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self';",
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';",
     },
   },
   preview: {
     host: '127.0.0.1',
     port: 4173,
     headers: {
-      'Content-Security-Policy':
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self';",
+      'Content-Security-Policy': STRICT_PREVIEW_CSP,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+      'X-Frame-Options': 'DENY',
     },
   },
   build: {

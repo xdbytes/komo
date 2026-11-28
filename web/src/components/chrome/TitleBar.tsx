@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
+  Download,
   FileImage,
   Globe,
+  Info,
   Loader2,
   Monitor,
   Moon,
@@ -18,6 +21,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { downloadPath, filmsPath } from '../../routing/routes';
 import type { AppearanceMode, StageMatTone, StudioSettings } from '../../state/settings';
 import { MAX_GLASS_TRANSPARENCY } from '../../state/settings';
 import { isMacPlatform } from '../../utils/format';
@@ -41,6 +45,7 @@ export function TitleBar({
   onRedo,
   isExporting,
   onOpenExportDialog,
+  onOpenAboutDialog,
   settings,
   onUpdateSettings,
 }: {
@@ -60,6 +65,7 @@ export function TitleBar({
   onRedo: () => void;
   isExporting: boolean;
   onOpenExportDialog: () => void;
+  onOpenAboutDialog: () => void;
   settings: StudioSettings;
   onUpdateSettings: (patch: Partial<StudioSettings>) => void;
 }) {
@@ -146,6 +152,35 @@ export function TitleBar({
           <BrandIcon size={18} className="rounded-[4.5px]" />
           <span className="text-xs font-semibold tracking-[-0.01em] text-studio-fg">Spektrum</span>
         </div>
+
+        {/* 克制静态站导航与合规关于入口（W4） */}
+        <nav
+          aria-label="Site"
+          className="ml-1.5 hidden items-center gap-0.5 border-l border-studio-divider pl-2 md:flex"
+        >
+          <a
+            href={filmsPath(locale)}
+            className="inline-flex h-[24px] items-center gap-1 rounded-control px-2 text-[11.5px] font-medium text-studio-muted no-underline transition-colors hover:bg-studio-hover hover:text-studio-fg"
+          >
+            <BookOpen className="h-3 w-3 opacity-80" strokeWidth={1.75} />
+            <span>{t('web.nav_films')}</span>
+          </a>
+          <a
+            href={downloadPath(locale)}
+            className="inline-flex h-[24px] items-center gap-1 rounded-control px-2 text-[11.5px] font-medium text-studio-muted no-underline transition-colors hover:bg-studio-hover hover:text-studio-fg"
+          >
+            <Download className="h-3 w-3 opacity-80" strokeWidth={1.75} />
+            <span>{t('web.nav_download_native')}</span>
+          </a>
+          <button
+            type="button"
+            onClick={onOpenAboutDialog}
+            className="inline-flex h-[24px] items-center gap-1 rounded-control px-2 text-[11.5px] font-medium text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
+          >
+            <Info className="h-3 w-3 opacity-80" strokeWidth={1.75} />
+            <span>{t('web.nav_about')}</span>
+          </button>
+        </nav>
       </div>
 
       {/* 右区：打开文件… · 撤销/重做 · 外观与语言 · 描边导出… */}
@@ -342,6 +377,32 @@ export function TitleBar({
                       },
                     ]}
                   />
+                </div>
+
+                {/* 关于与合规入口（窄屏兜底） */}
+                <div className="flex items-center justify-between gap-2 border-t border-studio-divider pt-2.5 text-[11px]">
+                  <a
+                    href={filmsPath(locale)}
+                    className="text-studio-muted no-underline transition-colors hover:text-studio-fg"
+                  >
+                    {t('web.nav_films')}
+                  </a>
+                  <a
+                    href={downloadPath(locale)}
+                    className="text-studio-muted no-underline transition-colors hover:text-studio-fg"
+                  >
+                    {t('web.nav_download_native')}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onOpenAboutDialog();
+                    }}
+                    className="font-medium text-studio-fg transition-opacity hover:opacity-80 cursor-pointer"
+                  >
+                    {t('about.title')}
+                  </button>
                 </div>
               </div>
             </div>

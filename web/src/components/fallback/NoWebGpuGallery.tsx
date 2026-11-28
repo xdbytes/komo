@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { AlertTriangle, Cpu, Download, Globe, Monitor, Moon, Sun } from 'lucide-react';
+import { AlertTriangle, BookOpen, Cpu, Download, Globe, Monitor, Moon, Sun } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { aboutPath, downloadPath, filmsPath } from '../../routing/routes';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
 import { BrandIcon } from '../ui/BrandIcon';
 import { GlassBadge, PillSwitch, StudioButton } from '../ui/Glass';
@@ -140,21 +141,20 @@ export function NoWebGpuGallery({
   onUpdateSettings: (patch: Partial<StudioSettings>) => void;
 }) {
   const { locale, setLocale, t } = useI18n();
-  const baseUrl = import.meta.env.BASE_URL;
 
   const pairs: readonly ComparePair[] = [
     {
       id: 'color',
-      beforeUrl: `${baseUrl}fallback/compare-color-before.jpg`,
-      afterUrl: `${baseUrl}fallback/compare-color-after.jpg`,
+      beforeUrl: '/fallback/compare-color-before.jpg',
+      afterUrl: '/fallback/compare-color-after.jpg',
       titleKey: 'web.fallback_pair1_title',
       recipeKey: 'web.fallback_pair1_recipe',
       aspectClass: 'aspect-[16/9]',
     },
     {
       id: 'bw',
-      beforeUrl: `${baseUrl}fallback/compare-bw-before.jpg`,
-      afterUrl: `${baseUrl}fallback/compare-bw-after.jpg`,
+      beforeUrl: '/fallback/compare-bw-before.jpg',
+      afterUrl: '/fallback/compare-bw-after.jpg',
       titleKey: 'web.fallback_pair2_title',
       recipeKey: 'web.fallback_pair2_recipe',
       aspectClass: 'aspect-[16/9]',
@@ -225,14 +225,20 @@ export function NoWebGpuGallery({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <a
-                  href="#download"
-                  onClick={(e) => e.preventDefault()}
-                  className="inline-flex h-[32px] items-center gap-1.5 rounded-control bg-studio-primary px-3.5 text-xs font-medium text-studio-primary-fg transition-colors hover:bg-studio-primary-hover"
+                  href={downloadPath(locale)}
+                  className="inline-flex h-[32px] items-center gap-1.5 rounded-control bg-studio-primary px-3.5 text-xs font-medium text-studio-primary-fg no-underline transition-colors hover:bg-studio-primary-hover"
                 >
                   <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{t('web.no_webgpu_download_desktop')}</span>
+                </a>
+                <a
+                  href={filmsPath(locale)}
+                  className="inline-flex h-[32px] items-center gap-1.5 rounded-control border border-studio-divider bg-studio-control px-3 text-xs font-medium text-studio-fg no-underline transition-colors hover:bg-studio-hover"
+                >
+                  <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{t('web.no_webgpu_browse_films')}</span>
                 </a>
               </div>
             </div>
@@ -294,6 +300,16 @@ export function NoWebGpuGallery({
                   {t('web.no_webgpu_desktop_desc')}
                 </p>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-studio-divider pt-3 text-[11px] text-studio-muted">
+              <span>{t('web.footer_gpl_note')}</span>
+              <a
+                href={aboutPath(locale)}
+                className="font-medium text-studio-fg no-underline hover:underline"
+              >
+                {t('about.title')}
+              </a>
             </div>
           </div>
         </main>

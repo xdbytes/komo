@@ -1,10 +1,10 @@
 /**
  * Spektrum Web 轻量原生自托管 Service Worker（PRV-01 / WEB-06）：
  * - 零第三方 Workbox 依赖、零第三方 CDN 请求；
- * - 仅在生产构建（import.meta.env.PROD）注册，不影响 vite dev 热更新；
- * - 预缓存应用外壳（HTML / JS / CSS / 图标）、常驻 spektrum_web_render_bg.wasm、
- *   films/manifest.json 与默认胶片包；
- * - 按需缓存用户首次触发的 spektrum_web_raw_bg.wasm 与其余 32 款 .toml 胶片包；
+ * - 仅在桌面暗房的生产构建中注册，静态 SEO 页与手机端绝不注册，防止误拉取 `.wasm`；
+ * - 预缓存应用外壳（`/`、`/index.html`、`/favicon.svg`、`/assets/*`）、常驻 `spektrum_web_render_bg.wasm`、
+ *   `/films/manifest.json` 与默认胶片对（严禁预缓存 `spektrum-web-raw` 或全部 76 个 HTML）；
+ * - 按需缓存用户首次触发的 `spektrum_web_raw_bg.wasm` 与其余 32 款 `.toml` 胶片包；
  * - 版本升级 activate 时自动清理所有旧版本缓存。
  */
 
@@ -43,19 +43,28 @@ self.addEventListener('activate', (event) => {
 });
 
 function isCacheableStaticPath(pathname) {
+  if (
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/wasm/') ||
+    pathname.startsWith('/fallback/')
+  ) {
+    return true;
+  }
+  if (
+    pathname.startsWith('/films/') &&
+    (pathname.endsWith('.toml') || pathname.endsWith('/manifest.json'))
+  ) {
+    return true;
+  }
   return (
-    pathname.includes('/assets/') ||
-    pathname.includes('/wasm/') ||
-    pathname.includes('/films/') ||
-    pathname.includes('/fallback/') ||
+    pathname === '/favicon.svg' ||
     pathname.endsWith('.wasm') ||
     pathname.endsWith('.js') ||
     pathname.endsWith('.css') ||
     pathname.endsWith('.svg') ||
     pathname.endsWith('.jpg') ||
     pathname.endsWith('.png') ||
-    pathname.endsWith('.toml') ||
-    pathname.endsWith('/manifest.json')
+    pathname.endsWith('.toml')
   );
 }
 
@@ -67,7 +76,7 @@ self.addEventListener('fetch', (event) => {
   // 严守 PRV-01：仅处理同源请求
   if (url.origin !== self.location.origin) return;
 
-  // 页面导航请求：网络优先，断网自动回退缓存首页外壳
+  // 页面导航请求：网络优先，断网自动回退缓存页或暗房外壳（全根绝对路径，兼容 /zh/ 等多级路由）
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -80,10 +89,12 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           const cache = await caches.open(CACHE_NAME);
+          const zhFallback = url.pathname.startsWith('/zh') ? await cache.match('/zh/') : null;
           return (
             (await cache.match(req)) ||
-            (await cache.match('./index.html')) ||
-            (await cache.match('./')) ||
+            zhFallback ||
+            (await cache.match('/index.html')) ||
+            (await cache.match('/')) ||
             Response.error()
           );
         }),

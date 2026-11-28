@@ -1,5 +1,6 @@
-import { Film, Globe, Laptop, Monitor, Moon, Smartphone, Sun } from 'lucide-react';
+import { ArrowRight, Film, Globe, Laptop, Monitor, Moon, Smartphone, Sun } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { aboutPath, downloadPath, filmsPath } from '../../routing/routes';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
 import { BrandIcon } from '../ui/BrandIcon';
 import { GlassBadge, PillSwitch, StudioButton } from '../ui/Glass';
@@ -94,17 +95,20 @@ export function MobileGuidePage({
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <a
-                  href="#download"
-                  onClick={(e) => {
-                    e.preventDefault();
-                  }}
-                  aria-disabled="true"
-                  className="inline-flex h-[32px] items-center gap-1.5 rounded-control bg-studio-primary px-3.5 text-xs font-medium text-studio-primary-fg opacity-90"
+                  href={downloadPath(locale)}
+                  className="inline-flex h-[32px] items-center gap-1.5 rounded-control bg-studio-primary px-3.5 text-xs font-medium text-studio-primary-fg no-underline transition-colors hover:bg-studio-primary-hover"
                 >
                   <Smartphone className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{t('web.mobile_download_cta')}</span>
+                  <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
                 </a>
-                <GlassBadge className="text-[10.5px]">{t('web.coming_soon_badge')}</GlassBadge>
+                <a
+                  href={filmsPath(locale)}
+                  className="inline-flex h-[32px] items-center gap-1.5 rounded-control border border-studio-divider bg-studio-control px-3 text-xs font-medium text-studio-fg no-underline transition-colors hover:bg-studio-hover"
+                >
+                  <Film className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{t('web.mobile_browse_films_cta')}</span>
+                </a>
               </div>
             </div>
 
@@ -127,11 +131,27 @@ export function MobileGuidePage({
               </div>
             </div>
 
-            {/* 预留 W4 胶片库浏览入口与极端情况桌面继续 */}
+            {/* 底部快捷入口：关于页 + 极端情况桌面继续 */}
             <div className="flex flex-col gap-2 border-t border-studio-divider pt-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-1.5 text-[11px] text-studio-muted">
-                <Film className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                <span>{t('web.mobile_films_reserved_hint')}</span>
+              <div className="flex items-center gap-3 text-[11.5px]">
+                <a
+                  href={filmsPath(locale)}
+                  className="font-medium text-studio-muted no-underline transition-colors hover:text-studio-fg"
+                >
+                  {t('web.nav_films')}
+                </a>
+                <a
+                  href={downloadPath(locale)}
+                  className="font-medium text-studio-muted no-underline transition-colors hover:text-studio-fg"
+                >
+                  {t('web.nav_download')}
+                </a>
+                <a
+                  href={aboutPath(locale)}
+                  className="font-medium text-studio-muted no-underline transition-colors hover:text-studio-fg"
+                >
+                  {t('web.nav_about')}
+                </a>
               </div>
               <StudioButton
                 variant="outline"

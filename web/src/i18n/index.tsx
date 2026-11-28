@@ -13,7 +13,9 @@ export function detectSystemLocale(): LocaleCode {
   return lang.startsWith('zh') ? 'zh-CN' : 'en';
 }
 
-export function loadInitialLocale(): LocaleCode {
+export function loadInitialLocale(fallback?: LocaleCode): LocaleCode {
+  if (fallback) return fallback;
+  if (typeof window === 'undefined') return 'en';
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'zh-CN' || saved === 'en') return saved;
@@ -45,22 +47,47 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<LocaleCode>(loadInitialLocale);
+export function I18nProvider({
+  initialLocale,
+  onLocaleChange,
+  syncDocumentTitle = false,
+  children,
+}: {
+  /** URL 路由决定的语言（SSG 与客户端一致，避免语言闪烁与水合错位）。 */
+  initialLocale?: LocaleCode;
+  /** 可选语言切换回调（例如在暗房内无刷新同步 `/` ↔ `/zh/`）。 */
+  onLocaleChange?: (next: LocaleCode) => void;
+  /** 是否自动将 document.title 同步为暗房标题（静态内容页由各自 SEO 标题接管，保持 false）。 */
+  syncDocumentTitle?: boolean;
+  children: ReactNode;
+}) {
+  const [locale, setLocaleState] = useState<LocaleCode>(() => loadInitialLocale(initialLocale));
 
-  const setLocale = useCallback((next: LocaleCode) => {
-    setLocaleState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // ignore
+  useEffect(() => {
+    if (initialLocale && initialLocale !== locale) {
+      setLocaleState(initialLocale);
     }
-  }, []);
+  }, [initialLocale, locale]);
+
+  const setLocale = useCallback(
+    (next: LocaleCode) => {
+      setLocaleState(next);
+      try {
+        localStorage.setItem(STORAGE_KEY, next);
+      } catch {
+        // ignore
+      }
+      onLocaleChange?.(next);
+    },
+    [onLocaleChange],
+  );
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title = translate(locale, 'web.app_title');
-  }, [locale]);
+    if (syncDocumentTitle) {
+      document.title = translate(locale, 'web.seo_home_title');
+    }
+  }, [locale, syncDocumentTitle]);
 
   const t = useCallback(
     (key: LocaleKey, vars?: Record<string, string | number>) => translate(locale, key, vars),

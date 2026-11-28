@@ -254,3 +254,540 @@ web:
   no_webgpu_desktop_desc:
     zh-CN: 支持 macOS（Apple Silicon）、Windows 与 Linux，原生 Metal / DX12 / Vulkan 硬件加速，多核极速解码 45 MP RAW。
     en: Native Metal, DX12, and Vulkan acceleration on macOS (Apple Silicon), Windows, and Linux with fast multi-core 45 MP RAW decoding.
+  nav_darkroom:
+    zh-CN: 在线暗房
+    en: Darkroom
+  nav_films:
+    zh-CN: 胶片库
+    en: Film Library
+  nav_download:
+    zh-CN: 下载
+    en: Download
+  nav_download_native:
+    zh-CN: 下载原生版
+    en: Download App
+  nav_about:
+    zh-CN: 关于
+    en: About
+  theme_switch_tooltip:
+    zh-CN: 切换浅色 / 深色外观
+    en: Toggle light or dark appearance
+  footer_gpl_note:
+    zh-CN: 开源桌面端与 Web 端按 GPL-3.0-or-later 许可发布；照片与参数 100% 在设备本地运算。
+    en: Open-source Desktop and Web under GPL-3.0-or-later. Photos and edits stay 100% local on your device.
+  mobile_browse_films_cta:
+    zh-CN: 浏览 34 款胶片图鉴
+    en: Browse 34 Film Guides
+  no_webgpu_browse_films:
+    zh-CN: 浏览 34 款胶片图鉴
+    en: Browse 34 Film Guides
+  seo_home_title:
+    zh-CN: Spektrum — 免费开源在线光谱胶片暗房（WebGPU）
+    en: Spektrum — Free Open-Source Spectral Film Darkroom (WebGPU)
+  seo_home_desc:
+    zh-CN: 100% 本地浏览器 WebGPU 物理光谱胶片模拟暗房：支持 34 款官方手册数字化胶片与相纸、DNG 与 6 品牌 RAW 解码、无限制 16 位 TIFF 与 JPEG 导出，零上传无账号。
+    en: 100% local browser WebGPU spectral film simulation darkroom. 34 datasheet-verified films and papers, DNG & 6-brand RAW decoding, unlimited 16-bit TIFF and JPEG export, zero uploads.
+  seo_films_title:
+    zh-CN: 34 款胶片与相纸光谱图鉴 — Spektrum
+    en: 34 Spectral Film & Paper Profiles — Spektrum
+  seo_films_desc:
+    zh-CN: 浏览 Spektrum 内置的全部 34 款官方数据手册数字化胶片与相纸：16 款彩色负片、7 款彩色反转片、3 款黑白负片与 8 款暗房相纸及电影正片。
+    en: Explore all 34 datasheet-verified film stocks and darkroom papers in Spektrum — 16 color negatives, 7 color reversals, 3 B&W negatives, and 8 papers & cinema print film.
+  seo_stock_title:
+    zh-CN: "%{name} 光谱模拟与官方数据手册 — Spektrum"
+    en: "%{name} Spectral Film Simulation & Datasheet — Spektrum"
+  seo_stock_desc:
+    zh-CN: "基于 %{publisher} 官方技术手册（%{pub}）物理数字化的 %{name} 光谱模型：含特性曲线、感光度、染料密度与颗粒建模要点，可在桌面浏览器免费在线试用。"
+    en: "Physically modeled %{name} digitized from official %{publisher} datasheet (%{pub}): spectral sensitivity, characteristic curves, dye density, and grain — try free in the WebGPU darkroom."
+  seo_download_title:
+    zh-CN: 下载 Spektrum — macOS / Windows / Linux 开源桌面版与移动端 App
+    en: Download Spektrum — Open-Source Desktop & Native Mobile Apps
+  seo_download_desc:
+    zh-CN: 按您的操作系统选择 Spektrum：桌面浏览器即刻打开免费 WebGPU 在线暗房，或获取 macOS Apple Silicon / Windows / Linux 开源桌面版与 iOS / 鸿蒙 / 安卓原生客户端。
+    en: Choose Spektrum for your platform — launch the free desktop WebGPU darkroom now, or get the open-source Desktop app (macOS Apple Silicon, Windows, Linux) and native Mobile apps (iOS, HarmonyOS, Android).
+  seo_about_title:
+    zh-CN: 关于 Spektrum — 开源许可、rawler LGPL-2.1、商标与 34 款手册出处
+    en: About Spektrum — Licenses, rawler LGPL-2.1, Trademarks & 34 Datasheet Sources
+  seo_about_desc:
+    zh-CN: Spektrum 完整合规声明：GPL-3.0-or-later 开源许可、rawler 0.8.0（LGPL-2.1）许可证原文与 CR3 补丁说明、商标免责声明、胶片数据版权及全部 34 款官方手册出处。
+    en: Complete compliance and provenance for Spektrum — GPL-3.0-or-later license, verbatim rawler 0.8.0 LGPL-2.1 text and CR3 patch notice, trademark disclaimer, film data rights, and all 34 official datasheet citations.
+  films_hero_eyebrow:
+    zh-CN: 官方数据手册光谱数字化 · 380–780 nm
+    en: Official Datasheet Spectral Digitization · 380–780 nm
+  films_hero_title:
+    zh-CN: 胶片与相纸光谱图鉴
+    en: Spectral Film & Paper Library
+  films_hero_subtitle:
+    zh-CN: 全部 34 款胶片、相纸与电影正片均独立数字化自厂商公开技术手册，拒绝经验滤镜与套壳 LUT。点击任意型号查阅手册出处、推荐搭配并在在线暗房中即刻试用。
+    en: Every single one of our 34 films, papers, and cinema print stocks is independently digitized from published manufacturer datasheets — zero generic filters. Inspect citations, recommended pairings, and launch directly in the darkroom.
+  films_stat_negatives:
+    zh-CN: "%{count} 款彩色负片"
+    en: "%{count} Color Negatives"
+  films_stat_reversals:
+    zh-CN: "%{count} 款彩色正片"
+    en: "%{count} Color Reversals"
+  films_stat_bw:
+    zh-CN: "%{count} 款黑白负片"
+    en: "%{count} B&W Negatives"
+  films_stat_papers:
+    zh-CN: "%{count} 款相纸与电影正片"
+    en: "%{count} Papers & Print Film"
+  films_filter_category:
+    zh-CN: 品类筛选
+    en: Category
+  films_filter_brand:
+    zh-CN: 厂商筛选
+    en: Manufacturer
+  films_filter_all:
+    zh-CN: 全部
+    en: All
+  films_filter_papers_all:
+    zh-CN: 相纸与电影正片
+    en: Papers & Print Film
+  films_filter_empty:
+    zh-CN: 当前筛选条件下暂无匹配型号。
+    en: No film or paper matches the selected filters.
+  films_card_rec_paper:
+    zh-CN: 推荐相纸：%{paper}
+    en: "Recommended: %{paper}"
+  films_card_paired_count:
+    zh-CN: 默认搭配 %{count} 款胶片
+    en: "Default pairing for %{count} films"
+  films_card_direct_scan:
+    zh-CN: 透射直扫（无放大机印放）
+    en: Direct transmission scan
+  films_card_view_detail:
+    zh-CN: 规格与手册出处
+    en: Specs & Datasheet
+  films_card_try_short:
+    zh-CN: 暗房试用
+    en: Try Now
+  films_badge_4layer:
+    zh-CN: 4 层青感
+    en: 4-Layer CL
+  films_badge_filters:
+    zh-CN: 5 档滤镜
+    en: 5 Filters
+  films_badge_grades:
+    zh-CN: 00–5 号反差
+    en: Grade 00–5
+  films_badge_tungsten:
+    zh-CN: 灯光 3200K
+    en: Tungsten 3200K
+  films_badge_daylight:
+    zh-CN: 日光 D55
+    en: Daylight D55
+  stock_breadcrumb_home:
+    zh-CN: 首页
+    en: Home
+  stock_try_cta:
+    zh-CN: 在在线暗房中试用 %{name}
+    en: Try %{name} in Online Darkroom
+  stock_try_mobile_hint:
+    zh-CN: 在线 WebGPU 暗房面向桌面浏览器。在手机和平板上，请获取 Spektrum 原生移动客户端以完整体验该胶片。
+    en: The online WebGPU darkroom is built for desktop browsers. On phones and tablets, get the native Spektrum app to shoot and edit with this stock.
+  stock_try_mobile_cta:
+    zh-CN: 前往下载原生客户端
+    en: Go to Native App Download
+  stock_back_to_library:
+    zh-CN: 返回胶片与相纸总览
+    en: Back to Film & Paper Library
+  stock_kind_negative:
+    zh-CN: 彩色负片（C-41 / ECN-2）
+    en: Color Negative Film
+  stock_kind_reversal:
+    zh-CN: 彩色正片 / 反转片
+    en: Color Reversal (Slide) Film
+  stock_kind_bw_negative:
+    zh-CN: 黑白负片
+    en: Black & White Negative Film
+  stock_kind_paper:
+    zh-CN: 彩色反射相纸（RA-4）
+    en: Color Reflective Paper (RA-4)
+  stock_kind_print_film:
+    zh-CN: 电影发行正片（透射放映）
+    en: Motion Picture Print Film
+  stock_kind_bw_paper:
+    zh-CN: 黑白可变反差相纸
+    en: B&W Variable-Contrast Paper
+  stock_summary_negative_cine:
+    zh-CN: 源自官方电影负片技术手册的光谱负片模型：完整包含 380–780 nm 光谱感光度、三层独立染料曲线、Frieser 乳剂散射与片基光晕、非线性竞争释放 DIR 耦合剂及物理毫米坐标瓦片颗粒。默认搭配电影发行正片 %{paper} 进行影院 LAD 白适应放映，也可自由切换任意实体相纸或底片直扫。
+    en: Spectral motion-picture negative modeled directly from the manufacturer datasheet — covering 380–780 nm spectral sensitivity, separate dye density curves, Frieser scattering & halation, nonlinear DIR couplers, and physical millimeter-coordinate grain. Defaults to cinema print film %{paper} with theater LAD white adaptation, or pair freely with any paper or direct scan.
+  stock_summary_negative_4layer:
+    zh-CN: 源自官方技术手册的四感色层（含第 4 青感捐助层 CL）光谱彩色负片模型：从手册原始最小密度提取 C-41 有色成色剂橘色色罩副吸收抵消，并完整建模第 4 层青感对红层的抑制耦合、Frieser 散射、光晕、非线性 DIR 与物理颗粒。默认推荐印放至 %{paper}，并支持底片直扫。
+    en: Four-layer spectral color negative model featuring Fujifilm’s 4th cyan-sensitive donor layer (CL) digitized directly from the official datasheet. Includes C-41 colored coupler mask cancellation, red-layer inhibition coupling, Frieser scattering, halation, nonlinear DIR, and physical grain. Recommended with %{paper} or direct negative scan.
+  stock_summary_negative_still:
+    zh-CN: 源自官方技术手册的光谱 C-41 彩色负片模型：基于手册 380–780 nm 感光度、特性曲线与 C-41 有色成色剂（橘色色罩）副吸收抵消净染料分解，结合 Frieser 乳剂散射、各向同性片基光晕、非线性竞争释放 DIR 效应与物理毫米坐标颗粒。默认推荐印放至 %{paper}，也可一键切换其他相纸或底片直扫。
+    en: Spectral C-41 color negative model digitized from official manufacturer curves, featuring colored-coupler orange mask cancellation, Frieser emulsion scattering, isotropic base halation, nonlinear DIR couplers, and physical millimeter-coordinate grain. Recommended with %{paper}, with free switching to any paper or direct negative scan.
+  stock_summary_reversal:
+    zh-CN: 源自官方技术手册的光谱彩色正片（反转片）模型：采用单一标量曝光锚定忠实保留原厂白平衡色偏性格，经递减 Status A 反解、符号翻转的反转片 DIR 层间增强、Siedentopf 平方根物理颗粒与温和 SDR 高光肩部，冲洗后直接透射扫描呈像（不经放大机印放）。
+    en: Spectral color reversal (slide) film modeled from the official datasheet. Anchored with a single scalar exposure reference to faithfully preserve native color balance, combining descending Status A inversion, sign-flipped reversal DIR, Siedentopf square-root physical grain, and a gentle SDR highlight shoulder via direct transmission scan.
+  stock_summary_bw_negative:
+    zh-CN: 源自官方技术手册的光谱黑白负片模型（D-76 显影基准）：结合全色光谱感光度、5 档 Kodak WRATTEN 2 光谱光学镜头滤镜（无 / 黄 #8 / 橙 #21 / 红 #25 / 绿 #58，TTL 测光等效归一）、银盐邻接效应与单色 Nutting 物理银粒，默认印放至 %{paper} 可变反差相纸。
+    en: Spectral black-and-white negative model (D-76 development baseline) combining panchromatic spectral sensitivity, 5 Kodak WRATTEN 2 optical lens filters (Off / Yellow #8 / Orange #21 / Red #25 / Green #58 with TTL metering), silver adjacency effects, and monochrome Nutting physical grain. Pairs with %{paper} variable-contrast paper.
+  stock_summary_paper:
+    zh-CN: 源自官方技术手册的反射式彩色暗房相纸模型：以 3200 K 卤钨放大机光源进行 33³ 四面体印放积分，经 Status A 特性曲线显影、D65 漫反射光谱扫纸表呈现，并支持纯净 / 光泽 / 绒面 / 哑光四档实体相纸表面质感（吸收进 L5 查找表，零运行期额外开销）。
+    en: Reflective color darkroom paper modeled from the official datasheet: 3200 K tungsten enlarger exposure via 33³ tetrahedral print LUT, Status A development, D65 diffuse reflectance scan LUT, and 4 physical paper surface finishes (Clean / Glossy / Lustre / Matte) baked at zero runtime cost.
+  stock_summary_print_film:
+    zh-CN: 源自 Eastman Kodak H-1-2383 官方手册的电影发行正片模型：采用 UV 截止三通道窄带加法印片灯、按官方 gross Status A LAD（1.09 / 1.06 / 1.03）中灰定时，并以 5400 K 氙灯透过 LAD 灰片进行影院白适应（Bradford 至 D65），还原标志性的暖白高光与深青暗部影院观感。
+    en: Motion picture release print film modeled from Eastman Kodak H-1-2383: UV-cut 3-channel narrowband additive printer light, official gross Status A LAD (1.09 / 1.06 / 1.03) timing, and 5400 K xenon theater white adaptation (Bradford to D65) delivering authentic warm highlights and cool cyan shadows.
+  stock_summary_bw_paper:
+    zh-CN: 源自 HARMAN / Ilford 官方技术手册的黑白可变反差相纸模型：收录滤镜 00 号至 5 号完整 7 条特性曲线，以 32768 点高精度查找表实现半号连续插值与中灰亮度闭式锁定，并支持纯净 / 光泽 / 绒面 / 哑光四档实体纸面反射质感。
+    en: Black-and-white variable-contrast paper modeled from HARMAN / Ilford datasheets: all 7 filter characteristic curves (Grades 00 to 5) interpolated across a 32,768-point LUT with closed-form mid-gray locking and 4 physical surface finishes (Clean / Glossy / Lustre / Matte).
+  stock_pairing_heading:
+    zh-CN: 暗房搭配与双向关联
+    en: Darkroom Pairing & Related Media
+  stock_pairing_recommended_paper:
+    zh-CN: 推荐印放相纸
+    en: Recommended Paper
+  stock_pairing_direct_scan_note:
+    zh-CN: 在在线暗房中，除实体相纸光学印放外，还可随时切换至内置「底片直扫（标准 / 柔顺）」或其他任意彩色相纸。
+    en: In the online darkroom, you can also switch freely to built-in Direct Negative Scan (Standard / Soft) or any other color paper.
+  stock_pairing_used_by_films:
+    zh-CN: 推荐搭配本相纸的胶片
+    en: Recommended Films for This Paper
+  stock_pairing_free_combine_note:
+    zh-CN: Spektrum 暗房允许任意彩色负片与本相纸自由搭配，不受默认推荐限制。
+    en: Spektrum allows freely pairing any color negative with this paper in the darkroom.
+  stock_pairing_bw_papers_heading:
+    zh-CN: 可搭配黑白可变反差相纸
+    en: Compatible B&W Variable-Contrast Papers
+  stock_pairing_bw_filters_note:
+    zh-CN: 支持 5 档 Kodak WRATTEN 2 光谱镜头滤镜：无滤镜、黄 #8、橙 #21、红 #25、绿 #58。
+    en: Supports 5 Kodak WRATTEN 2 spectral lens filters — Off, Yellow #8, Orange #21, Red #25, and Green #58.
+  stock_pairing_reversal_note:
+    zh-CN: 彩色正片（反转片）冲洗后直接透射扫描呈像，不经放大机相纸印放。同系列其他反转片：
+    en: Color reversal (slide) film is direct-scanned after development without optical printing. Other reversal films in the library:
+  stock_specs_heading:
+    zh-CN: 物理建模要点
+    en: Physical Modeling Profile
+  stock_spec_id:
+    zh-CN: 内部稳定编号
+    en: Internal Stock ID
+  stock_spec_kind:
+    zh-CN: 介质品类
+    en: Media Category
+  stock_spec_brand:
+    zh-CN: 原厂品牌
+    en: Manufacturer
+  stock_spec_illuminant:
+    zh-CN: 标定光源
+    en: Calibrated Illuminant
+  stock_spec_illuminant_d55:
+    zh-CN: CIE 标准日光 D55（5500 K）
+    en: CIE Daylight D55 (5500 K)
+  stock_spec_illuminant_3200:
+    zh-CN: 3200 K 钨丝灯光（Tungsten）
+    en: 3200 K Tungsten Blackbody
+  stock_spec_illuminant_enlarger:
+    zh-CN: 3200 K 放大机卤钨灯 / D65 漫反射观看
+    en: 3200 K Enlarger / D65 Diffuse Viewing
+  stock_spec_illuminant_theater:
+    zh-CN: 窄带三色加法印片灯 / 5400 K 氙灯 LAD 放映
+    en: Narrowband Additive Printer / 5400 K Xenon LAD
+  stock_spec_illuminant_bw_paper:
+    zh-CN: 多反差滤镜 00–5 号 / 中灰闭式锁定
+    en: Multigrade 00–5 / Mid-Gray Locked
+  stock_spec_version:
+    zh-CN: 胶片包格式与数据版本
+    en: Pack Format & Data Version
+  stock_spec_spectral:
+    zh-CN: 光谱网格与数值精度
+    en: Spectral Grid & Precision
+  stock_spec_spectral_val:
+    zh-CN: 380–780 nm（5 nm 步进，81 通道）· 跨平台 WGSL 与 f64 参考逐级比对 ≤ 1 码值
+    en: 380–780 nm (5 nm steps, 81 bands) · GPU vs f64 reference verified ≤ 1 code value
+  stock_spec_features:
+    zh-CN: 启用物理环节
+    en: Active Physical Stages
+  stock_feature_spatial:
+    zh-CN: Frieser 乳剂散射 · 片基光晕 · 非线性 DIR
+    en: Frieser Scattering · Halation · Nonlinear DIR
+  stock_feature_grain:
+    zh-CN: 物理毫米坐标瓦片颗粒（6 档画幅）
+    en: Millimeter-Coordinate Tile Grain (6 Formats)
+  stock_feature_4layer:
+    zh-CN: 富士第 4 青感捐助层（CL）
+    en: Fujifilm 4th Cyan Donor Layer (CL)
+  stock_feature_surface:
+    zh-CN: 4 档实体相纸表面质感（纯净 / 光泽 / 绒面 / 哑光）
+    en: 4 Physical Paper Surfaces (Clean / Glossy / Lustre / Matte)
+  stock_feature_filters:
+    zh-CN: Kodak WRATTEN 2 光谱镜头滤镜
+    en: Kodak WRATTEN 2 Spectral Lens Filters
+  stock_feature_grades:
+    zh-CN: Grade 00–5 半号反差插值
+    en: Grade 00–5 Half-Grade Interpolation
+  stock_feature_scene_light:
+    zh-CN: 5 档场景标准光源（匹配 / D55 / D65 / 3200K / A）
+    en: 5 Scene Illuminants (Matched / D55 / D65 / 3200K / A)
+  stock_sources_heading:
+    zh-CN: 官方技术手册出处
+    en: Official Datasheet Citations
+  stock_sources_col_pub:
+    zh-CN: 手册编号与标题
+    en: Publication & Title
+  stock_sources_col_publisher:
+    zh-CN: 出版厂商与版本
+    en: Publisher & Edition
+  stock_sources_col_usage:
+    zh-CN: 数字化用途
+    en: Digitized Usage
+  stock_sources_open_ref:
+    zh-CN: 手册参考链接
+    en: Datasheet Link
+  stock_usage_characteristic:
+    zh-CN: 特性曲线
+    en: Characteristic Curves
+  stock_usage_spectral_sensitivity:
+    zh-CN: 光谱感光度
+    en: Spectral Sensitivity
+  stock_usage_spectral_dye_density:
+    zh-CN: 染料光谱密度
+    en: Dye Spectral Density
+  stock_usage_mtf:
+    zh-CN: MTF 空间响应
+    en: MTF Spatial Response
+  stock_usage_granularity:
+    zh-CN: RMS / PGI 颗粒度
+    en: RMS / PGI Granularity
+  stock_usage_lens_filter:
+    zh-CN: 镜头滤镜光谱
+    en: Lens Filter Curve
+  stock_usage_dye_template:
+    zh-CN: 染料拆分模板
+    en: Dye Split Template
+  stock_usage_granularity_template:
+    zh-CN: 颗粒曲线模板
+    en: Granularity Template
+  stock_usage_mtf_template:
+    zh-CN: MTF 模板
+    en: MTF Template
+  stock_compliance_heading:
+    zh-CN: 商标与胶片数据声明
+    en: Trademarks & Film Data Notice
+  stock_d27_notice:
+    zh-CN: 胶片数据声明（D-27）：Spektrum 从上述厂商公开手册独立数字化的数值数据版权归 Spektrum 作者所有、保留所有权利，不随开源代码按 GPL 授权；原始数据手册的版权归各自厂商所有。本页仅展示元信息与文献出处，不公开原始光谱数表。
+    en: Film Data Rights (D-27) — Numerical curves digitized from published datasheets are © Spektrum’s author with All Rights Reserved and are not covered by the GPL code license. Original datasheets remain copyrighted by their respective manufacturers. Only metadata and citations are published on this page.
+  stock_view_full_about:
+    zh-CN: 查看完整许可与全部 34 款手册清单
+    en: View Full Licenses & All 34 Citations
+  stock_prev_next_heading:
+    zh-CN: 继续浏览同类胶片
+    en: More in This Category
+  stock_preset_banner:
+    zh-CN: 已预设 %{recipe}，拖入或打开任意照片即可自动套用。
+    en: Preset ready (%{recipe}) — drop or open any photo to apply automatically.
+  download_eyebrow:
+    zh-CN: 统一 Rust + WGSL 光谱引擎 · 跨端无损互通
+    en: Unified Rust + WGSL Spectral Engine · Lossless Cross-Platform Sync
+  download_title:
+    zh-CN: 获取 Spektrum
+    en: Download Spektrum
+  download_subtitle:
+    zh-CN: 桌面端、Web 端与移动端全部共享同一份物理光谱核心引擎 spektrum-core，.spektrum 参数文件跨端双向无损互通。
+    en: Desktop, Web, and Mobile all run the exact same physical spectral engine (spektrum-core) with lossless .spektrum recipe interoperability.
+  download_detected_os:
+    zh-CN: 已识别您的当前环境：%{os}
+    en: "Detected platform: %{os}"
+  download_recommended_badge:
+    zh-CN: 为您的设备推荐
+    en: Recommended for Your Device
+  download_web_title:
+    zh-CN: 在线 WebGPU 暗房（桌面浏览器）
+    en: Online WebGPU Darkroom (Desktop Browser)
+  download_web_badge:
+    zh-CN: 免费 · 开源 GPL-3.0 · 立即可用
+    en: Free · GPL-3.0 · Available Now
+  download_web_desc:
+    zh-CN: 无需安装，打开桌面浏览器即可享受全部 34 款胶片与相纸、DNG 与 6 品牌 RAW 解码及无限制 16 位 TIFF / JPEG 导出；照片 100% 本地计算永不上传。
+    en: Zero install. Launch the full 34-stock spectral darkroom in any desktop WebGPU browser with DNG & 6-brand RAW decoding and unlimited 16-bit TIFF / JPEG exports — 100% local, zero uploads.
+  download_web_cta:
+    zh-CN: 立即打开在线暗房
+    en: Launch Online Darkroom
+  download_web_req:
+    zh-CN: 支持 Chrome / Edge 113+、Safari 26+（macOS）、Firefox 141+（桌面端）
+    en: Chrome / Edge 113+, Safari 26+ (macOS), Firefox 141+ on Desktop
+  download_desktop_section:
+    zh-CN: 原生开源桌面版（GPL-3.0-or-later · 免费）
+    en: Native Open-Source Desktop (GPL-3.0-or-later · Free)
+  download_desktop_subtitle:
+    zh-CN: 基于 Rust 与 GPUI 原生构建，提供多核极速 45 MP RAW 解码（< 0.6 s）、无浏览器限制的本地文件夹与自动旁写 .spektrum 工作流，以及 Windows / Linux 自定义显示器 Matrix-TRC ICC 校色。
+    en: Built natively in Rust + GPUI for multi-core 45 MP RAW decoding (< 0.6 s), unrestricted local folder workflows with automatic .spektrum sidecars, and Windows / Linux custom Matrix-TRC display ICC color management.
+  download_desktop_macos_title:
+    zh-CN: macOS（Apple Silicon）
+    en: macOS (Apple Silicon)
+  download_desktop_macos_req:
+    zh-CN: macOS 14.0 Sonoma 及以上 · 仅 Apple 芯片（M1 / M2 / M3 / M4）· Metal 加速与 Display P3 色彩管理
+    en: macOS 14.0+ · Apple Silicon only (M1–M4) · Native Metal acceleration & Display P3 color management
+  download_desktop_win_title:
+    zh-CN: Windows（x64）
+    en: Windows (x64)
+  download_desktop_win_req:
+    zh-CN: Windows 10 22H2 / Windows 11（64 位）· 需支持 DirectX 12 或 Vulkan 显卡 · 支持显示器 ICC
+    en: Windows 10 22H2 / Windows 11 (x64) · DirectX 12 or Vulkan GPU required · Display ICC support
+  download_desktop_linux_title:
+    zh-CN: Linux（x86_64）
+    en: Linux (x86_64)
+  download_desktop_linux_req:
+    zh-CN: x86_64（Wayland / X11）· 需支持 Vulkan 显卡（不支持纯 OpenGL）· 支持 _ICC_PROFILE
+    en: x86_64 (Wayland / X11) · Vulkan GPU required (OpenGL-only unsupported) · _ICC_PROFILE support
+  download_release_pending:
+    zh-CN: 1.0 正式安装包筹备中（即将发布）
+    en: 1.0 Release Installer Coming Soon
+  download_mobile_section:
+    zh-CN: 原生移动端 App（闭源商业版 · 即将发布）
+    en: Native Mobile Apps (Commercial · Coming Soon)
+  download_mobile_subtitle:
+    zh-CN: 独立原生构建，经纯 C ABI 与 wgpu::Surface 零拷贝上屏驱动同一份 spektrum-core 引擎，带来随身实时光谱胶片取景器拍摄、ProRAW 导入与离线暗房精修（纯本地运行、无账号）。
+    en: Native apps powered by the exact same spektrum-core engine via C ABI and zero-copy wgpu::Surface — bringing real-time spectral film viewfinder shooting, ProRAW support, and offline darkroom editing with zero accounts.
+  download_mobile_ios_title:
+    zh-CN: iOS（iPhone / iPad）
+    en: iOS (iPhone / iPad)
+  download_mobile_ios_req:
+    zh-CN: iOS 17.0 及以上 · 原生 Metal 零拷贝渲染 · Apple ProRAW 与实时光谱取景相机
+    en: iOS 17.0+ · Native Metal zero-copy rendering · Apple ProRAW & live spectral film camera
+  download_mobile_harmony_title:
+    zh-CN: 鸿蒙 HarmonyOS
+    en: HarmonyOS
+  download_mobile_harmony_req:
+    zh-CN: HarmonyOS NEXT 原生适配 · OHNativeWindow 零拷贝 Vulkan 渲染与离线暗房
+    en: Native HarmonyOS NEXT · OHNativeWindow zero-copy Vulkan rendering & offline darkroom
+  download_mobile_android_title:
+    zh-CN: 安卓 Android
+    en: Android
+  download_mobile_android_req:
+    zh-CN: Android Vulkan 设备 · ANativeWindow 零拷贝渲染 · 实时胶片相机与 DNG 暗房
+    en: Android with Vulkan · ANativeWindow zero-copy rendering · Live film camera & DNG darkroom
+  download_matrix_heading:
+    zh-CN: 三端能力对比
+    en: Platform Comparison
+  download_matrix_feature:
+    zh-CN: 特性
+    en: Capability
+  download_matrix_web:
+    zh-CN: Web 在线暗房
+    en: Web Darkroom
+  download_matrix_desktop:
+    zh-CN: 原生桌面版
+    en: Native Desktop
+  download_matrix_mobile:
+    zh-CN: 原生移动端
+    en: Native Mobile
+  download_row_license:
+    zh-CN: 授权与价格
+    en: License & Price
+  download_row_license_web:
+    zh-CN: GPL-3.0 开源免费
+    en: GPL-3.0 Open Source · Free
+  download_row_license_desktop:
+    zh-CN: GPL-3.0 开源免费
+    en: GPL-3.0 Open Source · Free
+  download_row_license_mobile:
+    zh-CN: 闭源商业（免费下载 + 订阅 / 买断）
+    en: Closed Source (Free + Pro / Lifetime)
+  download_row_engine:
+    zh-CN: 光谱引擎与 34 款胶片
+    en: Spectral Engine & 34 Stocks
+  download_row_engine_val:
+    zh-CN: 同一份 spektrum-core
+    en: Identical spektrum-core
+  download_row_raw:
+    zh-CN: RAW / DNG 解码
+    en: RAW / DNG Decoding
+  download_row_raw_web:
+    zh-CN: 浏览器单线程 WASM（DNG + 6 品牌）
+    en: Browser WASM (DNG + 6 Brands)
+  download_row_raw_desktop:
+    zh-CN: 原生多核极速（45 MP < 0.6 s）
+    en: Native Multi-Core (45 MP < 0.6 s)
+  download_row_raw_mobile:
+    zh-CN: 原生系统 RAW / Apple ProRAW
+    en: Native OS RAW / Apple ProRAW
+  download_row_sidecar:
+    zh-CN: 文件夹与 .spektrum 旁写
+    en: Folders & .spektrum Sidecars
+  download_row_sidecar_web:
+    zh-CN: Chrome/Edge 授权目录旁写 / 本地库
+    en: Chrome/Edge Folder Write / Local DB
+  download_row_sidecar_desktop:
+    zh-CN: 全系统原生文件夹自动旁写
+    en: Native Unrestricted Folder Auto-Save
+  download_row_sidecar_mobile:
+    zh-CN: 相册与 .spektrum 配方无损互通
+    en: Photo Library & .spektrum Import/Export
+  download_row_color:
+    zh-CN: 显示色彩管理
+    en: Display Color Management
+  download_row_color_web:
+    zh-CN: Display P3 / sRGB（浏览器探测）
+    en: Display P3 / sRGB (Browser Detected)
+  download_row_color_desktop:
+    zh-CN: macOS P3 + Win/Linux 自定义 ICC
+    en: macOS P3 + Win/Linux Custom ICC
+  download_row_color_mobile:
+    zh-CN: 移动端广色域 Display P3
+    en: Native Wide-Gamut Display P3
+  download_row_camera:
+    zh-CN: 实时胶片取景器拍摄
+    en: Live Film Viewfinder Camera
+  download_row_camera_no:
+    zh-CN: 不包含（专注后期暗房）
+    en: Darkroom editing only
+  download_row_camera_yes:
+    zh-CN: 支持（拍摄 + 后期一体化）
+    en: Yes (Live shooting + darkroom)
+  download_os_macos_arm:
+    zh-CN: macOS（Apple Silicon）
+    en: macOS (Apple Silicon)
+  download_os_macos_intel:
+    zh-CN: macOS（Intel，建议使用 Web 在线暗房）
+    en: macOS (Intel — Web Darkroom recommended)
+  download_os_windows:
+    zh-CN: Windows 桌面端
+    en: Windows Desktop
+  download_os_linux:
+    zh-CN: Linux 桌面端
+    en: Linux Desktop
+  download_os_ios:
+    zh-CN: iOS（iPhone / iPad）
+    en: iOS (iPhone / iPad)
+  download_os_harmony:
+    zh-CN: 鸿蒙 HarmonyOS
+    en: HarmonyOS
+  download_os_android:
+    zh-CN: 安卓 Android
+    en: Android
+  download_os_unknown:
+    zh-CN: 桌面 / 移动浏览器
+    en: Desktop / Mobile Browser
+  about_web_license_heading:
+    zh-CN: 开源许可与隐私承诺
+    en: Open-Source License & Privacy
+  about_web_license_body:
+    zh-CN: Spektrum 开源桌面端与开源 Web 端依据 GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）发布；核心引擎 spektrum-core 仅使用宽松许可依赖。照片、RAW 与调色参数 100% 在本地计算，零第三方 CDN、零遥测、零上传。
+    en: Spektrum Desktop and Spektrum Web are open source under the GNU General Public License v3.0 or later (GPL-3.0-or-later). The core engine spektrum-core uses permissive dependencies only. All photo processing stays 100% local with zero third-party CDNs, zero telemetry, and zero uploads.
+  about_d27_heading:
+    zh-CN: 胶片数据版权声明（D-27）
+    en: Digitized Film Data Rights (D-27)
+  about_d27_body:
+    zh-CN: 本项目从厂商公开数据手册独立数字化的全部胶片与相纸光谱数据（data/datasheets/ 与 data/films/ 中的第 4 版胶片包）版权归 Spektrum 作者所有，保留所有权利，不随源代码按 GPL 授权，不授权第三方提取或复用。原始厂商数据手册的版权归各自厂商所有。
+    en: All digitized film and paper spectral datasets (data/datasheets/ and format-4 packs in data/films/) are copyrighted by the author of Spektrum with All Rights Reserved and are NOT licensed under the GPL. Original manufacturer technical datasheets remain copyrighted by their respective publishers.
+  about_rawler_heading:
+    zh-CN: RAW 解码依赖声明（rawler 0.8.0 · LGPL-2.1）
+    en: RAW Decoding Notice (rawler 0.8.0 · LGPL-2.1)
+  about_rawler_body:
+    zh-CN: 开源桌面端与开源 Web 端通过独立的 spektrum-raw crate 使用 rawler 0.8.0（GNU Lesser General Public License v2.1）进行 DNG 与 6 品牌 RAW 文件格式解析与解压（去马赛克与 DNG OpcodeList 由 Spektrum 自行实现）。依据 LGPL-2.1 第 3 条，本开源项目改按 GPL-3.0-or-later 条款使用并分发 rawler；rawler 严禁进入 spektrum-core 或闭源移动端。
+    en: Open-source Desktop and Web use rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusively inside spektrum-raw for RAW container parsing and decompression (demosaicing and DNG OpcodeList are implemented independently by Spektrum). Under Section 3 of the LGPL-2.1, rawler is conveyed under GPL-3.0-or-later here and is strictly excluded from spektrum-core and closed-source mobile apps.
+  about_rawler_patch_title:
+    zh-CN: vendor/rawler-0.8.0 最小补丁说明（Web 端 Canon CR3 兼容）
+    en: vendor/rawler-0.8.0 Minimal Patch Notice (Web Canon CR3 Compatibility)
+  about_rawler_patch_body:
+    zh-CN: 上游 rawler 0.8.0 在 src/decompressors/crx/decoder.rs 中用于调试日志的 std::time::Instant::now() 在 wasm32-unknown-unknown 上会直接触发运行时 panic，导致全部 Canon .cr3 无法在浏览器解码。本仓库在 vendor/rawler-0.8.0 中仅对这两处调试计时添加 #[cfg(not(target_arch = "wasm32"))] 条件编译跳过（原包 SHA-256 校验一致，桌面端行为零变化）；待上游发版修复后将切回 crates.io 原包。
+    en: Upstream rawler 0.8.0 invokes std::time::Instant::now() for debug timing inside src/decompressors/crx/decoder.rs, which panics on wasm32-unknown-unknown and breaks Canon .cr3 decoding in browsers. Our vendor/rawler-0.8.0 applies a minimal 2-line #[cfg(not(target_arch = "wasm32"))] guard solely around that debug timing (zero behavioral change on Desktop) until an upstream release fixes it.
+  about_rawler_license_toggle:
+    zh-CN: 展开查看 rawler 0.8.0 完整 LGPL-2.1 许可证原文
+    en: Expand Full LGPL-2.1 License Text for rawler 0.8.0
+  about_open_full_page:
+    zh-CN: 打开独立「关于」页面
+    en: Open Full About Page

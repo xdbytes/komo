@@ -6,6 +6,7 @@
  * - 解码后必须交由引擎 `validateState` 校验（单一真相源，绝不信任未校验外部输入）。
  */
 
+import { CATALOG_BY_ID } from '../data/catalog.generated';
 import type { EditState } from '../engine/types';
 
 export const DEFAULT_EDIT_STATE: EditState = {
@@ -119,10 +120,12 @@ export function encodeRecipeHashPayload(state: EditState, includeExposure: boole
   return bytesToBase64Url(bytes);
 }
 
-/** 生成包含 `#r=...` 的完整本地分享链接。 */
+/** 生成包含 `#r=...` 的完整本地分享链接（自动剥离临时 `?stock=`/`?paper=` 参数）。 */
 export function buildRecipeShareUrl(state: EditState, includeExposure: boolean): string {
   const payload = encodeRecipeHashPayload(state, includeExposure);
   const url = new URL(window.location.href);
+  url.searchParams.delete('stock');
+  url.searchParams.delete('paper');
   url.hash = `r=${payload}`;
   return url.toString();
 }
@@ -199,6 +202,97 @@ export function clearRecipeHashFromUrl(): void {
     const url = new URL(window.location.href);
     if (url.hash.includes('r=')) {
       url.hash = '';
+      window.history.replaceState(null, '', url.toString());
+    }
+  } catch {
+    // ignore history errors
+  }
+}
+
+/**
+ * 从暗房入口查询参数（`/?stock=<id>` / `/?paper=<id>`，W4 SEO 详情页 CTA 直达）提取初始胶片/相纸预设：
+ * - 支持全部 6 种介质品类（彩负、反转片、黑白负片、彩纸、电影正片 2383、黑白相纸）；
+ * - 若 `?stock=` 指向相纸/电影正片，自动智能映射为相纸并搭配合适负片；
+ * - 返回的候选状态仍须交由引擎 `validateState` 校验。
+ */
+export function extractStockPresetFromSearch(search: string): DecodedRecipeCandidate | null {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  const rawStock = params.get('stock')?.trim() || null;
+  const rawPaper = params.get('paper')?.trim() || null;
+  if (!rawStock && !rawPaper) return null;
+
+  const state: EditState = {
+    film: { ...DEFAULT_EDIT_STATE.film },
+    print: { ...DEFAULT_EDIT_STATE.print },
+  };
+  let hasCustomPaper = false;
+  let matchedAny = false;
+
+  if (rawStock) {
+    const entry = CATALOG_BY_ID.get(rawStock);
+    if (entry) {
+      matchedAny = true;
+      if (entry.kind === 'negative') {
+        state.film.stock = entry.id;
+        if (entry.recommendedPaper) {
+          state.print.paper = entry.recommendedPaper;
+        }
+      } else if (entry.kind === 'reversal' || entry.kind === 'bw_negative') {
+        state.film.stock = entry.id;
+      } else if (entry.kind === 'paper' || entry.kind === 'print_film') {
+        state.print.paper = entry.id;
+        hasCustomPaper = true;
+        if (entry.pairedBy.length > 0) {
+          state.film.stock = entry.pairedBy[0];
+        }
+      } else if (entry.kind === 'bw_paper') {
+        state.print.bw_paper = entry.id;
+        state.film.stock = 'kodak-tri-x-400';
+        hasCustomPaper = true;
+      }
+    }
+  }
+
+  if (rawPaper) {
+    if (rawPaper === 'direct-scan-standard' || rawPaper === 'direct-scan-soft') {
+      matchedAny = true;
+      state.print.paper = rawPaper;
+      hasCustomPaper = true;
+    } else {
+      const entry = CATALOG_BY_ID.get(rawPaper);
+      if (entry && (entry.kind === 'paper' || entry.kind === 'print_film')) {
+        matchedAny = true;
+        state.print.paper = entry.id;
+        hasCustomPaper = true;
+        if (!rawStock && entry.pairedBy.length > 0) {
+          state.film.stock = entry.pairedBy[0];
+        }
+      } else if (entry && entry.kind === 'bw_paper') {
+        matchedAny = true;
+        state.print.bw_paper = entry.id;
+        if (!rawStock) {
+          state.film.stock = 'kodak-tri-x-400';
+        }
+        hasCustomPaper = true;
+      }
+    }
+  }
+
+  if (!matchedAny) return null;
+  return {
+    state,
+    hasExposure: false,
+    hasCustomPaper,
+  };
+}
+
+export function clearStockQueryFromUrl(): void {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('stock') || url.searchParams.has('paper')) {
+      url.searchParams.delete('stock');
+      url.searchParams.delete('paper');
       window.history.replaceState(null, '', url.toString());
     }
   } catch {

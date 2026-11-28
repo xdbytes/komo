@@ -370,7 +370,11 @@ export class SpektrumEngine {
     if (!('gpu' in navigator)) {
       throw new Error('当前浏览器未开启或不支持 WebGPU');
     }
-    const baseUrl = new URL(import.meta.env.BASE_URL, window.location.origin).href;
+    // 始终使用根绝对基址（`/`），确保 `/zh/` 等多级路径下加载 `/wasm/...` 与 `/films/...` 绝不 404（W4）
+    const normalizedBase = (import.meta.env.BASE_URL || '/').startsWith('/')
+      ? import.meta.env.BASE_URL || '/'
+      : '/';
+    const baseUrl = new URL(normalizedBase, window.location.origin).href;
     const manifestResp = await fetch(`${baseUrl}films/manifest.json`);
     if (!manifestResp.ok) {
       throw new Error(`加载胶片清单失败：HTTP ${manifestResp.status}`);

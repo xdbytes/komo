@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import brandIconUrl from '@repo-assets/logo/icon.svg';
 import { SpektrumEngine } from './engine/transport';
 import type {
   EditState,
@@ -45,6 +44,7 @@ import {
 } from './storage/presets';
 import type { PresetRecord } from './storage/presets';
 import { TitleBar } from './components/chrome/TitleBar';
+import { AboutDialog } from './components/dialogs/AboutDialog';
 import { ExportDialog } from './components/dialogs/ExportDialog';
 import { DeletePresetDialog, SavePresetDialog } from './components/dialogs/PresetDialogs';
 import { MobileGuidePage } from './components/fallback/MobileGuidePage';
@@ -65,8 +65,10 @@ import { findStockTile, formatRecipeParts, formatRecipeSubtitle } from './utils/
 import {
   buildRecipeShareUrl,
   clearRecipeHashFromUrl,
+  clearStockQueryFromUrl,
   DEFAULT_EDIT_STATE,
   extractRecipeFromHash,
+  extractStockPresetFromSearch,
 } from './utils/recipeHash';
 
 const ACCEPTED_FILE_EXTENSIONS =
@@ -221,6 +223,7 @@ export function App() {
 
   // 导出弹窗与流式落盘进度
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [aboutDialogOpen, setAboutDialogOpen] = useState(false);
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [exportFileName, setExportFileName] = useState('');
   const [isExporting, setIsExporting] = useState(false);
@@ -241,17 +244,23 @@ export function App() {
     }, 2800);
   }, []);
 
-  // 动态绑定 favicon 为官方 assets/logo/icon.svg
+  // 仅在桌面暗房（且 WebGPU 可用）的生产环境注册 Service Worker（WEB-06 / D-42 1A）：
+  // 严禁在静态 SEO 页或手机端注册，防止后台预缓存误拉取 `.wasm` 违背零下载约定。
   useEffect(() => {
-    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (!link) {
-      link = document.createElement('link');
-      link.rel = 'icon';
-      document.head.appendChild(link);
+    if (!import.meta.env.PROD || showMobileGuide || webGpuUnsupported) return;
+    if (!('serviceWorker' in navigator)) return;
+    const registerSw = () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
+        console.warn('[Spektrum] Service Worker 注册失败：', err);
+      });
+    };
+    if (document.readyState === 'complete') {
+      registerSw();
+    } else {
+      window.addEventListener('load', registerSw, { once: true });
+      return () => window.removeEventListener('load', registerSw);
     }
-    link.type = 'image/svg+xml';
-    link.href = brandIconUrl;
-  }, []);
+  }, [showMobileGuide, webGpuUnsupported]);
 
   // 应用外观、毛玻璃通透度、衬底设置并监听系统主题变化
   useEffect(() => {
@@ -468,7 +477,7 @@ export function App() {
           console.warn('[Spektrum] 后台加载全量胶片包失败：', err);
         }
 
-        // 启动时检测纯本地 URL Hash 分享配方（/#r=...），经引擎 validateState 严格校验
+        // 启动时检测纯本地 URL Hash 分享配方（/#r=...）或胶片详情页直达参数（/?stock=<id> / ?paper=<id>）
         if (!cancelled && window.location.hash.includes('r=')) {
           const candidate = extractRecipeFromHash(window.location.hash);
           if (!candidate) {
@@ -489,6 +498,40 @@ export function App() {
               if (!cancelled) {
                 showToast(t('web.recipe_invalid_toast'));
                 clearRecipeHashFromUrl();
+              }
+            }
+          }
+        } else if (!cancelled && window.location.search) {
+          const stockPreset = extractStockPresetFromSearch(window.location.search);
+          if (stockPreset) {
+            try {
+              const validated = await engine.transport.validateState(stockPreset.state);
+              if (!cancelled) {
+                const snap = await engine.transport.resetHistory(
+                  validated,
+                  stockPreset.hasCustomPaper,
+                );
+                if (!cancelled) {
+                  engine.history = snap;
+                  liveStateRef.current = snap.state;
+                  mirrorHistoryRef.current = {
+                    stack: [snap.state],
+                    index: 0,
+                    paperLocked: snap.paperLocked,
+                  };
+                  setHistory(snap);
+                  setEditState(snap.state);
+                  setSharedRecipe({
+                    state: validated,
+                    hasExposure: false,
+                    hasCustomPaper: stockPreset.hasCustomPaper,
+                    applied: false,
+                  });
+                }
+              }
+            } catch {
+              if (!cancelled) {
+                clearStockQueryFromUrl();
               }
             }
           }
@@ -1658,7 +1701,7 @@ export function App() {
 
   return (
     <div
-      className="studio-backdrop relative h-screen w-screen overflow-hidden text-studio-fg"
+      className="studio-backdrop relative h-screen w-screen overflow-hidden select-none text-studio-fg"
       onDragEnter={(e) => {
         e.preventDefault();
         if (e.dataTransfer.types.includes('Files')) {
@@ -1759,6 +1802,7 @@ export function App() {
           onRedo={() => void handleRedo()}
           isExporting={isExporting}
           onOpenExportDialog={() => setExportDialogOpen(true)}
+          onOpenAboutDialog={() => setAboutDialogOpen(true)}
           settings={settings}
           onUpdateSettings={updateSettings}
         />
@@ -1806,11 +1850,13 @@ export function App() {
               onResetSharedRecipe={() => {
                 setSharedRecipe(null);
                 clearRecipeHashFromUrl();
+                clearStockQueryFromUrl();
                 void handleResetAll();
               }}
               onDismissSharedRecipe={() => {
                 setSharedRecipe(null);
                 clearRecipeHashFromUrl();
+                clearStockQueryFromUrl();
               }}
               recoveringDevice={recoveringDevice}
               buildingStockName={activeBuildingName}
@@ -1900,7 +1946,8 @@ export function App() {
         />
       )}
 
-      {/* 保存 / 删除预设弹窗 */}
+      {/* 保存 / 删除预设弹窗与关于弹窗 */}
+      <AboutDialog open={aboutDialogOpen} onClose={() => setAboutDialogOpen(false)} />
       <SavePresetDialog
         open={savePresetOpen}
         existingNames={presets.map((p) => p.name)}

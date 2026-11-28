@@ -1,28 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
-import { I18nProvider } from './i18n';
-import { App } from './App';
+import { RouterApp } from './RouterApp';
 
-// 仅在生产构建注册轻量自托管 Service Worker，绝不影响 vite dev 热更新（WEB-06）
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const registerSw = () => {
-    const swUrl = new URL('sw.js', new URL(import.meta.env.BASE_URL, window.location.origin)).href;
-    navigator.serviceWorker.register(swUrl).catch((err) => {
-      console.warn('[Spektrum] Service Worker 注册失败：', err);
-    });
-  };
-  if (document.readyState === 'complete') {
-    registerSw();
-  } else {
-    window.addEventListener('load', registerSw, { once: true });
-  }
-}
-
+// 注：Service Worker 仅在桌面暗房（App.tsx）中按需注册，确保静态 SEO 页与手机端零 `.wasm` 下载（D-42 1A）。
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <I18nProvider>
-      <App />
-    </I18nProvider>
+    <RouterApp />
   </StrictMode>,
 );

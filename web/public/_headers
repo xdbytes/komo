@@ -1,0 +1,24 @@
+# Spektrum Web — Cloudflare Pages 通用安全头与缓存配置模板（PRV-01 / WEB-06 / D-42）
+# 严格零第三方 CDN、零遥测上报，兼容 WebGPU Worker、WASM 编译与内联 JSON-LD。
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  X-Frame-Options: DENY
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/wasm/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/films/*.toml
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/films/manifest.json
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/sw.js
+  Cache-Control: no-cache
