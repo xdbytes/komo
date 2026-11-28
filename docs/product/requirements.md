@@ -96,7 +96,7 @@ Spektrum 是光谱胶片模拟软件。它按胶片和相纸的光谱特性，�
 
 | 编号 | 需求 | 验收 |
 |---|---|---|
-| WEB-01 | 零门槛免费完整在线暗房与设备范围 | 桌面浏览器（Windows / macOS / Linux 上的 Chrome、Edge、Safari 26+、Firefox）提供与桌面版同引擎、同规则的完整调色暗房（全量 34 款胶片/相纸 + 底片直扫，内置高宽容度样张 0 秒体验）；手机和平板访问暗房时展示原生 App 下载引导页，不支持 WebGPU 的桌面浏览器展示精选原图/成片对比画廊与下载引导 |
+| WEB-01 | 零门槛免费完整在线暗房与设备范围 | 桌面浏览器（Windows / macOS / Linux 上的 Chrome、Edge、Safari 26+、Firefox）提供与桌面版同引擎、同规则的完整调色暗房（全量 34 款胶片/相纸 + 底片直扫，打开即以欢迎卡承接用户本地照片，不内置示例样张）；手机和平板访问暗房时展示原生 App 下载引导页，不支持 WebGPU 的桌面浏览器展示精选原图/成片对比画廊与下载引导 |
 | WEB-02 | 浏览器端 RAW / 常规导入与无限制导出 | 复用 `spektrum-raw` 与共享 `spektrum-photo` 在本地 WASM 解码 DNG、6 品牌主流拜耳 RAW、16 位 TIFF、JPEG 与 PNG（保留 ICC 与 EXIF，不走浏览器自带色彩转换）；支持无限制全分辨率 JPEG 8 位（质量 95，sRGB / Display P3）与 TIFF 16 位无损（sRGB / Display P3 / Adobe RGB）导出并嵌入自生成 ICC.1:2022 与 EXIF；连续切图 20 张 45 MP RAW 不发生内存泄漏/OOM |
 | WEB-03 | 悬浮磨砂暗房界面与本地工作流 | 采用 React + TypeScript + Tailwind 沿用 [desktop-ui.md](../design/desktop-ui.md) 悬浮磨砂暗房视觉体系与完整 `EditState format = 8` 交互；设置与预设存浏览器本地 OPFS / IndexedDB，Chrome/Edge 经目录授权支持直接旁写 `.spektrum` 附属文件，支持 `.spektrum` 跨端互通、剪贴板复制粘贴与纯本地 URL Hash 配方分享 |
 | WEB-04 | 浏览器性能与画质闸门 | 走原生 WebGPU 零拷贝上屏（支持 Display P3）与 `GpuHistogram`；400 万像素视口拖动参数守住 60 Hz 硬底线（p95 ≤ 16 ms，D-40），45 MP 分块出图 ≤ 2 s（PERF-03），输出与桌面金样图误差在 QA-02 阈值内；先过 W0 真机闸门再推进 W1–W5 |

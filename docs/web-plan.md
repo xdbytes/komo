@@ -16,7 +16,7 @@
 
 Web 端定位于 **零门槛、零安装、100% 端侧本地计算的完整开源在线光谱暗房**，既是用户零成本体验 Spektrum 光谱引擎的第一入口，也是面向开源桌面端与闭源移动端的强自然流量转化引擎：
 
-- **Web 端（开源 GPL-3.0，本仓库）**：桌面浏览器打开即享完整暗房（内置高宽容度样张 0 秒开拧、支持 DNG / 6 品牌 RAW / 16-bit TIFF / JPEG / PNG、全量 34 款胶片/相纸 + 底片直扫、无限制导出、纯本地 URL 配方分享）；68 个原厂品牌名双语胶片静态 SEO 页与 `/download` 完整自适应桌面与手机浏览器阅读，将移动搜索流量直接导向闭源 App。
+- **Web 端（开源 GPL-3.0，本仓库）**：桌面浏览器打开即享完整暗房（支持 DNG / 6 品牌 RAW / 16-bit TIFF / JPEG / PNG、全量 34 款胶片/相纸 + 底片直扫、无限制导出、纯本地 URL 配方分享）；68 个原厂品牌名双语胶片静态 SEO 页与 `/download` 完整自适应桌面与手机浏览器阅读，将移动搜索流量直接导向闭源 App。
 - **桌面端（开源 GPL-3.0，本仓库）**：原生多核极速 RAW 解码（45 MP < 0.6 s）、跨浏览器无限制的离线文件夹工作流与自动旁写 `.spektrum`、Windows/Linux 自定义显示器 Matrix-TRC ICC 校色。
 - **移动端（闭源商业，独立私有仓库 `spektrum-mobile`）**：随身实时光谱胶片取景器拍摄、Apple ProRAW 与随时随地暗房精修。
 
@@ -30,7 +30,7 @@ Web 端定位于 **零门槛、零安装、100% 端侧本地计算的完整开�
 | 4 | 前端技术栈（2A） | **React + TypeScript + Tailwind CSS**（Vite 构建 + `pnpm` 锁文件提交进仓；WASM 构建锁死 `wasm-bindgen-cli` + `wasm-opt`，不依赖维护状态不明的 `wasm-pack`） |
 | 5 | 界面视觉路线（3A） | **沿用桌面端「悬浮磨砂暗房工作台」设计系统**（[docs/design/desktop-ui.md](design/desktop-ui.md) + `theme.rs` 中性零饱和度浅/深令牌、8 级毛玻璃、同心圆角、上三浮卡 + 底照片条布局） |
 | 6 | WASM 与 Worker 架构（4A） | **双独立 WASM + 双 Worker 生命周期隔离**：常驻 `Render Worker`（`spektrum-web-render.wasm`）+ 按需懒加载、用完可 `terminate()` 回收 1.2 GB 内存且崩溃隔离的 `RAW Worker`（`spektrum-web-raw.wasm`）+ `< 50 ms` 内嵌预览先显 |
-| 7 | SEO、样张与分享（5A） | **强 SEO 原厂商品名**（同 D-11 / SIM-06，附商标免责声明与手册出处）：Vite 构建期 SSG 静态预渲染 34×2 = 68 个胶片/相纸双语落地页 + 内置高宽容度样张 0 秒体验 + 纯本地 URL Hash 配方分享 |
+| 7 | SEO 与分享（5A；2026-11-28 补充取消内置样张） | **强 SEO 原厂商品名**（同 D-11 / SIM-06，附商标免责声明与手册出处）：Vite 构建期 SSG 静态预渲染 34×2 = 68 个胶片/相纸双语落地页 + 纯本地 URL Hash 配方分享；不内置示例样张，工作台以空状态欢迎卡直接承接用户本地照片 |
 | 8 | 胶片数据与排期（6A） | 明文按需下发第 4 版胶片包（D-27 保留所有权利、同 D-38 补充不做客户端加密）；**文档落盘后立即启动 W0 真实浏览器验证闸门** |
 
 ### 1.3 工程红线
@@ -90,7 +90,7 @@ flowchart TB
   end
 
   subgraph Static["全自托管纯静态站点（零第三方 CDN · 严格 CSP）"]
-    Assets["静态 HTML/JS/CSS · 自托管字体与图标 · 双 WASM · 34 款第 4 版胶片包（Brotli）· 内置样张"]
+    Assets["静态 HTML/JS/CSS · 自托管字体与图标 · 双 WASM · 34 款第 4 版胶片包（Brotli）"]
   end
 
   UI -- "postMessage（EditState / 常规图 / 导出 / 缩略图）" --> WRender
@@ -109,7 +109,7 @@ flowchart TB
 
 针对 `wasm32` 单实例 4 GB 线性内存上限、内存只增不减（无 `memory.shrink`）及默认 `panic = "abort"` 的浏览器现实：
 
-1. **首屏零 RAW 负担**：常驻 `spektrum-web-render.wasm` 不含 `rawler` 与 535 机型配置，秒开工作台玩内置样张；首次打开 DNG/RAW 才按需拉取 `811 KiB`（Brotli）的 `spektrum-web-raw.wasm`。
+1. **首屏零 RAW 负担**：常驻 `spektrum-web-render.wasm` 不含 `rawler` 与 535 机型配置，秒开工作台；首次打开 DNG/RAW 才按需拉取 `811 KiB`（Brotli）的 `spektrum-web-raw.wasm`。
 2. **1.2 GB 峰值内存 100% 归还系统**：`RAW Worker` 解码并完成高光恢复后，通过 `Transferable ArrayBuffer` 零拷贝移交 `RGBA16` 像素给 `Render Worker`；`Render Worker` 按 `32 MiB` 分块 `queue.write_texture` 写入 GPU 纹理后立刻丢弃该缓冲（自身 WASM 堆常驻低水位），`RAW Worker` 空闲超时或切新大图前直接 `terminate()`，彻底根治连续切 RAW 的堆顶累积 OOM。
 3. **异常 RAW 故障隔离**：畸形 RAW 若触发 `rawler` 内部 panic，仅终止独立的 `RAW Worker`，主线程捕获 `worker.onerror` 给出明确提示并按需重建，**主渲染器 WebGPU 上下文、已建 3D LUT 与用户当前编辑进度毫发无伤**。
 4. **内嵌预览 `< 50 ms` 先行 + 瞬时取消**：打开 RAW 时先由常驻 `Render Worker` 调 `spektrum-photo::embedded` 毫秒级抽出文件头内嵌 JPEG 预览上屏并叠克制毛玻璃进度胶囊，消除单线程解码等待空白感；解码途中切图直接 `terminate()` 秒杀旧任务。
@@ -169,7 +169,7 @@ spektrum/
 
 ### 5.2 强 SEO 静态预渲染（SSG）与合规声明
 - Vite 构建期执行 React `renderToStaticMarkup` 静态预渲染，自动生成 `sitemap.xml`、`robots.txt`、`canonical`、中英双向 `hreflang`、OpenGraph 与 JSON-LD：
-  - `/` 与 `/zh/`：桌面浏览器直达在线暗房（内置 4–5 张精选高宽容度样张 0 秒开拧），手机/平板直出精致下载引导；
+  - `/` 与 `/zh/`：桌面浏览器直达在线暗房（美术馆级空状态欢迎卡直接拖入/打开本地照片，不内置示例样张），手机/平板直出精致下载引导；
   - `/films` 与 `/zh/films`：全量 34 款胶片与相纸双语总览；
   - `/films/<stock-id>` 与 `/zh/films/<stock-id>`（**34 × 2 = 68 个静态落地页**）：直接从 `data/films/*.toml` 自动生成，含原厂商品全名、品类、官方数据手册编号/标题/发布日期、推荐相纸、物理特性简介与 SIM-06 商标免责声明，主按钮直达暗房锁定该卷（手机访问则引导下载 App）；
   - `/download` 与 `/zh/download`：按访问者 OS 智能高亮桌面端与移动端入口；
@@ -220,12 +220,12 @@ spektrum/
   3. 实现 Service Worker 离线缓存（静态外壳、WASM 与已拉取胶片包）、`RAW Worker` 异常崩溃自动恢复、`device.lost` 自动重建、桌面无 WebGPU 对比画廊与手机/平板下载引导页。
 - **验收**：Web 导出的 JPEG/TIFF 在系统预览/Photoshop 中正确识别 ICC 与 EXIF，与桌面导出一致；`.spektrum` 与桌面端双向无损互通；断网后已缓存页面可离线处理本地照片。
 
-### W4：强 SEO 静态预渲染（68 双语页）、内置样张与按 OS 导流
-- **目标**：打造高转化官方自然搜索入口。
+### W4：强 SEO 静态预渲染（68 双语页）、按 OS 导流与合规「关于」页
+- **目标**：打造高转化官方自然搜索入口与完整合规展示（2026-11-28 项目所有者定：取消内置示例样张；正式域名通过构建期环境变量 `VITE_SITE_URL` 注入，输出通用 Cloudflare Pages / Vercel 的 `_headers` 与 CSP 模板）。
 - **任务**：
-  1. 编写 Vite 构建期静态预渲染（SSG）脚本，由 `data/films/*.toml` 自动生成 `/films` 总览与 34×2 = 68 个胶片/相纸双语静态页，产出 `sitemap.xml`、`robots.txt`、`canonical`、`hreflang`、OpenGraph 与 JSON-LD（手机/桌面均完整自适应阅读）。
-  2. 打包 4–5 张版权清晰（CC0 / 自拍授权）的高宽容度内置样张，首屏 0 秒开拧；实现 `/download` 按访客 OS 智能高亮桌面与移动入口；完善「关于」页全部合规声明。
-  3. 配置零第三方外链验证脚本与静态托管 CSP 模板。
+  1. 编写 Vite 构建期静态预渲染（SSG）脚本，由 `data/films/*.toml` 自动生成 `/films` 总览与 34×2 = 68 个胶片/相纸双语静态页，基于 `VITE_SITE_URL`（默认占位域名，上线前一键切换）产出 `sitemap.xml`、`robots.txt`、`canonical`、`hreflang`、OpenGraph 与 JSON-LD（手机/桌面均完整自适应阅读）。
+  2. 实现 `/download`（含 `/zh/download`）按访客 OS 智能高亮桌面端与移动端入口；实现完整「关于」页/弹窗（GPL-3.0、`rawler` LGPL-2.1 文本与补丁说明、SIM-06 商标声明、D-27 胶片数据声明与全部 34 款厂商手册出处）。
+  3. 配置构建期零第三方外链校验脚本与通用静态托管 CSP / `_headers`（Cloudflare Pages）与 `vercel.json` 模板。
 - **验收**：禁用 JS 查看 `/films/kodak-portra-400` 源码，SEO 元信息、手册出处与结构化数据完整；Lighthouse SEO 与 Best Practices ≥ 95；浏览器 Network 面板确认 0 第三方域名请求。
 
 ### W5：跨浏览器兼容矩阵验收、Web 基准页与 CI 集成
@@ -245,4 +245,4 @@ spektrum/
 | **JXL 压缩 DNG 的 `jxl-threadpool` 运行期行为** | W1 真机测 JXL DNG | 独立 `RAW Worker` 天然隔离崩溃；若触发线程 panic，配置单线程解码或提示转线性/普通 DNG |
 | **单线程 45 MP RAW 去马赛克耗时（约 4–8 s）** | W1 / W5 实测确认 | W1 起 `< 50 ms` 内嵌预览先显消除空白感；W5 实测后按需评估为 `RAW Worker` 单独追加 `COOP/COEP` + `wasm-bindgen-rayon` 多核渐进增强 |
 | **双显卡笔记本浏览器落到集显** | W5 真机复核 | `requestAdapter({ powerPreference: 'high-performance' })` + 帮助页指引用户在系统显卡设置中为浏览器指定高性能 GPU |
-| **内置样张选片、正式域名与托管平台** | 最晚 W4 开工前定 | 不阻塞 W0–W3；W4 前由项目所有者确认样张版权来源、域名及纯静态托管平台（如 Cloudflare Pages / Vercel） |
+| **正式上线域名与托管平台** | 上线前（W4 先以 `VITE_SITE_URL` 注入） | W4 使用环境变量 `VITE_SITE_URL`（配占位域名）并同步产出 Cloudflare Pages / Vercel 通用 CSP 模板，正式上线前填入真实域名即可；内置示例样张已于 2026-11-28 拍板取消 |
