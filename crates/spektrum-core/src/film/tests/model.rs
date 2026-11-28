@@ -1253,3 +1253,79 @@ fn print_surface_optics_and_discretization() {
         "黑白哑光纸白应微敛：{high_clean} -> {high_matte}"
     );
 }
+
+/// D-42：验证 `table3_with_threads` 与 `direct_scan::unmix_table_with_threads` 在单线程串行退路
+/// （`threads <= 1`，单线程 wasm32 走此路）与多线程并行（`threads = 4`）下的全部节点逐位相同。
+#[test]
+fn lut3_serial_fallback_matches_parallel_bitwise() {
+    let assert_lut_bitwise_eq = |a: &crate::film::Lut3, b: &crate::film::Lut3, label: &str| {
+        assert_eq!(a.size, b.size, "{label} size");
+        assert_eq!(a.range, b.range, "{label} range");
+        assert_eq!(a.nodes.len(), b.nodes.len(), "{label} len");
+        for (idx, (na, nb)) in a.nodes.iter().zip(&b.nodes).enumerate() {
+            for ch in 0..3 {
+                assert_eq!(
+                    na[ch].to_bits(),
+                    nb[ch].to_bits(),
+                    "{label} 节点 {idx} 通道 {ch} 串行与并行不逐位相同"
+                );
+            }
+        }
+    };
+
+    // 1. `film/model.rs` 的 `table3_with_threads`（33³ 印放权重模拟与 17³ 扫描模拟）
+    let portra = data::portra();
+    let paper = data::supra_endura();
+    let range = [[0.0, 2.5], [0.0, 2.2], [0.0, 2.8]];
+    let light = spectral::blackbody(PRINT_LIGHT_KELVIN);
+    let weights: [Spectrum; 3] = std::array::from_fn(|k| {
+        let raw: Spectrum = std::array::from_fn(|i| 10f64.powf(paper.sensitivity[k][i]) * light[i]);
+        let total: f64 = raw.iter().sum();
+        raw.map(|w| w / total)
+    });
+    let base = portra.dmin.unwrap();
+    let base_trans: Spectrum = std::array::from_fn(|i| 10f64.powf(-base[i]));
+    let node_fn = |trans: &Spectrum| -> [f64; 3] {
+        std::array::from_fn(|k| {
+            let sum: f64 = (0..COUNT)
+                .map(|i| weights[k][i] * base_trans[i] * trans[i])
+                .sum();
+            sum.log10()
+        })
+    };
+    let parallel = internals::table3_with_threads(
+        crate::film::PRINT_TABLE_SIZE,
+        range,
+        &portra.dye,
+        node_fn,
+        4,
+    );
+    for serial_threads in [0, 1] {
+        let serial = internals::table3_with_threads(
+            crate::film::PRINT_TABLE_SIZE,
+            range,
+            &portra.dye,
+            node_fn,
+            serial_threads,
+        );
+        assert_lut_bitwise_eq(&serial, &parallel, "table3");
+    }
+
+    // 2. `film/direct_scan.rs` 的 `unmix_table_with_threads`（33³ 底片直扫去串色表）
+    let neg_curve = internals::dye_curve(portra).unwrap();
+    let unmix_range = std::array::from_fn(|j| {
+        let mut hi = 0.0f64;
+        for row in &neg_curve.values {
+            hi = hi.max(row[j]);
+        }
+        [0.0, hi]
+    });
+    let unmix_parallel =
+        crate::film::direct_scan::unmix_table_with_threads(portra, unmix_range, 4).unwrap();
+    for serial_threads in [0, 1] {
+        let unmix_serial =
+            crate::film::direct_scan::unmix_table_with_threads(portra, unmix_range, serial_threads)
+                .unwrap();
+        assert_lut_bitwise_eq(&unmix_serial, &unmix_parallel, "direct_scan::unmix_table");
+    }
+}

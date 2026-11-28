@@ -6322,6 +6322,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "spektrum-web-render"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "image",
+ "js-sys",
+ "spektrum-core",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
+]
+
+[[package]]
 name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

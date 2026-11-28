@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spektrum Web W0 · WebGPU 验证闸门</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #181818;
+      --panel: #222222;
+      --border: #333333;
+      --text: #eaeaea;
+      --muted: #9a9a9a;
+      --accent: #e5e5e5;
+      --ok: #5cd68d;
+      --fail: #ff6b6b;
+      --warn: #f0c36d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: #1d1d1d;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+    .badge {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #262626;
+      color: var(--muted);
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 410px;
+      gap: 14px;
+      padding: 14px 18px 24px;
+      max-width: 1680px;
+      margin: 0 auto;
+    }
+    .stage {
+      background: #2e2e2e;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 540px;
+    }
+    canvas {
+      width: 100%;
+      max-width: 960px;
+      aspect-ratio: 16 / 10;
+      background: #181818;
+      border-radius: 6px;
+      display: block;
+    }
+    .stage-meta {
+      margin-top: 10px;
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 6px 0;
+    }
+    .mono {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    button {
+      appearance: none;
+      border: 1px solid #444;
+      background: #2c2c2c;
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    button:hover:not(:disabled) { background: #383838; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+      background: #e6e6e6;
+      color: #141414;
+      border-color: #e6e6e6;
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) { background: #ffffff; }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn-grid .full { grid-column: 1 / -1; }
+    pre {
+      margin: 0;
+      padding: 10px;
+      background: #141414;
+      border: 1px solid #2b2b2b;
+      border-radius: 7px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      max-height: 360px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .ok { color: var(--ok); font-weight: 600; }
+    .fail { color: var(--fail); font-weight: 600; }
+    .warn { color: var(--warn); font-weight: 600; }
+    .golden-links {
+      display: flex;
+      gap: 10px;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+    .golden-links a { color: #8ab4f8; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Spektrum Web W0 · WebGPU Go/No-Go 验证页</h1>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span id="gamutBadge" class="badge">Gamut: --</span>
+      <span id="statusBadge" class="badge">初始化中...</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <canvas id="canvas" width="2560" height="1600"></canvas>
+      <div class="stage-meta">
+        <span id="envLine">WebGPU Worker 初始化中...</span>
+        <span id="frameLine">frame: --</span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="card">
+        <h2>1. 交互测试（Portra 400 → Supra Endura）</h2>
+        <div class="row">
+          <input id="fileInput" type="file" accept="image/jpeg,image/png" />
+          <button id="btnSynthetic" disabled>恢复 3840×2400 合成图</button>
+        </div>
+        <div class="row">
+          <label for="negSlider">负片曝光 (EV)</label>
+          <span id="negVal" class="mono">0.00 EV</span>
+        </div>
+        <input id="negSlider" type="range" min="-3" max="3" step="0.02" value="0" disabled />
+        <div class="row">
+          <label for="printSlider">印放曝光 (EV)</label>
+          <span id="printVal" class="mono">0.00 EV</span>
+        </div>
+        <input id="printSlider" type="range" min="-2" max="2" step="0.02" value="0" disabled />
+      </div>
+
+      <div class="card">
+        <h2>2. W0 Go/No-Go 自动化验收套件</h2>
+        <div class="btn-grid">
+          <button id="btnRunAll" class="primary full" disabled>一键运行全部 W0 门禁测试</button>
+          <button id="btnBenchDrag" disabled>拖动基准 2560×1600</button>
+          <button id="btnBench45mp" disabled>45 MP 分块出图</button>
+          <button id="btnBenchLut" disabled>单线程冷建表计时</button>
+          <button id="btnGolden" disabled>金样图 + QA-02 比对</button>
+          <button id="btnSaveReport" class="full" disabled>提交 JSON 报告到本地服务器</button>
+        </div>
+        <div id="goldenLinks" class="golden-links"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. 实测摘要与原始 JSON</h2>
+        <div id="gateSummary" style="margin-bottom:8px;">尚未运行验收。</div>
+        <pre id="reportOutput">{}</pre>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

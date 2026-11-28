@@ -270,12 +270,29 @@ fn result_does_not_depend_on_threads() {
     let source = image(&values);
     let mut first = source.clone();
     let recovery = recover(&mut first, WIDTH, WHITE, 1).unwrap();
-    for threads in [2, 3, 7, 64, 1000] {
+    for threads in [0, 2, 3, 7, 64, 1000] {
         let mut other = source.clone();
+        let got = recover(&mut other, WIDTH, WHITE, threads).unwrap();
+        assert_eq!(got.pixels, recovery.pixels, "{threads} 个线程");
         assert_eq!(
-            recover(&mut other, WIDTH, WHITE, threads).as_ref(),
-            Some(&recovery)
+            got.white.to_bits(),
+            recovery.white.to_bits(),
+            "{threads} 个线程"
         );
+        for k in 0..3 {
+            assert_eq!(
+                got.saturation[k].to_bits(),
+                recovery.saturation[k].to_bits(),
+                "{threads} 个线程"
+            );
+            for j in 0..3 {
+                assert_eq!(
+                    got.coefficients[k][j].to_bits(),
+                    recovery.coefficients[k][j].to_bits(),
+                    "{threads} 个线程"
+                );
+            }
+        }
         assert!(other == first, "{threads} 个线程");
     }
 }

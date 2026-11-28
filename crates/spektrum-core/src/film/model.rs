@@ -1116,6 +1116,21 @@ fn table3(
     dyes: &[Spectrum; 3],
     node: impl Fn(&Spectrum) -> [f64; 3] + Sync,
 ) -> Lut3 {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(size);
+    table3_with_threads(size, range, dyes, node, threads)
+}
+
+/// 同 [`table3`]，线程数由调用方指定：`threads <= 1` 走纯串行退路（不调用 `std::thread::scope`，
+/// 兼容单线程 `wasm32`，D-42），结果与多线程并行逐位相同。
+pub(crate) fn table3_with_threads(
+    size: usize,
+    range: [[f64; 2]; 3],
+    dyes: &[Spectrum; 3],
+    node: impl Fn(&Spectrum) -> [f64; 3] + Sync,
+    threads: usize,
+) -> Lut3 {
     let factors: [Vec<Spectrum>; 3] = std::array::from_fn(|axis| {
         (0..size)
             .map(|n| {
@@ -1125,26 +1140,28 @@ fn table3(
             .collect()
     });
     let mut nodes = vec![[0.0; 3]; size * size * size];
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(size);
+    let threads = threads.min(size);
     let slab = size * size;
-    let per_thread = size.div_ceil(threads);
-    std::thread::scope(|scope| {
-        for (chunk_index, chunk) in nodes.chunks_mut(slab * per_thread).enumerate() {
-            let (factors, node) = (&factors, &node);
-            scope.spawn(move || {
-                for (offset, value) in chunk.iter_mut().enumerate() {
-                    let index = chunk_index * slab * per_thread + offset;
-                    let (i, j, k) = (index % size, (index / size) % size, index / slab);
-                    let spectrum: Spectrum = std::array::from_fn(|l| {
-                        factors[0][i][l] * factors[1][j][l] * factors[2][k][l]
-                    });
-                    *value = node(&spectrum);
-                }
-            });
+    let fill_chunk = |chunk_index: usize, per_thread: usize, chunk: &mut [[f64; 3]]| {
+        for (offset, value) in chunk.iter_mut().enumerate() {
+            let index = chunk_index * slab * per_thread + offset;
+            let (i, j, k) = (index % size, (index / size) % size, index / slab);
+            let spectrum: Spectrum =
+                std::array::from_fn(|l| factors[0][i][l] * factors[1][j][l] * factors[2][k][l]);
+            *value = node(&spectrum);
         }
-    });
+    };
+    if threads <= 1 {
+        fill_chunk(0, size, &mut nodes);
+    } else {
+        let per_thread = size.div_ceil(threads);
+        std::thread::scope(|scope| {
+            for (chunk_index, chunk) in nodes.chunks_mut(slab * per_thread).enumerate() {
+                let fill_chunk = &fill_chunk;
+                scope.spawn(move || fill_chunk(chunk_index, per_thread, chunk));
+            }
+        });
+    }
     Lut3 { size, range, nodes }
 }
 

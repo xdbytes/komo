@@ -5,6 +5,7 @@ members = [
     "crates/spektrum-raw",
     "crates/spektrum-desktop",
     "crates/spektrum-digitize",
+    "crates/spektrum-web-render",
 ]
 # vendor/ 里是 GPUI 系依赖的原样源码，不是工作区成员。
 exclude = ["vendor"]

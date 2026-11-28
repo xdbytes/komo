@@ -156,7 +156,10 @@ pub struct RenderParams<'a> {
 
 /// 流水线的一个环节。每个环节都要照验证闭环写（规格、f64 参考、GPU 版本、逐级对比、金样图），
 /// 实现在 `spektrum-core` 里只有一份，外壳不得自带副本。
-pub trait Stage: Send {
+///
+/// 非 wasm32 平台上 `wgpu::WasmNotSend` 等价于 `Send`；在单线程 `wasm32` 上放开 `Send` 约束以兼容
+/// WebGPU 句柄（D-42）。
+pub trait Stage: wgpu::WasmNotSend {
     /// 环节名，用作纹理和命令的标签，也出现在出错信息里。
     fn name(&self) -> &'static str;
 

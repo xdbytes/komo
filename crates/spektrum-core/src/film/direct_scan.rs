@@ -162,6 +162,19 @@ pub fn unmix_exact(negative: &FilmStock, c: [f64; 3]) -> Option<[f64; 3]> {
 
 /// 规格 23.2：为彩色负片建 33³ 四面体去串色表 `c → u(c)`。按 `k` 切片并行，并沿 `i` 方向续接牛顿初值。
 pub fn unmix_table(negative: &FilmStock, range: [[f64; 2]; 3]) -> Result<Lut3, ModelError> {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(PRINT_TABLE_SIZE);
+    unmix_table_with_threads(negative, range, threads)
+}
+
+/// 同 [`unmix_table`]，线程数由调用方指定：`threads <= 1` 走纯串行退路（不调用 `std::thread::scope`，
+/// 兼容单线程 `wasm32`，D-42），结果与多线程并行逐位相同。
+pub(crate) fn unmix_table_with_threads(
+    negative: &FilmStock,
+    range: [[f64; 2]; 3],
+    threads: usize,
+) -> Result<Lut3, ModelError> {
     let size = PRINT_TABLE_SIZE;
     let base = negative.dmin.expect("彩色负片的胶片包校验过最小密度");
     let channels = scanner_channels();
@@ -178,59 +191,64 @@ pub fn unmix_table(negative: &FilmStock, range: [[f64; 2]; 3]) -> Result<Lut3, M
     });
     let zero = [0.0; COUNT];
     let mut nodes = vec![[0.0; 3]; size * size * size];
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(size);
+    let threads = threads.min(size);
     let slab = size * size;
-    let per_thread = size.div_ceil(threads);
-    let failed = std::sync::atomic::AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        for (chunk_index, chunk) in nodes.chunks_mut(slab * per_thread).enumerate() {
-            let k_start = chunk_index * per_thread;
-            let factors = &factors;
-            let failed = &failed;
-            scope.spawn(move || {
-                let mut trans = [0.0; COUNT];
-                let mut jk_trans = [0.0; COUNT];
-                for (offset, k_slab) in chunk.chunks_mut(slab).enumerate() {
-                    let k = k_start + offset;
-                    let fk = &factors[2][k];
-                    for j in 0..size {
-                        let fj = &factors[1][j];
-                        for l in 0..COUNT {
-                            jk_trans[l] = base_trans[l] * fj[l] * fk[l];
+    let fill_chunk = |k_start: usize, chunk: &mut [[f64; 3]]| -> bool {
+        let mut trans = [0.0; COUNT];
+        let mut jk_trans = [0.0; COUNT];
+        for (offset, k_slab) in chunk.chunks_mut(slab).enumerate() {
+            let k = k_start + offset;
+            let fk = &factors[2][k];
+            for j in 0..size {
+                let fj = &factors[1][j];
+                for l in 0..COUNT {
+                    jk_trans[l] = base_trans[l] * fj[l] * fk[l];
+                }
+                let mut init = [0.0; 3];
+                for i in 0..size {
+                    let fi = &factors[0][i];
+                    for l in 0..COUNT {
+                        trans[l] = fi[l] * jk_trans[l];
+                    }
+                    let net: [f64; 3] = std::array::from_fn(|ch| {
+                        let t: f64 = channels[ch].iter().zip(&trans).map(|(w, v)| w * v).sum();
+                        -t.log10() - base_scan[ch]
+                    });
+                    let start = if i == 0 { net } else { init };
+                    match invert(channels, ref_dyes, &zero, net, start)
+                        .or_else(|| invert(channels, ref_dyes, &zero, net, net))
+                    {
+                        Some(u) => {
+                            k_slab[j * size + i] = u;
+                            init = u;
                         }
-                        let mut init = [0.0; 3];
-                        for i in 0..size {
-                            let fi = &factors[0][i];
-                            for l in 0..COUNT {
-                                trans[l] = fi[l] * jk_trans[l];
-                            }
-                            let net: [f64; 3] = std::array::from_fn(|ch| {
-                                let t: f64 =
-                                    channels[ch].iter().zip(&trans).map(|(w, v)| w * v).sum();
-                                -t.log10() - base_scan[ch]
-                            });
-                            let start = if i == 0 { net } else { init };
-                            match invert(channels, ref_dyes, &zero, net, start)
-                                .or_else(|| invert(channels, ref_dyes, &zero, net, net))
-                            {
-                                Some(u) => {
-                                    k_slab[j * size + i] = u;
-                                    init = u;
-                                }
-                                None => {
-                                    failed.store(true, std::sync::atomic::Ordering::Relaxed);
-                                    return;
-                                }
-                            }
-                        }
+                        None => return false,
                     }
                 }
-            });
+            }
         }
-    });
-    if failed.load(std::sync::atomic::Ordering::Relaxed) {
+        true
+    };
+    let ok = if threads <= 1 {
+        fill_chunk(0, &mut nodes)
+    } else {
+        let per_thread = size.div_ceil(threads);
+        let failed = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            for (chunk_index, chunk) in nodes.chunks_mut(slab * per_thread).enumerate() {
+                let k_start = chunk_index * per_thread;
+                let fill_chunk = &fill_chunk;
+                let failed = &failed;
+                scope.spawn(move || {
+                    if !fill_chunk(k_start, chunk) {
+                        failed.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+        !failed.load(std::sync::atomic::Ordering::Relaxed)
+    };
+    if !ok {
         return Err(ModelError::Inversion {
             id: negative.id.clone(),
             log_h: 0.0,

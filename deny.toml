@@ -5,7 +5,7 @@
 # 规则来自 AGENTS.md 底线 3：第三方依赖只用宽松许可。
 
 [graph]
-# 三个桌面平台都检查，平台专用的依赖（例如只在 Windows 上编译的 dwrote）也算进来。
+# 三个桌面平台和 Web（wasm32）都检查，平台专用的依赖（例如只在 Windows 上编译的 dwrote）也算进来。
 targets = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
@@ -13,6 +13,7 @@ targets = [
     "x86_64-apple-darwin",
     "x86_64-pc-windows-msvc",
     "aarch64-pc-windows-msvc",
+    "wasm32-unknown-unknown",
 ]
 all-features = true
 

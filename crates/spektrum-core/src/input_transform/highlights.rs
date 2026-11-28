@@ -133,7 +133,7 @@ fn split(len: usize, threads: usize) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// 分行并行地归并一个值。
+/// 分行并行地归并一个值；`threads <= 1` 走纯串行退路（兼容单线程 `wasm32`，D-42）。
 fn fold_rows<T: Send>(
     pixels: &[u8],
     width: usize,
@@ -141,6 +141,9 @@ fn fold_rows<T: Send>(
     map: impl Fn(&[u8]) -> T + Sync,
     merge: impl Fn(T, T) -> T,
 ) -> T {
+    if threads <= 1 {
+        return map(pixels);
+    }
     let stride = width * PIXEL_BYTES;
     let map = &map;
     let parts: Vec<T> = std::thread::scope(|scope| {
@@ -407,7 +410,11 @@ fn encode(value: [f64; 3]) -> [u16; 4] {
 }
 
 /// 逐像素恢复，就地写回，返回改动的像素数。每个线程管一段行；段边上要看的邻行先拷出来（邻段会被改）。
+/// `threads <= 1` 走纯串行退路（兼容单线程 `wasm32`，D-42）。
 fn apply(pixels: &mut [u8], width: usize, height: usize, plan: &Plan, threads: usize) -> u64 {
+    if threads <= 1 {
+        return apply_band(pixels, &[], &[], width, plan);
+    }
     let stride = width * PIXEL_BYTES;
     let bands = split(height, threads);
     let rows = |pixels: &[u8], range: Range<usize>| -> Vec<u8> {

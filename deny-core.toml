@@ -19,6 +19,8 @@ targets = [
     # Android 与鸿蒙（HarmonyOS）真机。
     "aarch64-linux-android",
     "aarch64-unknown-linux-ohos",
+    # Web 端（WASM + WebGPU，D-42）。
+    "wasm32-unknown-unknown",
 ]
 all-features = true
 
