@@ -7,6 +7,7 @@ members = [
     "crates/spektrum-desktop",
     "crates/spektrum-digitize",
     "crates/spektrum-web-render",
+    "crates/spektrum-web-raw",
 ]
 # vendor/ 里是 GPUI 系依赖的原样源码，不是工作区成员。
 exclude = ["vendor"]
@@ -37,6 +38,8 @@ image = { version = "0.25.10", default-features = false }
 # 编辑状态存成 TOML 文本（引擎用，iOS 共用）。两者都是 MIT OR Apache-2.0。
 # 用的是依赖树里已有的版本（gpui-pre 的构建期依赖也用 toml 1.2.2），不额外下载。
 serde = { version = "1.0.229", features = ["derive"] }
+# MIT OR Apache-2.0。依赖树里已有的版本，供 Web 双 Worker JSON 传输。
+serde_json = "1.0.154"
 toml = "1.2.2"
 
 # 只用于测试：金样图的读写。png：MIT OR Apache-2.0；tiff：MIT（浮点金样图，只开 deflate 压缩）。
@@ -84,6 +87,14 @@ todo = "deny"
 # 保留行号，方便用 Instruments / perf 看调用栈；不影响优化级别。
 debug = "line-tables-only"
 
+[profile.wasm-release]
+# Web 端双 WASM 专用发布配置（D-42）：开启 LTO 与剥离调试符号以压低传输体积，不影响桌面版构建。
+inherits = "release"
+debug = false
+lto = true
+codegen-units = 1
+strip = "debuginfo"
+
 # gpui-kit、gpui-pre 及其子 crate 在 crates.io 上只有一个所有者（huacnlee），
 # 所以把锁定版本的源码原样放进 vendor/，构建只用这里的副本。
 # 来源和升级步骤见 vendor/README.md；不要手改 vendor/ 里的文件。
@@ -116,6 +127,9 @@ gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu-0.3.12" }
 gpui-pre-windows = { path = "vendor/gpui-pre-windows-0.3.12" }
 gpui-pre-ztracing = { path = "vendor/gpui-pre-ztracing-0.3.12" }
 gpui-pre-ztracing-macro = { path = "vendor/gpui-pre-ztracing-macro-0.3.12" }
+# 2026-11-28 项目所有者批准（D-42 补充）：仅在 rawler 0.8.0 的 crx/decoder.rs 跳过 wasm32 下
+# 触发 panic 的 std::time::Instant::now() 调试计时，修通 Web 端 Canon CR3 解码，详见 vendor/README.md。
+rawler = { path = "vendor/rawler-0.8.0" }
 
 # 开发期提速：所有第三方依赖与 CPU 密集型 RAW 解码开 opt-level = 2（首次编译后缓存），
 # 让 `cargo run -p spektrum-desktop` 保持 2–3 秒增量编译的同时，解码与 GPU 预览流畅运行。
@@ -126,6 +140,9 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.spektrum-photo]
+opt-level = 2
+
+[profile.dev.package.spektrum-web-raw]
 opt-level = 2
 
 # 引擎的 f64 参考实现和第三层校验（`spektrum-digitize` 的 `repository_chain_passes` 重算全部胶片的颗粒度等）

@@ -1,0 +1,238 @@
+//! Web 端常驻渲染器协议结构、文件类型嗅探与参数元规格 DTO（纯 Rust，原生可单测）。
+//!
+//! 本模块严禁依赖 `spektrum-raw` / `rawler`：用于在打开文件前毫秒级判断是否为 DNG / 6 品牌 RAW，
+//! 保证打开普通 JPEG / PNG / 8&16 位 TIFF 时浏览器**零下载** `spektrum-web-raw.wasm`。
+
+use std::io::{Cursor, Read, Seek, SeekFrom};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use spektrum_core::edit::{
+    EFFECT, EditState, FILTER, GRADE, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
+};
+use spektrum_core::histogram::HistogramData;
+use spektrum_core::input_transform::CameraColor;
+use spektrum_photo::{ColorSource, ExifData, PixelFormat};
+
+const DNG_VERSION_TAG: u16 = 50706;
+
+/// 支持的 6 品牌 RAW 扩展名与常见需明确报错提示的不支持 RAW 扩展名（与 `spektrum-raw` 一致）。
+const RAW_EXTENSIONS: &[&str] = &[
+    "dng", "cr2", "cr3", "nef", "nrw", "arw", "rw2", "orf", "ori", "pef", "raf", "x3f", "srw",
+    "rwl", "3fr", "fff", "iiq", "dcr", "kdc", "mrw", "mef", "mos", "erf", "crw", "ari",
+];
+
+/// 判断文件头部字节与文件名是否属于 DNG / RAW（不加载 `spektrum-web-raw.wasm`）。
+///
+/// - JPEG / PNG 魔数直接返回 `false`；
+/// - TIFF 文件头检查 IFD0 是否含 `DNGVersion`（50706），区分 DNG 与普通 8/16 位 TIFF；
+/// - 其余按扩展名匹配已知 RAW 列表。
+pub fn is_raw_candidate(bytes: &[u8], file_name: &str) -> bool {
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A])
+    {
+        return false;
+    }
+    if sniff_dng_header(bytes) {
+        return true;
+    }
+    let Some(ext) = Path::new(file_name).extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    let lower = ext.to_ascii_lowercase();
+    RAW_EXTENSIONS.contains(&lower.as_str())
+}
+
+/// 仅读 TIFF 头与 IFD0 检查是否含 `DNGVersion`（50706）标签。
+pub fn sniff_dng_header(bytes: &[u8]) -> bool {
+    let mut reader = Cursor::new(bytes);
+    let mut header = [0u8; 8];
+    if reader.read_exact(&mut header).is_err() {
+        return false;
+    }
+    let big = match &header[..4] {
+        [b'I', b'I', 42, 0] => false,
+        [b'M', b'M', 0, 42] => true,
+        _ => return false,
+    };
+    let u16_of = |b: [u8; 2]| {
+        if big {
+            u16::from_be_bytes(b)
+        } else {
+            u16::from_le_bytes(b)
+        }
+    };
+    let u32_of = |b: [u8; 4]| {
+        if big {
+            u32::from_be_bytes(b)
+        } else {
+            u32::from_le_bytes(b)
+        }
+    };
+    let offset = u32_of([header[4], header[5], header[6], header[7]]);
+    if reader.seek(SeekFrom::Start(u64::from(offset))).is_err() {
+        return false;
+    }
+    let mut count_buf = [0u8; 2];
+    if reader.read_exact(&mut count_buf).is_err() {
+        return false;
+    }
+    let count = usize::from(u16_of(count_buf));
+    if count == 0 || count > 2048 {
+        return false;
+    }
+    let mut entries = vec![0u8; count * 12];
+    if reader.read_exact(&mut entries).is_err() {
+        return false;
+    }
+    entries
+        .as_chunks::<12>()
+        .0
+        .iter()
+        .any(|entry| u16_of([entry[0], entry[1]]) == DNG_VERSION_TAG)
+}
+
+/// 全部数值参数元规格集合（直接来源于 `spektrum_core::edit::param`，单一真相源）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParamSpecsDto {
+    pub negative_exposure: ParamSpec,
+    pub effect: ParamSpec,
+    pub print_exposure: ParamSpec,
+    pub filter: ParamSpec,
+    pub grade: ParamSpec,
+}
+
+impl ParamSpecsDto {
+    pub fn current() -> Self {
+        Self {
+            negative_exposure: NEGATIVE_EXPOSURE,
+            effect: EFFECT,
+            print_exposure: PRINT_EXPOSURE,
+            filter: FILTER,
+            grade: GRADE,
+        }
+    }
+}
+
+/// 从 `RAW Worker`（`spektrum-web-raw`）传入的 RAW 元数据（与 `RawDecodeMeta` 逐字段对齐）。
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IncomingRawMeta {
+    pub width: u32,
+    pub height: u32,
+    pub camera_name: String,
+    pub white_balance_assumed: bool,
+    pub skipped_opcodes: usize,
+    pub recovered_pixels: u64,
+    pub recovery_white_ev: f64,
+    pub camera: CameraColor,
+    pub exif: ExifData,
+}
+
+/// 打开照片后返回给前端的元信息。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoMetaDto {
+    pub width: u32,
+    pub height: u32,
+    pub pixel_format: PixelFormat,
+    pub is_8bit: bool,
+    pub is_embedded_preview: bool,
+    pub color_source: ColorSource,
+    pub camera_name: Option<String>,
+    pub shooting_summary: Option<String>,
+    pub exif: ExifData,
+    pub decode_ms: f64,
+    pub upload_ms: f64,
+    pub recovered_pixels: u64,
+    pub skipped_opcodes: usize,
+}
+
+/// 撤销/重做与编辑状态同步快照。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorySnapshotDto {
+    pub state: EditState,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub paper_locked: bool,
+}
+
+/// 导入 `.spektrum` TOML 的结果。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TomlLoadDto {
+    pub state: EditState,
+    pub format_version: u32,
+    pub migrated: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+}
+
+/// `GpuHistogram` 异步读回（1,040 B）归一化后的前端 DTO。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistogramDto {
+    pub r: Vec<f32>,
+    pub g: Vec<f32>,
+    pub b: Vec<f32>,
+    pub luma: Vec<f32>,
+    pub shadow_clip: bool,
+    pub highlight_clip: bool,
+}
+
+impl From<HistogramData> for HistogramDto {
+    fn from(h: HistogramData) -> Self {
+        Self {
+            r: h.r.to_vec(),
+            g: h.g.to_vec(),
+            b: h.b.to_vec(),
+            luma: h.luma.to_vec(),
+            shadow_clip: h.shadow_clip,
+            highlight_clip: h.highlight_clip,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ParamSpecsDto, is_raw_candidate};
+
+    #[test]
+    fn raw_candidate_distinguishes_regular_photos_and_raw() {
+        assert!(!is_raw_candidate(&[0xFF, 0xD8, 0xFF, 0xE0], "IMG_0001.JPG"));
+        assert!(!is_raw_candidate(
+            &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A],
+            "test.png"
+        ));
+        // 普通 TIFF（无 DNGVersion 标签）不触发 RAW Worker。
+        let plain_tiff = [
+            b'I', b'I', 42, 0, 8, 0, 0, 0, // header -> IFD0 at 8
+            1, 0, // 1 entry
+            0x00, 0x01, 3, 0, 1, 0, 0, 0, 16, 0, 0, 0, // ImageWidth = 16
+            0, 0, 0, 0,
+        ];
+        assert!(!is_raw_candidate(&plain_tiff, "scan.tif"));
+
+        // 带 DNGVersion (50706 = 0xC612) 的 TIFF 即使扩展名为 .tif 也识别为 DNG。
+        let dng_tiff = [
+            b'I', b'I', 42, 0, 8, 0, 0, 0, // header -> IFD0 at 8
+            1, 0, // 1 entry
+            0x12, 0xC6, 1, 0, 4, 0, 0, 0, 1, 4, 0, 0, // DNGVersion = 1.4.0.0
+            0, 0, 0, 0,
+        ];
+        assert!(is_raw_candidate(&dng_tiff, "renamed.tif"));
+        assert!(is_raw_candidate(&[0u8; 16], "IMG_1234.CR3"));
+        assert!(is_raw_candidate(&[0u8; 16], "DSC01234.ARW"));
+        assert!(is_raw_candidate(&[0u8; 16], "DSC_0001.NEF"));
+        assert!(is_raw_candidate(&[0u8; 16], "DSCF0001.RAF"));
+    }
+
+    #[test]
+    fn param_specs_serialize_cleanly() {
+        let json = serde_json::to_string(&ParamSpecsDto::current()).unwrap();
+        assert!(json.contains("negativeExposure"));
+        assert!(json.contains("\"grade\""));
+    }
+}

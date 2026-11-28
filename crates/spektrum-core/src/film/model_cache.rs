@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::direct_scan::DirectScanProfile;
@@ -36,7 +37,7 @@ pub(super) struct ModelCache {
     direct_unmix: Mutex<HashMap<String, Slot<Lut3>>>,
     /// 最近用过的在后面。
     pairs: Mutex<Vec<(PairKey, Slot<FilmModel>)>>,
-    pair_capacity: usize,
+    pair_capacity: AtomicUsize,
 }
 
 impl ModelCache {
@@ -50,8 +51,14 @@ impl ModelCache {
             reversals: Mutex::default(),
             direct_unmix: Mutex::default(),
             pairs: Mutex::default(),
-            pair_capacity: 2 * stocks,
+            pair_capacity: AtomicUsize::new((2 * stocks).max(1)),
         }
+    }
+
+    /// 动态增补胶片包时同步抬高配对缓存容量（保留已有建表缓存，不丢弃已算 LUT）。
+    pub fn ensure_pair_capacity(&self, stocks: usize) {
+        self.pair_capacity
+            .fetch_max((2 * stocks).max(1), Ordering::Relaxed);
     }
 
     /// 相机胶片（负片或反转片）的前段表。`stock` 必须是胶片库里的（按编号认）。
@@ -177,7 +184,7 @@ impl ModelCache {
         let entry = match position {
             Some(position) => pairs.remove(position),
             None => {
-                if pairs.len() >= self.pair_capacity {
+                if pairs.len() >= self.pair_capacity.load(Ordering::Relaxed) {
                     pairs.remove(0);
                 }
                 let key = (negative_id.to_string(), paper_id.to_string(), surface);

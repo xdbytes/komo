@@ -85,6 +85,49 @@ impl FilmLibrary {
         })
     }
 
+    /// 在已有胶片库基础上动态增补新的第 4 版胶片包（Web 端按需懒加载胶片包用，D-42）。
+    ///
+    /// 复用同一份底层 `ModelCache`，已建好的 3D LUT 查找表与负片模型完全保留不重算；
+    /// 已存在同 `id` 的胶片包自动忽略（幂等）。
+    pub fn with_added_stocks(
+        &self,
+        added: impl IntoIterator<Item = FilmStock>,
+    ) -> Result<Self, LibraryError> {
+        let mut map = self.stocks.clone();
+        for stock in added {
+            map.entry(stock.id.clone())
+                .or_insert_with(|| Arc::new(stock));
+        }
+        let default_negative = map
+            .get(DEFAULT_NEGATIVE)
+            .filter(|s| s.kind == StockKind::Negative)
+            .or_else(|| map.values().find(|s| s.kind == StockKind::Negative))
+            .cloned()
+            .ok_or(LibraryError::Missing(StockKind::Negative))?;
+        let default_paper = map
+            .get(DEFAULT_PAPER)
+            .filter(|s| s.kind.is_print_media())
+            .or_else(|| map.values().find(|s| s.kind.is_print_media()))
+            .cloned()
+            .ok_or(LibraryError::Missing(StockKind::Paper))?;
+        let default_bw_paper = map
+            .get(DEFAULT_BW_PAPER)
+            .filter(|s| s.kind.is_bw_paper())
+            .or_else(|| map.values().find(|s| s.kind.is_bw_paper()))
+            .cloned();
+        if default_bw_paper.is_none() && map.values().any(|s| s.kind.is_bw_negative()) {
+            return Err(LibraryError::Missing(StockKind::BwPaper));
+        }
+        self.models.ensure_pair_capacity(map.len());
+        Ok(Self {
+            stocks: map,
+            default_negative,
+            default_paper,
+            default_bw_paper,
+            models: Arc::clone(&self.models),
+        })
+    }
+
     /// 这一组胶片/印放的模型，`resolved` 由 [`FilmLibrary::resolve`] 给出。建过的直接给（规格第 7.1 节）。
     /// - 反转片：返回透射直扫模型（D-39）；
     /// - 彩色负片配内置底片直扫：返回 `DirectNegScan` 模型（第 23 节）；

@@ -59,7 +59,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
    - 加依赖前查清许可证，在提交说明里写明。
    - 已接受的例外，都只进开源桌面端/Web 端，不修改它们的源码；新增其他非宽松许可的依赖仍要先问：
      - 选了 GPUI 就自带的（2026-11-21 记录，只进桌面版）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容。
-     - `rawler`（LGPL-2.1，RAW 解码，IN-01；2026-11-22 项目所有者同意用于桌面，2026-11-28 由 D-42 扩展至开源 Web 端，决定记录 D-20 / D-42）：只能由 `spektrum-raw` 依赖（严禁进 `spektrum-core` 与闭源移动端），不开可选功能 `rawdb`、`clap`。LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；发行包与 Web「关于」页附上它的许可证文本。
+     - `rawler`（LGPL-2.1，RAW 解码，IN-01；2026-11-22 项目所有者同意用于桌面，2026-11-28 由 D-42 扩展至开源 Web 端，决定记录 D-20 / D-42）：只能由 `spektrum-raw` 依赖（严禁进 `spektrum-core` 与闭源移动端），不开可选功能 `rawdb`、`clap`。LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；发行包与 Web「关于」页附上它的许可证文本。2026-11-28 经项目所有者批准，在 `vendor/rawler-0.8.0` 通过 `[patch.crates-io]` 仅对 `crx/decoder.rs` 的 `Instant::now()` 调试计时加 `#[cfg(not(target_arch = "wasm32"))]` 跳过，以修通 Web 端 Canon CR3 解码（详见 `vendor/README.md`；上游发版修复后移回 crates.io 原包）。
    - CI 用 cargo-deny 自动检查：`deny.toml` 管整个工作区（含上面 4 个例外），`deny-core.toml` 单独管 `spektrum-core`（没有例外，并禁止 gpui 系 crate）。经项目所有者同意的新例外，同时记在本文件和 `deny.toml`。
 4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Spektrum`，Windows 用 `%LocalAppData%\Spektrum`（漫游设置用 `%AppData%`），Linux 用 XDG 目录。基准测试之类开发工具的输出写到命令行指定的位置。
 

@@ -5378,8 +5378,6 @@ dependencies = [
 [[package]]
 name = "rawler"
 version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51cb9d46a5b34946878eb236d1180adec0806eee260738ce299517b083a232e8"
 dependencies = [
  "backtrace",
  "bitstream-io",
@@ -6335,13 +6333,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "spektrum-web-raw"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "serde",
+ "serde_json",
+ "spektrum-core",
+ "spektrum-raw",
+ "uuid",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "spektrum-web-render"
 version = "0.1.0"
 dependencies = [
  "async-channel",
  "image",
  "js-sys",
+ "serde",
+ "serde_json",
  "spektrum-core",
+ "spektrum-photo",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

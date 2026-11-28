@@ -18,6 +18,9 @@ use crate::exif::parse_exif_tiff;
 
 /// 缩略图预览的长边至少要这么大才算够用；都不够时取最大的。
 const ENOUGH_SIDE: u32 = 320;
+/// 主舞台首屏秒显预览的理想最小长边：优先挑不小于此值中最小的一张（常见 1600–2560 px，约 40–60 ms），
+/// 避免直接解码 24–45 MP 全尺寸内嵌 JPEG 耗去 200–500 ms；若都不够此值则退回最大张。
+const STAGE_PREVIEW_MIN_SIDE: u32 = 1600;
 /// 单个预览的字节数上限。
 const MAX_PREVIEW_BYTES: u64 = 64 << 20;
 /// 结构里找不到预览时，在文件开头多少字节里扫描 JPEG 段。
@@ -64,7 +67,10 @@ struct Candidate {
 pub enum PreviewPreference {
     /// 照片条缩略图优先：够用（长边 ≥ 320 px）里最小的，解码最快。
     Thumbnail,
-    /// 主舞台首屏先显优先：取分辨率最大的内嵌预览（Web 端 `< 50 ms` RAW 秒显，D-42）。
+    /// 主舞台首屏秒显优先：优先长边 ≥ 1600 px 中最小的一张（避免误解 24–45 MP 全尺寸内嵌图），
+    /// 若均不足 1600 px 则退回最大张（Web 端 `< 50 ms` RAW 秒显，D-42）。
+    StagePreview,
+    /// 取分辨率最大的内嵌预览。
     Largest,
 }
 
@@ -79,7 +85,12 @@ pub fn embedded_preview_from_bytes(bytes: &[u8]) -> Option<DynamicImage> {
     read_preview(&mut Cursor::new(bytes), PreviewPreference::Thumbnail)
 }
 
-/// 从内存字节流取出分辨率最大的内嵌预览（Web 端 RAW 秒提首屏预览，D-42），按文件方向转正。
+/// 从内存字节流取出适合主舞台首屏秒显的内嵌预览（优先 ≥ 1600 px 中最小张，D-42），按文件方向转正。
+pub fn embedded_preview_stage_from_bytes(bytes: &[u8]) -> Option<DynamicImage> {
+    read_preview(&mut Cursor::new(bytes), PreviewPreference::StagePreview)
+}
+
+/// 从内存字节流取出分辨率最大的内嵌预览，按文件方向转正。
 pub fn embedded_preview_largest_from_bytes(bytes: &[u8]) -> Option<DynamicImage> {
     read_preview(&mut Cursor::new(bytes), PreviewPreference::Largest)
 }
@@ -109,6 +120,16 @@ fn decode_best<R: Read + Seek>(
             candidates.sort_by_key(|c| {
                 let side = c.width.max(c.height);
                 if side >= ENOUGH_SIDE {
+                    (0, side)
+                } else {
+                    (1, u32::MAX - side)
+                }
+            });
+        }
+        PreviewPreference::StagePreview => {
+            candidates.sort_by_key(|c| {
+                let side = c.width.max(c.height);
+                if side >= STAGE_PREVIEW_MIN_SIDE {
                     (0, side)
                 } else {
                     (1, u32::MAX - side)
@@ -621,6 +642,33 @@ mod tests {
         file.extend([0x55; 64]);
         let image = read_preview(&mut Cursor::new(file), PreviewPreference::Thumbnail).unwrap();
         assert_eq!((image.width(), image.height()), (800, 600));
+    }
+
+    #[test]
+    fn stage_preview_prefers_smallest_candidate_above_1600px() {
+        let small = jpeg(320, 240, 1);
+        let medium = jpeg(1600, 1066, 2);
+        let huge = jpeg(2200, 1466, 3);
+        let mut file = b"not a tiff header".to_vec();
+        file.extend(&small);
+        file.extend([0x11; 32]);
+        file.extend(&huge);
+        file.extend([0x22; 32]);
+        file.extend(&medium);
+        assert!(
+            file.len() < super::SCAN_BYTES as usize,
+            "{} 字节",
+            file.len()
+        );
+
+        let thumb = read_preview(&mut Cursor::new(&file), PreviewPreference::Thumbnail).unwrap();
+        assert_eq!((thumb.width(), thumb.height()), (320, 240));
+
+        let stage = read_preview(&mut Cursor::new(&file), PreviewPreference::StagePreview).unwrap();
+        assert_eq!((stage.width(), stage.height()), (1600, 1066));
+
+        let largest = read_preview(&mut Cursor::new(&file), PreviewPreference::Largest).unwrap();
+        assert_eq!((largest.width(), largest.height()), (2200, 1466));
     }
 
     #[test]

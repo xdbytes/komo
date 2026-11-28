@@ -1,27 +1,39 @@
-//! `wasm32` WebGPU 渲染引擎与 W0 真机验证入口（D-42）。
+//! `wasm32` WebGPU 常驻渲染引擎（W1 正式接口，D-42）。
 //!
-//! 运行在 Dedicated Web Worker（`OffscreenCanvas`）或主线程回退（`HtmlCanvasElement`）中，
-//! 严格使用 WebGPU 1.0 Core（`Features::empty()`），不引入 WebGL2/GLSL 副本。
+//! 运行在 Dedicated Web Worker（`OffscreenCanvas`）或主线程回退（`HtmlCanvasElement`）中：
+//! - 严格使用 WebGPU 1.0 Core（`Features::empty()`），零 WebGL2/GLSL 副本；
+//! - 初始化按 `adapter.limits()` 抬高 `max_texture_dimension_2d`（至 16384）与 `max_buffer_size`（最高 1 GiB）；
+//! - 预览环路严格遵循 W0 实测结论：**按 `rAF` 节拍零拷贝 `present()`，绝不在每帧同步 `await onSubmittedWorkDone()`**；
+//! - `GpuHistogram` 每帧异步回读 1,040 B（双缓冲轮换 + 独立 `HistogramReadback` 避免跨 `.await` 借用 `WebEngine`）；
+//! - 常规图（JPEG/PNG/8&16 位 TIFF）与 `< 50 ms` RAW 内嵌预览秒提全部调用共享 `spektrum-photo`，严格零 `rawler`；
+//! - 支持动态注入第 4 版胶片包（保留既有 `ModelCache` 3D LUT）、`EditState` + `History`、TOML 读写、
+//!   `ParamSpec` / `StockGallery` 查询、自动测光、缩略图逐张流式渲染、100% 局部视口（`render_region` +
+//!   `BlitRect` `source_rect`）、分块异步导出（JPEG 95 / 16 位无损 TIFF + 块间取消）与缓存回收。
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use spektrum_core::chain;
-use spektrum_core::display_encode::{ChannelOrder, DisplaySpace};
-use spektrum_core::edit::EditState;
-use spektrum_core::film::{
-    DIRECT_SCAN_STANDARD_ID, FilmLibrary, FilmStock, NegativeStage, PrintStage,
+use spektrum_core::chain::{self, EXPORT_TILE_SIZE};
+use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
+use spektrum_core::edit::{self, EditState, History, NEGATIVE_EXPOSURE};
+use spektrum_core::export_encode::ExportSpace;
+use spektrum_core::film::{self, FilmLibrary, FilmStock, StockGallery, StockKind};
+use spektrum_core::histogram::{GpuHistogram, HISTOGRAM_BUFFER_SIZE, HistogramRaw};
+use spektrum_core::input_transform::{InputTransform, SourceColorSpace};
+use spektrum_core::pipeline::{Gpu, RenderGeometry, RenderParams, Size, Stage};
+use spektrum_core::schedule::{Phase, RenderRegion, RenderRequest, RequestClock, Scheduler};
+use spektrum_photo::{
+    ColorSource, ExifData, ExportFormat, PixelFormat, embedded, exif as photo_exif,
 };
-use spektrum_core::input_transform::{self, InputTransform, SourceColorSpace};
-use spektrum_core::pipeline::{Gpu, Size};
-use spektrum_core::schedule::{Phase, RenderRequest, RequestClock, Scheduler};
 use wasm_bindgen::prelude::*;
 
-use crate::blit::BlitPass;
-use crate::golden::{
-    DecodedImage, QA02_ALLOCATED_CODES, QA02_HARD_LIMIT_CODES, codes_to_rgba16_le, compare_rgb8,
-    decode_golden_png, decode_photo_bytes, encode_rgb8_png, fill_synthetic_16bit_strip,
-    golden_cases, golden_input_codes, max_qa02_diff,
+use crate::blit::{BlitPass, BlitRect};
+use crate::protocol::{
+    HistogramDto, HistorySnapshotDto, IncomingRawMeta, ParamSpecsDto, PhotoMetaDto, TomlLoadDto,
+    is_raw_candidate,
 };
+
+const AUTO_EXPOSURE_MAX_SIDE: u32 = 512;
 
 #[wasm_bindgen]
 extern "C" {
@@ -29,252 +41,469 @@ extern "C" {
     fn performance_now() -> f64;
 }
 
-/// 统计百分位数与均值（输入为耗时毫秒数组）。
-struct TimingStats {
-    count: usize,
-    p50: f64,
-    p95: f64,
-    p99: f64,
-    max: f64,
-    mean: f64,
-}
-
-impl TimingStats {
-    fn from_samples(mut samples: Vec<f64>) -> Self {
-        samples.sort_by(f64::total_cmp);
-        let count = samples.len();
-        if count == 0 {
-            return Self {
-                count: 0,
-                p50: 0.0,
-                p95: 0.0,
-                p99: 0.0,
-                max: 0.0,
-                mean: 0.0,
-            };
-        }
-        let pct = |p: f64| -> f64 {
-            let idx = ((count as f64 * p).ceil() as usize)
-                .saturating_sub(1)
-                .min(count - 1);
-            samples[idx]
-        };
-        let mean = samples.iter().sum::<f64>() / count as f64;
-        Self {
-            count,
-            p50: pct(0.50),
-            p95: pct(0.95),
-            p99: pct(0.99),
-            max: *samples.last().unwrap(),
-            mean,
-        }
-    }
-
-    fn to_json(&self) -> String {
-        let fps_p50 = if self.p50 > 0.0 {
-            1000.0 / self.p50
-        } else {
-            0.0
-        };
-        let fps_mean = if self.mean > 0.0 {
-            1000.0 / self.mean
-        } else {
-            0.0
-        };
-        format!(
-            concat!(
-                "{{\"count\":{},\"p50Ms\":{:.3},\"p95Ms\":{:.3},\"p99Ms\":{:.3},",
-                "\"maxMs\":{:.3},\"meanMs\":{:.3},\"fpsP50\":{:.1},\"fpsMean\":{:.1}}}"
-            ),
-            self.count, self.p50, self.p95, self.p99, self.max, self.mean, fps_p50, fps_mean
-        )
-    }
-}
-
-fn json_escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                out.push_str(&format!("\\u{:04x}", c as u32));
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-async fn wait_gpu_done(queue: &wgpu::Queue) {
-    let (tx, rx) = async_channel::bounded::<()>(1);
-    queue.on_submitted_work_done(move || {
-        let _ = tx.try_send(());
-    });
-    let _ = rx.recv().await;
-}
-
-async fn map_read_buffer(buffer: &wgpu::Buffer, size: u64) -> Result<Vec<u8>, String> {
-    let slice = buffer.slice(0..size);
-    let (tx, rx) = async_channel::bounded(1);
-    slice.map_async(wgpu::MapMode::Read, move |res| {
-        let _ = tx.try_send(res);
-    });
-    rx.recv()
-        .await
-        .map_err(|e| format!("map_async 通道异常：{e}"))?
-        .map_err(|e| format!("map_async 失败：{e:?}"))?;
-    let view = slice
-        .get_mapped_range()
-        .map_err(|e| format!("读取映射缓冲失败：{e:?}"))?;
-    let bytes = view.to_vec();
-    drop(view);
-    buffer.unmap();
-    Ok(bytes)
-}
-
-async fn read_texture_rgba8(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-) -> Result<Vec<[u8; 4]>, String> {
-    let width = texture.width();
-    let height = texture.height();
-    let tight = (width * 4) as usize;
-    let padded = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let byte_len = u64::from(padded) * u64::from(height);
-    let staging = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("w0-read-rgba8"),
-        size: byte_len,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("w0-copy-rgba8"),
-    });
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &staging,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(padded),
-                rows_per_image: Some(height),
-            },
-        },
-        wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit([encoder.finish()]);
-    let raw = map_read_buffer(&staging, byte_len).await?;
-    let mut out = Vec::with_capacity((width as usize) * (height as usize));
-    for row in 0..height as usize {
-        let line = &raw[row * padded as usize..row * padded as usize + tight];
-        for &px in line.as_chunks::<4>().0 {
-            out.push(px);
-        }
-    }
-    Ok(out)
-}
-
-async fn read_texture_rgba32f(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    texture: &wgpu::Texture,
-) -> Result<Vec<[f32; 4]>, String> {
-    let width = texture.width();
-    let height = texture.height();
-    let tight = (width * 16) as usize;
-    let padded = (width * 16).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let byte_len = u64::from(padded) * u64::from(height);
-    let staging = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("w0-read-rgba32f"),
-        size: byte_len,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("w0-copy-rgba32f"),
-    });
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &staging,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(padded),
-                rows_per_image: Some(height),
-            },
-        },
-        wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit([encoder.finish()]);
-    let raw = map_read_buffer(&staging, byte_len).await?;
-    let mut out = Vec::with_capacity((width as usize) * (height as usize));
-    for row in 0..height as usize {
-        let line = &raw[row * padded as usize..row * padded as usize + tight];
-        for px in line.as_chunks::<16>().0 {
-            let f = |i: usize| f32::from_le_bytes([px[i], px[i + 1], px[i + 2], px[i + 3]]);
-            out.push([f(0), f(4), f(8), f(12)]);
-        }
-    }
-    Ok(out)
-}
-
-/// W0 验证引擎实例：常驻在 Dedicated Web Worker 中，直接驱动 `OffscreenCanvas` WebGPU `Surface`。
+/// 判断文件头部字节与文件名是否属于 DNG / RAW（不加载 `spektrum-web-raw.wasm`）。
 #[wasm_bindgen]
-pub struct W0Engine {
+pub fn is_raw_file(header_bytes: &[u8], file_name: &str) -> bool {
+    is_raw_candidate(header_bytes, file_name)
+}
+
+/// 返回全部数值参数元规格 JSON（来源于 `spektrum_core::edit::param`）。
+#[wasm_bindgen]
+pub fn param_specs_json() -> String {
+    serde_json::to_string(&ParamSpecsDto::current()).expect("ParamSpecsDto 序列化不会失败")
+}
+
+/// 当前已上传到 GPU 的照片上下文。
+struct LoadedPhoto {
+    size: Size,
+    texture: wgpu::Texture,
+    color_space: SourceColorSpace,
+    exif: ExifData,
+}
+
+/// 异步回读 1,040 B 直方图缓冲的独立句柄（不借用 `WebEngine`，零 `RefCell` 冲突）。
+#[wasm_bindgen]
+pub struct HistogramReadback {
+    buffer: wgpu::Buffer,
+    busy: Arc<AtomicBool>,
+}
+
+#[wasm_bindgen]
+impl HistogramReadback {
+    /// 异步映射并解析 1,040 B `GpuHistogram` 统计结果，返回 JSON（`HistogramDto`）。
+    pub async fn read_json(self) -> Result<String, JsValue> {
+        let res = map_read_buffer(&self.buffer, HISTOGRAM_BUFFER_SIZE).await;
+        self.busy.store(false, Ordering::Release);
+        let bytes = res.map_err(|e| JsValue::from_str(&e))?;
+        let data = HistogramRaw::from_bytes(&bytes).normalize();
+        serde_json::to_string(&HistogramDto::from(data))
+            .map_err(|e| JsValue::from_str(&format!("序列化直方图失败：{e}")))
+    }
+}
+
+/// 独立异步自动测光任务（不跨 `.await` 借用 `WebEngine`）。
+#[wasm_bindgen]
+pub struct AutoExposureTask {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    photo_texture: wgpu::Texture,
+    photo_size: Size,
+    color_space: SourceColorSpace,
+}
+
+#[wasm_bindgen]
+impl AutoExposureTask {
+    /// 经引擎 `InputTransform` 缩放到 ≤ 512 px 线性工作空间并调用 `auto_exposure_rgba32f`，
+    /// 返回按 `NEGATIVE_EXPOSURE` 步长取整后的推荐负片曝光（档）。
+    pub async fn run(self) -> Result<f64, JsValue> {
+        let target = fit_max_side(self.photo_size, AUTO_EXPOSURE_MAX_SIDE);
+        let mut input = InputTransform::new(&self.device, &self.color_space);
+        let output = InputTransform::create_output(&self.device, target);
+
+        let tight_row = (target.width * 16) as usize;
+        let padded_row = (target.width * 16).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let byte_len = u64::from(padded_row) * u64::from(target.height);
+        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("web-auto-exposure-readback"),
+            size: byte_len,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("web-auto-exposure"),
+            });
+        let dummy_state = EditState::default();
+        let params = RenderParams {
+            state: &dummy_state,
+            geometry: RenderGeometry::full(self.photo_size, target),
+        };
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        input.record(gpu, &params, &mut encoder, &self.photo_texture, &output);
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &output,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &staging,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row),
+                    rows_per_image: Some(target.height),
+                },
+            },
+            wgpu::Extent3d {
+                width: target.width,
+                height: target.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+
+        let bytes = map_read_buffer(&staging, byte_len)
+            .await
+            .map_err(|e| JsValue::from_str(&e))?;
+        let mut floats = Vec::with_capacity((target.width as usize) * (target.height as usize) * 4);
+        for row in bytes
+            .chunks_exact(padded_row as usize)
+            .take(target.height as usize)
+        {
+            for px in row[..tight_row].as_chunks::<4>().0 {
+                floats.push(f32::from_le_bytes(*px));
+            }
+        }
+        let raw_ev = film::auto_exposure_rgba32f(&floats);
+        Ok(NEGATIVE_EXPOSURE.snap(raw_ev))
+    }
+}
+
+/// 单张缩略图渲染结果（RGBA8，可直接交给 `ImageData` / `createImageBitmap`）。
+#[wasm_bindgen]
+pub struct ThumbnailFrame {
+    index: usize,
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl ThumbnailFrame {
+    #[wasm_bindgen(getter)]
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// 取出独立 `Uint8Array`（其 `.buffer` 可零拷贝 Transfer 回主线程）。
+    pub fn take_rgba(&mut self) -> js_sys::Uint8Array {
+        let bytes = std::mem::take(&mut self.rgba);
+        js_sys::Uint8Array::from(bytes.as_slice())
+    }
+}
+
+/// 批量胶片/相纸缩略图逐张流式渲染任务（全部关颗粒 `grain = 0.0` 零颗粒显存分配，不借用 `WebEngine`）。
+#[wasm_bindgen]
+pub struct ThumbnailTask {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    scheduler: Scheduler,
+    clock: RequestClock,
+    target_size: Size,
+    states: Vec<EditState>,
+    next_index: usize,
+    cancelled: bool,
+}
+
+#[wasm_bindgen]
+impl ThumbnailTask {
+    #[wasm_bindgen(getter)]
+    pub fn count(&self) -> usize {
+        self.states.len()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> u32 {
+        self.target_size.width
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn height(&self) -> u32 {
+        self.target_size.height
+    }
+
+    pub fn cancel(&mut self) {
+        self.cancelled = true;
+        let _ = self.clock.issue();
+    }
+
+    /// 渲染下一张缩略图并读回 RGBA8；全部完成或已取消时返回 `None`。
+    pub async fn render_next(&mut self) -> Result<Option<ThumbnailFrame>, JsValue> {
+        if self.cancelled || self.next_index >= self.states.len() {
+            return Ok(None);
+        }
+        let idx = self.next_index;
+        self.next_index += 1;
+        let state = &self.states[idx];
+        let seq = self.clock.issue();
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        let rendered = self
+            .scheduler
+            .render(
+                gpu,
+                RenderRequest {
+                    seq,
+                    phase: Phase::Settled,
+                    state: state.clone(),
+                    display: self.target_size,
+                },
+                &self.clock,
+            )
+            .ok_or_else(|| JsValue::from_str("缩略图渲染已取消"))?;
+
+        let rgba = read_texture_rgba8_tight(&self.device, &self.queue, &rendered.texture)
+            .await
+            .map_err(|e| JsValue::from_str(&e))?;
+        Ok(Some(ThumbnailFrame {
+            index: idx,
+            width: rendered.texture.width(),
+            height: rendered.texture.height(),
+            rgba,
+        }))
+    }
+}
+
+/// 分块异步成品导出任务（JPEG 95 / 16 位无损 TIFF + 块间取消，不借用 `WebEngine`）。
+#[wasm_bindgen]
+pub struct ExportTask {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    scheduler: Scheduler,
+    clock: RequestClock,
+    format: ExportFormat,
+    space: ExportSpace,
+    full_size: Size,
+    tile_size: u32,
+    state: EditState,
+    film_name: String,
+    paper_name: Option<String>,
+    exif: ExifData,
+    tiles: Vec<(u32, u32)>,
+    next_tile: usize,
+    rgb8: Vec<u8>,
+    rgb16: Vec<u16>,
+    cancelled: bool,
+}
+
+#[wasm_bindgen]
+impl ExportTask {
+    #[wasm_bindgen(getter)]
+    pub fn total_tiles(&self) -> u32 {
+        self.tiles.len() as u32
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn completed_tiles(&self) -> u32 {
+        self.next_tile as u32
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn cancelled(&self) -> bool {
+        self.cancelled
+    }
+
+    pub fn cancel(&mut self) {
+        self.cancelled = true;
+        let _ = self.clock.issue();
+    }
+
+    /// 渲染并读回下一块图块；返回 `true` 表示还有剩余图块，`false` 表示全部块已完成或已取消。
+    /// 每块之间自然回到 JS 事件循环，确保进度回调与取消指令即时生效。
+    pub async fn step_tile(&mut self) -> Result<bool, JsValue> {
+        if self.cancelled || self.next_tile >= self.tiles.len() {
+            return Ok(false);
+        }
+        let (ox, oy) = self.tiles[self.next_tile];
+        let core_w = self.tile_size.min(self.full_size.width - ox);
+        let core_h = self.tile_size.min(self.full_size.height - oy);
+        let region = RenderRegion {
+            origin: [ox, oy],
+            size: Size::new(core_w, core_h),
+        };
+        let seq = self.clock.issue();
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        let rendered = self
+            .scheduler
+            .render_region(
+                gpu,
+                seq,
+                Phase::Settled,
+                &self.state,
+                self.full_size,
+                region,
+                &self.clock,
+            )
+            .ok_or_else(|| JsValue::from_str("导出已取消"))?;
+
+        let bpp: u32 = match self.format {
+            ExportFormat::Jpeg8 => 4,
+            ExportFormat::Tiff16 => 8,
+        };
+        let padded_row = (core_w * bpp).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let byte_len = u64::from(padded_row) * u64::from(core_h);
+        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("web-export-tile-readback"),
+            size: byte_len,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("web-export-tile-copy"),
+            });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &rendered.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &staging,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row),
+                    rows_per_image: Some(core_h),
+                },
+            },
+            wgpu::Extent3d {
+                width: core_w,
+                height: core_h,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+
+        let tile_bytes = map_read_buffer(&staging, byte_len)
+            .await
+            .map_err(|e| JsValue::from_str(&e))?;
+
+        if self.cancelled {
+            return Ok(false);
+        }
+
+        match self.format {
+            ExportFormat::Jpeg8 => {
+                spektrum_photo::unpack_rgba8_tile_to_rgb8(
+                    &tile_bytes,
+                    padded_row as usize,
+                    [ox, oy],
+                    Size::new(core_w, core_h),
+                    self.full_size.width,
+                    &mut self.rgb8,
+                );
+            }
+            ExportFormat::Tiff16 => {
+                spektrum_photo::unpack_rgba16_tile_to_rgb16(
+                    &tile_bytes,
+                    padded_row as usize,
+                    [ox, oy],
+                    Size::new(core_w, core_h),
+                    self.full_size.width,
+                    &mut self.rgb16,
+                );
+            }
+        }
+        self.next_tile += 1;
+        Ok(self.next_tile < self.tiles.len())
+    }
+
+    /// 全部图块渲染完成后，打包为含 ICC.1:2022 与合并 EXIF 的 JPEG 95 或 16 位无损 TIFF 字节流。
+    pub fn finish_bytes(&mut self) -> Result<js_sys::Uint8Array, JsValue> {
+        if self.cancelled {
+            return Err(JsValue::from_str("导出已取消"));
+        }
+        if self.next_tile < self.tiles.len() {
+            return Err(JsValue::from_str("导出尚未渲染完所有图块"));
+        }
+        let app_version = env!("CARGO_PKG_VERSION");
+        let encoded = match self.format {
+            ExportFormat::Jpeg8 => spektrum_photo::encode_jpeg_bytes(
+                self.full_size,
+                &self.rgb8,
+                self.space,
+                &self.exif,
+                app_version,
+                &self.film_name,
+                self.paper_name.as_deref(),
+            ),
+            ExportFormat::Tiff16 => spektrum_photo::encode_tiff16_bytes(
+                self.full_size,
+                &self.rgb16,
+                self.space,
+                &self.exif,
+                app_version,
+                &self.film_name,
+                self.paper_name.as_deref(),
+            ),
+        }
+        .map_err(|e| JsValue::from_str(&format!("{e}")))?;
+
+        self.rgb8.clear();
+        self.rgb8.shrink_to_fit();
+        self.rgb16.clear();
+        self.rgb16.shrink_to_fit();
+        self.scheduler.release_caches();
+
+        Ok(js_sys::Uint8Array::from(encoded.as_slice()))
+    }
+}
+
+/// Web 端常驻渲染引擎（运行在 `Render Worker` 或主线程回退上下文中）。
+#[wasm_bindgen]
+pub struct WebEngine {
     device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
     surface_config: wgpu::SurfaceConfiguration,
     blit: BlitPass,
+    histogram: GpuHistogram,
+    hist_staging: [wgpu::Buffer; 2],
+    hist_busy: [Arc<AtomicBool>; 2],
+    hist_next: usize,
+    pending_histogram: Option<HistogramReadback>,
     library: Arc<FilmLibrary>,
     scheduler: Scheduler,
     clock: RequestClock,
-    state: EditState,
+    original_display: DisplayEncoder,
+    original_input: Option<InputTransform>,
+    original_linear_tex: Option<wgpu::Texture>,
+    original_out_tex: Option<wgpu::Texture>,
+    photo: Option<LoadedPhoto>,
+    history: History,
+    preview_state: EditState,
+    paper_locked: bool,
     display_space: DisplaySpace,
     surface_color_space_name: &'static str,
     adapter_name: String,
     adapter_backend: String,
     max_texture_2d: u32,
     max_buffer_size: u64,
-    last_golden_png_256: Option<Vec<u8>>,
-    last_golden_png_151: Option<Vec<u8>>,
 }
 
 #[wasm_bindgen]
-impl W0Engine {
-    /// 用 `OffscreenCanvas`（Worker 首选）初始化 WebGPU 设备、Surface、Blit 管线与 `spektrum-core` 调度器。
+impl WebEngine {
+    /// 用 `OffscreenCanvas`（Dedicated Worker 首选）初始化 WebGPU 引擎。
     pub async fn create_offscreen(
         canvas: web_sys::OffscreenCanvas,
         width: u32,
         height: u32,
         prefer_display_p3: bool,
         film_tomls: js_sys::Array,
-    ) -> Result<W0Engine, JsValue> {
+    ) -> Result<WebEngine, JsValue> {
         Self::create_inner(
             wgpu::SurfaceTarget::OffscreenCanvas(canvas),
             width,
@@ -292,7 +521,7 @@ impl W0Engine {
         height: u32,
         prefer_display_p3: bool,
         film_tomls: js_sys::Array,
-    ) -> Result<W0Engine, JsValue> {
+    ) -> Result<WebEngine, JsValue> {
         Self::create_inner(
             wgpu::SurfaceTarget::Canvas(canvas),
             width,
@@ -309,7 +538,7 @@ impl W0Engine {
         height: u32,
         prefer_display_p3: bool,
         film_tomls: js_sys::Array,
-    ) -> Result<W0Engine, JsValue> {
+    ) -> Result<WebEngine, JsValue> {
         let stocks = parse_stocks_from_js(&film_tomls)?;
         let library = Arc::new(
             FilmLibrary::new(stocks)
@@ -336,8 +565,8 @@ impl W0Engine {
 
         let info = adapter.get_info();
         let adapter_limits = adapter.limits();
-        // 按 D-42 仅开启 WebGPU 1.0 Core（零可选扩展），并按硬件上限抬高 max_texture_dimension_2d 与
-        // max_buffer_size（Dawn 上传/初始化 45 MP Rgba16Uint = 358 MiB 纹理时内部暂存需 > 256 MiB）。
+        // 承接 W0 实测发现：按硬件上限抬高 max_texture_dimension_2d（16384）与 max_buffer_size（最高 1 GiB），
+        // 避免 Dawn 上传 45 MP Rgba16Uint（358 MiB）纹理时超出默认 256 MiB 暂存限制。
         let limits = wgpu::Limits {
             max_texture_dimension_2d: adapter_limits.max_texture_dimension_2d,
             max_buffer_size: adapter_limits
@@ -349,7 +578,7 @@ impl W0Engine {
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
-                label: Some("spektrum-web-w0"),
+                label: Some("spektrum-web-render"),
                 required_features: wgpu::Features::empty(),
                 required_limits: limits,
                 ..Default::default()
@@ -408,281 +637,519 @@ impl W0Engine {
         let surface_config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: surface_format,
-            color_space: surface_color_space,
             width: width.max(1),
             height: height.max(1),
             present_mode: wgpu::PresentMode::Fifo,
             desired_maximum_frame_latency: 2,
             alpha_mode,
             view_formats: vec![],
+            color_space: surface_color_space,
         };
         surface.configure(&device, &surface_config);
 
         let blit = BlitPass::new(&device, surface_format);
-        let scheduler =
-            chain::scheduler(&device, library.clone(), display_space, ChannelOrder::Rgba);
+        let histogram = GpuHistogram::new(&device);
+        let mk_hist_buf = |label| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: HISTOGRAM_BUFFER_SIZE,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let hist_staging = [
+            mk_hist_buf("web-histogram-readback-0"),
+            mk_hist_buf("web-histogram-readback-1"),
+        ];
+        let hist_busy = [
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        ];
 
-        let dev_limits = device.limits();
-        Ok(W0Engine {
+        let scheduler = chain::scheduler(
+            &device,
+            Arc::clone(&library),
+            display_space,
+            ChannelOrder::Rgba,
+        );
+        let original_display = DisplayEncoder::new(&device, display_space, ChannelOrder::Rgba);
+
+        let device_limits = device.limits();
+        let initial_state = EditState::default();
+
+        Ok(Self {
             device,
             queue,
             surface,
             surface_config,
             blit,
+            histogram,
+            hist_staging,
+            hist_busy,
+            hist_next: 0,
+            pending_histogram: None,
             library,
             scheduler,
             clock: RequestClock::new(),
-            state: EditState::default(),
+            original_display,
+            original_input: None,
+            original_linear_tex: None,
+            original_out_tex: None,
+            photo: None,
+            history: History::new(initial_state.clone()),
+            preview_state: initial_state,
+            paper_locked: false,
             display_space,
             surface_color_space_name,
             adapter_name: info.name,
             adapter_backend: format!("{:?}", info.backend),
-            max_texture_2d: dev_limits.max_texture_dimension_2d,
-            max_buffer_size: dev_limits.max_buffer_size,
-            last_golden_png_256: None,
-            last_golden_png_151: None,
+            max_texture_2d: device_limits.max_texture_dimension_2d,
+            max_buffer_size: device_limits.max_buffer_size,
         })
     }
 
-    /// 返回当前 WebGPU 适配器、纹理上限、色彩空间等环境信息（JSON）。
-    pub fn info_json(&self) -> String {
-        format!(
-            concat!(
-                "{{\"adapterName\":{},\"backend\":{},\"surfaceFormat\":\"{:?}\",",
-                "\"surfaceColorSpace\":{},\"displaySpace\":\"{:?}\",",
-                "\"maxTextureDimension2d\":{},\"maxBufferSize\":{},",
-                "\"canvasWidth\":{},\"canvasHeight\":{},\"defaultNegative\":{},\"defaultPaper\":{}}}"
-            ),
-            json_escape(&self.adapter_name),
-            json_escape(&self.adapter_backend),
-            self.surface_config.format,
-            json_escape(self.surface_color_space_name),
-            self.display_space,
-            self.max_texture_2d,
-            self.max_buffer_size,
-            self.surface_config.width,
-            self.surface_config.height,
-            json_escape(&self.state.film.stock),
-            json_escape(&self.state.print.paper),
-        )
+    /// 返回适配器、色域、纹理上限与当前胶片库状态 JSON。
+    pub fn engine_info_json(&self) -> String {
+        let info = serde_json::json!({
+            "adapterName": self.adapter_name,
+            "adapterBackend": self.adapter_backend,
+            "surfaceFormat": format!("{:?}", self.surface_config.format),
+            "surfaceColorSpace": self.surface_color_space_name,
+            "displaySpace": format!("{:?}", self.display_space),
+            "maxTextureDimension2d": self.max_texture_2d,
+            "maxBufferSize": self.max_buffer_size,
+            "canvasWidth": self.surface_config.width,
+            "canvasHeight": self.surface_config.height,
+            "loadedStockCount": self.library.stocks().count(),
+        });
+        info.to_string()
     }
 
-    /// 重新配置 `Surface` 尺寸（像素）。
-    pub fn resize_surface(&mut self, width: u32, height: u32) {
+    #[wasm_bindgen(getter)]
+    pub fn max_texture_dimension_2d(&self) -> u32 {
+        self.max_texture_2d
+    }
+
+    /// 动态增补第 4 版胶片包（保留已有 `ModelCache` 3D LUT 不重算），返回增补后的总胶片数。
+    pub fn add_film_stocks(&mut self, film_tomls: js_sys::Array) -> Result<usize, JsValue> {
+        let stocks = parse_stocks_from_js(&film_tomls)?;
+        if stocks.is_empty() {
+            return Ok(self.library.stocks().count());
+        }
+        let next_lib = Arc::new(
+            self.library
+                .with_added_stocks(stocks)
+                .map_err(|e| JsValue::from_str(&format!("更新 FilmLibrary 失败：{e}")))?,
+        );
+        self.library = Arc::clone(&next_lib);
+        self.scheduler = chain::scheduler(
+            &self.device,
+            next_lib,
+            self.display_space,
+            ChannelOrder::Rgba,
+        );
+        if let Some(photo) = &self.photo {
+            let gpu = Gpu {
+                device: &self.device,
+                queue: &self.queue,
+            };
+            self.scheduler
+                .set_photo(gpu, photo.texture.clone(), &photo.color_space);
+        }
+        Ok(self.library.stocks().count())
+    }
+
+    /// 返回共享 `StockGallery` 目录 JSON（分组、自然排序、简称与槽位索引）。
+    pub fn get_stock_gallery_json(&self) -> String {
+        let gallery = StockGallery::from_library(&self.library);
+        serde_json::to_string(&gallery).expect("StockGallery 序列化不会失败")
+    }
+
+    /// 查询某款彩色负片的推荐默认相纸编号。
+    pub fn get_recommended_paper(&self, stock_id: &str) -> String {
+        self.library.recommended_paper(stock_id).to_string()
+    }
+
+    /// 调整 WebGPU Surface 画布物理像素尺寸。
+    pub fn resize(&mut self, width: u32, height: u32) {
         let w = width.max(1);
         let h = height.max(1);
-        if self.surface_config.width != w || self.surface_config.height != h {
-            self.surface_config.width = w;
-            self.surface_config.height = h;
-            self.surface.configure(&self.device, &self.surface_config);
+        if self.surface_config.width == w && self.surface_config.height == h {
+            return;
         }
+        self.surface_config.width = w;
+        self.surface_config.height = h;
+        self.surface.configure(&self.device, &self.surface_config);
     }
 
-    /// 解码并上传一张 JPEG/PNG 测试图。
-    pub fn load_photo_bytes(&mut self, bytes: &[u8]) -> Result<String, JsValue> {
+    /// 打开常规照片（JPEG / PNG / 8&16 位 TIFF），调用共享 `spektrum-photo` 解码并按 32 MiB 分块上传 GPU。
+    pub fn open_regular_photo(&mut self, bytes: &[u8]) -> Result<String, JsValue> {
         let t0 = performance_now();
-        let decoded = decode_photo_bytes(bytes).map_err(|e| JsValue::from_str(&e))?;
-        let (width, height, format, raw, bits) = match decoded {
-            DecodedImage::Rgba8 {
-                width,
-                height,
-                bytes,
-            } => (width, height, input_transform::INPUT_FORMAT_8, bytes, 8u32),
-            DecodedImage::Rgba16 {
-                width,
-                height,
-                bytes,
-            } => (width, height, input_transform::INPUT_FORMAT, bytes, 16u32),
+        let decoded = spektrum_photo::decode_bytes(bytes, self.max_texture_2d)
+            .map_err(|e| JsValue::from_str(&format!("{e}")))?;
+        let t1 = performance_now();
+        let texture = spektrum_photo::upload_pixels(
+            &self.device,
+            &self.queue,
+            decoded.size,
+            decoded.pixel_format,
+            &decoded.pixels,
+        );
+        let t2 = performance_now();
+
+        let summary = photo_exif::format_shooting_summary(&decoded.exif);
+        let meta = PhotoMetaDto {
+            width: decoded.size.width,
+            height: decoded.size.height,
+            pixel_format: decoded.pixel_format,
+            is_8bit: decoded.is_8bit,
+            is_embedded_preview: false,
+            color_source: decoded.color_source,
+            camera_name: None,
+            shooting_summary: summary,
+            exif: decoded.exif.clone(),
+            decode_ms: t1 - t0,
+            upload_ms: t2 - t1,
+            recovered_pixels: 0,
+            skipped_opcodes: 0,
         };
-        if width > self.max_texture_2d || height > self.max_texture_2d {
-            return Err(JsValue::from_str(&format!(
-                "图片尺寸 {width}×{height} 超过设备纹理上限 {}",
-                self.max_texture_2d
-            )));
-        }
-        let bpp = if bits == 16 { 8 } else { 4 };
-        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("w0-photo"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
+
+        self.install_photo(LoadedPhoto {
+            size: decoded.size,
+            texture,
+            color_space: decoded.color_space,
+            exif: decoded.exif,
         });
-        self.queue.write_texture(
-            tex.as_image_copy(),
-            &raw,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * bpp),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        self.scheduler.set_photo(
-            Gpu {
-                device: &self.device,
-                queue: &self.queue,
-            },
-            tex,
-            &SourceColorSpace::srgb(),
-        );
-        let ms = performance_now() - t0;
-        Ok(format!(
-            "{{\"width\":{width},\"height\":{height},\"bits\":{bits},\"loadMs\":{ms:.2}}}"
-        ))
+
+        serde_json::to_string(&meta)
+            .map_err(|e| JsValue::from_str(&format!("序列化照片元数据失败：{e}")))
     }
 
-    /// 分条带生成并上传合成 16 位测试图（例如 `3840×2400` 或 `8192×5464`），WASM 堆常驻仅 ~16 MiB。
-    pub fn load_synthetic_photo(&mut self, width: u32, height: u32) -> Result<String, JsValue> {
-        if width > self.max_texture_2d || height > self.max_texture_2d {
-            return Err(JsValue::from_str(&format!(
-                "合成图尺寸 {width}×{height} 超过设备纹理上限 {}",
-                self.max_texture_2d
-            )));
-        }
+    /// 从 RAW/DNG 文件字节流 `< 50 ms` 秒提最大内嵌预览图上屏（解码期间消除等待空白感，D-42）。
+    ///
+    /// 若该 RAW 文件不含可用内嵌预览，返回 `None`。
+    pub fn open_embedded_preview(&mut self, raw_bytes: &[u8]) -> Result<Option<String>, JsValue> {
         let t0 = performance_now();
-        let full = Size::new(width, height);
-        let tex = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("w0-synthetic-16bit"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: input_transform::INPUT_FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let strip_rows = 256u32.min(height);
-        let mut strip = vec![0u8; (width as usize) * (strip_rows as usize) * 8];
-        let mut y = 0u32;
-        while y < height {
-            let rows = strip_rows.min(height - y);
-            let slice_len = (width as usize) * (rows as usize) * 8;
-            fill_synthetic_16bit_strip(&mut strip[..slice_len], full, y, rows);
-            self.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &tex,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x: 0, y, z: 0 },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &strip[..slice_len],
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(width * 8),
-                    rows_per_image: Some(rows),
-                },
-                wgpu::Extent3d {
-                    width,
-                    height: rows,
-                    depth_or_array_layers: 1,
-                },
-            );
-            y += rows;
+        let Some(img) = embedded::embedded_preview_stage_from_bytes(raw_bytes) else {
+            return Ok(None);
+        };
+        let rgba = img.to_rgba8();
+        let (w, h) = rgba.dimensions();
+        if w == 0 || h == 0 || w > self.max_texture_2d || h > self.max_texture_2d {
+            return Ok(None);
         }
-        drop(strip);
-        self.scheduler.set_photo(
-            Gpu {
-                device: &self.device,
-                queue: &self.queue,
-            },
-            tex,
-            &SourceColorSpace::srgb(),
+        let size = Size::new(w, h);
+        let t1 = performance_now();
+        let texture = spektrum_photo::upload_pixels(
+            &self.device,
+            &self.queue,
+            size,
+            PixelFormat::Rgba8,
+            rgba.as_raw(),
         );
-        let ms = performance_now() - t0;
-        Ok(format!(
-            "{{\"width\":{width},\"height\":{height},\"bits\":16,\"loadMs\":{ms:.2}}}"
-        ))
+        let t2 = performance_now();
+
+        let (exif, _) = photo_exif::parse_exif_tiff(raw_bytes);
+        let summary = photo_exif::format_shooting_summary(&exif);
+        let meta = PhotoMetaDto {
+            width: w,
+            height: h,
+            pixel_format: PixelFormat::Rgba8,
+            is_8bit: true,
+            is_embedded_preview: true,
+            color_source: ColorSource::AssumedSrgb,
+            camera_name: None,
+            shooting_summary: summary,
+            exif: exif.clone(),
+            decode_ms: t1 - t0,
+            upload_ms: t2 - t1,
+            recovered_pixels: 0,
+            skipped_opcodes: 0,
+        };
+
+        self.install_photo(LoadedPhoto {
+            size,
+            texture,
+            color_space: SourceColorSpace::srgb(),
+            exif,
+        });
+
+        let json = serde_json::to_string(&meta)
+            .map_err(|e| JsValue::from_str(&format!("序列化内嵌预览元数据失败：{e}")))?;
+        Ok(Some(json))
     }
 
-    /// 单帧渲染并零拷贝 Blit 上屏，返回提交耗时与 GPU 完成耗时（JSON）。
-    pub async fn render_frame(
+    /// 接收来自 `RAW Worker`（`spektrum-web-raw`）零拷贝移交的 16 位 `RGBA16` 像素与元数据 JSON，
+    /// 按 32 MiB 分块写入 GPU 纹理并无缝切换为真 16 位 RAW 渲染。
+    pub fn open_raw_decoded(
         &mut self,
-        neg_ev: f64,
-        print_ev: f64,
-        interactive: bool,
-        wait_gpu: bool,
+        pixels_rgba16: &[u8],
+        meta_json: &str,
     ) -> Result<String, JsValue> {
-        self.state.film.exposure = neg_ev;
-        self.state.print.exposure = print_ev;
-        let phase = if interactive {
+        let t0 = performance_now();
+        let incoming: IncomingRawMeta = serde_json::from_str(meta_json)
+            .map_err(|e| JsValue::from_str(&format!("解析 RAW 元数据 JSON 失败：{e}")))?;
+        if incoming.width == 0
+            || incoming.height == 0
+            || incoming.width > self.max_texture_2d
+            || incoming.height > self.max_texture_2d
+        {
+            return Err(JsValue::from_str(&format!(
+                "RAW 尺寸 {}×{} 超出 WebGPU 纹理上限 {}",
+                incoming.width, incoming.height, self.max_texture_2d
+            )));
+        }
+        let expected_bytes = (incoming.width as usize)
+            .checked_mul(incoming.height as usize)
+            .and_then(|n| n.checked_mul(PixelFormat::Rgba16.bytes_per_pixel()))
+            .ok_or_else(|| JsValue::from_str("RAW 像素尺寸溢出"))?;
+        if pixels_rgba16.len() != expected_bytes {
+            return Err(JsValue::from_str(&format!(
+                "RAW 像素字节数不符：收到 {}，应有 {expected_bytes}",
+                pixels_rgba16.len()
+            )));
+        }
+
+        let color_space = SourceColorSpace::from_camera(&incoming.camera)
+            .map_err(|e| JsValue::from_str(&format!("相机色彩换算失败：{e}")))?;
+        let color_source = if incoming.white_balance_assumed {
+            ColorSource::CameraAssumedD65
+        } else {
+            ColorSource::Camera
+        };
+
+        let size = Size::new(incoming.width, incoming.height);
+        let texture = spektrum_photo::upload_pixels(
+            &self.device,
+            &self.queue,
+            size,
+            PixelFormat::Rgba16,
+            pixels_rgba16,
+        );
+        let t1 = performance_now();
+
+        let summary = photo_exif::format_shooting_summary(&incoming.exif);
+        let camera_name = (!incoming.camera_name.is_empty()).then_some(incoming.camera_name);
+        let meta = PhotoMetaDto {
+            width: incoming.width,
+            height: incoming.height,
+            pixel_format: PixelFormat::Rgba16,
+            is_8bit: false,
+            is_embedded_preview: false,
+            color_source,
+            camera_name: camera_name.clone(),
+            shooting_summary: summary,
+            exif: incoming.exif.clone(),
+            decode_ms: 0.0,
+            upload_ms: t1 - t0,
+            recovered_pixels: incoming.recovered_pixels,
+            skipped_opcodes: incoming.skipped_opcodes,
+        };
+
+        self.install_photo(LoadedPhoto {
+            size,
+            texture,
+            color_space,
+            exif: incoming.exif,
+        });
+
+        serde_json::to_string(&meta)
+            .map_err(|e| JsValue::from_str(&format!("序列化 RAW 元数据失败：{e}")))
+    }
+
+    fn install_photo(&mut self, loaded: LoadedPhoto) {
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        self.scheduler
+            .set_photo(gpu, loaded.texture.clone(), &loaded.color_space);
+        self.original_input = Some(InputTransform::new(&self.device, &loaded.color_space));
+        self.original_linear_tex = None;
+        self.original_out_tex = None;
+        self.photo = Some(loaded);
+    }
+
+    // -----------------------------------------------------------------------
+    // EditState / History / TOML 读写
+    // -----------------------------------------------------------------------
+
+    pub fn get_history_snapshot_json(&self) -> String {
+        let snap = HistorySnapshotDto {
+            state: self.preview_state.clone(),
+            can_undo: self.history.undo_steps() > 0,
+            can_redo: self.history.redo_steps() > 0,
+            paper_locked: self.paper_locked,
+        };
+        serde_json::to_string(&snap).expect("HistorySnapshotDto 序列化不会失败")
+    }
+
+    pub fn set_paper_locked(&mut self, locked: bool) {
+        self.paper_locked = locked;
+    }
+
+    /// 拖动中的临时状态预览（不入撤销历史）。
+    pub fn preview_state_json(&mut self, state_json: &str) -> Result<(), JsValue> {
+        let state: EditState = serde_json::from_str(state_json)
+            .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
+        state
+            .validate()
+            .map_err(|e| JsValue::from_str(&format!("参数越界：{e}")))?;
+        self.preview_state = state;
+        Ok(())
+    }
+
+    /// 提交编辑状态进入撤销历史并返回最新快照 JSON。
+    pub fn commit_state_json(&mut self, state_json: &str) -> Result<String, JsValue> {
+        let state: EditState = serde_json::from_str(state_json)
+            .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
+        state
+            .validate()
+            .map_err(|e| JsValue::from_str(&format!("参数越界：{e}")))?;
+        self.history.commit(state.clone());
+        self.preview_state = state;
+        Ok(self.get_history_snapshot_json())
+    }
+
+    /// 撤销一步并返回最新快照 JSON。
+    pub fn undo(&mut self) -> String {
+        if let Some(prev) = self.history.undo() {
+            self.preview_state = prev.clone();
+        }
+        self.get_history_snapshot_json()
+    }
+
+    /// 重做一步并返回最新快照 JSON。
+    pub fn redo(&mut self) -> String {
+        if let Some(next) = self.history.redo() {
+            self.preview_state = next.clone();
+        }
+        self.get_history_snapshot_json()
+    }
+
+    /// 全部复位为默认状态（保留自动测光可选由调用方传入 `exposure_baseline`），记一步撤销。
+    pub fn reset_all(&mut self, exposure_baseline: f64) -> String {
+        let mut state = EditState::default();
+        state.film.exposure = NEGATIVE_EXPOSURE.snap(exposure_baseline);
+        self.paper_locked = false;
+        self.history.commit(state.clone());
+        self.preview_state = state;
+        self.get_history_snapshot_json()
+    }
+
+    /// 将当前编辑状态序列化为第 8 版 `.spektrum` TOML 文本。
+    pub fn export_toml(&self) -> Result<String, JsValue> {
+        edit::to_toml(&self.preview_state, env!("CARGO_PKG_VERSION"))
+            .map_err(|e| JsValue::from_str(&format!("导出 .spektrum TOML 失败：{e}")))
+    }
+
+    /// 读取 `.spektrum` TOML 文本（自动无损迁移 1–8 版），写入历史并返回加载结果 JSON。
+    pub fn import_toml(&mut self, text: &str) -> Result<String, JsValue> {
+        let loaded = edit::from_toml(text)
+            .map_err(|e| JsValue::from_str(&format!("解析 .spektrum TOML 失败：{e}")))?;
+        self.history.commit(loaded.state.clone());
+        self.preview_state = loaded.state.clone();
+        let dto = TomlLoadDto {
+            state: loaded.state,
+            format_version: loaded.format,
+            migrated: loaded.format < edit::FORMAT_VERSION,
+            can_undo: self.history.undo_steps() > 0,
+            can_redo: self.history.redo_steps() > 0,
+        };
+        serde_json::to_string(&dto)
+            .map_err(|e| JsValue::from_str(&format!("序列化 TomlLoadDto 失败：{e}")))
+    }
+
+    // -----------------------------------------------------------------------
+    // 实时渲染上屏（严格遵循 W0 结论：rAF 零拷贝同步提交，绝不每帧 await onSubmittedWorkDone）
+    // -----------------------------------------------------------------------
+
+    /// 渲染当前照片到 WebGPU Surface 并立即 `present()`（同步、零 GPU 阻塞等待）。
+    ///
+    /// - `phase_str`: `"interactive"` 或 `"settled"`；
+    /// - `zoom_mode`: `"fit"`（整幅适应画布）或 `"actual"`（100% 原像素局部视口，继承 D-40 补充一）；
+    /// - `pan_x` / `pan_y`: 100% 模式下相对居中位置的物理像素偏移；
+    /// - `compare_original`: 为 `true` 时执行匹配曝光原图对比（D-37，走引擎 `with_exposure_ev`）。
+    pub fn render_frame(
+        &mut self,
+        phase_str: &str,
+        zoom_mode: &str,
+        pan_x: f64,
+        pan_y: f64,
+        compare_original: bool,
+    ) -> Result<String, JsValue> {
+        let Some(photo) = self.photo.as_ref() else {
+            return Ok(r#"{"rendered":false}"#.to_string());
+        };
+        let photo_size = photo.size;
+        let photo_texture = photo.texture.clone();
+        let photo_color_space = photo.color_space.clone();
+
+        let canvas_w = self.surface_config.width.max(1);
+        let canvas_h = self.surface_config.height.max(1);
+        let phase = if phase_str == "interactive" {
             Phase::Interactive
         } else {
             Phase::Settled
         };
-        let display = Size::new(self.surface_config.width, self.surface_config.height);
-        let t0 = performance_now();
-        let (out_size, submit_ms) = self.render_and_present_sync(phase, display)?;
-        let gpu_ms = if wait_gpu {
-            wait_gpu_done(&self.queue).await;
-            performance_now() - t0
-        } else {
-            submit_ms
-        };
-        Ok(format!(
-            "{{\"renderWidth\":{},\"renderHeight\":{},\"submitMs\":{submit_ms:.3},\"gpuMs\":{gpu_ms:.3}}}",
-            out_size.width, out_size.height
-        ))
-    }
 
-    fn render_and_present_sync(
-        &mut self,
-        phase: Phase,
-        display: Size,
-    ) -> Result<(Size, f64), JsValue> {
         let t0 = performance_now();
-        let req = RenderRequest {
-            seq: self.clock.issue(),
-            phase,
-            state: self.state.clone(),
-            display,
-        };
-        let rendered = self
-            .scheduler
-            .render(
-                Gpu {
-                    device: &self.device,
-                    queue: &self.queue,
-                },
-                req,
-                &self.clock,
+        let (out_texture, blit_rect, render_w, render_h) = if compare_original {
+            self.render_original_texture(
+                &photo_texture,
+                &photo_color_space,
+                photo_size,
+                canvas_w,
+                canvas_h,
+                zoom_mode,
+                pan_x,
+                pan_y,
             )
-            .ok_or_else(|| JsValue::from_str("尚未加载照片或渲染被取消"))?;
+        } else if zoom_mode == "actual" {
+            let Some(res) =
+                self.render_actual_region(photo_size, canvas_w, canvas_h, phase, pan_x, pan_y)
+            else {
+                return Ok(r#"{"rendered":false}"#.to_string());
+            };
+            res
+        } else {
+            let display = fit_viewport_size(photo_size, canvas_w, canvas_h);
+            let seq = self.clock.issue();
+            let gpu = Gpu {
+                device: &self.device,
+                queue: &self.queue,
+            };
+            let Some(rendered) = self.scheduler.render(
+                gpu,
+                RenderRequest {
+                    seq,
+                    phase,
+                    state: self.preview_state.clone(),
+                    display,
+                },
+                &self.clock,
+            ) else {
+                return Ok(r#"{"rendered":false}"#.to_string());
+            };
+            let rect =
+                BlitRect::fit_centered(photo_size.width, photo_size.height, canvas_w, canvas_h);
+            let rw = rendered.texture.width();
+            let rh = rendered.texture.height();
+            (rendered.texture, rect, rw, rh)
+        };
 
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(tex)
             | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(&self.device, &self.surface_config);
-                match self.surface.get_current_texture() {
-                    wgpu::CurrentSurfaceTexture::Success(tex)
-                    | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
-                    other => {
-                        return Err(JsValue::from_str(&format!(
-                            "重建 Surface 后仍无法获取帧纹理：{other:?}"
-                        )));
-                    }
-                }
+                return Ok(r#"{"rendered":false,"reconfigured":true}"#.to_string());
             }
-            other => {
-                return Err(JsValue::from_str(&format!(
-                    "获取 Surface 当前帧失败：{other:?}"
-                )));
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Ok(r#"{"rendered":false}"#.to_string());
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                return Err(JsValue::from_str("获取 WebGPU Surface 帧发生校验错误"));
             }
         };
 
@@ -692,767 +1159,535 @@ impl W0Engine {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("w0-blit-encoder"),
+                label: Some("spektrum-web-present"),
             });
-        self.blit
-            .record(&self.device, &mut encoder, &rendered.texture, &view);
+
+        self.blit.record_rect(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            &out_texture,
+            &view,
+            blit_rect,
+        );
+
+        // 若有空闲的 1,040 B 直方图读回槽，在同一次提交里顺带统计并拷贝，绝不阻塞 rAF。
+        let mut queued_histogram = false;
+        if self.pending_histogram.is_none() {
+            let slot = self.hist_next % 2;
+            if !self.hist_busy[slot].load(Ordering::Acquire) {
+                self.hist_busy[slot].store(true, Ordering::Release);
+                self.hist_next = self.hist_next.wrapping_add(1);
+                let gpu = Gpu {
+                    device: &self.device,
+                    queue: &self.queue,
+                };
+                self.histogram
+                    .record(gpu, &mut encoder, &out_texture, ChannelOrder::Rgba);
+                encoder.copy_buffer_to_buffer(
+                    self.histogram.output_buffer(),
+                    0,
+                    &self.hist_staging[slot],
+                    0,
+                    HISTOGRAM_BUFFER_SIZE,
+                );
+                self.pending_histogram = Some(HistogramReadback {
+                    buffer: self.hist_staging[slot].clone(),
+                    busy: Arc::clone(&self.hist_busy[slot]),
+                });
+                queued_histogram = true;
+            }
+        }
+
         self.queue.submit([encoder.finish()]);
         self.queue.present(frame);
         let submit_ms = performance_now() - t0;
-        Ok((rendered.geometry.output_size(), submit_ms))
+
+        Ok(serde_json::json!({
+            "rendered": true,
+            "renderWidth": render_w,
+            "renderHeight": render_h,
+            "submitMs": submit_ms,
+            "hasHistogram": queued_histogram,
+        })
+        .to_string())
     }
 
-    /// 单帧零拷贝渲染并立即 `present()`，不等待 `onSubmittedWorkDone`（供真实 `rAF` 连续拖动测量使用）。
-    pub fn render_frame_nowait(
+    /// 取出刚提交的 1,040 B 异步直方图读回句柄（JS 侧可不阻塞 `rAF` 并发 `await read_json()`）。
+    pub fn take_histogram_readback(&mut self) -> Option<HistogramReadback> {
+        self.pending_histogram.take()
+    }
+
+    fn render_actual_region(
         &mut self,
-        neg_ev: f64,
-        print_ev: f64,
-        interactive: bool,
-    ) -> Result<f64, JsValue> {
-        self.state.film.exposure = neg_ev;
-        self.state.print.exposure = print_ev;
-        let phase = if interactive {
-            Phase::Interactive
-        } else {
-            Phase::Settled
-        };
-        let display = Size::new(self.surface_config.width, self.surface_config.height);
-        let (_, submit_ms) = self.render_and_present_sync(phase, display)?;
-        Ok(submit_ms)
-    }
+        photo_size: Size,
+        canvas_w: u32,
+        canvas_h: u32,
+        phase: Phase,
+        pan_x: f64,
+        pan_y: f64,
+    ) -> Option<(wgpu::Texture, BlitRect, u32, u32)> {
+        let cw = f64::from(canvas_w);
+        let ch = f64::from(canvas_h);
+        let pw = f64::from(photo_size.width);
+        let ph = f64::from(photo_size.height);
 
-    /// 等待当前队列中所有已提交 GPU 命令执行完成（用于 `rAF` 批测末尾排空管线，避免积压失真）。
-    pub async fn wait_gpu_idle(&self) {
-        wait_gpu_done(&self.queue).await;
-    }
+        let photo_left = (cw - pw) * 0.5 + pan_x;
+        let photo_top = (ch - ph) * 0.5 + pan_y;
 
-    /// 方案 A：纯 GPU 批处理吞吐基准（含 Blit 到离屏 `Bgra8Unorm` 目标，不含交换链与逐帧 IPC 往返）。
-    /// 连续提交 `batch` 帧仅末尾等一次 `onSubmittedWorkDone`，把单次 IPC 轮询底噪（如 Firefox 100 ms、
-    /// Safari 5–7 ms）摊薄 60 倍，测量三浏览器真实单帧 GPU 渲染耗时。
-    pub async fn run_gpu_throughput_benchmark(&mut self, batch: u32) -> Result<String, JsValue> {
-        let batch = batch.max(10) as usize;
-        let settled_batch = (batch / 3).max(10);
-        let vp = Size::new(2560, 1600);
-        self.resize_surface(vp.width, vp.height);
-
-        let need_photo = self
-            .scheduler
-            .photo_size()
-            .is_none_or(|s| s.width < vp.width || s.height < vp.height);
-        if need_photo {
-            self.load_synthetic_photo(3840, 2400)?;
+        let vis_cx0 = photo_left.max(0.0);
+        let vis_cy0 = photo_top.max(0.0);
+        let vis_cx1 = (photo_left + pw).min(cw);
+        let vis_cy1 = (photo_top + ph).min(ch);
+        if vis_cx1 <= vis_cx0 || vis_cy1 <= vis_cy0 {
+            return None;
         }
 
-        let offscreen_target = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("w0-throughput-target"),
-            size: wgpu::Extent3d {
-                width: vp.width,
-                height: vp.height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: self.blit.format(),
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
-        let target_view = offscreen_target.create_view(&wgpu::TextureViewDescriptor::default());
+        let vis_px0 = (vis_cx0 - photo_left).clamp(0.0, pw);
+        let vis_py0 = (vis_cy0 - photo_top).clamp(0.0, ph);
+        let vis_px1 = (vis_cx1 - photo_left).clamp(0.0, pw);
+        let vis_py1 = (vis_cy1 - photo_top).clamp(0.0, ph);
 
-        let mut render_offscreen = |phase: Phase, st: &EditState| -> Result<Size, JsValue> {
-            let req = RenderRequest {
-                seq: self.clock.issue(),
-                phase,
-                state: st.clone(),
-                display: vp,
-            };
-            let rendered = self
-                .scheduler
-                .render(
-                    Gpu {
-                        device: &self.device,
-                        queue: &self.queue,
-                    },
-                    req,
-                    &self.clock,
-                )
-                .ok_or_else(|| JsValue::from_str("批测渲染失败"))?;
-            let mut encoder = self
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("w0-throughput-blit"),
-                });
-            self.blit
-                .record(&self.device, &mut encoder, &rendered.texture, &target_view);
-            self.queue.submit([encoder.finish()]);
-            Ok(rendered.geometry.output_size())
+        let ox = (vis_px0.floor() as u32).min(photo_size.width.saturating_sub(1));
+        let oy = (vis_py0.floor() as u32).min(photo_size.height.saturating_sub(1));
+        let ex = (vis_px1.ceil() as u32).clamp(ox + 1, photo_size.width);
+        let ey = (vis_py1.ceil() as u32).clamp(oy + 1, photo_size.height);
+        let region = RenderRegion {
+            origin: [ox, oy],
+            size: Size::new(ex - ox, ey - oy),
         };
 
-        // 预热全分辨率 Settled（填充 2560×1600 输入缓存、负片缓存与颗粒瓦片）
-        let mut st = EditState::default();
-        let _ = render_offscreen(Phase::Settled, &st)?;
-        wait_gpu_done(&self.queue).await;
-
-        // 1) 拖印放曝光批测（2560×1600，命中负片缓存）
-        let t_print0 = performance_now();
-        for i in 0..batch {
-            st.print.exposure = -1.0 + 2.0 * (i as f64 / batch as f64);
-            let _ = render_offscreen(Phase::Interactive, &st)?;
-        }
-        let print_submit_ms = performance_now() - t_print0;
-        wait_gpu_done(&self.queue).await;
-        let print_total_ms = performance_now() - t_print0;
-        let print_avg_ms = print_total_ms / batch as f64;
-
-        // 2) 拖负片曝光批测（2560×1600 → D-35 1536×960）
-        st = EditState::default();
-        st.film.exposure = -1.0;
-        let neg_size = render_offscreen(Phase::Interactive, &st)?;
-        wait_gpu_done(&self.queue).await;
-
-        let t_neg0 = performance_now();
-        for i in 0..batch {
-            st.film.exposure = -1.0 + 2.0 * (i as f64 / batch as f64);
-            let _ = render_offscreen(Phase::Interactive, &st)?;
-        }
-        let neg_submit_ms = performance_now() - t_neg0;
-        wait_gpu_done(&self.queue).await;
-        let neg_total_ms = performance_now() - t_neg0;
-        let neg_avg_ms = neg_total_ms / batch as f64;
-
-        // 3) 松手全分辨率补全批测（2560×1600）
-        let t_set0 = performance_now();
-        for i in 0..settled_batch {
-            st.film.exposure = -1.0 + 2.0 * (i as f64 / settled_batch as f64);
-            let _ = render_offscreen(Phase::Settled, &st)?;
-        }
-        let settled_submit_ms = performance_now() - t_set0;
-        wait_gpu_done(&self.queue).await;
-        let settled_total_ms = performance_now() - t_set0;
-        let settled_avg_ms = settled_total_ms / settled_batch as f64;
-
-        Ok(format!(
-            concat!(
-                "{{\"batch\":{},\"settledBatch\":{},\"negativeInteractiveSize\":[{},{}],",
-                "\"printDrag\":{{\"totalMs\":{:.2},\"submitMs\":{:.2},\"avgMs\":{:.3},\"fps\":{:.1}}},",
-                "\"negativeDrag\":{{\"totalMs\":{:.2},\"submitMs\":{:.2},\"avgMs\":{:.3},\"fps\":{:.1}}},",
-                "\"settledFull\":{{\"totalMs\":{:.2},\"submitMs\":{:.2},\"avgMs\":{:.3},\"fps\":{:.1}}}}}"
-            ),
-            batch,
-            settled_batch,
-            neg_size.width,
-            neg_size.height,
-            print_total_ms,
-            print_submit_ms,
-            print_avg_ms,
-            1000.0 / print_avg_ms.max(0.001),
-            neg_total_ms,
-            neg_submit_ms,
-            neg_avg_ms,
-            1000.0 / neg_avg_ms.max(0.001),
-            settled_total_ms,
-            settled_submit_ms,
-            settled_avg_ms,
-            1000.0 / settled_avg_ms.max(0.001),
-        ))
-    }
-
-    /// W0 项 2：自动连续拖动基准（`2560×1600` 视口，分别测拖印放曝光、拖负片曝光与松手补全，
-    /// 逐帧通过 `onSubmittedWorkDone` 量测真实引擎 + Blit 上屏端到端 GPU 完成耗时）。
-    pub async fn run_drag_benchmark(&mut self, iters: u32) -> Result<String, JsValue> {
-        let iters = iters.max(10) as usize;
-        let vp = Size::new(2560, 1600);
-        self.resize_surface(vp.width, vp.height);
-
-        // 若未加载照片或照片比 2560×1600 小，自动生成 3840×2400 16 位测试图（对齐桌面 --bench）。
-        let need_photo = self
-            .scheduler
-            .photo_size()
-            .is_none_or(|s| s.width < vp.width || s.height < vp.height);
-        if need_photo {
-            self.load_synthetic_photo(3840, 2400)?;
-        }
-
-        self.state = EditState::default();
-        // 预热：全分辨率 Settled 填充输入转换缓存、负片缓存与 GPU 颗粒瓦片。
-        let _ = self.render_and_present_sync(Phase::Settled, vp)?;
-        wait_gpu_done(&self.queue).await;
-
-        // 1) 拖印放曝光（2560×1600，命中全分辨率负片缓存）。
-        let mut print_samples = Vec::with_capacity(iters);
-        for i in 0..iters {
-            self.state.print.exposure = -1.0 + 2.0 * (i as f64 / iters as f64);
-            let t0 = performance_now();
-            let _ = self.render_and_present_sync(Phase::Interactive, vp)?;
-            wait_gpu_done(&self.queue).await;
-            print_samples.push(performance_now() - t0);
-        }
-        let print_stats = TimingStats::from_samples(print_samples);
-
-        // 2) 拖负片曝光（2560×1600 → 触发 D-35 1536×960 交互预算）。
-        self.state = EditState::default();
-        // 预热一次 Interactive 填充 1536×960 输入缓存与预烘焙纹理，避免首帧建缓存干扰稳态拖动。
-        self.state.film.exposure = -1.0;
-        let (neg_render_size, _) = self.render_and_present_sync(Phase::Interactive, vp)?;
-        wait_gpu_done(&self.queue).await;
-
-        let mut neg_samples = Vec::with_capacity(iters);
-        for i in 0..iters {
-            self.state.film.exposure = -1.0 + 2.0 * (i as f64 / iters as f64);
-            let t0 = performance_now();
-            let _ = self.render_and_present_sync(Phase::Interactive, vp)?;
-            wait_gpu_done(&self.queue).await;
-            neg_samples.push(performance_now() - t0);
-        }
-        let neg_stats = TimingStats::from_samples(neg_samples);
-
-        // 3) 松手补全（2560×1600 全分辨率 4.1 MP，20 帧）。
-        let settled_iters = 20usize.min(iters);
-        let mut settled_samples = Vec::with_capacity(settled_iters);
-        for i in 0..settled_iters {
-            self.state.film.exposure = -1.0 + 2.0 * (i as f64 / settled_iters as f64);
-            let t0 = performance_now();
-            let _ = self.render_and_present_sync(Phase::Settled, vp)?;
-            wait_gpu_done(&self.queue).await;
-            settled_samples.push(performance_now() - t0);
-        }
-        let settled_stats = TimingStats::from_samples(settled_samples);
-
-        self.state = EditState::default();
-        Ok(format!(
-            concat!(
-                "{{\"viewport\":[{},{}],\"negativeInteractiveSize\":[{},{}],",
-                "\"printDrag\":{},\"negativeDrag\":{},\"settledFull\":{}}}"
-            ),
-            vp.width,
-            vp.height,
-            neg_render_size.width,
-            neg_render_size.height,
-            print_stats.to_json(),
-            neg_stats.to_json(),
-            settled_stats.to_json(),
-        ))
-    }
-
-    /// W0 项 3：45 MP（`8192×5464`）全分辨率分块出图计时（含 GPU 分块计算 + `copy_texture_to_buffer` + `map_async` 读回与像素校验）。
-    pub async fn run_45mp_export_benchmark(&mut self, tile_size: u32) -> Result<String, JsValue> {
-        let full = Size::new(8192, 5464);
-        if full.width > self.max_texture_2d || full.height > self.max_texture_2d {
-            return Err(JsValue::from_str(&format!(
-                "设备纹理上限 {} 小于 8192，无法运行 45 MP 基准",
-                self.max_texture_2d
-            )));
-        }
-        let tile_size = tile_size.max(256);
-
-        // 先释放已有预览缓存降低显存峰值，再分条带上传 45 MP 16 位测试图。
-        self.scheduler.release_caches();
-        let upload_t0 = performance_now();
-        self.load_synthetic_photo(full.width, full.height)?;
-        wait_gpu_done(&self.queue).await;
-        let upload_ms = performance_now() - upload_t0;
-
-        // 预热模型与颗粒瓦片（按 PERF-03 口径，建表与上传不计入出图耗时）。
-        let mut st = EditState::default();
-        let warm_req = RenderRequest {
-            seq: self.clock.issue(),
-            phase: Phase::Settled,
-            state: st.clone(),
-            display: Size::new(2560, 1600),
-        };
-        let _ = self.scheduler.render(
-            Gpu {
-                device: &self.device,
-                queue: &self.queue,
-            },
-            warm_req,
-            &self.clock,
-        );
-        wait_gpu_done(&self.queue).await;
-
-        // 预计算各分块在单一 MAP_READ 缓冲中的紧凑偏移（每行按 256 字节对齐）。
-        let mut total_staging_bytes = 0u64;
-        let mut y = 0u32;
-        while y < full.height {
-            let ch = tile_size.min(full.height - y);
-            let mut x = 0u32;
-            while x < full.width {
-                let cw = tile_size.min(full.width - x);
-                let padded = (cw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-                total_staging_bytes += u64::from(padded) * u64::from(ch);
-                x += cw;
-            }
-            y += ch;
-        }
-        if total_staging_bytes > self.max_buffer_size {
-            return Err(JsValue::from_str(&format!(
-                "45 MP 读回缓冲 {total_staging_bytes} 字节超过设备上限 {}",
-                self.max_buffer_size
-            )));
-        }
-
-        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("w0-45mp-staging"),
-            size: total_staging_bytes,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        // 稍微改变曝光避免复用预热时的全局光晕缓存。
-        st.film.exposure = 0.03;
-        let t0 = performance_now();
         let seq = self.clock.issue();
-        let mut tiles = 0u32;
-        let mut write_offset = 0u64;
-        let mut tile_layouts: Vec<(u32, u32, u32, u32, u64, u32)> = Vec::new();
-        let device = &self.device;
-        let queue = &self.queue;
-
-        let ok = self.scheduler.render_tiled(
-            Gpu { device, queue },
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        let rendered = self.scheduler.render_region(
+            gpu,
             seq,
-            &st,
-            full,
-            tile_size,
+            phase,
+            &self.preview_state,
+            photo_size,
+            region,
             &self.clock,
-            |tile| {
-                tiles += 1;
-                let cw = tile.core_size.width;
-                let ch = tile.core_size.height;
-                let padded = (cw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-                let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("w0-45mp-copy"),
-                });
-                enc.copy_texture_to_buffer(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &tile.texture,
-                        mip_level: 0,
-                        origin: wgpu::Origin3d {
-                            x: tile.core_offset[0],
-                            y: tile.core_offset[1],
-                            z: 0,
-                        },
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    wgpu::TexelCopyBufferInfo {
-                        buffer: &staging,
-                        layout: wgpu::TexelCopyBufferLayout {
-                            offset: write_offset,
-                            bytes_per_row: Some(padded),
-                            rows_per_image: Some(ch),
-                        },
-                    },
-                    wgpu::Extent3d {
-                        width: cw,
-                        height: ch,
+        )?;
+
+        // 依据引擎返回的 `RenderGeometry::source_rect` 精确裁切可见子矩形，确保拖动降分辨率与松手满分辨率零错位。
+        let [sx, sy, sw, sh] = rendered.geometry.source_rect();
+        let u0 = ((vis_px0 - sx) / sw.max(1e-6)).clamp(0.0, 1.0) as f32;
+        let v0 = ((vis_py0 - sy) / sh.max(1e-6)).clamp(0.0, 1.0) as f32;
+        let u_span = ((vis_px1 - vis_px0) / sw.max(1e-6)).clamp(0.0, 1.0) as f32;
+        let v_span = ((vis_py1 - vis_py0) / sh.max(1e-6)).clamp(0.0, 1.0) as f32;
+
+        let rect = BlitRect {
+            src_uv: [u0, v0, u_span, v_span],
+            dst_rect: [
+                (vis_cx0 / cw) as f32,
+                (vis_cy0 / ch) as f32,
+                ((vis_cx1 - vis_cx0) / cw) as f32,
+                ((vis_cy1 - vis_cy0) / ch) as f32,
+            ],
+            clear_color: BlitRect::STAGE_GRAY,
+        };
+        let rw = rendered.texture.width();
+        let rh = rendered.texture.height();
+        Some((rendered.texture, rect, rw, rh))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_original_texture(
+        &mut self,
+        photo_texture: &wgpu::Texture,
+        color_space: &SourceColorSpace,
+        photo_size: Size,
+        canvas_w: u32,
+        canvas_h: u32,
+        zoom_mode: &str,
+        pan_x: f64,
+        pan_y: f64,
+    ) -> (wgpu::Texture, BlitRect, u32, u32) {
+        let input = self
+            .original_input
+            .get_or_insert_with(|| InputTransform::new(&self.device, color_space));
+        let matched = color_space.with_exposure_ev(self.preview_state.film.exposure);
+        input.set_color_space(&self.queue, &matched);
+
+        let (target_size, blit_rect) = if zoom_mode == "actual" {
+            // 100% 模式下先渲染完整缩小图或全图视口（原图对比跳过昂贵空间核，速度极快）。
+            let cw = f64::from(canvas_w);
+            let ch = f64::from(canvas_h);
+            let pw = f64::from(photo_size.width);
+            let ph = f64::from(photo_size.height);
+            let photo_left = (cw - pw) * 0.5 + pan_x;
+            let photo_top = (ch - ph) * 0.5 + pan_y;
+            let vis_cx0 = photo_left.max(0.0);
+            let vis_cy0 = photo_top.max(0.0);
+            let vis_cx1 = (photo_left + pw).min(cw);
+            let vis_cy1 = (photo_top + ph).min(ch);
+            let vis_px0 = (vis_cx0 - photo_left).clamp(0.0, pw);
+            let vis_py0 = (vis_cy0 - photo_top).clamp(0.0, ph);
+            let vis_px1 = (vis_cx1 - photo_left).clamp(0.0, pw);
+            let vis_py1 = (vis_cy1 - photo_top).clamp(0.0, ph);
+            let fit = fit_viewport_size(photo_size, canvas_w.max(2048), canvas_h.max(2048));
+            let rect = BlitRect {
+                src_uv: [
+                    (vis_px0 / pw) as f32,
+                    (vis_py0 / ph) as f32,
+                    ((vis_px1 - vis_px0) / pw) as f32,
+                    ((vis_py1 - vis_py0) / ph) as f32,
+                ],
+                dst_rect: [
+                    (vis_cx0 / cw) as f32,
+                    (vis_cy0 / ch) as f32,
+                    ((vis_cx1 - vis_cx0) / cw) as f32,
+                    ((vis_cy1 - vis_cy0) / ch) as f32,
+                ],
+                clear_color: BlitRect::STAGE_GRAY,
+            };
+            (fit, rect)
+        } else {
+            (
+                fit_viewport_size(photo_size, canvas_w, canvas_h),
+                BlitRect::fit_centered(photo_size.width, photo_size.height, canvas_w, canvas_h),
+            )
+        };
+
+        let linear_tex = match &self.original_linear_tex {
+            Some(t) if t.width() == target_size.width && t.height() == target_size.height => {
+                t.clone()
+            }
+            _ => {
+                let t = InputTransform::create_output(&self.device, target_size);
+                self.original_linear_tex = Some(t.clone());
+                t
+            }
+        };
+        let out_tex = match &self.original_out_tex {
+            Some(t) if t.width() == target_size.width && t.height() == target_size.height => {
+                t.clone()
+            }
+            _ => {
+                let t = self.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("web-original-display"),
+                    size: wgpu::Extent3d {
+                        width: target_size.width,
+                        height: target_size.height,
                         depth_or_array_layers: 1,
                     },
-                );
-                queue.submit([enc.finish()]);
-                tile_layouts.push((tile.origin[0], tile.origin[1], cw, ch, write_offset, padded));
-                write_offset += u64::from(padded) * u64::from(ch);
-            },
-        );
-        let submit_ms = performance_now() - t0;
-        if !ok {
-            return Err(JsValue::from_str("45 MP 分块渲染未完成"));
-        }
-
-        // 等待全部 24/48 块 GPU 计算与拷贝完成并映射读回 CPU。
-        let slice = staging.slice(0..total_staging_bytes);
-        let (tx, rx) = async_channel::bounded(1);
-        slice.map_async(wgpu::MapMode::Read, move |res| {
-            let _ = tx.try_send(res);
-        });
-        rx.recv()
-            .await
-            .map_err(|e| JsValue::from_str(&format!("45 MP map_async 通道关闭：{e}")))?
-            .map_err(|e| JsValue::from_str(&format!("45 MP map_async 失败：{e:?}")))?;
-        let gpu_and_map_ms = performance_now() - t0;
-
-        // 校验映射到 CPU 内存的数据可读并做全图字节校验和（模拟读回拼接访问全部像素）。
-        let view = slice
-            .get_mapped_range()
-            .map_err(|e| JsValue::from_str(&format!("45 MP 读取映射视图失败：{e:?}")))?;
-        let mut checksum = 0u64;
-        for &(_ox, _oy, cw, ch, off, padded) in &tile_layouts {
-            let base = off as usize;
-            let row_bytes = (cw * 4) as usize;
-            for r in 0..ch as usize {
-                let row = &view[base + r * padded as usize..base + r * padded as usize + row_bytes];
-                // 每行按 64 字节步进累加，强制触碰每一个内存页并校验输出非零。
-                for b in row.iter().step_by(64) {
-                    checksum = checksum.wrapping_add(u64::from(*b));
-                }
-            }
-        }
-        drop(view);
-        staging.unmap();
-        drop(staging);
-        let total_ms = performance_now() - t0;
-
-        if checksum == 0 {
-            return Err(JsValue::from_str(
-                "45 MP 分块出图读回全零（疑似发生 WebGPU 验证错误，请检查控制台）",
-            ));
-        }
-
-        // 释放 45 MP 缓存，恢复轻内存水位。
-        self.scheduler.release_caches();
-
-        Ok(format!(
-            concat!(
-                "{{\"width\":{},\"height\":{},\"tileSize\":{},\"tiles\":{},",
-                "\"stagingBytes\":{},\"uploadMs\":{:.2},\"submitMs\":{:.2},",
-                "\"gpuAndMapMs\":{:.2},\"totalMs\":{:.2},\"checksum\":{}}}"
-            ),
-            full.width,
-            full.height,
-            tile_size,
-            tiles,
-            total_staging_bytes,
-            upload_ms,
-            submit_ms,
-            gpu_and_map_ms,
-            total_ms,
-            checksum
-        ))
-    }
-
-    /// W0 项 4：单线程 WASM 首次切胶片/相纸的冷建表耗时测量（新建空 `FilmLibrary` 逐项计时）。
-    pub async fn run_lut_build_benchmark(
-        &mut self,
-        film_tomls: js_sys::Array,
-    ) -> Result<String, JsValue> {
-        let t_parse0 = performance_now();
-        let stocks = parse_stocks_from_js(&film_tomls)?;
-        let parse_ms = performance_now() - t_parse0;
-        let fresh_lib = Arc::new(
-            FilmLibrary::new(stocks)
-                .map_err(|e| JsValue::from_str(&format!("建表测试初始化库失败：{e}")))?,
-        );
-
-        let measure_pair = |neg: &str, paper: &str| -> Result<f64, JsValue> {
-            let resolved = fresh_lib.resolve(neg, paper);
-            let t0 = performance_now();
-            let _ = fresh_lib
-                .model(&resolved)
-                .map_err(|e| JsValue::from_str(&format!("建表 {neg}→{paper} 失败：{e}")))?;
-            Ok(performance_now() - t0)
-        };
-
-        let cold_portra_supra = measure_pair("kodak-portra-400", "kodak-supra-endura")?;
-        let switch_neg_vision3 = measure_pair("kodak-vision3-250d", "kodak-supra-endura")?;
-        let switch_paper_endura_premier = measure_pair("kodak-portra-400", "kodak-endura-premier")?;
-        let direct_scan_std = measure_pair("kodak-portra-400", DIRECT_SCAN_STANDARD_ID)?;
-        let reversal_velvia50 = if fresh_lib.get("fujichrome-velvia-50").is_some() {
-            measure_pair("fujichrome-velvia-50", "kodak-supra-endura")?
-        } else {
-            -1.0
-        };
-        let bw_trix_mgv = if fresh_lib.get("kodak-tri-x-400").is_some()
-            && fresh_lib.get("ilford-multigrade-v-rc").is_some()
-        {
-            measure_pair("kodak-tri-x-400", "ilford-multigrade-v-rc")?
-        } else {
-            -1.0
-        };
-
-        // 另外测一次冷 GPU 颗粒瓦片生成 + 首帧（独立 Scheduler，不污染主预览）。
-        let mut temp_sched = chain::scheduler(
-            &self.device,
-            fresh_lib.clone(),
-            DisplaySpace::Srgb,
-            ChannelOrder::Rgba,
-        );
-        let (gsize, gcodes) = golden_input_codes();
-        let tex = upload_rgba16(
-            &self.device,
-            &self.queue,
-            gsize,
-            &codes_to_rgba16_le(&gcodes),
-        );
-        temp_sched.set_photo(
-            Gpu {
-                device: &self.device,
-                queue: &self.queue,
-            },
-            tex,
-            &SourceColorSpace::srgb(),
-        );
-        let t_gpu0 = performance_now();
-        let req = RenderRequest {
-            seq: self.clock.issue(),
-            phase: Phase::Settled,
-            state: EditState::default(),
-            display: gsize,
-        };
-        let _ = temp_sched.render(
-            Gpu {
-                device: &self.device,
-                queue: &self.queue,
-            },
-            req,
-            &self.clock,
-        );
-        wait_gpu_done(&self.queue).await;
-        let gpu_grain_cold_ms = performance_now() - t_gpu0;
-
-        Ok(format!(
-            concat!(
-                "{{\"parseTomlMs\":{:.2},\"coldPortraSupraMs\":{:.2},",
-                "\"switchNegativeVision3Ms\":{:.2},\"switchPaperEnduraPremierMs\":{:.2},",
-                "\"directScanStandardMs\":{:.2},\"reversalVelvia50Ms\":{:.2},",
-                "\"bwTriXMgvMs\":{:.2},\"gpuGrainColdFirstFrameMs\":{:.2}}}"
-            ),
-            parse_ms,
-            cold_portra_supra,
-            switch_neg_vision3,
-            switch_paper_endura_premier,
-            direct_scan_std,
-            reversal_velvia50,
-            bw_trix_mgv,
-            gpu_grain_cold_ms
-        ))
-    }
-
-    /// W0 项 5：与桌面金样图（`film_256x128.png`、`film_151x75.png`）同输入同参数渲染并逐像素比对，
-    /// 同时直接读回显示编码前的 `Rgba32Float` 与 f64 参考比对 QA-02（10 位工作空间码值）。
-    pub async fn run_golden_qa02_check(
-        &mut self,
-        golden_256_png: &[u8],
-        golden_151_png: &[u8],
-    ) -> Result<String, JsValue> {
-        let (exp_size_0, exp_rgb_0) =
-            decode_golden_png(golden_256_png).map_err(|e| JsValue::from_str(&e))?;
-        let (exp_size_1, exp_rgb_1) =
-            decode_golden_png(golden_151_png).map_err(|e| JsValue::from_str(&e))?;
-        let expected_list = [(exp_size_0, exp_rgb_0), (exp_size_1, exp_rgb_1)];
-
-        let (src_size, src_codes) = golden_input_codes();
-        let src_bytes = codes_to_rgba16_le(&src_codes);
-        let src_color_space = SourceColorSpace::srgb();
-
-        let cases = golden_cases();
-        let resolved = self
-            .library
-            .resolve(&cases[0].state.film.stock, &cases[0].state.print.paper);
-        let model = self
-            .library
-            .model(&resolved)
-            .map_err(|e| JsValue::from_str(&format!("金样图建表失败：{e}")))?;
-
-        let mut sched = chain::scheduler(
-            &self.device,
-            self.library.clone(),
-            DisplaySpace::Srgb,
-            ChannelOrder::Rgba,
-        );
-        let src_tex_sched = upload_rgba16(&self.device, &self.queue, src_size, &src_bytes);
-        sched.set_photo(
-            Gpu {
-                device: &self.device,
-                queue: &self.queue,
-            },
-            src_tex_sched,
-            &src_color_space,
-        );
-
-        let input_stage = InputTransform::new(&self.device, &src_color_space);
-        let mut neg_stage = NegativeStage::new(&self.device, self.library.clone());
-        let mut print_stage = PrintStage::new(&self.device, self.library.clone());
-        let src_tex_qa02 = upload_rgba16(&self.device, &self.queue, src_size, &src_bytes);
-
-        let mut results_json = Vec::with_capacity(2);
-        let mut all_pass = true;
-
-        for (idx, case) in cases.iter().enumerate() {
-            let (exp_size, exp_rgb) = &expected_list[idx];
-            if *exp_size != case.size {
-                return Err(JsValue::from_str(&format!(
-                    "金样图 {} 尺寸不匹配：期望 {:?} 实际 {:?}",
-                    case.name, case.size, exp_size
-                )));
-            }
-
-            // A) 8 位显示编码输出 vs 桌面金样图 PNG。
-            let req = RenderRequest {
-                seq: self.clock.issue(),
-                phase: Phase::Settled,
-                state: case.state.clone(),
-                display: case.size,
-            };
-            let rendered = sched
-                .render(
-                    Gpu {
-                        device: &self.device,
-                        queue: &self.queue,
-                    },
-                    req,
-                    &self.clock,
-                )
-                .ok_or_else(|| JsValue::from_str("金样图 8 位渲染失败"))?;
-            let rgba8 = read_texture_rgba8(&self.device, &self.queue, &rendered.texture)
-                .await
-                .map_err(|e| JsValue::from_str(&e))?;
-            let mut actual_rgb = Vec::with_capacity(rgba8.len() * 3);
-            for [r, g, b, _] in rgba8 {
-                actual_rgb.push(r);
-                actual_rgb.push(g);
-                actual_rgb.push(b);
-            }
-            let diff8 = compare_rgb8(exp_rgb, &actual_rgb);
-            let png_bytes =
-                encode_rgb8_png(case.size, &actual_rgb).map_err(|e| JsValue::from_str(&e))?;
-            if idx == 0 {
-                self.last_golden_png_256 = Some(png_bytes);
-            } else {
-                self.last_golden_png_151 = Some(png_bytes);
-            }
-
-            // B) QA-02：显示编码前的 Rgba32Float 输出 vs f64 参考（10 位工作空间码值）。
-            let linear_tex = InputTransform::create_output(&self.device, case.size);
-            let c_tex = NegativeStage::create_output(&self.device, case.size);
-            let print_tex = PrintStage::create_output(&self.device, case.size);
-            let mut enc = self
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("w0-qa02-linear"),
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::STORAGE_BINDING
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                    view_formats: &[],
                 });
-            input_stage.transform(&self.device, &mut enc, &src_tex_qa02, &linear_tex);
-            neg_stage.apply(
-                Gpu {
-                    device: &self.device,
-                    queue: &self.queue,
-                },
-                &mut enc,
-                &case.state,
-                &linear_tex,
-                &c_tex,
-            );
-            print_stage.apply(
-                Gpu {
-                    device: &self.device,
-                    queue: &self.queue,
-                },
-                &mut enc,
-                &case.state,
-                &c_tex,
-                &print_tex,
-            );
-            self.queue.submit([enc.finish()]);
-            let actual_f32 = read_texture_rgba32f(&self.device, &self.queue, &print_tex)
-                .await
-                .map_err(|e| JsValue::from_str(&e))?;
-            let ref_lin = chain::reference_linear(
-                &src_color_space,
-                &src_codes,
-                src_size,
-                case.size,
-                &model,
-                &case.params,
-            );
-            let qa02_max = max_qa02_diff(&actual_f32, &ref_lin);
-
-            let pass_8bit = diff8.within_tolerance();
-            let pass_qa02 = qa02_max <= QA02_ALLOCATED_CODES;
-            let pass_qa02_hard = qa02_max <= QA02_HARD_LIMIT_CODES;
-            if !pass_8bit || !pass_qa02_hard {
-                all_pass = false;
+                self.original_out_tex = Some(t.clone());
+                t
             }
+        };
 
-            results_json.push(format!(
-                concat!(
-                    "{{\"name\":{},\"width\":{},\"height\":{},",
-                    "\"maxAbsDiff8Bit\":{},\"mismatchedSamples\":{},\"totalSamples\":{},",
-                    "\"mismatchPercent\":{:.5},\"pass8Bit\":{},",
-                    "\"qa02MaxCodes\":{:.6},\"qa02AllocatedLimit\":{:.2},\"qa02HardLimit\":{:.1},",
-                    "\"passQa02Allocated\":{},\"passQa02Hard\":{}}}"
-                ),
-                json_escape(case.name),
-                case.size.width,
-                case.size.height,
-                diff8.max_abs_diff,
-                diff8.mismatched,
-                diff8.total,
-                diff8.mismatch_fraction() * 100.0,
-                pass_8bit,
-                qa02_max,
-                QA02_ALLOCATED_CODES,
-                QA02_HARD_LIMIT_CODES,
-                pass_qa02,
-                pass_qa02_hard,
-            ));
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("web-original-compare"),
+            });
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        let params = RenderParams {
+            state: &self.preview_state,
+            geometry: RenderGeometry::full(photo_size, target_size),
+        };
+        input.record(gpu, &params, &mut encoder, photo_texture, &linear_tex);
+        self.original_display
+            .record(gpu, &params, &mut encoder, &linear_tex, &out_tex);
+        self.queue.submit([encoder.finish()]);
+        (out_tex, blit_rect, target_size.width, target_size.height)
+    }
+
+    // -----------------------------------------------------------------------
+    // 异步独立任务构造（自动测光、缩略图批量渲染、分块导出）
+    // -----------------------------------------------------------------------
+
+    /// 构造独立异步自动测光任务。
+    pub fn create_auto_exposure_task(&self) -> Result<AutoExposureTask, JsValue> {
+        let photo = self
+            .photo
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("尚未打开照片"))?;
+        Ok(AutoExposureTask {
+            device: self.device.clone(),
+            queue: self.queue.clone(),
+            photo_texture: photo.texture.clone(),
+            photo_size: photo.size,
+            color_space: photo.color_space.clone(),
+        })
+    }
+
+    /// 构造批量胶片/相纸缩略图流式渲染任务（使用共享 `StockGallery::build_states`，自动关闭颗粒）。
+    pub fn create_thumbnail_task(
+        &self,
+        max_side: u32,
+        paper_locked: bool,
+    ) -> Result<ThumbnailTask, JsValue> {
+        let photo = self
+            .photo
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("尚未打开照片"))?;
+        let gallery = StockGallery::from_library(&self.library);
+        let states = gallery.build_states(&self.preview_state, &self.library, paper_locked);
+        let target_size = fit_max_side(photo.size, max_side.clamp(32, 512));
+
+        let mut scheduler = chain::scheduler(
+            &self.device,
+            Arc::clone(&self.library),
+            self.display_space,
+            ChannelOrder::Rgba,
+        );
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        scheduler.set_photo(gpu, photo.texture.clone(), &photo.color_space);
+
+        Ok(ThumbnailTask {
+            device: self.device.clone(),
+            queue: self.queue.clone(),
+            scheduler,
+            clock: RequestClock::new(),
+            target_size,
+            states,
+            next_index: 0,
+            cancelled: false,
+        })
+    }
+
+    /// 构造分块异步导出任务（`format`: `"jpeg8"` / `"tiff16"`；`space`: `"srgb"` / `"display_p3"` / `"adobe_rgb"`）。
+    pub fn create_export_task(
+        &self,
+        format_str: &str,
+        space_str: &str,
+        tile_size: u32,
+    ) -> Result<ExportTask, JsValue> {
+        let photo = self
+            .photo
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("尚未打开照片"))?;
+        let format = match format_str {
+            "jpeg8" | "jpeg" => ExportFormat::Jpeg8,
+            "tiff16" | "tiff" => ExportFormat::Tiff16,
+            other => {
+                return Err(JsValue::from_str(&format!("不支持的导出格式：{other}")));
+            }
+        };
+        let space = match space_str {
+            "srgb" => ExportSpace::Srgb,
+            "display_p3" | "p3" => ExportSpace::DisplayP3,
+            "adobe_rgb" | "adobergb" => ExportSpace::AdobeRgb,
+            other => {
+                return Err(JsValue::from_str(&format!("不支持的导出色彩空间：{other}")));
+            }
+        };
+        if !format.supports_space(space) {
+            return Err(JsValue::from_str(&format!(
+                "{format:?} 导出不支持 {space:?} 色彩空间"
+            )));
         }
 
-        Ok(format!(
-            "{{\"allPass\":{all_pass},\"cases\":[{}]}}",
-            results_json.join(",")
-        ))
+        let tile = if tile_size == 0 {
+            EXPORT_TILE_SIZE
+        } else {
+            tile_size.clamp(256, 2048)
+        };
+        let full_size = photo.size;
+        let mut tiles = Vec::new();
+        let mut oy = 0u32;
+        while oy < full_size.height {
+            let mut ox = 0u32;
+            while ox < full_size.width {
+                tiles.push((ox, oy));
+                ox += tile;
+            }
+            oy += tile;
+        }
+
+        let resolved = self.library.resolve_state(&self.preview_state);
+        let film_name = resolved.negative.name.clone();
+        let paper_name = if resolved.negative.kind == StockKind::Reversal {
+            None
+        } else if let Some(ds) = resolved.direct_scan {
+            Some(ds.ascii_name().to_string())
+        } else {
+            Some(resolved.paper.name.clone())
+        };
+
+        let mut scheduler = chain::export_scheduler(
+            &self.device,
+            Arc::clone(&self.library),
+            space,
+            format.bit_depth(),
+        );
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        scheduler.set_photo(gpu, photo.texture.clone(), &photo.color_space);
+
+        let pixel_count = (full_size.width as usize) * (full_size.height as usize);
+        let (rgb8, rgb16) = match format {
+            ExportFormat::Jpeg8 => (vec![0u8; pixel_count * 3], Vec::new()),
+            ExportFormat::Tiff16 => (Vec::new(), vec![0u16; pixel_count * 3]),
+        };
+
+        Ok(ExportTask {
+            device: self.device.clone(),
+            queue: self.queue.clone(),
+            scheduler,
+            clock: RequestClock::new(),
+            format,
+            space,
+            full_size,
+            tile_size: tile,
+            state: self.preview_state.clone(),
+            film_name,
+            paper_name,
+            exif: photo.exif.clone(),
+            tiles,
+            next_tile: 0,
+            rgb8,
+            rgb16,
+            cancelled: false,
+        })
     }
 
-    /// 取回最近一次验证生成的浏览器金样图 PNG（index: 0 = `film_256x128`, 1 = `film_151x75`）。
-    pub fn take_golden_png(&self, index: u32) -> Option<js_sys::Uint8Array> {
-        let bytes = match index {
-            0 => self.last_golden_png_256.as_deref(),
-            1 => self.last_golden_png_151.as_deref(),
-            _ => None,
-        }?;
-        Some(js_sys::Uint8Array::from(bytes))
-    }
+    // -----------------------------------------------------------------------
+    // 显存与 CPU 缓存治理（visibilitychange / 低内存告警，D-38 / D-42）
+    // -----------------------------------------------------------------------
 
-    /// 主动释放中间显存缓存。
+    /// 释放 GPU 中间纹理、颗粒 SAT / 预烘焙池并裁剪 CPU 建表缓存（保留当前激活胶片对）。
     pub fn release_caches(&mut self) {
         self.scheduler.release_caches();
+        self.original_linear_tex = None;
+        self.original_out_tex = None;
+        self.trim_caches();
+    }
+
+    /// 仅保留当前正在使用的胶片与相纸查找表，释放其余 CPU 3D LUT 缓存。
+    pub fn trim_caches(&self) {
+        let resolved = self.library.resolve_state(&self.preview_state);
+        self.library
+            .trim_caches(Some(&resolved.negative.id), Some(&resolved.paper.id));
     }
 }
 
+// ---------------------------------------------------------------------------
+// 内部辅助函数
+// ---------------------------------------------------------------------------
+
 fn parse_stocks_from_js(film_tomls: &js_sys::Array) -> Result<Vec<FilmStock>, JsValue> {
     let mut stocks = Vec::with_capacity(film_tomls.length() as usize);
-    for item in film_tomls.iter() {
-        let text = item
+    for (idx, val) in film_tomls.iter().enumerate() {
+        let text = val
             .as_string()
-            .ok_or_else(|| JsValue::from_str("film_tomls 数组元素必须是字符串"))?;
+            .ok_or_else(|| JsValue::from_str(&format!("film_tomls[{idx}] 不是字符串")))?;
         let stock = FilmStock::from_toml(&text)
-            .map_err(|e| JsValue::from_str(&format!("解析胶片包失败：{e}")))?;
+            .map_err(|e| JsValue::from_str(&format!("解析胶片包 #{idx} 失败：{e}")))?;
         stocks.push(stock);
     }
     Ok(stocks)
 }
 
-fn upload_rgba16(
+fn fit_max_side(source: Size, max_side: u32) -> Size {
+    let longest = source.width.max(source.height);
+    if longest <= max_side {
+        return source;
+    }
+    let scale = f64::from(max_side) / f64::from(longest);
+    Size::new(
+        ((f64::from(source.width) * scale).round() as u32).clamp(1, max_side),
+        ((f64::from(source.height) * scale).round() as u32).clamp(1, max_side),
+    )
+}
+
+fn fit_viewport_size(photo: Size, canvas_w: u32, canvas_h: u32) -> Size {
+    let pw = f64::from(photo.width.max(1));
+    let ph = f64::from(photo.height.max(1));
+    let cw = f64::from(canvas_w.max(1));
+    let ch = f64::from(canvas_h.max(1));
+    let scale = (cw / pw).min(ch / ph).min(1.0);
+    Size::new(
+        ((pw * scale).round() as u32).clamp(1, photo.width.max(1)),
+        ((ph * scale).round() as u32).clamp(1, photo.height.max(1)),
+    )
+}
+
+async fn map_read_buffer(buffer: &wgpu::Buffer, size: u64) -> Result<Vec<u8>, String> {
+    let slice = buffer.slice(0..size);
+    let (tx, rx) = async_channel::bounded(1);
+    slice.map_async(wgpu::MapMode::Read, move |res| {
+        let _ = tx.try_send(res);
+    });
+    rx.recv()
+        .await
+        .map_err(|e| format!("map_async 通道异常：{e}"))?
+        .map_err(|e| format!("map_async 失败：{e:?}"))?;
+    let view = slice
+        .get_mapped_range()
+        .map_err(|e| format!("读取映射缓冲失败：{e:?}"))?;
+    let bytes = view.to_vec();
+    drop(view);
+    buffer.unmap();
+    Ok(bytes)
+}
+
+async fn read_texture_rgba8_tight(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    size: Size,
-    bytes: &[u8],
-) -> wgpu::Texture {
-    let tex = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("w0-rgba16-upload"),
-        size: wgpu::Extent3d {
-            width: size.width,
-            height: size.height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: input_transform::INPUT_FORMAT,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
+    texture: &wgpu::Texture,
+) -> Result<Vec<u8>, String> {
+    let width = texture.width();
+    let height = texture.height();
+    let tight = (width * 4) as usize;
+    let padded = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let byte_len = u64::from(padded) * u64::from(height);
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("web-thumb-readback"),
+        size: byte_len,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
     });
-    queue.write_texture(
-        tex.as_image_copy(),
-        bytes,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(size.width * 8),
-            rows_per_image: Some(size.height),
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("web-thumb-copy"),
+    });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &staging,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: Some(height),
+            },
         },
         wgpu::Extent3d {
-            width: size.width,
-            height: size.height,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
     );
-    tex
+    queue.submit([encoder.finish()]);
+    let raw = map_read_buffer(&staging, byte_len).await?;
+    let mut out = Vec::with_capacity(tight * (height as usize));
+    for row in 0..height as usize {
+        out.extend_from_slice(&raw[row * padded as usize..row * padded as usize + tight]);
+    }
+    Ok(out)
 }

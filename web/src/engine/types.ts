@@ -1,0 +1,257 @@
+/** Spektrum Web 双 Worker 传输层与引擎共享类型定义（D-42）。 */
+
+export type RenderBackendMode = 'offscreen-worker' | 'main-thread';
+
+export type ZoomMode = 'fit' | 'actual';
+
+export type RenderPhase = 'interactive' | 'settled';
+
+export type ExportFormat = 'jpeg8' | 'tiff16';
+
+export type ExportSpace = 'srgb' | 'display_p3' | 'adobe_rgb';
+
+export interface EngineInfo {
+  adapterName: string;
+  adapterBackend: string;
+  surfaceFormat: string;
+  surfaceColorSpace: 'display-p3' | 'srgb' | string;
+  displaySpace: string;
+  maxTextureDimension2d: number;
+  maxBufferSize: number;
+  canvasWidth: number;
+  canvasHeight: number;
+  loadedStockCount: number;
+  backendMode: RenderBackendMode;
+}
+
+export interface ParamSpec {
+  min: number;
+  max: number;
+  default: number;
+  signed: boolean;
+  step: number;
+  input_step: number;
+  decimals: number;
+  style: 'number' | 'grade';
+}
+
+export interface ParamSpecs {
+  negativeExposure: ParamSpec;
+  effect: ParamSpec;
+  printExposure: ParamSpec;
+  filter: ParamSpec;
+  grade: ParamSpec;
+}
+
+export interface StockTile {
+  index: number;
+  id: string;
+  name: string;
+  short_name: string;
+  brand: string;
+  kind: 'negative' | 'reversal' | 'paper' | 'print_film' | 'bw_negative' | 'bw_paper';
+  is_cinema: boolean;
+  direct_scan: 'standard' | 'soft' | null;
+}
+
+export interface StockGallery {
+  negative_groups: [string, StockTile[]][];
+  reversal_groups: [string, StockTile[]][];
+  print_tiles: StockTile[];
+  bw_negative_groups: [string, StockTile[]][];
+  bw_paper_tiles: StockTile[];
+  direct_scan_tiles: StockTile[];
+  total_tiles: number;
+}
+
+export interface FilmManifestEntry {
+  id: string;
+  name: string;
+  kind: string;
+  dataVersion: string;
+  file: string;
+}
+
+export interface FilmManifest {
+  format: number;
+  count: number;
+  defaultPair: [string, string];
+  stocks: FilmManifestEntry[];
+}
+
+export interface EditState {
+  film: {
+    stock: string;
+    frame: 'super16' | 'half' | '135' | '6x6' | '6x7' | '6x9';
+    light: 'matched' | 'D55' | 'D65' | 'blackbody-3200' | 'A';
+    exposure: number;
+    halation: number;
+    dir: number;
+    grain: number;
+    bw_filter: 'none' | 'yellow' | 'orange' | 'red' | 'green';
+  };
+  print: {
+    paper: string;
+    bw_paper: string;
+    bw_grade: number;
+    surface: 'clean' | 'glossy' | 'lustre' | 'matte';
+    exposure: number;
+    cyan: number;
+    magenta: number;
+    yellow: number;
+  };
+}
+
+export interface HistorySnapshot {
+  state: EditState;
+  canUndo: boolean;
+  canRedo: boolean;
+  paperLocked: boolean;
+}
+
+export interface TomlLoadResult {
+  state: EditState;
+  formatVersion: number;
+  migrated: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+export interface ExifData {
+  make?: string | null;
+  model?: string | null;
+  artist?: string | null;
+  copyright?: string | null;
+  date_time_original?: string | null;
+  exposure_time?: [number, number] | null;
+  f_number?: [number, number] | null;
+  iso_speed_ratings?: number | null;
+  focal_length?: [number, number] | null;
+  focal_length_35mm?: number | null;
+  lens_model?: string | null;
+  gps?: Record<string, unknown> | null;
+}
+
+export interface PhotoMeta {
+  width: number;
+  height: number;
+  pixelFormat: 'rgba16' | 'rgba8';
+  is8bit: boolean;
+  isEmbeddedPreview: boolean;
+  colorSource: 'embedded' | 'assumed_srgb' | 'camera' | 'camera_assumed_d65';
+  cameraName: string | null;
+  shootingSummary: string | null;
+  exif: ExifData;
+  decodeMs: number;
+  uploadMs: number;
+  recoveredPixels: number;
+  skippedOpcodes: number;
+}
+
+export interface HistogramData {
+  r: number[];
+  g: number[];
+  b: number[];
+  luma: number[];
+  shadowClip: boolean;
+  highlightClip: boolean;
+}
+
+export interface RenderFrameMetrics {
+  rendered: boolean;
+  renderWidth?: number;
+  renderHeight?: number;
+  submitMs?: number;
+  hasHistogram?: boolean;
+}
+
+export interface ThumbnailResult {
+  index: number;
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray;
+}
+
+export interface ExportProgress {
+  completedTiles: number;
+  totalTiles: number;
+}
+
+export interface RawWorkerStatus {
+  state: 'unloaded' | 'idle' | 'decoding' | 'terminated' | 'error';
+  wasmLoadedEver: boolean;
+  terminateCount: number;
+  crashRecoverCount: number;
+  lastDecodeMs: number | null;
+  lastError: string | null;
+}
+
+export interface OpenFileOutcome {
+  fileName: string;
+  isRaw: boolean;
+  embeddedPreviewMs: number | null;
+  rawDecodeMs: number | null;
+  meta: PhotoMeta;
+  autoExposureEv: number | null;
+  cancelled?: boolean;
+}
+
+/** 渲染传输层抽象接口：支持 Dedicated Worker（OffscreenCanvas）与主线程（HtmlCanvasElement）自动回退。 */
+export interface RenderTransport {
+  readonly mode: RenderBackendMode;
+  init(
+    canvas: HTMLCanvasElement,
+    width: number,
+    height: number,
+    preferDisplayP3: boolean,
+    initialFilmTomls: string[],
+    wasmBaseUrl: string,
+  ): Promise<{
+    info: EngineInfo;
+    paramSpecs: ParamSpecs;
+    gallery: StockGallery;
+    history: HistorySnapshot;
+  }>;
+  addFilmStocks(filmTomls: string[]): Promise<{ count: number; gallery: StockGallery }>;
+  isRawFile(headerBytes: Uint8Array, fileName: string): Promise<boolean>;
+  resize(width: number, height: number): void;
+  openRegularPhoto(buffer: ArrayBuffer): Promise<PhotoMeta>;
+  openEmbeddedPreview(buffer: ArrayBuffer): Promise<PhotoMeta | null>;
+  openRawDecoded(pixelsBuffer: ArrayBuffer, metaJson: string): Promise<PhotoMeta>;
+  previewState(state: EditState): void;
+  commitState(state: EditState): Promise<HistorySnapshot>;
+  undo(): Promise<HistorySnapshot>;
+  redo(): Promise<HistorySnapshot>;
+  resetAll(exposureBaseline: number): Promise<HistorySnapshot>;
+  setPaperLocked(locked: boolean): void;
+  getRecommendedPaper(stockId: string): Promise<string>;
+  exportToml(): Promise<string>;
+  importToml(text: string): Promise<TomlLoadResult>;
+  setViewport(
+    zoomMode: ZoomMode,
+    panX: number,
+    panY: number,
+    compareOriginal: boolean,
+    phase: RenderPhase,
+  ): void;
+  requestRender(phase: RenderPhase): void;
+  computeAutoExposure(): Promise<number>;
+  renderThumbnails(
+    maxSide: number,
+    paperLocked: boolean,
+    onFrame: (frame: ThumbnailResult) => void,
+  ): Promise<void>;
+  cancelThumbnails(): void;
+  exportPhoto(
+    format: ExportFormat,
+    space: ExportSpace,
+    tileSize: number,
+    onProgress: (p: ExportProgress) => void,
+  ): Promise<Uint8Array | null>;
+  cancelExport(): void;
+  releaseCaches(): void;
+  trimCaches(): void;
+  onHistogram(cb: (hist: HistogramData) => void): () => void;
+  onFrame(cb: (metrics: RenderFrameMetrics) => void): () => void;
+  dispose(): void;
+}

@@ -1,0 +1,306 @@
+/**
+ * 主线程渲染传输层回退实现（D-42）：
+ * 当浏览器不支持 Dedicated Worker 内 OffscreenCanvas WebGPU 时，无缝以同一份
+ * spektrum-web-render.wasm + HtmlCanvasElement 运行，对上层暴露完全一致的 RenderTransport 接口。
+ */
+
+import type {
+  EditState,
+  EngineInfo,
+  ExportFormat,
+  ExportProgress,
+  ExportSpace,
+  HistogramData,
+  HistorySnapshot,
+  ParamSpecs,
+  PhotoMeta,
+  RenderFrameMetrics,
+  RenderPhase,
+  RenderTransport,
+  StockGallery,
+  ThumbnailResult,
+  TomlLoadResult,
+  ZoomMode,
+} from './types';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export class MainThreadRenderTransport implements RenderTransport {
+  readonly mode = 'main-thread' as const;
+
+  private wasmMod: any = null;
+  private engine: any = null;
+  private zoomMode: ZoomMode = 'fit';
+  private panX = 0;
+  private panY = 0;
+  private compareOriginal = false;
+  private pendingPhase: RenderPhase | null = null;
+  private rafScheduled = false;
+  private histogramInFlight = false;
+  private activeThumbTask: any = null;
+  private activeThumbRunId = 0;
+  private activeExportTask: any = null;
+
+  private histListeners = new Set<(h: HistogramData) => void>();
+  private frameListeners = new Set<(m: RenderFrameMetrics) => void>();
+
+  async init(
+    canvas: HTMLCanvasElement,
+    width: number,
+    height: number,
+    preferDisplayP3: boolean,
+    initialFilmTomls: string[],
+    wasmBaseUrl: string,
+  ) {
+    const base = wasmBaseUrl.replace(/\/?$/, '/');
+    const jsUrl = `${base}wasm/render/spektrum_web_render.js`;
+    const wasmUrl = `${base}wasm/render/spektrum_web_render_bg.wasm`;
+    const mod = await import(/* @vite-ignore */ jsUrl);
+    await mod.default(wasmUrl);
+    this.wasmMod = mod;
+    canvas.width = Math.max(1, width);
+    canvas.height = Math.max(1, height);
+    this.engine = await mod.WebEngine.create_canvas(
+      canvas,
+      width,
+      height,
+      preferDisplayP3,
+      initialFilmTomls,
+    );
+    const info: EngineInfo = {
+      ...JSON.parse(this.engine.engine_info_json()),
+      backendMode: 'main-thread',
+    };
+    const paramSpecs: ParamSpecs = JSON.parse(mod.param_specs_json());
+    const gallery: StockGallery = JSON.parse(this.engine.get_stock_gallery_json());
+    const history: HistorySnapshot = JSON.parse(this.engine.get_history_snapshot_json());
+    return { info, paramSpecs, gallery, history };
+  }
+
+  async addFilmStocks(filmTomls: string[]) {
+    const count = this.engine.add_film_stocks(filmTomls) as number;
+    const gallery: StockGallery = JSON.parse(this.engine.get_stock_gallery_json());
+    return { count, gallery };
+  }
+
+  async isRawFile(headerBytes: Uint8Array, fileName: string) {
+    return Boolean(this.wasmMod.is_raw_file(headerBytes, fileName));
+  }
+
+  resize(width: number, height: number) {
+    if (!this.engine) return;
+    this.engine.resize(width, height);
+    this.requestRender('settled');
+  }
+
+  async openRegularPhoto(buffer: ArrayBuffer): Promise<PhotoMeta> {
+    const meta = JSON.parse(this.engine.open_regular_photo(new Uint8Array(buffer)));
+    this.requestRender('settled');
+    return meta;
+  }
+
+  async openEmbeddedPreview(buffer: ArrayBuffer): Promise<PhotoMeta | null> {
+    const json = this.engine.open_embedded_preview(new Uint8Array(buffer));
+    if (!json) return null;
+    this.requestRender('settled');
+    return JSON.parse(json);
+  }
+
+  async openRawDecoded(pixelsBuffer: ArrayBuffer, metaJson: string): Promise<PhotoMeta> {
+    const meta = JSON.parse(this.engine.open_raw_decoded(new Uint8Array(pixelsBuffer), metaJson));
+    this.requestRender('settled');
+    return meta;
+  }
+
+  previewState(state: EditState) {
+    if (!this.engine) return;
+    this.engine.preview_state_json(JSON.stringify(state));
+    this.requestRender('interactive');
+  }
+
+  async commitState(state: EditState): Promise<HistorySnapshot> {
+    const snap = JSON.parse(this.engine.commit_state_json(JSON.stringify(state)));
+    this.requestRender('settled');
+    return snap;
+  }
+
+  async undo(): Promise<HistorySnapshot> {
+    const snap = JSON.parse(this.engine.undo());
+    this.requestRender('settled');
+    return snap;
+  }
+
+  async redo(): Promise<HistorySnapshot> {
+    const snap = JSON.parse(this.engine.redo());
+    this.requestRender('settled');
+    return snap;
+  }
+
+  async resetAll(exposureBaseline: number): Promise<HistorySnapshot> {
+    const snap = JSON.parse(this.engine.reset_all(exposureBaseline));
+    this.requestRender('settled');
+    return snap;
+  }
+
+  setPaperLocked(locked: boolean) {
+    this.engine?.set_paper_locked(locked);
+  }
+
+  async getRecommendedPaper(stockId: string): Promise<string> {
+    return this.engine.get_recommended_paper(stockId);
+  }
+
+  async exportToml(): Promise<string> {
+    return this.engine.export_toml();
+  }
+
+  async importToml(text: string): Promise<TomlLoadResult> {
+    const res = JSON.parse(this.engine.import_toml(text));
+    this.requestRender('settled');
+    return res;
+  }
+
+  setViewport(
+    zoomMode: ZoomMode,
+    panX: number,
+    panY: number,
+    compareOriginal: boolean,
+    phase: RenderPhase,
+  ) {
+    this.zoomMode = zoomMode;
+    this.panX = panX;
+    this.panY = panY;
+    this.compareOriginal = compareOriginal;
+    this.requestRender(phase);
+  }
+
+  requestRender(phase: RenderPhase) {
+    if (this.pendingPhase === null || phase === 'settled') {
+      this.pendingPhase = phase;
+    }
+    if (this.rafScheduled) return;
+    this.rafScheduled = true;
+    requestAnimationFrame(() => {
+      this.rafScheduled = false;
+      const runPhase = this.pendingPhase;
+      this.pendingPhase = null;
+      if (!this.engine || !runPhase) return;
+      const metrics: RenderFrameMetrics = JSON.parse(
+        this.engine.render_frame(
+          runPhase,
+          this.zoomMode,
+          this.panX,
+          this.panY,
+          this.compareOriginal,
+        ),
+      );
+      for (const cb of this.frameListeners) cb(metrics);
+      if (metrics.hasHistogram && !this.histogramInFlight) {
+        const rb = this.engine.take_histogram_readback();
+        if (rb) {
+          this.histogramInFlight = true;
+          rb.read_json()
+            .then((hj: string) => {
+              const hist: HistogramData = JSON.parse(hj);
+              for (const cb of this.histListeners) cb(hist);
+            })
+            .catch(() => {})
+            .finally(() => {
+              this.histogramInFlight = false;
+            });
+        }
+      }
+    });
+  }
+
+  async computeAutoExposure(): Promise<number> {
+    const task = this.engine.create_auto_exposure_task();
+    return task.run();
+  }
+
+  async renderThumbnails(
+    maxSide: number,
+    paperLocked: boolean,
+    onFrame: (frame: ThumbnailResult) => void,
+  ): Promise<void> {
+    this.activeThumbRunId++;
+    const runId = this.activeThumbRunId;
+    this.activeThumbTask?.cancel();
+    const task = this.engine.create_thumbnail_task(maxSide, paperLocked);
+    this.activeThumbTask = task;
+    try {
+      while (runId === this.activeThumbRunId) {
+        const frame = await task.render_next();
+        if (!frame) break;
+        const rgba = frame.take_rgba();
+        onFrame({
+          index: frame.index,
+          width: frame.width,
+          height: frame.height,
+          rgba: new Uint8ClampedArray(rgba.buffer),
+        });
+        frame.free();
+      }
+    } finally {
+      if (this.activeThumbTask === task) this.activeThumbTask = null;
+      task.free();
+    }
+  }
+
+  cancelThumbnails() {
+    this.activeThumbRunId++;
+    this.activeThumbTask?.cancel();
+  }
+
+  async exportPhoto(
+    format: ExportFormat,
+    space: ExportSpace,
+    tileSize: number,
+    onProgress: (p: ExportProgress) => void,
+  ): Promise<Uint8Array | null> {
+    this.activeExportTask?.cancel();
+    const task = this.engine.create_export_task(format, space, tileSize);
+    this.activeExportTask = task;
+    const totalTiles = task.total_tiles as number;
+    try {
+      let more = true;
+      while (more && !task.cancelled) {
+        more = await task.step_tile();
+        onProgress({ completedTiles: task.completed_tiles, totalTiles });
+      }
+      if (task.cancelled) return null;
+      return task.finish_bytes() as Uint8Array;
+    } finally {
+      if (this.activeExportTask === task) this.activeExportTask = null;
+      task.free();
+    }
+  }
+
+  cancelExport() {
+    this.activeExportTask?.cancel();
+  }
+
+  releaseCaches() {
+    this.engine?.release_caches();
+  }
+
+  trimCaches() {
+    this.engine?.trim_caches();
+  }
+
+  onHistogram(cb: (hist: HistogramData) => void): () => void {
+    this.histListeners.add(cb);
+    return () => this.histListeners.delete(cb);
+  }
+
+  onFrame(cb: (metrics: RenderFrameMetrics) => void): () => void {
+    this.frameListeners.add(cb);
+    return () => this.frameListeners.delete(cb);
+  }
+
+  dispose() {
+    this.activeThumbTask?.cancel();
+    this.activeExportTask?.cancel();
+    this.engine?.free();
+    this.engine = null;
+  }
+}

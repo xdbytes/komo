@@ -8,7 +8,7 @@
 > - M6 仍是 1.0 公开发布的验收与发版清单；下方“按需开发需求池”中的条目可随时与 M6 穿插或前置排期。想开工具体条目前，仍按规矩先与项目所有者确认范围和涉及的决定记录。
 > - 写着“开工前要定”的事，到时候先问项目所有者，定了再动手。
 
-**现在：M5 已完成（阶段 0–3 全部完成，2026-11-24；下一步 M6 发布 1.0；2026-11-25 项目所有者定 M6 的前四项暂缓，先做按需需求池；第 1、2、3 批已完成；胶片扩容阶段 0–3 已完成；D-41 成片质量专项 Phase 1–3 与 Phase 4A 均已完成（2026-11-27）；2026-11-28 Web 端开源在线暗房专项已定稿（D-42，见 [`docs/web-plan.md`](web-plan.md)），**Web W0 浏览器实机验证闸门已全量通过（2026-11-28）**，下一步可启动 **Web W1 三层共享抽离与双 Worker RAW 闭环**，其后按需推进 W2–W5 / Phase 4B–4D / M6）**（M4 已于 2026-11-24 完成，见 D-34、D-35 与 `docs/measurements/2026-11-24-m4-*.md`；M5 拆解见 `docs/m5-plan.md` 与 D-36）。M1 原来剩下的三项 2026-11-22 挪到了 M6。
+**现在：M5 已完成（阶段 0–3 全部完成，2026-11-24；下一步 M6 发布 1.0；2026-11-25 项目所有者定 M6 的前四项暂缓，先做按需需求池；第 1、2、3 批已完成；胶片扩容阶段 0–3 已完成；D-41 成片质量专项 Phase 1–3 与 Phase 4A 均已完成（2026-11-27）；2026-11-28 Web 端开源在线暗房专项已定稿（D-42，见 [`docs/web-plan.md`](web-plan.md)），**Web W0 实机闸门与 W1 三层共享抽离 + 双 Worker RAW 闭环均已完成（2026-11-28）**，下一步可启动 **Web W2 React + Tailwind 悬浮磨砂暗房工作台**，其后按需推进 W3–W5 / Phase 4B–4D / M6）**（M4 已于 2026-11-24 完成，见 D-34、D-35 与 `docs/measurements/2026-11-24-m4-*.md`；M5 拆解见 `docs/m5-plan.md` 与 D-36）。M1 原来剩下的三项 2026-11-22 挪到了 M6。
 
 ## 这样排的理由（2026-11-22 定）
 
@@ -222,7 +222,7 @@
 
 - [ ] **Web 端开源在线暗房专项（本仓库 GPL-3.0，2026-11-28 定稿，D-42，总开发计划见 [`docs/web-plan.md`](web-plan.md)）**：
   - [x] **W0 引擎 `wasm32` 兼容与真实浏览器 Go/No-Go 验证闸门（2026-11-28 完成，三浏览器全量通过）**：`Stage: wgpu::WasmNotSend`、4 处 `std::thread::scope` 串行退路及逐位一致单测、`deny*.toml` 增 `wasm32`、`crates/spektrum-web-render` 原型（`wasm-opt -O3` 后 `1.83 MiB` / `gzip -9` `866.6 KiB`）在 M1 Pro 的 Chrome 152 / Safari 27.2 / Firefox 152.0 全部于 Dedicated Worker + `OffscreenCanvas` 一次跑通：纯 GPU 批测拖印放 `2.57–3.50 ms`、拖负片 `8.02–8.63 ms`、真实 `rAF` 120 帧稳锁 60 Hz 零积压（守住 D-40 ≤ 16 ms 硬底线），45 MP 分块出图 `323–617 ms`（≤ 2000 ms），金样图 8 位不一致率 `≤ 0.008%`、QA-02 `≤ 0.0027` 码值；实测底片直扫单线程建表 `4.1–4.5 s`（支撑 W1/W2 OPFS 建表缓存），详记于 [`docs/measurements/2026-11-28-web-w0-macos.md`](measurements/2026-11-28-web-w0-macos.md)
-  - [ ] **W1 三层共享抽离与双 Worker RAW 闭环**：抽出 `crates/spektrum-photo`（含 `photo/` 与 `export.rs`）、下沉 `ParamSpec` 与 `StockGallery::build_states`、`spektrum-raw::decode_bytes`、落地按需懒加载可 `terminate()` 的 `spektrum-web-raw` Worker + `< 50 ms` 内嵌预览先显 + `web/`（React + TS + Tailwind）双 Worker 通信层，真机验证 DNG / 6 品牌 RAW 解码与内存回落
+  - [x] **W1 三层共享抽离与双 Worker RAW 闭环（2026-11-28 完成）**：抽出 `crates/spektrum-photo`（常规解码、EXIF、内嵌预览 `StagePreview` 与 JPEG 95 / 16 位无损 TIFF 导出打包，严格零 `rawler`）、下沉 `ParamSpec` 与 `StockGallery::build_states` 至 `spektrum-core`、`spektrum-raw::decode_bytes` 内存入口逐位一致且桌面 `--bench` 零退化；落地双独立 WASM（`spektrum-web-render` `brotli 882.5 KiB` 常驻零 `rawler` + `spektrum-web-raw` `brotli 1.05 MiB` 按需懒加载与 `terminate()` 秒取消/15 s 空闲回收）与 `web/`（Vite 6 + React 19 + TS + Tailwind 3，84/84 依赖 100% 宽松许可、零第三方 CDN）；真机 Arc 实测 Canon CR2 / Nikon 9 款 NEF（含 45 MP Z9）全链路跑通，并经批准在 `vendor/rawler-0.8.0` 以 2 行 `#[cfg(not(target_arch = "wasm32"))]` 补丁修通 Canon CR3 `Instant::now()` WASM 陷阱，详记于 [`docs/measurements/2026-11-28-web-w1-macos.md`](measurements/2026-11-28-web-w1-macos.md)
   - [ ] **W2 React + Tailwind 悬浮磨砂暗房工作台**：复刻 [desktop-ui.md](design/desktop-ui.md) 令牌与三浮卡+底照片条布局，接入全量 34 款胶片/相纸、底片直扫、反转片、黑白滤镜/号数、纸面质感、实时缩略图选区、`GpuHistogram`、按住原图对比、100% 缩放平移与双语词条同步
   - [ ] **W3 无限制导出、本地工作流与离线可用**：JPEG 95 / 16 位无损 TIFF 分块导出（`showSaveFilePicker()` 流式写盘 + `Blob` 降级）、本地文件夹照片条与 Chrome/Edge 目录授权旁写 `.spektrum`、OPFS/IndexedDB 预设、纯本地 URL Hash 配方分享、Service Worker 离线缓存、异常 RAW 自动恢复、无 WebGPU 对比画廊与手机/平板下载引导
   - [ ] **W4 强 SEO 静态预渲染（68 双语页）、内置精选样张与导流**：Vite 构建期由 `data/films/*.toml` 自动预渲染 34×2 原厂品牌名双语胶片落地页 + `/download` 导流页（手机/桌面自适应）、0 秒内置样张、零第三方 CDN 自托管校验与「关于」页合规声明

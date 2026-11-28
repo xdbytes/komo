@@ -6,6 +6,9 @@
 /.idea/
 # 给 AI 会话看的参考资料（例如厂商的规范 PDF），不进仓库。
 /共享笔记/
-# Web W0 验证页构建生成的 WASM 产物，不进仓库。
-/crates/spektrum-web-render/w0-verify/pkg/
+# Web 端依赖与构建产物（由 pnpm install / build:wasm / build 生成），不进仓库。
+/web/node_modules/
+/web/dist/
+/web/public/wasm/
+/web/public/films/
 

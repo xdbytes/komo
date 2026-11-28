@@ -790,3 +790,4 @@
   - 先跑 W0 真机闸门验证 60 Hz 与金样图对齐，再投入前端全量开发，把技术风险前置到最低成本阶段。
 - 放弃的方案：GPUI-Web（`gpui-pre-web`，依赖实验性多线程/COOP-COEP、包体过大且不利 SEO）；Svelte 5；单 WASM 单 Worker；`wgpu/fragile-send-sync-non-atomic-wasm` 开关；WebGL2 降级着色器副本；移动端浏览器完整调色暗房；依赖 `wasm-pack`；第三方 CDN 加载字体/图标。
 - 什么情况下重新考虑：W0 实测表明单线程建表耗时不可接受时，先评估 OPFS 缓存已建 f32 表，再评估 WASM 多线程（COOP/COEP）；W1/W5 实测 45 MP 单线程去马赛克耗时影响口碑时，可为 `RAW Worker` 单独评估多核渐进增强；收到商标异议时按 D-11 重新评估网页商品名策略。
+- 补充（2026-11-28，W1 真机验证拍板）：`rawler 0.8.0` 在 `src/decompressors/crx/decoder.rs` 仅用于 `debug!` 日志的 `std::time::Instant::now()` 会在 `wasm32-unknown-unknown` 上直接触发 `panic`（WASM `unreachable`），导致全部 Canon `.cr3` 无法在浏览器内解码。经项目所有者批准，在 `vendor/rawler-0.8.0` 通过 `[patch.crates-io]` 仅对该调试计时加 `#[cfg(not(target_arch = "wasm32"))]`（LGPL-2.1 第 3 条改按 GPL-3.0-or-later 合规，桌面端零变化，详见 `vendor/README.md`）；待上游发布修复版后切回 crates.io 原包。
