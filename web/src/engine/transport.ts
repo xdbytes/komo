@@ -1,16 +1,17 @@
 /**
  * Worker 渲染传输层 + 统一双 Worker 协调器（SpektrumEngine，D-42）：
  * - 优先走 Dedicated RenderWorker + OffscreenCanvas WebGPU；若环境不支持自动回退至主线程同一份 WASM；
- * - 结合懒加载 RawWorkerManager：
+ * - 结合懒加载 RawDecodePool：
  *   1. 打开 JPEG/PNG/8&16 位 TIFF：仅走 RenderWorker，浏览器零下载 spektrum-web-raw.wasm；
- *   2. 打开 DNG / 6 品牌 RAW：先经 RenderWorker < 50 ms 秒提内嵌预览上屏 → RawWorker 懒加载解码 →
- *      Transferable ArrayBuffer 零拷贝移交 16 位像素给 RenderWorker 32 MiB 分块上 GPU →
- *      15 秒空闲或切新图自动 terminate() 回收 1.2 GB 线性内存；
+ *   2. 打开 DNG / 6 品牌 RAW：先经 RenderWorker < 50 ms 秒提内嵌预览上屏 → 协调 Worker 解包、按行带
+ *      切开交给多个带 Worker（D-42 补充三，不能分带或像素少时单 Worker 整图解）→ 各块 Transferable
+ *      零拷贝交给 RenderWorker 按矩形 32 MiB 分块写入 GPU 纹理 → 到齐后安装；全部 Worker 用完即
+ *      terminate() 回收线性内存，切新图立即取消；
  * - 监听 visibilitychange 释放中间显存与裁剪 CPU 3D LUT 缓存。
  */
 
 import { MainThreadRenderTransport } from './mainThreadTransport';
-import { RawCancelledError, RawWorkerManager } from './rawManager';
+import { RawCancelledError, RawDecodePool, type RawBlockSink } from './rawManager';
 import type {
   DeviceLostEvent,
   EditState,
@@ -205,6 +206,29 @@ class WorkerRenderTransport implements RenderTransport {
     );
   }
 
+  rawBegin(metaJson: string) {
+    return this.call<void>({ type: 'rawBegin', metaJson });
+  }
+
+  rawBlock(x: number, y: number, width: number, height: number, pixelsBuffer: ArrayBuffer) {
+    return this.call<void>(
+      { type: 'rawBlock', x, y, width, height, pixelsBuffer },
+      [pixelsBuffer],
+    );
+  }
+
+  rawCommit(recoveredPixels: number, opts?: { deferRender?: boolean }) {
+    return this.call<PhotoMeta>({
+      type: 'rawCommit',
+      recoveredPixels,
+      deferRender: Boolean(opts?.deferRender),
+    });
+  }
+
+  rawAbort() {
+    this.worker?.postMessage({ type: 'rawAbort' });
+  }
+
   previewState(state: EditState) {
     this.worker?.postMessage({ type: 'previewState', state });
   }
@@ -363,7 +387,7 @@ class WorkerRenderTransport implements RenderTransport {
 
 export class SpektrumEngine {
   readonly transport: RenderTransport;
-  readonly rawManager: RawWorkerManager;
+  readonly rawManager: RawDecodePool;
   readonly wasmBaseUrl: string;
 
   info!: EngineInfo;
@@ -379,7 +403,7 @@ export class SpektrumEngine {
   private constructor(transport: RenderTransport, wasmBaseUrl: string) {
     this.transport = transport;
     this.wasmBaseUrl = wasmBaseUrl;
-    this.rawManager = new RawWorkerManager(wasmBaseUrl);
+    this.rawManager = new RawDecodePool(wasmBaseUrl);
   }
 
   /**
@@ -587,6 +611,9 @@ export class SpektrumEngine {
       };
     }
 
+    // RAW：立即编译 RAW WASM 并预热带 Worker，与读整份文件、内嵌预览并行（D-42 补充三）
+    this.rawManager.prewarm();
+
     // RAW 路径：并行读取前 12 MiB 供 RenderWorker 秒提内嵌预览（零复制整份 120 MiB 文件、控制 Render Worker 堆峰值）
     // 与完整文件字节流移交 RawWorker 解码。
     const EMBEDDED_SLICE_LIMIT = 12 * 1024 * 1024;
@@ -625,12 +652,28 @@ export class SpektrumEngine {
     }
 
     opts?.onLog?.(`触发按需 RAW Worker 解码：${file.name}（${(file.size / 1048576).toFixed(1)} MiB）`);
+    // 分带路径的各块直接写进 Render Worker 的待提交纹理；切图后旧任务的块一律不再转发
+    const stale = () => gen !== this.openGeneration;
+    const sink: RawBlockSink = {
+      begin: (metaJson) =>
+        stale() ? Promise.reject(new RawCancelledError()) : this.transport.rawBegin(metaJson),
+      block: (x, y, w, h, pixels) =>
+        stale()
+          ? Promise.reject(new RawCancelledError())
+          : this.transport.rawBlock(x, y, w, h, pixels),
+      abort: () => {
+        if (!stale()) this.transport.rawAbort();
+      },
+    };
+    const tDecode0 = performance.now();
     let rawOut;
     try {
       rawOut = await this.rawManager.decode(
         buffer,
         file.name,
         this.info.maxTextureDimension2d,
+        sink,
+        () => file.arrayBuffer(),
       );
     } catch (err) {
       if (err instanceof RawCancelledError || gen !== this.openGeneration) {
@@ -660,13 +703,27 @@ export class SpektrumEngine {
       };
     }
 
-    opts?.onLog?.(
-      `RAW Worker 完成：${rawOut.width}×${rawOut.height}，WASM 加载 ${rawOut.wasmLoadMs.toFixed(1)} ms，解码+高光恢复 ${rawOut.decodeMs.toFixed(1)} ms，Transferable 移交 ${(rawOut.pixelsBuffer.byteLength / 1048576).toFixed(1)} MiB`,
-    );
-
-    const meta = await this.transport.openRawDecoded(rawOut.pixelsBuffer, rawOut.metaJson, {
-      deferRender: opts?.deferRawRender,
-    });
+    // 内嵌预览之后再安装真 RAW（Render Worker 按消息顺序处理）
+    const meta =
+      rawOut.kind === 'banded'
+        ? await this.transport.rawCommit(rawOut.recoveredPixels, {
+            deferRender: opts?.deferRawRender,
+          })
+        : await this.transport.openRawDecoded(rawOut.pixelsBuffer, rawOut.metaJson, {
+            deferRender: opts?.deferRawRender,
+          });
+    // 从 RAW 解码开始到 GPU 纹理就绪（D-42 补充三的闸门口径）
+    const textureReadyMs = performance.now() - tDecode0;
+    if (rawOut.kind === 'banded') {
+      const p = rawOut.phases;
+      opts?.onLog?.(
+        `RAW 分带解码：${rawOut.width}×${rawOut.height}，${rawOut.bands} 带，解码到纹理就绪 ${textureReadyMs.toFixed(0)} ms（解包 ${p.prepare.toFixed(0)}、切带 ${p.split.toFixed(0)}、直方图 ${p.histograms.toFixed(0)}、二阶矩 ${p.moments.toFixed(0)}、全部块 ${p.blocks.toFixed(0)} ms），恢复 ${rawOut.recoveredPixels} 个像素`,
+      );
+    } else {
+      opts?.onLog?.(
+        `RAW 单 Worker 解码（${rawOut.reason}）：${rawOut.width}×${rawOut.height}，WASM 加载 ${rawOut.wasmLoadMs.toFixed(1)} ms，解码到纹理就绪 ${textureReadyMs.toFixed(0)} ms`,
+      );
+    }
     let autoExposureEv: number | null = null;
     if (opts?.autoExpose && gen === this.openGeneration) {
       autoExposureEv = await this.transport.computeAutoExposure();
@@ -675,7 +732,7 @@ export class SpektrumEngine {
       fileName: file.name,
       isRaw: true,
       embeddedPreviewMs,
-      rawDecodeMs: rawOut.decodeMs,
+      rawDecodeMs: textureReadyMs,
       meta,
       autoExposureEv,
     };

@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # 开源 Web 端合法复用 spektrum-raw（rawler LGPL-2.1，D-20 / D-42）；严禁进 spektrum-core 与闭源移动端。
 spektrum-raw.workspace = true
-# 仅调用 spektrum_core::input_transform::{recover_highlights, SourceColorSpace}。
+# 仅调用 spektrum_core::input_transform 的 SourceColorSpace 与高光恢复分段接口的类型。
 spektrum-core.workspace = true
 # MIT OR Apache-2.0（均已在 Cargo.lock 中）。
 serde.workspace = true

@@ -1,6 +1,6 @@
 # Web 端 RAW 多 Worker 分带并行解码（设计稿）
 
-> 状态：**草案，待项目所有者拍板**（2026-11-29）。拍板后按第 10 节改写 D-42 补充、规格与架构文档，再开工。
+> 状态：**已拍板**（2026-11-29，项目所有者按第 10 节默认拍板全部 5 项，记为 D-42 补充三）。按第 9 节 R0–R4 分期实施。
 >
 > 对应需求：`IN-01`、`WEB-02`、`WEB-04`、`UX-05`、`PERF-01`；相关决定：D-20（补充二）、D-24（补充二）、D-40、**D-42**（“W1/W5 实测 45 MP 单线程去马赛克耗时影响口碑时，可为 `RAW Worker` 单独评估多核渐进增强”）。
 >
@@ -362,3 +362,20 @@ R0 和 R1 可以同时开工：R1 是纯 Rust 重构，有逐位测试兜底，�
 - 浏览器实测：内置浏览器 Chrome 156，M1 Pro（10 核），开发服务器；新旧两版对比、多 Worker 并行效率见第 1 节。
 - 原生拆分计时：临时计时程序与临时插桩，用完已删除。
 - 两项逐位验证：`spektrum-raw` 分带去马赛克 64 组、`spektrum-core` 高光恢复 × 8 种方向，均为临时测试，没有提交。R1 会把它们改写成正式测试。
+
+---
+
+## 11. 实施结果（2026-11-29）
+
+R0–R4 已落地，闸门在 Chrome 上通过，实测见 [`docs/measurements/2026-11-29-web-raw-bands-macos.md`](../measurements/2026-11-29-web-raw-bands-macos.md)：A7CR 61 MP 解码到纹理就绪约 6 s → 2.06–2.43 s（刷新后第一次 2.34–2.63 s），分带与单 Worker 逐位相同。Safari、Firefox 留到 W5。
+
+和上面设计的出入：
+
+- **两道汇合不指定“带 Worker 1”**：主线程把全部 K 份直方图（二阶矩同理）原样广播给每个带 Worker，各带自己合并、自己算恢复前奏和参数（同一份输入、同一份代码，结果一样），省掉一次往返。接口相应是 `DevelopedBand::prelude(&[bytes])` / `plan(&prelude, &[bytes])`，WASM 侧 `RawBand.moments(histograms)` / `RawBand.finish(moments | undefined)`；`merge_prelude` / `merge_plan` 两个导出不再需要。
+- **`spektrum-core` 的分段接口**比第 4.3 节少两个序列化：恢复前奏和参数在各带本地算，不跨 Worker，只有 `HighlightHistogram`、`HighlightMoments` 有 `to_bytes` / `from_bytes`。另加 `recover_highlights_with_white`（已经求过相机白的调用方用）。规格见输入转换规格 4.6.7。
+- **`PreparedBayer::band_input(core)` 直接返回字节**（19 个小端 `u64` 的头 + f32 行，带版本标记），`develop_band(&[u8])` 读它并检查范围；`plan_bands` 返回核心行范围。`develop_in_bands(&cores)` 是分带协议在一个进程里的组合，测试拿它和 `develop_all` 比。
+- **单 Worker 路径就是协调 Worker 本身**：像素少（< 800 万）或不能分带时，协调 Worker 直接 `develop` 整图解完，不另起 Worker；带 Worker 出错时才另起单 Worker，用 `File` 重新读的字节重解。
+- **Render Worker**：`commit_raw_photo(recovered_pixels)` 只收各带改动像素数之和（界面提示用）；`open_raw_decoded` 改由 `begin` + 一整块 `upload` + `commit` 组成。
+- **预热**：认出 RAW 时编译模块并起 K 个带 Worker；`decode` 开始时若还没起够，会和协调 Worker 的解包并行补齐。解完全部 `terminate()`，下一张重新预热（模块已编译，实例化几毫秒）。
+- **800 万像素阈值**：R0 实测 12 MP 分带 0.43 s 对单 Worker 0.95 s，仍然划算，阈值不调。
+- **已知余量**：大片高光集中在少数几带时，最慢那带的恢复会拖长最后一段（A1、A7R IV 约 0.6–1.0 s，A7CR 0.2 s）；CR3 的 CRX 解压在协调 Worker 里单线程跑（R5 约 1.46 s）。都不在闸门范围内，需要时再按恢复量切带或把解压挪进各带。

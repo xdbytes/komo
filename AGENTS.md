@@ -16,7 +16,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 |---|---|
 | `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v6：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节 `film`（L1–L5、彩色负片 / 彩色正片 / 黑白（`film::bw`）、场景光源、胶片包、建表与缓存裁剪）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
-| `crates/spektrum-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `spektrum-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写 |
+| `crates/spektrum-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `spektrum-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三） |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：主题与毛玻璃光学令牌（`src/theme.rs`）、用户通用设置（`src/settings.rs`）、毛玻璃基础组件（`src/ui/`）、图标与品牌资源（`src/assets.rs`）、界面与左侧文件浏览器/设置页（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
 | `crates/spektrum-photo` / `crates/spektrum-web-*` / `web/` | 规划中（Web W0–W5，见 [docs/web-plan.md](docs/web-plan.md)）：桌面与 Web 共享常规编解码/导出层、Web 常驻渲染与懒加载 RAW 双 WASM 及 React/TypeScript/Tailwind 前端工程 |
 | `crates/spektrum-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线，做数据的第二层校验（`check`）和整条链路的第三层校验（`chain-check`），生成胶片包（`pack`） |

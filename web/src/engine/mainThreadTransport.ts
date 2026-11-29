@@ -193,6 +193,32 @@ export class MainThreadRenderTransport implements RenderTransport {
     return meta;
   }
 
+  async rawBegin(metaJson: string): Promise<void> {
+    this.engine.begin_raw_photo(metaJson);
+  }
+
+  async rawBlock(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    pixelsBuffer: ArrayBuffer,
+  ): Promise<void> {
+    this.engine.upload_raw_block(x, y, width, height, new Uint8Array(pixelsBuffer));
+  }
+
+  async rawCommit(recoveredPixels: number, opts?: { deferRender?: boolean }): Promise<PhotoMeta> {
+    const meta = JSON.parse(this.engine.commit_raw_photo(recoveredPixels));
+    if (!opts?.deferRender) {
+      this.requestRender('settled');
+    }
+    return meta;
+  }
+
+  rawAbort() {
+    this.engine?.abort_raw_photo();
+  }
+
   previewState(state: EditState) {
     if (!this.engine) return;
     this.engine.preview_state_json(JSON.stringify(state));

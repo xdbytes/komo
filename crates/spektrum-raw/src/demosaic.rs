@@ -25,6 +25,8 @@ pub(crate) const TINY: f32 = 1e-12;
 
 /// 一个输出像素最远看多少行、列：绿 2（方向插值）+ 4（低通）+ 4（窗），红、蓝再加引导滤波 2 + 2、残差 1。
 const MARGIN: usize = 16;
+/// 分带时每带上下各要多给的输入行（规格第 5 节）：去马赛克的依赖范围是 15 行，留 16 行（偶数，CFA 相位不变）。
+pub const DEMOSAIC_HALO: usize = MARGIN;
 /// 一带的行数。
 const BAND: usize = 64;
 

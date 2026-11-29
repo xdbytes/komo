@@ -1350,7 +1350,9 @@ fn vendor_bayer_converts_linearizes_rotates_and_builds_camera_color() {
     };
 
     // Orientation 6（顺时针 90°）：14×12 应变为 12×14。
-    let photo = super::vendor::convert_raw_image(raw, Some(6), exif.clone(), 16_384).unwrap();
+    let photo = super::vendor::convert_raw_image(raw, Some(6), exif.clone(), 16_384)
+        .and_then(super::Prepared::develop)
+        .unwrap();
     assert_eq!((photo.width, photo.height), (12, 14));
     assert_eq!(photo.camera_name, "Canon EOS R5");
     assert_eq!(photo.exif, exif);
@@ -1497,7 +1499,7 @@ fn vendor_rejects_xtrans_and_raf() {
     ));
 
     // 扩展名 .raf 应返回 CameraFormat("RAF")。
-    let raf_err = super::vendor::decode_vendor_raw(
+    let raf_err = super::vendor::prepare_vendor_raw(
         std::path::Path::new("test.RAF"),
         &RawSource::new_from_slice(&[0u8; 64]),
         16_384,
@@ -1563,4 +1565,199 @@ fn decode_bytes_matches_decode_file_bitwise() {
         raf_err,
         RawError::Unsupported(Unsupported::CameraFormat(ref fmt)) if fmt == "RAF"
     ));
+}
+
+// ---------------------------------------------------------------------------
+// 分带（D-42 补充三，设计稿第 8.1 节）
+// ---------------------------------------------------------------------------
+
+/// 准备好的拜耳 DNG（做到去马赛克之前）。
+fn prepared(dng: &Dng) -> super::PreparedBayer {
+    match super::prepare_dng(&RawSource::new_from_slice(&dng.build()), 16_384).unwrap() {
+        super::Prepared::Bayer(bayer) => bayer,
+        super::Prepared::Finished(_) => panic!("应能分带"),
+    }
+}
+
+/// 高光恢复参数的全部位。
+fn highlight_bits(photo: &super::RawPhoto) -> Option<Vec<u64>> {
+    photo.highlights.as_ref().map(|r| {
+        let mut bits: Vec<u64> = r.saturation.iter().map(|v| v.to_bits()).collect();
+        bits.extend(r.coefficients.iter().flatten().map(|v| v.to_bits()));
+        bits.extend([r.white.to_bits(), r.pixels]);
+        bits
+    })
+}
+
+/// 合成的拜耳图：噪声纹理，`bright` 时右下有一大片冲过白电平（绿先饱和）。
+fn band_test_data(width: usize, height: usize, cfa: [u8; 4], bright: bool) -> Vec<u16> {
+    let gain = [0.55, 1.0, 0.7];
+    (0..height)
+        .flat_map(|y| {
+            (0..width).map(move |x| {
+                let color = usize::from(cfa[(y % 2) * 2 + x % 2]);
+                // 哈希噪声：高频、不规则，余量差一行都能看出来。
+                let hash =
+                    (x as u32).wrapping_mul(73_856_093) ^ (y as u32).wrapping_mul(19_349_663);
+                let texture =
+                    0.1 + 0.4 * f64::from(hash.wrapping_mul(2_654_435_761) >> 16) / 65_536.0;
+                let ramp = if bright {
+                    2.4 * (x + y) as f64 / (width + height) as f64
+                } else {
+                    0.0
+                };
+                ((texture + ramp) * gain[color] * 65_535.0).min(65_535.0) as u16
+            })
+        })
+        .collect()
+}
+
+/// 设计稿第 8.1 节：分带拼出来的结果（像素、尺寸、高光恢复的参数）和整图路径逐位相同。覆盖 4 种 CFA 相位、
+/// 8 种方向、OpcodeList2 的 TrimBounds 加奇数的默认裁切原点、带数 1/2/3/7（切点含奇数行、相邻切点）、高光
+/// 恢复触发与不触发。
+#[test]
+fn bands_match_whole_image() {
+    let (width, height) = (46, 84);
+    let phases = [[0u8, 1, 1, 2], [1, 0, 2, 1], [1, 2, 0, 1], [2, 1, 1, 0]];
+    let mut triggered = 0;
+    for cfa in phases {
+        for orientation in 1..=8u16 {
+            for trimmed in [false, true] {
+                for bright in [false, true] {
+                    let mut dng =
+                        Dng::bayer(width, height, band_test_data(width, height, cfa, bright))
+                            .tag(tags::ORIENTATION, orientation)
+                            .tag(tags::AS_SHOT_NEUTRAL, srationals(&[0.5, 1.0, 0.7]));
+                    dng.cfa = Some(cfa);
+                    if trimmed {
+                        // TrimBounds：上 3、左 1、下 83、右 45（上边是奇数，CFA 相位跟着变）。
+                        let trim = Params::default().u32(3).u32(1).u32(83).u32(45).0;
+                        dng = dng
+                            .opcodes(2, opcode_list(&[(id::TRIM_BOUNDS, false, trim)]))
+                            .tag(tags::DEFAULT_CROP_ORIGIN, [3u16, 5])
+                            .tag(tags::DEFAULT_CROP_SIZE, [38u16, 71]);
+                    }
+                    let bayer = prepared(&dng);
+                    let rows = bayer.crop_rows();
+                    let whole = prepared(&dng).develop_all().unwrap();
+                    if whole.highlights.is_some() {
+                        triggered += 1;
+                    }
+                    assert_eq!(
+                        whole.highlights.is_some(),
+                        bright,
+                        "CFA {cfa:?}，方向 {orientation}"
+                    );
+                    let cut_sets: [Vec<usize>; 4] = [
+                        vec![],
+                        vec![1],
+                        vec![17, 18],
+                        vec![3, 4, 21, 36, 37, rows - 2],
+                    ];
+                    for cuts in cut_sets {
+                        let edges: Vec<usize> = [0]
+                            .into_iter()
+                            .chain(cuts.iter().copied())
+                            .chain([rows])
+                            .collect();
+                        let cores: Vec<_> = edges.windows(2).map(|e| e[0]..e[1]).collect();
+                        let banded = bayer.develop_in_bands(&cores).unwrap();
+                        let what = format!(
+                            "CFA {cfa:?}，方向 {orientation}，裁边 {trimmed}，高光 {bright}，切点 {cuts:?}"
+                        );
+                        assert_eq!(
+                            (banded.width, banded.height),
+                            (whole.width, whole.height),
+                            "{what}"
+                        );
+                        assert_eq!(highlight_bits(&banded), highlight_bits(&whole), "{what}");
+                        assert!(banded.pixels == whole.pixels, "{what}");
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(triggered, 4 * 8 * 2);
+}
+
+/// 切带：每带至少 384 行、切点对齐 64 行、首尾相接盖满；行数不够时少切。
+#[test]
+fn plan_bands_covers_rows() {
+    let (width, height) = (16, 2000);
+    let bayer = prepared(&Dng::bayer(width, height, vec![1000; width * height]));
+    assert_eq!(bayer.crop_rows(), 2000);
+    for bands in [1, 2, 3, 5, 6, 7, 100] {
+        let cores = bayer.plan_bands(bands);
+        assert_eq!(
+            cores.len(),
+            bands.min(2000 / super::MIN_BAND_ROWS),
+            "{bands} 带"
+        );
+        assert_eq!(cores[0].start, 0);
+        assert_eq!(cores.last().unwrap().end, 2000);
+        for pair in cores.windows(2) {
+            assert_eq!(pair[0].end, pair[1].start);
+            assert_eq!(pair[0].end % 64, 0);
+        }
+        assert!(
+            cores.iter().all(|c| c.len() >= super::MIN_BAND_ROWS - 64),
+            "{cores:?}"
+        );
+    }
+}
+
+/// 分带输入坏了（截断、改了标记）时报错，不 panic。
+#[test]
+fn band_input_is_checked() {
+    let (width, height) = (24, 40);
+    let bayer = prepared(&Dng::bayer(width, height, vec![1000; width * height]));
+    let input = bayer.band_input(0..20);
+    assert!(super::develop_band(&input).is_ok());
+    assert!(super::develop_band(&input[..input.len() - 4]).is_err());
+    let mut tampered = input.clone();
+    tampered[0] ^= 1;
+    assert!(super::develop_band(&tampered).is_err());
+    assert!(super::develop_band(&[]).is_err());
+}
+
+/// 本地样张（不进仓库）：分带和整图逐位相同。`SPEKTRUM_RAW_SAMPLES` 是一个文本文件，每行一个 RAW 的路径。
+/// `cargo test -p spektrum-raw --release -- --ignored bands_match_whole_on_local_samples --nocapture`
+#[test]
+#[ignore]
+fn bands_match_whole_on_local_samples() {
+    let list = std::env::var("SPEKTRUM_RAW_SAMPLES").expect("设 SPEKTRUM_RAW_SAMPLES");
+    let list = std::fs::read_to_string(list).unwrap();
+    for line in list.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let path = std::path::Path::new(line);
+        let bayer = match super::prepare_file(path, 16_384) {
+            Ok(super::Prepared::Bayer(bayer)) => bayer,
+            Ok(super::Prepared::Finished(_)) => {
+                eprintln!("跳过（整图路径）：{line}");
+                continue;
+            }
+            Err(error) => {
+                eprintln!("跳过（{error}）：{line}");
+                continue;
+            }
+        };
+        for bands in [6, 4] {
+            let cores = bayer.plan_bands(bands);
+            let banded = bayer.develop_in_bands(&cores).unwrap();
+            let whole = super::decode_file(path, 16_384).unwrap();
+            eprintln!(
+                "{}×{}，{} 带，恢复 {:?} 个像素：{line}",
+                whole.width,
+                whole.height,
+                cores.len(),
+                whole.highlights.as_ref().map(|h| h.pixels)
+            );
+            assert_eq!(
+                (banded.width, banded.height),
+                (whole.width, whole.height),
+                "{line}"
+            );
+            assert_eq!(highlight_bits(&banded), highlight_bits(&whole), "{line}");
+            assert!(banded.pixels == whole.pixels, "{line}");
+        }
+    }
 }

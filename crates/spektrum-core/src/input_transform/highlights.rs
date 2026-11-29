@@ -1,9 +1,14 @@
 //! RAW 的高光恢复（规格第 4.6 节，D-24 补充二）：没有通道饱和的数据原样保留，部分通道饱和的由没饱和的
 //! 通道估计（Zhang & Brainard 2004 的条件期望），三个通道都饱和的是中性的白。
 //!
-//! 外壳解码之后、上传之前调用 [`recover_highlights`] 一次，逐像素，在面积平均之前，结果写回同一份 16 位
-//! 像素：比 1 大的值用 A 通道当分母（规格 4.6.5）。全部 f64、只有这一份实现（和 `camera.rs` 一样），GPU 没有
-//! 它的副本。函数名和规格 4.6 的小节对应。
+//! RAW 解码流水线（`spektrum-raw`）在裁切量化之后、转向之前调用一次，逐像素，在面积平均之前，结果写回同一份
+//! 16 位像素：比 1 大的值用 A 通道当分母（规格 4.6.5）。全部 f64、只有这一份实现（和 `camera.rs` 一样），GPU
+//! 没有它的副本。函数名和规格 4.6 的小节对应。
+//!
+//! 整图入口是 [`recover_highlights`]；分段入口（规格 4.6.7，D-42 补充三）把同一份实现拆成可以分给多个 Worker
+//! 的几步：[`HighlightHistogram`] → [`highlight_prelude`] → [`HighlightMoments`] → [`highlight_plan`] →
+//! [`apply_highlight_rows`]。统计量是精确的整数和，按任意分段算完再合并，结果和整图一次算完逐位相同；
+//! [`recover`] 本身就由这几步组成。
 
 use std::ops::Range;
 
@@ -30,6 +35,8 @@ const ROLLOFF_FROM: f64 = 0.7;
 const PIXEL_BYTES: usize = 8;
 /// 膨胀的半宽（行）。
 const REACH: usize = 2;
+/// 分段恢复时，一段上下各要多少行改动前的邻行（规格 4.6.7）。
+pub const HIGHLIGHT_REACH: usize = REACH;
 
 /// 恢复用的参数和结果，日志和测试用。
 #[derive(Clone, Debug, PartialEq)]
@@ -56,7 +63,17 @@ pub fn recover_highlights(
     Ok(recover(pixels, width, camera_white, threads))
 }
 
-/// [`recover_highlights`]，相机白和线程数由调用方给。结果和线程数无关。
+/// [`recover_highlights`]，相机白由调用方给（已经求过相机白的调用方用它，免得再解一次第 6 章）。
+pub fn recover_highlights_with_white(
+    pixels: &mut [u8],
+    width: usize,
+    camera_white: [f64; 3],
+) -> Option<HighlightRecovery> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    recover(pixels, width, camera_white, threads)
+}
+
+/// [`recover_highlights`]，相机白和线程数由调用方给。结果和线程数无关。由分段入口组成（规格 4.6.7）。
 fn recover(
     pixels: &mut [u8],
     width: usize,
@@ -68,31 +85,236 @@ fn recover(
     if height == 0 {
         return None;
     }
-    let saturation = saturation_levels(&histogram(pixels, width, threads));
-    let white = headroom(saturation, camera_white);
-    if white <= MIN_HEADROOM {
-        return None;
+    let histogram = fold_rows(
+        pixels,
+        width,
+        threads,
+        HighlightHistogram::of_rows,
+        |mut a, b| {
+            a.merge(&b);
+            a
+        },
+    );
+    let prelude = highlight_prelude(&histogram, camera_white)?;
+    let moments = fold_rows(
+        pixels,
+        width,
+        threads,
+        |part| HighlightMoments::of_rows(part, &prelude),
+        |mut a, b| {
+            a.merge(&b);
+            a
+        },
+    );
+    let plan = highlight_plan(&prelude, &moments)?;
+    let changed = apply(pixels, width, height, &plan.0, threads);
+    Some(plan.recovery(changed))
+}
+
+// ---------------------------------------------------------------------------
+// 4.6.7 分段入口
+// ---------------------------------------------------------------------------
+
+/// 规格 4.6.1 的直方图（每格三个通道的像素数）。按任意分段算完再 [`merge`](Self::merge)，和整图一次算完相同。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HighlightHistogram(Histogram);
+
+impl HighlightHistogram {
+    /// 序列化后的字节数：(512 + 1) 格 × 3 个通道 × 8 字节。
+    pub const BYTES: usize = (BINS + 1) * 3 * 8;
+
+    /// 一段像素（RGBA 16 位，整行）的直方图。
+    pub fn of_rows(rows: &[u8]) -> Self {
+        let mut h = vec![[0u64; 3]; BINS + 1];
+        for bytes in rows.as_chunks::<PIXEL_BYTES>().0 {
+            for (k, code) in pixel(bytes, 0).into_iter().enumerate() {
+                h[bin(code)][k] += 1;
+            }
+        }
+        Self(h)
     }
-    let mut plan = Plan {
+
+    /// 加上另一段的计数。
+    pub fn merge(&mut self, other: &Self) {
+        for (a, b) in self.0.iter_mut().zip(&other.0) {
+            for k in 0..3 {
+                a[k] += b[k];
+            }
+        }
+    }
+
+    /// 固定的小端布局，给跨 Worker 转发用（前端只当不透明字节）。
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.0
+            .iter()
+            .flatten()
+            .flat_map(|v| v.to_le_bytes())
+            .collect()
+    }
+
+    /// [`to_bytes`](Self::to_bytes) 的逆；长度不对时返回 `None`。
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != Self::BYTES {
+            return None;
+        }
+        let values: Vec<u64> = bytes
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| u64::from_le_bytes(*b))
+            .collect();
+        Some(Self(
+            values
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|v| [v[0], v[1], v[2]])
+                .collect(),
+        ))
+    }
+}
+
+/// 由全图直方图得到的饱和电平和余量（规格 4.6.1、4.6.4），算二阶矩要用。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HighlightPrelude {
+    saturation: [f64; 3],
+    camera_white: [f64; 3],
+    white: f64,
+}
+
+/// 规格 4.6.1、4.6.4：全图直方图 → 饱和电平和余量。没有余量时返回 `None`（什么也不用做）。
+pub fn highlight_prelude(
+    histogram: &HighlightHistogram,
+    camera_white: [f64; 3],
+) -> Option<HighlightPrelude> {
+    let saturation = saturation_levels(&histogram.0);
+    let white = headroom(saturation, camera_white);
+    (white > MIN_HEADROOM).then_some(HighlightPrelude {
         saturation,
         camera_white,
-        coefficients: [[0.0; 3]; 3],
-        order: order(saturation, camera_white),
         white,
-    };
-    // 没有一个像素到斜坡上：不用统计，也没有要改的。
-    let (moments, near) = second_moments(pixels, width, &plan, threads);
-    if near == 0 {
+    })
+}
+
+/// 规格 4.6.3 的二阶矩（码值乘积的整数和）和到斜坡上的像素数。按任意分段算完再合并，和整图相同。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HighlightMoments {
+    sums: [u64; 6],
+    near: u64,
+}
+
+impl HighlightMoments {
+    /// 序列化后的字节数：7 个 `u64`。
+    pub const BYTES: usize = 7 * 8;
+
+    /// 一段像素（RGBA 16 位，整行）的二阶矩。
+    pub fn of_rows(rows: &[u8], prelude: &HighlightPrelude) -> Self {
+        let mut sums = [0u64; 6];
+        let mut near = 0u64;
+        for bytes in rows.as_chunks::<PIXEL_BYTES>().0 {
+            let codes = pixel(bytes, 0);
+            let x = codes.map(to_x);
+            if (0..3).any(|k| x[k] >= (1.0 - RAMP) * prelude.saturation[k]) {
+                near += 1;
+                continue;
+            }
+            if (0..3).all(|k| x[k] < PRIOR_MIN_BRIGHTNESS * prelude.camera_white[k]) {
+                continue;
+            }
+            let [r, g, b] = codes.map(u64::from);
+            for (sum, product) in sums
+                .iter_mut()
+                .zip([r * r, g * g, b * b, r * g, r * b, g * b])
+            {
+                *sum += product;
+            }
+        }
+        Self { sums, near }
+    }
+
+    /// 加上另一段的和。
+    pub fn merge(&mut self, other: &Self) {
+        for (a, b) in self.sums.iter_mut().zip(other.sums) {
+            *a += b;
+        }
+        self.near += other.near;
+    }
+
+    /// 固定的小端布局，给跨 Worker 转发用。
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.sums
+            .iter()
+            .chain([&self.near])
+            .flat_map(|v| v.to_le_bytes())
+            .collect()
+    }
+
+    /// [`to_bytes`](Self::to_bytes) 的逆；长度不对时返回 `None`。
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() != Self::BYTES {
+            return None;
+        }
+        let v: Vec<u64> = bytes
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| u64::from_le_bytes(*b))
+            .collect();
+        Some(Self {
+            sums: [v[0], v[1], v[2], v[3], v[4], v[5]],
+            near: v[6],
+        })
+    }
+}
+
+/// 一张图的恢复参数（规格 4.6.3、4.6.4），交给 [`apply_highlight_rows`]。
+#[derive(Clone, Copy, Debug)]
+pub struct HighlightPlan(Plan);
+
+impl HighlightPlan {
+    /// 恢复结果（日志用），`pixels` 是改动的像素数。
+    pub fn recovery(&self, pixels: u64) -> HighlightRecovery {
+        HighlightRecovery {
+            saturation: self.0.saturation,
+            coefficients: self.0.coefficients,
+            white: self.0.white,
+            pixels,
+        }
+    }
+}
+
+/// 规格 4.6.3：全图的二阶矩 → 回归系数。没有一个像素到斜坡上时返回 `None`（没有要改的）。
+pub fn highlight_plan(
+    prelude: &HighlightPrelude,
+    moments: &HighlightMoments,
+) -> Option<HighlightPlan> {
+    if moments.near == 0 {
         return None;
     }
-    plan.coefficients = coefficients(moments);
-    let changed = apply(pixels, width, height, &plan, threads);
-    Some(HighlightRecovery {
+    let HighlightPrelude {
         saturation,
-        coefficients: plan.coefficients,
+        camera_white,
         white,
-        pixels: changed,
-    })
+    } = *prelude;
+    Some(HighlightPlan(Plan {
+        saturation,
+        camera_white,
+        coefficients: coefficients(moment_matrix(moments.sums, camera_white)),
+        order: order(saturation, camera_white),
+        white,
+    }))
+}
+
+/// 规格 4.6.5：逐像素恢复一段行 `band`，就地写回，返回改动的像素数。`above`、`below` 是这一段上、下紧挨着的
+/// 至多 [`HIGHLIGHT_REACH`] 行**改动前**的像素（图边上没有就给空的）。
+pub fn apply_highlight_rows(
+    band: &mut [u8],
+    above: &[u8],
+    below: &[u8],
+    width: usize,
+    plan: &HighlightPlan,
+) -> u64 {
+    apply_band(band, above, below, width, &plan.0)
 }
 
 /// 一张图的恢复参数。
@@ -167,31 +389,6 @@ fn fold_rows<T: Send>(
 // ---------------------------------------------------------------------------
 
 type Histogram = Vec<[u64; 3]>;
-
-fn histogram(pixels: &[u8], width: usize, threads: usize) -> Histogram {
-    fold_rows(
-        pixels,
-        width,
-        threads,
-        |part| {
-            let mut h = vec![[0u64; 3]; BINS + 1];
-            for bytes in part.as_chunks::<PIXEL_BYTES>().0 {
-                for (k, code) in pixel(bytes, 0).into_iter().enumerate() {
-                    h[bin(code)][k] += 1;
-                }
-            }
-            h
-        },
-        |mut a, b| {
-            for (a, b) in a.iter_mut().zip(b) {
-                for k in 0..3 {
-                    a[k] += b[k];
-                }
-            }
-            a
-        },
-    )
-}
 
 /// 码值落在第几格：⌊x · 512⌋，x = 1 是最后一格。
 fn bin(code: u16) -> usize {
@@ -282,59 +479,18 @@ impl RampRow {
 // 4.6.3 先验
 // ---------------------------------------------------------------------------
 
-/// 规格 4.6.3：二阶矩 M（白平衡后的单位），和有通道到斜坡上的像素数。
-fn second_moments(
-    pixels: &[u8],
-    width: usize,
-    plan: &Plan,
-    threads: usize,
-) -> ([[f64; 3]; 3], u64) {
-    // 码值的乘积用整数加：一亿像素的 65535² 也不到 2⁶⁰，和线程数无关。
-    let (sums, near) = fold_rows(
-        pixels,
-        width,
-        threads,
-        |part| {
-            let mut sums = [0u64; 6];
-            let mut near = 0u64;
-            for bytes in part.as_chunks::<PIXEL_BYTES>().0 {
-                let codes = pixel(bytes, 0);
-                let x = codes.map(to_x);
-                if (0..3).any(|k| x[k] >= (1.0 - RAMP) * plan.saturation[k]) {
-                    near += 1;
-                    continue;
-                }
-                if (0..3).all(|k| x[k] < PRIOR_MIN_BRIGHTNESS * plan.camera_white[k]) {
-                    continue;
-                }
-                let [r, g, b] = codes.map(u64::from);
-                for (sum, product) in
-                    sums.iter_mut()
-                        .zip([r * r, g * g, b * b, r * g, r * b, g * b])
-                {
-                    *sum += product;
-                }
-            }
-            (sums, near)
-        },
-        |(mut a, n), (b, m)| {
-            for (a, b) in a.iter_mut().zip(b) {
-                *a += b;
-            }
-            (a, n + m)
-        },
-    );
-    let w = plan.camera_white;
+/// 规格 4.6.3：码值乘积的整数和 → 二阶矩 M（白平衡后的单位）。码值的乘积用整数加：一亿像素的 65535² 也不到
+/// 2⁶⁰，和怎么分段无关。
+fn moment_matrix(sums: [u64; 6], w: [f64; 3]) -> [[f64; 3]; 3] {
     let value = |index: usize, a: usize, b: usize| {
         sums[index] as f64 / (CODE_MAX * CODE_MAX) / (w[a] * w[b])
     };
     let (rg, rb, gb) = (value(3, 0, 1), value(4, 0, 2), value(5, 1, 2));
-    let m = [
+    [
         [value(0, 0, 0), rg, rb],
         [rg, value(1, 1, 1), gb],
         [rb, gb, value(2, 2, 2)],
-    ];
-    (m, near)
+    ]
 }
 
 /// 规格 4.6.3：归一、加中性先验，再求过原点的回归系数。

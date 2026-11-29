@@ -27,7 +27,11 @@ pub use gpu::{
     INPUT_FORMAT, INPUT_FORMAT_8, INPUT_FORMAT_F16, INPUT_FORMAT_F32, INPUT_FORMATS,
     InputTransform, OUTPUT_FORMAT,
 };
-pub use highlights::{HighlightRecovery, recover_highlights};
+pub use highlights::{
+    HIGHLIGHT_REACH, HighlightHistogram, HighlightMoments, HighlightPlan, HighlightPrelude,
+    HighlightRecovery, apply_highlight_rows, highlight_plan, highlight_prelude, recover_highlights,
+    recover_highlights_with_white,
+};
 pub use icc::IccError;
 
 // 测试用的图（金样图输入、伪随机原图）占位流水线的测试也用。

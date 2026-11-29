@@ -29,7 +29,7 @@ Web 端定位于 **零门槛、零安装、100% 端侧本地计算的完整开�
 | 3 | 设备范围（1A） | **暗房工作台只做桌面浏览器**（Win/Mac/Linux 的 Chrome、Edge、Safari 26+、Firefox）；手机和平板访问暗房页时展示精致下载引导页；**68 个胶片 SEO 落地页与 `/download` 完整自适应手机阅读**，承接移动搜索流量导流下载 App |
 | 4 | 前端技术栈（2A） | **React + TypeScript + Tailwind CSS**（Vite 构建 + `pnpm` 锁文件提交进仓；WASM 构建锁死 `wasm-bindgen-cli` + `wasm-opt`，不依赖维护状态不明的 `wasm-pack`） |
 | 5 | 界面视觉路线（3A） | **沿用桌面端「悬浮磨砂暗房工作台」设计系统**（[docs/design/desktop-ui.md](design/desktop-ui.md) + `theme.rs` 中性零饱和度浅/深令牌、8 级毛玻璃、同心圆角、上三浮卡 + 底照片条布局） |
-| 6 | WASM 与 Worker 架构（4A） | **双独立 WASM + 双 Worker 生命周期隔离**：常驻 `Render Worker`（`spektrum-web-render.wasm`）+ 按需懒加载、用完可 `terminate()` 回收 1.2 GB 内存且崩溃隔离的 `RAW Worker`（`spektrum-web-raw.wasm`）+ `< 50 ms` 内嵌预览先显 |
+| 6 | WASM 与 Worker 架构（4A） | **双独立 WASM + 双 Worker 生命周期隔离**：常驻 `Render Worker`（`spektrum-web-render.wasm`）+ 按需懒加载、用完可 `terminate()` 回收 1.2 GB 内存且崩溃隔离的 `RAW Worker`（`spektrum-web-raw.wasm`）+ `< 50 ms` 内嵌预览先显；RAW Worker 多核渐进增强走“多 Worker 分带”（D-42 补充三，设计稿 [`docs/web-plans/raw-band-parallel.md`](web-plans/raw-band-parallel.md)） |
 | 7 | SEO 与分享（5A；2026-11-28 补充取消内置样张） | **强 SEO 原厂商品名**（同 D-11 / SIM-06，附商标免责声明与手册出处）：Vite 构建期 SSG 静态预渲染 34×2 = 68 个胶片/相纸双语落地页 + 纯本地 URL Hash 配方分享；不内置示例样张，工作台以空状态欢迎卡直接承接用户本地照片 |
 | 8 | 胶片数据与排期（6A） | 明文按需下发第 4 版胶片包（D-27 保留所有权利、同 D-38 补充不做客户端加密）；**文档落盘后立即启动 W0 真实浏览器验证闸门** |
 
@@ -86,7 +86,7 @@ flowchart TB
 
   subgraph WRaw["Worker 2：RAW Worker（按需懒加载 · 用完 terminate 回收 · spektrum-web-raw.wasm）"]
     Raw["spektrum-raw（rawler 535 机型 + LJPEG + OpcodeList + LMMSE 去马赛克）"]
-    HL["spektrum_core::input_transform::recover_highlights"]
+    HL["spektrum_core 高光恢复（在 spektrum-raw 流水线里；多 Worker 分带时两道汇合）"]
   end
 
   subgraph Static["全自托管纯静态站点（零第三方 CDN · 严格 CSP）"]
@@ -138,7 +138,7 @@ spektrum/
 │   ├── spektrum-photo/       # 【新增·抽出】开源桌面 + 开源 Web 共用：JPEG/PNG/TIFF 解码、ICC/EXIF、内嵌预览、JPEG 95 / TIFF 16-bit 导出打包
 │   ├── spektrum-desktop/     # 【既有】改为调用 spektrum-photo、ParamSpec 与 StockGallery，零行为变更
 │   ├── spektrum-web-render/  # 【新增】Web 常驻渲染 WASM（spektrum-core + spektrum-photo + WebGPU Blit）
-│   ├── spektrum-web-raw/     # 【新增】Web 懒加载 RAW WASM（spektrum-raw + recover_highlights + uuid/js）
+│   ├── spektrum-web-raw/     # 【新增】Web 懒加载 RAW WASM（spektrum-raw（含高光恢复）+ uuid/js；单 Worker / 协调 / 带三种用法）
 │   └── spektrum-digitize/    # 【既有】开发工具
 ├── data/films/               # 【既有】34 款第 4 版胶片包（构建期仅打包 34 款胶片包 + 生成 manifest.json，不打包 stocks.toml）
 └── web/                      # 【新增】React + TypeScript + Tailwind + Vite + SSG（pnpm 管理，全部字体/图标自托管，输出 web/dist/）
@@ -243,6 +243,6 @@ spektrum/
 |---|---|---|
 | **单线程建表耗时偏长** | W0 实测见分晓 | W0 在 M1 Pro 三浏览器实测；若首次切卷偏慢，优先在浏览器 OPFS 缓存序列化的 f32 表（按 `stock_id + data_version + engine_version` 失效），仍不够再评估 WASM 多线程 |
 | **JXL 压缩 DNG 的 `jxl-threadpool` 运行期行为** | W1 真机测 JXL DNG | 独立 `RAW Worker` 天然隔离崩溃；若触发线程 panic，配置单线程解码或提示转线性/普通 DNG |
-| **单线程 45 MP RAW 去马赛克耗时（约 4–8 s）** | W1 / W5 实测确认 | W1 起 `< 50 ms` 内嵌预览先显消除空白感；W5 实测后按需评估为 `RAW Worker` 单独追加 `COOP/COEP` + `wasm-bindgen-rayon` 多核渐进增强 |
+| **单线程 45 MP RAW 去马赛克耗时（约 4–8 s）** | 已解决（2026-11-29，D-42 补充三） | W1 起 `< 50 ms` 内嵌预览先显；2026-11-29 落地多 Worker 分带（不走 COOP/COEP + `wasm-bindgen-rayon`）：M1 Pro Chrome 61 MP 解码到纹理就绪约 6 s → 2.1–2.4 s，结果与单 Worker 逐位相同，见 `docs/measurements/2026-11-29-web-raw-bands-macos.md` |
 | **双显卡笔记本浏览器落到集显** | W5 真机复核 | `requestAdapter({ powerPreference: 'high-performance' })` + 帮助页指引用户在系统显卡设置中为浏览器指定高性能 GPU |
 | **正式上线域名与托管平台** | 上线前（W4 先以 `VITE_SITE_URL` 注入） | W4 使用环境变量 `VITE_SITE_URL`（配占位域名）并同步产出 Cloudflare Pages / Vercel 通用 CSP 模板，正式上线前填入真实域名即可；内置示例样张已于 2026-11-28 拍板取消 |

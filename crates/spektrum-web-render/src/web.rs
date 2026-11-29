@@ -100,6 +100,17 @@ impl DeviceLostMonitor {
     }
 }
 
+/// 分块上传中的 RAW（`begin_raw_photo` → `upload_raw_block` × k → `commit_raw_photo`，D-42 补充三）。
+/// 提交之前不改当前显示（内嵌预览照常显示到最后）。
+struct PendingRaw {
+    meta: IncomingRawMeta,
+    color_space: SourceColorSpace,
+    texture: wgpu::Texture,
+    /// 已写入的像素数（各块不重叠，到齐时等于宽 × 高）。
+    covered: u64,
+    upload_ms: f64,
+}
+
 /// 当前已上传到 GPU 的照片上下文。
 struct LoadedPhoto {
     size: Size,
@@ -501,6 +512,7 @@ pub struct WebEngine {
     original_linear_tex: Option<wgpu::Texture>,
     original_out_tex: Option<wgpu::Texture>,
     photo: Option<LoadedPhoto>,
+    pending_raw: Option<PendingRaw>,
     photo_gen: u64,
     history: History,
     preview_state: EditState,
@@ -732,6 +744,7 @@ impl WebEngine {
             original_linear_tex: None,
             original_out_tex: None,
             photo: None,
+            pending_raw: None,
             photo_gen: 0,
             history: History::new(initial_state.clone()),
             preview_state: initial_state,
@@ -860,6 +873,7 @@ impl WebEngine {
 
     /// 打开常规照片（JPEG / PNG / 8&16 位 TIFF），调用共享 `spektrum-photo` 解码并按 32 MiB 分块上传 GPU。
     pub fn open_regular_photo(&mut self, bytes: &[u8]) -> Result<String, JsValue> {
+        self.pending_raw = None;
         let t0 = performance_now();
         let decoded = spektrum_photo::decode_bytes(bytes, self.max_texture_2d)
             .map_err(|e| JsValue::from_str(&format!("{e}")))?;
@@ -957,11 +971,29 @@ impl WebEngine {
 
     /// 接收来自 `RAW Worker`（`spektrum-web-raw`）零拷贝移交的 16 位 `RGBA16` JS `Uint8Array` 与元数据 JSON，
     /// 经单块 32 MiB 复用缓冲分块流式写入 GPU 纹理（避免向常驻 `Render Worker` WASM 堆整体拷贝数百 MiB）。
+    /// 单 Worker 路径用；等于 [`begin_raw_photo`](Self::begin_raw_photo) + 一整块
+    /// [`upload_raw_block`](Self::upload_raw_block) + [`commit_raw_photo`](Self::commit_raw_photo)。
     pub fn open_raw_decoded(
         &mut self,
         pixels_rgba16: &js_sys::Uint8Array,
         meta_json: &str,
     ) -> Result<String, JsValue> {
+        self.begin_raw_photo(meta_json)?;
+        let (width, height, recovered) = {
+            let pending = self.pending_raw.as_ref().expect("刚建好");
+            (
+                pending.meta.width,
+                pending.meta.height,
+                pending.meta.recovered_pixels as f64,
+            )
+        };
+        self.upload_raw_block(0, 0, width, height, pixels_rgba16)?;
+        self.commit_raw_photo(recovered)
+    }
+
+    /// 分带路径第一步（D-42 补充三）：按元数据建整张 `Rgba16Uint` 纹理，暂不安装。再调一次会丢掉上一张没提交的。
+    pub fn begin_raw_photo(&mut self, meta_json: &str) -> Result<(), JsValue> {
+        self.pending_raw = None;
         let t0 = performance_now();
         let incoming: IncomingRawMeta = serde_json::from_str(meta_json)
             .map_err(|e| JsValue::from_str(&format!("解析 RAW 元数据 JSON 失败：{e}")))?;
@@ -975,29 +1007,84 @@ impl WebEngine {
                 incoming.width, incoming.height, self.max_texture_2d
             )));
         }
-        let expected_bytes = (incoming.width as usize)
-            .checked_mul(incoming.height as usize)
-            .and_then(|n| n.checked_mul(PixelFormat::Rgba16.bytes_per_pixel()))
-            .ok_or_else(|| JsValue::from_str("RAW 像素尺寸溢出"))?;
-        let actual_bytes = pixels_rgba16.byte_length() as usize;
-        if actual_bytes != expected_bytes {
-            return Err(JsValue::from_str(&format!(
-                "RAW 像素字节数不符：收到 {actual_bytes}，应有 {expected_bytes}"
-            )));
-        }
-
         let color_space = SourceColorSpace::from_camera(&incoming.camera)
             .map_err(|e| JsValue::from_str(&format!("相机色彩换算失败：{e}")))?;
+        let texture =
+            create_rgba16_texture(&self.device, Size::new(incoming.width, incoming.height));
+        self.pending_raw = Some(PendingRaw {
+            meta: incoming,
+            color_space,
+            texture,
+            covered: 0,
+            upload_ms: performance_now() - t0,
+        });
+        Ok(())
+    }
+
+    /// 分带路径：把一块（输出空间里的矩形 `x, y, w, h`，`RGBA16` 行优先）写进待提交的纹理。
+    pub fn upload_raw_block(
+        &mut self,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+        pixels_rgba16: &js_sys::Uint8Array,
+    ) -> Result<(), JsValue> {
+        let t0 = performance_now();
+        let pending = self
+            .pending_raw
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("没有待提交的 RAW（先 begin_raw_photo）"))?;
+        let fits = width > 0
+            && height > 0
+            && x.checked_add(width)
+                .is_some_and(|r| r <= pending.meta.width)
+            && y.checked_add(height)
+                .is_some_and(|b| b <= pending.meta.height);
+        if !fits {
+            return Err(JsValue::from_str(&format!(
+                "RAW 分块 ({x}, {y}, {width}×{height}) 超出 {}×{}",
+                pending.meta.width, pending.meta.height
+            )));
+        }
+        let expected = width as usize * height as usize * PixelFormat::Rgba16.bytes_per_pixel();
+        let actual = pixels_rgba16.byte_length() as usize;
+        if actual != expected {
+            return Err(JsValue::from_str(&format!(
+                "RAW 分块字节数不符：收到 {actual}，应有 {expected}"
+            )));
+        }
+        write_js_rgba16_rect(
+            &self.queue,
+            &pending.texture,
+            [x, y, width, height],
+            pixels_rgba16,
+        );
+        pending.covered += u64::from(width) * u64::from(height);
+        pending.upload_ms += performance_now() - t0;
+        Ok(())
+    }
+
+    /// 分带路径最后一步：各块到齐后安装照片。`recovered_pixels` 是各带交回的高光恢复改动像素数之和（只用于
+    /// 日志与界面提示）。
+    pub fn commit_raw_photo(&mut self, recovered_pixels: f64) -> Result<String, JsValue> {
+        let pending = self
+            .pending_raw
+            .take()
+            .ok_or_else(|| JsValue::from_str("没有待提交的 RAW"))?;
+        let total = u64::from(pending.meta.width) * u64::from(pending.meta.height);
+        if pending.covered != total {
+            return Err(JsValue::from_str(&format!(
+                "RAW 分块没到齐：写了 {} 个像素，应有 {total} 个",
+                pending.covered
+            )));
+        }
+        let incoming = pending.meta;
         let color_source = if incoming.white_balance_assumed {
             ColorSource::CameraAssumedD65
         } else {
             ColorSource::Camera
         };
-
-        let size = Size::new(incoming.width, incoming.height);
-        let texture = upload_js_rgba16_in_chunks(&self.device, &self.queue, size, pixels_rgba16);
-        let t1 = performance_now();
-
         let summary = photo_exif::format_shooting_summary(&incoming.exif);
         let camera_name = (!incoming.camera_name.is_empty()).then_some(incoming.camera_name);
         let meta = PhotoMetaDto {
@@ -1007,24 +1094,29 @@ impl WebEngine {
             is_8bit: false,
             is_embedded_preview: false,
             color_source,
-            camera_name: camera_name.clone(),
+            camera_name,
             shooting_summary: summary,
             exif: incoming.exif.clone(),
             decode_ms: 0.0,
-            upload_ms: t1 - t0,
-            recovered_pixels: incoming.recovered_pixels,
+            upload_ms: pending.upload_ms,
+            recovered_pixels: recovered_pixels.max(0.0) as u64,
             skipped_opcodes: incoming.skipped_opcodes,
         };
 
         self.install_photo(LoadedPhoto {
-            size,
-            texture,
-            color_space,
+            size: Size::new(incoming.width, incoming.height),
+            texture: pending.texture,
+            color_space: pending.color_space,
             exif: incoming.exif,
         });
 
         serde_json::to_string(&meta)
             .map_err(|e| JsValue::from_str(&format!("序列化 RAW 元数据失败：{e}")))
+    }
+
+    /// 丢掉没提交的分块 RAW（切图、出错回退时）。
+    pub fn abort_raw_photo(&mut self) {
+        self.pending_raw = None;
     }
 
     fn install_photo(&mut self, loaded: LoadedPhoto) {
@@ -1838,21 +1930,13 @@ async fn map_read_buffer(buffer: &wgpu::Buffer, size: u64) -> Result<Vec<u8>, St
     Ok(bytes)
 }
 
-/// 从 JS `Uint8Array` 按单块 ≤ 32 MiB 复用缓冲流式上传 16 位 `Rgba16Uint` 原图纹理，
-/// 避免 `wasm-bindgen` 将 360–488 MiB 整张 RAW 像素一次拷入常驻 `Render Worker` 的 WASM 线性内存。
-fn upload_js_rgba16_in_chunks(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    size: Size,
-    pixels: &js_sys::Uint8Array,
-) -> wgpu::Texture {
-    let Size { width, height } = size;
-    let bpp = PixelFormat::Rgba16.bytes_per_pixel();
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
+/// 整张 16 位 `Rgba16Uint` 原图纹理（内容待分块写入）。
+fn create_rgba16_texture(device: &wgpu::Device, size: Size) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
         label: Some("photo"),
         size: wgpu::Extent3d {
-            width,
-            height,
+            width: size.width,
+            height: size.height,
             depth_or_array_layers: 1,
         },
         mip_level_count: 1,
@@ -1863,30 +1947,40 @@ fn upload_js_rgba16_in_chunks(
             | wgpu::TextureUsages::COPY_DST
             | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
-    });
+    })
+}
 
+/// 从 JS `Uint8Array` 按单块 ≤ 32 MiB 复用缓冲流式写入纹理里的矩形 `[x, y, w, h]`，
+/// 避免 `wasm-bindgen` 将 360–488 MiB 整张 RAW 像素一次拷入常驻 `Render Worker` 的 WASM 线性内存。
+fn write_js_rgba16_rect(
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    [x, y, width, height]: [u32; 4],
+    pixels: &js_sys::Uint8Array,
+) {
+    let bpp = PixelFormat::Rgba16.bytes_per_pixel();
     let row_bytes = (width as usize) * bpp;
     let rows_per_chunk = (spektrum_photo::UPLOAD_CHUNK_BYTES / row_bytes)
         .max(1)
         .min(height as usize);
     let mut chunk_buf = vec![0u8; rows_per_chunk * row_bytes];
 
-    let mut y = 0usize;
-    while y < height as usize {
-        let rows = rows_per_chunk.min((height as usize) - y);
+    let mut row = 0usize;
+    while row < height as usize {
+        let rows = rows_per_chunk.min((height as usize) - row);
         let byte_len = rows * row_bytes;
-        let byte_start = (y * row_bytes) as u32;
+        let byte_start = (row * row_bytes) as u32;
         let byte_end = byte_start + (byte_len as u32);
         pixels
             .subarray(byte_start, byte_end)
             .copy_to(&mut chunk_buf[..byte_len]);
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &texture,
+                texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d {
-                    x: 0,
-                    y: y as u32,
+                    x,
+                    y: y + row as u32,
                     z: 0,
                 },
                 aspect: wgpu::TextureAspect::All,
@@ -1903,7 +1997,6 @@ fn upload_js_rgba16_in_chunks(
                 depth_or_array_layers: 1,
             },
         );
-        y += rows;
+        row += rows;
     }
-    texture
 }

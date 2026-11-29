@@ -15,10 +15,11 @@ use rawler::rawsource::RawSource;
 use spektrum_core::input_transform::reference::Mat3;
 use spektrum_core::input_transform::{CameraColor, Illuminant};
 
+use crate::develop::{PhotoInfo, Prepared, PreparedBayer};
 use crate::exif::{self, RawExif};
 use crate::planes::Planes;
 use crate::tags::{self, Layout, Mosaic};
-use crate::{Orientation, RawError, RawPhoto, Unsupported, demosaic, linearize, output};
+use crate::{Orientation, RawError, Unsupported, linearize};
 
 /// 支持的 6 品牌 RAW 扩展名（小写，不含 DNG）。
 pub(crate) const SUPPORTED_VENDOR_EXTS: &[&str] = &[
@@ -49,25 +50,25 @@ fn format_hint_name(hint: FormatHint) -> String {
     format!("{hint:?}")
 }
 
-/// 解码非 DNG 的主流相机 RAW 文件。
-pub(crate) fn decode_vendor_raw(
+/// 解码非 DNG 的主流相机 RAW 文件，做到去马赛克之前。
+pub(crate) fn prepare_vendor_raw(
     path: &Path,
     source: &RawSource,
     max_dimension: u32,
-) -> Result<RawPhoto, RawError> {
+) -> Result<Prepared, RawError> {
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or_default();
-    decode_vendor_raw_with_name(file_name, source, max_dimension)
+    prepare_vendor_raw_with_name(file_name, source, max_dimension)
 }
 
-/// 按文件名扩展名与内存 [`RawSource`] 解码非 DNG 主流相机 RAW（供桌面与 Web 共享）。
-pub(crate) fn decode_vendor_raw_with_name(
+/// 按文件名扩展名与内存 [`RawSource`] 解码非 DNG 主流相机 RAW（供桌面与 Web 共享），做到去马赛克之前。
+pub(crate) fn prepare_vendor_raw_with_name(
     file_name: &str,
     source: &RawSource,
     max_dimension: u32,
-) -> Result<RawPhoto, RawError> {
+) -> Result<Prepared, RawError> {
     let ext = Path::new(file_name)
         .extension()
         .and_then(|e| e.to_str())
@@ -82,7 +83,7 @@ pub(crate) fn decode_vendor_raw_with_name(
     let decoder = catch_rawler(|| rawler::get_decoder(source))?;
     let hint = decoder.format_hint();
     if hint == FormatHint::DNG {
-        return crate::decode_dng(source, max_dimension);
+        return crate::prepare_dng(source, max_dimension);
     }
     if !is_committed_format(hint) {
         return Err(RawError::Unsupported(Unsupported::CameraFormat(
@@ -115,13 +116,13 @@ pub(crate) fn decode_vendor_raw_with_name(
     convert_raw_image(raw_image, exif_orientation, exif, max_dimension)
 }
 
-/// 将 `rawler::RawImage` 经本 crate 线性化、去马赛克、方向与 16 位量化并组装 `CameraColor`。
+/// 将 `rawler::RawImage` 经本 crate 线性化并组装 `CameraColor`，做到去马赛克之前（之后的一串见 `develop`）。
 pub(crate) fn convert_raw_image(
     raw_image: RawImage,
     exif_orientation: Option<u16>,
     exif: RawExif,
     max_dimension: u32,
-) -> Result<RawPhoto, RawError> {
+) -> Result<Prepared, RawError> {
     let width = raw_image.width;
     let height = raw_image.height;
     let cpp = raw_image.cpp;
@@ -316,19 +317,20 @@ pub(crate) fn convert_raw_image(
         data: data.into_iter().map(f32::from).collect(),
     };
     let linear = linearize::linearize(&raw_planes, &layout)?;
-    let image = demosaic::demosaic(linear, pattern, [0, 0], crate::demosaic_white(&camera))?;
-    let pixels_out = output::finish(&image, layout.default_crop(), [0, 0], orientation);
-    let camera_name = camera_name(&raw_image.clean_make, &raw_image.clean_model);
-
-    Ok(RawPhoto {
-        width: pixels_out.width as u32,
-        height: pixels_out.height as u32,
-        pixels: pixels_out.bytes,
+    let info = PhotoInfo {
         camera,
         skipped: Vec::new(),
-        camera_name,
+        camera_name: camera_name(&raw_image.clean_make, &raw_image.clean_model),
         exif,
-    })
+    };
+    Ok(Prepared::Bayer(PreparedBayer::new(
+        linear,
+        pattern,
+        [0, 0],
+        layout.default_crop(),
+        orientation,
+        info,
+    )))
 }
 
 /// 从 `rawler::RawImage` 组装引擎标准的 [`CameraColor`]（DNG 第 6 章，D-24）。

@@ -241,7 +241,7 @@ fn saturation_levels_follow_the_pile_up() {
             [0.5 * v, 0.93 * v, 0.6 * v]
         })
         .collect();
-    let smooth_levels = saturation_levels(&histogram(&image(&values), 100, 1));
+    let smooth_levels = saturation_levels(&HighlightHistogram::of_rows(&image(&values)).0);
     assert_eq!(smooth_levels, [1.0; 3]);
     // 绿在 0.938 附近堆了 3000 个，摊在 3 格里；红在 1.0 堆了 900 个；蓝只有 5 个。
     for i in 0..3000 {
@@ -250,7 +250,7 @@ fn saturation_levels_follow_the_pile_up() {
     values.extend(std::iter::repeat_n([1.0, 0.5, 0.4], 900));
     values.extend(std::iter::repeat_n([0.1, 0.1, 1.0], 5));
     values.resize(values.len().next_multiple_of(100), [0.0; 3]);
-    let levels = saturation_levels(&histogram(&image(&values), 100, 3));
+    let levels = saturation_levels(&HighlightHistogram::of_rows(&image(&values)).0);
     eprintln!("饱和电平 {levels:?}");
     assert_eq!(levels[0], 1.0);
     assert!((0.933..=0.937).contains(&levels[1]), "{levels:?}");
@@ -363,4 +363,142 @@ fn entry_point_uses_camera_white() {
         recover_highlights(&mut a, 100, &bad),
         Err(CameraColorError::MissingColorMatrix1)
     );
+}
+
+/// 有大片高光、没有对称性的测试图（宽 [`WIDTH`]，125 行）。
+fn mixed_highlights() -> Vec<u8> {
+    let mut values = with_scene(&[], WIDTH);
+    for y in 0..61usize {
+        for x in 0..WIDTH {
+            let level = 0.3 + 2.5 * (((x * 13 + y * 29) % 97) as f64 / 97.0);
+            values.push([level * 0.5, level, level * 0.55]);
+        }
+    }
+    image(&values)
+}
+
+/// 恢复结果的全部位（f64 按位比）。
+fn recovery_bits(r: &HighlightRecovery) -> Vec<u64> {
+    let mut bits: Vec<u64> = r.saturation.iter().map(|v| v.to_bits()).collect();
+    bits.extend(r.coefficients.iter().flatten().map(|v| v.to_bits()));
+    bits.extend([r.white.to_bits(), r.pixels]);
+    bits
+}
+
+/// 规格 4.6.7：按任意分段走分段入口（统计量经字节往返再合并，邻行用改动前的），和整图的 `recover` 逐位相同。
+#[test]
+fn staged_entry_points_match_recover() {
+    let source = mixed_highlights();
+    let stride = WIDTH * PIXEL_BYTES;
+    let height = source.len() / stride;
+    let mut whole = source.clone();
+    let expected = recover(&mut whole, WIDTH, WHITE, 1).expect("有饱和的像素");
+    let cut_sets: [&[usize]; 6] = [
+        &[],
+        &[1],
+        &[2, 3],
+        &[64],
+        &[7, 30, 31, 64, 100],
+        &[1, 2, 3, 4, 5, 6, 120, 124],
+    ];
+    for cuts in cut_sets {
+        let edges: Vec<usize> = [0]
+            .into_iter()
+            .chain(cuts.iter().copied())
+            .chain([height])
+            .collect();
+        let bands: Vec<Range<usize>> = edges.windows(2).map(|e| e[0]..e[1]).collect();
+        let rows = |r: Range<usize>| &source[r.start * stride..r.end * stride];
+        let mut histogram: Option<HighlightHistogram> = None;
+        for band in &bands {
+            let part = HighlightHistogram::from_bytes(
+                &HighlightHistogram::of_rows(rows(band.clone())).to_bytes(),
+            )
+            .unwrap();
+            match &mut histogram {
+                Some(h) => h.merge(&part),
+                None => histogram = Some(part),
+            }
+        }
+        let prelude = highlight_prelude(&histogram.unwrap(), WHITE).expect("有余量");
+        let mut moments: Option<HighlightMoments> = None;
+        for band in &bands {
+            let part = HighlightMoments::from_bytes(
+                &HighlightMoments::of_rows(rows(band.clone()), &prelude).to_bytes(),
+            )
+            .unwrap();
+            match &mut moments {
+                Some(m) => m.merge(&part),
+                None => moments = Some(part),
+            }
+        }
+        let plan = highlight_plan(&prelude, &moments.unwrap()).expect("有到斜坡上的像素");
+        let mut stitched = Vec::with_capacity(source.len());
+        let mut changed = 0;
+        for band in &bands {
+            let mut part = rows(band.clone()).to_vec();
+            let above = rows(band.start.saturating_sub(HIGHLIGHT_REACH)..band.start);
+            let below = rows(band.end..(band.end + HIGHLIGHT_REACH).min(height));
+            changed += apply_highlight_rows(&mut part, above, below, WIDTH, &plan);
+            stitched.extend_from_slice(&part);
+        }
+        assert_eq!(
+            recovery_bits(&plan.recovery(changed)),
+            recovery_bits(&expected),
+            "切点 {cuts:?}"
+        );
+        assert!(stitched == whole, "切点 {cuts:?}");
+    }
+}
+
+/// TIFF 方向 `code`（1–8）：输出 (x, y) 取存储的哪个像素（和 `spektrum-raw` 的约定一样）。
+fn oriented(pixels: &[u8], width: usize, code: u8) -> (Vec<u8>, usize) {
+    let height = pixels.len() / (width * PIXEL_BYTES);
+    let (w, h) = (width - 1, height - 1);
+    let (out_w, out_h) = if code >= 5 {
+        (height, width)
+    } else {
+        (width, height)
+    };
+    let mut out = vec![0u8; pixels.len()];
+    for y in 0..out_h {
+        for x in 0..out_w {
+            let (sx, sy) = match code {
+                2 => (w - x, y),
+                3 => (w - x, h - y),
+                4 => (x, h - y),
+                5 => (y, x),
+                6 => (y, h - x),
+                7 => (w - y, h - x),
+                8 => (w - y, x),
+                _ => (x, y),
+            };
+            let from = (sy * width + sx) * PIXEL_BYTES;
+            let to = (y * out_w + x) * PIXEL_BYTES;
+            out[to..to + PIXEL_BYTES].copy_from_slice(&pixels[from..from + PIXEL_BYTES]);
+        }
+    }
+    (out, out_w)
+}
+
+/// 规格 4.6.7：恢复与 8 种方向可交换（邻域对称、统计量是全图的和），先恢复再转向和先转向再恢复逐位相同，
+/// 恢复参数也相同。
+#[test]
+fn recovery_commutes_with_orientation() {
+    let source = mixed_highlights();
+    for code in 1..=8u8 {
+        for threads in [1, 3] {
+            let mut first = source.clone();
+            let a = recover(&mut first, WIDTH, WHITE, threads).expect("有饱和的像素");
+            let (after, _) = oriented(&first, WIDTH, code);
+            let (mut before, out_w) = oriented(&source, WIDTH, code);
+            let b = recover(&mut before, out_w, WHITE, threads).expect("有饱和的像素");
+            assert_eq!(
+                recovery_bits(&a),
+                recovery_bits(&b),
+                "方向 {code}，{threads} 个线程"
+            );
+            assert!(after == before, "方向 {code}，{threads} 个线程");
+        }
+    }
 }

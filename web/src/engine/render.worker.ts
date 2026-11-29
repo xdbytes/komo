@@ -84,6 +84,10 @@ interface WasmWebEngine {
   open_regular_photo: (bytes: Uint8Array) => string;
   open_embedded_preview: (bytes: Uint8Array) => string | undefined;
   open_raw_decoded: (pixels: Uint8Array, metaJson: string) => string;
+  begin_raw_photo: (metaJson: string) => void;
+  upload_raw_block: (x: number, y: number, w: number, h: number, pixels: Uint8Array) => void;
+  commit_raw_photo: (recoveredPixels: number) => string;
+  abort_raw_photo: () => void;
   get_history_snapshot_json: () => string;
   set_paper_locked: (locked: boolean) => void;
   preview_state_json: (json: string) => void;
@@ -408,6 +412,43 @@ ctx.onmessage = async (ev: MessageEvent) => {
           scheduleRender('settled');
         }
         replyOk(id!, meta);
+        break;
+      }
+
+      // 分带解码（D-42 补充三）：建待提交纹理 → 各块按矩形写入（32 MiB 复用缓冲）→ 到齐后安装
+      case 'rawBegin': {
+        const eng = requireEngine();
+        eng.begin_raw_photo(msg.metaJson as string);
+        replyOk(id!, null);
+        break;
+      }
+
+      case 'rawBlock': {
+        const eng = requireEngine();
+        const pixels = new Uint8Array(msg.pixelsBuffer as ArrayBuffer);
+        eng.upload_raw_block(
+          msg.x as number,
+          msg.y as number,
+          msg.width as number,
+          msg.height as number,
+          pixels,
+        );
+        replyOk(id!, null);
+        break;
+      }
+
+      case 'rawCommit': {
+        const eng = requireEngine();
+        const meta = JSON.parse(eng.commit_raw_photo(msg.recoveredPixels as number));
+        if (!msg.deferRender) {
+          scheduleRender('settled');
+        }
+        replyOk(id!, meta);
+        break;
+      }
+
+      case 'rawAbort': {
+        engine?.abort_raw_photo();
         break;
       }
 

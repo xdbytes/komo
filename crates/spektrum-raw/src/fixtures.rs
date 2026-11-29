@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use spektrum_core::input_transform::{CameraColor, Illuminant};
 
-use crate::decode_file;
+use crate::decode_file_unrecovered;
 
 /// 缩小后长边的上限（像素）。
 const LONG_EDGE: u32 = 512;
@@ -191,7 +191,8 @@ fn update_core_dng_fixtures() {
             "{} 不是 raw.pixls.us 上的那一份",
             path.display()
         );
-        let photo = decode_file(&path, u32::MAX).unwrap();
+        // 恢复之前的码值：引擎的测试自己做高光恢复（`chain/dng.rs`）。
+        let photo = decode_file_unrecovered(&path, u32::MAX).unwrap();
         let (width, height) = (photo.width as usize, photo.height as usize);
         let factor = photo.width.max(photo.height).div_ceil(LONG_EDGE) as usize;
         let (small_w, small_h) = (width / factor, height / factor);

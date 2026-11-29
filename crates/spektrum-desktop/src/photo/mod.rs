@@ -10,9 +10,7 @@ use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use rust_i18n::t;
-use spektrum_core::input_transform::{
-    CameraColorError, IccError, SourceColorSpace, recover_highlights,
-};
+use spektrum_core::input_transform::{CameraColorError, IccError, SourceColorSpace};
 use spektrum_core::pipeline::Size;
 use spektrum_photo::{DecodedPhoto, PhotoError};
 use spektrum_raw::{RawError, RawExif, RawExifGps, Unsupported as RawUnsupported};
@@ -91,12 +89,11 @@ impl Photo {
     }
 
     fn open_raw(path: &Path, max_dimension: u32) -> Result<Self, ImportError> {
-        let mut raw = spektrum_raw::decode_file(path, max_dimension).map_err(ImportError::Raw)?;
+        // 高光恢复已在 `spektrum-raw` 的解码流水线里做过（裁切量化 → 高光恢复 → 转向，D-42 补充三）。
+        let raw = spektrum_raw::decode_file(path, max_dimension).map_err(ImportError::Raw)?;
         let color_space =
             SourceColorSpace::from_camera(&raw.camera).map_err(ImportError::CameraColor)?;
-        let recovery = recover_highlights(&mut raw.pixels, raw.width as usize, &raw.camera)
-            .map_err(ImportError::CameraColor)?;
-        if let Some(recovery) = recovery {
+        if let Some(recovery) = &raw.highlights {
             log::info!(
                 "高光恢复：饱和电平 {:.3?}，余量 {:.2} 档，改动 {} 个像素",
                 recovery.saturation,

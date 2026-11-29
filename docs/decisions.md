@@ -797,3 +797,10 @@
 - 什么情况下重新考虑：W0 实测表明单线程建表耗时不可接受时，先评估 OPFS 缓存已建 f32 表，再评估 WASM 多线程（COOP/COEP）；W1/W5 实测 45 MP 单线程去马赛克耗时影响口碑时，可为 `RAW Worker` 单独评估多核渐进增强；收到商标异议时按 D-11 重新评估网页商品名策略。
 - 补充（2026-11-28，W1 真机验证拍板）：`rawler 0.8.0` 在 `src/decompressors/crx/decoder.rs` 仅用于 `debug!` 日志的 `std::time::Instant::now()` 会在 `wasm32-unknown-unknown` 上直接触发 `panic`（WASM `unreachable`），导致全部 Canon `.cr3` 无法在浏览器内解码。经项目所有者批准，在 `vendor/rawler-0.8.0` 通过 `[patch.crates-io]` 仅对该调试计时加 `#[cfg(not(target_arch = "wasm32"))]`（LGPL-2.1 第 3 条改按 GPL-3.0-or-later 合规，桌面端零变化，详见 `vendor/README.md`）；待上游发布修复版后切回 crates.io 原包。
 - 补充二（2026-11-28，W4 开工前拍板）：① **取消 Web 端内置示例样张功能**，暗房工作台直接以空状态欢迎卡承接用户本地照片（更纯粹、零首屏大图流量与版权负担）；② 正式域名暂未确定，W4 构建期通过环境变量 `VITE_SITE_URL`（配占位域名）注入 `canonical` / `hreflang` / `sitemap.xml` / OpenGraph，并同时产出通用 Cloudflare Pages（`_headers`）与 Vercel（`vercel.json`）CSP 静态托管模板。
+- 补充三（2026-11-29，项目所有者按设计稿 [`docs/web-plans/raw-band-parallel.md`](web-plans/raw-band-parallel.md) 第 10 节默认拍板；对应 `IN-01`、`WEB-02`、`WEB-04`、`UX-05`、`PERF-01`）：
+  1. **RAW Worker 的多核渐进增强走“多 Worker 分带”，不走 WASM 多线程**：协调 Worker 解包、线性化后按行带切分，交给多个普通 Web Worker 各跑同一份去马赛克、裁切量化、高光恢复与转向，结果与单 Worker 逐位相同；不用 SharedArrayBuffer、COOP/COEP 与 nightly `build-std`，任何静态托管都能用。上面“什么情况下重新考虑”里“评估 WASM 多线程（COOP/COEP）”一句对 RAW 解码不再适用。
+  2. **高光恢复挪进 `spektrum-raw` 的解码流水线**，顺序改为“裁切量化 → 高光恢复 → 转向”（两种顺序已证明逐位相同：恢复只看对称邻域与全图整数统计量，与 TIFF 8 种方向可交换）；`RawPhoto` 带上恢复结果，桌面 `photo/mod.rs` 与 `spektrum-web-raw` 外面那次 `recover_highlights` 调用删掉，桌面输出逐位不变。
+  3. **带数与内存**：带 Worker 最多 6 个（`hardwareConcurrency − 2`，至少 2）；`navigator.deviceMemory` ≤ 8 GB 的机器 40 MP 以上降到 4 个；每带至少 384 行；裁切后总像素 < 800 万走单 Worker（阈值 R0 实测再定）。总峰值约 2 GB（单 Worker 约 1.2 GB），分摊在各 Worker 里，用完全部 `terminate()` 回收。
+  4. **第一版不覆盖** LinearRaw DNG 与带 OpcodeList3 的 DNG，照旧走单 Worker；任一带 Worker 出错、崩溃或 OOM 时全部终止，自动用单 Worker 重解一次。
+  5. **闸门**：M1 Pro 上的 Chrome 解 `SonyA7CR_山城`（61 MP）从 RAW 解码开始到 GPU 纹理就绪 ≤ 2.5 s；达不到就停下，带数据回来找项目所有者。Safari 26+、Firefox 不慢于单 Worker 且逐位相同。
+  - 什么情况下重新考虑：WASM 多线程（`build-std` 稳定、无需 nightly）且主流托管默认支持 COOP/COEP 时，可再比较两种方案；带 OpcodeList3 的高像素 DNG 成为常见输入时，按设计稿第 6 节把 OpcodeList3 放到拼图之后再做；实测内存吃紧时按设计稿第 5.3 节在带内再分小段。

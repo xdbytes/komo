@@ -1,22 +1,55 @@
 /**
- * RAW Worker 生命周期管理器（D-42）：
+ * RAW 解码调度（D-42，D-42 补充三“多 Worker 分带”，设计稿 docs/web-plans/raw-band-parallel.md）：
  * - 严格懒加载：未打开 RAW 前绝不创建 Worker，浏览器零下载 spektrum-web-raw.wasm；
- * - 解码途中切图立即 terminate() 秒杀旧任务并 100% 回收线性内存；
- * - 解码完成后启动 15 秒空闲倒计时，超时自动 terminate() 将峰值内存归还操作系统；
- * - 捕获 worker.onerror（如 panic = "abort"）做故障隔离并自动清理，下次按需重建。
+ * - 模块只编译一次：主线程 `WebAssembly.compileStreaming` 后把 `WebAssembly.Module` 发给各 Worker 实例化；
+ * - 协调 Worker 解包、线性化后按行带切开，交给 K 个带 Worker 各跑同一份去马赛克 → 裁切量化 → 两道汇合
+ *   （直方图、二阶矩，主线程只当不透明字节转发）→ 高光恢复 → 转向，各块零拷贝交给 Render Worker；
+ *   结果与单 Worker 整图解码逐位相同（spektrum-raw 的测试守着）；
+ * - 不能分带（LinearRaw、带 OpcodeList3 的 DNG）或像素太少时，协调 Worker 自己整图解完（单 Worker 路径）；
+ * - 任一带 Worker 出错、崩溃或 OOM：全部终止，自动用单 Worker 重解一次；
+ * - 切图立即 terminate() 全部 Worker 并 100% 回收线性内存；每次解完也全部 terminate()。
  */
 
 import type { RawWorkerStatus } from './types';
 
-const IDLE_TERMINATE_MS = 15_000;
+/** 带 Worker 最多几个（D-42 补充三第 3 条：6→8 只多约 11% 吞吐，内存却多三分之一）。 */
+const MAX_BANDS = 6;
+/** 裁切后总像素少于这个走单 Worker（并行开销不划算）。 */
+const MIN_BANDED_PIXELS = 8_000_000;
+/** `navigator.deviceMemory` ≤ 8 GB 的机器，这么多像素以上最多 4 带。 */
+const LOW_MEMORY_GB = 8;
+const LOW_MEMORY_PIXELS = 40_000_000;
+const LOW_MEMORY_MAX_BANDS = 4;
 
-export interface RawDecodeOutput {
-  width: number;
-  height: number;
-  metaJson: string;
-  wasmLoadMs: number;
-  decodeMs: number;
-  pixelsBuffer: ArrayBuffer;
+/** 开发用：`localStorage['spektrum.rawBands'] = '1'` 强制单 Worker，`'6'` 等强制带数（对比逐位与耗时）。 */
+function forcedBands(): number | null {
+  try {
+    const v = globalThis.localStorage?.getItem('spektrum.rawBands');
+    if (!v) return null;
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 ? Math.min(n, 16) : null;
+  } catch {
+    return null;
+  }
+}
+
+function deviceMemoryGb(): number | null {
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return typeof mem === 'number' && mem > 0 ? mem : null;
+}
+
+/** 带数 K（设计稿第 5.2 节）：`pixels` 未知时按最保守的内存规则估，用于预热。 */
+export function rawBandCount(pixels: number | null): number {
+  const forced = forcedBands();
+  if (forced !== null) return forced;
+  const cores = navigator.hardwareConcurrency || 4;
+  let k = Math.min(MAX_BANDS, Math.max(2, cores - 2));
+  const mem = deviceMemoryGb();
+  if (mem !== null && mem <= LOW_MEMORY_GB && (pixels === null || pixels >= LOW_MEMORY_PIXELS)) {
+    k = Math.min(k, LOW_MEMORY_MAX_BANDS);
+  }
+  if (pixels !== null && pixels < MIN_BANDED_PIXELS) return 1;
+  return k;
 }
 
 export class RawCancelledError extends Error {
@@ -26,15 +59,124 @@ export class RawCancelledError extends Error {
   }
 }
 
-export class RawWorkerManager {
-  private worker: Worker | null = null;
-  private idleTimer: ReturnType<typeof setTimeout> | null = null;
-  private nextJobId = 1;
-  private activeJob: {
-    id: number;
-    resolve: (v: RawDecodeOutput) => void;
-    reject: (e: Error) => void;
-  } | null = null;
+/** 单 Worker 路径的结果：整张像素，由调用方交给 Render Worker（`openRawDecoded`）。 */
+export interface RawWholeOutput {
+  kind: 'whole';
+  width: number;
+  height: number;
+  metaJson: string;
+  wasmLoadMs: number;
+  decodeMs: number;
+  pixelsBuffer: ArrayBuffer;
+  bands: 1;
+  /** 为什么没分带（日志用）。 */
+  reason: string;
+}
+
+/** 分带路径的结果：各块已经写进 Render Worker 的待提交纹理，调用方只需 `commit`。 */
+export interface RawBandedOutput {
+  kind: 'banded';
+  width: number;
+  height: number;
+  metaJson: string;
+  wasmLoadMs: number;
+  decodeMs: number;
+  bands: number;
+  recoveredPixels: number;
+  /** 各阶段耗时（ms，从 decode 开始算），日志与测量用。 */
+  phases: { prepare: number; split: number; histograms: number; moments: number; blocks: number };
+}
+
+export type RawDecodeOutput = RawWholeOutput | RawBandedOutput;
+
+/** 分带路径把各块交给 Render Worker 的出口。 */
+export interface RawBlockSink {
+  begin(metaJson: string): Promise<void>;
+  block(x: number, y: number, width: number, height: number, buffer: ArrayBuffer): Promise<void>;
+  abort(): void;
+}
+
+interface Pending {
+  resolve: (v: Record<string, unknown>) => void;
+  reject: (e: Error) => void;
+}
+
+/** 一个 RAW Worker（协调或带）：按 id 收发消息，崩溃时让所有在等的调用失败。 */
+class RawWorker {
+  readonly worker: Worker;
+  private nextId = 1;
+  private pending = new Map<number, Pending>();
+  private dead: Error | null = null;
+  readonly ready: Promise<number>;
+
+  constructor(module: WebAssembly.Module | null, wasmBaseUrl: string, onCrash: (msg: string) => void) {
+    this.worker = new Worker(new URL('./raw.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (ev: MessageEvent) => {
+      const msg = ev.data as { id: number; ok: boolean; error?: string } & Record<string, unknown>;
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      this.pending.delete(msg.id);
+      if (msg.ok) p.resolve(msg);
+      else p.reject(new Error(String(msg.error)));
+    };
+    this.worker.onerror = (ev: ErrorEvent) => {
+      // 隔离 wasm32 panic = "abort" 或 OOM：让在等的调用失败，由调度方终止并回退
+      ev.preventDefault?.();
+      const text = ev.message || 'RAW Worker 发生异常中止（已隔离）';
+      this.fail(new Error(text));
+      onCrash(text);
+    };
+    // 极少数浏览器不能结构化克隆 WebAssembly.Module（DataCloneError）：退回按 URL 加载
+    this.ready = this.call({ type: 'init', module, wasmBaseUrl })
+      .catch((err: unknown) => {
+        if (module && err instanceof Error && err.name === 'DataCloneError') {
+          return this.call({ type: 'init', module: null, wasmBaseUrl });
+        }
+        throw err;
+      })
+      .then((r) => Number(r.wasmLoadMs));
+    // 预热了却没用上就被终止的 Worker：别让它的 ready 变成未处理的拒绝
+    this.ready.catch(() => {});
+  }
+
+  call(msg: Record<string, unknown>, transfer: Transferable[] = []): Promise<Record<string, unknown>> {
+    if (this.dead) return Promise.reject(this.dead);
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      try {
+        this.worker.postMessage({ ...msg, id }, transfer);
+      } catch (err) {
+        this.pending.delete(id);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  }
+
+  fail(err: Error) {
+    if (!this.dead) this.dead = err;
+    for (const p of this.pending.values()) p.reject(err);
+    this.pending.clear();
+  }
+
+  terminate(err: Error) {
+    this.worker.terminate();
+    this.fail(err);
+  }
+}
+
+export class RawDecodePool {
+  private readonly wasmBaseUrl: string;
+  /** 编译好的模块（只编译一次；浏览器不支持跨 Worker 传 Module 时为 null，各自按 URL 加载）。 */
+  private modulePromise: Promise<WebAssembly.Module | null> | null = null;
+  private workers = new Set<RawWorker>();
+  /** 预热好的带 Worker（下次 decode 直接用）。 */
+  private warm: RawWorker[] = [];
+  /** 解码任务的代号：新任务或取消时加一，旧任务在每个 await 之后自查，过时就停。 */
+  private generation = 0;
+  /** terminateNow 的代号：预热只被它取消，不被新任务取消。 */
+  private epoch = 0;
+  private activeReject: ((e: Error) => void) | null = null;
 
   private status: RawWorkerStatus = {
     state: 'unloaded',
@@ -46,10 +188,9 @@ export class RawWorkerManager {
   };
 
   private listeners = new Set<(s: RawWorkerStatus) => void>();
-  private readonly wasmBaseUrl: string;
 
   constructor(wasmBaseUrl: string) {
-    this.wasmBaseUrl = wasmBaseUrl;
+    this.wasmBaseUrl = wasmBaseUrl.replace(/\/?$/, '/');
   }
 
   getStatus(): RawWorkerStatus {
@@ -68,136 +209,328 @@ export class RawWorkerManager {
     for (const cb of this.listeners) cb(snap);
   }
 
-  private clearIdleTimer() {
-    if (this.idleTimer !== null) {
-      clearTimeout(this.idleTimer);
-      this.idleTimer = null;
+  private compiledModule(): Promise<WebAssembly.Module | null> {
+    if (!this.modulePromise) {
+      const url = `${this.wasmBaseUrl}wasm/raw/spektrum_web_raw_bg.wasm`;
+      this.modulePromise = (async () => {
+        try {
+          if (typeof WebAssembly.compileStreaming === 'function') {
+            return await WebAssembly.compileStreaming(fetch(url));
+          }
+          const bytes = await (await fetch(url)).arrayBuffer();
+          return await WebAssembly.compile(bytes);
+        } catch {
+          // MIME 不对、CSP 等：各 Worker 自己按 URL 加载（依赖 HTTP 缓存）
+          this.modulePromise = null;
+          return null;
+        }
+      })();
     }
+    return this.modulePromise;
   }
 
-  private armIdleTimer() {
-    this.clearIdleTimer();
-    this.idleTimer = setTimeout(() => {
-      if (!this.activeJob && this.worker) {
-        this.terminateNow('idle-timeout');
-      }
-    }, IDLE_TERMINATE_MS);
+  private spawn(module: WebAssembly.Module | null): RawWorker {
+    const w = new RawWorker(module, this.wasmBaseUrl, () => this.onCrash());
+    this.workers.add(w);
+    return w;
   }
 
-  /** 立刻终止 RAW Worker 并释放全部 1.2 GB WASM 线性内存。 */
+  private onCrash() {
+    this.emit({
+      state: 'error',
+      crashRecoverCount: this.status.crashRecoverCount + 1,
+    });
+  }
+
+  private kill(w: RawWorker) {
+    if (!this.workers.delete(w)) return;
+    w.terminate(new RawCancelledError());
+    this.emit({ terminateCount: this.status.terminateCount + 1 });
+  }
+
+  /** 预热的带 Worker 补到 k 个。 */
+  private ensureWarm(module: WebAssembly.Module | null, k: number) {
+    while (this.warm.length < k) this.warm.push(this.spawn(module));
+  }
+
+  private dropWarm() {
+    for (const w of this.warm) this.kill(w);
+    this.warm = [];
+  }
+
+  /** 认出是 RAW 时就调用：编译模块并预热带 Worker（与读文件、内嵌预览并行）。 */
+  prewarm() {
+    const k = rawBandCount(null);
+    if (k < 2) return;
+    const epoch = this.epoch;
+    void this.compiledModule().then((module) => {
+      if (epoch === this.epoch) this.ensureWarm(module, k);
+    });
+  }
+
+  /** 立刻终止全部 RAW Worker 并释放全部线性内存；正在等的解码以 RawCancelledError 结束。 */
   terminateNow(_reason = 'manual') {
-    this.clearIdleTimer();
-    if (this.activeJob) {
-      const job = this.activeJob;
-      this.activeJob = null;
-      job.reject(new RawCancelledError());
-    }
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-      this.emit({
-        state: 'terminated',
-        terminateCount: this.status.terminateCount + 1,
-      });
-    }
-  }
-
-  private ensureWorker(): Worker {
-    if (this.worker) return this.worker;
-    const worker = new Worker(new URL('./raw.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (ev: MessageEvent) => {
-      const msg = ev.data;
-      const job = this.activeJob;
-      if (!job || msg.id !== job.id) return;
-      this.activeJob = null;
-      if (msg.ok) {
-        this.emit({
-          state: 'idle',
-          wasmLoadedEver: true,
-          lastDecodeMs: msg.decodeMs,
-          lastError: null,
-        });
-        this.armIdleTimer();
-        job.resolve({
-          width: msg.width,
-          height: msg.height,
-          metaJson: msg.metaJson,
-          wasmLoadMs: msg.wasmLoadMs,
-          decodeMs: msg.decodeMs,
-          pixelsBuffer: msg.pixelsBuffer as ArrayBuffer,
-        });
-      } else {
-        this.emit({
-          state: 'idle',
-          wasmLoadedEver: true,
-          lastError: msg.error,
-        });
-        this.armIdleTimer();
-        job.reject(new Error(String(msg.error)));
-      }
-    };
-
-    worker.onerror = (ev: ErrorEvent) => {
-      // 隔离 wasm32 panic = "abort" 或 OOM：终止受损 Worker，主渲染器毫发无伤，下次自动重建
-      this.clearIdleTimer();
-      worker.terminate();
-      if (this.worker === worker) {
-        this.worker = null;
-      }
-      const errMsg = ev.message || 'RAW Worker 发生异常中止（已隔离并将在下次自动重建）';
-      this.emit({
-        state: 'error',
-        terminateCount: this.status.terminateCount + 1,
-        crashRecoverCount: this.status.crashRecoverCount + 1,
-        lastError: errMsg,
-      });
-      if (this.activeJob) {
-        const job = this.activeJob;
-        this.activeJob = null;
-        job.reject(new Error(errMsg));
-      }
-    };
-
-    this.worker = worker;
-    return worker;
+    this.generation++;
+    this.epoch++;
+    const reject = this.activeReject;
+    this.activeReject = null;
+    const had = this.workers.size > 0;
+    for (const w of [...this.workers]) this.kill(w);
+    this.warm = [];
+    if (reject) reject(new RawCancelledError());
+    if (had) this.emit({ state: 'terminated' });
   }
 
   /**
-   * 解码内存中的 RAW 文件字节：
-   * - 若已有旧任务在运行，立即 terminate() 秒取消并回收内存；
-   * - 若上一次解的是高像素大图（> 24 MP），先回收再启新实例以防线性内存堆顶叠加 OOM；
-   * - 常规尺寸且空闲时复用已加载好的 WASM 实例，避免每次切图重编译 4.3 MiB WASM。
+   * 解码 RAW 文件字节。分带路径下各块经 `sink` 写进 Render Worker 的待提交纹理（调用方随后 commit）；
+   * 单 Worker 路径返回整张像素。`reload` 用于带 Worker 出错后单 Worker 重解（原缓冲已转交）。
    */
-  private lastDecodedPixels = 0;
-
-  decode(buffer: ArrayBuffer, fileName: string, maxDimension: number): Promise<RawDecodeOutput> {
-    if (this.worker && (this.activeJob !== null || this.lastDecodedPixels > 24_000_000)) {
-      this.terminateNow('switch-photo');
+  async decode(
+    buffer: ArrayBuffer,
+    fileName: string,
+    maxDimension: number,
+    sink: RawBlockSink,
+    reload: () => Promise<ArrayBuffer>,
+  ): Promise<RawDecodeOutput> {
+    // 新任务：先取消旧的（保留已预热的带 Worker）
+    if (this.activeReject) {
+      for (const w of [...this.workers]) if (!this.warm.includes(w)) this.kill(w);
+      const reject = this.activeReject;
+      this.activeReject = null;
+      reject(new RawCancelledError());
     }
-    this.clearIdleTimer();
-    const worker = this.ensureWorker();
-    const id = this.nextJobId++;
+    const gen = ++this.generation;
     this.emit({ state: 'decoding', lastError: null });
 
-    return new Promise<RawDecodeOutput>((resolve, reject) => {
-      this.activeJob = {
-        id,
-        resolve: (out) => {
-          this.lastDecodedPixels = out.width * out.height;
-          resolve(out);
-        },
-        reject,
+    const cancelled = new Promise<never>((_, reject) => {
+      this.activeReject = reject;
+    });
+    cancelled.catch(() => {});
+    const race = <T>(p: Promise<T>) => Promise.race([p, cancelled]);
+    /** 每个 await 之后调用：任务过时（切图、取消）就停，绝不再碰 Worker 或 Render Worker。 */
+    const check = () => {
+      if (gen !== this.generation) throw new RawCancelledError();
+    };
+
+    const t0 = performance.now();
+    try {
+      let out: RawDecodeOutput;
+      try {
+        out = await race(this.decodeOnce(buffer, fileName, maxDimension, sink, race, check, t0));
+      } catch (err) {
+        if (err instanceof RawCancelledError || gen !== this.generation) throw err;
+        // 只有分带阶段出错（含带 Worker 崩溃、OOM）才回退；解包阶段的错误（文件坏、不支持）照常报
+        if (!(err as { banded?: boolean }).banded) throw err;
+        sink.abort();
+        for (const w of [...this.workers]) this.kill(w);
+        this.warm = [];
+        const message = err instanceof Error ? err.message : String(err);
+        console.warn('[Spektrum] RAW 分带解码失败，改用单 Worker 重解：', message);
+        const again = await race(reload());
+        check();
+        out = await race(this.decodeSingle(again, fileName, maxDimension, t0, `分带失败：${message}`));
+      }
+      check();
+      this.activeReject = null;
+      this.dropWarm();
+      this.emit({
+        state: 'terminated',
+        wasmLoadedEver: true,
+        lastDecodeMs: out.decodeMs,
+        lastError: null,
+      });
+      return out;
+    } catch (err) {
+      if (gen === this.generation) {
+        this.activeReject = null;
+        for (const w of [...this.workers]) this.kill(w);
+        this.warm = [];
+        if (!(err instanceof RawCancelledError)) {
+          this.emit({
+            state: 'error',
+            wasmLoadedEver: true,
+            lastError: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+      throw err;
+    }
+  }
+
+  /** 单 Worker：一个 Worker 整图解完。 */
+  private async decodeSingle(
+    buffer: ArrayBuffer,
+    fileName: string,
+    maxDimension: number,
+    t0: number,
+    reason: string,
+  ): Promise<RawWholeOutput> {
+    const module = await this.compiledModule();
+    const w = this.spawn(module);
+    try {
+      const wasmLoadMs = await w.ready;
+      const r = await w.call({ type: 'decode', fileName, maxDimension, buffer }, [buffer]);
+      return {
+        kind: 'whole',
+        width: Number(r.width),
+        height: Number(r.height),
+        metaJson: String(r.metaJson),
+        wasmLoadMs,
+        decodeMs: performance.now() - t0,
+        pixelsBuffer: r.pixelsBuffer as ArrayBuffer,
+        bands: 1,
+        reason,
       };
-      worker.postMessage(
-        {
-          id,
-          wasmBaseUrl: this.wasmBaseUrl,
-          fileName,
-          maxDimension,
-          buffer,
-        },
+    } finally {
+      this.kill(w);
+    }
+  }
+
+  private async decodeOnce(
+    buffer: ArrayBuffer,
+    fileName: string,
+    maxDimension: number,
+    sink: RawBlockSink,
+    race: <T>(p: Promise<T>) => Promise<T>,
+    check: () => void,
+    t0: number,
+  ): Promise<RawDecodeOutput> {
+    const module = await this.compiledModule();
+    check();
+    const coordinator = this.spawn(module);
+    // 带 Worker 与协调 Worker 的解包并行实例化
+    this.ensureWarm(module, rawBandCount(null));
+    let coordinatorAlive = true;
+    const releaseCoordinator = () => {
+      if (coordinatorAlive) {
+        coordinatorAlive = false;
+        this.kill(coordinator);
+      }
+    };
+    try {
+      const wasmLoadMs = await coordinator.ready;
+      check();
+      const prep = await coordinator.call(
+        { type: 'prepare', fileName, maxDimension, buffer },
         [buffer],
       );
-    });
+      check();
+      const tPrepare = performance.now() - t0;
+      const pixels = Number(prep.pixelCount);
+      const k = prep.bandable ? rawBandCount(pixels) : 1;
+      if (k < 2) {
+        // 单 Worker 路径：协调 Worker 自己整图解完，预热的带 Worker 用不上
+        this.dropWarm();
+        const r = await coordinator.call({ type: 'develop' });
+        check();
+        return {
+          kind: 'whole',
+          width: Number(r.width),
+          height: Number(r.height),
+          metaJson: String(r.metaJson),
+          wasmLoadMs,
+          decodeMs: performance.now() - t0,
+          pixelsBuffer: r.pixelsBuffer as ArrayBuffer,
+          bands: 1,
+          reason: prep.bandable ? `像素少（${(pixels / 1e6).toFixed(1)} MP）` : '不能分带（LinearRaw 或 OpcodeList3）',
+        };
+      }
+
+      // 带 Worker：先用预热的，不够再起，多了就关
+      const bandWorkers = this.warm.splice(0, k);
+      this.dropWarm();
+      while (bandWorkers.length < k) bandWorkers.push(this.spawn(module));
+
+      const split = await coordinator.call({ type: 'split', bands: k });
+      check();
+      // 各带输入都已拷出：立即归还协调 Worker 的线性内存（约 670 MB）
+      releaseCoordinator();
+      const tSplit = performance.now() - t0;
+      const metaJson = String(split.metaJson);
+      const inputs = split.buffers as ArrayBuffer[];
+      const used = bandWorkers.splice(0, inputs.length);
+      for (const w of bandWorkers) this.kill(w);
+
+      const begun = sink.begin(metaJson);
+      const tagged = <T>(p: Promise<T>) =>
+        p.catch((e: unknown) => {
+          const err = e instanceof Error ? e : new Error(String(e));
+          if (!(err instanceof RawCancelledError)) (err as { banded?: boolean }).banded = true;
+          throw err;
+        });
+
+      const histograms = await race(
+        tagged(
+          Promise.all(
+            used.map(async (w, i) => {
+              await w.ready;
+              check();
+              const r = await w.call({ type: 'band', buffer: inputs[i] }, [inputs[i]]);
+              return r.histogram as ArrayBuffer;
+            }),
+          ),
+        ),
+      );
+      check();
+      const tHist = performance.now() - t0;
+      const moments = await race(
+        tagged(
+          Promise.all(
+            used.map(async (w) => {
+              const r = await w.call({ type: 'moments', histograms });
+              return (r.moments as ArrayBuffer | null) ?? null;
+            }),
+          ),
+        ),
+      );
+      check();
+      const tMoments = performance.now() - t0;
+      // 每一带算出来的“要不要恢复”都一样（同一份合并后的直方图）
+      const allMoments = moments.every((m) => m !== null) ? (moments as ArrayBuffer[]) : null;
+      await race(tagged(begun));
+      check();
+      let recoveredPixels = 0;
+      await race(
+        tagged(
+          Promise.all(
+            used.map(async (w) => {
+              const r = await w.call({ type: 'finish', moments: allMoments });
+              recoveredPixels += Number(r.recoveredPixels);
+              const pixelsBuffer = r.pixelsBuffer as ArrayBuffer;
+              // 交出矩形后立刻终止这个带 Worker，归还它的线性内存
+              this.kill(w);
+              check();
+              await sink.block(
+                Number(r.x),
+                Number(r.y),
+                Number(r.width),
+                Number(r.height),
+                pixelsBuffer,
+              );
+            }),
+          ),
+        ),
+      );
+      const tBlocks = performance.now() - t0;
+      return {
+        kind: 'banded',
+        width: Number(split.width),
+        height: Number(split.height),
+        metaJson,
+        wasmLoadMs,
+        decodeMs: tBlocks,
+        bands: used.length,
+        recoveredPixels,
+        phases: {
+          prepare: tPrepare,
+          split: tSplit,
+          histograms: tHist,
+          moments: tMoments,
+          blocks: tBlocks,
+        },
+      };
+    } finally {
+      releaseCoordinator();
+    }
   }
 }

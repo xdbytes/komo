@@ -48,7 +48,7 @@
 
 - 有 ICC 配置时，外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，由引擎解析（第 5 节，D-14）。外壳不自己读 ICC。
 - 没有 ICC 配置时，用第 4.4 节由色度坐标构造；`SourceColorSpace::srgb()` 就是这样构造的 sRGB。16 位 TIFF 没有 ICC 配置时按 sRGB 处理，外壳在界面上提示（2026-11-22 定，D-17）。
-- RAW：外壳把 DNG 的相机色彩标签原样放进 `CameraColor` 交给 `SourceColorSpace::from_camera`，由引擎按 DNG 规范第 6 章构造（第 4.5 节，D-24）。像素是相机原生的线性 RGB，没有白平衡，0 是黑电平、65535 是白电平；外壳解码以后先调用 `recover_highlights`（第 4.6 节）再上传。
+- RAW：外壳把 DNG 的相机色彩标签原样放进 `CameraColor` 交给 `SourceColorSpace::from_camera`，由引擎按 DNG 规范第 6 章构造（第 4.5 节，D-24）。像素是相机原生的线性 RGB，没有白平衡，0 是黑电平、65535 是白电平；高光恢复（第 4.6 节）由 `spektrum-raw` 的解码流水线在裁切量化之后、转向之前做完，交出来的像素已经恢复过（D-42 补充三）。
 - 构造时检查，不通过就报错、不渲染：
   - 原色矩阵 C 的元素都是有限数，行列式的绝对值不小于 10⁻⁶（常见配置在 0.16 到 0.44 之间）；
   - 曲线参数都是有限数，参数曲线类型只能是 0–4，类型 1、2 的 a ≠ 0，查表曲线至少 2 项；
@@ -280,7 +280,7 @@ w = CM(g) · XYZ(白点，Y = 1)（规范第 101 页），按最大分量归一�
 
 传感器的三个通道不是同时饱和的：白平衡后，绿通常最先到顶，红、蓝还有约 0.7–1.5 档。v6 以前一律裁到相机白，两种数据被丢掉：(a) 没有通道饱和、只是某个通道超过相机白；(b) 部分通道饱和，别的通道还有读数。这一步让 (a) 原样保留、(b) 用没饱和的通道估计饱和的通道；(c) 三个通道都饱和时是中性的白。
 
-在外壳解码之后、上传之前做一次，逐像素，在面积平均之前，结果写回同一份 16 位像素。只有一份实现（f64，CPU，和第 4.5 节一样），GPU 没有它的副本；不放进着色器，是因为它要看 5 × 5 的邻域，放进着色器的话每次换渲染尺寸都要对整幅原图重做（4500 万像素约 80–100 ms，现在几毫秒）。
+在 RAW 解码流水线里做一次（裁切量化之后、转向之前，4.6.7），逐像素，在面积平均之前，结果写回同一份 16 位像素。只有一份实现（f64，CPU，和第 4.5 节一样），GPU 没有它的副本；不放进着色器，是因为它要看 5 × 5 的邻域，放进着色器的话每次换渲染尺寸都要对整幅原图重做（4500 万像素约 80–100 ms，现在几毫秒）。
 
 记 x_k = q_k / 65535，w 是相机白（4.5.6），x′_k = x_k / w_k 是白平衡后的值，1 是相机白。
 
@@ -360,6 +360,22 @@ X_k = o_k · w_k（回到没有白平衡的相机值），m = max(1, max_k X_k)�
 
 269 张样张的相机白里绿都是最大的，绿总是先饱和；红、蓝要估的只有绿已经饱和以后的那一段，红、蓝上差 0.006 档不值得换掉绿上选定的值。
 
+
+#### 4.6.7 分段计算与方向（D-42 补充三）
+
+为了让 Web 端把 RAW 解码分给多个 Worker（设计稿 `docs/web-plans/raw-band-parallel.md`），同一份实现拆成可以分段调用的几步，`recover_highlights` 本身就由它们组成：
+
+| 步骤 | 接口 | 分段规则 |
+|---|---|---|
+| 4.6.1 直方图 | `HighlightHistogram::of_rows`、`merge` | `u64` 计数，任意分段算完相加 |
+| 4.6.1、4.6.4 饱和电平与余量 | `highlight_prelude` | 由合并后的直方图算，没有余量返回 `None` |
+| 4.6.3 二阶矩 | `HighlightMoments::of_rows`、`merge` | 码值乘积的 `u64` 精确和，任意分段相加 |
+| 4.6.3、4.6.4 回归系数 | `highlight_plan` | 由合并后的二阶矩算，没有到斜坡上的像素返回 `None` |
+| 4.6.5 逐像素写回 | `apply_highlight_rows` | 一段行加上、下各至多 `HIGHLIGHT_REACH` = 2 行**改动前**的邻行 |
+
+直方图和二阶矩有固定的小端字节布局（`to_bytes` / `from_bytes`），前端只当不透明字节转发。统计量是精确整数和，逐像素那一步只看改动前的值，所以任意分段的结果和整图一次算完逐位相同（测试 `staged_entry_points_match_recover`）。
+
+**与方向可交换**：4.6.2 的邻域是对称的 3 × 3、5 × 5 取最大值，统计量是全图的和，所以恢复与 TIFF 的 8 种方向可交换：先恢复再转向和先转向再恢复逐位相同，恢复参数也相同（测试 `recovery_commutes_with_orientation`）。因此 `spektrum-raw` 在传感器方向上恢复，顺序是“裁切量化 → 高光恢复 → 转向”；分带时每带在自己的行带上恢复、各自转向，不需要跨带交换像素。
 ## 5. ICC 配置的解析 `from_icc`
 
 只读第 2 节用到的几样东西，其余标签一概不看。ICC 文件里的数一律是大端（ICC.1:2022 第 7.1 节）。
@@ -378,7 +394,7 @@ X_k = o_k · w_k（回到没有白平衡的相机值），m = max(1, max_k X_k)�
 
 第 4.5 节在 `spektrum_core::input_transform::camera`，同样全部 f64：`illuminant_temperature`、`xy_temperature`、`light_source_temperature`、`spectrum_xy`、`calibrations`、`normalize_forward_matrix`、`calibration_weight`、`interpolate`、`neutral_to_xy`、`white_xy`、`camera_white`、`map_white`、`camera_to_pcs`、`from_solution`，`solve` 串起全部步骤并返回中间结果。它只在构造说明时跑一次，GPU 没有它的副本。
 
-第 4.6 节在 `spektrum_core::input_transform::highlights`，f64，`saturation_levels`、`weights`、`coefficients`、`estimate`、`encode` 和小节对应，`recover_highlights` 串起来、原地改 16 位像素。每次打开照片跑一次，GPU 也没有它的副本。
+第 4.6 节在 `spektrum_core::input_transform::highlights`，f64，`saturation_levels`、`weights`、`coefficients`、`estimate`、`encode` 和小节对应，`recover_highlights` 串起来、原地改 16 位像素；4.6.7 的分段接口是同一份实现拆开的几步（`recover` 由它们组成）。每次打开照片跑一次（由 `spektrum-raw` 调用），GPU 也没有它的副本。
 
 参考实现就是规格的可执行版本：只求清楚和精确，不求快。GPU 版本和规格不一致时，以参考实现为准判断对错，先确认参考实现符合本文档。
 

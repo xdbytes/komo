@@ -241,6 +241,14 @@ export interface RenderTransport {
     metaJson: string,
     opts?: { deferRender?: boolean },
   ): Promise<PhotoMeta>;
+  /** 分带解码（D-42 补充三）：建待提交纹理，暂不改当前显示。 */
+  rawBegin(metaJson: string): Promise<void>;
+  /** 分带解码：一块输出空间里的矩形（`RGBA16`，Transfer）。 */
+  rawBlock(x: number, y: number, width: number, height: number, pixelsBuffer: ArrayBuffer): Promise<void>;
+  /** 分带解码：各块到齐后安装照片。 */
+  rawCommit(recoveredPixels: number, opts?: { deferRender?: boolean }): Promise<PhotoMeta>;
+  /** 丢掉没提交的分块 RAW。 */
+  rawAbort(): void;
   previewState(state: EditState): void;
   commitState(state: EditState): Promise<HistorySnapshot>;
   undo(): Promise<HistorySnapshot>;

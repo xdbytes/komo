@@ -9,8 +9,12 @@
 //! 4. OpcodeList2。
 //! 5. 拜耳阵列去马赛克（`demosaic`，规格 `docs/specs/demosaic.md`）；LinearRaw 不用。
 //! 6. OpcodeList3。
-//! 7. 默认裁切、方向（`output`），量化成 16 位：0 是黑电平、65535 是白电平，相机原生的 RGB，
-//!    没有白平衡。
+//! 7. 默认裁切，量化成 16 位（`develop`）：0 是黑电平、65535 是白电平，相机原生的 RGB，没有白平衡。
+//! 8. 高光恢复（引擎的 `recover_highlights`，输入转换规格 4.6），在传感器方向上做。
+//! 9. 方向（TIFF Orientation）。
+//!
+//! 第 5–9 步可以按行带分给多个 Worker 做，结果逐位相同（`develop`，D-42 补充三）：[`prepare_bytes`] 做到
+//! 去马赛克之前，[`PreparedBayer::band_input`] / [`develop_band`] 是一带的输入和计算。
 //!
 //! 颜色运算一概不做：DNG 的色彩标签原样放进 [`CameraColor`]，由引擎按 DNG 第 6 章换算
 //! （`SourceColorSpace::from_camera`）。
@@ -19,6 +23,7 @@
 //! 浮点 DNG、四色 CFA、单色 DNG 打不开，说明原因。厂商 RAW 只收方形像素的拜耳数据（`vendor`）。
 
 mod demosaic;
+mod develop;
 pub mod exif;
 mod linearize;
 mod ljpeg;
@@ -43,8 +48,12 @@ use rawler::decoders::plain_image_from_ifd;
 use rawler::formats::tiff::{GenericTiffReader, IFD, Value, reader::TiffReader};
 use rawler::rawimage::RawImageData;
 use rawler::rawsource::RawSource;
-use spektrum_core::input_transform::CameraColor;
+use spektrum_core::input_transform::{CameraColor, HighlightRecovery};
 
+pub use demosaic::DEMOSAIC_HALO;
+pub use develop::{
+    DevelopedBand, MIN_BAND_ROWS, OrientedBlock, PhotoInfo, Prepared, PreparedBayer, develop_band,
+};
 pub use exif::{RawExif, RawExifGps};
 use opcode::{Skipped, Stage};
 use planes::Planes;
@@ -55,7 +64,8 @@ pub struct RawPhoto {
     pub width: u32,
     pub height: u32,
     /// R、G、B、A 交错的 16 位码值（本机字节序），每像素 8 字节，行优先，没有行间填充。
-    /// 相机原生的线性 RGB，没有白平衡；0 是黑电平，65535 是白电平。A 是 65535（引擎恢复高光时拿它当分母，输入转换规格第 2 节）。
+    /// 相机原生的线性 RGB，没有白平衡；0 是黑电平，65535 是白电平。已做过高光恢复：A 是分母，没改动的像素是
+    /// 65535（输入转换规格第 2 节、4.6.5）。
     pub pixels: Vec<u8>,
     /// DNG / RAW 的相机色彩标签，原样。
     pub camera: CameraColor,
@@ -65,6 +75,8 @@ pub struct RawPhoto {
     pub camera_name: String,
     /// 从原文件提取的 EXIF 元数据（供导出透传，OUT-01）。
     pub exif: RawExif,
+    /// 高光恢复的参数和改动的像素数（日志用）；没有要恢复的、或色彩标签算不出相机白时是 `None`。
+    pub highlights: Option<HighlightRecovery>,
 }
 
 /// 内存字节流是不是 DNG：TIFF 文件头、IFD 0 里有 DNGVersion 标签。
@@ -143,13 +155,7 @@ fn sniff_dng<R: Read + Seek>(reader: &mut R) -> io::Result<bool> {
 /// 打开一个 RAW 文件（DNG 或 6 品牌主流拜耳 RAW：CR2/CR3、NEF/NRW、ARW、RW2、ORF/ORI、PEF）。
 /// `max_dimension` 是 GPU 纹理宽高的上限，输出超过就打不开。
 pub fn decode_file(path: &Path, max_dimension: u32) -> Result<RawPhoto, RawError> {
-    let dng = is_dng_file(path).map_err(RawError::Io)?;
-    let source = RawSource::new(path).map_err(RawError::Io)?;
-    if dng {
-        decode_dng(&source, max_dimension)
-    } else {
-        vendor::decode_vendor_raw(path, &source, max_dimension)
-    }
+    prepare_file(path, max_dimension)?.develop()
 }
 
 /// 从内存字节流解码 RAW（DNG 或 6 品牌主流拜耳 RAW），供 Web 端 WASM 与测试直接调用（D-42）。
@@ -161,21 +167,65 @@ pub fn decode_bytes(
     file_name: &str,
     max_dimension: u32,
 ) -> Result<RawPhoto, RawError> {
+    prepare_bytes(bytes, file_name, max_dimension)?.develop()
+}
+
+/// [`decode_file`] 做到去马赛克之前（拜耳图可以再分带，见 [`Prepared`]）。
+pub fn prepare_file(path: &Path, max_dimension: u32) -> Result<Prepared, RawError> {
+    let dng = is_dng_file(path).map_err(RawError::Io)?;
+    let source = RawSource::new(path).map_err(RawError::Io)?;
+    if dng {
+        prepare_dng(&source, max_dimension)
+    } else {
+        vendor::prepare_vendor_raw(path, &source, max_dimension)
+    }
+}
+
+/// [`decode_bytes`] 做到去马赛克之前（拜耳图可以再分带，见 [`Prepared`]）。
+pub fn prepare_bytes(
+    bytes: &[u8],
+    file_name: &str,
+    max_dimension: u32,
+) -> Result<Prepared, RawError> {
     let dng = is_dng_bytes(bytes);
     let source = RawSource::new_from_slice(bytes);
     if dng {
-        decode_dng(&source, max_dimension)
+        prepare_dng(&source, max_dimension)
     } else {
-        vendor::decode_vendor_raw_with_name(file_name, &source, max_dimension)
+        vendor::prepare_vendor_raw_with_name(file_name, &source, max_dimension)
     }
 }
 
 /// 解码内存里的 DNG（[`decode_file`] 的 DNG 主体，测试也用）。
 pub fn decode(source: &RawSource, max_dimension: u32) -> Result<RawPhoto, RawError> {
-    decode_dng(source, max_dimension)
+    prepare_dng(source, max_dimension)?.develop()
 }
 
-pub(crate) fn decode_dng(source: &RawSource, max_dimension: u32) -> Result<RawPhoto, RawError> {
+pub(crate) fn prepare_dng(source: &RawSource, max_dimension: u32) -> Result<Prepared, RawError> {
+    prepare_dng_with(source, max_dimension, true)
+}
+
+/// 生成引擎测试数据用：和 [`decode_file`] 一样，只是不做高光恢复（`fixtures` 要恢复之前的码值）。
+#[cfg(test)]
+pub(crate) fn decode_file_unrecovered(
+    path: &Path,
+    max_dimension: u32,
+) -> Result<RawPhoto, RawError> {
+    let source = RawSource::new(path).map_err(RawError::Io)?;
+    let prepared = if is_dng_file(path).map_err(RawError::Io)? {
+        prepare_dng_with(&source, max_dimension, false)?
+    } else {
+        vendor::prepare_vendor_raw(path, &source, max_dimension)?
+    };
+    prepared.develop_with(false)
+}
+
+/// `recover` 只管 OpcodeList3 / LinearRaw 在这里就解完的那条路（见 [`develop::develop_image`]）。
+fn prepare_dng_with(
+    source: &RawSource,
+    max_dimension: u32,
+    recover: bool,
+) -> Result<Prepared, RawError> {
     let tiff = GenericTiffReader::new(&mut source.reader(), 0, 0, None, &[])
         .map_err(|error| RawError::Malformed(error.to_string()))?;
     let root = tiff.root_ifd();
@@ -221,35 +271,42 @@ pub(crate) fn decode_dng(source: &RawSource, max_dimension: u32) -> Result<RawPh
     if let Some(list) = &layout.opcode_lists[1] {
         opcode::apply_list(&mut stage2, list, Stage::Two, &mut trim, &mut skipped)?;
     }
-    let mut image = match layout.mosaic {
-        Mosaic::Bayer(pattern) => {
-            demosaic::demosaic(stage2, pattern, trim, demosaic_white(&camera))?
-        }
-        Mosaic::Linear => stage2,
-    };
-    if let Some(list) = &layout.opcode_lists[2] {
-        opcode::apply_list(&mut image, list, Stage::Three, &mut trim, &mut skipped)?;
-    }
-    let pixels_out = output::finish(&image, layout.default_crop(), trim, orientation);
-    for note in &skipped {
-        log::info!("DNG：{note}");
-    }
-    Ok(RawPhoto {
-        width: pixels_out.width as u32,
-        height: pixels_out.height as u32,
-        pixels: pixels_out.bytes,
+    let info = PhotoInfo {
         camera,
         skipped,
         camera_name: tags::camera_name(root),
         exif: exif::from_dng_ifd(root),
-    })
-}
-
-/// 去马赛克用的相机白：只决定在什么域里算，输出仍是没有白平衡的值。标签算不出来时不做白平衡（照片
-/// 交给引擎时会按同样的原因打不开，说明原因）。
-pub(crate) fn demosaic_white(camera: &CameraColor) -> [f32; 3] {
-    spektrum_core::input_transform::camera::solve(camera)
-        .map_or([1.0; 3], |solution| solution.camera_white.map(|w| w as f32))
+    };
+    let mut image = match layout.mosaic {
+        // 去马赛克之后没有操作：可以分带（D-42 补充三第 4 条）。
+        Mosaic::Bayer(pattern) if layout.opcode_lists[2].is_none() => {
+            return Ok(Prepared::Bayer(PreparedBayer::new(
+                stage2,
+                pattern,
+                trim,
+                layout.default_crop(),
+                orientation,
+                info,
+            )));
+        }
+        Mosaic::Bayer(pattern) => {
+            let white = develop::demosaic_white(develop::camera_white(&info.camera));
+            demosaic::demosaic(stage2, pattern, trim, white)?
+        }
+        Mosaic::Linear => stage2,
+    };
+    let mut info = info;
+    if let Some(list) = &layout.opcode_lists[2] {
+        opcode::apply_list(&mut image, list, Stage::Three, &mut trim, &mut info.skipped)?;
+    }
+    let crop = develop::Crop::resolve(&image, layout.default_crop(), trim);
+    Ok(Prepared::Finished(develop::develop_image(
+        image,
+        crop,
+        orientation,
+        info,
+        recover,
+    )))
 }
 
 /// 主图：NewSubFileType 是 0（没有这个标签也算 0），PhotometricInterpretation 是 CFA 或
@@ -380,7 +437,7 @@ fn extend_short_strips(ifd: &mut IFD, layout: &Layout, file_len: u64) {
 pub(crate) struct Orientation(u8);
 
 impl Orientation {
-    fn from_code(code: u64) -> Self {
+    pub(crate) fn from_code(code: u64) -> Self {
         // 不认识的值按 1（正常）处理，和多数软件一样。
         Self(if (1..=8).contains(&code) {
             code as u8
@@ -394,7 +451,7 @@ impl Orientation {
         self.0 >= 5
     }
 
-    fn output_size(self, width: usize, height: usize) -> (usize, usize) {
+    pub(crate) fn output_size(self, width: usize, height: usize) -> (usize, usize) {
         if self.transposes() {
             (height, width)
         } else {
