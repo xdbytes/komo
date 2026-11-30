@@ -55,6 +55,12 @@ pub struct InputTransform {
     pipeline_float: wgpu::ComputePipeline,
     layout: wgpu::BindGroupLayout,
     layout_float: wgpu::BindGroupLayout,
+    /// 光晕源统计（规格 3.4，v7）：16 位、8 位、浮点各一条，绑定比 `transform` 多一张低组输出（4）。
+    stats_16: wgpu::ComputePipeline,
+    stats_8: wgpu::ComputePipeline,
+    stats_float: wgpu::ComputePipeline,
+    stats_layout: wgpu::BindGroupLayout,
+    stats_layout_float: wgpu::BindGroupLayout,
     /// 规格 3.1 的表：前 3 × 65536 个 f32 为 16 位表，后 3 × 256 个 f32 为 8 位表。
     pub(crate) table: wgpu::Buffer,
     /// 规格 3.3 的矩阵，3 个 vec4（第一行第 4 个分量是“A 通道是分母”），后跟图块区域。
@@ -194,6 +200,84 @@ impl InputTransform {
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             cache: None,
         });
+        // 光晕源统计（规格 3.4）：同样的绑定，再加一张低组的输出（4）。
+        let lo_entry = wgpu::BindGroupLayoutEntry {
+            binding: 4,
+            visibility: compute,
+            ty: wgpu::BindingType::StorageTexture {
+                access: wgpu::StorageTextureAccess::WriteOnly,
+                format: OUTPUT_FORMAT,
+                view_dimension: wgpu::TextureViewDimension::D2,
+            },
+            count: None,
+        };
+        let stats_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("input-transform-halation-stats"),
+            entries: &[
+                integer_source_entry(compute),
+                output_entry(compute, 1),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: compute,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                uniform_entry(compute, 3),
+                lo_entry,
+            ],
+        });
+        let stats_layout_float =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("input-transform-float-halation-stats"),
+                entries: &[
+                    float_source_entry(compute),
+                    output_entry(compute, 1),
+                    uniform_entry(compute, 2),
+                    lo_entry,
+                ],
+            });
+        let stats_pipeline =
+            |label, module, layout: &wgpu::BindGroupLayout, constants: &[(&str, f64)]| {
+                let pipeline_layout =
+                    device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                        label: Some(label),
+                        bind_group_layouts: &[Some(layout)],
+                        immediate_size: 0,
+                    });
+                device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&pipeline_layout),
+                    module,
+                    entry_point: Some("halation_stats"),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants,
+                        ..Default::default()
+                    },
+                    cache: None,
+                })
+            };
+        let stats_16 = stats_pipeline(
+            "input-transform-halation-stats-16",
+            &module,
+            &stats_layout,
+            &[("IS_8BIT", 0.0)],
+        );
+        let stats_8 = stats_pipeline(
+            "input-transform-halation-stats-8",
+            &module,
+            &stats_layout,
+            &[("IS_8BIT", 1.0)],
+        );
+        let stats_float = stats_pipeline(
+            "input-transform-float-halation-stats",
+            &module_float,
+            &stats_layout_float,
+            &[],
+        );
         let table = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("input-transform-table"),
             contents: &f32_bytes(&linear_table(color_space)),
@@ -210,6 +294,11 @@ impl InputTransform {
             pipeline_float,
             layout,
             layout_float,
+            stats_16,
+            stats_8,
+            stats_float,
+            stats_layout,
+            stats_layout_float,
             table,
             params,
             color_space: color_space.clone(),
@@ -363,6 +452,108 @@ impl InputTransform {
         self.transform(gpu.device, encoder, input, output);
     }
 
+    /// 新建一张光晕源统计的输出纹理（规格 3.4，`rgba32float`，光晕网格那么大）。
+    pub fn create_stats_output(device: &wgpu::Device, size: Size) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("input-transform-halation-stats"),
+            size: wgpu::Extent3d {
+                width: size.width,
+                height: size.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: OUTPUT_FORMAT,
+            usage: wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
+    /// 规格 3.4（v7）：把光晕源统计的命令记进 `encoder`：读整张原图 `input`，按 `hi` 的尺寸（光晕网格）分格，
+    /// 高组 (x̄_hi, f_hi) 写进 `hi`，低组 (x̄_lo, 0) 写进 `lo`。两张都由 [`Self::create_stats_output`] 建，
+    /// 尺寸相同，每个方向都不比原图大。不读图块区域参数。
+    pub fn halation_stats(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        hi: &wgpu::Texture,
+        lo: &wgpu::Texture,
+    ) {
+        let (pipeline, is_float) = match input.format() {
+            INPUT_FORMAT => (&self.stats_16, false),
+            INPUT_FORMAT_8 => (&self.stats_8, false),
+            INPUT_FORMAT_F16 | INPUT_FORMAT_F32 => {
+                assert!(
+                    self.color_space.is_linear(),
+                    "线性浮点输入（{:?}）要求色彩空间三条传递曲线均为 Curve::Identity",
+                    input.format()
+                );
+                (&self.stats_float, true)
+            }
+            other => panic!("输入转换只接受 {INPUT_FORMATS:?}，实际是 {other:?}"),
+        };
+        for out in [hi, lo] {
+            assert_eq!(out.format(), OUTPUT_FORMAT, "光晕源统计的输出纹理格式不对");
+        }
+        assert_eq!(
+            (hi.width(), hi.height()),
+            (lo.width(), lo.height()),
+            "两张光晕源统计的尺寸不同"
+        );
+        assert!(
+            hi.width() <= input.width() && hi.height() <= input.height(),
+            "光晕网格 {}×{} 不能比原图 {}×{} 大",
+            hi.width(),
+            hi.height(),
+            input.width(),
+            input.height()
+        );
+        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
+        let (input_view, hi_view, lo_view) = (view(input), view(hi), view(lo));
+        let texture = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        let mut entries = vec![texture(0, &input_view), texture(1, &hi_view)];
+        if is_float {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 2,
+                resource: self.params.as_entire_binding(),
+            });
+        } else {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 2,
+                resource: self.table.as_entire_binding(),
+            });
+            entries.push(wgpu::BindGroupEntry {
+                binding: 3,
+                resource: self.params.as_entire_binding(),
+            });
+        }
+        entries.push(texture(4, &lo_view));
+        let layout = if is_float {
+            &self.stats_layout_float
+        } else {
+            &self.stats_layout
+        };
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("input-transform-halation-stats"),
+            layout,
+            entries: &entries,
+        });
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("input-transform-halation-stats"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.dispatch_workgroups(hi.width(), hi.height(), 1);
+    }
+
     /// 将区域参数重置为整幅模式（调用 [`Self::transform_region`] 后若要再调用 [`Self::transform`] 时用）。
     pub fn reset_region(&self, queue: &wgpu::Queue) {
         queue.write_buffer(&self.params, 48, &[0u8; 16]);
@@ -426,6 +617,58 @@ impl InputTransform {
                 },
             ],
         })
+    }
+}
+
+fn integer_source_entry(visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding: 0,
+        visibility,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Uint,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn float_source_entry(visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding: 0,
+        visibility,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn output_entry(visibility: wgpu::ShaderStages, binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty: wgpu::BindingType::StorageTexture {
+            access: wgpu::StorageTextureAccess::WriteOnly,
+            format: OUTPUT_FORMAT,
+            view_dimension: wgpu::TextureViewDimension::D2,
+        },
+        count: None,
+    }
+}
+
+fn uniform_entry(visibility: wgpu::ShaderStages, binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
     }
 }
 

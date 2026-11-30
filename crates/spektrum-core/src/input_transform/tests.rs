@@ -1352,3 +1352,348 @@ fn linear_float_rejects_nonlinear_color_space() {
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     transform.transform(&gpu.device, &mut encoder, &source, &output);
 }
+
+// ---------------------------------------------------------------------------
+// 光晕源统计（规格 3.4，v7）
+// ---------------------------------------------------------------------------
+
+/// 规格第 7 节：光晕源统计 GPU 对 f64 参考的相对误差（离阈值远的格子比两组，贴着阈值的只比合起来的）。
+const MAX_STATS_RELATIVE: f64 = 1e-5;
+/// 规格第 7 节：像素离分组阈值 t 在 `1e-5 · Y_max` 以内就算“贴着阈值”。
+const STATS_NEAR_THRESHOLD: f64 = 1e-5;
+
+/// 光晕网格的格 (x, y) 里的 (权重 ω, 工作空间 RGB, 误差的尺度 Σ_j |M_kj| |L_j|)，和参考实现同一套归属
+/// （规格 3.2）。尺度同第 3 级（规格第 7 节）：矩阵有负系数时输出会抵消，不能按 |x| 算相对误差。
+fn stats_cell_pixels(
+    linear: &[[f64; 3]],
+    matrix: &Mat3,
+    source: Size,
+    grid: Size,
+    x: u32,
+    y: u32,
+) -> Vec<(f64, [f64; 3], [f64; 3])> {
+    let (i0, i1) = reference::area_span(x, source.width, grid.width);
+    let (j0, j1) = reference::area_span(y, source.height, grid.height);
+    let mut out = Vec::new();
+    for j in j0..=j1 {
+        let wy = f64::from(reference::area_overlap(j, y, source.height, grid.height))
+            / f64::from(source.height);
+        for i in i0..=i1 {
+            let wx = f64::from(reference::area_overlap(i, x, source.width, grid.width))
+                / f64::from(source.width);
+            let value = linear[(j * source.width + i) as usize];
+            let scale =
+                std::array::from_fn(|k| (0..3).map(|c| matrix[k][c].abs() * value[c].abs()).sum());
+            out.push((wy * wx, reference::to_working_space(matrix, value), scale));
+        }
+    }
+    out
+}
+
+/// 用正式的 [`InputTransform::halation_stats`] 跑一遍，读回两张统计。
+fn run_stats(
+    gpu: &TestGpu,
+    color_space: &SourceColorSpace,
+    source: &wgpu::Texture,
+    grid: Size,
+) -> (Vec<[f32; 4]>, Vec<[f32; 4]>) {
+    let transform = InputTransform::new(&gpu.device, color_space);
+    let hi = InputTransform::create_stats_output(&gpu.device, grid);
+    let lo = InputTransform::create_stats_output(&gpu.device, grid);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    transform.halation_stats(&gpu.device, &mut encoder, source, &hi, &lo);
+    gpu.submit_and_wait(encoder);
+    (gpu.read_rgba32f(&hi), gpu.read_rgba32f(&lo))
+}
+
+/// GPU 的两组统计对 f64 参考（规格第 7 节）：离阈值远的格子比占比和两组平均（相对按 Σ ω|x| 算，带符号的
+/// 颜色也管得住），有像素贴着阈值的格子只比合起来的平均颜色。
+#[allow(clippy::too_many_arguments)]
+fn check_stats(
+    gpu: &TestGpu,
+    label: &str,
+    color_space: &SourceColorSpace,
+    linear: &[[f64; 3]],
+    source_size: Size,
+    source: &wgpu::Texture,
+    grid: Size,
+) {
+    let matrix = color_space.to_working_space_matrix();
+    let expected = reference::halation_stats(linear, &matrix, source_size, grid);
+    let (hi, lo) = run_stats(gpu, color_space, source, grid);
+    let mut worst = 0.0f64;
+    let mut near_cells = 0usize;
+    let mut failures = Vec::new();
+    for y in 0..grid.height {
+        for x in 0..grid.width {
+            let index = (y * grid.width + x) as usize;
+            let pixels = stats_cell_pixels(linear, &matrix, source_size, grid, x, y);
+            let ys: Vec<f64> = pixels.iter().map(|p| reference::luminance(p.1)).collect();
+            let y_min = ys.iter().copied().fold(f64::INFINITY, f64::min);
+            let y_max = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let t = 0.5 * (y_min + y_max);
+            let near = ys
+                .iter()
+                .any(|&v| (v - t).abs() <= STATS_NEAR_THRESHOLD * y_max);
+            let split = y_max - y_min > reference::HALATION_SPLIT_EPSILON;
+            // 每组（参考的分法）Σ ω s / Σ ω，以及全格的 Σ ω s（s 是逐像素的误差尺度）。
+            let mut abs_hi = [0.0f64; 4];
+            let mut abs_lo = [0.0f64; 4];
+            let mut abs_all = [0.0f64; 3];
+            for (&(w, _, scale), &v) in pixels.iter().zip(&ys) {
+                let group = if !split || v >= t {
+                    &mut abs_hi
+                } else {
+                    &mut abs_lo
+                };
+                for k in 0..3 {
+                    group[k] += w * scale[k];
+                    abs_all[k] += w * scale[k];
+                }
+                group[3] += w;
+            }
+            let mut compare = |what: &str, gpu_value: f64, ref_value: f64, scale: f64| {
+                let bound = MAX_STATS_RELATIVE * scale + 1e-30;
+                let error = (gpu_value - ref_value).abs();
+                worst = worst.max(error / bound * MAX_STATS_RELATIVE);
+                if error > bound {
+                    failures.push(format!(
+                        "格 ({x}, {y}) {what}：GPU {gpu_value}，参考 {ref_value}，误差 {error:e}，阈值 {bound:e}"
+                    ));
+                }
+            };
+            if near {
+                near_cells += 1;
+                let combined = expected.combined(index);
+                let f = f64::from(hi[index][3]);
+                for k in 0..3 {
+                    let c = f * f64::from(hi[index][k]) + (1.0 - f) * f64::from(lo[index][k]);
+                    compare("合起来的平均", c, combined[k], abs_all[k]);
+                }
+            } else {
+                let [r, g, b, f] = expected.hi[index];
+                compare("f_hi", f64::from(hi[index][3]), f, f);
+                for (k, m) in [r, g, b].into_iter().enumerate() {
+                    compare(
+                        "高组平均",
+                        f64::from(hi[index][k]),
+                        m,
+                        abs_hi[k] / abs_hi[3],
+                    );
+                    if abs_lo[3] > 0.0 {
+                        compare(
+                            "低组平均",
+                            f64::from(lo[index][k]),
+                            expected.lo[index][k],
+                            abs_lo[k] / abs_lo[3],
+                        );
+                    }
+                }
+            }
+            assert_eq!(lo[index][3], 0.0, "低组纹理的 A 是 0");
+        }
+    }
+    eprintln!(
+        "光晕源统计（{label}，{}×{} → {}×{}，{}）：最大相对误差 {worst:.2e}，阈值 {MAX_STATS_RELATIVE:.0e}；贴着阈值的格子 {near_cells} / {}",
+        source_size.width,
+        source_size.height,
+        grid.width,
+        grid.height,
+        gpu.info.name,
+        grid.pixels()
+    );
+    assert!(
+        failures.is_empty(),
+        "{} 处不符合要求，前几处：\n{}",
+        failures.len(),
+        failures[..failures.len().min(8)].join("\n")
+    );
+}
+
+/// 规格 3.4 参考实现自己的检查：两组按占比合起来等于同一网格上第 3.2、3.3 节的结果（f64 舍入以内）；
+/// 均匀的格子全格一组；阈值落在两种码值正中间。
+#[test]
+fn halation_stats_reference_properties() {
+    // 合起来等于面积平均再乘矩阵。
+    let image = random_codes(Size::new(257, 131), 0x51a7);
+    let space = prophoto();
+    let linear = reference::linearize_image(&space, &image.codes);
+    let matrix = space.to_working_space_matrix();
+    for grid in [
+        Size::new(257, 131),
+        Size::new(128, 65),
+        Size::new(97, 61),
+        Size::new(3, 2),
+        Size::new(1, 1),
+    ] {
+        let stats = reference::halation_stats(&linear, &matrix, image.size, grid);
+        let mut worst = 0.0f64;
+        for y in 0..grid.height {
+            for x in 0..grid.width {
+                let index = (y * grid.width + x) as usize;
+                let expected = reference::trace_pixel(&linear, &matrix, image.size, grid, x, y);
+                let combined = stats.combined(index);
+                let f = stats.hi[index][3];
+                assert!((0.0..=1.0 + 1e-12).contains(&f), "{f}");
+                for k in 0..3 {
+                    worst = worst.max((combined[k] - expected.output[k]).abs());
+                }
+            }
+        }
+        eprintln!("两组合起来对面积平均（{grid:?}）：最大差 {worst:.2e}");
+        assert!(worst < 1e-13);
+    }
+    // 1:1 和均匀的格子：一组，f_hi = 1，低组为 0。
+    let uniform = CodeImage::new(Size::new(40, 30), vec![[30_000, 20_000, 9_000]; 1200]);
+    let linear = reference::linearize_image(&space, &uniform.codes);
+    let stats = reference::halation_stats(&linear, &matrix, uniform.size, Size::new(7, 5));
+    for (hi, lo) in stats.hi.iter().zip(&stats.lo) {
+        assert_eq!(hi[3], 1.0);
+        assert_eq!(*lo, [0.0; 3]);
+    }
+    // 两种码值：每格 3 × 3 个原图像素，亮的那几个是一组，占比就是它们的个数 / 9，平均颜色正好是那种码值。
+    let srgb = SourceColorSpace::srgb();
+    let size = Size::new(6, 6);
+    let codes: Vec<[u16; 3]> = (0..36u32)
+        .map(|i| {
+            if lowbias32(i).is_multiple_of(3) {
+                [60_000; 3]
+            } else {
+                [2_000, 1_000, 500]
+            }
+        })
+        .collect();
+    let image = CodeImage::new(size, codes.clone());
+    let linear = reference::linearize_image(&srgb, &image.codes);
+    let matrix = srgb.to_working_space_matrix();
+    let stats = reference::halation_stats(&linear, &matrix, size, Size::new(2, 2));
+    let bright = reference::to_working_space(
+        &matrix,
+        linear[codes.iter().position(|c| c[0] == 60_000).unwrap()],
+    );
+    let dark = reference::to_working_space(
+        &matrix,
+        linear[codes.iter().position(|c| c[0] == 2_000).unwrap()],
+    );
+    for cy in 0..2u32 {
+        for cx in 0..2u32 {
+            let count = (0..3)
+                .flat_map(|j| (0..3).map(move |i| ((cy * 3 + j) * 6 + cx * 3 + i) as usize))
+                .filter(|&p| codes[p][0] == 60_000)
+                .count();
+            let index = (cy * 2 + cx) as usize;
+            let [r, g, b, f] = stats.hi[index];
+            if count == 0 || count == 9 {
+                assert_eq!(f, 1.0);
+                continue;
+            }
+            assert!((f - count as f64 / 9.0).abs() < 1e-15, "{f} {count}");
+            for k in 0..3 {
+                assert!(([r, g, b][k] - bright[k]).abs() < 1e-15);
+                assert!((stats.lo[index][k] - dark[k]).abs() < 1e-15);
+            }
+        }
+    }
+}
+
+/// 规格第 7 节：光晕源统计 GPU 对 f64 参考，覆盖 16 位（sRGB、ProPhoto）、8 位、线性浮点和相机说明（A 通道
+/// 分母）四种输入，网格比例取整数倍、非整数倍和 1:1。
+#[test]
+fn halation_stats_gpu_matches_reference() {
+    let gpu = gpu_or_skip!();
+    // 16 位：伪随机图，加一些贴着阈值的成对码值和高光块。
+    let mut image = random_codes(Size::new(1027, 1021), 0x4a10);
+    for (i, code) in image.codes.iter_mut().enumerate() {
+        match i % 97 {
+            0..=3 => *code = [u16::MAX, u16::MAX, u16::MAX, u16::MAX],
+            4..=9 => *code = [1_000, 1_000, 1_000, u16::MAX],
+            _ => {}
+        }
+    }
+    let source = image.upload(gpu);
+    for (label, space) in [("sRGB", SourceColorSpace::srgb()), ("ProPhoto", prophoto())] {
+        let linear = reference::linearize_image(&space, &image.codes);
+        for grid in [
+            Size::new(1027, 1021),
+            Size::new(513, 510),
+            Size::new(342, 340),
+            Size::new(97, 61),
+        ] {
+            check_stats(gpu, label, &space, &linear, image.size, &source, grid);
+        }
+    }
+    let double = random_codes(Size::new(2054, 2042), 0x4a11);
+    let space = SourceColorSpace::srgb();
+    let linear = reference::linearize_image(&space, &double.codes);
+    check_stats(
+        gpu,
+        "sRGB 正好 2:1",
+        &space,
+        &linear,
+        double.size,
+        &double.upload(gpu),
+        Size::new(1027, 1021),
+    );
+    // 8 位。
+    let image8 = random_codes_8(Size::new(503, 397), 0x8b17);
+    let linear8 = reference::linearize_image_8(&space, &image8.codes);
+    for grid in [Size::new(503, 397), Size::new(211, 157), Size::new(64, 48)] {
+        check_stats(
+            gpu,
+            "8 位 sRGB",
+            &space,
+            &linear8,
+            image8.size,
+            &image8.upload(gpu),
+            grid,
+        );
+    }
+    // 线性浮点（f16、f32，含负数和大于 1 的值）。
+    let float = LinearF16Image::random(Size::new(197, 149), 0xf1a7);
+    let linear_float = float.as_f64();
+    let p3 = SourceColorSpace::linear_display_p3();
+    for grid in [Size::new(197, 149), Size::new(83, 61), Size::new(17, 11)] {
+        check_stats(
+            gpu,
+            "f16 线性 P3",
+            &p3,
+            &linear_float,
+            float.size,
+            &float.upload_f16(gpu),
+            grid,
+        );
+        check_stats(
+            gpu,
+            "f32 线性 P3",
+            &p3,
+            &linear_float,
+            float.size,
+            &float.upload_f32(gpu),
+            grid,
+        );
+    }
+    // 相机说明：A 通道是分母（v6），值可以大于 1。
+    let mut camera = random_codes(Size::new(301, 203), 0xca3e);
+    for (i, code) in camera.codes.iter_mut().enumerate() {
+        code[3] = match i % 3 {
+            0 => u16::MAX,
+            1 => 21_845 + (lowbias32(i as u32) % 43_690) as u16,
+            _ => 32_768,
+        };
+    }
+    let camera_space = synthetic_camera_space();
+    let linear_camera = reference::linearize_image(&camera_space, &camera.codes);
+    for grid in [Size::new(301, 203), Size::new(150, 101), Size::new(37, 29)] {
+        check_stats(
+            gpu,
+            "合成相机",
+            &camera_space,
+            &linear_camera,
+            camera.size,
+            &camera.upload(gpu),
+            grid,
+        );
+    }
+}
