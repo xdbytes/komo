@@ -1,10 +1,10 @@
 // 负片环节（M4 + Phase 2 + Phase 4A）：
-//   N1 (l1_linear)        : 工作空间线性 RGB → L1 线性有效曝光 E（rgba32float，.w 含第 4 青感层）
+//   N1 (l1_linear)        : 工作空间线性 RGB → 入片前白平衡 → L1 线性有效曝光 E（rgba32float，.w 含第 4 青感层）
 //   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕能量守恒叠加 + lg H + 非线性竞争释放 r_local
 //   N3 (dir_and_grain、dir_up_and_grain) : DIR 化学扩散的最后一步 + 解耦前向中性补偿 +
 //                             物理毫米坐标晶体 / 染料云 Q14 i32 SAT 颗粒（3 层 D4 单纯形无缝拼接）
 //
-// 规格：docs/specs/film-model.md 第 4、11、19、24、26 节；f64 参考实现：reference.rs、spatial.rs、grain.rs。
+// 规格：docs/specs/film-model.md 第 4、11、19、24、26、27 节；f64 参考实现：reference.rs、spatial.rs、grain.rs。
 
 struct NegativeParams {
     // x：2^ev；y：lgH_ref − lg 0.18；z：DIR 强度倍率 s_dir；w：颗粒强度倍率 s_grain。
@@ -26,6 +26,8 @@ struct NegativeParams {
     // 黑白负片（第 22.2、22.6 节）：x = 这种镜头滤镜的曝光表从第几个分表起，y = 1 时单色颗粒。
     // 彩色胶片都是 0。
     bw: vec4<u32>,
+    // 第 27.1 节：入片前白平衡 M_WB 逐行（.xyz）；wb_rows[0].w > 0.5 时才做，否则原样（逐位恒等）。
+    wb_rows: array<vec4<f32>, 3>,
 }
 
 struct ConvolveParams {
@@ -121,6 +123,18 @@ fn exposure_lookup(table: u32, u: f32, v: f32) -> vec4<f32> {
     return (n00 * (1.0 - fa) + n10 * fa) * (1.0 - fb) + (n01 * (1.0 - fa) + n11 * fa) * fb;
 }
 
+// 规格 27.1：x ← M_WB x（黑白负片、色温色调都是 0 时不做）。
+fn apply_wb(x: vec3<f32>) -> vec3<f32> {
+    if params.wb_rows[0].w < 0.5 {
+        return x;
+    }
+    return vec3<f32>(
+        dot(params.wb_rows[0].xyz, x),
+        dot(params.wb_rows[1].xyz, x),
+        dot(params.wb_rows[2].xyz, x),
+    );
+}
+
 fn linear_exposure(x: vec3<f32>) -> vec4<f32> {
     var e = vec4<f32>(0.0);
     let y = luminance(x);
@@ -149,7 +163,7 @@ fn l1_linear(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let x = textureLoad(tex_a, id.xy, 0).rgb;
+    let x = apply_wb(textureLoad(tex_a, id.xy, 0).rgb);
     textureStore(out_a, id.xy, linear_exposure(x));
 }
 

@@ -559,7 +559,17 @@ fn stages_match_reference() {
     let gpu = gpu_or_skip!();
     let input = sweep_input();
     let (mut negative, mut print) = default_stages(gpu);
-    check_stages(gpu, &input, &mut negative, &mut print);
+    // 入片前白平衡（第 27.1 节）：不做、界面两端、引擎两端（含色调到上限 0.05 Δuv）。
+    for (temperature, tint) in [
+        (0.0, 0.0),
+        (100.0, 0.0),
+        (-100.0, 40.0),
+        (200.0, -200.0),
+        (-200.0, 200.0),
+    ] {
+        eprintln!("色温 {temperature:+}、色调 {tint:+}");
+        check_stages(gpu, &input, &mut negative, &mut print, temperature, tint);
+    }
 }
 
 fn check_stages(
@@ -567,9 +577,13 @@ fn check_stages(
     input: &LinearImage,
     negative: &mut NegativeStage,
     print: &mut PrintStage,
+    temperature: f64,
+    tint: f64,
 ) {
     let params = FilmParams {
         exposure: 0.7,
+        temperature,
+        tint,
         print_exposure: -0.3,
         filters: [5.0, -10.0, 20.0],
         ..FilmParams::pixel_only()
@@ -1175,6 +1189,8 @@ fn output_matches_reference_in_codes() {
         FilmParams::default(),
         FilmParams {
             exposure: 2.5,
+            temperature: 60.0,
+            tint: -25.0,
             halation: 37.5,
             grain: 1.2,
             frame: Frame::F6x6,
@@ -1184,6 +1200,8 @@ fn output_matches_reference_in_codes() {
         },
         FilmParams {
             exposure: -4.0,
+            temperature: -150.0,
+            tint: 120.0,
             halation: 0.0,
             grain: 0.0,
             frame: Frame::F135,

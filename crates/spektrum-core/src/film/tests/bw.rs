@@ -361,8 +361,11 @@ fn bw_stages_match_reference() {
             "ilford-multigrade-fb-warmtone",
         ),
     ] {
+        // 色温色调对黑白负片不起作用（第 27 节的生效矩阵）：给上非零值，GPU 和参考都应忽略。
         let params = FilmParams {
             exposure: 0.3,
+            temperature: 90.0,
+            tint: -60.0,
             print_exposure: -0.4,
             ..bw_params(filter, grade)
         };

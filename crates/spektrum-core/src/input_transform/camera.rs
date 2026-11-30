@@ -251,10 +251,12 @@ pub const ROBERTSON: [[f64; 4]; 31] = [
 /// `dng_temperature::Set_xy_coord`：从低倒色温往高找，测试点落到等温线下方时，在这条和上一条
 /// 之间按到两条线的距离插值倒色温；比表里最高的倒色温还低的，取最后两条外推出的值。
 pub fn xy_temperature(xy: [f64; 2]) -> f64 {
-    let [x, y] = xy;
-    let denominator = 1.5 - x + 6.0 * y;
-    let u = 2.0 * x / denominator;
-    let v = 3.0 * y / denominator;
+    1.0e6 / xy_mired(xy)
+}
+
+/// 同 [`xy_temperature`]，返回倒色温（mired）。胶片模型规格第 27.1 节的 $m_{\text{D65}}$ 也用它。
+pub fn xy_mired(xy: [f64; 2]) -> f64 {
+    let [u, v] = xy_to_uv(xy);
     let mut last_dt = 0.0;
     for index in 1..ROBERTSON.len() {
         let [_, ui, vi, ti] = ROBERTSON[index];
@@ -265,12 +267,48 @@ pub fn xy_temperature(xy: [f64; 2]) -> f64 {
         if dt <= 0.0 || index == ROBERTSON.len() - 1 {
             let dt = -dt.min(0.0);
             let f = if index == 1 { 0.0 } else { dt / (last_dt + dt) };
-            let mired = ROBERTSON[index - 1][0] * f + ROBERTSON[index][0] * (1.0 - f);
-            return 1.0e6 / mired;
+            return ROBERTSON[index - 1][0] * f + ROBERTSON[index][0] * (1.0 - f);
         }
         last_dt = dt;
     }
     unreachable!("最后一条等温线一定会返回")
+}
+
+/// CIE 1931 (x, y) → CIE 1960 UCS (u, v)：u = 2x / (1.5 − x + 6y)，v = 3y / (1.5 − x + 6y)
+/// （胶片模型规格第 27.1 节第 1 步）。
+pub fn xy_to_uv(xy: [f64; 2]) -> [f64; 2] {
+    let [x, y] = xy;
+    let denominator = 1.5 - x + 6.0 * y;
+    [2.0 * x / denominator, 3.0 * y / denominator]
+}
+
+/// CIE 1960 UCS (u, v) → CIE 1931 (x, y)：x = 3u / (2u − 8v + 4)，y = 2v / (2u − 8v + 4)（第 27.1 节第 1 步）。
+pub fn uv_to_xy(uv: [f64; 2]) -> [f64; 2] {
+    let [u, v] = uv;
+    let denominator = 2.0 * u - 8.0 * v + 4.0;
+    [3.0 * u / denominator, 2.0 * v / denominator]
+}
+
+/// 胶片模型规格第 27.1 节第 2 步：倒色温 `mired`（夹到表的范围里）处的普朗克点 (u, v) 和等温线斜率 t，
+/// 在 [`ROBERTSON`] 相邻两行之间按倒色温线性插值。
+pub(crate) fn planck_at(mired: f64) -> ([f64; 2], f64) {
+    let last = ROBERTSON.len() - 1;
+    let m = mired.clamp(ROBERTSON[0][0], ROBERTSON[last][0]);
+    let index = ROBERTSON[..last]
+        .iter()
+        .rposition(|row| row[0] <= m)
+        .unwrap_or(0);
+    let (a, b) = (ROBERTSON[index], ROBERTSON[index + 1]);
+    let s = (m - a[0]) / (b[0] - a[0]);
+    let lerp = |k: usize| a[k] + s * (b[k] - a[k]);
+    ([lerp(1), lerp(2)], lerp(3))
+}
+
+/// 胶片模型规格第 27.1 节第 2 步：斜率为 `t`（< 0）的等温线方向上、指向普朗克轨迹上方（偏绿、+Duv）的
+/// 单位向量 $\hat n = (-1, -t) / \sqrt{1 + t^2}$。
+pub(crate) fn isotherm_normal(t: f64) -> [f64; 2] {
+    let length = (1.0 + t * t).sqrt();
+    [-1.0 / length, -t / length]
 }
 
 /// 规格 4.5.2：EXIF LightSource 代码 → 色温（K），照 SDK 的

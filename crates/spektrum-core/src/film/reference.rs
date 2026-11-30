@@ -13,7 +13,10 @@ use super::model::{
 };
 use super::spatial;
 use super::stock::StockKind;
-use crate::input_transform::reference::mat_vec;
+use crate::input_transform::camera::{isotherm_normal, planck_at, uv_to_xy, xy_mired, xy_to_uv};
+use crate::input_transform::reference::{
+    D65, Mat3, REC2020_PRIMARIES, bradford, mat_inv, mat_mul, mat_vec, rgb_to_xyz, xy_to_xyz,
+};
 use crate::pipeline::Size;
 
 /// 负片曝光、印放曝光的有效范围（档，第 1.5、13.2 节）。
@@ -160,6 +163,71 @@ pub struct Trace {
     pub xyz: [f64; 3],
     /// L5：输出的工作空间线性 RGB（片基白 = 1）。
     pub rgb: [f64; 3],
+}
+
+// ---------------------------------------------------------------------------
+// 第 27.1 节 入片前相对白平衡（色温、色调）
+// ---------------------------------------------------------------------------
+
+/// 色温每单位走多少倒色温（mired，第 27.1 节第 3 步）：±100 是 ±125 mired。
+pub const WB_MIRED_PER_UNIT: f64 = 1.25;
+/// 色温暖端白点的倒色温上限（mired，第 27.1 节第 3 步）。
+pub const WB_MAX_MIRED: f64 = 580.0;
+/// 色调每单位在等温线法向上走多少 Δuv（第 27.1 节第 4 步）：±100 是 ±0.030。
+pub const WB_TINT_DUV_PER_UNIT: f64 = 0.0003;
+/// 色调的 Δuv 上限（第 27.1 节第 4 步）。
+pub const WB_MAX_TINT_DUV: f64 = 0.05;
+
+/// 规格 27.1：色温 `temperature`、色调 `tint` 的相对白平衡矩阵 $M_{\text{WB}}$（工作空间线性 Rec.2020，
+/// 作用在 L1 之前的场景颜色上）。两侧互逆、都走普朗克轨迹的暖端并锚定 D65，中性灰的亮度 Y 不变。
+pub fn white_balance_matrix(temperature: f64, tint: f64) -> Mat3 {
+    // 第 2 步：D65 的 uv、倒色温、普朗克点、等温线法向和离轨迹的 Δuv。
+    let uv_d65 = xy_to_uv(D65);
+    let m_d65 = xy_mired(D65);
+    let (p_d65, t_d65) = planck_at(m_d65);
+    let n_d65 = isotherm_normal(t_d65);
+    let duv_d65 = (uv_d65[0] - p_d65[0]) * n_d65[0] + (uv_d65[1] - p_d65[1]) * n_d65[1];
+    // 第 3 步：色温的暖端白点（两侧共用），平移到 D65 上：temperature = 0 时正好是 D65。
+    let m_w = (m_d65 + WB_MIRED_PER_UNIT * temperature.abs()).min(WB_MAX_MIRED);
+    let (p_w, t_w) = planck_at(m_w);
+    let n_w = isotherm_normal(t_w);
+    let w: [f64; 2] = std::array::from_fn(|k| {
+        uv_d65[k] + ((p_w[k] + duv_d65 * n_w[k]) - (p_d65[k] + duv_d65 * n_d65[k]))
+    });
+    // 第 4 步：色调的白点（D65 沿等温线法向挪开，正为偏绿的源，适应到 D65 后画面偏品）。
+    let shift = (WB_TINT_DUV_PER_UNIT * tint).clamp(-WB_MAX_TINT_DUV, WB_MAX_TINT_DUV);
+    let c: [f64; 2] = std::array::from_fn(|k| uv_d65[k] + shift * n_d65[k]);
+    // 第 5 步：Bradford（锥空间里是对角阵，两项可交换），换到工作空间，按中性灰的亮度归一。
+    let xyz = |uv: [f64; 2]| xy_to_xyz(uv_to_xy(uv));
+    let (xyz_d65, xyz_w, xyz_c) = (xyz(uv_d65), xyz(w), xyz(c));
+    let m_temp = if temperature >= 0.0 {
+        bradford(xyz_d65, xyz_w)
+    } else {
+        bradford(xyz_w, xyz_d65)
+    };
+    let m_tint = bradford(xyz_c, xyz_d65);
+    let rec2020 = rgb_to_xyz(REC2020_PRIMARIES, D65);
+    let m0 = mat_mul(
+        &mat_inv(&rec2020),
+        &mat_mul(&m_temp, &mat_mul(&m_tint, &rec2020)),
+    );
+    let y = luminance(mat_vec(&m0, [1.0; 3]));
+    m0.map(|row| row.map(|v| v / y))
+}
+
+/// 规格 27.1：这次渲染要不要做白平衡；要的话给出 $M_{\text{WB}}$。黑白负片、色温色调都是 0 时不做
+/// （$M_{\text{WB}} = I$，逐位恒等）。
+pub fn white_balance(model: &FilmModel, params: &FilmParams) -> Option<Mat3> {
+    (!model.mono && (params.temperature != 0.0 || params.tint != 0.0))
+        .then(|| white_balance_matrix(params.temperature, params.tint))
+}
+
+/// 规格 27.1：L1 之前的 $x \leftarrow M_{\text{WB}}\,x$（`None` 时原样返回）。
+pub fn apply_white_balance(wb: Option<&Mat3>, x: [f64; 3]) -> [f64; 3] {
+    match wb {
+        Some(m) => mat_vec(m, x),
+        None => x,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -570,6 +638,8 @@ pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
 
 /// 一个像素走完 L1–L5，记下每一级。反转片直扫跳过 L3/L4（`log_h_print = [0; 3]`，`p = c`）。
 pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
+    let wb = white_balance(model, params);
+    let x = apply_white_balance(wb.as_ref(), x);
     let log_h = negative_exposure_filtered(model, params.exposure, params.bw_filter, x);
     let c = curve_lookup(&model.negative_curve, log_h);
     if model.bw().is_some() {
@@ -667,10 +737,12 @@ pub fn trace_negative_image(
     let px_um = spatial::pixel_um(size, params.frame);
     let sp = &model.spatial;
 
-    // N1：L1 线性曝光 E（主三层 + 第 4 青感捐助层）。
+    // N1：L1 线性曝光 E（主三层 + 第 4 青感捐助层；之前先做入片前的白平衡，第 27.1 节）。
+    let wb = white_balance(model, params);
     let mut linear_e = Vec::with_capacity(pixels.len());
     let mut linear_e_cl = Vec::with_capacity(pixels.len());
     for &x in pixels {
+        let x = apply_white_balance(wb.as_ref(), x);
         let e4 = linear_exposure_with_donor(model, params.exposure, params.bw_filter, x);
         linear_e.push([e4[0], e4[1], e4[2]]);
         linear_e_cl.push(e4[3]);

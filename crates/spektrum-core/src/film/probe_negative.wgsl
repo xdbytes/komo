@@ -3,14 +3,14 @@
 
 @group(0) @binding(9) var<storage, read_write> probe_out: array<vec4<f32>>;
 
-// 逐像素 L1 lg H（含第 4 青感层 .w，不经过散射/光晕，验证基本 L1 公式与第 24.3 节）。
+// 逐像素 L1 lg H（含入片前白平衡与第 4 青感层 .w，不经过散射/光晕，验证基本 L1 公式与第 24.3、27.1 节）。
 @compute @workgroup_size(8, 8)
 fn probe_l1(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(tex_a);
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let x = textureLoad(tex_a, id.xy, 0).rgb;
+    let x = apply_wb(textureLoad(tex_a, id.xy, 0).rgb);
     let e = linear_exposure(x);
     let log_h = lg(max(e.xyz, vec3<f32>(MIN_EXPOSURE))) + params.l1.y;
     let log_h_cl = select(0.0, log2(max(e.w, MIN_EXPOSURE)) * LOG10_2 + params.l1.y, params.inv_cmax.w > 0.5);
@@ -24,7 +24,7 @@ fn probe_l2(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let x = textureLoad(tex_a, id.xy, 0).rgb;
+    let x = apply_wb(textureLoad(tex_a, id.xy, 0).rgb);
     let e = linear_exposure(x);
     let log_h = lg(max(e.xyz, vec3<f32>(MIN_EXPOSURE))) + params.l1.y;
     // 注意：probe_l2 需要在 table_b 绑定 negative_curve（0..4096 为 C_gray；table_a 是 exposure_table）。

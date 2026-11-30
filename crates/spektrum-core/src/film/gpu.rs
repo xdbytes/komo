@@ -22,7 +22,7 @@ use super::model::{
     PrintOutput,
 };
 use super::reference::{
-    self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams, HALATION_LIMIT,
+    self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams, HALATION_LIMIT, WB_LIMIT,
 };
 use super::spatial::{
     self, DIR_MAX_STEP, DirBlur, HALATION_GAUSSIANS, Kernel1D, MAX_KERNEL_RADIUS,
@@ -50,7 +50,7 @@ pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
 pub(super) const WORKGROUP_SIZE: u32 = 8;
 
 /// `NegativeParams` 的大小：11 个 vec4（176 字节）。
-const NEGATIVE_PARAMS_SIZE: u64 = 11 * 16;
+const NEGATIVE_PARAMS_SIZE: u64 = 14 * 16;
 /// `ConvolveParams` 的大小：1 个 vec4<u32> + 65 个 vec4<f32>（1056 字节）。
 const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `HalationParams` 的大小：2 个 vec4 + 65 个 vec4<f32>（1072 字节）。
@@ -931,6 +931,12 @@ fn negative_params_bytes(
         "颗粒强度 {} 超出范围 [0, {EFFECT_LIMIT}]",
         f.grain
     );
+    for (name, v) in [("色温", f.temperature), ("色调", f.tint)] {
+        assert!(
+            v.is_finite() && v.abs() <= WB_LIMIT,
+            "{name} {v} 超出范围 ±{WB_LIMIT}"
+        );
+    }
     let sp = &negative.spatial;
     let hal_w: [f64; 3] = std::array::from_fn(|k| {
         (reference::legacy_halation_multiplier(f.halation) * sp.halation_weight[k])
@@ -1020,6 +1026,20 @@ fn negative_params_bytes(
     ] {
         bytes.extend_from_slice(&u.to_le_bytes());
     }
+    // 第 27.1 节：入片前白平衡 M_WB 逐行，第一行的 w = 1 表示要做（黑白负片、色温色调都是 0 时为 0，
+    // 着色器原样返回，逐位恒等）。
+    let wb = (!negative.mono && (f.temperature != 0.0 || f.tint != 0.0))
+        .then(|| reference::white_balance_matrix(f.temperature, f.tint));
+    let wb_rows: [[f64; 4]; 3] = match wb {
+        Some(m) => {
+            std::array::from_fn(|k| [m[k][0], m[k][1], m[k][2], if k == 0 { 1.0 } else { 0.0 }])
+        }
+        None => [[0.0; 4]; 3],
+    };
+    for v in wb_rows.iter().flatten() {
+        bytes.extend_from_slice(&(*v as f32).to_le_bytes());
+    }
+    debug_assert_eq!(bytes.len() as u64, NEGATIVE_PARAMS_SIZE);
     bytes
 }
 
@@ -1030,6 +1050,9 @@ struct HalCacheKey {
     /// 黑白负片的镜头滤镜改变 L1（第 22.2 节）。
     bw_filter: BwFilter,
     exposure_bits: u64,
+    /// 入片前白平衡改变 L1（第 27.1 节）。
+    temperature_bits: u64,
+    tint_bits: u64,
     frame: Frame,
     hal_size: Size,
 }
@@ -2222,6 +2245,8 @@ impl Stage for NegativeStage {
             stock_id: resolved.negative.id.clone(),
             bw_filter: state.film.bw_filter,
             exposure_bits: state.film.exposure.to_bits(),
+            temperature_bits: state.film.temperature.to_bits(),
+            tint_bits: state.film.tint.to_bits(),
             frame: state.film.frame,
             hal_size,
         };
