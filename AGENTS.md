@@ -14,7 +14,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v6：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节 `film`（L1–L5、彩色负片 / 彩色正片 / 黑白（`film::bw`）、场景光源、胶片包、建表与缓存裁剪）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
+| `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v6：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复；v7 加光晕源统计 `halation_stats`，D-43 阶段 2 实现）、胶片环节 `film`（L1–L5、彩色负片 / 彩色正片 / 黑白（`film::bw`）、胶片包、建表与缓存裁剪；光晕的低频图由输入转换给的光晕统计算，色温 / 色调与影调色彩等基础调参在负片、印放环节里，D-43）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
 | `crates/spektrum-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `spektrum-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三） |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：主题与毛玻璃光学令牌（`src/theme.rs`）、用户通用设置（`src/settings.rs`）、毛玻璃基础组件（`src/ui/`）、图标与品牌资源（`src/assets.rs`）、界面与左侧文件浏览器/设置页（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |

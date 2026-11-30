@@ -12,6 +12,8 @@
 
 > **成片质量升级 Phase 3（2026-11-27 定，D-28 / D-35 / D-41）**：胶片包维持 `format = 4` 不升版（VISION 2383 LAD 目标与 3 通道窄带加法印片灯、5400 K 氙灯白适应均为模型常数，第 25.1 节）；编辑状态升格式第 8 版（`[print]` 新增可选反射相纸表面质感 `surface`，覆盖彩色与黑白反射相纸，第 5.6 节；v1–v7 全历史版本无损自动迁移）。
 
+> **基础调参（2026-11-30 定，D-43，专项方案 [`docs/basic-adjustments-plan.md`](../basic-adjustments-plan.md)）**：编辑状态升格式第 9 版（`[film]` 加色温、色调，去掉场景光源 `light` 和 `dir`，光晕改 0–100 刻度；新开 `[tone]` 节；读旧文件走 `migrate_8_to_9`，第 5.7 节）。胶片包维持 `format = 4`，34 份零改动（新光晕直接读已有的 `halation_weight` 与 `halation_radius_um`）。
+
 胶片模型要的胶片、相纸数据怎么存、怎么生成、怎么交给引擎。要满足的（需求 SIM-05、SIM-06、第 8 节）：
 
 - 内部编号和显示名分开：改显示名不影响预设、参数附属文件和金样图（SIM-06）。
@@ -485,6 +487,72 @@ yellow = 0.0
 - **严格校验**：认不得的 `surface` 字符串按 `FileError::Params` 报错，不静默回退；编号定了不改、不重用。
 - **介质无关保留**：选中电影正片（`VISION 2383`）、底片直扫（`direct-scan-*`）或彩色正片（反转片）时，`surface` 不生效但原值原样保留，切回反射相纸时无缝还原；桌面界面在非反射相纸时自动隐藏纸面胶囊切换器。
 - **风格语义**：纸面算“风格”，预设与剪贴板拷贝/粘贴参数均携带 `print.surface`。
+
+### 5.7 编辑状态（格式第 9 版，基础调参，2026-11-30 定，D-43）
+
+`[film]` 加入片前的色温 `temperature`、色调 `tint`，去掉场景光源 `light`（胶片模型规格第 4.5 节，已删除）和 `dir`（DIR 恒按标称 1.0 运行，第 19.3 节），光晕 `halation` 改 0–100 刻度（默认 25，第 19.2 节）；新开 `[tone]` 节放反差、高光、阴影、色彩、色彩深度（胶片模型规格第 27 节）：
+
+```toml
+format = 9
+app = "0.1.0"
+
+[film]
+stock = "kodak-portra-400"
+frame = "135"
+exposure = 0.5
+temperature = 0.0
+tint = 0.0
+halation = 25.0
+grain = 1.0
+bw_filter = "none"
+
+[print]
+paper = "kodak-supra-endura"
+bw_paper = "ilford-multigrade-v-rc"
+bw_grade = 2.0
+surface = "clean"
+exposure = 0.0
+cyan = 0.0
+magenta = 0.0
+yellow = 0.0
+
+[tone]
+contrast = 0.0
+highlights = 0.0
+shadows = 0.0
+saturation = 0.0
+color_depth = 0.0
+```
+
+**参数清单与校验边界**（桌面、Web、移动端共用 `edit::param`）：
+
+| 节 | 字段名 | 引擎常量边界 | 界面滑块范围 | 步长 / 步进 | 默认值 | 变更说明 |
+|---|---|---|---|---|---|---|
+| `[film]` | `exposure: f64` | `±EXPOSURE_LIMIT`（`±20.0`） | `−5.00 ~ +5.00` | `0.01 / 0.10` | `0.0` | 不变 |
+| `[film]` | `temperature: f64` | `±WB_LIMIT`（`±200.0`） | `−100 ~ +100` | `1 / 5` | `0.0` | **新增** |
+| `[film]` | `tint: f64` | `±WB_LIMIT`（`±200.0`） | `−100 ~ +100` | `1 / 5` | `0.0` | **新增** |
+| `[film]` | `halation: f64` | `[0.0, HALATION_LIMIT]`（`[0.0, 100.0]`） | `0 ~ 100` | `1 / 5` | `25.0` | **刻度重定 & 算法升级** |
+| `[film]` | `grain: f64` | `[0.0, EFFECT_LIMIT]`（`[0.0, 5.0]`，常量名不变） | `0.00 ~ 2.00` | `0.05 / 0.10` | `1.0` | 数值不变；界面元规格 `EFFECT` 改名 **`GRAIN`**（只剩颗粒用它） |
+| `[film]` | ~~`light`~~ / ~~`dir`~~ | — | — | — | — | **移除**（`dir` 后台恒定 `1.0`） |
+| `[tone]` | `contrast: f64` | `±TONE_LIMIT`（`±100.0`） | `−100 ~ +100` | `1 / 5` | `0.0` | **新增** |
+| `[tone]` | `highlights: f64` | `±TONE_LIMIT`（`±100.0`） | `−100 ~ +100` | `1 / 5` | `0.0` | **新增** |
+| `[tone]` | `shadows: f64` | `±TONE_LIMIT`（`±100.0`） | `−100 ~ +100` | `1 / 5` | `0.0` | **新增** |
+| `[tone]` | `saturation: f64` | `±TONE_LIMIT`（`±100.0`） | `−100 ~ +100` | `1 / 5` | `0.0` | **新增** |
+| `[tone]` | `color_depth: f64` | `[0.0, COLOR_DEPTH_LIMIT]`（`[0.0, 100.0]`） | `0 ~ 100` | `1 / 5` | `0.0` | **新增** |
+| `[print]` | `exposure / cyan / magenta / yellow / bw_grade / surface` | 不变 | 不变 | 不变 | 不变 | 维持现状 |
+
+- 数值均须通过 `EditState::validate()` 检查有限性与区间，非法时返回稳定错误码 `"edit.invalid_param"`（兼容 D-38 移动端本地化）。
+- 界面元规格（`edit::param`）：新增 `WB`（`−100..=100`）、`TONE`（`−100..=100`）、`COLOR_DEPTH`（`0..=100`）、`HALATION`（`0..=100`，默认 `25.0`）；`EFFECT` 改名 `GRAIN`（`0.00..=2.00`，只剩颗粒用；引擎常量 `EFFECT_LIMIT` 不变）。
+- **`migrate_8_to_9(&mut table)` 迁移规则（对 `format < 9` 执行）**：
+  1. 在 `[film]` 表中若存在旧键 `light` 或 `dir`，静默移除（避免 `deny_unknown_fields` 报错，实现 v1–v8 `.spektrum` 与预设文件无痛打开）；
+  2. 在 `[film]` 表中若存在旧版 `halation`（v3–v8 倍率制浮点数，原范围 `[0.0, 5.0]`、默认 `1.0`），校验其为有限非负数（`<= 5.0`）后按 `(old * 25.0).clamp(0.0, 100.0)` 换算为新版 `0–100` 刻度（旧 `0.0 → 0.0`、旧默认 `1.0 → 25.0`、旧上限 `2.0 → 50.0`）；若原文件缺失 `halation`（v1–v2）则由 `Film::default()` 自动赋 `25.0`；
+  3. 缺失的 `temperature`、`tint` 与整个 `[tone]` 节自动取 `0.0` 默认值；
+  4. 读 `format = 9` 文件时仍严格执行 `#[serde(deny_unknown_fields)]`，拒绝 `light` / `dir` 等已废弃键。
+- 测试加 `FORMAT_9_SAMPLE`（和写出的文本逐字比对），v1–v8 的历史样本（含 `light`、`dir` 与旧倍率 `halation`）都要无损迁移到第 9 版。
+- **原值保留**：对当前胶片不起作用的参数（黑白负片的色温、色调、反差、色彩、色彩深度；反转片的印放参数）原值始终保留不清空，切回时无损还原（胶片模型规格第 27 节的生效矩阵）。
+- **风格语义**：新参数都算“风格”：应用预设与剪贴板粘贴完整套用 `temperature`、`tint`、`halation`、`grain`、`tone.*` 与 `print.*`，仍只把 `film.exposure` 当作每张照片的独立保留项（「包含负片曝光」勾选时才覆盖，D-37）。「全部复位」把新增 7 项归零、`halation` 归 `25`、`grain` 归 `1.0`，保留测光基准曝光。
+- **胶片包**：`FilmStock` 维持 `format = 4`，34 份胶片包零改动（新光晕直接读已有的 `halation_weight` 与 `halation_radius_um`）。
+- **Web 配方链接**（D-42 补充四）：URL Hash 配方按 `v` 区分新旧，`v: 1` 的旧链接按上面同样的规则换算（丢 `l`、`d`，`h × 25` 夹到 `[0, 100]`，没有 `h` 时取 `25`），新链接写 `v: 2`（`docs/web-plan.md`）。
 
 ## 6. 放在哪
 

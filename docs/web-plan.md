@@ -4,7 +4,7 @@
 >
 > 对应需求：`WEB-01`–`WEB-06`、`PRV-01`、`UX-01`–`UX-08`、`IN-01`–`IN-03`、`SIM-01`–`SIM-06`、`COL-01`、`OUT-01`、`PERF-01`–`PERF-03`、`QA-01`–`QA-04`；相关决定：D-04、D-09、D-11、D-20、D-27、D-36、D-37、D-38、D-40、D-41、**D-42**。
 >
-> 代码基线：2026-11-28 `main`（已完成 M5、D-39 胶片库扩容阶段 0–3、D-41 Phase 1–3 与 Phase 4A 瓦片颗粒、D-40 补充一 100% 视口拖动降分辨率优化；引擎 `EditState format = 8`、`FilmStock format = 4`、`data/films/` 共 34 款胶片/相纸包 + 2 档内置底片直扫；界面文案已统一「相纸」）。
+> 代码基线：2026-11-28 `main`（已完成 M5、D-39 胶片库扩容阶段 0–3、D-41 Phase 1–3 与 Phase 4A 瓦片颗粒、D-40 补充一 100% 视口拖动降分辨率优化；引擎 `EditState format = 8`（2026-11-30 起按 D-43 定为第 9 版，见第 5.1 节与第 6 节末“基础调参同步”）、`FilmStock format = 4`、`data/films/` 共 34 款胶片/相纸包 + 2 档内置底片直扫；界面文案已统一「相纸」）。
 >
 > **致后续执行会话的工作 Agent**：开工前先读完 [AGENTS.md](../AGENTS.md)、[decisions.md](decisions.md)（特别是 D-42）与本文件。每个阶段（W0–W5）独立闭环，检查全过后按 `AGENTS.md` 自动提交到本地 `main`；未经项目所有者同意不推送、不开分支。
 
@@ -155,15 +155,15 @@ spektrum/
 
 ### 5.1 悬浮磨砂暗房工作台（React + TypeScript + Tailwind）
 - **视觉令牌**：将 [`crates/spektrum-desktop/src/theme.rs`](../crates/spektrum-desktop/src/theme.rs) 与 [`docs/design/desktop-ui.md`](design/desktop-ui.md) 映射为 `web/src/styles/tokens.css`（中性零饱和度浅/深双套灰阶、8 级 CSS `backdrop-filter: blur()` 毛玻璃 + 顶部 `1 px` 内高光、同心圆角 `16/9/7/5 px`、`tabular-nums` 等宽数字、照片正后方严格 100% 不透明默认 18% 暗房中灰衬底与 `18 px` 装裱呼吸边距）。
-- **功能完整对齐当前桌面端（`EditState format = 8`）**：
+- **功能完整对齐当前桌面端（`EditState format = 9`；2026-11-28 按第 8 版做完，2026-11-30 起按 D-43 和桌面同步升第 9 版，D-42 补充四）**：
   - 上三浮卡（左胶片/相纸栏 `280 px` + 中暗房舞台 + 右参数工坊 `296 px`）+ 底照片条 `100 px` + 一体顶栏 `40 px`；
   - 全部 34 款胶片/相纸（16 彩负 + 7 反转片 + 3 黑白负片 + 6 彩色相纸/电影正片 + 2 黑白可变反差相纸）+ 2 档内置底片直扫，文案统一「相纸」；
-  - 全量暗房参数：画幅 6 档、场景光源 5 档、黑白镜头滤镜 5 档与反差号数 `00–5`、反射相纸表面质感 4 档（`Clean / Glossy / Lustre / Matte`）、入片/手动自动测光、光晕/DIR/颗粒、印放曝光与 CMY 双向渐变滤色；
+  - 全量暗房参数（按「预设 → 负片 → 影调与色彩 → 印放」排布，和桌面 100% 对齐）：画幅 6 档、黑白镜头滤镜 5 档与反差号数 `00–5`、反射相纸表面质感 4 档（`Clean / Glossy / Lustre / Matte`）、入片/手动自动测光、色温 / 色调（`±100`，冷—暖、偏绿—偏品微渐变轨道，黑白隐藏）、光晕（`0–100`，默认 `25`）/ 颗粒、影调与色彩（反差、高光、阴影、色彩 `±100`，色彩深度 `0–100`；黑白只有高光、阴影）、印放曝光与 CMY 双向渐变滤色；2026-11-30 起没有场景光源和 DIR 控件（D-43）；
   - 实时左栏 GPU 缩略图选区（关颗粒提速）、实时 `GpuHistogram` 直方图、按住「原图」或 `\` 键匹配曝光原图对比、100% 缩放平移、无限步撤销重做、快捷键；
   - 导出弹窗（`⌘E` / `Ctrl+E`）：JPEG 8-bit 质量 95（sRGB/P3）与 TIFF 16-bit 无损（sRGB/P3/Adobe RGB），分块进度条与块间取消，Chrome/Edge 优先 `showSaveFilePicker()` 流式落盘，Safari/Firefox 降级 `Blob` 下载。
 - **本地工作流与跨端互通**：
   - 本地目录照片条：支持拖入多图、`<input webkitdirectory>` 或 `showDirectoryPicker()`；**Chrome/Edge 经目录授权时支持像桌面一样将 `.spektrum` 参数附属文件直接写回照片旁边**，其余情况存本地 OPFS / IndexedDB 并支持 `.spektrum` 导入导出与剪贴板复制粘贴（默认仅套风格、可选包含负片曝光）；
-  - **纯本地 URL Hash 配方分享**（`/#r=...`）：紧凑编码非默认 `EditState` 字段，零服务端依赖；
+  - **纯本地 URL Hash 配方分享**（`/#r=...`）：紧凑编码非默认 `EditState` 字段，零服务端依赖；配方按 `v` 区分版本（2026-11-30，D-42 补充四）：新链接写 `v: 2`，`v: 1` 的旧链接按旧规则换算后照样能打开（见第 6 节末“基础调参同步”）；
   - **双语词条单一来源（UX-08）**：构建期转换 [`crates/spektrum-desktop/locales/app.yml`](../crates/spektrum-desktop/locales/app.yml) 并合并 `web/locales/web.yml`，自动校验中英键完整、占位符一致、无英文夹汉字；
   - **Web 性能基准页（`/bench`）**：对齐桌面 `--bench` 口径（固定视口连续模拟拖动参数与 100% 平移、统计 p50/p95 与帧率），用于真机验收与后续版本回归对比。
 
@@ -205,10 +205,10 @@ spektrum/
 - **验收**：在真浏览器打开真实 DNG（含拜耳、手机线性 DNG 与 JXL 压缩 DNG）及 Canon/Sony/Nikon RAW，画质与桌面一致；连续切多张 45 MP RAW 验证 `RAW Worker` `terminate()` 后内存稳定回落；仅打开 JPEG 时确认浏览器不拉取 `spektrum-web-raw.wasm`。
 
 ### W2：React + Tailwind 悬浮磨砂暗房工作台
-- **目标**：1:1 复刻桌面端 [desktop-ui.md](design/desktop-ui.md) 的视觉精致度与完整 `EditState format = 8` 调色交互。
+- **目标**：1:1 复刻桌面端 [desktop-ui.md](design/desktop-ui.md) 的视觉精致度与完整 `EditState format = 8` 调色交互（当时的版本；第 9 版的同步见第 6 节末“基础调参同步”）。
 - **任务**：
   1. 落盘 `tokens.css`、浅/深双套毛玻璃原语、双语 `app.yml + web.yml` 构建转换与完整性校验脚本。
-  2. 实现一体顶栏 + 上三浮卡（左胶片/相纸缩略图选区 + 中暗房舞台 + 右参数工坊）+ 底照片条，完整支持 34 款胶片/相纸、底片直扫、反转片方案 A、黑白滤镜与反差号数、相纸 4 档纸面质感、画幅 6 档、场景光源 5 档、入片/手动自动测光。
+  2. 实现一体顶栏 + 上三浮卡（左胶片/相纸缩略图选区 + 中暗房舞台 + 右参数工坊）+ 底照片条，完整支持 34 款胶片/相纸、底片直扫、反转片方案 A、黑白滤镜与反差号数、相纸 4 档纸面质感、画幅 6 档、场景光源 5 档（2026-11-30 由色温、色调取代并删除，D-43）、入片/手动自动测光。
   3. 接入实时 `GpuHistogram` 直方图、按住「原图」或 `\` 匹配曝光原图对比、100% 缩放平移（继承 D-40 补充一）、无限步撤销重做与全部快捷键。
 - **验收**：浅/深色模式、中英文双语视觉精致且无色偏；拖动参数稳守 60 Hz 硬底线。
 
@@ -234,6 +234,19 @@ spektrum/
   1. 上线 `/bench` 基准页（对齐桌面 `--bench` 口径），在 macOS（Chrome / Safari 26 / Firefox）、Windows（Chrome / Edge / Firefox）、双显卡笔记本与 Linux 上完成实测并写入 `docs/measurements/`，含连续切 20 张 45 MP RAW 内存回归与 45 MP 16-bit TIFF 导出稳定性测试。
   2. 完善 CI（随 M6 开启远端运行）：`wasm32-unknown-unknown` 编译与 clippy、双 WASM 构建校验、`web/` TypeScript 类型检查 + `pnpm build` + **npm 依赖宽松许可自动检查** + Playwright 基础冒烟测试。
   3. 确定正式静态托管平台、域名与上线 CSP 头。
+
+### 基础调参同步（2026-11-30 定，D-43 / D-42 补充四；在基础调参专项方案阶段 3 和桌面一起做）
+- **依据**：[`docs/basic-adjustments-plan.md`](basic-adjustments-plan.md) 第 5.1、5.3 节；编辑状态第 9 版见 [`docs/specs/film-data.md`](specs/film-data.md) 第 5.7 节。
+- **任务**：
+  1. `crates/spektrum-web-render/src/protocol.rs`、`web.rs`、`golden.rs`：导出完整 `ParamSpecs`（`negativeExposure`、`wb`、`halation`、`grain`、`tone`、`colorDepth`、`printExposure`、`filter`、`grade`；原 `effect` 去掉），适配 `EditState format = 9` 与新版光晕金样图校验。
+  2. `web/src/engine/types.ts` 与 `web/src/App.tsx`：同步 `EditState`、`ParamSpecs` 与参数派发路径（移除 `film.light`、`film.dir`，新增 7 项，默认 `halation = 25`）。
+  3. `web/src/components/inspector/InspectorPane.tsx`、`ParamControl.tsx`、`web/src/utils/format.ts`：与桌面端 100% 对齐——删除场景光源（含 `format.ts` 的选项文字）与 DIR 控件，光晕切为 `0–100`，按「预设 → 负片 → 影调与色彩 → 印放」排布，支持色温 / 色调微渐变轨道。
+  4. `web/src/utils/recipeHash.ts`（URL 配方按版本区分；现有链接都带 `v: 1`，解码时不是 1 就丢弃）：
+     - 新链接写 `v: 2`，新增 `tp`（temperature）、`tt`（tint）、`ct`（contrast）、`hl`（highlights）、`sh`（shadows）、`sa`（saturation）、`cd`（color_depth）短键；
+     - **`v === 1` 的旧链接**：丢弃 `l`（light）与 `d`（dir），`h`（倍率制）按 `(h * 25).clamp(0, 100)` 换算，没有 `h` 时取 `25`；`v === 2` 走新规则；其余版本仍返回 `null`；
+     - 链接只存非默认值，TS 里那份 `DEFAULT_EDIT_STATE` 按版本各留一份（第 1 版：`halation = 1`、带 `light` / `dir`；第 2 版：`halation = 25`、新增 7 项为 0）。
+  5. `web/locales/web.yml`、`web/src/pages/StockDetailPage.tsx` 与 68 个胶片 SEO 静态页脚本（`web/scripts/`）：`StockDetailPage.tsx` 不再推 `stock_feature_scene_light`，词条删除，改为新版基础调参与高光物理光晕说明；重新生成 `web/src/i18n/generated.ts`，确保桌面与 Web 语义一致。
+- **验收**：`v: 1` 旧链接（含 `l`、`d`、`h`）按旧规则解出且通过引擎 `validateState`，`v: 2` 往返一致；`web/` 类型检查、单测与静态预渲染构建通过；拖动参数守住 60 Hz 硬底线（D-40）。
 
 ---
 
