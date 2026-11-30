@@ -8,8 +8,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use spektrum_core::edit::{
-    self, EFFECT, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, NEGATIVE_EXPOSURE,
-    PRINT_EXPOSURE, ParamSpec,
+    self, COLOR_DEPTH, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, GRAIN, HALATION,
+    NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, TONE, WB,
 };
 use spektrum_core::film::{DirectScanProfile, FilmLibrary, StockKind};
 use spektrum_core::histogram::HistogramData;
@@ -94,12 +94,18 @@ pub fn sniff_dng_header(bytes: &[u8]) -> bool {
         .any(|entry| u16_of([entry[0], entry[1]]) == DNG_VERSION_TAG)
 }
 
-/// 全部数值参数元规格集合（直接来源于 `spektrum_core::edit::param`，单一真相源）。
+/// 全部数值参数元规格集合（直接来源于 `spektrum_core::edit::param`，单一真相源；编辑状态第 9 版，D-43）。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParamSpecsDto {
     pub negative_exposure: ParamSpec,
-    pub effect: ParamSpec,
+    /// 色温、色调。
+    pub wb: ParamSpec,
+    pub halation: ParamSpec,
+    pub grain: ParamSpec,
+    /// 反差、高光、阴影、色彩。
+    pub tone: ParamSpec,
+    pub color_depth: ParamSpec,
     pub print_exposure: ParamSpec,
     pub filter: ParamSpec,
     pub grade: ParamSpec,
@@ -109,7 +115,11 @@ impl ParamSpecsDto {
     pub fn current() -> Self {
         Self {
             negative_exposure: NEGATIVE_EXPOSURE,
-            effect: EFFECT,
+            wb: WB,
+            halation: HALATION,
+            grain: GRAIN,
+            tone: TONE,
+            color_depth: COLOR_DEPTH,
             print_exposure: PRINT_EXPOSURE,
             filter: FILTER,
             grade: GRADE,

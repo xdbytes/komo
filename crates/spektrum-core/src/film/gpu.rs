@@ -21,8 +21,9 @@ use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, Lut3, MIDDLE_GRAY, NegativeModel,
     PrintOutput,
 };
-use super::reference::{self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams};
-use super::scene_light::SceneLight;
+use super::reference::{
+    self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams, HALATION_LIMIT,
+};
 use super::spatial::{
     self, DIR_MAX_STEP, DirBlur, HALATION_GAUSSIANS, Kernel1D, MAX_KERNEL_RADIUS,
 };
@@ -76,19 +77,25 @@ const GRAIN_BAKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float
 const PRINT_PARAMS_SIZE: u64 = 9 * 16;
 
 impl FilmParams {
-    /// 编辑状态里胶片环节读的那几项（第 1.2、19 节）。
+    /// 编辑状态里胶片环节读的那几项（第 1.2、19、27 节）。DIR 恒按标称 1.0（D-43）。
     pub fn from_state(state: &EditState) -> Self {
         Self {
             exposure: state.film.exposure,
+            temperature: state.film.temperature,
+            tint: state.film.tint,
             halation: state.film.halation,
-            dir: state.film.dir,
             grain: state.film.grain,
             frame: state.film.frame,
-            light: state.film.light,
             print_exposure: state.print.exposure,
             filters: [state.print.cyan, state.print.magenta, state.print.yellow],
             bw_filter: state.film.bw_filter,
             bw_grade: state.print.bw_grade,
+            contrast: state.tone.contrast,
+            highlights: state.tone.highlights,
+            shadows: state.tone.shadows,
+            saturation: state.tone.saturation,
+            color_depth: state.tone.color_depth,
+            no_dir: false,
         }
     }
 }
@@ -798,8 +805,6 @@ pub(super) struct NegativeTables {
 
 struct LoadedNegative {
     model: Arc<NegativeModel>,
-    /// 曝光表是哪种场景光源的。
-    light: SceneLight,
     tables: NegativeTables,
 }
 
@@ -916,15 +921,20 @@ fn negative_params_bytes(
         "负片曝光 {} 超出范围 ±{EXPOSURE_LIMIT}",
         f.exposure
     );
-    for (name, v) in [("光晕", f.halation), ("DIR", f.dir), ("颗粒", f.grain)] {
-        assert!(
-            v.is_finite() && (0.0..=EFFECT_LIMIT).contains(&v),
-            "{name}强度 {v} 超出范围 [0, {EFFECT_LIMIT}]"
-        );
-    }
+    assert!(
+        f.halation.is_finite() && (0.0..=HALATION_LIMIT).contains(&f.halation),
+        "光晕 {} 超出范围 [0, {HALATION_LIMIT}]",
+        f.halation
+    );
+    assert!(
+        f.grain.is_finite() && (0.0..=EFFECT_LIMIT).contains(&f.grain),
+        "颗粒强度 {} 超出范围 [0, {EFFECT_LIMIT}]",
+        f.grain
+    );
     let sp = &negative.spatial;
     let hal_w: [f64; 3] = std::array::from_fn(|k| {
-        (f.halation * sp.halation_weight[k]).clamp(0.0, spatial::MAX_HALATION_WEIGHT)
+        (reference::legacy_halation_multiplier(f.halation) * sp.halation_weight[k])
+            .clamp(0.0, spatial::MAX_HALATION_WEIGHT)
     });
     let need_hal = if hal_w.iter().any(|&w| w > 0.0) {
         1.0
@@ -950,7 +960,7 @@ fn negative_params_bytes(
         [
             f.exposure.exp2(),
             negative.log_h_ref - MIDDLE_GRAY.log10(),
-            f.dir,
+            DIR_STRENGTH,
             f.grain,
         ],
         [curve[0], curve[1], is_reversal, sp.dir_gamma],
@@ -1021,9 +1031,11 @@ struct HalCacheKey {
     bw_filter: BwFilter,
     exposure_bits: u64,
     frame: Frame,
-    light: SceneLight,
     hal_size: Size,
 }
+
+/// 正式链路的 DIR 强度：恒按标称 1.0（第 19.3、24.2 节，D-43）。
+const DIR_STRENGTH: f64 = 1.0;
 
 /// 负片环节（L1 曝光 → 乳剂散射/光晕 → L2 初始冲洗 → DIR → 物理颗粒，输出 `rgba32float` 染料量 `c`）。
 pub struct NegativeStage {
@@ -1324,7 +1336,7 @@ impl NegativeStage {
         create_texture(device, "film-negative-output", NEGATIVE_FORMAT, size)
     }
 
-    pub fn load(&mut self, device: &wgpu::Device, negative_id: &str, light: SceneLight) {
+    pub fn load(&mut self, device: &wgpu::Device, negative_id: &str) {
         let resolved = self.library.resolve(negative_id, "");
         let model = self
             .library
@@ -1335,20 +1347,13 @@ impl NegativeStage {
                     .negative_model(&fallback.negative)
                     .expect("默认的负片建表失败")
             });
-        let exposure =
-            || storage_buffer_4(device, "film-exposure-table", model.exposure.get(light));
-        if let Some(loaded) = &mut self.loaded
+        if let Some(loaded) = &self.loaded
             && Arc::ptr_eq(&loaded.model, &model)
         {
-            // 同一款负片换场景光源：只有曝光表变。
-            if loaded.light != light {
-                loaded.tables.exposure = exposure();
-                loaded.light = light;
-            }
             return;
         }
         let tables = NegativeTables {
-            exposure: exposure(),
+            exposure: storage_buffer_4(device, "film-exposure-table", model.exposure.get()),
             negative_curve: storage_buffer_pair(
                 device,
                 "film-negative-curve-and-comp",
@@ -1361,11 +1366,7 @@ impl NegativeStage {
                 &model.granularity.values,
             ),
         };
-        self.loaded = Some(LoadedNegative {
-            model,
-            light,
-            tables,
-        });
+        self.loaded = Some(LoadedNegative { model, tables });
     }
 
     /// 整幅渲染的便捷入口（`full_size` 等于输出纹理尺寸，`tile_origin = [0, 0]`）。
@@ -1406,7 +1407,7 @@ impl NegativeStage {
             (output.width(), output.height()),
             "输入和输出尺寸不同"
         );
-        self.load(gpu.device, &state.film.stock, state.film.light);
+        self.load(gpu.device, &state.film.stock);
         let grain_recipe = self
             .loaded
             .as_ref()
@@ -1436,7 +1437,7 @@ impl NegativeStage {
             && state.film.halation > 0.0
             && sp.halation_weight.iter().any(|&w| w > 0.0);
         let blur = DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um));
-        let blur = Some(blur).filter(|b| state.film.dir > 0.0 && !b.is_identity());
+        let blur = Some(blur).filter(|b| !b.is_identity());
 
         match self.scratch.iter().position(|s| s.size == tex_size) {
             Some(pos) => {
@@ -1918,7 +1919,7 @@ impl NegativeStage {
             (lowres_linear_input.width(), lowres_linear_input.height()),
             (hal_size.width, hal_size.height)
         );
-        self.load(gpu.device, &state.film.stock, state.film.light);
+        self.load(gpu.device, &state.film.stock);
         let loaded = self.loaded.as_ref().expect("刚刚建好");
         if self.hal_scratch.as_ref().is_none_or(|h| h.size != hal_size) {
             self.hal_scratch = Some(HalScratch::new(gpu.device, hal_size));
@@ -2204,11 +2205,7 @@ impl Stage for NegativeStage {
             .map(|&r| spatial::exp_kernel_1d(r / px_um).radius)
             .max()
             .unwrap_or(0);
-        let dir_r = if params.state.film.dir > 0.0 {
-            DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um)).halo()
-        } else {
-            0
-        };
+        let dir_r = DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um)).halo();
         (scatter_r + dir_r) as u32
     }
 
@@ -2226,7 +2223,6 @@ impl Stage for NegativeStage {
             bw_filter: state.film.bw_filter,
             exposure_bits: state.film.exposure.to_bits(),
             frame: state.film.frame,
-            light: state.film.light,
             hal_size,
         };
         if self.external_hal.as_ref().is_some_and(|(k, _)| *k == key) {

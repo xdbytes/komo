@@ -9,7 +9,7 @@ use crate::edit::EditState;
 use crate::film::spatial;
 use crate::film::tests::gpu::{code, handles, library, magnified_library, state};
 use crate::film::{
-    FilmLibrary, FilmModel, FilmParams, FilmStock, Frame, NegativeStage, PrintStage, SceneLight,
+    FilmLibrary, FilmModel, FilmParams, FilmStock, Frame, NegativeStage, PrintStage,
 };
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
 use crate::input_transform::{InputTransform, SourceColorSpace};
@@ -470,11 +470,9 @@ fn check_tiles(
     let clock = RequestClock::new();
     let params = FilmParams {
         exposure: 0.4,
-        halation: 1.5,
-        dir: 1.2,
+        halation: 37.5,
         grain: 1.0,
         frame,
-        light: SceneLight::D65,
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
         ..FilmParams::default()
@@ -684,11 +682,9 @@ fn edge_regions_keep_read_window_and_match_tiles() {
     let clock = RequestClock::new();
     let params = FilmParams {
         exposure: 0.4,
-        halation: 1.5,
-        dir: 1.2,
+        halation: 37.5,
         grain: 1.0,
         frame: Frame::F135,
-        light: SceneLight::D65,
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
         ..FilmParams::default()
@@ -785,11 +781,9 @@ fn interactive_region_is_downscaled_and_matches_scaled_frame() {
     let clock = RequestClock::new();
     let params = FilmParams {
         exposure: 0.4,
-        halation: 1.5,
-        dir: 1.2,
+        halation: 37.5,
         grain: 1.0,
         frame: Frame::F135,
-        light: SceneLight::D65,
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
         ..FilmParams::default()

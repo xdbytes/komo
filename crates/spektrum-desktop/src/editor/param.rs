@@ -20,7 +20,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_fl
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 pub use spektrum_core::edit::{
-    EFFECT, FILTER, GRADE, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
+    FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
 };
 
 use crate::assets::studio_icon;

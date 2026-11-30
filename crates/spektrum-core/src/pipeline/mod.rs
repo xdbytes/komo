@@ -16,7 +16,7 @@
 use std::fmt;
 
 use crate::edit::{EditState, Film};
-use crate::film::{BwFilter, Frame, SceneLight};
+use crate::film::{BwFilter, Frame};
 
 #[cfg(test)]
 mod tests;
@@ -25,14 +25,15 @@ mod tests;
 /// 浮点按位比较，避免 `-0.0`/`+0.0` 或精度歧义。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StageCacheKey {
-    /// 负片环节缓存键：对应 `[film]` 一节（含画幅、场景光源、曝光与空间/颗粒强度倍率）。
+    /// 负片环节缓存键：对应 `[film]` 一节（含画幅、曝光、色温色调、光晕与颗粒强度；`[tone]`、`[print]`
+    /// 不在里面，拖它们时 100% 命中负片缓存，D-43）。
     Film {
         stock: String,
         frame: Frame,
-        light: SceneLight,
         exposure_bits: u64,
+        temperature_bits: u64,
+        tint_bits: u64,
         halation_bits: u64,
-        dir_bits: u64,
         grain_bits: u64,
         /// 黑白负片的镜头滤镜（第 22.2 节）。
         bw_filter: BwFilter,
@@ -44,10 +45,10 @@ impl StageCacheKey {
         Self::Film {
             stock: film.stock.clone(),
             frame: film.frame,
-            light: film.light,
             exposure_bits: film.exposure.to_bits(),
+            temperature_bits: film.temperature.to_bits(),
+            tint_bits: film.tint.to_bits(),
             halation_bits: film.halation.to_bits(),
-            dir_bits: film.dir.to_bits(),
             grain_bits: film.grain.to_bits(),
             bw_filter: film.bw_filter,
         }

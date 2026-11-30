@@ -236,10 +236,10 @@ fn mean_std(values: &[f64]) -> (f64, f64) {
 fn render_gray(pair: &Pair, size: Size, log_h: f64) -> Vec<[f64; 3]> {
     let model = &pair.model;
     let gray = 0.18 * 10f64.powf(log_h - model.log_h_ref);
-    // 均匀的灰上散射、光晕、DIR 都是恒等，关掉省时间。
+    // 均匀的灰上散射、光晕、DIR 都是恒等，关掉省时间（DIR 用无 DIR 对照的开关关，D-43）。
     let params = FilmParams {
         halation: 0.0,
-        dir: 0.0,
+        no_dir: true,
         ..FilmParams::default()
     };
     let pixels = vec![[gray; 3]; size.pixels() as usize];
@@ -254,12 +254,7 @@ fn gray_dyes(pair: &Pair, log_h: f64) -> [f64; 3] {
     const PATCH: Size = Size::new(FRAME.width, 8);
     let model = &pair.model;
     let gray = 0.18 * 10f64.powf(log_h - model.log_h_ref);
-    let params = FilmParams {
-        halation: 0.0,
-        dir: 0.0,
-        grain: 0.0,
-        ..FilmParams::default()
-    };
+    let params = FilmParams::pixel_only();
     let pixels = vec![[gray; 3]; PATCH.pixels() as usize];
     let c = trace_negative_image(model, &params, PATCH, &pixels).c_out;
     assert!(

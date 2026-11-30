@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/spektrum-digitize/src/chain/mod.rs。
 
 generated_by = "spektrum-digitize 0.1.0"
-passed = 363
+passed = 322
 failed = 0
 
 [[check]]
@@ -150,42 +150,6 @@ p95_de00 = 13.1765
 worst_sample = 81.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-portra-400 → kodak-supra-endura"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4626
-A_cyan = -19.5858
-A_green_shift = -0.0914
-A_magenta = 1.5049
-A_print_exposure = -0.2836
-A_red_shift = 0.2004
-A_samples_layer_mean_log_h = 0.1106
-A_yellow = 18.0809
-D65_blue_shift = 0.0888
-D65_cyan = 3.6985
-D65_green_shift = 0.0161
-D65_magenta = -0.2196
-D65_print_exposure = 0.0527
-D65_red_shift = -0.0372
-D65_samples_layer_mean_log_h = 0.0884
-D65_yellow = -3.4789
-blackbody-3200_blue_shift = -0.3477
-blackbody-3200_cyan = -15.0915
-blackbody-3200_green_shift = -0.0707
-blackbody-3200_magenta = 1.3932
-blackbody-3200_print_exposure = -0.2075
-blackbody-3200_red_shift = 0.1586
-blackbody-3200_samples_layer_mean_log_h = 0.1065
-blackbody-3200_yellow = 13.6983
-max_filter = 19.5858
-max_print_exposure = 0.2836
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-portra-160 → kodak-supra-endura"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -328,42 +292,6 @@ max_de00 = 18.4609
 mean_de00 = 9.7205
 p95_de00 = 15.2194
 worst_sample = 81.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-portra-160 → kodak-supra-endura"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4582
-A_cyan = -16.6525
-A_green_shift = -0.109
-A_magenta = 2.13
-A_print_exposure = -0.2668
-A_red_shift = 0.1623
-A_samples_layer_mean_log_h = 0.0521
-A_yellow = 14.5225
-D65_blue_shift = 0.0863
-D65_cyan = 3.2001
-D65_green_shift = 0.0207
-D65_magenta = -0.3387
-D65_print_exposure = 0.0539
-D65_red_shift = -0.0291
-D65_samples_layer_mean_log_h = 0.0497
-D65_yellow = -2.8614
-blackbody-3200_blue_shift = -0.3455
-blackbody-3200_cyan = -12.8847
-blackbody-3200_green_shift = -0.0848
-blackbody-3200_magenta = 1.8791
-blackbody-3200_print_exposure = -0.1965
-blackbody-3200_red_shift = 0.1295
-blackbody-3200_samples_layer_mean_log_h = 0.0501
-blackbody-3200_yellow = 11.0056
-max_filter = 16.6525
-max_print_exposure = 0.2668
 
 [[check]]
 check = "gray_balance"
@@ -510,42 +438,6 @@ p95_de00 = 12.1373
 worst_sample = 49.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-portra-800 → kodak-supra-endura"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4582
-A_cyan = -19.2615
-A_green_shift = -0.079
-A_magenta = 1.5
-A_print_exposure = -0.2516
-A_red_shift = 0.2154
-A_samples_layer_mean_log_h = 0.1442
-A_yellow = 17.7615
-D65_blue_shift = 0.0879
-D65_cyan = 3.5513
-D65_green_shift = 0.0112
-D65_magenta = -0.1401
-D65_print_exposure = 0.0435
-D65_red_shift = -0.0407
-D65_samples_layer_mean_log_h = 0.1203
-D65_yellow = -3.4112
-blackbody-3200_blue_shift = -0.3449
-blackbody-3200_cyan = -14.8251
-blackbody-3200_green_shift = -0.0604
-blackbody-3200_magenta = 1.315
-blackbody-3200_print_exposure = -0.1848
-blackbody-3200_red_shift = 0.1701
-blackbody-3200_samples_layer_mean_log_h = 0.1395
-blackbody-3200_yellow = 13.5101
-max_filter = 19.2615
-max_print_exposure = 0.2516
-
-[[check]]
 check = "gray_balance"
 subject = "fujicolor-pro-160s → kodak-supra-endura"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -688,45 +580,6 @@ max_de00 = 14.7055
 mean_de00 = 8.2746
 p95_de00 = 12.9105
 worst_sample = 54.0
-
-[[check]]
-check = "scene_light"
-subject = "fujicolor-pro-160s → kodak-supra-endura"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4303
-A_cyan = -16.6155
-A_donor_shift = -0.1593
-A_green_shift = -0.0579
-A_magenta = 1.2779
-A_print_exposure = -0.2021
-A_red_shift = 0.1694
-A_samples_layer_mean_log_h = 0.0519
-A_yellow = 15.3375
-D65_blue_shift = 0.077
-D65_cyan = 2.9386
-D65_donor_shift = 0.0244
-D65_green_shift = 0.0052
-D65_magenta = -0.0752
-D65_print_exposure = 0.0316
-D65_red_shift = -0.0312
-D65_samples_layer_mean_log_h = 0.0444
-D65_yellow = -2.8634
-blackbody-3200_blue_shift = -0.3276
-blackbody-3200_cyan = -12.941
-blackbody-3200_donor_shift = -0.1237
-blackbody-3200_green_shift = -0.0432
-blackbody-3200_magenta = 1.0923
-blackbody-3200_print_exposure = -0.1483
-blackbody-3200_red_shift = 0.1357
-blackbody-3200_samples_layer_mean_log_h = 0.0502
-blackbody-3200_yellow = 11.8487
-max_filter = 16.6155
-max_print_exposure = 0.2021
 
 [[check]]
 check = "gray_balance"
@@ -873,45 +726,6 @@ p95_de00 = 13.2837
 worst_sample = 54.0
 
 [[check]]
-check = "scene_light"
-subject = "fujicolor-pro-400h → kodak-supra-endura"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4431
-A_cyan = -17.8757
-A_donor_shift = -0.1572
-A_green_shift = -0.0754
-A_magenta = 2.037
-A_print_exposure = -0.2115
-A_red_shift = 0.1696
-A_samples_layer_mean_log_h = 0.0537
-A_yellow = 15.8387
-D65_blue_shift = 0.0809
-D65_cyan = 3.2211
-D65_donor_shift = 0.0246
-D65_green_shift = 0.0082
-D65_magenta = -0.1899
-D65_print_exposure = 0.0341
-D65_red_shift = -0.0314
-D65_samples_layer_mean_log_h = 0.048
-D65_yellow = -3.0312
-blackbody-3200_blue_shift = -0.3362
-blackbody-3200_cyan = -13.9261
-blackbody-3200_donor_shift = -0.1223
-blackbody-3200_green_shift = -0.0571
-blackbody-3200_magenta = 1.7262
-blackbody-3200_print_exposure = -0.1545
-blackbody-3200_red_shift = 0.1361
-blackbody-3200_samples_layer_mean_log_h = 0.0525
-blackbody-3200_yellow = 12.2
-max_filter = 17.8757
-max_print_exposure = 0.2115
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-ektar-100 → kodak-endura-premier"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -1054,42 +868,6 @@ max_de00 = 18.3761
 mean_de00 = 9.739
 p95_de00 = 15.7476
 worst_sample = 81.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-ektar-100 → kodak-endura-premier"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4605
-A_cyan = -22.5461
-A_green_shift = -0.1007
-A_magenta = 2.4457
-A_print_exposure = -0.2886
-A_red_shift = 0.2109
-A_samples_layer_mean_log_h = 0.1324
-A_yellow = 20.1004
-D65_blue_shift = 0.0866
-D65_cyan = 4.442
-D65_green_shift = 0.0183
-D65_magenta = -0.561
-D65_print_exposure = 0.0503
-D65_red_shift = -0.0397
-D65_samples_layer_mean_log_h = 0.1101
-D65_yellow = -3.881
-blackbody-3200_blue_shift = -0.3471
-blackbody-3200_cyan = -17.4631
-blackbody-3200_green_shift = -0.0778
-blackbody-3200_magenta = 2.225
-blackbody-3200_print_exposure = -0.2106
-blackbody-3200_red_shift = 0.1669
-blackbody-3200_samples_layer_mean_log_h = 0.1279
-blackbody-3200_yellow = 15.2381
-max_filter = 22.5461
-max_print_exposure = 0.2886
 
 [[check]]
 check = "gray_balance"
@@ -1236,42 +1014,6 @@ p95_de00 = 14.718
 worst_sample = 86.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-gold-200 → kodak-endura-premier"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4496
-A_cyan = -21.5694
-A_green_shift = -0.0981
-A_magenta = 1.9974
-A_print_exposure = -0.2916
-A_red_shift = 0.2098
-A_samples_layer_mean_log_h = 0.1514
-A_yellow = 19.572
-D65_blue_shift = 0.0831
-D65_cyan = 3.3995
-D65_green_shift = 0.0163
-D65_magenta = -0.6229
-D65_print_exposure = 0.0361
-D65_red_shift = -0.0374
-D65_samples_layer_mean_log_h = 0.1175
-D65_yellow = -2.7765
-blackbody-3200_blue_shift = -0.3402
-blackbody-3200_cyan = -16.8014
-blackbody-3200_green_shift = -0.0758
-blackbody-3200_magenta = 1.5993
-blackbody-3200_print_exposure = -0.2235
-blackbody-3200_red_shift = 0.1647
-blackbody-3200_samples_layer_mean_log_h = 0.1453
-blackbody-3200_yellow = 15.2022
-max_filter = 21.5694
-max_print_exposure = 0.2916
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-ultramax-400 → kodak-endura-premier"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -1414,42 +1156,6 @@ max_de00 = 12.98
 mean_de00 = 8.164
 p95_de00 = 12.522
 worst_sample = 28.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-ultramax-400 → kodak-endura-premier"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4594
-A_cyan = -19.6288
-A_green_shift = -0.0751
-A_magenta = 1.4379
-A_print_exposure = -0.2348
-A_red_shift = 0.2158
-A_samples_layer_mean_log_h = 0.1482
-A_yellow = 18.1909
-D65_blue_shift = 0.0874
-D65_cyan = 3.6682
-D65_green_shift = 0.0099
-D65_magenta = -0.0775
-D65_print_exposure = 0.0427
-D65_red_shift = -0.0407
-D65_samples_layer_mean_log_h = 0.1222
-D65_yellow = -3.5906
-blackbody-3200_blue_shift = -0.3458
-blackbody-3200_cyan = -15.1402
-blackbody-3200_green_shift = -0.0572
-blackbody-3200_magenta = 1.2984
-blackbody-3200_print_exposure = -0.1713
-blackbody-3200_red_shift = 0.1702
-blackbody-3200_samples_layer_mean_log_h = 0.1432
-blackbody-3200_yellow = 13.8418
-max_filter = 19.6288
-max_print_exposure = 0.2348
 
 [[check]]
 check = "gray_balance"
@@ -1596,42 +1302,6 @@ p95_de00 = 14.6029
 worst_sample = 28.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-pro-image-100 → kodak-endura-premier"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4468
-A_cyan = -19.9322
-A_green_shift = -0.077
-A_magenta = -0.3043
-A_print_exposure = -0.3385
-A_red_shift = 0.1659
-A_samples_layer_mean_log_h = 0.0576
-A_yellow = 20.2365
-D65_blue_shift = 0.0804
-D65_cyan = 3.4885
-D65_green_shift = 0.0097
-D65_magenta = 0.1599
-D65_print_exposure = 0.0541
-D65_red_shift = -0.0302
-D65_samples_layer_mean_log_h = 0.0474
-D65_yellow = -3.6484
-blackbody-3200_blue_shift = -0.3388
-blackbody-3200_cyan = -15.3653
-blackbody-3200_green_shift = -0.0587
-blackbody-3200_magenta = -0.04
-blackbody-3200_print_exposure = -0.2507
-blackbody-3200_red_shift = 0.1326
-blackbody-3200_samples_layer_mean_log_h = 0.0557
-blackbody-3200_yellow = 15.4053
-max_filter = 20.2365
-max_print_exposure = 0.3385
-
-[[check]]
 check = "gray_balance"
 subject = "fujicolor-c200 → kodak-endura-premier"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -1774,42 +1444,6 @@ max_de00 = 15.8222
 mean_de00 = 9.6431
 p95_de00 = 13.88
 worst_sample = 28.0
-
-[[check]]
-check = "scene_light"
-subject = "fujicolor-c200 → kodak-endura-premier"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.433
-A_cyan = -21.4173
-A_green_shift = -0.0657
-A_magenta = 0.3818
-A_print_exposure = -0.3107
-A_red_shift = 0.1833
-A_samples_layer_mean_log_h = 0.0707
-A_yellow = 21.0356
-D65_blue_shift = 0.082
-D65_cyan = 3.726
-D65_green_shift = 0.0077
-D65_magenta = 0.1027
-D65_print_exposure = 0.0525
-D65_red_shift = -0.0339
-D65_samples_layer_mean_log_h = 0.0556
-D65_yellow = -3.8286
-blackbody-3200_blue_shift = -0.3268
-blackbody-3200_cyan = -16.6232
-blackbody-3200_green_shift = -0.0497
-blackbody-3200_magenta = 0.5149
-blackbody-3200_print_exposure = -0.229
-blackbody-3200_red_shift = 0.1462
-blackbody-3200_samples_layer_mean_log_h = 0.0676
-blackbody-3200_yellow = 16.1083
-max_filter = 21.4173
-max_print_exposure = 0.3107
 
 [[check]]
 check = "gray_balance"
@@ -1956,45 +1590,6 @@ p95_de00 = 15.0606
 worst_sample = 28.0
 
 [[check]]
-check = "scene_light"
-subject = "fujicolor-superia-xtra-400 → kodak-endura-premier"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4308
-A_cyan = -23.1846
-A_donor_shift = -0.1535
-A_green_shift = -0.0635
-A_magenta = 0.9336
-A_print_exposure = -0.3059
-A_red_shift = 0.1714
-A_samples_layer_mean_log_h = 0.0535
-A_yellow = 22.251
-D65_blue_shift = 0.0783
-D65_cyan = 4.103
-D65_donor_shift = 0.0218
-D65_green_shift = 0.0066
-D65_magenta = 0.0547
-D65_print_exposure = 0.0498
-D65_red_shift = -0.0316
-D65_samples_layer_mean_log_h = 0.0448
-D65_yellow = -4.1578
-blackbody-3200_blue_shift = -0.3271
-blackbody-3200_cyan = -17.9694
-blackbody-3200_donor_shift = -0.1184
-blackbody-3200_green_shift = -0.0478
-blackbody-3200_magenta = 0.8933
-blackbody-3200_print_exposure = -0.2248
-blackbody-3200_red_shift = 0.1372
-blackbody-3200_samples_layer_mean_log_h = 0.0518
-blackbody-3200_yellow = 17.0761
-max_filter = 23.1846
-max_print_exposure = 0.3059
-
-[[check]]
 check = "gray_balance"
 subject = "fujicolor-pro-160c → kodak-endura-premier"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -2137,45 +1732,6 @@ max_de00 = 14.8683
 mean_de00 = 9.5645
 p95_de00 = 14.3042
 worst_sample = 84.0
-
-[[check]]
-check = "scene_light"
-subject = "fujicolor-pro-160c → kodak-endura-premier"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4399
-A_cyan = -20.8218
-A_donor_shift = -0.1621
-A_green_shift = -0.0646
-A_magenta = 1.6453
-A_print_exposure = -0.2277
-A_red_shift = 0.1681
-A_samples_layer_mean_log_h = 0.0519
-A_yellow = 19.1765
-D65_blue_shift = 0.0801
-D65_cyan = 3.6791
-D65_donor_shift = 0.0249
-D65_green_shift = 0.006
-D65_magenta = -0.0533
-D65_print_exposure = 0.0367
-D65_red_shift = -0.0311
-D65_samples_layer_mean_log_h = 0.0466
-D65_yellow = -3.6257
-blackbody-3200_blue_shift = -0.3339
-blackbody-3200_cyan = -16.2046
-blackbody-3200_donor_shift = -0.1259
-blackbody-3200_green_shift = -0.0485
-blackbody-3200_magenta = 1.4368
-blackbody-3200_print_exposure = -0.1668
-blackbody-3200_red_shift = 0.1348
-blackbody-3200_samples_layer_mean_log_h = 0.0508
-blackbody-3200_yellow = 14.7678
-max_filter = 20.8218
-max_print_exposure = 0.2277
 
 [[check]]
 check = "print_film_lad"
@@ -2331,42 +1887,6 @@ p95_de00 = 19.3965
 worst_sample = 57.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-vision3-200t → kodak-vision-2383"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.1146
-A_cyan = -3.7123
-A_green_shift = -0.016
-A_magenta = -0.6355
-A_print_exposure = -0.0404
-A_red_shift = 0.0425
-A_samples_layer_mean_log_h = 0.1107
-A_yellow = 4.3478
-D55_blue_shift = 0.3451
-D55_cyan = 12.4322
-D55_green_shift = 0.049
-D55_magenta = 1.3202
-D55_print_exposure = 0.1025
-D55_red_shift = -0.1634
-D55_samples_layer_mean_log_h = 0.0984
-D55_yellow = -13.7523
-D65_blue_shift = 0.433
-D65_cyan = 15.3678
-D65_green_shift = 0.056
-D65_magenta = 1.8644
-D65_print_exposure = 0.1262
-D65_red_shift = -0.2024
-D65_samples_layer_mean_log_h = 0.0957
-D65_yellow = -17.2321
-max_filter = 17.2321
-max_print_exposure = 0.1262
-
-[[check]]
 check = "print_film_lad"
 subject = "kodak-vision3-250d → kodak-vision-2383"
 title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
@@ -2518,42 +2038,6 @@ max_de00 = 20.6493
 mean_de00 = 10.8809
 p95_de00 = 18.4403
 worst_sample = 57.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-vision3-250d → kodak-vision-2383"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.461
-A_cyan = -16.9822
-A_green_shift = -0.071
-A_magenta = -1.5197
-A_print_exposure = -0.1654
-A_red_shift = 0.2184
-A_samples_layer_mean_log_h = 0.1513
-A_yellow = 18.5019
-D65_blue_shift = 0.0888
-D65_cyan = 3.1519
-D65_green_shift = 0.0089
-D65_magenta = 0.4593
-D65_print_exposure = 0.0292
-D65_red_shift = -0.0413
-D65_samples_layer_mean_log_h = 0.1262
-D65_yellow = -3.6111
-blackbody-3200_blue_shift = -0.3459
-blackbody-3200_cyan = -13.0405
-blackbody-3200_green_shift = -0.0538
-blackbody-3200_magenta = -0.9728
-blackbody-3200_print_exposure = -0.1194
-blackbody-3200_red_shift = 0.1722
-blackbody-3200_samples_layer_mean_log_h = 0.1466
-blackbody-3200_yellow = 14.0132
-max_filter = 18.5019
-max_print_exposure = 0.1654
 
 [[check]]
 check = "print_film_lad"
@@ -2709,42 +2193,6 @@ p95_de00 = 19.3624
 worst_sample = 53.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-vision3-500t → kodak-vision-2383"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.1159
-A_cyan = -4.0974
-A_green_shift = -0.017
-A_magenta = -0.4912
-A_print_exposure = -0.0541
-A_red_shift = 0.0434
-A_samples_layer_mean_log_h = 0.1348
-A_yellow = 4.5885
-D55_blue_shift = 0.3423
-D55_cyan = 13.2818
-D55_green_shift = 0.0537
-D55_magenta = 0.7231
-D55_print_exposure = 0.1394
-D55_red_shift = -0.1619
-D55_samples_layer_mean_log_h = 0.109
-D55_yellow = -14.0049
-D65_blue_shift = 0.4339
-D65_cyan = 16.5508
-D65_green_shift = 0.0626
-D65_magenta = 1.1846
-D65_print_exposure = 0.1772
-D65_red_shift = -0.1999
-D65_samples_layer_mean_log_h = 0.1037
-D65_yellow = -17.7355
-max_filter = 17.7355
-max_print_exposure = 0.1772
-
-[[check]]
 check = "print_film_lad"
 subject = "kodak-vision3-50d → kodak-vision-2383"
 title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
@@ -2898,42 +2346,6 @@ p95_de00 = 18.4878
 worst_sample = 53.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-vision3-50d → kodak-vision-2383"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4524
-A_cyan = -16.5218
-A_green_shift = -0.0685
-A_magenta = -1.7417
-A_print_exposure = -0.1644
-A_red_shift = 0.2113
-A_samples_layer_mean_log_h = 0.1224
-A_yellow = 18.2635
-D65_blue_shift = 0.0836
-D65_cyan = 3.0128
-D65_green_shift = 0.0074
-D65_magenta = 0.5093
-D65_print_exposure = 0.0268
-D65_red_shift = -0.04
-D65_samples_layer_mean_log_h = 0.1061
-D65_yellow = -3.5221
-blackbody-3200_blue_shift = -0.3421
-blackbody-3200_cyan = -12.8888
-blackbody-3200_green_shift = -0.0518
-blackbody-3200_magenta = -1.2989
-blackbody-3200_print_exposure = -0.1232
-blackbody-3200_red_shift = 0.1675
-blackbody-3200_samples_layer_mean_log_h = 0.1192
-blackbody-3200_yellow = 14.1877
-max_filter = 18.2635
-max_print_exposure = 0.1644
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-portra-400 → kodak-endura-premier"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -3076,42 +2488,6 @@ max_de00 = 15.3993
 mean_de00 = 9.1107
 p95_de00 = 14.4229
 worst_sample = 86.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-portra-400 → kodak-endura-premier"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4626
-A_cyan = -19.9046
-A_green_shift = -0.0914
-A_magenta = 1.3693
-A_print_exposure = -0.2709
-A_red_shift = 0.2004
-A_samples_layer_mean_log_h = 0.1106
-A_yellow = 18.5353
-D65_blue_shift = 0.0888
-D65_cyan = 3.7319
-D65_green_shift = 0.0161
-D65_magenta = -0.1854
-D65_print_exposure = 0.0509
-D65_red_shift = -0.0372
-D65_samples_layer_mean_log_h = 0.0884
-D65_yellow = -3.5465
-blackbody-3200_blue_shift = -0.3477
-blackbody-3200_cyan = -15.3233
-blackbody-3200_green_shift = -0.0707
-blackbody-3200_magenta = 1.2983
-blackbody-3200_print_exposure = -0.1984
-blackbody-3200_red_shift = 0.1586
-blackbody-3200_samples_layer_mean_log_h = 0.1065
-blackbody-3200_yellow = 14.025
-max_filter = 19.9046
-max_print_exposure = 0.2709
 
 [[check]]
 check = "gray_balance"
@@ -3258,42 +2634,6 @@ p95_de00 = 12.0255
 worst_sample = 81.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-portra-400 → kodak-portra-endura"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4626
-A_cyan = -19.5858
-A_green_shift = -0.0914
-A_magenta = 1.5049
-A_print_exposure = -0.2836
-A_red_shift = 0.2004
-A_samples_layer_mean_log_h = 0.1106
-A_yellow = 18.0809
-D65_blue_shift = 0.0888
-D65_cyan = 3.6985
-D65_green_shift = 0.0161
-D65_magenta = -0.2196
-D65_print_exposure = 0.0527
-D65_red_shift = -0.0372
-D65_samples_layer_mean_log_h = 0.0884
-D65_yellow = -3.4789
-blackbody-3200_blue_shift = -0.3477
-blackbody-3200_cyan = -15.0915
-blackbody-3200_green_shift = -0.0707
-blackbody-3200_magenta = 1.3932
-blackbody-3200_print_exposure = -0.2075
-blackbody-3200_red_shift = 0.1586
-blackbody-3200_samples_layer_mean_log_h = 0.1065
-blackbody-3200_yellow = 13.6983
-max_filter = 19.5858
-max_print_exposure = 0.2836
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-portra-400 → kodak-ultra-endura"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -3438,42 +2778,6 @@ p95_de00 = 12.4969
 worst_sample = 81.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-portra-400 → kodak-ultra-endura"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4626
-A_cyan = -19.9089
-A_green_shift = -0.0914
-A_magenta = 1.3777
-A_print_exposure = -0.2712
-A_red_shift = 0.2004
-A_samples_layer_mean_log_h = 0.1106
-A_yellow = 18.5312
-D65_blue_shift = 0.0888
-D65_cyan = 3.7327
-D65_green_shift = 0.0161
-D65_magenta = -0.187
-D65_print_exposure = 0.0509
-D65_red_shift = -0.0372
-D65_samples_layer_mean_log_h = 0.0884
-D65_yellow = -3.5458
-blackbody-3200_blue_shift = -0.3477
-blackbody-3200_cyan = -15.3264
-blackbody-3200_green_shift = -0.0707
-blackbody-3200_magenta = 1.3046
-blackbody-3200_print_exposure = -0.1986
-blackbody-3200_red_shift = 0.1586
-blackbody-3200_samples_layer_mean_log_h = 0.1065
-blackbody-3200_yellow = 14.0218
-max_filter = 19.9089
-max_print_exposure = 0.2712
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-portra-400 → fujicolor-ever-beauty-type-ii"
 title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
@@ -3616,42 +2920,6 @@ max_de00 = 15.2643
 mean_de00 = 7.8321
 p95_de00 = 12.7074
 worst_sample = 86.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-portra-400 → fujicolor-ever-beauty-type-ii"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4626
-A_cyan = -18.7997
-A_green_shift = -0.0914
-A_magenta = 1.8041
-A_print_exposure = -0.2391
-A_red_shift = 0.2004
-A_samples_layer_mean_log_h = 0.1106
-A_yellow = 16.9955
-D65_blue_shift = 0.0888
-D65_cyan = 3.5119
-D65_green_shift = 0.0161
-D65_magenta = -0.2764
-D65_print_exposure = 0.0447
-D65_red_shift = -0.0372
-D65_samples_layer_mean_log_h = 0.0884
-D65_yellow = -3.2355
-blackbody-3200_blue_shift = -0.3477
-blackbody-3200_cyan = -14.4914
-blackbody-3200_green_shift = -0.0707
-blackbody-3200_magenta = 1.6161
-blackbody-3200_print_exposure = -0.175
-blackbody-3200_red_shift = 0.1586
-blackbody-3200_samples_layer_mean_log_h = 0.1065
-blackbody-3200_yellow = 12.8753
-max_filter = 18.7997
-max_print_exposure = 0.2391
 
 [[check]]
 check = "gray_balance"
@@ -3815,42 +3083,6 @@ p95_de00 = 11.6573
 worst_sample = 53.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-portra-400 → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4626
-A_cyan = -21.8634
-A_green_shift = -0.0914
-A_magenta = -1.735
-A_print_exposure = -0.3255
-A_red_shift = 0.2004
-A_samples_layer_mean_log_h = 0.1106
-A_yellow = 23.5984
-D65_blue_shift = 0.0888
-D65_cyan = 4.1056
-D65_green_shift = 0.0161
-D65_magenta = 0.4436
-D65_print_exposure = 0.0632
-D65_red_shift = -0.0372
-D65_samples_layer_mean_log_h = 0.0884
-D65_yellow = -4.5492
-blackbody-3200_blue_shift = -0.3477
-blackbody-3200_cyan = -16.8168
-blackbody-3200_green_shift = -0.0707
-blackbody-3200_magenta = -0.9778
-blackbody-3200_print_exposure = -0.2416
-blackbody-3200_red_shift = 0.1586
-blackbody-3200_samples_layer_mean_log_h = 0.1065
-blackbody-3200_yellow = 17.7946
-max_filter = 23.5984
-max_print_exposure = 0.3255
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-portra-160 → direct-scan-standard"
 title = "底片直扫锚点：0 档中灰精确输出 0.18 中性，未曝光片基精确归 0（规格第 23.3 节）"
@@ -3994,42 +3226,6 @@ max_de00 = 14.277
 mean_de00 = 7.1761
 p95_de00 = 12.1451
 worst_sample = 81.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-portra-160 → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4582
-A_cyan = -18.4311
-A_green_shift = -0.109
-A_magenta = -0.1866
-A_print_exposure = -0.301
-A_red_shift = 0.1623
-A_samples_layer_mean_log_h = 0.0521
-A_yellow = 18.6176
-D65_blue_shift = 0.0863
-D65_cyan = 3.5234
-D65_green_shift = 0.0207
-D65_magenta = 0.1697
-D65_print_exposure = 0.0623
-D65_red_shift = -0.0291
-D65_samples_layer_mean_log_h = 0.0497
-D65_yellow = -3.6931
-blackbody-3200_blue_shift = -0.3455
-blackbody-3200_cyan = -14.223
-blackbody-3200_green_shift = -0.0848
-blackbody-3200_magenta = 0.1974
-blackbody-3200_print_exposure = -0.2244
-blackbody-3200_red_shift = 0.1295
-blackbody-3200_samples_layer_mean_log_h = 0.0501
-blackbody-3200_yellow = 14.0256
-max_filter = 18.6176
-max_print_exposure = 0.301
 
 [[check]]
 check = "gray_balance"
@@ -4177,42 +3373,6 @@ p95_de00 = 17.4395
 worst_sample = 66.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-ektar-100 → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4605
-A_cyan = -24.9855
-A_green_shift = -0.1007
-A_magenta = -0.5928
-A_print_exposure = -0.3475
-A_red_shift = 0.2109
-A_samples_layer_mean_log_h = 0.1324
-A_yellow = 25.5783
-D65_blue_shift = 0.0866
-D65_cyan = 4.8883
-D65_green_shift = 0.0183
-D65_magenta = 0.0285
-D65_print_exposure = 0.064
-D65_red_shift = -0.0397
-D65_samples_layer_mean_log_h = 0.1101
-D65_yellow = -4.9168
-blackbody-3200_blue_shift = -0.3471
-blackbody-3200_cyan = -19.3234
-blackbody-3200_green_shift = -0.0778
-blackbody-3200_magenta = 0.0274
-blackbody-3200_print_exposure = -0.2574
-blackbody-3200_red_shift = 0.1669
-blackbody-3200_samples_layer_mean_log_h = 0.1279
-blackbody-3200_yellow = 19.296
-max_filter = 25.5783
-max_print_exposure = 0.3475
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-gold-200 → direct-scan-standard"
 title = "底片直扫锚点：0 档中灰精确输出 0.18 中性，未曝光片基精确归 0（规格第 23.3 节）"
@@ -4356,42 +3516,6 @@ max_de00 = 16.375
 mean_de00 = 8.1835
 p95_de00 = 15.0794
 worst_sample = 67.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-gold-200 → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4496
-A_cyan = -23.872
-A_green_shift = -0.0981
-A_magenta = -1.3976
-A_print_exposure = -0.3472
-A_red_shift = 0.2098
-A_samples_layer_mean_log_h = 0.1514
-A_yellow = 25.2696
-D65_blue_shift = 0.0831
-D65_cyan = 3.7387
-D65_green_shift = 0.0163
-D65_magenta = -0.239
-D65_print_exposure = 0.046
-D65_red_shift = -0.0374
-D65_samples_layer_mean_log_h = 0.1175
-D65_yellow = -3.4998
-blackbody-3200_blue_shift = -0.3402
-blackbody-3200_cyan = -18.584
-blackbody-3200_green_shift = -0.0758
-blackbody-3200_magenta = -1.0292
-blackbody-3200_print_exposure = -0.2684
-blackbody-3200_red_shift = 0.1647
-blackbody-3200_samples_layer_mean_log_h = 0.1453
-blackbody-3200_yellow = 19.6132
-max_filter = 25.2696
-max_print_exposure = 0.3472
 
 [[check]]
 check = "gray_balance"
@@ -4539,42 +3663,6 @@ p95_de00 = 12.1407
 worst_sample = 53.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-ultramax-400 → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4594
-A_cyan = -21.5969
-A_green_shift = -0.0751
-A_magenta = -1.7241
-A_print_exposure = -0.2838
-A_red_shift = 0.2158
-A_samples_layer_mean_log_h = 0.1482
-A_yellow = 23.321
-D65_blue_shift = 0.0874
-D65_cyan = 4.0261
-D65_green_shift = 0.0099
-D65_magenta = 0.6243
-D65_print_exposure = 0.054
-D65_red_shift = -0.0407
-D65_samples_layer_mean_log_h = 0.1222
-D65_yellow = -4.6504
-blackbody-3200_blue_shift = -0.3458
-blackbody-3200_cyan = -16.6366
-blackbody-3200_green_shift = -0.0572
-blackbody-3200_magenta = -1.0434
-blackbody-3200_print_exposure = -0.2104
-blackbody-3200_red_shift = 0.1702
-blackbody-3200_samples_layer_mean_log_h = 0.1432
-blackbody-3200_yellow = 17.6801
-max_filter = 23.321
-max_print_exposure = 0.2838
-
-[[check]]
 check = "gray_balance"
 subject = "fujicolor-pro-400h → direct-scan-standard"
 title = "底片直扫锚点：0 档中灰精确输出 0.18 中性，未曝光片基精确归 0（规格第 23.3 节）"
@@ -4718,45 +3806,6 @@ max_de00 = 13.0128
 mean_de00 = 6.4167
 p95_de00 = 11.3993
 worst_sample = 53.0
-
-[[check]]
-check = "scene_light"
-subject = "fujicolor-pro-400h → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4431
-A_cyan = -19.0994
-A_donor_shift = -0.1572
-A_green_shift = -0.0754
-A_magenta = -0.4622
-A_print_exposure = -0.2313
-A_red_shift = 0.1696
-A_samples_layer_mean_log_h = 0.0537
-A_yellow = 19.5616
-D65_blue_shift = 0.0809
-D65_cyan = 3.3873
-D65_donor_shift = 0.0246
-D65_green_shift = 0.0082
-D65_magenta = 0.3655
-D65_print_exposure = 0.039
-D65_red_shift = -0.0314
-D65_samples_layer_mean_log_h = 0.048
-D65_yellow = -3.7528
-blackbody-3200_blue_shift = -0.3362
-blackbody-3200_cyan = -14.8504
-blackbody-3200_donor_shift = -0.1223
-blackbody-3200_green_shift = -0.0571
-blackbody-3200_magenta = -0.1396
-blackbody-3200_print_exposure = -0.1713
-blackbody-3200_red_shift = 0.1361
-blackbody-3200_samples_layer_mean_log_h = 0.0525
-blackbody-3200_yellow = 14.9901
-max_filter = 19.5616
-max_print_exposure = 0.2313
 
 [[check]]
 check = "gray_balance"
@@ -4904,45 +3953,6 @@ p95_de00 = 13.8806
 worst_sample = 53.0
 
 [[check]]
-check = "scene_light"
-subject = "fujicolor-superia-xtra-400 → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4308
-A_cyan = -24.9084
-A_donor_shift = -0.1535
-A_green_shift = -0.0635
-A_magenta = -3.9869
-A_print_exposure = -0.3587
-A_red_shift = 0.1714
-A_samples_layer_mean_log_h = 0.0535
-A_yellow = 28.8953
-D65_blue_shift = 0.0783
-D65_cyan = 4.4074
-D65_donor_shift = 0.0218
-D65_green_shift = 0.0066
-D65_magenta = 1.0397
-D65_print_exposure = 0.0617
-D65_red_shift = -0.0316
-D65_samples_layer_mean_log_h = 0.0448
-D65_yellow = -5.4471
-blackbody-3200_blue_shift = -0.3271
-blackbody-3200_cyan = -19.3019
-blackbody-3200_donor_shift = -0.1184
-blackbody-3200_green_shift = -0.0478
-blackbody-3200_magenta = -2.8039
-blackbody-3200_print_exposure = -0.268
-blackbody-3200_red_shift = 0.1372
-blackbody-3200_samples_layer_mean_log_h = 0.0518
-blackbody-3200_yellow = 22.1058
-max_filter = 28.8953
-max_print_exposure = 0.3587
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-vision3-250d → direct-scan-standard"
 title = "底片直扫锚点：0 档中灰精确输出 0.18 中性，未曝光片基精确归 0（规格第 23.3 节）"
@@ -5086,42 +4096,6 @@ max_de00 = 16.5603
 mean_de00 = 7.3624
 p95_de00 = 12.7598
 worst_sample = 21.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-vision3-250d → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.461
-A_cyan = -17.8689
-A_green_shift = -0.071
-A_magenta = -2.5952
-A_print_exposure = -0.2179
-A_red_shift = 0.2184
-A_samples_layer_mean_log_h = 0.1513
-A_yellow = 20.4641
-D65_blue_shift = 0.0888
-D65_cyan = 3.3195
-D65_green_shift = 0.0089
-D65_magenta = 0.7077
-D65_print_exposure = 0.0392
-D65_red_shift = -0.0413
-D65_samples_layer_mean_log_h = 0.1262
-D65_yellow = -4.0271
-blackbody-3200_blue_shift = -0.3459
-blackbody-3200_cyan = -13.7087
-blackbody-3200_green_shift = -0.0538
-blackbody-3200_magenta = -1.7602
-blackbody-3200_print_exposure = -0.1598
-blackbody-3200_red_shift = 0.1722
-blackbody-3200_samples_layer_mean_log_h = 0.1466
-blackbody-3200_yellow = 15.4688
-max_filter = 20.4641
-max_print_exposure = 0.2179
 
 [[check]]
 check = "gray_balance"
@@ -5285,42 +4259,6 @@ p95_de00 = 12.839
 worst_sample = 21.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-vision3-500t → direct-scan-standard"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.1159
-A_cyan = -4.3415
-A_green_shift = -0.017
-A_magenta = -0.7791
-A_print_exposure = -0.0671
-A_red_shift = 0.0434
-A_samples_layer_mean_log_h = 0.1348
-A_yellow = 5.1206
-D55_blue_shift = 0.3423
-D55_cyan = 14.0091
-D55_green_shift = 0.0537
-D55_magenta = 1.4815
-D55_print_exposure = 0.1817
-D55_red_shift = -0.1619
-D55_samples_layer_mean_log_h = 0.109
-D55_yellow = -15.4906
-D65_blue_shift = 0.4339
-D65_cyan = 17.4711
-D65_green_shift = 0.0626
-D65_magenta = 2.202
-D65_print_exposure = 0.2303
-D65_red_shift = -0.1999
-D65_samples_layer_mean_log_h = 0.1037
-D65_yellow = -19.6731
-max_filter = 19.6731
-max_print_exposure = 0.2303
-
-[[check]]
 check = "gray_balance"
 subject = "kodak-portra-400 → direct-scan-soft"
 title = "底片直扫锚点：0 档中灰精确输出 0.18 中性，未曝光片基精确归 0（规格第 23.3 节）"
@@ -5466,42 +4404,6 @@ p95_de00 = 10.3805
 worst_sample = 21.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-portra-400 → direct-scan-soft"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4626
-A_cyan = -21.8634
-A_green_shift = -0.0914
-A_magenta = -1.735
-A_print_exposure = -0.3255
-A_red_shift = 0.2004
-A_samples_layer_mean_log_h = 0.1106
-A_yellow = 23.5984
-D65_blue_shift = 0.0888
-D65_cyan = 4.1056
-D65_green_shift = 0.0161
-D65_magenta = 0.4436
-D65_print_exposure = 0.0632
-D65_red_shift = -0.0372
-D65_samples_layer_mean_log_h = 0.0884
-D65_yellow = -4.5492
-blackbody-3200_blue_shift = -0.3477
-blackbody-3200_cyan = -16.8168
-blackbody-3200_green_shift = -0.0707
-blackbody-3200_magenta = -0.9778
-blackbody-3200_print_exposure = -0.2416
-blackbody-3200_red_shift = 0.1586
-blackbody-3200_samples_layer_mean_log_h = 0.1065
-blackbody-3200_yellow = 17.7946
-max_filter = 23.5984
-max_print_exposure = 0.3255
-
-[[check]]
 check = "bw_gray_lock"
 subject = "kodak-tri-x-400 → ilford-multigrade-v-rc"
 title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
@@ -5589,32 +4491,6 @@ red_max = 0.1685
 red_mean = 0.0443
 yellow_max = 0.0793
 yellow_mean = 0.011
-
-[[check]]
-check = "bw_scene_light"
-subject = "kodak-tri-x-400 → ilford-multigrade-v-rc"
-title = "黑白：场景光源（规格第 4.5、22.2 节）下各镜头滤镜的中灰 lg H 偏移，曝光表对直接光谱积分"
-passed = true
-limit = "偏移的差 ≤ 1e-9"
-notes = ["shift：中灰在这种光源、这片滤镜下的 lg H 减匹配胶片时的（亮度已对齐，滤镜按日光下的因数补，挂滤镜比不挂多出的是 lg(日光因数 / 该光源下的因数)）；黑白三层相同、不偏色，不查印放滤色"]
-
-[check.measured]
-A_green_shift = -0.1011
-A_none_shift = -0.1219
-A_orange_shift = 0.1112
-A_red_shift = 0.1691
-A_yellow_shift = 0.0322
-D65_green_shift = 0.0125
-D65_none_shift = 0.0421
-D65_orange_shift = -0.0199
-D65_red_shift = -0.0313
-D65_yellow_shift = -0.005
-blackbody-3200_green_shift = -0.0772
-blackbody-3200_none_shift = -0.1004
-blackbody-3200_orange_shift = 0.09
-blackbody-3200_red_shift = 0.1357
-blackbody-3200_yellow_shift = 0.0253
-max_shift_error = 0.0
 
 [[check]]
 check = "bw_gray_lock"
@@ -5706,32 +4582,6 @@ yellow_max = 0.0248
 yellow_mean = 0.0082
 
 [[check]]
-check = "bw_scene_light"
-subject = "kodak-t-max-100 → ilford-multigrade-v-rc"
-title = "黑白：场景光源（规格第 4.5、22.2 节）下各镜头滤镜的中灰 lg H 偏移，曝光表对直接光谱积分"
-passed = true
-limit = "偏移的差 ≤ 1e-9"
-notes = ["shift：中灰在这种光源、这片滤镜下的 lg H 减匹配胶片时的（亮度已对齐，滤镜按日光下的因数补，挂滤镜比不挂多出的是 lg(日光因数 / 该光源下的因数)）；黑白三层相同、不偏色，不查印放滤色"]
-
-[check.measured]
-A_green_shift = -0.1132
-A_none_shift = -0.1996
-A_orange_shift = 0.1014
-A_red_shift = 0.1684
-A_yellow_shift = -0.0017
-D65_green_shift = 0.0143
-D65_none_shift = 0.0579
-D65_orange_shift = -0.0179
-D65_red_shift = -0.0306
-D65_yellow_shift = 0.0007
-blackbody-3200_green_shift = -0.0866
-blackbody-3200_none_shift = -0.1594
-blackbody-3200_orange_shift = 0.0822
-blackbody-3200_red_shift = 0.1349
-blackbody-3200_yellow_shift = -0.0017
-max_shift_error = 0.0
-
-[[check]]
 check = "bw_gray_lock"
 subject = "kodak-t-max-400 → ilford-multigrade-v-rc"
 title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
@@ -5821,32 +4671,6 @@ yellow_max = 0.0827
 yellow_mean = 0.0182
 
 [[check]]
-check = "bw_scene_light"
-subject = "kodak-t-max-400 → ilford-multigrade-v-rc"
-title = "黑白：场景光源（规格第 4.5、22.2 节）下各镜头滤镜的中灰 lg H 偏移，曝光表对直接光谱积分"
-passed = true
-limit = "偏移的差 ≤ 1e-9"
-notes = ["shift：中灰在这种光源、这片滤镜下的 lg H 减匹配胶片时的（亮度已对齐，滤镜按日光下的因数补，挂滤镜比不挂多出的是 lg(日光因数 / 该光源下的因数)）；黑白三层相同、不偏色，不查印放滤色"]
-
-[check.measured]
-A_green_shift = -0.1064
-A_none_shift = -0.1062
-A_orange_shift = 0.12
-A_red_shift = 0.1921
-A_yellow_shift = 0.0218
-D65_green_shift = 0.0134
-D65_none_shift = 0.035
-D65_orange_shift = -0.0206
-D65_red_shift = -0.0346
-D65_yellow_shift = -0.0027
-blackbody-3200_green_shift = -0.0817
-blackbody-3200_none_shift = -0.0886
-blackbody-3200_orange_shift = 0.096
-blackbody-3200_red_shift = 0.1527
-blackbody-3200_yellow_shift = 0.0161
-max_shift_error = 0.0
-
-[[check]]
 check = "bw_gray_lock"
 subject = "kodak-tri-x-400 → ilford-multigrade-fb-warmtone"
 title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
@@ -5934,32 +4758,6 @@ red_max = 0.1685
 red_mean = 0.0443
 yellow_max = 0.0793
 yellow_mean = 0.011
-
-[[check]]
-check = "bw_scene_light"
-subject = "kodak-tri-x-400 → ilford-multigrade-fb-warmtone"
-title = "黑白：场景光源（规格第 4.5、22.2 节）下各镜头滤镜的中灰 lg H 偏移，曝光表对直接光谱积分"
-passed = true
-limit = "偏移的差 ≤ 1e-9"
-notes = ["shift：中灰在这种光源、这片滤镜下的 lg H 减匹配胶片时的（亮度已对齐，滤镜按日光下的因数补，挂滤镜比不挂多出的是 lg(日光因数 / 该光源下的因数)）；黑白三层相同、不偏色，不查印放滤色"]
-
-[check.measured]
-A_green_shift = -0.1011
-A_none_shift = -0.1219
-A_orange_shift = 0.1112
-A_red_shift = 0.1691
-A_yellow_shift = 0.0322
-D65_green_shift = 0.0125
-D65_none_shift = 0.0421
-D65_orange_shift = -0.0199
-D65_red_shift = -0.0313
-D65_yellow_shift = -0.005
-blackbody-3200_green_shift = -0.0772
-blackbody-3200_none_shift = -0.1004
-blackbody-3200_orange_shift = 0.09
-blackbody-3200_red_shift = 0.1357
-blackbody-3200_yellow_shift = 0.0253
-max_shift_error = 0.0
 
 [[check]]
 check = "reversal_exposure_anchor"
@@ -6074,28 +4872,6 @@ p95_de00 = 11.4337
 worst_sample = 58.0
 
 [[check]]
-check = "scene_light"
-subject = "fujichrome-velvia-50"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4802
-A_green_shift = -0.0433
-A_red_shift = 0.2309
-A_samples_layer_mean_log_h = 0.1866
-D65_blue_shift = 0.0921
-D65_green_shift = 0.0041
-D65_red_shift = -0.0435
-D65_samples_layer_mean_log_h = 0.1578
-blackbody-3200_blue_shift = -0.3601
-blackbody-3200_green_shift = -0.032
-blackbody-3200_red_shift = 0.1823
-blackbody-3200_samples_layer_mean_log_h = 0.1807
-
-[[check]]
 check = "reversal_exposure_anchor"
 subject = "fujichrome-provia-100f"
 title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
@@ -6206,28 +4982,6 @@ max_de00 = 13.3188
 mean_de00 = 6.6667
 p95_de00 = 12.4431
 worst_sample = 21.0
-
-[[check]]
-check = "scene_light"
-subject = "fujichrome-provia-100f"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4576
-A_green_shift = -0.0479
-A_red_shift = 0.2081
-A_samples_layer_mean_log_h = 0.1083
-D65_blue_shift = 0.0828
-D65_green_shift = 0.0051
-D65_red_shift = -0.0393
-D65_samples_layer_mean_log_h = 0.0956
-blackbody-3200_blue_shift = -0.3468
-blackbody-3200_green_shift = -0.0356
-blackbody-3200_red_shift = 0.1654
-blackbody-3200_samples_layer_mean_log_h = 0.1059
 
 [[check]]
 check = "reversal_exposure_anchor"
@@ -6342,28 +5096,6 @@ p95_de00 = 11.644
 worst_sample = 21.0
 
 [[check]]
-check = "scene_light"
-subject = "fujichrome-astia-100f"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4283
-A_green_shift = -0.0455
-A_red_shift = 0.2067
-A_samples_layer_mean_log_h = 0.1133
-D65_blue_shift = 0.0766
-D65_green_shift = 0.004
-D65_red_shift = -0.0388
-D65_samples_layer_mean_log_h = 0.0962
-blackbody-3200_blue_shift = -0.3262
-blackbody-3200_green_shift = -0.0335
-blackbody-3200_red_shift = 0.1639
-blackbody-3200_samples_layer_mean_log_h = 0.1101
-
-[[check]]
 check = "reversal_exposure_anchor"
 subject = "fujichrome-velvia-100"
 title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
@@ -6474,28 +5206,6 @@ max_de00 = 15.3803
 mean_de00 = 7.7699
 p95_de00 = 13.318
 worst_sample = 21.0
-
-[[check]]
-check = "scene_light"
-subject = "fujichrome-velvia-100"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4343
-A_green_shift = -0.0372
-A_red_shift = 0.2104
-A_samples_layer_mean_log_h = 0.1258
-D65_blue_shift = 0.0788
-D65_green_shift = 0.0028
-D65_red_shift = -0.0397
-D65_samples_layer_mean_log_h = 0.1051
-blackbody-3200_blue_shift = -0.3299
-blackbody-3200_green_shift = -0.027
-blackbody-3200_red_shift = 0.1664
-blackbody-3200_samples_layer_mean_log_h = 0.1219
 
 [[check]]
 check = "reversal_exposure_anchor"
@@ -6610,28 +5320,6 @@ p95_de00 = 10.797
 worst_sample = 58.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-ektachrome-e100"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4696
-A_green_shift = -0.0462
-A_red_shift = 0.2161
-A_samples_layer_mean_log_h = 0.1234
-D65_blue_shift = 0.0887
-D65_green_shift = 0.0043
-D65_red_shift = -0.0408
-D65_samples_layer_mean_log_h = 0.1111
-blackbody-3200_blue_shift = -0.3529
-blackbody-3200_green_shift = -0.0341
-blackbody-3200_red_shift = 0.1717
-blackbody-3200_samples_layer_mean_log_h = 0.1211
-
-[[check]]
 check = "reversal_exposure_anchor"
 subject = "kodak-ektachrome-e100vs"
 title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
@@ -6744,28 +5432,6 @@ p95_de00 = 12.2229
 worst_sample = 84.0
 
 [[check]]
-check = "scene_light"
-subject = "kodak-ektachrome-e100vs"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4782
-A_green_shift = -0.0504
-A_red_shift = 0.2075
-A_samples_layer_mean_log_h = 0.1115
-D65_blue_shift = 0.0905
-D65_green_shift = 0.0051
-D65_red_shift = -0.0389
-D65_samples_layer_mean_log_h = 0.0953
-blackbody-3200_blue_shift = -0.3586
-blackbody-3200_green_shift = -0.0375
-blackbody-3200_red_shift = 0.1647
-blackbody-3200_samples_layer_mean_log_h = 0.1086
-
-[[check]]
 check = "reversal_exposure_anchor"
 subject = "kodak-kodachrome-64"
 title = "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
@@ -6876,28 +5542,6 @@ max_de00 = 10.823
 mean_de00 = 5.4428
 p95_de00 = 9.3296
 worst_sample = 21.0
-
-[[check]]
-check = "scene_light"
-subject = "kodak-kodachrome-64"
-title = "场景光源（规格第 4.5 节）：曝光表算出的中灰三层偏移对直接光谱积分，以及校回中性要的印放滤色"
-passed = true
-limit = "三层偏移的差 ≤ 1e-9；滤色 ≤ ±50 CC、印放曝光 ≤ ±3 档；色样每层 |Δ lg H| 的平均 ≤ 0.2"
-notes = ["shift：中灰在这种光源下的三层 lg H 减匹配胶片时的（亮度已对齐）；反转片直扫没有印放（D-39），偏色留在片上，不查滤色；cyan、magenta、yellow 三个的平均为 0；samples_layer_mean_log_h：色样在这种光源下，按 RGB 重建和用真光谱的 |Δ lg H| 的平均，三层、各组色样里最大的。"]
-
-[check.measured]
-A_blue_shift = -0.4616
-A_green_shift = -0.0657
-A_red_shift = 0.2166
-A_samples_layer_mean_log_h = 0.136
-D65_blue_shift = 0.0889
-D65_green_shift = 0.0073
-D65_red_shift = -0.0409
-D65_samples_layer_mean_log_h = 0.1165
-blackbody-3200_blue_shift = -0.3459
-blackbody-3200_green_shift = -0.0497
-blackbody-3200_red_shift = 0.1713
-blackbody-3200_samples_layer_mean_log_h = 0.1324
 
 [[check]]
 check = "negative_mtf"

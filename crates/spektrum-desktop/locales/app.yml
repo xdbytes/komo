@@ -326,12 +326,6 @@ inspector:
   surface_matte_tooltip:
     zh-CN: 哑光相纸：95% 纸基白，2.5% 第一表面漫反射眩光，柔和抬黑的画册质感
     en: "Matte paper: 95% paper base reflectance, 2.5% first-surface diffuse flare, lifted art-book blacks"
-  bw_adjacency:
-    zh-CN: 边缘（邻接效应）
-    en: Edges (Adjacency)
-  bw_adjacency_strength:
-    zh-CN: 邻接效应强度
-    en: Adjacency effect strength
   lens_filter:
     zh-CN: 镜头滤镜
     en: Lens Filter
@@ -404,36 +398,6 @@ inspector:
   frame_6x9:
     zh-CN: 120 的 6×9，长边 82.6 mm
     en: 120 6×9, 82.6 mm long edge
-  light:
-    zh-CN: 场景光源
-    en: Scene Light
-  light_tooltip:
-    zh-CN: 假装在哪种标准光下拍：和胶片的标定光源不同就会偏色（负片可以用印放滤色校回，正片的偏色留在片上；黑白负片不偏色，各种颜色的明暗跟着变）；场景亮度不变。双击复位为匹配胶片
-    en: "The standard light the scene is lit by: a light other than the film’s own balance casts a color (print filtration can correct it on negative film; slide film keeps it; black-and-white film shows no cast, but colors render lighter or darker); scene brightness stays the same. Double-click to reset to the film’s balance"
-  light_matched_label:
-    zh-CN: 匹配
-    en: Film
-  light_matched_value:
-    zh-CN: 匹配胶片
-    en: Film balance
-  light_matched:
-    zh-CN: 匹配胶片：日光卷按 D55、灯光卷按 3200 K，不偏色
-    en: "Matches the film: D55 for daylight stocks, 3200 K for tungsten stocks; no color cast"
-  light_d55:
-    zh-CN: 日光 D55，5500 K
-    en: Daylight D55, 5500 K
-  light_d65:
-    zh-CN: 日光 D65，6500 K（阴天）
-    en: Daylight D65, 6500 K (overcast)
-  light_3200_label:
-    zh-CN: 钨丝
-    en: 3200K
-  light_3200:
-    zh-CN: 钨丝灯 3200 K（影视灯）
-    en: Tungsten 3200 K (studio lights)
-  light_a:
-    zh-CN: 白炽灯，CIE 标准光源 A，约 2856 K（家用灯泡）
-    en: Incandescent, CIE illuminant A, about 2856 K (household bulbs)
   negative_exposure:
     zh-CN: 负片曝光
     en: Negative Exposure
@@ -446,15 +410,6 @@ inspector:
   halation_strength:
     zh-CN: 光晕强度
     en: Halation strength
-  dir:
-    zh-CN: 边缘与色彩 (DIR)
-    en: Edge & Color (DIR)
-  dir_tooltip:
-    zh-CN: 化学扩散边缘锐化与层间色彩增强（DIR 耦合剂效应），双击复位
-    en: Chemical diffusion edge acutance and interlayer color enhancement (DIR couplers); double-click to reset
-  dir_strength:
-    zh-CN: DIR 效应强度
-    en: DIR effect strength
   grain:
     zh-CN: 颗粒
     en: Grain

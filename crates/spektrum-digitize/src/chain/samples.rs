@@ -161,7 +161,7 @@ fn print_from_spectrum(
     let log_h: [f64; 3] = std::array::from_fn(|k| layer_log_h(&pair.negative.sensitivity[k]));
     let log_h_cl = pair.negative.donor_sensitivity.as_ref().map(layer_log_h);
     let model = &pair.model;
-    let c = develop_uniform_patch_with_donor(model, params.dir, log_h, log_h_cl);
+    let c = develop_uniform_patch_with_donor(model, log_h, log_h_cl);
     let xyz = match &model.output {
         PrintOutput::Optical(opt) => {
             let log_h_print = print_exposure(model, print_offsets(model, params), c);
@@ -180,11 +180,10 @@ fn print_from_spectrum(
 /// 均匀色块按 RGB 走整条链（含非线性 DIR 层间抑制矩阵与可选第 4 青感捐助层，不含随机颗粒）。
 fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3], [f64; 3]) {
     let model = &pair.model;
-    let lh4 =
-        negative_exposure_with_donor(model, params.light, params.exposure, BwFilter::None, rgb);
+    let lh4 = negative_exposure_with_donor(model, params.exposure, BwFilter::None, rgb);
     let log_h = [lh4[0], lh4[1], lh4[2]];
     let log_h_cl = model.has_donor.then_some(lh4[3]);
-    let c = develop_uniform_patch_with_donor(model, params.dir, log_h, log_h_cl);
+    let c = develop_uniform_patch_with_donor(model, log_h, log_h_cl);
     let xyz = match &model.output {
         PrintOutput::Optical(opt) => {
             let log_h_print = print_exposure(model, print_offsets(model, params), c);

@@ -11,9 +11,7 @@ use crate::film::model_cache::ModelCache;
 use crate::film::reference::{self, curve_lookup, scan};
 use crate::film::spatial;
 use crate::film::spectral::{self, COUNT, Spectrum};
-use crate::film::{
-    FilmLibrary, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_LIGHT_KELVIN, SceneLight,
-};
+use crate::film::{FilmLibrary, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_LIGHT_KELVIN};
 use crate::input_transform::reference::mat_vec;
 use crate::pipeline::Size;
 
@@ -583,10 +581,10 @@ fn reversal_curve_inversion_dir_and_discretization() {
     // 2. DIR 均匀灰阶不变性（s_dir = 0, 0.5, 1.0, 2.0）。
     for stops in [-2.0f64, -1.0, 0.0, 1.0, 2.0] {
         let gray = MIDDLE_GRAY * stops.exp2();
-        let lh = reference::negative_exposure(model, SceneLight::Matched, 0.0, [gray; 3]);
-        let c0 = reference::develop_uniform_patch(model, 0.0, lh);
+        let lh = reference::negative_exposure(model, 0.0, [gray; 3]);
+        let c0 = reference::develop_uniform_patch_dir(model, 0.0, lh, None);
         for s_dir in [0.5, 1.0, 2.0] {
-            let c = reference::develop_uniform_patch(model, s_dir, lh);
+            let c = reference::develop_uniform_patch_dir(model, s_dir, lh, None);
             for k in 0..3 {
                 assert!(
                     (c[k] - c0[k]).abs() < 1e-5,
@@ -603,14 +601,9 @@ fn reversal_curve_inversion_dir_and_discretization() {
     let step_pixels: Vec<[f64; 3]> = (0..width)
         .map(|x| if x < width / 2 { [0.04; 3] } else { [0.60; 3] })
         .collect();
-    let params_no_dir = reference::FilmParams {
-        halation: 0.0,
-        dir: 0.0,
-        grain: 0.0,
-        ..Default::default()
-    };
+    let params_no_dir = reference::FilmParams::pixel_only();
     let params_dir = reference::FilmParams {
-        dir: 1.0,
+        no_dir: false,
         ..params_no_dir
     };
     let img_no_dir =
@@ -631,9 +624,9 @@ fn reversal_curve_inversion_dir_and_discretization() {
     );
 
     // 4. DIR 层间色彩增强（IIE）方向：纯红块开启 DIR 后，青染料减少（红更透）、品红/黄染料增加（绿蓝吸收更强）。
-    let lh_red = reference::negative_exposure(model, SceneLight::Matched, 0.0, [0.50, 0.05, 0.05]);
-    let c_red_0 = reference::develop_uniform_patch(model, 0.0, lh_red);
-    let c_red_1 = reference::develop_uniform_patch(model, 1.0, lh_red);
+    let lh_red = reference::negative_exposure(model, 0.0, [0.50, 0.05, 0.05]);
+    let c_red_0 = reference::develop_uniform_patch_dir(model, 0.0, lh_red, None);
+    let c_red_1 = reference::develop_uniform_patch(model, lh_red);
     assert!(
         c_red_1[0] < c_red_0[0],
         "纯红块青染料应减少：{c_red_0:?} -> {c_red_1:?}"
@@ -852,10 +845,8 @@ fn direct_neg_scan_properties_and_discretization() {
     let dark_size = Size::new(64, 64);
     let black = vec![[0.0; 3]; dark_size.pixels() as usize];
     let p_grain = FilmParams {
-        halation: 0.0,
-        dir: 0.0,
         grain: 1.0,
-        ..Default::default()
+        ..FilmParams::pixel_only()
     };
     let out_black = reference::apply_image(m_std, &p_grain, dark_size, &black);
     let max_black = out_black
@@ -949,18 +940,13 @@ fn nonlinear_dir_and_fuji_donor_properties() {
     for model in [&m_donor, &m_nodonor, &m_rev_nl] {
         for stops in [-2.5f64, -1.0, 0.0, 1.0, 2.5] {
             let gray = MIDDLE_GRAY * stops.exp2();
-            let lh4 = reference::negative_exposure_with_donor(
-                model,
-                SceneLight::Matched,
-                0.0,
-                BwFilter::None,
-                [gray; 3],
-            );
+            let lh4 =
+                reference::negative_exposure_with_donor(model, 0.0, BwFilter::None, [gray; 3]);
             let lh = [lh4[0], lh4[1], lh4[2]];
             let lh_cl = model.has_donor.then_some(lh4[3]);
-            let c0 = reference::develop_uniform_patch_with_donor(model, 0.0, lh, lh_cl);
+            let c0 = reference::develop_uniform_patch_dir(model, 0.0, lh, lh_cl);
             for s_dir in [0.5, 1.0, 1.8, 2.0] {
-                let c = reference::develop_uniform_patch_with_donor(model, s_dir, lh, lh_cl);
+                let c = reference::develop_uniform_patch_dir(model, s_dir, lh, lh_cl);
                 for k in 0..3 {
                     assert!(
                         (c[k] - c0[k]).abs() < 1e-6,
@@ -973,60 +959,26 @@ fn nonlinear_dir_and_fuji_donor_properties() {
         }
     }
 
-    // 4. 第 4 青感捐助层在全部场景光源下与直接光谱积分一致（≤ 1e-9 lg H）。
-    let film_illum = donor_stock.exposure.unwrap().illuminant;
-    let film_spec = film_illum.spectrum();
-    let cmf = spectral::cmf();
-    let lum = |w: &Spectrum| (0..COUNT).map(|i| w[i] * cmf[i][1]).sum::<f64>();
-    let cl_int = |w: &Spectrum| {
-        (0..COUNT)
-            .map(|i| w[i] * 10f64.powf(cl_sens[i]))
-            .sum::<f64>()
-    };
-    for light in SceneLight::ALL {
-        let scene_spec = light.spectrum(film_illum);
-        let lh_matched = reference::negative_exposure_with_donor(
-            &m_donor,
-            SceneLight::Matched,
-            0.0,
-            BwFilter::None,
-            [MIDDLE_GRAY; 3],
-        )[3];
-        let lh_light = reference::negative_exposure_with_donor(
-            &m_donor,
-            light,
-            0.0,
-            BwFilter::None,
-            [MIDDLE_GRAY; 3],
-        )[3];
-        let shift = lh_light - lh_matched;
-        let direct =
-            (lum(&film_spec) / lum(&scene_spec) * cl_int(&scene_spec) / cl_int(&film_spec)).log10();
-        assert!(
-            (shift - direct).abs() < 1e-9,
-            "第 4 层场景光源 {} 偏移不一致：表={shift} 直接积分={direct}",
-            light.id()
-        );
-    }
+    // 4. 第 4 青感捐助层的中灰曝光与直接光谱积分一致（≤ 1e-9 lg H）：平坦的反射率给出正常曝光点。
+    let lh_gray_cl =
+        reference::negative_exposure_with_donor(&m_donor, 0.0, BwFilter::None, [MIDDLE_GRAY; 3])[3];
+    assert!(
+        (lh_gray_cl - m_donor.log_h_ref).abs() < 1e-9,
+        "第 4 层中灰 lg H 应在正常曝光点：{lh_gray_cl} vs {}",
+        m_donor.log_h_ref
+    );
 
     // 5. 第 4 层物理方向：青绿色块中 CL 强曝光抑制红层显影，使青染料量明显下降；绿/蓝层几乎不受影响。
     let cyan_patch = [0.05, 0.45, 0.40];
-    let lh4_c = reference::negative_exposure_with_donor(
-        &m_donor,
-        SceneLight::Matched,
-        0.0,
-        BwFilter::None,
-        cyan_patch,
-    );
+    let lh4_c = reference::negative_exposure_with_donor(&m_donor, 0.0, BwFilter::None, cyan_patch);
     let lh_c = [lh4_c[0], lh4_c[1], lh4_c[2]];
     let lh_cl_c = lh4_c[3];
     assert!(
         lh_cl_c > lh_c[0] + 0.3,
         "青绿色块中第 4 青感层曝光应明显高于红层：lh={lh_c:?} lh_cl={lh_cl_c}"
     );
-    let c_with_donor =
-        reference::develop_uniform_patch_with_donor(&m_donor, 1.0, lh_c, Some(lh_cl_c));
-    let c_without_donor = reference::develop_uniform_patch(&m_nodonor, 1.0, lh_c);
+    let c_with_donor = reference::develop_uniform_patch_with_donor(&m_donor, lh_c, Some(lh_cl_c));
+    let c_without_donor = reference::develop_uniform_patch(&m_nodonor, lh_c);
     assert!(
         c_with_donor[0] < c_without_donor[0] - 0.005,
         "第 4 层应对青绿色块的红层产生明显抑制：{c_without_donor:?} -> {c_with_donor:?}"

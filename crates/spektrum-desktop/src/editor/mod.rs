@@ -50,8 +50,7 @@ use rust_i18n::t;
 use spektrum_core::edit::{self, EditState, FileError};
 use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::film::{
-    BwFilter, DirectScanProfile, FilmLibrary, Frame, PrintSurface, SceneLight, StockKind,
-    is_direct_scan_id,
+    BwFilter, DirectScanProfile, FilmLibrary, Frame, PrintSurface, StockKind, is_direct_scan_id,
 };
 use spektrum_core::schedule::{Phase, RequestClock};
 
@@ -124,7 +123,6 @@ actions!(
 enum Param {
     NegativeExposure,
     Halation,
-    Dir,
     Grain,
     PrintExposure,
     Cyan,
@@ -135,10 +133,9 @@ enum Param {
 }
 
 impl Param {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 8] = [
         Self::NegativeExposure,
         Self::Halation,
-        Self::Dir,
         Self::Grain,
         Self::PrintExposure,
         Self::Cyan,
@@ -150,19 +147,19 @@ impl Param {
     fn spec(self) -> ParamSpec {
         match self {
             Self::NegativeExposure => param::NEGATIVE_EXPOSURE,
-            Self::Halation | Self::Dir | Self::Grain => param::EFFECT,
+            Self::Halation => param::HALATION,
+            Self::Grain => param::GRAIN,
             Self::PrintExposure => param::PRINT_EXPOSURE,
             Self::Cyan | Self::Magenta | Self::Yellow => param::FILTER,
             Self::BwGrade => param::GRADE,
         }
     }
 
-    /// 面板上显示的名字：写清“负片曝光 / 印放曝光”全称与直观的“边缘与色彩 (DIR)”。
+    /// 面板上显示的名字：写清“负片曝光 / 印放曝光”全称。
     fn label(self) -> SharedString {
         match self {
             Self::NegativeExposure => t!("inspector.negative_exposure"),
             Self::Halation => t!("inspector.halation"),
-            Self::Dir => t!("inspector.dir"),
             Self::Grain => t!("inspector.grain"),
             Self::PrintExposure => t!("inspector.print_exposure"),
             Self::Cyan => t!("inspector.cyan"),
@@ -178,7 +175,6 @@ impl Param {
         match self {
             Self::NegativeExposure => t!("inspector.negative_exposure"),
             Self::Halation => t!("inspector.halation_strength"),
-            Self::Dir => t!("inspector.dir_strength"),
             Self::Grain => t!("inspector.grain_strength"),
             Self::PrintExposure => t!("inspector.print_exposure"),
             Self::Cyan => t!("inspector.cyan_filter"),
@@ -193,7 +189,6 @@ impl Param {
         match self {
             Self::NegativeExposure => state.film.exposure,
             Self::Halation => state.film.halation,
-            Self::Dir => state.film.dir,
             Self::Grain => state.film.grain,
             Self::PrintExposure => state.print.exposure,
             Self::Cyan => state.print.cyan,
@@ -207,7 +202,6 @@ impl Param {
         let field = match self {
             Self::NegativeExposure => &mut state.film.exposure,
             Self::Halation => &mut state.film.halation,
-            Self::Dir => &mut state.film.dir,
             Self::Grain => &mut state.film.grain,
             Self::PrintExposure => &mut state.print.exposure,
             Self::Cyan => &mut state.print.cyan,
@@ -348,7 +342,6 @@ impl Editor {
                                 t!("inspector.auto_exposure_tooltip"),
                             )
                         }
-                        Param::Dir => ctrl.with_tooltip(t!("inspector.dir_tooltip")),
                         Param::PrintExposure => ctrl
                             .with_tooltip(t!("inspector.print_exposure_tooltip"))
                             .with_gradient(TrackGradient::PrintExposure)
@@ -1157,7 +1150,7 @@ impl Editor {
         (film, Some(paper))
     }
 
-    /// 随当前胶片类别（彩色负片 ↔ 彩色正片 ↔ 黑白负片）同步右栏曝光、DIR 控件标签。
+    /// 随当前胶片类别（彩色负片 ↔ 彩色正片 ↔ 黑白负片）同步右栏曝光控件标签。
     fn sync_stock_mode(&self, state: &EditState, cx: &mut Context<Self>) {
         let label: SharedString = if self.is_reversal_state(state) {
             t!("inspector.reversal_exposure")
@@ -1167,19 +1160,6 @@ impl Editor {
         .into();
         self.control(Param::NegativeExposure)
             .update(cx, |ctrl, cx| ctrl.set_label(label.clone(), label, cx));
-        let (dir_label, dir_a11y): (SharedString, SharedString) = if self.is_bw_state(state) {
-            (
-                t!("inspector.bw_adjacency").into(),
-                t!("inspector.bw_adjacency_strength").into(),
-            )
-        } else {
-            (
-                t!("inspector.dir").into(),
-                t!("inspector.dir_strength").into(),
-            )
-        };
-        self.control(Param::Dir)
-            .update(cx, |ctrl, cx| ctrl.set_label(dir_label, dir_a11y, cx));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1478,16 +1458,6 @@ impl Editor {
         };
         let mut state = document.state().clone();
         state.film.frame = frame;
-        self.commit(state, window, cx);
-    }
-
-    /// 换场景光源：记一步（胶片模型规格第 4.5 节，SIM-03）。
-    fn on_light(&mut self, light: SceneLight, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = &self.document else {
-            return;
-        };
-        let mut state = document.state().clone();
-        state.film.light = light;
         self.commit(state, window, cx);
     }
 
@@ -3441,7 +3411,6 @@ impl Editor {
                 PanelSection::new(film_section_title)
                     .divided()
                     .child(self.render_frame_row(cx))
-                    .child(self.render_light_row(cx))
                     .when(is_bw, |section| {
                         section.child(self.render_lens_filter_row(cx))
                     })
@@ -3450,7 +3419,6 @@ impl Editor {
                         v_flex()
                             .gap_2()
                             .child(self.control(Param::Halation).clone())
-                            .child(self.control(Param::Dir).clone())
                             .child(self.control(Param::Grain).clone()),
                     ),
             )
@@ -3493,39 +3461,6 @@ impl Editor {
             switch,
             |editor, index, window, cx| editor.on_frame(Frame::ALL[index], window, cx),
             |editor, window, cx| editor.on_frame(Frame::default(), window, cx),
-            cx,
-        )
-    }
-
-    /// “负片”节的场景光源（胶片模型规格第 4.5 节）。
-    fn render_light_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let light = self
-            .document
-            .as_ref()
-            .map(|document| document.state().film.light)
-            .unwrap_or_default();
-        let selected = SceneLight::ALL
-            .iter()
-            .position(|l| *l == light)
-            .unwrap_or(0);
-        let switch = SceneLight::ALL.iter().fold(
-            PillSwitch::new("scene-light", selected, t!("inspector.light")),
-            |switch, light| {
-                let text = light_text(*light);
-                switch.option(text.label, text.description)
-            },
-        );
-        self.render_switch_row(
-            SwitchRow {
-                id: "scene-light-label",
-                label: t!("inspector.light").into(),
-                tooltip: t!("inspector.light_tooltip").into(),
-                value: light_text(light).value,
-                modified: light != SceneLight::default(),
-            },
-            switch,
-            |editor, index, window, cx| editor.on_light(SceneLight::ALL[index], window, cx),
-            |editor, window, cx| editor.on_light(SceneLight::default(), window, cx),
             cx,
         )
     }
@@ -4211,36 +4146,6 @@ fn frame_text(frame: Frame) -> (SharedString, SharedString) {
         Frame::F6x6 => ("645/66".into(), t!("inspector.frame_6x6").into()),
         Frame::F6x7 => ("67".into(), t!("inspector.frame_6x7").into()),
         Frame::F6x9 => ("69".into(), t!("inspector.frame_6x9").into()),
-    }
-}
-
-/// 一种场景光源的字：胶囊上的、悬停说明、标签右边的当前值。
-struct LightText {
-    label: SharedString,
-    description: SharedString,
-    value: SharedString,
-}
-
-fn light_text(light: SceneLight) -> LightText {
-    let (label, description, value): (SharedString, _, SharedString) = match light {
-        SceneLight::Matched => (
-            t!("inspector.light_matched_label").into(),
-            t!("inspector.light_matched"),
-            t!("inspector.light_matched_value").into(),
-        ),
-        SceneLight::D55 => ("D55".into(), t!("inspector.light_d55"), "5500 K".into()),
-        SceneLight::D65 => ("D65".into(), t!("inspector.light_d65"), "6500 K".into()),
-        SceneLight::Blackbody3200 => (
-            t!("inspector.light_3200_label").into(),
-            t!("inspector.light_3200"),
-            "3200 K".into(),
-        ),
-        SceneLight::A => ("A".into(), t!("inspector.light_a"), "2856 K".into()),
-    };
-    LightText {
-        label,
-        description: description.into(),
-        value,
     }
 }
 

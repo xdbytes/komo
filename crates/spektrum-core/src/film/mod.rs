@@ -6,7 +6,7 @@
 //! - [`bw`]：黑白负片的镜头滤镜与曝光表、黑白相纸的号数表（规格第 22 节）。
 //! - [`FilmStock`]：胶片包，外壳给文本，引擎解析、校验。
 //! - [`jh`]：光谱重建的系数表（Jakob & Hanika 2019，固定亮度切片）。
-//! - [`Frame`]、[`SceneLight`]：画幅和场景光源（编辑状态的 `[film]`）。
+//! - [`Frame`]：画幅（编辑状态的 `[film]`）。
 //! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好，
 //!   建好的留在 [`FilmLibrary`] 里（[`FilmLibrary::model`]）。
 //! - [`reference`](mod@reference)：逐像素 L1–L5 的 f64 参考实现，规格的可执行版本。
@@ -26,7 +26,6 @@ mod linear;
 pub(crate) mod model;
 mod model_cache;
 pub mod reference;
-mod scene_light;
 pub mod spatial;
 pub mod spectral;
 mod stock;
@@ -54,11 +53,11 @@ pub use model::{
     spectral_density,
 };
 pub use reference::{
-    AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_HIGHLIGHT_EXCLUDE, AUTO_EXPOSURE_MIN_LUMA, EFFECT_LIMIT,
-    EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams, REVERSAL_SHOULDER_HEADROOM, REVERSAL_SHOULDER_KNEE,
+    AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_HIGHLIGHT_EXCLUDE, AUTO_EXPOSURE_MIN_LUMA,
+    COLOR_DEPTH_LIMIT, DEFAULT_HALATION, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams,
+    HALATION_LIMIT, REVERSAL_SHOULDER_HEADROOM, REVERSAL_SHOULDER_KNEE, TONE_LIMIT, WB_LIMIT,
     auto_exposure, auto_exposure_rgba32f, reversal_shoulder,
 };
-pub use scene_light::SceneLight;
 pub use stock::{
     CameraExposure, Densitometry, DonorSpatial, FORMAT, FilmDataError, FilmStock, GranularityData,
     Illuminant, OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind,

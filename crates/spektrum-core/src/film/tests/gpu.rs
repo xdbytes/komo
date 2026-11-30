@@ -8,16 +8,14 @@ use std::sync::{Arc, OnceLock};
 
 use super::data;
 use crate::display_encode::reference::{srgb_encode, uniform01};
-use crate::edit::{EditState, Film, Print};
+use crate::edit::{EditState, Film, Print, Tone};
 use crate::film::gpu::{
     NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, PrintTables, WORKGROUP_SIZE, bw_bind_group_layout,
     direct_neg_bind_group_layout, print_bind_group_layout, reversal_bind_group_layout,
 };
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spatial;
-use crate::film::{
-    FilmLibrary, FilmModel, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage, SceneLight,
-};
+use crate::film::{FilmLibrary, FilmModel, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage};
 use crate::pipeline::{Gpu, Size};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
 
@@ -161,15 +159,16 @@ pub fn handles(gpu: &TestGpu) -> Gpu<'_> {
     }
 }
 
+/// 参考的参数换成编辑状态（GPU 恒按 DIR 1.0 跑，无 DIR 对照的开关 `no_dir` 只有参考有，D-43）。
 pub fn state(params: &FilmParams) -> EditState {
     EditState {
         film: Film {
             exposure: params.exposure,
+            temperature: params.temperature,
+            tint: params.tint,
             halation: params.halation,
-            dir: params.dir,
             grain: params.grain,
             frame: params.frame,
-            light: params.light,
             bw_filter: params.bw_filter,
             ..Film::default()
         },
@@ -180,6 +179,13 @@ pub fn state(params: &FilmParams) -> EditState {
             magenta: params.filters[1],
             yellow: params.filters[2],
             ..Print::default()
+        },
+        tone: Tone {
+            contrast: params.contrast,
+            highlights: params.highlights,
+            shadows: params.shadows,
+            saturation: params.saturation,
+            color_depth: params.color_depth,
         },
     }
 }
@@ -524,11 +530,7 @@ fn default_stages(gpu: &TestGpu) -> (NegativeStage, PrintStage) {
     let lib = library();
     let mut negative = NegativeStage::new(&gpu.device, lib.clone());
     let mut print = PrintStage::new(&gpu.device, lib);
-    negative.load(
-        &gpu.device,
-        crate::film::DEFAULT_NEGATIVE,
-        SceneLight::Matched,
-    );
+    negative.load(&gpu.device, crate::film::DEFAULT_NEGATIVE);
     print.load(
         &gpu.device,
         crate::film::DEFAULT_NEGATIVE,
@@ -557,11 +559,7 @@ fn stages_match_reference() {
     let gpu = gpu_or_skip!();
     let input = sweep_input();
     let (mut negative, mut print) = default_stages(gpu);
-    // 场景光源换来换去（第 4.5 节）：曝光表跟着换，其余各级不变。
-    for light in SceneLight::ALL {
-        eprintln!("场景光源 {}", light.id());
-        check_stages(gpu, &input, &mut negative, &mut print, light);
-    }
+    check_stages(gpu, &input, &mut negative, &mut print);
 }
 
 fn check_stages(
@@ -569,11 +567,9 @@ fn check_stages(
     input: &LinearImage,
     negative: &mut NegativeStage,
     print: &mut PrintStage,
-    light: SceneLight,
 ) {
     let params = FilmParams {
         exposure: 0.7,
-        light,
         print_exposure: -0.3,
         filters: [5.0, -10.0, 20.0],
         ..FilmParams::pixel_only()
@@ -705,11 +701,7 @@ fn spatial_dir_grain_stages_match_reference() {
         assert_eq!(blur.step, step, "{magnify} {frame:?}");
         let mut negative = NegativeStage::new(&gpu.device, library.clone());
         let mut print = PrintStage::new(&gpu.device, library);
-        negative.load(
-            &gpu.device,
-            crate::film::DEFAULT_NEGATIVE,
-            SceneLight::Matched,
-        );
+        negative.load(&gpu.device, crate::film::DEFAULT_NEGATIVE);
         print.load(
             &gpu.device,
             crate::film::DEFAULT_NEGATIVE,
@@ -764,11 +756,9 @@ fn check_spatial_stages(
     let input = LinearImage::from_f32(size, pixels);
     let params = FilmParams {
         exposure: 0.3,
-        halation: 1.5,
-        dir: 1.2,
+        halation: 37.5,
         grain: 1.0,
         frame,
-        light: SceneLight::Matched,
         print_exposure: -0.2,
         filters: [5.0, -8.0, 12.0],
         ..FilmParams::default()
@@ -1158,10 +1148,10 @@ fn dir_preserves_uniform_gray() {
     let model = data::default_pair();
     for stops in [-2.5f64, -1.0, 0.0, 1.0, 2.5] {
         let gray = 0.18 * stops.exp2();
-        let lh = reference::negative_exposure(model, SceneLight::Matched, 0.0, [gray; 3]);
-        let c0 = reference::develop_uniform_patch(model, 0.0, lh);
+        let lh = reference::negative_exposure(model, 0.0, [gray; 3]);
+        let c0 = reference::develop_uniform_patch_dir(model, 0.0, lh, None);
         for s_dir in [0.5, 1.0, 2.0] {
-            let c = reference::develop_uniform_patch(model, s_dir, lh);
+            let c = reference::develop_uniform_patch_dir(model, s_dir, lh, None);
             for k in 0..3 {
                 assert!(
                     (c[k] - c0[k]).abs() < 1e-5,
@@ -1185,11 +1175,9 @@ fn output_matches_reference_in_codes() {
         FilmParams::default(),
         FilmParams {
             exposure: 2.5,
-            halation: 1.5,
-            dir: 1.3,
+            halation: 37.5,
             grain: 1.2,
             frame: Frame::F6x6,
-            light: SceneLight::Blackbody3200,
             print_exposure: -1.3,
             filters: [30.0, -45.0, 120.0],
             ..FilmParams::default()
@@ -1197,10 +1185,8 @@ fn output_matches_reference_in_codes() {
         FilmParams {
             exposure: -4.0,
             halation: 0.0,
-            dir: 0.0,
             grain: 0.0,
             frame: Frame::F135,
-            light: SceneLight::D65,
             print_exposure: 2.0,
             filters: [-200.0, 200.0, 0.0],
             ..FilmParams::default()
@@ -1358,8 +1344,7 @@ fn reversal_stages_and_spatial_match_reference() {
         let img = LinearImage::from_f32(size, pixels);
         let full_params = FilmParams {
             exposure: 0.2,
-            halation: 1.5,
-            dir: 1.2,
+            halation: 37.5,
             grain: 1.0,
             frame,
             ..Default::default()
@@ -1512,8 +1497,7 @@ fn direct_neg_scan_matches_reference_at_every_stage() {
     let img = LinearImage::from_f32(size, pixels);
     let full_params = FilmParams {
         exposure: 0.25,
-        halation: 1.0,
-        dir: 1.0,
+        halation: 25.0,
         grain: 1.0,
         print_exposure: -0.2,
         filters: [5.0, -4.0, 3.0],
@@ -1571,16 +1555,11 @@ fn donor_layer_and_nonlinear_dir_match_reference() {
     let mut negative = NegativeStage::new(&gpu.device, lib.clone());
     let mut print = PrintStage::new(&gpu.device, lib);
 
-    // 1. 多光源 probe_l1（含 .w 通道第 4 层 lg H）比对 f64 参考。
+    // 1. 几档负片曝光下的 probe_l1（含 .w 通道第 4 层 lg H）比对 f64 参考。
     let sweep = sweep_input();
-    for light in [
-        SceneLight::Matched,
-        SceneLight::D65,
-        SceneLight::Blackbody3200,
-    ] {
+    for exposure in [-1.5, 0.35, 2.0] {
         let params = FilmParams {
-            exposure: 0.35,
-            light,
+            exposure,
             ..FilmParams::pixel_only()
         };
         let mut st = state(&params);
@@ -1591,19 +1570,13 @@ fn donor_layer_and_nonlinear_dir_match_reference() {
         let probe = run_negative_probe(gpu, &negative, &sweep, "probe_l1", false);
         let mut worst_cl = 0.0f64;
         for (g, &x) in probe.iter().zip(&sweep.values) {
-            let expected_cl = reference::negative_exposure_with_donor(
-                &m,
-                light,
-                params.exposure,
-                BwFilter::None,
-                x,
-            )[3];
+            let expected_cl =
+                reference::negative_exposure_with_donor(&m, params.exposure, BwFilter::None, x)[3];
             let e = (expected_cl.clamp(lo, hi) - f64::from(g[3]).clamp(lo, hi)).abs();
             worst_cl = worst_cl.max(e);
         }
         eprintln!(
-            "第 4 青感层 L1 lg H_CL（{}，{}）：最大误差 {worst_cl:.3e}，阈值 {MAX_LOG_H_ERROR:.1e}",
-            light.id(),
+            "第 4 青感层 L1 lg H_CL（负片曝光 {exposure:+}，{}）：最大误差 {worst_cl:.3e}，阈值 {MAX_LOG_H_ERROR:.1e}",
             gpu.info.name
         );
         assert!(worst_cl <= MAX_LOG_H_ERROR);
@@ -1632,10 +1605,8 @@ fn donor_layer_and_nonlinear_dir_match_reference() {
     let img = LinearImage::from_f32(size, pixels);
     let full_params = FilmParams {
         exposure: 0.2,
-        halation: 1.3,
-        dir: 1.25,
+        halation: 32.5,
         grain: 1.0,
-        light: SceneLight::D65,
         ..Default::default()
     };
     let mut st = state(&full_params);

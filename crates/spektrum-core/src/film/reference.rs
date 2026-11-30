@@ -11,7 +11,6 @@ use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY,
     NeutralCompCurve, PrintOutput, hill_release,
 };
-use super::scene_light::SceneLight;
 use super::spatial;
 use super::stock::StockKind;
 use crate::input_transform::reference::mat_vec;
@@ -21,8 +20,18 @@ use crate::pipeline::Size;
 pub const EXPOSURE_LIMIT: f64 = 20.0;
 /// 印放滤色的有效范围（CC，第 13.2 节）。
 pub const FILTER_LIMIT: f64 = 200.0;
-/// 空间效果与颗粒强度倍率的有效上限（第 19 节，D-35）。
+/// 颗粒强度倍率的有效上限（第 19.4 节，D-35；D-43 前光晕、DIR 也用它）。
 pub const EFFECT_LIMIT: f64 = 5.0;
+/// 色温、色调的有效范围（第 27.1 节，D-43）：界面 ±100，参数文件或预设可以到 ±200。
+pub const WB_LIMIT: f64 = 200.0;
+/// 光晕的有效上限（0–100 刻度，第 19.2 节，D-43）。
+pub const HALATION_LIMIT: f64 = 100.0;
+/// 光晕的默认值（第 19.2 节，D-43）。
+pub const DEFAULT_HALATION: f64 = 25.0;
+/// 反差、高光、阴影、色彩的有效范围（第 27.2、27.3 节，D-43）。
+pub const TONE_LIMIT: f64 = 100.0;
+/// 色彩深度的有效上限（第 27.3 节，D-43）。
+pub const COLOR_DEPTH_LIMIT: f64 = 100.0;
 /// 三层有效曝光的下限：黑（E = 0）的 lg 按它取（第 4.4 节）。
 pub const MIN_EXPOSURE: f64 = 1e-10;
 /// 反转片 SDR 高光肩部滚降拐点（规格第 21.6 节）：`x ≤ 0.82` 逐位不变，保留原厂白平衡（D-39）。
@@ -51,21 +60,21 @@ pub fn direct_neg_unmix(model: &FilmModel, c: [f64; 3]) -> [f64; 3] {
     tetrahedral(&dns.unmix, c)
 }
 
-/// 编辑状态里胶片环节读的参数（第 1.2、19 节）。
+/// 编辑状态里胶片环节读的参数（第 1.2、19、27 节）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FilmParams {
     /// 负片曝光，档（`[film] exposure`）。
     pub exposure: f64,
-    /// 片基反射光晕强度倍率（`[film] halation`，默认 1.0）。
+    /// 色温（`[film] temperature`，第 27.1 节）。
+    pub temperature: f64,
+    /// 色调（`[film] tint`，第 27.1 节）。
+    pub tint: f64,
+    /// 片基反射光晕，0–100（`[film] halation`，默认 [`DEFAULT_HALATION`]，第 19.2 节）。
     pub halation: f64,
-    /// DIR 耦合剂效应强度倍率（`[film] dir`，默认 1.0）。
-    pub dir: f64,
     /// 物理颗粒强度倍率（`[film] grain`，默认 1.0）。
     pub grain: f64,
     /// 画幅（`[film] frame`，默认 135，第 19.1 节）。
     pub frame: Frame,
-    /// 场景光源（`[film] light`，默认匹配胶片，第 4.5 节）。
-    pub light: SceneLight,
     /// 印放曝光，档（`[print] exposure`）。
     pub print_exposure: f64,
     /// 印放滤色，CC：青、品、黄（`[print] cyan、magenta、yellow`）。
@@ -74,35 +83,66 @@ pub struct FilmParams {
     pub bw_filter: BwFilter,
     /// 黑白相纸的反差号数（`[print] bw_grade`，第 22.7 节）。
     pub bw_grade: f64,
+    /// 反差（`[tone] contrast`，第 27.2 节）。
+    pub contrast: f64,
+    /// 高光（`[tone] highlights`，第 27.2 节）。
+    pub highlights: f64,
+    /// 阴影（`[tone] shadows`，第 27.2 节）。
+    pub shadows: f64,
+    /// 色彩（`[tone] saturation`，第 27.3 节）。
+    pub saturation: f64,
+    /// 色彩深度（`[tone] color_depth`，第 27.3 节）。
+    pub color_depth: f64,
+    /// 无 DIR 对照：正式链路恒按标称 1.0 运行 DIR（第 19.3、24.2 节，D-43），这个开关只给开发工具
+    /// （`spektrum-digitize` 的 MTF、颗粒度检查）和引擎测试用，编辑状态里没有它。
+    #[doc(hidden)]
+    pub no_dir: bool,
 }
 
 impl Default for FilmParams {
     fn default() -> Self {
         Self {
             exposure: 0.0,
-            halation: 1.0,
-            dir: 1.0,
+            temperature: 0.0,
+            tint: 0.0,
+            halation: DEFAULT_HALATION,
             grain: 1.0,
             frame: Frame::F135,
-            light: SceneLight::Matched,
             print_exposure: 0.0,
             filters: [0.0; 3],
             bw_filter: BwFilter::None,
             bw_grade: DEFAULT_BW_GRADE,
+            contrast: 0.0,
+            highlights: 0.0,
+            shadows: 0.0,
+            saturation: 0.0,
+            color_depth: 0.0,
+            no_dir: false,
         }
     }
 }
 
 impl FilmParams {
-    /// 关闭所有 M4 空间叠加与颗粒（仅保留逐像素曲线，用于隔离检验）。
+    /// 关闭光晕、DIR 与颗粒（仅保留逐像素曲线，用于隔离检验；DIR 用无 DIR 对照的开关关）。
     pub fn pixel_only() -> Self {
         Self {
             halation: 0.0,
-            dir: 0.0,
             grain: 0.0,
+            no_dir: true,
             ..Self::default()
         }
     }
+
+    /// DIR 强度 $s_{\text{dir}}$：正式链路恒为 1（第 19.3 节，D-43），无 DIR 对照时为 0。
+    pub fn dir_strength(&self) -> f64 {
+        if self.no_dir { 0.0 } else { 1.0 }
+    }
+}
+
+/// 过渡用（基础调参阶段 2 的第一步，D-43）：0–100 的光晕刻度换回原来的能量守恒式的倍率（25 → 1.0），
+/// 新的光晕算法（第 19.2 节）落地后删掉。
+pub(crate) fn legacy_halation_multiplier(halation: f64) -> f64 {
+    halation / DEFAULT_HALATION
 }
 
 /// 一个像素在每一级的中间结果，逐级对比测试用。
@@ -200,18 +240,17 @@ pub fn exposure_lookup(table: &[[f64; 4]], n: Normalized) -> [f64; 3] {
     [t[0], t[1], t[2]]
 }
 
-/// 规格 4.4、4.5、22.2、24.3：场景光源 `light` 下负片主三层与第 4 青感捐助层的线性有效曝光
-/// `[E_R, E_G, E_B, E_CL]`（无第 4 层时 `E_CL = 0.0`）。
+/// 规格 4.4、22.2、24.3：负片主三层与第 4 青感捐助层的线性有效曝光 `[E_R, E_G, E_B, E_CL]`
+/// （无第 4 层时 `E_CL = 0.0`）。
 pub fn linear_exposure_with_donor(
     model: &FilmModel,
-    light: SceneLight,
     exposure: f64,
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 4] {
     match gamut_map(x).and_then(normalize) {
         Some(n) => {
-            let t = exposure_lookup4(model.exposure_for(light, filter), n);
+            let t = exposure_lookup4(model.exposure_for(filter), n);
             let gain = exposure.exp2() * n.scale;
             t.map(|t| gain * t)
         }
@@ -219,39 +258,32 @@ pub fn linear_exposure_with_donor(
     }
 }
 
-/// 规格 4.1、4.4、4.5、19.2：场景光源 `light` 下负片三层的线性有效曝光 `E_k = 2^ev · s · bilerp(T_k)`
-/// （≥ 0，取对数之前）。黑白负片按不加滤镜算，要滤镜用 [`linear_exposure_filtered`]。
-pub fn linear_exposure(
-    model: &FilmModel,
-    light: SceneLight,
-    exposure: f64,
-    x: [f64; 3],
-) -> [f64; 3] {
-    linear_exposure_filtered(model, light, exposure, BwFilter::None, x)
+/// 规格 4.1、4.4、19.2：负片三层的线性有效曝光 `E_k = 2^ev · s · bilerp(T_k)`（≥ 0，取对数之前）。
+/// 黑白负片按不加滤镜算，要滤镜用 [`linear_exposure_filtered`]。
+pub fn linear_exposure(model: &FilmModel, exposure: f64, x: [f64; 3]) -> [f64; 3] {
+    linear_exposure_filtered(model, exposure, BwFilter::None, x)
 }
 
-/// 规格 4.4、4.5、22.2：同 [`linear_exposure`]，黑白负片用 `filter` 那张曝光表（彩色胶片不看 `filter`）。
+/// 规格 4.4、22.2：同 [`linear_exposure`]，黑白负片用 `filter` 那张曝光表（彩色胶片不看 `filter`）。
 pub fn linear_exposure_filtered(
     model: &FilmModel,
-    light: SceneLight,
     exposure: f64,
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 3] {
-    let e = linear_exposure_with_donor(model, light, exposure, filter, x);
+    let e = linear_exposure_with_donor(model, exposure, filter, x);
     [e[0], e[1], e[2]]
 }
 
-/// 规格 4.4、4.5、24.3：负片主三层与第 4 青感捐助层的 lg H（无第 4 层时第 4 分量返回 `0.0`）。
+/// 规格 4.4、24.3：负片主三层与第 4 青感捐助层的 lg H（无第 4 层时第 4 分量返回 `0.0`）。
 pub fn negative_exposure_with_donor(
     model: &FilmModel,
-    light: SceneLight,
     exposure: f64,
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 4] {
     let offset = model.log_h_ref - MIDDLE_GRAY.log10();
-    let e = linear_exposure_with_donor(model, light, exposure, filter, x);
+    let e = linear_exposure_with_donor(model, exposure, filter, x);
     let cl = if model.has_donor {
         e[3].max(MIN_EXPOSURE).log10() + offset
     } else {
@@ -267,24 +299,18 @@ pub fn negative_exposure_with_donor(
 
 /// 规格 4.1、4.4：负片三层的 lg H。E_k = 2^ev · s · bilerp(T_k)，lgH_k = lg E_k + lgH_ref − lg 0.18；
 /// E_k 不小于 [`MIN_EXPOSURE`]。
-pub fn negative_exposure(
-    model: &FilmModel,
-    light: SceneLight,
-    exposure: f64,
-    x: [f64; 3],
-) -> [f64; 3] {
-    negative_exposure_filtered(model, light, exposure, BwFilter::None, x)
+pub fn negative_exposure(model: &FilmModel, exposure: f64, x: [f64; 3]) -> [f64; 3] {
+    negative_exposure_filtered(model, exposure, BwFilter::None, x)
 }
 
-/// 规格 4.4、4.5、22.2：同 [`negative_exposure`]，黑白负片用 `filter` 那张曝光表。
+/// 规格 4.4、22.2：同 [`negative_exposure`]，黑白负片用 `filter` 那张曝光表。
 pub fn negative_exposure_filtered(
     model: &FilmModel,
-    light: SceneLight,
     exposure: f64,
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 3] {
-    let lh = negative_exposure_with_donor(model, light, exposure, filter, x);
+    let lh = negative_exposure_with_donor(model, exposure, filter, x);
     [lh[0], lh[1], lh[2]]
 }
 
@@ -363,9 +389,20 @@ pub fn granularity_lookup(curve: &GranularityCurve, c: [f64; 3]) -> [f64; 3] {
     })
 }
 
-/// 规格 24.2、24.3：大面积均匀色块的冲洗（含非线性 DIR 层间抑制与可选第 4 青感捐助层，不含随机颗粒）。
-/// 空间卷积为恒等（`r_bar = r`）；任意大面积中性灰阶下前向中性补偿严格归零。
+/// 规格 24.2、24.3：大面积均匀色块的冲洗（含非线性 DIR 层间抑制与可选第 4 青感捐助层，不含随机颗粒），
+/// DIR 恒按标称 1.0（D-43）。空间卷积为恒等（`r_bar = r`）；任意大面积中性灰阶下前向中性补偿严格归零。
 pub fn develop_uniform_patch_with_donor(
+    model: &FilmModel,
+    log_h: [f64; 3],
+    log_h_cl: Option<f64>,
+) -> [f64; 3] {
+    develop_uniform_patch_dir(model, 1.0, log_h, log_h_cl)
+}
+
+/// 同 [`develop_uniform_patch_with_donor`]，DIR 强度是 `dir_strength`（规格第 24.2 节的 $s_{\text{dir}}$）。
+/// 正式链路恒为 1（D-43），其他值只给开发工具和测试做对照。
+#[doc(hidden)]
+pub fn develop_uniform_patch_dir(
     model: &FilmModel,
     dir_strength: f64,
     log_h: [f64; 3],
@@ -388,9 +425,9 @@ pub fn develop_uniform_patch_with_donor(
 
 /// 规格 24.2：大面积均匀色块的冲洗（未显式传入第 4 层曝光时，若胶片启用第 4 层则按绿层曝光 `log_h[1]`
 /// 对齐，确保中性灰与三通道测试严格不变；彩色色样校验请调用 [`develop_uniform_patch_with_donor`]）。
-pub fn develop_uniform_patch(model: &FilmModel, dir_strength: f64, log_h: [f64; 3]) -> [f64; 3] {
+pub fn develop_uniform_patch(model: &FilmModel, log_h: [f64; 3]) -> [f64; 3] {
     let cl = model.has_donor.then_some(log_h[1]);
-    develop_uniform_patch_with_donor(model, dir_strength, log_h, cl)
+    develop_uniform_patch_with_donor(model, log_h, cl)
 }
 
 // ---------------------------------------------------------------------------
@@ -533,8 +570,7 @@ pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
 
 /// 一个像素走完 L1–L5，记下每一级。反转片直扫跳过 L3/L4（`log_h_print = [0; 3]`，`p = c`）。
 pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
-    let log_h =
-        negative_exposure_filtered(model, params.light, params.exposure, params.bw_filter, x);
+    let log_h = negative_exposure_filtered(model, params.exposure, params.bw_filter, x);
     let c = curve_lookup(&model.negative_curve, log_h);
     if model.bw().is_some() {
         let printed = bw_print(model, print_offsets(model, params), c[0]);
@@ -635,8 +671,7 @@ pub fn trace_negative_image(
     let mut linear_e = Vec::with_capacity(pixels.len());
     let mut linear_e_cl = Vec::with_capacity(pixels.len());
     for &x in pixels {
-        let e4 =
-            linear_exposure_with_donor(model, params.light, params.exposure, params.bw_filter, x);
+        let e4 = linear_exposure_with_donor(model, params.exposure, params.bw_filter, x);
         linear_e.push([e4[0], e4[1], e4[2]]);
         linear_e_cl.push(e4[3]);
     }
@@ -644,7 +679,8 @@ pub fn trace_negative_image(
     // N_hal：大半径片基反射光晕（固定 ≤ 512 px 网格）。
     let hal_size = spatial::halation_size(size);
     let hal_weights: [f64; 3] = std::array::from_fn(|k| {
-        (params.halation * sp.halation_weight[k]).clamp(0.0, spatial::MAX_HALATION_WEIGHT)
+        (legacy_halation_multiplier(params.halation) * sp.halation_weight[k])
+            .clamp(0.0, spatial::MAX_HALATION_WEIGHT)
     });
     let need_hal = hal_weights.iter().any(|&w| w > 0.0);
     let halation_e = if need_hal {
@@ -709,7 +745,8 @@ pub fn trace_negative_image(
 
     // N3：DIR 化学扩散与解耦非线性前向中性补偿（规格第 24.2、24.3 节：对角项作用于化学扩散后的 r̄_j，
     // 非对角层间项与第 4 捐助层作用于局域 r_k、r_CL，大面积均匀灰阶下误差严格为 0）。
-    let (r_bar, c_dir) = if params.dir > 0.0 {
+    let s_dir = params.dir_strength();
+    let (r_bar, c_dir) = if s_dir > 0.0 {
         let blur = spatial::DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um));
         let bar = spatial::dir_blur(&r_local, size, &blur);
         let a = &sp.dir_matrix;
@@ -726,7 +763,7 @@ pub fn trace_negative_image(
                         .map(|k| a[j][k] * if k == j { rb[k] } else { rl[k] })
                         .sum::<f64>()
                         + b[j] * rcl;
-                    lh[j] - params.dir * (inhib - n_comp[j])
+                    lh[j] - s_dir * (inhib - n_comp[j])
                 });
                 curve_lookup(&model.negative_curve, log_h_eff)
             })

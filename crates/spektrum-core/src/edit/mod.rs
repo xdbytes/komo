@@ -7,9 +7,9 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 8 版（2026-11-27，成片质量升级 Phase 3，D-28 / D-41）：`[print]` 新增反射相纸表面质感
-//! `surface`（`clean` / `glossy` / `lustre` / `matte`，默认 `clean`，同时适用于彩色与黑白反射相纸，
-//! `docs/specs/film-data.md` 第 5.6 节）。各版的变化见 `file.rs` 开头。
+//! 格式第 9 版（2026-11-30，基础调参，D-43）：`[film]` 加色温 `temperature`、色调 `tint`，去掉场景光源
+//! `light` 和 `dir`（DIR 恒按标称 1.0 运行），光晕 `halation` 改 0–100 刻度（默认 25）；新开 `[tone]` 节放
+//! 反差、高光、阴影、色彩、色彩深度（`docs/specs/film-data.md` 第 5.7 节）。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -17,22 +17,26 @@ pub mod param;
 
 pub use file::{FORMAT_VERSION, FileError, Loaded, from_toml, to_toml};
 pub use history::History;
-pub use param::{EFFECT, FILTER, GRADE, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, ValueStyle};
+pub use param::{
+    COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
+    TONE, ValueStyle, WB,
+};
 
 use std::fmt;
 
 use crate::film::{
-    BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER, DEFAULT_NEGATIVE,
-    DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, Frame, PrintSurface, SceneLight,
+    BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, COLOR_DEPTH_LIMIT, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER,
+    DEFAULT_HALATION, DEFAULT_NEGATIVE, DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
+    Frame, HALATION_LIMIT, PrintSurface, TONE_LIMIT, WB_LIMIT,
 };
 
 use serde::{Deserialize, Serialize};
 
 /// 一张照片的全部参数。
 ///
-/// 每个字段对应文件里的一节（`[film]`、`[print]`）。读文件时缺的节、缺的参数取默认值，
+/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`）。读文件时缺的节、缺的参数取默认值，
 /// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
-/// 曝光滤色全 0、空间与颗粒强度均为 1.0。
+/// 曝光滤色全 0、色温色调与影调色彩全 0、光晕 25、颗粒 1.0。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EditState {
@@ -40,13 +44,19 @@ pub struct EditState {
     pub film: Film,
     /// 印放（L3–L5）。
     pub print: Print,
+    /// 影调与色彩（胶片模型规格第 27.2、27.3 节，格式第 9 版）。
+    pub tone: Tone,
 }
 
-fn default_effect() -> f64 {
+fn default_grain() -> f64 {
     1.0
 }
 
-/// `[film]`：负片、画幅、场景光源、负片曝光和空间/颗粒强度倍率。
+fn default_halation() -> f64 {
+    DEFAULT_HALATION
+}
+
+/// `[film]`：负片、画幅、负片曝光、入片前的色温色调、光晕与颗粒。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Film {
@@ -54,19 +64,20 @@ pub struct Film {
     pub stock: String,
     /// 画幅（胶片模型规格第 19.1 节）：照片的长边对上这种底片的长边，空间效果和颗粒按它换算尺度。
     pub frame: Frame,
-    /// 场景光源（胶片模型规格第 4.5 节）：默认匹配胶片的标定光源，选别的会偏色。
-    pub light: SceneLight,
     /// 负片曝光，单位是档：场景光乘 2^exposure，0 是不调整，有效范围 ±[`EXPOSURE_LIMIT`]
     /// （胶片模型规格第 1.5 节；第 1 版的 `[exposure] ev`）。
     pub exposure: f64,
-    /// 片基反射光晕强度倍率：1.0 为标称物理值，0.0 关闭，有效范围 [0, [`EFFECT_LIMIT`]]（D-35）。
-    #[serde(default = "default_effect")]
+    /// 色温：入片前相对的 Bradford 色适应，正为暖，0 是不调整，有效范围 ±[`WB_LIMIT`]
+    /// （胶片模型规格第 27.1 节，格式第 9 版）。黑白负片不看它，原值保留。
+    pub temperature: f64,
+    /// 色调：正为偏品、负为偏绿，有效范围 ±[`WB_LIMIT`]（第 27.1 节）。黑白负片不看它，原值保留。
+    pub tint: f64,
+    /// 片基反射光晕：0 关闭，默认 [`DEFAULT_HALATION`]，有效范围 [0, [`HALATION_LIMIT`]]
+    /// （第 19.2 节；第 3–8 版是倍率，读的时候乘 25）。
+    #[serde(default = "default_halation")]
     pub halation: f64,
-    /// DIR 耦合剂效应强度倍率：1.0 为标称物理值，0.0 关闭，有效范围 [0, [`EFFECT_LIMIT`]]（D-35）。
-    #[serde(default = "default_effect")]
-    pub dir: f64,
     /// 物理颗粒强度倍率：1.0 为标称物理值，0.0 关闭，有效范围 [0, [`EFFECT_LIMIT`]]（D-35）。
-    #[serde(default = "default_effect")]
+    #[serde(default = "default_grain")]
     pub grain: f64,
     /// 镜头色滤镜：只对黑白负片起作用，别的胶片原样保留（胶片模型规格第 22.2 节，格式第 5 版）。
     pub bw_filter: BwFilter,
@@ -92,15 +103,33 @@ pub struct Print {
     pub yellow: f64,
 }
 
+/// `[tone]`：影调与色彩（胶片模型规格第 27.2、27.3 节，格式第 9 版）。全 0 时各路径逐位不变。
+///
+/// 黑白负片只看 `highlights`、`shadows`，其余原值保留（第 27 节的生效矩阵）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tone {
+    /// 反差，有效范围 ±[`TONE_LIMIT`]（第 27.2 节）。
+    pub contrast: f64,
+    /// 高光，左暗右亮，有效范围 ±[`TONE_LIMIT`]。
+    pub highlights: f64,
+    /// 阴影，左暗右亮，有效范围 ±[`TONE_LIMIT`]。
+    pub shadows: f64,
+    /// 色彩（Oklab 彩度倍率），有效范围 ±[`TONE_LIMIT`]（第 27.3 节）。
+    pub saturation: f64,
+    /// 色彩深度：只压深高饱和区域，有效范围 [0, [`COLOR_DEPTH_LIMIT`]]（第 27.3 节）。
+    pub color_depth: f64,
+}
+
 impl Default for Film {
     fn default() -> Self {
         Self {
             stock: DEFAULT_NEGATIVE.to_string(),
             frame: Frame::F135,
-            light: SceneLight::Matched,
             exposure: 0.0,
-            halation: 1.0,
-            dir: 1.0,
+            temperature: 0.0,
+            tint: 0.0,
+            halation: DEFAULT_HALATION,
             grain: 1.0,
             bw_filter: BwFilter::None,
         }
@@ -125,12 +154,13 @@ impl Default for Print {
 impl EditState {
     /// 检查每个参数都在有效范围内。读文件和写文件时都会检查。
     ///
-    /// 都必须是有限数（TOML 能写 `nan`、`inf`），各参数的范围写在胶片模型规格第 1.5、13.2、19 节。
-    /// 胶片、相纸的编号不在这里查：找不到时照样渲染（用默认的）并原样保存。
+    /// 都必须是有限数（TOML 能写 `nan`、`inf`），各参数的范围写在胶片模型规格第 1.5、13.2、19、27 节
+    /// 和 `film-data.md` 第 5.7 节。胶片、相纸的编号不在这里查：找不到时照样渲染（用默认的）并原样保存。
     pub fn validate(&self) -> Result<(), InvalidParam> {
         within("film.exposure", self.film.exposure, EXPOSURE_LIMIT)?;
-        within_range("film.halation", self.film.halation, 0.0, EFFECT_LIMIT)?;
-        within_range("film.dir", self.film.dir, 0.0, EFFECT_LIMIT)?;
+        within("film.temperature", self.film.temperature, WB_LIMIT)?;
+        within("film.tint", self.film.tint, WB_LIMIT)?;
+        within_range("film.halation", self.film.halation, 0.0, HALATION_LIMIT)?;
         within_range("film.grain", self.film.grain, 0.0, EFFECT_LIMIT)?;
         within_range(
             "print.bw_grade",
@@ -141,7 +171,17 @@ impl EditState {
         within("print.exposure", self.print.exposure, EXPOSURE_LIMIT)?;
         within("print.cyan", self.print.cyan, FILTER_LIMIT)?;
         within("print.magenta", self.print.magenta, FILTER_LIMIT)?;
-        within("print.yellow", self.print.yellow, FILTER_LIMIT)
+        within("print.yellow", self.print.yellow, FILTER_LIMIT)?;
+        within("tone.contrast", self.tone.contrast, TONE_LIMIT)?;
+        within("tone.highlights", self.tone.highlights, TONE_LIMIT)?;
+        within("tone.shadows", self.tone.shadows, TONE_LIMIT)?;
+        within("tone.saturation", self.tone.saturation, TONE_LIMIT)?;
+        within_range(
+            "tone.color_depth",
+            self.tone.color_depth,
+            0.0,
+            COLOR_DEPTH_LIMIT,
+        )
     }
 }
 

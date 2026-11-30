@@ -12,10 +12,9 @@ use crate::film::bw::{self, BW_FILTER_COUNT, BwFilter, GRADE_TABLE_POINTS, middl
 use crate::film::jh;
 use crate::film::model::{curve_at, curve_x};
 use crate::film::reference::{self, FilmParams, Trace};
-use crate::film::spectral::{self, COUNT, Spectrum};
+use crate::film::spectral::Spectrum;
 use crate::film::{
-    Densitometry, FilmLibrary, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage, SceneLight,
-    StockKind,
+    Densitometry, FilmLibrary, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage, StockKind,
 };
 use crate::pipeline::Size;
 use crate::testing::gpu::{self as test_gpu, f32_bytes};
@@ -62,8 +61,7 @@ fn bw_packs_parse() {
 #[test]
 fn filters_keep_middle_gray_and_move_colors() {
     let model = data::tri_x_rc_model();
-    let gray =
-        |f| reference::negative_exposure_filtered(model, SceneLight::Matched, 0.0, f, [0.18; 3])[0];
+    let gray = |f| reference::negative_exposure_filtered(model, 0.0, f, [0.18; 3])[0];
     let reference_gray = gray(BwFilter::None);
     assert!(
         (reference_gray - model.log_h_ref).abs() < 1e-12,
@@ -113,17 +111,14 @@ fn filters_keep_middle_gray_and_move_colors() {
     }
 }
 
-/// 第 4.5、22.2 节：场景光源下的黑白曝光表。匹配胶片（和直接选 D55，黑白负片的标定光源）就是第 22.2 节
-/// 的表，逐位不变；别的光源下按亮度对齐、滤镜按日光下的滤镜因数补，中灰的 lg H 偏移是
-/// lg[(Y_film / Y_s) · Σ W_s τ_f S / Σ W_film τ_f S]，挂滤镜和不挂的差正好是 lg(FF_日光 / FF_光源)。
+/// 第 22.2 节：黑白曝光表就是按定义（标定光源、滤镜透过率、全色感光度）算的五张表，逐位相同。
 #[test]
-fn scene_light_composes_with_filters() {
+fn bw_exposure_tables_match_definition() {
     let stock = data::tri_x();
     let film = stock.exposure.unwrap().illuminant;
     let tau = BwFilter::ALL.map(|f| bw::filter_transmittance(stock, f));
     let s = &stock.sensitivity[0];
     let film_light = film.spectrum();
-    // 第 22.2 节的式子（没有场景光源那一项）。
     let mut expected = Vec::new();
     for t in &tau {
         let raw: Spectrum = std::array::from_fn(|i| film_light[i] * t[i] * 10f64.powf(s[i]));
@@ -135,44 +130,8 @@ fn scene_light_composes_with_filters() {
             [v, v, v, 0.0]
         }));
     }
-    let tables = |light| bw::bw_exposure_tables(film, s, &tau, light);
-    assert_eq!(tables(SceneLight::Matched), expected);
-    assert_eq!(tables(SceneLight::D55), expected);
-
-    let model = data::tri_x_rc_model();
-    let cmf = spectral::cmf();
-    let luminance = |w: &Spectrum| (0..COUNT).map(|i| w[i] * cmf[i][1]).sum::<f64>();
-    let filtered = |w: &Spectrum, t: &Spectrum| {
-        (0..COUNT)
-            .map(|i| w[i] * t[i] * 10f64.powf(s[i]))
-            .sum::<f64>()
-    };
-    for light in [SceneLight::Blackbody3200, SceneLight::A, SceneLight::D65] {
-        let scene = light.spectrum(film);
-        let mut shifts = [0.0; BW_FILTER_COUNT];
-        for filter in BwFilter::ALL {
-            let t = &tau[filter.index()];
-            let gray =
-                |l| reference::negative_exposure_filtered(model, l, 0.0, filter, [0.18; 3])[0];
-            let shift = gray(light) - gray(SceneLight::Matched);
-            let direct = (luminance(&film_light) / luminance(&scene) * filtered(&scene, t)
-                / filtered(&film_light, t))
-            .log10();
-            eprintln!(
-                "Tri-X {} {filter:?}：中灰 lg H 偏移 {shift:+.4}（直接积分 {direct:+.4}）",
-                light.id()
-            );
-            assert!((shift - direct).abs() < 1e-9, "{shift} {direct}");
-            shifts[filter.index()] = shift;
-        }
-        // 灯光偏红：按日光的滤镜因数补，红镜下比不挂滤镜多曝光、黄镜也多，D65 反过来。
-        let red_minus_none = shifts[BwFilter::Red.index()] - shifts[BwFilter::None.index()];
-        if light == SceneLight::D65 {
-            assert!(red_minus_none < 0.0, "{red_minus_none}");
-        } else {
-            assert!(red_minus_none > 0.0, "{red_minus_none}");
-        }
-    }
+    assert_eq!(bw::bw_exposure_tables(film, s, &tau), expected);
+    assert_eq!(BW_FILTER_COUNT, BwFilter::ALL.len());
 }
 
 /// 第 22.7 节：任何号数下正常曝光点的中灰都印成 0.18；印放曝光照常移动；输出 R = G = B。
@@ -469,8 +428,13 @@ fn bw_stages_match_reference() {
             c.iter().all(|p| p[0] == p[1] && p[1] == p[2]),
             "负片三个通道逐位相同"
         );
-        // 负片环节的散射总是开着（pixel_only 只关光晕、DIR、颗粒），整幅输出和 apply_image 比。
-        let expected = reference::apply_image(&model, &params, input.size, &input.values);
+        // 负片环节的散射和 DIR（邻接效应）总是开着（D-43：正式链路没有无 DIR 的开关），整幅输出和带 DIR 的
+        // apply_image 比。
+        let with_dir = FilmParams {
+            no_dir: false,
+            ..params
+        };
+        let expected = reference::apply_image(&model, &with_dir, input.size, &input.values);
         let mut worst = 0.0f64;
         for (pixel, rgb) in out.iter().zip(&expected) {
             assert!(
@@ -520,8 +484,7 @@ fn bw_stages_match_reference() {
         let img = LinearImage::from_f32(size, pixels);
         let params = FilmParams {
             exposure: 0.2,
-            halation: 1.5,
-            dir: 1.2,
+            halation: 37.5,
             grain: 1.0,
             frame,
             bw_filter: BwFilter::Red,

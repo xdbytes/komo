@@ -1,18 +1,18 @@
 //! 编辑状态的 TOML 文本格式。参数附属文件、预设、复制设置都用它（UX-04、UX-07）。
 //!
-//! 第 8 版写出来是这样：
+//! 第 9 版写出来是这样：
 //!
 //! ```toml
-//! format = 8
+//! format = 9
 //! app = "0.1.0"
 //!
 //! [film]
 //! stock = "kodak-portra-400"
 //! frame = "135"
-//! light = "matched"
 //! exposure = 0.5
-//! halation = 1.0
-//! dir = 1.0
+//! temperature = 0.0
+//! tint = 0.0
+//! halation = 25.0
 //! grain = 1.0
 //! bw_filter = "none"
 //!
@@ -25,12 +25,19 @@
 //! cyan = 0.0
 //! magenta = 0.0
 //! yellow = 0.0
+//!
+//! [tone]
+//! contrast = 0.0
+//! highlights = 0.0
+//! shadows = 0.0
+//! saturation = 0.0
+//! color_depth = 0.0
 //! ```
 //!
 //! 规则（和 `docs/architecture.md` 第 3 节一致）：
 //!
 //! - `format`：格式版本，整数。写出的内容有任何变化（加参数、删参数、改名、改单位或含义）
-//!   都要把 [`FORMAT_VERSION`] 加一，同时改测试里的格式样本（`tests.rs` 的 `FORMAT_8_SAMPLE`），
+//!   都要把 [`FORMAT_VERSION`] 加一，同时改测试里的格式样本（`tests.rs` 的 `FORMAT_9_SAMPLE`），
 //!   并在本文件写明这一版改了什么。版本号不加，旧程序读到新文件就可能悄悄丢参数。
 //! - `app`：写入它的程序版本，由外壳给出。只做记录，读的时候不看，缺了也能读。
 //! - 读到比 [`FORMAT_VERSION`] 新的格式：报 [`FileError::NewerFormat`]。外壳不能覆盖这样的文件，
@@ -63,6 +70,10 @@
 //! - 第 8 版（成片质量升级 Phase 3，D-28 / D-41）：`[print]` 新增实体反射相纸表面质感 `surface`
 //!   （`clean`、`glossy`、`lustre`、`matte`，默认 `clean`，同时适用于彩色与黑白反射相纸，
 //!   `docs/specs/film-data.md` 第 5.6 节）。只加参数，读第 1–7 版文件时缺省取 `clean`，不用迁移代码。
+//! - 第 9 版（基础调参，D-43）：`[film]` 加色温 `temperature`、色调 `tint`（默认 0），去掉场景光源 `light`
+//!   和 `dir`（DIR 恒按标称 1.0 运行），光晕 `halation` 由倍率改为 0–100 刻度（默认 25）；新开 `[tone]` 节放
+//!   `contrast`、`highlights`、`shadows`、`saturation`、`color_depth`（默认 0，`docs/specs/film-data.md`
+//!   第 5.7 节）。读第 1–8 版时由 [`migrate_8_to_9`] 静默去掉 `light`、`dir`，旧 `halation` 乘 25。
 
 use std::fmt;
 
@@ -71,7 +82,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 8;
+pub const FORMAT_VERSION: u32 = 9;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;
@@ -136,6 +147,9 @@ pub fn from_toml(text: &str) -> Result<Loaded, FileError> {
     if format < 2 {
         migrate_1_to_2(&mut table)?;
     }
+    if format < 9 {
+        migrate_8_to_9(&mut table)?;
+    }
 
     let state: EditState = table.try_into().map_err(FileError::Params)?;
     state.validate().map_err(FileError::Invalid)?;
@@ -158,6 +172,39 @@ fn migrate_1_to_2(table: &mut toml::Table) -> Result<(), FileError> {
         film.insert("exposure".to_string(), ev);
         table.insert("film".to_string(), toml::Value::Table(film));
     }
+    Ok(())
+}
+
+/// 第 3–8 版光晕倍率的有效上限（原来的 `EFFECT_LIMIT`）。
+const HALATION_MULTIPLIER_LIMIT_V8: f64 = 5.0;
+
+/// 第 3–8 版的光晕倍率换到第 9 版的 0–100 刻度要乘的数（旧默认 1.0 → 25）。
+const HALATION_MULTIPLIER_TO_V9: f64 = 25.0;
+
+/// 第 1–8 版 → 第 9 版（`docs/specs/film-data.md` 第 5.7 节）：`[film]` 里的 `light`、`dir` 静默去掉；
+/// 旧的光晕倍率（有限、在 [0, 5] 里）乘 25、夹到 [0, 100]。缺的 `temperature`、`tint` 和整个 `[tone]`
+/// 节读的时候取默认值，不用这里管。
+fn migrate_8_to_9(table: &mut toml::Table) -> Result<(), FileError> {
+    let Some(toml::Value::Table(film)) = table.get_mut("film") else {
+        // 没有 `[film]` 节（全取默认值），或者 `film` 不是表（读参数时按类型错误报）。
+        return Ok(());
+    };
+    film.remove("light");
+    film.remove("dir");
+    let old = match film.get("halation") {
+        Some(toml::Value::Float(v)) => *v,
+        Some(toml::Value::Integer(v)) => *v as f64,
+        // 不是数：留给读参数时按类型错误报。
+        _ => return Ok(()),
+    };
+    if !old.is_finite() || !(0.0..=HALATION_MULTIPLIER_LIMIT_V8).contains(&old) {
+        return Err(FileError::Invalid(InvalidParam {
+            key: "film.halation",
+            reason: format!("{old} 超出第 3–8 版的倍率范围 [0, {HALATION_MULTIPLIER_LIMIT_V8}]"),
+        }));
+    }
+    let new = (old * HALATION_MULTIPLIER_TO_V9).clamp(0.0, 100.0);
+    film.insert("halation".to_string(), toml::Value::Float(new));
     Ok(())
 }
 

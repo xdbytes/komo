@@ -2,11 +2,11 @@
 
 use super::data;
 use crate::display_encode::reference::uniform01;
+use crate::film::Illuminant;
 use crate::film::jh::{self, ALPHA0, Colorimetry, SIZE};
 use crate::film::model::exposure_table;
 use crate::film::reference::{self, gamut_map, luminance, negative_exposure};
 use crate::film::spectral::{COUNT, Spectrum};
-use crate::film::{FilmModel, Illuminant, SceneLight};
 use crate::input_transform::reference::{
     D65, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
 };
@@ -89,9 +89,9 @@ fn exposure_is_proportional() {
     .enumerate()
     {
         for k in [0.25, 2.0, 37.0] {
-            let a = negative_exposure(model, SceneLight::Matched, 0.0, x);
-            let b = negative_exposure(model, SceneLight::Matched, 0.0, x.map(|v| v * k));
-            let c = negative_exposure(model, SceneLight::Matched, f64::log2(k), x);
+            let a = negative_exposure(model, 0.0, x);
+            let b = negative_exposure(model, 0.0, x.map(|v| v * k));
+            let c = negative_exposure(model, f64::log2(k), x);
             for layer in 0..3 {
                 assert!(
                     (b[layer] - a[layer] - f64::log10(k)).abs() < 1e-12,
@@ -108,25 +108,21 @@ fn exposure_is_proportional() {
 fn gray_is_balanced() {
     let model = data::first_pair();
     for gray in [0.18, 0.001, 3.0] {
-        let log_h = negative_exposure(model, SceneLight::Matched, 0.0, [gray; 3]);
+        let log_h = negative_exposure(model, 0.0, [gray; 3]);
         let expected = model.log_h_ref + (gray / 0.18f64).log10();
         for layer in log_h {
             assert!((layer - expected).abs() < 1e-12, "{gray}：{log_h:?}");
         }
     }
     // 黑：E 取下限 10⁻¹⁰。
-    let black = negative_exposure(model, SceneLight::Matched, 0.0, [0.0; 3]);
+    let black = negative_exposure(model, 0.0, [0.0; 3]);
     assert!((black[0] - (-10.0 + model.log_h_ref - 0.18f64.log10())).abs() < 1e-12);
 }
 
-/// 匹配胶片就是规格 4.4 的表：直接按定义（没有亮度比那一项）算的表逐位相同；选和标定光源相同的那一项也
-/// 逐位相同（第 4.5 节）。
+/// 曝光表就是规格 4.4 的表：直接按定义算的表逐位相同（2026-11-30 删场景光源前，“匹配胶片”那张也是它）。
 #[test]
-fn matched_light_is_bit_identical() {
-    for (stock, same) in [
-        (data::portra(), SceneLight::D55),
-        (data::vision3_500t(), SceneLight::Blackbody3200),
-    ] {
+fn exposure_table_matches_definition() {
+    for stock in [data::portra(), data::vision3_500t()] {
         let film = stock.exposure.unwrap().illuminant;
         let light = film.spectrum();
         let weights: [Spectrum; 3] = std::array::from_fn(|k| {
@@ -142,59 +138,26 @@ fn matched_light_is_bit_identical() {
                 weights.map(|w| w.iter().zip(&f).map(|(w, f)| w * f).sum())
             })
             .collect();
-        let table = |light| exposure_table(film, &stock.sensitivity, light);
-        assert_eq!(table(SceneLight::Matched), expected, "{}", stock.id);
-        assert_eq!(table(same), expected, "{}", stock.id);
+        assert_eq!(
+            exposure_table(film, &stock.sensitivity),
+            expected,
+            "{}",
+            stock.id
+        );
     }
 }
 
-/// 场景光源错配时中灰的三层偏移（第 4.5 节）。参考值是审计复核时另写的程序算的（D55 的中灰对 3200 K，
-/// 感光度、数表相同），三位小数。
+/// 各层按标定光源归一（第 4.4 节）：平坦的反射率（中性灰节点）在任何标定光源下三层都正好是 α₀。
 #[test]
-fn mismatched_light_shifts_layers() {
-    for (stock, light, expected) in [
-        (
-            data::vision3_500t(),
-            SceneLight::D55,
-            [-0.162, 0.054, 0.342],
-        ),
-        (
-            data::vision3_200t(),
-            SceneLight::D55,
-            [-0.163, 0.049, 0.345],
-        ),
-        (
-            data::portra(),
-            SceneLight::Blackbody3200,
-            [0.159, -0.071, -0.348],
-        ),
-    ] {
-        let model = FilmModel::build(stock, data::portra_endura()).unwrap();
-        for gray in [0.18, 0.02] {
-            let shift = |light| negative_exposure(&model, light, 0.0, [gray; 3]);
-            let (matched, mismatched) = (shift(SceneLight::Matched), shift(light));
-            let delta: [f64; 3] = std::array::from_fn(|k| mismatched[k] - matched[k]);
-            eprintln!("{} → {}：{delta:.4?}（{expected:?}）", stock.id, light.id());
-            for k in 0..3 {
-                assert!((delta[k] - expected[k]).abs() <= 0.0015, "{delta:?}");
-            }
-        }
-    }
-}
-
-/// 亮度对齐（第 4.5 节）：感光度正好是 ȳ 的“全色片”在任何光源下曝光都不变；换光源不等于改曝光。
-#[test]
-fn light_is_aligned_by_luminance() {
+fn gray_node_is_normalized() {
     let cmf = crate::film::spectral::cmf();
     let luminous: Spectrum = std::array::from_fn(|i| cmf[i][1].max(1e-12).log10());
     for film in [Illuminant::D55, Illuminant::Blackbody3200] {
-        for light in SceneLight::ALL {
-            let table = exposure_table(film, &[luminous; 3], light);
-            let last = SIZE - 1;
-            let gray = table[jh::node_index(0, last, last)];
-            for v in gray {
-                assert!((v / ALPHA0 - 1.0).abs() < 1e-12, "{film:?} {light:?}：{v}");
-            }
+        let table = exposure_table(film, &[luminous; 3]);
+        let last = SIZE - 1;
+        let gray = table[jh::node_index(0, last, last)];
+        for v in gray {
+            assert!((v / ALPHA0 - 1.0).abs() < 1e-12, "{film:?}：{v}");
         }
     }
 }
@@ -204,9 +167,9 @@ fn light_is_aligned_by_luminance() {
 fn exposure_is_continuous_across_tables() {
     let model = data::first_pair();
     for third in [0.0, 0.03, 0.09, 0.1] {
-        let on = negative_exposure(model, SceneLight::Matched, 0.0, [0.1, 0.1, third]);
-        let red = negative_exposure(model, SceneLight::Matched, 0.0, [0.1 + 1e-12, 0.1, third]);
-        let green = negative_exposure(model, SceneLight::Matched, 0.0, [0.1, 0.1 + 1e-12, third]);
+        let on = negative_exposure(model, 0.0, [0.1, 0.1, third]);
+        let red = negative_exposure(model, 0.0, [0.1 + 1e-12, 0.1, third]);
+        let green = negative_exposure(model, 0.0, [0.1, 0.1 + 1e-12, third]);
         for layer in 0..3 {
             assert!((on[layer] - red[layer]).abs() < 1e-9);
             assert!((on[layer] - green[layer]).abs() < 1e-9);
@@ -277,7 +240,7 @@ fn measure_exposure_table_resolution() {
         let f = jh::reflectance(c);
         let exact: [f64; 3] = weights.map(|w| (0..COUNT).map(|i| w[i] * f[i]).sum());
         let n = reference::normalize(rgb).unwrap();
-        let table_value = reference::exposure_lookup(model.exposure.get(SceneLight::Matched), n);
+        let table_value = reference::exposure_lookup(model.exposure.get(), n);
         let difference = (0..3)
             .map(|k| (exact[k].log10() - table_value[k].log10()).abs())
             .fold(0.0f64, f64::max);

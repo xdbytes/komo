@@ -1,11 +1,14 @@
-//! 数值参数元规格（SIM-03，D-29、D-35、D-42）。
+//! 数值参数元规格（SIM-03，D-29、D-35、D-42、D-43）。
 //!
 //! 桌面、Web 与移动端共用同一份参数范围、步长、显示精度、取整与黑白反差号数规则，
 //! 确保各端滑块行为与 `.spektrum` 参数文件的数值完全一致。
 
 use serde::{Deserialize, Serialize};
 
-use crate::film::{BW_GRADE_MAX, BW_GRADE_MIN, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT};
+use crate::film::{
+    BW_GRADE_MAX, BW_GRADE_MIN, COLOR_DEPTH_LIMIT, DEFAULT_HALATION, EFFECT_LIMIT, EXPOSURE_LIMIT,
+    FILTER_LIMIT, HALATION_LIMIT, TONE_LIMIT, WB_LIMIT,
+};
 
 /// 数值框里的数怎么写、怎么取整。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,8 +53,33 @@ pub const NEGATIVE_EXPOSURE: ParamSpec = ParamSpec {
     style: ValueStyle::Number,
 };
 
-/// 空间效果与物理颗粒强度倍率：0.00–2.00，默认 1.00，步长 0.05，步进 0.10（D-35）。
-pub const EFFECT: ParamSpec = ParamSpec {
+/// 色温、色调：±100，1 一档，步进 5（胶片模型规格第 27.1 节，D-43）。引擎范围 ±[`WB_LIMIT`] 更宽，
+/// 只能经参数文件或预设设到界面范围以外。
+pub const WB: ParamSpec = ParamSpec {
+    min: -100.0,
+    max: 100.0,
+    default: 0.0,
+    signed: true,
+    step: 1.0,
+    input_step: 5.0,
+    decimals: 0,
+    style: ValueStyle::Number,
+};
+
+/// 片基反射光晕：0–100，默认 25，1 一档，步进 5（胶片模型规格第 19.2 节，D-43）。
+pub const HALATION: ParamSpec = ParamSpec {
+    min: 0.0,
+    max: 100.0,
+    default: DEFAULT_HALATION,
+    signed: false,
+    step: 1.0,
+    input_step: 5.0,
+    decimals: 0,
+    style: ValueStyle::Number,
+};
+
+/// 物理颗粒强度倍率：0.00–2.00，默认 1.00，步长 0.05，步进 0.10（D-35；D-43 前叫 `EFFECT`，光晕、DIR 也用它）。
+pub const GRAIN: ParamSpec = ParamSpec {
     min: 0.0,
     max: 2.0,
     default: 1.0,
@@ -59,6 +87,30 @@ pub const EFFECT: ParamSpec = ParamSpec {
     step: 0.05,
     input_step: 0.1,
     decimals: 2,
+    style: ValueStyle::Number,
+};
+
+/// 反差、高光、阴影、色彩：±100，1 一档，步进 5（胶片模型规格第 27.2、27.3 节，D-43）。
+pub const TONE: ParamSpec = ParamSpec {
+    min: -100.0,
+    max: 100.0,
+    default: 0.0,
+    signed: true,
+    step: 1.0,
+    input_step: 5.0,
+    decimals: 0,
+    style: ValueStyle::Number,
+};
+
+/// 色彩深度：0–100，1 一档，步进 5（胶片模型规格第 27.3 节，D-43）。
+pub const COLOR_DEPTH: ParamSpec = ParamSpec {
+    min: 0.0,
+    max: 100.0,
+    default: 0.0,
+    signed: false,
+    step: 1.0,
+    input_step: 5.0,
+    decimals: 0,
     style: ValueStyle::Number,
 };
 
@@ -102,7 +154,10 @@ pub const GRADE: ParamSpec = ParamSpec {
 const _: () = assert!(NEGATIVE_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(PRINT_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(FILTER.max <= FILTER_LIMIT);
-const _: () = assert!(EFFECT.min >= 0.0 && EFFECT.max <= EFFECT_LIMIT);
+const _: () = assert!(GRAIN.min >= 0.0 && GRAIN.max <= EFFECT_LIMIT);
+const _: () = assert!(HALATION.min >= 0.0 && HALATION.max <= HALATION_LIMIT);
+const _: () = assert!(WB.max <= WB_LIMIT && TONE.max <= TONE_LIMIT);
+const _: () = assert!(COLOR_DEPTH.min >= 0.0 && COLOR_DEPTH.max <= COLOR_DEPTH_LIMIT);
 const _: () = assert!(GRADE.min >= BW_GRADE_MIN && GRADE.max <= BW_GRADE_MAX);
 
 impl ParamSpec {
@@ -152,7 +207,10 @@ impl ParamSpec {
 
 #[cfg(test)]
 mod tests {
-    use super::{EFFECT, FILTER, GRADE, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec};
+    use super::{
+        COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
+        TONE, WB,
+    };
 
     /// 反差号数：Ilford 的 12 档（00、0、½ … 5），00 和 0 之间没有半号；−1 写作 00（第 22.7 节）。
     #[test]
@@ -175,7 +233,17 @@ mod tests {
 
     #[test]
     fn steps_divide_one() {
-        for spec in [NEGATIVE_EXPOSURE, EFFECT, PRINT_EXPOSURE, FILTER, GRADE] {
+        for spec in [
+            NEGATIVE_EXPOSURE,
+            WB,
+            HALATION,
+            GRAIN,
+            TONE,
+            COLOR_DEPTH,
+            PRINT_EXPOSURE,
+            FILTER,
+            GRADE,
+        ] {
             let per_unit = 1.0 / spec.step;
             assert!((per_unit - per_unit.round()).abs() < 1e-9, "{spec:?}");
             assert!(spec.input_step >= spec.step, "{spec:?}");
@@ -196,12 +264,23 @@ mod tests {
         assert_eq!(FILTER.snap(12.4), 12.0);
         assert_eq!(FILTER.snap(f64::from(-7.000_000_5f32)), -7.0);
         assert_eq!(FILTER.snap(90.0), 50.0);
-        assert_eq!(EFFECT.snap(-0.5), 0.0);
-        assert_eq!(EFFECT.snap(1.03), 1.05);
-        assert_eq!(EFFECT.snap(3.0), 2.0);
-        assert_eq!(EFFECT.format(1.0), "1.00");
-        assert_eq!(EFFECT.format(0.0), "0.00");
-        assert_eq!(EFFECT.parse("1.25"), Some(1.25));
+        assert_eq!(GRAIN.snap(-0.5), 0.0);
+        assert_eq!(GRAIN.snap(1.03), 1.05);
+        assert_eq!(GRAIN.snap(3.0), 2.0);
+        assert_eq!(GRAIN.format(1.0), "1.00");
+        assert_eq!(GRAIN.format(0.0), "0.00");
+        assert_eq!(GRAIN.parse("1.25"), Some(1.25));
+        // 第 9 版的整数刻度（D-43）。
+        assert_eq!(HALATION.default, 25.0);
+        assert_eq!(HALATION.snap(31.25), 31.0);
+        assert_eq!(HALATION.snap(140.0), 100.0);
+        assert_eq!(HALATION.format(25.0), "25");
+        assert_eq!(WB.snap(-130.0), -100.0);
+        assert_eq!(WB.format(12.0), "+12");
+        assert_eq!(WB.format(-5.0), "-5");
+        assert_eq!(TONE.parse("−37.4"), Some(-37.0));
+        assert_eq!(COLOR_DEPTH.snap(-3.0), 0.0);
+        assert_eq!(COLOR_DEPTH.format(40.0), "40");
         // 每个格点都是 n × step 最近的 f64，写进 TOML 是短的十进制数。
         let on_grid = |spec: ParamSpec, per_unit: i32, steps: i32| {
             for n in -steps..=steps {
