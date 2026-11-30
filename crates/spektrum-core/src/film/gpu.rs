@@ -22,7 +22,8 @@ use super::model::{
     PrintOutput,
 };
 use super::reference::{
-    self, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams, HALATION_LIMIT, WB_LIMIT,
+    self, COLOR_DEPTH_LIMIT, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams,
+    HALATION_LIMIT, TONE_LIMIT, WB_LIMIT,
 };
 use super::spatial::{
     self, DIR_MAX_STEP, DirBlur, HALATION_GAUSSIANS, Kernel1D, MAX_KERNEL_RADIUS,
@@ -74,7 +75,7 @@ const MAX_GPU_GRAIN_BAKED: usize = 2;
 /// 字节比 `Rgba32Float` 少一半，100% 平移、松手补全、出图都省下约一半的颗粒读带宽。
 const GRAIN_BAKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// `PrintParams` 的大小：9 个 vec4（144 字节）。
-const PRINT_PARAMS_SIZE: u64 = 9 * 16;
+const PRINT_PARAMS_SIZE: u64 = 12 * 16;
 
 impl FilmParams {
     /// 编辑状态里胶片环节读的那几项（第 1.2、19、27 节）。DIR 恒按标称 1.0（D-43）。
@@ -2330,6 +2331,33 @@ struct LoadedPrint {
 }
 
 pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<u8> {
+    for (name, value, limit) in [
+        ("反差", params.contrast, TONE_LIMIT),
+        ("高光", params.highlights, TONE_LIMIT),
+        ("阴影", params.shadows, TONE_LIMIT),
+        ("色彩", params.saturation, TONE_LIMIT),
+    ] {
+        assert!(
+            value.is_finite() && value.abs() <= limit,
+            "{name} {value} 超出范围 ±{limit}"
+        );
+    }
+    assert!(
+        params.color_depth.is_finite() && (0.0..=COLOR_DEPTH_LIMIT).contains(&params.color_depth),
+        "色彩深度 {} 超出范围 [0, {COLOR_DEPTH_LIMIT}]",
+        params.color_depth
+    );
+    // 第 27.2、27.3 节：影调和色彩的 uniform（旁路时 w / z 是 0，着色器原样走原来的路，逐位不变）。
+    let adjust = reference::PrintAdjust::from_params(model, params);
+    let tone_hs = match &adjust.tone {
+        Some(t) => [t.gamma, t.alpha_h, t.alpha_s, 1.0],
+        None => [1.0, 0.0, 0.0, 0.0],
+    };
+    let tone_flags = match &adjust.color {
+        Some(c) => [c.saturation, c.depth, 1.0, reference::COLOR_DEPTH_CHROMA],
+        None => [1.0, 0.0, 0.0, reference::COLOR_DEPTH_CHROMA],
+    };
+    let mut tone_mid = [0.0, 0.0, 0.0, reference::TONE_KNEE];
     let (paper_word, offsets_word, print_lo, print_scale, scan_lo, scan_scale, rows) = match &model
         .output
     {
@@ -2348,6 +2376,12 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             let paper = curve_params(&opt.paper_curve);
             let offsets = reference::print_offsets(model, params);
             let (print_lo, print_scale) = lut_params(&opt.print);
+            tone_mid = [
+                opt.mid_log_h[0],
+                opt.mid_log_h[1],
+                opt.mid_log_h[2],
+                reference::TONE_KNEE,
+            ];
             let (scan_lo, scan_scale) = lut_params(&model.scan);
             let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
                 let m = model.xyz_to_rgb[k];
@@ -2365,6 +2399,7 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             )
         }
         PrintOutput::DirectScan => {
+            tone_mid[3] = reference::TONE_KNEE_REVERSAL;
             let (scan_lo, scan_scale) = lut_params(&model.scan);
             let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
                 let m = model.xyz_to_rgb[k];
@@ -2418,6 +2453,17 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
                 let m = dns.srgb_to_2020[k];
                 [m[0], m[1], m[2], 0.0]
             });
+            // 第 27.2 节：影调在 d_rel = d − δ 上，黑点补偿按影调后的片基重算。
+            tone_mid = [
+                dns.deltas[0],
+                dns.deltas[1],
+                dns.deltas[2],
+                reference::TONE_KNEE,
+            ];
+            let (y_base, inv_span) = match &adjust.tone {
+                Some(tone) => dns.toned_black_point(tone),
+                None => (dns.y_base, dns.inv_span),
+            };
             (
                 [
                     dns.profile.gamma() * std::f64::consts::LOG2_10,
@@ -2428,13 +2474,13 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
                 [offsets[0], offsets[1], offsets[2], 0.0],
                 print_lo,
                 print_scale,
-                [dns.y_base[0], dns.y_base[1], dns.y_base[2], 0.0],
-                [dns.inv_span[0], dns.inv_span[1], dns.inv_span[2], 0.0],
+                [y_base[0], y_base[1], y_base[2], 0.0],
+                [inv_span[0], inv_span[1], inv_span[2], 0.0],
                 rows,
             )
         }
     };
-    let words: [[f64; 4]; 9] = [
+    let words: [[f64; 4]; 12] = [
         paper_word,
         offsets_word,
         print_lo,
@@ -2444,6 +2490,9 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
         rows[0],
         rows[1],
         rows[2],
+        tone_mid,
+        tone_hs,
+        tone_flags,
     ];
     words
         .iter()

@@ -568,7 +568,23 @@ fn stages_match_reference() {
         (-200.0, 200.0),
     ] {
         eprintln!("色温 {temperature:+}、色调 {tint:+}");
-        check_stages(gpu, &input, &mut negative, &mut print, temperature, tint);
+        let params = FilmParams {
+            temperature,
+            tint,
+            ..FilmParams::pixel_only()
+        };
+        check_stages(gpu, &input, &mut negative, &mut print, params);
+    }
+    // 影调（第 27.2 节）在 L3 lg H′ 里：两端的组合。
+    for (contrast, highlights, shadows) in [(100.0, -100.0, 100.0), (-100.0, 100.0, -100.0)] {
+        eprintln!("反差 {contrast:+}、高光 {highlights:+}、阴影 {shadows:+}");
+        let params = FilmParams {
+            contrast,
+            highlights,
+            shadows,
+            ..FilmParams::pixel_only()
+        };
+        check_stages(gpu, &input, &mut negative, &mut print, params);
     }
 }
 
@@ -577,16 +593,13 @@ fn check_stages(
     input: &LinearImage,
     negative: &mut NegativeStage,
     print: &mut PrintStage,
-    temperature: f64,
-    tint: f64,
+    base: FilmParams,
 ) {
     let params = FilmParams {
         exposure: 0.7,
-        temperature,
-        tint,
         print_exposure: -0.3,
         filters: [5.0, -10.0, 20.0],
-        ..FilmParams::pixel_only()
+        ..base
     };
     let (c_tex, _) = run_stages(gpu, negative, print, &state(&params), input);
     let model = model(print);
@@ -1845,5 +1858,161 @@ fn vision_2383_and_print_surface_match_reference() {
             gpu.info.name
         );
         assert!(worst_code <= MAX_CODE_ERROR);
+    }
+}
+
+use crate::film::{DIRECT_SCAN_SOFT_ID as SOFT_SCAN, DIRECT_SCAN_STANDARD_ID as STANDARD_SCAN};
+
+/// 第 27 节开头的整链精度：四条路径各自构造极端的非零组合（光晕 80 + 七项基础参数都不为 0），GPU 对 f64 参考
+/// 全链误差 ≤ 1 个 10 位码值（目标 < 0.05）；黑白严格 R = G = B。
+#[test]
+fn basic_adjustments_match_reference_on_all_paths() {
+    const LIMIT: f64 = 1.0;
+    let gpu = gpu_or_skip!();
+    let input = sweep_input();
+    let lib = library();
+    let mut negative = NegativeStage::new(&gpu.device, lib.clone());
+    let mut print = PrintStage::new(&gpu.device, lib);
+    let extreme = FilmParams {
+        exposure: 0.6,
+        temperature: -70.0,
+        tint: 35.0,
+        halation: 80.0,
+        grain: 1.0,
+        print_exposure: -0.4,
+        filters: [8.0, -6.0, 12.0],
+        contrast: 45.0,
+        highlights: -80.0,
+        shadows: 60.0,
+        saturation: 40.0,
+        color_depth: 75.0,
+        bw_grade: 3.0,
+        ..FilmParams::default()
+    };
+    let other = FilmParams {
+        temperature: 90.0,
+        tint: -60.0,
+        contrast: -60.0,
+        highlights: 70.0,
+        shadows: -50.0,
+        saturation: -55.0,
+        color_depth: 20.0,
+        ..extreme
+    };
+    for (label, stock, paper, params) in [
+        (
+            "Portra 400 → Supra Endura",
+            "kodak-portra-400",
+            "kodak-supra-endura",
+            extreme,
+        ),
+        (
+            "Portra 400 → Supra Endura（另一组）",
+            "kodak-portra-400",
+            "kodak-supra-endura",
+            other,
+        ),
+        (
+            "VISION3 250D → 2383",
+            "kodak-vision3-250d",
+            "kodak-vision-2383",
+            extreme,
+        ),
+        (
+            "Portra 400 底片直扫",
+            "kodak-portra-400",
+            STANDARD_SCAN,
+            extreme,
+        ),
+        (
+            "Portra 400 底片直扫（柔顺，另一组）",
+            "kodak-portra-400",
+            SOFT_SCAN,
+            other,
+        ),
+        ("Velvia 50", "fujichrome-velvia-50", "", extreme),
+        ("Velvia 50（另一组）", "fujichrome-velvia-50", "", other),
+        ("Tri-X 400 → MG V RC", "kodak-tri-x-400", "", extreme),
+    ] {
+        let mut st = state(&params);
+        st.film.stock = stock.into();
+        if !paper.is_empty() {
+            st.print.paper = paper.into();
+        }
+        let (_, output) = run_stages(gpu, &mut negative, &mut print, &st, &input);
+        let model = model(&print);
+        let expected = reference::apply_image(&model, &params, input.size, &input.values);
+        let mut worst = (0.0f64, 0usize);
+        for (i, (pixel, e)) in output.iter().zip(&expected).enumerate() {
+            if model.mono {
+                assert!(
+                    pixel[0] == pixel[1] && pixel[1] == pixel[2],
+                    "{label} R = G = B"
+                );
+            }
+            for k in 0..3 {
+                let err = (code(e[k]) - code(f64::from(pixel[k]))).abs();
+                if err.is_nan() || err > worst.0 {
+                    worst = (err, i);
+                }
+            }
+        }
+        eprintln!(
+            "基础调参整链 {label}（{}）：最大差 {:.4} 个 10 位码值（输入 {:?}），阈值 {LIMIT}（目标 < 0.05）",
+            gpu.info.name, worst.0, input.values[worst.1]
+        );
+        assert!(worst.0 <= LIMIT, "{label}");
+    }
+}
+
+/// 第 27.3 节的 Oklab 色彩单独一级：`probe_oklab_color` 对 `oklab_color_adjust`（输入当成工作空间线性 RGB）。
+#[test]
+fn oklab_color_probe_matches_reference() {
+    const LIMIT: f64 = 1e-4;
+    let gpu = gpu_or_skip!();
+    let (mut negative, mut print) = default_stages(gpu);
+    let size = Size::new(257, 131);
+    let pixels: Vec<[f32; 3]> = (0..size.pixels() as u32)
+        .map(|i| {
+            let r = [0, 1, 2].map(|k| uniform01((i * 3 + k) ^ 0x0c1a));
+            match i % 5 {
+                0 => [r[0]; 3].map(|v| v as f32),
+                1 => r.map(|v| (1.3 * v) as f32),
+                2 => r.map(|v| (0.02 * v) as f32),
+                3 => [r[0] as f32, (0.05 * r[1]) as f32, (0.05 * r[2]) as f32],
+                _ => r.map(|v| (-0.05 + 0.6 * v) as f32),
+            }
+        })
+        .collect();
+    let input = LinearImage::from_f32(size, pixels);
+    let texture = input.upload(gpu);
+    for (saturation, color_depth) in [
+        (60.0, 0.0),
+        (-100.0, 0.0),
+        (0.0, 100.0),
+        (100.0, 100.0),
+        (-40.0, 55.0),
+    ] {
+        let params = FilmParams {
+            saturation,
+            color_depth,
+            ..FilmParams::pixel_only()
+        };
+        let _ = run_stages(gpu, &mut negative, &mut print, &state(&params), &input);
+        let probe = run_print_probe(gpu, &print, &texture, size, "probe_oklab_color");
+        let adjust = reference::ColorAdjust::new(saturation, color_depth);
+        let mut worst = 0.0f64;
+        for (g, x) in probe.iter().zip(&input.values) {
+            let e = reference::oklab_color_adjust(&adjust, *x);
+            let scale = x.iter().map(|v| v.abs()).fold(0.0, f64::max).max(1e-3);
+            for k in 0..3 {
+                worst = worst.max((f64::from(g[k]) - e[k]).abs() / scale);
+            }
+        }
+        eprintln!(
+            "Oklab 色彩 {saturation:+}、色彩深度 {color_depth}（{}）：最大误差 {worst:.2e}（相对输入最大分量，阈值 {LIMIT:.0e}）",
+            gpu.info.name
+        );
+        assert!(worst <= LIMIT);
     }
 }

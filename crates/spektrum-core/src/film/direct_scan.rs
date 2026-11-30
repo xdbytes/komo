@@ -282,6 +282,8 @@ pub struct DirectNegScanPrint {
     pub unmix: Arc<Lut3>,
     /// 正常曝光点中灰经 `unmix` 查表所得净密度 `u_mid`（仅偏移，不做分通道斜率缩放）。
     pub u_mid: [f64; 3],
+    /// 未曝光片基（c = 0）经 `unmix` 查表所得净密度 `u_zero`（第 27.2 节影调重算黑点补偿用）。
+    pub u_zero: [f64; 3],
     /// 建表期一次性求解的黑点补偿微偏移 $\delta_k$，使 `c = 0 → 0` 与 `c = c_mid → 0.18` 同时精确成立。
     pub deltas: [f64; 3],
     /// 未曝光片基处 S 曲线值 `y_base[k] = S(u_zero[k] - u_mid[k] + deltas[k])`。
@@ -324,6 +326,7 @@ impl DirectNegScanPrint {
             profile,
             unmix,
             u_mid,
+            u_zero,
             deltas,
             y_base,
             inv_span,
@@ -336,6 +339,37 @@ impl DirectNegScanPrint {
         std::array::from_fn(|k| {
             -self.u_mid[k] - 2f64.log10() * print_exposure + filters[k] / 100.0 + self.deltas[k]
         })
+    }
+
+    /// 规格 27.2 路径 ②：影调后的黑点补偿 `(y_base_eff, inv_span_eff)`：片基 `d_base = u_zero − u_mid`
+    /// 经同一 `tone_shape_3`，未曝光片基 c = 0 仍严格输出 0。
+    pub fn toned_black_point(&self, tone: &reference::Tone) -> ([f64; 3], [f64; 3]) {
+        let gamma = self.profile.gamma();
+        let d_base: [f64; 3] = std::array::from_fn(|k| self.u_zero[k] - self.u_mid[k]);
+        let out = reference::tone_shape_3(tone, d_base, reference::TONE_KNEE);
+        let y_base: [f64; 3] = std::array::from_fn(|k| s_curve(gamma, out[k] + self.deltas[k]));
+        (y_base, y_base.map(|y| 1.0 / (1.0 - y)))
+    }
+
+    /// 规格 23.3、27.2：同 [`Self::tone_map`]，S 曲线之前在 `d_rel = (u + 偏移) − δ`（中灰为 0）上加影调
+    /// `tone`，再用影调后的黑点补偿（[`Self::toned_black_point`]）；`None` 就是 [`Self::tone_map`]。
+    pub fn tone_map_toned(
+        &self,
+        offsets: [f64; 3],
+        u: [f64; 3],
+        tone: Option<&reference::Tone>,
+    ) -> [f64; 3] {
+        let Some(tone) = tone else {
+            return self.tone_map(offsets, u);
+        };
+        let gamma = self.profile.gamma();
+        let (y_base, inv_span) = self.toned_black_point(tone);
+        let d_rel: [f64; 3] = std::array::from_fn(|k| u[k] + offsets[k] - self.deltas[k]);
+        let out = reference::tone_shape_3(tone, d_rel, reference::TONE_KNEE);
+        let y: [f64; 3] = std::array::from_fn(|k| {
+            ((s_curve(gamma, out[k] + self.deltas[k]) - y_base[k]) * inv_span[k]).max(0.0)
+        });
+        mat_vec(&self.srgb_to_2020, y)
     }
 
     /// 规格 23.3：去串色净密度 `u` + 偏移 → Grade-2 S 曲线 + 精确黑点补偿 → 工作空间线性 Rec.2020 RGB。

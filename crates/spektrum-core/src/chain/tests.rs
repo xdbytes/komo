@@ -315,6 +315,20 @@ fn dragging_reuses_input_transform_and_negative_cache() {
             filters: [0.0, 0.0, 40.0],
             ..FilmParams::default()
         },
+        // `[tone]` 五项在印放环节（第 27.2、27.3 节），拖它们也 100% 命中负片缓存（D-43）。
+        FilmParams {
+            exposure: 0.5,
+            contrast: 40.0,
+            highlights: -60.0,
+            shadows: 25.0,
+            ..FilmParams::default()
+        },
+        FilmParams {
+            exposure: 0.5,
+            saturation: -30.0,
+            color_depth: 80.0,
+            ..FilmParams::default()
+        },
     ] {
         let (steps, actual) = render(
             gpu,

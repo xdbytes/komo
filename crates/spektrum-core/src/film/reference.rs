@@ -586,9 +586,20 @@ pub struct BwPrinted {
 /// 规格 22.7、25.2：黑白负片的净银密度 `d`（染料量的第 0 个分量）→ 相纸（含反射纸面质感）。
 /// `offsets` 由 [`print_offsets`] 给。
 pub fn bw_print(model: &FilmModel, offsets: [f64; 3], d: f64) -> BwPrinted {
+    bw_print_toned(model, offsets, None, d)
+}
+
+/// 规格 22.7、25.2、27.2：同 [`bw_print`]，相纸的 u 在号数表之前加影调 `tone`（只有高光、阴影）。
+pub fn bw_print_toned(
+    model: &FilmModel,
+    offsets: [f64; 3],
+    tone: Option<&Tone>,
+    d: f64,
+) -> BwPrinted {
     let bw = model.bw().expect("黑白印放要黑白模型");
     let (k, t) = bw::grade_taps(&bw.table.grades, offsets[1]);
     let u = -d + offsets[0];
+    let u = tone.map_or(u, |tone| bw_tone(tone, u));
     let density = bw.table.density(k, t, u);
     let reflectance = bw.surface.apply_reflectance(10f64.powf(-density));
     BwPrinted {
@@ -608,6 +619,248 @@ pub fn print_exposure(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64
     };
     let printed = tetrahedral(&opt.print, c);
     std::array::from_fn(|k| printed[k] + offsets[k])
+}
+
+// ---------------------------------------------------------------------------
+// 第 27.2 节 统一对数影调：反差、高光、阴影
+// ---------------------------------------------------------------------------
+
+/// 反差每单位（−1…+1）的档数：γ_p = 2^(0.65 c)（第 27.2 节第 1 步）。
+pub const TONE_CONTRAST_STOPS: f64 = 0.65;
+/// 高光、阴影每单位的档数：α = 2^(±1.25 h) − 1（第 27.2 节第 1 步）。
+pub const TONE_SLOPE_STOPS: f64 = 1.25;
+/// 路径 ①②④ 的膝部尺度 s₀（lg H′、净密度，第 27.2 节）。
+pub const TONE_KNEE: f64 = 0.15;
+/// 路径 ③（反转片）的膝部尺度 s₀,rev（lg，约 1.16 档输出，第 27.2 节）。
+pub const TONE_KNEE_REVERSAL: f64 = 0.35;
+/// 路径 ③ 的支点：5 款反转片正常曝光中灰的输出亮度（第 27.2 节）。
+pub const REVERSAL_TONE_PIVOT: f64 = 0.18;
+/// 路径 ③ 取对数前的下限（第 27.2 节）。
+pub const REVERSAL_TONE_FLOOR: f64 = 1e-6;
+
+/// 规格 27.2 第 1 步：由 `[tone]` 的反差、高光、阴影换算的系数（CPU 预计算，GPU 走 uniform）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tone {
+    /// 反差倍率 γ_p ∈ [0.637, 1.569]。
+    pub gamma: f64,
+    /// 高光斜率增量 α_h ∈ [−0.580, +1.378]。
+    pub alpha_h: f64,
+    /// 阴影斜率增量 α_s ∈ [−0.580, +1.378]。
+    pub alpha_s: f64,
+}
+
+impl Tone {
+    /// 由 −100…+100 的界面值算系数。
+    pub fn new(contrast: f64, highlights: f64, shadows: f64) -> Self {
+        Self {
+            gamma: (TONE_CONTRAST_STOPS * contrast / 100.0).exp2(),
+            alpha_h: (TONE_SLOPE_STOPS * highlights / 100.0).exp2() - 1.0,
+            alpha_s: (-TONE_SLOPE_STOPS * shadows / 100.0).exp2() - 1.0,
+        }
+    }
+
+    /// 这次渲染的影调：三项都是 0 时为 `None`，各路径旁路、逐位不变；黑白负片只看高光、阴影
+    /// （γ_p ≡ 1，第 27 节的生效矩阵）。
+    pub fn from_params(model: &FilmModel, params: &FilmParams) -> Option<Self> {
+        let contrast = if model.mono { 0.0 } else { params.contrast };
+        (contrast != 0.0 || params.highlights != 0.0 || params.shadows != 0.0)
+            .then(|| Self::new(contrast, params.highlights, params.shadows))
+    }
+}
+
+/// 规格 27.2 第 2 步：平滑膝部 φ_{s₀}(u) = u − s₀ arctan(u / s₀)（u ≥ 0，φ、φ′、φ″ 在 0 处都是 0）。
+pub fn tone_knee(u: f64, s0: f64) -> f64 {
+    u - s0 * (u / s0).atan()
+}
+
+/// 规格 27.2 第 3 步：δ(d) = +α_h φ(d)（d > 0）、−α_s φ(−d)（d < 0）、0（d = 0）。
+pub fn tone_delta(tone: &Tone, d: f64, s0: f64) -> f64 {
+    if d > 0.0 {
+        tone.alpha_h * tone_knee(d, s0)
+    } else if d < 0.0 {
+        -tone.alpha_s * tone_knee(-d, s0)
+    } else {
+        0.0
+    }
+}
+
+/// 规格 27.2 第 3 步：三通道影调映射（亮正暗负的相对对数量 x，中灰为 0）：x⁽¹⁾ = γ_p x，
+/// d = Y(x⁽¹⁾)（亮度加权），三层加同一标量 δ(d)。
+pub fn tone_shape_3(tone: &Tone, x: [f64; 3], s0: f64) -> [f64; 3] {
+    let x1 = x.map(|v| tone.gamma * v);
+    let delta = tone_delta(tone, luminance(x1), s0);
+    x1.map(|v| v + delta)
+}
+
+/// 规格 27.2：黑白的单通道影调（γ_p ≡ 1，只有高光、阴影）。
+pub fn tone_shape_1(tone: &Tone, x: f64, s0: f64) -> f64 {
+    x + tone_delta(tone, x, s0)
+}
+
+/// 规格 27.2 路径 ③：反转片在线性透射光上的影调（肩部之前）。按通道 x_k = lg(max(rgb_k, 10⁻⁶) / 0.18)，
+/// x⁽¹⁾ = γ_p x，d = lg(Y(0.18 · 10^{x⁽¹⁾}) / 0.18)（反差为 0 时就是 lg(Y(rgb) / 0.18)），输出
+/// 0.18 · 10^{x⁽¹⁾ + δ(d)}；原来 ≤ 0 的通道输出 0。输入的 Y ≤ 0 时原样返回。
+pub fn reversal_tone(tone: &Tone, rgb: [f64; 3]) -> [f64; 3] {
+    if luminance(rgb) <= 0.0 {
+        return rgb;
+    }
+    let x1 = rgb.map(|v| tone.gamma * (v.max(REVERSAL_TONE_FLOOR) / REVERSAL_TONE_PIVOT).log10());
+    let d =
+        (luminance(x1.map(|v| REVERSAL_TONE_PIVOT * 10f64.powf(v))) / REVERSAL_TONE_PIVOT).log10();
+    let delta = tone_delta(tone, d, TONE_KNEE_REVERSAL);
+    std::array::from_fn(|k| {
+        if rgb[k] > 0.0 {
+            REVERSAL_TONE_PIVOT * 10f64.powf(x1[k] + delta)
+        } else {
+            0.0
+        }
+    })
+}
+
+// ---------------------------------------------------------------------------
+// 第 27.3 节 L5 后的色彩：色彩、色彩深度（Oklab，Ottosson 2020）
+// ---------------------------------------------------------------------------
+
+/// 色彩为正时的倍率斜率：k_sat = 1 + 0.6 s（第 27.3 节第 3 步）。
+pub const SATURATION_BOOST: f64 = 0.6;
+/// 色彩深度拉满时最多压多少档：m = 2^(−0.4 d_c w)（第 27.3 节第 4 步）。
+pub const COLOR_DEPTH_STOPS: f64 = 0.4;
+/// 色彩深度的彩度拐点 C₀（Oklab 彩度，第 27.3 节第 4 步；阶段 2 用真照片再定）。
+pub const COLOR_DEPTH_CHROMA: f64 = 0.18;
+
+/// Ottosson (2020) 公布的 M₁（XYZ → LMS）。
+const OKLAB_M1: Mat3 = [
+    [0.8189330101, 0.3618667424, -0.1288597137],
+    [0.0329845436, 0.9293118715, 0.0361456387],
+    [0.0482003018, 0.2643662691, 0.6338517070],
+];
+/// Ottosson (2020) 公布的 M₂（LMS′ → Lab）。
+const OKLAB_M2: Mat3 = [
+    [0.2104542553, 0.7936177850, -0.0040720468],
+    [1.9779984951, -2.4285922050, 0.4505937099],
+    [0.0259040371, 0.7827717662, -0.8086757660],
+];
+
+/// 规格 27.3 第 1 步的四个矩阵（f64）：线性 Rec.2020 ↔ LMS（M₁ 乘 Rec.2020 → XYZ，三行各除以行和，灰映射到灰），
+/// M₂ 和它的逆（a、b 两行各减去本行行和的三分之一，行和为 0）。WGSL 里是它们舍入成 f32 的常量。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OklabMatrices {
+    pub rgb_to_lms: Mat3,
+    pub lms_to_rgb: Mat3,
+    pub m2: Mat3,
+    pub m2_inv: Mat3,
+}
+
+/// 规格 27.3 第 1 步：见 [`OklabMatrices`]。
+pub fn oklab_matrices() -> &'static OklabMatrices {
+    static MATRICES: std::sync::OnceLock<OklabMatrices> = std::sync::OnceLock::new();
+    MATRICES.get_or_init(|| {
+        let raw = mat_mul(&OKLAB_M1, &rgb_to_xyz(REC2020_PRIMARIES, D65));
+        let rgb_to_lms = raw.map(|row| {
+            let sum: f64 = row.iter().sum();
+            row.map(|v| v / sum)
+        });
+        let mut m2 = OKLAB_M2;
+        for row in &mut m2[1..] {
+            let third = row.iter().sum::<f64>() / 3.0;
+            *row = row.map(|v| v - third);
+        }
+        OklabMatrices {
+            rgb_to_lms,
+            lms_to_rgb: mat_inv(&rgb_to_lms),
+            m2,
+            m2_inv: mat_inv(&m2),
+        }
+    })
+}
+
+/// 规格 27.3 第 2 步：带符号的立方根，v = 0 时返回 0。
+pub fn signed_cbrt(v: f64) -> f64 {
+    if v == 0.0 {
+        0.0
+    } else {
+        v.signum() * v.abs().cbrt()
+    }
+}
+
+/// 规格 27.3：色彩、色彩深度的系数。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColorAdjust {
+    /// 彩度倍率 k_sat ∈ [0, 1.6]。
+    pub saturation: f64,
+    /// 色彩深度 d_c ∈ [0, 1]。
+    pub depth: f64,
+}
+
+impl ColorAdjust {
+    /// 由 −100…+100 的色彩、0…100 的色彩深度算系数。
+    pub fn new(saturation: f64, color_depth: f64) -> Self {
+        let s = saturation / 100.0;
+        Self {
+            saturation: if s <= 0.0 {
+                1.0 + s
+            } else {
+                1.0 + SATURATION_BOOST * s
+            },
+            depth: color_depth / 100.0,
+        }
+    }
+
+    /// 这次渲染的色彩调节：两项都是 0、黑白负片时为 `None`（旁路、逐位不变）。
+    pub fn from_params(model: &FilmModel, params: &FilmParams) -> Option<Self> {
+        (!model.mono && (params.saturation != 0.0 || params.color_depth != 0.0))
+            .then(|| Self::new(params.saturation, params.color_depth))
+    }
+}
+
+/// 规格 27.3：在 Oklab 里调色彩与色彩深度，输入输出都是工作空间线性 RGB。
+pub fn oklab_color_adjust(adjust: &ColorAdjust, rgb: [f64; 3]) -> [f64; 3] {
+    let m = oklab_matrices();
+    let lms = mat_vec(&m.rgb_to_lms, rgb).map(signed_cbrt);
+    let [l, a, b] = mat_vec(&m.m2, lms);
+    let (a, b) = (adjust.saturation * a, adjust.saturation * b);
+    let chroma = (a * a + b * b).sqrt();
+    let c3 = chroma * chroma * chroma;
+    let weight = c3 / (c3 + COLOR_DEPTH_CHROMA.powi(3));
+    let scale = (-COLOR_DEPTH_STOPS * adjust.depth * weight).exp2();
+    let lms = mat_vec(&m.m2_inv, [scale * l, scale * a, scale * b]).map(|v| v * v * v);
+    mat_vec(&m.lms_to_rgb, lms)
+}
+
+/// 印放环节的第 27.2、27.3 节两项调节（`None` 是旁路）。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PrintAdjust {
+    pub tone: Option<Tone>,
+    pub color: Option<ColorAdjust>,
+}
+
+impl PrintAdjust {
+    pub fn from_params(model: &FilmModel, params: &FilmParams) -> Self {
+        Self {
+            tone: Tone::from_params(model, params),
+            color: ColorAdjust::from_params(model, params),
+        }
+    }
+
+    fn color(&self, rgb: [f64; 3]) -> [f64; 3] {
+        match &self.color {
+            Some(c) => oklab_color_adjust(c, rgb),
+            None => rgb,
+        }
+    }
+}
+
+/// 规格 27.2 路径 ①：相纸的 lg H′ 加影调（`print_exposure` 之后、相纸冲洗之前）：x = lgH′_mid − lgH′，
+/// lgH′_eff = lgH′_mid − tone_shape_3(x)。
+pub fn optical_tone(tone: &Tone, mid_log_h: [f64; 3], log_h_print: [f64; 3]) -> [f64; 3] {
+    let x: [f64; 3] = std::array::from_fn(|k| mid_log_h[k] - log_h_print[k]);
+    let out = tone_shape_3(tone, x, TONE_KNEE);
+    std::array::from_fn(|k| mid_log_h[k] - out[k])
+}
+
+/// 规格 27.2 路径 ④：黑白相纸的 u 加影调（`u = b + lg 2 · E_p − d` 之后、号数表之前）：x = −u，u_eff = −x_out。
+pub fn bw_tone(tone: &Tone, u: f64) -> f64 {
+    -tone_shape_1(tone, -u, TONE_KNEE)
 }
 
 // ---------------------------------------------------------------------------
@@ -637,13 +890,17 @@ pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
 // ---------------------------------------------------------------------------
 
 /// 一个像素走完 L1–L5，记下每一级。反转片直扫跳过 L3/L4（`log_h_print = [0; 3]`，`p = c`）。
+/// 第 27.2 节的影调在 `log_h_print`（光学印放、黑白）或 `rgb`（反转片、底片直扫）里，第 27.3 节的色彩在 `rgb` 里；
+/// `xyz` 是扫描表给的，色彩调节之前。
 pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     let wb = white_balance(model, params);
     let x = apply_white_balance(wb.as_ref(), x);
     let log_h = negative_exposure_filtered(model, params.exposure, params.bw_filter, x);
     let c = curve_lookup(&model.negative_curve, log_h);
+    let adjust = PrintAdjust::from_params(model, params);
+    let offsets = print_offsets(model, params);
     if model.bw().is_some() {
-        let printed = bw_print(model, print_offsets(model, params), c[0]);
+        let printed = bw_print_toned(model, offsets, adjust.tone.as_ref(), c[0]);
         let rho = printed.reflectance;
         let white = mat_vec(
             &crate::input_transform::reference::mat_inv(&model.xyz_to_rgb),
@@ -660,7 +917,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     }
     if let Some(dns) = model.direct_neg_scan() {
         let u = tetrahedral(&dns.unmix, c);
-        let rgb = dns.tone_map(print_offsets(model, params), u);
+        let rgb = dns.tone_map_toned(offsets, u, adjust.tone.as_ref());
         let to_xyz = crate::input_transform::reference::mat_inv(&model.xyz_to_rgb);
         return Trace {
             log_h,
@@ -668,12 +925,16 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
             log_h_print: u,
             p: [0.0; 3],
             xyz: mat_vec(&to_xyz, rgb),
-            rgb,
+            rgb: adjust.color(rgb),
         };
     }
     let (log_h_print, p, is_reversal) = match &model.output {
         PrintOutput::Optical(opt) => {
-            let log_h_print = print_exposure(model, print_offsets(model, params), c);
+            let printed = print_exposure(model, offsets, c);
+            let log_h_print = match &adjust.tone {
+                Some(tone) => optical_tone(tone, opt.mid_log_h, printed),
+                None => printed,
+            };
             let p = curve_lookup(&opt.paper_curve, log_h_print);
             (log_h_print, p, false)
         }
@@ -684,7 +945,11 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     };
     let Scanned { xyz, rgb } = scan(model, p);
     let rgb = if is_reversal {
-        reversal_shoulder(rgb)
+        let toned = match &adjust.tone {
+            Some(tone) => reversal_tone(tone, rgb),
+            None => rgb,
+        };
+        reversal_shoulder(toned)
     } else {
         rgb
     };
@@ -694,7 +959,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
         log_h_print,
         p,
         xyz,
-        rgb,
+        rgb: adjust.color(rgb),
     }
 }
 
@@ -877,17 +1142,44 @@ pub fn trace_negative_image(
 }
 
 /// 印放/直扫单像素（L3–L5、反转片 L5 + 高光肩部、黑白印放或彩色负片底片直扫）：
-/// 胶片染料量 `c` → 工作空间线性 RGB。
+/// 胶片染料量 `c` → 工作空间线性 RGB。不加第 27.2、27.3 节的调节，要加用 [`print_pixel_adjusted`]。
 pub fn print_pixel(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3] {
+    print_pixel_adjusted(model, offsets, &PrintAdjust::default(), c)
+}
+
+/// 同 [`print_pixel`]，加第 27.2 节的影调和第 27.3 节的色彩（`adjust` 由 [`PrintAdjust::from_params`] 给）。
+pub fn print_pixel_adjusted(
+    model: &FilmModel,
+    offsets: [f64; 3],
+    adjust: &PrintAdjust,
+    c: [f64; 3],
+) -> [f64; 3] {
     match &model.output {
         PrintOutput::Optical(opt) => {
-            let log_h_print = print_exposure(model, offsets, c);
+            let printed = print_exposure(model, offsets, c);
+            let log_h_print = match &adjust.tone {
+                Some(tone) => optical_tone(tone, opt.mid_log_h, printed),
+                None => printed,
+            };
             let p = curve_lookup(&opt.paper_curve, log_h_print);
-            scan(model, p).rgb
+            adjust.color(scan(model, p).rgb)
         }
-        PrintOutput::DirectScan => reversal_shoulder(scan(model, c).rgb),
-        PrintOutput::Bw(_) => [bw_print(model, offsets, c[0]).reflectance; 3],
-        PrintOutput::DirectNegScan(dns) => dns.tone_map(offsets, tetrahedral(&dns.unmix, c)),
+        PrintOutput::DirectScan => {
+            let rgb = scan(model, c).rgb;
+            let toned = match &adjust.tone {
+                Some(tone) => reversal_tone(tone, rgb),
+                None => rgb,
+            };
+            adjust.color(reversal_shoulder(toned))
+        }
+        PrintOutput::Bw(_) => {
+            [bw_print_toned(model, offsets, adjust.tone.as_ref(), c[0]).reflectance; 3]
+        }
+        PrintOutput::DirectNegScan(dns) => adjust.color(dns.tone_map_toned(
+            offsets,
+            tetrahedral(&dns.unmix, c),
+            adjust.tone.as_ref(),
+        )),
     }
 }
 
@@ -900,9 +1192,10 @@ pub fn apply_image(
 ) -> Vec<[f64; 3]> {
     let neg = trace_negative_image(model, params, size, pixels);
     let offsets = print_offsets(model, params);
+    let adjust = PrintAdjust::from_params(model, params);
     neg.c_out
         .iter()
-        .map(|&c| print_pixel(model, offsets, c))
+        .map(|&c| print_pixel_adjusted(model, offsets, &adjust, c))
         .collect()
 }
 

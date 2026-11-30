@@ -1,13 +1,16 @@
-//! 基础调参（胶片模型规格第 27 节，D-43）的 f64 参考检查：入片前白平衡（色温、色调）。
-//! GPU 的逐级对比在 `gpu.rs`（L1 探针沿用第 6.3 节的阈值）。
+//! 基础调参（胶片模型规格第 27 节，D-43）的 f64 参考检查：入片前白平衡（色温、色调，第 27.1 节）、
+//! 统一对数影调（第 27.2 节）、Oklab 色彩（第 27.3 节）。GPU 的逐级对比在 `gpu.rs`。
 
 use super::data;
 use crate::display_encode::reference::uniform01;
 use crate::film::reference::{
-    self, FilmParams, luminance, negative_exposure, white_balance, white_balance_matrix,
+    self, ColorAdjust, FilmParams, PrintAdjust, TONE_KNEE, Tone, luminance, negative_exposure,
+    oklab_color_adjust, tone_delta, tone_shape_3, white_balance, white_balance_matrix,
 };
 use crate::film::{FilmModel, MIDDLE_GRAY};
-use crate::input_transform::reference::{Mat3, mat_mul, mat_vec};
+use crate::input_transform::reference::{
+    D65, Mat3, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
+};
 
 /// 规格 27.1 的精度表：`white_balance_matrix(0, 0)` 和单位阵的差。
 const MAX_IDENTITY_ERROR: f64 = 1e-14;
@@ -169,4 +172,335 @@ fn white_balance_covers_removed_scene_lights() {
     let (magenta, green) = (g(100.0), g(-100.0));
     eprintln!("Portra 400 色调 +100 / −100：G − (R + B)/2 {magenta:+.3} / {green:+.3}");
     assert!((magenta - -0.188).abs() < 0.002 && (green - 0.222).abs() < 0.002);
+}
+
+// ---------------------------------------------------------------------------
+// 第 27.2 节 影调
+// ---------------------------------------------------------------------------
+
+/// 界面两端的组合（反差、高光、阴影）。
+const TONE_EXTREMES: [(f64, f64, f64); 7] = [
+    (100.0, 100.0, 100.0),
+    (-100.0, -100.0, -100.0),
+    (100.0, -100.0, 100.0),
+    (-100.0, 100.0, -100.0),
+    (0.0, 100.0, 0.0),
+    (0.0, 0.0, -100.0),
+    (37.0, -58.0, 81.0),
+];
+
+/// 规格 27.2：中灰零偏移；沿中性轴严格单调；非中性色每个通道对自己的偏导 ≥ 0.6 γ_p；δ 在 0 处 C²。
+#[test]
+fn tone_shape_is_monotonic_and_smooth() {
+    for (c, h, s) in TONE_EXTREMES {
+        let tone = Tone::new(c, h, s);
+        assert_eq!(tone_shape_3(&tone, [0.0; 3], TONE_KNEE), [0.0; 3]);
+        // 中性轴：x = (v, v, v) 时输出也是中性的，且严格递增。
+        let mut last = f64::NEG_INFINITY;
+        for n in -4000..=4000 {
+            let v = f64::from(n) * 1e-3;
+            let out = tone_shape_3(&tone, [v; 3], TONE_KNEE);
+            assert!((out[0] - out[1]).abs() < 1e-12 && (out[1] - out[2]).abs() < 1e-12);
+            assert!(out[0] > last, "({c}, {h}, {s}) 在 {v} 不单调");
+            last = out[0];
+        }
+        // 非中性色：每个通道对自己的偏导 ≥ 0.6 γ_p（数值差分）。
+        let mut worst = f64::INFINITY;
+        for i in 0..4000u32 {
+            let x = [0, 1, 2].map(|k| -3.0 + 6.0 * uniform01(i * 3 + k));
+            for k in 0..3 {
+                let eps = 1e-6;
+                let mut up = x;
+                up[k] += eps;
+                let mut down = x;
+                down[k] -= eps;
+                let d = (tone_shape_3(&tone, up, TONE_KNEE)[k]
+                    - tone_shape_3(&tone, down, TONE_KNEE)[k])
+                    / (2.0 * eps);
+                worst = worst.min(d / tone.gamma);
+            }
+        }
+        assert!(
+            worst >= 0.6 - 1e-6,
+            "({c}, {h}, {s})：偏导 / γ_p 最小 {worst}"
+        );
+        // C²：δ、δ′、δ″ 在 0 两侧都随 d 趋于 0（δ″ ≈ 2α d / s₀²，线性地趋于 0）。
+        let f = |x: f64| tone_delta(&tone, x, TONE_KNEE);
+        let second = |d: f64| {
+            let e = d.abs() * 0.1;
+            (f(d + e) - 2.0 * f(d) + f(d - e)) / (e * e)
+        };
+        for d in [1e-3, -1e-3] {
+            assert!(f(d / 10.0).abs() < 1e-8, "({c}, {h}, {s}) {d}");
+            let (s1, s2) = (second(d), second(d / 10.0));
+            assert!(
+                s2.abs() <= 0.11 * s1.abs() + 1e-9,
+                "({c}, {h}, {s}) {d}: {s1} {s2}"
+            );
+        }
+    }
+    // 范围（第 27.2 节第 1 步）。
+    let lo = Tone::new(-100.0, -100.0, 100.0);
+    let hi = Tone::new(100.0, 100.0, -100.0);
+    assert!((lo.gamma - 0.637).abs() < 1e-3 && (hi.gamma - 1.569).abs() < 1e-3);
+    assert!((lo.alpha_h - -0.580).abs() < 1e-3 && (hi.alpha_h - 1.378).abs() < 1e-3);
+    assert!((lo.alpha_s - -0.580).abs() < 1e-3 && (hi.alpha_s - 1.378).abs() < 1e-3);
+}
+
+/// 规格 27.2：全 0 时四条路径旁路、逐位不变；高光提亮、阴影提亮的方向（左暗右亮）；反差加大时高光更亮、
+/// 阴影更暗；黑白只看高光、阴影，输出严格 R = G = B；底片直扫未曝光片基 c = 0 严格输出 0。
+#[test]
+fn tone_paths_directions_and_bypass() {
+    let models: [(&str, &FilmModel); 5] = [
+        ("Portra 400 → Supra Endura", data::default_pair()),
+        ("VISION3 250D → 2383", data::vision3_2383_model()),
+        ("Portra 400 底片直扫", data::portra_direct_scan_standard()),
+        ("Velvia 50", data::velvia50_model()),
+        ("Tri-X → MG V RC", data::tri_x_rc_model()),
+    ];
+    let y = |model: &FilmModel, p: &FilmParams, g: f64| {
+        luminance(reference::trace(model, p, [g; 3]).rgb)
+    };
+    for (label, model) in models {
+        let base = FilmParams::default();
+        assert_eq!(
+            PrintAdjust::from_params(model, &base),
+            PrintAdjust::default()
+        );
+        let (bright, dark) = (MIDDLE_GRAY * 8.0, MIDDLE_GRAY / 8.0);
+        let with = |c: f64, h: f64, s: f64| FilmParams {
+            contrast: c,
+            highlights: h,
+            shadows: s,
+            ..FilmParams::default()
+        };
+        let y0 = y(model, &base, MIDDLE_GRAY);
+        let yb = y(model, &base, bright);
+        let yd = y(model, &base, dark);
+        // 只调高光、阴影不动中灰（底片直扫按影调后的片基重算黑点补偿，中灰跟着挪一点，单独量）。
+        let gray_shift =
+            |c: f64, h: f64, s: f64| (y(model, &with(c, h, s), MIDDLE_GRAY) / y0).log2();
+        if model.direct_neg_scan().is_some() {
+            let worst = TONE_EXTREMES
+                .iter()
+                .map(|&(c, h, s)| gray_shift(c, h, s).abs())
+                .fold(0.0, f64::max);
+            eprintln!("{label}：影调两端组合下中灰的移动最多 {worst:.2e} 档（黑点补偿重算）");
+            assert!(worst < 0.02, "{worst}");
+        } else {
+            for (h, s) in [(60.0, 0.0), (0.0, 60.0), (-100.0, 100.0)] {
+                let shift = gray_shift(0.0, h, s).abs();
+                assert!(shift < 1e-9, "{label} 高光 {h} 阴影 {s}：中灰移动 {shift}");
+            }
+        }
+        assert!(
+            y(model, &with(0.0, 60.0, 0.0), bright) > yb,
+            "{label} 高光 +60 应更亮"
+        );
+        assert!(
+            y(model, &with(0.0, -60.0, 0.0), bright) < yb,
+            "{label} 高光 −60 应更暗"
+        );
+        assert!(
+            y(model, &with(0.0, 0.0, 60.0), dark) > yd,
+            "{label} 阴影 +60 应更亮"
+        );
+        assert!(
+            y(model, &with(0.0, 0.0, -60.0), dark) < yd,
+            "{label} 阴影 −60 应更暗"
+        );
+        if model.mono {
+            // 黑白不看反差（由号数承担）。
+            assert_eq!(y(model, &with(80.0, 0.0, 0.0), bright), yb, "{label}");
+            let p = FilmParams {
+                temperature: 70.0,
+                tint: -40.0,
+                contrast: 50.0,
+                highlights: -35.0,
+                shadows: 45.0,
+                saturation: 90.0,
+                color_depth: 100.0,
+                ..FilmParams::default()
+            };
+            for x in [[0.6, 0.2, 0.05], [0.02, 0.1, 0.9], [3.0, 2.0, 1.0]] {
+                let rgb = reference::trace(model, &p, x).rgb;
+                assert!(
+                    rgb[0] == rgb[1] && rgb[1] == rgb[2],
+                    "{label} {x:?}: {rgb:?}"
+                );
+            }
+        } else {
+            assert!(
+                y(model, &with(60.0, 0.0, 0.0), bright) > yb,
+                "{label} 反差 +60 高光应更亮"
+            );
+            assert!(
+                y(model, &with(60.0, 0.0, 0.0), dark) < yd,
+                "{label} 反差 +60 阴影应更暗"
+            );
+        }
+    }
+    // 底片直扫：未曝光片基 c = 0 在任意影调下严格输出 0（第 27.2 节路径 ②）。
+    let dns_model = data::portra_direct_scan_standard();
+    let dns = dns_model.direct_neg_scan().unwrap();
+    for (c, h, s) in TONE_EXTREMES {
+        let p = FilmParams {
+            contrast: c,
+            highlights: h,
+            shadows: s,
+            ..FilmParams::default()
+        };
+        let offsets = reference::print_offsets(dns_model, &p);
+        let u = reference::tetrahedral(&dns.unmix, [0.0; 3]);
+        let tone = Tone::from_params(dns_model, &p);
+        let rgb = dns.tone_map_toned(offsets, u, tone.as_ref());
+        assert_eq!(rgb, [0.0; 3], "({c}, {h}, {s})");
+    }
+}
+
+/// 规格 27.2 路径 ③（审计第 5 条）：高光、阴影不为 0 时，反差 ±1 对 0 的输出差随反差趋于 0
+/// （饱和红、天蓝、肤色三色块）。
+#[test]
+fn reversal_tone_is_continuous_in_contrast() {
+    let model = data::velvia50_model();
+    let patches = [[0.9, 0.02, 0.02], [0.12, 0.25, 0.55], [0.45, 0.30, 0.22]];
+    for (h, s) in [(60.0, -40.0), (-70.0, 55.0), (100.0, 100.0)] {
+        for x in patches {
+            let rgb = |c: f64| {
+                let p = FilmParams {
+                    contrast: c,
+                    highlights: h,
+                    shadows: s,
+                    ..FilmParams::default()
+                };
+                reference::trace(model, &p, x).rgb
+            };
+            let zero = rgb(0.0);
+            let diff = |c: f64| {
+                let r = rgb(c);
+                (0..3).map(|k| (r[k] - zero[k]).abs()).fold(0.0, f64::max)
+            };
+            let (d1, d01) = (diff(1.0).max(diff(-1.0)), diff(0.01).max(diff(-0.01)));
+            eprintln!(
+                "反转片 高光 {h:+} 阴影 {s:+} 色块 {x:?}：反差 ±1 差 {d1:.2e}，±0.01 差 {d01:.2e}"
+            );
+            assert!(d1 < 0.02, "{d1}");
+            assert!(
+                d01 < 0.02 * d1 + 1e-9,
+                "反差趋于 0 时输出差应线性趋于 0：{d01} vs {d1}"
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 第 27.3 节 色彩、色彩深度
+// ---------------------------------------------------------------------------
+
+/// 线性 sRGB（码值 0–255 经 sRGB 曲线）→ 工作空间线性 Rec.2020。
+fn srgb8_to_working(rgb: [f64; 3]) -> [f64; 3] {
+    let lin = rgb.map(|v| {
+        let x = v / 255.0;
+        if x <= 0.04045 {
+            x / 12.92
+        } else {
+            ((x + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    let m = mat_mul(
+        &mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65)),
+        &rgb_to_xyz(SRGB_PRIMARIES, D65),
+    );
+    mat_vec(&m, lin)
+}
+
+/// 规格 27.3 精度表：中性灰经任意色彩、色彩深度严格 R = G = B（< 1e-12，调整后的 M₂）；色彩深度只压深、
+/// 不溢色（线性光乘同一标量 m³ ∈ (0, 1]）；浅肤色压深 < 0.05 档；色彩 −100 是灰度。
+#[test]
+fn oklab_color_keeps_gray_and_hue() {
+    let mut worst_gray = 0.0f64;
+    for i in 0..400u32 {
+        let adjust = ColorAdjust::new(
+            -100.0 + 200.0 * uniform01(2 * i),
+            100.0 * uniform01(2 * i + 1),
+        );
+        for g in [1e-5, 0.01, 0.18, 1.0, 4.0] {
+            for v in oklab_color_adjust(&adjust, [g; 3]) {
+                worst_gray = worst_gray.max((v - g).abs() / g);
+            }
+        }
+    }
+    eprintln!("Oklab 色彩调节对中性灰的最大相对偏差 {worst_gray:.2e}（阈值 1e-12）");
+    assert!(worst_gray < 1e-12);
+    // 色彩深度：输出是输入乘同一个 (0, 1] 的标量。
+    let depth = ColorAdjust::new(0.0, 100.0);
+    for x in [
+        [0.6, 0.05, 0.04],
+        [0.06, 0.4, 0.05],
+        [0.05, 0.1, 0.6],
+        [0.45, 0.3, 0.22],
+    ] {
+        let out = oklab_color_adjust(&depth, x);
+        let k = out[0] / x[0];
+        assert!(k > 0.0 && k <= 1.0 + 1e-12, "{k}");
+        for c in 0..3 {
+            assert!((out[c] - k * x[c]).abs() < 1e-12, "{x:?} → {out:?}");
+        }
+    }
+    // 浅肤色（ColorChecker 第 2 块，sRGB 194, 150, 130）：拉满只压深 < 0.05 档。
+    let skin = srgb8_to_working([194.0, 150.0, 130.0]);
+    let stops = (luminance(skin) / luminance(oklab_color_adjust(&depth, skin))).log2();
+    let red = srgb8_to_working([175.0, 54.0, 60.0]);
+    let red_stops = (luminance(red) / luminance(oklab_color_adjust(&depth, red))).log2();
+    eprintln!(
+        "色彩深度 100：浅肤色压深 {stops:.3} 档（阈值 0.05），ColorChecker 红 {red_stops:.3} 档"
+    );
+    assert!(stops < 0.05 && red_stops > 0.3);
+    // 色彩 −100 是灰度（a = b = 0，三通道相等），+100 是 1.6 倍彩度。
+    let gray = oklab_color_adjust(&ColorAdjust::new(-100.0, 0.0), red);
+    assert!((gray[0] - gray[1]).abs() < 1e-12 && (gray[1] - gray[2]).abs() < 1e-12);
+    assert_eq!(ColorAdjust::new(100.0, 0.0).saturation, 1.6);
+    // 旁路：两项都是 0、黑白负片。
+    assert!(ColorAdjust::from_params(data::default_pair(), &FilmParams::default()).is_none());
+    let p = FilmParams {
+        saturation: 50.0,
+        ..FilmParams::default()
+    };
+    assert!(ColorAdjust::from_params(data::tri_x_rc_model(), &p).is_none());
+}
+
+/// `print.wgsl` 里的 Oklab 常量是参考实现 `oklab_matrices()` 的 f64 值舍入成 f32，逐位相同。
+#[test]
+fn oklab_wgsl_constants_match_reference() {
+    let source = crate::film::gpu::PRINT_SHADER_SOURCE;
+    let m = reference::oklab_matrices();
+    for (name, mat) in [
+        ("OKLAB_RGB_TO_LMS", m.rgb_to_lms),
+        ("OKLAB_LMS_TO_RGB", m.lms_to_rgb),
+        ("OKLAB_M2", m.m2),
+        ("OKLAB_M2_INV", m.m2_inv),
+    ] {
+        let start = source
+            .find(&format!("const {name}: mat3x3<f32> = mat3x3<f32>("))
+            .unwrap_or_else(|| panic!("找不到 {name}"));
+        let body = &source[start..];
+        let body =
+            body[body.find('(').unwrap() + 1..body.find(");").unwrap()].replace("vec3<f32>", "");
+        let values: Vec<f32> = body
+            .split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == 'e'))
+            .filter(|t| t.chars().any(|c| c.is_ascii_digit()))
+            .map(|t| t.parse().unwrap())
+            .collect();
+        assert_eq!(values.len(), 9, "{name}: {values:?}");
+        // 按列构造。
+        for c in 0..3 {
+            for r in 0..3 {
+                assert_eq!(
+                    values[c * 3 + r].to_bits(),
+                    (mat[r][c] as f32).to_bits(),
+                    "{name}[{r}][{c}]"
+                );
+            }
+        }
+    }
 }

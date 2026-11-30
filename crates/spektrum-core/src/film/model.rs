@@ -359,8 +359,22 @@ pub struct OpticalPrint {
     pub paper_curve: Arc<DyeCurve>,
     /// 自动平衡 b（第 13.3、25.1 节）。
     pub balance: [f64; 3],
+    /// 正常曝光点的中灰在相纸上的 lg H′：lgH′⁰(c_mid) + b（自动平衡给中灰定的印放点，第 27.2 节影调的支点）。
+    pub mid_log_h: [f64; 3],
     /// 反射相纸表面质感（透射电影正片恒为 `Clean`，第 25.2 节）。
     pub surface: PrintSurface,
+}
+
+/// 规格 27.2：正常曝光点的中灰（三层 lgH = lgH_ref）印到相纸上的 lg H′：lgH′⁰(c_mid) + b。
+pub fn optical_mid_log_h(
+    negative_curve: &DyeCurve,
+    log_h_ref: f64,
+    print: &Lut3,
+    balance: [f64; 3],
+) -> [f64; 3] {
+    let c_mid = reference::curve_lookup(negative_curve, [log_h_ref; 3]);
+    let printed = reference::tetrahedral(print, c_mid);
+    std::array::from_fn(|k| printed[k] + balance[k])
 }
 
 /// 胶片模型的后段输出路径（第 13–15、21.5、22.7、23 节）。
@@ -598,6 +612,7 @@ impl FilmModel {
                 print: print_table(negative, paper, value_range(&negative_model.curve)),
                 paper_curve: paper_model.curve.clone(),
                 balance: [0.0; 3],
+                mid_log_h: [0.0; 3],
                 surface: paper_model.surface,
             }),
             scan: paper_model.scan.clone(),
@@ -607,6 +622,12 @@ impl FilmModel {
         let balance = auto_balance(&model, paper)?;
         if let PrintOutput::Optical(opt) = &mut model.output {
             opt.balance = balance;
+            opt.mid_log_h = optical_mid_log_h(
+                &negative_model.curve,
+                negative_model.log_h_ref,
+                &opt.print,
+                balance,
+            );
         }
         Ok(model)
     }
@@ -631,6 +652,12 @@ impl FilmModel {
         print: Lut3,
         balance: [f64; 3],
     ) -> Self {
+        let mid_log_h = optical_mid_log_h(
+            &negative_model.curve,
+            negative_model.log_h_ref,
+            &print,
+            balance,
+        );
         Self {
             negative: negative_model.id.clone(),
             kind: StockKind::Negative,
@@ -649,6 +676,7 @@ impl FilmModel {
                 print,
                 paper_curve: paper_model.curve.clone(),
                 balance,
+                mid_log_h,
                 surface: paper_model.surface,
             }),
             scan: paper_model.scan.clone(),
