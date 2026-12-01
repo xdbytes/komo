@@ -13,7 +13,7 @@ use crate::film::{
 };
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
 use crate::input_transform::{InputTransform, SourceColorSpace};
-use crate::pipeline::Size;
+use crate::pipeline::{GlobalContext, RenderGeometry, RenderParams, Size, Stage};
 use crate::schedule::{Phase, Progress, RenderRegion, RenderRequest, RequestClock, Scheduler};
 use crate::testing::golden::{self, Rgb8Image, Tolerance};
 use crate::testing::gpu::{self as test_gpu, TestGpu};
@@ -249,7 +249,22 @@ pub(super) fn qa02_for_stock(
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     input.transform(&gpu.device, &mut encoder, &source, &linear);
-    negative.apply(handles(gpu), &mut encoder, st, &linear, &c_tex);
+    // 光晕源统计在原图上算，经 prepare_global 交给负片环节（和渲染调度一样，D-43）。
+    let grid = spatial::halation_size(size);
+    let hi = InputTransform::create_stats_output(&gpu.device, grid);
+    let lo = InputTransform::create_stats_output(&gpu.device, grid);
+    input.halation_stats(&gpu.device, &mut encoder, &source, &hi, &lo);
+    let context = GlobalContext {
+        halation_hi: &hi,
+        halation_lo: &lo,
+        stats_id: 1,
+    };
+    negative.prepare_global(handles(gpu), &mut encoder, st, &context);
+    let render = RenderParams {
+        state: st,
+        geometry: RenderGeometry::full(photo.size, size),
+    };
+    negative.record(handles(gpu), &render, &mut encoder, &linear, &c_tex);
     print.apply(handles(gpu), &mut encoder, st, &c_tex, &output);
     gpu.submit_and_wait(encoder);
     let actual = gpu.read_rgba32f(&output);
@@ -484,6 +499,8 @@ fn check_tiles(
     let clock = RequestClock::new();
     let params = FilmParams {
         exposure: 0.4,
+        temperature: -40.0,
+        tint: 15.0,
         halation: 37.5,
         grain: 1.0,
         frame,
@@ -696,6 +713,8 @@ fn edge_regions_keep_read_window_and_match_tiles() {
     let clock = RequestClock::new();
     let params = FilmParams {
         exposure: 0.4,
+        temperature: -40.0,
+        tint: 15.0,
         halation: 37.5,
         grain: 1.0,
         frame: Frame::F135,
@@ -795,6 +814,8 @@ fn interactive_region_is_downscaled_and_matches_scaled_frame() {
     let clock = RequestClock::new();
     let params = FilmParams {
         exposure: 0.4,
+        temperature: -40.0,
+        tint: 15.0,
         halation: 37.5,
         grain: 1.0,
         frame: Frame::F135,
@@ -1438,6 +1459,8 @@ fn perf03_and_checkpoint2_engine_bench() {
         ] {
             let mut st_cold = EditState::default();
             st_cold.film.stock = stock_id.into();
+            // 只量颗粒：关掉光晕（小图块没有经 prepare_global 的全图光晕图）。
+            st_cold.film.halation = 0.0;
             // 先用 grain=0 预热 CPU 表与负片缓冲，只纯测 GPU 物理瓦片建表 + 首次尺寸烘焙。
             st_cold.film.grain = 0.0;
             let mut enc = gpu
@@ -1963,4 +1986,92 @@ fn update_golden_phase3() {
             &reference_for_model(&photo, &SourceColorSpace::srgb(), size, model, &params),
         );
     }
+}
+
+/// 规格 19.2 的缓存（D-43）：整幅、100% 视口、分块共用一份光晕源统计（每张照片按网格建一次）和一张光晕低频图；
+/// 拖光晕（非 0 之间）不重算低频图，拖色温、色调、负片曝光要重算，但都不重建统计。
+#[test]
+fn halation_stats_and_map_are_shared_and_cached() {
+    use crate::film::gpu_halation_map_builds as builds;
+    let gpu = gpu_or_skip!();
+    let photo = seam_photo();
+    let size = SEAM_PHOTO;
+    let mut scheduler = scheduler_with(gpu, &photo);
+    let clock = RequestClock::new();
+    let with = |halation: f64, temperature: f64| {
+        state(&FilmParams {
+            halation,
+            temperature,
+            ..FilmParams::default()
+        })
+    };
+    let full = |scheduler: &mut Scheduler, st: EditState| {
+        render(gpu, scheduler, &clock, Phase::Settled, st, size).1
+    };
+    let start = builds();
+    let a = full(&mut scheduler, with(30.0, 0.0));
+    assert_eq!(builds(), start + 1, "第一次算光晕图");
+    assert_eq!(scheduler.halation_stats_builds(), 1);
+    // 拖光晕：低频图命中，只改增益；输出和参考一致。
+    let b = full(&mut scheduler, with(60.0, 0.0));
+    let c = full(&mut scheduler, with(95.0, 0.0));
+    assert_eq!(builds(), start + 1, "拖光晕不该重算光晕图");
+    assert_ne!(a, b);
+    for (h, image) in [(60.0, &b), (95.0, &c)] {
+        let params = FilmParams {
+            halation: h,
+            ..FilmParams::default()
+        };
+        let comparison = golden::compare(&reference(&photo, size, &params), image);
+        assert!(
+            comparison.within(CHAIN_TOLERANCE),
+            "光晕 {h}：{comparison:?}"
+        );
+    }
+    // 光晕 0 不算，回到非 0 照样命中。
+    full(&mut scheduler, with(0.0, 0.0));
+    full(&mut scheduler, with(40.0, 0.0));
+    assert_eq!(builds(), start + 1);
+    // 100% 视口和分块出图：同一份统计、同一张光晕图。
+    let region = RenderRegion {
+        origin: [120, 90],
+        size: Size::new(200, 160),
+    };
+    scheduler
+        .render_region(
+            handles(gpu),
+            clock.issue(),
+            Phase::Settled,
+            &with(40.0, 0.0),
+            size,
+            region,
+            &clock,
+        )
+        .expect("有照片");
+    render_stitched(gpu, &mut scheduler, &clock, &with(70.0, 0.0), size, 200);
+    assert_eq!(builds(), start + 1, "100% 视口、分块和整幅共用光晕图");
+    // 拖色温：光晕图重算，统计不重建。
+    full(&mut scheduler, with(70.0, 25.0));
+    assert_eq!(builds(), start + 2, "色温改变 L1，光晕图要重算");
+    full(&mut scheduler, with(20.0, 25.0));
+    assert_eq!(builds(), start + 2);
+    assert_eq!(
+        scheduler.halation_stats_builds(),
+        1,
+        "拖参数、换模式都不重建光晕源统计"
+    );
+    // 换照片：统计重建。
+    scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
+    full(&mut scheduler, with(20.0, 25.0));
+    assert_eq!(scheduler.halation_stats_builds(), 2);
+    // release_caches 释放，下次按需重建，结果不变。
+    let before = full(&mut scheduler, with(50.0, -30.0));
+    scheduler.release_caches();
+    let after = full(&mut scheduler, with(50.0, -30.0));
+    assert_eq!(before, after);
+    assert_eq!(
+        scheduler.halation_stats_builds(),
+        3,
+        "release_caches 之后重建一次"
+    );
 }

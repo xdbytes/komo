@@ -1,6 +1,7 @@
 // 负片环节（M4 + Phase 2 + Phase 4A）：
 //   N1 (l1_linear)        : 工作空间线性 RGB → 入片前白平衡 → L1 线性有效曝光 E（rgba32float，.w 含第 4 青感层）
-//   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕能量守恒叠加 + lg H + 非线性竞争释放 r_local
+//   N_hal (halation_source): 光晕网格上的两组统计 → 两组各走一次 L1 → 高光软阈值 ψ → 光晕源 S（随后径向扩散成 H）
+//   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕只加溢出 + lg H + 非线性竞争释放 r_local
 //   N3 (dir_and_grain、dir_up_and_grain) : DIR 化学扩散的最后一步 + 解耦前向中性补偿 +
 //                             物理毫米坐标晶体 / 染料云 Q14 i32 SAT 颗粒（3 层 D4 单纯形无缝拼接）
 //
@@ -15,7 +16,7 @@ struct NegativeParams {
     inv_cmax: vec4<f32>,
     // xyz = dir_kappa[j]；w = donor_kappa。
     dir_kappa: vec4<f32>,
-    // 光晕有效权重 w_k = min(s_hal * h_k, 0.95)（xyz）；w > 0.5 表示启用光晕叠加。
+    // 光晕叠加增益 g(u) · c_ref,k（xyz，第 19.2 节）；w > 0.5 表示启用光晕。
     hal_weight: vec4<f32>,
     // 3×3 DIR 抑制矩阵 A（.xyz）与第 4 捐助层权重 B_j（.w），按行存。
     dir_rows: array<vec4<f32>, 3>,
@@ -168,6 +169,41 @@ fn l1_linear(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 // ---------------------------------------------------------------------------
+// 第 19.2 节：光晕源。tex_a、tex_b 是输入转换给的两组统计 (x̄_hi, f_hi)、(x̄_lo, 0)，光晕网格那么大；
+// 写 out_a.x = S（另两个分量 0），随后 spatial.wgsl 的三级高斯把它扩散成 H。
+// ---------------------------------------------------------------------------
+
+// 高光软阈值 ψ 的三个常数（spatial.rs 的 HALATION_THRESHOLD、HALATION_KNEE、HALATION_COMPENSATION，
+// 测试逐位核对）。
+const HALATION_THRESHOLD: f32 = 0.48;
+const HALATION_KNEE: f32 = 0.35;
+const HALATION_COMPENSATION: f32 = 1.5;
+
+// 规格 19.2：ψ(v) = 0（v ≤ E_thr），否则 q³ / (q² + w²) · (1 + β q / (q + 0.5))，q = v − E_thr。
+fn halation_psi(v: f32) -> f32 {
+    let q = v - HALATION_THRESHOLD;
+    if q <= 0.0 {
+        return 0.0;
+    }
+    return q * q * q / (q * q + HALATION_KNEE * HALATION_KNEE)
+        * (1.0 + HALATION_COMPENSATION * q / (q + 0.5));
+}
+
+@compute @workgroup_size(8, 8)
+fn halation_source(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = textureDimensions(out_a);
+    if id.x >= size.x || id.y >= size.y {
+        return;
+    }
+    let hi = textureLoad(tex_a, id.xy, 0);
+    let lo = textureLoad(tex_b, id.xy, 0).rgb;
+    let e_hi = linear_exposure(apply_wb(hi.rgb)).x;
+    let e_lo = linear_exposure(apply_wb(lo)).x;
+    let s = hi.w * halation_psi(e_hi) + (1.0 - hi.w) * halation_psi(e_lo);
+    textureStore(out_a, id.xy, vec4<f32>(s, 0.0, 0.0, 1.0));
+}
+
+// ---------------------------------------------------------------------------
 // 第 11、19.2 节：乳剂散射垂直卷积 + 光晕叠加 + lg H + 初始染料量 c0
 // ---------------------------------------------------------------------------
 
@@ -258,7 +294,7 @@ fn convolve_v_tex_c(xy: vec2<u32>, height: u32) -> vec3<f32> {
     return acc;
 }
 
-// 规格 19.2：中心对齐双线性采样光晕低频图（clamp-to-edge）。
+// 规格 19.2：中心对齐双线性采样光晕低频图（clamp-to-edge；H 在 .x）。
 fn sample_halation(gxy: vec2<u32>) -> vec3<f32> {
     let hal_size = textureDimensions(tex_b);
     let full = vec2<f32>(params.tile_info.zw);
@@ -290,9 +326,9 @@ fn scatter_blend_c0(@builtin(global_invocation_id) id: vec3<u32>) {
     let e4 = convolve_v_tex_a(id.xy, size.y);
     var e = e4.xyz;
     if params.hal_weight.w > 0.5 {
-        let hal = sample_halation(id.xy + params.tile_info.xy);
-        let w = params.hal_weight.xyz;
-        e = (vec3<f32>(1.0) - w) * e + w * hal;
+        // 规格 19.2：只加溢出 E′_k = E_scat,k + g c_ref,k max(H − ψ(E_scat,R), 0)。
+        let hal = sample_halation(id.xy + params.tile_info.xy).x;
+        e = e + params.hal_weight.xyz * max(hal - halation_psi(e.x), 0.0);
     }
     let log_h = lg(max(e, vec3<f32>(MIN_EXPOSURE))) + params.l1.y;
     let has_donor = params.inv_cmax.w > 0.5;

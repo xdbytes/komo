@@ -29,7 +29,8 @@ use super::spatial::{
     self, DIR_MAX_STEP, DirBlur, HALATION_GAUSSIANS, Kernel1D, MAX_KERNEL_RADIUS,
 };
 use crate::edit::EditState;
-use crate::pipeline::{Gpu, RenderParams, Size, Stage, StageCacheKey};
+use crate::input_transform::{InputTransform, SourceColorSpace};
+use crate::pipeline::{GlobalContext, Gpu, RenderParams, Size, Stage, StageCacheKey};
 
 /// 负片环节的输入和输出纹理格式：工作空间线性 RGB → 负片染料量 `c`（D-21）。
 pub const NEGATIVE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
@@ -822,27 +823,34 @@ pub(super) struct NegativeScratch {
     dir: DirScratch,
 }
 
-/// 整幅光晕低频图（长边 ≤ 512 px）的中间纹理：尺寸只由整幅尺寸定，整幅渲染和预计算全图光晕共用。
+/// 光晕低频图（长边 ≤ 512 px）三级高斯的中间纹理：尺寸只由整幅尺寸定。光晕源 S 和最后的 H 都在缓存的那张
+/// 光晕图里（三级高斯的第一遍读它、最后一遍写它，中间两级不用它，第 19.2 节）。
 pub(super) struct HalScratch {
     size: Size,
-    pub src: wgpu::Texture,
     pub tmp: wgpu::Texture,
     pub levels: [wgpu::Texture; 2],
-    pub out: wgpu::Texture,
 }
 
 impl HalScratch {
     fn new(device: &wgpu::Device, size: Size) -> Self {
         Self {
             size,
-            src: create_texture(device, "film-neg-hal-src", NEGATIVE_FORMAT, size),
             tmp: create_texture(device, "film-neg-hal-tmp", NEGATIVE_FORMAT, size),
             levels: std::array::from_fn(|_| {
                 create_texture(device, "film-neg-hal-level", NEGATIVE_FORMAT, size)
             }),
-            out: create_texture(device, "film-neg-hal-out", NEGATIVE_FORMAT, size),
         }
     }
+}
+
+/// 没有经 [`Stage::prepare_global`] 拿到光晕源统计时（直接调 [`NegativeStage::apply`]：输入就是整幅原图），
+/// 由输入自算统计用的东西（输入转换规格第 3.4 节，线性 Rec.2020，矩阵是单位阵）。
+struct StandaloneHalation {
+    transform: InputTransform,
+    size: Size,
+    hi: wgpu::Texture,
+    lo: wgpu::Texture,
+    map: wgpu::Texture,
 }
 
 /// DIR 化学扩散的中间纹理（规格第 19.3 节）。
@@ -939,10 +947,9 @@ fn negative_params_bytes(
         );
     }
     let sp = &negative.spatial;
-    let hal_w: [f64; 3] = std::array::from_fn(|k| {
-        (reference::legacy_halation_multiplier(f.halation) * sp.halation_weight[k])
-            .clamp(0.0, spatial::MAX_HALATION_WEIGHT)
-    });
+    // 第 19.2 节：叠加增益 g(u) · c_ref（halation = 0 时全是 0，w 也是 0，着色器不碰光晕）。
+    let g = spatial::halation_gain(f.halation, sp.halation_weight[0]);
+    let hal_w = spatial::halation_color(sp.halation_weight, negative.mono).map(|c| g * c);
     let need_hal = if hal_w.iter().any(|&w| w > 0.0) {
         1.0
     } else {
@@ -1044,9 +1051,12 @@ fn negative_params_bytes(
     bytes
 }
 
-/// 预计算整幅光晕低频图的缓存键（分块渲染与 100% 平移复用）。
+/// 光晕低频图 H 的缓存键（第 19.2 节）：H 只依赖光晕统计（照片与光晕网格）、胶片、画幅、负片曝光、色温色调、
+/// 黑白镜头滤镜，不含光晕滑块的值（拖光晕时命中，只改叠加增益）。整幅、100% 视口、分块共用。
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct HalCacheKey {
+    /// 光晕源统计的代号（[`GlobalContext::stats_id`]）。
+    stats_id: u64,
     stock_id: String,
     /// 黑白负片的镜头滤镜改变 L1（第 22.2 节）。
     bw_filter: BwFilter,
@@ -1063,8 +1073,9 @@ const DIR_STRENGTH: f64 = 1.0;
 
 /// 负片环节（L1 曝光 → 乳剂散射/光晕 → L2 初始冲洗 → DIR → 物理颗粒，输出 `rgba32float` 染料量 `c`）。
 pub struct NegativeStage {
-    downsample_pipeline: wgpu::ComputePipeline,
-    downsample_layout: wgpu::BindGroupLayout,
+    /// 第 19.2 节：两组统计 → 光晕源 S（`negative.wgsl` 的 `halation_source`）。
+    halation_source_pipeline: wgpu::ComputePipeline,
+    halation_source_layout: wgpu::BindGroupLayout,
     convolve_h_pipeline: wgpu::ComputePipeline,
     convolve_v_pipeline: wgpu::ComputePipeline,
     convolve_layout: wgpu::BindGroupLayout,
@@ -1093,6 +1104,8 @@ pub struct NegativeStage {
     dummy_grain_baked: wgpu::Texture,
     dummy_grain_meta: wgpu::Buffer,
     params: wgpu::Buffer,
+    /// 光晕源那一遍用的参数（和 `params` 同一结构，分开存：光晕图和负片环节记在同一次提交里时互不覆盖）。
+    hal_params: wgpu::Buffer,
     /// 光晕的三级高斯各一份。
     hal_conv: [wgpu::Buffer; HALATION_GAUSSIANS.len()],
     scatter_conv: wgpu::Buffer,
@@ -1103,10 +1116,21 @@ pub struct NegativeStage {
     /// 按渲染尺寸的中间纹理，每种尺寸一份（最多 [`SCRATCH_SIZES`] 种），最近用过的在后面。
     scratch: Vec<NegativeScratch>,
     hal_scratch: Option<HalScratch>,
-    /// 分块 / 100% 视口渲染时缓存的整幅低频光晕图。
+    /// 经 [`Stage::prepare_global`] 算好、缓存的光晕低频图 H（整幅、100% 视口、分块共用）。
     external_hal: Option<(HalCacheKey, wgpu::Texture)>,
+    /// 没有全图上下文时由输入自算光晕统计（见 [`StandaloneHalation`]），用到才建。
+    standalone_hal: Option<StandaloneHalation>,
+    /// 最近一次负片环节用的光晕低频图（测试读回比对）。
+    #[cfg(test)]
+    last_hal: Option<wgpu::Texture>,
     library: Arc<FilmLibrary>,
     loaded: Option<LoadedNegative>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// 测试用：这个线程上算了几次光晕低频图 H（两组 L1 + ψ + 三级高斯），看缓存命中没有。
+    pub(crate) static HALATION_MAP_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl NegativeStage {
@@ -1120,16 +1144,23 @@ impl NegativeStage {
             source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(NEGATIVE_SHADER_SOURCE)),
         });
 
-        let downsample_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("film-downsample"),
-            entries: &[tex_entry(0), storage_tex_entry(1, NEGATIVE_FORMAT)],
-        });
-        let downsample_pipeline = make_compute(
+        let halation_source_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("film-halation-source"),
+                entries: &[
+                    tex_entry(0),
+                    tex_entry(1),
+                    storage_tex_entry(3, NEGATIVE_FORMAT),
+                    uniform_entry(5),
+                    ro_storage_entry(7),
+                ],
+            });
+        let halation_source_pipeline = make_compute(
             device,
-            "film-downsample",
-            &spatial_module,
-            "downsample_area",
-            &downsample_layout,
+            "film-halation-source",
+            &neg_module,
+            "halation_source",
+            &halation_source_layout,
         );
 
         let convolve_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -1314,8 +1345,8 @@ impl NegativeStage {
         };
 
         Self {
-            downsample_pipeline,
-            downsample_layout,
+            halation_source_pipeline,
+            halation_source_layout,
             convolve_h_pipeline,
             convolve_v_pipeline,
             convolve_layout,
@@ -1342,6 +1373,7 @@ impl NegativeStage {
             dummy_grain_baked,
             dummy_grain_meta,
             params: make_uniform("film-negative-params", NEGATIVE_PARAMS_SIZE),
+            hal_params: make_uniform("film-halation-params", NEGATIVE_PARAMS_SIZE),
             hal_conv: std::array::from_fn(|_| make_uniform("film-hal-conv", HALATION_PARAMS_SIZE)),
             scatter_conv: make_uniform("film-scatter-conv", CONVOLVE_PARAMS_SIZE),
             dir_conv: make_uniform("film-dir-conv", CONVOLVE_PARAMS_SIZE),
@@ -1351,6 +1383,9 @@ impl NegativeStage {
             scratch: Vec::new(),
             hal_scratch: None,
             external_hal: None,
+            standalone_hal: None,
+            #[cfg(test)]
+            last_hal: None,
             library,
             loaded: None,
         }
@@ -1406,8 +1441,9 @@ impl NegativeStage {
         self.apply_region(gpu, encoder, state, input, output, full_size, [0, 0], None);
     }
 
-    /// 在尺寸为 `input.size == output.size` 的区域上运行负片环节（整幅或图块）；
-    /// 当 `external_hal` 给出预计算好的整幅光晕低频图时直接复用，不再内部重算光晕（阶段 4 分块用）。
+    /// 在尺寸为 `input.size == output.size` 的区域上运行负片环节（整幅或图块）。`external_hal` 是经
+    /// [`Stage::prepare_global`] 算好的光晕低频图 H；没有时（直接调 [`Self::apply`]）由输入自算光晕源统计，
+    /// 这时输入必须就是整幅原图（第 19.2 节）。
     #[allow(clippy::too_many_arguments)]
     pub fn apply_region(
         &mut self,
@@ -1442,6 +1478,24 @@ impl NegativeStage {
             .clone();
         let px_um = spatial::pixel_um(full_size, state.film.frame);
         let pt = px_um / grain_recipe.texel_um;
+        let tex_size = Size::new(output.width(), output.height());
+        // 第 19.2 节：光晕低频图 H。没有全图上下文时由输入自算统计（只能整幅）。
+        let need_hal = self.halation_gain(state).iter().any(|&g| g > 0.0);
+        let hal_map = match (need_hal, external_hal) {
+            (false, _) => None,
+            (true, Some(map)) => Some(map.clone()),
+            (true, None) => {
+                assert!(
+                    tile_origin == [0, 0] && tex_size == full_size,
+                    "分块或 100% 视口渲染之前要先经 prepare_global 给光晕源统计"
+                );
+                Some(self.standalone_halation_map(gpu, encoder, state, input))
+            }
+        };
+        #[cfg(test)]
+        {
+            self.last_hal = hal_map.clone();
+        }
         // 仅在启用颗粒时惰性生成或复用该卷 GPU 物理 SAT 瓦片与当前像素尺寸预烘焙纹理（`grain == 0.0` 零分配）。
         let grain_pair = (state.film.grain > 0.0).then(|| {
             let tile_idx = self.ensure_grain_tile(gpu, encoder, &grain_recipe);
@@ -1450,16 +1504,11 @@ impl NegativeStage {
         });
 
         let loaded = self.loaded.as_ref().expect("刚刚建好");
-        let tex_size = Size::new(output.width(), output.height());
-        let hal_size = spatial::halation_size(full_size);
 
         let sp = &loaded.model.spatial;
         let scatter_kernels: [Kernel1D; 3] =
             std::array::from_fn(|k| spatial::exp_kernel_1d(sp.scatter_um[k] / px_um));
         let need_scatter = scatter_kernels.iter().any(|k| k.radius > 0);
-        let need_hal = external_hal.is_none()
-            && state.film.halation > 0.0
-            && sp.halation_weight.iter().any(|&w| w > 0.0);
         let blur = DirBlur::new(sp.dir_sigma_um.map(|s| s / px_um));
         let blur = Some(blur).filter(|b| !b.is_identity());
 
@@ -1480,11 +1529,7 @@ impl NegativeStage {
                     .push(NegativeScratch::new(gpu.device, tex_size, blur.as_ref()));
             }
         }
-        if self.hal_scratch.as_ref().is_none_or(|h| h.size != hal_size) {
-            self.hal_scratch = Some(HalScratch::new(gpu.device, hal_size));
-        }
         let scratch = self.scratch.last().expect("刚刚分配");
-        let hal = self.hal_scratch.as_ref().expect("刚刚分配");
 
         gpu.queue.write_buffer(
             &self.params,
@@ -1548,53 +1593,10 @@ impl NegativeStage {
         });
         dispatch(encoder, "film-l1", &self.l1_pipeline, &l1_bg, tex_size);
 
-        // N_hal：大半径片基反射光晕（≤ 512 px 网格）。
-        let hal_view = if let Some(ext) = external_hal {
-            view(ext)
-        } else if need_hal {
-            let hal_src_v = view(&hal.src);
-            let hal_tmp_v = view(&hal.tmp);
-            let hal_level_v = hal.levels.each_ref().map(view);
-            let hal_out_v = view(&hal.out);
-            let src_for_blur = if hal_size == tex_size {
-                &e_v
-            } else {
-                let ds_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("film-hal-downsample"),
-                    layout: &self.downsample_layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: wgpu::BindingResource::TextureView(&e_v),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(&hal_src_v),
-                        },
-                    ],
-                });
-                dispatch(
-                    encoder,
-                    "film-hal-downsample",
-                    &self.downsample_pipeline,
-                    &ds_bg,
-                    hal_size,
-                );
-                &hal_src_v
-            };
-            self.record_halation_blur(
-                gpu,
-                encoder,
-                sp.halation_radius_um / spatial::pixel_um(hal_size, state.film.frame),
-                hal_size,
-                src_for_blur,
-                &hal_tmp_v,
-                &hal_level_v,
-                &hal_out_v,
-            );
-            hal_out_v
-        } else {
-            view(&hal.out)
+        // N_hal：大半径片基反射光晕的低频图 H（≤ 512 px 网格，上面准备好了；不用时绑一张不读的纹理）。
+        let hal_view = match &hal_map {
+            Some(map) => view(map),
+            None => e_v.clone(),
         };
 
         // N2-H：短半径乳剂散射水平卷积（若半径全为 0 则跳过，N2-V 直接读 e_tex）。
@@ -1929,75 +1931,132 @@ impl NegativeStage {
         up
     }
 
-    /// 计算整幅光晕低频图并写进 `hal_out`（供阶段 4 分块渲染在循环前预计算一次）。
-    pub fn build_halation_map(
+    /// 规格 19.2：这次渲染的叠加增益 g(u) · c_ref（三层）。
+    fn halation_gain(&self, state: &EditState) -> [f64; 3] {
+        let resolved = self.library.resolve(&state.film.stock, "");
+        let Some(sp) = resolved.negative.spatial else {
+            return [0.0; 3];
+        };
+        let mono = resolved.negative.kind.is_bw_negative();
+        let g = spatial::halation_gain(state.film.halation, sp.halation_weight[0]);
+        spatial::halation_color(sp.halation_weight, mono).map(|c| g * c)
+    }
+
+    /// 光晕低频图的缓存键（见 [`HalCacheKey`]）。
+    fn hal_key(&self, state: &EditState, stats_id: u64, hal_size: Size) -> HalCacheKey {
+        let resolved = self.library.resolve(&state.film.stock, "");
+        HalCacheKey {
+            stats_id,
+            stock_id: resolved.negative.id.clone(),
+            bw_filter: state.film.bw_filter,
+            exposure_bits: state.film.exposure.to_bits(),
+            temperature_bits: state.film.temperature.to_bits(),
+            tint_bits: state.film.tint.to_bits(),
+            frame: state.film.frame,
+            hal_size,
+        }
+    }
+
+    /// 规格 19.2：由两组统计 `hi`、`lo`（光晕网格那么大）算光晕低频图 H，写进 `out`（同样大）：两组颜色各走一次
+    /// L1 取 ψ 得光晕源 S（`halation_source`），再三级高斯（`out` 既是第一级的输入也是最后的输出）。
+    fn build_halation(
         &mut self,
         gpu: Gpu<'_>,
         encoder: &mut wgpu::CommandEncoder,
         state: &EditState,
-        lowres_linear_input: &wgpu::Texture,
-        hal_out: &wgpu::Texture,
+        hi: &wgpu::Texture,
+        lo: &wgpu::Texture,
+        out: &wgpu::Texture,
     ) {
-        let hal_size = Size::new(hal_out.width(), hal_out.height());
+        let hal_size = Size::new(out.width(), out.height());
         assert_eq!(
-            (lowres_linear_input.width(), lowres_linear_input.height()),
-            (hal_size.width, hal_size.height)
+            (hi.width(), hi.height(), lo.width(), lo.height()),
+            (
+                hal_size.width,
+                hal_size.height,
+                hal_size.width,
+                hal_size.height
+            ),
+            "光晕源统计和光晕图的尺寸不同"
         );
         self.load(gpu.device, &state.film.stock);
-        let loaded = self.loaded.as_ref().expect("刚刚建好");
         if self.hal_scratch.as_ref().is_none_or(|h| h.size != hal_size) {
             self.hal_scratch = Some(HalScratch::new(gpu.device, hal_size));
         }
+        let loaded = self.loaded.as_ref().expect("刚刚建好");
         let hal = self.hal_scratch.as_ref().expect("刚刚分配");
         gpu.queue.write_buffer(
-            &self.params,
+            &self.hal_params,
             0,
             &negative_params_bytes(&loaded.model, state, hal_size, [0, 0]),
         );
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
-        let in_v = view(lowres_linear_input);
-        let src_v = view(&hal.src);
-        let tmp_v = view(&hal.tmp);
+        let (hi_v, lo_v, out_v, tmp_v) = (view(hi), view(lo), view(out), view(&hal.tmp));
         let level_v = hal.levels.each_ref().map(view);
-        let out_v = view(hal_out);
-
-        let l1_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("film-hal-l1"),
-            layout: &self.l1_layout,
+        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("film-halation-source"),
+            layout: &self.halation_source_layout,
             entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&in_v),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&src_v),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: self.params.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: loaded.tables.exposure.as_entire_binding(),
-                },
+                texture_bind(0, &hi_v),
+                texture_bind(1, &lo_v),
+                texture_bind(3, &out_v),
+                buffer_bind(5, &self.hal_params),
+                buffer_bind(7, &loaded.tables.exposure),
             ],
         });
-        dispatch(encoder, "film-hal-l1", &self.l1_pipeline, &l1_bg, hal_size);
-        self.record_halation_blur(
-            gpu,
+        dispatch(
             encoder,
-            loaded.model.spatial.halation_radius_um / spatial::pixel_um(hal_size, state.film.frame),
+            "film-halation-source",
+            &self.halation_source_pipeline,
+            &bg,
             hal_size,
-            &src_v,
-            &tmp_v,
-            &level_v,
-            &out_v,
         );
+        let radius_px =
+            loaded.model.spatial.halation_radius_um / spatial::pixel_um(hal_size, state.film.frame);
+        self.record_halation_blur(
+            gpu, encoder, radius_px, hal_size, &out_v, &tmp_v, &level_v, &out_v,
+        );
+        #[cfg(test)]
+        HALATION_MAP_BUILDS.with(|n| n.set(n.get() + 1));
     }
 
-    /// 规格 19.2：光晕低频图。`src` 是光晕网格上的线性曝光；三级高斯各横、竖一遍，前两级的结果留在
-    /// `levels`，最后一遍把三级按权重加起来写进 `out`（`tmp` 是横向的中间结果，都是光晕网格大小）。
+    /// 没有全图上下文时：把整幅输入 `input`（工作空间线性 RGB）当原图自算光晕源统计，再算光晕低频图。
+    fn standalone_halation_map(
+        &mut self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        state: &EditState,
+        input: &wgpu::Texture,
+    ) -> wgpu::Texture {
+        let hal_size = spatial::halation_size(Size::new(input.width(), input.height()));
+        if self
+            .standalone_hal
+            .as_ref()
+            .is_none_or(|s| s.size != hal_size)
+        {
+            let transform = match self.standalone_hal.take() {
+                Some(old) => old.transform,
+                None => InputTransform::new(gpu.device, &SourceColorSpace::linear_rec2020()),
+            };
+            self.standalone_hal = Some(StandaloneHalation {
+                transform,
+                size: hal_size,
+                hi: InputTransform::create_stats_output(gpu.device, hal_size),
+                lo: InputTransform::create_stats_output(gpu.device, hal_size),
+                map: create_texture(gpu.device, "film-neg-hal-map", NEGATIVE_FORMAT, hal_size),
+            });
+        }
+        let sa = self.standalone_hal.as_ref().expect("刚刚建好");
+        sa.transform
+            .halation_stats(gpu.device, encoder, input, &sa.hi, &sa.lo);
+        let (hi, lo, map) = (sa.hi.clone(), sa.lo.clone(), sa.map.clone());
+        self.build_halation(gpu, encoder, state, &hi, &lo, &map);
+        map
+    }
+
+    /// 规格 19.2：光晕低频图。`src` 是光晕网格上的光晕源 S；三级高斯各横、竖一遍，前两级的结果留在
+    /// `levels`，最后一遍把三级按权重加起来写进 `out`（`tmp` 是横向的中间结果，都是光晕网格大小）。`src` 只在
+    /// 第一级横向读、`out` 只在最后一遍写，两者可以是同一张。
     #[allow(clippy::too_many_arguments)]
     fn record_halation_blur(
         &self,
@@ -2107,9 +2166,10 @@ impl NegativeStage {
         self.scratch.last()
     }
 
+    /// 最近一次负片环节用的光晕低频图（不用光晕时是 `None`）。
     #[cfg(test)]
-    pub(super) fn hal_scratch(&self) -> Option<&HalScratch> {
-        self.hal_scratch.as_ref()
+    pub(super) fn halation_map(&self) -> Option<&wgpu::Texture> {
+        self.last_hal.as_ref()
     }
 }
 
@@ -2238,32 +2298,33 @@ impl Stage for NegativeStage {
         gpu: Gpu<'_>,
         encoder: &mut wgpu::CommandEncoder,
         state: &EditState,
-        lowres_linear: &wgpu::Texture,
+        context: &GlobalContext<'_>,
     ) {
-        let resolved = self.library.resolve(&state.film.stock, "");
-        let hal_size = Size::new(lowres_linear.width(), lowres_linear.height());
-        let key = HalCacheKey {
-            stock_id: resolved.negative.id.clone(),
-            bw_filter: state.film.bw_filter,
-            exposure_bits: state.film.exposure.to_bits(),
-            temperature_bits: state.film.temperature.to_bits(),
-            tint_bits: state.film.tint.to_bits(),
-            frame: state.film.frame,
-            hal_size,
-        };
+        if !self.halation_gain(state).iter().any(|&g| g > 0.0) {
+            return;
+        }
+        let hal_size = Size::new(context.halation_hi.width(), context.halation_hi.height());
+        let key = self.hal_key(state, context.stats_id, hal_size);
         if self.external_hal.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
-        let hal_tex = self
+        let map = self
             .external_hal
             .take()
             .map(|(_, t)| t)
             .filter(|t| (t.width(), t.height()) == (hal_size.width, hal_size.height))
             .unwrap_or_else(|| {
-                create_texture(gpu.device, "film-neg-ext-hal", NEGATIVE_FORMAT, hal_size)
+                create_texture(gpu.device, "film-neg-hal-map", NEGATIVE_FORMAT, hal_size)
             });
-        self.build_halation_map(gpu, encoder, state, lowres_linear, &hal_tex);
-        self.external_hal = Some((key, hal_tex));
+        self.build_halation(
+            gpu,
+            encoder,
+            state,
+            context.halation_hi,
+            context.halation_lo,
+            &map,
+        );
+        self.external_hal = Some((key, map));
     }
 
     fn clear_global(&mut self) {
@@ -2277,6 +2338,7 @@ impl Stage for NegativeStage {
         self.scratch.clear();
         self.hal_scratch = None;
         self.external_hal = None;
+        self.standalone_hal = None;
         self.loaded = None;
     }
 
@@ -2288,7 +2350,11 @@ impl Stage for NegativeStage {
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        let ext = self.external_hal.as_ref().map(|(_, t)| t.clone());
+        // 只用和这次参数对得上的那张（prepare_global 刚给过）；对不上（没调 prepare_global）时整幅渲染自算。
+        let hal_size = spatial::halation_size(params.geometry.size);
+        let ext = self.external_hal.as_ref().and_then(|(key, map)| {
+            (*key == self.hal_key(params.state, key.stats_id, hal_size)).then(|| map.clone())
+        });
         self.apply_region(
             gpu,
             encoder,

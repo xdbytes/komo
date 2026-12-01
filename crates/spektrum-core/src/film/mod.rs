@@ -66,3 +66,9 @@ pub use surface::PrintSurface;
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+/// 测试用：这个线程上算过几次光晕低频图（看缓存命中没有）。
+#[cfg(test)]
+pub(crate) fn gpu_halation_map_builds() -> usize {
+    gpu::HALATION_MAP_BUILDS.with(std::cell::Cell::get)
+}

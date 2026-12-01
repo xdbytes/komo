@@ -112,6 +112,7 @@ pub fn reference_image(
 }
 
 /// 整条链到胶片环节为止的 f64 参考（工作空间线性 RGB，显示编码之前）：QA-02 量的就是它（D-22）。
+/// 光晕源统计在原图上算（输入转换规格第 3.4 节），和渲染调度一样。
 pub fn reference_linear(
     color_space: &SourceColorSpace,
     codes: &[[u16; 4]],
@@ -125,5 +126,11 @@ pub fn reference_linear(
             .into_iter()
             .map(|trace| trace.output)
             .collect();
-    film::reference::apply_image(model, params, size, &linear)
+    let stats = input_transform::reference::halation_stats(
+        &input_transform::reference::linearize_image(color_space, codes),
+        &color_space.to_working_space_matrix(),
+        source,
+        film::spatial::halation_size(size),
+    );
+    film::reference::apply_image_with_stats(model, params, size, &linear, &stats)
 }

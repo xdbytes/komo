@@ -18,8 +18,59 @@ pub const DIR_MAX_STEP: usize = 8;
 /// DIR 低分辨率格子在图的每一边多留的格数：最外面那格的支撑全在图外（规格第 19.3 节）。
 pub const DIR_GRID_PAD: i64 = 3;
 
-/// 光晕有效权重上限，保持能量守恒且避免原图完全被替换（规格第 19.2 节）。
-pub const MAX_HALATION_WEIGHT: f64 = 0.95;
+/// 光晕高光软阈值 ψ 的零起晕阈值 E_thr（线性曝光，含 2^曝光；规格第 19.2 节）。
+pub const HALATION_THRESHOLD: f64 = 0.48;
+/// ψ 的平滑拐点宽 w_knee（规格第 19.2 节）。
+pub const HALATION_KNEE: f64 = 0.35;
+/// ψ 的数码截顶高光能量补偿系数 β_comp（规格第 19.2 节）。
+pub const HALATION_COMPENSATION: f64 = 1.5;
+/// 跨卷背层反射因子 ρ_stock = clamp(h_R / 0.04, 0, 1) 的参考权重（规格第 19.2 节）。
+pub const HALATION_REFERENCE_WEIGHT: f64 = 0.04;
+/// 本卷默认档增益 g₀ = 0.18 ρ_stock（规格第 19.2 节；方案原稿 0.35，2026-12-01 项目所有者看实拍后定）。
+pub const HALATION_DEFAULT_GAIN: f64 = 0.18;
+/// 全库统一的强光晕增益上限 g_max（规格第 19.2 节；方案原稿 2.6，2026-12-01 项目所有者看实拍后定）。
+pub const HALATION_MAX_GAIN: f64 = 1.3;
+/// 增益映射在默认值以上的幂（规格第 19.2 节）。
+pub const HALATION_GAIN_EXPONENT: f64 = 1.35;
+/// 滑块默认值对应的 u₀ = 25 / 100（规格第 19.2 节）。
+pub const HALATION_DEFAULT_FRACTION: f64 = 0.25;
+
+/// 规格 19.2：高光软阈值 ψ(v)：v ≤ E_thr 时 0，以上是 q³ / (q² + w²) · (1 + β q / (q + 0.5))，q = v − E_thr，
+/// 阈值处 C²。
+pub fn halation_source(v: f64) -> f64 {
+    let q = v - HALATION_THRESHOLD;
+    if q <= 0.0 {
+        return 0.0;
+    }
+    q * q * q / (q * q + HALATION_KNEE * HALATION_KNEE)
+        * (1.0 + HALATION_COMPENSATION * q / (q + 0.5))
+}
+
+/// 规格 19.2：滑块 `halation`（0–100）、胶片包红层的光晕权重 `weight_r` 下的叠加增益 g(u)：默认 25 以下按本卷
+/// 背层 g₀ = 0.18 ρ_stock 线性，以上平滑拉到全库统一的 g_max = 1.3。
+pub fn halation_gain(halation: f64, weight_r: f64) -> f64 {
+    let rho = (weight_r / HALATION_REFERENCE_WEIGHT).clamp(0.0, 1.0);
+    let g0 = HALATION_DEFAULT_GAIN * rho;
+    let u = (halation / 100.0).clamp(0.0, 1.0);
+    let u0 = HALATION_DEFAULT_FRACTION;
+    if u <= u0 {
+        g0 * u / u0
+    } else {
+        g0 + (HALATION_MAX_GAIN - g0) * ((u - u0) / (1.0 - u0)).powf(HALATION_GAIN_EXPONENT)
+    }
+}
+
+/// 规格 19.2：光晕叠回的通道色比 c_ref：彩色是胶片包 `halation_weight` 的比 (1, h_G / h_R, h_B / h_R)
+/// （h_R 为 0 时只有红层），黑白三通道相同。
+pub fn halation_color(weight: [f64; 3], mono: bool) -> [f64; 3] {
+    if mono {
+        [1.0; 3]
+    } else if weight[0] > 0.0 {
+        [1.0, weight[1] / weight[0], weight[2] / weight[0]]
+    } else {
+        [1.0, 0.0, 0.0]
+    }
+}
 
 /// 单个像素的物理边长（μm/px，规格第 19.1 节）。
 pub fn pixel_um(full_size: Size, frame: Frame) -> f64 {
@@ -545,62 +596,6 @@ pub fn halation_blur(src: &[[f64; 3]], size: Size, radius_px: f64) -> Vec<[f64; 
         }
     }
     out
-}
-
-/// 与 `spatial.wgsl` 的 `area_overlap` 完全一致的面积重叠权重表。
-fn area_overlaps(x: u32, source: u32, size: u32) -> Vec<(u32, f64)> {
-    let i0 = (u64::from(x) * u64::from(source)) / u64::from(size);
-    let i1 = ((u64::from(x) + 1) * u64::from(source) - 1) / u64::from(size);
-    let src64 = u64::from(source);
-    let sz64 = u64::from(size);
-    let mut out = Vec::with_capacity((i1 - i0 + 1) as usize);
-    for i in i0..=i1 {
-        let lo = (i * sz64).max(u64::from(x) * src64);
-        let hi = ((i + 1) * sz64).min((u64::from(x) + 1) * src64);
-        let o = hi.saturating_sub(lo);
-        let w = if o == src64 {
-            1.0
-        } else {
-            o as f64 / src64 as f64
-        };
-        out.push((i as u32, w));
-    }
-    out
-}
-
-/// 精确面积平均降采样（与 `input_transform` 规格及 `spatial.wgsl` 严格一致）。
-pub fn downsample_area_rgb(src: &[[f64; 3]], src_size: Size, dst_size: Size) -> Vec<[f64; 3]> {
-    if src_size == dst_size {
-        return src.to_vec();
-    }
-    let sw = src_size.width as usize;
-    let (dw, dh) = (dst_size.width as usize, dst_size.height as usize);
-    let mut dst = vec![[0.0; 3]; dw * dh];
-    let xs: Vec<_> = (0..dst_size.width)
-        .map(|x| area_overlaps(x, src_size.width, dst_size.width))
-        .collect();
-    for dy in 0..dst_size.height {
-        let ys = area_overlaps(dy, src_size.height, dst_size.height);
-        let row = dy as usize * dw;
-        for dx in 0..dst_size.width {
-            let mut acc = [0.0; 3];
-            for &(sy, wy) in &ys {
-                let srow = sy as usize * sw;
-                let mut row_acc = [0.0; 3];
-                for &(sx, wx) in &xs[dx as usize] {
-                    let p = src[srow + sx as usize];
-                    row_acc[0] += wx * p[0];
-                    row_acc[1] += wx * p[1];
-                    row_acc[2] += wx * p[2];
-                }
-                acc[0] += wy * row_acc[0];
-                acc[1] += wy * row_acc[1];
-                acc[2] += wy * row_acc[2];
-            }
-            dst[row + dx as usize] = acc;
-        }
-    }
-    dst
 }
 
 /// 中心对齐双线性采样（`clamp-to-edge`，规格第 19.2 节）。

@@ -1,4 +1,4 @@
-// 通用空间算子：精确面积平均降采样 + 1D 可分离对称卷积（clamp-to-edge；逐像素卷积的垂直一遍在
+// 通用空间算子：1D 可分离对称卷积（clamp-to-edge；逐像素卷积的垂直一遍在
 // negative.wgsl 里和别的步骤合在一起，这里的垂直一遍只给 DIR 的低分辨率格子用）+ 光晕的三级高斯 +
 // DIR 化学扩散的降采样和插值（第 19.3 节）。
 //
@@ -16,41 +16,6 @@ struct ConvolveParams {
 @group(0) @binding(0) var src_tex: texture_2d<f32>;
 @group(0) @binding(1) var dst_tex: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(2) var<uniform> conv: ConvolveParams;
-
-fn area_overlap(i: u32, x: u32, source: u32, size: u32) -> u32 {
-    let lo = max(i * size, x * source);
-    let hi = min((i + 1u) * size, (x + 1u) * source);
-    return select(0u, hi - lo, hi > lo);
-}
-
-fn area_weight(o: u32, source: u32) -> f32 {
-    return select(f32(o) / f32(source), 1.0, o == source);
-}
-
-// 精确面积平均降采样（用于片基反射光晕的 ≤ 512 px 网格）。
-@compute @workgroup_size(8, 8)
-fn downsample_area(@builtin(global_invocation_id) id: vec3<u32>) {
-    let dst_size = textureDimensions(dst_tex);
-    if id.x >= dst_size.x || id.y >= dst_size.y {
-        return;
-    }
-    let src_size = textureDimensions(src_tex);
-    let i0 = (id.x * src_size.x) / dst_size.x;
-    let i1 = ((id.x + 1u) * src_size.x - 1u) / dst_size.x;
-    let j0 = (id.y * src_size.y) / dst_size.y;
-    let j1 = ((id.y + 1u) * src_size.y - 1u) / dst_size.y;
-    var sum = vec3<f32>(0.0);
-    for (var j = j0; j <= j1; j = j + 1u) {
-        var row = vec3<f32>(0.0);
-        for (var i = i0; i <= i1; i = i + 1u) {
-            let wx = area_weight(area_overlap(i, id.x, src_size.x, dst_size.x), src_size.x);
-            row = row + wx * textureLoad(src_tex, vec2<u32>(i, j), 0).rgb;
-        }
-        let wy = area_weight(area_overlap(j, id.y, src_size.y, dst_size.y), src_size.y);
-        sum = sum + wy * row;
-    }
-    textureStore(dst_tex, id.xy, vec4<f32>(sum, 1.0));
-}
 
 // 1D 水平对称卷积（四通道向量化，clamp-to-edge；.w 供第 4 青感层复用绿层乳剂散射核）。
 @compute @workgroup_size(8, 8)

@@ -147,6 +147,18 @@ impl RenderGeometry {
     }
 }
 
+/// 全图上下文：整幅、100% 视口、降分辨率拖动与分块出图都在记录流水线之前经 [`Stage::prepare_global`] 交给各环节
+/// （D-43）。现在只有负片环节的光晕用它。
+#[derive(Clone, Copy, Debug)]
+pub struct GlobalContext<'a> {
+    /// 输入转换的光晕源统计：高组 (x̄_hi, f_hi) 和低组 (x̄_lo, 0)，光晕网格那么大，`rgba32float`
+    /// （输入转换规格第 3.4 节，只依赖照片和光晕网格尺寸）。
+    pub halation_hi: &'a wgpu::Texture,
+    pub halation_lo: &'a wgpu::Texture,
+    /// 这份统计的代号：换照片、重建统计时变（环节缓存由它算出的东西时作键用）。
+    pub stats_id: u64,
+}
+
 /// 一次渲染交给每个环节的东西。
 #[derive(Clone, Copy, Debug)]
 pub struct RenderParams<'a> {
@@ -181,17 +193,18 @@ pub trait Stage: wgpu::WasmNotSend {
         0
     }
 
-    /// 分块或 100% 视口渲染前，用整幅低分辨率（≤ 512 px）线性工作空间输入预计算全图上下文（如大半径光晕）。
+    /// 记录流水线之前（整幅、100% 视口、分块都调用），用全图上下文 `context` 预计算全图的东西（如大半径光晕的
+    /// 低频图，按 `(统计代号, 参数)` 缓存）。命令记进 `encoder`，要在 [`Stage::record`] 之前提交或记在它前面。
     fn prepare_global(
         &mut self,
         _gpu: Gpu<'_>,
         _encoder: &mut wgpu::CommandEncoder,
         _state: &EditState,
-        _lowres_linear: &wgpu::Texture,
+        _context: &GlobalContext<'_>,
     ) {
     }
 
-    /// 清除全图分块上下文，回到整幅模式（换照片或切回整幅预览时调用）。
+    /// 清除全图上下文（换照片时调用）。
     fn clear_global(&mut self) {}
 
     /// 主动释放该环节内部持有的中间显存与预计算瓦片缓存（如 Phase 4A 物理颗粒 SAT 瓦片池与暂存纹理，
@@ -316,20 +329,20 @@ impl Pipeline {
         self.stages.iter().map(|s| s.halo(params)).sum()
     }
 
-    /// 分块或 100% 视口渲染前，通知各环节用整幅低分辨率线性图预计算全图上下文。
+    /// 记录流水线之前，把全图上下文交给各环节预计算（见 [`Stage::prepare_global`]）。
     pub fn prepare_global(
         &mut self,
         gpu: Gpu<'_>,
         encoder: &mut wgpu::CommandEncoder,
         state: &EditState,
-        lowres_linear: &wgpu::Texture,
+        context: &GlobalContext<'_>,
     ) {
         for stage in &mut self.stages {
-            stage.prepare_global(gpu, encoder, state, lowres_linear);
+            stage.prepare_global(gpu, encoder, state, context);
         }
     }
 
-    /// 清除所有环节的全图分块上下文（切回整幅渲染时调用）。
+    /// 清除所有环节的全图上下文（换照片时调用）。
     pub fn clear_global(&mut self) {
         for stage in &mut self.stages {
             stage.clear_global();
