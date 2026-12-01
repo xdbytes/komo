@@ -1,3 +1,5 @@
+> **【历史归档】** 本文是 2026-11-24 完成的 M4 专项施工方案，保留作历史溯源；现行实现、架构与决定请以 [文档总索引](../../README.md)、[开发历程](../../development-history.md)、[技术架构](../../architecture.md) 与 [决定记录](../../decisions.md) 为准（正文内历史相对链接对应原 `docs/` 目录）。
+
 # M4 专项拆解开发方案：空间效果、颗粒与按图块渲染
 
 > 状态：**已完成（2026-11-24，阶段 0–5 全部完成并通过 Apple M1 Pro Metal 与 Linux Docker lavapipe 双后端总验收，详见 [2026-11-24-m4-fullres-macos.md](measurements/2026-11-24-m4-fullres-macos.md) 与 [2026-11-24-m4-checkpoint2-macos.md](measurements/2026-11-24-m4-checkpoint2-macos.md)）**。对应[路线图](roadmap.md) M4、需求 `SIM-04` / `UX-01` / `UX-06` / `PERF-03` / `QA-01`–`QA-04`，以及[决定记录](decisions.md) D-15、D-16、D-21、D-33、D-34、D-35（已定）。

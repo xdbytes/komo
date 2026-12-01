@@ -5,7 +5,7 @@
 > - 写着“已定”或标了决定记录编号的照着做，要改先问项目所有者。标“第二轮”“待定”的不要自己补。
 > - 胶片模型的公式只来自项目所有者的规格、论文和厂商数据手册（AGENTS.md）。依据见第 8 节。
 > - 本文件以后也是引擎胶片环节的规格（照 `docs/specs/display-encode.md` 的结构：公式、每一级的误差要求、参考实现的函数名和小节对应），第二轮补齐各级。
-> - **2026-11-30 基础调参（D-43，修订 D-29、D-35，专项方案 [`docs/basic-adjustments-plan.md`](../basic-adjustments-plan.md)）**：删去场景光源（第 4.5、18.3 节只留删除说明）；白平衡改为输入转换之后的相对色适应（第 3.4 节）；光晕改为“两组统计”光晕源、高光软阈值、只加溢出叠回和 0–100 刻度（第 19.2 节）；DIR 恒按标称 1.0 运行，编辑状态和界面不再有 DIR 滑块（第 19.3、24.2 节）；新增第 27 节色温、色调、反差、高光、阴影、色彩、色彩深度。这一步只改规格（方案阶段 1），引擎在阶段 2 照这里实现。
+> - **2026-11-30～12-01 基础调参（D-43，修订 D-29、D-35，原专项方案归档于 [`docs/archive/plans/basic-adjustments-plan.md`](../archive/plans/basic-adjustments-plan.md)）**：删去场景光源（第 4.5、18.3 节只留删除说明）；白平衡改为输入转换之后的相对色适应（第 3.4 节）；光晕改为“两组统计”光晕源、高光软阈值、只加溢出叠回和 0–100 刻度（第 19.2 节）；DIR 恒按标称 1.0 运行，编辑状态和界面不再有 DIR 滑块（第 19.3、24.2 节）；新增第 27 节色温、色调、反差、高光、阴影、色彩、色彩深度。引擎、桌面、Web 与阶段 4 基准均已实现并验收通过。
 
 ## 0. 第一轮的决定一览（2026-11-22，项目所有者照推荐定）
 
@@ -717,19 +717,25 @@ lgH′_k = lgH′⁰_k(c) + b_k + lg 2 · E_p − F_k / 100
 
 | 文件 | 内容 | 对应的节 |
 |---|---|---|
-| `spectral.rs` | 光谱网格（380–780 nm，每 5 nm）；网格上的 D65、D55、3200 K 黑体、CIE 1931、Status A/M | 2、11.3 |
-| `stock.rs` | 胶片包 `FilmStock::from_toml` 和校验 | `film-data.md` 第 4 节 |
-| `library.rs` | `FilmLibrary`：外壳交来的全部胶片包；编号找不到时用默认的一对，记下缺哪个 | `film-data.md` 第 5 节 |
-| `jh.rs`、`jh_coefficients.bin` | 光谱重建的系数表（f64 小端，3 × 65² × 3 个数，按 `jh::node_index` 的顺序）；拟合（只在测试里编译） | 4.1 |
-| `model.rs` | 建表：曝光表、染料量曲线（反解）、印放表、扫描表、自动平衡（`FilmModel::build`） | 4.4、11.2、13.1、13.3、14、15 |
-| `model_cache.rs` | 建好的表留在 `FilmLibrary` 里，各路渲染共用（`FilmLibrary::model`） | 7.1 |
-| `reference.rs` | 逐像素 L1–L5 与整幅 M4 空间/DIR/颗粒的 f64 参考；四面体插值 | 4.1、11.2、13、15、19 |
-| `frame.rs` | 画幅 `Frame`（编号、长边） | 19.1 |
-| `spatial.rs` | M4 物理尺度、Frieser 指数核（像素区间积分）、圆形光晕的三级高斯、DIR 化学扩散（直接卷积或低分辨率格子，`DirBlur`）、颗粒的协方差模型和相关核、`lowbias32` 整数颗粒 PRNG | 19.1–19.4 |
-| `negative.wgsl`、`spatial.wgsl`、`print.wgsl`、`gpu.rs` | GPU 版本与拆分后的 `NegativeStage`（L1–L2 + 空间/DIR/颗粒，含 `halo` 与 `prepare_global` 光晕预计算）和 `PrintStage`（L3–L5） | 1.4、19 |
-| `probe_negative.wgsl`、`probe_print.wgsl`、`tests/` | 逐级对比、L1–L5、光晕（各向同性、径向拟合）/DIR/颗粒逐级探针、UX-06 颗粒缩放一致性、建表、离散误差、胶片包 v2 的测试 | 6、4.1、19 |
+| `spectral.rs` | 光谱网格（380–780 nm，每 5 nm）；网格上的 D65、D55、3200 K / 5400 K 黑体、CIE 1931、Status A/M | 2、11.3、25.1 |
+| `stock.rs` | 胶片包 `FilmStock::from_toml` 与校验（仅读 `format = 4`） | `film-data.md` 第 3–4 节 |
+| `library.rs` | `FilmLibrary`：外壳交来的全部胶片包；按编辑状态解析与缓存裁剪；编号找不到时用默认一对（Portra 400 → Supra Endura），记下缺哪个 | `film-data.md` 第 4–5 节 |
+| `gallery.rs` | `StockGallery`：跨端共享的胶片/相纸分组、自然排序、简称、推荐介质与缩略图状态派生 | D-42 共享层 |
+| `jh.rs`、`jh_coefficients.bin` | 光谱重建系数表（f64 小端，3 × 65² × 3 个数）与拟合 | 4.1 |
+| `model.rs` | 建表：曝光表（含富士第 4 层）、染料量曲线、前向 DIR 中性补偿表、印放表（含 2383 窄带加法灯）、扫描表（含 2383 LAD 与纸面质感）、自动平衡 | 4.4、11–15、21、24、25 |
+| `bw.rs` | 黑白负片（5 滤镜曝光表、净银密度）与黑白可变反差相纸（32768 点号数表与号数插值） | 22 |
+| `direct_scan.rs` | 底片直扫（`direct-scan-standard` / `soft`）：33³ 参考染料基去串色、统一标量缩放与确定性黑点补偿 S 曲线 | 23 |
+| `surface.rs` | 反射相纸纸面质感 `PrintSurface`（`Clean / Glossy / Lustre / Matte`） | 25.2 |
+| `model_cache.rs`、`cache_io.rs` | 进程内 `ModelCache` 与跨会话二进制 LUT 缓存序列化（`MODEL_CACHE_FORMAT_VERSION = 1`，供 Web OPFS） | 7.1、`film-data.md` 第 4 节 |
+| `linear.rs` | 小规模线性代数与曲线工具（供建表与参考实现共用） | 11–15、24 |
+| `reference.rs` | 逐像素 L1–L5、四条路径、空间/光晕/DIR/瓦片颗粒、色温色调与影调色彩的 f64 参考实现 | 4、11–15、19–27 |
+| `frame.rs` | 画幅 `Frame`（S16 / 半格 / 135 / 645·66 / 67 / 69 长边毫米定义） | 19.1 |
+| `spatial.rs` | 物理尺度、Frieser 像素区间积分指数核、圆形光晕三级高斯、DIR 低分辨率格子扩散（`DirBlur`）、颗粒解析协方差/孔径方差函数 | 19.1–19.4 |
+| `grain.rs`、`grain_tile.wgsl`、`grain_bake.wgsl` | Phase 4A 物理毫米坐标多速级晶体/染料云/黑白银粒预计算瓦片、Q14 `i32` SAT、自适应半精度预烘焙与 3 层 3-着色互斥 $D_4$ 单纯形无缝拼接 | 26 |
+| `negative.wgsl`、`spatial.wgsl`、`print.wgsl`、`gpu.rs` | GPU 版本：`NegativeStage`（色温色调 + L1–L2 + 散射/新光晕/DIR/瓦片颗粒）与 `PrintStage`（四条路径 + `[tone]` 影调与 Oklab 色彩） | 1.4、19–27 |
+| `probe_negative.wgsl`、`probe_print.wgsl`、`tests/` | 逐级对比、四路径/光晕/DIR/瓦片颗粒/色温色调/影调色彩探针、UX-06 缩放一致性与防周期测试 | 6、19–27 |
 
-流水线：`spektrum_core::chain`（输入转换 → `NegativeStage` → `PrintStage` → 显示编码），换掉了占位流水线；整条链的测试和金样图（`film_256x128.png`、`film_151x75.png`，输入是输入转换金样图用的合成 16 位图，默认一对 Portra 400 → Portra Endura）在 `chain/tests.rs`；真相机的三张（`film_dng_*.png`，Canon 5D Mark III、Galaxy S23、iPhone 12 Pro，数据在 `testdata/dng/`，按 DNG 第 6 章构造色彩说明，默认一对、默认参数，渲染尺寸是数据的一半）在 `chain/dng.rs`，QA-02 实测 ≤ 0.0024 个码值；另有 `tiled_and_region_match_full_frame_without_seams` 检验分块拼接与 100% 局部视口零接缝。
+流水线：`spektrum_core::chain`（输入转换 → `NegativeStage` → `PrintStage` → 显示编码），换掉了占位流水线；整条链的测试和金样图（`film_256x128.png`、`film_151x75.png`，输入是输入转换金样图用的合成 16 位图，默认一对 Portra 400 → Supra Endura，D-34 修订）在 `chain/tests.rs`；真相机的三张（`film_dng_*.png`，Canon 5D Mark III、Galaxy S23、iPhone 12 Pro，数据在 `testdata/dng/`，按 DNG 第 6 章构造色彩说明，默认一对、默认参数，渲染尺寸是数据的一半）在 `chain/dng.rs`，QA-02 实测 ≤ 0.0024 个码值；另有 `tiled_and_region_match_full_frame_without_seams` 检验分块拼接与 100% 局部视口零接缝。
 
 实现时定下的细节（规格没写到的）：
 
@@ -740,7 +746,7 @@ lgH′_k = lgH′⁰_k(c) + b_k + lg 2 · E_p − F_k / 100
 - **L5 的矩阵**：XYZ → 工作空间的矩阵逐行除以片基白的 RGB，合成一个矩阵上传（参考实现先乘矩阵再除，差在 f32 的舍入以内）。
 - **建表的用时**（release，本机 M1 Pro，印放表、扫描表按 k 分给几个线程）：一对约 0.07 s。拖参数时不建表；第一次用到某款胶片、相纸时在渲染线程上建好再渲染。
 - **建好的表留着**（`model_cache.rs`，2026-11-25）：表只由胶片包决定，胶片库里的胶片包又不变，所以同一个 `FilmLibrary` 里同一份表只建一次，预览、缩略图、导出各路渲染共用，几个线程同时要时只有一个去建。负片的表（曝光表、染料量曲线、颗粒度表，约 0.5 MB）和相纸的表（染料量曲线、扫描表，约 6.7 MB）全部留着；一对的印放表和自动平衡（约 0.9 MB）最多留“胶片包数 × 2”份，最久没用的先丢。15 款胶片包缓存装满约 52 MB（按表的大小算）。大的表在配对之间用 `Arc` 共用；GPU 上每个环节只留现在这一对的表，只换负片时扫描表不重传。缓存不改变表的内容：测试要求和直接建的逐位相同。
-- **找不到的胶片包**：渲染时用默认的一对（Portra 400、Portra Endura，D-34；不在时用编号最小的负片、相纸），界面提示，编辑状态里的编号不改（`film-data.md` 第 5 节）。建表出错时（数据有问题）也退回默认的一对。
+- **找不到的胶片包**：渲染时用默认的一对（Portra 400 → Supra Endura，D-34 修订；不在时用编号最小的负片、相纸），界面提示，编辑状态里的编号不改（`film-data.md` 第 5 节）。建表出错时（数据有问题）也退回默认的一对。
 
 ## 18. 第三层校验（2026-11-23；M4 DIR 更新于 2026-11-24）
 
@@ -772,7 +778,7 @@ M4 引入统一 DIR 模型后的第三层校验变化（2026-11-24，14/14 全�
   - **真的用 48 μm 圆孔径量**（第 2 批加，净密度 1.0 的灰，按面积覆盖的权重，1.53–23.4 μm/px 七个尺度，三个通道的均方根）：对“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”的模型 ≤ 5%，6.5 μm/px 以下对手册也 ≤ 5%；实测最大 3.1%（每个尺度 2000–10000 个孔径，σ 的统计误差 0.7%–1.6%）。6 μm/px 以下是手册的 0.969–0.998 倍（原来 4.39 μm/px 上 0.86–1.07 倍）。
 
   柯达静物片手册只有 PGI，没有能比的颗粒度，不查。
-- 第三层校验合计 109 项，全过（`data/validation/chain.toml`）。2026-11-26 第 3 批加场景光源（第 18.3 节），和同日的胶片扩容（16 款负片、7 款反转片，D-39）合并以后 27 对、合计 248 项，全过；默认光源逐位不变，原有各项的数字不受场景光源影响。同日再和阶段 3 黑白（第 22 节，247 项）合并，黑白每对加一项 `bw_scene_light`（第 18.3 节），31 对、合计 278 项，全过。2026-11-30 场景光源删除（D-43），`scene_light`、`bw_scene_light` 两类检查随之去掉（`chain/light.rs` 删除），阶段 2 重新生成 `chain.toml` 时更新合计数。
+- 第三层校验项数演进：M5 109 项 → 扩容与第 3 批 278 项 → Phase 1–3 363 项；2026-11-30 场景光源删除（D-43）去掉 `scene_light`、`bw_scene_light`（`chain/light.rs` 删除），阶段 2 已重新生成 `data/validation/chain.toml`，现行共计 **322 项检查（322 通过，0 失败）**。
 - 对角项变小，层间串色经 $C_{\text{raw}}'$ 放大的色彩增益随之略降：CIE 224 彩度中位比各对降 0–0.035（Portra 400 → Portra Endura `0.8411` → `0.8331`），平均 ΔE00 多 0.04–0.36；大面积灰阶按设计不变。
 
 ### 18.1 灰阶
@@ -780,8 +786,8 @@ M4 引入统一 DIR 模型后的第三层校验变化（2026-11-24，14/14 全�
 | 检查 | 结果 | 阈值 |
 |---|---|---|
 | 自动平衡：正常曝光点的中灰印成 0.18 灰 | ΔE00 0（RGB 都是 0.1800） | ≤ 0.01 |
-| 灰阶的中性：场景的灰 −0.5 到 +3 档 | 最大 1.74 ΔE00（−0.5 档，a* −1.2、b* +0.5） | ≤ 2 |
-| 灰阶的中性：−3 到 −0.5 档（暗部） | 最大 4.64 ΔE00（−1.75 档，相纸上 L* 10，a* −3.4、b* −0.7，偏青绿） | ≤ 5（已知的不足，只防变差） |
+| 灰阶的中性：场景的灰 −0.5 到 +3 档 | M3 第一对最大 1.74 ΔE00（−0.5 档，a* −1.2、b* +0.5） | M3 ≤ 2；Phase 1 起（D-41 补充二，覆盖跨品牌 Supra/Endura Premier）≤ 8.0（见 `chain/mod.rs`） |
+| 灰阶的中性：−3 到 −0.5 档（暗部） | M3 第一对最大 4.64 ΔE00（−1.75 档，相纸上 L* 10，a* −3.4、b* −0.7，偏青绿） | M3 ≤ 5；Phase 1 起 ≤ 8.0（直扫彩负 ≤ 6.0，VISION3 直扫 ≤ 9.0） |
 | 能调到中性：负片曝光 −2 到 +3 档，把场景的中灰印回 0.18 中性 | 印放曝光 −1.19 到 +1.80 档，滤色（三个平均为 0）最多 1.4 CC | 界面的范围 ±3 档、±50 CC |
 
 **暗部偏青绿从哪来**（实验程序不进仓库，结论写进检查的 `measured`）：
@@ -801,7 +807,7 @@ M4 引入统一 DIR 模型后的第三层校验变化（2026-11-24，14/14 全�
 | 光谱重建：负片三层 \|Δ lg H\| 的平均（红 / 绿 / 蓝） | 0.092 / 0.016 / 0.039 | 0.084 / 0.020 / 0.053 | 每层 ≤ 0.17 |
 | 同上，最大（红 / 绿 / 蓝） | 0.31 / 0.09 / 0.11 | 0.26 / 0.11 / 0.23 | 只记录 |
 | 同上，印片的 ΔE00 平均 / 95% 分位 / 最大 | 3.4 / 5.9 / 5.9 | 4.8 / 12.4 / 17.0 | 只记录 |
-| 印出来的颜色：色相偏移平均 / 最大（色样彩度 ≥ 15 的） | 9.2° / 24.1° | 10.4° / 26.7° | 最大 ≤ 30°（M5 起平均 ≤ 16°、最大 ≤ 65°：富士 PRO 400H 红感层峰值偏短，单个深紫窄带色样到 63.1°，见 `chain/mod.rs` 的 `LIMITS_SAMPLES`） |
+| 印出来的颜色：色相偏移平均 / 最大（色样彩度 ≥ 15 的） | 9.2° / 24.1° | 10.4° / 26.7° | M3 最大 ≤ 30°；M5 起平均 ≤ 16°、最大 ≤ 65°；Phase 1 起（D-41 补充二）平均 ≤ 16°、最大 ≤ 90°（见 `chain/mod.rs` 的 `LIMITS_SAMPLES`） |
 | 同上，彩度比（印片 / 色样）的中位数 | 0.90 | 0.86 | 只记录 |
 | 同上，印片和色样的 ΔE00 平均 / 最大 | 10.6 / 16.8 | 10.1 / 17.6 | 只记录 |
 
@@ -1328,7 +1334,7 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
 
 ### 23.4 精度、GPU 布局与性能预期
 
-- **GPU 布局**：`print.wgsl` 新增计算入口 `direct_neg_scan`，复用既有 144 字节 `PrintParams` 统一缓冲（`paper_curve.xy = [Γ·log2(10), a0]`、`print_offsets.xyz = −u_mid − lg2·E_p + F/100 + δ`、`print_lo/print_scale` 存 33³ `unmix` 表范围、`scan_lo.xyz = y_base`、`scan_scale.xyz = 1 / (1 − y_base)`、`rgb_rows = M_sRGB→2020`），仅绑定 1 张 33³ 存储缓冲（不分配相纸曲线与 65³ 扫描表）。
+- **GPU 布局**：`print.wgsl` 新增计算入口 `direct_neg_scan`，复用 `PrintParams` 统一缓冲（Phase 1 时 144 字节，D-43 第 27.2 节扩展 `[tone]` 字段后现为 192 字节：`paper_curve.xy = [Γ·log2(10), a0]`、`print_offsets.xyz = −u_mid − lg2·E_p + F/100 + δ`、`print_lo/print_scale` 存 33³ `unmix` 表范围、`scan_lo.xyz = y_base`、`scan_scale.xyz = 1 / (1 − y_base)`、`rgb_rows = M_sRGB→2020`），仅绑定 1 张 33³ 存储缓冲（不分配相纸曲线与 65³ 扫描表）。
 - **逐级对比探针与阈值**：`probe_print.wgsl` 新增 `probe_direct_neg_unmix`（探针读回 $u(c)$，阈值 ≤ `1 × 10⁻⁴`）；最终输出工作空间线性 RGB 按第 6.1 节 10 位码值与 f64 参考对比 ≤ `0.1`（整链 QA-02 ≤ `0.11`）；33³ `unmix` 表对逐点精确光谱牛顿反解的离散误差 ≤ `0.05` 个 10 位码值。
 - **性能预期（D-40）**：`direct_neg_scan` 仅执行一次 33³ 四面体查表 + 一次解析 `exp2` + 3×3 矩阵乘（少一次 4096 点曲线查表与 65³ 四面体查表），速度优于光学印放，拖动曝光/滤色与切换 `standard ↔ soft` 零重建表，轻松守住 60 Hz 硬底线与 120 Hz 加分项。
 
@@ -1544,7 +1550,7 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
   - **`grain == 0.0` 惰性零分配**：用户关闭颗粒时绑定极小占位纹理与元数据，完全跳过 Tier 1 建表与 Tier 2 烘焙；
   - **统一内存回收（D-38）**：`NegativeModel`（`ModelCache`）仅常驻 ~1 KB `GrainRecipe`（CPU 参考瓦片按需惰性构建并受 `FilmLibrary::trim_caches` 回收）；新增 `Stage::release_caches(&mut self)` 接入 `Pipeline::release_resources()` 与 `Scheduler::release_caches()`，一键清空 Tier 1、Tier 2 及建表临时显存。
   - **每个 `NegativeStage` 各有一套**：上面的上限是一个实例的。桌面有预览、缩略图、导出三个实例，桌面从不调 `release_caches`。左侧胶片栏的缩略图批次把颗粒置 0（`editor/stock.rs`，2026-11-27）：180 px 上颗粒开、关只差 0.2–1.0 个 8 位码值；不置 0 时，26 款胶片每批都要在 GPU 上轮流重建瓦片，一批 0.1 秒变成 0.8 秒。所以缩略图实例不分配颗粒显存。
-- **格式版本号**：`FilmStock` 维持 `format = 4`（34 份胶片包零改动），`EditState` 维持 `format = 8`（v1–v8 无损兼容）。
+- **格式版本号**：`FilmStock` 维持 `format = 4`（34 份胶片包零改动），`EditState` 当时维持 `format = 8`（D-43 现已升至 `format = 9`，v1–v9 无损兼容）。
 - **双后端逐级对比与验收实测**（详见 `docs/measurements/2026-11-27-phase4a-macos.md`）。下面是 2026-11-27 修正单纯形边长与着色公式（`5ce6e71`）之后在 M1 Pro（Metal）上的数；括号里是 Phase 4A 首版（`95a380e`）的数：
   - `grain_tile_compute_and_sat_sampling_match_reference`（每层整数和为 0、`S[256, 256] == 0` 逐位成立；`scale` / `rho` 阈值 ≤ `5 × 10⁻⁴`，`probe_grain_unit` 阈值 ≤ `2 × 10⁻³`）：
     - Metal：Portra 400 `1.515e-6 / 1.308e-6 / 1.116e-5`，Velvia 50 `5.862e-6 / 5.905e-6 / 1.626e-5`，Tri-X 400 `6.702e-7 / 1.810e-7 / 1.249e-5`。瓦片和标定没变，所以 `scale`、`rho` 两列和首版相同；`probe_grain_unit` 首版是 `5.539e-6 / 1.692e-5 / 2.624e-6`；
@@ -1556,7 +1562,7 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
     - 全部 6 个画幅（`Frame::ALL`）的整幅、100% 视口、分块逐位一致；
   - UX-06 跨尺度一致性（Super 16 / Half / 135 / 6×6 共 18 组，2×/4×/8×）：均值差 `0.00006–0.00101`（≤ `0.002`），标准差相对差 `+0.10% .. +3.40%`（≤ `4%`，验收 `10%`；首版 `-0.29% .. +3.13%`）；
   - **防周期**（`no_periodic_tiling_or_moire_in_uniform_sky`，2026-11-27 加）：在 Tri-X 400 亮天空（1700 px、2560 px 宽）和 Portra 400 中灰（1700 px 宽）的均匀灰上量。5–80 px 内自相关的最大绝对值 `0.056–0.066`（≤ `0.12`），功率谱同半径环带的峰均比 `9.3–12.9`（≤ `16`）。把边长换回首版的常数，它在相距 18 px 处测到 `0.68`，测试失败；
-  - 第三层 `chain-check`（41 对 363 项全过）：19 卷 `negative_granularity` 最坏 `max_relative = 1.88%`（≤ `2%`，15 条带平均，在 VISION3 200T 蓝层净密度 0.5 处，第 18 节；首版单块灰 `1.80%`；改半精度后 `1.87%`），最坏 `max_aperture = 4.12%`（≤ `5%`，Astia 100F；首版 `4.44%`）；`direct_scan_shadow_grain` 纯黑 `L* = 0.0`、−3 EV 暗部偏置 `0.0030 / 0.0102 ΔE00`（≤ `1.0`；首版 `0.0034 / 0.0068`）；`cross_brand_granularity` 和 Phase 3 定标一致；
+  - 第三层 `chain-check`（Phase 4A 时 41 对 363 项全过；D-43 移除场景光源后现为 322 项全过）：19 卷 `negative_granularity` 最坏 `max_relative = 1.88%`（≤ `2%`，15 条带平均，在 VISION3 200T 蓝层净密度 0.5 处，第 18 节；首版单块灰 `1.80%`；改半精度后 `1.87%`），最坏 `max_aperture = 4.12%`（≤ `5%`，Astia 100F；首版 `4.44%`）；`direct_scan_shadow_grain` 纯黑 `L* = 0.0`、−3 EV 暗部偏置 `0.0030 / 0.0102 ΔE00`（≤ `1.0`；首版 `0.0034 / 0.0068`）；`cross_brand_granularity` 和 Phase 3 定标一致；
   - 性能（引擎基准，同机、接电源、交替跑的 A/B，测量记录末节）：
     - 换卷建表 Portra 400 `33.9`、Velvia 50 `32.3`、Tri-X 400 `12.1 ms`（目标 `< 250 ms`）；
     - 预烘焙 `128²` 网格 `2.3–2.8 ms`、`256²` `1.8–3.8 ms`（含一次 64×64 渲染和提交等待）。首版记的 `0.82–1.70 ms` 量的是 64² 网格；
@@ -1566,7 +1572,7 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
 
 ## 27. 基础调参：色温、色调、反差、高光、阴影、色彩、色彩深度（2026-11-30 定，D-43）
 
-> 状态：**已定（2026-11-30，项目所有者拍板；同日按审计报告 [`audits/2026-11-30-basic-adjustments-plan-audit.md`](../../audits/2026-11-30-basic-adjustments-plan-audit.md) 修订）**。专项方案 [`docs/basic-adjustments-plan.md`](../basic-adjustments-plan.md) 第 3 节是来源，这里是可以照着实现、照着测的规格；两处不一致时以这里为准。引擎在方案阶段 2 实现。光晕的改动在第 19.2 节，光晕统计在输入转换规格第 3.4 节。
+> 状态：**已实现并通过双后端与阶段 4 验收（2026-12-01；2026-11-30 项目所有者拍板并按审计报告 [`audits/2026-11-30-basic-adjustments-plan-audit.md`](../../audits/2026-11-30-basic-adjustments-plan-audit.md) 修订）**。原专项方案归档于 [`docs/archive/plans/basic-adjustments-plan.md`](../archive/plans/basic-adjustments-plan.md)，以本规格为准。光晕的改动在第 19.2 节，光晕统计在输入转换规格第 3.4 节。
 
 - 七项都是逐像素的解析运算，不重建任何查找表，不改 `Stage::halo`。色温、色调在负片环节 L1 之前（第 27.1 节），其余五项在印放环节（第 27.2、27.3 节），拖 `[tone]` 时 100% 命中负片缓存（第 7.1 节）。
 - 编辑状态：`[film] temperature`、`tint` 和新开的 `[tone]` 节（`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`），范围、默认值、步长和迁移见 `film-data.md` 第 5.7 节。全部依据公开标准与论文（Robertson 1968、ICC.1:2022 Bradford、Ottosson 2020 Oklab）和本文自定的解析式，零新增第三方依赖。
@@ -1657,11 +1663,11 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
 |---|---|---|---|
 | **① `print_stage`（光学相纸 / 2383）** | `print_exposure(c)` 后、`develop_paper` 前 | 建表期记录 $\lg H'_{\text{mid}} = \lg H'^0(c_{\text{mid}}) + b$（`auto_balance` 给中灰定的印放点：反射纸印成 0.18、2383 按 LAD；`OpticalPrint::mid_log_h`）；因相纸曝光为暗正亮负，令 $x = \lg H'_{\text{mid}} - \lg H'$，$s_0 = 0.15\;\lg H'$ | $\lg H'_{\text{eff}} = \lg H'_{\text{mid}} - x_{\text{out}}$；全 0 时旁路逐位不变 |
 | **② `direct_neg_scan`（底片直扫）** | `u + print_offsets` 后、Grade-2 S 曲线前 | `d_rel = (u + print_offsets) - deltas`（中灰处为 0，天然亮正暗负，单位同为净密度），$s_0 = 0.15$ | `d_eff = x_out + deltas`；CPU 按相同 `tone_shape_3` 映射片基 `d_base = u_zero - u_mid` 重算黑点补偿 `y_base_eff = s_curve(Γ, d_base_out + deltas)` 与 `inv_span_eff = 1/(1 - y_base_eff)`，确保未曝光片基 $c = 0$ 严格保持 `0.0` 纯黑；全 0 时旁路逐位不变 |
-| **③ `reversal_scan`（反转片）** | `scan_rgb(scan_xyz(c))` 后、`reversal_shoulder`（`0.82`）前 | 线性透射光 `rgb`（5 款反转片正常曝光中灰的输出亮度都是 0.1800，支点 0.18 成立）：按通道 $x_k = \lg(\max(\text{rgb}_k, 10^{-6})/0.18)$，先施加反差 $x_k^{(1)} = \gamma_p x_k$，**$d$ 统一取** $\lg\big(Y(0.18\cdot10^{x^{(1)}})/0.18\big)$（输入的 $Y \le 0$ 时返回原值）；$\gamma_p = 1$ 时它就是 $\lg(Y(\text{rgb})/0.18)$，只调高光/阴影时可直接乘标量 $10^{\delta(d)}$，两种写法同一个 $d$，反差离开 0 时连续；膝部取 $s_{0,\text{rev}} = 0.35\;\lg$（约 1.16 档输出） | $\text{rgb}_{\text{out},k} = 0.18\cdot10^{x_k^{(1)} + \delta(d)}$（原 $\text{rgb}_k \le 0$ 的通道保持 `0`），随后再经 `reversal_shoulder` 滚降；拉低高光可把 $> 0.82$ 的亮部真实拉回细节；全 0 时旁路逐位不变 |
+| **③ `reversal_scan`（反转片）** | `scan_rgb(scan_xyz(c))` 后、`reversal_shoulder`（`0.82`）前 | 线性透射光 `rgb`（全部 7 款反转片正常曝光中灰的输出亮度都是 0.1800，支点 0.18 成立）：按通道 $x_k = \lg(\max(\text{rgb}_k, 10^{-6})/0.18)$，先施加反差 $x_k^{(1)} = \gamma_p x_k$，**$d$ 统一取** $\lg\big(Y(0.18\cdot10^{x^{(1)}})/0.18\big)$（输入的 $Y \le 0$ 时返回原值）；$\gamma_p = 1$ 时它就是 $\lg(Y(\text{rgb})/0.18)$，只调高光/阴影时可直接乘标量 $10^{\delta(d)}$，两种写法同一个 $d$，反差离开 0 时连续；膝部取 $s_{0,\text{rev}} = 0.35\;\lg$（约 1.16 档输出） | $\text{rgb}_{\text{out},k} = 0.18\cdot10^{x_k^{(1)} + \delta(d)}$（原 $\text{rgb}_k \le 0$ 的通道保持 `0`），随后再经 `reversal_shoulder` 滚降；拉低高光可把 $> 0.82$ 的亮部真实拉回细节；全 0 时旁路逐位不变 |
 | **④ `bw_print_stage`（黑白相纸）** | `u = b + lg2·E_p - d` 后、`grade_lookup` 前 | 仅响应 `highlights` / `shadows`（$\gamma_p \equiv 1$），令 $x = -u$（亮正暗负；`u` 本就以中灰为 0），$s_0 = 0.15\;\lg H'$ | `u_eff = -x_out`；输出仍为 `vec3(rho)` 严格逐位灰度；全 0 时旁路逐位不变 |
 
 - 路径 ③ 方案原稿在 $\gamma_p = 1$ 与 $\gamma_p \ne 1$ 时用两种 $d$（线性亮度的对数 / 对数的加权平均），纯红 (1, 0.01, 0.01) 上差 3.0 档，高光或阴影不为 0 时拨动反差画面会跳（审计第 5 条），上表已统一。
-- 四条路径的支点都是中灰：印放路径的 $\lg H'_{\text{mid}}$ 就是 `auto_balance` 给中灰定的印放点；黑白的 `u` 本来就以中灰为 0；5 款反转片正常曝光中灰的输出亮度都是 0.1800；直扫的 `d_rel` 在中灰为 0（审计第一节核对过）。
+- 四条路径的支点都是中灰：印放路径的 $\lg H'_{\text{mid}}$ 就是 `auto_balance` 给中灰定的印放点；黑白的 `u` 本来就以中灰为 0；全部 7 款反转片正常曝光中灰的输出亮度都是 0.1800；直扫的 `d_rel` 在中灰为 0（审计第一节核对过）。
 - GPU 参数：`PrintParams` 扩展 3 个 `vec4`（`tone_mid`、`tone_hs`、`tone_flags`，共 192 B）；`print.wgsl` 和 `probe_print.wgsl` 实现 `tone_shape_3`、`tone_shape_1`、`reversal_tone`。
 
 **精度要求**（方案第 6.2 节）：

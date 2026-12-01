@@ -2,7 +2,7 @@
 
 统计显示编码输出纹理（8 位 sRGB / Display P3）的 64 档 RGB 与亮度直方图及暗部/高光溢出标记。
 
-- 用途：供零拷贝上屏的移动端外壳（iOS / 鸿蒙 / 安卓）在 GPU 端直接完成统计，仅回读 1,040 字节缓冲即可绘制实时直方图，避免为了直方图将整张预览帧读回 CPU；算法口径与桌面端 `crates/spektrum-desktop/src/ui/histogram.rs` 一致（D-37）。
+- 用途：供零拷贝上屏的 Web 端（`spektrum-web-render`）与移动端外壳（iOS / 鸿蒙 / 安卓）在 GPU 端直接完成统计，仅回读 1,040 字节缓冲即可绘制实时直方图，避免为了直方图将整张预览帧读回 CPU；算法口径与桌面端 `crates/spektrum-desktop/src/ui/histogram.rs` 一致（D-37）。
 - 代码：`crates/spektrum-core/src/histogram/`。参考实现 `reference.rs`，GPU 版本 `histogram.wgsl` + `gpu.rs`，测试 `tests.rs`。
 - 版本：v1（2026-11-25，iOS-M0）。
 
@@ -33,7 +33,7 @@ py = ⌊(gy · H + ⌊H / 2⌋) / grid_h⌋
 
 该公式对任意 `W ≥ 1` 满足 `0 ≤ px < W`，且当 `W ≤ 128`（`grid_w = W`）时恒有 `px = gx`；对 `W ≤ 16384`，中间乘积不超过 `127 × 16384 + 8192 = 2,088,960`，32 位无符号整数不溢出。
 
-### 2.2 码值提取、亮度与分箱 `accumulate_pixel`
+### 2.2 码值提取、亮度与分箱 `compute_raw` / `compute`
 
 从 `rgba8unorm` 纹理读取像素并还原精确 8 位整数码值 `0..=255`（按 `ChannelOrder` 对应 `r, g, b`）：
 

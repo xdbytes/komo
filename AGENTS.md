@@ -6,30 +6,30 @@
 
 Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用中文。
 
-- 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit。
-- Web 端（规划中，D-42）：GPL-3.0-or-later 开源，位于本仓库；桌面浏览器原生 WebGPU 零拷贝在线完整暗房 + 68 个原厂品牌名双语静态 SEO 页（React + TypeScript + Tailwind + 双独立 WASM/Worker，见 [docs/web-plan.md](docs/web-plan.md)）；手机和平板访问暗房页时引导下载移动端。
+- 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit（工业机械仪器风 Silver / Titanium 双主题，D-44）。
+- Web 端（W0–W4 已完成，待办 W5，D-42 / D-44）：GPL-3.0-or-later 开源，位于本仓库；桌面浏览器原生 WebGPU 零拷贝在线完整暗房 + 76 个静态预渲染双语路由（含 68 个原厂品牌名胶片 SEO 页；React 19 + TypeScript + Tailwind + 双独立 WASM + 多 Worker 分带 RAW 解码，见 [docs/architecture.md](docs/architecture.md) 第 8 节）；手机和平板访问暗房页时引导下载移动端。
 - 移动版（iOS、鸿蒙 HarmonyOS、安卓 Android）：闭源收费，复用同一个 Rust 引擎 `spektrum-core`，经纯 C ABI 与 `wgpu::Surface` 零拷贝上屏（iOS 打包为 XCFramework，见决定记录 D-38）。
 - **核心产品优先级（2026-11-24 确立，2026-11-26 按 D-40 修订帧率口径）**：**UI 美观性与精致度** 与 **图片处理效果、运行流畅、运行效率** 处于同等最高优先级（四项并列的核心产品支柱）。桌面端与 Web 端暗房必须呈现一眼可感知的精致感与高级感（对标原生精密桌面软件，遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)），绝不接受粗糙、简陋的“能用就行”式界面；同时所有视觉打磨都不得以牺牲 60 Hz 预览跟手度（硬底线，高端高刷机型追求 120 Hz 加分体验，见 D-40）和渲染效率为代价。
 - 仓库分工（2026-11-21 定，2026-11-25 扩展至三端移动，2026-11-28 纳入开源 Web 端，D-09 / D-38 / D-42）：本仓库放 Rust 引擎、开源桌面版与开源 Web 端，以后在 GitHub 公开（还没建远端，建在哪个账号下、什么时候推送由项目所有者决定，最晚 M6 开工前；在那之前 CI 不运行，只在本地验证，见架构第 6 节）；移动版全部放在独立的单一私有仓库 `spektrum-mobile`。**iOS / 鸿蒙 / 安卓的界面代码、移动端 FFI 封装、加密密钥、签名和商店配置一律不放进本仓库。**
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v6：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复；v7 加光晕源统计 `halation_stats`，D-43 阶段 2 实现）、胶片环节 `film`（L1–L5、彩色负片 / 彩色正片 / 黑白（`film::bw`）、胶片包、建表与缓存裁剪；光晕的低频图由输入转换给的光晕统计算，色温 / 色调与影调色彩等基础调参在负片、印放环节里，D-43）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
-| `crates/spektrum-core/testdata/golden/` | 金样图 |
+| `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit` v9、流水线接口 `pipeline`、输入转换 `input_transform` v7（16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复、光晕源“两组统计” `halation_stats`）、胶片环节 `film`（L1–L5、彩负 / 反转 / 黑白 `film::bw` / 底片直扫 `direct_scan`、纸面质感、34 款第 4 版胶片包、建表与 `cache_io` / `ModelCache::trim_caches`、Phase 4A 瓦片颗粒、新光晕与 D-43 基础调参、`StockGallery`）、显示编码 `display_encode` v5、导出编码 `export_encode` v1、GPU 实时直方图 `histogram` v1、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
+| `crates/spektrum-core/testdata/golden/` | 金样图（32 个文件） |
+| `crates/spektrum-photo` | 开源桌面端与开源 Web 端共用的纯 Rust 常规编解码与元数据层（8/16 位 TIFF/JPEG/PNG、ICC/EXIF、RAW 内嵌预览秒提、JPEG 95 / 16 位无损 TIFF 导出打包，严禁含 `rawler`） |
 | `crates/spektrum-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `spektrum-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三） |
-| `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：主题与工业机械金属令牌（`src/theme.rs`）、用户通用设置（`src/settings.rs`）、工业机械基础组件（`src/ui/`）、图标与品牌资源（`src/assets.rs`）、界面与左侧文件浏览器/设置页（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
-| `crates/spektrum-photo` / `crates/spektrum-web-*` / `web/` | 规划中（Web W0–W5，见 [docs/web-plan.md](docs/web-plan.md)）：桌面与 Web 共享常规编解码/导出层、Web 常驻渲染与懒加载 RAW 双 WASM 及 React/TypeScript/Tailwind 前端工程 |
+| `crates/spektrum-desktop` | 桌面版可执行程序 `Spektrum`：工业机械仪器风主题与原语（`src/theme.rs`、`src/ui/`）、用户通用设置（`src/settings.rs`）、图标与品牌资源（`src/assets.rs`）、暗房界面（左胶片工坊、中观片舱、右参数工坊、底照片条/目录浏览、设置/导出/关于弹窗，`src/editor/`）、照片导入封装（`src/photo/`）、成品分块导出（`src/export.rs`）、预设（`src/presets.rs`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
+| `crates/spektrum-web-render` / `crates/spektrum-web-raw` / `web/` | 开源 Web 端（W0–W4 已完成，待办 W5）：常驻渲染 WASM（零 `rawler`）、按需懒加载/可销毁多 Worker 分带 RAW WASM 与 React 19 / TypeScript / Tailwind + SSG 静态站点前端工程 |
 | `crates/spektrum-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线，做数据的第二层校验（`check`）和整条链路的第三层校验（`chain-check`），生成胶片包（`pack`） |
-| `data/datasheets/` | 数字化的胶片数据：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml` |
-| `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 `<编号>.toml`（不手改），外壳读出来交给引擎 |
-| `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（由 `spektrum-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
-| `assets/logo/` | logo 和三个平台的应用图标（`icon.svg` 是锁定的原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
-| `docs/design/` | 界面视觉与交互设计规范 |
-| `docs/specs/` | 引擎模块的书面规格 |
-| `docs/measurements/` | 测量记录 |
+| `data/datasheets/` | 数字化的胶片数据（38 目录 = 34 手册 + 4 滤镜）：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml`（141 项） |
+| `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 34 份第 4 版 `<编号>.toml`（不手改），外壳读出来交给引擎 |
+| `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（322 项，由 `spektrum-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
+| `assets/logo/` | logo（暗房红晕定稿）和三平台应用图标（`icon.svg` 与 `variants/` 备选归档为原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
+| `docs/` | 规范化项目文档（入口见 [docs/README.md](docs/README.md)，含开发历程、需求、路线图、架构、决定、设计规范、7 份引擎规格、测量基线与历史计划归档） |
+| `audits/` | 历史独立审计报告（5 份） |
 | `.github/workflows/` | 三平台 CI |
 | `deny.toml`、`deny-core.toml` | 许可证检查（cargo-deny），对应底线 3 |
-| `vendor/` | GPUI 系依赖的原样源码（不要手改） |
+| `vendor/` | 28 个原样 GPUI 系依赖源码 + `rawler-0.8.0` 最小 wasm32 补丁（不要手改 GPUI 源码，见 [vendor/README.md](vendor/README.md)） |
 | `.claude/skills/` | gpui-kit 自带的编码规范和设计规范（不要手改） |
 
 ## 先读的文档
@@ -38,12 +38,15 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 | 文档 | 内容 |
 |---|---|
-| [docs/product/requirements.md](docs/product/requirements.md) | 产品需求（已确认，开发的核心指南）：要做什么、产品边界，需求编号和验收标准。没做的功能不以版本为限，有需求就可以排期（路线图的按需开发需求池） |
-| [docs/roadmap.md](docs/roadmap.md) | 里程碑，以及现在做到哪一步 |
-| [docs/architecture.md](docs/architecture.md) | 分层、接口、数据流 |
-| [docs/decisions.md](docs/decisions.md) | 关键决定的理由，以及什么情况下重新考虑 |
+| [docs/README.md](docs/README.md) | 文档总索引、真相源分工与当前系统版本速查 |
+| [docs/development-history.md](docs/development-history.md) | 完整开发历程（M1→M5→扩容→画质→Web→基础调参→UI 重构）与格式版本演进 |
+| [docs/product/requirements.md](docs/product/requirements.md) | 产品需求（已确认，开发的核心指南）：要做什么、产品边界，需求编号和验收标准 |
+| [docs/roadmap.md](docs/roadmap.md) | 里程碑总览，以及当前剩余待办（Web W5、M6、移动端、按需需求池） |
+| [docs/architecture.md](docs/architecture.md) | 分层、接口、数据流（7 个 crate + `web/` + 移动私有仓边界） |
+| [docs/decisions.md](docs/decisions.md) | 关键决定记录 `D-01`–`D-44`（文首附主题速查表）及重新考虑条件 |
 | [docs/design/desktop-ui.md](docs/design/desktop-ui.md) | 桌面端与 Web 端 UI 视觉与交互设计规范（工业机械仪器风：银白/暗钛双主题、CNC 凹槽与刻槽、深炭观片舱、精密推子与小圆角排版） |
-| `docs/specs/` | 引擎各模块的规格 |
+| `docs/specs/` | 7 份引擎与底层算法书面规格 |
+| [docs/measurements/README.md](docs/measurements/README.md) | 最新性能基线总表与全部 18 份历史测量记录索引 |
 
 - 任务不在需求和路线图里、文档和代码对不上，或者碰到标“待定”的地方：停下来问项目所有者，不要自己补。
 - 需求、路线图、架构或决定变了，在同一次提交里更新对应的文档。要推翻决定记录里的某条决定，先问项目所有者。
@@ -57,11 +60,11 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
    - `spektrum-core` 要编进闭源的移动版：只能依赖宽松许可的库，不能依赖 GPUI、Web 绑定或任何界面库。
    - 开源桌面端或开源 Web 端专用 crate 如果确实需要其他许可的库，先问项目所有者，同意后记在本文件。
    - 加依赖前查清许可证，在提交说明里写明。
-   - 已接受的例外，都只进开源桌面端/Web 端，不修改它们的源码；新增其他非宽松许可的依赖仍要先问：
+   - 已接受的例外，都只进开源桌面端/Web 端，原则上不修改其源码（仅 `vendor/rawler-0.8.0` 经项目所有者批准打了 2 行 wasm32 调试计时补丁）；新增其他非宽松许可的依赖仍要先问：
      - 选了 GPUI 就自带的（2026-11-21 记录，只进桌面版）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容。
      - `rawler`（LGPL-2.1，RAW 解码，IN-01；2026-11-22 项目所有者同意用于桌面，2026-11-28 由 D-42 扩展至开源 Web 端，决定记录 D-20 / D-42）：只能由 `spektrum-raw` 依赖（严禁进 `spektrum-core` 与闭源移动端），不开可选功能 `rawdb`、`clap`。LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；发行包与 Web「关于」页附上它的许可证文本。2026-11-28 经项目所有者批准，在 `vendor/rawler-0.8.0` 通过 `[patch.crates-io]` 仅对 `crx/decoder.rs` 的 `Instant::now()` 调试计时加 `#[cfg(not(target_arch = "wasm32"))]` 跳过，以修通 Web 端 Canon CR3 解码（详见 `vendor/README.md`；上游发版修复后移回 crates.io 原包）。
    - CI 用 cargo-deny 自动检查：`deny.toml` 管整个工作区（含上面 4 个例外），`deny-core.toml` 单独管 `spektrum-core`（没有例外，并禁止 gpui 系 crate）。经项目所有者同意的新例外，同时记在本文件和 `deny.toml`。
-4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Spektrum`，Windows 用 `%LocalAppData%\Spektrum`（漫游设置用 `%AppData%`），Linux 用 XDG 目录。基准测试之类开发工具的输出写到命令行指定的位置。
+4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Spektrum`，Windows 统一用 `%LocalAppData%\Spektrum`，Linux 用 XDG 目录（`$XDG_DATA_HOME/spektrum`，默认 `~/.local/share/spektrum`）。基准测试之类开发工具的输出写到命令行指定的位置。
 
 ## 依赖和工具链
 

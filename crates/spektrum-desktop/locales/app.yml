@@ -769,8 +769,8 @@ about:
     zh-CN: 版本 %{version}
     en: Version %{version}
   subtitle:
-    zh-CN: 光谱胶片模拟软件（彩色负片印放与彩色正片直扫）。
-    en: Spectral film simulation (color negative printing and color reversal direct scan).
+    zh-CN: 光谱胶片模拟软件（彩色负片印放、底片直扫、彩色正片直扫与黑白暗房）。
+    en: Spectral film simulation (color negative printing, direct negative scan, color reversal scan, and B&W darkroom).
   license:
     zh-CN: 桌面版按 GPL-3.0-or-later 开源；数字化胶片数据保留所有权利，不随代码 GPL 授权。
     en: The desktop app is open source under GPL-3.0-or-later. Digitized film data has all rights reserved and is not covered by the GPL.
@@ -834,14 +834,14 @@ photo_error:
     zh-CN: 这是 %{bits} 位图片，目前只支持 16 位或 8 位无符号整数图片。
     en: This is a %{bits}-bit image. Only 16-bit or 8-bit unsigned integer images are supported.
   signed_integer:
-    zh-CN: 这张 TIFF 的像素是有符号整数，现在只能打开 16 位无符号整数的 TIFF。
-    en: This TIFF stores signed integers. Only 16-bit unsigned integer TIFF files can be opened for now.
+    zh-CN: 这张 TIFF 的像素是有符号整数，目前只支持 16 位或 8 位无符号整数的 TIFF。
+    en: This TIFF stores signed integers. Only 16-bit or 8-bit unsigned integer TIFF files are supported.
   float:
-    zh-CN: 这张 TIFF 的像素是浮点数，现在只能打开 16 位无符号整数的 TIFF。
-    en: This TIFF stores floating-point values. Only 16-bit unsigned integer TIFF files can be opened for now.
+    zh-CN: 这张 TIFF 的像素是浮点数，目前只支持 16 位或 8 位无符号整数的 TIFF。
+    en: This TIFF stores floating-point values. Only 16-bit or 8-bit unsigned integer TIFF files are supported.
   unknown_sample_format:
-    zh-CN: 这张 TIFF 用了不认识的采样格式（%{code}），现在只能打开 16 位无符号整数的 TIFF。
-    en: This TIFF uses an unknown sample format (%{code}). Only 16-bit unsigned integer TIFF files can be opened for now.
+    zh-CN: 这张 TIFF 用了不认识的采样格式（%{code}），目前只支持 16 位或 8 位无符号整数的 TIFF。
+    en: This TIFF uses an unknown sample format (%{code}). Only 16-bit or 8-bit unsigned integer TIFF files are supported.
   gray:
     zh-CN: 这是灰度图片，现在只能打开 RGB 的 TIFF。
     en: This is a grayscale image. Only RGB TIFF files can be opened for now.

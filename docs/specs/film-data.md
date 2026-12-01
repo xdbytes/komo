@@ -12,7 +12,7 @@
 
 > **成片质量升级 Phase 3（2026-11-27 定，D-28 / D-35 / D-41）**：胶片包维持 `format = 4` 不升版（VISION 2383 LAD 目标与 3 通道窄带加法印片灯、5400 K 氙灯白适应均为模型常数，第 25.1 节）；编辑状态升格式第 8 版（`[print]` 新增可选反射相纸表面质感 `surface`，覆盖彩色与黑白反射相纸，第 5.6 节；v1–v7 全历史版本无损自动迁移）。
 
-> **基础调参（2026-11-30 定，D-43，专项方案 [`docs/basic-adjustments-plan.md`](../basic-adjustments-plan.md)）**：编辑状态升格式第 9 版（`[film]` 加色温、色调，去掉场景光源 `light` 和 `dir`，光晕改 0–100 刻度；新开 `[tone]` 节；读旧文件走 `migrate_8_to_9`，第 5.7 节）。胶片包维持 `format = 4`，34 份零改动（新光晕直接读已有的 `halation_weight` 与 `halation_radius_um`）。
+> **基础调参（2026-11-30 定，D-43，原专项方案归档于 [`docs/archive/plans/basic-adjustments-plan.md`](../archive/plans/basic-adjustments-plan.md)）**：编辑状态升格式第 9 版（`[film]` 加色温、色调，去掉场景光源 `light` 和 `dir`，光晕改 0–100 刻度；新开 `[tone]` 节；读旧文件走 `migrate_8_to_9`，第 5.7 节）。胶片包维持 `format = 4`，34 份零改动（新光晕直接读已有的 `halation_weight` 与 `halation_radius_um`）。
 
 胶片模型要的胶片、相纸数据怎么存、怎么生成、怎么交给引擎。要满足的（需求 SIM-05、SIM-06、第 8 节）：
 
@@ -162,7 +162,7 @@ blue = [[0.0, 0.0123], ...]
 
 **字段含义的更正（2026-11-25）**：`[granularity]` 的折线原来写的是“净染料密度”，`spektrum-digitize pack` 实际填的却是手册的 Status M 净密度和 σ；引擎从一开始就按染料量 c、染料量的 σ 用（第 19.4 节）。现在 `pack` 换算成染料量（胶片模型规格第 19.4 节），和引擎的用法一致。格式不升版：引擎怎么读、怎么校验都没变，变的只是生成的数字（`data_version` 记着），旧的第 2 版文件照样能读。
 
-引擎同时校验：`scatter_um` ≥ 0、`halation_radius_um` > 0、`halation_weight` ∈ [0, 0.5]、`dir_sigma_um` ≥ 0、`dir_matrix` 各元素 ≥ 0 且行和使中灰反推曲线严格单调、`aperture_um` > 0、`cloud_diameter_um` ≥ 0、三条颗粒度曲线至少 2 点且横坐标严格递增。
+引擎同时校验：`scatter_um` ≥ 0、`halation_radius_um` > 0、`halation_weight` ∈ [0, 0.5]、`dir_sigma_um` ≥ 0、`dir_matrix` 各元素 ≥ 0 且有限（v4 起已改用前向中性补偿，不再做旧版反推单调性上界校验，见第 3.4 节）、`aperture_um` > 0、`cloud_diameter_um` ≥ 0、三条颗粒度曲线至少 2 点且横坐标严格递增。
 
 ### 3.2 格式第 3 版（阶段 3，黑白负片与黑白相纸，2026-11-26 定，D-39）
 
@@ -211,7 +211,7 @@ mono = [[0.0, 0.0], ……]        # [净银密度, 48 μm 下净银密度的 σ
 
 - 没有 `dye`、`dmin`（银近乎中性，L2 用净密度，第 22.4 节）。
 - `[filters]` 四条都必需，值是有限数、≥ 0；缺的、多的键报错。引擎按 无、黄、橙、红、绿 建五张曝光表（第 22.2 节）。（滤镜曲线是数字化的 Kodak 数据，同胶片数据保留所有权利，不编进引擎，胶片模型规格第 22.0 节第 2 项。）
-- `[exposure]`、`[spatial]`、`[granularity]` 必需，校验同第 3.1 节（`halation_weight` ∈ [0, 0.5]，`dir_self` ≥ 0 且使反推曲线严格单调）。
+- `[exposure]`、`[spatial]`、`[granularity]` 必需，校验同第 3.1 节（`halation_weight` ∈ [0, 0.5]，`dir_self` ≥ 0 且有限；v4 起采用前向中性补偿，不再做反推曲线单调性上界校验）。
 
 **黑白相纸**（`kind = "bw_paper"`）：
 
@@ -290,7 +290,8 @@ curve = [……]
 ## 4. 引擎怎么用
 
 - `spektrum_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片 `status-m`、必需 `dmin`、`[exposure]`、`[spatial]`、`[granularity]`；反转片 `status-a`、必需 `[exposure]`、`[spatial]`、`[granularity]`、可选 `dmin`；相纸 `status-a`、无 `dmin`/`[exposure]`/`[spatial]`/`[granularity]`；电影正片 `status-a`、可选 `dmin`、无 `[exposure]`/`[spatial]`/`[granularity]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在相机胶片特性曲线的范围里；`illuminant` 认得。
-- 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款印放介质），`FilmLibrary::resolve(film, paper)` 允许 `film` 匹配负片或反转片：解析为负片时组合印放介质建表，解析为反转片时直连透射扫描且不将无关的 `paper` 记入 `missing`；`FilmLibrary::trim_caches` 同步支持保留活跃的反转片缓存（D-38、D-39）。
+- 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款印放介质；支持经 `add_stocks` / `with_added_stocks` 动态增量加载，供 Web 按需拉取胶片包），`FilmLibrary::resolve(film, paper)` / `resolve_with_surface` / `resolve_state(&EditState)` 允许 `film` 匹配负片、反转片或黑白负片；`FilmLibrary::trim_caches` 同步支持保留活跃的负片、相纸、反转片与黑白相纸缓存（D-38、D-39、D-41）。
+- **模型二进制缓存（`spektrum_core::film::cache_io`，`MODEL_CACHE_FORMAT_VERSION = 1`）**：`FilmLibrary` 提供 `cache_keys_for_state`、`missing_cache_keys`、`export_cache_entry`、`import_cache_entry`，将 CPU 按 f64 建好的 f32 模型查找表（如底片直扫 33³ 表、印放/扫描表）序列化交由外壳持久化（Web 端写入浏览器 OPFS / IndexedDB 消除单线程冷建表等待），缓存键绑定胶片包 `data_version` 与模型格式版本，不改变任何计算结果。
 - **黑白（阶段 3）**：`FilmLibrary` 按编辑状态解析：胶片是黑白负片时，印放介质取 `[print] bw_paper`（必须是 `bw_paper`，找不到或种类不对时用默认黑白相纸 `ilford-multigrade-v-rc` 并记进 `missing`），`[print] paper` 不看；胶片是彩色负片时只看 `paper`（必须是 `paper` 或 `print_film`），`bw_paper` 不看；反转片两个都不看。库里有黑白负片就至少要有一款黑白相纸。`trim_caches` 照样按“保留的胶片 + 保留的相纸”裁。
 - 测试用仓库里的 `data/films/*.toml`（`include_str!` 只在测试里）。
 

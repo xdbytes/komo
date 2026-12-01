@@ -10,7 +10,7 @@ v4（2026-11-24，M4）：加图块偏移 `tile_origin = (ox, oy)`（`DisplayEnc
 
 v5（2026-11-24，M5）：
 1. 按 D-36 第 9 条（阶段 0A 实测拍板方案 A），在原色转换（3.0）后、裁剪（3.1）前新增第 3.0.1 节**负分量保亮度域内无损收域**（`gamut_compress`）：目标空间内所有分量 ≥ 0 的像素 100% 逐位不变，仅对存在负分量的超域色沿到目标空间同亮度中灰的直线收进色域，消除硬裁负通道导致的色相漂移。`display_encode.png` 与 `display_encode_p3.png` 含 Rec.2020 纯原色超域渐变，相应更新金样图；真实照片域内像素逐位不变。
-2. 按 D-36 第 8 条（COL-01 Windows / Linux 显示色彩管理），新增自定义显示器 Matrix-TRC ICC 目标（`DisplayTarget::Icc(DisplayProfile)`）：复用 `input_transform::icc` 解析 `rXYZ/gXYZ/bXYZ` 与 `rTRC/gTRC/bTRC`，由 `C⁻¹ · M_ws` 算原色矩阵，用每通道 4096 项 `u = √c` 索引的反传递曲线查找表完成编码。
+2. 按 D-36 第 8 条（COL-01 Windows / Linux 显示色彩管理），新增自定义显示器 Matrix-TRC ICC 目标（`DisplayTarget::Icc(Box<DisplayProfile>)`）：复用 `input_transform::icc` 解析 `rXYZ/gXYZ/bXYZ` 与 `rTRC/gTRC/bTRC`，由 `C⁻¹ · M_ws` 算原色矩阵，用每通道 4096 项 `u = √c` 索引的反传递曲线查找表完成编码。
 
 - 用途：桌面预览（读回后交给 GPUI 的 `RenderImage`）：macOS 输出 Display P3，窗口图层标成 Display P3，由系统转换到实际的显示器；Windows、Linux 读出显示器 ICC（Matrix-TRC）交给本模块转换（不支持的 LUT 型配置退回 sRGB 并提示，D-36 第 8 条）。导出编码见独立规格 `docs/specs/export-encode.md`（OUT-01）。
 - 不涉及胶片模型。它是第一个走完整条验证流程（规格 → f64 参考 → GPU → 逐级对比 → 金样图 → CI）的模块，后面的模块照这个结构写。
@@ -40,12 +40,13 @@ v5（2026-11-24，M5）：
 | RGBA | R, G, B, 255 | 导出、和其他程序交换数据 |
 | BGRA | B, G, R, 255 | 桌面预览，读回后直接交给 GPUI 的 `RenderImage` |
 
-**显示色彩空间**两种，和字节顺序一样在创建时选：
+**显示目标（`DisplayTarget`）**三类，创建时指定并支持经 `DisplayEncoder::set_target` 运行期动态切换：
 
-| 色彩空间 | 原色 (x, y) | 白点 | 传递函数 | 用途 |
+| 目标 | 原色 (x, y) | 白点 | 传递函数 | 用途 |
 |---|---|---|---|---|
-| sRGB | ITU-R BT.709：R (0.64, 0.33)、G (0.30, 0.60)、B (0.15, 0.06) | D65 | sRGB（3.2） | Windows、Linux 的预览（到 M5 为止），sRGB 导出 |
-| Display P3 | P3（SMPTE EG 432-1）：R (0.680, 0.320)、G (0.265, 0.690)、B (0.150, 0.060) | D65 | sRGB（3.2） | macOS 的预览，Display P3 导出 |
+| `Preset(Srgb)` | ITU-R BT.709：R (0.64, 0.33)、G (0.30, 0.60)、B (0.15, 0.06) | D65 | sRGB（3.2） | sRGB 屏幕预览（及无 ICC 或非 Matrix-TRC ICC 退路） |
+| `Preset(DisplayP3)` | P3（SMPTE EG 432-1）：R (0.680, 0.320)、G (0.265, 0.690)、B (0.150, 0.060) | D65 | sRGB（3.2） | macOS / iOS / Web 广色域预览 |
+| `Icc(Box<DisplayProfile>)` | 由显示器 Matrix-TRC ICC `rXYZ/gXYZ/bXYZ` 解析 | D50 PCS 转译 | 4096 项 `u = √c` 反 TRC 查表 | Windows / Linux 校色显示器预览（v5） |
 
 Display P3 是苹果定义的色彩空间：P3 原色、D65 白点，传递函数就是 sRGB 的分段曲线（IEC 61966-2-1）。macOS 的系统色彩空间 `kCGColorSpaceDisplayP3` 就是它，GPUI 打开 `use_display_p3` 时给窗口图层标的也是它。两种色彩空间的白点和传递函数都相同，所以灰（R = G = B）在两种输出里码值一样。
 
@@ -164,7 +165,7 @@ GPU 版本用 f32 计算。Metal 后端默认开着快速数学（wgpu 30 没有
 
 | 级 | 比较的量 | 要求 | 依据 |
 |---|---|---|---|
-| 2 | 编码值 V（3.0 + 3.1 + 3.2） | 每个采样：\|ΔV\| ≤ 2⁻¹⁸ + 12.92 · 2⁻²¹ · Σ_j \|M_d,kj · x_j\|，M_d 是所选显示色彩空间的矩阵 | 见下文 |
+| 2 | 编码值 V（3.0 + 3.0.1 + 3.1 + 3.2） | 每个采样：`\|ΔV\| ≤ 2⁻¹⁸ + 12.92 · err_lin`。域内像素（`c_min > 2⁻²¹ · max_m Σ_j \|M_d,mj · x_j\|`）取 `err_lin = 2⁻²¹ · Σ_j \|M_d,kj · x_j\|`；触发 3.0.1 负分量收域时取 `err_lin = (2 + 1 / w_min) · 2⁻²¹ · max_m Σ_j \|M_d,mj · x_j\|` | 见下文 |
 | 3 | 抖动噪声 n（3.3） | 逐位相同 | 纯整数运算，结果能用 f32 精确表示 |
 | 4 | 码值 q（3.4） | 见下文三条 | 由第 2 级推出 |
 

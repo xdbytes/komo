@@ -6,7 +6,7 @@
 - 不涉及胶片模型。照显示编码的结构写（见 `docs/specs/display-encode.md`）。
 - 代码：`crates/spektrum-core/src/input_transform/`。参考实现 `reference.rs`，GPU 版本 `input_transform.wgsl` + `input_transform_float.wgsl` + `gpu.rs`，色彩空间说明 `color_space.rs`，ICC 配置的解析 `icc.rs`，DNG 相机色彩的换算 `camera.rs`（测试在 `camera/tests.rs`），RAW 的高光恢复 `highlights.rs`（测试在 `highlights/tests.rs`），测试 `tests.rs`。函数名和本规格的小节一一对应。
 - 工作空间（线性 Rec.2020、D65）、本环节输出 f32、ICC 配置由引擎解析，这三件事 2026-11-22 由项目所有者定，理由见[决定记录](../decisions.md) D-13、D-14 和本文第 2、4 节。RAW 的相机色彩由引擎按 DNG 规范第 6 章换算（D-24，胶片模型规格第 3 节），2026-11-23 随 DNG 导入写进本规格。
-- 版本：v1（2026-11-22）16 位 TIFF；v2（2026-11-23）加“由相机色彩构造说明”（第 4.5 节）和“裁到相机白”的曲线（第 3.1 节），GPU 代码不变，原有的金样图逐位不变，新加两张合成相机的金样图；v3（2026-11-24，M4）加局部区域渲染参数 `region`（支持 100% 视口图块与全分辨率按图块出图，D-15），整幅渲染（`region = (0, 0, w, h)`）的输出和 v2 逐位相同，原有金样图不变；v4（2026-11-24，M5）新增 8 位无符号整数输入（`rgba8uint` + 每通道 256 项线性化表，IN-03），16 位路径和原有六张 16 位金样图逐位不变，新加两张 8 位 sRGB 金样图；v5（2026-11-25，iOS-M0）新增线性浮点输入（`rgba16float` / `rgba32float`，跳过查表线性化、保留 `< 0` 与 `> 1.0` 扩展场景线性光，适配 iOS Core Image 等线性浮点解码器，D-24），16 位与 8 位路径及全部既有金样图逐位不变；v6（2026-11-26，第 3 批）RAW 的高光由“裁到相机白”改成高光恢复（第 4.6 节，D-24 补充二）：去掉“裁到相机白”的曲线，相机说明的像素加一个分母（第 2 节的 A 通道），TIFF、JPEG 等不受影响，它们的六张金样图逐位不变，合成相机的两张重新生成；v7（2026-11-30 定，D-43，方案阶段 2 实现）加光晕源统计入口 `halation_stats`（第 3.4 节）：打开照片时在原图分辨率上按光晕网格每格算一次“两组统计”，交给胶片环节的光晕（胶片模型规格第 19.2 节），现有 `transform` / `transform_region` 的输出和 16 张输入/显示/导出金样图逐字节不变。
+- 版本：v1（2026-11-22）16 位 TIFF；v2（2026-11-23）加“由相机色彩构造说明”（第 4.5 节）和“裁到相机白”的曲线（第 3.1 节），GPU 代码不变，原有的金样图逐位不变，新加两张合成相机的金样图；v3（2026-11-24，M4）加局部区域渲染参数 `region`（支持 100% 视口图块与全分辨率按图块出图，D-15），整幅渲染（`region = (0, 0, w, h)`）的输出和 v2 逐位相同，原有金样图不变；v4（2026-11-24，M5）新增 8 位无符号整数输入（`rgba8uint` + 每通道 256 项线性化表，IN-03），16 位路径和原有六张 16 位金样图逐位不变，新加两张 8 位 sRGB 金样图；v5（2026-11-25，iOS-M0）新增线性浮点输入（`rgba16float` / `rgba32float`，跳过查表线性化、保留 `< 0` 与 `> 1.0` 扩展场景线性光，适配 iOS Core Image 等线性浮点解码器，D-24），16 位与 8 位路径及全部既有金样图逐位不变；v6（2026-11-26，第 3 批）RAW 的高光由“裁到相机白”改成高光恢复（第 4.6 节，D-24 补充二）：去掉“裁到相机白”的曲线，相机说明的像素加一个分母（第 2 节的 A 通道），TIFF、JPEG 等不受影响，它们的六张金样图逐位不变，合成相机的两张重新生成；v7（2026-11-30 定，D-43，已实现）加光晕源统计入口 `halation_stats`（第 3.4 节）：打开照片时在原图分辨率上按光晕网格每格算一次“两组统计”，交给胶片环节的光晕（胶片模型规格第 19.2 节），现有 `transform` / `transform_region` 的输出和 16 张输入/显示/导出金样图逐字节不变。
 
 改动本规格里任何会影响输出的内容，都要同时改参考实现和 WGSL，规格版本号加一，并重新生成金样图（第 8 节）。
 
@@ -318,7 +318,7 @@ w = CM(g) · XYZ(白点，Y = 1)（规范第 101 页），按最大分量归一�
 
 有的相机在白电平以下就饱和（实测 Nikon 1 V1 的绿在 0.936、D700 0.977、Leica M9 0.986），所以 s_k 由图自己定：每个通道的码值分成 512 格（x = 1 另算一格），从上往下到 0.9，找第一个“堆积”的格：像素数 > 5 × 两侧距离 4–10 格的平均（至少 1），并且 > 10⁻⁴ × 像素总数；再往下走，只要下一格的像素数 > 3 × 再往下 10 格处的（至少 1）、并且走了不到 6 格。s_k 是走到的那一格的下沿。没有堆积时 s_k = 1。
 
-#### 4.6.2 饱和的程度 `weights`
+#### 4.6.2 饱和的程度 `ramp`
 
 - 像素自己：r_k = S((x_k − 0.94 s_k) / (0.06 s_k))，S(u) = u²(3 − 2u)，u 夹在 [0, 1]。斜坡使饱和边界两边连续。
 - 去马赛克会把饱和的和没饱和的采样混在一起，饱和边缘上插出来的值低于 s_k、却是假的。所以取邻域的最大：t_k = max(r_k 在 3 × 3 里的最大, ½ · r_k 在 5 × 5 里的最大)，图外不算。
@@ -418,11 +418,11 @@ X_k = o_k · w_k（回到没有白平衡的相机值），m = max(1, max_k X_k)�
 
 ## 6. 参考实现
 
-`spektrum_core::input_transform::reference`，全部用 f64，函数名和本规格的小节名相同：`linearize`、`linearize_scaled`（分母，3.1）、`area_overlap`、`area_average`、`to_working_space`、`source_to_working`，矩阵部分是 `rgb_to_xyz`、`bradford`、`working_space_matrix`、`from_chromaticities`；另有 `trace_pixel` 返回一个输出像素在每一级的中间结果。面积平均的权重先用整数算，再做一次 f64 除法。v7 加 `halation_stats`（3.4），同样全部 f64，像素归属和权重用 `area_overlap` 那一套。
+`spektrum_core::input_transform::reference`，全部用 f64，函数名和本规格的小节名相同：`linearize`、`linearize_8`、`linearize_scaled`（分母，3.1）、`area_overlap`、`area_average`、`to_working_space`、`source_to_working`、`luminance`、`halation_cell`、`halation_stats`（v7，3.4），整图参考入口另有 `transform_image`、`transform_image_8`、`transform_image_linear`；矩阵部分是 `rgb_to_xyz`、`bradford`、`working_space_matrix`、`from_chromaticities`；另有 `trace_pixel` 返回一个输出像素在每一级的中间结果，`SourceColorSpace` 另提供 `linear_srgb()`、`linear_display_p3()`、`linear_rec2020()`、`with_exposure_ev(ev)` 便捷构造。面积平均的权重先用整数算，再做一次 f64 除法。
 
 第 4.5 节在 `spektrum_core::input_transform::camera`，同样全部 f64：`illuminant_temperature`、`xy_temperature`、`light_source_temperature`、`spectrum_xy`、`calibrations`、`normalize_forward_matrix`、`calibration_weight`、`interpolate`、`neutral_to_xy`、`white_xy`、`camera_white`、`map_white`、`camera_to_pcs`、`from_solution`，`solve` 串起全部步骤并返回中间结果。它只在构造说明时跑一次，GPU 没有它的副本。
 
-第 4.6 节在 `spektrum_core::input_transform::highlights`，f64，`saturation_levels`、`weights`、`coefficients`、`estimate`、`encode` 和小节对应，`recover_highlights` 串起来、原地改 16 位像素；4.6.7 的分段接口是同一份实现拆开的几步（`recover` 由它们组成）。每次打开照片跑一次（由 `spektrum-raw` 调用），GPU 也没有它的副本。
+第 4.6 节在 `spektrum_core::input_transform::highlights`，f64，`saturation_levels`、`ramp`（`RampRow`）、`coefficients`、`estimate`、`encode` 和小节对应，`recover_highlights` 串起来、原地改 16 位像素；4.6.7 的分段接口是同一份实现拆开的几步（`recover` 由它们组成）。每次打开照片跑一次（由 `spektrum-raw` 调用），GPU 也没有它的副本。
 
 参考实现就是规格的可执行版本：只求清楚和精确，不求快。GPU 版本和规格不一致时，以参考实现为准判断对错，先确认参考实现符合本文档。
 
@@ -479,7 +479,7 @@ GPU 这边：第 1 级加“A 是分母”的一组（v6：A 有 65535、65534�
 
 **高光恢复**（第 4.6 节，`highlights/tests.rs`，只跑 CPU）：没有通道到饱和斜坡时一个字节都不动；L_c ≤ 1.02 时跳过；中性的亮度渐变恢复以后单调、连续、中性，最后停在 L_c；五种带色的光源渐变不出品红（绿不低于红、蓝的较小值的比例）、相邻像素不跳；饱和边缘上插出来的假低值被抬起来；饱和电平在合成的堆积上找得对、没有堆积时是 1；结果和线程数无关（1 到 1000 个线程逐字节相同）；写回再读误差 ≤ ½ / A；红色物体上的中性反光不偏品红；入口函数用的是第 4.5 节算出的相机白。
 
-**光晕源统计**（第 3.4 节，v7，方案阶段 2 写）：参考实现查一格里两组按占比合起来等于同一网格上第 3.2、3.3 节的结果（f64 舍入以内）、$Y_{\max} - Y_{\min} \le 10^{-12}$ 时全格一组、阈值落在两种码值正中间的格；GPU 对 f64 参考按第 7 节的要求，覆盖 16 位、8 位、线性浮点和相机说明（A 通道分母）四种输入，网格比例取整数倍、非整数倍和 1:1；现有 `transform` / `transform_region` 的输出和 16 张输入/显示/导出金样图逐字节不变。小亮点保留（对“原图逐像素取 ψ 再平均”的比例）在胶片环节的测试里查（胶片模型规格第 19.2 节）。
+**光晕源统计**（第 3.4 节，v7，已实现并入测试）：参考实现查一格里两组按占比合起来等于同一网格上第 3.2、3.3 节的结果（f64 舍入以内）、$Y_{\max} - Y_{\min} \le 10^{-12}$ 时全格一组、阈值落在两种码值正中间的格；GPU 对 f64 参考按第 7 节的要求，覆盖 16 位、8 位、线性浮点和相机说明（A 通道分母）四种输入，网格比例取整数倍、非整数倍和 1:1；现有 `transform` / `transform_region` 的输出和 16 张输入/显示/导出金样图逐字节不变。小亮点保留（对“原图逐像素取 ψ 再平均”的比例）在胶片环节的测试里查（胶片模型规格第 19.2 节）。
 
 **ICC 解析**：测试代码按第 5 节拼出 ICC 字节（`curv` 和 `para` 两种曲线、三条曲线共用一段数据），解析结果要和直接构造的说明相同；缺标签、越界、数据色彩空间不是 RGB、不是 `acsp` 的都要报错。
 

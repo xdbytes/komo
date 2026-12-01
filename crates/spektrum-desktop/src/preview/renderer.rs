@@ -1,4 +1,4 @@
-//! 预览渲染线程：用引擎的渲染调度跑占位流水线（`spektrum_core::placeholder::scheduler`）。
+//! 预览渲染线程：用引擎的渲染调度跑胶片流水线（`spektrum_core::chain::scheduler_with_target`）。
 //!
 //! 界面线程只做两件事：发请求（换照片、新的参数或显示尺寸），收结果（一张 `RenderImage`）。
 //! 上传照片、GPU 提交、等待、读回和拷贝都在这个线程里，不占界面线程的帧时间。

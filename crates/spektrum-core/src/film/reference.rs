@@ -628,7 +628,7 @@ pub const TONE_SLOPE_STOPS: f64 = 1.25;
 pub const TONE_KNEE: f64 = 0.15;
 /// 路径 ③（反转片）的膝部尺度 s₀,rev（lg，约 1.16 档输出，第 27.2 节）。
 pub const TONE_KNEE_REVERSAL: f64 = 0.35;
-/// 路径 ③ 的支点：5 款反转片正常曝光中灰的输出亮度（第 27.2 节）。
+/// 路径 ③ 的支点：全部 7 款反转片正常曝光中灰的输出亮度（第 27.2 节）。
 pub const REVERSAL_TONE_PIVOT: f64 = 0.18;
 /// 路径 ③ 取对数前的下限（第 27.2 节）。
 pub const REVERSAL_TONE_FLOOR: f64 = 1e-6;

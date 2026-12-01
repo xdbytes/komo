@@ -1,6 +1,6 @@
 /**
  * 零第三方依赖的轻量浏览器本地 IndexedDB 持久化层（PRV-01 / 底线 4 Web 版）：
- * - `presets` 表：以标准第 8 版 `.spektrum` TOML 保存用户预设；
+ * - `presets` 表：以标准第 9 版 `.spektrum` TOML 保存用户预设；
  * - `sidecars` 表：非目录模式或只读目录时，按照片轻量指纹保存/恢复 `.spektrum` TOML 参数。
  */
 

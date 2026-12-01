@@ -1,11 +1,11 @@
 //! 桌面预览通道。
 //!
-//! 链路：照片（`crate::photo`）上传成 `rgba16uint` 纹理 → 引擎的渲染调度跑占位流水线
-//! （`spektrum_core::placeholder::scheduler`：输入转换 → 曝光 → 显示编码，编到 [`DISPLAY_SPACE`]，
-//! BGRA 字节顺序）→ `copy_texture_to_buffer` 读回（两块缓冲轮换）→ `DisplayGate` 判定还要不要显示 →
+//! 链路：照片（`crate::photo`）上传成 `rgba16uint` / `rgba8uint` 纹理 → 引擎渲染调度跑胶片流水线
+//! （`spektrum_core::chain::scheduler_with_target`：输入转换 → 负片 → 印放 → 显示编码，BGRA 字节顺序）
+//! → `copy_texture_to_buffer` 读回（两块缓冲轮换）→ CPU 抽样直方图 → `DisplayGate` 判定还要不要显示 →
 //! 包成 `RenderImage` → GPUI 的 `paint_image` 上传进图集并显示 → 上一帧用 `drop_image` 从图集释放。
 //!
-//! 这条链路只在桌面用；iOS 版直接把引擎纹理交给 MTKView，不读回。
+//! 这条链路只在桌面用；移动端与 Web 端直接经 `wgpu::Surface` 零拷贝上屏，不整帧读回。
 //! 处理环节、请求序号和过时结果的判定都只在 `spektrum-core` 里有一份，这里只调用，不自带副本。
 
 pub mod display_icc;
@@ -29,7 +29,7 @@ pub use thumbnails::{ThumbnailBatch, ThumbnailReceiver, ThumbnailRenderer, compu
 /// - macOS：Display P3。主窗口的图层也标成 Display P3（[`USE_DISPLAY_P3`]），由系统转换到
 ///   实际的显示器。图层的标记对整个窗口生效，界面本身的颜色也按 Display P3 解释：在 P3 屏上
 ///   和不标时几乎一样，在 sRGB 屏上界面里的彩色会稍艳一点，灰色不受影响（架构第 4 节）。
-/// - Windows、Linux：暂时 sRGB，M5 改成按显示器的 ICC 配置转换。
+/// - Windows、Linux：默认预设为 sRGB，启动时通过 [`display_icc`] 读取显示器 Matrix-TRC ICC 并交由引擎转换（不可用时退回 sRGB）。
 pub const DISPLAY_SPACE: DisplaySpace = if cfg!(target_os = "macos") {
     DisplaySpace::DisplayP3
 } else {

@@ -537,7 +537,7 @@ impl RawStock {
                 Some(validate_spatial(raw, kind)?)
             }
             (StockKind::Negative | StockKind::Reversal, None) => {
-                return Err(invalid("spatial", "负片和反转片要有 [spatial]（格式 2）"));
+                return Err(invalid("spatial", "负片和反转片要有 [spatial]"));
             }
             (StockKind::Paper | StockKind::PrintFilm, None) => None,
             (StockKind::Paper | StockKind::PrintFilm, Some(_)) => {
@@ -561,10 +561,7 @@ impl RawStock {
                 Some(validate_granularity(raw)?)
             }
             (StockKind::Negative | StockKind::Reversal, None) => {
-                return Err(invalid(
-                    "granularity",
-                    "负片和反转片要有 [granularity]（格式 2）",
-                ));
+                return Err(invalid("granularity", "负片和反转片要有 [granularity]"));
             }
             (StockKind::Paper | StockKind::PrintFilm, None) => None,
             (StockKind::Paper | StockKind::PrintFilm, Some(_)) => {

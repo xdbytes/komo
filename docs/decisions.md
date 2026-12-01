@@ -3,8 +3,61 @@
 > 记录关键决定和理由，免得以后有人（包括 AI）不明就里地推翻。
 >
 > - 想推翻某条决定，先问项目所有者，不要直接改代码或改本文件绕过去。
-> - 决定变了，就把原条目的状态改成“已被 D-xx 取代”，再在末尾新增一条，不要删旧条目。
+> - 决定变了，就把原条目的状态改成“已被 D-xx 取代”或标注修订，再在末尾新增条目，**不要删旧条目**。
 > - 每条都写明“什么情况下重新考虑”。碰到这些情况时，提醒项目所有者。
+
+---
+
+## 决策速查总表（按主题分类 · 截至 2026-12-01）
+
+| 主题 | 编号 | 现行状态 | 当前生效口径一句话摘要 |
+|---|---|---|---|
+| **平台、仓库与许可** | D-01 | 生效 | 桌面界面用 GPUI + `gpui-kit`（锁定源码 `vendor/`）；Win/Linux 真机达不到 PERF-01 时评估 Slint |
+| | D-02 | 生效 | 桌面预览走 GPUI `RenderImage` 图片通道（8 位 BGRA 读回），不做窗口叠放；做 HDR 时重审 |
+| | D-03 | 已由 D-38/D-42 扩展 | 单一引擎 `spektrum-core` 供桌面、开源 Web、闭源三端移动共用，外壳不带副本 |
+| | D-04 | 生效 | GPU 统一用 `wgpu + WGSL` 只写一份（含 WebGPU），不做 WebGL2 副本、不用 double-float |
+| | D-05 | 生效 | 先写规格与 f64 参考，再写 GPU 逐级对比与金样图，三平台软件/硬件 GPU 验证 |
+| | D-06 | 生效 | 本仓 GPL-3.0-or-later，1.0 前不收外部代码 PR；引擎纯宽松许可保障闭源移动复用 |
+| | D-07 | 生效（含 11-24 补充） | 洁净室开发：严禁读/搬同类开源项目源码与数据；公式只出自论文、手册与自有规格 |
+| | D-08 | 生效 | 桌面打包更新用 Velopack；Windows 用 Certum 开源证书、macOS 用苹果公证；数据只写用户目录 |
+| | D-09 | 已由 D-38/D-42 扩展 | 本仓放引擎 + 开源桌面 + 开源 Web；闭源移动（iOS/鸿蒙/安卓）放独立私有仓 `spektrum-mobile` |
+| | D-11 | 生效 | 开源桌面与 Web 直接用原厂商品名（附商标免责与手册出处），内部编号分离；闭源移动用中性代号 |
+| | D-12 | 生效 | macOS 14+ 仅 Apple 芯片，Win10 22H2/11 x64，Linux x86_64；仅支持 Metal/DX12/Vulkan |
+| | D-38 | 生效（含 2 条补充） | 单一移动私有仓 `spektrum-mobile`，纯 C ABI + `wgpu::Surface` 零拷贝，**公开胶片包不加密**，显存分级回收 |
+| | D-42 | 生效（含 4 条补充） | 开源 Web 端并入本仓：双独立 WASM + 多 Worker 分带 RAW 解码、OPFS LUT 缓存、无内置样张、76 静态双语页 |
+| **输入、色彩与调度** | D-13 | 生效 | 引擎工作空间为线性 Rec.2020、D65，环节间 `rgba32float` 不裁剪 |
+| | D-14 | 生效 | 嵌入 ICC 由引擎解析（仅 Matrix-TRC，不引 lcms2） |
+| | D-15 | 生效（含补充一） | 整条流水线按图块走，读取窗口贴边固定长度不裁短，分块与 100% 视口零接缝 |
+| | D-16 | 生效（按 D-35/D-40 补充） | `RequestClock` + `DisplayGate` 过时判定；交互预算常规 `2560×1600`、负片未命中 `1536×960` |
+| | D-17 | 生效（M5 扩至 8 位） | 常规图导入格式校验、缺失 ICC 退回 sRGB 并提示、不支持的 ICC 明确拒绝 |
+| | D-18 | 生效 | `.spektrum` 优先写原图旁，不可写退回用户目录 `Sidecars/`，遇高版本或损坏严禁覆盖 |
+| | D-20 | 生效（含 2 条补充） | `rawler`（LGPL-2.1）仅进开源 `spektrum-raw`；自研 LJPEG/OpcodeList 与 LMMSE+残差插值去马赛克 |
+| | D-24 | 已由补充二/三修订 | DNG 第 6 章引擎换算；高光改物理恢复（Zhang & Brainard 2004，A 通道分母）；色温色调放输入后相对 Bradford |
+| | D-40 | 生效（含补充一） | 预览硬底线 **60 Hz（p95 ≤ 16 ms，引擎 ≤ 14 ms）**，120 Hz 为高刷加分项；100% 拖动亦降分辨率停手补全 |
+| **光谱模型与胶片数据** | D-10 | 生效（含 11-23 更正） | 全量胶片/相纸数据自研 `spektrum-digitize` 从官方手册 PDF 数字化并过三层校验 |
+| | D-19 | 历史完成 | M3 首对 Kodak Portra 400 → Endura Premier（后续默认介质由 D-34/D-41 演进） |
+| | D-21 | 生效 | 五级胶片流水线，拆为 `NegativeStage`（可缓存）与 `PrintStage`，级间 `rgba32float` |
+| | D-22 | 生效（含 2 条补充） | 查找表为模型定义一部分，存储缓冲手动插值；QA-02 按工作空间原色 10 位编码 ≤ 1 码值量 |
+| | D-23 | 生效 | 输入转光谱采用 Jakob & Hanika 2019 固定亮度切片（$\alpha_0=0.1$），查 3×65² 二维曝光表 |
+| | D-25 | 生效 | CIE 1931 2° 与标准照明体数表照国际标准常数使用并署名 |
+| | D-26 | 生效 | 密度计 Status A / Status M 响应取 ANSI IT2.18-1996（ISO 5-3:1995）表，对数线性插值 |
+| | D-27 | 生效 | 本项目数字化的胶片数据保留所有权利，不随代码 GPL 授权 |
+| | D-28 | 已由补充二/三修订 | D55 标定日光、3200 K 反射印放 / 2383 窄带加法 + 5400 K LAD 放映、4 档纸面；旧场景光源已删 |
+| | D-29 | 已由 D-43 修订 | 推翻“不做白平衡滑块”：现行含 7 项基础调参 + 暗房印放，删场景光源与 DIR 滑块 |
+| | D-30 | 生效 | L1–L5 标定曝光、Status 反解染料量、印放自动平衡、lg XYZ 扫描表与端点外推公式 |
+| | D-31 | 已由 Phase 2 修订 | 只有中灰的 C-41 静物负片按有色成色剂（橘色色罩）副吸收抵消 8 参数联合求解净染料 |
+| | D-32 | 生效（现行 format = 4） | 每款胶片/相纸独立 TOML 胶片包，离线 `pack` 生成，外壳读文本交 `FilmStock::from_toml` |
+| | D-33 | 生效 | 开箱观感不靠改手册曲线凑，严守原始数字化胶片数据路径 |
+| | D-34 | 已由 Phase 1 修订 | 取消 Portra Endura 一刀切，彩负按品类智能匹配默认介质（默认 `Supra Endura`），不加全局眩光/预闪 |
+| | D-35 | 已由补充一～十一演进 | 6 档画幅、区间积分散射、新光晕（两组统计+只加溢出、`0–100`）、非线性分卷 DIR（恒 1.0）、Phase 4A 半精度瓦片颗粒 |
+| | D-39 | 生效（阶段 0–3 完成） | 全库 34 款：含 7 款彩色正片（单标量曝光 + 温和 SDR 肩部）与黑白暗房（WRATTEN 2 滤镜 + 00–5 号数） |
+| | D-41 | 生效（Phase 1–4A 完成） | 成片质量四阶段升级（智能介质/直扫、色罩/非线性 DIR/富士第 4 层、2383 LAD/纸面/颗粒锚点、瓦片颗粒；4B–4D 待按需） |
+| **暗房交互、调参与 UI** | D-36 | 生效（含 11-29 补充） | 6 品牌 RAW、入片自动测光（剔除最亮 5% 高光）、方案 A 收域、JPEG 95 / 16 位 TIFF + 自生成 ICC 导出 |
+| | D-37 | 已由 D-43/D-44 演进 | 三面板 + 底照片条布局、移除独立试条/对比页、极简直方图、按住 `\` 原图对比、预设默认保留负片曝光 |
+| | D-43 | 生效（阶段 1–4 完成） | 基础调参定稿（`EditState` v9）：新增色温/色调与影调色彩 5 项、删场景光源、DIR 恒 1.0、重做光晕（`g0=0.18 / g_max=1.30`） |
+| | **D-44** | **生效（2026-12-01）** | **桌面端与 Web 端统一重构为工业机械仪器风（Silver 银白默认 / Titanium 暗钛不透明机身，移除毛玻璃与彩色渐变滑轨）** |
+
+---
 
 ## D-01 桌面界面用 GPUI + gpui-kit
 
@@ -597,7 +650,7 @@
 ## D-36 M5 开工前拍板：RAW 机型范围、胶片库扩充方向、自动测光、色域收域与暗房交互边界
 
 - 状态：已定（2026-11-24，项目所有者定；含阶段 0A/0B 实测拍板）
-- 决定（任务拆解与阶段 0 实测数据见 `docs/m5-plan.md`）：
+- 决定（任务拆解与阶段 0 实测数据见归档 `docs/archive/plans/m5-plan.md`）：
   1. **M5 分期推进**：M4（`m4-neon`）先行合并回 `main`；M5 按「阶段 0 实验与盘点 → 阶段 1 透射正片与完整胶片库 → 阶段 2 编解码与导入导出 → 阶段 3 暗房完整交互」四阶段推进，避免中途反复修改模型、编辑状态与金样图。
   2. **1.0 胶片与相纸方向（SIM-02）**：在现有 6 款负片 + 2 款相纸基础上，补读并打包 `Kodak VISION3 500T`，纳入透射电影正片 `Kodak VISION 2383`（`StockKind::PrintFilm`，按 2022 版嵌入位图精确标定追踪并叠图目检确认，通过 `neutral_vs_dyes` RMS 0.0104），并增收 5 款完整公开原厂手册负片（`Kodak Gold 200`、`Kodak UltraMax 400`、`Fujicolor Pro 160S`、`Fujicolor Pro 400H`、`Fujicolor Superia X-TRA 400`），形成 **12 款负片 + 3 款印放介质（共 15 款）**；已核验富士公开相纸手册（DPII、Crystal Archive Paper 2012/2015 与 `AF3-207U`）均未公布特性曲线（D–log H），依 SIM-02 不自造曲线，富士相纸延后至取得含特性曲线的官方手册后再补入；Pro 400H 在 `AF3-176E` 与 `AF3-207U` 中均为相对曝光横轴且受第四青感层影响单色感光度红层平衡偏差 0.24 lg（引擎曝光表各层独立归一仅用光谱形状），按相对横轴与四感层 0.25 lg 容差收入。界面允许任意负片与任意相纸/电影正片自由搭配；全部 13 对代表组合纳入第三层校验 `chain-check` 并全数通过。
   3. **RAW 机型支持范围（IN-01）**：支持 **DNG**（M3 已完成）及 `rawler 0.8.0` 支持的 6 个主流拜耳品牌格式：**佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF）、宾得（PEF）**（共 535 款内置配置），经 `spektrum-raw` 线性化/去马赛克后组装 `CameraColor` 走引擎同一条 DNG 第 6 章色彩链路（D-24）；富士 X-Trans/RAF 与不支持的新压缩子格式明确报错并提示用 Adobe DNG Converter 转线性 DNG。
@@ -622,7 +675,7 @@
 
 ## D-37 桌面暗房工作台重构与专业摄影交互定稿（UX-04、UX-05、UX-06、SIM-03）
 
-- 状态：已定（2026-11-24，项目所有者根据专业摄影师与产品经理双视角评审拍板）
+- 状态：已定（2026-11-24，项目所有者根据专业摄影师与产品经理双视角评审拍板；2026-12-01 视觉材质与滑轨渐变部分由 D-44 修订）
 - 决定：
   1. **三浮卡 + 底照片条布局**：主工作区定型为「左胶片工坊（宽 `17.5 rem`，`⌘B` 折叠）+ 中暗房舞台 + 右参数工坊（宽 `18.5 rem`）+ 底照片条（Filmstrip，高 `6.25 rem`，`⌘⇧B` 折叠）」，选胶片与微调参数同屏并行操作，不再用互斥双 Tab 来回切换；按 `Tab` 一键收起/恢复左栏与底栏以照顾小屏或沉浸审片。
   2. **独立试条与胶片对比页维持删除不恢复**：维持 D-36 第 5 条的精简决定，同步更新 `requirements.md`、`roadmap.md` 与 `desktop-ui.md`。
@@ -657,7 +710,7 @@
 
 ## D-39 引擎扩展支持彩色正片（反转片）、黑白胶片/相纸与胶片库扩容
 
-- 状态：已定（2026-11-26，项目所有者拍板；专项方案与分期计划见 [`docs/film-expansion-plan.md`](film-expansion-plan.md)）
+- 状态：已定（2026-11-26，项目所有者拍板；专项方案与分期计划归档见 [`docs/archive/plans/film-expansion-plan.md`](archive/plans/film-expansion-plan.md)）
 - 决定：
   1. **完整分期规划（阶段 0 → 1 → 2 → 3）**：在现有统一 `spektrum-core` 引擎上扩展物理分支，按「阶段 0 官方手册检索与曲线完备度盘点 → 阶段 1 彩色负片与彩色印放介质零引擎改造扩容 → 阶段 2 彩色正片（反转片，`StockKind::Reversal`）引擎/工具/界面支持与首批经典正片上线 → 阶段 3 黑白负片（`StockKind::BwNegative`）与黑白可变反差相纸（`StockKind::BwPaper`）支持与首批经典黑白上线」依次闭环实施。
   2. **候选胶片与相纸准入原则（坚守 D-10 / SIM-02）**：凡阶段 0 能查到完整公开厂商数据手册曲线的经典候选型号全部纳入，重点覆盖：
@@ -699,7 +752,7 @@
   - **VISION3 50D 不用自己手册的 MTF**，`stocks.toml` 用 `mtf_template` 借 VISION3 250D：手册的 MTF 散射 × DIR 模型拟合不了（DIR 增益要约 1.45，超出上界 1.0），层序比 0.93 也超第二层阈值 0.9。
   - **Pro 800Z 暂不收**：AF3-177E 读过一遍，第二层三层平衡红层 +0.273 lg 超过四感色层阈值 0.25，第三层灰阶中间调 ΔE00 7.37 > 6、色样色相偏移平均 16.1° / 最大 86.6° > 16° / 65°，是手册数据本身的问题，阈值不放宽。入库名单由 20 款减为 19 款（阶段 1 负片 4 款）。
   - **Pro Image 100（E-4L，1997）第二层校验单独成系列** `kodak-pro-image`，不和 2025 年版的 Portra、Ektar 比同系列感光度点。
-- 补充（2026-11-26，阶段 2 彩色正片数字化、引擎实现与校验拍板；细节见 `docs/specs/film-model.md` 第 21 节、`docs/film-expansion-plan.md` 4.7 节与 `docs/measurements/2026-11-26-stage2-reversal-macos.md`）：
+- 补充（2026-11-26，阶段 2 彩色正片数字化、引擎实现与校验拍板；细节见 `docs/specs/film-model.md` 第 21 节、归档 `docs/archive/plans/film-expansion-plan.md` 4.7 节与 `docs/measurements/2026-11-26-stage2-reversal-macos.md`）：
   - **7 款经典彩色正片全部通过三层校验入库**（总库达 29 款，原有 22 款胶片包零改动）：`fujichrome-velvia-50`、`fujichrome-provia-100f`、`fujichrome-astia-100f`、`fujichrome-velvia-100`、`kodak-ektachrome-e100`、`kodak-ektachrome-e100vs`、`kodak-kodachrome-64`；自动反求的单一标量 `log_h_ref` 均落在 ISO 2240 经验点 $\lg(10/\text{ISO})$ 附近 `+0.041..+0.092 lg` 内，完整保留原厂白平衡个性。
   - **Siedentopf 平方根颗粒标定**：反转片手册均只给单一 48 μm Diffuse RMS（视觉密度 1.0），统一采用 $\sigma_{c,j}(c_j) = k\sqrt{\max(c_j, 0)}$（高光 $c=0$ 处 $\sigma=0$ 无截断色偏），按 32 点平方加密网格写入胶片包并区分手册原话总密度（gross：Astia 100F、Velvia 100、E100、E100VS、Kodachrome 64）与净密度（net：Provia 100F、Velvia 50）；7 款第三层 `negative_granularity` 相对差均在 `0.6%–0.9%`（阈值 2%）。
   - **第二层 `sensitivity_vs_characteristic` 反转片整体均值容差放宽至 `0.25 lg`**（项目所有者 2026-11-26 拍板，`LIMITS.sensitivity_mean_reversal = 0.25`）：保持三层平衡容差严格 `≤ 0.20 lg` 不动，放宽仅针对递减反转片整体均值差，以容纳纯矢量官方手册 `Kodak Ektachrome E100VS`（`mean_difference = -0.2004 lg`，三层平衡仅 `0.068 lg`；源于单色 E.N.D.=1.0 @ 0.1 s 与日光 Status A 1.0 @ 1/100 s 口径、含基片 D-min 及强 E-6 层间抑制共同造成的约 0.2 lg 固定平移）。
@@ -711,7 +764,7 @@
   - **MG FB Warmtone 按中性输出**：手册只有文字，没有纸基或银像的光谱、色度数字（D-10 不自造）；两款相纸的区别只在特性曲线，格式第 3 版不设 `[tone]`。
   - **显影条件**：三款柯达黑白负片都取 D-76、最接近手册推荐起点时间（目标 CI 0.56）的那条已印曲线：Tri-X 400 大罐 8 min、T-Max 100 小罐 7.5 min、T-Max 400 小罐 8 min。
   - **正常曝光点** $\lg H_{\text{ref}} = \lg(qK/S) = \lg(8.125/\text{ISO})$（ISO 2720 的 $q = 0.65$、$K = 12.5$，原文没读到、是转引）。
-- 补充（2026-11-26，阶段 3 数字化与校验，**待项目所有者确认**；细节见 `docs/specs/film-model.md` 第 22 节、`docs/film-expansion-plan.md` 5.5 节与 `docs/measurements/2026-11-26-stage3-bw-macos.md`）：
+- 补充（2026-11-26，阶段 3 数字化与校验；2026-12-01 经项目所有者确认定案；细节见 `docs/specs/film-model.md` 第 22 节、归档 `docs/archive/plans/film-expansion-plan.md` 5.5 节与 `docs/measurements/2026-11-26-stage3-bw-macos.md`）：
   - **黑白负片的光谱感光度只比形状**：第二层 `bw_sensitivity_vs_characteristic` 比两条判据（灰雾以上 0.3、1.0）的间距（≤ 0.15 lg），绝对位置只记录。Tri-X、T-Max 400 的光谱感光度图和特性曲线在绝对位置上差 −0.8 到 −1.3 lg，两条判据一致地偏，是手册两张图定标不同；引擎只用形状（TTL 归一约掉绝对值），正常曝光点按 lg(8.125/ISO)。
   - **滤镜因数阈值 0.75 档**（手册的因数是实拍经验值、取整到 1/3–1/2 档）；**相纸 ISO 范围 R 阈值 25**（ISO 6846 原文没读到，端点定义是转引）。
   - **号数表 32768 点**（规格原写 4096）：相纸曲线陡、对齐后范围宽，4096 点的离散误差 0.295 个码值超过 0.05 的要求，32768 点 0.022；GPU 上 4 个一组装进 `vec4`，约 0.9 MB。
@@ -750,7 +803,7 @@
 
 ## D-41 成片质量与美观性四阶段优化升级总方案
 
-- 状态：方向与总体方案已定（2026-11-26，项目所有者拍板；总开发计划见 [`docs/image-quality-upgrade-plan.md`](image-quality-upgrade-plan.md)）。各阶段涉及修订既有决定（`D-02`、`D-20`、`D-23`、`D-24`、`D-28`、`D-29`、`D-31`、`D-34`、`D-35`、`D-39`）的具体条目，在对应阶段开工写入规格与代码时同步标注取代/补充状态。
+- 状态：方向与总体方案已定（2026-11-26，项目所有者拍板；Phase 1–4A 已完成，原计划归档见 [`docs/archive/plans/image-quality-upgrade-plan.md`](archive/plans/image-quality-upgrade-plan.md)）。各阶段涉及修订既有决定（`D-02`、`D-20`、`D-23`、`D-24`、`D-28`、`D-29`、`D-31`、`D-34`、`D-35`、`D-39`）的具体条目，在对应阶段开工写入规格与代码时同步标注取代/补充状态。
 - 背景：M5 与反转片专项完成后，经端到端光谱定量消融分析发现，当前引擎底子扎实、光学物理严格，但默认成片观感偏灰/偏素且不同负片间辨识度偏小，主要源于四点叠加：① 全库负片默认锁死在极低反差的 `Portra Endura`；② 12 款静物负片套用 `VISION3 250D` 染料模板且未计入 C-41 橘色色罩消耗对寄生副吸收的抵消；③ DIR 层间抑制为过弱的对称线性小数、反转片层间 DIR 被 1D MTF 拟合误归零，且缺少富士第 4 青感层；④ 缺少带黑点补偿的「底片直扫」输出模式与场景光源错配能力。同时明确**拒绝**在实体相纸/反转片端做非物理的逐像素 3D `StatusADyeUnmix`。
 - 决定：
   1. **纳入四阶段完整蓝图、暂不纳入真胶片实拍标定**：按 Phase 1（开箱观感与输出链）→ Phase 2（色彩化学核心：C-41 色罩抵消 + 非线性分卷 DIR + 富士第 4 青感层 + 场景光源）→ Phase 3（RAW 去马赛克/高光重建 + VISION 2383 LAD 白适应 + 可选实体相纸纸面 + 16 mm 与跨品牌颗粒定标）→ Phase 4（物理毫米坐标晶体瓦片颗粒 + 多层光学传输光晕 + 宽域光谱/SSF + HDR）分阶段开独立会话实施；当前不具备真胶片实拍条件，暂不纳入实拍对照，但模型参数结构保留未来可实测精调的扩展性。
@@ -795,7 +848,7 @@
 
 ## D-42 Web 端完整开源架构、双 Worker 隔离、强 SEO 静态站点与 W0 验证闸门
 
-- 状态：已定（2026-11-28，项目所有者对照评审 `docs/web-plans/opus-plan-1` 与 `neon-plan-2` 后拍板定稿；总开发计划见 [`docs/web-plan.md`](web-plan.md)；扩展 D-09、D-20）
+- 状态：已定（2026-11-28，项目所有者对照评审早期双方案草案 `opus-plan-1` 与 `neon-plan-2` 后拍板定稿；原总开发计划归档见 [`docs/archive/plans/web-plan.md`](archive/plans/web-plan.md)；扩展 D-09、D-20；2026-12-01 视觉体系由 D-44 升级为工业机械仪器风）
 - 决定：
   1. **定位、开源与合规**：Web 端作为零门槛免费完整版在线光谱暗房，按 GPL-3.0-or-later **并入本开源仓库**，纯静态部署、无账号无服务端、照片与参数 100% 本地计算、零第三方 CDN（字体/图标/WASM 全自托管，严守 PRV-01）；全量开放全部 34 款第 4 版胶片/相纸与底片直扫（明文按需下发，保留所有权利 D-27）、完整 DNG 与 6 品牌 RAW 解码（复用 `spektrum-raw`，仍严禁进 `spektrum-core` 与闭源移动端，扩展 D-20）以及无限制成品导出（JPEG 8 位质量 95 / TIFF 16 位无损，嵌入自生成 ICC.1:2022 与原图 EXIF）。前端 `npm` 依赖同样仅限宽松许可并纳入 CI 检查（延伸底线 3）。
   2. **设备范围**：**在线暗房工作台仅面向桌面浏览器**（Windows / macOS / Linux 上的 Chrome、Edge、Safari 26+、Firefox），手机与平板打开暗房页时展示精致原生 App 下载引导页；同时全部胶片 SEO 落地页与 `/download` 页面完整自适应手机阅读，将移动搜索流量转化为闭源移动端下载。
@@ -812,14 +865,14 @@
 - 什么情况下重新考虑：W0 实测表明单线程建表耗时不可接受时，先评估 OPFS 缓存已建 f32 表，再评估 WASM 多线程（COOP/COEP）；W1/W5 实测 45 MP 单线程去马赛克耗时影响口碑时，可为 `RAW Worker` 单独评估多核渐进增强；收到商标异议时按 D-11 重新评估网页商品名策略。
 - 补充（2026-11-28，W1 真机验证拍板）：`rawler 0.8.0` 在 `src/decompressors/crx/decoder.rs` 仅用于 `debug!` 日志的 `std::time::Instant::now()` 会在 `wasm32-unknown-unknown` 上直接触发 `panic`（WASM `unreachable`），导致全部 Canon `.cr3` 无法在浏览器内解码。经项目所有者批准，在 `vendor/rawler-0.8.0` 通过 `[patch.crates-io]` 仅对该调试计时加 `#[cfg(not(target_arch = "wasm32"))]`（LGPL-2.1 第 3 条改按 GPL-3.0-or-later 合规，桌面端零变化，详见 `vendor/README.md`）；待上游发布修复版后切回 crates.io 原包。
 - 补充二（2026-11-28，W4 开工前拍板）：① **取消 Web 端内置示例样张功能**，暗房工作台直接以空状态欢迎卡承接用户本地照片（更纯粹、零首屏大图流量与版权负担）；② 正式域名暂未确定，W4 构建期通过环境变量 `VITE_SITE_URL`（配占位域名）注入 `canonical` / `hreflang` / `sitemap.xml` / OpenGraph，并同时产出通用 Cloudflare Pages（`_headers`）与 Vercel（`vercel.json`）CSP 静态托管模板。
-- 补充三（2026-11-29，项目所有者按设计稿 [`docs/web-plans/raw-band-parallel.md`](web-plans/raw-band-parallel.md) 第 10 节默认拍板；对应 `IN-01`、`WEB-02`、`WEB-04`、`UX-05`、`PERF-01`）：
+- 补充三（2026-11-29，项目所有者按设计稿 [`docs/archive/plans/raw-band-parallel.md`](archive/plans/raw-band-parallel.md) 第 10 节默认拍板；对应 `IN-01`、`WEB-02`、`WEB-04`、`UX-05`、`PERF-01`）：
   1. **RAW Worker 的多核渐进增强走“多 Worker 分带”，不走 WASM 多线程**：协调 Worker 解包、线性化后按行带切分，交给多个普通 Web Worker 各跑同一份去马赛克、裁切量化、高光恢复与转向，结果与单 Worker 逐位相同；不用 SharedArrayBuffer、COOP/COEP 与 nightly `build-std`，任何静态托管都能用。上面“什么情况下重新考虑”里“评估 WASM 多线程（COOP/COEP）”一句对 RAW 解码不再适用。
   2. **高光恢复挪进 `spektrum-raw` 的解码流水线**，顺序改为“裁切量化 → 高光恢复 → 转向”（两种顺序已证明逐位相同：恢复只看对称邻域与全图整数统计量，与 TIFF 8 种方向可交换）；`RawPhoto` 带上恢复结果，桌面 `photo/mod.rs` 与 `spektrum-web-raw` 外面那次 `recover_highlights` 调用删掉，桌面输出逐位不变。
   3. **带数与内存**：带 Worker 最多 6 个（`hardwareConcurrency − 2`，至少 2）；`navigator.deviceMemory` ≤ 8 GB 的机器 40 MP 以上降到 4 个；每带至少 384 行；裁切后总像素 < 800 万走单 Worker（阈值 R0 实测再定）。总峰值约 2 GB（单 Worker 约 1.2 GB），分摊在各 Worker 里，用完全部 `terminate()` 回收。
   4. **第一版不覆盖** LinearRaw DNG 与带 OpcodeList3 的 DNG，照旧走单 Worker；任一带 Worker 出错、崩溃或 OOM 时全部终止，自动用单 Worker 重解一次。
   5. **闸门**：M1 Pro 上的 Chrome 解 `SonyA7CR_山城`（61 MP）从 RAW 解码开始到 GPU 纹理就绪 ≤ 2.5 s；达不到就停下，带数据回来找项目所有者。Safari 26+、Firefox 不慢于单 Worker 且逐位相同。
   - 什么情况下重新考虑：WASM 多线程（`build-std` 稳定、无需 nightly）且主流托管默认支持 COOP/COEP 时，可再比较两种方案；带 OpcodeList3 的高像素 DNG 成为常见输入时，按设计稿第 6 节把 OpcodeList3 放到拼图之后再做；实测内存吃紧时按设计稿第 5.3 节在带内再分小段。
-- 补充四（2026-11-30，D-43 基础调参；专项方案 `docs/basic-adjustments-plan.md` 第 5.3 节，Web 计划 [`docs/web-plan.md`](web-plan.md) 第 5.1 节）：**Web 端和桌面同步升到编辑状态第 9 版**，在方案阶段 3 和桌面一起做。
+- 补充四（2026-11-30，D-43 基础调参；归档方案 `docs/archive/plans/basic-adjustments-plan.md` 第 5.3 节，归档 Web 计划 [`docs/archive/plans/web-plan.md`](archive/plans/web-plan.md) 第 5.1 节）：**Web 端和桌面同步升到编辑状态第 9 版**，在方案阶段 3 和桌面一起做。
   1. `spektrum-web-render`（`protocol.rs`、`web.rs`、`golden.rs`）导出完整 `ParamSpecs`（`negativeExposure`、`wb`、`halation`、`grain`、`tone`、`colorDepth`、`printExposure`、`filter`、`grade`；原 `effect` 去掉），适配 `format = 9` 与新版光晕金样图校验。
   2. 面板和桌面 100% 对齐：删除场景光源（含 `web/src/utils/format.ts` 的选项文字）与 DIR 控件，光晕切为 0–100，按「预设 → 负片 → 影调与色彩 → 印放」排布，支持色温、色调微渐变轨道。
   3. **URL Hash 配方升第 2 版**（现有链接都带 `v: 1`，解码时不是 1 就丢弃）：新链接写 `v: 2`，新增短键 `tp`（temperature）、`tt`（tint）、`ct`（contrast）、`hl`（highlights）、`sh`（shadows）、`sa`（saturation）、`cd`（color_depth）；`v === 1` 的旧链接丢弃 `l`（light）与 `d`（dir），`h`（倍率制）按 `(h * 25).clamp(0, 100)` 换算，没有 `h` 时取 `25`；`v === 2` 走新规则；其余版本仍返回 `null`。链接只存非默认值，TS 里的 `DEFAULT_EDIT_STATE` 按版本各留一份（第 1 版：`halation = 1`、带 `light` / `dir`；第 2 版：`halation = 25`、新增 7 项为 0）。
@@ -827,7 +880,7 @@
 
 ## D-43 基础调参扩展与既有参数重构：色温、色调等 7 项，删除场景光源，DIR 固定 1.0，光晕重做
 
-- 状态：已定（2026-11-27、2026-11-30 项目所有者拍板；同日按审计报告 [`audits/2026-11-30-basic-adjustments-plan-audit.md`](../audits/2026-11-30-basic-adjustments-plan-audit.md) 修订，项目所有者定“按推荐修订”；专项方案见 [`docs/basic-adjustments-plan.md`](basic-adjustments-plan.md)）。**修订 D-29**（推翻“不做白平衡滑块”和它补充里的“RAW 白平衡滑块仍不做”，D-29 补充三）、**修订 D-28 补充**（删场景光源，D-28 补充三）、**修订 D-35**（光晕不再用能量守恒式、改只加溢出，0–100 刻度；DIR 固定 1.0、去掉滑块，D-35 补充十一）；**补充 D-39、D-42**（D-39 补充、D-42 补充四）；延续 D-37（D-37 补充）。对应需求 SIM-03、SIM-04、UX-04、WEB-03、QA-02、QA-04。
+- 状态：已定（2026-11-27、2026-11-30 项目所有者拍板；同日按审计报告 [`audits/2026-11-30-basic-adjustments-plan-audit.md`](../audits/2026-11-30-basic-adjustments-plan-audit.md) 修订，项目所有者定“按推荐修订”；原专项方案归档见 [`docs/archive/plans/basic-adjustments-plan.md`](archive/plans/basic-adjustments-plan.md)；2026-12-01 滑轨彩色渐变由 D-44 取消）。**修订 D-29**（推翻“不做白平衡滑块”和它补充里的“RAW 白平衡滑块仍不做”，D-29 补充三）、**修订 D-28 补充**（删场景光源，D-28 补充三）、**修订 D-35**（光晕不再用能量守恒式、改只加溢出，0–100 刻度；DIR 固定 1.0、去掉滑块，D-35 补充十一）；**补充 D-39、D-42**（D-39 补充、D-42 补充四）；延续 D-37（D-37 补充）。对应需求 SIM-03、SIM-04、UX-04、WEB-03、QA-02、QA-04。
 - 决定（规格：`docs/specs/film-model.md` 第 3.4、19.2、19.3、24.2、27 节，`docs/specs/input-transform.md` v7 第 3.4 节，`docs/specs/film-data.md` 第 5.7 节）：
   1. **新增 7 项基础参数**：入片前 2 项色温 `temperature`、色调 `tint`（`[film]`）；后段影调与色彩 5 项反差 `contrast`、高光 `highlights`、阴影 `shadows`、色彩 `saturation`、色彩深度 `color_depth`（新开 `[tone]` 节）。色温、色调是相对的 Bradford 色适应（两侧互逆、都走普朗克轨迹的暖端并锚定 D65，Robertson 1968、ICC.1:2022 式 E.1）；反差、高光、阴影是以中灰为支点的统一对数影调（四条渲染路径各自接入）；色彩、色彩深度在 Oklab 里做（Ottosson 2020，$M_2$ 的 a、b 两行调成行和为 0）。
   2. **删除场景光源**：彻底删除 `SceneLight`（引擎只保留每款胶片包自身的 `illuminant` 标定光源，删除 5 光源曝光表与界面入口），由连续的入片前色温、色调替代：界面 `±100` 盖住日光卷在 3200 K 下（约 `+96`）、灯光卷在 D55 / D65 下（约 `−84` / `−104`）的偏色；A 光约 `+127`，只能经参数文件或预设在引擎范围 `±200` 内设。
@@ -876,3 +929,19 @@
   - 新参数的代价和第 12 条的预计一致：影调与色彩 5 项命中负片缓存，和拖印放一样（约 2.2 ms）；色温、色调和拖负片曝光一样，含每帧约 0.74 ms 的光晕源；拖光晕少这 0.74 ms。打开照片多一次光晕源统计，2400 万像素约 9–12 ms、4500 万像素约 11–13 ms，每个调度器（主预览、缩略图、导出）各一次。拖负片、拖印放、出图和改动前持平，100% 视口平移快约 20%（原因没拆分）。
   - 120 Hz 加分线（D-40 第 2 条，只记录）：命中负片缓存的拖动达到；拖负片、色温、光晕这次 p50 8.4–9.1 ms 没达到，改动前同条件拖负片也是 9.1 ms（11-27 接电源、空闲时 7.1 ms），是测量条件而不是新增开销。以后接电源、空闲时可以复测。
   - 桌面基准加了 `--target temperature|halation|tone`；阶段 3 把印放一节排到参数栏最下面以后，`--target print` 的滑块在 2560×1600 视口的窗口里看不到、按下落空，基准改为开拖前先把参数栏滚到滑块露出来。
+
+## D-44 桌面端与 Web 端统一重构为工业机械仪器风（Silver / Titanium 双主题）
+
+- 状态：已定（2026-12-01，提交 `68afff3`、`294fe50` 已落地；修订 D-37 第 3、5 条，修订 D-42 第 6 条，修订 D-43 滑轨彩色渐变表述；对应 [docs/design/desktop-ui.md](design/desktop-ui.md)、需求 `SIM-03`、`UX-01`、`UX-08`、`WEB-03`、`WEB-05`）。
+- 决定：
+  1. **告别毛玻璃与壁纸透色**：桌面端与 Web 端（含全部 68 个静态 SEO 胶片页与下载/关于页）统一采用「工业机械仪器风（Industrial Mechanical Instrument）」视觉语言；桌面窗口改用 `WindowBackgroundAppearance::Opaque`，移除旧 `GlassSurface` 与 `glass_transparency` 透明度设置（读取旧 `settings.toml` 时静默忽略），统一通过 `ui/instrument.rs`（`InstrumentSurface` / `InstrumentDivider`）与 `web/src/styles/tokens.css` 落地。
+  2. **零饱和双主题哑光金属机身**：提供 **银白浅色（`Silver`，`#E6E6E6`，默认）** 与 **暗钛深色（`Titanium`，`#1A1A1A`）** 双主题，顶栏一键无闪烁快切，并持久化至本地设置。
+  3. **深炭光学观片舱**：无论机身浅深，画布外围始终由阳极氧化深炭观片框（银白 `#212121` / 暗钛 `#0B0B0B`）隔离，内部保持 100% 不透明中性深炭/中灰/纯黑衬底，确保评色零同时对比色偏。
+  4. **彻底移除彩色渐变滑轨**：色温、色调、印放曝光与 CMY 滤色滑块全部统一为纯中性 CNC 深凹槽 + 单色偏移段 + 精密立式机械推子帽（仅 CMY 标签前保留 `5.5 px` 低饱和光学滤片圆点），全屏仅用极克制的唯一正红（`#C83322` / `#D83A28`）标示激活态、偏离基准准星/红点与直方图溢出。
+  5. **桌面与 Web 合理平台差异**：保持外观与核心暗房 1:1 一致，同时在 `desktop-ui.md` 第 5 节明确记录双端因原生窗口与浏览器沙盒边界产生的合理差异（如桌面支持 800% 连续自由缩放、`⌘,` 快捷键与最近打开列表，Web 支持实时语言切换与 URL Hash 配方分享）。
+- 理由：
+  - 彻底消除桌面壁纸透色对专业评色的干扰与硬件毛玻璃合成开销，视觉气质更契合精密光学/暗房仪器定位；
+  - 去掉彩色渐变滑轨后界面零色偏、克制统一，等宽数字与正红微点让偏离基准的状态一眼可辨；
+  - 桌面端与 Web 端（及 68 个 SEO 静态页）共享同一套令牌体系，大幅降低跨端视觉维护成本。
+- 放弃的方案：保留「悬浮磨砂玻璃（`Blurred` / `MicaBackdrop`）」与可调透明度；保留色温/色调与 CMY 彩色渐变滑轨。
+- 什么情况下重新考虑：用户普遍强烈要求在部分滑块恢复柔和色向渐变，或未来操作系统提供零性能开销且可严格隔离色彩区域的原生材质能力时。

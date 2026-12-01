@@ -51,7 +51,7 @@ pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
 pub(super) const WORKGROUP_SIZE: u32 = 8;
 
-/// `NegativeParams` 的大小：11 个 vec4（176 字节）。
+/// `NegativeParams` 的大小：14 个 vec4（224 字节）。
 const NEGATIVE_PARAMS_SIZE: u64 = 14 * 16;
 /// `ConvolveParams` 的大小：1 个 vec4<u32> + 65 个 vec4<f32>（1056 字节）。
 const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
@@ -75,7 +75,7 @@ const MAX_GPU_GRAIN_BAKED: usize = 2;
 /// 各后端存进去的值相同，f64 参考（`grain::round_to_f16`）同样舍入；读取仍是 4 次 `textureLoad` 手动双线性。
 /// 字节比 `Rgba32Float` 少一半，100% 平移、松手补全、出图都省下约一半的颗粒读带宽。
 const GRAIN_BAKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// `PrintParams` 的大小：9 个 vec4（144 字节）。
+/// `PrintParams` 的大小：12 个 vec4（192 字节）。
 const PRINT_PARAMS_SIZE: u64 = 12 * 16;
 
 impl FilmParams {

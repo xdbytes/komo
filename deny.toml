@@ -46,9 +46,9 @@ exceptions = [
     { crate = "dwrote", allow = ["MPL-2.0"] },
     # 经 font-kit → dirs 引入。
     { crate = "option-ext", allow = ["MPL-2.0"] },
-    # RAW 解码（IN-01），只进桌面专用的 crate spektrum-raw，2026-11-22 项目所有者同意（D-20）。
-    # LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，和桌面版的 GPL-3.0-or-later 兼容；不修改它的源码。
-    # spektrum-raw 在 M3 的 DNG 导入那一步建，在那之前这条例外用不上。
+    # RAW 解码（IN-01），只进开源桌面与开源 Web 共用的 crate spektrum-raw（D-20、D-42）。
+    # LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；
+    # 经项目所有者批准在 vendor/rawler-0.8.0 仅加 2 行 wasm32 调试计时跳过补丁（见 vendor/README.md）。
     { crate = "rawler", allow = ["LGPL-2.1"] },
 ]
 

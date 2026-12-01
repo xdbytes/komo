@@ -1,3 +1,5 @@
+> **【历史归档】** 本文是 2026-11-29 实施完成的 Web 端 RAW 多 Worker 分带并行解码设计稿（D-42 补充三），实测见 [2026-11-29-web-raw-bands-macos.md](../../measurements/2026-11-29-web-raw-bands-macos.md)；现行架构请以 [技术架构](../../architecture.md) 与 `crates/spektrum-raw/src/develop.rs` 为准（正文内历史相对链接对应原 `docs/web-plans/` 目录）。
+
 # Web 端 RAW 多 Worker 分带并行解码（设计稿）
 
 > 状态：**已拍板**（2026-11-29，项目所有者按第 10 节默认拍板全部 5 项，记为 D-42 补充三）。按第 9 节 R0–R4 分期实施。

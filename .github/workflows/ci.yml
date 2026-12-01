@@ -52,7 +52,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # 和本地用同一个版本；装过就跳过（~/.cargo/bin 在缓存里）。
       - run: cargo install --locked cargo-deny@0.22.0
-      - name: 整个工作区（允许 AGENTS.md 里的 3 个 MPL-2.0 例外）
+      - name: 整个工作区（允许 AGENTS.md 里的 3 个 MPL-2.0 与 rawler LGPL-2.1 例外）
         run: cargo deny check licenses bans sources
       - name: 引擎 spektrum-core（只许宽松许可，不许界面库）
         run: cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources

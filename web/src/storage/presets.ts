@@ -1,8 +1,8 @@
 /**
  * 本地预设管理（UX-04 / D-37 / WEB-03）：
- * - 全部预设以标准引擎第 8 版 `.spektrum` TOML 文本存储于浏览器本地 IndexedDB；
+ * - 全部预设以标准引擎第 9 版 `.spektrum` TOML 文本存储于浏览器本地 IndexedDB；
  * - 支持 `.spektrum` 文件导入与导出，与桌面端/移动端 100% 双向无损互通；
- * - 名称校验规则对齐桌面端 `crates/spektrum-desktop/src/presets.rs`。
+ * - 名称校验限制最长 64 字符并禁止非法路径字符（见 `docs/design/desktop-ui.md` 第 5 节）。
  */
 
 import { idbDeletePreset, idbListPresets, idbPutPreset } from './idb';
@@ -44,7 +44,7 @@ export async function deletePreset(name: string): Promise<void> {
   await idbDeletePreset(name);
 }
 
-/** 触发下载标准第 8 版 `.spektrum` 预设文件（供跨设备与桌面端无损互通）。 */
+/** 触发下载标准第 9 版 `.spektrum` 预设文件（供跨设备与桌面端无损互通）。 */
 export function downloadSpektrumPresetFile(name: string, toml: string): void {
   const safeName = name.trim().replace(FORBIDDEN_CHARS, '_') || 'spektrum-preset';
   const fileName = safeName.endsWith('.spektrum') ? safeName : `${safeName}.spektrum`;

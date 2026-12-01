@@ -1,6 +1,6 @@
 # Web 端 RAW 多 Worker 分带并行解码实测（2026-11-29）
 
-对应 D-42 补充三、设计稿 [`docs/web-plans/raw-band-parallel.md`](../web-plans/raw-band-parallel.md) 第 8 节；需求 `IN-01`、`WEB-02`、`WEB-04`、`UX-05`、`PERF-01`。
+对应 D-42 补充三、归档设计稿 [`docs/archive/plans/raw-band-parallel.md`](../archive/plans/raw-band-parallel.md) 第 8 节；需求 `IN-01`、`WEB-02`、`WEB-04`、`UX-05`、`PERF-01`。
 
 ## 结论
 

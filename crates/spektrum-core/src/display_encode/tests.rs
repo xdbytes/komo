@@ -30,8 +30,8 @@ const PRE_QUANTIZE_ROUNDING: f64 = 1.0 / 16_384.0;
 /// 第 2 级阈值（规格第 5 节，v5 含 3.0.1 保亮度负分量收域）。
 ///
 /// 域内像素（c_min > 矩阵误差）：保持 v4 阈值 `2⁻¹⁸ + 12.92 · 2⁻²¹ · Σ_j |M_kj · x_j|`；
-/// 触发负分量保亮度收域（c_min ≤ 矩阵误差）时，收域映射对亮度误差的雅可比上界为 `1 + 1 / w_min`
-/// （由 `w_k c_k ≤ Y − c_min` 严格推出），误差源来自三通道原色误差之最大值。
+/// 触发负分量保亮度收域（c_min ≤ 矩阵误差）时，收域映射对亮度与通道误差的综合放大上界取 `2 + 1 / w_min`
+/// （由 `w_k c_k ≤ Y − c_min` 推出），误差源来自三通道原色误差之最大值。
 fn encoded_bound(matrix: &Mat3, luma: [f64; 3], rgb: [f64; 3], channel: usize) -> f64 {
     let channel_mag = |ch: usize| -> f64 { (0..3).map(|j| (matrix[ch][j] * rgb[j]).abs()).sum() };
     let mag = channel_mag(channel);

@@ -350,7 +350,7 @@ export const InspectorPane = memo(function InspectorPane({
       />
 
       <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 pt-1">
-        {/* 64 px 极简直方图（完全局部订阅，零父树重渲染） */}
+        {/* 66 px 极简直方图（完全局部订阅，零父树重渲染） */}
         <HistogramPanel transport={transport} hasPhoto={hasPhoto} themeKey={themeKey} />
 
         {/* 预设平铺分组（直方图下方、胶片分组上方） */}

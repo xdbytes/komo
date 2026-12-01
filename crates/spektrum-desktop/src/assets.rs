@@ -1,4 +1,4 @@
-//! 桌面端矢量与光栅品牌资源：组合 Spektrum 官方彩色光谱球图标（`assets/logo/`）、单色光谱徽标、
+//! 桌面端矢量与光栅品牌资源：组合 Spektrum 官方「暗房红晕」品牌图标（`assets/logo/`）、单色光谱徽标、
 //! 按需嵌入的摄影/暗房 Lucide 图标，以及 `gpui-kit` 组件库默认图标集（零二进制冗余）。
 
 use std::borrow::Cow;
@@ -7,9 +7,9 @@ use gpui_kit::assets::{Assets as ComponentAssets, IconName as LucideIcon, icon_a
 use gpui_kit::component::Icon;
 use gpui_kit::{AssetSource, Img, ObjectFit, Result, SharedString, StyledImage as _, img};
 
-/// Spektrum 官方彩色光谱球图标（128 px，适配顶栏与设置页，来自 `assets/logo/png/spektrum-128.png`）。
+/// Spektrum 官方品牌图标（128 px，适配顶栏与设置页，来自 `assets/logo/png/spektrum-128.png`）。
 pub const BRAND_ICON_128_PATH: &str = "spektrum/icon-128.png";
-/// Spektrum 官方彩色光谱球图标（256 px，适配空状态与关于页，来自 `assets/logo/png/spektrum-256.png`）。
+/// Spektrum 官方品牌图标（256 px，适配空状态与关于页，来自 `assets/logo/png/spektrum-256.png`）。
 pub const BRAND_ICON_256_PATH: &str = "spektrum/icon-256.png";
 /// Spektrum 官方单色光谱标志（完整版，来自 `assets/logo/mark-mono.svg`）。
 pub const BRAND_MARK_PATH: &str = "spektrum/mark-mono.svg";

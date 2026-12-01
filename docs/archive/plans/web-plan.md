@@ -1,3 +1,5 @@
+> **【历史归档】** 本文是 2026-11-28 定稿的 Web 端开发计划，其中 W0–W4、RAW 多 Worker 分带、D-43 基础调参同步与工业机械仪器风 UI 均已落地，剩余 W5 待办已收口至 [路线图](../../roadmap.md)；现行架构与决定请以 [技术架构](../../architecture.md)、[决定记录 D-42/D-44](../../decisions.md) 为准（正文内历史相对链接对应原 `docs/` 目录）。
+
 # Spektrum Web 端技术架构与开发计划（定稿）
 
 > 状态：**已拍板定稿（2026-11-28，决定记录 D-42）**。由 [docs/web-plans/opus-plan-1](web-plans/opus-plan-1/web-plan.md) 与 [docs/web-plans/neon-plan-2](web-plans/neon-plan-2/web-plan.md) 并排对照评审并融合两者长处，经项目所有者逐项拍板（1A / 2A / 3A / 4A / 5A / 6A）定稿。

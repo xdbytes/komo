@@ -1,0 +1,60 @@
+# Spektrum 文档总索引
+
+> 最后核对：2026-12-01（`main` 基线）。本目录是 Spektrum 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
+
+## 1. 快速导航：查什么看哪份文档
+
+| 你想了解什么 | 权威文档 | 职责定位 |
+|---|---|---|
+| **开发守则与底线**（洁净室、许可证、提交命令） | [AGENTS.md](../AGENTS.md) | 面向 AI 与开发者的协作铁律 |
+| **项目是怎么一步步开发过来的** | [development-history.md](development-history.md) | 完整开发历程（M1→M5→扩容→画质→Web→基础调参→UI 重构）与格式版本演进总表 |
+| **要做什么、不做什么、需求验收线** | [product/requirements.md](product/requirements.md) | 产品需求与验收基线（需求编号 `IN` / `SIM` / `UX` / `COL` / `OUT` / `PLT` / `PRV` / `WEB` / `PERF` / `QA`） |
+| **现在做到哪一步、接下来做什么** | [roadmap.md](roadmap.md) | 实现路线图：已完成里程碑总表 + 当前剩余待办（Web W5、M6 发版、移动端对接、远期按需池） |
+| **模块怎么分、数据怎么流、各端怎么对接** | [architecture.md](architecture.md) | 技术架构：7 个 Rust crate + `web/` + 移动私有仓边界 + 验证与依赖 |
+| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-44`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
+| **桌面端与 Web 端 UI 怎么画、交互怎么定** | [design/desktop-ui.md](design/desktop-ui.md) | 工业机械仪器风（Silver / Titanium 双主题）设计规范与双端平台差异 |
+| **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 7 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
+| **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 18 份历史实测记录索引 |
+| **历史独立审计报告** | [../audits/](../audits/) | 5 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交） |
+| **已完结的历史专项施工方案** | [archive/plans/](archive/plans/) | M4/M5、胶片扩容、画质升级、基础调参、Web 计划与 RAW 分带设计原稿（归档备查） |
+
+---
+
+## 2. 当前系统版本与核心数字速查
+
+| 项目 | 当前基线值 | 真相源 |
+|---|---|---|
+| **Rust 工具链 / Edition** | Rust `1.100.0` / Edition `2024` / `wgpu 30.0.2` / `gpui-kit =0.10.0` | `rust-toolchain.toml`、`Cargo.toml` |
+| **Cargo 工作区成员** | 7 个：`spektrum-core`、`spektrum-photo`、`spektrum-raw`、`spektrum-desktop`（bin `Spektrum`）、`spektrum-digitize`、`spektrum-web-render`、`spektrum-web-raw` | `Cargo.toml`、`docs/architecture.md` |
+| **编辑状态存档格式** | `EditState format = 9`（兼容读取 v1–v8 自动迁移） | `crates/spektrum-core/src/edit/file.rs`、`docs/specs/film-data.md` §5.7 |
+| **胶片包数据格式** | `FilmStock format = 4`（仅读 v4） | `crates/spektrum-core/src/film/stock.rs`、`docs/specs/film-data.md` §3.4 |
+| **Web 配方 URL Hash / LUT 缓存** | URL Hash `v: 2`（兼容 `v: 1`）；二进制模型缓存 `MODEL_CACHE_FORMAT_VERSION = 1` | `web/src/utils/recipeHash.ts`、`crates/spektrum-core/src/film/cache_io.rs` |
+| **胶片与印放介质库** | **34 款**胶片包（16 彩负 + 7 反转片 + 3 黑白负片 + 5 彩色反射相纸 + 1 电影正片 + 2 黑白相纸）+ **2 档**内置底片直扫 | `data/films/stocks.toml` |
+| **默认配对** | `kodak-portra-400` → `kodak-supra-endura`（彩负按品类智能匹配推荐介质） | `crates/spektrum-core/src/film/library.rs`、D-34 修订 |
+| **数字化手册与校验** | `data/datasheets/` **38 目录**（34 手册 + 4 WRATTEN 2 滤镜）；二层 `checks.toml` **141/141**；三层 `chain.toml` **322/322** | `data/datasheets/checks.toml`、`data/validation/chain.toml` |
+| **金样图** | **32 个文件**（2 显示编码 + 6 导出编码 + 8 输入转换 + 16 胶片链） | `crates/spektrum-core/testdata/golden/` |
+| **Web 静态预渲染页** | **76 个**双语路由（含 34×2 = **68 个**胶片/相纸专属 SEO 页），零第三方 CDN | `web/scripts/prerender.mjs` |
+| **性能硬底线（D-40）** | 400 万像素视口预览链路 **p95 ≤ 16 ms（60 Hz 硬底线）**，引擎 ≤ 14 ms；45 MP 全分辨率出图 **≤ 2 s**（120 Hz / ≤ 8 ms 为高刷机型加分项） | `docs/measurements/README.md`、D-40 |
+
+---
+
+## 3. 引擎书面规格（`docs/specs/`）
+
+| 规格文档 | 当前版本 | 对应代码模块 | 覆盖内容 |
+|---|---|---|---|
+| [specs/input-transform.md](specs/input-transform.md) | **v7** | `spektrum-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复、光晕源“两组统计” `halation_stats` |
+| [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43** | `spektrum-core::film`、`chain` | 光谱重建、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、非线性分卷 DIR、富士第 4 青感层、Phase 4A 瓦片颗粒、自动测光、色温/色调与影调/Oklab 色彩 |
+| [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v9** | `spektrum-core::{film::stock, edit}`、`spektrum-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v9 字段与迁移规则 |
+| [specs/display-encode.md](specs/display-encode.md) | **v5** | `spektrum-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |
+| [specs/export-encode.md](specs/export-encode.md) | **v1** | `spektrum-core::export_encode` | sRGB / Display P3 / Adobe RGB 的 8 位抖动与 16 位无抖动导出编码、自生成 ICC.1:2022 配置文件 |
+| [specs/histogram.md](specs/histogram.md) | **v1** | `spektrum-core::histogram` | 8 位输出纹理的 64 档 GPU 实时直方图与溢出计数（1,040 B 回读，供 Web 与移动端使用） |
+| [specs/demosaic.md](specs/demosaic.md) | **v1** | `spektrum-raw::demosaic` | 平方根白平衡域方向 LMMSE（绿）+ 绿引导残差插值（红/蓝）拜耳去马赛克与分带并行等价性 |
+
+---
+
+## 4. 文档维护规矩
+
+1. **改实现必同步活文档**：需求、路线图、架构、规格或决定有实质变更时，在同一次提交中更新对应的活文档，不要另起新的 `*-plan.md` 长期堆积在 `docs/` 根目录。
+2. **决定只增不删**：推翻或修订既有决定前须经项目所有者确认；修改时在 `decisions.md` 原条目更新状态、顶部速查表同步刷新，并在末尾新增或补充条目。
+3. **规格路径保持稳定**：`crates/` 与 `web/` 中大量源码注释直接引用 `docs/specs/*.md`、`docs/architecture.md`、`docs/decisions.md` 的文件名与章节号，不要随意重命名核心文档路径。
+4. **阶段计划用完归档**：后续新开大型专项（如 Web W5、M6、Phase 4B–4D）若需临时施工稿，完成后应将结论沉淀进活文档与 `development-history.md`，原施工稿移入 `docs/archive/plans/` 或清理。
