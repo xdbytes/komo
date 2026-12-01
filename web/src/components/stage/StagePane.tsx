@@ -20,6 +20,27 @@ import { GlassBadge, InstrumentDivider, KbdCap, StudioButton } from '../ui/Glass
 
 const FIT_MAT_PADDING_PX = 18;
 const SETTLE_DELAY_MS = 150;
+/** 自由缩放最大倍率（与桌面预览 `MAX_ZOOM_SCALE` 一致）。 */
+const MAX_ZOOM_SCALE = 8;
+
+/** 解析 `getComputedStyle` 给出的颜色，返回 0..1 的 RGB。 */
+function parseCssRgb(value: string): [number, number, number] | null {
+  const rgb = /rgba?\(([^)]+)\)/.exec(value);
+  if (rgb) {
+    const parts = rgb[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    if (parts.length >= 3 && parts.slice(0, 3).every(Number.isFinite)) {
+      return [parts[0] / 255, parts[1] / 255, parts[2] / 255];
+    }
+  }
+  const srgb = /color\(srgb\s+([^)]+)\)/.exec(value);
+  if (srgb) {
+    const parts = srgb[1].split(/[\s/]+/).filter(Boolean).map(Number);
+    if (parts.length >= 3 && parts.slice(0, 3).every(Number.isFinite)) {
+      return [parts[0], parts[1], parts[2]];
+    }
+  }
+  return null;
+}
 
 export function StagePane({
   canvasHostRef,
@@ -34,7 +55,9 @@ export function StagePane({
   onSetZoomMode,
   compareOriginal,
   onCompareOriginalChange,
-  onPanViewport,
+  viewportResetSeq,
+  onViewportChange,
+  onStageBackdrop,
   onCanvasResize,
   onOpenFileClick,
   onOpenFolderClick,
@@ -64,7 +87,16 @@ export function StagePane({
   onSetZoomMode: (mode: ZoomMode) => void;
   compareOriginal: boolean;
   onCompareOriginalChange: (active: boolean) => void;
-  onPanViewport: (mode: ZoomMode, panX: number, panY: number, phase: RenderPhase) => void;
+  /** 每次按钮 / 快捷键设定缩放模式时递增，观片舱据此重置倍率与平移。 */
+  viewportResetSeq: number;
+  onViewportChange: (
+    mode: ZoomMode,
+    scale: number,
+    panX: number,
+    panY: number,
+    phase: RenderPhase,
+  ) => void;
+  onStageBackdrop: (r: number, g: number, b: number, fitPadding: number) => void;
   onCanvasResize: (physW: number, physH: number) => void;
   onOpenFileClick: () => void;
   onOpenFolderClick: () => void;
@@ -90,12 +122,20 @@ export function StagePane({
   const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [isDragging, setIsDragging] = useState(false);
 
-  // 100% 视口平移偏移（物理像素），全走 ref + rAF 避免高频拖曳触发 React 重渲染
-  const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  // 视口变换（与桌面预览同一套规则）：倍率 = 屏幕物理像素 / 源图像素；平移 = 照片中心相对画布中心的物理像素偏移。
+  // 拖动、捏合等高频交互全走 ref，直接发给引擎，不触发 App 重渲染。
+  const viewRef = useRef<{ mode: ZoomMode; scale: number; panX: number; panY: number }>({
+    mode: 'fit',
+    scale: 1,
+    panX: 0,
+    panY: 0,
+  });
   const dragOriginRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
     null,
   );
   const settleTimerRef = useRef<number | null>(null);
+  const [customPct, setCustomPct] = useState<number | null>(null);
+  const pctRafRef = useRef<number | null>(null);
 
   // 监听舞台容器尺寸变化
   useLayoutEffect(() => {
@@ -115,38 +155,25 @@ export function StagePane({
     return () => ro.disconnect();
   }, []);
 
-  // 切图或退出 100% 时归零平移
-  useEffect(() => {
-    panRef.current = { x: 0, y: 0 };
-  }, [zoomMode, photoMeta?.width, photoMeta?.height]);
-
-  // 计算画布精确 CSS 尺寸：
-  // - 适应模式：保留 18 px 装裱呼吸边距，且画布严格贴合照片纵横比（消除 WebGPU clear_color 与任意衬底明暗的色差）
-  // - 100% 模式：铺满至 min(photo / dpr, stageBox)
+  // 画布始终铺满观片舱（切换缩放不改 Surface 尺寸，避免重配置闪烁）；照片落位、装裱留白与画面外衬底由引擎绘制。
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  let canvasCssW = Math.max(1, stageBox.w);
-  let canvasCssH = Math.max(1, stageBox.h);
-  let fitZoomPct: number | null = null;
-
-  if (photoMeta && stageBox.w > 0 && stageBox.h > 0) {
-    const pw = Math.max(1, photoMeta.width);
-    const ph = Math.max(1, photoMeta.height);
-    const availFitW = Math.max(1, stageBox.w - FIT_MAT_PADDING_PX * 2);
-    const availFitH = Math.max(1, stageBox.h - FIT_MAT_PADDING_PX * 2);
-    const fitScaleCss = Math.min(availFitW / pw, availFitH / ph);
-    fitZoomPct = Math.max(1, Math.round(fitScaleCss * dpr * 100));
-
-    if (zoomMode === 'fit') {
-      canvasCssW = Math.max(1, Math.round(pw * fitScaleCss));
-      canvasCssH = Math.max(1, Math.round(ph * fitScaleCss));
-    } else {
-      canvasCssW = Math.max(1, Math.min(Math.round(stageBox.w), Math.round(pw / dpr)));
-      canvasCssH = Math.max(1, Math.min(Math.round(stageBox.h), Math.round(ph / dpr)));
-    }
-  }
-
+  const canvasCssW = Math.max(1, Math.round(stageBox.w));
+  const canvasCssH = Math.max(1, Math.round(stageBox.h));
   const canvasPhysW = Math.max(1, Math.round(canvasCssW * dpr));
   const canvasPhysH = Math.max(1, Math.round(canvasCssH * dpr));
+  const fitPaddingPhys = FIT_MAT_PADDING_PX * dpr;
+
+  // 「适应」倍率（与引擎 `fit_scale` 同一公式）
+  const fitScale =
+    photoMeta && stageBox.w > 0 && stageBox.h > 0
+      ? Math.min(
+          Math.max(1, canvasPhysW - fitPaddingPhys * 2) / Math.max(1, photoMeta.width),
+          Math.max(1, canvasPhysH - fitPaddingPhys * 2) / Math.max(1, photoMeta.height),
+        )
+      : null;
+  const fitZoomPct = fitScale !== null ? Math.max(1, Math.round(fitScale * 100)) : null;
+  const fitScaleRef = useRef(1);
+  fitScaleRef.current = fitScale ?? 1;
 
   // 同步 WebGPU Surface 物理像素尺寸
   useEffect(() => {
@@ -154,11 +181,57 @@ export function StagePane({
     onCanvasResize(canvasPhysW, canvasPhysH);
   }, [isEngineReady, stageBox.w, stageBox.h, canvasPhysW, canvasPhysH, onCanvasResize]);
 
+  // 画面外衬底色跟随页面实际衬底（主题、衬底切换时重读），保证铺满画布后与观片舱零色差
+  useEffect(() => {
+    const el = stageAreaRef.current;
+    if (!el || !isEngineReady || !hasPhoto) return;
+    const push = () => {
+      const rgb = parseCssRgb(getComputedStyle(el).backgroundColor);
+      if (rgb) onStageBackdrop(rgb[0], rgb[1], rgb[2], fitPaddingPhys);
+    };
+    push();
+    const mo = new MutationObserver(push);
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'data-theme', 'data-stage-mat', 'style'],
+    });
+    return () => mo.disconnect();
+  }, [isEngineReady, hasPhoto, stageMat, fitPaddingPhys, onStageBackdrop]);
+
+  // 外部（按钮、快捷键）设定了缩放模式：重置为对应的倍率并居中（App 已把同样的视口发给引擎）
+  const zoomModePropRef = useRef(zoomMode);
+  zoomModePropRef.current = zoomMode;
+  useEffect(() => {
+    const mode = zoomModePropRef.current;
+    viewRef.current = {
+      mode,
+      scale: mode === 'actual' ? 1 : fitScaleRef.current,
+      panX: 0,
+      panY: 0,
+    };
+    setCustomPct(null);
+  }, [viewportResetSeq]);
+
+  useEffect(() => {
+    viewRef.current = { mode: 'fit', scale: fitScaleRef.current, panX: 0, panY: 0 };
+    setCustomPct(null);
+  }, [photoMeta?.width, photoMeta?.height]);
+
+  const effectiveScale = useCallback(() => {
+    const v = viewRef.current;
+    return v.mode === 'fit' ? fitScaleRef.current : v.mode === 'actual' ? 1 : v.scale;
+  }, []);
+
+  // 温和的防丢失边界：允许把照片自由拖到画布任意位置，同时保证至少留有一小块在画布内（与桌面一致）
   const clampPan = useCallback(
-    (x: number, y: number) => {
+    (scale: number, x: number, y: number) => {
       if (!photoMeta) return { x: 0, y: 0 };
-      const maxX = Math.max(0, (photoMeta.width - canvasPhysW) * 0.5);
-      const maxY = Math.max(0, (photoMeta.height - canvasPhysH) * 0.5);
+      const pw = photoMeta.width * scale;
+      const ph = photoMeta.height * scale;
+      const keepX = Math.min(pw * 0.5, 64);
+      const keepY = Math.min(ph * 0.5, 64);
+      const maxX = Math.max(0, canvasPhysW * 0.5 + pw * 0.5 - keepX);
+      const maxY = Math.max(0, canvasPhysH * 0.5 + ph * 0.5 - keepY);
       return {
         x: Math.max(-maxX, Math.min(maxX, x)),
         y: Math.max(-maxY, Math.min(maxY, y)),
@@ -167,60 +240,164 @@ export function StagePane({
     [photoMeta, canvasPhysW, canvasPhysH],
   );
 
-  const scheduleSettle = useCallback(
-    (mode: ZoomMode) => {
-      if (settleTimerRef.current !== null) {
-        window.clearTimeout(settleTimerRef.current);
-      }
-      settleTimerRef.current = window.setTimeout(() => {
-        settleTimerRef.current = null;
-        onPanViewport(mode, panRef.current.x, panRef.current.y, 'settled');
-      }, SETTLE_DELAY_MS);
-    },
-    [onPanViewport],
-  );
+  const scheduleSettle = useCallback(() => {
+    if (settleTimerRef.current !== null) {
+      window.clearTimeout(settleTimerRef.current);
+    }
+    settleTimerRef.current = window.setTimeout(() => {
+      settleTimerRef.current = null;
+      const v = viewRef.current;
+      onViewportChange(v.mode, v.scale, v.panX, v.panY, 'settled');
+    }, SETTLE_DELAY_MS);
+  }, [onViewportChange]);
 
   useEffect(() => {
     return () => {
       if (settleTimerRef.current !== null) {
         window.clearTimeout(settleTimerRef.current);
       }
+      if (pctRafRef.current !== null) {
+        window.cancelAnimationFrame(pctRafRef.current);
+      }
     };
   }, []);
 
-  // 非被动 wheel 监听：支持 100% 下触控板双指平移 + Ctrl 捏合/滚轮缩放切换
+  /** 提交新的视口：吸附到适应 / 100%（与桌面 `sync_zoom_mode` 一致），发给引擎，倍率读数按帧合并刷新。 */
+  const commitView = useCallback(
+    (scale: number, panX: number, panY: number, phase: RenderPhase) => {
+      const fit = fitScaleRef.current;
+      const centered = Math.abs(panX) < 0.5 && Math.abs(panY) < 0.5;
+      let mode: ZoomMode;
+      if (centered && Math.abs(scale - fit) / Math.max(fit, 1e-6) < 0.005) {
+        mode = 'fit';
+        scale = fit;
+        panX = 0;
+        panY = 0;
+      } else if (Math.abs(scale - 1) < 0.005) {
+        mode = 'actual';
+        scale = 1;
+      } else {
+        mode = 'custom';
+      }
+      viewRef.current = { mode, scale, panX, panY };
+      onViewportChange(mode, scale, panX, panY, phase);
+      if (pctRafRef.current === null) {
+        pctRafRef.current = window.requestAnimationFrame(() => {
+          pctRafRef.current = null;
+          const v = viewRef.current;
+          setCustomPct(v.mode === 'custom' ? Math.max(1, Math.round(v.scale * 100)) : null);
+        });
+      }
+    },
+    [onViewportChange],
+  );
+
+  /** 以画布上某点（视口 CSS 坐标）为锚点缩放到新倍率。 */
+  const zoomToScale = useCallback(
+    (target: number, clientX: number, clientY: number, phase: RenderPhase) => {
+      const el = stageAreaRef.current;
+      if (!el || !photoMeta) return;
+      const fit = fitScaleRef.current;
+      const minScale = Math.min(0.1, Math.max(0.02, fit * 0.25));
+      const oldScale = effectiveScale();
+      const newScale = Math.min(MAX_ZOOM_SCALE, Math.max(minScale, target));
+      if (Math.abs(newScale - oldScale) < 1e-6) return;
+      const rect = el.getBoundingClientRect();
+      const curDpr = window.devicePixelRatio || 1;
+      const ax = (clientX - rect.left) * curDpr - canvasPhysW * 0.5;
+      const ay = (clientY - rect.top) * curDpr - canvasPhysH * 0.5;
+      const v = viewRef.current;
+      const oldPanX = v.mode === 'fit' ? 0 : v.panX;
+      const oldPanY = v.mode === 'fit' ? 0 : v.panY;
+      const ratio = newScale / Math.max(oldScale, 1e-6);
+      const pan = clampPan(newScale, ax - (ax - oldPanX) * ratio, ay - (ay - oldPanY) * ratio);
+      commitView(newScale, pan.x, pan.y, phase);
+    },
+    [photoMeta, canvasPhysW, canvasPhysH, clampPan, commitView, effectiveScale],
+  );
+
+  // 非被动 wheel 监听：触控板捏合 / Ctrl(⌘)+滚轮以指针为锚点连续缩放；放大状态下双指平移
   useEffect(() => {
     const el = stageAreaRef.current;
     if (!el || !photoMeta) return;
     const onWheel = (e: WheelEvent) => {
-      // 触控板捏合（浏览器派发 ctrlKey = true 的 wheel 事件）
+      // 触控板捏合（Chromium / Firefox 派发 ctrlKey = true 的 wheel 事件，deltaY ≈ -100·ln(倍率变化)）
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        if (e.deltaY < -3 && zoomMode !== 'actual') {
-          onSetZoomMode('actual');
-        } else if (e.deltaY > 3 && zoomMode !== 'fit') {
-          onSetZoomMode('fit');
+        let factor: number;
+        if (e.deltaMode === 1) {
+          factor = Math.exp(-e.deltaY * 0.14);
+        } else if (Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY)) {
+          // 鼠标滚轮一格（像素模式下常见 ±100）：每格约 15%
+          factor = Math.exp(-Math.sign(e.deltaY) * 0.14);
+        } else {
+          factor = Math.exp(-e.deltaY / 100);
         }
+        factor = Math.min(2, Math.max(0.5, factor));
+        zoomToScale(effectiveScale() * factor, e.clientX, e.clientY, 'interactive');
+        scheduleSettle();
         return;
       }
 
-      if (zoomMode === 'actual') {
+      const v = viewRef.current;
+      if (v.mode !== 'fit') {
         e.preventDefault();
         const curDpr = window.devicePixelRatio || 1;
-        const clamped = clampPan(
-          panRef.current.x - e.deltaX * curDpr,
-          panRef.current.y - e.deltaY * curDpr,
-        );
-        if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
-          panRef.current = clamped;
-          onPanViewport('actual', clamped.x, clamped.y, 'interactive');
-          scheduleSettle('actual');
+        const clamped = clampPan(v.scale, v.panX - e.deltaX * curDpr, v.panY - e.deltaY * curDpr);
+        if (clamped.x !== v.panX || clamped.y !== v.panY) {
+          commitView(v.scale, clamped.x, clamped.y, 'interactive');
+          scheduleSettle();
         }
       }
     };
+
+    // Safari 触控板捏合走非标准 gesture* 事件（scale 为本次手势累计倍率）
+    let gestureLast = 1;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      gestureLast = 1;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      const gs = typeof g.scale === 'number' && g.scale > 0 ? g.scale : 1;
+      const factor = gs / gestureLast;
+      gestureLast = gs;
+      const rect = el.getBoundingClientRect();
+      zoomToScale(
+        effectiveScale() * factor,
+        g.clientX ?? rect.left + rect.width / 2,
+        g.clientY ?? rect.top + rect.height / 2,
+        'interactive',
+      );
+      scheduleSettle();
+    };
+    const onGestureEnd = (e: Event) => {
+      e.preventDefault();
+      scheduleSettle();
+    };
+
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [photoMeta, zoomMode, clampPan, onPanViewport, onSetZoomMode, scheduleSettle]);
+    el.addEventListener('gesturestart', onGestureStart, { passive: false } as AddEventListenerOptions);
+    el.addEventListener('gesturechange', onGestureChange, { passive: false } as AddEventListenerOptions);
+    el.addEventListener('gestureend', onGestureEnd, { passive: false } as AddEventListenerOptions);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', onGestureStart);
+      el.removeEventListener('gesturechange', onGestureChange);
+      el.removeEventListener('gestureend', onGestureEnd);
+    };
+  }, [photoMeta, clampPan, commitView, effectiveScale, scheduleSettle, zoomToScale]);
+
+  // 观片舱尺寸变化时，自由倍率 / 100% 下把平移重新夹回边界
+  useEffect(() => {
+    const v = viewRef.current;
+    if (v.mode === 'fit' || !photoMeta) return;
+    const clamped = clampPan(v.scale, v.panX, v.panY);
+    if (clamped.x !== v.panX || clamped.y !== v.panY) {
+      commitView(v.scale, clamped.x, clamped.y, 'settled');
+    }
+  }, [canvasPhysW, canvasPhysH, photoMeta, clampPan, commitView]);
 
   const matName =
     stageMat === 'neutral-gray'
@@ -316,6 +493,13 @@ export function StagePane({
               >
                 <Contrast className="h-[13.5px] w-[13.5px]" strokeWidth={1.75} />
               </StudioButton>
+
+              {/* 自由倍率读数（捏合 / Ctrl+滚轮缩放后） */}
+              {zoomMode === 'custom' && customPct !== null && (
+                <span className="font-mono-nums min-w-[36px] text-right text-[11px] text-studio-muted">
+                  {customPct}%
+                </span>
+              )}
 
               {/* 双段缩放选择器：适应 XX% | 100% */}
               <div className="instrument-recessed inline-flex shrink-0 items-center gap-[2px] p-[2px]">
@@ -468,32 +652,40 @@ export function StagePane({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-b-pane-inner bg-studio-bezel p-1.5">
         <div
           ref={stageAreaRef}
-          onDoubleClick={() => {
+          onDoubleClick={(e) => {
             if (!hasPhoto) return;
-            onSetZoomMode(zoomMode === 'fit' ? 'actual' : 'fit');
+            // 适应或缩小状态：以双击位置为锚点切到 100%；已在 100% 或放大状态：复位适应
+            if (viewRef.current.mode === 'fit' || effectiveScale() < 0.98) {
+              zoomToScale(1, e.clientX, e.clientY, 'settled');
+            } else {
+              onSetZoomMode('fit');
+            }
           }}
           onPointerDown={(e) => {
-            if (!hasPhoto || zoomMode !== 'actual' || e.button !== 0 || e.detail >= 2) return;
+            if (!hasPhoto || viewRef.current.mode === 'fit' || e.button !== 0 || e.detail >= 2) {
+              return;
+            }
             e.currentTarget.setPointerCapture(e.pointerId);
             setIsDragging(true);
             dragOriginRef.current = {
               startX: e.clientX,
               startY: e.clientY,
-              origX: panRef.current.x,
-              origY: panRef.current.y,
+              origX: viewRef.current.panX,
+              origY: viewRef.current.panY,
             };
           }}
           onPointerMove={(e) => {
             const orig = dragOriginRef.current;
-            if (!orig || zoomMode !== 'actual') return;
+            const v = viewRef.current;
+            if (!orig || v.mode === 'fit') return;
             const curDpr = window.devicePixelRatio || 1;
             const clamped = clampPan(
+              v.scale,
               orig.origX + (e.clientX - orig.startX) * curDpr,
               orig.origY + (e.clientY - orig.startY) * curDpr,
             );
-            if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
-              panRef.current = clamped;
-              onPanViewport('actual', clamped.x, clamped.y, 'interactive');
+            if (clamped.x !== v.panX || clamped.y !== v.panY) {
+              commitView(v.scale, clamped.x, clamped.y, 'interactive');
             }
           }}
           onPointerUp={(e) => {
@@ -503,18 +695,18 @@ export function StagePane({
             if (e.currentTarget.hasPointerCapture(e.pointerId)) {
               e.currentTarget.releasePointerCapture(e.pointerId);
             }
-            scheduleSettle('actual');
+            scheduleSettle();
           }}
           onPointerCancel={() => {
             if (!dragOriginRef.current) return;
             dragOriginRef.current = null;
             setIsDragging(false);
-            scheduleSettle('actual');
+            scheduleSettle();
           }}
           className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-canvas ${
             hasPhoto ? 'bg-studio-stage' : 'bg-studio-bezel'
           } ${
-            hasPhoto && zoomMode === 'actual'
+            hasPhoto && zoomMode !== 'fit'
               ? isDragging
                 ? 'cursor-grabbing'
                 : 'cursor-grab'
@@ -524,7 +716,7 @@ export function StagePane({
           {/* 始终挂载的 WebGPU OffscreenCanvas 宿主 */}
           <div
             ref={canvasHostRef}
-            className={`relative shrink-0 overflow-hidden transition-opacity duration-150 ${
+            className={`absolute left-0 top-0 overflow-hidden transition-opacity duration-150 ${
               hasPhoto ? 'opacity-100' : 'pointer-events-none opacity-0'
             }`}
             style={{

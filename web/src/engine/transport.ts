@@ -281,8 +281,13 @@ class WorkerRenderTransport implements RenderTransport {
     return this.call<EditState>({ type: 'validateState', state });
   }
 
+  setStageBackdrop(r: number, g: number, b: number, fitPadding: number) {
+    this.worker?.postMessage({ type: 'setStageBackdrop', r, g, b, fitPadding });
+  }
+
   setViewport(
     zoomMode: ZoomMode,
+    scale: number,
     panX: number,
     panY: number,
     compareOriginal: boolean,
@@ -291,6 +296,7 @@ class WorkerRenderTransport implements RenderTransport {
     this.worker?.postMessage({
       type: 'setViewport',
       zoomMode,
+      scale,
       panX,
       panY,
       compareOriginal,

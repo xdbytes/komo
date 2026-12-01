@@ -2224,11 +2224,31 @@ impl Editor {
             .flex_none()
             .items_center()
             .gap_1p5()
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_1p5()
+                    .ml_0p5()
+                    .child(
+                        brand_icon_small()
+                            .flex_none()
+                            .size(px(18.0))
+                            .rounded(px(4.0)),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(tokens.text_primary)
+                            .child("Spektrum"),
+                    ),
+            )
             .when(self.fixed_preview.is_none(), |row| {
                 row.child(
                     h_flex()
                         .items_center()
                         .gap_0p5()
+                        .ml_1()
                         .on_mouse_down(MouseButton::Left, |_, window, cx| {
                             window.prevent_default();
                             cx.stop_propagation();
@@ -2279,26 +2299,7 @@ impl Editor {
                                 })),
                         ),
                 )
-            })
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_1p5()
-                    .ml_0p5()
-                    .child(
-                        brand_icon_small()
-                            .flex_none()
-                            .size(px(18.0))
-                            .rounded(px(4.0)),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(tokens.text_primary)
-                            .child("Spektrum"),
-                    ),
-            );
+            });
 
         let right = h_flex()
             .flex_none()

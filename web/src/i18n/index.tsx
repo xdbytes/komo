@@ -62,12 +62,13 @@ export function I18nProvider({
   children: ReactNode;
 }) {
   const [locale, setLocaleState] = useState<LocaleCode>(() => loadInitialLocale(initialLocale));
-
-  useEffect(() => {
-    if (initialLocale && initialLocale !== locale) {
-      setLocaleState(initialLocale);
-    }
-  }, [initialLocale, locale]);
+  // 只在路由给的语言本身变化时才跟随它；不能拿它和当前 locale 比，
+  // 否则用户在暗房内切换语言后会被立刻改回路由语言（URL 已改写，刷新后才生效）。
+  const [syncedInitial, setSyncedInitial] = useState(initialLocale);
+  if (initialLocale !== syncedInitial) {
+    setSyncedInitial(initialLocale);
+    if (initialLocale) setLocaleState(initialLocale);
+  }
 
   const setLocale = useCallback(
     (next: LocaleCode) => {

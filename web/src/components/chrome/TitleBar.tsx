@@ -16,7 +16,7 @@ import {
   PanelRightOpen,
   Redo2,
   Share,
-  SlidersHorizontal,
+  Settings,
   Sun,
   Undo2,
 } from 'lucide-react';
@@ -111,9 +111,14 @@ export function TitleBar({
   return (
     <header className="relative z-20 flex w-full shrink-0 flex-col bg-studio-chassis">
       <div className="flex h-titlebar w-full shrink-0 items-center justify-between gap-2.5 px-2.5">
-        {/* 左区：三枚面板折叠按钮 + Spektrum 18 px 徽标与字标 + 克制静态站导航 */}
+        {/* 左区：Spektrum 18 px 徽标与字标（最前）+ 三枚面板折叠按钮 + 克制静态站导航 */}
         <div className="flex shrink-0 items-center gap-1.5">
-          <div className="flex items-center gap-0.5">
+          <div className="ml-0.5 flex items-center gap-1.5">
+            <BrandIcon size={18} className="rounded-[4px]" />
+            <span className="text-xs font-semibold tracking-[-0.01em] text-studio-fg">Spektrum</span>
+          </div>
+
+          <div className="ml-1 flex items-center gap-0.5">
             <StudioButton
               onClick={onToggleSidebar}
               title={`${t('command.toggle_sidebar')} (${kSidebar})`}
@@ -150,11 +155,6 @@ export function TitleBar({
                 <PanelRightOpen className="h-[15px] w-[15px]" strokeWidth={1.75} />
               )}
             </StudioButton>
-          </div>
-
-          <div className="ml-1 flex items-center gap-1.5">
-            <BrandIcon size={18} className="rounded-[4px]" />
-            <span className="text-xs font-semibold tracking-[-0.01em] text-studio-fg">Spektrum</span>
           </div>
 
           <InstrumentDivider vertical className="ml-1.5 hidden h-3.5 md:block" />
@@ -248,7 +248,7 @@ export function TitleBar({
               aria-label={t('web.appearance_and_language')}
               aria-expanded={settingsOpen}
             >
-              <SlidersHorizontal className="h-[14px] w-[14px]" strokeWidth={1.75} />
+              <Settings className="h-[14px] w-[14px]" strokeWidth={1.75} />
             </StudioButton>
 
             {settingsOpen && (

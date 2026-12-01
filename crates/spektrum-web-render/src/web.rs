@@ -514,6 +514,13 @@ pub struct WebEngine {
     photo: Option<LoadedPhoto>,
     pending_raw: Option<PendingRaw>,
     photo_gen: u64,
+    /// 上一帧整幅渲染的结果（自由缩放 `< REGION_RENDER_THRESHOLD` 时，拖动 / 捏合中照片与参数没变就直接复用，
+    /// 只由 Blit 做 GPU 变换，不重跑流水线）。内容只保证到下一次调度器渲染之前，所以任何别的渲染都会清掉它。
+    full_frame: Option<FullFrame>,
+    /// 画面外的观片舱衬底色（与页面 `--stage-surface` 一致，由外壳设置）。
+    stage_clear: [f32; 4],
+    /// 「适应」模式四周的装裱留白（画布物理像素）。
+    fit_padding: f64,
     history: History,
     preview_state: EditState,
     paper_locked: bool,
@@ -746,6 +753,9 @@ impl WebEngine {
             photo: None,
             pending_raw: None,
             photo_gen: 0,
+            full_frame: None,
+            stage_clear: BlitRect::STAGE_GRAY,
+            fit_padding: 0.0,
             history: History::new(initial_state.clone()),
             preview_state: initial_state,
             paper_locked: false,
@@ -1244,16 +1254,29 @@ impl WebEngine {
     // 实时渲染上屏（严格遵循 W0 结论：rAF 零拷贝同步提交，绝不每帧 await onSubmittedWorkDone）
     // -----------------------------------------------------------------------
 
+    /// 设置画面外的观片舱衬底色（显示编码值 0..1，与页面衬底一致）和「适应」模式的装裱留白（画布物理像素）。
+    pub fn set_stage_backdrop(&mut self, r: f32, g: f32, b: f32, fit_padding: f64) {
+        self.stage_clear = [r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0), 1.0];
+        self.fit_padding = fit_padding.max(0.0);
+    }
+
     /// 渲染当前照片到 WebGPU Surface 并立即 `present()`（同步、零 GPU 阻塞等待）。
     ///
+    /// 画布始终铺满观片舱，照片按倍率与平移落位（与桌面预览同一套视口规则）：
     /// - `phase_str`: `"interactive"` 或 `"settled"`；
-    /// - `zoom_mode`: `"fit"`（整幅适应画布）或 `"actual"`（100% 原像素局部视口，继承 D-40 补充一）；
-    /// - `pan_x` / `pan_y`: 100% 模式下相对居中位置的物理像素偏移；
+    /// - `zoom_mode`: `"fit"`（适应，倍率由画布与装裱留白推出、居中）、`"actual"`（100%，倍率 1）
+    ///   或 `"custom"`（自由倍率，用 `scale`）；
+    /// - `scale`: 屏幕物理像素 / 源图像素，只在 `"custom"` 下使用；
+    /// - `pan_x` / `pan_y`: 照片中心相对画布中心的物理像素偏移（`"fit"` 下忽略）；
     /// - `compare_original`: 为 `true` 时执行匹配曝光原图对比（D-37，走引擎 `with_exposure_ev`）。
+    ///
+    /// 倍率 `>= REGION_RENDER_THRESHOLD` 时按可见源图矩形做 1:1 局部渲染；更小时渲染整幅，
+    /// 拖动 / 捏合中复用上一帧整幅结果只做 GPU 变换，停手（`"settled"`）再按实际尺寸补全。
     pub fn render_frame(
         &mut self,
         phase_str: &str,
         zoom_mode: &str,
+        scale: f64,
         pan_x: f64,
         pan_y: f64,
         compare_original: bool,
@@ -1272,50 +1295,34 @@ impl WebEngine {
         } else {
             Phase::Settled
         };
+        let view = self.resolve_view(
+            photo_size, canvas_w, canvas_h, zoom_mode, scale, pan_x, pan_y,
+        );
 
         let t0 = performance_now();
         let (out_texture, blit_rect, render_w, render_h) = if compare_original {
+            self.full_frame = None;
             self.render_original_texture(
                 &photo_texture,
                 &photo_color_space,
                 photo_size,
                 canvas_w,
                 canvas_h,
-                zoom_mode,
-                pan_x,
-                pan_y,
+                view,
             )
-        } else if zoom_mode == "actual" {
-            let Some(res) =
-                self.render_actual_region(photo_size, canvas_w, canvas_h, phase, pan_x, pan_y)
+        } else if view.scale >= REGION_RENDER_THRESHOLD {
+            self.full_frame = None;
+            let Some(res) = self.render_region_view(photo_size, canvas_w, canvas_h, phase, view)
             else {
                 return Ok(r#"{"rendered":false}"#.to_string());
             };
             res
         } else {
-            let display = fit_viewport_size(photo_size, canvas_w, canvas_h);
-            let seq = self.clock.issue();
-            let gpu = Gpu {
-                device: &self.device,
-                queue: &self.queue,
-            };
-            let Some(rendered) = self.scheduler.render(
-                gpu,
-                RenderRequest {
-                    seq,
-                    phase,
-                    state: self.preview_state.clone(),
-                    display,
-                },
-                &self.clock,
-            ) else {
+            let Some(res) = self.render_full_view(photo_size, canvas_w, canvas_h, phase, view)
+            else {
                 return Ok(r#"{"rendered":false}"#.to_string());
             };
-            let rect =
-                BlitRect::fit_centered(photo_size.width, photo_size.height, canvas_w, canvas_h);
-            let rw = rendered.texture.width();
-            let rh = rendered.texture.height();
-            (rendered.texture, rect, rw, rh)
+            res
         };
 
         let frame = match self.surface.get_current_texture() {
@@ -1398,35 +1405,49 @@ impl WebEngine {
         self.pending_histogram.take()
     }
 
-    fn render_actual_region(
+    /// 把外壳给的缩放模式解析成实际倍率与平移（画布物理像素）。
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_view(
+        &self,
+        photo_size: Size,
+        canvas_w: u32,
+        canvas_h: u32,
+        zoom_mode: &str,
+        scale: f64,
+        pan_x: f64,
+        pan_y: f64,
+    ) -> ViewTransform {
+        match zoom_mode {
+            "fit" => ViewTransform {
+                scale: fit_scale(photo_size, canvas_w, canvas_h, self.fit_padding),
+                pan: (0.0, 0.0),
+            },
+            "actual" => ViewTransform {
+                scale: 1.0,
+                pan: (pan_x, pan_y),
+            },
+            _ => ViewTransform {
+                scale: if scale.is_finite() && scale > 0.0 {
+                    scale.clamp(MIN_VIEW_SCALE, MAX_VIEW_SCALE)
+                } else {
+                    1.0
+                },
+                pan: (pan_x, pan_y),
+            },
+        }
+    }
+
+    /// 倍率 `>= REGION_RENDER_THRESHOLD`：按可见源图矩形向引擎请求 1:1 局部渲染，再由 Blit 按倍率落位。
+    fn render_region_view(
         &mut self,
         photo_size: Size,
         canvas_w: u32,
         canvas_h: u32,
         phase: Phase,
-        pan_x: f64,
-        pan_y: f64,
+        view: ViewTransform,
     ) -> Option<(wgpu::Texture, BlitRect, u32, u32)> {
-        let cw = f64::from(canvas_w);
-        let ch = f64::from(canvas_h);
-        let pw = f64::from(photo_size.width);
-        let ph = f64::from(photo_size.height);
-
-        let photo_left = (cw - pw) * 0.5 + pan_x;
-        let photo_top = (ch - ph) * 0.5 + pan_y;
-
-        let vis_cx0 = photo_left.max(0.0);
-        let vis_cy0 = photo_top.max(0.0);
-        let vis_cx1 = (photo_left + pw).min(cw);
-        let vis_cy1 = (photo_top + ph).min(ch);
-        if vis_cx1 <= vis_cx0 || vis_cy1 <= vis_cy0 {
-            return None;
-        }
-
-        let vis_px0 = (vis_cx0 - photo_left).clamp(0.0, pw);
-        let vis_py0 = (vis_cy0 - photo_top).clamp(0.0, ph);
-        let vis_px1 = (vis_cx1 - photo_left).clamp(0.0, pw);
-        let vis_py1 = (vis_cy1 - photo_top).clamp(0.0, ph);
+        let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
+        let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
 
         let ox = (vis_px0.floor() as u32).min(photo_size.width.saturating_sub(1));
         let oy = (vis_py0.floor() as u32).min(photo_size.height.saturating_sub(1));
@@ -1461,17 +1482,109 @@ impl WebEngine {
 
         let rect = BlitRect {
             src_uv: [u0, v0, u_span, v_span],
-            dst_rect: [
-                (vis_cx0 / cw) as f32,
-                (vis_cy0 / ch) as f32,
-                ((vis_cx1 - vis_cx0) / cw) as f32,
-                ((vis_cy1 - vis_cy0) / ch) as f32,
-            ],
-            clear_color: BlitRect::STAGE_GRAY,
+            dst_rect: vis.dst_rect(canvas_w, canvas_h),
+            clear_color: self.stage_clear,
         };
         let rw = rendered.texture.width();
         let rh = rendered.texture.height();
         Some((rendered.texture, rect, rw, rh))
+    }
+
+    /// 倍率 `< REGION_RENDER_THRESHOLD`：渲染整幅（照片整张在画布内时按实际显示尺寸，否则按适应画布的尺寸，
+    /// 与桌面一致），由 Blit 按倍率与平移落位。拖动 / 捏合中照片与参数没变就复用上一帧，不重跑流水线。
+    fn render_full_view(
+        &mut self,
+        photo_size: Size,
+        canvas_w: u32,
+        canvas_h: u32,
+        phase: Phase,
+        view: ViewTransform,
+    ) -> Option<(wgpu::Texture, BlitRect, u32, u32)> {
+        let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
+        let pw = f64::from(photo_size.width);
+        let ph = f64::from(photo_size.height);
+        let shown_w = pw * view.scale;
+        let shown_h = ph * view.scale;
+        let fully_inside =
+            shown_w <= f64::from(canvas_w) + 0.5 && shown_h <= f64::from(canvas_h) + 0.5;
+        let display = if fully_inside {
+            Size::new(
+                (shown_w.round() as u32).clamp(1, photo_size.width.max(1)),
+                (shown_h.round() as u32).clamp(1, photo_size.height.max(1)),
+            )
+        } else {
+            fit_viewport_size(photo_size, canvas_w, canvas_h)
+        };
+
+        // 拖动 / 捏合中（Interactive）：照片与参数没变、上一帧最多放大 2 倍就够用时直接复用；
+        // 停手（Settled）：只复用同尺寸的满分辨率结果。
+        let reusable = self.full_frame.as_ref().is_some_and(|f| {
+            f.photo_gen == self.photo_gen
+                && f.state == self.preview_state
+                && if phase == Phase::Interactive {
+                    f.display.width.saturating_mul(2) >= display.width
+                        && f.display.height.saturating_mul(2) >= display.height
+                } else {
+                    f.display == display && f.phase == Phase::Settled
+                }
+        });
+        let texture = if reusable {
+            self.full_frame.as_ref().map(|f| f.texture.clone())?
+        } else {
+            self.full_frame = None;
+            let seq = self.clock.issue();
+            let gpu = Gpu {
+                device: &self.device,
+                queue: &self.queue,
+            };
+            let rendered = self.scheduler.render(
+                gpu,
+                RenderRequest {
+                    seq,
+                    phase,
+                    state: self.preview_state.clone(),
+                    display,
+                },
+                &self.clock,
+            )?;
+            self.full_frame = Some(FullFrame {
+                photo_gen: self.photo_gen,
+                state: self.preview_state.clone(),
+                display,
+                phase,
+                texture: rendered.texture.clone(),
+            });
+            rendered.texture
+        };
+
+        let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
+        let mut dst = vis.dst_rect(canvas_w, canvas_h);
+        // 整张照片按原尺寸显示时，起点对齐物理像素，避免 Blit 半像素重采样发虚。
+        if fully_inside && texture.width() == display.width && texture.height() == display.height {
+            let cw = f64::from(canvas_w);
+            let ch = f64::from(canvas_h);
+            let left = vis.photo_left.round();
+            let top = vis.photo_top.round();
+            dst = [
+                (left / cw) as f32,
+                (top / ch) as f32,
+                (f64::from(display.width) / cw) as f32,
+                (f64::from(display.height) / ch) as f32,
+            ];
+        }
+        let rect = BlitRect {
+            src_uv: [
+                (vis_px0 / pw) as f32,
+                (vis_py0 / ph) as f32,
+                ((vis_px1 - vis_px0) / pw) as f32,
+                ((vis_py1 - vis_py0) / ph) as f32,
+            ],
+            dst_rect: dst,
+            clear_color: self.stage_clear,
+        };
+        let rw = texture.width();
+        let rh = texture.height();
+        Some((texture, rect, rw, rh))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1482,9 +1595,7 @@ impl WebEngine {
         photo_size: Size,
         canvas_w: u32,
         canvas_h: u32,
-        zoom_mode: &str,
-        pan_x: f64,
-        pan_y: f64,
+        view: ViewTransform,
     ) -> (wgpu::Texture, BlitRect, u32, u32) {
         let input = self
             .original_input
@@ -1492,44 +1603,33 @@ impl WebEngine {
         let matched = color_space.with_exposure_ev(self.preview_state.film.exposure);
         input.set_color_space(&self.queue, &matched);
 
-        let (target_size, blit_rect) = if zoom_mode == "actual" {
-            // 100% 模式下先渲染完整缩小图或全图视口（原图对比跳过昂贵空间核，速度极快）。
-            let cw = f64::from(canvas_w);
-            let ch = f64::from(canvas_h);
-            let pw = f64::from(photo_size.width);
-            let ph = f64::from(photo_size.height);
-            let photo_left = (cw - pw) * 0.5 + pan_x;
-            let photo_top = (ch - ph) * 0.5 + pan_y;
-            let vis_cx0 = photo_left.max(0.0);
-            let vis_cy0 = photo_top.max(0.0);
-            let vis_cx1 = (photo_left + pw).min(cw);
-            let vis_cy1 = (photo_top + ph).min(ch);
-            let vis_px0 = (vis_cx0 - photo_left).clamp(0.0, pw);
-            let vis_py0 = (vis_cy0 - photo_top).clamp(0.0, ph);
-            let vis_px1 = (vis_cx1 - photo_left).clamp(0.0, pw);
-            let vis_py1 = (vis_cy1 - photo_top).clamp(0.0, ph);
-            let fit = fit_viewport_size(photo_size, canvas_w.max(2048), canvas_h.max(2048));
-            let rect = BlitRect {
-                src_uv: [
-                    (vis_px0 / pw) as f32,
-                    (vis_py0 / ph) as f32,
-                    ((vis_px1 - vis_px0) / pw) as f32,
-                    ((vis_py1 - vis_py0) / ph) as f32,
-                ],
-                dst_rect: [
-                    (vis_cx0 / cw) as f32,
-                    (vis_cy0 / ch) as f32,
-                    ((vis_cx1 - vis_cx0) / cw) as f32,
-                    ((vis_cy1 - vis_cy0) / ch) as f32,
-                ],
-                clear_color: BlitRect::STAGE_GRAY,
-            };
-            (fit, rect)
+        // 原图对比跳过昂贵空间核，速度极快：放大时渲染不小于 2048 的整幅缩小图，再按倍率与平移落位。
+        let pw = f64::from(photo_size.width);
+        let ph = f64::from(photo_size.height);
+        let target_size = if view.scale >= REGION_RENDER_THRESHOLD {
+            fit_viewport_size(photo_size, canvas_w.max(2048), canvas_h.max(2048))
         } else {
-            (
-                fit_viewport_size(photo_size, canvas_w, canvas_h),
-                BlitRect::fit_centered(photo_size.width, photo_size.height, canvas_w, canvas_h),
-            )
+            fit_viewport_size(photo_size, canvas_w, canvas_h)
+        };
+        let blit_rect = match visible_rects(photo_size, canvas_w, canvas_h, view) {
+            Some(vis) => {
+                let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
+                BlitRect {
+                    src_uv: [
+                        (vis_px0 / pw) as f32,
+                        (vis_py0 / ph) as f32,
+                        ((vis_px1 - vis_px0) / pw) as f32,
+                        ((vis_py1 - vis_py0) / ph) as f32,
+                    ],
+                    dst_rect: vis.dst_rect(canvas_w, canvas_h),
+                    clear_color: self.stage_clear,
+                }
+            }
+            None => BlitRect {
+                src_uv: [0.0, 0.0, 0.0, 0.0],
+                dst_rect: [0.0, 0.0, 0.0, 0.0],
+                clear_color: self.stage_clear,
+            },
         };
 
         let linear_tex = match &self.original_linear_tex {
@@ -1854,6 +1954,7 @@ impl WebEngine {
 
     /// 释放 GPU 中间纹理、颗粒 SAT / 预烘焙池（切标签页调用；保留已建 CPU LUT 缓存避免切回重算）。
     pub fn release_caches(&mut self) {
+        self.full_frame = None;
         self.scheduler.release_caches();
         if let Some(thumb) = &mut self.thumb_scheduler {
             thumb.release_caches();
@@ -1897,6 +1998,93 @@ fn fit_max_side(source: Size, max_side: u32) -> Size {
         ((f64::from(source.width) * scale).round() as u32).clamp(1, max_side),
         ((f64::from(source.height) * scale).round() as u32).clamp(1, max_side),
     )
+}
+
+/// 倍率不小于它时走 1:1 局部渲染，更小时整幅渲染（与桌面预览 `REGION_RENDER_THRESHOLD` 一致）。
+const REGION_RENDER_THRESHOLD: f64 = 0.95;
+/// 自由缩放的倍率范围（与桌面预览一致：最大 8 倍）。
+const MIN_VIEW_SCALE: f64 = 0.01;
+const MAX_VIEW_SCALE: f64 = 8.0;
+
+/// 上一帧整幅渲染的结果，见 [`WebEngine::full_frame`]。
+struct FullFrame {
+    photo_gen: u64,
+    state: EditState,
+    display: Size,
+    phase: Phase,
+    texture: wgpu::Texture,
+}
+
+/// 视口变换：倍率（屏幕物理像素 / 源图像素）与照片中心相对画布中心的物理像素偏移。
+#[derive(Clone, Copy, Debug)]
+struct ViewTransform {
+    scale: f64,
+    pan: (f64, f64),
+}
+
+/// 照片在画布上的可见部分：画布坐标 `[x0, y0, x1, y1]` 与对应的源图坐标。
+struct VisibleRects {
+    canvas: [f64; 4],
+    source: [f64; 4],
+    photo_left: f64,
+    photo_top: f64,
+}
+
+impl VisibleRects {
+    fn dst_rect(&self, canvas_w: u32, canvas_h: u32) -> [f32; 4] {
+        let cw = f64::from(canvas_w);
+        let ch = f64::from(canvas_h);
+        let [x0, y0, x1, y1] = self.canvas;
+        [
+            (x0 / cw) as f32,
+            (y0 / ch) as f32,
+            ((x1 - x0) / cw) as f32,
+            ((y1 - y0) / ch) as f32,
+        ]
+    }
+}
+
+/// 按视口变换求照片的可见部分；照片完全移出画布时返回 `None`。
+fn visible_rects(
+    photo: Size,
+    canvas_w: u32,
+    canvas_h: u32,
+    view: ViewTransform,
+) -> Option<VisibleRects> {
+    let cw = f64::from(canvas_w);
+    let ch = f64::from(canvas_h);
+    let pw = f64::from(photo.width);
+    let ph = f64::from(photo.height);
+    let s = view.scale.max(1e-6);
+    let photo_left = (cw - pw * s) * 0.5 + view.pan.0;
+    let photo_top = (ch - ph * s) * 0.5 + view.pan.1;
+    let x0 = photo_left.max(0.0);
+    let y0 = photo_top.max(0.0);
+    let x1 = (photo_left + pw * s).min(cw);
+    let y1 = (photo_top + ph * s).min(ch);
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    Some(VisibleRects {
+        canvas: [x0, y0, x1, y1],
+        source: [
+            ((x0 - photo_left) / s).clamp(0.0, pw),
+            ((y0 - photo_top) / s).clamp(0.0, ph),
+            ((x1 - photo_left) / s).clamp(0.0, pw),
+            ((y1 - photo_top) / s).clamp(0.0, ph),
+        ],
+        photo_left,
+        photo_top,
+    })
+}
+
+/// 「适应」倍率：扣掉四周装裱留白后整张放进画布（可以放大）。
+fn fit_scale(photo: Size, canvas_w: u32, canvas_h: u32, padding: f64) -> f64 {
+    let pw = f64::from(photo.width.max(1));
+    let ph = f64::from(photo.height.max(1));
+    let aw = (f64::from(canvas_w) - padding * 2.0).max(1.0);
+    let ah = (f64::from(canvas_h) - padding * 2.0).max(1.0);
+    (aw / pw).min(ah / ph)
 }
 
 fn fit_viewport_size(photo: Size, canvas_w: u32, canvas_h: u32) -> Size {

@@ -2,7 +2,8 @@
 
 export type RenderBackendMode = 'offscreen-worker' | 'main-thread';
 
-export type ZoomMode = 'fit' | 'actual';
+/** 适应 / 100% / 自由倍率（捏合、Ctrl+滚轮缩放后的任意倍率，与桌面 `ZoomMode::Custom` 一致）。 */
+export type ZoomMode = 'fit' | 'actual' | 'custom';
 
 export type RenderPhase = 'interactive' | 'settled';
 
@@ -278,8 +279,12 @@ export interface RenderTransport {
   parseToml(text: string): Promise<TomlParseOutcome>;
   stateToToml(state: EditState): Promise<string>;
   validateState(state: EditState): Promise<EditState>;
+  /** 画面外观片舱衬底色（显示编码值 0..1）与「适应」装裱留白（画布物理像素）。 */
+  setStageBackdrop(r: number, g: number, b: number, fitPadding: number): void;
+  /** `scale` 为屏幕物理像素 / 源图像素，只在 `custom` 下使用；平移为照片中心相对画布中心的物理像素偏移。 */
   setViewport(
     zoomMode: ZoomMode,
+    scale: number,
     panX: number,
     panY: number,
     compareOriginal: boolean,

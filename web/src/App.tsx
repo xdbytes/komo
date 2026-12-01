@@ -128,6 +128,11 @@ interface PendingSharedRecipe {
 
 export function App() {
   const { t } = useI18n();
+  // 引擎生命周期（创建、设备丢失重建、事件绑定）里用的翻译：引用稳定、总是读当前语言。
+  // 不能直接把 `t` 放进这些 effect 的依赖，否则切换语言会销毁并重建整个 WebGPU 引擎（已打开的照片随之丢失）。
+  const tRef = useRef(t);
+  tRef.current = t;
+  const tStable = useCallback<typeof t>((key, vars) => tRef.current(key, vars), []);
 
   // ── 终端探测（D-42 1A：手机/平板引导下载原生 App；桌面无 WebGPU 展示本地对比画廊） ──
   const [forceDesktopAnyway, setForceDesktopAnyway] = useState(false);
@@ -214,6 +219,9 @@ export function App() {
   const zoomModeRef = useRef<ZoomMode>('fit');
   zoomModeRef.current = zoomMode;
   const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const scaleRef = useRef(1);
+  const stageBackdropRef = useRef<[number, number, number, number] | null>(null);
+  const [viewportResetSeq, setViewportResetSeq] = useState(0);
   const [compareOriginal, setCompareOriginal] = useState(false);
   const compareOriginalRef = useRef(false);
   compareOriginalRef.current = compareOriginal;
@@ -380,11 +388,11 @@ export function App() {
       engine.onRawWorkerStatus((status) => {
         if (status.crashRecoverCount > rawCrashCountRef.current) {
           rawCrashCountRef.current = status.crashRecoverCount;
-          showToast(t('web.raw_worker_recovered_toast'));
+          showToast(tStable('web.raw_worker_recovered_toast'));
         }
       });
     },
-    [showToast, t],
+    [showToast, tStable],
   );
 
   const recoverFromDeviceLost = useCallback(async () => {
@@ -441,8 +449,10 @@ export function App() {
         snap = await engine.transport.undo();
       }
       engine.transport.setPaperLocked(savedHistory.paperLocked);
+      if (stageBackdropRef.current) engine.transport.setStageBackdrop(...stageBackdropRef.current);
       engine.transport.setViewport(
         zoomModeRef.current,
+        scaleRef.current,
         panRef.current.x,
         panRef.current.y,
         compareOriginalRef.current,
@@ -454,15 +464,15 @@ export function App() {
       setEditState(snap.state);
       thumbRenderedKeyRef.current = '';
       setPhotoGen((g) => g + 1);
-      showToast(t('web.device_lost_recovered_toast'));
+      showToast(tStable('web.device_lost_recovered_toast'));
     } catch (err) {
       console.error('[Spektrum] device.lost 自动重建失败：', err);
-      setInitError(t('web.device_lost_failed'));
+      setInitError(tStable('web.device_lost_failed'));
     } finally {
       recoveringRef.current = false;
       setRecoveringDevice(false);
     }
-  }, [bindEngineEvents, showToast, t]);
+  }, [bindEngineEvents, showToast, tStable]);
 
   // ── 初始化 WebGPU 双 Worker 引擎（首屏先载默认对，后台静默注入全部 34 卷） ──
   useEffect(() => {
@@ -516,7 +526,7 @@ export function App() {
         if (!cancelled && window.location.hash.includes('r=')) {
           const candidate = extractRecipeFromHash(window.location.hash);
           if (!candidate) {
-            showToast(t('web.recipe_invalid_toast'));
+            showToast(tStable('web.recipe_invalid_toast'));
             clearRecipeHashFromUrl();
           } else {
             try {
@@ -531,7 +541,7 @@ export function App() {
               }
             } catch {
               if (!cancelled) {
-                showToast(t('web.recipe_invalid_toast'));
+                showToast(tStable('web.recipe_invalid_toast'));
                 clearRecipeHashFromUrl();
               }
             }
@@ -592,7 +602,7 @@ export function App() {
       engineRef.current?.dispose();
       engineRef.current = null;
     };
-  }, [showMobileGuide, webGpuUnsupported, bindEngineEvents, recoverFromDeviceLost, showToast, t]);
+  }, [showMobileGuide, webGpuUnsupported, bindEngineEvents, recoverFromDeviceLost, showToast, tStable]);
 
   // 运行期监听 URL Hash 变化（在已打开暗房页面中切换 #r=... 链接时实时解析）
   useEffect(() => {
@@ -602,7 +612,7 @@ export function App() {
       if (!eng || !window.location.hash.includes('r=')) return;
       const candidate = extractRecipeFromHash(window.location.hash);
       if (!candidate) {
-        showToast(t('web.recipe_invalid_toast'));
+        showToast(tStable('web.recipe_invalid_toast'));
         clearRecipeHashFromUrl();
         return;
       }
@@ -615,13 +625,13 @@ export function App() {
           applied: false,
         });
       } catch {
-        showToast(t('web.recipe_invalid_toast'));
+        showToast(tStable('web.recipe_invalid_toast'));
         clearRecipeHashFromUrl();
       }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [showMobileGuide, webGpuUnsupported, showToast, t]);
+  }, [showMobileGuide, webGpuUnsupported, showToast, tStable]);
 
   // ── 左栏 GPU 实时缩略图（折叠时不渲染；RAW 内嵌预览即刻出图，16 位 RAW 就绪后合批毫秒级无缝刷新） ──
   useEffect(() => {
@@ -745,9 +755,10 @@ export function App() {
       setEmbeddedMs(null);
       setZoomMode('fit');
       panRef.current = { x: 0, y: 0 };
+      scaleRef.current = 1;
       setCompareOriginal(false);
       clearStockThumbs();
-      eng.transport.setViewport('fit', 0, 0, false, 'settled');
+      eng.transport.setViewport('fit', 1, 0, 0, false, 'settled');
 
       try {
         // 1. 优先读取同目录 `<完整文件名>.spektrum`，否则退回本地 IndexedDB 指纹记录
@@ -1518,15 +1529,25 @@ export function App() {
   // ── 视口缩放、平移、原图对比与 Surface 尺寸同步 ───────────────────────────
   const handleSetZoomMode = useCallback((mode: ZoomMode) => {
     setZoomMode(mode);
+    zoomModeRef.current = mode;
+    setViewportResetSeq((n) => n + 1);
     panRef.current = { x: 0, y: 0 };
-    engineRef.current?.transport.setViewport(mode, 0, 0, compareOriginalRef.current, 'settled');
+    scaleRef.current = 1;
+    engineRef.current?.transport.setViewport(mode, 1, 0, 0, compareOriginalRef.current, 'settled');
   }, []);
 
-  const handlePanViewport = useCallback(
-    (mode: ZoomMode, panX: number, panY: number, phase: RenderPhase) => {
+  // 观片舱的拖动、捏合与滚轮缩放：高频调用，只在模式切换（适应 / 100% / 自由倍率）时才更新 React 状态
+  const handleViewportChange = useCallback(
+    (mode: ZoomMode, scale: number, panX: number, panY: number, phase: RenderPhase) => {
       panRef.current = { x: panX, y: panY };
+      scaleRef.current = scale;
+      if (zoomModeRef.current !== mode) {
+        zoomModeRef.current = mode;
+        setZoomMode(mode);
+      }
       engineRef.current?.transport.setViewport(
         mode,
+        scale,
         panX,
         panY,
         compareOriginalRef.current,
@@ -1536,10 +1557,16 @@ export function App() {
     [],
   );
 
+  const handleStageBackdrop = useCallback((r: number, g: number, b: number, fitPadding: number) => {
+    stageBackdropRef.current = [r, g, b, fitPadding];
+    engineRef.current?.transport.setStageBackdrop(r, g, b, fitPadding);
+  }, []);
+
   const handleCompareOriginalChange = useCallback((active: boolean) => {
     setCompareOriginal(active);
     engineRef.current?.transport.setViewport(
       zoomModeRef.current,
+      scaleRef.current,
       panRef.current.x,
       panRef.current.y,
       active,
@@ -1757,7 +1784,7 @@ export function App() {
         if (photoMeta) handleSetZoomMode('fit');
       } else if (key === '1' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
-        if (photoMeta) handleSetZoomMode(zoomModeRef.current === 'fit' ? 'actual' : 'fit');
+        if (photoMeta) handleSetZoomMode(zoomModeRef.current === 'actual' ? 'fit' : 'actual');
       }
     };
 
@@ -1989,7 +2016,9 @@ export function App() {
               onSetZoomMode={handleSetZoomMode}
               compareOriginal={compareOriginal}
               onCompareOriginalChange={handleCompareOriginalChange}
-              onPanViewport={handlePanViewport}
+              viewportResetSeq={viewportResetSeq}
+              onViewportChange={handleViewportChange}
+              onStageBackdrop={handleStageBackdrop}
               onCanvasResize={handleCanvasResize}
               onOpenFileClick={triggerFilePicker}
               onOpenFolderClick={() => void handleOpenFolder()}

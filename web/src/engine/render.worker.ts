@@ -81,6 +81,7 @@ interface WasmWebEngine {
   export_cache_entry: (key: string) => Uint8Array | undefined;
   is_state_cached_json: (stateJson: string) => boolean;
   resize: (width: number, height: number) => void;
+  set_stage_backdrop: (r: number, g: number, b: number, fitPadding: number) => void;
   open_regular_photo: (bytes: Uint8Array) => string;
   open_embedded_preview: (bytes: Uint8Array) => string | undefined;
   open_raw_decoded: (pixels: Uint8Array, metaJson: string) => string;
@@ -102,6 +103,7 @@ interface WasmWebEngine {
   render_frame: (
     phase: string,
     zoomMode: string,
+    scale: number,
     panX: number,
     panY: number,
     compareOriginal: boolean,
@@ -137,6 +139,8 @@ let engine: WasmWebEngine | null = null;
 
 // 视口与 rAF 节拍合并状态（承接 W0 结论：永不每帧同步等 GPU）
 let zoomMode: ZoomMode = 'fit';
+let viewScale = 1;
+let stageBackdrop: [number, number, number, number] | null = null;
 let panX = 0;
 let panY = 0;
 let compareOriginal = false;
@@ -194,7 +198,7 @@ async function encodeThumbBatchBlobs(
 function executeRenderFrame(phaseToRun: RenderPhase, persistKeys: string[]) {
   if (!engine) return;
   try {
-    const json = engine.render_frame(phaseToRun, zoomMode, panX, panY, compareOriginal);
+    const json = engine.render_frame(phaseToRun, zoomMode, viewScale, panX, panY, compareOriginal);
     const metrics = JSON.parse(json);
     if (persistKeys.length > 0) {
       persistBuiltKeys(engine, persistKeys);
@@ -326,6 +330,7 @@ ctx.onmessage = async (ev: MessageEvent) => {
           Boolean(msg.preferDisplayP3),
           msg.initialFilmTomls as string[],
         );
+        if (stageBackdrop) engine.set_stage_backdrop(...stageBackdrop);
         isDisposing = false;
         const lostMonitor = engine.take_device_lost_monitor();
         if (lostMonitor) {
@@ -370,6 +375,15 @@ ctx.onmessage = async (ev: MessageEvent) => {
         if (!wasmMod) throw new Error('WASM 尚未加载');
         const isRaw = wasmMod.is_raw_file(new Uint8Array(msg.header as ArrayBuffer), msg.fileName);
         replyOk(id!, isRaw);
+        break;
+      }
+
+      case 'setStageBackdrop': {
+        stageBackdrop = [Number(msg.r), Number(msg.g), Number(msg.b), Number(msg.fitPadding)];
+        if (engine) {
+          engine.set_stage_backdrop(...stageBackdrop);
+          scheduleRender('settled');
+        }
         break;
       }
 
@@ -549,6 +563,7 @@ ctx.onmessage = async (ev: MessageEvent) => {
 
       case 'setViewport': {
         zoomMode = msg.zoomMode as ZoomMode;
+        viewScale = Number(msg.scale ?? 1);
         panX = Number(msg.panX ?? 0);
         panY = Number(msg.panY ?? 0);
         compareOriginal = Boolean(msg.compareOriginal);

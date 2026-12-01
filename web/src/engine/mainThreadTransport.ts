@@ -81,6 +81,8 @@ export class MainThreadRenderTransport implements RenderTransport {
   private wasmMod: any = null;
   private engine: any = null;
   private zoomMode: ZoomMode = 'fit';
+  private viewScale = 1;
+  private stageBackdrop: [number, number, number, number] | null = null;
   private panX = 0;
   private panY = 0;
   private compareOriginal = false;
@@ -121,6 +123,7 @@ export class MainThreadRenderTransport implements RenderTransport {
       preferDisplayP3,
       initialFilmTomls,
     );
+    if (this.stageBackdrop) this.engine.set_stage_backdrop(...this.stageBackdrop);
     this.isDisposing = false;
     const lostMonitor = this.engine.take_device_lost_monitor?.();
     if (lostMonitor) {
@@ -285,14 +288,23 @@ export class MainThreadRenderTransport implements RenderTransport {
     return JSON.parse(this.wasmMod.validate_state_json(JSON.stringify(state)));
   }
 
+  setStageBackdrop(r: number, g: number, b: number, fitPadding: number) {
+    this.stageBackdrop = [r, g, b, fitPadding];
+    if (!this.engine) return;
+    this.engine.set_stage_backdrop(r, g, b, fitPadding);
+    this.requestRender('settled');
+  }
+
   setViewport(
     zoomMode: ZoomMode,
+    scale: number,
     panX: number,
     panY: number,
     compareOriginal: boolean,
     phase: RenderPhase,
   ) {
     this.zoomMode = zoomMode;
+    this.viewScale = scale;
     this.panX = panX;
     this.panY = panY;
     this.compareOriginal = compareOriginal;
@@ -305,6 +317,7 @@ export class MainThreadRenderTransport implements RenderTransport {
       this.engine.render_frame(
         runPhase,
         this.zoomMode,
+        this.viewScale,
         this.panX,
         this.panY,
         this.compareOriginal,
