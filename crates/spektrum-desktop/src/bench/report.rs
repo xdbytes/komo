@@ -430,8 +430,9 @@ pub fn write(input: &ReportInput) -> Result<String> {
     );
     let _ = writeln!(
         md,
-        "- 拖动目标：{}（negative 负片曝光、print 印放曝光、pan 100% 视口平移）",
-        config.target.as_str()
+        "- 拖动目标：{}（negative 负片曝光、print 印放曝光、pan 100% 视口平移、temperature 色温、halation 光晕、tone 高光），滑块周期 {:.1} s",
+        config.target.as_str(),
+        config.sweep_period.as_secs_f64()
     );
     let _ = writeln!(
         md,

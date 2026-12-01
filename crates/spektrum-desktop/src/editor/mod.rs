@@ -118,6 +118,30 @@ actions!(
     ]
 );
 
+/// 基准测试能拖的滑块（`--features bench`；拖哪个决定负片缓存和光晕低频图命中与否，D-21、D-43）。
+#[cfg_attr(not(feature = "bench"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BenchSlider {
+    NegativeExposure,
+    PrintExposure,
+    Temperature,
+    Halation,
+    Highlights,
+}
+
+impl BenchSlider {
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    fn param(self) -> Param {
+        match self {
+            Self::NegativeExposure => Param::NegativeExposure,
+            Self::PrintExposure => Param::PrintExposure,
+            Self::Temperature => Param::Temperature,
+            Self::Halation => Param::Halation,
+            Self::Highlights => Param::Highlights,
+        }
+    }
+}
+
 /// 面板上的数值参数（SIM-03，D-29、D-35、D-43；范围和单位见胶片模型规格第 1.5、13.2、19、27 节）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Param {
@@ -599,34 +623,19 @@ impl Editor {
         &self.preview
     }
 
-    /// 负片曝光的滑块（基准测试拖它）。
+    /// 基准测试拖的滑块（`--target`：负片曝光、印放曝光、色温、光晕、高光）。
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
-    pub fn exposure_slider(&self, cx: &App) -> Entity<gpui_kit::component::slider::SliderState> {
-        self.control(Param::NegativeExposure)
-            .read(cx)
-            .slider()
-            .clone()
-    }
-
-    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
-    pub fn exposure_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
-        self.control(Param::NegativeExposure)
-            .read(cx)
-            .slider_bounds()
-    }
-
-    /// 印放曝光的滑块（基准测试 `--target print` 拖它，检验负片结果缓存）。
-    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
-    pub fn print_exposure_slider(
+    pub fn bench_slider(
         &self,
+        target: BenchSlider,
         cx: &App,
     ) -> Entity<gpui_kit::component::slider::SliderState> {
-        self.control(Param::PrintExposure).read(cx).slider().clone()
+        self.control(target.param()).read(cx).slider().clone()
     }
 
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
-    pub fn print_exposure_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
-        self.control(Param::PrintExposure).read(cx).slider_bounds()
+    pub fn bench_slider_bounds(&self, target: BenchSlider, cx: &App) -> Option<Bounds<Pixels>> {
+        self.control(target.param()).read(cx).slider_bounds()
     }
 
     /// 打开「关于 Spektrum」弹窗（SIM-06）。

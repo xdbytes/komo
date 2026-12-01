@@ -13,9 +13,17 @@
 //! - 用 `Window::dispatch_event` 合成鼠标按下、每帧一次的移动和松开，走 gpui-kit 滑块自己的
 //!   拖拽代码，拖的是负片曝光的滑块；每次移动都改变参数，渲染线程每次都跑一遍胶片环节和显示编码
 //!   （输入转换的输出已经缓存，不重跑），出一张全新的图。
+//! - `--target print`：拖印放曝光（命中负片缓存，D-21）；`--target tone`：拖高光（D-43，同样命中负片缓存，
+//!   只跑印放和显示编码）；`--target temperature`：拖色温（D-43，负片环节重跑，光晕低频图每帧重算）；
+//!   `--target halation`：拖光晕（D-43，负片环节重跑，光晕低频图命中缓存，只改叠加增益）。这三个滑块
+//!   一档是 1（色温、高光 ±100 共 200 档，光晕 0–100 共 100 档），比负片、印放曝光（0.01 档）粗得多：周期太长时
+//!   有的移动走不满一档、不出新图，帧率被滑块限住而不是被渲染限住（120 Hz 屏上 4 s 周期的 ±100 滑块每次移动
+//!   约 0.8 档，最多约 94 帧/秒）。所以没给 `--sweep` 时色温、高光周期默认 2 s、光晕 1 s，120 Hz 下每次移动约 1.6 档。
 //! - `--target pan`：照片切到 100%，在预览区按住拖动照片（横竖两个方向各走一条三角波，周期不同，
 //!   走的是斜线；照片一直盖满视口），每次移动都是新的可见区域，负片缓存不命中，拖动中按交互预算降分辨率（D-40 补充一）；
 //!   结束时松开，补全满分辨率。合成照片是视口的 1.5 倍，100% 时左右、上下各有 1/4 视口的余量。
+//! - 滑块在参数栏可视区以下时，开拖前先用滚轮把参数栏往下滚（基础调参阶段 3 以后印放一节排到最下面，
+//!   2560×1600 视口配的窗口里看不到印放曝光，按下会落空）。
 //! - 逐帧记录：渲染线程的读回时间点、`paint_image`（上传）和 `drop_image`（释放）的耗时、
 //!   GPUI 自带 profiler 记下的 draw / present 起止时间。
 //! - 另起线程每 `--memory-interval` 秒记一次进程的 phys_footprint。
@@ -36,7 +44,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::*;
 
-use crate::editor::{Editor, slider_scalar};
+use crate::editor::{BenchSlider, Editor, slider_scalar};
 use crate::photo::{BYTES_PER_PIXEL, ColorSource, ExifData, Photo, PixelFormat};
 use crate::preview::ZoomMode;
 use crate::theme::{CHROME_EXTRA_HEIGHT_REMS, CHROME_EXTRA_WIDTH_REMS};
@@ -54,6 +62,12 @@ pub enum BenchTarget {
     Print,
     /// 100% 视口里拖动照片平移（UX-06，D-40 补充一）。
     Pan,
+    /// 拖色温（D-43：负片环节重跑，光晕低频图也重算）。
+    Temperature,
+    /// 拖光晕（D-43：负片环节重跑，光晕低频图命中缓存）。
+    Halation,
+    /// 拖高光（D-43：影调参数，命中负片缓存，只跑印放和显示编码）。
+    Tone,
 }
 
 impl BenchTarget {
@@ -62,6 +76,21 @@ impl BenchTarget {
             Self::Negative => "negative",
             Self::Print => "print",
             Self::Pan => "pan",
+            Self::Temperature => "temperature",
+            Self::Halation => "halation",
+            Self::Tone => "tone",
+        }
+    }
+
+    /// 拖的滑块；平移时没有。
+    fn slider(self) -> Option<BenchSlider> {
+        match self {
+            Self::Negative => Some(BenchSlider::NegativeExposure),
+            Self::Print => Some(BenchSlider::PrintExposure),
+            Self::Temperature => Some(BenchSlider::Temperature),
+            Self::Halation => Some(BenchSlider::Halation),
+            Self::Tone => Some(BenchSlider::Highlights),
+            Self::Pan => None,
         }
     }
 }
@@ -106,6 +135,7 @@ impl BenchConfig {
             paper: None,
             out_dir: PathBuf::from("bench-out").join(sysinfo::utc_timestamp()),
         };
+        let mut sweep_given = false;
         let mut args = args.iter();
         while let Some(arg) = args.next() {
             let mut value = || args.next().with_context(|| format!("{arg} 后面缺少参数值"));
@@ -113,7 +143,10 @@ impl BenchConfig {
                 "--bench" => {}
                 "--duration" => config.duration = parse_seconds(value()?)?,
                 "--warmup" => config.warmup = parse_seconds(value()?)?,
-                "--sweep" => config.sweep_period = parse_seconds(value()?)?,
+                "--sweep" => {
+                    config.sweep_period = parse_seconds(value()?)?;
+                    sweep_given = true;
+                }
                 "--memory-interval" => config.memory_interval = parse_seconds(value()?)?,
                 "--viewport" => config.viewport = parse_viewport(value()?)?,
                 "--target" => {
@@ -121,13 +154,27 @@ impl BenchConfig {
                         "negative" => BenchTarget::Negative,
                         "print" => BenchTarget::Print,
                         "pan" => BenchTarget::Pan,
-                        other => bail!("--target 只支持 negative、print 或 pan，实际: {other}"),
+                        "temperature" => BenchTarget::Temperature,
+                        "halation" => BenchTarget::Halation,
+                        "tone" => BenchTarget::Tone,
+                        other => bail!(
+                            "--target 只支持 negative、print、pan、temperature、halation 或 tone，实际: {other}"
+                        ),
                     };
                 }
                 "--stock" => config.stock = Some(value()?.clone()),
                 "--paper" => config.paper = Some(value()?.clone()),
                 "--out" => config.out_dir = PathBuf::from(value()?),
                 other => bail!("不认识的参数: {other}"),
+            }
+        }
+        if !sweep_given {
+            match config.target {
+                BenchTarget::Temperature | BenchTarget::Tone => {
+                    config.sweep_period = Duration::from_secs(2);
+                }
+                BenchTarget::Halation => config.sweep_period = Duration::from_secs(1),
+                _ => {}
             }
         }
         Ok(Some(config))
@@ -215,6 +262,7 @@ pub fn start(
         drag: DragState::default(),
         environment_start: None,
         resized: false,
+        scroll_attempts: 0,
     }));
 
     let scheduled = window.update(cx, |_, window, _| schedule(bench, window));
@@ -275,27 +323,24 @@ struct Bench {
     drag: DragState,
     environment_start: Option<Environment>,
     resized: bool,
+    /// 为露出滑块滚动参数栏的次数（见 `setup`）。
+    scroll_attempts: u32,
 }
 
 impl Bench {
     /// 拖动的区域：滑块，或者平移时的预览区。
     fn target_slider_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
         let editor = self.view.read(cx);
-        match self.config.target {
-            BenchTarget::Negative => editor.exposure_slider_bounds(cx),
-            BenchTarget::Print => editor.print_exposure_slider_bounds(cx),
-            BenchTarget::Pan => editor.preview().read(cx).bounds(),
+        match self.config.target.slider() {
+            Some(slider) => editor.bench_slider_bounds(slider, cx),
+            None => editor.preview().read(cx).bounds(),
         }
     }
 
     /// 拖的滑块；平移时没有。
     fn target_slider(&self, cx: &App) -> Option<Entity<gpui_kit::component::slider::SliderState>> {
-        let editor = self.view.read(cx);
-        match self.config.target {
-            BenchTarget::Negative => Some(editor.exposure_slider(cx)),
-            BenchTarget::Print => Some(editor.print_exposure_slider(cx)),
-            BenchTarget::Pan => None,
-        }
+        let slider = self.config.target.slider()?;
+        Some(self.view.read(cx).bench_slider(slider, cx))
     }
 
     /// 每帧开始时调用一次；返回 false 表示测试结束。
@@ -360,6 +405,27 @@ impl Bench {
             let preview = self.view.read(cx).preview().clone();
             if preview.read(cx).zoom() != ZoomMode::OneToOne {
                 preview.update(cx, |pane, cx| pane.set_zoom_one_to_one(cx));
+                ready = false;
+            }
+        }
+        if ready
+            && self.config.target.slider().is_some()
+            && let Some(bar) = slider
+        {
+            // 参数栏比窗口高时，下面几节（影调与色彩、印放）的滑块在可视区外，按下会落空：先用滚轮把参数栏
+            // 往下滚，直到整条滑块露出来（底下留 4 rem，避开参数栏下沿的渐隐和按钮）。
+            let limit = window.viewport_size().height - window.rem_size() * 4.0;
+            if bar.bottom() > limit && self.scroll_attempts < 60 {
+                self.scroll_attempts += 1;
+                log::info!("滑块 {bar:?} 在可视区以下（下限 {limit:?}），滚动参数栏");
+                window.dispatch_event(
+                    PlatformInput::Scroll(ScrollEvent {
+                        position: point(bar.center().x, limit - px(40.0)),
+                        delta: ScrollDelta::Pixels(point(px(0.0), limit - bar.bottom() - px(24.0))),
+                        ..Default::default()
+                    }),
+                    cx,
+                );
                 ready = false;
             }
         }
@@ -603,7 +669,7 @@ fn environment(window: &Window, cx: &App) -> Environment {
 #[cfg(test)]
 mod tests {
     // 不能 `use super::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
-    use super::{BenchConfig, sweep_fraction};
+    use super::{BenchConfig, BenchTarget, sweep_fraction};
     use std::time::Duration;
 
     #[test]
@@ -624,5 +690,30 @@ mod tests {
         assert_eq!(config.duration, Duration::from_secs(30));
         assert_eq!(config.viewport, (1920, 1080));
         assert!(BenchConfig::from_args(&[]).unwrap().is_none());
+    }
+
+    #[test]
+    fn coarse_sliders_default_to_faster_sweep() {
+        let parse = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+            BenchConfig::from_args(&args).unwrap().unwrap()
+        };
+        let config = parse(&["--bench", "--target", "halation"]);
+        assert_eq!(config.target, BenchTarget::Halation);
+        assert_eq!(config.sweep_period, Duration::from_secs(1));
+        // 显式给了 --sweep 就照给的。
+        let config = parse(&["--bench", "--sweep", "6", "--target", "halation"]);
+        assert_eq!(config.sweep_period, Duration::from_secs(6));
+        for (name, target) in [
+            ("temperature", BenchTarget::Temperature),
+            ("tone", BenchTarget::Tone),
+        ] {
+            let config = parse(&["--bench", "--target", name]);
+            assert_eq!(config.target, target);
+            assert_eq!(config.sweep_period, Duration::from_secs(2));
+        }
+        // 曝光滑块照旧 4 s。
+        let config = parse(&["--bench", "--target", "print"]);
+        assert_eq!(config.sweep_period, Duration::from_secs(4));
     }
 }

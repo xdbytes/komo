@@ -1136,6 +1136,7 @@ fn perf03_and_checkpoint2_engine_bench() {
     );
     drop(raw_u16);
 
+    let scheduler_library = library.clone();
     let mut scheduler = scheduler(
         &gpu.device,
         library,
@@ -1263,10 +1264,29 @@ fn perf03_and_checkpoint2_engine_bench() {
         );
     };
 
-    let bench_drag =
-        |sched: &mut Scheduler, display: Size, vary_negative: bool, iters: usize| -> Vec<f64> {
-            let mut st = base_state.clone();
-            // 预热缓存。
+    // `vary(状态, t)` 按进度 t ∈ [0, 1) 改拖动的那个参数。
+    let bench_drag = |sched: &mut Scheduler,
+                      display: Size,
+                      vary: &dyn Fn(&mut EditState, f64),
+                      iters: usize|
+     -> Vec<f64> {
+        let mut st = base_state.clone();
+        // 预热缓存。
+        let req = RenderRequest {
+            seq: clock.issue(),
+            phase: Phase::Interactive,
+            state: st.clone(),
+            display,
+        };
+        let r = sched.render(handles(gpu), req, &clock).unwrap();
+        let _ = gpu.device.poll(wgpu::PollType::Wait {
+            submission_index: Some(r.submission),
+            timeout: None,
+        });
+        let mut times = Vec::with_capacity(iters);
+        for i in 0..iters {
+            vary(&mut st, i as f64 / iters as f64);
+            let t0 = Instant::now();
             let req = RenderRequest {
                 seq: clock.issue(),
                 phase: Phase::Interactive,
@@ -1278,29 +1298,10 @@ fn perf03_and_checkpoint2_engine_bench() {
                 submission_index: Some(r.submission),
                 timeout: None,
             });
-            let mut times = Vec::with_capacity(iters);
-            for i in 0..iters {
-                if vary_negative {
-                    st.film.exposure = -1.0 + 2.0 * (i as f64 / iters as f64);
-                } else {
-                    st.print.exposure = -1.0 + 2.0 * (i as f64 / iters as f64);
-                }
-                let t0 = Instant::now();
-                let req = RenderRequest {
-                    seq: clock.issue(),
-                    phase: Phase::Interactive,
-                    state: st.clone(),
-                    display,
-                };
-                let r = sched.render(handles(gpu), req, &clock).unwrap();
-                let _ = gpu.device.poll(wgpu::PollType::Wait {
-                    submission_index: Some(r.submission),
-                    timeout: None,
-                });
-                times.push(t0.elapsed().as_secs_f64() * 1e3);
-            }
-            times
-        };
+            times.push(t0.elapsed().as_secs_f64() * 1e3);
+        }
+        times
+    };
 
     let vp_full = Size::new(2560, 1600);
     // 先跑一次 Settled 把 2560×1600 负片结果填进缓存，再测拖印放曝光（命中全分辨率负片缓存）。
@@ -1317,11 +1318,50 @@ fn perf03_and_checkpoint2_engine_bench() {
     });
     summarize(
         "拖印放曝光 2560×1600（命中全分辨率负片缓存）",
-        bench_drag(&mut scheduler, vp_full, false, 120),
+        bench_drag(
+            &mut scheduler,
+            vp_full,
+            &|st, t| st.print.exposure = -1.0 + 2.0 * t,
+            120,
+        ),
+    );
+    // 基础调参（D-43）：拖影调与印放一样命中负片缓存；拖色温、光晕和负片曝光一样按 1536×960 重跑负片环节，
+    // 色温（和曝光）连光晕低频图一起重算，光晕只改叠加增益、低频图命中缓存。
+    summarize(
+        "拖高光 2560×1600（D-43，命中全分辨率负片缓存）",
+        bench_drag(
+            &mut scheduler,
+            vp_full,
+            &|st, t| st.tone.highlights = -80.0 + 160.0 * t,
+            120,
+        ),
     );
     summarize(
         "拖负片曝光 2560×1600（自动触发 D-35 1536×960 交互预算）",
-        bench_drag(&mut scheduler, vp_full, true, 120),
+        bench_drag(
+            &mut scheduler,
+            vp_full,
+            &|st, t| st.film.exposure = -1.0 + 2.0 * t,
+            120,
+        ),
+    );
+    summarize(
+        "拖色温 2560×1600（D-43，1536×960，光晕低频图每帧重算）",
+        bench_drag(
+            &mut scheduler,
+            vp_full,
+            &|st, t| st.film.temperature = -80.0 + 160.0 * t,
+            120,
+        ),
+    );
+    summarize(
+        "拖光晕 2560×1600（D-43，1536×960，光晕低频图命中缓存）",
+        bench_drag(
+            &mut scheduler,
+            vp_full,
+            &|st, t| st.film.halation = 5.0 + 90.0 * t,
+            120,
+        ),
     );
     // 同时测松手补全 2560×1600 全分辨率单帧耗时。
     let mut settled_times = Vec::with_capacity(40);
@@ -1415,6 +1455,177 @@ fn perf03_and_checkpoint2_engine_bench() {
     }
     summarize("100% 视口起步第一帧（拖动中）", first_moves);
     summarize("100% 视口停手补全帧（满分辨率）", settles);
+
+    // release_caches（D-38）之后的第一帧：输入转换、光晕源统计、负片缓存、光晕图都按需重建（2560×1600 松手补全）。
+    {
+        let mut times = Vec::with_capacity(5);
+        for _ in 0..5 {
+            scheduler.release_caches();
+            let t0 = Instant::now();
+            let req = RenderRequest {
+                seq: clock.issue(),
+                phase: Phase::Settled,
+                state: base_state.clone(),
+                display: vp_full,
+            };
+            let r = scheduler.render(handles(gpu), req, &clock).unwrap();
+            let _ = gpu.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(r.submission),
+                timeout: None,
+            });
+            times.push(t0.elapsed().as_secs_f64() * 1e3);
+        }
+        summarize(
+            "release_caches 之后第一帧 2560×1600（全部按需重建，含 45 MP 光晕源统计）",
+            times,
+        );
+    }
+    drop(scheduler);
+
+    // 基础调参（D-43）新增的量：
+    // 1. 打开照片时的光晕源统计（输入转换规格第 3.4 节，读两遍整张原图），2400 万 / 4500 万像素、16 / 8 位；
+    //    对照同一张图第一次输入转换到 2560×1600 的耗时（两者在打开照片时一起提交）。
+    // 2. 拖色温时每帧的光晕源（负片环节 prepare_global：两组 L1 + ψ + 三级模糊，网格 ≤ 512 px），单独提交量。
+    {
+        let median = |mut v: Vec<f64>| -> f64 {
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        };
+        let mut hal_stats_45 = None;
+        for (photo_size, label) in [
+            (Size::new(6000, 4000), "2400 万像素 6000×4000"),
+            (full, "4500 万像素 8192×5464"),
+        ] {
+            for eight_bit in [false, true] {
+                let (format, bytes_per_px) = if eight_bit {
+                    (crate::input_transform::INPUT_FORMAT_8, 4usize)
+                } else {
+                    (crate::input_transform::INPUT_FORMAT, 8usize)
+                };
+                let (w, h) = (photo_size.width as usize, photo_size.height as usize);
+                let mut bytes = vec![0u8; w * h * bytes_per_px];
+                for y in 0..h {
+                    for x in 0..w {
+                        // 渐变加稀疏的亮点（每 97 × 89 px 一个 5 px 的截顶亮块），分组时两组都有像素。
+                        let spot = x % 97 < 5 && y % 89 < 5;
+                        let rgb = if spot {
+                            [1.0f64; 3]
+                        } else {
+                            let fx = x as f64 / w as f64;
+                            let fy = y as f64 / h as f64;
+                            [fx * 0.8, fy * 0.7, 0.5 - 0.3 * fx * fy]
+                        };
+                        let off = (y * w + x) * bytes_per_px;
+                        for (k, v) in rgb.into_iter().chain([1.0]).enumerate() {
+                            if eight_bit {
+                                bytes[off + k] = (v * 255.0).round() as u8;
+                            } else {
+                                let code = (v * 65535.0).round() as u16;
+                                bytes[off + 2 * k..off + 2 * k + 2]
+                                    .copy_from_slice(&code.to_le_bytes());
+                            }
+                        }
+                    }
+                }
+                let tex = gpu.upload_texture(format, photo_size.width, photo_size.height, &bytes);
+                drop(bytes);
+                let input = InputTransform::new(&gpu.device, &SourceColorSpace::srgb());
+                // 打开照片时的整幅预览按视口适应；网格由整幅尺寸定，长边 ≤ 512（2560×1600 → 512×320）。
+                let grid = spatial::halation_size(vp_full);
+                let hi = InputTransform::create_stats_output(&gpu.device, grid);
+                let lo = InputTransform::create_stats_output(&gpu.device, grid);
+                let out = InputTransform::create_output(&gpu.device, vp_full);
+                let mut stats = Vec::new();
+                let mut transform = Vec::new();
+                for round in 0..11 {
+                    let t0 = Instant::now();
+                    let mut enc = gpu
+                        .device
+                        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                    input.halation_stats(&gpu.device, &mut enc, &tex, &hi, &lo);
+                    gpu.submit_and_wait(enc);
+                    let stats_ms = t0.elapsed().as_secs_f64() * 1e3;
+                    let t0 = Instant::now();
+                    let mut enc = gpu
+                        .device
+                        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                    input.transform(&gpu.device, &mut enc, &tex, &out);
+                    gpu.submit_and_wait(enc);
+                    let transform_ms = t0.elapsed().as_secs_f64() * 1e3;
+                    // 第 0 轮含着色器管线首次提交的开销，单独打印、不进中位数。
+                    if round == 0 {
+                        eprintln!(
+                            "光晕源统计首轮（{label}，{} 位）：{stats_ms:.2} ms；输入转换到 2560×1600 首轮 {transform_ms:.2} ms",
+                            if eight_bit { 8 } else { 16 }
+                        );
+                    } else {
+                        stats.push(stats_ms);
+                        transform.push(transform_ms);
+                    }
+                }
+                let (min_stats, max_stats) = (
+                    stats.iter().copied().fold(f64::INFINITY, f64::min),
+                    stats.iter().copied().fold(0.0, f64::max),
+                );
+                let median_stats = median(stats);
+                eprintln!(
+                    "光晕源统计（{label}，{} 位，网格 {}×{}，10 轮）：中位数 {median_stats:.2} ms [{min_stats:.2}–{max_stats:.2}]；输入转换到 2560×1600 中位数 {:.2} ms",
+                    if eight_bit { 8 } else { 16 },
+                    grid.width,
+                    grid.height,
+                    median(transform),
+                );
+                if !eight_bit && photo_size == full {
+                    hal_stats_45 = Some((input, tex, hi, lo));
+                }
+            }
+        }
+
+        // 拖色温时的光晕源：只跑负片环节的 prepare_global（光晕低频图），每次换色温都重算。
+        let (_input, _tex, hi, lo) = hal_stats_45.expect("上面建过 4500 万像素的统计");
+        let mut neg = crate::film::NegativeStage::new(&gpu.device, scheduler_library.clone());
+        let context = GlobalContext {
+            halation_hi: &hi,
+            halation_lo: &lo,
+            stats_id: 1,
+        };
+        let mut st = base_state.clone();
+        let mut times = Vec::with_capacity(120);
+        for i in 0..121 {
+            st.film.temperature = -80.0 + 160.0 * (i as f64 / 121.0);
+            let t0 = Instant::now();
+            let mut enc = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            neg.prepare_global(handles(gpu), &mut enc, &st, &context);
+            gpu.submit_and_wait(enc);
+            // 第 0 次含建表和建纹理，不计。
+            if i > 0 {
+                times.push(t0.elapsed().as_secs_f64() * 1e3);
+            }
+        }
+        summarize(
+            &format!(
+                "拖色温时光晕源单独提交（两组 L1 + ψ + 三级模糊，网格 {}×{}）",
+                hi.width(),
+                hi.height()
+            ),
+            times,
+        );
+        // 对照：同样单独提交、光晕低频图命中缓存（拖光晕）时的空提交开销。
+        let mut times = Vec::with_capacity(120);
+        for i in 0..120 {
+            st.film.halation = 5.0 + 90.0 * (i as f64 / 120.0);
+            let t0 = Instant::now();
+            let mut enc = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            neg.prepare_global(handles(gpu), &mut enc, &st, &context);
+            gpu.submit_and_wait(enc);
+            times.push(t0.elapsed().as_secs_f64() * 1e3);
+        }
+        summarize("对照：光晕低频图命中缓存时同样单独提交（空提交）", times);
+    }
 
     // Phase 4A 换卷颗粒瓦片 GPU 建表与尺寸烘焙耗时（冷启动 64×64 剔除主渲染开销，目标 < 250 ms）。
     {
