@@ -1,40 +1,20 @@
 //! Spektrum 桌面端视觉设计系统（工业机械仪器风 · Industrial Mechanical Instrument）。
 //!
-//! 规范见 `docs/design/desktop-ui.md`。
-//! 所有颜色、CNC 机加工材质（凹槽 / 实体按键 / 刻槽分隔线）、精密小圆角、微影与空间尺全部集中定义于此，
-//! 视图代码不得散落原始 hex / rgb / hsla 字面量。
-//!
-//! - **双主题零饱和哑光金属机身（Saturation = 0）**：
-//!   - **银白浅色（Silver，默认）**：浅银灰哑光阳极氧化金属机身 `#E6E6E6` + 深炭黑正文 `#1C1C1C`；
-//!   - **暗钛深色（Titanium）**：黑漆暗钛哑光金属机身 `#1A1A1A` + 象牙银白正文 `#EDEDED`。
-//! - **深炭光学观片舱（Color-Critical Viewing Chamber）**：无论浅色还是深色机身，
-//!   照片画布外围始终包裹阳极氧化深炭观片框（`#212121` / `#0B0B0B`），正后方保持 100% 不透明中性深炭灰衬底。
-//! - **克制正红信号色**：全屏仅以极少量正红（`#C83322` / `#D83A28`）标示偏离基准、推子准星、选中竖标、溢出与危险确认。
+//! 总设计规范见 `docs/design/design-system.md`，桌面端特化布局见 `docs/design/desktop-ui.md`。
+//! 所有颜色、圆角与空间尺均由 `docs/design/tokens.json` 经 `scripts/gen-design-tokens.py`
+//! 自动生成至 [`crate::theme_tokens`]，视图代码不得散落原始 hex / rgb / hsla 字面量。
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry};
-use gpui_kit::{
-    App, Background, BoxShadow, Hsla, Pixels, Window, WindowBackgroundAppearance, hsla, px, rgb,
-};
+use gpui_kit::{App, Background, BoxShadow, Hsla, Pixels, Window, WindowBackgroundAppearance, px};
 
 use crate::settings::{AppSettings, AppearanceMode, StageMatTone};
+use crate::theme_tokens::{self, INSTRUMENT_THEME_JSON};
 use crate::ui::InstrumentTier;
 
-/// 浅色（Silver）与深色（Titanium）主题在 `ThemeRegistry` 中注册的名称。
-pub const LIGHT_THEME_NAME: &str = "Spektrum Instrument Silver";
-pub const DARK_THEME_NAME: &str = "Spektrum Instrument Titanium";
-
-/// 一体式金属顶栏高度（rem，16 px 下为 40 px）。
-pub const TITLEBAR_HEIGHT_REMS: f32 = 2.5;
-/// 主面板顶部页头高度（rem，16 px 下为 36 px；左/中/右三面板严格等高对齐）。
-pub const PANE_HEADER_HEIGHT_REMS: f32 = 2.25;
-/// 左侧胶片工坊面板宽度（rem，16 px 下为 280 px）。
-pub const FILM_PANEL_WIDTH_REMS: f32 = 17.5;
-/// 右侧参数工坊面板宽度（rem，16 px 下为 296 px）。
-pub const INSPECTOR_WIDTH_REMS: f32 = 18.5;
-/// 底部照片条（Filmstrip）面板高度（rem，16 px 下为 100 px）。
-pub const FILMSTRIP_HEIGHT_REMS: f32 = 6.25;
-/// 机身外边距与面板间隙（rem，16 px 下为 6 px，紧凑精密）。
-pub const SHELL_GAP_REMS: f32 = 0.375;
+pub use crate::theme_tokens::{
+    DARK_THEME_NAME, FILM_PANEL_WIDTH_REMS, FILMSTRIP_HEIGHT_REMS, INSPECTOR_WIDTH_REMS,
+    LIGHT_THEME_NAME, PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, TITLEBAR_HEIGHT_REMS,
+};
 
 /// 基准测试窗口估算尺寸时，预览区之外需要预留的横向 rem（基准测试默认折叠左侧胶片栏与底部照片条）。
 pub const CHROME_EXTRA_WIDTH_REMS: f32 = INSPECTOR_WIDTH_REMS + SHELL_GAP_REMS * 3.0 + 0.25;
@@ -46,138 +26,6 @@ pub const CHROME_EXTRA_HEIGHT_REMS: f32 =
 pub const fn window_background() -> WindowBackgroundAppearance {
     WindowBackgroundAppearance::Opaque
 }
-
-/// Spektrum 工业机械仪器风组件库主题配置（银白浅色 Silver + 暗钛深色 Titanium）。
-const INSTRUMENT_THEME_JSON: &str = r##"{
-  "name": "Spektrum Instrument",
-  "author": "Spektrum",
-  "themes": [
-    {
-      "is_default": true,
-      "name": "Spektrum Instrument Silver",
-      "mode": "light",
-      "radius": 5,
-      "radius.lg": 6,
-      "window.radius": 6,
-      "shadow": false,
-      "colors": {
-        "background": "#E6E6E6",
-        "foreground": "#1C1C1C",
-        "border": "#00000025",
-        "input.border": "#00000025",
-        "ring": "#00000057",
-        "muted.background": "#D7D7D7",
-        "muted.foreground": "#5A5A5A",
-        "accent.background": "#D7D7D7",
-        "accent.foreground": "#1C1C1C",
-        "primary.background": "#262626",
-        "primary.hover.background": "#363636",
-        "primary.active.background": "#1A1A1A",
-        "primary.foreground": "#F5F5F5",
-        "secondary.background": "#F2F2F2",
-        "secondary.hover.background": "#FAFAFA",
-        "secondary.active.background": "#D7D7D7",
-        "secondary.foreground": "#1C1C1C",
-        "popover.background": "#E6E6E6",
-        "popover.foreground": "#1C1C1C",
-        "group_box.background": "#F2F2F2",
-        "group_box.foreground": "#1C1C1C",
-        "list.background": "#00000000",
-        "list.hover.background": "#0000000D",
-        "list.active.background": "#FAFAFA",
-        "list.active.border": "#00000057",
-        "list.even.background": "#00000005",
-        "list.head.background": "#D7D7D7",
-        "slider.bar.background": "#3D3D3D",
-        "slider.thumb.background": "#FAFAFA",
-        "progress_bar.background": "#262626",
-        "tab_bar.background": "#D7D7D7",
-        "tab_bar.segmented.background": "#D7D7D7",
-        "tab.background": "#00000000",
-        "tab.active.background": "#FAFAFA",
-        "tab.active.foreground": "#1C1C1C",
-        "tab.foreground": "#5A5A5A",
-        "title_bar.background": "#E6E6E6",
-        "title_bar.border": "#00000000",
-        "scrollbar.background": "#00000000",
-        "scrollbar.thumb.background": "#0000002A",
-        "scrollbar.thumb.hover.background": "#0000004A",
-        "danger.background": "#C83322",
-        "danger.foreground": "#F5F5F5",
-        "warning.background": "#8A5A12",
-        "warning.foreground": "#F5F5F5",
-        "success.background": "#2D6A4F",
-        "success.foreground": "#F5F5F5",
-        "info.background": "#262626",
-        "info.foreground": "#F5F5F5",
-        "overlay": "#00000038",
-        "window.border": "#00000025"
-      }
-    },
-    {
-      "is_default": false,
-      "name": "Spektrum Instrument Titanium",
-      "mode": "dark",
-      "radius": 5,
-      "radius.lg": 6,
-      "window.radius": 6,
-      "shadow": false,
-      "colors": {
-        "background": "#1A1A1A",
-        "foreground": "#EDEDED",
-        "border": "#FFFFFF18",
-        "input.border": "#FFFFFF18",
-        "ring": "#FFFFFF40",
-        "muted.background": "#111111",
-        "muted.foreground": "#9A9A9A",
-        "accent.background": "#292929",
-        "accent.foreground": "#EDEDED",
-        "primary.background": "#EAEAEA",
-        "primary.hover.background": "#F5F5F5",
-        "primary.active.background": "#D4D4D4",
-        "primary.foreground": "#141414",
-        "secondary.background": "#292929",
-        "secondary.hover.background": "#363636",
-        "secondary.active.background": "#111111",
-        "secondary.foreground": "#EDEDED",
-        "popover.background": "#202020",
-        "popover.foreground": "#EDEDED",
-        "group_box.background": "#292929",
-        "group_box.foreground": "#EDEDED",
-        "list.background": "#00000000",
-        "list.hover.background": "#FFFFFF0E",
-        "list.active.background": "#363636",
-        "list.active.border": "#FFFFFF40",
-        "list.even.background": "#FFFFFF05",
-        "list.head.background": "#111111",
-        "slider.bar.background": "#A3A3A3",
-        "slider.thumb.background": "#424242",
-        "progress_bar.background": "#EAEAEA",
-        "tab_bar.background": "#111111",
-        "tab_bar.segmented.background": "#111111",
-        "tab.background": "#00000000",
-        "tab.active.background": "#363636",
-        "tab.active.foreground": "#EDEDED",
-        "tab.foreground": "#9A9A9A",
-        "title_bar.background": "#1A1A1A",
-        "title_bar.border": "#00000000",
-        "scrollbar.background": "#00000000",
-        "scrollbar.thumb.background": "#FFFFFF24",
-        "scrollbar.thumb.hover.background": "#FFFFFF44",
-        "danger.background": "#D83A28",
-        "danger.foreground": "#F5F5F5",
-        "warning.background": "#C28228",
-        "warning.foreground": "#141414",
-        "success.background": "#3B8C66",
-        "success.foreground": "#141414",
-        "info.background": "#EAEAEA",
-        "info.foreground": "#141414",
-        "overlay": "#00000068",
-        "window.border": "#FFFFFF18"
-      }
-    }
-  ]
-}"##;
 
 /// 注册 Spektrum Instrument 银白 / 暗钛双套主题，写入全局用户设置并同步初始外观。
 /// 在 `gpui_kit::init(cx)` 之后立即调用。
@@ -204,9 +52,9 @@ pub fn init(settings: AppSettings, cx: &mut App) {
         if let Some(dark) = dark {
             theme.dark_theme = dark;
         }
-        theme.radius = px(5.0);
-        theme.radius_lg = px(6.0);
-        theme.window_radius = px(6.0);
+        theme.radius = px(theme_tokens::RADIUS_CONTROL);
+        theme.radius_lg = px(theme_tokens::RADIUS_CARD);
+        theme.window_radius = px(theme_tokens::RADIUS_PANE);
         theme.shadow = false;
     });
     apply_appearance(settings.appearance, None, cx);
@@ -389,144 +237,69 @@ impl StudioTokens {
     }
 
     pub fn for_state(is_dark: bool, stage_mat: StageMatTone) -> Self {
-        let stage_surface = Self::stage_mat_color(is_dark, stage_mat);
-        let hud_overlay_fill = hsla(0.0, 0.0, 23.0 / 255.0, 0.84);
-        let hud_overlay_text: Hsla = rgb(0xF5F5F5).into();
-
-        if is_dark {
-            // ── 暗钛深色（Titanium） ──
-            let accent_red: Hsla = rgb(0xD83A28).into();
-            let surface_recessed = hsla(0.0, 0.0, 0.068, 1.0); // #111111
-            let surface_recessed_deep = hsla(0.0, 0.0, 0.048, 1.0); // #0C0C0C
-            let fader_cap_fill = hsla(0.0, 0.0, 0.258, 1.0); // #424242
-            let hairline_border = hsla(0.0, 0.0, 1.0, 0.095);
-            let hairline_border_active = hsla(0.0, 0.0, 1.0, 0.25);
-            let hairline_divider = hsla(0.0, 0.0, 0.0, 0.55);
-
-            Self {
-                is_dark: true,
-                chassis_bg: hsla(0.0, 0.0, 0.102, 1.0), // #1A1A1A
-                surface_panel: hsla(0.0, 0.0, 0.125, 1.0), // #202020
-                surface_recessed,
-                surface_recessed_deep,
-                surface_key: hsla(0.0, 0.0, 0.161, 1.0), // #292929
-                surface_active: hsla(0.0, 0.0, 0.212, 1.0), // #363636
-                fader_cap_fill,
-                primary_button_bg: rgb(0xEAEAEA).into(),
-                primary_button_fg: rgb(0x141414).into(),
-                bezel_bg: hsla(0.0, 0.0, 0.043, 1.0), // #0B0B0B
-                stage_surface,
-                hairline_border,
-                hairline_border_active,
-                hairline_divider,
-                hairline_divider_highlight: hsla(0.0, 0.0, 1.0, 0.075),
-                top_highlight: hsla(0.0, 0.0, 1.0, 0.135),
-                recessed_shadow: hsla(0.0, 0.0, 0.0, 0.62),
-                recessed_lip: hsla(0.0, 0.0, 1.0, 0.085),
-                key_drop_shadow: hsla(0.0, 0.0, 0.0, 0.42),
-                text_primary: rgb(0xEDEDED).into(),
-                text_secondary: rgb(0x9A9A9A).into(),
-                text_tertiary: rgb(0x666666).into(),
-                accent_red,
-                hud_overlay_fill,
-                hud_overlay_text,
-                notice_bg: hsla(36.0 / 360.0, 0.55, 0.48, 0.14),
-                notice_fg: hsla(38.0 / 360.0, 0.65, 0.72, 1.0),
-                notice_border: hsla(36.0 / 360.0, 0.50, 0.52, 0.26),
-                filter_cyan: hsla(192.0 / 360.0, 0.48, 0.54, 1.0),
-                filter_magenta: hsla(328.0 / 360.0, 0.46, 0.60, 1.0),
-                filter_yellow: hsla(44.0 / 360.0, 0.62, 0.58, 1.0),
-                lens_yellow: hsla(50.0 / 360.0, 0.62, 0.56, 1.0),
-                lens_orange: hsla(28.0 / 360.0, 0.62, 0.56, 1.0),
-                lens_red: hsla(4.0 / 360.0, 0.52, 0.56, 1.0),
-                lens_green: hsla(128.0 / 360.0, 0.36, 0.50, 1.0),
-                slider_track: surface_recessed_deep,
-                slider_fill: rgb(0xA3A3A3).into(),
-                slider_tick: hsla(0.0, 0.0, 1.0, 0.24),
-                slider_thumb_border: hairline_border_active,
-                hist_luma_fill: hsla(0.0, 0.0, 0.85, 0.18),
-                hist_luma_stroke: hsla(0.0, 0.0, 0.90, 0.78),
-                hist_red: hsla(4.0 / 360.0, 0.48, 0.56, 0.48),
-                hist_green: hsla(142.0 / 360.0, 0.38, 0.50, 0.44),
-                hist_blue: hsla(214.0 / 360.0, 0.48, 0.58, 0.50),
-                hist_grid: hsla(0.0, 0.0, 1.0, 0.07),
-                hist_clip_idle: hsla(0.0, 0.0, 1.0, 0.16),
-                hist_clip_active: accent_red,
-                pane_radius: px(6.0),
-                pane_inner_radius: px(5.0),
-                canvas_radius: px(4.0),
-                card_radius: px(6.0),
-                control_radius: px(5.0),
-                segment_radius: px(3.5),
-                badge_radius: px(3.5),
-            }
+        let p = if is_dark {
+            theme_tokens::titanium_palette()
         } else {
-            // ── 银白浅色（Silver，默认） ──
-            let accent_red: Hsla = rgb(0xC83322).into();
-            let surface_recessed = hsla(0.0, 0.0, 0.842, 1.0); // #D7D7D7
-            let surface_recessed_deep = hsla(0.0, 0.0, 0.808, 1.0); // #CFCFCF
-            let fader_cap_fill = hsla(0.0, 0.0, 0.980, 1.0); // #FAFAFA
-            let hairline_border = hsla(0.0, 0.0, 0.0, 0.145);
-            let hairline_border_active = hsla(0.0, 0.0, 0.0, 0.34);
-            let hairline_divider = hsla(0.0, 0.0, 0.0, 0.11);
+            theme_tokens::silver_palette()
+        };
+        let stage_surface = Self::stage_mat_color(is_dark, stage_mat);
 
-            Self {
-                is_dark: false,
-                chassis_bg: hsla(0.0, 0.0, 0.902, 1.0), // #E6E6E6
-                surface_panel: hsla(0.0, 0.0, 0.886, 1.0), // #E2E2E2
-                surface_recessed,
-                surface_recessed_deep,
-                surface_key: hsla(0.0, 0.0, 0.948, 1.0), // #F2F2F2
-                surface_active: hsla(0.0, 0.0, 0.980, 1.0), // #FAFAFA
-                fader_cap_fill,
-                primary_button_bg: rgb(0x262626).into(),
-                primary_button_fg: rgb(0xF5F5F5).into(),
-                bezel_bg: hsla(0.0, 0.0, 0.130, 1.0), // #212121
-                stage_surface,
-                hairline_border,
-                hairline_border_active,
-                hairline_divider,
-                hairline_divider_highlight: hsla(0.0, 0.0, 1.0, 0.62),
-                top_highlight: hsla(0.0, 0.0, 1.0, 0.85),
-                recessed_shadow: hsla(0.0, 0.0, 0.0, 0.13),
-                recessed_lip: hsla(0.0, 0.0, 1.0, 0.78),
-                key_drop_shadow: hsla(0.0, 0.0, 0.0, 0.09),
-                text_primary: rgb(0x1C1C1C).into(),
-                text_secondary: rgb(0x5A5A5A).into(),
-                text_tertiary: rgb(0x858585).into(),
-                accent_red,
-                hud_overlay_fill,
-                hud_overlay_text,
-                notice_bg: hsla(36.0 / 360.0, 0.55, 0.45, 0.11),
-                notice_fg: hsla(28.0 / 360.0, 0.62, 0.30, 1.0),
-                notice_border: hsla(34.0 / 360.0, 0.52, 0.40, 0.24),
-                filter_cyan: hsla(192.0 / 360.0, 0.46, 0.40, 1.0),
-                filter_magenta: hsla(328.0 / 360.0, 0.44, 0.46, 1.0),
-                filter_yellow: hsla(44.0 / 360.0, 0.60, 0.45, 1.0),
-                lens_yellow: hsla(50.0 / 360.0, 0.60, 0.44, 1.0),
-                lens_orange: hsla(28.0 / 360.0, 0.58, 0.46, 1.0),
-                lens_red: hsla(4.0 / 360.0, 0.48, 0.46, 1.0),
-                lens_green: hsla(128.0 / 360.0, 0.36, 0.36, 1.0),
-                slider_track: surface_recessed_deep,
-                slider_fill: rgb(0x3D3D3D).into(),
-                slider_tick: hsla(0.0, 0.0, 0.0, 0.28),
-                slider_thumb_border: hairline_border_active,
-                hist_luma_fill: hsla(0.0, 0.0, 0.18, 0.16),
-                hist_luma_stroke: hsla(0.0, 0.0, 0.14, 0.78),
-                hist_red: hsla(4.0 / 360.0, 0.48, 0.44, 0.46),
-                hist_green: hsla(142.0 / 360.0, 0.38, 0.38, 0.42),
-                hist_blue: hsla(214.0 / 360.0, 0.48, 0.44, 0.48),
-                hist_grid: hsla(0.0, 0.0, 0.0, 0.08),
-                hist_clip_idle: hsla(0.0, 0.0, 0.0, 0.18),
-                hist_clip_active: accent_red,
-                pane_radius: px(6.0),
-                pane_inner_radius: px(5.0),
-                canvas_radius: px(4.0),
-                card_radius: px(6.0),
-                control_radius: px(5.0),
-                segment_radius: px(3.5),
-                badge_radius: px(3.5),
-            }
+        Self {
+            is_dark,
+            chassis_bg: p.chassis_bg,
+            surface_panel: p.surface_panel,
+            surface_recessed: p.surface_recessed,
+            surface_recessed_deep: p.surface_recessed_deep,
+            surface_key: p.surface_key,
+            surface_active: p.surface_active,
+            fader_cap_fill: p.fader_cap_fill,
+            primary_button_bg: p.primary_button_bg,
+            primary_button_fg: p.primary_button_fg,
+            bezel_bg: p.bezel_bg,
+            stage_surface,
+            hairline_border: p.hairline_border,
+            hairline_border_active: p.hairline_border_active,
+            hairline_divider: p.hairline_divider,
+            hairline_divider_highlight: p.hairline_divider_highlight,
+            top_highlight: p.top_highlight,
+            recessed_shadow: p.recessed_shadow,
+            recessed_lip: p.recessed_lip,
+            key_drop_shadow: p.key_drop_shadow,
+            text_primary: p.text_primary,
+            text_secondary: p.text_secondary,
+            text_tertiary: p.text_tertiary,
+            accent_red: p.accent_red,
+            hud_overlay_fill: theme_tokens::hud_overlay_fill(),
+            hud_overlay_text: theme_tokens::hud_overlay_text(),
+            notice_bg: p.notice_bg,
+            notice_fg: p.notice_fg,
+            notice_border: p.notice_border,
+            filter_cyan: p.filter_cyan,
+            filter_magenta: p.filter_magenta,
+            filter_yellow: p.filter_yellow,
+            lens_yellow: p.lens_yellow,
+            lens_orange: p.lens_orange,
+            lens_red: p.lens_red,
+            lens_green: p.lens_green,
+            slider_track: p.surface_recessed_deep,
+            slider_fill: p.slider_fill,
+            slider_tick: p.slider_tick,
+            slider_thumb_border: p.hairline_border_active,
+            hist_luma_fill: p.hist_luma_fill,
+            hist_luma_stroke: p.hist_luma_stroke,
+            hist_red: p.hist_red,
+            hist_green: p.hist_green,
+            hist_blue: p.hist_blue,
+            hist_grid: p.hist_grid,
+            hist_clip_idle: p.hist_clip_idle,
+            hist_clip_active: p.accent_red,
+            pane_radius: px(theme_tokens::RADIUS_PANE),
+            pane_inner_radius: px(theme_tokens::RADIUS_PANE_INNER),
+            canvas_radius: px(theme_tokens::RADIUS_CANVAS),
+            card_radius: px(theme_tokens::RADIUS_CARD),
+            control_radius: px(theme_tokens::RADIUS_CONTROL),
+            segment_radius: px(theme_tokens::RADIUS_SEGMENT),
+            badge_radius: px(theme_tokens::RADIUS_BADGE),
         }
     }
 
@@ -535,14 +308,14 @@ impl StudioTokens {
         match tone {
             StageMatTone::FollowTheme => {
                 if is_dark {
-                    hsla(0.0, 0.0, 0.075, 1.0)
+                    theme_tokens::stage_mat_follow_titanium()
                 } else {
-                    hsla(0.0, 0.0, 0.11, 1.0)
+                    theme_tokens::stage_mat_follow_silver()
                 }
             }
-            StageMatTone::NeutralGray => hsla(0.0, 0.0, 0.46, 1.0),
-            StageMatTone::DarkCharcoal => hsla(0.0, 0.0, 0.09, 1.0),
-            StageMatTone::DeepBlack => hsla(0.0, 0.0, 0.03, 1.0),
+            StageMatTone::NeutralGray => theme_tokens::stage_mat_neutral_gray(),
+            StageMatTone::DarkCharcoal => theme_tokens::stage_mat_dark_charcoal(),
+            StageMatTone::DeepBlack => theme_tokens::stage_mat_deep_black(),
         }
     }
 

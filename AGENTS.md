@@ -47,7 +47,9 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | [docs/roadmap.md](docs/roadmap.md) | 里程碑总览，以及当前剩余待办（Web W5、M6、移动端、按需需求池） |
 | [docs/architecture.md](docs/architecture.md) | 分层、接口、数据流（7 个 crate + `web/` + 移动私有仓边界） |
 | [docs/decisions.md](docs/decisions.md) | 关键决定记录 `D-01`–`D-44`（文首附主题速查表）及重新考虑条件 |
-| [docs/design/desktop-ui.md](docs/design/desktop-ui.md) | 桌面端与 Web 端 UI 视觉与交互设计规范（工业机械仪器风：银白/暗钛双主题、CNC 凹槽与刻槽、深炭观片舱、精密推子与小圆角排版） |
+| [docs/design/design-system.md](docs/design/design-system.md) | **跨平台统一设计宪法**（四端共享工业机械仪器风准则、5 大材质原语、官网画册规范与 10 条 UI 反模式红线） |
+| [docs/design/tokens.json](docs/design/tokens.json) | **跨端唯一设计令牌真相源**（W3C DTCG 格式，由 `scripts/gen-design-tokens.py` 生成各端令牌文件并做 `--check` 防漂移校验） |
+| [docs/design/desktop-ui.md](docs/design/desktop-ui.md) | 桌面端与 Web 端暗房特化布局、交互与双端平台差异（显式继承 `design-system.md`） |
 | `docs/specs/` | 7 份引擎与底层算法书面规格 |
 | [docs/measurements/README.md](docs/measurements/README.md) | 最新性能基线总表与全部 18 份历史测量记录索引 |
 
@@ -100,13 +102,14 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
   - 编码规范：`.claude/skills/gpui-kit/`
   - 设计规范：`.claude/skills/gpui-kit-design-guides/`
   - Claude Code 会自动加载；其他 AI 助手直接读这两个目录。规范里提到的 gpui-kit.com 在线文档可能比 0.10.0 新，API 以 `vendor/` 里的源码为准。规范和本文件冲突时以本文件为准。
-- 桌面端 UI 开发必须同步遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)：
-  - 所有色彩、工业机械材质、圆角、阴影与间距角色集中定义在 `crates/spektrum-desktop/src/theme.rs`，界面视图代码禁止散落原始 hex / rgb / hsla 颜色字面量；
+- 桌面端与 Web 端 UI 开发必须同步遵循 [docs/design/design-system.md](docs/design/design-system.md)（含 10 条 UI 反模式红线）与 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)：
+  - 所有跨端色彩、圆角、空间尺与字体令牌统一维护于 [docs/design/tokens.json](docs/design/tokens.json)，通过 `python3 scripts/gen-design-tokens.py` 自动生成 `crates/spektrum-desktop/src/theme_tokens.rs` 与 `web/src/styles/tokens.css`（严禁手改生成文件，视图代码禁止散落原始 hex / rgb / hsla 颜色字面量）；
   - 新增面板、页头、分组卡、凹槽控件、实体按键、分隔线与微铭牌必须复用 `crates/spektrum-desktop/src/ui/` 中的工业机械基础原语（`InstrumentSurface`、`InstrumentTier`、`InstrumentStyleExt`、`InstrumentDivider`），不各自手拼背景、高光边或阴影；
   - 坚守中性无色偏原则（照片正后方衬底严格保持 100% 不透明中性深炭/中灰，外裹深炭阳极氧化观片框）、精密小圆角、贯穿对齐脊线、等宽数字排版与克制正红信号色，并同时保证银白浅色（Silver）与暗钛深色（Titanium）模式下的精致度与对比度。
 - 测试模块里不要写 `use super::*` 去引入 `gpui_kit::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
 - 提交前跑（和 CI 一致；CI 的 clippy 把工作区里的警告当错误）：
   ```sh
+  python3 scripts/gen-design-tokens.py --check
   cargo fmt --all
   cargo clippy --workspace --all-targets --all-features -- -D warnings
   cargo test --workspace --all-features

@@ -18,6 +18,7 @@ mod preview;
 mod settings;
 mod sidecar;
 mod theme;
+mod theme_tokens;
 mod ui;
 
 use std::path::PathBuf;

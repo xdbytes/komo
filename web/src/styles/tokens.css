@@ -1,22 +1,25 @@
 /*
- * Spektrum Web 工业机械仪器风设计令牌（Industrial Mechanical Instrument · Silver / Titanium）
- * 1:1 对齐 crates/spektrum-desktop/src/theme.rs 与 docs/design/desktop-ui.md。
+ * 由 scripts/gen-design-tokens.py 从 docs/design/tokens.json 自动生成。
+ * 严禁手改本文件！如需修改令牌，请更新 spektrum/docs/design/tokens.json 并重新生成。
  *
- * 原则：
- * - 双主题零饱和度哑光金属机身（Saturation = 0）：默认银白浅色（Silver），可实时切换暗钛深色（Titanium）；
- * - 摒弃毛玻璃、厚重软投影与彩色渐变滑轨，以 CNC 刻槽双线分隔、浅/深凹槽、顶边受光高光与 1 px 短底影构建层次；
- * - 照片画布外围恒定深炭阳极氧化观片框，正后方保持 100% 不透明中性深炭/中灰衬底；
- * - 全屏唯一正红强调色（#C83322 / #D83A28），每屏最多一个高对比实心主按钮（银机黑键 / 黑机银键）。
+ * Spektrum 跨平台工业机械仪器风设计令牌（Industrial Mechanical Instrument · Silver / Titanium）
  */
 
 :root {
-  /* 空间尺 */
-  --titlebar-h: 2.5rem;      /* 40 px */
-  --pane-header-h: 2.25rem;  /* 36 px */
-  --film-pane-w: 17.5rem;    /* 280 px */
-  --inspector-w: 18.5rem;    /* 296 px */
-  --filmstrip-h: 6.25rem;    /* 100 px */
-  --shell-gap: 0.375rem;     /* 6 px */
+  /* 桌面 / Web 暗房空间尺（density.desktop） */
+  --titlebar-h: 2.5rem;
+  --pane-header-h: 2.25rem;
+  --film-pane-w: 17.5rem;
+  --inspector-w: 18.5rem;
+  --filmstrip-h: 6.25rem;
+  --shell-gap: 0.375rem;
+
+  /* 官网工业画册空间尺（density.marketing） */
+  --site-max-w: 72rem;
+  --site-header-h: 3.5rem;
+  --site-section-gap: 4rem;
+  --site-control-h: 36px;
+  --site-cta-h: 42px;
 
   /* 精密小圆角体系 */
   --radius-pane: 6px;
@@ -27,20 +30,23 @@
   --radius-control: 5px;
   --radius-segment: 3.5px;
   --radius-badge: 3.5px;
+  --radius-fader-cap: 3px;
 
   /* 恒定深炭 HUD 铭牌（叠于照片观片舱内，不受浅/深机身影响） */
   --hud-overlay-fill: rgba(23, 23, 23, 0.84);
+  --hud-overlay-active-fill: rgba(41, 41, 41, 0.92);
   --hud-overlay-text: #F5F5F5;
+  --hud-overlay-text-muted: #B8B8B8;
 
   /* 照片画布衬底（100% 不透明零饱和中性灰，绝不发白反光） */
-  --stage-mat-dark-charcoal: hsl(0 0% 9%);
-  --stage-mat-neutral-gray: hsl(0 0% 46%);
-  --stage-mat-deep-black: hsl(0 0% 3%);
-  --stage-mat-follow-theme: hsl(0 0% 10%);
+  --stage-mat-dark-charcoal: #171717;
+  --stage-mat-neutral-gray: #757575;
+  --stage-mat-deep-black: #080808;
+  --stage-mat-follow-theme: #1C1C1C;
   --stage-surface: var(--stage-mat-dark-charcoal);
 
   /* 字体栈（零外部 CDN，PRV-01） */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 }
 
@@ -49,9 +55,10 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  /* 核心机身与机加工表面 */
+  /* 核心机身与机加工表面（Saturation = 0，纯中性） */
   --chassis-bg: #E6E6E6;
   --surface-panel: #E2E2E2;
+  --surface-elevated: #EEEEEE;
   --surface-recessed: #D7D7D7;
   --surface-recessed-deep: #CFCFCF;
   --surface-key: #F2F2F2;
@@ -59,10 +66,13 @@
   --fader-cap-fill: #FAFAFA;
   --bezel-bg: #212121;
 
-  /* 主按钮：银机黑键 */
+  /* 每屏唯一高对比实心主按钮（银机黑键 / 黑机银键） */
   --primary-bg: #262626;
   --primary-hover-bg: #363636;
+  --primary-active-bg: #1A1A1A;
   --primary-fg: #F5F5F5;
+  --primary-top-highlight: rgba(255, 255, 255, 0.18);
+  --primary-border: rgba(0, 0, 0, 0.45);
 
   /* 极细轮廓、CNC 刻槽与微影 */
   --hairline-border: rgba(0, 0, 0, 0.145);
@@ -72,6 +82,7 @@
   --top-highlight: rgba(255, 255, 255, 0.85);
   --recessed-shadow: rgba(0, 0, 0, 0.13);
   --recessed-lip: rgba(255, 255, 255, 0.78);
+  --recessed-inner-outline: rgba(0, 0, 0, 0.08);
   --key-drop-shadow: rgba(0, 0, 0, 0.09);
 
   /* 排版与唯一正红信号色 */
@@ -82,6 +93,11 @@
 
   /* 兼容语义别名 */
   --border: var(--hairline-border);
+  --hairline: var(--hairline-border);
+  --hairline-strong: var(--hairline-border-active);
+  --divider-shadow: var(--hairline-divider);
+  --divider-highlight: var(--hairline-divider-highlight);
+  --surface-card: var(--surface-key);
   --input-border: var(--hairline-border);
   --ring: var(--hairline-border-active);
   --hover-bg: rgba(0, 0, 0, 0.055);
@@ -97,9 +113,9 @@
   --studio-backdrop: var(--chassis-bg);
 
   /* 克制提示与破坏性确认 */
-  --notice-bg: hsl(36 55% 45% / 0.11);
+  --notice-bg: hsla(36, 55%, 45%, 0.11);
   --notice-fg: hsl(28 62% 30%);
-  --notice-border: hsl(34 52% 40% / 0.24);
+  --notice-border: hsla(34, 52%, 40%, 0.24);
   --danger-bg: #C83322;
   --danger-fg: #F5F5F5;
   --danger-border: #A82819;
@@ -124,6 +140,7 @@
   --slider-tick: rgba(0, 0, 0, 0.28);
   --slider-thumb: var(--fader-cap-fill);
   --slider-thumb-border: var(--hairline-border-active);
+  --slider-cap-neutral-line: #4D4D4D;
 
   /* 直方图示波窗（中性亮度主导包络 + 极克制低饱和 RGB 细线 + 正红溢出点） */
   --hist-luma-fill: rgba(46, 46, 46, 0.16);
@@ -142,10 +159,13 @@
 
 /* ── 暗钛深色（Titanium） ─────────────────────────────────────────────────── */
 :root[data-theme='dark'] {
+  --stage-mat-follow-theme: #131313;
   color-scheme: dark;
 
+  /* 核心机身与机加工表面（Saturation = 0，纯中性） */
   --chassis-bg: #1A1A1A;
   --surface-panel: #202020;
+  --surface-elevated: #252525;
   --surface-recessed: #111111;
   --surface-recessed-deep: #0C0C0C;
   --surface-key: #292929;
@@ -153,11 +173,15 @@
   --fader-cap-fill: #424242;
   --bezel-bg: #0B0B0B;
 
-  /* 主按钮：黑机银键 */
+  /* 每屏唯一高对比实心主按钮（银机黑键 / 黑机银键） */
   --primary-bg: #EAEAEA;
   --primary-hover-bg: #F5F5F5;
+  --primary-active-bg: #D4D4D4;
   --primary-fg: #141414;
+  --primary-top-highlight: rgba(255, 255, 255, 0.88);
+  --primary-border: rgba(0, 0, 0, 0.35);
 
+  /* 极细轮廓、CNC 刻槽与微影 */
   --hairline-border: rgba(255, 255, 255, 0.095);
   --hairline-border-active: rgba(255, 255, 255, 0.25);
   --hairline-divider: rgba(0, 0, 0, 0.55);
@@ -165,14 +189,22 @@
   --top-highlight: rgba(255, 255, 255, 0.135);
   --recessed-shadow: rgba(0, 0, 0, 0.62);
   --recessed-lip: rgba(255, 255, 255, 0.085);
+  --recessed-inner-outline: rgba(0, 0, 0, 0.45);
   --key-drop-shadow: rgba(0, 0, 0, 0.42);
 
+  /* 排版与唯一正红信号色 */
   --fg: #EDEDED;
   --muted-fg: #9A9A9A;
   --tertiary-fg: #666666;
   --accent-red: #D83A28;
 
+  /* 兼容语义别名 */
   --border: var(--hairline-border);
+  --hairline: var(--hairline-border);
+  --hairline-strong: var(--hairline-border-active);
+  --divider-shadow: var(--hairline-divider);
+  --divider-highlight: var(--hairline-divider-highlight);
+  --surface-card: var(--surface-key);
   --input-border: var(--hairline-border);
   --ring: var(--hairline-border-active);
   --hover-bg: rgba(255, 255, 255, 0.055);
@@ -187,17 +219,20 @@
   --modified-dot: var(--accent-red);
   --studio-backdrop: var(--chassis-bg);
 
-  --notice-bg: hsl(36 55% 48% / 0.14);
+  /* 克制提示与破坏性确认 */
+  --notice-bg: hsla(36, 55%, 48%, 0.14);
   --notice-fg: hsl(38 65% 72%);
-  --notice-border: hsl(36 50% 52% / 0.26);
+  --notice-border: hsla(36, 50%, 52%, 0.26);
   --danger-bg: #D83A28;
   --danger-fg: #F5F5F5;
   --danger-border: #B82E1E;
 
+  /* 恒定深炭角标 */
   --cine-badge-bg: var(--hud-overlay-fill);
   --cine-badge-fg: var(--hud-overlay-text);
   --photo-badge-fg: var(--hud-overlay-text);
 
+  /* 5.5 px 低饱和光学滤片圆点（CMY 与黑白 WRATTEN 2） */
   --filter-cyan: hsl(192 48% 54%);
   --filter-magenta: hsl(328 46% 60%);
   --filter-yellow: hsl(44 62% 58%);
@@ -206,17 +241,20 @@
   --lens-red: hsl(4 52% 56%);
   --lens-green: hsl(128 36% 50%);
 
+  /* 精密机械推子滑块（纯中性 CNC 深凹槽 + 单色偏移段） */
   --slider-track: var(--surface-recessed-deep);
   --slider-fill: #A3A3A3;
   --slider-tick: rgba(255, 255, 255, 0.24);
   --slider-thumb: var(--fader-cap-fill);
   --slider-thumb-border: var(--hairline-border-active);
+  --slider-cap-neutral-line: #BDBDBD;
 
+  /* 直方图示波窗（中性亮度主导包络 + 极克制低饱和 RGB 细线 + 正红溢出点） */
   --hist-luma-fill: rgba(217, 217, 217, 0.18);
   --hist-luma-stroke: rgba(230, 230, 230, 0.78);
   --hist-red: hsla(4, 48%, 56%, 0.48);
   --hist-green: hsla(142, 38%, 50%, 0.44);
-  --hist-blue: hsla(214, 48%, 58%, 0.50);
+  --hist-blue: hsla(214, 48%, 58%, 0.5);
   --hist-grid: rgba(255, 255, 255, 0.07);
   --hist-clip-idle: rgba(255, 255, 255, 0.16);
   --hist-clip-shadow: var(--accent-red);
@@ -238,7 +276,7 @@
   --stage-surface: var(--stage-mat-deep-black);
 }
 
-/* ── 工业机械仪器语义表面类（保留 .glass-* 兼容映射，彻底移除毛玻璃模糊与重软影） ─ */
+/* ── 工业机械仪器语义表面类（保留 .glass-* 兼容映射） ──────────────────────── */
 .studio-backdrop,
 .instrument-chassis,
 .glass-shell {
