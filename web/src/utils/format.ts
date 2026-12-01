@@ -94,46 +94,6 @@ export const FRAME_OPTIONS: readonly FrameMeta[] = [
   },
 ];
 
-export interface LightMeta {
-  id: EditState['film']['light'];
-  shortLabel: (t: TranslateFn) => string;
-  valueLabel: (t: TranslateFn) => string;
-  description: (t: TranslateFn) => string;
-}
-
-export const LIGHT_OPTIONS: readonly LightMeta[] = [
-  {
-    id: 'matched',
-    shortLabel: (t) => t('inspector.light_matched_label'),
-    valueLabel: (t) => t('inspector.light_matched_value'),
-    description: (t) => t('inspector.light_matched'),
-  },
-  {
-    id: 'D55',
-    shortLabel: () => 'D55',
-    valueLabel: () => '5500 K',
-    description: (t) => t('inspector.light_d55'),
-  },
-  {
-    id: 'D65',
-    shortLabel: () => 'D65',
-    valueLabel: () => '6500 K',
-    description: (t) => t('inspector.light_d65'),
-  },
-  {
-    id: 'blackbody-3200',
-    shortLabel: (t) => t('inspector.light_3200_label'),
-    valueLabel: () => '3200 K',
-    description: (t) => t('inspector.light_3200'),
-  },
-  {
-    id: 'A',
-    shortLabel: () => 'A',
-    valueLabel: () => '2856 K',
-    description: (t) => t('inspector.light_a'),
-  },
-];
-
 export interface BwFilterMeta {
   id: EditState['film']['bw_filter'];
   shortLabel: (t: TranslateFn) => string;

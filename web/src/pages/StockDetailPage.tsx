@@ -144,8 +144,14 @@ export function StockDetailPage({
   const features: string[] = [];
   if (stock.hasSpatial) features.push(t('web.stock_feature_spatial'));
   if (stock.hasGranularity) features.push(t('web.stock_feature_grain'));
+  // 基础调参与高光光晕（D-43）：彩色负片、正片 7 项全开，黑白负片只有高光、阴影。
+  if (stock.kind === 'negative' || stock.kind === 'reversal') {
+    features.push(t('web.stock_feature_basic_adjust'));
+  } else if (stock.kind === 'bw_negative') {
+    features.push(t('web.stock_feature_basic_adjust_bw'));
+  }
   if (stock.kind === 'negative' || stock.kind === 'reversal' || stock.kind === 'bw_negative') {
-    features.push(t('web.stock_feature_scene_light'));
+    features.push(t('web.stock_feature_halation'));
   }
   if (stock.hasFourthLayer) features.push(t('web.stock_feature_4layer'));
   if (stock.hasLensFilters) features.push(t('web.stock_feature_filters'));

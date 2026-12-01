@@ -8,7 +8,6 @@ import {
   getActiveFilmKind,
   isDirectScanId,
   isMacPlatform,
-  LIGHT_OPTIONS,
   PRINT_SURFACE_OPTIONS,
   supportsPrintSurface,
 } from '../../utils/format';
@@ -77,9 +76,15 @@ function SwitchRow<T extends string>({
 
 export type NumericParamPath =
   | 'film.exposure'
+  | 'film.temperature'
+  | 'film.tint'
   | 'film.halation'
-  | 'film.dir'
   | 'film.grain'
+  | 'tone.contrast'
+  | 'tone.highlights'
+  | 'tone.shadows'
+  | 'tone.saturation'
+  | 'tone.color_depth'
   | 'print.exposure'
   | 'print.cyan'
   | 'print.magenta'
@@ -99,7 +104,6 @@ export const InspectorPane = memo(function InspectorPane({
   onCommitParam,
   onAutoExposure,
   onFrameChange,
-  onLightChange,
   onBwFilterChange,
   onSurfaceChange,
   onCopySettings,
@@ -128,7 +132,6 @@ export const InspectorPane = memo(function InspectorPane({
   onCommitParam: (path: NumericParamPath, value: number) => void;
   onAutoExposure: () => void;
   onFrameChange: (frame: EditState['film']['frame']) => void;
-  onLightChange: (light: EditState['film']['light']) => void;
   onBwFilterChange: (filter: EditState['film']['bw_filter']) => void;
   onSurfaceChange: (surface: EditState['print']['surface']) => void;
   onCopySettings: () => void;
@@ -164,8 +167,20 @@ export const InspectorPane = memo(function InspectorPane({
   const commitNegExp = useCallback((v: number) => onCommitParam('film.exposure', v), [onCommitParam]);
   const previewHalation = useCallback((v: number) => onPreviewParam('film.halation', v), [onPreviewParam]);
   const commitHalation = useCallback((v: number) => onCommitParam('film.halation', v), [onCommitParam]);
-  const previewDir = useCallback((v: number) => onPreviewParam('film.dir', v), [onPreviewParam]);
-  const commitDir = useCallback((v: number) => onCommitParam('film.dir', v), [onCommitParam]);
+  const previewTemp = useCallback((v: number) => onPreviewParam('film.temperature', v), [onPreviewParam]);
+  const commitTemp = useCallback((v: number) => onCommitParam('film.temperature', v), [onCommitParam]);
+  const previewTint = useCallback((v: number) => onPreviewParam('film.tint', v), [onPreviewParam]);
+  const commitTint = useCallback((v: number) => onCommitParam('film.tint', v), [onCommitParam]);
+  const previewContrast = useCallback((v: number) => onPreviewParam('tone.contrast', v), [onPreviewParam]);
+  const commitContrast = useCallback((v: number) => onCommitParam('tone.contrast', v), [onCommitParam]);
+  const previewHighlights = useCallback((v: number) => onPreviewParam('tone.highlights', v), [onPreviewParam]);
+  const commitHighlights = useCallback((v: number) => onCommitParam('tone.highlights', v), [onCommitParam]);
+  const previewShadows = useCallback((v: number) => onPreviewParam('tone.shadows', v), [onPreviewParam]);
+  const commitShadows = useCallback((v: number) => onCommitParam('tone.shadows', v), [onCommitParam]);
+  const previewSaturation = useCallback((v: number) => onPreviewParam('tone.saturation', v), [onPreviewParam]);
+  const commitSaturation = useCallback((v: number) => onCommitParam('tone.saturation', v), [onCommitParam]);
+  const previewColorDepth = useCallback((v: number) => onPreviewParam('tone.color_depth', v), [onPreviewParam]);
+  const commitColorDepth = useCallback((v: number) => onCommitParam('tone.color_depth', v), [onCommitParam]);
   const previewGrain = useCallback((v: number) => onPreviewParam('film.grain', v), [onPreviewParam]);
   const commitGrain = useCallback((v: number) => onCommitParam('film.grain', v), [onCommitParam]);
   const previewPrintExp = useCallback((v: number) => onPreviewParam('print.exposure', v), [onPreviewParam]);
@@ -185,15 +200,6 @@ export const InspectorPane = memo(function InspectorPane({
         value: f.id,
         label: f.shortLabel(t),
         description: f.description(t),
-      })),
-    [t],
-  );
-  const lightPills = useMemo(
-    () =>
-      LIGHT_OPTIONS.map((l) => ({
-        value: l.id,
-        label: l.shortLabel(t),
-        description: l.description(t),
       })),
     [t],
   );
@@ -219,9 +225,6 @@ export const InspectorPane = memo(function InspectorPane({
 
   const activeFrame = state?.film.frame ?? '135';
   const activeFrameMeta = FRAME_OPTIONS.find((f) => f.id === activeFrame) ?? FRAME_OPTIONS[2];
-
-  const activeLight = state?.film.light ?? 'matched';
-  const activeLightMeta = LIGHT_OPTIONS.find((l) => l.id === activeLight) ?? LIGHT_OPTIONS[0];
 
   const activeBwFilter = state?.film.bw_filter ?? 'none';
   const activeBwFilterMeta =
@@ -261,6 +264,30 @@ export const InspectorPane = memo(function InspectorPane({
   );
   const yellowHints = useMemo(
     () => [t('inspector.filter_more_yellow'), t('inspector.filter_more_blue')] as const,
+    [t],
+  );
+  const tempHints = useMemo(
+    () => [t('inspector.temp_cool'), t('inspector.temp_warm')] as const,
+    [t],
+  );
+  const tintHints = useMemo(
+    () => [t('inspector.tint_green'), t('inspector.tint_magenta')] as const,
+    [t],
+  );
+  const contrastHints = useMemo(
+    () => [t('inspector.contrast_soft'), t('inspector.contrast_hard')] as const,
+    [t],
+  );
+  const highlightsHints = useMemo(
+    () => [t('inspector.highlights_lower'), t('inspector.highlights_raise')] as const,
+    [t],
+  );
+  const shadowsHints = useMemo(
+    () => [t('inspector.shadows_deepen'), t('inspector.shadows_lift')] as const,
+    [t],
+  );
+  const saturationHints = useMemo(
+    () => [t('inspector.saturation_less'), t('inspector.saturation_more')] as const,
     [t],
   );
   const gradeHints = useMemo(
@@ -350,19 +377,6 @@ export const InspectorPane = memo(function InspectorPane({
             onReset={() => onFrameChange('135')}
           />
 
-          {/* 场景光源 5 档两行等宽分段胶囊 */}
-          <SwitchRow<EditState['film']['light']>
-            label={t('inspector.light')}
-            tooltip={t('inspector.light_tooltip')}
-            valueText={activeLightMeta.valueLabel(t)}
-            modified={activeLight !== 'matched'}
-            disabled={disabled}
-            options={lightPills}
-            value={activeLight}
-            onChange={onLightChange}
-            onReset={() => onLightChange('matched')}
-          />
-
           {/* 黑白镜头色滤镜 5 档（带 6 px 光学镜片色点 + WRATTEN 编号） */}
           {isBw && (
             <SwitchRow<EditState['film']['bw_filter']>
@@ -395,43 +409,132 @@ export const InspectorPane = memo(function InspectorPane({
                 onCommit={commitNegExp}
               />
 
-              <div className="flex flex-col gap-2">
+              {/* 入片前色温、色调：黑白负片隐藏，原值保留（D-43 第 7 条） */}
+              {!isBw && (
+                <>
+                  <ParamControl
+                    spec={specs.wb}
+                    label={t('inspector.temperature')}
+                    accessibilityLabel={t('inspector.temperature_full')}
+                    tooltip={t('inspector.temperature_tooltip')}
+                    value={state.film.temperature}
+                    baseline={specs.wb.default}
+                    disabled={disabled}
+                    gradient="temperature"
+                    hints={tempHints}
+                    onPreview={previewTemp}
+                    onCommit={commitTemp}
+                  />
+                  <ParamControl
+                    spec={specs.wb}
+                    label={t('inspector.tint')}
+                    accessibilityLabel={t('inspector.tint_full')}
+                    tooltip={t('inspector.tint_tooltip')}
+                    value={state.film.tint}
+                    baseline={specs.wb.default}
+                    disabled={disabled}
+                    gradient="tint"
+                    hints={tintHints}
+                    onPreview={previewTint}
+                    onCommit={commitTint}
+                  />
+                </>
+              )}
+              <ParamControl
+                spec={specs.halation}
+                label={t('inspector.halation')}
+                accessibilityLabel={t('inspector.halation_strength')}
+                tooltip={t('inspector.halation_tooltip')}
+                value={state.film.halation}
+                baseline={specs.halation.default}
+                disabled={disabled}
+                onPreview={previewHalation}
+                onCommit={commitHalation}
+              />
+              <ParamControl
+                spec={specs.grain}
+                label={t('inspector.grain')}
+                accessibilityLabel={t('inspector.grain_strength')}
+                tooltip={t('inspector.reset_hint')}
+                value={state.film.grain}
+                baseline={specs.grain.default}
+                disabled={disabled}
+                onPreview={previewGrain}
+                onCommit={commitGrain}
+              />
+            </>
+          )}
+        </PanelSection>
+
+        {/* 影调与色彩（D-43）：黑白负片只留高光、阴影（反差由反差号数承担），其余原值保留 */}
+        <PanelSection title={t('inspector.tone_section')} divided>
+          {specs && state && (
+            <>
+              {!isBw && (
                 <ParamControl
-                  spec={specs.effect}
-                  label={t('inspector.halation')}
-                  accessibilityLabel={t('inspector.halation_strength')}
-                  tooltip={t('inspector.reset_hint')}
-                  value={state.film.halation}
-                  baseline={specs.effect.default}
+                  spec={specs.tone}
+                  label={t('inspector.contrast')}
+                  accessibilityLabel={t('inspector.contrast_full')}
+                  tooltip={t('inspector.contrast_tooltip')}
+                  value={state.tone.contrast}
+                  baseline={specs.tone.default}
                   disabled={disabled}
-                  onPreview={previewHalation}
-                  onCommit={commitHalation}
+                  hints={contrastHints}
+                  onPreview={previewContrast}
+                  onCommit={commitContrast}
                 />
-                <ParamControl
-                  spec={specs.effect}
-                  label={isBw ? t('inspector.bw_adjacency') : t('inspector.dir')}
-                  accessibilityLabel={
-                    isBw ? t('inspector.bw_adjacency_strength') : t('inspector.dir_strength')
-                  }
-                  tooltip={t('inspector.dir_tooltip')}
-                  value={state.film.dir}
-                  baseline={specs.effect.default}
-                  disabled={disabled}
-                  onPreview={previewDir}
-                  onCommit={commitDir}
-                />
-                <ParamControl
-                  spec={specs.effect}
-                  label={t('inspector.grain')}
-                  accessibilityLabel={t('inspector.grain_strength')}
-                  tooltip={t('inspector.reset_hint')}
-                  value={state.film.grain}
-                  baseline={specs.effect.default}
-                  disabled={disabled}
-                  onPreview={previewGrain}
-                  onCommit={commitGrain}
-                />
-              </div>
+              )}
+              <ParamControl
+                spec={specs.tone}
+                label={t('inspector.highlights')}
+                accessibilityLabel={t('inspector.highlights_full')}
+                tooltip={t('inspector.highlights_tooltip')}
+                value={state.tone.highlights}
+                baseline={specs.tone.default}
+                disabled={disabled}
+                hints={highlightsHints}
+                onPreview={previewHighlights}
+                onCommit={commitHighlights}
+              />
+              <ParamControl
+                spec={specs.tone}
+                label={t('inspector.shadows')}
+                accessibilityLabel={t('inspector.shadows_full')}
+                tooltip={t('inspector.shadows_tooltip')}
+                value={state.tone.shadows}
+                baseline={specs.tone.default}
+                disabled={disabled}
+                hints={shadowsHints}
+                onPreview={previewShadows}
+                onCommit={commitShadows}
+              />
+              {!isBw && (
+                <>
+                  <ParamControl
+                    spec={specs.tone}
+                    label={t('inspector.saturation')}
+                    accessibilityLabel={t('inspector.saturation_full')}
+                    tooltip={t('inspector.saturation_tooltip')}
+                    value={state.tone.saturation}
+                    baseline={specs.tone.default}
+                    disabled={disabled}
+                    hints={saturationHints}
+                    onPreview={previewSaturation}
+                    onCommit={commitSaturation}
+                  />
+                  <ParamControl
+                    spec={specs.colorDepth}
+                    label={t('inspector.color_depth')}
+                    accessibilityLabel={t('inspector.color_depth_full')}
+                    tooltip={t('inspector.color_depth_tooltip')}
+                    value={state.tone.color_depth}
+                    baseline={specs.colorDepth.default}
+                    disabled={disabled}
+                    onPreview={previewColorDepth}
+                    onCommit={commitColorDepth}
+                  />
+                </>
+              )}
             </>
           )}
         </PanelSection>

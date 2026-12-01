@@ -171,10 +171,20 @@ export function PillSwitch<T extends string>({
 }
 
 /** 精密暗房水平滑块（1:1 对齐 StudioSlider：3.5 px 纤细轨道 + 12 px 精密手柄 + 双向零位刻度 + 方向淡渐变）。 */
-export type SliderGradientKind = 'print-exposure' | 'cyan' | 'magenta' | 'yellow';
+export type SliderGradientKind =
+  | 'temperature'
+  | 'tint'
+  | 'print-exposure'
+  | 'cyan'
+  | 'magenta'
+  | 'yellow';
 
 function gradientStyle(kind?: SliderGradientKind): string | undefined {
   switch (kind) {
+    case 'temperature':
+      return 'linear-gradient(90deg, var(--slider-temp-cool), var(--slider-temp-warm))';
+    case 'tint':
+      return 'linear-gradient(90deg, var(--slider-tint-green), var(--slider-tint-magenta))';
     case 'print-exposure':
       return 'linear-gradient(90deg, var(--slider-print-light), var(--slider-print-dark))';
     case 'cyan':

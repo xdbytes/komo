@@ -518,9 +518,15 @@ web:
   stock_feature_grades:
     zh-CN: Grade 00–5 半号反差插值
     en: Grade 00–5 Half-Grade Interpolation
-  stock_feature_scene_light:
-    zh-CN: 5 档场景标准光源（匹配 / D55 / D65 / 3200K / A）
-    en: 5 Scene Illuminants (Matched / D55 / D65 / 3200K / A)
+  stock_feature_basic_adjust:
+    zh-CN: 7 项基础调参：入片前色温 / 色调，反差、高光、阴影、色彩、色彩深度
+    en: "7 Basic Adjustments: Pre-Exposure Temperature / Tint, Contrast, Highlights, Shadows, Saturation, Color Depth"
+  stock_feature_basic_adjust_bw:
+    zh-CN: 相纸曝光轴上的高光 / 阴影调节，输出严格灰度
+    en: Highlights / Shadows on the Paper Exposure Axis with Strict Grayscale Output
+  stock_feature_halation:
+    zh-CN: 高光片基光晕（0–100）：只在强高光与灯点周围泛出，大片亮处不变色
+    en: "Highlight Halation (0–100): Glows Only Around Strong Highlights, Large Bright Areas Keep Their Color"
   stock_sources_heading:
     zh-CN: 官方技术手册出处
     en: Official Datasheet Citations

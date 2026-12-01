@@ -59,7 +59,7 @@ pub fn parse_toml_json(text: &str) -> String {
     serde_json::to_string(&parse_toml_outcome(text)).expect("TomlParseOutcomeDto 序列化不会失败")
 }
 
-/// 将任意 `EditState` JSON 校验并序列化为第 8 版 `.spektrum` TOML 文本。
+/// 将任意 `EditState` JSON 校验并序列化为当前版本（第 9 版）`.spektrum` TOML 文本。
 #[wasm_bindgen]
 pub fn state_to_toml(state_json: &str) -> Result<String, JsValue> {
     let state: EditState = serde_json::from_str(state_json)
@@ -1217,7 +1217,7 @@ impl WebEngine {
         self.get_history_snapshot_json()
     }
 
-    /// 将当前编辑状态序列化为第 8 版 `.spektrum` TOML 文本。
+    /// 将当前编辑状态序列化为当前版本（第 9 版）`.spektrum` TOML 文本。
     pub fn export_toml(&self) -> Result<String, JsValue> {
         edit::to_toml(&self.preview_state, env!("CARGO_PKG_VERSION"))
             .map_err(|e| JsValue::from_str(&format!("导出 .spektrum TOML 失败：{e}")))

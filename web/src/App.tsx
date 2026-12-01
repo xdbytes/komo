@@ -78,10 +78,12 @@ function applyNumericParam(base: EditState, path: NumericParamPath, value: numbe
   switch (path) {
     case 'film.exposure':
       return { ...base, film: { ...base.film, exposure: value } };
+    case 'film.temperature':
+      return { ...base, film: { ...base.film, temperature: value } };
+    case 'film.tint':
+      return { ...base, film: { ...base.film, tint: value } };
     case 'film.halation':
       return { ...base, film: { ...base.film, halation: value } };
-    case 'film.dir':
-      return { ...base, film: { ...base.film, dir: value } };
     case 'film.grain':
       return { ...base, film: { ...base.film, grain: value } };
     case 'print.exposure':
@@ -94,6 +96,16 @@ function applyNumericParam(base: EditState, path: NumericParamPath, value: numbe
       return { ...base, print: { ...base.print, yellow: value } };
     case 'print.bw_grade':
       return { ...base, print: { ...base.print, bw_grade: value } };
+    case 'tone.contrast':
+      return { ...base, tone: { ...base.tone, contrast: value } };
+    case 'tone.highlights':
+      return { ...base, tone: { ...base.tone, highlights: value } };
+    case 'tone.shadows':
+      return { ...base, tone: { ...base.tone, shadows: value } };
+    case 'tone.saturation':
+      return { ...base, tone: { ...base.tone, saturation: value } };
+    case 'tone.color_depth':
+      return { ...base, tone: { ...base.tone, color_depth: value } };
   }
 }
 
@@ -1174,7 +1186,7 @@ export function App() {
     [commitState, history?.paperLocked, t],
   );
 
-  // ── 分段胶囊参数（画幅 / 场景光源 / 黑白镜头滤镜 / 纸面质感） ─────────────
+  // ── 分段胶囊参数（画幅 / 黑白镜头滤镜 / 纸面质感） ─────────────────────────
   const handleFrameChange = useCallback(
     (frame: EditState['film']['frame']) => {
       const cur = liveStateRef.current;
@@ -1184,14 +1196,6 @@ export function App() {
     [commitState],
   );
 
-  const handleLightChange = useCallback(
-    (light: EditState['film']['light']) => {
-      const cur = liveStateRef.current;
-      if (!cur) return;
-      void commitState({ ...cur, film: { ...cur.film, light } });
-    },
-    [commitState],
-  );
 
   const handleBwFilterChange = useCallback(
     (bw_filter: EditState['film']['bw_filter']) => {
@@ -2026,7 +2030,6 @@ export function App() {
                 onCommitParam={handleCommitParam}
                 onAutoExposure={() => void handleAutoExposure()}
                 onFrameChange={handleFrameChange}
-                onLightChange={handleLightChange}
                 onBwFilterChange={handleBwFilterChange}
                 onSurfaceChange={handleSurfaceChange}
                 onCopySettings={() => void handleCopySettings()}

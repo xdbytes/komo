@@ -35,9 +35,16 @@ export interface ParamSpec {
   style: 'number' | 'grade';
 }
 
+/** 引擎 `edit::param` 的全部元规格（编辑状态第 9 版，D-43）。 */
 export interface ParamSpecs {
   negativeExposure: ParamSpec;
-  effect: ParamSpec;
+  /** 色温、色调。 */
+  wb: ParamSpec;
+  halation: ParamSpec;
+  grain: ParamSpec;
+  /** 反差、高光、阴影、色彩。 */
+  tone: ParamSpec;
+  colorDepth: ParamSpec;
   printExposure: ParamSpec;
   filter: ParamSpec;
   grade: ParamSpec;
@@ -79,14 +86,16 @@ export interface FilmManifest {
   stocks: FilmManifestEntry[];
 }
 
+/** 编辑状态第 9 版（`spektrum_core::edit::EditState`，D-43）。 */
 export interface EditState {
   film: {
     stock: string;
     frame: 'super16' | 'half' | '135' | '6x6' | '6x7' | '6x9';
-    light: 'matched' | 'D55' | 'D65' | 'blackbody-3200' | 'A';
     exposure: number;
+    temperature: number;
+    tint: number;
+    /** 0–100，默认 25。 */
     halation: number;
-    dir: number;
     grain: number;
     bw_filter: 'none' | 'yellow' | 'orange' | 'red' | 'green';
   };
@@ -99,6 +108,13 @@ export interface EditState {
     cyan: number;
     magenta: number;
     yellow: number;
+  };
+  tone: {
+    contrast: number;
+    highlights: number;
+    shadows: number;
+    saturation: number;
+    color_depth: number;
   };
 }
 

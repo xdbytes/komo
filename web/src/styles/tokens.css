@@ -100,6 +100,11 @@
   --slider-magenta-right: hsl(136 48% 50% / 0.40);
   --slider-yellow-left: hsl(46 72% 56% / 0.42);
   --slider-yellow-right: hsl(218 64% 60% / 0.42);
+  /* 色温（冷蓝—暖琥珀）、色调（偏绿—偏品）轨道渐变，和桌面 theme.rs 同值（D-43） */
+  --slider-temp-cool: hsl(210 58% 60% / 0.40);
+  --slider-temp-warm: hsl(36 74% 56% / 0.42);
+  --slider-tint-green: hsl(132 44% 50% / 0.38);
+  --slider-tint-magenta: hsl(320 52% 60% / 0.38);
 
   /* 极简直方图 */
   --hist-red: hsla(4, 68%, 58%, 0.28);
@@ -245,6 +250,10 @@
   --slider-magenta-right: hsl(136 50% 40% / 0.36);
   --slider-yellow-left: hsl(46 76% 48% / 0.42);
   --slider-yellow-right: hsl(218 66% 50% / 0.38);
+  --slider-temp-cool: hsl(210 62% 50% / 0.36);
+  --slider-temp-warm: hsl(36 78% 48% / 0.40);
+  --slider-tint-green: hsl(132 48% 40% / 0.36);
+  --slider-tint-magenta: hsl(320 56% 50% / 0.36);
 
   --hist-red: hsla(4, 68%, 50%, 0.28);
   --hist-green: hsla(142, 54%, 42%, 0.26);
