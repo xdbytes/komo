@@ -1,5 +1,5 @@
-//! 应用通用设置弹窗：独立模态窗口，拖动「毛玻璃透明度」滑块时
-//! 全窗 8 层毛玻璃材质与系统硬件磨砂底层实时联动预览。
+//! 应用通用设置弹窗：银白浅色（Silver）/ 暗钛深色（Titanium）双主题实时切换、
+//! 深炭光学观片舱中性衬底设置、用户数据目录与关于入口。
 
 use std::borrow::Cow;
 
@@ -7,22 +7,18 @@ use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
-    WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 
 use crate::assets::brand_icon_small;
-use crate::settings::{
-    AppSettings, AppearanceMode, DEFAULT_GLASS_TRANSPARENCY, MAX_GLASS_TRANSPARENCY, StageMatTone,
-};
+use crate::settings::{AppSettings, AppearanceMode, StageMatTone};
 use crate::sidecar::user_dir;
 use crate::theme::{self, StudioTokens};
-use crate::ui::{GlassStyleExt as _, GlassSurface, GlassTier, StudioSlider};
+use crate::ui::{InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface, InstrumentTier};
 
 /// 设置弹窗向编辑器发出的操作事件。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,11 +26,11 @@ pub enum SettingsPageEvent {
     OpenAbout,
 }
 
-/// 打开独立「通用设置」弹窗（`⌘,` / `Ctrl+,` 与左下角入口）。
+/// 打开独立「通用设置」弹窗（`⌘,` / `Ctrl+,` 与顶栏入口）。
 pub fn open_settings_dialog(page: Entity<SettingsPage>, window: &mut Window, cx: &mut App) {
     page.update(cx, |view, cx| view.sync_from_global(window, cx));
     window.open_dialog(cx, move |dialog, _window, cx| {
-        let theme = cx.theme();
+        let tokens = StudioTokens::of(cx);
         dialog
             .w(px(560.0))
             .title(
@@ -44,7 +40,7 @@ pub fn open_settings_dialog(page: Entity<SettingsPage>, window: &mut Window, cx:
                     .child(
                         Icon::new(IconName::Settings)
                             .xsmall()
-                            .text_color(theme.muted_foreground),
+                            .text_color(tokens.text_secondary),
                     )
                     .child(t!("settings.title")),
             )
@@ -61,61 +57,17 @@ pub fn open_settings_dialog(page: Entity<SettingsPage>, window: &mut Window, cx:
 }
 
 /// 实时生效的桌面端设置视图。
-pub struct SettingsPage {
-    glass_slider: Entity<SliderState>,
-    _subscriptions: Vec<Subscription>,
-}
+pub struct SettingsPage;
 
 impl EventEmitter<SettingsPageEvent> for SettingsPage {}
 
 impl SettingsPage {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let initial_pct = current_settings(cx).glass_transparency * 100.0;
-        let glass_slider = cx.new(|_| {
-            SliderState::new()
-                .min(0.0)
-                .max((MAX_GLASS_TRANSPARENCY * 100.0).round())
-                .step(1.0)
-                .default_value(initial_pct)
-        });
-        let sub = cx.subscribe_in(&glass_slider, window, Self::on_glass_slider);
-        Self {
-            glass_slider,
-            _subscriptions: vec![sub],
-        }
+    pub fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
+        Self
     }
 
-    /// 外部改了设置（例如侧栏快捷键）时刷新视图显示。
-    pub fn sync_from_global(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let pct = (current_settings(cx).glass_transparency * 100.0).round();
-        self.glass_slider
-            .update(cx, |slider, cx| slider.set_value(pct, window, cx));
-        cx.notify();
-    }
-
-    fn on_glass_slider(
-        &mut self,
-        _: &Entity<SliderState>,
-        event: &SliderEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let (SliderEvent::Change(value) | SliderEvent::Release(value)) = *event;
-        let pct = match value {
-            SliderValue::Single(v) => v,
-            SliderValue::Range(v, _) => v,
-        };
-        let transparency = AppSettings::clamp_transparency(pct / 100.0);
-        let mut settings = current_settings(cx);
-        let changed = (settings.glass_transparency - transparency).abs() > 1e-4;
-        if changed {
-            settings.glass_transparency = transparency;
-            theme::apply_settings(settings, window, cx);
-        }
-        if matches!(event, SliderEvent::Release(_)) {
-            settings.glass_transparency = transparency;
-            settings.save();
-        }
+    /// 外部改了设置（例如顶栏一键切主题、衬底快切或面板折叠快捷键）时刷新视图显示。
+    pub fn sync_from_global(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
     }
 
@@ -127,14 +79,9 @@ impl SettingsPage {
     ) {
         let mut settings = current_settings(cx);
         mutate(&mut settings);
-        settings.glass_transparency = AppSettings::clamp_transparency(settings.glass_transparency);
         theme::apply_settings(settings, window, cx);
         settings.save();
         self.sync_from_global(window, cx);
-    }
-
-    fn set_glass_preset(&mut self, value: f32, window: &mut Window, cx: &mut Context<Self>) {
-        self.update_and_save(|s| s.glass_transparency = value, window, cx);
     }
 
     fn reset_defaults(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -161,10 +108,8 @@ impl Render for SettingsPage {
         let tokens = StudioTokens::of(cx);
         let settings = current_settings(cx);
         let mono_font = theme.mono_font_family.clone();
-        let glass_pct = (settings.glass_transparency * 100.0).round() as u32;
-        let glass_supported = theme::platform_supports_glass();
-        let fg = theme.foreground;
-        let muted_fg = theme.muted_foreground;
+        let fg = tokens.text_primary;
+        let muted_fg = tokens.text_secondary;
         let transparent = theme.transparent;
 
         let section_title = |icon: IconName, title: Cow<'static, str>, desc: Cow<'static, str>| {
@@ -180,10 +125,10 @@ impl Render for SettingsPage {
                 .child(div().text_xs().text_color(muted_fg).child(desc))
         };
 
-        let appearance_pill = |id: &'static str,
-                               icon: Option<IconName>,
-                               label: Cow<'static, str>,
-                               mode: AppearanceMode| {
+        let appearance_option = |id: &'static str,
+                                 icon: Option<IconName>,
+                                 label: Cow<'static, str>,
+                                 mode: AppearanceMode| {
             let active = settings.appearance == mode;
             let text_col = if active { fg } else { muted_fg };
             h_flex()
@@ -192,12 +137,16 @@ impl Render for SettingsPage {
                 .gap_1p5()
                 .px_2p5()
                 .py_1()
-                .rounded_full()
+                .rounded(tokens.segment_radius)
                 .border_1()
+                .cursor_pointer()
                 .text_xs()
-                .font_medium()
+                .when(active, |el| el.font_semibold())
+                .when(!active, |el| el.font_medium())
                 .text_color(text_col)
-                .when(active, |el| el.glass_surface(GlassTier::PillActive, cx))
+                .when(active, |el| {
+                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
+                })
                 .when(!active, |el| {
                     el.border_color(transparent)
                         .hover(move |s| s.text_color(fg))
@@ -211,21 +160,10 @@ impl Render for SettingsPage {
                 .child(label)
         };
 
-        let glass_preset_btn = |id: &'static str, label: Cow<'static, str>, target: f32| {
-            let active = (settings.glass_transparency - target).abs() < 0.015;
-            Button::new(id)
-                .map(|btn| if active { btn.outline() } else { btn.ghost() })
-                .xsmall()
-                .label(label)
-                .selected(active)
-                .disabled(!glass_supported)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.set_glass_preset(target, window, cx);
-                }))
-        };
-
         let mat_option = |id: &'static str, label: Cow<'static, str>, tone: StageMatTone| {
-            let active = settings.stage_mat == tone;
+            let active = settings.stage_mat == tone
+                || (settings.stage_mat == StageMatTone::FollowTheme
+                    && tone == StageMatTone::DarkCharcoal);
             let swatch = StudioTokens::stage_mat_color(tokens.is_dark, tone);
             let text_col = if active { fg } else { muted_fg };
             h_flex()
@@ -234,12 +172,16 @@ impl Render for SettingsPage {
                 .gap_1p5()
                 .px_2p5()
                 .py_1()
-                .rounded_full()
+                .rounded(tokens.segment_radius)
                 .border_1()
+                .cursor_pointer()
                 .text_xs()
-                .font_medium()
+                .when(active, |el| el.font_semibold())
+                .when(!active, |el| el.font_medium())
                 .text_color(text_col)
-                .when(active, |el| el.glass_surface(GlassTier::PillActive, cx))
+                .when(active, |el| {
+                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
+                })
                 .when(!active, |el| {
                     el.border_color(transparent)
                         .hover(move |s| s.text_color(fg))
@@ -251,10 +193,10 @@ impl Render for SettingsPage {
                     div()
                         .flex_none()
                         .size(px(10.0))
-                        .rounded_full()
+                        .rounded(px(2.5))
                         .bg(swatch)
                         .border_1()
-                        .border_color(tokens.pane_divider),
+                        .border_color(tokens.hairline_border),
                 )
                 .child(label)
         };
@@ -263,17 +205,17 @@ impl Render for SettingsPage {
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| t!("settings.user_dir_unavailable").into_owned());
 
-        let appearance_section = GlassSurface::section()
+        let appearance_section = InstrumentSurface::section()
             .flex()
             .flex_col()
             .p_4()
-            .gap_4()
+            .gap_3p5()
             .child(section_title(
                 IconName::Palette,
                 t!("settings.appearance_section"),
                 t!("settings.appearance_desc"),
             ))
-            // 外观模式（系统 / 浅色 / 深色）
+            // 机身双主题（银白浅色 Silver / 暗钛深色 Titanium / 跟随系统）
             .child(
                 h_flex()
                     .items_center()
@@ -298,128 +240,35 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        GlassSurface::pill_track()
+                        InstrumentSurface::recessed()
                             .flex()
                             .flex_row()
                             .flex_none()
                             .items_center()
-                            .p(px(2.5))
-                            .gap_0p5()
-                            .child(appearance_pill(
-                                "appearance-system",
-                                None,
-                                t!("settings.theme_system"),
-                                AppearanceMode::System,
-                            ))
-                            .child(appearance_pill(
+                            .p(px(2.0))
+                            .gap(px(2.0))
+                            .child(appearance_option(
                                 "appearance-light",
                                 Some(IconName::Sun),
                                 t!("settings.theme_light"),
                                 AppearanceMode::Light,
                             ))
-                            .child(appearance_pill(
+                            .child(appearance_option(
                                 "appearance-dark",
                                 Some(IconName::Moon),
                                 t!("settings.theme_dark"),
                                 AppearanceMode::Dark,
+                            ))
+                            .child(appearance_option(
+                                "appearance-system",
+                                None,
+                                t!("settings.theme_system"),
+                                AppearanceMode::System,
                             )),
                     ),
             )
-            .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
-            // 毛玻璃透明度滑块 + 实时百分比 + 快捷档位
-            .child(
-                v_flex()
-                    .gap_2p5()
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_3()
-                            .child(
-                                v_flex()
-                                    .min_w_0()
-                                    .gap_0p5()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_medium()
-                                            .text_color(fg)
-                                            .child(t!("settings.glass_transparency")),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(muted_fg)
-                                            .child(t!("settings.glass_transparency_desc")),
-                                    ),
-                            )
-                            .child(
-                                GlassSurface::badge()
-                                    .flex_none()
-                                    .px_2()
-                                    .py_0p5()
-                                    .font_family(mono_font.clone())
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(fg)
-                                    .child(format!("{glass_pct}%")),
-                            ),
-                    )
-                    .child(
-                        StudioSlider::new(&self.glass_slider)
-                            .disabled(!glass_supported)
-                            .accessibility_label(t!("settings.glass_transparency")),
-                    )
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .child(
-                                h_flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .child(glass_preset_btn(
-                                        "glass-preset-solid",
-                                        t!("settings.glass_preset_solid"),
-                                        0.0,
-                                    ))
-                                    .child(glass_preset_btn(
-                                        "glass-preset-standard",
-                                        t!("settings.glass_preset_standard"),
-                                        DEFAULT_GLASS_TRANSPARENCY,
-                                    ))
-                                    .child(glass_preset_btn(
-                                        "glass-preset-airy",
-                                        t!("settings.glass_preset_airy"),
-                                        0.72,
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .font_family(mono_font.clone())
-                                    .text_xs()
-                                    .text_color(muted_fg)
-                                    .child("0% – 85%"),
-                            ),
-                    )
-                    .when(!glass_supported, |col| {
-                        col.child(
-                            div()
-                                .px_2p5()
-                                .py_1p5()
-                                .rounded(tokens.control_radius)
-                                .bg(tokens.notice_bg)
-                                .border_1()
-                                .border_color(tokens.notice_border)
-                                .text_xs()
-                                .text_color(tokens.notice_fg)
-                                .child(t!("settings.glass_unsupported_hint")),
-                        )
-                    }),
-            )
-            .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
-            // 照片正后方 100% 不透明中性衬底选择
+            .child(InstrumentDivider::horizontal())
+            // 光学观片舱 100% 不透明中性衬底选择（深炭 / 18% 中灰 / 纯黑）
             .child(
                 v_flex()
                     .gap_2()
@@ -441,27 +290,22 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        GlassSurface::pill_track()
+                        InstrumentSurface::recessed()
                             .flex()
                             .flex_row()
                             .flex_wrap()
                             .items_center()
-                            .p(px(2.5))
-                            .gap_0p5()
+                            .p(px(2.0))
+                            .gap(px(2.0))
                             .child(mat_option(
-                                "mat-follow-theme",
-                                t!("settings.stage_mat_follow"),
-                                StageMatTone::FollowTheme,
+                                "mat-dark-charcoal",
+                                t!("settings.stage_mat_charcoal"),
+                                StageMatTone::DarkCharcoal,
                             ))
                             .child(mat_option(
                                 "mat-neutral-gray",
                                 t!("settings.stage_mat_gray"),
                                 StageMatTone::NeutralGray,
-                            ))
-                            .child(mat_option(
-                                "mat-dark-charcoal",
-                                t!("settings.stage_mat_charcoal"),
-                                StageMatTone::DarkCharcoal,
                             ))
                             .child(mat_option(
                                 "mat-deep-black",
@@ -471,7 +315,7 @@ impl Render for SettingsPage {
                     ),
             );
 
-        let workspace_section = GlassSurface::section()
+        let workspace_section = InstrumentSurface::section()
             .flex()
             .flex_col()
             .p_3p5()
@@ -511,7 +355,7 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        GlassSurface::badge()
+                        InstrumentSurface::badge()
                             .flex_none()
                             .px_2()
                             .py_0p5()
@@ -520,7 +364,7 @@ impl Render for SettingsPage {
                             .child(t!("settings.language_auto")),
                     ),
             )
-            .child(div().h(px(1.0)).w_full().bg(tokens.pane_divider))
+            .child(InstrumentDivider::horizontal())
             // 用户目录路径（底线 4）
             .child(
                 v_flex()
@@ -539,7 +383,7 @@ impl Render for SettingsPage {
                             .child(t!("settings.user_dir_desc")),
                     )
                     .child(
-                        GlassSurface::badge()
+                        InstrumentSurface::badge()
                             .w_full()
                             .px_2p5()
                             .py_1p5()
@@ -550,7 +394,7 @@ impl Render for SettingsPage {
                     ),
             );
 
-        let about_section = GlassSurface::section()
+        let about_section = InstrumentSurface::section()
             .flex()
             .flex_col()
             .p_4()
@@ -569,7 +413,7 @@ impl Render for SettingsPage {
                                 brand_icon_small()
                                     .flex_none()
                                     .size(px(30.0))
-                                    .rounded(px(7.0)),
+                                    .rounded(px(5.0)),
                             )
                             .child(
                                 v_flex()
@@ -587,7 +431,7 @@ impl Render for SettingsPage {
                                                     .child("Spektrum"),
                                             )
                                             .child(
-                                                GlassSurface::badge()
+                                                InstrumentSurface::badge()
                                                     .px_1p5()
                                                     .py_0p5()
                                                     .font_family(mono_font)

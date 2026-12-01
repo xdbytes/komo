@@ -114,26 +114,22 @@ pub fn run(options: RunOptions) -> Result<()> {
             .detach();
 
             let fixed_preview = options.fixed_preview;
-            let opened = open_translucent_window(
-                window_options(&options, &settings, cx),
-                cx,
-                |window, cx| {
-                    theme::sync_with_window(window, cx);
-                    cx.new(|cx| {
-                        Editor::new(
-                            renderer,
-                            frames,
-                            thumb_renderer,
-                            thumb_rx,
-                            library,
-                            max_photo_dimension,
-                            fixed_preview,
-                            window,
-                            cx,
-                        )
-                    })
-                },
-            );
+            let opened = open_instrument_window(window_options(&options, cx), cx, |window, cx| {
+                theme::sync_with_window(window, cx);
+                cx.new(|cx| {
+                    Editor::new(
+                        renderer,
+                        frames,
+                        thumb_renderer,
+                        thumb_rx,
+                        library,
+                        max_photo_dimension,
+                        fixed_preview,
+                        window,
+                        cx,
+                    )
+                })
+            });
             let (window, editor) = match opened {
                 Ok(opened) => opened,
                 Err(error) => {
@@ -200,13 +196,8 @@ fn bind_keys(cx: &mut App) {
     }
 }
 
-/// 打开主窗口并保持 `gpui_kit::base::Root` 底色透明。
-///
-/// `gpui-component` 的 `WindowState` 插件默认会给 `Root` 涂上 100% 不透明的
-/// `theme.background`，从而完全遮住 macOS `NSVisualEffectView`（`Blurred`）与 Windows 11
-/// `MicaBackdrop`。通过 `Root::bg(transparent_black())` 覆盖该样式（`Root::render` 在
-/// 插件样式之后应用 `self.style`），即可在不修改 `vendor/` 的前提下透出真实的硬件级毛玻璃。
-fn open_translucent_window<V: Render>(
+/// 打开主窗口（实体哑光金属机身，不启用透明磨砂层，杜绝桌面壁纸透色与多余合成开销）。
+fn open_instrument_window<V: Render>(
     options: WindowOptions,
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
@@ -215,11 +206,11 @@ fn open_translucent_window<V: Render>(
     let window = cx.open_window(options, |window, cx| {
         let view = build(window, cx);
         built = Some(view.clone());
-        cx.new(|cx| gpui_kit::base::Root::new(view, window, cx).bg(transparent_black()))
+        cx.new(|cx| gpui_kit::base::Root::new(view, window, cx))
     })?;
     Ok((
         window.into(),
-        built.expect("open_translucent_window ran its build closure"),
+        built.expect("open_instrument_window ran its build closure"),
     ))
 }
 
@@ -268,7 +259,7 @@ fn default_window_size(cx: &App) -> Size<Pixels> {
         .max(&MIN_WINDOW_SIZE)
 }
 
-fn window_options(options: &RunOptions, settings: &AppSettings, cx: &App) -> WindowOptions {
+fn window_options(options: &RunOptions, cx: &App) -> WindowOptions {
     // 窗口打开前不知道缩放比例和 rem；按 2 倍屏、16 px 估算，基准测试开始时会按实际尺寸校正。
     let content = match options.fixed_preview {
         Some((width, height)) => size(
@@ -286,7 +277,7 @@ fn window_options(options: &RunOptions, settings: &AppSettings, cx: &App) -> Win
             // 12 px 高的 macOS 红黄绿交通灯垂直居中于 40 px（2.5 rem）一体式顶栏内。
             traffic_light_position: Some(point(px(14.0), px(14.0))),
         }),
-        window_background: theme::window_background_for(settings),
+        window_background: theme::window_background(),
         focus: true,
         show: true,
         window_min_size: Some(MIN_WINDOW_SIZE),

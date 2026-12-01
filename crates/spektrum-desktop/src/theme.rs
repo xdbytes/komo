@@ -1,41 +1,40 @@
-//! Spektrum 桌面端视觉设计系统（悬浮磨砂暗房工作台 · Floating Frosted Studio）。
+//! Spektrum 桌面端视觉设计系统（工业机械仪器风 · Industrial Mechanical Instrument）。
 //!
 //! 规范见 `docs/design/desktop-ui.md`。
-//! 所有颜色、毛玻璃光学材质、圆角、阴影与空间尺全部集中定义于此，
+//! 所有颜色、CNC 机加工材质（凹槽 / 实体按键 / 刻槽分隔线）、精密小圆角、微影与空间尺全部集中定义于此，
 //! 视图代码不得散落原始 hex / rgb / hsla 字面量。
 //!
-//! - **毛玻璃基础材质（`GlassMaterial`）**：窗口 `Root` 保持透明，由平台硬件模糊（macOS `Blurred` /
-//!   Windows 11 `MicaBackdrop`）提供真实背景磨砂，上层 8 个 `GlassTier` 按 `AppSettings::glass_transparency`
-//!   动态缩放半透明纵向受光渐变 + 1 px 顶部 `inset` 镜面高光边 + 外沿折射细边 + 克制浮影；
-//!   透明度归 0% 或平台不支持模糊时自动切回纯实色中性层次。
-//! - **严格中性无色偏**：所有界面材质均为零饱和度中性灰阶；**照片正后方衬底（`stage_surface`）
-//!   始终保持 100% 不透明中性灰**，严防桌面壁纸透色干扰胶片色彩判断。
+//! - **双主题零饱和哑光金属机身（Saturation = 0）**：
+//!   - **银白浅色（Silver，默认）**：浅银灰哑光阳极氧化金属机身 `#E6E6E6` + 深炭黑正文 `#1C1C1C`；
+//!   - **暗钛深色（Titanium）**：黑漆暗钛哑光金属机身 `#1A1A1A` + 象牙银白正文 `#EDEDED`。
+//! - **深炭光学观片舱（Color-Critical Viewing Chamber）**：无论浅色还是深色机身，
+//!   照片画布外围始终包裹阳极氧化深炭观片框（`#212121` / `#0B0B0B`），正后方保持 100% 不透明中性深炭灰衬底。
+//! - **克制正红信号色**：全屏仅以极少量正红（`#C83322` / `#D83A28`）标示偏离基准、推子准星、选中竖标、溢出与危险确认。
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry};
 use gpui_kit::{
-    App, Background, BoxShadow, Hsla, Pixels, Window, WindowBackgroundAppearance, hsla,
-    linear_color_stop, linear_gradient, px,
+    App, Background, BoxShadow, Hsla, Pixels, Window, WindowBackgroundAppearance, hsla, px, rgb,
 };
 
-use crate::settings::{AppSettings, AppearanceMode, MAX_GLASS_TRANSPARENCY, StageMatTone};
-use crate::ui::GlassTier;
+use crate::settings::{AppSettings, AppearanceMode, StageMatTone};
+use crate::ui::InstrumentTier;
 
-/// 浅色与深色主题在 `ThemeRegistry` 中注册的名称。
-pub const LIGHT_THEME_NAME: &str = "Spektrum Studio Light";
-pub const DARK_THEME_NAME: &str = "Spektrum Studio Dark";
+/// 浅色（Silver）与深色（Titanium）主题在 `ThemeRegistry` 中注册的名称。
+pub const LIGHT_THEME_NAME: &str = "Spektrum Instrument Silver";
+pub const DARK_THEME_NAME: &str = "Spektrum Instrument Titanium";
 
-/// 一体式透明顶栏高度（rem，16 px 下为 40 px）。
+/// 一体式金属顶栏高度（rem，16 px 下为 40 px）。
 pub const TITLEBAR_HEIGHT_REMS: f32 = 2.5;
-/// 主浮卡顶部页头高度（rem，16 px 下为 36 px；左/中/右三张浮卡严格等高对齐）。
+/// 主面板顶部页头高度（rem，16 px 下为 36 px；左/中/右三面板严格等高对齐）。
 pub const PANE_HEADER_HEIGHT_REMS: f32 = 2.25;
-/// 左侧胶片工坊浮卡宽度（rem，16 px 下为 280 px）。
+/// 左侧胶片工坊面板宽度（rem，16 px 下为 280 px）。
 pub const FILM_PANEL_WIDTH_REMS: f32 = 17.5;
-/// 右侧参数工坊浮卡宽度（rem，16 px 下为 296 px）。
+/// 右侧参数工坊面板宽度（rem，16 px 下为 296 px）。
 pub const INSPECTOR_WIDTH_REMS: f32 = 18.5;
-/// 底部照片条（Filmstrip）浮卡高度（rem，16 px 下为 100 px）。
+/// 底部照片条（Filmstrip）面板高度（rem，16 px 下为 100 px）。
 pub const FILMSTRIP_HEIGHT_REMS: f32 = 6.25;
-/// 窗口外壳外边距与浮卡间距（rem，16 px 下为 8 px，给浮卡阴影留出淡出的地方）。
-pub const SHELL_GAP_REMS: f32 = 0.5;
+/// 机身外边距与面板间隙（rem，16 px 下为 6 px，紧凑精密）。
+pub const SHELL_GAP_REMS: f32 = 0.375;
 
 /// 基准测试窗口估算尺寸时，预览区之外需要预留的横向 rem（基准测试默认折叠左侧胶片栏与底部照片条）。
 pub const CHROME_EXTRA_WIDTH_REMS: f32 = INSPECTOR_WIDTH_REMS + SHELL_GAP_REMS * 3.0 + 0.25;
@@ -43,180 +42,150 @@ pub const CHROME_EXTRA_WIDTH_REMS: f32 = INSPECTOR_WIDTH_REMS + SHELL_GAP_REMS *
 pub const CHROME_EXTRA_HEIGHT_REMS: f32 =
     TITLEBAR_HEIGHT_REMS + PANE_HEADER_HEIGHT_REMS + SHELL_GAP_REMS + 0.25;
 
-/// 平台原生支持的磨砂窗口材质：macOS 为 `Blurred`，Windows 11 为 `MicaBackdrop`，其余平台为 `Opaque`。
-pub const fn platform_window_background() -> WindowBackgroundAppearance {
-    #[cfg(target_os = "macos")]
-    {
-        WindowBackgroundAppearance::Blurred
-    }
-    #[cfg(target_os = "windows")]
-    {
-        WindowBackgroundAppearance::MicaBackdrop
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        WindowBackgroundAppearance::Opaque
-    }
+/// 窗口底层统一使用不透明实体机身材质（零硬件模糊开销，彻底隔离桌面色彩干扰）。
+pub const fn window_background() -> WindowBackgroundAppearance {
+    WindowBackgroundAppearance::Opaque
 }
 
-/// 当前平台是否支持硬件级半透明磨砂窗口底层。
-pub const fn platform_supports_glass() -> bool {
-    matches!(
-        platform_window_background(),
-        WindowBackgroundAppearance::Blurred
-            | WindowBackgroundAppearance::MicaBackdrop
-            | WindowBackgroundAppearance::MicaAltBackdrop
-    )
-}
-
-/// 按当前设置决定窗口底层材质（透明度为 0% 时切换为 `Opaque` 节省合成开销）。
-pub fn window_background_for(settings: &AppSettings) -> WindowBackgroundAppearance {
-    if platform_supports_glass() && settings.glass_transparency > 0.005 {
-        platform_window_background()
-    } else {
-        WindowBackgroundAppearance::Opaque
-    }
-}
-
-/// Spektrum 专属的组件库主题配置（中性无色偏，浅色画廊 + 深色暗房双套对称）。
-const STUDIO_THEME_JSON: &str = r##"{
-  "name": "Spektrum Studio",
+/// Spektrum 工业机械仪器风组件库主题配置（银白浅色 Silver + 暗钛深色 Titanium）。
+const INSTRUMENT_THEME_JSON: &str = r##"{
+  "name": "Spektrum Instrument",
   "author": "Spektrum",
   "themes": [
     {
-      "is_default": false,
-      "name": "Spektrum Studio Light",
+      "is_default": true,
+      "name": "Spektrum Instrument Silver",
       "mode": "light",
-      "radius": 7,
-      "radius.lg": 12,
-      "window.radius": 12,
-      "shadow": true,
+      "radius": 5,
+      "radius.lg": 6,
+      "window.radius": 6,
+      "shadow": false,
       "colors": {
-        "background": "#F4F4F6F4",
-        "foreground": "#17171A",
-        "border": "#00000014",
-        "input.border": "#0000001A",
-        "ring": "#00000038",
-        "muted.background": "#0000000A",
-        "muted.foreground": "#5E5E68",
-        "accent.background": "#00000012",
-        "accent.foreground": "#17171A",
-        "primary.background": "#1C1C1F",
-        "primary.hover.background": "#2E2E33",
-        "primary.active.background": "#121214",
-        "primary.foreground": "#FAFAFB",
-        "secondary.background": "#0000000D",
-        "secondary.hover.background": "#00000016",
-        "secondary.active.background": "#00000021",
-        "secondary.foreground": "#17171A",
-        "popover.background": "#EFEFF2EB",
-        "popover.foreground": "#17171A",
-        "group_box.background": "#00000008",
-        "group_box.foreground": "#17171A",
+        "background": "#E6E6E6",
+        "foreground": "#1C1C1C",
+        "border": "#00000025",
+        "input.border": "#00000025",
+        "ring": "#00000057",
+        "muted.background": "#D7D7D7",
+        "muted.foreground": "#5A5A5A",
+        "accent.background": "#D7D7D7",
+        "accent.foreground": "#1C1C1C",
+        "primary.background": "#262626",
+        "primary.hover.background": "#363636",
+        "primary.active.background": "#1A1A1A",
+        "primary.foreground": "#F5F5F5",
+        "secondary.background": "#F2F2F2",
+        "secondary.hover.background": "#FAFAFA",
+        "secondary.active.background": "#D7D7D7",
+        "secondary.foreground": "#1C1C1C",
+        "popover.background": "#E6E6E6",
+        "popover.foreground": "#1C1C1C",
+        "group_box.background": "#F2F2F2",
+        "group_box.foreground": "#1C1C1C",
         "list.background": "#00000000",
-        "list.hover.background": "#00000010",
-        "list.active.background": "#0000001A",
-        "list.active.border": "#0000001F",
+        "list.hover.background": "#0000000D",
+        "list.active.background": "#FAFAFA",
+        "list.active.border": "#00000057",
         "list.even.background": "#00000005",
-        "list.head.background": "#00000005",
-        "slider.bar.background": "#242428",
-        "slider.thumb.background": "#F8F8FA",
-        "progress_bar.background": "#1C1C1F",
-        "tab_bar.background": "#0000000A",
-        "tab_bar.segmented.background": "#0000000D",
+        "list.head.background": "#D7D7D7",
+        "slider.bar.background": "#3D3D3D",
+        "slider.thumb.background": "#FAFAFA",
+        "progress_bar.background": "#262626",
+        "tab_bar.background": "#D7D7D7",
+        "tab_bar.segmented.background": "#D7D7D7",
         "tab.background": "#00000000",
-        "tab.active.background": "#00000016",
-        "tab.active.foreground": "#17171A",
-        "tab.foreground": "#5E5E68",
-        "title_bar.background": "#00000000",
+        "tab.active.background": "#FAFAFA",
+        "tab.active.foreground": "#1C1C1C",
+        "tab.foreground": "#5A5A5A",
+        "title_bar.background": "#E6E6E6",
         "title_bar.border": "#00000000",
         "scrollbar.background": "#00000000",
-        "scrollbar.thumb.background": "#0000002E",
-        "scrollbar.thumb.hover.background": "#0000004D",
-        "danger.background": "#DC2626",
-        "danger.foreground": "#FAFAFA",
-        "warning.background": "#D97706",
-        "warning.foreground": "#FAFAFA",
-        "success.background": "#16A34A",
-        "success.foreground": "#FAFAFA",
-        "info.background": "#27272A",
-        "info.foreground": "#FAFAFA",
-        "overlay": "#00000016",
-        "window.border": "#0000001A"
+        "scrollbar.thumb.background": "#0000002A",
+        "scrollbar.thumb.hover.background": "#0000004A",
+        "danger.background": "#C83322",
+        "danger.foreground": "#F5F5F5",
+        "warning.background": "#8A5A12",
+        "warning.foreground": "#F5F5F5",
+        "success.background": "#2D6A4F",
+        "success.foreground": "#F5F5F5",
+        "info.background": "#262626",
+        "info.foreground": "#F5F5F5",
+        "overlay": "#00000038",
+        "window.border": "#00000025"
       }
     },
     {
       "is_default": false,
-      "name": "Spektrum Studio Dark",
+      "name": "Spektrum Instrument Titanium",
       "mode": "dark",
-      "radius": 7,
-      "radius.lg": 12,
-      "window.radius": 12,
-      "shadow": true,
+      "radius": 5,
+      "radius.lg": 6,
+      "window.radius": 6,
+      "shadow": false,
       "colors": {
-        "background": "#1C1C1FF2",
-        "foreground": "#F2F2F4",
-        "border": "#FFFFFF14",
-        "input.border": "#FFFFFF1E",
-        "ring": "#FFFFFF42",
-        "muted.background": "#FFFFFF0C",
-        "muted.foreground": "#9A9AA4",
-        "accent.background": "#FFFFFF14",
-        "accent.foreground": "#F2F2F4",
-        "primary.background": "#F2F2F4",
-        "primary.hover.background": "#E2E2E6",
-        "primary.active.background": "#D4D4D9",
-        "primary.foreground": "#141416",
-        "secondary.background": "#FFFFFF10",
-        "secondary.hover.background": "#FFFFFF1A",
-        "secondary.active.background": "#FFFFFF24",
-        "secondary.foreground": "#F2F2F4",
-        "popover.background": "#222226F0",
-        "popover.foreground": "#F2F2F4",
-        "group_box.background": "#FFFFFF0A",
-        "group_box.foreground": "#F2F2F4",
+        "background": "#1A1A1A",
+        "foreground": "#EDEDED",
+        "border": "#FFFFFF18",
+        "input.border": "#FFFFFF18",
+        "ring": "#FFFFFF40",
+        "muted.background": "#111111",
+        "muted.foreground": "#9A9A9A",
+        "accent.background": "#292929",
+        "accent.foreground": "#EDEDED",
+        "primary.background": "#EAEAEA",
+        "primary.hover.background": "#F5F5F5",
+        "primary.active.background": "#D4D4D4",
+        "primary.foreground": "#141414",
+        "secondary.background": "#292929",
+        "secondary.hover.background": "#363636",
+        "secondary.active.background": "#111111",
+        "secondary.foreground": "#EDEDED",
+        "popover.background": "#202020",
+        "popover.foreground": "#EDEDED",
+        "group_box.background": "#292929",
+        "group_box.foreground": "#EDEDED",
         "list.background": "#00000000",
-        "list.hover.background": "#FFFFFF10",
-        "list.active.background": "#FFFFFF1C",
-        "list.active.border": "#FFFFFF24",
+        "list.hover.background": "#FFFFFF0E",
+        "list.active.background": "#363636",
+        "list.active.border": "#FFFFFF40",
         "list.even.background": "#FFFFFF05",
-        "list.head.background": "#FFFFFF05",
-        "slider.bar.background": "#E8E8EC",
-        "slider.thumb.background": "#F0F0F2",
-        "progress_bar.background": "#F2F2F4",
-        "tab_bar.background": "#FFFFFF0C",
-        "tab_bar.segmented.background": "#FFFFFF0C",
+        "list.head.background": "#111111",
+        "slider.bar.background": "#A3A3A3",
+        "slider.thumb.background": "#424242",
+        "progress_bar.background": "#EAEAEA",
+        "tab_bar.background": "#111111",
+        "tab_bar.segmented.background": "#111111",
         "tab.background": "#00000000",
-        "tab.active.background": "#FFFFFF1C",
-        "tab.active.foreground": "#F2F2F4",
-        "tab.foreground": "#9A9AA4",
-        "title_bar.background": "#00000000",
+        "tab.active.background": "#363636",
+        "tab.active.foreground": "#EDEDED",
+        "tab.foreground": "#9A9A9A",
+        "title_bar.background": "#1A1A1A",
         "title_bar.border": "#00000000",
         "scrollbar.background": "#00000000",
-        "scrollbar.thumb.background": "#FFFFFF2E",
-        "scrollbar.thumb.hover.background": "#FFFFFF52",
-        "danger.background": "#EF4444",
-        "danger.foreground": "#FAFAFA",
-        "warning.background": "#F59E0B",
-        "warning.foreground": "#17171A",
-        "success.background": "#22C55E",
-        "success.foreground": "#17171A",
-        "info.background": "#E4E4E7",
-        "info.foreground": "#17171A",
-        "overlay": "#00000040",
+        "scrollbar.thumb.background": "#FFFFFF24",
+        "scrollbar.thumb.hover.background": "#FFFFFF44",
+        "danger.background": "#D83A28",
+        "danger.foreground": "#F5F5F5",
+        "warning.background": "#C28228",
+        "warning.foreground": "#141414",
+        "success.background": "#3B8C66",
+        "success.foreground": "#141414",
+        "info.background": "#EAEAEA",
+        "info.foreground": "#141414",
+        "overlay": "#00000068",
         "window.border": "#FFFFFF18"
       }
     }
   ]
 }"##;
 
-/// 注册 Spektrum Studio 浅/深双套主题，写入全局用户设置并同步初始外观。
+/// 注册 Spektrum Instrument 银白 / 暗钛双套主题，写入全局用户设置并同步初始外观。
 /// 在 `gpui_kit::init(cx)` 之后立即调用。
 pub fn init(settings: AppSettings, cx: &mut App) {
     cx.set_global(settings);
 
-    if let Err(error) = ThemeRegistry::global_mut(cx).load_themes_from_str(STUDIO_THEME_JSON) {
-        log::error!("加载 Spektrum Studio 主题配置失败：{error:#}");
+    if let Err(error) = ThemeRegistry::global_mut(cx).load_themes_from_str(INSTRUMENT_THEME_JSON) {
+        log::error!("加载 Spektrum Instrument 主题配置失败：{error:#}");
         return;
     }
     let light = ThemeRegistry::global(cx)
@@ -235,15 +204,15 @@ pub fn init(settings: AppSettings, cx: &mut App) {
         if let Some(dark) = dark {
             theme.dark_theme = dark;
         }
-        theme.radius = px(7.0);
-        theme.radius_lg = px(12.0);
-        theme.window_radius = px(12.0);
-        theme.shadow = true;
+        theme.radius = px(5.0);
+        theme.radius_lg = px(6.0);
+        theme.window_radius = px(6.0);
+        theme.shadow = false;
     });
     apply_appearance(settings.appearance, None, cx);
 }
 
-/// 按设置切换外观主题（`System` 同步窗口/系统外观，`Light`/`Dark` 显式锁定）。
+/// 按设置切换外观主题（`System` 同步窗口/系统外观，`Light` 银白 / `Dark` 暗钛显式锁定）。
 pub fn apply_appearance(mode: AppearanceMode, window: Option<&mut Window>, cx: &mut App) {
     match mode {
         AppearanceMode::System => Theme::sync_system_appearance(window, cx),
@@ -255,37 +224,27 @@ pub fn apply_appearance(mode: AppearanceMode, window: Option<&mut Window>, cx: &
 /// 窗口外观变化时同步主题（仅在「跟随系统」模式下生效）。
 pub fn sync_with_window(window: &mut Window, cx: &mut App) {
     let settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
-    window.set_background_appearance(window_background_for(&settings));
+    window.set_background_appearance(window_background());
     apply_appearance(settings.appearance, Some(window), cx);
 }
 
-/// 应用并实时刷新全局设置（立即更新外观模式、窗口毛玻璃材质与所有玻璃图层）。
+/// 应用并实时刷新全局设置（立即切换银白 / 暗钛主题与观片舱衬底，零闪烁）。
 pub fn apply_settings(settings: AppSettings, window: &mut Window, cx: &mut App) {
     cx.set_global(settings);
-    window.set_background_appearance(window_background_for(&settings));
+    window.set_background_appearance(window_background());
     apply_appearance(settings.appearance, Some(window), cx);
     cx.refresh_windows();
 }
 
-/// 深色浮卡亮边的线宽（2 倍屏上正好 1 个物理像素；1 倍屏由 GPUI 取整到 1 个物理像素）。
-const HAIRLINE: Pixels = px(0.5);
-
-/// 毛玻璃表面的外沿细边。
+/// 实体机加工表面的外沿极细描边。
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct GlassEdge {
+pub struct InstrumentEdge {
     pub color: Hsla,
     pub width: Pixels,
 }
 
-impl GlassEdge {
+impl InstrumentEdge {
     fn hairline(color: Hsla) -> Self {
-        Self {
-            color,
-            width: HAIRLINE,
-        }
-    }
-
-    fn control(color: Hsla) -> Self {
         Self {
             color,
             width: px(1.0),
@@ -293,258 +252,292 @@ impl GlassEdge {
     }
 }
 
-/// 单层毛玻璃表面的完整光学配方：填充（纯色或纵向微渐变）、外沿细边、圆角及组合阴影（含 `inset` 高光）。
+/// 单层工业机械表面的完整材质配方：哑光纯色填充、极细外轮廓、精密小圆角及顶边受光高光/短促底影。
 #[derive(Clone, Debug)]
-pub struct GlassMaterial {
+pub struct InstrumentMaterial {
     pub background: Background,
-    pub edge: Option<GlassEdge>,
+    pub edge: Option<InstrumentEdge>,
     pub radius: Pixels,
     pub shadows: Vec<BoxShadow>,
 }
 
-/// 纵向极柔和玻璃受光渐变（上沿略承天光，下沿沉静收束）。
-fn vertical_glass(top: Hsla, bottom: Hsla) -> Background {
-    linear_gradient(
-        180.0,
-        linear_color_stop(top, 0.0),
-        linear_color_stop(bottom, 1.0),
-    )
-}
-
-/// 1 px 顶部内高光（模拟磨砂玻璃斜切上缘对环境光的微弱镜面反射）。
-fn top_specular_rim(color: Hsla) -> BoxShadow {
+/// 1 px 顶部受光内高光（模拟机加工金属平面倒角微反光）。
+fn top_highlight_shadow(color: Hsla) -> BoxShadow {
     BoxShadow::new(px(0.0), px(1.0), color)
         .blur_radius(px(0.0))
         .spread_radius(px(0.0))
         .inset()
 }
 
-/// 外投影；`blur` 按 GPUI 的尺度，是高斯的标准差 σ。
-fn drop_shadow(y: f32, blur: f32, spread: f32, alpha: f32) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(y), hsla(0.0, 0.0, 0.0, alpha))
-        .blur_radius(px(blur))
-        .spread_radius(px(spread))
+/// 1 px 凹槽内顶暗影（模拟 CNC 浅凹槽上沿内倒角）。
+fn recessed_top_shadow(color: Hsla) -> BoxShadow {
+    BoxShadow::new(px(0.0), px(1.0), color)
+        .blur_radius(px(0.5))
+        .spread_radius(px(0.0))
+        .inset()
 }
 
-/// 线性插值工具：将透明度归一化因子 `t ∈ [0, 1]` 映射为 `[opaque_alpha, max_glass_alpha]`。
-#[inline]
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t.clamp(0.0, 1.0)
+/// 1 px 凹槽底缘亮唇（紧贴凹槽下方的微亮接缝）。
+fn recessed_bottom_lip(color: Hsla) -> BoxShadow {
+    BoxShadow::new(px(0.0), px(1.0), color)
+        .blur_radius(px(0.0))
+        .spread_radius(px(0.0))
 }
 
-/// 悬浮磨砂暗房工作台的应用级语义设计令牌。
+/// 短促硬朗 1 px 实体键底影。
+fn crisp_key_shadow(color: Hsla) -> BoxShadow {
+    BoxShadow::new(px(0.0), px(1.0), color)
+        .blur_radius(px(0.75))
+        .spread_radius(px(0.0))
+}
+
+/// 工业机械仪器风应用级语义设计令牌（严格零饱和度中性灰阶 + 克制正红信号色）。
 #[derive(Clone, Copy, Debug)]
 pub struct StudioTokens {
     pub is_dark: bool,
-    /// 实际生效的毛玻璃通透强度（`0.0` = 完全不透明，`1.0` = 达到 `MAX_GLASS_TRANSPARENCY` 时的最大通透度）。
-    pub glass_strength: f32,
-    /// 照片画布与缩略图正后方的 100% 不透明中性衬底（严防桌面壁纸透色影响色彩判断）。
+    // ── 核心机身与机加工表面层级 ──
+    /// 应用主机身底色（Silver `#E6E6E6` / Titanium `#1A1A1A`）。
+    pub chassis_bg: Hsla,
+    /// 侧栏 / 工具面板底色（Silver `#E2E2E2` / Titanium `#202020`）。
+    pub surface_panel: Hsla,
+    /// CNC 浅凹槽（分段底槽、微标签、输入框底；Silver `#D7D7D7` / Titanium `#111111`）。
+    pub surface_recessed: Hsla,
+    /// 深凹槽（直方图示波窗、滑块凹槽轨道；Silver `#CFCFCF` / Titanium `#0C0C0C`）。
+    pub surface_recessed_deep: Hsla,
+    /// 实体凸起按键、胶片卡片、分组模块（Silver `#F2F2F2` / Titanium `#292929`）。
+    pub surface_key: Hsla,
+    /// 选中态实体键面 / 分段选中滑块（Silver `#FAFAFA` / Titanium `#363636`）。
+    pub surface_active: Hsla,
+    /// 机械滑块推子帽表面（Silver `#FAFAFA` / Titanium `#424242`）。
+    pub fader_cap_fill: Hsla,
+    /// 每屏唯一高对比实心主按钮（Silver `#262626`/`#F5F5F5`，Titanium `#EAEAEA`/`#141414`；同步写入组件主题 JSON）。
+    #[allow(dead_code)]
+    pub primary_button_bg: Hsla,
+    #[allow(dead_code)]
+    pub primary_button_fg: Hsla,
+    /// 中央观片舱阳极氧化深炭外框（Silver `#212121` / Titanium `#0B0B0B`）。
+    pub bezel_bg: Hsla,
+    /// 照片画布与缩略图正后方的 100% 不透明中性衬底（严防色偏）。
     pub stage_surface: Hsla,
-    /// 浮卡内页头底线与极细分隔线。
-    pub pane_divider: Hsla,
+    // ── 极细轮廓、CNC 刻槽与微影 ──
+    pub hairline_border: Hsla,
+    pub hairline_border_active: Hsla,
+    pub hairline_divider: Hsla,
+    pub hairline_divider_highlight: Hsla,
+    pub top_highlight: Hsla,
+    pub recessed_shadow: Hsla,
+    pub recessed_lip: Hsla,
+    pub key_drop_shadow: Hsla,
+    // ── 排版与唯一正红强调色 ──
+    pub text_primary: Hsla,
+    pub text_secondary: Hsla,
+    pub text_tertiary: Hsla,
+    /// 全屏唯一正红强调色（Silver `#C83322` / Titanium `#D83A28`）。
+    pub accent_red: Hsla,
+    /// 叠于照片观片舱内的恒定深炭 HUD 铭牌（EXIF / 100% / 原图对比）。
+    pub hud_overlay_fill: Hsla,
+    pub hud_overlay_text: Hsla,
+    // ── 语义功能色 ──
     /// 克制型提醒微徽标（8 位提示、假定色彩配置、未保存等）。
     pub notice_bg: Hsla,
     pub notice_fg: Hsla,
     pub notice_border: Hsla,
-    /// 快捷键键帽底色与描边。
-    pub kbd_bg: Hsla,
-    pub kbd_border: Hsla,
-    /// 参数偏离默认值 / 已有 `.spektrum` 参数文件的微小指示圆点色。
-    pub modified_dot: Hsla,
-    /// 电影负片 / 电影正片缩略图角标（「电影」）。
-    pub cine_badge_bg: Hsla,
-    pub cine_badge_fg: Hsla,
-    /// 照片缩略图上的格式角标文字（底色同为 `cine_badge_bg` 深色，两套主题都用浅字）。
-    pub photo_badge_fg: Hsla,
-    /// 印放青 / 品 / 黄滤色标签前的低饱和光学滤片圆点色。
+    /// 印放青 / 品 / 黄滤色标签前的 5.5 px 低饱和光学滤片圆点色。
     pub filter_cyan: Hsla,
     pub filter_magenta: Hsla,
     pub filter_yellow: Hsla,
-    /// 黑白负片镜头滤镜（黄 No. 8、橙 No. 21、红 No. 25、绿 No. 58）分段胶囊上的低饱和滤片圆点色。
+    /// 黑白负片镜头滤镜（黄 No. 8、橙 No. 21、红 No. 25、绿 No. 58）分段选择器上的低饱和滤片圆点色。
     pub lens_yellow: Hsla,
     pub lens_orange: Hsla,
     pub lens_red: Hsla,
     pub lens_green: Hsla,
-    /// 印放曝光与 CMY 滤色滑块轨道的低饱和双向渐变端色（直观呈现暗房加减方向）。
-    pub slider_print_light: Hsla,
-    pub slider_print_dark: Hsla,
-    pub slider_cyan_left: Hsla,
-    pub slider_cyan_right: Hsla,
-    pub slider_magenta_left: Hsla,
-    pub slider_magenta_right: Hsla,
-    pub slider_yellow_left: Hsla,
-    pub slider_yellow_right: Hsla,
-    /// 色温（冷蓝—暖琥珀）与色调（偏绿—偏品）滑块轨道的低饱和双向渐变端色（D-43）。
-    pub slider_temp_cool: Hsla,
-    pub slider_temp_warm: Hsla,
-    pub slider_tint_green: Hsla,
-    pub slider_tint_magenta: Hsla,
-    /// 极简直方图通道填充、亮度描边、分区参考线与溢出提示微圆点。
+    /// 精密机械推子滑块（纯中性 CNC 凹槽 + 单色偏移段 + 基准刻线）。
+    pub slider_track: Hsla,
+    pub slider_fill: Hsla,
+    pub slider_tick: Hsla,
+    pub slider_thumb_border: Hsla,
+    /// 直方图示波窗（深凹槽 + 中性亮度主导包络 + 极克制低饱和 RGB 细线 + 正红溢出点）。
+    pub hist_luma_fill: Hsla,
+    pub hist_luma_stroke: Hsla,
     pub hist_red: Hsla,
     pub hist_green: Hsla,
     pub hist_blue: Hsla,
-    pub hist_luma_stroke: Hsla,
     pub hist_grid: Hsla,
     pub hist_clip_idle: Hsla,
-    pub hist_clip_shadow: Hsla,
-    pub hist_clip_highlight: Hsla,
-    /// 毛玻璃面板内的微凹交互控件底色（输入框、下拉框：浅色微暗半透明，深色微亮半透明，摒弃突兀白底）。
-    pub control_bg: Hsla,
-    /// 精密暗房滑块轨道、激活填充、手柄底色与描边。
-    pub slider_track: Hsla,
-    pub slider_fill: Hsla,
-    pub slider_thumb: Hsla,
-    pub slider_thumb_border: Hsla,
-    /// 同心圆角层级：外浮卡 → 浮卡内贴边（减去外沿细边的宽度）→ 内分组/试样卡 → 控件 → 微徽标。
+    pub hist_clip_active: Hsla,
+    // ── 精密小圆角体系 ──
+    /// 窗框 / 观片舱 / 主面板（6 px）。
     pub pane_radius: Pixels,
+    /// 主面板内沿（5 px）。
     pub pane_inner_radius: Pixels,
+    /// 观片舱内画布（4 px）。
+    pub canvas_radius: Pixels,
+    /// 对话框分组卡 / 独立卡片（6 px）。
     pub card_radius: Pixels,
+    /// 按键 / 分段槽 / 胶片卡片 / 输入框（5 px）。
     pub control_radius: Pixels,
+    /// 内嵌选中滑块 / 缩略图槽（3.5 px）。
+    pub segment_radius: Pixels,
+    /// 微标签 / 工艺铭牌（3.5 px）。
     pub badge_radius: Pixels,
 }
 
 impl StudioTokens {
     pub fn of(cx: &App) -> Self {
         let settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
-        Self::for_state(
-            cx.theme().is_dark(),
-            platform_supports_glass(),
-            settings.glass_transparency,
-            settings.stage_mat,
-        )
+        Self::for_state(cx.theme().is_dark(), settings.stage_mat)
     }
 
-    pub fn for_state(
-        is_dark: bool,
-        platform_glass: bool,
-        glass_transparency: f32,
-        stage_mat: StageMatTone,
-    ) -> Self {
-        let glass_strength = if platform_glass {
-            (AppSettings::clamp_transparency(glass_transparency) / MAX_GLASS_TRANSPARENCY)
-                .clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+    pub fn for_state(is_dark: bool, stage_mat: StageMatTone) -> Self {
         let stage_surface = Self::stage_mat_color(is_dark, stage_mat);
+        let hud_overlay_fill = hsla(0.0, 0.0, 23.0 / 255.0, 0.84);
+        let hud_overlay_text: Hsla = rgb(0xF5F5F5).into();
 
         if is_dark {
+            // ── 暗钛深色（Titanium） ──
+            let accent_red: Hsla = rgb(0xD83A28).into();
+            let surface_recessed = hsla(0.0, 0.0, 0.068, 1.0); // #111111
+            let surface_recessed_deep = hsla(0.0, 0.0, 0.048, 1.0); // #0C0C0C
+            let fader_cap_fill = hsla(0.0, 0.0, 0.258, 1.0); // #424242
+            let hairline_border = hsla(0.0, 0.0, 1.0, 0.095);
+            let hairline_border_active = hsla(0.0, 0.0, 1.0, 0.25);
+            let hairline_divider = hsla(0.0, 0.0, 0.0, 0.55);
+
             Self {
                 is_dark: true,
-                glass_strength,
+                chassis_bg: hsla(0.0, 0.0, 0.102, 1.0), // #1A1A1A
+                surface_panel: hsla(0.0, 0.0, 0.125, 1.0), // #202020
+                surface_recessed,
+                surface_recessed_deep,
+                surface_key: hsla(0.0, 0.0, 0.161, 1.0), // #292929
+                surface_active: hsla(0.0, 0.0, 0.212, 1.0), // #363636
+                fader_cap_fill,
+                primary_button_bg: rgb(0xEAEAEA).into(),
+                primary_button_fg: rgb(0x141414).into(),
+                bezel_bg: hsla(0.0, 0.0, 0.043, 1.0), // #0B0B0B
                 stage_surface,
-                pane_divider: hsla(0.0, 0.0, 1.0, 0.08),
-                notice_bg: hsla(38.0 / 360.0, 0.80, 0.54, 0.16),
-                notice_fg: hsla(42.0 / 360.0, 0.85, 0.72, 1.0),
-                notice_border: hsla(38.0 / 360.0, 0.75, 0.56, 0.26),
-                kbd_bg: hsla(0.0, 0.0, 1.0, 0.07),
-                kbd_border: hsla(0.0, 0.0, 1.0, 0.13),
-                modified_dot: hsla(0.0, 0.0, 0.92, 0.90),
-                cine_badge_bg: hsla(0.0, 0.0, 0.07, 0.78),
-                cine_badge_fg: hsla(42.0 / 360.0, 0.85, 0.74, 1.0),
-                photo_badge_fg: hsla(0.0, 0.0, 0.96, 1.0),
-                filter_cyan: hsla(192.0 / 360.0, 0.58, 0.56, 1.0),
-                filter_magenta: hsla(328.0 / 360.0, 0.56, 0.62, 1.0),
-                filter_yellow: hsla(44.0 / 360.0, 0.74, 0.60, 1.0),
-                lens_yellow: hsla(50.0 / 360.0, 0.70, 0.58, 1.0),
-                lens_orange: hsla(28.0 / 360.0, 0.70, 0.58, 1.0),
-                lens_red: hsla(4.0 / 360.0, 0.58, 0.58, 1.0),
-                lens_green: hsla(128.0 / 360.0, 0.40, 0.52, 1.0),
-                slider_print_light: hsla(0.0, 0.0, 0.95, 0.34),
-                slider_print_dark: hsla(0.0, 0.0, 0.05, 0.45),
-                slider_cyan_left: hsla(190.0 / 360.0, 0.58, 0.54, 0.40),
-                slider_cyan_right: hsla(4.0 / 360.0, 0.62, 0.56, 0.40),
-                slider_magenta_left: hsla(322.0 / 360.0, 0.56, 0.58, 0.40),
-                slider_magenta_right: hsla(136.0 / 360.0, 0.48, 0.50, 0.40),
-                slider_yellow_left: hsla(46.0 / 360.0, 0.72, 0.56, 0.42),
-                slider_yellow_right: hsla(218.0 / 360.0, 0.64, 0.60, 0.42),
-                slider_temp_cool: hsla(210.0 / 360.0, 0.58, 0.60, 0.40),
-                slider_temp_warm: hsla(36.0 / 360.0, 0.74, 0.56, 0.42),
-                slider_tint_green: hsla(132.0 / 360.0, 0.44, 0.50, 0.38),
-                slider_tint_magenta: hsla(320.0 / 360.0, 0.52, 0.60, 0.38),
-                hist_red: hsla(4.0 / 360.0, 0.68, 0.58, 0.28),
-                hist_green: hsla(142.0 / 360.0, 0.54, 0.52, 0.26),
-                hist_blue: hsla(214.0 / 360.0, 0.68, 0.60, 0.30),
-                hist_luma_stroke: hsla(0.0, 0.0, 0.92, 0.72),
-                hist_grid: hsla(0.0, 0.0, 1.0, 0.06),
+                hairline_border,
+                hairline_border_active,
+                hairline_divider,
+                hairline_divider_highlight: hsla(0.0, 0.0, 1.0, 0.075),
+                top_highlight: hsla(0.0, 0.0, 1.0, 0.135),
+                recessed_shadow: hsla(0.0, 0.0, 0.0, 0.62),
+                recessed_lip: hsla(0.0, 0.0, 1.0, 0.085),
+                key_drop_shadow: hsla(0.0, 0.0, 0.0, 0.42),
+                text_primary: rgb(0xEDEDED).into(),
+                text_secondary: rgb(0x9A9A9A).into(),
+                text_tertiary: rgb(0x666666).into(),
+                accent_red,
+                hud_overlay_fill,
+                hud_overlay_text,
+                notice_bg: hsla(36.0 / 360.0, 0.55, 0.48, 0.14),
+                notice_fg: hsla(38.0 / 360.0, 0.65, 0.72, 1.0),
+                notice_border: hsla(36.0 / 360.0, 0.50, 0.52, 0.26),
+                filter_cyan: hsla(192.0 / 360.0, 0.48, 0.54, 1.0),
+                filter_magenta: hsla(328.0 / 360.0, 0.46, 0.60, 1.0),
+                filter_yellow: hsla(44.0 / 360.0, 0.62, 0.58, 1.0),
+                lens_yellow: hsla(50.0 / 360.0, 0.62, 0.56, 1.0),
+                lens_orange: hsla(28.0 / 360.0, 0.62, 0.56, 1.0),
+                lens_red: hsla(4.0 / 360.0, 0.52, 0.56, 1.0),
+                lens_green: hsla(128.0 / 360.0, 0.36, 0.50, 1.0),
+                slider_track: surface_recessed_deep,
+                slider_fill: rgb(0xA3A3A3).into(),
+                slider_tick: hsla(0.0, 0.0, 1.0, 0.24),
+                slider_thumb_border: hairline_border_active,
+                hist_luma_fill: hsla(0.0, 0.0, 0.85, 0.18),
+                hist_luma_stroke: hsla(0.0, 0.0, 0.90, 0.78),
+                hist_red: hsla(4.0 / 360.0, 0.48, 0.56, 0.48),
+                hist_green: hsla(142.0 / 360.0, 0.38, 0.50, 0.44),
+                hist_blue: hsla(214.0 / 360.0, 0.48, 0.58, 0.50),
+                hist_grid: hsla(0.0, 0.0, 1.0, 0.07),
                 hist_clip_idle: hsla(0.0, 0.0, 1.0, 0.16),
-                hist_clip_shadow: hsla(212.0 / 360.0, 0.72, 0.65, 0.92),
-                hist_clip_highlight: hsla(4.0 / 360.0, 0.78, 0.62, 0.92),
-                control_bg: hsla(0.0, 0.0, 1.0, 0.06),
-                slider_track: hsla(0.0, 0.0, 1.0, 0.16),
-                slider_fill: hsla(0.0, 0.0, 0.92, 0.80),
-                slider_thumb: hsla(0.0, 0.0, 0.95, 0.98),
-                slider_thumb_border: hsla(0.0, 0.0, 0.0, 0.35),
-                pane_radius: px(16.0),
-                pane_inner_radius: px(15.5),
-                card_radius: px(9.0),
-                control_radius: px(7.0),
-                badge_radius: px(5.0),
+                hist_clip_active: accent_red,
+                pane_radius: px(6.0),
+                pane_inner_radius: px(5.0),
+                canvas_radius: px(4.0),
+                card_radius: px(6.0),
+                control_radius: px(5.0),
+                segment_radius: px(3.5),
+                badge_radius: px(3.5),
             }
         } else {
+            // ── 银白浅色（Silver，默认） ──
+            let accent_red: Hsla = rgb(0xC83322).into();
+            let surface_recessed = hsla(0.0, 0.0, 0.842, 1.0); // #D7D7D7
+            let surface_recessed_deep = hsla(0.0, 0.0, 0.808, 1.0); // #CFCFCF
+            let fader_cap_fill = hsla(0.0, 0.0, 0.980, 1.0); // #FAFAFA
+            let hairline_border = hsla(0.0, 0.0, 0.0, 0.145);
+            let hairline_border_active = hsla(0.0, 0.0, 0.0, 0.34);
+            let hairline_divider = hsla(0.0, 0.0, 0.0, 0.11);
+
             Self {
                 is_dark: false,
-                glass_strength,
+                chassis_bg: hsla(0.0, 0.0, 0.902, 1.0), // #E6E6E6
+                surface_panel: hsla(0.0, 0.0, 0.886, 1.0), // #E2E2E2
+                surface_recessed,
+                surface_recessed_deep,
+                surface_key: hsla(0.0, 0.0, 0.948, 1.0), // #F2F2F2
+                surface_active: hsla(0.0, 0.0, 0.980, 1.0), // #FAFAFA
+                fader_cap_fill,
+                primary_button_bg: rgb(0x262626).into(),
+                primary_button_fg: rgb(0xF5F5F5).into(),
+                bezel_bg: hsla(0.0, 0.0, 0.130, 1.0), // #212121
                 stage_surface,
-                pane_divider: hsla(0.0, 0.0, 0.0, 0.07),
-                notice_bg: hsla(38.0 / 360.0, 0.85, 0.50, 0.12),
-                notice_fg: hsla(30.0 / 360.0, 0.80, 0.34, 1.0),
-                notice_border: hsla(36.0 / 360.0, 0.75, 0.45, 0.24),
-                kbd_bg: hsla(0.0, 0.0, 1.0, 0.55),
-                kbd_border: hsla(0.0, 0.0, 0.0, 0.10),
-                modified_dot: hsla(0.0, 0.0, 0.14, 0.88),
-                cine_badge_bg: hsla(0.0, 0.0, 0.07, 0.76),
-                cine_badge_fg: hsla(42.0 / 360.0, 0.85, 0.74, 1.0),
-                photo_badge_fg: hsla(0.0, 0.0, 0.96, 1.0),
-                filter_cyan: hsla(192.0 / 360.0, 0.56, 0.42, 1.0),
-                filter_magenta: hsla(328.0 / 360.0, 0.52, 0.48, 1.0),
-                filter_yellow: hsla(44.0 / 360.0, 0.72, 0.47, 1.0),
-                lens_yellow: hsla(50.0 / 360.0, 0.70, 0.46, 1.0),
-                lens_orange: hsla(28.0 / 360.0, 0.68, 0.48, 1.0),
-                lens_red: hsla(4.0 / 360.0, 0.56, 0.48, 1.0),
-                lens_green: hsla(128.0 / 360.0, 0.40, 0.38, 1.0),
-                slider_print_light: hsla(0.0, 0.0, 0.98, 0.65),
-                slider_print_dark: hsla(0.0, 0.0, 0.10, 0.36),
-                slider_cyan_left: hsla(190.0 / 360.0, 0.62, 0.44, 0.36),
-                slider_cyan_right: hsla(4.0 / 360.0, 0.65, 0.48, 0.36),
-                slider_magenta_left: hsla(322.0 / 360.0, 0.58, 0.48, 0.36),
-                slider_magenta_right: hsla(136.0 / 360.0, 0.50, 0.40, 0.36),
-                slider_yellow_left: hsla(46.0 / 360.0, 0.76, 0.48, 0.42),
-                slider_yellow_right: hsla(218.0 / 360.0, 0.66, 0.50, 0.38),
-                slider_temp_cool: hsla(210.0 / 360.0, 0.62, 0.50, 0.36),
-                slider_temp_warm: hsla(36.0 / 360.0, 0.78, 0.48, 0.40),
-                slider_tint_green: hsla(132.0 / 360.0, 0.48, 0.40, 0.36),
-                slider_tint_magenta: hsla(320.0 / 360.0, 0.56, 0.50, 0.36),
-                hist_red: hsla(4.0 / 360.0, 0.68, 0.50, 0.28),
-                hist_green: hsla(142.0 / 360.0, 0.54, 0.42, 0.26),
-                hist_blue: hsla(214.0 / 360.0, 0.68, 0.50, 0.30),
-                hist_luma_stroke: hsla(0.0, 0.0, 0.16, 0.72),
-                hist_grid: hsla(0.0, 0.0, 0.0, 0.06),
-                hist_clip_idle: hsla(0.0, 0.0, 0.0, 0.14),
-                hist_clip_shadow: hsla(212.0 / 360.0, 0.72, 0.46, 0.92),
-                hist_clip_highlight: hsla(4.0 / 360.0, 0.78, 0.48, 0.92),
-                control_bg: hsla(0.0, 0.0, 0.0, 0.045),
-                slider_track: hsla(0.0, 0.0, 0.0, 0.14),
-                slider_fill: hsla(0.0, 0.0, 0.16, 0.74),
-                slider_thumb: hsla(0.0, 0.0, 0.98, 0.98),
-                slider_thumb_border: hsla(0.0, 0.0, 0.0, 0.22),
-                pane_radius: px(16.0),
-                pane_inner_radius: px(16.0),
-                card_radius: px(9.0),
-                control_radius: px(7.0),
-                badge_radius: px(5.0),
+                hairline_border,
+                hairline_border_active,
+                hairline_divider,
+                hairline_divider_highlight: hsla(0.0, 0.0, 1.0, 0.62),
+                top_highlight: hsla(0.0, 0.0, 1.0, 0.85),
+                recessed_shadow: hsla(0.0, 0.0, 0.0, 0.13),
+                recessed_lip: hsla(0.0, 0.0, 1.0, 0.78),
+                key_drop_shadow: hsla(0.0, 0.0, 0.0, 0.09),
+                text_primary: rgb(0x1C1C1C).into(),
+                text_secondary: rgb(0x5A5A5A).into(),
+                text_tertiary: rgb(0x858585).into(),
+                accent_red,
+                hud_overlay_fill,
+                hud_overlay_text,
+                notice_bg: hsla(36.0 / 360.0, 0.55, 0.45, 0.11),
+                notice_fg: hsla(28.0 / 360.0, 0.62, 0.30, 1.0),
+                notice_border: hsla(34.0 / 360.0, 0.52, 0.40, 0.24),
+                filter_cyan: hsla(192.0 / 360.0, 0.46, 0.40, 1.0),
+                filter_magenta: hsla(328.0 / 360.0, 0.44, 0.46, 1.0),
+                filter_yellow: hsla(44.0 / 360.0, 0.60, 0.45, 1.0),
+                lens_yellow: hsla(50.0 / 360.0, 0.60, 0.44, 1.0),
+                lens_orange: hsla(28.0 / 360.0, 0.58, 0.46, 1.0),
+                lens_red: hsla(4.0 / 360.0, 0.48, 0.46, 1.0),
+                lens_green: hsla(128.0 / 360.0, 0.36, 0.36, 1.0),
+                slider_track: surface_recessed_deep,
+                slider_fill: rgb(0x3D3D3D).into(),
+                slider_tick: hsla(0.0, 0.0, 0.0, 0.28),
+                slider_thumb_border: hairline_border_active,
+                hist_luma_fill: hsla(0.0, 0.0, 0.18, 0.16),
+                hist_luma_stroke: hsla(0.0, 0.0, 0.14, 0.78),
+                hist_red: hsla(4.0 / 360.0, 0.48, 0.44, 0.46),
+                hist_green: hsla(142.0 / 360.0, 0.38, 0.38, 0.42),
+                hist_blue: hsla(214.0 / 360.0, 0.48, 0.44, 0.48),
+                hist_grid: hsla(0.0, 0.0, 0.0, 0.08),
+                hist_clip_idle: hsla(0.0, 0.0, 0.0, 0.18),
+                hist_clip_active: accent_red,
+                pane_radius: px(6.0),
+                pane_inner_radius: px(5.0),
+                canvas_radius: px(4.0),
+                card_radius: px(6.0),
+                control_radius: px(5.0),
+                segment_radius: px(3.5),
+                badge_radius: px(3.5),
             }
         }
     }
 
-    /// 照片画布衬底色：严格保证 100% 不透明与零饱和度。
+    /// 照片画布衬底色：严格保证 100% 不透明与零饱和度；即使在银白浅色机身上，观片舱内部也维持深炭/中性灰。
     pub fn stage_mat_color(is_dark: bool, tone: StageMatTone) -> Hsla {
         match tone {
             StageMatTone::FollowTheme => {
                 if is_dark {
-                    hsla(0.0, 0.0, 0.08, 1.0)
+                    hsla(0.0, 0.0, 0.075, 1.0)
                 } else {
-                    hsla(0.0, 0.0, 0.94, 1.0)
+                    hsla(0.0, 0.0, 0.11, 1.0)
                 }
             }
             StageMatTone::NeutralGray => hsla(0.0, 0.0, 0.46, 1.0),
@@ -553,210 +546,91 @@ impl StudioTokens {
         }
     }
 
-    /// 主浮卡的外投影（由 `ui::PaneShadowLayer` 统一画在所有浮卡下面，不写进 `Pane` 材质，
-    /// 否则后画的浮卡会把影子投到先画的浮卡和照片上）。
-    pub fn pane_shadows(&self) -> Vec<BoxShadow> {
-        if self.is_dark {
-            vec![
-                drop_shadow(0.0, 1.0, 0.0, 0.34),
-                drop_shadow(2.0, 4.0, -1.0, 0.22),
-                drop_shadow(6.0, 11.0, -3.0, 0.24),
-            ]
-        } else {
-            vec![
-                // 贴边接触影代替描边界定轮廓，中层影托起，环境影向下散开。
-                drop_shadow(0.0, 0.75, 0.0, 0.11),
-                drop_shadow(1.5, 3.5, -0.5, 0.08),
-                drop_shadow(6.0, 11.0, -3.0, 0.10),
-            ]
-        }
-    }
-
-    /// 解析指定毛玻璃层级的完整光学材质配方，随 `glass_strength` 平滑变化。
-    pub fn glass(&self, tier: GlassTier) -> GlassMaterial {
-        let t = self.glass_strength;
-        match (self.is_dark, tier) {
-            // ── Light Mode ──────────────────────────────────────────────
-            // Shell 从 1.0（实色）平滑过渡至 0.14（极致通透）；默认 48% 时约 0.42，一眼即见柔雾流动。
-            (false, GlassTier::Shell) => {
-                let top_a = lerp(1.0, 0.14, t);
-                let bot_a = lerp(1.0, 0.20, t);
-                let top_l = lerp(0.925, 0.985, t);
-                let bot_l = lerp(0.925, 0.955, t);
-                GlassMaterial {
-                    background: vertical_glass(
-                        hsla(0.0, 0.0, top_l, top_a),
-                        hsla(0.0, 0.0, bot_l, bot_a),
-                    ),
-                    edge: None,
-                    radius: px(0.0),
-                    shadows: Vec::new(),
-                }
-            }
-            // Pane 叠加在 Shell 上：默认 48% 时自身 alpha ≈ 0.67–0.71，通透且字迹锐利。
-            // 阴影会从半透明的卡面下透上来，alpha 已为此抬高；不透明时取浅灰，和白色页头、对话框分组卡分得出来。
-            (false, GlassTier::Pane) => {
-                let top_a = lerp(1.0, 0.48, t);
-                let bot_a = lerp(1.0, 0.42, t);
-                let lightness = lerp(0.958, 1.0, t);
-                GlassMaterial {
-                    background: vertical_glass(
-                        hsla(0.0, 0.0, lightness, top_a),
-                        hsla(0.0, 0.0, lightness - 0.008, bot_a),
-                    ),
-                    edge: None,
-                    radius: self.pane_radius,
-                    shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.52, t)))],
-                }
-            }
-            (false, GlassTier::Header) => GlassMaterial {
-                background: vertical_glass(
-                    hsla(0.0, 0.0, 1.0, lerp(0.96, 0.24, t)),
-                    hsla(0.0, 0.0, 0.985, lerp(0.92, 0.12, t)),
-                ),
+    /// 解析指定工业机械层级的完整表面材质配方（哑光金属填充、极细外框、精密小圆角、CNC 凹槽或实体键高光/微影）。
+    pub fn instrument(&self, tier: InstrumentTier) -> InstrumentMaterial {
+        match tier {
+            InstrumentTier::Chassis => InstrumentMaterial {
+                background: self.chassis_bg.into(),
                 edge: None,
                 radius: px(0.0),
-                shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.72, t)))],
-            },
-            (false, GlassTier::Section) => GlassMaterial {
-                // 没有描边，只靠底色比浮卡更白分组；始终用白，任何透明度下明暗方向都一致。
-                background: hsla(0.0, 0.0, 1.0, lerp(1.0, 0.52, t)).into(),
-                edge: None,
-                radius: self.card_radius,
                 shadows: Vec::new(),
             },
-            (false, GlassTier::Card) => GlassMaterial {
-                background: vertical_glass(
-                    hsla(0.0, 0.0, 1.0, lerp(1.0, 0.56, t)),
-                    hsla(0.0, 0.0, 0.99, lerp(1.0, 0.44, t)),
-                ),
-                edge: None,
-                radius: self.card_radius,
-                shadows: vec![
-                    top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.0, 0.92, t))),
-                    drop_shadow(0.0, 0.75, 0.0, 0.10),
-                    drop_shadow(1.5, 3.0, -0.5, 0.06),
-                    drop_shadow(6.0, 10.0, -3.0, 0.08),
-                ],
+            InstrumentTier::Panel => InstrumentMaterial {
+                background: self.surface_panel.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
+                radius: self.pane_radius,
+                shadows: vec![top_highlight_shadow(self.top_highlight)],
             },
-            (false, GlassTier::PillTrack) => GlassMaterial {
-                background: hsla(0.0, 0.0, 0.0, lerp(0.055, 0.085, t)).into(),
-                edge: Some(GlassEdge::control(hsla(0.0, 0.0, 0.0, 0.06))),
-                radius: px(9999.0),
-                shadows: vec![top_specular_rim(hsla(0.0, 0.0, 0.0, 0.05))],
-            },
-            (false, GlassTier::PillActive) => GlassMaterial {
-                // 毛玻璃上的激活态采用“半透明变深”而非刺眼纯白底，与原生磨砂材质融为一体。
-                background: vertical_glass(
-                    hsla(0.0, 0.0, 0.0, lerp(0.09, 0.11, t)),
-                    hsla(0.0, 0.0, 0.0, lerp(0.11, 0.14, t)),
-                ),
-                edge: Some(GlassEdge::control(hsla(0.0, 0.0, 0.0, 0.10))),
-                radius: px(9999.0),
-                shadows: vec![
-                    top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.35, 0.55, t))),
-                    BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.05))
-                        .blur_radius(px(1.5)),
-                ],
-            },
-            (false, GlassTier::Badge) => GlassMaterial {
-                background: hsla(0.0, 0.0, 0.0, lerp(0.055, 0.075, t)).into(),
-                edge: None,
-                radius: self.badge_radius,
-                shadows: Vec::new(),
-            },
-
-            // ── Dark Mode ───────────────────────────────────────────────
-            (true, GlassTier::Shell) => {
-                let top_a = lerp(1.0, 0.18, t);
-                let bot_a = lerp(1.0, 0.26, t);
-                GlassMaterial {
-                    background: vertical_glass(
-                        hsla(0.0, 0.0, 0.075, top_a),
-                        hsla(0.0, 0.0, 0.045, bot_a),
-                    ),
-                    edge: None,
-                    radius: px(0.0),
-                    shadows: Vec::new(),
-                }
-            }
-            (true, GlassTier::Pane) => {
-                let top_a = lerp(1.0, 0.36, t);
-                let bot_a = lerp(1.0, 0.28, t);
-                GlassMaterial {
-                    background: vertical_glass(
-                        hsla(0.0, 0.0, 0.14, top_a),
-                        hsla(0.0, 0.0, 0.105, bot_a),
-                    ),
-                    edge: Some(GlassEdge::hairline(hsla(
-                        0.0,
-                        0.0,
-                        1.0,
-                        lerp(0.11, 0.14, t),
-                    ))),
-                    radius: self.pane_radius,
-                    shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.08, 0.18, t)))],
-                }
-            }
-            (true, GlassTier::Header) => GlassMaterial {
-                background: vertical_glass(
-                    hsla(0.0, 0.0, 1.0, lerp(0.04, 0.07, t)),
-                    hsla(0.0, 0.0, 1.0, lerp(0.02, 0.02, t)),
-                ),
+            InstrumentTier::Header => InstrumentMaterial {
+                background: self.surface_panel.into(),
                 edge: None,
                 radius: px(0.0),
-                shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.05, 0.12, t)))],
+                shadows: vec![top_highlight_shadow(self.top_highlight)],
             },
-            (true, GlassTier::Section) => GlassMaterial {
-                background: vertical_glass(
-                    hsla(0.0, 0.0, 1.0, lerp(0.045, 0.065, t)),
-                    hsla(0.0, 0.0, 1.0, lerp(0.03, 0.035, t)),
-                ),
-                edge: None,
-                radius: self.card_radius,
-                shadows: vec![top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.04, 0.10, t)))],
-            },
-            (true, GlassTier::Card) => GlassMaterial {
-                background: vertical_glass(
-                    hsla(0.0, 0.0, 0.18, lerp(1.0, 0.58, t)),
-                    hsla(0.0, 0.0, 0.14, lerp(1.0, 0.48, t)),
-                ),
-                edge: Some(GlassEdge::hairline(hsla(
-                    0.0,
-                    0.0,
-                    1.0,
-                    lerp(0.11, 0.14, t),
-                ))),
+            InstrumentTier::Section => InstrumentMaterial {
+                background: self.surface_key.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
                 radius: self.card_radius,
                 shadows: vec![
-                    top_specular_rim(hsla(0.0, 0.0, 1.0, lerp(0.08, 0.16, t))),
-                    BoxShadow::new(px(0.0), px(2.0), hsla(0.0, 0.0, 0.0, 0.30))
-                        .blur_radius(px(4.0)),
+                    top_highlight_shadow(self.top_highlight),
+                    crisp_key_shadow(self.key_drop_shadow),
                 ],
             },
-            (true, GlassTier::PillTrack) => GlassMaterial {
-                background: hsla(0.0, 0.0, 0.0, lerp(0.24, 0.32, t)).into(),
-                edge: Some(GlassEdge::control(hsla(0.0, 0.0, 1.0, 0.095))),
-                radius: px(9999.0),
-                shadows: vec![top_specular_rim(hsla(0.0, 0.0, 0.0, 0.34))],
-            },
-            (true, GlassTier::PillActive) => GlassMaterial {
-                background: vertical_glass(
-                    hsla(0.0, 0.0, 0.28, lerp(1.0, 0.78, t)),
-                    hsla(0.0, 0.0, 0.22, lerp(1.0, 0.68, t)),
-                ),
-                edge: Some(GlassEdge::control(hsla(0.0, 0.0, 1.0, 0.14))),
-                radius: px(9999.0),
+            InstrumentTier::Card => InstrumentMaterial {
+                background: self.surface_key.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
+                radius: self.card_radius,
                 shadows: vec![
-                    top_specular_rim(hsla(0.0, 0.0, 1.0, 0.20)),
-                    BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.32))
-                        .blur_radius(px(2.5)),
+                    top_highlight_shadow(self.top_highlight),
+                    crisp_key_shadow(self.key_drop_shadow),
                 ],
             },
-            (true, GlassTier::Badge) => GlassMaterial {
-                background: hsla(0.0, 0.0, 1.0, lerp(0.08, 0.09, t)).into(),
-                edge: None,
+            InstrumentTier::Recessed => InstrumentMaterial {
+                background: self.surface_recessed.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
+                radius: self.control_radius,
+                shadows: vec![
+                    recessed_top_shadow(self.recessed_shadow),
+                    recessed_bottom_lip(self.recessed_lip),
+                ],
+            },
+            InstrumentTier::RecessedDeep => InstrumentMaterial {
+                background: self.surface_recessed_deep.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
+                radius: self.control_radius,
+                shadows: vec![
+                    recessed_top_shadow(self.recessed_shadow),
+                    recessed_bottom_lip(self.recessed_lip),
+                ],
+            },
+            InstrumentTier::Keycap => InstrumentMaterial {
+                background: self.surface_key.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
+                radius: self.control_radius,
+                shadows: vec![
+                    top_highlight_shadow(self.top_highlight),
+                    crisp_key_shadow(self.key_drop_shadow),
+                ],
+            },
+            InstrumentTier::KeycapActive => InstrumentMaterial {
+                background: self.surface_active.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border_active)),
+                radius: self.segment_radius,
+                shadows: vec![
+                    top_highlight_shadow(self.top_highlight),
+                    crisp_key_shadow(self.key_drop_shadow),
+                ],
+            },
+            InstrumentTier::Badge => InstrumentMaterial {
+                background: self.surface_recessed.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
                 radius: self.badge_radius,
+                shadows: vec![recessed_top_shadow(self.recessed_shadow)],
+            },
+            InstrumentTier::ViewingBezel => InstrumentMaterial {
+                background: self.bezel_bg.into(),
+                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
+                radius: self.pane_radius,
                 shadows: Vec::new(),
             },
         }
@@ -767,62 +641,45 @@ impl StudioTokens {
 mod tests {
     use gpui_kit::component::ThemeRegistry;
 
-    use super::{DARK_THEME_NAME, LIGHT_THEME_NAME, STUDIO_THEME_JSON, StudioTokens};
-    use crate::settings::{DEFAULT_GLASS_TRANSPARENCY, MAX_GLASS_TRANSPARENCY, StageMatTone};
-    use crate::ui::GlassTier;
+    use super::{DARK_THEME_NAME, INSTRUMENT_THEME_JSON, LIGHT_THEME_NAME, StudioTokens};
+    use crate::settings::StageMatTone;
+    use crate::ui::InstrumentTier;
 
     #[test]
-    fn studio_theme_json_parses_both_light_and_dark() {
+    fn instrument_theme_json_parses_both_silver_and_titanium() {
         let mut registry = ThemeRegistry::default();
         registry
-            .load_themes_from_str(STUDIO_THEME_JSON)
-            .expect("内置 Spektrum Studio 主题 JSON 必须有效");
+            .load_themes_from_str(INSTRUMENT_THEME_JSON)
+            .expect("内置 Spektrum Instrument 主题 JSON 必须有效");
         assert!(registry.themes().contains_key(LIGHT_THEME_NAME));
         assert!(registry.themes().contains_key(DARK_THEME_NAME));
     }
 
     #[test]
-    fn glass_materials_resolve_all_tiers_and_keep_stage_mat_neutral_opaque() {
+    fn instrument_tokens_are_neutral_and_stage_mat_is_opaque() {
         for is_dark in [false, true] {
-            for platform_glass in [false, true] {
-                for transparency in [0.0, DEFAULT_GLASS_TRANSPARENCY, MAX_GLASS_TRANSPARENCY] {
-                    for mat in StageMatTone::ALL {
-                        let tokens =
-                            StudioTokens::for_state(is_dark, platform_glass, transparency, mat);
-                        // 照片正后方衬底始终保持 100% 不透明中性灰，杜绝桌面壁纸透色偏色。
-                        assert_eq!(tokens.stage_surface.a, 1.0);
-                        assert_eq!(tokens.stage_surface.s, 0.0);
+            for mat in StageMatTone::ALL {
+                let tokens = StudioTokens::for_state(is_dark, mat);
+                // 机身、面板、凹槽、观片框与照片衬底均严格零饱和度、100% 不透明。
+                for neutral in [
+                    tokens.chassis_bg,
+                    tokens.surface_panel,
+                    tokens.surface_recessed,
+                    tokens.surface_recessed_deep,
+                    tokens.surface_key,
+                    tokens.surface_active,
+                    tokens.fader_cap_fill,
+                    tokens.bezel_bg,
+                    tokens.stage_surface,
+                ] {
+                    assert_eq!(neutral.a, 1.0);
+                    assert_eq!(neutral.s, 0.0);
+                }
 
-                        for tier in GlassTier::ALL {
-                            let material = tokens.glass(tier);
-                            // 卡片靠阴影和底色分层：浅色不描边，深色只有浮卡留一圈 0.5 px 亮边。
-                            let edge_width = material.edge.map(|edge| f32::from(edge.width));
-                            match tier {
-                                GlassTier::Pane | GlassTier::Card => {
-                                    assert_eq!(edge_width, is_dark.then_some(0.5), "{tier:?}");
-                                    assert!(!material.shadows.is_empty(), "{tier:?} 必须带高光");
-                                }
-                                GlassTier::PillActive => {
-                                    assert_eq!(edge_width, Some(1.0), "激活胶囊必须带描边");
-                                    assert!(!material.shadows.is_empty(), "激活胶囊必须带托举影");
-                                }
-                                GlassTier::PillTrack => assert_eq!(edge_width, Some(1.0)),
-                                GlassTier::Shell
-                                | GlassTier::Header
-                                | GlassTier::Section
-                                | GlassTier::Badge => assert_eq!(edge_width, None, "{tier:?}"),
-                            }
-                        }
-                        // 主浮卡的外投影由 PaneShadowLayer 统一画在下面，材质里只留内高光。
-                        assert!(
-                            tokens
-                                .glass(GlassTier::Pane)
-                                .shadows
-                                .iter()
-                                .all(|shadow| shadow.inset)
-                        );
-                        assert_eq!(tokens.pane_shadows().len(), 3);
-                    }
+                // 验证全部工业机械表面层级均可正确解析，且小圆角不大于 6 px。
+                for tier in InstrumentTier::ALL {
+                    let material = tokens.instrument(tier);
+                    assert!(f32::from(material.radius) <= 6.0, "{tier:?} 圆角超限");
                 }
             }
         }

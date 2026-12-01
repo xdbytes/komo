@@ -1,17 +1,16 @@
-//! 左右两栏浮卡的页头（`PaneHeader`）。
-//!
-//! 没有底色条和分隔线，标题直接写在卡面上；高度和舞台页头相同，三栏标题仍在同一条水平线上。
+//! 左右面板等高 36 px 页头（`PaneHeader`）：标题 + 右侧操作 + 底部 CNC 刻槽双线分隔。
 
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::{ActiveTheme as _, h_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _,
     Window, div, rems,
 };
 
-use crate::theme::PANE_HEADER_HEIGHT_REMS;
+use crate::theme::{PANE_HEADER_HEIGHT_REMS, StudioTokens};
+use crate::ui::InstrumentDivider;
 
-/// 浮卡页头：标题 + 右侧操作。
+/// 仪器面板页头：标题 + 右侧操作 + 底部 CNC 刻槽接缝。
 #[derive(IntoElement)]
 pub struct PaneHeader {
     title: SharedString,
@@ -35,23 +34,30 @@ impl PaneHeader {
 
 impl RenderOnce for PaneHeader {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        h_flex()
+        let tokens = StudioTokens::of(cx);
+        v_flex()
             .flex_none()
             .w_full()
-            .h(rems(PANE_HEADER_HEIGHT_REMS))
-            .px_3()
-            .items_center()
-            .justify_between()
-            .gap_2()
             .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_sm()
-                    .font_semibold()
-                    .text_color(cx.theme().foreground)
-                    .child(self.title),
+                h_flex()
+                    .flex_none()
+                    .w_full()
+                    .h(rems(PANE_HEADER_HEIGHT_REMS))
+                    .px_3()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(tokens.text_primary)
+                            .child(self.title),
+                    )
+                    .children(self.trailing),
             )
-            .children(self.trailing)
+            .child(InstrumentDivider::horizontal())
     }
 }

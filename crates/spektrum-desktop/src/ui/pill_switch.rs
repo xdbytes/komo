@@ -1,19 +1,19 @@
-//! 分段胶囊切换器（`PillSwitch`）：几个互斥的选项里选一个，选中的那个浮起。
+//! 工业机械分段选择器（`PillSwitch`）：CNC 浅凹槽底座 + 内部凸起实体选中块。
 //!
-//! 外观用毛玻璃原语（[`GlassTier::PillTrack`] 凹槽、[`GlassTier::PillActive`] 胶囊），行为用
-//! `gpui_kit::base` 的单选组：Tab 走到、空格或回车选中，读屏软件念“第几个，共几个”。
+//! 行为仍基于 `gpui_kit::base` 的单选组：Tab 焦点导航、空格/回车选中、读屏软件播报位置与总数。
 
 use std::rc::Rc;
 
-use gpui_kit::base::{Radio, RadioGroup};
+use gpui_kit::base::{Radio, RadioGroup, StyledExt as _};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{GlassStyleExt as _, GlassSurface, GlassTier};
+use super::{InstrumentStyleExt as _, InstrumentSurface, InstrumentTier};
+use crate::theme::StudioTokens;
 
-/// 一个选项：胶囊上的字和悬停说明（也是读屏软件念的名字），可带一个低饱和的色点（黑白负片的镜头滤镜）。
+/// 单个分段选项（文字、悬停说明，以及可选的 5.5 px 低饱和光学滤片圆点）。
 struct PillOption {
     label: SharedString,
     description: SharedString,
@@ -22,7 +22,7 @@ struct PillOption {
 
 type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-/// 分段胶囊切换器。
+/// 工业机械分段选择器。
 #[derive(IntoElement)]
 pub struct PillSwitch {
     id: &'static str,
@@ -65,7 +65,7 @@ impl PillSwitch {
         self
     }
 
-    /// 带色点的选项：字前面一个 6 px 的低饱和圆点（色值取自 `theme.rs` 的令牌）。
+    /// 带色点的选项：字前面一个 5.5 px 的低饱和滤片圆点（色值取自 `theme.rs`）。
     pub fn option_with_dot(
         mut self,
         label: impl Into<SharedString>,
@@ -85,13 +85,13 @@ impl PillSwitch {
         self
     }
 
-    /// 占满一行，各项等分宽度（选项多、标签放在上一行的时候用）。
+    /// 占满一行，各项等分宽度。
     pub fn stretch(mut self) -> Self {
         self.stretch = true;
         self
     }
 
-    /// 选了另一个：参数是第几个。
+    /// 选中另一项时回调索引。
     pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
@@ -101,11 +101,14 @@ impl PillSwitch {
 impl RenderOnce for PillSwitch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let (fg, muted_fg) = (theme.foreground, theme.muted_foreground);
+        let tokens = StudioTokens::of(cx);
+        let fg = tokens.text_primary;
+        let muted_fg = tokens.text_secondary;
         let transparent = theme.transparent;
         let mono_font = theme.mono_font_family.clone();
         let count = self.options.len();
         let (disabled, stretch) = (self.disabled, self.stretch);
+
         let pills: Vec<_> = self
             .options
             .into_iter()
@@ -126,16 +129,17 @@ impl RenderOnce for PillSwitch {
                     .set_position(index + 1, count)
                     .accessibility_label(option.description)
                     .px(px(if stretch { 4.0 } else { 8.0 }))
-                    .py(px(1.0))
+                    .py(px(1.5))
                     .when(stretch, |el| el.flex_1().flex().justify_center())
-                    .rounded_full()
+                    .rounded(tokens.segment_radius)
                     .border_1()
                     .font_family(mono_font.clone())
                     .text_size(px(11.0))
+                    .when(active, |el| el.font_semibold())
                     .text_color(if active { fg } else { muted_fg })
                     .map(|el| {
                         if active {
-                            el.glass_surface(GlassTier::PillActive, cx)
+                            el.instrument_surface(InstrumentTier::KeycapActive, cx)
                         } else {
                             el.border_color(transparent)
                         }
@@ -153,11 +157,12 @@ impl RenderOnce for PillSwitch {
                             .flex_row()
                             .items_center()
                             .gap_1()
-                            .child(div().flex_none().size(px(6.0)).rounded_full().bg(dot))
+                            .child(div().flex_none().size(px(5.5)).rounded_full().bg(dot))
                     })
                     .child(option.label)
             })
             .collect();
+
         RadioGroup::new(self.id)
             .axis(Axis::Horizontal)
             .aria_label(self.accessibility_label)
@@ -165,13 +170,13 @@ impl RenderOnce for PillSwitch {
             .when(stretch, |el| el.w_full())
             .when(disabled, |el| el.opacity(0.45))
             .child(
-                GlassSurface::pill_track()
+                InstrumentSurface::recessed()
                     .flex()
                     .flex_row()
                     .items_center()
                     .when(stretch, |el| el.w_full())
                     .p(px(2.0))
-                    .gap_0p5()
+                    .gap(px(2.0))
                     .children(pills),
             )
     }

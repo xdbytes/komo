@@ -1,6 +1,7 @@
 //! 用户通用设置（AGENTS.md 底线 4：只写用户目录 `<用户目录>/settings.toml`，不写程序所在目录）。
 //!
-//! 轻量手写键值格式，不引入额外依赖；包含外观主题、毛玻璃透明度、照片画布中性衬底明暗与左侧文件栏开关。
+//! 轻量手写键值格式，不引入额外依赖；包含外观主题（银白浅色 / 暗钛深色 / 跟随系统）、
+//! 照片观片舱中性衬底明暗与工作区面板开关。
 
 use std::fs;
 use std::path::PathBuf;
@@ -12,17 +13,12 @@ use crate::sidecar::{user_dir, write_user_file};
 /// 设置文件名（位于用户目录下）。
 const SETTINGS_FILE: &str = "settings.toml";
 
-/// 毛玻璃透明度上限（85%：再高会导致浅/深壁纸上的文字可读性显著下降）。
-pub const MAX_GLASS_TRANSPARENCY: f32 = 0.85;
-/// 默认毛玻璃透明度（48%：一眼可见高级磨砂通透感，同时文字对比度充裕）。
-pub const DEFAULT_GLASS_TRANSPARENCY: f32 = 0.48;
-
-/// 应用外观模式。
+/// 应用外观模式（工业机械仪器双主题：默认银白浅色 Silver，可切暗钛深色 Titanium 或跟随系统）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AppearanceMode {
     System,
-    Light,
     #[default]
+    Light,
     Dark,
 }
 
@@ -48,12 +44,12 @@ impl AppearanceMode {
 /// 照片正后方 100% 不透明中性衬底的明暗选择（始终零饱和度，严防色偏）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StageMatTone {
-    /// 跟随当前浅色/深色主题（浅色柔白灰 / 深色深炭）。
+    /// 旧版兼容项（反序列化旧 `settings.toml` 时保留，渲染映射到深炭灰以保证观片舱恒定深炭隔离）。
     FollowTheme,
-    /// 经典暗房 18% 视觉中灰（约 46% 亮度，默认项，最利于准确判断曝光与反差）。
-    #[default]
+    /// 经典暗房 18% 视觉中灰（约 46% 亮度，最利于准确判断曝光与反差）。
     NeutralGray,
-    /// 暗房深炭（约 9% 亮度，突出高光与色彩）。
+    /// 暗房深炭（约 9% 亮度，默认项，与阳极氧化深炭观片框形成零反光光学观片舱）。
+    #[default]
     DarkCharcoal,
     /// 纯粹深黑（约 3% 亮度，沉浸观片）。
     DeepBlack,
@@ -68,13 +64,12 @@ impl StageMatTone {
         Self::DeepBlack,
     ];
 
-    /// 在画布页头点击衬底快捷按钮时的循环顺序（暗房中灰 → 暗房深炭 → 纯粹深黑 → 跟随主题）。
+    /// 在观片舱页头点击衬底快捷按钮时的循环顺序（暗房深炭 → 18% 中灰 → 纯粹深黑）。
     pub fn next(self) -> Self {
         match self {
-            Self::NeutralGray => Self::DarkCharcoal,
-            Self::DarkCharcoal => Self::DeepBlack,
-            Self::DeepBlack => Self::FollowTheme,
-            Self::FollowTheme => Self::NeutralGray,
+            Self::DarkCharcoal => Self::NeutralGray,
+            Self::NeutralGray => Self::DeepBlack,
+            Self::DeepBlack | Self::FollowTheme => Self::DarkCharcoal,
         }
     }
 
@@ -99,12 +94,10 @@ impl StageMatTone {
 }
 
 /// Spektrum 桌面端通用用户设置（作为 GPUI `Global` 供主题与界面读取）。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AppSettings {
     pub appearance: AppearanceMode,
-    /// 毛玻璃透明度（`0.0` = 完全不透明实色，`0.85` = 极致通透磨砂）。
-    pub glass_transparency: f32,
-    /// 照片正后方的不透明中性衬底明暗（默认暗房中灰）。
+    /// 照片正后方的不透明中性衬底明暗（默认暗房深炭）。
     pub stage_mat: StageMatTone,
     /// 左侧胶片工坊栏是否展开。
     pub sidebar_visible: bool,
@@ -120,8 +113,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             appearance: AppearanceMode::default(),
-            glass_transparency: DEFAULT_GLASS_TRANSPARENCY,
-            stage_mat: StageMatTone::NeutralGray,
+            stage_mat: StageMatTone::DarkCharcoal,
             sidebar_visible: true,
             inspector_visible: true,
             filmstrip_visible: true,
@@ -133,15 +125,6 @@ impl Default for AppSettings {
 impl Global for AppSettings {}
 
 impl AppSettings {
-    /// 规范化透明度到允许范围并按 1% 步长取整。
-    pub fn clamp_transparency(value: f32) -> f32 {
-        if !value.is_finite() {
-            return DEFAULT_GLASS_TRANSPARENCY;
-        }
-        ((value.clamp(0.0, MAX_GLASS_TRANSPARENCY) * 100.0).round() / 100.0)
-            .clamp(0.0, MAX_GLASS_TRANSPARENCY)
-    }
-
     /// 设置文件的完整路径（位于用户目录；取不到用户目录时为 `None`）。
     pub fn file_path() -> Option<PathBuf> {
         user_dir().map(|dir| dir.join(SETTINGS_FILE))
@@ -169,11 +152,9 @@ impl AppSettings {
     }
 
     pub fn to_toml(self) -> String {
-        let transparency = Self::clamp_transparency(self.glass_transparency);
         format!(
-            "# Spektrum desktop settings\nappearance = \"{}\"\nglass_transparency = {:.2}\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\n",
+            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\n",
             self.appearance.as_str(),
-            transparency,
             self.stage_mat.as_str(),
             self.sidebar_visible,
             self.inspector_visible,
@@ -195,11 +176,6 @@ impl AppSettings {
                 "appearance" => {
                     if let Some(mode) = AppearanceMode::parse(value) {
                         settings.appearance = mode;
-                    }
-                }
-                "glass_transparency" => {
-                    if let Ok(parsed) = value.parse::<f32>() {
-                        settings.glass_transparency = Self::clamp_transparency(parsed);
                     }
                 }
                 "stage_mat" => {
@@ -227,6 +203,7 @@ impl AppSettings {
                     "false" => settings.apply_exposure_on_preset = false,
                     _ => {}
                 },
+                // 旧版 settings.toml 中的 `glass_transparency` 等字段静默忽略，确保无缝升级。
                 _ => {}
             }
         }
@@ -236,13 +213,12 @@ impl AppSettings {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppSettings, AppearanceMode, MAX_GLASS_TRANSPARENCY, StageMatTone};
+    use super::{AppSettings, AppearanceMode, StageMatTone};
 
     #[test]
-    fn settings_round_trip_and_clamp() {
+    fn settings_round_trip_and_legacy_ignore() {
         let original = AppSettings {
             appearance: AppearanceMode::Dark,
-            glass_transparency: 0.63,
             stage_mat: StageMatTone::NeutralGray,
             sidebar_visible: false,
             inspector_visible: false,
@@ -253,16 +229,14 @@ mod tests {
         let parsed = AppSettings::from_toml(&toml);
         assert_eq!(parsed, original);
 
-        // 超界值自动夹紧，非法字段静默忽略。
-        let clamped = AppSettings::from_toml(
-            "glass_transparency = 2.5\nappearance = \"unknown\"\nstage_mat = \"deep_black\"\n",
+        // 旧版字段（glass_transparency）与非法值静默忽略，默认回退银白浅色（Silver）。
+        let legacy = AppSettings::from_toml(
+            "glass_transparency = 0.48\nappearance = \"unknown\"\nstage_mat = \"deep_black\"\n",
         );
-        assert_eq!(clamped.glass_transparency, MAX_GLASS_TRANSPARENCY);
-        assert_eq!(clamped.appearance, AppearanceMode::Dark);
-        assert_eq!(clamped.stage_mat, StageMatTone::DeepBlack);
-        assert!(clamped.filmstrip_visible);
-        // 旧设置文件没有这一项，默认展开。
-        assert!(clamped.inspector_visible);
-        assert!(!clamped.apply_exposure_on_preset);
+        assert_eq!(legacy.appearance, AppearanceMode::Light);
+        assert_eq!(legacy.stage_mat, StageMatTone::DeepBlack);
+        assert!(legacy.filmstrip_visible);
+        assert!(legacy.inspector_visible);
+        assert!(!legacy.apply_exposure_on_preset);
     }
 }

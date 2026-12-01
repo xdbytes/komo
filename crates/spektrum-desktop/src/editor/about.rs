@@ -13,7 +13,7 @@ use spektrum_core::film::{FilmLibrary, FilmStock, Source, StockKind};
 
 use super::stock::natural_cmp;
 use crate::assets::brand_icon_large;
-use crate::ui::GlassSurface;
+use crate::ui::InstrumentSurface;
 
 /// 按类别整理后的胶片库清单（彩色负片、彩色正片、彩色相纸、电影正片、黑白负片、黑白相纸）。
 pub struct GroupedStocks {
@@ -107,7 +107,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                         .child(heading),
                 )
                 .children(stocks.iter().map(|stock| {
-                    GlassSurface::section()
+                    InstrumentSurface::section()
                         .flex()
                         .flex_col()
                         .gap_1()
@@ -126,7 +126,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                                         .child(stock.name.clone()),
                                 )
                                 .child(
-                                    GlassSurface::badge()
+                                    InstrumentSurface::badge()
                                         .px_1p5()
                                         .py_0p5()
                                         .font_family(mono_font.clone())
@@ -155,7 +155,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                 }))
         };
 
-        let hero = GlassSurface::section()
+        let hero = InstrumentSurface::section()
             .flex()
             .flex_row()
             .items_start()
@@ -165,7 +165,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                 brand_icon_large()
                     .flex_none()
                     .size(px(48.0))
-                    .rounded(px(11.0)),
+                    .rounded(px(6.0)),
             )
             .child(
                 v_flex()
@@ -184,7 +184,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                                     .child("Spektrum"),
                             )
                             .child(
-                                GlassSurface::badge()
+                                InstrumentSurface::badge()
                                     .px_1p5()
                                     .py_0p5()
                                     .font_family(mono_font.clone())
@@ -218,7 +218,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
             .overflow_y_scrollbar()
             .child(hero)
             .child(
-                GlassSurface::section()
+                InstrumentSurface::section()
                     .flex()
                     .flex_col()
                     .gap_1p5()

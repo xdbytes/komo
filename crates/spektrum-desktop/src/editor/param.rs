@@ -1,10 +1,11 @@
-//! 数值参数的控件：精密滑块与等宽数值框（SIM-03，D-29、D-35、D-43）。
+//! 数值参数的控件：精密机械推子滑块与等宽数值框（SIM-03，D-29、D-35、D-43）。
 //!
-//! 视觉遵循 `docs/design/desktop-ui.md`：
-//! - 数值框采用等宽字体、无冗余步进图标（键盘上下键仍可精确步进），拖动滑块时数字绝不左右跳动；
-//! - 参数值偏离默认值时，标签旁浮现微小指示圆点；双击标签一键复位至默认值并记一步撤销；
-//! - 印放青/品/黄滤色支持低饱和光学滤片圆点，负片曝光支持标签旁「自动测光」微按钮；
-//! - 色温、色调、印放曝光与滤色的轨道带低饱和方向渐变，轨道下方两端标方向。
+//! 视觉遵循 `docs/design/desktop-ui.md`（工业机械仪器风）：
+//! - 轨道为纯中性 CNC 深凹槽 + 基准刻线 + 单色偏移段，彻底移除彩色渐变滑轨；
+//! - 推子帽为立式小圆角矩形机械推子，正中一道垂直准星刻线（偏离基准变正红）；
+//! - 数值框采用等宽字体右对齐，嵌入 CNC 浅凹槽，偏离基准时变为正红并伴随标题旁 4 px 红点；
+//! - 双击参数标签或双击滑块一键复位至当前基准值并记一步撤销；
+//! - 印放青/品/黄滤色在标签前保留 5.5 px 低饱和光学滤片小圆点提示。
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -29,22 +30,9 @@ use crate::assets::studio_icon;
 use crate::theme::StudioTokens;
 use crate::ui::StudioSlider;
 
-/// 印放三色滤片的低饱和光学色点标识。
+/// 印放三色滤片的低饱和光学色点标识（5.5 px 圆点，仅在标签前提示）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilterAccent {
-    Cyan,
-    Magenta,
-    Yellow,
-}
-
-/// 滑块轨道方向淡渐变角色（暗房反向的印放曝光与 CMY 滤色，入片前的色温、色调，D-43）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrackGradient {
-    /// 冷蓝—暖琥珀。
-    Temperature,
-    /// 偏绿—偏品。
-    Tint,
-    PrintExposure,
     Cyan,
     Magenta,
     Yellow,
@@ -77,8 +65,6 @@ pub struct ParamControl {
     tooltip: Option<SharedString>,
     /// 标签前的低饱和光学滤片圆点（仅青/品/黄滤色使用）。
     accent: Option<FilterAccent>,
-    /// 滑块轨道方向淡渐变（色温、色调、印放曝光与 CMY 滤色）。
-    gradient: Option<TrackGradient>,
     /// 滑块左右两端极简方向提示（如 `亮` / `暗`、`偏黄` / `偏蓝`）。
     hints: Option<(SharedString, SharedString)>,
     /// 标签旁可选的小动作按钮（例如手动「自动测光」，SIM-03 / D-36）。
@@ -86,7 +72,7 @@ pub struct ParamControl {
     slider: Entity<SliderState>,
     input: Entity<InputState>,
     /// 当前照片下该参数的基准值（普通参数恒为 `spec.default`；负片曝光在自动测光后以测光值为基准，
-    /// 用于判定「已修改」指示点与双击复位目标）。
+    /// 用于判定「已修改」正红指示点、推子红准星与双击复位目标）。
     baseline: f64,
     /// 控件现在显示的值。
     value: f64,
@@ -132,7 +118,6 @@ impl ParamControl {
             accessibility_label,
             tooltip: None,
             accent: None,
-            gradient: None,
             hints: None,
             action: None,
             slider,
@@ -157,12 +142,6 @@ impl ParamControl {
         self
     }
 
-    /// 为滑块轨道附带低饱和方向渐变。
-    pub fn with_gradient(mut self, gradient: TrackGradient) -> Self {
-        self.gradient = Some(gradient);
-        self
-    }
-
     /// 在滑块轨道下方左右两端附带极简方向提示（如 `亮` / `暗`）。
     pub fn with_hints(
         mut self,
@@ -173,7 +152,7 @@ impl ParamControl {
         self
     }
 
-    /// 更新当前照片下该参数的基准值（例如入片自动测光结果），同步刷新已修改指示点与双击复位目标。
+    /// 更新当前照片下该参数的基准值（例如入片自动测光结果），同步刷新已修改正红指示点与双击复位目标。
     pub fn set_baseline(&mut self, baseline: f64, cx: &mut Context<Self>) {
         self.baseline = self.spec.snap(baseline);
         cx.notify();
@@ -334,22 +313,21 @@ impl Render for ParamControl {
         let disabled = self.disabled;
         let modified = self.is_modified();
         let label_color = if disabled {
-            theme.muted_foreground
+            tokens.text_tertiary
         } else {
-            theme.foreground
+            tokens.text_primary
+        };
+        let value_color = if disabled {
+            tokens.text_tertiary
+        } else if modified {
+            tokens.accent_red
+        } else {
+            tokens.text_primary
         };
         let accent_color = self.accent.map(|accent| match accent {
             FilterAccent::Cyan => tokens.filter_cyan,
             FilterAccent::Magenta => tokens.filter_magenta,
             FilterAccent::Yellow => tokens.filter_yellow,
-        });
-        let track_gradient = self.gradient.map(|gradient| match gradient {
-            TrackGradient::Temperature => (tokens.slider_temp_cool, tokens.slider_temp_warm),
-            TrackGradient::Tint => (tokens.slider_tint_green, tokens.slider_tint_magenta),
-            TrackGradient::PrintExposure => (tokens.slider_print_light, tokens.slider_print_dark),
-            TrackGradient::Cyan => (tokens.slider_cyan_left, tokens.slider_cyan_right),
-            TrackGradient::Magenta => (tokens.slider_magenta_left, tokens.slider_magenta_right),
-            TrackGradient::Yellow => (tokens.slider_yellow_left, tokens.slider_yellow_right),
         });
         let label_tooltip = self.tooltip.clone();
         let mono_font = theme.mono_font_family.clone();
@@ -401,7 +379,7 @@ impl Render for ParamControl {
                                         row.child(
                                             div()
                                                 .flex_none()
-                                                .size(px(6.0))
+                                                .size(px(5.5))
                                                 .rounded_full()
                                                 .bg(color)
                                                 .when(disabled, |dot| dot.opacity(0.4)),
@@ -420,7 +398,7 @@ impl Render for ParamControl {
                                                 .flex_none()
                                                 .size(px(4.0))
                                                 .rounded_full()
-                                                .bg(tokens.modified_dot),
+                                                .bg(tokens.accent_red),
                                         )
                                     }),
                             )
@@ -432,9 +410,13 @@ impl Render for ParamControl {
                             .stepper(false)
                             .flex_none()
                             .w(px(62.0))
-                            .bg(tokens.control_bg)
+                            .rounded(tokens.badge_radius)
+                            .bg(tokens.surface_recessed)
+                            .border_color(tokens.hairline_border)
                             .font_family(mono_font)
                             .text_xs()
+                            .text_right()
+                            .text_color(value_color)
                             .accessibility_label(self.accessibility_label.clone())
                             .disabled(disabled),
                     ),
@@ -453,7 +435,8 @@ impl Render for ParamControl {
                     .child(
                         StudioSlider::new(&self.slider)
                             .bipolar(self.spec.signed)
-                            .track_gradient(track_gradient)
+                            .baseline(self.baseline as f32)
+                            .modified(modified)
                             .accessibility_label(self.accessibility_label.clone())
                             .disabled(self.disabled),
                     )
@@ -477,8 +460,8 @@ impl Render for ParamControl {
                         .justify_between()
                         .mt(px(-2.0))
                         .text_size(px(9.5))
-                        .text_color(theme.muted_foreground)
-                        .opacity(if disabled { 0.45 } else { 0.78 })
+                        .text_color(tokens.text_tertiary)
+                        .opacity(if disabled { 0.45 } else { 1.0 })
                         .child(left.clone())
                         .child(right.clone()),
                 )

@@ -1,12 +1,11 @@
-//! 编辑器：主窗口的悬浮磨砂暗房工作台（规格见 `docs/design/desktop-ui.md`）。
+//! 编辑器：主窗口的工业机械仪器暗房工作台（规格见 `docs/design/desktop-ui.md`）。
 //!
-//! - 一体式透明顶栏（`TitleBar`）：左区胶片栏/照片条开关与品牌微标，右区打开、撤销/重做、设置与导出。
-//! - 左侧胶片工坊浮卡（可折叠，⌘B / Ctrl+B）：按厂商分组的负片与印放介质实时 GPU 缩略图三列均分网格。
-//! - 中间暗房舞台浮卡：等高 36 px 页头（文件名、尺寸、EXIF 摘要、状态徽标、胶片配方、衬底快切、
-//!   常驻缩放胶囊、按住看原图）、后台导出进度条，以及带装裱呼吸边距的中性暗房画布（支持拖入打开）。
-//! - 右侧参数工坊浮卡（SIM-03，D-29、D-35、D-36、D-43）：等高页头（拷贝/粘贴/全部复位），主体为
-//!   极简直方图、「预设（含是否应用曝光选项）」「负片」「影调与色彩」「印放」四个平铺分组。
-//! - 底部照片条浮卡（Filmstrip，可折叠，⌘⇧B / Ctrl+Shift+B）：目录导航与横向异步缩略图选片条。
+//! - 一体式金属顶栏（`TitleBar`）：左区面板折叠开关与品牌微标，右区打开、撤销/重做、银白/暗钛快切、设置与实心主导出键。
+//! - 左侧胶片工坊面板（可折叠，⌘B / Ctrl+B）：按厂商分组的负片与相纸实时 GPU 缩略图实体卡片选区。
+//! - 中间深炭光学观片舱：等高 36 px 页头、后台导出进度条，以及阳极氧化深炭观片框包裹的 100% 不透明中性画布（支持拖入打开）。
+//! - 右侧参数工坊面板（SIM-03，D-29、D-35、D-36、D-43）：等高页头（拷贝/粘贴/全部复位），主体为
+//!   深凹槽直方图示波窗、「预设」「负片」「影调与色彩」「印放」四个 CNC 刻槽分组与精密机械推子滑块。
+//! - 底部照片条面板（Filmstrip，可折叠，⌘⇧B / Ctrl+Shift+B）：目录导航与横向异步缩略图选片条。
 //!
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
 //! （`Phase::Interactive`），松手才记一步，发补全请求（`Phase::Settled`）。
@@ -62,15 +61,15 @@ use crate::preview::{
     FrameReceiver, HistogramUpdated, PreviewPane, PreviewRenderer, ThumbnailBatch,
     ThumbnailReceiver, ThumbnailRenderer, ZoomChanged, ZoomMode, compute_auto_exposure,
 };
-use crate::settings::{AppSettings, StageMatTone};
+use crate::settings::{AppSettings, AppearanceMode, StageMatTone};
 use crate::sidecar::{LoadError, Sidecar, Target};
 use crate::theme::{
     self, FILM_PANEL_WIDTH_REMS, FILMSTRIP_HEIGHT_REMS, INSPECTOR_WIDTH_REMS,
     PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
 };
 use crate::ui::{
-    GlassStyleExt as _, GlassSurface, GlassTier, HistogramPanel, PaneHeader, PaneShadowLayer,
-    PanelSection, PillSwitch,
+    HistogramPanel, InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface, InstrumentTier,
+    PaneHeader, PanelSection, PillSwitch,
 };
 use browser::{
     BrowserEntry, QuickFolder, QuickFolderKind, folder_display_name, photo_format_tag,
@@ -81,7 +80,7 @@ use export_dialog::{ExportDialogState, ensure_extension, suggested_filename};
 use filmstrip::{FilmstripThumb, RecentFiles, load_filmstrip_thumbnail};
 #[cfg(feature = "bench")]
 pub use param::slider_scalar;
-use param::{FilterAccent, ParamControl, ParamEvent, ParamSpec, TrackGradient};
+use param::{FilterAccent, ParamControl, ParamEvent, ParamSpec};
 use settings_page::{SettingsPage, SettingsPageEvent};
 use stock::{
     StockGallery, StockTile, render_stock_thumb, render_thumb_tile_canvas, tile_aspect,
@@ -90,8 +89,6 @@ use stock::{
 
 /// 左侧胶片缩略图网格单格长边渲染尺寸（物理像素，2× 视网膜屏下清晰且整批 15 张 < 80 ms）。
 const GALLERY_THUMB_MAX_SIDE: u32 = 180;
-/// 选区缩略图的选中框离画框边缘的距离（2 px 框线，留 1 px 缝）。
-const TILE_RING_OUTSET: Pixels = px(3.0);
 
 /// 适应视口模式下照片四周的暗房装裱呼吸留白（逻辑像素；`--bench` 模式下归 0）。
 const STAGE_FIT_PADDING_PX: f32 = 18.0;
@@ -417,7 +414,6 @@ impl Editor {
                         }
                         Param::PrintExposure => ctrl
                             .with_tooltip(t!("inspector.print_exposure_tooltip"))
-                            .with_gradient(TrackGradient::PrintExposure)
                             .with_hints(
                                 t!("inspector.print_lighter"),
                                 t!("inspector.print_darker"),
@@ -425,7 +421,6 @@ impl Editor {
                         Param::Cyan => ctrl
                             .with_tooltip(t!("inspector.reset_hint"))
                             .with_accent(FilterAccent::Cyan)
-                            .with_gradient(TrackGradient::Cyan)
                             .with_hints(
                                 t!("inspector.filter_more_cyan"),
                                 t!("inspector.filter_more_red"),
@@ -433,7 +428,6 @@ impl Editor {
                         Param::Magenta => ctrl
                             .with_tooltip(t!("inspector.reset_hint"))
                             .with_accent(FilterAccent::Magenta)
-                            .with_gradient(TrackGradient::Magenta)
                             .with_hints(
                                 t!("inspector.filter_more_magenta"),
                                 t!("inspector.filter_more_green"),
@@ -441,7 +435,6 @@ impl Editor {
                         Param::Yellow => ctrl
                             .with_tooltip(t!("inspector.reset_hint"))
                             .with_accent(FilterAccent::Yellow)
-                            .with_gradient(TrackGradient::Yellow)
                             .with_hints(
                                 t!("inspector.filter_more_yellow"),
                                 t!("inspector.filter_more_blue"),
@@ -451,11 +444,9 @@ impl Editor {
                             .with_hints(t!("inspector.grade_soft"), t!("inspector.grade_hard")),
                         Param::Temperature => ctrl
                             .with_tooltip(t!("inspector.temperature_tooltip"))
-                            .with_gradient(TrackGradient::Temperature)
                             .with_hints(t!("inspector.temp_cool"), t!("inspector.temp_warm")),
                         Param::Tint => ctrl
                             .with_tooltip(t!("inspector.tint_tooltip"))
-                            .with_gradient(TrackGradient::Tint)
                             .with_hints(t!("inspector.tint_green"), t!("inspector.tint_magenta")),
                         Param::Halation => ctrl.with_tooltip(t!("inspector.halation_tooltip")),
                         Param::Contrast => ctrl
@@ -715,10 +706,25 @@ impl Editor {
         cx.notify();
     }
 
-    /// 在暗房舞台页头一键循环切换照片衬底明暗（暗房中灰 → 暗房深炭 → 纯粹深黑 → 跟随主题）。
+    /// 在观片舱页头一键循环切换照片衬底明暗（暗房深炭 → 18% 中灰 → 纯粹深黑）。
     fn cycle_stage_mat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         settings.stage_mat = settings.stage_mat.next();
+        theme::apply_settings(settings, window, cx);
+        settings.save();
+        self.settings_page
+            .update(cx, |page, cx| page.sync_from_global(window, cx));
+        cx.notify();
+    }
+
+    /// 顶栏快捷切换银白浅色（Silver）↔ 暗钛深色（Titanium）双主题，实时联动设置页并持久化。
+    fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        settings.appearance = if cx.theme().is_dark() {
+            AppearanceMode::Light
+        } else {
+            AppearanceMode::Dark
+        };
         theme::apply_settings(settings, window, cx);
         settings.save();
         self.settings_page
@@ -2184,7 +2190,7 @@ impl Editor {
         }
     }
 
-    /// 顶栏一体式透明标题栏：左区胶片栏/照片条开关与品牌标识 + 右区精炼工具簇。
+    /// 顶栏一体式金属标题栏：左区面板开关与品牌标识 + 右区工具簇、银白/暗钛快切与实心主导出键。
     fn render_titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
@@ -2192,6 +2198,11 @@ impl Editor {
         let has_undo = self.document.as_ref().is_some_and(Document::has_undo);
         let has_redo = self.document.as_ref().is_some_and(Document::has_redo);
         let exporting = self.active_export.is_some();
+        let theme_icon = if tokens.is_dark {
+            IconName::Sun
+        } else {
+            IconName::Moon
+        };
 
         let sidebar_icon = if self.sidebar_open {
             IconName::PanelLeftClose
@@ -2278,13 +2289,13 @@ impl Editor {
                         brand_icon_small()
                             .flex_none()
                             .size(px(18.0))
-                            .rounded(px(4.5)),
+                            .rounded(px(4.0)),
                     )
                     .child(
                         div()
                             .text_xs()
                             .font_semibold()
-                            .text_color(theme.foreground)
+                            .text_color(tokens.text_primary)
                             .child("Spektrum"),
                     ),
             );
@@ -2307,7 +2318,11 @@ impl Editor {
                     .tooltip_with_action(t!("command.open_tooltip"), &Open, None)
                     .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
             )
-            .child(div().w(px(1.0)).h_3p5().mx_0p5().bg(tokens.pane_divider))
+            .child(
+                div()
+                    .mx_0p5()
+                    .child(InstrumentDivider::vertical().height(px(14.0))),
+            )
             .child(
                 Button::new("undo")
                     .ghost()
@@ -2328,7 +2343,20 @@ impl Editor {
                     .disabled(!has_redo)
                     .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
             )
-            .child(div().w(px(1.0)).h_3p5().mx_0p5().bg(tokens.pane_divider))
+            .child(
+                div()
+                    .mx_0p5()
+                    .child(InstrumentDivider::vertical().height(px(14.0))),
+            )
+            .child(
+                Button::new("toggle-theme")
+                    .ghost()
+                    .xsmall()
+                    .icon(theme_icon)
+                    .accessibility_label(t!("command.toggle_theme"))
+                    .tooltip(t!("command.toggle_theme_tooltip"))
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
+            )
             .child(
                 Button::new("settings")
                     .ghost()
@@ -2339,10 +2367,11 @@ impl Editor {
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
             )
             .child(
+                // 银机黑键 / 黑机银键：有照片时导出作为全屏唯一高对比实心主按钮。
                 Button::new("export")
                     .map(|btn| {
                         if has_photo {
-                            btn.outline()
+                            btn.primary()
                         } else {
                             btn.ghost()
                         }
@@ -2374,7 +2403,7 @@ impl Editor {
             )
     }
 
-    /// 左侧胶片工坊浮卡：等高 36 px 页头 + 均分三列顶对齐的彩色负片、彩色正片与印放介质实时缩略图选区。
+    /// 左侧胶片工坊面板：等高 36 px 页头 + 均分三列顶对齐的实体机加工胶片与相纸卡片选区。
     fn render_film_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
@@ -2383,13 +2412,23 @@ impl Editor {
         let is_bw = self.active_is_bw();
         let state = self.document.as_ref().map(Document::state);
         let photo_size = self.document.as_ref().map(Document::size);
-        let fg = theme.foreground;
-        let muted_fg = theme.muted_foreground;
+        let fg = tokens.text_primary;
+        let muted_fg = tokens.text_secondary;
         let mono_font = theme.mono_font_family.clone();
 
         let tile_ratio = tile_aspect(photo_size);
-        let frame_radius = tokens.badge_radius;
-        let hover_ring_color = muted_fg.opacity(0.6);
+        let frame_radius = tokens.segment_radius;
+
+        let process_badge = |code: &'static str| {
+            InstrumentSurface::badge()
+                .px_1p5()
+                .py(px(1.0))
+                .font_family(mono_font.clone())
+                .text_size(px(9.0))
+                .font_semibold()
+                .text_color(muted_fg)
+                .child(code)
+        };
 
         let render_stock_tile = |tile: &StockTile, selected: bool, tile_disabled: bool| {
             let id_str = tile.id.to_string();
@@ -2415,23 +2454,36 @@ impl Editor {
                 Some(DirectScanProfile::Soft) => t!("inspector.direct_neg_scan_soft_short").into(),
                 None => tile.short_name.clone().into(),
             };
-            let cine_bg = tokens.cine_badge_bg;
-            let cine_fg = tokens.cine_badge_fg;
+            let cine_bg = tokens.hud_overlay_fill;
+            let cine_fg = tokens.hud_overlay_text;
             let label_col = if selected { fg } else { muted_fg };
+            let hover_border = tokens.hairline_border_active;
 
-            // 同一批缩略图都是当前这张照片：画框贴合照片比例，照片铺满时不露灰底。
             let shows_mat =
                 photo_size.is_some_and(|size| image.is_none() || !tile_fits_photo(size));
-            let tile_group: SharedString = format!("stock-tile-{}", tile.index).into();
 
             v_flex()
                 .id(("stock-tile", tile.index))
-                .group(tile_group.clone())
+                .relative()
                 .w_full()
                 .min_w_0()
-                .gap_1p5()
+                .p(px(3.5))
+                .gap_1()
                 .items_center()
+                .overflow_hidden()
+                .instrument_surface(
+                    if selected {
+                        InstrumentTier::KeycapActive
+                    } else {
+                        InstrumentTier::Keycap
+                    },
+                    cx,
+                )
+                .rounded(tokens.control_radius)
                 .when(!tile_disabled, |el| el.cursor_pointer())
+                .when(!selected && !tile_disabled, |el| {
+                    el.hover(move |s| s.border_color(hover_border))
+                })
                 .when(tile_disabled, |el| el.opacity(0.55))
                 .tooltip(move |window, cx| Tooltip::new(tile_tooltip.clone()).build(window, cx))
                 .when(!tile_disabled, |el| {
@@ -2439,14 +2491,42 @@ impl Editor {
                         this.on_stock(kind, id_str.clone(), window, cx);
                     }))
                 })
+                // 选中态左侧 2.5 px 正红细竖标。
+                .when(selected, |card| {
+                    card.child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top(px(3.0))
+                            .bottom(px(3.0))
+                            .w(px(2.5))
+                            .rounded_r(px(1.5))
+                            .bg(tokens.accent_red),
+                    )
+                })
+                // 选中态右上角 4.5 px 正红状态圆点。
+                .when(selected, |card| {
+                    card.child(
+                        div()
+                            .absolute()
+                            .top(px(4.5))
+                            .right(px(4.5))
+                            .size(px(4.5))
+                            .rounded_full()
+                            .bg(tokens.accent_red),
+                    )
+                })
                 .child(
                     div()
                         .relative()
                         .w_full()
                         .aspect_ratio(tile_ratio)
                         .rounded(frame_radius)
+                        .overflow_hidden()
+                        .border_1()
+                        .border_color(tokens.hairline_border)
                         .when(shows_mat, |el| el.bg(tokens.stage_surface))
-                        .when(photo_size.is_none(), |el| el.bg(tokens.control_bg))
+                        .when(photo_size.is_none(), |el| el.bg(tokens.surface_recessed))
                         .child(match (image, photo_size) {
                             (Some(img), Some(sz)) => render_stock_thumb(img, sz, frame_radius),
                             (None, Some(_)) => v_flex()
@@ -2466,8 +2546,7 @@ impl Editor {
                                         LucideIcon::Layers
                                     })
                                     .xsmall()
-                                    .text_color(muted_fg)
-                                    .opacity(0.45),
+                                    .text_color(tokens.text_tertiary),
                                 )
                                 .into_any_element(),
                         })
@@ -2475,44 +2554,27 @@ impl Editor {
                             frame.child(
                                 div()
                                     .absolute()
-                                    .top_1()
-                                    .left_1()
+                                    .top_0p5()
+                                    .left_0p5()
                                     .px_1()
-                                    .rounded(px(3.0))
+                                    .rounded(px(2.5))
                                     .bg(cine_bg)
-                                    .text_size(px(8.0))
+                                    .font_family(mono_font.clone())
+                                    .text_size(px(7.5))
                                     .line_height(relative(1.2))
                                     .font_semibold()
                                     .text_color(cine_fg)
                                     .child(t!("inspector.cinema_tag")),
                             )
-                        })
-                        // 选中与悬停框画在画框外圈，不占布局、不挤压照片。
-                        .child(
-                            div()
-                                .absolute()
-                                .top(-TILE_RING_OUTSET)
-                                .bottom(-TILE_RING_OUTSET)
-                                .left(-TILE_RING_OUTSET)
-                                .right(-TILE_RING_OUTSET)
-                                .rounded(frame_radius + TILE_RING_OUTSET)
-                                .border_2()
-                                .border_color(if selected { fg } else { transparent_black() })
-                                .when(!selected && !tile_disabled, |ring| {
-                                    ring.group_hover(tile_group, move |s| {
-                                        s.border_color(hover_ring_color)
-                                    })
-                                }),
-                        ),
+                        }),
                 )
                 .child(
-                    // 名称只占一行，放不下就截断，同一行的画框和名称始终对齐（悬停提示里有全名）。
                     div()
                         .w_full()
                         .min_w_0()
                         .text_center()
                         .truncate()
-                        .text_size(px(10.5))
+                        .text_size(px(10.0))
                         .line_height(relative(1.2))
                         .when(selected, |el| el.font_semibold())
                         .when(!selected, |el| el.font_medium())
@@ -2522,10 +2584,10 @@ impl Editor {
         };
 
         let header = PaneHeader::new(t!("inspector.tab_stocks")).trailing(
-            GlassSurface::badge()
+            InstrumentSurface::badge()
                 .px_1p5()
-                .py_0p5()
-                .font_family(mono_font)
+                .py(px(1.0))
+                .font_family(mono_font.clone())
                 .text_size(px(10.0))
                 .text_color(muted_fg)
                 .child(format!("{}", self.stock_gallery.total_tiles)),
@@ -2540,21 +2602,23 @@ impl Editor {
                 .grid()
                 .grid_cols(3)
                 .gap_x_1p5()
-                .gap_y_2p5()
+                .gap_y_2()
                 .items_start()
         };
 
-        let mut negatives = PanelSection::new(t!("inspector.color_negative"));
+        let mut negatives =
+            PanelSection::new(t!("inspector.color_negative")).trailing(process_badge("C-41"));
         for (index, (brand, tiles)) in self.stock_gallery.negative_groups.iter().enumerate() {
             negatives = negatives.child(
                 v_flex()
-                    .gap_2()
+                    .gap_1p5()
                     .when(index > 0, |el| el.mt_1())
                     .child(
                         div()
-                            .text_size(px(10.0))
+                            .font_family(mono_font.clone())
+                            .text_size(px(9.5))
                             .font_semibold()
-                            .text_color(muted_fg)
+                            .text_color(tokens.text_tertiary)
                             .child(*brand),
                     )
                     .child(tile_grid().children(tiles.iter().map(|tile| {
@@ -2564,18 +2628,23 @@ impl Editor {
             );
         }
 
-        let brand_groups = |title: SharedString, groups: &[(&'static str, Vec<StockTile>)]| {
-            let mut section = PanelSection::new(title).divided();
+        let brand_groups = |title: SharedString,
+                            process_code: &'static str,
+                            groups: &[(&'static str, Vec<StockTile>)]| {
+            let mut section = PanelSection::new(title)
+                .divided()
+                .trailing(process_badge(process_code));
             for (index, (brand, tiles)) in groups.iter().enumerate() {
                 section = section.child(
                     v_flex()
-                        .gap_2()
+                        .gap_1p5()
                         .when(index > 0, |el| el.mt_1())
                         .child(
                             div()
-                                .text_size(px(10.0))
+                                .font_family(mono_font.clone())
+                                .text_size(px(9.5))
                                 .font_semibold()
-                                .text_color(muted_fg)
+                                .text_color(tokens.text_tertiary)
                                 .child(*brand),
                         )
                         .child(tile_grid().children(tiles.iter().map(|tile| {
@@ -2588,15 +2657,15 @@ impl Editor {
         };
         let reversals = brand_groups(
             t!("inspector.color_reversal").into(),
+            "E-6",
             &self.stock_gallery.reversal_groups,
         );
         let bw_negatives = brand_groups(
             t!("inspector.bw_negative").into(),
+            "B&W",
             &self.stock_gallery.bw_negative_groups,
         );
 
-        // 印放介质区随胶片切换：彩色负片列彩色相纸与电影正片，黑白负片列黑白相纸（第 22.7 节）；选中彩色
-        // 正片时灰显禁用并加注「正片直扫」微徽标，底层 EditState.print 原值保留（D-39 方案 A）。
         let print_disabled = disabled || is_reversal;
         let print_title = if is_bw {
             t!("inspector.bw_paper")
@@ -2605,14 +2674,11 @@ impl Editor {
         };
         let mut print_media = PanelSection::new(print_title).divided();
         if is_reversal {
-            print_media = print_media.trailing(
-                GlassSurface::badge()
-                    .px_1p5()
-                    .py_0p5()
-                    .text_size(px(9.5))
-                    .text_color(muted_fg)
-                    .child(t!("inspector.direct_scan_badge")),
-            );
+            print_media = print_media.trailing(process_badge("SCAN"));
+        } else if is_bw {
+            print_media = print_media.trailing(process_badge("B&W"));
+        } else {
+            print_media = print_media.trailing(process_badge("RA-4"));
         }
         let print_media =
             if is_bw {
@@ -2626,14 +2692,20 @@ impl Editor {
                 print_media
                     .child(
                         v_flex()
-                            .gap_2()
+                            .gap_1p5()
                             .when(is_reversal, |el| el.opacity(0.65))
                             .child(
-                                div()
-                                    .text_size(px(10.0))
-                                    .font_semibold()
-                                    .text_color(muted_fg)
-                                    .child(t!("inspector.direct_neg_scan")),
+                                h_flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .text_size(px(10.0))
+                                            .font_semibold()
+                                            .text_color(tokens.text_tertiary)
+                                            .child(t!("inspector.direct_neg_scan")),
+                                    )
+                                    .child(process_badge("SCAN")),
                             )
                             .child(tile_grid().children(
                                 self.stock_gallery.direct_scan_tiles.iter().map(|tile| {
@@ -2645,14 +2717,14 @@ impl Editor {
                     )
                     .child(
                         v_flex()
-                            .gap_2()
+                            .gap_1p5()
                             .mt_1()
                             .when(is_reversal, |el| el.opacity(0.65))
                             .child(
                                 div()
                                     .text_size(px(10.0))
                                     .font_semibold()
-                                    .text_color(muted_fg)
+                                    .text_color(tokens.text_tertiary)
                                     .child(t!("inspector.darkroom_media")),
                             )
                             .child(tile_grid().children(
@@ -2665,7 +2737,7 @@ impl Editor {
                     )
             };
 
-        GlassSurface::pane()
+        InstrumentSurface::panel()
             .flex()
             .flex_col()
             .flex_none()
@@ -2679,9 +2751,9 @@ impl Editor {
                     .flex_1()
                     .min_h_0()
                     .px_3()
-                    .pt_1()
+                    .pt_2()
                     .pb_3()
-                    .gap_4()
+                    .gap_3p5()
                     .overflow_y_scrollbar()
                     .child(negatives)
                     .child(reversals)
@@ -2690,22 +2762,82 @@ impl Editor {
             )
     }
 
-    /// 中间主舞台浮卡（毛玻璃外框 + 页头 + 后台导出内嵌进度条 + 中性不透明照片衬底/通透空状态）。
+    /// 中央深炭光学观片舱（面板外框 + 页头 + 导出进度条 + 阳极氧化深炭观片框 + 100% 不透明中性画布）。
     fn render_stage_pane(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
-        let use_opaque_mat = self.document.is_some();
-        let content_box = match self.fixed_preview {
+        let has_photo = self.document.is_some();
+        let showing_original = self.preview.read(cx).showing_original();
+
+        let stage_inner = match self.fixed_preview {
+            // `--bench` 固定物理视口模式：零额外内边距，保证预览区精确等于目标物理像素。
             Some((width, height)) => {
                 let scale = window.scale_factor();
                 div()
                     .flex_none()
                     .w(px(width as f32 / scale))
                     .h(px(height as f32 / scale))
+                    .bg(tokens.stage_surface)
+                    .overflow_hidden()
+                    .child(self.render_content(cx))
             }
-            None => div().flex_1().min_w_0().min_h_0(),
+            None => {
+                // 阳极氧化深炭黑观片框（#212121 / #0B0B0B）隔离浅银机身与照片画布，实现零反光、零色偏评色。
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .bg(tokens.bezel_bg)
+                    .rounded_b(tokens.pane_inner_radius)
+                    .p(px(6.0))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .rounded(tokens.canvas_radius)
+                            .bg(if has_photo {
+                                tokens.stage_surface
+                            } else {
+                                tokens.bezel_bg
+                            })
+                            .overflow_hidden()
+                            .child(self.render_content(cx))
+                            .when(has_photo && showing_original, |el| {
+                                el.child(
+                                    h_flex()
+                                        .absolute()
+                                        .top_2p5()
+                                        .left_2p5()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded(px(4.0))
+                                        .bg(tokens.hud_overlay_fill)
+                                        .child(
+                                            div()
+                                                .size(px(5.0))
+                                                .rounded_full()
+                                                .bg(tokens.accent_red),
+                                        )
+                                        .child(
+                                            div()
+                                                .font_family(cx.theme().mono_font_family.clone())
+                                                .text_size(px(11.0))
+                                                .font_semibold()
+                                                .text_color(tokens.hud_overlay_text)
+                                                .child(t!("command.compare_original")),
+                                        ),
+                                )
+                            }),
+                    )
+            }
         };
 
-        GlassSurface::pane()
+        InstrumentSurface::panel()
             .flex()
             .flex_col()
             .when(self.fixed_preview.is_none(), |pane| {
@@ -2715,16 +2847,10 @@ impl Editor {
             .overflow_hidden()
             .child(self.render_stage_header(cx))
             .children(self.render_export_bar(cx))
-            .child(
-                content_box
-                    .rounded_b(tokens.pane_inner_radius)
-                    .when(use_opaque_mat, |el| el.bg(tokens.stage_surface))
-                    .overflow_hidden()
-                    .child(self.render_content(cx)),
-            )
+            .child(stage_inner)
     }
 
-    /// 主舞台浮卡 36 px 顶部毛玻璃页头（与左栏及右侧参数工坊页头严格等高对齐）。
+    /// 中央观片舱 36 px 页头（与左右面板页头严格等高对齐 + 底部 CNC 刻槽双线分隔）。
     fn render_stage_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
@@ -2747,12 +2873,12 @@ impl Editor {
             div()
                 .flex_none()
                 .px_1p5()
-                .py_0p5()
+                .py(px(1.0))
                 .rounded(tokens.badge_radius)
                 .bg(tokens.notice_bg)
                 .border_1()
                 .border_color(tokens.notice_border)
-                .text_xs()
+                .text_size(px(10.5))
                 .text_color(tokens.notice_fg)
                 .child(text)
         };
@@ -2761,13 +2887,13 @@ impl Editor {
         if let Some(document) = &self.document {
             let size = document.size();
             meta_badges.push(
-                GlassSurface::badge()
+                InstrumentSurface::badge()
                     .flex_none()
                     .px_1p5()
-                    .py_0p5()
+                    .py(px(1.0))
                     .font_family(mono_font.clone())
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
+                    .text_size(px(10.5))
+                    .text_color(tokens.text_secondary)
                     .child(format!("{} × {}", size.width, size.height))
                     .into_any_element(),
             );
@@ -2776,8 +2902,8 @@ impl Editor {
                     div()
                         .flex_none()
                         .font_family(mono_font.clone())
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
+                        .text_size(px(11.0))
+                        .text_color(tokens.text_secondary)
                         .child(exif_line.clone())
                         .into_any_element(),
                 );
@@ -2799,10 +2925,10 @@ impl Editor {
             }
         }
 
-        let hover_bg = theme.list_hover;
+        let hover_border = tokens.hairline_border_active;
         let transparent = theme.transparent;
-        let fg = theme.foreground;
-        let muted_fg = theme.muted_foreground;
+        let fg = tokens.text_primary;
+        let muted_fg = tokens.text_secondary;
         let compare_fg = if showing_original { fg } else { muted_fg };
         let current_mat = cx
             .try_global::<AppSettings>()
@@ -2810,9 +2936,10 @@ impl Editor {
             .unwrap_or_default();
         let mat_name = match current_mat {
             StageMatTone::NeutralGray => t!("settings.stage_mat_gray"),
-            StageMatTone::DarkCharcoal => t!("settings.stage_mat_charcoal"),
+            StageMatTone::DarkCharcoal | StageMatTone::FollowTheme => {
+                t!("settings.stage_mat_charcoal")
+            }
             StageMatTone::DeepBlack => t!("settings.stage_mat_black"),
-            StageMatTone::FollowTheme => t!("settings.stage_mat_follow"),
         };
         let mat_tooltip: SharedString = t!("command.cycle_mat_tooltip", mat = mat_name).into();
         let is_fit = zoom == ZoomMode::Fit;
@@ -2849,30 +2976,31 @@ impl Editor {
                         ),
                 )
                 .child(
-                    GlassSurface::pill_track()
+                    InstrumentSurface::recessed()
                         .flex()
                         .flex_row()
                         .flex_none()
                         .items_center()
                         .p(px(2.0))
-                        .gap_0p5()
+                        .gap(px(2.0))
                         .child(
                             div()
                                 .id("zoom-fit-btn")
                                 .px_1p5()
                                 .py(px(1.0))
-                                .rounded_full()
+                                .rounded(tokens.segment_radius)
                                 .border_1()
                                 .cursor_pointer()
                                 .font_family(mono_font.clone())
                                 .text_size(px(11.0))
+                                .when(is_fit || !is_one_to_one, |el| el.font_semibold())
                                 .text_color(if is_fit || !is_one_to_one {
                                     fg
                                 } else {
                                     muted_fg
                                 })
                                 .when(is_fit || !is_one_to_one, |el| {
-                                    el.glass_surface(GlassTier::PillActive, cx)
+                                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
                                 })
                                 .when(is_one_to_one, |el| {
                                     el.border_color(transparent)
@@ -2893,14 +3021,15 @@ impl Editor {
                                 .id("zoom-100-btn")
                                 .px_1p5()
                                 .py(px(1.0))
-                                .rounded_full()
+                                .rounded(tokens.segment_radius)
                                 .border_1()
                                 .cursor_pointer()
                                 .font_family(mono_font.clone())
                                 .text_size(px(11.0))
+                                .when(is_one_to_one, |el| el.font_semibold())
                                 .text_color(if is_one_to_one { fg } else { muted_fg })
                                 .when(is_one_to_one, |el| {
-                                    el.glass_surface(GlassTier::PillActive, cx)
+                                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
                                 })
                                 .when(!is_one_to_one, |el| {
                                     el.border_color(transparent)
@@ -2928,20 +3057,21 @@ impl Editor {
                         .gap_1()
                         .px_2()
                         .py_0p5()
-                        .rounded(tokens.control_radius)
-                        .border_1()
                         .cursor_pointer()
                         .text_xs()
                         .font_medium()
                         .text_color(compare_fg)
-                        .when(showing_original, |el| {
-                            el.glass_surface(GlassTier::PillActive, cx)
-                                .rounded(tokens.control_radius)
-                        })
+                        .instrument_surface(
+                            if showing_original {
+                                InstrumentTier::KeycapActive
+                            } else {
+                                InstrumentTier::Keycap
+                            },
+                            cx,
+                        )
+                        .rounded(tokens.control_radius)
                         .when(!showing_original, |el| {
-                            el.border_color(tokens.pane_divider)
-                                .bg(tokens.control_bg)
-                                .hover(move |s| s.bg(hover_bg))
+                            el.hover(move |s| s.border_color(hover_border).text_color(fg))
                         })
                         .tooltip(|window, cx| {
                             Tooltip::new(SharedString::from(t!("command.compare_original_tooltip")))
@@ -2971,52 +3101,60 @@ impl Editor {
                                 cx.notify();
                             }),
                         )
-                        .child(Icon::new(IconName::Eye).xsmall().text_color(compare_fg))
+                        .when(showing_original, |row| {
+                            row.child(div().size(px(4.5)).rounded_full().bg(tokens.accent_red))
+                        })
+                        .when(!showing_original, |row| {
+                            row.child(Icon::new(IconName::Eye).xsmall().text_color(compare_fg))
+                        })
                         .child(t!("command.compare_original")),
                 )
             });
 
-        GlassSurface::header()
-            .rounded_t(tokens.pane_inner_radius)
-            .flex()
-            .flex_row()
+        v_flex()
             .flex_none()
-            .h(rems(PANE_HEADER_HEIGHT_REMS))
-            .px_3p5()
-            .gap_2()
-            .items_center()
-            .justify_between()
-            .border_b_1()
-            .border_color(tokens.pane_divider)
+            .w_full()
             .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .items_center()
+                InstrumentSurface::header()
+                    .rounded_t(tokens.pane_inner_radius)
+                    .flex()
+                    .flex_row()
+                    .flex_none()
+                    .h(rems(PANE_HEADER_HEIGHT_REMS))
+                    .px_3()
                     .gap_2()
-                    .overflow_hidden()
+                    .items_center()
+                    .justify_between()
                     .child(
-                        studio_icon(header_icon)
-                            .xsmall()
-                            .text_color(theme.muted_foreground),
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .gap_2()
+                            .overflow_hidden()
+                            .child(
+                                studio_icon(header_icon)
+                                    .xsmall()
+                                    .text_color(tokens.text_secondary),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .font_semibold()
+                                    .text_color(tokens.text_primary)
+                                    .child(header_title),
+                            )
+                            .children(meta_badges),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(theme.foreground)
-                            .child(header_title),
-                    )
-                    .children(meta_badges),
+                    .child(trailing),
             )
-            .child(trailing)
+            .child(InstrumentDivider::horizontal())
     }
 
-    /// 导出进行中时在舞台页头下方显示非阻塞进度条与取消按钮（OUT-01）。
+    /// 导出进行中时在观片舱页头下方显示非阻塞进度条与取消按钮（OUT-01）。
     fn render_export_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let active = self.active_export.as_ref()?;
-        let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let (pct, label) = match active.progress {
             Some(progress) if progress.total_tiles > 0 => {
@@ -3033,63 +3171,68 @@ impl Editor {
         };
 
         Some(
-            GlassSurface::header()
-                .flex()
-                .flex_row()
+            v_flex()
                 .flex_none()
-                .items_center()
-                .justify_between()
-                .gap_3()
-                .px_3p5()
-                .py_2()
-                .border_b_1()
-                .border_color(tokens.pane_divider)
+                .w_full()
                 .child(
-                    h_flex()
-                        .flex_1()
-                        .min_w_0()
+                    InstrumentSurface::header()
+                        .flex()
+                        .flex_row()
+                        .flex_none()
                         .items_center()
+                        .justify_between()
                         .gap_3()
+                        .px_3()
+                        .py_1p5()
                         .child(
-                            div()
-                                .flex_none()
-                                .text_xs()
-                                .font_medium()
-                                .text_color(theme.foreground)
-                                .child(label),
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .items_center()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .font_family(cx.theme().mono_font_family.clone())
+                                        .text_xs()
+                                        .font_medium()
+                                        .text_color(tokens.text_primary)
+                                        .child(label),
+                                )
+                                .child(
+                                    div().flex_1().max_w(px(260.0)).child(
+                                        Progress::new("export-progress")
+                                            .value(pct)
+                                            .loading(active.progress.is_none()),
+                                    ),
+                                ),
                         )
                         .child(
-                            div().flex_1().max_w(px(260.0)).child(
-                                Progress::new("export-progress")
-                                    .value(pct)
-                                    .loading(active.progress.is_none()),
-                            ),
+                            Button::new("export-cancel")
+                                .outline()
+                                .xsmall()
+                                .label(t!("command.cancel"))
+                                .on_click(cx.listener(|this, _, _, cx| this.cancel_export(cx))),
                         ),
                 )
-                .child(
-                    Button::new("export-cancel")
-                        .outline()
-                        .xsmall()
-                        .label(t!("command.cancel"))
-                        .on_click(cx.listener(|this, _, _, cx| this.cancel_export(cx))),
-                )
+                .child(InstrumentDivider::horizontal())
                 .into_any_element(),
         )
     }
 
-    /// 舞台内容区：有照片时显示实时预览，无照片时为通透空状态。
+    /// 观片舱内容区：有照片时显示实时预览，无照片时为居中仪器待机卡。
     fn render_content(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.document.is_some() {
             return self.preview.clone().into_any_element();
         }
-        let theme = cx.theme();
+        let tokens = StudioTokens::of(cx);
         if let Some(path) = &self.opening {
             return v_flex()
                 .size_full()
                 .items_center()
                 .justify_center()
                 .child(
-                    GlassSurface::card()
+                    InstrumentSurface::card()
                         .flex()
                         .flex_col()
                         .items_center()
@@ -3099,8 +3242,8 @@ impl Editor {
                         .child(Spinner::new())
                         .child(
                             div()
-                                .text_sm()
-                                .text_color(theme.muted_foreground)
+                                .text_xs()
+                                .text_color(tokens.text_secondary)
                                 .child(t!("editor.opening", name = file_name(path))),
                         ),
                 )
@@ -3109,7 +3252,7 @@ impl Editor {
         self.render_empty_state(cx)
     }
 
-    /// 美术馆级居中毛玻璃空状态卡片。
+    /// 居中工业机械待机欢迎卡片（嵌于深炭光学观片舱内）。
     fn render_empty_state(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
@@ -3121,12 +3264,12 @@ impl Editor {
         };
 
         let format_chip = |text: &'static str| {
-            GlassSurface::badge()
+            InstrumentSurface::badge()
                 .px_2()
                 .py_0p5()
                 .font_family(mono_font.clone())
-                .text_xs()
-                .text_color(theme.muted_foreground)
+                .text_size(px(10.5))
+                .text_color(tokens.text_secondary)
                 .child(text)
         };
 
@@ -3137,20 +3280,18 @@ impl Editor {
                 .child(
                     div()
                         .px_1p5()
-                        .py_0p5()
+                        .py(px(1.0))
+                        .instrument_surface(InstrumentTier::Keycap, cx)
                         .rounded(tokens.badge_radius)
-                        .bg(tokens.kbd_bg)
-                        .border_1()
-                        .border_color(tokens.kbd_border)
                         .font_family(mono_font.clone())
-                        .text_xs()
-                        .text_color(theme.foreground)
+                        .text_size(px(10.5))
+                        .text_color(tokens.text_primary)
                         .child(key),
                 )
                 .child(
                     div()
                         .text_xs()
-                        .text_color(theme.muted_foreground)
+                        .text_color(tokens.text_secondary)
                         .child(label),
                 )
         };
@@ -3158,8 +3299,8 @@ impl Editor {
         let recent_paths: Vec<PathBuf> =
             self.recent_files.items().iter().take(4).cloned().collect();
         let hover_bg = theme.list_hover;
-        let fg = theme.foreground;
-        let muted_fg = theme.muted_foreground;
+        let fg = tokens.text_primary;
+        let muted_fg = tokens.text_secondary;
 
         v_flex()
             .size_full()
@@ -3167,8 +3308,7 @@ impl Editor {
             .justify_center()
             .p_6()
             .child(
-                GlassSurface::card()
-                    .radius(tokens.pane_radius)
+                InstrumentSurface::card()
                     .flex()
                     .flex_col()
                     .w_full()
@@ -3177,7 +3317,7 @@ impl Editor {
                     .gap_4()
                     .px_8()
                     .py_7()
-                    .child(brand_icon_large().size(px(54.0)).rounded(px(13.0)))
+                    .child(brand_icon_large().size(px(50.0)).rounded(px(7.0)))
                     .child(
                         v_flex()
                             .items_center()
@@ -3222,14 +3362,13 @@ impl Editor {
                             v_flex()
                                 .w_full()
                                 .gap_1()
-                                .pt_2()
-                                .border_t_1()
-                                .border_color(tokens.pane_divider)
+                                .child(InstrumentDivider::horizontal())
                                 .child(
                                     h_flex()
                                         .items_center()
                                         .gap_1()
                                         .px_1()
+                                        .pt_1p5()
                                         .child(
                                             studio_icon(LucideIcon::Clock)
                                                 .xsmall()
@@ -3281,28 +3420,30 @@ impl Editor {
                         )
                     })
                     .child(
-                        h_flex()
-                            .flex_wrap()
-                            .justify_center()
-                            .gap_3()
-                            .pt_2p5()
-                            .border_t_1()
-                            .border_color(tokens.pane_divider)
+                        v_flex()
                             .w_full()
-                            .child(shortcut_item(k_open, t!("command.open_short")))
-                            .child(shortcut_item(k_zoom, t!("command.zoom_100")))
-                            .child(shortcut_item("\\", t!("command.compare_original"))),
+                            .gap_2p5()
+                            .child(InstrumentDivider::horizontal())
+                            .child(
+                                h_flex()
+                                    .flex_wrap()
+                                    .justify_center()
+                                    .gap_3()
+                                    .w_full()
+                                    .child(shortcut_item(k_open, t!("command.open_short")))
+                                    .child(shortcut_item(k_zoom, t!("command.zoom_100")))
+                                    .child(shortcut_item("\\", t!("command.compare_original"))),
+                            ),
                     ),
             )
             .into_any_element()
     }
 
-    /// 右侧参数工坊浮卡：等高 36 px 页头（参数 + 拷贝/粘贴/全部复位）+ 极简直方图 + 预设 + 负片 + 印放。
+    /// 右侧参数工坊面板：等高 36 px 页头（参数 + 拷贝/粘贴/全部复位）+ 深凹槽直方图示波窗 + 预设 + 负片 + 影调 + 印放。
     fn render_inspector_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
-        let muted_fg = theme.muted_foreground;
+        let muted_fg = tokens.text_secondary;
         let apply_exposure = cx
             .try_global::<AppSettings>()
             .map(|s| s.apply_exposure_on_preset)
@@ -3390,15 +3531,15 @@ impl Editor {
             PanelSection::new(t!("inspector.print"))
                 .divided()
                 .trailing(
-                    GlassSurface::badge()
+                    InstrumentSurface::badge()
                         .px_1p5()
-                        .py_0p5()
+                        .py(px(1.0))
                         .text_size(px(9.5))
                         .text_color(muted_fg)
                         .child(t!("inspector.direct_scan_badge")),
                 )
                 .child(
-                    GlassSurface::section()
+                    InstrumentSurface::recessed()
                         .px_2p5()
                         .py_2()
                         .text_xs()
@@ -3422,9 +3563,9 @@ impl Editor {
             let mut section = PanelSection::new(t!("inspector.print")).divided();
             if is_direct_neg {
                 section = section.trailing(
-                    GlassSurface::badge()
+                    InstrumentSurface::badge()
                         .px_1p5()
-                        .py_0p5()
+                        .py(px(1.0))
                         .text_size(px(9.5))
                         .text_color(muted_fg)
                         .child(t!("inspector.direct_neg_scan")),
@@ -3457,7 +3598,7 @@ impl Editor {
             .flex_1()
             .min_h_0()
             .px_3()
-            .pt_1()
+            .pt_2()
             .pb_3()
             .gap_3()
             .overflow_y_scrollbar()
@@ -3496,7 +3637,7 @@ impl Editor {
                         Select::new(&self.preset_select)
                             .id("preset-select")
                             .small()
-                            .bg(tokens.control_bg)
+                            .bg(tokens.surface_recessed)
                             .accessibility_label(t!("preset.section"))
                             .placeholder(preset_placeholder)
                             .disabled(disabled || self.presets.is_empty()),
@@ -3534,7 +3675,7 @@ impl Editor {
             .child(tone_section)
             .child(print_section);
 
-        GlassSurface::pane()
+        InstrumentSurface::panel()
             .flex()
             .flex_col()
             .flex_none()
@@ -3630,19 +3771,19 @@ impl Editor {
                                     .text_xs()
                                     .font_medium()
                                     .text_color(if disabled {
-                                        theme.muted_foreground
+                                        tokens.text_tertiary
                                     } else {
-                                        theme.foreground
+                                        tokens.text_primary
                                     })
                                     .child(label),
                             )
-                            .when(modified, |row| {
+                            .when(modified && !disabled, |row| {
                                 row.child(
                                     div()
                                         .flex_none()
                                         .size(px(4.0))
                                         .rounded_full()
-                                        .bg(tokens.modified_dot),
+                                        .bg(tokens.accent_red),
                                 )
                             }),
                     )
@@ -3650,7 +3791,11 @@ impl Editor {
                         div()
                             .font_family(theme.mono_font_family.clone())
                             .text_size(px(11.0))
-                            .text_color(theme.muted_foreground)
+                            .text_color(if modified && !disabled {
+                                tokens.accent_red
+                            } else {
+                                tokens.text_secondary
+                            })
                             .child(value),
                     ),
             )
@@ -3745,14 +3890,13 @@ impl Editor {
         )
     }
 
-    /// 底部照片条浮卡（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + 右横向异步缩略图条。
+    /// 底部照片条面板（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + CNC 竖缝 + 右横向异步缩略图条。
     fn render_filmstrip_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
-        let fg = theme.foreground;
-        let muted_fg = theme.muted_foreground;
-        let hover_bg = theme.list_hover;
-        let transparent = theme.transparent;
+        let fg = tokens.text_primary;
+        let muted_fg = tokens.text_secondary;
+        let hover_border = tokens.hairline_border_active;
         let mono_font = theme.mono_font_family.clone();
 
         let current_doc_path = self.document.as_ref().map(Document::path);
@@ -3775,8 +3919,6 @@ impl Editor {
             .px_2p5()
             .py_2()
             .justify_between()
-            .border_r_1()
-            .border_color(tokens.pane_divider)
             .child(
                 v_flex()
                     .gap_0p5()
@@ -3798,13 +3940,17 @@ impl Editor {
                                     .child(header_title),
                             ),
                     )
-                    .child(div().text_size(px(10.5)).text_color(muted_fg).child(
-                        if self.browser_dir.is_some() {
-                            t!("browser.photo_count", count = photo_count)
-                        } else {
-                            t!("browser.quick_folders")
-                        },
-                    )),
+                    .child(
+                        div()
+                            .font_family(mono_font.clone())
+                            .text_size(px(10.5))
+                            .text_color(muted_fg)
+                            .child(if self.browser_dir.is_some() {
+                                t!("browser.photo_count", count = photo_count)
+                            } else {
+                                t!("browser.quick_folders")
+                            }),
+                    ),
             )
             .child(
                 h_flex()
@@ -3927,12 +4073,9 @@ impl Editor {
                                 .gap_1()
                                 .items_center()
                                 .justify_center()
-                                .rounded(tokens.control_radius)
-                                .border_1()
-                                .border_color(tokens.pane_divider)
-                                .bg(tokens.control_bg)
+                                .instrument_surface(InstrumentTier::Keycap, cx)
                                 .cursor_pointer()
-                                .hover(move |s| s.bg(hover_bg))
+                                .hover(move |s| s.border_color(hover_border))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.open_browser_dir(entry_path.clone(), cx);
                                 }))
@@ -3955,26 +4098,41 @@ impl Editor {
                             let tip_name = name.clone();
                             v_flex()
                                 .id(("filmstrip-item", idx))
+                                .relative()
                                 .flex_none()
                                 .w(px(84.0))
                                 .h(px(78.0))
                                 .p_1()
                                 .gap_1()
                                 .items_center()
+                                .overflow_hidden()
+                                .instrument_surface(
+                                    if is_active {
+                                        InstrumentTier::KeycapActive
+                                    } else {
+                                        InstrumentTier::Keycap
+                                    },
+                                    cx,
+                                )
                                 .rounded(tokens.control_radius)
-                                .border_1()
                                 .cursor_pointer()
                                 .tooltip(move |window, cx| {
                                     Tooltip::new(tip_name.clone()).build(window, cx)
                                 })
-                                .when(is_active, |card| {
-                                    card.glass_surface(GlassTier::PillActive, cx)
-                                        .rounded(tokens.control_radius)
-                                        .border_color(fg)
-                                })
                                 .when(!is_active, |card| {
-                                    card.border_color(transparent)
-                                        .hover(move |s| s.bg(hover_bg))
+                                    card.hover(move |s| s.border_color(hover_border))
+                                })
+                                .when(is_active, |card| {
+                                    card.child(
+                                        div()
+                                            .absolute()
+                                            .left_0()
+                                            .top(px(3.0))
+                                            .bottom(px(3.0))
+                                            .w(px(2.5))
+                                            .rounded_r(px(1.5))
+                                            .bg(tokens.accent_red),
+                                    )
                                 })
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     if !this
@@ -3990,16 +4148,16 @@ impl Editor {
                                         .relative()
                                         .w_full()
                                         .h(px(52.0))
-                                        .rounded(px(5.0))
+                                        .rounded(tokens.segment_radius)
                                         .overflow_hidden()
                                         .bg(tokens.stage_surface)
                                         .border_1()
-                                        .border_color(tokens.pane_divider)
+                                        .border_color(tokens.hairline_border)
                                         .child(match thumb {
                                             Some(t) => render_thumb_tile_canvas(
                                                 t.image.clone(),
                                                 t.size,
-                                                px(4.0),
+                                                px(3.0),
                                             )
                                             .into_any_element(),
                                             None => v_flex()
@@ -4009,8 +4167,7 @@ impl Editor {
                                                 .child(
                                                     studio_icon(LucideIcon::Image)
                                                         .xsmall()
-                                                        .text_color(muted_fg)
-                                                        .opacity(0.55),
+                                                        .text_color(tokens.text_tertiary),
                                                 )
                                                 .into_any_element(),
                                         })
@@ -4021,12 +4178,12 @@ impl Editor {
                                                     .bottom_0p5()
                                                     .left_0p5()
                                                     .px_1()
-                                                    .rounded(px(3.0))
-                                                    .bg(tokens.cine_badge_bg)
+                                                    .rounded(px(2.5))
+                                                    .bg(tokens.hud_overlay_fill)
                                                     .font_family(mono_font.clone())
                                                     .text_size(px(8.0))
                                                     .line_height(relative(1.2))
-                                                    .text_color(tokens.photo_badge_fg)
+                                                    .text_color(tokens.hud_overlay_text)
                                                     .child(tag),
                                             )
                                         })
@@ -4036,9 +4193,9 @@ impl Editor {
                                                     .absolute()
                                                     .top_1()
                                                     .right_1()
-                                                    .size(px(5.5))
+                                                    .size(px(5.0))
                                                     .rounded_full()
-                                                    .bg(tokens.cine_badge_fg),
+                                                    .bg(tokens.accent_red),
                                             )
                                         }),
                                 )
@@ -4058,7 +4215,7 @@ impl Editor {
                     .into_any_element()
             }
         } else {
-            // 尚未选定目录时，横向展示本机快捷目录与最近打开照片。
+            // 尚未选定目录时，横向展示本机快捷目录。
             h_flex()
                 .id("filmstrip-quick-scroll")
                 .flex_1()
@@ -4083,12 +4240,9 @@ impl Editor {
                         .gap_1p5()
                         .px_2p5()
                         .py_1p5()
-                        .rounded(tokens.control_radius)
-                        .border_1()
-                        .border_color(tokens.pane_divider)
-                        .bg(tokens.control_bg)
+                        .instrument_surface(InstrumentTier::Keycap, cx)
                         .cursor_pointer()
-                        .hover(move |s| s.bg(hover_bg))
+                        .hover(move |s| s.border_color(hover_border))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_browser_dir(path.clone(), cx);
                         }))
@@ -4108,7 +4262,7 @@ impl Editor {
                 .into_any_element()
         };
 
-        GlassSurface::pane()
+        InstrumentSurface::panel()
             .flex()
             .flex_row()
             .flex_none()
@@ -4116,6 +4270,7 @@ impl Editor {
             .h(rems(FILMSTRIP_HEIGHT_REMS))
             .overflow_hidden()
             .child(left_controls)
+            .child(InstrumentDivider::vertical())
             .child(strip_body)
     }
 }
@@ -4129,10 +4284,9 @@ impl Render for Editor {
             }
         }
 
-        let foreground = cx.theme().foreground;
+        let tokens = StudioTokens::of(cx);
         let show_film_pane = self.film_pane_visible();
         let show_filmstrip = self.filmstrip_open && self.fixed_preview.is_none();
-        let pane_shadows = PaneShadowLayer::default();
 
         div()
             .id("editor-shell")
@@ -4142,24 +4296,22 @@ impl Render for Editor {
             .on_key_up(cx.listener(Self::on_key_up))
             .on_drop(cx.listener(Self::on_drop_paths))
             .child(
-                GlassSurface::shell()
+                InstrumentSurface::chassis()
                     .flex()
                     .flex_col()
                     .size_full()
                     .relative()
-                    .text_color(foreground)
-                    .child(pane_shadows.element(cx))
+                    .text_color(tokens.text_primary)
                     .child(self.render_titlebar(cx))
+                    .child(InstrumentDivider::horizontal())
                     .child(
                         v_flex()
                             .flex_1()
                             .min_h_0()
-                            .px(rems(SHELL_GAP_REMS))
-                            .pb(rems(SHELL_GAP_REMS))
+                            .p(rems(SHELL_GAP_REMS))
                             .gap(rems(SHELL_GAP_REMS))
                             .child(
                                 h_flex()
-                                    .on_children_prepainted(pane_shadows.track())
                                     .flex_1()
                                     .min_h_0()
                                     .gap(rems(SHELL_GAP_REMS))
@@ -4175,7 +4327,6 @@ impl Render for Editor {
                             .when(show_filmstrip, |col| {
                                 col.child(
                                     div()
-                                        .on_children_prepainted(pane_shadows.track())
                                         .flex_none()
                                         .w_full()
                                         .child(self.render_filmstrip_pane(cx)),

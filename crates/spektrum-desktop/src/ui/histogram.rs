@@ -1,16 +1,17 @@
-//! 极简暗房直方图（`HistogramData` + `HistogramView`）：
+//! 工业仪器直方图示波窗（`HistogramData` + `HistogramPanel`）：
 //! - 在渲染线程读回 8 位 BGRA 预览帧时做固定预算均匀抽样（~16K 采样，耗时 < 0.05 ms），
 //!   零额外 GPU 开销，不拖慢 60 Hz 实时拖动及高端机型 120 Hz 加分体验（D-40）；
-//! - 自适应内部峰值归一化（忽略最左/最右端极端溢出箱对纵轴的压缩），直观呈现影调分布；
-//! - 左上/右上极克制的 5 px 暗部/高光溢出指示点，配合 3 条暗房分区参考线。
+//! - 嵌入 `surfaceRecessedDeep` 深 CNC 凹槽内，带 `1/4, 1/2, 3/4` 细网格线；
+//! - 中性亮度主导包络 + 极克制低饱和 RGB 细线轮廓；左右顶角暗部/高光溢出点统一用正红信号色提示。
 
+use gpui_kit::component::h_flex;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 
 use crate::theme::StudioTokens;
+use crate::ui::{InstrumentStyleExt as _, InstrumentTier};
 
 /// 直方图分箱数量（64 档在 ~260 px 宽面板下每档约 4 px，细腻平滑且绘制开销极低）。
 pub const HISTOGRAM_BINS: usize = 64;
@@ -79,8 +80,6 @@ impl HistogramData {
             return Self::empty();
         }
 
-        // 优先使用中间箱（1..N-1）的峰值做纵轴归一化，避免纯黑/纯白溢出尖峰把主体影调压扁；
-        // 若画面几乎全黑或全白（中间全 0），再退回到全箱峰值。
         let inner_max = (1..HISTOGRAM_BINS - 1)
             .map(|i| r_bins[i].max(g_bins[i]).max(b_bins[i]).max(l_bins[i]))
             .max()
@@ -127,7 +126,7 @@ impl HistogramData {
     }
 }
 
-/// 极简直方图视图组件（嵌入右侧参数面板顶部）。
+/// 工业示波窗直方图视图组件（嵌入右侧参数面板顶部）。
 #[derive(IntoElement)]
 pub struct HistogramView {
     data: Option<HistogramData>,
@@ -170,7 +169,7 @@ fn paint_area(
 ) {
     let w = f32::from(bounds.size.width).max(1.0);
     let h = f32::from(bounds.size.height).max(1.0);
-    let pad_top = 4.0;
+    let pad_top = 5.0;
     let usable_h = (h - pad_top).max(1.0);
     let x0 = f32::from(bounds.origin.x);
     let y_bot = f32::from(bounds.origin.y) + h;
@@ -193,18 +192,19 @@ fn paint_area(
 fn paint_stroke(
     bins: &[f32; HISTOGRAM_BINS],
     bounds: Bounds<Pixels>,
+    width: f32,
     color: Hsla,
     window: &mut Window,
 ) {
     let w = f32::from(bounds.size.width).max(1.0);
     let h = f32::from(bounds.size.height).max(1.0);
-    let pad_top = 4.0;
+    let pad_top = 5.0;
     let usable_h = (h - pad_top).max(1.0);
     let x0 = f32::from(bounds.origin.x);
     let y_bot = f32::from(bounds.origin.y) + h;
     let step = w / (HISTOGRAM_BINS - 1) as f32;
 
-    let mut builder = PathBuilder::stroke(px(1.15));
+    let mut builder = PathBuilder::stroke(px(width));
     for (i, &v) in bins.iter().enumerate() {
         let x = x0 + i as f32 * step;
         let y = y_bot - v.clamp(0.0, 1.0) * usable_h;
@@ -227,49 +227,56 @@ impl RenderOnce for HistogramView {
         let has_data = self.data.is_some();
 
         let shadow_dot = if shadow_clip {
-            tokens.hist_clip_shadow
+            tokens.hist_clip_active
         } else {
             tokens.hist_clip_idle
         };
         let highlight_dot = if highlight_clip {
-            tokens.hist_clip_highlight
+            tokens.hist_clip_active
         } else {
             tokens.hist_clip_idle
         };
 
+        let hist_luma_fill = tokens.hist_luma_fill;
+        let hist_luma_stroke = tokens.hist_luma_stroke;
         let hist_red = tokens.hist_red;
         let hist_green = tokens.hist_green;
         let hist_blue = tokens.hist_blue;
-        let hist_luma = tokens.hist_luma_stroke;
         let hist_grid = tokens.hist_grid;
         let data = self.data;
 
         div()
             .relative()
             .w_full()
-            .h(px(64.0))
-            .rounded(tokens.control_radius)
+            .h(px(66.0))
             .overflow_hidden()
-            .bg(tokens.control_bg)
+            .instrument_surface(InstrumentTier::RecessedDeep, cx)
             .child(
                 canvas(
                     |_, _, _| {},
                     move |bounds, _, window, _| {
                         let w = f32::from(bounds.size.width);
                         let h = f32::from(bounds.size.height);
-                        // 3 条极淡暗房分区参考线（25% / 50% / 75%）。
+                        // 1/4, 1/2, 3/4 精密垂直网格线 + 1/2 水平参考线。
                         for frac in [0.25f32, 0.50, 0.75] {
-                            let x = bounds.origin.x + px(w * frac);
+                            let x = bounds.origin.x + px((w * frac).round());
                             window.paint_quad(fill(
                                 Bounds::new(point(x, bounds.origin.y), size(px(1.0), px(h))),
                                 hist_grid,
                             ));
                         }
+                        let mid_y = bounds.origin.y + px((h * 0.5).round());
+                        window.paint_quad(fill(
+                            Bounds::new(point(bounds.origin.x, mid_y), size(px(w), px(1.0))),
+                            hist_grid,
+                        ));
                         if let Some(hist) = &data {
-                            paint_area(&hist.r, bounds, hist_red, window);
-                            paint_area(&hist.g, bounds, hist_green, window);
-                            paint_area(&hist.b, bounds, hist_blue, window);
-                            paint_stroke(&hist.luma, bounds, hist_luma, window);
+                            // 中性亮度主导包络 + 极克制低饱和 RGB 细线轮廓。
+                            paint_area(&hist.luma, bounds, hist_luma_fill, window);
+                            paint_stroke(&hist.r, bounds, 0.9, hist_red, window);
+                            paint_stroke(&hist.g, bounds, 0.9, hist_green, window);
+                            paint_stroke(&hist.b, bounds, 0.9, hist_blue, window);
+                            paint_stroke(&hist.luma, bounds, 1.2, hist_luma_stroke, window);
                         }
                     },
                 )
@@ -323,8 +330,7 @@ impl RenderOnce for HistogramView {
                         .items_center()
                         .justify_center()
                         .text_size(px(10.0))
-                        .text_color(cx.theme().muted_foreground)
-                        .opacity(0.65)
+                        .text_color(tokens.text_tertiary)
                         .child(t!("histogram.empty")),
                 )
             })
@@ -337,14 +343,12 @@ mod tests {
 
     #[test]
     fn computes_bins_and_clipping_indicators_from_bgra() {
-        // 4 像素纯灰 (128, 128, 128)，无暗部/高光溢出。
         let mid_gray = [128u8, 128, 128, 255].repeat(4);
         let hist = HistogramData::from_bgra(&mid_gray, 2, 2);
         assert!(!hist.shadow_clip);
         assert!(!hist.highlight_clip);
         assert_eq!(hist.luma[128 >> 2], 1.0);
 
-        // 含溢出像素：一半纯黑、一半纯白。
         let mut clipped = Vec::with_capacity(40);
         for _ in 0..5 {
             clipped.extend_from_slice(&[0, 0, 0, 255]);

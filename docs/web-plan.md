@@ -28,7 +28,7 @@ Web 端定位于 **零门槛、零安装、100% 端侧本地计算的完整开�
 | 2 | 功能与收费 | **免费完整版**：全量 34 款胶片/相纸 + 底片直扫 + 完整 DNG/6 品牌 RAW + 无限制导出（JPEG 8-bit 质量 95 & TIFF 16-bit 无损）；无账号、无服务端、纯静态托管 |
 | 3 | 设备范围（1A） | **暗房工作台只做桌面浏览器**（Win/Mac/Linux 的 Chrome、Edge、Safari 26+、Firefox）；手机和平板访问暗房页时展示精致下载引导页；**68 个胶片 SEO 落地页与 `/download` 完整自适应手机阅读**，承接移动搜索流量导流下载 App |
 | 4 | 前端技术栈（2A） | **React + TypeScript + Tailwind CSS**（Vite 构建 + `pnpm` 锁文件提交进仓；WASM 构建锁死 `wasm-bindgen-cli` + `wasm-opt`，不依赖维护状态不明的 `wasm-pack`） |
-| 5 | 界面视觉路线（3A） | **沿用桌面端「悬浮磨砂暗房工作台」设计系统**（[docs/design/desktop-ui.md](design/desktop-ui.md) + `theme.rs` 中性零饱和度浅/深令牌、8 级毛玻璃、同心圆角、上三浮卡 + 底照片条布局） |
+| 5 | 界面视觉路线（3A） | **沿用桌面端「工业机械仪器风（银白浅色 / 暗钛深色双主题）」设计系统**（[docs/design/desktop-ui.md](design/desktop-ui.md) + `theme.rs` 零饱和哑光金属双主题、CNC 刻槽与浅凹槽、深炭光学观片舱、精密机械推子滑块与小圆角实体卡片） |
 | 6 | WASM 与 Worker 架构（4A） | **双独立 WASM + 双 Worker 生命周期隔离**：常驻 `Render Worker`（`spektrum-web-render.wasm`）+ 按需懒加载、用完可 `terminate()` 回收 1.2 GB 内存且崩溃隔离的 `RAW Worker`（`spektrum-web-raw.wasm`）+ `< 50 ms` 内嵌预览先显；RAW Worker 多核渐进增强走“多 Worker 分带”（D-42 补充三，设计稿 [`docs/web-plans/raw-band-parallel.md`](web-plans/raw-band-parallel.md)） |
 | 7 | SEO 与分享（5A；2026-11-28 补充取消内置样张） | **强 SEO 原厂商品名**（同 D-11 / SIM-06，附商标免责声明与手册出处）：Vite 构建期 SSG 静态预渲染 34×2 = 68 个胶片/相纸双语落地页 + 纯本地 URL Hash 配方分享；不内置示例样张，工作台以空状态欢迎卡直接承接用户本地照片 |
 | 8 | 胶片数据与排期（6A） | 明文按需下发第 4 版胶片包（D-27 保留所有权利、同 D-38 补充不做客户端加密）；**文档落盘后立即启动 W0 真实浏览器验证闸门** |
@@ -73,7 +73,7 @@ Web 端定位于 **零门槛、零安装、100% 端侧本地计算的完整开�
 ```mermaid
 flowchart TB
   subgraph Main["主线程（桌面暗房：React + TypeScript + Tailwind · SEO 页：构建期 SSG 双端自适应）"]
-    UI["悬浮磨砂暗房工作台（复刻 desktop-ui.md）<br/>左胶片/相纸栏 · 中暗房舞台 · 右参数工坊 · 底照片条 · 导出弹窗"]
+    UI["工业机械仪器暗房工作台（复刻 desktop-ui.md）<br/>左胶片/相纸栏 · 中深炭观片舱 · 右参数工坊 · 底照片条 · 导出弹窗"]
     SEO["68 个原厂品牌名双语静态 SEO 页（/films/<id>）+ /download 导流页"]
     Canvas["HTMLCanvasElement（SurfaceColorSpace::DisplayP3 / Srgb）"]
   end
@@ -153,8 +153,8 @@ spektrum/
 
 ## 5. 前端暗房、本地工作流与强 SEO 静态站点
 
-### 5.1 悬浮磨砂暗房工作台（React + TypeScript + Tailwind）
-- **视觉令牌**：将 [`crates/spektrum-desktop/src/theme.rs`](../crates/spektrum-desktop/src/theme.rs) 与 [`docs/design/desktop-ui.md`](design/desktop-ui.md) 映射为 `web/src/styles/tokens.css`（中性零饱和度浅/深双套灰阶、8 级 CSS `backdrop-filter: blur()` 毛玻璃 + 顶部 `1 px` 内高光、同心圆角 `16/9/7/5 px`、`tabular-nums` 等宽数字、照片正后方严格 100% 不透明默认 18% 暗房中灰衬底与 `18 px` 装裱呼吸边距）。
+### 5.1 工业机械仪器暗房工作台（React + TypeScript + Tailwind）
+- **视觉令牌**：将 [`crates/spektrum-desktop/src/theme.rs`](../crates/spektrum-desktop/src/theme.rs) 与 [`docs/design/desktop-ui.md`](design/desktop-ui.md) 映射为 `web/src/styles/tokens.css`（银白 Silver / 暗钛 Titanium 零饱和哑光金属双套灰阶、CNC 刻槽分隔线、浅/深凹槽与实体按键微影、精密小圆角 `6/5/4/3.5 px`、机械推子滑块、`tabular-nums` 等宽数字、深炭阳极氧化观片框包裹 100% 不透明中性画布衬底与 `18 px` 装裱呼吸边距、唯一正红信号色 `#C83322` / `#D83A28`）。
 - **功能完整对齐当前桌面端（`EditState format = 9`；2026-11-28 按第 8 版做完，2026-11-30 起按 D-43 和桌面同步升第 9 版，D-42 补充四）**：
   - 上三浮卡（左胶片/相纸栏 `280 px` + 中暗房舞台 + 右参数工坊 `296 px`）+ 底照片条 `100 px` + 一体顶栏 `40 px`；
   - 全部 34 款胶片/相纸（16 彩负 + 7 反转片 + 3 黑白负片 + 6 彩色相纸/电影正片 + 2 黑白可变反差相纸）+ 2 档内置底片直扫，文案统一「相纸」；

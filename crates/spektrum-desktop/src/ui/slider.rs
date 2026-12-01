@@ -1,8 +1,10 @@
-//! 精密暗房滑块（`StudioSlider`）：基于 `gpui_kit::base::slider` 无头原语定制。
+//! 精密机械推子滑块（`StudioSlider`）：基于 `gpui_kit::base::slider` 无头原语定制。
 //!
-//! 视觉遵循 `docs/design/desktop-ui.md`：
-//! - 3 px 纤细半透明轨道 + 12 px 精密圆形微影手柄，摒弃粗重网页风默认滑块；
-//! - 双向参数（负片曝光、印放曝光、青/品/黄滤色）自动以中点 `0` 为基准双向展开，并附 1 px 零点刻度；
+//! 视觉遵循 `docs/design/desktop-ui.md`（工业机械仪器风）：
+//! - 纯中性 CNC 深凹槽直轨（`4.5 px` 高、`2 px` 圆角 + 上暗下亮内倒角），彻底移除彩色渐变滑轨；
+//! - 垂直基准刻线 + 从基准到当前值的单色中性偏移段（银白 `#3D3D3D` / 暗钛 `#A3A3A3`）；
+//! - 立式小圆角矩形机械推子帽（`13 × 19 px`，圆角 `3 px`，顶边高光 + 细框 + `1 px` 短底影），
+//!   正中一道垂直精密准星刻线（基准位中性灰，偏离基准位变正红 `#C83322` / `#D83A28`）；
 //! - 完整保留 `SliderState` 键盘步进、拖拽事件、无障碍标签与 `--bench` 基准测试兼容性。
 
 use gpui_kit::base::slider::{
@@ -14,13 +16,14 @@ use gpui_kit::*;
 
 use crate::theme::StudioTokens;
 
-/// 精密暗房水平滑块。
+/// 精密机械水平推子滑块。
 #[derive(IntoElement)]
 pub struct StudioSlider {
     state: Entity<SliderState>,
     disabled: bool,
     bipolar: bool,
-    track_gradient: Option<(Hsla, Hsla)>,
+    baseline: Option<f32>,
+    modified: bool,
     accessibility_label: Option<SharedString>,
 }
 
@@ -30,20 +33,27 @@ impl StudioSlider {
             state: state.clone(),
             disabled: false,
             bipolar: false,
-            track_gradient: None,
+            baseline: None,
+            modified: false,
             accessibility_label: None,
         }
     }
 
-    /// 启用中点零位双向模式（曝光、滤色等含正负号的参数）。
+    /// 启用双向模式（含正负号的参数默认以零点或指定基准为起点向两侧展开）。
     pub fn bipolar(mut self, bipolar: bool) -> Self {
         self.bipolar = bipolar;
         self
     }
 
-    /// 为滑块轨道设置从左到右的极淡方向提示渐变（用于印放曝光与 CMY 滤色）。
-    pub fn track_gradient(mut self, gradient: Option<(Hsla, Hsla)>) -> Self {
-        self.track_gradient = gradient;
+    /// 指定该参数的当前基准值（用于在凹槽上绘制基准刻线，并作为单色偏移段起点）。
+    pub fn baseline(mut self, baseline: f32) -> Self {
+        self.baseline = Some(baseline);
+        self
+    }
+
+    /// 是否偏离基准值（为 true 时推子帽正中准星刻线变为正红信号色）。
+    pub fn modified(mut self, modified: bool) -> Self {
+        self.modified = modified;
         self
     }
 
@@ -66,16 +76,32 @@ impl RenderOnce for StudioSlider {
         let value_pos = percentage.end.clamp(0.0, 1.0);
         let min_v = state.min_value();
         let max_v = state.max_value();
-        let zero_pos = if self.bipolar && min_v < 0.0 && max_v > 0.0 {
-            Some((-min_v / (max_v - min_v)).clamp(0.0, 1.0))
+        let span = (max_v - min_v).max(1e-6);
+
+        // 基准刻线位置：显式提供 baseline 时按其归一化位置，否则双向参数落在 0 位。
+        let tick_pos = if let Some(base) = self.baseline {
+            let norm = ((base - min_v) / span).clamp(0.0, 1.0);
+            if norm > 0.01 && norm < 0.99 {
+                Some(norm)
+            } else {
+                None
+            }
+        } else if self.bipolar && min_v < 0.0 && max_v > 0.0 {
+            Some((-min_v / span).clamp(0.0, 1.0))
         } else {
             None
         };
 
-        let (fill_start, fill_end) = match zero_pos {
-            Some(zero) => (value_pos.min(zero), 1.0 - value_pos.max(zero)),
-            None => (0.0, 1.0 - value_pos),
+        let anchor = if let Some(base) = self.baseline {
+            ((base - min_v) / span).clamp(0.0, 1.0)
+        } else if self.bipolar && min_v < 0.0 && max_v > 0.0 {
+            (-min_v / span).clamp(0.0, 1.0)
+        } else {
+            0.0
         };
+
+        let fill_start = value_pos.min(anchor);
+        let fill_end = 1.0 - value_pos.max(anchor);
 
         let entity_id = self.state.entity_id();
         let focus_handle = window
@@ -87,35 +113,52 @@ impl RenderOnce for StudioSlider {
         let is_focused = focus_handle.is_focused(window);
         let opacity = if self.disabled { 0.45 } else { 1.0 };
 
-        let thumb_shadows = if tokens.is_dark {
-            vec![BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.45)).blur_radius(px(2.5))]
+        let track_shadows = vec![
+            BoxShadow::new(px(0.0), px(1.0), tokens.recessed_shadow)
+                .blur_radius(px(0.5))
+                .inset(),
+            BoxShadow::new(px(0.0), px(1.0), tokens.recessed_lip).blur_radius(px(0.0)),
+        ];
+
+        let thumb_shadows = vec![
+            BoxShadow::new(px(0.0), px(1.0), tokens.top_highlight)
+                .blur_radius(px(0.0))
+                .inset(),
+            BoxShadow::new(px(0.0), px(1.0), tokens.key_drop_shadow).blur_radius(px(1.0)),
+        ];
+
+        let crosshair_color = if self.modified && !self.disabled {
+            tokens.accent_red
         } else {
-            vec![BoxShadow::new(px(0.0), px(1.0), hsla(0.0, 0.0, 0.0, 0.16)).blur_radius(px(2.5))]
+            tokens.text_tertiary
         };
 
-        let track_bg: Background = match self.track_gradient {
-            Some((left, right)) => linear_gradient(
-                90.0,
-                linear_color_stop(left, 0.0),
-                linear_color_stop(right, 1.0),
-            ),
-            None => tokens.slider_track.into(),
-        };
-
+        // 13 × 19 px 立式小圆角矩形机械推子帽 + 居中垂直精密准星刻线。
         let thumb = SliderThumb::new(&self.state)
             .start(false)
             .disabled(self.disabled)
             .absolute()
             .left(relative(value_pos))
-            .top(px(-4.5))
-            .ml(px(-6.0))
-            .size(px(12.0))
-            .rounded_full()
-            .bg(tokens.slider_thumb)
+            .top(px(-7.25))
+            .ml(px(-6.5))
+            .w(px(13.0))
+            .h(px(19.0))
+            .rounded(px(3.0))
+            .bg(tokens.fader_cap_fill)
             .border_1()
             .border_color(tokens.slider_thumb_border)
             .shadow(thumb_shadows)
-            .when(!self.disabled, |el| el.cursor_pointer());
+            .flex()
+            .items_center()
+            .justify_center()
+            .when(!self.disabled, |el| el.cursor_pointer())
+            .child(
+                div()
+                    .w(px(1.5))
+                    .h(px(9.0))
+                    .rounded(px(0.75))
+                    .bg(crosshair_color),
+            );
 
         BaseSlider::new(&self.state)
             .disabled(self.disabled)
@@ -137,7 +180,7 @@ impl RenderOnce for StudioSlider {
                     .disabled(self.disabled)
                     .flex()
                     .items_center()
-                    .h_5()
+                    .h(px(22.0))
                     .w_full()
                     .flex_shrink_0()
                     .when(!self.disabled, |el| el.cursor_pointer())
@@ -145,28 +188,32 @@ impl RenderOnce for StudioSlider {
                         SliderIndicator::new(&self.state)
                             .relative()
                             .w_full()
-                            .h(px(3.5))
-                            .rounded_full()
-                            .bg(track_bg)
-                            .when_some(zero_pos, |track, zero| {
+                            .h(px(4.5))
+                            .rounded(px(2.0))
+                            .bg(tokens.slider_track)
+                            .border_1()
+                            .border_color(tokens.hairline_border)
+                            .shadow(track_shadows)
+                            .when_some(tick_pos, |track, tick| {
                                 track.child(
                                     div()
                                         .absolute()
-                                        .left(relative(zero))
-                                        .top(px(-2.0))
+                                        .left(relative(tick))
+                                        .top(px(-3.0))
+                                        .ml(px(-0.5))
                                         .w(px(1.0))
-                                        .h(px(7.0))
-                                        .rounded_full()
-                                        .bg(tokens.slider_track),
+                                        .h(px(9.0))
+                                        .bg(tokens.slider_tick),
                                 )
                             })
                             .child(
                                 div()
                                     .absolute()
-                                    .h_full()
+                                    .top(px(0.0))
+                                    .bottom(px(0.0))
                                     .left(relative(fill_start))
                                     .right(relative(fill_end))
-                                    .rounded_full()
+                                    .rounded(px(1.5))
                                     .bg(tokens.slider_fill),
                             )
                             .child(thumb),

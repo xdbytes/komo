@@ -15,8 +15,7 @@ use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::pipeline::Size;
 
 use crate::export::ExportFormat;
-use crate::theme::StudioTokens;
-use crate::ui::GlassSurface;
+use crate::ui::{InstrumentDivider, InstrumentSurface};
 
 /// 导出对话框保留的选项状态（在 `open_dialog` 之前创建为 `Entity`，遵循 gpui-kit 编码规范）。
 pub struct ExportDialogState {
@@ -109,7 +108,6 @@ pub fn open_export_dialog(
     let on_confirm = std::rc::Rc::new(on_confirm);
     window.open_dialog(cx, move |dialog, _window, cx| {
         let theme = cx.theme();
-        let tokens = StudioTokens::of(cx);
         let mono_font = theme.mono_font_family.clone();
         let current = state.read(cx);
         let format = current.format();
@@ -127,7 +125,7 @@ pub fn open_export_dialog(
         let body = v_flex()
             .gap_3p5()
             .child(
-                GlassSurface::section()
+                InstrumentSurface::section()
                     .flex()
                     .flex_col()
                     .gap_2p5()
@@ -165,7 +163,7 @@ pub fn open_export_dialog(
                     ),
             )
             .child(
-                GlassSurface::section()
+                InstrumentSurface::section()
                     .flex()
                     .flex_col()
                     .gap_2p5()
@@ -214,7 +212,7 @@ pub fn open_export_dialog(
                     ),
             )
             .child(
-                GlassSurface::section()
+                InstrumentSurface::section()
                     .flex()
                     .flex_col()
                     .gap_1p5()
@@ -251,17 +249,12 @@ pub fn open_export_dialog(
                                 },
                             )),
                     )
-                    .child(
-                        div()
-                            .pt_1p5()
-                            .border_t_1()
-                            .border_color(tokens.pane_divider)
-                            .child(if paper_name.is_some() {
-                                t!("export.summary_metadata")
-                            } else {
-                                t!("export.summary_metadata_reversal")
-                            }),
-                    ),
+                    .child(InstrumentDivider::horizontal())
+                    .child(div().pt_0p5().child(if paper_name.is_some() {
+                        t!("export.summary_metadata")
+                    } else {
+                        t!("export.summary_metadata_reversal")
+                    })),
             );
 
         dialog

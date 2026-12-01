@@ -35,6 +35,12 @@ command:
   settings_tooltip:
     zh-CN: 打开通用与外观设置
     en: Open general and appearance settings
+  toggle_theme:
+    zh-CN: 切换浅色 / 深色主题
+    en: Toggle Silver / Titanium Theme
+  toggle_theme_tooltip:
+    zh-CN: 切换银白浅色（Silver）与暗钛深色（Titanium）机身主题
+    en: Switch between Silver (Light) and Titanium (Dark) chassis themes
   toggle_sidebar:
     zh-CN: 显示 / 隐藏胶片栏
     en: Toggle Film Panel
@@ -963,61 +969,40 @@ settings:
     zh-CN: 设置
     en: Settings
   appearance_section:
-    zh-CN: 外观与毛玻璃
-    en: Appearance & Frosted Glass
+    zh-CN: 机身外观与观片舱
+    en: Chassis & Viewing Chamber
   appearance_desc:
-    zh-CN: 调整界面明暗、窗口磨砂通透度以及照片正后方的无色偏衬底。
-    en: Adjust theme mode, window frosted-glass translucency, and the color-neutral photo mat.
+    zh-CN: 切换银白浅色 / 暗钛深色零饱和金属机身，以及照片正后方的无色偏衬底。
+    en: Switch between Silver and Titanium neutral metal chassis and the color-neutral viewing mat.
   theme_mode:
-    zh-CN: 外观模式
-    en: Theme mode
+    zh-CN: 机身主题
+    en: Chassis theme
   theme_mode_desc:
-    zh-CN: 自动跟随系统，或固定使用浅色画廊 / 深色暗房外观。
-    en: Match the system appearance, or lock to Light Gallery or Dark Studio.
+    zh-CN: 银白浅色（Silver）、暗钛深色（Titanium）或自动跟随系统。
+    en: Silver (light), Titanium (dark), or match the system appearance.
   theme_system:
     zh-CN: 跟随系统
     en: System
   theme_light:
-    zh-CN: 浅色
-    en: Light
+    zh-CN: 银白
+    en: Silver
   theme_dark:
-    zh-CN: 深色
-    en: Dark
-  glass_transparency:
-    zh-CN: 毛玻璃透明度
-    en: Frosted glass translucency
-  glass_transparency_desc:
-    zh-CN: 实时调节窗口与悬浮面板的通透程度；0% 为纯实色，拖动时全窗即时预览。
-    en: Adjust the translucency of the window and floating panes live; 0% is solid opaque.
-  glass_preset_solid:
-    zh-CN: 实色 0%
-    en: Solid 0%
-  glass_preset_standard:
-    zh-CN: 标准 48%
-    en: Standard 48%
-  glass_preset_airy:
-    zh-CN: 通透 72%
-    en: Airy 72%
-  glass_unsupported_hint:
-    zh-CN: 当前系统平台不支持硬件级窗口毛玻璃，界面已自动以纯实色中性灰层次显示。
-    en: Hardware window blur isn’t supported on this platform; using solid neutral surfaces automatically.
+    zh-CN: 暗钛
+    en: Titanium
   stage_mat:
-    zh-CN: 照片画布衬底
-    en: Photo stage mat
+    zh-CN: 观片舱衬底
+    en: Viewing chamber mat
   stage_mat_desc:
-    zh-CN: 照片正后方始终保持 100% 不透明零饱和度中性灰，严防桌面壁纸透色干扰调色判断。
-    en: The backdrop directly behind photos stays 100% opaque neutral gray to prevent color cast.
-  stage_mat_follow:
-    zh-CN: 跟随主题
-    en: Follow Theme
+    zh-CN: 照片正后方始终保持 100% 不透明零饱和度中性衬底，配深炭阳极氧化观片框防反光偏色。
+    en: The backdrop directly behind photos stays 100% opaque neutral gray inside a dark anodized bezel.
   stage_mat_gray:
-    zh-CN: 暗房中灰
-    en: Middle Gray
+    zh-CN: 18% 中灰
+    en: 18% Gray
   stage_mat_charcoal:
-    zh-CN: 暗房深炭
+    zh-CN: 深炭
     en: Charcoal
   stage_mat_black:
-    zh-CN: 纯粹深黑
+    zh-CN: 纯黑
     en: Deep Black
   workspace_section:
     zh-CN: 工作区与存储

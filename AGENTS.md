@@ -17,7 +17,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit`、流水线接口 `pipeline`、输入转换 `input_transform`（v6：16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复；v7 加光晕源统计 `halation_stats`，D-43 阶段 2 实现）、胶片环节 `film`（L1–L5、彩色负片 / 彩色正片 / 黑白（`film::bw`）、胶片包、建表与缓存裁剪；光晕的低频图由输入转换给的光晕统计算，色温 / 色调与影调色彩等基础调参在负片、印放环节里，D-43）、显示编码 `display_encode`、导出编码 `export_encode`、GPU 实时直方图 `histogram`、胶片流水线 `chain`、渲染调度 `schedule`（含可配置像素预算与缓存回收）、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图 |
 | `crates/spektrum-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `spektrum-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三） |
-| `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：主题与毛玻璃光学令牌（`src/theme.rs`）、用户通用设置（`src/settings.rs`）、毛玻璃基础组件（`src/ui/`）、图标与品牌资源（`src/assets.rs`）、界面与左侧文件浏览器/设置页（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
+| `crates/spektrum-desktop` | 桌面版可执行程序 `spektrum`：主题与工业机械金属令牌（`src/theme.rs`）、用户通用设置（`src/settings.rs`）、工业机械基础组件（`src/ui/`）、图标与品牌资源（`src/assets.rs`）、界面与左侧文件浏览器/设置页（`src/editor/`）、照片导入（`src/photo/`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
 | `crates/spektrum-photo` / `crates/spektrum-web-*` / `web/` | 规划中（Web W0–W5，见 [docs/web-plan.md](docs/web-plan.md)）：桌面与 Web 共享常规编解码/导出层、Web 常驻渲染与懒加载 RAW 双 WASM 及 React/TypeScript/Tailwind 前端工程 |
 | `crates/spektrum-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线，做数据的第二层校验（`check`）和整条链路的第三层校验（`chain-check`），生成胶片包（`pack`） |
 | `data/datasheets/` | 数字化的胶片数据：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml` |
@@ -42,7 +42,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | [docs/roadmap.md](docs/roadmap.md) | 里程碑，以及现在做到哪一步 |
 | [docs/architecture.md](docs/architecture.md) | 分层、接口、数据流 |
 | [docs/decisions.md](docs/decisions.md) | 关键决定的理由，以及什么情况下重新考虑 |
-| [docs/design/desktop-ui.md](docs/design/desktop-ui.md) | 桌面端 UI 视觉与交互设计规范（悬浮磨砂暗房工作台基调、令牌、材质、圆角与排版） |
+| [docs/design/desktop-ui.md](docs/design/desktop-ui.md) | 桌面端与 Web 端 UI 视觉与交互设计规范（工业机械仪器风：银白/暗钛双主题、CNC 凹槽与刻槽、深炭观片舱、精密推子与小圆角排版） |
 | `docs/specs/` | 引擎各模块的规格 |
 
 - 任务不在需求和路线图里、文档和代码对不上，或者碰到标“待定”的地方：停下来问项目所有者，不要自己补。
@@ -95,9 +95,9 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
   - 设计规范：`.claude/skills/gpui-kit-design-guides/`
   - Claude Code 会自动加载；其他 AI 助手直接读这两个目录。规范里提到的 gpui-kit.com 在线文档可能比 0.10.0 新，API 以 `vendor/` 里的源码为准。规范和本文件冲突时以本文件为准。
 - 桌面端 UI 开发必须同步遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)：
-  - 所有色彩、毛玻璃光学材质、圆角、阴影与间距角色集中定义在 `crates/spektrum-desktop/src/theme.rs`，界面视图代码禁止散落原始 hex / rgb / hsla 颜色字面量；
-  - 新增面板、页头、分组卡、浮层卡片、胶囊切换器与微徽标必须复用 `crates/spektrum-desktop/src/ui/` 中的毛玻璃基础原语（`GlassSurface`、`GlassTier`、`GlassStyleExt`），不各自手拼半透明背景、高光边或阴影；
-  - 坚守中性无色偏原则（照片正后方衬底严格保持 100% 不透明中性灰）、悬浮圆角浮卡与同心圆角、贯穿对齐脊线、等宽数字排版，并同时保证浅色与深色模式下的精致度与对比度。
+  - 所有色彩、工业机械材质、圆角、阴影与间距角色集中定义在 `crates/spektrum-desktop/src/theme.rs`，界面视图代码禁止散落原始 hex / rgb / hsla 颜色字面量；
+  - 新增面板、页头、分组卡、凹槽控件、实体按键、分隔线与微铭牌必须复用 `crates/spektrum-desktop/src/ui/` 中的工业机械基础原语（`InstrumentSurface`、`InstrumentTier`、`InstrumentStyleExt`、`InstrumentDivider`），不各自手拼背景、高光边或阴影；
+  - 坚守中性无色偏原则（照片正后方衬底严格保持 100% 不透明中性深炭/中灰，外裹深炭阳极氧化观片框）、精密小圆角、贯穿对齐脊线、等宽数字排版与克制正红信号色，并同时保证银白浅色（Silver）与暗钛深色（Titanium）模式下的精致度与对比度。
 - 测试模块里不要写 `use super::*` 去引入 `gpui_kit::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
 - 提交前跑（和 CI 一致；CI 的 clippy 把工作区里的警告当错误）：
   ```sh
