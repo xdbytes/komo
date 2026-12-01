@@ -2,6 +2,18 @@
 # 规范同 app.yml：占位符 %{name}、省略号用单字符 “…”、英文不含汉字、统一用“相纸”而非“印放介质”。
 
 web:
+  privacy_local_badge:
+    zh-CN: 本地 WebGPU · 零上传
+    en: Local WebGPU · Zero Upload
+  storage_location:
+    zh-CN: 本地数据位置
+    en: Local data location
+  storage_location_desc:
+    zh-CN: 通用设置、预设与参数备份只保存在本浏览器里，不上传任何服务器。
+    en: Settings, presets, and saved adjustments stay in this browser and are never uploaded.
+  storage_location_value:
+    zh-CN: 本浏览器（localStorage / IndexedDB）
+    en: This browser (localStorage / IndexedDB)
   app_title:
     zh-CN: Spektrum — 光谱胶片暗房
     en: Spektrum — Spectral Film Darkroom
@@ -65,45 +77,15 @@ web:
   init_failed_hint:
     zh-CN: 请确认您正在使用支持 WebGPU 的桌面浏览器（Chrome / Edge / Safari 26+ / Firefox）。
     en: Please use a desktop browser with WebGPU enabled (Chrome, Edge, Safari 26+, or Firefox).
-  appearance_and_language:
-    zh-CN: 外观与语言
-    en: Appearance & Language
-  appearance_and_language_tooltip:
-    zh-CN: 切换银白 / 暗钛机身外观、观片舱衬底与界面语言
-    en: Switch Silver/Titanium chassis theme, viewing mat, and language
-  locale_label:
-    zh-CN: 界面语言
-    en: Language
-  locale_zh:
-    zh-CN: 简体中文
-    en: Chinese (Simplified)
-  locale_en:
-    zh-CN: 英文
-    en: English
   export_download_button:
     zh-CN: 渲染并下载…
     en: Render & Download…
   export_writing_file:
     zh-CN: 正在写入文件“%{name}”…
     en: Writing “%{name}”…
-  privacy_local_badge:
-    zh-CN: 本地 WebGPU · 零上传
-    en: Local WebGPU · Zero Upload
   toggle_zen_hint:
     zh-CN: 按 Tab 键沉浸看图
     en: Press Tab for Zen view
-  copied_toast:
-    zh-CN: 已拷贝当前参数到剪贴板
-    en: Copied settings to clipboard
-  pasted_toast:
-    zh-CN: 已从剪贴板套用参数
-    en: Applied settings from clipboard
-  auto_exposed_toast:
-    zh-CN: 自动测光：%{ev} EV
-    en: "Auto exposure: %{ev} EV"
-  reset_done_toast:
-    zh-CN: 已复位至默认参数
-    en: Reset to default settings
   paste_clipboard_denied:
     zh-CN: 无法读取剪贴板，请允许浏览器剪贴板权限。
     en: Couldn’t read clipboard. Please allow clipboard access in your browser.
@@ -131,9 +113,6 @@ web:
   preset_imported_toast:
     zh-CN: 已导入并套用预设“%{name}”
     en: Imported and applied preset “%{name}”
-  preset_applied_toast:
-    zh-CN: 已套用预设“%{name}”
-    en: Applied preset “%{name}”
   preset_delete_confirm_body:
     zh-CN: 将从浏览器本地存储中永久移除该预设，此操作无法撤销。
     en: This permanently removes the preset from your browser’s local storage and cannot be undone.

@@ -115,7 +115,8 @@ export function StudioButton({
 /** 工业机械分段选择器（CNC 浅凹槽底座 + 内部凸起实体选中块）。 */
 export interface PillOption<T extends string> {
   value: T;
-  label: string;
+  /** 选项文字；可带图标（例如设置里的「银白 / 暗钛」前的太阳、月亮，和桌面端一致）。 */
+  label: ReactNode;
   description: string;
   dotClass?: string;
 }
@@ -173,7 +174,7 @@ export function PillSwitch<T extends string>({
             {opt.dotClass && (
               <span className={`h-[5.5px] w-[5.5px] shrink-0 rounded-full ${opt.dotClass}`} />
             )}
-            <span className="truncate">{opt.label}</span>
+            <span className="inline-flex items-center gap-1 truncate">{opt.label}</span>
           </button>
         );
       })}

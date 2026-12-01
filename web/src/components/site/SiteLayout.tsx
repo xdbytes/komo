@@ -115,7 +115,7 @@ export function SiteLayout({
               </button>
 
               <nav
-                aria-label={t('web.locale_label')}
+                aria-label={t('settings.language')}
                 className="instrument-recessed inline-flex items-center p-[2px]"
               >
                 <a

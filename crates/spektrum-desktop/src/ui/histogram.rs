@@ -1,6 +1,6 @@
-//! 工业仪器直方图示波窗（`HistogramData` + `HistogramPanel`）：
-//! - 在渲染线程读回 8 位 BGRA 预览帧时做固定预算均匀抽样（~16K 采样，耗时 < 0.05 ms），
-//!   零额外 GPU 开销，不拖慢 60 Hz 实时拖动及高端机型 120 Hz 加分体验（D-40）；
+//! 工业仪器直方图示波窗（`HistogramPanel`）：
+//! - 数据来自引擎的 `spektrum_core::histogram::GpuHistogram`（规格 `docs/specs/histogram.md`）：
+//!   渲染线程在读回预览帧的同一次提交里统计，只多读回 1,040 字节，和 Web 端同一份实现；
 //! - 嵌入 `surfaceRecessedDeep` 深 CNC 凹槽内，带 `1/4, 1/2, 3/4` 细网格线；
 //! - 中性亮度主导包络 + 极克制低饱和 RGB 细线轮廓；左右顶角暗部/高光溢出点统一用正红信号色提示。
 
@@ -13,118 +13,7 @@ use rust_i18n::t;
 use crate::theme::StudioTokens;
 use crate::ui::{InstrumentStyleExt as _, InstrumentTier};
 
-/// 直方图分箱数量（64 档在 ~260 px 宽面板下每档约 4 px，细腻平滑且绘制开销极低）。
-pub const HISTOGRAM_BINS: usize = 64;
-
-/// 触发暗部（0）或高光（255）溢出微提示的像素占比门槛（0.1%）。
-const CLIP_RATIO_THRESHOLD: f32 = 0.001;
-
-/// 一帧预览画面统计出的 RGB 与亮度分布。
-#[derive(Clone, Debug, PartialEq)]
-pub struct HistogramData {
-    pub r: [f32; HISTOGRAM_BINS],
-    pub g: [f32; HISTOGRAM_BINS],
-    pub b: [f32; HISTOGRAM_BINS],
-    pub luma: [f32; HISTOGRAM_BINS],
-    /// 任意通道在 0 处溢出（占比 ≥ 0.1%）。
-    pub shadow_clip: bool,
-    /// 任意通道在 255 处溢出（占比 ≥ 0.1%）。
-    pub highlight_clip: bool,
-}
-
-impl HistogramData {
-    /// 从 8 位 BGRA 预览帧缓冲区极速抽样统计直方图。
-    pub fn from_bgra(pixels: &[u8], width: u32, height: u32) -> Self {
-        let total_pixels = (width as usize).saturating_mul(height as usize);
-        if total_pixels == 0 || pixels.len() < total_pixels.saturating_mul(4) {
-            return Self::empty();
-        }
-
-        // 目标抽样约 16,384 点，使 400 万像素视口下每帧统计耗时控制在 ~0.04 ms 内。
-        let stride = (total_pixels / 16_384).max(1);
-        let mut r_bins = [0u32; HISTOGRAM_BINS];
-        let mut g_bins = [0u32; HISTOGRAM_BINS];
-        let mut b_bins = [0u32; HISTOGRAM_BINS];
-        let mut l_bins = [0u32; HISTOGRAM_BINS];
-
-        let mut samples = 0u32;
-        let mut shadow_hits = 0u32;
-        let mut highlight_hits = 0u32;
-
-        let mut idx = 0usize;
-        while idx < total_pixels {
-            let off = idx * 4;
-            let b = pixels[off];
-            let g = pixels[off + 1];
-            let r = pixels[off + 2];
-            // Rec.709 整数亮度近似（54 + 183 + 19 = 256）。
-            let luma =
-                ((54u32 * u32::from(r) + 183u32 * u32::from(g) + 19u32 * u32::from(b)) >> 8) as u8;
-
-            r_bins[(r >> 2) as usize] += 1;
-            g_bins[(g >> 2) as usize] += 1;
-            b_bins[(b >> 2) as usize] += 1;
-            l_bins[(luma >> 2) as usize] += 1;
-
-            if r == 0 || g == 0 || b == 0 {
-                shadow_hits += 1;
-            }
-            if r == 255 || g == 255 || b == 255 {
-                highlight_hits += 1;
-            }
-            samples += 1;
-            idx += stride;
-        }
-
-        if samples == 0 {
-            return Self::empty();
-        }
-
-        let inner_max = (1..HISTOGRAM_BINS - 1)
-            .map(|i| r_bins[i].max(g_bins[i]).max(b_bins[i]).max(l_bins[i]))
-            .max()
-            .unwrap_or(0);
-        let full_max = (0..HISTOGRAM_BINS)
-            .map(|i| r_bins[i].max(g_bins[i]).max(b_bins[i]).max(l_bins[i]))
-            .max()
-            .unwrap_or(1)
-            .max(1);
-        let peak = if inner_max > 0 {
-            inner_max as f32
-        } else {
-            full_max as f32
-        };
-
-        let normalize = |counts: &[u32; HISTOGRAM_BINS]| -> [f32; HISTOGRAM_BINS] {
-            let mut out = [0.0f32; HISTOGRAM_BINS];
-            for i in 0..HISTOGRAM_BINS {
-                out[i] = (counts[i] as f32 / peak).clamp(0.0, 1.0);
-            }
-            out
-        };
-
-        let samples_f = samples as f32;
-        Self {
-            r: normalize(&r_bins),
-            g: normalize(&g_bins),
-            b: normalize(&b_bins),
-            luma: normalize(&l_bins),
-            shadow_clip: (shadow_hits as f32 / samples_f) >= CLIP_RATIO_THRESHOLD,
-            highlight_clip: (highlight_hits as f32 / samples_f) >= CLIP_RATIO_THRESHOLD,
-        }
-    }
-
-    pub fn empty() -> Self {
-        Self {
-            r: [0.0; HISTOGRAM_BINS],
-            g: [0.0; HISTOGRAM_BINS],
-            b: [0.0; HISTOGRAM_BINS],
-            luma: [0.0; HISTOGRAM_BINS],
-            shadow_clip: false,
-            highlight_clip: false,
-        }
-    }
-}
+pub use spektrum_core::histogram::{HISTOGRAM_BINS, HistogramData};
 
 /// 工业示波窗直方图视图组件（嵌入右侧参数面板顶部）。
 #[derive(IntoElement)]
@@ -334,32 +223,5 @@ impl RenderOnce for HistogramView {
                         .child(t!("histogram.empty")),
                 )
             })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{HISTOGRAM_BINS, HistogramData};
-
-    #[test]
-    fn computes_bins_and_clipping_indicators_from_bgra() {
-        let mid_gray = [128u8, 128, 128, 255].repeat(4);
-        let hist = HistogramData::from_bgra(&mid_gray, 2, 2);
-        assert!(!hist.shadow_clip);
-        assert!(!hist.highlight_clip);
-        assert_eq!(hist.luma[128 >> 2], 1.0);
-
-        let mut clipped = Vec::with_capacity(40);
-        for _ in 0..5 {
-            clipped.extend_from_slice(&[0, 0, 0, 255]);
-        }
-        for _ in 0..5 {
-            clipped.extend_from_slice(&[255, 255, 255, 255]);
-        }
-        let hist_clip = HistogramData::from_bgra(&clipped, 5, 2);
-        assert!(hist_clip.shadow_clip);
-        assert!(hist_clip.highlight_clip);
-        assert_eq!(hist_clip.r[0], 1.0);
-        assert_eq!(hist_clip.r[HISTOGRAM_BINS - 1], 1.0);
     }
 }

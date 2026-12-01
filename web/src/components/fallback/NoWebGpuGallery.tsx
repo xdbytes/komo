@@ -194,12 +194,12 @@ export function NoWebGpuGallery({
               )}
             </StudioButton>
             <PillSwitch<'zh-CN' | 'en'>
-              ariaLabel={t('web.locale_label')}
+              ariaLabel={t('settings.language')}
               value={locale}
               onChange={setLocale}
               options={[
-                { value: 'zh-CN', label: '中文', description: t('web.locale_zh') },
-                { value: 'en', label: 'EN', description: t('web.locale_en') },
+                { value: 'zh-CN', label: '中文', description: t('settings.language_zh') },
+                { value: 'en', label: 'EN', description: t('settings.language_en') },
               ]}
             />
           </div>

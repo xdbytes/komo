@@ -187,6 +187,12 @@ editor:
   auto_exposure_failed_title:
     zh-CN: 自动测光失败
     en: Auto metering failed
+  auto_exposed:
+    zh-CN: 自动测光：%{ev} EV
+    en: "Auto exposure: %{ev} EV"
+  reset_done:
+    zh-CN: 已复位至默认参数。
+    en: Reset to default settings.
   auto_exposure_failed:
     zh-CN: 无法计算自动测光：%{detail}。
     en: "Couldn’t compute auto exposure: %{detail}."
@@ -616,6 +622,9 @@ preset:
   save_overwrite_button:
     zh-CN: 覆盖保存
     en: Overwrite
+  applied:
+    zh-CN: 已套用预设“%{name}”。
+    en: Applied preset “%{name}”.
   saved:
     zh-CN: 已保存预设“%{name}”。
     en: Saved preset “%{name}”.
@@ -1008,17 +1017,20 @@ settings:
     zh-CN: 工作区与存储
     en: Workspace & Storage
   workspace_desc:
-    zh-CN: 查看界面语言与本地用户数据位置。
-    en: View interface language and local user data location.
+    zh-CN: 设置界面语言，查看本地用户数据位置。
+    en: Set the interface language and see where local user data is stored.
   language:
     zh-CN: 界面语言
     en: Interface language
   language_desc:
-    zh-CN: 自动匹配操作系统语言设置（支持简体中文与英文）。
-    en: Automatically matches your operating system language (Chinese and English).
-  language_auto:
-    zh-CN: 跟随系统
-    en: System Default
+    zh-CN: 切换简体中文或英文界面，立即生效。
+    en: Switch between Chinese and English. Takes effect immediately.
+  language_zh:
+    zh-CN: 简体中文
+    en: Chinese (Simplified)
+  language_en:
+    zh-CN: 英文
+    en: English
   user_dir:
     zh-CN: 用户数据目录
     en: User data directory

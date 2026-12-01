@@ -122,7 +122,7 @@ flowchart TB
 ### 线程与预览通道（`src/preview/`）
 
 - **界面线程（GPUI）**：负责布局、交互事件、快捷键与 `paint_image` 显示；用 `RequestClock` 发号，未取走请求仅留最新一条。
-- **主渲染线程（`preview/renderer.rs`）**：持有 `wgpu::Device`/`Queue`，跑 `chain::scheduler`（`ChannelOrder::Bgra`），经双缓冲轮换 `copy_texture_to_buffer` 读回内存 → 固定预算 CPU 抽样（~16K 点）更新直方图 → `DisplayGate::admit` 过滤过时帧 → 包成 `RenderImage` 交界面线程画入画布并 `drop_image` 释放上一帧。
+- **主渲染线程（`preview/renderer.rs`）**：持有 `wgpu::Device`/`Queue`，跑 `chain::scheduler`（`ChannelOrder::Bgra`），经双缓冲轮换 `copy_texture_to_buffer` 读回内存 → 同一次提交里由引擎 `spektrum_core::histogram::GpuHistogram` 统计整幅帧并读回 1,040 字节更新直方图（和 Web 端同一份实现，局部 1:1 渲染帧不统计） → `DisplayGate::admit` 过滤过时帧 → 包成 `RenderImage` 交界面线程画入画布并 `drop_image` 释放上一帧。
 - **缩略图线程（`preview/thumbnails.rs`）**：独立 `Scheduler` 与 `RequestClock`，复用主预览已上传的原图 GPU 纹理（零原图显存拷贝），将颗粒置 0 批量渲染左侧 36 槽胶片/相纸缩略图。
 - **导出线程（`src/export.rs`）**：独立 `"spektrum-export"` 线程复用 `wgpu::Device` 与原图纹理，按 `1024×1024` 分块渲染并原子写出，导出途中不阻塞预览且支持即时取消。
 
@@ -154,7 +154,7 @@ flowchart TB
 
 ### 界面文字与参数附属文件（`src/locale.rs`、`src/sidecar.rs`）
 
-- **双语（UX-08）**：`locales/app.yml`（`rust-i18n` `_version: 2`）集中维护中英词条，启动时由 `sys-locale` 跟随系统语言；`src/locale/tests.rs` 强检无缺键、无闲置键、占位符一致、英文无汉字、省略号规范；同时作为 Web 端双语构建的单一来源之一。
+- **双语（UX-08）**：`locales/app.yml`（`rust-i18n` `_version: 2`）集中维护中英词条，界面语言可在设置里手动切换简体中文 / 英文（记在 `settings.toml` 的 `language`），没选过时启动时由 `sys-locale` 跟随系统语言，切换后重建菜单并刷新缓存在控件里的文字；`src/locale/tests.rs` 强检无缺键、无闲置键、占位符一致、英文无汉字、省略号规范；同时作为 Web 端双语构建的单一来源之一。
 - **用户目录与附属文件（UX-07、D-18、底线 4）**：统一存 `<照片完整名>.spektrum`，不可写时退回用户目录 `Sidecars/<照片名>.<FNV-1a 64 位路径哈希>.spektrum`；读时比较修改时间，遇 `NewerFormat` 或损坏文件严禁覆盖并标「参数不会保存」。用户目录统一由 `sidecar::user_dir()` 给出：macOS `~/Library/Application Support/Spektrum`、Windows `%LocalAppData%\Spektrum`、Linux `$XDG_DATA_HOME/spektrum`（默认 `~/.local/share/spektrum`）。
 - **联网与基准**：开发期零联网；M6 接入 Velopack 检查更新（设置可关，PRV-01）；性能基准见 `crates/spektrum-desktop/src/bench/`。
 

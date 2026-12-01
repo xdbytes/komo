@@ -27,7 +27,7 @@ rust_i18n::i18n!("locales", fallback = "zh-CN");
 
 fn main() -> anyhow::Result<()> {
     logger::init();
-    locale::init();
+    locale::apply(settings::AppSettings::load().language);
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     #[cfg(feature = "bench")]

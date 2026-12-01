@@ -15,20 +15,34 @@ use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::pipeline::Size;
 
 use crate::export::ExportFormat;
+use crate::settings::AppSettings;
 use crate::ui::{InstrumentDivider, InstrumentSurface};
 
 /// 导出对话框保留的选项状态（在 `open_dialog` 之前创建为 `Entity`，遵循 gpui-kit 编码规范）。
+/// 选项改动即写进用户设置，下次启动沿用上次的选择（和 Web 端一致）。
 pub struct ExportDialogState {
     format: ExportFormat,
     space: ExportSpace,
 }
 
 impl ExportDialogState {
-    pub fn new() -> Self {
+    pub fn new(settings: &AppSettings) -> Self {
         Self {
-            format: ExportFormat::Jpeg8,
-            space: ExportSpace::Srgb,
+            format: settings.export_format,
+            space: settings.export_space,
         }
+    }
+
+    /// 把当前选项写回用户设置（全局与 `settings.toml`）。
+    fn remember(&self, cx: &mut Context<Self>) {
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        if settings.export_format == self.format && settings.export_space == self.space {
+            return;
+        }
+        settings.export_format = self.format;
+        settings.export_space = self.space;
+        cx.set_global(settings);
+        settings.save();
     }
 
     pub fn format(&self) -> ExportFormat {
@@ -44,12 +58,14 @@ impl ExportDialogState {
         if !format.supports_space(self.space) {
             self.space = ExportSpace::DisplayP3;
         }
+        self.remember(cx);
         cx.notify();
     }
 
     pub fn set_space(&mut self, space: ExportSpace, cx: &mut Context<Self>) {
         if self.format.supports_space(space) {
             self.space = space;
+            self.remember(cx);
             cx.notify();
         }
     }

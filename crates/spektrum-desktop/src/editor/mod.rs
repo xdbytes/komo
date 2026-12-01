@@ -241,6 +241,91 @@ impl Param {
         .into()
     }
 
+    /// 控件上跟语言有关的说明文字（悬停说明、滑块两端提示、自动测光按钮）。切换界面语言时重新取一遍。
+    fn texts(self) -> ParamTexts {
+        let hints = |left: Cow<'static, str>, right: Cow<'static, str>| {
+            Some((SharedString::from(left), SharedString::from(right)))
+        };
+        let (tooltip, hints) = match self {
+            Self::NegativeExposure => (t!("inspector.reset_hint"), None),
+            Self::PrintExposure => (
+                t!("inspector.print_exposure_tooltip"),
+                hints(t!("inspector.print_lighter"), t!("inspector.print_darker")),
+            ),
+            Self::Cyan => (
+                t!("inspector.reset_hint"),
+                hints(
+                    t!("inspector.filter_more_cyan"),
+                    t!("inspector.filter_more_red"),
+                ),
+            ),
+            Self::Magenta => (
+                t!("inspector.reset_hint"),
+                hints(
+                    t!("inspector.filter_more_magenta"),
+                    t!("inspector.filter_more_green"),
+                ),
+            ),
+            Self::Yellow => (
+                t!("inspector.reset_hint"),
+                hints(
+                    t!("inspector.filter_more_yellow"),
+                    t!("inspector.filter_more_blue"),
+                ),
+            ),
+            Self::BwGrade => (
+                t!("inspector.bw_grade_tooltip"),
+                hints(t!("inspector.grade_soft"), t!("inspector.grade_hard")),
+            ),
+            Self::Temperature => (
+                t!("inspector.temperature_tooltip"),
+                hints(t!("inspector.temp_cool"), t!("inspector.temp_warm")),
+            ),
+            Self::Tint => (
+                t!("inspector.tint_tooltip"),
+                hints(t!("inspector.tint_green"), t!("inspector.tint_magenta")),
+            ),
+            Self::Halation => (t!("inspector.halation_tooltip"), None),
+            Self::Contrast => (
+                t!("inspector.contrast_tooltip"),
+                hints(t!("inspector.contrast_soft"), t!("inspector.contrast_hard")),
+            ),
+            Self::Highlights => (
+                t!("inspector.highlights_tooltip"),
+                hints(
+                    t!("inspector.highlights_lower"),
+                    t!("inspector.highlights_raise"),
+                ),
+            ),
+            Self::Shadows => (
+                t!("inspector.shadows_tooltip"),
+                hints(t!("inspector.shadows_deepen"), t!("inspector.shadows_lift")),
+            ),
+            Self::Saturation => (
+                t!("inspector.saturation_tooltip"),
+                hints(
+                    t!("inspector.saturation_less"),
+                    t!("inspector.saturation_more"),
+                ),
+            ),
+            Self::ColorDepth => (t!("inspector.color_depth_tooltip"), None),
+            Self::Grain => (t!("inspector.reset_hint"), None),
+        };
+        let action = (self == Self::NegativeExposure).then(|| {
+            (
+                SharedString::from(t!("inspector.auto_exposure")),
+                SharedString::from(t!("inspector.auto_exposure_tooltip")),
+            )
+        });
+        ParamTexts {
+            label: self.label(),
+            accessibility_label: self.accessibility_label(),
+            tooltip: tooltip.into(),
+            hints,
+            action,
+        }
+    }
+
     fn get(self, state: &EditState) -> f64 {
         match self {
             Self::NegativeExposure => state.film.exposure,
@@ -280,6 +365,28 @@ impl Param {
             Self::BwGrade => &mut state.print.bw_grade,
         };
         *field = value;
+    }
+}
+
+/// 一个参数控件上随界面语言变的文字。
+struct ParamTexts {
+    label: SharedString,
+    accessibility_label: SharedString,
+    tooltip: SharedString,
+    hints: Option<(SharedString, SharedString)>,
+    /// 标签旁动作按钮的文字和悬停说明（只有负片曝光的「自动测光」）。
+    action: Option<(SharedString, SharedString)>,
+}
+
+impl ParamTexts {
+    fn apply(self, ctrl: &mut ParamControl) {
+        ctrl.set_texts(
+            self.label,
+            self.accessibility_label,
+            self.tooltip,
+            self.hints,
+            self.action,
+        );
     }
 }
 
@@ -404,78 +511,16 @@ impl Editor {
                         window,
                         cx,
                     );
-                    match param {
-                        Param::NegativeExposure => {
-                            ctrl.with_tooltip(t!("inspector.reset_hint")).with_action(
-                                "auto-exposure",
-                                t!("inspector.auto_exposure"),
-                                t!("inspector.auto_exposure_tooltip"),
-                            )
-                        }
-                        Param::PrintExposure => ctrl
-                            .with_tooltip(t!("inspector.print_exposure_tooltip"))
-                            .with_hints(
-                                t!("inspector.print_lighter"),
-                                t!("inspector.print_darker"),
-                            ),
-                        Param::Cyan => ctrl
-                            .with_tooltip(t!("inspector.reset_hint"))
-                            .with_accent(FilterAccent::Cyan)
-                            .with_hints(
-                                t!("inspector.filter_more_cyan"),
-                                t!("inspector.filter_more_red"),
-                            ),
-                        Param::Magenta => ctrl
-                            .with_tooltip(t!("inspector.reset_hint"))
-                            .with_accent(FilterAccent::Magenta)
-                            .with_hints(
-                                t!("inspector.filter_more_magenta"),
-                                t!("inspector.filter_more_green"),
-                            ),
-                        Param::Yellow => ctrl
-                            .with_tooltip(t!("inspector.reset_hint"))
-                            .with_accent(FilterAccent::Yellow)
-                            .with_hints(
-                                t!("inspector.filter_more_yellow"),
-                                t!("inspector.filter_more_blue"),
-                            ),
-                        Param::BwGrade => ctrl
-                            .with_tooltip(t!("inspector.bw_grade_tooltip"))
-                            .with_hints(t!("inspector.grade_soft"), t!("inspector.grade_hard")),
-                        Param::Temperature => ctrl
-                            .with_tooltip(t!("inspector.temperature_tooltip"))
-                            .with_hints(t!("inspector.temp_cool"), t!("inspector.temp_warm")),
-                        Param::Tint => ctrl
-                            .with_tooltip(t!("inspector.tint_tooltip"))
-                            .with_hints(t!("inspector.tint_green"), t!("inspector.tint_magenta")),
-                        Param::Halation => ctrl.with_tooltip(t!("inspector.halation_tooltip")),
-                        Param::Contrast => ctrl
-                            .with_tooltip(t!("inspector.contrast_tooltip"))
-                            .with_hints(
-                                t!("inspector.contrast_soft"),
-                                t!("inspector.contrast_hard"),
-                            ),
-                        Param::Highlights => ctrl
-                            .with_tooltip(t!("inspector.highlights_tooltip"))
-                            .with_hints(
-                                t!("inspector.highlights_lower"),
-                                t!("inspector.highlights_raise"),
-                            ),
-                        Param::Shadows => ctrl
-                            .with_tooltip(t!("inspector.shadows_tooltip"))
-                            .with_hints(
-                                t!("inspector.shadows_deepen"),
-                                t!("inspector.shadows_lift"),
-                            ),
-                        Param::Saturation => ctrl
-                            .with_tooltip(t!("inspector.saturation_tooltip"))
-                            .with_hints(
-                                t!("inspector.saturation_less"),
-                                t!("inspector.saturation_more"),
-                            ),
-                        Param::ColorDepth => ctrl.with_tooltip(t!("inspector.color_depth_tooltip")),
-                        Param::Grain => ctrl.with_tooltip(t!("inspector.reset_hint")),
-                    }
+                    let ctrl = match param {
+                        Param::NegativeExposure => ctrl.with_action("auto-exposure", "", ""),
+                        Param::Cyan => ctrl.with_accent(FilterAccent::Cyan),
+                        Param::Magenta => ctrl.with_accent(FilterAccent::Magenta),
+                        Param::Yellow => ctrl.with_accent(FilterAccent::Yellow),
+                        _ => ctrl,
+                    };
+                    let mut ctrl = ctrl;
+                    param.texts().apply(&mut ctrl);
+                    ctrl
                 });
                 subscriptions.push(cx.subscribe_in(
                     &control,
@@ -512,13 +557,16 @@ impl Editor {
             },
         ));
 
-        let export_options = cx.new(|_| ExportDialogState::new());
+        let export_options = cx.new(|cx| {
+            ExportDialogState::new(&cx.try_global::<AppSettings>().copied().unwrap_or_default())
+        });
         let settings_page = cx.new(|cx| SettingsPage::new(window, cx));
         subscriptions.push(cx.subscribe_in(
             &settings_page,
             window,
             |this, _, event: &SettingsPageEvent, window, cx| match *event {
                 SettingsPageEvent::OpenAbout => this.open_about(window, cx),
+                SettingsPageEvent::LanguageChanged => this.relocalize(cx),
             },
         ));
         let app_settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
@@ -634,12 +682,28 @@ impl Editor {
         about::open_about_dialog(self.library.clone(), window, cx);
     }
 
+    /// 界面语言切换后：重建菜单，换掉缓存在参数控件里的文字，再重画全部窗口。
+    /// 其余文字都在 `render` 里现取，重画就会换。
+    fn relocalize(&mut self, cx: &mut Context<Self>) {
+        crate::app::set_app_menus(cx);
+        for (param, control) in &self.params {
+            let texts = param.texts();
+            control.update(cx, |ctrl, cx| {
+                texts.apply(ctrl);
+                cx.notify();
+            });
+        }
+        if let Some(state) = self.document.as_ref().map(|doc| doc.state().clone()) {
+            self.sync_stock_mode(&state, cx);
+        }
+        cx.refresh_windows();
+    }
+
     /// 展开或折叠左侧胶片工坊栏（⌘B / Ctrl+B），并持久化偏好。
     pub fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.fixed_preview.is_some() {
             return;
         }
-        self.panels_before_tab = None;
         self.sidebar_open = !self.sidebar_open;
         self.refresh_stale_thumbnails(cx);
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
@@ -656,7 +720,6 @@ impl Editor {
         if self.fixed_preview.is_some() {
             return;
         }
-        self.panels_before_tab = None;
         self.filmstrip_open = !self.filmstrip_open;
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         settings.filmstrip_visible = self.filmstrip_open;
@@ -691,16 +754,16 @@ impl Editor {
         if self.fixed_preview.is_some() {
             return;
         }
-        if let Some((prev_sidebar, prev_filmstrip)) = self.panels_before_tab.take() {
-            self.sidebar_open = prev_sidebar;
-            self.filmstrip_open = prev_filmstrip;
-        } else if self.sidebar_open || self.filmstrip_open {
+        // 和 Web 端同一套规则：左栏或照片条有一个开着就全部收起并记下原样；都收着时恢复记下的样子
+        // （没记过就两个都打开）。
+        if self.sidebar_open || self.filmstrip_open {
             self.panels_before_tab = Some((self.sidebar_open, self.filmstrip_open));
             self.sidebar_open = false;
             self.filmstrip_open = false;
         } else {
-            self.sidebar_open = true;
-            self.filmstrip_open = true;
+            let (prev_sidebar, prev_filmstrip) = self.panels_before_tab.unwrap_or((true, true));
+            self.sidebar_open = prev_sidebar;
+            self.filmstrip_open = prev_filmstrip;
         }
         self.refresh_stale_thumbnails(cx);
         cx.notify();
@@ -802,6 +865,7 @@ impl Editor {
             .update(cx, |select, cx| select.set_selected_index(None, window, cx));
         self.show_values(&state, window, cx);
         self.commit(state, window, cx);
+        window.push_notification(Notification::info(t!("editor.reset_done")), cx);
     }
 
     /// 复位至适应视口（⌘0 / Ctrl+0）。
@@ -1484,6 +1548,10 @@ impl Editor {
                         } else {
                             editor.show_values(&state, window, cx);
                             editor.commit(state, window, cx);
+                            window.push_notification(
+                                Notification::info(t!("editor.auto_exposed", ev = format_ev(ev))),
+                                cx,
+                            );
                         }
                     }
                     Ok(None) => {}
@@ -1736,6 +1804,7 @@ impl Editor {
                 self.warn_missing_stocks(&state, window, cx);
                 self.show_values(&state, window, cx);
                 self.commit(state, window, cx);
+                window.push_notification(Notification::info(t!("preset.applied", name = name)), cx);
             }
             Err(error) => {
                 log::warn!("读取预设 {name} 失败：{error}");
@@ -4409,6 +4478,12 @@ fn frame_text(frame: Frame) -> (SharedString, SharedString) {
         Frame::F6x7 => ("67".into(), t!("inspector.frame_6x7").into()),
         Frame::F6x9 => ("69".into(), t!("inspector.frame_6x9").into()),
     }
+}
+
+/// 自动测光提示里的曝光值：正数带 `+`，两位小数（和 Web 端的提示一致）。
+fn format_ev(ev: f64) -> String {
+    let sign = if ev > 0.0 { "+" } else { "" };
+    format!("{sign}{ev:.2}")
 }
 
 fn file_name(path: &std::path::Path) -> String {

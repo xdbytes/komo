@@ -22,6 +22,10 @@ export interface StudioSettings {
   includeExposureInPreset: boolean;
   exportFormat: ExportFormat;
   exportSpace: ExportSpace;
+  /** 左侧胶片工坊栏、底部照片条、右侧参数工坊栏是否展开（手动开合时记下，和桌面端一致）。 */
+  sidebarVisible: boolean;
+  filmstripVisible: boolean;
+  inspectorVisible: boolean;
 }
 
 const STORAGE_KEY = 'spektrum.web.settings.v1';
@@ -32,6 +36,9 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   includeExposureInPreset: false,
   exportFormat: 'jpeg8',
   exportSpace: 'srgb',
+  sidebarVisible: true,
+  filmstripVisible: true,
+  inspectorVisible: true,
 };
 
 export function loadStudioSettings(): StudioSettings {
@@ -56,16 +63,35 @@ export function loadStudioSettings(): StudioSettings {
     if (exportFormat === 'jpeg8' && exportSpace === 'adobe_rgb') {
       exportSpace = 'display_p3';
     }
+    const visible = (v: unknown) => (typeof v === 'boolean' ? v : true);
     return {
       appearance,
       stageMat,
       includeExposureInPreset,
       exportFormat,
       exportSpace,
+      sidebarVisible: visible(parsed.sidebarVisible),
+      filmstripVisible: visible(parsed.filmstripVisible),
+      inspectorVisible: visible(parsed.inspectorVisible),
     };
   } catch {
     return DEFAULT_SETTINGS;
   }
+}
+
+/**
+ * 「恢复默认设置」（和桌面端一致）：外观、观片舱衬底与“套用预设含曝光”回到默认；
+ * 面板开合、上次导出选项与界面语言保持不变。
+ */
+export function resetStudioSettings(current: StudioSettings): StudioSettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    exportFormat: current.exportFormat,
+    exportSpace: current.exportSpace,
+    sidebarVisible: current.sidebarVisible,
+    filmstripVisible: current.filmstripVisible,
+    inspectorVisible: current.inspectorVisible,
+  };
 }
 
 export function saveStudioSettings(settings: StudioSettings): void {

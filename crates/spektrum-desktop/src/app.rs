@@ -57,55 +57,7 @@ pub fn run(options: RunOptions) -> Result<()> {
             cx.on_action(|_: &Quit, cx| cx.quit());
             bind_keys(cx);
             // 先绑快捷键再建菜单：菜单建的时候读快捷键表。
-            cx.set_menus([
-                Menu {
-                    name: "Spektrum".into(),
-                    items: vec![
-                        MenuItem::action(t!("menu.app_about"), About),
-                        MenuItem::separator(),
-                        MenuItem::action(t!("menu.app_settings"), OpenSettings),
-                        MenuItem::separator(),
-                        MenuItem::action(t!("menu.app_quit"), Quit),
-                    ],
-                    disabled: false,
-                },
-                Menu {
-                    name: t!("menu.file").into(),
-                    items: vec![
-                        MenuItem::action(t!("command.open"), Open),
-                        MenuItem::action(t!("command.export"), Export),
-                    ],
-                    disabled: false,
-                },
-                Menu {
-                    name: t!("menu.edit").into(),
-                    items: vec![
-                        MenuItem::action(t!("command.undo"), Undo),
-                        MenuItem::action(t!("command.redo"), Redo),
-                        MenuItem::separator(),
-                        MenuItem::action(t!("command.copy_settings"), CopySettings),
-                        MenuItem::action(t!("command.paste_settings"), PasteSettings),
-                        MenuItem::separator(),
-                        MenuItem::action(t!("command.reset_all"), ResetAll),
-                    ],
-                    disabled: false,
-                },
-                Menu {
-                    name: t!("menu.view").into(),
-                    items: vec![
-                        MenuItem::action(t!("command.toggle_sidebar"), ToggleSidebar),
-                        MenuItem::action(t!("command.toggle_filmstrip"), ToggleFilmstrip),
-                        MenuItem::action(t!("command.toggle_inspector"), ToggleInspector),
-                        MenuItem::separator(),
-                        MenuItem::action(t!("command.prev_photo"), PrevPhoto),
-                        MenuItem::action(t!("command.next_photo"), NextPhoto),
-                        MenuItem::separator(),
-                        MenuItem::action(t!("command.zoom_fit"), ZoomFit),
-                        MenuItem::action(t!("command.zoom_toggle_menu"), ToggleZoom),
-                    ],
-                    disabled: false,
-                },
-            ]);
+            set_app_menus(cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
@@ -155,6 +107,59 @@ pub fn run(options: RunOptions) -> Result<()> {
             let _ = gpu_description;
         });
     Ok(())
+}
+
+/// 建应用菜单（界面语言切换后再调用一次刷新菜单文字）。要在绑快捷键之后调用：菜单建的时候读快捷键表。
+pub fn set_app_menus(cx: &mut App) {
+    cx.set_menus([
+        Menu {
+            name: "Spektrum".into(),
+            items: vec![
+                MenuItem::action(t!("menu.app_about"), About),
+                MenuItem::separator(),
+                MenuItem::action(t!("menu.app_settings"), OpenSettings),
+                MenuItem::separator(),
+                MenuItem::action(t!("menu.app_quit"), Quit),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: t!("menu.file").into(),
+            items: vec![
+                MenuItem::action(t!("command.open"), Open),
+                MenuItem::action(t!("command.export"), Export),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: t!("menu.edit").into(),
+            items: vec![
+                MenuItem::action(t!("command.undo"), Undo),
+                MenuItem::action(t!("command.redo"), Redo),
+                MenuItem::separator(),
+                MenuItem::action(t!("command.copy_settings"), CopySettings),
+                MenuItem::action(t!("command.paste_settings"), PasteSettings),
+                MenuItem::separator(),
+                MenuItem::action(t!("command.reset_all"), ResetAll),
+            ],
+            disabled: false,
+        },
+        Menu {
+            name: t!("menu.view").into(),
+            items: vec![
+                MenuItem::action(t!("command.toggle_sidebar"), ToggleSidebar),
+                MenuItem::action(t!("command.toggle_filmstrip"), ToggleFilmstrip),
+                MenuItem::action(t!("command.toggle_inspector"), ToggleInspector),
+                MenuItem::separator(),
+                MenuItem::action(t!("command.prev_photo"), PrevPhoto),
+                MenuItem::action(t!("command.next_photo"), NextPhoto),
+                MenuItem::separator(),
+                MenuItem::action(t!("command.zoom_fit"), ZoomFit),
+                MenuItem::action(t!("command.zoom_toggle_menu"), ToggleZoom),
+            ],
+            disabled: false,
+        },
+    ]);
 }
 
 fn bind_keys(cx: &mut App) {

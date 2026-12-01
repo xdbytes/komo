@@ -2,7 +2,7 @@
 
 统计显示编码输出纹理（8 位 sRGB / Display P3）的 64 档 RGB 与亮度直方图及暗部/高光溢出标记。
 
-- 用途：供零拷贝上屏的 Web 端（`spektrum-web-render`）与移动端外壳（iOS / 鸿蒙 / 安卓）在 GPU 端直接完成统计，仅回读 1,040 字节缓冲即可绘制实时直方图，避免为了直方图将整张预览帧读回 CPU；算法口径与桌面端 `crates/spektrum-desktop/src/ui/histogram.rs` 一致（D-37）。
+- 用途：供零拷贝上屏的 Web 端（`spektrum-web-render`）与移动端外壳（iOS / 鸿蒙 / 安卓）在 GPU 端直接完成统计，仅回读 1,040 字节缓冲即可绘制实时直方图，避免为了直方图将整张预览帧读回 CPU；2026-12-01 起桌面端（`crates/spektrum-desktop/src/preview/renderer.rs`）也改用本模块的 `GpuHistogram`，在读回预览帧的同一次提交里统计，三端同一份实现（D-37；AGENTS.md 双端平行同步）。
 - 代码：`crates/spektrum-core/src/histogram/`。参考实现 `reference.rs`，GPU 版本 `histogram.wgsl` + `gpu.rs`，测试 `tests.rs`。
 - 版本：v1（2026-11-25，iOS-M0）。
 
@@ -41,7 +41,7 @@ py = ⌊(gy · H + ⌊H / 2⌋) / grid_h⌋
 luma = (54 · r + 183 · g + 19 · b) >> 8
 ```
 
-（Rec.709 整数亮度近似，`54 + 183 + 19 = 256`，与桌面端一致）。四个量各右移 2 位（`code >> 2`）落入 `0..64` 档计数加一。若 `r == 0 || g == 0 || b == 0`，`shadow_hits += 1`；若 `r == 255 || g == 255 || b == 255`，`highlight_hits += 1`；`samples += 1`。
+（Rec.709 整数亮度近似，`54 + 183 + 19 = 256`）。四个量各右移 2 位（`code >> 2`）落入 `0..64` 档计数加一。若 `r == 0 || g == 0 || b == 0`，`shadow_hits += 1`；若 `r == 255 || g == 255 || b == 255`，`highlight_hits += 1`；`samples += 1`。
 
 ### 2.3 归一化与溢出判定 `HistogramRaw::normalize`
 

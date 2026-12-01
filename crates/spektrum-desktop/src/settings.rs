@@ -1,12 +1,15 @@
 //! 用户通用设置（AGENTS.md 底线 4：只写用户目录 `<用户目录>/settings.toml`，不写程序所在目录）。
 //!
 //! 轻量手写键值格式，不引入额外依赖；包含外观主题（银白浅色 / 暗钛深色 / 跟随系统）、
-//! 照片观片舱中性衬底明暗与工作区面板开关。
+//! 照片观片舱中性衬底明暗、工作区面板开关、界面语言与上次导出选项（和 Web 端的浏览器本地设置一一对应）。
 
 use std::fs;
 use std::path::PathBuf;
 
 use gpui_kit::Global;
+use spektrum_core::export_encode::ExportSpace;
+
+use crate::export::ExportFormat;
 
 use crate::sidecar::{user_dir, write_user_file};
 
@@ -93,6 +96,66 @@ impl StageMatTone {
     }
 }
 
+/// 界面语言（UX-08）：没手动选过时跟随系统，选过后固定为所选语言（和 Web 端一样可随时手动切换）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LanguagePref {
+    #[default]
+    System,
+    Chinese,
+    English,
+}
+
+impl LanguagePref {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Chinese => "zh-CN",
+            Self::English => "en",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        match text.trim().trim_matches('"') {
+            "system" => Some(Self::System),
+            "zh-CN" => Some(Self::Chinese),
+            "en" => Some(Self::English),
+            _ => None,
+        }
+    }
+}
+
+fn export_format_str(format: ExportFormat) -> &'static str {
+    match format {
+        ExportFormat::Jpeg8 => "jpeg8",
+        ExportFormat::Tiff16 => "tiff16",
+    }
+}
+
+fn parse_export_format(text: &str) -> Option<ExportFormat> {
+    match text.trim().trim_matches('"') {
+        "jpeg8" => Some(ExportFormat::Jpeg8),
+        "tiff16" => Some(ExportFormat::Tiff16),
+        _ => None,
+    }
+}
+
+fn export_space_str(space: ExportSpace) -> &'static str {
+    match space {
+        ExportSpace::Srgb => "srgb",
+        ExportSpace::DisplayP3 => "display_p3",
+        ExportSpace::AdobeRgb => "adobe_rgb",
+    }
+}
+
+fn parse_export_space(text: &str) -> Option<ExportSpace> {
+    match text.trim().trim_matches('"') {
+        "srgb" => Some(ExportSpace::Srgb),
+        "display_p3" => Some(ExportSpace::DisplayP3),
+        "adobe_rgb" => Some(ExportSpace::AdobeRgb),
+        _ => None,
+    }
+}
+
 /// Spektrum 桌面端通用用户设置（作为 GPUI `Global` 供主题与界面读取）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AppSettings {
@@ -107,6 +170,12 @@ pub struct AppSettings {
     pub filmstrip_visible: bool,
     /// 套用预设或粘贴参数时是否一并覆盖负片曝光（默认 `false`，仅应用胶片/印放/效果风格）。
     pub apply_exposure_on_preset: bool,
+    /// 界面语言。
+    pub language: LanguagePref,
+    /// 上次在导出对话框里选的格式（下次打开沿用）。
+    pub export_format: ExportFormat,
+    /// 上次在导出对话框里选的色彩空间（JPEG 不支持 Adobe RGB，读入时回退 Display P3）。
+    pub export_space: ExportSpace,
 }
 
 impl Default for AppSettings {
@@ -118,6 +187,9 @@ impl Default for AppSettings {
             inspector_visible: true,
             filmstrip_visible: true,
             apply_exposure_on_preset: false,
+            language: LanguagePref::System,
+            export_format: ExportFormat::Jpeg8,
+            export_space: ExportSpace::Srgb,
         }
     }
 }
@@ -153,13 +225,16 @@ impl AppSettings {
 
     pub fn to_toml(self) -> String {
         format!(
-            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\n",
+            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\n",
             self.appearance.as_str(),
             self.stage_mat.as_str(),
             self.sidebar_visible,
             self.inspector_visible,
             self.filmstrip_visible,
             self.apply_exposure_on_preset,
+            self.language.as_str(),
+            export_format_str(self.export_format),
+            export_space_str(self.export_space),
         )
     }
 
@@ -203,9 +278,27 @@ impl AppSettings {
                     "false" => settings.apply_exposure_on_preset = false,
                     _ => {}
                 },
+                "language" => {
+                    if let Some(language) = LanguagePref::parse(value) {
+                        settings.language = language;
+                    }
+                }
+                "export_format" => {
+                    if let Some(format) = parse_export_format(value) {
+                        settings.export_format = format;
+                    }
+                }
+                "export_space" => {
+                    if let Some(space) = parse_export_space(value) {
+                        settings.export_space = space;
+                    }
+                }
                 // 旧版 settings.toml 中的 `glass_transparency` 等字段静默忽略，确保无缝升级。
                 _ => {}
             }
+        }
+        if !settings.export_format.supports_space(settings.export_space) {
+            settings.export_space = ExportSpace::DisplayP3;
         }
         settings
     }
@@ -213,7 +306,10 @@ impl AppSettings {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppSettings, AppearanceMode, StageMatTone};
+    use spektrum_core::export_encode::ExportSpace;
+
+    use super::{AppSettings, AppearanceMode, LanguagePref, StageMatTone};
+    use crate::export::ExportFormat;
 
     #[test]
     fn settings_round_trip_and_legacy_ignore() {
@@ -224,6 +320,9 @@ mod tests {
             inspector_visible: false,
             filmstrip_visible: false,
             apply_exposure_on_preset: true,
+            language: LanguagePref::English,
+            export_format: ExportFormat::Tiff16,
+            export_space: ExportSpace::AdobeRgb,
         };
         let toml = original.to_toml();
         let parsed = AppSettings::from_toml(&toml);
@@ -238,5 +337,13 @@ mod tests {
         assert!(legacy.filmstrip_visible);
         assert!(legacy.inspector_visible);
         assert!(!legacy.apply_exposure_on_preset);
+        assert_eq!(legacy.language, LanguagePref::System);
+        assert_eq!(legacy.export_format, ExportFormat::Jpeg8);
+        assert_eq!(legacy.export_space, ExportSpace::Srgb);
+
+        // JPEG 不支持 Adobe RGB：读入时回退 Display P3（和 Web 端相同）。
+        let jpeg_adobe =
+            AppSettings::from_toml("export_format = \"jpeg8\"\nexport_space = \"adobe_rgb\"\n");
+        assert_eq!(jpeg_adobe.export_space, ExportSpace::DisplayP3);
     }
 }

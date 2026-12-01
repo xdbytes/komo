@@ -21,6 +21,7 @@ import {
   applyStudioSettingsToDom,
   loadStudioSettings,
   nextStageMat,
+  resetStudioSettings,
   saveStudioSettings,
 } from './state/settings';
 import type { StudioSettings } from './state/settings';
@@ -45,6 +46,7 @@ import {
 import type { PresetRecord } from './storage/presets';
 import { TitleBar } from './components/chrome/TitleBar';
 import { AboutDialog } from './components/dialogs/AboutDialog';
+import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { ExportDialog } from './components/dialogs/ExportDialog';
 import { DeletePresetDialog, SavePresetDialog } from './components/dialogs/PresetDialogs';
 import { MobileGuidePage } from './components/fallback/MobileGuidePage';
@@ -157,9 +159,10 @@ export function App() {
   );
 
   // ── 面板折叠状态（支持 Tab 沉浸模式记忆） ────────────────────────────────
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [filmstripOpen, setFilmstripOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  // 初始开合沿用上次手动开合的结果（和桌面端一样记在设置里；Tab 沉浸看图不改记录）。
+  const [sidebarOpen, setSidebarOpen] = useState(() => settings.sidebarVisible);
+  const [filmstripOpen, setFilmstripOpen] = useState(() => settings.filmstripVisible);
+  const [inspectorOpen, setInspectorOpen] = useState(() => settings.inspectorVisible);
   const preZenPanelsRef = useRef<{ sidebar: boolean; filmstrip: boolean } | null>(null);
 
   // ── 引擎与编辑状态 ────────────────────────────────────────────────────────
@@ -267,6 +270,7 @@ export function App() {
   // 导出弹窗与流式落盘进度
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [aboutDialogOpen, setAboutDialogOpen] = useState(false);
+  const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [exportFileName, setExportFileName] = useState('');
   const [isExporting, setIsExporting] = useState(false);
@@ -325,6 +329,26 @@ export function App() {
 
   const updateSettings = useCallback((patch: Partial<StudioSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    const next = !sidebarOpen;
+    setSidebarOpen(next);
+    updateSettings({ sidebarVisible: next });
+  }, [sidebarOpen, updateSettings]);
+  const toggleFilmstrip = useCallback(() => {
+    const next = !filmstripOpen;
+    setFilmstripOpen(next);
+    updateSettings({ filmstripVisible: next });
+  }, [filmstripOpen, updateSettings]);
+  const toggleInspector = useCallback(() => {
+    const next = !inspectorOpen;
+    setInspectorOpen(next);
+    updateSettings({ inspectorVisible: next });
+  }, [inspectorOpen, updateSettings]);
+
+  const resetSettingsToDefaults = useCallback(() => {
+    setSettings((prev) => resetStudioSettings(prev));
   }, []);
 
   const cycleStageMat = useCallback(() => {
@@ -1236,7 +1260,7 @@ export function App() {
       const ev = await eng.transport.computeAutoExposure();
       await commitState({ ...cur, film: { ...cur.film, exposure: ev } });
       const sign = ev > 0 ? '+' : '';
-      showToast(t('web.auto_exposed_toast', { ev: `${sign}${ev.toFixed(2)}` }));
+      showToast(t('editor.auto_exposed', { ev: `${sign}${ev.toFixed(2)}` }));
     } catch (err) {
       showToast(
         t('editor.auto_exposure_failed', {
@@ -1311,7 +1335,7 @@ export function App() {
     try {
       const toml = await eng.transport.exportToml();
       await navigator.clipboard.writeText(toml);
-      showToast(t('web.copied_toast'));
+      showToast(t('clipboard.copied'));
     } catch {
       showToast(t('web.copy_clipboard_denied'));
     }
@@ -1347,7 +1371,7 @@ export function App() {
         return;
       }
       await applyExternalState(parsed.state);
-      showToast(t('web.pasted_toast'));
+      showToast(t('clipboard.pasted'));
     } catch (err) {
       showToast(
         t('clipboard.invalid', { detail: err instanceof Error ? err.message : String(err) }),
@@ -1373,7 +1397,7 @@ export function App() {
     setEditState(snap.state);
     setSelectedPresetName('');
     void persistCurrentSidecar(snap.state);
-    showToast(t('web.reset_done_toast'));
+    showToast(t('editor.reset_done'));
   }, [photoMeta, persistCurrentSidecar, showToast, t]);
 
   // ── 预设管理操作（选择 / 保存 / 删除 / 导入 .spektrum / 导出 .spektrum / 复制配方链接） ──
@@ -1400,7 +1424,7 @@ export function App() {
       }
       await applyExternalState(parsed.state);
       setSelectedPresetName(name);
-      showToast(t('web.preset_applied_toast', { name }));
+      showToast(t('preset.applied', { name }));
     },
     [presets, photoMeta, applyExternalState, showToast, t],
   );
@@ -1695,7 +1719,9 @@ export function App() {
     (delta: -1 | 1) => {
       if (entries.length < 2) return;
       const curIdx = entries.findIndex((e) => e.key === activeEntryKey);
-      const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + entries.length) % entries.length;
+      // 到第一张或最后一张就停（和桌面端一致，不首尾循环）。
+      const nextIdx = curIdx < 0 ? 0 : curIdx + delta;
+      if (nextIdx < 0 || nextIdx >= entries.length) return;
       const target = entries[nextIdx];
       if (target) void openPhotoEntry(target);
     },
@@ -1714,7 +1740,15 @@ export function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (exportDialogOpen || savePresetOpen || deletePresetTarget) return;
+      if (
+        exportDialogOpen ||
+        savePresetOpen ||
+        deletePresetTarget ||
+        settingsDialogOpen ||
+        aboutDialogOpen
+      ) {
+        return;
+      }
       if (isTypingTarget(e.target)) return;
 
       const mod = e.metaKey || e.ctrlKey;
@@ -1755,15 +1789,18 @@ export function App() {
         if (canExport && !isExporting) {
           setExportDialogOpen(true);
         }
+      } else if (key === ',' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setSettingsDialogOpen(true);
       } else if (key === 'b' && e.altKey && !e.shiftKey) {
         e.preventDefault();
-        setInspectorOpen((v) => !v);
+        toggleInspector();
       } else if (key === 'b' && e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setFilmstripOpen((v) => !v);
+        toggleFilmstrip();
       } else if (key === 'b' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setSidebarOpen((v) => !v);
+        toggleSidebar();
       } else if (key === 'z' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         void handleUndo();
@@ -1814,9 +1851,14 @@ export function App() {
     exportDialogOpen,
     savePresetOpen,
     deletePresetTarget,
+    settingsDialogOpen,
+    aboutDialogOpen,
     photoMeta,
     canExport,
     isExporting,
+    toggleSidebar,
+    toggleFilmstrip,
+    toggleInspector,
     handleCompareOriginalChange,
     toggleZenPanels,
     navigateFilmstrip,
@@ -1967,9 +2009,9 @@ export function App() {
           sidebarOpen={sidebarOpen}
           filmstripOpen={filmstripOpen}
           inspectorOpen={inspectorOpen}
-          onToggleSidebar={() => setSidebarOpen((v) => !v)}
-          onToggleFilmstrip={() => setFilmstripOpen((v) => !v)}
-          onToggleInspector={() => setInspectorOpen((v) => !v)}
+          onToggleSidebar={toggleSidebar}
+          onToggleFilmstrip={toggleFilmstrip}
+          onToggleInspector={toggleInspector}
           onOpenFileClick={triggerFilePicker}
           isOpening={isOpening}
           hasPhoto={Boolean(photoMeta)}
@@ -1981,8 +2023,8 @@ export function App() {
           isExporting={isExporting}
           onOpenExportDialog={() => setExportDialogOpen(true)}
           onOpenAboutDialog={() => setAboutDialogOpen(true)}
+          onOpenSettings={() => setSettingsDialogOpen(true)}
           resolvedTheme={resolvedTheme}
-          settings={settings}
           onUpdateSettings={updateSettings}
         />
 
@@ -2129,6 +2171,17 @@ export function App() {
       )}
 
       {/* 保存 / 删除预设弹窗与关于弹窗 */}
+      <SettingsDialog
+        open={settingsDialogOpen}
+        onClose={() => setSettingsDialogOpen(false)}
+        settings={settings}
+        onUpdateSettings={updateSettings}
+        onResetDefaults={resetSettingsToDefaults}
+        onOpenAbout={() => {
+          setSettingsDialogOpen(false);
+          setAboutDialogOpen(true);
+        }}
+      />
       <AboutDialog open={aboutDialogOpen} onClose={() => setAboutDialogOpen(false)} />
       <SavePresetDialog
         open={savePresetOpen}

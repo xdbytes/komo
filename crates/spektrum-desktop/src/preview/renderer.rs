@@ -24,6 +24,7 @@ use spektrum_core::chain;
 use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder};
 use spektrum_core::edit::EditState;
 use spektrum_core::film::FilmLibrary;
+use spektrum_core::histogram::{GpuHistogram, HISTOGRAM_BUFFER_SIZE, HistogramData, HistogramRaw};
 use spektrum_core::input_transform::{InputTransform, SourceColorSpace};
 use spektrum_core::pipeline::{Gpu, Size};
 use spektrum_core::schedule::{
@@ -34,7 +35,6 @@ use spektrum_core::schedule::{
 use super::gpu::GpuContext;
 use super::readback::{MapResult, StagingRing};
 use crate::photo::{self, Photo};
-use crate::ui::HistogramData;
 
 /// 已上传到 GPU 的当前照片句柄（供缩略图渲染、自动测光与分块导出共用，避免重复占显存）。
 #[derive(Clone)]
@@ -306,6 +306,8 @@ struct InFlight {
     render_index: wgpu::SubmissionIndex,
     readback_index: wgpu::SubmissionIndex,
     map_result: MapResult,
+    /// 整幅帧才统计直方图（局部 1:1 渲染不算）：直方图读回缓冲的映射结果。
+    histogram_map: Option<MapResult>,
     submitted: Instant,
 }
 
@@ -320,6 +322,7 @@ struct PreviewChain {
     source_input: Option<InputTransform>,
     gate: DisplayGate,
     staging: StagingRing,
+    histogram: HistogramReadback,
     /// 渲染调度里现在是哪张照片。
     photo: Option<u64>,
 }
@@ -346,6 +349,7 @@ impl PreviewChain {
             source_input: None,
             gate: DisplayGate::new(),
             staging: StagingRing::new(),
+            histogram: HistogramReadback::new(device),
             photo: None,
         }
     }
@@ -428,8 +432,14 @@ impl PreviewChain {
             });
         self.staging
             .encode_copy(slot, &mut encoder, &rendered.texture);
+        let with_histogram = queued.region.is_none();
+        if with_histogram {
+            self.histogram
+                .encode(gpu, &mut encoder, &rendered.texture, slot);
+        }
         let readback_index = gpu.queue.submit([encoder.finish()]);
         let map_result = self.staging.map(slot);
+        let histogram_map = with_histogram.then(|| self.histogram.map(slot));
 
         Some(InFlight {
             seq: rendered.seq,
@@ -443,6 +453,7 @@ impl PreviewChain {
             render_index: rendered.submission,
             readback_index,
             map_result,
+            histogram_map,
             submitted,
         })
     }
@@ -503,8 +514,14 @@ impl PreviewChain {
                 label: Some("preview-original-readback"),
             });
         self.staging.encode_copy(slot, &mut readback, &display_tex);
+        let with_histogram = queued.region.is_none();
+        if with_histogram {
+            self.histogram
+                .encode(gpu, &mut readback, &display_tex, slot);
+        }
         let readback_index = gpu.queue.submit([readback.finish()]);
         let map_result = self.staging.map(slot);
+        let histogram_map = with_histogram.then(|| self.histogram.map(slot));
 
         Some(InFlight {
             seq: queued.engine.seq,
@@ -525,6 +542,7 @@ impl PreviewChain {
             render_index,
             readback_index,
             map_result,
+            histogram_map,
             submitted,
         })
     }
@@ -558,20 +576,23 @@ impl PreviewChain {
         // 读回以后、交给界面之前问：越晚问越准（架构第 3 节）。
         if !self.gate.admit(frame.seq, frame.phase, clock) {
             self.staging.release(frame.slot, &frame.map_result);
+            if let Some(map) = &frame.histogram_map {
+                self.histogram.release(frame.slot, map);
+            }
             waited?;
             return Ok(None);
         }
 
         // 先归还缓冲再处理错误，保证流水线不会卡住。
         let pixels = self.staging.take_pixels(frame.slot, &frame.map_result);
+        let histogram = frame
+            .histogram_map
+            .as_ref()
+            .and_then(|map| self.histogram.take(frame.slot, map));
         waited?;
         let pixels = pixels?;
 
         let (width, height) = (frame.size.width, frame.size.height);
-        let histogram = frame
-            .region
-            .is_none()
-            .then(|| HistogramData::from_bgra(&pixels, width, height));
         let buffer =
             image::RgbaImage::from_raw(width, height, pixels).context("像素字节数和尺寸对不上")?;
         // RenderImage 的字节顺序是 BGRA；显示编码已经按 ChannelOrder::Bgra 写出。
@@ -594,6 +615,88 @@ impl PreviewChain {
                 copied,
             },
         }))
+    }
+}
+
+/// 实时直方图：引擎的 [`GpuHistogram`] 在读回预览帧的同一次提交里统计显示编码输出，
+/// 结果（1,040 字节）拷进和预览读回缓冲一一对应的两块小缓冲轮换读回（和 Web 端同一份实现）。
+struct HistogramReadback {
+    histogram: GpuHistogram,
+    buffers: [wgpu::Buffer; 2],
+}
+
+impl HistogramReadback {
+    fn new(device: &wgpu::Device) -> Self {
+        let buffer = || {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("histogram-readback"),
+                size: HISTOGRAM_BUFFER_SIZE,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        Self {
+            histogram: GpuHistogram::new(device),
+            buffers: [buffer(), buffer()],
+        }
+    }
+
+    /// 录制统计 `texture` 并拷进第 `slot` 块读回缓冲的命令（`slot` 和预览读回缓冲同号）。
+    fn encode(
+        &self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        texture: &wgpu::Texture,
+        slot: usize,
+    ) {
+        self.histogram
+            .record(handles(gpu), encoder, texture, ChannelOrder::Bgra);
+        encoder.copy_buffer_to_buffer(
+            self.histogram.output_buffer(),
+            0,
+            &self.buffers[slot],
+            0,
+            HISTOGRAM_BUFFER_SIZE,
+        );
+    }
+
+    /// 在提交之后调用：请求映射，结果在下一次 `Device::poll` 时写进返回值。
+    fn map(&self, slot: usize) -> MapResult {
+        let result: MapResult = Arc::new(Mutex::new(None));
+        let sink = result.clone();
+        self.buffers[slot].map_async(wgpu::MapMode::Read, .., move |status| {
+            *sink.lock().expect("map 结果锁中毒") = Some(status);
+        });
+        result
+    }
+
+    /// 这一帧不要了：映射成功的话解除映射。
+    fn release(&self, slot: usize, map: &MapResult) {
+        if matches!(map.lock().expect("map 结果锁中毒").take(), Some(Ok(()))) {
+            self.buffers[slot].unmap();
+        }
+    }
+
+    /// 读出归一化后的直方图并解除映射；映射失败时记日志、返回 `None`（这一帧不更新直方图）。
+    fn take(&self, slot: usize, map: &MapResult) -> Option<HistogramData> {
+        match map.lock().expect("map 结果锁中毒").take() {
+            Some(Ok(())) => {}
+            Some(Err(error)) => {
+                log::warn!("直方图读回映射失败: {error}");
+                return None;
+            }
+            None => return None,
+        }
+        let buffer = &self.buffers[slot];
+        let raw = match buffer.slice(..).get_mapped_range() {
+            Ok(mapped) => Some(HistogramRaw::from_bytes(&mapped)),
+            Err(error) => {
+                log::warn!("读取直方图映射内存失败: {error}");
+                None
+            }
+        };
+        buffer.unmap();
+        raw.map(|raw| raw.normalize())
     }
 }
 

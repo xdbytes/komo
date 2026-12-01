@@ -15,7 +15,8 @@ use gpui_kit::*;
 use rust_i18n::t;
 
 use crate::assets::brand_icon_small;
-use crate::settings::{AppSettings, AppearanceMode, StageMatTone};
+use crate::locale;
+use crate::settings::{AppSettings, AppearanceMode, LanguagePref, StageMatTone};
 use crate::sidecar::user_dir;
 use crate::theme::{self, StudioTokens};
 use crate::ui::{InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface, InstrumentTier};
@@ -24,6 +25,8 @@ use crate::ui::{InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface, I
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsPageEvent {
     OpenAbout,
+    /// 界面语言变了：编辑器要刷新菜单和缓存在控件里的文字。
+    LanguageChanged,
 }
 
 /// 打开独立「通用设置」弹窗（`⌘,` / `Ctrl+,` 与顶栏入口）。
@@ -90,11 +93,28 @@ impl SettingsPage {
             sidebar_visible: current.sidebar_visible,
             inspector_visible: current.inspector_visible,
             filmstrip_visible: current.filmstrip_visible,
+            export_format: current.export_format,
+            export_space: current.export_space,
+            // 界面语言不随「恢复默认设置」改变（和 Web 端一致）。
+            language: current.language,
             ..AppSettings::default()
         };
         theme::apply_settings(defaults, window, cx);
         defaults.save();
         self.sync_from_global(window, cx);
+    }
+
+    fn set_language(
+        &mut self,
+        language: LanguagePref,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let before = locale::resolve(current_settings(cx).language);
+        self.update_and_save(|s| s.language = language, window, cx);
+        if locale::apply(language) != before {
+            cx.emit(SettingsPageEvent::LanguageChanged);
+        }
     }
 }
 
@@ -198,6 +218,35 @@ impl Render for SettingsPage {
                         .border_1()
                         .border_color(tokens.hairline_border),
                 )
+                .child(label)
+        };
+
+        let current_locale = locale::resolve(settings.language);
+        let language_option = |id: &'static str, label: Cow<'static, str>, pref: LanguagePref| {
+            let active = locale::resolve(pref) == current_locale;
+            let text_col = if active { fg } else { muted_fg };
+            h_flex()
+                .id(id)
+                .items_center()
+                .px_2p5()
+                .py_1()
+                .rounded(tokens.segment_radius)
+                .border_1()
+                .cursor_pointer()
+                .text_xs()
+                .when(active, |el| el.font_semibold())
+                .when(!active, |el| el.font_medium())
+                .text_color(text_col)
+                .when(active, |el| {
+                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
+                })
+                .when(!active, |el| {
+                    el.border_color(transparent)
+                        .hover(move |s| s.text_color(fg))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.set_language(pref, window, cx);
+                }))
                 .child(label)
         };
 
@@ -325,7 +374,7 @@ impl Render for SettingsPage {
                 t!("settings.workspace_section"),
                 t!("settings.workspace_desc"),
             ))
-            // 界面语言说明（UX-08）
+            // 界面语言（UX-08）：简体中文 / 英文，切换立即生效
             .child(
                 h_flex()
                     .items_center()
@@ -355,13 +404,23 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        InstrumentSurface::badge()
+                        InstrumentSurface::recessed()
+                            .flex()
+                            .flex_row()
                             .flex_none()
-                            .px_2()
-                            .py_0p5()
-                            .text_xs()
-                            .text_color(muted_fg)
-                            .child(t!("settings.language_auto")),
+                            .items_center()
+                            .p(px(2.0))
+                            .gap(px(2.0))
+                            .child(language_option(
+                                "language-zh",
+                                t!("settings.language_zh"),
+                                LanguagePref::Chinese,
+                            ))
+                            .child(language_option(
+                                "language-en",
+                                t!("settings.language_en"),
+                                LanguagePref::English,
+                            )),
                     ),
             )
             .child(InstrumentDivider::horizontal())

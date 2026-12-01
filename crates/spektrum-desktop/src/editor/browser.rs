@@ -35,12 +35,17 @@ pub struct QuickFolder {
     pub path: PathBuf,
 }
 
-/// 按扩展名识别 Spektrum 支持导入的照片格式（对应 IN-01 / IN-02 / IN-03）。
+/// 按扩展名识别照片条要列出的照片格式（对应 IN-01 / IN-02 / IN-03）。
+///
+/// 富士 `.raf` 现在还解不了，但照样列出：点开后由 `spektrum-raw` 给出转线性 DNG 的明确提示，
+/// 和 Web 端一致（AGENTS.md 双端平行同步）。
 pub fn photo_format_tag(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?.to_str()?;
     match ext.to_ascii_lowercase().as_str() {
         "dng" => Some("DNG"),
-        "cr2" | "cr3" | "nef" | "nrw" | "arw" | "rw2" | "orf" | "ori" | "pef" => Some("RAW"),
+        "cr2" | "cr3" | "nef" | "nrw" | "arw" | "rw2" | "orf" | "ori" | "pef" | "raf" => {
+            Some("RAW")
+        }
         "tif" | "tiff" => Some("TIFF"),
         "jpg" | "jpeg" => Some("JPG"),
         "png" => Some("PNG"),
@@ -155,6 +160,7 @@ mod tests {
         assert_eq!(photo_format_tag(Path::new("d.tiff")), Some("TIFF"));
         assert_eq!(photo_format_tag(Path::new("e.JPG")), Some("JPG"));
         assert_eq!(photo_format_tag(Path::new("f.png")), Some("PNG"));
+        assert_eq!(photo_format_tag(Path::new("g.RAF")), Some("RAW"));
         assert_eq!(photo_format_tag(Path::new("notes.txt")), None);
         assert_eq!(photo_format_tag(Path::new("a.dng.spektrum")), None);
     }

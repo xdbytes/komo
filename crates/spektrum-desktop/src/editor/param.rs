@@ -130,25 +130,9 @@ impl ParamControl {
         }
     }
 
-    /// 为标签附带悬停说明（如对暗房术语的简明解释）。
-    pub fn with_tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
-        self.tooltip = Some(tooltip.into());
-        self
-    }
-
     /// 为印放滤色参数附带低饱和光学滤片圆点。
     pub fn with_accent(mut self, accent: FilterAccent) -> Self {
         self.accent = Some(accent);
-        self
-    }
-
-    /// 在滑块轨道下方左右两端附带极简方向提示（如 `亮` / `暗`）。
-    pub fn with_hints(
-        mut self,
-        left: impl Into<SharedString>,
-        right: impl Into<SharedString>,
-    ) -> Self {
-        self.hints = Some((left.into(), right.into()));
         self
     }
 
@@ -205,6 +189,26 @@ impl ParamControl {
             self.label = label;
             self.accessibility_label = accessibility_label;
             cx.notify();
+        }
+    }
+
+    /// 一次换掉随界面语言变的全部文字（建控件时和切换语言时用；调用方负责 `notify`）。
+    /// `action` 只改已挂上的动作按钮的文字，不新增按钮。
+    pub fn set_texts(
+        &mut self,
+        label: SharedString,
+        accessibility_label: SharedString,
+        tooltip: SharedString,
+        hints: Option<(SharedString, SharedString)>,
+        action: Option<(SharedString, SharedString)>,
+    ) {
+        self.label = label;
+        self.accessibility_label = accessibility_label;
+        self.tooltip = Some(tooltip);
+        self.hints = hints;
+        if let (Some(current), Some((label, tooltip))) = (&mut self.action, action) {
+            current.label = label;
+            current.tooltip = tooltip;
         }
     }
 
