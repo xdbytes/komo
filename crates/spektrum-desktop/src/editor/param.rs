@@ -1,9 +1,10 @@
-//! 数值参数的控件：精密滑块与等宽数值框（SIM-03，D-29、D-35）。
+//! 数值参数的控件：精密滑块与等宽数值框（SIM-03，D-29、D-35、D-43）。
 //!
 //! 视觉遵循 `docs/design/desktop-ui.md`：
 //! - 数值框采用等宽字体、无冗余步进图标（键盘上下键仍可精确步进），拖动滑块时数字绝不左右跳动；
 //! - 参数值偏离默认值时，标签旁浮现微小指示圆点；双击标签一键复位至默认值并记一步撤销；
-//! - 印放青/品/黄滤色支持低饱和光学滤片圆点，负片曝光支持标签旁「自动测光」微按钮。
+//! - 印放青/品/黄滤色支持低饱和光学滤片圆点，负片曝光支持标签旁「自动测光」微按钮；
+//! - 色温、色调、印放曝光与滤色的轨道带低饱和方向渐变，轨道下方两端标方向。
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -20,7 +21,8 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_fl
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 pub use spektrum_core::edit::{
-    FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
+    COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
+    TONE, WB,
 };
 
 use crate::assets::studio_icon;
@@ -35,9 +37,13 @@ pub enum FilterAccent {
     Yellow,
 }
 
-/// 滑块轨道方向淡渐变角色（用于暗房反向的印放曝光与 CMY 滤色）。
+/// 滑块轨道方向淡渐变角色（暗房反向的印放曝光与 CMY 滤色，入片前的色温、色调，D-43）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrackGradient {
+    /// 冷蓝—暖琥珀。
+    Temperature,
+    /// 偏绿—偏品。
+    Tint,
     PrintExposure,
     Cyan,
     Magenta,
@@ -67,11 +73,11 @@ pub struct ParamControl {
     label: SharedString,
     /// 读屏软件念的名字：同一面板里有两个“曝光”，这里写全（“负片曝光”）。
     accessibility_label: SharedString,
-    /// 标签悬停解释（例如对 DIR 效应的一句话暗房说明）。
+    /// 标签悬停解释（例如对光晕、色彩深度的一句话说明）。
     tooltip: Option<SharedString>,
     /// 标签前的低饱和光学滤片圆点（仅青/品/黄滤色使用）。
     accent: Option<FilterAccent>,
-    /// 滑块轨道方向淡渐变（印放曝光与 CMY 滤色）。
+    /// 滑块轨道方向淡渐变（色温、色调、印放曝光与 CMY 滤色）。
     gradient: Option<TrackGradient>,
     /// 滑块左右两端极简方向提示（如 `亮` / `暗`、`偏黄` / `偏蓝`）。
     hints: Option<(SharedString, SharedString)>,
@@ -338,6 +344,8 @@ impl Render for ParamControl {
             FilterAccent::Yellow => tokens.filter_yellow,
         });
         let track_gradient = self.gradient.map(|gradient| match gradient {
+            TrackGradient::Temperature => (tokens.slider_temp_cool, tokens.slider_temp_warm),
+            TrackGradient::Tint => (tokens.slider_tint_green, tokens.slider_tint_magenta),
             TrackGradient::PrintExposure => (tokens.slider_print_light, tokens.slider_print_dark),
             TrackGradient::Cyan => (tokens.slider_cyan_left, tokens.slider_cyan_right),
             TrackGradient::Magenta => (tokens.slider_magenta_left, tokens.slider_magenta_right),

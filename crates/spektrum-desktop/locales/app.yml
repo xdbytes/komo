@@ -404,9 +404,42 @@ inspector:
   reversal_exposure:
     zh-CN: 正片曝光
     en: Reversal Exposure
+  temperature:
+    zh-CN: 色温
+    en: Temperature
+  temperature_full:
+    zh-CN: 入片前色温
+    en: White balance temperature
+  temperature_tooltip:
+    zh-CN: 入片前的白平衡：在拍摄白平衡之上再往冷或暖调（相对 D65 的色适应），中灰亮度不变。±100 大致盖住日光卷在钨丝灯下、灯光卷在日光下的偏色。双击复位
+    en: "White balance before the film: shifts cooler or warmer on top of the camera white balance (chromatic adaptation relative to D65); mid-gray brightness stays the same. ±100 roughly covers daylight film under tungsten light and tungsten film in daylight. Double-click to reset"
+  temp_cool:
+    zh-CN: 冷
+    en: Cool
+  temp_warm:
+    zh-CN: 暖
+    en: Warm
+  tint:
+    zh-CN: 色调
+    en: Tint
+  tint_full:
+    zh-CN: 入片前色调
+    en: White balance tint
+  tint_tooltip:
+    zh-CN: 入片前的绿—品偏移，中灰亮度不变。双击复位
+    en: "Green–magenta shift before the film; mid-gray brightness stays the same. Double-click to reset"
+  tint_green:
+    zh-CN: 偏绿
+    en: Green
+  tint_magenta:
+    zh-CN: 偏品
+    en: Magenta
   halation:
     zh-CN: 光晕
     en: Halation
+  halation_tooltip:
+    zh-CN: 片基反射回来的光晕：暗部、中灰和正常肤色不发雾，大片亮处颜色不变，只在强高光、逆光和夜景灯点周围泛出红橙色的晕（黑白负片为单色）。默认 25 按各卷的防光晕背层：电影负片几乎看不出，彩色负片克制；往右拉才明显。双击复位
+    en: "Light reflected back from the film base: shadows, mid-gray and normal skin tones stay clean and large bright areas keep their color; a red-orange glow appears only around strong highlights, backlight and night lights (single-tone on B&W negatives). The default 25 follows each stock’s anti-halation backing: barely visible on motion picture film, subtle on color negatives; drag right for a stronger glow. Double-click to reset"
   halation_strength:
     zh-CN: 光晕强度
     en: Halation strength
@@ -416,6 +449,78 @@ inspector:
   grain_strength:
     zh-CN: 颗粒强度
     en: Grain strength
+  tone_section:
+    zh-CN: 影调与色彩
+    en: Tone & Color
+  contrast:
+    zh-CN: 反差
+    en: Contrast
+  contrast_full:
+    zh-CN: 影调反差
+    en: Tone contrast
+  contrast_tooltip:
+    zh-CN: 以中灰为支点整体加大或减小反差，中灰亮度不变。双击复位
+    en: "Increases or decreases overall contrast around mid-gray; mid-gray brightness stays the same. Double-click to reset"
+  contrast_soft:
+    zh-CN: 柔
+    en: Soft
+  contrast_hard:
+    zh-CN: 硬
+    en: Hard
+  highlights:
+    zh-CN: 高光
+    en: Highlights
+  highlights_full:
+    zh-CN: 高光亮度
+    en: Highlight brightness
+  highlights_tooltip:
+    zh-CN: 只调中灰以上的亮部：往左压低、找回亮处层次，往右提亮。中灰不变，三色同加同减、不偏色。双击复位
+    en: "Adjusts only tones above mid-gray: left lowers them to recover highlight detail, right raises them. Mid-gray stays put and all three channels move together, so colors don’t shift. Double-click to reset"
+  highlights_lower:
+    zh-CN: 压低
+    en: Lower
+  highlights_raise:
+    zh-CN: 提亮
+    en: Raise
+  shadows:
+    zh-CN: 阴影
+    en: Shadows
+  shadows_full:
+    zh-CN: 阴影亮度
+    en: Shadow brightness
+  shadows_tooltip:
+    zh-CN: 只调中灰以下的暗部：往左压暗，往右提亮、找回暗处层次。中灰不变，三色同加同减、不偏色。双击复位
+    en: "Adjusts only tones below mid-gray: left deepens them, right lifts them to open up shadow detail. Mid-gray stays put and all three channels move together, so colors don’t shift. Double-click to reset"
+  shadows_deepen:
+    zh-CN: 压暗
+    en: Deepen
+  shadows_lift:
+    zh-CN: 提亮
+    en: Lift
+  saturation:
+    zh-CN: 色彩
+    en: Saturation
+  saturation_full:
+    zh-CN: 色彩饱和度
+    en: Color saturation
+  saturation_tooltip:
+    zh-CN: 整体减淡或加浓色彩（在 Oklab 里调彩度），色相不变，中性灰不动；最左是灰度。双击复位
+    en: "Mutes or enriches all colors (chroma in Oklab) without changing hue; neutrals stay neutral, and far left is grayscale. Double-click to reset"
+  saturation_less:
+    zh-CN: 减淡
+    en: Muted
+  saturation_more:
+    zh-CN: 浓郁
+    en: Rich
+  color_depth:
+    zh-CN: 色彩深度
+    en: Color Depth
+  color_depth_full:
+    zh-CN: 色彩深度强度
+    en: Color depth strength
+  color_depth_tooltip:
+    zh-CN: 只压深高饱和区域的密度，让浓郁的红、绿更厚实；中性灰和肤色基本不动。双击复位
+    en: "Deepens only highly saturated areas, giving rich reds and greens more density; neutrals and skin tones are left largely untouched. Double-click to reset"
   print_exposure:
     zh-CN: 印放曝光
     en: Print Exposure

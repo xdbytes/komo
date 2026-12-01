@@ -305,6 +305,38 @@ mod tests {
         let _ = fs::remove_dir_all(store.dir());
     }
 
+    /// 第 8 版的旧预设（带场景光源、DIR 和倍率制光晕）经引擎迁移读进来，另存时写成第 9 版（D-43）。
+    #[test]
+    fn loads_format_8_preset_and_saves_format_9() {
+        let store = temp_store();
+        fs::create_dir_all(store.dir()).unwrap();
+        fs::write(
+            store.dir().join("旧预设.spektrum"),
+            "format = 8\napp = \"0.1.0\"\n\n[film]\nstock = \"kodak-portra-400\"\nlight = \"3200K\"\n\
+             exposure = 0.5\nhalation = 2.0\ndir = 0.5\ngrain = 1.5\n\n[print]\nyellow = -5.0\n",
+        )
+        .unwrap();
+        let mut state = store.load("旧预设").unwrap();
+        assert_eq!(state.film.halation, 50.0);
+        assert_eq!(state.film.grain, 1.5);
+        assert_eq!(state.film.temperature, 0.0);
+        assert_eq!(state.tone, Default::default());
+        assert_eq!(state.print.yellow, -5.0);
+
+        state.film.temperature = 40.0;
+        state.tone.highlights = -30.0;
+        store.save("旧预设", &state, true).unwrap();
+        let text = fs::read_to_string(store.dir().join("旧预设.spektrum")).unwrap();
+        assert!(text.starts_with("format = 9\n"), "{text}");
+        assert!(
+            !text.contains("\nlight =") && !text.contains("\ndir ="),
+            "{text}"
+        );
+        assert_eq!(store.load("旧预设").unwrap(), state);
+
+        let _ = fs::remove_dir_all(store.dir());
+    }
+
     #[test]
     fn rejects_invalid_names_and_corrupt_or_newer_files() {
         let store = temp_store();

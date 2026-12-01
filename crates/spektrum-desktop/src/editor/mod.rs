@@ -4,8 +4,8 @@
 //! - 左侧胶片工坊浮卡（可折叠，⌘B / Ctrl+B）：按厂商分组的负片与印放介质实时 GPU 缩略图三列均分网格。
 //! - 中间暗房舞台浮卡：等高 36 px 页头（文件名、尺寸、EXIF 摘要、状态徽标、胶片配方、衬底快切、
 //!   常驻缩放胶囊、按住看原图）、后台导出进度条，以及带装裱呼吸边距的中性暗房画布（支持拖入打开）。
-//! - 右侧参数工坊浮卡（SIM-03，D-29、D-35、D-36）：等高页头（拷贝/粘贴/全部复位），主体为
-//!   极简直方图、「预设（含是否应用曝光选项）」「负片」「印放」三个平铺分组。
+//! - 右侧参数工坊浮卡（SIM-03，D-29、D-35、D-36、D-43）：等高页头（拷贝/粘贴/全部复位），主体为
+//!   极简直方图、「预设（含是否应用曝光选项）」「负片」「影调与色彩」「印放」四个平铺分组。
 //! - 底部照片条浮卡（Filmstrip，可折叠，⌘⇧B / Ctrl+Shift+B）：目录导航与横向异步缩略图选片条。
 //!
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
@@ -118,12 +118,22 @@ actions!(
     ]
 );
 
-/// 面板上的数值参数（SIM-03，D-29、D-35；范围和单位见胶片模型规格第 1.5、13.2、19 节）。
+/// 面板上的数值参数（SIM-03，D-29、D-35、D-43；范围和单位见胶片模型规格第 1.5、13.2、19、27 节）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Param {
     NegativeExposure,
+    /// 入片前色温（第 27.1 节）：冷—暖，黑白负片隐藏。
+    Temperature,
+    /// 入片前色调（第 27.1 节）：偏绿—偏品，黑白负片隐藏。
+    Tint,
     Halation,
     Grain,
+    /// 「影调与色彩」节（第 27.2、27.3 节）：反差、色彩、色彩深度黑白负片隐藏，高光、阴影各模式都有。
+    Contrast,
+    Highlights,
+    Shadows,
+    Saturation,
+    ColorDepth,
     PrintExposure,
     Cyan,
     Magenta,
@@ -133,10 +143,18 @@ enum Param {
 }
 
 impl Param {
-    const ALL: [Self; 8] = [
+    /// 按面板从上到下的顺序。
+    const ALL: [Self; 15] = [
         Self::NegativeExposure,
+        Self::Temperature,
+        Self::Tint,
         Self::Halation,
         Self::Grain,
+        Self::Contrast,
+        Self::Highlights,
+        Self::Shadows,
+        Self::Saturation,
+        Self::ColorDepth,
         Self::PrintExposure,
         Self::Cyan,
         Self::Magenta,
@@ -147,8 +165,11 @@ impl Param {
     fn spec(self) -> ParamSpec {
         match self {
             Self::NegativeExposure => param::NEGATIVE_EXPOSURE,
+            Self::Temperature | Self::Tint => param::WB,
             Self::Halation => param::HALATION,
             Self::Grain => param::GRAIN,
+            Self::Contrast | Self::Highlights | Self::Shadows | Self::Saturation => param::TONE,
+            Self::ColorDepth => param::COLOR_DEPTH,
             Self::PrintExposure => param::PRINT_EXPOSURE,
             Self::Cyan | Self::Magenta | Self::Yellow => param::FILTER,
             Self::BwGrade => param::GRADE,
@@ -159,8 +180,15 @@ impl Param {
     fn label(self) -> SharedString {
         match self {
             Self::NegativeExposure => t!("inspector.negative_exposure"),
+            Self::Temperature => t!("inspector.temperature"),
+            Self::Tint => t!("inspector.tint"),
             Self::Halation => t!("inspector.halation"),
             Self::Grain => t!("inspector.grain"),
+            Self::Contrast => t!("inspector.contrast"),
+            Self::Highlights => t!("inspector.highlights"),
+            Self::Shadows => t!("inspector.shadows"),
+            Self::Saturation => t!("inspector.saturation"),
+            Self::ColorDepth => t!("inspector.color_depth"),
             Self::PrintExposure => t!("inspector.print_exposure"),
             Self::Cyan => t!("inspector.cyan"),
             Self::Magenta => t!("inspector.magenta"),
@@ -174,8 +202,15 @@ impl Param {
     fn accessibility_label(self) -> SharedString {
         match self {
             Self::NegativeExposure => t!("inspector.negative_exposure"),
+            Self::Temperature => t!("inspector.temperature_full"),
+            Self::Tint => t!("inspector.tint_full"),
             Self::Halation => t!("inspector.halation_strength"),
             Self::Grain => t!("inspector.grain_strength"),
+            Self::Contrast => t!("inspector.contrast_full"),
+            Self::Highlights => t!("inspector.highlights_full"),
+            Self::Shadows => t!("inspector.shadows_full"),
+            Self::Saturation => t!("inspector.saturation_full"),
+            Self::ColorDepth => t!("inspector.color_depth_full"),
             Self::PrintExposure => t!("inspector.print_exposure"),
             Self::Cyan => t!("inspector.cyan_filter"),
             Self::Magenta => t!("inspector.magenta_filter"),
@@ -188,8 +223,15 @@ impl Param {
     fn get(self, state: &EditState) -> f64 {
         match self {
             Self::NegativeExposure => state.film.exposure,
+            Self::Temperature => state.film.temperature,
+            Self::Tint => state.film.tint,
             Self::Halation => state.film.halation,
             Self::Grain => state.film.grain,
+            Self::Contrast => state.tone.contrast,
+            Self::Highlights => state.tone.highlights,
+            Self::Shadows => state.tone.shadows,
+            Self::Saturation => state.tone.saturation,
+            Self::ColorDepth => state.tone.color_depth,
             Self::PrintExposure => state.print.exposure,
             Self::Cyan => state.print.cyan,
             Self::Magenta => state.print.magenta,
@@ -201,8 +243,15 @@ impl Param {
     fn set(self, state: &mut EditState, value: f64) {
         let field = match self {
             Self::NegativeExposure => &mut state.film.exposure,
+            Self::Temperature => &mut state.film.temperature,
+            Self::Tint => &mut state.film.tint,
             Self::Halation => &mut state.film.halation,
             Self::Grain => &mut state.film.grain,
+            Self::Contrast => &mut state.tone.contrast,
+            Self::Highlights => &mut state.tone.highlights,
+            Self::Shadows => &mut state.tone.shadows,
+            Self::Saturation => &mut state.tone.saturation,
+            Self::ColorDepth => &mut state.tone.color_depth,
             Self::PrintExposure => &mut state.print.exposure,
             Self::Cyan => &mut state.print.cyan,
             Self::Magenta => &mut state.print.magenta,
@@ -376,7 +425,41 @@ impl Editor {
                         Param::BwGrade => ctrl
                             .with_tooltip(t!("inspector.bw_grade_tooltip"))
                             .with_hints(t!("inspector.grade_soft"), t!("inspector.grade_hard")),
-                        _ => ctrl.with_tooltip(t!("inspector.reset_hint")),
+                        Param::Temperature => ctrl
+                            .with_tooltip(t!("inspector.temperature_tooltip"))
+                            .with_gradient(TrackGradient::Temperature)
+                            .with_hints(t!("inspector.temp_cool"), t!("inspector.temp_warm")),
+                        Param::Tint => ctrl
+                            .with_tooltip(t!("inspector.tint_tooltip"))
+                            .with_gradient(TrackGradient::Tint)
+                            .with_hints(t!("inspector.tint_green"), t!("inspector.tint_magenta")),
+                        Param::Halation => ctrl.with_tooltip(t!("inspector.halation_tooltip")),
+                        Param::Contrast => ctrl
+                            .with_tooltip(t!("inspector.contrast_tooltip"))
+                            .with_hints(
+                                t!("inspector.contrast_soft"),
+                                t!("inspector.contrast_hard"),
+                            ),
+                        Param::Highlights => ctrl
+                            .with_tooltip(t!("inspector.highlights_tooltip"))
+                            .with_hints(
+                                t!("inspector.highlights_lower"),
+                                t!("inspector.highlights_raise"),
+                            ),
+                        Param::Shadows => ctrl
+                            .with_tooltip(t!("inspector.shadows_tooltip"))
+                            .with_hints(
+                                t!("inspector.shadows_deepen"),
+                                t!("inspector.shadows_lift"),
+                            ),
+                        Param::Saturation => ctrl
+                            .with_tooltip(t!("inspector.saturation_tooltip"))
+                            .with_hints(
+                                t!("inspector.saturation_less"),
+                                t!("inspector.saturation_more"),
+                            ),
+                        Param::ColorDepth => ctrl.with_tooltip(t!("inspector.color_depth_tooltip")),
+                        Param::Grain => ctrl.with_tooltip(t!("inspector.reset_hint")),
                     }
                 });
                 subscriptions.push(cx.subscribe_in(
@@ -690,7 +773,8 @@ impl Editor {
         self.open_path(target, window, cx);
     }
 
-    /// 复位全部参数（保留当前照片的自动测光基准曝光，恢复胶片、印放与效果为默认值、解除介质手动锁定并记一步撤销）。
+    /// 复位全部参数（保留当前照片的自动测光基准曝光；胶片、影调与色彩、印放恢复默认值——新增 7 项归 0、
+    /// 光晕 25、颗粒 1.00，D-43；解除介质手动锁定并记一步撤销）。
     pub fn reset_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = &mut self.document else {
             return;
@@ -3279,6 +3363,20 @@ impl Editor {
             t!("inspector.negative")
         };
 
+        // 影调与色彩（D-43）：黑白负片只留高光、阴影，反差由印放节的反差号数承担，色彩两项隐藏（原值保留）。
+        let tone_section = PanelSection::new(t!("inspector.tone_section"))
+            .divided()
+            .when(!is_bw, |section| {
+                section.child(self.control(Param::Contrast).clone())
+            })
+            .child(self.control(Param::Highlights).clone())
+            .child(self.control(Param::Shadows).clone())
+            .when(!is_bw, |section| {
+                section
+                    .child(self.control(Param::Saturation).clone())
+                    .child(self.control(Param::ColorDepth).clone())
+            });
+
         let print_section = if is_reversal {
             PanelSection::new(t!("inspector.print"))
                 .divided()
@@ -3415,13 +3513,16 @@ impl Editor {
                         section.child(self.render_lens_filter_row(cx))
                     })
                     .child(self.control(Param::NegativeExposure).clone())
-                    .child(
-                        v_flex()
-                            .gap_2()
-                            .child(self.control(Param::Halation).clone())
-                            .child(self.control(Param::Grain).clone()),
-                    ),
+                    // 黑白负片没有色温、色调（原值保留，切回彩色无损恢复，D-43 第 7 条）。
+                    .when(!is_bw, |section| {
+                        section
+                            .child(self.control(Param::Temperature).clone())
+                            .child(self.control(Param::Tint).clone())
+                    })
+                    .child(self.control(Param::Halation).clone())
+                    .child(self.control(Param::Grain).clone()),
             )
+            .child(tone_section)
             .child(print_section);
 
         GlassSurface::pane()
@@ -3548,7 +3649,7 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 黑白负片的镜头滤镜（第 22.2 节）：和画幅、场景光源同一种分段胶囊行，胶囊上带滤片色点，
+    /// 黑白负片的镜头滤镜（第 22.2 节）：和画幅同一种分段胶囊行，胶囊上带滤片色点，
     /// 右边是 WRATTEN 编号。
     fn render_lens_filter_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
