@@ -22,6 +22,7 @@ import type { LocaleKey } from '../i18n';
 import type { AppRoute } from '../routing/routes';
 import { darkroomPath, filmsPath } from '../routing/routes';
 import { SiteLayout } from '../components/site/SiteLayout';
+import { InstrumentDivider } from '../components/ui/Glass';
 
 type VisitorOs =
   | 'macos-arm'
@@ -202,13 +203,13 @@ export function DownloadPage({ route }: { route: AppRoute }) {
   return (
     <SiteLayout route={route}>
       {/* Hero 头部 */}
-      <section className="glass-pane flex flex-col gap-3 p-5 sm:p-7">
+      <section className="instrument-panel flex flex-col gap-3 p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="glass-badge px-2.5 py-0.5 text-[11px] font-medium text-studio-muted">
+          <span className="instrument-badge px-2.5 py-0.5 text-[11px] font-medium text-studio-muted">
             {t('web.download_eyebrow')}
           </span>
           {visitorOs !== 'unknown' && (
-            <span className="glass-badge font-mono-nums px-2.5 py-0.5 text-[11px] text-studio-fg">
+            <span className="instrument-badge font-mono-nums px-2.5 py-0.5 text-[11px] text-studio-fg">
               {t('web.download_detected_os', { os: t(osLabelKey(visitorOs)) })}
             </span>
           )}
@@ -222,12 +223,18 @@ export function DownloadPage({ route }: { route: AppRoute }) {
         </p>
       </section>
 
-      {/* 在线 WebGPU 暗房（现已可用） */}
+      {/* 在线 WebGPU 暗房（现已可用，全屏唯一高对比实心主按钮） */}
       <section
-        className={`glass-pane flex flex-col gap-4 p-5 sm:p-6 ${
-          visitorOs === 'macos-intel' || isDesktopOs ? 'ring-1 ring-studio-ring' : ''
+        className={`instrument-panel relative flex flex-col gap-4 overflow-hidden p-5 sm:p-6 ${
+          visitorOs === 'macos-intel' || isDesktopOs ? 'border-studio-border-active' : ''
         }`}
       >
+        {(visitorOs === 'macos-intel' || isDesktopOs) && (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 left-0 top-0 w-[2.5px] bg-studio-accent-red"
+          />
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Globe className="h-4 w-4 text-studio-fg" strokeWidth={1.75} />
@@ -237,11 +244,12 @@ export function DownloadPage({ route }: { route: AppRoute }) {
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {visitorOs === 'macos-intel' && (
-              <span className="rounded-badge bg-studio-primary px-2 py-0.5 text-[10.5px] font-medium text-studio-primary-fg">
-                {t('web.download_recommended_badge')}
+              <span className="instrument-badge inline-flex items-center gap-1.5 px-2 py-0.5 text-[10.5px] font-semibold text-studio-accent-red">
+                <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                <span>{t('web.download_recommended_badge')}</span>
               </span>
             )}
-            <span className="glass-badge px-2 py-0.5 text-[11px] font-medium text-studio-fg">
+            <span className="instrument-badge px-2 py-0.5 text-[11px] font-medium text-studio-fg">
               {t('web.download_web_badge')}
             </span>
           </div>
@@ -263,17 +271,17 @@ export function DownloadPage({ route }: { route: AppRoute }) {
             </a>
             <a
               href={filmsPath(locale)}
-              className="inline-flex h-[36px] items-center gap-1.5 rounded-control border border-studio-divider bg-studio-control px-3.5 text-xs font-medium text-studio-fg no-underline transition-colors hover:bg-studio-hover"
+              className="instrument-keycap inline-flex h-[36px] items-center gap-1.5 px-3.5 text-xs font-medium text-studio-fg no-underline"
             >
               <span>{t('web.mobile_browse_films_cta')}</span>
             </a>
           </div>
-          <span className="text-[11px] text-studio-muted">{t('web.download_web_req')}</span>
+          <span className="text-[11px] text-studio-tertiary">{t('web.download_web_req')}</span>
         </div>
       </section>
 
       {/* 原生开源桌面端（macOS Apple Silicon / Windows / Linux） */}
-      <section className="glass-pane flex flex-col gap-4 p-5 sm:p-6">
+      <section className="instrument-panel flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-col gap-1">
           <h2 className="text-[15px] font-semibold text-studio-fg">
             {t('web.download_desktop_section')}
@@ -290,12 +298,18 @@ export function DownloadPage({ route }: { route: AppRoute }) {
             return (
               <div
                 key={plat.id}
-                className={`glass-section flex flex-col justify-between gap-3 border p-4 ${
+                className={`relative flex flex-col justify-between gap-3 overflow-hidden p-4 ${
                   highlighted
-                    ? 'border-studio-ring bg-studio-active/50'
-                    : 'border-studio-divider/70'
+                    ? 'instrument-keycap-active rounded-card'
+                    : 'instrument-section'
                 }`}
               >
+                {highlighted && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-0 top-0 w-[2.5px] bg-studio-accent-red"
+                  />
+                )}
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-[13.5px] font-semibold text-studio-fg">
@@ -303,8 +317,9 @@ export function DownloadPage({ route }: { route: AppRoute }) {
                       <span>{t(plat.titleKey)}</span>
                     </div>
                     {highlighted && (
-                      <span className="rounded-badge bg-studio-primary px-1.5 py-0.5 text-[10px] font-medium text-studio-primary-fg">
-                        {t('web.download_recommended_badge')}
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-studio-accent-red">
+                        <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                        <span>{t('web.download_recommended_badge')}</span>
                       </span>
                     )}
                   </div>
@@ -313,11 +328,14 @@ export function DownloadPage({ route }: { route: AppRoute }) {
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-studio-divider/60 pt-2.5 text-[11px] text-studio-muted">
-                  <span>{t('web.download_release_pending')}</span>
-                  <span className="glass-badge px-1.5 py-0.5 text-[10px]">
-                    {t('web.coming_soon_badge')}
-                  </span>
+                <div className="flex flex-col gap-2.5">
+                  <InstrumentDivider />
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-studio-muted">
+                    <span>{t('web.download_release_pending')}</span>
+                    <span className="instrument-badge px-1.5 py-0.5 text-[10px]">
+                      {t('web.coming_soon_badge')}
+                    </span>
+                  </div>
                 </div>
               </div>
             );
@@ -326,7 +344,7 @@ export function DownloadPage({ route }: { route: AppRoute }) {
       </section>
 
       {/* 原生移动端 App（iOS / 鸿蒙 / 安卓） */}
-      <section className="glass-pane flex flex-col gap-4 p-5 sm:p-6">
+      <section className="instrument-panel flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-col gap-1">
           <h2 className="text-[15px] font-semibold text-studio-fg">
             {t('web.download_mobile_section')}
@@ -342,12 +360,18 @@ export function DownloadPage({ route }: { route: AppRoute }) {
             return (
               <div
                 key={plat.id}
-                className={`glass-section flex flex-col justify-between gap-3 border p-4 ${
+                className={`relative flex flex-col justify-between gap-3 overflow-hidden p-4 ${
                   highlighted
-                    ? 'border-studio-ring bg-studio-active/50'
-                    : 'border-studio-divider/70'
+                    ? 'instrument-keycap-active rounded-card'
+                    : 'instrument-section'
                 }`}
               >
+                {highlighted && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-0 top-0 w-[2.5px] bg-studio-accent-red"
+                  />
+                )}
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-[13.5px] font-semibold text-studio-fg">
@@ -355,8 +379,9 @@ export function DownloadPage({ route }: { route: AppRoute }) {
                       <span>{t(plat.titleKey)}</span>
                     </div>
                     {highlighted && (
-                      <span className="rounded-badge bg-studio-primary px-1.5 py-0.5 text-[10px] font-medium text-studio-primary-fg">
-                        {t('web.download_recommended_badge')}
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-studio-accent-red">
+                        <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                        <span>{t('web.download_recommended_badge')}</span>
                       </span>
                     )}
                   </div>
@@ -365,11 +390,14 @@ export function DownloadPage({ route }: { route: AppRoute }) {
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-studio-divider/60 pt-2.5 text-[11px] text-studio-muted">
-                  <span>{t('web.mobile_download_cta')}</span>
-                  <span className="glass-badge px-1.5 py-0.5 text-[10px]">
-                    {t('web.coming_soon_badge')}
-                  </span>
+                <div className="flex flex-col gap-2.5">
+                  <InstrumentDivider />
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-studio-muted">
+                    <span>{t('web.mobile_download_cta')}</span>
+                    <span className="instrument-badge px-1.5 py-0.5 text-[10px]">
+                      {t('web.coming_soon_badge')}
+                    </span>
+                  </div>
                 </div>
               </div>
             );
@@ -378,16 +406,16 @@ export function DownloadPage({ route }: { route: AppRoute }) {
       </section>
 
       {/* 三端能力对比矩阵 */}
-      <section className="glass-pane flex flex-col gap-3.5 p-5 sm:p-6">
+      <section className="instrument-panel flex flex-col gap-3.5 p-5 sm:p-6">
         <div className="flex items-center gap-2 text-[15px] font-semibold text-studio-fg">
           <Check className="h-4 w-4 text-studio-muted" strokeWidth={1.75} />
           <h2>{t('web.download_matrix_heading')}</h2>
         </div>
 
-        <div className="studio-scroll overflow-x-auto rounded-card border border-studio-divider">
+        <div className="studio-scroll instrument-recessed overflow-x-auto">
           <table className="w-full min-w-[600px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-studio-divider bg-studio-control/70 text-[11px] font-semibold text-studio-muted">
+              <tr className="border-b border-studio-border bg-studio-key text-[11px] font-semibold text-studio-muted">
                 <th className="px-3.5 py-2.5">{t('web.download_matrix_feature')}</th>
                 <th className="px-3.5 py-2.5 text-studio-fg">{t('web.download_matrix_web')}</th>
                 <th className="px-3.5 py-2.5 text-studio-fg">
@@ -398,9 +426,9 @@ export function DownloadPage({ route }: { route: AppRoute }) {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-studio-divider/70">
+            <tbody className="divide-y divide-studio-border">
               {matrixRows.map((row) => (
-                <tr key={row.featureKey} className="transition-colors hover:bg-studio-hover/40">
+                <tr key={row.featureKey} className="transition-colors hover:bg-studio-hover">
                   <th className="px-3.5 py-2.5 font-medium text-studio-fg">
                     {t(row.featureKey)}
                   </th>

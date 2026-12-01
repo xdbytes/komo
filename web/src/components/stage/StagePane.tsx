@@ -16,7 +16,7 @@ import { useI18n } from '../../i18n';
 import type { StageMatTone } from '../../state/settings';
 import { isMacPlatform } from '../../utils/format';
 import { BrandIcon } from '../ui/BrandIcon';
-import { GlassBadge, KbdCap, StudioButton } from '../ui/Glass';
+import { GlassBadge, InstrumentDivider, KbdCap, StudioButton } from '../ui/Glass';
 
 const FIT_MAT_PADDING_PX = 18;
 const SETTLE_DELAY_MS = 150;
@@ -225,11 +225,9 @@ export function StagePane({
   const matName =
     stageMat === 'neutral-gray'
       ? t('settings.stage_mat_gray')
-      : stageMat === 'dark-charcoal'
-        ? t('settings.stage_mat_charcoal')
-        : stageMat === 'deep-black'
-          ? t('settings.stage_mat_black')
-          : t('settings.stage_mat_follow');
+      : stageMat === 'deep-black'
+        ? t('settings.stage_mat_black')
+        : t('settings.stage_mat_charcoal');
 
   const kOpen = isMac ? '⌘O' : 'Ctrl+O';
   const kZoomFit = isMac ? '⌘0' : 'Ctrl+0';
@@ -246,9 +244,9 @@ export function StagePane({
       : 0;
 
   return (
-    <main className="glass-pane relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {/* 36 px 玻璃页头（带底线，与左右两栏页头严格等高形成连续水平脊线） */}
-      <div className="glass-header flex h-pane-header w-full shrink-0 items-center justify-between gap-2 rounded-t-pane-inner border-b border-studio-divider px-3.5">
+    <main className="instrument-panel relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {/* 36 px 面板页头 + 底部 CNC 刻槽双线分隔 */}
+      <div className="instrument-header flex h-pane-header w-full shrink-0 items-center justify-between gap-2 rounded-t-pane-inner px-3">
         {/* 左侧：光圈图标 + 文件名 + 像素尺寸微标 + EXIF 摘要 + 状态微标 */}
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           <Aperture className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
@@ -258,7 +256,7 @@ export function StagePane({
 
           {photoMeta && (
             <>
-              <GlassBadge className="font-mono-nums text-[11px]">
+              <GlassBadge className="font-mono-nums text-[10.5px]">
                 {photoMeta.width} × {photoMeta.height}
               </GlassBadge>
 
@@ -269,19 +267,19 @@ export function StagePane({
               )}
 
               {photoMeta.is8bit && !photoMeta.isEmbeddedPreview && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-0.5 text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
+                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
                   {t('editor.eight_bit_notice')}
                 </span>
               )}
 
               {!photoMeta.isEmbeddedPreview && photoMeta.colorSource === 'assumed_srgb' && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-0.5 text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
+                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
                   {t('editor.assumed_srgb')}
                 </span>
               )}
 
               {!photoMeta.isEmbeddedPreview && photoMeta.colorSource === 'camera_assumed_d65' && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-0.5 text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
+                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
                   {t('editor.assumed_d65')}
                 </span>
               )}
@@ -289,7 +287,7 @@ export function StagePane({
               {sidecarNotSavedReason && (
                 <span
                   title={sidecarNotSavedReason}
-                  className="inline-flex shrink-0 items-center rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-0.5 text-[10.5px] leading-tight text-studio-notice-fg"
+                  className="inline-flex shrink-0 items-center rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-notice-fg"
                 >
                   {t('editor.not_saved')}
                 </span>
@@ -298,7 +296,7 @@ export function StagePane({
           )}
         </div>
 
-        {/* 右侧：当前完整配方 + 衬底循环按钮 + 适应/100% 双段胶囊 + 按住「原图」对比 */}
+        {/* 右侧：当前完整配方 + 衬底循环按钮 + 适应/100% 分段选择器 + 实体「原图」按住对比键 */}
         <div className="flex shrink-0 items-center gap-1.5">
           {recipeSubtitle && (
             <span
@@ -319,15 +317,15 @@ export function StagePane({
                 <Contrast className="h-[13.5px] w-[13.5px]" strokeWidth={1.75} />
               </StudioButton>
 
-              {/* 双段缩放胶囊：适应 XX% | 100% */}
-              <div className="glass-pill-track inline-flex shrink-0 items-center gap-0.5 p-[2px]">
+              {/* 双段缩放选择器：适应 XX% | 100% */}
+              <div className="instrument-recessed inline-flex shrink-0 items-center gap-[2px] p-[2px]">
                 <button
                   type="button"
                   onClick={() => onSetZoomMode('fit')}
                   title={`${t('command.zoom_fit')} (${kZoomFit})`}
-                  className={`font-mono-nums rounded-full border px-1.5 py-[1px] text-[11px] leading-[15px] transition-colors cursor-pointer ${
+                  className={`font-mono-nums rounded-segment border px-1.5 py-[1px] text-[11px] leading-[15px] transition-colors cursor-pointer ${
                     zoomMode === 'fit'
-                      ? 'glass-pill-active text-studio-fg font-medium'
+                      ? 'instrument-keycap-active text-studio-fg font-semibold'
                       : 'border-transparent text-studio-muted hover:text-studio-fg'
                   }`}
                 >
@@ -337,9 +335,9 @@ export function StagePane({
                   type="button"
                   onClick={() => onSetZoomMode('actual')}
                   title={`${t('command.zoom_toggle_tooltip')} (${kZoom100})`}
-                  className={`font-mono-nums rounded-full border px-1.5 py-[1px] text-[11px] leading-[15px] transition-colors cursor-pointer ${
+                  className={`font-mono-nums rounded-segment border px-1.5 py-[1px] text-[11px] leading-[15px] transition-colors cursor-pointer ${
                     zoomMode === 'actual'
-                      ? 'glass-pill-active text-studio-fg font-medium'
+                      ? 'instrument-keycap-active text-studio-fg font-semibold'
                       : 'border-transparent text-studio-muted hover:text-studio-fg'
                   }`}
                 >
@@ -347,7 +345,7 @@ export function StagePane({
                 </button>
               </div>
 
-              {/* 「原图」按住对比按钮 */}
+              {/* 「原图」按住对比机械按键 */}
               <button
                 type="button"
                 title={t('command.compare_original_tooltip')}
@@ -358,19 +356,24 @@ export function StagePane({
                 onPointerUp={() => onCompareOriginalChange(false)}
                 onPointerCancel={() => onCompareOriginalChange(false)}
                 onLostPointerCapture={() => onCompareOriginalChange(false)}
-                className={`inline-flex h-[24px] shrink-0 items-center gap-1 rounded-control border px-2 text-xs font-medium transition-colors cursor-pointer select-none ${
+                className={`inline-flex h-[24px] shrink-0 items-center gap-1 px-2 text-xs font-medium cursor-pointer select-none ${
                   compareOriginal
-                    ? 'glass-pill-active rounded-control text-studio-fg'
-                    : 'border-studio-divider bg-studio-control text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
+                    ? 'instrument-keycap-active !rounded-control text-studio-fg'
+                    : 'instrument-keycap text-studio-muted hover:text-studio-fg'
                 }`}
               >
-                <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {compareOriginal ? (
+                  <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+                )}
                 <span>{t('command.compare_original')}</span>
               </button>
             </>
           )}
         </div>
       </div>
+      <InstrumentDivider />
 
       {/* WebGPU 设备丢失自动重建提示条 */}
       {recoveringDevice && (
@@ -461,186 +464,199 @@ export function StagePane({
         </div>
       )}
 
-      {/* 舞台内容区：空状态透出柔雾毛玻璃；有照片严格锁定 100% 不透明中性灰衬底 */}
-      <div
-        ref={stageAreaRef}
-        onDoubleClick={() => {
-          if (!hasPhoto) return;
-          onSetZoomMode(zoomMode === 'fit' ? 'actual' : 'fit');
-        }}
-        onPointerDown={(e) => {
-          if (!hasPhoto || zoomMode !== 'actual' || e.button !== 0 || e.detail >= 2) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          setIsDragging(true);
-          dragOriginRef.current = {
-            startX: e.clientX,
-            startY: e.clientY,
-            origX: panRef.current.x,
-            origY: panRef.current.y,
-          };
-        }}
-        onPointerMove={(e) => {
-          const orig = dragOriginRef.current;
-          if (!orig || zoomMode !== 'actual') return;
-          const curDpr = window.devicePixelRatio || 1;
-          const clamped = clampPan(
-            orig.origX + (e.clientX - orig.startX) * curDpr,
-            orig.origY + (e.clientY - orig.startY) * curDpr,
-          );
-          if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
-            panRef.current = clamped;
-            onPanViewport('actual', clamped.x, clamped.y, 'interactive');
-          }
-        }}
-        onPointerUp={(e) => {
-          if (!dragOriginRef.current) return;
-          dragOriginRef.current = null;
-          setIsDragging(false);
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-          scheduleSettle('actual');
-        }}
-        onPointerCancel={() => {
-          if (!dragOriginRef.current) return;
-          dragOriginRef.current = null;
-          setIsDragging(false);
-          scheduleSettle('actual');
-        }}
-        className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-b-pane-inner ${
-          hasPhoto ? 'bg-studio-stage' : ''
-        } ${
-          hasPhoto && zoomMode === 'actual'
-            ? isDragging
-              ? 'cursor-grabbing'
-              : 'cursor-grab'
-            : ''
-        }`}
-      >
-        {/* 始终挂载的 WebGPU OffscreenCanvas 宿主（无照片时透明隐藏以透出毛玻璃空状态） */}
+      {/* 深炭阳极氧化光学观片舱（浅色 #212121 / 深色 #0B0B0B 外框隔离机身，内嵌 100% 不透明中性画布衬底） */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-b-pane-inner bg-studio-bezel p-1.5">
         <div
-          ref={canvasHostRef}
-          className={`relative shrink-0 overflow-hidden transition-opacity duration-150 ${
-            hasPhoto ? 'opacity-100' : 'pointer-events-none opacity-0'
-          }`}
-          style={{
-            width: `${canvasCssW}px`,
-            height: `${canvasCssH}px`,
+          ref={stageAreaRef}
+          onDoubleClick={() => {
+            if (!hasPhoto) return;
+            onSetZoomMode(zoomMode === 'fit' ? 'actual' : 'fit');
           }}
-        />
+          onPointerDown={(e) => {
+            if (!hasPhoto || zoomMode !== 'actual' || e.button !== 0 || e.detail >= 2) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setIsDragging(true);
+            dragOriginRef.current = {
+              startX: e.clientX,
+              startY: e.clientY,
+              origX: panRef.current.x,
+              origY: panRef.current.y,
+            };
+          }}
+          onPointerMove={(e) => {
+            const orig = dragOriginRef.current;
+            if (!orig || zoomMode !== 'actual') return;
+            const curDpr = window.devicePixelRatio || 1;
+            const clamped = clampPan(
+              orig.origX + (e.clientX - orig.startX) * curDpr,
+              orig.origY + (e.clientY - orig.startY) * curDpr,
+            );
+            if (clamped.x !== panRef.current.x || clamped.y !== panRef.current.y) {
+              panRef.current = clamped;
+              onPanViewport('actual', clamped.x, clamped.y, 'interactive');
+            }
+          }}
+          onPointerUp={(e) => {
+            if (!dragOriginRef.current) return;
+            dragOriginRef.current = null;
+            setIsDragging(false);
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+            scheduleSettle('actual');
+          }}
+          onPointerCancel={() => {
+            if (!dragOriginRef.current) return;
+            dragOriginRef.current = null;
+            setIsDragging(false);
+            scheduleSettle('actual');
+          }}
+          className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-canvas ${
+            hasPhoto ? 'bg-studio-stage' : 'bg-studio-bezel'
+          } ${
+            hasPhoto && zoomMode === 'actual'
+              ? isDragging
+                ? 'cursor-grabbing'
+                : 'cursor-grab'
+              : ''
+          }`}
+        >
+          {/* 始终挂载的 WebGPU OffscreenCanvas 宿主 */}
+          <div
+            ref={canvasHostRef}
+            className={`relative shrink-0 overflow-hidden transition-opacity duration-150 ${
+              hasPhoto ? 'opacity-100' : 'pointer-events-none opacity-0'
+            }`}
+            style={{
+              width: `${canvasCssW}px`,
+              height: `${canvasCssH}px`,
+            }}
+          />
 
-        {/* WebGPU 初始化失败态 */}
-        {initError && (
-          <div className="absolute inset-0 flex items-center justify-center p-6">
-            <div className="glass-card flex w-full max-w-[440px] flex-col items-center gap-3 rounded-pane px-7 py-6 text-center">
-              <AlertTriangle className="h-7 w-7 text-studio-danger-fg" strokeWidth={1.6} />
-              <div className="text-sm font-semibold text-studio-fg">
-                {t('web.init_failed_title')}
-              </div>
-              <div className="text-xs leading-relaxed text-studio-muted">{initError}</div>
-              <div className="text-[11px] text-studio-muted">{t('web.init_failed_hint')}</div>
+          {/* 按住「原图」对比时的恒定深炭 HUD 铭牌 */}
+          {hasPhoto && compareOriginal && (
+            <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-canvas bg-studio-hud-bg px-2 py-1 text-[11px] font-semibold text-studio-hud-fg">
+              <span className="h-[5px] w-[5px] rounded-full bg-studio-accent-red" />
+              <span className="font-mono-nums">{t('command.compare_original')}</span>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* 初始化中或首次打开无内嵌预览加载卡 */}
-        {!initError && !hasPhoto && (!isEngineReady || isOpening) && (
-          <div className="absolute inset-0 flex items-center justify-center p-6">
-            <div className="glass-card flex flex-col items-center gap-3 px-8 py-6">
-              <Loader2 className="h-5 w-5 animate-spin text-studio-fg" strokeWidth={1.75} />
-              <span className="text-xs text-studio-muted">
-                {isOpening
-                  ? t('editor.opening', { name: photoName })
-                  : t('web.init_engine')}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* 美术馆级居中毛玻璃空状态欢迎卡 */}
-        {!initError && isEngineReady && !hasPhoto && !isOpening && (
-          <div className="absolute inset-0 flex items-center justify-center p-6">
-            <div className="glass-card flex w-full max-w-[450px] flex-col items-center gap-4 rounded-pane px-8 py-7 text-center">
-              <BrandIcon size={54} className="rounded-[13px] shadow-sm" />
-
-              <div className="flex flex-col items-center gap-1.5">
-                <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-studio-fg">
-                  {t('editor.empty_title')}
-                </h1>
-                <p className="text-xs leading-relaxed text-studio-muted">{t('editor.empty_hint')}</p>
-              </div>
-
-              <div className="flex flex-wrap justify-center gap-1.5">
-                {['DNG', 'RAW', '16-bit TIFF', 'JPEG · PNG'].map((chip) => (
-                  <GlassBadge key={chip} className="font-mono-nums px-2 py-0.5 text-[11px]">
-                    {chip}
-                  </GlassBadge>
-                ))}
-              </div>
-
-              <div className="mt-0.5 flex flex-wrap items-center justify-center gap-2">
-                <StudioButton variant="primary" onClick={onOpenFileClick}>
-                  <FileImage className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{t('command.open')}</span>
-                </StudioButton>
-                <StudioButton variant="outline" onClick={onOpenFolderClick} className="h-[30px] px-3">
-                  <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{t('browser.open_folder')}</span>
-                </StudioButton>
-              </div>
-
-              <div className="flex w-full flex-wrap items-center justify-center gap-3 border-t border-studio-divider pt-3">
-                <div className="flex items-center gap-1.5">
-                  <KbdCap>{kOpen}</KbdCap>
-                  <span className="text-xs text-studio-muted">{t('command.open_short')}</span>
+          {/* WebGPU 初始化失败态 */}
+          {initError && (
+            <div className="absolute inset-0 flex items-center justify-center p-6">
+              <div className="instrument-card flex w-full max-w-[440px] flex-col items-center gap-3 px-7 py-6 text-center">
+                <AlertTriangle className="h-7 w-7 text-studio-accent-red" strokeWidth={1.6} />
+                <div className="text-sm font-semibold text-studio-fg">
+                  {t('web.init_failed_title')}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <KbdCap>{kZoom100}</KbdCap>
-                  <span className="text-xs text-studio-muted">{t('command.zoom_100')}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <KbdCap>\</KbdCap>
-                  <span className="text-xs text-studio-muted">{t('command.compare_original')}</span>
-                </div>
+                <div className="text-xs leading-relaxed text-studio-muted">{initError}</div>
+                <div className="text-[11px] text-studio-muted">{t('web.init_failed_hint')}</div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* 左下克制微状态胶囊：RAW 内嵌预览先显 / 单线程冷建 LUT 提示 */}
-        {hasPhoto && (isOpening || photoMeta?.isEmbeddedPreview || buildingStockName) && (
-          <div className="pointer-events-none absolute bottom-3.5 left-3.5 flex flex-col items-start gap-1.5">
-            {(isOpening || photoMeta?.isEmbeddedPreview) && (
-              <div
-                className={`flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] backdrop-blur-md ${
-                  openError && photoMeta?.isEmbeddedPreview
-                    ? 'border-studio-danger-border bg-studio-danger-bg text-studio-danger-fg'
-                    : 'border-studio-border bg-studio-cine-bg text-studio-photo-badge-fg'
-                }`}
-              >
-                {!(openError && photoMeta?.isEmbeddedPreview) && (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                )}
-                <span className="font-mono-nums">
-                  {openError && photoMeta?.isEmbeddedPreview
-                    ? t('web.embedded_preview_failed_badge')
-                    : photoMeta?.isEmbeddedPreview
-                      ? t('web.embedded_preview_loading', {
-                          ms: embeddedMs !== null ? embeddedMs.toFixed(0) : '—',
-                        })
-                      : t('editor.opening', { name: photoName })}
+          {/* 初始化中或首次打开无内嵌预览加载卡 */}
+          {!initError && !hasPhoto && (!isEngineReady || isOpening) && (
+            <div className="absolute inset-0 flex items-center justify-center p-6">
+              <div className="instrument-card flex flex-col items-center gap-3 px-8 py-6">
+                <Loader2 className="h-5 w-5 animate-spin text-studio-fg" strokeWidth={1.75} />
+                <span className="text-xs text-studio-muted">
+                  {isOpening
+                    ? t('editor.opening', { name: photoName })
+                    : t('web.init_engine')}
                 </span>
               </div>
-            )}
+            </div>
+          )}
 
-            {buildingStockName && (
-              <div className="flex items-center gap-2 rounded-full border border-studio-border bg-studio-cine-bg px-3 py-1 text-[11px] text-studio-photo-badge-fg backdrop-blur-md">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                <span>{t('web.lut_building', { name: buildingStockName })}</span>
+          {/* 居中工业机械待机欢迎卡 */}
+          {!initError && isEngineReady && !hasPhoto && !isOpening && (
+            <div className="absolute inset-0 flex items-center justify-center p-6">
+              <div className="instrument-card flex w-full max-w-[450px] flex-col items-center gap-4 px-8 py-7 text-center">
+                <BrandIcon size={50} className="rounded-[7px]" />
+
+                <div className="flex flex-col items-center gap-1.5">
+                  <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-studio-fg">
+                    {t('editor.empty_title')}
+                  </h1>
+                  <p className="text-xs leading-relaxed text-studio-muted">{t('editor.empty_hint')}</p>
+                </div>
+
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {['DNG', 'RAW', '16-bit TIFF', 'JPEG · PNG'].map((chip) => (
+                    <GlassBadge key={chip} className="font-mono-nums px-2 py-0.5 text-[10.5px]">
+                      {chip}
+                    </GlassBadge>
+                  ))}
+                </div>
+
+                <div className="mt-0.5 flex flex-wrap items-center justify-center gap-2">
+                  <StudioButton variant="primary" onClick={onOpenFileClick} className="h-[30px] px-3.5">
+                    <FileImage className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>{t('command.open')}</span>
+                  </StudioButton>
+                  <StudioButton variant="outline" onClick={onOpenFolderClick} className="h-[30px] px-3">
+                    <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>{t('browser.open_folder')}</span>
+                  </StudioButton>
+                </div>
+
+                <div className="flex w-full flex-col gap-3">
+                  <InstrumentDivider />
+                  <div className="flex w-full flex-wrap items-center justify-center gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <KbdCap>{kOpen}</KbdCap>
+                      <span className="text-xs text-studio-muted">{t('command.open_short')}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <KbdCap>{kZoom100}</KbdCap>
+                      <span className="text-xs text-studio-muted">{t('command.zoom_100')}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <KbdCap>\</KbdCap>
+                      <span className="text-xs text-studio-muted">{t('command.compare_original')}</span>
+                    </div>
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+
+          {/* 左下恒定深炭 HUD 状态铭牌：RAW 内嵌预览先显 / 单线程冷建 LUT 提示 */}
+          {hasPhoto && (isOpening || photoMeta?.isEmbeddedPreview || buildingStockName) && (
+            <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-1.5">
+              {(isOpening || photoMeta?.isEmbeddedPreview) && (
+                <div
+                  className={`flex items-center gap-2 rounded-canvas border px-2.5 py-1 text-[11px] ${
+                    openError && photoMeta?.isEmbeddedPreview
+                      ? 'border-studio-danger-border bg-studio-danger-bg text-studio-danger-fg'
+                      : 'border-white/10 bg-studio-hud-bg text-studio-hud-fg'
+                  }`}
+                >
+                  {!(openError && photoMeta?.isEmbeddedPreview) && (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  )}
+                  <span className="font-mono-nums">
+                    {openError && photoMeta?.isEmbeddedPreview
+                      ? t('web.embedded_preview_failed_badge')
+                      : photoMeta?.isEmbeddedPreview
+                        ? t('web.embedded_preview_loading', {
+                            ms: embeddedMs !== null ? embeddedMs.toFixed(0) : '—',
+                          })
+                        : t('editor.opening', { name: photoName })}
+                  </span>
+                </div>
+              )}
+
+              {buildingStockName && (
+                <div className="flex items-center gap-2 rounded-canvas border border-white/10 bg-studio-hud-bg px-2.5 py-1 text-[11px] text-studio-hud-fg">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>{t('web.lut_building', { name: buildingStockName })}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </main>
   );

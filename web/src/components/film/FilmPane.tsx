@@ -56,70 +56,75 @@ function StockTileCard({
       onClick={() => {
         if (!disabled) onSelect(tile);
       }}
-      className={`group flex w-full min-w-0 flex-col items-center gap-1.5 text-center focus-visible:outline-none ${
-        disabled ? 'opacity-55 cursor-default' : 'cursor-pointer'
-      }`}
+      className={`group relative flex w-full min-w-0 flex-col items-center gap-1 overflow-hidden p-[3.5px] text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
+        selected
+          ? 'instrument-keycap-active !rounded-control'
+          : 'instrument-keycap !rounded-control'
+      } ${disabled ? 'opacity-55 cursor-default' : 'cursor-pointer'}`}
     >
+      {/* 选中态左侧 2.5 px 正红细竖标 */}
+      {selected && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-[3px] left-0 top-[3px] z-10 w-[2.5px] rounded-r-[1.5px] bg-studio-accent-red"
+        />
+      )}
+
+      {/* 选中态右上角 4.5 px 正红圆点 */}
+      {selected && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-[4.5px] top-[4.5px] z-10 h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red"
+        />
+      )}
+
       <div
-        className={`relative w-full rounded-badge ${
-          showMat ? 'bg-studio-stage' : !hasPhoto ? 'bg-studio-control' : ''
+        className={`relative w-full overflow-hidden rounded-segment border border-studio-border ${
+          showMat ? 'bg-studio-stage' : !hasPhoto ? 'bg-studio-recessed' : ''
         }`}
         style={{ aspectRatio: String(aspectRatio) }}
       >
-        <div className="h-full w-full overflow-hidden rounded-badge">
-          {thumbSrc && hasPhoto ? (
-            <img
-              src={thumbSrc}
-              alt={tile.name}
-              draggable={false}
-              className={`block h-full w-full select-none ${
-                photoFitsFrame ? 'object-cover' : 'object-contain'
-              }`}
-            />
-          ) : hasPhoto ? (
-            <div className="flex h-full w-full items-center justify-center">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-studio-muted opacity-70" />
-            </div>
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              {isCameraFilm ? (
-                <Film className="h-3.5 w-3.5 text-studio-muted opacity-45" strokeWidth={1.6} />
-              ) : (
-                <Layers className="h-3.5 w-3.5 text-studio-muted opacity-45" strokeWidth={1.6} />
-              )}
-            </div>
-          )}
-        </div>
+        {thumbSrc && hasPhoto ? (
+          <img
+            src={thumbSrc}
+            alt={tile.name}
+            draggable={false}
+            className={`block h-full w-full select-none ${
+              photoFitsFrame ? 'object-cover' : 'object-contain'
+            }`}
+          />
+        ) : hasPhoto ? (
+          <div className="flex h-full w-full items-center justify-center">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-studio-muted opacity-70" />
+          </div>
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">
+            {isCameraFilm ? (
+              <Film className="h-3.5 w-3.5 text-studio-tertiary" strokeWidth={1.6} />
+            ) : (
+              <Layers className="h-3.5 w-3.5 text-studio-tertiary" strokeWidth={1.6} />
+            )}
+          </div>
+        )}
 
-        {/* 电影微徽标（电影负片与 VISION 2383） */}
+        {/* 电影微铭牌（CINE） */}
         {tile.is_cinema && (
-          <span className="pointer-events-none absolute left-1 top-1 rounded-[3px] bg-studio-cine-bg px-1 text-[8px] font-semibold leading-[1.25] text-studio-cine-fg">
+          <span className="font-mono-nums pointer-events-none absolute left-0.5 top-0.5 rounded-[2.5px] bg-studio-hud-bg px-1 text-[7.5px] font-semibold leading-[1.25] text-studio-hud-fg">
             {t('inspector.cinema_tag')}
           </span>
         )}
 
-        {/* 单线程冷建 LUT 微加载态（不阻塞界面响应） */}
+        {/* 单线程冷建 LUT 微加载态 */}
         {building && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-badge bg-studio-cine-bg">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-studio-photo-badge-fg" />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-studio-hud-bg">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-studio-hud-fg" />
           </div>
         )}
-
-        {/* 选中 / 悬停外扩 2 px 框（留 1 px 缝，不占布局、不挤压照片） */}
-        <div
-          className={`pointer-events-none absolute -inset-[3px] rounded-thumb-ring border-2 transition-colors duration-100 ${
-            selected
-              ? 'border-studio-fg'
-              : disabled
-                ? 'border-transparent'
-                : 'border-transparent group-hover:border-studio-muted/60 group-focus-visible:border-studio-ring'
-          }`}
-        />
       </div>
 
       {/* 单行胶片简称，超出截断，悬停看全名 */}
       <span
-        className={`w-full min-w-0 truncate text-[10.5px] leading-[1.2] ${
+        className={`w-full min-w-0 truncate text-[10px] leading-[1.2] ${
           selected ? 'font-semibold text-studio-fg' : 'font-medium text-studio-muted'
         }`}
       >
@@ -180,11 +185,11 @@ export const FilmPane = memo(function FilmPane({
 
   const renderBrandGroups = (groups: [string, StockTile[]][]) =>
     groups.map(([brand, tiles], idx) => (
-      <div key={brand} className={`flex flex-col gap-2 ${idx > 0 ? 'mt-1' : ''}`}>
-        <span className="text-[10px] font-semibold tracking-[0.04em] text-studio-muted">
+      <div key={brand} className={`flex flex-col gap-1.5 ${idx > 0 ? 'mt-1' : ''}`}>
+        <span className="font-mono-nums text-[9.5px] font-semibold tracking-[0.04em] text-studio-tertiary">
           {brand}
         </span>
-        <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2.5">
+        <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
           {tiles.map((tile) => renderTile(tile, activeFilm === tile.id, disabled))}
         </div>
       </div>
@@ -193,7 +198,7 @@ export const FilmPane = memo(function FilmPane({
   const printDisabled = disabled || isReversal;
 
   return (
-    <aside className="glass-pane relative z-0 flex w-film-pane shrink-0 flex-col overflow-hidden">
+    <aside className="instrument-panel relative z-0 flex w-film-pane shrink-0 flex-col overflow-hidden">
       <PaneHeader
         title={t('inspector.tab_stocks')}
         trailing={
@@ -206,42 +211,47 @@ export const FilmPane = memo(function FilmPane({
         }
       />
 
-      <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-3 pt-1">
+      <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-3 pb-3 pt-2">
         {gallery ? (
           <>
-            {/* 彩色负片 */}
-            <PanelSection title={t('inspector.color_negative')}>
+            <PanelSection
+              title={t('inspector.color_negative')}
+              trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">C-41</GlassBadge>}
+            >
               {renderBrandGroups(gallery.negative_groups)}
             </PanelSection>
 
-            {/* 彩色正片（反转片） */}
             {gallery.reversal_groups.length > 0 && (
-              <PanelSection title={t('inspector.color_reversal')} divided>
+              <PanelSection
+                title={t('inspector.color_reversal')}
+                divided
+                trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">E-6</GlassBadge>}
+              >
                 {renderBrandGroups(gallery.reversal_groups)}
               </PanelSection>
             )}
 
-            {/* 黑白负片 */}
             {gallery.bw_negative_groups.length > 0 && (
-              <PanelSection title={t('inspector.bw_negative')} divided>
+              <PanelSection
+                title={t('inspector.bw_negative')}
+                divided
+                trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">B&amp;W</GlassBadge>}
+              >
                 {renderBrandGroups(gallery.bw_negative_groups)}
               </PanelSection>
             )}
 
-            {/* 相纸区：彩负显示底片直扫 + 暗房相纸与电影正片；黑白切为黑白相纸；反转片按 D-39 方案 A 灰显标注正片直扫 */}
             <PanelSection
               title={isBw ? t('inspector.bw_paper') : t('inspector.print_medium')}
               divided
               trailing={
-                isReversal ? (
-                  <GlassBadge className="text-[9.5px]">
-                    {t('inspector.direct_scan_badge')}
-                  </GlassBadge>
-                ) : undefined
+                <GlassBadge className="font-mono-nums text-[9px] font-semibold">
+                  {isReversal ? 'SCAN' : isBw ? 'B&W' : 'RA-4'}
+                </GlassBadge>
               }
             >
               {isBw ? (
-                <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2.5">
+                <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
                   {gallery.bw_paper_tiles.map((tile) =>
                     renderTile(tile, activeBwPaper === tile.id, disabled),
                   )}
@@ -249,11 +259,16 @@ export const FilmPane = memo(function FilmPane({
               ) : (
                 <>
                   {gallery.direct_scan_tiles.length > 0 && (
-                    <div className={`flex flex-col gap-2 ${isReversal ? 'opacity-65' : ''}`}>
-                      <span className="text-[10px] font-semibold text-studio-muted">
-                        {t('inspector.direct_neg_scan')}
-                      </span>
-                      <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2.5">
+                    <div className={`flex flex-col gap-1.5 ${isReversal ? 'opacity-65' : ''}`}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-semibold text-studio-tertiary">
+                          {t('inspector.direct_neg_scan')}
+                        </span>
+                        <GlassBadge className="font-mono-nums text-[9px] font-semibold">
+                          SCAN
+                        </GlassBadge>
+                      </div>
+                      <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
                         {gallery.direct_scan_tiles.map((tile) =>
                           renderTile(tile, !isReversal && activePaper === tile.id, printDisabled),
                         )}
@@ -261,11 +276,11 @@ export const FilmPane = memo(function FilmPane({
                     </div>
                   )}
 
-                  <div className={`mt-1 flex flex-col gap-2 ${isReversal ? 'opacity-65' : ''}`}>
-                    <span className="text-[10px] font-semibold text-studio-muted">
+                  <div className={`mt-1 flex flex-col gap-1.5 ${isReversal ? 'opacity-65' : ''}`}>
+                    <span className="text-[10px] font-semibold text-studio-tertiary">
                       {t('inspector.darkroom_media')}
                     </span>
-                    <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2.5">
+                    <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
                       {gallery.print_tiles.map((tile) =>
                         renderTile(tile, !isReversal && activePaper === tile.id, printDisabled),
                       )}

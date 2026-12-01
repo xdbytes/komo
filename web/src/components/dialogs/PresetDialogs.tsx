@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { MAX_PRESET_NAME_LEN, validatePresetName } from '../../storage/presets';
-import { StudioButton } from '../ui/Glass';
+import { InstrumentDivider, StudioButton } from '../ui/Glass';
 
 /**
- * 保存预设弹窗（毛玻璃 glass-pane + 一级 glass-section，支持同名覆盖提示与名称校验）。
+ * 保存预设弹窗（工业机械 instrument-popover + 一级 instrument-section，支持同名覆盖提示与名称校验）。
  */
 export function SavePresetDialog({
   open,
@@ -73,16 +73,16 @@ export function SavePresetDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="save-preset-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-studio-cine-bg/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <form
         onSubmit={handleSubmit}
-        className="glass-pane flex w-full max-w-[400px] flex-col overflow-hidden rounded-dialog"
+        className="instrument-popover flex w-full max-w-[400px] flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between border-b border-studio-divider px-4 py-3">
+        <div className="instrument-header flex items-center justify-between px-4 py-3">
           <h2 id="save-preset-title" className="text-sm font-semibold text-studio-fg">
             {t('preset.save_dialog_title')}
           </h2>
@@ -90,9 +90,10 @@ export function SavePresetDialog({
             <X className="h-4 w-4" strokeWidth={1.75} />
           </StudioButton>
         </div>
+        <InstrumentDivider />
 
         <div className="flex flex-col gap-3 p-4">
-          <div className="glass-section flex flex-col gap-2 p-3">
+          <div className="instrument-section flex flex-col gap-2 p-3">
             <label htmlFor="preset-name-input" className="text-xs font-medium text-studio-muted">
               {t('preset.save_name_label')}
             </label>
@@ -107,10 +108,10 @@ export function SavePresetDialog({
                 setErrorText(null);
               }}
               placeholder={t('preset.save_name_placeholder')}
-              className="h-8 w-full rounded-control border border-studio-input-border bg-studio-control px-2.5 text-xs text-studio-fg placeholder:text-studio-muted focus:border-studio-ring focus:outline-none"
+              className="instrument-recessed h-8 w-full px-2.5 text-xs text-studio-fg placeholder:text-studio-tertiary focus:border-studio-border-active focus:outline-none"
             />
 
-            {errorText && <p className="text-[11px] text-studio-danger-fg">{errorText}</p>}
+            {errorText && <p className="text-[11px] font-medium text-studio-accent-red">{errorText}</p>}
 
             {!errorText && willOverwrite && (
               <p className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-2 py-1 text-[11px] text-studio-notice-fg">
@@ -120,7 +121,8 @@ export function SavePresetDialog({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-studio-divider px-4 py-3">
+        <InstrumentDivider />
+        <div className="flex items-center justify-end gap-2 px-4 py-3">
           <StudioButton variant="outline" onClick={onClose}>
             {t('command.cancel')}
           </StudioButton>
@@ -164,13 +166,13 @@ export function DeletePresetDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-preset-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-studio-cine-bg/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-pane flex w-full max-w-[388px] flex-col overflow-hidden rounded-dialog">
-        <div className="flex items-center justify-between border-b border-studio-divider px-4 py-3">
+      <div className="instrument-popover flex w-full max-w-[388px] flex-col overflow-hidden">
+        <div className="instrument-header flex items-center justify-between px-4 py-3">
           <h2 id="delete-preset-title" className="truncate text-sm font-semibold text-studio-fg">
             {t('preset.delete_confirm_title', { name: presetName })}
           </h2>
@@ -178,14 +180,16 @@ export function DeletePresetDialog({
             <X className="h-4 w-4" strokeWidth={1.75} />
           </StudioButton>
         </div>
+        <InstrumentDivider />
 
         <div className="p-4">
-          <div className="glass-section p-3 text-xs leading-relaxed text-studio-muted">
+          <div className="instrument-section p-3 text-xs leading-relaxed text-studio-muted">
             {t('web.preset_delete_confirm_body')}
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-studio-divider px-4 py-3">
+        <InstrumentDivider />
+        <div className="flex items-center justify-end gap-2 px-4 py-3">
           <StudioButton variant="outline" onClick={onClose}>
             {t('command.cancel')}
           </StudioButton>

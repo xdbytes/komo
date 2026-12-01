@@ -97,7 +97,7 @@ export const PresetSection = memo(function PresetSection({
             const val = e.target.value;
             if (val) onSelectPreset(val);
           }}
-          className="h-[26px] min-w-0 flex-1 truncate rounded-control border border-studio-input-border bg-studio-control px-2 text-xs text-studio-fg focus:border-studio-ring focus:outline-none disabled:cursor-default disabled:opacity-45 cursor-pointer"
+          className="instrument-recessed h-[26px] min-w-0 flex-1 truncate px-2 text-xs text-studio-fg focus:border-studio-border-active focus:outline-none disabled:cursor-default disabled:opacity-45 cursor-pointer"
         >
           <option value="">
             {presets.length === 0 ? t('preset.empty_placeholder') : t('preset.placeholder')}
@@ -143,7 +143,7 @@ export const PresetSection = memo(function PresetSection({
           type="checkbox"
           checked={includeExposure}
           onChange={(e) => onToggleIncludeExposure(e.target.checked)}
-          className="h-3.5 w-3.5 rounded-[4px] border border-studio-input-border bg-studio-control accent-studio-primary cursor-pointer"
+          className="h-3.5 w-3.5 rounded-[3px] border border-studio-input-border bg-studio-recessed accent-studio-accent-red cursor-pointer"
         />
         <span className="truncate">{t('preset.include_exposure')}</span>
       </label>

@@ -69,8 +69,8 @@ web:
     zh-CN: 外观与语言
     en: Appearance & Language
   appearance_and_language_tooltip:
-    zh-CN: 切换浅色 / 深色外观、毛玻璃通透度、衬底与语言
-    en: Switch light/dark appearance, glass translucency, photo mat, and language
+    zh-CN: 切换银白 / 暗钛机身外观、观片舱衬底与界面语言
+    en: Switch Silver/Titanium chassis theme, viewing mat, and language
   locale_label:
     zh-CN: 界面语言
     en: Language

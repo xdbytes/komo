@@ -1,6 +1,6 @@
 /**
- * 静态内容页统一悬浮磨砂外壳（`/films/`、`/films/<id>/`、`/download/`、`/about/`，W4）：
- * - 100% 复用 `tokens.css` 浅/深中性无色偏体系与毛玻璃浮卡层级，零硬编码色值；
+ * 静态内容页统一工业机械仪器外壳（`/films/`、`/films/<id>/`、`/download/`、`/about/`，W4）：
+ * - 100% 复用 `tokens.css` 银白（Silver）/ 暗钛（Titanium）双主题中性金属令牌，零硬编码色值；
  * - 手机、平板与桌面全端完美自适应，禁用 JS 下核心导航、语言切换（真实 `<a href>`）与全部内容均完整可用；
  * - 严禁在本布局或任意静态内容页中初始化 WebGPU 或下载任何 `.wasm` 文件（D-42 1A）。
  */
@@ -25,6 +25,7 @@ import {
 } from '../../state/settings';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
 import { BrandIcon } from '../ui/BrandIcon';
+import { InstrumentDivider } from '../ui/Glass';
 
 export function SiteLayout({
   route,
@@ -35,7 +36,7 @@ export function SiteLayout({
 }) {
   const { locale, t } = useI18n();
   const [settings, setSettings] = useState<StudioSettings>(DEFAULT_SETTINGS);
-  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>('dark');
+  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>('light');
 
   // 客户端水合后同步用户保存的浅/深色主题（零内联脚本，严守严格 CSP）
   useEffect(() => {
@@ -83,28 +84,28 @@ export function SiteLayout({
   ];
 
   return (
-    <div className="studio-backdrop min-h-screen w-full text-studio-fg">
-      <div className="glass-shell flex min-h-screen w-full flex-col">
-        {/* 顶部克制悬浮磨砂导航栏 */}
-        <header className="sticky top-0 z-30 border-b border-studio-divider bg-studio-popover backdrop-blur-xl">
+    <div className="instrument-chassis min-h-screen w-full text-studio-fg">
+      <div className="flex min-h-screen w-full flex-col">
+        {/* 顶部哑光金属仪器导航栏 + CNC 刻槽底边 */}
+        <header className="sticky top-0 z-30 bg-studio-chassis">
           <div className="mx-auto flex w-full max-w-[1080px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
             {/* 品牌徽标 */}
             <a
               href={darkroomPath(locale)}
               className="flex shrink-0 items-center gap-2 text-studio-fg no-underline transition-opacity hover:opacity-85"
             >
-              <BrandIcon size={22} className="rounded-[5.5px]" />
+              <BrandIcon size={22} className="rounded-[4px]" />
               <span className="text-[13.5px] font-semibold tracking-[-0.015em]">Spektrum</span>
             </a>
 
-            {/* 右侧外观切换 + 双语真实链接胶囊（移动端放首行右侧，桌面端放最右侧） */}
+            {/* 右侧银白/暗钛外观切换 + 双语真实链接分段槽 */}
             <div className="flex shrink-0 items-center gap-1.5 sm:order-3">
               <button
                 type="button"
                 onClick={toggleTheme}
                 title={t('web.theme_switch_tooltip')}
                 aria-label={t('web.theme_switch_tooltip')}
-                className="inline-flex h-[26px] w-[26px] items-center justify-center rounded-control border border-studio-divider bg-studio-control text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
+                className="instrument-keycap inline-flex h-[26px] w-[26px] items-center justify-center text-studio-muted hover:text-studio-fg cursor-pointer"
               >
                 {resolvedTheme === 'light' ? (
                   <Moon className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -115,14 +116,14 @@ export function SiteLayout({
 
               <nav
                 aria-label={t('web.locale_label')}
-                className="glass-pill-track inline-flex items-center p-[2px]"
+                className="instrument-recessed inline-flex items-center p-[2px]"
               >
                 <a
                   href={zhUrl}
                   hrefLang="zh-CN"
-                  className={`inline-flex h-[22px] items-center justify-center rounded-full px-2 text-[11px] font-medium no-underline transition-colors ${
+                  className={`inline-flex h-[22px] items-center justify-center rounded-segment px-2 text-[11px] font-medium no-underline transition-colors ${
                     locale === 'zh-CN'
-                      ? 'glass-pill-active text-studio-fg'
+                      ? 'instrument-keycap-active text-studio-fg'
                       : 'text-studio-muted hover:text-studio-fg'
                   }`}
                 >
@@ -131,9 +132,9 @@ export function SiteLayout({
                 <a
                   href={enUrl}
                   hrefLang="en"
-                  className={`inline-flex h-[22px] items-center justify-center rounded-full px-2 text-[11px] font-medium no-underline transition-colors ${
+                  className={`inline-flex h-[22px] items-center justify-center rounded-segment px-2 text-[11px] font-medium no-underline transition-colors ${
                     locale === 'en'
-                      ? 'glass-pill-active text-studio-fg'
+                      ? 'instrument-keycap-active text-studio-fg'
                       : 'text-studio-muted hover:text-studio-fg'
                   }`}
                 >
@@ -142,7 +143,7 @@ export function SiteLayout({
               </nav>
             </div>
 
-            {/* 主导航链接（桌面居中左偏，移动端自然换行紧凑居中） */}
+            {/* 主导航链接：当前页面底部落 2px 正红短标尺杠 */}
             <nav
               aria-label="Primary"
               className="flex w-full items-center gap-1 overflow-x-auto sm:order-2 sm:w-auto sm:overflow-visible"
@@ -152,17 +153,24 @@ export function SiteLayout({
                   key={item.key}
                   href={item.href}
                   aria-current={item.active ? 'page' : undefined}
-                  className={`inline-flex h-[28px] shrink-0 items-center rounded-control px-2.5 text-xs font-medium no-underline transition-colors ${
+                  className={`relative inline-flex h-[28px] shrink-0 items-center rounded-control px-2.5 text-xs font-medium no-underline transition-colors ${
                     item.active
-                      ? 'bg-studio-active text-studio-fg'
+                      ? 'text-studio-fg font-semibold'
                       : 'text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-studio-accent-red"
+                    />
+                  )}
                 </a>
               ))}
             </nav>
           </div>
+          <InstrumentDivider />
         </header>
 
         {/* 主内容区 */}
@@ -170,14 +178,15 @@ export function SiteLayout({
           {children}
         </main>
 
-        {/* 统一克制页脚 */}
-        <footer className="mt-auto border-t border-studio-divider">
+        {/* 统一克制页脚 + CNC 刻槽顶边 */}
+        <footer className="mt-auto">
+          <InstrumentDivider />
           <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-4 py-6 text-xs text-studio-muted sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <BrandIcon size={16} className="rounded-[4px]" />
+                <BrandIcon size={16} className="rounded-[3.5px]" />
                 <span className="font-semibold text-studio-fg">Spektrum</span>
-                <span className="glass-badge inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px]">
+                <span className="instrument-badge inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px]">
                   <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
                   {t('web.privacy_local_badge')}
                 </span>
@@ -211,7 +220,7 @@ export function SiteLayout({
               </div>
             </div>
 
-            <p className="text-[11px] leading-relaxed text-studio-muted/90">
+            <p className="text-[11px] leading-relaxed text-studio-tertiary">
               {t('web.footer_gpl_note')}
             </p>
           </div>

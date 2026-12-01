@@ -2,11 +2,22 @@ import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 import { useCallback, useRef } from 'react';
 
 /**
- * 悬浮磨砂暗房工作台的基础毛玻璃 UI 原语（1:1 对齐 crates/spektrum-desktop/src/ui/）。
- * 严禁散落硬编码 hex / rgb / hsl 色值；全部材质与颜色经由 tokens.css 与 Tailwind studio 令牌解析。
+ * 工业机械仪器基础 UI 原语（1:1 对齐 crates/spektrum-desktop/src/ui/）。
+ * 严禁散落硬编码 hex / rgb / hsl 色值；全部材质、CNC 刻槽与颜色经由 tokens.css 解析。
  */
 
-/** 左右两栏浮卡等高 36 px 页头（无底色条和底线，标题直接写在卡面上）。 */
+/** CNC 刻槽双线分隔（水平 2 px 暗缝 + 亮唇，或垂直 2 px 竖缝）。 */
+export function InstrumentDivider({
+  vertical = false,
+  className = '',
+}: {
+  vertical?: boolean;
+  className?: string;
+}) {
+  return <div aria-hidden="true" className={`${vertical ? 'cnc-divider-v' : 'cnc-divider'} ${className}`} />;
+}
+
+/** 左右两栏面板等高 36 px 页头（含底部 CNC 刻槽双线分隔）。 */
 export function PaneHeader({
   title,
   trailing,
@@ -15,16 +26,19 @@ export function PaneHeader({
   trailing?: ReactNode;
 }) {
   return (
-    <div className="flex h-pane-header w-full shrink-0 items-center justify-between gap-2 px-3">
-      <h2 className="min-w-0 truncate text-[13px] font-semibold tracking-[-0.01em] text-studio-fg">
-        {title}
-      </h2>
-      {trailing && <div className="flex shrink-0 items-center gap-0.5">{trailing}</div>}
+    <div className="flex w-full shrink-0 flex-col">
+      <div className="flex h-pane-header w-full shrink-0 items-center justify-between gap-2 px-3">
+        <h2 className="min-w-0 truncate text-xs font-semibold tracking-[-0.01em] text-studio-fg">
+          {title}
+        </h2>
+        {trailing && <div className="flex shrink-0 items-center gap-0.5">{trailing}</div>}
+      </div>
+      <InstrumentDivider />
     </div>
   );
 }
 
-/** 浮卡内平铺分组（不套卡片，12 px 统一左脊线；divided 时在上方加一条 pane_divider 细线）。 */
+/** 面板内平铺分组（12 px 统一左脊线；divided 时在上方绘 CNC 刻槽双线分隔）。 */
 export function PanelSection({
   title,
   divided = false,
@@ -37,11 +51,8 @@ export function PanelSection({
   children: ReactNode;
 }) {
   return (
-    <section
-      className={`flex w-full shrink-0 flex-col gap-2 ${
-        divided ? 'border-t border-studio-divider pt-3' : ''
-      }`}
-    >
+    <section className="flex w-full shrink-0 flex-col gap-2">
+      {divided && <InstrumentDivider className="mb-1" />}
       <div className="flex min-h-[20px] shrink-0 items-center justify-between gap-2">
         <h3 className="min-w-0 truncate text-xs font-semibold text-studio-muted">{title}</h3>
         {trailing}
@@ -51,7 +62,7 @@ export function PanelSection({
   );
 }
 
-/** 微徽标（GlassTier::Badge）。 */
+/** 凹槽等宽微铭牌（C-41 / E-6 / B&W / SCAN / 尺寸 / 版本号）。 */
 export function GlassBadge({
   children,
   className = '',
@@ -64,14 +75,14 @@ export function GlassBadge({
   return (
     <span
       title={title}
-      className={`glass-badge inline-flex shrink-0 items-center px-1.5 py-0.5 text-[11px] leading-tight text-studio-muted ${className}`}
+      className={`instrument-badge inline-flex shrink-0 items-center px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-muted ${className}`}
     >
       {children}
     </span>
   );
 }
 
-/** 轻量幽灵图标 / 文本按钮（顶栏、页头、面板操作）。 */
+/** 工业机械按钮（primary 为每屏唯一银机黑键/黑机银键，outline 为实体机械按键，ghost 为轻量图标/文字键）。 */
 export function StudioButton({
   variant = 'ghost',
   active = false,
@@ -83,15 +94,15 @@ export function StudioButton({
   active?: boolean;
 }) {
   const base =
-    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring disabled:pointer-events-none disabled:opacity-40 cursor-pointer select-none';
+    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control text-xs font-medium transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring disabled:pointer-events-none disabled:opacity-40 cursor-pointer select-none';
 
   const variantClass =
     variant === 'primary'
-      ? 'bg-studio-primary text-studio-primary-fg hover:bg-studio-primary-hover px-3 py-1.5 shadow-sm'
+      ? 'bg-studio-primary text-studio-primary-fg hover:bg-studio-primary-hover px-3 h-[26px] shadow-[0_1px_1.5px_var(--key-drop-shadow)]'
       : variant === 'outline'
-        ? 'border border-studio-input-border bg-studio-control text-studio-fg hover:bg-studio-hover px-2.5 h-[26px]'
+        ? 'instrument-keycap text-studio-fg px-2.5 h-[26px]'
         : active
-          ? 'bg-studio-active text-studio-fg px-1.5 h-[26px]'
+          ? 'instrument-keycap-active rounded-control text-studio-fg px-1.5 h-[26px]'
           : 'text-studio-muted hover:bg-studio-hover hover:text-studio-fg px-1.5 h-[26px]';
 
   return (
@@ -101,7 +112,7 @@ export function StudioButton({
   );
 }
 
-/** 分段胶囊切换器（对齐 ui::PillSwitch：GlassTier::PillTrack 凹槽 + GlassTier::PillActive 胶囊）。 */
+/** 工业机械分段选择器（CNC 浅凹槽底座 + 内部凸起实体选中块）。 */
 export interface PillOption<T extends string> {
   value: T;
   label: string;
@@ -129,7 +140,7 @@ export function PillSwitch<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       aria-disabled={disabled}
-      className={`glass-pill-track inline-flex items-center gap-0.5 p-[2px] ${
+      className={`instrument-recessed inline-flex items-center gap-[2px] p-[2px] ${
         stretch ? 'w-full' : 'shrink-0'
       } ${disabled ? 'opacity-45 pointer-events-none' : ''}`}
     >
@@ -147,7 +158,7 @@ export function PillSwitch<T extends string>({
             onClick={() => {
               if (!disabled && opt.value !== value) onChange(opt.value);
             }}
-            className={`font-mono-nums inline-flex items-center justify-center gap-1 rounded-full border py-[1.5px] leading-[15px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring cursor-pointer ${
+            className={`font-mono-nums inline-flex items-center justify-center gap-1 rounded-segment border py-[1.5px] leading-[15px] transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring cursor-pointer ${
               stretch
                 ? options.length >= 6
                   ? 'flex-1 min-w-0 px-0.5 text-[10px] tracking-[-0.02em]'
@@ -155,12 +166,12 @@ export function PillSwitch<T extends string>({
                 : 'px-2 text-[11px]'
             } ${
               active
-                ? 'glass-pill-active text-studio-fg font-medium'
+                ? 'instrument-keycap-active text-studio-fg font-semibold'
                 : 'border-transparent text-studio-muted hover:text-studio-fg'
             }`}
           >
             {opt.dotClass && (
-              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${opt.dotClass}`} />
+              <span className={`h-[5.5px] w-[5.5px] shrink-0 rounded-full ${opt.dotClass}`} />
             )}
             <span className="truncate">{opt.label}</span>
           </button>
@@ -170,41 +181,21 @@ export function PillSwitch<T extends string>({
   );
 }
 
-/** 精密暗房水平滑块（1:1 对齐 StudioSlider：3.5 px 纤细轨道 + 12 px 精密手柄 + 双向零位刻度 + 方向淡渐变）。 */
-export type SliderGradientKind =
-  | 'temperature'
-  | 'tint'
-  | 'print-exposure'
-  | 'cyan'
-  | 'magenta'
-  | 'yellow';
-
-function gradientStyle(kind?: SliderGradientKind): string | undefined {
-  switch (kind) {
-    case 'temperature':
-      return 'linear-gradient(90deg, var(--slider-temp-cool), var(--slider-temp-warm))';
-    case 'tint':
-      return 'linear-gradient(90deg, var(--slider-tint-green), var(--slider-tint-magenta))';
-    case 'print-exposure':
-      return 'linear-gradient(90deg, var(--slider-print-light), var(--slider-print-dark))';
-    case 'cyan':
-      return 'linear-gradient(90deg, var(--slider-cyan-left), var(--slider-cyan-right))';
-    case 'magenta':
-      return 'linear-gradient(90deg, var(--slider-magenta-left), var(--slider-magenta-right))';
-    case 'yellow':
-      return 'linear-gradient(90deg, var(--slider-yellow-left), var(--slider-yellow-right))';
-    default:
-      return undefined;
-  }
-}
-
+/**
+ * 精密机械推子滑块（1:1 对齐 crates/spektrum-desktop/src/ui/slider.rs）：
+ * - 纯中性 4.5 px CNC 深凹槽直轨（2 px 圆角 + 上暗下亮内倒角），无彩色渐变；
+ * - 垂直基准刻线 + 基准到当前值的单色中性偏移段（银白 #3D3D3D / 暗钛 #A3A3A3）；
+ * - 13 × 19 px 立式小圆角矩形机械推子帽（3 px 圆角 + 顶高光 + 细框 + 1 px 短影），
+ *   正中垂直精密准星刻线（基准位中性灰，偏离基准变正红 #C83322 / #D83A28）。
+ */
 export function StudioSlider({
   min,
   max,
   step,
   value,
   bipolar = false,
-  gradient,
+  baseline,
+  modified = false,
   disabled = false,
   ariaLabel,
   onPreview,
@@ -216,7 +207,8 @@ export function StudioSlider({
   step: number;
   value: number;
   bipolar?: boolean;
-  gradient?: SliderGradientKind;
+  baseline?: number;
+  modified?: boolean;
   disabled?: boolean;
   ariaLabel: string;
   onPreview: (v: number) => void;
@@ -232,7 +224,6 @@ export function StudioSlider({
     (raw: number) => {
       const clamped = Math.max(min, Math.min(max, raw));
       const snapped = Math.round(clamped / step) * step;
-      // 消除浮点尾噪（如 -0.0000000001）
       const fixed = Number(snapped.toFixed(6));
       return Object.is(fixed, -0) ? 0 : Math.max(min, Math.min(max, fixed));
     },
@@ -252,11 +243,17 @@ export function StudioSlider({
 
   const span = Math.max(1e-9, max - min);
   const pos = Math.max(0, Math.min(1, (value - min) / span));
-  const zeroPos = bipolar && min < 0 && max > 0 ? Math.max(0, Math.min(1, -min / span)) : null;
 
-  const fillLeftPct = zeroPos !== null ? Math.min(pos, zeroPos) * 100 : 0;
-  const fillWidthPct = zeroPos !== null ? Math.abs(pos - zeroPos) * 100 : pos * 100;
-  const bgGradient = gradientStyle(gradient);
+  const anchor =
+    baseline !== undefined
+      ? Math.max(0, Math.min(1, (baseline - min) / span))
+      : bipolar && min < 0 && max > 0
+        ? Math.max(0, Math.min(1, -min / span))
+        : 0;
+
+  const tickPos = anchor > 0.01 && anchor < 0.99 ? anchor : null;
+  const fillLeftPct = Math.min(pos, anchor) * 100;
+  const fillWidthPct = Math.abs(pos - anchor) * 100;
 
   return (
     <div
@@ -274,7 +271,6 @@ export function StudioSlider({
       }}
       onPointerDown={(e) => {
         if (disabled || e.button !== 0) return;
-        // 双击不启动拖拽覆盖复位
         if (e.detail >= 2) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         draggingRef.current = true;
@@ -322,41 +318,44 @@ export function StudioSlider({
           onCommit(next);
         }
       }}
-      className={`relative flex h-5 w-full touch-none items-center focus-visible:outline-none ${
+      className={`relative flex h-[22px] w-full touch-none items-center focus-visible:outline-none ${
         disabled ? 'opacity-45 cursor-default' : 'cursor-pointer'
       }`}
     >
-      {/* 3.5 px 轨道 */}
-      <div
-        className="relative h-[3.5px] w-full rounded-full bg-studio-slider-track"
-        style={bgGradient ? { background: bgGradient } : undefined}
-      >
-        {/* 双向零位刻度 */}
-        {zeroPos !== null && (
+      {/* 4.5 px 纯中性 CNC 深凹槽轨道 */}
+      <div className="instrument-recessed-deep relative h-[4.5px] w-full !rounded-[2px]">
+        {/* 垂直基准刻线 */}
+        {tickPos !== null && (
           <div
-            className="pointer-events-none absolute top-[-2px] h-[7.5px] w-px -translate-x-1/2 rounded-full bg-studio-slider-track"
-            style={{ left: `${zeroPos * 100}%` }}
+            className="pointer-events-none absolute top-[-3px] h-[9px] w-px -translate-x-1/2 bg-studio-slider-tick"
+            style={{ left: `${tickPos * 100}%` }}
           />
         )}
-        {/* 激活填充段 */}
+        {/* 基准到当前值的单色中性偏移段 */}
         <div
-          className="pointer-events-none absolute top-0 h-full rounded-full bg-studio-slider-fill"
+          className="pointer-events-none absolute inset-y-0 rounded-[1.5px] bg-studio-slider-fill"
           style={{ left: `${fillLeftPct}%`, width: `${fillWidthPct}%` }}
         />
-        {/* 12 px 精密圆形手柄 */}
+        {/* 13 × 19 px 立式小圆角矩形机械推子帽 + 居中垂直精密准星刻线 */}
         <div
-          className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-studio-slider-thumb-border bg-studio-slider-thumb"
+          className="pointer-events-none absolute top-1/2 flex h-[19px] w-[13px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[3px] border border-studio-slider-thumb-border bg-studio-slider-thumb"
           style={{
             left: `${pos * 100}%`,
-            boxShadow: 'var(--slider-thumb-shadow)',
+            boxShadow: 'inset 0 1px 0 var(--top-highlight), 0 1px 1.5px var(--key-drop-shadow)',
           }}
-        />
+        >
+          <span
+            className={`h-[9px] w-[1.5px] rounded-full ${
+              modified && !disabled ? 'bg-studio-accent-red' : 'bg-studio-tertiary'
+            }`}
+          />
+        </div>
       </div>
     </div>
   );
 }
 
-/** 快捷键键帽（空状态卡片与提示使用）。 */
+/** 实体机械快捷键键帽（空状态卡片与提示使用）。 */
 export function KbdCap({
   children,
   className = '',
@@ -364,7 +363,7 @@ export function KbdCap({
 }: HTMLAttributes<HTMLElement>) {
   return (
     <kbd
-      className={`font-mono-nums inline-flex items-center rounded-badge border border-studio-kbd-border bg-studio-kbd-bg px-1.5 py-0.5 text-[11px] leading-tight text-studio-fg ${className}`}
+      className={`instrument-keycap font-mono-nums inline-flex items-center !rounded-badge px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-fg ${className}`}
       {...rest}
     >
       {children}

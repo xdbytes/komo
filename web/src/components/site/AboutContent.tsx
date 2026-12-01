@@ -20,6 +20,7 @@ import { useI18n } from '../../i18n';
 import type { LocaleKey } from '../../i18n';
 import { stockPath } from '../../routing/routes';
 import { BrandIcon } from '../ui/BrandIcon';
+import { InstrumentDivider } from '../ui/Glass';
 
 /**
  * 与桌面端 `crates/spektrum-desktop/src/editor/about.rs::format_source_line` 保持 1:1 一致。
@@ -83,11 +84,11 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`flex flex-col ${compact ? 'gap-4' : 'gap-5'}`}>
       {/* 品牌与版本头卡 */}
-      <section className={`${compact ? 'glass-section p-4' : 'glass-pane p-5 sm:p-6'}`}>
+      <section className={`${compact ? 'instrument-section p-4' : 'instrument-panel p-5 sm:p-6'}`}>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <BrandIcon
             size={compact ? 48 : 56}
-            className="rounded-[12px] shadow-sm"
+            className="rounded-[6px]"
           />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -100,10 +101,10 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
                   {t('about.title')}
                 </h1>
               )}
-              <span className="glass-badge font-mono-nums px-2 py-0.5 text-[11px] text-studio-muted">
+              <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[11px] text-studio-muted">
                 {t('about.version', { version: APP_VERSION })}
               </span>
-              <span className="glass-badge font-mono-nums px-2 py-0.5 text-[11px] text-studio-muted">
+              <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[11px] text-studio-muted">
                 GPL-3.0-or-later
               </span>
             </div>
@@ -119,7 +120,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
 
       {/* 商标声明（SIM-06）与胶片数据版权（D-27） */}
       <div className={`grid grid-cols-1 gap-3.5 ${compact ? '' : 'md:grid-cols-2'}`}>
-        <section className={`${compact ? 'glass-section p-3.5' : 'glass-pane p-5'} flex flex-col gap-2`}>
+        <section className={`${compact ? 'instrument-section p-3.5' : 'instrument-panel p-5'} flex flex-col gap-2`}>
           <div className="flex items-center gap-2 text-xs font-semibold text-studio-fg">
             <Scale className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
             <span>{t('about.trademarks_title')}</span>
@@ -129,7 +130,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
           </p>
         </section>
 
-        <section className={`${compact ? 'glass-section p-3.5' : 'glass-pane p-5'} flex flex-col gap-2`}>
+        <section className={`${compact ? 'instrument-section p-3.5' : 'instrument-panel p-5'} flex flex-col gap-2`}>
           <div className="flex items-center gap-2 text-xs font-semibold text-studio-fg">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
             <span>{t('web.about_d27_heading')}</span>
@@ -141,13 +142,13 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
       </div>
 
       {/* rawler 0.8.0（LGPL-2.1 → GPL-3.0-or-later）与 CR3 最小补丁说明（底线 3） */}
-      <section className={`${compact ? 'glass-section p-3.5' : 'glass-pane p-5'} flex flex-col gap-3`}>
+      <section className={`${compact ? 'instrument-section p-3.5' : 'instrument-panel p-5'} flex flex-col gap-3`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-studio-fg sm:text-[13px]">
             <FileCode2 className="h-4 w-4 shrink-0 text-studio-muted" strokeWidth={1.75} />
             <span>{t('web.about_rawler_heading')}</span>
           </div>
-          <span className="glass-badge font-mono-nums px-2 py-0.5 text-[10.5px] text-studio-muted">
+          <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[10.5px] text-studio-muted">
             rawler {RAWLER_VERSION} · LGPL-2.1 → GPL-3.0-or-later
           </span>
         </div>
@@ -156,7 +157,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
           {t('web.about_rawler_body')}
         </p>
 
-        <div className="glass-section flex flex-col gap-1.5 border border-studio-divider p-3">
+        <div className="instrument-recessed flex flex-col gap-1.5 p-3">
           <div className="text-[11.5px] font-semibold text-studio-fg">
             {t('web.about_rawler_patch_title')}
           </div>
@@ -166,7 +167,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
         </div>
 
         {/* 原生 <details> 确保禁用 JS 时仍可完整阅读 LGPL-2.1 许可证全文 */}
-        <details className="group rounded-card border border-studio-divider bg-studio-control/60">
+        <details className="instrument-recessed group overflow-hidden">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-studio-fg transition-colors hover:bg-studio-hover">
             <span>{t('web.about_rawler_license_toggle')}</span>
             <ChevronDown
@@ -174,14 +175,15 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
               strokeWidth={1.75}
             />
           </summary>
-          <pre className="studio-scroll max-h-[360px] overflow-auto border-t border-studio-divider p-3.5 font-mono text-[10.5px] leading-relaxed text-studio-muted whitespace-pre-wrap break-words">
+          <InstrumentDivider />
+          <pre className="studio-scroll max-h-[360px] overflow-auto p-3.5 font-mono text-[10.5px] leading-relaxed text-studio-muted whitespace-pre-wrap break-words">
             {RAWLER_LGPL_2_1_TEXT}
           </pre>
         </details>
       </section>
 
       {/* 全部 34 款胶片与相纸官方手册出处清单（与桌面端 about.rs 1:1 对齐） */}
-      <section className={`${compact ? 'flex flex-col gap-3' : 'glass-pane flex flex-col gap-4 p-5 sm:p-6'}`}>
+      <section className={`${compact ? 'flex flex-col gap-3' : 'instrument-panel flex flex-col gap-4 p-5 sm:p-6'}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 shrink-0 text-studio-muted" strokeWidth={1.75} />
@@ -189,7 +191,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
               {t('about.sources_title', { count: CATALOG_STOCKS.length })}
             </h2>
           </div>
-          <span className="glass-badge font-mono-nums px-2 py-0.5 text-[10.5px] text-studio-muted">
+          <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[10.5px] text-studio-muted">
             FilmStock format = 4
           </span>
         </div>
@@ -197,12 +199,14 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
         <div className="flex flex-col gap-5">
           {groups.map((group) => (
             <div key={group.title} className="flex flex-col gap-2">
-              <h3 className="text-xs font-semibold text-studio-muted">{group.title}</h3>
+              <h3 className="text-[11px] font-semibold tracking-[0.02em] text-studio-muted">
+                {group.title}
+              </h3>
               <div className="flex flex-col gap-2">
                 {group.stocks.map((stock) => (
                   <div
                     key={stock.id}
-                    className="glass-section flex flex-col gap-1.5 border border-studio-divider/60 px-3.5 py-2.5"
+                    className="instrument-section flex flex-col gap-1.5 px-3.5 py-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <a
@@ -212,7 +216,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
                         <span>{stock.name}</span>
                         <ExternalLink className="h-3 w-3 text-studio-muted" strokeWidth={1.75} />
                       </a>
-                      <span className="glass-badge font-mono-nums px-1.5 py-0.5 text-[10.5px] text-studio-muted">
+                      <span className="instrument-badge font-mono-nums px-1.5 py-0.5 text-[10.5px] text-studio-muted">
                         {stock.id} · {stock.dataVersion}
                       </span>
                     </div>
@@ -224,7 +228,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
                             {formatSourceLine(src, t)}
                           </div>
                           {src.copyright && (
-                            <div className="text-[10.5px] text-studio-muted/75">
+                            <div className="text-[10.5px] text-studio-tertiary">
                               {src.copyright}
                             </div>
                           )}

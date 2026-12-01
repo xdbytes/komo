@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n';
 import { aboutPath, downloadPath, filmsPath } from '../../routing/routes';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
 import { BrandIcon } from '../ui/BrandIcon';
-import { GlassBadge, PillSwitch, StudioButton } from '../ui/Glass';
+import { GlassBadge, InstrumentDivider, PillSwitch, StudioButton } from '../ui/Glass';
 
 interface ComparePair {
   id: string;
@@ -41,85 +41,87 @@ function CompareSliderCard({
   }, []);
 
   return (
-    <div className="glass-section flex flex-col gap-2.5 p-3">
+    <div className="instrument-section flex flex-col gap-2.5 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-xs font-semibold text-studio-fg">{title}</span>
         <GlassBadge className="font-mono-nums text-[10.5px]">{recipe}</GlassBadge>
       </div>
 
-      {/* 照片正后方严格保持 100% 不透明中性灰衬底 */}
-      <div
-        ref={frameRef}
-        role="slider"
-        tabIndex={0}
-        aria-label={title}
-        aria-valuemin={2}
-        aria-valuemax={98}
-        aria-valuenow={Math.round(splitPct)}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          draggingRef.current = true;
-          updateFromClientX(e.clientX);
-        }}
-        onPointerMove={(e) => {
-          if (!draggingRef.current) return;
-          updateFromClientX(e.clientX);
-        }}
-        onPointerUp={(e) => {
-          draggingRef.current = false;
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            e.currentTarget.releasePointerCapture(e.pointerId);
-          }
-        }}
-        onPointerCancel={() => {
-          draggingRef.current = false;
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowLeft') {
-            e.preventDefault();
-            setSplitPct((v) => Math.max(2, v - 4));
-          } else if (e.key === 'ArrowRight') {
-            e.preventDefault();
-            setSplitPct((v) => Math.min(98, v + 4));
-          }
-        }}
-        className={`relative w-full overflow-hidden rounded-control border border-studio-divider bg-studio-stage select-none touch-none cursor-ew-resize focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${pair.aspectClass}`}
-      >
-        {/* 右侧底层：胶片成片 */}
-        <img
-          src={pair.afterUrl}
-          alt={afterLabel}
-          draggable={false}
-          className="block h-full w-full object-cover"
-        />
-
-        {/* 左侧裁切层：原图 */}
-        <img
-          src={pair.beforeUrl}
-          alt={beforeLabel}
-          draggable={false}
-          style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
-          className="pointer-events-none absolute inset-0 block h-full w-full object-cover"
-        />
-
-        {/* 中线与克制拉杆手柄 */}
+      {/* 深炭阳极氧化观片外框 + 100% 不透明中性深炭画布衬底 */}
+      <div className="rounded-pane bg-studio-bezel p-1.5">
         <div
-          style={{ left: `${splitPct}%` }}
-          className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-studio-photo-badge-fg/90 shadow-sm"
+          ref={frameRef}
+          role="slider"
+          tabIndex={0}
+          aria-label={title}
+          aria-valuemin={2}
+          aria-valuemax={98}
+          aria-valuenow={Math.round(splitPct)}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            draggingRef.current = true;
+            updateFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (!draggingRef.current) return;
+            updateFromClientX(e.clientX);
+          }}
+          onPointerUp={(e) => {
+            draggingRef.current = false;
+            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+          }}
+          onPointerCancel={() => {
+            draggingRef.current = false;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              setSplitPct((v) => Math.max(2, v - 4));
+            } else if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              setSplitPct((v) => Math.min(98, v + 4));
+            }
+          }}
+          className={`relative w-full overflow-hidden rounded-canvas bg-studio-stage select-none touch-none cursor-ew-resize focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${pair.aspectClass}`}
         >
-          <div className="absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-studio-border bg-studio-cine-bg text-[10px] font-semibold text-studio-photo-badge-fg backdrop-blur-md">
-            ↔
-          </div>
-        </div>
+          {/* 右侧底层：胶片成片 */}
+          <img
+            src={pair.afterUrl}
+            alt={afterLabel}
+            draggable={false}
+            className="block h-full w-full object-cover"
+          />
 
-        {/* 左右角标 */}
-        <span className="pointer-events-none absolute left-2 top-2 rounded-badge bg-studio-cine-bg px-1.5 py-0.5 text-[10px] font-medium text-studio-photo-badge-fg">
-          {beforeLabel}
-        </span>
-        <span className="pointer-events-none absolute right-2 top-2 rounded-badge bg-studio-cine-bg px-1.5 py-0.5 text-[10px] font-medium text-studio-photo-badge-fg">
-          {afterLabel}
-        </span>
+          {/* 左侧裁切层：原图 */}
+          <img
+            src={pair.beforeUrl}
+            alt={beforeLabel}
+            draggable={false}
+            style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+            className="pointer-events-none absolute inset-0 block h-full w-full object-cover"
+          />
+
+          {/* 中线与机械立式拉杆手柄 */}
+          <div
+            style={{ left: `${splitPct}%` }}
+            className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-studio-hud-fg/90"
+          >
+            <div className="absolute left-1/2 top-1/2 flex h-7 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[3.5px] border border-white/25 bg-studio-hud-bg text-[10px] font-semibold text-studio-hud-fg shadow-sm">
+              <span className="h-3.5 w-[1.5px] rounded-full bg-studio-accent-red" />
+            </div>
+          </div>
+
+          {/* 左右角标：画布内恒定深炭小圆角铭牌 */}
+          <span className="pointer-events-none absolute left-2 top-2 rounded-badge bg-studio-hud-bg px-1.5 py-0.5 text-[10px] font-medium text-studio-hud-fg">
+            {beforeLabel}
+          </span>
+          <span className="pointer-events-none absolute right-2 top-2 rounded-badge bg-studio-hud-bg px-1.5 py-0.5 text-[10px] font-medium text-studio-hud-fg">
+            {afterLabel}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -162,12 +164,12 @@ export function NoWebGpuGallery({
   ];
 
   return (
-    <div className="studio-backdrop h-screen w-screen overflow-y-auto text-studio-fg">
-      <div className="glass-shell flex min-h-full w-full flex-col items-center px-6 py-6">
+    <div className="instrument-chassis h-screen w-screen overflow-y-auto text-studio-fg">
+      <div className="flex min-h-full w-full flex-col items-center px-6 py-6">
         {/* 顶栏 */}
         <header className="flex w-full max-w-[980px] items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <BrandIcon size={22} className="rounded-[5.5px]" />
+            <BrandIcon size={22} className="rounded-[4px]" />
             <span className="text-sm font-semibold tracking-[-0.01em] text-studio-fg">
               Spektrum
             </span>
@@ -203,9 +205,9 @@ export function NoWebGpuGallery({
           </div>
         </header>
 
-        {/* 主浮卡 */}
+        {/* 主工业机械仪器面板 */}
         <main className="my-6 flex w-full max-w-[980px] flex-col gap-4">
-          <div className="glass-pane flex flex-col gap-5 p-6">
+          <div className="instrument-panel flex flex-col gap-5 p-6">
             {/* 头部说明 */}
             <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
               <div className="flex items-start gap-3">
@@ -220,7 +222,7 @@ export function NoWebGpuGallery({
                     {t('web.no_webgpu_subtitle')}
                   </p>
                   {errorDetail && (
-                    <p className="font-mono-nums text-[11px] text-studio-muted/85">{errorDetail}</p>
+                    <p className="font-mono-nums text-[11px] text-studio-tertiary">{errorDetail}</p>
                   )}
                 </div>
               </div>
@@ -235,7 +237,7 @@ export function NoWebGpuGallery({
                 </a>
                 <a
                   href={filmsPath(locale)}
-                  className="inline-flex h-[32px] items-center gap-1.5 rounded-control border border-studio-divider bg-studio-control px-3 text-xs font-medium text-studio-fg no-underline transition-colors hover:bg-studio-hover"
+                  className="instrument-keycap inline-flex h-[32px] items-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
                 >
                   <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{t('web.no_webgpu_browse_films')}</span>
@@ -249,7 +251,7 @@ export function NoWebGpuGallery({
                 <span className="text-xs font-semibold text-studio-muted">
                   {t('web.fallback_gallery_heading')}
                 </span>
-                <span className="text-[11px] text-studio-muted">
+                <span className="text-[11px] text-studio-tertiary">
                   {t('web.fallback_gallery_drag_hint')}
                 </span>
               </div>
@@ -269,19 +271,19 @@ export function NoWebGpuGallery({
 
             {/* 浏览器要求 + 双显卡指引 + 开源桌面版 */}
             <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-              <div className="glass-section flex flex-col gap-2 p-3.5">
+              <div className="instrument-section flex flex-col gap-2 p-3.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-studio-fg">
                   <Globe className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />
                   <span>{t('web.no_webgpu_browsers_title')}</span>
                 </div>
-                <ul className="flex flex-col gap-1 text-xs leading-relaxed text-studio-muted">
+                <ul className="flex flex-col gap-1 font-mono-nums text-xs leading-relaxed text-studio-muted">
                   <li>Chrome 113+ / Edge 113+</li>
                   <li>Safari 26+ (macOS)</li>
                   <li>Firefox 141+ (WebGPU)</li>
                 </ul>
               </div>
 
-              <div className="glass-section flex flex-col gap-2 p-3.5">
+              <div className="instrument-section flex flex-col gap-2 p-3.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-studio-fg">
                   <Cpu className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />
                   <span>{t('web.no_webgpu_dual_gpu_title')}</span>
@@ -291,7 +293,7 @@ export function NoWebGpuGallery({
                 </p>
               </div>
 
-              <div className="glass-section flex flex-col gap-2 p-3.5">
+              <div className="instrument-section flex flex-col gap-2 p-3.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-studio-fg">
                   <Monitor className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />
                   <span>{t('web.no_webgpu_desktop_title')}</span>
@@ -302,7 +304,8 @@ export function NoWebGpuGallery({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-studio-divider pt-3 text-[11px] text-studio-muted">
+            <InstrumentDivider />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-studio-muted">
               <span>{t('web.footer_gpl_note')}</span>
               <a
                 href={aboutPath(locale)}

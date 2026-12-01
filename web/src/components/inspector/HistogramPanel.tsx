@@ -3,10 +3,10 @@ import type { HistogramData, RenderTransport } from '../../engine/types';
 import { useI18n } from '../../i18n';
 
 /**
- * 极简直方图（1:1 复刻 crates/spektrum-desktop/src/ui/histogram.rs）：
- * - 独立轻组件，直接订阅 `transport.onHistogram`，仅重绘自身 `<canvas>`；
- * - 严禁直方图推送触发参数面板或编辑器整树重渲染；
- * - 高度 64 px，附 3 条暗房分区参考线（25% / 50% / 75%）及左上/右上 5 px 暗部/高光溢出微指示点。
+ * 工业示波窗直方图（1:1 复刻 crates/spektrum-desktop/src/ui/histogram.rs）：
+ * - 嵌入 `surfaceRecessedDeep` 深 CNC 凹槽内，带 `1/4, 1/2, 3/4` 垂直网格与 `1/2` 水平网格；
+ * - 中性亮度主导包络 + 极克制低饱和 RGB 细线轮廓；左右顶角暗部/高光溢出点统一用正红信号色提示；
+ * - 独立订阅 `transport.onHistogram`，仅重绘自身 `<canvas>`，零父树重渲染。
  */
 export function HistogramPanel({
   transport,
@@ -34,7 +34,7 @@ export function HistogramPanel({
 
     const dpr = window.devicePixelRatio || 1;
     const cssW = canvas.clientWidth || 272;
-    const cssH = canvas.clientHeight || 64;
+    const cssH = canvas.clientHeight || 66;
     const pxW = Math.max(1, Math.round(cssW * dpr));
     const pxH = Math.max(1, Math.round(cssH * dpr));
     if (canvas.width !== pxW || canvas.height !== pxH) {
@@ -48,19 +48,21 @@ export function HistogramPanel({
 
     const styles = getComputedStyle(document.documentElement);
     const gridCol = styles.getPropertyValue('--hist-grid').trim();
+    const lumaFill = styles.getPropertyValue('--hist-luma-fill').trim();
+    const lumaStroke = styles.getPropertyValue('--hist-luma-stroke').trim();
     const redCol = styles.getPropertyValue('--hist-red').trim();
     const greenCol = styles.getPropertyValue('--hist-green').trim();
     const blueCol = styles.getPropertyValue('--hist-blue').trim();
-    const lumaCol = styles.getPropertyValue('--hist-luma-stroke').trim();
 
-    // 3 条暗房分区参考线（25% / 50% / 75%）
+    // 1/4, 1/2, 3/4 精密垂直网格线 + 1/2 水平参考线
     ctx.fillStyle = gridCol;
     for (const frac of [0.25, 0.5, 0.75]) {
       ctx.fillRect(Math.round(cssW * frac), 0, 1, cssH);
     }
+    ctx.fillRect(0, Math.round(cssH * 0.5), cssW, 1);
 
     if (data && data.luma.length > 1) {
-      const padTop = 4;
+      const padTop = 5;
       const usableH = Math.max(1, cssH - padTop);
       const n = data.luma.length;
       const step = cssW / (n - 1);
@@ -79,21 +81,26 @@ export function HistogramPanel({
         ctx.fill();
       };
 
-      paintArea(data.r, redCol);
-      paintArea(data.g, greenCol);
-      paintArea(data.b, blueCol);
+      const paintStroke = (bins: number[], stroke: string, width: number) => {
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const x = i * step;
+          const v = Math.max(0, Math.min(1, bins[i] ?? 0));
+          const y = cssH - v * usableH;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      };
 
-      ctx.beginPath();
-      for (let i = 0; i < n; i++) {
-        const x = i * step;
-        const v = Math.max(0, Math.min(1, data.luma[i] ?? 0));
-        const y = cssH - v * usableH;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = lumaCol;
-      ctx.lineWidth = 1.15;
-      ctx.stroke();
+      // 中性亮度主导包络 + 极克制低饱和 RGB 细线轮廓
+      paintArea(data.luma, lumaFill);
+      paintStroke(data.r, redCol, 0.9);
+      paintStroke(data.g, greenCol, 0.9);
+      paintStroke(data.b, blueCol, 0.9);
+      paintStroke(data.luma, lumaStroke, 1.2);
     }
 
     ctx.restore();
@@ -136,7 +143,7 @@ export function HistogramPanel({
   }, [transport]);
 
   return (
-    <div className="relative h-16 w-full shrink-0 overflow-hidden rounded-control bg-studio-control">
+    <div className="instrument-recessed-deep relative h-[66px] w-full shrink-0 overflow-hidden">
       <canvas ref={canvasRef} className="block h-full w-full" />
 
       {clipState.hasData ? (
@@ -151,7 +158,7 @@ export function HistogramPanel({
           >
             <div
               className={`h-[5px] w-[5px] rounded-full ${
-                clipState.shadowClip ? 'bg-studio-clip-shadow' : 'bg-studio-clip-idle'
+                clipState.shadowClip ? 'bg-studio-accent-red' : 'bg-studio-clip-idle'
               }`}
             />
           </div>
@@ -165,13 +172,13 @@ export function HistogramPanel({
           >
             <div
               className={`h-[5px] w-[5px] rounded-full ${
-                clipState.highlightClip ? 'bg-studio-clip-highlight' : 'bg-studio-clip-idle'
+                clipState.highlightClip ? 'bg-studio-accent-red' : 'bg-studio-clip-idle'
               }`}
             />
           </div>
         </div>
       ) : (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] text-studio-muted opacity-65">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] text-studio-tertiary">
           {t('histogram.empty')}
         </div>
       )}

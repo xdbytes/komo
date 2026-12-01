@@ -17,9 +17,27 @@ import { useI18n } from '../i18n';
 import type { AppRoute } from '../routing/routes';
 import { aboutPath, stockPath, tryStockPath } from '../routing/routes';
 import { SiteLayout } from '../components/site/SiteLayout';
+import { InstrumentDivider } from '../components/ui/Glass';
 
 type CategoryFilter = 'all' | 'negative' | 'reversal' | 'bw_negative' | 'papers';
 type BrandFilter = 'all' | CatalogBrand;
+
+function processCode(stock: CatalogStock): string {
+  if (stock.isCinema) return 'CINE';
+  switch (stock.kind) {
+    case 'negative':
+      return 'C-41';
+    case 'reversal':
+      return 'E-6';
+    case 'bw_negative':
+    case 'bw_paper':
+      return 'B&W';
+    case 'paper':
+      return 'RA-4';
+    case 'print_film':
+      return 'ECP';
+  }
+}
 
 function StockCard({ stock }: { stock: CatalogStock }) {
   const { locale, t } = useI18n();
@@ -27,9 +45,9 @@ function StockCard({ stock }: { stock: CatalogStock }) {
   const recPaper = stock.recommendedPaper ? CATALOG_BY_ID.get(stock.recommendedPaper) : null;
 
   return (
-    <article className="glass-section group flex flex-col justify-between gap-3 border border-studio-divider/70 p-4 transition-colors hover:bg-studio-hover">
+    <article className="instrument-section group flex flex-col justify-between gap-3 p-4 transition-colors hover:border-studio-border-active">
       <div className="flex flex-col gap-2">
-        {/* 顶行：名称 + 特性微徽标 */}
+        {/* 顶行：名称 + 工艺凹槽微铭牌 */}
         <div className="flex items-start justify-between gap-2">
           <a
             href={stockPath(locale, stock.id)}
@@ -38,23 +56,21 @@ function StockCard({ stock }: { stock: CatalogStock }) {
             {stock.name}
           </a>
           <div className="flex shrink-0 flex-wrap justify-end gap-1">
-            {stock.isCinema && (
-              <span className="rounded-badge bg-studio-cine-bg px-1.5 py-0.5 text-[10px] font-semibold text-studio-cine-fg">
-                {t('inspector.cinema_tag')}
-              </span>
-            )}
+            <span className="instrument-badge font-mono-nums px-1.5 py-0.5 text-[10px] font-semibold text-studio-fg">
+              {processCode(stock)}
+            </span>
             {stock.hasFourthLayer && (
-              <span className="glass-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
+              <span className="instrument-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
                 {t('web.films_badge_4layer')}
               </span>
             )}
             {stock.hasLensFilters && (
-              <span className="glass-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
+              <span className="instrument-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
                 {t('web.films_badge_filters')}
               </span>
             )}
             {stock.hasGrades && (
-              <span className="glass-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
+              <span className="instrument-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
                 {t('web.films_badge_grades')}
               </span>
             )}
@@ -63,15 +79,15 @@ function StockCard({ stock }: { stock: CatalogStock }) {
 
         {/* 元信息徽标行 */}
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-studio-muted">
-          <span className="glass-badge px-1.5 py-0.5">{stock.brand}</span>
+          <span className="instrument-badge px-1.5 py-0.5">{stock.brand}</span>
           {stock.illuminant === 'blackbody-3200' && (
-            <span className="glass-badge px-1.5 py-0.5">{t('web.films_badge_tungsten')}</span>
+            <span className="instrument-badge px-1.5 py-0.5">{t('web.films_badge_tungsten')}</span>
           )}
           {stock.illuminant === 'D55' && (
-            <span className="glass-badge px-1.5 py-0.5">{t('web.films_badge_daylight')}</span>
+            <span className="instrument-badge px-1.5 py-0.5">{t('web.films_badge_daylight')}</span>
           )}
           {primary && (
-            <span className="font-mono-nums text-[10.5px] text-studio-muted/85">
+            <span className="font-mono-nums text-[10.5px] text-studio-tertiary">
               {primary.publication} · {primary.edition}
             </span>
           )}
@@ -91,23 +107,26 @@ function StockCard({ stock }: { stock: CatalogStock }) {
         </div>
       </div>
 
-      {/* 底部双入口：详情 + 直达暗房 */}
-      <div className="flex items-center justify-between gap-2 border-t border-studio-divider/60 pt-2.5 text-[11.5px]">
-        <a
-          href={stockPath(locale, stock.id)}
-          className="inline-flex items-center gap-1 font-medium text-studio-fg no-underline transition-opacity hover:opacity-80"
-        >
-          <span>{t('web.films_card_view_detail')}</span>
-          <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
-        </a>
+      {/* 底部双入口：CNC 刻线 + 详情 + 直达暗房 */}
+      <div className="flex flex-col gap-2.5">
+        <InstrumentDivider />
+        <div className="flex items-center justify-between gap-2 text-[11.5px]">
+          <a
+            href={stockPath(locale, stock.id)}
+            className="inline-flex items-center gap-1 font-medium text-studio-fg no-underline transition-opacity hover:opacity-80"
+          >
+            <span>{t('web.films_card_view_detail')}</span>
+            <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
+          </a>
 
-        <a
-          href={tryStockPath(locale, stock)}
-          className="inline-flex h-[24px] items-center gap-1 rounded-control border border-studio-divider bg-studio-control px-2 text-[11px] font-medium text-studio-muted no-underline transition-colors hover:bg-studio-active hover:text-studio-fg"
-        >
-          <Sparkles className="h-2.5 w-2.5" strokeWidth={1.75} />
-          <span>{t('web.films_card_try_short')}</span>
-        </a>
+          <a
+            href={tryStockPath(locale, stock)}
+            className="instrument-keycap inline-flex h-[24px] items-center gap-1 px-2 text-[11px] font-medium text-studio-muted no-underline hover:text-studio-fg"
+          >
+            <Sparkles className="h-2.5 w-2.5" strokeWidth={1.75} />
+            <span>{t('web.films_card_try_short')}</span>
+          </a>
+        </div>
       </div>
     </article>
   );
@@ -176,10 +195,10 @@ export function FilmsPage({ route }: { route: AppRoute }) {
 
   return (
     <SiteLayout route={route}>
-      {/* Hero 悬浮磨砂总览卡 */}
-      <section className="glass-pane flex flex-col gap-4 p-5 sm:p-7">
+      {/* Hero 工业机械仪器总览面板 */}
+      <section className="instrument-panel flex flex-col gap-4 p-5 sm:p-7">
         <div className="flex flex-col gap-2">
-          <div className="inline-flex w-fit items-center gap-1.5 rounded-badge bg-studio-control px-2 py-0.5 text-[11px] font-medium text-studio-muted">
+          <div className="instrument-badge inline-flex w-fit items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium text-studio-muted">
             <Film className="h-3 w-3" strokeWidth={1.75} />
             <span>{t('web.films_hero_eyebrow')}</span>
           </div>
@@ -193,23 +212,25 @@ export function FilmsPage({ route }: { route: AppRoute }) {
 
         {/* 数量概览微徽标 */}
         <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-          <span className="glass-badge font-mono-nums px-2.5 py-1 text-studio-fg">
+          <span className="instrument-badge font-mono-nums px-2.5 py-1 text-studio-fg">
             {t('web.films_stat_negatives', { count: CATALOG_GROUPS.negatives.length })}
           </span>
-          <span className="glass-badge font-mono-nums px-2.5 py-1 text-studio-fg">
+          <span className="instrument-badge font-mono-nums px-2.5 py-1 text-studio-fg">
             {t('web.films_stat_reversals', { count: CATALOG_GROUPS.reversals.length })}
           </span>
-          <span className="glass-badge font-mono-nums px-2.5 py-1 text-studio-fg">
+          <span className="instrument-badge font-mono-nums px-2.5 py-1 text-studio-fg">
             {t('web.films_stat_bw', { count: CATALOG_GROUPS.bwNegatives.length })}
           </span>
-          <span className="glass-badge font-mono-nums px-2.5 py-1 text-studio-fg">
+          <span className="instrument-badge font-mono-nums px-2.5 py-1 text-studio-fg">
             {t('web.films_stat_papers', { count: CATALOG_GROUPS.allPapersAndPrint.length })}
           </span>
         </div>
 
-        {/* 交互式筛选栏 */}
-        <div className="flex flex-col gap-3 border-t border-studio-divider pt-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <InstrumentDivider />
+
+        {/* 交互式筛选栏：品类用底部 CNC 刻线 + 2px 正红短标尺杠，厂商用 CNC 凹槽分段选择器 */}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-1">
             <span className="mr-1 text-[11px] font-medium text-studio-muted">
               {t('web.films_filter_category')}
             </span>
@@ -220,56 +241,64 @@ export function FilmsPage({ route }: { route: AppRoute }) {
                   key={opt.value}
                   type="button"
                   onClick={() => setCategory(opt.value)}
-                  className={`h-[26px] rounded-control px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                  className={`relative h-[28px] rounded-control px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-studio-primary text-studio-primary-fg'
-                      : 'border border-studio-divider bg-studio-control text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
+                      ? 'text-studio-fg font-semibold'
+                      : 'text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
                   }`}
                 >
-                  {opt.label}
+                  <span>{opt.label}</span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-studio-accent-red"
+                    />
+                  )}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium text-studio-muted">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-medium text-studio-muted">
               {t('web.films_filter_brand')}
             </span>
-            {brandOptions.map((opt) => {
-              const active = brand === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setBrand(opt.value)}
-                  className={`h-[26px] rounded-control px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-studio-primary text-studio-primary-fg'
-                      : 'border border-studio-divider bg-studio-control text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+            <div className="instrument-recessed inline-flex items-center p-[2px]">
+              {brandOptions.map((opt) => {
+                const active = brand === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setBrand(opt.value)}
+                    className={`h-[24px] rounded-segment px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'instrument-keycap-active text-studio-fg'
+                        : 'text-studio-muted hover:text-studio-fg'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
 
       {/* 分组卡片列表 */}
       {sections.length === 0 ? (
-        <div className="glass-pane p-8 text-center text-xs text-studio-muted">
+        <div className="instrument-panel p-8 text-center text-xs text-studio-muted">
           {t('web.films_filter_empty')}
         </div>
       ) : (
         sections.map((section) => (
-          <section key={section.id} className="glass-pane flex flex-col gap-3.5 p-5 sm:p-6">
+          <section key={section.id} className="instrument-panel flex flex-col gap-3.5 p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold tracking-[-0.01em] text-studio-fg sm:text-[15px]">
                 {section.title}
               </h2>
-              <span className="glass-badge font-mono-nums px-2 py-0.5 text-[11px] text-studio-muted">
+              <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[11px] text-studio-muted">
                 {section.filtered.length}
               </span>
             </div>
@@ -284,7 +313,7 @@ export function FilmsPage({ route }: { route: AppRoute }) {
       )}
 
       {/* 底部商标与数据合规声明 */}
-      <section className="glass-pane flex flex-col gap-2.5 p-5">
+      <section className="instrument-panel flex flex-col gap-2.5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-studio-fg">
             <Scale className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />

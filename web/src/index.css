@@ -50,7 +50,7 @@
 
 .studio-scroll::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
-  border-radius: 9999px;
+  border-radius: 3px;
 }
 
 .studio-scroll::-webkit-scrollbar-thumb:hover {

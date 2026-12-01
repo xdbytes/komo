@@ -49,18 +49,24 @@ function SwitchRow<T extends string>({
           }}
           className="flex min-w-0 items-center gap-1.5"
         >
+            <span
+              className={`truncate text-xs font-medium ${
+                disabled ? 'text-studio-tertiary' : 'text-studio-fg'
+              }`}
+            >
+              {label}
+            </span>
+            {modified && !disabled && (
+              <span className="h-1 w-1 shrink-0 rounded-full bg-studio-accent-red" />
+            )}
+          </div>
           <span
-            className={`truncate text-xs font-medium ${
-              disabled ? 'text-studio-muted' : 'text-studio-fg'
+            className={`font-mono-nums shrink-0 text-[11px] ${
+              modified && !disabled ? 'font-medium text-studio-accent-red' : 'text-studio-muted'
             }`}
           >
-            {label}
+            {valueText}
           </span>
-          {modified && !disabled && (
-            <span className="h-1 w-1 shrink-0 rounded-full bg-studio-modified-dot" />
-          )}
-        </div>
-        <span className="font-mono-nums shrink-0 text-[11px] text-studio-muted">{valueText}</span>
       </div>
       <PillSwitch<T>
         stretch
@@ -420,7 +426,6 @@ export const InspectorPane = memo(function InspectorPane({
                     value={state.film.temperature}
                     baseline={specs.wb.default}
                     disabled={disabled}
-                    gradient="temperature"
                     hints={tempHints}
                     onPreview={previewTemp}
                     onCommit={commitTemp}
@@ -433,7 +438,6 @@ export const InspectorPane = memo(function InspectorPane({
                     value={state.film.tint}
                     baseline={specs.wb.default}
                     disabled={disabled}
-                    gradient="tint"
                     hints={tintHints}
                     onPreview={previewTint}
                     onCommit={commitTint}
@@ -548,7 +552,7 @@ export const InspectorPane = memo(function InspectorPane({
               <GlassBadge className="text-[9.5px]">{t('inspector.direct_scan_badge')}</GlassBadge>
             }
           >
-            <div className="glass-section px-2.5 py-2 text-xs leading-[1.45] text-studio-muted">
+            <div className="instrument-recessed px-2.5 py-2 text-xs leading-[1.45] text-studio-muted">
               {t('inspector.reversal_print_notice')}
             </div>
           </PanelSection>
@@ -565,7 +569,6 @@ export const InspectorPane = memo(function InspectorPane({
                   value={state.print.exposure}
                   baseline={specs.printExposure.default}
                   disabled={disabled}
-                  gradient="print-exposure"
                   hints={printExpHints}
                   onPreview={previewPrintExp}
                   onCommit={commitPrintExp}
@@ -606,7 +609,6 @@ export const InspectorPane = memo(function InspectorPane({
                   value={state.print.exposure}
                   baseline={specs.printExposure.default}
                   disabled={disabled}
-                  gradient="print-exposure"
                   hints={printExpHints}
                   onPreview={previewPrintExp}
                   onCommit={commitPrintExp}
@@ -624,7 +626,6 @@ export const InspectorPane = memo(function InspectorPane({
                     baseline={specs.filter.default}
                     disabled={disabled}
                     dotClass="bg-studio-filter-cyan"
-                    gradient="cyan"
                     hints={cyanHints}
                     onPreview={previewCyan}
                     onCommit={commitCyan}
@@ -638,7 +639,6 @@ export const InspectorPane = memo(function InspectorPane({
                     baseline={specs.filter.default}
                     disabled={disabled}
                     dotClass="bg-studio-filter-magenta"
-                    gradient="magenta"
                     hints={magentaHints}
                     onPreview={previewMagenta}
                     onCommit={commitMagenta}
@@ -652,7 +652,6 @@ export const InspectorPane = memo(function InspectorPane({
                     baseline={specs.filter.default}
                     disabled={disabled}
                     dotClass="bg-studio-filter-yellow"
-                    gradient="yellow"
                     hints={yellowHints}
                     onPreview={previewYellow}
                     onCommit={commitYellow}

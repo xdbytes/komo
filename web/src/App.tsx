@@ -1954,12 +1954,13 @@ export function App() {
           isExporting={isExporting}
           onOpenExportDialog={() => setExportDialogOpen(true)}
           onOpenAboutDialog={() => setAboutDialogOpen(true)}
+          resolvedTheme={resolvedTheme}
           settings={settings}
           onUpdateSettings={updateSettings}
         />
 
-        {/* 上三浮卡 + 底照片条工作区（严格 8 px 外边距与浮卡间距） */}
-        <div className="flex min-h-0 flex-1 flex-col gap-shell-gap px-shell-gap pb-shell-gap">
+        {/* 上三面板 + 底照片条工作区（严格 6 px 外边距与面板间隙） */}
+        <div className="flex min-h-0 flex-1 flex-col gap-shell-gap p-shell-gap">
           {/* 上层三浮卡行 */}
           <div className="flex min-h-0 min-w-0 flex-1 gap-shell-gap">
             {sidebarOpen && (
@@ -2019,7 +2020,7 @@ export function App() {
             {inspectorOpen && (
               <InspectorPane
                 transport={engineRef.current?.transport ?? null}
-                themeKey={`${resolvedTheme}:${settings.glassTransparency.toFixed(2)}`}
+                themeKey={resolvedTheme}
                 gallery={gallery}
                 specs={specs}
                 state={editState}
@@ -2113,10 +2114,10 @@ export function App() {
         onConfirm={(name) => void handleConfirmDeletePreset(name)}
       />
 
-      {/* 全窗文件/文件夹拖入磨砂引导浮层 */}
+      {/* 全窗文件/文件夹拖入引导浮层 */}
       {isDragOver && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-studio-cine-bg/50 backdrop-blur-sm">
-          <div className="glass-card flex flex-col items-center gap-2.5 rounded-pane px-10 py-8 text-center">
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/45">
+          <div className="instrument-card flex flex-col items-center gap-2.5 px-10 py-8 text-center">
             <Upload className="h-6 w-6 text-studio-fg" strokeWidth={1.75} />
             <div className="text-sm font-semibold text-studio-fg">
               {t('web.drop_overlay_title')}
@@ -2131,7 +2132,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="glass-popover pointer-events-none fixed bottom-5 right-5 z-40 px-3.5 py-2 text-xs font-medium text-studio-fg"
+          className="instrument-popover pointer-events-none fixed bottom-5 right-5 z-40 px-3.5 py-2 text-xs font-medium text-studio-fg"
         >
           {toast}
         </div>

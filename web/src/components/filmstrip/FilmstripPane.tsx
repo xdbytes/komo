@@ -3,7 +3,7 @@ import { FolderOpen, Image as ImageIcon, Lock, Plus, Trash2 } from 'lucide-react
 import { useI18n } from '../../i18n';
 import type { FsDirectoryHandle } from '../../storage/directory';
 import { fileFormatTag } from '../../utils/format';
-import { StudioButton } from '../ui/Glass';
+import { InstrumentDivider, StudioButton } from '../ui/Glass';
 
 export interface FilmstripEntry {
   key: string;
@@ -36,9 +36,9 @@ export const FilmstripPane = memo(function FilmstripPane({
   const { t } = useI18n();
 
   return (
-    <section className="glass-pane relative z-0 flex h-filmstrip w-full shrink-0 flex-row overflow-hidden">
-      {/* 左侧目录工具区（164 px，与 desktop-ui.md 对齐） */}
-      <div className="flex h-full w-[164px] shrink-0 flex-col justify-between border-r border-studio-divider px-2.5 py-2">
+    <section className="instrument-panel relative z-0 flex h-filmstrip w-full shrink-0 flex-row overflow-hidden">
+      {/* 左侧目录工具区（164 px） */}
+      <div className="flex h-full w-[164px] shrink-0 flex-col justify-between px-2.5 py-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <FolderOpen className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
@@ -61,7 +61,7 @@ export const FilmstripPane = memo(function FilmstripPane({
             {directoryName && directoryWritable && (
               <span
                 title={t('web.folder_writable_tooltip')}
-                className="truncate text-[10px] text-studio-muted/85"
+                className="font-mono-nums truncate text-[10px] text-studio-tertiary"
               >
                 · .spektrum
               </span>
@@ -100,6 +100,8 @@ export const FilmstripPane = memo(function FilmstripPane({
         </div>
       </div>
 
+      <InstrumentDivider vertical className="h-full" />
+
       {/* 右侧横向照片条 */}
       {entries.length === 0 ? (
         <div className="flex min-w-0 flex-1 items-center gap-3 px-4">
@@ -120,13 +122,19 @@ export const FilmstripPane = memo(function FilmstripPane({
                     : entry.file.name
                 }
                 onClick={() => onSelectEntry(entry)}
-                className={`flex h-[78px] w-[84px] shrink-0 flex-col items-center gap-1 rounded-control border p-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
+                className={`relative flex h-[78px] w-[84px] shrink-0 flex-col items-center gap-1 overflow-hidden p-1 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
                   active
-                    ? 'glass-pill-active rounded-control border-studio-fg'
-                    : 'border-transparent hover:bg-studio-hover'
+                    ? 'instrument-keycap-active !rounded-control'
+                    : 'instrument-keycap !rounded-control'
                 }`}
               >
-                <div className="relative h-[52px] w-full overflow-hidden rounded-badge border border-studio-divider bg-studio-stage">
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-[3px] left-0 top-[3px] z-10 w-[2.5px] rounded-r-[1.5px] bg-studio-accent-red"
+                  />
+                )}
+                <div className="relative h-[52px] w-full overflow-hidden rounded-segment border border-studio-border bg-studio-stage">
                   {entry.thumbUrl ? (
                     <img
                       src={entry.thumbUrl}
@@ -137,18 +145,18 @@ export const FilmstripPane = memo(function FilmstripPane({
                   ) : (
                     <div className="flex h-full w-full items-center justify-center">
                       <ImageIcon
-                        className="h-3.5 w-3.5 text-studio-muted opacity-55"
+                        className="h-3.5 w-3.5 text-studio-tertiary"
                         strokeWidth={1.6}
                       />
                     </div>
                   )}
-                  <span className="font-mono-nums pointer-events-none absolute bottom-0.5 left-0.5 rounded-[3px] bg-studio-cine-bg px-1 text-[8px] font-medium leading-[1.25] text-studio-photo-badge-fg">
+                  <span className="font-mono-nums pointer-events-none absolute bottom-0.5 left-0.5 rounded-[2.5px] bg-studio-hud-bg px-1 text-[8px] font-medium leading-[1.25] text-studio-hud-fg">
                     {tag}
                   </span>
                   {entry.hasSidecar && (
                     <span
                       aria-label={t('web.has_sidecar_tooltip')}
-                      className="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-studio-modified-dot shadow-sm"
+                      className="pointer-events-none absolute right-1 top-1 h-[5px] w-[5px] rounded-full bg-studio-accent-red"
                     />
                   )}
                 </div>
