@@ -1118,6 +1118,9 @@ pub struct NegativeStage {
     hal_scratch: Option<HalScratch>,
     /// 经 [`Stage::prepare_global`] 算好、缓存的光晕低频图 H（整幅、100% 视口、分块共用）。
     external_hal: Option<(HalCacheKey, wgpu::Texture)>,
+    /// 最近一次 [`Stage::prepare_global`] 给的统计代号（[`Stage::record`] 拿它核对 `external_hal`；换照片、
+    /// 释放缓存时清掉）。
+    context_stats_id: Option<u64>,
     /// 没有全图上下文时由输入自算光晕统计（见 [`StandaloneHalation`]），用到才建。
     standalone_hal: Option<StandaloneHalation>,
     /// 最近一次负片环节用的光晕低频图（测试读回比对）。
@@ -1383,6 +1386,7 @@ impl NegativeStage {
             scratch: Vec::new(),
             hal_scratch: None,
             external_hal: None,
+            context_stats_id: None,
             standalone_hal: None,
             #[cfg(test)]
             last_hal: None,
@@ -2300,6 +2304,7 @@ impl Stage for NegativeStage {
         state: &EditState,
         context: &GlobalContext<'_>,
     ) {
+        self.context_stats_id = Some(context.stats_id);
         if !self.halation_gain(state).iter().any(|&g| g > 0.0) {
             return;
         }
@@ -2329,6 +2334,7 @@ impl Stage for NegativeStage {
 
     fn clear_global(&mut self) {
         self.external_hal = None;
+        self.context_stats_id = None;
     }
 
     fn release_caches(&mut self) {
@@ -2338,6 +2344,7 @@ impl Stage for NegativeStage {
         self.scratch.clear();
         self.hal_scratch = None;
         self.external_hal = None;
+        self.context_stats_id = None;
         self.standalone_hal = None;
         self.loaded = None;
     }
@@ -2350,10 +2357,14 @@ impl Stage for NegativeStage {
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        // 只用和这次参数对得上的那张（prepare_global 刚给过）；对不上（没调 prepare_global）时整幅渲染自算。
+        // 只用和最近一次 prepare_global 的统计代号、这次参数都对得上的那张；对不上（没调 prepare_global，或者
+        // 统计换了）时整幅渲染自算、分块和 100% 视口报错。
         let hal_size = spatial::halation_size(params.geometry.size);
-        let ext = self.external_hal.as_ref().and_then(|(key, map)| {
-            (*key == self.hal_key(params.state, key.stats_id, hal_size)).then(|| map.clone())
+        let ext = self.context_stats_id.and_then(|stats_id| {
+            let key = self.hal_key(params.state, stats_id, hal_size);
+            self.external_hal
+                .as_ref()
+                .and_then(|(cached, map)| (*cached == key).then(|| map.clone()))
         });
         self.apply_region(
             gpu,

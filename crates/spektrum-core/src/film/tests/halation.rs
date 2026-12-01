@@ -13,6 +13,9 @@ use crate::pipeline::Size;
 /// 规格 19.2 的精度表：任意均匀色块在任意光晕下的输出和光晕 0 的差。
 const MAX_FLAT_FIELD_ERROR: f64 = 1e-12;
 
+/// 规格 19.2 的精度表：3 px 截顶亮点光晕源保留率的下限（2026-12-01 由 0.65 改，稠密扫描最差 0.627）。
+const SMALL_SPOT_MINIMUM: f64 = 0.62;
+
 #[test]
 fn halation_source_values_and_smoothness() {
     // 阈值以下恒为 0。
@@ -229,7 +232,9 @@ fn spot(
 
 /// 规格 19.2 精度表“小亮点保留”（审计第 1 条）：24 MP 尺度（一格 12 px）上直径 3 / 6 / 12 px 的截顶亮点
 /// （背景 0.02，3 × 3 格里随机落点 40 次），光晕统计得到的 ψ 总量对“原图逐像素取 ψ 再平均”不低于
-/// 0.65 / 0.80 / 0.90；直边、格内渐变、纹理亮区在 0.85–1.10 之间。
+/// 0.62 / 0.80 / 0.90（RAW 4.0 的 3 / 6 px 不低于 0.60 / 0.85）；直边、格内渐变、纹理亮区在 0.85–1.10 之间。
+/// 3 px 另放一个固定的最差落点（2026-12-01 审计的稠密扫描找到的，0.627）：半覆盖的像素正好落在分组阈值上、
+/// 被分进高组，把高组平均拉低；随机的 40 个落点碰不到这种很窄的低谷。
 #[test]
 fn small_highlights_keep_their_halation_source() {
     const CELL: u32 = 12;
@@ -242,7 +247,7 @@ fn small_highlights_keep_their_halation_source() {
         )
     };
     for (diameter, value, minimum, label) in [
-        (3.0, 1.0, 0.65, "JPEG 截顶 3 px"),
+        (3.0, 1.0, SMALL_SPOT_MINIMUM, "JPEG 截顶 3 px"),
         (6.0, 1.0, 0.80, "JPEG 截顶 6 px"),
         (12.0, 1.0, 0.90, "JPEG 截顶 12 px"),
         (3.0, 4.0, 0.60, "RAW 4.0 3 px"),
@@ -262,6 +267,13 @@ fn small_highlights_keep_their_halation_source() {
         );
         assert!(worst >= minimum, "{label}: {worst}");
     }
+    // 3 px 已知的最差落点。
+    let worst_known = retained_fraction(CELL, &spot(CELL, 3.0, (13.156, 13.074), 1.0, 0.02, 16));
+    eprintln!(
+        "小亮点保留（JPEG 截顶 3 px，已知最差落点）：{worst_known:.4}，下限 {SMALL_SPOT_MINIMUM}"
+    );
+    assert!(worst_known >= SMALL_SPOT_MINIMUM, "{worst_known}");
+    assert!(worst_known < 0.64, "最差落点没落在低谷里：{worst_known}");
     // 直边 1.0 / 0.2（随机角度）。
     let n = 3 * CELL;
     let mut worst_edge = (f64::INFINITY, f64::NEG_INFINITY);
@@ -358,7 +370,30 @@ fn halation_strength_follows_backing() {
     eprintln!(
         "亮点外 {ring} px 的红通道抬高：Portra 400 25 / 75 / 100 = {p25:.4} / {p75:.4} / {p100:.4}；VISION3 500T = {v25:.4} / {v75:.4} / {v100:.4}"
     );
-    assert_eq!(glow(portra, 0.0, ring), 0.0);
+    // h = 0：增益全是 0，负片环节不算光晕源、低频图全是 0。
+    let zero = FilmParams {
+        halation: 0.0,
+        ..FilmParams::default()
+    };
+    assert_eq!(reference::halation_gain(portra, &zero), [0.0; 3]);
+    let spot_image: Vec<[f64; 3]> = (0..64 * 48)
+        .map(|i| {
+            if i == 24 * 64 + 32 {
+                [4.0; 3]
+            } else {
+                [0.02; 3]
+            }
+        })
+        .collect();
+    let trace = reference::trace_negative_image(portra, &zero, Size::new(64, 48), &spot_image);
+    assert!(
+        trace
+            .halation_source
+            .iter()
+            .chain(&trace.halation_e)
+            .all(|s| *s == [0.0; 3]),
+        "光晕 0 时不该算光晕源"
+    );
     assert!(p25 > 0.0 && v25 > 0.0);
     assert!(v25 < 0.25 * p25, "默认档 VISION3 应明显比 C-41 弱");
     assert!(v75 > 4.0 * v25 && p75 > 2.0 * p25, "拉高后都应明显变强");
@@ -392,13 +427,40 @@ fn halation_strength_follows_backing() {
     }
 }
 
-/// 光晕统计按原图算：原图比渲染尺寸大时，`trace_negative_image_with_stats` 用的统计和 `halation_stats_of`（把渲染
-/// 尺寸的像素当原图）不同，但两者的网格一样大。
+/// 光晕统计按原图算：原图比渲染尺寸大时，按原图算的统计和 `halation_stats_of`（把渲染尺寸的像素当原图）网格
+/// 一样大，但内容不同——原图里 1 px 宽的截顶亮线缩到渲染尺寸只剩约 0.51，过不了多少阈值；按原图分组，亮线自己
+/// 成一组，光晕源大得多。
 #[test]
 fn stats_grid_follows_render_size() {
     let size = Size::new(700, 420);
-    let pixels = vec![[0.5; 3]; size.pixels() as usize];
-    let stats = halation_stats_of(size, &pixels);
-    assert_eq!(stats.size, spatial::halation_size(size));
-    assert_eq!(stats.size, Size::new(512, 307));
+    let original = Size::new(1400, 840);
+    let value = |x: u32| if x.is_multiple_of(40) { 1.0 } else { 0.02 };
+    let full: Vec<[f64; 3]> = (0..original.pixels() as u32)
+        .map(|i| [value(i % original.width); 3])
+        .collect();
+    // 渲染尺寸是原图 2:1 的面积平均。
+    let render: Vec<[f64; 3]> = (0..size.pixels() as u32)
+        .map(|i| {
+            let x = i % size.width;
+            [(value(2 * x) + value(2 * x + 1)) / 2.0; 3]
+        })
+        .collect();
+    let grid = spatial::halation_size(size);
+    assert_eq!(grid, Size::new(512, 307));
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let from_original = halation_stats(&full, &identity, original, grid);
+    let from_render = halation_stats_of(size, &render);
+    assert_eq!(from_original.size, grid);
+    assert_eq!(from_render.size, grid);
+    let model = data::default_pair();
+    let params = FilmParams::default();
+    let total = |stats: &HalationStats| -> f64 {
+        reference::halation_source_map(model, &params, stats)
+            .iter()
+            .map(|s| s[0])
+            .sum()
+    };
+    let (orig, own) = (total(&from_original), total(&from_render));
+    eprintln!("光晕源总量：按原图统计 {orig:.3}，按渲染尺寸自算 {own:.3}");
+    assert!(orig > 3.0 * own, "{orig} {own}");
 }

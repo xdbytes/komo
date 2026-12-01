@@ -2075,3 +2075,219 @@ fn halation_stats_and_map_are_shared_and_cached() {
         "release_caches 之后重建一次"
     );
 }
+
+/// 规格 19.2 精度表“平场不变”的 GPU 部分：均匀照片经渲染调度，光晕 100 对 0 的整幅、分块 8 位输出在链路容差内
+/// （只加溢出，大面积均匀区 H = ψ；f32 的 H 比 ψ 略大时乘增益可能跨过 8 位舍入，2026-12-01 实测浅肤色 +2 档
+/// 836 571 个像素里 3 个差 1，其余三种 0 个）。
+#[test]
+fn gpu_flat_fields_are_unchanged_by_halation() {
+    let gpu = gpu_or_skip!();
+    let size = SEAM_PHOTO;
+    let clock = RequestClock::new();
+    for (label, code, exposure) in [
+        ("截顶白 1.0", [65_535u16; 3], 0.0),
+        ("截顶白 +2 档", [65_535u16; 3], 2.0),
+        ("浅肤色 +2 档", [52_000, 40_000, 34_000], 2.0),
+        ("中灰 +2 档", [30_000; 3], 2.0),
+    ] {
+        let photo = CodeImage::new(size, vec![code; size.pixels() as usize]);
+        let mut scheduler = scheduler_with(gpu, &photo);
+        let with = |halation: f64| {
+            state(&FilmParams {
+                halation,
+                exposure,
+                grain: 0.0,
+                ..FilmParams::default()
+            })
+        };
+        let off = render(gpu, &mut scheduler, &clock, Phase::Settled, with(0.0), size).1;
+        let on = render(
+            gpu,
+            &mut scheduler,
+            &clock,
+            Phase::Settled,
+            with(100.0),
+            size,
+        )
+        .1;
+        let tiled = render_stitched(gpu, &mut scheduler, &clock, &with(100.0), size, 200);
+        for (what, image) in [("整幅", &on), ("分块", &tiled)] {
+            let cmp = golden::compare(&off, image);
+            eprintln!(
+                "GPU 平场不变（{label}，{what}，{}）：光晕 100 对 0 最大差 {}，不一致 {} / {}",
+                gpu.info.name, cmp.max_abs_diff, cmp.mismatched, cmp.total
+            );
+            assert!(cmp.within(CHAIN_TOLERANCE), "{label} {what}：{cmp:?}");
+        }
+    }
+}
+
+/// 规格 19.2 的缓存（D-43）：光晕低频图的键里每个改 L1 的参数（负片曝光、色调、画幅）变了都要重算，且输出和参考
+/// 一致；光晕、颗粒变了不重算。换一张同尺寸、不同内容的照片后，参数不变也不能沿用旧的光晕图。
+#[test]
+fn halation_map_follows_every_key_field_and_photo() {
+    use crate::film::gpu_halation_map_builds as builds;
+    let gpu = gpu_or_skip!();
+    let photo = seam_photo();
+    let size = SEAM_PHOTO;
+    let mut scheduler = scheduler_with(gpu, &photo);
+    let clock = RequestClock::new();
+    let start = builds();
+    let mut expected = start;
+    let base = FilmParams {
+        halation: 40.0,
+        ..FilmParams::default()
+    };
+    let steps = [
+        ("光晕 40", base, true),
+        (
+            "曝光 +0.7",
+            FilmParams {
+                exposure: 0.7,
+                ..base
+            },
+            true,
+        ),
+        (
+            "色调 +30",
+            FilmParams {
+                exposure: 0.7,
+                tint: 30.0,
+                ..base
+            },
+            true,
+        ),
+        (
+            "画幅 6×7",
+            FilmParams {
+                exposure: 0.7,
+                tint: 30.0,
+                frame: Frame::F6x7,
+                ..base
+            },
+            true,
+        ),
+        (
+            "光晕 90",
+            FilmParams {
+                exposure: 0.7,
+                tint: 30.0,
+                frame: Frame::F6x7,
+                halation: 90.0,
+                ..base
+            },
+            false,
+        ),
+        (
+            "颗粒 0",
+            FilmParams {
+                exposure: 0.7,
+                tint: 30.0,
+                frame: Frame::F6x7,
+                halation: 90.0,
+                grain: 0.0,
+                ..base
+            },
+            false,
+        ),
+    ];
+    for (label, params, rebuild) in steps {
+        let image = render(
+            gpu,
+            &mut scheduler,
+            &clock,
+            Phase::Settled,
+            state(&params),
+            size,
+        )
+        .1;
+        expected += usize::from(rebuild);
+        assert_eq!(builds(), expected, "{label}：光晕图建的次数不对");
+        let cmp = golden::compare(&reference(&photo, size, &params), &image);
+        assert!(cmp.within(CHAIN_TOLERANCE), "{label}：{cmp:?}");
+    }
+    // 同尺寸的另一张照片（左右翻转）。
+    let flipped = {
+        let mut codes: Vec<[u16; 3]> = photo.codes.iter().map(|c| [c[0], c[1], c[2]]).collect();
+        for row in codes.chunks_mut(size.width as usize) {
+            row.reverse();
+        }
+        CodeImage::new(size, codes)
+    };
+    scheduler.set_photo(handles(gpu), flipped.upload(gpu), &SourceColorSpace::srgb());
+    let params = steps[5].1;
+    let image = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Settled,
+        state(&params),
+        size,
+    )
+    .1;
+    let cmp = golden::compare(&reference(&flipped, size, &params), &image);
+    eprintln!(
+        "换同尺寸的另一张照片（{}）：对新照片的参考最大差 {}，不一致 {:.4}%",
+        gpu.info.name,
+        cmp.max_abs_diff,
+        cmp.mismatch_fraction() * 100.0
+    );
+    assert!(cmp.within(CHAIN_TOLERANCE), "{cmp:?}");
+    assert_eq!(builds(), expected + 1, "换照片要重算光晕图");
+}
+
+/// 降分辨率拖动（D-40 补充一）：渲染尺寸都大于 512 时，拖动中和松手后的光晕网格相同，共用一份统计、一张光晕图
+/// （拖光晕不重算）。
+#[test]
+fn interactive_drag_shares_halation_map() {
+    use crate::film::gpu_halation_map_builds as builds;
+    let gpu = gpu_or_skip!();
+    let size = Size::new(1800, 1200);
+    let mut codes = vec![[30_000u16; 3]; size.pixels() as usize];
+    for y in 500..560u32 {
+        for x in 800..860u32 {
+            codes[(y * size.width + x) as usize] = [65_535, 64_000, 60_000];
+        }
+    }
+    let photo = CodeImage::new(size, codes);
+    let mut scheduler = scheduler_with(gpu, &photo);
+    // 拖动中约 1200 × 800。
+    scheduler.set_budget(crate::schedule::RenderBudget::new(960_000, 960_000));
+    let clock = RequestClock::new();
+    let with = |halation: f64| {
+        state(&FilmParams {
+            halation,
+            ..FilmParams::default()
+        })
+    };
+    let start = builds();
+    let settled = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Settled,
+        with(30.0),
+        size,
+    )
+    .1;
+    let dragged = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Interactive,
+        with(60.0),
+        size,
+    )
+    .1;
+    let (settled, dragged) = (
+        Size::new(settled.width, settled.height),
+        Size::new(dragged.width, dragged.height),
+    );
+    assert!(dragged.pixels() < settled.pixels(), "拖动中应降分辨率");
+    assert_eq!(
+        spatial::halation_size(settled),
+        spatial::halation_size(dragged)
+    );
+    assert_eq!(builds() - start, 1, "拖动中和松手后共用光晕图");
+    assert_eq!(scheduler.halation_stats_builds(), 1);
+}
