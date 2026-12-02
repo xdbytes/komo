@@ -207,8 +207,8 @@ web:
     zh-CN: 胶片成片
     en: Film
   fallback_pair1_title:
-    zh-CN: 彩色负片光学印放
-    en: Color Negative Optical Print
+    zh-CN: 负片光学印放
+    en: Negative Optical Print
   fallback_pair1_recipe:
     zh-CN: Portra 400 → Supra Endura
     en: Portra 400 → Supra Endura
@@ -270,7 +270,7 @@ web:
     zh-CN: 34 款胶片与相纸光谱图鉴 — Spektrum
     en: 34 Spectral Film & Paper Profiles — Spektrum
   seo_films_desc:
-    zh-CN: 浏览 Spektrum 内置的全部 34 款官方数据手册数字化胶片与相纸：16 款彩色负片、7 款彩色反转片、3 款黑白负片与 8 款暗房相纸及电影正片。
+    zh-CN: 浏览 Spektrum 内置的全部 34 款官方数据手册数字化胶片与相纸：16 款负片、7 款彩色反转片、3 款黑白负片与 8 款暗房相纸及电影正片。
     en: Explore all 34 datasheet-verified film stocks and darkroom papers in Spektrum — 16 color negatives, 7 color reversals, 3 B&W negatives, and 8 papers & cinema print film.
   seo_stock_title:
     zh-CN: "%{name} 光谱模拟与官方数据手册 — Spektrum"
@@ -300,8 +300,8 @@ web:
     zh-CN: 全部 34 款胶片、相纸与电影正片均独立数字化自厂商公开技术手册，拒绝经验滤镜与套壳 LUT。点击任意型号查阅手册出处、推荐搭配并在在线暗房中即刻试用。
     en: Every single one of our 34 films, papers, and cinema print stocks is independently digitized from published manufacturer datasheets — zero generic filters. Inspect citations, recommended pairings, and launch directly in the darkroom.
   films_stat_negatives:
-    zh-CN: "%{count} 款彩色负片"
-    en: "%{count} Color Negatives"
+    zh-CN: "%{count} 款负片"
+    en: "%{count} Negatives"
   films_stat_reversals:
     zh-CN: "%{count} 款彩色正片"
     en: "%{count} Color Reversals"
@@ -372,8 +372,8 @@ web:
     zh-CN: 返回胶片与相纸总览
     en: Back to Film & Paper Library
   stock_kind_negative:
-    zh-CN: 彩色负片（C-41 / ECN-2）
-    en: Color Negative Film
+    zh-CN: 负片（C-41 / ECN-2）
+    en: Negative Film
   stock_kind_reversal:
     zh-CN: 彩色正片 / 反转片
     en: Color Reversal (Slide) Film
@@ -393,10 +393,10 @@ web:
     zh-CN: 源自官方电影负片技术手册的光谱负片模型：完整包含 380–780 nm 光谱感光度、三层独立染料曲线、Frieser 乳剂散射与片基光晕、非线性竞争释放 DIR 耦合剂及物理毫米坐标瓦片颗粒。默认搭配电影发行正片 %{paper} 进行影院 LAD 白适应放映，也可自由切换任意实体相纸或底片直扫。
     en: Spectral motion-picture negative modeled directly from the manufacturer datasheet — covering 380–780 nm spectral sensitivity, separate dye density curves, Frieser scattering & halation, nonlinear DIR couplers, and physical millimeter-coordinate grain. Defaults to cinema print film %{paper} with theater LAD white adaptation, or pair freely with any paper or direct scan.
   stock_summary_negative_4layer:
-    zh-CN: 源自官方技术手册的四感色层（含第 4 青感捐助层 CL）光谱彩色负片模型：从手册原始最小密度提取 C-41 有色成色剂橘色色罩副吸收抵消，并完整建模第 4 层青感对红层的抑制耦合、Frieser 散射、光晕、非线性 DIR 与物理颗粒。默认推荐印放至 %{paper}，并支持底片直扫。
+    zh-CN: 源自官方技术手册的四感色层（含第 4 青感捐助层 CL）光谱负片模型：从手册原始最小密度提取 C-41 有色成色剂橘色色罩副吸收抵消，并完整建模第 4 层青感对红层的抑制耦合、Frieser 散射、光晕、非线性 DIR 与物理颗粒。默认推荐印放至 %{paper}，并支持底片直扫。
     en: Four-layer spectral color negative model featuring Fujifilm’s 4th cyan-sensitive donor layer (CL) digitized directly from the official datasheet. Includes C-41 colored coupler mask cancellation, red-layer inhibition coupling, Frieser scattering, halation, nonlinear DIR, and physical grain. Recommended with %{paper} or direct negative scan.
   stock_summary_negative_still:
-    zh-CN: 源自官方技术手册的光谱 C-41 彩色负片模型：基于手册 380–780 nm 感光度、特性曲线与 C-41 有色成色剂（橘色色罩）副吸收抵消净染料分解，结合 Frieser 乳剂散射、各向同性片基光晕、非线性竞争释放 DIR 效应与物理毫米坐标颗粒。默认推荐印放至 %{paper}，也可一键切换其他相纸或底片直扫。
+    zh-CN: 源自官方技术手册的光谱 C-41 负片模型：基于手册 380–780 nm 感光度、特性曲线与 C-41 有色成色剂（橘色色罩）副吸收抵消净染料分解，结合 Frieser 乳剂散射、各向同性片基光晕、非线性竞争释放 DIR 效应与物理毫米坐标颗粒。默认推荐印放至 %{paper}，也可一键切换其他相纸或底片直扫。
     en: Spectral C-41 color negative model digitized from official manufacturer curves, featuring colored-coupler orange mask cancellation, Frieser emulsion scattering, isotropic base halation, nonlinear DIR couplers, and physical millimeter-coordinate grain. Recommended with %{paper}, with free switching to any paper or direct negative scan.
   stock_summary_reversal:
     zh-CN: 源自官方技术手册的光谱彩色正片（反转片）模型：采用单一标量曝光锚定忠实保留原厂白平衡色偏性格，经递减 Status A 反解、符号翻转的反转片 DIR 层间增强、Siedentopf 平方根物理颗粒与温和 SDR 高光肩部，冲洗后直接透射扫描呈像（不经放大机印放）。
@@ -426,7 +426,7 @@ web:
     zh-CN: 推荐搭配本相纸的胶片
     en: Recommended Films for This Paper
   stock_pairing_free_combine_note:
-    zh-CN: Spektrum 暗房允许任意彩色负片与本相纸自由搭配，不受默认推荐限制。
+    zh-CN: Spektrum 暗房允许任意负片与本相纸自由搭配，不受默认推荐限制。
     en: Spektrum allows freely pairing any color negative with this paper in the darkroom.
   stock_pairing_bw_papers_heading:
     zh-CN: 可搭配黑白可变反差相纸

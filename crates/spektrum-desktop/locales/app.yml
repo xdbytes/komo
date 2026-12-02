@@ -240,7 +240,7 @@ inspector:
     zh-CN: 胶片
     en: Film
   stock_filter_negative:
-    zh-CN: 彩负
+    zh-CN: 负片
     en: C-41
   stock_filter_reversal:
     zh-CN: 正片
@@ -264,8 +264,8 @@ inspector:
     zh-CN: 正片
     en: Reversal
   color_negative:
-    zh-CN: 彩色负片
-    en: Color Negative
+    zh-CN: 负片
+    en: Negative
   color_reversal:
     zh-CN: 彩色正片
     en: Color Reversal
@@ -480,7 +480,7 @@ inspector:
     zh-CN: 光晕
     en: Halation
   halation_tooltip:
-    zh-CN: 片基反射回来的光晕：暗部、中灰和正常肤色不发雾，大片亮处颜色不变，只在强高光、逆光和夜景灯点周围泛出红橙色的晕（黑白负片为单色）。默认 25 按各卷的防光晕背层：电影负片几乎看不出，彩色负片克制；往右拉才明显。双击复位
+    zh-CN: 片基反射回来的光晕：暗部、中灰和正常肤色不发雾，大片亮处颜色不变，只在强高光、逆光和夜景灯点周围泛出红橙色的晕（黑白负片为单色）。默认 25 按各卷的防光晕背层：电影负片几乎看不出，负片克制；往右拉才明显。双击复位
     en: "Light reflected back from the film base: shadows, mid-gray and normal skin tones stay clean and large bright areas keep their color; a red-orange glow appears only around strong highlights, backlight and night lights (single-tone on B&W negatives). The default 25 follows each stock’s anti-halation backing: barely visible on motion picture film, subtle on color negatives; drag right for a stronger glow. Double-click to reset"
   halation_strength:
     zh-CN: 光晕强度
@@ -808,7 +808,7 @@ about:
     zh-CN: 版本 %{version}
     en: Version %{version}
   subtitle:
-    zh-CN: 光谱胶片模拟软件（彩色负片印放、底片直扫、彩色正片直扫与黑白暗房）。
+    zh-CN: 光谱胶片模拟软件（负片印放、底片直扫、彩色正片直扫与黑白暗房）。
     en: Spectral film simulation (color negative printing, direct negative scan, color reversal scan, and B&W darkroom).
   license:
     zh-CN: 桌面版按 GPL-3.0-or-later 开源；数字化胶片数据保留所有权利，不随代码 GPL 授权。
@@ -823,8 +823,8 @@ about:
     zh-CN: 胶片与相纸数据出处（共 %{count} 款）
     en: Film & Paper Datasheet Sources (%{count} stocks)
   group_negatives:
-    zh-CN: 彩色负片（%{count}）
-    en: Color Negative Films (%{count})
+    zh-CN: 负片（%{count}）
+    en: Negative Films (%{count})
   group_reversals:
     zh-CN: 彩色正片（%{count}）
     en: Color Reversal Films (%{count})
