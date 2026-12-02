@@ -56,3 +56,23 @@
 .studio-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
 }
+
+/* 观片舱左下角 HUD 铭牌出现时的淡入（避免打开 / 解码提示硬闪；系统要求减少动效时直接出现） */
+@keyframes hud-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.hud-fade-in {
+  animation: hud-fade-in 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-fade-in {
+    animation: none;
+  }
+}

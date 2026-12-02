@@ -20,6 +20,11 @@ import { GlassBadge, InstrumentDivider, KbdCap, StudioButton } from '../ui/Glass
 
 const FIT_MAT_PADDING_PX = 18;
 const SETTLE_DELAY_MS = 150;
+/**
+ * 打开 / 解码提示的出现延迟：在这之内就完成的不弹提示，避免一闪而过。2026-12-02 实测（M1 Pro，Chrome）
+ * 6 MP RAW 打开到真 RAW 就绪约 0.45–0.7 s、24 MP 约 1.4 s、61 MP 约 2.8 s；400 ms 时 6 MP 会闪几十毫秒。
+ */
+const OPENING_HUD_DELAY_MS = 800;
 /** 自由缩放最大倍率（与桌面预览 `MAX_ZOOM_SCALE` 一致）。 */
 const MAX_ZOOM_SCALE = 8;
 
@@ -121,6 +126,20 @@ export function StagePane({
   const stageAreaRef = useRef<HTMLDivElement | null>(null);
   const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [isDragging, setIsDragging] = useState(false);
+
+  // 打开中 / 内嵌预览等真 RAW 时的左下角提示：超过 OPENING_HUD_DELAY_MS 还没好才显示（出错提示不延迟）
+  const isWaitingPhoto = isOpening || Boolean(photoMeta?.isEmbeddedPreview);
+  const [openingHudVisible, setOpeningHudVisible] = useState(false);
+  useEffect(() => {
+    if (!isWaitingPhoto) {
+      setOpeningHudVisible(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setOpeningHudVisible(true), OPENING_HUD_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [isWaitingPhoto]);
+  const embeddedFailed = Boolean(openError && photoMeta?.isEmbeddedPreview);
+  const showOpeningHud = isWaitingPhoto && (openingHudVisible || embeddedFailed);
 
   // 视口变换（与桌面预览同一套规则）：倍率 = 屏幕物理像素 / 源图像素；平移 = 照片中心相对画布中心的物理像素偏移。
   // 拖动、捏合等高频交互全走 ref，直接发给引擎，不触发 App 重渲染。
@@ -829,11 +848,11 @@ export function StagePane({
           )}
 
           {/* 左下恒定深炭 HUD 状态铭牌：RAW 内嵌预览先显 / 单线程冷建 LUT 提示 */}
-          {hasPhoto && (isOpening || photoMeta?.isEmbeddedPreview || buildingStockName) && (
+          {hasPhoto && (showOpeningHud || buildingStockName) && (
             <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-1.5">
-              {(isOpening || photoMeta?.isEmbeddedPreview) && (
+              {showOpeningHud && (
                 <div
-                  className={`flex items-center gap-2 rounded-canvas border px-2.5 py-1 text-[11px] ${
+                  className={`hud-fade-in flex items-center gap-2 rounded-canvas border px-2.5 py-1 text-[11px] ${
                     openError && photoMeta?.isEmbeddedPreview
                       ? 'border-studio-danger-border bg-studio-danger-bg text-studio-danger-fg'
                       : 'border-white/10 bg-studio-hud-bg text-studio-hud-fg'

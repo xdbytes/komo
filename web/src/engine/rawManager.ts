@@ -14,8 +14,11 @@ import type { RawWorkerStatus } from './types';
 
 /** 带 Worker 最多几个（D-42 补充三第 3 条：6→8 只多约 11% 吞吐，内存却多三分之一）。 */
 const MAX_BANDS = 6;
-/** 裁切后总像素少于这个走单 Worker（并行开销不划算）。 */
-const MIN_BANDED_PIXELS = 8_000_000;
+/**
+ * 裁切后总像素少于这个走单 Worker（并行开销不划算）。带 Worker 认出 RAW 时就已预热，分带不多花启动时间；
+ * 2026-12-02 实测 6 MP 的 Nikon D70s 单 Worker 约 660 ms、分带 325–365 ms，原先的 800 万门槛偏高。
+ */
+const MIN_BANDED_PIXELS = 2_000_000;
 /** `navigator.deviceMemory` ≤ 8 GB 的机器，这么多像素以上最多 4 带。 */
 const LOW_MEMORY_GB = 8;
 const LOW_MEMORY_PIXELS = 40_000_000;

@@ -15,7 +15,7 @@
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
 | **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 7 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
-| **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 18 份历史实测记录索引 |
+| **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 19 份历史实测记录索引 |
 | **历史独立审计报告** | [../audits/](../audits/) | 5 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交） |
 | **已完结的历史专项施工方案** | [archive/plans/](archive/plans/) | M4/M5、胶片扩容、画质升级、基础调参、Web 计划与 RAW 分带设计原稿（归档备查） |
 

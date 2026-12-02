@@ -196,6 +196,8 @@ export interface RenderFrameMetrics {
   renderHeight?: number;
   submitMs?: number;
   hasHistogram?: boolean;
+  /** 换图淡入（内嵌预览 → 真 RAW）还在进行：外壳要再排帧调 `present_fade`。 */
+  fading?: boolean;
 }
 
 export interface ThumbnailResult {

@@ -327,6 +327,7 @@ export class MainThreadRenderTransport implements RenderTransport {
       persistBuiltKeys(this.engine, persistKeys);
     }
     for (const cb of this.frameListeners) cb(metrics);
+    if (metrics.fading) this.scheduleFade();
     if (metrics.hasHistogram && !this.histogramInFlight) {
       const rb = this.engine.take_histogram_readback();
       if (rb) {
@@ -344,14 +345,37 @@ export class MainThreadRenderTransport implements RenderTransport {
     }
   }
 
+  private fadeRafScheduled = false;
+  private lastRenderFrameTs = -1;
+
+  /** 换图淡入（与 Render Worker 同一套）：没有正式渲染的帧只调 `present_fade` 重画 Blit。 */
+  private scheduleFade() {
+    if (this.fadeRafScheduled) return;
+    this.fadeRafScheduled = true;
+    requestAnimationFrame((ts) => {
+      this.fadeRafScheduled = false;
+      if (!this.engine) return;
+      if (this.rafScheduled || ts === this.lastRenderFrameTs) {
+        this.scheduleFade();
+        return;
+      }
+      try {
+        if (this.engine.present_fade()) this.scheduleFade();
+      } catch {
+        // 淡入只是过渡效果，出错就停在新画面
+      }
+    });
+  }
+
   requestRender(phase: RenderPhase) {
     if (this.pendingPhase === null || phase === 'settled') {
       this.pendingPhase = phase;
     }
     if (this.rafScheduled) return;
     this.rafScheduled = true;
-    requestAnimationFrame(() => {
+    requestAnimationFrame((ts) => {
       this.rafScheduled = false;
+      this.lastRenderFrameTs = ts;
       const runPhase = this.pendingPhase;
       this.pendingPhase = null;
       if (!this.engine || !runPhase) return;

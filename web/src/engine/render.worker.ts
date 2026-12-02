@@ -109,6 +109,7 @@ interface WasmWebEngine {
     compareOriginal: boolean,
   ) => string;
   take_histogram_readback: () => WasmHistogramReadback | undefined;
+  present_fade: () => boolean;
   create_auto_exposure_task: () => WasmAutoExposureTask;
   prepare_thumbnails: (maxSide: number, paperLocked: boolean) => string;
   render_thumbnail_batch: (indices: Uint32Array) => WasmThumbnailBatchReadback | undefined;
@@ -146,6 +147,9 @@ let panY = 0;
 let compareOriginal = false;
 let pendingPhase: RenderPhase | null = null;
 let rafScheduled = false;
+/** 换图淡入的帧循环（只重画 Blit，不跑流水线）与最近一次正式渲染所在帧的时间戳。 */
+let fadeRafScheduled = false;
+let lastRenderFrameTs = -1;
 let histogramInFlight = false;
 let mainHydrateGen = 0;
 
@@ -204,6 +208,7 @@ function executeRenderFrame(phaseToRun: RenderPhase, persistKeys: string[]) {
       persistBuiltKeys(engine, persistKeys);
     }
     ctx.postMessage({ type: 'frame', metrics });
+    if (metrics.fading) scheduleFade();
     if (metrics.hasHistogram && !histogramInFlight) {
       const readback = engine.take_histogram_readback();
       if (readback) {
@@ -226,6 +231,26 @@ function executeRenderFrame(phaseToRun: RenderPhase, persistKeys: string[]) {
   }
 }
 
+/** 淡入进行中且这一帧没有正式渲染时，只把结果与旧画面快照按透明度重画上屏。 */
+function scheduleFade() {
+  if (fadeRafScheduled) return;
+  fadeRafScheduled = true;
+  ctx.requestAnimationFrame((ts) => {
+    fadeRafScheduled = false;
+    if (!engine) return;
+    // 这一帧已有（或将有）正式渲染：它会自己叠淡入层，下一帧再接着淡
+    if (rafScheduled || ts === lastRenderFrameTs) {
+      scheduleFade();
+      return;
+    }
+    try {
+      if (engine.present_fade()) scheduleFade();
+    } catch {
+      // 淡入只是过渡效果，出错就停在新画面
+    }
+  });
+}
+
 function scheduleRender(phase: RenderPhase) {
   // 若已有待渲染请求，Settled 优先于 Interactive（防止松手补全被覆盖）
   if (pendingPhase === null || phase === 'settled') {
@@ -233,8 +258,9 @@ function scheduleRender(phase: RenderPhase) {
   }
   if (rafScheduled) return;
   rafScheduled = true;
-  ctx.requestAnimationFrame(() => {
+  ctx.requestAnimationFrame((ts) => {
     rafScheduled = false;
+    lastRenderFrameTs = ts;
     const phaseToRun = pendingPhase;
     pendingPhase = null;
     if (!engine || !phaseToRun) return;

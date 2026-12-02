@@ -4,7 +4,8 @@
 //! 支持：
 //! - 整幅居中装裱（任意画幅比例在画布中保持中性灰暗房衬底）；
 //! - 100% 局部视口（`Scheduler::render_region` + `RenderGeometry::source_rect` 硬件裁切与等比例缩放，
-//!   完整承接 D-40 补充一的 100% 拖动降分辨率与松手补全零抖动对齐）。
+//!   完整承接 D-40 补充一的 100% 拖动降分辨率与松手补全零抖动对齐）；
+//! - 换图淡入：把上一帧画面存成与画布同尺寸的快照，叠在新画面上按透明度淡出（RAW 内嵌预览 → 真 RAW）。
 
 /// 全屏三角形 Blit WGSL（零顶点缓冲，支持 `src_uv` 源纹理子矩形与 `dst_rect` 画布目标矩形）。
 pub const BLIT_WGSL: &str = r#"
@@ -40,6 +41,36 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let color = textureSample(src_tex, src_samp, sample_uv);
     let inside = local.x >= 0.0 && local.x <= 1.0 && local.y >= 0.0 && local.y <= 1.0;
     return select(params.clear_color, color, inside);
+}
+"#;
+
+/// 快照淡出 WGSL：把与画布同尺寸的快照整张按 `alpha` 叠在当前画面上（颜色按透明度混合，目标 alpha 不变）。
+pub const FADE_WGSL: &str = r#"
+struct FadeParams {
+    // x：快照的不透明度（1 = 完全是旧画面，0 = 完全是新画面）
+    alpha: vec4<f32>,
+}
+
+struct VsOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+}
+
+@vertex
+fn vs_main(@builtin(vertex_index) idx: u32) -> VsOut {
+    let x = f32((idx & 1u) << 2u) - 1.0;
+    let y = 1.0 - f32((idx & 2u) << 1u);
+    return VsOut(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>((x + 1.0) * 0.5, (1.0 - y) * 0.5));
+}
+
+@group(0) @binding(0) var snap_tex: texture_2d<f32>;
+@group(0) @binding(1) var snap_samp: sampler;
+@group(0) @binding(2) var<uniform> params: FadeParams;
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    let color = textureSample(snap_tex, snap_samp, in.uv);
+    return vec4<f32>(color.rgb, clamp(params.alpha.x, 0.0, 1.0));
 }
 "#;
 
@@ -108,6 +139,9 @@ pub struct BlitPass {
     bind_group_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     params_buffer: wgpu::Buffer,
+    /// 快照淡出管线（与 Blit 共用绑定布局与采样器，参数缓冲独立：同一次提交里两次 `write_buffer` 会互相覆盖）。
+    fade_pipeline: wgpu::RenderPipeline,
+    fade_params_buffer: wgpu::Buffer,
     format: wgpu::TextureFormat,
 }
 
@@ -186,6 +220,56 @@ impl BlitPass {
             multiview_mask: None,
             cache: None,
         });
+        let fade_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("spektrum-web-fade"),
+            source: wgpu::ShaderSource::Wgsl(FADE_WGSL.into()),
+        });
+        let fade_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("spektrum-web-fade-pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &fade_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &fade_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target_format,
+                    blend: Some(wgpu::BlendState {
+                        color: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::SrcAlpha,
+                            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        // 画布保持不透明：目标 alpha 原样保留
+                        alpha: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::Zero,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                    }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let fade_params_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("spektrum-web-fade-params"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("spektrum-web-blit-sampler"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -207,8 +291,81 @@ impl BlitPass {
             bind_group_layout,
             sampler,
             params_buffer,
+            fade_pipeline,
+            fade_params_buffer,
             format: target_format,
         }
+    }
+
+    /// 建一张与画布同尺寸、可当 Blit 目标也可被采样的快照纹理（格式同 Surface）。
+    pub fn create_snapshot(&self, device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("spektrum-web-fade-snapshot"),
+            size: wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
+    /// 把画布同尺寸的 `snapshot` 按不透明度 `alpha` 叠到 `target` 已有内容上（不清屏）。
+    pub fn record_fade(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        snapshot: &wgpu::Texture,
+        target: &wgpu::TextureView,
+        alpha: f32,
+    ) {
+        let mut bytes = [0u8; 16];
+        bytes[..4].copy_from_slice(&alpha.to_le_bytes());
+        queue.write_buffer(&self.fade_params_buffer, 0, &bytes);
+        let snap_view = snapshot.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("spektrum-web-fade-bg"),
+            layout: &self.bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&snap_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.fade_params_buffer.as_entire_binding(),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("spektrum-web-fade-pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.fade_pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.draw(0..3, 0..1);
     }
 
     pub fn format(&self) -> wgpu::TextureFormat {

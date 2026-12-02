@@ -120,7 +120,27 @@ struct LoadedPhoto {
     texture: wgpu::Texture,
     color_space: SourceColorSpace,
     exif: ExifData,
+    /// RAW 的 8 位内嵌预览（真 RAW 装入时淡入替换它）。
+    is_embedded_preview: bool,
 }
+
+/// 最近一次上屏用的结果纹理与落位（换图淡入时据此拍快照）。
+struct PresentedFrame {
+    texture: wgpu::Texture,
+    rect: BlitRect,
+    photo_gen: u64,
+    canvas: (u32, u32),
+}
+
+/// 进行中的换图淡入：旧画面快照（画布同尺寸）与开始时刻（新照片第一次上屏时才开始计时）。
+struct Crossfade {
+    snapshot: wgpu::Texture,
+    canvas: (u32, u32),
+    start_ms: Option<f64>,
+}
+
+/// 内嵌预览 → 真 RAW 的淡入时长（毫秒）。
+const CROSSFADE_MS: f64 = 180.0;
 
 /// 异步回读 1,040 B 直方图缓冲的独立句柄（不借用 `WebEngine`，零 `RefCell` 冲突）。
 #[wasm_bindgen]
@@ -520,6 +540,10 @@ pub struct WebEngine {
     /// 上一帧整幅渲染的结果（自由缩放 `< REGION_RENDER_THRESHOLD` 时，拖动 / 捏合中照片与参数没变就直接复用，
     /// 只由 Blit 做 GPU 变换，不重跑流水线）。内容只保证到下一次调度器渲染之前，所以任何别的渲染都会清掉它。
     full_frame: Option<FullFrame>,
+    /// 最近一次上屏的结果，见 [`PresentedFrame`]。
+    last_presented: Option<PresentedFrame>,
+    /// 进行中的换图淡入，见 [`Crossfade`]。
+    crossfade: Option<Crossfade>,
     /// 画面外的观片舱衬底色（与页面 `--stage-surface` 一致，由外壳设置）。
     stage_clear: [f32; 4],
     /// 「适应」模式四周的装裱留白（画布物理像素）。
@@ -757,6 +781,8 @@ impl WebEngine {
             pending_raw: None,
             photo_gen: 0,
             full_frame: None,
+            last_presented: None,
+            crossfade: None,
             stage_clear: BlitRect::STAGE_GRAY,
             fit_padding: 0.0,
             history: History::new(initial_state.clone()),
@@ -882,6 +908,8 @@ impl WebEngine {
         self.surface_config.width = w;
         self.surface_config.height = h;
         self.surface.configure(&self.device, &self.surface_config);
+        // 快照与画布同尺寸，画布变了就不再淡入
+        self.crossfade = None;
     }
 
     /// 打开常规照片（JPEG / PNG / 8&16 位 TIFF），调用共享 `spektrum-photo` 解码并按 32 MiB 分块上传 GPU。
@@ -922,6 +950,7 @@ impl WebEngine {
             texture,
             color_space: decoded.color_space,
             exif: decoded.exif,
+            is_embedded_preview: false,
         });
 
         serde_json::to_string(&meta)
@@ -975,6 +1004,7 @@ impl WebEngine {
             texture,
             color_space: SourceColorSpace::srgb(),
             exif,
+            is_embedded_preview: true,
         });
 
         let json = serde_json::to_string(&meta)
@@ -1116,11 +1146,16 @@ impl WebEngine {
             skipped_opcodes: incoming.skipped_opcodes,
         };
 
+        // 从内嵌预览换到真 RAW：先把屏幕上的内嵌预览存成快照，之后几帧淡出（不硬切）
+        if self.photo.as_ref().is_some_and(|p| p.is_embedded_preview) {
+            self.begin_crossfade();
+        }
         self.install_photo(LoadedPhoto {
             size: Size::new(incoming.width, incoming.height),
             texture: pending.texture,
             color_space: pending.color_space,
             exif: incoming.exif,
+            is_embedded_preview: false,
         });
 
         serde_json::to_string(&meta)
@@ -1132,7 +1167,157 @@ impl WebEngine {
         self.pending_raw = None;
     }
 
+    /// 把最近一次上屏的画面重画进画布同尺寸的快照纹理，作为淡入的旧画面。
+    fn begin_crossfade(&mut self) {
+        self.crossfade = None;
+        let canvas = (self.surface_config.width, self.surface_config.height);
+        let Some(last) = self
+            .last_presented
+            .as_ref()
+            .filter(|f| f.photo_gen == self.photo_gen && f.canvas == canvas)
+        else {
+            return;
+        };
+        let snapshot = self.blit.create_snapshot(&self.device, canvas.0, canvas.1);
+        let view = snapshot.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("spektrum-web-fade-snapshot"),
+            });
+        self.blit.record_rect(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            &last.texture,
+            &view,
+            last.rect,
+        );
+        self.queue.submit([encoder.finish()]);
+        self.crossfade = Some(Crossfade {
+            snapshot,
+            canvas,
+            start_ms: None,
+        });
+    }
+
+    /// 当前淡入的快照不透明度（`None` 表示没有淡入或已结束）；第一次调用时开始计时。
+    fn crossfade_alpha(&mut self) -> Option<f32> {
+        let canvas = (self.surface_config.width, self.surface_config.height);
+        let fade = self.crossfade.as_mut().filter(|f| f.canvas == canvas)?;
+        let now = performance_now();
+        let start = *fade.start_ms.get_or_insert(now);
+        let t = ((now - start) / CROSSFADE_MS).clamp(0.0, 1.0);
+        if t >= 1.0 {
+            self.crossfade = None;
+            return None;
+        }
+        // 先快后慢的 smoothstep，旧画面从 1 淡到 0
+        Some((1.0 - t * t * (3.0 - 2.0 * t)) as f32)
+    }
+
+    /// 取 Surface 当前帧；丢失 / 过期时重配并返回 `None`（下一帧再画）。
+    fn acquire_surface_frame(&mut self) -> Result<Option<wgpu::SurfaceTexture>, JsValue> {
+        match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(tex)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => Ok(Some(tex)),
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
+                self.surface.configure(&self.device, &self.surface_config);
+                Ok(None)
+            }
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                Ok(None)
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                Err(JsValue::from_str("获取 WebGPU Surface 帧发生校验错误"))
+            }
+        }
+    }
+
+    /// 淡入进行中、没有新渲染请求的帧：只把最近一次的结果和旧画面快照按当前透明度重画上屏，
+    /// 不重跑流水线。返回淡入是否还要继续（外壳据此再排一帧）。
+    pub fn present_fade(&mut self) -> Result<bool, JsValue> {
+        if self.crossfade.is_none() {
+            return Ok(false);
+        }
+        let canvas = (self.surface_config.width, self.surface_config.height);
+        let Some((texture, rect)) = self
+            .last_presented
+            .as_ref()
+            .filter(|f| f.photo_gen == self.photo_gen && f.canvas == canvas)
+            .map(|f| (f.texture.clone(), f.rect))
+        else {
+            self.crossfade = None;
+            return Ok(false);
+        };
+        let Some(alpha) = self.crossfade_alpha() else {
+            // 最后一帧：去掉快照，只画新画面
+            if let Some(frame) = self.acquire_surface_frame()? {
+                let view = frame
+                    .texture
+                    .create_view(&wgpu::TextureViewDescriptor::default());
+                let mut encoder =
+                    self.device
+                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                            label: Some("spektrum-web-fade-end"),
+                        });
+                self.blit.record_rect(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    &texture,
+                    &view,
+                    rect,
+                );
+                self.queue.submit([encoder.finish()]);
+                self.queue.present(frame);
+            }
+            return Ok(false);
+        };
+        let Some(frame) = self.acquire_surface_frame()? else {
+            return Ok(true);
+        };
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("spektrum-web-fade"),
+            });
+        self.blit.record_rect(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            &texture,
+            &view,
+            rect,
+        );
+        let snapshot = self.crossfade.as_ref().map(|f| f.snapshot.clone());
+        if let Some(snapshot) = snapshot {
+            self.blit.record_fade(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                &snapshot,
+                &view,
+                alpha,
+            );
+        }
+        self.queue.submit([encoder.finish()]);
+        self.queue.present(frame);
+        Ok(true)
+    }
+
     fn install_photo(&mut self, loaded: LoadedPhoto) {
+        // 别的换图（常规图、新的内嵌预览）不淡入；从内嵌预览换真 RAW 时调用方已先拍好快照
+        if !self
+            .photo
+            .as_ref()
+            .is_some_and(|p| p.is_embedded_preview && !loaded.is_embedded_preview)
+        {
+            self.crossfade = None;
+        }
         let gpu = Gpu {
             device: &self.device,
             queue: &self.queue,
@@ -1328,19 +1513,8 @@ impl WebEngine {
             res
         };
 
-        let frame = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(tex)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
-            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
-                self.surface.configure(&self.device, &self.surface_config);
-                return Ok(r#"{"rendered":false,"reconfigured":true}"#.to_string());
-            }
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(r#"{"rendered":false}"#.to_string());
-            }
-            wgpu::CurrentSurfaceTexture::Validation => {
-                return Err(JsValue::from_str("获取 WebGPU Surface 帧发生校验错误"));
-            }
+        let Some(frame) = self.acquire_surface_frame()? else {
+            return Ok(r#"{"rendered":false}"#.to_string());
         };
 
         let view = frame
@@ -1360,6 +1534,24 @@ impl WebEngine {
             &view,
             blit_rect,
         );
+        self.last_presented = Some(PresentedFrame {
+            texture: out_texture.clone(),
+            rect: blit_rect,
+            photo_gen: self.photo_gen,
+            canvas: (canvas_w, canvas_h),
+        });
+        // 换图淡入中：旧画面快照按当前透明度叠在新画面上（直方图仍只统计新画面）
+        let fade_alpha = self.crossfade_alpha();
+        if let (Some(alpha), Some(fade)) = (fade_alpha, self.crossfade.as_ref()) {
+            self.blit.record_fade(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                &fade.snapshot,
+                &view,
+                alpha,
+            );
+        }
 
         // 若有空闲的 1,040 B 直方图读回槽，在同一次提交里顺带统计并拷贝，绝不阻塞 rAF。
         let mut queued_histogram = false;
@@ -1399,6 +1591,7 @@ impl WebEngine {
             "renderHeight": render_h,
             "submitMs": submit_ms,
             "hasHistogram": queued_histogram,
+            "fading": fade_alpha.is_some(),
         })
         .to_string())
     }
@@ -1930,6 +2123,8 @@ impl WebEngine {
     /// 释放 GPU 中间纹理、颗粒 SAT / 预烘焙池（切标签页调用；保留已建 CPU LUT 缓存避免切回重算）。
     pub fn release_caches(&mut self) {
         self.full_frame = None;
+        self.last_presented = None;
+        self.crossfade = None;
         self.scheduler.release_caches();
         if let Some(thumb) = &mut self.thumb_scheduler {
             thumb.release_caches();
