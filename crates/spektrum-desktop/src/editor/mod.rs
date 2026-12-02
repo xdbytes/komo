@@ -120,15 +120,14 @@ actions!(
     ]
 );
 
-/// 左侧胶片工坊的快速分类筛选（标尺标签栏，方便直达相纸区免长距离滚动）。
+/// 左侧胶片工坊的分类标签：彩负、正片、黑白。相纸不单列，跟在支持印放的标签里
+/// （彩负下是彩色相纸与底片直扫，黑白下是黑白相纸；正片直扫没有相纸）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum StockFilter {
     #[default]
-    All,
     Negative,
     Reversal,
     Bw,
-    Paper,
 }
 
 /// 基准测试能拖的滑块（`--features bench`；拖哪个决定负片缓存和光晕低频图命中与否，D-21、D-43）。
@@ -470,6 +469,8 @@ pub struct Editor {
     original_locked: bool,
     /// 左侧胶片工坊当前分类筛选。
     stock_filter: StockFilter,
+    /// 上次渲染时当前胶片所属的标签：胶片类别变了（打开照片、撤销、套预设）就跟着切过去。
+    stock_filter_seen: Option<StockFilter>,
     /// 右侧参数工坊四个分组的展开状态。
     section_presets_open: bool,
     section_film_open: bool,
@@ -671,7 +672,8 @@ impl Editor {
             panels_before_shift_tab: None,
             backslash_original: false,
             original_locked: false,
-            stock_filter: StockFilter::All,
+            stock_filter: StockFilter::Negative,
+            stock_filter_seen: None,
             section_presets_open: true,
             section_film_open: true,
             section_tone_open: true,
@@ -1480,6 +1482,29 @@ impl Editor {
         self.library
             .get(&state.film.stock)
             .is_some_and(|stock| stock.kind.is_bw_negative())
+    }
+
+    /// 当前胶片所属的分类标签（没打开照片时为 `None`）。
+    fn active_stock_filter(&self) -> Option<StockFilter> {
+        self.document.as_ref()?;
+        Some(if self.active_is_reversal() {
+            StockFilter::Reversal
+        } else if self.active_is_bw() {
+            StockFilter::Bw
+        } else {
+            StockFilter::Negative
+        })
+    }
+
+    /// 当前胶片换了类别时，把分类标签切到它所在的那一栏；用户自己切去别的标签浏览不受影响。
+    fn sync_stock_filter(&mut self) {
+        let active = self.active_stock_filter();
+        if active != self.stock_filter_seen {
+            self.stock_filter_seen = active;
+            if let Some(filter) = active {
+                self.stock_filter = filter;
+            }
+        }
     }
 
     /// 当前打开照片是否用黑白负片。
@@ -3117,9 +3142,7 @@ impl Editor {
         let brand_groups = |title: SharedString,
                             process_code: &'static str,
                             groups: &[(&'static str, Vec<StockTile>)]| {
-            let mut section = PanelSection::new(title)
-                .divided()
-                .trailing(process_badge(process_code));
+            let mut section = PanelSection::new(title).trailing(process_badge(process_code));
             for (index, (brand, tiles)) in groups.iter().enumerate() {
                 section = section.child(
                     v_flex()
@@ -3152,17 +3175,19 @@ impl Editor {
             &self.stock_gallery.bw_negative_groups,
         );
 
-        let print_disabled = disabled || is_reversal;
-        let print_title = if is_bw {
-            t!("inspector.bw_paper")
-        } else {
-            t!("inspector.print_medium")
+        let filter = self.stock_filter;
+        // 相纸只跟在支持印放的标签下：彩负配彩色相纸与底片直扫，黑白配黑白相纸，正片没有。
+        // 浏览的标签和当前胶片类别不一致时，相纸区照常显示但变暗不可选。
+        let paper_applies = match filter {
+            StockFilter::Negative => !is_reversal && !is_bw,
+            StockFilter::Bw => is_bw,
+            StockFilter::Reversal => false,
         };
-        let paper_locked =
-            !is_reversal && !is_bw && self.document.as_ref().is_some_and(Document::paper_locked);
-        let print_badge = if is_reversal {
-            process_badge("SCAN")
-        } else if is_bw {
+        let paper_disabled = disabled || !paper_applies;
+        let paper_locked = filter == StockFilter::Negative
+            && paper_applies
+            && self.document.as_ref().is_some_and(Document::paper_locked);
+        let print_badge = if filter == StockFilter::Bw {
             process_badge("B&W")
         } else {
             process_badge("RA-4")
@@ -3192,24 +3217,30 @@ impl Editor {
         } else {
             print_badge.into_any_element()
         };
-        let mut print_media = PanelSection::new(print_title).trailing(print_trailing);
-        if self.stock_filter == StockFilter::All {
-            print_media = print_media.divided();
-        }
-        let print_media =
-            if is_bw {
-                print_media.child(tile_grid().children(
-                    self.stock_gallery.bw_paper_tiles.iter().map(|tile| {
-                        let selected = active_bw_paper == Some(tile.id.as_ref());
-                        render_stock_tile(tile, selected, disabled)
-                    }),
-                ))
-            } else {
-                print_media
+        let print_media = match filter {
+            StockFilter::Reversal => None,
+            StockFilter::Bw => Some(
+                PanelSection::new(t!("inspector.bw_paper"))
+                    .divided()
+                    .trailing(print_trailing)
+                    .child(
+                        tile_grid()
+                            .when(!paper_applies, |el| el.opacity(0.65))
+                            .children(self.stock_gallery.bw_paper_tiles.iter().map(|tile| {
+                                let selected =
+                                    paper_applies && active_bw_paper == Some(tile.id.as_ref());
+                                render_stock_tile(tile, selected, paper_disabled)
+                            })),
+                    ),
+            ),
+            StockFilter::Negative => Some(
+                PanelSection::new(t!("inspector.print_medium"))
+                    .divided()
+                    .trailing(print_trailing)
                     .child(
                         v_flex()
                             .gap_1p5()
-                            .when(is_reversal, |el| el.opacity(0.65))
+                            .when(!paper_applies, |el| el.opacity(0.65))
                             .child(
                                 h_flex()
                                     .items_center()
@@ -3226,8 +3257,8 @@ impl Editor {
                             .child(tile_grid().children(
                                 self.stock_gallery.direct_scan_tiles.iter().map(|tile| {
                                     let selected =
-                                        !is_reversal && active_paper == Some(tile.id.as_ref());
-                                    render_stock_tile(tile, selected, print_disabled)
+                                        paper_applies && active_paper == Some(tile.id.as_ref());
+                                    render_stock_tile(tile, selected, paper_disabled)
                                 }),
                             )),
                     )
@@ -3235,7 +3266,7 @@ impl Editor {
                         v_flex()
                             .gap_1p5()
                             .mt_1()
-                            .when(is_reversal, |el| el.opacity(0.65))
+                            .when(!paper_applies, |el| el.opacity(0.65))
                             .child(
                                 div()
                                     .text_size(px(10.0))
@@ -3246,26 +3277,19 @@ impl Editor {
                             .child(tile_grid().children(
                                 self.stock_gallery.print_tiles.iter().map(|tile| {
                                     let selected =
-                                        !is_reversal && active_paper == Some(tile.id.as_ref());
-                                    render_stock_tile(tile, selected, print_disabled)
+                                        paper_applies && active_paper == Some(tile.id.as_ref());
+                                    render_stock_tile(tile, selected, paper_disabled)
                                 }),
                             )),
-                    )
-            };
-
-        let filter = self.stock_filter;
-        let show_neg = matches!(filter, StockFilter::All | StockFilter::Negative);
-        let show_rev = matches!(filter, StockFilter::All | StockFilter::Reversal);
-        let show_bw = matches!(filter, StockFilter::All | StockFilter::Bw);
-        let show_paper = matches!(filter, StockFilter::All | StockFilter::Paper);
+                    ),
+            ),
+        };
 
         // 标尺分类筛选栏（遵循 design-system.md §5.4：底沿 CNC 刻槽 + 激活项下方 2 px 正红短标尺杠）。
         let filter_tabs = [
-            (StockFilter::All, t!("inspector.stock_filter_all")),
             (StockFilter::Negative, t!("inspector.stock_filter_negative")),
             (StockFilter::Reversal, t!("inspector.stock_filter_reversal")),
             (StockFilter::Bw, t!("inspector.stock_filter_bw")),
-            (StockFilter::Paper, t!("inspector.stock_filter_paper")),
         ];
         let filter_bar = v_flex()
             .flex_none()
@@ -3340,10 +3364,12 @@ impl Editor {
                     .pb_3()
                     .gap_3p5()
                     .overflow_y_scrollbar()
-                    .when(show_neg, |col| col.child(negatives))
-                    .when(show_rev, |col| col.child(reversals))
-                    .when(show_bw, |col| col.child(bw_negatives))
-                    .when(show_paper, |col| col.child(print_media)),
+                    .map(|col| match filter {
+                        StockFilter::Negative => col.child(negatives),
+                        StockFilter::Reversal => col.child(reversals),
+                        StockFilter::Bw => col.child(bw_negatives),
+                    })
+                    .children(print_media),
             )
     }
 
@@ -5031,6 +5057,7 @@ impl Render for Editor {
             }
         }
 
+        self.sync_stock_filter();
         let tokens = StudioTokens::of(cx);
         let show_film_pane = self.film_pane_visible();
         let show_filmstrip = self.filmstrip_open && self.fixed_preview.is_none();

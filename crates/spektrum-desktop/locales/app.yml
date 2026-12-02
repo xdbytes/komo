@@ -239,9 +239,6 @@ inspector:
   tab_stocks:
     zh-CN: 胶片
     en: Film
-  stock_filter_all:
-    zh-CN: 全部
-    en: All
   stock_filter_negative:
     zh-CN: 彩负
     en: C-41
@@ -251,9 +248,6 @@ inspector:
   stock_filter_bw:
     zh-CN: 黑白
     en: B&W
-  stock_filter_paper:
-    zh-CN: 相纸
-    en: Paper
   paper_locked_tooltip:
     zh-CN: 已手动锁定相纸，切换负片保持不变；点击解锁并恢复自动匹配
     en: Paper is manually locked when switching negatives; click to unlock and restore auto-matching

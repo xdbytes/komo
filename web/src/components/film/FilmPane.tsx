@@ -1,11 +1,12 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Film, Layers, Loader2, Lock } from 'lucide-react';
 import type { EditState, StockGallery, StockTile } from '../../engine/types';
 import { useI18n } from '../../i18n';
 import { getActiveFilmKind, tileAspect, tileFitsPhoto } from '../../utils/format';
 import { GlassBadge, InstrumentDivider, PaneHeader, PanelSection } from '../ui/Glass';
 
-type StockFilter = 'all' | 'negative' | 'reversal' | 'bw' | 'paper';
+/** 分类标签：彩负、正片、黑白。相纸不单列，跟在支持印放的标签里（彩负配彩色相纸与底片直扫，黑白配黑白相纸，正片没有）。 */
+type StockFilter = 'negative' | 'reversal' | 'bw';
 
 function StockTileCard({
   tile,
@@ -160,7 +161,6 @@ export const FilmPane = memo(function FilmPane({
   onUnlockPaper: () => void;
 }) {
   const { t } = useI18n();
-  const [filter, setFilter] = useState<StockFilter>('all');
 
   const disabled = !hasPhoto || !state;
   const activeFilm = state?.film.stock ?? null;
@@ -170,6 +170,14 @@ export const FilmPane = memo(function FilmPane({
   const filmKind = activeFilm ? getActiveFilmKind(gallery, activeFilm) : 'negative';
   const isReversal = filmKind === 'reversal';
   const isBw = filmKind === 'bw_negative';
+
+  // 当前胶片所属的标签；类别变了（打开照片、撤销、套预设）就跟着切过去，用户自己切去别的标签浏览不受影响。
+  const activeFilter: StockFilter | null =
+    hasPhoto && state ? (isReversal ? 'reversal' : isBw ? 'bw' : 'negative') : null;
+  const [filter, setFilter] = useState<StockFilter>(activeFilter ?? 'negative');
+  useEffect(() => {
+    if (activeFilter) setFilter(activeFilter);
+  }, [activeFilter]);
 
   const ratio = tileAspect(photoWidth, photoHeight);
   const fitsFrame = tileFitsPhoto(photoWidth, photoHeight);
@@ -202,21 +210,17 @@ export const FilmPane = memo(function FilmPane({
       </div>
     ));
 
-  const printDisabled = disabled || isReversal;
-  const showPaperLock = !disabled && !isReversal && !isBw && paperLocked;
+  // 浏览的标签和当前胶片类别不一致时，相纸区照常显示但变暗不可选。
+  const paperApplies =
+    filter === 'negative' ? !isReversal && !isBw : filter === 'bw' ? isBw : false;
+  const paperDisabled = disabled || !paperApplies;
+  const showPaperLock = !disabled && filter === 'negative' && paperApplies && paperLocked;
 
   const filterTabs: Array<{ id: StockFilter; label: string }> = [
-    { id: 'all', label: t('inspector.stock_filter_all') },
     { id: 'negative', label: t('inspector.stock_filter_negative') },
     { id: 'reversal', label: t('inspector.stock_filter_reversal') },
     { id: 'bw', label: t('inspector.stock_filter_bw') },
-    { id: 'paper', label: t('inspector.stock_filter_paper') },
   ];
-
-  const showNeg = filter === 'all' || filter === 'negative';
-  const showRev = filter === 'all' || filter === 'reversal';
-  const showBw = filter === 'all' || filter === 'bw';
-  const showPaper = filter === 'all' || filter === 'paper';
 
   return (
     <aside className="instrument-panel relative z-0 flex w-film-pane shrink-0 flex-col overflow-hidden">
@@ -267,7 +271,7 @@ export const FilmPane = memo(function FilmPane({
       <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-3 pb-3 pt-2">
         {gallery ? (
           <>
-            {showNeg && (
+            {filter === 'negative' && (
               <PanelSection
                 title={t('inspector.color_negative')}
                 trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">C-41</GlassBadge>}
@@ -276,30 +280,28 @@ export const FilmPane = memo(function FilmPane({
               </PanelSection>
             )}
 
-            {showRev && gallery.reversal_groups.length > 0 && (
+            {filter === 'reversal' && gallery.reversal_groups.length > 0 && (
               <PanelSection
                 title={t('inspector.color_reversal')}
-                divided={filter === 'all'}
                 trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">E-6</GlassBadge>}
               >
                 {renderBrandGroups(gallery.reversal_groups)}
               </PanelSection>
             )}
 
-            {showBw && gallery.bw_negative_groups.length > 0 && (
+            {filter === 'bw' && gallery.bw_negative_groups.length > 0 && (
               <PanelSection
                 title={t('inspector.bw_negative')}
-                divided={filter === 'all'}
                 trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">B&amp;W</GlassBadge>}
               >
                 {renderBrandGroups(gallery.bw_negative_groups)}
               </PanelSection>
             )}
 
-            {showPaper && (
+            {filter !== 'reversal' && (
               <PanelSection
-                title={isBw ? t('inspector.bw_paper') : t('inspector.print_medium')}
-                divided={filter === 'all'}
+                title={filter === 'bw' ? t('inspector.bw_paper') : t('inspector.print_medium')}
+                divided
                 trailing={
                   <div className="flex items-center gap-1">
                     {showPaperLock && (
@@ -315,21 +317,23 @@ export const FilmPane = memo(function FilmPane({
                       </button>
                     )}
                     <GlassBadge className="font-mono-nums text-[9px] font-semibold">
-                      {isReversal ? 'SCAN' : isBw ? 'B&W' : 'RA-4'}
+                      {filter === 'bw' ? 'B&W' : 'RA-4'}
                     </GlassBadge>
                   </div>
                 }
               >
-                {isBw ? (
-                  <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
+                {filter === 'bw' ? (
+                  <div
+                    className={`grid grid-cols-3 items-start gap-x-1.5 gap-y-2 ${paperApplies ? '' : 'opacity-65'}`}
+                  >
                     {gallery.bw_paper_tiles.map((tile) =>
-                      renderTile(tile, activeBwPaper === tile.id, disabled),
+                      renderTile(tile, paperApplies && activeBwPaper === tile.id, paperDisabled),
                     )}
                   </div>
                 ) : (
                   <>
                     {gallery.direct_scan_tiles.length > 0 && (
-                      <div className={`flex flex-col gap-1.5 ${isReversal ? 'opacity-65' : ''}`}>
+                      <div className={`flex flex-col gap-1.5 ${paperApplies ? '' : 'opacity-65'}`}>
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-semibold text-studio-tertiary">
                             {t('inspector.direct_neg_scan')}
@@ -340,19 +344,19 @@ export const FilmPane = memo(function FilmPane({
                         </div>
                         <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
                           {gallery.direct_scan_tiles.map((tile) =>
-                            renderTile(tile, !isReversal && activePaper === tile.id, printDisabled),
+                            renderTile(tile, paperApplies && activePaper === tile.id, paperDisabled),
                           )}
                         </div>
                       </div>
                     )}
 
-                    <div className={`mt-1 flex flex-col gap-1.5 ${isReversal ? 'opacity-65' : ''}`}>
+                    <div className={`mt-1 flex flex-col gap-1.5 ${paperApplies ? '' : 'opacity-65'}`}>
                       <span className="text-[10px] font-semibold text-studio-tertiary">
                         {t('inspector.darkroom_media')}
                       </span>
                       <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
                         {gallery.print_tiles.map((tile) =>
-                          renderTile(tile, !isReversal && activePaper === tile.id, printDisabled),
+                          renderTile(tile, paperApplies && activePaper === tile.id, paperDisabled),
                         )}
                       </div>
                     </div>
