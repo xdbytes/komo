@@ -17,7 +17,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{
     InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
 };
-use gpui_kit::component::slider::{SliderState, SliderValue};
+use gpui_kit::component::slider::SliderState;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -669,9 +669,11 @@ impl Render for ParamControl {
     }
 }
 
-pub fn slider_scalar(value: SliderValue) -> f32 {
+/// 基准测试读推子当前值用。
+#[cfg(feature = "bench")]
+pub fn slider_scalar(value: gpui_kit::component::slider::SliderValue) -> f32 {
     match value {
-        SliderValue::Single(value) => value,
-        SliderValue::Range(_, end) => end,
+        gpui_kit::component::slider::SliderValue::Single(value) => value,
+        gpui_kit::component::slider::SliderValue::Range(_, end) => end,
     }
 }

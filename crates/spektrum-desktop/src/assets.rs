@@ -42,6 +42,7 @@ icon_assets!(
         Image,
         ImagePlus,
         Layers,
+        Lock,
         Maximize2,
         PanelBottomClose,
         PanelBottomOpen,
@@ -197,5 +198,49 @@ mod tests {
         assert!(assets.load(&LucideIcon::Film.path()).unwrap().is_some());
         assert!(assets.load(&LucideIcon::Sparkles.path()).unwrap().is_some());
         assert!(assets.load(&IconName::FolderOpen.path()).unwrap().is_some());
+        assert!(assets.load(&LucideIcon::Lock.path()).unwrap().is_some());
+    }
+
+    /// 源码里引用的每个 Lucide 图标都必须登记在 `icon_assets!(StudioIcons, …)` 里，
+    /// 否则运行时会报 `could not find asset at path "icons/…svg"`、图标空白。
+    #[test]
+    fn every_used_lucide_icon_is_embedded() {
+        let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let own = std::fs::read_to_string(src_dir.join("assets.rs")).unwrap();
+        let list_start = own.find("icon_assets!(").unwrap();
+        let list_end = list_start + own[list_start..].find(");").unwrap();
+        let embedded: std::collections::BTreeSet<&str> = own[list_start..list_end]
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .collect();
+
+        let mut missing = std::collections::BTreeSet::new();
+        let mut stack = vec![src_dir];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|ext| ext != "rs") {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (index, _) in text.match_indices("LucideIcon::") {
+                    let name: String = text[index + "LucideIcon::".len()..]
+                        .chars()
+                        .take_while(char::is_ascii_alphanumeric)
+                        .collect();
+                    if !name.is_empty() && !embedded.contains(name.as_str()) {
+                        missing.insert(name);
+                    }
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "这些 Lucide 图标被引用但没加进 StudioIcons：{missing:?}"
+        );
     }
 }

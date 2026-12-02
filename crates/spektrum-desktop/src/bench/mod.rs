@@ -45,13 +45,14 @@ use anyhow::{Context as _, Result, bail};
 use gpui_kit::*;
 
 use crate::editor::{BenchSlider, Editor, slider_scalar};
-use crate::photo::{BYTES_PER_PIXEL, ColorSource, ExifData, Photo, PixelFormat};
+use crate::photo::{ColorSource, ExifData, Photo, PixelFormat};
 use crate::preview::ZoomMode;
 use crate::theme::{CHROME_EXTRA_HEIGHT_REMS, CHROME_EXTRA_WIDTH_REMS};
 use memory::MemorySampler;
 use record::Recorder;
 use spektrum_core::input_transform::SourceColorSpace;
 use spektrum_core::pipeline::Size;
+use spektrum_photo::BYTES_PER_PIXEL;
 
 /// 基准测试拖哪个滑块。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

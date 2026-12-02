@@ -18,8 +18,7 @@ use spektrum_raw::{RawError, RawExif, RawExifGps, Unsupported as RawUnsupported}
 pub use spektrum_photo::embedded;
 pub use spektrum_photo::exif;
 pub use spektrum_photo::{
-    BYTES_PER_PIXEL, ColorModel, ColorSource, ExifData, ExifGps, PixelFormat, SampleKind,
-    Unsupported,
+    ColorModel, ColorSource, ExifData, ExifGps, PixelFormat, SampleKind, Unsupported,
 };
 
 /// 解码好的照片：交给引擎的像素、色彩空间说明和原图 EXIF。
