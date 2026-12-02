@@ -32,7 +32,7 @@
 | **成片质量升级 Phase 1–4A** | 2026-11-27 | 智能默认相纸、底片直扫、C-41 色罩抵消、非线性分卷 DIR、富士第 4 青感层、2383 LAD、纸面质感、物理毫米坐标瓦片颗粒 + 100% 拖动降分辨率优化 | D-40、D-41、[归档](archive/plans/image-quality-upgrade-plan.md) |
 | **开源 Web 端 W0–W4 + RAW 分带** | 2026-11-29 | 引擎 `wasm32` 兼容与三浏览器 W0 闸门、`spektrum-photo` 抽离、双独立 WASM、多 Worker 分带解码（61 MP ~2.2 s）、OPFS LUT 缓存、无限制导出、76 个 SSG 静态双语页 | D-42、[归档](archive/plans/web-plan.md)、[分带](archive/plans/raw-band-parallel.md) |
 | **基础调参扩展与光晕重做** | 2026-12-01 | 新增色温/色调与影调色彩 5 项、删场景光源、DIR 后台恒 1.0、`input_transform` v7 两组统计光晕（`0–100`）、`EditState` v9、双端同步与阶段 4 基准 | D-43、[归档](archive/plans/basic-adjustments-plan.md) |
-| **双端工业机械仪器风 UI 重构** | 2026-12-01 | 桌面端与 Web 端（含 68 SEO 页）统一升级为 Silver/Titanium 零饱和哑光金属机身、CNC 刻槽凹槽、深炭观片舱、立式推子与正红信号色；升级「暗房红晕」Logo | D-44、[desktop-ui.md](design/desktop-ui.md) |
+| **双端工业机械仪器风 UI 重构** | 2026-12-01 | 桌面端与 Web 端（含 68 SEO 页）统一升级为 Silver/Titanium 零饱和哑光金属机身、CNC 刻槽凹槽、深炭观片舱、立式推子与正红信号色；升级「中性暗钛镜腔红晕」Logo | D-44、[desktop-ui.md](design/desktop-ui.md) |
 
 ---
 

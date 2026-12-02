@@ -1,4 +1,4 @@
-# 生成 Spektrum logo 定稿（暗房红晕）的配套文件。只用标准库：python3 gen.py
+# 生成 Spektrum logo 定稿（中性暗钛镜腔红晕）的配套文件。只用标准库：python3 gen.py
 # icon.svg 是锁定的原稿：不生成、不改，本脚本只读它。光栅图标由 raster.py 生成。
 import math, os, re
 OUT = os.path.dirname(os.path.abspath(__file__))
@@ -84,29 +84,44 @@ def wordpath(wt=7, track=44):
         cx += a+track
     return d, cx-track
 WD, WW = wordpath()
-INK, LIGHT = '#141317', '#E9E3D6'
+INK, LIGHT = '#1F1F1D', '#EDEDED'
 ORIG = open(OUT+'/icon.svg').read(); INNER = ORIG[ORIG.index('>')+1:-6]
 def inner(s): return s[s.index('>')+1:-6]
 def mac(s): return svg(f'<svg x="100" y="100" width="824" height="824" viewBox="0 0 512 512">{inner(s)}</svg>', '0 0 1024 1024')
 def lockup(color): return svg(f'<svg width="128" height="128" viewBox="0 0 512 512">{INNER}</svg><path fill="{color}" transform="translate(160 50) scale(.28)" d="{WD}"/>', f'0 0 {f(164+WW*.28)} 128')
 if __name__ == '__main__':
     d = (
-        '<linearGradient id="sbg" x1="0" y1="0" x2="0" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0c0a0d"/><stop offset="0.45" stop-color="#060507"/><stop offset="1" stop-color="#030204"/></linearGradient>'
-        '<radialGradient id="shr" cx="388" cy="256" r="185" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e03018" stop-opacity="0.34"/><stop offset="0.48" stop-color="#a82010" stop-opacity="0.14"/><stop offset="1" stop-color="#1a0302" stop-opacity="0"/></radialGradient>'
-        '<radialGradient id="sha" cx="320" cy="256" r="145" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d4681c" stop-opacity="0.20"/><stop offset="1" stop-color="#200b02" stop-opacity="0"/></radialGradient>'
-        '<linearGradient id="srim" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff2e6" stop-opacity="0.18"/><stop offset="0.25" stop-color="#ffffff" stop-opacity="0.04"/><stop offset="1" stop-color="#ffb89e" stop-opacity="0.07"/></linearGradient>'
+        '<clipPath id="slc"><circle cx="256" cy="256" r="192"/></clipPath>'
+        '<linearGradient id="sbg" x1="0" y1="0" x2="0" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1e1e1e"/><stop offset="0.38" stop-color="#111111"/><stop offset="1" stop-color="#080808"/></linearGradient>'
+        '<linearGradient id="sbo" x1="256" y1="42" x2="256" y2="470" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#040404"/><stop offset="0.48" stop-color="#121212"/><stop offset="1" stop-color="#2e2e2e"/></linearGradient>'
+        '<radialGradient id="swell" cx="256" cy="248" r="192" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#090909"/><stop offset="0.80" stop-color="#040404"/><stop offset="1" stop-color="#000000"/></radialGradient>'
+        '<linearGradient id="sbi" x1="256" y1="64" x2="256" y2="448" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity="0.24"/><stop offset="0.28" stop-color="#ffffff" stop-opacity="0.04"/><stop offset="0.72" stop-color="#000000" stop-opacity="0.50"/><stop offset="1" stop-color="#f0f0f0" stop-opacity="0.14"/></linearGradient>'
+        '<radialGradient id="sbw" cx="424" cy="264" r="98" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ec442a" stop-opacity="0.28"/><stop offset="0.58" stop-color="#c83322" stop-opacity="0.09"/><stop offset="1" stop-color="#000000" stop-opacity="0"/></radialGradient>'
+        '<radialGradient id="shr" cx="376" cy="256" r="160" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e33018" stop-opacity="0.34"/><stop offset="0.48" stop-color="#a82010" stop-opacity="0.14"/><stop offset="1" stop-color="#1a0302" stop-opacity="0"/></radialGradient>'
+        '<radialGradient id="sha" cx="310" cy="256" r="128" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d4681c" stop-opacity="0.19"/><stop offset="1" stop-color="#200b02" stop-opacity="0"/></radialGradient>'
+        '<linearGradient id="srim" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/><stop offset="0.24" stop-color="#ffffff" stop-opacity="0.055"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.08"/></linearGradient>'
     )
-    b = '<circle cx="320" cy="256" r="145" fill="url(#sha)"/><circle cx="388" cy="256" r="185" fill="url(#shr)"/>'
+    b = '<circle cx="310" cy="256" r="128" fill="url(#sha)"/><circle cx="376" cy="256" r="160" fill="url(#shr)"/>'
     c_bars = ms = ''
     for i, (col, l) in enumerate(SMALL):
-        x = (col+.5)*32; hh = min(half(x), 190)
+        x = (col+.5)*32
+        hh_mono = min(half(x), 190)
+        hh = min(182*math.sqrt(max(0.0, 1-((x-256)/182)**2)), 170)
         body_c, core_c = COLS[l]
         d += alng(f's{i}', 256-hh, 256+hh, body_c, 0.80, 0.98)
         d += alng(f'sc{i}', 256-hh*.86, 256+hh*.86, core_c, 1.30, 0.90)
-        b += f'<rect x="{f(x-16)}" y="{f(256-hh)}" width="32" height="{f(2*hh)}" rx="10" fill="url(#s{i})"/>'
-        c_bars += f'<rect x="{f(x-6)}" y="{f(256-hh*.86)}" width="12" height="{f(1.72*hh)}" rx="6" fill="url(#sc{i})"/>'
-        ms += f'<rect x="{f(x-16)}" y="{f(256-hh*.94)}" width="32" height="{f(2*hh*.94)}"/>'
-    small = tile(b + f'<g style="mix-blend-mode:screen">{c_bars}</g><rect x="2" y="2" width="508" height="508" rx="112" fill="none" stroke="url(#srim)" stroke-width="4"/>', d, bg='url(#sbg)')
+        b += f'<rect x="{f(x-15)}" y="{f(256-hh)}" width="30" height="{f(2*hh)}" rx="10" fill="url(#s{i})"/>'
+        c_bars += f'<rect x="{f(x-5.5)}" y="{f(256-hh*.86)}" width="11" height="{f(1.72*hh)}" rx="5.5" fill="url(#sc{i})"/>'
+        ms += f'<rect x="{f(x-16)}" y="{f(256-hh_mono*.94)}" width="32" height="{f(2*hh_mono*.94)}"/>'
+    barrel_body = (
+        '<circle cx="256" cy="256" r="214" fill="url(#sbo)"/>'
+        '<circle cx="256" cy="256" r="192" fill="url(#swell)"/>'
+        f'<g clip-path="url(#slc)">{b}<g style="mix-blend-mode:screen">{c_bars}</g></g>'
+        '<circle cx="256" cy="256" r="192" fill="none" stroke="url(#sbi)" stroke-width="3.5"/>'
+        '<circle cx="256" cy="256" r="192" fill="none" stroke="url(#sbw)" stroke-width="4" style="mix-blend-mode:screen"/>'
+        '<rect x="2" y="2" width="508" height="508" rx="112" fill="none" stroke="url(#srim)" stroke-width="4"/>'
+    )
+    small = tile(barrel_body, d, bg='url(#sbg)')
     m = ''.join(f'<rect x="{f(x-w/2)}" y="{f(256-half(x)*.94)}" width="{f(w)}" height="{f(2*half(x)*.94)}"/>' for x, w in LINES)
     mono = lambda s: svg(f'<g fill="currentColor">{s}</g>')
     files = {'icon-small': small, 'icon-macos': mac(ORIG), 'icon-macos-small': mac(small), 'mark-mono': mono(m), 'mark-mono-small': mono(ms),

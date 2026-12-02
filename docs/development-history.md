@@ -87,7 +87,7 @@ flowchart LR
 - **RAW 多 Worker 分带并行解码（D-42 补充三）**：将高光恢复挪进 `spektrum-raw` 流水线（裁切量化 → 高光恢复 → 转向），实现 1 协调 + 至多 6 带 Worker 并行解码（不用 `SharedArrayBuffer` / COOP-COEP），M1 Pro Chrome 解 61 MP ARW 从 ~6.0 s 降至 **2.06–2.43 s** 且与单 Worker 逐位相同。
 
 ### 阶段六：基础调参定稿与工业机械仪器风 UI 统一重构（2026-11-30 ~ 12-01，D-43、D-44）
-- **品牌图标升级**：`assets/logo/icon.svg` 升级为「暗房红晕 / Darkroom Halation」方案。
+- **品牌图标升级**：`assets/logo/icon.svg` 2026-11-30 升级为「暗房红晕 / Darkroom Halation」方案；2026-12-02 配合四端工业机械仪器风升级为「中性暗钛镜腔红晕」定稿并同步至桌面端、Web 端、官网与 iOS AppIcon（原无镜腔版归档于 `assets/logo/variants/icon-darkroom-halation.svg`）。
 - **基础调参扩展与既有参数重构（D-43）**：
   - 新增 7 项基础参数：入片前相对 Bradford **色温 / 色调** + 后段**反差 / 高光 / 阴影 / Oklab 色彩 / 色彩深度**；删除离散 5 档场景光源 `SceneLight`；DIR 下沉为后台恒定 `1.0` 运行并移除滑块。
   - 重做光晕算法：输入转换升 **v7** 新增打开照片时一次计算的“两组统计” `halation_stats`；光晕改为高光软阈值 + 只加溢出 + 0–100 整数刻度（默认 25，实拍定稿 `g0` 系数 `0.18`、`g_max = 1.30`），全模式共用光晕低频图。
