@@ -130,9 +130,13 @@ export function StagePane({
     panX: 0,
     panY: 0,
   });
-  const dragOriginRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
-    null,
-  );
+  const dragOriginRef = useRef<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    scale: number;
+  } | null>(null);
   const settleTimerRef = useRef<number | null>(null);
   const [customPct, setCustomPct] = useState<number | null>(null);
   const pctRafRef = useRef<number | null>(null);
@@ -662,30 +666,40 @@ export function StagePane({
             }
           }}
           onPointerDown={(e) => {
-            if (!hasPhoto || viewRef.current.mode === 'fit' || e.button !== 0 || e.detail >= 2) {
+            // 任何缩放档位（含「适应」）都允许左键按住自由拖动照片（与桌面 `on_mouse_down` 一致）；
+            // 从「适应」拖离中心即转为自由倍率，拖回正中心时 `commitView` 再吸附回「适应」。
+            if (!hasPhoto || e.button !== 0 || e.detail >= 2) {
               return;
             }
+            const v = viewRef.current;
+            const fit = v.mode === 'fit';
             e.currentTarget.setPointerCapture(e.pointerId);
             setIsDragging(true);
             dragOriginRef.current = {
               startX: e.clientX,
               startY: e.clientY,
-              origX: viewRef.current.panX,
-              origY: viewRef.current.panY,
+              origX: fit ? 0 : v.panX,
+              origY: fit ? 0 : v.panY,
+              scale: effectiveScale(),
             };
           }}
           onPointerMove={(e) => {
             const orig = dragOriginRef.current;
+            if (!orig) return;
             const v = viewRef.current;
-            if (!orig || v.mode === 'fit') return;
             const curDpr = window.devicePixelRatio || 1;
             const clamped = clampPan(
-              v.scale,
+              orig.scale,
               orig.origX + (e.clientX - orig.startX) * curDpr,
               orig.origY + (e.clientY - orig.startY) * curDpr,
             );
-            if (clamped.x !== v.panX || clamped.y !== v.panY) {
-              commitView(v.scale, clamped.x, clamped.y, 'interactive');
+            if (
+              v.mode === 'fit' ||
+              clamped.x !== v.panX ||
+              clamped.y !== v.panY ||
+              orig.scale !== v.scale
+            ) {
+              commitView(orig.scale, clamped.x, clamped.y, 'interactive');
             }
           }}
           onPointerUp={(e) => {
@@ -706,7 +720,7 @@ export function StagePane({
           className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-canvas ${
             hasPhoto ? 'bg-studio-stage' : 'bg-studio-bezel'
           } ${
-            hasPhoto && zoomMode !== 'fit'
+            hasPhoto
               ? isDragging
                 ? 'cursor-grabbing'
                 : 'cursor-grab'
