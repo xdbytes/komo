@@ -117,25 +117,25 @@ fn top_highlight_shadow(color: Hsla) -> BoxShadow {
         .inset()
 }
 
-/// 1 px 凹槽内顶暗影（模拟 CNC 浅凹槽上沿内倒角）。
+/// 1.5 px 凹槽内顶暗影（模拟 CNC 铣削凹槽上沿内倒角深度）。
 fn recessed_top_shadow(color: Hsla) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(1.0), color)
-        .blur_radius(px(0.5))
+    BoxShadow::new(px(0.0), px(1.5), color)
+        .blur_radius(px(1.5))
         .spread_radius(px(0.0))
         .inset()
 }
 
-/// 1 px 凹槽底缘亮唇（紧贴凹槽下方的微亮接缝）。
+/// 1 px 凹槽底缘亮唇（紧贴凹槽下方的受光接缝）。
 fn recessed_bottom_lip(color: Hsla) -> BoxShadow {
     BoxShadow::new(px(0.0), px(1.0), color)
         .blur_radius(px(0.0))
         .spread_radius(px(0.0))
 }
 
-/// 短促硬朗 1 px 实体键底影。
+/// 短促硬朗 1.5 px 实体键底影（强化键帽凸起拟物触感）。
 fn crisp_key_shadow(color: Hsla) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(1.0), color)
-        .blur_radius(px(0.75))
+    BoxShadow::new(px(0.0), px(1.5), color)
+        .blur_radius(px(2.0))
         .spread_radius(px(0.0))
 }
 
@@ -433,8 +433,13 @@ mod tests {
         for is_dark in [false, true] {
             for mat in StageMatTone::ALL {
                 let tokens = StudioTokens::for_state(is_dark, mat);
-                // 机身、面板、凹槽、观片框与照片衬底均严格零饱和度、100% 不透明。
-                for neutral in [
+                // 照片正后方衬底在双主题下均严格 100% 不透明、零饱和度，绝不干扰评色。
+                assert_eq!(tokens.stage_surface.a, 1.0);
+                assert_eq!(tokens.stage_surface.s, 0.0);
+
+                // 机身、面板、凹槽与观片框均 100% 不透明；暗钛严格零色度，银白为轻暖自然银（RGB 通道差 ≤ 0.03）。
+                let max_chroma = if is_dark { 0.0 } else { 0.03 };
+                for surface in [
                     tokens.chassis_bg,
                     tokens.surface_panel,
                     tokens.surface_recessed,
@@ -443,10 +448,14 @@ mod tests {
                     tokens.surface_active,
                     tokens.fader_cap_fill,
                     tokens.bezel_bg,
-                    tokens.stage_surface,
                 ] {
-                    assert_eq!(neutral.a, 1.0);
-                    assert_eq!(neutral.s, 0.0);
+                    assert_eq!(surface.a, 1.0);
+                    let rgba = surface.to_rgb();
+                    let chroma = rgba.r.max(rgba.g).max(rgba.b) - rgba.r.min(rgba.g).min(rgba.b);
+                    assert!(
+                        chroma <= max_chroma + 1e-5,
+                        "表面色度超限：chroma={chroma} > {max_chroma} (is_dark={is_dark})"
+                    );
                 }
 
                 // 验证全部工业机械表面层级均可正确解析，且小圆角不大于 6 px。

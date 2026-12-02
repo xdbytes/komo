@@ -114,8 +114,8 @@ impl RenderOnce for StudioSlider {
         let opacity = if self.disabled { 0.45 } else { 1.0 };
 
         let track_shadows = vec![
-            BoxShadow::new(px(0.0), px(1.0), tokens.recessed_shadow)
-                .blur_radius(px(0.5))
+            BoxShadow::new(px(0.0), px(1.5), tokens.recessed_shadow)
+                .blur_radius(px(1.5))
                 .inset(),
             BoxShadow::new(px(0.0), px(1.0), tokens.recessed_lip).blur_radius(px(0.0)),
         ];
@@ -124,10 +124,16 @@ impl RenderOnce for StudioSlider {
             BoxShadow::new(px(0.0), px(1.0), tokens.top_highlight)
                 .blur_radius(px(0.0))
                 .inset(),
-            BoxShadow::new(px(0.0), px(1.0), tokens.key_drop_shadow).blur_radius(px(1.0)),
+            BoxShadow::new(px(0.0), px(1.5), tokens.key_drop_shadow).blur_radius(px(2.0)),
         ];
 
-        let crosshair_color = if self.modified && !self.disabled {
+        let is_deviated = self.modified && !self.disabled;
+        let fill_color = if is_deviated {
+            tokens.accent_red
+        } else {
+            tokens.slider_fill
+        };
+        let crosshair_color = if is_deviated {
             tokens.accent_red
         } else {
             tokens.text_tertiary
@@ -188,8 +194,8 @@ impl RenderOnce for StudioSlider {
                         SliderIndicator::new(&self.state)
                             .relative()
                             .w_full()
-                            .h(px(4.5))
-                            .rounded(px(2.0))
+                            .h(px(5.0))
+                            .rounded(px(2.5))
                             .bg(tokens.slider_track)
                             .border_1()
                             .border_color(tokens.hairline_border)
@@ -202,7 +208,7 @@ impl RenderOnce for StudioSlider {
                                         .top(px(-3.0))
                                         .ml(px(-0.5))
                                         .w(px(1.0))
-                                        .h(px(9.0))
+                                        .h(px(9.5))
                                         .bg(tokens.slider_tick),
                                 )
                             })
@@ -213,8 +219,8 @@ impl RenderOnce for StudioSlider {
                                     .bottom(px(0.0))
                                     .left(relative(fill_start))
                                     .right(relative(fill_end))
-                                    .rounded(px(1.5))
-                                    .bg(tokens.slider_fill),
+                                    .rounded(px(2.0))
+                                    .bg(fill_color),
                             )
                             .child(thumb),
                     ),

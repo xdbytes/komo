@@ -323,18 +323,20 @@ export function StudioSlider({
         disabled ? 'opacity-45 cursor-default' : 'cursor-pointer'
       }`}
     >
-      {/* 4.5 px 纯中性 CNC 深凹槽轨道 */}
-      <div className="instrument-recessed-deep relative h-[4.5px] w-full !rounded-[2px]">
+      {/* 5 px CNC 深凹槽轨道 */}
+      <div className="instrument-recessed-deep relative h-[5px] w-full !rounded-[2.5px]">
         {/* 垂直基准刻线 */}
         {tickPos !== null && (
           <div
-            className="pointer-events-none absolute top-[-3px] h-[9px] w-px -translate-x-1/2 bg-studio-slider-tick"
+            className="pointer-events-none absolute top-[-3px] h-[9.5px] w-px -translate-x-1/2 bg-studio-slider-tick"
             style={{ left: `${tickPos * 100}%` }}
           />
         )}
-        {/* 基准到当前值的单色中性偏移段 */}
+        {/* 基准到当前值的偏移段（偏离基准呈正红信号条，归零不冗余染红） */}
         <div
-          className="pointer-events-none absolute inset-y-0 rounded-[1.5px] bg-studio-slider-fill"
+          className={`pointer-events-none absolute inset-y-0 rounded-[2px] ${
+            modified && !disabled ? 'bg-studio-accent-red' : 'bg-studio-slider-fill'
+          }`}
           style={{ left: `${fillLeftPct}%`, width: `${fillWidthPct}%` }}
         />
         {/* 13 × 19 px 立式小圆角矩形机械推子帽 + 居中垂直精密准星刻线 */}
@@ -342,7 +344,7 @@ export function StudioSlider({
           className="pointer-events-none absolute top-1/2 flex h-[19px] w-[13px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[3px] border border-studio-slider-thumb-border bg-studio-slider-thumb"
           style={{
             left: `${pos * 100}%`,
-            boxShadow: 'inset 0 1px 0 var(--top-highlight), 0 1px 1.5px var(--key-drop-shadow)',
+            boxShadow: 'inset 0 1px 0 var(--top-highlight), 0 1.5px 2.5px var(--key-drop-shadow)',
           }}
         >
           <span
