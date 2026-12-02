@@ -1,10 +1,11 @@
 //! 数值参数的控件：精密机械推子滑块与等宽数值框（SIM-03，D-29、D-35、D-43）。
 //!
-//! 视觉遵循 `docs/design/desktop-ui.md`（工业机械仪器风）：
+//! 视觉与交互遵循 `docs/design/desktop-ui.md`（工业机械仪器风）：
 //! - 轨道为纯中性 CNC 深凹槽 + 基准刻线 + 单色偏移段，彻底移除彩色渐变滑轨；
 //! - 推子帽为立式小圆角矩形机械推子，正中一道垂直准星刻线（偏离基准变正红）；
+//! - 按住 `Option / Alt` 拖动滑块进入 1/5 慢速精调；按在推子帽上起拖不跳变，双击复位零闪跳；
+//! - 滑块聚焦时方向键不冒泡至主工作台（防误切图）；
 //! - 数值框采用等宽字体右对齐，嵌入 CNC 浅凹槽，偏离基准时变为正红并伴随标题旁 4 px 红点；
-//! - 双击参数标签或双击滑块一键复位至当前基准值并记一步撤销；
 //! - 印放青/品/黄滤色在标签前保留 5.5 px 低饱和光学滤片小圆点提示。
 
 use std::cell::Cell;
@@ -16,7 +17,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{
     InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
 };
-use gpui_kit::component::slider::{SliderEvent, SliderState, SliderValue};
+use gpui_kit::component::slider::{SliderState, SliderValue};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -29,6 +30,11 @@ pub use spektrum_core::edit::{
 use crate::assets::studio_icon;
 use crate::theme::StudioTokens;
 use crate::ui::StudioSlider;
+
+/// 按住 `Option / Alt` 拖动滑块时的慢速精调倍率（1/5 速，±5 EV 可精准拉出 0.01 EV）。
+const FINE_DRAG_SCALE: f64 = 0.2;
+/// 命中推子帽中心左右多少逻辑像素以内视为“直接抓帽”，不发生点击跳变（消除双击复位闪跳）。
+const THUMB_GRAB_RADIUS_PX: f32 = 12.0;
 
 /// 印放三色滤片的低饱和光学色点标识（5.5 px 圆点，仅在标签前提示）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +62,23 @@ struct ParamAction {
     loading: bool,
 }
 
+/// 跨全窗跟踪滑块拖动的空载体（鼠标上下滑出 22 px 轨道仍持续跟手，与 gpui-base 同机制）。
+#[derive(Clone)]
+struct DragParam(EntityId);
+
+impl Render for DragParam {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        Empty
+    }
+}
+
+/// 滑块拖动中跟踪上一帧指针 X 与未取整连续值（支持中途随时按住/松开 `Alt` 无缝切 1/5 精调）。
+#[derive(Clone, Copy, Debug)]
+struct DragSession {
+    last_x: f32,
+    raw_value: f64,
+}
+
 pub struct ParamControl {
     spec: ParamSpec,
     label: SharedString,
@@ -70,6 +93,7 @@ pub struct ParamControl {
     /// 标签旁可选的小动作按钮（例如手动「自动测光」，SIM-03 / D-36）。
     action: Option<ParamAction>,
     slider: Entity<SliderState>,
+    slider_focus: FocusHandle,
     input: Entity<InputState>,
     /// 当前照片下该参数的基准值（普通参数恒为 `spec.default`；负片曝光在自动测光后以测光值为基准，
     /// 用于判定「已修改」正红指示点、推子红准星与双击复位目标）。
@@ -77,7 +101,8 @@ pub struct ParamControl {
     /// 控件现在显示的值。
     value: f64,
     disabled: bool,
-    /// 滑块所在区域在窗口里的位置，基准测试模拟拖动时用。
+    drag: Option<DragSession>,
+    /// 滑块所在区域在窗口里的位置，供自定义拖动计算和基准测试使用。
     slider_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -99,6 +124,7 @@ impl ParamControl {
                 .step(spec.step as f32)
                 .default_value(spec.default as f32)
         });
+        let slider_focus = cx.focus_handle();
         let input = cx.new(|cx| {
             InputState::new(window, cx)
                 .validate(|text, _| {
@@ -108,7 +134,6 @@ impl ParamControl {
                 .default_value(spec.format(spec.default))
         });
         let subscriptions = vec![
-            cx.subscribe_in(&slider, window, Self::on_slider),
             cx.subscribe_in(&input, window, Self::on_input),
             cx.subscribe_in(&input, window, Self::on_input_step),
         ];
@@ -121,10 +146,12 @@ impl ParamControl {
             hints: None,
             action: None,
             slider,
+            slider_focus,
             input,
             baseline: spec.default,
             value: spec.default,
             disabled: true,
+            drag: None,
             slider_bounds: Rc::new(Cell::new(None)),
             _subscriptions: subscriptions,
         }
@@ -170,6 +197,7 @@ impl ParamControl {
     pub fn set_value(&mut self, value: f64, window: &mut Window, cx: &mut Context<Self>) {
         let value = self.spec.snap(value);
         self.value = value;
+        self.drag = None;
         self.slider
             .update(cx, |slider, cx| slider.set_value(value as f32, window, cx));
         self.show_value(window, cx);
@@ -215,6 +243,9 @@ impl ParamControl {
     /// 没有照片时不能调。
     pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
         self.disabled = disabled;
+        if disabled {
+            self.drag = None;
+        }
         cx.notify();
     }
 
@@ -233,30 +264,183 @@ impl ParamControl {
     }
 
     fn reset_to_default(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drag = None;
         if self.disabled || !self.is_modified() {
             return;
         }
         self.commit(self.baseline, window, cx);
     }
 
-    fn on_slider(
+    fn value_from_x(&self, x: f32, bounds: Bounds<Pixels>) -> f64 {
+        let left = bounds.origin.x.as_f32();
+        let width = bounds.size.width.as_f32().max(1.0);
+        let ratio = f64::from(((x - left) / width).clamp(0.0, 1.0));
+        self.spec.min + ratio * (self.spec.max - self.spec.min)
+    }
+
+    fn thumb_x(&self, bounds: Bounds<Pixels>) -> f32 {
+        let span = (self.spec.max - self.spec.min).max(1e-9);
+        let ratio = ((self.value - self.spec.min) / span).clamp(0.0, 1.0) as f32;
+        bounds.origin.x.as_f32() + bounds.size.width.as_f32() * ratio
+    }
+
+    fn apply_preview(&mut self, value: f64, window: &mut Window, cx: &mut Context<Self>) {
+        let snapped = self.spec.snap(value);
+        if (snapped - self.value).abs() <= 1e-12 {
+            return;
+        }
+        self.value = snapped;
+        self.slider.update(cx, |slider, cx| {
+            slider.set_value(snapped as f32, window, cx)
+        });
+        self.show_value(window, cx);
+        cx.emit(ParamEvent::Preview(snapped));
+        cx.notify();
+    }
+
+    fn on_slider_mouse_down(
         &mut self,
-        _: &Entity<SliderState>,
-        event: &SliderEvent,
+        event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (SliderEvent::Change(value) | SliderEvent::Release(value)) = *event;
-        let value = self.spec.snap(f64::from(slider_scalar(value)));
-        let changed = value != self.value;
-        self.value = value;
-        if changed {
-            self.show_value(window, cx);
+        if self.disabled {
+            return;
         }
-        match event {
-            SliderEvent::Change(_) if changed => cx.emit(ParamEvent::Preview(value)),
-            SliderEvent::Change(_) => {}
-            SliderEvent::Release(_) => cx.emit(ParamEvent::Commit(value)),
+        if event.click_count >= 2 {
+            self.reset_to_default(window, cx);
+            return;
+        }
+        let Some(bounds) = self.slider_bounds.get() else {
+            return;
+        };
+        let x = event.position.x.as_f32();
+        let near_thumb = (x - self.thumb_x(bounds)).abs() <= THUMB_GRAB_RADIUS_PX;
+        if near_thumb || event.modifiers.alt {
+            // 按在推子帽附近或按住 Alt 起拖：原地无跳变相对拖动，也彻底避免双击推子帽时闪跳。
+            self.drag = Some(DragSession {
+                last_x: x,
+                raw_value: self.value,
+            });
+        } else {
+            let raw = self.value_from_x(x, bounds);
+            self.drag = Some(DragSession {
+                last_x: x,
+                raw_value: raw,
+            });
+            self.apply_preview(raw, window, cx);
+        }
+        self.slider_focus.focus(window, cx);
+    }
+
+    fn on_slider_mouse_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.step_drag(
+            event.position,
+            event.modifiers.alt,
+            event.dragging(),
+            window,
+            cx,
+        );
+    }
+
+    fn on_slider_drag_move(
+        &mut self,
+        event: &DragMoveEvent<DragParam>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let DragParam(id) = event.drag(cx);
+        if *id != cx.entity_id() {
+            return;
+        }
+        self.step_drag(
+            event.event.position,
+            event.event.modifiers.alt,
+            true,
+            window,
+            cx,
+        );
+    }
+
+    fn step_drag(
+        &mut self,
+        position: Point<Pixels>,
+        alt_fine: bool,
+        dragging: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut session) = self.drag else {
+            return;
+        };
+        if self.disabled {
+            self.drag = None;
+            return;
+        }
+        if !dragging {
+            self.finish_drag(window, cx);
+            return;
+        }
+        let Some(bounds) = self.slider_bounds.get() else {
+            return;
+        };
+        let x = position.x.as_f32();
+        let dx = f64::from(x - session.last_x);
+        if dx.abs() < 1e-6 {
+            return;
+        }
+        let width = f64::from(bounds.size.width.as_f32().max(1.0));
+        let span = self.spec.max - self.spec.min;
+        let speed = if alt_fine { FINE_DRAG_SCALE } else { 1.0 };
+        session.last_x = x;
+        session.raw_value =
+            (session.raw_value + (dx / width) * span * speed).clamp(self.spec.min, self.spec.max);
+        self.drag = Some(session);
+        self.apply_preview(session.raw_value, window, cx);
+    }
+
+    fn finish_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.drag.take().is_some() {
+            self.commit(self.value, window, cx);
+        }
+    }
+
+    fn on_slider_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.disabled {
+            return;
+        }
+        let mods = &event.keystroke.modifiers;
+        if mods.platform || mods.control || mods.alt {
+            return;
+        }
+        let step = if mods.shift {
+            self.spec.step * 10.0
+        } else {
+            self.spec.step
+        };
+        let next = match event.keystroke.key.as_str() {
+            "right" | "up" => Some(self.spec.snap(self.value + step)),
+            "left" | "down" => Some(self.spec.snap(self.value - step)),
+            "home" => Some(self.spec.min),
+            "end" => Some(self.spec.max),
+            _ => None,
+        };
+        if let Some(target) = next {
+            // 阻止事件冒泡至编辑器根视图，杜绝滑块聚焦时按 ←/→ 误切照片。
+            cx.stop_propagation();
+            if (target - self.value).abs() > 1e-12 {
+                self.commit(target, window, cx);
+            }
         }
     }
 
@@ -427,15 +611,28 @@ impl Render for ParamControl {
             )
             .child(
                 div()
+                    .id(("param-slider", cx.entity_id()))
                     .relative()
-                    .on_mouse_down(
+                    .track_focus(&self.slider_focus.clone().tab_stop(!disabled))
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::on_slider_mouse_down))
+                    .when(!disabled, |el| {
+                        let entity_id = cx.entity_id();
+                        el.on_drag(DragParam(entity_id), |drag, _, _, cx| {
+                            cx.stop_propagation();
+                            cx.new(|_| drag.clone())
+                        })
+                        .on_drag_move(cx.listener(Self::on_slider_drag_move))
+                    })
+                    .on_mouse_move(cx.listener(Self::on_slider_mouse_move))
+                    .on_mouse_up(
                         MouseButton::Left,
-                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                            if event.click_count >= 2 {
-                                this.reset_to_default(window, cx);
-                            }
-                        }),
+                        cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
                     )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
+                    )
+                    .on_key_down(cx.listener(Self::on_slider_key_down))
                     .child(
                         StudioSlider::new(&self.slider)
                             .bipolar(self.spec.signed)
@@ -445,8 +642,7 @@ impl Render for ParamControl {
                             .disabled(self.disabled),
                     )
                     .child(
-                        // 不占布局、不接收事件的透明层，只用来记下滑块区域的位置（基准测试用）。
-                        // 绝对定位要写明 top/left，否则会排在滑块下方。
+                        // 透明测量层：记录滑轨精确位置，供自定义拖动计算与 `--bench` 基准测试共用。
                         canvas(
                             move |bounds, _, _| slider_bounds.set(Some(bounds)),
                             |_, _, _, _| {},

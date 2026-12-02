@@ -1,38 +1,47 @@
-//! 左侧照片文件浏览器数据模型：扫描目录、过滤受支持的照片格式并标出已有 `.spektrum` 附属参数的文件。
+//! 底部纯粹横向照片条数据模型：扫描目录中的受支持照片（不混排子文件夹）、
+//! 支持多选/拖入照片队列、按名称（自然序）或修改时间排序、合并同名 RAW+JPG 并标出 `.spektrum` 附属参数。
 
+use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use gpui_kit::SharedString;
 
-/// 目录中的单个浏览条目（子文件夹或受支持的照片文件）。
+/// 照片条排序方式（与 Web 端保持一致）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FilmstripSort {
+    #[default]
+    Name,
+    Time,
+}
+
+impl FilmstripSort {
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Name => Self::Time,
+            Self::Time => Self::Name,
+        }
+    }
+}
+
+/// 照片条中的单张照片条目。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserEntry {
     pub path: PathBuf,
     pub name: SharedString,
-    pub is_dir: bool,
-    /// 受支持照片的简短格式徽标（`DNG` / `RAW` / `TIFF` / `JPG` / `PNG`）；子文件夹为 `None`。
-    pub format_tag: Option<&'static str>,
-    /// 同目录下是否已存在 `<文件名>.spektrum` 参数附属文件。
+    /// 受支持照片的简短格式徽标（`DNG` / `RAW` / `TIFF` / `JPG` / `PNG`）。
+    pub format_tag: &'static str,
+    /// 是否为 RAW / DNG 格式（用于合并同名 RAW+JPG 时优先保留 RAW）。
+    pub is_raw: bool,
+    /// 去扩展名后的小写主文件名（用于同目录 RAW+JPG 配对去重）。
+    pub stem_lower: String,
+    /// 文件修改时间（毫秒时间戳，用于按时间排序）。
+    pub modified_ms: u64,
+    /// 同目录下是否已存在 `<完整文件名>.spektrum` 参数附属文件。
     pub has_sidecar: bool,
-}
-
-/// 尚未选择文件夹时的快速入口类别。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QuickFolderKind {
-    Pictures,
-    Desktop,
-    Downloads,
-    Home,
-}
-
-/// 快速入口文件夹条目。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct QuickFolder {
-    pub kind: QuickFolderKind,
-    pub path: PathBuf,
 }
 
 /// 按扩展名识别照片条要列出的照片格式（对应 IN-01 / IN-02 / IN-03）。
@@ -53,6 +62,10 @@ pub fn photo_format_tag(path: &Path) -> Option<&'static str> {
     }
 }
 
+pub fn is_raw_tag(tag: &str) -> bool {
+    matches!(tag, "DNG" | "RAW")
+}
+
 /// 文件夹用于界面页头的短名称（根目录时显示完整路径）。
 pub fn folder_display_name(path: &Path) -> SharedString {
     path.file_name()
@@ -60,12 +73,79 @@ pub fn folder_display_name(path: &Path) -> SharedString {
         .unwrap_or_else(|| SharedString::from(path.display().to_string()))
 }
 
-/// 扫描目录：忽略隐藏条目（`.` 开头），保留子文件夹与受支持的照片；文件夹在前，均按名称排序。
+fn file_modified_ms(meta: &fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn stem_lowercase(path: &Path) -> String {
+    path.file_stem()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
+}
+
+/// 大小写不敏感的自然序比较（如 `IMG_2.ARW` 排在 `IMG_10.ARW` 前，与 Web 端 `localeCompare(..., numeric: true)` 一致）。
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let mut ai = a.chars().peekable();
+    let mut bi = b.chars().peekable();
+    loop {
+        match (ai.peek().copied(), bi.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(ac), Some(bc)) if ac.is_ascii_digit() && bc.is_ascii_digit() => {
+                let mut a_num = String::new();
+                while let Some(&c) = ai.peek() {
+                    if c.is_ascii_digit() {
+                        a_num.push(c);
+                        ai.next();
+                    } else {
+                        break;
+                    }
+                }
+                let mut b_num = String::new();
+                while let Some(&c) = bi.peek() {
+                    if c.is_ascii_digit() {
+                        b_num.push(c);
+                        bi.next();
+                    } else {
+                        break;
+                    }
+                }
+                let a_trim = a_num.trim_start_matches('0');
+                let b_trim = b_num.trim_start_matches('0');
+                let cmp = a_trim
+                    .len()
+                    .cmp(&b_trim.len())
+                    .then_with(|| a_trim.cmp(b_trim))
+                    .then_with(|| a_num.len().cmp(&b_num.len()));
+                if cmp != Ordering::Equal {
+                    return cmp;
+                }
+            }
+            (Some(ac), Some(bc)) => {
+                let cmp = ac
+                    .to_lowercase()
+                    .cmp(bc.to_lowercase())
+                    .then_with(|| ac.cmp(&bc));
+                if cmp != Ordering::Equal {
+                    return cmp;
+                }
+                ai.next();
+                bi.next();
+            }
+        }
+    }
+}
+
+/// 扫描目录中的受支持照片（忽略 `.` 开头隐藏文件与子文件夹，底部照片条只呈现纯粹照片列表）。
 ///
 /// 通过单次遍历先记录同目录中的 `.spektrum` 附属文件名，避免对每张照片额外执行 `stat`。
 pub fn scan_directory(dir: &Path) -> io::Result<Vec<BrowserEntry>> {
-    let mut raw_dirs: Vec<(String, PathBuf, String)> = Vec::new();
-    let mut raw_photos: Vec<(String, PathBuf, String, &'static str)> = Vec::new();
+    let mut entries: Vec<BrowserEntry> = Vec::new();
     let mut sidecar_targets: HashSet<String> = HashSet::new();
 
     for entry in fs::read_dir(dir)? {
@@ -80,68 +160,113 @@ pub fn scan_directory(dir: &Path) -> io::Result<Vec<BrowserEntry>> {
         let Ok(meta) = fs::metadata(&path) else {
             continue;
         };
-        if meta.is_dir() {
-            let sort_key = name.to_lowercase();
-            raw_dirs.push((sort_key, path, name));
-        } else if meta.is_file() {
-            if let Some(stem) = name.strip_suffix(".spektrum") {
-                sidecar_targets.insert(stem.to_owned());
-            } else if let Some(tag) = photo_format_tag(&path) {
-                let sort_key = name.to_lowercase();
-                raw_photos.push((sort_key, path, name, tag));
-            }
+        if !meta.is_file() {
+            continue;
+        }
+        if let Some(stem) = name.strip_suffix(".spektrum") {
+            sidecar_targets.insert(stem.to_owned());
+        } else if let Some(tag) = photo_format_tag(&path) {
+            entries.push(BrowserEntry {
+                is_raw: is_raw_tag(tag),
+                stem_lower: stem_lowercase(&path),
+                modified_ms: file_modified_ms(&meta),
+                path,
+                name: SharedString::from(name),
+                format_tag: tag,
+                has_sidecar: false,
+            });
         }
     }
 
-    raw_dirs.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
-    raw_photos.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
-
-    let mut entries = Vec::with_capacity(raw_dirs.len() + raw_photos.len());
-    for (_, path, name) in raw_dirs {
-        entries.push(BrowserEntry {
-            path,
-            name: SharedString::from(name),
-            is_dir: true,
-            format_tag: None,
-            has_sidecar: false,
-        });
+    for entry in &mut entries {
+        if sidecar_targets.contains(entry.name.as_ref()) {
+            entry.has_sidecar = true;
+        }
     }
-    for (_, path, name, tag) in raw_photos {
-        let has_sidecar = sidecar_targets.contains(&name);
-        entries.push(BrowserEntry {
-            path,
-            name: SharedString::from(name),
-            is_dir: false,
-            format_tag: Some(tag),
-            has_sidecar,
-        });
-    }
+    entries.sort_by(|a, b| natural_cmp(&a.name, &b.name));
     Ok(entries)
 }
 
-/// 列出本机常见图片/用户快捷目录（仅返回实际存在的目录）。
-pub fn quick_access_folders() -> Vec<QuickFolder> {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from);
-    let Some(home) = home else {
-        return Vec::new();
+/// 从用户多选或拖入的文件路径构建照片条条目（自动过滤不支持的扩展名并检测同目录 `.spektrum`）。
+pub fn entries_from_paths(paths: &[PathBuf]) -> Vec<BrowserEntry> {
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+    let mut entries = Vec::new();
+    for path in paths {
+        if !seen.insert(path.clone()) || !path.is_file() {
+            continue;
+        }
+        let Some(tag) = photo_format_tag(path) else {
+            continue;
+        };
+        let Some(name_os) = path.file_name() else {
+            continue;
+        };
+        let name = name_os.to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let modified_ms = fs::metadata(path)
+            .map(|m| file_modified_ms(&m))
+            .unwrap_or(0);
+        let mut sidecar_name = path.as_os_str().to_os_string();
+        sidecar_name.push(".spektrum");
+        let has_sidecar = PathBuf::from(sidecar_name).is_file();
+        entries.push(BrowserEntry {
+            is_raw: is_raw_tag(tag),
+            stem_lower: stem_lowercase(path),
+            modified_ms,
+            path: path.clone(),
+            name: SharedString::from(name),
+            format_tag: tag,
+            has_sidecar,
+        });
+    }
+    entries
+}
+
+/// 计算当前应展示的照片条目索引列表：
+/// - `dedup_raw_jpg = true` 时，若同一目录下存在与某 JPG 同主文件名的 RAW/DNG，自动隐藏该 JPG、优先保留 RAW；
+/// - 按 `sort`（名称自然序 / 修改时间升序）排序。
+pub fn visible_entry_indices(
+    entries: &[BrowserEntry],
+    sort: FilmstripSort,
+    dedup_raw_jpg: bool,
+) -> Vec<usize> {
+    let raw_keys: HashSet<(Option<&Path>, &str)> = if dedup_raw_jpg {
+        entries
+            .iter()
+            .filter(|e| e.is_raw)
+            .map(|e| (e.path.parent(), e.stem_lower.as_str()))
+            .collect()
+    } else {
+        HashSet::new()
     };
 
-    let candidates = [
-        (QuickFolderKind::Pictures, home.join("Pictures")),
-        (QuickFolderKind::Desktop, home.join("Desktop")),
-        (QuickFolderKind::Downloads, home.join("Downloads")),
-        (QuickFolderKind::Home, home),
-    ];
+    let mut indices: Vec<usize> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| {
+            if dedup_raw_jpg && e.format_tag == "JPG" {
+                !raw_keys.contains(&(e.path.parent(), e.stem_lower.as_str()))
+            } else {
+                true
+            }
+        })
+        .map(|(idx, _)| idx)
+        .collect();
 
-    let mut result = Vec::new();
-    for (kind, path) in candidates {
-        if path.is_dir() {
-            result.push(QuickFolder { kind, path });
+    indices.sort_by(|&ia, &ib| {
+        let a = &entries[ia];
+        let b = &entries[ib];
+        match sort {
+            FilmstripSort::Name => natural_cmp(&a.name, &b.name),
+            FilmstripSort::Time => a
+                .modified_ms
+                .cmp(&b.modified_ms)
+                .then_with(|| natural_cmp(&a.name, &b.name)),
         }
-    }
-    result
+    });
+    indices
 }
 
 #[cfg(test)]
@@ -150,7 +275,9 @@ mod tests {
     use std::path::Path;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use super::{photo_format_tag, scan_directory};
+    use super::{
+        FilmstripSort, natural_cmp, photo_format_tag, scan_directory, visible_entry_indices,
+    };
 
     #[test]
     fn recognizes_supported_photo_extensions() {
@@ -166,32 +293,43 @@ mod tests {
     }
 
     #[test]
-    fn scans_directories_before_photos_and_detects_sidecars() {
+    fn scans_only_photos_in_natural_order_and_dedups_raw_jpg() {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
         let root = std::env::temp_dir().join(format!("spektrum-browser-test-{unique}"));
-        fs::create_dir_all(root.join("Roll_02")).unwrap();
-        fs::create_dir_all(root.join("roll_01")).unwrap();
-        fs::create_dir_all(root.join(".hidden_dir")).unwrap();
+        fs::create_dir_all(root.join("SubFolder")).unwrap();
         fs::write(root.join(".hidden.jpg"), b"").unwrap();
         fs::write(root.join("readme.txt"), b"").unwrap();
-        fs::write(root.join("IMG_002.ARW"), b"").unwrap();
-        fs::write(root.join("IMG_001.dng"), b"").unwrap();
-        fs::write(root.join("IMG_001.dng.spektrum"), b"").unwrap();
+        fs::write(root.join("IMG_10.ARW"), b"").unwrap();
+        fs::write(root.join("IMG_2.ARW"), b"").unwrap();
+        fs::write(root.join("IMG_2.JPG"), b"").unwrap();
+        fs::write(root.join("IMG_2.ARW.spektrum"), b"").unwrap();
+        fs::write(root.join("IMG_3.JPG"), b"").unwrap();
 
         let entries = scan_directory(&root).unwrap();
         let _ = fs::remove_dir_all(&root);
 
+        // 不含子文件夹，按自然序排列（IMG_2 在 IMG_10 之前）。
         assert_eq!(entries.len(), 4);
-        assert!(entries[0].is_dir && entries[0].name.as_ref() == "roll_01");
-        assert!(entries[1].is_dir && entries[1].name.as_ref() == "Roll_02");
-        assert!(!entries[2].is_dir && entries[2].name.as_ref() == "IMG_001.dng");
-        assert_eq!(entries[2].format_tag, Some("DNG"));
-        assert!(entries[2].has_sidecar);
-        assert!(!entries[3].is_dir && entries[3].name.as_ref() == "IMG_002.ARW");
-        assert_eq!(entries[3].format_tag, Some("RAW"));
-        assert!(!entries[3].has_sidecar);
+        assert_eq!(entries[0].name.as_ref(), "IMG_2.ARW");
+        assert!(entries[0].has_sidecar);
+        assert_eq!(entries[1].name.as_ref(), "IMG_2.JPG");
+        assert_eq!(entries[2].name.as_ref(), "IMG_3.JPG");
+        assert_eq!(entries[3].name.as_ref(), "IMG_10.ARW");
+
+        // 合并同名 RAW+JPG：隐藏 IMG_2.JPG，保留独立的 IMG_3.JPG。
+        let deduped = visible_entry_indices(&entries, FilmstripSort::Name, true);
+        let names: Vec<&str> = deduped.iter().map(|&i| entries[i].name.as_ref()).collect();
+        assert_eq!(names, vec!["IMG_2.ARW", "IMG_3.JPG", "IMG_10.ARW"]);
+
+        // 关闭去重时全部显示。
+        let all = visible_entry_indices(&entries, FilmstripSort::Name, false);
+        assert_eq!(all.len(), 4);
+        assert_eq!(
+            natural_cmp("IMG_2.ARW", "IMG_10.ARW"),
+            std::cmp::Ordering::Less
+        );
     }
 }

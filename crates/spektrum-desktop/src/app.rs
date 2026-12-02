@@ -12,7 +12,8 @@ use rust_i18n::t;
 use crate::assets::SpektrumAssets;
 use crate::editor::{
     About, CopySettings, Editor, Export, NextPhoto, Open, OpenSettings, PasteSettings, PrevPhoto,
-    Redo, ResetAll, ToggleFilmstrip, ToggleInspector, ToggleSidebar, ToggleZoom, Undo, ZoomFit,
+    Redo, ResetAll, ToggleAllPanels, ToggleFilmstrip, ToggleInspector, ToggleSidebar, ToggleZoom,
+    Undo, ZoomFit, ZoomIn, ZoomOut,
 };
 use crate::preview::{self, GpuContext, PreviewRenderer, ThumbnailRenderer};
 use crate::settings::AppSettings;
@@ -150,12 +151,15 @@ pub fn set_app_menus(cx: &mut App) {
                 MenuItem::action(t!("command.toggle_sidebar"), ToggleSidebar),
                 MenuItem::action(t!("command.toggle_filmstrip"), ToggleFilmstrip),
                 MenuItem::action(t!("command.toggle_inspector"), ToggleInspector),
+                MenuItem::action(t!("command.toggle_all_panels"), ToggleAllPanels),
                 MenuItem::separator(),
                 MenuItem::action(t!("command.prev_photo"), PrevPhoto),
                 MenuItem::action(t!("command.next_photo"), NextPhoto),
                 MenuItem::separator(),
                 MenuItem::action(t!("command.zoom_fit"), ZoomFit),
                 MenuItem::action(t!("command.zoom_toggle_menu"), ToggleZoom),
+                MenuItem::action(t!("command.zoom_in"), ZoomIn),
+                MenuItem::action(t!("command.zoom_out"), ZoomOut),
             ],
             disabled: false,
         },
@@ -179,6 +183,9 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("cmd-shift-r", ResetAll, None),
             KeyBinding::new("cmd-0", ZoomFit, None),
             KeyBinding::new("cmd-1", ToggleZoom, None),
+            KeyBinding::new("cmd-=", ZoomIn, None),
+            KeyBinding::new("cmd-+", ZoomIn, None),
+            KeyBinding::new("cmd--", ZoomOut, None),
         ]);
     } else {
         cx.bind_keys([
@@ -197,6 +204,9 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-shift-r", ResetAll, None),
             KeyBinding::new("ctrl-0", ZoomFit, None),
             KeyBinding::new("ctrl-1", ToggleZoom, None),
+            KeyBinding::new("ctrl-=", ZoomIn, None),
+            KeyBinding::new("ctrl-+", ZoomIn, None),
+            KeyBinding::new("ctrl--", ZoomOut, None),
         ]);
     }
 }
@@ -240,6 +250,12 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     route::<ToggleSidebar>(window, editor.clone(), Editor::toggle_sidebar, cx);
     route::<ToggleFilmstrip>(window, editor.clone(), Editor::toggle_filmstrip, cx);
     route::<ToggleInspector>(window, editor.clone(), Editor::toggle_inspector, cx);
+    route::<ToggleAllPanels>(
+        window,
+        editor.clone(),
+        Editor::toggle_all_panels_shift_tab,
+        cx,
+    );
     route::<Open>(window, editor.clone(), Editor::open_dialog, cx);
     route::<Export>(window, editor.clone(), Editor::open_export, cx);
     route::<Undo>(window, editor.clone(), Editor::undo, cx);
@@ -250,7 +266,9 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     route::<PrevPhoto>(window, editor.clone(), Editor::prev_photo, cx);
     route::<NextPhoto>(window, editor.clone(), Editor::next_photo, cx);
     route::<ZoomFit>(window, editor.clone(), Editor::zoom_fit, cx);
-    route::<ToggleZoom>(window, editor, Editor::toggle_zoom, cx);
+    route::<ToggleZoom>(window, editor.clone(), Editor::toggle_zoom, cx);
+    route::<ZoomIn>(window, editor.clone(), Editor::zoom_in, cx);
+    route::<ZoomOut>(window, editor, Editor::zoom_out, cx);
 }
 
 /// 默认窗口尺寸：大屏上 1920×1200，放不下时铺到可用区域（菜单栏、程序坞之外）只留一圈边。

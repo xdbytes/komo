@@ -63,7 +63,14 @@ import {
   isWebGpuUnavailableError,
 } from './utils/deviceDetect';
 import { extractFilmstripThumbnail } from './utils/filmstripThumbs';
-import { findStockTile, formatRecipeParts, formatRecipeSubtitle } from './utils/format';
+import {
+  fileFormatTag,
+  findStockTile,
+  formatRecipeParts,
+  formatRecipeSubtitle,
+  getActiveFilmKind,
+  supportsPrintSurface,
+} from './utils/format';
 import {
   buildRecipeShareUrl,
   clearRecipeHashFromUrl,
@@ -164,6 +171,11 @@ export function App() {
   const [filmstripOpen, setFilmstripOpen] = useState(() => settings.filmstripVisible);
   const [inspectorOpen, setInspectorOpen] = useState(() => settings.inspectorVisible);
   const preZenPanelsRef = useRef<{ sidebar: boolean; filmstrip: boolean } | null>(null);
+  const preShiftTabPanelsRef = useRef<{
+    sidebar: boolean;
+    filmstrip: boolean;
+    inspector: boolean;
+  } | null>(null);
 
   // ── 引擎与编辑状态 ────────────────────────────────────────────────────────
   const [initError, setInitError] = useState<string | null>(null);
@@ -225,9 +237,16 @@ export function App() {
   const scaleRef = useRef(1);
   const stageBackdropRef = useRef<[number, number, number, number] | null>(null);
   const [viewportResetSeq, setViewportResetSeq] = useState(0);
+  const [zoomStepReq, setZoomStepReq] = useState<{ seq: number; factor: number }>({
+    seq: 0,
+    factor: 1,
+  });
   const [compareOriginal, setCompareOriginal] = useState(false);
   const compareOriginalRef = useRef(false);
   compareOriginalRef.current = compareOriginal;
+  const [compareOriginalLocked, setCompareOriginalLocked] = useState(false);
+  const compareOriginalLockedRef = useRef(false);
+  compareOriginalLockedRef.current = compareOriginalLocked;
 
   // 左侧胶片栏实时 GPU 缩略图 & 单线程冷建 LUT 微加载态
   const [stockThumbs, setStockThumbs] = useState<Map<number, string>>(() => new Map());
@@ -781,6 +800,7 @@ export function App() {
       panRef.current = { x: 0, y: 0 };
       scaleRef.current = 1;
       setCompareOriginal(false);
+      setCompareOriginalLocked(false);
       clearStockThumbs();
       eng.transport.setViewport('fit', 1, 0, 0, false, 'settled');
 
@@ -1221,6 +1241,77 @@ export function App() {
     [commitState, history?.paperLocked, t],
   );
 
+  // 一键解锁手动锁定的彩色相纸并立即恢复按当前负片自动匹配（与桌面 `unlock_paper` 一致）
+  const handleUnlockPaper = useCallback(async () => {
+    const eng = engineRef.current;
+    const cur = liveStateRef.current;
+    if (!eng || !cur || !history?.paperLocked) return;
+    try {
+      eng.transport.setPaperLocked(false);
+      const recPaper = await eng.transport.getRecommendedPaper(cur.film.stock);
+      await eng.ensureStocksLoaded([recPaper]);
+      setGallery(eng.gallery);
+      await commitState({
+        ...cur,
+        print: { ...cur.print, paper: recPaper },
+      });
+      showToast(t('inspector.paper_unlocked_toast'));
+    } catch (err) {
+      console.error('[Spektrum] 解锁相纸失败：', err);
+    }
+  }, [commitState, history?.paperLocked, showToast, t]);
+
+  // 单组复位（1:1 对齐桌面端 reset_film_section / reset_tone_section / reset_print_section）
+  const handleResetFilmSection = useCallback(() => {
+    const cur = liveStateRef.current;
+    if (!cur || !specs) return;
+    const isBw = getActiveFilmKind(gallery, cur.film.stock) === 'bw_negative';
+    void commitState({
+      ...cur,
+      film: {
+        ...cur.film,
+        frame: '135',
+        exposure: exposureBaselineRef.current,
+        halation: specs.halation.default,
+        grain: specs.grain.default,
+        bw_filter: isBw ? 'none' : cur.film.bw_filter,
+        temperature: isBw ? cur.film.temperature : specs.wb.default,
+        tint: isBw ? cur.film.tint : specs.wb.default,
+      },
+    });
+  }, [commitState, gallery, specs]);
+
+  const handleResetToneSection = useCallback(() => {
+    const cur = liveStateRef.current;
+    if (!cur) return;
+    const isBw = getActiveFilmKind(gallery, cur.film.stock) === 'bw_negative';
+    void commitState({
+      ...cur,
+      tone: isBw
+        ? { ...cur.tone, highlights: 0, shadows: 0 }
+        : { contrast: 0, highlights: 0, shadows: 0, saturation: 0, color_depth: 0 },
+    });
+  }, [commitState, gallery]);
+
+  const handleResetPrintSection = useCallback(() => {
+    const cur = liveStateRef.current;
+    if (!cur || !specs) return;
+    const isBw = getActiveFilmKind(gallery, cur.film.stock) === 'bw_negative';
+    const hasSurface = supportsPrintSurface(gallery, cur);
+    void commitState({
+      ...cur,
+      print: {
+        ...cur.print,
+        surface: hasSurface ? 'clean' : cur.print.surface,
+        exposure: specs.printExposure.default,
+        bw_grade: isBw ? specs.grade.default : cur.print.bw_grade,
+        cyan: isBw ? cur.print.cyan : specs.filter.default,
+        magenta: isBw ? cur.print.magenta : specs.filter.default,
+        yellow: isBw ? cur.print.yellow : specs.filter.default,
+      },
+    });
+  }, [commitState, gallery, specs]);
+
   // ── 分段胶囊参数（画幅 / 黑白镜头滤镜 / 纸面质感） ─────────────────────────
   const handleFrameChange = useCallback(
     (frame: EditState['film']['frame']) => {
@@ -1598,6 +1689,23 @@ export function App() {
     );
   }, []);
 
+  const handleToggleCompareOriginalLock = useCallback(() => {
+    if (!photoMeta) return;
+    const next = !compareOriginalLockedRef.current;
+    setCompareOriginalLocked(next);
+    handleCompareOriginalChange(next);
+  }, [photoMeta, handleCompareOriginalChange]);
+
+  const handleUnlockCompareOriginal = useCallback(() => {
+    setCompareOriginalLocked(false);
+    handleCompareOriginalChange(false);
+  }, [handleCompareOriginalChange]);
+
+  const handleZoomStep = useCallback((factor: number) => {
+    if (!photoMeta) return;
+    setZoomStepReq((prev) => ({ seq: prev.seq + 1, factor }));
+  }, [photoMeta]);
+
   const handleCanvasResize = useCallback((physW: number, physH: number) => {
     engineRef.current?.transport.resize(physW, physH);
   }, []);
@@ -1702,7 +1810,7 @@ export function App() {
     engineRef.current?.transport.cancelExport();
   }, []);
 
-  // ── 面板沉浸切换（Tab）与全套键盘快捷键（含 ⌘E / Ctrl+E 导出弹窗） ──────
+  // ── 面板沉浸切换（Tab / Shift+Tab）与全套键盘快捷键（含 ⌘E / ⌘+ / ⌘- / Z / Y） ──
   const toggleZenPanels = useCallback(() => {
     if (sidebarOpen || filmstripOpen) {
       preZenPanelsRef.current = { sidebar: sidebarOpen, filmstrip: filmstripOpen };
@@ -1715,17 +1823,72 @@ export function App() {
     }
   }, [sidebarOpen, filmstripOpen]);
 
+  const toggleAllPanels = useCallback(() => {
+    if (sidebarOpen || filmstripOpen || inspectorOpen) {
+      preShiftTabPanelsRef.current = {
+        sidebar: sidebarOpen,
+        filmstrip: filmstripOpen,
+        inspector: inspectorOpen,
+      };
+      setSidebarOpen(false);
+      setFilmstripOpen(false);
+      setInspectorOpen(false);
+    } else {
+      const prev = preShiftTabPanelsRef.current ?? {
+        sidebar: true,
+        filmstrip: true,
+        inspector: true,
+      };
+      setSidebarOpen(prev.sidebar);
+      setFilmstripOpen(prev.filmstrip);
+      setInspectorOpen(prev.inspector);
+    }
+  }, [sidebarOpen, filmstripOpen, inspectorOpen]);
+
+  // 按当前排序与 RAW+JPG 合并规则派生照片条可见列表（与桌面 `visible_entry_indices` 1:1 一致）
+  const visibleEntries = useMemo(() => {
+    const rawStems = new Set<string>();
+    if (settings.dedupRawJpg) {
+      for (const item of entries) {
+        const tag = fileFormatTag(item.file.name);
+        if (tag === 'RAW' || tag === 'DNG') {
+          const stem = item.file.name.replace(/\.[^.]+$/, '').toLowerCase();
+          rawStems.add(stem);
+        }
+      }
+    }
+    const filtered = settings.dedupRawJpg
+      ? entries.filter((item) => {
+          const tag = fileFormatTag(item.file.name);
+          if (tag !== 'JPG') return true;
+          const stem = item.file.name.replace(/\.[^.]+$/, '').toLowerCase();
+          return !rawStems.has(stem);
+        })
+      : [...entries];
+    filtered.sort((a, b) => {
+      if (settings.filmstripSortByTime) {
+        const diff = a.file.lastModified - b.file.lastModified;
+        if (diff !== 0) return diff;
+      }
+      return a.file.name.localeCompare(b.file.name, undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+    });
+    return filtered;
+  }, [entries, settings.dedupRawJpg, settings.filmstripSortByTime]);
+
   const navigateFilmstrip = useCallback(
     (delta: -1 | 1) => {
-      if (entries.length < 2) return;
-      const curIdx = entries.findIndex((e) => e.key === activeEntryKey);
+      if (visibleEntries.length < 2) return;
+      const curIdx = visibleEntries.findIndex((e) => e.key === activeEntryKey);
       // 到第一张或最后一张就停（和桌面端一致，不首尾循环）。
       const nextIdx = curIdx < 0 ? 0 : curIdx + delta;
-      if (nextIdx < 0 || nextIdx >= entries.length) return;
-      const target = entries[nextIdx];
+      if (nextIdx < 0 || nextIdx >= visibleEntries.length) return;
+      const target = visibleEntries[nextIdx];
       if (target) void openPhotoEntry(target);
     },
-    [entries, activeEntryKey, openPhotoEntry],
+    [visibleEntries, activeEntryKey, openPhotoEntry],
   );
 
   const canExport = Boolean(photoMeta && !photoMeta.isEmbeddedPreview && !openError);
@@ -1738,6 +1901,9 @@ export function App() {
       const tag = el.tagName;
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
     };
+
+    const isSliderTarget = (el: EventTarget | null) =>
+      el instanceof HTMLElement && el.getAttribute('role') === 'slider';
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -1754,26 +1920,59 @@ export function App() {
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
 
-      if (e.key === '\\' && !mod && !e.altKey) {
-        if (photoMeta && !compareOriginalRef.current) {
+      if (e.key === '\\' && !mod && !e.altKey && !e.shiftKey) {
+        if (photoMeta && !compareOriginalLockedRef.current && !compareOriginalRef.current) {
           e.preventDefault();
           handleCompareOriginalChange(true);
         }
         return;
       }
 
-      if (e.key === 'Tab' && !mod && !e.altKey && !e.shiftKey) {
-        e.preventDefault();
-        toggleZenPanels();
+      if (key === 'y' && !mod && !e.altKey && !e.shiftKey && !e.repeat) {
+        if (photoMeta) {
+          e.preventDefault();
+          handleToggleCompareOriginalLock();
+        }
         return;
       }
 
-      if (e.key === 'ArrowLeft' && !mod && !e.altKey) {
+      if (key === 'z' && !mod && !e.altKey && !e.shiftKey && !e.repeat) {
+        if (photoMeta) {
+          e.preventDefault();
+          handleSetZoomMode(zoomModeRef.current === 'fit' ? 'actual' : 'fit');
+        }
+        return;
+      }
+
+      if (e.key === 'Escape' && !mod && !e.altKey) {
+        if (compareOriginalLockedRef.current) {
+          e.preventDefault();
+          handleUnlockCompareOriginal();
+        }
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        return;
+      }
+
+      if (e.key === 'Tab' && !mod && !e.altKey) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          toggleAllPanels();
+        } else {
+          toggleZenPanels();
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowLeft' && !mod && !e.altKey && !e.shiftKey) {
+        if (isSliderTarget(e.target)) return;
         e.preventDefault();
         navigateFilmstrip(-1);
         return;
       }
-      if (e.key === 'ArrowRight' && !mod && !e.altKey) {
+      if (e.key === 'ArrowRight' && !mod && !e.altKey && !e.shiftKey) {
+        if (isSliderTarget(e.target)) return;
         e.preventDefault();
         navigateFilmstrip(1);
         return;
@@ -1822,17 +2021,23 @@ export function App() {
       } else if (key === '1' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         if (photoMeta) handleSetZoomMode(zoomModeRef.current === 'actual' ? 'fit' : 'actual');
+      } else if ((e.key === '=' || e.key === '+') && !e.altKey) {
+        e.preventDefault();
+        handleZoomStep(1.25);
+      } else if (e.key === '-' && !e.altKey) {
+        e.preventDefault();
+        handleZoomStep(0.8);
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key === '\\' && compareOriginalRef.current) {
+      if (e.key === '\\' && compareOriginalRef.current && !compareOriginalLockedRef.current) {
         handleCompareOriginalChange(false);
       }
     };
 
     const onBlur = () => {
-      if (compareOriginalRef.current) {
+      if (compareOriginalRef.current && !compareOriginalLockedRef.current) {
         handleCompareOriginalChange(false);
       }
     };
@@ -1860,7 +2065,11 @@ export function App() {
     toggleFilmstrip,
     toggleInspector,
     handleCompareOriginalChange,
+    handleToggleCompareOriginalLock,
+    handleUnlockCompareOriginal,
+    handleZoomStep,
     toggleZenPanels,
+    toggleAllPanels,
     navigateFilmstrip,
     handleUndo,
     handleRedo,
@@ -2037,11 +2246,13 @@ export function App() {
                 gallery={gallery}
                 state={editState}
                 hasPhoto={Boolean(photoMeta)}
+                paperLocked={Boolean(history?.paperLocked)}
                 photoWidth={photoMeta?.width}
                 photoHeight={photoMeta?.height}
                 thumbs={stockThumbs}
                 buildingStockId={buildingStockId}
                 onSelectStock={(tile) => void handleSelectStock(tile)}
+                onUnlockPaper={() => void handleUnlockPaper()}
               />
             )}
 
@@ -2056,8 +2267,11 @@ export function App() {
               onCycleStageMat={cycleStageMat}
               zoomMode={zoomMode}
               onSetZoomMode={handleSetZoomMode}
+              zoomStepReq={zoomStepReq}
               compareOriginal={compareOriginal}
+              compareOriginalLocked={compareOriginalLocked}
               onCompareOriginalChange={handleCompareOriginalChange}
+              onUnlockCompareOriginal={handleUnlockCompareOriginal}
               viewportResetSeq={viewportResetSeq}
               onViewportChange={handleViewportChange}
               onStageBackdrop={handleStageBackdrop}
@@ -2107,6 +2321,9 @@ export function App() {
                 onCopySettings={() => void handleCopySettings()}
                 onPasteSettings={() => void handlePasteSettings()}
                 onResetAll={() => void handleResetAll()}
+                onResetFilmSection={handleResetFilmSection}
+                onResetToneSection={handleResetToneSection}
+                onResetPrintSection={handleResetPrintSection}
                 presets={presets}
                 selectedPresetName={selectedPresetName}
                 includeExposureInPreset={settings.includeExposureInPreset}
@@ -2126,10 +2343,13 @@ export function App() {
           {/* 底部照片条浮卡（100 px） */}
           {filmstripOpen && (
             <FilmstripPane
-              entries={entries}
+              entries={visibleEntries}
+              rawEntryCount={entries.length}
               activeKey={activeEntryKey}
               directoryName={directoryName}
               directoryWritable={directoryWritable}
+              sortByTime={settings.filmstripSortByTime}
+              dedupRawJpg={settings.dedupRawJpg}
               onSelectEntry={(entry) => {
                 if (entry.key !== activeEntryKey) {
                   void openPhotoEntry(entry);
@@ -2146,6 +2366,10 @@ export function App() {
                 setDirectoryWritable(false);
                 setEntries([]);
               }}
+              onToggleSort={() =>
+                updateSettings({ filmstripSortByTime: !settings.filmstripSortByTime })
+              }
+              onToggleDedupRawJpg={() => updateSettings({ dedupRawJpg: !settings.dedupRawJpg })}
             />
           )}
         </div>

@@ -136,7 +136,9 @@ pub fn open_export_dialog(
         let state_p3 = state.clone();
         let state_adobe = state.clone();
         let state_ok = state.clone();
+        let state_enter = state.clone();
         let confirm = on_confirm.clone();
+        let confirm_enter = on_confirm.clone();
 
         let body = v_flex()
             .gap_3p5()
@@ -276,6 +278,13 @@ pub fn open_export_dialog(
         dialog
             .title(t!("export.dialog_title"))
             .width(px(468.0))
+            .on_ok(move |_, window, cx| {
+                let chosen = state_enter.read(cx);
+                let fmt = chosen.format();
+                let sp = chosen.space();
+                confirm_enter(fmt, sp, window, cx);
+                true
+            })
             .child(body)
             .footer(
                 DialogFooter::new()

@@ -111,8 +111,17 @@ command:
     zh-CN: 适应 / 100% 视图
     en: Fit / 100% View
   zoom_toggle_tooltip:
-    zh-CN: 切换适应视口与 100% 视图
-    en: Toggle fit and 100% zoom
+    zh-CN: 切换适应视口与 100% 视图（Z）
+    en: Toggle fit and 100% zoom (Z)
+  zoom_in:
+    zh-CN: 放大
+    en: Zoom In
+  zoom_out:
+    zh-CN: 缩小
+    en: Zoom Out
+  toggle_all_panels:
+    zh-CN: 收起 / 恢复全部面板
+    en: Toggle All Panels
   cycle_mat_tooltip:
     zh-CN: 照片衬底：%{mat}（点击切换）
     en: "Photo mat: %{mat} (click to cycle)"
@@ -122,9 +131,15 @@ command:
   compare_original:
     zh-CN: 原图
     en: Original
+  compare_original_locked:
+    zh-CN: 原图 · 已锁定
+    en: Original · Locked
   compare_original_tooltip:
-    zh-CN: 按住按钮或 \ 键查看匹配曝光的原图，松开恢复当前效果
-    en: Hold button or \ key to view exposure-matched original; release to restore film look
+    zh-CN: 按住按钮或 \ 键瞬时查看匹配曝光的原图；按 Y 键锁定 / 解除原图对比
+    en: Hold button or \ key to peek exposure-matched original; press Y to toggle original view
+  reset_section:
+    zh-CN: 复位此分组
+    en: Reset section
   cancel:
     zh-CN: 取消
     en: Cancel
@@ -224,6 +239,27 @@ inspector:
   tab_stocks:
     zh-CN: 胶片
     en: Film
+  stock_filter_all:
+    zh-CN: 全部
+    en: All
+  stock_filter_negative:
+    zh-CN: 彩负
+    en: C-41
+  stock_filter_reversal:
+    zh-CN: 正片
+    en: E-6
+  stock_filter_bw:
+    zh-CN: 黑白
+    en: B&W
+  stock_filter_paper:
+    zh-CN: 相纸
+    en: Paper
+  paper_locked_tooltip:
+    zh-CN: 已手动锁定相纸，切换负片保持不变；点击解锁并恢复自动匹配
+    en: Paper is manually locked when switching negatives; click to unlock and restore auto-matching
+  paper_unlocked_toast:
+    zh-CN: 已解锁相纸，恢复按负片自动匹配。
+    en: Paper unlocked; auto-matching restored.
   tab_adjust:
     zh-CN: 参数
     en: Adjust
@@ -375,8 +411,8 @@ inspector:
     zh-CN: 绿镜（Kodak WRATTEN 2 No. 58）：树叶变亮，肤色和红色变暗
     en: "Green (Kodak WRATTEN 2 No. 58): lightens foliage, darkens skin tones and reds"
   reset_hint:
-    zh-CN: 双击标签或滑块复位
-    en: Double-click label or slider to reset
+    zh-CN: 双击标签或滑块复位；按住 Alt/Option 拖动精调
+    en: Double-click label or slider to reset; hold Alt/Option to fine-tune
   auto_exposure:
     zh-CN: 自动测光
     en: Auto
@@ -936,15 +972,21 @@ browser:
   title:
     zh-CN: 照片条
     en: Filmstrip
-  parent_folder:
-    zh-CN: 上一级文件夹
-    en: Parent folder
-  quick_access:
-    zh-CN: 返回快捷入口
-    en: Quick Access
+  queue_title:
+    zh-CN: 照片队列
+    en: Photo Queue
   open_folder:
     zh-CN: 打开文件夹…
     en: Open Folder…
+  open_folder_short:
+    zh-CN: 文件夹…
+    en: Folder…
+  add_photos:
+    zh-CN: 添加照片…
+    en: Add Photos…
+  clear_queue:
+    zh-CN: 清空列表
+    en: Clear List
   choose_folder_button:
     zh-CN: 选择文件夹
     en: Choose Folder
@@ -952,26 +994,35 @@ browser:
     zh-CN: 无法读取此文件夹：%{detail}。
     en: "Couldn’t read this folder: %{detail}."
   empty_folder:
-    zh-CN: 当前文件夹中没有子目录或受支持的照片。
-    en: No subfolders or supported photos in this folder.
-  quick_folders:
-    zh-CN: 快速访问
-    en: Quick Access
-  folder_pictures:
-    zh-CN: 图片
-    en: Pictures
-  folder_desktop:
-    zh-CN: 桌面
-    en: Desktop
-  folder_downloads:
-    zh-CN: 下载
-    en: Downloads
-  folder_home:
-    zh-CN: 个人主目录
-    en: Home
+    zh-CN: 当前文件夹中没有受支持的照片。
+    en: No supported photos in this folder.
+  filmstrip_empty:
+    zh-CN: 拖入照片或文件夹，或点击左侧「文件夹…」与顶栏「打开文件…」载入照片。
+    en: Drop photos or a folder, or use “Folder…” / “Open File…” to load photos.
   photo_count:
     zh-CN: "%{count} 张照片"
     en: "%{count} photos"
+  photo_progress:
+    zh-CN: "%{current} / %{total}"
+    en: "%{current} / %{total}"
+  sort_name:
+    zh-CN: 名称
+    en: Name
+  sort_time:
+    zh-CN: 时间
+    en: Time
+  sort_toggle_tooltip:
+    zh-CN: 当前按%{mode}排序（点击切换名称 / 修改时间）
+    en: "Sorted by %{mode} (click to switch Name / Modified time)"
+  dedup_raw_jpg_on:
+    zh-CN: 已合并同名 RAW+JPG（优先 RAW，点击显示全部）
+    en: Merging RAW+JPG pairs (RAW preferred; click to show all)
+  dedup_raw_jpg_off:
+    zh-CN: 显示全部文件（点击合并同名 RAW+JPG）
+    en: Showing all files (click to merge RAW+JPG pairs)
+  dedup_badge:
+    zh-CN: RAW+
+    en: RAW+
 
 settings:
   title:

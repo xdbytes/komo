@@ -1,9 +1,11 @@
-import { memo } from 'react';
-import { Film, Layers, Loader2 } from 'lucide-react';
+import { memo, useState } from 'react';
+import { Film, Layers, Loader2, Lock } from 'lucide-react';
 import type { EditState, StockGallery, StockTile } from '../../engine/types';
 import { useI18n } from '../../i18n';
 import { getActiveFilmKind, tileAspect, tileFitsPhoto } from '../../utils/format';
-import { GlassBadge, PaneHeader, PanelSection } from '../ui/Glass';
+import { GlassBadge, InstrumentDivider, PaneHeader, PanelSection } from '../ui/Glass';
+
+type StockFilter = 'all' | 'negative' | 'reversal' | 'bw' | 'paper';
 
 function StockTileCard({
   tile,
@@ -138,22 +140,27 @@ export const FilmPane = memo(function FilmPane({
   gallery,
   state,
   hasPhoto,
+  paperLocked,
   photoWidth,
   photoHeight,
   thumbs,
   buildingStockId,
   onSelectStock,
+  onUnlockPaper,
 }: {
   gallery: StockGallery | null;
   state: EditState | null;
   hasPhoto: boolean;
+  paperLocked: boolean;
   photoWidth?: number;
   photoHeight?: number;
   thumbs: ReadonlyMap<number, string>;
   buildingStockId: string | null;
   onSelectStock: (tile: StockTile) => void;
+  onUnlockPaper: () => void;
 }) {
   const { t } = useI18n();
+  const [filter, setFilter] = useState<StockFilter>('all');
 
   const disabled = !hasPhoto || !state;
   const activeFilm = state?.film.stock ?? null;
@@ -196,6 +203,20 @@ export const FilmPane = memo(function FilmPane({
     ));
 
   const printDisabled = disabled || isReversal;
+  const showPaperLock = !disabled && !isReversal && !isBw && paperLocked;
+
+  const filterTabs: Array<{ id: StockFilter; label: string }> = [
+    { id: 'all', label: t('inspector.stock_filter_all') },
+    { id: 'negative', label: t('inspector.stock_filter_negative') },
+    { id: 'reversal', label: t('inspector.stock_filter_reversal') },
+    { id: 'bw', label: t('inspector.stock_filter_bw') },
+    { id: 'paper', label: t('inspector.stock_filter_paper') },
+  ];
+
+  const showNeg = filter === 'all' || filter === 'negative';
+  const showRev = filter === 'all' || filter === 'reversal';
+  const showBw = filter === 'all' || filter === 'bw';
+  const showPaper = filter === 'all' || filter === 'paper';
 
   return (
     <aside className="instrument-panel relative z-0 flex w-film-pane shrink-0 flex-col overflow-hidden">
@@ -211,84 +232,134 @@ export const FilmPane = memo(function FilmPane({
         }
       />
 
+      {/* 标尺分类筛选栏（遵循 design-system.md §5.4：底沿 CNC 刻槽 + 激活项下方 2 px 正红短标尺杠） */}
+      <div className="flex w-full shrink-0 flex-col">
+        <div role="tablist" className="flex h-[28px] w-full items-stretch px-2">
+          {filterTabs.map((tab) => {
+            const active = filter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(tab.id)}
+                className={`relative flex min-w-0 flex-1 items-center justify-center text-[10.5px] transition-colors cursor-pointer ${
+                  active
+                    ? 'font-semibold text-studio-fg'
+                    : 'font-medium text-studio-muted hover:text-studio-fg'
+                }`}
+              >
+                <span className="truncate">{tab.label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-2 right-2 h-[2px] rounded-t-[1px] bg-studio-accent-red"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <InstrumentDivider />
+      </div>
+
       <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-3 pb-3 pt-2">
         {gallery ? (
           <>
-            <PanelSection
-              title={t('inspector.color_negative')}
-              trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">C-41</GlassBadge>}
-            >
-              {renderBrandGroups(gallery.negative_groups)}
-            </PanelSection>
+            {showNeg && (
+              <PanelSection
+                title={t('inspector.color_negative')}
+                trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">C-41</GlassBadge>}
+              >
+                {renderBrandGroups(gallery.negative_groups)}
+              </PanelSection>
+            )}
 
-            {gallery.reversal_groups.length > 0 && (
+            {showRev && gallery.reversal_groups.length > 0 && (
               <PanelSection
                 title={t('inspector.color_reversal')}
-                divided
+                divided={filter === 'all'}
                 trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">E-6</GlassBadge>}
               >
                 {renderBrandGroups(gallery.reversal_groups)}
               </PanelSection>
             )}
 
-            {gallery.bw_negative_groups.length > 0 && (
+            {showBw && gallery.bw_negative_groups.length > 0 && (
               <PanelSection
                 title={t('inspector.bw_negative')}
-                divided
+                divided={filter === 'all'}
                 trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">B&amp;W</GlassBadge>}
               >
                 {renderBrandGroups(gallery.bw_negative_groups)}
               </PanelSection>
             )}
 
-            <PanelSection
-              title={isBw ? t('inspector.bw_paper') : t('inspector.print_medium')}
-              divided
-              trailing={
-                <GlassBadge className="font-mono-nums text-[9px] font-semibold">
-                  {isReversal ? 'SCAN' : isBw ? 'B&W' : 'RA-4'}
-                </GlassBadge>
-              }
-            >
-              {isBw ? (
-                <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
-                  {gallery.bw_paper_tiles.map((tile) =>
-                    renderTile(tile, activeBwPaper === tile.id, disabled),
-                  )}
-                </div>
-              ) : (
-                <>
-                  {gallery.direct_scan_tiles.length > 0 && (
-                    <div className={`flex flex-col gap-1.5 ${isReversal ? 'opacity-65' : ''}`}>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-semibold text-studio-tertiary">
-                          {t('inspector.direct_neg_scan')}
-                        </span>
-                        <GlassBadge className="font-mono-nums text-[9px] font-semibold">
-                          SCAN
-                        </GlassBadge>
+            {showPaper && (
+              <PanelSection
+                title={isBw ? t('inspector.bw_paper') : t('inspector.print_medium')}
+                divided={filter === 'all'}
+                trailing={
+                  <div className="flex items-center gap-1">
+                    {showPaperLock && (
+                      <button
+                        type="button"
+                        onClick={onUnlockPaper}
+                        title={t('inspector.paper_locked_tooltip')}
+                        aria-label={t('inspector.paper_locked_tooltip')}
+                        className="instrument-keycap inline-flex items-center gap-1 !rounded-badge px-1.5 py-[1.5px] text-studio-fg cursor-pointer"
+                      >
+                        <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                        <Lock className="h-[10px] w-[10px]" strokeWidth={2} />
+                      </button>
+                    )}
+                    <GlassBadge className="font-mono-nums text-[9px] font-semibold">
+                      {isReversal ? 'SCAN' : isBw ? 'B&W' : 'RA-4'}
+                    </GlassBadge>
+                  </div>
+                }
+              >
+                {isBw ? (
+                  <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
+                    {gallery.bw_paper_tiles.map((tile) =>
+                      renderTile(tile, activeBwPaper === tile.id, disabled),
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    {gallery.direct_scan_tiles.length > 0 && (
+                      <div className={`flex flex-col gap-1.5 ${isReversal ? 'opacity-65' : ''}`}>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-semibold text-studio-tertiary">
+                            {t('inspector.direct_neg_scan')}
+                          </span>
+                          <GlassBadge className="font-mono-nums text-[9px] font-semibold">
+                            SCAN
+                          </GlassBadge>
+                        </div>
+                        <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
+                          {gallery.direct_scan_tiles.map((tile) =>
+                            renderTile(tile, !isReversal && activePaper === tile.id, printDisabled),
+                          )}
+                        </div>
                       </div>
+                    )}
+
+                    <div className={`mt-1 flex flex-col gap-1.5 ${isReversal ? 'opacity-65' : ''}`}>
+                      <span className="text-[10px] font-semibold text-studio-tertiary">
+                        {t('inspector.darkroom_media')}
+                      </span>
                       <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
-                        {gallery.direct_scan_tiles.map((tile) =>
+                        {gallery.print_tiles.map((tile) =>
                           renderTile(tile, !isReversal && activePaper === tile.id, printDisabled),
                         )}
                       </div>
                     </div>
-                  )}
-
-                  <div className={`mt-1 flex flex-col gap-1.5 ${isReversal ? 'opacity-65' : ''}`}>
-                    <span className="text-[10px] font-semibold text-studio-tertiary">
-                      {t('inspector.darkroom_media')}
-                    </span>
-                    <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
-                      {gallery.print_tiles.map((tile) =>
-                        renderTile(tile, !isReversal && activePaper === tile.id, printDisabled),
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-            </PanelSection>
+                  </>
+                )}
+              </PanelSection>
+            )}
           </>
         ) : (
           <div className="flex flex-1 items-center justify-center py-8">

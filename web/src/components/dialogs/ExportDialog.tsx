@@ -83,11 +83,17 @@ export function ExportDialog({
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
+      } else if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'BUTTON' && tag !== 'A') {
+          e.preventDefault();
+          onConfirm(format, space);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, onConfirm, format, space]);
 
   if (!open) return null;
 

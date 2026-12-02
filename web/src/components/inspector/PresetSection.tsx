@@ -15,6 +15,8 @@ export const PresetSection = memo(function PresetSection({
   selectedPresetName,
   includeExposure,
   disabled,
+  open,
+  onToggleOpen,
   onSelectPreset,
   onOpenSaveDialog,
   onRequestDeletePreset,
@@ -27,6 +29,8 @@ export const PresetSection = memo(function PresetSection({
   selectedPresetName: string;
   includeExposure: boolean;
   disabled: boolean;
+  open: boolean;
+  onToggleOpen: () => void;
   onSelectPreset: (name: string) => void;
   onOpenSaveDialog: () => void;
   onRequestDeletePreset: (name: string) => void;
@@ -44,6 +48,9 @@ export const PresetSection = memo(function PresetSection({
     <PanelSection
       title={t('preset.section')}
       divided
+      collapsible
+      open={open}
+      onToggle={onToggleOpen}
       trailing={
         <div className="flex items-center gap-0.5">
           <StudioButton

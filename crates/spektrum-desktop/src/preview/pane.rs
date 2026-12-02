@@ -146,16 +146,16 @@ pub fn zoom_pan_around_anchor(
     (dx - (dx - old_pan.0) * ratio, dy - (dy - old_pan.1) * ratio)
 }
 
-/// 温和的防丢失边界：允许把照片自由拖到视口任意位置，同时保证至少留有一小块在视口内。
+/// 严格贴合照片边界的防丢失约束：
+/// - 某轴向照片尺寸小于等于视口时锁定居中（`0.0`），杜绝 Fit 态或单轴未超视口时拖偏；
+/// - 超过视口时允许正好拖到画面边缘像素，不把大片空白拖进视野。
 fn clamp_pan_offset(photo: Size, viewport: Size, scale: f64, pan: (f64, f64)) -> (f64, f64) {
     let pw = f64::from(photo.width) * scale;
     let ph = f64::from(photo.height) * scale;
     let vw = f64::from(viewport.width);
     let vh = f64::from(viewport.height);
-    let keep_x = (pw * 0.5).min(64.0);
-    let keep_y = (ph * 0.5).min(64.0);
-    let max_x = (vw * 0.5 + pw * 0.5 - keep_x).max(0.0);
-    let max_y = (vh * 0.5 + ph * 0.5 - keep_y).max(0.0);
+    let max_x = ((pw - vw) * 0.5).max(0.0);
+    let max_y = ((ph - vh) * 0.5).max(0.0);
     (pan.0.clamp(-max_x, max_x), pan.1.clamp(-max_y, max_y))
 }
 
@@ -357,6 +357,48 @@ impl PreviewPane {
         } else {
             self.set_zoom_fit(cx);
         }
+    }
+
+    /// 以视口中心为锚点按倍率阶梯缩放（供 `⌘+` / `⌘-` 使用）。
+    pub fn zoom_step(&mut self, factor: f64, cx: &mut Context<Self>) {
+        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
+            return;
+        };
+        if !factor.is_finite() || (factor - 1.0).abs() < 1e-5 {
+            return;
+        }
+        let old_scale = self.effective_scale(source);
+        let new_scale = (old_scale * factor).clamp(self.min_scale(source), MAX_ZOOM_SCALE);
+        if (new_scale - old_scale).abs() < 1e-6 {
+            return;
+        }
+        let center = (
+            f64::from(viewport.width) * 0.5,
+            f64::from(viewport.height) * 0.5,
+        );
+        let new_pan =
+            zoom_pan_around_anchor(viewport, center, old_scale, new_scale, self.pan_offset);
+        self.scale = new_scale;
+        self.pan_offset = clamp_pan_offset(source, viewport, new_scale, new_pan);
+        self.sync_zoom_mode(source);
+        self.settle = None;
+        self.request(Phase::Settled);
+        cx.emit(ZoomChanged);
+        cx.notify();
+    }
+
+    /// 当前是否允许平移画布：仅在非 Fit 状态且画面宽高至少有一侧超出视口时可平移。
+    pub fn can_pan(&self) -> bool {
+        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
+            return false;
+        };
+        if self.zoom == ZoomMode::Fit {
+            return false;
+        }
+        let scale = self.effective_scale(source);
+        let pw = f64::from(source.width) * scale;
+        let ph = f64::from(source.height) * scale;
+        pw > f64::from(viewport.width) + 1.0 || ph > f64::from(viewport.height) + 1.0
     }
 
     /// 按 `state` 显示：拖动中发 [`Phase::Interactive`]，松手、撤销、重做发 [`Phase::Settled`]。
@@ -588,12 +630,12 @@ impl PreviewPane {
                 let factor = (f64::from(delta.y) * 0.14).exp();
                 self.apply_zoom_factor(factor, event.position, window, cx);
             }
-            // 触控板双指精密滑动（像素滚动）：按住 ⌘/Ctrl 时缩放；否则在放大状态下平滑平移画布。
+            // 触控板双指精密滑动（像素滚动）：按住 ⌘/Ctrl 时缩放；否则仅在放大超出视口时平滑平移画布。
             ScrollDelta::Pixels(delta) => {
                 if event.modifiers.platform || event.modifiers.control {
                     let factor = (f64::from(delta.y.as_f32()) * 0.0045).exp();
                     self.apply_zoom_factor(factor, event.position, window, cx);
-                } else if self.zoom != ZoomMode::Fit {
+                } else if self.can_pan() {
                     let dpr = f64::from(window.scale_factor());
                     let dx = f64::from(delta.x.as_f32()) * dpr;
                     let dy = f64::from(delta.y.as_f32()) * dpr;
@@ -672,9 +714,9 @@ impl PreviewPane {
             return;
         }
 
-        // 任何缩放比例下都允许鼠标左键按住自由拖动照片。
-        if self.zoom == ZoomMode::Fit {
-            self.scale = self.effective_scale(source);
+        // 适应视口模式下照片锁定居中，仅在放大超出视口时允许左键抓手平移。
+        if !self.can_pan() {
+            return;
         }
         self.drag_pan = Some((event.position, self.pan_offset));
         cx.notify();
@@ -820,7 +862,7 @@ impl Render for PreviewPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layout_pane = cx.entity();
         let paint_pane = cx.entity();
-        let cursor = match (self.photo.is_some(), self.drag_pan.is_some()) {
+        let cursor = match (self.can_pan(), self.drag_pan.is_some()) {
             (true, true) => CursorStyle::ClosedHand,
             (true, false) => CursorStyle::OpenHand,
             (false, _) => CursorStyle::Arrow,

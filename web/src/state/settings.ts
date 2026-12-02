@@ -26,6 +26,10 @@ export interface StudioSettings {
   sidebarVisible: boolean;
   filmstripVisible: boolean;
   inspectorVisible: boolean;
+  /** 底部照片条是否合并同名 RAW+JPG（默认开启，优先 RAW）。 */
+  dedupRawJpg: boolean;
+  /** 底部照片条是否按修改时间排序（默认 false，按名称自然序）。 */
+  filmstripSortByTime: boolean;
 }
 
 const STORAGE_KEY = 'spektrum.web.settings.v1';
@@ -39,6 +43,8 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   sidebarVisible: true,
   filmstripVisible: true,
   inspectorVisible: true,
+  dedupRawJpg: true,
+  filmstripSortByTime: false,
 };
 
 export function loadStudioSettings(): StudioSettings {
@@ -73,6 +79,8 @@ export function loadStudioSettings(): StudioSettings {
       sidebarVisible: visible(parsed.sidebarVisible),
       filmstripVisible: visible(parsed.filmstripVisible),
       inspectorVisible: visible(parsed.inspectorVisible),
+      dedupRawJpg: typeof parsed.dedupRawJpg === 'boolean' ? parsed.dedupRawJpg : true,
+      filmstripSortByTime: Boolean(parsed.filmstripSortByTime),
     };
   } catch {
     return DEFAULT_SETTINGS;

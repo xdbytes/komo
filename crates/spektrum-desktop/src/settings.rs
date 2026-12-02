@@ -15,6 +15,30 @@ use crate::sidecar::{user_dir, write_user_file};
 
 /// 设置文件名（位于用户目录下）。
 const SETTINGS_FILE: &str = "settings.toml";
+/// 上次导出目录记忆文件（位于用户目录下，单行路径）。
+const LAST_EXPORT_DIR_FILE: &str = "last_export_dir.txt";
+
+/// 读取上次成功导出所在的目录（若目录已不存在则返回 `None`）。
+pub fn load_last_export_dir() -> Option<PathBuf> {
+    let path = user_dir()?.join(LAST_EXPORT_DIR_FILE);
+    let text = fs::read_to_string(path).ok()?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let dir = PathBuf::from(trimmed);
+    dir.is_dir().then_some(dir)
+}
+
+/// 记住上次导出所选目录（写失败仅记日志）。
+pub fn save_last_export_dir(dir: &std::path::Path) {
+    let Some(path) = user_dir().map(|u| u.join(LAST_EXPORT_DIR_FILE)) else {
+        return;
+    };
+    if let Err(error) = write_user_file(&path, &dir.to_string_lossy()) {
+        log::warn!("保存上次导出目录失败：{error}");
+    }
+}
 
 /// 应用外观模式（工业机械仪器双主题：默认银白浅色 Silver，可切暗钛深色 Titanium 或跟随系统）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -176,6 +200,10 @@ pub struct AppSettings {
     pub export_format: ExportFormat,
     /// 上次在导出对话框里选的色彩空间（JPEG 不支持 Adobe RGB，读入时回退 Display P3）。
     pub export_space: ExportSpace,
+    /// 底部照片条是否合并同目录同名 RAW+JPG（默认开启，优先展示 RAW）。
+    pub dedup_raw_jpg: bool,
+    /// 底部照片条是否按修改时间排序（默认 `false`，按文件名自然序）。
+    pub filmstrip_sort_by_time: bool,
 }
 
 impl Default for AppSettings {
@@ -190,6 +218,8 @@ impl Default for AppSettings {
             language: LanguagePref::System,
             export_format: ExportFormat::Jpeg8,
             export_space: ExportSpace::Srgb,
+            dedup_raw_jpg: true,
+            filmstrip_sort_by_time: false,
         }
     }
 }
@@ -225,7 +255,7 @@ impl AppSettings {
 
     pub fn to_toml(self) -> String {
         format!(
-            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\n",
+            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\ndedup_raw_jpg = {}\nfilmstrip_sort_by_time = {}\n",
             self.appearance.as_str(),
             self.stage_mat.as_str(),
             self.sidebar_visible,
@@ -235,6 +265,8 @@ impl AppSettings {
             self.language.as_str(),
             export_format_str(self.export_format),
             export_space_str(self.export_space),
+            self.dedup_raw_jpg,
+            self.filmstrip_sort_by_time,
         )
     }
 
@@ -293,6 +325,16 @@ impl AppSettings {
                         settings.export_space = space;
                     }
                 }
+                "dedup_raw_jpg" => match value {
+                    "true" => settings.dedup_raw_jpg = true,
+                    "false" => settings.dedup_raw_jpg = false,
+                    _ => {}
+                },
+                "filmstrip_sort_by_time" => match value {
+                    "true" => settings.filmstrip_sort_by_time = true,
+                    "false" => settings.filmstrip_sort_by_time = false,
+                    _ => {}
+                },
                 // 旧版 settings.toml 中的 `glass_transparency` 等字段静默忽略，确保无缝升级。
                 _ => {}
             }
@@ -323,6 +365,8 @@ mod tests {
             language: LanguagePref::English,
             export_format: ExportFormat::Tiff16,
             export_space: ExportSpace::AdobeRgb,
+            dedup_raw_jpg: false,
+            filmstrip_sort_by_time: true,
         };
         let toml = original.to_toml();
         let parsed = AppSettings::from_toml(&toml);

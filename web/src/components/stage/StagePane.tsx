@@ -58,8 +58,11 @@ export function StagePane({
   onCycleStageMat,
   zoomMode,
   onSetZoomMode,
+  zoomStepReq,
   compareOriginal,
+  compareOriginalLocked,
   onCompareOriginalChange,
+  onUnlockCompareOriginal,
   viewportResetSeq,
   onViewportChange,
   onStageBackdrop,
@@ -90,8 +93,12 @@ export function StagePane({
   onCycleStageMat: () => void;
   zoomMode: ZoomMode;
   onSetZoomMode: (mode: ZoomMode) => void;
+  /** 阶梯缩放请求（`⌘+` / `⌘-`）：每次递增 seq 并附带倍率因子。 */
+  zoomStepReq: { seq: number; factor: number };
   compareOriginal: boolean;
+  compareOriginalLocked: boolean;
   onCompareOriginalChange: (active: boolean) => void;
+  onUnlockCompareOriginal: () => void;
   /** 每次按钮 / 快捷键设定缩放模式时递增，观片舱据此重置倍率与平移。 */
   viewportResetSeq: number;
   onViewportChange: (
@@ -245,16 +252,15 @@ export function StagePane({
     return v.mode === 'fit' ? fitScaleRef.current : v.mode === 'actual' ? 1 : v.scale;
   }, []);
 
-  // 温和的防丢失边界：允许把照片自由拖到画布任意位置，同时保证至少留有一小块在画布内（与桌面一致）
+  // 严格贴合照片边界的防丢失约束（与桌面 `clamp_pan_offset` 一致）：
+  // 某轴向画面小于等于视口时锁定居中（0），超过视口时正好停在边缘像素不露出大片空白。
   const clampPan = useCallback(
     (scale: number, x: number, y: number) => {
       if (!photoMeta) return { x: 0, y: 0 };
       const pw = photoMeta.width * scale;
       const ph = photoMeta.height * scale;
-      const keepX = Math.min(pw * 0.5, 64);
-      const keepY = Math.min(ph * 0.5, 64);
-      const maxX = Math.max(0, canvasPhysW * 0.5 + pw * 0.5 - keepX);
-      const maxY = Math.max(0, canvasPhysH * 0.5 + ph * 0.5 - keepY);
+      const maxX = Math.max(0, (pw - canvasPhysW) * 0.5);
+      const maxY = Math.max(0, (ph - canvasPhysH) * 0.5);
       return {
         x: Math.max(-maxX, Math.min(maxX, x)),
         y: Math.max(-maxY, Math.min(maxY, y)),
@@ -262,6 +268,21 @@ export function StagePane({
     },
     [photoMeta, canvasPhysW, canvasPhysH],
   );
+
+  /** 当前是否允许平移：仅在非 Fit 状态且画面至少有一侧超出视口时允许抓手平移（与桌面 `can_pan` 一致）。 */
+  const canPanNow = useCallback(() => {
+    if (!photoMeta) return false;
+    const v = viewRef.current;
+    if (v.mode === 'fit') return false;
+    const s = effectiveScale();
+    return photoMeta.width * s > canvasPhysW + 1 || photoMeta.height * s > canvasPhysH + 1;
+  }, [photoMeta, effectiveScale, canvasPhysW, canvasPhysH]);
+
+  const isPannable = (() => {
+    if (!photoMeta || zoomMode === 'fit') return false;
+    const s = zoomMode === 'actual' ? 1 : (customPct !== null ? customPct / 100 : effectiveScale());
+    return photoMeta.width * s > canvasPhysW + 1 || photoMeta.height * s > canvasPhysH + 1;
+  })();
 
   const scheduleSettle = useCallback(() => {
     if (settleTimerRef.current !== null) {
@@ -339,13 +360,35 @@ export function StagePane({
     [photoMeta, canvasPhysW, canvasPhysH, clampPan, commitView, effectiveScale],
   );
 
-  // 非被动 wheel 监听：触控板捏合 / Ctrl(⌘)+滚轮以指针为锚点连续缩放；放大状态下双指平移
+  // 阶梯缩放（⌘+ / ⌘-）：以观片舱中心为锚点缩放（与桌面 `zoom_step` 一致）
+  const lastZoomStepSeqRef = useRef(0);
+  useEffect(() => {
+    if (zoomStepReq.seq === 0 || zoomStepReq.seq === lastZoomStepSeqRef.current) return;
+    lastZoomStepSeqRef.current = zoomStepReq.seq;
+    const el = stageAreaRef.current;
+    if (!el || !photoMeta) return;
+    const rect = el.getBoundingClientRect();
+    zoomToScale(
+      effectiveScale() * zoomStepReq.factor,
+      rect.left + rect.width * 0.5,
+      rect.top + rect.height * 0.5,
+      'settled',
+    );
+  }, [zoomStepReq, photoMeta, effectiveScale, zoomToScale]);
+
+  // 非被动 wheel 监听：普通离散鼠标滚轮直接以光标为锚点缩放（与桌面一致）；
+  // 触控板捏合 / Ctrl(⌘)+滚轮缩放；仅放大超出视口时双指平滑平移。
   useEffect(() => {
     const el = stageAreaRef.current;
     if (!el || !photoMeta) return;
     const onWheel = (e: WheelEvent) => {
-      // 触控板捏合（Chromium / Firefox 派发 ctrlKey = true 的 wheel 事件，deltaY ≈ -100·ln(倍率变化)）
-      if (e.ctrlKey || e.metaKey) {
+      const isDiscreteMouseWheel =
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.deltaMode === 1 ||
+          (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY)));
+
+      if (e.ctrlKey || e.metaKey || isDiscreteMouseWheel) {
         e.preventDefault();
         let factor: number;
         if (e.deltaMode === 1) {
@@ -362,8 +405,8 @@ export function StagePane({
         return;
       }
 
-      const v = viewRef.current;
-      if (v.mode !== 'fit') {
+      if (canPanNow()) {
+        const v = viewRef.current;
         e.preventDefault();
         const curDpr = window.devicePixelRatio || 1;
         const clamped = clampPan(v.scale, v.panX - e.deltaX * curDpr, v.panY - e.deltaY * curDpr);
@@ -410,7 +453,7 @@ export function StagePane({
       el.removeEventListener('gesturechange', onGestureChange);
       el.removeEventListener('gestureend', onGestureEnd);
     };
-  }, [photoMeta, clampPan, commitView, effectiveScale, scheduleSettle, zoomToScale]);
+  }, [photoMeta, canPanNow, clampPan, commitView, effectiveScale, scheduleSettle, zoomToScale]);
 
   // 观片舱尺寸变化时，自由倍率 / 100% 下把平移重新夹回边界
   useEffect(() => {
@@ -552,17 +595,27 @@ export function StagePane({
                 </button>
               </div>
 
-              {/* 「原图」按住对比机械按键 */}
+              {/* 「原图」对比机械按键（按住瞬时对比；已通过 Y 锁定时点击解除） */}
               <button
                 type="button"
                 title={t('command.compare_original_tooltip')}
                 onPointerDown={(e) => {
+                  if (compareOriginalLocked) {
+                    onUnlockCompareOriginal();
+                    return;
+                  }
                   e.currentTarget.setPointerCapture(e.pointerId);
                   onCompareOriginalChange(true);
                 }}
-                onPointerUp={() => onCompareOriginalChange(false)}
-                onPointerCancel={() => onCompareOriginalChange(false)}
-                onLostPointerCapture={() => onCompareOriginalChange(false)}
+                onPointerUp={() => {
+                  if (!compareOriginalLocked) onCompareOriginalChange(false);
+                }}
+                onPointerCancel={() => {
+                  if (!compareOriginalLocked) onCompareOriginalChange(false);
+                }}
+                onLostPointerCapture={() => {
+                  if (!compareOriginalLocked) onCompareOriginalChange(false);
+                }}
                 className={`inline-flex h-[24px] shrink-0 items-center gap-1 px-2 text-xs font-medium cursor-pointer select-none ${
                   compareOriginal
                     ? 'instrument-keycap-active !rounded-control text-studio-fg'
@@ -685,20 +738,18 @@ export function StagePane({
             }
           }}
           onPointerDown={(e) => {
-            // 任何缩放档位（含「适应」）都允许左键按住自由拖动照片（与桌面 `on_mouse_down` 一致）；
-            // 从「适应」拖离中心即转为自由倍率，拖回正中心时 `commitView` 再吸附回「适应」。
-            if (!hasPhoto || e.button !== 0 || e.detail >= 2) {
+            // 适应视口模式下照片锁定居中，仅在放大超出视口时允许左键抓手平移（与桌面 `on_mouse_down` 一致）。
+            if (!hasPhoto || e.button !== 0 || e.detail >= 2 || !canPanNow()) {
               return;
             }
             const v = viewRef.current;
-            const fit = v.mode === 'fit';
             e.currentTarget.setPointerCapture(e.pointerId);
             setIsDragging(true);
             dragOriginRef.current = {
               startX: e.clientX,
               startY: e.clientY,
-              origX: fit ? 0 : v.panX,
-              origY: fit ? 0 : v.panY,
+              origX: v.panX,
+              origY: v.panY,
               scale: effectiveScale(),
             };
           }}
@@ -739,7 +790,7 @@ export function StagePane({
           className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-canvas ${
             hasPhoto ? 'bg-studio-stage' : 'bg-studio-bezel'
           } ${
-            hasPhoto
+            isPannable
               ? isDragging
                 ? 'cursor-grabbing'
                 : 'cursor-grab'
@@ -758,11 +809,15 @@ export function StagePane({
             }}
           />
 
-          {/* 按住「原图」对比时的恒定深炭 HUD 铭牌 */}
+          {/* 对比原图时的恒定深炭 HUD 铭牌（区分瞬时按住与 Y 锁定态） */}
           {hasPhoto && compareOriginal && (
             <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-canvas bg-studio-hud-bg px-2 py-1 text-[11px] font-semibold text-studio-hud-fg">
               <span className="h-[5px] w-[5px] rounded-full bg-studio-accent-red" />
-              <span className="font-mono-nums">{t('command.compare_original')}</span>
+              <span className="font-mono-nums">
+                {compareOriginalLocked
+                  ? t('command.compare_original_locked')
+                  : t('command.compare_original')}
+              </span>
             </div>
           )}
 

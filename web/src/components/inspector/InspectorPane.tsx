@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { ClipboardPaste, Copy, RotateCcw } from 'lucide-react';
 import type { EditState, ParamSpecs, RenderTransport, StockGallery } from '../../engine/types';
 import { useI18n } from '../../i18n';
@@ -115,6 +115,9 @@ export const InspectorPane = memo(function InspectorPane({
   onCopySettings,
   onPasteSettings,
   onResetAll,
+  onResetFilmSection,
+  onResetToneSection,
+  onResetPrintSection,
   presets,
   selectedPresetName,
   includeExposureInPreset,
@@ -143,6 +146,9 @@ export const InspectorPane = memo(function InspectorPane({
   onCopySettings: () => void;
   onPasteSettings: () => void;
   onResetAll: () => void;
+  onResetFilmSection: () => void;
+  onResetToneSection: () => void;
+  onResetPrintSection: () => void;
   presets: readonly PresetRecord[];
   selectedPresetName: string;
   includeExposureInPreset: boolean;
@@ -158,11 +164,64 @@ export const InspectorPane = memo(function InspectorPane({
   const isMac = isMacPlatform();
   const disabled = !hasPhoto || !state || !specs;
 
+  const [presetsOpen, setPresetsOpen] = useState(true);
+  const [filmOpen, setFilmOpen] = useState(true);
+  const [toneOpen, setToneOpen] = useState(true);
+  const [printOpen, setPrintOpen] = useState(true);
+
   const filmKind = state ? getActiveFilmKind(gallery, state.film.stock) : 'negative';
   const isReversal = filmKind === 'reversal';
   const isBw = filmKind === 'bw_negative';
   const isDirectNeg = Boolean(state && isDirectScanId(state.print.paper));
   const showSurface = Boolean(state && supportsPrintSurface(gallery, state));
+
+  const filmModified = Boolean(
+    !disabled &&
+      state &&
+      specs &&
+      (state.film.frame !== '135' ||
+        Math.abs(state.film.exposure - exposureBaseline) > 1e-6 ||
+        Math.abs(state.film.halation - specs.halation.default) > 1e-6 ||
+        Math.abs(state.film.grain - specs.grain.default) > 1e-6 ||
+        (isBw && state.film.bw_filter !== 'none') ||
+        (!isBw &&
+          (Math.abs(state.film.temperature - specs.wb.default) > 1e-6 ||
+            Math.abs(state.film.tint - specs.wb.default) > 1e-6))),
+  );
+  const toneModified = Boolean(
+    !disabled &&
+      state &&
+      (Math.abs(state.tone.highlights) > 1e-6 ||
+        Math.abs(state.tone.shadows) > 1e-6 ||
+        (!isBw &&
+          (Math.abs(state.tone.contrast) > 1e-6 ||
+            Math.abs(state.tone.saturation) > 1e-6 ||
+            Math.abs(state.tone.color_depth) > 1e-6))),
+  );
+  const printModified = Boolean(
+    !disabled &&
+      state &&
+      specs &&
+      !isReversal &&
+      ((showSurface && state.print.surface !== 'clean') ||
+        Math.abs(state.print.exposure) > 1e-6 ||
+        (isBw
+          ? Math.abs(state.print.bw_grade - specs.grade.default) > 1e-6
+          : Math.abs(state.print.cyan) > 1e-6 ||
+            Math.abs(state.print.magenta) > 1e-6 ||
+            Math.abs(state.print.yellow) > 1e-6)),
+  );
+
+  const renderSectionResetBtn = (onClick: () => void) => (
+    <StudioButton
+      onClick={onClick}
+      title={t('command.reset_section')}
+      aria-label={t('command.reset_section')}
+      className="h-[20px] px-1"
+    >
+      <RotateCcw className="h-[11px] w-[11px]" strokeWidth={1.75} />
+    </StudioButton>
+  );
 
   const kCopy = isMac ? '⌘⇧C' : 'Ctrl+Shift+C';
   const kPaste = isMac ? '⌘⇧V' : 'Ctrl+Shift+V';
@@ -353,12 +412,14 @@ export const InspectorPane = memo(function InspectorPane({
         {/* 66 px 极简直方图（完全局部订阅，零父树重渲染） */}
         <HistogramPanel transport={transport} hasPhoto={hasPhoto} themeKey={themeKey} />
 
-        {/* 预设平铺分组（直方图下方、胶片分组上方） */}
+        {/* 预设平铺分组（直方图下方、胶片分组上方，可折叠） */}
         <PresetSection
           presets={presets}
           selectedPresetName={selectedPresetName}
           includeExposure={includeExposureInPreset}
           disabled={disabled}
+          open={presetsOpen}
+          onToggleOpen={() => setPresetsOpen((v) => !v)}
           onSelectPreset={onSelectPreset}
           onOpenSaveDialog={onOpenSavePresetDialog}
           onRequestDeletePreset={onRequestDeletePreset}
@@ -368,8 +429,15 @@ export const InspectorPane = memo(function InspectorPane({
           onCopyRecipeLink={onCopyRecipeLink}
         />
 
-        {/* 胶片分组（负片 / 正片 / 黑白负片） */}
-        <PanelSection title={filmSectionTitle} divided>
+        {/* 胶片分组（负片 / 正片 / 黑白负片，可折叠 + 单组复位） */}
+        <PanelSection
+          title={filmSectionTitle}
+          divided
+          collapsible
+          open={filmOpen}
+          onToggle={() => setFilmOpen((v) => !v)}
+          trailing={filmModified ? renderSectionResetBtn(onResetFilmSection) : undefined}
+        >
           {/* 画幅 6 档两行等宽分段胶囊 */}
           <SwitchRow<EditState['film']['frame']>
             label={t('inspector.frame')}
@@ -471,7 +539,14 @@ export const InspectorPane = memo(function InspectorPane({
         </PanelSection>
 
         {/* 影调与色彩（D-43）：黑白负片只留高光、阴影（反差由反差号数承担），其余原值保留 */}
-        <PanelSection title={t('inspector.tone_section')} divided>
+        <PanelSection
+          title={t('inspector.tone_section')}
+          divided
+          collapsible
+          open={toneOpen}
+          onToggle={() => setToneOpen((v) => !v)}
+          trailing={toneModified ? renderSectionResetBtn(onResetToneSection) : undefined}
+        >
           {specs && state && (
             <>
               {!isBw && (
@@ -548,6 +623,9 @@ export const InspectorPane = memo(function InspectorPane({
           <PanelSection
             title={t('inspector.print')}
             divided
+            collapsible
+            open={printOpen}
+            onToggle={() => setPrintOpen((v) => !v)}
             trailing={
               <GlassBadge className="text-[9.5px]">{t('inspector.direct_scan_badge')}</GlassBadge>
             }
@@ -557,7 +635,14 @@ export const InspectorPane = memo(function InspectorPane({
             </div>
           </PanelSection>
         ) : isBw ? (
-          <PanelSection title={t('inspector.print')} divided>
+          <PanelSection
+            title={t('inspector.print')}
+            divided
+            collapsible
+            open={printOpen}
+            onToggle={() => setPrintOpen((v) => !v)}
+            trailing={printModified ? renderSectionResetBtn(onResetPrintSection) : undefined}
+          >
             {renderSurfaceRow()}
             {specs && state && (
               <>
@@ -592,9 +677,17 @@ export const InspectorPane = memo(function InspectorPane({
           <PanelSection
             title={t('inspector.print')}
             divided
+            collapsible
+            open={printOpen}
+            onToggle={() => setPrintOpen((v) => !v)}
             trailing={
-              isDirectNeg ? (
-                <GlassBadge className="text-[9.5px]">{t('inspector.direct_neg_scan')}</GlassBadge>
+              isDirectNeg || printModified ? (
+                <div className="flex items-center gap-1">
+                  {printModified && renderSectionResetBtn(onResetPrintSection)}
+                  {isDirectNeg && (
+                    <GlassBadge className="text-[9.5px]">{t('inspector.direct_neg_scan')}</GlassBadge>
+                  )}
+                </div>
               ) : undefined
             }
           >

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { FolderOpen, Image as ImageIcon, Lock, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { FsDirectoryHandle } from '../../storage/directory';
@@ -16,24 +16,70 @@ export interface FilmstripEntry {
 
 export const FilmstripPane = memo(function FilmstripPane({
   entries,
+  rawEntryCount,
   activeKey,
   directoryName,
   directoryWritable,
+  sortByTime,
+  dedupRawJpg,
   onSelectEntry,
   onOpenFolderClick,
   onAddPhotosClick,
   onClearEntries,
+  onToggleSort,
+  onToggleDedupRawJpg,
 }: {
   entries: readonly FilmstripEntry[];
+  rawEntryCount: number;
   activeKey: string | null;
   directoryName: string | null;
   directoryWritable: boolean;
+  sortByTime: boolean;
+  dedupRawJpg: boolean;
   onSelectEntry: (entry: FilmstripEntry) => void;
   onOpenFolderClick: () => void;
   onAddPhotosClick: () => void;
   onClearEntries: () => void;
+  onToggleSort: () => void;
+  onToggleDedupRawJpg: () => void;
 }) {
   const { t } = useI18n();
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const itemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  const activeIndex = activeKey ? entries.findIndex((e) => e.key === activeKey) : -1;
+  const countLabel =
+    activeIndex >= 0
+      ? t('browser.photo_progress', { current: activeIndex + 1, total: entries.length })
+      : t('browser.photo_count', { count: entries.length });
+
+  const headerTitle =
+    directoryName ?? (rawEntryCount > 0 ? t('browser.queue_title') : t('browser.title'));
+
+  // 键盘 ←/→ 或点击切换照片时，自动将当前缩略图平滑滚入可视区域（1:1 对齐桌面端）。
+  useEffect(() => {
+    if (!activeKey) return;
+    const el = itemRefs.current.get(activeKey);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }
+  }, [activeKey, entries]);
+
+  // 鼠标垂直滚轮自动转为横向滚动照片条（与 Lightroom / Capture One / 桌面端一致）。
+  useEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || e.deltaY === 0) return;
+      if (el.scrollWidth <= el.clientWidth) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [entries.length]);
+
+  const sortModeLabel = sortByTime ? t('browser.sort_time') : t('browser.sort_name');
 
   return (
     <section className="instrument-panel relative z-0 flex h-filmstrip w-full shrink-0 flex-row overflow-hidden">
@@ -43,10 +89,10 @@ export const FilmstripPane = memo(function FilmstripPane({
           <div className="flex min-w-0 items-center gap-1.5">
             <FolderOpen className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
             <span
-              title={directoryName ?? t('browser.title')}
+              title={headerTitle}
               className="min-w-0 flex-1 truncate text-xs font-semibold text-studio-fg"
             >
-              {directoryName ?? t('browser.title')}
+              {headerTitle}
             </span>
             {directoryName && !directoryWritable && (
               <span title={t('web.folder_readonly_tooltip')} className="shrink-0 text-studio-muted">
@@ -54,18 +100,43 @@ export const FilmstripPane = memo(function FilmstripPane({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono-nums text-[10.5px] text-studio-muted">
-              {t('browser.photo_count', { count: entries.length })}
-            </span>
-            {directoryName && directoryWritable && (
-              <span
-                title={t('web.folder_writable_tooltip')}
-                className="font-mono-nums truncate text-[10px] text-studio-tertiary"
-              >
-                · .spektrum
+          <div className="flex items-center justify-between gap-1">
+            <div className="flex min-w-0 items-center gap-1">
+              <span className="font-mono-nums truncate text-[10.5px] text-studio-muted">
+                {countLabel}
               </span>
-            )}
+              {directoryName && directoryWritable && (
+                <span
+                  title={t('web.folder_writable_tooltip')}
+                  className="font-mono-nums hidden shrink-0 text-[9.5px] text-studio-tertiary sm:inline"
+                >
+                  · .s
+                </span>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={onToggleSort}
+                title={t('browser.sort_toggle_tooltip', { mode: sortModeLabel })}
+                className="font-mono-nums rounded-badge px-1 py-[1px] text-[9.5px] text-studio-muted transition-colors hover:text-studio-fg cursor-pointer"
+              >
+                {sortModeLabel}
+              </button>
+              <button
+                type="button"
+                onClick={onToggleDedupRawJpg}
+                aria-pressed={dedupRawJpg}
+                title={dedupRawJpg ? t('browser.dedup_raw_jpg_on') : t('browser.dedup_raw_jpg_off')}
+                className={`font-mono-nums rounded-badge px-1 py-[1px] text-[9px] transition-colors cursor-pointer ${
+                  dedupRawJpg
+                    ? 'instrument-keycap-active font-semibold text-studio-fg'
+                    : 'text-studio-tertiary hover:text-studio-fg'
+                }`}
+              >
+                {t('browser.dedup_badge')}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -77,21 +148,21 @@ export const FilmstripPane = memo(function FilmstripPane({
             className="h-[24px] flex-1 justify-start px-1.5 text-[11px]"
           >
             <FolderOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-            <span className="truncate">{t('web.open_folder_short')}</span>
+            <span className="truncate">{t('browser.open_folder_short')}</span>
           </StudioButton>
           <StudioButton
             onClick={onAddPhotosClick}
-            title={t('web.add_photos')}
-            aria-label={t('web.add_photos')}
+            title={t('browser.add_photos')}
+            aria-label={t('browser.add_photos')}
             className="h-[24px] px-1.5"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
           </StudioButton>
-          {entries.length > 0 && (
+          {rawEntryCount > 0 && (
             <StudioButton
               onClick={onClearEntries}
-              title={t('web.clear_queue')}
-              aria-label={t('web.clear_queue')}
+              title={t('browser.clear_queue')}
+              aria-label={t('browser.clear_queue')}
               className="h-[24px] px-1.5"
             >
               <Trash2 className="h-3 w-3" strokeWidth={1.75} />
@@ -105,16 +176,26 @@ export const FilmstripPane = memo(function FilmstripPane({
       {/* 右侧横向照片条 */}
       {entries.length === 0 ? (
         <div className="flex min-w-0 flex-1 items-center gap-3 px-4">
-          <span className="truncate text-xs text-studio-muted">{t('web.filmstrip_empty')}</span>
+          <span className="truncate text-xs text-studio-muted">{t('browser.filmstrip_empty')}</span>
         </div>
       ) : (
-        <div className="studio-scroll flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 py-1.5">
+        <div
+          ref={stripRef}
+          className="studio-scroll flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-2 py-1.5"
+        >
           {entries.map((entry) => {
             const active = entry.key === activeKey;
             const tag = fileFormatTag(entry.file.name);
             return (
               <button
                 key={entry.key}
+                ref={(node) => {
+                  if (node) {
+                    itemRefs.current.set(entry.key, node);
+                  } else {
+                    itemRefs.current.delete(entry.key);
+                  }
+                }}
                 type="button"
                 title={
                   entry.hasSidecar

@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 import { useCallback, useRef } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 
 /**
  * 工业机械仪器基础 UI 原语（1:1 对齐 crates/spektrum-desktop/src/ui/）。
@@ -38,15 +39,21 @@ export function PaneHeader({
   );
 }
 
-/** 面板内平铺分组（12 px 统一左脊线；divided 时在上方绘 CNC 刻槽双线分隔）。 */
+/** 面板内平铺分组（12 px 统一左脊线；divided 时在上方绘 CNC 刻槽双线分隔；支持可选折叠）。 */
 export function PanelSection({
   title,
   divided = false,
+  collapsible = false,
+  open = true,
+  onToggle,
   trailing,
   children,
 }: {
   title: string;
   divided?: boolean;
+  collapsible?: boolean;
+  open?: boolean;
+  onToggle?: () => void;
   trailing?: ReactNode;
   children: ReactNode;
 }) {
@@ -54,10 +61,26 @@ export function PanelSection({
     <section className="flex w-full shrink-0 flex-col gap-2">
       {divided && <InstrumentDivider className="mb-1" />}
       <div className="flex min-h-[20px] shrink-0 items-center justify-between gap-2">
-        <h3 className="min-w-0 truncate text-xs font-semibold text-studio-muted">{title}</h3>
+        {collapsible && onToggle ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            className="flex min-w-0 items-center gap-1 text-left text-xs font-semibold text-studio-muted transition-colors hover:text-studio-fg cursor-pointer"
+          >
+            {open ? (
+              <ChevronDown className="h-[11px] w-[11px] shrink-0 text-studio-tertiary" strokeWidth={2} />
+            ) : (
+              <ChevronRight className="h-[11px] w-[11px] shrink-0 text-studio-tertiary" strokeWidth={2} />
+            )}
+            <span className="truncate">{title}</span>
+          </button>
+        ) : (
+          <h3 className="min-w-0 truncate text-xs font-semibold text-studio-muted">{title}</h3>
+        )}
         {trailing}
       </div>
-      {children}
+      {open && children}
     </section>
   );
 }
@@ -218,8 +241,12 @@ export function StudioSlider({
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+  const dragSessionRef = useRef<{ lastX: number; rawValue: number } | null>(null);
   const lastValueRef = useRef(value);
   lastValueRef.current = value;
+
+  const FINE_DRAG_SCALE = 0.2;
+  const THUMB_GRAB_RADIUS_PX = 12;
 
   const snap = useCallback(
     (raw: number) => {
@@ -231,15 +258,15 @@ export function StudioSlider({
     [min, max, step],
   );
 
-  const valueFromClientX = useCallback(
+  const rawValueFromClientX = useCallback(
     (clientX: number) => {
       const el = trackRef.current;
       if (!el) return value;
       const rect = el.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-      return snap(min + ratio * (max - min));
+      return min + ratio * (max - min);
     },
-    [min, max, snap, value],
+    [min, max, value],
   );
 
   const span = Math.max(1e-9, max - min);
@@ -268,22 +295,45 @@ export function StudioSlider({
       aria-disabled={disabled}
       onDoubleClick={(e) => {
         e.preventDefault();
+        draggingRef.current = false;
+        dragSessionRef.current = null;
         if (!disabled && onReset) onReset();
       }}
       onPointerDown={(e) => {
         if (disabled || e.button !== 0) return;
         if (e.detail >= 2) return;
+        const el = trackRef.current;
+        if (!el) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         draggingRef.current = true;
-        const next = valueFromClientX(e.clientX);
-        if (next !== lastValueRef.current) {
-          lastValueRef.current = next;
-          onPreview(next);
+        const rect = el.getBoundingClientRect();
+        const thumbClientX = rect.left + pos * rect.width;
+        const nearThumb = Math.abs(e.clientX - thumbClientX) <= THUMB_GRAB_RADIUS_PX;
+        if (nearThumb || e.altKey) {
+          // 抓在推子帽附近或按住 Alt 起拖：原地无跳变，同时彻底消除双击复位闪跳。
+          dragSessionRef.current = { lastX: e.clientX, rawValue: lastValueRef.current };
+        } else {
+          const raw = rawValueFromClientX(e.clientX);
+          dragSessionRef.current = { lastX: e.clientX, rawValue: raw };
+          const next = snap(raw);
+          if (next !== lastValueRef.current) {
+            lastValueRef.current = next;
+            onPreview(next);
+          }
         }
       }}
       onPointerMove={(e) => {
         if (!draggingRef.current || disabled) return;
-        const next = valueFromClientX(e.clientX);
+        const el = trackRef.current;
+        const session = dragSessionRef.current;
+        if (!el || !session) return;
+        const dx = e.clientX - session.lastX;
+        if (Math.abs(dx) < 1e-6) return;
+        const width = Math.max(1, el.getBoundingClientRect().width);
+        const speed = e.altKey ? FINE_DRAG_SCALE : 1;
+        session.lastX = e.clientX;
+        session.rawValue = Math.max(min, Math.min(max, session.rawValue + (dx / width) * span * speed));
+        const next = snap(session.rawValue);
         if (next !== lastValueRef.current) {
           lastValueRef.current = next;
           onPreview(next);
@@ -292,6 +342,7 @@ export function StudioSlider({
       onPointerUp={(e) => {
         if (!draggingRef.current) return;
         draggingRef.current = false;
+        dragSessionRef.current = null;
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
@@ -300,6 +351,7 @@ export function StudioSlider({
       onPointerCancel={() => {
         if (!draggingRef.current) return;
         draggingRef.current = false;
+        dragSessionRef.current = null;
         onCommit(lastValueRef.current);
       }}
       onKeyDown={(e) => {
@@ -316,6 +368,8 @@ export function StudioSlider({
         }
         if (next !== null) {
           e.preventDefault();
+          // 阻止事件冒泡至全局 window 快捷键，杜绝滑块聚焦时按 ←/→ 误切照片。
+          e.stopPropagation();
           onCommit(next);
         }
       }}

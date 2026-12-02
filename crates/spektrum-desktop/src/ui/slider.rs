@@ -1,15 +1,14 @@
-//! 精密机械推子滑块（`StudioSlider`）：基于 `gpui_kit::base::slider` 无头原语定制。
+//! 精密机械推子滑块视觉层（`StudioSlider`）：
 //!
 //! 视觉遵循 `docs/design/desktop-ui.md`（工业机械仪器风）：
-//! - 纯中性 CNC 深凹槽直轨（`4.5 px` 高、`2 px` 圆角 + 上暗下亮内倒角），彻底移除彩色渐变滑轨；
-//! - 垂直基准刻线 + 从基准到当前值的单色中性偏移段（银白 `#3D3D3D` / 暗钛 `#A3A3A3`）；
-//! - 立式小圆角矩形机械推子帽（`13 × 19 px`，圆角 `3 px`，顶边高光 + 细框 + `1 px` 短底影），
+//! - 纯中性 CNC 深凹槽直轨（`5 px` 高、`2.5 px` 圆角 + 上暗下亮内倒角），彻底移除彩色渐变滑轨；
+//! - 垂直基准刻线 + 从基准到当前值的单色偏移段（偏离基准时亮起正红信号条，归零复位消失）；
+//! - 立式小圆角矩形机械推子帽（`13 × 19 px`，圆角 `3 px`，顶边高光 + 细框 + `1.5 px` 短底影），
 //!   正中一道垂直精密准星刻线（基准位中性灰，偏离基准位变正红 `#C83322` / `#D83A28`）；
-//! - 完整保留 `SliderState` 键盘步进、拖拽事件、无障碍标签与 `--bench` 基准测试兼容性。
+//! - 指针拖拽（含 `Alt / Option` 1/5 慢速精调、抓帽无跳变、双击复位零闪跳）与键盘步进由 `ParamControl`
+//!   接管，同时实时同步 `SliderState` 以完整保留 `--bench` 基准测试兼容性。
 
-use gpui_kit::base::slider::{
-    Slider as BaseSlider, SliderIndicator, SliderState, SliderThumb, SliderTrack,
-};
+use gpui_kit::base::slider::SliderState;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -51,7 +50,7 @@ impl StudioSlider {
         self
     }
 
-    /// 是否偏离基准值（为 true 时推子帽正中准星刻线变为正红信号色）。
+    /// 是否偏离基准值（为 true 时推子帽正中准星刻线与偏移段变为正红信号色）。
     pub fn modified(mut self, modified: bool) -> Self {
         self.modified = modified;
         self
@@ -69,7 +68,7 @@ impl StudioSlider {
 }
 
 impl RenderOnce for StudioSlider {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
         let state = self.state.read(cx);
         let percentage = state.percentage();
@@ -78,7 +77,6 @@ impl RenderOnce for StudioSlider {
         let max_v = state.max_value();
         let span = (max_v - min_v).max(1e-6);
 
-        // 基准刻线位置：显式提供 baseline 时按其归一化位置，否则双向参数落在 0 位。
         let tick_pos = if let Some(base) = self.baseline {
             let norm = ((base - min_v) / span).clamp(0.0, 1.0);
             if norm > 0.01 && norm < 0.99 {
@@ -102,15 +100,6 @@ impl RenderOnce for StudioSlider {
 
         let fill_start = value_pos.min(anchor);
         let fill_end = 1.0 - value_pos.max(anchor);
-
-        let entity_id = self.state.entity_id();
-        let focus_handle = window
-            .use_keyed_state(("studio-slider-focus", entity_id), cx, |_, cx| {
-                cx.focus_handle()
-            })
-            .read(cx)
-            .clone();
-        let is_focused = focus_handle.is_focused(window);
         let opacity = if self.disabled { 0.45 } else { 1.0 };
 
         let track_shadows = vec![
@@ -139,10 +128,7 @@ impl RenderOnce for StudioSlider {
             tokens.text_tertiary
         };
 
-        // 13 × 19 px 立式小圆角矩形机械推子帽 + 居中垂直精密准星刻线。
-        let thumb = SliderThumb::new(&self.state)
-            .start(false)
-            .disabled(self.disabled)
+        let thumb = div()
             .absolute()
             .left(relative(value_pos))
             .top(px(-7.25))
@@ -157,7 +143,6 @@ impl RenderOnce for StudioSlider {
             .flex()
             .items_center()
             .justify_center()
-            .when(!self.disabled, |el| el.cursor_pointer())
             .child(
                 div()
                     .w(px(1.5))
@@ -166,64 +151,51 @@ impl RenderOnce for StudioSlider {
                     .bg(crosshair_color),
             );
 
-        BaseSlider::new(&self.state)
-            .disabled(self.disabled)
-            .when(!self.disabled || is_focused, |this| {
-                this.track_focus(&focus_handle.tab_stop(!self.disabled))
-            })
-            .when_some(self.accessibility_label, |this, label| {
-                this.accessibility_label(label)
-            })
+        let _ = self.accessibility_label;
+
+        div()
             .flex()
             .flex_1()
             .items_center()
             .justify_center()
             .w_full()
+            .h(px(22.0))
             .opacity(opacity)
             .bg(cx.theme().transparent)
+            .when(!self.disabled, |el| el.cursor_pointer())
             .child(
-                SliderTrack::new(&self.state)
-                    .disabled(self.disabled)
-                    .flex()
-                    .items_center()
-                    .h(px(22.0))
+                div()
+                    .relative()
                     .w_full()
-                    .flex_shrink_0()
-                    .when(!self.disabled, |el| el.cursor_pointer())
+                    .h(px(5.0))
+                    .rounded(px(2.5))
+                    .bg(tokens.slider_track)
+                    .border_1()
+                    .border_color(tokens.hairline_border)
+                    .shadow(track_shadows)
+                    .when_some(tick_pos, |track, tick| {
+                        track.child(
+                            div()
+                                .absolute()
+                                .left(relative(tick))
+                                .top(px(-3.0))
+                                .ml(px(-0.5))
+                                .w(px(1.0))
+                                .h(px(9.5))
+                                .bg(tokens.slider_tick),
+                        )
+                    })
                     .child(
-                        SliderIndicator::new(&self.state)
-                            .relative()
-                            .w_full()
-                            .h(px(5.0))
-                            .rounded(px(2.5))
-                            .bg(tokens.slider_track)
-                            .border_1()
-                            .border_color(tokens.hairline_border)
-                            .shadow(track_shadows)
-                            .when_some(tick_pos, |track, tick| {
-                                track.child(
-                                    div()
-                                        .absolute()
-                                        .left(relative(tick))
-                                        .top(px(-3.0))
-                                        .ml(px(-0.5))
-                                        .w(px(1.0))
-                                        .h(px(9.5))
-                                        .bg(tokens.slider_tick),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top(px(0.0))
-                                    .bottom(px(0.0))
-                                    .left(relative(fill_start))
-                                    .right(relative(fill_end))
-                                    .rounded(px(2.0))
-                                    .bg(fill_color),
-                            )
-                            .child(thumb),
-                    ),
+                        div()
+                            .absolute()
+                            .top(px(0.0))
+                            .bottom(px(0.0))
+                            .left(relative(fill_start))
+                            .right(relative(fill_end))
+                            .rounded(px(2.0))
+                            .bg(fill_color),
+                    )
+                    .child(thumb),
             )
     }
 }

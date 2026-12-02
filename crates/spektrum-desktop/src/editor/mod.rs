@@ -61,7 +61,9 @@ use crate::preview::{
     FrameReceiver, HistogramUpdated, PreviewPane, PreviewRenderer, ThumbnailBatch,
     ThumbnailReceiver, ThumbnailRenderer, ZoomChanged, ZoomMode, compute_auto_exposure,
 };
-use crate::settings::{AppSettings, AppearanceMode, StageMatTone};
+use crate::settings::{
+    AppSettings, AppearanceMode, StageMatTone, load_last_export_dir, save_last_export_dir,
+};
 use crate::sidecar::{LoadError, Sidecar, Target};
 use crate::theme::{
     self, FILM_PANEL_WIDTH_REMS, FILMSTRIP_HEIGHT_REMS, INSPECTOR_WIDTH_REMS,
@@ -72,8 +74,8 @@ use crate::ui::{
     PaneHeader, PanelSection, PillSwitch,
 };
 use browser::{
-    BrowserEntry, QuickFolder, QuickFolderKind, folder_display_name, photo_format_tag,
-    quick_access_folders, scan_directory,
+    BrowserEntry, FilmstripSort, entries_from_paths, folder_display_name, photo_format_tag,
+    scan_directory, visible_entry_indices,
 };
 use document::Document;
 use export_dialog::{ExportDialogState, ensure_extension, suggested_filename};
@@ -111,9 +113,23 @@ actions!(
         PrevPhoto,
         NextPhoto,
         ZoomFit,
-        ToggleZoom
+        ToggleZoom,
+        ZoomIn,
+        ZoomOut,
+        ToggleAllPanels
     ]
 );
+
+/// 左侧胶片工坊的快速分类筛选（标尺标签栏，方便直达相纸区免长距离滚动）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum StockFilter {
+    #[default]
+    All,
+    Negative,
+    Reversal,
+    Bw,
+    Paper,
+}
 
 /// 基准测试能拖的滑块（`--features bench`；拖哪个决定负片缓存和光晕低频图命中与否，D-21、D-43）。
 #[cfg_attr(not(feature = "bench"), allow(dead_code))]
@@ -446,13 +462,30 @@ pub struct Editor {
     filmstrip_open: bool,
     /// 按 `Tab` 沉浸收起面板前的显隐状态备份。
     panels_before_tab: Option<(bool, bool)>,
+    /// 按 `Shift+Tab` 收起全部三块工作面板前的显隐状态备份。
+    panels_before_shift_tab: Option<(bool, bool, bool)>,
     /// 是否正在通过键盘 `\` 按住查看原图。
     backslash_original: bool,
-    /// 底部照片条当前目录与条目数据。
+    /// 是否通过 `Y` 键锁定了原图对比视图。
+    original_locked: bool,
+    /// 左侧胶片工坊当前分类筛选。
+    stock_filter: StockFilter,
+    /// 右侧参数工坊四个分组的展开状态。
+    section_presets_open: bool,
+    section_film_open: bool,
+    section_tone_open: bool,
+    section_print_open: bool,
+    /// 底部纯粹横向照片条的滚动句柄、来源目录与条目数据。
+    filmstrip_scroll: ScrollHandle,
     browser_dir: Option<PathBuf>,
     browser_entries: Vec<BrowserEntry>,
     browser_error: Option<String>,
-    quick_folders: Vec<QuickFolder>,
+    /// 当前照片条是否由用户多选/多文件拖入构成的独立队列（为 true 时打开队列内照片不覆写为父目录）。
+    filmstrip_is_queue: bool,
+    filmstrip_sort: FilmstripSort,
+    dedup_raw_jpg: bool,
+    /// 上次导出选定的目录（跨次记忆，避免连续导出反复回根目录翻找）。
+    last_export_dir: Option<PathBuf>,
     /// 最近打开照片列表（`<用户目录>/recent.txt`）。
     recent_files: RecentFiles,
     /// 应用通用设置弹窗的视图实体（顶栏设置按钮与 ⌘, / Ctrl+, 均可呼出）。
@@ -574,7 +607,13 @@ impl Editor {
         // 固定预览尺寸（基准测试）时右栏必须在：拖的就是里面的滑块。
         let initial_inspector = fixed_preview.is_some() || app_settings.inspector_visible;
         let initial_filmstrip = fixed_preview.is_none() && app_settings.filmstrip_visible;
-        let quick_folders = quick_access_folders();
+        let filmstrip_sort = if app_settings.filmstrip_sort_by_time {
+            FilmstripSort::Time
+        } else {
+            FilmstripSort::Name
+        };
+        let dedup_raw_jpg = app_settings.dedup_raw_jpg;
+        let last_export_dir = load_last_export_dir();
         let recent_files = RecentFiles::load();
 
         let thumb_receive = cx.spawn(async move |this, cx| {
@@ -629,11 +668,22 @@ impl Editor {
             inspector_open: initial_inspector,
             filmstrip_open: initial_filmstrip,
             panels_before_tab: None,
+            panels_before_shift_tab: None,
             backslash_original: false,
+            original_locked: false,
+            stock_filter: StockFilter::All,
+            section_presets_open: true,
+            section_film_open: true,
+            section_tone_open: true,
+            section_print_open: true,
+            filmstrip_scroll: ScrollHandle::new(),
             browser_dir: None,
             browser_entries: Vec::new(),
             browser_error: None,
-            quick_folders,
+            filmstrip_is_queue: false,
+            filmstrip_sort,
+            dedup_raw_jpg,
+            last_export_dir,
             recent_files,
             settings_page,
             _prompt: None,
@@ -749,7 +799,7 @@ impl Editor {
         cx.notify();
     }
 
-    /// 按 `Tab` 一键收起/恢复左侧胶片栏与底部照片条，供小屏或沉浸审片使用。
+    /// 按 `Tab` 一键收起/恢复左侧胶片栏与底部照片条，供小屏或全览调参使用。
     fn toggle_panels_tab(&mut self, cx: &mut Context<Self>) {
         if self.fixed_preview.is_some() {
             return;
@@ -766,6 +816,41 @@ impl Editor {
             self.filmstrip_open = prev_filmstrip;
         }
         self.refresh_stale_thumbnails(cx);
+        cx.notify();
+    }
+
+    /// 按 `Shift+Tab` 一键收起/恢复全部三块工作面板（左栏 + 底条 + 右栏），进入纯净审片模式。
+    pub fn toggle_all_panels_shift_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fixed_preview.is_some() {
+            return;
+        }
+        if self.sidebar_open || self.filmstrip_open || self.inspector_open {
+            self.panels_before_shift_tab =
+                Some((self.sidebar_open, self.filmstrip_open, self.inspector_open));
+            self.sidebar_open = false;
+            self.filmstrip_open = false;
+            self.inspector_open = false;
+            self.focus_handle.focus(window, cx);
+        } else {
+            let (s, f, i) = self.panels_before_shift_tab.unwrap_or((true, true, true));
+            self.sidebar_open = s;
+            self.filmstrip_open = f;
+            self.inspector_open = i;
+        }
+        self.refresh_stale_thumbnails(cx);
+        cx.notify();
+    }
+
+    /// 按 `Y` 键锁定/解除原图对比（与 `\` 按住瞬时对比并存）。
+    fn toggle_original_lock(&mut self, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        self.original_locked = !self.original_locked;
+        self.backslash_original = false;
+        let show = self.original_locked;
+        self.preview
+            .update(cx, |pane, cx| pane.set_show_original(show, cx));
         cx.notify();
     }
 
@@ -819,34 +904,76 @@ impl Editor {
         self.step_photo(1, window, cx);
     }
 
+    /// 按当前排序与 RAW+JPG 去重设置返回底部照片条应展示的条目索引列表。
+    fn visible_filmstrip_indices(&self) -> Vec<usize> {
+        visible_entry_indices(
+            &self.browser_entries,
+            self.filmstrip_sort,
+            self.dedup_raw_jpg,
+        )
+    }
+
+    /// 把当前打开的照片卡片滚入底部照片条可视区域内。
+    fn scroll_active_filmstrip_into_view(&self) {
+        let Some(current) = self.document.as_ref().map(Document::path) else {
+            return;
+        };
+        let visible = self.visible_filmstrip_indices();
+        let Some(pos) = visible
+            .iter()
+            .position(|&idx| self.browser_entries[idx].path.as_path() == current)
+        else {
+            return;
+        };
+        // 单张卡片宽 84 px + 间距 6 px = 90 px，起始左内边距 8 px。
+        let stride = 90.0_f32;
+        let card_left = 8.0 + pos as f32 * stride;
+        let card_right = card_left + 84.0;
+        let viewport_w = self.filmstrip_scroll.bounds().size.width.as_f32();
+        if viewport_w <= 1.0 {
+            return;
+        }
+        let current_offset = self.filmstrip_scroll.offset();
+        let scroll_left = -current_offset.x.as_f32();
+        let scroll_right = scroll_left + viewport_w;
+        let target_scroll = if card_left < scroll_left + 8.0 {
+            (card_left - 8.0).max(0.0)
+        } else if card_right > scroll_right - 8.0 {
+            (card_right - viewport_w + 8.0).max(0.0)
+        } else {
+            return;
+        };
+        let max_scroll = self.filmstrip_scroll.max_offset().x.as_f32().max(0.0);
+        let clamped = target_scroll.clamp(0.0, max_scroll);
+        self.filmstrip_scroll
+            .set_offset(point(px(-clamped), current_offset.y));
+    }
+
     fn step_photo(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         if self.opening.is_some() {
             return;
         }
-        let photos: Vec<&PathBuf> = self
-            .browser_entries
-            .iter()
-            .filter(|e| !e.is_dir)
-            .map(|e| &e.path)
-            .collect();
-        if photos.is_empty() {
+        let visible = self.visible_filmstrip_indices();
+        if visible.is_empty() {
             return;
         }
         let target = match self.document.as_ref().map(Document::path) {
             Some(current) => {
-                let pos = photos.iter().position(|p| p.as_path() == current);
+                let pos = visible
+                    .iter()
+                    .position(|&idx| self.browser_entries[idx].path.as_path() == current);
                 match pos {
                     Some(idx) => {
                         let next = idx as isize + delta;
-                        if next < 0 || next >= photos.len() as isize {
+                        if next < 0 || next >= visible.len() as isize {
                             return;
                         }
-                        photos[next as usize].clone()
+                        self.browser_entries[visible[next as usize]].path.clone()
                     }
-                    None => photos[0].clone(),
+                    None => self.browser_entries[visible[0]].path.clone(),
                 }
             }
-            None => photos[0].clone(),
+            None => self.browser_entries[visible[0]].path.clone(),
         };
         self.open_path(target, window, cx);
     }
@@ -877,7 +1004,28 @@ impl Editor {
         cx.notify();
     }
 
-    /// 处理外部拖入窗口的照片文件或文件夹。
+    /// 阶梯放大（⌘+ / Ctrl+）。
+    pub fn zoom_in(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        self.preview.update(cx, |pane, cx| pane.zoom_step(1.25, cx));
+        cx.notify();
+    }
+
+    /// 阶梯缩小（⌘- / Ctrl-）。
+    pub fn zoom_out(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        self.preview.update(cx, |pane, cx| pane.zoom_step(0.8, cx));
+        cx.notify();
+    }
+
+    /// 处理外部拖入窗口的照片文件或文件夹：
+    /// - 拖入文件夹：载入该目录并打开首张可见照片；
+    /// - 拖入多张照片：构成独立照片队列并打开第 1 张（不再丢弃其余文件）；
+    /// - 拖入单张照片：打开该照片并自动载入其父目录。
     fn on_drop_paths(
         &mut self,
         paths: &ExternalPaths,
@@ -892,40 +1040,73 @@ impl Editor {
                 self.open_browser_dir(path.clone(), cx);
                 if !self.filmstrip_open {
                     self.filmstrip_open = true;
+                }
+                let visible = self.visible_filmstrip_indices();
+                if let Some(&first_idx) = visible.first() {
+                    let first_path = self.browser_entries[first_idx].path.clone();
+                    self.open_path(first_path, window, cx);
+                } else {
                     cx.notify();
                 }
                 return;
             }
-            if path.is_file() && photo_format_tag(path).is_some() {
-                self.open_path(path.clone(), window, cx);
-                return;
-            }
+        }
+        let photo_paths: Vec<PathBuf> = paths
+            .paths()
+            .iter()
+            .filter(|p| p.is_file() && photo_format_tag(p).is_some())
+            .cloned()
+            .collect();
+        if photo_paths.len() > 1 {
+            self.open_file_queue(photo_paths, false, window, cx);
+            return;
+        }
+        if let Some(only) = photo_paths.into_iter().next() {
+            self.filmstrip_is_queue = false;
+            self.open_path(only, window, cx);
+            return;
         }
         if let Some(first) = paths.paths().first()
             && first.is_file()
         {
+            self.filmstrip_is_queue = false;
             self.open_path(first.clone(), window, cx);
         }
     }
 
-    /// 工作台未聚焦文本输入框时的单键暗房快捷键：`\` 按住看原图、`←/→` 切图、`Tab` 收起/展开面板。
+    /// 工作台未聚焦文本输入框时的单键暗房快捷键：
+    /// `\` 按住瞬时看原图、`Y` 锁定/解除原图、`Z` 适应↔100%、`←/→` 切图、`Tab` 收起左/底栏、`Shift+Tab` 收起全三栏。
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let mods = &event.keystroke.modifiers;
         if mods.platform || mods.control || mods.alt {
             return;
         }
         match event.keystroke.key.as_str() {
-            "\\" if !event.is_held => {
-                if self.document.is_some() {
+            "\\" if !event.is_held && !mods.shift => {
+                if self.document.is_some() && !self.original_locked {
                     self.backslash_original = true;
                     self.preview
                         .update(cx, |pane, cx| pane.set_show_original(true, cx));
                     cx.notify();
                 }
             }
-            "left" => self.prev_photo(window, cx),
-            "right" => self.next_photo(window, cx),
-            "tab" => self.toggle_panels_tab(cx),
+            "y" if !event.is_held && !mods.shift => self.toggle_original_lock(cx),
+            "z" if !event.is_held && !mods.shift => self.toggle_zoom(window, cx),
+            "left" if !mods.shift => self.prev_photo(window, cx),
+            "right" if !mods.shift => self.next_photo(window, cx),
+            "tab" => {
+                if mods.shift {
+                    self.toggle_all_panels_shift_tab(window, cx);
+                } else {
+                    self.toggle_panels_tab(cx);
+                }
+            }
+            "escape" => {
+                if self.original_locked {
+                    self.toggle_original_lock(cx);
+                }
+                self.focus_handle.focus(window, cx);
+            }
             _ => {}
         }
     }
@@ -933,13 +1114,15 @@ impl Editor {
     fn on_key_up(&mut self, event: &KeyUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
         if event.keystroke.key.as_str() == "\\" && self.backslash_original {
             self.backslash_original = false;
-            self.preview
-                .update(cx, |pane, cx| pane.set_show_original(false, cx));
+            if !self.original_locked {
+                self.preview
+                    .update(cx, |pane, cx| pane.set_show_original(false, cx));
+            }
             cx.notify();
         }
     }
 
-    /// 打开系统文件夹选择器以在左侧文件栏浏览。
+    /// 打开系统文件夹选择器以在底部照片条载入该目录（若目录含照片则自动打开首张）。
     fn open_folder_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.activate(true);
         let paths = cx.prompt_for_paths(PathPromptOptions {
@@ -958,7 +1141,17 @@ impl Editor {
                 }
             };
             if let Some(dir) = dir {
-                let _ = this.update_in(cx, |this, _, cx| this.open_browser_dir(dir, cx));
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.open_browser_dir(dir, cx);
+                    if !this.filmstrip_open {
+                        this.filmstrip_open = true;
+                    }
+                    let visible = this.visible_filmstrip_indices();
+                    if let Some(&first_idx) = visible.first() {
+                        let first_path = this.browser_entries[first_idx].path.clone();
+                        this.open_path(first_path, window, cx);
+                    }
+                });
             }
         }));
     }
@@ -972,7 +1165,8 @@ impl Editor {
     }
 
     fn open_browser_dir(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
-        let same_dir = self.browser_dir.as_ref() == Some(&dir);
+        let same_dir = !self.filmstrip_is_queue && self.browser_dir.as_ref() == Some(&dir);
+        self.filmstrip_is_queue = false;
         match scan_directory(&dir) {
             Ok(entries) => {
                 if !same_dir {
@@ -996,6 +1190,101 @@ impl Editor {
         cx.notify();
     }
 
+    /// 用多选或拖入的照片路径建立（或追加）底部独立照片队列，并打开首张新照片。
+    fn open_file_queue(
+        &mut self,
+        paths: Vec<PathBuf>,
+        append: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let incoming = entries_from_paths(&paths);
+        if incoming.is_empty() {
+            return;
+        }
+        let first_new = incoming[0].path.clone();
+        if append && !self.browser_entries.is_empty() {
+            for entry in incoming {
+                if !self.browser_entries.iter().any(|e| e.path == entry.path) {
+                    self.browser_entries.push(entry);
+                }
+            }
+        } else {
+            self.clear_filmstrip_thumbnails();
+            self.browser_entries = incoming;
+        }
+        self.browser_dir = None;
+        self.browser_error = None;
+        self.filmstrip_is_queue = true;
+        if !self.filmstrip_open {
+            self.filmstrip_open = true;
+        }
+        self.load_missing_filmstrip_thumbs(cx);
+        if !append || self.document.is_none() {
+            self.open_path(first_new, window, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    fn clear_filmstrip_queue(&mut self, cx: &mut Context<Self>) {
+        self.clear_filmstrip_thumbnails();
+        self.browser_dir = None;
+        self.browser_entries.clear();
+        self.browser_error = None;
+        self.filmstrip_is_queue = false;
+        cx.notify();
+    }
+
+    fn toggle_filmstrip_sort(&mut self, cx: &mut Context<Self>) {
+        self.filmstrip_sort = self.filmstrip_sort.toggle();
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        settings.filmstrip_sort_by_time = self.filmstrip_sort == FilmstripSort::Time;
+        cx.set_global(settings);
+        settings.save();
+        self.scroll_active_filmstrip_into_view();
+        cx.notify();
+    }
+
+    fn toggle_dedup_raw_jpg(&mut self, cx: &mut Context<Self>) {
+        self.dedup_raw_jpg = !self.dedup_raw_jpg;
+        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+        settings.dedup_raw_jpg = self.dedup_raw_jpg;
+        cx.set_global(settings);
+        settings.save();
+        self.scroll_active_filmstrip_into_view();
+        cx.notify();
+    }
+
+    /// 底部「+」按钮：多选照片追加到当前照片条队列。
+    fn add_photos_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.opening.is_some() {
+            return;
+        }
+        cx.activate(true);
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(t!("command.open_dialog_button").into()),
+        });
+        self._prompt = Some(cx.spawn_in(window, async move |this, cx| {
+            let chosen = match paths.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => Vec::new(),
+                Ok(Err(error)) => {
+                    log::error!("添加照片对话框出错: {error:#}");
+                    Vec::new()
+                }
+            };
+            if !chosen.is_empty() {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.open_file_queue(chosen, true, window, cx);
+                });
+            }
+        }));
+    }
+
     /// 在后台异步为当前照片条里尚未缓存缩略图的照片生成轻量小图，逐张返回刷新。
     fn load_missing_filmstrip_thumbs(&mut self, cx: &mut Context<Self>) {
         if self.fixed_preview.is_some() {
@@ -1004,7 +1293,7 @@ impl Editor {
         let pending: Vec<PathBuf> = self
             .browser_entries
             .iter()
-            .filter(|e| !e.is_dir && !self.filmstrip_thumbs.contains_key(&e.path))
+            .filter(|e| !self.filmstrip_thumbs.contains_key(&e.path))
             .map(|e| e.path.clone())
             .collect();
         if pending.is_empty() {
@@ -1049,27 +1338,7 @@ impl Editor {
         }));
     }
 
-    fn navigate_browser_home(&mut self, cx: &mut Context<Self>) {
-        self.clear_filmstrip_thumbnails();
-        self.browser_dir = None;
-        self.browser_entries.clear();
-        self.browser_error = None;
-        self.quick_folders = quick_access_folders();
-        cx.notify();
-    }
-
-    fn navigate_browser_up(&mut self, cx: &mut Context<Self>) {
-        let Some(parent) = self
-            .browser_dir
-            .as_ref()
-            .and_then(|dir| dir.parent().map(PathBuf::from))
-        else {
-            return;
-        };
-        self.open_browser_dir(parent, cx);
-    }
-
-    /// 弹出系统的打开对话框，选好以后打开。正在打开别的照片时什么也不做。
+    /// 弹出系统的打开对话框（支持单选或多选照片）：单选自动载入所在目录，多选建立照片队列。
     pub fn open_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.opening.is_some() {
             return;
@@ -1078,20 +1347,27 @@ impl Editor {
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
-            multiple: false,
+            multiple: true,
             prompt: Some(t!("command.open_dialog_button").into()),
         });
         self._prompt = Some(cx.spawn_in(window, async move |this, cx| {
-            let path = match paths.await {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
-                Ok(Ok(None)) | Err(_) => None,
+            let chosen = match paths.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => Vec::new(),
                 Ok(Err(error)) => {
                     log::error!("打开对话框出错: {error:#}");
-                    None
+                    Vec::new()
                 }
             };
-            if let Some(path) = path {
-                let _ = this.update_in(cx, |this, window, cx| this.open_path(path, window, cx));
+            if chosen.len() > 1 {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.open_file_queue(chosen, false, window, cx);
+                });
+            } else if let Some(path) = chosen.into_iter().next() {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.filmstrip_is_queue = false;
+                    this.open_path(path, window, cx);
+                });
             }
         }));
     }
@@ -1339,6 +1615,7 @@ impl Editor {
         self.clear_thumbnails();
         self.auto_exposure_task = None;
         self.backslash_original = false;
+        self.original_locked = false;
         self.control(Param::NegativeExposure)
             .update(cx, |ctrl, cx| {
                 ctrl.set_action_loading(false, cx);
@@ -1346,7 +1623,9 @@ impl Editor {
             });
         self.warn_missing_stocks(&state, window, cx);
         let photo_path_for_recent = sidecar.is_some().then(|| photo.path.clone());
-        let photo_parent = if sidecar.is_some() {
+        let in_current_queue =
+            self.filmstrip_is_queue && self.browser_entries.iter().any(|e| e.path == photo.path);
+        let photo_parent = if sidecar.is_some() && !in_current_queue {
             photo
                 .path
                 .parent()
@@ -1376,6 +1655,7 @@ impl Editor {
         } else {
             cx.notify();
         }
+        self.scroll_active_filmstrip_into_view();
         if auto_meter {
             self.run_auto_exposure_with_mode(true, window, cx);
         } else {
@@ -1605,6 +1885,131 @@ impl Editor {
             // 黑白相纸和彩色相纸分开存，切换黑白/彩色胶片互不覆盖（film-data.md 第 5.3 节）。
             StockKind::BwPaper => state.print.bw_paper = id,
         }
+        self.commit(state, window, cx);
+    }
+
+    /// 一键解锁手动锁定的彩色相纸，并立即按当前负片恢复推荐相纸（D-34）。
+    fn unlock_paper(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        if !document.paper_locked() {
+            return;
+        }
+        document.set_paper_locked(false);
+        let mut state = document.state().clone();
+        state.print.paper = self.library.recommended_paper(&state.film.stock);
+        self.commit(state, window, cx);
+        window.push_notification(Notification::info(t!("inspector.paper_unlocked_toast")), cx);
+    }
+
+    fn film_section_modified(&self) -> bool {
+        let Some(doc) = &self.document else {
+            return false;
+        };
+        let s = doc.state();
+        let def = edit::Film::default();
+        let is_bw = self.is_bw_state(s);
+        s.film.frame != def.frame
+            || (s.film.exposure - doc.baseline_exposure()).abs() > 1e-6
+            || (s.film.halation - def.halation).abs() > 1e-6
+            || (s.film.grain - def.grain).abs() > 1e-6
+            || (is_bw && s.film.bw_filter != def.bw_filter)
+            || (!is_bw
+                && ((s.film.temperature - def.temperature).abs() > 1e-6
+                    || (s.film.tint - def.tint).abs() > 1e-6))
+    }
+
+    fn tone_section_modified(&self) -> bool {
+        let Some(doc) = &self.document else {
+            return false;
+        };
+        let s = doc.state();
+        let is_bw = self.is_bw_state(s);
+        s.tone.highlights.abs() > 1e-6
+            || s.tone.shadows.abs() > 1e-6
+            || (!is_bw
+                && (s.tone.contrast.abs() > 1e-6
+                    || s.tone.saturation.abs() > 1e-6
+                    || s.tone.color_depth.abs() > 1e-6))
+    }
+
+    fn print_section_modified(&self) -> bool {
+        let Some(doc) = &self.document else {
+            return false;
+        };
+        let s = doc.state();
+        if self.is_reversal_state(s) {
+            return false;
+        }
+        let def = edit::Print::default();
+        let is_bw = self.is_bw_state(s);
+        let surface_mod = self.supports_print_surface(s) && s.print.surface != def.surface;
+        surface_mod
+            || s.print.exposure.abs() > 1e-6
+            || if is_bw {
+                (s.print.bw_grade - def.bw_grade).abs() > 1e-6
+            } else {
+                s.print.cyan.abs() > 1e-6
+                    || s.print.magenta.abs() > 1e-6
+                    || s.print.yellow.abs() > 1e-6
+            }
+    }
+
+    fn reset_film_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.document else {
+            return;
+        };
+        let mut state = doc.state().clone();
+        let def = edit::Film::default();
+        let is_bw = self.is_bw_state(&state);
+        state.film.frame = def.frame;
+        state.film.exposure = doc.baseline_exposure();
+        state.film.halation = def.halation;
+        state.film.grain = def.grain;
+        if is_bw {
+            state.film.bw_filter = def.bw_filter;
+        } else {
+            state.film.temperature = def.temperature;
+            state.film.tint = def.tint;
+        }
+        self.show_values(&state, window, cx);
+        self.commit(state, window, cx);
+    }
+
+    fn reset_tone_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.document else {
+            return;
+        };
+        let mut state = doc.state().clone();
+        if self.is_bw_state(&state) {
+            state.tone.highlights = 0.0;
+            state.tone.shadows = 0.0;
+        } else {
+            state.tone = edit::Tone::default();
+        }
+        self.show_values(&state, window, cx);
+        self.commit(state, window, cx);
+    }
+
+    fn reset_print_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.document else {
+            return;
+        };
+        let mut state = doc.state().clone();
+        let def = edit::Print::default();
+        if self.supports_print_surface(&state) {
+            state.print.surface = def.surface;
+        }
+        state.print.exposure = def.exposure;
+        if self.is_bw_state(&state) {
+            state.print.bw_grade = def.bw_grade;
+        } else {
+            state.print.cyan = def.cyan;
+            state.print.magenta = def.magenta;
+            state.print.yellow = def.yellow;
+        }
+        self.show_values(&state, window, cx);
         self.commit(state, window, cx);
     }
 
@@ -2084,11 +2489,18 @@ impl Editor {
         let Some(document) = &self.document else {
             return;
         };
-        let dir = document
-            .path()
-            .parent()
+        let dir = self
+            .last_export_dir
+            .as_ref()
             .filter(|p| p.is_dir())
-            .map(PathBuf::from)
+            .cloned()
+            .or_else(|| {
+                document
+                    .path()
+                    .parent()
+                    .filter(|p| p.is_dir())
+                    .map(PathBuf::from)
+            })
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         let suggested = suggested_filename(document.path(), format);
         let save_rx = cx.prompt_for_new_path(&dir, Some(&suggested));
@@ -2104,6 +2516,10 @@ impl Editor {
             };
             if let Some(output_path) = chosen {
                 let _ = this.update_in(cx, |editor, window, cx| {
+                    if let Some(parent) = output_path.parent().filter(|p| p.is_dir()) {
+                        editor.last_export_dir = Some(parent.to_path_buf());
+                        save_last_export_dir(parent);
+                    }
                     editor.start_background_export(format, space, output_path, window, cx);
                 });
             }
@@ -2742,13 +3158,43 @@ impl Editor {
         } else {
             t!("inspector.print_medium")
         };
-        let mut print_media = PanelSection::new(print_title).divided();
-        if is_reversal {
-            print_media = print_media.trailing(process_badge("SCAN"));
+        let paper_locked =
+            !is_reversal && !is_bw && self.document.as_ref().is_some_and(Document::paper_locked);
+        let print_badge = if is_reversal {
+            process_badge("SCAN")
         } else if is_bw {
-            print_media = print_media.trailing(process_badge("B&W"));
+            process_badge("B&W")
         } else {
-            print_media = print_media.trailing(process_badge("RA-4"));
+            process_badge("RA-4")
+        };
+        let print_trailing: AnyElement = if paper_locked {
+            let tip: SharedString = t!("inspector.paper_locked_tooltip").into();
+            h_flex()
+                .items_center()
+                .gap_1()
+                .child(
+                    h_flex()
+                        .id("unlock-paper-btn")
+                        .items_center()
+                        .gap_1()
+                        .px_1p5()
+                        .py(px(1.5))
+                        .rounded(tokens.badge_radius)
+                        .instrument_surface(InstrumentTier::Keycap, cx)
+                        .cursor_pointer()
+                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                        .on_click(cx.listener(|this, _, window, cx| this.unlock_paper(window, cx)))
+                        .child(div().size(px(4.5)).rounded_full().bg(tokens.accent_red))
+                        .child(studio_icon(LucideIcon::Lock).size(px(10.0)).text_color(fg)),
+                )
+                .child(print_badge)
+                .into_any_element()
+        } else {
+            print_badge.into_any_element()
+        };
+        let mut print_media = PanelSection::new(print_title).trailing(print_trailing);
+        if self.stock_filter == StockFilter::All {
+            print_media = print_media.divided();
         }
         let print_media =
             if is_bw {
@@ -2807,6 +3253,74 @@ impl Editor {
                     )
             };
 
+        let filter = self.stock_filter;
+        let show_neg = matches!(filter, StockFilter::All | StockFilter::Negative);
+        let show_rev = matches!(filter, StockFilter::All | StockFilter::Reversal);
+        let show_bw = matches!(filter, StockFilter::All | StockFilter::Bw);
+        let show_paper = matches!(filter, StockFilter::All | StockFilter::Paper);
+
+        // 标尺分类筛选栏（遵循 design-system.md §5.4：底沿 CNC 刻槽 + 激活项下方 2 px 正红短标尺杠）。
+        let filter_tabs = [
+            (StockFilter::All, t!("inspector.stock_filter_all")),
+            (StockFilter::Negative, t!("inspector.stock_filter_negative")),
+            (StockFilter::Reversal, t!("inspector.stock_filter_reversal")),
+            (StockFilter::Bw, t!("inspector.stock_filter_bw")),
+            (StockFilter::Paper, t!("inspector.stock_filter_paper")),
+        ];
+        let filter_bar = v_flex()
+            .flex_none()
+            .w_full()
+            .child(
+                h_flex()
+                    .w_full()
+                    .px_2()
+                    .h(px(28.0))
+                    .items_stretch()
+                    .children(
+                        filter_tabs
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, (tab, label))| {
+                                let active = filter == tab;
+                                v_flex()
+                                    .id(("stock-filter-tab", i))
+                                    .relative()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .text_size(px(10.5))
+                                    .when(active, |el| el.font_semibold().text_color(fg))
+                                    .when(!active, |el| {
+                                        el.font_medium()
+                                            .text_color(muted_fg)
+                                            .hover(move |s| s.text_color(fg))
+                                    })
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if this.stock_filter != tab {
+                                            this.stock_filter = tab;
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child(label)
+                                    .when(active, |el| {
+                                        el.child(
+                                            div()
+                                                .absolute()
+                                                .bottom_0()
+                                                .left_2()
+                                                .right_2()
+                                                .h(px(2.0))
+                                                .rounded_t(px(1.0))
+                                                .bg(tokens.accent_red),
+                                        )
+                                    })
+                            }),
+                    ),
+            )
+            .child(InstrumentDivider::horizontal());
+
         InstrumentSurface::panel()
             .flex()
             .flex_col()
@@ -2815,6 +3329,7 @@ impl Editor {
             .min_h_0()
             .overflow_hidden()
             .child(header)
+            .child(filter_bar)
             .child(
                 v_flex()
                     .id("film-stocks-scroll")
@@ -2825,10 +3340,10 @@ impl Editor {
                     .pb_3()
                     .gap_3p5()
                     .overflow_y_scrollbar()
-                    .child(negatives)
-                    .child(reversals)
-                    .child(bw_negatives)
-                    .child(print_media),
+                    .when(show_neg, |col| col.child(negatives))
+                    .when(show_rev, |col| col.child(reversals))
+                    .when(show_bw, |col| col.child(bw_negatives))
+                    .when(show_paper, |col| col.child(print_media)),
             )
     }
 
@@ -2899,7 +3414,11 @@ impl Editor {
                                                 .text_size(px(11.0))
                                                 .font_semibold()
                                                 .text_color(tokens.hud_overlay_text)
-                                                .child(t!("command.compare_original")),
+                                                .child(if self.original_locked {
+                                                    t!("command.compare_original_locked")
+                                                } else {
+                                                    t!("command.compare_original")
+                                                }),
                                         ),
                                 )
                             }),
@@ -3150,25 +3669,33 @@ impl Editor {
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _, _, cx| {
-                                this.preview
-                                    .update(cx, |pane, cx| pane.set_show_original(true, cx));
-                                cx.notify();
+                                if this.original_locked {
+                                    this.toggle_original_lock(cx);
+                                } else {
+                                    this.preview
+                                        .update(cx, |pane, cx| pane.set_show_original(true, cx));
+                                    cx.notify();
+                                }
                             }),
                         )
                         .on_mouse_up(
                             MouseButton::Left,
                             cx.listener(|this, _, _, cx| {
-                                this.preview
-                                    .update(cx, |pane, cx| pane.set_show_original(false, cx));
-                                cx.notify();
+                                if !this.original_locked {
+                                    this.preview
+                                        .update(cx, |pane, cx| pane.set_show_original(false, cx));
+                                    cx.notify();
+                                }
                             }),
                         )
                         .on_mouse_up_out(
                             MouseButton::Left,
                             cx.listener(|this, _, _, cx| {
-                                this.preview
-                                    .update(cx, |pane, cx| pane.set_show_original(false, cx));
-                                cx.notify();
+                                if !this.original_locked {
+                                    this.preview
+                                        .update(cx, |pane, cx| pane.set_show_original(false, cx));
+                                    cx.notify();
+                                }
                             }),
                         )
                         .when(showing_original, |row| {
@@ -3418,13 +3945,30 @@ impl Editor {
                             .child(format_chip("JPEG · PNG")),
                     )
                     .child(
-                        Button::new("open-empty")
-                            .primary()
-                            .small()
-                            .icon(studio_icon(LucideIcon::FileImage))
-                            .label(t!("command.open"))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.open_dialog(window, cx)),
+                        h_flex()
+                            .flex_wrap()
+                            .items_center()
+                            .justify_center()
+                            .gap_2()
+                            .child(
+                                Button::new("open-empty")
+                                    .primary()
+                                    .small()
+                                    .icon(studio_icon(LucideIcon::FileImage))
+                                    .label(t!("command.open"))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_dialog(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("open-folder-empty")
+                                    .outline()
+                                    .small()
+                                    .icon(IconName::FolderOpen)
+                                    .label(t!("browser.open_folder"))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_folder_dialog(window, cx)
+                                    })),
                             ),
                     )
                     .when(!recent_paths.is_empty(), |card| {
@@ -3583,9 +4127,42 @@ impl Editor {
             t!("inspector.negative")
         };
 
+        let film_modified = self.film_section_modified();
+        let tone_modified = self.tone_section_modified();
+        let print_modified = self.print_section_modified();
+
+        let reset_section_btn = |id: &'static str,
+                                 handler: fn(&mut Self, &mut Window, &mut Context<Self>),
+                                 cx: &mut Context<Self>| {
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .compact()
+                .icon(studio_icon(LucideIcon::RotateCcw).size(px(11.0)))
+                .accessibility_label(t!("command.reset_section"))
+                .tooltip(t!("command.reset_section"))
+                .on_click(cx.listener(move |this, _, window, cx| handler(this, window, cx)))
+        };
+
         // 影调与色彩（D-43）：黑白负片只留高光、阴影，反差由印放节的反差号数承担，色彩两项隐藏（原值保留）。
-        let tone_section = PanelSection::new(t!("inspector.tone_section"))
+        let mut tone_section = PanelSection::new(t!("inspector.tone_section"))
             .divided()
+            .collapsible(
+                "toggle-section-tone",
+                self.section_tone_open,
+                cx.listener(|this, _, _, cx| {
+                    this.section_tone_open = !this.section_tone_open;
+                    cx.notify();
+                }),
+            );
+        if tone_modified {
+            tone_section = tone_section.trailing(reset_section_btn(
+                "reset-tone-section",
+                Self::reset_tone_section,
+                cx,
+            ));
+        }
+        let tone_section = tone_section
             .when(!is_bw, |section| {
                 section.child(self.control(Param::Contrast).clone())
             })
@@ -3600,6 +4177,14 @@ impl Editor {
         let print_section = if is_reversal {
             PanelSection::new(t!("inspector.print"))
                 .divided()
+                .collapsible(
+                    "toggle-section-print",
+                    self.section_print_open,
+                    cx.listener(|this, _, _, cx| {
+                        this.section_print_open = !this.section_print_open;
+                        cx.notify();
+                    }),
+                )
                 .trailing(
                     InstrumentSurface::badge()
                         .px_1p5()
@@ -3619,8 +4204,24 @@ impl Editor {
                 )
         } else if is_bw {
             // 黑白：纸面质感 + 印放曝光 + 反差号数，不显示青、品、黄滤色（原值保留，第 22.7 / 25.2 节）。
-            PanelSection::new(t!("inspector.print"))
+            let mut section = PanelSection::new(t!("inspector.print"))
                 .divided()
+                .collapsible(
+                    "toggle-section-print",
+                    self.section_print_open,
+                    cx.listener(|this, _, _, cx| {
+                        this.section_print_open = !this.section_print_open;
+                        cx.notify();
+                    }),
+                );
+            if print_modified {
+                section = section.trailing(reset_section_btn(
+                    "reset-print-section",
+                    Self::reset_print_section,
+                    cx,
+                ));
+            }
+            section
                 .child(self.render_print_surface_row(cx))
                 .child(self.control(Param::PrintExposure).clone())
                 .child(self.control(Param::BwGrade).clone())
@@ -3630,15 +4231,38 @@ impl Editor {
                 .as_ref()
                 .is_some_and(|doc| is_direct_scan_id(&doc.state().print.paper));
             let supports_surface = self.active_supports_print_surface();
-            let mut section = PanelSection::new(t!("inspector.print")).divided();
-            if is_direct_neg {
+            let mut section = PanelSection::new(t!("inspector.print"))
+                .divided()
+                .collapsible(
+                    "toggle-section-print",
+                    self.section_print_open,
+                    cx.listener(|this, _, _, cx| {
+                        this.section_print_open = !this.section_print_open;
+                        cx.notify();
+                    }),
+                );
+            if is_direct_neg || print_modified {
                 section = section.trailing(
-                    InstrumentSurface::badge()
-                        .px_1p5()
-                        .py(px(1.0))
-                        .text_size(px(9.5))
-                        .text_color(muted_fg)
-                        .child(t!("inspector.direct_neg_scan")),
+                    h_flex()
+                        .items_center()
+                        .gap_1()
+                        .when(print_modified, |row| {
+                            row.child(reset_section_btn(
+                                "reset-print-section",
+                                Self::reset_print_section,
+                                cx,
+                            ))
+                        })
+                        .when(is_direct_neg, |row| {
+                            row.child(
+                                InstrumentSurface::badge()
+                                    .px_1p5()
+                                    .py(px(1.0))
+                                    .text_size(px(9.5))
+                                    .text_color(muted_fg)
+                                    .child(t!("inspector.direct_neg_scan")),
+                            )
+                        }),
                 );
             }
             section
@@ -3663,6 +4287,22 @@ impl Editor {
                 )
         };
 
+        let mut film_section = PanelSection::new(film_section_title).divided().collapsible(
+            "toggle-section-film",
+            self.section_film_open,
+            cx.listener(|this, _, _, cx| {
+                this.section_film_open = !this.section_film_open;
+                cx.notify();
+            }),
+        );
+        if film_modified {
+            film_section = film_section.trailing(reset_section_btn(
+                "reset-film-section",
+                Self::reset_film_section,
+                cx,
+            ));
+        }
+
         let body = v_flex()
             .id("inspector-adjust")
             .flex_1()
@@ -3675,6 +4315,14 @@ impl Editor {
             .child(self.histogram.clone())
             .child(
                 PanelSection::new(t!("preset.section"))
+                    .collapsible(
+                        "toggle-section-presets",
+                        self.section_presets_open,
+                        cx.listener(|this, _, _, cx| {
+                            this.section_presets_open = !this.section_presets_open;
+                            cx.notify();
+                        }),
+                    )
                     .trailing(
                         h_flex()
                             .items_center()
@@ -3726,8 +4374,7 @@ impl Editor {
                     ),
             )
             .child(
-                PanelSection::new(film_section_title)
-                    .divided()
+                film_section
                     .child(self.render_frame_row(cx))
                     .when(is_bw, |section| {
                         section.child(self.render_lens_filter_row(cx))
@@ -3970,17 +4617,45 @@ impl Editor {
         let mono_font = theme.mono_font_family.clone();
 
         let current_doc_path = self.document.as_ref().map(Document::path);
-        let can_go_up = self
-            .browser_dir
-            .as_ref()
-            .and_then(|dir| dir.parent())
-            .is_some();
-        let header_title: SharedString = self
-            .browser_dir
-            .as_deref()
-            .map(folder_display_name)
-            .unwrap_or_else(|| t!("browser.title").into());
-        let photo_count = self.browser_entries.iter().filter(|e| !e.is_dir).count();
+        let visible_indices = self.visible_filmstrip_indices();
+        let total_photos = visible_indices.len();
+        let active_pos = current_doc_path.and_then(|current| {
+            visible_indices
+                .iter()
+                .position(|&idx| self.browser_entries[idx].path.as_path() == current)
+        });
+
+        let header_title: SharedString = if let Some(dir) = self.browser_dir.as_deref() {
+            folder_display_name(dir)
+        } else if self.filmstrip_is_queue && !self.browser_entries.is_empty() {
+            t!("browser.queue_title").into()
+        } else {
+            t!("browser.title").into()
+        };
+
+        let count_text: SharedString = match active_pos {
+            Some(pos) => t!(
+                "browser.photo_progress",
+                current = pos + 1,
+                total = total_photos
+            )
+            .into(),
+            None => t!("browser.photo_count", count = total_photos).into(),
+        };
+
+        let sort_mode_label = match self.filmstrip_sort {
+            FilmstripSort::Name => t!("browser.sort_name"),
+            FilmstripSort::Time => t!("browser.sort_time"),
+        };
+        let sort_tooltip: SharedString =
+            t!("browser.sort_toggle_tooltip", mode = sort_mode_label).into();
+        let dedup_tooltip: SharedString = if self.dedup_raw_jpg {
+            t!("browser.dedup_raw_jpg_on").into()
+        } else {
+            t!("browser.dedup_raw_jpg_off").into()
+        };
+        let dedup_active = self.dedup_raw_jpg;
+        let has_entries = !self.browser_entries.is_empty();
 
         let left_controls = v_flex()
             .flex_none()
@@ -3998,7 +4673,11 @@ impl Editor {
                             .items_center()
                             .gap_1p5()
                             .min_w_0()
-                            .child(Icon::new(IconName::Folder).xsmall().text_color(muted_fg))
+                            .child(
+                                Icon::new(IconName::FolderOpen)
+                                    .xsmall()
+                                    .text_color(muted_fg),
+                            )
                             .child(
                                 div()
                                     .flex_1()
@@ -4011,15 +4690,74 @@ impl Editor {
                             ),
                     )
                     .child(
-                        div()
-                            .font_family(mono_font.clone())
-                            .text_size(px(10.5))
-                            .text_color(muted_fg)
-                            .child(if self.browser_dir.is_some() {
-                                t!("browser.photo_count", count = photo_count)
-                            } else {
-                                t!("browser.quick_folders")
-                            }),
+                        h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .font_family(mono_font.clone())
+                                    .text_size(px(10.5))
+                                    .text_color(muted_fg)
+                                    .child(count_text),
+                            )
+                            .child(
+                                h_flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .id("filmstrip-sort-toggle")
+                                            .px_1()
+                                            .py(px(1.0))
+                                            .rounded(tokens.badge_radius)
+                                            .cursor_pointer()
+                                            .font_family(mono_font.clone())
+                                            .text_size(px(9.5))
+                                            .text_color(muted_fg)
+                                            .hover(move |s| s.text_color(fg))
+                                            .tooltip(move |window, cx| {
+                                                Tooltip::new(sort_tooltip.clone()).build(window, cx)
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_filmstrip_sort(cx)
+                                            }))
+                                            .child(match self.filmstrip_sort {
+                                                FilmstripSort::Name => t!("browser.sort_name"),
+                                                FilmstripSort::Time => t!("browser.sort_time"),
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("filmstrip-dedup-toggle")
+                                            .px_1()
+                                            .py(px(1.0))
+                                            .rounded(tokens.badge_radius)
+                                            .cursor_pointer()
+                                            .font_family(mono_font.clone())
+                                            .text_size(px(9.0))
+                                            .when(dedup_active, |el| {
+                                                el.instrument_surface(
+                                                    InstrumentTier::KeycapActive,
+                                                    cx,
+                                                )
+                                                .font_semibold()
+                                                .text_color(fg)
+                                            })
+                                            .when(!dedup_active, |el| {
+                                                el.text_color(tokens.text_tertiary)
+                                                    .hover(move |s| s.text_color(fg))
+                                            })
+                                            .tooltip(move |window, cx| {
+                                                Tooltip::new(dedup_tooltip.clone())
+                                                    .build(window, cx)
+                                            })
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_dedup_raw_jpg(cx)
+                                            }))
+                                            .child(t!("browser.dedup_badge")),
+                                    ),
+                            ),
                     ),
             )
             .child(
@@ -4027,36 +4765,43 @@ impl Editor {
                     .items_center()
                     .gap_0p5()
                     .child(
-                        Button::new("filmstrip-home")
-                            .ghost()
-                            .xsmall()
-                            .icon(studio_icon(LucideIcon::House).xsmall())
-                            .accessibility_label(t!("browser.quick_access"))
-                            .tooltip(t!("browser.quick_access"))
-                            .disabled(self.browser_dir.is_none())
-                            .on_click(cx.listener(|this, _, _, cx| this.navigate_browser_home(cx))),
-                    )
-                    .child(
-                        Button::new("filmstrip-up")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::ArrowUp)
-                            .accessibility_label(t!("browser.parent_folder"))
-                            .tooltip(t!("browser.parent_folder"))
-                            .disabled(!can_go_up)
-                            .on_click(cx.listener(|this, _, _, cx| this.navigate_browser_up(cx))),
-                    )
-                    .child(
                         Button::new("filmstrip-open-folder")
                             .ghost()
                             .xsmall()
+                            .compact()
+                            .flex_1()
                             .icon(IconName::FolderOpen)
+                            .label(t!("browser.open_folder_short"))
                             .accessibility_label(t!("browser.open_folder"))
                             .tooltip(t!("browser.open_folder"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_folder_dialog(window, cx)
                             })),
-                    ),
+                    )
+                    .child(
+                        Button::new("filmstrip-add-photos")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::Plus)
+                            .accessibility_label(t!("browser.add_photos"))
+                            .tooltip(t!("browser.add_photos"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.add_photos_dialog(window, cx)
+                            })),
+                    )
+                    .when(has_entries, |row| {
+                        row.child(
+                            Button::new("filmstrip-clear-queue")
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Delete)
+                                .accessibility_label(t!("browser.clear_queue"))
+                                .tooltip(t!("browser.clear_queue"))
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.clear_filmstrip_queue(cx)),
+                                ),
+                        )
+                    }),
             );
 
         let strip_body: AnyElement = if let Some(error) = &self.browser_error {
@@ -4084,251 +4829,183 @@ impl Editor {
                         ),
                 )
                 .into_any_element()
-        } else if self.browser_dir.is_some() {
-            if self.browser_entries.is_empty() {
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .px_4()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted_fg)
-                            .child(t!("browser.empty_folder")),
-                    )
-                    .child(
-                        Button::new("filmstrip-empty-choose")
-                            .outline()
-                            .xsmall()
-                            .icon(IconName::FolderOpen)
-                            .label(t!("browser.open_folder"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_folder_dialog(window, cx)
-                            })),
-                    )
-                    .into_any_element()
-            } else {
-                h_flex()
-                    .id("filmstrip-scroll")
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .px_2()
-                    .py_1p5()
-                    .gap_1p5()
-                    .items_center()
-                    .overflow_x_scrollbar()
-                    .children(self.browser_entries.iter().enumerate().map(|(idx, entry)| {
-                        let is_active = !entry.is_dir
-                            && current_doc_path.is_some_and(|p| p == entry.path.as_path());
-                        let is_dir = entry.is_dir;
-                        let entry_path = entry.path.clone();
-                        let name = entry.name.clone();
-                        let format_tag = entry.format_tag;
-                        let has_sidecar = entry.has_sidecar;
-                        let thumb = (!is_dir)
-                            .then(|| self.filmstrip_thumbs.get(&entry.path))
-                            .flatten();
-
-                        if is_dir {
-                            v_flex()
-                                .id(("filmstrip-item", idx))
-                                .flex_none()
-                                .w(px(76.0))
-                                .h(px(76.0))
-                                .p_1()
-                                .gap_1()
-                                .items_center()
-                                .justify_center()
-                                .instrument_surface(InstrumentTier::Keycap, cx)
-                                .cursor_pointer()
-                                .hover(move |s| s.border_color(hover_border))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.open_browser_dir(entry_path.clone(), cx);
-                                }))
-                                .child(
-                                    Icon::new(IconName::Folder)
-                                        .size(px(18.0))
-                                        .text_color(muted_fg),
-                                )
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .truncate()
-                                        .text_center()
-                                        .text_size(px(10.0))
-                                        .text_color(fg)
-                                        .child(name),
-                                )
-                                .into_any_element()
-                        } else {
-                            let tip_name = name.clone();
-                            v_flex()
-                                .id(("filmstrip-item", idx))
-                                .relative()
-                                .flex_none()
-                                .w(px(84.0))
-                                .h(px(78.0))
-                                .p_1()
-                                .gap_1()
-                                .items_center()
-                                .overflow_hidden()
-                                .instrument_surface(
-                                    if is_active {
-                                        InstrumentTier::KeycapActive
-                                    } else {
-                                        InstrumentTier::Keycap
-                                    },
-                                    cx,
-                                )
-                                .rounded(tokens.control_radius)
-                                .cursor_pointer()
-                                .tooltip(move |window, cx| {
-                                    Tooltip::new(tip_name.clone()).build(window, cx)
-                                })
-                                .when(!is_active, |card| {
-                                    card.hover(move |s| s.border_color(hover_border))
-                                })
-                                .when(is_active, |card| {
-                                    card.child(
-                                        div()
-                                            .absolute()
-                                            .left_0()
-                                            .top(px(3.0))
-                                            .bottom(px(3.0))
-                                            .w(px(2.5))
-                                            .rounded_r(px(1.5))
-                                            .bg(tokens.accent_red),
-                                    )
-                                })
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    if !this
-                                        .document
-                                        .as_ref()
-                                        .is_some_and(|d| d.path() == entry_path.as_path())
-                                    {
-                                        this.open_path(entry_path.clone(), window, cx);
-                                    }
-                                }))
-                                .child(
-                                    div()
-                                        .relative()
-                                        .w_full()
-                                        .h(px(52.0))
-                                        .rounded(tokens.segment_radius)
-                                        .overflow_hidden()
-                                        .bg(tokens.stage_surface)
-                                        .border_1()
-                                        .border_color(tokens.hairline_border)
-                                        .child(match thumb {
-                                            Some(t) => render_thumb_tile_canvas(
-                                                t.image.clone(),
-                                                t.size,
-                                                px(3.0),
-                                            )
-                                            .into_any_element(),
-                                            None => v_flex()
-                                                .size_full()
-                                                .items_center()
-                                                .justify_center()
-                                                .child(
-                                                    studio_icon(LucideIcon::Image)
-                                                        .xsmall()
-                                                        .text_color(tokens.text_tertiary),
-                                                )
-                                                .into_any_element(),
-                                        })
-                                        .when_some(format_tag, |frame, tag| {
-                                            frame.child(
-                                                div()
-                                                    .absolute()
-                                                    .bottom_0p5()
-                                                    .left_0p5()
-                                                    .px_1()
-                                                    .rounded(px(2.5))
-                                                    .bg(tokens.hud_overlay_fill)
-                                                    .font_family(mono_font.clone())
-                                                    .text_size(px(8.0))
-                                                    .line_height(relative(1.2))
-                                                    .text_color(tokens.hud_overlay_text)
-                                                    .child(tag),
-                                            )
-                                        })
-                                        .when(has_sidecar, |frame| {
-                                            frame.child(
-                                                div()
-                                                    .absolute()
-                                                    .top_1()
-                                                    .right_1()
-                                                    .size(px(5.0))
-                                                    .rounded_full()
-                                                    .bg(tokens.accent_red),
-                                            )
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .truncate()
-                                        .text_center()
-                                        .text_size(px(10.0))
-                                        .when(is_active, |el| el.font_semibold())
-                                        .text_color(if is_active { fg } else { muted_fg })
-                                        .child(name),
-                                )
-                                .into_any_element()
-                        }
-                    }))
-                    .into_any_element()
-            }
-        } else {
-            // 尚未选定目录时，横向展示本机快捷目录。
+        } else if visible_indices.is_empty() {
             h_flex()
-                .id("filmstrip-quick-scroll")
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .px_3()
-                .gap_2()
+                .px_4()
                 .items_center()
-                .overflow_x_scrollbar()
-                .children(self.quick_folders.iter().enumerate().map(|(idx, folder)| {
-                    let path = folder.path.clone();
-                    let label = match folder.kind {
-                        QuickFolderKind::Pictures => t!("browser.folder_pictures"),
-                        QuickFolderKind::Desktop => t!("browser.folder_desktop"),
-                        QuickFolderKind::Downloads => t!("browser.folder_downloads"),
-                        QuickFolderKind::Home => t!("browser.folder_home"),
-                    };
-                    h_flex()
-                        .id(("filmstrip-quick", idx))
-                        .flex_none()
-                        .items_center()
-                        .gap_1p5()
-                        .px_2p5()
-                        .py_1p5()
-                        .instrument_surface(InstrumentTier::Keycap, cx)
-                        .cursor_pointer()
-                        .hover(move |s| s.border_color(hover_border))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_browser_dir(path.clone(), cx);
-                        }))
-                        .child(Icon::new(IconName::Folder).xsmall().text_color(muted_fg))
-                        .child(div().text_xs().text_color(fg).child(label))
-                }))
+                .gap_3()
                 .child(
-                    Button::new("filmstrip-welcome-open")
-                        .outline()
-                        .xsmall()
-                        .icon(IconName::FolderOpen)
-                        .label(t!("browser.open_folder"))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.open_folder_dialog(window, cx)),
-                        ),
+                    div()
+                        .text_xs()
+                        .text_color(muted_fg)
+                        .child(if self.browser_dir.is_some() {
+                            t!("browser.empty_folder")
+                        } else {
+                            t!("browser.filmstrip_empty")
+                        }),
                 )
+                .into_any_element()
+        } else {
+            let scroll_handle = self.filmstrip_scroll.clone();
+            h_flex()
+                .id("filmstrip-scroll")
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .px_2()
+                .py_1p5()
+                .gap_1p5()
+                .items_center()
+                .track_scroll(&self.filmstrip_scroll)
+                .overflow_x_scrollbar()
+                .on_scroll(move |event: &ScrollEvent, _, _| {
+                    // 鼠标垂直滚轮自动转为横向滚动照片条（与 Lightroom / Capture One 习惯一致）。
+                    let delta = match event.delta {
+                        ScrollDelta::Lines(lines) => {
+                            if lines.x.abs() > 1e-4 {
+                                lines.x * 48.0
+                            } else {
+                                lines.y * 48.0
+                            }
+                        }
+                        ScrollDelta::Pixels(pixels) => {
+                            let px_x = pixels.x.as_f32();
+                            let px_y = pixels.y.as_f32();
+                            if px_x.abs() > px_y.abs() {
+                                return;
+                            }
+                            px_y
+                        }
+                    };
+                    if delta.abs() < 1e-4 {
+                        return;
+                    }
+                    let current = scroll_handle.offset();
+                    let max_scroll = scroll_handle.max_offset().x.as_f32().max(0.0);
+                    let next_x = (current.x.as_f32() + delta).clamp(-max_scroll, 0.0);
+                    scroll_handle.set_offset(point(px(next_x), current.y));
+                })
+                .children(visible_indices.into_iter().map(|idx| {
+                    let entry = &self.browser_entries[idx];
+                    let is_active = current_doc_path.is_some_and(|p| p == entry.path.as_path());
+                    let entry_path = entry.path.clone();
+                    let name = entry.name.clone();
+                    let format_tag = entry.format_tag;
+                    let has_sidecar = entry.has_sidecar;
+                    let thumb = self.filmstrip_thumbs.get(&entry.path);
+                    let tip_name = name.clone();
+
+                    v_flex()
+                        .id(("filmstrip-item", idx))
+                        .relative()
+                        .flex_none()
+                        .w(px(84.0))
+                        .h(px(78.0))
+                        .p_1()
+                        .gap_1()
+                        .items_center()
+                        .overflow_hidden()
+                        .instrument_surface(
+                            if is_active {
+                                InstrumentTier::KeycapActive
+                            } else {
+                                InstrumentTier::Keycap
+                            },
+                            cx,
+                        )
+                        .rounded(tokens.control_radius)
+                        .cursor_pointer()
+                        .tooltip(move |window, cx| Tooltip::new(tip_name.clone()).build(window, cx))
+                        .when(!is_active, |card| {
+                            card.hover(move |s| s.border_color(hover_border))
+                        })
+                        .when(is_active, |card| {
+                            card.child(
+                                div()
+                                    .absolute()
+                                    .left_0()
+                                    .top(px(3.0))
+                                    .bottom(px(3.0))
+                                    .w(px(2.5))
+                                    .rounded_r(px(1.5))
+                                    .bg(tokens.accent_red),
+                            )
+                        })
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if !this
+                                .document
+                                .as_ref()
+                                .is_some_and(|d| d.path() == entry_path.as_path())
+                            {
+                                this.open_path(entry_path.clone(), window, cx);
+                            }
+                        }))
+                        .child(
+                            div()
+                                .relative()
+                                .w_full()
+                                .h(px(52.0))
+                                .rounded(tokens.segment_radius)
+                                .overflow_hidden()
+                                .bg(tokens.stage_surface)
+                                .border_1()
+                                .border_color(tokens.hairline_border)
+                                .child(match thumb {
+                                    Some(t) => {
+                                        render_thumb_tile_canvas(t.image.clone(), t.size, px(3.0))
+                                            .into_any_element()
+                                    }
+                                    None => v_flex()
+                                        .size_full()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(
+                                            studio_icon(LucideIcon::Image)
+                                                .xsmall()
+                                                .text_color(tokens.text_tertiary),
+                                        )
+                                        .into_any_element(),
+                                })
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .bottom_0p5()
+                                        .left_0p5()
+                                        .px_1()
+                                        .rounded(px(2.5))
+                                        .bg(tokens.hud_overlay_fill)
+                                        .font_family(mono_font.clone())
+                                        .text_size(px(8.0))
+                                        .line_height(relative(1.2))
+                                        .text_color(tokens.hud_overlay_text)
+                                        .child(format_tag),
+                                )
+                                .when(has_sidecar, |frame| {
+                                    frame.child(
+                                        div()
+                                            .absolute()
+                                            .top_1()
+                                            .right_1()
+                                            .size(px(5.0))
+                                            .rounded_full()
+                                            .bg(tokens.accent_red),
+                                    )
+                                }),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .truncate()
+                                .text_center()
+                                .text_size(px(10.0))
+                                .when(is_active, |el| el.font_semibold())
+                                .text_color(if is_active { fg } else { muted_fg })
+                                .child(name),
+                        )
+                }))
                 .into_any_element()
         };
 
