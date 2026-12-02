@@ -32,6 +32,9 @@ use crate::protocol::{
     HistogramDto, HistorySnapshotDto, IncomingRawMeta, ParamSpecsDto, PhotoMetaDto, TomlLoadDto,
     export_exif_recipe_names, is_raw_candidate, parse_toml_outcome,
 };
+use crate::viewport::{
+    ViewTransform, fit_scale, fit_viewport_size, full_view_blit, full_view_display, visible_rects,
+};
 
 const AUTO_EXPOSURE_MAX_SIDE: u32 = 512;
 
@@ -1501,20 +1504,7 @@ impl WebEngine {
         view: ViewTransform,
     ) -> Option<(wgpu::Texture, BlitRect, u32, u32)> {
         let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
-        let pw = f64::from(photo_size.width);
-        let ph = f64::from(photo_size.height);
-        let shown_w = pw * view.scale;
-        let shown_h = ph * view.scale;
-        let fully_inside =
-            shown_w <= f64::from(canvas_w) + 0.5 && shown_h <= f64::from(canvas_h) + 0.5;
-        let display = if fully_inside {
-            Size::new(
-                (shown_w.round() as u32).clamp(1, photo_size.width.max(1)),
-                (shown_h.round() as u32).clamp(1, photo_size.height.max(1)),
-            )
-        } else {
-            fit_viewport_size(photo_size, canvas_w, canvas_h)
-        };
+        let (display, actual_size) = full_view_display(photo_size, canvas_w, canvas_h, view.scale);
 
         // 拖动 / 捏合中（Interactive）：照片与参数没变、上一帧最多放大 2 倍就够用时直接复用；
         // 停手（Settled）：只复用同尺寸的满分辨率结果。
@@ -1557,28 +1547,13 @@ impl WebEngine {
             rendered.texture
         };
 
-        let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
-        let mut dst = vis.dst_rect(canvas_w, canvas_h);
-        // 整张照片按原尺寸显示时，起点对齐物理像素，避免 Blit 半像素重采样发虚。
-        if fully_inside && texture.width() == display.width && texture.height() == display.height {
-            let cw = f64::from(canvas_w);
-            let ch = f64::from(canvas_h);
-            let left = vis.photo_left.round();
-            let top = vis.photo_top.round();
-            dst = [
-                (left / cw) as f32,
-                (top / ch) as f32,
-                (f64::from(display.width) / cw) as f32,
-                (f64::from(display.height) / ch) as f32,
-            ];
-        }
+        // 纹理就是实际显示尺寸时照片起点对齐物理像素（见 `full_view_blit`）。
+        let pixel_aligned =
+            (actual_size && texture.width() == display.width && texture.height() == display.height)
+                .then_some(display);
+        let (src_uv, dst) = full_view_blit(&vis, photo_size, canvas_w, canvas_h, pixel_aligned);
         let rect = BlitRect {
-            src_uv: [
-                (vis_px0 / pw) as f32,
-                (vis_py0 / ph) as f32,
-                ((vis_px1 - vis_px0) / pw) as f32,
-                ((vis_py1 - vis_py0) / ph) as f32,
-            ],
+            src_uv,
             dst_rect: dst,
             clear_color: self.stage_clear,
         };
@@ -2013,90 +1988,6 @@ struct FullFrame {
     display: Size,
     phase: Phase,
     texture: wgpu::Texture,
-}
-
-/// 视口变换：倍率（屏幕物理像素 / 源图像素）与照片中心相对画布中心的物理像素偏移。
-#[derive(Clone, Copy, Debug)]
-struct ViewTransform {
-    scale: f64,
-    pan: (f64, f64),
-}
-
-/// 照片在画布上的可见部分：画布坐标 `[x0, y0, x1, y1]` 与对应的源图坐标。
-struct VisibleRects {
-    canvas: [f64; 4],
-    source: [f64; 4],
-    photo_left: f64,
-    photo_top: f64,
-}
-
-impl VisibleRects {
-    fn dst_rect(&self, canvas_w: u32, canvas_h: u32) -> [f32; 4] {
-        let cw = f64::from(canvas_w);
-        let ch = f64::from(canvas_h);
-        let [x0, y0, x1, y1] = self.canvas;
-        [
-            (x0 / cw) as f32,
-            (y0 / ch) as f32,
-            ((x1 - x0) / cw) as f32,
-            ((y1 - y0) / ch) as f32,
-        ]
-    }
-}
-
-/// 按视口变换求照片的可见部分；照片完全移出画布时返回 `None`。
-fn visible_rects(
-    photo: Size,
-    canvas_w: u32,
-    canvas_h: u32,
-    view: ViewTransform,
-) -> Option<VisibleRects> {
-    let cw = f64::from(canvas_w);
-    let ch = f64::from(canvas_h);
-    let pw = f64::from(photo.width);
-    let ph = f64::from(photo.height);
-    let s = view.scale.max(1e-6);
-    let photo_left = (cw - pw * s) * 0.5 + view.pan.0;
-    let photo_top = (ch - ph * s) * 0.5 + view.pan.1;
-    let x0 = photo_left.max(0.0);
-    let y0 = photo_top.max(0.0);
-    let x1 = (photo_left + pw * s).min(cw);
-    let y1 = (photo_top + ph * s).min(ch);
-    if x1 <= x0 || y1 <= y0 {
-        return None;
-    }
-    Some(VisibleRects {
-        canvas: [x0, y0, x1, y1],
-        source: [
-            ((x0 - photo_left) / s).clamp(0.0, pw),
-            ((y0 - photo_top) / s).clamp(0.0, ph),
-            ((x1 - photo_left) / s).clamp(0.0, pw),
-            ((y1 - photo_top) / s).clamp(0.0, ph),
-        ],
-        photo_left,
-        photo_top,
-    })
-}
-
-/// 「适应」倍率：扣掉四周装裱留白后整张放进画布（可以放大）。
-fn fit_scale(photo: Size, canvas_w: u32, canvas_h: u32, padding: f64) -> f64 {
-    let pw = f64::from(photo.width.max(1));
-    let ph = f64::from(photo.height.max(1));
-    let aw = (f64::from(canvas_w) - padding * 2.0).max(1.0);
-    let ah = (f64::from(canvas_h) - padding * 2.0).max(1.0);
-    (aw / pw).min(ah / ph)
-}
-
-fn fit_viewport_size(photo: Size, canvas_w: u32, canvas_h: u32) -> Size {
-    let pw = f64::from(photo.width.max(1));
-    let ph = f64::from(photo.height.max(1));
-    let cw = f64::from(canvas_w.max(1));
-    let ch = f64::from(canvas_h.max(1));
-    let scale = (cw / pw).min(ch / ph).min(1.0);
-    Size::new(
-        ((pw * scale).round() as u32).clamp(1, photo.width.max(1)),
-        ((ph * scale).round() as u32).clamp(1, photo.height.max(1)),
-    )
 }
 
 async fn map_read_buffer(buffer: &wgpu::Buffer, size: u64) -> Result<Vec<u8>, String> {

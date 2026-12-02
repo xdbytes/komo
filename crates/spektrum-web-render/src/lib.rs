@@ -8,6 +8,7 @@
 pub mod blit;
 pub mod golden;
 pub mod protocol;
+pub mod viewport;
 
 #[cfg(target_arch = "wasm32")]
 pub mod web;
