@@ -80,6 +80,12 @@ const MAX_GPU_GRAIN_BAKED: usize = 2;
 const GRAIN_BAKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 /// `PrintParams` 的大小：12 个 vec4（192 字节）。
 const PRINT_PARAMS_SIZE: u64 = 12 * 16;
+/// DIR 直接卷积改走“工作组共享内存 + 竖向单独一遍”的半径门槛（三层最大半径，像素）：拆出竖向那一遍要
+/// 整图多写、多读一次 `rgba32float`，半径小时省下的抽头抵不过（审计第 2 条实测：半径 ≤ 3 慢 0.05–0.21 ms，
+/// 4 持平，5 起才赚）。
+const DIR_SMEM_MIN_RADIUS: usize = 5;
+/// `spatial.wgsl` 共享内存卷积沿卷积方向每个工作组覆盖的像素数（`SMEM_RUN`），另一个方向 4 行（列）。
+const DIR_SMEM_RUN: u32 = 64;
 
 impl FilmParams {
     /// 编辑状态里胶片环节读的那几项（第 1.2、19、27 节）。DIR 恒按标称 1.0（D-43）。
@@ -201,7 +207,7 @@ fn create_texture(
     })
 }
 
-fn convolve_params_bytes(kernels: &[Kernel1D; 3]) -> Vec<u8> {
+pub(super) fn convolve_params_bytes(kernels: &[Kernel1D; 3]) -> Vec<u8> {
     debug_assert!(kernels.iter().all(|k| k.step == 1), "通用卷积逐个像素取样");
     let r0 = kernels[0].radius as u32;
     let r1 = kernels[1].radius as u32;
@@ -860,6 +866,17 @@ struct StandaloneHalation {
     map: wgpu::Texture,
 }
 
+/// DIR 直接卷积的工作组共享内存版横、竖两遍（规格第 19.3 节，审计第 2 条）。
+struct DirSmemPipelines {
+    h: wgpu::ComputePipeline,
+    v: wgpu::ComputePipeline,
+}
+
+/// DIR 三层核的最大半径（像素），即 `ConvolveParams.radii.w`。
+fn dir_max_radius(blur: &DirBlur) -> usize {
+    blur.kernels.iter().map(|k| k.radius).max().unwrap_or(0)
+}
+
 /// DIR 化学扩散的中间纹理（规格第 19.3 节）。
 enum DirScratch {
     /// 不用模糊。
@@ -1086,6 +1103,9 @@ pub struct NegativeStage {
     convolve_h_pipeline: wgpu::ComputePipeline,
     convolve_v_pipeline: wgpu::ComputePipeline,
     convolve_layout: wgpu::BindGroupLayout,
+    /// DIR 直接卷积的共享内存版横、竖两遍（`spatial.wgsl` 的 `convolve_h_smem` / `convolve_v_smem`）。
+    /// 只在原生端建；wasm32 上是 `None`，一律走 `convolve_h` + 末遍竖向的老路径（D-04 补充，审计第 2 条）。
+    dir_smem: Option<DirSmemPipelines>,
     dir_down_h_pipeline: wgpu::ComputePipeline,
     dir_down_v_pipeline: wgpu::ComputePipeline,
     dir_up_v_pipeline: wgpu::ComputePipeline,
@@ -1117,6 +1137,9 @@ pub struct NegativeStage {
     hal_conv: [wgpu::Buffer; HALATION_GAUSSIANS.len()],
     scatter_conv: wgpu::Buffer,
     dir_conv: wgpu::Buffer,
+    /// 单位核（只取中心）：DIR 不用模糊、或竖向已经单独做完时，末遍的竖向卷积绑它，只读一个纹素。
+    /// 在 [`NegativeStage::new`] 里一次写好，不再每帧往 `dir_conv` 写单位核。
+    identity_conv: wgpu::Buffer,
     dir_params: wgpu::Buffer,
     grain_params: wgpu::Buffer,
     grain_bake_params: wgpu::Buffer,
@@ -1195,6 +1218,23 @@ impl NegativeStage {
             "convolve_v",
             &convolve_layout,
         );
+        // 只在原生端建共享内存版（核对过先写后读，关掉 naga 的工作组清零，见 spatial.wgsl 末尾的不变量）。
+        let dir_smem = (!cfg!(target_arch = "wasm32")).then(|| DirSmemPipelines {
+            h: make_compute_no_workgroup_zero(
+                device,
+                "film-dir-h-smem",
+                &spatial_module,
+                "convolve_h_smem",
+                &convolve_layout,
+            ),
+            v: make_compute_no_workgroup_zero(
+                device,
+                "film-dir-v-smem",
+                &spatial_module,
+                "convolve_v_smem",
+                &convolve_layout,
+            ),
+        });
         let dir_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("film-dir-grid"),
             entries: &[
@@ -1360,6 +1400,7 @@ impl NegativeStage {
             convolve_h_pipeline,
             convolve_v_pipeline,
             convolve_layout,
+            dir_smem,
             dir_down_h_pipeline,
             dir_down_v_pipeline,
             dir_up_v_pipeline,
@@ -1387,6 +1428,11 @@ impl NegativeStage {
             hal_conv: std::array::from_fn(|_| make_uniform("film-hal-conv", HALATION_PARAMS_SIZE)),
             scatter_conv: make_uniform("film-scatter-conv", CONVOLVE_PARAMS_SIZE),
             dir_conv: make_uniform("film-dir-conv", CONVOLVE_PARAMS_SIZE),
+            identity_conv: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("film-identity-conv"),
+                contents: &convolve_params_bytes(&[Kernel1D::identity(); 3]),
+                usage: wgpu::BufferUsages::UNIFORM,
+            }),
             dir_params: make_uniform("film-dir-params", DIR_PARAMS_SIZE),
             grain_params: make_uniform("film-grain-params", GRAIN_TILE_PARAMS_SIZE),
             grain_bake_params: make_uniform("film-grain-bake-params", GRAIN_BAKE_PARAMS_SIZE),
@@ -1675,8 +1721,17 @@ impl NegativeStage {
         );
 
         // N3：DIR 化学扩散（直接卷积的横向一遍，或低分辨率格子），再是最后一遍（扩散的最后一步 +
-        // C_raw^(1) 抑制 + 物理颗粒）。
+        // C_raw^(1) 抑制 + 物理颗粒）。直接卷积半径 ≥ DIR_SMEM_MIN_RADIUS 时（只在原生端），横向改用共享内存版，
+        // 竖向也拆成单独的共享内存一遍、写进这时已经空闲的 e_scat_h，末遍只取中心；两条路径输出逐位相同。
         let use_grid = matches!(&blur, Some(b) if b.step > 1);
+        let dir_smem = match (&self.dir_smem, &blur) {
+            (Some(pipelines), Some(b))
+                if b.step == 1 && dir_max_radius(b) >= DIR_SMEM_MIN_RADIUS =>
+            {
+                Some(pipelines)
+            }
+            _ => None,
+        };
         let c_bar_v = match (&scratch.dir, &blur) {
             (DirScratch::Direct(tmp), Some(_)) => {
                 let tmp_v = view(tmp);
@@ -1687,29 +1742,48 @@ impl NegativeStage {
                     &tmp_v,
                     &self.dir_conv,
                 );
-                dispatch(
-                    encoder,
-                    "film-dir-h",
-                    &self.convolve_h_pipeline,
-                    &bg,
-                    tex_size,
-                );
-                tmp_v
+                match dir_smem {
+                    Some(pipelines) => {
+                        let rows = [
+                            tex_size.width.div_ceil(DIR_SMEM_RUN),
+                            tex_size.height.div_ceil(4),
+                        ];
+                        dispatch_groups(encoder, "film-dir-h-smem", &pipelines.h, &bg, rows);
+                        let bg = convolve_bg(
+                            gpu.device,
+                            &self.convolve_layout,
+                            &tmp_v,
+                            &scat_h_v,
+                            &self.dir_conv,
+                        );
+                        let cols = [
+                            tex_size.width.div_ceil(4),
+                            tex_size.height.div_ceil(DIR_SMEM_RUN),
+                        ];
+                        dispatch_groups(encoder, "film-dir-v-smem", &pipelines.v, &bg, cols);
+                        scat_h_v.clone()
+                    }
+                    None => {
+                        dispatch(
+                            encoder,
+                            "film-dir-h",
+                            &self.convolve_h_pipeline,
+                            &bg,
+                            tex_size,
+                        );
+                        tmp_v
+                    }
+                }
             }
             (DirScratch::Grid(grid), Some(_)) => self.record_dir_grid(gpu, encoder, &c0_v, grid),
             _ => c0_v.clone(),
         };
         let conv_entry = if use_grid {
             buffer_bind(12, &self.dir_params)
+        } else if blur.is_none() || dir_smem.is_some() {
+            // 不用模糊，或竖向已经单独做完：最后一遍的竖向卷积只取中心（静态单位核）。
+            buffer_bind(6, &self.identity_conv)
         } else {
-            if blur.is_none() {
-                // 不用模糊：最后一遍的竖向卷积只取中心。
-                gpu.queue.write_buffer(
-                    &self.dir_conv,
-                    0,
-                    &convolve_params_bytes(&[Kernel1D::identity(); 3]),
-                );
-            }
             buffer_bind(6, &self.dir_conv)
         };
         let layout = &self.final_layouts[usize::from(use_grid)];
@@ -2300,6 +2374,23 @@ fn dispatch(
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, bg, &[]);
     let [x, y] = workgroups(size);
+    pass.dispatch_workgroups(x, y, 1);
+}
+
+/// 按给定的工作组数调度（共享内存卷积的工作组不是 8×8）。
+fn dispatch_groups(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &str,
+    pipeline: &wgpu::ComputePipeline,
+    bg: &wgpu::BindGroup,
+    [x, y]: [u32; 2],
+) {
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(label),
+        timestamp_writes: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, bg, &[]);
     pass.dispatch_workgroups(x, y, 1);
 }
 

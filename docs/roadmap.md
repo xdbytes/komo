@@ -45,6 +45,7 @@
   - macOS（Chrome / Safari 26+ / Firefox）补测 RAW 多 Worker 分带与完整暗房回归；
   - Windows（Chrome / Edge / Firefox）、双显卡笔记本（核显/独显选择指引）与 Linux 真机实测并记录至 `docs/measurements/`；
   - 连续切 20 张 45 MP RAW 内存回归与 45 MP 16-bit TIFF 流式导出稳定性验证。
+- [ ] **共享内存卷积三家浏览器实测（D-04 补充“方案乙”）**：在 Chrome、Safari、Firefox 上比较 DIR 直接卷积的共享内存版（`convolve_h_smem` / `convolve_v_smem`）和原有路径（浏览器强制清零工作组内存；Firefox 走 wgpu + naga 很可能单线程清零），三家都不变慢才让 `wasm32` 也走共享内存、两端统一；否则维持方案甲（原生端共享内存、`wasm32` 原有路径）。
 - [ ] **Web CI 集成**（随 M6 开启远端运行）：在 `.github/workflows/ci.yml` 增加 `wasm32-unknown-unknown` 编译与 clippy、双 WASM 构建校验、`web/` TypeScript 类型检查、`pnpm build`、`check:licenses`、`check:no-external` 及 Playwright 基础冒烟测试。
 - [ ] **正式线上部署配置**（开工前定域名与托管商）：填入正式 `VITE_SITE_URL`，启用 Cloudflare Pages `_headers` 或 Vercel `vercel.json` 严格 CSP。
 

@@ -10,8 +10,9 @@ use super::data;
 use crate::display_encode::reference::{srgb_encode, uniform01};
 use crate::edit::{EditState, Film, Print, Tone};
 use crate::film::gpu::{
-    NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, PrintTables, WORKGROUP_SIZE, bw_bind_group_layout,
-    direct_neg_bind_group_layout, print_bind_group_layout, reversal_bind_group_layout,
+    NEGATIVE_SHADER_SOURCE, PRINT_SHADER_SOURCE, PrintTables, SPATIAL_SHADER_SOURCE,
+    WORKGROUP_SIZE, bw_bind_group_layout, convolve_params_bytes, direct_neg_bind_group_layout,
+    print_bind_group_layout, reversal_bind_group_layout,
 };
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spatial;
@@ -2015,5 +2016,199 @@ fn oklab_color_probe_matches_reference() {
             gpu.info.name
         );
         assert!(worst <= LIMIT);
+    }
+}
+
+/// 2026-12-03 引擎性能审计第 2 条：DIR 直接卷积的共享内存版（`convolve_h_smem` / `convolve_v_smem`，
+/// 原生端半径 ≥ 5 时用）和现有卷积（`convolve_h` / `convolve_v`，后者和 `negative.wgsl` 末遍里的
+/// `convolve_v_tex_c` 同一个式子）在各半径、非对齐尺寸上输出逐位相同。wasm32 上一律走现有卷积，这个测试在
+/// 原生端同时覆盖两条路径。r = 27 是 VISION3 500T 100% 降采样拖动实际用到的，64 是上限；
+/// 13×19 比一个工作组还小（越界线程、夹取），2559×1597 不是 64 和 4 的整数倍。
+#[test]
+fn dir_smem_convolution_matches_direct_bitwise() {
+    let gpu = gpu_or_skip!();
+    let device = &gpu.device;
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("film-spatial-smem-test"),
+        source: wgpu::ShaderSource::Wgsl(SPATIAL_SHADER_SOURCE.into()),
+    });
+    let compute = wgpu::ShaderStages::COMPUTE;
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("film-spatial-smem-test"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: compute,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: compute,
+                ty: wgpu::BindingType::StorageTexture {
+                    access: wgpu::StorageTextureAccess::WriteOnly,
+                    format: NEGATIVE_FORMAT,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: compute,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+        ],
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("film-spatial-smem-test"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    // 共享内存版和正式代码一样关掉 naga 的工作组清零（film/gpu.rs `make_compute_no_workgroup_zero`）。
+    let pipeline = |entry: &str, zero_initialize_workgroup_memory: bool| {
+        device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(entry),
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some(entry),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                zero_initialize_workgroup_memory,
+                ..Default::default()
+            },
+            cache: None,
+        })
+    };
+    let convolve_h = pipeline("convolve_h", true);
+    let convolve_v = pipeline("convolve_v", true);
+    let convolve_h_smem = pipeline("convolve_h_smem", false);
+    let convolve_v_smem = pipeline("convolve_v_smem", false);
+
+    // 三层半径不同（最大的是 r，另两层更小，超出半宽的权重是 0），权重是不能精确表示的 f32。
+    let kernel = |radius: usize| {
+        let mut k = spatial::Kernel1D::identity();
+        k.radius = radius;
+        let sigma = (radius.max(1) as f64) / 2.7;
+        let mut sum = 0.0;
+        for (d, w) in k.weights.iter_mut().take(radius + 1).enumerate() {
+            let df = d as f64;
+            *w = (-(df * df) / (2.0 * sigma * sigma)).exp();
+            sum += if d == 0 { *w } else { 2.0 * *w };
+        }
+        for w in k.weights.iter_mut().take(radius + 1) {
+            *w /= sum;
+        }
+        k
+    };
+    let run = |pipe: &wgpu::ComputePipeline,
+               src: &wgpu::Texture,
+               conv: &wgpu::Buffer,
+               size: Size,
+               groups: [u32; 2]| {
+        let dst = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("film-spatial-smem-test-dst"),
+            size: wgpu::Extent3d {
+                width: size.width,
+                height: size.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: NEGATIVE_FORMAT,
+            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let src_v = src.create_view(&wgpu::TextureViewDescriptor::default());
+        let dst_v = dst.create_view(&wgpu::TextureViewDescriptor::default());
+        let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("film-spatial-smem-test"),
+            layout: &layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&src_v),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&dst_v),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: conv.as_entire_binding(),
+                },
+            ],
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(0, &bg, &[]);
+            pass.dispatch_workgroups(groups[0], groups[1], 1);
+        }
+        gpu.submit_and_wait(encoder);
+        gpu.read_rgba32f(&dst)
+    };
+    let bits = |px: &[[f32; 4]]| -> Vec<u32> { px.iter().flatten().map(|v| v.to_bits()).collect() };
+
+    for size in [Size::new(13, 19), Size::new(2559, 1597)] {
+        // 确定性的哈希噪声（四个通道各不相同，含负值和大于 1 的值）。
+        let pixels: Vec<[f32; 4]> = (0..size.pixels() as u32)
+            .map(|i| {
+                std::array::from_fn(|k| {
+                    let mut v = i.wrapping_mul(0x9e37_79b9) ^ (k as u32).wrapping_mul(0x85eb_ca6b);
+                    v ^= v >> 15;
+                    v = v.wrapping_mul(0x2c1b_3c6d);
+                    v ^= v >> 12;
+                    (v >> 8) as f32 / 16_777_216.0 * 3.0 - 0.5
+                })
+            })
+            .collect();
+        let src = gpu.upload_texture(
+            NEGATIVE_FORMAT,
+            size.width,
+            size.height,
+            &f32_bytes(&pixels),
+        );
+        let px8 = [
+            size.width.div_ceil(WORKGROUP_SIZE),
+            size.height.div_ceil(WORKGROUP_SIZE),
+        ];
+        let rows = [size.width.div_ceil(64), size.height.div_ceil(4)];
+        let cols = [size.width.div_ceil(4), size.height.div_ceil(64)];
+        for r in [0usize, 1, 2, 5, 12, 27, 64] {
+            let kernels = [kernel(r), kernel(r.div_ceil(2)), kernel(r / 3)];
+            let conv = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("film-spatial-smem-test-conv"),
+                size: convolve_params_bytes(&kernels).len() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            gpu.queue
+                .write_buffer(&conv, 0, &convolve_params_bytes(&kernels));
+            let h = bits(&run(&convolve_h, &src, &conv, size, px8));
+            let h_smem = bits(&run(&convolve_h_smem, &src, &conv, size, rows));
+            let v = bits(&run(&convolve_v, &src, &conv, size, px8));
+            let v_smem = bits(&run(&convolve_v_smem, &src, &conv, size, cols));
+            let diff = |a: &[u32], b: &[u32]| a.iter().zip(b).filter(|(x, y)| x != y).count();
+            let (dh, dv) = (diff(&h, &h_smem), diff(&v, &v_smem));
+            eprintln!(
+                "DIR 共享内存卷积 {}×{} r={r}（{}）：横向 {dh} / 竖向 {dv} 个浮点不同（共 {} 个，要求 0）",
+                size.width,
+                size.height,
+                gpu.info.name,
+                h.len()
+            );
+            assert_eq!(dh, 0, "横向 {}×{} r={r}", size.width, size.height);
+            assert_eq!(dv, 0, "竖向 {}×{} r={r}", size.width, size.height);
+        }
     }
 }
