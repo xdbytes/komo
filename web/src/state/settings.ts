@@ -1,6 +1,6 @@
 /**
  * Web 端轻量外观与暗房偏好设置（持久化于浏览器 localStorage，PRV-01 零远端上报）。
- * 默认银白浅色（Silver）机身与暗房深炭（Dark Charcoal）观片舱衬底。
+ * 默认暗钛深色（Titanium）机身与暗房深炭（Dark Charcoal）观片舱衬底。
  */
 
 import type { ExportFormat, ExportSpace } from '../engine/types';
@@ -35,7 +35,7 @@ export interface StudioSettings {
 const STORAGE_KEY = 'spektrum.web.settings.v1';
 
 export const DEFAULT_SETTINGS: StudioSettings = {
-  appearance: 'light',
+  appearance: 'dark',
   stageMat: 'dark-charcoal',
   includeExposureInPreset: false,
   exportFormat: 'jpeg8',

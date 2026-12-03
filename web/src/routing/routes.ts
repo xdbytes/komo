@@ -1,11 +1,11 @@
 /**
  * 全站双语路由表与路径辅助函数（W4 / WEB-05 / D-42）：
- * - 共 76 个静态预渲染路由：
- *   - 暗房入口（2）：`/`、`/zh/`
- *   - 胶片与相纸总览（2）：`/films/`、`/zh/films/`
- *   - 34 款单品双语落地页（68）：`/films/<id>/`、`/zh/films/<id>/`
- *   - 按 OS 导流下载页（2）：`/download/`、`/zh/download/`
- *   - 独立合规关于页（2）：`/about/`、`/zh/about/`
+ * - 共 76 个静态预渲染路由（默认中文无前缀，英文挂载于 `/en/`）：
+ *   - 暗房入口（2）：`/`、`/en/`
+ *   - 胶片与相纸总览（2）：`/films/`、`/en/films/`
+ *   - 34 款单品双语落地页（68）：`/films/<id>/`、`/en/films/<id>/`
+ *   - 按 OS 导流下载页（2）：`/download/`、`/en/download/`
+ *   - 独立合规关于页（2）：`/about/`、`/en/about/`
  */
 
 import { CATALOG_BY_ID, CATALOG_STOCKS } from '../data/catalog.generated';
@@ -20,23 +20,23 @@ export type AppRoute =
   | { readonly kind: 'about'; readonly locale: LocaleCode };
 
 export function darkroomPath(locale: LocaleCode): string {
-  return locale === 'zh-CN' ? '/zh/' : '/';
+  return locale === 'en' ? '/en/' : '/';
 }
 
 export function filmsPath(locale: LocaleCode): string {
-  return locale === 'zh-CN' ? '/zh/films/' : '/films/';
+  return locale === 'en' ? '/en/films/' : '/films/';
 }
 
 export function stockPath(locale: LocaleCode, stockId: string): string {
-  return locale === 'zh-CN' ? `/zh/films/${stockId}/` : `/films/${stockId}/`;
+  return locale === 'en' ? `/en/films/${stockId}/` : `/films/${stockId}/`;
 }
 
 export function downloadPath(locale: LocaleCode): string {
-  return locale === 'zh-CN' ? '/zh/download/' : '/download/';
+  return locale === 'en' ? '/en/download/' : '/download/';
 }
 
 export function aboutPath(locale: LocaleCode): string {
-  return locale === 'zh-CN' ? '/zh/about/' : '/about/';
+  return locale === 'en' ? '/en/about/' : '/about/';
 }
 
 export function tryStockPath(locale: LocaleCode, stock: Pick<CatalogStock, 'id' | 'kind'>): string {
@@ -74,9 +74,12 @@ export function parseRoute(rawPathname: string): AppRoute {
   }
   const segments = clean.split('/').filter(Boolean);
 
-  let locale: LocaleCode = 'en';
+  let locale: LocaleCode = 'zh-CN';
   let rest = segments;
-  if (segments[0] === 'zh') {
+  if (segments[0] === 'en') {
+    locale = 'en';
+    rest = segments.slice(1);
+  } else if (segments[0] === 'zh') {
     locale = 'zh-CN';
     rest = segments.slice(1);
   }

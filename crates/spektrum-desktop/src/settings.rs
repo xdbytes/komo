@@ -40,12 +40,12 @@ pub fn save_last_export_dir(dir: &std::path::Path) {
     }
 }
 
-/// 应用外观模式（工业机械仪器双主题：默认银白浅色 Silver，可切暗钛深色 Titanium 或跟随系统）。
+/// 应用外观模式（工业机械仪器双主题：默认暗钛深色 Titanium，可切银白浅色 Silver 或跟随系统）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AppearanceMode {
     System,
-    #[default]
     Light,
+    #[default]
     Dark,
 }
 
@@ -120,11 +120,11 @@ impl StageMatTone {
     }
 }
 
-/// 界面语言（UX-08）：没手动选过时跟随系统，选过后固定为所选语言（和 Web 端一样可随时手动切换）。
+/// 界面语言（UX-08）：默认简体中文，可随时切换英文或跟随系统（和 Web 端一致）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LanguagePref {
-    #[default]
     System,
+    #[default]
     Chinese,
     English,
 }
@@ -215,7 +215,7 @@ impl Default for AppSettings {
             inspector_visible: true,
             filmstrip_visible: true,
             apply_exposure_on_preset: false,
-            language: LanguagePref::System,
+            language: LanguagePref::default(),
             export_format: ExportFormat::Jpeg8,
             export_space: ExportSpace::Srgb,
             dedup_raw_jpg: true,
@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn settings_round_trip_and_legacy_ignore() {
         let original = AppSettings {
-            appearance: AppearanceMode::Dark,
+            appearance: AppearanceMode::Light,
             stage_mat: StageMatTone::NeutralGray,
             sidebar_visible: false,
             inspector_visible: false,
@@ -372,16 +372,16 @@ mod tests {
         let parsed = AppSettings::from_toml(&toml);
         assert_eq!(parsed, original);
 
-        // 旧版字段（glass_transparency）与非法值静默忽略，默认回退银白浅色（Silver）。
+        // 旧版字段（glass_transparency）与非法值静默忽略，默认回退暗钛深色（Titanium）与简体中文。
         let legacy = AppSettings::from_toml(
             "glass_transparency = 0.48\nappearance = \"unknown\"\nstage_mat = \"deep_black\"\n",
         );
-        assert_eq!(legacy.appearance, AppearanceMode::Light);
+        assert_eq!(legacy.appearance, AppearanceMode::Dark);
         assert_eq!(legacy.stage_mat, StageMatTone::DeepBlack);
         assert!(legacy.filmstrip_visible);
         assert!(legacy.inspector_visible);
         assert!(!legacy.apply_exposure_on_preset);
-        assert_eq!(legacy.language, LanguagePref::System);
+        assert_eq!(legacy.language, LanguagePref::Chinese);
         assert_eq!(legacy.export_format, ExportFormat::Jpeg8);
         assert_eq!(legacy.export_space, ExportSpace::Srgb);
 

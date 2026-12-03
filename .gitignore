@@ -9,6 +9,7 @@
 # Web 端依赖与构建产物（由 pnpm install / build:wasm / build 生成），不进仓库。
 /web/node_modules/
 /web/dist/
+/web/.wrangler/
 /web/public/wasm/
 /web/public/films/
 

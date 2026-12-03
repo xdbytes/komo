@@ -8,21 +8,22 @@ export type { LocaleCode, LocaleKey };
 const STORAGE_KEY = 'spektrum.web.locale';
 
 export function detectSystemLocale(): LocaleCode {
-  if (typeof navigator === 'undefined') return 'en';
+  if (typeof navigator === 'undefined') return 'zh-CN';
   const lang = (navigator.language || '').toLowerCase();
-  return lang.startsWith('zh') ? 'zh-CN' : 'en';
+  if (!lang) return 'zh-CN';
+  return lang.startsWith('en') ? 'en' : 'zh-CN';
 }
 
 export function loadInitialLocale(fallback?: LocaleCode): LocaleCode {
   if (fallback) return fallback;
-  if (typeof window === 'undefined') return 'en';
+  if (typeof window === 'undefined') return 'zh-CN';
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'zh-CN' || saved === 'en') return saved;
   } catch {
     // 隐私模式可能禁用 localStorage
   }
-  return detectSystemLocale();
+  return 'zh-CN';
 }
 
 export function translate(

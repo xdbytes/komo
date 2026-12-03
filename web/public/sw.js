@@ -76,7 +76,7 @@ self.addEventListener('fetch', (event) => {
   // 严守 PRV-01：仅处理同源请求
   if (url.origin !== self.location.origin) return;
 
-  // 页面导航请求：网络优先，断网自动回退缓存页或暗房外壳（全根绝对路径，兼容 /zh/ 等多级路由）
+  // 页面导航请求：网络优先，断网自动回退缓存页或暗房外壳（全根绝对路径，兼容 /en/ 等多级路由）
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -89,10 +89,10 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           const cache = await caches.open(CACHE_NAME);
-          const zhFallback = url.pathname.startsWith('/zh') ? await cache.match('/zh/') : null;
+          const enFallback = url.pathname.startsWith('/en') ? await cache.match('/en/') : null;
           return (
             (await cache.match(req)) ||
-            zhFallback ||
+            enFallback ||
             (await cache.match('/index.html')) ||
             (await cache.match('/')) ||
             Response.error()

@@ -186,9 +186,9 @@ async function main() {
           `    <loc>${escapeXml(e.loc)}</loc>\n` +
           `    <lastmod>${escapeXml(e.lastmod)}</lastmod>\n` +
           `    <priority>${e.priority}</priority>\n` +
-          `    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(e.en)}" />\n` +
           `    <xhtml:link rel="alternate" hreflang="zh-CN" href="${escapeXml(e.zh)}" />\n` +
-          `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(e.en)}" />\n` +
+          `    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(e.en)}" />\n` +
+          `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(e.zh)}" />\n` +
           `  </url>`,
       ),
       '</urlset>',
