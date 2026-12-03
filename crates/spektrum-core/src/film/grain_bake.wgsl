@@ -1,15 +1,22 @@
 // Phase 4A 两级颗粒加速：从精确 Q14 i32 SAT 按当前帧物理像素边长 pt 与自适应步长 baked_step
-// 预烘焙步长为 3 的 Rgba16Float 2D 数组纹理（规格第 26.3–26.4 节）。
+// 预烘焙 R32Uint 2D 数组纹理（规格第 26.3–26.4 节）。
 //
-// 每通道 17 档密度打成 6 个重叠 4 元组：
-//   group 0: (B[0],  B[1],  B[2],  B[3])   覆盖 l0 = 0, 1, 2
-//   group 1: (B[3],  B[4],  B[5],  B[6])   覆盖 l0 = 3, 4, 5
-//   group 2: (B[6],  B[7],  B[8],  B[9])   覆盖 l0 = 6, 7, 8
-//   group 3: (B[9],  B[10], B[11], B[12])  覆盖 l0 = 9, 10, 11
-//   group 4: (B[12], B[13], B[14], B[15])  覆盖 l0 = 12, 13, 14
-//   group 5: (B[15], B[16], B[16], B[16])  覆盖 l0 = 15
-// 烘焙值先按 IEEE 754 binary16 就近取偶舍入（`round_to_f16`）再写：各后端写半浮点时自己的舍入方式不同
-// （Metal 截断），舍入好的值正好能表示，写进去不再变，CPU 参考（`grain::round_to_f16`）同样舍入。
+// 每通道 16 层，第 l 层（l = 0..15）每个纹元存 pack2x16float(B[l], B[l+1])，取样时一次读出相邻两档。
+// 计算仍按步长 3 的 4 元组分组，每个线程算一组、拆成 3 层写出（调度的 z 仍是“通道数 × 6”）：
+//   group 0: (B[0],  B[1],  B[2],  B[3])   → 第 0、1、2 层
+//   group 1: (B[3],  B[4],  B[5],  B[6])   → 第 3、4、5 层
+//   group 2: (B[6],  B[7],  B[8],  B[9])   → 第 6、7、8 层
+//   group 3: (B[9],  B[10], B[11], B[12])  → 第 9、10、11 层
+//   group 4: (B[12], B[13], B[14], B[15])  → 第 12、13、14 层
+//   group 5: (B[15], B[16], B[16], B[16])  → 只写第 15 层 (B[15], B[16])
+// 只改了写出方式，烘焙的计算（bake_level 的算式和调用结构）和改成 R32Uint 之前一字不差：着色器结构一变，
+// Metal 快速数学对 `int_box + fp·col_r + fp·row_b + fp²·q11` 的结合方式可能跟着变，pt 不是二进制有限
+// 小数时输出就不再逐字节相同（2026-12-03 引擎性能审计第 1 条）。不要“顺手”重写这里的算式。
+//
+// 烘焙值先按 IEEE 754 binary16 就近取偶舍入（`round_to_f16`）再打包：WGSL 允许 pack2x16float 对不能精确
+// 表示的值自选舍入方向，舍入好的值正好能表示，打包时不再变，所以 round_to_f16 必须保留；
+// unpack2x16float 是精确的，存进去的半精度值和原来的 Rgba16Float 逐位相同，CPU 参考（`grain::round_to_f16`）
+// 同样舍入。
 
 struct GrainBakeParams {
     // x = pt (pixel_um / texel_um)，yzw = 保留。
@@ -21,11 +28,14 @@ struct GrainBakeParams {
 @group(0) @binding(0) var<uniform> bake: GrainBakeParams;
 @group(0) @binding(1) var<storage, read> grain_sat: array<i32>;
 @group(0) @binding(2) var<storage, read> grain_meta: array<vec4<f32>>;
-@group(0) @binding(3) var out_baked: texture_storage_2d_array<rgba16float, write>;
+@group(0) @binding(3) var out_baked: texture_storage_2d_array<r32uint, write>;
 
 const GRAIN_TILE_PIXELS: u32 = 65536u;
 const GRAIN_LEVELS: u32 = 17u;
-const GRAIN_BAKED_GROUPS: u32 = 6u;
+// 每通道的纹理层数（grain.rs `GRAIN_BAKED_LAYERS`）。
+const GRAIN_BAKED_LAYERS: u32 = 16u;
+// 每通道的烘焙组数（grain.rs `GRAIN_BAKE_GROUPS`）：每组一个步长 3 的 4 元组。
+const GRAIN_BAKE_GROUPS: u32 = 6u;
 
 fn sat_ext(plane_base: u32, i: i32, j: i32) -> i32 {
     let kx = i >> 8u;
@@ -102,8 +112,8 @@ fn grain_bake_footprint(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let step = bake.grid.x;
-    let ch = id.z / GRAIN_BAKED_GROUPS;
-    let group = id.z - ch * GRAIN_BAKED_GROUPS;
+    let ch = id.z / GRAIN_BAKE_GROUPS;
+    let group = id.z - ch * GRAIN_BAKE_GROUPS;
     let l0 = group * 3u;
     let l1 = min(l0 + 1u, GRAIN_LEVELS - 1u);
     let l2 = min(l0 + 2u, GRAIN_LEVELS - 1u);
@@ -122,6 +132,14 @@ fn grain_bake_footprint(@builtin(global_invocation_id) id: vec3<u32>) {
     let v1 = bake_level(ch, l1, i0, j0, i1, j1, fp, inv_area);
     let v2 = select(bake_level(ch, l2, i0, j0, i1, j1, fp, inv_area), v1, l2 == l1);
     let v3 = select(bake_level(ch, l3, i0, j0, i1, j1, fp, inv_area), v2, l3 == l2);
-    let packed = vec4<f32>(round_to_f16(v0), round_to_f16(v1), round_to_f16(v2), round_to_f16(v3));
-    textureStore(out_baked, vec2<i32>(i32(id.x), i32(id.y)), i32(id.z), packed);
+    let rounded = vec4<f32>(round_to_f16(v0), round_to_f16(v1), round_to_f16(v2), round_to_f16(v3));
+
+    // 写出：(B[3g], B[3g+1])、(B[3g+1], B[3g+2])、(B[3g+2], B[3g+3]) 三层；最后一组只写第 15 层。
+    let xy = vec2<i32>(i32(id.x), i32(id.y));
+    let layer = i32(ch * GRAIN_BAKED_LAYERS + l0);
+    textureStore(out_baked, xy, layer, vec4<u32>(pack2x16float(rounded.xy), 0u, 0u, 0u));
+    if group < GRAIN_BAKE_GROUPS - 1u {
+        textureStore(out_baked, xy, layer + 1, vec4<u32>(pack2x16float(rounded.yz), 0u, 0u, 0u));
+        textureStore(out_baked, xy, layer + 2, vec4<u32>(pack2x16float(rounded.zw), 0u, 0u, 0u));
+    }
 }

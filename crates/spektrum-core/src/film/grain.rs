@@ -35,8 +35,12 @@ pub const GRAIN_CELL_COUNT: usize = GRAIN_TILE_SIZE / GRAIN_CELL_SIZE;
 pub const GRAIN_CRYSTALS_PER_CELL: usize = 12;
 /// 密度层级数（`l = 0..=16`）。
 pub const GRAIN_LEVELS: usize = 17;
-/// 两级预烘焙纹理每通道的步长-3 `Rgba16Float` 数组层数（6 层覆盖全部 16 组相邻层级 `(l0, l0+1)`）。
-pub const GRAIN_BAKED_GROUPS: usize = 6;
+/// 两级预烘焙纹理每通道的 `R32Uint` 数组层数：第 `l` 层（`l = 0..=15`）每个纹元存
+/// `pack2x16float(B[l], B[l+1])`，一次读出一对相邻层级 `(l0, l0+1)`（规格第 26.4 节）。
+pub const GRAIN_BAKED_LAYERS: usize = GRAIN_LEVELS - 1;
+/// 烘焙调度每通道的组数：每个线程照旧算一个步长 3 的 4 元组 `B[3g]…B[3g+3]`（`g = 0..=5`），
+/// 再拆成 3 层写出（最后一组只写第 15 层）。和 [`GRAIN_BAKED_LAYERS`] 是两个数，不能混用。
+pub const GRAIN_BAKE_GROUPS: usize = 6;
 /// Q14 定点量化倍率（`2^14 = 16384`，全图 65536 纹元最坏累加和 ≤ 2^30 < i32::MAX，永不溢出）。
 pub const GRAIN_Q_SCALE: f64 = 16_384.0;
 /// 48 μm 圆孔径标定采样网格每边步数（`32 × 32 = 1024` 个圆心，步长 8 纹元）。
@@ -987,9 +991,11 @@ pub fn sat_rect_mean_int_scaled(
 }
 
 /// 规格第 26.4 节：按当前帧物理像素边长 `pt`（纹元）选择预烘焙网格步长（1 / 2 / 4，对应 256² / 128² / 64²）：
-/// - `pt >= 48`（极粗尺度）：`step = 4`（64²，彩 1.125 MiB）；
-/// - `12 ≤ pt < 48`（1536×960 交互拖动等，步长 3 μm）：`step = 2`（128²，彩 2.25 MiB）；
-/// - `pt < 12`（2560×1600 补全、100% 审片与 45 MP 出图，步长 1.5 μm 满分辨率）：`step = 1`（256²，彩 9.0 MiB）。
+/// - `pt >= 48`（极粗尺度）：`step = 4`（64²，彩 0.75 MiB）；
+/// - `12 ≤ pt < 48`（1536×960 交互拖动等，步长 3 μm）：`step = 2`（128²，彩 3 MiB）；
+/// - `pt < 12`（2560×1600 补全、100% 审片与 45 MP 出图，步长 1.5 μm 满分辨率）：`step = 1`（256²，彩 12 MiB）。
+///
+/// 显存按 `R32Uint` × 每通道 16 层计（黑白为彩色的 1/3）。
 #[inline]
 pub fn grain_baked_step(pt: f64) -> usize {
     if pt >= 48.0 {

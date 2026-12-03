@@ -13,8 +13,8 @@ use super::bw::{BwFilter, GRADE_TABLE_POINTS, grade_taps};
 use super::direct_scan::S_CURVE_A0;
 use super::frame::Frame;
 use super::grain::{
-    self, GRAIN_BAKED_GROUPS, GRAIN_CALIB_GRID, GRAIN_CELL_COUNT, GRAIN_LEVELS, GRAIN_TILE_PIXELS,
-    GRAIN_TILE_SIZE, GrainKind, GrainRecipe,
+    self, GRAIN_BAKE_GROUPS, GRAIN_BAKED_LAYERS, GRAIN_CALIB_GRID, GRAIN_CELL_COUNT, GRAIN_LEVELS,
+    GRAIN_TILE_PIXELS, GRAIN_TILE_SIZE, GrainKind, GrainRecipe,
 };
 use super::library::FilmLibrary;
 use super::model::{
@@ -43,7 +43,8 @@ pub(super) const SPATIAL_SHADER_SOURCE: &str = include_str!("spatial.wgsl");
 pub(super) const NEGATIVE_SHADER_SOURCE: &str = include_str!("negative.wgsl");
 /// Phase 4A 物理颗粒瓦片 Compute 预生成着色器源码。
 pub(super) const GRAIN_TILE_SHADER_SOURCE: &str = include_str!("grain_tile.wgsl");
-/// Phase 4A 两级颗粒预烘焙着色器源码（Q14 i32 SAT → 当前帧 pt 的 6 层 Rgba16Float 纹理数组）。
+/// Phase 4A 两级颗粒预烘焙着色器源码（Q14 i32 SAT → 当前帧 pt 的每通道 16 层 `R32Uint` 纹理数组，
+/// 每个纹元打包相邻两档的半精度值）。
 pub(super) const GRAIN_BAKE_SHADER_SOURCE: &str = include_str!("grain_bake.wgsl");
 /// 印放着色器源码。
 pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
@@ -69,12 +70,14 @@ const TILE_GEN_PARAMS_SIZE: u64 = (4 + GRAIN_LEVELS as u64) * 16;
 const GRAIN_META_BYTES: u64 = (3 * GRAIN_LEVELS * 16) as u64;
 /// GPU 颗粒瓦片 LRU 缓存池上限（4 卷彩色峰值 51 MiB，随 D-38 `release_caches` 清空）。
 const MAX_GPU_GRAIN_TILES: usize = 4;
-/// GPU 预烘焙颗粒纹理池上限（2 槽：128² 交互 2.25 MiB、256² 补全/100% 9.0 MiB；双 256² 峰值 ≤ 18.0 MiB，随 `release_caches` 清空）。
+/// GPU 预烘焙颗粒纹理池上限（2 槽：彩色 128² 交互 3 MiB、256² 补全/100% 12 MiB；双 256² 峰值 ≤ 24 MiB，随 `release_caches` 清空）。
 const MAX_GPU_GRAIN_BAKED: usize = 2;
-/// 预烘焙颗粒纹理格式：半精度（规格第 26.4 节、D-35 补充十）。烘焙着色器先按 binary16 就近取偶舍入再写，
-/// 各后端存进去的值相同，f64 参考（`grain::round_to_f16`）同样舍入；读取仍是 4 次 `textureLoad` 手动双线性。
-/// 字节比 `Rgba32Float` 少一半，100% 平移、松手补全、出图都省下约一半的颗粒读带宽。
-const GRAIN_BAKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+/// 预烘焙颗粒纹理格式：`R32Uint`，第 `l` 层每个纹元存 `pack2x16float(B[l], B[l+1])`（规格第 26.4 节、
+/// D-35 补充十、补充十二）。烘焙着色器先按 binary16 就近取偶舍入（`round_to_f16`）再打包，`pack2x16float`
+/// 对能精确表示的值不再舍入、`unpack2x16float` 是精确的，所以存进去的半精度值和原来的 `Rgba16Float`
+/// 逐位相同，f64 参考（`grain::round_to_f16`）同样舍入；读取仍是 4 次 `textureLoad` 手动双线性。
+/// 每次读 4 字节、正好是用到的两档，比 `Rgba16Float` 步长 3 打包（读 8 字节只用一半）省一半读带宽。
+const GRAIN_BAKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 /// `PrintParams` 的大小：12 个 vec4（192 字节）。
 const PRINT_PARAMS_SIZE: u64 = 12 * 16;
 
@@ -451,12 +454,13 @@ fn rw_storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
-fn tex_array_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+/// `texture_2d_array<u32>` 绑定（预烘焙颗粒纹理，`R32Uint`）。
+fn uint_tex_array_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::COMPUTE,
         ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            sample_type: wgpu::TextureSampleType::Uint,
             view_dimension: wgpu::TextureViewDimension::D2Array,
             multisampled: false,
         },
@@ -512,7 +516,7 @@ impl GrainBakePipeline {
     }
 }
 
-/// 单槽已按 `(recipe, pt)` 预烘焙的步长-3 `Rgba16Float` 颗粒纹理数组（彩色 128² 交互 2.25 MiB，256² 补全 9.0 MiB）。
+/// 单槽已按 `(recipe, pt)` 预烘焙的 `R32Uint` 相邻两档打包颗粒纹理数组（彩色 128² 交互 3 MiB，256² 补全 12 MiB）。
 struct GpuBakedGrain {
     recipe: GrainRecipe,
     pt_bits: u32,
@@ -531,7 +535,7 @@ fn create_baked_grain_texture(
         size: wgpu::Extent3d {
             width: baked_size,
             height: baked_size,
-            depth_or_array_layers: (channels * GRAIN_BAKED_GROUPS) as u32,
+            depth_or_array_layers: (channels * GRAIN_BAKED_LAYERS) as u32,
         },
         mip_level_count: 1,
         sample_count: 1,
@@ -1286,7 +1290,7 @@ impl NegativeStage {
             ro_storage_entry(7),
             ro_storage_entry(8),
             uniform_entry(11),
-            tex_array_entry(13),
+            uint_tex_array_entry(13),
             ro_storage_entry(14),
         ];
         // 低分辨率格子的那一种：没有卷积核（6），多一个格子参数（12）。
@@ -1740,7 +1744,7 @@ impl NegativeStage {
         dispatch(encoder, "film-dir-grain", pipeline, &bg, tex_size);
     }
 
-    /// 查找或按需从精确 Q14 `i32` SAT 预烘焙当前帧 `(pt, baked_step)` 的步长-3 `Rgba16Float` 纹理数组（2 槽 LRU）。
+    /// 查找或按需从精确 Q14 `i32` SAT 预烘焙当前帧 `(pt, baked_step)` 的 `R32Uint` 相邻两档打包纹理数组（2 槽 LRU）。
     fn ensure_grain_baked(
         &mut self,
         gpu: Gpu<'_>,
@@ -1805,7 +1809,8 @@ impl NegativeStage {
         });
         pass.set_pipeline(&self.grain_bake.pipeline);
         pass.set_bind_group(0, &bg, &[]);
-        pass.dispatch_workgroups(groups_xy, groups_xy, (channels * GRAIN_BAKED_GROUPS) as u32);
+        // 每个线程算一个步长 3 的 4 元组、拆 3 层写出，z 仍是“通道数 × 6”（GRAIN_BAKE_GROUPS）。
+        pass.dispatch_workgroups(groups_xy, groups_xy, (channels * GRAIN_BAKE_GROUPS) as u32);
         drop(pass);
 
         self.grain_baked.push(GpuBakedGrain {

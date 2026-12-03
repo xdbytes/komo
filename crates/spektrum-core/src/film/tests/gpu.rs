@@ -929,7 +929,8 @@ fn grain_tile_compute_and_sat_sampling_match_reference() {
                     binding: 13,
                     visibility: compute,
                     ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        // 预烘焙颗粒纹理是 `R32Uint`（相邻两档半精度打包，规格第 26.4 节）。
+                        sample_type: wgpu::TextureSampleType::Uint,
                         view_dimension: wgpu::TextureViewDimension::D2Array,
                         multisampled: false,
                     },

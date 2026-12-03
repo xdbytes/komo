@@ -64,7 +64,8 @@ struct GrainTileParams {
 @group(0) @binding(8) var<storage, read> table_b: array<vec4<f32>>;
 @group(0) @binding(11) var<uniform> grain: GrainTileParams;
 @group(0) @binding(12) var<uniform> dir: DirParams;
-@group(0) @binding(13) var grain_baked: texture_2d_array<f32>;
+// 预烘焙颗粒（规格第 26.4 节）：R32Uint，第 tile_ch * 16 + l 层每个纹元存 pack2x16float(B[l], B[l+1])。
+@group(0) @binding(13) var grain_baked: texture_2d_array<u32>;
 @group(0) @binding(14) var<storage, read> grain_meta: array<vec4<f32>>;
 
 const ALPHA0: f32 = 0.1;
@@ -78,7 +79,8 @@ const LN_10: f32 = 2.302585092994046;
 
 const GRAIN_TILE_SIZE: u32 = 256u;
 const GRAIN_LEVELS: u32 = 17u;
-const GRAIN_BAKED_GROUPS: u32 = 6u;
+// 预烘焙纹理每通道层数（grain.rs `GRAIN_BAKED_LAYERS`）。
+const GRAIN_BAKED_LAYERS: u32 = 16u;
 const GRAIN_SIMPLEX_SCALE: f32 = 156.7673435381234;
 const GRAIN_SIMPLEX_K1: f32 = 0.36602540378443865;
 const GRAIN_MIN_TRANSMITTANCE: f32 = 0.05;
@@ -434,7 +436,7 @@ fn sample_baked_vertex(
     ry: f32,
     pt_mod: f32,
     layer: i32,
-    coef: vec4<f32>,
+    coef: vec2<f32>,
 ) -> f32 {
     let uv = simplex_vertex_rect(v, tile_ch, rx, ry, pt_mod) * grain.scale.z;
     let fl = floor(uv);
@@ -445,10 +447,11 @@ fn sample_baked_vertex(
     let iy1 = (iy0 + 1) & mask;
     let f = uv - fl;
 
-    let v00 = dot(textureLoad(grain_baked, vec2<i32>(ix0, iy0), layer, 0), coef);
-    let v10 = dot(textureLoad(grain_baked, vec2<i32>(ix1, iy0), layer, 0), coef);
-    let v01 = dot(textureLoad(grain_baked, vec2<i32>(ix0, iy1), layer, 0), coef);
-    let v11 = dot(textureLoad(grain_baked, vec2<i32>(ix1, iy1), layer, 0), coef);
+    // 一次读 4 字节，正好是用到的相邻两档 (B[l0], B[l0+1])；unpack2x16float 是精确的。
+    let v00 = dot(unpack2x16float(textureLoad(grain_baked, vec2<i32>(ix0, iy0), layer, 0).x), coef);
+    let v10 = dot(unpack2x16float(textureLoad(grain_baked, vec2<i32>(ix1, iy0), layer, 0).x), coef);
+    let v01 = dot(unpack2x16float(textureLoad(grain_baked, vec2<i32>(ix0, iy1), layer, 0).x), coef);
+    let v11 = dot(unpack2x16float(textureLoad(grain_baked, vec2<i32>(ix1, iy1), layer, 0).x), coef);
     return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
 }
 
@@ -473,14 +476,8 @@ fn sample_channel_unit(
     let a0 = omt * inv_norm;
     let a1 = t * inv_norm;
 
-    let group = l0 / 3u;
-    let sub = l0 - group * 3u;
-    let layer = i32(tile_ch * GRAIN_BAKED_GROUPS + group);
-    let coef = select(
-        select(vec4<f32>(0.0, 0.0, a0, a1), vec4<f32>(0.0, a0, a1, 0.0), sub == 1u),
-        vec4<f32>(a0, a1, 0.0, 0.0),
-        sub == 0u,
-    );
+    let layer = i32(tile_ch * GRAIN_BAKED_LAYERS + l0);
+    let coef = vec2<f32>(a0, a1);
 
     var acc = 0.0;
     if tri.w.x > 1e-6 {
