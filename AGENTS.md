@@ -29,7 +29,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（322 项，由 `spektrum-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
 | `assets/logo/` | logo（中性暗钛镜腔红晕定稿）和三平台应用图标（`icon.svg` 与 `variants/` 备选归档为原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
 | `docs/` | 规范化项目文档（入口见 [docs/README.md](docs/README.md)，含开发历程、需求、路线图、架构、决定、设计规范、7 份引擎规格、测量基线与历史计划归档） |
-| `audits/` | 历史独立审计报告（6 份） |
+| `audits/` | 历史独立审计报告（7 份） |
 | `.github/workflows/` | 三平台 CI |
 | `deny.toml`、`deny-core.toml` | 许可证检查（cargo-deny），对应底线 3 |
 | `vendor/` | 28 个原样 GPUI 系依赖源码 + `rawler-0.8.0` 最小 wasm32 补丁（不要手改 GPUI 源码，见 [vendor/README.md](vendor/README.md)） |
