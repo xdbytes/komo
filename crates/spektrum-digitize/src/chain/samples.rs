@@ -319,8 +319,11 @@ pub fn check(pair: &Pair, set: &SampleSet) -> Vec<Outcome> {
     ]
 }
 
-/// Phase 2 胶片辨识度校验：7 款主流静物彩色负片在同款相纸（Endura Premier）与底片直扫（标准）上，
-/// 饱和色卷间平均 ΔE00 ≥ 3.2（修订 D-31、D-35 与富士第 4 青感层验收门禁）。
+/// Phase 2 胶片辨识度校验：7 款主流静物彩色负片在同款相纸（Endura Premier）与底片直扫（标准）上的卷间
+/// 平均 ΔE00（修订 D-31、D-35 与富士第 4 青感层验收门禁）。饱和四色按 RGB 走，≥ 3.2。CIE 224 高彩度色样
+/// 2026-12-03 起（D-45，项目所有者定）和真光谱比：直接用真光谱走同一条链的卷间平均 ≥ 3.2（胶片数据本身
+/// 分得开），按 RGB 走的不低于它的 85%（引擎重建光谱以后保住多少）。原来只要求按 RGB 走的 ≥ 3.2：统计
+/// 校正以前按 RGB 走比真光谱夸大约 40%（Endura Premier 4.70 对 3.26），重建误差在各卷感光度的两端被放大。
 pub fn inter_stock_separation(pairs: &[Pair], cie224: &SampleSet) -> Vec<Outcome> {
     const SEVEN_STILLS: [&str; 7] = [
         "kodak-portra-400",
@@ -339,6 +342,8 @@ pub fn inter_stock_separation(pairs: &[Pair], cie224: &SampleSet) -> Vec<Outcome
     ];
     const MIN_CHROMA: f64 = 35.0;
     const MIN_MEAN_DE00: f64 = 3.2;
+    /// 按 RGB 走的卷间平均至少是真光谱的多少（2026-12-03 实测 0.94、0.97）。
+    const MIN_RGB_TO_SPECTRUM: f64 = 0.85;
 
     let perfect_white = xyz_d65(&[1.0; COUNT]);
     let high_chroma: Vec<&Spectrum> = cie224
@@ -374,36 +379,59 @@ pub fn inter_stock_separation(pairs: &[Pair], cie224: &SampleSet) -> Vec<Outcome
                     .collect()
             })
             .collect();
+        let true_labs: Vec<Vec<[f64; 3]>> = group
+            .iter()
+            .map(|p| {
+                let w = p.white();
+                high_chroma
+                    .iter()
+                    .map(|s| lab(print_from_spectrum(p, s, &params).1, w))
+                    .collect()
+            })
+            .collect();
+        let mut pair_true = Vec::new();
         let mut min_pair_de = f64::INFINITY;
         let mut max_pair_de = 0.0f64;
+        let pair_mean = |labs: &[Vec<[f64; 3]>], a: usize, b: usize| {
+            (0..high_chroma.len())
+                .map(|i| delta_e00(labs[a][i], labs[b][i]))
+                .sum::<f64>()
+                / high_chroma.len() as f64
+        };
         for a in 0..group.len() {
             for b in (a + 1)..group.len() {
                 let q_mean = (0..SATURATED_QUAD.len())
                     .map(|i| delta_e00(quad_labs[a][i], quad_labs[b][i]))
                     .sum::<f64>()
                     / SATURATED_QUAD.len() as f64;
-                let c_mean = (0..high_chroma.len())
-                    .map(|i| delta_e00(cie_labs[a][i], cie_labs[b][i]))
-                    .sum::<f64>()
-                    / high_chroma.len() as f64;
+                let c_mean = pair_mean(&cie_labs, a, b);
                 pair_quad.push(q_mean);
                 pair_cie.push(c_mean);
+                pair_true.push(pair_mean(&true_labs, a, b));
                 min_pair_de = min_pair_de.min(c_mean);
                 max_pair_de = max_pair_de.max(c_mean);
             }
         }
         let quad_mean = pair_quad.iter().sum::<f64>() / pair_quad.len() as f64;
         let cie_mean = pair_cie.iter().sum::<f64>() / pair_cie.len() as f64;
+        let true_mean = pair_true.iter().sum::<f64>() / pair_true.len() as f64;
+        let rgb_to_true = cie_mean / true_mean;
         Outcome {
             check: "inter_stock_separation",
             subject: subject.to_string(),
-            title: "7 款静物负片饱和色卷间辨识度：饱和四色与 CIE 224 高彩度色样（C*≥35）卷间平均 ΔE00（Phase 2 门禁）"
+            title: "7 款静物负片饱和色卷间辨识度：饱和四色与 CIE 224 高彩度色样（C*≥35）卷间平均 ΔE00（Phase 2 门禁；CIE 224 和真光谱比，D-45）"
                 .into(),
-            passed: quad_mean >= MIN_MEAN_DE00 && cie_mean >= MIN_MEAN_DE00,
-            limit: format!("卷间平均 ΔE00 ≥ {MIN_MEAN_DE00}"),
+            passed: quad_mean >= MIN_MEAN_DE00
+                && true_mean >= MIN_MEAN_DE00
+                && rgb_to_true >= MIN_RGB_TO_SPECTRUM,
+            limit: format!(
+                "饱和四色卷间平均 ΔE00 ≥ {MIN_MEAN_DE00}；CIE 224 真光谱的卷间平均 ≥ {MIN_MEAN_DE00}，按 RGB 走的 ≥ 真光谱的 {MIN_RGB_TO_SPECTRUM}"
+            ),
             measured: measured(&[
                 ("saturated_quad_mean_de00", quad_mean),
                 ("cie224_high_chroma_mean_de00", cie_mean),
+                ("cie224_high_chroma_true_mean_de00", true_mean),
+                ("cie224_rgb_to_true", rgb_to_true),
                 ("cie224_min_pair_de00", min_pair_de),
                 ("cie224_max_pair_de00", max_pair_de),
                 ("high_chroma_sample_count", high_chroma.len() as f64),

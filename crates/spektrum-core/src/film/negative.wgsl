@@ -110,20 +110,40 @@ fn gamut_map(x: vec3<f32>, y: f32) -> vec3<f32> {
     return max(vec3<f32>(y) + t * (x - vec3<f32>(y)), vec3<f32>(0.0));
 }
 
-fn exposure_lookup(table: u32, u: f32, v: f32) -> vec4<f32> {
+// 曝光表上双线性插值的左下节点 row 和两个权重（第 4.1 节；table 是 3 × 65² 里的第几张分表）。
+struct ExposureTap {
+    row: u32,
+    fa: f32,
+    fb: f32,
+}
+
+fn exposure_tap(table: u32, u: f32, v: f32) -> ExposureTap {
     let last = f32(EXPOSURE_SIZE - 1u);
     let ga = clamp(u * last, 0.0, last);
     let gb = clamp(v * last, 0.0, last);
     let a = min(u32(floor(ga)), EXPOSURE_SIZE - 2u);
     let b = min(u32(floor(gb)), EXPOSURE_SIZE - 2u);
-    let fa = ga - f32(a);
-    let fb = gb - f32(b);
-    let row = ((params.bw.x + table) * EXPOSURE_SIZE + b) * EXPOSURE_SIZE + a;
-    let n00 = table_a[row];
-    let n10 = table_a[row + 1u];
-    let n01 = table_a[row + EXPOSURE_SIZE];
-    let n11 = table_a[row + EXPOSURE_SIZE + 1u];
-    return (n00 * (1.0 - fa) + n10 * fa) * (1.0 - fb) + (n01 * (1.0 - fa) + n11 * fa) * fb;
+    return ExposureTap((table * EXPOSURE_SIZE + b) * EXPOSURE_SIZE + a, ga - f32(a), gb - f32(b));
+}
+
+// 校正后的曝光表 table_a（第 4.6 节；黑白负片按滤镜从 params.bw.x 起取一张）。
+fn exposure_lookup(table: u32, u: f32, v: f32) -> vec4<f32> {
+    let t = exposure_tap(params.bw.x + table, u, v);
+    let n00 = table_a[t.row];
+    let n10 = table_a[t.row + 1u];
+    let n01 = table_a[t.row + EXPOSURE_SIZE];
+    let n11 = table_a[t.row + EXPOSURE_SIZE + 1u];
+    return (n00 * (1.0 - t.fa) + n10 * t.fa) * (1.0 - t.fb) + (n01 * (1.0 - t.fa) + n11 * t.fa) * t.fb;
+}
+
+// 未校正的曝光表 table_b（只有彩色胶片调过色温、色调时读，第 4.6 节“和白平衡”）。
+fn exposure_lookup_raw(table: u32, u: f32, v: f32) -> vec4<f32> {
+    let t = exposure_tap(table, u, v);
+    let n00 = table_b[t.row];
+    let n10 = table_b[t.row + 1u];
+    let n01 = table_b[t.row + EXPOSURE_SIZE];
+    let n11 = table_b[t.row + EXPOSURE_SIZE + 1u];
+    return (n00 * (1.0 - t.fa) + n10 * t.fa) * (1.0 - t.fb) + (n01 * (1.0 - t.fa) + n11 * t.fa) * t.fb;
 }
 
 // 规格 27.1：x ← M_WB x（黑白负片、色温色调都是 0 时不做）。
@@ -138,8 +158,16 @@ fn apply_wb(x: vec3<f32>) -> vec3<f32> {
     );
 }
 
-fn linear_exposure(x: vec3<f32>) -> vec4<f32> {
-    var e = vec4<f32>(0.0);
+// 规格 4.1：色域映射、归一以后在曝光表上的位置：分表 table、(u, v)，m 是最大分量（= s · α₀，全黑时 0）。
+struct ExposureNode {
+    table: u32,
+    u: f32,
+    v: f32,
+    m: f32,
+}
+
+fn exposure_node(x: vec3<f32>) -> ExposureNode {
+    var node = ExposureNode(0u, 0.0, 0.0, 0.0);
     let y = luminance(x);
     if y > 0.0 {
         let mapped = gamut_map(x, y);
@@ -152,12 +180,39 @@ fn linear_exposure(x: vec3<f32>) -> vec4<f32> {
         }
         let m = mapped[table];
         if m > 0.0 {
-            let u = mapped[(table + 1u) % 3u] / m;
-            let v = mapped[(table + 2u) % 3u] / m;
-            e = (params.l1.x * (m / ALPHA0)) * exposure_lookup(table, u, v);
+            node = ExposureNode(table, mapped[(table + 1u) % 3u] / m, mapped[(table + 2u) % 3u] / m, m);
         }
     }
-    return e;
+    return node;
+}
+
+fn linear_exposure(x: vec3<f32>) -> vec4<f32> {
+    let n = exposure_node(x);
+    if n.m > 0.0 {
+        return (params.l1.x * (n.m / ALPHA0)) * exposure_lookup(n.table, n.u, n.v);
+    }
+    return vec4<f32>(0.0);
+}
+
+// 规格 4.6、27.1：入片前调过色温、色调时，光的变化按 M_WB x 查未校正的表，材料的校正按调色温前的 x 在两张表上
+// 的逐层比值取（两张表相同、或未校正的是 0 时比值取 1：中灰的比值正好是 1）。没调时（黑白负片总是没调）同
+// linear_exposure。
+fn linear_exposure_wb(x: vec3<f32>) -> vec4<f32> {
+    if params.wb_rows[0].w < 0.5 {
+        return linear_exposure(x);
+    }
+    let lit = exposure_node(apply_wb(x));
+    if lit.m <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let e = (params.l1.x * (lit.m / ALPHA0)) * exposure_lookup_raw(lit.table, lit.u, lit.v);
+    let n = exposure_node(x);
+    if n.m <= 0.0 {
+        return e;
+    }
+    let t = exposure_lookup(n.table, n.u, n.v);
+    let r = exposure_lookup_raw(n.table, n.u, n.v);
+    return e * select(t / r, vec4<f32>(1.0), (t == r) | (r <= vec4<f32>(0.0)));
 }
 
 @compute @workgroup_size(8, 8)
@@ -166,8 +221,7 @@ fn l1_linear(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let x = apply_wb(textureLoad(tex_a, id.xy, 0).rgb);
-    textureStore(out_a, id.xy, linear_exposure(x));
+    textureStore(out_a, id.xy, linear_exposure_wb(textureLoad(tex_a, id.xy, 0).rgb));
 }
 
 // ---------------------------------------------------------------------------
@@ -199,8 +253,8 @@ fn halation_source(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let hi = textureLoad(tex_a, id.xy, 0);
     let lo = textureLoad(tex_b, id.xy, 0).rgb;
-    let e_hi = linear_exposure(apply_wb(hi.rgb)).x;
-    let e_lo = linear_exposure(apply_wb(lo)).x;
+    let e_hi = linear_exposure_wb(hi.rgb).x;
+    let e_lo = linear_exposure_wb(lo).x;
     let s = hi.w * halation_psi(e_hi) + (1.0 - hi.w) * halation_psi(e_lo);
     textureStore(out_a, id.xy, vec4<f32>(s, 0.0, 0.0, 1.0));
 }

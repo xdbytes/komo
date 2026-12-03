@@ -812,10 +812,20 @@ fn record_grain_tile_gen(
 // ---------------------------------------------------------------------------
 
 pub(super) struct NegativeTables {
+    /// 校正后的曝光表（第 4.4、4.6 节）。
     pub exposure: wgpu::Buffer,
+    /// 彩色胶片未校正的曝光表，调过色温、色调时用（第 4.6 节“和白平衡”）；黑白负片不调白平衡，没有。
+    pub exposure_raw: Option<wgpu::Buffer>,
     /// 前 4096 项为中灰曲线 `C_gray`，后 4096 项为前向中性补偿表 `N_j`（第 24.2、24.3 节）。
     pub negative_curve: wgpu::Buffer,
     pub granularity: wgpu::Buffer,
+}
+
+impl NegativeTables {
+    /// 绑在 L1、光晕源 8 号位的未校正曝光表；黑白负片绑校正后的那张占位（着色器不读）。
+    pub fn exposure_raw(&self) -> &wgpu::Buffer {
+        self.exposure_raw.as_ref().unwrap_or(&self.exposure)
+    }
 }
 
 struct LoadedNegative {
@@ -1186,6 +1196,7 @@ impl NegativeStage {
                     storage_tex_entry(3, NEGATIVE_FORMAT),
                     uniform_entry(5),
                     ro_storage_entry(7),
+                    ro_storage_entry(8),
                 ],
             });
         let halation_source_pipeline = make_compute(
@@ -1296,6 +1307,7 @@ impl NegativeStage {
                 storage_tex_entry(3, NEGATIVE_FORMAT),
                 uniform_entry(5),
                 ro_storage_entry(7),
+                ro_storage_entry(8),
             ],
         });
         let l1_pipeline = make_compute(device, "film-l1", &neg_module, "l1_linear", &l1_layout);
@@ -1470,6 +1482,10 @@ impl NegativeStage {
         }
         let tables = NegativeTables {
             exposure: storage_buffer_4(device, "film-exposure-table", model.exposure.get()),
+            exposure_raw: model
+                .exposure
+                .raw()
+                .map(|raw| storage_buffer_4(device, "film-exposure-table-raw", raw)),
             negative_curve: storage_buffer_pair(
                 device,
                 "film-negative-curve-and-comp",
@@ -1645,6 +1661,10 @@ impl NegativeStage {
                 wgpu::BindGroupEntry {
                     binding: 7,
                     resource: loaded.tables.exposure.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: loaded.tables.exposure_raw().as_entire_binding(),
                 },
             ],
         });
@@ -2088,6 +2108,7 @@ impl NegativeStage {
                 texture_bind(3, &out_v),
                 buffer_bind(5, &self.hal_params),
                 buffer_bind(7, &loaded.tables.exposure),
+                buffer_bind(8, loaded.tables.exposure_raw()),
             ],
         });
         dispatch(

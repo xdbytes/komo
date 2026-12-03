@@ -7,4 +7,5 @@ pub mod gpu;
 mod halation;
 mod l1;
 mod model;
+mod residual;
 mod stock;

@@ -4,10 +4,12 @@
 use super::data;
 use crate::display_encode::reference::uniform01;
 use crate::film::reference::{
-    self, ColorAdjust, FilmParams, PrintAdjust, TONE_KNEE, Tone, luminance, negative_exposure,
-    oklab_color_adjust, tone_delta, tone_shape_3, white_balance, white_balance_matrix,
+    self, ColorAdjust, FilmParams, PrintAdjust, TONE_KNEE, Tone, apply_white_balance,
+    exposure_lookup4, gamut_map, linear_exposure_wb, linear_exposure_with_donor, luminance,
+    negative_exposure, negative_exposure_wb, normalize, oklab_color_adjust, tone_delta,
+    tone_shape_3, white_balance, white_balance_matrix,
 };
-use crate::film::{FilmModel, MIDDLE_GRAY};
+use crate::film::{BwFilter, FilmModel, MIDDLE_GRAY};
 use crate::input_transform::reference::{
     D65, Mat3, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
 };
@@ -37,7 +39,7 @@ const IDENTITY: Mat3 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 fn gray_shift(model: &FilmModel, temperature: f64, tint: f64) -> [f64; 3] {
     let m = white_balance_matrix(temperature, tint);
     let base = negative_exposure(model, 0.0, [MIDDLE_GRAY; 3]);
-    let shifted = negative_exposure(model, 0.0, mat_vec(&m, [MIDDLE_GRAY; 3]));
+    let shifted = negative_exposure_wb(model, 0.0, BwFilter::None, Some(&m), [MIDDLE_GRAY; 3]);
     std::array::from_fn(|k| shifted[k] - base[k])
 }
 
@@ -503,4 +505,73 @@ fn oklab_wgsl_constants_match_reference() {
             }
         }
     }
+}
+
+/// 规格 4.6、27.1：中性灰的白平衡和统计校正无关。调色温、色调时，中性灰按调色温后的颜色查未校正的表，
+/// 比值正好是 1；色温、色调为 0 时查校正后的表，灰节点没动。两种情况都和未校正的表逐位相同，
+/// 所以第 27.1 节的滑块实测表不随校正变。
+#[test]
+fn white_balance_gray_matches_raw_table_exactly() {
+    let vision = vision3_500t();
+    for model in [portra_400(), &vision] {
+        let raw = model.exposure.raw().expect("彩色胶片有未校正的曝光表");
+        for (temperature, tint) in [
+            (-200.0, 0.0),
+            (-37.5, 12.0),
+            (0.0, 0.0),
+            (64.0, -80.0),
+            (200.0, 100.0),
+        ] {
+            let params = FilmParams {
+                temperature,
+                tint,
+                ..FilmParams::default()
+            };
+            let wb = white_balance(model, &params);
+            for gray in [MIDDLE_GRAY / 4.0, MIDDLE_GRAY, MIDDLE_GRAY * 4.0] {
+                let x = [gray; 3];
+                let n = gamut_map(apply_white_balance(wb.as_ref(), x))
+                    .and_then(normalize)
+                    .unwrap();
+                let expected = exposure_lookup4(raw, n).map(|t| n.scale * t);
+                let got = linear_exposure_wb(model, 0.0, BwFilter::None, wb.as_ref(), x);
+                assert_eq!(got, expected, "{temperature} {tint} {gray}");
+            }
+        }
+    }
+}
+
+/// 规格 4.6：彩色像素调色温时仍按原图颜色校正：色温趋于 0 时和不调色温的结果连续，饱和色的校正量不为 0。
+#[test]
+fn white_balance_keeps_material_correction() {
+    let model = portra_400();
+    let raw = model.exposure.raw().expect("彩色胶片有未校正的曝光表");
+    let tiny = white_balance_matrix(1e-7, 0.0);
+    let mut worst = 0.0f64;
+    let mut corrected = 0usize;
+    let colors = [
+        [0.40, 0.12, 0.08],
+        [0.08, 0.30, 0.10],
+        [0.06, 0.10, 0.45],
+        [0.35, 0.22, 0.15],
+        [0.18, 0.18, 0.18],
+    ];
+    for x in colors {
+        let off = linear_exposure_with_donor(model, 0.0, BwFilter::None, x);
+        let on = linear_exposure_wb(model, 0.0, BwFilter::None, Some(&tiny), x);
+        for k in 0..3 {
+            worst = worst.max((on[k] / off[k] - 1.0).abs());
+        }
+        let n = gamut_map(x).and_then(normalize).unwrap();
+        let (t, r) = (
+            exposure_lookup4(model.exposure_for(BwFilter::None), n),
+            exposure_lookup4(raw, n),
+        );
+        if (0..3).any(|k| (t[k] / r[k] - 1.0).abs() > 1e-3) {
+            corrected += 1;
+        }
+    }
+    eprintln!("色温 1e-7 和 0 的相对差最大 {worst:.2e}；{corrected} / 4 个彩色样本校正量超过 0.1%");
+    assert!(worst < 1e-6);
+    assert_eq!(corrected, 4);
 }

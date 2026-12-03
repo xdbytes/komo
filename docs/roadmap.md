@@ -33,6 +33,7 @@
 | **开源 Web 端 W0–W4 + RAW 分带** | 2026-11-29 | 引擎 `wasm32` 兼容与三浏览器 W0 闸门、`spektrum-photo` 抽离、双独立 WASM、多 Worker 分带解码（61 MP ~2.2 s）、OPFS LUT 缓存、无限制导出、76 个 SSG 静态双语页 | D-42、[归档](archive/plans/web-plan.md)、[分带](archive/plans/raw-band-parallel.md) |
 | **基础调参扩展与光晕重做** | 2026-12-01 | 新增色温/色调与影调色彩 5 项、删场景光源、DIR 后台恒 1.0、`input_transform` v7 两组统计光晕（`0–100`）、`EditState` v9、双端同步与阶段 4 基准 | D-43、[归档](archive/plans/basic-adjustments-plan.md) |
 | **双端工业机械仪器风 UI 重构** | 2026-12-01 | 桌面端与 Web 端（含 68 SEO 页）统一升级为 Silver/Titanium 零饱和哑光金属机身、CNC 刻槽凹槽、深炭观片舱、立式推子与正红信号色；升级「中性暗钛镜腔红晕」Logo | D-44、[desktop-ui.md](design/desktop-ui.md) |
+| **光谱重建统计校正** | 2026-12-03 | `film::residual` 对数残差场（USGS splib07a + NIST 皮肤，皮肤占 20%），调色温按原图颜色取校正，训练数据进 `data/reconstruction/`，金样图与 `chain.toml` 重生成 | D-45、[审计](../audits/2026-12-03-film-simulation-quality-audit.md) |
 
 ---
 
@@ -83,7 +84,8 @@
 
 ### 胶片物理与画质远期天花板（D-41 Phase 4B–4D）
 - [ ] **Phase 4B 多层光学传输片基光晕**：从乳剂各层物理深度、片基厚度/折射率与防光晕层波长吸收率推导物理径向 PSF，替换现行手定光晕半径与三层权重
-- [ ] **Phase 4C 宽域光谱重建与相机 SSF 先验**：扩展 Rec.2020 单切片至宽色域反射率重建，接入宽松许可的主流相机实测光谱灵敏度（开工时重审 D-23、D-24，并评估 DNG `ProfileHueSatMap` 与高 ISO 彩噪轻度抑制）
+- [ ] **Phase 4C 宽域光谱重建与相机 SSF 先验**：扩展 Rec.2020 单切片至宽色域反射率重建，接入宽松许可的主流相机实测光谱灵敏度（开工时重审 D-23、D-24、D-45，并评估 DNG `ProfileHueSatMap` 与高 ISO 彩噪轻度抑制）
+- [ ] **D-45 训练数据补种类**：找许可合适的印刷品（四色网点色块）、果蔬和花、染色织物、深肤色实测反射率，补进 `data/reconstruction/` 重新拟合（审计第六节第 4 小节）
 - [ ] **Phase 4D HDR 预览与导出管线**：结合 macOS EDR 与 Windows/Linux HDR 重审 D-02 预览通道，放开反转片/直扫/电影正片 > 1.0 高光余量并支持 PQ / HLG 导出
 - [ ] **拍真胶片冲印扫描对照验证**（需求第 8 节）：具备实拍条件后对照冲印扫描样张精调分卷 DIR 先验与跨品牌颗粒基准
 

@@ -9,8 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::jh;
 use super::model::{DYE_CURVE_POINTS, DyeCurve, MIDDLE_GRAY, ModelError, curve_at, curve_x};
+use super::residual;
 use super::spectral::{COUNT, Spectrum};
 use super::stock::{FilmStock, Illuminant};
 
@@ -108,7 +108,8 @@ pub fn filter_transmittance(stock: &FilmStock, filter: BwFilter) -> Spectrum {
 }
 
 /// 第 22.2 节：五种滤镜的曝光表，按 [`BwFilter::ALL`] 的顺序首尾相接，每张 3 × 65²（下标同
-/// [`jh::node_index`]），节点存 `[T, T, T]`：`T_f(i, u, v) = Σ f W τ_f S / Σ W τ_f S`。
+/// [`jh::node_index`](super::jh::node_index)），节点存 `[T, T, T]`：`T_f(i, u, v) = Σ f W τ_f S / Σ W τ_f S`；f 是统计校正后的
+/// 节点光谱（[`residual::node_reflectances`]，第 4.6 节）。
 ///
 /// `illuminant` 是胶片的标定光源 W，`sensitivity` 是 lg 光谱感光度，`transmittance` 是五种滤镜的
 /// τ_f（[`filter_transmittance`]）。
@@ -118,7 +119,7 @@ pub fn bw_exposure_tables(
     transmittance: &[Spectrum; BW_FILTER_COUNT],
 ) -> Vec<[f64; 4]> {
     let film = illuminant.spectrum();
-    let reflectances = jh::reflectances();
+    let reflectances = residual::node_reflectances();
     let mut tables = Vec::with_capacity(BW_FILTER_COUNT * reflectances.len());
     for tau in transmittance {
         let raw: Spectrum = std::array::from_fn(|i| film[i] * tau[i] * 10f64.powf(sensitivity[i]));

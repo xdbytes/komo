@@ -149,7 +149,10 @@ pub struct SampleLimits {
     pub reconstruction_layer_mean: f64,
     /// 算色相偏移的色样的最低彩度（色样本身的 C*ab）：彩度太低时色相没有意义。
     pub hue_min_chroma: f64,
-    /// 色相偏移的均值上限（度）：全部 13 对实测 7.8°–13.2°，取 16° 抓整体色偏或曲线截断（如截断可致 40°+）。
+    /// 色相偏移的均值上限（度），抓整体色偏或曲线截断（如截断可致 40°+）。原来全部 13 对实测 7.8°–13.2°，
+    /// 取 16°；2026-12-03 光谱重建加统计校正（D-45）以后改为 22°：用真光谱走同一条链（重建完全准确时），
+    /// 四款 VISION3 印 2383 在 CIE 224 上就是 17.0°–20.3°，校正前按 RGB 只有 11.2°–12.5° 是重建误差压低的，
+    /// 校正后 500T 是 16.0°。
     pub hue_shift_mean_max: f64,
     /// 色相偏移的单块上限（度）：跨厂富士 Pro 400H（红峰 611 nm）配更陡的柯达 Supra Endura 时，
     /// CIE 224 第 54 块深紫窄带色样因暗部偏青与红峰偏移叠加至 87.05°（全 99 块均值 15.22° ≤ 16°）；
@@ -160,7 +163,7 @@ pub struct SampleLimits {
 pub const LIMITS_SAMPLES: SampleLimits = SampleLimits {
     reconstruction_layer_mean: 0.17,
     hue_min_chroma: 15.0,
-    hue_shift_mean_max: 16.0,
+    hue_shift_mean_max: 22.0,
     hue_shift_max: 90.0,
 };
 

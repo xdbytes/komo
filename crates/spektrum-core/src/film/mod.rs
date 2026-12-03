@@ -6,6 +6,7 @@
 //! - [`bw`]：黑白负片的镜头滤镜与曝光表、黑白相纸的号数表（规格第 22 节）。
 //! - [`FilmStock`]：胶片包，外壳给文本，引擎解析、校验。
 //! - [`jh`]：光谱重建的系数表（Jakob & Hanika 2019，固定亮度切片）。
+//! - [`residual`]：光谱重建的统计校正（和胶片无关的对数残差光谱场，D-45），曝光表用校正后的节点光谱。
 //! - [`Frame`]：画幅（编辑状态的 `[film]`）。
 //! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好，
 //!   建好的留在 [`FilmLibrary`] 里（[`FilmLibrary::model`]）。
@@ -26,6 +27,7 @@ mod linear;
 pub(crate) mod model;
 mod model_cache;
 pub mod reference;
+pub mod residual;
 pub mod spatial;
 pub mod spectral;
 mod stock;

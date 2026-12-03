@@ -13,6 +13,7 @@ use super::grain::{GrainRecipe, GrainTileCache};
 use super::jh::{self, Colorimetry};
 use super::linear::{max_abs, solve3};
 use super::reference;
+use super::residual;
 use super::spectral::{self, COUNT, Spectrum};
 use super::stock::{FilmStock, GranularityData, Illuminant, SpatialParams, StockKind};
 use super::surface::PrintSurface;
@@ -787,9 +788,35 @@ impl FilmModel {
 // 第 4.4 节 曝光表
 // ---------------------------------------------------------------------------
 
-/// 规格 4.4、24.3：标定光源 `film` 照明时的曝光表（3 × 65² 个节点，每节点 `[R, G, B, CL]`，无第 4 捐助层时
-/// `[3] = 0.0`），下标同 [`jh::node_index`]。
+/// 规格 4.4、4.6、24.3：标定光源 `film` 照明时的曝光表（3 × 65² 个节点，每节点 `[R, G, B, CL]`，无第 4
+/// 捐助层时 `[3] = 0.0`），下标同 [`jh::node_index`]。节点光谱是统计校正后的 JH 光谱
+/// （[`residual::node_reflectances`]，第 4.6 节）。
 pub fn exposure_table_with_donor(
+    film: Illuminant,
+    sensitivity: &[Spectrum; 3],
+    donor_sensitivity: Option<&Spectrum>,
+) -> Vec<[f64; 4]> {
+    exposure_table_of(
+        residual::node_reflectances(),
+        film,
+        sensitivity,
+        donor_sensitivity,
+    )
+}
+
+/// 规格 4.6、27.1：同 [`exposure_table_with_donor`]，节点光谱换成未校正的 JH 光谱（[`jh::reflectances`]）。
+/// 调过色温、色调时，光的变化查这张表，材料的校正另按调色温前的颜色取（第 4.6 节“和白平衡”）。
+pub fn raw_exposure_table_with_donor(
+    film: Illuminant,
+    sensitivity: &[Spectrum; 3],
+    donor_sensitivity: Option<&Spectrum>,
+) -> Vec<[f64; 4]> {
+    exposure_table_of(jh::reflectances(), film, sensitivity, donor_sensitivity)
+}
+
+/// 规格 4.4、24.3：节点光谱 `spectra`（下标同 [`jh::node_index`]）在标定光源 `film` 下的曝光表。
+fn exposure_table_of(
+    spectra: &[Spectrum],
     film: Illuminant,
     sensitivity: &[Spectrum; 3],
     donor_sensitivity: Option<&Spectrum>,
@@ -800,7 +827,7 @@ pub fn exposure_table_with_donor(
     let w1 = &weights[1];
     let w2 = &weights[2];
     match donor_weights {
-        Some(wd) => jh::reflectances()
+        Some(wd) => spectra
             .iter()
             .map(|f| {
                 let (mut r, mut g, mut b, mut cl) = (0.0, 0.0, 0.0, 0.0);
@@ -814,7 +841,7 @@ pub fn exposure_table_with_donor(
                 [r, g, b, cl]
             })
             .collect(),
-        None => jh::reflectances()
+        None => spectra
             .iter()
             .map(|f| {
                 let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
@@ -852,9 +879,10 @@ pub fn exposure_weights(illuminant: Illuminant, sensitivity: &[Spectrum; 3]) -> 
     std::array::from_fn(|k| exposure_weight_single(illuminant, &sensitivity[k]))
 }
 
-/// 一款相机胶片的曝光表（规格第 4.4、24.3 节）：按胶片包的标定光源建一张，用到才建，建好留着，几路渲染共用。
-/// 每节点为 `[R, G, B, CL]`（无第 4 青感捐助层时 `[3] = 0.0`）；黑白负片是五种镜头滤镜的五张首尾相接
-/// （第 22.2 节）。2026-11-30 以前每种场景光源各一张（最多 5 份，D-43 删除）。
+/// 一款相机胶片的曝光表（规格第 4.4、4.6、24.3 节）：按胶片包的标定光源建一张，用到才建，建好留着，几路渲染
+/// 共用。每节点为 `[R, G, B, CL]`（无第 4 青感捐助层时 `[3] = 0.0`）；黑白负片是五种镜头滤镜的五张首尾相接
+/// （第 22.2 节）。彩色胶片另有一张未校正的（[`ExposureTables::raw`]），只在调过色温、色调时用。
+/// 2026-11-30 以前每种场景光源各一张（最多 5 份，D-43 删除）。
 #[derive(Debug)]
 pub struct ExposureTables {
     illuminant: Illuminant,
@@ -863,6 +891,7 @@ pub struct ExposureTables {
     /// 黑白负片：五种镜头滤镜的光谱透过率，按 [`BwFilter::ALL`] 的顺序（第 22.2 节）；彩色胶片是 `None`。
     filters: Option<[Spectrum; bw::BW_FILTER_COUNT]>,
     table: OnceLock<Vec<[f64; 4]>>,
+    raw: OnceLock<Vec<[f64; 4]>>,
 }
 
 impl ExposureTables {
@@ -880,6 +909,7 @@ impl ExposureTables {
                 .is_bw_negative()
                 .then(|| BwFilter::ALL.map(|filter| bw::filter_transmittance(negative, filter))),
             table: OnceLock::new(),
+            raw: OnceLock::new(),
         }
     }
 
@@ -895,6 +925,22 @@ impl ExposureTables {
                 &self.sensitivity,
                 self.donor_sensitivity.as_ref(),
             ),
+        })
+    }
+
+    /// 彩色胶片未校正的曝光表（节点光谱不经过第 4.6 节的校正），排法同 [`ExposureTables::get`]；调过色温、
+    /// 色调时用（第 4.6 节“和白平衡”）。黑白负片不调白平衡（第 27.1 节），返回 `None`。
+    pub fn raw(&self) -> Option<&[[f64; 4]]> {
+        self.filters.is_none().then(|| {
+            self.raw
+                .get_or_init(|| {
+                    raw_exposure_table_with_donor(
+                        self.illuminant,
+                        &self.sensitivity,
+                        self.donor_sensitivity.as_ref(),
+                    )
+                })
+                .as_slice()
         })
     }
 }

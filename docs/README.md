@@ -11,7 +11,7 @@
 | **要做什么、不做什么、需求验收线** | [product/requirements.md](product/requirements.md) | 产品需求与验收基线（需求编号 `IN` / `SIM` / `UX` / `COL` / `OUT` / `PLT` / `PRV` / `WEB` / `PERF` / `QA`） |
 | **现在做到哪一步、接下来做什么** | [roadmap.md](roadmap.md) | 实现路线图：已完成里程碑总表 + 当前剩余待办（Web W5、M6 发版、移动端对接、远期按需池） |
 | **模块怎么分、数据怎么流、各端怎么对接** | [architecture.md](architecture.md) | 技术架构：7 个 Rust crate + `web/` + 移动私有仓边界 + 验证与依赖 |
-| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-44`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
+| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-45`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
 | **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 7 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
@@ -44,7 +44,7 @@
 | 规格文档 | 当前版本 | 对应代码模块 | 覆盖内容 |
 |---|---|---|---|
 | [specs/input-transform.md](specs/input-transform.md) | **v7** | `spektrum-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复、光晕源“两组统计” `halation_stats` |
-| [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43** | `spektrum-core::film`、`chain` | 光谱重建、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、非线性分卷 DIR、富士第 4 青感层、Phase 4A 瓦片颗粒、自动测光、色温/色调与影调/Oklab 色彩 |
+| [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43** | `spektrum-core::film`、`chain` | 光谱重建（含 D-45 统计校正）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、非线性分卷 DIR、富士第 4 青感层、Phase 4A 瓦片颗粒、自动测光、色温/色调与影调/Oklab 色彩 |
 | [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v9** | `spektrum-core::{film::stock, edit}`、`spektrum-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v9 字段与迁移规则 |
 | [specs/display-encode.md](specs/display-encode.md) | **v5** | `spektrum-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |
 | [specs/export-encode.md](specs/export-encode.md) | **v1** | `spektrum-core::export_encode` | sRGB / Display P3 / Adobe RGB 的 8 位抖动与 16 位无抖动导出编码、自生成 ICC.1:2022 配置文件 |

@@ -623,7 +623,32 @@ fn reversal_curve_inversion_dir_and_discretization() {
         img_no_dir[mid + 1][1]
     );
 
-    // 4. DIR 层间色彩增强（IIE）方向：纯红块开启 DIR 后，青染料减少（红更透）、品红/黄染料增加（绿蓝吸收更强）。
+    // 4. DIR 层间色彩增强（IIE）方向（规格 21.3）：一层曝光多、另两层一样少的纯色块，开启 DIR 后曝光多的那层
+    //    染料减少（更透），另两层染料增加。方向是层曝光的性质，所以按层曝光造纯色（三原色、五档）。
+    for (hi, lo) in [
+        (0.5, 0.05),
+        (0.5, 0.02),
+        (0.4, 0.1),
+        (0.18, 0.05),
+        (1.0, 0.18),
+    ] {
+        let h = reference::negative_exposure(model, 0.0, [hi; 3]);
+        let l = reference::negative_exposure(model, 0.0, [lo; 3]);
+        for j in 0..3 {
+            let lh: [f64; 3] = std::array::from_fn(|k| if k == j { h[k] } else { l[k] });
+            let c0 = reference::develop_uniform_patch_dir(model, 0.0, lh, None);
+            let c1 = reference::develop_uniform_patch(model, lh);
+            for k in 0..3 {
+                assert!(
+                    (c1[k] < c0[k]) == (k == j),
+                    "第 {j} 层曝光多（{hi}/{lo}）：第 {k} 层染料 {c0:?} -> {c1:?}"
+                );
+            }
+        }
+    }
+    //    RGB 纯红只要求增饱和：青染料减少，品红、黄的平均增加。2026-12-03 起 L1 用统计校正后的光谱（第 4.6 节，
+    //    D-45），(0.50, 0.05, 0.05) 在绿层的曝光比蓝层低 0.16 lg（原来两层几乎一样），绿层少放的抑制剂抵掉了
+    //    红层多给蓝层的：黄染料 −0.006（原来 +0.018），品红 +0.149。
     let lh_red = reference::negative_exposure(model, 0.0, [0.50, 0.05, 0.05]);
     let c_red_0 = reference::develop_uniform_patch_dir(model, 0.0, lh_red, None);
     let c_red_1 = reference::develop_uniform_patch(model, lh_red);
@@ -632,12 +657,8 @@ fn reversal_curve_inversion_dir_and_discretization() {
         "纯红块青染料应减少：{c_red_0:?} -> {c_red_1:?}"
     );
     assert!(
-        c_red_1[1] > c_red_0[1],
-        "纯红块品红染料应增加：{c_red_0:?} -> {c_red_1:?}"
-    );
-    assert!(
-        c_red_1[2] > c_red_0[2],
-        "纯红块黄染料应增加：{c_red_0:?} -> {c_red_1:?}"
+        c_red_1[1] + c_red_1[2] > c_red_0[1] + c_red_0[2],
+        "纯红块品红、黄染料的平均应增加：{c_red_0:?} -> {c_red_1:?}"
     );
 
     // 5. 反转片离散误差（4096 点曲线表 + 65³ 透射扫描表 vs 逐点精确反解和光谱积分）。
