@@ -255,7 +255,10 @@ impl InputTransform {
                     entry_point: Some("halation_stats"),
                     compilation_options: wgpu::PipelineCompilationOptions {
                         constants,
-                        ..Default::default()
+                        // 核对过：64 个线程在每个屏障前先写满 4 个共享数组的第 lane 项再读
+                        // （不变量写在两个 WGSL 的共享数组声明处）。原生端关掉 naga 的单线程清零；
+                        // 浏览器强制清零，Web 端不受影响（2026-12-03 引擎性能审计第 3 条）。
+                        zero_initialize_workgroup_memory: false,
                     },
                     cache: None,
                 })

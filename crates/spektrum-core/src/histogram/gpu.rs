@@ -73,7 +73,12 @@ impl GpuHistogram {
             layout: Some(&pipeline_layout),
             module: &module,
             entry_point: Some("compute_histogram"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                // 着色器开头已由 256 个线程显式清零全部 259 个 `local_bins` 再过屏障，
+                // 原生端不必让 naga 再单线程清一遍（2026-12-03 引擎性能审计第 3 条）。
+                zero_initialize_workgroup_memory: false,
+                ..Default::default()
+            },
             cache: None,
         });
         let output = device.create_buffer(&wgpu::BufferDescriptor {

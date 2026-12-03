@@ -585,7 +585,10 @@ impl GrainTileGenPipelines {
                 rw_storage_entry(5),
             ],
         });
-        let pipe = |entry: &str| make_compute(device, entry, &module, entry, &layout);
+        // 11 个入口都核对过：全体线程先写满各自用到的 `var<workgroup>` 数组、过屏障再读
+        // （不变量写在 grain_tile.wgsl 文件头），原生端关掉 naga 的单线程清零（审计第 3 条）。
+        let pipe =
+            |entry: &str| make_compute_no_workgroup_zero(device, entry, &module, entry, &layout);
         Self {
             synthesize: pipe("grain_synthesize"),
             mean_part: pipe("grain_mean_part"),
@@ -2184,6 +2187,34 @@ fn make_compute(
     entry: &str,
     layout: &wgpu::BindGroupLayout,
 ) -> wgpu::ComputePipeline {
+    make_compute_with(device, label, module, entry, layout, true)
+}
+
+/// 同 [`make_compute`]，但在原生后端关掉 naga 的工作组共享内存清零。
+///
+/// naga 30 的 MSL、HLSL 后端（以及不支持 Vulkan 1.3 的 SPIR-V 驱动）只让 0 号线程把整块
+/// `var<workgroup>` 清零，共享数组大时慢一到两个数量级（2026-12-03 引擎性能审计第 2、3 条）。
+/// **只给逐个核对过“全体线程先写满整个 `var<workgroup>` 数组、过屏障再读”的入口用**，
+/// 并在对应 WGSL 里写明这条不变量；新加的共享内存入口默认仍走 [`make_compute`] 清零，
+/// 免得忘写初始化时原生端读到垃圾、Web 端（浏览器强制清零）却复现不了。
+fn make_compute_no_workgroup_zero(
+    device: &wgpu::Device,
+    label: &str,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+    layout: &wgpu::BindGroupLayout,
+) -> wgpu::ComputePipeline {
+    make_compute_with(device, label, module, entry, layout, false)
+}
+
+fn make_compute_with(
+    device: &wgpu::Device,
+    label: &str,
+    module: &wgpu::ShaderModule,
+    entry: &str,
+    layout: &wgpu::BindGroupLayout,
+    zero_initialize_workgroup_memory: bool,
+) -> wgpu::ComputePipeline {
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some(label),
         bind_group_layouts: &[Some(layout)],
@@ -2194,7 +2225,10 @@ fn make_compute(
         layout: Some(&pipeline_layout),
         module,
         entry_point: Some(entry),
-        compilation_options: Default::default(),
+        compilation_options: wgpu::PipelineCompilationOptions {
+            zero_initialize_workgroup_memory,
+            ..Default::default()
+        },
         cache: None,
     })
 }
