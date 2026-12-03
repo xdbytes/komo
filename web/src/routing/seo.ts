@@ -6,7 +6,8 @@
  */
 
 import { APP_VERSION, CATALOG_BY_ID, CATALOG_STOCKS } from '../data/catalog.generated';
-import { translate } from '../i18n';
+import { getLocaleMeta, LOCALE_OPTIONS, translate } from '../i18n';
+import type { LocaleCode } from '../i18n';
 import type { AppRoute } from './routes';
 import { counterpartPath, filmsPath, routePath, stockPath } from './routes';
 
@@ -19,15 +20,15 @@ export function normalizeSiteUrl(raw?: string | null): string {
 }
 
 export interface SeoMeta {
-  readonly lang: 'en' | 'zh-CN';
+  readonly lang: LocaleCode;
   readonly title: string;
   readonly description: string;
   readonly canonical: string;
-  readonly hreflangEn: string;
-  readonly hreflangZh: string;
+  readonly hreflangs: ReadonlyArray<{ readonly lang: LocaleCode; readonly href: string }>;
+  readonly hreflangDefault: string;
   readonly ogType: 'website' | 'article';
-  readonly ogLocale: 'en_US' | 'zh_CN';
-  readonly ogLocaleAlternate: 'zh_CN' | 'en_US';
+  readonly ogLocale: string;
+  readonly ogLocaleAlternates: readonly string[];
   readonly jsonLd: Record<string, unknown>;
 }
 
@@ -36,10 +37,15 @@ export function buildSeoMeta(route: AppRoute, rawSiteUrl?: string | null): SeoMe
   const locale = route.locale;
   const path = routePath(route);
   const canonical = `${siteUrl}${path}`;
-  const hreflangEn = `${siteUrl}${counterpartPath(route, 'en')}`;
-  const hreflangZh = `${siteUrl}${counterpartPath(route, 'zh-CN')}`;
-  const ogLocale = locale === 'zh-CN' ? 'zh_CN' : 'en_US';
-  const ogLocaleAlternate = locale === 'zh-CN' ? 'en_US' : 'zh_CN';
+  const hreflangs = LOCALE_OPTIONS.map((opt) => ({
+    lang: opt.code,
+    href: `${siteUrl}${counterpartPath(route, opt.code)}`,
+  }));
+  const hreflangDefault = `${siteUrl}${counterpartPath(route, 'zh-CN')}`;
+  const ogLocale = getLocaleMeta(locale).ogLocale;
+  const ogLocaleAlternates = LOCALE_OPTIONS.filter((opt) => opt.code !== locale).map(
+    (opt) => opt.ogLocale,
+  );
 
   const softwareAppLd = {
     '@context': 'https://schema.org',
@@ -66,11 +72,11 @@ export function buildSeoMeta(route: AppRoute, rawSiteUrl?: string | null): SeoMe
         title: translate(locale, 'web.seo_home_title'),
         description: translate(locale, 'web.seo_home_desc'),
         canonical,
-        hreflangEn,
-        hreflangZh,
+        hreflangs,
+        hreflangDefault,
         ogType: 'website',
         ogLocale,
-        ogLocaleAlternate,
+        ogLocaleAlternates,
         jsonLd: softwareAppLd,
       };
 
@@ -80,11 +86,11 @@ export function buildSeoMeta(route: AppRoute, rawSiteUrl?: string | null): SeoMe
         title: translate(locale, 'web.seo_films_title'),
         description: translate(locale, 'web.seo_films_desc'),
         canonical,
-        hreflangEn,
-        hreflangZh,
+        hreflangs,
+        hreflangDefault,
         ogType: 'website',
         ogLocale,
-        ogLocaleAlternate,
+        ogLocaleAlternates,
         jsonLd: {
           '@context': 'https://schema.org',
           '@type': 'CollectionPage',
@@ -120,11 +126,11 @@ export function buildSeoMeta(route: AppRoute, rawSiteUrl?: string | null): SeoMe
         title,
         description,
         canonical,
-        hreflangEn,
-        hreflangZh,
+        hreflangs,
+        hreflangDefault,
         ogType: 'article',
         ogLocale,
-        ogLocaleAlternate,
+        ogLocaleAlternates,
         jsonLd: {
           '@context': 'https://schema.org',
           '@graph': [
@@ -183,11 +189,11 @@ export function buildSeoMeta(route: AppRoute, rawSiteUrl?: string | null): SeoMe
         title: translate(locale, 'web.seo_download_title'),
         description: translate(locale, 'web.seo_download_desc'),
         canonical,
-        hreflangEn,
-        hreflangZh,
+        hreflangs,
+        hreflangDefault,
         ogType: 'website',
         ogLocale,
-        ogLocaleAlternate,
+        ogLocaleAlternates,
         jsonLd: {
           ...softwareAppLd,
           description: translate(locale, 'web.seo_download_desc'),
@@ -200,11 +206,11 @@ export function buildSeoMeta(route: AppRoute, rawSiteUrl?: string | null): SeoMe
         title: translate(locale, 'web.seo_about_title'),
         description: translate(locale, 'web.seo_about_desc'),
         canonical,
-        hreflangEn,
-        hreflangZh,
+        hreflangs,
+        hreflangDefault,
         ogType: 'website',
         ogLocale,
-        ogLocaleAlternate,
+        ogLocaleAlternates,
         jsonLd: {
           '@context': 'https://schema.org',
           '@type': 'AboutPage',
@@ -233,23 +239,26 @@ export function safeJsonLdString(data: Record<string, unknown>): string {
   return JSON.stringify(data).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
 }
 
-/** 渲染注入 `<head>` 的全部语义化 SEO 标签（供 SSG 脚本写入全部 76 个静态 HTML）。 */
+/** 渲染注入 `<head>` 的全部语义化 SEO 标签（供 SSG 脚本写入全部 266 个静态 HTML）。 */
 export function renderSeoHeadTags(meta: SeoMeta): string {
   return [
     `<title>${escapeHtmlText(meta.title)}</title>`,
     `<meta name="description" content="${escapeHtmlAttr(meta.description)}" />`,
     `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`,
     `<link rel="canonical" href="${escapeHtmlAttr(meta.canonical)}" />`,
-    `<link rel="alternate" hreflang="zh-CN" href="${escapeHtmlAttr(meta.hreflangZh)}" />`,
-    `<link rel="alternate" hreflang="en" href="${escapeHtmlAttr(meta.hreflangEn)}" />`,
-    `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttr(meta.hreflangZh)}" />`,
+    ...meta.hreflangs.map(
+      (h) => `<link rel="alternate" hreflang="${h.lang}" href="${escapeHtmlAttr(h.href)}" />`,
+    ),
+    `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttr(meta.hreflangDefault)}" />`,
     `<meta property="og:type" content="${meta.ogType}" />`,
     `<meta property="og:site_name" content="Spektrum" />`,
     `<meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />`,
     `<meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />`,
     `<meta property="og:url" content="${escapeHtmlAttr(meta.canonical)}" />`,
     `<meta property="og:locale" content="${meta.ogLocale}" />`,
-    `<meta property="og:locale:alternate" content="${meta.ogLocaleAlternate}" />`,
+    ...meta.ogLocaleAlternates.map(
+      (alt) => `<meta property="og:locale:alternate" content="${alt}" />`,
+    ),
     `<meta name="twitter:card" content="summary" />`,
     `<meta name="twitter:title" content="${escapeHtmlAttr(meta.title)}" />`,
     `<meta name="twitter:description" content="${escapeHtmlAttr(meta.description)}" />`,

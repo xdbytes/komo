@@ -1,15 +1,17 @@
 /**
- * 全站双语路由表与路径辅助函数（W4 / WEB-05 / D-42）：
- * - 共 76 个静态预渲染路由（默认中文无前缀，英文挂载于 `/en/`）：
- *   - 暗房入口（2）：`/`、`/en/`
- *   - 胶片与相纸总览（2）：`/films/`、`/en/films/`
- *   - 34 款单品双语落地页（68）：`/films/<id>/`、`/en/films/<id>/`
- *   - 按 OS 导流下载页（2）：`/download/`、`/en/download/`
- *   - 独立合规关于页（2）：`/about/`、`/en/about/`
+ * 全站 7 语种路由表与路径辅助函数（W4 / WEB-05 / D-42）：
+ * - 支持中（默认无前缀 `/`）、英（`/en/`）、韩（`/ko/`）、俄（`/ru/`）、德（`/de/`）、西（`/es/`）、日（`/ja/`）；
+ * - 共 38 × 7 = 266 个静态预渲染路由：
+ *   - 暗房入口（7）：`/`、`/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/`
+ *   - 胶片与相纸总览（7）：`/films/` 及 6 个语言前缀路径
+ *   - 34 款单品落地页（238）：`/films/<id>/` 及 6 个语言前缀路径
+ *   - 按 OS 导流下载页（7）：`/download/` 及 6 个语言前缀路径
+ *   - 独立合规关于页（7）：`/about/` 及 6 个语言前缀路径
  */
 
 import { CATALOG_BY_ID, CATALOG_STOCKS } from '../data/catalog.generated';
 import type { CatalogStock } from '../data/catalog.generated';
+import { getLocaleMeta, LOCALE_CODES } from '../i18n';
 import type { LocaleCode } from '../i18n/generated';
 
 export type AppRoute =
@@ -19,24 +21,30 @@ export type AppRoute =
   | { readonly kind: 'download'; readonly locale: LocaleCode }
   | { readonly kind: 'about'; readonly locale: LocaleCode };
 
+function withLocalePrefix(locale: LocaleCode, path: string): string {
+  const prefix = getLocaleMeta(locale).urlPrefix;
+  if (!prefix) return path;
+  return path === '/' ? `/${prefix}/` : `/${prefix}${path}`;
+}
+
 export function darkroomPath(locale: LocaleCode): string {
-  return locale === 'en' ? '/en/' : '/';
+  return withLocalePrefix(locale, '/');
 }
 
 export function filmsPath(locale: LocaleCode): string {
-  return locale === 'en' ? '/en/films/' : '/films/';
+  return withLocalePrefix(locale, '/films/');
 }
 
 export function stockPath(locale: LocaleCode, stockId: string): string {
-  return locale === 'en' ? `/en/films/${stockId}/` : `/films/${stockId}/`;
+  return withLocalePrefix(locale, `/films/${stockId}/`);
 }
 
 export function downloadPath(locale: LocaleCode): string {
-  return locale === 'en' ? '/en/download/' : '/download/';
+  return withLocalePrefix(locale, '/download/');
 }
 
 export function aboutPath(locale: LocaleCode): string {
-  return locale === 'en' ? '/en/about/' : '/about/';
+  return withLocalePrefix(locale, '/about/');
 }
 
 export function tryStockPath(locale: LocaleCode, stock: Pick<CatalogStock, 'id' | 'kind'>): string {
@@ -66,6 +74,23 @@ export function counterpartPath(route: AppRoute, targetLocale: LocaleCode): stri
   return routePath({ ...route, locale: targetLocale });
 }
 
+const URL_PREFIX_TO_LOCALE: Record<string, LocaleCode> = {
+  zh: 'zh-CN',
+  en: 'en',
+  ko: 'ko',
+  ru: 'ru',
+  de: 'de',
+  es: 'es',
+  ja: 'ja',
+};
+
+/** 判断 pathname 是否带有显式语言前缀（如 `/en/`、`/ko/`、`/zh/`）。 */
+export function hasExplicitLocalePrefix(rawPathname: string): boolean {
+  const clean = (rawPathname || '/').split('?')[0].split('#')[0];
+  const first = clean.split('/').filter(Boolean)[0];
+  return Boolean(first && first in URL_PREFIX_TO_LOCALE);
+}
+
 /** 将任意 pathname 解析为类型安全路由（兼容有无尾部斜杠与 `/index.html`）。 */
 export function parseRoute(rawPathname: string): AppRoute {
   let clean = (rawPathname || '/').split('?')[0].split('#')[0];
@@ -76,11 +101,8 @@ export function parseRoute(rawPathname: string): AppRoute {
 
   let locale: LocaleCode = 'zh-CN';
   let rest = segments;
-  if (segments[0] === 'en') {
-    locale = 'en';
-    rest = segments.slice(1);
-  } else if (segments[0] === 'zh') {
-    locale = 'zh-CN';
+  if (segments[0] && segments[0] in URL_PREFIX_TO_LOCALE) {
+    locale = URL_PREFIX_TO_LOCALE[segments[0]];
     rest = segments.slice(1);
   }
 
@@ -106,23 +128,17 @@ export function parseRoute(rawPathname: string): AppRoute {
   return { kind: 'darkroom', locale };
 }
 
-/** 供 SSG 预渲染与 sitemap.xml 消费的全部 76 个规范静态路由。 */
+/** 供 SSG 预渲染与 sitemap.xml 消费的全部 266 个规范静态路由。 */
 export function getAllStaticRoutes(): AppRoute[] {
-  const routes: AppRoute[] = [
-    { kind: 'darkroom', locale: 'en' },
-    { kind: 'darkroom', locale: 'zh-CN' },
-    { kind: 'films', locale: 'en' },
-    { kind: 'films', locale: 'zh-CN' },
-    { kind: 'download', locale: 'en' },
-    { kind: 'download', locale: 'zh-CN' },
-    { kind: 'about', locale: 'en' },
-    { kind: 'about', locale: 'zh-CN' },
-  ];
-
-  for (const stock of CATALOG_STOCKS) {
-    routes.push({ kind: 'stock', locale: 'en', stockId: stock.id });
-    routes.push({ kind: 'stock', locale: 'zh-CN', stockId: stock.id });
+  const routes: AppRoute[] = [];
+  for (const locale of LOCALE_CODES) {
+    routes.push({ kind: 'darkroom', locale });
+    routes.push({ kind: 'films', locale });
+    routes.push({ kind: 'download', locale });
+    routes.push({ kind: 'about', locale });
+    for (const stock of CATALOG_STOCKS) {
+      routes.push({ kind: 'stock', locale, stockId: stock.id });
+    }
   }
-
   return routes;
 }

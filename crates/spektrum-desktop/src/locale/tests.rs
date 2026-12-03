@@ -1,19 +1,38 @@
-//! 语言文件的检查：代码里用到的键中英都有，两种语言的键和占位符一致，写法守规矩。
+//! 语言文件的检查：代码里用到的键 7 种语言都有，各语言的键和占位符一致，写法守规矩。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use super::{CHINESE, ENGLISH, pick};
+use super::{ALL_LOCALES, CHINESE, ENGLISH, GERMAN, JAPANESE, KOREAN, RUSSIAN, SPANISH, pick};
 
 #[test]
 fn follows_the_system_language() {
     for chinese in ["zh", "zh-CN", "zh-Hans-CN", "zh-Hant-TW", "zh_TW", "ZH-hk"] {
         assert_eq!(pick(Some(chinese)), CHINESE, "{chinese}");
     }
-    for other in ["en", "en-US", "ja-JP", "fr", "zu", ""] {
-        assert_eq!(pick(Some(other)), ENGLISH, "{other}");
+    for english in ["en", "en-US", "en-GB", "EN_au"] {
+        assert_eq!(pick(Some(english)), ENGLISH, "{english}");
     }
-    assert_eq!(pick(None), ENGLISH);
+    for korean in ["ko", "ko-KR", "KO_kr"] {
+        assert_eq!(pick(Some(korean)), KOREAN, "{korean}");
+    }
+    for russian in ["ru", "ru-RU", "RU_by"] {
+        assert_eq!(pick(Some(russian)), RUSSIAN, "{russian}");
+    }
+    for german in ["de", "de-DE", "de-AT", "DE_ch"] {
+        assert_eq!(pick(Some(german)), GERMAN, "{german}");
+    }
+    for spanish in ["es", "es-ES", "es-MX", "ES_419"] {
+        assert_eq!(pick(Some(spanish)), SPANISH, "{spanish}");
+    }
+    for japanese in ["ja", "ja-JP", "JA_jp"] {
+        assert_eq!(pick(Some(japanese)), JAPANESE, "{japanese}");
+    }
+    // 未支持的语言或空值按排序回落到第一位 zh-CN
+    for fallback in ["fr", "zu", "pt-BR", ""] {
+        assert_eq!(pick(Some(fallback)), CHINESE, "{fallback}");
+    }
+    assert_eq!(pick(None), CHINESE);
 }
 
 /// 一种语言的全部条目：键 → 文字。
@@ -35,33 +54,43 @@ fn placeholders(text: &str) -> BTreeSet<&str> {
 }
 
 #[test]
-fn both_languages_have_the_same_keys_and_placeholders() {
+fn all_languages_have_the_same_keys_and_placeholders() {
     let chinese = messages(CHINESE);
-    let english = messages(ENGLISH);
     assert!(!chinese.is_empty());
-    assert_eq!(
-        chinese.keys().collect::<Vec<_>>(),
-        english.keys().collect::<Vec<_>>(),
-        "中英的键不一样"
-    );
-    for (key, zh) in &chinese {
-        let en = &english[key];
+    let zh_keys: Vec<_> = chinese.keys().collect();
+
+    for &locale in &ALL_LOCALES {
+        let loc_msgs = messages(locale);
         assert_eq!(
-            placeholders(zh),
-            placeholders(en),
-            "{key} 的占位符中英不一样"
+            zh_keys,
+            loc_msgs.keys().collect::<Vec<_>>(),
+            "{locale} 与 zh-CN 的键不一样"
         );
-        for text in [zh, en] {
-            assert!(!text.trim().is_empty(), "{key} 是空的");
+        for (key, zh) in &chinese {
+            let text = &loc_msgs[key];
+            assert_eq!(
+                placeholders(zh),
+                placeholders(text),
+                "{key} 的占位符在 {locale} 与 zh-CN 不一致"
+            );
+            assert!(!text.trim().is_empty(), "{key} 在 {locale} 是空的");
             assert!(
                 !text.contains("..."),
-                "{key} 用了三个点，应该用 “…”：{text}"
+                "{key} 在 {locale} 用了三个点，应该用 “…”：{text}"
             );
+            // 非中/日语言（除 language_zh / language_ja 原生名外）不应混入汉字
+            if matches!(locale, ENGLISH | KOREAN | RUSSIAN | GERMAN | SPANISH)
+                && !matches!(
+                    key.as_str(),
+                    "settings.language_zh" | "settings.language_ja"
+                )
+            {
+                assert!(
+                    !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    "{key} 的 {locale} 译文里有汉字：{text}"
+                );
+            }
         }
-        assert!(
-            !en.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
-            "{key} 的英文里有汉字：{en}"
-        );
     }
 }
 
@@ -112,7 +141,7 @@ fn every_key_used_in_code_is_translated() {
     );
     let backend = crate::_rust_i18n_backend();
     for key in &used {
-        for locale in [CHINESE, ENGLISH] {
+        for locale in ALL_LOCALES {
             assert!(
                 backend.translate(locale, key).is_some(),
                 "代码用到的 {key} 在语言文件里没有 {locale}"

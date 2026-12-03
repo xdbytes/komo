@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Globe, HardDrive, Info, Moon, Palette, Settings, Sun, X } from 'lucide-react';
-import { useI18n } from '../../i18n';
-import type { LocaleCode } from '../../i18n/generated';
+import { useI18n, LOCALE_OPTIONS } from '../../i18n';
 import { APP_VERSION } from '../../data/catalog.generated';
 import type { AppearanceMode, StageMatTone, StudioSettings } from '../../state/settings';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -146,28 +145,36 @@ export function SettingsDialog({
               title={t('settings.workspace_section')}
               desc={t('settings.workspace_desc')}
             />
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <Globe className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
                 <RowText title={t('settings.language')} desc={t('settings.language_desc')} />
               </div>
-              <PillSwitch<LocaleCode>
-                ariaLabel={t('settings.language')}
-                value={locale}
-                onChange={setLocale}
-                options={[
-                  {
-                    value: 'zh-CN',
-                    label: t('settings.language_zh'),
-                    description: t('settings.language_zh'),
-                  },
-                  {
-                    value: 'en',
-                    label: t('settings.language_en'),
-                    description: t('settings.language_en'),
-                  },
-                ]}
-              />
+              <div
+                role="radiogroup"
+                aria-label={t('settings.language')}
+                className="instrument-recessed flex flex-wrap items-center gap-[2px] p-[2px]"
+              >
+                {LOCALE_OPTIONS.map((opt) => {
+                  const active = locale === opt.code;
+                  return (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setLocale(opt.code)}
+                      className={`inline-flex h-[24px] items-center justify-center rounded-segment px-2.5 text-xs transition-colors cursor-pointer ${
+                        active
+                          ? 'instrument-keycap-active font-medium text-studio-fg'
+                          : 'text-studio-muted hover:text-studio-fg'
+                      }`}
+                    >
+                      {opt.nativeLabel}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <InstrumentDivider />
             <div className="flex flex-col gap-1.5">

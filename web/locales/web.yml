@@ -5,774 +5,2064 @@ web:
   privacy_local_badge:
     zh-CN: 本地 WebGPU · 零上传
     en: Local WebGPU · Zero Upload
+    ko: 로컬 WebGPU · 업로드 없음
+    ru: Локальный WebGPU · Без загрузок
+    de: Lokales WebGPU · Kein Upload
+    es: WebGPU local · Sin subidas
+    ja: ローカル WebGPU · アップロードなし
   storage_location:
     zh-CN: 本地数据位置
     en: Local data location
+    ko: 로컬 데이터 위치
+    ru: Расположение локальных данных
+    de: Lokaler Speicherort
+    es: Ubicación de datos locales
+    ja: ローカルデータの保存場所
   storage_location_desc:
     zh-CN: 通用设置、预设与参数备份只保存在本浏览器里，不上传任何服务器。
     en: Settings, presets, and saved adjustments stay in this browser and are never uploaded.
+    ko: 설정, 프리셋 및 저장된 보정값은 이 브라우저에만 보관되며 어떤 서버에도 업로드되지 않습니다.
+    ru: Настройки, пресеты и сохранённые параметры хранятся только в этом браузере и никуда не отправляются.
+    de: Einstellungen, Presets und gespeicherte Bearbeitungen bleiben in diesem Browser und werden niemals hochgeladen.
+    es: La configuración, los preajustes y los ajustes guardados permanecen en este navegador y nunca se suben a ningún servidor.
+    ja: 一般設定、プリセット、保存した調整パラメータはこのブラウザ内のみに保存され、外部サーバーへ送信されることはありません。
   storage_location_value:
     zh-CN: 本浏览器（localStorage / IndexedDB）
     en: This browser (localStorage / IndexedDB)
+    ko: 이 브라우저 (localStorage / IndexedDB)
+    ru: Этот браузер (localStorage / IndexedDB)
+    de: Dieser Browser (localStorage / IndexedDB)
+    es: Este navegador (localStorage / IndexedDB)
+    ja: このブラウザ（localStorage / IndexedDB）
   app_title:
     zh-CN: Spektrum — 光谱胶片暗房
     en: Spektrum — Spectral Film Darkroom
+    ko: Spektrum — 스펙트럼 필름 암실
+    ru: Spektrum — Спектральная плёночная фотолаборатория
+    de: Spektrum — Spektrale Film-Dunkelkammer
+    es: Spektrum — Cuarto oscuro espectral de película
+    ja: Spektrum — スペクトルフィルム暗室
   add_photos:
     zh-CN: 添加照片…
     en: Add Photos…
+    ko: 사진 추가…
+    ru: Добавить фото…
+    de: Fotos hinzufügen…
+    es: Añadir fotos…
+    ja: 写真を追加…
   open_folder_short:
     zh-CN: 打开文件夹…
     en: Folder…
+    ko: 폴더 열기…
+    ru: Папка…
+    de: Ordner…
+    es: Carpeta…
+    ja: フォルダを開く…
   folder_writable_tooltip:
     zh-CN: 已获得目录写权限：调色修改将自动旁写至照片旁的 .spektrum 文件
     en: Folder write permission granted; edits auto-save to sidecar .spektrum files beside photos
+    ko: 폴더 쓰기 권한이 허용되었습니다. 보정 변경 사항이 사진 옆의 .spektrum 파일로 자동 저장됩니다
+    ru: "Разрешена запись в папку: изменения автоматически сохраняются в файлы .spektrum рядом с фотографиями"
+    de: "Schreibzugriff erteilt: Bearbeitungen werden automatisch als .spektrum-Sidecar-Dateien neben den Fotos gespeichert"
+    es: "Permiso de escritura concedido: los ajustes se guardan automáticamente en archivos .spektrum junto a las fotos"
+    ja: フォルダへの書き込み権限が許可されています。編集内容は写真の隣に .spektrum ファイルとして自動保存されます
   folder_readonly_tooltip:
     zh-CN: 只读目录：调色参数自动保存于浏览器本地 IndexedDB（不修改原文件夹）
     en: Read-only folder; edits auto-save in browser IndexedDB without modifying your folder
+    ko: "읽기 전용 폴더: 보정 파라미터가 브라우저 로컬 IndexedDB에 자동 저장됩니다(원본 폴더를 수정하지 않음)"
+    ru: "Папка только для чтения: параметры автоматически сохраняются в локальной IndexedDB браузера без изменения папки"
+    de: "Schreibgeschützter Ordner: Bearbeitungen werden automatisch lokal in der Browser-IndexedDB gespeichert (ohne den Ordner zu ändern)"
+    es: "Carpeta de solo lectura: los ajustes se guardan automáticamente en la IndexedDB local del navegador sin modificar la carpeta"
+    ja: 読み取り専用フォルダ：調整パラメータはブラウザのローカル IndexedDB に自動保存されます（元のフォルダは変更されません）
   folder_opened_writable:
     zh-CN: 已打开文件夹“%{name}”（共 %{count} 张，自动旁写 .spektrum）
     en: Opened folder “%{name}” (%{count} photos, auto-saving .spektrum sidecars)
+    ko: "폴더 “%{name}”을(를) 열었습니다 (%{count}장, .spektrum 자동 저장)"
+    ru: "Открыта папка «%{name}» (%{count} фото, автосохранение .spektrum)"
+    de: "Ordner „%{name}“ geöffnet (%{count} Fotos, automatische .spektrum-Sidecars)"
+    es: "Carpeta «%{name}» abierta (%{count} fotos, guardado automático de .spektrum)"
+    ja: "フォルダ「%{name}」を開きました（全 %{count} 枚、.spektrum 自動保存）"
   folder_opened_readonly:
     zh-CN: 已打开文件夹“%{name}”（共 %{count} 张，参数保存在浏览器本地）
     en: Opened folder “%{name}” (%{count} photos, edits saved locally in browser)
+    ko: "폴더 “%{name}”을(를) 열었습니다 (%{count}장, 브라우저 로컬에 저장)"
+    ru: "Открыта папка «%{name}» (%{count} фото, сохранение локально в браузере)"
+    de: "Ordner „%{name}“ geöffnet (%{count} Fotos, Bearbeitungen lokal im Browser gespeichert)"
+    es: "Carpeta «%{name}» abierta (%{count} fotos, ajustes guardados localmente en el navegador)"
+    ja: "フォルダ「%{name}」を開きました（全 %{count} 枚、ブラウザローカルに保存）"
   folder_empty_toast:
     zh-CN: 该文件夹中没有受支持的照片文件。
     en: No supported photo files were found in that folder.
+    ko: 해당 폴더에서 지원하는 사진 파일을 찾지 못했습니다.
+    ru: В этой папке не найдено поддерживаемых файлов изображений.
+    de: In diesem Ordner wurden keine unterstützten Fotodateien gefunden.
+    es: No se encontraron archivos de foto compatibles en esa carpeta.
+    ja: このフォルダ内に対応している写真ファイルが見つかりませんでした。
   has_sidecar_tooltip:
     zh-CN: 已保存 .spektrum 调色参数
     en: Saved .spektrum parameters
+    ko: .spektrum 보정 파라미터 저장됨
+    ru: Сохранены параметры .spektrum
+    de: Gespeicherte .spektrum-Parameter
+    es: Parámetros .spektrum guardados
+    ja: .spektrum 調整パラメータ保存済み
   clear_queue:
     zh-CN: 清空列表
     en: Clear List
+    ko: 목록 비우기
+    ru: Очистить список
+    de: Liste leeren
+    es: Vaciar lista
+    ja: リストをクリア
   filmstrip_empty:
     zh-CN: 拖入照片/文件夹，或点击左侧「打开文件夹…」与顶栏「打开文件…」载入照片。
     en: Drop photos or a folder, or use “Folder…” / “Open File…” to load photos.
+    ko: 사진이나 폴더를 끌어다 놓거나, 왼쪽 ‘폴더 열기…’ 또는 상단 ‘파일 열기…’로 사진을 불러오세요.
+    ru: Перетащите фото или папку сюда либо нажмите «Папка…» / «Открыть файл…» для загрузки.
+    de: Fotos oder einen Ordner hierher ziehen oder über „Ordner…“ / „Datei öffnen…“ laden.
+    es: Arrastra fotos o una carpeta aquí, o usa «Carpeta…» / «Abrir archivo…» para cargar fotos.
+    ja: 写真やフォルダをドラッグ＆ドロップするか、左側の「フォルダを開く…」または上部の「ファイルを開く…」から読み込んでください。
   drop_overlay_title:
     zh-CN: 松开以在本地暗房打开
     en: Drop to Open in Local Darkroom
+    ko: 놓아서 로컬 암실에서 열기
+    ru: Отпустите, чтобы открыть в локальной фотолаборатории
+    de: Loslassen, um in der lokalen Dunkelkammer zu öffnen
+    es: Suelta para abrir en el cuarto oscuro local
+    ja: ドロップしてローカル暗室で開く
   drop_overlay_subtitle:
     zh-CN: 支持多张照片或整个文件夹；全部处理在浏览器本地完成，绝不上传。
     en: Supports multiple photos or a folder — processed 100% locally in your browser.
+    ko: 여러 장의 사진 또는 폴더 전체를 지원하며, 모든 처리는 브라우저 로컬에서 완료되어 절대 업로드되지 않습니다.
+    ru: Поддерживаются несколько фото или целая папка — вся обработка выполняется на 100% локально в браузере.
+    de: Unterstützt mehrere Fotos oder ganze Ordner — 100 % lokale Verarbeitung direkt im Browser, ohne Upload.
+    es: "Admite varias fotos o una carpeta completa: todo se procesa 100 % en local en tu navegador, sin subir nada."
+    ja: 複数枚の写真やフォルダ全体に対応。処理はすべてブラウザ内で完結し、外部へアップロードされることはありません。
   embedded_preview_loading:
     zh-CN: 已先显内嵌预览（%{ms} ms），正在解码 16 位 RAW…
     en: Embedded preview ready (%{ms} ms), decoding 16-bit RAW…
+    ko: "내장 미리보기 표시됨 (%{ms} ms), 16비트 RAW 디코딩 중…"
+    ru: "Встроенное превью готово (%{ms} мс), декодирование 16-бит RAW…"
+    de: "Eingebettete Vorschau bereit (%{ms} ms), 16-Bit-RAW wird dekodiert…"
+    es: "Vista previa integrada lista (%{ms} ms), decodificando RAW de 16 bits…"
+    ja: "埋め込みプレビューを表示中（%{ms} ms）、16ビット RAW をデコードしています…"
   embedded_preview_failed_badge:
     zh-CN: 16 位 RAW 解码失败，当前仅显示内嵌预览
     en: 16-bit RAW decode failed; showing embedded preview only
+    ko: 16비트 RAW 디코딩 실패, 현재 내장 미리보기만 표시 중
+    ru: Ошибка декодирования 16-бит RAW; показано только встроенное превью
+    de: 16-Bit-RAW-Dekodierung fehlgeschlagen; nur eingebettete Vorschau angezeigt
+    es: Error al decodificar RAW de 16 bits; se muestra solo la vista previa integrada
+    ja: 16ビット RAW のデコードに失敗しました。現在は埋め込みプレビューのみ表示しています
   raw_decode_failed_banner:
     zh-CN: 16 位 RAW 解码失败（当前仅显示 8 位内嵌预览，已暂停导出）：%{detail}
     en: "16-bit RAW decode failed (showing 8-bit preview only; export disabled): %{detail}"
+    ko: "16비트 RAW 디코딩 실패(8비트 내장 미리보기만 표시, 내보내기 일시 중지): %{detail}"
+    ru: "Ошибка декодирования 16-бит RAW (показано только 8-бит превью, экспорт отключён): %{detail}"
+    de: "16-Bit-RAW-Dekodierung fehlgeschlagen (nur 8-Bit-Vorschau, Export deaktiviert): %{detail}"
+    es: "Error al decodificar RAW de 16 bits (solo vista previa de 8 bits; exportación desactivada): %{detail}"
+    ja: "16ビット RAW のデコードに失敗しました（8ビット埋め込みプレビューのみ表示、書き出し無効）：%{detail}"
   raw_worker_recovered_toast:
     zh-CN: RAW 解码器异常已自动隔离并恢复，可继续打开其他照片。
     en: RAW decoder fault was isolated and recovered; you can open other photos safely.
+    ko: RAW 디코더 오류가 자동으로 격리 및 복구되었습니다. 다른 사진을 계속 열 수 있습니다.
+    ru: Сбой декодера RAW автоматически изолирован и устранён; можно безопасно открывать другие фото.
+    de: Ein Fehler im RAW-Decoder wurde isoliert und behoben; Sie können problemlos weitere Fotos öffnen.
+    es: Se aisló y recuperó un fallo del decodificador RAW; puedes abrir otras fotos con normalidad.
+    ja: RAW デコーダの異常を自動的に隔離・復旧しました。他の写真を続けて開くことができます。
   lut_building:
     zh-CN: 正在构建 %{name} 光谱查找表…
     en: Building spectral LUT for %{name}…
+    ko: "%{name} 스펙트럼 LUT 생성 중…"
+    ru: "Построение спектральной LUT для %{name}…"
+    de: "Spektrale LUT für %{name} wird erstellt…"
+    es: "Generando LUT espectral para %{name}…"
+    ja: "%{name} のスペクトル LUT を構築中…"
   init_engine:
     zh-CN: 正在初始化 WebGPU 光谱引擎…
     en: Initializing WebGPU spectral engine…
+    ko: WebGPU 스펙트럼 엔진 초기화 중…
+    ru: Инициализация спектрального движка WebGPU…
+    de: WebGPU-Spektral-Engine wird initialisiert…
+    es: Inicializando el motor espectral WebGPU…
+    ja: WebGPU スペクトルエンジンを初期化中…
   init_failed_title:
     zh-CN: WebGPU 暗房无法启动
     en: Unable to Start WebGPU Darkroom
+    ko: WebGPU 암실을 시작할 수 없음
+    ru: Не удалось запустить фотолабораторию WebGPU
+    de: WebGPU-Dunkelkammer konnte nicht gestartet werden
+    es: No se pudo iniciar el cuarto oscuro WebGPU
+    ja: WebGPU 暗室を起動できません
   init_failed_hint:
     zh-CN: 请确认您正在使用支持 WebGPU 的桌面浏览器（Chrome / Edge / Safari 26+ / Firefox）。
     en: Please use a desktop browser with WebGPU enabled (Chrome, Edge, Safari 26+, or Firefox).
+    ko: WebGPU를 지원하는 데스크톱 브라우저(Chrome / Edge / Safari 26+ / Firefox)를 사용 중인지 확인해 주세요.
+    ru: Убедитесь, что вы используете настольный браузер с поддержкой WebGPU (Chrome, Edge, Safari 26+ или Firefox).
+    de: Bitte verwenden Sie einen Desktop-Browser mit aktiviertem WebGPU (Chrome, Edge, Safari 26+ oder Firefox).
+    es: Asegúrate de usar un navegador de escritorio compatible con WebGPU (Chrome, Edge, Safari 26+ o Firefox).
+    ja: WebGPU に対応したデスクトップブラウザ（Chrome / Edge / Safari 26+ / Firefox）をご利用かご確認ください。
   export_download_button:
     zh-CN: 渲染并下载…
     en: Render & Download…
+    ko: 렌더링 및 다운로드…
+    ru: Рендеринг и скачивание…
+    de: Rendern & herunterladen…
+    es: Renderizar y descargar…
+    ja: レンダリングしてダウンロード…
   export_writing_file:
     zh-CN: 正在写入文件“%{name}”…
     en: Writing “%{name}”…
+    ko: "파일 “%{name}” 쓰는 중…"
+    ru: "Запись файла «%{name}»…"
+    de: "Datei „%{name}“ wird geschrieben…"
+    es: "Escribiendo «%{name}»…"
+    ja: "ファイル「%{name}」を書き込み中…"
   toggle_zen_hint:
     zh-CN: 按 Tab 键沉浸看图
     en: Press Tab for Zen view
+    ko: Tab 키를 눌러 몰입 보기
+    ru: Нажмите Tab для режима фокусировки
+    de: Tab für Zen-Ansicht drücken
+    es: Pulsa Tab para la vista inmersiva
+    ja: Tab キーで没入表示を切り替え
   paste_clipboard_denied:
     zh-CN: 无法读取剪贴板，请允许浏览器剪贴板权限。
     en: Couldn’t read clipboard. Please allow clipboard access in your browser.
+    ko: 클립보드를 읽을 수 없습니다. 브라우저에서 클립보드 권한을 허용해 주세요.
+    ru: Не удалось прочитать буфер обмена. Разрешите доступ к буферу обмена в настройках браузера.
+    de: Zwischenablage konnte nicht gelesen werden. Bitte erlauben Sie den Zugriff im Browser.
+    es: No se pudo leer el portapapeles. Permite el acceso al portapapeles en tu navegador.
+    ja: クリップボードを読み取れません。ブラウザのクリップボード権限を許可してください。
   copy_clipboard_denied:
     zh-CN: 无法写入剪贴板，请允许浏览器剪贴板权限。
     en: Couldn’t write to clipboard. Please allow clipboard access in your browser.
+    ko: 클립보드에 쓸 수 없습니다. 브라우저에서 클립보드 권한을 허용해 주세요.
+    ru: Не удалось записать в буфер обмена. Разрешите доступ к буферу обмена в настройках браузера.
+    de: Schreiben in die Zwischenablage fehlgeschlagen. Bitte erlauben Sie den Zugriff im Browser.
+    es: No se pudo escribir en el portapapeles. Permite el acceso al portapapeles en tu navegador.
+    ja: クリップボードに書き込めません。ブラウザのクリップボード権限を許可してください。
   pan_hint:
     zh-CN: 拖拽平移 · 双击适应
     en: Drag to pan · Double-click to fit
+    ko: 드래그하여 이동 · 더블 클릭으로 화면 맞춤
+    ru: Перетащите для панорамирования · Двойной клик для вписывания
+    de: Ziehen zum Verschieben · Doppelklick zum Einpassen
+    es: Arrastra para desplazar · Doble clic para ajustar
+    ja: ドラッグで移動 · ダブルクリックで画面に合わせる
   film_count_tooltip:
     zh-CN: 共 %{count} 款胶片与相纸选项
     en: "%{count} film & paper options"
+    ko: "총 %{count}종의 필름 및 인화지 옵션"
+    ru: "Всего %{count} вариантов плёнок и фотобумаги"
+    de: "%{count} Film- & Fotopapier-Optionen"
+    es: "%{count} opciones de película y papel fotográfico"
+    ja: "全 %{count} 種類のフィルム・印画紙オプション"
   preset_import:
     zh-CN: 导入 .spektrum…
     en: Import .spektrum…
+    ko: .spektrum 가져오기…
+    ru: Импорт .spektrum…
+    de: .spektrum importieren…
+    es: Importar .spektrum…
+    ja: .spektrum を読み込む…
   preset_import_tooltip:
     zh-CN: 从本机导入 .spektrum 预设文件（与桌面端双向互通）
     en: Import a .spektrum preset file (100% compatible with Desktop)
+    ko: 기기에서 .spektrum 프리셋 파일 가져오기(데스크톱 버전과 100% 호환)
+    ru: Импортировать файл пресета .spektrum (100% совместимость с настольной версией)
+    de: Eine .spektrum-Preset-Datei importieren (100 % kompatibel mit der Desktop-App)
+    es: Importa un archivo de preajuste .spektrum (100 % compatible con la versión de escritorio)
+    ja: ローカルから .spektrum プリセットファイルを読み込みます（デスクトップ版と双方向互換）
   preset_export:
     zh-CN: 导出 .spektrum…
     en: Export .spektrum…
+    ko: .spektrum 내보내기…
+    ru: Экспорт .spektrum…
+    de: .spektrum exportieren…
+    es: Exportar .spektrum…
+    ja: .spektrum を書き出す…
   preset_export_tooltip:
     zh-CN: 将当前参数导出为标准 .spektrum 文件（可供桌面端或移动端打开）
     en: Export current settings as a standard .spektrum file for Desktop or Mobile
+    ko: 현재 파라미터를 표준 .spektrum 파일로 내보내기(데스크톱 및 모바일 앱에서 열기 가능)
+    ru: Экспортировать текущие настройки как стандартный файл .spektrum для настольной или мобильной версии
+    de: Aktuelle Einstellungen als Standard-.spektrum-Datei für Desktop oder Mobilgeräte exportieren
+    es: Exporta los ajustes actuales como archivo estándar .spektrum para escritorio o móvil
+    ja: 現在のパラメータを標準 .spektrum ファイルとして書き出します（デスクトップ版・モバイル版と互換）
   preset_imported_toast:
     zh-CN: 已导入并套用预设“%{name}”
     en: Imported and applied preset “%{name}”
+    ko: "프리셋 “%{name}”을(를) 가져와 적용했습니다"
+    ru: "Пресет «%{name}» импортирован и применён"
+    de: "Preset „%{name}“ importiert und angewendet"
+    es: "Preajuste «%{name}» importado y aplicado"
+    ja: "プリセット「%{name}」を読み込んで適用しました"
   preset_delete_confirm_body:
     zh-CN: 将从浏览器本地存储中永久移除该预设，此操作无法撤销。
     en: This permanently removes the preset from your browser’s local storage and cannot be undone.
+    ko: 이 프리셋을 브라우저 로컬 저장소에서 영구적으로 삭제합니다. 이 작업은 되돌릴 수 없습니다.
+    ru: Пресет будет безвозвратно удалён из локального хранилища браузера. Это действие нельзя отменить.
+    de: Dieses Preset wird dauerhaft aus dem lokalen Browserspeicher gelöscht und kann nicht wiederhergestellt werden.
+    es: Esto eliminará permanentemente el preajuste del almacenamiento local del navegador y no se puede deshacer.
+    ja: このプリセットはブラウザのローカルストレージから完全に削除されます。この操作は取り消せません。
   share_recipe:
     zh-CN: 复制配方链接
     en: Copy Recipe Link
+    ko: 레시피 링크 복사
+    ru: Копировать ссылку на рецепт
+    de: Rezept-Link kopieren
+    es: Copiar enlace de receta
+    ja: レシピリンクをコピー
   share_recipe_tooltip:
     zh-CN: 生成纯本地 URL 配方链接（仅编码参数，照片永不上传）
     en: Copy a local-only URL recipe link (parameters only; photos never leave your device)
+    ko: 로컬 전용 URL 레시피 링크 생성(파라미터만 인코딩되며 사진은 절대 업로드되지 않음)
+    ru: Создать локальную URL-ссылку на рецепт (кодируются только параметры, фото не покидают устройство)
+    de: Lokalen URL-Rezept-Link kopieren (enthält nur Parameter; Fotos verlassen niemals Ihr Gerät)
+    es: Genera un enlace URL local de receta (solo codifica parámetros; las fotos nunca salen de tu dispositivo)
+    ja: ローカル専用の URL レシピリンクを生成します（パラメータのみをエンコードし、写真はアップロードされません）
   share_recipe_copied:
     zh-CN: 已复制本地配方链接
     en: Copied local recipe link
+    ko: 로컬 레시피 링크를 복사했습니다
+    ru: Локальная ссылка на рецепт скопирована
+    de: Lokaler Rezept-Link kopiert
+    es: Enlace de receta local copiado
+    ja: ローカルレシピリンクをコピーしました
   recipe_pending_banner:
     zh-CN: 已载入分享配方（%{recipe}），打开任意照片即可自动套用。
     en: Shared recipe ready (%{recipe}) — open any photo to apply it automatically.
+    ko: "공유 레시피(%{recipe})가 준비되었습니다. 사진을 열면 자동으로 적용됩니다."
+    ru: "Общий рецепт загружен (%{recipe}) — откройте любое фото, чтобы применить его автоматически."
+    de: "Geteiltes Rezept bereit (%{recipe}) — öffnen Sie ein beliebiges Foto zur automatischen Anwendung."
+    es: "Receta compartida lista (%{recipe}): abre cualquier foto para aplicarla automáticamente."
+    ja: "共有レシピ（%{recipe}）を読み込みました。任意の写真を開くと自動的に適用されます。"
   recipe_applied_banner:
     zh-CN: 已自动套用分享配方：%{recipe}
     en: "Applied shared recipe: %{recipe}"
+    ko: "공유 레시피가 자동 적용됨: %{recipe}"
+    ru: "Автоматически применён общий рецепт: %{recipe}"
+    de: "Geteiltes Rezept angewendet: %{recipe}"
+    es: "Receta compartida aplicada: %{recipe}"
+    ja: "共有レシピを自動適用しました：%{recipe}"
   recipe_invalid_toast:
     zh-CN: 链接中的配方格式无效，已使用默认参数。
     en: Shared recipe link is invalid; using default settings.
+    ko: 링크의 레시피 형식이 올바르지 않아 기본 파라미터를 사용합니다.
+    ru: Неверный формат рецепта в ссылке; используются настройки по умолчанию.
+    de: Der geteilte Rezept-Link ist ungültig; Standardeinstellungen werden verwendet.
+    es: El enlace de receta no es válido; se usarán los ajustes predeterminados.
+    ja: リンク内のレシピ形式が無効なため、デフォルト設定を使用します。
   sidecar_newer_not_saved:
     zh-CN: 参数文件由更新版本写入（格式第 %{found} 版，当前支持至第 %{supported} 版），未覆盖且本次修改不会保存。
     en: Sidecar was written by a newer Spektrum version (format %{found}; supported up to %{supported}). Not overwritten; edits won’t be saved.
+    ko: "파라미터 파일이 더 최신 버전에서 작성되었습니다(형식 v%{found}, 현재 최대 v%{supported} 지원). 덮어쓰지 않았으며 이번 변경 사항은 저장되지 않습니다."
+    ru: "Файл параметров создан в более новой версии Spektrum (формат %{found}, поддерживается до %{supported}). Файл не перезаписан, изменения не сохранены."
+    de: "Die Sidecar-Datei wurde von einer neueren Spektrum-Version erstellt (Format %{found}; unterstützt bis %{supported}). Nicht überschrieben; Änderungen werden nicht gespeichert."
+    es: "El archivo sidecar fue creado por una versión más reciente de Spektrum (formato %{found}; compatible hasta %{supported}). No se sobrescribió y los cambios no se guardarán."
+    ja: "パラメータファイルはより新しいバージョンで保存されています（形式 v%{found}、現在 v%{supported} まで対応）。上書きせず、今回の変更は保存されません。"
   sidecar_corrupt_not_saved:
     zh-CN: 参数文件损坏或格式无效，未覆盖且本次修改不会保存。
     en: Sidecar file is corrupted or invalid. Not overwritten; edits won’t be saved.
+    ko: 파라미터 파일이 손상되었거나 형식이 유효하지 않습니다. 덮어쓰지 않았으며 이번 변경 사항은 저장되지 않습니다.
+    ru: Файл параметров повреждён или имеет неверный формат. Файл не перезаписан, изменения не сохранены.
+    de: Die Sidecar-Datei ist beschädigt oder ungültig. Nicht überschrieben; Änderungen werden nicht gespeichert.
+    es: El archivo sidecar está dañado o no es válido. No se sobrescribió y los cambios no se guardarán.
+    ja: パラメータファイルが破損しているか形式が無効です。上書きせず、今回の変更は保存されません。
   device_lost_recovering:
     zh-CN: 检测到 GPU 设备重置，正在自动重建光谱引擎并恢复当前编辑状态…
     en: GPU device reset detected — automatically rebuilding the spectral engine and restoring your edit…
+    ko: GPU 장치 재설정이 감지되었습니다. 스펙트럼 엔진을 자동 재구축하고 현재 편집 상태를 복구하는 중…
+    ru: Обнаружен сброс GPU — автоматическое пересоздание спектрального движка и восстановление правок…
+    de: GPU-Geräte-Reset erkannt — die Spektral-Engine wird automatisch neu aufgebaut und Ihre Bearbeitung wiederhergestellt…
+    es: "Se detectó un reinicio de la GPU: reconstruyendo automáticamente el motor espectral y restaurando tus ajustes…"
+    ja: GPU デバイスのリセットを検出しました。スペクトルエンジンを再構築して現在の編集状態を復元しています…
   device_lost_recovered_toast:
     zh-CN: WebGPU 引擎已自动重建并恢复当前照片与参数。
     en: WebGPU engine recovered and restored your photo and edits.
+    ko: WebGPU 엔진이 자동 복구되어 현재 사진과 보정값이 복원되었습니다.
+    ru: Движок WebGPU восстановлен; ваше фото и параметры редактирования возвращены.
+    de: Die WebGPU-Engine wurde wiederhergestellt und Ihr Foto samt Bearbeitungen geladen.
+    es: El motor WebGPU se recuperó y restauró tu foto y tus ajustes.
+    ja: WebGPU エンジンを再構築し、現在の写真と編集内容を復元しました。
   device_lost_failed:
     zh-CN: WebGPU 设备丢失后自动重建失败，请刷新页面重试。
     en: Couldn’t recover after GPU device loss. Please reload the page.
+    ko: WebGPU 장치 손실 후 자동 복구에 실패했습니다. 페이지를 새로고침해 주세요.
+    ru: Не удалось восстановиться после потери GPU. Пожалуйста, обновите страницу.
+    de: Wiederherstellung nach GPU-Verlust fehlgeschlagen. Bitte laden Sie die Seite neu.
+    es: No se pudo recuperar tras la pérdida del dispositivo GPU. Recarga la página para intentarlo de nuevo.
+    ja: WebGPU デバイスロストからの自動復旧に失敗しました。ページを再読み込みしてください。
   mobile_guide_title:
     zh-CN: 在桌面或移动客户端体验 Spektrum
     en: Experience Spektrum on Desktop or Mobile
+    ko: 데스크톱 또는 모바일 앱에서 Spektrum 경험하기
+    ru: Используйте Spektrum на компьютере или мобильных устройствах
+    de: Spektrum auf Desktop oder Mobilgeräten erleben
+    es: Disfruta de Spektrum en escritorio o móvil
+    ja: デスクトップまたはモバイルアプリで Spektrum を体験
   mobile_guide_subtitle:
     zh-CN: 在线完整光谱暗房专为桌面端 WebGPU 浏览器打造；在手机和平板上，原生客户端提供更流畅的实时取景与暗房修图体验。
     en: The full online spectral darkroom is built for desktop WebGPU browsers. On phones and tablets, our native apps deliver real-time viewfinder shooting and smooth darkroom editing.
+    ko: 온라인 전체 스펙트럼 암실은 데스크톱 WebGPU 브라우저용으로 제작되었습니다. 스마트폰과 태블릿에서는 네이티브 앱이 더 부드러운 실시간 뷰파인더 촬영과 암실 보정을 제공합니다.
+    ru: Полная онлайн-фотолаборатория создана для настольных браузеров с WebGPU. На смартфонах и планшетах нативные приложения обеспечивают плавную съёмку через видоискатель и обработку фото.
+    de: Die vollständige Online-Spektral-Dunkelkammer ist für Desktop-WebGPU-Browser konzipiert. Auf Smartphones und Tablets bieten unsere nativen Apps flüssige Echtzeit-Sucheraufnahmen und mobile Dunkelkammer-Bearbeitung.
+    es: El cuarto oscuro espectral en línea está diseñado para navegadores WebGPU de escritorio. En teléfonos y tabletas, nuestras apps nativas ofrecen visor en tiempo real y edición fluida.
+    ja: オンライン完全版スペクトル暗室はデスクトップの WebGPU ブラウザ向けに設計されています。スマートフォンやタブレットでは、ネイティブアプリで滑らかなリアルタイムファインダー撮影と暗室現像を体験できます。
   mobile_badge_ios:
     zh-CN: iOS 原生
     en: iOS Native
+    ko: iOS 네이티브
+    ru: Нативный iOS
+    de: iOS Nativ
+    es: iOS nativo
+    ja: iOS ネイティブ
   mobile_badge_harmony:
     zh-CN: 鸿蒙 HarmonyOS
     en: HarmonyOS
+    ko: HarmonyOS
+    ru: HarmonyOS
+    de: HarmonyOS
+    es: HarmonyOS
+    ja: HarmonyOS
   mobile_badge_android:
     zh-CN: 安卓 Android
     en: Android
+    ko: Android
+    ru: Android
+    de: Android
+    es: Android
+    ja: Android
   mobile_app_card_title:
     zh-CN: 移动端原生 App（iOS / 鸿蒙 / 安卓）
     en: Native Mobile App (iOS / HarmonyOS / Android)
+    ko: 네이티브 모바일 앱 (iOS / HarmonyOS / Android)
+    ru: Нативное мобильное приложение (iOS / HarmonyOS / Android)
+    de: Native Mobile-App (iOS / HarmonyOS / Android)
+    es: App móvil nativa (iOS / HarmonyOS / Android)
+    ja: ネイティブモバイルアプリ（iOS / HarmonyOS / Android）
   mobile_app_card_desc:
     zh-CN: 复用同一套 Spektrum 物理光谱引擎，支持随身实时胶片取景器拍摄、ProRAW 导入与随时随地暗房精修，纯本地运算无账号。
     en: Powered by the same Spektrum spectral engine — real-time film viewfinder shooting, ProRAW support, and offline darkroom editing with zero account required.
+    ko: 동일한 Spektrum 물리 스펙트럼 엔진을 기반으로 실시간 필름 뷰파인더 촬영, ProRAW 가져오기, 언제 어디서나 오프라인 암실 보정을 지원하며 계정 없이 순수 로컬로 동작합니다.
+    ru: "На базе того же физического спектрального движка Spektrum: съёмка с плёночным видоискателем в реальном времени, поддержка ProRAW и автономная фотолаборатория без учётной записи."
+    de: "Angetrieben von derselben physikalischen Spektrum-Engine: Echtzeit-Filmschuss über den Sucher, ProRAW-Import und Offline-Dunkelkammer-Bearbeitung ganz ohne Konto."
+    es: "Impulsada por el mismo motor espectral físico de Spektrum: visor de película en tiempo real, compatibilidad con ProRAW y cuarto oscuro sin conexión ni cuentas."
+    ja: 同じ Spektrum 物理スペクトルエンジンを搭載。リアルタイムフィルムファインダー撮影、ProRAW 読み込み、オフライン暗室編集をアカウント不要の完全ローカルで実現します。
   mobile_download_cta:
     zh-CN: 获取移动端 App
     en: Get Mobile App
+    ko: 모바일 앱 받기
+    ru: Скачать мобильное приложение
+    de: Mobile-App holen
+    es: Obtener app móvil
+    ja: モバイルアプリを入手
   coming_soon_badge:
     zh-CN: 即将发布
     en: Coming Soon
+    ko: 출시 예정
+    ru: Скоро
+    de: Demnächst
+    es: Próximamente
+    ja: 近日公開
   mobile_desktop_card_title:
     zh-CN: 桌面端开源版 & 桌面浏览器在线暗房
     en: Open-Source Desktop App & Desktop Web Darkroom
+    ko: 오픈소스 데스크톱 앱 & 데스크톱 웹 암실
+    ru: Настольное приложение с открытым кодом и веб-фотолаборатория
+    de: Open-Source-Desktop-App & Desktop-Web-Dunkelkammer
+    es: App de escritorio open source y cuarto oscuro web
+    ja: オープンソース・デスクトップ版 ＆ デスクトップ Web 暗室
   mobile_desktop_card_desc:
     zh-CN: 在电脑上可直接打开本网页使用免费完整 WebGPU 暗房，或下载原生桌面端享受多核极速 45 MP RAW 解码与离线文件夹工作流。
     en: Open this site on a desktop browser for the free WebGPU darkroom, or download the native desktop app for multi-core 45 MP RAW decoding and full folder workflows.
+    ko: 컴퓨터에서 이 웹페이지를 열어 무료 전체 WebGPU 암실을 바로 사용하거나, 네이티브 데스크톱 앱을 다운로드해 멀티코어 초고속 45 MP RAW 디코딩과 오프라인 폴더 워크플로를 누려보세요.
+    ru: Откройте этот сайт в настольном браузере для бесплатной WebGPU-фотолаборатории или скачайте настольное приложение с многоядерным декодированием 45 МП RAW и работой с локальными папками.
+    de: Öffnen Sie diese Website am Desktop für die kostenlose WebGPU-Dunkelkammer oder laden Sie die native Desktop-App für schnelles Multi-Core-45-MP-RAW-Decoding und Ordner-Workflows herunter.
+    es: Abre este sitio en un navegador de escritorio para usar el cuarto oscuro WebGPU gratuito, o descarga la app nativa de escritorio para decodificación multinúcleo de RAW de 45 MP y trabajo con carpetas locales.
+    ja: PC ブラウザから無料の完全版 WebGPU 暗室をすぐに使えるほか、ネイティブデスクトップ版をダウンロードすればマルチコア高速 45 MP RAW デコードとオフラインフォルダ運用が可能です。
   mobile_films_reserved_hint:
     zh-CN: 34 款原厂手册胶片/相纸双语图鉴即将上线
     en: 34 datasheet-verified film & paper guides coming soon
+    ko: 제조사 공식 데이터시트 기반 34종 필름·인화지 도감 곧 공개
+    ru: Скоро появятся 34 справочника плёнок и фотобумаги по официальным даташитам
+    de: 34 datenblatt-verifizierte Film- & Fotopapier-Profile folgen in Kürze
+    es: "Próximamente: 34 guías de películas y papeles verificadas por hoja técnica"
+    ja: メーカー公式データシートに基づく 34 種のフィルム・印画紙図鑑を近日公開
   mobile_continue_anyway:
     zh-CN: 仍尝试打开工作台
     en: Try Darkroom Anyway
+    ko: 그래도 암실 열어보기
+    ru: Всё равно попробовать фотолабораторию
+    de: Dunkelkammer trotzdem testen
+    es: Probar el cuarto oscuro igualmente
+    ja: このまま暗室を開いてみる
   no_webgpu_title:
     zh-CN: 当前浏览器未启用或不支持 WebGPU
     en: WebGPU Is Unavailable in This Browser
+    ko: 이 브라우저에서는 WebGPU를 사용할 수 없습니다
+    ru: WebGPU недоступен в этом браузере
+    de: WebGPU ist in diesem Browser nicht verfügbar
+    es: WebGPU no está disponible en este navegador
+    ja: このブラウザでは WebGPU が利用できません
   no_webgpu_subtitle:
     zh-CN: Spektrum 在线暗房坚持与桌面端共享同一份物理光谱 WGSL 引擎（不提供简化 WebGL 降级）。请使用支持 WebGPU 的桌面浏览器，或下载免费开源桌面版。
     en: Spektrum Web runs the exact same WGSL spectral engine as Desktop (no simplified WebGL fallback). Switch to a WebGPU-enabled desktop browser or download the free open-source desktop app.
+    ko: Spektrum 웹 암실은 데스크톱 버전과 완전히 동일한 물리 스펙트럼 WGSL 엔진을 사용합니다(단순화된 WebGL 대체 모드를 제공하지 않습니다). WebGPU를 지원하는 데스크톱 브라우저를 사용하거나 무료 오픈소스 데스크톱 앱을 다운로드하세요.
+    ru: Веб-фотолаборатория Spektrum использует тот же физический спектральный движок WGSL, что и настольная версия (без упрощённого WebGL). Переключитесь на настольный браузер с WebGPU или скачайте бесплатное открытое настольное приложение.
+    de: Spektrum Web nutzt exakt dieselbe physikalische WGSL-Spektral-Engine wie die Desktop-App (kein vereinfachter WebGL-Fallback). Verwenden Sie einen WebGPU-fähigen Desktop-Browser oder laden Sie die kostenlose Open-Source-Desktop-App herunter.
+    es: Spektrum Web ejecuta exactamente el mismo motor espectral físico WGSL que la versión de escritorio (sin modo WebGL simplificado). Usa un navegador de escritorio compatible con WebGPU o descarga la app gratuita de código abierto.
+    ja: Spektrum オンライン暗室はデスクトップ版と完全に同一の物理スペクトル WGSL エンジンで動作します（簡易 WebGL フォールバックはありません）。WebGPU 対応デスクトップブラウザをご利用になるか、無料のオープンソース・デスクトップ版をダウンロードしてください。
   no_webgpu_download_desktop:
     zh-CN: 下载开源桌面端（GPL-3.0）
     en: Download Desktop App (GPL-3.0)
+    ko: 오픈소스 데스크톱 앱 다운로드 (GPL-3.0)
+    ru: Скачать настольное приложение (GPL-3.0)
+    de: Desktop-App herunterladen (GPL-3.0)
+    es: Descargar app de escritorio (GPL-3.0)
+    ja: オープンソース・デスクトップ版をダウンロード（GPL-3.0）
   fallback_gallery_heading:
     zh-CN: 真实光谱引擎成片对比（本地自托管样张）
     en: Real Spectral Engine Comparisons (Locally Hosted)
+    ko: 실제 스펙트럼 엔진 결과물 비교 (로컬 호스팅 샘플)
+    ru: Сравнение реального рендера спектрального движка (локальные образцы)
+    de: Echte Spektral-Engine-Vergleiche (lokal gehostet)
+    es: Comparaciones reales del motor espectral (alojadas localmente)
+    ja: 実物理スペクトルエンジン作例比較（ローカルホスト）
   fallback_gallery_drag_hint:
     zh-CN: 左右拖动拉杆对比原图与胶片成片
     en: Drag the handle to compare original and film output
+    ko: 슬라이더를 좌우로 드래그해 원본과 필름 결과물을 비교하세요
+    ru: Перетащите ползунок, чтобы сравнить оригинал и плёночный результат
+    de: Ziehen Sie den Regler, um Original und Film-Ergebnis zu vergleichen
+    es: Arrastra el deslizador para comparar el original con el resultado de película
+    ja: スライダーを左右にドラッグして元画像とフィルム仕上がりを比較
   fallback_film_output:
     zh-CN: 胶片成片
     en: Film
+    ko: 필름 결과물
+    ru: Плёнка
+    de: Film
+    es: Película
+    ja: フィルム仕上がり
   fallback_pair1_title:
     zh-CN: 负片光学印放
     en: Negative Optical Print
+    ko: 네거티브 광학 인화
+    ru: Оптическая печать с негатива
+    de: Optischer Negativabzug
+    es: Copiado óptico de negativo
+    ja: ネガフィルム光学プリント
   fallback_pair1_recipe:
     zh-CN: Portra 400 → Supra Endura
     en: Portra 400 → Supra Endura
+    ko: Portra 400 → Supra Endura
+    ru: Portra 400 → Supra Endura
+    de: Portra 400 → Supra Endura
+    es: Portra 400 → Supra Endura
+    ja: Portra 400 → Supra Endura
   fallback_pair2_title:
     zh-CN: 光谱黑白与黄镜暗房
     en: Spectral B&W with Yellow Filter
+    ko: 스펙트럼 흑백 & 옐로우 필터 암실
+    ru: Спектральное Ч/Б с жёлтым фильтром
+    de: Spektrales Schwarzweiß mit Gelbfilter
+    es: B&N espectral con filtro amarillo
+    ja: スペクトルモノクロ＆イエローフィルター暗室
   fallback_pair2_recipe:
     zh-CN: T-Max 100 · #8 → MG V RC
     en: T-Max 100 · #8 → MG V RC
+    ko: "T-Max 100 · #8 → MG V RC"
+    ru: "T-Max 100 · #8 → MG V RC"
+    de: "T-Max 100 · #8 → MG V RC"
+    es: "T-Max 100 · #8 → MG V RC"
+    ja: "T-Max 100 · #8 → MG V RC"
   no_webgpu_browsers_title:
     zh-CN: 支持 WebGPU 的桌面浏览器
     en: Supported Desktop Browsers
+    ko: WebGPU 지원 데스크톱 브라우저
+    ru: Поддерживаемые настольные браузеры
+    de: Unterstützte Desktop-Browser
+    es: Navegadores de escritorio compatibles
+    ja: WebGPU 対応デスクトップブラウザ
   no_webgpu_dual_gpu_title:
     zh-CN: 双显卡笔记本提示
     en: Dual-GPU Laptop Tip
+    ko: 듀얼 GPU 노트북 팁
+    ru: Совет для ноутбуков с двумя видеокартами
+    de: Tipp für Dual-GPU-Laptops
+    es: Consejo para portátiles con doble GPU
+    ja: デュアル GPU ノート PC のヒント
   no_webgpu_dual_gpu_desc:
     zh-CN: 若系统将浏览器分配至集显或省电模式，请在系统图形设置（Windows 图形设置 / 显卡控制面板）中为浏览器指定“高性能 GPU”后重启浏览器。
     en: If your laptop assigns the browser to power-saving graphics, set the browser to “High Performance GPU” in your OS graphics settings and restart it.
+    ko: 시스템이 브라우저에 내장 그래픽이나 절전 모드를 할당한 경우, OS 그래픽 설정(Windows 그래픽 설정 / GPU 제어판)에서 브라우저를 “고성능 GPU”로 지정한 뒤 브라우저를 다시 시작하세요.
+    ru: Если система назначает браузеру встроенную или энергосберегающую графику, выберите «Высокопроизводительный GPU» для браузера в настройках графики ОС и перезапустите его.
+    de: Falls Ihr Laptop dem Browser die stromsparende Grafik zuweist, wählen Sie in den Grafik-Einstellungen Ihres Betriebssystems „Hochleistungs-GPU“ für den Browser und starten Sie ihn neu.
+    es: Si tu portátil asigna gráficos de ahorro de energía al navegador, selecciona «GPU de alto rendimiento» en los ajustes gráficos del sistema y reinicia el navegador.
+    ja: OS がブラウザに省電力 GPU を割り当てている場合は、OS のグラフィック設定（Windows グラフィック設定／GPU コントロールパネル）でブラウザに「高パフォーマンス GPU」を指定して再起動してください。
   no_webgpu_desktop_title:
     zh-CN: 原生开源桌面版
     en: Native Open-Source Desktop
+    ko: 네이티브 오픈소스 데스크톱 버전
+    ru: Нативная настольная версия с открытым кодом
+    de: Native Open-Source-Desktop-App
+    es: Versión nativa de escritorio open source
+    ja: ネイティブオープンソース・デスクトップ版
   no_webgpu_desktop_desc:
     zh-CN: 支持 macOS（Apple Silicon）、Windows 与 Linux，原生 Metal / DX12 / Vulkan 硬件加速，多核极速解码 45 MP RAW。
     en: Native Metal, DX12, and Vulkan acceleration on macOS (Apple Silicon), Windows, and Linux with fast multi-core 45 MP RAW decoding.
+    ko: macOS(Apple Silicon), Windows, Linux를 지원하며 네이티브 Metal / DX12 / Vulkan 하드웨어 가속과 멀티코어 초고속 45 MP RAW 디코딩을 제공합니다.
+    ru: Нативное ускорение Metal, DX12 и Vulkan для macOS (Apple Silicon), Windows и Linux с быстрым многоядерным декодированием 45 МП RAW.
+    de: Native Metal-, DX12- und Vulkan-Beschleunigung unter macOS (Apple Silicon), Windows und Linux mit schnellem Multi-Core-45-MP-RAW-Decoding.
+    es: Aceleración nativa Metal, DX12 y Vulkan en macOS (Apple Silicon), Windows y Linux, con rápida decodificación multinúcleo de RAW de 45 MP.
+    ja: macOS（Apple Silicon）・Windows・Linux に対応。ネイティブ Metal / DX12 / Vulkan ハードウェアアクセラレーションとマルチコア高速 45 MP RAW デコードを備えています。
   nav_darkroom:
     zh-CN: 在线暗房
     en: Darkroom
+    ko: 온라인 암실
+    ru: Фотолаборатория
+    de: Dunkelkammer
+    es: Cuarto oscuro
+    ja: オンライン暗室
   nav_films:
     zh-CN: 胶片库
     en: Film Library
+    ko: 필름 라이브러리
+    ru: Каталог плёнок
+    de: Filmbibliothek
+    es: Catálogo de películas
+    ja: フィルム図鑑
   nav_download:
     zh-CN: 下载
     en: Download
+    ko: 다운로드
+    ru: Скачать
+    de: Download
+    es: Descargar
+    ja: ダウンロード
   nav_download_native:
     zh-CN: 下载原生版
     en: Download App
+    ko: 네이티브 앱 받기
+    ru: Скачать приложение
+    de: App laden
+    es: Descargar app
+    ja: ネイティブ版を入手
   nav_about:
     zh-CN: 关于
     en: About
+    ko: 정보
+    ru: О программе
+    de: Über
+    es: Acerca de
+    ja: Spektrum について
   theme_switch_tooltip:
     zh-CN: 切换浅色 / 深色外观
     en: Toggle light or dark appearance
+    ko: 라이트 / 다크 테마 전환
+    ru: Переключить светлую / тёмную тему
+    de: Helles / dunkles Erscheinungsbild umschalten
+    es: Alternar aspecto claro / oscuro
+    ja: ライト／ダーク外観を切り替え
   footer_gpl_note:
     zh-CN: 开源桌面端与 Web 端按 GPL-3.0-or-later 许可发布；照片与参数 100% 在设备本地运算。
     en: Open-source Desktop and Web under GPL-3.0-or-later. Photos and edits stay 100% local on your device.
+    ko: 오픈소스 데스크톱 및 웹 버전은 GPL-3.0-or-later 라이선스로 배포되며, 사진과 보정값은 100% 기기 로컬에서 처리됩니다.
+    ru: Настольная и веб-версии с открытым исходным кодом распространяются под лицензией GPL-3.0-or-later. Фото и правки обрабатываются на 100% локально.
+    de: Open-Source-Desktop und Web unter GPL-3.0-or-later. Fotos und Bearbeitungen bleiben zu 100 % lokal auf Ihrem Gerät.
+    es: Versiones de escritorio y web de código abierto bajo GPL-3.0-or-later. Tus fotos y ajustes se procesan 100 % en local.
+    ja: オープンソースのデスクトップ版・Web 版は GPL-3.0-or-later で公開されています。写真と編集内容は 100% デバイス内で処理されます。
   mobile_browse_films_cta:
     zh-CN: 浏览 34 款胶片图鉴
     en: Browse 34 Film Guides
+    ko: 34종 필름 도감 둘러보기
+    ru: Смотреть 34 профиля плёнок
+    de: 34 Filmprofile durchsuchen
+    es: Explorar 34 guías de película
+    ja: 34 種のフィルム図鑑を見る
   no_webgpu_browse_films:
     zh-CN: 浏览 34 款胶片图鉴
     en: Browse 34 Film Guides
+    ko: 34종 필름 도감 둘러보기
+    ru: Смотреть 34 профиля плёнок
+    de: 34 Filmprofile durchsuchen
+    es: Explorar 34 guías de película
+    ja: 34 種のフィルム図鑑を見る
   seo_home_title:
     zh-CN: Spektrum — 免费开源在线光谱胶片暗房（WebGPU）
     en: Spektrum — Free Open-Source Spectral Film Darkroom (WebGPU)
+    ko: Spektrum — 무료 오픈소스 온라인 스펙트럼 필름 암실 (WebGPU)
+    ru: Spektrum — Бесплатная открытая спектральная плёночная фотолаборатория (WebGPU)
+    de: Spektrum — Kostenlose Open-Source-Spektral-Filmdunkelkammer (WebGPU)
+    es: Spektrum — Cuarto oscuro espectral de película gratuito y open source (WebGPU)
+    ja: Spektrum — 無料オープンソース・オンラインスペクトルフィルム暗室（WebGPU）
   seo_home_desc:
     zh-CN: 100% 本地浏览器 WebGPU 物理光谱胶片模拟暗房：支持 34 款官方手册数字化胶片与相纸、DNG 与 6 品牌 RAW 解码、无限制 16 位 TIFF 与 JPEG 导出，零上传无账号。
     en: 100% local browser WebGPU spectral film simulation darkroom. 34 datasheet-verified films and papers, DNG & 6-brand RAW decoding, unlimited 16-bit TIFF and JPEG export, zero uploads.
+    ko: "100% 로컬 브라우저 WebGPU 물리 스펙트럼 필름 시뮬레이션 암실: 공식 데이터시트 기반 34종 필름·인화지, DNG 및 6개 브랜드 RAW 디코딩, 무제한 16비트 TIFF·JPEG 내보내기, 업로드·계정 없음."
+    ru: "100% локальная браузерная WebGPU-фотолаборатория физического спектрального моделирования плёнки: 34 плёнки и фотобумаги по даташитам, DNG и RAW 6 брендов, безлимитный экспорт 16-бит TIFF и JPEG без загрузок."
+    de: "100 % lokale WebGPU-Dunkelkammer für physikalische Spektral-Filmsimulation: 34 datenblatt-verifizierte Filme und Fotopapiere, DNG- & RAW-Dekodierung von 6 Marken, unbegrenzter 16-Bit-TIFF- und JPEG-Export ohne Upload."
+    es: "Cuarto oscuro WebGPU 100 % local de simulación espectral física de película: 34 películas y papeles verificados por hoja técnica, decodificación DNG y RAW de 6 marcas, exportación ilimitada en TIFF de 16 bits y JPEG sin subidas."
+    ja: 100% ローカルブラウザ動作の WebGPU 物理スペクトルフィルム現像暗室。公式データシートからデジタル化した 34 種のフィルム・印画紙、DNG および 6 ブランド RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出し対応。アップロード・アカウント不要。
   seo_films_title:
     zh-CN: 34 款胶片与相纸光谱图鉴 — Spektrum
     en: 34 Spectral Film & Paper Profiles — Spektrum
+    ko: 34종 필름 & 인화지 스펙트럼 도감 — Spektrum
+    ru: 34 спектральных профиля плёнок и фотобумаги — Spektrum
+    de: 34 spektrale Film- & Fotopapier-Profile — Spektrum
+    es: 34 perfiles espectrales de película y papel — Spektrum
+    ja: 34 種のフィルム＆印画紙スペクトル図鑑 — Spektrum
   seo_films_desc:
     zh-CN: 浏览 Spektrum 内置的全部 34 款官方数据手册数字化胶片与相纸：16 款负片、7 款彩色反转片、3 款黑白负片与 8 款暗房相纸及电影正片。
     en: Explore all 34 datasheet-verified film stocks and darkroom papers in Spektrum — 16 color negatives, 7 color reversals, 3 B&W negatives, and 8 papers & cinema print film.
+    ko: "제조사 공식 데이터시트에서 디지털화한 Spektrum 내장 34종 필름과 인화지 전체를 살펴보세요: 컬러 네거티브 16종, 컬러 리버설 7종, 흑백 네거티브 3종, 인화지 및 영화 프린트 필름 8종."
+    ru: "Изучите все 34 плёнки и фотобумаги Spektrum, оцифрованные по официальным даташитам: 16 цветных негативов, 7 слайдовых плёнок, 3 Ч/Б негатива и 8 видов фотобумаги и киноплёнки."
+    de: Entdecken Sie alle 34 datenblatt-verifizierten Filme und Dunkelkammerpapiere in Spektrum — 16 Farbnegativfilme, 7 Farbumkehrfilme, 3 SW-Negativfilme sowie 8 Fotopapiere und Kinokopierfilme.
+    es: "Explora las 34 películas y papeles fotográficos verificados por hoja técnica en Spektrum: 16 negativos en color, 7 diapositivas en color, 3 negativos en B&N y 8 papeles y película positiva de cine."
+    ja: Spektrum に内蔵された公式データシート由来の全 34 種のフィルム・印画紙を収録：カラーネガ 16 種、カラーリバーサル 7 種、モノクロネガ 3 種、印画紙・映画プリントフィルム 8 種。
   seo_stock_title:
     zh-CN: "%{name} 光谱模拟与官方数据手册 — Spektrum"
     en: "%{name} Spectral Film Simulation & Datasheet — Spektrum"
+    ko: "%{name} 스펙트럼 필름 시뮬레이션 & 공식 데이터시트 — Spektrum"
+    ru: "%{name} — Спектральное моделирование и официальный даташит — Spektrum"
+    de: "%{name} Spektrale Filmsimulation & Datenblatt — Spektrum"
+    es: "Simulación espectral y hoja técnica de %{name} — Spektrum"
+    ja: "%{name} スペクトルフィルム再現＆公式データシート — Spektrum"
   seo_stock_desc:
     zh-CN: "基于 %{publisher} 官方技术手册（%{pub}）物理数字化的 %{name} 光谱模型：含特性曲线、感光度、染料密度与颗粒建模要点，可在桌面浏览器免费在线试用。"
     en: "Physically modeled %{name} digitized from official %{publisher} datasheet (%{pub}): spectral sensitivity, characteristic curves, dye density, and grain — try free in the WebGPU darkroom."
+    ko: "%{publisher} 공식 기술 데이터시트(%{pub})를 기반으로 물리 디지털화한 %{name} 스펙트럼 모델: 분광 감도, 특성 곡선, 염료 농도 및 입자 모델링 포함. 데스크톱 브라우저에서 무료 체험 가능."
+    ru: "Физическая спектральная модель %{name}, оцифрованная по официальному даташиту %{publisher} (%{pub}): спектральная чувствительность, характеристические кривые, плотность красителей и зерно — попробуйте бесплатно в WebGPU-фотолаборатории."
+    de: "Physikalisch modellierter %{name}, digitalisiert aus dem offiziellen %{publisher}-Datenblatt (%{pub}): spektrale Empfindlichkeit, Kennlinien, Farbstoffdichte und Korn — kostenlos in der WebGPU-Dunkelkammer testen."
+    es: "Modelo espectral físico de %{name} digitalizado a partir de la hoja técnica oficial de %{publisher} (%{pub}): sensibilidad espectral, curvas características, densidad de tintes y grano. Pruébalo gratis en el cuarto oscuro WebGPU."
+    ja: "%{publisher} 公式技術データシート（%{pub}）に基づき物理デジタル化した %{name} のスペクトルモデル。分光感度・特性曲線・色素濃度・粒状性を再現し、デスクトップブラウザで無料体験できます。"
   seo_download_title:
     zh-CN: 下载 Spektrum — macOS / Windows / Linux 开源桌面版与移动端 App
     en: Download Spektrum — Open-Source Desktop & Native Mobile Apps
+    ko: Spektrum 다운로드 — 오픈소스 데스크톱 앱 & 네이티브 모바일 앱
+    ru: Скачать Spektrum — Настольная версия с открытым кодом и мобильные приложения
+    de: Spektrum herunterladen — Open-Source-Desktop & Native Mobile-Apps
+    es: Descargar Spektrum — App de escritorio open source y apps móviles nativas
+    ja: Spektrum をダウンロード — macOS / Windows / Linux オープンソース版＆モバイルアプリ
   seo_download_desc:
     zh-CN: 按您的操作系统选择 Spektrum：桌面浏览器即刻打开免费 WebGPU 在线暗房，或获取 macOS Apple Silicon / Windows / Linux 开源桌面版与 iOS / 鸿蒙 / 安卓原生客户端。
     en: Choose Spektrum for your platform — launch the free desktop WebGPU darkroom now, or get the open-source Desktop app (macOS Apple Silicon, Windows, Linux) and native Mobile apps (iOS, HarmonyOS, Android).
+    ko: 운영체제에 맞는 Spektrum을 선택하세요. 데스크톱 브라우저에서 무료 WebGPU 온라인 암실을 바로 실행하거나, macOS Apple Silicon / Windows / Linux 오픈소스 데스크톱 앱 및 iOS / HarmonyOS / Android 네이티브 앱을 받아보세요.
+    ru: "Выберите Spektrum для вашей платформы: запустите бесплатную WebGPU-фотолабораторию в браузере или скачайте открытую настольную версию (macOS Apple Silicon, Windows, Linux) и мобильные приложения (iOS, HarmonyOS, Android)."
+    de: "Wählen Sie Spektrum für Ihre Plattform: Starten Sie sofort die kostenlose WebGPU-Dunkelkammer im Browser oder holen Sie sich die Open-Source-Desktop-App (macOS Apple Silicon, Windows, Linux) und native Mobile-Apps (iOS, HarmonyOS, Android)."
+    es: "Elige Spektrum para tu plataforma: abre ahora el cuarto oscuro WebGPU gratuito en escritorio, o descarga la app open source para macOS Apple Silicon, Windows y Linux y las apps nativas para iOS, HarmonyOS y Android."
+    ja: お使いの環境に合わせた Spektrum を選択できます。デスクトップブラウザですぐに使える無料 WebGPU 暗室、macOS Apple Silicon / Windows / Linux オープンソースデスクトップ版、iOS / HarmonyOS / Android ネイティブアプリを提供。
   seo_about_title:
     zh-CN: 关于 Spektrum — 开源许可、rawler LGPL-2.1、商标与 34 款手册出处
     en: About Spektrum — Licenses, rawler LGPL-2.1, Trademarks & 34 Datasheet Sources
+    ko: Spektrum 정보 — 오픈소스 라이선스, rawler LGPL-2.1, 상표 및 34종 데이터시트 출처
+    ru: О Spektrum — Лицензии, rawler LGPL-2.1, товарные знаки и 34 источника даташитов
+    de: Über Spektrum — Lizenzen, rawler LGPL-2.1, Marken & 34 Datenblatt-Quellen
+    es: Acerca de Spektrum — Licencias, rawler LGPL-2.1, marcas y 34 fuentes técnicas
+    ja: Spektrum について — オープンソースライセンス・rawler LGPL-2.1・商標・34 種のデータシート出典
   seo_about_desc:
     zh-CN: Spektrum 完整合规声明：GPL-3.0-or-later 开源许可、rawler 0.8.0（LGPL-2.1）许可证原文与 CR3 补丁说明、商标免责声明、胶片数据版权及全部 34 款官方手册出处。
     en: Complete compliance and provenance for Spektrum — GPL-3.0-or-later license, verbatim rawler 0.8.0 LGPL-2.1 text and CR3 patch notice, trademark disclaimer, film data rights, and all 34 official datasheet citations.
+    ko: "Spektrum 전체 준수 및 출처 안내: GPL-3.0-or-later 라이선스, rawler 0.8.0(LGPL-2.1) 원문 및 CR3 패치 고지, 상표 면책 조항, 필름 데이터 저작권 및 34종 공식 데이터시트 출처."
+    ru: "Полные сведения о лицензиях и источниках Spektrum: GPL-3.0-or-later, полный текст LGPL-2.1 для rawler 0.8.0 и примечание о патче CR3, отказ от прав на товарные знаки, права на данные плёнок и все 34 официальных даташита."
+    de: "Vollständige Lizenz- und Quellenangaben für Spektrum: GPL-3.0-or-later, vollständiger LGPL-2.1-Text von rawler 0.8.0 samt CR3-Patch-Hinweis, Markenhinweis, Filmdatenrechte und alle 34 offiziellen Datenblatt-Referenzen."
+    es: "Información completa de cumplimiento y procedencia de Spektrum: licencia GPL-3.0-or-later, texto íntegro LGPL-2.1 de rawler 0.8.0 y aviso del parche CR3, aviso de marcas, derechos de datos de película y las 34 citas oficiales."
+    ja: Spektrum の完全なライセンス・出典情報：GPL-3.0-or-later ライセンス、rawler 0.8.0（LGPL-2.1）原文と CR3 パッチ説明、商標免責事項、フィルムデータ著作権および全 34 種の公式データシート出典。
   films_hero_eyebrow:
     zh-CN: 官方数据手册光谱数字化 · 380–780 nm
     en: Official Datasheet Spectral Digitization · 380–780 nm
+    ko: 공식 데이터시트 스펙트럼 디지털화 · 380–780 nm
+    ru: Спектральная оцифровка официальных даташитов · 380–780 нм
+    de: Spektrale Datenblatt-Digitalisierung · 380–780 nm
+    es: Digitalización espectral de hojas técnicas · 380–780 nm
+    ja: 公式データシート分光デジタル化 · 380–780 nm
   films_hero_title:
     zh-CN: 胶片与相纸光谱图鉴
     en: Spectral Film & Paper Library
+    ko: 필름 & 인화지 스펙트럼 도감
+    ru: Спектральный каталог плёнок и фотобумаги
+    de: Spektrale Film- & Fotopapier-Bibliothek
+    es: Biblioteca espectral de películas y papeles
+    ja: フィルム＆印画紙スペクトル図鑑
   films_hero_subtitle:
     zh-CN: 全部 34 款胶片、相纸与电影正片均独立数字化自厂商公开技术手册，拒绝经验滤镜与套壳 LUT。点击任意型号查阅手册出处、推荐搭配并在在线暗房中即刻试用。
     en: Every single one of our 34 films, papers, and cinema print stocks is independently digitized from published manufacturer datasheets — zero generic filters. Inspect citations, recommended pairings, and launch directly in the darkroom.
+    ko: 34종의 필름, 인화지, 영화 프린트 필름 모두 제조사 공개 기술 데이터시트에서 독자적으로 디지털화했으며 임의 필터나 LUT를 쓰지 않습니다. 각 항목을 클릭해 출처와 추천 조합을 확인하고 온라인 암실에서 바로 체험해 보세요.
+    ru: Все 34 плёнки, фотобумаги и киноплёнки независимо оцифрованы по опубликованным даташитам производителей — никаких шаблонных фильтров. Нажмите на любую позицию, чтобы изучить источники, сочетания и открыть её в фотолаборатории.
+    de: Alle 34 Filme, Fotopapiere und Kinokopierfilme wurden unabhängig aus veröffentlichten Hersteller-Datenblättern digitalisiert — ganz ohne generische Filter. Klicken Sie auf einen Eintrag für Quellen, Empfehlungen und den direkten Start in der Dunkelkammer.
+    es: Cada una de nuestras 34 películas, papeles y emulsiones de cine se ha digitalizado de forma independiente a partir de hojas técnicas oficiales, sin filtros genéricos. Consulta referencias, combinaciones recomendadas y pruébalas al instante en el cuarto oscuro.
+    ja: 全 34 種のフィルム・印画紙・映画プリントフィルムはすべてメーカー公開の技術データシートから独自にデジタル化されており、経験則フィルタや簡易 LUT は一切使用していません。各モデルから出典や推奨組み合わせを確認し、オンライン暗室ですぐに試せます。
   films_stat_negatives:
     zh-CN: "%{count} 款负片"
     en: "%{count} Negatives"
+    ko: "네거티브 %{count}종"
+    ru: "%{count} негативных плёнок"
+    de: "%{count} Negativfilme"
+    es: "%{count} negativos"
+    ja: "ネガフィルム %{count} 種"
   films_stat_reversals:
     zh-CN: "%{count} 款彩色正片"
     en: "%{count} Color Reversals"
+    ko: "컬러 리버설 %{count}종"
+    ru: "%{count} цветных слайдов"
+    de: "%{count} Farbumkehrfilme"
+    es: "%{count} diapositivas en color"
+    ja: "カラーリバーサル %{count} 種"
   films_stat_bw:
     zh-CN: "%{count} 款黑白负片"
     en: "%{count} B&W Negatives"
+    ko: "흑백 네거티브 %{count}종"
+    ru: "%{count} Ч/Б негатива"
+    de: "%{count} SW-Negativfilme"
+    es: "%{count} negativos en B&N"
+    ja: "モノクロネガ %{count} 種"
   films_stat_papers:
     zh-CN: "%{count} 款相纸与电影正片"
     en: "%{count} Papers & Print Film"
+    ko: "인화지 & 영화 프린트 %{count}종"
+    ru: "%{count} фотобумаг и киноплёнок"
+    de: "%{count} Fotopapiere & Kopierfilme"
+    es: "%{count} papeles y película de cine"
+    ja: "印画紙＆映画プリント %{count} 種"
   films_filter_category:
     zh-CN: 品类筛选
     en: Category
+    ko: 카테고리
+    ru: Категория
+    de: Kategorie
+    es: Categoría
+    ja: カテゴリ
   films_filter_brand:
     zh-CN: 厂商筛选
     en: Manufacturer
+    ko: 제조사
+    ru: Производитель
+    de: Hersteller
+    es: Fabricante
+    ja: メーカー
   films_filter_all:
     zh-CN: 全部
     en: All
+    ko: 전체
+    ru: Все
+    de: Alle
+    es: Todos
+    ja: すべて
   films_filter_papers_all:
     zh-CN: 相纸与电影正片
     en: Papers & Print Film
+    ko: 인화지 & 영화 프린트
+    ru: Фотобумага и киноплёнка
+    de: Fotopapiere & Kopierfilm
+    es: Papeles y película de cine
+    ja: 印画紙・映画プリント
   films_filter_empty:
     zh-CN: 当前筛选条件下暂无匹配型号。
     en: No film or paper matches the selected filters.
+    ko: 선택한 필터와 일치하는 필름이나 인화지가 없습니다.
+    ru: По выбранным фильтрам плёнок и фотобумаги не найдено.
+    de: Kein Film oder Fotopapier entspricht den gewählten Filtern.
+    es: Ninguna película ni papel coincide con los filtros seleccionados.
+    ja: 選択した条件に一致するフィルム・印画紙はありません。
   films_card_rec_paper:
     zh-CN: 推荐相纸：%{paper}
     en: "Recommended: %{paper}"
+    ko: "추천 인화지: %{paper}"
+    ru: "Рекомендуемая бумага: %{paper}"
+    de: "Empfohlenes Papier: %{paper}"
+    es: "Papel recomendado: %{paper}"
+    ja: "推奨印画紙：%{paper}"
   films_card_paired_count:
     zh-CN: 默认搭配 %{count} 款胶片
     en: "Default pairing for %{count} films"
+    ko: "필름 %{count}종의 기본 조합"
+    ru: "Базовая пара для %{count} плёнок"
+    de: "Standardpaarung für %{count} Filme"
+    es: "Combinación predeterminada para %{count} películas"
+    ja: "フィルム %{count} 種のデフォルト組み合わせ"
   films_card_direct_scan:
     zh-CN: 透射直扫（无放大机印放）
     en: Direct transmission scan
+    ko: 직접 투과 스캔 (확대기 인화 없음)
+    ru: Прямое просветное сканирование
+    de: Direkter Durchlicht-Scan
+    es: Escaneo directo por transmisión
+    ja: 透過直接スキャン（光学プリントなし）
   films_card_view_detail:
     zh-CN: 规格与手册出处
     en: Specs & Datasheet
+    ko: 사양 & 데이터시트
+    ru: Параметры и даташит
+    de: Daten & Datenblatt
+    es: Especificaciones y hoja técnica
+    ja: 仕様＆データシート出典
   films_card_try_short:
     zh-CN: 暗房试用
     en: Try Now
+    ko: 암실에서 체험
+    ru: Попробовать
+    de: Jetzt testen
+    es: Probar ahora
+    ja: 暗室で試す
   films_badge_4layer:
     zh-CN: 4 层青感
     en: 4-Layer CL
+    ko: 4층 시안감광
+    ru: 4-й циан. слой
+    de: 4-Schicht CL
+    es: 4.ª capa CL
+    ja: 第 4 シアン感色層
   films_badge_filters:
     zh-CN: 5 档滤镜
     en: 5 Filters
+    ko: 필터 5종
+    ru: 5 фильтров
+    de: 5 Filter
+    es: 5 filtros
+    ja: 5 種フィルター
   films_badge_grades:
     zh-CN: 00–5 号反差
     en: Grade 00–5
+    ko: 00–5호 콘트라스트
+    ru: Градации 00–5
+    de: Gradation 00–5
+    es: Grado 00–5
+    ja: 00–5 号階調
   films_badge_tungsten:
     zh-CN: 灯光 3200K
     en: Tungsten 3200K
+    ko: 텅스텐 3200K
+    ru: Лампа 3200K
+    de: Kunstlicht 3200K
+    es: Tungsteno 3200K
+    ja: タングステン 3200K
   films_badge_daylight:
     zh-CN: 日光 D55
     en: Daylight D55
+    ko: 주광 D55
+    ru: Дневной D55
+    de: Tageslicht D55
+    es: Luz día D55
+    ja: デーライト D55
   stock_breadcrumb_home:
     zh-CN: 首页
     en: Home
+    ko: 홈
+    ru: Главная
+    de: Startseite
+    es: Inicio
+    ja: ホーム
   stock_try_cta:
     zh-CN: 在在线暗房中试用 %{name}
     en: Try %{name} in Online Darkroom
+    ko: "온라인 암실에서 %{name} 체험하기"
+    ru: "Попробовать %{name} в онлайн-фотолаборатории"
+    de: "%{name} in der Online-Dunkelkammer testen"
+    es: "Probar %{name} en el cuarto oscuro en línea"
+    ja: "オンライン暗室で %{name} を試す"
   stock_try_mobile_hint:
     zh-CN: 在线 WebGPU 暗房面向桌面浏览器。在手机和平板上，请获取 Spektrum 原生移动客户端以完整体验该胶片。
     en: The online WebGPU darkroom is built for desktop browsers. On phones and tablets, get the native Spektrum app to shoot and edit with this stock.
+    ko: 온라인 WebGPU 암실은 데스크톱 브라우저 전용입니다. 스마트폰과 태블릿에서는 네이티브 Spektrum 앱으로 이 필름을 촬영하고 편집해 보세요.
+    ru: Онлайн-фотолаборатория WebGPU предназначена для настольных браузеров. На смартфонах и планшетах используйте нативное приложение Spektrum для съёмки и обработки с этой плёнкой.
+    de: Die Online-WebGPU-Dunkelkammer ist für Desktop-Browser ausgelegt. Nutzen Sie auf Smartphones und Tablets die native Spektrum-App für diesen Film.
+    es: El cuarto oscuro WebGPU en línea está diseñado para navegadores de escritorio. En teléfonos y tabletas, usa la app nativa de Spektrum para disparar y editar con esta película.
+    ja: オンライン WebGPU 暗室はデスクトップブラウザ向けです。スマートフォンやタブレットでは、ネイティブ版 Spektrum アプリでこのフィルムを体験できます。
   stock_try_mobile_cta:
     zh-CN: 前往下载原生客户端
     en: Go to Native App Download
+    ko: 네이티브 앱 다운로드로 이동
+    ru: Перейти к скачиванию приложения
+    de: Zum Download der nativen App
+    es: Ir a la descarga de la app nativa
+    ja: ネイティブ版のダウンロードへ
   stock_back_to_library:
     zh-CN: 返回胶片与相纸总览
     en: Back to Film & Paper Library
+    ko: 필름 & 인화지 목록으로 돌아가기
+    ru: Вернуться к каталогу плёнок и фотобумаги
+    de: Zurück zur Film- & Fotopapier-Bibliothek
+    es: Volver a la biblioteca de películas y papeles
+    ja: フィルム＆印画紙一覧に戻る
   stock_kind_negative:
     zh-CN: 负片（C-41 / ECN-2）
     en: Negative Film
+    ko: 네거티브 필름 (C-41 / ECN-2)
+    ru: Негативная плёнка (C-41 / ECN-2)
+    de: Negativfilm (C-41 / ECN-2)
+    es: Película negativa (C-41 / ECN-2)
+    ja: ネガフィルム（C-41 / ECN-2）
   stock_kind_reversal:
     zh-CN: 彩色正片 / 反转片
     en: Color Reversal (Slide) Film
+    ko: 컬러 리버설 (슬라이드) 필름
+    ru: Цветная обращаемая плёнка (слайд)
+    de: Farbumkehrfilm (Diafilm)
+    es: Película reversible en color (diapositiva)
+    ja: カラーリバーサル（スライド）フィルム
   stock_kind_bw_negative:
     zh-CN: 黑白负片
     en: Black & White Negative Film
+    ko: 흑백 네거티브 필름
+    ru: Чёрно-белая негативная плёнка
+    de: Schwarzweiß-Negativfilm
+    es: Película negativa en blanco y negro
+    ja: モノクロネガフィルム
   stock_kind_paper:
     zh-CN: 彩色反射相纸（RA-4）
     en: Color Reflective Paper (RA-4)
+    ko: 컬러 반사 인화지 (RA-4)
+    ru: Цветная отражательная фотобумага (RA-4)
+    de: Farb-Reflexionsfotopapier (RA-4)
+    es: Papel fotográfico reflectante en color (RA-4)
+    ja: カラー反射印画紙（RA-4）
   stock_kind_print_film:
     zh-CN: 电影发行正片（透射放映）
     en: Motion Picture Print Film
+    ko: 영화 상영용 프린트 필름
+    ru: Киноплёнка для тиражирования (позитив)
+    de: Kinokopierfilm (Projektionspositiv)
+    es: Película positiva de cine (proyección)
+    ja: 映画用プリントフィルム（透過上映）
   stock_kind_bw_paper:
     zh-CN: 黑白可变反差相纸
     en: B&W Variable-Contrast Paper
+    ko: 흑백 가변 콘트라스트 인화지
+    ru: Чёрно-белая мультиконтрастная фотобумага
+    de: Schwarzweiß-Multigradationspapier
+    es: Papel de contraste variable en blanco y negro
+    ja: モノクロ多階調印画紙
   stock_summary_negative_cine:
     zh-CN: 源自官方电影负片技术手册的光谱负片模型：完整包含 380–780 nm 光谱感光度、三层独立染料曲线、Frieser 乳剂散射与片基光晕、非线性竞争释放 DIR 耦合剂及物理毫米坐标瓦片颗粒。默认搭配电影发行正片 %{paper} 进行影院 LAD 白适应放映，也可自由切换任意实体相纸或底片直扫。
     en: Spectral motion-picture negative modeled directly from the manufacturer datasheet — covering 380–780 nm spectral sensitivity, separate dye density curves, Frieser scattering & halation, nonlinear DIR couplers, and physical millimeter-coordinate grain. Defaults to cinema print film %{paper} with theater LAD white adaptation, or pair freely with any paper or direct scan.
+    ko: "공식 영화용 네거티브 기술 데이터시트를 기반으로 모델링한 스펙트럼 네거티브: 380–780 nm 분광 감도, 3개 층 독립 염료 곡선, Frieser 유제 산란 및 베이스 할레이션, 비선형 경쟁 방출 DIR 커플러, 물리 밀리미터 좌표 타일 입자를 모두 포함합니다. 기본으로 영화 프린트 필름 %{paper}와 조합해 극장 LAD 화이트 적응으로 상영하며, 다른 인화지나 네거티브 직접 스캔으로 자유롭게 전환할 수 있습니다."
+    ru: "Спектральная кинонегативная плёнка по официальному даташиту: спектральная чувствительность 380–780 нм, раздельные кривые красителей, рассеяние в эмульсии Фризера и галяция подложки, нелинейные DIR-куплеры и физическое зерно в миллиметровых координатах. По умолчанию сочетается с киноплёнкой %{paper} с кинотеатральной адаптацией белого LAD, но допускает любую фотобумагу или прямое сканирование."
+    de: "Direkt aus dem Hersteller-Datenblatt modellierter spektraler Kinonegativfilm: 380–780 nm spektrale Empfindlichkeit, separate Farbstoffdichtekurven, Frieser-Emulsionsstreuung & Lichthof, nichtlineare DIR-Kuppler und physikalisches Korn in Millimeter-Koordinaten. Standardmäßig kombiniert mit Kinokopierfilm %{paper} und Kino-LAD-Weißadaption — oder frei mit jedem Fotopapier bzw. direktem Negativscan."
+    es: "Negativo cinematográfico espectral modelado directamente a partir de la hoja técnica oficial: sensibilidad espectral de 380–780 nm, curvas independientes de densidad de tintes, dispersión de emulsión de Frieser y halación, acopladores DIR no lineales y grano físico en coordenadas milimétricas. Por defecto se combina con la película positiva %{paper} con adaptación de blanco LAD de cine, o libremente con cualquier papel o escaneo directo."
+    ja: "公式映画用ネガ技術データシートから構築したスペクトルネガモデル：380–780 nm の分光感度、3 層独立色素曲線、Frieser 乳剤散乱およびベースハレーション、非線形競合放出 DIR カプラー、物理ミリメートル座標タイル粒状性を網羅。標準では映画用プリントフィルム %{paper} と組み合わせた劇場 LAD 白順応上映を行い、任意の印画紙やネガ直接スキャンへも自在に切り替えられます。"
   stock_summary_negative_4layer:
     zh-CN: 源自官方技术手册的四感色层（含第 4 青感捐助层 CL）光谱负片模型：从手册原始最小密度提取 C-41 有色成色剂橘色色罩副吸收抵消，并完整建模第 4 层青感对红层的抑制耦合、Frieser 散射、光晕、非线性 DIR 与物理颗粒。默认推荐印放至 %{paper}，并支持底片直扫。
     en: Four-layer spectral color negative model featuring Fujifilm’s 4th cyan-sensitive donor layer (CL) digitized directly from the official datasheet. Includes C-41 colored coupler mask cancellation, red-layer inhibition coupling, Frieser scattering, halation, nonlinear DIR, and physical grain. Recommended with %{paper} or direct negative scan.
+    ko: "공식 데이터시트에서 직접 디지털화한 후지필름 제4 시안 감광 도너층(CL) 포함 4감광층 스펙트럼 컬러 네거티브 모델입니다. C-41 유색 커플러(오렌지 마스크) 부흡수 상쇄, 제4 시안층의 적색층 억제 결합, Frieser 산란, 할레이션, 비선형 DIR 및 물리 입자를 완벽하게 구현합니다. %{paper} 인화 또는 네거티브 직접 스캔을 추천합니다."
+    ru: "Четырёхслойная спектральная модель цветного негатива с 4-м циан-чувствительным слоем Fujifilm (CL), оцифрованная по официальному даташиту. Включает компенсацию оранжевой маски C-41, межслойное подавление красного слоя, рассеяние Фризера, галяцию, нелинейный DIR и физическое зерно. Рекомендуется с %{paper} или прямым сканированием."
+    de: "Spektrales 4-Schicht-Farbnegativmodell mit Fujifilms 4. cyanempfindlicher Spenderschicht (CL), direkt aus dem offiziellen Datenblatt digitalisiert. Umfasst C-41-Farbkuppler-Maskenkompensation, Rot-Hemmkopplung, Frieser-Streuung, Lichthof, nichtlinearen DIR und physikalisches Korn. Empfohlen mit %{paper} oder direktem Negativscan."
+    es: "Modelo espectral de negativo en color de cuatro capas con la 4.ª capa donante sensible al cian (CL) de Fujifilm, digitalizado de la hoja técnica oficial. Incluye cancelación de máscara naranja C-41, acoplamiento de inhibición en la capa roja, dispersión de Frieser, halación, DIR no lineal y grano físico. Recomendado con %{paper} o escaneo directo."
+    ja: "公式データシートから直接デジタル化した、富士フイルム第 4 シアン感色ドナー層（CL）を備えた 4 感色層スペクトルカラーネガモデルです。C-41 カラードカプラー（オレンジマスク）の副吸収相殺、第 4 層から赤層への抑制結合、Frieser 散乱、ハレーション、非線形 DIR、物理粒状性を忠実に再現します。%{paper} へのプリントまたはネガ直接スキャンを推奨します。"
   stock_summary_negative_still:
     zh-CN: 源自官方技术手册的光谱 C-41 负片模型：基于手册 380–780 nm 感光度、特性曲线与 C-41 有色成色剂（橘色色罩）副吸收抵消净染料分解，结合 Frieser 乳剂散射、各向同性片基光晕、非线性竞争释放 DIR 效应与物理毫米坐标颗粒。默认推荐印放至 %{paper}，也可一键切换其他相纸或底片直扫。
     en: Spectral C-41 color negative model digitized from official manufacturer curves, featuring colored-coupler orange mask cancellation, Frieser emulsion scattering, isotropic base halation, nonlinear DIR couplers, and physical millimeter-coordinate grain. Recommended with %{paper}, with free switching to any paper or direct negative scan.
+    ko: "제조사 공식 곡선에서 디지털화한 스펙트럼 C-41 컬러 네거티브 모델입니다. 유색 커플러 오렌지 마스크 상쇄, Frieser 유제 산란, 등방성 베이스 할레이션, 비선형 DIR 커플러 및 물리 밀리미터 좌표 입자를 포함합니다. 기본 추천 인화지는 %{paper}이며, 다른 인화지나 네거티브 직접 스캔으로 언제든 전환할 수 있습니다."
+    ru: "Спектральная модель цветного негатива C-41, оцифрованная по официальным кривым производителя: компенсация оранжевой маски цветных куплеров, рассеяние в эмульсии Фризера, изотропная галяция подложки, нелинейные DIR-куплеры и физическое зерно в миллиметровых координатах. Рекомендуется с %{paper}, но легко переключается на любую бумагу или прямое сканирование."
+    de: "Spektrales C-41-Farbnegativmodell aus offiziellen Herstellerkurven mit Farbkuppler-Orangenmasken-Kompensation, Frieser-Emulsionsstreuung, isotropem Basis-Lichthof, nichtlinearen DIR-Kupplern und physikalischem Korn in Millimeter-Koordinaten. Empfohlen mit %{paper}, frei kombinierbar mit jedem Fotopapier oder direktem Negativscan."
+    es: "Modelo espectral de negativo en color C-41 digitalizado de curvas oficiales del fabricante, con cancelación de máscara naranja de acopladores de color, dispersión de emulsión de Frieser, halación isotrópica de base, acopladores DIR no lineales y grano físico en milímetros. Recomendado con %{paper}, con cambio libre a cualquier papel o escaneo directo."
+    ja: "メーカー公式曲線からデジタル化したスペクトル C-41 カラーネガモデル。カラードカプラー（オレンジマスク）の副吸収相殺、Frieser 乳剤散乱、等方性ベースハレーション、非線形 DIR カプラー、物理ミリメートル座標粒状性を備えます。推奨印画紙は %{paper} で、他の印画紙やネガ直接スキャンへの切り替えも自在です。"
   stock_summary_reversal:
     zh-CN: 源自官方技术手册的光谱彩色正片（反转片）模型：采用单一标量曝光锚定忠实保留原厂白平衡色偏性格，经递减 Status A 反解、符号翻转的反转片 DIR 层间增强、Siedentopf 平方根物理颗粒与温和 SDR 高光肩部，冲洗后直接透射扫描呈像（不经放大机印放）。
     en: Spectral color reversal (slide) film modeled from the official datasheet. Anchored with a single scalar exposure reference to faithfully preserve native color balance, combining descending Status A inversion, sign-flipped reversal DIR, Siedentopf square-root physical grain, and a gentle SDR highlight shoulder via direct transmission scan.
+    ko: 공식 데이터시트를 기반으로 모델링한 스펙트럼 컬러 리버설(슬라이드) 필름입니다. 단일 스칼라 노출 기준으로 원판 고유의 화이트밸런스 성향을 충실히 보존하며, 하강 Status A 역변환, 부호가 반전된 리버설 DIR 층간 강조, Siedentopf 제곱근 물리 입자, 부드러운 SDR 하이라이트 숄더를 거쳐 현상 후 직접 투과 스캔으로 표현됩니다.
+    ru: Спектральная модель цветной обращаемой (слайдовой) плёнки по официальному даташиту. Опорная скалярная экспозиция точно сохраняет фирменный цветовой баланс, сочетая нисходящую инверсию Status A, знакоинвертированный DIR, физическое зерно по закону Зидентопфа и мягкое плечо светов SDR при прямом просветном сканировании.
+    de: Spektraler Farbumkehrfilm (Diafilm) aus dem offiziellen Datenblatt. Eine einzelne skalare Belichtungsreferenz bewahrt die native Farbbalance unverfälscht und kombiniert absteigende Status-A-Inversion, vorzeichenumgekehrten Umkehr-DIR, physikalisches Siedentopf-Korn und eine sanfte SDR-Lichterschulter per direktem Durchlicht-Scan.
+    es: Película reversible en color (diapositiva) modelada a partir de la hoja técnica oficial. Anclada con una única referencia escalar de exposición para preservar fielmente su balance cromático nativo, combina inversión Status A descendente, DIR de inversión con signo invertido, grano físico de raíz cuadrada de Siedentopf y un hombro suave de altas luces SDR mediante escaneo directo por transmisión.
+    ja: 公式データシートから構築したスペクトルカラーリバーサル（スライド）フィルムモデル。単一スカラー露光アンカーにより固有のホワイトバランス特性を忠実に保ち、降順 Status A 逆変換、符号反転型リバーサル DIR、Siedentopf 平方根物理粒状性、穏やかな SDR ハイライトショルダーを経て、現像後の透過直接スキャンで描写します。
   stock_summary_bw_negative:
     zh-CN: 源自官方技术手册的光谱黑白负片模型（D-76 显影基准）：结合全色光谱感光度、5 档 Kodak WRATTEN 2 光谱光学镜头滤镜（无 / 黄 #8 / 橙 #21 / 红 #25 / 绿 #58，TTL 测光等效归一）、银盐邻接效应与单色 Nutting 物理银粒，默认印放至 %{paper} 可变反差相纸。
     en: Spectral black-and-white negative model (D-76 development baseline) combining panchromatic spectral sensitivity, 5 Kodak WRATTEN 2 optical lens filters (Off / Yellow #8 / Orange #21 / Red #25 / Green #58 with TTL metering), silver adjacency effects, and monochrome Nutting physical grain. Pairs with %{paper} variable-contrast paper.
+    ko: "공식 기술 데이터시트 기반 스펙트럼 흑백 네거티브 모델(D-76 현상 기준)입니다. 전정색 분광 감도, 5종의 Kodak WRATTEN 2 광학 렌즈 필터(없음 / 옐로우 #8 / 오렌지 #21 / 레드 #25 / 그린 #58, TTL 측광 보정), 은염 인접 효과 및 단색 Nutting 물리 은입자를 결합하며, 기본으로 %{paper} 가변 콘트라스트 인화지에 인화합니다."
+    ru: "Спектральная модель Ч/Б негатива по официальному даташиту (базовое проявление D-76): панхроматическая спектральная чувствительность, 5 оптических фильтров Kodak WRATTEN 2 (Нет / Жёлтый #8 / Оранжевый #21 / Красный #25 / Зелёный #58 с TTL-компенсацией), эффекты смежности серебра и монохромное физическое зерно Наттинга. Печатается на мультиконтрастной бумаге %{paper}."
+    de: "Spektrales Schwarzweiß-Negativmodell (D-76-Entwicklungsbasis) mit panchromatischer spektraler Empfindlichkeit, 5 optischen Kodak-WRATTEN-2-Objektivfiltern (Aus / Gelb #8 / Orange #21 / Rot #25 / Grün #58 mit TTL-Belichtungsausgleich), Silber-Nachbarschaftseffekten und monochromem physikalischem Nutting-Korn. Kombiniert mit dem Multigradationspapier %{paper}."
+    es: "Modelo espectral de negativo en blanco y negro (revelado base D-76) que combina sensibilidad espectral pancromática, 5 filtros ópticos Kodak WRATTEN 2 (Sin filtro / Amarillo #8 / Naranja #21 / Rojo #25 / Verde #58 con medición TTL), efectos de adyacencia de plata y grano físico monocromo de Nutting. Se combina con el papel de contraste variable %{paper}."
+    ja: "公式技術データシートに基づくスペクトルモノクロネガモデル（D-76 現像基準）。パンクロマチック分光感度、5 種の Kodak WRATTEN 2 光学レンズフィルター（なし／黄 #8／橙 #21／赤 #25／緑 #58、TTL 測光補正）、銀塩隣接効果、モノクロ Nutting 物理銀粒子を組み合わせ、標準で多階調印画紙 %{paper} へプリントします。"
   stock_summary_paper:
     zh-CN: 源自官方技术手册的反射式彩色暗房相纸模型：以 3200 K 卤钨放大机光源进行 33³ 四面体印放积分，经 Status A 特性曲线显影、D65 漫反射光谱扫纸表呈现，并支持纯净 / 光泽 / 绒面 / 哑光四档实体相纸表面质感（吸收进 L5 查找表，零运行期额外开销）。
     en: Reflective color darkroom paper modeled from the official datasheet: 3200 K tungsten enlarger exposure via 33³ tetrahedral print LUT, Status A development, D65 diffuse reflectance scan LUT, and 4 physical paper surface finishes (Clean / Glossy / Lustre / Matte) baked at zero runtime cost.
+    ko: 공식 기술 데이터시트 기반 반사형 컬러 암실 인화지 모델입니다. 3200 K 텅스텐 확대기 광원과 33³ 사면체 인화 적분 LUT, Status A 특성 곡선 현상, D65 확산 반사 스캔 LUT를 거치며, 4가지 물리 인화지 표면 질감(클린 / 유광 / 반광 / 무광)을 런타임 추가 비용 없이 L5 LUT에 통합 지원합니다.
+    ru: "Модель отражательной цветной фотобумаги по официальному даташиту: экспонирование от 3200 K лампы увеличителя через тетраэдральную 33³ LUT, проявление по кривым Status A, диффузное отражение D65 и 4 физические фактуры поверхности (Чистая / Глянец / Полуглянец / Мат), запечённые в L5 LUT без затрат в реальном времени."
+    de: "Reflektives Farb-Dunkelkammerpapier nach offiziellem Datenblatt: 3200-K-Vergrößerer-Belichtung über eine tetraedrische 33³-Print-LUT, Status-A-Entwicklung, D65-Diffusreflexions-Scan-LUT sowie 4 physikalische Papieroberflächen (Rein / Glänzend / Seidenmatt / Matt) ohne zusätzliche Laufzeitkosten."
+    es: "Papel fotográfico reflectante en color modelado a partir de la hoja técnica oficial: exposición de ampliadora de tungsteno a 3200 K mediante LUT tetraédrica 33³, revelado Status A, LUT de escaneo por reflectancia difusa D65 y 4 acabados físicos de superficie (Limpio / Brillo / Lustre / Mate) integrados sin coste en tiempo de ejecución."
+    ja: 公式技術データシートに基づく反射型カラー暗室印画紙モデル。3200 K タングステン引き伸ばし機光源による 33³ 四面体プリント LUT、Status A 特性曲線現像、D65 拡散反射スキャン LUT を経て、4 種の物理紙面質感（クリーン／光沢／ラスター／マット）を実行時オーバーヘッドゼロで L5 LUT に統合しています。
   stock_summary_print_film:
     zh-CN: 源自 Eastman Kodak H-1-2383 官方手册的电影发行正片模型：采用 UV 截止三通道窄带加法印片灯、按官方 gross Status A LAD（1.09 / 1.06 / 1.03）中灰定时，并以 5400 K 氙灯透过 LAD 灰片进行影院白适应（Bradford 至 D65），还原标志性的暖白高光与深青暗部影院观感。
     en: Motion picture release print film modeled from Eastman Kodak H-1-2383: UV-cut 3-channel narrowband additive printer light, official gross Status A LAD (1.09 / 1.06 / 1.03) timing, and 5400 K xenon theater white adaptation (Bradford to D65) delivering authentic warm highlights and cool cyan shadows.
+    ko: Eastman Kodak H-1-2383 공식 데이터시트 기반 영화 상영용 프린트 필름 모델입니다. UV 차단 3채널 협대역 가법 프린터 광원, 공식 gross Status A LAD(1.09 / 1.06 / 1.03) 중회색 타이밍, 5400 K 제논 영사등 극장 화이트 적응(Bradford→D65)을 통해 상징적인 따뜻한 하이라이트와 깊은 시안 암부 영사 색감을 재현합니다.
+    ru: "Киноплёнка для тиражирования по официальному даташиту Eastman Kodak H-1-2383: 3-канальный узкополосный аддитивный принтер с отсечкой УФ, тайминг по официальному gross Status A LAD (1.09 / 1.06 / 1.03) и кинотеатральная адаптация белого ксеноновой лампы 5400 K (Bradford к D65), передающая тёплые света и глубокие циановые тени."
+    de: "Kinokopierfilm nach Eastman Kodak H-1-2383: UV-gefiltertes 3-Kanal-Schmalband-Additiv-Kopierlicht, offizielles Gross-Status-A-LAD-Timing (1,09 / 1,06 / 1,03) und 5400-K-Xenon-Kinoweißadaption (Bradford nach D65) für authentisch warme Lichter und kühle Cyan-Schatten."
+    es: "Película positiva de cine modelada a partir de Eastman Kodak H-1-2383: luz aditiva de impresora de 3 canales de banda estrecha con corte UV, calibración oficial gross Status A LAD (1.09 / 1.06 / 1.03) y adaptación de blanco de cine de xenón a 5400 K (Bradford a D65) con altas luces cálidas y sombras cian profundas."
+    ja: Eastman Kodak H-1-2383 公式データシートに基づく映画上映用プリントフィルムモデル。UV カット 3 チャンネル狭帯域加法プリンター光源、公式 gross Status A LAD（1.09 / 1.06 / 1.03）中灰タイミング、5400 K キセノン映写灯による劇場白順応（Bradford→D65）により、象徴的な温かみのあるハイライトと深いシアン暗部を再現します。
   stock_summary_bw_paper:
     zh-CN: 源自 HARMAN / Ilford 官方技术手册的黑白可变反差相纸模型：收录滤镜 00 号至 5 号完整 7 条特性曲线，以 32768 点高精度查找表实现半号连续插值与中灰亮度闭式锁定，并支持纯净 / 光泽 / 绒面 / 哑光四档实体纸面反射质感。
     en: Black-and-white variable-contrast paper modeled from HARMAN / Ilford datasheets: all 7 filter characteristic curves (Grades 00 to 5) interpolated across a 32,768-point LUT with closed-form mid-gray locking and 4 physical surface finishes (Clean / Glossy / Lustre / Matte).
+    ko: HARMAN / Ilford 공식 데이터시트 기반 흑백 가변 콘트라스트 인화지 모델입니다. 00호부터 5호까지 7개 필터 특성 곡선을 모두 수록해 32,768포인트 고정밀 LUT로 반호 단위 연속 보간 및 중회색 밝기 폐형식 고정을 구현하며, 4가지 물리 인화지 표면 질감(클린 / 유광 / 반광 / 무광)을 지원합니다.
+    ru: "Ч/Б мультиконтрастная фотобумага по официальным даташитам HARMAN / Ilford: все 7 характеристических кривых градаций 00–5 с интерполяцией по полуступеням в 32 768-точечной LUT, аналитической фиксацией среднего серого и 4 физическими фактурами поверхности (Чистая / Глянец / Полуглянец / Мат)."
+    de: "Schwarzweiß-Multigradationspapier nach HARMAN/Ilford-Datenblättern: alle 7 Filter-Kennlinien (Gradation 00 bis 5) in einer hochpräzisen 32.768-Punkte-LUT mit Halbgrad-Interpolation, geschlossener Mittelgrau-Fixierung und 4 physikalischen Oberflächen (Rein / Glänzend / Seidenmatt / Matt)."
+    es: "Papel de contraste variable en blanco y negro modelado a partir de hojas técnicas de HARMAN / Ilford: las 7 curvas características de filtro (grados 00 a 5) interpoladas en una LUT de 32 768 puntos con bloqueo analítico de gris medio y 4 acabados físicos (Limpio / Brillo / Lustre / Mate)."
+    ja: HARMAN / Ilford 公式技術データシートに基づくモノクロ多階調印画紙モデル。フィルター 00 号から 5 号までの全 7 本の特性曲線を収録し、32,768 点の高精度 LUT で半号刻みの連続補間と中灰輝度の閉形式ロックを実現。4 種の物理紙面質感（クリーン／光沢／ラスター／マット）に対応します。
   stock_pairing_heading:
     zh-CN: 暗房搭配与双向关联
     en: Darkroom Pairing & Related Media
+    ko: 암실 조합 & 관련 미디어
+    ru: Сочетания в фотолаборатории и связанные материалы
+    de: Dunkelkammer-Kombination & verwandte Medien
+    es: Combinaciones de cuarto oscuro y medios relacionados
+    ja: 暗室ペアリングと関連メディア
   stock_pairing_recommended_paper:
     zh-CN: 推荐印放相纸
     en: Recommended Paper
+    ko: 추천 인화지
+    ru: Рекомендуемая фотобумага
+    de: Empfohlenes Fotopapier
+    es: Papel recomendado
+    ja: 推奨印画紙
   stock_pairing_direct_scan_note:
     zh-CN: 在在线暗房中，除实体相纸光学印放外，还可随时切换至内置「底片直扫（标准 / 柔顺）」或其他任意彩色相纸。
     en: In the online darkroom, you can also switch freely to built-in Direct Negative Scan (Standard / Soft) or any other color paper.
+    ko: 온라인 암실에서는 물리 인화지 광학 인화 외에도 내장 ‘네거티브 직접 스캔(표준 / 소프트)’이나 다른 컬러 인화지로 언제든 자유롭게 전환할 수 있습니다.
+    ru: В онлайн-фотолаборатории помимо оптической печати на фотобумаге можно в любой момент переключиться на встроенное «Прямое сканирование негатива (Стандарт / Мягко)» или любую другую цветную фотобумагу.
+    de: In der Online-Dunkelkammer können Sie jederzeit auch auf den integrierten direkten Negativscan (Standard / Weich) oder jedes andere Farbpapier umschalten.
+    es: En el cuarto oscuro en línea también puedes cambiar libremente al escaneo directo de negativo integrado (Estándar / Suave) o a cualquier otro papel en color.
+    ja: オンライン暗室では、実印画紙への光学プリントだけでなく、内蔵の「ネガ直接スキャン（標準／ソフト）」や他の任意のカラー印画紙へいつでも切り替えられます。
   stock_pairing_used_by_films:
     zh-CN: 推荐搭配本相纸的胶片
     en: Recommended Films for This Paper
+    ko: 이 인화지와 기본 추천되는 필름
+    ru: Рекомендуемые плёнки для этой фотобумаги
+    de: Empfohlene Filme für dieses Papier
+    es: Películas recomendadas para este papel
+    ja: この印画紙を推奨しているフィルム
   stock_pairing_free_combine_note:
     zh-CN: Spektrum 暗房允许任意负片与本相纸自由搭配，不受默认推荐限制。
     en: Spektrum allows freely pairing any color negative with this paper in the darkroom.
+    ko: Spektrum 암실에서는 기본 추천에 제한되지 않고 어떤 컬러 네거티브 필름이든 이 인화지와 자유롭게 조합할 수 있습니다.
+    ru: В фотолаборатории Spektrum можно свободно сочетать любую цветную негативную плёнку с этой фотобумагой.
+    de: In Spektrum können Sie jeden beliebigen Farbnegativfilm frei mit diesem Fotopapier kombinieren.
+    es: Spektrum permite combinar libremente cualquier negativo en color con este papel en el cuarto oscuro.
+    ja: Spektrum 暗室では、デフォルト推奨に限らず任意のカラーネガとこの印画紙を自由に組み合わせられます。
   stock_pairing_bw_papers_heading:
     zh-CN: 可搭配黑白可变反差相纸
     en: Compatible B&W Variable-Contrast Papers
+    ko: 호환 흑백 가변 콘트라스트 인화지
+    ru: Совместимая Ч/Б мультиконтрастная фотобумага
+    de: Kompatible SW-Multigradationspapiere
+    es: Papeles compatibles de contraste variable en B&N
+    ja: 対応モノクロ多階調印画紙
   stock_pairing_bw_filters_note:
     zh-CN: 支持 5 档 Kodak WRATTEN 2 光谱镜头滤镜：无滤镜、黄 #8、橙 #21、红 #25、绿 #58。
     en: Supports 5 Kodak WRATTEN 2 spectral lens filters — Off, Yellow #8, Orange #21, Red #25, and Green #58.
+    ko: "5종의 Kodak WRATTEN 2 스펙트럼 렌즈 필터 지원: 없음, 옐로우 #8, 오렌지 #21, 레드 #25, 그린 #58."
+    ru: "Поддерживаются 5 спектральных объективных фильтров Kodak WRATTEN 2: Без фильтра, Жёлтый #8, Оранжевый #21, Красный #25 и Зелёный #58."
+    de: "Unterstützt 5 spektrale Kodak-WRATTEN-2-Objektivfilter: Aus, Gelb #8, Orange #21, Rot #25 und Grün #58."
+    es: "Compatible con 5 filtros espectrales de objetivo Kodak WRATTEN 2: Sin filtro, Amarillo #8, Naranja #21, Rojo #25 y Verde #58."
+    ja: "5 種の Kodak WRATTEN 2 分光レンズフィルターに対応：なし、黄 #8、橙 #21、赤 #25、緑 #58。"
   stock_pairing_reversal_note:
     zh-CN: 彩色正片（反转片）冲洗后直接透射扫描呈像，不经放大机相纸印放。同系列其他反转片：
     en: Color reversal (slide) film is direct-scanned after development without optical printing. Other reversal films in the library:
+    ko: "컬러 리버설(슬라이드) 필름은 현상 후 확대기 인화 없이 직접 투과 스캔으로 이미지를 형성합니다. 라이브러리의 다른 리버설 필름:"
+    ru: "Цветная обращаемая (слайдовая) плёнка после проявления сканируется на просвет без оптической печати. Другие слайдовые плёнки в каталоге:"
+    de: "Farbumkehrfilme (Diafilme) werden nach der Entwicklung direkt im Durchlicht gescannt, ohne optischen Abzug. Weitere Umkehrfilme in der Bibliothek:"
+    es: "La película reversible en color (diapositiva) se escanea directamente tras el revelado sin copiado óptico. Otras películas reversibles en la biblioteca:"
+    ja: カラーリバーサル（スライド）フィルムは現像後、引き伸ばし機プリントを経ずに透過直接スキャンで描写されます。同シリーズの他のリバーサルフィルム：
   stock_specs_heading:
     zh-CN: 物理建模要点
     en: Physical Modeling Profile
+    ko: 물리 모델링 개요
+    ru: Параметры физического моделирования
+    de: Physikalisches Modellierungsprofil
+    es: Perfil de modelado físico
+    ja: 物理モデリング仕様
   stock_spec_id:
     zh-CN: 内部稳定编号
     en: Internal Stock ID
+    ko: 내부 고유 ID
+    ru: Внутренний ID материала
+    de: Interne Profil-ID
+    es: ID interno de emulsión
+    ja: 内部固定 ID
   stock_spec_kind:
     zh-CN: 介质品类
     en: Media Category
+    ko: 미디어 유형
+    ru: Категория материала
+    de: Medienkategorie
+    es: Categoría de medio
+    ja: メディア種別
   stock_spec_brand:
     zh-CN: 原厂品牌
     en: Manufacturer
+    ko: 제조사
+    ru: Производитель
+    de: Hersteller
+    es: Fabricante
+    ja: メーカー
   stock_spec_illuminant:
     zh-CN: 标定光源
     en: Calibrated Illuminant
+    ko: 기준 광원
+    ru: Калибровочный источник света
+    de: Kalibrierte Lichtart
+    es: Iluminante calibrado
+    ja: 基準光源
   stock_spec_illuminant_d55:
     zh-CN: CIE 标准日光 D55（5500 K）
     en: CIE Daylight D55 (5500 K)
+    ko: CIE 표준 주광 D55 (5500 K)
+    ru: Стандартный дневной свет CIE D55 (5500 K)
+    de: CIE-Normtageslicht D55 (5500 K)
+    es: Luz día estándar CIE D55 (5500 K)
+    ja: CIE 標準デーライト D55（5500 K）
   stock_spec_illuminant_3200:
     zh-CN: 3200 K 钨丝灯光（Tungsten）
     en: 3200 K Tungsten Blackbody
+    ko: 3200 K 텅스텐 흑체 광원
+    ru: Лампа накаливания 3200 K (Tungsten)
+    de: 3200-K-Kunstlicht-Schwarzkörper (Tungsten)
+    es: Cuerpo negro de tungsteno 3200 K
+    ja: 3200 K タングステン光源（Tungsten）
   stock_spec_illuminant_enlarger:
     zh-CN: 3200 K 放大机卤钨灯 / D65 漫反射观看
     en: 3200 K Enlarger / D65 Diffuse Viewing
+    ko: 3200 K 확대기 할로겐등 / D65 확산 반사 관찰
+    ru: Увеличитель 3200 K / Диффузный просмотр D65
+    de: 3200-K-Vergrößerer / D65-Diffusbetrachtung
+    es: Ampliadora 3200 K / Visualización difusa D65
+    ja: 3200 K 引き伸ばし機ハロゲン灯 / D65 拡散反射観察
   stock_spec_illuminant_theater:
     zh-CN: 窄带三色加法印片灯 / 5400 K 氙灯 LAD 放映
     en: Narrowband Additive Printer / 5400 K Xenon LAD
+    ko: 협대역 3색 가법 프린터 / 5400 K 제논 LAD 영사
+    ru: Узкополосный аддитивный принтер / Ксенон 5400 K LAD
+    de: Schmalband-Additiv-Kopierlicht / 5400-K-Xenon-LAD
+    es: Impresora aditiva de banda estrecha / Xenón 5400 K LAD
+    ja: 狭帯域 3 色加法プリンター / 5400 K キセノン LAD 上映
   stock_spec_illuminant_bw_paper:
     zh-CN: 多反差滤镜 00–5 号 / 中灰闭式锁定
     en: Multigrade 00–5 / Mid-Gray Locked
+    ko: 다계조 필터 00–5호 / 중회색 폐형식 고정
+    ru: Мультиконтраст 00–5 / Фиксация среднего серого
+    de: Multigradation 00–5 / Mittelgrau fixiert
+    es: Multigrado 00–5 / Gris medio bloqueado
+    ja: 多階調フィルター 00–5 号 / 中灰閉形式ロック
   stock_spec_version:
     zh-CN: 胶片包格式与数据版本
     en: Pack Format & Data Version
+    ko: 필름 팩 형식 & 데이터 버전
+    ru: Формат пакета и версия данных
+    de: Paketformat & Datenversion
+    es: Formato de paquete y versión de datos
+    ja: パック形式＆データバージョン
   stock_spec_spectral:
     zh-CN: 光谱网格与数值精度
     en: Spectral Grid & Precision
+    ko: 스펙트럼 격자 & 수치 정밀도
+    ru: Спектральная сетка и точность
+    de: Spektralgitter & Rechengenauigkeit
+    es: Malla espectral y precisión numérica
+    ja: スペクトル格子＆数値精度
   stock_spec_spectral_val:
     zh-CN: 380–780 nm（5 nm 步进，81 通道）· 跨平台 WGSL 与 f64 参考逐级比对 ≤ 1 码值
     en: 380–780 nm (5 nm steps, 81 bands) · GPU vs f64 reference verified ≤ 1 code value
+    ko: 380–780 nm (5 nm 간격, 81밴드) · 크로스플랫폼 WGSL vs f64 레퍼런스 오차 ≤ 1 코드값
+    ru: 380–780 нм (шаг 5 нм, 81 полоса) · Пошаговая сверка GPU WGSL и эталона f64 ≤ 1 кода
+    de: 380–780 nm (5-nm-Schritte, 81 Bänder) · GPU-WGSL vs. f64-Referenz stufenweise geprüft ≤ 1 Codewert
+    es: 380–780 nm (pasos de 5 nm, 81 bandas) · Verificado GPU WGSL frente a referencia f64 ≤ 1 valor de código
+    ja: 380–780 nm（5 nm 刻み・81 バンド）· GPU WGSL と f64 リファレンスの段階検証誤差 ≤ 1 コード値
   stock_spec_features:
     zh-CN: 启用物理环节
     en: Active Physical Stages
+    ko: 활성 물리 처리 단계
+    ru: Активные физические этапы
+    de: Aktive physikalische Stufen
+    es: Etapas físicas activas
+    ja: 有効な物理処理ステージ
   stock_feature_spatial:
     zh-CN: Frieser 乳剂散射 · 片基光晕 · 非线性 DIR
     en: Frieser Scattering · Halation · Nonlinear DIR
+    ko: Frieser 유제 산란 · 베이스 할레이션 · 비선형 DIR
+    ru: Рассеяние Фризера · Галяция · Нелинейный DIR
+    de: Frieser-Streuung · Lichthof · Nichtlinearer DIR
+    es: Dispersión de Frieser · Halación · DIR no lineal
+    ja: Frieser 乳剤散乱 · ベースハレーション · 非線形 DIR
   stock_feature_grain:
     zh-CN: 物理毫米坐标瓦片颗粒（6 档画幅）
     en: Millimeter-Coordinate Tile Grain (6 Formats)
+    ko: 물리 밀리미터 좌표 타일 입자 (6종 판형)
+    ru: Физическое тайловое зерно в миллиметрах (6 форматов)
+    de: Kachel-Filmkorn in Millimeter-Koordinaten (6 Formate)
+    es: Grano físico en mosaico por milímetros (6 formatos)
+    ja: 物理ミリメートル座標タイル粒状性（6 種フォーマット）
   stock_feature_4layer:
     zh-CN: 富士第 4 青感捐助层（CL）
     en: Fujifilm 4th Cyan Donor Layer (CL)
+    ko: 후지필름 제4 시안 감광 도너층 (CL)
+    ru: 4-й циан-чувствительный слой Fujifilm (CL)
+    de: Fujifilm 4. Cyan-Spenderschicht (CL)
+    es: 4.ª capa donante de cian Fujifilm (CL)
+    ja: 富士フイルム第 4 シアン感色ドナー層（CL）
   stock_feature_surface:
     zh-CN: 4 档实体相纸表面质感（纯净 / 光泽 / 绒面 / 哑光）
     en: 4 Physical Paper Surfaces (Clean / Glossy / Lustre / Matte)
+    ko: 4종 물리 인화지 표면 질감 (클린 / 유광 / 반광 / 무광)
+    ru: 4 физические фактуры фотобумаги (Чистая / Глянец / Полуглянец / Мат)
+    de: 4 physikalische Papieroberflächen (Rein / Glänzend / Seidenmatt / Matt)
+    es: 4 superficies físicas de papel (Limpio / Brillo / Lustre / Mate)
+    ja: 4 種の物理印画紙表面質感（クリーン／光沢／ラスター／マット）
   stock_feature_filters:
     zh-CN: Kodak WRATTEN 2 光谱镜头滤镜
     en: Kodak WRATTEN 2 Spectral Lens Filters
+    ko: Kodak WRATTEN 2 스펙트럼 렌즈 필터
+    ru: Спектральные объективные фильтры Kodak WRATTEN 2
+    de: Kodak WRATTEN 2 spektrale Objektivfilter
+    es: Filtros espectrales de objetivo Kodak WRATTEN 2
+    ja: Kodak WRATTEN 2 分光レンズフィルター
   stock_feature_grades:
     zh-CN: Grade 00–5 半号反差插值
     en: Grade 00–5 Half-Grade Interpolation
+    ko: Grade 00–5 반호 단위 콘트라스트 보간
+    ru: Интерполяция градаций 00–5 с шагом полступени
+    de: Gradation 00–5 Halbgrad-Interpolation
+    es: Interpolación de medio grado en grados 00–5
+    ja: Grade 00–5 半号刻みコントラスト補間
   stock_feature_basic_adjust:
     zh-CN: 7 项基础调参：入片前色温 / 色调，反差、高光、阴影、色彩、色彩深度
     en: "7 Basic Adjustments: Pre-Exposure Temperature / Tint, Contrast, Highlights, Shadows, Saturation, Color Depth"
+    ko: "7가지 기본 보정: 노광 전 색온도 / 색조, 대비, 하이라이트, 섀도우, 채도, 컬러 깊이"
+    ru: "7 базовых регулировок: температура / оттенок до экспозиции, контраст, света, тени, насыщенность, глубина цвета"
+    de: "7 Basis-Anpassungen: Farbtemperatur / Tönung vor Belichtung, Kontrast, Lichter, Schatten, Sättigung, Farbtiefe"
+    es: "7 ajustes básicos: temperatura / matiz previos a la exposición, contraste, altas luces, sombras, saturación y profundidad de color"
+    ja: 7 項目の基本調整：露光前色温度／色かぶり、コントラスト、ハイライト、シャドウ、彩度、色の深み
   stock_feature_basic_adjust_bw:
     zh-CN: 相纸曝光轴上的高光 / 阴影调节，输出严格灰度
     en: Highlights / Shadows on the Paper Exposure Axis with Strict Grayscale Output
+    ko: 인화지 노광 축에서의 하이라이트 / 섀도우 조절, 순수 그레이스케일 출력
+    ru: Регулировка светов и теней по оси экспозиции бумаги со строго монохромным выводом
+    de: Lichter / Schatten auf der Papierbelichtungsachse mit strikter Graustufenausgabe
+    es: Altas luces / sombras sobre el eje de exposición del papel con salida estrictamente en escala de grises
+    ja: 印画紙露光軸上のハイライト／シャドウ調整、厳密なグレースケール出力
   stock_feature_halation:
     zh-CN: 高光片基光晕（0–100）：只在强高光与灯点周围泛出，大片亮处不变色
     en: "Highlight Halation (0–100): Glows Only Around Strong Highlights, Large Bright Areas Keep Their Color"
+    ko: "하이라이트 베이스 할레이션(0–100): 강한 하이라이트와 광원 주변에만 번지며 넓은 밝은 영역의 색은 유지"
+    ru: "Галяция светов (0–100): проявляется только вокруг сильных бликов и источников света, не окрашивая крупные светлые области"
+    de: "Lichter-Lichthof (0–100): Leuchtet nur um starke Spitzlichter und Lichtquellen; große helle Flächen behalten ihre Farbe"
+    es: "Halación de altas luces (0–100): solo brilla alrededor de luces intensas y focos sin teñir grandes zonas luminosas"
+    ja: ハイライトベースハレーション（0–100）：強いハイライトや光源周囲のみに滲み、広い明部の色味は維持
   stock_sources_heading:
     zh-CN: 官方技术手册出处
     en: Official Datasheet Citations
+    ko: 공식 기술 데이터시트 출처
+    ru: Официальные источники даташитов
+    de: Offizielle Datenblatt-Quellen
+    es: Referencias oficiales de hojas técnicas
+    ja: 公式技術データシート出典
   stock_sources_col_pub:
     zh-CN: 手册编号与标题
     en: Publication & Title
+    ko: 문서 번호 & 제목
+    ru: Номер и название публикации
+    de: Publikation & Titel
+    es: Publicación y título
+    ja: 資料番号・タイトル
   stock_sources_col_publisher:
     zh-CN: 出版厂商与版本
     en: Publisher & Edition
+    ko: 발행 제조사 & 판본
+    ru: Издатель и редакция
+    de: Herausgeber & Ausgabe
+    es: Fabricante y edición
+    ja: 発行メーカー・版
   stock_sources_col_usage:
     zh-CN: 数字化用途
     en: Digitized Usage
+    ko: 디지털화 용도
+    ru: Использование при оцифровке
+    de: Digitalisierte Verwendung
+    es: Uso en digitalización
+    ja: デジタル化用途
   stock_sources_open_ref:
     zh-CN: 手册参考链接
     en: Datasheet Link
+    ko: 데이터시트 링크
+    ru: Ссылка на даташит
+    de: Datenblatt-Link
+    es: Enlace a la hoja técnica
+    ja: データシート参照リンク
   stock_usage_characteristic:
     zh-CN: 特性曲线
     en: Characteristic Curves
+    ko: 특성 곡선
+    ru: Характеристические кривые
+    de: Schwärzungskurven
+    es: Curvas características
+    ja: 特性曲線
   stock_usage_spectral_sensitivity:
     zh-CN: 光谱感光度
     en: Spectral Sensitivity
+    ko: 분광 감도
+    ru: Спектральная чувствительность
+    de: Spektrale Empfindlichkeit
+    es: Sensibilidad espectral
+    ja: 分光感度
   stock_usage_spectral_dye_density:
     zh-CN: 染料光谱密度
     en: Dye Spectral Density
+    ko: 염료 분광 농도
+    ru: Спектральная плотность красителей
+    de: Spektrale Farbstoffdichte
+    es: Densidad espectral de tintes
+    ja: 色素分光濃度
   stock_usage_mtf:
     zh-CN: MTF 空间响应
     en: MTF Spatial Response
+    ko: MTF 공간 응답
+    ru: Пространственная ЧКХ (MTF)
+    de: MTF-Raumfrequenzantwort
+    es: Respuesta espacial MTF
+    ja: MTF 空間応答
   stock_usage_granularity:
     zh-CN: RMS / PGI 颗粒度
     en: RMS / PGI Granularity
+    ko: RMS / PGI 입상도
+    ru: Зернистость RMS / PGI
+    de: RMS-/PGI-Körnigkeit
+    es: Granularidad RMS / PGI
+    ja: RMS / PGI 粒状度
   stock_usage_lens_filter:
     zh-CN: 镜头滤镜光谱
     en: Lens Filter Curve
+    ko: 렌즈 필터 분광 곡선
+    ru: Кривая объективного фильтра
+    de: Objektivfilter-Kurve
+    es: Curva de filtro de objetivo
+    ja: レンズフィルター分光曲線
   stock_usage_dye_template:
     zh-CN: 染料拆分模板
     en: Dye Split Template
+    ko: 염료 분리 템플릿
+    ru: Шаблон разделения красителей
+    de: Farbstoff-Trennvorlage
+    es: Plantilla de separación de tintes
+    ja: 色素分解テンプレート
   stock_usage_granularity_template:
     zh-CN: 颗粒曲线模板
     en: Granularity Template
+    ko: 입자 곡선 템플릿
+    ru: Шаблон кривой зернистости
+    de: Körnigkeitsvorlage
+    es: Plantilla de granularidad
+    ja: 粒状性曲線テンプレート
   stock_usage_mtf_template:
     zh-CN: MTF 模板
     en: MTF Template
+    ko: MTF 템플릿
+    ru: Шаблон MTF
+    de: MTF-Vorlage
+    es: Plantilla MTF
+    ja: MTF テンプレート
   stock_compliance_heading:
     zh-CN: 商标与胶片数据声明
     en: Trademarks & Film Data Notice
+    ko: 상표 및 필름 데이터 고지
+    ru: Товарные знаки и права на данные плёнок
+    de: Marken & Hinweis zu Filmdaten
+    es: Marcas registradas y aviso de datos de película
+    ja: 商標およびフィルムデータに関する表記
   stock_d27_notice:
     zh-CN: 胶片数据声明（D-27）：Spektrum 从上述厂商公开手册独立数字化的数值数据版权归 Spektrum 作者所有、保留所有权利，不随开源代码按 GPL 授权；原始数据手册的版权归各自厂商所有。本页仅展示元信息与文献出处，不公开原始光谱数表。
     en: Film Data Rights (D-27) — Numerical curves digitized from published datasheets are © Spektrum’s author with All Rights Reserved and are not covered by the GPL code license. Original datasheets remain copyrighted by their respective manufacturers. Only metadata and citations are published on this page.
+    ko: "필름 데이터 권리 고지(D-27): 위 제조사 공개 데이터시트에서 Spektrum이 독자 디지털화한 수치 데이터의 저작권은 Spektrum 작성자에게 있으며 모든 권리를 보유합니다(GPL 소스 코드 라이선스에 포함되지 않음). 원본 데이터시트의 저작권은 각 제조사에 있습니다. 이 페이지에는 메타데이터와 문헌 출처만 공개되며 원본 스펙트럼 표는 제공하지 않습니다."
+    ru: "Права на данные плёнок (D-27): числовые кривые, независимо оцифрованные из опубликованных даташитов, принадлежат автору Spektrum (все права защищены) и не подпадают под лицензию GPL. Авторские права на оригинальные даташиты принадлежат соответствующим производителям. На этой странице приведены только метаданные и ссылки на источники."
+    de: "Filmdatenrechte (D-27): Die unabhängig aus veröffentlichten Datenblättern digitalisierten numerischen Kurven unterliegen dem Urheberrecht des Spektrum-Autors (Alle Rechte vorbehalten) und fallen nicht unter die GPL-Codelizenz. Originaldatenblätter bleiben Eigentum der jeweiligen Hersteller. Diese Seite zeigt ausschließlich Metadaten und Quellenangaben."
+    es: "Derechos de datos de película (D-27): las curvas numéricas digitalizadas de forma independiente a partir de hojas técnicas publicadas son propiedad del autor de Spektrum (Todos los derechos reservados) y no están cubiertas por la licencia GPL del código. Las hojas técnicas originales pertenecen a sus respectivos fabricantes. En esta página solo se publican metadatos y citas."
+    ja: フィルムデータ権利表記（D-27）：上記メーカー公開データシートから Spektrum が独自にデジタル化した数値データの著作権は Spektrum 作者に帰属し、すべての権利を留保します（ソースコードの GPL ライセンス対象外）。元データシートの著作権は各メーカーに帰属します。本ページではメタ情報と出典のみを公開し、元の分光数表は掲載していません。
   stock_view_full_about:
     zh-CN: 查看完整许可与全部 34 款手册清单
     en: View Full Licenses & All 34 Citations
+    ko: 전체 라이선스 및 34종 데이터시트 목록 보기
+    ru: Открыть полные лицензии и все 34 источника
+    de: Alle Lizenzen & 34 Datenblatt-Quellen anzeigen
+    es: Ver licencias completas y las 34 citas
+    ja: 完全なライセンスと全 34 種の出典一覧を見る
   stock_prev_next_heading:
     zh-CN: 继续浏览同类胶片
     en: More in This Category
+    ko: 같은 카테고리의 다른 필름
+    ru: Другие материалы в этой категории
+    de: Weitere Einträge in dieser Kategorie
+    es: Más en esta categoría
+    ja: 同じカテゴリの他のフィルム
   stock_preset_banner:
     zh-CN: 已预设 %{recipe}，拖入或打开任意照片即可自动套用。
     en: Preset ready (%{recipe}) — drop or open any photo to apply automatically.
+    ko: "%{recipe} 프리셋이 준비되었습니다. 사진을 끌어다 놓거나 열면 자동으로 적용됩니다."
+    ru: "Пресет готов (%{recipe}) — перетащите или откройте любое фото для автоматического применения."
+    de: "Preset bereit (%{recipe}) — ziehen oder öffnen Sie ein beliebiges Foto zur automatischen Anwendung."
+    es: "Preajuste listo (%{recipe}): arrastra o abre cualquier foto para aplicarlo automáticamente."
+    ja: "%{recipe} をプリセット済みです。任意の写真をドロップまたは開くと自動適用されます。"
   download_eyebrow:
     zh-CN: 统一 Rust + WGSL 光谱引擎 · 跨端无损互通
     en: Unified Rust + WGSL Spectral Engine · Lossless Cross-Platform Sync
+    ko: 통합 Rust + WGSL 스펙트럼 엔진 · 크로스플랫폼 무손실 호환
+    ru: Единый спектральный движок Rust + WGSL · Совместимость без потерь
+    de: Einheitliche Rust + WGSL Spektral-Engine · Verlustfreier Plattform-Abgleich
+    es: Motor espectral unificado Rust + WGSL · Interoperabilidad sin pérdidas
+    ja: 統一 Rust + WGSL スペクトルエンジン · クロスプラットフォーム無劣化互換
   download_title:
     zh-CN: 获取 Spektrum
     en: Download Spektrum
+    ko: Spektrum 다운로드
+    ru: Скачать Spektrum
+    de: Spektrum herunterladen
+    es: Descargar Spektrum
+    ja: Spektrum を入手
   download_subtitle:
     zh-CN: 桌面端、Web 端与移动端全部共享同一份物理光谱核心引擎 spektrum-core，.spektrum 参数文件跨端双向无损互通。
     en: Desktop, Web, and Mobile all run the exact same physical spectral engine (spektrum-core) with lossless .spektrum recipe interoperability.
+    ko: 데스크톱, 웹, 모바일 모두 동일한 물리 스펙트럼 코어 엔진(spektrum-core)을 공유하며, .spektrum 레시피 파일이 모든 플랫폼에서 양방향 무손실 호환됩니다.
+    ru: Настольная, веб- и мобильная версии используют один и тот же физический спектральный движок spektrum-core с двусторонней совместимостью рецептов .spektrum без потерь.
+    de: Desktop, Web und Mobilgeräte nutzen alle exakt dieselbe physikalische Spektral-Engine (spektrum-core) mit verlustfreier .spektrum-Rezeptkompatibilität.
+    es: Escritorio, web y móvil ejecutan exactamente el mismo motor espectral físico (spektrum-core) con interoperabilidad sin pérdidas de recetas .spektrum.
+    ja: デスクトップ・Web・モバイルのすべてが同一の物理スペクトルコアエンジン（spektrum-core）を共有し、.spektrum レシピファイルは各プラットフォーム間で双方向に無劣化互換します。
   download_detected_os:
     zh-CN: 已识别您的当前环境：%{os}
     en: "Detected platform: %{os}"
+    ko: "감지된 환경: %{os}"
+    ru: "Определённая платформа: %{os}"
+    de: "Erkannte Plattform: %{os}"
+    es: "Plataforma detectada: %{os}"
+    ja: "検出された環境：%{os}"
   download_recommended_badge:
     zh-CN: 为您的设备推荐
     en: Recommended for Your Device
+    ko: 내 기기에 추천
+    ru: Рекомендуется для вашего устройства
+    de: Für Ihr Gerät empfohlen
+    es: Recomendado para tu dispositivo
+    ja: お使いのデバイスにおすすめ
   download_web_title:
     zh-CN: 在线 WebGPU 暗房（桌面浏览器）
     en: Online WebGPU Darkroom (Desktop Browser)
+    ko: 온라인 WebGPU 암실 (데스크톱 브라우저)
+    ru: Онлайн-фотолаборатория WebGPU (настольный браузер)
+    de: Online-WebGPU-Dunkelkammer (Desktop-Browser)
+    es: Cuarto oscuro WebGPU en línea (navegador de escritorio)
+    ja: オンライン WebGPU 暗室（デスクトップブラウザ）
   download_web_badge:
     zh-CN: 免费 · 开源 GPL-3.0 · 立即可用
     en: Free · GPL-3.0 · Available Now
+    ko: 무료 · GPL-3.0 오픈소스 · 바로 사용 가능
+    ru: Бесплатно · GPL-3.0 · Доступно сейчас
+    de: Kostenlos · GPL-3.0 · Sofort verfügbar
+    es: Gratis · GPL-3.0 · Disponible ahora
+    ja: 無料 · オープンソース GPL-3.0 · 今すぐ利用可能
   download_web_desc:
     zh-CN: 无需安装，打开桌面浏览器即可享受全部 34 款胶片与相纸、DNG 与 6 品牌 RAW 解码及无限制 16 位 TIFF / JPEG 导出；照片 100% 本地计算永不上传。
     en: Zero install. Launch the full 34-stock spectral darkroom in any desktop WebGPU browser with DNG & 6-brand RAW decoding and unlimited 16-bit TIFF / JPEG exports — 100% local, zero uploads.
+    ko: 설치 없이 데스크톱 브라우저에서 34종 필름·인화지, DNG 및 6개 브랜드 RAW 디코딩, 무제한 16비트 TIFF / JPEG 내보내기를 모두 이용할 수 있습니다. 사진은 100% 로컬 처리되며 절대 업로드되지 않습니다.
+    ru: "Без установки: откройте в любом настольном браузере с WebGPU полную фотолабораторию на 34 плёнки и бумаги, декодирование DNG и RAW 6 брендов и безлимитный экспорт 16-бит TIFF / JPEG — 100% локально."
+    de: "Ohne Installation: Starten Sie die vollständige Spektral-Dunkelkammer mit 34 Profilen, DNG- & 6-Marken-RAW-Dekodierung sowie unbegrenztem 16-Bit-TIFF-/JPEG-Export direkt im WebGPU-Browser — 100 % lokal."
+    es: "Sin instalación: abre el cuarto oscuro espectral completo con 34 emulsiones, decodificación DNG y RAW de 6 marcas y exportación ilimitada en TIFF de 16 bits / JPEG en cualquier navegador WebGPU — 100 % local."
+    ja: インストール不要で、デスクトップブラウザから全 34 種のフィルム・印画紙、DNG と 6 ブランドの RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出しを利用可能。写真は 100% ローカル処理でアップロードされません。
   download_web_cta:
     zh-CN: 立即打开在线暗房
     en: Launch Online Darkroom
+    ko: 지금 온라인 암실 열기
+    ru: Открыть онлайн-фотолабораторию
+    de: Online-Dunkelkammer starten
+    es: Abrir cuarto oscuro en línea
+    ja: 今すぐオンライン暗室を開く
   download_web_req:
     zh-CN: 支持 Chrome / Edge 113+、Safari 26+（macOS）、Firefox 141+（桌面端）
     en: Chrome / Edge 113+, Safari 26+ (macOS), Firefox 141+ on Desktop
+    ko: 데스크톱 Chrome / Edge 113+, Safari 26+(macOS), Firefox 141+ 지원
+    ru: Chrome / Edge 113+, Safari 26+ (macOS), Firefox 141+ на компьютере
+    de: Chrome / Edge 113+, Safari 26+ (macOS), Firefox 141+ am Desktop
+    es: Chrome / Edge 113+, Safari 26+ (macOS), Firefox 141+ en escritorio
+    ja: デスクトップ版 Chrome / Edge 113+・Safari 26+（macOS）・Firefox 141+ 対応
   download_desktop_section:
     zh-CN: 原生开源桌面版（GPL-3.0-or-later · 免费）
     en: Native Open-Source Desktop (GPL-3.0-or-later · Free)
+    ko: 네이티브 오픈소스 데스크톱 버전 (GPL-3.0-or-later · 무료)
+    ru: Нативная настольная версия (GPL-3.0-or-later · Бесплатно)
+    de: Native Open-Source-Desktop-App (GPL-3.0-or-later · Kostenlos)
+    es: App nativa de escritorio open source (GPL-3.0-or-later · Gratis)
+    ja: ネイティブオープンソース・デスクトップ版（GPL-3.0-or-later · 無料）
   download_desktop_subtitle:
     zh-CN: 基于 Rust 与 GPUI 原生构建，提供多核极速 45 MP RAW 解码（< 0.6 s）、无浏览器限制的本地文件夹与自动旁写 .spektrum 工作流，以及 Windows / Linux 自定义显示器 Matrix-TRC ICC 校色。
     en: Built natively in Rust + GPUI for multi-core 45 MP RAW decoding (< 0.6 s), unrestricted local folder workflows with automatic .spektrum sidecars, and Windows / Linux custom Matrix-TRC display ICC color management.
+    ko: Rust와 GPUI로 네이티브 구축되어 멀티코어 초고속 45 MP RAW 디코딩(< 0.6 s), 브라우저 제한 없는 로컬 폴더 및 자동 .spektrum 사이드카 저장, Windows / Linux 사용자 지정 디스플레이 Matrix-TRC ICC 색상 관리를 제공합니다.
+    ru: "Нативно создана на Rust + GPUI: многоядерное декодирование 45 МП RAW (< 0,6 с), свободная работа с локальными папками и автосохранением .spektrum, а также пользовательские профили Matrix-TRC ICC на Windows и Linux."
+    de: Nativ in Rust + GPUI entwickelt für schnelles Multi-Core-45-MP-RAW-Decoding (< 0,6 s), uneingeschränkte lokale Ordner-Workflows mit automatischen .spektrum-Sidecars sowie benutzerdefiniertes Matrix-TRC-Display-ICC unter Windows und Linux.
+    es: Desarrollada de forma nativa en Rust + GPUI para decodificación multinúcleo de RAW de 45 MP (< 0,6 s), flujos con carpetas locales sin restricciones y archivos .spektrum automáticos, además de gestión de color ICC Matrix-TRC en Windows y Linux.
+    ja: Rust と GPUI でネイティブ構築。マルチコア高速 45 MP RAW デコード（< 0.6 s）、ブラウザ制約のないローカルフォルダ＆自動 .spektrum サイドカー運用、Windows / Linux のカスタムディスプレイ Matrix-TRC ICC カラーマネジメントを備えます。
   download_desktop_macos_title:
     zh-CN: macOS（Apple Silicon）
     en: macOS (Apple Silicon)
+    ko: macOS (Apple Silicon)
+    ru: macOS (Apple Silicon)
+    de: macOS (Apple Silicon)
+    es: macOS (Apple Silicon)
+    ja: macOS（Apple Silicon）
   download_desktop_macos_req:
     zh-CN: macOS 14.0 Sonoma 及以上 · 仅 Apple 芯片（M1 / M2 / M3 / M4）· Metal 加速与 Display P3 色彩管理
     en: macOS 14.0+ · Apple Silicon only (M1–M4) · Native Metal acceleration & Display P3 color management
+    ko: macOS 14.0 Sonoma 이상 · Apple Silicon 전용 (M1 / M2 / M3 / M4) · 네이티브 Metal 가속 및 Display P3 색상 관리
+    ru: macOS 14.0+ · Только Apple Silicon (M1–M4) · Нативное ускорение Metal и управление цветом Display P3
+    de: macOS 14.0+ · Nur Apple Silicon (M1–M4) · Native Metal-Beschleunigung & Display-P3-Farbmanagement
+    es: macOS 14.0+ · Solo Apple Silicon (M1–M4) · Aceleración nativa Metal y gestión de color Display P3
+    ja: macOS 14.0 Sonoma 以降 · Apple Silicon 専用（M1 / M2 / M3 / M4）· Metal アクセラレーション＆Display P3 カラー管理
   download_desktop_win_title:
     zh-CN: Windows（x64）
     en: Windows (x64)
+    ko: Windows (x64)
+    ru: Windows (x64)
+    de: Windows (x64)
+    es: Windows (x64)
+    ja: Windows（x64）
   download_desktop_win_req:
     zh-CN: Windows 10 22H2 / Windows 11（64 位）· 需支持 DirectX 12 或 Vulkan 显卡 · 支持显示器 ICC
     en: Windows 10 22H2 / Windows 11 (x64) · DirectX 12 or Vulkan GPU required · Display ICC support
+    ko: Windows 10 22H2 / Windows 11 (64비트) · DirectX 12 또는 Vulkan GPU 필요 · 디스플레이 ICC 지원
+    ru: Windows 10 22H2 / Windows 11 (x64) · Требуется GPU с DirectX 12 или Vulkan · Поддержка ICC дисплея
+    de: Windows 10 22H2 / Windows 11 (x64) · DirectX-12- oder Vulkan-GPU erforderlich · Display-ICC-Unterstützung
+    es: Windows 10 22H2 / Windows 11 (x64) · Requiere GPU DirectX 12 o Vulkan · Compatible con ICC de pantalla
+    ja: Windows 10 22H2 / Windows 11（64 ビット）· DirectX 12 または Vulkan 対応 GPU 必須 · ディスプレイ ICC 対応
   download_desktop_linux_title:
     zh-CN: Linux（x86_64）
     en: Linux (x86_64)
+    ko: Linux (x86_64)
+    ru: Linux (x86_64)
+    de: Linux (x86_64)
+    es: Linux (x86_64)
+    ja: Linux（x86_64）
   download_desktop_linux_req:
     zh-CN: x86_64（Wayland / X11）· 需支持 Vulkan 显卡（不支持纯 OpenGL）· 支持 _ICC_PROFILE
     en: x86_64 (Wayland / X11) · Vulkan GPU required (OpenGL-only unsupported) · _ICC_PROFILE support
+    ko: x86_64 (Wayland / X11) · Vulkan GPU 필요 (순수 OpenGL 미지원) · _ICC_PROFILE 지원
+    ru: x86_64 (Wayland / X11) · Требуется Vulkan GPU (только OpenGL не поддерживается) · Поддержка _ICC_PROFILE
+    de: x86_64 (Wayland / X11) · Vulkan-GPU erforderlich (reines OpenGL nicht unterstützt) · _ICC_PROFILE-Unterstützung
+    es: x86_64 (Wayland / X11) · Requiere GPU Vulkan (no compatible con solo OpenGL) · Compatible con _ICC_PROFILE
+    ja: x86_64（Wayland / X11）· Vulkan 対応 GPU 必須（OpenGL のみは非対応）· _ICC_PROFILE 対応
   download_release_pending:
     zh-CN: 1.0 正式安装包筹备中（即将发布）
     en: 1.0 Release Installer Coming Soon
+    ko: 1.0 정식 설치 파일 준비 중 (출시 예정)
+    ru: Установщик версии 1.0 готовится к выпуску (скоро)
+    de: 1.0-Installationspaket in Vorbereitung (Demnächst)
+    es: Instalador oficial 1.0 en preparación (Próximamente)
+    ja: 1.0 正式インストーラー準備中（近日公開）
   download_mobile_section:
     zh-CN: 原生移动端 App（闭源商业版 · 即将发布）
     en: Native Mobile Apps (Commercial · Coming Soon)
+    ko: 네이티브 모바일 앱 (상용 비공개 소스 · 출시 예정)
+    ru: Нативные мобильные приложения (коммерческая версия · Скоро)
+    de: Native Mobile-Apps (Kommerziell · Demnächst)
+    es: Apps móviles nativas (Comercial · Próximamente)
+    ja: ネイティブモバイルアプリ（商用クローズドソース · 近日公開）
   download_mobile_subtitle:
     zh-CN: 独立原生构建，经纯 C ABI 与 wgpu::Surface 零拷贝上屏驱动同一份 spektrum-core 引擎，带来随身实时光谱胶片取景器拍摄、ProRAW 导入与离线暗房精修（纯本地运行、无账号）。
     en: Native apps powered by the exact same spektrum-core engine via C ABI and zero-copy wgpu::Surface — bringing real-time spectral film viewfinder shooting, ProRAW support, and offline darkroom editing with zero accounts.
+    ko: 독립 네이티브로 구축되어 순수 C ABI와 wgpu::Surface 제로카피 출력으로 동일한 spektrum-core 엔진을 구동합니다. 실시간 스펙트럼 필름 뷰파인더 촬영, ProRAW 가져오기, 오프라인 암실 보정을 계정 없이 로컬에서 제공합니다.
+    ru: "Нативные приложения на базе того же движка spektrum-core через C ABI и zero-copy wgpu::Surface: съёмка с плёночным видоискателем в реальном времени, поддержка ProRAW и автономная фотолаборатория без учётных записей."
+    de: Nativ entwickelte Apps, die exakt dieselbe spektrum-core-Engine über C-ABI und Zero-Copy-wgpu::Surface antreiben — mit Echtzeit-Spektral-Filmsucher, ProRAW-Import und Offline-Dunkelkammer ohne Konto.
+    es: "Apps nativas impulsadas por el mismo motor spektrum-core mediante C ABI y wgpu::Surface sin copias: visor espectral de película en tiempo real, compatibilidad con ProRAW y edición offline sin cuentas."
+    ja: 純粋な C ABI と wgpu::Surface ゼロコピー描画で同一の spektrum-core エンジンを駆動するネイティブアプリ。リアルタイムスペクトルフィルムカメラ撮影、ProRAW 読み込み、オフライン暗室編集をアカウント不要で提供します。
   download_mobile_ios_title:
     zh-CN: iOS（iPhone / iPad）
     en: iOS (iPhone / iPad)
+    ko: iOS (iPhone / iPad)
+    ru: iOS (iPhone / iPad)
+    de: iOS (iPhone / iPad)
+    es: iOS (iPhone / iPad)
+    ja: iOS（iPhone / iPad）
   download_mobile_ios_req:
     zh-CN: iOS 17.0 及以上 · 原生 Metal 零拷贝渲染 · Apple ProRAW 与实时光谱取景相机
     en: iOS 17.0+ · Native Metal zero-copy rendering · Apple ProRAW & live spectral film camera
+    ko: iOS 17.0 이상 · 네이티브 Metal 제로카피 렌더링 · Apple ProRAW 및 실시간 스펙트럼 필름 카메라
+    ru: iOS 17.0+ · Нативный zero-copy рендеринг Metal · Apple ProRAW и спектральная плёночная камера
+    de: iOS 17.0+ · Natives Metal-Zero-Copy-Rendering · Apple ProRAW & Live-Spektral-Filmkamera
+    es: iOS 17.0+ · Renderizado Metal nativo sin copias · Apple ProRAW y cámara espectral en vivo
+    ja: iOS 17.0 以降 · ネイティブ Metal ゼロコピー描画 · Apple ProRAW＆リアルタイムスペクトルカメラ
   download_mobile_harmony_title:
     zh-CN: 鸿蒙 HarmonyOS
     en: HarmonyOS
+    ko: HarmonyOS
+    ru: HarmonyOS
+    de: HarmonyOS
+    es: HarmonyOS
+    ja: HarmonyOS
   download_mobile_harmony_req:
     zh-CN: HarmonyOS NEXT 原生适配 · OHNativeWindow 零拷贝 Vulkan 渲染与离线暗房
     en: Native HarmonyOS NEXT · OHNativeWindow zero-copy Vulkan rendering & offline darkroom
+    ko: HarmonyOS NEXT 네이티브 · OHNativeWindow 제로카피 Vulkan 렌더링 및 오프라인 암실
+    ru: Нативный HarmonyOS NEXT · Zero-copy рендеринг Vulkan через OHNativeWindow и автономная фотолаборатория
+    de: Natives HarmonyOS NEXT · OHNativeWindow-Zero-Copy-Vulkan-Rendering & Offline-Dunkelkammer
+    es: HarmonyOS NEXT nativo · Renderizado Vulkan sin copias por OHNativeWindow y cuarto oscuro offline
+    ja: HarmonyOS NEXT ネイティブ対応 · OHNativeWindow ゼロコピー Vulkan 描画＆オフライン暗室
   download_mobile_android_title:
     zh-CN: 安卓 Android
     en: Android
+    ko: Android
+    ru: Android
+    de: Android
+    es: Android
+    ja: Android
   download_mobile_android_req:
     zh-CN: Android Vulkan 设备 · ANativeWindow 零拷贝渲染 · 实时胶片相机与 DNG 暗房
     en: Android with Vulkan · ANativeWindow zero-copy rendering · Live film camera & DNG darkroom
+    ko: Vulkan 지원 Android 기기 · ANativeWindow 제로카피 렌더링 · 실시간 필름 카메라 및 DNG 암실
+    ru: Android с Vulkan · Zero-copy рендеринг через ANativeWindow · Плёночная камера и DNG-фотолаборатория
+    de: Android mit Vulkan · ANativeWindow-Zero-Copy-Rendering · Live-Filmkamera & DNG-Dunkelkammer
+    es: Android con Vulkan · Renderizado sin copias por ANativeWindow · Cámara de película en vivo y cuarto oscuro DNG
+    ja: Vulkan 対応 Android 端末 · ANativeWindow ゼロコピー描画 · リアルタイムフィルムカメラ＆DNG 暗室
   download_matrix_heading:
     zh-CN: 三端能力对比
     en: Platform Comparison
+    ko: 플랫폼별 기능 비교
+    ru: Сравнение платформ
+    de: Plattformvergleich
+    es: Comparativa de plataformas
+    ja: プラットフォーム別機能比較
   download_matrix_feature:
     zh-CN: 特性
     en: Capability
+    ko: 기능
+    ru: Возможность
+    de: Funktion
+    es: Capacidad
+    ja: 機能
   download_matrix_web:
     zh-CN: Web 在线暗房
     en: Web Darkroom
+    ko: 웹 암실
+    ru: Веб-фотолаборатория
+    de: Web-Dunkelkammer
+    es: Cuarto oscuro web
+    ja: Web 暗室
   download_matrix_desktop:
     zh-CN: 原生桌面版
     en: Native Desktop
+    ko: 네이티브 데스크톱
+    ru: Настольная версия
+    de: Nativer Desktop
+    es: Escritorio nativo
+    ja: ネイティブデスクトップ
   download_matrix_mobile:
     zh-CN: 原生移动端
     en: Native Mobile
+    ko: 네이티브 모바일
+    ru: Мобильная версия
+    de: Natives Mobilgerät
+    es: Móvil nativo
+    ja: ネイティブモバイル
   download_row_license:
     zh-CN: 授权与价格
     en: License & Price
+    ko: 라이선스 & 가격
+    ru: Лицензия и цена
+    de: Lizenz & Preis
+    es: Licencia y precio
+    ja: ライセンス＆価格
   download_row_license_web:
     zh-CN: GPL-3.0 开源免费
     en: GPL-3.0 Open Source · Free
+    ko: GPL-3.0 오픈소스 · 무료
+    ru: GPL-3.0 Open Source · Бесплатно
+    de: GPL-3.0 Open Source · Kostenlos
+    es: GPL-3.0 Open Source · Gratis
+    ja: GPL-3.0 オープンソース · 無料
   download_row_license_desktop:
     zh-CN: GPL-3.0 开源免费
     en: GPL-3.0 Open Source · Free
+    ko: GPL-3.0 오픈소스 · 무료
+    ru: GPL-3.0 Open Source · Бесплатно
+    de: GPL-3.0 Open Source · Kostenlos
+    es: GPL-3.0 Open Source · Gratis
+    ja: GPL-3.0 オープンソース · 無料
   download_row_license_mobile:
     zh-CN: 闭源商业（免费下载 + 订阅 / 买断）
     en: Closed Source (Free + Pro / Lifetime)
+    ko: 상용 비공개 (무료 다운로드 + 구독 / 평생 구매)
+    ru: Закрытый код (бесплатно + Pro / бессрочно)
+    de: Closed Source (Kostenlos + Abo / Einmalkauf)
+    es: Código cerrado (Gratis + suscripción / compra única)
+    ja: 商用クローズド（無料ダウンロード＋サブスク／買い切り）
   download_row_engine:
     zh-CN: 光谱引擎与 34 款胶片
     en: Spectral Engine & 34 Stocks
+    ko: 스펙트럼 엔진 & 34종 필름
+    ru: Спектральный движок и 34 плёнки
+    de: Spektral-Engine & 34 Profile
+    es: Motor espectral y 34 emulsiones
+    ja: スペクトルエンジン＆34 種のフィルム
   download_row_engine_val:
     zh-CN: 同一份 spektrum-core
     en: Identical spektrum-core
+    ko: 동일한 spektrum-core
+    ru: Единый spektrum-core
+    de: Identisches spektrum-core
+    es: Idéntico spektrum-core
+    ja: 同一の spektrum-core
   download_row_raw:
     zh-CN: RAW / DNG 解码
     en: RAW / DNG Decoding
+    ko: RAW / DNG 디코딩
+    ru: Декодирование RAW / DNG
+    de: RAW- / DNG-Dekodierung
+    es: Decodificación RAW / DNG
+    ja: RAW / DNG デコード
   download_row_raw_web:
     zh-CN: 浏览器单线程 WASM（DNG + 6 品牌）
     en: Browser WASM (DNG + 6 Brands)
+    ko: 브라우저 WASM (DNG + 6개 브랜드)
+    ru: Браузерный WASM (DNG + 6 брендов)
+    de: Browser-WASM (DNG + 6 Marken)
+    es: WASM en navegador (DNG + 6 marcas)
+    ja: ブラウザ WASM（DNG＋6 ブランド）
   download_row_raw_desktop:
     zh-CN: 原生多核极速（45 MP < 0.6 s）
     en: Native Multi-Core (45 MP < 0.6 s)
+    ko: 네이티브 멀티코어 초고속 (45 MP < 0.6 s)
+    ru: Нативный многоядерный (45 МП < 0,6 с)
+    de: Natives Multi-Core (45 MP < 0,6 s)
+    es: Multinúcleo nativo (45 MP < 0,6 s)
+    ja: ネイティブマルチコア高速（45 MP < 0.6 s）
   download_row_raw_mobile:
     zh-CN: 原生系统 RAW / Apple ProRAW
     en: Native OS RAW / Apple ProRAW
+    ko: 네이티브 OS RAW / Apple ProRAW
+    ru: Нативный системный RAW / Apple ProRAW
+    de: Natives OS-RAW / Apple ProRAW
+    es: RAW nativo del sistema / Apple ProRAW
+    ja: ネイティブ OS RAW / Apple ProRAW
   download_row_sidecar:
     zh-CN: 文件夹与 .spektrum 旁写
     en: Folders & .spektrum Sidecars
+    ko: 폴더 & .spektrum 사이드카
+    ru: Папки и файлы .spektrum
+    de: Ordner & .spektrum-Sidecars
+    es: Carpetas y sidecars .spektrum
+    ja: フォルダ＆.spektrum サイドカー
   download_row_sidecar_web:
     zh-CN: Chrome/Edge 授权目录旁写 / 本地库
     en: Chrome/Edge Folder Write / Local DB
+    ko: Chrome/Edge 폴더 쓰기 / 로컬 DB
+    ru: Запись папок Chrome/Edge / локальная БД
+    de: Chrome/Edge-Ordnerschreiben / Lokale DB
+    es: Escritura en carpeta Chrome/Edge / BD local
+    ja: Chrome/Edge フォルダ書き込み／ローカル DB
   download_row_sidecar_desktop:
     zh-CN: 全系统原生文件夹自动旁写
     en: Native Unrestricted Folder Auto-Save
+    ko: 시스템 전체 네이티브 폴더 자동 저장
+    ru: Автосохранение в любых локальных папках
+    de: Uneingeschränktes natives Ordner-Autosave
+    es: Guardado automático nativo en cualquier carpeta
+    ja: OS 標準フォルダ自動サイドカー保存
   download_row_sidecar_mobile:
     zh-CN: 相册与 .spektrum 配方无损互通
     en: Photo Library & .spektrum Import/Export
+    ko: 사진 보관함 & .spektrum 무손실 가져오기/내보내기
+    ru: Медиатека и импорт/экспорт .spektrum
+    de: Fotomediathek & .spektrum-Import/-Export
+    es: Fototeca e importación/exportación .spektrum
+    ja: 写真ライブラリ＆.spektrum 無劣化入出力
   download_row_color:
     zh-CN: 显示色彩管理
     en: Display Color Management
+    ko: 디스플레이 색상 관리
+    ru: Управление цветом дисплея
+    de: Display-Farbmanagement
+    es: Gestión de color de pantalla
+    ja: ディスプレイカラー管理
   download_row_color_web:
     zh-CN: Display P3 / sRGB（浏览器探测）
     en: Display P3 / sRGB (Browser Detected)
+    ko: Display P3 / sRGB (브라우저 감지)
+    ru: Display P3 / sRGB (определение браузером)
+    de: Display P3 / sRGB (Browser-Erkennung)
+    es: Display P3 / sRGB (detectado por el navegador)
+    ja: Display P3 / sRGB（ブラウザ自動検出）
   download_row_color_desktop:
     zh-CN: macOS P3 + Win/Linux 自定义 ICC
     en: macOS P3 + Win/Linux Custom ICC
+    ko: macOS P3 + Win/Linux 사용자 지정 ICC
+    ru: macOS P3 + пользовательские ICC в Win/Linux
+    de: macOS P3 + benutzerdefiniertes Win/Linux-ICC
+    es: macOS P3 + ICC personalizado en Win/Linux
+    ja: macOS P3＋Win/Linux カスタム ICC
   download_row_color_mobile:
     zh-CN: 移动端广色域 Display P3
     en: Native Wide-Gamut Display P3
+    ko: 네이티브 광색역 Display P3
+    ru: Нативный широкий охват Display P3
+    de: Natives Wide-Gamut Display P3
+    es: Display P3 de amplia gama nativo
+    ja: モバイル広色域 Display P3
   download_row_camera:
     zh-CN: 实时胶片取景器拍摄
     en: Live Film Viewfinder Camera
+    ko: 실시간 필름 뷰파인더 촬영
+    ru: Съёмка с плёночным видоискателем
+    de: Live-Filmsucher-Kamera
+    es: Cámara con visor de película en vivo
+    ja: リアルタイムフィルムファインダー撮影
   download_row_camera_no:
     zh-CN: 不包含（专注后期暗房）
     en: Darkroom editing only
+    ko: 미포함 (후보정 암실 전용)
+    ru: Только обработка в фотолаборатории
+    de: Nur Dunkelkammer-Bearbeitung
+    es: Solo edición en cuarto oscuro
+    ja: 非搭載（現像暗室に特化）
   download_row_camera_yes:
     zh-CN: 支持（拍摄 + 后期一体化）
     en: Yes (Live shooting + darkroom)
+    ko: 지원 (실시간 촬영 + 암실 통합)
+    ru: Да (съёмка + фотолаборатория)
+    de: Ja (Live-Aufnahme + Dunkelkammer)
+    es: Sí (disparo en vivo + cuarto oscuro)
+    ja: 対応（撮影＋暗室一体型）
   download_os_macos_arm:
     zh-CN: macOS（Apple Silicon）
     en: macOS (Apple Silicon)
+    ko: macOS (Apple Silicon)
+    ru: macOS (Apple Silicon)
+    de: macOS (Apple Silicon)
+    es: macOS (Apple Silicon)
+    ja: macOS（Apple Silicon）
   download_os_macos_intel:
     zh-CN: macOS（Intel，建议使用 Web 在线暗房）
     en: macOS (Intel — Web Darkroom recommended)
+    ko: macOS (Intel — 웹 암실 권장)
+    ru: macOS (Intel — рекомендуется веб-фотолаборатория)
+    de: macOS (Intel — Web-Dunkelkammer empfohlen)
+    es: "macOS (Intel: se recomienda el cuarto oscuro web)"
+    ja: macOS（Intel — Web オンライン暗室を推奨）
   download_os_windows:
     zh-CN: Windows 桌面端
     en: Windows Desktop
+    ko: Windows 데스크톱
+    ru: Windows (настольный)
+    de: Windows Desktop
+    es: Windows de escritorio
+    ja: Windows デスクトップ
   download_os_linux:
     zh-CN: Linux 桌面端
     en: Linux Desktop
+    ko: Linux 데스크톱
+    ru: Linux (настольный)
+    de: Linux Desktop
+    es: Linux de escritorio
+    ja: Linux デスクトップ
   download_os_ios:
     zh-CN: iOS（iPhone / iPad）
     en: iOS (iPhone / iPad)
+    ko: iOS (iPhone / iPad)
+    ru: iOS (iPhone / iPad)
+    de: iOS (iPhone / iPad)
+    es: iOS (iPhone / iPad)
+    ja: iOS（iPhone / iPad）
   download_os_harmony:
     zh-CN: 鸿蒙 HarmonyOS
     en: HarmonyOS
+    ko: HarmonyOS
+    ru: HarmonyOS
+    de: HarmonyOS
+    es: HarmonyOS
+    ja: HarmonyOS
   download_os_android:
     zh-CN: 安卓 Android
     en: Android
+    ko: Android
+    ru: Android
+    de: Android
+    es: Android
+    ja: Android
   download_os_unknown:
     zh-CN: 桌面 / 移动浏览器
     en: Desktop / Mobile Browser
+    ko: 데스크톱 / 모바일 브라우저
+    ru: Настольный / мобильный браузер
+    de: Desktop- / Mobilbrowser
+    es: Navegador de escritorio / móvil
+    ja: デスクトップ／モバイルブラウザ
   about_web_license_heading:
     zh-CN: 开源许可与隐私承诺
     en: Open-Source License & Privacy
+    ko: 오픈소스 라이선스 및 개인정보 보호 약속
+    ru: Открытая лицензия и конфиденциальность
+    de: Open-Source-Lizenz & Datenschutz
+    es: Licencia de código abierto y privacidad
+    ja: オープンソースライセンスとプライバシー保護
   about_web_license_body:
     zh-CN: Spektrum 开源桌面端与开源 Web 端依据 GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）发布；核心引擎 spektrum-core 仅使用宽松许可依赖。照片、RAW 与调色参数 100% 在本地计算，零第三方 CDN、零遥测、零上传。
     en: Spektrum Desktop and Spektrum Web are open source under the GNU General Public License v3.0 or later (GPL-3.0-or-later). The core engine spektrum-core uses permissive dependencies only. All photo processing stays 100% local with zero third-party CDNs, zero telemetry, and zero uploads.
+    ko: Spektrum 데스크톱 및 웹 버전은 GNU General Public License v3.0 이상(GPL-3.0-or-later)에 따라 공개되며, 코어 엔진 spektrum-core는 허용적 라이선스 의존성만 사용합니다. 모든 사진, RAW 및 보정값은 100% 로컬에서 처리되며 외부 CDN, 텔레메트리, 업로드가 전혀 없습니다.
+    ru: Spektrum Desktop и Spektrum Web распространяются под лицензией GNU General Public License v3.0 или выше (GPL-3.0-or-later). Ядро spektrum-core использует только разрешительные зависимости. Обработка фото и RAW выполняется на 100% локально — без сторонних CDN, телеметрии и загрузок.
+    de: Spektrum Desktop und Spektrum Web stehen unter der GNU General Public License v3.0 oder neuer (GPL-3.0-or-later). Die Kern-Engine spektrum-core nutzt ausschließlich freizügige Abhängigkeiten. Die gesamte Bildverarbeitung läuft 100 % lokal — ohne Drittanbieter-CDNs, Telemetrie oder Uploads.
+    es: Spektrum Desktop y Spektrum Web son software libre bajo GNU General Public License v3.0 o posterior (GPL-3.0-or-later). El motor central spektrum-core solo emplea dependencias permisivas. Todo el procesamiento se realiza 100 % en local, sin CDN de terceros, telemetría ni subidas.
+    ja: Spektrum デスクトップ版および Web 版は GNU General Public License v3.0 以降（GPL-3.0-or-later）で公開されており、コアエンジン spektrum-core は寛容なライセンスの依存関係のみを使用します。写真・RAW・調整パラメータは 100% ローカルで処理され、外部 CDN・テレメトリ・アップロードは一切ありません。
   about_d27_heading:
     zh-CN: 胶片数据版权声明（D-27）
     en: Digitized Film Data Rights (D-27)
+    ko: 디지털화 필름 데이터 저작권 고지 (D-27)
+    ru: Права на оцифрованные данные плёнок (D-27)
+    de: Urheberrecht der digitalisierten Filmdaten (D-27)
+    es: Derechos de datos de película digitalizados (D-27)
+    ja: フィルムデータ著作権表記（D-27）
   about_d27_body:
     zh-CN: 本项目从厂商公开数据手册独立数字化的全部胶片与相纸光谱数据（data/datasheets/ 与 data/films/ 中的第 4 版胶片包）版权归 Spektrum 作者所有，保留所有权利，不随源代码按 GPL 授权，不授权第三方提取或复用。原始厂商数据手册的版权归各自厂商所有。
     en: All digitized film and paper spectral datasets (data/datasheets/ and format-4 packs in data/films/) are copyrighted by the author of Spektrum with All Rights Reserved and are NOT licensed under the GPL. Original manufacturer technical datasheets remain copyrighted by their respective publishers.
+    ko: 제조사 공개 데이터시트에서 독자적으로 디지털화한 모든 필름 및 인화지 스펙트럼 데이터(data/datasheets/ 및 data/films/의 포맷 4 팩)의 저작권은 Spektrum 작성자에게 있으며 모든 권리를 보유합니다. 이 데이터는 GPL 라이선스로 배포되지 않으며 제3자의 추출이나 재사용을 허용하지 않습니다. 원본 기술 데이터시트의 저작권은 각 제조사에 있습니다.
+    ru: Все независимо оцифрованные спектральные наборы данных плёнок и фотобумаги (data/datasheets/ и пакеты формата 4 в data/films/) принадлежат автору Spektrum (все права защищены) и НЕ лицензируются по GPL; их извлечение или повторное использование третьими лицами не разрешено. Авторские права на оригинальные даташиты принадлежат их издателям.
+    de: Alle unabhängig aus Hersteller-Datenblättern digitalisierten Spektraldatensätze für Filme und Fotopapiere (data/datasheets/ sowie Format-4-Pakete in data/films/) unterliegen dem Urheberrecht des Autors von Spektrum (Alle Rechte vorbehalten) und stehen NICHT unter der GPL. Originale technische Datenblätter bleiben Eigentum ihrer jeweiligen Herausgeber.
+    es: Todos los conjuntos de datos espectrales de película y papel digitalizados de forma independiente (data/datasheets/ y paquetes formato 4 en data/films/) son propiedad del autor de Spektrum (Todos los derechos reservados) y NO están licenciados bajo GPL. Las hojas técnicas originales siguen siendo propiedad de sus respectivos fabricantes.
+    ja: メーカー公開データシートから独自にデジタル化したすべてのフィルムおよび印画紙の分光データ（data/datasheets/ および data/films/ の第 4 版パック）の著作権は Spektrum 作者に帰属し、すべての権利を留保します。ソースコードの GPL ライセンス対象外であり、第三者による抽出・再利用は許諾されていません。元データシートの著作権は各メーカーに帰属します。
   about_rawler_heading:
     zh-CN: RAW 解码依赖声明（rawler 0.8.0 · LGPL-2.1）
     en: RAW Decoding Notice (rawler 0.8.0 · LGPL-2.1)
+    ko: RAW 디코딩 의존성 고지 (rawler 0.8.0 · LGPL-2.1)
+    ru: Уведомление о декодировании RAW (rawler 0.8.0 · LGPL-2.1)
+    de: Hinweis zur RAW-Dekodierung (rawler 0.8.0 · LGPL-2.1)
+    es: Aviso de decodificación RAW (rawler 0.8.0 · LGPL-2.1)
+    ja: RAW デコード依存関係表記（rawler 0.8.0 · LGPL-2.1）
   about_rawler_body:
     zh-CN: 开源桌面端与开源 Web 端通过独立的 spektrum-raw crate 使用 rawler 0.8.0（GNU Lesser General Public License v2.1）进行 DNG 与 6 品牌 RAW 文件格式解析与解压（去马赛克与 DNG OpcodeList 由 Spektrum 自行实现）。依据 LGPL-2.1 第 3 条，本开源项目改按 GPL-3.0-or-later 条款使用并分发 rawler；rawler 严禁进入 spektrum-core 或闭源移动端。
     en: Open-source Desktop and Web use rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusively inside spektrum-raw for RAW container parsing and decompression (demosaicing and DNG OpcodeList are implemented independently by Spektrum). Under Section 3 of the LGPL-2.1, rawler is conveyed under GPL-3.0-or-later here and is strictly excluded from spektrum-core and closed-source mobile apps.
+    ko: 오픈소스 데스크톱 및 웹 버전은 독립된 spektrum-raw 크레이트를 통해서만 rawler 0.8.0(GNU Lesser General Public License v2.1)을 사용하여 DNG 및 6개 브랜드 RAW 컨테이너 파싱과 압축 해제를 수행합니다(디모자이킹과 DNG OpcodeList는 Spektrum이 자체 구현). LGPL-2.1 제3조에 따라 본 오픈소스 프로젝트에서는 rawler를 GPL-3.0-or-later 조건으로 사용·배포하며, rawler는 spektrum-core 및 비공개 모바일 앱에 엄격히 포함되지 않습니다.
+    ru: Настольная и веб-версии с открытым кодом используют rawler 0.8.0 (GNU Lesser General Public License v2.1) исключительно внутри крейта spektrum-raw для разбора и распаковки контейнеров RAW (демозаика и DNG OpcodeList реализованы в Spektrum самостоятельно). Согласно разделу 3 LGPL-2.1, rawler распространяется здесь на условиях GPL-3.0-or-later и строго исключён из spektrum-core и закрытых мобильных приложений.
+    de: Open-Source-Desktop und -Web nutzen rawler 0.8.0 (GNU Lesser General Public License v2.1) ausschließlich innerhalb des isolierten spektrum-raw-Crates zum Parsen und Entpacken von RAW-Containern (Demosaicing und DNG OpcodeList sind eigenständig in Spektrum implementiert). Gemäß Abschnitt 3 der LGPL-2.1 wird rawler hier unter GPL-3.0-or-later weitergegeben und ist strikt aus spektrum-core und geschlossenen Mobile-Apps ausgeschlossen.
+    es: Las versiones de código abierto de escritorio y web utilizan rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusivamente dentro del crate spektrum-raw para analizar y descomprimir contenedores RAW (el demosaicing y DNG OpcodeList son implementación propia de Spektrum). Conforme a la sección 3 de LGPL-2.1, rawler se distribuye aquí bajo GPL-3.0-or-later y queda estrictamente excluido de spektrum-core y de las apps móviles comerciales.
+    ja: オープンソースのデスクトップ版および Web 版は、独立した spektrum-raw クレート内でのみ rawler 0.8.0（GNU Lesser General Public License v2.1）を使用して DNG および 6 ブランド RAW のコンテナ解析と展開を行います（デモザイクおよび DNG OpcodeList は Spektrum 独自実装）。LGPL-2.1 第 3 条に基づき本プロジェクトでは rawler を GPL-3.0-or-later 条件で使用・配布しており、spektrum-core およびクローズドソースのモバイル版には一切含まれません。
   about_rawler_patch_title:
     zh-CN: vendor/rawler-0.8.0 最小补丁说明（Web 端 Canon CR3 兼容）
     en: vendor/rawler-0.8.0 Minimal Patch Notice (Web Canon CR3 Compatibility)
+    ko: vendor/rawler-0.8.0 최소 패치 안내 (웹 Canon CR3 호환)
+    ru: Примечание о минимальном патче vendor/rawler-0.8.0 (совместимость Canon CR3 в вебе)
+    de: Hinweis zum Minimal-Patch in vendor/rawler-0.8.0 (Web-Canon-CR3-Kompatibilität)
+    es: Aviso del parche mínimo en vendor/rawler-0.8.0 (compatibilidad Canon CR3 en web)
+    ja: vendor/rawler-0.8.0 最小パッチ説明（Web 版 Canon CR3 互換）
   about_rawler_patch_body:
     zh-CN: 上游 rawler 0.8.0 在 src/decompressors/crx/decoder.rs 中用于调试日志的 std::time::Instant::now() 在 wasm32-unknown-unknown 上会直接触发运行时 panic，导致全部 Canon .cr3 无法在浏览器解码。本仓库在 vendor/rawler-0.8.0 中仅对这两处调试计时添加 #[cfg(not(target_arch = "wasm32"))] 条件编译跳过（原包 SHA-256 校验一致，桌面端行为零变化）；待上游发版修复后将切回 crates.io 原包。
     en: Upstream rawler 0.8.0 invokes std::time::Instant::now() for debug timing inside src/decompressors/crx/decoder.rs, which panics on wasm32-unknown-unknown and breaks Canon .cr3 decoding in browsers. Our vendor/rawler-0.8.0 applies a minimal 2-line #[cfg(not(target_arch = "wasm32"))] guard solely around that debug timing (zero behavioral change on Desktop) until an upstream release fixes it.
+    ko: "업스트림 rawler 0.8.0의 src/decompressors/crx/decoder.rs 내 디버그 타이밍용 std::time::Instant::now() 호출이 wasm32-unknown-unknown 환경에서 런타임 패닉을 일으켜 브라우저에서 Canon .cr3 디코딩이 실패합니다. 본 저장소의 vendor/rawler-0.8.0은 해당 두 곳의 디버그 타이밍에만 #[cfg(not(target_arch = \"wasm32\"))] 가드를 최소 적용했으며(데스크톱 동작 변화 없음), 업스트림 릴리스에서 수정되면 crates.io 원본 패키지로 복귀할 예정입니다."
+    ru: "В оригинальном rawler 0.8.0 вызов std::time::Instant::now() для отладочного тайминга в src/decompressors/crx/decoder.rs вызывает панику на wasm32-unknown-unknown и ломает декодирование Canon .cr3 в браузере. Наш vendor/rawler-0.8.0 добавляет минимальную 2-строчную защиту #[cfg(not(target_arch = \"wasm32\"))] только для этого отладочного таймера (без изменений на десктопе) до выхода исправления в апстриме."
+    de: "Das originale rawler 0.8.0 ruft in src/decompressors/crx/decoder.rs für Debug-Messungen std::time::Instant::now() auf, was unter wasm32-unknown-unknown zu einem Panic führt und Canon-.cr3-Dateien im Browser unlesbar macht. Unser vendor/rawler-0.8.0 ergänzt lediglich eine minimale 2-zeilige #[cfg(not(target_arch = \"wasm32\"))]-Abfrage rund um dieses Debug-Timing (keinerlei Änderung am Desktop), bis ein Upstream-Release das Problem behebt."
+    es: "El rawler 0.8.0 original invoca std::time::Instant::now() para medición de depuración en src/decompressors/crx/decoder.rs, lo que provoca un pánico en wasm32-unknown-unknown e impide decodificar Canon .cr3 en navegadores. Nuestro vendor/rawler-0.8.0 aplica únicamente una guarda mínima de 2 líneas #[cfg(not(target_arch = \"wasm32\"))] alrededor de ese temporizador (sin cambios en escritorio) hasta que la versión oficial lo corrija."
+    ja: "上流の rawler 0.8.0 は src/decompressors/crx/decoder.rs 内のデバッグ計測で std::time::Instant::now() を呼び出しており、wasm32-unknown-unknown 環境でランタイムパニックを起こしてブラウザでの Canon .cr3 デコードが失敗します。本リポジトリの vendor/rawler-0.8.0 では、このデバッグ計測箇所のみに最小限の #[cfg(not(target_arch = \"wasm32\"))] ガードを適用しています（デスクトップ版の挙動変化なし）。上流で修正版がリリースされ次第 crates.io 原版へ戻します。"
   about_rawler_license_toggle:
     zh-CN: 展开查看 rawler 0.8.0 完整 LGPL-2.1 许可证原文
     en: Expand Full LGPL-2.1 License Text for rawler 0.8.0
+    ko: rawler 0.8.0 전체 LGPL-2.1 라이선스 전문 펼치기
+    ru: Развернуть полный текст лицензии LGPL-2.1 для rawler 0.8.0
+    de: Vollständigen LGPL-2.1-Lizenztext für rawler 0.8.0 einblenden
+    es: Desplegar texto completo de la licencia LGPL-2.1 para rawler 0.8.0
+    ja: rawler 0.8.0 の LGPL-2.1 ライセンス全文を展開
   about_open_full_page:
     zh-CN: 打开独立「关于」页面
     en: Open Full About Page
+    ko: 전체 ‘정보’ 페이지 열기
+    ru: Открыть полную страницу «О программе»
+    de: Vollständige „Über“-Seite öffnen
+    es: Abrir página completa «Acerca de»
+    ja: 独立した「Spektrum について」ページを開く

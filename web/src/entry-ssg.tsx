@@ -115,7 +115,7 @@ export function renderStaticRoute(route: AppRoute, rawSiteUrl?: string | null) {
     headTags,
     appHtml,
     canonical: meta.canonical,
-    hreflangEn: meta.hreflangEn,
-    hreflangZh: meta.hreflangZh,
+    hreflangs: meta.hreflangs,
+    hreflangDefault: meta.hreflangDefault,
   };
 }

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Moon, ShieldCheck, Sun } from 'lucide-react';
-import { useI18n } from '../../i18n';
+import { getLocaleMeta, LOCALE_OPTIONS, useI18n } from '../../i18n';
 import type { AppRoute } from '../../routing/routes';
 import {
   aboutPath,
@@ -53,8 +53,7 @@ export function SiteLayout({
     setResolvedTheme(applyStudioSettingsToDom(nextSettings));
   }, [resolvedTheme, settings]);
 
-  const enUrl = counterpartPath(route, 'en');
-  const zhUrl = counterpartPath(route, 'zh-CN');
+  const currentLocaleMeta = getLocaleMeta(locale);
 
   const navItems = [
     {
@@ -114,33 +113,45 @@ export function SiteLayout({
                 )}
               </button>
 
-              <nav
-                aria-label={t('settings.language')}
-                className="instrument-recessed inline-flex items-center p-[2px]"
-              >
-                <a
-                  href={zhUrl}
-                  hrefLang="zh-CN"
-                  className={`inline-flex h-[22px] items-center justify-center rounded-segment px-2 text-[11px] font-medium no-underline transition-colors ${
-                    locale === 'zh-CN'
-                      ? 'instrument-keycap-active text-studio-fg'
-                      : 'text-studio-muted hover:text-studio-fg'
-                  }`}
+              <details className="relative">
+                <summary
+                  aria-label={t('settings.language')}
+                  className="instrument-keycap inline-flex h-[26px] list-none items-center gap-1.5 px-2.5 text-[11px] font-medium text-studio-fg cursor-pointer select-none"
                 >
-                  中文
-                </a>
-                <a
-                  href={enUrl}
-                  hrefLang="en"
-                  className={`inline-flex h-[22px] items-center justify-center rounded-segment px-2 text-[11px] font-medium no-underline transition-colors ${
-                    locale === 'en'
-                      ? 'instrument-keycap-active text-studio-fg'
-                      : 'text-studio-muted hover:text-studio-fg'
-                  }`}
+                  <span>{currentLocaleMeta.shortLabel}</span>
+                  <span aria-hidden="true" className="text-[9px] text-studio-muted">
+                    ▾
+                  </span>
+                </summary>
+                <nav
+                  aria-label={t('settings.language')}
+                  className="instrument-panel absolute right-0 mt-1.5 z-50 flex min-w-[132px] flex-col gap-0.5 p-1 shadow-lg"
                 >
-                  EN
-                </a>
-              </nav>
+                  {LOCALE_OPTIONS.map((opt) => {
+                    const active = opt.code === locale;
+                    return (
+                      <a
+                        key={opt.code}
+                        href={counterpartPath(route, opt.code)}
+                        hrefLang={opt.code}
+                        className={`flex items-center justify-between gap-2 rounded-segment px-2.5 py-1.5 text-xs no-underline transition-colors ${
+                          active
+                            ? 'instrument-keycap-active font-medium text-studio-fg'
+                            : 'text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
+                        }`}
+                      >
+                        <span>{opt.nativeLabel}</span>
+                        {active && (
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-studio-accent"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </a>
+                    );
+                  })}
+                </nav>
+              </details>
             </div>
 
             {/* 主导航链接：当前页面底部落 2px 正红短标尺杠 */}

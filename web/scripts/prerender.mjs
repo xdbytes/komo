@@ -138,8 +138,8 @@ async function main() {
     const siteUrl = mod.normalizeSiteUrl(process.env.VITE_SITE_URL);
     const routes = mod.getAllStaticRoutes();
 
-    if (routes.length !== 76) {
-      throw new Error(`期望 76 个静态预渲染路由，实际为 ${routes.length}`);
+    if (routes.length !== 266) {
+      throw new Error(`期望 266 个静态预渲染路由（38 × 7 语种），实际为 ${routes.length}`);
     }
 
     const today = new Date().toISOString().slice(0, 10);
@@ -170,8 +170,8 @@ async function main() {
 
       sitemapEntries.push({
         loc: rendered.canonical,
-        en: rendered.hreflangEn,
-        zh: rendered.hreflangZh,
+        hreflangs: rendered.hreflangs,
+        hreflangDefault: rendered.hreflangDefault,
         lastmod,
         priority,
       });
@@ -186,9 +186,13 @@ async function main() {
           `    <loc>${escapeXml(e.loc)}</loc>\n` +
           `    <lastmod>${escapeXml(e.lastmod)}</lastmod>\n` +
           `    <priority>${e.priority}</priority>\n` +
-          `    <xhtml:link rel="alternate" hreflang="zh-CN" href="${escapeXml(e.zh)}" />\n` +
-          `    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(e.en)}" />\n` +
-          `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(e.zh)}" />\n` +
+          e.hreflangs
+            .map(
+              (h) =>
+                `    <xhtml:link rel="alternate" hreflang="${escapeXml(h.lang)}" href="${escapeXml(h.href)}" />\n`,
+            )
+            .join('') +
+          `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(e.hreflangDefault)}" />\n` +
           `  </url>`,
       ),
       '</urlset>',

@@ -120,13 +120,19 @@ impl StageMatTone {
     }
 }
 
-/// 界面语言（UX-08）：默认简体中文，可随时切换英文或跟随系统（和 Web 端一致）。
+/// 界面语言（UX-08）：默认跟随系统语言（取不到时按「中、英、韩、俄、德、西、日」顺序回落简体中文），
+/// 可随时手动切换至 7 种受支持语言之一（和 Web 端一致）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LanguagePref {
-    System,
     #[default]
+    System,
     Chinese,
     English,
+    Korean,
+    Russian,
+    German,
+    Spanish,
+    Japanese,
 }
 
 impl LanguagePref {
@@ -135,6 +141,11 @@ impl LanguagePref {
             Self::System => "system",
             Self::Chinese => "zh-CN",
             Self::English => "en",
+            Self::Korean => "ko",
+            Self::Russian => "ru",
+            Self::German => "de",
+            Self::Spanish => "es",
+            Self::Japanese => "ja",
         }
     }
 
@@ -143,6 +154,11 @@ impl LanguagePref {
             "system" => Some(Self::System),
             "zh-CN" => Some(Self::Chinese),
             "en" => Some(Self::English),
+            "ko" => Some(Self::Korean),
+            "ru" => Some(Self::Russian),
+            "de" => Some(Self::German),
+            "es" => Some(Self::Spanish),
+            "ja" => Some(Self::Japanese),
             _ => None,
         }
     }
@@ -372,7 +388,7 @@ mod tests {
         let parsed = AppSettings::from_toml(&toml);
         assert_eq!(parsed, original);
 
-        // 旧版字段（glass_transparency）与非法值静默忽略，默认回退暗钛深色（Titanium）与简体中文。
+        // 旧版字段（glass_transparency）与非法值静默忽略，默认回退暗钛深色（Titanium）与跟随系统语言。
         let legacy = AppSettings::from_toml(
             "glass_transparency = 0.48\nappearance = \"unknown\"\nstage_mat = \"deep_black\"\n",
         );
@@ -381,7 +397,7 @@ mod tests {
         assert!(legacy.filmstrip_visible);
         assert!(legacy.inspector_visible);
         assert!(!legacy.apply_exposure_on_preset);
-        assert_eq!(legacy.language, LanguagePref::Chinese);
+        assert_eq!(legacy.language, LanguagePref::System);
         assert_eq!(legacy.export_format, ExportFormat::Jpeg8);
         assert_eq!(legacy.export_space, ExportSpace::Srgb);
 

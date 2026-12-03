@@ -374,12 +374,10 @@ impl Render for SettingsPage {
                 t!("settings.workspace_section"),
                 t!("settings.workspace_desc"),
             ))
-            // 界面语言（UX-08）：简体中文 / 英文，切换立即生效
+            // 界面语言（UX-08）：按「中、英、韩、俄、德、西、日」顺序排列，切换立即生效
             .child(
-                h_flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_4()
+                v_flex()
+                    .gap_2()
                     .child(
                         h_flex()
                             .items_center()
@@ -407,7 +405,7 @@ impl Render for SettingsPage {
                         InstrumentSurface::recessed()
                             .flex()
                             .flex_row()
-                            .flex_none()
+                            .flex_wrap()
                             .items_center()
                             .p(px(2.0))
                             .gap(px(2.0))
@@ -420,6 +418,31 @@ impl Render for SettingsPage {
                                 "language-en",
                                 t!("settings.language_en"),
                                 LanguagePref::English,
+                            ))
+                            .child(language_option(
+                                "language-ko",
+                                t!("settings.language_ko"),
+                                LanguagePref::Korean,
+                            ))
+                            .child(language_option(
+                                "language-ru",
+                                t!("settings.language_ru"),
+                                LanguagePref::Russian,
+                            ))
+                            .child(language_option(
+                                "language-de",
+                                t!("settings.language_de"),
+                                LanguagePref::German,
+                            ))
+                            .child(language_option(
+                                "language-es",
+                                t!("settings.language_es"),
+                                LanguagePref::Spanish,
+                            ))
+                            .child(language_option(
+                                "language-ja",
+                                t!("settings.language_ja"),
+                                LanguagePref::Japanese,
                             )),
                     ),
             )

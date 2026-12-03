@@ -12,16 +12,18 @@ import { AboutPage } from './pages/AboutPage';
 import { DownloadPage } from './pages/DownloadPage';
 import { FilmsPage } from './pages/FilmsPage';
 import { StockDetailPage } from './pages/StockDetailPage';
-import { darkroomPath, parseRoute } from './routing/routes';
+import { darkroomPath, hasExplicitLocalePrefix, parseRoute } from './routing/routes';
 
 const DarkroomApp = lazy(() => import('./App').then((m) => ({ default: m.App })));
 
 export function RouterApp() {
-  const [route] = useState(() =>
-    parseRoute(typeof window !== 'undefined' ? window.location.pathname : '/'),
+  const [pathname] = useState(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/',
   );
+  const [route] = useState(() => parseRoute(pathname));
+  const explicitPrefix = hasExplicitLocalePrefix(pathname);
 
-  // 暗房内切换语言时无刷新同步 URL（`/` <-> `/zh/`），避免丢失已打开照片与 WebGPU 上下文
+  // 暗房内切换语言时无刷新同步 URL（`/` <-> `/en/`、`/ko/` 等），避免丢失已打开照片与 WebGPU 上下文
   const handleDarkroomLocaleChange = useCallback((next: LocaleCode) => {
     try {
       const target = darkroomPath(next);
@@ -70,6 +72,7 @@ export function RouterApp() {
   return (
     <I18nProvider
       initialLocale={route.locale}
+      autoDetectBrowserLocale={!explicitPrefix}
       syncDocumentTitle
       onLocaleChange={handleDarkroomLocaleChange}
     >

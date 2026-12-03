@@ -1,9 +1,10 @@
 import { ArrowRight, Film, Globe, Laptop, Monitor, Moon, Smartphone, Sun } from 'lucide-react';
-import { useI18n } from '../../i18n';
+import { LOCALE_OPTIONS, useI18n } from '../../i18n';
+import type { LocaleCode } from '../../i18n';
 import { aboutPath, downloadPath, filmsPath } from '../../routing/routes';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
 import { BrandIcon } from '../ui/BrandIcon';
-import { GlassBadge, InstrumentDivider, PillSwitch, StudioButton } from '../ui/Glass';
+import { GlassBadge, InstrumentDivider, StudioButton } from '../ui/Glass';
 
 /**
  * 手机与平板访问暗房页时的工业机械原生 App 下载引导页（D-42 1A / WEB-01）：
@@ -51,15 +52,18 @@ export function MobileGuidePage({
                 <Sun className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
             </StudioButton>
-            <PillSwitch<'zh-CN' | 'en'>
-              ariaLabel={t('settings.language')}
+            <select
+              aria-label={t('settings.language')}
               value={locale}
-              onChange={setLocale}
-              options={[
-                { value: 'zh-CN', label: '中文', description: t('settings.language_zh') },
-                { value: 'en', label: 'EN', description: t('settings.language_en') },
-              ]}
-            />
+              onChange={(e) => setLocale(e.target.value as LocaleCode)}
+              className="instrument-keycap h-[26px] px-2 text-[11px] font-medium text-studio-fg cursor-pointer"
+            >
+              {LOCALE_OPTIONS.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.nativeLabel}
+                </option>
+              ))}
+            </select>
           </div>
         </header>
 
