@@ -1,0 +1,15 @@
+{
+  "name": "spektrum-web",
+  "compatibility_date": "2026-04-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "force-trailing-slash",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    {
+      "pattern": "app.spektrum.cam",
+      "custom_domain": true
+    }
+  ]
+}
