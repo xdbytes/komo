@@ -5,10 +5,11 @@
  *   1. 版本号与 GPL-3.0-or-later 开源许可 + PRV-01 隐私承诺；
  *   2. rawler 0.8.0（LGPL-2.1，依第 3 条改按 GPL-3.0-or-later）完整许可证原文与 vendor/rawler-0.8.0 CR3 补丁说明；
  *   3. SIM-06 商标声明与 D-27 胶片数据「保留所有权利」声明；
- *   4. 按桌面端 6 大品类分组（彩色负片 16 / 彩色正片 7 / 彩色相纸 5 / 电影正片 1 / 黑白负片 3 / 黑白相纸 2）列出全部 34 款官方手册出处。
+ *   4. 引擎所用公开数据与标准的出处（USGS splib07a、NIST 皮肤反射率、CIE 数表、ANSI IT2.18；D-25 / D-26 / D-45）；
+ *   5. 按桌面端 6 大品类分组（彩色负片 16 / 彩色正片 7 / 彩色相纸 5 / 电影正片 1 / 黑白负片 3 / 黑白相纸 2）列出全部 34 款官方手册出处。
  */
 
-import { BookOpen, ChevronDown, ExternalLink, FileCode2, Scale, ShieldCheck } from 'lucide-react';
+import { BookOpen, ChevronDown, Database, ExternalLink, FileCode2, Scale, ShieldCheck } from 'lucide-react';
 import {
   APP_VERSION,
   CATALOG_GROUPS,
@@ -78,6 +79,30 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
     {
       title: t('about.group_bw_papers', { count: CATALOG_GROUPS.bwPapers.length }),
       stocks: CATALOG_GROUPS.bwPapers,
+    },
+  ];
+
+  // 引擎所用公开数据与标准的出处：名称、引用（可多条）、用途。与桌面端 about.rs 的 `data_sources` 一一对应。
+  const dataSources: { name: string; cites: string[]; usage: string }[] = [
+    {
+      name: t('about.data_usgs_name'),
+      cites: [t('about.data_usgs_cite')],
+      usage: t('about.data_usgs_usage'),
+    },
+    {
+      name: t('about.data_nist_name'),
+      cites: [t('about.data_nist_cite')],
+      usage: t('about.data_nist_usage'),
+    },
+    {
+      name: t('about.data_cie_name'),
+      cites: [t('about.data_cie_cmf'), t('about.data_cie_d65'), t('about.data_cie_d55')],
+      usage: t('about.data_cie_usage'),
+    },
+    {
+      name: t('about.data_ansi_name'),
+      cites: [],
+      usage: t('about.data_ansi_usage'),
     },
   ];
 
@@ -180,6 +205,35 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
             {RAWLER_LGPL_2_1_TEXT}
           </pre>
         </details>
+      </section>
+
+      {/* 引擎所用公开数据与标准的出处（D-25 / D-26 / D-45，与桌面端 about.rs 1:1 对齐） */}
+      <section className={`${compact ? 'flex flex-col gap-3' : 'instrument-panel flex flex-col gap-4 p-5 sm:p-6'}`}>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-2">
+            <Database className="h-4 w-4 shrink-0 text-studio-muted" strokeWidth={1.75} />
+            <h2 className="text-sm font-semibold text-studio-fg sm:text-[15px]">
+              {t('about.data_title')}
+            </h2>
+          </div>
+          <p className="text-xs leading-relaxed text-studio-muted">{t('about.data_intro')}</p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {dataSources.map((item) => (
+            <div key={item.name} className="instrument-section flex flex-col gap-1.5 px-3.5 py-2.5">
+              <div className="text-[13px] font-medium text-studio-fg">{item.name}</div>
+              <div className="flex flex-col gap-1">
+                {item.cites.map((cite) => (
+                  <div key={cite} className="break-words text-[11.5px] leading-relaxed text-studio-muted">
+                    {cite}
+                  </div>
+                ))}
+                <div className="text-[11px] leading-relaxed text-studio-muted opacity-80">{item.usage}</div>
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* 全部 34 款胶片与相纸官方手册出处清单（与桌面端 about.rs 1:1 对齐） */}
