@@ -118,6 +118,9 @@ export function SiteLayout({
                   aria-label={t('settings.language')}
                   className="instrument-keycap inline-flex h-[26px] list-none items-center gap-1.5 px-2.5 text-[11px] font-medium text-studio-fg cursor-pointer select-none"
                 >
+                  <span className="text-[13px] leading-none" aria-hidden="true">
+                    {currentLocaleMeta.flag}
+                  </span>
                   <span>{currentLocaleMeta.shortLabel}</span>
                   <span aria-hidden="true" className="text-[9px] text-studio-muted">
                     ▾
@@ -125,7 +128,7 @@ export function SiteLayout({
                 </summary>
                 <nav
                   aria-label={t('settings.language')}
-                  className="instrument-panel absolute right-0 mt-1.5 z-50 flex min-w-[132px] flex-col gap-0.5 p-1 shadow-lg"
+                  className="instrument-panel absolute right-0 mt-1.5 z-50 flex min-w-[148px] flex-col gap-0.5 p-1 shadow-lg"
                 >
                   {LOCALE_OPTIONS.map((opt) => {
                     const active = opt.code === locale;
@@ -140,7 +143,12 @@ export function SiteLayout({
                             : 'text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
                         }`}
                       >
-                        <span>{opt.nativeLabel}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="text-[13px] leading-none" aria-hidden="true">
+                            {opt.flag}
+                          </span>
+                          <span>{opt.nativeLabel}</span>
+                        </span>
                         {active && (
                           <span
                             className="h-1.5 w-1.5 rounded-full bg-studio-accent"
