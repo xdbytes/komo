@@ -180,7 +180,7 @@ pub fn encode_jpeg_bytes(
     Ok(out)
 }
 
-/// 将 RGB16 像素编码为 TIFF 16 位（无损 Deflate + 水平预测）并嵌入自生成 ICC 与合并 EXIF，写入任意 `Write + Seek`。
+/// 将 RGB16 像素编码为 TIFF 16 位（无损 Deflate Fast 档 + 水平预测）并嵌入自生成 ICC 与合并 EXIF，写入任意 `Write + Seek`。
 #[allow(clippy::too_many_arguments)]
 pub fn encode_tiff16_to_writer<W: Write + Seek>(
     mut writer: W,
@@ -197,7 +197,10 @@ pub fn encode_tiff16_to_writer<W: Write + Seek>(
 
     let mut tiff = TiffEncoder::new(&mut writer)
         .map_err(|e| ExportEncodeError::Encode(format!("创建 TIFF 编码器失败：{e}")))?
-        .with_compression(Compression::Deflate(DeflateLevel::Balanced))
+        // Fast 档（zlib 1 级）：带颗粒的 16 位成品低位基本是噪声，Balanced 档压不动还慢 7–12 倍
+        // （45 MP 6.6–16 s 对 1.0–1.4 s）；代价是颗粒关掉、画面很干净时体积最多大约 28%
+        // （D-36 补充二，2026-12-03 引擎性能审计第 4 条）。
+        .with_compression(Compression::Deflate(DeflateLevel::Fast))
         .with_predictor(Predictor::Horizontal);
     let (exif_off, gps_off) = exif::write_tiff_sub_ifds(&mut tiff, exif)
         .map_err(|e| ExportEncodeError::Encode(format!("写 TIFF EXIF 子目录失败：{e}")))?;
@@ -232,7 +235,12 @@ pub fn encode_tiff16_bytes(
     film_name: &str,
     paper_name: Option<&str>,
 ) -> Result<Vec<u8>, ExportEncodeError> {
-    let mut cursor = Cursor::new(Vec::new());
+    // 按未压缩的像素字节数（宽 × 高 × 6）预留，免得输出缓冲倍增扩容时最后一次拷一百多 MB、
+    // 抬高 WASM 内存的高水位（WASM 内存只涨不缩）。压缩后一般更小，带颗粒时接近这个数；
+    // 另留 1/256 加 1 MiB 余量，盖住压不动时 Deflate 存储块的开销和 ICC、EXIF 等元数据。
+    let pixel_bytes = size.width as usize * size.height as usize * 6;
+    let capacity = pixel_bytes + pixel_bytes / 256 + (1 << 20);
+    let mut cursor = Cursor::new(Vec::with_capacity(capacity));
     encode_tiff16_to_writer(
         &mut cursor,
         size,

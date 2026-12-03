@@ -145,7 +145,7 @@ flowchart TB
 - **常规格式（`spektrum-photo::decode`，IN-02、IN-03）**：支持 8/16 位无符号整数 RGB（含 Alpha）TIFF、JPEG（`zune-jpeg`）与 8/16 位 PNG；16 位上传 `rgba16uint`、8 位直传 `rgba8uint`（每次 `write_texture` 最多 32 MiB），无嵌入 ICC 按 sRGB 并提示，8 位图提示宽容度有限，嵌入无法解析的 ICC 或超设备 `max_texture_dimension_2d` 时明确报错拒绝。
 - **DNG 与 6 品牌拜耳 RAW（`spektrum-raw`，IN-01）**：覆盖拜耳/线性 DNG 与 Canon（CR2/CR3）、Nikon（NEF/NRW）、Sony（ARW）、Panasonic（RW2）、Olympus/OM（ORF/ORI）、Pentax（PEF）；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化、第 7 章全部 14 种 OpcodeList 与方向 LMMSE + 绿引导残差插值去马赛克（`docs/specs/demosaic.md`）；流水线顺序为 `解包 → OpcodeList1 → 线性化 → OpcodeList2 → 去马赛克 → OpcodeList3 → 裁切量化 → 引擎高光恢复 → 方向`（D-42 补充三），交出已高光恢复的 RGBA16（A 通道为分母）、`CameraColor` 与统一 EXIF；拒收富士 X-Trans/RAF、机内缩小非拜耳 RAW、非方形像素与不支持的子格式并提示转线性 DNG。
 - **照片条缩略图（`spektrum-photo::embedded`）**：仅扫描文件内嵌 JPEG 或未压缩预览，不触发全图去马赛克。
-- **成品导出（`src/export.rs` + `spektrum-photo::export`，OUT-01）**：调用 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024`），原子写临时文件并改名输出 JPEG 8 位（质量 95，sRGB/Display P3）或 TIFF 16 位（无损 Deflate + 水平预测，sRGB/Display P3/Adobe RGB），嵌入引擎自生成 ICC.1:2022 配置与合并原图 EXIF/GPS（固定 `Orientation = 1`，写入 `Software` 与完整配方 `ImageDescription`）。
+- **成品导出（`src/export.rs` + `spektrum-photo::export`，OUT-01）**：调用 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024`），原子写临时文件并改名输出 JPEG 8 位（质量 95，sRGB/Display P3）或 TIFF 16 位（无损 Deflate Fast 档 + 水平预测，sRGB/Display P3/Adobe RGB；档位与体积取舍见 D-36 补充二），嵌入引擎自生成 ICC.1:2022 配置与合并原图 EXIF/GPS（固定 `Orientation = 1`，写入 `Software` 与完整配方 `ImageDescription`）。
 
 ### 显示色彩管理（COL-01）
 
