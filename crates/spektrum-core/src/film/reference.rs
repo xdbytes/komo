@@ -15,8 +15,7 @@ use super::spatial;
 use super::stock::StockKind;
 use crate::input_transform::camera::{isotherm_normal, planck_at, uv_to_xy, xy_mired, xy_to_uv};
 use crate::input_transform::reference::{
-    D65, HalationStats, Mat3, REC2020_PRIMARIES, bradford, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
-    xy_to_xyz,
+    D65, Mat3, REC2020_PRIMARIES, bradford, mat_inv, mat_mul, mat_vec, rgb_to_xyz, xy_to_xyz,
 };
 use crate::pipeline::Size;
 
@@ -989,70 +988,70 @@ pub struct NegativeImageTrace {
 }
 
 /// 规格第 19、24 节：整幅图走完负片环节（L1 线性曝光含第 4 层 → 乳剂散射 + 光晕 → L2 竞争释放 →
-/// 解耦前向中性补偿 DIR → 物理颗粒），返回每一级的中间缓冲。`pixels` 就是原图（工作空间线性 RGB）：光晕源统计
-/// 由它按同一定义自算（输入转换规格第 3.4 节，矩阵是单位阵）；原图比 `size` 大时用
-/// [`trace_negative_image_with_stats`]。
+/// 解耦前向中性补偿 DIR → 物理颗粒），返回每一级的中间缓冲。`pixels` 就是原图（工作空间线性 RGB）：光晕输入
+/// 由它按输入转换面积平均缩到 `halation_size(size)`；原图比 `size` 大时用
+/// [`trace_negative_image_with_halation_input`]。
 pub fn trace_negative_image(
     model: &FilmModel,
     params: &FilmParams,
     size: Size,
     pixels: &[[f64; 3]],
 ) -> NegativeImageTrace {
-    let stats = halation_stats_of(size, pixels);
-    trace_negative_image_with_stats(model, params, size, pixels, &stats)
+    let (hal_size, hal_pixels) = halation_input_of(size, pixels);
+    trace_negative_image_with_halation_input(model, params, size, pixels, hal_size, &hal_pixels)
 }
 
-/// `pixels`（`size` 那么大，工作空间线性 RGB）当作原图时的光晕源统计（输入转换规格第 3.4 节，单位矩阵）。
-pub fn halation_stats_of(size: Size, pixels: &[[f64; 3]]) -> HalationStats {
-    const IDENTITY: Mat3 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    crate::input_transform::reference::halation_stats(
-        pixels,
-        &IDENTITY,
-        size,
-        spatial::halation_size(size),
-    )
+/// 把 `pixels`（`size` 那么大，工作空间线性 RGB）按输入转换面积平均缩到光晕网格 `halation_size(size)`。
+pub fn halation_input_of(size: Size, pixels: &[[f64; 3]]) -> (Size, Vec<[f64; 3]>) {
+    let grid = spatial::halation_size(size);
+    if grid == size {
+        return (grid, pixels.to_vec());
+    }
+    let mut out = Vec::with_capacity(grid.pixels() as usize);
+    for y in 0..grid.height {
+        for x in 0..grid.width {
+            out.push(crate::input_transform::reference::area_average(
+                pixels, size, grid, x, y,
+            ));
+        }
+    }
+    (grid, out)
 }
 
-/// 规格 19.2：每帧的光晕源 S = f_hi ψ(E_R(x̄_hi)) + (1 − f_hi) ψ(E_R(x̄_lo))（两组颜色各走一次 L1，含白平衡、
-/// 负片曝光、黑白镜头滤镜；E_R 取红层，黑白取那一层）。
+/// 规格 19.2：每帧的光晕源 `S = ψ(E_R(x̄))`（单次 L1，含白平衡、负片曝光、黑白镜头滤镜；`E_R` 取红层，
+/// 黑白取那一层）。
 pub fn halation_source_map(
     model: &FilmModel,
     params: &FilmParams,
-    stats: &HalationStats,
+    hal_pixels: &[[f64; 3]],
 ) -> Vec<[f64; 3]> {
     let wb = white_balance(model, params);
-    let red = |x: [f64; 3]| {
-        let x = apply_white_balance(wb.as_ref(), x);
-        linear_exposure_filtered(model, params.exposure, params.bw_filter, x)[0]
-    };
-    stats
-        .hi
+    hal_pixels
         .iter()
-        .zip(&stats.lo)
-        .map(|(hi, lo)| {
-            let f = hi[3];
-            let s = f * spatial::halation_source(red([hi[0], hi[1], hi[2]]))
-                + (1.0 - f) * spatial::halation_source(red(*lo));
-            [s, 0.0, 0.0]
+        .map(|&x| {
+            let x = apply_white_balance(wb.as_ref(), x);
+            let e_r = linear_exposure_filtered(model, params.exposure, params.bw_filter, x)[0];
+            [spatial::halation_source(e_r), 0.0, 0.0]
         })
         .collect()
 }
 
-/// 规格 19.2：叠加增益 g(u)·c_ref（三层；`halation = 0` 或红层权重为 0 且在默认以下时全是 0）。
+/// 规格 19.2：叠加增益 g(u)·c_ref（三层；`halation = 0` 或红层权重为 0 时全是 0）。
 pub fn halation_gain(model: &FilmModel, params: &FilmParams) -> [f64; 3] {
     let sp = &model.spatial;
     let g = spatial::halation_gain(params.halation, sp.halation_weight[0]);
     spatial::halation_color(sp.halation_weight, model.mono).map(|c| g * c)
 }
 
-/// 同 [`trace_negative_image`]，光晕源统计 `stats` 由调用方给（原图比渲染尺寸大时，按原图算，网格是
-/// `halation_size(size)`）。
-pub fn trace_negative_image_with_stats(
+/// 同 [`trace_negative_image`]，光晕网格上的线性 Rec.2020 输入由调用方给（原图比渲染尺寸大时，直接从原图
+/// 面积平均到 `halation_size(size)`）。
+pub fn trace_negative_image_with_halation_input(
     model: &FilmModel,
     params: &FilmParams,
     size: Size,
     pixels: &[[f64; 3]],
-    stats: &HalationStats,
+    hal_input_size: Size,
+    hal_pixels: &[[f64; 3]],
 ) -> NegativeImageTrace {
     assert_eq!(pixels.len() as u64, size.pixels());
     let px_um = spatial::pixel_um(size, params.frame);
@@ -1069,16 +1068,21 @@ pub fn trace_negative_image_with_stats(
         linear_e_cl.push(e4[3]);
     }
 
-    // N_hal：大半径片基反射光晕（固定 ≤ 512 px 网格，规格第 19.2 节）：两组统计 → 光晕源 S → 径向扩散 H。
+    // N_hal：大半径片基反射光晕（固定 ≤ 512 px 网格，规格第 19.2 节）：面积平均输入 → 单次 L1 → 光晕源 S → 径向扩散 H。
     let hal_size = spatial::halation_size(size);
     assert_eq!(
-        stats.size, hal_size,
-        "光晕源统计的网格和 halation_size(size) 不同"
+        hal_input_size, hal_size,
+        "光晕输入的网格和 halation_size(size) 不同"
+    );
+    assert_eq!(
+        hal_pixels.len() as u64,
+        hal_size.pixels(),
+        "光晕输入像素数和网格尺寸不符"
     );
     let hal_gain = halation_gain(model, params);
     let need_hal = hal_gain.iter().any(|&g| g > 0.0);
     let (halation_source, halation_e) = if need_hal {
-        let source = halation_source_map(model, params, stats);
+        let source = halation_source_map(model, params, hal_pixels);
         let hal_px_um = spatial::pixel_um(hal_size, params.frame);
         let blurred = spatial::halation_blur(&source, hal_size, sp.halation_radius_um / hal_px_um);
         (source, blurred)
@@ -1255,19 +1259,21 @@ pub fn apply_image(
     size: Size,
     pixels: &[[f64; 3]],
 ) -> Vec<[f64; 3]> {
-    let stats = halation_stats_of(size, pixels);
-    apply_image_with_stats(model, params, size, pixels, &stats)
+    let (hal_size, hal_pixels) = halation_input_of(size, pixels);
+    apply_image_with_halation_input(model, params, size, pixels, hal_size, &hal_pixels)
 }
 
-/// 同 [`apply_image`]，光晕源统计由调用方给（见 [`trace_negative_image_with_stats`]）。
-pub fn apply_image_with_stats(
+/// 同 [`apply_image`]，光晕输入由调用方给（见 [`trace_negative_image_with_halation_input`]）。
+pub fn apply_image_with_halation_input(
     model: &FilmModel,
     params: &FilmParams,
     size: Size,
     pixels: &[[f64; 3]],
-    stats: &HalationStats,
+    hal_size: Size,
+    hal_pixels: &[[f64; 3]],
 ) -> Vec<[f64; 3]> {
-    let neg = trace_negative_image_with_stats(model, params, size, pixels, stats);
+    let neg =
+        trace_negative_image_with_halation_input(model, params, size, pixels, hal_size, hal_pixels);
     let offsets = print_offsets(model, params);
     let adjust = PrintAdjust::from_params(model, params);
     neg.c_out

@@ -43,7 +43,7 @@
 
 | 规格文档 | 当前版本 | 对应代码模块 | 覆盖内容 |
 |---|---|---|---|
-| [specs/input-transform.md](specs/input-transform.md) | **v7** | `spektrum-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复、光晕源“两组统计” `halation_stats` |
+| [specs/input-transform.md](specs/input-transform.md) | **v8** | `spektrum-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复 |
 | [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43** | `spektrum-core::film`、`chain` | 光谱重建（JH；D-45 统计校正 2026-12-05 已撤回）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、非线性分卷 DIR、富士第 4 青感层、Phase 4A 瓦片颗粒、自动测光、色温/色调与影调/Oklab 色彩 |
 | [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v9** | `spektrum-core::{film::stock, edit}`、`spektrum-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v9 字段与迁移规则 |
 | [specs/display-encode.md](specs/display-encode.md) | **v5** | `spektrum-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |

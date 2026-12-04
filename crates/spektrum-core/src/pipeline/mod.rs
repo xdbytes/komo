@@ -151,12 +151,11 @@ impl RenderGeometry {
 /// （D-43）。现在只有负片环节的光晕用它。
 #[derive(Clone, Copy, Debug)]
 pub struct GlobalContext<'a> {
-    /// 输入转换的光晕源统计：高组 (x̄_hi, f_hi) 和低组 (x̄_lo, 0)，光晕网格那么大，`rgba32float`
-    /// （输入转换规格第 3.4 节，只依赖照片和光晕网格尺寸）。
-    pub halation_hi: &'a wgpu::Texture,
-    pub halation_lo: &'a wgpu::Texture,
-    /// 这份统计的代号：换照片、重建统计时变（环节缓存由它算出的东西时作键用）。
-    pub stats_id: u64,
+    /// 输入转换按面积平均缩到光晕网格（长边 ≤ 512 px）的整幅工作空间线性 RGB 纹理（`rgba32float`），
+    /// 只依赖照片与光晕网格尺寸。
+    pub halation_input: &'a wgpu::Texture,
+    /// 这份光晕输入的代号：换照片或重建缓存时递增（环节缓存由它算出的低频图时作键用）。
+    pub halation_id: u64,
 }
 
 /// 一次渲染交给每个环节的东西。

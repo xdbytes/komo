@@ -847,13 +847,12 @@ impl HalScratch {
     }
 }
 
-/// 没有经 [`Stage::prepare_global`] 拿到光晕源统计时（直接调 [`NegativeStage::apply`]：输入就是整幅原图），
-/// 由输入自算统计用的东西（输入转换规格第 3.4 节，线性 Rec.2020，矩阵是单位阵）。
+/// 没有经 [`Stage::prepare_global`] 拿到光晕输入时（直接调 [`NegativeStage::apply`]：输入就是整幅原图），
+/// 复用 [`InputTransform`]（线性 Rec.2020 单位矩阵）把输入面积平均缩到光晕网格；输入本身 ≤ 512 px 时零降采样。
 struct StandaloneHalation {
-    transform: InputTransform,
+    transform: Option<InputTransform>,
     size: Size,
-    hi: wgpu::Texture,
-    lo: wgpu::Texture,
+    downsampled: Option<wgpu::Texture>,
     map: wgpu::Texture,
 }
 
@@ -1065,8 +1064,8 @@ fn negative_params_bytes(
 /// 黑白镜头滤镜，不含光晕滑块的值（拖光晕时命中，只改叠加增益）。整幅、100% 视口、分块共用。
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct HalCacheKey {
-    /// 光晕源统计的代号（[`GlobalContext::stats_id`]）。
-    stats_id: u64,
+    /// 光晕低分辨率输入的代号（[`GlobalContext::halation_id`]）。
+    halation_id: u64,
     stock_id: String,
     /// 黑白负片的镜头滤镜改变 L1（第 22.2 节）。
     bw_filter: BwFilter,
@@ -1083,7 +1082,7 @@ const DIR_STRENGTH: f64 = 1.0;
 
 /// 负片环节（L1 曝光 → 乳剂散射/光晕 → L2 初始冲洗 → DIR → 物理颗粒，输出 `rgba32float` 染料量 `c`）。
 pub struct NegativeStage {
-    /// 第 19.2 节：两组统计 → 光晕源 S（`negative.wgsl` 的 `halation_source`）。
+    /// 第 19.2 节：单张 ≤ 512 px 面积平均线性 RGB → 光晕源 S（`negative.wgsl` 的 `halation_source`）。
     halation_source_pipeline: wgpu::ComputePipeline,
     halation_source_layout: wgpu::BindGroupLayout,
     convolve_h_pipeline: wgpu::ComputePipeline,
@@ -1128,10 +1127,10 @@ pub struct NegativeStage {
     hal_scratch: Option<HalScratch>,
     /// 经 [`Stage::prepare_global`] 算好、缓存的光晕低频图 H（整幅、100% 视口、分块共用）。
     external_hal: Option<(HalCacheKey, wgpu::Texture)>,
-    /// 最近一次 [`Stage::prepare_global`] 给的统计代号（[`Stage::record`] 拿它核对 `external_hal`；换照片、
+    /// 最近一次 [`Stage::prepare_global`] 给的光晕输入代号（[`Stage::record`] 拿它核对 `external_hal`；换照片、
     /// 释放缓存时清掉）。
-    context_stats_id: Option<u64>,
-    /// 没有全图上下文时由输入自算光晕统计（见 [`StandaloneHalation`]），用到才建。
+    context_halation_id: Option<u64>,
+    /// 没有全图上下文时由输入自算光晕图（见 [`StandaloneHalation`]），用到才建。
     standalone_hal: Option<StandaloneHalation>,
     /// 最近一次负片环节用的光晕低频图（测试读回比对）。
     #[cfg(test)]
@@ -1142,7 +1141,7 @@ pub struct NegativeStage {
 
 #[cfg(test)]
 thread_local! {
-    /// 测试用：这个线程上算了几次光晕低频图 H（两组 L1 + ψ + 三级高斯），看缓存命中没有。
+    /// 测试用：这个线程上算了几次光晕低频图 H（单次 L1 + ψ + 三级高斯），看缓存命中没有。
     pub(crate) static HALATION_MAP_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -1162,7 +1161,6 @@ impl NegativeStage {
                 label: Some("film-halation-source"),
                 entries: &[
                     tex_entry(0),
-                    tex_entry(1),
                     storage_tex_entry(3, NEGATIVE_FORMAT),
                     uniform_entry(5),
                     ro_storage_entry(7),
@@ -1396,7 +1394,7 @@ impl NegativeStage {
             scratch: Vec::new(),
             hal_scratch: None,
             external_hal: None,
-            context_stats_id: None,
+            context_halation_id: None,
             standalone_hal: None,
             #[cfg(test)]
             last_hal: None,
@@ -1493,7 +1491,7 @@ impl NegativeStage {
         let px_um = spatial::pixel_um(full_size, state.film.frame);
         let pt = px_um / grain_recipe.texel_um;
         let tex_size = Size::new(output.width(), output.height());
-        // 第 19.2 节：光晕低频图 H。没有全图上下文时由输入自算统计（只能整幅）。
+        // 第 19.2 节：光晕低频图 H。没有全图上下文时由输入自算（只能整幅）。
         let need_hal = self.halation_gain(state).iter().any(|&g| g > 0.0);
         let hal_map = match (need_hal, external_hal) {
             (false, _) => None,
@@ -1501,7 +1499,7 @@ impl NegativeStage {
             (true, None) => {
                 assert!(
                     tile_origin == [0, 0] && tex_size == full_size,
-                    "分块或 100% 视口渲染之前要先经 prepare_global 给光晕源统计"
+                    "分块或 100% 视口渲染之前要先经 prepare_global 给光晕低分辨率输入"
                 );
                 Some(self.standalone_halation_map(gpu, encoder, state, input))
             }
@@ -1958,10 +1956,10 @@ impl NegativeStage {
     }
 
     /// 光晕低频图的缓存键（见 [`HalCacheKey`]）。
-    fn hal_key(&self, state: &EditState, stats_id: u64, hal_size: Size) -> HalCacheKey {
+    fn hal_key(&self, state: &EditState, halation_id: u64, hal_size: Size) -> HalCacheKey {
         let resolved = self.library.resolve(&state.film.stock, "");
         HalCacheKey {
-            stats_id,
+            halation_id,
             stock_id: resolved.negative.id.clone(),
             bw_filter: state.film.bw_filter,
             exposure_bits: state.film.exposure.to_bits(),
@@ -1972,27 +1970,21 @@ impl NegativeStage {
         }
     }
 
-    /// 规格 19.2：由两组统计 `hi`、`lo`（光晕网格那么大）算光晕低频图 H，写进 `out`（同样大）：两组颜色各走一次
-    /// L1 取 ψ 得光晕源 S（`halation_source`），再三级高斯（`out` 既是第一级的输入也是最后的输出）。
+    /// 规格 19.2：由面积平均到光晕网格的线性 Rec.2020 输入 `hal_input` 算光晕低频图 H，写进 `out`（同样大）：
+    /// 单次 L1 取 ψ 得光晕源 S（`halation_source`），再三级高斯（`out` 既是第一级的输入也是最后的输出）。
     fn build_halation(
         &mut self,
         gpu: Gpu<'_>,
         encoder: &mut wgpu::CommandEncoder,
         state: &EditState,
-        hi: &wgpu::Texture,
-        lo: &wgpu::Texture,
+        hal_input: &wgpu::Texture,
         out: &wgpu::Texture,
     ) {
         let hal_size = Size::new(out.width(), out.height());
         assert_eq!(
-            (hi.width(), hi.height(), lo.width(), lo.height()),
-            (
-                hal_size.width,
-                hal_size.height,
-                hal_size.width,
-                hal_size.height
-            ),
-            "光晕源统计和光晕图的尺寸不同"
+            (hal_input.width(), hal_input.height()),
+            (hal_size.width, hal_size.height),
+            "光晕输入和光晕图的尺寸不同"
         );
         self.load(gpu.device, &state.film.stock);
         if self.hal_scratch.as_ref().is_none_or(|h| h.size != hal_size) {
@@ -2006,14 +1998,13 @@ impl NegativeStage {
             &negative_params_bytes(&loaded.model, state, hal_size, [0, 0]),
         );
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
-        let (hi_v, lo_v, out_v, tmp_v) = (view(hi), view(lo), view(out), view(&hal.tmp));
+        let (in_v, out_v, tmp_v) = (view(hal_input), view(out), view(&hal.tmp));
         let level_v = hal.levels.each_ref().map(view);
         let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("film-halation-source"),
             layout: &self.halation_source_layout,
             entries: &[
-                texture_bind(0, &hi_v),
-                texture_bind(1, &lo_v),
+                texture_bind(0, &in_v),
                 texture_bind(3, &out_v),
                 buffer_bind(5, &self.hal_params),
                 buffer_bind(7, &loaded.tables.exposure),
@@ -2035,7 +2026,7 @@ impl NegativeStage {
         HALATION_MAP_BUILDS.with(|n| n.set(n.get() + 1));
     }
 
-    /// 没有全图上下文时：把整幅输入 `input`（工作空间线性 RGB）当原图自算光晕源统计，再算光晕低频图。
+    /// 没有全图上下文时：把整幅输入 `input`（工作空间线性 RGB）缩到光晕网格（≤ 512 px 时直接复用），再算光晕低频图。
     fn standalone_halation_map(
         &mut self,
         gpu: Gpu<'_>,
@@ -2043,29 +2034,41 @@ impl NegativeStage {
         state: &EditState,
         input: &wgpu::Texture,
     ) -> wgpu::Texture {
-        let hal_size = spatial::halation_size(Size::new(input.width(), input.height()));
+        let input_size = Size::new(input.width(), input.height());
+        let hal_size = spatial::halation_size(input_size);
+        let need_downsample = hal_size != input_size;
         if self
             .standalone_hal
             .as_ref()
-            .is_none_or(|s| s.size != hal_size)
+            .is_none_or(|s| s.size != hal_size || (need_downsample && s.downsampled.is_none()))
         {
-            let transform = match self.standalone_hal.take() {
-                Some(old) => old.transform,
-                None => InputTransform::new(gpu.device, &SourceColorSpace::linear_rec2020()),
+            let transform = match self.standalone_hal.take().and_then(|old| old.transform) {
+                Some(old) => Some(old),
+                None if need_downsample => Some(InputTransform::new(
+                    gpu.device,
+                    &SourceColorSpace::linear_rec2020(),
+                )),
+                None => None,
             };
+            let downsampled =
+                need_downsample.then(|| InputTransform::create_output(gpu.device, hal_size));
             self.standalone_hal = Some(StandaloneHalation {
                 transform,
                 size: hal_size,
-                hi: InputTransform::create_stats_output(gpu.device, hal_size),
-                lo: InputTransform::create_stats_output(gpu.device, hal_size),
+                downsampled,
                 map: create_texture(gpu.device, "film-neg-hal-map", NEGATIVE_FORMAT, hal_size),
             });
         }
         let sa = self.standalone_hal.as_ref().expect("刚刚建好");
-        sa.transform
-            .halation_stats(gpu.device, encoder, input, &sa.hi, &sa.lo);
-        let (hi, lo, map) = (sa.hi.clone(), sa.lo.clone(), sa.map.clone());
-        self.build_halation(gpu, encoder, state, &hi, &lo, &map);
+        let (hal_input, map) = if let (Some(transform), Some(downsampled)) =
+            (sa.transform.as_ref(), sa.downsampled.as_ref())
+        {
+            transform.transform(gpu.device, encoder, input, downsampled);
+            (downsampled.clone(), sa.map.clone())
+        } else {
+            (input.clone(), sa.map.clone())
+        };
+        self.build_halation(gpu, encoder, state, &hal_input, &map);
         map
     }
 
@@ -2315,12 +2318,15 @@ impl Stage for NegativeStage {
         state: &EditState,
         context: &GlobalContext<'_>,
     ) {
-        self.context_stats_id = Some(context.stats_id);
+        self.context_halation_id = Some(context.halation_id);
         if !self.halation_gain(state).iter().any(|&g| g > 0.0) {
             return;
         }
-        let hal_size = Size::new(context.halation_hi.width(), context.halation_hi.height());
-        let key = self.hal_key(state, context.stats_id, hal_size);
+        let hal_size = Size::new(
+            context.halation_input.width(),
+            context.halation_input.height(),
+        );
+        let key = self.hal_key(state, context.halation_id, hal_size);
         if self.external_hal.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
@@ -2332,20 +2338,13 @@ impl Stage for NegativeStage {
             .unwrap_or_else(|| {
                 create_texture(gpu.device, "film-neg-hal-map", NEGATIVE_FORMAT, hal_size)
             });
-        self.build_halation(
-            gpu,
-            encoder,
-            state,
-            context.halation_hi,
-            context.halation_lo,
-            &map,
-        );
+        self.build_halation(gpu, encoder, state, context.halation_input, &map);
         self.external_hal = Some((key, map));
     }
 
     fn clear_global(&mut self) {
         self.external_hal = None;
-        self.context_stats_id = None;
+        self.context_halation_id = None;
     }
 
     fn release_caches(&mut self) {
@@ -2355,7 +2354,7 @@ impl Stage for NegativeStage {
         self.scratch.clear();
         self.hal_scratch = None;
         self.external_hal = None;
-        self.context_stats_id = None;
+        self.context_halation_id = None;
         self.standalone_hal = None;
         self.loaded = None;
     }
@@ -2368,11 +2367,11 @@ impl Stage for NegativeStage {
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        // 只用和最近一次 prepare_global 的统计代号、这次参数都对得上的那张；对不上（没调 prepare_global，或者
-        // 统计换了）时整幅渲染自算、分块和 100% 视口报错。
+        // 只用和最近一次 prepare_global 的光晕输入代号、这次参数都对得上的那张；对不上（没调 prepare_global，
+        // 或输入换了）时整幅渲染自算、分块和 100% 视口报错。
         let hal_size = spatial::halation_size(params.geometry.size);
-        let ext = self.context_stats_id.and_then(|stats_id| {
-            let key = self.hal_key(params.state, stats_id, hal_size);
+        let ext = self.context_halation_id.and_then(|halation_id| {
+            let key = self.hal_key(params.state, halation_id, hal_size);
             self.external_hal
                 .as_ref()
                 .and_then(|(cached, map)| (*cached == key).then(|| map.clone()))

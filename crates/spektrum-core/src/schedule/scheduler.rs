@@ -14,8 +14,8 @@ use crate::pipeline::{
 /// 输入转换的输出最多缓存几份：拖动中的尺寸和松手后的尺寸各一份。
 const INPUT_CACHE_CAPACITY: usize = 2;
 
-/// 光晕源统计最多缓存几份（按光晕网格尺寸；拖动中和松手后的网格几乎总是同一个，偶尔差一格）。
-const HALATION_STATS_CAPACITY: usize = 2;
+/// 光晕低分辨率输入最多缓存几份（按光晕网格尺寸；拖动中和松手后的网格几乎总是同一个，偶尔差一格）。
+const HALATION_INPUT_CAPACITY: usize = 2;
 
 /// 100% 视口的读取窗口长大时，每个方向按这个粒度取整（像素）。
 const REGION_WINDOW_QUANTUM: u32 = 64;
@@ -302,17 +302,17 @@ pub struct Scheduler {
     region_output: Option<wgpu::Texture>,
     /// 换尺寸时换下来的裁剪输出纹理，留着备用。
     region_output_spare: Option<wgpu::Texture>,
-    /// 光晕源统计（输入转换规格第 3.4 节）：每张照片按光晕网格尺寸算一次，整幅、100% 视口、降分辨率拖动与
-    /// 分块出图共用，随换照片与 `release_caches` 清空（D-43）。
-    hal_stats: Vec<HalationStatsEntry>,
-    /// 光晕源统计的代号，每建一份加一（交给负片环节作光晕图的缓存键）。
-    hal_stats_counter: u64,
+    /// 光晕低分辨率输入（复用 `InputTransform::transform` 面积平均到 ≤ 512 px）：每张照片按光晕网格尺寸算一次，
+    /// 整幅、100% 视口、降分辨率拖动与分块出图共用，随换照片与 `release_caches` 清空（D-43）。
+    hal_inputs: Vec<HalationInputEntry>,
+    /// 光晕低分辨率输入的代号，每建一份加一（交给负片环节作光晕图的缓存键）。
+    hal_input_counter: u64,
     /// 拖动中的常规像素门槛，正常就是 [`INTERACTIVE_PIXEL_BUDGET`]；测试或移动端按需调整。
     pub(super) budget: u64,
     /// 拖动中未命中负片缓存时的像素门槛，默认 [`NEGATIVE_INTERACTIVE_PIXEL_BUDGET`]。
     negative_budget: u64,
     #[cfg(test)]
-    hal_stats_builds: usize,
+    hal_input_builds: usize,
 }
 
 impl Scheduler {
@@ -332,12 +332,12 @@ impl Scheduler {
             region_input_spare: None,
             region_output: None,
             region_output_spare: None,
-            hal_stats: Vec::new(),
-            hal_stats_counter: 0,
+            hal_inputs: Vec::new(),
+            hal_input_counter: 0,
             budget: INTERACTIVE_PIXEL_BUDGET,
             negative_budget: NEGATIVE_INTERACTIVE_PIXEL_BUDGET,
             #[cfg(test)]
-            hal_stats_builds: 0,
+            hal_input_builds: 0,
         })
     }
 
@@ -359,7 +359,7 @@ impl Scheduler {
 
     /// 主动释放中间缓存与流水线输出纹理（保留当前原图纹理与照片代号，供移动端退后台或内存告警调用）。
     ///
-    /// 下次渲染会自动按需重建输入转换、光晕源统计、负片缓存与光晕图，渲染结果不变。
+    /// 下次渲染会自动按需重建输入转换、光晕输入、负片缓存与光晕图，渲染结果不变。
     pub fn release_caches(&mut self) {
         self.cache.clear();
         self.region_input = None;
@@ -368,7 +368,7 @@ impl Scheduler {
         self.region_input_spare = None;
         self.region_output = None;
         self.region_output_spare = None;
-        self.hal_stats.clear();
+        self.hal_inputs.clear();
         self.pipeline.release_resources();
     }
 
@@ -407,7 +407,7 @@ impl Scheduler {
         self.region_input_spare = None;
         self.region_output = None;
         self.region_output_spare = None;
-        self.hal_stats.clear();
+        self.hal_inputs.clear();
         self.pipeline.clear_caches();
     }
 
@@ -477,8 +477,8 @@ impl Scheduler {
                 input.reset_region(gpu.queue);
                 let output = self.cache.insert(gpu.device, size).clone();
                 input.transform(gpu.device, &mut encoder, photo, &output);
-                // 光晕源统计和第一次输入转换一起算（同样读整张原图，D-43）。
-                self.ensure_halation_stats(gpu, &mut encoder, size);
+                // 光晕低分辨率输入和第一次输入转换一起算（复用同一套面积平均，D-43）。
+                self.ensure_halation_input(gpu, &mut encoder, size);
                 if job.next == Step::Input {
                     // 输入转换单独一步：它可能要读几百 MB 的原图，提交后先看看有没有新请求。
                     gpu.queue.submit([encoder.finish()]);
@@ -489,7 +489,7 @@ impl Scheduler {
             }
         };
 
-        // 整幅、100% 视口、分块都经 prepare_global 拿同一份光晕源统计和光晕图（D-43）。
+        // 整幅、100% 视口、分块都经 prepare_global 拿同一份光晕输入和光晕图（D-43）。
         self.prepare_global_context(gpu, &mut encoder, &job.state, size);
         let params = RenderParams {
             state: &job.state,
@@ -510,41 +510,40 @@ impl Scheduler {
         })
     }
 
-    /// 整幅 `full_size` 的光晕网格上的光晕源统计：缓存里有就用，没有就把命令记进 `encoder` 新建一份
-    /// （读整张原图，输入转换规格第 3.4 节）。返回它在缓存里的位置。
-    fn ensure_halation_stats(
+    /// 整幅 `full_size` 的光晕网格上的面积平均线性 Rec.2020 输入：缓存里有就用，没有就复用
+    /// [`InputTransform::transform`] 记进 `encoder` 新建一份。返回它在缓存里的位置。
+    fn ensure_halation_input(
         &mut self,
         gpu: Gpu<'_>,
         encoder: &mut wgpu::CommandEncoder,
         full_size: Size,
     ) -> usize {
         let grid = spatial::halation_size(full_size);
-        if let Some(index) = self.hal_stats.iter().position(|e| e.size == grid) {
+        if let Some(index) = self.hal_inputs.iter().position(|e| e.size == grid) {
             return index;
         }
         let photo = self.photo.as_ref().expect("已检查照片存在");
         let input = self.input.as_ref().expect("有照片就有输入转换");
-        let hi = InputTransform::create_stats_output(gpu.device, grid);
-        let lo = InputTransform::create_stats_output(gpu.device, grid);
-        input.halation_stats(gpu.device, encoder, photo, &hi, &lo);
-        if self.hal_stats.len() == HALATION_STATS_CAPACITY {
-            self.hal_stats.remove(0);
+        let texture = InputTransform::create_output(gpu.device, grid);
+        input.reset_region(gpu.queue);
+        input.transform(gpu.device, encoder, photo, &texture);
+        if self.hal_inputs.len() == HALATION_INPUT_CAPACITY {
+            self.hal_inputs.remove(0);
         }
-        self.hal_stats_counter += 1;
-        self.hal_stats.push(HalationStatsEntry {
+        self.hal_input_counter += 1;
+        self.hal_inputs.push(HalationInputEntry {
             size: grid,
-            hi,
-            lo,
-            id: self.hal_stats_counter,
+            texture,
+            id: self.hal_input_counter,
         });
         #[cfg(test)]
         {
-            self.hal_stats_builds += 1;
+            self.hal_input_builds += 1;
         }
-        self.hal_stats.len() - 1
+        self.hal_inputs.len() - 1
     }
 
-    /// 把全图上下文（光晕源统计）交给流水线预计算（[`Pipeline::prepare_global`]），命令记进 `encoder`。
+    /// 把全图上下文（光晕低分辨率输入）交给流水线预计算（[`Pipeline::prepare_global`]），命令记进 `encoder`。
     fn prepare_global_context(
         &mut self,
         gpu: Gpu<'_>,
@@ -552,12 +551,11 @@ impl Scheduler {
         state: &EditState,
         full_size: Size,
     ) {
-        let index = self.ensure_halation_stats(gpu, encoder, full_size);
-        let entry = &self.hal_stats[index];
+        let index = self.ensure_halation_input(gpu, encoder, full_size);
+        let entry = &self.hal_inputs[index];
         let context = GlobalContext {
-            halation_hi: &entry.hi,
-            halation_lo: &entry.lo,
-            stats_id: entry.id,
+            halation_input: &entry.texture,
+            halation_id: entry.id,
         };
         self.pipeline.prepare_global(gpu, encoder, state, &context);
     }
@@ -795,7 +793,7 @@ impl Scheduler {
 
     /// 全管线按图块渲染整幅图（D-15，供 4500 万像素出图与 PERF-03 验证）。
     ///
-    /// 循环前经 prepare_global 准备一次全图光晕图（和整幅预览、100% 视口共用同一份光晕源统计）；逐块按 `halo` 扩展后跑完输入转换与整条流水线，每块交由
+    /// 循环前经 prepare_global 准备一次全图光晕图（和整幅预览、100% 视口共用同一份光晕低分辨率输入）；逐块按 `halo` 扩展后跑完输入转换与整条流水线，每块交由
     /// `on_tile` 读回/拼接，块间检查 `clock.is_superseded(seq)` 支持取消。返回是否全部完成。
     #[allow(clippy::too_many_arguments)]
     pub fn render_tiled(
@@ -927,20 +925,19 @@ impl Scheduler {
         self.pipeline.cache_hits()
     }
 
-    /// 建过几次光晕源统计（读整张原图）。
+    /// 建过几次光晕低分辨率输入（读整张原图面积平均到 ≤ 512 px）。
     #[cfg(test)]
-    pub(crate) fn halation_stats_builds(&self) -> usize {
-        self.hal_stats_builds
+    pub(crate) fn halation_input_builds(&self) -> usize {
+        self.hal_input_builds
     }
 }
 
-/// 一份光晕源统计（输入转换规格第 3.4 节）。
-struct HalationStatsEntry {
+/// 一份光晕低分辨率输入（面积平均到光晕网格的线性 Rec.2020 纹理）。
+struct HalationInputEntry {
     /// 光晕网格的尺寸。
     size: Size,
-    hi: wgpu::Texture,
-    lo: wgpu::Texture,
-    /// 代号（[`GlobalContext::stats_id`]）。
+    texture: wgpu::Texture,
+    /// 代号（[`GlobalContext::halation_id`]）。
     id: u64,
 }
 

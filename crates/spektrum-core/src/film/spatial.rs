@@ -20,64 +20,40 @@ pub const DIR_GRID_PAD: i64 = 3;
 
 /// 光晕高光软阈值 ψ 的零起晕阈值 E_thr（线性曝光，含 2^曝光；规格第 19.2 节）。
 pub const HALATION_THRESHOLD: f64 = 0.48;
-/// ψ 的平滑拐点宽 w_knee（规格第 19.2 节）。
-pub const HALATION_KNEE: f64 = 0.35;
-/// ψ 的数码截顶高光能量补偿系数 β_comp（规格第 19.2 节）。
-pub const HALATION_COMPENSATION: f64 = 1.5;
-/// ψ 改按对数延续的起点 v₁（规格第 19.2 节；JPEG 截顶白，以下 ψ 不变。2026-12-05 项目所有者定）。
-pub const HALATION_LOG_START: f64 = 1.0;
-/// ψ 对数延续的尺度 k（规格第 19.2 节；2026-12-05 项目所有者看实拍后定）。
-pub const HALATION_LOG_SCALE: f64 = 0.5;
+/// ψ 的归一化尺度 w（规格第 19.2 节；令 t = max(v − E_thr, 0) / w，在截顶白 v = 1 处对齐原定稿强度）。
+pub const HALATION_SCALE: f64 = 0.38;
 /// 跨卷背层反射因子 ρ_stock = clamp(h_R / 0.04, 0, 1) 的参考权重（规格第 19.2 节）。
 pub const HALATION_REFERENCE_WEIGHT: f64 = 0.04;
 /// 本卷默认档增益 g₀ = 0.18 ρ_stock（规格第 19.2 节；方案原稿 0.35，2026-12-01 项目所有者看实拍后定）。
 pub const HALATION_DEFAULT_GAIN: f64 = 0.18;
 /// 全库统一的强光晕增益上限 g_max（规格第 19.2 节；方案原稿 2.6，2026-12-01 项目所有者看实拍后定）。
 pub const HALATION_MAX_GAIN: f64 = 1.3;
-/// 增益映射在默认值以上的幂（规格第 19.2 节）。
-pub const HALATION_GAIN_EXPONENT: f64 = 1.35;
 /// 滑块默认值对应的 u₀ = 25 / 100（规格第 19.2 节）。
 pub const HALATION_DEFAULT_FRACTION: f64 = 0.25;
 
-/// 规格 19.2：高光软阈值 ψ(v)。v ≤ v₁ 时是拐点式 ψ_knee（见 [`halation_source_knee`]）；v > v₁ 时按对数延续
-/// ψ(v₁) + ψ′(v₁) · k · ln(1 + (v − v₁) / k)，v₁ 处 C¹，没有上限但每多一档只加有限的量。
+/// 规格 19.2：单段光滑高光软阈值 `ψ(v) = ln(1 + t³ / (t² + 1))`，其中 `t = max(v − E_thr, 0) / w`。
+/// 阈值处严格 `C²`（`ψ = ψ′ = ψ″ = 0`），阈值以上 `C∞` 且严格递增，高曝光下每多 1 档渐近增量 `ln 2`。
 pub fn halation_source(v: f64) -> f64 {
-    if v > HALATION_LOG_START {
-        let (p, d) = halation_source_knee(HALATION_LOG_START);
-        return p + d
-            * HALATION_LOG_SCALE
-            * ((v - HALATION_LOG_START) / HALATION_LOG_SCALE).ln_1p();
+    if v <= HALATION_THRESHOLD {
+        return 0.0;
     }
-    halation_source_knee(v).0
+    let t = (v - HALATION_THRESHOLD) / HALATION_SCALE;
+    let t2 = t * t;
+    (t * (t2 / (t2 + 1.0))).ln_1p()
 }
 
-/// 规格 19.2：拐点式 ψ_knee(v) 和它的导数：v ≤ E_thr 时 0，以上是 q³ / (q² + w²) · (1 + β q / (q + 0.5))，
-/// q = v − E_thr，阈值处 C²。
-pub fn halation_source_knee(v: f64) -> (f64, f64) {
-    let q = v - HALATION_THRESHOLD;
-    if q <= 0.0 {
-        return (0.0, 0.0);
-    }
-    let w2 = HALATION_KNEE * HALATION_KNEE;
-    let f = q * q * q / (q * q + w2);
-    let df = q * q * (q * q + 3.0 * w2) / ((q * q + w2) * (q * q + w2));
-    let g = 1.0 + HALATION_COMPENSATION * q / (q + 0.5);
-    let dg = HALATION_COMPENSATION * 0.5 / ((q + 0.5) * (q + 0.5));
-    (f * g, df * g + f * dg)
-}
-
-/// 规格 19.2：滑块 `halation`（0–100）、胶片包红层的光晕权重 `weight_r` 下的叠加增益 g(u)：默认 25 以下按本卷
-/// 背层 g₀ = 0.18 ρ_stock 线性，以上平滑拉到全库统一的 g_max = 1.3。
+/// 规格 19.2：滑块 `halation`（0–100）、胶片包红层的光晕权重 `weight_r` 下的叠加增益：
+/// 单段光滑幂函数 `g(u) = g_max · u^p`，其中 `p = ln(g₀ / g_max) / ln(u₀)`，
+/// 精确通过 `(0, 0)`、`(0.25, g₀)`（`g₀ = 0.18 ρ_stock`）与 `(1, g_max)`（`g_max = 1.3`），无分段折点。
 pub fn halation_gain(halation: f64, weight_r: f64) -> f64 {
     let rho = (weight_r / HALATION_REFERENCE_WEIGHT).clamp(0.0, 1.0);
     let g0 = HALATION_DEFAULT_GAIN * rho;
     let u = (halation / 100.0).clamp(0.0, 1.0);
-    let u0 = HALATION_DEFAULT_FRACTION;
-    if u <= u0 {
-        g0 * u / u0
-    } else {
-        g0 + (HALATION_MAX_GAIN - g0) * ((u - u0) / (1.0 - u0)).powf(HALATION_GAIN_EXPONENT)
+    if u <= 0.0 || g0 <= 0.0 {
+        return 0.0;
     }
+    let p = (g0 / HALATION_MAX_GAIN).ln() / HALATION_DEFAULT_FRACTION.ln();
+    HALATION_MAX_GAIN * u.powf(p)
 }
 
 /// 规格 19.2：光晕叠回的通道色比 c_ref：彩色是胶片包 `halation_weight` 的比 (1, h_G / h_R, h_B / h_R)

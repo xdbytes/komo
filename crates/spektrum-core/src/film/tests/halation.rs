@@ -1,20 +1,15 @@
-//! 片基反射光晕（胶片模型规格第 19.2 节，D-43）的 f64 参考检查：高光软阈值 ψ、跨卷增益 g(u)、平场不变、
-//! 小亮点保留（两组统计）、强度的跨卷行为。GPU 的逐级对比在 `gpu.rs`（`spatial_dir_grain_stages_match_reference`
-//! 等），缓存与分块零接缝在 `chain/tests.rs`。
+//! 片基反射光晕（胶片模型规格第 19.2 节，D-43）的 f64 参考检查：单段光滑高光软阈值 ψ、
+//! 单段光滑跨卷增益 g(u)、平场不变、网格面积平均能量守恒、强度的跨卷行为。GPU 的逐级对比在
+//! `gpu.rs`（`spatial_dir_grain_stages_match_reference` 等），缓存与分块零接缝在 `chain/tests.rs`。
 
 use super::data;
-use crate::display_encode::reference::uniform01;
-use crate::film::reference::{self, FilmParams, halation_stats_of};
+use crate::film::reference::{self, FilmParams, halation_input_of};
 use crate::film::spatial::{self, halation_gain, halation_source};
 use crate::film::{FilmModel, FilmStock, MIDDLE_GRAY};
-use crate::input_transform::reference::{HalationStats, halation_stats};
 use crate::pipeline::Size;
 
 /// 规格 19.2 的精度表：任意均匀色块在任意光晕下的输出和光晕 0 的差。
 const MAX_FLAT_FIELD_ERROR: f64 = 1e-12;
-
-/// 规格 19.2 的精度表：3 px 截顶亮点光晕源保留率的下限（2026-12-01 由 0.65 改，稠密扫描最差 0.627）。
-const SMALL_SPOT_MINIMUM: f64 = 0.62;
 
 #[test]
 fn halation_source_values_and_smoothness() {
@@ -22,17 +17,18 @@ fn halation_source_values_and_smoothness() {
     for v in [-1.0, 0.0, 0.18, 0.45, 0.48] {
         assert_eq!(halation_source(v), 0.0, "{v}");
     }
-    // 规格的典型数值。
+    // 规格的典型数值（截顶白 v = 1.0 对齐原定稿 0.632）。
     for (v, expected) in [
-        (0.65, 0.045),
-        (1.0, 0.632),
-        (1.8, 1.697),
-        (4.0, 2.801),
-        (100.0, 6.533),
+        (0.65, 0.0720),
+        (1.0, 0.6377),
+        (1.8, 1.4369),
+        (2.0, 1.5612),
+        (4.0, 2.3181),
+        (100.0, 5.5717),
     ] {
         let psi = halation_source(v);
-        eprintln!("ψ({v}) = {psi:.4}（规格 {expected}）");
-        assert!((psi - expected).abs() < 1e-3, "{v}: {psi}");
+        eprintln!("ψ({v}) = {psi:.4}（规格 {expected:.4}）");
+        assert!((psi - expected).abs() < 1e-4, "{v}: {psi}");
     }
     // 阈值处 C²：ψ、ψ′、ψ″ 都从 0 连续起步（ψ″ 随 q 线性趋于 0）。
     let t = spatial::HALATION_THRESHOLD;
@@ -43,23 +39,6 @@ fn halation_source_values_and_smoothness() {
     };
     let (s1, s2) = (second(1e-3), second(1e-4));
     assert!(s2.abs() <= 0.12 * s1.abs(), "ψ″：{s1} {s2}");
-    // v₁ 以下和拐点式 ψ_knee 逐位相同（截顶白以下不受对数延续影响）。
-    let v1 = spatial::HALATION_LOG_START;
-    for n in 0..=1000 {
-        let v = v1 * f64::from(n) / 1000.0;
-        assert_eq!(
-            halation_source(v).to_bits(),
-            spatial::halation_source_knee(v).0.to_bits(),
-            "{v}"
-        );
-    }
-    // v₁ 处 C¹：两侧差商都等于 ψ′_knee(v₁)。
-    let slope = spatial::halation_source_knee(v1).1;
-    let h = 1e-6;
-    let left = (halation_source(v1) - halation_source(v1 - h)) / h;
-    let right = (halation_source(v1 + h) - halation_source(v1)) / h;
-    eprintln!("ψ′(v₁)：左 {left:.5}，右 {right:.5}，解析 {slope:.5}");
-    assert!((left - slope).abs() < 1e-4 && (right - slope).abs() < 1e-4);
     // 严格递增（一直到过曝约 9 档）。
     let mut last = 0.0;
     for n in 1..=50_000 {
@@ -68,13 +47,15 @@ fn halation_source_values_and_smoothness() {
         assert!(psi > last, "{v}");
         last = psi;
     }
-    // 截顶白以上每多一档只加有限的量：2 档到 3 档的增量小于 1 档到 2 档。
+    // 截顶白以上每多一档增量单调递减并渐近收敛至 ln 2。
     let step = |a: f64| halation_source(2.0 * a) - halation_source(a);
     assert!(step(4.0) < step(2.0) && step(2.0) < step(1.0));
+    assert!((step(1024.0) - std::f64::consts::LN_2).abs() < 1e-3);
 }
 
-/// 规格 19.2：跨卷增益 g(u)——0 关闭，默认 25 区分背层（C-41 0.144–0.18、E-6 与黑白 0.045、VISION3 与
-/// Kodachrome 0.018），100 时全库都到 g_max = 1.3；随滑块单调递增。
+/// 规格 19.2：跨卷增益 g(u)——单段光滑幂函数，0 关闭，默认 25 精确过本卷背层锚点
+/// （C-41 0.144–0.18、E-6 与黑白 0.045、VISION3 与 Kodachrome 0.018），100 精确到 g_max = 1.3；
+/// 全程单调递增且在默认点 u₀ = 0.25 处 C¹ 光滑无折点。
 #[test]
 fn halation_gain_per_backing() {
     let films = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
@@ -114,24 +95,32 @@ fn halation_gain_per_backing() {
             _ => (g25 - 0.045).abs() < 1e-12,
         };
         assert!(expected, "{}：g(25) = {g25}", stock.id);
+        // u₀ = 0.25 处 C¹ 连续（无分段折点）。
+        let eps = 1e-4;
+        let left = (g(25.0) - g(25.0 - eps)) / eps;
+        let right = (g(25.0 + eps) - g(25.0)) / eps;
+        assert!(
+            (right - left).abs() <= 1e-4 * right.abs().max(1e-6),
+            "{} 在 h=25 处导数不连续：左 {left} 右 {right}",
+            stock.id
+        );
         seen.push((stock.id.clone(), g25, g(50.0), g(75.0)));
     }
     for (id, g25, g50, g75) in &seen {
         eprintln!("{id}：g(25) {g25:.4}，g(50) {g50:.3}，g(75) {g75:.3}");
     }
     assert!(seen.len() >= 25, "{}", seen.len());
+    // 权重为 0 时恒关闭。
+    assert_eq!(halation_gain(100.0, 0.0), 0.0);
 }
 
-/// `negative.wgsl` 里 ψ 的五个常数和 `spatial.rs` 逐位相同（f32）。
+/// `negative.wgsl` 里 ψ 的两个常数和 `spatial.rs` 逐位相同（f32）。
 #[test]
 fn halation_wgsl_constants_match_reference() {
     let source = crate::film::gpu::NEGATIVE_SHADER_SOURCE;
     for (name, value) in [
         ("HALATION_THRESHOLD", spatial::HALATION_THRESHOLD),
-        ("HALATION_KNEE", spatial::HALATION_KNEE),
-        ("HALATION_COMPENSATION", spatial::HALATION_COMPENSATION),
-        ("HALATION_LOG_START", spatial::HALATION_LOG_START),
-        ("HALATION_LOG_SCALE", spatial::HALATION_LOG_SCALE),
+        ("HALATION_SCALE", spatial::HALATION_SCALE),
     ] {
         let decl = format!("const {name}: f32 = ");
         let start = source
@@ -201,158 +190,6 @@ fn flat_fields_are_unchanged_by_halation() {
         }
     }
     eprintln!("平场不变：均匀色块加光晕前后最大差 {worst:.2e}（阈值 {MAX_FLAT_FIELD_ERROR:.0e}）");
-}
-
-/// 一块 3 × 3 格（每格 `cell` 像素）的原图，返回光晕统计得到的 ψ 总量对“原图逐像素取 ψ 再平均”的比例。
-/// 颜色是中性的，ψ 直接作用在值上（光晕源的定义里 E_R 对中性色就是这个值的倍数）。
-fn retained_fraction(cell: u32, pixels: &[f64]) -> f64 {
-    let source = Size::new(3 * cell, 3 * cell);
-    let grid = Size::new(3, 3);
-    let rgb: Vec<[f64; 3]> = pixels.iter().map(|&v| [v; 3]).collect();
-    let stats: HalationStats = halation_stats(
-        &rgb,
-        &[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        source,
-        grid,
-    );
-    let from_stats: f64 = stats
-        .hi
-        .iter()
-        .zip(&stats.lo)
-        .map(|(hi, lo)| hi[3] * halation_source(hi[0]) + (1.0 - hi[3]) * halation_source(lo[0]))
-        .sum();
-    let per_pixel: f64 =
-        pixels.iter().map(|&v| halation_source(v)).sum::<f64>() / f64::from(cell * cell);
-    from_stats / per_pixel
-}
-
-/// 圆形亮点（直径 `diameter` px，中心 `(cx, cy)`）。`samples` = 1 时像素中心落在圆里就是亮点的值（硬边、截顶），
-/// 大于 1 时按 `samples²` 超采样的覆盖率混进背景（软边）。
-fn spot(
-    cell: u32,
-    diameter: f64,
-    (cx, cy): (f64, f64),
-    value: f64,
-    background: f64,
-    samples: u32,
-) -> Vec<f64> {
-    let n = 3 * cell;
-    let r2 = diameter * diameter / 4.0;
-    let m = f64::from(samples);
-    (0..n * n)
-        .map(|i| {
-            let (x, y) = (f64::from(i % n), f64::from(i / n));
-            let mut hit = 0;
-            for sy in 0..samples {
-                for sx in 0..samples {
-                    let px = x + (f64::from(sx) + 0.5) / m - cx;
-                    let py = y + (f64::from(sy) + 0.5) / m - cy;
-                    if px * px + py * py <= r2 {
-                        hit += 1;
-                    }
-                }
-            }
-            let coverage = f64::from(hit) / (m * m);
-            background + (value - background) * coverage
-        })
-        .collect()
-}
-
-/// 规格 19.2 精度表“小亮点保留”（审计第 1 条）：24 MP 尺度（一格 12 px）上直径 3 / 6 / 12 px 的截顶亮点
-/// （背景 0.02，3 × 3 格里随机落点 40 次），光晕统计得到的 ψ 总量对“原图逐像素取 ψ 再平均”不低于
-/// 0.62 / 0.80 / 0.90（RAW 4.0 的 3 / 6 px 不低于 0.48 / 0.80：2026-12-05 ψ 在截顶白以上改按对数延续后，
-/// 半覆盖的边缘像素占理想值的比例变大、又被分进低组，稠密扫描最差由 0.676 / 0.897 降到 0.494 / 0.812）；
-/// 直边、格内渐变、纹理亮区在 0.85–1.10 之间。
-/// 3 px 另放一个固定的最差落点（2026-12-01 审计的稠密扫描找到的，0.627）：半覆盖的像素正好落在分组阈值上、
-/// 被分进高组，把高组平均拉低；随机的 40 个落点碰不到这种很窄的低谷。
-#[test]
-fn small_highlights_keep_their_halation_source() {
-    const CELL: u32 = 12;
-    let place = |n: u32, salt: u32| {
-        // 亮点整个落在 3 × 3 格里。
-        let span = f64::from(3 * CELL);
-        (
-            4.0 + (span - 8.0) * uniform01(n * 2 + salt),
-            4.0 + (span - 8.0) * uniform01(n * 2 + 1 + salt),
-        )
-    };
-    for (diameter, value, minimum, label) in [
-        (3.0, 1.0, SMALL_SPOT_MINIMUM, "JPEG 截顶 3 px"),
-        (6.0, 1.0, 0.80, "JPEG 截顶 6 px"),
-        (12.0, 1.0, 0.90, "JPEG 截顶 12 px"),
-        (3.0, 4.0, 0.48, "RAW 4.0 3 px"),
-        (6.0, 4.0, 0.80, "RAW 4.0 6 px"),
-    ] {
-        // 软边（按 16 × 16 超采样的面积覆盖率）：硬边的亮点每格只有两种值，两组统计正好是 1。
-        let (mut worst, mut sum) = (f64::INFINITY, 0.0);
-        for n in 0..40 {
-            let at = place(n, (diameter * 100.0) as u32 + (value * 10.0) as u32);
-            let ratio = retained_fraction(CELL, &spot(CELL, diameter, at, value, 0.02, 16));
-            worst = worst.min(ratio);
-            sum += ratio;
-        }
-        eprintln!(
-            "小亮点保留（{label}）：最差 {worst:.3}，平均 {:.3}，下限 {minimum}",
-            sum / 40.0
-        );
-        assert!(worst >= minimum, "{label}: {worst}");
-    }
-    // 3 px 已知的最差落点。
-    let worst_known = retained_fraction(CELL, &spot(CELL, 3.0, (13.156, 13.074), 1.0, 0.02, 16));
-    eprintln!(
-        "小亮点保留（JPEG 截顶 3 px，已知最差落点）：{worst_known:.4}，下限 {SMALL_SPOT_MINIMUM}"
-    );
-    assert!(worst_known >= SMALL_SPOT_MINIMUM, "{worst_known}");
-    assert!(worst_known < 0.64, "最差落点没落在低谷里：{worst_known}");
-    // 直边 1.0 / 0.2（随机角度）。
-    let n = 3 * CELL;
-    let mut worst_edge = (f64::INFINITY, f64::NEG_INFINITY);
-    for k in 0..40u32 {
-        let angle = std::f64::consts::TAU * uniform01(k + 900);
-        let (nx, ny) = (angle.cos(), angle.sin());
-        let offset = f64::from(n) * (0.35 + 0.3 * uniform01(k + 950));
-        let pixels: Vec<f64> = (0..n * n)
-            .map(|i| {
-                let (x, y) = (f64::from(i % n) + 0.5, f64::from(i / n) + 0.5);
-                let d = (x - f64::from(n) / 2.0) * nx
-                    + (y - f64::from(n) / 2.0) * ny
-                    + f64::from(n) / 2.0;
-                if d < offset { 1.0 } else { 0.2 }
-            })
-            .collect();
-        let r = retained_fraction(CELL, &pixels);
-        worst_edge = (worst_edge.0.min(r), worst_edge.1.max(r));
-    }
-    // 格内渐变 0.3 → 1.0、纹理亮区（每像素均匀随机）。
-    let ramp: Vec<f64> = (0..n * n)
-        .map(|i| 0.3 + 0.7 * (f64::from(i % CELL) + 0.5) / f64::from(CELL))
-        .collect();
-    let texture = |lo: f64, hi: f64, salt: u32| -> Vec<f64> {
-        (0..n * n)
-            .map(|i| lo + (hi - lo) * uniform01(i + salt))
-            .collect()
-    };
-    let cases = [
-        ("直边 1.0 / 0.2（最差）", worst_edge.0),
-        ("直边 1.0 / 0.2（最高）", worst_edge.1),
-        ("格内渐变 0.3 → 1.0", retained_fraction(CELL, &ramp)),
-        (
-            "纹理 0.4–0.9",
-            retained_fraction(CELL, &texture(0.4, 0.9, 7_000)),
-        ),
-        (
-            "纹理 0.7–1.0",
-            retained_fraction(CELL, &texture(0.7, 1.0, 8_000)),
-        ),
-        (
-            "均匀 0.9",
-            retained_fraction(CELL, &vec![0.9; (n * n) as usize]),
-        ),
-    ];
-    for (label, ratio) in cases {
-        eprintln!("光晕源保留（{label}）：{ratio:.3}（要求 0.85–1.10）");
-        assert!((0.85..=1.10).contains(&ratio), "{label}: {ratio}");
-    }
 }
 
 /// 亮点周围一圈（距中心 `ring` px）的红通道输出抬高多少（光晕 `halation` 对 0），输出是工作空间线性 RGB。
@@ -457,40 +294,26 @@ fn halation_strength_follows_backing() {
     }
 }
 
-/// 光晕统计按原图算：原图比渲染尺寸大时，按原图算的统计和 `halation_stats_of`（把渲染尺寸的像素当原图）网格
-/// 一样大，但内容不同——原图里 1 px 宽的截顶亮线缩到渲染尺寸只剩约 0.51，过不了多少阈值；按原图分组，亮线自己
-/// 成一组，光晕源大得多。
+/// `halation_input_of` 复用输入转换面积平均：≤ 512 px 原样通过，> 512 px 缩到 `halation_size` 且全图均值守恒。
 #[test]
-fn stats_grid_follows_render_size() {
+fn halation_input_downsamples_with_exact_mean() {
     let size = Size::new(700, 420);
-    let original = Size::new(1400, 840);
-    let value = |x: u32| if x.is_multiple_of(40) { 1.0 } else { 0.02 };
-    let full: Vec<[f64; 3]> = (0..original.pixels() as u32)
-        .map(|i| [value(i % original.width); 3])
-        .collect();
-    // 渲染尺寸是原图 2:1 的面积平均。
-    let render: Vec<[f64; 3]> = (0..size.pixels() as u32)
+    let pixels: Vec<[f64; 3]> = (0..size.pixels() as u32)
         .map(|i| {
-            let x = i % size.width;
-            [(value(2 * x) + value(2 * x + 1)) / 2.0; 3]
+            let x = (i % size.width) as f64 / f64::from(size.width);
+            let y = (i / size.width) as f64 / f64::from(size.height);
+            [x * 2.0, y * 1.2, 0.3 + 0.5 * x * y]
         })
         .collect();
-    let grid = spatial::halation_size(size);
+    let (grid, down) = halation_input_of(size, &pixels);
     assert_eq!(grid, Size::new(512, 307));
-    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let from_original = halation_stats(&full, &identity, original, grid);
-    let from_render = halation_stats_of(size, &render);
-    assert_eq!(from_original.size, grid);
-    assert_eq!(from_render.size, grid);
-    let model = data::default_pair();
-    let params = FilmParams::default();
-    let total = |stats: &HalationStats| -> f64 {
-        reference::halation_source_map(model, &params, stats)
-            .iter()
-            .map(|s| s[0])
-            .sum()
-    };
-    let (orig, own) = (total(&from_original), total(&from_render));
-    eprintln!("光晕源总量：按原图统计 {orig:.3}，按渲染尺寸自算 {own:.3}");
-    assert!(orig > 3.0 * own, "{orig} {own}");
+    assert_eq!(down.len() as u64, grid.pixels());
+    for k in 0..3 {
+        let src_mean = pixels.iter().map(|p| p[k]).sum::<f64>() / pixels.len() as f64;
+        let dst_mean = down.iter().map(|p| p[k]).sum::<f64>() / down.len() as f64;
+        assert!(
+            (src_mean - dst_mean).abs() < 1e-12,
+            "通道 {k} 均值不守恒：{src_mean} vs {dst_mean}"
+        );
+    }
 }

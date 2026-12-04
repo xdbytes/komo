@@ -1,7 +1,6 @@
 // 输入转换：16 位或 8 位码值 → 查表线性化 → 面积平均 → 乘矩阵转到工作空间（线性 Rec.2020，D65）。
 //
-// 规格：docs/specs/input-transform.md（v7）；f64 参考实现：reference.rs。
-// 另一个入口 halation_stats（v7，规格 3.4）：光晕网格每格的两组统计，给胶片环节的光晕用。
+// 规格：docs/specs/input-transform.md（v8）；f64 参考实现：reference.rs。
 // 每个函数对应规格里的一节，名字和参考实现一样。改这里要同步改规格和参考实现，
 // 逐级对比测试会抓出不一致；有意改变输出时要重新生成金样图（cargo update-golden）。
 
@@ -105,102 +104,4 @@ fn transform(@builtin(global_invocation_id) gid: vec3<u32>) {
     );
     let average = area_average(gid.xy + params.region.xy, textureDimensions(source_image), full_size);
     textureStore(output_image, gid.xy, vec4<f32>(to_working_space(average), 1.0));
-}
-
-// ---------------------------------------------------------------------------
-// 规格 3.4（v7）：光晕源统计。每格一个工作组：先归约这一块的最暗、最亮，再按阈值累加两组（同一块读两遍）。
-// output_image 写 (x̄_hi, f_hi)，lo_image 写 (x̄_lo, 0)，都是光晕网格那么大。逐像素的线性化和矩阵用上面的
-// load_linear、to_working_space（每个环节一份实现）。
-// ---------------------------------------------------------------------------
-
-@group(0) @binding(4) var lo_image: texture_storage_2d<rgba32float, write>;
-
-const STATS_THREADS: u32 = 64u;
-// 规格 3.4：一格里最暗、最亮的差不超过它时全格一组。
-const HALATION_SPLIT_EPSILON: f32 = 1e-12;
-
-var<workgroup> stats_min: array<f32, 64>;
-var<workgroup> stats_max: array<f32, 64>;
-var<workgroup> stats_hi: array<vec4<f32>, 64>;
-var<workgroup> stats_lo: array<vec4<f32>, 64>;
-
-// 规格 3.4 / 4.1：工作空间的亮度。
-fn working_luminance(x: vec3<f32>) -> f32 {
-    return 0.2627 * x.x + 0.6780 * x.y + 0.0593 * x.z;
-}
-
-@compute @workgroup_size(64)
-fn halation_stats(
-    @builtin(workgroup_id) group: vec3<u32>,
-    @builtin(local_invocation_index) lane: u32,
-) {
-    let grid = textureDimensions(output_image);
-    let source = textureDimensions(source_image);
-    let cell = group.xy;
-    let i0 = (cell.x * source.x) / grid.x;
-    let i1 = ((cell.x + 1u) * source.x - 1u) / grid.x;
-    let j0 = (cell.y * source.y) / grid.y;
-    let j1 = ((cell.y + 1u) * source.y - 1u) / grid.y;
-    let nx = i1 - i0 + 1u;
-    let count = nx * (j1 - j0 + 1u);
-
-    // 第一遍：最暗、最亮。
-    var y_min = 3.0e38;
-    var y_max = -3.0e38;
-    for (var p = lane; p < count; p = p + STATS_THREADS) {
-        let xy = vec2<u32>(i0 + p % nx, j0 + p / nx);
-        let y = working_luminance(to_working_space(load_linear(xy)));
-        y_min = min(y_min, y);
-        y_max = max(y_max, y);
-    }
-    stats_min[lane] = y_min;
-    stats_max[lane] = y_max;
-    workgroupBarrier();
-    for (var stride = STATS_THREADS / 2u; stride > 0u; stride = stride / 2u) {
-        if lane < stride {
-            stats_min[lane] = min(stats_min[lane], stats_min[lane + stride]);
-            stats_max[lane] = max(stats_max[lane], stats_max[lane + stride]);
-        }
-        workgroupBarrier();
-    }
-    let lo_y = stats_min[0];
-    let hi_y = stats_max[0];
-    let split = hi_y - lo_y > HALATION_SPLIT_EPSILON;
-    let threshold = 0.5 * (lo_y + hi_y);
-
-    // 第二遍：两组的加权和（.w 是权重的和）。
-    var acc_hi = vec4<f32>(0.0);
-    var acc_lo = vec4<f32>(0.0);
-    for (var p = lane; p < count; p = p + STATS_THREADS) {
-        let i = i0 + p % nx;
-        let j = j0 + p / nx;
-        let x = to_working_space(load_linear(vec2<u32>(i, j)));
-        let w = area_weight(area_overlap(i, cell.x, source.x, grid.x), source.x)
-            * area_weight(area_overlap(j, cell.y, source.y, grid.y), source.y);
-        let v = vec4<f32>(w * x, w);
-        if !split || working_luminance(x) >= threshold {
-            acc_hi = acc_hi + v;
-        } else {
-            acc_lo = acc_lo + v;
-        }
-    }
-    stats_hi[lane] = acc_hi;
-    stats_lo[lane] = acc_lo;
-    workgroupBarrier();
-    for (var stride = STATS_THREADS / 2u; stride > 0u; stride = stride / 2u) {
-        if lane < stride {
-            stats_hi[lane] = stats_hi[lane] + stats_hi[lane + stride];
-            stats_lo[lane] = stats_lo[lane] + stats_lo[lane + stride];
-        }
-        workgroupBarrier();
-    }
-    if lane == 0u {
-        let h = stats_hi[0];
-        let l = stats_lo[0];
-        let mean_hi = select(vec3<f32>(0.0), h.xyz / h.w, h.w > 0.0);
-        let mean_lo = select(vec3<f32>(0.0), l.xyz / l.w, l.w > 0.0);
-        let f_hi = select(1.0, h.w, split);
-        textureStore(output_image, cell, vec4<f32>(mean_hi, f_hi));
-        textureStore(lo_image, cell, vec4<f32>(mean_lo, 0.0));
-    }
 }

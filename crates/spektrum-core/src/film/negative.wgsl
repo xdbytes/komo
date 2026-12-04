@@ -1,6 +1,6 @@
 // 负片环节（M4 + Phase 2 + Phase 4A）：
 //   N1 (l1_linear)        : 工作空间线性 RGB → 入片前白平衡 → L1 线性有效曝光 E（rgba32float，.w 含第 4 青感层）
-//   N_hal (halation_source): 光晕网格上的两组统计 → 两组各走一次 L1 → 高光软阈值 ψ → 光晕源 S（随后径向扩散成 H）
+//   N_hal (halation_source): 光晕网格上的面积平均线性 RGB → 单次 L1 → 高光软阈值 ψ → 光晕源 S（随后径向扩散成 H）
 //   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕只加溢出 + lg H + 非线性竞争释放 r_local
 //   N3 (dir_and_grain、dir_up_and_grain) : DIR 化学扩散的最后一步 + 解耦前向中性补偿 +
 //                             物理毫米坐标晶体 / 染料云 Q14 i32 SAT 颗粒（3 层 D4 单纯形无缝拼接）
@@ -175,40 +175,22 @@ fn l1_linear(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 // ---------------------------------------------------------------------------
-// 第 19.2 节：光晕源。tex_a、tex_b 是输入转换给的两组统计 (x̄_hi, f_hi)、(x̄_lo, 0)，光晕网格那么大；
+// 第 19.2 节：光晕源。tex_a 是输入转换面积平均到光晕网格（≤ 512 px）的线性 Rec.2020 RGB；
 // 写 out_a.x = S（另两个分量 0），随后 spatial.wgsl 的三级高斯把它扩散成 H。
 // ---------------------------------------------------------------------------
 
-// 高光软阈值 ψ 的五个常数（spatial.rs 的 HALATION_THRESHOLD、HALATION_KNEE、HALATION_COMPENSATION、
-// HALATION_LOG_START、HALATION_LOG_SCALE，测试逐位核对）。
+// 高光软阈值 ψ 的两个常数（spatial.rs 的 HALATION_THRESHOLD、HALATION_SCALE，测试逐位核对）。
 const HALATION_THRESHOLD: f32 = 0.48;
-const HALATION_KNEE: f32 = 0.35;
-const HALATION_COMPENSATION: f32 = 1.5;
-const HALATION_LOG_START: f32 = 1.0;
-const HALATION_LOG_SCALE: f32 = 0.5;
+const HALATION_SCALE: f32 = 0.38;
 
-// 规格 19.2：拐点式 ψ_knee 和它的导数：0（v ≤ E_thr），否则 q³ / (q² + w²) · (1 + β q / (q + 0.5))，
-// q = v − E_thr。
-fn halation_psi_knee(v: f32) -> vec2<f32> {
-    let q = v - HALATION_THRESHOLD;
-    if q <= 0.0 {
-        return vec2<f32>(0.0);
-    }
-    let w2 = HALATION_KNEE * HALATION_KNEE;
-    let f = q * q * q / (q * q + w2);
-    let df = q * q * (q * q + 3.0 * w2) / ((q * q + w2) * (q * q + w2));
-    let g = 1.0 + HALATION_COMPENSATION * q / (q + 0.5);
-    let dg = HALATION_COMPENSATION * 0.5 / ((q + 0.5) * (q + 0.5));
-    return vec2<f32>(f * g, df * g + f * dg);
-}
-
-// 规格 19.2：ψ(v)：v ≤ v₁ 时是 ψ_knee，以上按对数延续 ψ(v₁) + ψ′(v₁) · k · ln(1 + (v − v₁) / k)。
+// 规格 19.2：单段光滑 ψ(v) = ln(1 + t³ / (t² + 1))，t = max(v − E_thr, 0) / w。
 fn halation_psi(v: f32) -> f32 {
-    if v > HALATION_LOG_START {
-        let k = halation_psi_knee(HALATION_LOG_START);
-        return k.x + k.y * HALATION_LOG_SCALE * log(1.0 + (v - HALATION_LOG_START) / HALATION_LOG_SCALE);
+    if v <= HALATION_THRESHOLD {
+        return 0.0;
     }
-    return halation_psi_knee(v).x;
+    let t = (v - HALATION_THRESHOLD) / HALATION_SCALE;
+    let t2 = t * t;
+    return log(1.0 + t * (t2 / (t2 + 1.0)));
 }
 
 @compute @workgroup_size(8, 8)
@@ -217,12 +199,9 @@ fn halation_source(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let hi = textureLoad(tex_a, id.xy, 0);
-    let lo = textureLoad(tex_b, id.xy, 0).rgb;
-    let e_hi = linear_exposure(apply_wb(hi.rgb)).x;
-    let e_lo = linear_exposure(apply_wb(lo)).x;
-    let s = hi.w * halation_psi(e_hi) + (1.0 - hi.w) * halation_psi(e_lo);
-    textureStore(out_a, id.xy, vec4<f32>(s, 0.0, 0.0, 1.0));
+    let rgb = textureLoad(tex_a, id.xy, 0).rgb;
+    let e_r = linear_exposure(apply_wb(rgb)).x;
+    textureStore(out_a, id.xy, vec4<f32>(halation_psi(e_r), 0.0, 0.0, 1.0));
 }
 
 // ---------------------------------------------------------------------------

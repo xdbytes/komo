@@ -28,7 +28,7 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v9 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v7：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复、光晕源“两组统计” `halation_stats`）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/非线性分卷 DIR/富士第 4 层/Phase 4A 瓦片颗粒、色温色调与影调色彩、`StockGallery`、`cache_io` 二进制 LUT 缓存、自动测光与 `ModelCache::trim_caches`）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
+| `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v9 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/非线性分卷 DIR/富士第 4 层/Phase 4A 瓦片颗粒、色温色调与影调色彩、`StockGallery`、`cache_io` 二进制 LUT 缓存、自动测光与 `ModelCache::trim_caches`）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/spektrum-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `spektrum-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
 | `crates/spektrum-desktop` | 已有 | 桌面可执行程序 `Spektrum`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、预设（`presets.rs`）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
@@ -57,7 +57,7 @@ flowchart TB
 ### 对外接口
 
 - 外壳创建 `wgpu::Device` 与 `wgpu::Queue` 交给引擎；引擎与外壳的读回或零拷贝上屏在同一设备上完成。
-- **输入（`spektrum_core::input_transform`，规格 v7）**：外壳只负责解码，交出像素纹理（16 位整数 `rgba16uint`、8 位整数 `rgba8uint` 或线性浮点 `rgba16float`/`rgba32float`）与色彩空间说明 `SourceColorSpace`（嵌入 ICC 原样交 `SourceColorSpace::from_icc`，RAW 交未白平衡线性像素 + `CameraColor` 经 `SourceColorSpace::from_camera` 按 DNG 第 6 章换算；RAW 高光恢复由 `spektrum-raw` 流水线调用引擎 `highlights` 完成，比相机白亮的值用 A 通道存分母）。输入转换完成查表线性化、面积平均缩小（支持图块 `transform_region`）、矩阵转工作空间，以及打开照片时按原图分辨率执行一次的光晕源“两组统计” `halation_stats`（D-43）。
+- **输入（`spektrum_core::input_transform`，规格 v8）**：外壳只负责解码，交出像素纹理（16 位整数 `rgba16uint`、8 位整数 `rgba8uint` 或线性浮点 `rgba16float`/`rgba32float`）与色彩空间说明 `SourceColorSpace`（嵌入 ICC 原样交 `SourceColorSpace::from_icc`，RAW 交未白平衡线性像素 + `CameraColor` 经 `SourceColorSpace::from_camera` 按 DNG 第 6 章换算；RAW 高光恢复由 `spektrum-raw` 流水线调用引擎 `highlights` 完成，比相机白亮的值用 A 通道存分母）。输入转换完成查表线性化、面积平均缩小（支持图块 `transform_region`）与矩阵转工作空间（原 v7 `halation_stats` 双遍统计已于 2026-12-05 删除，光晕直接复用 `transform` 缩到 ≤ 512 px）。
 - **工作空间（D-13）**：线性 Rec.2020 原色、D65 白点，1.0 对应原图白；环节间以 `rgba32float` 传递，保留负数与 > 1.0 高光不裁剪。
 - **显示编码（`spektrum_core::display_encode::DisplayEncoder`，规格 v5）**：将工作空间线性 RGB 转为目标显示原色（`DisplayTarget::Preset(DisplaySpace::Srgb | DisplayP3)` 或 `DisplayTarget::Icc(Box<DisplayProfile>)`，支持 `set_target` 动态切换），执行方案 A 负分量保亮度无抵消收域、裁剪、解析 sRGB 或 4096 项 `u = √c` 反 TRC 查表编码、带 `tile_origin` 的 TPDF 抖动并量化为 8 位（`ChannelOrder::Rgba` 或 `Bgra`）。
 - **导出编码（`spektrum_core::export_encode::ExportEncoder`，规格 v1）**：支持 sRGB、Display P3、Adobe RGB (1998) 与 8 位（`rgba8unorm` + TPDF 抖动）/ 16 位（`rgba16uint` 无抖动就近取整），同样采用方案 A 收域与 `tile_origin`，内置符合 ICC.1:2022 v4.4 的 Matrix-TRC 配置字节生成器 `export_encode::icc_profile`。
@@ -70,7 +70,7 @@ flowchart TB
 - **`NegativeStage`（L1–L2 + 空间效果 + 颗粒）**：
   - 入口先按 `[film] temperature / tint` 做入片前相对 Bradford 色适应（黑白跳过）；
   - L1 查二维 3×65²（富士 4 卷另含第 4 青感层 `.w` 通道，黑白为 5 滤镜拼接一维/二维曝光表）光谱曝光表，节点光谱就是 JH 光谱（D-45 的统计校正 2026-12-05 已撤回）；
-  - 光学空间效应：Frieser 像素区间积分指数乳剂散射 + ≤ 512 px 网格圆对称三高斯片基反射光晕（由输入转换 `halation_stats` 经高光软阈值算出全图低频光晕图，各模式共用，叠回只加溢出，D-43）；
+  - 光学空间效应：Frieser 像素区间积分指数乳剂散射 + ≤ 512 px 网格圆对称三高斯片基反射光晕（复用输入转换面积平均单张纹理经单段光滑软阈值 `ψ(v)` 与增益 `g(u)` 算出全图低频光晕图，各模式共用，叠回只加溢出，D-43）；
   - L2 冲洗：负片递增 Status M / 反转片递减 Status A 反向反解 + 非线性竞争释放 DIR 与 4096 点前向中性补偿（恒按标称 1.0 后台运行，大面积灰阶严格不变，富士第 4 层耦合红层）；
   - 物理颗粒（Phase 4A，D-35 补充八～十二）：固定在胶片物理毫米坐标的 256×256（384 μm）17 档多速级晶体/染料云/黑白银粒瓦片，GPU 侧分 Tier 1（Q14 `i32` 精确零均值 SAT，4 卷 LRU ≤ 51 MiB）与 Tier 2（按帧像素尺度 `pt` 预烘焙的 `R32Uint` 2D 数组纹理，每纹元打包相邻两档半精度值，2 槽 LRU ≤ 24 MiB），以 3 层 3-着色互斥 $D_4$ 单纯形（边长 192 μm）无缝拼接 + 手动双线性读取 + $C^1$ 低密度防偏置包络。`grain == 0.0` 时零分配。
 - **`PrintStage`（四条输出分支 + `[tone]` 影调色彩）**：
@@ -87,7 +87,7 @@ flowchart TB
   - 整条流水线按图块走，每块带 `Stage::halo` 边距，读取窗口固定长度不随贴边裁切变（D-15 补充一），复用全部中间纹理；
   - 100% 视口拖动中超预算时按 `25/36` 负片预算（默认 `1280×800`）等比降分辨率、停手补全满分辨率，外壳按 `RenderGeometry::source_rect` 精确落位无抖动（D-40 补充一）；
   - 全分辨率导出默认 `EXPORT_TILE_SIZE = 1024`，块间查 `RequestClock` 支持即时取消。
-- **光晕统计统一数据流（D-43）**：打开照片时由 `InputTransform::halation_stats` 在原图分辨率计算一次“两组统计”（两张 ≤ 512 px `rgba32float` 纹理）并由 `Scheduler` 缓存，整幅、100% 视口、拖动降采样与分块导出全模式经 `prepare_global` 共享同一张低频光晕图（缓存键含照片代号、网格尺寸、胶片、画幅、负片曝光、色温、色调、黑白滤镜，不含光晕强度，拖光晕直接命中缓存）。
+- **光晕输入统一数据流（D-43，2026-12-05 简化）**：打开照片时复用 `InputTransform::transform` 将原图按面积平均缩至单张 ≤ 512 px `rgba32float` 纹理并由 `Scheduler` 缓存，整幅、100% 视口、拖动降采样与分块导出全模式经 `prepare_global` 共享同一张低频光晕图（缓存键含输入代号、网格尺寸、胶片、画幅、负片曝光、色温、色调、黑白滤镜，不含光晕强度，拖光晕直接命中缓存）。
 - **显存治理（D-38）**：`Scheduler::release_caches()` 调用 `Pipeline::release_resources()` 与各环节 `Stage::release_caches()` 一键清掉输入缓存、光晕统计、前缀缓存、颗粒 SAT/预烘焙池与已上传模型表，下次渲染按需重建且输出逐位不变。
 
 ### 编辑状态（`spektrum_core::edit`，现行格式 `format = 9`）
@@ -100,7 +100,7 @@ flowchart TB
 
 | 部件 | 现行实现 | 对应需求 |
 |---|---|---|
-| 输入转换（`input_transform` v7） | 16/8 位整数 + 线性浮点、ICC/DNG 第 6 章色彩、高光恢复、`transform_region`、光晕源 `halation_stats` | IN-01、IN-02、IN-03、SIM-04 |
+| 输入转换（`input_transform` v8） | 16/8 位整数 + 线性浮点、ICC/DNG 第 6 章色彩、高光恢复、`transform_region` | IN-01、IN-02、IN-03、SIM-04 |
 | 渲染调度（`schedule`） | `RequestClock`、`DisplayGate`、可配置 `RenderBudget`、输入/光晕统计/负片前缀缓存、`render_region`、`render_tiled`、`release_caches` | UX-01、UX-02、UX-05、UX-06、PERF-03 |
 | 胶片流水线（`film` + `chain`） | `NegativeStage` + `PrintStage` 四路径（光学印放/底片直扫/反转直扫/黑白暗房）、自动测光（剔除最亮 5%）、`StockGallery`、`cache_io` | SIM-01、SIM-02、SIM-03、SIM-04 |
 | 胶片数据（`film::stock` v4） | 34 款第 4 版胶片包 + 2 档内置直扫，全量三层校验，保留所有权利 | SIM-05、SIM-06 |

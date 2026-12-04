@@ -249,15 +249,13 @@ pub(super) fn qa02_for_stock(
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     input.transform(&gpu.device, &mut encoder, &source, &linear);
-    // 光晕源统计在原图上算，经 prepare_global 交给负片环节（和渲染调度一样，D-43）。
+    // 光晕低分辨率输入直接复用输入转换面积平均到 ≤ 512 px，经 prepare_global 交给负片环节（和渲染调度一样，D-43）。
     let grid = spatial::halation_size(size);
-    let hi = InputTransform::create_stats_output(&gpu.device, grid);
-    let lo = InputTransform::create_stats_output(&gpu.device, grid);
-    input.halation_stats(&gpu.device, &mut encoder, &source, &hi, &lo);
+    let hal_input = InputTransform::create_output(&gpu.device, grid);
+    input.transform(&gpu.device, &mut encoder, &source, &hal_input);
     let context = GlobalContext {
-        halation_hi: &hi,
-        halation_lo: &lo,
-        stats_id: 1,
+        halation_input: &hal_input,
+        halation_id: 1,
     };
     negative.prepare_global(handles(gpu), &mut encoder, st, &context);
     let render = RenderParams {
@@ -1483,15 +1481,15 @@ fn perf03_and_checkpoint2_engine_bench() {
     drop(scheduler);
 
     // 基础调参（D-43）新增的量：
-    // 1. 打开照片时的光晕源统计（输入转换规格第 3.4 节，读两遍整张原图），2400 万 / 4500 万像素、16 / 8 位；
-    //    对照同一张图第一次输入转换到 2560×1600 的耗时（两者在打开照片时一起提交）。
-    // 2. 拖色温时每帧的光晕源（负片环节 prepare_global：两组 L1 + ψ + 三级模糊，网格 ≤ 512 px），单独提交量。
+    // 1. 打开照片时的光晕低分辨率输入（复用 InputTransform::transform 面积平均到 ≤ 512 px），
+    //    2400 万 / 4500 万像素、16 / 8 位；对照同一张图第一次输入转换到 2560×1600 的耗时。
+    // 2. 拖色温时每帧的光晕源（负片环节 prepare_global：单次 L1 + ψ + 三级模糊，网格 ≤ 512 px），单独提交量。
     {
         let median = |mut v: Vec<f64>| -> f64 {
             v.sort_by(f64::total_cmp);
             v[v.len() / 2]
         };
-        let mut hal_stats_45 = None;
+        let mut hal_input_45 = None;
         for (photo_size, label) in [
             (Size::new(6000, 4000), "2400 万像素 6000×4000"),
             (full, "4500 万像素 8192×5464"),
@@ -1506,7 +1504,6 @@ fn perf03_and_checkpoint2_engine_bench() {
                 let mut bytes = vec![0u8; w * h * bytes_per_px];
                 for y in 0..h {
                     for x in 0..w {
-                        // 渐变加稀疏的亮点（每 97 × 89 px 一个 5 px 的截顶亮块），分组时两组都有像素。
                         let spot = x % 97 < 5 && y % 89 < 5;
                         let rgb = if spot {
                             [1.0f64; 3]
@@ -1532,19 +1529,18 @@ fn perf03_and_checkpoint2_engine_bench() {
                 let input = InputTransform::new(&gpu.device, &SourceColorSpace::srgb());
                 // 打开照片时的整幅预览按视口适应；网格由整幅尺寸定，长边 ≤ 512（2560×1600 → 512×320）。
                 let grid = spatial::halation_size(vp_full);
-                let hi = InputTransform::create_stats_output(&gpu.device, grid);
-                let lo = InputTransform::create_stats_output(&gpu.device, grid);
+                let hal_tex = InputTransform::create_output(&gpu.device, grid);
                 let out = InputTransform::create_output(&gpu.device, vp_full);
-                let mut stats = Vec::new();
+                let mut hal_times = Vec::new();
                 let mut transform = Vec::new();
                 for round in 0..11 {
                     let t0 = Instant::now();
                     let mut enc = gpu
                         .device
                         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-                    input.halation_stats(&gpu.device, &mut enc, &tex, &hi, &lo);
+                    input.transform(&gpu.device, &mut enc, &tex, &hal_tex);
                     gpu.submit_and_wait(enc);
-                    let stats_ms = t0.elapsed().as_secs_f64() * 1e3;
+                    let hal_ms = t0.elapsed().as_secs_f64() * 1e3;
                     let t0 = Instant::now();
                     let mut enc = gpu
                         .device
@@ -1555,39 +1551,38 @@ fn perf03_and_checkpoint2_engine_bench() {
                     // 第 0 轮含着色器管线首次提交的开销，单独打印、不进中位数。
                     if round == 0 {
                         eprintln!(
-                            "光晕源统计首轮（{label}，{} 位）：{stats_ms:.2} ms；输入转换到 2560×1600 首轮 {transform_ms:.2} ms",
+                            "光晕输入首轮（{label}，{} 位）：{hal_ms:.2} ms；输入转换到 2560×1600 首轮 {transform_ms:.2} ms",
                             if eight_bit { 8 } else { 16 }
                         );
                     } else {
-                        stats.push(stats_ms);
+                        hal_times.push(hal_ms);
                         transform.push(transform_ms);
                     }
                 }
-                let (min_stats, max_stats) = (
-                    stats.iter().copied().fold(f64::INFINITY, f64::min),
-                    stats.iter().copied().fold(0.0, f64::max),
+                let (min_hal, max_hal) = (
+                    hal_times.iter().copied().fold(f64::INFINITY, f64::min),
+                    hal_times.iter().copied().fold(0.0, f64::max),
                 );
-                let median_stats = median(stats);
+                let median_hal = median(hal_times);
                 eprintln!(
-                    "光晕源统计（{label}，{} 位，网格 {}×{}，10 轮）：中位数 {median_stats:.2} ms [{min_stats:.2}–{max_stats:.2}]；输入转换到 2560×1600 中位数 {:.2} ms",
+                    "光晕输入（{label}，{} 位，网格 {}×{}，10 轮）：中位数 {median_hal:.2} ms [{min_hal:.2}–{max_hal:.2}]；输入转换到 2560×1600 中位数 {:.2} ms",
                     if eight_bit { 8 } else { 16 },
                     grid.width,
                     grid.height,
                     median(transform),
                 );
                 if !eight_bit && photo_size == full {
-                    hal_stats_45 = Some((input, tex, hi, lo));
+                    hal_input_45 = Some((input, tex, hal_tex));
                 }
             }
         }
 
         // 拖色温时的光晕源：只跑负片环节的 prepare_global（光晕低频图），每次换色温都重算。
-        let (_input, _tex, hi, lo) = hal_stats_45.expect("上面建过 4500 万像素的统计");
+        let (_input, _tex, hal_tex) = hal_input_45.expect("上面建过 4500 万像素的光晕输入");
         let mut neg = crate::film::NegativeStage::new(&gpu.device, scheduler_library.clone());
         let context = GlobalContext {
-            halation_hi: &hi,
-            halation_lo: &lo,
-            stats_id: 1,
+            halation_input: &hal_tex,
+            halation_id: 1,
         };
         let mut st = base_state.clone();
         let mut times = Vec::with_capacity(120);
@@ -1606,9 +1601,9 @@ fn perf03_and_checkpoint2_engine_bench() {
         }
         summarize(
             &format!(
-                "拖色温时光晕源单独提交（两组 L1 + ψ + 三级模糊，网格 {}×{}）",
-                hi.width(),
-                hi.height()
+                "拖色温时光晕源单独提交（单次 L1 + ψ + 三级模糊，网格 {}×{}）",
+                hal_tex.width(),
+                hal_tex.height()
             ),
             times,
         );
@@ -2199,10 +2194,10 @@ fn update_golden_phase3() {
     }
 }
 
-/// 规格 19.2 的缓存（D-43）：整幅、100% 视口、分块共用一份光晕源统计（每张照片按网格建一次）和一张光晕低频图；
-/// 拖光晕（非 0 之间）不重算低频图，拖色温、色调、负片曝光要重算，但都不重建统计。
+/// 规格 19.2 的缓存（D-43）：整幅、100% 视口、分块共用一份光晕低分辨率输入（每张照片按网格建一次）和一张光晕低频图；
+/// 拖光晕（非 0 之间）不重算低频图，拖色温、色调、负片曝光要重算，但都不重建输入。
 #[test]
-fn halation_stats_and_map_are_shared_and_cached() {
+fn halation_input_and_map_are_shared_and_cached() {
     use crate::film::gpu_halation_map_builds as builds;
     let gpu = gpu_or_skip!();
     let photo = seam_photo();
@@ -2222,7 +2217,7 @@ fn halation_stats_and_map_are_shared_and_cached() {
     let start = builds();
     let a = full(&mut scheduler, with(30.0, 0.0));
     assert_eq!(builds(), start + 1, "第一次算光晕图");
-    assert_eq!(scheduler.halation_stats_builds(), 1);
+    assert_eq!(scheduler.halation_input_builds(), 1);
     // 拖光晕：低频图命中，只改增益；输出和参考一致。
     let b = full(&mut scheduler, with(60.0, 0.0));
     let c = full(&mut scheduler, with(95.0, 0.0));
@@ -2261,27 +2256,27 @@ fn halation_stats_and_map_are_shared_and_cached() {
         .expect("有照片");
     render_stitched(gpu, &mut scheduler, &clock, &with(70.0, 0.0), size, 200);
     assert_eq!(builds(), start + 1, "100% 视口、分块和整幅共用光晕图");
-    // 拖色温：光晕图重算，统计不重建。
+    // 拖色温：光晕图重算，低分辨率输入不重建。
     full(&mut scheduler, with(70.0, 25.0));
     assert_eq!(builds(), start + 2, "色温改变 L1，光晕图要重算");
     full(&mut scheduler, with(20.0, 25.0));
     assert_eq!(builds(), start + 2);
     assert_eq!(
-        scheduler.halation_stats_builds(),
+        scheduler.halation_input_builds(),
         1,
-        "拖参数、换模式都不重建光晕源统计"
+        "拖参数、换模式都不重建光晕低分辨率输入"
     );
-    // 换照片：统计重建。
+    // 换照片：低分辨率输入重建。
     scheduler.set_photo(handles(gpu), photo.upload(gpu), &SourceColorSpace::srgb());
     full(&mut scheduler, with(20.0, 25.0));
-    assert_eq!(scheduler.halation_stats_builds(), 2);
+    assert_eq!(scheduler.halation_input_builds(), 2);
     // release_caches 释放，下次按需重建，结果不变。
     let before = full(&mut scheduler, with(50.0, -30.0));
     scheduler.release_caches();
     let after = full(&mut scheduler, with(50.0, -30.0));
     assert_eq!(before, after);
     assert_eq!(
-        scheduler.halation_stats_builds(),
+        scheduler.halation_input_builds(),
         3,
         "release_caches 之后重建一次"
     );
@@ -2500,5 +2495,5 @@ fn interactive_drag_shares_halation_map() {
         spatial::halation_size(dragged)
     );
     assert_eq!(builds() - start, 1, "拖动中和松手后共用光晕图");
-    assert_eq!(scheduler.halation_stats_builds(), 1);
+    assert_eq!(scheduler.halation_input_builds(), 1);
 }
