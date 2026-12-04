@@ -21,7 +21,7 @@ fn probe_l1(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let e = linear_exposure_wb(textureLoad(tex_a, id.xy, 0).rgb);
-    let log_h = lg(max(e.xyz, vec3<f32>(MIN_EXPOSURE))) + params.l1.y;
+    let log_h = lg(max(e.xyz, vec3<f32>(MIN_EXPOSURE))) + params.log_h_offset.xyz;
     let log_h_cl = select(0.0, log2(max(e.w, MIN_EXPOSURE)) * LOG10_2 + params.l1.y, params.inv_cmax.w > 0.5);
     probe_out[id.y * size.x + id.x] = vec4<f32>(log_h, log_h_cl);
 }
@@ -34,7 +34,7 @@ fn probe_l2(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let e = linear_exposure_wb(textureLoad(tex_a, id.xy, 0).rgb);
-    let log_h = lg(max(e.xyz, vec3<f32>(MIN_EXPOSURE))) + params.l1.y;
+    let log_h = lg(max(e.xyz, vec3<f32>(MIN_EXPOSURE))) + params.log_h_offset.xyz;
     let t = curve_taps(log_h, vec3<f32>(params.curve.x), vec3<f32>(params.curve.y), CURVE_POINTS);
     let c0 = lookup_probe_curve(t);
     probe_out[id.y * size.x + id.x] = vec4<f32>(c0, 0.0);

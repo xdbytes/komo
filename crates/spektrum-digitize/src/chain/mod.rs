@@ -409,25 +409,71 @@ fn print_gray(
     (log_h_print, pair.display_xyz(scanned), scanned.rgb)
 }
 
-/// 反转片单卷曝光锚定检查（规格第 21.1 节，D-39）：0 档 18% 灰输出 Rec.2020 亮度精确锚定 0.18，
-/// 并记录原厂白平衡色度（不强制归零）。
+/// 反转片的曝光锚定（规格第 21.1 节，2026-12-04 修订 D-39；2026-12-03 胶片仿真质量审计第 2 条方案丙）：
+/// 0 档 18% 灰走大面积均匀色块的冲洗和透射扫描，在 D65 观看、片基白归一下输出 (0.18, 0.18, 0.18)，即视觉
+/// 中性、Rec.2020 亮度 0.18。另外记下（审计第 2 条建议 3）：
+///
+/// - 三层的锚点和红、蓝层相对绿层的平移（lg H，相当于镜头前一片 CC 滤镜）；
+/// - 中灰的 Status A 净密度三层差：D65 视觉中性要的平衡，按胶片包自己的染料算；
+/// - 手册字面（三层同一个锚点、亮度 0.18，修订前的做法）的中灰：偏色、Status A 三层差，以及它离 D65 视觉
+///   中性差多少（`literal_minus_neutral_*`），以后拿真胶片冲扫的实拍对照时用。
 fn reversal_exposure_anchor(pair: &Pair) -> Outcome {
+    // 亮度：pack 解到 lg 残差 < 10⁻¹³，锚点写 6 位小数；这里只防回归。
     const MAX_LUMA_DIFF: f64 = 0.0005;
     let model = &pair.model;
+    let white = pair.white();
+    let products = spectral::products(&STATUS_A);
+    let base = pair.negative.dmin.unwrap_or([0.0; spectral::COUNT]);
+    let base_density = integral_densities(&products, &base);
+    let status_a = |c: [f64; 3]| -> [f64; 3] {
+        let d = integral_densities(&products, &spectral_density(&base, &pair.negative.dye, c));
+        std::array::from_fn(|k| d[k] - base_density[k])
+    };
     let log_h = negative_exposure(model, 0.0, [MIDDLE_GRAY; 3]);
     let c = develop_uniform_patch(model, log_h);
     let scanned = scan(model, c);
     let y_out = luminance(scanned.rgb);
-    let white = pair.white();
     let mid_lab = lab(scanned.xyz, white);
     let neutral_de = neutral_de00(mid_lab);
+    let d_mid = status_a(c);
+
+    // 手册字面：三层同一个锚点，二分到亮度 0.18。大面积灰上 DIR 和前向中性补偿抵消（第 24.2 节），三层同一
+    // lg H 时直接查染料量曲线（本模型的补偿表沿错开的中灰建，不适用于这条灰）。
+    let anchors = model.log_h_anchors();
+    let literal_gray = |x: f64| {
+        let log_h: [f64; 3] = std::array::from_fn(|k| log_h[k] - anchors[k] + x);
+        let c = curve_lookup(&model.negative_curve, log_h);
+        (c, scan(model, c))
+    };
+    let [mut lo, mut hi] = model.negative_curve.range;
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        if luminance(literal_gray(mid).1.rgb) < MIDDLE_GRAY {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let literal_anchor = 0.5 * (lo + hi);
+    let (c_literal, literal_scanned) = literal_gray(literal_anchor);
+    let literal_lab = lab(literal_scanned.xyz, white);
+    let d_literal = status_a(c_literal);
+
+    let r_g = d_mid[0] - d_mid[1];
+    let b_g = d_mid[2] - d_mid[1];
+    let literal_r_g = d_literal[0] - d_literal[1];
+    let literal_b_g = d_literal[2] - d_literal[1];
     Outcome {
         check: "reversal_exposure_anchor",
         subject: pair.subject(),
-        title: "反转片曝光锚定：0 档 18% 灰输出 Rec.2020 亮度 = 0.18，保留原厂白平衡（规格第 21.1 节，D-39）"
+        title: "反转片曝光锚定：0 档 18% 灰在 D65 观看、片基白归一下视觉中性、Rec.2020 亮度 0.18，三层各一个锚点（规格第 21.1 节，修订 D-39）"
             .into(),
-        passed: (y_out - MIDDLE_GRAY).abs() <= MAX_LUMA_DIFF,
-        limit: format!("|Y_out − 0.18| ≤ {MAX_LUMA_DIFF}"),
+        passed: (y_out - MIDDLE_GRAY).abs() <= MAX_LUMA_DIFF
+            && neutral_de <= LIMITS.balance_de00,
+        limit: format!(
+            "|Y_out − 0.18| ≤ {MAX_LUMA_DIFF}，中灰对中性 ΔE00 ≤ {}",
+            LIMITS.balance_de00
+        ),
         measured: measured(&[
             ("y_out", y_out),
             ("red", scanned.rgb[0]),
@@ -436,17 +482,39 @@ fn reversal_exposure_anchor(pair: &Pair) -> Outcome {
             ("mid_l", mid_lab[0]),
             ("mid_a", mid_lab[1]),
             ("mid_b", mid_lab[2]),
-            ("native_neutral_de00", neutral_de),
+            ("neutral_de00", neutral_de),
+            ("anchor_red", anchors[0]),
+            ("anchor_green", anchors[1]),
+            ("anchor_blue", anchors[2]),
+            ("shift_red", model.layer_shift[0] - model.layer_shift[1]),
+            ("shift_blue", model.layer_shift[2] - model.layer_shift[1]),
+            ("status_a_r_minus_g", r_g),
+            ("status_a_b_minus_g", b_g),
+            ("literal_anchor", literal_anchor),
+            ("literal_a", literal_lab[1]),
+            ("literal_b", literal_lab[2]),
+            ("literal_de00", neutral_de00(literal_lab)),
+            ("literal_status_a_r_minus_g", literal_r_g),
+            ("literal_status_a_b_minus_g", literal_b_g),
+            ("literal_minus_neutral_r", literal_r_g - r_g),
+            ("literal_minus_neutral_b", literal_b_g - b_g),
         ]),
         notes: vec![
-            "反转片不用三通道自动平衡（D-39），native_neutral_de00 与 mid_a/mid_b 反映胶片自身的原厂中灰白平衡个性。".into(),
+            "status_a_*：中灰的 Status A 净密度三层差，就是 D65 观看下视觉中性要的平衡（按胶片包的染料算，Status A 三通道相等不是视觉中性）。".into(),
+            "literal_*：手册字面的中灰（三层同一锚点，修订前的做法）；literal_minus_neutral_* 是它的 Status A 三层差离 D65 视觉中性差多少（正数是这一层密度偏高），留给以后拿真胶片冲扫对照（审计第 2 条建议 3、第九节）。".into(),
         ],
     }
 }
 
-/// 反转片灰阶响应检查：沿 −2.5 到 +2.5 档（每 1/4 档）量灰阶明度单调性与原厂灰阶偏色分布。
+/// 反转片灰阶响应检查：沿 −2.5 到 +2.5 档（每 1/4 档）量灰阶明度单调性与偏中性的分布。
+///
+/// 阈值（2026-12-04，中灰按 D65 视觉中性锚定以后，修订 D-39）：中灰本身严格中性，其余各档的偏色只来自
+/// 三层特性曲线的形状差（保留，是各款的个性）。实测 7 款最大中段 3.02（E100VS，+2 档）、暗部 5.91
+/// （Astia 100F，−2.25 档）；中段 ≤ 4 管住中性锚定不退回去，暗部 ≤ 8 和负片灰阶同一个限值。修订前
+/// 手册字面的中灰本身就偏 3.25–9.34，限值只能是防通道接反的 12。
 fn reversal_gray_scale(pair: &Pair) -> Outcome {
-    const MAX_REV_GRAY_DE00: f64 = 12.0;
+    const MAX_REV_GRAY_MID_DE00: f64 = 4.0;
+    const MAX_REV_GRAY_SHADOW_DE00: f64 = 8.0;
     let model = &pair.model;
     let white = pair.white();
     let mut prev_l = -1.0f64;
@@ -479,16 +547,19 @@ fn reversal_gray_scale(pair: &Pair) -> Outcome {
             *slot = (de, stops, p);
         }
     }
-    let passed =
-        monotonic && worst_mid.0 <= MAX_REV_GRAY_DE00 && worst_shadow.0 <= MAX_REV_GRAY_DE00;
+    let passed = monotonic
+        && worst_mid.0 <= MAX_REV_GRAY_MID_DE00
+        && worst_shadow.0 <= MAX_REV_GRAY_SHADOW_DE00;
     Outcome {
         check: "reversal_gray_scale",
         subject: pair.subject(),
         title:
-            "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，记录原厂灰阶偏色 ΔE00（白点为片基白）"
+            "反转片灰阶：场景灰 −2.5 到 +2.5 档明度单调递增，和同明度中性灰的 ΔE00（白点为片基白，中灰按 D65 视觉中性锚定，修订 D-39）"
                 .into(),
         passed,
-        limit: format!("明度单调递增，各段 ΔE00 ≤ {MAX_REV_GRAY_DE00}（防通道接反或曲线损坏）"),
+        limit: format!(
+            "明度单调递增；{SHADOW_EDGE} 档及以上 ≤ {MAX_REV_GRAY_MID_DE00}，更暗的 ≤ {MAX_REV_GRAY_SHADOW_DE00}"
+        ),
         measured: measured(&[
             ("monotonic", if monotonic { 1.0 } else { 0.0 }),
             ("min_lightness", min_l),
@@ -502,7 +573,9 @@ fn reversal_gray_scale(pair: &Pair) -> Outcome {
             ("shadows_worst_a", worst_shadow.2[1]),
             ("shadows_worst_b", worst_shadow.2[2]),
         ]),
-        notes: Vec::new(),
+        notes: vec![
+            "中灰（0 档）三层锚点按 D65 视觉中性解出，这里是零；离开中灰的偏色来自三层特性曲线的形状差，按手册保留（规格第 21.1 节）。".into(),
+        ],
     }
 }
 

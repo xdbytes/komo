@@ -6,8 +6,9 @@
 
 use anyhow::{Context, Result, bail};
 use spektrum_core::densitometry::STATUS_M;
+use spektrum_core::film::reference::curve_lookup;
 use spektrum_core::film::spectral::{self, Spectrum};
-use spektrum_core::film::{integral_densities, invert, spectral_density};
+use spektrum_core::film::{FilmModel, integral_densities, invert, spectral_density};
 
 use super::{Curve, at};
 use crate::chain::solve3;
@@ -16,6 +17,23 @@ use crate::chain::solve3;
 const SAMPLES: usize = 32;
 /// 沿中灰取样的点数（换算在这些点上做）。
 const NEUTRAL_SAMPLES: usize = 512;
+
+/// 引擎里大面积中灰的染料量，按染料量曲线的节点 `s` 排（胶片模型规格第 21.1 节）：场景的灰在第 k 层落在
+/// `s + δ_k`。反转片三层锚点不同时三层的 lg H 跟着错开；别的种类 δ = 0，原样是曲线的节点值。
+pub fn gray_line(model: &FilmModel) -> Vec<[f64; 3]> {
+    let curve = &model.negative_curve;
+    if model.layer_shift == [0.0; 3] {
+        return curve.values.clone();
+    }
+    let last = (curve.values.len() - 1) as f64;
+    let [x0, x1] = curve.range;
+    (0..curve.values.len())
+        .map(|n| {
+            let s = x0 + (x1 - x0) * n as f64 / last;
+            curve_lookup(curve, std::array::from_fn(|k| s + model.layer_shift[k]))
+        })
+        .collect()
+}
 
 /// 一款负片的三种染料（峰值归一）和最小密度。
 #[derive(Clone, Debug)]

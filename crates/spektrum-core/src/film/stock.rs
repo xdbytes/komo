@@ -143,12 +143,23 @@ pub struct Source {
     pub used_for: Vec<String>,
 }
 
-/// 负片的曝光约定（第 4.4 节）。
+/// 相机胶片的曝光约定（第 4.4、21.1 节）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CameraExposure {
     pub illuminant: Illuminant,
     /// 正常曝光点：工作空间的 0.18 灰在负片曝光 0 档时落在特性曲线横轴上的 lg H（D-28）。
     pub log_h_ref: f64,
+    /// 反转片三层锚点相对 `log_h_ref` 的 lg H 平移 `[δ_R, δ_G, δ_B]`（第 21.1 节，2026-12-04 修订 D-39）：
+    /// 第 k 层的锚点是 `log_h_ref + layer_shift[k]`。胶片包 `[exposure] layer_shift`，只有反转片能写，
+    /// 不写是 0（格式第 4 版向后兼容扩展，film-data.md 第 3.5 节）；别的种类恒为 0。
+    pub layer_shift: [f64; 3],
+}
+
+impl CameraExposure {
+    /// 三层的锚点 `log_h_ref + layer_shift[k]`（第 4.4、21.1 节）。
+    pub fn anchors(&self) -> [f64; 3] {
+        std::array::from_fn(|k| self.log_h_ref + self.layer_shift[k])
+    }
 }
 
 /// 第 4 青感捐助层的显影抑制参数（film-data.md 第 3.4 节，Phase 2）。
@@ -305,6 +316,9 @@ struct RawGranularity {
 struct RawExposure {
     illuminant: String,
     log_h_ref: f64,
+    /// 只有反转片能写（film-data.md 第 3.5 节）。
+    #[serde(default)]
+    layer_shift: Option<[f64; 3]>,
 }
 
 #[derive(Deserialize)]
@@ -506,9 +520,20 @@ impl RawStock {
                         format!("{log_h_ref} 不在特性曲线的范围里"),
                     ));
                 }
+                let layer_shift = match exposure.layer_shift {
+                    None => [0.0; 3],
+                    Some(_) if kind != StockKind::Reversal => {
+                        return Err(invalid("exposure.layer_shift", "只有反转片能写"));
+                    }
+                    Some(shift) => {
+                        validate_layer_shift(shift, log_h_ref, &characteristic)?;
+                        shift
+                    }
+                };
                 Some(CameraExposure {
                     illuminant,
                     log_h_ref,
+                    layer_shift,
                 })
             }
             (StockKind::Negative | StockKind::Reversal, None, _) => {
@@ -776,6 +801,9 @@ impl RawBwNegative {
                 format!("{log_h_ref} 不在特性曲线的范围里"),
             ));
         }
+        if self.exposure.layer_shift.is_some() {
+            return Err(invalid("exposure.layer_shift", "只有反转片能写"));
+        }
 
         let sp = self.spatial;
         if !sp.dir_self.is_finite() || sp.dir_self < 0.0 {
@@ -824,6 +852,7 @@ impl RawBwNegative {
             exposure: Some(CameraExposure {
                 illuminant,
                 log_h_ref,
+                layer_shift: [0.0; 3],
             }),
             sensitivity: [sensitivity; 3],
             donor_sensitivity: None,
@@ -901,6 +930,34 @@ impl RawBwPaper {
             grades,
         })
     }
+}
+
+/// 反转片三层锚点平移的上限（lg H）：7 款解出来最大约 0.14（第 21.1 节），0.5 lg（约 1.7 档）只防写错。
+const LAYER_SHIFT_LIMIT: f64 = 0.5;
+
+/// 反转片 `[exposure] layer_shift`（film-data.md 第 3.5 节）：三个有限数，每个不超过 [`LAYER_SHIFT_LIMIT`]，
+/// 各层的锚点 `log_h_ref + layer_shift[k]` 在这一层特性曲线的范围里。
+fn validate_layer_shift(
+    shift: [f64; 3],
+    log_h_ref: f64,
+    characteristic: &[Vec<[f64; 2]>; 3],
+) -> Result<(), FilmDataError> {
+    for (k, (&delta, curve)) in shift.iter().zip(characteristic).enumerate() {
+        if !delta.is_finite() || delta.abs() > LAYER_SHIFT_LIMIT {
+            return Err(invalid(
+                "exposure.layer_shift",
+                format!("第 {k} 层 {delta} 不是绝对值 ≤ {LAYER_SHIFT_LIMIT} 的有限数"),
+            ));
+        }
+        let anchor = log_h_ref + delta;
+        if anchor < curve[0][0] || anchor > curve[curve.len() - 1][0] {
+            return Err(invalid(
+                "exposure.layer_shift",
+                format!("第 {k} 层的锚点 {anchor} 不在特性曲线的范围里"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn validate_spatial(raw: RawSpatial, kind: StockKind) -> Result<SpatialParams, FilmDataError> {

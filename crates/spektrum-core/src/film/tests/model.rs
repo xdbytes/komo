@@ -531,6 +531,78 @@ fn dir_blur_error_in_engine_mtf_is_small() {
     assert!(worst.0 <= MAX_POINTS);
 }
 
+/// 规格第 21.1 节（2026-12-04 修订 D-39）：反转片三层锚点只是曝光轴上的逐层平移（相当于镜头前一片 CC
+/// 滤镜）——染料量曲线（特性曲线形状、Dmin、Dmax）一点不变，L1 的第 k 层 lg H 正好多 δ_k；大面积中灰上
+/// DIR 和沿错开的中灰建的前向中性补偿严格抵消；仓库里的反转片包 0 档中灰输出 (0.18, 0.18, 0.18)。
+#[test]
+fn reversal_layer_shift_is_exposure_axis_translation() {
+    let shifted = data::synthetic_reversal();
+    let delta = shifted.exposure.unwrap().layer_shift;
+    assert_ne!(delta, [0.0; 3], "合成反转片要带三层平移");
+    let mut plain = shifted.clone();
+    plain.exposure.as_mut().unwrap().layer_shift = [0.0; 3];
+    let m_shift = data::synthetic_reversal_model();
+    let m_plain = FilmModel::build_reversal(&plain).unwrap();
+
+    // 1. 染料量曲线逐位相同：曲线形状、最高和最低密度都不随锚点动。
+    assert_eq!(m_shift.negative_curve.range, m_plain.negative_curve.range);
+    assert_eq!(m_shift.negative_curve.values, m_plain.negative_curve.values);
+    assert_eq!(m_shift.c_max, m_plain.c_max);
+    // 片基白（c = 0，Dmin）和最暗处（c = c_max，Dmax）扫出来一样。
+    for c in [[0.0; 3], m_plain.c_max] {
+        assert_eq!(scan(m_shift, c).rgb, scan(&m_plain, c).rgb);
+    }
+
+    // 2. L1：任意颜色第 k 层的 lg H 正好多 δ_k（锚点 = log_h_ref + δ_k）。
+    assert_eq!(
+        m_shift.log_h_anchors(),
+        std::array::from_fn(|k| m_shift.log_h_ref + delta[k])
+    );
+    for x in [[0.18; 3], [0.02, 0.3, 0.7], [1.5, 0.4, 0.05]] {
+        let a = reference::negative_exposure(m_shift, 0.3, x);
+        let b = reference::negative_exposure(&m_plain, 0.3, x);
+        for k in 0..3 {
+            assert!(
+                (a[k] - b[k] - delta[k]).abs() < 1e-12,
+                "{x:?} 第 {k} 层：{} − {} ≠ {}",
+                a[k],
+                b[k],
+                delta[k]
+            );
+        }
+    }
+
+    // 3. 大面积中灰（−3 到 +3 档）：走 DIR 的冲洗等于直接查染料量曲线（补偿表只有 4096 点的插值微差）。
+    let mut worst = 0.0f64;
+    for n in 0..=24 {
+        let stops = -3.0 + 0.25 * f64::from(n);
+        let lh = reference::negative_exposure(m_shift, 0.0, [MIDDLE_GRAY * stops.exp2(); 3]);
+        let developed = reference::develop_uniform_patch(m_shift, lh);
+        let direct = curve_lookup(&m_shift.negative_curve, lh);
+        for k in 0..3 {
+            worst = worst.max((developed[k] - direct[k]).abs());
+        }
+    }
+    eprintln!("三层错开时大面积中灰的 DIR 残差：最大 {worst:.2e}（阈值 1e-6）");
+    assert!(worst < 1e-6);
+
+    // 4. 仓库里的反转片包：0 档 18% 灰在片基白归一下输出 (0.18, 0.18, 0.18)（D65 视觉中性、亮度 0.18）。
+    //    锚点写 6 位小数，输出差在 10⁻⁵ 以内。
+    for model in [data::velvia50_model(), data::provia100f_model()] {
+        assert_ne!(model.layer_shift, [0.0; 3], "{}", model.negative);
+        let lh = reference::negative_exposure(model, 0.0, [MIDDLE_GRAY; 3]);
+        let rgb = scan(model, reference::develop_uniform_patch(model, lh)).rgb;
+        eprintln!("{} 中灰 RGB {rgb:.7?}", model.negative);
+        for v in rgb {
+            assert!(
+                (v - MIDDLE_GRAY).abs() < 1e-5,
+                "{}：{rgb:?}",
+                model.negative
+            );
+        }
+    }
+}
+
 /// 规格第 21 节（D-39）：反转片递减特性曲线反向续接反解、DIR 正号物理方向（均匀灰阶不变、边缘锐化、
 /// 色彩增饱和）以及离散误差测试。
 #[test]

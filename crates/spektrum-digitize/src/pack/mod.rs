@@ -18,10 +18,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
-use spektrum_core::film::reference::{curve_lookup, luminance, scan};
+use spektrum_core::densitometry::STATUS_A;
+use spektrum_core::film::reference::{curve_lookup, luminance, negative_exposure, scan};
 use spektrum_core::film::spectral::{self, COUNT, Spectrum};
 use spektrum_core::film::{
     DonorSpatial, FilmModel, FilmStock, MIDDLE_GRAY, SpatialParams, StockKind, hill_release,
+    integral_densities, spectral_density,
 };
 
 use crate::chain::color::{delta_e00, lab};
@@ -216,7 +218,10 @@ struct Pack {
     notes: Vec<String>,
     sources: Vec<(Source, Vec<&'static str>)>,
     exposure: Option<(String, f64)>,
-    /// 反转片：`log_h_ref = "auto_y18"`，建表后按 18% 灰输出 Rec.2020 亮度 0.18 自动反求（D-39）。
+    /// 反转片三层锚点相对 `log_h_ref` 的平移（film-data.md 第 3.5 节）；`None` 时不写。
+    layer_shift: Option<[f64; 3]>,
+    /// 反转片：`log_h_ref = "auto_neutral"`，建表后按 0 档 18% 灰在 D65 观看下中性、亮度 0.18 反求三层锚点
+    /// （胶片模型规格第 21.1 节，2026-12-04 修订 D-39）。
     auto_log_h_ref: bool,
     /// 手册标称 ISO（若有，供反转片曝光锚点对照记录）。
     iso_speed: Option<f64>,
@@ -306,14 +311,14 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
     } else if packs.iter().any(|p| p.kind == StockKind::BwNegative) {
         bail!("stocks.toml 里有黑白负片，却没有黑白相纸");
     }
-    // 彩色正片（反转片，D-39）：单卷直扫建表，依次自动求解 log_h_ref（若为 auto_y18）、拟合 DIR 对角项与 Siedentopf 颗粒度。
+    // 彩色正片（反转片，D-39）：单卷直扫建表，依次自动求解三层锚点（若为 auto_neutral）、拟合 DIR 对角项与 Siedentopf 颗粒度。
     for pack in packs.iter_mut().filter(|p| p.kind == StockKind::Reversal) {
         let stock = FilmStock::from_toml(&render(pack, "provisional"))
             .with_context(|| format!("临时胶片包 {} 通不过引擎的校验", pack.id))?;
         let mut model = FilmModel::build_reversal(&stock)
             .map_err(|e| anyhow::anyhow!("建反转片 {} 的表：{e:?}", pack.id))?;
         if pack.auto_log_h_ref {
-            calibrate_reversal_log_h_ref(pack, &mut model)
+            calibrate_reversal_anchors(pack, &mut model)
                 .with_context(|| format!("胶片包 {} 的曝光锚定", pack.id))?;
         }
         calibrate_dir(pack, &model).with_context(|| format!("胶片包 {} 的 DIR", pack.id))?;
@@ -476,7 +481,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             let illuminant = entry.illuminant.clone().context("反转片要写 illuminant")?;
             let log_h_ref = match &entry.log_h_ref {
                 Some(LogHRefSpec::Explicit(v)) => *v,
-                Some(LogHRefSpec::Auto(s)) if s == "auto_y18" => {
+                Some(LogHRefSpec::Auto(s)) if s == "auto_neutral" => {
                     auto_log_h_ref = true;
                     let x0 = characteristic
                         .iter()
@@ -489,9 +494,9 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     0.5 * (x0 + x1)
                 }
                 Some(LogHRefSpec::Auto(s)) => {
-                    bail!("反转片不认得 log_h_ref = “{s}”（仅支持数值或 \"auto_y18\"）")
+                    bail!("反转片不认得 log_h_ref = “{s}”（仅支持数值或 \"auto_neutral\"）")
                 }
-                None => bail!("反转片要写 log_h_ref（数值或 \"auto_y18\"）"),
+                None => bail!("反转片要写 log_h_ref（数值或 \"auto_neutral\"）"),
             };
             Some((illuminant, log_h_ref))
         }
@@ -752,6 +757,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         notes,
         sources,
         exposure,
+        layer_shift: None,
         auto_log_h_ref,
         iso_speed,
         sensitivity,
@@ -770,14 +776,34 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
     })
 }
 
-/// 反转片单一标量曝光锚定（规格第 21.1 节，D-39）：按 18% 灰输出 Rec.2020 亮度 Y = 0.18 单调二分反求
-/// `log_h_ref`，保留原厂中灰白平衡色温个性。
-fn calibrate_reversal_log_h_ref(pack: &mut Pack, model: &mut FilmModel) -> Result<()> {
-    let [x0, x1] = model.negative_curve.range;
-    let y_at = |x: f64| -> f64 {
-        let c = curve_lookup(&model.negative_curve, [x; 3]);
-        luminance(scan(model, c).rgb)
+/// 反转片三层锚点（规格第 21.1 节，2026-12-04 修订 D-39；审计 2026-12-03 第 2 条方案丙）：
+///
+/// 1. 手册字面的单一锚点 `x_lit`：三层同一个 lg H，0 档 18% 灰输出 Rec.2020 亮度 0.18（修订前的做法），
+///    单调二分，只用来记下原厂中灰的偏色和牛顿法的初值；
+/// 2. 三层锚点 `x_k`：0 档 18% 灰在第 k 层落在 `x_k`，查染料量曲线后透射扫描，输出 `(0.18, 0.18, 0.18)`——
+///    片基白归一的 D65 观看下视觉中性、亮度 0.18。按胶片包自己的染料光谱算，牛顿法（中心差分雅可比）解到
+///    `max |lg rgb_k − lg 0.18| < 10⁻¹³`。大面积中灰上 DIR 和沿错开的中灰建的前向中性补偿严格抵消
+///    （第 24.2 节），所以不用走 DIR；
+/// 3. 写进胶片包：`log_h_ref = x_G`，`layer_shift = [x_R − x_G, 0, x_B − x_G]`（各取 6 位小数）。
+///
+/// 曲线形状、Dmin、Dmax 都不动：只在曝光轴上逐层平移，相当于镜头前加一片 CC 滤镜。
+fn calibrate_reversal_anchors(pack: &mut Pack, model: &mut FilmModel) -> Result<()> {
+    // 0 档中灰的 lg E_k（曝光表对平坦光谱的值，约为 lg 0.18）：锚点只是 lg H 上的加数，
+    // `lg H_k = e_k − lg 0.18 + x_k`（第 4.4 节）。
+    model.log_h_ref = 0.0;
+    model.layer_shift = [0.0; 3];
+    let e_log: [f64; 3] = {
+        let base = negative_exposure(model, 0.0, [MIDDLE_GRAY; 3]);
+        std::array::from_fn(|k| base[k] + MIDDLE_GRAY.log10())
     };
+    let gray_rgb = |anchors: [f64; 3]| -> [f64; 3] {
+        let log_h: [f64; 3] = std::array::from_fn(|k| e_log[k] - MIDDLE_GRAY.log10() + anchors[k]);
+        scan(model, curve_lookup(&model.negative_curve, log_h)).rgb
+    };
+
+    // 手册字面：三层同一个锚点，亮度 0.18，单调二分。
+    let [x0, x1] = model.negative_curve.range;
+    let y_at = |x: f64| luminance(gray_rgb([x; 3]));
     let y_lo = y_at(x0);
     let y_hi = y_at(x1);
     if !(y_lo < MIDDLE_GRAY && MIDDLE_GRAY < y_hi) {
@@ -795,29 +821,99 @@ fn calibrate_reversal_log_h_ref(pack: &mut Pack, model: &mut FilmModel) -> Resul
             hi = mid;
         }
     }
-    let solved = ((0.5 * (lo + hi)) * 1e6).round() / 1e6;
-    if let Some((_, ref_slot)) = &mut pack.exposure {
-        *ref_slot = solved;
-    }
-    model.log_h_ref = solved;
+    let literal = 0.5 * (lo + hi);
 
-    let c_mid = curve_lookup(&model.negative_curve, [solved; 3]);
-    let scanned = scan(model, c_mid);
-    let y_out = luminance(scanned.rgb);
+    // 三层锚点：输出 (0.18, 0.18, 0.18)。
+    let residual = |anchors: [f64; 3]| -> Result<[f64; 3]> {
+        let rgb = gray_rgb(anchors);
+        if !rgb.iter().all(|&v| v.is_finite() && v > 0.0) {
+            bail!("反转片 {} 的中灰输出 {rgb:?} 不是有限正数", pack.id);
+        }
+        Ok(rgb.map(|v| v.log10() - MIDDLE_GRAY.log10()))
+    };
+    const STEP: f64 = 1e-6;
+    let mut x = [literal; 3];
+    let mut f = residual(x)?;
+    let mut iterations = 0;
+    while f.iter().fold(0.0f64, |m, v| m.max(v.abs())) >= 1e-13 {
+        iterations += 1;
+        if iterations > 50 {
+            bail!(
+                "反转片 {} 的三层锚点 50 次迭代没有收敛（残差 {f:?}）",
+                pack.id
+            );
+        }
+        let mut jacobian = [[0.0; 3]; 3];
+        for j in 0..3 {
+            let mut plus = x;
+            let mut minus = x;
+            plus[j] += STEP;
+            minus[j] -= STEP;
+            let (fp, fm) = (residual(plus)?, residual(minus)?);
+            for k in 0..3 {
+                jacobian[k][j] = (fp[k] - fm[k]) / (2.0 * STEP);
+            }
+        }
+        let step = crate::chain::solve3(jacobian, f.map(|v| -v))
+            .with_context(|| format!("反转片 {} 的锚点雅可比奇异", pack.id))?;
+        for k in 0..3 {
+            x[k] += step[k];
+        }
+        f = residual(x)?;
+    }
+    let round6 = |v: f64| (v * 1e6).round() / 1e6 + 0.0;
+    let log_h_ref = round6(x[1]);
+    let shift = [round6(x[0] - x[1]), 0.0, round6(x[2] - x[1])];
+    if let Some((_, ref_slot)) = &mut pack.exposure {
+        *ref_slot = log_h_ref;
+    }
+    pack.layer_shift = Some(shift);
+
+    // 记进说明：三层锚点的中灰、手册字面的中灰（偏色、Status A 三层差）。
+    let anchors: [f64; 3] = std::array::from_fn(|k| log_h_ref + shift[k]);
+    let rgb = gray_rgb(anchors);
     let white = scan(model, [0.0; 3]).xyz;
-    let lab_mid = lab(scanned.xyz, white);
-    let de_neutral = delta_e00(lab_mid, [lab_mid[0], 0.0, 0.0]);
+    let products = spectral::products(&STATUS_A);
+    let base = pack.dmin.unwrap_or([0.0; COUNT]);
+    let base_density = integral_densities(&products, &base);
+    let status_a = |c: [f64; 3]| -> [f64; 3] {
+        let d = integral_densities(&products, &spectral_density(&base, &pack.dye, c));
+        std::array::from_fn(|k| d[k] - base_density[k])
+    };
+    let log_h: [f64; 3] = std::array::from_fn(|k| e_log[k] - MIDDLE_GRAY.log10() + anchors[k]);
+    let d_neutral = status_a(curve_lookup(&model.negative_curve, log_h));
+    let c_literal = curve_lookup(
+        &model.negative_curve,
+        std::array::from_fn(|k| e_log[k] - MIDDLE_GRAY.log10() + literal),
+    );
+    let d_literal = status_a(c_literal);
+    let lab_literal = lab(scan(model, c_literal).xyz, white);
+    let de_literal = delta_e00(lab_literal, [lab_literal[0], 0.0, 0.0]);
     let iso_note = pack.iso_speed.map_or_else(String::new, |iso| {
         let iso_hm = (10.0 / iso).log10();
         format!(
-            "；ISO 2240 经验点 lg(10/{iso:.0}) = {iso_hm:.3}，差 {:+.3} lg",
-            solved - iso_hm
+            "；ISO 2240 经验点 lg(10/{iso:.0}) = {iso_hm:.3}，绿层锚点差 {:+.3} lg",
+            log_h_ref - iso_hm
         )
     });
     pack.notes.push(format!(
-        "曝光锚定（胶片模型规格第 21.1 节，D-39）：单一标量 log_h_ref = {solved:.6}（由 0 档 18% 灰输出 Rec.2020 亮度 Y = 0.18 自动反求，实测 Y = {y_out:.6}，RGB = [{:.4}, {:.4}, {:.4}]，保留原厂白平衡 CIE a* = {:+.2}、b* = {:+.2}、中性 ΔE00 = {:.2}{iso_note}）。",
-        scanned.rgb[0], scanned.rgb[1], scanned.rgb[2], lab_mid[1], lab_mid[2], de_neutral,
+        "曝光锚定（胶片模型规格第 21.1 节，2026-12-04 修订 D-39）：三层各一个锚点，由 0 档 18% 灰在 D65 观看、片基白归一下输出 (0.18, 0.18, 0.18)（视觉中性、Rec.2020 亮度 0.18）反求（牛顿法 {iterations} 次），log_h_ref = {log_h_ref}（绿层），layer_shift = [{}, 0, {}]（红、蓝层相对绿层在曝光轴上的平移，相当于镜头前一片 CC 滤镜；曲线形状、Dmin、Dmax 不变），实测 RGB = [{:.6}, {:.6}, {:.6}]；中灰的 Status A 净密度三层差 R−G {:+.3}、B−G {:+.3}（D65 视觉中性要的平衡）。手册字面（三层同一锚点 {:.6}，亮度 0.18）：Status A 三层差 R−G {:+.3}、B−G {:+.3}，CIE a* = {:+.2}、b* = {:+.2}，对中性 ΔE00 = {:.2}{iso_note}。",
+        shift[0],
+        shift[2],
+        rgb[0],
+        rgb[1],
+        rgb[2],
+        d_neutral[0] - d_neutral[1],
+        d_neutral[2] - d_neutral[1],
+        literal,
+        d_literal[0] - d_literal[1],
+        d_literal[2] - d_literal[1],
+        lab_literal[1],
+        lab_literal[2],
+        de_literal,
     ));
+    model.log_h_ref = log_h_ref;
+    model.layer_shift = shift;
     Ok(())
 }
 
@@ -829,7 +925,8 @@ fn calibrate_reversal_log_h_ref(pack: &mut Pack, model: &mut FilmModel) -> Resul
 fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     let target = pack.mtf_target.clone().context("相机胶片没有 MTF")?;
     const STEP: f64 = 0.005;
-    let x = model.log_h_ref;
+    // 中灰的正常曝光点：反转片三层各一个锚点（规格第 21.1 节），别的三层相同。
+    let x = model.log_h_anchors();
     let is_rev = pack.kind == StockKind::Reversal;
     let c_max = model.c_max;
     let sp = pack.spatial.as_mut().context("相机胶片没有空间参数")?;
@@ -837,8 +934,8 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
         let u = (c / c_max[k]).clamp(0.0, 1.0);
         if is_rev { 1.0 - u } else { u }
     };
-    let hi = curve_lookup(&model.negative_curve, [x + STEP; 3]);
-    let lo = curve_lookup(&model.negative_curve, [x - STEP; 3]);
+    let hi = curve_lookup(&model.negative_curve, x.map(|v| v + STEP));
+    let lo = curve_lookup(&model.negative_curve, x.map(|v| v - STEP));
     let beta: [f64; 3] = std::array::from_fn(|k| {
         let r_hi = hill_release(dev(hi[k], k), sp.dir_kappa[k], sp.dir_gamma);
         let r_lo = hill_release(dev(lo[k], k), sp.dir_kappa[k], sp.dir_gamma);
@@ -918,12 +1015,10 @@ fn calibrate_reversal_grain(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     } else {
         (1.0, "高于最小密度 1.0（净视觉密度 1.000）".to_string())
     };
-    let (curves, c_star, k) = grain::siedentopf_reversal(
-        &dyes,
-        model.negative_curve.values.iter().rev(),
-        target_net,
-        target.rms,
-    )?;
+    // 沿引擎里的中灰（三层锚点错开时三层的 lg H 也错开，规格第 21.1 节）。
+    let gray = grain::gray_line(model);
+    let (curves, c_star, k) =
+        grain::siedentopf_reversal(&dyes, gray.iter().rev(), target_net, target.rms)?;
     let granularity = pack.granularity.as_mut().context("反转片没有颗粒度")?;
     granularity.curves = curves;
     pack.notes.push(format!(
@@ -1138,6 +1233,13 @@ fn render(pack: &Pack, data_version: &str) -> String {
         let _ = writeln!(out, "\n[exposure]");
         let _ = writeln!(out, "illuminant = {}", string(illuminant));
         let _ = writeln!(out, "log_h_ref = {log_h_ref}");
+        if let Some(shift) = &pack.layer_shift {
+            let _ = writeln!(
+                out,
+                "layer_shift = [{}, {}, {}]",
+                shift[0], shift[1], shift[2]
+            );
+        }
     }
     render_body(&mut out, pack);
     out

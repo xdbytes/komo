@@ -35,7 +35,7 @@ use spektrum_core::pipeline::Size;
 
 use super::{Outcome, Pair, measured};
 use crate::check::read_csv;
-use crate::pack::grain::{Dyes, at_visual_density, visual_product};
+use crate::pack::grain::{Dyes, at_visual_density, gray_line, visual_product};
 use crate::pack::{Curve, at};
 
 /// 灰块的净密度（VISION3，绿层 Status M）。
@@ -191,13 +191,16 @@ fn net_densities(products: &[Spectrum; 3], dyes: &Dyes, c: [f64; 3]) -> [f64; 3]
 }
 
 /// 中灰曲线上第一个满足 `net(c) ≥ target` 的地方的 lg H（相邻两点线性插值）；反转片反向遍历（从高曝光 c = 0 起）。
+///
+/// 横坐标是公共的 `s`（场景的灰在第 k 层落在 `s + δ_k`，见 [`gray_line`]），`render_gray` 按它换回场景的灰。
 fn gray_at(pair: &Pair, net: impl Fn([f64; 3]) -> f64, target: f64) -> Option<f64> {
     let curve = &pair.model.negative_curve;
+    let gray = gray_line(&pair.model);
     let last = (curve.values.len() - 1) as f64;
     let x = |n: usize| curve.range[0] + (curve.range[1] - curve.range[0]) * n as f64 / last;
     if pair.negative.kind.is_reversal() {
         let mut previous: Option<(usize, f64)> = None;
-        for (n, &c) in curve.values.iter().enumerate().rev() {
+        for (n, &c) in gray.iter().enumerate().rev() {
             let d = net(c);
             if let Some((n0, d0)) = previous
                 && d0 <= target
@@ -211,7 +214,7 @@ fn gray_at(pair: &Pair, net: impl Fn([f64; 3]) -> f64, target: f64) -> Option<f6
         return None;
     }
     let mut previous: Option<f64> = None;
-    for (n, &c) in curve.values.iter().enumerate() {
+    for (n, &c) in gray.iter().enumerate() {
         let d = net(c);
         if let Some(d0) = previous
             && d0 <= target
@@ -232,7 +235,8 @@ fn mean_std(values: &[f64]) -> (f64, f64) {
     (mean, variance.sqrt())
 }
 
-/// 引擎渲染一块 lg H 处的均匀灰（负片染料量）。
+/// 引擎渲染一块 lg H 处的均匀灰（负片染料量）。`log_h` 是 [`gray_at`] 的公共横坐标：第 k 层落在
+/// `log_h + δ_k`（只有反转片 δ 不为 0，胶片模型规格第 21.1 节）。
 fn render_gray(pair: &Pair, size: Size, log_h: f64) -> Vec<[f64; 3]> {
     let model = &pair.model;
     let gray = 0.18 * 10f64.powf(log_h - model.log_h_ref);
@@ -555,11 +559,7 @@ pub fn check(pair: &Pair, target: &Target) -> Outcome {
                 1.0
             };
             let c = if pair.negative.kind.is_reversal() {
-                at_visual_density(
-                    &dyes,
-                    pair.model.negative_curve.values.iter().rev(),
-                    target_net,
-                )
+                at_visual_density(&dyes, gray_line(&pair.model).iter().rev(), target_net)
             } else {
                 at_visual_density(&dyes, pair.model.negative_curve.values.iter(), target_net)
             };

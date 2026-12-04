@@ -38,7 +38,7 @@ pub const TONE_LIMIT: f64 = 100.0;
 pub const COLOR_DEPTH_LIMIT: f64 = 100.0;
 /// 三层有效曝光的下限：黑（E = 0）的 lg 按它取（第 4.4 节）。
 pub const MIN_EXPOSURE: f64 = 1e-10;
-/// 反转片 SDR 高光肩部滚降拐点（规格第 21.6 节）：`x ≤ 0.82` 逐位不变，保留原厂白平衡（D-39）。
+/// 反转片 SDR 高光肩部滚降拐点（规格第 21.6 节）：`x ≤ 0.82` 逐位不变，0 档中灰（0.18）不受影响（D-39）。
 pub const REVERSAL_SHOULDER_KNEE: f64 = 0.82;
 /// 反转片 SDR 高光肩部余量 `1 − k`（规格第 21.6 节）。
 pub const REVERSAL_SHOULDER_HEADROOM: f64 = 1.0 - REVERSAL_SHOULDER_KNEE;
@@ -393,23 +393,24 @@ pub fn negative_exposure_wb(
     wb: Option<&Mat3>,
     x: [f64; 3],
 ) -> [f64; 4] {
-    let offset = model.log_h_ref - MIDDLE_GRAY.log10();
+    // 第 21.1 节：反转片三层各一个锚点；负片、黑白三层相同。第 4 青感层（只有负片）用公共的 lgH_ref。
+    let offsets = model.log_h_offsets();
     let e = linear_exposure_wb(model, exposure, filter, wb, x);
     let cl = if model.has_donor {
-        e[3].max(MIN_EXPOSURE).log10() + offset
+        e[3].max(MIN_EXPOSURE).log10() + (model.log_h_ref - MIDDLE_GRAY.log10())
     } else {
         0.0
     };
     [
-        e[0].max(MIN_EXPOSURE).log10() + offset,
-        e[1].max(MIN_EXPOSURE).log10() + offset,
-        e[2].max(MIN_EXPOSURE).log10() + offset,
+        e[0].max(MIN_EXPOSURE).log10() + offsets[0],
+        e[1].max(MIN_EXPOSURE).log10() + offsets[1],
+        e[2].max(MIN_EXPOSURE).log10() + offsets[2],
         cl,
     ]
 }
 
-/// 规格 4.1、4.4：负片三层的 lg H。E_k = 2^ev · s · bilerp(T_k)，lgH_k = lg E_k + lgH_ref − lg 0.18；
-/// E_k 不小于 [`MIN_EXPOSURE`]。
+/// 规格 4.1、4.4、21.1：负片三层的 lg H。E_k = 2^ev · s · bilerp(T_k)，lgH_k = lg E_k + lgH_ref + δ_k − lg 0.18
+/// （δ_k 只有反转片不为 0，见 [`FilmModel::log_h_offsets`]）；E_k 不小于 [`MIN_EXPOSURE`]。
 pub fn negative_exposure(model: &FilmModel, exposure: f64, x: [f64; 3]) -> [f64; 3] {
     negative_exposure_filtered(model, exposure, BwFilter::None, x)
 }
@@ -1149,6 +1150,8 @@ pub fn trace_negative_image_with_stats(
         linear_e_cl.clone()
     };
 
+    // 第 21.1 节：三层各自的偏移（反转片三层锚点）；第 4 青感层用公共的 lgH_ref。
+    let offsets = model.log_h_offsets();
     let offset = model.log_h_ref - MIDDLE_GRAY.log10();
     let w_usize = size.width as usize;
     let mut scattered_log_h = Vec::with_capacity(pixels.len());
@@ -1169,7 +1172,8 @@ pub fn trace_negative_image_with_stats(
                     e[k] += hal_gain[k] * overflow;
                 }
             }
-            let log_h = e.map(|v| v.max(MIN_EXPOSURE).log10() + offset);
+            let log_h: [f64; 3] =
+                std::array::from_fn(|k| e[k].max(MIN_EXPOSURE).log10() + offsets[k]);
             let lh_cl = if model.has_donor {
                 e_scat_cl[idx].max(MIN_EXPOSURE).log10() + offset
             } else {

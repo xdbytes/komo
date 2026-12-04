@@ -100,6 +100,8 @@ pub(super) struct NegativeModel {
     /// 黑白负片：三层相同、单色颗粒（第 22.1、22.6 节）。
     pub mono: bool,
     pub log_h_ref: f64,
+    /// 反转片三层锚点相对 `log_h_ref` 的平移（第 21.1 节）；别的种类是 0。
+    pub layer_shift: [f64; 3],
     /// 各层中灰曲线最大染料量 `c_max[j]`（用于计算归一化第一阶段显影度 `a_j`，第 24.2 节）。
     pub c_max: [f64; 3],
     /// 是否启用第 4 青感捐助层（第 24.3 节）。
@@ -114,6 +116,11 @@ pub(super) struct NegativeModel {
 }
 
 impl NegativeModel {
+    /// 同 [`FilmModel::log_h_offsets`]：L1 的 lg H 偏移 `lgH_ref + δ_k − lg 0.18`（第 4.4、21.1 节）。
+    pub fn log_h_offsets(&self) -> [f64; 3] {
+        std::array::from_fn(|k| self.log_h_ref + self.layer_shift[k] - MIDDLE_GRAY.log10())
+    }
+
     /// 曝光表、染料量曲线、前向中性补偿表、颗粒度表。`stock` 不是相机胶片（负片或反转片）时报错。
     pub fn build(stock: &FilmStock) -> Result<Self, ModelError> {
         if !stock.kind.is_camera_film() {
@@ -139,7 +146,13 @@ impl NegativeModel {
         let c_max = max_dye_amounts(&curve);
         let is_reversal = stock.kind == StockKind::Reversal;
         let has_donor = stock.donor_sensitivity.is_some() && spatial.donor.is_some();
-        let neutral_comp = neutral_comp_curve(&curve, c_max, is_reversal, &spatial);
+        let neutral_comp = neutral_comp_curve(
+            &curve,
+            c_max,
+            is_reversal,
+            &spatial,
+            exposure_settings.layer_shift,
+        );
         let granularity = Arc::new(granularity_lut(gran_data));
         let grain = GrainTileCache::new(GrainRecipe::build(
             &stock.id,
@@ -153,6 +166,7 @@ impl NegativeModel {
             kind: stock.kind,
             mono,
             log_h_ref: exposure_settings.log_h_ref,
+            layer_shift: exposure_settings.layer_shift,
             c_max,
             has_donor,
             exposure: Arc::new(ExposureTables::new(stock)),
@@ -185,7 +199,13 @@ impl NegativeModel {
         let c_max = max_dye_amounts(&curve);
         let is_reversal = stock.kind == StockKind::Reversal;
         let has_donor = stock.donor_sensitivity.is_some() && spatial.donor.is_some();
-        let neutral_comp = neutral_comp_curve(&curve, c_max, is_reversal, &spatial);
+        let neutral_comp = neutral_comp_curve(
+            &curve,
+            c_max,
+            is_reversal,
+            &spatial,
+            exposure_settings.layer_shift,
+        );
         let granularity = Arc::new(granularity_lut(gran_data));
         let grain = GrainTileCache::new(GrainRecipe::build(
             &stock.id,
@@ -199,6 +219,7 @@ impl NegativeModel {
             kind: stock.kind,
             mono,
             log_h_ref: exposure_settings.log_h_ref,
+            layer_shift: exposure_settings.layer_shift,
             c_max,
             has_donor,
             exposure: Arc::new(ExposureTables::new(stock)),
@@ -402,6 +423,8 @@ pub struct FilmModel {
     pub mono: bool,
     /// 相机胶片的正常曝光点（第 4.4、21.1 节）。
     pub log_h_ref: f64,
+    /// 反转片三层锚点相对 `log_h_ref` 的 lg H 平移（第 21.1 节，2026-12-04 修订 D-39）；别的种类是 0。
+    pub layer_shift: [f64; 3],
     /// 各层中灰染料量曲线最大值 `c_max`（用于归一化显影度 `a_j`，第 24.2 节）。
     pub c_max: [f64; 3],
     /// 是否启用第 4 青感捐助层（第 24.3 节）。
@@ -431,6 +454,19 @@ pub struct FilmModel {
 }
 
 impl FilmModel {
+    /// 三层的锚点 `lgH_ref + δ_k`（第 4.4、21.1 节）：0 档的 18% 灰在第 k 层落在特性曲线横轴上的 lg H。
+    /// 负片、黑白负片三层都是 `log_h_ref`。
+    pub fn log_h_anchors(&self) -> [f64; 3] {
+        std::array::from_fn(|k| self.log_h_ref + self.layer_shift[k])
+    }
+
+    /// L1 的 lg H 偏移 `lgH_ref + δ_k − lg 0.18`（第 4.4、21.1 节）：`lgH_k = lg E_k + 偏移_k`。
+    /// 负片、黑白负片三层相同，和 `log_h_ref − lg 0.18` 逐位相同。
+    pub fn log_h_offsets(&self) -> [f64; 3] {
+        self.log_h_anchors()
+            .map(|anchor| anchor - MIDDLE_GRAY.log10())
+    }
+
     /// 是否为反转片直扫模型（无印放阶段）。
     pub fn is_direct_scan(&self) -> bool {
         matches!(self.output, PrintOutput::DirectScan)
@@ -569,6 +605,7 @@ impl FilmModel {
             kind: StockKind::Negative,
             mono: false,
             log_h_ref: negative_model.log_h_ref,
+            layer_shift: negative_model.layer_shift,
             c_max: negative_model.c_max,
             has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
@@ -600,6 +637,7 @@ impl FilmModel {
             kind: StockKind::Negative,
             mono: false,
             log_h_ref: negative_model.log_h_ref,
+            layer_shift: negative_model.layer_shift,
             c_max: negative_model.c_max,
             has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
@@ -664,6 +702,7 @@ impl FilmModel {
             kind: StockKind::Negative,
             mono: false,
             log_h_ref: negative_model.log_h_ref,
+            layer_shift: negative_model.layer_shift,
             c_max: negative_model.c_max,
             has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
@@ -698,6 +737,7 @@ impl FilmModel {
             kind: StockKind::Reversal,
             mono: false,
             log_h_ref: negative_model.log_h_ref,
+            layer_shift: negative_model.layer_shift,
             c_max: negative_model.c_max,
             has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
@@ -728,6 +768,7 @@ impl FilmModel {
             kind: StockKind::Reversal,
             mono: false,
             log_h_ref: negative_model.log_h_ref,
+            layer_shift: negative_model.layer_shift,
             c_max: negative_model.c_max,
             has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
@@ -759,6 +800,7 @@ impl FilmModel {
             kind: StockKind::BwNegative,
             mono: true,
             log_h_ref: negative_model.log_h_ref,
+            layer_shift: negative_model.layer_shift,
             c_max: negative_model.c_max,
             has_donor: negative_model.has_donor,
             exposure: negative_model.exposure.clone(),
@@ -1602,6 +1644,12 @@ pub fn hill_release(a: f64, kappa: f64, gamma_r: f64) -> f64 {
     ag / (ag + kappa * bg)
 }
 
+/// 归一化显影度 `a = c / c_max`（夹到 [0, 1]），反转片取 `1 − a`（第 24.2 节）。
+fn c_frac(c: f64, c_max: f64, is_reversal: bool) -> f64 {
+    let frac = (c / c_max).clamp(0.0, 1.0);
+    if is_reversal { 1.0 - frac } else { frac }
+}
+
 /// 各层中灰染料量曲线的最大值 `c_max[j]`（下限 `1e-9` 防除零）。
 pub fn max_dye_amounts(curve: &DyeCurve) -> [f64; 3] {
     std::array::from_fn(|j| {
@@ -1616,16 +1664,63 @@ pub fn max_dye_amounts(curve: &DyeCurve) -> [f64; 3] {
 
 /// 规格 24.2：在 `negative_curve` 同 4096 点等间隔网格 `[x0, x1]` 上预计算前向中性补偿表
 /// `N_j(x) = Σ_k A_jk r_k(a_gray,k(x)) + B_j r_CL(a_gray,CL(x))`。
+///
+/// 反转片三层锚点错开（`layer_shift` 不全为 0，第 21.1 节）时，沿引擎里的中灰建：第 j 层在 x 时第 k 层在
+/// `x − δ_j + δ_k`，`N_j(x) = Σ_k A_jk r_k(C_k(x − δ_j + δ_k))`，大面积中灰上 DIR 照样严格抵消（第 24.2 节）。
+/// 全为 0 时和原来逐位相同。
 pub fn neutral_comp_curve(
     negative_curve: &DyeCurve,
     c_max: [f64; 3],
     is_reversal: bool,
     spatial: &SpatialParams,
+    layer_shift: [f64; 3],
 ) -> NeutralCompCurve {
     let a_mat = &spatial.dir_matrix;
     let kappa = spatial.dir_kappa;
     let gamma_r = spatial.dir_gamma;
     let donor = spatial.donor;
+    if layer_shift != [0.0; 3] {
+        let release =
+            |k: usize, c: f64| hill_release(c_frac(c, c_max[k], is_reversal), kappa[k], gamma_r);
+        let last = (negative_curve.values.len() - 1) as f64;
+        let [x0, x1] = negative_curve.range;
+        let values = negative_curve
+            .values
+            .iter()
+            .enumerate()
+            .map(|(n, node)| {
+                let x = x0 + (x1 - x0) * n as f64 / last;
+                std::array::from_fn(|j| {
+                    let r: [f64; 3] = std::array::from_fn(|k| {
+                        let c = if k == j {
+                            node[k]
+                        } else {
+                            reference::curve_lookup_channel(
+                                negative_curve,
+                                k,
+                                x - layer_shift[j] + layer_shift[k],
+                            )
+                        };
+                        release(k, c)
+                    });
+                    let donor_term = donor.map_or(0.0, |d| {
+                        let c = reference::curve_lookup_channel(
+                            negative_curve,
+                            1,
+                            x - layer_shift[j] + layer_shift[1],
+                        );
+                        d.weights[j]
+                            * hill_release(c_frac(c, c_max[1], is_reversal), d.kappa, gamma_r)
+                    });
+                    a_mat[j][0] * r[0] + a_mat[j][1] * r[1] + a_mat[j][2] * r[2] + donor_term
+                })
+            })
+            .collect();
+        return NeutralCompCurve {
+            range: negative_curve.range,
+            values,
+        };
+    }
     let values = negative_curve
         .values
         .iter()

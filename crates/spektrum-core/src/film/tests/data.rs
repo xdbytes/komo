@@ -198,10 +198,19 @@ pub fn synthetic_reversal_toml() -> String {
     char_tbl.insert("blue".into(), make_curve(3.50, 0.16, -1.00, 2.15));
     table.insert("characteristic".into(), toml::Value::Table(char_tbl));
 
-    // 单一标量曝光锚点。
+    // 三层锚点（第 21.1 节，修订 D-39）：绿层 -0.72，红、蓝层各自在曝光轴上平移，量级和 7 款真反转片相当，
+    // 让 GPU 逐级对比、分块零接缝和均匀灰阶 DIR 不变性都走三层错开的路径（含沿错开的中灰建的中性补偿表）。
     let exposure = table["exposure"].as_table_mut().unwrap();
     exposure.insert("illuminant".into(), "D55".into());
     exposure.insert("log_h_ref".into(), toml::Value::Float(-0.72));
+    exposure.insert(
+        "layer_shift".into(),
+        toml::Value::Array(vec![
+            toml::Value::Float(0.06),
+            toml::Value::Float(0.0),
+            toml::Value::Float(-0.09),
+        ]),
+    );
 
     // 正片量级空间与 DIR 参数（斜率 ~2× 时保证 g'(x) = 1 - Σ A_ji |c'_i| > 0）。
     let spatial = table["spatial"].as_table_mut().unwrap();

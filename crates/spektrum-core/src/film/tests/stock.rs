@@ -549,6 +549,66 @@ fn reversal_parses_resolves_and_trims_caches() {
     assert_eq!(library.cached_negatives(), 0);
 }
 
+/// 反转片三层锚点 `[exposure] layer_shift`（film-data.md 第 3.5 节，胶片模型规格第 21.1 节，修订 D-39）：
+/// 解析、不写是 0、只有反转片能写、数值和锚点范围的检查。
+#[test]
+fn reversal_layer_shift_parses_and_validates() {
+    let rev_toml = data::synthetic_reversal_toml();
+    let exposure = FilmStock::from_toml(&rev_toml).unwrap().exposure.unwrap();
+    assert_eq!(exposure.layer_shift, [0.06, 0.0, -0.09]);
+    assert_eq!(exposure.anchors(), [-0.72 + 0.06, -0.72, -0.72 - 0.09]);
+
+    let edit = |text: &str, log_h_ref: Option<f64>, shift: Option<[f64; 3]>| {
+        let mut table: toml::Table = text.parse().unwrap();
+        let exposure = table["exposure"].as_table_mut().unwrap();
+        if let Some(v) = log_h_ref {
+            exposure.insert("log_h_ref".into(), toml::Value::Float(v));
+        }
+        match shift {
+            Some(shift) => {
+                exposure.insert(
+                    "layer_shift".into(),
+                    toml::Value::Array(shift.into_iter().map(toml::Value::Float).collect()),
+                );
+            }
+            None => {
+                exposure.remove("layer_shift");
+            }
+        }
+        FilmStock::from_toml(&toml::to_string(&table).unwrap())
+    };
+
+    // 不写是 0：格式第 4 版原有的反转片包照常读，语义是三层同一个锚点。
+    let plain = edit(&rev_toml, None, None).unwrap().exposure.unwrap();
+    assert_eq!(plain.layer_shift, [0.0; 3]);
+    assert_eq!(plain.anchors(), [-0.72; 3]);
+
+    // 只有反转片能写：彩色负片、黑白负片写了（哪怕全 0）都报错。
+    for text in [data::PORTRA_400, data::TRI_X_400] {
+        assert_eq!(
+            key(edit(text, None, Some([0.0; 3])).unwrap_err()),
+            "exposure.layer_shift"
+        );
+    }
+    // 不是有限数、绝对值超过 0.5、锚点出了这一层特性曲线的范围（合成反转片的横轴是 [−3, 1]）。
+    for (log_h_ref, shift) in [
+        (None, [f64::NAN, 0.0, 0.0]),
+        (None, [0.0, 0.0, 0.51]),
+        (None, [-0.500_001, 0.0, 0.0]),
+        (Some(0.8), [0.0, 0.0, 0.3]),
+        (Some(-2.9), [-0.2, 0.0, 0.0]),
+    ] {
+        assert_eq!(
+            key(edit(&rev_toml, log_h_ref, Some(shift)).unwrap_err()),
+            "exposure.layer_shift",
+            "{log_h_ref:?} {shift:?}"
+        );
+    }
+    // 边界上可以：±0.5，锚点正好落在曲线端点。
+    assert!(edit(&rev_toml, None, Some([0.5, 0.0, -0.5])).is_ok());
+    assert!(edit(&rev_toml, Some(0.5), Some([0.5, 0.0, 0.0])).is_ok());
+}
+
 #[test]
 fn format4_dir_and_donor_validation() {
     use crate::film::spectral::COUNT;

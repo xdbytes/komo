@@ -8,7 +8,8 @@
 // 规格：docs/specs/film-model.md 第 4、11、19、24、26、27 节；f64 参考实现：reference.rs、spatial.rs、grain.rs。
 
 struct NegativeParams {
-    // x：2^ev；y：lgH_ref − lg 0.18；z：DIR 强度倍率 s_dir；w：颗粒强度倍率 s_grain。
+    // x：2^ev；y：lgH_ref − lg 0.18（第 4 青感层用；三层用 log_h_offset）；z：DIR 强度倍率 s_dir；
+    // w：颗粒强度倍率 s_grain。
     l1: vec4<f32>,
     // 中灰染料量曲线 C_gray：x = x0，y = (4095) / (x1 - x0)，z = is_reversal（反转片 1，负片 0），w = dir_gamma。
     curve: vec4<f32>,
@@ -29,6 +30,9 @@ struct NegativeParams {
     bw: vec4<u32>,
     // 第 27.1 节：入片前白平衡 M_WB 逐行（.xyz）；wb_rows[0].w > 0.5 时才做，否则原样（逐位恒等）。
     wb_rows: array<vec4<f32>, 3>,
+    // 第 21.1 节：三层各自的 lg H 偏移 lgH_ref + δ_k − lg 0.18（.xyz，反转片三层锚点；负片、黑白三层都等于
+    // l1.y）；w 不用。第 4 青感层用 l1.y。
+    log_h_offset: vec4<f32>,
 }
 
 struct ConvolveParams {
@@ -386,7 +390,7 @@ fn scatter_blend_c0(@builtin(global_invocation_id) id: vec3<u32>) {
         let hal = sample_halation(id.xy + params.tile_info.xy).x;
         e = e + params.hal_weight.xyz * max(hal - halation_psi(e.x), 0.0);
     }
-    let log_h = lg(max(e, vec3<f32>(MIN_EXPOSURE))) + params.l1.y;
+    let log_h = lg(max(e, vec3<f32>(MIN_EXPOSURE))) + params.log_h_offset.xyz;
     let has_donor = params.inv_cmax.w > 0.5;
     let log_h_cl = select(0.0, log2(max(e4.w, MIN_EXPOSURE)) * LOG10_2 + params.l1.y, has_donor);
     let t = curve_taps(log_h, vec3<f32>(params.curve.x), vec3<f32>(params.curve.y), CURVE_POINTS);

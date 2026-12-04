@@ -2,7 +2,7 @@
 //!
 //! 散射半径、DIR 扩散和 DIR 对角项都是 `spektrum-digitize pack` 由手册 MTF 拟合的（D-35），层间项
 //! 是手写的。这里用引擎的 f64 参考实现（`trace_negative_image`）走一遍中性正弦靶，按染料量的调制
-//! 换回有效曝光的调制（除以中灰处染料量曲线的斜率），和手册的 MTF 比：拟合用的是线性化的连续模型，
+//! 换回有效曝光的调制（除以同样幅度的正弦在大面积上给出的染料量振幅），和手册的 MTF 比：拟合用的是线性化的连续模型，
 //! 这一项确认引擎在几个渲染尺度上实际给出的锐度和手册一致（2026-11-25 复核前，DIR 强度是手写的，
 //! 4500 万像素上引擎比手册锐最多 49 个百分点；同日把散射核改成像素区间积分，规格第 19.2 节）。光晕
 //! 不算：它的半径、权重是手定的，不是由 MTF 拟合的。
@@ -176,16 +176,34 @@ pub fn engine_mtf(model: &FilmModel, width: u32, f: f64) -> [f64; 3] {
         ..FilmParams::default()
     };
     let trace = trace_negative_image(model, &params, size, &pixels);
-    const STEP: f64 = 0.005;
-    let x = model.log_h_ref;
-    let hi = curve_lookup(&model.negative_curve, [x + STEP; 3]);
-    let lo = curve_lookup(&model.negative_curve, [x - STEP; 3]);
+    let large_area = large_area_amplitude(model);
     std::array::from_fn(|k| {
-        let gamma = ((hi[k] - lo[k]) / (2.0 * STEP)).abs();
         let samples: Vec<(f64, f64)> = (MARGIN..width - MARGIN)
             .map(|x| (phase(x), trace.c_out[x as usize][k]))
             .collect();
-        100.0 * amplitude(&samples) / (gamma * AMPLITUDE)
+        100.0 * amplitude(&samples) / large_area[k]
+    })
+}
+
+/// 同样幅度的正弦曝光在大面积上（没有空间效应）给出的染料量基频振幅：三层同时在各自的锚点上按
+/// `AMPLITUDE` 摆动（大面积中灰上 DIR 和前向中性补偿抵消，胶片模型规格第 24.2 节），直接查染料量曲线。
+/// 用它换回有效曝光的调制，和手册“按大面积特性曲线换算”的做法一致；中灰处 ±0.005 的中心差分斜率
+/// 只是它在幅度趋于 0 时的极限，数字化曲线在锚点附近斜率有变化时两者差 0–2.5%（2026-12-04 实测：
+/// 最大是 Fujicolor C200 的红、蓝层；反转片三层锚点错开后 Velvia 100 红层 +0.48%）。
+fn large_area_amplitude(model: &FilmModel) -> [f64; 3] {
+    const SAMPLES: usize = 1024;
+    // 正弦靶的平均是 0 档的灰：第 k 层在它的锚点上（反转片三层各一个，胶片模型规格第 21.1 节）。
+    let x = model.log_h_anchors();
+    let samples: Vec<(f64, [f64; 3])> = (0..SAMPLES)
+        .map(|i| {
+            let phi = 2.0 * PI * (i as f64 + 0.5) / SAMPLES as f64;
+            let d = AMPLITUDE * phi.sin();
+            (phi, curve_lookup(&model.negative_curve, x.map(|v| v + d)))
+        })
+        .collect();
+    std::array::from_fn(|k| {
+        let layer: Vec<(f64, f64)> = samples.iter().map(|&(phi, c)| (phi, c[k])).collect();
+        amplitude(&layer)
     })
 }
 

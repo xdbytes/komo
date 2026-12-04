@@ -52,8 +52,8 @@ pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
 pub(super) const WORKGROUP_SIZE: u32 = 8;
 
-/// `NegativeParams` 的大小：14 个 vec4（224 字节）。
-const NEGATIVE_PARAMS_SIZE: u64 = 14 * 16;
+/// `NegativeParams` 的大小：15 个 vec4（240 字节）。
+const NEGATIVE_PARAMS_SIZE: u64 = 15 * 16;
 /// `ConvolveParams` 的大小：1 个 vec4<u32> + 65 个 vec4<f32>（1056 字节）。
 const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `HalationParams` 的大小：2 个 vec4 + 65 个 vec4<f32>（1072 字节）。
@@ -1080,6 +1080,12 @@ fn negative_params_bytes(
     };
     for v in wb_rows.iter().flatten() {
         bytes.extend_from_slice(&(*v as f32).to_le_bytes());
+    }
+    // 第 21.1 节：三层各自的 lg H 偏移 lgH_ref + δ_k − lg 0.18（反转片三层锚点；负片、黑白三层相同，
+    // 和 l1.y 逐位相同）。
+    let offsets = negative.log_h_offsets();
+    for v in [offsets[0], offsets[1], offsets[2], 0.0] {
+        bytes.extend_from_slice(&(v as f32).to_le_bytes());
     }
     debug_assert_eq!(bytes.len() as u64, NEGATIVE_PARAMS_SIZE);
     bytes

@@ -151,15 +151,23 @@ fn print_from_spectrum(
         .as_ref()
         .expect("负片的胶片包都有 [exposure]");
     let light = exposure.illuminant.spectrum();
-    let offset = exposure.log_h_ref - MIDDLE_GRAY.log10();
-    let layer_log_h = |sens: &Spectrum| -> f64 {
+    // 第 21.1 节：反转片三层各一个锚点（第 4 青感层只有负片，用公共的 lgH_ref）。
+    let offsets = exposure
+        .anchors()
+        .map(|anchor| anchor - MIDDLE_GRAY.log10());
+    let layer_log_h = |sens: &Spectrum, offset: f64| -> f64 {
         let s: Vec<f64> = (0..COUNT).map(|i| light[i] * 10f64.powf(sens[i])).collect();
         let num: f64 = (0..COUNT).map(|i| reflectance[i] * s[i]).sum();
         let den: f64 = s.iter().sum();
         (params.exposure.exp2() * num / den).max(1e-10).log10() + offset
     };
-    let log_h: [f64; 3] = std::array::from_fn(|k| layer_log_h(&pair.negative.sensitivity[k]));
-    let log_h_cl = pair.negative.donor_sensitivity.as_ref().map(layer_log_h);
+    let log_h: [f64; 3] =
+        std::array::from_fn(|k| layer_log_h(&pair.negative.sensitivity[k], offsets[k]));
+    let log_h_cl = pair
+        .negative
+        .donor_sensitivity
+        .as_ref()
+        .map(|sens| layer_log_h(sens, exposure.log_h_ref - MIDDLE_GRAY.log10()));
     let model = &pair.model;
     let c = develop_uniform_patch_with_donor(model, log_h, log_h_cl);
     let xyz = match &model.output {
