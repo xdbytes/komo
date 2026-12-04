@@ -168,10 +168,33 @@ class RawWorker {
   }
 }
 
+/** 编译好的 RAW 模块，按 URL 只编译一次，解码池和照片条缩略图共用。null：浏览器不能跨 Worker 传 Module，各自按 URL 加载。 */
+const compiledModules = new Map<string, Promise<WebAssembly.Module | null>>();
+
+function compiledRawModule(wasmBaseUrl: string): Promise<WebAssembly.Module | null> {
+  const url = `${wasmBaseUrl}wasm/raw/spektrum_web_raw_bg.wasm`;
+  let promise = compiledModules.get(url);
+  if (!promise) {
+    promise = (async () => {
+      try {
+        if (typeof WebAssembly.compileStreaming === 'function') {
+          return await WebAssembly.compileStreaming(fetch(url));
+        }
+        const bytes = await (await fetch(url)).arrayBuffer();
+        return await WebAssembly.compile(bytes);
+      } catch {
+        // MIME 不对、CSP 等：各 Worker 自己按 URL 加载（依赖 HTTP 缓存）；下次再试编译
+        compiledModules.delete(url);
+        return null;
+      }
+    })();
+    compiledModules.set(url, promise);
+  }
+  return promise;
+}
+
 export class RawDecodePool {
   private readonly wasmBaseUrl: string;
-  /** 编译好的模块（只编译一次；浏览器不支持跨 Worker 传 Module 时为 null，各自按 URL 加载）。 */
-  private modulePromise: Promise<WebAssembly.Module | null> | null = null;
   private workers = new Set<RawWorker>();
   /** 预热好的带 Worker（下次 decode 直接用）。 */
   private warm: RawWorker[] = [];
@@ -213,23 +236,7 @@ export class RawDecodePool {
   }
 
   private compiledModule(): Promise<WebAssembly.Module | null> {
-    if (!this.modulePromise) {
-      const url = `${this.wasmBaseUrl}wasm/raw/spektrum_web_raw_bg.wasm`;
-      this.modulePromise = (async () => {
-        try {
-          if (typeof WebAssembly.compileStreaming === 'function') {
-            return await WebAssembly.compileStreaming(fetch(url));
-          }
-          const bytes = await (await fetch(url)).arrayBuffer();
-          return await WebAssembly.compile(bytes);
-        } catch {
-          // MIME 不对、CSP 等：各 Worker 自己按 URL 加载（依赖 HTTP 缓存）
-          this.modulePromise = null;
-          return null;
-        }
-      })();
-    }
-    return this.modulePromise;
+    return compiledRawModule(this.wasmBaseUrl);
   }
 
   private spawn(module: WebAssembly.Module | null): RawWorker {
@@ -535,5 +542,85 @@ export class RawDecodePool {
     } finally {
       releaseCoordinator();
     }
+  }
+}
+
+/** 一张照片条缩略图：RGBA 8 位，已按文件方向转正。 */
+export interface RawThumbnail {
+  width: number;
+  height: number;
+  rgba: ArrayBuffer;
+}
+
+/** 照片条缩略图的 Worker 闲置多久后终止（归还线性内存；下一批再按需创建，模块已编译好）。 */
+const THUMBNAIL_IDLE_MS = 4000;
+
+/**
+ * 照片条缩略图（RAW、DNG、TIFF）：在一个独立的 RAW Worker 里跑 `filmstrip_thumbnail`，和桌面同一条规则
+ * （先按文件结构取内嵌预览并按方向转正，取不到再从原始数据出小图）。
+ * - 独立于解码池：切图时 `terminateNow` 不会打断它，它也不占解码用的 Worker；
+ * - 一次只做一张，排队；闲置 `THUMBNAIL_IDLE_MS` 后终止，崩溃（畸形文件 panic）后下一张换新 Worker。
+ */
+export class RawThumbnailer {
+  private readonly wasmBaseUrl: string;
+  private worker: RawWorker | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private pending = 0;
+
+  constructor(wasmBaseUrl: string) {
+    this.wasmBaseUrl = wasmBaseUrl.replace(/\/?$/, '/');
+  }
+
+  /** 取不到（不认识的格式、文件坏、Worker 崩溃）时是 null。 */
+  thumbnail(file: File, longSide: number): Promise<RawThumbnail | null> {
+    this.pending++;
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+    const run = this.queue.then(() => this.runOne(file, longSide));
+    this.queue = run.catch(() => {});
+    return run.finally(() => {
+      this.pending--;
+      if (this.pending === 0) {
+        this.idleTimer = setTimeout(() => this.stop(), THUMBNAIL_IDLE_MS);
+      }
+    });
+  }
+
+  private async runOne(file: File, longSide: number): Promise<RawThumbnail | null> {
+    if (!this.worker) {
+      const module = await compiledRawModule(this.wasmBaseUrl);
+      const worker = new RawWorker(module, this.wasmBaseUrl, () => {
+        if (this.worker === worker) this.worker = null;
+      });
+      this.worker = worker;
+    }
+    const worker = this.worker;
+    try {
+      await worker.ready;
+      const r = await worker.call({ type: 'thumbnail', file, longSide });
+      if (!r.pixelsBuffer) return null;
+      return {
+        width: Number(r.width),
+        height: Number(r.height),
+        rgba: r.pixelsBuffer as ArrayBuffer,
+      };
+    } catch {
+      // 崩溃的 Worker 已不能再用：终止，下一张换新的
+      if (this.worker === worker) {
+        this.worker = null;
+        worker.terminate(new RawCancelledError());
+      }
+      return null;
+    }
+  }
+
+  private stop() {
+    this.idleTimer = null;
+    if (this.pending > 0 || !this.worker) return;
+    this.worker.terminate(new RawCancelledError());
+    this.worker = null;
   }
 }

@@ -19,6 +19,9 @@
 //! 颜色运算一概不做：DNG 的色彩标签原样放进 [`CameraColor`]，由引擎按 DNG 第 6 章换算
 //! （`SourceColorSpace::from_camera`）。
 //!
+//! 例外是照片条缩略图的退路（[`thumbnail_file`] / [`thumbnail_bytes`]）：没有内嵌预览的 RAW 按块合并出小图，
+//! 颜色调引擎的 f64 参考实现出 sRGB（`thumbnail`）。
+//!
 //! 这一版只收：DNG；颜色通道 3 个（2×2 拜耳阵列或 LinearRaw）；整数采样、位深不超过 16；方形像素。
 //! 浮点 DNG、四色 CFA、单色 DNG 打不开，说明原因。厂商 RAW 只收方形像素的拜耳数据（`vendor`）。
 
@@ -31,6 +34,7 @@ pub mod opcode;
 mod output;
 mod planes;
 mod tags;
+mod thumbnail;
 mod vendor;
 
 #[cfg(test)]
@@ -58,6 +62,7 @@ pub use exif::{RawExif, RawExifGps};
 use opcode::{Skipped, Stage};
 use planes::Planes;
 use tags::{Layout, Mosaic};
+pub use thumbnail::{Thumbnail, thumbnail_bytes, thumbnail_file};
 
 /// 解码好的 RAW（DNG 或 6 品牌主流拜耳 RAW）：交给引擎的像素、相机色彩标签和原图 EXIF。
 pub struct RawPhoto {
@@ -220,12 +225,21 @@ pub(crate) fn decode_file_unrecovered(
     prepared.develop_with(false)
 }
 
-/// `recover` 只管 OpcodeList3 / LinearRaw 在这里就解完的那条路（见 [`develop::develop_image`]）。
-fn prepare_dng_with(
+/// 第 1–4 步做完的 DNG：解压、OpcodeList1、第 5 章线性化、OpcodeList2（缩略图也从这里接着做，`thumbnail`）。
+pub(crate) struct DngStageTwo {
+    /// OpcodeList2 之后的图：拜耳阵列是单平面，LinearRaw 是三平面。
+    pub image: Planes,
+    pub layout: Layout,
+    /// OpcodeList2 的 TrimBounds 裁掉的左、上边。
+    pub trim: [usize; 2],
+    pub orientation: Orientation,
+    pub info: PhotoInfo,
+}
+
+pub(crate) fn dng_stage_two(
     source: &RawSource,
     max_dimension: u32,
-    recover: bool,
-) -> Result<Prepared, RawError> {
+) -> Result<DngStageTwo, RawError> {
     let tiff = GenericTiffReader::new(&mut source.reader(), 0, 0, None, &[])
         .map_err(|error| RawError::Malformed(error.to_string()))?;
     let root = tiff.root_ifd();
@@ -237,7 +251,6 @@ fn prepare_dng_with(
     })?;
     let layout = Layout::read(raw_ifd)?;
     let camera = tags::camera_color(root)?;
-
     // 输出尺寸（默认裁切、方向）在解压之前查。
     let orientation = Orientation::from_code(tags::uint(root, tags::ORIENTATION).unwrap_or(1));
     let [_, _, crop_width, crop_height] = layout.default_crop();
@@ -277,6 +290,28 @@ fn prepare_dng_with(
         camera_name: tags::camera_name(root),
         exif: exif::from_dng_ifd(root),
     };
+    Ok(DngStageTwo {
+        image: stage2,
+        layout,
+        trim,
+        orientation,
+        info,
+    })
+}
+
+/// `recover` 只管 OpcodeList3 / LinearRaw 在这里就解完的那条路（见 [`develop::develop_image`]）。
+fn prepare_dng_with(
+    source: &RawSource,
+    max_dimension: u32,
+    recover: bool,
+) -> Result<Prepared, RawError> {
+    let DngStageTwo {
+        image: stage2,
+        layout,
+        mut trim,
+        orientation,
+        info,
+    } = dng_stage_two(source, max_dimension)?;
     let mut image = match layout.mosaic {
         // 去马赛克之后没有操作：可以分带（D-42 补充三第 4 条）。
         Mosaic::Bayer(pattern) if layout.opcode_lists[2].is_none() => {

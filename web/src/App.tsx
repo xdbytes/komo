@@ -939,7 +939,7 @@ export function App() {
     [clearStockThumbs, t],
   );
 
-  // 异步限流提取底部照片条缩略图（最多 3 并发 + 合并刷新），避免打开大目录时数十张 RAW 同时读 4 MiB 抢占主图 I/O
+  // 异步限流提取底部照片条缩略图（最多 3 并发 + 合并刷新；RAW / TIFF 在独立的缩略图 RAW Worker 里逐张排队），避免打开大目录时抢占主图 I/O
   useEffect(() => {
     const pending = entries.filter(
       (e) => e.thumbUrl === null && !requestedFilmstripThumbsRef.current.has(e.key),

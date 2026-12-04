@@ -6,6 +6,7 @@
  *   · 协调：`prepare` 解包、线性化 → `split` 切带交出各带输入（或 `develop` 整图解完）；
  *   · 带：`band` 去马赛克 + 裁切量化 → `moments`（第一道汇合）→ `finish`（第二道汇合、恢复、转向）；
  *   两道汇合的直方图、二阶矩都是 Rust 读写的不透明字节，这里只转发；
+ *   · 照片条缩略图：`thumbnail` 读入整个文件，取内嵌预览或从原始数据出小图（RawThumbnailer 管）；
  * - 像素都以 Transferable ArrayBuffer 零拷贝交出；用完由主线程 terminate() 归还全部线性内存；
  * - 若畸形 RAW 触发 panic = "abort"，故障完全隔离在本 Worker 内，主渲染器 WebGPU 毫发无伤。
  */
@@ -46,11 +47,23 @@ interface RawWasmBand {
   free: () => void;
 }
 
+interface RawWasmThumbnail {
+  readonly width: number;
+  readonly height: number;
+  take_pixels: () => Uint8Array;
+  free: () => void;
+}
+
 interface RawWasmModule {
   default: (init?: { module_or_path: WebAssembly.Module | string | URL }) => Promise<unknown>;
   decode_raw: (bytes: Uint8Array, fileName: string, maxDimension: number) => RawWasmResult;
   prepare_raw: (bytes: Uint8Array, fileName: string, maxDimension: number) => RawWasmPrepared;
   RawBand: new (input: Uint8Array) => RawWasmBand;
+  filmstrip_thumbnail: (
+    bytes: Uint8Array,
+    fileName: string,
+    longSide: number,
+  ) => RawWasmThumbnail | undefined;
 }
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -204,6 +217,26 @@ ctx.onmessage = async (ev: MessageEvent) => {
         };
         result.free();
         ctx.postMessage(reply, [pixels.buffer]);
+        break;
+      }
+
+      // 照片条缩略图：取不到时回 pixelsBuffer: null
+      case 'thumbnail': {
+        const mod = await requireMod();
+        const file = msg.file as File;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const thumb = mod.filmstrip_thumbnail(bytes, file.name, Number(msg.longSide));
+        if (!thumb) {
+          ctx.postMessage({ id, ok: true, pixelsBuffer: null });
+          break;
+        }
+        const width = thumb.width;
+        const height = thumb.height;
+        const pixels = thumb.take_pixels();
+        thumb.free();
+        ctx.postMessage({ id, ok: true, width, height, pixelsBuffer: pixels.buffer }, [
+          pixels.buffer,
+        ]);
         break;
       }
 

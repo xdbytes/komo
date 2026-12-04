@@ -1,7 +1,8 @@
 //! Spektrum Web 端按需懒加载 RAW 解码 WASM（D-20 / D-42）。
 //!
 //! 仅运行在独立的 RAW Worker 中：
-//! - 打开普通 JPEG / PNG / TIFF 时浏览器**零下载**本模块；
+//! - 打开普通 JPEG / PNG / TIFF 时浏览器**零下载**本模块（照片条里有 RAW / TIFF 时，缩略图 Worker 会按需加载它，
+//!   见 [`filmstrip_thumbnail_bytes`]）；
 //! - 首次打开 DNG / 6 品牌 RAW 时按需拉取，在内存中执行 `spektrum_raw` 的解码流水线（含高光恢复，
 //!   D-42 补充三：高光恢复已挪进 `spektrum-raw`，这里不再另调）；
 //! - 解码出的 `RGBA16` 像素交由 JS 以 `Transferable ArrayBuffer` 零拷贝移交常驻 `Render Worker`，
@@ -230,6 +231,25 @@ impl BandJob {
     }
 }
 
+/// 照片条缩略图（和桌面 `editor::filmstrip::load_filmstrip_thumbnail` 同一条规则）：先按文件结构取内嵌预览
+/// （`spektrum-photo::embedded`，按文件的方向转正）；取不到、又是 RAW 的，从原始数据出小图
+/// （[`spektrum_raw::thumbnail_bytes`]）。长边不超过 `long_side`，返回 RGBA 8 位。都取不到时是 `None`
+/// （照片条退回格式图标）。JPEG / PNG / WebP 由浏览器自己解，不走这里。
+pub fn filmstrip_thumbnail_bytes(
+    bytes: &[u8],
+    file_name: &str,
+    long_side: u32,
+) -> Option<image::RgbaImage> {
+    let image = spektrum_photo::embedded::embedded_preview_from_bytes(bytes).or_else(|| {
+        if !spektrum_raw::is_raw_bytes(bytes, file_name) {
+            return None;
+        }
+        let thumb = spektrum_raw::thumbnail_bytes(bytes, file_name, long_side).ok()?;
+        image::RgbImage::from_raw(thumb.width, thumb.height, thumb.rgb).map(Into::into)
+    })?;
+    Some(image.thumbnail(long_side, long_side).to_rgba8())
+}
+
 #[cfg(target_arch = "wasm32")]
 mod wasm {
     use wasm_bindgen::prelude::*;
@@ -302,6 +322,48 @@ mod wasm {
         RawDecodeResult::from_payload(
             decode_raw_bytes(bytes, file_name, max_dimension).map_err(js_err)?,
         )
+    }
+
+    /// 照片条缩略图（见 [`super::filmstrip_thumbnail_bytes`]）。
+    #[wasm_bindgen]
+    pub struct FilmstripThumbnail {
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    }
+
+    #[wasm_bindgen]
+    impl FilmstripThumbnail {
+        #[wasm_bindgen(getter)]
+        pub fn width(&self) -> u32 {
+            self.width
+        }
+
+        #[wasm_bindgen(getter)]
+        pub fn height(&self) -> u32 {
+            self.height
+        }
+
+        /// 取出 RGBA 8 位像素（独立的 `ArrayBuffer`，可零拷贝 `postMessage`），并释放 WASM 侧的。
+        pub fn take_pixels(&mut self) -> js_sys::Uint8Array {
+            let pixels = std::mem::take(&mut self.pixels);
+            js_sys::Uint8Array::from(pixels.as_slice())
+        }
+    }
+
+    /// 照片条缩略图入口：取不到时返回 `undefined`。
+    #[wasm_bindgen]
+    pub fn filmstrip_thumbnail(
+        bytes: &[u8],
+        file_name: &str,
+        long_side: u32,
+    ) -> Option<FilmstripThumbnail> {
+        let image = super::filmstrip_thumbnail_bytes(bytes, file_name, long_side)?;
+        Some(FilmstripThumbnail {
+            width: image.width(),
+            height: image.height(),
+            pixels: image.into_raw(),
+        })
     }
 
     /// 协调 Worker：做到去马赛克之前的 RAW。

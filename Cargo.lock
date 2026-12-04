@@ -6336,10 +6336,12 @@ dependencies = [
 name = "spektrum-web-raw"
 version = "0.1.0"
 dependencies = [
+ "image",
  "js-sys",
  "serde",
  "serde_json",
  "spektrum-core",
+ "spektrum-photo",
  "spektrum-raw",
  "uuid",
  "wasm-bindgen",

@@ -18,6 +18,9 @@ spektrum-core.workspace = true
 # MIT OR Apache-2.0（均已在 Cargo.lock 中）。
 serde.workspace = true
 serde_json.workspace = true
+# 照片条缩略图取内嵌预览（纯 Rust 宽松许可，桌面与渲染 WASM 已在用，D-42）。
+spektrum-photo.workspace = true
+image = { workspace = true, features = ["jpeg", "png"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # MIT OR Apache-2.0（均已在 Cargo.lock 中锁定）。

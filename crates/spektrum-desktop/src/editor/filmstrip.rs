@@ -1,7 +1,9 @@
 //! 底部照片条（Filmstrip）异步缩略图加载与最近打开照片记录。
 //!
 //! - 缩略图加载仅用于浏览选片，不替代主引擎的色彩渲染：JPEG/PNG 直接轻量解码缩放；
-//!   RAW/DNG 取文件内嵌的预览（`photo::embedded`），避免为整卷底片逐张做全尺寸去马赛克；
+//!   RAW/DNG 先取文件内嵌的预览（`photo::embedded`），没有内嵌预览的（安卓手机、电影机的 DNG）从原始数据
+//!   按块合并出小图（`spektrum_raw::thumbnail_file`，不去马赛克），避免为整卷底片逐张做全尺寸解码；
+//!   Web 端走同一份 Rust（`spektrum-web-raw` 的 `filmstrip_thumbnail_bytes`）；
 //! - 最近打开记录只写用户目录 `<用户目录>/recent.txt`（AGENTS.md 底线 4）。
 
 use std::fs;
@@ -39,9 +41,9 @@ pub fn load_filmstrip_thumbnail(path: &Path) -> Option<FilmstripThumb> {
         "jpg" | "jpeg" => decode_jpeg_with_orientation(path)?,
         "png" => image::open(path).ok()?,
         "tif" | "tiff" => embedded_preview(path).or_else(|| image::open(path).ok())?,
-        // RAW / DNG：取内嵌预览，避免整卷目录卡顿。
+        // RAW / DNG：先取内嵌预览，没有的从原始数据出小图。
         "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "rw2" | "orf" | "ori" | "pef" => {
-            embedded_preview(path)?
+            embedded_preview(path).or_else(|| raw_thumbnail(path))?
         }
         _ => return None,
     };
@@ -61,6 +63,14 @@ pub fn load_filmstrip_thumbnail(path: &Path) -> Option<FilmstripThumb> {
         image,
         size: Size::new(w, h),
     })
+}
+
+/// 没有内嵌预览的 RAW：从原始数据出长边 [`FILMSTRIP_THUMB_MAX_SIDE`] 的 sRGB 小图。
+fn raw_thumbnail(path: &Path) -> Option<image::DynamicImage> {
+    let thumb = spektrum_raw::thumbnail_file(path, FILMSTRIP_THUMB_MAX_SIDE)
+        .inspect_err(|error| log::info!("{} 没有内嵌预览，也出不了小图：{error}", path.display()))
+        .ok()?;
+    image::RgbImage::from_raw(thumb.width, thumb.height, thumb.rgb).map(Into::into)
 }
 
 fn decode_jpeg_with_orientation(path: &Path) -> Option<image::DynamicImage> {
