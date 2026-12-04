@@ -60,7 +60,7 @@ export function MobileGuidePage({
             >
               {LOCALE_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
-                  {opt.flag} {opt.nativeLabel}
+                  {opt.nativeLabel}
                 </option>
               ))}
             </select>

@@ -11,8 +11,6 @@ export interface LocaleMeta {
   readonly code: LocaleCode;
   /** URL 前缀，简体中文为空串（默认根路由），其余为语言代码。 */
   readonly urlPrefix: string;
-  /** 对应语种小国旗图标。 */
-  readonly flag: string;
   /** 原生语言名称，保证任意语言下都能一键辨识切换。 */
   readonly nativeLabel: string;
   /** 紧凑短标，用于窄顶栏与移动端。 */
@@ -23,13 +21,13 @@ export interface LocaleMeta {
 
 /** 严格按「中、英、韩、俄、德、西、日」顺序排列。 */
 export const LOCALE_OPTIONS: readonly LocaleMeta[] = [
-  { code: 'zh-CN', urlPrefix: '', flag: '🇨🇳', nativeLabel: '简体中文', shortLabel: '中文', ogLocale: 'zh_CN' },
-  { code: 'en', urlPrefix: 'en', flag: '🇺🇸', nativeLabel: 'English', shortLabel: 'EN', ogLocale: 'en_US' },
-  { code: 'ko', urlPrefix: 'ko', flag: '🇰🇷', nativeLabel: '한국어', shortLabel: '한국어', ogLocale: 'ko_KR' },
-  { code: 'ru', urlPrefix: 'ru', flag: '🇷🇺', nativeLabel: 'Русский', shortLabel: 'RU', ogLocale: 'ru_RU' },
-  { code: 'de', urlPrefix: 'de', flag: '🇩🇪', nativeLabel: 'Deutsch', shortLabel: 'DE', ogLocale: 'de_DE' },
-  { code: 'es', urlPrefix: 'es', flag: '🇪🇸', nativeLabel: 'Español', shortLabel: 'ES', ogLocale: 'es_ES' },
-  { code: 'ja', urlPrefix: 'ja', flag: '🇯🇵', nativeLabel: '日本語', shortLabel: '日本語', ogLocale: 'ja_JP' },
+  { code: 'zh-CN', urlPrefix: '', nativeLabel: '简体中文', shortLabel: '中文', ogLocale: 'zh_CN' },
+  { code: 'en', urlPrefix: 'en', nativeLabel: 'English', shortLabel: 'EN', ogLocale: 'en_US' },
+  { code: 'ko', urlPrefix: 'ko', nativeLabel: '한국어', shortLabel: '한국어', ogLocale: 'ko_KR' },
+  { code: 'ru', urlPrefix: 'ru', nativeLabel: 'Русский', shortLabel: 'RU', ogLocale: 'ru_RU' },
+  { code: 'de', urlPrefix: 'de', nativeLabel: 'Deutsch', shortLabel: 'DE', ogLocale: 'de_DE' },
+  { code: 'es', urlPrefix: 'es', nativeLabel: 'Español', shortLabel: 'ES', ogLocale: 'es_ES' },
+  { code: 'ja', urlPrefix: 'ja', nativeLabel: '日本語', shortLabel: '日本語', ogLocale: 'ja_JP' },
 ] as const;
 
 export const LOCALE_CODES: readonly LocaleCode[] = LOCALE_OPTIONS.map((o) => o.code);

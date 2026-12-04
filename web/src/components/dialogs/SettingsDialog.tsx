@@ -164,16 +164,13 @@ export function SettingsDialog({
                       role="radio"
                       aria-checked={active}
                       onClick={() => setLocale(opt.code)}
-                      className={`inline-flex h-[24px] items-center justify-center gap-1.5 rounded-segment px-2.5 text-xs transition-colors cursor-pointer ${
+                      className={`inline-flex h-[24px] items-center justify-center rounded-segment px-2.5 text-xs transition-colors cursor-pointer ${
                         active
                           ? 'instrument-keycap-active font-medium text-studio-fg'
                           : 'text-studio-muted hover:text-studio-fg'
                       }`}
                     >
-                      <span className="text-[13px] leading-none" aria-hidden="true">
-                        {opt.flag}
-                      </span>
-                      <span>{opt.nativeLabel}</span>
+                      {opt.nativeLabel}
                     </button>
                   );
                 })}

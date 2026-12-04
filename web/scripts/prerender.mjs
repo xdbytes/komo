@@ -2,12 +2,11 @@
 /**
  * Spektrum Web 端 SSG 静态预渲染脚本（W4 / WEB-05 / D-42 补充二）：
  * - 在 `vite build` 之后执行，通过 Vite 原生 SSR 构建编出 `src/entry-ssg.tsx`（零重型框架、零额外 npm 依赖）；
- * - 使用 `react-dom/server` 的 `renderToStaticMarkup` 为全部 76 个路由产出独立 `<route>/index.html`：
- *     - `/`、`/zh/`（暗房双语入口）
- *     - `/films/`、`/zh/films/`（34 款胶片与相纸总览）
- *     - `/films/<id>/`、`/zh/films/<id>/`（34 × 2 = 68 个原厂品牌名双语 SEO 落地页）
- *     - `/download/`、`/zh/download/`（按 OS 智能导流下载页）
- *     - `/about/`、`/zh/about/`（完整合规「关于」页）
+ * 使用 `react-dom/server` 的 `renderToStaticMarkup` 为全部 266 个路由（38 × 7 语种：中/英/韩/俄/德/西/日）产出独立 `<route>/index.html`：
+ *     - `/` 及 `/{en,ko,ru,de,es,ja}/`（暗房多语入口，中文默认根路由）
+ *     - `/films/` 及各语种对应路径（34 款胶片与相纸总览）
+ *     - `/films/<id>/` 及各语种对应路径（34 × 7 = 238 个原厂品牌名多语 SEO 落地页）
+ *     - `/download/`、`/about/` 及各语种对应路径（按 OS 智能导流下载页与完整合规「关于」页）
  * - 基于构建期环境变量 `VITE_SITE_URL`（默认 `https://spektrum.example`，去尾 `/`）产出 `sitemap.xml` 与 `robots.txt`；
  * - 完成后重算 `dist/sw.js` 版本哈希（确保暗房壳缓存版本与最终 `dist/index.html` 一致）并清理临时 SSR 目录。
  */
@@ -59,7 +58,7 @@ function refreshServiceWorkerManifest(distDir) {
   const swOutPath = join(distDir, 'sw.js');
   const source = readFileSync(swTemplatePath, 'utf8');
 
-  // 严格只预缓存暗房核心壳与常驻 WASM（严禁预缓存 spektrum-web-raw 或全部 76 个 HTML）
+  // 严格只预缓存暗房核心壳与常驻 WASM（严禁预缓存 spektrum-web-raw 或全部 266 个 HTML）
   const precache = [
     '/',
     '/index.html',
@@ -213,7 +212,7 @@ async function main() {
     const swInfo = refreshServiceWorkerManifest(DIST_DIR);
 
     console.log(
-      `SSG 静态预渲染完成：共生成 ${routes.length} 个双语 HTML、sitemap.xml 与 robots.txt（VITE_SITE_URL=${siteUrl}），SW 缓存版本 ${swInfo.version}（预缓存 ${swInfo.count} 项核心暗房资产）。`,
+      `SSG 静态预渲染完成：共生成 ${routes.length} 个多语 HTML、sitemap.xml 与 robots.txt（VITE_SITE_URL=${siteUrl}），SW 缓存版本 ${swInfo.version}（预缓存 ${swInfo.count} 项核心暗房资产）。`,
     );
   } finally {
     rmSync(SSR_TMP_DIR, { recursive: true, force: true });

@@ -11,7 +11,7 @@
 桌面端与 Web 端暗房的色彩、小圆角、空间尺、CNC 凹槽与实体按键配方全部由 [tokens.json](tokens.json) 经 [`scripts/gen-design-tokens.py`](../../scripts/gen-design-tokens.py) 1:1 自动生成：
 
 - **桌面端**：`crates/spektrum-desktop/src/theme_tokens.rs` → 由 `crates/spektrum-desktop/src/theme.rs` 封装为 `StudioTokens` 与 `INSTRUMENT_THEME_JSON`；窗口底层锁定 `WindowBackgroundAppearance::Opaque`（零模糊合成开销、零壁纸透色）。
-- **Web 端暗房**：`web/src/styles/tokens.css` → 由 `web/src/index.css` 与 `web/tailwind.config.js` 引用；默认 Silver 浅色，顶栏与设置页支持双主题零闪烁切换与 `localStorage` 持久化。
+- **Web 端暗房**：`web/src/styles/tokens.css` → 由 `web/src/index.css` 与 `web/tailwind.config.js` 引用；默认 Titanium 暗钛深色，顶栏与设置页支持双主题零闪烁切换与 `localStorage` 持久化。
 - **防漂移校验**：每次改动令牌后运行 `python3 scripts/gen-design-tokens.py`，提交前必须通过 `python3 scripts/gen-design-tokens.py --check`。
 
 ---

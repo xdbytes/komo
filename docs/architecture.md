@@ -31,10 +31,10 @@ flowchart TB
 | `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v9 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v7：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复、光晕源“两组统计” `halation_stats`）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/非线性分卷 DIR/富士第 4 层/Phase 4A 瓦片颗粒、色温色调与影调色彩、`StockGallery`、`cache_io` 二进制 LUT 缓存、自动测光与 `ModelCache::trim_caches`）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/spektrum-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、无内嵌预览 TIFF 的照片条小图（`thumbnail`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `spektrum-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
-| `crates/spektrum-desktop` | 已有 | 桌面可执行程序 `Spektrum`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、预设（`presets.rs`）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、双语（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
+| `crates/spektrum-desktop` | 已有 | 桌面可执行程序 `Spektrum`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、预设（`presets.rs`）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
 | `crates/spektrum-web-render` | 已有（Web W0–W4） | Web 常驻渲染 WASM（`spektrum-core` + `spektrum-photo` + 全屏三角形 WebGPU Blit 上屏 + `GpuHistogram` + 金样图/协议导出），严格零 `rawler` | 工作区许可规则（不含 `rawler`） |
 | `crates/spektrum-web-raw` | 已有（Web W1 + 分带并行） | Web 按需懒加载、用完可 `terminate()` 销毁的 RAW WASM（`spektrum-raw` + `spektrum-photo` 的内嵌预览 + `uuid/js`），支持单 Worker、协调 Worker、带 Worker 与照片条缩略图四种用法 | 工作区许可规则（含 `rawler`） |
-| `web/` | 已有（Web W1–W4 + D-43 + D-44） | React 19 + TypeScript + Tailwind 3 + Vite 6 前端工程：工业机械仪器风在线暗房、OPFS/IDB 缓存与目录工作流、Service Worker 离线缓存、构建期 SSG 预渲染 76 个双语路由（含 68 个胶片/相纸 SEO 页）与零第三方 CDN 审计脚本 | 前端 npm 依赖仅限宽松许可（`scripts/check-licenses.mjs` 校验） |
+| `web/` | 已有（Web W1–W4 + D-43 + D-44） | React 19 + TypeScript + Tailwind 3 + Vite 6 前端工程：工业机械仪器风在线暗房、OPFS/IDB 缓存与目录工作流、Service Worker 离线缓存、构建期 SSG 预渲染 266 个 7 语路由（38 × 7，含 238 个胶片/相纸 SEO 页）与零第三方 CDN 审计脚本 | 前端 npm 依赖仅限宽松许可（`scripts/check-licenses.mjs` 校验） |
 | `crates/spektrum-digitize` | 已有（M3 起） | 开发工具（不进发行版）：读取厂商手册 PDF（含空密码 RC4/AES 解密与 LZW）、自动定标抽线、二层手册自洽校验（`check`）、打包生成第 4 版胶片包（`pack`）与三层整链校验（`chain-check`） | 工作区许可规则 |
 | `data/datasheets/` | 已有（38 目录） | 数字化原始数据：34 份胶片/相纸手册 + 4 片 Kodak WRATTEN 2 滤镜的 `recipe.toml`、`digitized.toml`、CSV 与二层校验 `checks.toml`（手册 PDF 不进仓库） | 数据保留所有权利，不随代码 GPL 授权（D-27） |
 | `data/films/` | 已有（34 款胶片包） | 手写清单 `stocks.toml` + 工具生成的 34 份第 4 版 `<编号>.toml`（不手改），外壳读出文本交给引擎 | 同上（D-27） |
@@ -131,7 +131,7 @@ flowchart TB
 
 详细视觉规范见 [docs/design/desktop-ui.md](design/desktop-ui.md)（D-44）：
 
-- **双主题与不透明机身**：内置零饱和哑光金属双主题 **`Spektrum Instrument Silver`（默认银白浅色 `#E6E6E6`）** 与 **`Spektrum Instrument Titanium`（暗钛深色 `#1A1A1A`）**，支持跟随系统及顶栏一键快切；窗口使用 `WindowBackgroundAppearance::Opaque` 彻底消除壁纸透色与模糊合成开销；所有面板、凹槽、按键、分隔线复用 `ui/instrument.rs`（`InstrumentSurface`、`InstrumentTier`、`InstrumentStyleExt`、`InstrumentDivider`）；设置持久化至 `<用户目录>/settings.toml`（解析旧版时静默忽略已废弃的 `glass_transparency`）。
+- **双主题与不透明机身**：内置零饱和哑光金属双主题 **`Spektrum Instrument Titanium`（默认暗钛深色 `#1A1A1A`）** 与 **`Spektrum Instrument Silver`（银白浅色 `#E6E5E0`）**，支持跟随系统及顶栏一键快切；窗口使用 `WindowBackgroundAppearance::Opaque` 彻底消除壁纸透色与模糊合成开销；所有面板、凹槽、按键、分隔线复用 `ui/instrument.rs`（`InstrumentSurface`、`InstrumentTier`、`InstrumentStyleExt`、`InstrumentDivider`）；设置持久化至 `<用户目录>/settings.toml`（解析旧版时静默忽略已废弃的 `glass_transparency`）。
 - **一体式顶栏（`40 px`）+ 上三面板 + 底照片条（`6 px` 间距，`36 px` 页头）**：
   - **顶栏**：左侧最前为品牌微标（`assets/logo/` 中性暗钛镜腔红晕方案）与字标，其后为三面板折叠按钮（`⌘B` 胶片栏、`⌘⇧B` 照片条、`⌥⌘B` 参数栏）；右侧为打开文件、撤销/重做、**银白/暗钛一键主题快切**、设置弹窗（`⌘,`）与每屏唯一的实心高对比「导出…」主按钮。
   - **左面板：胶片工坊（`280 px`，`editor/stock.rs`）**：顶部 `负片 / 正片 / 黑白` 三个分类标签，相纸跟在负片（`SCAN` / `RA-4`）与黑白（`B&W`）标签下、正片标签无相纸，以 36 槽实时 GPU 缩略图实体卡片展示全部 34 款胶片/相纸 + 2 档底片直扫；彩负切换按 `recommended_paper` 智能跟随（手动点选介质后锁定直至全部复位，D-34 修订）；选中反转片时印放介质区灰显标注「正片直扫」并保留 `EditState.print` 原值（D-39 方案 A）。
@@ -155,7 +155,7 @@ flowchart TB
 
 ### 界面文字与参数附属文件（`src/locale.rs`、`src/sidecar.rs`）
 
-- **双语（UX-08）**：`locales/app.yml`（`rust-i18n` `_version: 2`）集中维护中英词条，界面语言可在设置里手动切换简体中文 / 英文（记在 `settings.toml` 的 `language`），没选过时启动时由 `sys-locale` 跟随系统语言，切换后重建菜单并刷新缓存在控件里的文字；`src/locale/tests.rs` 强检无缺键、无闲置键、占位符一致、英文无汉字、省略号规范；同时作为 Web 端双语构建的单一来源之一。
+- **多语本地化（UX-08）**：`locales/app.yml`（`rust-i18n` `_version: 2`）集中维护 7 语词条（中、英、韩、俄、德、西、日），界面语言可在设置里手动切换（记在 `settings.toml` 的 `language`），没选过时启动时由 `sys-locale` 匹配系统语言（不匹配时回落简体中文），切换后重建菜单并刷新缓存在控件里的文字；`src/locale/tests.rs` 强检无缺键、无闲置键、占位符一致、省略号规范；同时作为 Web 端多语构建的单一来源之一。
 - **用户目录与附属文件（UX-07、D-18、底线 4）**：统一存 `<照片完整名>.spektrum`，不可写时退回用户目录 `Sidecars/<照片名>.<FNV-1a 64 位路径哈希>.spektrum`；读时比较修改时间，遇 `NewerFormat` 或损坏文件严禁覆盖并标「参数不会保存」。用户目录统一由 `sidecar::user_dir()` 给出：macOS `~/Library/Application Support/Spektrum`、Windows `%LocalAppData%\Spektrum`、Linux `$XDG_DATA_HOME/spektrum`（默认 `~/.local/share/spektrum`）。
 - **联网与基准**：开发期零联网；M6 接入 Velopack 检查更新（设置可关，PRV-01）；性能基准见 `crates/spektrum-desktop/src/bench/`。
 
@@ -203,7 +203,7 @@ flowchart TB
   - 3D LUT 编译缓存：`web/src/engine/lutCache.ts` 调引擎 `film/cache_io`（OPFS 优先 + IndexedDB 降级），消除底片直扫单线程冷建表等待；
   - 外观/暗房/导出设置存 `localStorage`，预设与回退 sidecar 存 `IndexedDB`；Chrome/Edge 支持 `showDirectoryPicker({ mode: 'readwrite' })` 像桌面一样直接旁写 `<完整名>.spektrum`（遵守 D-18），导出优先 `showSaveFilePicker()` 流式落盘（Safari/Firefox 降级 `Blob` 下载）；支持 `.spektrum` 导入/导出、剪贴板拷贝粘贴与纯本地 URL Hash 配方分享（`/#r=...`，`v: 2` 兼容 `v: 1`）。
 - **界面、强 SEO 静态预渲染与隐私合规**：
-  - 与桌面端 1:1 同步 **工业机械仪器风（Silver / Titanium）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 9` 参数面板，双语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
-  - 构建期 SSG（`scripts/prerender.mjs`）由 34 份胶片包（不泄露 81 点原始光谱）生成 **76 个静态双语路由**（`/`、`/zh/`、`/films/`、`/zh/films/`、**68 个** `/films/<id>/` & `/zh/films/<id>/`、`/download/`、`/zh/download/`、`/about/`、`/zh/about/`）与 `sitemap.xml` / `robots.txt`（通过 `VITE_SITE_URL` 注入正式域名，不内置示例样张）；手机/平板访问暗房展示下载引导页，静态内容页全端自适应且零 `.wasm` 下载；
+  - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 9` 参数面板，7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
+  - 构建期 SSG（`scripts/prerender.mjs`）由 34 份胶片包（不泄露 81 点原始光谱）生成 **266 个静态 7 语路由**（38 页 × 7 语种：暗房入口、胶片总览、**238 个** `/films/<id>/` 多语详情页、下载页、关于页；简体中文为根路由，其余挂 `/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/` 前缀）与 `sitemap.xml` / `robots.txt`（通过 `VITE_SITE_URL` 注入正式域名，不内置示例样张）；手机/平板访问暗房展示下载引导页，静态内容页全端自适应且零 `.wasm` 下载；
   - 全站自托管零第三方 CDN（`check:no-external` 守卫），配 Cloudflare Pages `_headers` 与 Vercel `vercel.json` 严格 CSP 模板，生产期桌面暗房注册零依赖 `public/sw.js` 支持离线处理本地照片。
 - **剩余待办（W5）**：`/bench` Web 基准页、跨 OS/浏览器矩阵实测、CI 集成与正式上线域名配置（见 [roadmap.md](roadmap.md) 第 3 节）。

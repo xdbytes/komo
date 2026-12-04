@@ -36,7 +36,7 @@ export function SiteLayout({
 }) {
   const { locale, t } = useI18n();
   const [settings, setSettings] = useState<StudioSettings>(DEFAULT_SETTINGS);
-  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>('light');
+  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>('dark');
 
   // 客户端水合后同步用户保存的浅/深色主题（零内联脚本，严守严格 CSP）
   useEffect(() => {
@@ -97,7 +97,7 @@ export function SiteLayout({
               <span className="text-[13.5px] font-semibold tracking-[-0.015em]">Spektrum</span>
             </a>
 
-            {/* 右侧银白/暗钛外观切换 + 双语真实链接分段槽 */}
+            {/* 右侧暗钛/银白外观切换 + 多语真实链接下拉槽 */}
             <div className="flex shrink-0 items-center gap-1.5 sm:order-3">
               <button
                 type="button"
@@ -118,9 +118,6 @@ export function SiteLayout({
                   aria-label={t('settings.language')}
                   className="instrument-keycap inline-flex h-[26px] list-none items-center gap-1.5 px-2.5 text-[11px] font-medium text-studio-fg cursor-pointer select-none"
                 >
-                  <span className="text-[13px] leading-none" aria-hidden="true">
-                    {currentLocaleMeta.flag}
-                  </span>
                   <span>{currentLocaleMeta.shortLabel}</span>
                   <span aria-hidden="true" className="text-[9px] text-studio-muted">
                     ▾
@@ -128,7 +125,7 @@ export function SiteLayout({
                 </summary>
                 <nav
                   aria-label={t('settings.language')}
-                  className="instrument-panel absolute right-0 mt-1.5 z-50 flex min-w-[148px] flex-col gap-0.5 p-1 shadow-lg"
+                  className="instrument-panel absolute right-0 mt-1.5 z-50 flex min-w-[132px] flex-col gap-0.5 p-1 shadow-lg"
                 >
                   {LOCALE_OPTIONS.map((opt) => {
                     const active = opt.code === locale;
@@ -143,12 +140,7 @@ export function SiteLayout({
                             : 'text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
                         }`}
                       >
-                        <span className="flex items-center gap-2">
-                          <span className="text-[13px] leading-none" aria-hidden="true">
-                            {opt.flag}
-                          </span>
-                          <span>{opt.nativeLabel}</span>
-                        </span>
+                        <span>{opt.nativeLabel}</span>
                         {active && (
                           <span
                             className="h-1.5 w-1.5 rounded-full bg-studio-accent"

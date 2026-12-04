@@ -69,7 +69,7 @@ Spektrum 是光谱胶片模拟软件。它按胶片和相纸的光谱特性，�
 | UX-05 | 实时胶片选区、原图对比与直方图 | 左侧实时 GPU 缩略图网格展示全部胶片、相纸与底片直扫（36 槽，关颗粒加速，点击即时切换）；舞台支持按住按钮或 `\` 键查看匹配负片曝光的原图；右侧顶部提供 66 px 深凹槽极简实时 RGB/亮度直方图及 0.1% 溢出红点；独立试条与胶片对比页面已正式移除不恢复（D-37） |
 | UX-06 | 100% 放大看真实颗粒 | 100% 时按图块渲染全分辨率物理瓦片颗粒；拖动中按交互预算略降分辨率、停手补全满分辨率（D-40 补充一）。缩小显示与全分辨率面积平均的 2×/4×/8× 标准差差 ≤ 10%（实测 18 组 `+0.10% .. +3.40%`，胶片模型规格 §26.5） |
 | UX-07 | 参数自动保存 | 参数自动存为照片旁边的 `.spektrum` 附属文件（`EditState format = 9` TOML），不改原图；不可写时退回用户目录 `Sidecars/`，遇高版本或损坏文件不覆盖（D-18） |
-| UX-08 | 界面中英双语 | 两端都可在设置里实时手动切换简体中文 / 英文（桌面没选过时跟随系统语言：中文用 `zh-CN`，其余用 `en`；Web 同步 `/` ↔ `/zh/` 路由）；词条集中维护于 `locales/app.yml` + `web/locales/web.yml`，自动校验键完整与占位符一致；M6 发布前完成英文母语润色与引擎错误细节本地化 |
+| UX-08 | 界面 7 语本地化 | 两端都可在设置里实时手动切换 7 种界面语言（简体中文、英文、韩语、俄语、德语、西班牙语、日语；未手动选过时匹配系统语言，不匹配回落 `zh-CN`；Web 同步根路由与 `/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/` 路由，不带国旗图标）；词条集中维护于 `locales/app.yml` + `web/locales/web.yml`，自动校验键完整与占位符一致；M6 发布前完成外语润色与引擎错误细节本地化 |
 
 ### 色彩和输出
 
@@ -94,7 +94,7 @@ Spektrum 是光谱胶片模拟软件。它按胶片和相纸的光谱特性，�
 | WEB-02 | 浏览器端 RAW / 常规导入与无限制导出 | 复用 `spektrum-raw`（含多 Worker 分带并行，D-42 补充三）与 `spektrum-photo` 在本地 WASM 解码 DNG、6 品牌 RAW、8/16 位 TIFF、JPEG、PNG（保留 ICC 与 EXIF）；支持无限制全分辨率 JPEG 95 与 TIFF 16 位无损导出并嵌入自生成 ICC 与 EXIF；连续切 20 张 45 MP RAW 无内存泄漏/OOM |
 | WEB-03 | 工业机械仪器风暗房界面与本地工作流 | React 19 + TypeScript + Tailwind 1:1 遵循 [desktop-ui.md](../design/desktop-ui.md) 工业机械仪器风双主题（Silver / Titanium，D-44）与 `EditState format = 9` 交互（URL Hash 配方 `v: 2` 兼容 `v: 1`）；外观/暗房设置存 `localStorage`，预设与回退参数存 `IndexedDB`，3D LUT 编译缓存存 `OPFS`（IndexedDB 降级），Chrome/Edge 目录授权支持旁写 `.spektrum`（遵循 D-18），支持 `.spektrum` 跨端互通与剪贴板拷贝粘贴 |
 | WEB-04 | 浏览器性能与画质闸门 | 原生 WebGPU 零拷贝上屏（支持 Display P3）+ `GpuHistogram`（1,040 B 异步回读）；400 万像素视口拖动守住 60 Hz 硬底线（p95 ≤ 16 ms），45 MP 出图 ≤ 2 s，输出符合 QA-02（W0 真机闸门已于 Chrome / Safari / Firefox 三端通过，W5 补齐跨 OS 兼容矩阵与 `/bench` 页） |
-| WEB-05 | 强 SEO 静态预渲染与合规声明 | 原厂品牌商品名（D-11 / SIM-06）；构建期 SSG 预渲染全部 76 个静态双语路由（含 34×2 = 68 个胶片/相纸详情页、`/download/`、`/about/`），桌面与手机均自适应可读，附 `sitemap.xml`、`robots.txt`、`hreflang`、JSON-LD、官方手册出处、商标声明、GPL-3.0、`rawler` LGPL-2.1 文本及 D-27 数据声明 |
+| WEB-05 | 强 SEO 静态预渲染与合规声明 | 原厂品牌商品名（D-11 / SIM-06）；构建期 SSG 预渲染全部 266 个静态 7 语路由（38 × 7，含 34 × 7 = 238 个胶片/相纸详情页、`/download/`、`/about/`），桌面与手机均自适应可读，附 `sitemap.xml`、`robots.txt`、`hreflang`、JSON-LD、官方手册出处、商标声明、GPL-3.0、`rawler` LGPL-2.1 文本及 D-27 数据声明 |
 | WEB-06 | 隐私、自托管与宽松许可边界 | 照片与参数零上传、无账号无追踪、零第三方 CDN（全部字体/图标/WASM 自托管并配严格 CSP）；Rust 与前端 npm 依赖均严守底线 3 宽松许可（`rawler` LGPL-2.1 仅限开源 `spektrum-raw`，不污染 `spektrum-core`） |
 
 ## 6. 性能目标与现状

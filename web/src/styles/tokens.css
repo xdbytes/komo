@@ -50,7 +50,7 @@
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 }
 
-/* ── 银白浅色（Silver，默认） ──────────────────────────────────────────────── */
+/* ── 银白浅色（Silver，:root 浅色基线） ────────────────────────────────────── */
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
@@ -157,7 +157,7 @@
   --scrollbar-thumb-hover: rgba(0, 0, 0, 0.32);
 }
 
-/* ── 暗钛深色（Titanium） ─────────────────────────────────────────────────── */
+/* ── 暗钛深色（Titanium，默认主题） ────────────────────────────────────────── */
 :root[data-theme='dark'] {
   --stage-mat-follow-theme: #131313;
   color-scheme: dark;

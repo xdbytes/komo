@@ -6,8 +6,8 @@
 
 Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用中文。
 
-- 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit（工业机械仪器风 Silver / Titanium 双主题，D-44）。
-- Web 端（W0–W4 已完成，待办 W5，D-42 / D-44）：GPL-3.0-or-later 开源，位于本仓库；桌面浏览器原生 WebGPU 零拷贝在线完整暗房 + 76 个静态预渲染双语路由（含 68 个原厂品牌名胶片 SEO 页；React 19 + TypeScript + Tailwind + 双独立 WASM + 多 Worker 分带 RAW 解码，见 [docs/architecture.md](docs/architecture.md) 第 8 节）；手机和平板访问暗房页时引导下载移动端。
+- 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit（工业机械仪器风 Titanium / Silver 双主题，默认 Titanium，D-44）。
+- Web 端（W0–W4 已完成，待办 W5，D-42 / D-44）：GPL-3.0-or-later 开源，位于本仓库；桌面浏览器原生 WebGPU 零拷贝在线完整暗房 + 266 个静态预渲染 7 语路由（38 × 7，含 238 个原厂品牌名胶片 SEO 页；React 19 + TypeScript + Tailwind + 双独立 WASM + 多 Worker 分带 RAW 解码，见 [docs/architecture.md](docs/architecture.md) 第 8 节）；手机和平板访问暗房页时引导下载移动端。
 - 移动版（iOS、鸿蒙 HarmonyOS、安卓 Android）：闭源收费，复用同一个 Rust 引擎 `spektrum-core`，经纯 C ABI 与 `wgpu::Surface` 零拷贝上屏（iOS 打包为 XCFramework，见决定记录 D-38）。
 - **核心产品优先级（2026-11-24 确立，2026-11-26 按 D-40 修订帧率口径）**：**UI 美观性与精致度** 与 **图片处理效果、运行流畅、运行效率** 处于同等最高优先级（四项并列的核心产品支柱）。桌面端与 Web 端暗房必须呈现一眼可感知的精致感与高级感（对标原生精密桌面软件，遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)），绝不接受粗糙、简陋的“能用就行”式界面；同时所有视觉打磨都不得以牺牲 60 Hz 预览跟手度（硬底线，高端高刷机型追求 120 Hz 加分体验，见 D-40）和渲染效率为代价。
 - **桌面端与 Web 端平行同步开发（2026-12-01 项目所有者定）**：两端在产品功能层面必须保持一致，**功能、产品操作逻辑、UI 设计风格**三方面都要对齐。改动其中一端的功能、交互流程或界面时，在同一轮工作里把另一端同步做完（同一次提交，或紧接着的提交），不留“先做一端、另一端以后再补”的差异。
@@ -97,7 +97,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 ## 写代码
 
 - 注释、文档用中文；标识符用英文。
-- 界面文字中英双语（UX-08）：集中放在 `crates/spektrum-desktop/locales/app.yml`（rust-i18n 的 YAML，一条文字下中英写在一起），代码里用 `t!` 取，不写死在代码里；开发时先写中文，发布前补齐英文。写法规矩见架构第 4 节“界面文字”，`src/locale/tests.rs` 会查缺的键。日志和基准测试之类开发工具的输出不算界面文字，仍用中文。
+- 界面文字 7 语本地化（中、英、韩、俄、德、西、日，UX-08）：集中放在 `crates/spektrum-desktop/locales/app.yml`（rust-i18n 的 YAML，同一键下各语种写在一起；Web 端专有词条在 `web/locales/web.yml`），代码里用 `t!` 取，不写死在代码里。写法规矩见架构第 4 节“界面文字”，`src/locale/tests.rs` 与 `web/scripts/build-locales.mjs` 会查缺的键和占位符。日志和基准测试之类开发工具的输出不算界面文字，仍用中文。
 - GPUI / gpui-kit 的写法遵循 gpui-kit 自带的规范，已原样放在仓库里（v0.10.0，和 `vendor/` 同一版本）：
   - 编码规范：`.claude/skills/gpui-kit/`
   - 设计规范：`.claude/skills/gpui-kit-design-guides/`
