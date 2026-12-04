@@ -233,20 +233,36 @@ fn l1_linear(@builtin(global_invocation_id) id: vec3<u32>) {
 // 写 out_a.x = S（另两个分量 0），随后 spatial.wgsl 的三级高斯把它扩散成 H。
 // ---------------------------------------------------------------------------
 
-// 高光软阈值 ψ 的三个常数（spatial.rs 的 HALATION_THRESHOLD、HALATION_KNEE、HALATION_COMPENSATION，
-// 测试逐位核对）。
+// 高光软阈值 ψ 的五个常数（spatial.rs 的 HALATION_THRESHOLD、HALATION_KNEE、HALATION_COMPENSATION、
+// HALATION_LOG_START、HALATION_LOG_SCALE，测试逐位核对）。
 const HALATION_THRESHOLD: f32 = 0.48;
 const HALATION_KNEE: f32 = 0.35;
 const HALATION_COMPENSATION: f32 = 1.5;
+const HALATION_LOG_START: f32 = 1.0;
+const HALATION_LOG_SCALE: f32 = 0.5;
 
-// 规格 19.2：ψ(v) = 0（v ≤ E_thr），否则 q³ / (q² + w²) · (1 + β q / (q + 0.5))，q = v − E_thr。
-fn halation_psi(v: f32) -> f32 {
+// 规格 19.2：拐点式 ψ_knee 和它的导数：0（v ≤ E_thr），否则 q³ / (q² + w²) · (1 + β q / (q + 0.5))，
+// q = v − E_thr。
+fn halation_psi_knee(v: f32) -> vec2<f32> {
     let q = v - HALATION_THRESHOLD;
     if q <= 0.0 {
-        return 0.0;
+        return vec2<f32>(0.0);
     }
-    return q * q * q / (q * q + HALATION_KNEE * HALATION_KNEE)
-        * (1.0 + HALATION_COMPENSATION * q / (q + 0.5));
+    let w2 = HALATION_KNEE * HALATION_KNEE;
+    let f = q * q * q / (q * q + w2);
+    let df = q * q * (q * q + 3.0 * w2) / ((q * q + w2) * (q * q + w2));
+    let g = 1.0 + HALATION_COMPENSATION * q / (q + 0.5);
+    let dg = HALATION_COMPENSATION * 0.5 / ((q + 0.5) * (q + 0.5));
+    return vec2<f32>(f * g, df * g + f * dg);
+}
+
+// 规格 19.2：ψ(v)：v ≤ v₁ 时是 ψ_knee，以上按对数延续 ψ(v₁) + ψ′(v₁) · k · ln(1 + (v − v₁) / k)。
+fn halation_psi(v: f32) -> f32 {
+    if v > HALATION_LOG_START {
+        let k = halation_psi_knee(HALATION_LOG_START);
+        return k.x + k.y * HALATION_LOG_SCALE * log(1.0 + (v - HALATION_LOG_START) / HALATION_LOG_SCALE);
+    }
+    return halation_psi_knee(v).x;
 }
 
 @compute @workgroup_size(8, 8)

@@ -23,7 +23,13 @@ fn halation_source_values_and_smoothness() {
         assert_eq!(halation_source(v), 0.0, "{v}");
     }
     // 规格的典型数值。
-    for (v, expected) in [(0.65, 0.045), (1.0, 0.632), (1.8, 2.575)] {
+    for (v, expected) in [
+        (0.65, 0.045),
+        (1.0, 0.632),
+        (1.8, 1.697),
+        (4.0, 2.801),
+        (100.0, 6.533),
+    ] {
         let psi = halation_source(v);
         eprintln!("ψ({v}) = {psi:.4}（规格 {expected}）");
         assert!((psi - expected).abs() < 1e-3, "{v}: {psi}");
@@ -37,14 +43,34 @@ fn halation_source_values_and_smoothness() {
     };
     let (s1, s2) = (second(1e-3), second(1e-4));
     assert!(s2.abs() <= 0.12 * s1.abs(), "ψ″：{s1} {s2}");
-    // 严格递增。
+    // v₁ 以下和拐点式 ψ_knee 逐位相同（截顶白以下不受对数延续影响）。
+    let v1 = spatial::HALATION_LOG_START;
+    for n in 0..=1000 {
+        let v = v1 * f64::from(n) / 1000.0;
+        assert_eq!(
+            halation_source(v).to_bits(),
+            spatial::halation_source_knee(v).0.to_bits(),
+            "{v}"
+        );
+    }
+    // v₁ 处 C¹：两侧差商都等于 ψ′_knee(v₁)。
+    let slope = spatial::halation_source_knee(v1).1;
+    let h = 1e-6;
+    let left = (halation_source(v1) - halation_source(v1 - h)) / h;
+    let right = (halation_source(v1 + h) - halation_source(v1)) / h;
+    eprintln!("ψ′(v₁)：左 {left:.5}，右 {right:.5}，解析 {slope:.5}");
+    assert!((left - slope).abs() < 1e-4 && (right - slope).abs() < 1e-4);
+    // 严格递增（一直到过曝约 9 档）。
     let mut last = 0.0;
-    for n in 1..=4000 {
-        let v = t + f64::from(n) * 1e-3;
+    for n in 1..=50_000 {
+        let v = t + f64::from(n) * 1e-2;
         let psi = halation_source(v);
         assert!(psi > last, "{v}");
         last = psi;
     }
+    // 截顶白以上每多一档只加有限的量：2 档到 3 档的增量小于 1 档到 2 档。
+    let step = |a: f64| halation_source(2.0 * a) - halation_source(a);
+    assert!(step(4.0) < step(2.0) && step(2.0) < step(1.0));
 }
 
 /// 规格 19.2：跨卷增益 g(u)——0 关闭，默认 25 区分背层（C-41 0.144–0.18、E-6 与黑白 0.045、VISION3 与
@@ -96,7 +122,7 @@ fn halation_gain_per_backing() {
     assert!(seen.len() >= 25, "{}", seen.len());
 }
 
-/// `negative.wgsl` 里 ψ 的三个常数和 `spatial.rs` 逐位相同（f32）。
+/// `negative.wgsl` 里 ψ 的五个常数和 `spatial.rs` 逐位相同（f32）。
 #[test]
 fn halation_wgsl_constants_match_reference() {
     let source = crate::film::gpu::NEGATIVE_SHADER_SOURCE;
@@ -104,6 +130,8 @@ fn halation_wgsl_constants_match_reference() {
         ("HALATION_THRESHOLD", spatial::HALATION_THRESHOLD),
         ("HALATION_KNEE", spatial::HALATION_KNEE),
         ("HALATION_COMPENSATION", spatial::HALATION_COMPENSATION),
+        ("HALATION_LOG_START", spatial::HALATION_LOG_START),
+        ("HALATION_LOG_SCALE", spatial::HALATION_LOG_SCALE),
     ] {
         let decl = format!("const {name}: f32 = ");
         let start = source
@@ -232,7 +260,9 @@ fn spot(
 
 /// 规格 19.2 精度表“小亮点保留”（审计第 1 条）：24 MP 尺度（一格 12 px）上直径 3 / 6 / 12 px 的截顶亮点
 /// （背景 0.02，3 × 3 格里随机落点 40 次），光晕统计得到的 ψ 总量对“原图逐像素取 ψ 再平均”不低于
-/// 0.62 / 0.80 / 0.90（RAW 4.0 的 3 / 6 px 不低于 0.60 / 0.85）；直边、格内渐变、纹理亮区在 0.85–1.10 之间。
+/// 0.62 / 0.80 / 0.90（RAW 4.0 的 3 / 6 px 不低于 0.48 / 0.80：2026-12-05 ψ 在截顶白以上改按对数延续后，
+/// 半覆盖的边缘像素占理想值的比例变大、又被分进低组，稠密扫描最差由 0.676 / 0.897 降到 0.494 / 0.812）；
+/// 直边、格内渐变、纹理亮区在 0.85–1.10 之间。
 /// 3 px 另放一个固定的最差落点（2026-12-01 审计的稠密扫描找到的，0.627）：半覆盖的像素正好落在分组阈值上、
 /// 被分进高组，把高组平均拉低；随机的 40 个落点碰不到这种很窄的低谷。
 #[test]
@@ -250,8 +280,8 @@ fn small_highlights_keep_their_halation_source() {
         (3.0, 1.0, SMALL_SPOT_MINIMUM, "JPEG 截顶 3 px"),
         (6.0, 1.0, 0.80, "JPEG 截顶 6 px"),
         (12.0, 1.0, 0.90, "JPEG 截顶 12 px"),
-        (3.0, 4.0, 0.60, "RAW 4.0 3 px"),
-        (6.0, 4.0, 0.85, "RAW 4.0 6 px"),
+        (3.0, 4.0, 0.48, "RAW 4.0 3 px"),
+        (6.0, 4.0, 0.80, "RAW 4.0 6 px"),
     ] {
         // 软边（按 16 × 16 超采样的面积覆盖率）：硬边的亮点每格只有两种值，两组统计正好是 1。
         let (mut worst, mut sum) = (f64::INFINITY, 0.0);

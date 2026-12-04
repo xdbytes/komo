@@ -24,6 +24,10 @@ pub const HALATION_THRESHOLD: f64 = 0.48;
 pub const HALATION_KNEE: f64 = 0.35;
 /// ψ 的数码截顶高光能量补偿系数 β_comp（规格第 19.2 节）。
 pub const HALATION_COMPENSATION: f64 = 1.5;
+/// ψ 改按对数延续的起点 v₁（规格第 19.2 节；JPEG 截顶白，以下 ψ 不变。2026-12-05 项目所有者定）。
+pub const HALATION_LOG_START: f64 = 1.0;
+/// ψ 对数延续的尺度 k（规格第 19.2 节；2026-12-05 项目所有者看实拍后定）。
+pub const HALATION_LOG_SCALE: f64 = 0.5;
 /// 跨卷背层反射因子 ρ_stock = clamp(h_R / 0.04, 0, 1) 的参考权重（规格第 19.2 节）。
 pub const HALATION_REFERENCE_WEIGHT: f64 = 0.04;
 /// 本卷默认档增益 g₀ = 0.18 ρ_stock（规格第 19.2 节；方案原稿 0.35，2026-12-01 项目所有者看实拍后定）。
@@ -35,15 +39,31 @@ pub const HALATION_GAIN_EXPONENT: f64 = 1.35;
 /// 滑块默认值对应的 u₀ = 25 / 100（规格第 19.2 节）。
 pub const HALATION_DEFAULT_FRACTION: f64 = 0.25;
 
-/// 规格 19.2：高光软阈值 ψ(v)：v ≤ E_thr 时 0，以上是 q³ / (q² + w²) · (1 + β q / (q + 0.5))，q = v − E_thr，
-/// 阈值处 C²。
+/// 规格 19.2：高光软阈值 ψ(v)。v ≤ v₁ 时是拐点式 ψ_knee（见 [`halation_source_knee`]）；v > v₁ 时按对数延续
+/// ψ(v₁) + ψ′(v₁) · k · ln(1 + (v − v₁) / k)，v₁ 处 C¹，没有上限但每多一档只加有限的量。
 pub fn halation_source(v: f64) -> f64 {
+    if v > HALATION_LOG_START {
+        let (p, d) = halation_source_knee(HALATION_LOG_START);
+        return p + d
+            * HALATION_LOG_SCALE
+            * ((v - HALATION_LOG_START) / HALATION_LOG_SCALE).ln_1p();
+    }
+    halation_source_knee(v).0
+}
+
+/// 规格 19.2：拐点式 ψ_knee(v) 和它的导数：v ≤ E_thr 时 0，以上是 q³ / (q² + w²) · (1 + β q / (q + 0.5))，
+/// q = v − E_thr，阈值处 C²。
+pub fn halation_source_knee(v: f64) -> (f64, f64) {
     let q = v - HALATION_THRESHOLD;
     if q <= 0.0 {
-        return 0.0;
+        return (0.0, 0.0);
     }
-    q * q * q / (q * q + HALATION_KNEE * HALATION_KNEE)
-        * (1.0 + HALATION_COMPENSATION * q / (q + 0.5))
+    let w2 = HALATION_KNEE * HALATION_KNEE;
+    let f = q * q * q / (q * q + w2);
+    let df = q * q * (q * q + 3.0 * w2) / ((q * q + w2) * (q * q + w2));
+    let g = 1.0 + HALATION_COMPENSATION * q / (q + 0.5);
+    let dg = HALATION_COMPENSATION * 0.5 / ((q + 0.5) * (q + 0.5));
+    (f * g, df * g + f * dg)
 }
 
 /// 规格 19.2：滑块 `halation`（0–100）、胶片包红层的光晕权重 `weight_r` 下的叠加增益 g(u)：默认 25 以下按本卷
