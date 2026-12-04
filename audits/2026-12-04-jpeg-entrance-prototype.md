@@ -305,6 +305,10 @@ RAW 本身在这几段印出 L\* 74.7、82.7、88.8、93.1、95.9、97.7。
 - 色带：`NikonZ50_公园与天际线_pixls3647_天空渐变.png`。
 - 每对还有一张全幅四联 `*_全幅.png`。
 - 第二轮的饱和色对照图在子目录 `饱和色/`，说明见那里的 `README.md` 和第九节。
+- 全图对比在子目录 `全图/`，18 张三联：JPEG 现在、JPEG 优化后（s=0.5 加第九节的饱和度减弱）、RAW → 胶片。
+  - 两个 JPEG 格子都用默认曝光，不对齐，所以“左 → 中”就是优化本身的效果；
+  - RAW 格子按左格的中间调对齐曝光；
+  - 只算颜色和明暗，没有颗粒和光晕。
 
 ## 七、真要落地时要动什么（不在这一轮）
 
@@ -325,7 +329,8 @@ RAW 本身在这几段印出 L\* 74.7、82.7、88.8、93.1、95.9、97.7。
 2. `tools/make_manifest.sh` 列配对，`tools/classify.py` 按 `Software` 改类别，`tools/extract_jpeg.py` 取内嵌预览。
 3. `jpeg-proto prep`（约 5 分钟）→ `jpeg-proto run`（约 12 分钟，出 `report.md`、`pairs.tsv`、`curves.json`）→ `jpeg-proto images`（对照图和 `crops.tsv`）。
 4. `tools/exif_survey.py` 出 EXIF 统计。
-5. 第二轮：`jpeg-proto sat` 跑两组参数（每组约 8 分钟）→ `tools/sat_summary.py` 合并汇总 → `jpeg-proto sat-ramp`（渐变台阶）→ `jpeg-proto images` 的 `sat` 组（`images_sat.tsv`）。原始输出在 `raw/sat/`。
+5. 全图对比：`jpeg-proto full`（清单 `images_full.tsv`，要设 `JPEG_SAT`）。
+6. 第二轮：`jpeg-proto sat` 跑两组参数（每组约 8 分钟）→ `tools/sat_summary.py` 合并汇总 → `jpeg-proto sat-ramp`（渐变台阶）→ `jpeg-proto images` 的 `sat` 组（`images_sat.tsv`）。原始输出在 `raw/sat/`。
 
 ## 九、饱和色核对（2026-12-04 第二轮）
 
