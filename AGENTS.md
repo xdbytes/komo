@@ -27,7 +27,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | `data/datasheets/` | 数字化的胶片数据（38 目录 = 34 手册 + 4 滤镜）：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml`（141 项） |
 | `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 34 份第 4 版 `<编号>.toml`（不手改），外壳读出来交给引擎 |
 | `data/reconstruction/` | 光谱重建统计校正（D-45）的训练数据：USGS splib07a 1588 条 + NIST 皮肤 100 人整理后的反射率 `training.csv`、整理脚本、来源、校验和与许可（引擎只带拟合出的系数） |
-| `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（322 项，由 `spektrum-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
+| `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（363 项，由 `spektrum-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
 | `assets/logo/` | logo（中性暗钛镜腔红晕定稿）和三平台应用图标（`icon.svg` 与 `variants/` 备选归档为原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
 | `docs/` | 规范化项目文档（入口见 [docs/README.md](docs/README.md)，含开发历程、需求、路线图、架构、决定、设计规范、7 份引擎规格、测量基线与历史计划归档） |
 | `audits/` | 历史独立审计报告（9 份） |

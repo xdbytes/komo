@@ -11,7 +11,11 @@
 //!   常数项，再加一项软锚定。中灰处所有特征严格为 0，灰阶不变；离开中灰一点就能有常数偏移。
 //! - 场 ĝ(p, λ) = w(p) · Σ_k φ_k(p) β_k(λ)。w 在训练色度的凸包里是 1，凸包外按距离线性降到 0，
 //!   距离 [`FADE_DISTANCE`] 处为 0（[`ResidualField::log_residual`]）。
-//! - 校正（[`ResidualField::correct`]）：f′ = f · e^ĝ；再把 f′ 在 D65 下的 XYZ 拉回 f 的，裁到 [0, 1]；
+//! - 天光颜色带（[`sky_mask`]，2026-12-05 加）：实际作用的是 ĝ′ = (1 − s(p)) · ĝ。s 在天光的色度方向、
+//!   彩度不高的地方是 1（不校正，用 JH 光谱本身），离开这一带按方向、彩度线性降到 0。场把天光、天光照的阴影
+//!   当成了蓝色材料，照颜料在 650 nm 以后回升的样子给红层加曝光，蓝天印出来往品红偏 10–18°；这里在 RGB
+//!   分不开天空和蓝颜料的地方让天空赢（规格 4.6 第 6 步）。
+//! - 校正（[`ResidualField::correct`]）：f′ = f · e^ĝ′；再把 f′ 在 D65 下的 XYZ 拉回 f 的，裁到 [0, 1]；
 //!   拉回、裁剪交替 [`PASSES`] 轮。节点的颜色不变，只换同色异谱的形状。
 //! - 系数 β（6 × 81 个）和凸包顶点离线拟合后作为数据放进仓库：`residual_field.bin`，f64 小端，先是 β
 //!   （按特征、波长的顺序），再是凸包顶点 (x, y)（逆时针）。重新拟合要显式运行（同金样图）：
@@ -37,6 +41,20 @@ pub const FADE_DISTANCE: f64 = 0.2;
 pub const PASSES: usize = 3;
 /// 拉回颜色时的权重下限（反射率单位）：W = diag(max(f, 10⁻⁶))。
 const RESTORE_FLOOR: f64 = 1e-6;
+
+/// 天光颜色带的方向范围（度，色度 p 的 atan2(y, x)，0–360）：瑞利家族 (1 − α) + α(λ/550)^−n
+/// （n 1–4、α 0.3–1）的色度方向在 199.03°–209.06° 之间，取整到 0.1°（规格 4.6 第 6 步）。
+/// 测试 `sky_band_covers_rayleigh_family` 重算核对。范围里方向因子是 1。
+pub const SKY_DIRECTION: [f64; 2] = [199.0, 209.1];
+/// 往青一侧（方向角小于 [`SKY_DIRECTION`] 的下限）的斜坡：夹角 ≤ 15° 时方向因子是 1，22° 起是 0。
+/// 实拍蓝天多往青散（165–195°），所以青一侧放宽；CIE 224 第 68 块（青，夹角 23.3°）不能碰。
+pub const SKY_CYAN_RAMP: [f64; 2] = [15.0, 22.0];
+/// 往品红一侧的斜坡：≤ 10° 是 1，16° 起是 0。8000 K 冷光下的灰卡在品红一侧 9.5°（218.6°），要全盖住；
+/// CIE 224 第 80 块（紫，夹角 17.9°）不能碰。
+pub const SKY_MAGENTA_RAMP: [f64; 2] = [10.0, 16.0];
+/// 彩度段（|p|）：≤ 0.19 时彩度因子是 1，0.22 起是 0。53 张实拍样张蓝天像素的 |p| 99% 分位是 0.196；
+/// CIE 224 第 76、78 块（C\* 44 的饱和蓝，|p| 0.222、0.223）要保住校正。
+pub const SKY_CHROMA_RAMP: [f64; 2] = [0.19, 0.22];
 
 static FIELD_BYTES: &[u8] = include_bytes!("residual_field.bin");
 
@@ -85,6 +103,42 @@ pub fn hull_distance(hull: &[[f64; 2]], q: [f64; 2]) -> f64 {
             (dx * dx + dy * dy).sqrt()
         })
         .fold(f64::INFINITY, f64::min)
+}
+
+/// x ≤ `ramp[0]` 时是 1，x ≥ `ramp[1]` 时是 0，中间线性。
+fn ramp(x: f64, ramp: [f64; 2]) -> f64 {
+    let [a, b] = ramp;
+    if x <= a {
+        1.0
+    } else if x >= b {
+        0.0
+    } else {
+        (b - x) / (b - a)
+    }
+}
+
+/// 天光颜色带 s(p) ∈ [0, 1]（规格 4.6 第 6 步）：方向因子 × 彩度因子。方向因子看 p 的方向角到
+/// [`SKY_DIRECTION`] 的夹角，在青、品红两侧各按 [`SKY_CYAN_RAMP`]、[`SKY_MAGENTA_RAMP`] 降到 0（夹角取两侧
+/// 里小的那个）；彩度因子按 |p| 照 [`SKY_CHROMA_RAMP`] 降到 0。中灰（p = 0）是 0。
+pub fn sky_mask(p: [f64; 2]) -> f64 {
+    let r = p[0].hypot(p[1]);
+    if r == 0.0 {
+        return 0.0;
+    }
+    let angle = p[1].atan2(p[0]).to_degrees().rem_euclid(360.0);
+    let [lo, hi] = SKY_DIRECTION;
+    let direction = if (lo..=hi).contains(&angle) {
+        1.0
+    } else {
+        let cyan = (lo - angle).rem_euclid(360.0);
+        let magenta = (angle - hi).rem_euclid(360.0);
+        if cyan <= magenta {
+            ramp(cyan, SKY_CYAN_RAMP)
+        } else {
+            ramp(magenta, SKY_MAGENTA_RAMP)
+        }
+    };
+    direction * ramp(r, SKY_CHROMA_RAMP)
 }
 
 fn dot(a: &Spectrum, b: &Spectrum) -> f64 {
@@ -149,10 +203,20 @@ impl ResidualField {
         std::array::from_fn(|i| (0..FEATURES).map(|k| phi[k] * self.beta[k][i]).sum())
     }
 
-    /// 规格 4.6：色度 `p` 的节点光谱 `base` 校正后的光谱。`xyz` 是 D65 下求 XYZ 的三条权重
-    /// （[`Colorimetry::weights`]）。ĝ 处处为 0 时（中灰、远在凸包外）原样返回。
+    /// 实际作用的对数残差 ĝ′ = (1 − s(p)) · ĝ（s 是天光颜色带 [`sky_mask`]）。
+    pub fn applied_log_residual(&self, p: [f64; 2]) -> Spectrum {
+        let keep = 1.0 - sky_mask(p);
+        if keep == 0.0 {
+            return [0.0; COUNT];
+        }
+        self.log_residual(p).map(|v| keep * v)
+    }
+
+    /// 规格 4.6：色度 `p` 的节点光谱 `base` 校正后的光谱（用 [`Self::applied_log_residual`]）。`xyz` 是
+    /// D65 下求 XYZ 的三条权重（[`Colorimetry::weights`]）。ĝ′ 处处为 0 时（中灰、远在凸包外、天光颜色带
+    /// 全关的地方）原样返回。
     pub fn correct(&self, xyz: &[Spectrum; 3], base: &Spectrum, p: [f64; 2]) -> Spectrum {
-        let g = self.log_residual(p);
+        let g = self.applied_log_residual(p);
         if g.iter().all(|&v| v == 0.0) {
             return *base;
         }

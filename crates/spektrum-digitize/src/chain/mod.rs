@@ -13,6 +13,8 @@
 //!
 //! 颜色（CIE 公开的色样光谱，`data/validation/cie/`，有数据时才做）见 [`samples`]。
 //!
+//! 天光重建（每一对，含黑白）：天光、天光照的阴影按 RGB 走和直接用真光谱比，见 [`sky`]（D-45 第 6 点）。
+//!
 //! 锐度（每一款负片）：引擎的散射 + DIR 在中性正弦靶上的 MTF 和手册的 MTF 比，见 [`mtf`]
 //! （手册在 `films` 旁边的 `datasheets/` 里）。
 //!
@@ -26,6 +28,7 @@ pub mod color;
 pub mod grain;
 pub mod mtf;
 pub mod samples;
+pub mod sky;
 
 #[cfg(test)]
 mod tests;
@@ -314,6 +317,7 @@ pub fn run(
         if pair.model.bw().is_some() {
             outcomes.push(bw::gray_lock(pair));
             outcomes.push(bw::gray_scale(pair));
+            outcomes.push(bw::sky(pair));
             for set in samples {
                 outcomes.extend(bw::filters(pair, set));
             }
@@ -343,6 +347,7 @@ pub fn run(
             outcomes.push(gray_scale(pair));
             outcomes.push(gray_adjustable(pair));
         }
+        outcomes.push(sky::check(pair));
         for set in samples {
             outcomes.extend(samples::check(pair, set));
         }

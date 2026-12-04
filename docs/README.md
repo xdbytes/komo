@@ -32,7 +32,7 @@
 | **Web 配方 URL Hash / LUT 缓存** | URL Hash `v: 2`（兼容 `v: 1`）；二进制模型缓存 `MODEL_CACHE_FORMAT_VERSION = 1` | `web/src/utils/recipeHash.ts`、`crates/spektrum-core/src/film/cache_io.rs` |
 | **胶片与印放介质库** | **34 款**胶片包（16 彩负 + 7 反转片 + 3 黑白负片 + 5 彩色反射相纸 + 1 电影正片 + 2 黑白相纸）+ **2 档**内置底片直扫 | `data/films/stocks.toml` |
 | **默认配对** | `kodak-portra-400` → `kodak-supra-endura`（彩负按品类智能匹配推荐介质） | `crates/spektrum-core/src/film/library.rs`、D-34 修订 |
-| **数字化手册与校验** | `data/datasheets/` **38 目录**（34 手册 + 4 WRATTEN 2 滤镜）；二层 `checks.toml` **141/141**；三层 `chain.toml` **322/322** | `data/datasheets/checks.toml`、`data/validation/chain.toml` |
+| **数字化手册与校验** | `data/datasheets/` **38 目录**（34 手册 + 4 WRATTEN 2 滤镜）；二层 `checks.toml` **141/141**；三层 `chain.toml` **363/363** | `data/datasheets/checks.toml`、`data/validation/chain.toml` |
 | **金样图** | **32 个文件**（2 显示编码 + 6 导出编码 + 8 输入转换 + 16 胶片链） | `crates/spektrum-core/testdata/golden/` |
 | **Web 静态预渲染页** | **76 个**双语路由（含 34×2 = **68 个**胶片/相纸专属 SEO 页），零第三方 CDN | `web/scripts/prerender.mjs` |
 | **性能硬底线（D-40）** | 400 万像素视口预览链路 **p95 ≤ 16 ms（60 Hz 硬底线）**，引擎 ≤ 14 ms；45 MP 全分辨率出图 **≤ 2 s**（120 Hz / ≤ 8 ms 为高刷机型加分项） | `docs/measurements/README.md`、D-40 |

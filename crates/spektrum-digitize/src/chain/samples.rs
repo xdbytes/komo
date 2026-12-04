@@ -114,7 +114,7 @@ pub fn parse(text: &str) -> Result<Vec<Spectrum>> {
 }
 
 /// 色样在 D65 下的 XYZ（完美白的 Y = 1）。
-fn xyz_d65(reflectance: &Spectrum) -> [f64; 3] {
+pub(super) fn xyz_d65(reflectance: &Spectrum) -> [f64; 3] {
     let d65 = spectral::d65();
     let cmf = spectral::cmf();
     let norm: f64 = (0..COUNT).map(|i| d65[i] * cmf[i][1]).sum();
@@ -140,7 +140,7 @@ pub(super) fn working_rgb(_pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
 
 /// 不经重建：真光谱在胶片的标定光源下的三层 lg H（规格第 4.4 节的定义）和走完 L2–L5 的 XYZ
 /// （若胶片含第 4 青感捐助层，同步以真光谱积分计算第 4 层曝光）。
-fn print_from_spectrum(
+pub(super) fn print_from_spectrum(
     pair: &Pair,
     reflectance: &Spectrum,
     params: &FilmParams,
@@ -186,7 +186,11 @@ fn print_from_spectrum(
 }
 
 /// 均匀色块按 RGB 走整条链（含非线性 DIR 层间抑制矩阵与可选第 4 青感捐助层，不含随机颗粒）。
-fn print_from_rgb(pair: &Pair, rgb: [f64; 3], params: &FilmParams) -> ([f64; 3], [f64; 3]) {
+pub(super) fn print_from_rgb(
+    pair: &Pair,
+    rgb: [f64; 3],
+    params: &FilmParams,
+) -> ([f64; 3], [f64; 3]) {
     let model = &pair.model;
     let lh4 = negative_exposure_with_donor(model, params.exposure, BwFilter::None, rgb);
     let log_h = [lh4[0], lh4[1], lh4[2]];

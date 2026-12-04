@@ -70,6 +70,17 @@ fn print_spectrum(pair: &Pair, reflectance: &Spectrum, p: &FilmParams) -> (f64, 
     )
 }
 
+/// 天光重建（D-45 第 6 点，见 [`super::sky`]）：2 号相纸、五种镜头滤镜。
+pub fn sky(pair: &Pair) -> Outcome {
+    super::sky::check_bw(pair, |r, filter| {
+        let p = params(filter, 2.0, 0.0);
+        (
+            print_rgb(pair, working_rgb(pair, r), &p).0,
+            print_spectrum(pair, r, &p).0,
+        )
+    })
+}
+
 /// 中灰锁定（第 22.7 节）。
 pub fn gray_lock(pair: &Pair) -> Outcome {
     let white = pair.white();

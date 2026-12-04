@@ -7,10 +7,11 @@ use crate::film::bw::{self, BwFilter};
 use crate::film::jh::{self, Colorimetry, SIZE};
 use crate::film::model::exposure_table;
 use crate::film::residual::{
-    self, FADE_DISTANCE, ResidualField, chromaticity, correct_nodes, fit, hull_distance,
-    node_coordinates,
+    self, FADE_DISTANCE, ResidualField, SKY_CHROMA_RAMP, SKY_CYAN_RAMP, SKY_DIRECTION,
+    SKY_MAGENTA_RAMP, chromaticity, correct_nodes, fit, hull_distance, node_coordinates, sky_mask,
 };
-use crate::film::spectral::{COUNT, Spectrum};
+use crate::film::spectral::{self, COUNT, Spectrum};
+use crate::input_transform::reference::{mat_inv, mat_vec};
 
 /// 训练数据：仓库的 `data/reconstruction/training.csv`（1688 条，来源和许可见那里的 README）。
 const TRAINING: &str = include_str!("../../../../../data/reconstruction/training.csv");
@@ -159,6 +160,129 @@ fn field_fades_outside_hull() {
     }
     assert_eq!(field.weight(at(0.3)), 0.0);
     assert!(field.log_residual(at(0.3)).iter().all(|&v| v == 0.0));
+}
+
+/// 色度 `p` 的方向角（度，0–360），同 [`sky_mask`]。
+fn direction(p: [f64; 2]) -> f64 {
+    p[1].atan2(p[0]).to_degrees().rem_euclid(360.0)
+}
+
+/// 方向角 `angle`（度）、|p| = `r` 的色度。
+fn at_direction(angle: f64, r: f64) -> [f64; 2] {
+    let a = angle.to_radians();
+    [r * a.cos(), r * a.sin()]
+}
+
+/// 天光颜色带的方向范围就是瑞利家族 (1 − α) + α(λ/550)^−n（n 1–4、α 0.3–1）的色度方向，取整到 0.1°：
+/// 家族全在范围里，两端离范围的边都不到 0.1°。方向只由 n 定（α 只改 |p|）。家族在颜色带里全关（s = 1）。
+#[test]
+fn sky_band_covers_rayleigh_family() {
+    let colorimetry = Colorimetry::new();
+    let to_rgb = mat_inv(&colorimetry.rgb_to_xyz);
+    let p_of = |r: &Spectrum| chromaticity(mat_vec(&to_rgb, colorimetry.xyz(r)));
+    assert!(
+        p_of(&[0.5; COUNT]).iter().all(|v| v.abs() < 1e-12),
+        "平谱是中灰"
+    );
+    let (mut lo, mut hi, mut r_max) = (f64::MAX, f64::MIN, 0.0f64);
+    for step in 0..=12 {
+        let n = 1.0 + 0.25 * f64::from(step);
+        for alpha in [0.3, 0.6, 1.0] {
+            let sky: Spectrum = std::array::from_fn(|i| {
+                (1.0 - alpha) + alpha * (spectral::lambda(i) / 550.0).powf(-n)
+            });
+            let p = p_of(&sky);
+            lo = lo.min(direction(p));
+            hi = hi.max(direction(p));
+            r_max = r_max.max(p[0].hypot(p[1]));
+            assert_eq!(sky_mask(p), 1.0, "n {n} α {alpha}：p {p:?}");
+        }
+    }
+    eprintln!("瑞利家族：方向 {lo:.3}°–{hi:.3}°，|p| 最大 {r_max:.4}；颜色带 {SKY_DIRECTION:?}");
+    assert!(lo >= SKY_DIRECTION[0] && lo - SKY_DIRECTION[0] < 0.1);
+    assert!(hi <= SKY_DIRECTION[1] && SKY_DIRECTION[1] - hi < 0.1);
+}
+
+/// 颜色带的形状：方向范围里、彩度段以内是 1；往青、品红两侧和往高彩度各按斜坡线性降到 0；中灰、
+/// 反方向（红橙）是 0。
+#[test]
+fn sky_mask_shape() {
+    let [lo, hi] = SKY_DIRECTION;
+    let mid = (lo + hi) / 2.0;
+    let half = |r: [f64; 2]| (r[0] + r[1]) / 2.0;
+    let close = |p: [f64; 2], want: f64| {
+        let got = sky_mask(p);
+        assert!((got - want).abs() < 1e-12, "p {p:?}：{got}，应是 {want}");
+    };
+    close([0.0, 0.0], 0.0);
+    close(at_direction(mid, 0.1), 1.0);
+    close(at_direction(lo, SKY_CHROMA_RAMP[0]), 1.0);
+    close(at_direction(mid, half(SKY_CHROMA_RAMP)), 0.5);
+    close(at_direction(mid, SKY_CHROMA_RAMP[1]), 0.0);
+    close(at_direction(lo - SKY_CYAN_RAMP[0], 0.1), 1.0);
+    close(at_direction(lo - half(SKY_CYAN_RAMP), 0.1), 0.5);
+    close(at_direction(lo - SKY_CYAN_RAMP[1], 0.1), 0.0);
+    close(at_direction(hi + SKY_MAGENTA_RAMP[0], 0.1), 1.0);
+    close(at_direction(hi + half(SKY_MAGENTA_RAMP), 0.1), 0.5);
+    close(at_direction(hi + SKY_MAGENTA_RAMP[1], 0.1), 0.0);
+    close(
+        at_direction(lo - half(SKY_CYAN_RAMP), half(SKY_CHROMA_RAMP)),
+        0.25,
+    );
+    close(at_direction(mid - 180.0, 0.1), 0.0);
+}
+
+/// 颜色带全关（s = 1）的节点就是 JH 光谱本身（逐位）；部分关的节点仍校正过。皮肤（NIST 100 人）的色度上
+/// s 都是 0，皮肤的校正一点不变（规格 4.6 第 6 步）。
+#[test]
+fn sky_band_nodes_keep_jh_spectrum() {
+    let nodes = residual::node_reflectances();
+    let base = jh::reflectances();
+    let (mut full, mut partial) = (0, 0);
+    for (j, (f, b)) in nodes.iter().zip(base).enumerate() {
+        let (t, a, c) = node_coordinates(j);
+        let s = sky_mask(chromaticity(jh::node_color(t, a, c)));
+        if s == 1.0 {
+            full += 1;
+            assert_eq!(f, b, "节点 {:?}", node_coordinates(j));
+        } else if s > 0.0 {
+            partial += 1;
+        }
+    }
+    eprintln!("颜色带全关的节点 {full} 个，部分关的 {partial} 个");
+    assert!(full > 0 && partial > 0);
+    let colorimetry = Colorimetry::new();
+    let to_rgb = mat_inv(&colorimetry.rgb_to_xyz);
+    let skin: Vec<[f64; 2]> = fit::parse(TRAINING)
+        .iter()
+        .filter(|s| s.skin)
+        .map(|s| fit::residual(&colorimetry, &to_rgb, &s.reflectance).0)
+        .collect();
+    assert_eq!(skin.len(), 100);
+    assert!(skin.iter().all(|&p| sky_mask(p) == 0.0), "皮肤不在颜色带里");
+}
+
+/// 冷光（8000–20000 K 黑体）下按 D65 白平衡拍的中性灰卡全落在颜色带里（s = 1）：拿色温、色调把它拉回中性时，
+/// 调色温前的颜色不再被当成蓝色材料校正（规格 4.6“和白平衡”、第 6 步）。
+#[test]
+fn cold_gray_card_is_in_sky_band() {
+    let colorimetry = Colorimetry::new();
+    let to_rgb = mat_inv(&colorimetry.rgb_to_xyz);
+    let cmf = spectral::cmf();
+    for kelvin in [8000.0, 10000.0, 12000.0, 15000.0, 20000.0] {
+        let light = spectral::blackbody(kelvin);
+        let y: f64 = (0..COUNT).map(|i| light[i] * cmf[i][1]).sum();
+        let xyz: [f64; 3] = std::array::from_fn(|k| {
+            0.18 * (0..COUNT).map(|i| light[i] * cmf[i][k]).sum::<f64>() / y
+        });
+        let p = chromaticity(mat_vec(&to_rgb, xyz));
+        eprintln!(
+            "{kelvin} K：方向 {:.2}°，|p| {:.4}",
+            direction(p),
+            p[0].hypot(p[1])
+        );
+        assert_eq!(sky_mask(p), 1.0, "{kelvin} K");
+    }
 }
 
 /// `residual_field.bin` 的读写互逆；字节数不对时拒绝。

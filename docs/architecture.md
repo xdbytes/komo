@@ -38,7 +38,7 @@ flowchart TB
 | `crates/spektrum-digitize` | 已有（M3 起） | 开发工具（不进发行版）：读取厂商手册 PDF（含空密码 RC4/AES 解密与 LZW）、自动定标抽线、二层手册自洽校验（`check`）、打包生成第 4 版胶片包（`pack`）与三层整链校验（`chain-check`） | 工作区许可规则 |
 | `data/datasheets/` | 已有（38 目录） | 数字化原始数据：34 份胶片/相纸手册 + 4 片 Kodak WRATTEN 2 滤镜的 `recipe.toml`、`digitized.toml`、CSV 与二层校验 `checks.toml`（手册 PDF 不进仓库） | 数据保留所有权利，不随代码 GPL 授权（D-27） |
 | `data/films/` | 已有（34 款胶片包） | 手写清单 `stocks.toml` + 工具生成的 34 份第 4 版 `<编号>.toml`（不手改），外壳读出文本交给引擎 | 同上（D-27） |
-| `data/validation/` | 已有 | 第三层整链校验结果 `chain.toml`（322 项全过）与 CIE 13.3/224 色样光谱（`cie/`，CC BY-SA 4.0，仅校验不编入产品） | 色样照 D-25 署名 |
+| `data/validation/` | 已有 | 第三层整链校验结果 `chain.toml`（363 项全过）与 CIE 13.3/224 色样光谱（`cie/`，CC BY-SA 4.0，仅校验不编入产品） | 色样照 D-25 署名 |
 | 移动端外壳（iOS / 鸿蒙 / 安卓） | 进行中（独立私有仓） | 独立私有仓库 `spektrum-mobile`，不进本仓库（D-09、D-38） | — |
 
 ### 胶片数据的数字化工具（`crates/spektrum-digitize`，数据在 `data/datasheets/`）
@@ -48,7 +48,7 @@ flowchart TB
 - **三层自动化校验（D-10，均纳入 `cargo test`）**：
   1. **叠图比对**：`extract --check` 将读出曲线画回原图生成核对 SVG（不进仓库）；支持 `[[compare]]` 将矢量版数据叠到新版位图逐点比对。
   2. **手册自洽与同系核对（`check` → `data/datasheets/checks.toml`，现 38 册 141/141 全过）**：检查单值/单调、中灰 = 三染料 + 最小密度、光谱感光度与特性曲线一致性、同系标称感光度对齐、分层 MTF 40 c/mm 层序、黑白滤镜因数与相纸 ISO R 范围等。
-  3. **整链校验（`chain-check` → `data/validation/chain.toml`，现 322/322 全过）**：用引擎 f64 参考实现验证全部正式组合的灰阶中性与暗房调回能力、CIE 13.3/224 色样色相与彩度、卷间饱和色区分度、负片 3 尺度 MTF 一致性、48 μm 圆孔径 15 条带平均颗粒度、跨品牌颗粒锚点、2383 影院 LAD 与底片直扫暗部防偏置。
+  3. **整链校验（`chain-check` → `data/validation/chain.toml`，现 363/363 全过）**：用引擎 f64 参考实现验证全部正式组合的灰阶中性与暗房调回能力、CIE 13.3/224 色样色相与彩度、天光重建、卷间饱和色区分度、负片 3 尺度 MTF 一致性、48 μm 圆孔径 15 条带平均颗粒度、跨品牌颗粒锚点、2383 影院 LAD 与底片直扫暗部防偏置。
 
 ---
 
@@ -68,7 +68,7 @@ flowchart TB
 
 - **环节与组合**：每个环节实现 `Stage: wgpu::WasmNotSend`（非 WASM 平台严格等价 `Send`，D-42），声明输入/输出纹理格式、`halo` 空间边距、`cache_key` 前缀缓存键、`prepare_global` / `clear_global`（全局低频光晕上下文）与 `release_caches`（显存回收，D-38 补充二）。`Pipeline` 串联环节并按尺寸保留最多两套复用输出纹理（拖动中 / 松手补全，D-40 补充一）。
 - **`NegativeStage`（L1–L2 + 空间效果 + 颗粒）**：
-  - L1 查二维 3×65²（富士 4 卷另含第 4 青感层 `.w` 通道，黑白为 5 滤镜拼接一维/二维曝光表）光谱曝光表；节点光谱经 `film::residual` 统计校正（USGS + NIST 实测反射率拟合的对数残差场，系数 `residual_field.bin` 随引擎分发，训练数据在 `data/reconstruction/`，D-45）；
+  - L1 查二维 3×65²（富士 4 卷另含第 4 青感层 `.w` 通道，黑白为 5 滤镜拼接一维/二维曝光表）光谱曝光表；节点光谱经 `film::residual` 统计校正（USGS + NIST 实测反射率拟合的对数残差场，天光颜色带里不校正，系数 `residual_field.bin` 随引擎分发，训练数据在 `data/reconstruction/`，D-45）；
   - 入片前按 `[film] temperature / tint` 做相对 Bradford 色适应（黑白跳过）：光的变化按调色温后的颜色查未校正的曝光表（彩色胶片多建一张，绑在 8 号位），材料的校正按调色温前的颜色在两张表上的比值取，中灰逐位不受校正影响（D-45）；
   - 光学空间效应：Frieser 像素区间积分指数乳剂散射 + ≤ 512 px 网格圆对称三高斯片基反射光晕（由输入转换 `halation_stats` 经高光软阈值算出全图低频光晕图，各模式共用，叠回只加溢出，D-43）；
   - L2 冲洗：负片递增 Status M / 反转片递减 Status A 反向反解 + 非线性竞争释放 DIR 与 4096 点前向中性补偿（恒按标称 1.0 后台运行，大面积灰阶严格不变，富士第 4 层耦合红层）；
