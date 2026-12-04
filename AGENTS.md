@@ -52,7 +52,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | [docs/design/tokens.json](docs/design/tokens.json) | **跨端唯一设计令牌真相源**（W3C DTCG 格式，由 `scripts/gen-design-tokens.py` 生成各端令牌文件并做 `--check` 防漂移校验） |
 | [docs/design/desktop-ui.md](docs/design/desktop-ui.md) | 桌面端与 Web 端暗房特化布局、交互与双端平台差异（显式继承 `design-system.md`） |
 | `docs/specs/` | 7 份引擎与底层算法书面规格 |
-| [docs/measurements/README.md](docs/measurements/README.md) | 最新性能基线总表与全部 19 份历史测量记录索引 |
+| [docs/measurements/README.md](docs/measurements/README.md) | 最新性能基线总表与全部 20 份历史测量记录索引 |
 
 - 任务不在需求和路线图里、文档和代码对不上，或者碰到标“待定”的地方：停下来问项目所有者，不要自己补。
 - 需求、路线图、架构或决定变了，在同一次提交里更新对应的文档。要推翻决定记录里的某条决定，先问项目所有者。

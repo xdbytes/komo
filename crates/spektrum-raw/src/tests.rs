@@ -1706,6 +1706,151 @@ fn plan_bands_covers_rows() {
     }
 }
 
+/// FixVignetteRadial 的参数：k₀…k₄、光学中心。
+fn vignette_params(k: [f64; 5], center: [f64; 2]) -> Vec<u8> {
+    let mut params = Params::default();
+    for value in k.into_iter().chain(center) {
+        params = params.f64(value);
+    }
+    params.0
+}
+
+/// OpcodeList3 只有暗角校正（或是空列表）时也分带（D-42 补充三第 4 条，2026-12-04 修订）：分带和整图逐位
+/// 相同，整图又和老路径（去马赛克 → 整幅执行 OpcodeList3 → 裁切量化 → 高光恢复 → 转向）逐位相同。覆盖 2 种
+/// CFA 相位、8 种方向、TrimBounds 与奇数裁切原点、高光恢复触发与不触发、空列表 / 一个 / 两个暗角校正。
+#[test]
+fn bands_match_whole_image_with_vignette() {
+    let (width, height) = (46, 84);
+    let lists = [
+        opcode_list(&[]),
+        opcode_list(&[(
+            id::FIX_VIGNETTE_RADIAL,
+            false,
+            vignette_params([0.3, -0.1, 0.05, 0.0, 0.02], [0.37, 0.62]),
+        )]),
+        opcode_list(&[
+            (
+                id::FIX_VIGNETTE_RADIAL,
+                true,
+                vignette_params([0.2, 0.0, 0.0, 0.0, 0.0], [0.5, 0.5]),
+            ),
+            (
+                id::FIX_VIGNETTE_RADIAL,
+                false,
+                vignette_params([0.0, 0.4, 0.0, 0.1, 0.0], [0.0, 1.0]),
+            ),
+        ]),
+    ];
+    for cfa in [[0u8, 1, 1, 2], [1, 2, 0, 1]] {
+        for orientation in 1..=8u16 {
+            for trimmed in [false, true] {
+                for bright in [false, true] {
+                    for (n, list) in lists.iter().enumerate() {
+                        let mut dng =
+                            Dng::bayer(width, height, band_test_data(width, height, cfa, bright))
+                                .tag(tags::ORIENTATION, orientation)
+                                .tag(tags::AS_SHOT_NEUTRAL, srationals(&[0.5, 1.0, 0.7]))
+                                .opcodes(3, list.clone());
+                        dng.cfa = Some(cfa);
+                        if trimmed {
+                            let trim = Params::default().u32(3).u32(1).u32(83).u32(45).0;
+                            dng = dng
+                                .opcodes(2, opcode_list(&[(id::TRIM_BOUNDS, false, trim)]))
+                                .tag(tags::DEFAULT_CROP_ORIGIN, [3u16, 5])
+                                .tag(tags::DEFAULT_CROP_SIZE, [38u16, 71]);
+                        }
+                        let what = format!(
+                            "CFA {cfa:?}，方向 {orientation}，裁边 {trimmed}，高光 {bright}，列表 {n}"
+                        );
+                        let bayer = prepared(&dng);
+                        assert_eq!(bayer.stage3.len(), n, "{what}");
+
+                        // 老路径：整幅去马赛克，照 apply_list 执行 OpcodeList3，再裁切量化 → 恢复 → 转向。
+                        let old = {
+                            let bayer = prepared(&dng);
+                            let white = super::develop::demosaic_white(
+                                super::develop::camera_white(&bayer.info.camera),
+                            );
+                            let mut image = super::demosaic::demosaic(
+                                bayer.cfa,
+                                bayer.pattern,
+                                bayer.trim,
+                                white,
+                            )
+                            .unwrap();
+                            let mut trim = bayer.trim;
+                            let mut skipped = Vec::new();
+                            opcode::apply_list(
+                                &mut image,
+                                list,
+                                Stage::Three,
+                                &mut trim,
+                                &mut skipped,
+                            )
+                            .unwrap();
+                            super::develop::develop_image(
+                                image,
+                                bayer.crop,
+                                bayer.orientation,
+                                bayer.info,
+                                true,
+                            )
+                        };
+                        let whole = prepared(&dng).develop_all().unwrap();
+                        assert_eq!(highlight_bits(&whole), highlight_bits(&old), "{what}");
+                        assert!(whole.pixels == old.pixels, "{what}");
+                        if n > 0 && !bright {
+                            let plain = {
+                                let mut bayer = prepared(&dng);
+                                bayer.stage3.clear();
+                                bayer.develop_all().unwrap()
+                            };
+                            assert!(plain.pixels != whole.pixels, "暗角校正没起作用：{what}");
+                        }
+
+                        let rows = bayer.crop_rows();
+                        for cuts in [vec![], vec![1], vec![3, 4, 21, 36, 37, rows - 2]] {
+                            let edges: Vec<usize> = [0]
+                                .into_iter()
+                                .chain(cuts.iter().copied())
+                                .chain([rows])
+                                .collect();
+                            let cores: Vec<_> = edges.windows(2).map(|e| e[0]..e[1]).collect();
+                            let banded = bayer.develop_in_bands(&cores).unwrap();
+                            let what = format!("{what}，切点 {cuts:?}");
+                            assert_eq!(highlight_bits(&banded), highlight_bits(&whole), "{what}");
+                            assert!(banded.pixels == whole.pixels, "{what}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// OpcodeList3 里有几何校正（会挪像素）的照旧整图解完，不分带。
+#[test]
+fn warp_in_stage3_is_not_banded() {
+    let (width, height) = (24, 40);
+    let mut warp = Params::default().u32(1);
+    for value in [1.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5] {
+        warp = warp.f64(value);
+    }
+    let dng = Dng::bayer(width, height, vec![1000; width * height]).opcodes(
+        3,
+        opcode_list(&[
+            (
+                id::FIX_VIGNETTE_RADIAL,
+                false,
+                vignette_params([0.1, 0.0, 0.0, 0.0, 0.0], [0.5, 0.5]),
+            ),
+            (id::WARP_RECTILINEAR, false, warp.0),
+        ]),
+    );
+    let prepared = super::prepare_dng(&RawSource::new_from_slice(&dng.build()), 16_384).unwrap();
+    assert!(matches!(prepared, super::Prepared::Finished(_)));
+}
+
 /// 分带输入坏了（截断、改了标记）时报错，不 panic。
 #[test]
 fn band_input_is_checked() {
@@ -1759,5 +1904,21 @@ fn bands_match_whole_on_local_samples() {
             assert_eq!(highlight_bits(&banded), highlight_bits(&whole), "{line}");
             assert!(banded.pixels == whole.pixels, "{line}");
         }
+    }
+}
+
+/// 本地样张（不进仓库）：打印整图解码像素的 SHA-256，改动解码路径前后对比输出是否逐位不变。
+/// `SPEKTRUM_RAW_SAMPLES=list.txt cargo test -p spektrum-raw --release -- --ignored decode_hashes_on_local_samples --nocapture`
+#[test]
+#[ignore]
+fn decode_hashes_on_local_samples() {
+    use sha2::{Digest, Sha256};
+    let list = std::env::var("SPEKTRUM_RAW_SAMPLES").expect("设 SPEKTRUM_RAW_SAMPLES");
+    let list = std::fs::read_to_string(list).unwrap();
+    for line in list.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let photo = super::decode_file(std::path::Path::new(line), 16_384).unwrap();
+        let digest = Sha256::digest(&photo.pixels);
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        println!("{hex} {}×{} {line}", photo.width, photo.height);
     }
 }

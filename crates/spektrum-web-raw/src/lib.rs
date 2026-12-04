@@ -10,7 +10,7 @@
 //!
 //! 多核渐进增强（D-42 补充三，设计稿 `docs/web-plans/raw-band-parallel.md`）：同一个 WASM 有两种角色。
 //! - **协调**：[`prepare_raw_bytes`] 解包、线性化，拜耳图按行带切开（[`spektrum_raw::PreparedBayer::band_input`]），
-//!   不能分带的（LinearRaw、带 OpcodeList3 的 DNG）照旧整图解完；
+//!   不能分带的（LinearRaw、OpcodeList3 里有几何校正等非逐点操作的 DNG）照旧整图解完；
 //! - **带**：[`BandJob`] 跑一带的去马赛克 → 裁切量化 → 两道汇合（直方图、二阶矩，只当不透明字节在 Worker 间转发）
 //!   → 高光恢复 → 转向，交出输出空间里的一块矩形。
 //!
@@ -116,7 +116,7 @@ pub fn decode_raw_bytes(
 pub enum PreparedRaw {
     /// 可以分带的拜耳图。
     Bayer(PreparedBayer),
-    /// 不能分带（LinearRaw、带 OpcodeList3 的 DNG），已整图解完。
+    /// 不能分带（LinearRaw、OpcodeList3 里有几何校正等非逐点操作的 DNG），已整图解完。
     Finished(DecodedRawPayload),
 }
 
@@ -396,7 +396,7 @@ mod wasm {
             }
         }
 
-        /// 能不能分带（拜耳阵列、没有 OpcodeList3）。
+        /// 能不能分带（拜耳阵列，OpcodeList3 没有或只有暗角校正）。
         #[wasm_bindgen(getter)]
         pub fn bandable(&self) -> bool {
             matches!(self.inner, Some(PreparedRaw::Bayer(_)))

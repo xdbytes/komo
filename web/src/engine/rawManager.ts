@@ -5,7 +5,7 @@
  * - 协调 Worker 解包、线性化后按行带切开，交给 K 个带 Worker 各跑同一份去马赛克 → 裁切量化 → 两道汇合
  *   （直方图、二阶矩，主线程只当不透明字节转发）→ 高光恢复 → 转向，各块零拷贝交给 Render Worker；
  *   结果与单 Worker 整图解码逐位相同（spektrum-raw 的测试守着）；
- * - 不能分带（LinearRaw、带 OpcodeList3 的 DNG）或像素太少时，协调 Worker 自己整图解完（单 Worker 路径）；
+ * - 不能分带（LinearRaw、OpcodeList3 里有几何校正等非逐点操作的 DNG）或像素太少时，协调 Worker 自己整图解完（单 Worker 路径）；
  * - 任一带 Worker 出错、崩溃或 OOM：全部终止，自动用单 Worker 重解一次；
  * - 切图立即 terminate() 全部 Worker 并 100% 回收线性内存；每次解完也全部 terminate()。
  */
@@ -442,7 +442,7 @@ export class RawDecodePool {
           decodeMs: performance.now() - t0,
           pixelsBuffer: r.pixelsBuffer as ArrayBuffer,
           bands: 1,
-          reason: prep.bandable ? `像素少（${(pixels / 1e6).toFixed(1)} MP）` : '不能分带（LinearRaw 或 OpcodeList3）',
+          reason: prep.bandable ? `像素少（${(pixels / 1e6).toFixed(1)} MP）` : '不能分带（LinearRaw 或 OpcodeList3 里有几何校正）',
         };
       }
 

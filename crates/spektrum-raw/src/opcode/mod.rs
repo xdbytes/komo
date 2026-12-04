@@ -12,6 +12,8 @@ mod bad_pixels;
 mod lens;
 mod map;
 
+pub(crate) use lens::Vignette;
+
 use std::fmt;
 
 use crate::planes::Planes;
@@ -372,6 +374,22 @@ pub(crate) fn apply_list(
         }
     }
     Ok(())
+}
+
+/// OpcodeList3 能不能按行带做（D-42 补充三第 4 条，2026-12-04 修订）：每个操作都是只看像素在整图里位置的
+/// 逐点运算时可以，返回按顺序要做的暗角校正（空列表返回空的）；有别的操作（几何校正、TrimBounds、版本更高
+/// 的等）返回 `None`，照旧整图做。参数不对时报错，和整图路径一样在解包阶段就报。
+///
+/// 目前只收 FixVignetteRadial：手机（iPhone、大疆）DNG 常见，且不挪像素。
+pub(crate) fn row_local_stage3(bytes: &[u8]) -> Result<Option<Vec<Vignette>>, RawError> {
+    let mut vignettes = Vec::new();
+    for opcode in parse_list(bytes)? {
+        if opcode.id != id::FIX_VIGNETTE_RADIAL || opcode.version > SUPPORTED_VERSION {
+            return Ok(None);
+        }
+        vignettes.push(Vignette::read(&opcode.params)?);
+    }
+    Ok(Some(vignettes))
 }
 
 /// 执行一个操作。不认识的、或者这张图上不能做的（例如坏点修补遇到多平面的图）返回 `false`。

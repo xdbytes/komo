@@ -27,7 +27,7 @@
 | 打开照片新增光晕源统计 | 24 MP / 45 MP 原图（中位） | `9–12 ms` / `11–13 ms` | — | 打开时一次 |
 | 45 MP 全分辨率分块出图 | `8192×5464`，`tile=1024`（导出默认） | **`350.0 ms`** | **`260.6 ms`** | **PERF-03 ≤ 2000 ms** |
 
-### 1.2 Web 端（Apple M1 Pro，WebGPU + 双 WASM + 多 Worker，来源：[W0](2026-11-28-web-w0-macos.md) / [W1](2026-11-28-web-w1-macos.md) / [RAW 分带](2026-11-29-web-raw-bands-macos.md) / [打开 RAW 体验](2026-12-02-web-raw-open-macos.md)）
+### 1.2 Web 端（Apple M1 Pro，WebGPU + 双 WASM + 多 Worker，来源：[W0](2026-11-28-web-w0-macos.md) / [W1](2026-11-28-web-w1-macos.md) / [RAW 分带](2026-11-29-web-raw-bands-macos.md) / [打开 RAW 体验](2026-12-02-web-raw-open-macos.md) / [OpcodeList3 分带](2026-12-04-web-raw-stage3-bands-macos.md)）
 
 | 测量项 | 浏览器与环境 | 实测值 | 门禁 / 目标 |
 |---|---|---:|---|
@@ -37,11 +37,12 @@
 | 45 MP 分块出图（`tile=1024` 含读回） | Chrome / Firefox / Safari | `323–376 / 335–447 / 582–617 ms` | **≤ 2000 ms** |
 | 6 MP RAW 分带解码到纹理就绪（2026-12-02 门槛下调后） | Chrome（5 带 Worker，Nikon D70s NEF） | `325–364 ms`（原单 Worker `658 ms`） | 不出解码提示（< 800 ms） |
 | 61 MP RAW 多 Worker 分带解码到纹理就绪 | Chrome（6 带 Worker，Sony A7CR ARW） | **`2.06–2.43 s`**（原单 Worker ~6.0 s） | **≤ 2.5 s**（Safari/Firefox 待 W5） |
+| 12 MP 手机 DNG 分带解码（空 OpcodeList3 / 暗角校正，2026-12-04） | Chrome（6 带 Worker） | `354–808 ms`（原单 Worker `985–2202 ms`） | 多数不出解码提示 |
 | 连续切 11 张 45–61 MP RAW（含 5 次中途取消） | Chrome（用完 `terminate()`） | 0 OOM / 0 崩溃，耗时不涨 | 内存稳定 |
 
 ---
 
-## 2. 全部历史测量记录按时间索引（共 19 份）
+## 2. 全部历史测量记录按时间索引（共 20 份）
 
 | 日期 | 文件 | 对应阶段 | 核心结论摘要 |
 |---|---|---|---|
@@ -63,7 +64,8 @@
 | 2026-11-28 | [2026-11-28-web-w1-macos.md](2026-11-28-web-w1-macos.md) | Web W1 双 Worker | 真机跑通 CR2/CR3/NEF（含 45 MP Z9），双 WASM 与共享层抽离后桌面 `--bench` 零退化 |
 | 2026-11-29 | [2026-11-29-web-raw-bands-macos.md](2026-11-29-web-raw-bands-macos.md) | Web RAW 多 Worker 分带 | 61 MP ARW 解码到纹理就绪 `6.0 s → 2.06–2.43 s`，全量样张逐位相同 |
 | 2026-12-01 | [2026-12-01-basic-adjustments-macos.md](2026-12-01-basic-adjustments-macos.md) | 基础调参阶段 4 | 新增 7 项参数 + 新光晕：全部拖动帧引擎 p95 ≤ `10.5 ms`，预览链路 p95 ≤ `9.9 ms`，45 MP `350 ms`（`tile=1024`），双后端 506/507 测试全绿 |
-| 2026-12-02 | [2026-12-02-web-raw-open-macos.md](2026-12-02-web-raw-open-macos.md) | Web 打开 RAW 体验（最新） | 分带门槛 8 MP → 2 MP（6 MP NEF `658 → 325–364 ms`）；内嵌预览 → 真 RAW `180 ms` 淡入；解码提示延迟 `800 ms` |
+| 2026-12-04 | [2026-12-04-web-raw-stage3-bands-macos.md](2026-12-04-web-raw-stage3-bands-macos.md) | Web RAW 分带覆盖空 OpcodeList3 与暗角校正（最新） | 手机 / iPhone / 大疆 10 张 DNG 由单 Worker 改分带，解码快 2.3–3.5 倍（iPhone 8 `1551 → 445 ms`）；53 张整图输出逐位不变 |
+| 2026-12-02 | [2026-12-02-web-raw-open-macos.md](2026-12-02-web-raw-open-macos.md) | Web 打开 RAW 体验 | 分带门槛 8 MP → 2 MP（6 MP NEF `658 → 325–364 ms`）；内嵌预览 → 真 RAW `180 ms` 淡入；解码提示延迟 `800 ms` |
 
 ---
 

@@ -312,18 +312,26 @@ fn prepare_dng_with(
         orientation,
         info,
     } = dng_stage_two(source, max_dimension)?;
-    let mut image = match layout.mosaic {
-        // 去马赛克之后没有操作：可以分带（D-42 补充三第 4 条）。
-        Mosaic::Bayer(pattern) if layout.opcode_lists[2].is_none() => {
-            return Ok(Prepared::Bayer(PreparedBayer::new(
+    // 去马赛克之后没有操作，或只有逐点的暗角校正（空的 OpcodeList3 也算没有）：可以分带（D-42 补充三
+    // 第 4 条，2026-12-04 修订）。
+    let row_local = match &layout.opcode_lists[2] {
+        None => Some(Vec::new()),
+        Some(bytes) => opcode::row_local_stage3(bytes)?,
+    };
+    if let (Mosaic::Bayer(pattern), Some(stage3)) = (&layout.mosaic, row_local) {
+        return Ok(Prepared::Bayer(
+            PreparedBayer::new(
                 stage2,
-                pattern,
+                *pattern,
                 trim,
                 layout.default_crop(),
                 orientation,
                 info,
-            )));
-        }
+            )
+            .with_stage3(stage3),
+        ));
+    }
+    let mut image = match layout.mosaic {
         Mosaic::Bayer(pattern) => {
             let white = develop::demosaic_white(develop::camera_white(&info.camera));
             demosaic::demosaic(stage2, pattern, trim, white)?

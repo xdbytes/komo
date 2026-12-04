@@ -20,7 +20,7 @@ use spektrum_core::input_transform::{
 
 use crate::demosaic::{self, DEMOSAIC_HALO};
 use crate::exif::RawExif;
-use crate::opcode::Skipped;
+use crate::opcode::{Skipped, Stage, Vignette};
 use crate::output::quantize;
 use crate::planes::Planes;
 use crate::{Orientation, RawError, RawPhoto};
@@ -221,9 +221,9 @@ fn photo(out: OrientedBlock, info: PhotoInfo, highlights: Option<HighlightRecove
 
 /// 去马赛克之前的全部步骤做完的结果（解包或 DNG 解压、OpcodeList1/2、线性化）。
 pub enum Prepared {
-    /// 拜耳阵列、没有去马赛克之后的 OpcodeList：可以分带。
+    /// 拜耳阵列，OpcodeList3 没有或只有逐点的暗角校正：可以分带（D-42 补充三第 4 条，2026-12-04 修订）。
     Bayer(PreparedBayer),
-    /// LinearRaw、带 OpcodeList3 的 DNG：已按整图路径解完（第一版不分带，D-42 补充三第 4 条）。
+    /// LinearRaw、OpcodeList3 里有几何校正等非逐点操作的 DNG：已按整图路径解完。
     Finished(RawPhoto),
 }
 
@@ -252,6 +252,8 @@ pub struct PreparedBayer {
     pub(crate) crop: Crop,
     pub(crate) orientation: Orientation,
     pub(crate) info: PhotoInfo,
+    /// 去马赛克之后、裁切之前要做的 OpcodeList3（只有逐点的暗角校正，按顺序；多数文件是空的）。
+    pub(crate) stage3: Vec<Vignette>,
 }
 
 impl PreparedBayer {
@@ -271,7 +273,14 @@ impl PreparedBayer {
             crop,
             orientation,
             info,
+            stage3: Vec::new(),
         }
+    }
+
+    /// 去马赛克之后要做的暗角校正（OpcodeList3，见 [`crate::opcode::row_local_stage3`]）。
+    pub(crate) fn with_stage3(mut self, stage3: Vec<Vignette>) -> Self {
+        self.stage3 = stage3;
+        self
     }
 
     /// 照片的信息（相机色彩、EXIF 等）。
@@ -301,7 +310,11 @@ impl PreparedBayer {
 
     fn develop_with(self, recover: bool) -> Result<RawPhoto, RawError> {
         let white = demosaic_white(camera_white(&self.info.camera));
-        let image = demosaic::demosaic(self.cfa, self.pattern, self.trim, white)?;
+        let mut image = demosaic::demosaic(self.cfa, self.pattern, self.trim, white)?;
+        let (width, height) = (image.width, image.height);
+        for vignette in &self.stage3 {
+            vignette.apply_rows(&mut image, 0, width, height, Stage::Three);
+        }
         Ok(develop_image(
             image,
             self.crop,
@@ -345,6 +358,7 @@ impl PreparedBayer {
         let white = camera_white(&self.info.camera);
         let header = BandHeader {
             image_width: width,
+            image_height: self.cfa.height,
             input_top: input.start,
             input_rows: input.len(),
             pattern: self.pattern,
@@ -353,9 +367,10 @@ impl PreparedBayer {
             core,
             orientation: self.orientation,
             camera_white: white,
+            stage3: self.stage3.clone(),
         };
         let samples = &self.cfa.data[input.start * width..input.end * width];
-        let mut bytes = Vec::with_capacity(BandHeader::BYTES + samples.len() * 4);
+        let mut bytes = Vec::with_capacity(header.bytes() + samples.len() * 4);
         header.write(&mut bytes);
         for value in samples {
             bytes.extend_from_slice(&value.to_le_bytes());
@@ -416,9 +431,11 @@ impl PreparedBayer {
 // 一带
 // ---------------------------------------------------------------------------
 
-/// 一带的输入头：固定 19 个小端 `u64`（f64 按位）。
+/// 一带的输入头：固定 21 个小端 `u64`（f64 按位），后面每个暗角校正 7 个（参数的位）。
 struct BandHeader {
     image_width: usize,
+    /// 整图（去马赛克的输入）的高：暗角校正按整图的尺寸算中心和半径。
+    image_height: usize,
     input_top: usize,
     input_rows: usize,
     pattern: [[u8; 2]; 2],
@@ -427,13 +444,21 @@ struct BandHeader {
     core: Range<usize>,
     orientation: Orientation,
     camera_white: Option<[f64; 3]>,
+    /// OpcodeList3 的暗角校正，按顺序。
+    stage3: Vec<Vignette>,
 }
 
 impl BandHeader {
-    /// “SPKBAND” + 版本 1。
-    const MAGIC: u64 = u64::from_le_bytes(*b"SPKBAND\x01");
-    const FIELDS: usize = 19;
-    const BYTES: usize = Self::FIELDS * 8;
+    /// “SPKBAND” + 版本 2（版本 2 加了整图的高和 OpcodeList3 的暗角校正）。
+    const MAGIC: u64 = u64::from_le_bytes(*b"SPKBAND\x02");
+    const FIELDS: usize = 21;
+    const FIXED_BYTES: usize = Self::FIELDS * 8;
+    /// 暗角校正最多几个（防坏输入；真文件一般 1 个）。
+    const MAX_STAGE3: usize = 64;
+
+    fn bytes(&self) -> usize {
+        Self::FIXED_BYTES + self.stage3.len() * 7 * 8
+    }
 
     fn write(&self, out: &mut Vec<u8>) {
         let p = self.pattern;
@@ -457,31 +482,49 @@ impl BandHeader {
             white[0].to_bits(),
             white[1].to_bits(),
             white[2].to_bits(),
+            self.image_height as u64,
+            self.stage3.len() as u64,
             0,
         ];
-        for field in fields {
+        let stage3 = self.stage3.iter().flat_map(|v| v.to_bits());
+        for field in fields.into_iter().chain(stage3) {
             out.extend_from_slice(&field.to_le_bytes());
         }
     }
 
     fn read(bytes: &[u8]) -> Result<Self, RawError> {
         let bad = |what: &str| RawError::Malformed(format!("分带输入不对：{what}"));
-        if bytes.len() < Self::BYTES {
-            return Err(bad("太短"));
-        }
-        let f: Vec<u64> = bytes[..Self::BYTES]
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .map(|b| u64::from_le_bytes(*b))
-            .collect();
+        let words = |range: Range<usize>| -> Option<Vec<u64>> {
+            Some(
+                bytes
+                    .get(range.start * 8..range.end * 8)?
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .map(|b| u64::from_le_bytes(*b))
+                    .collect(),
+            )
+        };
+        let f = words(0..Self::FIELDS).ok_or_else(|| bad("太短"))?;
         if f[0] != Self::MAGIC {
             return Err(bad("标记或版本不对"));
         }
         let n = |i: usize| usize::try_from(f[i]).map_err(|_| bad("数值溢出"));
+        let count = n(19)?;
+        if count > Self::MAX_STAGE3 {
+            return Err(bad("暗角校正太多"));
+        }
+        let stage3 = words(Self::FIELDS..Self::FIELDS + count * 7)
+            .ok_or_else(|| bad("太短"))?
+            .as_chunks::<7>()
+            .0
+            .iter()
+            .map(|bits| Vignette::from_bits(*bits))
+            .collect::<Result<Vec<_>, _>>()?;
         let p = f[4].to_le_bytes();
         let header = Self {
             image_width: n(1)?,
+            image_height: n(18)?,
             input_top: n(2)?,
             input_rows: n(3)?,
             pattern: [[p[0], p[1]], [p[2], p[3]]],
@@ -495,6 +538,7 @@ impl BandHeader {
             core: n(11)?..n(12)?,
             orientation: Orientation::from_code(f[13]),
             camera_white: (f[14] != 0).then(|| [15, 16, 17].map(|i| f64::from_bits(f[i]))),
+            stage3,
         };
         let h = &header;
         let halo_start = h.core.start.saturating_sub(HIGHLIGHT_REACH);
@@ -504,6 +548,7 @@ impl BandHeader {
             && h.crop.left + h.crop.width <= h.image_width
             && h.input_top <= h.crop.top + halo_start
             && h.crop.top + halo_end <= h.input_top + h.input_rows
+            && h.input_top + h.input_rows <= h.image_height
             && h.pattern.iter().flatten().all(|&c| c < 3);
         if !fits {
             return Err(bad("范围不一致"));
@@ -513,7 +558,7 @@ impl BandHeader {
             .checked_mul(h.input_rows)
             .and_then(|n| n.checked_mul(4))
             .ok_or_else(|| bad("数值溢出"))?;
-        if bytes.len() != Self::BYTES + samples {
+        if bytes.len() != header.bytes() + samples {
             return Err(bad("数据长度不对"));
         }
         Ok(header)
@@ -534,7 +579,7 @@ pub struct DevelopedBand {
 /// 一带：去马赛克（子图，CFA 相位靠 `trim` 平移）→ 裁切量化。输入是 [`PreparedBayer::band_input`] 的字节。
 pub fn develop_band(input: &[u8]) -> Result<DevelopedBand, RawError> {
     let header = BandHeader::read(input)?;
-    let data: Vec<f32> = input[BandHeader::BYTES..]
+    let data: Vec<f32> = input[header.bytes()..]
         .as_chunks::<4>()
         .0
         .iter()
@@ -547,12 +592,22 @@ pub fn develop_band(input: &[u8]) -> Result<DevelopedBand, RawError> {
         data,
     };
     let trim = [header.trim[0], header.trim[1] + header.input_top];
-    let image = demosaic::demosaic(
+    let mut image = demosaic::demosaic(
         sub,
         header.pattern,
         trim,
         demosaic_white(header.camera_white),
     )?;
+    // OpcodeList3 的暗角校正：子图是整图从 `input_top` 起的行，按整图的尺寸算，和整图路径逐位相同。
+    for vignette in &header.stage3 {
+        vignette.apply_rows(
+            &mut image,
+            header.input_top,
+            header.image_width,
+            header.image_height,
+            Stage::Three,
+        );
+    }
     let crop = header.crop;
     let core = header.core;
     let halo =

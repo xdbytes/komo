@@ -21,7 +21,12 @@ struct Frame {
 
 impl Frame {
     fn new(image: &Planes, center: [f64; 2]) -> Self {
-        let (x1, y1) = ((image.width - 1) as f64, (image.height - 1) as f64);
+        Self::of_size(image.width, image.height, center)
+    }
+
+    /// 宽 `width`、高 `height` 的整幅图上的中心和归一化半径（分带时每带拿整图的尺寸算，结果和整图逐位相同）。
+    fn of_size(width: usize, height: usize, center: [f64; 2]) -> Self {
+        let (x1, y1) = ((width - 1) as f64, (height - 1) as f64);
         let cx = center[0] * x1;
         let cy = center[1] * y1;
         let mx = cx.abs().max((x1 - cx).abs());
@@ -256,30 +261,80 @@ pub(super) fn fix_vignette_radial(
     params: &[u8],
     stage: Stage,
 ) -> Result<bool, RawError> {
-    let mut reader = Reader::new(params, "FixVignetteRadial");
-    let mut k = [0.0; 5];
-    for value in &mut k {
-        *value = reader.finite()?;
-    }
-    let center = read_center(&mut reader)?;
-    reader.finish()?;
-    let frame = Frame::new(image, center);
-    let planes = image.planes;
-    let width = image.width;
-    image
-        .data
-        .par_chunks_mut(width * planes)
-        .enumerate()
-        .for_each(|(y, row)| {
-            let dy = (y as f64 - frame.cy) / frame.m;
-            for x in 0..width {
-                let dx = (x as f64 - frame.cx) / frame.m;
-                let r2 = dx * dx + dy * dy;
-                let g = 1.0 + r2 * (k[0] + r2 * (k[1] + r2 * (k[2] + r2 * (k[3] + r2 * k[4]))));
-                for value in &mut row[x * planes..(x + 1) * planes] {
-                    *value = stage.store((f64::from(*value) * g) as f32);
-                }
-            }
-        });
+    let vignette = Vignette::read(params)?;
+    let (width, height) = (image.width, image.height);
+    vignette.apply_rows(image, 0, width, height, stage);
     Ok(true)
+}
+
+/// 解析好的 FixVignetteRadial。增益只看像素在整图里的位置，所以可以按行带各做各的（D-42 补充三第 4 条修订）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Vignette {
+    k: [f64; 5],
+    center: [f64; 2],
+}
+
+impl Vignette {
+    pub(crate) fn read(params: &[u8]) -> Result<Self, RawError> {
+        let mut reader = Reader::new(params, "FixVignetteRadial");
+        let mut k = [0.0; 5];
+        for value in &mut k {
+            *value = reader.finite()?;
+        }
+        let center = read_center(&mut reader)?;
+        reader.finish()?;
+        Ok(Self { k, center })
+    }
+
+    /// `image` 是整图（宽 `width`、高 `height`）从第 `top` 行起的若干行，宽必须和整图相同。
+    pub(crate) fn apply_rows(
+        &self,
+        image: &mut Planes,
+        top: usize,
+        width: usize,
+        height: usize,
+        stage: Stage,
+    ) {
+        assert_eq!(image.width, width, "分带的宽要和整图相同");
+        assert!(top + image.height <= height, "行带超出整图");
+        let frame = Frame::of_size(width, height, self.center);
+        let k = self.k;
+        let planes = image.planes;
+        image
+            .data
+            .par_chunks_mut(width * planes)
+            .enumerate()
+            .for_each(|(j, row)| {
+                let dy = ((top + j) as f64 - frame.cy) / frame.m;
+                for x in 0..width {
+                    let dx = (x as f64 - frame.cx) / frame.m;
+                    let r2 = dx * dx + dy * dy;
+                    let g = 1.0 + r2 * (k[0] + r2 * (k[1] + r2 * (k[2] + r2 * (k[3] + r2 * k[4]))));
+                    for value in &mut row[x * planes..(x + 1) * planes] {
+                        *value = stage.store((f64::from(*value) * g) as f32);
+                    }
+                }
+            });
+    }
+
+    /// 写进分带输入（[`crate::develop`] 的 `BandHeader`）：7 个 f64 的位。
+    pub(crate) fn to_bits(self) -> [u64; 7] {
+        let [k0, k1, k2, k3, k4] = self.k;
+        [k0, k1, k2, k3, k4, self.center[0], self.center[1]].map(f64::to_bits)
+    }
+
+    pub(crate) fn from_bits(bits: [u64; 7]) -> Result<Self, RawError> {
+        let v = bits.map(f64::from_bits);
+        let vignette = Self {
+            k: [v[0], v[1], v[2], v[3], v[4]],
+            center: [v[5], v[6]],
+        };
+        let finite = v.iter().all(|x| x.is_finite());
+        let centered = vignette.center.iter().all(|c| (0.0..=1.0).contains(c));
+        if finite && centered {
+            Ok(vignette)
+        } else {
+            Err(RawError::Malformed("分带输入不对：暗角校正参数".into()))
+        }
+    }
 }
