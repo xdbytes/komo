@@ -174,11 +174,6 @@ recommended_paper = "kodak-endura-premier"
 datasheet = "kodak-gold-200-e7022"
 log_h_ref = -1.14    # E-7022 第 4 页特性曲线图上的 “Log H Ref: -1.14”
 illuminant = "D55"   # E-7022 第 4 页特性曲线、光谱感光度均写 “Exposure: Daylight”
-# E-7022 第 4 页蓝层在 Log H Ref 处画了一个 S 形鼓包（比两侧的三次拟合高 0.034，同图红、绿的起伏 ≤ 0.009；
-# 斜率在约 2/3 档内 0.78 → 0.48 → 0.64），判为画图痕迹，局部修平（film-data.md 第 2 节，D-10 补充，2026-12-04 项目所有者定）
-characteristic_smoothing = [
-    { layer = "blue", window = [-1.65, -0.60], fit = [-2.30, 0.05] },
-]
 dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-160-e4051" # E-7022 未附 MTF，借用同厂近感光度 C-41 负片 Portra 160
 halation_radius_um = 250.0

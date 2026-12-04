@@ -3,9 +3,7 @@
 //!
 //! 做的事都是“把手册的数据补齐成模型要的格子”：重采样到 380–780 nm 每 5 nm（胶片模型规格第 2 节）、
 //! 超出手册所画范围的外推（第 16.1 节）、只有中灰的手册拆染料（第 12.1 节）、染料峰值归一
-//! （第 11.1 节）。特性曲线按读出的折线原样放；`stocks.toml` 写了 `characteristic_smoothing` 的，只把指定的一段
-//! 判为画图痕迹的局部修平（[`smooth_segment`]，film-data.md 第 2 节，D-10 补充）。生成的文本交给引擎的
-//! `FilmStock::from_toml` 校验。
+//! （第 11.1 节）。特性曲线按读出的折线原样放。生成的文本交给引擎的 `FilmStock::from_toml` 校验。
 
 mod bw;
 pub mod grain;
@@ -88,8 +86,6 @@ struct StockEntry {
     donor: Option<DonorConfig>,
     /// 附加进胶片包 `notes` 的人工说明（例如明确某款富士胶片手册无第 4 青感层）。
     note: Option<String>,
-    /// 手册特性曲线上判为画图痕迹的局部修平（film-data.md 第 2 节，D-10 补充）；只有彩色胶片、相纸能写。
-    characteristic_smoothing: Option<Vec<SmoothingSpec>>,
     granularity: Option<GranularityConfig>,
     /// 黑白负片：胶片包用手册特性曲线图里的哪一条（例如 D-76 8 min，胶片模型规格第 22.4 节）。
     curve: Option<String>,
@@ -104,18 +100,6 @@ struct StockEntry {
 enum HalationWeight {
     Mono(f64),
     Layers([f64; 3]),
-}
-
-/// 特性曲线的一段局部修平（film-data.md 第 2 节，D-10 补充）。
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SmoothingSpec {
-    /// `red`、`green` 或 `blue`。
-    layer: String,
-    /// 换掉的一段 `[a, b]`（lg H）：这段里的点改成拟合值。
-    window: [f64; 2],
-    /// 拟合范围 `[lo, hi]`（lg H，含 `window`）：范围内、`window` 以外的点做三次最小二乘。
-    fit: [f64; 2],
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -248,8 +232,6 @@ struct Pack {
     dmin: Option<Spectrum>,
     densitometry: &'static str,
     characteristic: [Curve; 3],
-    /// 特性曲线有没有按 `characteristic_smoothing` 局部修平过（决定胶片包里那一节的注释）。
-    characteristic_smoothed: bool,
     spatial: Option<SpatialParams>,
     granularity: Option<PackGranularity>,
     /// 负片：颗粒度的倍数要按单个视觉密度颗粒度定的。
@@ -275,11 +257,6 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
     .with_context(|| format!("解析 {}", list_path.display()))?;
     let mut packs = Vec::new();
     for entry in &list.stock {
-        if entry.characteristic_smoothing.is_some()
-            && matches!(entry.kind.as_str(), "bw_negative" | "bw_paper")
-        {
-            bail!("胶片包 {}：黑白不支持 characteristic_smoothing", entry.id);
-        }
         let pack = match entry.kind.as_str() {
             "bw_negative" => bw::build_negative(datasheets, entry),
             "bw_paper" => bw::build_paper(datasheets, entry),
@@ -417,39 +394,6 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             "特性曲线：手册横轴为相机挡数（camera_stops），按 1 挡 = lg 2 换算为相对 lg(lx·s) 并以 0 挡对齐 log_h_ref = {log_h_ref}。"
         ));
     }
-    let characteristic_smoothed = match &entry.characteristic_smoothing {
-        Some(specs) => {
-            if specs.is_empty() {
-                bail!("characteristic_smoothing 不能是空表");
-            }
-            for spec in specs {
-                let (k, layer_name) = match spec.layer.as_str() {
-                    "red" => (0, "红"),
-                    "green" => (1, "绿"),
-                    "blue" => (2, "蓝"),
-                    other => bail!(
-                        "characteristic_smoothing 的 layer = “{other}”，只能是 red、green、blue"
-                    ),
-                };
-                let s = smooth_segment(&mut characteristic[k], spec.window, spec.fit)
-                    .with_context(|| format!("修平{layer_name}层特性曲线"))?;
-                notes.push(format!(
-                    "特性曲线局部修平（film-data.md 第 2 节，D-10 补充）：{layer_name}层 lg H {}…{} 的手册读数判为画图痕迹，换成 [{}, {}] 内窗口外 {} 个点的三次最小二乘，两端残差线性接上（和原折线连续）；最大改动 {:+.4}（lg H {:.3}），窗口外拟合残差最大 {:.4}。原始读数不动，仍在 data/datasheets/{}/。",
-                    spec.window[0],
-                    spec.window[1],
-                    spec.fit[0],
-                    spec.fit[1],
-                    s.fit_points,
-                    s.max_change,
-                    s.max_change_at,
-                    s.max_residual,
-                    entry.datasheet,
-                ));
-            }
-            true
-        }
-        None => false,
-    };
     let sensitivity = [
         log_sensitivity(sheet.curve("spectral_sensitivity", "cyan_forming")?),
         log_sensitivity(sheet.curve("spectral_sensitivity", "magenta_forming")?),
@@ -822,7 +766,6 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         dmin,
         densitometry,
         characteristic,
-        characteristic_smoothed,
         spatial,
         granularity,
         visual_rms,
@@ -1208,137 +1151,6 @@ pub fn at(curve: &Curve, x: f64) -> f64 {
     a[1] + (x - a[0]) / (b[0] - a[0]) * (b[1] - a[1])
 }
 
-/// 一段局部修平的结果（写进胶片包的说明）。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Smoothed {
-    /// 参与拟合的点数（拟合范围内、窗口外）。
-    pub fit_points: usize,
-    /// 窗口外参与拟合的点到三次式的最大残差（绝对值）。
-    pub max_residual: f64,
-    /// 窗口里改动最大的一点：修平后减原读数（带符号）。
-    pub max_change: f64,
-    /// 改动最大的那一点的横坐标。
-    pub max_change_at: f64,
-}
-
-/// 窗口两侧各至少要有这么多个点参与拟合，三次式才定得住。
-const SMOOTHING_MIN_POINTS_PER_SIDE: usize = 4;
-
-/// 特性曲线局部修平（film-data.md 第 2 节，D-10 补充）：
-/// 1. 拟合范围 `fit = [lo, hi]` 内、窗口 `window = [a, b]` 以外的点，对 $u = (x - m)/h$（$m$、$h$ 是拟合范围的
-///    中点和半宽）做三次最小二乘 $p$；
-/// 2. 原折线在 $a$、$b$ 处（线性插值）对 $p$ 的残差 $r_a$、$r_b$；
-/// 3. 窗口里的点（$a \le x \le b$）的纵坐标换成 $p(x) + r_a + (r_b - r_a)(x - a)/(b - a)$，横坐标不动。
-///
-/// 第 3 步让修平段在 $a$、$b$ 处和原折线连续。要求 `lo < a < b < hi`，拟合范围在曲线的横坐标范围里，窗口两侧各至少
-/// [`SMOOTHING_MIN_POINTS_PER_SIDE`] 个点；修平后窗口及两端相邻的点仍须和整个拟合范围同方向单调（负片升、反转片降）。
-pub(crate) fn smooth_segment(
-    curve: &mut Curve,
-    window: [f64; 2],
-    fit: [f64; 2],
-) -> Result<Smoothed> {
-    let [a, b] = window;
-    let [lo, hi] = fit;
-    if !(lo < a && a < b && b < hi) {
-        bail!(
-            "要求 fit[0] < window[0] < window[1] < fit[1]，现在 window = {window:?}，fit = {fit:?}"
-        );
-    }
-    let (Some(first), Some(last)) = (curve.first(), curve.last()) else {
-        bail!("曲线是空的");
-    };
-    if lo < first[0] || hi > last[0] {
-        bail!(
-            "拟合范围 {fit:?} 超出曲线的横坐标范围 [{}, {}]",
-            first[0],
-            last[0]
-        );
-    }
-    let left = curve.iter().filter(|p| p[0] >= lo && p[0] < a).count();
-    let right = curve.iter().filter(|p| p[0] > b && p[0] <= hi).count();
-    if left < SMOOTHING_MIN_POINTS_PER_SIDE || right < SMOOTHING_MIN_POINTS_PER_SIDE {
-        bail!(
-            "窗口两侧参与拟合的点太少（左 {left}、右 {right}，各至少 {SMOOTHING_MIN_POINTS_PER_SIDE}）"
-        );
-    }
-    let (m, h) = ((lo + hi) / 2.0, (hi - lo) / 2.0);
-    let basis = |x: f64| -> [f64; 4] {
-        let u = (x - m) / h;
-        [1.0, u, u * u, u * u * u]
-    };
-    let mut normal = [[0.0; 4]; 4];
-    let mut rhs = [0.0; 4];
-    let fit_set: Vec<[f64; 2]> = curve
-        .iter()
-        .copied()
-        .filter(|p| p[0] >= lo && p[0] <= hi && !(p[0] >= a && p[0] <= b))
-        .collect();
-    for p in &fit_set {
-        let v = basis(p[0]);
-        for i in 0..4 {
-            rhs[i] += v[i] * p[1];
-            for j in 0..4 {
-                normal[i][j] += v[i] * v[j];
-            }
-        }
-    }
-    let coef = solve4(normal, rhs).context("三次最小二乘的法方程奇异")?;
-    let poly = |x: f64| -> f64 { basis(x).iter().zip(&coef).map(|(v, c)| v * c).sum() };
-    let max_residual = fit_set
-        .iter()
-        .map(|p| (p[1] - poly(p[0])).abs())
-        .fold(0.0, f64::max);
-    let (ra, rb) = (at(curve, a) - poly(a), at(curve, b) - poly(b));
-    let direction = (at(curve, hi) - at(curve, lo)).signum();
-    let mut max_change = 0.0_f64;
-    let mut max_change_at = a;
-    for p in curve.iter_mut().filter(|p| p[0] >= a && p[0] <= b) {
-        let y = poly(p[0]) + ra + (rb - ra) * (p[0] - a) / (b - a);
-        if (y - p[1]).abs() > max_change.abs() {
-            max_change = y - p[1];
-            max_change_at = p[0];
-        }
-        p[1] = y;
-    }
-    // 窗口里的点及两端各一个相邻点：修平后仍和整个拟合范围同方向单调。
-    let start = curve.partition_point(|p| p[0] < a).saturating_sub(1);
-    let end = (curve.partition_point(|p| p[0] <= b) + 1).min(curve.len());
-    if let Some(w) = curve[start..end]
-        .windows(2)
-        .find(|w| (w[1][1] - w[0][1]) * direction < 0.0)
-    {
-        bail!("修平后在 lg H {} 到 {} 之间不再单调", w[0][0], w[1][0]);
-    }
-    Ok(Smoothed {
-        fit_points: fit_set.len(),
-        max_residual,
-        max_change,
-        max_change_at,
-    })
-}
-
-/// 4×4 线性方程组（列主元高斯消元）；奇异时 `None`。
-fn solve4(mut m: [[f64; 4]; 4], mut b: [f64; 4]) -> Option<[f64; 4]> {
-    for col in 0..4 {
-        let pivot = (col..4).max_by(|&i, &j| m[i][col].abs().total_cmp(&m[j][col].abs()))?;
-        if m[pivot][col].abs() < 1e-12 {
-            return None;
-        }
-        m.swap(col, pivot);
-        b.swap(col, pivot);
-        for row in 0..4 {
-            if row != col {
-                let f = m[row][col] / m[col][col];
-                for k in col..4 {
-                    m[row][k] -= f * m[col][k];
-                }
-                b[row] -= f * b[col];
-            }
-        }
-    }
-    Some(std::array::from_fn(|i| b[i] / m[i][i]))
-}
-
 /// 重采样到网格，范围外取端点值（第 16.1 节：染料、最小密度）。
 fn clamped(curve: &Curve) -> Spectrum {
     std::array::from_fn(|i| at(curve, spectral::lambda(i)))
@@ -1506,12 +1318,7 @@ fn render_body(out: &mut String, pack: &Pack) {
     }
     let _ = writeln!(
         out,
-        "\n[characteristic]  # 中灰的特性曲线，{}：[lg H（lx·s）, 积分密度]",
-        if pack.characteristic_smoothed {
-            "读出的折线（有一段局部修平，见 notes）"
-        } else {
-            "读出的折线原样"
-        }
+        "\n[characteristic]  # 中灰的特性曲线，读出的折线原样：[lg H（lx·s）, 积分密度]"
     );
     let _ = writeln!(out, "densitometry = {}", string(pack.densitometry));
     for (name, points) in ["red", "green", "blue"].iter().zip(&pack.characteristic) {

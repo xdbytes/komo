@@ -333,12 +333,11 @@ pub fn check(pair: &Pair, set: &SampleSet) -> Vec<Outcome> {
 
 /// Phase 2 胶片辨识度校验：7 款主流静物彩色负片在同款相纸（Endura Premier）与底片直扫（标准）上的卷间
 /// 平均 ΔE00（修订 D-31、D-35 与富士第 4 青感层验收门禁）。饱和四色按 RGB 走，≥ 3.2。CIE 224 高彩度色样
-/// 2026-12-03 起（项目所有者定）和真光谱比：直接用真光谱走同一条链的卷间平均 ≥ 3.1（胶片数据本身分得开，
+/// 2026-12-03 起（项目所有者定）和真光谱比：直接用真光谱走同一条链的卷间平均 ≥ 3.2（胶片数据本身分得开，
 /// 和光谱重建无关），按 RGB 走的不低于它的 85%（引擎重建光谱以后保住多少）。原来只要求按 RGB 走的 ≥ 3.2：
 /// 按 RGB 走比真光谱夸大约 40%（Endura Premier 4.70 对 3.26），重建误差在各卷感光度的两端被放大，看不出胶片
 /// 数据本身分不分得开。这条门禁和光谱重建的统计校正（D-45）一起定下，2026-12-05 D-45 撤回后照旧保留。
-/// 真光谱这一半 2026-12-04 由 3.2 降到 3.1（项目所有者定）：Gold 200 蓝层鼓包修平（D-10 补充）去掉了它的假偏黄，
-/// 和它配的 6 对变小、其余 15 对不变，Endura Premier 上 3.257 → 3.194。
+/// （2026-12-04 因 Gold 200 蓝层修平曾临时降到 3.1，2026-12-05 撤回修平后恢复 3.2。）
 pub fn inter_stock_separation(pairs: &[Pair], cie224: &SampleSet) -> Vec<Outcome> {
     const SEVEN_STILLS: [&str; 7] = [
         "kodak-portra-400",
@@ -356,10 +355,7 @@ pub fn inter_stock_separation(pairs: &[Pair], cie224: &SampleSet) -> Vec<Outcome
         [0.50, 0.44, 0.04], // 饱和黄
     ];
     const MIN_CHROMA: f64 = 35.0;
-    /// 饱和四色（按 RGB 走）的卷间平均下限。
     const MIN_MEAN_DE00: f64 = 3.2;
-    /// CIE 224 真光谱的卷间平均下限（2026-12-04 由 3.2 降到 3.1，见上）。
-    const MIN_TRUE_MEAN_DE00: f64 = 3.1;
     /// 按 RGB 走的卷间平均至少是真光谱的多少（光谱重建不做统计校正，实测 1.45、1.36；D-45 期间 0.94、0.97）。
     const MIN_RGB_TO_SPECTRUM: f64 = 0.85;
 
@@ -440,10 +436,10 @@ pub fn inter_stock_separation(pairs: &[Pair], cie224: &SampleSet) -> Vec<Outcome
             title: "7 款静物负片饱和色卷间辨识度：饱和四色与 CIE 224 高彩度色样（C*≥35）卷间平均 ΔE00（Phase 2 门禁；CIE 224 和真光谱比）"
                 .into(),
             passed: quad_mean >= MIN_MEAN_DE00
-                && true_mean >= MIN_TRUE_MEAN_DE00
+                && true_mean >= MIN_MEAN_DE00
                 && rgb_to_true >= MIN_RGB_TO_SPECTRUM,
             limit: format!(
-                "饱和四色卷间平均 ΔE00 ≥ {MIN_MEAN_DE00}；CIE 224 真光谱的卷间平均 ≥ {MIN_TRUE_MEAN_DE00}，按 RGB 走的 ≥ 真光谱的 {MIN_RGB_TO_SPECTRUM}"
+                "饱和四色卷间平均 ΔE00 ≥ {MIN_MEAN_DE00}；CIE 224 真光谱的卷间平均 ≥ {MIN_MEAN_DE00}，按 RGB 走的 ≥ 真光谱的 {MIN_RGB_TO_SPECTRUM}"
             ),
             measured: measured(&[
                 ("saturated_quad_mean_de00", quad_mean),
