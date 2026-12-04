@@ -8,14 +8,6 @@
 //   4. grain_quantize_part/finish: Q14 定点量化写入 sat_buf 并规约精确 i32 整数总和
 //   5. grain_sat_rows / cols     : 位反转精确零均值配平（Σ q ≡ 0）+ 256 线程共享内存 i32 2D 前缀和
 //   6. grain_calib_sample/reduce : 48 μm 精确圆孔径弦积分标定每层 scale 与相邻层相关系数 rho
-//
-// 共享内存不变量（原生端据此关掉 naga 的工作组清零，见 film/gpu.rs `make_compute_no_workgroup_zero`）：
-// 本文件每个入口在读任何 `var<workgroup>` 元素之前，都由全体线程把它用到的整个数组写满，再过
-// `workgroupBarrier()`；屏障之前没有提前 return。
-//   - grain_synthesize：64 线程按步长 64 写满 wg_crystals 的 300 项（空位也写哨兵）。
-//   - 其余 256 线程入口：每个线程先写 wg_f32 / wg_i32 / wg_v4 的第 tid 项（恰好写满 256 项）。
-//   - grain_calib_sample 不用共享内存。
-// 改动这些入口、或新加用共享内存的入口时，必须保持这条不变量，否则改回默认清零的 `make_compute`。
 
 struct TileGenParams {
     // x = stock_seed, y = kind (0=color_neg, 1=reversal, 2=bw), z = channel (0..3), w = mono_replicate (0/1)
@@ -97,7 +89,6 @@ struct CrystalWg {
     _pad1: u32,
 }
 
-// 先写后读：grain_synthesize 的 64 线程在屏障前写满全部 300 项（见文件头“共享内存不变量”）。
 var<workgroup> wg_crystals: array<CrystalWg, 300>;
 
 fn poisson_cell_count(stock_seed: u32, ch: u32, nx: u32, ny: u32) -> u32 {
@@ -238,7 +229,6 @@ fn grain_synthesize(
 // Pass 2 & 3：规约每层均值 <T> 与最大绝对相对残差 max|T/<T> - 1|
 // ---------------------------------------------------------------------------
 
-// 先写后读：用到它们的入口都是 256 线程，每个线程在第一个屏障前写第 tid 项（见文件头）。
 var<workgroup> wg_f32: array<f32, 256>;
 var<workgroup> wg_i32: array<i32, 256>;
 
@@ -513,7 +503,6 @@ fn grain_calib_sample(
     work_buf[l * CALIB_SAMPLES + sample_idx] = bitcast<u32>(acc * inv_area);
 }
 
-// 先写后读：grain_calib_reduce 两轮规约都由 256 线程先各写第 tid 项、过屏障再读（见文件头）。
 var<workgroup> wg_v4: array<vec4<f32>, 256>;
 
 @compute @workgroup_size(256)

@@ -15,8 +15,6 @@ struct Params {
 @group(0) @binding(2) var<uniform> params: Params;
 
 // 0..64: R, 64..128: G, 128..192: B, 192..256: Luma, 256: shadow, 257: highlight, 258: samples。
-// 共享内存不变量：入口开头由全体线程显式清零全部 259 项、过屏障再用，屏障前没有提前 return；
-// 原生端据此关掉 naga 的工作组清零（histogram/gpu.rs），改动这里必须保留这段显式清零。
 var<workgroup> local_bins: array<atomic<u32>, 259>;
 
 @compute @workgroup_size(16, 16)

@@ -119,9 +119,6 @@ const STATS_THREADS: u32 = 64u;
 // 规格 3.4：一格里最暗、最亮的差不超过它时全格一组。
 const HALATION_SPLIT_EPSILON: f32 = 1e-12;
 
-// 共享内存不变量：halation_stats 的 64 个线程（含像素数不足 64 的格里闲着的线程，它们写初值）
-// 在每次规约前都先写满整个数组的第 lane 项、过屏障再读，屏障前没有提前 return。原生端据此关掉
-// naga 的工作组清零（input_transform/gpu.rs 的光晕源统计管线）；改动这里必须保持这条不变量。
 var<workgroup> stats_min: array<f32, 64>;
 var<workgroup> stats_max: array<f32, 64>;
 var<workgroup> stats_hi: array<vec4<f32>, 64>;

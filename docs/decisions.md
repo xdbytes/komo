@@ -15,7 +15,7 @@
 | **平台、仓库与许可** | D-01 | 生效 | 桌面界面用 GPUI + `gpui-kit`（锁定源码 `vendor/`）；Win/Linux 真机达不到 PERF-01 时评估 Slint |
 | | D-02 | 生效 | 桌面预览走 GPUI `RenderImage` 图片通道（8 位 BGRA 读回），不做窗口叠放；做 HDR 时重审 |
 | | D-03 | 已由 D-38/D-42 扩展 | 单一引擎 `spektrum-core` 供桌面、开源 Web、闭源三端移动共用，外壳不带副本 |
-| | D-04 | 生效（含 12-03 补充） | GPU 统一用 `wgpu + WGSL` 只写一份（含 WebGPU），不做 WebGL2 副本、不用 double-float；DIR 直接卷积原生端共享内存、wasm32 原有路径，逐字节相同按编译目标选 |
+| | D-04 | 生效（12-03 补充已撤回） | GPU 统一用 `wgpu + WGSL` 只写一份（含 WebGPU），不做 WebGL2 副本、不用 double-float；2026-12-05 撤回 DIR 原生/wasm32 双路径分叉与关工作组清零特判 |
 | | D-05 | 生效 | 先写规格与 f64 参考，再写 GPU 逐级对比与金样图，三平台软件/硬件 GPU 验证 |
 | | D-06 | 生效 | 本仓 GPL-3.0-or-later，1.0 前不收外部代码 PR；引擎纯宽松许可保障闭源移动复用 |
 | | D-07 | 生效（含 11-24 补充） | 洁净室开发：严禁读/搬同类开源项目源码与数据；公式只出自论文、手册与自有规格 |
@@ -101,12 +101,10 @@
 - 决定：GPU 代码只用 wgpu + WGSL 写一份，在 Metal、DX12/Vulkan、Vulkan 上运行。每个处理环节只有 `spektrum-core` 里的一份实现，外壳不得自带副本。
 - 注意：一份代码不保证各平台结果相同。Metal 后端默认开着快速数学，各后端超越函数的精度也不一样。所以浮点运算只要求误差在阈值以内，靠 D-05 的验证兜底；不用 double-float 这类依赖精确浮点的技巧。
 - 什么情况下重新考虑：wgpu 缺某项必需的能力，又没有替代办法。
-- 补充（2026-12-03，项目所有者定“方案甲”；依据 `audits/2026-12-03-engine-performance-audit.md` 第 2 条、第六节第 2 项）：DIR 直接卷积（规格第 19.3 节）在引擎里有**两条输出逐字节相同的 GPU 路径，按编译目标选**，不算外壳自带的副本：
+- 补充（2026-12-03，**已于 2026-12-05 撤回**；项目所有者原定“方案甲”，依据 `audits/2026-12-03-engine-performance-audit.md` 第 2 条、第六节第 2 项）：DIR 直接卷积（规格第 19.3 节）曾在引擎里拆出两条按编译目标选择的 GPU 路径：
   - 原生端（Metal、DX12、Vulkan），DIR 三层最大半径 ≥ 5 时用工作组共享内存的横、竖两遍（`spatial.wgsl` 的 `convolve_h_smem` / `convolve_v_smem`，关掉 naga 的工作组清零）；半径更小时走原有路径。
-  - `wasm32`（Web 端）一律走原有路径（横向 `convolve_h` + 末遍竖向 `convolve_v_tex_c`）：浏览器的 WebGPU 强制清零工作组内存、关不掉，Chrome（Tint）全体线程分摊，Firefox 走 wgpu + naga 很可能和原生端关清零之前一样慢约 100 倍，Safari 不清楚。
-  - 理由：两条路径都在 `spektrum-core`、同一个 `spatial.wgsl` 里，求和顺序相同、输出逐位相同，由专项测试 `dir_smem_convolution_matches_direct_bitwise` 在原生端同时守着；原有入口本来就留着（乳剂散射的横向一遍、半径门槛以下都用它），不是给 Web 另写的。“每个环节只有一份实现”防的是外壳各写一套、结果漂移，这里不触及。
-  - 放弃的：方案乙（先在三家浏览器实测共享内存版，都不变慢才两端统一用新版），留到 Web W5 的浏览器测量里做（路线图第 3 节）。
-  - 重新考虑的条件：W5 三家浏览器实测共享内存版都不比原有路径慢时，改成两端统一（方案乙）；某个后端上两条路径不再逐位相同时，去掉共享内存路径。
+  - `wasm32`（Web 端）一律走原有路径（横向 `convolve_h` + 末遍竖向 `convolve_v_tex_c`）。
+  - **2026-12-05 撤回说明**：项目所有者以代码精简与全端单一 GPU 实现为优先，彻底撤回 `convolve_h_smem` / `convolve_v_smem` 双路径分叉（`6d4dec3`）及全部 `zero_initialize_workgroup_memory: false` 关清零特判（`9d143eb`，含 `grain_tile`、`histogram`、`input_transform`），恢复单一路径（横向 `convolve_h` + 末遍竖向 `convolve_v_tex_c`）与 wgpu 默认工作组清零。颗粒瓦片仅在切卷时一次性生成（10 → 48 ms，仍在 250 ms 预算内），消除原生端人工维护先写后读不变量的脆弱面与跨端分叉。
 
 ## D-05 先建验证闭环，再写 GPU 代码
 
