@@ -643,7 +643,7 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": false,
     "recommendedPaper": "kodak-endura-premier",
     "pairedBy": [],
-    "dataVersion": "2026-11-26",
+    "dataVersion": "2026-12-04",
     "illuminant": "D55",
     "hasFourthLayer": false,
     "hasLensFilters": false,

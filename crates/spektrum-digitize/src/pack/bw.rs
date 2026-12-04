@@ -241,6 +241,7 @@ pub(super) fn build_negative(datasheets: &Path, entry: &StockEntry) -> Result<Pa
             characteristic.clone(),
             characteristic,
         ],
+        characteristic_smoothed: false,
         spatial: Some(SpatialParams {
             scatter_um: [channel.scatter_um; 3],
             halation_radius_um,
@@ -331,6 +332,7 @@ pub(super) fn build_paper(datasheets: &Path, entry: &StockEntry) -> Result<Pack>
         dmin: None,
         densitometry: "visual",
         characteristic: [Vec::new(), Vec::new(), Vec::new()],
+        characteristic_smoothed: false,
         spatial: None,
         granularity: None,
         visual_rms: None,
