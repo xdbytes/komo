@@ -2,7 +2,7 @@
  * 底部照片条异步轻缩略图提取器：
  * - JPEG / PNG / WebP：直接 `createImageBitmap`（自动遵循 EXIF 方向）缩放到 ≤ 160 px；
  * - DNG / RAW / TIFF：交给独立的 RAW Worker（`RawThumbnailer`，spektrum-web-raw.wasm），和桌面同一份 Rust：
- *   按文件结构取内嵌预览并按文件方向转正（预览在文件末尾也能取到），没有内嵌预览的 RAW 从原始数据出小图；
+ *   按文件结构取内嵌预览并按文件方向转正（预览在文件末尾也能取到），没有内嵌预览的 RAW 从原始数据出小图、TIFF 整张解码出小图；
  *   不占 Render Worker，也不占打开照片用的解码 Worker；取不到时返回 null 优雅退回图标。
  */
 

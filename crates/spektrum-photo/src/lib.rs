@@ -3,7 +3,7 @@
 //! 职责边界：
 //! - 常规图片（JPEG / PNG / 8&16 位 TIFF）内存字节流与文件流解码，原样提取 ICC 交给引擎
 //!   [`SourceColorSpace::from_icc`]（D-14），解析原图 EXIF；
-//! - RAW / DNG / TIFF 内嵌预览图秒提（[`embedded`]）；
+//! - RAW / DNG / TIFF 内嵌预览图秒提（[`embedded`]）；没有内嵌预览的 TIFF 整张解码出照片条小图（[`thumbnail`]）；
 //! - 成品导出打包：JPEG 8 位固定质量 95、TIFF 16 位无损 Deflate + 水平预测，嵌入引擎自生成
 //!   ICC.1:2022 与合并 EXIF（[`export`]）；
 //! - 32 MiB 分块 GPU 纹理上传（[`upload_pixels`]）；
@@ -14,6 +14,7 @@ pub mod decode;
 pub mod embedded;
 pub mod exif;
 pub mod export;
+pub mod thumbnail;
 
 #[cfg(test)]
 mod tests;

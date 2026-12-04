@@ -13,3 +13,5 @@
 /web/public/wasm/
 /web/public/films/
 
+# 本机预览服务器的启动配置（Claude Code 的 preview_start 用），各人自己配，不进仓库。
+/.claude/launch.json

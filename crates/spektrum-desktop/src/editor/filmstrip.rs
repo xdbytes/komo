@@ -3,6 +3,7 @@
 //! - 缩略图加载仅用于浏览选片，不替代主引擎的色彩渲染：JPEG/PNG 直接轻量解码缩放；
 //!   RAW/DNG 先取文件内嵌的预览（`photo::embedded`），没有内嵌预览的（安卓手机、电影机的 DNG）从原始数据
 //!   按块合并出小图（`spektrum_raw::thumbnail_file`，不去马赛克），避免为整卷底片逐张做全尺寸解码；
+//!   没有内嵌预览的 TIFF 整张解码出小图（`spektrum_photo::thumbnail`）；
 //!   Web 端走同一份 Rust（`spektrum-web-raw` 的 `filmstrip_thumbnail_bytes`）；
 //! - 最近打开记录只写用户目录 `<用户目录>/recent.txt`（AGENTS.md 底线 4）。
 
@@ -40,7 +41,7 @@ pub fn load_filmstrip_thumbnail(path: &Path) -> Option<FilmstripThumb> {
     let dynamic = match ext.as_str() {
         "jpg" | "jpeg" => decode_jpeg_with_orientation(path)?,
         "png" => image::open(path).ok()?,
-        "tif" | "tiff" => embedded_preview(path).or_else(|| image::open(path).ok())?,
+        "tif" | "tiff" => embedded_preview(path).or_else(|| decoded_thumbnail(path))?,
         // RAW / DNG：先取内嵌预览，没有的从原始数据出小图。
         "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "rw2" | "orf" | "ori" | "pef" => {
             embedded_preview(path).or_else(|| raw_thumbnail(path))?
@@ -63,6 +64,16 @@ pub fn load_filmstrip_thumbnail(path: &Path) -> Option<FilmstripThumb> {
         image,
         size: Size::new(w, h),
     })
+}
+
+/// 没有内嵌预览的 TIFF：整张解码，出长边 [`FILMSTRIP_THUMB_MAX_SIDE`] 的 sRGB 小图（和 Web 端同一份
+/// `spektrum_photo::thumbnail`）。
+fn decoded_thumbnail(path: &Path) -> Option<image::DynamicImage> {
+    let bytes = fs::read(path).ok()?;
+    spektrum_photo::thumbnail::decoded_thumbnail_bytes(&bytes, FILMSTRIP_THUMB_MAX_SIDE)
+        .inspect_err(|error| log::info!("{} 没有内嵌预览，也解不出小图：{error}", path.display()))
+        .ok()
+        .map(Into::into)
 }
 
 /// 没有内嵌预览的 RAW：从原始数据出长边 [`FILMSTRIP_THUMB_MAX_SIDE`] 的 sRGB 小图。

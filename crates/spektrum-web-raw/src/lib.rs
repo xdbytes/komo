@@ -232,9 +232,10 @@ impl BandJob {
 }
 
 /// 照片条缩略图（和桌面 `editor::filmstrip::load_filmstrip_thumbnail` 同一条规则）：先按文件结构取内嵌预览
-/// （`spektrum-photo::embedded`，按文件的方向转正）；取不到、又是 RAW 的，从原始数据出小图
-/// （[`spektrum_raw::thumbnail_bytes`]）。长边不超过 `long_side`，返回 RGBA 8 位。都取不到时是 `None`
-/// （照片条退回格式图标）。JPEG / PNG / WebP 由浏览器自己解，不走这里。
+/// （`spektrum-photo::embedded`，按文件的方向转正）；取不到的，RAW 从原始数据出小图
+/// （[`spektrum_raw::thumbnail_bytes`]），TIFF 整张解码出小图（`spektrum_photo::thumbnail`）。长边不超过
+/// `long_side`，返回 RGBA 8 位。都取不到时是 `None`（照片条退回格式图标）。JPEG / PNG / WebP 由浏览器自己解，
+/// 不走这里。
 pub fn filmstrip_thumbnail_bytes(
     bytes: &[u8],
     file_name: &str,
@@ -242,7 +243,9 @@ pub fn filmstrip_thumbnail_bytes(
 ) -> Option<image::RgbaImage> {
     let image = spektrum_photo::embedded::embedded_preview_from_bytes(bytes).or_else(|| {
         if !spektrum_raw::is_raw_bytes(bytes, file_name) {
-            return None;
+            return spektrum_photo::thumbnail::decoded_thumbnail_bytes(bytes, long_side)
+                .ok()
+                .map(Into::into);
         }
         let thumb = spektrum_raw::thumbnail_bytes(bytes, file_name, long_side).ok()?;
         image::RgbImage::from_raw(thumb.width, thumb.height, thumb.rgb).map(Into::into)

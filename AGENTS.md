@@ -19,7 +19,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 |---|---|
 | `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit` v9、流水线接口 `pipeline`、输入转换 `input_transform` v7（16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复、光晕源“两组统计” `halation_stats`）、胶片环节 `film`（L1–L5、光谱重建统计校正 `residual`（D-45）、彩负 / 反转 / 黑白 `film::bw` / 底片直扫 `direct_scan`、纸面质感、34 款第 4 版胶片包、建表与 `cache_io` / `ModelCache::trim_caches`、Phase 4A 瓦片颗粒、新光晕与 D-43 基础调参、`StockGallery`）、显示编码 `display_encode` v5、导出编码 `export_encode` v1、GPU 实时直方图 `histogram` v1、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图（32 个文件） |
-| `crates/spektrum-photo` | 开源桌面端与开源 Web 端共用的纯 Rust 常规编解码与元数据层（8/16 位 TIFF/JPEG/PNG、ICC/EXIF、RAW 内嵌预览秒提、JPEG 95 / 16 位无损 TIFF 导出打包，严禁含 `rawler`） |
+| `crates/spektrum-photo` | 开源桌面端与开源 Web 端共用的纯 Rust 常规编解码与元数据层（8/16 位 TIFF/JPEG/PNG、ICC/EXIF、RAW 内嵌预览秒提、无内嵌预览 TIFF 的照片条小图、JPEG 95 / 16 位无损 TIFF 导出打包，严禁含 `rawler`） |
 | `crates/spektrum-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `spektrum-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三）；没有内嵌预览的 RAW 按块合并出照片条小图（`thumbnail`） |
 | `crates/spektrum-desktop` | 桌面版可执行程序 `Spektrum`：工业机械仪器风主题与原语（`src/theme.rs`、`src/ui/`）、用户通用设置（`src/settings.rs`）、图标与品牌资源（`src/assets.rs`）、暗房界面（左胶片工坊、中观片舱、右参数工坊、底照片条/目录浏览、设置/导出/关于弹窗，`src/editor/`）、照片导入封装（`src/photo/`）、成品分块导出（`src/export.rs`）、预设（`src/presets.rs`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
 | `crates/spektrum-web-render` / `crates/spektrum-web-raw` / `web/` | 开源 Web 端（W0–W4 已完成，待办 W5）：常驻渲染 WASM（零 `rawler`）、按需懒加载/可销毁多 Worker 分带 RAW WASM 与 React 19 / TypeScript / Tailwind + SSG 静态站点前端工程 |
