@@ -8,7 +8,6 @@
 //!   (i+1) mod 3、(i+2) mod 3 的顺序是 α₀·u、α₀·v，u、v 在 [0, 1] 上等间隔 65 个（论文算法 2）。
 //! - 拟合（[`fit_table`]，只在测试里编译）：系数使反射率在 D65 下的颜色和节点颜色的 CIE76 ΔE 最小
 //!   （论文式 1），Levenberg–Marquardt，从中灰节点开始、用相邻节点的解当初值逐个延伸（论文第 3.1 节）。
-//! - 建曝光表用的不是这里的光谱本身，而是统计校正以后的（[`super::residual`]，第 4.6 节，D-45）。
 
 use std::sync::OnceLock;
 
@@ -116,11 +115,6 @@ impl Colorimetry {
             white_xyz,
             rgb_to_xyz,
         }
-    }
-
-    /// 求 XYZ 的三条权重 D65 × x̄、ȳ、z̄ / Σ D65 ȳ（反射率乘上它求和就是 XYZ）。
-    pub fn weights(&self) -> &[Spectrum; 3] {
-        &self.weights
     }
 
     /// 反射率 `f` 在 D65 下的 XYZ。

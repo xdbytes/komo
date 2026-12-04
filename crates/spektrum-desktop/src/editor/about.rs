@@ -1,6 +1,6 @@
 //! 「关于」页（SIM-06）：展示应用品牌徽标、版本、开源许可、商标声明、引擎所用公开数据与标准的
-//! 出处（USGS、NIST、CIE、ANSI IT2.18；D-25、D-26、D-45），以及胶片库中全部胶片与印放介质依据的
-//! 厂商数据手册出处与版本日期（条目按胶片包动态列出，不写死款数）。
+//! 出处（CIE、ANSI IT2.18；D-25、D-26），以及胶片库中全部胶片与印放介质依据的厂商数据手册出处与
+//! 版本日期（条目按胶片包动态列出，不写死款数）。
 
 use std::sync::Arc;
 
@@ -157,17 +157,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
         };
 
         // 引擎所用公开数据与标准的出处：名称、引用（可多条）、用途。与 Web 端 `AboutContent.tsx` 一一对应。
-        let data_sources: [(SharedString, Vec<SharedString>, SharedString); 4] = [
-            (
-                t!("about.data_usgs_name").into(),
-                vec![t!("about.data_usgs_cite").into()],
-                t!("about.data_usgs_usage").into(),
-            ),
-            (
-                t!("about.data_nist_name").into(),
-                vec![t!("about.data_nist_cite").into()],
-                t!("about.data_nist_usage").into(),
-            ),
+        let data_sources: [(SharedString, Vec<SharedString>, SharedString); 2] = [
             (
                 t!("about.data_cie_name").into(),
                 vec![

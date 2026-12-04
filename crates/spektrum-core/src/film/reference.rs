@@ -311,50 +311,13 @@ pub fn linear_exposure_with_donor(
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 4] {
-    linear_exposure_in(model.exposure_for(filter), exposure, x)
-}
-
-/// 规格 4.1、4.4：在曝光表 `table` 上的 `2^ev · s · bilerp(table, i, u, v)`（x 全黑时是 0）。
-fn linear_exposure_in(table: &[[f64; 4]], exposure: f64, x: [f64; 3]) -> [f64; 4] {
     match gamut_map(x).and_then(normalize) {
         Some(n) => {
-            let t = exposure_lookup4(table, n);
+            let t = exposure_lookup4(model.exposure_for(filter), n);
             let gain = exposure.exp2() * n.scale;
             t.map(|t| gain * t)
         }
         None => [0.0; 4],
-    }
-}
-
-/// 规格 4.6、27.1：入片前调过色温、色调（`wb` 是 $M_{\text{WB}}$）时 L1 的线性曝光；`wb` 是 `None` 时同
-/// [`linear_exposure_with_donor`]。材料的校正由调色温前的颜色 `x` 定，色温、色调只当光：
-/// E = 2^ev · s′ · bilerp(T_raw, n′) · bilerp(T, n) / bilerp(T_raw, n)，n′、s′ 来自 $M_{\text{WB}}\,x$，
-/// n 来自 x（比值见 [`exposure_correction`]）。中灰正好落在灰节点上，两张表在那里相同，比值是 1，
-/// 中灰的滑块响应和不做校正时逐位相同。黑白负片不调白平衡，`wb` 总是 `None`。
-pub fn linear_exposure_wb(
-    model: &FilmModel,
-    exposure: f64,
-    filter: BwFilter,
-    wb: Option<&Mat3>,
-    x: [f64; 3],
-) -> [f64; 4] {
-    let (Some(m), Some(raw)) = (wb, model.exposure.raw()) else {
-        return linear_exposure_with_donor(model, exposure, filter, apply_white_balance(wb, x));
-    };
-    let lit = linear_exposure_in(raw, exposure, mat_vec(m, x));
-    let ratio = exposure_correction(model.exposure_for(filter), raw, x);
-    std::array::from_fn(|k| lit[k] * ratio[k])
-}
-
-/// 规格 4.6：颜色 `x` 上校正后的曝光表 `table` 和未校正的 `raw` 逐层的比值 bilerp(T, n) / bilerp(T_raw, n)；
-/// 未校正的那一层是 0（没有第 4 捐助层时的 `[3]`）或 x 全黑时取 1。
-pub fn exposure_correction(table: &[[f64; 4]], raw: &[[f64; 4]], x: [f64; 3]) -> [f64; 4] {
-    match gamut_map(x).and_then(normalize) {
-        Some(n) => {
-            let (t, r) = (exposure_lookup4(table, n), exposure_lookup4(raw, n));
-            std::array::from_fn(|k| if r[k] > 0.0 { t[k] / r[k] } else { 1.0 })
-        }
-        None => [1.0; 4],
     }
 }
 
@@ -382,20 +345,9 @@ pub fn negative_exposure_with_donor(
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 4] {
-    negative_exposure_wb(model, exposure, filter, None, x)
-}
-
-/// 规格 4.6、24.3、27.1：同 [`negative_exposure_with_donor`]，入片前调过色温、色调（见 [`linear_exposure_wb`]）。
-pub fn negative_exposure_wb(
-    model: &FilmModel,
-    exposure: f64,
-    filter: BwFilter,
-    wb: Option<&Mat3>,
-    x: [f64; 3],
-) -> [f64; 4] {
     // 第 21.1 节：反转片三层各一个锚点；负片、黑白三层相同。第 4 青感层（只有负片）用公共的 lgH_ref。
     let offsets = model.log_h_offsets();
-    let e = linear_exposure_wb(model, exposure, filter, wb, x);
+    let e = linear_exposure_with_donor(model, exposure, filter, x);
     let cl = if model.has_donor {
         e[3].max(MIN_EXPOSURE).log10() + (model.log_h_ref - MIDDLE_GRAY.log10())
     } else {
@@ -938,8 +890,8 @@ pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
 /// `xyz` 是扫描表给的，色彩调节之前。
 pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     let wb = white_balance(model, params);
-    let lh = negative_exposure_wb(model, params.exposure, params.bw_filter, wb.as_ref(), x);
-    let log_h = [lh[0], lh[1], lh[2]];
+    let x = apply_white_balance(wb.as_ref(), x);
+    let log_h = negative_exposure_filtered(model, params.exposure, params.bw_filter, x);
     let c = curve_lookup(&model.negative_curve, log_h);
     let adjust = PrintAdjust::from_params(model, params);
     let offsets = print_offsets(model, params);
@@ -1070,7 +1022,8 @@ pub fn halation_source_map(
 ) -> Vec<[f64; 3]> {
     let wb = white_balance(model, params);
     let red = |x: [f64; 3]| {
-        linear_exposure_wb(model, params.exposure, params.bw_filter, wb.as_ref(), x)[0]
+        let x = apply_white_balance(wb.as_ref(), x);
+        linear_exposure_filtered(model, params.exposure, params.bw_filter, x)[0]
     };
     stats
         .hi
@@ -1110,7 +1063,8 @@ pub fn trace_negative_image_with_stats(
     let mut linear_e = Vec::with_capacity(pixels.len());
     let mut linear_e_cl = Vec::with_capacity(pixels.len());
     for &x in pixels {
-        let e4 = linear_exposure_wb(model, params.exposure, params.bw_filter, wb.as_ref(), x);
+        let x = apply_white_balance(wb.as_ref(), x);
+        let e4 = linear_exposure_with_donor(model, params.exposure, params.bw_filter, x);
         linear_e.push([e4[0], e4[1], e4[2]]);
         linear_e_cl.push(e4[3]);
     }

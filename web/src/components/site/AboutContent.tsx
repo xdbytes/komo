@@ -5,7 +5,7 @@
  *   1. 版本号与 GPL-3.0-or-later 开源许可 + PRV-01 隐私承诺；
  *   2. rawler 0.8.0（LGPL-2.1，依第 3 条改按 GPL-3.0-or-later）完整许可证原文与 vendor/rawler-0.8.0 CR3 补丁说明；
  *   3. SIM-06 商标声明与 D-27 胶片数据「保留所有权利」声明；
- *   4. 引擎所用公开数据与标准的出处（USGS splib07a、NIST 皮肤反射率、CIE 数表、ANSI IT2.18；D-25 / D-26 / D-45）；
+ *   4. 引擎所用公开数据与标准的出处（CIE 数表、ANSI IT2.18；D-25 / D-26）；
  *   5. 按桌面端 6 大品类分组（彩色负片 16 / 彩色正片 7 / 彩色相纸 5 / 电影正片 1 / 黑白负片 3 / 黑白相纸 2）列出全部 34 款官方手册出处。
  */
 
@@ -84,16 +84,6 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
 
   // 引擎所用公开数据与标准的出处：名称、引用（可多条）、用途。与桌面端 about.rs 的 `data_sources` 一一对应。
   const dataSources: { name: string; cites: string[]; usage: string }[] = [
-    {
-      name: t('about.data_usgs_name'),
-      cites: [t('about.data_usgs_cite')],
-      usage: t('about.data_usgs_usage'),
-    },
-    {
-      name: t('about.data_nist_name'),
-      cites: [t('about.data_nist_cite')],
-      usage: t('about.data_nist_usage'),
-    },
     {
       name: t('about.data_cie_name'),
       cites: [t('about.data_cie_cmf'), t('about.data_cie_d65'), t('about.data_cie_d55')],
@@ -207,7 +197,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
         </details>
       </section>
 
-      {/* 引擎所用公开数据与标准的出处（D-25 / D-26 / D-45，与桌面端 about.rs 1:1 对齐） */}
+      {/* 引擎所用公开数据与标准的出处（D-25 / D-26，与桌面端 about.rs 1:1 对齐） */}
       <section className={`${compact ? 'flex flex-col gap-3' : 'instrument-panel flex flex-col gap-4 p-5 sm:p-6'}`}>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-2">

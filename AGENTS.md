@@ -17,7 +17,7 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 
 | 目录 | 内容 |
 |---|---|
-| `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit` v9、流水线接口 `pipeline`、输入转换 `input_transform` v7（16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复、光晕源“两组统计” `halation_stats`）、胶片环节 `film`（L1–L5、光谱重建统计校正 `residual`（D-45）、彩负 / 反转 / 黑白 `film::bw` / 底片直扫 `direct_scan`、纸面质感、34 款第 4 版胶片包、建表与 `cache_io` / `ModelCache::trim_caches`、Phase 4A 瓦片颗粒、新光晕与 D-43 基础调参、`StockGallery`）、显示编码 `display_encode` v5、导出编码 `export_encode` v1、GPU 实时直方图 `histogram` v1、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
+| `crates/spektrum-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit` v9、流水线接口 `pipeline`、输入转换 `input_transform` v7（16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复、光晕源“两组统计” `halation_stats`）、胶片环节 `film`（L1–L5、彩负 / 反转 / 黑白 `film::bw` / 底片直扫 `direct_scan`、纸面质感、34 款第 4 版胶片包、建表与 `cache_io` / `ModelCache::trim_caches`、Phase 4A 瓦片颗粒、新光晕与 D-43 基础调参、`StockGallery`）、显示编码 `display_encode` v5、导出编码 `export_encode` v1、GPU 实时直方图 `histogram` v1、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/spektrum-core/testdata/golden/` | 金样图（32 个文件） |
 | `crates/spektrum-photo` | 开源桌面端与开源 Web 端共用的纯 Rust 常规编解码与元数据层（8/16 位 TIFF/JPEG/PNG、ICC/EXIF、RAW 内嵌预览秒提、无内嵌预览 TIFF 的照片条小图、JPEG 95 / 16 位无损 TIFF 导出打包，严禁含 `rawler`） |
 | `crates/spektrum-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `spektrum-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三）；没有内嵌预览的 RAW 按块合并出照片条小图（`thumbnail`） |
@@ -26,7 +26,6 @@ Spektrum 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流�
 | `crates/spektrum-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线，做数据的第二层校验（`check`）和整条链路的第三层校验（`chain-check`），生成胶片包（`pack`） |
 | `data/datasheets/` | 数字化的胶片数据（38 目录 = 34 手册 + 4 滤镜）：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml`（141 项） |
 | `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 34 份第 4 版 `<编号>.toml`（不手改），外壳读出来交给引擎 |
-| `data/reconstruction/` | 光谱重建统计校正（D-45）的训练数据：USGS splib07a 1588 条 + NIST 皮肤 100 人整理后的反射率 `training.csv`、整理脚本、来源、校验和与许可（引擎只带拟合出的系数） |
 | `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（363 项，由 `spektrum-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
 | `assets/logo/` | logo（中性暗钛镜腔红晕定稿）和三平台应用图标（`icon.svg` 与 `variants/` 备选归档为原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
 | `docs/` | 规范化项目文档（入口见 [docs/README.md](docs/README.md)，含开发历程、需求、路线图、架构、决定、设计规范、7 份引擎规格、测量基线与历史计划归档） |

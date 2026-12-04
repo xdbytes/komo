@@ -6,7 +6,6 @@ use crate::film::Illuminant;
 use crate::film::jh::{self, ALPHA0, Colorimetry, SIZE};
 use crate::film::model::exposure_table;
 use crate::film::reference::{self, gamut_map, luminance, negative_exposure};
-use crate::film::residual;
 use crate::film::spectral::{COUNT, Spectrum};
 use crate::input_transform::reference::{
     D65, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
@@ -121,7 +120,6 @@ fn gray_is_balanced() {
 }
 
 /// 曝光表就是规格 4.4 的表：直接按定义算的表逐位相同（2026-11-30 删场景光源前，“匹配胶片”那张也是它）。
-/// 节点光谱是统计校正后的（第 4.6 节）。
 #[test]
 fn exposure_table_matches_definition() {
     for stock in [data::portra(), data::vision3_500t()] {
@@ -133,9 +131,12 @@ fn exposure_table_matches_definition() {
             let total: f64 = raw.iter().sum();
             raw.map(|w| w / total)
         });
-        let expected: Vec<[f64; 3]> = residual::node_reflectances()
+        let expected: Vec<[f64; 3]> = jh::coefficients()
             .iter()
-            .map(|f| weights.map(|w| w.iter().zip(f).map(|(w, f)| w * f).sum()))
+            .map(|&c| {
+                let f = jh::reflectance(c);
+                weights.map(|w| w.iter().zip(&f).map(|(w, f)| w * f).sum())
+            })
             .collect();
         assert_eq!(
             exposure_table(film, &stock.sensitivity),
@@ -236,12 +237,7 @@ fn measure_exposure_table_resolution() {
             failed += 1;
             continue;
         }
-        // 同一个颜色单独求解的光谱也做统计校正（第 4.6 节），只看表的插值。
-        let f = residual::field().correct(
-            colorimetry.weights(),
-            &jh::reflectance(c),
-            residual::chromaticity(rgb),
-        );
+        let f = jh::reflectance(c);
         let exact: [f64; 3] = weights.map(|w| (0..COUNT).map(|i| w[i] * f[i]).sum());
         let n = reference::normalize(rgb).unwrap();
         let table_value = reference::exposure_lookup(model.exposure.get(), n);

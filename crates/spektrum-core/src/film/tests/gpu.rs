@@ -262,16 +262,6 @@ pub(super) fn run_negative_probe(
             count: None,
         },
         wgpu::BindGroupLayoutEntry {
-            binding: 8,
-            visibility: compute,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        },
-        wgpu::BindGroupLayoutEntry {
             binding: 9,
             visibility: compute,
             ty: wgpu::BindingType::Buffer {
@@ -284,7 +274,7 @@ pub(super) fn run_negative_probe(
     ];
     if with_curve {
         entries.push(wgpu::BindGroupLayoutEntry {
-            binding: 10,
+            binding: 8,
             visibility: compute,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Storage { read_only: true },
@@ -340,17 +330,13 @@ pub(super) fn run_negative_probe(
             resource: tables.exposure.as_entire_binding(),
         },
         wgpu::BindGroupEntry {
-            binding: 8,
-            resource: tables.exposure_raw().as_entire_binding(),
-        },
-        wgpu::BindGroupEntry {
             binding: 9,
             resource: probe.as_entire_binding(),
         },
     ];
     if with_curve {
         bg_entries.push(wgpu::BindGroupEntry {
-            binding: 10,
+            binding: 8,
             resource: tables.negative_curve.as_entire_binding(),
         });
     }

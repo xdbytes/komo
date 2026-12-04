@@ -718,9 +718,7 @@ fn reversal_curve_inversion_dir_and_discretization() {
             }
         }
     }
-    //    RGB 纯红只要求增饱和：青染料减少，品红、黄的平均增加。2026-12-03 起 L1 用统计校正后的光谱（第 4.6 节，
-    //    D-45），(0.50, 0.05, 0.05) 在绿层的曝光比蓝层低 0.16 lg（原来两层几乎一样），绿层少放的抑制剂抵掉了
-    //    红层多给蓝层的：黄染料 −0.006（原来 +0.018），品红 +0.149。
+    //    RGB 纯红块：开启 DIR 后青染料减少（红更透），品红、黄染料增加（绿、蓝吸收更强）。
     let lh_red = reference::negative_exposure(model, 0.0, [0.50, 0.05, 0.05]);
     let c_red_0 = reference::develop_uniform_patch_dir(model, 0.0, lh_red, None);
     let c_red_1 = reference::develop_uniform_patch(model, lh_red);
@@ -729,8 +727,12 @@ fn reversal_curve_inversion_dir_and_discretization() {
         "纯红块青染料应减少：{c_red_0:?} -> {c_red_1:?}"
     );
     assert!(
-        c_red_1[1] + c_red_1[2] > c_red_0[1] + c_red_0[2],
-        "纯红块品红、黄染料的平均应增加：{c_red_0:?} -> {c_red_1:?}"
+        c_red_1[1] > c_red_0[1],
+        "纯红块品红染料应增加：{c_red_0:?} -> {c_red_1:?}"
+    );
+    assert!(
+        c_red_1[2] > c_red_0[2],
+        "纯红块黄染料应增加：{c_red_0:?} -> {c_red_1:?}"
     );
 
     // 5. 反转片离散误差（4096 点曲线表 + 65³ 透射扫描表 vs 逐点精确反解和光谱积分）。
