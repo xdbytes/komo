@@ -2050,7 +2050,7 @@ fn grade_buffer(device: &wgpu::Device, values: &[f64]) -> wgpu::Buffer {
     })
 }
 
-/// 印放/直扫环节（负片：L3 印放 → L4 相纸冲洗 → L5 扫描，或底片直扫；反转片：直接 L5 透射扫描 + 高光肩部；
+/// 印放/直扫环节（负片：L3 印放 → L4 相纸冲洗 → L5 扫描，或底片直扫；反转片：直接 L5 透射扫描；
 /// 黑白：一维印放 → 号数插值 → 中性反射，输出 `rgba32float` 工作空间 RGB）。
 pub struct PrintStage {
     pipeline: wgpu::ComputePipeline,

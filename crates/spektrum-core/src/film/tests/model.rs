@@ -786,55 +786,6 @@ fn reversal_curve_inversion_dir_and_discretization() {
     assert!(worst_both <= 1.0);
 }
 
-/// 规格第 21.6 节：反转片温和 SDR 高光肩部滚降的数学性质（拐点 0.82 以下逐位不变、C² 连续、
-/// 严格单调且 < 1.0、f(1.0) ≈ 0.9473）。
-#[test]
-fn reversal_shoulder_properties() {
-    use crate::film::{REVERSAL_SHOULDER_HEADROOM, REVERSAL_SHOULDER_KNEE, reversal_shoulder};
-
-    // 拐点以下逐位不变（包括负值与 0.18 中灰）。
-    for x in [
-        -0.25,
-        0.0,
-        0.18,
-        0.5,
-        0.819_999_999_999,
-        REVERSAL_SHOULDER_KNEE,
-    ] {
-        let out = reversal_shoulder([x, x, x]);
-        assert_eq!(out[0].to_bits(), x.to_bits(), "x={x} 应逐位不变");
-    }
-    // f(1.0) = 0.82 + 0.18 / sqrt(2) ≈ 0.94727922。
-    let at_one = reversal_shoulder([1.0; 3])[0];
-    let expected_one = REVERSAL_SHOULDER_KNEE + REVERSAL_SHOULDER_HEADROOM / 2f64.sqrt();
-    assert!((at_one - expected_one).abs() < 1e-14);
-    assert!(at_one > 0.94 && at_one < 0.95);
-
-    // 拐点右侧一阶导数为 1、二阶导数为 0（C² 连续：f(k+u) = k + u − u³/(2h²) + …），且全范围严格递增、< 1.0。
-    let h = 1e-5;
-    let y0 = reversal_shoulder([REVERSAL_SHOULDER_KNEE; 3])[0];
-    let y1 = reversal_shoulder([REVERSAL_SHOULDER_KNEE + h; 3])[0];
-    let y2 = reversal_shoulder([REVERSAL_SHOULDER_KNEE + 2.0 * h; 3])[0];
-    let slope = (y1 - y0) / h;
-    let curv = (y2 - 2.0 * y1 + y0) / (h * h);
-    let expected_curv = -3.0 * h / (REVERSAL_SHOULDER_HEADROOM * REVERSAL_SHOULDER_HEADROOM);
-    assert!((slope - 1.0).abs() < 1e-6, "一阶导数应为 1：{slope}");
-    assert!(
-        (curv - expected_curv).abs() < 1e-4 && curv.abs() < 1e-3,
-        "二阶导数趋于 0：实测 {curv}，解析近似 {expected_curv}"
-    );
-
-    let mut prev = y0;
-    for &x in &[0.85, 0.9, 1.0, 1.5, 3.0, 10.0, 100.0] {
-        let v = reversal_shoulder([x; 3])[0];
-        assert!(
-            v > prev && v < 1.0,
-            "应严格单调且 < 1：x={x} prev={prev} v={v}"
-        );
-        prev = v;
-    }
-}
-
 /// 规格第 23 节：彩色负片底片直扫的物理性质（未曝光片基精确归 0、中灰精确归 0.18、
 /// 33³ 去串色表离散误差 ≤ 0.05 个 10 位码值、印放曝光/CMY 方向一致、标准与柔顺对比、
 /// P0-5 低密度颗粒防偏置包络确保 c = 0 零漂移）。

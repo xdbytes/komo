@@ -42,7 +42,7 @@ use serde::Serialize;
 use spektrum_core::densitometry::STATUS_A;
 use spektrum_core::film::reference::{
     FilmParams, curve_lookup, develop_uniform_patch, luminance, negative_exposure, print_offsets,
-    print_pixel, reversal_shoulder, scan, tetrahedral, trace_negative_image,
+    print_pixel, scan, tetrahedral, trace_negative_image,
 };
 use spektrum_core::film::{
     DirectScanProfile, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_FILM_LAD_GROSS, StockKind,
@@ -533,7 +533,7 @@ fn reversal_gray_scale(pair: &Pair) -> Outcome {
         let log_h = negative_exposure(model, 0.0, [MIDDLE_GRAY * stops.exp2(); 3]);
         let c = develop_uniform_patch(model, log_h);
         let scanned = scan(model, c);
-        let xyz = rgb_to_xyz(model, reversal_shoulder(scanned.rgb));
+        let xyz = rgb_to_xyz(model, scanned.rgb);
         let p = lab(xyz, white);
         if p[0] + 1e-4 < prev_l {
             monotonic = false;

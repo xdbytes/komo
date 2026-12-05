@@ -36,24 +36,6 @@ pub const TONE_LIMIT: f64 = 100.0;
 pub const COLOR_DEPTH_LIMIT: f64 = 100.0;
 /// 三层有效曝光的下限：黑（E = 0）的 lg 按它取（第 4.4 节）。
 pub const MIN_EXPOSURE: f64 = 1e-10;
-/// 反转片 SDR 高光肩部滚降拐点（规格第 21.6 节）：`x ≤ 0.82` 逐位不变，0 档中灰（0.18）不受影响（D-39）。
-pub const REVERSAL_SHOULDER_KNEE: f64 = 0.82;
-/// 反转片 SDR 高光肩部余量 `1 − k`（规格第 21.6 节）。
-pub const REVERSAL_SHOULDER_HEADROOM: f64 = 1.0 - REVERSAL_SHOULDER_KNEE;
-
-/// 规格 21.6：反转片温和 SDR 高光肩部滚降（拐点 0.82 以下逐位不变，$C^2$ 连续，零超越函数，
-/// $f(1.0) \approx 0.9473$）。
-pub fn reversal_shoulder(rgb: [f64; 3]) -> [f64; 3] {
-    rgb.map(|x| {
-        if x <= REVERSAL_SHOULDER_KNEE {
-            x
-        } else {
-            let t = (x - REVERSAL_SHOULDER_KNEE) / REVERSAL_SHOULDER_HEADROOM;
-            REVERSAL_SHOULDER_KNEE + REVERSAL_SHOULDER_HEADROOM * t / (1.0 + t * t).sqrt()
-        }
-    })
-}
-
 /// 规格 23.2：彩色负片底片直扫的 33³ 去串色表查表 `c → u(c)`。
 pub fn direct_neg_unmix(model: &FilmModel, c: [f64; 3]) -> [f64; 3] {
     let dns = model
@@ -689,7 +671,7 @@ pub fn tone_shape_1(tone: &Tone, x: f64, s0: f64) -> f64 {
     x + tone_delta(tone, x, s0)
 }
 
-/// 规格 27.2 路径 ③：反转片在线性透射光上的影调（肩部之前）。按通道 x_k = lg(max(rgb_k, 10⁻⁶) / 0.18)，
+/// 规格 27.2 路径 ③：反转片在线性透射光上的影调。按通道 x_k = lg(max(rgb_k, 10⁻⁶) / 0.18)，
 /// x⁽¹⁾ = γ_p x，d = lg(Y(0.18 · 10^{x⁽¹⁾}) / 0.18)（反差为 0 时就是 lg(Y(rgb) / 0.18)），输出
 /// 0.18 · 10^{x⁽¹⁾ + δ(d)}；原来 ≤ 0 的通道输出 0。输入的 Y ≤ 0 时原样返回。
 pub fn reversal_tone(tone: &Tone, rgb: [f64; 3]) -> [f64; 3] {
@@ -937,11 +919,10 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     };
     let Scanned { xyz, rgb } = scan(model, p);
     let rgb = if is_reversal {
-        let toned = match &adjust.tone {
+        match &adjust.tone {
             Some(tone) => reversal_tone(tone, rgb),
             None => rgb,
-        };
-        reversal_shoulder(toned)
+        }
     } else {
         rgb
     };
@@ -1218,7 +1199,7 @@ pub fn trace_negative_image_with_halation_input(
     }
 }
 
-/// 印放/直扫单像素（L3–L5、反转片 L5 + 高光肩部、黑白印放或彩色负片底片直扫）：
+/// 印放/直扫单像素（L3–L5、反转片 L5 透射扫描、黑白印放或彩色负片底片直扫）：
 /// 胶片染料量 `c` → 工作空间线性 RGB。不加第 27.2、27.3 节的调节，要加用 [`print_pixel_adjusted`]。
 pub fn print_pixel(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3] {
     print_pixel_adjusted(model, offsets, &PrintAdjust::default(), c)
@@ -1247,7 +1228,7 @@ pub fn print_pixel_adjusted(
                 Some(tone) => reversal_tone(tone, rgb),
                 None => rgb,
             };
-            adjust.color(reversal_shoulder(toned))
+            adjust.color(toned)
         }
         PrintOutput::Bw(_) => {
             [bw_print_toned(model, offsets, adjust.tone.as_ref(), c[0]).reflectance; 3]

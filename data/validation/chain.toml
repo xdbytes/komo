@@ -5341,7 +5341,7 @@ limit = "明度单调递增；-0.5 档及以上 ≤ 4，更暗的 ≤ 8"
 notes = ["中灰（0 档）三层锚点按 D65 视觉中性解出，这里是零；离开中灰的偏色来自三层特性曲线的形状差，按手册保留（规格第 21.1 节）。"]
 
 [check.measured]
-max_lightness = 93.593
+max_lightness = 93.6064
 midtones_max_de00 = 2.9797
 midtones_worst_a = 1.1276
 midtones_worst_b = 2.7092
@@ -5485,7 +5485,7 @@ limit = "明度单调递增；-0.5 档及以上 ≤ 4，更暗的 ≤ 8"
 notes = ["中灰（0 档）三层锚点按 D65 视觉中性解出，这里是零；离开中灰的偏色来自三层特性曲线的形状差，按手册保留（规格第 21.1 节）。"]
 
 [check.measured]
-max_lightness = 94.2699
+max_lightness = 94.3115
 midtones_max_de00 = 1.5848
 midtones_worst_a = 0.854
 midtones_worst_b = 1.0295
@@ -5773,7 +5773,7 @@ limit = "明度单调递增；-0.5 档及以上 ≤ 4，更暗的 ≤ 8"
 notes = ["中灰（0 档）三层锚点按 D65 视觉中性解出，这里是零；离开中灰的偏色来自三层特性曲线的形状差，按手册保留（规格第 21.1 节）。"]
 
 [check.measured]
-max_lightness = 95.58
+max_lightness = 95.8323
 midtones_max_de00 = 2.9219
 midtones_worst_a = -0.6186
 midtones_worst_b = 2.9867
@@ -5852,7 +5852,7 @@ blue_mean_log_h = 0.0159
 green_max_log_h = 0.0914
 green_mean_log_h = 0.0221
 max_de00 = 17.479
-mean_de00 = 4.744
+mean_de00 = 4.7441
 p95_de00 = 12.7807
 red_max_log_h = 0.2831
 red_mean_log_h = 0.0973
@@ -5869,7 +5869,7 @@ notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82
 [check.measured]
 chroma_ratio_median = 1.2859
 hue_shift_max_deg = 23.4249
-hue_shift_mean_deg = 6.5968
+hue_shift_mean_deg = 6.5966
 max_de00 = 15.016
 mean_de00 = 7.4126
 p95_de00 = 12.6667
@@ -5917,10 +5917,10 @@ limit = "明度单调递增；-0.5 档及以上 ≤ 4，更暗的 ≤ 8"
 notes = ["中灰（0 档）三层锚点按 D65 视觉中性解出，这里是零；离开中灰的偏色来自三层特性曲线的形状差，按手册保留（规格第 21.1 节）。"]
 
 [check.measured]
-max_lightness = 94.5546
-midtones_max_de00 = 1.8096
-midtones_worst_a = -0.1443
-midtones_worst_b = 1.874
+max_lightness = 94.6247
+midtones_max_de00 = 1.9067
+midtones_worst_a = -0.1246
+midtones_worst_b = 1.9833
 midtones_worst_stops = 2.5
 min_lightness = 6.2852
 monotonic = 1.0
@@ -6061,7 +6061,7 @@ limit = "明度单调递增；-0.5 档及以上 ≤ 4，更暗的 ≤ 8"
 notes = ["中灰（0 档）三层锚点按 D65 视觉中性解出，这里是零；离开中灰的偏色来自三层特性曲线的形状差，按手册保留（规格第 21.1 节）。"]
 
 [check.measured]
-max_lightness = 94.7699
+max_lightness = 94.8698
 midtones_max_de00 = 3.0204
 midtones_worst_a = -0.4631
 midtones_worst_b = 3.1653
@@ -6205,7 +6205,7 @@ limit = "明度单调递增；-0.5 档及以上 ≤ 4，更暗的 ≤ 8"
 notes = ["中灰（0 档）三层锚点按 D65 视觉中性解出，这里是零；离开中灰的偏色来自三层特性曲线的形状差，按手册保留（规格第 21.1 节）。"]
 
 [check.measured]
-max_lightness = 92.6584
+max_lightness = 92.6585
 midtones_max_de00 = 1.6975
 midtones_worst_a = -0.2495
 midtones_worst_b = 1.7247

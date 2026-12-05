@@ -393,6 +393,80 @@ fn reversal_tone_is_continuous_in_contrast() {
     }
 }
 
+/// 规格 21.6（2026-12-05 撤回高光肩部）：反转片透光片基白正好是 1；过曝、高光和色彩往上拉让输出超过 1 时，
+/// 显示编码和导出编码逐通道截顶：不出 NaN、编码值在 [0, 1]，目标原色下三通道的大小次序不翻转（色相不跳）。
+#[test]
+fn reversal_over_one_clips_in_encoders() {
+    use crate::display_encode::reference::{DisplaySpace, trace_pixel};
+    use crate::export_encode::reference::{ExportSpace, trace_pixel_16};
+
+    // 收域（只动负分量，正比缩放）和截顶都不改变三通道的大小次序。
+    fn keeps_order(label: &str, before: [f64; 3], encoded: [f64; 3]) {
+        for i in 0..3 {
+            assert!(
+                encoded[i].is_finite() && (0.0..=1.0).contains(&encoded[i]),
+                "{label}：编码值 {encoded:?}"
+            );
+            for j in 0..3 {
+                if before[i] > before[j] {
+                    assert!(
+                        encoded[i] >= encoded[j],
+                        "{label}：次序翻转 {before:?} → {encoded:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    let patches = [
+        [0.9, 0.9, 0.9],
+        [0.12, 0.25, 0.55],
+        [0.45, 0.30, 0.22],
+        [0.9, 0.02, 0.02],
+    ];
+    let settings = [(0.0, 100.0, 100.0), (100.0, 100.0, 100.0)];
+    for (label, model) in [
+        ("Velvia 50", data::velvia50_model()),
+        ("Provia 100F", data::provia100f_model()),
+    ] {
+        let offsets = reference::print_offsets(model, &FilmParams::default());
+        let white = reference::print_pixel(model, offsets, [0.0; 3]);
+        eprintln!("{label}：透光片基白 {white:?}");
+        assert!(white.iter().all(|&v| (v - 1.0).abs() < 1e-12), "{white:?}");
+
+        let mut brightest = 0.0f64;
+        for (contrast, highlights, saturation) in settings {
+            for step in 0..=6 {
+                let p = FilmParams {
+                    exposure: 0.5 * f64::from(step),
+                    contrast,
+                    highlights,
+                    saturation,
+                    ..FilmParams::default()
+                };
+                for x in patches {
+                    let rgb = reference::trace(model, &p, x).rgb;
+                    assert!(
+                        rgb.iter().all(|v| v.is_finite()),
+                        "{label} {p:?} {x:?}：{rgb:?}"
+                    );
+                    brightest = rgb.iter().fold(brightest, |m, &v| m.max(v));
+                    for space in DisplaySpace::ALL {
+                        let t = trace_pixel(space, rgb, 3, 5);
+                        keeps_order(&format!("{label} {space:?} {x:?}"), t.display, t.encoded);
+                    }
+                    for space in ExportSpace::ALL {
+                        let t = trace_pixel_16(space, rgb);
+                        keeps_order(&format!("{label} {space:?} {x:?}"), t.linear, t.encoded);
+                    }
+                }
+            }
+        }
+        eprintln!("{label}：过曝 + 高光、色彩拉满时线性输出最大 {brightest:.3}");
+        assert!(brightest > 1.5, "测试应覆盖超过 1 的输出：{brightest}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 第 27.3 节 色彩、色彩深度
 // ---------------------------------------------------------------------------

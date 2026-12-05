@@ -88,7 +88,7 @@ fn optical_tone(log_h: vec3<f32>) -> vec3<f32> {
 const REVERSAL_TONE_PIVOT: f32 = 0.18;
 const REVERSAL_TONE_FLOOR: f32 = 1e-6;
 
-// 路径 ③：反转片在线性透射光上（肩部之前），d 统一取 lg(Y(0.18 · 10^{x⁽¹⁾}) / 0.18)。
+// 路径 ③：反转片在线性透射光上，d 统一取 lg(Y(0.18 · 10^{x⁽¹⁾}) / 0.18)。
 fn reversal_tone(rgb: vec3<f32>) -> vec3<f32> {
     if luminance(rgb) <= 0.0 {
         return rgb;
@@ -305,19 +305,7 @@ fn bw_print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(output_image, id.xy, vec4<f32>(vec3<f32>(rho), 1.0));
 }
 
-// 规格 21.6：反转片温和 SDR 高光肩部滚降（拐点 0.82 以下逐位不变，C² 连续，仅用 sqrt）。
-const REVERSAL_SHOULDER_KNEE: f32 = 0.82;
-const REVERSAL_SHOULDER_HEADROOM: f32 = 0.18;
-
-fn reversal_shoulder(rgb: vec3<f32>) -> vec3<f32> {
-    let excess = max(rgb - vec3<f32>(REVERSAL_SHOULDER_KNEE), vec3<f32>(0.0));
-    let t = excess / REVERSAL_SHOULDER_HEADROOM;
-    let rolled = vec3<f32>(REVERSAL_SHOULDER_KNEE)
-        + REVERSAL_SHOULDER_HEADROOM * t / sqrt(vec3<f32>(1.0) + t * t);
-    return select(rgb, rolled, rgb > vec3<f32>(REVERSAL_SHOULDER_KNEE));
-}
-
-// 规格 21.5、21.6（D-39）：彩色正片（反转片）直接透射扫描，跳过 L3/L4，输入即正片染料量 c。
+// 规格 21.5（D-39）：彩色正片（反转片）直接透射扫描，跳过 L3/L4，输入即正片染料量 c。
 @compute @workgroup_size(8, 8)
 fn reversal_scan(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(output_image);
@@ -329,7 +317,7 @@ fn reversal_scan(@builtin(global_invocation_id) id: vec3<u32>) {
     if tone_active() {
         rgb = reversal_tone(rgb);
     }
-    textureStore(output_image, id.xy, vec4<f32>(finish_color(reversal_shoulder(rgb)), 1.0));
+    textureStore(output_image, id.xy, vec4<f32>(finish_color(rgb), 1.0));
 }
 
 // 规格 23.2：彩色负片底片直扫 33³ 四面体去串色查表 c → u(c)（复用 print_table 绑定 3）。

@@ -28,7 +28,7 @@ use anyhow::{Context, Result, bail};
 use spektrum_core::film::bw::BwFilter;
 use spektrum_core::film::reference::{
     FilmParams, curve_lookup, develop_uniform_patch_with_donor, negative_exposure_with_donor,
-    print_exposure, print_offsets, print_pixel, reversal_shoulder, scan,
+    print_exposure, print_offsets, print_pixel, scan,
 };
 use spektrum_core::film::spectral::{self, COUNT, LAMBDA_MIN, STEP, Spectrum};
 use spektrum_core::film::{DirectScanProfile, FilmModel, MIDDLE_GRAY, PrintOutput};
@@ -176,7 +176,7 @@ pub(super) fn print_from_spectrum(
             let p = curve_lookup(&opt.paper_curve, log_h_print);
             pair.display_xyz(scan(model, p))
         }
-        PrintOutput::DirectScan => rgb_to_xyz(model, reversal_shoulder(scan(model, c).rgb)),
+        PrintOutput::DirectScan => rgb_to_xyz(model, scan(model, c).rgb),
         PrintOutput::DirectNegScan(_) => {
             rgb_to_xyz(model, print_pixel(model, print_offsets(model, params), c))
         }
@@ -202,7 +202,7 @@ pub(super) fn print_from_rgb(
             let p = curve_lookup(&opt.paper_curve, log_h_print);
             pair.display_xyz(scan(model, p))
         }
-        PrintOutput::DirectScan => rgb_to_xyz(model, reversal_shoulder(scan(model, c).rgb)),
+        PrintOutput::DirectScan => rgb_to_xyz(model, scan(model, c).rgb),
         PrintOutput::DirectNegScan(_) => {
             rgb_to_xyz(model, print_pixel(model, print_offsets(model, params), c))
         }

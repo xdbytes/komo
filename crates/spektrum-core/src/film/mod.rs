@@ -53,8 +53,7 @@ pub use model::{
 pub use reference::{
     AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_HIGHLIGHT_EXCLUDE, AUTO_EXPOSURE_MIN_LUMA,
     COLOR_DEPTH_LIMIT, DEFAULT_HALATION, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams,
-    HALATION_LIMIT, REVERSAL_SHOULDER_HEADROOM, REVERSAL_SHOULDER_KNEE, TONE_LIMIT, WB_LIMIT,
-    auto_exposure, auto_exposure_rgba32f, reversal_shoulder,
+    HALATION_LIMIT, TONE_LIMIT, WB_LIMIT, auto_exposure, auto_exposure_rgba32f,
 };
 pub use stock::{
     CameraExposure, Densitometry, DonorSpatial, FORMAT, FilmDataError, FilmStock, GranularityData,
