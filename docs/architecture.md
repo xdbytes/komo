@@ -28,13 +28,13 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v9 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/非线性分卷 DIR/富士第 4 层/物理颗粒、色温色调与影调色彩、`StockGallery`、`cache_io` 二进制 LUT 缓存、自动测光与 `ModelCache::trim_caches`）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
+| `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v9 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/非线性分卷 DIR/富士第 4 层/物理颗粒、色温色调与影调色彩、`StockGallery`、自动测光与 `ModelCache::trim_caches`）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/spektrum-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `spektrum-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
 | `crates/spektrum-desktop` | 已有 | 桌面可执行程序 `Spektrum`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、预设（`presets.rs`）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
 | `crates/spektrum-web-render` | 已有（Web W0–W4） | Web 常驻渲染 WASM（`spektrum-core` + `spektrum-photo` + 全屏三角形 WebGPU Blit 上屏 + `GpuHistogram` + 金样图/协议导出），严格零 `rawler` | 工作区许可规则（不含 `rawler`） |
 | `crates/spektrum-web-raw` | 已有（Web W1 + 分带并行） | Web 按需懒加载、用完可 `terminate()` 销毁的 RAW WASM（`spektrum-raw` + `spektrum-photo` 的内嵌预览 + `uuid/js`），支持单 Worker、协调 Worker、带 Worker 与照片条缩略图四种用法 | 工作区许可规则（含 `rawler`） |
-| `web/` | 已有（Web W1–W4 + D-43 + D-44） | React 19 + TypeScript + Tailwind 3 + Vite 6 前端工程：工业机械仪器风在线暗房、OPFS/IDB 缓存与目录工作流、Service Worker 离线缓存、构建期 SSG 预渲染 266 个 7 语路由（38 × 7，含 238 个胶片/相纸 SEO 页）与零第三方 CDN 审计脚本 | 前端 npm 依赖仅限宽松许可（`scripts/check-licenses.mjs` 校验） |
+| `web/` | 已有（Web W1–W4 + D-43 + D-44） | React 19 + TypeScript + Tailwind 3 + Vite 6 前端工程：工业机械仪器风在线暗房、本地目录工作流、Service Worker 离线缓存、构建期 SSG 预渲染 266 个 7 语路由（38 × 7，含 238 个胶片/相纸 SEO 页）与零第三方 CDN 审计脚本 | 前端 npm 依赖仅限宽松许可（`scripts/check-licenses.mjs` 校验） |
 | `crates/spektrum-digitize` | 已有（M3 起） | 开发工具（不进发行版）：读取厂商手册 PDF（含空密码 RC4/AES 解密与 LZW）、自动定标抽线、二层手册自洽校验（`check`）、打包生成第 4 版胶片包（`pack`）与三层整链校验（`chain-check`） | 工作区许可规则 |
 | `data/datasheets/` | 已有（38 目录） | 数字化原始数据：34 份胶片/相纸手册 + 4 片 Kodak WRATTEN 2 滤镜的 `recipe.toml`、`digitized.toml`、CSV 与二层校验 `checks.toml`（手册 PDF 不进仓库） | 数据保留所有权利，不随代码 GPL 授权（D-27） |
 | `data/films/` | 已有（34 款胶片包） | 手写清单 `stocks.toml` + 工具生成的 34 份第 4 版 `<编号>.toml`（不手改），外壳读出文本交给引擎 | 同上（D-27） |
@@ -62,7 +62,7 @@ flowchart TB
 - **显示编码（`spektrum_core::display_encode::DisplayEncoder`，规格 v5）**：将工作空间线性 RGB 转为目标显示原色（`DisplayTarget::Preset(DisplaySpace::Srgb | DisplayP3)` 或 `DisplayTarget::Icc(Box<DisplayProfile>)`，支持 `set_target` 动态切换），执行方案 A 负分量保亮度无抵消收域、裁剪、解析 sRGB 或 4096 项 `u = √c` 反 TRC 查表编码、带 `tile_origin` 的 TPDF 抖动并量化为 8 位（`ChannelOrder::Rgba` 或 `Bgra`）。
 - **导出编码（`spektrum_core::export_encode::ExportEncoder`，规格 v1）**：支持 sRGB、Display P3、Adobe RGB (1998) 与 8 位（`rgba8unorm` + TPDF 抖动）/ 16 位（`rgba16uint` 无抖动就近取整），同样采用方案 A 收域与 `tile_origin`，内置符合 ICC.1:2022 v4.4 的 Matrix-TRC 配置字节生成器 `export_encode::icc_profile`。
 - **实时直方图（`spektrum_core::histogram::GpuHistogram`，规格 v1）**：对显示编码输出的 `rgba8unorm` 纹理执行 GPU 统计，输出 260 个 `u32`（1,040 字节：R/G/B/亮度各 64 档 + 暗部/高光溢出计数），供 Web 端与移动端零整帧读回绘制直方图。
-- **胶片数据与共享元规格**：外壳读出 `data/films/<编号>.toml` 交 `FilmStock::from_toml`（引擎仅读 `format = 4`，D-41 补充六）装入 `FilmLibrary`；引擎内置 `film::cache_io`（`MODEL_CACHE_FORMAT_VERSION = 1`）支持二进制导出/导入已建模型缓存供 Web OPFS 持久化；共享 `edit::ParamSpec` 与 `film::StockGallery` 统一三端参数刻度、排序与缩略图派生规则。
+- **胶片数据与共享元规格**：外壳读出 `data/films/<编号>.toml` 交 `FilmStock::from_toml`（引擎仅读 `format = 4`，D-41 补充六）装入 `FilmLibrary`；查找表只在进程内建、留在 `ModelCache`，不落盘（2026-12-05 删去 Web 端二进制持久化缓存，见 D-42 补充五）；共享 `edit::ParamSpec` 与 `film::StockGallery` 统一三端参数刻度、排序与缩略图派生规则。
 
 ### 流水线接口与四条胶片路径（`spektrum_core::pipeline`、`film`、`chain`）
 
@@ -102,7 +102,7 @@ flowchart TB
 |---|---|---|
 | 输入转换（`input_transform` v8） | 16/8 位整数 + 线性浮点、ICC/DNG 第 6 章色彩、高光恢复、`transform_region` | IN-01、IN-02、IN-03、SIM-04 |
 | 渲染调度（`schedule`） | `RequestClock`、`DisplayGate`、可配置 `RenderBudget`、输入/光晕统计/负片前缀缓存、`render_region`、`render_tiled`、`release_caches` | UX-01、UX-02、UX-05、UX-06、PERF-03 |
-| 胶片流水线（`film` + `chain`） | `NegativeStage` + `PrintStage` 四路径（光学印放/底片直扫/反转直扫/黑白暗房）、自动测光（剔除最亮 5%）、`StockGallery`、`cache_io` | SIM-01、SIM-02、SIM-03、SIM-04 |
+| 胶片流水线（`film` + `chain`） | `NegativeStage` + `PrintStage` 四路径（光学印放/底片直扫/反转直扫/黑白暗房）、自动测光（剔除最亮 5%）、`StockGallery` | SIM-01、SIM-02、SIM-03、SIM-04 |
 | 胶片数据（`film::stock` v4） | 34 款第 4 版胶片包 + 2 档内置直扫，全量三层校验，保留所有权利 | SIM-05、SIM-06 |
 | 显示与导出编码（`display_encode` v5 / `export_encode` v1） | 方案 A 负分量收域、sRGB/Display P3/Adobe RGB/自定义 Matrix-TRC 显示器 ICC、8 位 TPDF 抖动与 16 位无抖动、自生成 ICC.1:2022 | COL-01、OUT-01 |
 | GPU 直方图（`histogram` v1） | 8 位纹理 64 档 RGB/亮度统计与暗部/高光溢出（1,040 B 回读） | UX-05、WEB-04、D-38 |
@@ -111,7 +111,7 @@ flowchart TB
 
 - 光谱网格固定 `380–780 nm` 每 `5 nm` 共 `81` 点，CIE 1931 2° 标准观察者（D-25），Status A/M 取 ANSI IT2.18-1996（D-26）。
 - 环节间统一 `rgba32float`（避免 f16 量化超金样容差），查找表属模型定义一部分（曝光 3×65²、印放 33³、扫描 65³、黑白号数 32768 点，着色器手动插值不用硬件过滤，D-22）；不用 double-float 技巧（兼容 Metal 快速数学，D-04）。
-- CPU 按 f64 建表后转 f32 上传并驻留 `ModelCache`（桌面预览/缩略图/导出共享 `FilmLibrary`；Web 端通过 `film/cache_io.rs` 将已建 f32 表持久化至浏览器 OPFS / IndexedDB，消除底片直扫冷启动建表等待）。
+- CPU 按 f64 建表后转 f32 上传并驻留 `ModelCache`（桌面预览/缩略图/导出共享 `FilmLibrary`；Web 端同样只留在内存，单线程 WASM 冷建最慢一项约 183 ms，在切卷预算 ≤ 250 ms 内，不再持久化到浏览器，D-42 补充五）。
 - 颗粒没有自己的显存：噪声由整数哈希当场算，只多一块 9 个 vec4 的相关核参数；左侧胶片缩略图批次置 `grain = 0.0`（约 180 px 的小图上颗粒不到 1 个码值）。
 - 性能硬底线（D-40）：**60 Hz**（整帧 16.67 ms，引擎 ≤ 14 ms，预览链路 PERF-01 p95 ≤ 16 ms）；**120 Hz**（引擎 ≤ 7 ms，链路 ≤ 8 ms）为高端高刷机型加分项。
 
@@ -195,11 +195,11 @@ flowchart TB
 ## 8. Web 端外壳（已有：W0–W4 + RAW 分带 + D-43 + D-44；待办 W5）
 
 - **双独立 WASM + 多 Worker 架构**：
-  - **常驻 `Render Worker`（`spektrum-web-render.wasm`，Brotli 实测 `~916 KiB`，零 `rawler`）**：封装 `spektrum-core`、`spektrum-photo` 与全屏三角形 WebGPU Blit Render Pass，通过 `OffscreenCanvas` 建 `wgpu::Surface`（支持 `SurfaceColorSpace::DisplayP3` 与 `source_rect` 硬件落位）零拷贝上屏，每帧经 `GpuHistogram` 异步回读 1,040 B；画布始终铺满观片舱，`render_frame` 按 `适应` / `100%` / 自由倍率（最高 800%）与平移落位，规则与桌面预览一致（≥95% 走 `render_region` 1:1 局部渲染；更小时整幅渲染，拖动/捏合中照片与参数不变就复用上一帧整幅结果只做 Blit 变换，停手按实际显示尺寸补全），画面外衬底色由外壳按页面衬底设定（`set_stage_backdrop`）；不支持 Worker 内 `OffscreenCanvas` 时经 `EngineTransport` 无缝退回主线程同份 WASM；不支持 WebGPU 时展示本地 CC0 对比拉杆画廊与桌面下载引导（绝不写 WebGL2 副本，D-04）。监听 `device.lost` 自动重建恢复照片与历史栈，页面隐藏时释放显存缓存。
+  - **常驻 `Render Worker`（`spektrum-web-render.wasm`，Brotli 实测 `~898 KiB`（2026-12-05），零 `rawler`）**：封装 `spektrum-core`、`spektrum-photo` 与全屏三角形 WebGPU Blit Render Pass，通过 `OffscreenCanvas` 建 `wgpu::Surface`（支持 `SurfaceColorSpace::DisplayP3` 与 `source_rect` 硬件落位）零拷贝上屏，每帧经 `GpuHistogram` 异步回读 1,040 B；画布始终铺满观片舱，`render_frame` 按 `适应` / `100%` / 自由倍率（最高 800%）与平移落位，规则与桌面预览一致（≥95% 走 `render_region` 1:1 局部渲染；更小时整幅渲染，拖动/捏合中照片与参数不变就复用上一帧整幅结果只做 Blit 变换，停手按实际显示尺寸补全），画面外衬底色由外壳按页面衬底设定（`set_stage_backdrop`）；不支持 Worker 内 `OffscreenCanvas` 时经 `EngineTransport` 无缝退回主线程同份 WASM；不支持 WebGPU 时展示本地 CC0 对比拉杆画廊与桌面下载引导（绝不写 WebGL2 副本，D-04）。监听 `device.lost` 自动重建恢复照片与历史栈，页面隐藏时释放显存缓存。
   - **按需懒加载 `RAW Worker` 与多 Worker 分带池（`spektrum-web-raw.wasm`，Brotli 实测 `~1.12 MiB`，D-42 补充三）**：打开常规图零下载（照片条里有 RAW / TIFF 时由缩略图 Worker 按需加载，见下条）；打开 DNG/RAW 先 `< 50 ms` 抽出内嵌 JPEG 预览上屏，再由 `RawDecodePool` 主线程一次编译 `WebAssembly.Module` 分发给 **1 个协调 Worker + 至多 6 个带 Worker**（≤8 GB 内存且 ≥40 MP 降为 4 带；<2 MP / LinearRaw / OpcodeList3 里有几何校正等非逐点操作的走单 Worker，空的或只有暗角校正的 OpcodeList3 也分带（2026-12-04），门槛 2026-12-02 按实测由 8 MP 下调；任一带异常自动终止并退回单 Worker 重解），各带并行跑去马赛克 → 裁切量化 → 两道统计汇合 → 高光恢复 → 转向，分块写入待提交纹理，用完即 `terminate()` 100% 归还峰值线性内存且不依赖 `SharedArrayBuffer` / COOP-COEP。M1 Pro Chrome 解 61 MP ARW 约 `2.06–2.43 s`、6 MP NEF 约 `0.33–0.36 s`，且与单 Worker 逐位相同。真 RAW 装入时由 Render Worker 把屏幕上的内嵌预览存成画布同尺寸快照，`180 ms` 淡入替换（淡入中无新渲染的帧只调 `present_fade` 重画 Blit，不跑流水线）；左下角打开 / 解码提示超过 `800 ms` 才出现。
   - **照片条缩略图（`RawThumbnailer`，2026-12-04）**：JPEG / PNG / WebP 由浏览器 `createImageBitmap` 解（自动按 EXIF 转正）；RAW、DNG、TIFF 交给一个独立的缩略图 RAW Worker（与解码池共用编译好的模块，切图不打断它，逐张排队，闲置 4 s 即 `terminate()`），调 `spektrum-web-raw` 的 `filmstrip_thumbnail`，与桌面同一条规则：先取内嵌预览（按文件结构找、按方向转正），没有的 RAW 从原始数据出小图（M1 Pro Chrome 约 0.3–0.4 s 一张，有内嵌预览的 13–56 ms），无内嵌预览的 TIFF 不整张解码、退回格式图标（避免 `spektrum-web-raw.wasm` 携带整套 TIFF 解码器与大内存解压）。原先主线程只扫文件前 4 MiB 找 JPEG 的 JS 实现已删：它不读方向（竖拍横置），也取不到文件后部的预览（理光 GR）。
-- **OPFS / 本地持久化与工作流**：
-  - 3D LUT 编译缓存：`web/src/engine/lutCache.ts` 调引擎 `film/cache_io`（OPFS 优先 + IndexedDB 降级），消除底片直扫单线程冷建表等待；
+- **本地持久化与工作流**：
+  - 查找表不落盘：切卷时在 Render Worker 里单线程冷建（M1 Pro 最慢一项约 183 ms），胶片工坊缩略图逐张出图、每张之后给主图让路（2026-12-05 删去 OPFS / IndexedDB 查找表缓存，D-42 补充五）；
   - 外观/暗房/导出设置存 `localStorage`，预设与回退 sidecar 存 `IndexedDB`；Chrome/Edge 支持 `showDirectoryPicker({ mode: 'readwrite' })` 像桌面一样直接旁写 `<完整名>.spektrum`（遵守 D-18），导出优先 `showSaveFilePicker()` 流式落盘（Safari/Firefox 降级 `Blob` 下载）；支持 `.spektrum` 导入/导出、剪贴板拷贝粘贴与纯本地 URL Hash 配方分享（`/#r=...`，`v: 2` 兼容 `v: 1`）。
 - **界面、强 SEO 静态预渲染与隐私合规**：
   - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 9` 参数面板，7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；

@@ -1,10 +1,9 @@
 /**
  * 主线程渲染传输层回退实现（D-42）：
  * 当浏览器不支持 Dedicated Worker 内 OffscreenCanvas WebGPU 时，无缝以同一份
- * spektrum-web-render.wasm + HtmlCanvasElement 运行，同样接入 OPFS/IDB LUT 缓存与合批缩略图调度。
+ * spektrum-web-render.wasm + HtmlCanvasElement 运行，缩略图同样逐张出图、给主图让路。
  */
 
-import { hydrateKeysFromCache, persistBuiltKeys } from './lutCache';
 import type {
   DeviceLostEvent,
   EditState,
@@ -26,51 +25,33 @@ import type {
   ZoomMode,
 } from './types';
 
-interface ThumbPlanItem {
-  index: number;
-  cached: boolean;
-  missingKeys: string[];
-}
-
 interface ThumbPlan {
   width: number;
   height: number;
-  items: ThumbPlanItem[];
+  items: Array<{ index: number }>;
 }
-
-const CACHED_THUMB_BATCH_SIZE = 8;
 
 function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** 缩略图出图顺序：优先槽位（当前选中胶片/相纸 + 首屏可见区）在前，其余按自然目录顺序。 */
 function buildOrderedIndices(plan: ThumbPlan, priorityIndices?: number[]): number[] {
+  const total = plan.items.length;
   const seen = new Set<number>();
   const ordered: number[] = [];
-  const total = plan.items.length;
-
-  if (priorityIndices && priorityIndices.length > 0) {
-    const priCached: number[] = [];
-    const priCold: number[] = [];
-    for (const idx of priorityIndices) {
-      if (idx >= 0 && idx < total && !seen.has(idx)) {
-        seen.add(idx);
-        if (plan.items[idx].cached) priCached.push(idx);
-        else priCold.push(idx);
-      }
+  for (const idx of priorityIndices ?? []) {
+    if (idx >= 0 && idx < total && !seen.has(idx)) {
+      seen.add(idx);
+      ordered.push(idx);
     }
-    ordered.push(...priCached, ...priCold);
   }
-
-  const restCached: number[] = [];
-  const restCold: number[] = [];
   for (const item of plan.items) {
-    if (seen.has(item.index)) continue;
-    seen.add(item.index);
-    if (item.cached) restCached.push(item.index);
-    else restCold.push(item.index);
+    if (!seen.has(item.index)) {
+      seen.add(item.index);
+      ordered.push(item.index);
+    }
   }
-  ordered.push(...restCached, ...restCold);
   return ordered;
 }
 
@@ -89,7 +70,6 @@ export class MainThreadRenderTransport implements RenderTransport {
   private pendingPhase: RenderPhase | null = null;
   private rafScheduled = false;
   private histogramInFlight = false;
-  private mainHydrateGen = 0;
   private activeThumbRunId = 0;
   private thumbChain: Promise<void> = Promise.resolve();
   private activeExportRunId = 0;
@@ -311,7 +291,7 @@ export class MainThreadRenderTransport implements RenderTransport {
     this.requestRender(phase);
   }
 
-  private executeRenderFrame(runPhase: RenderPhase, persistKeys: string[]) {
+  private executeRenderFrame(runPhase: RenderPhase) {
     if (!this.engine) return;
     const metrics: RenderFrameMetrics = JSON.parse(
       this.engine.render_frame(
@@ -323,9 +303,6 @@ export class MainThreadRenderTransport implements RenderTransport {
         this.compareOriginal,
       ),
     );
-    if (persistKeys.length > 0) {
-      persistBuiltKeys(this.engine, persistKeys);
-    }
     for (const cb of this.frameListeners) cb(metrics);
     if (metrics.fading) this.scheduleFade();
     if (metrics.hasHistogram && !this.histogramInFlight) {
@@ -379,24 +356,7 @@ export class MainThreadRenderTransport implements RenderTransport {
       const runPhase = this.pendingPhase;
       this.pendingPhase = null;
       if (!this.engine || !runPhase) return;
-
-      const missing = this.engine.missing_cache_keys_for_current() as string[];
-      if (missing.length === 0) {
-        this.executeRenderFrame(runPhase, []);
-        return;
-      }
-
-      const gen = ++this.mainHydrateGen;
-      const eng = this.engine;
-      void hydrateKeysFromCache(eng, missing)
-        .then((stillMissing) => {
-          if (!this.engine || this.engine !== eng || gen !== this.mainHydrateGen) return;
-          this.executeRenderFrame(runPhase, stillMissing);
-        })
-        .catch(() => {
-          if (!this.engine || this.engine !== eng || gen !== this.mainHydrateGen) return;
-          this.executeRenderFrame(runPhase, missing);
-        });
+      this.executeRenderFrame(runPhase);
     });
   }
 
@@ -427,45 +387,9 @@ export class MainThreadRenderTransport implements RenderTransport {
             continue;
           }
 
-          const batchIndices: number[] = [];
-          const keysToPersist: string[] = [];
-
-          while (
-            cursor < queue.length &&
-            batchIndices.length < CACHED_THUMB_BATCH_SIZE &&
-            runId === this.activeThumbRunId &&
-            this.engine === eng
-          ) {
-            const idx = queue[cursor];
-            const missing = eng.missing_cache_keys_for_thumb(idx) as string[];
-            if (missing.length === 0) {
-              batchIndices.push(idx);
-              cursor++;
-              continue;
-            }
-            const stillMissing = await hydrateKeysFromCache(eng, missing);
-            if (runId !== this.activeThumbRunId || this.engine !== eng) break;
-
-            if (stillMissing.length === 0) {
-              batchIndices.push(idx);
-              cursor++;
-              continue;
-            }
-            if (batchIndices.length > 0) break;
-            batchIndices.push(idx);
-            keysToPersist.push(...stillMissing);
-            cursor++;
-            break;
-          }
-
-          if (batchIndices.length === 0 || runId !== this.activeThumbRunId || this.engine !== eng) {
-            continue;
-          }
-
-          const readback = eng.render_thumbnail_batch(new Uint32Array(batchIndices));
-          if (keysToPersist.length > 0) {
-            persistBuiltKeys(eng, keysToPersist);
-          }
+          // 逐张提交：遇到要冷建查找表的槽位也只占一张的时间，随后立即让路
+          const idx = queue[cursor++];
+          const readback = eng.render_thumbnail_batch(new Uint32Array([idx]));
           if (!readback) continue;
 
           const result = await readback.read_all();

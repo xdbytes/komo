@@ -2,12 +2,10 @@
  * 常驻 Render Worker（spektrum-web-render.wasm ONLY，严禁引入 spektrum-web-raw）：
  * - 在 OffscreenCanvas 上零拷贝驱动 WebGPU Surface；
  * - 严格按 self.requestAnimationFrame 节拍合并提交渲染帧，绝不每帧同步 await onSubmittedWorkDone()；
- * - 主图与缩略图均接入浏览器 OPFS/IDB LUT 二进制持久化缓存（首次冷建落盘，二次打开毫秒级注入）；
- * - 缩略图持久复用独立 Scheduler，命中缓存按 8 张合批单次 map_async，冷建单张让路主图 rAF 与切图指令；
+ * - 缩略图持久复用独立 Scheduler，逐张提交、逐张让路主图 rAF 与切图指令（冷建查找表在切卷预算内，不落盘缓存）；
  * - Worker 内复用单张 OffscreenCanvas 异步导出轻量 JPEG Blob，主线程零 canvas / toDataURL 开销。
  */
 
-import { hydrateKeysFromCache, persistBuiltKeys } from './lutCache';
 import type {
   EditState,
   ExportFormat,
@@ -74,12 +72,6 @@ interface WasmWebEngine {
   add_film_stocks: (tomls: string[]) => number;
   get_stock_gallery_json: () => string;
   get_recommended_paper: (stockId: string) => string;
-  missing_cache_keys_for_current: () => string[];
-  missing_cache_keys_for_state: (stateJson: string) => string[];
-  missing_cache_keys_for_thumb: (index: number) => string[];
-  import_cache_entry: (key: string, bytes: Uint8Array) => boolean;
-  export_cache_entry: (key: string) => Uint8Array | undefined;
-  is_state_cached_json: (stateJson: string) => boolean;
   resize: (width: number, height: number) => void;
   set_stage_backdrop: (r: number, g: number, b: number, fitPadding: number) => void;
   open_regular_photo: (bytes: Uint8Array) => string;
@@ -119,19 +111,11 @@ interface WasmWebEngine {
   free: () => void;
 }
 
-interface ThumbPlanItem {
-  index: number;
-  cached: boolean;
-  missingKeys: string[];
-}
-
 interface ThumbPlan {
   width: number;
   height: number;
-  items: ThumbPlanItem[];
+  items: Array<{ index: number }>;
 }
-
-const CACHED_THUMB_BATCH_SIZE = 8;
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -151,7 +135,6 @@ let rafScheduled = false;
 let fadeRafScheduled = false;
 let lastRenderFrameTs = -1;
 let histogramInFlight = false;
-let mainHydrateGen = 0;
 
 let activeThumbRunId = 0;
 let thumbChain: Promise<void> = Promise.resolve();
@@ -199,14 +182,11 @@ async function encodeThumbBatchBlobs(
   return out;
 }
 
-function executeRenderFrame(phaseToRun: RenderPhase, persistKeys: string[]) {
+function executeRenderFrame(phaseToRun: RenderPhase) {
   if (!engine) return;
   try {
     const json = engine.render_frame(phaseToRun, zoomMode, viewScale, panX, panY, compareOriginal);
     const metrics = JSON.parse(json);
-    if (persistKeys.length > 0) {
-      persistBuiltKeys(engine, persistKeys);
-    }
     ctx.postMessage({ type: 'frame', metrics });
     if (metrics.fading) scheduleFade();
     if (metrics.hasHistogram && !histogramInFlight) {
@@ -264,25 +244,7 @@ function scheduleRender(phase: RenderPhase) {
     const phaseToRun = pendingPhase;
     pendingPhase = null;
     if (!engine || !phaseToRun) return;
-
-    const missing = engine.missing_cache_keys_for_current();
-    if (missing.length === 0) {
-      executeRenderFrame(phaseToRun, []);
-      return;
-    }
-
-    // 主图切换到未入内存的胶片/相纸时，先从 OPFS 毫秒级预热再渲染，避免冷建表阻塞
-    const gen = ++mainHydrateGen;
-    const eng = engine;
-    void hydrateKeysFromCache(eng, missing)
-      .then((stillMissing) => {
-        if (!engine || engine !== eng || gen !== mainHydrateGen) return;
-        executeRenderFrame(phaseToRun, stillMissing);
-      })
-      .catch(() => {
-        if (!engine || engine !== eng || gen !== mainHydrateGen) return;
-        executeRenderFrame(phaseToRun, missing);
-      });
+    executeRenderFrame(phaseToRun);
   });
 }
 
@@ -304,35 +266,23 @@ function requireEngine(): WasmWebEngine {
   return engine;
 }
 
+/** 缩略图出图顺序：优先槽位（当前选中胶片/相纸 + 首屏可见区）在前，其余按自然目录顺序。 */
 function buildOrderedIndices(plan: ThumbPlan, priorityIndices?: number[]): number[] {
+  const total = plan.items.length;
   const seen = new Set<number>();
   const ordered: number[] = [];
-  const total = plan.items.length;
-
-  // 1. 优先槽位（当前选中胶片/相纸 + 首屏可见区）排最前，并在同组内让已命中内存缓存者先出
-  if (priorityIndices && priorityIndices.length > 0) {
-    const priCached: number[] = [];
-    const priCold: number[] = [];
-    for (const idx of priorityIndices) {
-      if (idx >= 0 && idx < total && !seen.has(idx)) {
-        seen.add(idx);
-        if (plan.items[idx].cached) priCached.push(idx);
-        else priCold.push(idx);
-      }
+  for (const idx of priorityIndices ?? []) {
+    if (idx >= 0 && idx < total && !seen.has(idx)) {
+      seen.add(idx);
+      ordered.push(idx);
     }
-    ordered.push(...priCached, ...priCold);
   }
-
-  // 2. 其余槽位：先已命中内存缓存的（瞬间合批出完），再按自然目录顺序渲染其余
-  const restCached: number[] = [];
-  const restCold: number[] = [];
   for (const item of plan.items) {
-    if (seen.has(item.index)) continue;
-    seen.add(item.index);
-    if (item.cached) restCached.push(item.index);
-    else restCold.push(item.index);
+    if (!seen.has(item.index)) {
+      seen.add(item.index);
+      ordered.push(item.index);
+    }
   }
-  ordered.push(...restCached, ...restCold);
   return ordered;
 }
 
@@ -645,60 +595,9 @@ ctx.onmessage = async (ev: MessageEvent) => {
                   continue;
                 }
 
-                // 组建本批：优先尝试从 OPFS 预热最多 CACHED_THUMB_BATCH_SIZE 个槽位；
-                // 全命中缓存则合批一次提交+单次 map_async；遇到需要冷建的槽位单张提交并立即让路。
-                const batchIndices: number[] = [];
-                const keysToPersist: string[] = [];
-
-                while (
-                  cursor < queue.length &&
-                  batchIndices.length < CACHED_THUMB_BATCH_SIZE &&
-                  runId === activeThumbRunId &&
-                  engine === eng
-                ) {
-                  const idx = queue[cursor];
-                  const missing = eng.missing_cache_keys_for_thumb(idx);
-                  if (missing.length === 0) {
-                    batchIndices.push(idx);
-                    cursor++;
-                    continue;
-                  }
-
-                  // 异步查 OPFS 预热（期间事件循环完全畅通，切图/主图可瞬时打断）
-                  const stillMissing = await hydrateKeysFromCache(eng, missing);
-                  if (runId !== activeThumbRunId || engine !== eng) break;
-
-                  if (stillMissing.length === 0) {
-                    // OPFS 全部命中：并入当前高速合批！
-                    batchIndices.push(idx);
-                    cursor++;
-                    continue;
-                  }
-
-                  // 需要冷建表：若当前批已有高速缓存项，先把高速项立刻出图，下轮再单独冷建本项
-                  if (batchIndices.length > 0) {
-                    break;
-                  }
-                  batchIndices.push(idx);
-                  keysToPersist.push(...stillMissing);
-                  cursor++;
-                  break;
-                }
-
-                if (batchIndices.length === 0 || runId !== activeThumbRunId || engine !== eng) {
-                  continue;
-                }
-
-                // 再次检查主图让路（防止 OPFS 读取期间来了切图或滑块渲染）
-                if (pendingPhase !== null || rafScheduled) {
-                  await yieldToEventLoop();
-                  if (runId !== activeThumbRunId || engine !== eng) break;
-                }
-
-                const readback = eng.render_thumbnail_batch(new Uint32Array(batchIndices));
-                if (keysToPersist.length > 0) {
-                  persistBuiltKeys(eng, keysToPersist);
-                }
+                // 逐张提交：遇到要冷建查找表的槽位也只占一张的时间，随后立即让路
+                const idx = queue[cursor++];
+                const readback = eng.render_thumbnail_batch(new Uint32Array([idx]));
                 if (!readback) continue;
 
                 const result = await readback.read_all();
@@ -736,7 +635,7 @@ ctx.onmessage = async (ev: MessageEvent) => {
                   );
                 }
 
-                // 每批（尤其是冷建批）主动让出一个宏任务，保证切图/parseToml/renderFrame 随时插队
+                // 每张主动让出一个宏任务，保证切图/parseToml/renderFrame 随时插队
                 await yieldToEventLoop();
               }
 

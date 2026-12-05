@@ -850,54 +850,6 @@ impl WebEngine {
         self.library.recommended_paper(stock_id)
     }
 
-    /// 查询当前预览状态缺少哪些持久化 LUT 缓存键（供 Worker 先从 OPFS 恢复）。
-    pub fn missing_cache_keys_for_current(&self) -> js_sys::Array {
-        let arr = js_sys::Array::new();
-        for key in self.library.missing_cache_keys(&self.preview_state) {
-            arr.push(&JsValue::from_str(&key));
-        }
-        arr
-    }
-
-    /// 查询指定 `EditState` JSON 缺少哪些持久化 LUT 缓存键。
-    pub fn missing_cache_keys_for_state(&self, state_json: &str) -> Result<js_sys::Array, JsValue> {
-        let state: EditState = serde_json::from_str(state_json)
-            .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
-        let arr = js_sys::Array::new();
-        for key in self.library.missing_cache_keys(&state) {
-            arr.push(&JsValue::from_str(&key));
-        }
-        Ok(arr)
-    }
-
-    /// 查询指定缩略图槽位缺少哪些持久化 LUT 缓存键。
-    pub fn missing_cache_keys_for_thumb(&self, index: usize) -> js_sys::Array {
-        let arr = js_sys::Array::new();
-        if let Some(state) = self.thumb_states.get(index) {
-            for key in self.library.missing_cache_keys(state) {
-                arr.push(&JsValue::from_str(&key));
-            }
-        }
-        arr
-    }
-
-    /// 将从浏览器 OPFS 读取出的紧凑二进制 LUT 缓存注入内存 `ModelCache`。
-    pub fn import_cache_entry(&self, key: &str, bytes: &[u8]) -> bool {
-        self.library.import_cache_entry(key, bytes)
-    }
-
-    /// 从内存 `ModelCache` 导出刚建好的紧凑二进制 LUT 缓存供浏览器写入 OPFS。
-    pub fn export_cache_entry(&self, key: &str) -> Option<js_sys::Uint8Array> {
-        let bytes = self.library.export_cache_entry(key)?;
-        Some(js_sys::Uint8Array::from(bytes.as_slice()))
-    }
-
-    /// 检查给定 `EditState` JSON 所需查找表是否已全部命中内存缓存。
-    pub fn is_state_cached_json(&self, state_json: &str) -> bool {
-        serde_json::from_str::<EditState>(state_json)
-            .is_ok_and(|state| self.library.is_state_cached(&state))
-    }
-
     /// 调整 WebGPU Surface 画布物理像素尺寸。
     pub fn resize(&mut self, width: u32, height: u32) {
         let w = width.max(1);
@@ -1876,7 +1828,7 @@ impl WebEngine {
     }
 
     /// 准备批量胶片/相纸缩略图计划（持久复用 `thumb_scheduler`，零管线重编译；自动关闭颗粒），
-    /// 返回 JSON `{ width, height, items: [{ index, cached, missingKeys }] }`。
+    /// 返回 JSON `{ width, height, items: [{ index }] }`。
     pub fn prepare_thumbnails(
         &mut self,
         max_side: u32,
@@ -1907,17 +1859,8 @@ impl WebEngine {
             self.thumb_photo_gen = self.photo_gen;
         }
 
-        let items: Vec<serde_json::Value> = states
-            .iter()
-            .enumerate()
-            .map(|(index, st)| {
-                let missing = self.library.missing_cache_keys(st);
-                serde_json::json!({
-                    "index": index,
-                    "cached": missing.is_empty(),
-                    "missingKeys": missing,
-                })
-            })
+        let items: Vec<serde_json::Value> = (0..states.len())
+            .map(|index| serde_json::json!({ "index": index }))
             .collect();
 
         self.thumb_states = states;

@@ -30,7 +30,7 @@
 | **审计第 1–3 批物理精修** | 2026-11-26 | 圆形光晕、区间积分散射、颗粒口径、低分辨率 DIR 大核、6 档画幅（S16～6×9）、LMMSE 去马赛克、RAW 物理高光恢复 | D-20/24/35 补充、[审计](../audits/2026-11-25-film-digitization-and-simulation-audit.md) |
 | **胶片库扩容 + 反转片 + 黑白暗房** | 2026-11-26 | 全库扩至 34 款（含 7 款反转片、3 款黑白负片、2 款黑白相纸、4 片 WRATTEN 2 滤镜），加密 PDF / LZW 支持 | D-39、[归档](archive/plans/film-expansion-plan.md) |
 | **成片质量升级 Phase 1–4A** | 2026-11-27 | 智能默认相纸、底片直扫、C-41 色罩抵消、分卷 DIR（Hill 非线性释放 2026-12-05 撤回，改线性）、富士第 4 青感层、2383 LAD、纸面质感、物理毫米坐标瓦片颗粒（2026-12-05 撤回，回到 Phase 3 像素相关核）+ 100% 拖动降分辨率优化 | D-40、D-41、[归档](archive/plans/image-quality-upgrade-plan.md) |
-| **开源 Web 端 W0–W4 + RAW 分带** | 2026-11-29 | 引擎 `wasm32` 兼容与三浏览器 W0 闸门、`spektrum-photo` 抽离、双独立 WASM、多 Worker 分带解码（61 MP ~2.2 s）、OPFS LUT 缓存、无限制导出、76 个 SSG 静态双语页 | D-42、[归档](archive/plans/web-plan.md)、[分带](archive/plans/raw-band-parallel.md) |
+| **开源 Web 端 W0–W4 + RAW 分带** | 2026-11-29 | 引擎 `wasm32` 兼容与三浏览器 W0 闸门、`spektrum-photo` 抽离、双独立 WASM、多 Worker 分带解码（61 MP ~2.2 s）、OPFS LUT 缓存（2026-12-05 删去，D-42 补充五）、无限制导出、76 个 SSG 静态双语页 | D-42、[归档](archive/plans/web-plan.md)、[分带](archive/plans/raw-band-parallel.md) |
 | **基础调参扩展与光晕重做** | 2026-12-01 | 新增色温/色调与影调色彩 5 项、删场景光源、DIR 后台恒 1.0、`input_transform` v7 两组统计光晕（`0–100`）、`EditState` v9、双端同步与阶段 4 基准 | D-43、[归档](archive/plans/basic-adjustments-plan.md) |
 | **双端工业机械仪器风 UI 重构** | 2026-12-01 | 桌面端与 Web 端（含 68 SEO 页）统一升级为 Silver/Titanium 零饱和哑光金属机身、CNC 刻槽凹槽、深炭观片舱、立式推子与正红信号色；升级「中性暗钛镜腔红晕」Logo | D-44、[desktop-ui.md](design/desktop-ui.md) |
 | **光谱重建统计校正（已撤回）** | 2026-12-03 落地，12-05 加天光颜色带，同日整体撤回 | 曾用 `film::residual` 对数残差场（USGS splib07a + NIST 皮肤）校正 JH 节点光谱，色卡更准，但实拍上主要把发光体和彩色光照明的品红推向橘红；项目所有者定方案 A 整体撤回，曝光表回到 JH 光谱，代码、训练数据和「关于」页出处都删掉；天光重建、卷间辨识度和真光谱比留作第三层独立检验（363 项全过） | D-45、[审计](../audits/2026-12-03-film-simulation-quality-audit.md) |

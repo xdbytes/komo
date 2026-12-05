@@ -164,50 +164,6 @@ impl NegativeModel {
             granularity: Arc::new(granularity_lut(gran_data)),
         })
     }
-
-    /// 用外部持久化缓存（如 Web OPFS）恢复的 `DyeCurve` 直接组装相机胶片模型，跳过 4096 点牛顿反解。
-    pub(super) fn from_cached_curve(
-        stock: &FilmStock,
-        curve: DyeCurve,
-    ) -> Result<Self, ModelError> {
-        if !stock.kind.is_camera_film() {
-            return Err(ModelError::Kind {
-                id: stock.id.clone(),
-                expected: StockKind::Negative,
-            });
-        }
-        let exposure_settings = stock.exposure.expect("相机胶片的胶片包校验过 [exposure]");
-        let spatial = stock.spatial.expect("相机胶片的胶片包校验过 [spatial]");
-        let gran_data = stock
-            .granularity
-            .as_ref()
-            .expect("相机胶片的胶片包校验过 [granularity]");
-        let mono = stock.kind.is_bw_negative();
-        let c_max = max_dye_amounts(&curve);
-        let is_reversal = stock.kind == StockKind::Reversal;
-        let has_donor = stock.donor_sensitivity.is_some() && spatial.donor.is_some();
-        let neutral_comp = neutral_comp_curve(
-            &curve,
-            c_max,
-            is_reversal,
-            &spatial,
-            exposure_settings.layer_shift,
-        );
-        Ok(Self {
-            id: stock.id.clone(),
-            kind: stock.kind,
-            mono,
-            log_h_ref: exposure_settings.log_h_ref,
-            layer_shift: exposure_settings.layer_shift,
-            c_max,
-            has_donor,
-            exposure: Arc::new(ExposureTables::new(stock)),
-            curve: Arc::new(curve),
-            neutral_comp: Arc::new(neutral_comp),
-            spatial,
-            granularity: Arc::new(granularity_lut(gran_data)),
-        })
-    }
 }
 
 /// 只和印放介质有关的表和常数（第 14、15、25 节）：换负片时不用重建。
@@ -273,41 +229,6 @@ impl PaperModel {
                 scan_range,
                 effective_surface,
             )),
-            xyz_to_rgb,
-            white_rgb,
-        })
-    }
-
-    /// 用外部持久化缓存恢复的 `DyeCurve` 与 65³ `scan` 表直接组装印放介质模型。
-    pub(super) fn from_cached(
-        paper: &FilmStock,
-        surface: PrintSurface,
-        curve: Arc<DyeCurve>,
-        scan: Arc<Lut3>,
-    ) -> Result<Self, ModelError> {
-        if !paper.kind.is_print_media() {
-            return Err(ModelError::Kind {
-                id: paper.id.clone(),
-                expected: StockKind::Paper,
-            });
-        }
-        let effective_surface = if paper.kind == StockKind::Paper {
-            surface
-        } else {
-            PrintSurface::Clean
-        };
-        let (xyz_to_rgb, white_rgb) = if paper.kind == StockKind::PrintFilm {
-            print_film_scan_setup(paper)?
-        } else {
-            let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
-            let white_rgb = scan_base_white_rgb(paper, &xyz_to_rgb);
-            (xyz_to_rgb, white_rgb)
-        };
-        Ok(Self {
-            id: paper.id.clone(),
-            surface: effective_surface,
-            curve,
-            scan,
             xyz_to_rgb,
             white_rgb,
         })
@@ -656,73 +577,6 @@ impl FilmModel {
         model.xyz_to_rgb = paper_model.xyz_to_rgb;
         model.white_rgb = paper_model.white_rgb;
         model
-    }
-
-    /// 用外部持久化缓存恢复的 33³ 印放表与自动平衡直接组装光学印放模型。
-    pub(super) fn from_cached_optical(
-        negative_model: &NegativeModel,
-        paper_model: &PaperModel,
-        print: Lut3,
-        balance: [f64; 3],
-    ) -> Self {
-        let mid_log_h = optical_mid_log_h(
-            &negative_model.curve,
-            negative_model.log_h_ref,
-            &print,
-            balance,
-        );
-        Self {
-            negative: negative_model.id.clone(),
-            kind: StockKind::Negative,
-            mono: false,
-            log_h_ref: negative_model.log_h_ref,
-            layer_shift: negative_model.layer_shift,
-            c_max: negative_model.c_max,
-            has_donor: negative_model.has_donor,
-            exposure: negative_model.exposure.clone(),
-            negative_curve: negative_model.curve.clone(),
-            spatial: negative_model.spatial,
-            neutral_comp: negative_model.neutral_comp.clone(),
-            granularity: negative_model.granularity.clone(),
-            output: PrintOutput::Optical(OpticalPrint {
-                paper: paper_model.id.clone(),
-                print,
-                paper_curve: paper_model.curve.clone(),
-                balance,
-                mid_log_h,
-                surface: paper_model.surface,
-            }),
-            scan: paper_model.scan.clone(),
-            xyz_to_rgb: paper_model.xyz_to_rgb,
-            white_rgb: paper_model.white_rgb,
-        }
-    }
-
-    /// 用外部持久化缓存恢复的 65³ 透射扫描表直接组装反转片直扫模型。
-    pub(super) fn from_cached_reversal(
-        reversal: &FilmStock,
-        negative_model: &NegativeModel,
-        scan: Arc<Lut3>,
-    ) -> Self {
-        let xyz_to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
-        Self {
-            negative: negative_model.id.clone(),
-            kind: StockKind::Reversal,
-            mono: false,
-            log_h_ref: negative_model.log_h_ref,
-            layer_shift: negative_model.layer_shift,
-            c_max: negative_model.c_max,
-            has_donor: negative_model.has_donor,
-            exposure: negative_model.exposure.clone(),
-            negative_curve: negative_model.curve.clone(),
-            spatial: negative_model.spatial,
-            neutral_comp: negative_model.neutral_comp.clone(),
-            granularity: negative_model.granularity.clone(),
-            output: PrintOutput::DirectScan,
-            scan,
-            white_rgb: scan_base_white_rgb(reversal, &xyz_to_rgb),
-            xyz_to_rgb,
-        }
     }
 
     /// 反转片前段表建好以后，再建直接透射扫描表（规格第 21.5 节）。

@@ -15,7 +15,7 @@
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
 | **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 7 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
-| **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 20 份历史实测记录索引 |
+| **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 22 份历史实测记录索引 |
 | **历史独立审计报告** | [../audits/](../audits/) | 9 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交、引擎性能与复核补充、胶片仿真质量与复核补充） |
 | **已完结的历史专项施工方案** | [archive/plans/](archive/plans/) | M4/M5、胶片扩容、画质升级、基础调参、Web 计划与 RAW 分带设计原稿（归档备查） |
 
@@ -29,7 +29,7 @@
 | **Cargo 工作区成员** | 7 个：`spektrum-core`、`spektrum-photo`、`spektrum-raw`、`spektrum-desktop`（bin `Spektrum`）、`spektrum-digitize`、`spektrum-web-render`、`spektrum-web-raw` | `Cargo.toml`、`docs/architecture.md` |
 | **编辑状态存档格式** | `EditState format = 9`（兼容读取 v1–v8 自动迁移） | `crates/spektrum-core/src/edit/file.rs`、`docs/specs/film-data.md` §5.7 |
 | **胶片包数据格式** | `FilmStock format = 4`（仅读 v4） | `crates/spektrum-core/src/film/stock.rs`、`docs/specs/film-data.md` §3.4 |
-| **Web 配方 URL Hash / LUT 缓存** | URL Hash `v: 2`（兼容 `v: 1`）；二进制模型缓存 `MODEL_CACHE_FORMAT_VERSION = 1` | `web/src/utils/recipeHash.ts`、`crates/spektrum-core/src/film/cache_io.rs` |
+| **Web 配方 URL Hash** | URL Hash `v: 2`（兼容 `v: 1`）；查找表不落盘（2026-12-05 删去二进制模型缓存，D-42 补充五） | `web/src/utils/recipeHash.ts` |
 | **胶片与印放介质库** | **34 款**胶片包（16 彩负 + 7 反转片 + 3 黑白负片 + 5 彩色反射相纸 + 1 电影正片 + 2 黑白相纸）+ **2 档**内置底片直扫 | `data/films/stocks.toml` |
 | **默认配对** | `kodak-portra-400` → `kodak-supra-endura`（彩负按品类智能匹配推荐介质） | `crates/spektrum-core/src/film/library.rs`、D-34 修订 |
 | **数字化手册与校验** | `data/datasheets/` **38 目录**（34 手册 + 4 WRATTEN 2 滤镜）；二层 `checks.toml` **141/141**；三层 `chain.toml` **363/363** | `data/datasheets/checks.toml`、`data/validation/chain.toml` |

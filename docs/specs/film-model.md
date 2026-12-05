@@ -737,7 +737,7 @@ lgH′_k = lgH′⁰_k(c) + b_k + lg 2 · E_p − F_k / 100
 | `bw.rs` | 黑白负片（5 滤镜曝光表、净银密度）与黑白可变反差相纸（32768 点号数表与号数插值） | 22 |
 | `direct_scan.rs` | 底片直扫（`direct-scan-standard` / `soft`）：33³ 参考染料基去串色、统一标量缩放与确定性黑点补偿 S 曲线 | 23 |
 | `surface.rs` | 反射相纸纸面质感 `PrintSurface`（`Clean / Glossy / Lustre / Matte`） | 25.2 |
-| `model_cache.rs`、`cache_io.rs` | 进程内 `ModelCache` 与跨会话二进制 LUT 缓存序列化（`MODEL_CACHE_FORMAT_VERSION = 1`，供 Web OPFS） | 7.1、`film-data.md` 第 4 节 |
+| `model_cache.rs` | 进程内 `ModelCache`（建好的表只留在内存，不落盘；2026-12-05 删去 `cache_io.rs` 二进制缓存，D-42 补充五） | 7.1、`film-data.md` 第 4 节 |
 | `linear.rs` | 小规模线性代数与曲线工具（供建表与参考实现共用） | 11–15、24 |
 | `reference.rs` | 逐像素 L1–L5、四条路径、空间/光晕/DIR/颗粒、色温色调与影调色彩的 f64 参考实现 | 4、11–15、19–27 |
 | `frame.rs` | 画幅 `Frame`（S16 / 半格 / 135 / 645·66 / 67 / 69 长边毫米定义） | 19.1 |
