@@ -1429,10 +1429,9 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
 2. **释放量就是归一化显影度**：$r_j = a_j$（彩色负片、反转片、黑白负片一样）。抑制剂随显影出的染料（银）按比例释放，强度只由抑制矩阵 $A$ 决定，不再沿影调变形。
    - **2026-12-05 撤回 Hill 非线性释放（D-35 补充）**：Phase 2 曾用 Hill / QDI 形式 $r_j(a_j) = a_j^{\gamma_r} / \bigl(a_j^{\gamma_r} + \kappa_j (1 - a_j)^{\gamma_r}\bigr)$，23 卷在 `stocks.toml` 各自手写 $\kappa_j$、$\gamma_r$（富士捐助层另有 $\kappa_{\text{CL}}$）。这些数在手册和论文里都没有出处，只让 DIR 强度沿影调变形；当时“消除单调性报错”靠的是前向中性补偿，不是 Hill 函数。同条件对照（`bench-out/2026-12-05-DIR先验对照/`，本地）：改成线性后对角项照常按手册 MTF 重新拟合，49 张实拍整幅 ΔE00 P95 中位 0.38、最大 1.35，实拍卷间差别只少 0.1–3.2%，第三层校验 363 项里只有卷间辨识度真光谱平均变了（第 18.2 节）。胶片包去掉 `dir_kappa`、`dir_gamma`、`donor.kappa`（`film-data.md` 第 3.4 节）。
 3. **前向中性补偿表与单遍显影方程**：
-   - 建表期在 `negative_curve` 同款 4096 点网格 $[x_0, x_1]$ 上预计算大面积中性灰基准抑制量表 $N_j(x) = \sum_{k=0}^{2} A_{jk}\, a_{\text{gray},k}(x) + B_j\, a_{\text{gray,CL}}(x)$；
-   - 反转片三层锚点错开时（$\delta \ne 0$，第 21.1 节，2026-12-04），引擎里的大面积中灰在第 j 层是 x 时，第 k 层是 $x - \delta_j + \delta_k$。所以补偿表沿这条灰建：
-     $$N_j(x) = \sum_{k=0}^{2} A_{jk}\, a_{\text{gray},k}(x - \delta_j + \delta_k)$$
-     对角项（$k = j$）还是节点值。$\delta = 0$ 时和上式逐位相同。不这样建的话，大面积中灰上层间项和补偿差约 0.005 lg H（Velvia 100），下面的“严格性质”不成立。
+   - 建表期在 `negative_curve` 同款 4096 点网格 $[x_0, x_1]$ 上预计算大面积中性灰基准抑制量表。引擎里的大面积中灰在第 j 层是 x 时，第 k 层是 $x - \delta_j + \delta_k$（δ 是反转片三层锚点，第 21.1 节，2026-12-04；负片、黑白负片 δ = 0），补偿表沿这条灰建：
+     $$N_j(x) = \sum_{k=0}^{2} A_{jk}\, a_{\text{gray},k}(x - \delta_j + \delta_k) + B_j\, a_{\text{gray,CL}}(x - \delta_j + \delta_G)$$
+     对角项（$k = j$）取节点值，其余按 $C_{\text{gray},k}$ 线性插值查。所有胶片只有这一种建法（2026-12-05 合并了原来 δ = 0 时直接读节点值的那条路径，负片的补偿表只差浮点舍入，测试 `neutral_comp_with_zero_shift_matches_node_values` 实测对节点值最大差 4.4 × 10⁻¹⁶）。不沿错开的灰建的话，大面积中灰上层间项和补偿差约 0.005 lg H（Velvia 100），下面的“严格性质”不成立。
    - 对角项 $A_{jj}$ 作用于经现有 `dir_blur` 空间高斯扩散的 $\bar{r}_j$，非对角层间项 $A_{jk}$ ($k \ne j$) 与捐助层项 $B_j$ 作用于局域释放 $r_k, r_{\text{CL}}$：
      $$\Delta \lg H_j = -\left(A_{jj}\,\bar{r}_j + \sum_{k \neq j} A_{jk}\,r_k + B_j\,r_{\text{CL}} - N_j(\lg H_j)\right)$$
      $$\lg H_{\text{eff},j} = \lg H_j + s_{\text{dir}}\cdot\Delta \lg H_j, \qquad c_{\text{dir},j} = C_{\text{gray},j}\bigl(\lg H_{\text{eff},j}\bigr)$$

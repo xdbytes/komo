@@ -1057,6 +1057,48 @@ fn dir_neutral_comp_and_fuji_donor_properties() {
     assert!((c_with_donor[2] - c_without_donor[2]).abs() < 1e-12);
 }
 
+/// 规格第 24.2 节：δ = 0（负片）时，沿中灰查表建的补偿表和直接按节点值算的
+/// `N_j = Σ_k A_jk a_k + B_j a_G` 在 1e-12 内一致，均匀中灰上 DIR 抑制仍为零。
+#[test]
+fn neutral_comp_with_zero_shift_matches_node_values() {
+    let model = data::first_pair();
+    assert_eq!(model.layer_shift, [0.0; 3]);
+    let mut spatial = model.spatial;
+    spatial.donor = Some(crate::film::DonorSpatial {
+        weights: [0.25, 0.0, 0.0],
+    });
+    let comp = internals::neutral_comp_curve(
+        &model.negative_curve,
+        model.c_max,
+        false,
+        &spatial,
+        [0.0; 3],
+    );
+    let mut max_diff = 0.0_f64;
+    for (node, n_j) in model.negative_curve.values.iter().zip(&comp.values) {
+        let a: [f64; 3] = std::array::from_fn(|k| (node[k] / model.c_max[k]).clamp(0.0, 1.0));
+        for j in 0..3 {
+            let direct = (0..3).map(|k| spatial.dir_matrix[j][k] * a[k]).sum::<f64>()
+                + spatial.donor.unwrap().weights[j] * a[1];
+            max_diff = max_diff.max((n_j[j] - direct).abs());
+        }
+    }
+    eprintln!("δ = 0 补偿表对节点值最大差 {max_diff:e}（阈值 1e-12）");
+    assert!(max_diff < 1e-12, "{max_diff:e}");
+
+    for stops in [-2.5f64, 0.0, 2.5] {
+        let lh = [model.log_h_ref + stops * std::f64::consts::LOG10_2; 3];
+        let c0 = reference::develop_uniform_patch_dir(model, 0.0, lh, None);
+        let c1 = reference::develop_uniform_patch_dir(model, 1.0, lh, None);
+        for k in 0..3 {
+            assert!(
+                (c1[k] - c0[k]).abs() < 1e-6,
+                "stops={stops} ch={k}: {c0:?} {c1:?}"
+            );
+        }
+    }
+}
+
 /// 规格第 25.1 节（Phase 3）：VISION 2383 电影正片 LAD (1.09/1.06/1.03) 定时、5400 K 氙灯放映白适应、
 /// 暖白清片基与青冷暗部、UV 截止 3 通道窄带加法印片灯及离散误差。
 #[test]

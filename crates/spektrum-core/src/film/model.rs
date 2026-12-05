@@ -1569,11 +1569,11 @@ pub fn max_dye_amounts(curve: &DyeCurve) -> [f64; 3] {
 }
 
 /// 规格 24.2：在 `negative_curve` 同 4096 点等间隔网格 `[x0, x1]` 上预计算前向中性补偿表
-/// `N_j(x) = Σ_k A_jk a_gray,k(x) + B_j a_gray,G(x)`（释放量 `r = a`，捐助层复用绿层显影度）。
+/// `N_j(x) = Σ_k A_jk a_k(C_k(x − δ_j + δ_k)) + B_j a_G(C_G(x − δ_j + δ_G))`（释放量 `r = a`，
+/// 捐助层复用绿层显影度）。
 ///
-/// 反转片三层锚点错开（`layer_shift` 不全为 0，第 21.1 节）时，沿引擎里的中灰建：第 j 层在 x 时第 k 层在
-/// `x − δ_j + δ_k`，`N_j(x) = Σ_k A_jk a_k(C_k(x − δ_j + δ_k))`，大面积中灰上 DIR 照样严格抵消（第 24.2 节）。
-/// 全为 0 时和原来逐位相同。
+/// 沿引擎里的大面积中灰建：第 j 层在 x 时第 k 层在 `x − δ_j + δ_k`（δ 是反转片三层锚点 `layer_shift`，
+/// 第 21.1 节；负片、黑白负片 δ = 0），所以中灰上 DIR 严格抵消。对角项（k = j）直接取节点值。
 pub fn neutral_comp_curve(
     negative_curve: &DyeCurve,
     c_max: [f64; 3],
@@ -1583,57 +1583,34 @@ pub fn neutral_comp_curve(
 ) -> NeutralCompCurve {
     let a_mat = &spatial.dir_matrix;
     let donor = spatial.donor;
-    if layer_shift != [0.0; 3] {
-        let release = |k: usize, c: f64| c_frac(c, c_max[k], is_reversal);
-        let last = (negative_curve.values.len() - 1) as f64;
-        let [x0, x1] = negative_curve.range;
-        let values = negative_curve
-            .values
-            .iter()
-            .enumerate()
-            .map(|(n, node)| {
-                let x = x0 + (x1 - x0) * n as f64 / last;
-                std::array::from_fn(|j| {
-                    let r: [f64; 3] = std::array::from_fn(|k| {
-                        let c = if k == j {
-                            node[k]
-                        } else {
-                            reference::curve_lookup_channel(
-                                negative_curve,
-                                k,
-                                x - layer_shift[j] + layer_shift[k],
-                            )
-                        };
-                        release(k, c)
-                    });
-                    let donor_term = donor.map_or(0.0, |d| {
-                        let c = reference::curve_lookup_channel(
-                            negative_curve,
-                            1,
-                            x - layer_shift[j] + layer_shift[1],
-                        );
-                        d.weights[j] * release(1, c)
-                    });
-                    a_mat[j][0] * r[0] + a_mat[j][1] * r[1] + a_mat[j][2] * r[2] + donor_term
-                })
-            })
-            .collect();
-        return NeutralCompCurve {
-            range: negative_curve.range,
-            values,
-        };
-    }
+    let release = |k: usize, c: f64| c_frac(c, c_max[k], is_reversal);
+    let last = (negative_curve.values.len() - 1) as f64;
+    let [x0, x1] = negative_curve.range;
     let values = negative_curve
         .values
         .iter()
-        .map(|&c| {
-            let r: [f64; 3] = std::array::from_fn(|k| c_frac(c[k], c_max[k], is_reversal));
-            let (b_w, r_cl) = match donor {
-                Some(d) => (d.weights, r[1]),
-                None => ([0.0; 3], 0.0),
+        .enumerate()
+        .map(|(n, node)| {
+            let x = x0 + (x1 - x0) * n as f64 / last;
+            // 第 j 层在 x 时，第 k 层在中灰上的释放量。
+            let gray_release = |j: usize, k: usize| {
+                let c = if k == j {
+                    node[k]
+                } else {
+                    reference::curve_lookup_channel(
+                        negative_curve,
+                        k,
+                        x - layer_shift[j] + layer_shift[k],
+                    )
+                };
+                release(k, c)
             };
             std::array::from_fn(|j| {
-                a_mat[j][0] * r[0] + a_mat[j][1] * r[1] + a_mat[j][2] * r[2] + b_w[j] * r_cl
+                let donor_term = donor.map_or(0.0, |d| d.weights[j] * gray_release(j, 1));
+                (0..3)
+                    .map(|k| a_mat[j][k] * gray_release(j, k))
+                    .sum::<f64>()
+                    + donor_term
             })
         })
         .collect();
