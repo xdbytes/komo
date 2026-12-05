@@ -8,7 +8,7 @@ use super::frame::Frame;
 use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY,
-    NeutralCompCurve, PrintOutput, hill_release,
+    NeutralCompCurve, PrintOutput,
 };
 use super::spatial;
 use super::stock::StockKind;
@@ -415,25 +415,23 @@ pub fn neutral_comp_lookup(curve: &NeutralCompCurve, log_h: [f64; 3]) -> [f64; 3
     })
 }
 
-/// 规格 24.2、24.3：由初始染料量 `c0` 与可选第 4 层曝光 `log_h_cl` 计算归一化竞争释放场 `(r_local, r_cl)`。
+/// 规格 24.2、24.3：由初始染料量 `c0` 与可选第 4 层曝光 `log_h_cl` 计算 DIR 释放场 `(r_local, r_cl)`，
+/// 释放量即归一化显影度 `r = a`。
 #[inline]
 pub fn compute_dir_release(
     model: &FilmModel,
     c0: [f64; 3],
     log_h_cl: Option<f64>,
 ) -> ([f64; 3], f64) {
-    let sp = &model.spatial;
     let is_rev = model.kind == StockKind::Reversal;
     let r = std::array::from_fn(|j| {
         let frac = (c0[j] / model.c_max[j]).clamp(0.0, 1.0);
-        let a = if is_rev { 1.0 - frac } else { frac };
-        hill_release(a, sp.dir_kappa[j], sp.dir_gamma)
+        if is_rev { 1.0 - frac } else { frac }
     });
-    let r_cl = match (sp.donor, log_h_cl) {
-        (Some(d), Some(x_cl)) => {
+    let r_cl = match (model.spatial.donor, log_h_cl) {
+        (Some(_), Some(x_cl)) => {
             let cg = curve_lookup_channel(&model.negative_curve, 1, x_cl);
-            let a_cl = (cg / model.c_max[1]).clamp(0.0, 1.0);
-            hill_release(a_cl, d.kappa, sp.dir_gamma)
+            (cg / model.c_max[1]).clamp(0.0, 1.0)
         }
         _ => 0.0,
     };
@@ -451,7 +449,7 @@ pub fn granularity_lookup(curve: &GranularityCurve, c: [f64; 3]) -> [f64; 3] {
     })
 }
 
-/// 规格 24.2、24.3：大面积均匀色块的冲洗（含非线性 DIR 层间抑制与可选第 4 青感捐助层，不含随机颗粒），
+/// 规格 24.2、24.3：大面积均匀色块的冲洗（含 DIR 层间抑制与可选第 4 青感捐助层，不含随机颗粒），
 /// DIR 恒按标称 1.0（D-43）。空间卷积为恒等（`r_bar = r`）；任意大面积中性灰阶下前向中性补偿严格归零。
 pub fn develop_uniform_patch_with_donor(
     model: &FilmModel,
@@ -975,7 +973,7 @@ pub struct NegativeImageTrace {
     pub scattered_log_h_cl: Vec<f64>,
     /// N2：中灰曲线初始染料量 c0。
     pub c0: Vec<[f64; 3]>,
-    /// N2：非线性竞争动力学局域释放场 r（三层）与第 4 层释放 r_CL。
+    /// N2：局域释放场 r = a（三层）与第 4 层释放 r_CL。
     pub r_local: Vec<[f64; 3]>,
     pub r_cl: Vec<f64>,
     /// N3-H/V：DIR 化学扩散后的局部释放场 r_bar。
@@ -986,7 +984,7 @@ pub struct NegativeImageTrace {
     pub c_out: Vec<[f64; 3]>,
 }
 
-/// 规格第 19、24 节：整幅图走完负片环节（L1 线性曝光含第 4 层 → 乳剂散射 + 光晕 → L2 竞争释放 →
+/// 规格第 19、24 节：整幅图走完负片环节（L1 线性曝光含第 4 层 → 乳剂散射 + 光晕 → L2 DIR 释放 →
 /// 解耦前向中性补偿 DIR → 物理颗粒），返回每一级的中间缓冲。`pixels` 就是原图（工作空间线性 RGB）：光晕输入
 /// 由它按输入转换面积平均缩到 `halation_size(size)`；原图比 `size` 大时用
 /// [`trace_negative_image_with_halation_input`]。

@@ -1352,10 +1352,10 @@ fn direct_neg_scan_matches_reference_at_every_stage() {
     assert!(worst <= MAX_CODE_ERROR);
 }
 
-/// 规格第 24.2–24.3 节（Phase 2）：非线性竞争释放 DIR + 第 4 青感捐助层（`.w` 打包）GPU 逐级比对 f64 参考，
+/// 规格第 24.2–24.3 节（Phase 2）：DIR 释放 + 第 4 青感捐助层（`.w` 打包）GPU 逐级比对 f64 参考，
 /// 涵盖多种场景光源的 `probe_l1`（含 `.w` 第 4 层 lg H）、整图 N1/N2/N3 含 `.w` 通道与最终输出码值误差。
 #[test]
-fn donor_layer_and_nonlinear_dir_match_reference() {
+fn donor_layer_and_dir_release_match_reference() {
     use crate::film::DonorSpatial;
     use crate::film::bw::BwFilter;
     use crate::film::spectral::Spectrum;
@@ -1369,12 +1369,8 @@ fn donor_layer_and_nonlinear_dir_match_reference() {
         0.3 - 0.5 * d * d
     });
     stock.donor_sensitivity = Some(cl_sens);
-    let sp = stock.spatial.as_mut().unwrap();
-    sp.dir_kappa = [0.75, 0.70, 0.70];
-    sp.dir_gamma = 1.15;
-    sp.donor = Some(DonorSpatial {
+    stock.spatial.as_mut().unwrap().donor = Some(DonorSpatial {
         weights: [0.25, 0.0, 0.0],
-        kappa: 0.60,
     });
     let stock_id = stock.id.clone();
     let lib = Arc::new(
@@ -1410,7 +1406,7 @@ fn donor_layer_and_nonlinear_dir_match_reference() {
         assert!(worst_cl <= MAX_LOG_H_ERROR);
     }
 
-    // 2. 完整 2D 空间+非线性 DIR+第 4 青感层+颗粒全链路（含 .w 通道逐级与最终码值校验）。
+    // 2. 完整 2D 空间+DIR+第 4 青感层+颗粒全链路（含 .w 通道逐级与最终码值校验）。
     let size = Size::new(320, 240);
     let mut pixels = vec![[0.18f32; 3]; size.pixels() as usize];
     for y in 0..size.height {
@@ -1470,7 +1466,7 @@ fn donor_layer_and_nonlinear_dir_match_reference() {
         .flat_map(|(g, r)| (0..3).map(move |k| (code(r[k]) - code(f64::from(g[k]))).abs()))
         .fold(0.0f64, f64::max);
     eprintln!(
-        "第 4 青感层+非线性 DIR 全链路（{}）：E_CL={err_e_cl:.3e} lgH_CL={err_lh_cl:.3e} r_CL={err_r_cl:.3e} c′={err_c:.3e} 码值={err_code:.4}",
+        "第 4 青感层+DIR 全链路（{}）：E_CL={err_e_cl:.3e} lgH_CL={err_lh_cl:.3e} r_CL={err_r_cl:.3e} c′={err_c:.3e} 码值={err_code:.4}",
         gpu.info.name
     );
     assert!(err_e_cl <= 1e-4);

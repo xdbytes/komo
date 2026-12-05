@@ -1035,29 +1035,29 @@ web:
     es: Papel de contraste variable en blanco y negro
     ja: モノクロ多階調印画紙
   stock_summary_negative_cine:
-    zh-CN: 源自官方电影负片技术手册的光谱负片模型：完整包含 380–780 nm 光谱感光度、三层独立染料曲线、Frieser 乳剂散射与片基光晕、非线性竞争释放 DIR 耦合剂及物理颗粒。默认搭配电影发行正片 %{paper} 进行影院 LAD 白适应放映，也可自由切换任意实体相纸或底片直扫。
-    en: Spectral motion-picture negative modeled directly from the manufacturer datasheet — covering 380–780 nm spectral sensitivity, separate dye density curves, Frieser scattering & halation, nonlinear DIR couplers, and physical grain. Defaults to cinema print film %{paper} with theater LAD white adaptation, or pair freely with any paper or direct scan.
-    ko: "공식 영화용 네거티브 기술 데이터시트를 기반으로 모델링한 스펙트럼 네거티브: 380–780 nm 분광 감도, 3개 층 독립 염료 곡선, Frieser 유제 산란 및 베이스 할레이션, 비선형 경쟁 방출 DIR 커플러, 물리 입자를 모두 포함합니다. 기본으로 영화 프린트 필름 %{paper}와 조합해 극장 LAD 화이트 적응으로 상영하며, 다른 인화지나 네거티브 직접 스캔으로 자유롭게 전환할 수 있습니다."
-    ru: "Спектральная кинонегативная плёнка по официальному даташиту: спектральная чувствительность 380–780 нм, раздельные кривые красителей, рассеяние в эмульсии Фризера и галяция подложки, нелинейные DIR-куплеры и физическое зерно. По умолчанию сочетается с киноплёнкой %{paper} с кинотеатральной адаптацией белого LAD, но допускает любую фотобумагу или прямое сканирование."
-    de: "Direkt aus dem Hersteller-Datenblatt modellierter spektraler Kinonegativfilm: 380–780 nm spektrale Empfindlichkeit, separate Farbstoffdichtekurven, Frieser-Emulsionsstreuung & Lichthof, nichtlineare DIR-Kuppler und physikalisches Korn. Standardmäßig kombiniert mit Kinokopierfilm %{paper} und Kino-LAD-Weißadaption — oder frei mit jedem Fotopapier bzw. direktem Negativscan."
-    es: "Negativo cinematográfico espectral modelado directamente a partir de la hoja técnica oficial: sensibilidad espectral de 380–780 nm, curvas independientes de densidad de tintes, dispersión de emulsión de Frieser y halación, acopladores DIR no lineales y grano físico. Por defecto se combina con la película positiva %{paper} con adaptación de blanco LAD de cine, o libremente con cualquier papel o escaneo directo."
-    ja: "公式映画用ネガ技術データシートから構築したスペクトルネガモデル：380–780 nm の分光感度、3 層独立色素曲線、Frieser 乳剤散乱およびベースハレーション、非線形競合放出 DIR カプラー、物理粒状性を網羅。標準では映画用プリントフィルム %{paper} と組み合わせた劇場 LAD 白順応上映を行い、任意の印画紙やネガ直接スキャンへも自在に切り替えられます。"
+    zh-CN: 源自官方电影负片技术手册的光谱负片模型：完整包含 380–780 nm 光谱感光度、三层独立染料曲线、Frieser 乳剂散射与片基光晕、DIR 耦合剂及物理颗粒。默认搭配电影发行正片 %{paper} 进行影院 LAD 白适应放映，也可自由切换任意实体相纸或底片直扫。
+    en: Spectral motion-picture negative modeled directly from the manufacturer datasheet — covering 380–780 nm spectral sensitivity, separate dye density curves, Frieser scattering & halation, DIR couplers, and physical grain. Defaults to cinema print film %{paper} with theater LAD white adaptation, or pair freely with any paper or direct scan.
+    ko: "공식 영화용 네거티브 기술 데이터시트를 기반으로 모델링한 스펙트럼 네거티브: 380–780 nm 분광 감도, 3개 층 독립 염료 곡선, Frieser 유제 산란 및 베이스 할레이션, DIR 커플러, 물리 입자를 모두 포함합니다. 기본으로 영화 프린트 필름 %{paper}와 조합해 극장 LAD 화이트 적응으로 상영하며, 다른 인화지나 네거티브 직접 스캔으로 자유롭게 전환할 수 있습니다."
+    ru: "Спектральная кинонегативная плёнка по официальному даташиту: спектральная чувствительность 380–780 нм, раздельные кривые красителей, рассеяние в эмульсии Фризера и галяция подложки, DIR-куплеры и физическое зерно. По умолчанию сочетается с киноплёнкой %{paper} с кинотеатральной адаптацией белого LAD, но допускает любую фотобумагу или прямое сканирование."
+    de: "Direkt aus dem Hersteller-Datenblatt modellierter spektraler Kinonegativfilm: 380–780 nm spektrale Empfindlichkeit, separate Farbstoffdichtekurven, Frieser-Emulsionsstreuung & Lichthof, DIR-Kuppler und physikalisches Korn. Standardmäßig kombiniert mit Kinokopierfilm %{paper} und Kino-LAD-Weißadaption — oder frei mit jedem Fotopapier bzw. direktem Negativscan."
+    es: "Negativo cinematográfico espectral modelado directamente a partir de la hoja técnica oficial: sensibilidad espectral de 380–780 nm, curvas independientes de densidad de tintes, dispersión de emulsión de Frieser y halación, acopladores DIR y grano físico. Por defecto se combina con la película positiva %{paper} con adaptación de blanco LAD de cine, o libremente con cualquier papel o escaneo directo."
+    ja: "公式映画用ネガ技術データシートから構築したスペクトルネガモデル：380–780 nm の分光感度、3 層独立色素曲線、Frieser 乳剤散乱およびベースハレーション、DIR カプラー、物理粒状性を網羅。標準では映画用プリントフィルム %{paper} と組み合わせた劇場 LAD 白順応上映を行い、任意の印画紙やネガ直接スキャンへも自在に切り替えられます。"
   stock_summary_negative_4layer:
-    zh-CN: 源自官方技术手册的四感色层（含第 4 青感捐助层 CL）光谱负片模型：从手册原始最小密度提取 C-41 有色成色剂橘色色罩副吸收抵消，并完整建模第 4 层青感对红层的抑制耦合、Frieser 散射、光晕、非线性 DIR 与物理颗粒。默认推荐印放至 %{paper}，并支持底片直扫。
-    en: Four-layer spectral color negative model featuring Fujifilm’s 4th cyan-sensitive donor layer (CL) digitized directly from the official datasheet. Includes C-41 colored coupler mask cancellation, red-layer inhibition coupling, Frieser scattering, halation, nonlinear DIR, and physical grain. Recommended with %{paper} or direct negative scan.
-    ko: "공식 데이터시트에서 직접 디지털화한 후지필름 제4 시안 감광 도너층(CL) 포함 4감광층 스펙트럼 컬러 네거티브 모델입니다. C-41 유색 커플러(오렌지 마스크) 부흡수 상쇄, 제4 시안층의 적색층 억제 결합, Frieser 산란, 할레이션, 비선형 DIR 및 물리 입자를 완벽하게 구현합니다. %{paper} 인화 또는 네거티브 직접 스캔을 추천합니다."
-    ru: "Четырёхслойная спектральная модель цветного негатива с 4-м циан-чувствительным слоем Fujifilm (CL), оцифрованная по официальному даташиту. Включает компенсацию оранжевой маски C-41, межслойное подавление красного слоя, рассеяние Фризера, галяцию, нелинейный DIR и физическое зерно. Рекомендуется с %{paper} или прямым сканированием."
-    de: "Spektrales 4-Schicht-Farbnegativmodell mit Fujifilms 4. cyanempfindlicher Spenderschicht (CL), direkt aus dem offiziellen Datenblatt digitalisiert. Umfasst C-41-Farbkuppler-Maskenkompensation, Rot-Hemmkopplung, Frieser-Streuung, Lichthof, nichtlinearen DIR und physikalisches Korn. Empfohlen mit %{paper} oder direktem Negativscan."
-    es: "Modelo espectral de negativo en color de cuatro capas con la 4.ª capa donante sensible al cian (CL) de Fujifilm, digitalizado de la hoja técnica oficial. Incluye cancelación de máscara naranja C-41, acoplamiento de inhibición en la capa roja, dispersión de Frieser, halación, DIR no lineal y grano físico. Recomendado con %{paper} o escaneo directo."
-    ja: "公式データシートから直接デジタル化した、富士フイルム第 4 シアン感色ドナー層（CL）を備えた 4 感色層スペクトルカラーネガモデルです。C-41 カラードカプラー（オレンジマスク）の副吸収相殺、第 4 層から赤層への抑制結合、Frieser 散乱、ハレーション、非線形 DIR、物理粒状性を忠実に再現します。%{paper} へのプリントまたはネガ直接スキャンを推奨します。"
+    zh-CN: 源自官方技术手册的四感色层（含第 4 青感捐助层 CL）光谱负片模型：从手册原始最小密度提取 C-41 有色成色剂橘色色罩副吸收抵消，并完整建模第 4 层青感对红层的抑制耦合、Frieser 散射、光晕、层间 DIR 与物理颗粒。默认推荐印放至 %{paper}，并支持底片直扫。
+    en: Four-layer spectral color negative model featuring Fujifilm’s 4th cyan-sensitive donor layer (CL) digitized directly from the official datasheet. Includes C-41 colored coupler mask cancellation, red-layer inhibition coupling, Frieser scattering, halation, interlayer DIR, and physical grain. Recommended with %{paper} or direct negative scan.
+    ko: "공식 데이터시트에서 직접 디지털화한 후지필름 제4 시안 감광 도너층(CL) 포함 4감광층 스펙트럼 컬러 네거티브 모델입니다. C-41 유색 커플러(오렌지 마스크) 부흡수 상쇄, 제4 시안층의 적색층 억제 결합, Frieser 산란, 할레이션, 층간 DIR 및 물리 입자를 완벽하게 구현합니다. %{paper} 인화 또는 네거티브 직접 스캔을 추천합니다."
+    ru: "Четырёхслойная спектральная модель цветного негатива с 4-м циан-чувствительным слоем Fujifilm (CL), оцифрованная по официальному даташиту. Включает компенсацию оранжевой маски C-41, межслойное подавление красного слоя, рассеяние Фризера, галяцию, межслойный DIR и физическое зерно. Рекомендуется с %{paper} или прямым сканированием."
+    de: "Spektrales 4-Schicht-Farbnegativmodell mit Fujifilms 4. cyanempfindlicher Spenderschicht (CL), direkt aus dem offiziellen Datenblatt digitalisiert. Umfasst C-41-Farbkuppler-Maskenkompensation, Rot-Hemmkopplung, Frieser-Streuung, Lichthof, Interschicht-DIR und physikalisches Korn. Empfohlen mit %{paper} oder direktem Negativscan."
+    es: "Modelo espectral de negativo en color de cuatro capas con la 4.ª capa donante sensible al cian (CL) de Fujifilm, digitalizado de la hoja técnica oficial. Incluye cancelación de máscara naranja C-41, acoplamiento de inhibición en la capa roja, dispersión de Frieser, halación, DIR entre capas y grano físico. Recomendado con %{paper} o escaneo directo."
+    ja: "公式データシートから直接デジタル化した、富士フイルム第 4 シアン感色ドナー層（CL）を備えた 4 感色層スペクトルカラーネガモデルです。C-41 カラードカプラー（オレンジマスク）の副吸収相殺、第 4 層から赤層への抑制結合、Frieser 散乱、ハレーション、層間 DIR、物理粒状性を忠実に再現します。%{paper} へのプリントまたはネガ直接スキャンを推奨します。"
   stock_summary_negative_still:
-    zh-CN: 源自官方技术手册的光谱 C-41 负片模型：基于手册 380–780 nm 感光度、特性曲线与 C-41 有色成色剂（橘色色罩）副吸收抵消净染料分解，结合 Frieser 乳剂散射、各向同性片基光晕、非线性竞争释放 DIR 效应与物理颗粒。默认推荐印放至 %{paper}，也可一键切换其他相纸或底片直扫。
-    en: Spectral C-41 color negative model digitized from official manufacturer curves, featuring colored-coupler orange mask cancellation, Frieser emulsion scattering, isotropic base halation, nonlinear DIR couplers, and physical grain. Recommended with %{paper}, with free switching to any paper or direct negative scan.
-    ko: "제조사 공식 곡선에서 디지털화한 스펙트럼 C-41 컬러 네거티브 모델입니다. 유색 커플러 오렌지 마스크 상쇄, Frieser 유제 산란, 등방성 베이스 할레이션, 비선형 DIR 커플러 및 물리 입자를 포함합니다. 기본 추천 인화지는 %{paper}이며, 다른 인화지나 네거티브 직접 스캔으로 언제든 전환할 수 있습니다."
-    ru: "Спектральная модель цветного негатива C-41, оцифрованная по официальным кривым производителя: компенсация оранжевой маски цветных куплеров, рассеяние в эмульсии Фризера, изотропная галяция подложки, нелинейные DIR-куплеры и физическое зерно. Рекомендуется с %{paper}, но легко переключается на любую бумагу или прямое сканирование."
-    de: "Spektrales C-41-Farbnegativmodell aus offiziellen Herstellerkurven mit Farbkuppler-Orangenmasken-Kompensation, Frieser-Emulsionsstreuung, isotropem Basis-Lichthof, nichtlinearen DIR-Kupplern und physikalischem Korn. Empfohlen mit %{paper}, frei kombinierbar mit jedem Fotopapier oder direktem Negativscan."
-    es: "Modelo espectral de negativo en color C-41 digitalizado de curvas oficiales del fabricante, con cancelación de máscara naranja de acopladores de color, dispersión de emulsión de Frieser, halación isotrópica de base, acopladores DIR no lineales y grano físico. Recomendado con %{paper}, con cambio libre a cualquier papel o escaneo directo."
-    ja: "メーカー公式曲線からデジタル化したスペクトル C-41 カラーネガモデル。カラードカプラー（オレンジマスク）の副吸収相殺、Frieser 乳剤散乱、等方性ベースハレーション、非線形 DIR カプラー、物理粒状性を備えます。推奨印画紙は %{paper} で、他の印画紙やネガ直接スキャンへの切り替えも自在です。"
+    zh-CN: 源自官方技术手册的光谱 C-41 负片模型：基于手册 380–780 nm 感光度、特性曲线与 C-41 有色成色剂（橘色色罩）副吸收抵消净染料分解，结合 Frieser 乳剂散射、各向同性片基光晕、DIR 层间效应与物理颗粒。默认推荐印放至 %{paper}，也可一键切换其他相纸或底片直扫。
+    en: Spectral C-41 color negative model digitized from official manufacturer curves, featuring colored-coupler orange mask cancellation, Frieser emulsion scattering, isotropic base halation, DIR couplers, and physical grain. Recommended with %{paper}, with free switching to any paper or direct negative scan.
+    ko: "제조사 공식 곡선에서 디지털화한 스펙트럼 C-41 컬러 네거티브 모델입니다. 유색 커플러 오렌지 마스크 상쇄, Frieser 유제 산란, 등방성 베이스 할레이션, DIR 커플러 및 물리 입자를 포함합니다. 기본 추천 인화지는 %{paper}이며, 다른 인화지나 네거티브 직접 스캔으로 언제든 전환할 수 있습니다."
+    ru: "Спектральная модель цветного негатива C-41, оцифрованная по официальным кривым производителя: компенсация оранжевой маски цветных куплеров, рассеяние в эмульсии Фризера, изотропная галяция подложки, DIR-куплеры и физическое зерно. Рекомендуется с %{paper}, но легко переключается на любую бумагу или прямое сканирование."
+    de: "Spektrales C-41-Farbnegativmodell aus offiziellen Herstellerkurven mit Farbkuppler-Orangenmasken-Kompensation, Frieser-Emulsionsstreuung, isotropem Basis-Lichthof, DIR-Kupplern und physikalischem Korn. Empfohlen mit %{paper}, frei kombinierbar mit jedem Fotopapier oder direktem Negativscan."
+    es: "Modelo espectral de negativo en color C-41 digitalizado de curvas oficiales del fabricante, con cancelación de máscara naranja de acopladores de color, dispersión de emulsión de Frieser, halación isotrópica de base, acopladores DIR y grano físico. Recomendado con %{paper}, con cambio libre a cualquier papel o escaneo directo."
+    ja: "メーカー公式曲線からデジタル化したスペクトル C-41 カラーネガモデル。カラードカプラー（オレンジマスク）の副吸収相殺、Frieser 乳剤散乱、等方性ベースハレーション、DIR カプラー、物理粒状性を備えます。推奨印画紙は %{paper} で、他の印画紙やネガ直接スキャンへの切り替えも自在です。"
   stock_summary_reversal:
     zh-CN: 源自官方技术手册的光谱彩色正片（反转片）模型：三层各一个曝光锚点，使 18% 中灰在 D65 下视觉中性，个性留在各款特性曲线的形状、染料与层间效应里，经递减 Status A 反解、符号翻转的反转片 DIR 层间增强、Siedentopf 平方根物理颗粒与温和 SDR 高光肩部，冲洗后直接透射扫描呈像（不经放大机印放）。
     en: Spectral color reversal (slide) film modeled from the official datasheet. Each layer has its own exposure anchor so that 18% middle gray is visually neutral under D65, while each stock keeps its character in its curve shapes, dyes, and interlayer effects, combining descending Status A inversion, sign-flipped reversal DIR, Siedentopf square-root physical grain, and a gentle SDR highlight shoulder via direct transmission scan.
@@ -1275,13 +1275,13 @@ web:
     es: Etapas físicas activas
     ja: 有効な物理処理ステージ
   stock_feature_spatial:
-    zh-CN: Frieser 乳剂散射 · 片基光晕 · 非线性 DIR
-    en: Frieser Scattering · Halation · Nonlinear DIR
-    ko: Frieser 유제 산란 · 베이스 할레이션 · 비선형 DIR
-    ru: Рассеяние Фризера · Галяция · Нелинейный DIR
-    de: Frieser-Streuung · Lichthof · Nichtlinearer DIR
-    es: Dispersión de Frieser · Halación · DIR no lineal
-    ja: Frieser 乳剤散乱 · ベースハレーション · 非線形 DIR
+    zh-CN: Frieser 乳剂散射 · 片基光晕 · 层间 DIR
+    en: Frieser Scattering · Halation · Interlayer DIR
+    ko: Frieser 유제 산란 · 베이스 할레이션 · 층간 DIR
+    ru: Рассеяние Фризера · Галяция · Межслойный DIR
+    de: Frieser-Streuung · Lichthof · Interschicht-DIR
+    es: Dispersión de Frieser · Halación · DIR entre capas
+    ja: Frieser 乳剤散乱 · ベースハレーション · 層間 DIR
   stock_feature_grain:
     zh-CN: 物理颗粒（按手册 RMS 颗粒度定标，6 档画幅）
     en: Physical Grain (Datasheet RMS-Calibrated, 6 Formats)

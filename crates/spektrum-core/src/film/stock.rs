@@ -167,11 +167,9 @@ impl CameraExposure {
 pub struct DonorSpatial {
     /// 捐助层对红/绿/蓝三层的定向抑制权重 B_j ≥ 0（单位：满释放时的最大有效曝光偏移 lg H）。
     pub weights: [f64; 3],
-    /// 捐助层 Hill 竞争释放参数 κ_CL ∈ (0, 1]。
-    pub kappa: f64,
 }
 
-/// 负片的空间效果参数：乳剂散射、片基反射光晕与非线性 DIR 化学扩散（film-data.md 第 3.1、3.4 节，D-35）。
+/// 负片的空间效果参数：乳剂散射、片基反射光晕与 DIR 化学扩散（film-data.md 第 3.1、3.4 节，D-35）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpatialParams {
     /// Frieser 指数乳剂散射半径（μm，红/绿/蓝层，由手册 MTF 离线拟合）。
@@ -184,10 +182,6 @@ pub struct SpatialParams {
     pub dir_sigma_um: [f64; 3],
     /// 3×3 DIR 抑制矩阵 A（行优先，元素 ≥ 0，单位：满释放 r = 1 时的最大有效曝光偏移 lg H）。
     pub dir_matrix: [[f64; 3]; 3],
-    /// Hill 竞争动力学释放参数 κ_j ∈ (0, 1]（默认 [1.0; 3]，线性退化）。
-    pub dir_kappa: [f64; 3],
-    /// Hill 竞争动力学释放指数 γ_r ∈ (0, 4]（默认 1.0，线性退化）。
-    pub dir_gamma: f64,
     /// 富士第 4 青感捐助层显影抑制耦合参数（无第 4 层为 `None`）。
     pub donor: Option<DonorSpatial>,
 }
@@ -282,7 +276,6 @@ struct RawStock {
 #[serde(deny_unknown_fields)]
 struct RawDonorSpatial {
     weights: [f64; 3],
-    kappa: f64,
 }
 
 #[derive(Deserialize)]
@@ -293,10 +286,6 @@ struct RawSpatial {
     halation_weight: [f64; 3],
     dir_sigma_um: [f64; 3],
     dir_matrix: [[f64; 3]; 3],
-    #[serde(default)]
-    dir_kappa: Option<[f64; 3]>,
-    #[serde(default)]
-    dir_gamma: Option<f64>,
     #[serde(default)]
     donor: Option<RawDonorSpatial>,
 }
@@ -817,8 +806,6 @@ impl RawBwNegative {
                 halation_weight: [sp.halation_weight; 3],
                 dir_sigma_um: [sp.dir_sigma_um; 3],
                 dir_matrix: [[a, 0.0, 0.0], [0.0, a, 0.0], [0.0, 0.0, a]],
-                dir_kappa: None,
-                dir_gamma: None,
                 donor: None,
             },
             StockKind::BwNegative,
@@ -985,24 +972,6 @@ fn validate_spatial(raw: RawSpatial, kind: StockKind) -> Result<SpatialParams, F
     {
         return Err(invalid("spatial.dir_matrix", "各元素必须是 ≥ 0 的有限数"));
     }
-    let dir_kappa = match raw.dir_kappa {
-        Some(k) => {
-            if k.iter().any(|v| !v.is_finite() || *v <= 0.0 || *v > 1.0) {
-                return Err(invalid("spatial.dir_kappa", "各元素必须在 (0, 1] 内"));
-            }
-            k
-        }
-        None => [1.0; 3],
-    };
-    let dir_gamma = match raw.dir_gamma {
-        Some(g) => {
-            if !g.is_finite() || g <= 0.0 || g > 4.0 {
-                return Err(invalid("spatial.dir_gamma", "必须在 (0, 4] 内"));
-            }
-            g
-        }
-        None => 1.0,
-    };
     let donor = match raw.donor {
         Some(_) if kind != StockKind::Negative => {
             return Err(invalid("spatial.donor", "只有彩色负片可以写 spatial.donor"));
@@ -1014,13 +983,7 @@ fn validate_spatial(raw: RawSpatial, kind: StockKind) -> Result<SpatialParams, F
                     "各元素必须是 ≥ 0 的有限数",
                 ));
             }
-            if !d.kappa.is_finite() || d.kappa <= 0.0 || d.kappa > 1.0 {
-                return Err(invalid("spatial.donor.kappa", "必须在 (0, 1] 内"));
-            }
-            Some(DonorSpatial {
-                weights: d.weights,
-                kappa: d.kappa,
-            })
+            Some(DonorSpatial { weights: d.weights })
         }
         None => None,
     };
@@ -1030,8 +993,6 @@ fn validate_spatial(raw: RawSpatial, kind: StockKind) -> Result<SpatialParams, F
         halation_weight: raw.halation_weight,
         dir_sigma_um: raw.dir_sigma_um,
         dir_matrix: raw.dir_matrix,
-        dir_kappa,
-        dir_gamma,
         donor,
     })
 }

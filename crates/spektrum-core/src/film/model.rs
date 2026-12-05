@@ -412,7 +412,7 @@ pub struct FilmModel {
     pub exposure: Arc<ExposureTables>,
     /// 相机胶片的染料量曲线 C_gray（第 11.2、21.2 节）。
     pub negative_curve: Arc<DyeCurve>,
-    /// 空间效果参数（散射、光晕、非线性 DIR 扩散与抑制矩阵、可选第 4 捐助层，第 19.2–19.3、24.2 节）。
+    /// 空间效果参数（散射、光晕、DIR 扩散与抑制矩阵、可选第 4 捐助层，第 19.2–19.3、24.2 节）。
     pub spatial: SpatialParams,
     /// 前向中性补偿表 `N_j(x)`（第 24.2 节）。
     pub neutral_comp: Arc<NeutralCompCurve>,
@@ -1550,26 +1550,7 @@ pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], Mo
     }
 }
 
-/// 规格 24.2：Hill / QDI 竞争动力学非线性释放函数 `r(a) = a^γ / (a^γ + κ (1 − a)^γ)`。
-/// `κ = 1, γ = 1` 时严格退化为线性 `r(a) = a`；`a ≤ 0 → 0`，`a ≥ 1 → 1`。
-#[inline]
-pub fn hill_release(a: f64, kappa: f64, gamma_r: f64) -> f64 {
-    let a = a.clamp(0.0, 1.0);
-    if a <= 0.0 {
-        return 0.0;
-    }
-    if a >= 1.0 {
-        return 1.0;
-    }
-    if (gamma_r - 1.0).abs() <= 1e-12 {
-        return a / (a + kappa * (1.0 - a));
-    }
-    let ag = a.powf(gamma_r);
-    let bg = (1.0 - a).powf(gamma_r);
-    ag / (ag + kappa * bg)
-}
-
-/// 归一化显影度 `a = c / c_max`（夹到 [0, 1]），反转片取 `1 − a`（第 24.2 节）。
+/// 规格 24.2：DIR 释放量 `r = a`，即归一化显影度 `a = c / c_max`（夹到 [0, 1]），反转片取 `1 − a`。
 fn c_frac(c: f64, c_max: f64, is_reversal: bool) -> f64 {
     let frac = (c / c_max).clamp(0.0, 1.0);
     if is_reversal { 1.0 - frac } else { frac }
@@ -1588,10 +1569,10 @@ pub fn max_dye_amounts(curve: &DyeCurve) -> [f64; 3] {
 }
 
 /// 规格 24.2：在 `negative_curve` 同 4096 点等间隔网格 `[x0, x1]` 上预计算前向中性补偿表
-/// `N_j(x) = Σ_k A_jk r_k(a_gray,k(x)) + B_j r_CL(a_gray,CL(x))`。
+/// `N_j(x) = Σ_k A_jk a_gray,k(x) + B_j a_gray,G(x)`（释放量 `r = a`，捐助层复用绿层显影度）。
 ///
 /// 反转片三层锚点错开（`layer_shift` 不全为 0，第 21.1 节）时，沿引擎里的中灰建：第 j 层在 x 时第 k 层在
-/// `x − δ_j + δ_k`，`N_j(x) = Σ_k A_jk r_k(C_k(x − δ_j + δ_k))`，大面积中灰上 DIR 照样严格抵消（第 24.2 节）。
+/// `x − δ_j + δ_k`，`N_j(x) = Σ_k A_jk a_k(C_k(x − δ_j + δ_k))`，大面积中灰上 DIR 照样严格抵消（第 24.2 节）。
 /// 全为 0 时和原来逐位相同。
 pub fn neutral_comp_curve(
     negative_curve: &DyeCurve,
@@ -1601,12 +1582,9 @@ pub fn neutral_comp_curve(
     layer_shift: [f64; 3],
 ) -> NeutralCompCurve {
     let a_mat = &spatial.dir_matrix;
-    let kappa = spatial.dir_kappa;
-    let gamma_r = spatial.dir_gamma;
     let donor = spatial.donor;
     if layer_shift != [0.0; 3] {
-        let release =
-            |k: usize, c: f64| hill_release(c_frac(c, c_max[k], is_reversal), kappa[k], gamma_r);
+        let release = |k: usize, c: f64| c_frac(c, c_max[k], is_reversal);
         let last = (negative_curve.values.len() - 1) as f64;
         let [x0, x1] = negative_curve.range;
         let values = negative_curve
@@ -1634,8 +1612,7 @@ pub fn neutral_comp_curve(
                             1,
                             x - layer_shift[j] + layer_shift[1],
                         );
-                        d.weights[j]
-                            * hill_release(c_frac(c, c_max[1], is_reversal), d.kappa, gamma_r)
+                        d.weights[j] * release(1, c)
                     });
                     a_mat[j][0] * r[0] + a_mat[j][1] * r[1] + a_mat[j][2] * r[2] + donor_term
                 })
@@ -1650,13 +1627,9 @@ pub fn neutral_comp_curve(
         .values
         .iter()
         .map(|&c| {
-            let a: [f64; 3] = std::array::from_fn(|k| {
-                let frac = (c[k] / c_max[k]).clamp(0.0, 1.0);
-                if is_reversal { 1.0 - frac } else { frac }
-            });
-            let r: [f64; 3] = std::array::from_fn(|k| hill_release(a[k], kappa[k], gamma_r));
+            let r: [f64; 3] = std::array::from_fn(|k| c_frac(c[k], c_max[k], is_reversal));
             let (b_w, r_cl) = match donor {
-                Some(d) => (d.weights, hill_release(a[1], d.kappa, gamma_r)),
+                Some(d) => (d.weights, r[1]),
                 None => ([0.0; 3], 0.0),
             };
             std::array::from_fn(|j| {

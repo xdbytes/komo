@@ -466,12 +466,11 @@ fn dir_blur_error_in_engine_mtf_is_small() {
         let beta: [f64; 3] = std::array::from_fn(|k| {
             let r_at = |dx: f64| {
                 let c = curve_lookup(&curve, [x + dx; 3])[k];
-                let a = if is_rev {
+                if is_rev {
                     (1.0 - c / c_max[k]).clamp(0.0, 1.0)
                 } else {
                     (c / c_max[k]).clamp(0.0, 1.0)
-                };
-                internals::hill_release(a, spatial_params.dir_kappa[k], spatial_params.dir_gamma)
+                }
             };
             ((r_at(0.005) - r_at(-0.005)) / 0.01).abs()
         });
@@ -507,7 +506,7 @@ fn dir_blur_error_in_engine_mtf_is_small() {
                         / WINDOW as f64
                         * if i == WINDOW / 2 { 0.5 } else { 1.0 }
                 });
-                // 第 24.2 节解耦非线性 DIR：只有对角项 A_jj 经化学扩散，且不再出现全局分母 1 - gain。
+                // 第 24.2 节解耦 DIR：只有对角项 A_jj 经化学扩散，且不再出现全局分母 1 - gain。
                 for (j, row) in spatial_params.dir_matrix.iter().enumerate() {
                     let r = TAU * spatial_params.scatter_um[j] / px_um * f;
                     let optical = 1.0 / (1.0 + r * r);
@@ -977,31 +976,14 @@ fn direct_neg_scan_properties_and_discretization() {
     }
 }
 
-/// 规格第 24.2–24.3 节（Phase 2）：非线性竞争释放 DIR、前向中性补偿严格灰阶不变性，
+/// 规格第 24.2–24.3 节（Phase 2）：DIR 前向中性补偿严格灰阶不变性，
 /// 以及富士第 4 青感捐助层在全部场景光源下的曝光精度与红层抑制物理方向。
 #[test]
-fn nonlinear_dir_and_fuji_donor_properties() {
+fn dir_neutral_comp_and_fuji_donor_properties() {
     use crate::film::DonorSpatial;
     use crate::film::bw::BwFilter;
 
-    // 1. Hill / QDI 释放律数学性质：边界 0/1、κ=1,γ=1 退化为恒等、严格单调、κ>1 压低中低阶释放。
-    assert_eq!(internals::hill_release(0.0, 1.5, 1.3), 0.0);
-    assert_eq!(internals::hill_release(1.0, 1.5, 1.3), 1.0);
-    for step in 0..=20 {
-        let a = step as f64 / 20.0;
-        assert!((internals::hill_release(a, 1.0, 1.0) - a).abs() < 1e-15);
-    }
-    assert!(internals::hill_release(0.4, 1.5, 1.0) < 0.4);
-    assert!(internals::hill_release(0.4, 0.7, 1.0) > 0.4);
-    let mut prev = 0.0;
-    for step in 1..=100 {
-        let a = step as f64 / 100.0;
-        let r = internals::hill_release(a, 1.4, 1.3);
-        assert!(r > prev, "Hill 释放律应严格单调递增");
-        prev = r;
-    }
-
-    // 2. 构造含强非线性 DIR 与第 4 青感捐助层（峰值 490 nm）的合成负片。
+    // 1. 构造含第 4 青感捐助层（峰值 490 nm）的合成负片。
     let mut donor_stock = data::portra().clone();
     donor_stock.id = "test-fuji-donor".into();
     let cl_sens: Spectrum = std::array::from_fn(|i| {
@@ -1010,12 +992,8 @@ fn nonlinear_dir_and_fuji_donor_properties() {
         0.3 - 0.5 * d * d
     });
     donor_stock.donor_sensitivity = Some(cl_sens);
-    let sp = donor_stock.spatial.as_mut().unwrap();
-    sp.dir_kappa = [0.75, 0.70, 0.70];
-    sp.dir_gamma = 1.15;
-    sp.donor = Some(DonorSpatial {
+    donor_stock.spatial.as_mut().unwrap().donor = Some(DonorSpatial {
         weights: [0.25, 0.0, 0.0],
-        kappa: 0.60,
     });
     let mut no_donor_stock = donor_stock.clone();
     no_donor_stock.donor_sensitivity = None;
@@ -1026,13 +1004,10 @@ fn nonlinear_dir_and_fuji_donor_properties() {
     assert!(m_donor.has_donor);
     assert!(!m_nodonor.has_donor);
 
-    // 3. 前向中性补偿：负片、反转片与含第 4 层负片在均匀灰阶上，任意 s_dir 染料量精确不变（< 1e-6，
+    // 2. 前向中性补偿：负片、反转片与含第 4 层负片在均匀灰阶上，任意 s_dir 染料量精确不变（< 1e-6，
     //    仅含 4096 点中性补偿表的二阶插值微差）。
-    let mut rev_nl = data::synthetic_reversal().clone();
-    rev_nl.spatial.as_mut().unwrap().dir_kappa = [0.65, 0.60, 0.70];
-    rev_nl.spatial.as_mut().unwrap().dir_gamma = 1.15;
-    let m_rev_nl = FilmModel::build_reversal(&rev_nl).unwrap();
-    for model in [&m_donor, &m_nodonor, &m_rev_nl] {
+    let m_rev = FilmModel::build_reversal(data::synthetic_reversal()).unwrap();
+    for model in [&m_donor, &m_nodonor, &m_rev] {
         for stops in [-2.5f64, -1.0, 0.0, 1.0, 2.5] {
             let gray = MIDDLE_GRAY * stops.exp2();
             let lh4 =
@@ -1054,7 +1029,7 @@ fn nonlinear_dir_and_fuji_donor_properties() {
         }
     }
 
-    // 4. 第 4 青感捐助层的中灰曝光与直接光谱积分一致（≤ 1e-9 lg H）：平坦的反射率给出正常曝光点。
+    // 3. 第 4 青感捐助层的中灰曝光与直接光谱积分一致（≤ 1e-9 lg H）：平坦的反射率给出正常曝光点。
     let lh_gray_cl =
         reference::negative_exposure_with_donor(&m_donor, 0.0, BwFilter::None, [MIDDLE_GRAY; 3])[3];
     assert!(
@@ -1063,7 +1038,7 @@ fn nonlinear_dir_and_fuji_donor_properties() {
         m_donor.log_h_ref
     );
 
-    // 5. 第 4 层物理方向：青绿色块中 CL 强曝光抑制红层显影，使青染料量明显下降；绿/蓝层几乎不受影响。
+    // 4. 第 4 层物理方向：青绿色块中 CL 强曝光抑制红层显影，使青染料量明显下降；绿/蓝层几乎不受影响。
     let cyan_patch = [0.05, 0.45, 0.40];
     let lh4_c = reference::negative_exposure_with_donor(&m_donor, 0.0, BwFilter::None, cyan_patch);
     let lh_c = [lh4_c[0], lh4_c[1], lh4_c[2]];

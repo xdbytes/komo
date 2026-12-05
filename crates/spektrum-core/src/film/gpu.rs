@@ -44,8 +44,8 @@ pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
 pub(super) const WORKGROUP_SIZE: u32 = 8;
 
-/// `NegativeParams` 的大小：15 个 vec4（240 字节）。
-const NEGATIVE_PARAMS_SIZE: u64 = 15 * 16;
+/// `NegativeParams` 的大小：14 个 vec4（224 字节）。
+const NEGATIVE_PARAMS_SIZE: u64 = 14 * 16;
 /// `ConvolveParams` 的大小：1 个 vec4<u32> + 65 个 vec4<f32>（1056 字节）。
 const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `HalationParams` 的大小：2 个 vec4 + 65 个 vec4<f32>（1072 字节）。
@@ -506,33 +506,24 @@ fn negative_params_bytes(
         0.0
     };
     let has_donor = if negative.has_donor { 1.0 } else { 0.0 };
-    let (donor_w, donor_kappa) = match sp.donor {
-        Some(d) => (d.weights, d.kappa),
-        None => ([0.0; 3], 1.0),
-    };
+    let donor_w = sp.donor.map_or([0.0; 3], |d| d.weights);
     let gran_last = (GRANULARITY_POINTS - 1) as f64;
     let gran_scale: [f64; 3] =
         std::array::from_fn(|k| gran_last / negative.granularity.max_density[k]);
 
-    let float_words: [[f64; 4]; 9] = [
+    let float_words: [[f64; 4]; 8] = [
         [
             f.exposure.exp2(),
             negative.log_h_ref - MIDDLE_GRAY.log10(),
             DIR_STRENGTH,
             f.grain,
         ],
-        [curve[0], curve[1], is_reversal, sp.dir_gamma],
+        [curve[0], curve[1], is_reversal, 0.0],
         [
             1.0 / negative.c_max[0],
             1.0 / negative.c_max[1],
             1.0 / negative.c_max[2],
             has_donor,
-        ],
-        [
-            sp.dir_kappa[0],
-            sp.dir_kappa[1],
-            sp.dir_kappa[2],
-            donor_kappa,
         ],
         [hal_w[0], hal_w[1], hal_w[2], need_hal],
         [

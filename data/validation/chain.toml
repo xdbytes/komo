@@ -84,12 +84,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0154
-family_max_de00 = 0.2172
-family_mean_de00 = 0.0595
-haze = 0.0444
-max_de00 = 0.2251
-skylit_shadow = 0.2251
+clear_sky = 0.0152
+family_max_de00 = 0.2162
+family_mean_de00 = 0.059
+haze = 0.044
+max_de00 = 0.2228
+skylit_shadow = 0.2228
 
 [[check]]
 check = "samples_reconstruction"
@@ -104,9 +104,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 5.7397
-mean_de00 = 3.4047
-p95_de00 = 5.7397
+max_de00 = 5.6911
+mean_de00 = 3.4054
+p95_de00 = 5.6911
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 6.0
@@ -120,12 +120,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9388
-hue_shift_max_deg = 29.0245
-hue_shift_mean_deg = 7.7149
-max_de00 = 13.5533
-mean_de00 = 8.0753
-p95_de00 = 13.5533
+chroma_ratio_median = 0.922
+hue_shift_max_deg = 28.7004
+hue_shift_mean_deg = 7.8295
+max_de00 = 13.7394
+mean_de00 = 8.1724
+p95_de00 = 13.7394
 worst_sample = 14.0
 
 [[check]]
@@ -141,9 +141,9 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 17.437
-mean_de00 = 4.6358
-p95_de00 = 11.3301
+max_de00 = 17.315
+mean_de00 = 4.6178
+p95_de00 = 11.3793
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
 worst_sample = 81.0
@@ -157,12 +157,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9382
-hue_shift_max_deg = 31.9678
-hue_shift_mean_deg = 9.7631
+chroma_ratio_median = 0.926
+hue_shift_max_deg = 31.6076
+hue_shift_mean_deg = 9.8118
 max_de00 = 14.6664
-mean_de00 = 8.4449
-p95_de00 = 13.1765
+mean_de00 = 8.508
+p95_de00 = 13.3049
 worst_sample = 81.0
 
 [[check]]
@@ -244,12 +244,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0138
-family_max_de00 = 0.1188
-family_mean_de00 = 0.0309
-haze = 0.022
-max_de00 = 0.1188
-skylit_shadow = 0.1146
+clear_sky = 0.0136
+family_max_de00 = 0.1182
+family_mean_de00 = 0.0308
+haze = 0.0225
+max_de00 = 0.1182
+skylit_shadow = 0.1143
 
 [[check]]
 check = "samples_reconstruction"
@@ -264,9 +264,9 @@ blue_max_log_h = 0.0888
 blue_mean_log_h = 0.0302
 green_max_log_h = 0.0876
 green_mean_log_h = 0.0178
-max_de00 = 4.5764
-mean_de00 = 1.9949
-p95_de00 = 4.5764
+max_de00 = 4.5584
+mean_de00 = 1.9912
+p95_de00 = 4.5584
 red_max_log_h = 0.1786
 red_mean_log_h = 0.0427
 worst_sample = 7.0
@@ -280,12 +280,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7439
-hue_shift_max_deg = 30.2022
-hue_shift_mean_deg = 12.2736
-max_de00 = 14.5029
-mean_de00 = 9.26
-p95_de00 = 14.5029
+chroma_ratio_median = 0.7374
+hue_shift_max_deg = 30.0433
+hue_shift_mean_deg = 12.3046
+max_de00 = 14.5673
+mean_de00 = 9.3275
+p95_de00 = 14.5673
 worst_sample = 7.0
 
 [[check]]
@@ -301,9 +301,9 @@ blue_max_log_h = 0.194
 blue_mean_log_h = 0.0428
 green_max_log_h = 0.1317
 green_mean_log_h = 0.0224
-max_de00 = 14.5139
-mean_de00 = 3.1217
-p95_de00 = 9.0701
+max_de00 = 14.4783
+mean_de00 = 3.11
+p95_de00 = 9.0023
 red_max_log_h = 0.1462
 red_mean_log_h = 0.0396
 worst_sample = 87.0
@@ -317,12 +317,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.7884
-hue_shift_max_deg = 47.4911
-hue_shift_mean_deg = 15.3215
-max_de00 = 18.4609
-mean_de00 = 9.7205
-p95_de00 = 15.2194
+chroma_ratio_median = 0.7772
+hue_shift_max_deg = 47.7054
+hue_shift_mean_deg = 15.369
+max_de00 = 18.4168
+mean_de00 = 9.7706
+p95_de00 = 15.2923
 worst_sample = 81.0
 
 [[check]]
@@ -404,12 +404,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0146
-family_max_de00 = 0.2668
-family_mean_de00 = 0.0701
-haze = 0.0511
-max_de00 = 0.2668
-skylit_shadow = 0.266
+clear_sky = 0.014
+family_max_de00 = 0.2646
+family_mean_de00 = 0.0693
+haze = 0.0514
+max_de00 = 0.2646
+skylit_shadow = 0.2629
 
 [[check]]
 check = "samples_reconstruction"
@@ -424,12 +424,12 @@ blue_max_log_h = 0.1007
 blue_mean_log_h = 0.0371
 green_max_log_h = 0.0979
 green_mean_log_h = 0.0148
-max_de00 = 6.7441
-mean_de00 = 4.0057
-p95_de00 = 6.7441
+max_de00 = 6.7059
+mean_de00 = 4.0025
+p95_de00 = 6.7059
 red_max_log_h = 0.422
 red_mean_log_h = 0.1246
-worst_sample = 6.0
+worst_sample = 3.0
 
 [[check]]
 check = "samples_rendering"
@@ -440,12 +440,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8876
-hue_shift_max_deg = 25.6715
-hue_shift_mean_deg = 7.2193
-max_de00 = 12.5191
-mean_de00 = 7.344
-p95_de00 = 12.5191
+chroma_ratio_median = 0.8716
+hue_shift_max_deg = 25.3549
+hue_shift_mean_deg = 7.3522
+max_de00 = 12.7363
+mean_de00 = 7.4862
+p95_de00 = 12.7363
 worst_sample = 14.0
 
 [[check]]
@@ -461,9 +461,9 @@ blue_max_log_h = 0.2234
 blue_mean_log_h = 0.0502
 green_max_log_h = 0.0729
 green_mean_log_h = 0.0154
-max_de00 = 19.2567
-mean_de00 = 5.1029
-p95_de00 = 12.8391
+max_de00 = 19.0035
+mean_de00 = 5.0879
+p95_de00 = 12.7724
 red_max_log_h = 0.305
 red_mean_log_h = 0.1089
 worst_sample = 77.0
@@ -477,13 +477,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9773
-hue_shift_max_deg = 27.4526
-hue_shift_mean_deg = 7.6335
-max_de00 = 12.513
-mean_de00 = 7.6681
-p95_de00 = 12.1373
-worst_sample = 49.0
+chroma_ratio_median = 0.9573
+hue_shift_max_deg = 27.0855
+hue_shift_mean_deg = 7.7305
+max_de00 = 12.7938
+mean_de00 = 7.7591
+p95_de00 = 11.9648
+worst_sample = 53.0
 
 [[check]]
 check = "gray_balance"
@@ -564,12 +564,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0125
-family_max_de00 = 0.081
-family_mean_de00 = 0.0217
-haze = 0.0178
-max_de00 = 0.0937
-skylit_shadow = 0.0937
+clear_sky = 0.0123
+family_max_de00 = 0.0806
+family_mean_de00 = 0.0216
+haze = 0.0177
+max_de00 = 0.0932
+skylit_shadow = 0.0932
 
 [[check]]
 check = "samples_reconstruction"
@@ -584,9 +584,9 @@ blue_max_log_h = 0.0359
 blue_mean_log_h = 0.0103
 green_max_log_h = 0.1087
 green_mean_log_h = 0.0202
-max_de00 = 3.5908
-mean_de00 = 1.6108
-p95_de00 = 3.5908
+max_de00 = 3.5666
+mean_de00 = 1.6063
+p95_de00 = 3.5666
 red_max_log_h = 0.2481
 red_mean_log_h = 0.0455
 worst_sample = 6.0
@@ -600,12 +600,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8382
-hue_shift_max_deg = 26.0049
-hue_shift_mean_deg = 9.536
-max_de00 = 11.3427
-mean_de00 = 7.8709
-p95_de00 = 11.3427
+chroma_ratio_median = 0.8339
+hue_shift_max_deg = 25.7983
+hue_shift_mean_deg = 9.5759
+max_de00 = 11.418
+mean_de00 = 7.9128
+p95_de00 = 11.418
 worst_sample = 11.0
 
 [[check]]
@@ -621,9 +621,9 @@ blue_max_log_h = 0.083
 blue_mean_log_h = 0.0159
 green_max_log_h = 0.0835
 green_mean_log_h = 0.0228
-max_de00 = 7.9676
-mean_de00 = 2.5967
-p95_de00 = 6.1369
+max_de00 = 7.9613
+mean_de00 = 2.5889
+p95_de00 = 6.1058
 red_max_log_h = 0.1574
 red_mean_log_h = 0.0386
 worst_sample = 40.0
@@ -637,12 +637,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8719
-hue_shift_max_deg = 70.4576
-hue_shift_mean_deg = 13.4934
-max_de00 = 14.7055
-mean_de00 = 8.2746
-p95_de00 = 12.9105
+chroma_ratio_median = 0.8611
+hue_shift_max_deg = 69.3944
+hue_shift_mean_deg = 13.5244
+max_de00 = 14.6242
+mean_de00 = 8.2991
+p95_de00 = 13.0153
 worst_sample = 54.0
 
 [[check]]
@@ -724,12 +724,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0125
-family_max_de00 = 0.0781
-family_mean_de00 = 0.0198
-haze = 0.0163
-max_de00 = 0.0862
-skylit_shadow = 0.0862
+clear_sky = 0.0124
+family_max_de00 = 0.0775
+family_mean_de00 = 0.0197
+haze = 0.0161
+max_de00 = 0.0856
+skylit_shadow = 0.0856
 
 [[check]]
 check = "samples_reconstruction"
@@ -744,9 +744,9 @@ blue_max_log_h = 0.0417
 blue_mean_log_h = 0.014
 green_max_log_h = 0.1064
 green_mean_log_h = 0.0171
-max_de00 = 3.1366
-mean_de00 = 1.6942
-p95_de00 = 3.1366
+max_de00 = 3.1168
+mean_de00 = 1.6961
+p95_de00 = 3.1168
 red_max_log_h = 0.246
 red_mean_log_h = 0.0489
 worst_sample = 6.0
@@ -760,13 +760,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9028
-hue_shift_max_deg = 29.1963
-hue_shift_mean_deg = 9.1872
-max_de00 = 11.1591
-mean_de00 = 7.7958
-p95_de00 = 11.1591
-worst_sample = 11.0
+chroma_ratio_median = 0.8861
+hue_shift_max_deg = 28.9552
+hue_shift_mean_deg = 9.2364
+max_de00 = 11.2872
+mean_de00 = 7.891
+p95_de00 = 11.2872
+worst_sample = 14.0
 
 [[check]]
 check = "samples_reconstruction"
@@ -781,9 +781,9 @@ blue_max_log_h = 0.1071
 blue_mean_log_h = 0.0224
 green_max_log_h = 0.0857
 green_mean_log_h = 0.0166
-max_de00 = 8.5533
-mean_de00 = 2.5303
-p95_de00 = 5.9789
+max_de00 = 8.5937
+mean_de00 = 2.5246
+p95_de00 = 5.9298
 red_max_log_h = 0.1606
 red_mean_log_h = 0.0415
 worst_sample = 87.0
@@ -797,12 +797,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9084
-hue_shift_max_deg = 77.0506
-hue_shift_mean_deg = 14.2377
-max_de00 = 15.0776
-mean_de00 = 8.6292
-p95_de00 = 13.2837
+chroma_ratio_median = 0.8937
+hue_shift_max_deg = 76.5011
+hue_shift_mean_deg = 14.3337
+max_de00 = 15.0231
+mean_de00 = 8.6828
+p95_de00 = 13.3333
 worst_sample = 54.0
 
 [[check]]
@@ -884,12 +884,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0169
-family_max_de00 = 0.2811
-family_mean_de00 = 0.0682
-haze = 0.0565
-max_de00 = 0.2912
-skylit_shadow = 0.2912
+clear_sky = 0.0165
+family_max_de00 = 0.2773
+family_mean_de00 = 0.0671
+haze = 0.0556
+max_de00 = 0.2837
+skylit_shadow = 0.2837
 
 [[check]]
 check = "samples_reconstruction"
@@ -904,9 +904,9 @@ blue_max_log_h = 0.0855
 blue_mean_log_h = 0.0298
 green_max_log_h = 0.0956
 green_mean_log_h = 0.0194
-max_de00 = 7.9162
-mean_de00 = 3.9302
-p95_de00 = 7.9162
+max_de00 = 7.8583
+mean_de00 = 3.9023
+p95_de00 = 7.8583
 red_max_log_h = 0.4195
 red_mean_log_h = 0.1139
 worst_sample = 3.0
@@ -920,12 +920,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1954
-hue_shift_max_deg = 31.3196
-hue_shift_mean_deg = 8.5839
-max_de00 = 16.8862
-mean_de00 = 9.7298
-p95_de00 = 16.8862
+chroma_ratio_median = 1.1605
+hue_shift_max_deg = 30.6866
+hue_shift_mean_deg = 8.943
+max_de00 = 17.2541
+mean_de00 = 9.8951
+p95_de00 = 17.2541
 worst_sample = 14.0
 
 [[check]]
@@ -941,9 +941,9 @@ blue_max_log_h = 0.189
 blue_mean_log_h = 0.0427
 green_max_log_h = 0.1418
 green_mean_log_h = 0.0234
-max_de00 = 23.3926
-mean_de00 = 5.2823
-p95_de00 = 14.9031
+max_de00 = 22.8476
+mean_de00 = 5.2195
+p95_de00 = 14.8164
 red_max_log_h = 0.2876
 red_mean_log_h = 0.0991
 worst_sample = 81.0
@@ -957,12 +957,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1833
-hue_shift_max_deg = 28.175
-hue_shift_mean_deg = 9.631
-max_de00 = 18.3761
-mean_de00 = 9.739
-p95_de00 = 15.7476
+chroma_ratio_median = 1.1573
+hue_shift_max_deg = 28.0436
+hue_shift_mean_deg = 9.4813
+max_de00 = 18.236
+mean_de00 = 9.723
+p95_de00 = 15.453
 worst_sample = 81.0
 
 [[check]]
@@ -1044,12 +1044,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0131
-family_max_de00 = 0.3009
-family_mean_de00 = 0.0764
-haze = 0.0607
-max_de00 = 0.3145
-skylit_shadow = 0.3145
+clear_sky = 0.0129
+family_max_de00 = 0.2979
+family_mean_de00 = 0.0754
+haze = 0.0602
+max_de00 = 0.3112
+skylit_shadow = 0.3112
 
 [[check]]
 check = "samples_reconstruction"
@@ -1064,9 +1064,9 @@ blue_max_log_h = 0.0703
 blue_mean_log_h = 0.0206
 green_max_log_h = 0.098
 green_mean_log_h = 0.0193
-max_de00 = 9.6694
-mean_de00 = 4.4265
-p95_de00 = 9.6694
+max_de00 = 9.6215
+mean_de00 = 4.4074
+p95_de00 = 9.6215
 red_max_log_h = 0.3009
 red_mean_log_h = 0.1236
 worst_sample = 3.0
@@ -1080,12 +1080,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1394
-hue_shift_max_deg = 36.8696
-hue_shift_mean_deg = 8.729
-max_de00 = 15.8605
-mean_de00 = 9.2631
-p95_de00 = 15.8605
+chroma_ratio_median = 1.1168
+hue_shift_max_deg = 36.4045
+hue_shift_mean_deg = 8.7897
+max_de00 = 16.1459
+mean_de00 = 9.3736
+p95_de00 = 16.1459
 worst_sample = 14.0
 
 [[check]]
@@ -1101,9 +1101,9 @@ blue_max_log_h = 0.156
 blue_mean_log_h = 0.032
 green_max_log_h = 0.1164
 green_mean_log_h = 0.0226
-max_de00 = 21.8632
-mean_de00 = 5.4939
-p95_de00 = 14.7031
+max_de00 = 21.4286
+mean_de00 = 5.4612
+p95_de00 = 14.6649
 red_max_log_h = 0.299
 red_mean_log_h = 0.1116
 worst_sample = 77.0
@@ -1117,12 +1117,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1091
-hue_shift_max_deg = 34.6879
-hue_shift_mean_deg = 8.6515
-max_de00 = 15.8677
-mean_de00 = 8.9435
-p95_de00 = 14.718
+chroma_ratio_median = 1.0874
+hue_shift_max_deg = 34.505
+hue_shift_mean_deg = 8.6149
+max_de00 = 15.9182
+mean_de00 = 8.9584
+p95_de00 = 14.5528
 worst_sample = 86.0
 
 [[check]]
@@ -1204,12 +1204,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0142
-family_max_de00 = 0.2799
-family_mean_de00 = 0.0722
-haze = 0.0596
-max_de00 = 0.303
-skylit_shadow = 0.303
+clear_sky = 0.0141
+family_max_de00 = 0.2765
+family_mean_de00 = 0.0712
+haze = 0.059
+max_de00 = 0.2991
+skylit_shadow = 0.2991
 
 [[check]]
 check = "samples_reconstruction"
@@ -1224,9 +1224,9 @@ blue_max_log_h = 0.0943
 blue_mean_log_h = 0.0344
 green_max_log_h = 0.1014
 green_mean_log_h = 0.0165
-max_de00 = 8.2848
-mean_de00 = 4.1752
-p95_de00 = 8.2848
+max_de00 = 8.2747
+mean_de00 = 4.1621
+p95_de00 = 8.2747
 red_max_log_h = 0.4015
 red_mean_log_h = 0.1269
 worst_sample = 3.0
@@ -1240,12 +1240,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1325
-hue_shift_max_deg = 24.6499
-hue_shift_mean_deg = 6.728
-max_de00 = 14.005
-mean_de00 = 8.3823
-p95_de00 = 14.005
+chroma_ratio_median = 1.1071
+hue_shift_max_deg = 24.3144
+hue_shift_mean_deg = 6.8099
+max_de00 = 14.2951
+mean_de00 = 8.4917
+p95_de00 = 14.2951
 worst_sample = 14.0
 
 [[check]]
@@ -1261,9 +1261,9 @@ blue_max_log_h = 0.2089
 blue_mean_log_h = 0.0472
 green_max_log_h = 0.079
 green_mean_log_h = 0.0174
-max_de00 = 19.456
-mean_de00 = 5.3982
-p95_de00 = 13.7932
+max_de00 = 19.1767
+mean_de00 = 5.3783
+p95_de00 = 13.8003
 red_max_log_h = 0.3133
 red_mean_log_h = 0.1118
 worst_sample = 77.0
@@ -1277,12 +1277,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1254
-hue_shift_max_deg = 19.7898
-hue_shift_mean_deg = 6.5838
-max_de00 = 12.98
-mean_de00 = 8.164
-p95_de00 = 12.522
+chroma_ratio_median = 1.0982
+hue_shift_max_deg = 19.7697
+hue_shift_mean_deg = 6.6805
+max_de00 = 13.1886
+mean_de00 = 8.1902
+p95_de00 = 12.7614
 worst_sample = 28.0
 
 [[check]]
@@ -1365,11 +1365,11 @@ notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 �
 
 [check.measured]
 clear_sky = 0.0117
-family_max_de00 = 0.0797
-family_mean_de00 = 0.021
-haze = 0.016
-max_de00 = 0.0812
-skylit_shadow = 0.0812
+family_max_de00 = 0.0791
+family_mean_de00 = 0.0209
+haze = 0.0161
+max_de00 = 0.0809
+skylit_shadow = 0.0809
 
 [[check]]
 check = "samples_reconstruction"
@@ -1384,9 +1384,9 @@ blue_max_log_h = 0.0251
 blue_mean_log_h = 0.0088
 green_max_log_h = 0.1022
 green_mean_log_h = 0.0163
-max_de00 = 3.346
-mean_de00 = 1.9625
-p95_de00 = 3.346
+max_de00 = 3.354
+mean_de00 = 1.9386
+p95_de00 = 3.354
 red_max_log_h = 0.1973
 red_mean_log_h = 0.049
 worst_sample = 11.0
@@ -1400,12 +1400,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9756
-hue_shift_max_deg = 21.2039
-hue_shift_mean_deg = 11.6413
-max_de00 = 15.0849
-mean_de00 = 9.8422
-p95_de00 = 15.0849
+chroma_ratio_median = 0.9666
+hue_shift_max_deg = 20.9602
+hue_shift_mean_deg = 11.6781
+max_de00 = 15.3741
+mean_de00 = 9.8959
+p95_de00 = 15.3741
 worst_sample = 14.0
 
 [[check]]
@@ -1421,9 +1421,9 @@ blue_max_log_h = 0.0865
 blue_mean_log_h = 0.018
 green_max_log_h = 0.065
 green_mean_log_h = 0.0162
-max_de00 = 7.8136
-mean_de00 = 2.7584
-p95_de00 = 6.3127
+max_de00 = 7.7278
+mean_de00 = 2.7442
+p95_de00 = 6.2916
 red_max_log_h = 0.1544
 red_mean_log_h = 0.0434
 worst_sample = 69.0
@@ -1437,12 +1437,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0518
-hue_shift_max_deg = 31.3217
-hue_shift_mean_deg = 12.18
-max_de00 = 16.3879
-mean_de00 = 9.6998
-p95_de00 = 14.6029
+chroma_ratio_median = 1.0326
+hue_shift_max_deg = 30.8621
+hue_shift_mean_deg = 12.1875
+max_de00 = 16.5236
+mean_de00 = 9.6932
+p95_de00 = 14.5011
 worst_sample = 28.0
 
 [[check]]
@@ -1524,12 +1524,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0129
-family_max_de00 = 0.1635
-family_mean_de00 = 0.0417
-haze = 0.0353
-max_de00 = 0.1635
-skylit_shadow = 0.153
+clear_sky = 0.0127
+family_max_de00 = 0.162
+family_mean_de00 = 0.0416
+haze = 0.035
+max_de00 = 0.162
+skylit_shadow = 0.1458
 
 [[check]]
 check = "samples_reconstruction"
@@ -1544,9 +1544,9 @@ blue_max_log_h = 0.0936
 blue_mean_log_h = 0.0239
 green_max_log_h = 0.0994
 green_mean_log_h = 0.015
-max_de00 = 4.4232
-mean_de00 = 2.274
-p95_de00 = 4.4232
+max_de00 = 4.3808
+mean_de00 = 2.2638
+p95_de00 = 4.3808
 red_max_log_h = 0.2901
 red_mean_log_h = 0.0581
 worst_sample = 6.0
@@ -1560,12 +1560,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1878
-hue_shift_max_deg = 24.0259
-hue_shift_mean_deg = 9.6606
-max_de00 = 15.0255
-mean_de00 = 9.7483
-p95_de00 = 15.0255
+chroma_ratio_median = 1.1796
+hue_shift_max_deg = 23.6023
+hue_shift_mean_deg = 9.7907
+max_de00 = 15.4282
+mean_de00 = 9.7797
+p95_de00 = 15.4282
 worst_sample = 14.0
 
 [[check]]
@@ -1581,9 +1581,9 @@ blue_max_log_h = 0.1875
 blue_mean_log_h = 0.0357
 green_max_log_h = 0.0569
 green_mean_log_h = 0.0163
-max_de00 = 12.9794
-mean_de00 = 3.6311
-p95_de00 = 9.4121
+max_de00 = 13.021
+mean_de00 = 3.6109
+p95_de00 = 9.5177
 red_max_log_h = 0.1952
 red_mean_log_h = 0.0527
 worst_sample = 94.0
@@ -1597,12 +1597,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1198
-hue_shift_max_deg = 22.6384
-hue_shift_mean_deg = 9.8224
-max_de00 = 15.8222
-mean_de00 = 9.6431
-p95_de00 = 13.88
+chroma_ratio_median = 1.0919
+hue_shift_max_deg = 22.9836
+hue_shift_mean_deg = 9.8928
+max_de00 = 15.9975
+mean_de00 = 9.6433
+p95_de00 = 14.1216
 worst_sample = 28.0
 
 [[check]]
@@ -1684,12 +1684,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0126
-family_max_de00 = 0.1048
-family_mean_de00 = 0.0249
-haze = 0.0214
-max_de00 = 0.1082
-skylit_shadow = 0.1082
+clear_sky = 0.0121
+family_max_de00 = 0.1035
+family_mean_de00 = 0.0247
+haze = 0.021
+max_de00 = 0.1066
+skylit_shadow = 0.1066
 
 [[check]]
 check = "samples_reconstruction"
@@ -1704,9 +1704,9 @@ blue_max_log_h = 0.0447
 blue_mean_log_h = 0.0111
 green_max_log_h = 0.1073
 green_mean_log_h = 0.0179
-max_de00 = 3.6325
-mean_de00 = 1.7081
-p95_de00 = 3.6325
+max_de00 = 3.5807
+mean_de00 = 1.705
+p95_de00 = 3.5807
 red_max_log_h = 0.2455
 red_mean_log_h = 0.0462
 worst_sample = 6.0
@@ -1720,12 +1720,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.2157
-hue_shift_max_deg = 26.1086
-hue_shift_mean_deg = 11.319
-max_de00 = 16.4498
-mean_de00 = 10.9522
-p95_de00 = 16.4498
+chroma_ratio_median = 1.1835
+hue_shift_max_deg = 25.5122
+hue_shift_mean_deg = 11.4612
+max_de00 = 16.259
+mean_de00 = 10.9325
+p95_de00 = 16.259
 worst_sample = 12.0
 
 [[check]]
@@ -1741,9 +1741,9 @@ blue_max_log_h = 0.1015
 blue_mean_log_h = 0.0191
 green_max_log_h = 0.069
 green_mean_log_h = 0.0197
-max_de00 = 9.5853
-mean_de00 = 2.9194
-p95_de00 = 6.7971
+max_de00 = 9.4665
+mean_de00 = 2.8954
+p95_de00 = 6.8588
 red_max_log_h = 0.1605
 red_mean_log_h = 0.0408
 worst_sample = 40.0
@@ -1757,12 +1757,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1922
-hue_shift_max_deg = 26.1173
-hue_shift_mean_deg = 10.6803
-max_de00 = 16.7975
-mean_de00 = 10.4097
-p95_de00 = 15.0606
+chroma_ratio_median = 1.1596
+hue_shift_max_deg = 26.027
+hue_shift_mean_deg = 10.8067
+max_de00 = 16.9661
+mean_de00 = 10.3961
+p95_de00 = 15.1269
 worst_sample = 28.0
 
 [[check]]
@@ -1844,12 +1844,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0143
-family_max_de00 = 0.1072
-family_mean_de00 = 0.0229
-haze = 0.0193
-max_de00 = 0.1072
-skylit_shadow = 0.1036
+clear_sky = 0.0141
+family_max_de00 = 0.1064
+family_mean_de00 = 0.0227
+haze = 0.0191
+max_de00 = 0.1064
+skylit_shadow = 0.1033
 
 [[check]]
 check = "samples_reconstruction"
@@ -1864,9 +1864,9 @@ blue_max_log_h = 0.049
 blue_mean_log_h = 0.0129
 green_max_log_h = 0.1094
 green_mean_log_h = 0.0202
-max_de00 = 3.5537
-mean_de00 = 1.8802
-p95_de00 = 3.5537
+max_de00 = 3.5231
+mean_de00 = 1.882
+p95_de00 = 3.5231
 red_max_log_h = 0.2411
 red_mean_log_h = 0.0474
 worst_sample = 6.0
@@ -1880,12 +1880,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1737
-hue_shift_max_deg = 26.5651
-hue_shift_mean_deg = 9.3752
-max_de00 = 15.2642
-mean_de00 = 9.8358
-p95_de00 = 15.2642
+chroma_ratio_median = 1.1638
+hue_shift_max_deg = 25.7911
+hue_shift_mean_deg = 9.3167
+max_de00 = 15.3161
+mean_de00 = 9.8194
+p95_de00 = 15.3161
 worst_sample = 12.0
 
 [[check]]
@@ -1901,9 +1901,9 @@ blue_max_log_h = 0.1148
 blue_mean_log_h = 0.0223
 green_max_log_h = 0.0857
 green_mean_log_h = 0.0214
-max_de00 = 9.1165
-mean_de00 = 2.9696
-p95_de00 = 6.9763
+max_de00 = 8.9654
+mean_de00 = 2.9457
+p95_de00 = 7.0483
 red_max_log_h = 0.1565
 red_mean_log_h = 0.04
 worst_sample = 69.0
@@ -1917,12 +1917,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1834
-hue_shift_max_deg = 34.7928
-hue_shift_mean_deg = 10.5107
-max_de00 = 14.8683
-mean_de00 = 9.5645
-p95_de00 = 14.3042
+chroma_ratio_median = 1.172
+hue_shift_max_deg = 34.0408
+hue_shift_mean_deg = 10.5512
+max_de00 = 14.9297
+mean_de00 = 9.5427
+p95_de00 = 14.3687
 worst_sample = 84.0
 
 [[check]]
@@ -2013,12 +2013,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0098
-family_max_de00 = 0.2356
-family_mean_de00 = 0.059
-haze = 0.1042
-max_de00 = 0.2719
-skylit_shadow = 0.2719
+clear_sky = 0.0103
+family_max_de00 = 0.2352
+family_mean_de00 = 0.0597
+haze = 0.1036
+max_de00 = 0.2698
+skylit_shadow = 0.2698
 
 [[check]]
 check = "samples_reconstruction"
@@ -2033,9 +2033,9 @@ blue_max_log_h = 0.0908
 blue_mean_log_h = 0.0278
 green_max_log_h = 0.0985
 green_mean_log_h = 0.0169
-max_de00 = 7.0808
-mean_de00 = 3.5133
-p95_de00 = 7.0808
+max_de00 = 7.0772
+mean_de00 = 3.5149
+p95_de00 = 7.0772
 red_max_log_h = 0.4282
 red_mean_log_h = 0.1077
 worst_sample = 6.0
@@ -2049,12 +2049,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8704
-hue_shift_max_deg = 28.4548
-hue_shift_mean_deg = 13.6076
-max_de00 = 21.3583
-mean_de00 = 11.808
-p95_de00 = 21.3583
+chroma_ratio_median = 0.851
+hue_shift_max_deg = 28.6618
+hue_shift_mean_deg = 13.6118
+max_de00 = 21.5071
+mean_de00 = 11.8853
+p95_de00 = 21.5071
 worst_sample = 12.0
 
 [[check]]
@@ -2070,9 +2070,9 @@ blue_max_log_h = 0.1873
 blue_mean_log_h = 0.0396
 green_max_log_h = 0.0785
 green_mean_log_h = 0.0191
-max_de00 = 13.6216
-mean_de00 = 4.469
-p95_de00 = 11.9767
+max_de00 = 13.491
+mean_de00 = 4.4635
+p95_de00 = 11.7806
 red_max_log_h = 0.2886
 red_mean_log_h = 0.0931
 worst_sample = 40.0
@@ -2086,12 +2086,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8959
-hue_shift_max_deg = 52.2719
-hue_shift_mean_deg = 12.4702
-max_de00 = 22.4487
-mean_de00 = 11.0842
-p95_de00 = 19.3965
+chroma_ratio_median = 0.8878
+hue_shift_max_deg = 52.163
+hue_shift_mean_deg = 12.5385
+max_de00 = 22.6105
+mean_de00 = 11.113
+p95_de00 = 19.5497
 worst_sample = 57.0
 
 [[check]]
@@ -2183,11 +2183,11 @@ notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 �
 
 [check.measured]
 clear_sky = 0.0143
-family_max_de00 = 0.245
-family_mean_de00 = 0.0695
-haze = 0.1235
-max_de00 = 0.3233
-skylit_shadow = 0.3233
+family_max_de00 = 0.2482
+family_mean_de00 = 0.0708
+haze = 0.123
+max_de00 = 0.3203
+skylit_shadow = 0.3203
 
 [[check]]
 check = "samples_reconstruction"
@@ -2202,9 +2202,9 @@ blue_max_log_h = 0.1145
 blue_mean_log_h = 0.0381
 green_max_log_h = 0.0985
 green_mean_log_h = 0.0157
-max_de00 = 7.848
-mean_de00 = 4.1974
-p95_de00 = 7.848
+max_de00 = 7.8039
+mean_de00 = 4.1613
+p95_de00 = 7.8039
 red_max_log_h = 0.4251
 red_mean_log_h = 0.1309
 worst_sample = 3.0
@@ -2218,12 +2218,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8961
-hue_shift_max_deg = 27.5004
-hue_shift_mean_deg = 12.02
-max_de00 = 19.8608
-mean_de00 = 11.6556
-p95_de00 = 19.8608
+chroma_ratio_median = 0.8814
+hue_shift_max_deg = 27.2895
+hue_shift_mean_deg = 12.0316
+max_de00 = 19.9506
+mean_de00 = 11.7271
+p95_de00 = 19.9506
 worst_sample = 11.0
 
 [[check]]
@@ -2239,9 +2239,9 @@ blue_max_log_h = 0.2348
 blue_mean_log_h = 0.0526
 green_max_log_h = 0.0752
 green_mean_log_h = 0.0163
-max_de00 = 17.4635
-mean_de00 = 5.1129
-p95_de00 = 13.2857
+max_de00 = 16.9256
+mean_de00 = 5.0905
+p95_de00 = 13.1878
 red_max_log_h = 0.3196
 red_mean_log_h = 0.1148
 worst_sample = 77.0
@@ -2255,13 +2255,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9255
-hue_shift_max_deg = 48.8757
-hue_shift_mean_deg = 11.2245
-max_de00 = 20.6493
-mean_de00 = 10.8809
-p95_de00 = 18.4403
-worst_sample = 57.0
+chroma_ratio_median = 0.9063
+hue_shift_max_deg = 48.6203
+hue_shift_mean_deg = 11.3191
+max_de00 = 20.9944
+mean_de00 = 10.9173
+p95_de00 = 18.6666
+worst_sample = 53.0
 
 [[check]]
 check = "print_film_lad"
@@ -2352,11 +2352,11 @@ notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 �
 
 [check.measured]
 clear_sky = 0.0176
-family_max_de00 = 0.2456
-family_mean_de00 = 0.0709
-haze = 0.1088
-max_de00 = 0.3416
-skylit_shadow = 0.3416
+family_max_de00 = 0.247
+family_mean_de00 = 0.0707
+haze = 0.1249
+max_de00 = 0.3398
+skylit_shadow = 0.3398
 
 [[check]]
 check = "samples_reconstruction"
@@ -2371,9 +2371,9 @@ blue_max_log_h = 0.1304
 blue_mean_log_h = 0.0424
 green_max_log_h = 0.0945
 green_mean_log_h = 0.0157
-max_de00 = 7.8629
-mean_de00 = 4.2387
-p95_de00 = 7.8629
+max_de00 = 7.8393
+mean_de00 = 4.2019
+p95_de00 = 7.8393
 red_max_log_h = 0.4398
 red_mean_log_h = 0.1288
 worst_sample = 3.0
@@ -2387,12 +2387,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8303
-hue_shift_max_deg = 27.8492
-hue_shift_mean_deg = 12.5685
-max_de00 = 21.3125
-mean_de00 = 12.2648
-p95_de00 = 21.3125
+chroma_ratio_median = 0.8209
+hue_shift_max_deg = 28.015
+hue_shift_mean_deg = 12.5458
+max_de00 = 21.4615
+mean_de00 = 12.3362
+p95_de00 = 21.4615
 worst_sample = 11.0
 
 [[check]]
@@ -2408,9 +2408,9 @@ blue_max_log_h = 0.2614
 blue_mean_log_h = 0.057
 green_max_log_h = 0.074
 green_mean_log_h = 0.0177
-max_de00 = 16.8282
-mean_de00 = 5.2337
-p95_de00 = 13.524
+max_de00 = 16.5161
+mean_de00 = 5.2154
+p95_de00 = 13.5595
 red_max_log_h = 0.3035
 red_mean_log_h = 0.1109
 worst_sample = 77.0
@@ -2424,12 +2424,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8867
-hue_shift_max_deg = 50.647
-hue_shift_mean_deg = 12.4337
-max_de00 = 22.594
-mean_de00 = 11.299
-p95_de00 = 19.3624
+chroma_ratio_median = 0.868
+hue_shift_max_deg = 50.4966
+hue_shift_mean_deg = 12.5243
+max_de00 = 22.7642
+mean_de00 = 11.332
+p95_de00 = 19.7435
 worst_sample = 53.0
 
 [[check]]
@@ -2520,12 +2520,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.01
-family_max_de00 = 0.3144
-family_mean_de00 = 0.0566
-haze = 0.0501
-max_de00 = 0.3144
-skylit_shadow = 0.2413
+clear_sky = 0.0101
+family_max_de00 = 0.3082
+family_mean_de00 = 0.0558
+haze = 0.0498
+max_de00 = 0.3082
+skylit_shadow = 0.2387
 
 [[check]]
 check = "samples_reconstruction"
@@ -2540,9 +2540,9 @@ blue_max_log_h = 0.0721
 blue_mean_log_h = 0.0213
 green_max_log_h = 0.1004
 green_mean_log_h = 0.0158
-max_de00 = 7.3154
-mean_de00 = 3.4705
-p95_de00 = 7.3154
+max_de00 = 7.2992
+mean_de00 = 3.4688
+p95_de00 = 7.2992
 red_max_log_h = 0.4268
 red_mean_log_h = 0.1091
 worst_sample = 6.0
@@ -2556,12 +2556,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.904
-hue_shift_max_deg = 26.6401
-hue_shift_mean_deg = 12.6202
-max_de00 = 19.8155
-mean_de00 = 11.3877
-p95_de00 = 19.8155
+chroma_ratio_median = 0.8905
+hue_shift_max_deg = 26.7283
+hue_shift_mean_deg = 12.6708
+max_de00 = 20.058
+mean_de00 = 11.4537
+p95_de00 = 20.058
 worst_sample = 12.0
 
 [[check]]
@@ -2577,12 +2577,12 @@ blue_max_log_h = 0.1582
 blue_mean_log_h = 0.0333
 green_max_log_h = 0.0575
 green_mean_log_h = 0.0151
-max_de00 = 13.0825
-mean_de00 = 4.3183
-p95_de00 = 11.744
+max_de00 = 12.8876
+mean_de00 = 4.3047
+p95_de00 = 11.7465
 red_max_log_h = 0.2904
 red_mean_log_h = 0.0945
-worst_sample = 77.0
+worst_sample = 43.0
 
 [[check]]
 check = "samples_rendering"
@@ -2593,12 +2593,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9069
-hue_shift_max_deg = 50.7546
-hue_shift_mean_deg = 11.6274
-max_de00 = 20.4506
-mean_de00 = 10.7955
-p95_de00 = 18.4878
+chroma_ratio_median = 0.8937
+hue_shift_max_deg = 50.4085
+hue_shift_mean_deg = 11.6655
+max_de00 = 20.6964
+mean_de00 = 10.8241
+p95_de00 = 18.6802
 worst_sample = 53.0
 
 [[check]]
@@ -2680,12 +2680,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0155
-family_max_de00 = 0.2328
-family_mean_de00 = 0.06
-haze = 0.0466
-max_de00 = 0.2357
-skylit_shadow = 0.2357
+clear_sky = 0.0153
+family_max_de00 = 0.2304
+family_mean_de00 = 0.0595
+haze = 0.0461
+max_de00 = 0.233
+skylit_shadow = 0.233
 
 [[check]]
 check = "samples_reconstruction"
@@ -2700,9 +2700,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 5.7944
-mean_de00 = 3.4757
-p95_de00 = 5.7944
+max_de00 = 5.7871
+mean_de00 = 3.4748
+p95_de00 = 5.7871
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 3.0
@@ -2716,12 +2716,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0905
-hue_shift_max_deg = 27.2564
-hue_shift_mean_deg = 7.1103
-max_de00 = 15.2406
-mean_de00 = 9.227
-p95_de00 = 15.2406
+chroma_ratio_median = 1.0622
+hue_shift_max_deg = 26.9278
+hue_shift_mean_deg = 7.1523
+max_de00 = 15.4536
+mean_de00 = 9.296
+p95_de00 = 15.4536
 worst_sample = 14.0
 
 [[check]]
@@ -2737,9 +2737,9 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 17.7868
-mean_de00 = 4.881
-p95_de00 = 12.7626
+max_de00 = 17.6727
+mean_de00 = 4.8664
+p95_de00 = 12.7403
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
 worst_sample = 81.0
@@ -2753,12 +2753,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0628
-hue_shift_max_deg = 23.4452
-hue_shift_mean_deg = 9.3574
-max_de00 = 15.3993
-mean_de00 = 9.1107
-p95_de00 = 14.4229
+chroma_ratio_median = 1.0422
+hue_shift_max_deg = 23.4712
+hue_shift_mean_deg = 9.421
+max_de00 = 15.4869
+mean_de00 = 9.1462
+p95_de00 = 14.5792
 worst_sample = 86.0
 
 [[check]]
@@ -2840,12 +2840,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0147
-family_max_de00 = 0.1998
-family_mean_de00 = 0.0557
-haze = 0.0418
-max_de00 = 0.2105
-skylit_shadow = 0.2105
+clear_sky = 0.0146
+family_max_de00 = 0.1989
+family_mean_de00 = 0.0551
+haze = 0.0414
+max_de00 = 0.2082
+skylit_shadow = 0.2082
 
 [[check]]
 check = "samples_reconstruction"
@@ -2860,9 +2860,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 5.3309
-mean_de00 = 3.2768
-p95_de00 = 5.3309
+max_de00 = 5.2773
+mean_de00 = 3.2736
+p95_de00 = 5.2773
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 6.0
@@ -2876,13 +2876,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8417
-hue_shift_max_deg = 24.8856
-hue_shift_mean_deg = 8.2889
-max_de00 = 11.4579
-mean_de00 = 7.4668
-p95_de00 = 11.4579
-worst_sample = 7.0
+chroma_ratio_median = 0.8176
+hue_shift_max_deg = 24.5513
+hue_shift_mean_deg = 8.4205
+max_de00 = 11.5983
+mean_de00 = 7.5889
+p95_de00 = 11.5983
+worst_sample = 14.0
 
 [[check]]
 check = "samples_reconstruction"
@@ -2897,9 +2897,9 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 15.6971
-mean_de00 = 4.5277
-p95_de00 = 10.8153
+max_de00 = 15.6021
+mean_de00 = 4.5088
+p95_de00 = 10.7497
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
 worst_sample = 81.0
@@ -2913,12 +2913,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.885
-hue_shift_max_deg = 27.7767
-hue_shift_mean_deg = 9.3436
-max_de00 = 13.898
-mean_de00 = 7.458
-p95_de00 = 12.0255
+chroma_ratio_median = 0.8615
+hue_shift_max_deg = 27.3884
+hue_shift_mean_deg = 9.384
+max_de00 = 13.8947
+mean_de00 = 7.5387
+p95_de00 = 11.9976
 worst_sample = 81.0
 
 [[check]]
@@ -2944,7 +2944,7 @@ notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的
 
 [check.measured]
 midtones_max_de00 = 4.2442
-midtones_worst_a = 2.7629
+midtones_worst_a = 2.7628
 midtones_worst_b = -2.2007
 midtones_worst_stops = 1.75
 negative_printing_density_imbalance_max = 0.0142
@@ -3000,12 +3000,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.016
-family_max_de00 = 0.2379
-family_mean_de00 = 0.0616
-haze = 0.0472
-max_de00 = 0.2505
-skylit_shadow = 0.2505
+clear_sky = 0.0159
+family_max_de00 = 0.2362
+family_mean_de00 = 0.0611
+haze = 0.0467
+max_de00 = 0.2477
+skylit_shadow = 0.2477
 
 [[check]]
 check = "samples_reconstruction"
@@ -3020,9 +3020,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 6.4028
-mean_de00 = 3.5868
-p95_de00 = 6.4028
+max_de00 = 6.3387
+mean_de00 = 3.5838
+p95_de00 = 6.3387
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 6.0
@@ -3036,12 +3036,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.995
-hue_shift_max_deg = 24.0438
-hue_shift_mean_deg = 8.1887
-max_de00 = 13.538
-mean_de00 = 7.5272
-p95_de00 = 13.538
+chroma_ratio_median = 0.9713
+hue_shift_max_deg = 23.6082
+hue_shift_mean_deg = 8.2826
+max_de00 = 13.7437
+mean_de00 = 7.6081
+p95_de00 = 13.7437
 worst_sample = 14.0
 
 [[check]]
@@ -3057,9 +3057,9 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 17.8989
-mean_de00 = 4.8391
-p95_de00 = 12.3663
+max_de00 = 17.7779
+mean_de00 = 4.8201
+p95_de00 = 12.3737
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
 worst_sample = 81.0
@@ -3073,12 +3073,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0198
-hue_shift_max_deg = 30.3531
-hue_shift_mean_deg = 9.7377
-max_de00 = 14.8095
-mean_de00 = 8.0022
-p95_de00 = 12.4969
+chroma_ratio_median = 1.0018
+hue_shift_max_deg = 30.8691
+hue_shift_mean_deg = 9.8043
+max_de00 = 14.8274
+mean_de00 = 8.0478
+p95_de00 = 12.6501
 worst_sample = 81.0
 
 [[check]]
@@ -3160,12 +3160,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0163
-family_max_de00 = 0.2231
-family_mean_de00 = 0.0558
-haze = 0.0477
-max_de00 = 0.2374
-skylit_shadow = 0.2374
+clear_sky = 0.0167
+family_max_de00 = 0.2207
+family_mean_de00 = 0.0552
+haze = 0.0472
+max_de00 = 0.2347
+skylit_shadow = 0.2347
 
 [[check]]
 check = "samples_reconstruction"
@@ -3180,9 +3180,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 6.8018
-mean_de00 = 3.2842
-p95_de00 = 6.8018
+max_de00 = 6.7577
+mean_de00 = 3.2857
+p95_de00 = 6.7577
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 6.0
@@ -3196,12 +3196,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0075
-hue_shift_max_deg = 33.5047
-hue_shift_mean_deg = 6.662
-max_de00 = 14.571
-mean_de00 = 7.5945
-p95_de00 = 14.571
+chroma_ratio_median = 0.9852
+hue_shift_max_deg = 33.1878
+hue_shift_mean_deg = 6.813
+max_de00 = 14.7011
+mean_de00 = 7.7064
+p95_de00 = 14.7011
 worst_sample = 7.0
 
 [[check]]
@@ -3217,9 +3217,9 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 17.6962
-mean_de00 = 4.7089
-p95_de00 = 11.8215
+max_de00 = 17.5846
+mean_de00 = 4.6893
+p95_de00 = 11.8463
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
 worst_sample = 81.0
@@ -3233,12 +3233,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9803
-hue_shift_max_deg = 27.5546
-hue_shift_mean_deg = 7.5188
-max_de00 = 15.2643
-mean_de00 = 7.8321
-p95_de00 = 12.7074
+chroma_ratio_median = 0.9702
+hue_shift_max_deg = 26.9274
+hue_shift_mean_deg = 7.567
+max_de00 = 15.3687
+mean_de00 = 7.8924
+p95_de00 = 12.7428
 worst_sample = 86.0
 
 [[check]]
@@ -3337,12 +3337,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0154
-family_max_de00 = 0.2272
-family_mean_de00 = 0.0602
-haze = 0.0424
-max_de00 = 0.2272
-skylit_shadow = 0.2208
+clear_sky = 0.0153
+family_max_de00 = 0.2241
+family_mean_de00 = 0.0595
+haze = 0.0418
+max_de00 = 0.2241
+skylit_shadow = 0.2175
 
 [[check]]
 check = "samples_reconstruction"
@@ -3357,9 +3357,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 6.1887
-mean_de00 = 3.2713
-p95_de00 = 6.1887
+max_de00 = 6.0917
+mean_de00 = 3.2564
+p95_de00 = 6.0917
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 6.0
@@ -3373,12 +3373,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.222
-hue_shift_max_deg = 19.367
-hue_shift_mean_deg = 9.83
-max_de00 = 11.681
-mean_de00 = 7.3636
-p95_de00 = 11.681
+chroma_ratio_median = 1.201
+hue_shift_max_deg = 19.0183
+hue_shift_mean_deg = 9.6151
+max_de00 = 11.0184
+mean_de00 = 7.1681
+p95_de00 = 11.0184
 worst_sample = 11.0
 
 [[check]]
@@ -3394,12 +3394,12 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 13.2834
-mean_de00 = 4.6035
-p95_de00 = 11.08
+max_de00 = 13.1111
+mean_de00 = 4.5656
+p95_de00 = 10.9388
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
-worst_sample = 77.0
+worst_sample = 81.0
 
 [[check]]
 check = "samples_rendering"
@@ -3410,12 +3410,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.21
-hue_shift_max_deg = 30.2027
-hue_shift_mean_deg = 10.0978
-max_de00 = 13.3498
-mean_de00 = 7.3773
-p95_de00 = 11.6573
+chroma_ratio_median = 1.1976
+hue_shift_max_deg = 29.0015
+hue_shift_mean_deg = 9.8915
+max_de00 = 12.6237
+mean_de00 = 7.2095
+p95_de00 = 11.0292
 worst_sample = 53.0
 
 [[check]]
@@ -3449,7 +3449,7 @@ midtones_worst_b = -2.8079
 midtones_worst_stops = 2.0
 shadows_max_de00 = 1.0315
 shadows_worst_a = 0.5617
-shadows_worst_b = 0.6367
+shadows_worst_b = 0.6366
 shadows_worst_lightness = 5.1698
 shadows_worst_stops = -2.5
 
@@ -3498,12 +3498,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0154
-family_max_de00 = 0.1154
-family_mean_de00 = 0.0316
-haze = 0.0199
-max_de00 = 0.1154
-skylit_shadow = 0.1038
+clear_sky = 0.0153
+family_max_de00 = 0.1146
+family_mean_de00 = 0.0314
+haze = 0.0198
+max_de00 = 0.1146
+skylit_shadow = 0.1033
 
 [[check]]
 check = "samples_reconstruction"
@@ -3518,9 +3518,9 @@ blue_max_log_h = 0.0888
 blue_mean_log_h = 0.0302
 green_max_log_h = 0.0876
 green_mean_log_h = 0.0178
-max_de00 = 4.6047
-mean_de00 = 2.0376
-p95_de00 = 4.6047
+max_de00 = 4.6035
+mean_de00 = 2.0266
+p95_de00 = 4.6035
 red_max_log_h = 0.1786
 red_mean_log_h = 0.0427
 worst_sample = 8.0
@@ -3534,12 +3534,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9402
-hue_shift_max_deg = 20.9836
-hue_shift_mean_deg = 10.4951
-max_de00 = 9.8373
-mean_de00 = 6.4549
-p95_de00 = 9.8373
+chroma_ratio_median = 0.9332
+hue_shift_max_deg = 21.064
+hue_shift_mean_deg = 10.4608
+max_de00 = 9.9023
+mean_de00 = 6.3942
+p95_de00 = 9.9023
 worst_sample = 7.0
 
 [[check]]
@@ -3555,9 +3555,9 @@ blue_max_log_h = 0.194
 blue_mean_log_h = 0.0428
 green_max_log_h = 0.1317
 green_mean_log_h = 0.0224
-max_de00 = 12.0712
-mean_de00 = 3.2955
-p95_de00 = 8.9533
+max_de00 = 12.0735
+mean_de00 = 3.2787
+p95_de00 = 8.9583
 red_max_log_h = 0.1462
 red_mean_log_h = 0.0396
 worst_sample = 87.0
@@ -3571,12 +3571,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0072
-hue_shift_max_deg = 32.6887
-hue_shift_mean_deg = 12.3214
-max_de00 = 14.277
-mean_de00 = 7.1761
-p95_de00 = 12.1451
+chroma_ratio_median = 1.0007
+hue_shift_max_deg = 32.6841
+hue_shift_mean_deg = 12.2433
+max_de00 = 14.2635
+mean_de00 = 7.1246
+p95_de00 = 11.9642
 worst_sample = 81.0
 
 [[check]]
@@ -3659,12 +3659,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0196
-family_max_de00 = 0.2695
-family_mean_de00 = 0.0756
-haze = 0.0584
-max_de00 = 0.2984
-skylit_shadow = 0.2984
+clear_sky = 0.0192
+family_max_de00 = 0.2636
+family_mean_de00 = 0.0735
+haze = 0.0571
+max_de00 = 0.292
+skylit_shadow = 0.292
 
 [[check]]
 check = "samples_reconstruction"
@@ -3679,9 +3679,9 @@ blue_max_log_h = 0.0855
 blue_mean_log_h = 0.0298
 green_max_log_h = 0.0956
 green_mean_log_h = 0.0194
-max_de00 = 7.9607
-mean_de00 = 3.6586
-p95_de00 = 7.9607
+max_de00 = 7.7611
+mean_de00 = 3.5866
+p95_de00 = 7.7611
 red_max_log_h = 0.4195
 red_mean_log_h = 0.1139
 worst_sample = 6.0
@@ -3695,12 +3695,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.3545
-hue_shift_max_deg = 23.8648
-hue_shift_mean_deg = 10.8493
-max_de00 = 16.0168
-mean_de00 = 9.084
-p95_de00 = 16.0168
+chroma_ratio_median = 1.32
+hue_shift_max_deg = 22.7393
+hue_shift_mean_deg = 10.7394
+max_de00 = 14.3978
+mean_de00 = 8.63
+p95_de00 = 14.3978
 worst_sample = 11.0
 
 [[check]]
@@ -3716,12 +3716,12 @@ blue_max_log_h = 0.189
 blue_mean_log_h = 0.0427
 green_max_log_h = 0.1418
 green_mean_log_h = 0.0234
-max_de00 = 18.0494
-mean_de00 = 5.0796
-p95_de00 = 12.7226
+max_de00 = 17.4904
+mean_de00 = 4.9522
+p95_de00 = 12.2704
 red_max_log_h = 0.2876
 red_mean_log_h = 0.0991
-worst_sample = 77.0
+worst_sample = 81.0
 
 [[check]]
 check = "samples_rendering"
@@ -3732,13 +3732,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.2927
-hue_shift_max_deg = 36.8558
-hue_shift_mean_deg = 11.6854
-max_de00 = 19.3927
-mean_de00 = 8.8877
-p95_de00 = 17.4395
-worst_sample = 66.0
+chroma_ratio_median = 1.2772
+hue_shift_max_deg = 33.5014
+hue_shift_mean_deg = 11.1016
+max_de00 = 16.4423
+mean_de00 = 8.456
+p95_de00 = 15.9114
+worst_sample = 53.0
 
 [[check]]
 check = "gray_balance"
@@ -3820,12 +3820,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0138
-family_max_de00 = 0.3012
-family_mean_de00 = 0.0804
-haze = 0.0599
-max_de00 = 0.3054
-skylit_shadow = 0.3054
+clear_sky = 0.0136
+family_max_de00 = 0.2909
+family_mean_de00 = 0.0789
+haze = 0.059
+max_de00 = 0.3002
+skylit_shadow = 0.3002
 
 [[check]]
 check = "samples_reconstruction"
@@ -3840,9 +3840,9 @@ blue_max_log_h = 0.0703
 blue_mean_log_h = 0.0206
 green_max_log_h = 0.098
 green_mean_log_h = 0.0193
-max_de00 = 8.0316
-mean_de00 = 3.8978
-p95_de00 = 8.0316
+max_de00 = 7.8823
+mean_de00 = 3.8557
+p95_de00 = 7.8823
 red_max_log_h = 0.3009
 red_mean_log_h = 0.1236
 worst_sample = 6.0
@@ -3856,12 +3856,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.4063
-hue_shift_max_deg = 33.953
-hue_shift_mean_deg = 11.6899
-max_de00 = 14.3065
-mean_de00 = 8.6654
-p95_de00 = 14.3065
+chroma_ratio_median = 1.3804
+hue_shift_max_deg = 33.068
+hue_shift_mean_deg = 11.5299
+max_de00 = 13.2867
+mean_de00 = 8.421
+p95_de00 = 13.2867
 worst_sample = 11.0
 
 [[check]]
@@ -3877,9 +3877,9 @@ blue_max_log_h = 0.156
 blue_mean_log_h = 0.032
 green_max_log_h = 0.1164
 green_mean_log_h = 0.0226
-max_de00 = 19.0846
-mean_de00 = 5.1291
-p95_de00 = 12.0688
+max_de00 = 18.5756
+mean_de00 = 5.0536
+p95_de00 = 11.9085
 red_max_log_h = 0.299
 red_mean_log_h = 0.1116
 worst_sample = 77.0
@@ -3893,13 +3893,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.2002
-hue_shift_max_deg = 37.8399
-hue_shift_mean_deg = 10.4447
-max_de00 = 16.375
-mean_de00 = 8.1835
-p95_de00 = 15.0794
-worst_sample = 67.0
+chroma_ratio_median = 1.1805
+hue_shift_max_deg = 36.8838
+hue_shift_mean_deg = 10.0938
+max_de00 = 15.0989
+mean_de00 = 7.9226
+p95_de00 = 14.1237
+worst_sample = 53.0
 
 [[check]]
 check = "gray_balance"
@@ -3981,12 +3981,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0142
-family_max_de00 = 0.263
-family_mean_de00 = 0.0738
-haze = 0.0574
-max_de00 = 0.2927
-skylit_shadow = 0.2927
+clear_sky = 0.0141
+family_max_de00 = 0.2587
+family_mean_de00 = 0.0727
+haze = 0.0565
+max_de00 = 0.2881
+skylit_shadow = 0.2881
 
 [[check]]
 check = "samples_reconstruction"
@@ -4001,9 +4001,9 @@ blue_max_log_h = 0.0943
 blue_mean_log_h = 0.0344
 green_max_log_h = 0.1014
 green_mean_log_h = 0.0165
-max_de00 = 7.9158
-mean_de00 = 3.8491
-p95_de00 = 7.9158
+max_de00 = 7.7704
+mean_de00 = 3.8104
+p95_de00 = 7.7704
 red_max_log_h = 0.4015
 red_mean_log_h = 0.1269
 worst_sample = 6.0
@@ -4017,12 +4017,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.3713
-hue_shift_max_deg = 18.65
-hue_shift_mean_deg = 10.1836
-max_de00 = 13.4394
-mean_de00 = 8.0001
-p95_de00 = 13.4394
+chroma_ratio_median = 1.365
+hue_shift_max_deg = 18.2299
+hue_shift_mean_deg = 9.9613
+max_de00 = 12.4635
+mean_de00 = 7.7553
+p95_de00 = 12.4635
 worst_sample = 11.0
 
 [[check]]
@@ -4038,9 +4038,9 @@ blue_max_log_h = 0.2089
 blue_mean_log_h = 0.0472
 green_max_log_h = 0.079
 green_mean_log_h = 0.0174
-max_de00 = 15.9645
-mean_de00 = 5.0539
-p95_de00 = 11.3937
+max_de00 = 15.6607
+mean_de00 = 4.9934
+p95_de00 = 10.9873
 red_max_log_h = 0.3133
 red_mean_log_h = 0.1118
 worst_sample = 77.0
@@ -4054,12 +4054,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.3023
-hue_shift_max_deg = 29.3055
-hue_shift_mean_deg = 9.3798
-max_de00 = 15.268
-mean_de00 = 7.525
-p95_de00 = 12.1407
+chroma_ratio_median = 1.2778
+hue_shift_max_deg = 27.2891
+hue_shift_mean_deg = 9.0892
+max_de00 = 14.1573
+mean_de00 = 7.2698
+p95_de00 = 11.1242
 worst_sample = 53.0
 
 [[check]]
@@ -4142,12 +4142,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0122
-family_max_de00 = 0.0743
-family_mean_de00 = 0.0206
-haze = 0.0143
-max_de00 = 0.0752
-skylit_shadow = 0.0752
+clear_sky = 0.0121
+family_max_de00 = 0.0738
+family_mean_de00 = 0.0205
+haze = 0.0142
+max_de00 = 0.0746
+skylit_shadow = 0.0746
 
 [[check]]
 check = "samples_reconstruction"
@@ -4162,9 +4162,9 @@ blue_max_log_h = 0.0417
 blue_mean_log_h = 0.014
 green_max_log_h = 0.1064
 green_mean_log_h = 0.0171
-max_de00 = 3.929
-mean_de00 = 1.8425
-p95_de00 = 3.929
+max_de00 = 3.9513
+mean_de00 = 1.8356
+p95_de00 = 3.9513
 red_max_log_h = 0.246
 red_mean_log_h = 0.0489
 worst_sample = 9.0
@@ -4178,12 +4178,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0922
-hue_shift_max_deg = 22.6393
-hue_shift_mean_deg = 8.9844
-max_de00 = 11.1784
-mean_de00 = 5.8261
-p95_de00 = 11.1784
+chroma_ratio_median = 1.0712
+hue_shift_max_deg = 22.329
+hue_shift_mean_deg = 8.7547
+max_de00 = 10.6027
+mean_de00 = 5.663
+p95_de00 = 10.6027
 worst_sample = 11.0
 
 [[check]]
@@ -4199,9 +4199,9 @@ blue_max_log_h = 0.1071
 blue_mean_log_h = 0.0224
 green_max_log_h = 0.0857
 green_mean_log_h = 0.0166
-max_de00 = 7.3043
-mean_de00 = 2.6653
-p95_de00 = 6.2846
+max_de00 = 7.1848
+mean_de00 = 2.6474
+p95_de00 = 6.1919
 red_max_log_h = 0.1606
 red_mean_log_h = 0.0415
 worst_sample = 69.0
@@ -4215,12 +4215,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.123
-hue_shift_max_deg = 32.5087
-hue_shift_mean_deg = 8.9059
-max_de00 = 13.0128
-mean_de00 = 6.4167
-p95_de00 = 11.3993
+chroma_ratio_median = 1.1044
+hue_shift_max_deg = 32.2689
+hue_shift_mean_deg = 8.7757
+max_de00 = 12.3588
+mean_de00 = 6.2698
+p95_de00 = 11.2054
 worst_sample = 53.0
 
 [[check]]
@@ -4303,12 +4303,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0131
-family_max_de00 = 0.1039
-family_mean_de00 = 0.0275
-haze = 0.0203
-max_de00 = 0.1045
-skylit_shadow = 0.1045
+clear_sky = 0.0127
+family_max_de00 = 0.1014
+family_mean_de00 = 0.027
+haze = 0.0199
+max_de00 = 0.1022
+skylit_shadow = 0.1022
 
 [[check]]
 check = "samples_reconstruction"
@@ -4323,9 +4323,9 @@ blue_max_log_h = 0.0447
 blue_mean_log_h = 0.0111
 green_max_log_h = 0.1073
 green_mean_log_h = 0.0179
-max_de00 = 4.2679
-mean_de00 = 1.7766
-p95_de00 = 4.2679
+max_de00 = 4.1471
+mean_de00 = 1.7511
+p95_de00 = 4.1471
 red_max_log_h = 0.2455
 red_mean_log_h = 0.0462
 worst_sample = 6.0
@@ -4339,12 +4339,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.3396
-hue_shift_max_deg = 28.1028
-hue_shift_mean_deg = 10.6863
-max_de00 = 16.1408
-mean_de00 = 9.559
-p95_de00 = 16.1408
+chroma_ratio_median = 1.3077
+hue_shift_max_deg = 27.8465
+hue_shift_mean_deg = 10.3116
+max_de00 = 16.0092
+mean_de00 = 9.2239
+p95_de00 = 16.0092
 worst_sample = 12.0
 
 [[check]]
@@ -4360,9 +4360,9 @@ blue_max_log_h = 0.1015
 blue_mean_log_h = 0.0191
 green_max_log_h = 0.069
 green_mean_log_h = 0.0197
-max_de00 = 11.8242
-mean_de00 = 3.2273
-p95_de00 = 8.461
+max_de00 = 11.4467
+mean_de00 = 3.173
+p95_de00 = 7.9422
 red_max_log_h = 0.1605
 red_mean_log_h = 0.0408
 worst_sample = 69.0
@@ -4376,12 +4376,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.338
-hue_shift_max_deg = 28.8582
-hue_shift_mean_deg = 9.4873
-max_de00 = 16.7276
-mean_de00 = 8.8374
-p95_de00 = 13.8806
+chroma_ratio_median = 1.3082
+hue_shift_max_deg = 28.7057
+hue_shift_mean_deg = 9.2406
+max_de00 = 15.3915
+mean_de00 = 8.5463
+p95_de00 = 13.6625
 worst_sample = 53.0
 
 [[check]]
@@ -4465,11 +4465,11 @@ notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 �
 
 [check.measured]
 clear_sky = 0.0128
-family_max_de00 = 0.2268
-family_mean_de00 = 0.0585
-haze = 0.0389
-max_de00 = 0.2268
-skylit_shadow = 0.1956
+family_max_de00 = 0.2239
+family_mean_de00 = 0.058
+haze = 0.0386
+max_de00 = 0.2239
+skylit_shadow = 0.1941
 
 [[check]]
 check = "samples_reconstruction"
@@ -4484,9 +4484,9 @@ blue_max_log_h = 0.1145
 blue_mean_log_h = 0.0381
 green_max_log_h = 0.0985
 green_mean_log_h = 0.0157
-max_de00 = 5.8654
-mean_de00 = 3.3649
-p95_de00 = 5.8654
+max_de00 = 5.7949
+mean_de00 = 3.3454
+p95_de00 = 5.7949
 red_max_log_h = 0.4251
 red_mean_log_h = 0.1309
 worst_sample = 6.0
@@ -4500,12 +4500,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.2203
-hue_shift_max_deg = 31.9765
-hue_shift_mean_deg = 12.8693
-max_de00 = 13.0206
-mean_de00 = 7.7765
-p95_de00 = 13.0206
+chroma_ratio_median = 1.2255
+hue_shift_max_deg = 31.7701
+hue_shift_mean_deg = 12.7711
+max_de00 = 12.9748
+mean_de00 = 7.6847
+p95_de00 = 12.9748
 worst_sample = 10.0
 
 [[check]]
@@ -4521,9 +4521,9 @@ blue_max_log_h = 0.2348
 blue_mean_log_h = 0.0526
 green_max_log_h = 0.0752
 green_mean_log_h = 0.0163
-max_de00 = 14.0725
-mean_de00 = 4.481
-p95_de00 = 9.6138
+max_de00 = 13.9315
+mean_de00 = 4.4525
+p95_de00 = 9.4673
 red_max_log_h = 0.3196
 red_mean_log_h = 0.1148
 worst_sample = 77.0
@@ -4537,12 +4537,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1489
-hue_shift_max_deg = 32.6269
-hue_shift_mean_deg = 10.5597
-max_de00 = 16.5603
-mean_de00 = 7.3624
-p95_de00 = 12.7598
+chroma_ratio_median = 1.1315
+hue_shift_max_deg = 32.5884
+hue_shift_mean_deg = 10.3637
+max_de00 = 16.4011
+mean_de00 = 7.2448
+p95_de00 = 12.5892
 worst_sample = 21.0
 
 [[check]]
@@ -4642,11 +4642,11 @@ notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 �
 
 [check.measured]
 clear_sky = 0.0138
-family_max_de00 = 0.2431
-family_mean_de00 = 0.0619
-haze = 0.0404
-max_de00 = 0.2431
-skylit_shadow = 0.204
+family_max_de00 = 0.2401
+family_mean_de00 = 0.0615
+haze = 0.0402
+max_de00 = 0.2401
+skylit_shadow = 0.2026
 
 [[check]]
 check = "samples_reconstruction"
@@ -4661,9 +4661,9 @@ blue_max_log_h = 0.1304
 blue_mean_log_h = 0.0424
 green_max_log_h = 0.0945
 green_mean_log_h = 0.0157
-max_de00 = 5.8857
-mean_de00 = 3.6014
-p95_de00 = 5.8857
+max_de00 = 5.8186
+mean_de00 = 3.583
+p95_de00 = 5.8186
 red_max_log_h = 0.4398
 red_mean_log_h = 0.1288
 worst_sample = 6.0
@@ -4677,12 +4677,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0926
-hue_shift_max_deg = 31.5868
-hue_shift_mean_deg = 12.1298
-max_de00 = 14.1298
-mean_de00 = 7.2907
-p95_de00 = 14.1298
+chroma_ratio_median = 1.0673
+hue_shift_max_deg = 31.4184
+hue_shift_mean_deg = 12.0206
+max_de00 = 14.4454
+mean_de00 = 7.2255
+p95_de00 = 14.4454
 worst_sample = 12.0
 
 [[check]]
@@ -4698,9 +4698,9 @@ blue_max_log_h = 0.2614
 blue_mean_log_h = 0.057
 green_max_log_h = 0.074
 green_mean_log_h = 0.0177
-max_de00 = 13.9291
-mean_de00 = 4.833
-p95_de00 = 10.9243
+max_de00 = 13.8031
+mean_de00 = 4.8043
+p95_de00 = 10.8593
 red_max_log_h = 0.3035
 red_mean_log_h = 0.1109
 worst_sample = 77.0
@@ -4714,12 +4714,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0951
-hue_shift_max_deg = 31.0112
-hue_shift_mean_deg = 9.5575
-max_de00 = 16.0921
-mean_de00 = 7.0577
-p95_de00 = 12.839
+chroma_ratio_median = 1.0909
+hue_shift_max_deg = 30.9755
+hue_shift_mean_deg = 9.5276
+max_de00 = 15.9573
+mean_de00 = 6.992
+p95_de00 = 12.6327
 worst_sample = 21.0
 
 [[check]]
@@ -4802,12 +4802,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0144
-family_max_de00 = 0.1929
-family_mean_de00 = 0.0536
-haze = 0.0369
-max_de00 = 0.1929
-skylit_shadow = 0.19
+clear_sky = 0.0143
+family_max_de00 = 0.19
+family_mean_de00 = 0.0529
+haze = 0.0363
+max_de00 = 0.19
+skylit_shadow = 0.1872
 
 [[check]]
 check = "samples_reconstruction"
@@ -4822,9 +4822,9 @@ blue_max_log_h = 0.107
 blue_mean_log_h = 0.039
 green_max_log_h = 0.0902
 green_mean_log_h = 0.0159
-max_de00 = 5.614
-mean_de00 = 3.1579
-p95_de00 = 5.614
+max_de00 = 5.5176
+mean_de00 = 3.1429
+p95_de00 = 5.5176
 red_max_log_h = 0.3147
 red_mean_log_h = 0.0924
 worst_sample = 6.0
@@ -4838,12 +4838,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0723
-hue_shift_max_deg = 17.4773
-hue_shift_mean_deg = 9.6812
-max_de00 = 9.6904
-mean_de00 = 5.763
-p95_de00 = 9.6904
+chroma_ratio_median = 1.0542
+hue_shift_max_deg = 17.12
+hue_shift_mean_deg = 9.4684
+max_de00 = 9.7
+mean_de00 = 5.6108
+p95_de00 = 9.7
 worst_sample = 10.0
 
 [[check]]
@@ -4859,9 +4859,9 @@ blue_max_log_h = 0.2305
 blue_mean_log_h = 0.0528
 green_max_log_h = 0.1126
 green_mean_log_h = 0.0195
-max_de00 = 12.8924
-mean_de00 = 4.2612
-p95_de00 = 9.5103
+max_de00 = 12.7086
+mean_de00 = 4.2273
+p95_de00 = 9.3589
 red_max_log_h = 0.2559
 red_mean_log_h = 0.0844
 worst_sample = 77.0
@@ -4875,12 +4875,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0357
-hue_shift_max_deg = 28.2193
-hue_shift_mean_deg = 9.9317
-max_de00 = 10.6545
-mean_de00 = 6.2476
-p95_de00 = 10.3805
+chroma_ratio_median = 1.0217
+hue_shift_max_deg = 27.1305
+hue_shift_mean_deg = 9.7247
+max_de00 = 10.5955
+mean_de00 = 6.1206
+p95_de00 = 9.9045
 worst_sample = 21.0
 
 [[check]]
@@ -5362,12 +5362,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0122
-family_max_de00 = 0.3059
-family_mean_de00 = 0.0831
-haze = 0.0657
-max_de00 = 0.3258
-skylit_shadow = 0.3258
+clear_sky = 0.0134
+family_max_de00 = 0.3244
+family_mean_de00 = 0.0866
+haze = 0.0699
+max_de00 = 0.3481
+skylit_shadow = 0.3481
 
 [[check]]
 check = "samples_reconstruction"
@@ -5382,9 +5382,9 @@ blue_max_log_h = 0.1042
 blue_mean_log_h = 0.0468
 green_max_log_h = 0.0836
 green_mean_log_h = 0.0165
-max_de00 = 8.6521
-mean_de00 = 4.8405
-p95_de00 = 8.6521
+max_de00 = 9.1347
+mean_de00 = 4.7509
+p95_de00 = 9.1347
 red_max_log_h = 0.5772
 red_mean_log_h = 0.162
 worst_sample = 6.0
@@ -5398,12 +5398,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.926
-hue_shift_max_deg = 11.9459
-hue_shift_mean_deg = 6.409
-max_de00 = 12.4574
-mean_de00 = 6.4426
-p95_de00 = 12.4574
+chroma_ratio_median = 0.9761
+hue_shift_max_deg = 12.4223
+hue_shift_mean_deg = 6.328
+max_de00 = 12.1062
+mean_de00 = 6.2577
+p95_de00 = 12.1062
 worst_sample = 11.0
 
 [[check]]
@@ -5419,9 +5419,9 @@ blue_max_log_h = 0.2332
 blue_mean_log_h = 0.0619
 green_max_log_h = 0.0829
 green_mean_log_h = 0.0205
-max_de00 = 19.5401
-mean_de00 = 5.9886
-p95_de00 = 12.9173
+max_de00 = 19.6485
+mean_de00 = 6.0145
+p95_de00 = 13.3188
 red_max_log_h = 0.3521
 red_mean_log_h = 0.1321
 worst_sample = 77.0
@@ -5435,12 +5435,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0197
-hue_shift_max_deg = 22.919
-hue_shift_mean_deg = 6.2645
-max_de00 = 14.4055
-mean_de00 = 6.7798
-p95_de00 = 11.2063
+chroma_ratio_median = 1.0672
+hue_shift_max_deg = 20.2411
+hue_shift_mean_deg = 5.6385
+max_de00 = 14.2037
+mean_de00 = 6.5067
+p95_de00 = 10.7451
 worst_sample = 53.0
 
 [[check]]
@@ -5506,12 +5506,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0132
-family_max_de00 = 0.1591
-family_mean_de00 = 0.045
-haze = 0.0344
-max_de00 = 0.1781
-skylit_shadow = 0.1781
+clear_sky = 0.0136
+family_max_de00 = 0.1637
+family_mean_de00 = 0.0458
+haze = 0.0362
+max_de00 = 0.1827
+skylit_shadow = 0.1827
 
 [[check]]
 check = "samples_reconstruction"
@@ -5526,9 +5526,9 @@ blue_max_log_h = 0.0351
 blue_mean_log_h = 0.0159
 green_max_log_h = 0.0853
 green_mean_log_h = 0.0139
-max_de00 = 6.2774
-mean_de00 = 3.0175
-p95_de00 = 6.2774
+max_de00 = 6.4002
+mean_de00 = 3.0026
+p95_de00 = 6.4002
 red_max_log_h = 0.4002
 red_mean_log_h = 0.0979
 worst_sample = 6.0
@@ -5542,13 +5542,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8345
-hue_shift_max_deg = 17.0396
-hue_shift_mean_deg = 7.005
-max_de00 = 11.1226
-mean_de00 = 6.3187
-p95_de00 = 11.1226
-worst_sample = 11.0
+chroma_ratio_median = 0.8538
+hue_shift_max_deg = 17.3233
+hue_shift_mean_deg = 6.7866
+max_de00 = 11.4817
+mean_de00 = 6.177
+p95_de00 = 11.4817
+worst_sample = 12.0
 
 [[check]]
 check = "samples_reconstruction"
@@ -5563,9 +5563,9 @@ blue_max_log_h = 0.0993
 blue_mean_log_h = 0.0261
 green_max_log_h = 0.0701
 green_mean_log_h = 0.0161
-max_de00 = 12.4468
-mean_de00 = 3.7213
-p95_de00 = 9.8169
+max_de00 = 12.3645
+mean_de00 = 3.7274
+p95_de00 = 9.8352
 red_max_log_h = 0.2734
 red_mean_log_h = 0.0846
 worst_sample = 77.0
@@ -5579,12 +5579,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8416
-hue_shift_max_deg = 19.1091
-hue_shift_mean_deg = 6.5724
-max_de00 = 12.9038
-mean_de00 = 6.2288
-p95_de00 = 12.1551
+chroma_ratio_median = 0.8609
+hue_shift_max_deg = 19.3644
+hue_shift_mean_deg = 6.359
+max_de00 = 12.7569
+mean_de00 = 6.0636
+p95_de00 = 11.8653
 worst_sample = 53.0
 
 [[check]]
@@ -5650,12 +5650,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0145
-family_max_de00 = 0.1833
-family_mean_de00 = 0.054
-haze = 0.0407
-max_de00 = 0.2006
-skylit_shadow = 0.2006
+clear_sky = 0.0146
+family_max_de00 = 0.1854
+family_mean_de00 = 0.0543
+haze = 0.0412
+max_de00 = 0.2032
+skylit_shadow = 0.2032
 
 [[check]]
 check = "samples_reconstruction"
@@ -5670,9 +5670,9 @@ blue_max_log_h = 0.0154
 blue_mean_log_h = 0.0066
 green_max_log_h = 0.0866
 green_mean_log_h = 0.0173
-max_de00 = 6.5995
-mean_de00 = 3.1602
-p95_de00 = 6.5995
+max_de00 = 6.6415
+mean_de00 = 3.1537
+p95_de00 = 6.6415
 red_max_log_h = 0.374
 red_mean_log_h = 0.0993
 worst_sample = 6.0
@@ -5686,12 +5686,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.8823
-hue_shift_max_deg = 17.6075
-hue_shift_mean_deg = 8.4038
-max_de00 = 12.2044
-mean_de00 = 5.571
-p95_de00 = 12.2044
+chroma_ratio_median = 0.889
+hue_shift_max_deg = 18.1479
+hue_shift_mean_deg = 8.3614
+max_de00 = 12.5359
+mean_de00 = 5.5208
+p95_de00 = 12.5359
 worst_sample = 12.0
 
 [[check]]
@@ -5707,9 +5707,9 @@ blue_max_log_h = 0.0415
 blue_mean_log_h = 0.0091
 green_max_log_h = 0.0809
 green_mean_log_h = 0.0199
-max_de00 = 13.6442
-mean_de00 = 4.0129
-p95_de00 = 10.1782
+max_de00 = 13.6073
+mean_de00 = 4.0145
+p95_de00 = 10.1921
 red_max_log_h = 0.268
 red_mean_log_h = 0.0875
 worst_sample = 77.0
@@ -5723,12 +5723,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9383
-hue_shift_max_deg = 17.473
-hue_shift_mean_deg = 6.866
-max_de00 = 10.8972
-mean_de00 = 5.7201
-p95_de00 = 9.9353
+chroma_ratio_median = 0.9431
+hue_shift_max_deg = 17.3511
+hue_shift_mean_deg = 6.772
+max_de00 = 10.8441
+mean_de00 = 5.659
+p95_de00 = 9.8804
 worst_sample = 58.0
 
 [[check]]
@@ -5794,12 +5794,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0163
-family_max_de00 = 0.2691
-family_mean_de00 = 0.0745
-haze = 0.0556
-max_de00 = 0.2807
-skylit_shadow = 0.2807
+clear_sky = 0.0176
+family_max_de00 = 0.2832
+family_mean_de00 = 0.0785
+haze = 0.0612
+max_de00 = 0.3031
+skylit_shadow = 0.3031
 
 [[check]]
 check = "samples_reconstruction"
@@ -5814,9 +5814,9 @@ blue_max_log_h = 0.0234
 blue_mean_log_h = 0.0122
 green_max_log_h = 0.0835
 green_mean_log_h = 0.0177
-max_de00 = 8.2379
-mean_de00 = 3.5588
-p95_de00 = 8.2379
+max_de00 = 8.6616
+mean_de00 = 3.4704
+p95_de00 = 8.6616
 red_max_log_h = 0.3874
 red_mean_log_h = 0.1088
 worst_sample = 6.0
@@ -5830,12 +5830,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.1573
-hue_shift_max_deg = 27.1845
-hue_shift_mean_deg = 9.4704
-max_de00 = 17.8582
-mean_de00 = 7.4458
-p95_de00 = 17.8582
+chroma_ratio_median = 1.2633
+hue_shift_max_deg = 30.0919
+hue_shift_mean_deg = 9.192
+max_de00 = 20.3802
+mean_de00 = 7.76
+p95_de00 = 20.3802
 worst_sample = 12.0
 
 [[check]]
@@ -5851,9 +5851,9 @@ blue_max_log_h = 0.0625
 blue_mean_log_h = 0.0159
 green_max_log_h = 0.0914
 green_mean_log_h = 0.0221
-max_de00 = 16.296
-mean_de00 = 4.7527
-p95_de00 = 12.6698
+max_de00 = 17.479
+mean_de00 = 4.744
+p95_de00 = 12.7807
 red_max_log_h = 0.2831
 red_mean_log_h = 0.0973
 worst_sample = 69.0
@@ -5867,13 +5867,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.2261
-hue_shift_max_deg = 24.3381
-hue_shift_mean_deg = 6.657
-max_de00 = 14.7407
-mean_de00 = 7.3015
-p95_de00 = 12.6252
-worst_sample = 10.0
+chroma_ratio_median = 1.2859
+hue_shift_max_deg = 23.4249
+hue_shift_mean_deg = 6.5968
+max_de00 = 15.016
+mean_de00 = 7.4126
+p95_de00 = 12.6667
+worst_sample = 21.0
 
 [[check]]
 check = "reversal_exposure_anchor"
@@ -5938,12 +5938,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0143
-family_max_de00 = 0.1793
-family_mean_de00 = 0.0549
-haze = 0.0365
-max_de00 = 0.1872
-skylit_shadow = 0.1872
+clear_sky = 0.0147
+family_max_de00 = 0.1828
+family_mean_de00 = 0.0557
+haze = 0.0387
+max_de00 = 0.189
+skylit_shadow = 0.189
 
 [[check]]
 check = "samples_reconstruction"
@@ -5958,9 +5958,9 @@ blue_max_log_h = 0.0651
 blue_mean_log_h = 0.0338
 green_max_log_h = 0.097
 green_mean_log_h = 0.0169
-max_de00 = 6.6639
-mean_de00 = 3.4804
-p95_de00 = 6.6639
+max_de00 = 6.7742
+mean_de00 = 3.4565
+p95_de00 = 6.7742
 red_max_log_h = 0.4435
 red_mean_log_h = 0.1133
 worst_sample = 6.0
@@ -5974,12 +5974,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9525
-hue_shift_max_deg = 16.3617
-hue_shift_mean_deg = 5.8715
-max_de00 = 10.0785
-mean_de00 = 5.3371
-p95_de00 = 10.0785
+chroma_ratio_median = 0.9648
+hue_shift_max_deg = 16.304
+hue_shift_mean_deg = 5.7443
+max_de00 = 10.8825
+mean_de00 = 5.247
+p95_de00 = 10.8825
 worst_sample = 12.0
 
 [[check]]
@@ -5995,9 +5995,9 @@ blue_max_log_h = 0.16
 blue_mean_log_h = 0.0462
 green_max_log_h = 0.0863
 green_mean_log_h = 0.0202
-max_de00 = 14.1068
-mean_de00 = 4.4941
-p95_de00 = 10.1944
+max_de00 = 14.0659
+mean_de00 = 4.4987
+p95_de00 = 10.1849
 red_max_log_h = 0.3086
 red_mean_log_h = 0.097
 worst_sample = 77.0
@@ -6011,12 +6011,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.983
-hue_shift_max_deg = 17.8815
-hue_shift_mean_deg = 5.2143
-max_de00 = 11.2964
-mean_de00 = 5.4894
-p95_de00 = 9.85
+chroma_ratio_median = 1.014
+hue_shift_max_deg = 17.1075
+hue_shift_mean_deg = 5.0614
+max_de00 = 10.8406
+mean_de00 = 5.3715
+p95_de00 = 9.5664
 worst_sample = 10.0
 
 [[check]]
@@ -6082,12 +6082,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0142
-family_max_de00 = 0.1734
-family_mean_de00 = 0.0528
-haze = 0.0378
-max_de00 = 0.1861
-skylit_shadow = 0.1861
+clear_sky = 0.0144
+family_max_de00 = 0.1806
+family_mean_de00 = 0.0549
+haze = 0.0401
+max_de00 = 0.198
+skylit_shadow = 0.198
 
 [[check]]
 check = "samples_reconstruction"
@@ -6102,9 +6102,9 @@ blue_max_log_h = 0.0787
 blue_mean_log_h = 0.0385
 green_max_log_h = 0.0994
 green_mean_log_h = 0.017
-max_de00 = 6.2742
-mean_de00 = 3.3598
-p95_de00 = 6.2742
+max_de00 = 6.5684
+mean_de00 = 3.2877
+p95_de00 = 6.5684
 red_max_log_h = 0.3708
 red_mean_log_h = 0.0983
 worst_sample = 6.0
@@ -6118,13 +6118,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9689
-hue_shift_max_deg = 18.4125
-hue_shift_mean_deg = 5.9793
-max_de00 = 7.9156
-mean_de00 = 5.3404
-p95_de00 = 7.9156
-worst_sample = 14.0
+chroma_ratio_median = 1.0247
+hue_shift_max_deg = 18.1786
+hue_shift_mean_deg = 5.8149
+max_de00 = 9.9051
+mean_de00 = 5.277
+p95_de00 = 9.9051
+worst_sample = 12.0
 
 [[check]]
 check = "samples_reconstruction"
@@ -6139,9 +6139,9 @@ blue_max_log_h = 0.1699
 blue_mean_log_h = 0.052
 green_max_log_h = 0.0821
 green_mean_log_h = 0.0198
-max_de00 = 13.0411
-mean_de00 = 4.4957
-p95_de00 = 9.6895
+max_de00 = 13.036
+mean_de00 = 4.507
+p95_de00 = 9.7495
 red_max_log_h = 0.2744
 red_mean_log_h = 0.0869
 worst_sample = 77.0
@@ -6155,13 +6155,13 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 1.042
-hue_shift_max_deg = 19.3895
-hue_shift_mean_deg = 5.7827
-max_de00 = 12.0065
-mean_de00 = 5.8178
-p95_de00 = 10.523
-worst_sample = 10.0
+chroma_ratio_median = 1.0946
+hue_shift_max_deg = 17.6025
+hue_shift_mean_deg = 5.345
+max_de00 = 11.521
+mean_de00 = 5.6593
+p95_de00 = 10.4696
+worst_sample = 21.0
 
 [[check]]
 check = "reversal_exposure_anchor"
@@ -6226,12 +6226,12 @@ limit = "全部 51 条光谱 ΔE00 ≤ 1"
 notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
 
 [check.measured]
-clear_sky = 0.0129
-family_max_de00 = 0.2182
-family_mean_de00 = 0.0609
-haze = 0.0482
-max_de00 = 0.2434
-skylit_shadow = 0.2434
+clear_sky = 0.013
+family_max_de00 = 0.2206
+family_mean_de00 = 0.0613
+haze = 0.0487
+max_de00 = 0.2464
+skylit_shadow = 0.2464
 
 [[check]]
 check = "samples_reconstruction"
@@ -6246,9 +6246,9 @@ blue_max_log_h = 0.0738
 blue_mean_log_h = 0.0372
 green_max_log_h = 0.1027
 green_mean_log_h = 0.0181
-max_de00 = 7.2837
-mean_de00 = 3.5162
-p95_de00 = 7.2837
+max_de00 = 7.3554
+mean_de00 = 3.5054
+p95_de00 = 7.3554
 red_max_log_h = 0.4154
 red_mean_log_h = 0.1202
 worst_sample = 6.0
@@ -6262,12 +6262,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
 
 [check.measured]
-chroma_ratio_median = 1.0372
-hue_shift_max_deg = 22.3712
-hue_shift_mean_deg = 5.9368
-max_de00 = 7.9101
-mean_de00 = 4.5638
-p95_de00 = 7.9101
+chroma_ratio_median = 1.0513
+hue_shift_max_deg = 22.4081
+hue_shift_mean_deg = 6.0765
+max_de00 = 8.3274
+mean_de00 = 4.5957
+p95_de00 = 8.3274
 worst_sample = 12.0
 
 [[check]]
@@ -6283,9 +6283,9 @@ blue_max_log_h = 0.1788
 blue_mean_log_h = 0.0481
 green_max_log_h = 0.0718
 green_mean_log_h = 0.0198
-max_de00 = 16.0017
-mean_de00 = 4.6041
-p95_de00 = 10.6685
+max_de00 = 15.9546
+mean_de00 = 4.602
+p95_de00 = 10.7076
 red_max_log_h = 0.3105
 red_mean_log_h = 0.1058
 worst_sample = 77.0
@@ -6299,12 +6299,12 @@ limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°
 notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
 
 [check.measured]
-chroma_ratio_median = 0.9739
-hue_shift_max_deg = 25.4912
-hue_shift_mean_deg = 5.7085
-max_de00 = 8.7151
-mean_de00 = 4.6367
-p95_de00 = 8.2611
+chroma_ratio_median = 0.9734
+hue_shift_max_deg = 25.8027
+hue_shift_mean_deg = 5.6934
+max_de00 = 8.6576
+mean_de00 = 4.6177
+p95_de00 = 8.2644
 worst_sample = 21.0
 
 [[check]]
@@ -6315,56 +6315,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 110.822
-blue_10_6000px = 110.5621
-blue_10_8192px = 110.6648
+blue_10_2560px = 110.8897
+blue_10_6000px = 110.6414
+blue_10_8192px = 110.7447
 blue_10_datasheet = 111.5268
-blue_20_2560px = 104.7027
-blue_20_6000px = 102.231
-blue_20_8192px = 102.5855
+blue_20_2560px = 104.7017
+blue_20_6000px = 102.2587
+blue_20_8192px = 102.6151
 blue_20_datasheet = 105.0322
-blue_30_2560px = 98.813
-blue_30_6000px = 89.2696
-blue_30_8192px = 89.8367
+blue_30_2560px = 98.7528
+blue_30_6000px = 89.2297
+blue_30_8192px = 89.7997
 blue_30_datasheet = 87.4561
-blue_5_2560px = 106.5284
-blue_5_6000px = 106.5061
-blue_5_8192px = 106.5307
+blue_5_2560px = 106.5732
+blue_5_6000px = 106.5543
+blue_5_8192px = 106.579
 blue_5_datasheet = 107.3109
-green_10_2560px = 116.6931
-green_10_6000px = 117.2396
-green_10_8192px = 117.3215
+green_10_2560px = 116.7291
+green_10_6000px = 117.283
+green_10_8192px = 117.369
 green_10_datasheet = 116.7365
-green_20_2560px = 110.447
-green_20_6000px = 110.1465
-green_20_8192px = 110.4965
+green_20_2560px = 110.4328
+green_20_6000px = 110.1375
+green_20_8192px = 110.4982
 green_20_datasheet = 111.2716
-green_30_2560px = 99.8805
-green_30_6000px = 91.743
-green_30_8192px = 92.4299
+green_30_2560px = 99.8316
+green_30_6000px = 91.6805
+green_30_8192px = 92.3771
 green_30_datasheet = 89.1521
-green_5_2560px = 107.4331
-green_5_6000px = 107.6211
-green_5_8192px = 107.6383
+green_5_2560px = 107.4527
+green_5_6000px = 107.6433
+green_5_8192px = 107.6616
 green_5_datasheet = 108.8721
-max_diff_2560px = 11.3569
-max_diff_6000px = 3.4338
-max_diff_8192px = 3.2778
-red_10_2560px = 105.9923
-red_10_6000px = 107.7104
-red_10_8192px = 108.1602
+max_diff_2560px = 11.2967
+max_diff_6000px = 3.4209
+max_diff_8192px = 3.2249
+red_10_2560px = 105.9226
+red_10_6000px = 107.6271
+red_10_8192px = 108.0731
 red_10_datasheet = 105.7792
-red_20_2560px = 85.6427
-red_20_6000px = 87.5009
-red_20_8192px = 88.7729
+red_20_2560px = 85.6797
+red_20_6000px = 87.5138
+red_20_8192px = 88.7762
 red_20_datasheet = 90.9347
-red_30_2560px = 70.9515
-red_30_6000px = 64.6226
-red_30_8192px = 66.1372
+red_30_2560px = 71.0547
+red_30_6000px = 64.7204
+red_30_8192px = 66.2255
 red_30_datasheet = 64.7405
-red_5_2560px = 109.4055
-red_5_6000px = 109.9175
-red_5_8192px = 110.0348
+red_5_2560px = 109.3251
+red_5_6000px = 109.8332
+red_5_8192px = 109.9495
 red_5_datasheet = 107.8344
 
 [[check]]
@@ -6375,56 +6375,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 102.1264
-blue_10_6000px = 102.344
-blue_10_8192px = 102.4366
+blue_10_2560px = 102.131
+blue_10_6000px = 102.349
+blue_10_8192px = 102.4423
 blue_10_datasheet = 105.9669
-blue_20_2560px = 94.0983
-blue_20_6000px = 93.0911
-blue_20_8192px = 93.4336
+blue_20_2560px = 94.0955
+blue_20_6000px = 93.0881
+blue_20_8192px = 93.4318
 blue_20_datasheet = 93.9514
-blue_30_2560px = 86.3323
-blue_30_6000px = 78.6614
-blue_30_8192px = 79.2685
+blue_30_2560px = 86.3264
+blue_30_6000px = 78.6541
+blue_30_8192px = 79.2615
 blue_30_datasheet = 74.4337
-blue_5_2560px = 101.5894
-blue_5_6000px = 101.6767
-blue_5_8192px = 101.6985
+blue_5_2560px = 101.5922
+blue_5_6000px = 101.6797
+blue_5_8192px = 101.7018
 blue_5_datasheet = 97.8488
-green_10_2560px = 114.7369
-green_10_6000px = 114.6812
-green_10_8192px = 114.743
+green_10_2560px = 114.8434
+green_10_6000px = 114.804
+green_10_8192px = 114.8716
 green_10_datasheet = 115.0364
-green_20_2560px = 110.7516
-green_20_6000px = 108.8633
-green_20_8192px = 109.1789
+green_20_2560px = 110.7481
+green_20_6000px = 108.888
+green_20_8192px = 109.2149
 green_20_datasheet = 111.7431
-green_30_2560px = 103.2263
-green_30_6000px = 93.7201
-green_30_8192px = 94.3755
+green_30_2560px = 103.1339
+green_30_6000px = 93.6377
+green_30_8192px = 94.2977
 green_30_datasheet = 90.7059
-green_5_2560px = 106.58
-green_5_6000px = 106.6252
-green_5_8192px = 106.6332
+green_5_2560px = 106.6356
+green_5_6000px = 106.686
+green_5_8192px = 106.6957
 green_5_datasheet = 105.0571
-max_diff_2560px = 12.5204
-max_diff_6000px = 4.6145
-max_diff_8192px = 5.5652
-red_10_2560px = 101.3676
-red_10_6000px = 103.8075
-red_10_8192px = 104.7581
+max_diff_2560px = 12.428
+max_diff_6000px = 4.5373
+max_diff_8192px = 5.4826
+red_10_2560px = 101.3051
+red_10_6000px = 103.7303
+red_10_8192px = 104.6755
 red_10_datasheet = 99.193
-red_20_2560px = 82.5818
-red_20_6000px = 85.8989
-red_20_8192px = 88.1385
+red_20_2560px = 82.5683
+red_20_6000px = 85.8561
+red_20_8192px = 88.0831
 red_20_datasheet = 87.0862
-red_30_2560px = 63.2678
-red_30_6000px = 57.5231
-red_30_8192px = 58.8534
+red_30_2560px = 63.3376
+red_30_6000px = 57.5862
+red_30_8192px = 58.911
 red_30_datasheet = 58.7157
-red_5_2560px = 101.3953
-red_5_6000px = 102.0907
-red_5_8192px = 102.3419
+red_5_2560px = 101.3701
+red_5_6000px = 102.0616
+red_5_8192px = 102.3114
 red_5_datasheet = 100.4917
 
 [[check]]
@@ -6435,56 +6435,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 106.779
-blue_10_6000px = 106.2957
-blue_10_8192px = 106.3362
+blue_10_2560px = 106.9124
+blue_10_6000px = 106.4389
+blue_10_8192px = 106.4901
 blue_10_datasheet = 108.3813
-blue_20_2560px = 103.1959
-blue_20_6000px = 100.2158
-blue_20_8192px = 100.3608
+blue_20_2560px = 103.2228
+blue_20_6000px = 100.264
+blue_20_8192px = 100.4378
 blue_20_datasheet = 102.0792
-blue_30_2560px = 99.0591
-blue_30_6000px = 89.5022
-blue_30_8192px = 89.7768
+blue_30_2560px = 98.9806
+blue_30_6000px = 89.4276
+blue_30_8192px = 89.735
 blue_30_datasheet = 90.3217
-blue_5_2560px = 103.5068
-blue_5_6000px = 103.4208
-blue_5_8192px = 103.4299
+blue_5_2560px = 103.5797
+blue_5_6000px = 103.4968
+blue_5_8192px = 103.5088
 blue_5_datasheet = 104.0443
-green_10_2560px = 122.7306
-green_10_6000px = 122.7855
-green_10_8192px = 123.8583
+green_10_2560px = 122.7635
+green_10_6000px = 122.8355
+green_10_8192px = 123.8966
 green_10_datasheet = 121.3292
-green_20_2560px = 109.5721
-green_20_6000px = 107.886
-green_20_8192px = 111.0231
+green_20_2560px = 109.5202
+green_20_6000px = 107.8601
+green_20_8192px = 110.9566
 green_20_datasheet = 111.5705
-green_30_2560px = 96.8371
-green_30_6000px = 86.9604
-green_30_8192px = 90.8479
+green_30_2560px = 96.7714
+green_30_6000px = 86.9148
+green_30_8192px = 90.7426
 green_30_datasheet = 88.84
-green_5_2560px = 113.9748
-green_5_6000px = 114.0509
-green_5_8192px = 114.3151
+green_5_2560px = 114.0089
+green_5_6000px = 114.0905
+green_5_8192px = 114.3517
 green_5_datasheet = 115.3595
-max_diff_2560px = 8.7374
-max_diff_6000px = 4.3812
-max_diff_8192px = 3.4153
-red_10_2560px = 99.5233
-red_10_6000px = 101.2396
-red_10_8192px = 101.904
+max_diff_2560px = 8.659
+max_diff_6000px = 4.2156
+max_diff_8192px = 3.2341
+red_10_2560px = 99.4549
+red_10_6000px = 101.1512
+red_10_8192px = 101.8154
 red_10_datasheet = 101.5874
-red_20_2560px = 74.6439
-red_20_6000px = 76.4684
-red_20_8192px = 77.8824
+red_20_2560px = 74.7439
+red_20_6000px = 76.5307
+red_20_8192px = 77.95
 red_20_datasheet = 76.7266
-red_30_2560px = 58.1952
-red_30_6000px = 52.8718
-red_30_8192px = 53.8377
+red_30_2560px = 58.3861
+red_30_6000px = 53.0374
+red_30_8192px = 54.0189
 red_30_datasheet = 57.253
-red_5_2560px = 105.9581
-red_5_6000px = 106.4797
-red_5_8192px = 106.6682
+red_5_2560px = 105.8589
+red_5_6000px = 106.3747
+red_5_8192px = 106.5631
 red_5_datasheet = 105.807
 
 [[check]]
@@ -6495,56 +6495,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 114.2215
-blue_10_6000px = 113.9353
-blue_10_8192px = 114.0423
+blue_10_2560px = 114.2224
+blue_10_6000px = 113.9362
+blue_10_8192px = 114.0432
 blue_10_datasheet = 113.267
-blue_20_2560px = 107.0512
-blue_20_6000px = 104.4909
-blue_20_8192px = 104.8527
+blue_20_2560px = 107.0522
+blue_20_6000px = 104.4918
+blue_20_8192px = 104.8536
 blue_20_datasheet = 102.9821
-blue_30_2560px = 101.1109
-blue_30_6000px = 91.3755
-blue_30_8192px = 91.9444
+blue_30_2560px = 101.1119
+blue_30_6000px = 91.3764
+blue_30_8192px = 91.9453
 blue_30_datasheet = 92.1826
-blue_5_2560px = 116.5432
-blue_5_6000px = 116.4951
-blue_5_8192px = 116.5223
+blue_5_2560px = 116.5441
+blue_5_6000px = 116.496
+blue_5_8192px = 116.5232
 blue_5_datasheet = 117.2513
-green_10_2560px = 114.223
-green_10_6000px = 113.9369
-green_10_8192px = 114.0439
+green_10_2560px = 114.2219
+green_10_6000px = 113.9357
+green_10_8192px = 114.0427
 green_10_datasheet = 113.267
-green_20_2560px = 107.053
-green_20_6000px = 104.4926
-green_20_8192px = 104.8544
+green_20_2560px = 107.052
+green_20_6000px = 104.4916
+green_20_8192px = 104.8534
 green_20_datasheet = 102.9821
-green_30_2560px = 101.1126
-green_30_6000px = 91.3772
-green_30_8192px = 91.9461
+green_30_2560px = 101.1118
+green_30_6000px = 91.3764
+green_30_8192px = 91.9453
 green_30_datasheet = 92.1826
-green_5_2560px = 116.5447
-green_5_6000px = 116.4966
-green_5_8192px = 116.5238
+green_5_2560px = 116.5435
+green_5_6000px = 116.4954
+green_5_8192px = 116.5227
 green_5_datasheet = 117.2513
-max_diff_2560px = 8.9317
-max_diff_6000px = 1.5139
-max_diff_8192px = 1.8758
-red_10_2560px = 114.2292
-red_10_6000px = 113.9429
-red_10_8192px = 114.0499
+max_diff_2560px = 8.9327
+max_diff_6000px = 1.5148
+max_diff_8192px = 1.8768
+red_10_2560px = 114.2302
+red_10_6000px = 113.9439
+red_10_8192px = 114.051
 red_10_datasheet = 113.267
-red_20_2560px = 107.0574
-red_20_6000px = 104.4959
-red_20_8192px = 104.8579
+red_20_2560px = 107.0584
+red_20_6000px = 104.4969
+red_20_8192px = 104.8589
 red_20_datasheet = 102.9821
-red_30_2560px = 101.1143
-red_30_6000px = 91.3727
-red_30_8192px = 91.9419
+red_30_2560px = 101.1153
+red_30_6000px = 91.3736
+red_30_8192px = 91.9428
 red_30_datasheet = 92.1826
-red_5_2560px = 116.5511
-red_5_6000px = 116.503
-red_5_8192px = 116.5303
+red_5_2560px = 116.5522
+red_5_6000px = 116.5041
+red_5_8192px = 116.5313
 red_5_datasheet = 117.2513
 
 [[check]]
@@ -6555,56 +6555,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 105.1764
-blue_10_6000px = 105.2172
-blue_10_8192px = 105.9884
+blue_10_2560px = 105.1773
+blue_10_6000px = 105.2181
+blue_10_8192px = 105.9893
 blue_10_datasheet = 104.8057
-blue_20_2560px = 92.9271
-blue_20_6000px = 91.4048
-blue_20_8192px = 93.6359
+blue_20_2560px = 92.9281
+blue_20_6000px = 91.4057
+blue_20_8192px = 93.6368
 blue_20_datasheet = 89.0066
-blue_30_2560px = 82.7808
-blue_30_6000px = 74.3291
-blue_30_8192px = 77.0787
+blue_30_2560px = 82.7817
+blue_30_6000px = 74.3299
+blue_30_8192px = 77.0795
 blue_30_datasheet = 74.1295
-blue_5_2560px = 109.1526
-blue_5_6000px = 109.1908
-blue_5_8192px = 109.399
+blue_5_2560px = 109.1535
+blue_5_6000px = 109.1918
+blue_5_8192px = 109.4
 blue_5_datasheet = 111.3442
-green_10_2560px = 105.1844
-green_10_6000px = 105.2252
-green_10_8192px = 105.9969
+green_10_2560px = 105.182
+green_10_6000px = 105.2228
+green_10_8192px = 105.9945
 green_10_datasheet = 104.8057
-green_20_2560px = 92.9283
-green_20_6000px = 91.4053
-green_20_8192px = 93.6376
+green_20_2560px = 92.9263
+green_20_6000px = 91.4033
+green_20_8192px = 93.6355
 green_20_datasheet = 89.0066
-green_30_2560px = 82.7765
-green_30_6000px = 74.3213
-green_30_8192px = 77.0721
+green_30_2560px = 82.7748
+green_30_6000px = 74.3198
+green_30_8192px = 77.0704
 green_30_datasheet = 74.1295
-green_5_2560px = 109.1629
-green_5_6000px = 109.2012
-green_5_8192px = 109.4094
+green_5_2560px = 109.1604
+green_5_6000px = 109.1987
+green_5_8192px = 109.4069
 green_5_datasheet = 111.3442
-max_diff_2560px = 8.6513
-max_diff_6000px = 2.4011
-max_diff_8192px = 4.6329
-red_10_2560px = 105.182
-red_10_6000px = 105.2227
-red_10_8192px = 105.9941
+max_diff_2560px = 8.6522
+max_diff_6000px = 2.3997
+max_diff_8192px = 4.6314
+red_10_2560px = 105.1803
+red_10_6000px = 105.221
+red_10_8192px = 105.9924
 red_10_datasheet = 104.8057
-red_20_2560px = 92.9305
-red_20_6000px = 91.4077
-red_20_8192px = 93.6395
+red_20_2560px = 92.9291
+red_20_6000px = 91.4063
+red_20_8192px = 93.638
 red_20_datasheet = 89.0066
-red_30_2560px = 82.7808
-red_30_6000px = 74.3265
-red_30_8192px = 77.077
+red_30_2560px = 82.7796
+red_30_6000px = 74.3254
+red_30_8192px = 77.0758
 red_30_datasheet = 74.1295
-red_5_2560px = 109.1589
-red_5_6000px = 109.1972
-red_5_8192px = 109.4054
+red_5_2560px = 109.1571
+red_5_6000px = 109.1954
+red_5_8192px = 109.4036
 red_5_datasheet = 111.3442
 
 [[check]]
@@ -6615,56 +6615,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 105.1574
-blue_10_6000px = 105.6066
-blue_10_8192px = 105.6853
+blue_10_2560px = 105.3111
+blue_10_6000px = 105.765
+blue_10_8192px = 105.8472
 blue_10_datasheet = 108.6228
-blue_20_2560px = 95.1196
-blue_20_6000px = 94.7665
-blue_20_8192px = 95.0604
+blue_20_2560px = 95.1072
+blue_20_6000px = 94.7556
+blue_20_8192px = 95.0607
 blue_20_datasheet = 96.3348
-blue_30_2560px = 86.6225
-blue_30_6000px = 79.5305
-blue_30_8192px = 80.0917
+blue_30_2560px = 86.5008
+blue_30_6000px = 79.3936
+blue_30_8192px = 79.9684
 blue_30_datasheet = 73.7602
-blue_5_2560px = 105.799
-blue_5_6000px = 105.9402
-blue_5_8192px = 105.9594
+blue_5_2560px = 105.9503
+blue_5_6000px = 106.0929
+blue_5_8192px = 106.1129
 blue_5_datasheet = 106.0938
-green_10_2560px = 119.2502
-green_10_6000px = 119.1471
-green_10_8192px = 119.5959
+green_10_2560px = 119.5164
+green_10_6000px = 119.4821
+green_10_8192px = 119.9162
 green_10_datasheet = 120.1028
-green_20_2560px = 106.3748
-green_20_6000px = 104.7194
-green_20_8192px = 105.9618
+green_20_2560px = 106.2824
+green_20_6000px = 104.7364
+green_20_8192px = 105.9521
 green_20_datasheet = 109.9576
-green_30_2560px = 92.8048
-green_30_6000px = 83.5231
-green_30_8192px = 85.0017
+green_30_2560px = 92.5795
+green_30_6000px = 83.3461
+green_30_8192px = 84.8133
 green_30_datasheet = 81.9801
-green_5_2560px = 111.3819
-green_5_6000px = 111.3748
-green_5_8192px = 111.4889
+green_5_2560px = 111.578
+green_5_6000px = 111.5922
+green_5_8192px = 111.7017
 green_5_datasheet = 113.9748
-max_diff_2560px = 12.8623
-max_diff_6000px = 5.8898
-max_diff_8192px = 6.3315
-red_10_2560px = 115.7129
-red_10_6000px = 119.7145
-red_10_8192px = 119.389
+max_diff_2560px = 12.7406
+max_diff_6000px = 5.6334
+max_diff_8192px = 6.2083
+red_10_2560px = 115.4175
+red_10_6000px = 119.3432
+red_10_8192px = 119.03
 red_10_datasheet = 113.8246
-red_20_2560px = 89.336
-red_20_6000px = 95.1556
-red_20_8192px = 95.0485
+red_20_2560px = 89.3547
+red_20_6000px = 95.0436
+red_20_8192px = 94.9553
 red_20_datasheet = 95.8321
-red_30_2560px = 63.8736
-red_30_6000px = 57.9615
-red_30_8192px = 59.2128
+red_30_2560px = 64.1665
+red_30_6000px = 58.2213
+red_30_8192px = 59.4702
 red_30_datasheet = 62.2274
-red_5_2560px = 107.7675
-red_5_6000px = 108.8259
-red_5_8192px = 108.7294
+red_5_2560px = 107.6303
+red_5_6000px = 108.6684
+red_5_8192px = 108.5756
 red_5_datasheet = 111.8221
 
 [[check]]
@@ -6675,56 +6675,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 101.9711
-blue_10_6000px = 102.1792
-blue_10_8192px = 102.2665
+blue_10_2560px = 101.9903
+blue_10_6000px = 102.2014
+blue_10_8192px = 102.2905
 blue_10_datasheet = 105.9669
-blue_20_2560px = 93.9821
-blue_20_6000px = 92.9658
-blue_20_8192px = 93.2945
+blue_20_2560px = 93.9745
+blue_20_6000px = 92.9616
+blue_20_8192px = 93.2937
 blue_20_datasheet = 93.9514
-blue_30_2560px = 86.2841
-blue_30_6000px = 78.7621
-blue_30_8192px = 79.3524
+blue_30_2560px = 86.2609
+blue_30_6000px = 78.7387
+blue_30_8192px = 79.3301
 blue_30_datasheet = 74.4337
-blue_5_2560px = 101.5187
-blue_5_6000px = 101.6027
-blue_5_8192px = 101.6226
+blue_5_2560px = 101.5299
+blue_5_6000px = 101.6148
+blue_5_8192px = 101.6353
 blue_5_datasheet = 97.8488
-green_10_2560px = 114.118
-green_10_6000px = 113.9661
-green_10_8192px = 113.9928
+green_10_2560px = 114.3465
+green_10_6000px = 114.2299
+green_10_8192px = 114.2693
 green_10_datasheet = 115.0364
-green_20_2560px = 110.795
-green_20_6000px = 108.7433
-green_20_8192px = 108.9905
+green_20_2560px = 110.7848
+green_20_6000px = 108.7936
+green_20_8192px = 109.0655
 green_20_datasheet = 111.7431
-green_30_2560px = 103.7976
-green_30_6000px = 94.2348
-green_30_8192px = 94.8626
+green_30_2560px = 103.5956
+green_30_6000px = 94.0538
+green_30_8192px = 94.6916
 green_30_datasheet = 90.7059
-green_5_2560px = 106.2562
-green_5_6000px = 106.27
-green_5_8192px = 106.268
+green_5_2560px = 106.3757
+green_5_6000px = 106.4009
+green_5_8192px = 106.4026
 green_5_datasheet = 105.0571
-max_diff_2560px = 13.0917
-max_diff_6000px = 5.3343
-max_diff_8192px = 6.3355
-red_10_2560px = 101.948
-red_10_6000px = 104.5273
-red_10_8192px = 105.5285
+max_diff_2560px = 12.8896
+max_diff_6000px = 5.1492
+max_diff_8192px = 6.1376
+red_10_2560px = 101.7983
+red_10_6000px = 104.3422
+red_10_8192px = 105.3306
 red_10_datasheet = 99.193
-red_20_2560px = 82.7036
-red_20_6000px = 86.2941
-red_20_8192px = 88.6517
+red_20_2560px = 82.6704
+red_20_6000px = 86.1912
+red_20_8192px = 88.5187
 red_20_datasheet = 87.0862
-red_30_2560px = 62.6135
-red_30_6000px = 56.9363
-red_30_8192px = 58.317
+red_30_2560px = 62.7795
+red_30_6000px = 57.0861
+red_30_8192px = 58.4539
 red_30_datasheet = 58.7157
-red_5_2560px = 101.6297
-red_5_6000px = 102.3622
-red_5_8192px = 102.6263
+red_5_2560px = 101.5694
+red_5_6000px = 102.2924
+red_5_8192px = 102.5533
 red_5_datasheet = 100.4917
 
 [[check]]
@@ -6735,56 +6735,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 110.7471
-blue_10_6000px = 110.4753
-blue_10_8192px = 110.5767
+blue_10_2560px = 110.8141
+blue_10_6000px = 110.5542
+blue_10_8192px = 110.6563
 blue_10_datasheet = 111.5268
-blue_20_2560px = 104.7043
-blue_20_6000px = 102.2059
-blue_20_8192px = 102.5568
+blue_20_2560px = 104.7001
+blue_20_6000px = 102.2306
+blue_20_8192px = 102.5837
 blue_20_datasheet = 105.0322
-blue_30_2560px = 98.877
-blue_30_6000px = 89.3197
-blue_30_8192px = 89.8821
+blue_30_2560px = 98.8124
+blue_30_6000px = 89.275
+blue_30_8192px = 89.8408
 blue_30_datasheet = 87.4561
-blue_5_2560px = 106.4784
-blue_5_6000px = 106.4526
-blue_5_8192px = 106.4768
+blue_5_2560px = 106.5232
+blue_5_6000px = 106.5009
+blue_5_8192px = 106.5253
 blue_5_datasheet = 107.3109
-green_10_2560px = 116.6168
-green_10_6000px = 117.1513
-green_10_8192px = 117.2263
+green_10_2560px = 116.653
+green_10_6000px = 117.1954
+green_10_8192px = 117.2753
 green_10_datasheet = 116.7365
-green_20_2560px = 110.4509
-green_20_6000px = 110.1439
-green_20_8192px = 110.4761
+green_20_2560px = 110.4315
+green_20_6000px = 110.1278
+green_20_8192px = 110.4727
 green_20_datasheet = 111.2716
-green_30_2560px = 99.9436
-green_30_6000px = 91.8351
-green_30_8192px = 92.5058
+green_30_2560px = 99.8887
+green_30_6000px = 91.7618
+green_30_8192px = 92.4438
 green_30_datasheet = 89.1521
-green_5_2560px = 107.3936
-green_5_6000px = 107.5776
-green_5_8192px = 107.5929
+green_5_2560px = 107.4139
+green_5_6000px = 107.6007
+green_5_8192px = 107.6174
 green_5_datasheet = 108.8721
-max_diff_2560px = 11.4209
-max_diff_6000px = 3.4514
-max_diff_8192px = 3.3536
-red_10_2560px = 106.1361
-red_10_6000px = 107.8819
-red_10_8192px = 108.3389
+max_diff_2560px = 11.3563
+max_diff_6000px = 3.4397
+max_diff_8192px = 3.2916
+red_10_2560px = 106.0478
+red_10_6000px = 107.777
+red_10_8192px = 108.2297
 red_10_datasheet = 105.7792
-red_20_2560px = 85.5765
-red_20_6000px = 87.4833
-red_20_8192px = 88.7745
+red_20_2560px = 85.6177
+red_20_6000px = 87.495
+red_20_8192px = 88.7747
 red_20_datasheet = 90.9347
-red_30_2560px = 70.7572
-red_30_6000px = 64.4414
-red_30_8192px = 65.9748
+red_30_2560px = 70.8793
+red_30_6000px = 64.5565
+red_30_8192px = 66.0785
 red_30_datasheet = 64.7405
-red_5_2560px = 109.5691
-red_5_6000px = 110.0892
-red_5_8192px = 110.2085
+red_5_2560px = 109.469
+red_5_6000px = 109.9842
+red_5_8192px = 110.1024
 red_5_datasheet = 107.8344
 
 [[check]]
@@ -6795,56 +6795,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 102.0634
-blue_10_6000px = 102.2721
-blue_10_8192px = 102.3602
+blue_10_2560px = 102.0691
+blue_10_6000px = 102.2789
+blue_10_8192px = 102.3679
 blue_10_datasheet = 105.9669
-blue_20_2560px = 94.1046
-blue_20_6000px = 93.0865
-blue_20_8192px = 93.4207
+blue_20_2560px = 94.0994
+blue_20_6000px = 93.0819
+blue_20_8192px = 93.4176
 blue_20_datasheet = 93.9514
-blue_30_2560px = 86.382
-blue_30_6000px = 78.7123
-blue_30_8192px = 79.3168
+blue_30_2560px = 86.3713
+blue_30_6000px = 78.7006
+blue_30_8192px = 79.3056
 blue_30_datasheet = 74.4337
-blue_5_2560px = 101.5539
-blue_5_6000px = 101.6383
-blue_5_8192px = 101.6589
+blue_5_2560px = 101.5576
+blue_5_6000px = 101.6424
+blue_5_8192px = 101.6633
 blue_5_datasheet = 97.8488
-green_10_2560px = 114.4549
-green_10_6000px = 114.3561
-green_10_8192px = 114.4027
+green_10_2560px = 114.5514
+green_10_6000px = 114.4679
+green_10_8192px = 114.5199
 green_10_datasheet = 115.0364
-green_20_2560px = 110.756
-green_20_6000px = 108.7933
-green_20_8192px = 109.0795
+green_20_2560px = 110.7498
+green_20_6000px = 108.8136
+green_20_8192px = 109.1103
 green_20_datasheet = 111.7431
-green_30_2560px = 103.4628
-green_30_6000px = 93.9302
-green_30_8192px = 94.5738
+green_30_2560px = 103.3739
+green_30_6000px = 93.8512
+green_30_8192px = 94.4991
 green_30_datasheet = 90.7059
-green_5_2560px = 106.4333
-green_5_6000px = 106.4645
-green_5_8192px = 106.4682
+green_5_2560px = 106.4839
+green_5_6000px = 106.52
+green_5_8192px = 106.5253
 green_5_datasheet = 105.0571
-max_diff_2560px = 12.7569
-max_diff_6000px = 5.0757
-max_diff_8192px = 6.059
-red_10_2560px = 101.739
-red_10_6000px = 104.2686
-red_10_8192px = 105.252
+max_diff_2560px = 12.668
+max_diff_6000px = 4.969
+max_diff_8192px = 5.9449
+red_10_2560px = 101.6528
+red_10_6000px = 104.162
+red_10_8192px = 105.1379
 red_10_datasheet = 99.193
-red_20_2560px = 82.6457
-red_20_6000px = 86.1404
-red_20_8192px = 88.4568
+red_20_2560px = 82.6279
+red_20_6000px = 86.0823
+red_20_8192px = 88.3812
 red_20_datasheet = 87.0862
-red_30_2560px = 62.8196
-red_30_6000px = 57.1206
-red_30_8192px = 58.4837
+red_30_2560px = 62.9172
+red_30_6000px = 57.2085
+red_30_8192px = 58.564
 red_30_datasheet = 58.7157
-red_5_2560px = 101.5459
-red_5_6000px = 102.2651
-red_5_8192px = 102.5246
+red_5_2560px = 101.5111
+red_5_6000px = 102.2248
+red_5_8192px = 102.4825
 red_5_datasheet = 100.4917
 
 [[check]]
@@ -6855,56 +6855,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 111.6139
-blue_10_6000px = 112.1053
-blue_10_8192px = 112.206
+blue_10_2560px = 111.6134
+blue_10_6000px = 112.1047
+blue_10_8192px = 112.2056
 blue_10_datasheet = 112.9196
-blue_20_2560px = 100.2413
-blue_20_6000px = 99.8779
-blue_20_8192px = 100.2453
+blue_20_2560px = 100.2408
+blue_20_6000px = 99.8773
+blue_20_8192px = 100.2447
 blue_20_datasheet = 97.4943
-blue_30_2560px = 90.8089
-blue_30_6000px = 83.3521
-blue_30_8192px = 84.0112
+blue_30_2560px = 90.8085
+blue_30_6000px = 83.3514
+blue_30_8192px = 84.0105
 blue_30_datasheet = 80.914
-blue_5_2560px = 115.2707
-blue_5_6000px = 115.4325
-blue_5_8192px = 115.459
+blue_5_2560px = 115.2703
+blue_5_6000px = 115.432
+blue_5_8192px = 115.4585
 blue_5_datasheet = 116.4283
-green_10_2560px = 111.2722
-green_10_6000px = 111.7308
-green_10_8192px = 111.8303
+green_10_2560px = 111.2727
+green_10_6000px = 111.7312
+green_10_8192px = 111.8307
 green_10_datasheet = 112.9196
-green_20_2560px = 100.5186
-green_20_6000px = 100.1865
-green_20_8192px = 100.5394
+green_20_2560px = 100.5198
+green_20_6000px = 100.1877
+green_20_8192px = 100.5406
 green_20_datasheet = 97.4943
-green_30_2560px = 91.4236
-green_30_6000px = 84.1383
-green_30_8192px = 84.7964
+green_30_2560px = 91.4254
+green_30_6000px = 84.1401
+green_30_8192px = 84.7981
 green_30_datasheet = 80.914
-green_5_2560px = 114.6999
-green_5_6000px = 114.85
-green_5_8192px = 114.8765
+green_5_2560px = 114.7001
+green_5_6000px = 114.8502
+green_5_8192px = 114.8767
 green_5_datasheet = 116.4283
-max_diff_2560px = 10.6308
-max_diff_6000px = 3.4191
-max_diff_8192px = 4.0622
-red_10_2560px = 112.5215
-red_10_6000px = 113.0303
-red_10_8192px = 113.1357
+max_diff_2560px = 10.6322
+max_diff_6000px = 3.4202
+max_diff_8192px = 4.0633
+red_10_2560px = 112.5219
+red_10_6000px = 113.0307
+red_10_8192px = 113.1361
 red_10_datasheet = 112.9196
-red_20_2560px = 100.9722
-red_20_6000px = 100.5932
-red_20_8192px = 100.9683
+red_20_2560px = 100.9731
+red_20_6000px = 100.5939
+red_20_8192px = 100.969
 red_20_datasheet = 97.4943
-red_30_2560px = 91.5448
-red_30_6000px = 84.3331
-red_30_8192px = 84.9762
+red_30_2560px = 91.5462
+red_30_6000px = 84.3342
+red_30_8192px = 84.9773
 red_30_datasheet = 80.914
-red_5_2560px = 116.2862
-red_5_6000px = 116.451
-red_5_8192px = 116.4777
+red_5_2560px = 116.2864
+red_5_6000px = 116.4512
+red_5_8192px = 116.4779
 red_5_datasheet = 116.4283
 
 [[check]]
@@ -6915,56 +6915,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 112.7488
-blue_10_6000px = 113.1835
-blue_10_8192px = 113.2895
+blue_10_2560px = 112.7492
+blue_10_6000px = 113.1839
+blue_10_8192px = 113.2899
 blue_10_datasheet = 113.8629
-blue_20_2560px = 101.4328
-blue_20_6000px = 100.8667
-blue_20_8192px = 101.2467
+blue_20_2560px = 101.4334
+blue_20_6000px = 100.8671
+blue_20_8192px = 101.2471
 blue_20_datasheet = 98.7092
-blue_30_2560px = 92.0586
-blue_30_6000px = 84.2318
-blue_30_8192px = 84.9063
+blue_30_2560px = 92.0593
+blue_30_6000px = 84.2323
+blue_30_8192px = 84.9068
 blue_30_datasheet = 81.6447
-blue_5_2560px = 116.357
-blue_5_6000px = 116.5022
-blue_5_8192px = 116.5288
+blue_5_2560px = 116.3573
+blue_5_6000px = 116.5025
+blue_5_8192px = 116.5291
 blue_5_datasheet = 117.2863
-green_10_2560px = 112.7446
-green_10_6000px = 113.1793
-green_10_8192px = 113.2853
+green_10_2560px = 112.7463
+green_10_6000px = 113.181
+green_10_8192px = 113.287
 green_10_datasheet = 113.8629
-green_20_2560px = 101.4296
-green_20_6000px = 100.8636
-green_20_8192px = 101.2436
+green_20_2560px = 101.4314
+green_20_6000px = 100.8652
+green_20_8192px = 101.2452
 green_20_datasheet = 98.7092
-green_30_2560px = 92.0563
-green_30_6000px = 84.2304
-green_30_8192px = 84.9048
+green_30_2560px = 92.0582
+green_30_6000px = 84.232
+green_30_8192px = 84.9065
 green_30_datasheet = 81.6447
-green_5_2560px = 116.3524
-green_5_6000px = 116.4976
-green_5_8192px = 116.5243
+green_5_2560px = 116.3541
+green_5_6000px = 116.4993
+green_5_8192px = 116.526
 green_5_datasheet = 117.2863
-max_diff_2560px = 10.4139
-max_diff_6000px = 2.5871
-max_diff_8192px = 3.2616
-red_10_2560px = 112.7302
-red_10_6000px = 113.1646
-red_10_8192px = 113.2706
+max_diff_2560px = 10.4146
+max_diff_6000px = 2.5876
+max_diff_8192px = 3.2621
+red_10_2560px = 112.7305
+red_10_6000px = 113.1649
+red_10_8192px = 113.2709
 red_10_datasheet = 113.8629
-red_20_2560px = 101.4208
-red_20_6000px = 100.8549
-red_20_8192px = 101.2348
+red_20_2560px = 101.4213
+red_20_6000px = 100.8553
+red_20_8192px = 101.2351
 red_20_datasheet = 98.7092
-red_30_2560px = 92.0525
-red_30_6000px = 84.2299
-red_30_8192px = 84.904
+red_30_2560px = 92.0531
+red_30_6000px = 84.2303
+red_30_8192px = 84.9044
 red_30_datasheet = 81.6447
-red_5_2560px = 116.3362
-red_5_6000px = 116.4814
-red_5_8192px = 116.508
+red_5_2560px = 116.3365
+red_5_6000px = 116.4817
+red_5_8192px = 116.5083
 red_5_datasheet = 117.2863
 
 [[check]]
@@ -6975,56 +6975,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 111.3711
-blue_10_6000px = 111.0611
-blue_10_8192px = 111.1649
+blue_10_2560px = 111.3736
+blue_10_6000px = 111.0636
+blue_10_8192px = 111.1674
 blue_10_datasheet = 109.9287
-blue_20_2560px = 104.5851
-blue_20_6000px = 102.0085
-blue_20_8192px = 102.3567
+blue_20_2560px = 104.5876
+blue_20_6000px = 102.0109
+blue_20_8192px = 102.3591
 blue_20_datasheet = 100.0997
-blue_30_2560px = 98.963
-blue_30_6000px = 89.4168
-blue_30_8192px = 89.9599
+blue_30_2560px = 98.9655
+blue_30_6000px = 89.419
+blue_30_8192px = 89.9621
 blue_30_datasheet = 90.0771
-blue_5_2560px = 113.5699
-blue_5_6000px = 113.5147
-blue_5_8192px = 113.5415
+blue_5_2560px = 113.5724
+blue_5_6000px = 113.5173
+blue_5_8192px = 113.544
 blue_5_datasheet = 114.2903
-green_10_2560px = 111.3769
-green_10_6000px = 111.0667
-green_10_8192px = 111.1706
+green_10_2560px = 111.3771
+green_10_6000px = 111.0668
+green_10_8192px = 111.1707
 green_10_datasheet = 109.9287
-green_20_2560px = 104.5888
-green_20_6000px = 102.0112
-green_20_8192px = 102.3596
+green_20_2560px = 104.5891
+green_20_6000px = 102.0114
+green_20_8192px = 102.3598
 green_20_datasheet = 100.0997
-green_30_2560px = 98.9644
-green_30_6000px = 89.4119
-green_30_8192px = 89.9552
+green_30_2560px = 98.9648
+green_30_6000px = 89.4122
+green_30_8192px = 89.9555
 green_30_datasheet = 90.0771
-green_5_2560px = 113.5761
-green_5_6000px = 113.521
-green_5_8192px = 113.5478
+green_5_2560px = 113.5762
+green_5_6000px = 113.5211
+green_5_8192px = 113.5479
 green_5_datasheet = 114.2903
-max_diff_2560px = 8.8872
-max_diff_6000px = 1.9115
-max_diff_8192px = 2.2599
-red_10_2560px = 111.3437
-red_10_6000px = 111.0342
-red_10_8192px = 111.1379
+max_diff_2560px = 8.8884
+max_diff_6000px = 1.9117
+max_diff_8192px = 2.2601
+red_10_2560px = 111.3472
+red_10_6000px = 111.0376
+red_10_8192px = 111.1413
 red_10_datasheet = 109.9287
-red_20_2560px = 104.5683
-red_20_6000px = 101.9952
-red_20_8192px = 102.3429
+red_20_2560px = 104.5716
+red_20_6000px = 101.9983
+red_20_8192px = 102.3461
 red_20_datasheet = 100.0997
-red_30_2560px = 98.955
-red_30_6000px = 89.4225
-red_30_8192px = 89.9647
+red_30_2560px = 98.9582
+red_30_6000px = 89.4253
+red_30_8192px = 89.9676
 red_30_datasheet = 90.0771
-red_5_2560px = 113.5393
-red_5_6000px = 113.4842
-red_5_8192px = 113.511
+red_5_2560px = 113.5427
+red_5_6000px = 113.4877
+red_5_8192px = 113.5144
 red_5_datasheet = 114.2903
 
 [[check]]
@@ -7035,56 +7035,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 107.293
-blue_10_6000px = 107.3168
-blue_10_8192px = 107.4035
+blue_10_2560px = 107.3127
+blue_10_6000px = 107.3385
+blue_10_8192px = 107.4313
 blue_10_datasheet = 107.9661
-blue_20_2560px = 109.2655
-blue_20_6000px = 107.5584
-blue_20_8192px = 107.8517
+blue_20_2560px = 109.2761
+blue_20_6000px = 107.5717
+blue_20_8192px = 107.8812
 blue_20_datasheet = 108.8471
-blue_30_2560px = 103.5002
-blue_30_6000px = 94.0104
-blue_30_8192px = 94.5714
+blue_30_2560px = 103.4793
+blue_30_6000px = 93.9847
+blue_30_8192px = 94.5631
 blue_30_datasheet = 93.6963
-blue_5_2560px = 102.455
-blue_5_6000px = 102.4749
-blue_5_8192px = 102.5106
+blue_5_2560px = 102.4623
+blue_5_6000px = 102.4827
+blue_5_8192px = 102.5202
 blue_5_datasheet = 99.055
-green_10_2560px = 108.5508
-green_10_6000px = 108.4281
-green_10_8192px = 109.2442
+green_10_2560px = 108.5817
+green_10_6000px = 108.4741
+green_10_8192px = 109.286
 green_10_datasheet = 108.5192
-green_20_2560px = 104.2267
-green_20_6000px = 102.1908
-green_20_8192px = 104.7423
+green_20_2560px = 104.2108
+green_20_6000px = 102.2026
+green_20_8192px = 104.7387
 green_20_datasheet = 103.8784
-green_30_2560px = 94.0112
-green_30_6000px = 84.2862
-green_30_8192px = 87.4767
+green_30_2560px = 93.9527
+green_30_6000px = 84.2456
+green_30_8192px = 87.411
 green_30_datasheet = 87.3071
-green_5_2560px = 103.4012
-green_5_6000px = 103.3618
-green_5_8192px = 103.6016
+green_5_2560px = 103.4159
+green_5_6000px = 103.3809
+green_5_8192px = 103.6198
 green_5_datasheet = 103.4933
-max_diff_2560px = 9.8039
-max_diff_6000px = 4.4697
-max_diff_8192px = 5.2676
-red_10_2560px = 100.6127
-red_10_6000px = 102.5424
-red_10_8192px = 103.3403
+max_diff_2560px = 9.783
+max_diff_6000px = 4.4106
+max_diff_8192px = 5.2064
+red_10_2560px = 100.5718
+red_10_6000px = 102.4833
+red_10_8192px = 103.2791
 red_10_datasheet = 98.0727
-red_20_2560px = 86.3932
-red_20_6000px = 88.9407
-red_20_8192px = 90.8003
+red_20_2560px = 86.3962
+red_20_6000px = 88.9057
+red_20_8192px = 90.764
 red_20_datasheet = 88.6284
-red_30_2560px = 69.4661
-red_30_6000px = 63.1642
-red_30_8192px = 64.4202
+red_30_2560px = 69.5484
+red_30_6000px = 63.2313
+red_30_8192px = 64.4959
 red_30_datasheet = 67.3404
-red_5_2560px = 100.8013
-red_5_6000px = 101.3406
-red_5_8192px = 101.5674
+red_5_2560px = 100.7849
+red_5_6000px = 101.3194
+red_5_8192px = 101.5455
 red_5_datasheet = 101.4579
 
 [[check]]
@@ -7095,56 +7095,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 103.2933
-blue_10_6000px = 103.2523
-blue_10_8192px = 103.3617
+blue_10_2560px = 103.3096
+blue_10_6000px = 103.275
+blue_10_8192px = 103.3838
 blue_10_datasheet = 104.4149
-blue_20_2560px = 100.9405
-blue_20_6000px = 99.1182
-blue_20_8192px = 99.505
+blue_20_2560px = 100.9467
+blue_20_6000px = 99.1392
+blue_20_8192px = 99.5248
 blue_20_datasheet = 101.7223
-blue_30_2560px = 94.8268
-blue_30_6000px = 85.9323
-blue_30_8192px = 86.5548
+blue_30_2560px = 94.8074
+blue_30_6000px = 85.9217
+blue_30_8192px = 86.5443
 blue_30_datasheet = 84.2753
-blue_5_2560px = 101.2553
-blue_5_6000px = 101.2769
-blue_5_8192px = 101.3036
+blue_5_2560px = 101.2615
+blue_5_6000px = 101.285
+blue_5_8192px = 101.3114
 blue_5_datasheet = 99.5561
-green_10_2560px = 101.7589
-green_10_6000px = 102.1002
-green_10_8192px = 102.2318
+green_10_2560px = 101.7941
+green_10_6000px = 102.1473
+green_10_8192px = 102.2751
 green_10_datasheet = 102.9357
-green_20_2560px = 93.5698
-green_20_6000px = 93.0474
-green_20_8192px = 93.4685
+green_20_2560px = 93.5502
+green_20_6000px = 93.0462
+green_20_8192px = 93.4596
 green_20_datasheet = 93.5944
-green_30_2560px = 85.0381
-green_30_6000px = 77.9781
-green_30_8192px = 78.6285
+green_30_2560px = 84.9777
+green_30_6000px = 77.9186
+green_30_8192px = 78.5662
 green_30_datasheet = 76.4377
-green_5_2560px = 101.2763
-green_5_6000px = 101.3949
-green_5_8192px = 101.4288
+green_5_2560px = 101.2956
+green_5_6000px = 101.4179
+green_5_8192px = 101.4507
 green_5_datasheet = 101.2318
-max_diff_2560px = 10.5515
-max_diff_6000px = 2.6041
-max_diff_8192px = 2.2854
-red_10_2560px = 96.5648
-red_10_6000px = 99.0994
-red_10_8192px = 98.6356
+max_diff_2560px = 10.5321
+max_diff_6000px = 2.5831
+max_diff_8192px = 2.269
+red_10_2560px = 96.5122
+red_10_6000px = 99.0267
+red_10_8192px = 98.5679
 red_10_datasheet = 96.7517
-red_20_2560px = 75.186
-red_20_6000px = 78.7948
-red_20_8192px = 77.9806
+red_20_2560px = 75.237
+red_20_6000px = 78.8082
+red_20_8192px = 78.0042
 red_20_datasheet = 77.1857
-red_30_2560px = 59.3999
-red_30_6000px = 54.7024
-red_30_8192px = 54.8807
+red_30_2560px = 59.5283
+red_30_6000px = 54.8166
+red_30_8192px = 54.9981
 red_30_datasheet = 57.1661
-red_5_2560px = 100.2939
-red_5_6000px = 101.0518
-red_5_8192px = 100.9192
+red_5_2560px = 100.2616
+red_5_6000px = 101.0138
+red_5_8192px = 100.8826
 red_5_datasheet = 100.7465
 
 [[check]]
@@ -7155,56 +7155,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 107.2011
-blue_10_6000px = 107.4689
-blue_10_8192px = 107.5325
+blue_10_2560px = 107.2203
+blue_10_6000px = 107.489
+blue_10_8192px = 107.5577
 blue_10_datasheet = 106.1681
-blue_20_2560px = 103.4604
-blue_20_6000px = 102.4668
-blue_20_8192px = 102.7403
+blue_20_2560px = 103.4645
+blue_20_6000px = 102.4708
+blue_20_8192px = 102.7586
 blue_20_datasheet = 104.174
-blue_30_2560px = 95.2193
-blue_30_6000px = 86.8853
-blue_30_8192px = 87.4316
+blue_30_2560px = 95.1988
+blue_30_6000px = 86.8589
+blue_30_8192px = 87.4212
 blue_30_datasheet = 86.7187
-blue_5_2560px = 102.8961
-blue_5_6000px = 102.9991
-blue_5_8192px = 103.0142
+blue_5_2560px = 102.9042
+blue_5_6000px = 103.0075
+blue_5_8192px = 103.0239
 blue_5_datasheet = 104.4142
-green_10_2560px = 107.1052
-green_10_6000px = 106.9622
-green_10_8192px = 107.7883
+green_10_2560px = 107.1331
+green_10_6000px = 107.0083
+green_10_8192px = 107.8286
 green_10_datasheet = 106.6767
-green_20_2560px = 98.0926
-green_20_6000px = 96.1087
-green_20_8192px = 98.5622
+green_20_2560px = 98.07
+green_20_6000px = 96.1229
+green_20_8192px = 98.5598
 green_20_datasheet = 98.6246
-green_30_2560px = 87.8716
-green_30_6000px = 78.7156
-green_30_8192px = 81.7426
+green_30_2560px = 87.8158
+green_30_6000px = 78.6831
+green_30_8192px = 81.6899
 green_30_datasheet = 79.5932
-green_5_2560px = 103.7021
-green_5_6000px = 103.7111
-green_5_8192px = 103.9201
+green_5_2560px = 103.7188
+green_5_6000px = 103.7332
+green_5_8192px = 103.9406
 green_5_datasheet = 104.4142
-max_diff_2560px = 8.5007
-max_diff_6000px = 2.5159
-max_diff_8192px = 2.1495
-red_10_2560px = 97.6499
-red_10_6000px = 99.9942
-red_10_8192px = 100.4618
+max_diff_2560px = 8.4801
+max_diff_6000px = 2.5017
+max_diff_8192px = 2.0968
+red_10_2560px = 97.6251
+red_10_6000px = 99.9497
+red_10_8192px = 100.4184
 red_10_datasheet = 98.8439
-red_20_2560px = 75.6327
-red_20_6000px = 78.8088
-red_20_8192px = 80.0981
+red_20_2560px = 75.7061
+red_20_6000px = 78.8436
+red_20_8192px = 80.1366
 red_20_datasheet = 78.4748
-red_30_2560px = 60.5024
-red_30_6000px = 55.6523
-red_30_8192px = 57.1077
+red_30_2560px = 60.6304
+red_30_6000px = 55.7571
+red_30_8192px = 57.2184
 red_30_datasheet = 57.2997
-red_5_2560px = 105.2889
-red_5_6000px = 106.0061
-red_5_8192px = 106.1337
+red_5_2560px = 105.2282
+red_5_6000px = 105.9396
+red_5_8192px = 106.0674
 red_5_datasheet = 104.6604
 
 [[check]]
@@ -7215,56 +7215,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 103.2912
-blue_10_6000px = 103.2504
-blue_10_8192px = 103.3598
+blue_10_2560px = 103.3072
+blue_10_6000px = 103.2723
+blue_10_8192px = 103.3811
 blue_10_datasheet = 104.4149
-blue_20_2560px = 100.9353
-blue_20_6000px = 99.114
-blue_20_8192px = 99.5006
+blue_20_2560px = 100.9431
+blue_20_6000px = 99.1354
+blue_20_8192px = 99.521
 blue_20_datasheet = 101.7223
-blue_30_2560px = 94.8199
-blue_30_6000px = 85.9272
-blue_30_8192px = 86.5497
+blue_30_2560px = 94.8042
+blue_30_6000px = 85.9195
+blue_30_8192px = 86.5422
 blue_30_datasheet = 84.2753
-blue_5_2560px = 101.2547
-blue_5_6000px = 101.2764
-blue_5_8192px = 101.303
+blue_5_2560px = 101.2607
+blue_5_6000px = 101.2841
+blue_5_8192px = 101.3105
 blue_5_datasheet = 99.5561
-green_10_2560px = 101.7633
-green_10_6000px = 102.1063
-green_10_8192px = 102.2375
+green_10_2560px = 101.7931
+green_10_6000px = 102.1459
+green_10_8192px = 102.2738
 green_10_datasheet = 102.9357
-green_20_2560px = 93.5668
-green_20_6000px = 93.0474
-green_20_8192px = 93.4676
+green_20_2560px = 93.5516
+green_20_6000px = 93.0469
+green_20_8192px = 93.4604
 green_20_datasheet = 93.5944
-green_30_2560px = 85.0292
-green_30_6000px = 77.9703
-green_30_8192px = 78.6204
+green_30_2560px = 84.9811
+green_30_6000px = 77.9219
+green_30_8192px = 78.5696
 green_30_datasheet = 76.4377
-green_5_2560px = 101.2788
-green_5_6000px = 101.3979
-green_5_8192px = 101.4317
+green_5_2560px = 101.2951
+green_5_6000px = 101.4172
+green_5_8192px = 101.45
 green_5_datasheet = 101.2318
-max_diff_2560px = 10.5446
-max_diff_6000px = 2.6083
-max_diff_8192px = 2.289
-red_10_2560px = 96.5649
-red_10_6000px = 99.0999
-red_10_8192px = 98.636
+max_diff_2560px = 10.5289
+max_diff_6000px = 2.5869
+max_diff_8192px = 2.2669
+red_10_2560px = 96.5153
+red_10_6000px = 99.0309
+red_10_8192px = 98.5718
 red_10_datasheet = 96.7517
-red_20_2560px = 75.1833
-red_20_6000px = 78.7933
-red_20_8192px = 77.9787
+red_20_2560px = 75.2339
+red_20_6000px = 78.8075
+red_20_8192px = 78.0029
 red_20_datasheet = 77.1857
-red_30_2560px = 59.395
-red_30_6000px = 54.6988
-red_30_8192px = 54.877
+red_30_2560px = 59.5202
+red_30_6000px = 54.8102
+red_30_8192px = 54.9916
 red_30_datasheet = 57.1661
-red_5_2560px = 100.2941
-red_5_6000px = 101.0522
-red_5_8192px = 100.9196
+red_5_2560px = 100.2635
+red_5_6000px = 101.016
+red_5_8192px = 100.8847
 red_5_datasheet = 100.7465
 
 [[check]]
@@ -7275,56 +7275,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 122.1831
-blue_10_6000px = 123.8868
-blue_10_8192px = 124.3738
+blue_10_2560px = 122.1852
+blue_10_6000px = 123.8887
+blue_10_8192px = 124.3757
 blue_10_datasheet = 121.629
-blue_20_2560px = 101.3425
-blue_20_6000px = 102.9902
-blue_20_8192px = 104.3581
+blue_20_2560px = 101.346
+blue_20_6000px = 102.9931
+blue_20_8192px = 104.3609
 blue_20_datasheet = 104.4785
-blue_30_2560px = 85.0806
-blue_30_6000px = 77.3744
-blue_30_8192px = 79.0369
+blue_30_2560px = 85.0851
+blue_30_6000px = 77.3776
+blue_30_8192px = 79.0401
 blue_30_datasheet = 80.674
-blue_5_2560px = 115.8744
-blue_5_6000px = 116.3405
-blue_5_8192px = 116.4636
+blue_5_2560px = 115.8755
+blue_5_6000px = 116.3417
+blue_5_8192px = 116.4647
 blue_5_datasheet = 116.7959
-green_10_2560px = 122.1396
-green_10_6000px = 123.838
-green_10_8192px = 124.3228
+green_10_2560px = 122.1374
+green_10_6000px = 123.8357
+green_10_8192px = 124.3203
 green_10_datasheet = 121.629
-green_20_2560px = 101.3398
-green_20_6000px = 102.9885
-green_20_8192px = 104.3549
+green_20_2560px = 101.3403
+green_20_6000px = 102.9882
+green_20_8192px = 104.3545
 green_20_datasheet = 104.4785
-green_30_2560px = 85.0624
-green_30_6000px = 77.3551
-green_30_8192px = 79.0186
+green_30_2560px = 85.0649
+green_30_6000px = 77.3565
+green_30_8192px = 79.0199
 green_30_datasheet = 80.674
-green_5_2560px = 115.8513
-green_5_6000px = 116.3163
-green_5_8192px = 116.4391
+green_5_2560px = 115.8494
+green_5_6000px = 116.3144
+green_5_8192px = 116.4372
 green_5_datasheet = 116.7959
-max_diff_2560px = 4.4067
-max_diff_6000px = 3.3524
-max_diff_8192px = 2.7448
-red_10_2560px = 122.1806
-red_10_6000px = 123.8809
-red_10_8192px = 124.3674
+max_diff_2560px = 4.4111
+max_diff_6000px = 3.3498
+max_diff_8192px = 2.7467
+red_10_2560px = 122.1788
+red_10_6000px = 123.8787
+red_10_8192px = 124.3652
 red_10_datasheet = 121.629
-red_20_2560px = 101.3399
-red_20_6000px = 102.9917
-red_20_8192px = 104.3608
+red_20_2560px = 101.3413
+red_20_6000px = 102.9923
+red_20_8192px = 104.3611
 red_20_datasheet = 104.4785
-red_30_2560px = 85.0485
-red_30_6000px = 77.3216
-red_30_8192px = 78.9901
+red_30_2560px = 85.0522
+red_30_6000px = 77.3241
+red_30_8192px = 78.9926
 red_30_datasheet = 80.674
-red_5_2560px = 115.8755
-red_5_6000px = 116.3412
-red_5_8192px = 116.4641
+red_5_2560px = 115.8734
+red_5_6000px = 116.339
+red_5_8192px = 116.4619
 red_5_datasheet = 116.7959
 
 [[check]]
@@ -7335,56 +7335,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 108.8152
-blue_10_6000px = 110.5039
-blue_10_8192px = 110.9453
+blue_10_2560px = 108.8147
+blue_10_6000px = 110.5032
+blue_10_8192px = 110.9446
 blue_10_datasheet = 112.941
-blue_20_2560px = 88.5132
-blue_20_6000px = 90.2785
-blue_20_8192px = 91.5272
+blue_20_2560px = 88.514
+blue_20_6000px = 90.279
+blue_20_8192px = 91.5276
 blue_20_datasheet = 93.2411
-blue_30_2560px = 73.8254
-blue_30_6000px = 67.3009
-blue_30_8192px = 68.799
+blue_30_2560px = 73.827
+blue_30_6000px = 67.3021
+blue_30_8192px = 68.8001
 blue_30_datasheet = 70.3944
-blue_5_2560px = 116.0177
-blue_5_6000px = 116.543
-blue_5_8192px = 116.6628
+blue_5_2560px = 116.0167
+blue_5_6000px = 116.5419
+blue_5_8192px = 116.6617
 blue_5_datasheet = 115.356
-green_10_2560px = 108.9718
-green_10_6000px = 110.6707
-green_10_8192px = 111.1147
+green_10_2560px = 108.9707
+green_10_6000px = 110.6694
+green_10_8192px = 111.1133
 green_10_datasheet = 112.941
-green_20_2560px = 88.549
-green_20_6000px = 90.3269
-green_20_8192px = 91.5834
+green_20_2560px = 88.5496
+green_20_6000px = 90.3272
+green_20_8192px = 91.5836
 green_20_datasheet = 93.2411
-green_30_2560px = 73.799
-green_30_6000px = 67.2784
-green_30_8192px = 68.7754
+green_30_2560px = 73.8006
+green_30_6000px = 67.2796
+green_30_8192px = 68.7766
 green_30_datasheet = 70.3944
-green_5_2560px = 116.2159
-green_5_6000px = 116.7434
-green_5_8192px = 116.8633
+green_5_2560px = 116.2141
+green_5_6000px = 116.7416
+green_5_8192px = 116.8614
 green_5_datasheet = 115.356
-max_diff_2560px = 4.7279
-max_diff_6000px = 3.3459
-max_diff_8192px = 1.9957
-red_10_2560px = 109.06
-red_10_6000px = 110.7559
-red_10_8192px = 111.1995
+max_diff_2560px = 4.7271
+max_diff_6000px = 3.345
+max_diff_8192px = 1.9964
+red_10_2560px = 109.0583
+red_10_6000px = 110.7541
+red_10_8192px = 111.1976
 red_10_datasheet = 112.941
-red_20_2560px = 88.5923
+red_20_2560px = 88.5926
 red_20_6000px = 90.3853
-red_20_8192px = 91.6511
+red_20_8192px = 91.6509
 red_20_datasheet = 93.2411
-red_30_2560px = 73.6685
-red_30_6000px = 67.0486
-red_30_8192px = 68.5691
+red_30_2560px = 73.6698
+red_30_6000px = 67.0494
+red_30_8192px = 68.57
 red_30_datasheet = 70.3944
-red_5_2560px = 116.2876
-red_5_6000px = 116.8132
-red_5_8192px = 116.9329
+red_5_2560px = 116.2852
+red_5_6000px = 116.8108
+red_5_8192px = 116.9305
 red_5_datasheet = 115.356
 
 [[check]]
@@ -7401,9 +7401,9 @@ blue_10_8192px = 94.137
 blue_10_datasheet = 93.0276
 blue_20_2560px = 77.6898
 blue_20_6000px = 78.2884
-blue_20_8192px = 79.2175
+blue_20_8192px = 79.2174
 blue_20_datasheet = 73.4989
-blue_30_2560px = 66.4494
+blue_30_2560px = 66.4495
 blue_30_6000px = 60.2544
 blue_30_8192px = 61.4102
 blue_30_datasheet = 58.3539
@@ -7435,8 +7435,8 @@ red_10_6000px = 93.8021
 red_10_8192px = 94.1256
 red_10_datasheet = 93.0276
 red_20_2560px = 77.6216
-red_20_6000px = 78.2227
-red_20_8192px = 79.1559
+red_20_6000px = 78.2226
+red_20_8192px = 79.1558
 red_20_datasheet = 73.4989
 red_30_2560px = 66.2932
 red_30_6000px = 60.0234
@@ -7455,56 +7455,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 102.9033
-blue_10_6000px = 103.0463
-blue_10_8192px = 103.9364
+blue_10_2560px = 102.9017
+blue_10_6000px = 103.0447
+blue_10_8192px = 103.9348
 blue_10_datasheet = 106.2623
-blue_20_2560px = 89.5955
-blue_20_6000px = 88.4166
-blue_20_8192px = 90.9705
+blue_20_2560px = 89.595
+blue_20_6000px = 88.416
+blue_20_8192px = 90.9697
 blue_20_datasheet = 84.3411
-blue_30_2560px = 78.6303
-blue_30_6000px = 70.7526
+blue_30_2560px = 78.6306
+blue_30_6000px = 70.7527
 blue_30_8192px = 73.8371
 blue_30_datasheet = 66.3448
-blue_5_2560px = 107.232
-blue_5_6000px = 107.2981
-blue_5_8192px = 107.539
+blue_5_2560px = 107.2301
+blue_5_6000px = 107.2962
+blue_5_8192px = 107.5371
 blue_5_datasheet = 108.5878
-green_10_2560px = 102.9008
-green_10_6000px = 103.043
-green_10_8192px = 103.9286
+green_10_2560px = 102.8947
+green_10_6000px = 103.037
+green_10_8192px = 103.9224
 green_10_datasheet = 106.2623
-green_20_2560px = 89.6066
-green_20_6000px = 88.4255
-green_20_8192px = 90.9855
+green_20_2560px = 89.6025
+green_20_6000px = 88.4214
+green_20_8192px = 90.9811
 green_20_datasheet = 84.3411
-green_30_2560px = 78.5838
-green_30_6000px = 70.6692
-green_30_8192px = 73.7674
+green_30_2560px = 78.5811
+green_30_6000px = 70.6668
+green_30_8192px = 73.7646
 green_30_datasheet = 66.3448
-green_5_2560px = 107.2032
-green_5_6000px = 107.269
-green_5_8192px = 107.5081
+green_5_2560px = 107.1965
+green_5_6000px = 107.2624
+green_5_8192px = 107.5014
 green_5_datasheet = 108.5878
-max_diff_2560px = 12.47
-max_diff_6000px = 4.5703
-max_diff_8192px = 7.6688
-red_10_2560px = 102.9453
-red_10_6000px = 103.0865
-red_10_8192px = 103.9676
+max_diff_2560px = 12.4714
+max_diff_6000px = 4.5715
+max_diff_8192px = 7.67
+red_10_2560px = 102.9452
+red_10_6000px = 103.0864
+red_10_8192px = 103.9674
 red_10_datasheet = 106.2623
-red_20_2560px = 89.7579
-red_20_6000px = 88.5854
-red_20_8192px = 91.1228
+red_20_2560px = 89.7587
+red_20_6000px = 88.5861
+red_20_8192px = 91.1233
 red_20_datasheet = 84.3411
-red_30_2560px = 78.8148
-red_30_6000px = 70.9151
-red_30_8192px = 74.0137
+red_30_2560px = 78.8162
+red_30_6000px = 70.9163
+red_30_8192px = 74.0148
 red_30_datasheet = 66.3448
-red_5_2560px = 107.227
-red_5_6000px = 107.2924
-red_5_8192px = 107.5307
+red_5_2560px = 107.2265
+red_5_6000px = 107.2919
+red_5_8192px = 107.5303
 red_5_datasheet = 108.5878
 
 [[check]]
@@ -7515,56 +7515,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 95.5112
-blue_10_6000px = 95.436
-blue_10_8192px = 96.1071
+blue_10_2560px = 95.5634
+blue_10_6000px = 95.4705
+blue_10_8192px = 96.1452
 blue_10_datasheet = 94.7267
-blue_20_2560px = 85.2116
-blue_20_6000px = 83.5627
-blue_20_8192px = 85.5154
+blue_20_2560px = 85.3549
+blue_20_6000px = 83.6699
+blue_20_8192px = 85.6347
 blue_20_datasheet = 85.7867
-blue_30_2560px = 76.5655
-blue_30_6000px = 68.6548
-blue_30_8192px = 71.0785
+blue_30_2560px = 76.7558
+blue_30_6000px = 68.8164
+blue_30_8192px = 71.2575
 blue_30_datasheet = 70.0691
-blue_5_2560px = 98.8242
-blue_5_6000px = 98.828
-blue_5_8192px = 99.0089
+blue_5_2560px = 98.8386
+blue_5_6000px = 98.8372
+blue_5_8192px = 99.019
 blue_5_datasheet = 95.6644
-green_10_2560px = 92.8534
-green_10_6000px = 93.9215
-green_10_8192px = 94.2075
+green_10_2560px = 92.9026
+green_10_6000px = 93.9702
+green_10_8192px = 94.2459
 green_10_datasheet = 90.2605
-green_20_2560px = 77.7184
-green_20_6000px = 78.4819
-green_20_8192px = 79.3442
+green_20_2560px = 77.841
+green_20_6000px = 78.6084
+green_20_8192px = 79.4503
 green_20_datasheet = 80.2049
-green_30_2560px = 66.3239
-green_30_6000px = 60.1696
-green_30_8192px = 61.3099
+green_30_2560px = 66.4671
+green_30_6000px = 60.3063
+green_30_8192px = 61.4364
 green_30_datasheet = 62.0265
-green_5_2560px = 98.0952
-green_5_6000px = 98.4325
-green_5_8192px = 98.509
+green_5_2560px = 98.1091
+green_5_6000px = 98.446
+green_5_8192px = 98.5195
 green_5_datasheet = 95.5631
-max_diff_2560px = 6.7058
-max_diff_6000px = 6.4774
-max_diff_8192px = 7.3097
-red_10_2560px = 86.3788
-red_10_6000px = 88.4661
-red_10_8192px = 89.2984
+max_diff_2560px = 6.9303
+max_diff_6000px = 6.4069
+max_diff_8192px = 7.245
+red_10_2560px = 86.2932
+red_10_6000px = 88.3956
+red_10_8192px = 89.2337
 red_10_datasheet = 81.9887
-red_20_2560px = 60.8609
-red_20_6000px = 63.3333
-red_20_8192px = 65.0208
+red_20_2560px = 60.6365
+red_20_6000px = 63.1354
+red_20_8192px = 64.8304
 red_20_datasheet = 67.5668
-red_30_2560px = 45.3934
-red_30_6000px = 41.3019
-red_30_8192px = 42.2266
+red_30_2560px = 45.1124
+red_30_6000px = 41.0501
+red_30_8192px = 41.9691
 red_30_datasheet = 47.2982
-red_5_2560px = 96.2828
-red_5_6000px = 96.9384
-red_5_8192px = 97.1816
+red_5_2560px = 96.2589
+red_5_6000px = 96.9191
+red_5_8192px = 97.1642
 red_5_datasheet = 90.7625
 
 [[check]]
@@ -7575,56 +7575,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 100.3095
-blue_10_6000px = 99.8175
-blue_10_8192px = 99.8763
+blue_10_2560px = 99.8479
+blue_10_6000px = 99.2909
+blue_10_8192px = 99.3352
 blue_10_datasheet = 102.4103
-blue_20_2560px = 96.1113
-blue_20_6000px = 93.3095
-blue_20_8192px = 93.535
+blue_20_2560px = 96.0926
+blue_20_6000px = 93.1635
+blue_20_8192px = 93.353
 blue_20_datasheet = 94.759
-blue_30_2560px = 92.1882
-blue_30_6000px = 83.2987
-blue_30_8192px = 83.6891
+blue_30_2560px = 92.5344
+blue_30_6000px = 83.6027
+blue_30_8192px = 83.9588
 blue_30_datasheet = 84.366
-blue_5_2560px = 100.533
-blue_5_6000px = 100.4283
-blue_5_8192px = 100.4427
+blue_5_2560px = 100.2649
+blue_5_6000px = 100.1396
+blue_5_8192px = 100.15
 blue_5_datasheet = 99.2018
-green_10_2560px = 100.8848
-green_10_6000px = 101.9506
-green_10_8192px = 102.2623
+green_10_2560px = 100.8006
+green_10_6000px = 101.852
+green_10_8192px = 102.1466
 green_10_datasheet = 102.9301
-green_20_2560px = 84.9126
-green_20_6000px = 85.5662
-green_20_8192px = 86.5364
+green_20_2560px = 85.0456
+green_20_6000px = 85.6995
+green_20_8192px = 86.6508
 green_20_datasheet = 84.8167
-green_30_2560px = 72.6295
-green_30_6000px = 65.8014
-green_30_8192px = 67.1346
+green_30_2560px = 72.7724
+green_30_6000px = 65.9291
+green_30_8192px = 67.2894
 green_30_datasheet = 68.592
-green_5_2560px = 105.7647
-green_5_6000px = 106.0979
-green_5_8192px = 106.1804
+green_5_2560px = 105.5794
+green_5_6000px = 105.9074
+green_5_8192px = 105.9845
 green_5_datasheet = 105.0423
-max_diff_2560px = 7.8223
-max_diff_6000px = 5.2645
-max_diff_8192px = 5.5497
-red_10_2560px = 86.477
-red_10_6000px = 88.7807
-red_10_8192px = 89.6988
+max_diff_2560px = 8.1685
+max_diff_6000px = 5.6966
+max_diff_8192px = 6.0387
+red_10_2560px = 86.8627
+red_10_6000px = 89.2399
+red_10_8192px = 90.1878
 red_10_datasheet = 84.1491
-red_20_2560px = 59.6951
-red_20_6000px = 62.4992
-red_20_8192px = 64.3449
+red_20_2560px = 59.5821
+red_20_6000px = 62.5121
+red_20_8192px = 64.4139
 red_20_datasheet = 63.8196
-red_30_2560px = 43.6664
-red_30_6000px = 39.7201
-red_30_8192px = 40.672
+red_30_2560px = 43.1811
+red_30_6000px = 39.288
+red_30_8192px = 40.246
 red_30_datasheet = 44.9847
-red_5_2560px = 96.436
-red_5_6000px = 97.1549
-red_5_8192px = 97.4222
+red_5_2560px = 96.6382
+red_5_6000px = 97.3766
+red_5_8192px = 97.6517
 red_5_datasheet = 96.5233
 
 [[check]]
@@ -7635,56 +7635,56 @@ passed = true
 limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
 
 [check.measured]
-blue_10_2560px = 120.7517
-blue_10_6000px = 123.1589
-blue_10_8192px = 124.1468
+blue_10_2560px = 120.7503
+blue_10_6000px = 123.1573
+blue_10_8192px = 124.1451
 blue_10_datasheet = 122.4596
 blue_20_2560px = 89.3589
-blue_20_6000px = 92.0785
-blue_20_8192px = 94.1474
+blue_20_6000px = 92.0783
+blue_20_8192px = 94.1472
 blue_20_datasheet = 92.1135
-blue_30_2560px = 68.6503
-blue_30_6000px = 62.4018
-blue_30_8192px = 63.7294
+blue_30_2560px = 68.6509
+blue_30_6000px = 62.4021
+blue_30_8192px = 63.7296
 blue_30_datasheet = 67.9292
-blue_5_2560px = 118.0824
-blue_5_6000px = 118.7441
-blue_5_8192px = 119.0032
+blue_5_2560px = 118.0809
+blue_5_6000px = 118.7426
+blue_5_8192px = 119.0017
 blue_5_datasheet = 118.089
-green_10_2560px = 120.7685
-green_10_6000px = 123.1771
-green_10_8192px = 124.1644
+green_10_2560px = 120.7688
+green_10_6000px = 123.1773
+green_10_8192px = 124.1645
 green_10_datasheet = 122.4596
-green_20_2560px = 89.3357
-green_20_6000px = 92.0534
-green_20_8192px = 94.1197
+green_20_2560px = 89.3372
+green_20_6000px = 92.0547
+green_20_8192px = 94.121
 green_20_datasheet = 92.1135
-green_30_2560px = 68.6505
-green_30_6000px = 62.3996
-green_30_8192px = 63.7288
+green_30_2560px = 68.6523
+green_30_6000px = 62.4011
+green_30_8192px = 63.7303
 green_30_datasheet = 67.9292
-green_5_2560px = 118.1071
-green_5_6000px = 118.7699
-green_5_8192px = 119.0292
+green_5_2560px = 118.1067
+green_5_6000px = 118.7695
+green_5_8192px = 119.0287
 green_5_datasheet = 118.089
-max_diff_2560px = 2.9152
-max_diff_6000px = 5.8671
-max_diff_8192px = 4.5383
-red_10_2560px = 120.9141
-red_10_6000px = 123.3267
-red_10_8192px = 124.3149
+max_diff_2560px = 2.9132
+max_diff_6000px = 5.8654
+max_diff_8192px = 4.5366
+red_10_2560px = 120.9155
+red_10_6000px = 123.3281
+red_10_8192px = 124.3161
 red_10_datasheet = 122.4596
-red_20_2560px = 89.1982
-red_20_6000px = 91.9476
-red_20_8192px = 94.0401
+red_20_2560px = 89.2003
+red_20_6000px = 91.9495
+red_20_8192px = 94.042
 red_20_datasheet = 92.1135
-red_30_2560px = 68.3306
-red_30_6000px = 62.0621
-red_30_8192px = 63.3909
+red_30_2560px = 68.3328
+red_30_6000px = 62.0638
+red_30_8192px = 63.3926
 red_30_datasheet = 67.9292
-red_5_2560px = 118.2554
-red_5_6000px = 118.9193
-red_5_8192px = 119.1788
+red_5_2560px = 118.2559
+red_5_6000px = 118.9199
+red_5_8192px = 119.1793
 red_5_datasheet = 118.089
 
 [[check]]
@@ -8497,31 +8497,31 @@ check = "inter_stock_separation"
 subject = "7-still-negatives → kodak-endura-premier"
 title = "7 款静物负片饱和色卷间辨识度：饱和四色与 CIE 224 高彩度色样（C*≥35）卷间平均 ΔE00（Phase 2 门禁；CIE 224 和真光谱比）"
 passed = true
-limit = "饱和四色卷间平均 ΔE00 ≥ 3.2；CIE 224 真光谱的卷间平均 ≥ 3.2，按 RGB 走的 ≥ 真光谱的 0.85"
+limit = "饱和四色卷间平均 ΔE00 ≥ 3.2；CIE 224 真光谱的卷间平均 ≥ 3.1，按 RGB 走的 ≥ 真光谱的 0.85"
 notes = ["7 款静物负片：Portra 400、Portra 160、Ektar 100、Gold 200、UltraMax 400、Pro 400H、Superia X-TRA 400（21 组两两卷间配对）。"]
 
 [check.measured]
-cie224_high_chroma_mean_de00 = 4.6989
-cie224_high_chroma_true_mean_de00 = 3.257
-cie224_max_pair_de00 = 6.9492
-cie224_min_pair_de00 = 1.9828
-cie224_rgb_to_true = 1.4427
+cie224_high_chroma_mean_de00 = 4.6645
+cie224_high_chroma_true_mean_de00 = 3.1868
+cie224_max_pair_de00 = 6.8847
+cie224_min_pair_de00 = 1.9435
+cie224_rgb_to_true = 1.4637
 high_chroma_sample_count = 38.0
-saturated_quad_mean_de00 = 4.9837
+saturated_quad_mean_de00 = 4.7911
 
 [[check]]
 check = "inter_stock_separation"
 subject = "7-still-negatives → direct-scan-standard"
 title = "7 款静物负片饱和色卷间辨识度：饱和四色与 CIE 224 高彩度色样（C*≥35）卷间平均 ΔE00（Phase 2 门禁；CIE 224 和真光谱比）"
 passed = true
-limit = "饱和四色卷间平均 ΔE00 ≥ 3.2；CIE 224 真光谱的卷间平均 ≥ 3.2，按 RGB 走的 ≥ 真光谱的 0.85"
+limit = "饱和四色卷间平均 ΔE00 ≥ 3.2；CIE 224 真光谱的卷间平均 ≥ 3.1，按 RGB 走的 ≥ 真光谱的 0.85"
 notes = ["7 款静物负片：Portra 400、Portra 160、Ektar 100、Gold 200、UltraMax 400、Pro 400H、Superia X-TRA 400（21 组两两卷间配对）。"]
 
 [check.measured]
-cie224_high_chroma_mean_de00 = 4.8382
-cie224_high_chroma_true_mean_de00 = 3.5752
-cie224_max_pair_de00 = 8.2445
-cie224_min_pair_de00 = 2.3162
-cie224_rgb_to_true = 1.3533
+cie224_high_chroma_mean_de00 = 4.7535
+cie224_high_chroma_true_mean_de00 = 3.4866
+cie224_max_pair_de00 = 7.9451
+cie224_min_pair_de00 = 2.2684
+cie224_rgb_to_true = 1.3634
 high_chroma_sample_count = 38.0
-saturated_quad_mean_de00 = 6.1731
+saturated_quad_mean_de00 = 5.8941

@@ -1,7 +1,7 @@
 // 负片环节（M4 + Phase 2）：
 //   N1 (l1_linear)        : 工作空间线性 RGB → 入片前白平衡 → L1 线性有效曝光 E（rgba32float，.w 含第 4 青感层）
 //   N_hal (halation_source): 光晕网格上的面积平均线性 RGB → 单次 L1 → 高光软阈值 ψ → 光晕源 S（随后径向扩散成 H）
-//   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕只加溢出 + lg H + 非线性竞争释放 r_local
+//   N2-V (scatter_blend_c0): 乳剂散射垂直卷积 + 大半径光晕只加溢出 + lg H + DIR 释放量 r_local = a
 //   N3 (dir_and_grain、dir_up_and_grain) : DIR 化学扩散的最后一步 + 解耦前向中性补偿 +
 //                             像素相关核颗粒（整数哈希 + 可分离相关核，工作组共享内存）
 //
@@ -11,12 +11,10 @@ struct NegativeParams {
     // x：2^ev；y：lgH_ref − lg 0.18（第 4 青感层用；三层用 log_h_offset）；z：DIR 强度倍率 s_dir；
     // w：颗粒强度倍率 s_grain。
     l1: vec4<f32>,
-    // 中灰染料量曲线 C_gray：x = x0，y = (4095) / (x1 - x0)，z = is_reversal（反转片 1，负片 0），w = dir_gamma。
+    // 中灰染料量曲线 C_gray：x = x0，y = (4095) / (x1 - x0)，z = is_reversal（反转片 1，负片 0），w 不用。
     curve: vec4<f32>,
     // xyz = 1 / c_max[j]；w = has_donor（启用第 4 青感层为 1，否则 0）。
     inv_cmax: vec4<f32>,
-    // xyz = dir_kappa[j]；w = donor_kappa。
-    dir_kappa: vec4<f32>,
     // 光晕叠加增益 g(u) · c_ref,k（xyz，第 19.2 节）；w > 0.5 表示启用光晕。
     hal_weight: vec4<f32>,
     // 3×3 DIR 抑制矩阵 A（.xyz）与第 4 捐助层权重 B_j（.w），按行存。
@@ -232,22 +230,6 @@ fn lookup_table_a_green(x: f32) -> f32 {
     return table_a[i].y * (1.0 - f) + table_a[i + 1u].y * f;
 }
 
-fn hill_release_1(a_in: f32, kappa: f32, gamma_r: f32) -> f32 {
-    let a = clamp(a_in, 0.0, 1.0);
-    if a <= 0.0 {
-        return 0.0;
-    }
-    if a >= 1.0 {
-        return 1.0;
-    }
-    if abs(gamma_r - 1.0) <= 1e-6 {
-        return a / (a + kappa * (1.0 - a));
-    }
-    let ag = pow(a, gamma_r);
-    let bg = pow(1.0 - a, gamma_r);
-    return ag / (ag + kappa * bg);
-}
-
 fn lookup_table_b(t: CurveTaps) -> vec3<f32> {
     return vec3<f32>(
         table_b[t.index.x].x * (1.0 - t.fraction.x) + table_b[t.index.x + 1u].x * t.fraction.x,
@@ -325,19 +307,12 @@ fn scatter_blend_c0(@builtin(global_invocation_id) id: vec3<u32>) {
     let log_h_cl = select(0.0, log2(max(e4.w, MIN_EXPOSURE)) * LOG10_2 + params.l1.y, has_donor);
     let t = curve_taps(log_h, vec3<f32>(params.curve.x), vec3<f32>(params.curve.y), CURVE_POINTS);
     let c0 = lookup_table_a(t);
+    // 规格 24.2：释放量即归一化显影度 r = a（反转片取 1 − a）。
     let frac = clamp(c0 * params.inv_cmax.xyz, vec3<f32>(0.0), vec3<f32>(1.0));
-    let a = select(frac, vec3<f32>(1.0) - frac, params.curve.z > 0.5);
-    let gamma_r = params.curve.w;
-    let r_local = vec3<f32>(
-        hill_release_1(a.x, params.dir_kappa.x, gamma_r),
-        hill_release_1(a.y, params.dir_kappa.y, gamma_r),
-        hill_release_1(a.z, params.dir_kappa.z, gamma_r),
-    );
+    let r_local = select(frac, vec3<f32>(1.0) - frac, params.curve.z > 0.5);
     var r_cl = 0.0;
     if has_donor {
-        let cg = lookup_table_a_green(log_h_cl);
-        let a_cl = clamp(cg * params.inv_cmax.y, 0.0, 1.0);
-        r_cl = hill_release_1(a_cl, params.dir_kappa.w, gamma_r);
+        r_cl = clamp(lookup_table_a_green(log_h_cl) * params.inv_cmax.y, 0.0, 1.0);
     }
     textureStore(out_a, id.xy, vec4<f32>(log_h, log_h_cl));
     textureStore(out_b, id.xy, vec4<f32>(r_local, r_cl));

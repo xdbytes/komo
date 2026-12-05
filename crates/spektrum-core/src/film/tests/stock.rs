@@ -613,11 +613,9 @@ fn reversal_layer_shift_parses_and_validates() {
 fn format4_dir_and_donor_validation() {
     use crate::film::spectral::COUNT;
 
-    // 不写可选的非线性 DIR 字段和第 4 青感层的第 4 版胶片包。
+    // 不写第 4 青感层的第 4 版胶片包。
     let mut base: toml::Table = data::PORTRA_400.parse().unwrap();
     if let Some(sp) = base.get_mut("spatial").and_then(|v| v.as_table_mut()) {
-        sp.remove("dir_kappa");
-        sp.remove("dir_gamma");
         sp.remove("donor");
     }
     if let Some(spec) = base.get_mut("spectral").and_then(|v| v.as_table_mut()) {
@@ -634,15 +632,33 @@ fn format4_dir_and_donor_validation() {
         assert_eq!(error, FilmDataError::Format { found: old });
     }
 
-    // 2. 第 4 版不写可选字段时：dir_kappa = [1; 3]、dir_gamma = 1.0（线性释放），没有第 4 层。
+    // 2. 不写第 4 层时没有捐助层。
     let parsed_plain = FilmStock::from_toml(&toml::to_string(&base).unwrap()).unwrap();
-    let sp_plain = parsed_plain.spatial.unwrap();
-    assert_eq!(sp_plain.dir_kappa, [1.0; 3]);
-    assert_eq!(sp_plain.dir_gamma, 1.0);
-    assert!(sp_plain.donor.is_none());
+    assert!(parsed_plain.spatial.unwrap().donor.is_none());
     assert!(parsed_plain.donor_sensitivity.is_none());
 
-    // 3. 第 4 版合法的非线性 DIR 与第 4 青感捐助层字段能完整解析。
+    // 3. 2026-12-05 撤回 Hill 非线性释放：旧的第 4 版包里的 dir_kappa、dir_gamma、donor.kappa 按未知字段
+    //    拒读（film_data.fields），要用 spektrum-digitize pack 重新生成（film-data.md 第 3.4 节）。
+    for (field, value) in [
+        (
+            "dir_kappa",
+            toml::Value::Array(vec![toml::Value::Float(0.75); 3]),
+        ),
+        ("dir_gamma", toml::Value::Float(1.15)),
+    ] {
+        let mut stale = base.clone();
+        stale["spatial"]
+            .as_table_mut()
+            .unwrap()
+            .insert(field.into(), value);
+        let error = FilmStock::from_toml(&toml::to_string(&stale).unwrap()).unwrap_err();
+        assert!(
+            matches!(error, FilmDataError::Fields(_)),
+            "{field}: {error}"
+        );
+    }
+
+    // 4. 第 4 青感捐助层字段能完整解析。
     let mut v4 = base.clone();
     let donor_curve: Vec<toml::Value> = (0..COUNT)
         .map(|i| {
@@ -657,16 +673,6 @@ fn format4_dir_and_donor_validation() {
         .as_table_mut()
         .unwrap()
         .insert("donor".into(), toml::Value::Table(spec_donor));
-    let sp4 = v4["spatial"].as_table_mut().unwrap();
-    sp4.insert(
-        "dir_kappa".into(),
-        toml::Value::Array(vec![
-            toml::Value::Float(0.75),
-            toml::Value::Float(0.70),
-            toml::Value::Float(0.70),
-        ]),
-    );
-    sp4.insert("dir_gamma".into(), toml::Value::Float(1.15));
     let mut sp_donor = toml::Table::new();
     sp_donor.insert(
         "weights".into(),
@@ -676,39 +682,30 @@ fn format4_dir_and_donor_validation() {
             toml::Value::Float(0.0),
         ]),
     );
-    sp_donor.insert("kappa".into(), toml::Value::Float(0.60));
-    sp4.insert("donor".into(), toml::Value::Table(sp_donor));
+    v4["spatial"]
+        .as_table_mut()
+        .unwrap()
+        .insert("donor".into(), toml::Value::Table(sp_donor));
 
     let parsed_v4 = FilmStock::from_toml(&toml::to_string(&v4).unwrap()).unwrap();
     assert!(parsed_v4.donor_sensitivity.is_some());
-    let sp = parsed_v4.spatial.unwrap();
-    assert_eq!(sp.dir_kappa, [0.75, 0.70, 0.70]);
-    assert_eq!(sp.dir_gamma, 1.15);
-    let d = sp.donor.unwrap();
-    assert_eq!(d.weights, [0.25, 0.0, 0.0]);
-    assert_eq!(d.kappa, 0.60);
-
-    // 4. 超界与配对一致性校验。
-    let mut bad_kappa = v4.clone();
-    bad_kappa["spatial"].as_table_mut().unwrap().insert(
-        "dir_kappa".into(),
-        toml::Value::Array(vec![toml::Value::Float(1.2); 3]),
-    );
     assert_eq!(
-        key(FilmStock::from_toml(&toml::to_string(&bad_kappa).unwrap()).unwrap_err()),
-        "spatial.dir_kappa"
+        parsed_v4.spatial.unwrap().donor.unwrap().weights,
+        [0.25, 0.0, 0.0]
     );
 
-    let mut bad_gamma = v4.clone();
-    bad_gamma["spatial"]
+    // 旧包里捐助层的 kappa 同样按未知字段拒读。
+    let mut stale_donor = v4.clone();
+    stale_donor["spatial"]["donor"]
         .as_table_mut()
         .unwrap()
-        .insert("dir_gamma".into(), toml::Value::Float(4.5));
-    assert_eq!(
-        key(FilmStock::from_toml(&toml::to_string(&bad_gamma).unwrap()).unwrap_err()),
-        "spatial.dir_gamma"
-    );
+        .insert("kappa".into(), toml::Value::Float(0.60));
+    assert!(matches!(
+        FilmStock::from_toml(&toml::to_string(&stale_donor).unwrap()).unwrap_err(),
+        FilmDataError::Fields(_)
+    ));
 
+    // 5. 超界与配对一致性校验。
     let mut bad_weights = v4.clone();
     bad_weights["spatial"]["donor"]
         .as_table_mut()

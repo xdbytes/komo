@@ -3,7 +3,7 @@ format = 4
 id = "kodak-t-max-100"
 kind = "bw_negative"
 name = "Kodak T-Max 100"
-data_version = "2026-11-26"
+data_version = "2026-12-05"
 generated_by = "spektrum-digitize 0.1.0"
 license = "保留所有权利：数值由 Spektrum 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
 notes = [
@@ -16,7 +16,7 @@ notes = [
     "镜头滤镜 green：KODAK WRATTEN 2 Optical Filter / 58（https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-W2-58.pdf），漫射密度重采样到 380–780 nm 每 5 nm；出了图顶（密度 > 3.0）的 34 个波长按 3.0，这几段在中灰挂镜后的曝光里占 0.42%：任何颜色（反射率 ≤ 1）的曝光因此最多多算中灰曝光的这么多，真值只会更暗。",
     "空间效果（第 22.5 节，D-35）：由手册单条 MTF（漫射视觉）拟合 Frieser 指数散射半径 1.44 μm、Nelson 高斯化学扩散 31.1 μm 与增益 0.185（拟合 RMSE 1.71%）；片基反射光晕半径 220 μm、权重 0.01 是手定的（三款 135 都有防光晕层，照第 21.4 节 E-6 的做法）。",
     "颗粒（第 22.6 节）：Nutting / Siedentopf 随机点模型 σ_d = k √d，手册 Diffuse rms Granularity 8（净漫射密度 1.0，48 μm）→ k = 0.008；在 [0, 1.9557] 上按平方加密写 32 点；染料云（银颗粒团）直径 9 μm 是手定的。",
-    "邻接效应（胶片模型规格第 22.5、24.2 节）：A = a·I（线性退化 κ = 1、γ_r = 1），标量 a 由手册 MTF 拟合：取正常曝光点处归一化银量释放斜率 β = 0.3770，最小二乘使 m_opt(f)·(1 + a β (1 − G(f))) 贴合手册的 MTF，得 a = 0.4925（均方根 1.71%）。",
+    "邻接效应（胶片模型规格第 22.5、24.2 节）：A = a·I（释放量取归一化银量 c / c_max），标量 a 由手册 MTF 拟合：取正常曝光点处归一化银量释放斜率 β = 0.3770，最小二乘使 m_opt(f)·(1 + a β (1 − G(f))) 贴合手册的 MTF，得 a = 0.4925（均方根 1.71%）。",
 ]
 
 [[source]]

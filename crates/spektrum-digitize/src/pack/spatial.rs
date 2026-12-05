@@ -195,11 +195,11 @@ fn fit_channel_mtf_bounded(
     })
 }
 
-/// 引擎解耦非线性 DIR + 前向中性补偿模型（胶片模型规格第 24.2 节）在中性正弦靶下第 `j` 层的
+/// 引擎解耦 DIR + 前向中性补偿模型（胶片模型规格第 24.2 节）在中性正弦靶下第 `j` 层的
 /// 小信号 MTF（百分点）：
 /// 对角自抑制 `A_jj` 经高斯扩散核 `G_j(f) = exp(−2π²σ_j²f²)` 作用在 `r̄_j` 上；非对角层间项
 /// `A_jk (k≠j)` 与富士第 4 青感捐助层 `B_j` 作用于局域释放率 `r_k`、`r_CL`（CL 复用绿层光学散射）。
-/// 记中灰正常曝光点处的释放斜率 `β_k = |dr_k/dx|`，小信号线性化得
+/// 记中灰正常曝光点处的释放斜率 `β_k = |dr_k/dx|`（释放量 r = a），小信号线性化得
 /// M_j(f) = 100 · [m_opt,j·(1 + A_jj β_j (1 − G_j)) + Σ_{k≠j} A_jk β_k (m_opt,j − m_opt,k) + B_j β_CL (m_opt,j − m_opt,G)]。
 /// 与 Frieser × Nelson 手册公式形式完全一致，无分母 `(1 − Σ Aγ)` 耦合畸变。
 #[allow(clippy::too_many_arguments)]
@@ -238,7 +238,7 @@ pub struct DirRowFit {
     pub rmse: f64,
 }
 
-/// 第 j 行：给定三层散射半径、各层 σ、中灰正常曝光点处的竞争释放斜率 `β_k = |dr_k/dx|`、
+/// 第 j 行：给定三层散射半径、各层 σ、中灰正常曝光点处的释放斜率 `β_k = |dr_k/dx|`、
 /// 非对角层间项与第 4 青感层耦合 `(donor_weight, beta_cl)`，最小二乘拟合对角自抑制项 `A_jj ≥ 0`
 /// 使 [`engine_mtf`] 贴合手册的这条 MTF；非对角层间项与第 4 层项原样保留、绝不缩减。
 #[allow(clippy::too_many_arguments)]

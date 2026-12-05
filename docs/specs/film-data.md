@@ -8,7 +8,7 @@
 
 > **成片质量升级 Phase 1（2026-11-26 定，D-41）**：胶片包维持 `format = 3` 不升版，为彩色负片新增向后兼容的可选字段 `recommended_paper`（第 3.3 节）；编辑状态升第 7 版（默认相纸修订为 `kodak-supra-endura`，`[print] paper` 接纳内置底片直扫档案 `direct-scan-standard` / `direct-scan-soft`，第 5.5 节）。
 
-> **成片质量升级 Phase 2（2026-11-26 定，D-41）**：胶片包升格式第 4 版（新增非线性竞争释放 DIR 字段 `spatial.dir_kappa`、`spatial.dir_gamma` 及富士第 4 青感层可选节 `[spectral.donor]`、`[spatial.donor]`，第 3.4 节；当时引擎仍兼容读取第 2–4 版，2026-11-27 起只读第 4 版，见第 3.4 节）；因场景光源（`[film] light`）已在第 3 批第 6 版落地且本阶段未新增用户编辑字段，编辑状态维持 `format = 7` 不空升版。
+> **成片质量升级 Phase 2（2026-11-26 定，D-41）**：胶片包升格式第 4 版（新增非线性竞争释放 DIR 字段 `spatial.dir_kappa`、`spatial.dir_gamma`（2026-12-05 已删，第 3.4 节）及富士第 4 青感层可选节 `[spectral.donor]`、`[spatial.donor]`，第 3.4 节；当时引擎仍兼容读取第 2–4 版，2026-11-27 起只读第 4 版，见第 3.4 节）；因场景光源（`[film] light`）已在第 3 批第 6 版落地且本阶段未新增用户编辑字段，编辑状态维持 `format = 7` 不空升版。
 
 > **成片质量升级 Phase 3（2026-11-27 定，D-28 / D-35 / D-41）**：胶片包维持 `format = 4` 不升版（VISION 2383 LAD 目标与 3 通道窄带加法印片灯、5400 K 氙灯白适应均为模型常数，第 25.1 节）；编辑状态升格式第 8 版（`[print]` 新增可选反射相纸表面质感 `surface`，覆盖彩色与黑白反射相纸，第 5.6 节；v1–v7 全历史版本无损自动迁移）。
 
@@ -252,11 +252,13 @@ curve = [……]
 
 `FilmStock::from_toml` 校验 `recommended_paper` 若存在则必须合规（同 `id` 规则）且仅能出现在 `kind = "negative"`；`FilmLibrary::recommended_paper(stock_id)` 在库中存在匹配印放介质时返回该推荐编号，否则退回库默认相纸 `kodak-supra-endura`。
 
-### 3.4 格式第 4 版（Phase 2：非线性竞争释放 DIR、C-41 色罩抵消与富士第 4 青感层，2026-11-26 定，D-31 / D-35 / D-41）
+### 3.4 格式第 4 版（Phase 2：归一化释放 DIR、C-41 色罩抵消与富士第 4 青感层，2026-11-26 定，D-31 / D-35 / D-41；2026-12-05 删 Hill 非线性释放字段）
 
-`format = 4`：`spektrum-digitize pack` 统一生成第 4 版；**引擎只读第 4 版**（`OLDEST_FORMAT = FORMAT = 4`，2026-11-27 项目所有者定，D-41 补充六）。第 4 版把 `spatial.dir_matrix`（黑白是 `dir_self`）乘的量从染料量 $c$ 改成归一化释放量 $r = c / c_{\max}$（胶片模型规格第 24.2 节），第 2/3 版的数按新含义读，DIR 只剩 25%–61%，所以第 2、3 版一律报 `film_data.unsupported_format`，要用 `spektrum-digitize pack` 重新生成。第 4 版里 `dir_kappa`、`dir_gamma`、`donor` 可以不写，缺省是 `[1.0, 1.0, 1.0]`、`1.0`（线性释放 $r = a$）和 `None`。（2026-11-26 Phase 2 时曾兼容读取第 2、3 版并按上面的缺省值补齐，那样读出来的 DIR 偏弱，已取消。）
+`format = 4`：`spektrum-digitize pack` 统一生成第 4 版；**引擎只读第 4 版**（`OLDEST_FORMAT = FORMAT = 4`，2026-11-27 项目所有者定，D-41 补充六）。第 4 版把 `spatial.dir_matrix`（黑白是 `dir_self`）乘的量从染料量 $c$ 改成归一化释放量 $r = c / c_{\max}$（胶片模型规格第 24.2 节），第 2/3 版的数按新含义读，DIR 只剩 25%–61%，所以第 2、3 版一律报 `film_data.unsupported_format`，要用 `spektrum-digitize pack` 重新生成。第 4 版里 `donor` 可以不写，缺省是 `None`。（2026-11-26 Phase 2 时曾兼容读取第 2、3 版并按缺省值补齐，那样读出来的 DIR 偏弱，已取消。）
 
-1. **`[spatial]` 新增可选非线性竞争释放参数（彩色负片与反转片；黑白负片保持标量布局、缺省退化为线性）**：
+**2026-12-05 删字段（D-35 补充十四）**：DIR 释放量改为就是归一化显影度 $r = a$（胶片模型规格第 24.2 节），Hill 非线性释放的 `spatial.dir_kappa`、`spatial.dir_gamma` 和 `[spatial.donor]` 的 `kappa` 删掉。格式不升版：`pack` 生成的全部胶片包一起重新生成（23 份彩色胶片包对角项变化），解析器对 `[spatial]`、`[spatial.donor]` 用 `deny_unknown_fields`，带这三个字段的旧包报 `film_data.fields`，不会悄悄按别的含义读；用 `spektrum-digitize pack` 重新生成即可。仓库发布前没有发到用户手里的胶片包，不写兼容旧字段的代码；移动端要随引擎更新、重跑 `pack-films`。`stocks.toml` 里这几项同样删掉（`pack` 对未知键报错）。
+
+1. **`[spatial]` 的 `dir_matrix` 改乘归一化释放量（彩色负片与反转片；黑白负片保持标量布局）**：
    ```toml
    [spatial]
    scatter_um = [4.5, 3.5, 3.0]
@@ -264,17 +266,15 @@ curve = [……]
    halation_weight = [0.035, 0.007, 0.0]
    dir_sigma_um = [39.0, 25.0, 30.0]
    # 3×3 DIR 抑制矩阵 A（行优先，非负，单位：满释放 r = 1 时的最大有效曝光偏移 lg H）：
-   # 非对角层间项取 stocks.toml 可审计分档不对称先验，对角项由 pack 按解耦非线性 MTF 公式离线拟合
+   # 非对角层间项取 stocks.toml 可审计分档不对称先验，对角项由 pack 按解耦 MTF 公式离线拟合
    dir_matrix = [
        [0.442, 0.15, 0.03],
        [0.22, 0.782, 0.19],
        [0.03, 0.21, 0.435],
    ]
-   dir_kappa = [0.70, 0.65, 0.70]   # Hill 竞争动力学参数 κ_j ∈ (0, 1]（默认 [1, 1, 1]）
-   dir_gamma = 1.15                 # Hill 指数 γ_r > 0（默认 1.0）
    ```
    - `dir_matrix` 的量纲由第 2/3 版的“每单位染料量 $c_j$”升级为**无量纲归一化显影度释放场 $r_j \in [0, 1]$ 下的最大 $\lg H$ 偏移**（黑白负片 `dir_self` 同理）；因前向中性补偿彻底废除 `DirRawCurve` 反解，引擎不再校验单调性上限，仅校验非负有限数。
-   - 校验规则：`dir_kappa` 三分量有限且在 `(0, 1]`；`dir_gamma` 有限且在 `(0, 4]`。
+   - 2026-11-26 到 12-05 这里还有 Hill 非线性释放的 `dir_kappa = [κ_R, κ_G, κ_B]`（`(0, 1]`）和 `dir_gamma = γ_r`（`(0, 4]`），已删（见上）。
 
 2. **可选第 4 青感捐助层节（仅含官方手册第 4 青感层虚线的 4 卷富士负片写出：`fujicolor-pro-400h`、`fujicolor-superia-xtra-400`、`fujicolor-pro-160s`、`fujicolor-pro-160c`；其余胶片省略）**：
    ```toml
@@ -283,11 +283,10 @@ curve = [……]
 
    [spatial.donor]
    weights = [0.25, 0.0, 0.0]       # 捐助层对 [红, 绿, 蓝] 三层的定向抑制权重 B_j ≥ 0（lg H）
-   kappa = 0.60                     # 捐助层竞争释放参数 κ_CL ∈ (0, 1]（共用 spatial.dir_gamma）
    ```
-   - 校验规则：`[spectral.donor]` 与 `[spatial.donor]` 必须同时出现或同时省略，且仅允许用于 `kind = "negative"`；`cyan_sensitive` 为 81 个有限值；`weights` 各分量 $\ge 0$ 有限；`kappa` 有限且在 `(0, 1]`。
+   - 校验规则：`[spectral.donor]` 与 `[spatial.donor]` 必须同时出现或同时省略，且仅允许用于 `kind = "negative"`；`cyan_sensitive` 为 81 个有限值；`weights` 各分量 $\ge 0$ 有限。释放量取绿层的归一化显影度（胶片模型规格第 24.3 节；原来的 `kappa` 2026-12-05 已删）。
 
-3. **`stocks.toml` 扩展**：彩色负片与反转片新增可选 `dir_kappa`（3 元素数组）、`dir_gamma`（标量）与 `donor = { weights = [B_R, B_G, B_B], kappa = κ_CL }`（仅当手册 `spectral_sensitivity.csv` 含 `cyan_sensitive` 时允许配置），且静物 C-41 负片 `dyes = { split = "..." }` 自动启用修订 D-31 的有色成色剂色罩抵消拆分（胶片模型规格第 12.1 节）。
+3. **`stocks.toml` 扩展**：彩色负片新增可选 `donor = { weights = [B_R, B_G, B_B] }`（仅当手册 `spectral_sensitivity.csv` 含 `cyan_sensitive` 时允许配置；2026-12-05 起不再有 `dir_kappa`、`dir_gamma`、`donor.kappa`），且静物 C-41 负片 `dyes = { split = "..." }` 自动启用修订 D-31 的有色成色剂色罩抵消拆分（胶片模型规格第 12.1 节）。
 
 ### 3.5 格式第 4 版向后兼容扩展：反转片三层锚点 `layer_shift`（2026-12-04 定，修订 D-39）
 

@@ -22,8 +22,8 @@ use spektrum_core::densitometry::STATUS_A;
 use spektrum_core::film::reference::{curve_lookup, luminance, negative_exposure, scan};
 use spektrum_core::film::spectral::{self, COUNT, Spectrum};
 use spektrum_core::film::{
-    DonorSpatial, FilmModel, FilmStock, MIDDLE_GRAY, SpatialParams, StockKind, hill_release,
-    integral_densities, spectral_density,
+    DonorSpatial, FilmModel, FilmStock, MIDDLE_GRAY, SpatialParams, StockKind, integral_densities,
+    spectral_density,
 };
 
 use crate::chain::color::{delta_e00, lab};
@@ -78,10 +78,6 @@ struct StockEntry {
     halation_weight: Option<HalationWeight>,
     /// DIR 抑制矩阵的层间（非对角）项，对角写 0：对角项由手册 MTF 拟合（[`calibrate_dir`]）。
     dir_interlayer: Option<[[f64; 3]; 3]>,
-    /// 非线性竞争释放半饱和常数 `[κ_R, κ_G, κ_B] ∈ (0, 1]`（格式第 4 版，规格第 24.2 节）。
-    dir_kappa: Option<[f64; 3]>,
-    /// 非线性竞争释放 Hill 指数 `γ_r > 0`（格式第 4 版，规格第 24.2 节）。
-    dir_gamma: Option<f64>,
     /// 富士第 4 青感层（CL 捐助层）空间耦合配置（格式第 4 版，规格第 24.3 节）。
     donor: Option<DonorConfig>,
     /// 附加进胶片包 `notes` 的人工说明（例如明确某款富士胶片手册无第 4 青感层）。
@@ -107,8 +103,6 @@ enum HalationWeight {
 struct DonorConfig {
     /// 第 4 青感捐助层对红/绿/蓝三层的抑制权重 `[B_R, B_G, B_B]`（单位 lg H）。
     weights: [f64; 3],
-    /// 第 4 层竞争释放半饱和常数 `κ_CL ∈ (0, 1]`。
-    kappa: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -411,8 +405,8 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                 .max_by(|a, b| a[1].total_cmp(&b[1]))
                 .map_or(0.0, |p| p[0]);
             notes.push(format!(
-                "第 4 青感捐助层（胶片模型规格第 24.3 节）：从手册光谱感光度图提取 cyan_sensitive 虚线（峰 {peak_nm:.1} nm，按第 16.1 节端点 20 nm 对数斜率外推），L2 抑制权重 {:?} lg H，竞争释放 κ_CL = {}。",
-                donor_cfg.weights, donor_cfg.kappa
+                "第 4 青感捐助层（胶片模型规格第 24.3 节）：从手册光谱感光度图提取 cyan_sensitive 虚线（峰 {peak_nm:.1} nm，按第 16.1 节端点 20 nm 对数斜率外推），L2 抑制权重 {:?} lg H，释放量取绿层归一化显影度。",
+                donor_cfg.weights
             ));
             Some(spec)
         }
@@ -706,12 +700,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     dir_sigma_um,
                     // 对角项先是 0，生成全部胶片包后由 calibrate_dir 按 MTF 拟合。
                     dir_matrix: interlayer,
-                    dir_kappa: entry.dir_kappa.unwrap_or([1.0; 3]),
-                    dir_gamma: entry.dir_gamma.unwrap_or(1.0),
-                    donor: entry.donor.map(|d| DonorSpatial {
-                        weights: d.weights,
-                        kappa: d.kappa,
-                    }),
+                    donor: entry.donor.map(|d| DonorSpatial { weights: d.weights }),
                 }),
                 Some(PackGranularity {
                     aperture_um: gcfg.aperture_um,
@@ -725,8 +714,6 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             if entry.halation_radius_um.is_some()
                 || entry.halation_weight.is_some()
                 || entry.dir_interlayer.is_some()
-                || entry.dir_kappa.is_some()
-                || entry.dir_gamma.is_some()
                 || entry.donor.is_some()
                 || entry.granularity.is_some()
             {
@@ -918,9 +905,9 @@ fn calibrate_reversal_anchors(pack: &mut Pack, model: &mut FilmModel) -> Result<
 }
 
 /// DIR 抑制矩阵的对角项由手册 MTF 拟合（修订 D-35；胶片模型规格第 24.2 节）：
-/// `model` 是引擎按胶片包（对角为 0）建的表，取中灰正常曝光点处各层归一化竞争释放斜率
-/// `β_k = |dr_k(a_k(x))/dx|`（及可选富士第 4 青感层 `β_CL`），逐行最小二乘拟合对角自抑制项
-/// `A_jj ≥ 0`，使解耦非线性 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册 MTF；
+/// `model` 是引擎按胶片包（对角为 0）建的表，取中灰正常曝光点处各层释放斜率
+/// `β_k = |da_k(x)/dx|`（释放量 r = a；及可选富士第 4 青感层 `β_CL`，取绿层），逐行最小二乘拟合对角自抑制项
+/// `A_jj ≥ 0`，使解耦 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册 MTF；
 /// 非对角层间色彩先验矩阵与第 4 层权重原样保留 `stocks.toml`，彻底与 1D MTF 拟合解耦。
 fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     let target = pack.mtf_target.clone().context("相机胶片没有 MTF")?;
@@ -936,17 +923,10 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     };
     let hi = curve_lookup(&model.negative_curve, x.map(|v| v + STEP));
     let lo = curve_lookup(&model.negative_curve, x.map(|v| v - STEP));
-    let beta: [f64; 3] = std::array::from_fn(|k| {
-        let r_hi = hill_release(dev(hi[k], k), sp.dir_kappa[k], sp.dir_gamma);
-        let r_lo = hill_release(dev(lo[k], k), sp.dir_kappa[k], sp.dir_gamma);
-        ((r_hi - r_lo) / (2.0 * STEP)).abs()
-    });
+    let beta: [f64; 3] =
+        std::array::from_fn(|k| ((dev(hi[k], k) - dev(lo[k], k)) / (2.0 * STEP)).abs());
     let (donor_weights, beta_cl) = match sp.donor {
-        Some(d) => {
-            let r_hi = hill_release(dev(hi[1], 1), d.kappa, sp.dir_gamma);
-            let r_lo = hill_release(dev(lo[1], 1), d.kappa, sp.dir_gamma);
-            (d.weights, ((r_hi - r_lo) / (2.0 * STEP)).abs())
-        }
+        Some(d) => (d.weights, beta[1]),
         None => ([0.0; 3], 0.0),
     };
     let interlayer = sp.dir_matrix;
@@ -969,15 +949,13 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     sp.dir_matrix = rows;
     if pack.kind == StockKind::BwNegative {
         pack.notes.push(format!(
-            "邻接效应（胶片模型规格第 22.5、24.2 节）：A = a·I（线性退化 κ = 1、γ_r = 1），标量 a 由手册 MTF 拟合：取正常曝光点处归一化银量释放斜率 β = {:.4}，最小二乘使 m_opt(f)·(1 + a β (1 − G(f))) 贴合手册的 MTF，得 a = {}（均方根 {:.2}%）。",
+            "邻接效应（胶片模型规格第 22.5、24.2 节）：A = a·I（释放量取归一化银量 c / c_max），标量 a 由手册 MTF 拟合：取正常曝光点处归一化银量释放斜率 β = {:.4}，最小二乘使 m_opt(f)·(1 + a β (1 − G(f))) 贴合手册的 MTF，得 a = {}（均方根 {:.2}%）。",
             beta[0], rows[0][0], rmse[0]
         ));
         return Ok(());
     }
     pack.notes.push(format!(
-        "DIR 抑制矩阵（胶片模型规格第 24.2 节，修订 D-35）：非线性竞争释放 κ = {:?}、γ_r = {}，非对角层间色彩先验原样保留 stocks.toml；对角自抑制项由 MTF 独立拟合：取中灰正常曝光点处释放斜率 β = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使解耦前向中性补偿 MTF 贴合手册，得对角 [{}, {}, {}] lg H（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
-        sp.dir_kappa,
-        sp.dir_gamma,
+        "DIR 抑制矩阵（胶片模型规格第 24.2 节，修订 D-35）：释放量取归一化显影度 r = a，非对角层间色彩先验原样保留 stocks.toml；对角自抑制项由 MTF 独立拟合：取中灰正常曝光点处释放斜率 β = [{:.4}, {:.4}, {:.4}]，逐行最小二乘使解耦前向中性补偿 MTF 贴合手册，得对角 [{}, {}, {}] lg H（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
         beta[0],
         beta[1],
         beta[2],
@@ -1350,12 +1328,6 @@ fn render_body(out: &mut String, pack: &Pack) {
             let _ = writeln!(out, "    [{}, {}, {}],", row[0], row[1], row[2]);
         }
         let _ = writeln!(out, "]");
-        let _ = writeln!(
-            out,
-            "dir_kappa = [{}, {}, {}]",
-            sp.dir_kappa[0], sp.dir_kappa[1], sp.dir_kappa[2]
-        );
-        let _ = writeln!(out, "dir_gamma = {}", sp.dir_gamma);
         if let Some(donor) = sp.donor {
             let _ = writeln!(
                 out,
@@ -1366,7 +1338,6 @@ fn render_body(out: &mut String, pack: &Pack) {
                 "weights = [{}, {}, {}]",
                 donor.weights[0], donor.weights[1], donor.weights[2]
             );
-            let _ = writeln!(out, "kappa = {}", donor.kappa);
         }
     }
     if let Some(gr) = &pack.granularity {

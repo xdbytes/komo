@@ -47,7 +47,7 @@ pub use model::{
     GranularityCurve, Lut3, MIDDLE_GRAY, ModelError, NeutralCompCurve, OpticalPrint,
     PRINT_FILM_ADDITIVE_CENTERS_NM, PRINT_FILM_ADDITIVE_FWHM_NM, PRINT_FILM_LAD_GROSS,
     PRINT_FILM_UV_CUTOFF_NM, PRINT_FILM_XENON_KELVIN, PRINT_LIGHT_KELVIN, PRINT_TABLE_SIZE,
-    PrintOutput, SCAN_TABLE_SIZE, hill_release, integral_densities, invert, print_film_lad_dyes,
+    PrintOutput, SCAN_TABLE_SIZE, integral_densities, invert, print_film_lad_dyes,
     spectral_density,
 };
 pub use reference::{
