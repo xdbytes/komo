@@ -11,7 +11,7 @@
 
 **胶片仿真引擎（`spektrum-core` / `spektrum-raw` / `spektrum-photo` / `spektrum-digitize`）、开源桌面端（`spektrum-desktop`）与开源 Web 端主体（`spektrum-web-*` / `web/`）已基本开发完毕**：
 
-- 引擎覆盖 4 条完整渲染路径（彩负光学印放 / 彩负底片直扫 / 彩色正片反转直扫 / 黑白暗房）、34 款经三层校验的胶片与相纸（`FilmStock format = 4`）、`EditState format = 9`、Phase 4A 物理毫米坐标瓦片颗粒与 D-43 全套基础调参 + 新光晕；
+- 引擎覆盖 4 条完整渲染路径（彩负光学印放 / 彩负底片直扫 / 彩色正片反转直扫 / 黑白暗房）、34 款经三层校验的胶片与相纸（`FilmStock format = 4`）、`EditState format = 9`、物理颗粒（像素相关核，Phase 4A 瓦片颗粒已于 2026-12-05 撤回）与 D-43 全套基础调参 + 新光晕；
 - 桌面端与 Web 端均已统一重构为 **工业机械仪器风（Silver / Titanium 双主题，D-44）**，并在 M1 Pro 上全面通过 60 Hz 预览硬底线与 ≤ 2 s 45 MP 出图门禁。
 - **下一步核心主线**：**Web W5**（`/bench` 基准页、跨浏览器矩阵与 CI 集成）与 **M6**（建远端、三平台真机验收、Velopack 打包签名与 1.0 公开发布），并同步推进独立私有仓库 `spektrum-mobile`（移动端）。
 
@@ -29,7 +29,7 @@
 | **iOS-M0a 移动端引擎增强** | 2026-11-25 | `input_transform` v5 线性浮点、`RenderBudget`/`release_caches`/`trim_caches`、`GpuHistogram` v1、结构化错误码 `code()` | D-38 |
 | **审计第 1–3 批物理精修** | 2026-11-26 | 圆形光晕、区间积分散射、颗粒口径、低分辨率 DIR 大核、6 档画幅（S16～6×9）、LMMSE 去马赛克、RAW 物理高光恢复 | D-20/24/35 补充、[审计](../audits/2026-11-25-film-digitization-and-simulation-audit.md) |
 | **胶片库扩容 + 反转片 + 黑白暗房** | 2026-11-26 | 全库扩至 34 款（含 7 款反转片、3 款黑白负片、2 款黑白相纸、4 片 WRATTEN 2 滤镜），加密 PDF / LZW 支持 | D-39、[归档](archive/plans/film-expansion-plan.md) |
-| **成片质量升级 Phase 1–4A** | 2026-11-27 | 智能默认相纸、底片直扫、C-41 色罩抵消、非线性分卷 DIR、富士第 4 青感层、2383 LAD、纸面质感、物理毫米坐标瓦片颗粒 + 100% 拖动降分辨率优化 | D-40、D-41、[归档](archive/plans/image-quality-upgrade-plan.md) |
+| **成片质量升级 Phase 1–4A** | 2026-11-27 | 智能默认相纸、底片直扫、C-41 色罩抵消、非线性分卷 DIR、富士第 4 青感层、2383 LAD、纸面质感、物理毫米坐标瓦片颗粒（2026-12-05 撤回，回到 Phase 3 像素相关核）+ 100% 拖动降分辨率优化 | D-40、D-41、[归档](archive/plans/image-quality-upgrade-plan.md) |
 | **开源 Web 端 W0–W4 + RAW 分带** | 2026-11-29 | 引擎 `wasm32` 兼容与三浏览器 W0 闸门、`spektrum-photo` 抽离、双独立 WASM、多 Worker 分带解码（61 MP ~2.2 s）、OPFS LUT 缓存、无限制导出、76 个 SSG 静态双语页 | D-42、[归档](archive/plans/web-plan.md)、[分带](archive/plans/raw-band-parallel.md) |
 | **基础调参扩展与光晕重做** | 2026-12-01 | 新增色温/色调与影调色彩 5 项、删场景光源、DIR 后台恒 1.0、`input_transform` v7 两组统计光晕（`0–100`）、`EditState` v9、双端同步与阶段 4 基准 | D-43、[归档](archive/plans/basic-adjustments-plan.md) |
 | **双端工业机械仪器风 UI 重构** | 2026-12-01 | 桌面端与 Web 端（含 68 SEO 页）统一升级为 Silver/Titanium 零饱和哑光金属机身、CNC 刻槽凹槽、深炭观片舱、立式推子与正红信号色；升级「中性暗钛镜腔红晕」Logo | D-44、[desktop-ui.md](design/desktop-ui.md) |

@@ -17,7 +17,7 @@ flowchart TB
   ios["iOS 壳（SwiftUI · CAMetalLayer · XCFramework）"] --> mobile
   android["Android 壳（规划中 · Compose · ANativeWindow）"] --> mobile
   harmony["鸿蒙壳（规划中 · ArkUI · OHNativeWindow）"] --> mobile
-  core["引擎 spektrum-core<br/>EditState v9 · Scheduler · input_transform v7 · 胶片四路径 + 瓦片颗粒 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
+  core["引擎 spektrum-core<br/>EditState v9 · Scheduler · input_transform v7 · 胶片四路径 + 物理颗粒 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
   wgpu --> metal["Metal：macOS、iOS"]
   wgpu --> dx["DX12 或 Vulkan：Windows"]
   wgpu --> vk["Vulkan：Linux、Android、HarmonyOS"]
@@ -28,7 +28,7 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v9 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/非线性分卷 DIR/富士第 4 层/Phase 4A 瓦片颗粒、色温色调与影调色彩、`StockGallery`、`cache_io` 二进制 LUT 缓存、自动测光与 `ModelCache::trim_caches`）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
+| `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v9 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/非线性分卷 DIR/富士第 4 层/物理颗粒、色温色调与影调色彩、`StockGallery`、`cache_io` 二进制 LUT 缓存、自动测光与 `ModelCache::trim_caches`）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/spektrum-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `spektrum-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
 | `crates/spektrum-desktop` | 已有 | 桌面可执行程序 `Spektrum`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、预设（`presets.rs`）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
@@ -72,7 +72,7 @@ flowchart TB
   - L1 查二维 3×65²（富士 4 卷另含第 4 青感层 `.w` 通道，黑白为 5 滤镜拼接一维/二维曝光表）光谱曝光表，节点光谱就是 JH 光谱（D-45 的统计校正 2026-12-05 已撤回）；
   - 光学空间效应：Frieser 像素区间积分指数乳剂散射 + ≤ 512 px 网格圆对称三高斯片基反射光晕（复用输入转换面积平均单张纹理经单段光滑软阈值 `ψ(v)` 与增益 `g(u)` 算出全图低频光晕图，各模式共用，叠回只加溢出，D-43）；
   - L2 冲洗：负片递增 Status M / 反转片递减 Status A 反向反解 + 非线性竞争释放 DIR 与 4096 点前向中性补偿（恒按标称 1.0 后台运行，大面积灰阶严格不变，富士第 4 层耦合红层）；
-  - 物理颗粒（Phase 4A，D-35 补充八～十二）：固定在胶片物理毫米坐标的 256×256（384 μm）17 档多速级晶体/染料云/黑白银粒瓦片，GPU 侧分 Tier 1（Q14 `i32` 精确零均值 SAT，4 卷 LRU ≤ 51 MiB）与 Tier 2（按帧像素尺度 `pt` 预烘焙的 `R32Uint` 2D 数组纹理，每纹元打包相邻两档半精度值，2 槽 LRU ≤ 24 MiB），以 3 层 3-着色互斥 $D_4$ 单纯形（边长 192 μm）无缝拼接 + 手动双线性读取 + $C^1$ 低密度防偏置包络。`grain == 0.0` 时零分配。
+  - 物理颗粒（D-35 补充二、三，规格第 19.4 节）：`lowbias32` 纯整数哈希按整图像素坐标生成噪声（跨后端逐位相同），经可分离相关核（白噪声 ⊗ 高斯染料云 ⊗ 像素面积，半宽 1–8，按半宽特化管线）在 DIR 最后一遍的工作组共享内存里求和，幅度按手册 48 μm 孔径定，加 $C^1$ 低密度防偏置包络。颗粒只由整图坐标决定，分块零接缝、不用边距，也没有额外的纹理或缓存。2026-11-27 到 12-05 曾换成物理毫米坐标瓦片颗粒（Phase 4A），已撤回（D-35 补充十三）。
 - **`PrintStage`（四条输出分支 + `[tone]` 影调色彩）**：
   1. **彩色负片 → 光学相纸 / 电影正片**：L3 33³ 四面体印放表（反射相纸 3200 K 黑体；VISION 2383 采用 UV 截止 3 通道窄带加法印片灯 + LAD 定时）→ `[tone]` 反差/高光/阴影 → L4 冲洗 → L5 65³ 四面体扫描表（反射相纸建表期吸收 `Clean/Glossy/Lustre/Matte` 纸面模型；2383 含 5400 K 放映 LAD Bradford 白适应）→ `[tone]` Oklab 色彩与色彩深度；
   2. **彩色负片 → 底片直扫（`DirectNegScan`）**：`direct-scan-standard`（$\Gamma = 2.20$）/ `direct-scan-soft`（$\Gamma = 1.75$）窄带透射 + 33³ 参考染料基去串色 + 统一标量缩放与确定性黑点补偿 S 曲线，复用印放曝光/CMY 与 `[tone]`；
@@ -88,7 +88,7 @@ flowchart TB
   - 100% 视口拖动中超预算时按 `25/36` 负片预算（默认 `1280×800`）等比降分辨率、停手补全满分辨率，外壳按 `RenderGeometry::source_rect` 精确落位无抖动（D-40 补充一）；
   - 全分辨率导出默认 `EXPORT_TILE_SIZE = 1024`，块间查 `RequestClock` 支持即时取消。
 - **光晕输入统一数据流（D-43，2026-12-05 简化）**：打开照片时复用 `InputTransform::transform` 将原图按面积平均缩至单张 ≤ 512 px `rgba32float` 纹理并由 `Scheduler` 缓存，整幅、100% 视口、拖动降采样与分块导出全模式经 `prepare_global` 共享同一张低频光晕图（缓存键含输入代号、网格尺寸、胶片、画幅、负片曝光、色温、色调、黑白滤镜，不含光晕强度，拖光晕直接命中缓存）。
-- **显存治理（D-38）**：`Scheduler::release_caches()` 调用 `Pipeline::release_resources()` 与各环节 `Stage::release_caches()` 一键清掉输入缓存、光晕统计、前缀缓存、颗粒 SAT/预烘焙池与已上传模型表，下次渲染按需重建且输出逐位不变。
+- **显存治理（D-38）**：`Scheduler::release_caches()` 调用 `Pipeline::release_resources()` 与各环节 `Stage::release_caches()` 一键清掉输入缓存、光晕统计、前缀缓存、负片环节的中间纹理与光晕低频图和已上传模型表，下次渲染按需重建且输出逐位不变。
 
 ### 编辑状态（`spektrum_core::edit`，现行格式 `format = 9`）
 
@@ -112,7 +112,7 @@ flowchart TB
 - 光谱网格固定 `380–780 nm` 每 `5 nm` 共 `81` 点，CIE 1931 2° 标准观察者（D-25），Status A/M 取 ANSI IT2.18-1996（D-26）。
 - 环节间统一 `rgba32float`（避免 f16 量化超金样容差），查找表属模型定义一部分（曝光 3×65²、印放 33³、扫描 65³、黑白号数 32768 点，着色器手动插值不用硬件过滤，D-22）；不用 double-float 技巧（兼容 Metal 快速数学，D-04）。
 - CPU 按 f64 建表后转 f32 上传并驻留 `ModelCache`（桌面预览/缩略图/导出共享 `FilmLibrary`；Web 端通过 `film/cache_io.rs` 将已建 f32 表持久化至浏览器 OPFS / IndexedDB，消除底片直扫冷启动建表等待）。
-- 颗粒在每个 `NegativeStage` 实例内持有独立缓存池（Tier 1 Q14 `i32` SAT ≤ 51 MiB + Tier 2 `R32Uint` 相邻两档打包预烘焙 ≤ 24 MiB + 临时缓冲 4.32 MiB）；左侧胶片缩略图批次置 `grain = 0.0` 做到零颗粒显存分配。
+- 颗粒没有自己的显存：噪声由整数哈希当场算，只多一块 9 个 vec4 的相关核参数；左侧胶片缩略图批次置 `grain = 0.0`（约 180 px 的小图上颗粒不到 1 个码值）。
 - 性能硬底线（D-40）：**60 Hz**（整帧 16.67 ms，引擎 ≤ 14 ms，预览链路 PERF-01 p95 ≤ 16 ms）；**120 Hz**（引擎 ≤ 7 ms，链路 ≤ 8 ms）为高端高刷机型加分项。
 
 ---

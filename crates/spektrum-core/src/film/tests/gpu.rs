@@ -30,11 +30,6 @@ const MAX_P_ERROR: f64 = 1e-4;
 const MAX_XYZ_RELATIVE_ERROR: f64 = 2e-4;
 /// 负片 → 印放的输出按 QA-02 的量法（第 6.1 节）的最大差：规格第 6.3 节给胶片环节分配 0.1。
 const MAX_CODE_ERROR: f64 = 0.1;
-/// 含彩色颗粒的负片最终染料量 c′ 对 f64 参考的最大差（规格第 26.5 节）。预烘焙值以半精度存储，参考
-/// 同样舍入；GPU 用 f32、参考用 f64 算烘焙值，偶尔恰好落在半精度舍入分界两侧，那个格点就差一个半精度
-/// 间距（一张烘焙表约千分之一的值）。实测最大 Metal 1.70e-4、lavapipe 2.28e-4，原来存 f32 时的 2e-4
-/// 放宽到 4e-4（2026-11-27，D-35 补充十）。
-const MAX_GRAIN_C_ERROR: f64 = 4e-4;
 
 // ---------------------------------------------------------------------------
 // 测试输入
@@ -708,24 +703,30 @@ pub fn magnified_library(magnify: f64) -> (Arc<FilmLibrary>, Arc<FilmModel>) {
     )
 }
 
-/// M4 空间效果（乳剂散射、大半径光晕）、DIR 耦合剂与 Phase 4A 物理瓦片 SAT 颗粒逐级对比 f64 参考。
-/// 放大 1、8、22、12 倍覆盖 DIR 直接卷积与 2/3/7/8 格低分辨率格子，及自适应纹元尺度的物理颗粒瓦片。
+/// M4 空间效果（乳剂散射、大半径光晕）、DIR 耦合剂与物理颗粒逐级对比 f64 参考。放大 1、8、22 倍：DIR 走
+/// 直接卷积、2 格、7 格的低分辨率格子，颗粒核半宽 1、2、5。
 #[test]
 fn spatial_dir_grain_stages_match_reference() {
     let gpu = gpu_or_skip!();
-    for (magnify, frame, step) in [
-        (1.0, Frame::F135, 1),
-        (1.0, Frame::F6x7, 1),
-        (8.0, Frame::F135, 2),
-        (22.0, Frame::F135, 7),
-        (22.0, Frame::F6x9, 3),
-        (1.0, Frame::Super16, 1),
-        (12.0, Frame::Super16, 8),
+    for (magnify, frame, step, radius) in [
+        (1.0, Frame::F135, 1, 1),
+        (1.0, Frame::F6x7, 1, 1),
+        (8.0, Frame::F135, 2, 2),
+        (22.0, Frame::F135, 7, 4),
+        (22.0, Frame::F6x9, 3, 2),
+        (1.0, Frame::Super16, 1, 1),
+        (12.0, Frame::Super16, 8, 6),
     ] {
         let (library, model) = magnified_library(magnify);
         let px_um = spatial::pixel_um(Size::new(640, 400), frame);
         let blur = spatial::DirBlur::new(model.spatial.dir_sigma_um.map(|s| s / px_um));
-        assert_eq!(blur.step, step, "{magnify} {frame:?}");
+        let g = &model.granularity;
+        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
+        assert_eq!(
+            (blur.step, kernel.radius),
+            (step, radius),
+            "{magnify} {frame:?}"
+        );
         let mut negative = NegativeStage::new(&gpu.device, library.clone());
         let mut print = PrintStage::new(&gpu.device, library);
         negative.load(&gpu.device, crate::film::DEFAULT_NEGATIVE);
@@ -839,36 +840,25 @@ fn check_spatial_stages(
         "N3 最终染料量 c′（含 DIR + 颗粒）",
         &gpu.read_rgba32f(&c_tex),
         &expected.c_out,
-        MAX_GRAIN_C_ERROR,
+        2e-4,
     );
 }
 
-/// 规格第 26.5 节（Phase 4A）：物理瓦片 Compute 预生成（Q14 `i32` SAT 精确零均值、48 μm 标定元数据、
-/// 彩负 / 反转 / 黑白三类覆盖）、`probe_grain_unit` 3 层 D4 单纯形 SAT 采样逐级对比 f64 参考，
-/// 以及 `grain == 0.0` 惰性零分配与 D-38 `release_caches` 显存回收验证。
+/// 规格 19.4：物理颗粒纯整数哈希 PRNG 在 GPU 与 f64 参考之间逐位相同（0 不一致）。
 #[test]
-fn grain_tile_compute_and_sat_sampling_match_reference() {
-    use crate::film::grain::{GRAIN_LEVELS, GRAIN_TILE_PIXELS, sample_channel_unit};
-    use crate::pipeline::Stage;
-
+fn grain_prng_is_bit_exact() {
     let gpu = gpu_or_skip!();
-    let lib = library();
-    let mut negative = NegativeStage::new(&gpu.device, lib.clone());
-    let mut print = PrintStage::new(&gpu.device, lib.clone());
-    let size = Size::new(128, 96);
-
-    // 1. grain == 0.0 惰性跳过，不分配任何颗粒瓦片或临时生成缓冲。
-    let mut zero_state = EditState::default();
-    zero_state.film.grain = 0.0;
-    let gray_in = LinearImage::from_f32(size, vec![[0.18; 3]; size.pixels() as usize]);
-    let _ = run_stages(gpu, &mut negative, &mut print, &zero_state, &gray_in);
-    assert_eq!(negative.grain_tile_count(), 0, "grain == 0 不应分配瓦片");
-    assert!(
-        !negative.has_grain_gen_scratch(),
-        "grain == 0 不应分配临时缓冲"
+    let size = Size::new(256, 256);
+    let input = LinearImage::from_f32(size, vec![[0.18; 3]; size.pixels() as usize]);
+    let (mut negative, mut print) = default_stages(gpu);
+    let _ = run_stages(
+        gpu,
+        &mut negative,
+        &mut print,
+        &EditState::default(),
+        &input,
     );
 
-    // 准备 probe_grain_unit 管线。
     let source = format!(
         "{NEGATIVE_SHADER_SOURCE}\n{}",
         include_str!("../probe_negative.wgsl")
@@ -876,28 +866,17 @@ fn grain_tile_compute_and_sat_sampling_match_reference() {
     let module = gpu
         .device
         .create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("film-grain-unit-probe"),
+            label: Some("film-grain-probe"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-    let compute = wgpu::ShaderStages::COMPUTE;
     let layout = gpu
         .device
         .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("film-grain-unit-probe"),
+            label: Some("film-grain-probe"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: compute,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
                     binding: 5,
-                    visibility: compute,
+                    visibility: wgpu::ShaderStages::COMPUTE,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -906,41 +885,10 @@ fn grain_tile_compute_and_sat_sampling_match_reference() {
                     count: None,
                 },
                 wgpu::BindGroupLayoutEntry {
-                    binding: 9,
-                    visibility: compute,
+                    binding: 10,
+                    visibility: wgpu::ShaderStages::COMPUTE,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 11,
-                    visibility: compute,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 13,
-                    visibility: compute,
-                    ty: wgpu::BindingType::Texture {
-                        // 预烘焙颗粒纹理是 `R32Uint`（相邻两档半精度打包，规格第 26.4 节）。
-                        sample_type: wgpu::TextureSampleType::Uint,
-                        view_dimension: wgpu::TextureViewDimension::D2Array,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 14,
-                    visibility: compute,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: true },
                         has_dynamic_offset: false,
                         min_binding_size: None,
                     },
@@ -951,223 +899,71 @@ fn grain_tile_compute_and_sat_sampling_match_reference() {
     let pipeline_layout = gpu
         .device
         .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("film-grain-unit-probe"),
+            label: Some("film-grain-probe"),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-    let probe_pipe = gpu
+    let pipeline = gpu
         .device
         .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("probe_grain_unit"),
+            label: Some("probe_grain_sums"),
             layout: Some(&pipeline_layout),
             module: &module,
-            entry_point: Some("probe_grain_unit"),
+            entry_point: Some("probe_grain_sums"),
             compilation_options: Default::default(),
             cache: None,
         });
-
-    // 2. 逐类检验：彩负（Portra 400）、反转片（Velvia 50）、黑白负片（Tri-X 400）。
-    for (stock_id, expected_channels) in [
-        ("kodak-portra-400", 3usize),
-        ("fujichrome-velvia-50", 3usize),
-        ("kodak-tri-x-400", 1usize),
-    ] {
-        let mut st = EditState::default();
-        st.film.stock = stock_id.into();
-        st.film.grain = 1.0;
-        let _ = run_stages(gpu, &mut negative, &mut print, &st, &gray_in);
-
-        let resolved = lib.resolve(stock_id, "");
-        let neg_model = lib.negative_model(&resolved.negative).unwrap();
-        let ref_tiles = neg_model.grain.tiles();
-        assert_eq!(ref_tiles.channels, expected_channels);
-
-        let (sat_buf, meta_buf) = negative.latest_grain_tile().expect("已生成颗粒瓦片");
-        let gpu_sat = gpu.read_i32(sat_buf);
-        let gpu_meta = gpu.read_vec4_f32(meta_buf);
-        assert_eq!(
-            gpu_sat.len(),
-            expected_channels * GRAIN_LEVELS * GRAIN_TILE_PIXELS
-        );
-        assert_eq!(gpu_meta.len(), 3 * GRAIN_LEVELS);
-
-        // 2a. 每个通道每一层右下角必须严格为整数 0（零累加漂移与精确零均值）。
-        for ch in 0..expected_channels {
-            for l in 0..GRAIN_LEVELS {
-                let end = (ch * GRAIN_LEVELS + l + 1) * GRAIN_TILE_PIXELS - 1;
-                assert_eq!(
-                    gpu_sat[end], 0,
-                    "{stock_id} ch={ch} l={l} GPU SAT 右下角非 0：{}",
-                    gpu_sat[end]
-                );
-            }
-        }
-
-        // 2b. 48 μm 标定元数据 scale 与相邻层 rho 对 f64 参考相对误差 ≤ 5e-4。
-        let mut max_scale_rel = 0.0f64;
-        let mut max_rho_abs = 0.0f64;
-        for ch in 0..3 {
-            for l in 0..GRAIN_LEVELS {
-                let m = gpu_meta[ch * GRAIN_LEVELS + l];
-                let s_ref = ref_tiles.scale[ch][l];
-                let s_rel = (f64::from(m[0]) / s_ref - 1.0).abs();
-                let r_abs = (f64::from(m[1]) - ref_tiles.rho[ch][l]).abs();
-                max_scale_rel = max_scale_rel.max(s_rel);
-                max_rho_abs = max_rho_abs.max(r_abs);
-            }
-        }
-
-        // 2c. 构造覆盖 0..c_max 全部 17 档密度的染料图，跑 probe_grain_unit 对比 GPU 与 f64。
-        let mut c_pixels = Vec::with_capacity(size.pixels() as usize);
-        for y in 0..size.height {
-            for x in 0..size.width {
-                let fx = f64::from(x) / f64::from(size.width - 1);
-                let fy = f64::from(y) / f64::from(size.height - 1);
-                let c0 = (fx * neg_model.c_max[0]) as f32;
-                let c1 = if neg_model.mono {
-                    c0
-                } else {
-                    (fy * neg_model.c_max[1]) as f32
-                };
-                let c2 = if neg_model.mono {
-                    c0
-                } else {
-                    ((0.5 * fx + 0.5 * (1.0 - fy)) * neg_model.c_max[2]) as f32
-                };
-                c_pixels.push([c0, c1, c2]);
-            }
-        }
-        let c_img = LinearImage::from_f32(size, c_pixels);
-        let c_tex = c_img.upload(gpu);
-        let c_view = c_tex.create_view(&wgpu::TextureViewDescriptor::default());
-        let probe_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("grain-unit-probe"),
-            size: size.pixels() * 16,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let baked_view = negative.latest_grain_baked().expect("已烘焙颗粒纹理");
-        let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("film-grain-unit-probe"),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&c_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: negative.params_buffer().as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 9,
-                    resource: probe_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 11,
-                    resource: negative.grain_params_buffer().as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 13,
-                    resource: wgpu::BindingResource::TextureView(&baked_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 14,
-                    resource: meta_buf.as_entire_binding(),
-                },
-            ],
-        });
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-            pass.set_pipeline(&probe_pipe);
-            pass.set_bind_group(0, &bg, &[]);
-            pass.dispatch_workgroups(
-                size.width.div_ceil(WORKGROUP_SIZE),
-                size.height.div_ceil(WORKGROUP_SIZE),
-                1,
-            );
-        }
-        gpu.submit_and_wait(encoder);
-        let gpu_unit = gpu.read_vec4_f32(&probe_buf);
-
-        let pt = spatial::pixel_um(size, Frame::F135) / neg_model.grain.recipe().texel_um;
-        let mut max_unit_err = 0.0f64;
-        for y in 0..size.height {
-            for x in 0..size.width {
-                let idx = (y * size.width + x) as usize;
-                let c = c_img.values[idx];
-                let g = gpu_unit[idx];
-                if neg_model.mono {
-                    assert_eq!(g[0], g[1], "黑白颗粒 probe 必须严格单色 R == G");
-                    assert_eq!(g[1], g[2], "黑白颗粒 probe 必须严格单色 G == B");
-                }
-                for ch in 0..3 {
-                    let want = if neg_model.mono {
-                        sample_channel_unit(ref_tiles, 0, c[0], neg_model.c_max[0], x, y, pt)
-                    } else {
-                        sample_channel_unit(ref_tiles, ch, c[ch], neg_model.c_max[ch], x, y, pt)
-                    };
-                    max_unit_err = max_unit_err.max((f64::from(g[ch]) - want).abs());
-                }
-            }
-        }
-        eprintln!(
-            "Phase 4A 瓦片标定与 SAT 采样（{stock_id}，{}）：scale 相对差 {max_scale_rel:.3e}（≤ 5.0e-4），rho 绝对差 {max_rho_abs:.3e}（≤ 5.0e-4），probe_grain_unit 最大差 {max_unit_err:.3e}（≤ 2.0e-3）",
-            gpu.info.name
-        );
-        assert!(
-            max_scale_rel <= 5e-4,
-            "{stock_id} scale 超限：{max_scale_rel:.3e}"
-        );
-        assert!(
-            max_rho_abs <= 5e-4,
-            "{stock_id} rho 超限：{max_rho_abs:.3e}"
-        );
-        assert!(
-            max_unit_err <= 2e-3,
-            "{stock_id} unit 超限：{max_unit_err:.3e}"
+    let probe = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("grain-probe"),
+        size: size.pixels() * 16,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("film-grain-probe"),
+        layout: &layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: negative.params_buffer().as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 10,
+                resource: probe.as_entire_binding(),
+            },
+        ],
+    });
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    {
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &bg, &[]);
+        pass.dispatch_workgroups(
+            size.width.div_ceil(WORKGROUP_SIZE),
+            size.height.div_ceil(WORKGROUP_SIZE),
+            1,
         );
     }
-
-    // 3. 验证 LRU 瓦片池计数、D-38 release_caches 回收与回收后无缝重建。
-    assert_eq!(negative.grain_tile_count(), 3);
-    let (_, before_release) = run_stages(
-        gpu,
-        &mut negative,
-        &mut print,
-        &EditState::default(),
-        &gray_in,
+    gpu.submit_and_wait(encoder);
+    let actual = gpu.read_vec4_u32(&probe);
+    let mut mismatches = 0usize;
+    for y in 0..size.height {
+        for x in 0..size.width {
+            let [a, b, c] = spatial::grain_sums(x, y);
+            let expected = [a, b, c, 0];
+            if actual[(y * size.width + x) as usize] != expected {
+                mismatches += 1;
+            }
+        }
+    }
+    eprintln!(
+        "颗粒 PRNG 纯整数哈希（{}）：{} 个采样中不一致 {mismatches} 个，要求 0",
+        gpu.info.name,
+        size.pixels() * 3
     );
-    negative.release_caches();
-    assert_eq!(
-        negative.grain_tile_count(),
-        0,
-        "release_caches 应清空全部 GPU 瓦片"
-    );
-    assert_eq!(
-        negative.grain_baked_count(),
-        0,
-        "release_caches 应清空全部预烘焙颗粒纹理"
-    );
-    assert!(
-        !negative.has_grain_gen_scratch(),
-        "release_caches 应释放生成临时缓冲"
-    );
-    let (_, after_release) = run_stages(
-        gpu,
-        &mut negative,
-        &mut print,
-        &EditState::default(),
-        &gray_in,
-    );
-    assert_eq!(negative.grain_tile_count(), 1);
-    assert_eq!(
-        before_release, after_release,
-        "回收后重建颗粒瓦片输出必须逐位一致"
-    );
+    assert_eq!(mismatches, 0);
 }
 
 /// 规格 19.3：大面积均匀灰阶上，无论 DIR 强度倍率取 0、1 还是 2，负片染料量严格不变。
@@ -1393,10 +1189,10 @@ fn reversal_stages_and_spatial_match_reference() {
             .flat_map(|(g, r)| (0..3).map(move |k| (f64::from(g[k]) - r[k]).abs()))
             .fold(0.0f64, f64::max);
         eprintln!(
-            "反转片空间+DIR+颗粒 c′（放大 {magnify} 倍，{}）：最大误差 {c_err:.3e}，阈值 {MAX_GRAIN_C_ERROR:.1e}",
+            "反转片空间+DIR+颗粒 c′（放大 {magnify} 倍，{}）：最大误差 {c_err:.3e}，阈值 2.0e-4",
             gpu.info.name
         );
-        assert!(c_err <= MAX_GRAIN_C_ERROR);
+        assert!(c_err <= 2e-4);
 
         let ref_rgb = reference::apply_image(&m, &full_params, size, &img.values);
         let code_err = out_rgb

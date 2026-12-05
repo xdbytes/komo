@@ -9,7 +9,6 @@ use std::sync::{Arc, OnceLock};
 
 use super::bw::{self, BwFilter, GradeTable};
 use super::direct_scan::{self, DirectNegScanPrint, DirectScanProfile};
-use super::grain::{GrainRecipe, GrainTileCache};
 use super::jh::{self, Colorimetry};
 use super::linear::{max_abs, solve3};
 use super::reference;
@@ -110,8 +109,6 @@ pub(super) struct NegativeModel {
     pub neutral_comp: Arc<NeutralCompCurve>,
     pub spatial: SpatialParams,
     pub granularity: Arc<GranularityCurve>,
-    /// 物理毫米坐标晶体 / 染料云颗粒配方与惰性 CPU 参考瓦片缓存（第 26 节，Phase 4A）。
-    pub grain: GrainTileCache,
 }
 
 impl NegativeModel {
@@ -152,14 +149,6 @@ impl NegativeModel {
             &spatial,
             exposure_settings.layer_shift,
         );
-        let granularity = Arc::new(granularity_lut(gran_data));
-        let grain = GrainTileCache::new(GrainRecipe::build(
-            &stock.id,
-            stock.kind,
-            &curve,
-            c_max,
-            &granularity,
-        ));
         Ok(Self {
             id: stock.id.clone(),
             kind: stock.kind,
@@ -172,8 +161,7 @@ impl NegativeModel {
             curve: Arc::new(curve),
             neutral_comp: Arc::new(neutral_comp),
             spatial,
-            granularity,
-            grain,
+            granularity: Arc::new(granularity_lut(gran_data)),
         })
     }
 
@@ -205,14 +193,6 @@ impl NegativeModel {
             &spatial,
             exposure_settings.layer_shift,
         );
-        let granularity = Arc::new(granularity_lut(gran_data));
-        let grain = GrainTileCache::new(GrainRecipe::build(
-            &stock.id,
-            stock.kind,
-            &curve,
-            c_max,
-            &granularity,
-        ));
         Ok(Self {
             id: stock.id.clone(),
             kind: stock.kind,
@@ -225,8 +205,7 @@ impl NegativeModel {
             curve: Arc::new(curve),
             neutral_comp: Arc::new(neutral_comp),
             spatial,
-            granularity,
-            grain,
+            granularity: Arc::new(granularity_lut(gran_data)),
         })
     }
 }
@@ -439,8 +418,6 @@ pub struct FilmModel {
     pub neutral_comp: Arc<NeutralCompCurve>,
     /// 物理颗粒度查找表（第 19.4、21.4 节）。
     pub granularity: Arc<GranularityCurve>,
-    /// 物理毫米坐标晶体 / 染料云颗粒配方与惰性 CPU 参考瓦片缓存（第 26 节，Phase 4A）。
-    pub grain: GrainTileCache,
     /// 后段输出路径：光学印放（负片）或直接透射扫描（反转片，第 21.5 节）。
     pub output: PrintOutput,
     /// 扫描表 p/c → lg X、lg Y、lg Z（第 15、21.5 节），65³。黑白不用（中性反射，第 22.7 节），
@@ -612,7 +589,6 @@ impl FilmModel {
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
-            grain: negative_model.grain.clone(),
             output: PrintOutput::DirectNegScan(direct),
             scan: Arc::new(Lut3 {
                 size: 2,
@@ -644,7 +620,6 @@ impl FilmModel {
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
-            grain: negative_model.grain.clone(),
             output: PrintOutput::Optical(OpticalPrint {
                 paper: paper_model.id.clone(),
                 print: print_table(negative, paper, value_range(&negative_model.curve)),
@@ -709,7 +684,6 @@ impl FilmModel {
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
-            grain: negative_model.grain.clone(),
             output: PrintOutput::Optical(OpticalPrint {
                 paper: paper_model.id.clone(),
                 print,
@@ -744,7 +718,6 @@ impl FilmModel {
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
-            grain: negative_model.grain.clone(),
             output: PrintOutput::DirectScan,
             scan,
             white_rgb: scan_base_white_rgb(reversal, &xyz_to_rgb),
@@ -775,7 +748,6 @@ impl FilmModel {
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
-            grain: negative_model.grain.clone(),
             output: PrintOutput::DirectScan,
             scan: Arc::new(scan_table(reversal, scan_range)),
             white_rgb: scan_base_white_rgb(reversal, &xyz_to_rgb),
@@ -807,7 +779,6 @@ impl FilmModel {
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
             granularity: negative_model.granularity.clone(),
-            grain: negative_model.grain.clone(),
             output: PrintOutput::Bw(BwPrint {
                 paper: paper_model.id.clone(),
                 table: paper_model.table.clone(),

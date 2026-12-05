@@ -2120,7 +2120,7 @@ impl WebEngine {
     // 显存与 CPU 缓存治理（visibilitychange / 低内存告警，D-38 / D-42）
     // -----------------------------------------------------------------------
 
-    /// 释放 GPU 中间纹理、颗粒 SAT / 预烘焙池（切标签页调用；保留已建 CPU LUT 缓存避免切回重算）。
+    /// 释放 GPU 中间纹理与光晕低频图缓存（切标签页调用；保留已建 CPU LUT 缓存避免切回重算）。
     pub fn release_caches(&mut self) {
         self.full_frame = None;
         self.last_presented = None;

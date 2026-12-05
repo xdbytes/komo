@@ -206,7 +206,7 @@ pub trait Stage: wgpu::WasmNotSend {
     /// 清除全图上下文（换照片时调用）。
     fn clear_global(&mut self) {}
 
-    /// 主动释放该环节内部持有的中间显存与预计算瓦片缓存（如 Phase 4A 物理颗粒 SAT 瓦片池与暂存纹理，
+    /// 主动释放该环节内部持有的中间显存与缓存（如负片环节按尺寸留的中间纹理、光晕低频图，
     /// D-38 移动端内存告警 / 退后台回收）。下次 [`Stage::record`] 按需重建，结果不变。
     fn release_caches(&mut self) {}
 

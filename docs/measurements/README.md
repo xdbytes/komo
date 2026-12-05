@@ -14,6 +14,8 @@
 ### 1.1 桌面端与引擎（Apple M1 Pro，Metal，来源：[2026-12-01-basic-adjustments-macos.md](2026-12-01-basic-adjustments-macos.md)）
 
 > 注：12-01 实测在电池供电 + 较高系统负载下与改动前同条件交替 A/B 完成（绝对值比 11-27 接电源空闲约高 1–2 ms），全部硬底线通过。
+>
+> 2026-12-05 颗粒撤回 Phase 4A、回到 Phase 3 像素相关核（D-35 补充十三）后，经过颗粒的各项（拖负片、拖色温、拖光晕、100% 视口平移）同条件下 p50 约快 2 ms，本表这几项偏保守；同条件对照见 [2026-12-05-grain-phase3-revert-macos.md](2026-12-05-grain-phase3-revert-macos.md)。
 
 | 测量项 | 口径 / 分辨率 | Portra 400 → Supra Endura | Tri-X 400 → MG V RC | 门禁 / 目标 |
 |---|---|---:|---:|---|
@@ -58,14 +60,15 @@
 | 2026-11-26 | [2026-11-26-phase1-macos.md](2026-11-26-phase1-macos.md) | 画质升级 Phase 1 | 底片直扫拖印放 p95 `6.63 ms`、45 MP `362.4 ms`；默认光学 45 MP `384.4 ms` |
 | 2026-11-26 | [2026-11-26-phase2-macos.md](2026-11-26-phase2-macos.md) | 画质升级 Phase 2 | C-41 色罩 + 非线性 DIR + 富士第 4 层（`.w` 打包仅 `+0.11 ms`），45 MP `326.8–399.0 ms` |
 | 2026-11-27 | [2026-11-27-phase3-macos.md](2026-11-27-phase3-macos.md) | 画质升级 Phase 3 | 2383 LAD + 纸面质感：拖 2383 印放 p95 `6.74 ms`，45 MP `314.0–413.3 ms`，内存趋势 `+0.000 MiB/min` |
-| 2026-11-27 | [2026-11-27-phase4a-macos.md](2026-11-27-phase4a-macos.md) | 画质升级 Phase 4A | 物理毫米坐标瓦片颗粒：换卷建表 `11.8–33.6 ms`，45 MP `329.2–437.5 ms`（审计后同条件 A/B 记录在 D-35 补充八） |
+| 2026-11-27 | [2026-11-27-phase4a-macos.md](2026-11-27-phase4a-macos.md) | 画质升级 Phase 4A | 物理毫米坐标瓦片颗粒（2026-12-05 撤回）：换卷建表 `11.8–33.6 ms`，45 MP `329.2–437.5 ms`（审计后同条件 A/B 记录在 D-35 补充八） |
 | 2026-11-27 | [2026-11-27-perf-opt-macos.md](2026-11-27-perf-opt-macos.md) | 100% 视口与颗粒优化 | 3 项优化：读取窗口不随贴边裁切变、100% 拖动降采样（p50 `17.8 → 6.7 ms`）、颗粒半精度预烘焙（45 MP `415 → 304 ms`） |
 | 2026-11-28 | [2026-11-28-web-w0-macos.md](2026-11-28-web-w0-macos.md) | Web W0 闸门 | Chrome/Safari/Firefox 三端 `OffscreenCanvas` WebGPU 全绿，60 Hz 零积压，45 MP `323–617 ms` |
 | 2026-11-28 | [2026-11-28-web-w1-macos.md](2026-11-28-web-w1-macos.md) | Web W1 双 Worker | 真机跑通 CR2/CR3/NEF（含 45 MP Z9），双 WASM 与共享层抽离后桌面 `--bench` 零退化 |
 | 2026-11-29 | [2026-11-29-web-raw-bands-macos.md](2026-11-29-web-raw-bands-macos.md) | Web RAW 多 Worker 分带 | 61 MP ARW 解码到纹理就绪 `6.0 s → 2.06–2.43 s`，全量样张逐位相同 |
 | 2026-12-01 | [2026-12-01-basic-adjustments-macos.md](2026-12-01-basic-adjustments-macos.md) | 基础调参阶段 4 | 新增 7 项参数 + 新光晕：全部拖动帧引擎 p95 ≤ `10.5 ms`，预览链路 p95 ≤ `9.9 ms`，45 MP `350 ms`（`tile=1024`），双后端 506/507 测试全绿 |
-| 2026-12-04 | [2026-12-04-web-raw-stage3-bands-macos.md](2026-12-04-web-raw-stage3-bands-macos.md) | Web RAW 分带覆盖空 OpcodeList3 与暗角校正（最新） | 手机 / iPhone / 大疆 10 张 DNG 由单 Worker 改分带，解码快 2.3–3.5 倍（iPhone 8 `1551 → 445 ms`）；53 张整图输出逐位不变 |
+| 2026-12-04 | [2026-12-04-web-raw-stage3-bands-macos.md](2026-12-04-web-raw-stage3-bands-macos.md) | Web RAW 分带覆盖空 OpcodeList3 与暗角校正 | 手机 / iPhone / 大疆 10 张 DNG 由单 Worker 改分带，解码快 2.3–3.5 倍（iPhone 8 `1551 → 445 ms`）；53 张整图输出逐位不变 |
 | 2026-12-02 | [2026-12-02-web-raw-open-macos.md](2026-12-02-web-raw-open-macos.md) | Web 打开 RAW 体验 | 分带门槛 8 MP → 2 MP（6 MP NEF `658 → 325–364 ms`）；内嵌预览 → 真 RAW `180 ms` 淡入；解码提示延迟 `800 ms` |
+| 2026-12-05 | [2026-12-05-grain-phase3-revert-macos.md](2026-12-05-grain-phase3-revert-macos.md) | 颗粒撤回 Phase 4A、回到 Phase 3（最新） | 同条件交替对照：Portra 400 拖负片 p50 `6.50 → 4.49 ms`、松手补全 `23.1 → 16.0 ms`、100% 平移 `6.73 → 4.76 ms`，45 MP 在噪声内；工作组共享内存清零的代价测不出（9 轮交替） |
 
 ---
 
