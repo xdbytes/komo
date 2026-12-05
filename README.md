@@ -32,6 +32,8 @@ pnpm --dir web build:wasm
 pnpm --dir web dev
 ```
 
+`pnpm --dir web build` 会先重建两个 WASM 和胶片包资源；`dev` 不会，改了引擎或胶片包后要先跑一次 `build:wasm`。 / `build` rebuilds both WASM modules and film packs first; `dev` does not, so rerun `build:wasm` after engine or film-pack changes.
+
 ## 测试 / Tests
 
 ```sh
