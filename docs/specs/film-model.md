@@ -1382,7 +1382,7 @@ L1 全色曝光 × 镜头滤镜 τ_f(λ) → 散射 + 光晕 → L2 净银密度
      $$\Delta D_k(c) = D_k^{\text{scan}}[D(\cdot; c)] - D_k^{\text{scan}}[D_{\min}]$$
    - 以牛顿法（残差 $< 10^{-12}$）反解等效纯通道净密度 $u(c) = (u_R, u_G, u_B)$：
      $$D_k^{\text{scan}}\!\left[\sum_{j=0}^{2} u_j\,d^{\text{ref}}_j\right] = \Delta D_k(c), \qquad k \in \{0, 1, 2\}$$
-   - 建表期在负片染料量范围 $[\min(0, \text{lo}_j),\; \text{hi}_j]$ 上预计算 33³ 四面体查表 `unmix`（与 `print_table` 同结构，按负片编号缓存在 `ModelCache` 中，`standard ↔ soft` 共享同一张 `Arc<Lut3>`，受 `trim_caches` 裁剪）。因 `c → u(c)` 近乎线性，33³ 四面体离散误差极小（实测 $< 0.01$ 个 10 位码值）。
+   - 建表期在负片染料量范围 $[\min(0, \text{lo}_j),\; \text{hi}_j]$ 上预计算 33³ 四面体查表 `unmix`（与 `print_table` 同结构，按负片编号缓存在 `ModelCache` 中，`standard ↔ soft` 共享同一张 `Arc<Lut3>`，受 `trim_caches` 裁剪）。`c → u(c)` 只是近乎线性：22 nm 窄带内透射率不是单色，按多色 Beer–Lambert 定律高密度处读数会弯，对 $u$ 的偏差约 0.005–0.025 密度，经 S 曲线和 sRGB 编码放大到输出有 2–3 个 10 位码值，所以要用表，不能用一个 3×3 矩阵代替（16 款彩负上最好的中灰雅可比矩阵最大 3.40、P99 2.64 个码值，印放曝光改到 ±2 档时达 15）。33³ 四面体表的离散误差实测最大 0.0125、P99 0.0079 个 10 位码值（2026-12-05，[测量记录](../measurements/2026-12-05-web-lut-cold-build-macos.md)）。
 
 ### 23.3 印放曝光 / 滤色偏移、确定性 Grade-2 S 曲线与精确黑点补偿
 
