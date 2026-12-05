@@ -498,7 +498,7 @@ blue = [
 [spatial]  # 乳剂散射、片基反射光晕与 DIR 化学扩散（film-data.md 第 3.1 节，D-35）
 scatter_um = [5.89, 3.02, 3.14]
 halation_radius_um = 250
-halation_weight = [0.038, 0.008, 0]
+halation_weight = [0.035, 0.007, 0]
 dir_sigma_um = [17.3, 28, 29.4]
 dir_matrix = [
     [1.2728, 0.2, 0.04],

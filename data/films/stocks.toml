@@ -10,6 +10,17 @@
 #   定位建立四档先验矩阵；对角自抑制项一律写 0 并由 `spektrum-digitize pack` 按手册 1D MTF
 #   独立拟合。DIR 释放量取归一化显影度 r = a（2026-12-05 撤回 Hill 非线性释放 dir_kappa、
 #   dir_gamma 及捐助层 kappa：手册没有出处，D-35 补充）。
+#
+# 片基反射光晕按片基背面结构分 4 档（胶片模型规格第 19.2 节，D-35 2026-12-05 补充）：
+#   1. C-41 静物负片（12 卷）：片基没有防光晕层，红光穿透乳剂后在片基背面反射回红层，
+#      光晕最强 —— 250 μm、[0.035, 0.007, 0.0]（取 Portra 400 那组）；
+#   2. Remjet 碳黑背层（VISION3 50D/200T/250D/500T、Kodachrome 64）：背面碳黑吸收，
+#      反射极弱 —— 220 μm、[0.004, 0.001, 0.0]；
+#   3. E-6 反转片的防光晕底层（AHU，Velvia、Provia、Astia、Ektachrome）：乳剂下的染料层
+#      吸收大部分反射 —— 220 μm、[0.010, 0.002, 0.0]；
+#   4. 黑白负片（Tri-X 400、T-Max 100/400，135 带防光晕层）—— 220 μm、0.010（单层）。
+#   这些数值都是手定的，手册和论文里没有出处；红层权重直接决定每卷的默认光晕强度，
+#   所以档内不再逐卷微调，同一档的每卷写相同的两个字段。
 # ---------------------------------------------------------------------------
 
 [[stock]]
@@ -62,8 +73,8 @@ datasheet = "kodak-portra-800-e4040"
 log_h_ref = -1.74    # E-4040 第 4 页特性曲线（EI 800）图上的 “Log H Ref: -1.74”（D-28）
 illuminant = "D55"   # E-4040 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
 dyes = { split = "kodak-vision3-250d-5207" }
-halation_radius_um = 260.0
-halation_weight = [0.04, 0.008, 0.0]
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
 # 档位 1（人像柔肤档，E-4040）：高速人像卷略强色纯度
 dir_interlayer = [
     [0.0, 0.17, 0.03],
@@ -82,8 +93,8 @@ datasheet = "kodak-ektar-100-e4046"
 log_h_ref = -0.84    # E-4046 第 4 页特性曲线图上的 “Log H Ref: -0.84”（D-28）
 illuminant = "D55"   # E-4046 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
 dyes = { split = "kodak-vision3-250d-5207" }
-halation_radius_um = 240.0
-halation_weight = [0.032, 0.006, 0.0]
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
 # 档位 2（高饱和鲜艳档，E-4046）：强双向 R↔G 与 G↔B 互抑，突出风光红黄与纯净绿蓝
 dir_interlayer = [
     [0.0, 0.28, 0.05],
@@ -164,7 +175,7 @@ illuminant = "D55"   # E-7022 第 4 页特性曲线、光谱感光度均写 “E
 dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-160-e4051" # E-7022 未附 MTF，借用同厂近感光度 C-41 负片 Portra 160
 halation_radius_um = 250.0
-halation_weight = [0.038, 0.008, 0.0]
+halation_weight = [0.035, 0.007, 0.0]
 # 档位 3（消费通用暖调档，E-7022）：偏强 R→G 暖调提纯，强化金黄与暖红色表现
 dir_interlayer = [
     [0.0, 0.23, 0.04],
@@ -184,8 +195,8 @@ log_h_ref = -1.44    # E-7023 第 4 页特性曲线图上的 “Log H Ref: -1.44
 illuminant = "D55"   # E-7023 第 4 页特性曲线、光谱感光度均写 “Exposure: Daylight”
 dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-400-e4050" # E-7023 未附 MTF，借用同厂同感光度 C-41 负片 Portra 400
-halation_radius_um = 255.0
-halation_weight = [0.04, 0.008, 0.0]
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
 # 档位 3（消费通用暖调档，E-7023）：均衡偏明快的日常彩色提纯，G↔B 略强于 Gold 200
 dir_interlayer = [
     [0.0, 0.21, 0.04],
@@ -204,8 +215,8 @@ datasheet = "fujicolor-pro-160s-af3174e"
 log_h_ref = -1.08    # 绿层感光度点 −2.085 以上约 +1.00 lg（ISO 160 中灰直线段中心）
 illuminant = "D55"   # AF3-174E 第 8 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
-halation_radius_um = 245.0
-halation_weight = [0.032, 0.006, 0.0]
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
 # 档位 1（人像柔肤档，AF3-174E）：富士 4 层乳剂柔和人像卷，红行克制、G↔B 清透 + 第 4 青感捐助层定向抑红
 dir_interlayer = [
     [0.0, 0.10, 0.02],
@@ -246,8 +257,8 @@ datasheet = "fujicolor-superia-xtra-400-af3207u"
 log_h_ref = -1.55    # 绿层感光度点 −2.613 以上约 +1.06 lg（ISO 400 中灰直线段中心）
 illuminant = "D55"   # AF3-207U 第 33 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
-halation_radius_um = 255.0
-halation_weight = [0.04, 0.008, 0.0]
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
 # 档位 3（富士日常档，AF3-207U）：偏强 G↔B 清脆绿蓝 + 较强第 4 青感捐助层（B_R = 0.30），应对混合光偏绿
 dir_interlayer = [
     [0.0, 0.19, 0.04],
@@ -291,8 +302,8 @@ datasheet = "fujicolor-pro-160c-af3175e"
 log_h_ref = -1.13    # 手册没印 Log H Ref：照 Pro 160S 的做法取绿层感光度点 −2.126 以上 +1.00 lg（直线段中心）
 illuminant = "D55"   # AF3-175E 第 8 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
-halation_radius_um = 245.0
-halation_weight = [0.032, 0.006, 0.0]
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
 # 档位 2（高饱和鲜艳档，AF3-175E）：高反差 4 层专业卷，显著强于 Pro 160S + 第 4 青感捐助层定向抑红
 dir_interlayer = [
     [0.0, 0.18, 0.04],
@@ -336,7 +347,7 @@ illuminant = "D55"   # E-4L 第 3 页特性曲线写 “Exposure: Daylight”
 dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-160-e4051" # E-4L 未附 MTF：照 Gold 200 的先例借同厂 C-41 负片 Portra 160（D-39 补充、专项方案 2.4.7）
 halation_radius_um = 250.0
-halation_weight = [0.038, 0.008, 0.0]
+halation_weight = [0.035, 0.007, 0.0]
 # 档位 3（消费通用暖调档，E-4L）：婚礼与日常人像兼顾，介于 Portra 与 Gold 之间的适中暖调
 dir_interlayer = [
     [0.0, 0.20, 0.04],
