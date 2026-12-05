@@ -17,3 +17,6 @@
 
 # 本机预览服务器的启动配置（Claude Code 的 preview_start 用），各人自己配，不进仓库。
 /.claude/launch.json
+
+# 本地 AI 说明（不进仓库）
+/CLAUDE.local.md
