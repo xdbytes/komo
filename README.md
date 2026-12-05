@@ -1,14 +1,12 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/logo/lockup-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/logo/lockup-light.svg">
-  <img alt="Spektrum" src="assets/logo/lockup-light.svg" width="260">
-</picture>
-
 <br />
 
-<h3>开源物理光谱胶片模拟暗房</h3>
+<img src="assets/logo/icon.svg" alt="Spektrum" width="88" />
+
+<h1>Spektrum</h1>
+
+<p><strong>开源物理光谱胶片模拟暗房</strong></p>
 
 <p>
   基于官方数据手册的 81 波段真实光谱建模 · Rust + GPU 实时预览 · 100% 本地离线运算
@@ -33,13 +31,9 @@
 
 <br />
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/ui-titanium.webp">
-  <source media="(prefers-color-scheme: light)" srcset="assets/readme/ui-silver.webp">
-  <img alt="Spektrum 暗房界面" src="assets/readme/ui-titanium.webp" width="100%" />
-</picture>
+<img alt="Spektrum 暗房界面（Titanium 暗钛主题）" src="assets/readme/ui-titanium.webp" width="100%" />
 
-<p><sub>工业机械仪器风界面，支持暗钛（Titanium）与银白（Silver）双主题（上图随 GitHub 深浅模式自动切换）</sub></p>
+<p><sub>工业机械仪器风界面（Titanium 暗钛主题；同步支持 Silver 银白主题，见下方双主题一览）</sub></p>
 
 </div>
 
@@ -57,11 +51,11 @@ Spektrum 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成
     <th width="50%">Kodak Portra 400 → Kodak Supra Endura</th>
   </tr>
   <tr>
-    <td><img src="assets/readme/compare-portrait-before.webp" alt="树荫人像数码直出" /></td>
-    <td><img src="assets/readme/compare-portrait-portra400.webp" alt="Kodak Portra 400 树荫人像" /></td>
+    <td><img src="assets/readme/compare-street-before.webp" alt="阴天城区街景数码直出" /></td>
+    <td><img src="assets/readme/compare-street-portra400.webp" alt="Kodak Portra 400 阴天城区街景" /></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><sub>人像肤色柔和过渡，高饱和数码绿叶经真实光谱感光度与 C-41 染料耦合后沉静自然，白花高光过渡丝滑</sub></td>
+    <td colspan="2" align="center"><sub>阴天平淡的数码直出经真实光谱感光度、C-41 染料耦合与 Supra Endura 相纸印放后，灰阶层次沉稳通透，建筑石墙与车辆色彩分离自然</sub></td>
   </tr>
 </table>
 
