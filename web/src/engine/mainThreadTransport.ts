@@ -4,6 +4,7 @@
  * spektrum-web-render.wasm + HtmlCanvasElement 运行，缩略图同样逐张出图、给主图让路。
  */
 
+import { renderWasmUrls } from './wasmUrls';
 import type {
   DeviceLostEvent,
   EditState,
@@ -88,11 +89,9 @@ export class MainThreadRenderTransport implements RenderTransport {
     initialFilmTomls: string[],
     wasmBaseUrl: string,
   ) {
-    const base = wasmBaseUrl.replace(/\/?$/, '/');
-    const jsUrl = `${base}wasm/render/spektrum_web_render.js`;
-    const wasmUrl = `${base}wasm/render/spektrum_web_render_bg.wasm`;
-    const mod = await import(/* @vite-ignore */ jsUrl);
-    await mod.default(wasmUrl);
+    const urls = renderWasmUrls(wasmBaseUrl);
+    const mod = await import(/* @vite-ignore */ urls.js);
+    await mod.default(urls.wasm);
     this.wasmMod = mod;
     canvas.width = Math.max(1, width);
     canvas.height = Math.max(1, height);

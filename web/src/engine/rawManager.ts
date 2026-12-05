@@ -11,6 +11,7 @@
  */
 
 import type { RawWorkerStatus } from './types';
+import { rawWasmUrls } from './wasmUrls';
 
 /** 带 Worker 最多几个（D-42 补充三第 3 条：6→8 只多约 11% 吞吐，内存却多三分之一）。 */
 const MAX_BANDS = 6;
@@ -172,7 +173,7 @@ class RawWorker {
 const compiledModules = new Map<string, Promise<WebAssembly.Module | null>>();
 
 function compiledRawModule(wasmBaseUrl: string): Promise<WebAssembly.Module | null> {
-  const url = `${wasmBaseUrl}wasm/raw/spektrum_web_raw_bg.wasm`;
+  const url = rawWasmUrls(wasmBaseUrl).wasm;
   let promise = compiledModules.get(url);
   if (!promise) {
     promise = (async () => {

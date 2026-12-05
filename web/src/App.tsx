@@ -211,7 +211,8 @@ export function App() {
   const activeFingerprintRef = useRef<string | null>(null);
   const requestedFilmstripThumbsRef = useRef<Set<string>>(new Set());
   const filmstripQueueRef = useRef<FilmstripEntry[]>([]);
-  const filmstripWorkersActiveRef = useRef(0);
+  /** 照片条缩略图在跑的 worker 数，按代号记：换目录（代号加一）后旧代还没退出的 worker 不占新代的名额。 */
+  const filmstripWorkersRef = useRef({ gen: 0, active: 0 });
   const filmstripGenRef = useRef(0);
 
   const [directoryName, setDirectoryName] = useState<string | null>(null);
@@ -991,8 +992,10 @@ export function App() {
     };
 
     const CONCURRENCY = 3;
+    if (filmstripWorkersRef.current.gen !== gen) filmstripWorkersRef.current = { gen, active: 0 };
+    const workers = filmstripWorkersRef.current;
     const runWorker = async () => {
-      filmstripWorkersActiveRef.current++;
+      workers.active++;
       try {
         while (gen === filmstripGenRef.current) {
           const entry = filmstripQueueRef.current.shift();
@@ -1018,17 +1021,14 @@ export function App() {
           }
         }
       } finally {
-        filmstripWorkersActiveRef.current--;
-        if (filmstripWorkersActiveRef.current === 0) {
+        workers.active--;
+        if (workers.active === 0) {
           flush();
         }
       }
     };
 
-    while (
-      filmstripWorkersActiveRef.current < CONCURRENCY &&
-      filmstripQueueRef.current.length > 0
-    ) {
+    while (workers.active < CONCURRENCY && filmstripQueueRef.current.length > 0) {
       void runWorker();
     }
   }, [entries]);

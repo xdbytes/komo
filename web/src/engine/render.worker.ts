@@ -6,6 +6,7 @@
  * - Worker 内复用单张 OffscreenCanvas 异步导出轻量 JPEG Blob，主线程零 canvas / toDataURL 开销。
  */
 
+import { renderWasmUrls } from './wasmUrls';
 import type {
   EditState,
   ExportFormat,
@@ -293,11 +294,9 @@ ctx.onmessage = async (ev: MessageEvent) => {
   try {
     switch (msg.type) {
       case 'init': {
-        const base = String(msg.wasmBaseUrl).replace(/\/?$/, '/');
-        const jsUrl = `${base}wasm/render/spektrum_web_render.js`;
-        const wasmUrl = `${base}wasm/render/spektrum_web_render_bg.wasm`;
-        const mod = (await import(/* @vite-ignore */ jsUrl)) as RenderWasmModule;
-        await mod.default(wasmUrl);
+        const urls = renderWasmUrls(String(msg.wasmBaseUrl));
+        const mod = (await import(/* @vite-ignore */ urls.js)) as RenderWasmModule;
+        await mod.default(urls.wasm);
         wasmMod = mod;
         engine = await mod.WebEngine.create_offscreen(
           msg.canvas as OffscreenCanvas,

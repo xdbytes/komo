@@ -11,6 +11,8 @@
  * - 若畸形 RAW 触发 panic = "abort"，故障完全隔离在本 Worker 内，主渲染器 WebGPU 毫发无伤。
  */
 
+import { rawWasmUrls } from './wasmUrls';
+
 interface RawWasmResult {
   readonly width: number;
   readonly height: number;
@@ -74,12 +76,10 @@ let band: RawWasmBand | null = null;
 
 function load(module: WebAssembly.Module | null, wasmBaseUrl: string): Promise<RawWasmModule> {
   if (!modPromise) {
-    const base = wasmBaseUrl.replace(/\/?$/, '/');
-    const jsUrl = `${base}wasm/raw/spektrum_web_raw.js`;
-    const wasmUrl = `${base}wasm/raw/spektrum_web_raw_bg.wasm`;
+    const urls = rawWasmUrls(wasmBaseUrl);
     modPromise = (async () => {
-      const mod = (await import(/* @vite-ignore */ jsUrl)) as RawWasmModule;
-      await mod.default({ module_or_path: module ?? wasmUrl });
+      const mod = (await import(/* @vite-ignore */ urls.js)) as RawWasmModule;
+      await mod.default({ module_or_path: module ?? urls.wasm });
       return mod;
     })();
   }

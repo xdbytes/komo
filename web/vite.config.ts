@@ -3,6 +3,10 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
+import { wasmVersion } from './scripts/wasm-version.mjs';
+
+/** 两个 WASM 的内容版本号：加载地址和预缓存清单都带 `?v=`（见 scripts/wasm-version.mjs）。 */
+const WASM_VERSION = wasmVersion(resolve(__dirname, 'public', 'wasm'));
 
 /**
  * 与 Cloudflare Pages (`web/public/_headers`) 及 Vercel (`web/vercel.json`) 完全对齐的严格自托管 CSP（PRV-01 / WEB-06）：
@@ -39,8 +43,8 @@ function spektrumServiceWorkerPlugin(): Plugin {
         '/',
         '/index.html',
         '/favicon.svg',
-        '/wasm/render/spektrum_web_render.js',
-        '/wasm/render/spektrum_web_render_bg.wasm',
+        `/wasm/render/spektrum_web_render.js?v=${WASM_VERSION}`,
+        `/wasm/render/spektrum_web_render_bg.wasm?v=${WASM_VERSION}`,
         '/films/manifest.json',
         '/films/kodak-portra-400.toml',
         '/films/kodak-supra-endura.toml',
@@ -57,7 +61,7 @@ function spektrumServiceWorkerPlugin(): Plugin {
 
       const hash = createHash('sha256');
       for (const url of precache) {
-        const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '');
+        const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '').replace(/\?.*$/, '');
         const full = join(outDir, rel);
         try {
           hash.update(url);
@@ -79,6 +83,9 @@ function spektrumServiceWorkerPlugin(): Plugin {
 export default defineConfig({
   base: '/',
   plugins: [spektrumServiceWorkerPlugin()],
+  define: {
+    __SPEKTRUM_WASM_VERSION__: JSON.stringify(WASM_VERSION),
+  },
   esbuild: {
     jsx: 'automatic',
   },

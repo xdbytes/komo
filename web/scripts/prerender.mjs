@@ -16,6 +16,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build as viteBuild } from 'vite';
+import { wasmVersion } from './wasm-version.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = resolve(__dirname, '..');
@@ -58,13 +59,14 @@ function refreshServiceWorkerManifest(distDir) {
   const swOutPath = join(distDir, 'sw.js');
   const source = readFileSync(swTemplatePath, 'utf8');
 
+  const v = wasmVersion(join(distDir, 'wasm'));
   // 严格只预缓存暗房核心壳与常驻 WASM（严禁预缓存 spektrum-web-raw 或全部 266 个 HTML）
   const precache = [
     '/',
     '/index.html',
     '/favicon.svg',
-    '/wasm/render/spektrum_web_render.js',
-    '/wasm/render/spektrum_web_render_bg.wasm',
+    `/wasm/render/spektrum_web_render.js?v=${v}`,
+    `/wasm/render/spektrum_web_render_bg.wasm?v=${v}`,
     '/films/manifest.json',
     '/films/kodak-portra-400.toml',
     '/films/kodak-supra-endura.toml',
@@ -81,7 +83,7 @@ function refreshServiceWorkerManifest(distDir) {
 
   const hash = createHash('sha256');
   for (const url of precache) {
-    const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '');
+    const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '').replace(/\?.*$/, '');
     const full = join(distDir, rel);
     hash.update(url);
     try {
