@@ -2,8 +2,8 @@
 # Linux 打包按当前排期暂缓，后续按需加入。
 #
 # 触发方式：
-# 1. 推送版本 tag（如 `v0.2.0-beta.1` / `v1.0.0`）：自动构建、Velopack 打包（含 Delta 增量包），并发布 GitHub Release；
-# 2. 手动触发（workflow_dispatch）：可仅验证编译与打包，或勾选创建 Draft Release 供下载测试。
+# 1. 推送版本 tag（如 `v0.2.0-beta.1` / `v1.0.0`）：自动构建双平台、Velopack 打包（含 Delta 增量包），并公开发布 GitHub Release；
+# 2. 手动触发（workflow_dispatch）：可指定版本号、单平台/双平台（windows / macos / both）以及发布模式（draft / publish / none）。
 #
 # macOS 签名与公证所需的 GitHub Repository Secrets（未配置时自动降级为未签名测试包）：
 # - APPLE_CERTIFICATE_P12_BASE64 : Developer ID Application 证书导出的 .p12 的 Base64 内容
@@ -24,15 +24,28 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "版本号（留空则读取 Cargo.toml，例如 0.2.0-beta.1）"
+        description: "版本号（留空则读取 Cargo.toml，例如 0.1.0 或 0.2.0-beta.1）"
         required: false
         default: ""
         type: string
-      create_draft_release:
-        description: "创建 Draft Release 并上传双平台安装包（仅仓库成员可见，便于下载验证）"
+      platforms:
+        description: "构建平台"
         required: false
-        default: false
-        type: boolean
+        default: "both"
+        type: choice
+        options:
+          - both
+          - windows
+          - macos
+      release_mode:
+        description: "发布模式：draft（仅自己可见草稿）/ publish（公开发布）/ none（仅验证打包）"
+        required: false
+        default: "draft"
+        type: choice
+        options:
+          - draft
+          - publish
+          - none
 
 permissions:
   contents: write
@@ -54,10 +67,12 @@ jobs:
       should_release: ${{ steps.meta.outputs.should_release }}
       publish_public: ${{ steps.meta.outputs.publish_public }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      build_macos: ${{ steps.meta.outputs.build_macos }}
+      build_windows: ${{ steps.meta.outputs.build_windows }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: 解析版本号与发布模式
+      - name: 解析版本号、目标平台与发布模式
         id: meta
         shell: bash
         run: |
@@ -67,6 +82,8 @@ jobs:
             VERSION="${TAG#v}"
             SHOULD_RELEASE="true"
             PUBLISH_PUBLIC="true"
+            BUILD_MACOS="true"
+            BUILD_WINDOWS="true"
           else
             RAW_VERSION="${{ inputs.version }}"
             if [[ -z "$RAW_VERSION" ]]; then
@@ -74,8 +91,46 @@ jobs:
             fi
             VERSION="${RAW_VERSION#v}"
             TAG="v${VERSION}"
-            SHOULD_RELEASE="${{ inputs.create_draft_release }}"
-            PUBLISH_PUBLIC="false"
+
+            PLATFORMS="${{ inputs.platforms }}"
+            case "$PLATFORMS" in
+              both)
+                BUILD_MACOS="true"
+                BUILD_WINDOWS="true"
+                ;;
+              windows)
+                BUILD_MACOS="false"
+                BUILD_WINDOWS="true"
+                ;;
+              macos)
+                BUILD_MACOS="true"
+                BUILD_WINDOWS="false"
+                ;;
+              *)
+                echo "未知 platforms 参数：$PLATFORMS" >&2
+                exit 1
+                ;;
+            esac
+
+            RELEASE_MODE="${{ inputs.release_mode }}"
+            case "$RELEASE_MODE" in
+              publish)
+                SHOULD_RELEASE="true"
+                PUBLISH_PUBLIC="true"
+                ;;
+              draft)
+                SHOULD_RELEASE="true"
+                PUBLISH_PUBLIC="false"
+                ;;
+              none)
+                SHOULD_RELEASE="false"
+                PUBLISH_PUBLIC="false"
+                ;;
+              *)
+                echo "未知 release_mode 参数：$RELEASE_MODE" >&2
+                exit 1
+                ;;
+            esac
           fi
 
           if [[ "$VERSION" == *-* ]]; then
@@ -89,15 +144,19 @@ jobs:
           echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
           echo "publish_public=${PUBLISH_PUBLIC}" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
-          echo "本次构建版本：${VERSION}（tag=${TAG}，release=${SHOULD_RELEASE}，public=${PUBLISH_PUBLIC}，prerelease=${IS_PRERELEASE}）"
+          echo "build_macos=${BUILD_MACOS}" >> "$GITHUB_OUTPUT"
+          echo "build_windows=${BUILD_WINDOWS}" >> "$GITHUB_OUTPUT"
+          echo "本次构建：version=${VERSION}, tag=${TAG}, macos=${BUILD_MACOS}, windows=${BUILD_WINDOWS}, release=${SHOULD_RELEASE}, public=${PUBLISH_PUBLIC}, prerelease=${IS_PRERELEASE}"
 
-      - name: 创建草稿 Release（供双平台上传产物）
+      - name: 创建草稿 Release（供目标平台上传产物）
         if: steps.meta.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
           IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+          BUILD_MACOS: ${{ steps.meta.outputs.build_macos }}
+          BUILD_WINDOWS: ${{ steps.meta.outputs.build_windows }}
         shell: bash
         run: |
           set -euo pipefail
@@ -107,23 +166,27 @@ jobs:
           fi
 
           NOTES_FILE="$(mktemp)"
-          cat > "$NOTES_FILE" <<EOF
-          ## Spektrum ${TAG}
-
-          ### 下载与安装 / Downloads
-          - **macOS (Apple Silicon, macOS 14+)**：下载 \`Spektrum-${VERSION}-macos-arm64.dmg\`，双击挂载后将 \`Spektrum.app\` 拖入 \`Applications\` 即可（安装后支持应用内自动增量更新）。
-          - **Windows (x64, Windows 10 22H2 / Windows 11)**：
-            - **推荐**：下载 \`Spektrum-win-Setup.exe\` 安装（支持应用内自动增量更新）；
-            - **便携版**：下载 \`Spektrum-win-Portable.zip\` 完整解压后运行 \`Spektrum.exe\`。
-            - 当前 Windows 版本尚未进行代码签名；首次运行如弹出 Windows Defender SmartScreen 提示，点击 **「更多信息」→「仍要运行」**（More info → Run anyway）即可。
-          - **Web 在线版**：https://app.spektrum.cam
-
-          ### 自动更新 / Auto-Update
-          桌面版通过 Velopack 从本仓库 GitHub Releases 获取增量更新，可在「设置」中随时开启或关闭自动检查更新（关闭后完全离线）。
-
-          ### 许可证 / License
-          GPL-3.0-or-later（随包附带 \`LICENSE\` 与 \`rawler\` LGPL-2.1 许可证文本）。
-          EOF
+          {
+            echo "## Spektrum ${TAG}"
+            echo ""
+            echo "### 下载与安装 / Downloads"
+            if [[ "$BUILD_MACOS" == "true" ]]; then
+              echo "- **macOS (Apple Silicon, macOS 14+)**：下载 \`Spektrum-${VERSION}-macos-arm64.dmg\`，双击挂载后将 \`Spektrum.app\` 拖入 \`Applications\` 即可（安装后支持应用内自动增量更新）。"
+            fi
+            if [[ "$BUILD_WINDOWS" == "true" ]]; then
+              echo "- **Windows (x64, Windows 10 22H2 / Windows 11)**："
+              echo "  - **推荐**：下载 \`Spektrum-win-Setup.exe\` 安装（支持应用内自动增量更新）；"
+              echo "  - **便携版**：下载 \`Spektrum-win-Portable.zip\` 完整解压后运行 \`Spektrum.exe\`。"
+              echo "  - 当前 Windows 版本尚未进行代码签名；首次运行如弹出 Windows Defender SmartScreen 提示，点击 **「更多信息」→「仍要运行」**（More info → Run anyway）即可。"
+            fi
+            echo "- **Web 在线版**：https://app.spektrum.cam"
+            echo ""
+            echo "### 自动更新 / Auto-Update"
+            echo "桌面版通过 Velopack 从本仓库 GitHub Releases 获取增量更新，可在「设置」中随时开启或关闭自动检查更新（关闭后完全离线）。"
+            echo ""
+            echo "### 许可证 / License"
+            echo "GPL-3.0-or-later（随包附带 \`LICENSE\` 与 \`rawler\` LGPL-2.1 许可证文本）。"
+          } > "$NOTES_FILE"
 
           EXTRA_ARGS=(--draft --title "Spektrum ${TAG}" --notes-file "$NOTES_FILE")
           if [[ "$IS_PRERELEASE" == "true" ]]; then
@@ -139,6 +202,7 @@ jobs:
   macos:
     name: macOS（Apple Silicon Velopack + .dmg）
     needs: prepare
+    if: needs.prepare.outputs.build_macos == 'true'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -150,7 +214,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet tool install -g vpk || dotnet tool update -g vpk
+          dotnet tool update -g vpk
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
           "$HOME/.dotnet/tools/vpk" --version
 
@@ -293,6 +357,7 @@ jobs:
   windows:
     name: Windows（x64 Velopack 安装器 + 便携包）
     needs: prepare
+    if: needs.prepare.outputs.build_windows == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -303,8 +368,8 @@ jobs:
       - name: 安装 Velopack CLI（vpk）
         shell: pwsh
         run: |
-          dotnet tool install -g vpk
-          if ($LASTEXITCODE -ne 0) { dotnet tool update -g vpk }
+          dotnet tool update -g vpk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $toolsPath = Join-Path $env:USERPROFILE ".dotnet\tools"
           Add-Content -Path $env:GITHUB_PATH -Value $toolsPath
           & (Join-Path $toolsPath "vpk.exe") --version
@@ -377,11 +442,16 @@ jobs:
   publish:
     name: 汇总校验和并发布 Release
     needs: [prepare, macos, windows]
-    if: needs.prepare.outputs.should_release == 'true'
+    if: >-
+      always() &&
+      needs.prepare.result == 'success' &&
+      needs.prepare.outputs.should_release == 'true' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'skipped') &&
+      (needs.windows.result == 'success' || needs.windows.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: 汇总双平台 SHA256SUMS.txt 并按需公开 Release
+      - name: 汇总 SHA256SUMS.txt 并按需公开 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
@@ -405,6 +475,6 @@ jobs:
             gh release edit "$TAG" "${EDIT_ARGS[@]}"
             echo "已公开发布 Release ${TAG}。"
           else
-            echo "手动触发模式：已保持 Release ${TAG} 为 Draft 状态，可在 GitHub Releases 页面检查并下载。"
+            echo "草稿模式：已保持 Release ${TAG} 为 Draft 状态，可在 GitHub Releases 页面检查并下载。"
           fi
           rm -rf "$WORK_DIR"

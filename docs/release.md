@@ -50,10 +50,13 @@
 
 ## 3. 触发发布
 
-### 方式 A：手动试跑（推荐首次先跑一次验证）
-在 GitHub 仓库 → **Actions** → **Desktop Release** → **Run workflow**：
-- 仅验证编译与 Velopack 打包：直接点运行（不勾 `create_draft_release`）。
-- 产出仅仓库成员可见的下载测试包：勾选 `create_draft_release`，流水线会在 GitHub Releases 创建一个 **Draft（草稿）** Release 并上传双平台包与 `SHA256SUMS.txt`，下载验证无误后可手动点击发布或删除。
+### 方式 A：手动触发（支持单平台发版与草稿试跑）
+在 GitHub 仓库 → **Actions** → **Desktop Release** → **Run workflow**，按需选择：
+- `platforms`：`both` / `windows` / `macos`（例如先单独发 Windows `0.1.0`，等 macOS 证书过审后再补发 macOS）；
+- `release_mode`：
+  - `none`：仅验证编译与 Velopack 打包，不创建 Release；
+  - `draft`：创建仅仓库成员可见的 Draft Release 并上传产物；
+  - `publish`：构建打包完毕后直接公开发布 GitHub Release。
 
 ### 方式 B：正式 / 预发版本发布（打 Tag 自动发布）
 1. 更新根目录 `Cargo.toml` 的 `[workspace.package].version` 并提交。
