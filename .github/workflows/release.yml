@@ -55,6 +55,8 @@ env:
   CARGO_INCREMENTAL: "0"
   RUST_BACKTRACE: "1"
   GH_REPO: ${{ github.repository }}
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
 
 jobs:
   prepare:
@@ -283,7 +285,7 @@ jobs:
             --token "$GH_TOKEN" \
             --channel osx \
             --outputDir dist \
-            "${EXTRA_ARGS[@]}" || echo "尚无历史 macOS Velopack Release，跳过 Delta 增量基线下载。"
+            ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} || echo "尚无历史 macOS Velopack Release，跳过 Delta 增量基线下载。"
 
       - name: Velopack 打包 macOS（并封装拖拽安装 .dmg）
         env:
@@ -316,7 +318,7 @@ jobs:
           vpk "${VPK_ARGS[@]}"
 
           DMG_ARGS=(
-            --portable-zip dist/Spektrum-osx-Portable.zip
+            --dist-dir dist
             --output-dir dist
             --version "$VERSION"
           )
@@ -351,7 +353,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t ASSETS < dist/upload-list.txt
+          # 兼容 macOS 默认的 Bash 3.2（无 mapfile）。
+          ASSETS=()
+          while IFS= read -r line; do
+            [[ -n "$line" ]] && ASSETS+=("$line")
+          done < dist/upload-list.txt
           gh release upload "$TAG" "${ASSETS[@]}" --clobber
 
   windows:
@@ -435,8 +441,11 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
         shell: pwsh
         run: |
-          $assets = Get-Content dist/upload-list.txt | Where-Object { $_ -ne "" }
-          gh release upload $env:TAG @assets --clobber
+          [string[]]$assets = @(Get-Content -Encoding UTF8 dist/upload-list.txt | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+          if ($assets.Count -eq 0) {
+            throw "未找到任何待上传的 Windows 发布资产"
+          }
+          gh release upload $env:TAG --clobber @assets
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   publish:
@@ -461,9 +470,18 @@ jobs:
         run: |
           set -euo pipefail
           WORK_DIR="$(mktemp -d)"
-          gh release download "$TAG" --pattern '*.sha256' --dir "$WORK_DIR"
+          for attempt in 1 2 3; do
+            if gh release download "$TAG" --pattern '*.sha256' --dir "$WORK_DIR"; then
+              break
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              echo "下载校验和文件失败" >&2
+              exit 1
+            fi
+            sleep 3
+          done
           cat "$WORK_DIR"/*.sha256 | sort -k2 > "$WORK_DIR/SHA256SUMS.txt"
-          gh release upload "$TAG" "$WORK_DIR/SHA256SUMS.txt" --clobber
+          gh release upload "$TAG" --clobber "$WORK_DIR/SHA256SUMS.txt"
 
           if [[ "$PUBLISH_PUBLIC" == "true" ]]; then
             EDIT_ARGS=(--draft=false)

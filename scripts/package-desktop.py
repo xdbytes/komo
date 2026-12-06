@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import plistlib
 import re
@@ -24,6 +25,11 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+# 强制 stdout/stderr 使用 UTF-8（Windows CI 默认代码页为 cp1252，直接打印中文会抛 UnicodeEncodeError）。
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FILMS_DIR = REPO_ROOT / "data" / "films"
@@ -301,7 +307,21 @@ def cmd_stage_macos(args: argparse.Namespace) -> None:
 
 
 def cmd_macos_dmg_from_velopack(args: argparse.Namespace) -> None:
-    portable_zip = Path(args.portable_zip).resolve()
+    if args.portable_zip:
+        portable_zip = Path(args.portable_zip).resolve()
+    elif args.dist_dir:
+        dist_dir = Path(args.dist_dir).resolve()
+        candidates = sorted(
+            p
+            for p in dist_dir.iterdir()
+            if p.is_file() and p.name.lower().endswith("portable.zip")
+        )
+        if not candidates:
+            raise RuntimeError(f"在 {dist_dir} 中未找到 Velopack macOS *Portable.zip")
+        portable_zip = candidates[0]
+    else:
+        raise RuntimeError("请提供 --portable-zip 或 --dist-dir")
+
     if not portable_zip.is_file():
         raise RuntimeError(f"找不到 Velopack macOS 便携包：{portable_zip}")
 
@@ -318,7 +338,7 @@ def cmd_macos_dmg_from_velopack(args: argparse.Namespace) -> None:
         unpack_dir.mkdir()
         # 使用 ditto -xk 完整保留 Velopack 注入的 UpdateMac 可执行位、签名与公证票据。
         run_cmd(["ditto", "-xk", str(portable_zip), str(unpack_dir)])
-        apps = sorted(unpack_dir.glob("*.app"))
+        apps = sorted(unpack_dir.rglob("*.app"))
         if not apps:
             raise RuntimeError(f"{portable_zip} 中未找到 .app 程序包")
         create_dmg_from_app(
@@ -446,8 +466,17 @@ def cmd_windows_direct(args: argparse.Namespace) -> None:
     print(f"SHA-256 校验：{checksum}", flush=True)
 
 
+def _ci_get(mapping: dict, key: str):
+    """不区分大小写地读取 JSON 对象字段。"""
+    target = key.lower()
+    for k, v in mapping.items():
+        if isinstance(k, str) and k.lower() == target:
+            return v
+    return None
+
+
 def cmd_collect_velopack(args: argparse.Namespace) -> None:
-    """从 Velopack 输出目录筛选本次发版资产（排除下载来的旧版本历史 .nupkg）并生成校验和。"""
+    """从 Velopack 输出目录筛选本次发版资产（精准解析 releases.<channel>.json，排除旧版历史 .nupkg）并生成校验和。"""
     dist_dir = Path(args.dist_dir).resolve()
     if not dist_dir.is_dir():
         raise RuntimeError(f"找不到 Velopack 输出目录：{dist_dir}")
@@ -456,23 +485,44 @@ def cmd_collect_velopack(args: argparse.Namespace) -> None:
     channel = args.channel.strip()
     manifest_out = Path(args.manifest_out).resolve()
 
+    all_files = sorted(entry for entry in dist_dir.iterdir() if entry.is_file())
+    print(f"扫描 {dist_dir}（共 {len(all_files)} 个文件）：", flush=True)
+    for entry in all_files:
+        print(f"  * {entry.name}", flush=True)
+
+    feed_path = dist_dir / f"releases.{channel}.json"
+    if not feed_path.is_file():
+        raise RuntimeError(f"在 {dist_dir} 中未找到 Velopack 更新清单 {feed_path.name}")
+
+    # 从 releases.<channel>.json 精确提取当前版本的全部 .nupkg 文件名，避免依赖命名规律猜测。
+    feed_data = json.loads(feed_path.read_text(encoding="utf-8-sig"))
+    assets = _ci_get(feed_data, "Assets") if isinstance(feed_data, dict) else None
+    current_feed_files: set[str] = set()
+    if isinstance(assets, list):
+        for item in assets:
+            if not isinstance(item, dict):
+                continue
+            item_ver = str(_ci_get(item, "Version") or "").strip()
+            item_name = str(_ci_get(item, "FileName") or "").strip()
+            if item_ver == version and item_name:
+                current_feed_files.add(item_name.lower())
+
     selected: list[Path] = []
     checksum_targets: list[Path] = []
 
-    for entry in sorted(dist_dir.iterdir()):
-        if not entry.is_file():
-            continue
+    for entry in all_files:
         name = entry.name
-        if name.endswith(".sha256") or name.startswith("assets.") or name.endswith(".pdb"):
+        lower = name.lower()
+        if lower.endswith(".sha256") or lower.startswith("assets.") or lower.endswith(".pdb"):
             continue
 
-        is_feed = name == f"releases.{channel}.json" or name == "RELEASES"
-        is_current_nupkg = name.endswith(".nupkg") and f"-{version}-" in name
-        is_primary_installer = (
-            name.endswith("-Setup.exe")
-            or name.endswith("-Portable.zip")
-            or name.endswith(".dmg")
-            or name.endswith(".pkg")
+        is_feed = lower == f"releases.{channel.lower()}.json" or name == "RELEASES"
+        is_current_nupkg = (
+            lower in current_feed_files
+            or (lower.endswith(".nupkg") and f"-{version.lower()}-" in lower)
+        )
+        is_primary_installer = lower.endswith(
+            ("setup.exe", "portable.zip", ".dmg", ".pkg")
         )
 
         if is_feed or is_current_nupkg or is_primary_installer:
@@ -480,10 +530,8 @@ def cmd_collect_velopack(args: argparse.Namespace) -> None:
         if is_primary_installer:
             checksum_targets.append(entry)
 
-    if not any(p.name == f"releases.{channel}.json" for p in selected):
-        raise RuntimeError(f"在 {dist_dir} 中未找到 Velopack 更新清单 releases.{channel}.json")
-    if not any(p.name.endswith("-full.nupkg") for p in selected):
-        raise RuntimeError(f"在 {dist_dir} 中未找到版本 {version} 的 *-full.nupkg 包")
+    if not any(p.name.lower().endswith(".nupkg") for p in selected):
+        raise RuntimeError(f"在 {dist_dir} 中未找到版本 {version} 对应的 .nupkg 包")
 
     for target in checksum_targets:
         checksum_path = write_sha256(target)
@@ -510,9 +558,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
     vpk_dmg = sub.add_parser(
         "macos-dmg-from-velopack",
-        help="将 Velopack 产出的 Spektrum-osx-Portable.zip 封装为拖拽安装 .dmg",
+        help="将 Velopack 产出的 macOS *Portable.zip 封装为拖拽安装 .dmg",
     )
-    vpk_dmg.add_argument("--portable-zip", required=True)
+    vpk_dmg.add_argument("--portable-zip", help="显式指定 Portable.zip 路径")
+    vpk_dmg.add_argument("--dist-dir", help="或指定 Velopack 输出目录自动查找 *Portable.zip")
     vpk_dmg.add_argument("--output-dir", required=True)
     vpk_dmg.add_argument("--version")
     vpk_dmg.add_argument("--sign-identity")
