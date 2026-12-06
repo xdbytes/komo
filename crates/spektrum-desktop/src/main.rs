@@ -26,6 +26,7 @@ mod sidecar;
 mod theme;
 mod theme_tokens;
 mod ui;
+mod updater;
 
 use std::path::PathBuf;
 
@@ -33,6 +34,8 @@ use std::path::PathBuf;
 rust_i18n::i18n!("locales", fallback = "zh-CN");
 
 fn main() -> anyhow::Result<()> {
+    // 必须放在 main() 最开头：处理 Velopack 安装、更新与重启激活钩子（D-08）。
+    updater::init_runtime();
     logger::init();
     locale::apply(settings::AppSettings::load().language);
     let args: Vec<String> = std::env::args().skip(1).collect();

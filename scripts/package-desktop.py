@@ -1,20 +1,13 @@
 #!/usr/bin/env python3
-"""Spektrum 桌面端打包脚本（macOS Apple Silicon .dmg / Windows x64 便携 .zip）。
+"""Spektrum 桌面端打包脚本（配合 Velopack `vpk` CLI，支持 macOS Apple Silicon 与 Windows x64）。
 
 仅使用 Python 3 标准库，供本地构建与 `.github/workflows/release.yml` 共用：
-- 自动打包 `data/films/` 下全部生成的胶片包（严格排除 `stocks.toml`）；
+- 自动装入 `data/films/` 下全部生成的胶片包（严格排除手写清单 `stocks.toml`）；
 - 自动随包附带项目 GPL-3.0 许可证与 `rawler` 的 LGPL-2.1 许可证（D-20）；
-- macOS 支持可选的 Developer ID 签名与 Apple 公证（notarytool + stapler）；
-- 生成各产物的 `.sha256` 校验文件。
-
-用法示例：
-  python3 scripts/package-desktop.py macos \
-      --binary target/release/Spektrum \
-      --output-dir dist/
-
-  python3 scripts/package-desktop.py windows \
-      --binary target/release/Spektrum.exe \
-      --output-dir dist/
+- 支持为 Velopack 准备干净的 staging 目录（`stage-macos` / `stage-windows`）、
+  从 Velopack 产出的签名公证 `.app` 封装拖拽安装 `.dmg`（`macos-dmg-from-velopack`）、
+  以及筛选本次发版资产并生成 `.sha256`（`collect-velopack`）；
+- 同时保留不依赖 `vpk` 的本地直出测试包命令（`macos` / `windows`）。
 """
 
 from __future__ import annotations
@@ -46,16 +39,17 @@ WINDOWS_README = """Spektrum — Spectral Film Simulation Darkroom
 =============================================
 
 [中文]
-1. 请先将本压缩包完整解压到任意目录，再双击运行 Spektrum.exe。
-   （请保留同级目录中的 films 文件夹，程序启动时需要读取其中的胶片数据。）
+1. 推荐使用安装版（Spektrum-win-Setup.exe），安装后支持应用内自动增量更新；
+   如果使用便携压缩包，请先完整解压到任意目录，保留同级 films 文件夹，再双击 Spektrum.exe。
 2. 当前版本尚未进行 Windows 代码签名。首次运行时如果弹出 Windows Defender
    SmartScreen 提示“Windows 已保护你的电脑”，请点击“更多信息” -> “仍要运行”。
 3. 您的设置、预设、日志与附属文件保存在 %LocalAppData%\\Spektrum，不会写入程序目录。
 4. 系统要求：Windows 10 22H2 / Windows 11（x64），支持 DirectX 12 或 Vulkan 的显卡。
 
 [English]
-1. Extract the entire archive first, then double-click Spektrum.exe.
-   (Keep the adjacent `films` folder intact; Spektrum loads film packs from it on startup.)
+1. We recommend Spektrum-win-Setup.exe for automatic delta updates.
+   If using the portable archive, extract all files first (keeping the adjacent `films`
+   folder intact), then double-click Spektrum.exe.
 2. This build is not yet Windows code-signed. If Windows Defender SmartScreen displays
    "Windows protected your PC", click "More info" -> "Run anyway".
 3. Settings, presets, logs, and fallback sidecars are stored in %LocalAppData%\\Spektrum.
@@ -172,78 +166,48 @@ def build_macos_plist(version: str) -> bytes:
     return plistlib.dumps(plist, fmt=plistlib.FMT_XML, sort_keys=True)
 
 
-def package_macos(args: argparse.Namespace) -> None:
-    binary = Path(args.binary).resolve()
-    if not binary.is_file():
-        raise RuntimeError(f"找不到 macOS 可执行文件：{binary}")
-
+def assemble_macos_app(binary: Path, app_dir: Path, version: str) -> None:
     icns_src = LOGO_DIR / f"{APP_NAME}.icns"
     if not icns_src.is_file():
         raise RuntimeError(f"找不到 macOS 图标：{icns_src}")
 
-    version = normalize_version(args.version)
-    output_dir = Path(args.output_dir).resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if app_dir.exists():
+        shutil.rmtree(app_dir)
 
-    sign_identity = (args.sign_identity or os.environ.get("APPLE_SIGNING_IDENTITY", "")).strip()
-    notarize = bool(args.notarize)
+    contents_dir = app_dir / "Contents"
+    macos_dir = contents_dir / "MacOS"
+    resources_dir = contents_dir / "Resources"
+    macos_dir.mkdir(parents=True, exist_ok=True)
+    resources_dir.mkdir(parents=True, exist_ok=True)
+
+    (contents_dir / "Info.plist").write_bytes(build_macos_plist(version))
+    exe_dst = macos_dir / APP_NAME
+    shutil.copy2(binary, exe_dst)
+    exe_dst.chmod(exe_dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    shutil.copy2(icns_src, resources_dir / f"{APP_NAME}.icns")
+
+    pack_count = copy_films_and_licenses(
+        resources_dir / "films",
+        resources_dir / "licenses",
+    )
+    print(f"已装入 {pack_count} 份胶片包与 2 份许可证到 {app_dir}", flush=True)
+    run_cmd(["xattr", "-cr", str(app_dir)])
+
+
+def create_dmg_from_app(
+    app_dir: Path,
+    dmg_path: Path,
+    sign_identity: str,
+    notarize: bool,
+    notary_profile: str,
+) -> None:
+    if not app_dir.is_dir():
+        raise RuntimeError(f"找不到 Spektrum.app：{app_dir}")
     if notarize and not sign_identity:
-        raise RuntimeError("启用 Apple 公证（--notarize）前必须先提供签名身份（--sign-identity）")
+        raise RuntimeError("启用 Apple 公证前必须先提供签名身份")
 
-    dmg_path = output_dir / f"{APP_NAME}-{version}-macos-arm64.dmg"
-
-    with tempfile.TemporaryDirectory(prefix="spektrum-macos-") as tmp:
-        tmp_dir = Path(tmp)
-        app_dir = tmp_dir / f"{APP_NAME}.app"
-        contents_dir = app_dir / "Contents"
-        macos_dir = contents_dir / "MacOS"
-        resources_dir = contents_dir / "Resources"
-        macos_dir.mkdir(parents=True, exist_ok=True)
-        resources_dir.mkdir(parents=True, exist_ok=True)
-
-        # 1. Info.plist、二进制、图标、胶片包与许可证
-        (contents_dir / "Info.plist").write_bytes(build_macos_plist(version))
-        exe_dst = macos_dir / APP_NAME
-        shutil.copy2(binary, exe_dst)
-        exe_dst.chmod(exe_dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-        shutil.copy2(icns_src, resources_dir / f"{APP_NAME}.icns")
-
-        pack_count = copy_films_and_licenses(
-            resources_dir / "films",
-            resources_dir / "licenses",
-        )
-        print(f"已装入 {pack_count} 份胶片包与 2 份许可证到 {app_dir.name}", flush=True)
-
-        # 清除可能带入的扩展属性，防止 codesign 报 detritus 错误。
-        run_cmd(["xattr", "-cr", str(app_dir)])
-
-        # 2. 可选 Developer ID 代码签名
-        if sign_identity:
-            run_cmd(
-                [
-                    "codesign",
-                    "--force",
-                    "--options",
-                    "runtime",
-                    "--timestamp",
-                    "--sign",
-                    sign_identity,
-                    str(app_dir),
-                ]
-            )
-            run_cmd(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app_dir)])
-        else:
-            print("未指定签名身份，本次产出未签名 macOS 测试包。", flush=True)
-
-        # 若需要同时保留 .app 供本地调试，可传 --keep-app。
-        if args.keep_app:
-            kept_app = output_dir / f"{APP_NAME}.app"
-            if kept_app.exists():
-                shutil.rmtree(kept_app)
-            run_cmd(["ditto", str(app_dir), str(kept_app)])
-
-        # 3. 打包标准拖拽安装 .dmg（含 /Applications 符号链接）
-        stage_dir = tmp_dir / "dmg-stage"
+    with tempfile.TemporaryDirectory(prefix="spektrum-dmg-") as tmp:
+        stage_dir = Path(tmp) / "dmg-stage"
         stage_dir.mkdir()
         run_cmd(["ditto", str(app_dir), str(stage_dir / f"{APP_NAME}.app")])
         (stage_dir / "Applications").symlink_to("/Applications")
@@ -265,7 +229,6 @@ def package_macos(args: argparse.Namespace) -> None:
             ]
         )
 
-    # 4. 可选对 .dmg 签名与 Apple 公证
     if sign_identity:
         run_cmd(
             [
@@ -280,15 +243,11 @@ def package_macos(args: argparse.Namespace) -> None:
         run_cmd(["codesign", "--verify", "--verbose=2", str(dmg_path)])
 
     if notarize:
-        notarize_macos_dmg(dmg_path, args)
-
-    checksum_path = write_sha256(dmg_path)
-    print(f"macOS 打包完成：{dmg_path}", flush=True)
-    print(f"SHA-256 校验：{checksum_path}", flush=True)
+        notarize_macos_dmg(dmg_path, notary_profile)
 
 
-def notarize_macos_dmg(dmg_path: Path, args: argparse.Namespace) -> None:
-    profile = (args.notary_profile or os.environ.get("APPLE_NOTARY_PROFILE", "")).strip()
+def notarize_macos_dmg(dmg_path: Path, notary_profile: str) -> None:
+    profile = (notary_profile or os.environ.get("APPLE_NOTARY_PROFILE", "")).strip()
     if profile:
         run_cmd(
             [
@@ -329,7 +288,133 @@ def notarize_macos_dmg(dmg_path: Path, args: argparse.Namespace) -> None:
     run_cmd(["xcrun", "stapler", "validate", str(dmg_path)])
 
 
-def package_windows(args: argparse.Namespace) -> None:
+def cmd_stage_macos(args: argparse.Namespace) -> None:
+    binary = Path(args.binary).resolve()
+    if not binary.is_file():
+        raise RuntimeError(f"找不到 macOS 可执行文件：{binary}")
+    version = normalize_version(args.version)
+    output_dir = Path(args.output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    app_dir = output_dir / f"{APP_NAME}.app"
+    assemble_macos_app(binary, app_dir, version)
+    print(f"macOS staging 完成：{app_dir}", flush=True)
+
+
+def cmd_macos_dmg_from_velopack(args: argparse.Namespace) -> None:
+    portable_zip = Path(args.portable_zip).resolve()
+    if not portable_zip.is_file():
+        raise RuntimeError(f"找不到 Velopack macOS 便携包：{portable_zip}")
+
+    version = normalize_version(args.version)
+    output_dir = Path(args.output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    dmg_path = output_dir / f"{APP_NAME}-{version}-macos-arm64.dmg"
+
+    sign_identity = (args.sign_identity or os.environ.get("APPLE_SIGNING_IDENTITY", "")).strip()
+    notary_profile = (args.notary_profile or os.environ.get("APPLE_NOTARY_PROFILE", "")).strip()
+
+    with tempfile.TemporaryDirectory(prefix="spektrum-vpk-dmg-") as tmp:
+        unpack_dir = Path(tmp) / "unpacked"
+        unpack_dir.mkdir()
+        # 使用 ditto -xk 完整保留 Velopack 注入的 UpdateMac 可执行位、签名与公证票据。
+        run_cmd(["ditto", "-xk", str(portable_zip), str(unpack_dir)])
+        apps = sorted(unpack_dir.glob("*.app"))
+        if not apps:
+            raise RuntimeError(f"{portable_zip} 中未找到 .app 程序包")
+        create_dmg_from_app(
+            apps[0],
+            dmg_path,
+            sign_identity=sign_identity,
+            notarize=bool(args.notarize),
+            notary_profile=notary_profile,
+        )
+
+    checksum = write_sha256(dmg_path)
+    print(f"macOS Velopack .dmg 打包完成：{dmg_path}", flush=True)
+    print(f"SHA-256 校验：{checksum}", flush=True)
+
+
+def cmd_macos_direct(args: argparse.Namespace) -> None:
+    """不依赖 vpk 的本地直出测试 .dmg（不含自动更新引擎）。"""
+    binary = Path(args.binary).resolve()
+    if not binary.is_file():
+        raise RuntimeError(f"找不到 macOS 可执行文件：{binary}")
+
+    version = normalize_version(args.version)
+    output_dir = Path(args.output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    sign_identity = (args.sign_identity or os.environ.get("APPLE_SIGNING_IDENTITY", "")).strip()
+    notary_profile = (args.notary_profile or os.environ.get("APPLE_NOTARY_PROFILE", "")).strip()
+    dmg_path = output_dir / f"{APP_NAME}-{version}-macos-arm64.dmg"
+
+    with tempfile.TemporaryDirectory(prefix="spektrum-macos-") as tmp:
+        app_dir = Path(tmp) / f"{APP_NAME}.app"
+        assemble_macos_app(binary, app_dir, version)
+
+        if sign_identity:
+            run_cmd(
+                [
+                    "codesign",
+                    "--force",
+                    "--options",
+                    "runtime",
+                    "--timestamp",
+                    "--sign",
+                    sign_identity,
+                    str(app_dir),
+                ]
+            )
+            run_cmd(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app_dir)])
+        else:
+            print("未指定签名身份，本次产出未签名 macOS 测试包。", flush=True)
+
+        if args.keep_app:
+            kept_app = output_dir / f"{APP_NAME}.app"
+            if kept_app.exists():
+                shutil.rmtree(kept_app)
+            run_cmd(["ditto", str(app_dir), str(kept_app)])
+
+        create_dmg_from_app(
+            app_dir,
+            dmg_path,
+            sign_identity=sign_identity,
+            notarize=bool(args.notarize),
+            notary_profile=notary_profile,
+        )
+
+    checksum = write_sha256(dmg_path)
+    print(f"macOS 本地打包完成：{dmg_path}", flush=True)
+    print(f"SHA-256 校验：{checksum}", flush=True)
+
+
+def assemble_windows_dir(binary: Path, target_dir: Path) -> None:
+    if target_dir.exists():
+        shutil.rmtree(target_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(binary, target_dir / f"{APP_NAME}.exe")
+    pack_count = copy_films_and_licenses(
+        target_dir / "films",
+        target_dir / "licenses",
+    )
+    (target_dir / "README.txt").write_bytes(
+        WINDOWS_README.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
+    )
+    print(f"已装入 {pack_count} 份胶片包与 2 份许可证到 {target_dir}", flush=True)
+
+
+def cmd_stage_windows(args: argparse.Namespace) -> None:
+    binary = Path(args.binary).resolve()
+    if not binary.is_file():
+        raise RuntimeError(f"找不到 Windows 可执行文件：{binary}")
+    output_dir = Path(args.output_dir).resolve()
+    target_dir = output_dir / APP_NAME
+    assemble_windows_dir(binary, target_dir)
+    print(f"Windows staging 完成：{target_dir}", flush=True)
+
+
+def cmd_windows_direct(args: argparse.Namespace) -> None:
+    """不依赖 vpk 的本地直出便携 .zip（不含自动更新引擎）。"""
     binary = Path(args.binary).resolve()
     if not binary.is_file():
         raise RuntimeError(f"找不到 Windows 可执行文件：{binary}")
@@ -337,23 +422,11 @@ def package_windows(args: argparse.Namespace) -> None:
     version = normalize_version(args.version)
     output_dir = Path(args.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-
     zip_path = output_dir / f"{APP_NAME}-{version}-windows-x64.zip"
 
     with tempfile.TemporaryDirectory(prefix="spektrum-windows-") as tmp:
         root_dir = Path(tmp) / APP_NAME
-        root_dir.mkdir(parents=True, exist_ok=True)
-
-        shutil.copy2(binary, root_dir / f"{APP_NAME}.exe")
-        pack_count = copy_films_and_licenses(
-            root_dir / "films",
-            root_dir / "licenses",
-        )
-        # Windows 记事本友好：使用 CRLF 换行。
-        (root_dir / "README.txt").write_bytes(
-            WINDOWS_README.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
-        )
-        print(f"已装入 {pack_count} 份胶片包与 2 份许可证到 {APP_NAME}/", flush=True)
+        assemble_windows_dir(binary, root_dir)
 
         if zip_path.exists():
             zip_path.unlink()
@@ -368,40 +441,125 @@ def package_windows(args: argparse.Namespace) -> None:
                     arcname = file_path.relative_to(root_dir.parent).as_posix()
                     archive.write(file_path, arcname=arcname)
 
-    checksum_path = write_sha256(zip_path)
-    print(f"Windows 打包完成：{zip_path}", flush=True)
-    print(f"SHA-256 校验：{checksum_path}", flush=True)
+    checksum = write_sha256(zip_path)
+    print(f"Windows 本地打包完成：{zip_path}", flush=True)
+    print(f"SHA-256 校验：{checksum}", flush=True)
+
+
+def cmd_collect_velopack(args: argparse.Namespace) -> None:
+    """从 Velopack 输出目录筛选本次发版资产（排除下载来的旧版本历史 .nupkg）并生成校验和。"""
+    dist_dir = Path(args.dist_dir).resolve()
+    if not dist_dir.is_dir():
+        raise RuntimeError(f"找不到 Velopack 输出目录：{dist_dir}")
+
+    version = normalize_version(args.version)
+    channel = args.channel.strip()
+    manifest_out = Path(args.manifest_out).resolve()
+
+    selected: list[Path] = []
+    checksum_targets: list[Path] = []
+
+    for entry in sorted(dist_dir.iterdir()):
+        if not entry.is_file():
+            continue
+        name = entry.name
+        if name.endswith(".sha256") or name.startswith("assets.") or name.endswith(".pdb"):
+            continue
+
+        is_feed = name == f"releases.{channel}.json" or name == "RELEASES"
+        is_current_nupkg = name.endswith(".nupkg") and f"-{version}-" in name
+        is_primary_installer = (
+            name.endswith("-Setup.exe")
+            or name.endswith("-Portable.zip")
+            or name.endswith(".dmg")
+            or name.endswith(".pkg")
+        )
+
+        if is_feed or is_current_nupkg or is_primary_installer:
+            selected.append(entry)
+        if is_primary_installer:
+            checksum_targets.append(entry)
+
+    if not any(p.name == f"releases.{channel}.json" for p in selected):
+        raise RuntimeError(f"在 {dist_dir} 中未找到 Velopack 更新清单 releases.{channel}.json")
+    if not any(p.name.endswith("-full.nupkg") for p in selected):
+        raise RuntimeError(f"在 {dist_dir} 中未找到版本 {version} 的 *-full.nupkg 包")
+
+    for target in checksum_targets:
+        checksum_path = write_sha256(target)
+        selected.append(checksum_path)
+
+    manifest_out.parent.mkdir(parents=True, exist_ok=True)
+    manifest_out.write_text(
+        "\n".join(str(path) for path in selected) + "\n",
+        encoding="utf-8",
+    )
+    print(f"已筛选 {len(selected)} 个待上传资产写入 {manifest_out}：", flush=True)
+    for path in selected:
+        print(f"  - {path.name}", flush=True)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Spektrum 桌面端打包工具（macOS / Windows）")
-    sub = parser.add_subparsers(dest="platform", required=True)
+    parser = argparse.ArgumentParser(description="Spektrum 桌面端打包工具（Velopack / macOS / Windows）")
+    sub = parser.add_subparsers(dest="command", required=True)
 
-    mac = sub.add_parser("macos", help="组装 Spektrum.app 并打包 macOS Apple Silicon .dmg")
-    mac.add_argument("--binary", required=True, help="编译好的 Spektrum 可执行文件路径")
-    mac.add_argument("--output-dir", required=True, help="输出目录")
-    mac.add_argument("--version", help="覆盖版本号（默认从 Cargo.toml 读取）")
-    mac.add_argument("--sign-identity", help="Developer ID Application 签名身份（也可由环境变量提供）")
-    mac.add_argument("--notarize", action="store_true", help="对 .dmg 执行 Apple 公证并钉入票据")
-    mac.add_argument("--notary-profile", help="xcrun notarytool 的钥匙串配置名")
-    mac.add_argument("--keep-app", action="store_true", help="在输出目录保留一份 Spektrum.app 便于本地测试")
+    stage_mac = sub.add_parser("stage-macos", help="组装 Spektrum.app 供 Velopack `vpk pack` 使用")
+    stage_mac.add_argument("--binary", required=True)
+    stage_mac.add_argument("--output-dir", required=True)
+    stage_mac.add_argument("--version")
 
-    win = sub.add_parser("windows", help="组装并打包 Windows x64 便携 .zip")
-    win.add_argument("--binary", required=True, help="编译好的 Spektrum.exe 路径")
-    win.add_argument("--output-dir", required=True, help="输出目录")
-    win.add_argument("--version", help="覆盖版本号（默认从 Cargo.toml 读取）")
+    vpk_dmg = sub.add_parser(
+        "macos-dmg-from-velopack",
+        help="将 Velopack 产出的 Spektrum-osx-Portable.zip 封装为拖拽安装 .dmg",
+    )
+    vpk_dmg.add_argument("--portable-zip", required=True)
+    vpk_dmg.add_argument("--output-dir", required=True)
+    vpk_dmg.add_argument("--version")
+    vpk_dmg.add_argument("--sign-identity")
+    vpk_dmg.add_argument("--notarize", action="store_true")
+    vpk_dmg.add_argument("--notary-profile")
+
+    mac = sub.add_parser("macos", help="本地直出 macOS .dmg 测试包（不经 vpk）")
+    mac.add_argument("--binary", required=True)
+    mac.add_argument("--output-dir", required=True)
+    mac.add_argument("--version")
+    mac.add_argument("--sign-identity")
+    mac.add_argument("--notarize", action="store_true")
+    mac.add_argument("--notary-profile")
+    mac.add_argument("--keep-app", action="store_true")
+
+    stage_win = sub.add_parser("stage-windows", help="组装 Windows 目录供 Velopack `vpk pack` 使用")
+    stage_win.add_argument("--binary", required=True)
+    stage_win.add_argument("--output-dir", required=True)
+
+    win = sub.add_parser("windows", help="本地直出 Windows 便携 .zip 测试包（不经 vpk）")
+    win.add_argument("--binary", required=True)
+    win.add_argument("--output-dir", required=True)
+    win.add_argument("--version")
+
+    collect = sub.add_parser(
+        "collect-velopack",
+        help="筛选本次发版的 Velopack 产物并生成主包 .sha256",
+    )
+    collect.add_argument("--dist-dir", required=True)
+    collect.add_argument("--channel", required=True)
+    collect.add_argument("--version")
+    collect.add_argument("--manifest-out", required=True)
 
     return parser.parse_args(argv)
 
 
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
-    if args.platform == "macos":
-        package_macos(args)
-    elif args.platform == "windows":
-        package_windows(args)
-    else:
-        raise RuntimeError(f"不支持的平台：{args.platform}")
+    dispatch = {
+        "stage-macos": cmd_stage_macos,
+        "macos-dmg-from-velopack": cmd_macos_dmg_from_velopack,
+        "macos": cmd_macos_direct,
+        "stage-windows": cmd_stage_windows,
+        "windows": cmd_windows_direct,
+        "collect-velopack": cmd_collect_velopack,
+    }
+    dispatch[args.command](args)
     return 0
 
 

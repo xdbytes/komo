@@ -3,23 +3,26 @@
 
 use std::borrow::Cow;
 
+use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex,
+    v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 
-use crate::assets::brand_icon_small;
+use crate::assets::{brand_icon_small, studio_icon};
 use crate::locale;
 use crate::settings::{AppSettings, AppearanceMode, LanguagePref, StageMatTone};
 use crate::sidecar::user_dir;
 use crate::theme::{self, StudioTokens};
 use crate::ui::{InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface, InstrumentTier};
+use crate::updater::{UpdateState, Updater};
 
 /// 设置弹窗向编辑器发出的操作事件。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -476,6 +479,107 @@ impl Render for SettingsPage {
                     ),
             );
 
+        let update_state = cx
+            .try_global::<Updater>()
+            .map(Updater::state)
+            .unwrap_or_default();
+
+        let auto_update_option = |id: &'static str, label: Cow<'static, str>, enabled: bool| {
+            let active = settings.auto_check_updates == enabled;
+            let text_col = if active { fg } else { muted_fg };
+            h_flex()
+                .id(id)
+                .items_center()
+                .px_2p5()
+                .py_1()
+                .rounded(tokens.segment_radius)
+                .border_1()
+                .cursor_pointer()
+                .text_xs()
+                .when(active, |el| el.font_semibold())
+                .when(!active, |el| el.font_medium())
+                .text_color(text_col)
+                .when(active, |el| {
+                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
+                })
+                .when(!active, |el| {
+                    el.border_color(transparent)
+                        .hover(move |s| s.text_color(fg))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.update_and_save(|s| s.auto_check_updates = enabled, window, cx);
+                }))
+                .child(label)
+        };
+
+        let update_status_text: Cow<'static, str> = match &update_state {
+            UpdateState::Idle => t!("settings.updates_idle_hint"),
+            UpdateState::NotInstalled => t!("settings.updates_not_installed"),
+            UpdateState::Checking => t!("settings.updates_checking"),
+            UpdateState::UpToDate => t!("settings.updates_up_to_date"),
+            UpdateState::Available { version } => {
+                t!("settings.updates_available", version = version.as_str())
+            }
+            UpdateState::Downloading { version, progress } => t!(
+                "settings.updates_downloading",
+                version = version.as_str(),
+                progress = progress.to_string()
+            ),
+            UpdateState::ReadyToRestart { version } => {
+                t!("settings.updates_ready", version = version.as_str())
+            }
+            UpdateState::Failed(detail) => {
+                t!("settings.updates_failed", detail = detail.as_str())
+            }
+        };
+
+        let update_action_button = match &update_state {
+            UpdateState::Checking => Button::new("settings-update-action")
+                .outline()
+                .xsmall()
+                .loading(true)
+                .disabled(true)
+                .label(t!("settings.updates_checking")),
+            UpdateState::Available { .. } => Button::new("settings-update-action")
+                .primary()
+                .xsmall()
+                .icon(studio_icon(LucideIcon::Download).xsmall())
+                .label(t!("settings.updates_download"))
+                .on_click(cx.listener(|_, _, _, cx| {
+                    if let Some(updater) = cx.try_global::<Updater>().cloned() {
+                        updater.download_update();
+                    }
+                })),
+            UpdateState::Downloading { .. } => Button::new("settings-update-action")
+                .outline()
+                .xsmall()
+                .loading(true)
+                .disabled(true)
+                .label(t!("settings.updates_downloading_short")),
+            UpdateState::ReadyToRestart { .. } => Button::new("settings-update-action")
+                .primary()
+                .xsmall()
+                .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                .label(t!("settings.updates_restart"))
+                .on_click(cx.listener(|_, _, _, cx| {
+                    if let Some(updater) = cx.try_global::<Updater>().cloned() {
+                        updater.restart_and_apply();
+                    }
+                })),
+            UpdateState::Idle
+            | UpdateState::NotInstalled
+            | UpdateState::UpToDate
+            | UpdateState::Failed(_) => Button::new("settings-update-action")
+                .outline()
+                .xsmall()
+                .label(t!("settings.updates_check_now"))
+                .on_click(cx.listener(|_, _, _, cx| {
+                    if let Some(updater) = cx.try_global::<Updater>().cloned() {
+                        updater.check_for_updates(false);
+                    }
+                })),
+        };
+
         let about_section = InstrumentSurface::section()
             .flex()
             .flex_col()
@@ -516,7 +620,7 @@ impl Render for SettingsPage {
                                                 InstrumentSurface::badge()
                                                     .px_1p5()
                                                     .py_0p5()
-                                                    .font_family(mono_font)
+                                                    .font_family(mono_font.clone())
                                                     .text_xs()
                                                     .text_color(muted_fg)
                                                     .child(format!(
@@ -558,6 +662,89 @@ impl Render for SettingsPage {
                                     })),
                             ),
                     ),
+            )
+            .child(InstrumentDivider::horizontal())
+            // 自动检查更新开关（PRV-01：默认开启，关闭后零网络请求）
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_4()
+                    .child(
+                        v_flex()
+                            .min_w_0()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_medium()
+                                    .text_color(fg)
+                                    .child(t!("settings.auto_check_updates")),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(muted_fg)
+                                    .child(t!("settings.auto_check_updates_desc")),
+                            ),
+                    )
+                    .child(
+                        InstrumentSurface::recessed()
+                            .flex()
+                            .flex_row()
+                            .flex_none()
+                            .items_center()
+                            .p(px(2.0))
+                            .gap(px(2.0))
+                            .child(auto_update_option(
+                                "auto-update-on",
+                                t!("settings.updates_on"),
+                                true,
+                            ))
+                            .child(auto_update_option(
+                                "auto-update-off",
+                                t!("settings.updates_off"),
+                                false,
+                            )),
+                    ),
+            )
+            // 更新状态与手动检查 / 下载 / 重启安装
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        h_flex()
+                            .min_w_0()
+                            .items_center()
+                            .gap_1p5()
+                            .when(update_state.has_actionable_update(), |row| {
+                                row.child(
+                                    div()
+                                        .flex_none()
+                                        .size(px(6.0))
+                                        .rounded_full()
+                                        .bg(tokens.accent_red),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .text_xs()
+                                    .when(
+                                        matches!(update_state, UpdateState::Downloading { .. }),
+                                        |el| el.font_family(mono_font.clone()),
+                                    )
+                                    .text_color(if update_state.has_actionable_update() {
+                                        fg
+                                    } else {
+                                        muted_fg
+                                    })
+                                    .child(update_status_text),
+                            ),
+                    )
+                    .child(div().flex_none().child(update_action_button)),
             );
 
         v_flex()

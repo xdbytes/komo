@@ -2968,3 +2968,131 @@ settings:
     de: Standard wiederherstellen
     es: Restablecer valores
     ja: 初期設定に戻す
+  auto_check_updates:
+    zh-CN: 自动检查更新
+    en: Check for Updates Automatically
+    ko: 자동 업데이트 확인
+    ru: Автоматически проверять обновления
+    de: Automatisch nach Updates suchen
+    es: Buscar actualizaciones automáticamente
+    ja: アップデートを自動確認
+  auto_check_updates_desc:
+    zh-CN: 启动时从 GitHub Releases 检查新版本；关闭后完全离线。
+    en: Check GitHub Releases on launch; turn off to stay completely offline.
+    ko: 실행 시 GitHub Releases에서 새 버전을 확인합니다. 끄면 완전히 오프라인으로 동작합니다.
+    ru: Проверять новые версии на GitHub Releases при запуске; выключите для полной автономной работы.
+    de: Beim Start auf GitHub Releases nach neuen Versionen suchen; ausschalten für vollständigen Offline-Betrieb.
+    es: Busca nuevas versiones en GitHub Releases al iniciar; desactívalo para trabajar totalmente sin conexión.
+    ja: 起動時に GitHub Releases で新しいバージョンを確認します。オフにすると完全にオフラインで動作します。
+  updates_on:
+    zh-CN: "开启"
+    en: "On"
+    ko: "켜기"
+    ru: "Вкл"
+    de: "Ein"
+    es: "Activado"
+    ja: "オン"
+  updates_off:
+    zh-CN: "关闭"
+    en: "Off"
+    ko: "끄기"
+    ru: "Выкл"
+    de: "Aus"
+    es: "Desactivado"
+    ja: "オフ"
+  updates_check_now:
+    zh-CN: 检查更新
+    en: Check Now
+    ko: 지금 확인
+    ru: Проверить
+    de: Jetzt prüfen
+    es: Comprobar ahora
+    ja: 今すぐ確認
+  updates_checking:
+    zh-CN: 正在检查…
+    en: Checking…
+    ko: 확인 중…
+    ru: Проверка…
+    de: Wird geprüft…
+    es: Comprobando…
+    ja: 確認中…
+  updates_up_to_date:
+    zh-CN: 当前已是最新版本
+    en: You are on the latest version
+    ko: 최신 버전을 사용 중입니다
+    ru: Установлена последняя версия
+    de: Sie verwenden die neueste Version
+    es: Ya tienes la versión más reciente
+    ja: 最新バージョンです
+  updates_available:
+    zh-CN: "发现新版本 v%{version}"
+    en: "Update available: v%{version}"
+    ko: "새 버전 v%{version} 사용 가능"
+    ru: "Доступно обновление v%{version}"
+    de: "Update verfügbar: v%{version}"
+    es: "Actualización disponible: v%{version}"
+    ja: "新バージョン v%{version} が利用可能"
+  updates_download:
+    zh-CN: 下载更新
+    en: Download Update
+    ko: 업데이트 다운로드
+    ru: Скачать обновление
+    de: Update laden
+    es: Descargar actualización
+    ja: アップデートをダウンロード
+  updates_downloading:
+    zh-CN: "正在下载 v%{version}（%{progress}%）"
+    en: "Downloading v%{version} (%{progress}%)"
+    ko: "v%{version} 다운로드 중 (%{progress}%)"
+    ru: "Загрузка v%{version} (%{progress}%)"
+    de: "Lade v%{version} herunter (%{progress} %)"
+    es: "Descargando v%{version} (%{progress} %)"
+    ja: "v%{version} をダウンロード中 (%{progress}%)"
+  updates_downloading_short:
+    zh-CN: 下载中…
+    en: Downloading…
+    ko: 다운로드 중…
+    ru: Загрузка…
+    de: Lädt…
+    es: Descargando…
+    ja: ダウンロード中…
+  updates_ready:
+    zh-CN: "v%{version} 已就绪，重启后完成安装"
+    en: "v%{version} ready — restart to install"
+    ko: "v%{version} 준비 완료 — 재시작하여 설치"
+    ru: "v%{version} готово — перезапустите для установки"
+    de: "v%{version} bereit — zum Installieren neu starten"
+    es: "v%{version} lista — reinicia para instalar"
+    ja: "v%{version} の準備完了 — 再起動してインストール"
+  updates_restart:
+    zh-CN: 重启并安装
+    en: Restart & Install
+    ko: 재시작 및 설치
+    ru: Перезапустить и установить
+    de: Neu starten & installieren
+    es: Reiniciar e instalar
+    ja: 再起動してインストール
+  updates_not_installed:
+    zh-CN: 仅正式安装版支持应用内自动更新
+    en: In-app updates are available in installed releases only
+    ko: 앱 내 자동 업데이트는 정식 설치 버전에서만 지원됩니다
+    ru: Встроенные обновления доступны только в установленных релизах
+    de: In-App-Updates sind nur in installierten Releases verfügbar
+    es: Las actualizaciones integradas solo están disponibles en versiones instaladas
+    ja: アプリ内自動アップデートは正式インストール版のみ対応しています
+  updates_failed:
+    zh-CN: "检查更新失败：%{detail}"
+    en: "Update check failed: %{detail}"
+    ko: "업데이트 확인 실패: %{detail}"
+    ru: "Ошибка проверки обновлений: %{detail}"
+    de: "Update-Prüfung fehlgeschlagen: %{detail}"
+    es: "Error al comprobar actualizaciones: %{detail}"
+    ja: "アップデートの確認に失敗しました: %{detail}"
+  updates_idle_hint:
+    zh-CN: "更新源：GitHub Releases"
+    en: "Source: GitHub Releases"
+    ko: "업데이트 소스: GitHub Releases"
+    ru: "Источник: GitHub Releases"
+    de: "Quelle: GitHub Releases"
+    es: "Origen: GitHub Releases"
+    ja: "更新元: GitHub Releases"

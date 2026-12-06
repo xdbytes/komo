@@ -55,6 +55,8 @@ pub fn run(options: RunOptions) -> Result<()> {
             gpui_kit::init(cx);
             crate::assets::install_app_icon();
             theme::init(settings, cx);
+            let (updater, update_rx) = crate::updater::Updater::new();
+            cx.set_global(updater.clone());
             cx.on_action(|_: &Quit, cx| cx.quit());
             bind_keys(cx);
             // 先绑快捷键再建菜单：菜单建的时候读快捷键表。
@@ -93,6 +95,30 @@ pub fn run(options: RunOptions) -> Result<()> {
             };
             route_editor_actions(window, editor.downgrade(), cx);
             cx.activate(true);
+
+            // 监听后台自动更新状态变更，及时刷新顶栏提示灯与设置页。
+            let editor_for_updates = editor.downgrade();
+            cx.spawn(async move |cx| {
+                while update_rx.recv().await.is_ok() {
+                    cx.update(|cx| {
+                        let _ = editor_for_updates
+                            .update(cx, |editor, cx| editor.notify_update_state(cx));
+                    });
+                }
+            })
+            .detach();
+
+            // 仅在非基准测试模式且用户开启「自动检查更新」时，延迟 3 秒静默检查一次（PRV-01）。
+            if options.fixed_preview.is_none() && settings.auto_check_updates {
+                let startup_updater = updater.clone();
+                cx.spawn(async move |cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(3))
+                        .await;
+                    startup_updater.check_for_updates(true);
+                })
+                .detach();
+            }
 
             if let Some(path) = options.open.clone() {
                 let _ = window.update(cx, |_, window, cx| {

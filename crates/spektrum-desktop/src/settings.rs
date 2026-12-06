@@ -220,6 +220,8 @@ pub struct AppSettings {
     pub dedup_raw_jpg: bool,
     /// 底部照片条是否按修改时间排序（默认 `false`，按文件名自然序）。
     pub filmstrip_sort_by_time: bool,
+    /// 启动时是否在后台自动检查更新（PRV-01：默认开启，可随时关闭，关闭后零联网）。
+    pub auto_check_updates: bool,
 }
 
 impl Default for AppSettings {
@@ -236,6 +238,7 @@ impl Default for AppSettings {
             export_space: ExportSpace::Srgb,
             dedup_raw_jpg: true,
             filmstrip_sort_by_time: false,
+            auto_check_updates: true,
         }
     }
 }
@@ -271,7 +274,7 @@ impl AppSettings {
 
     pub fn to_toml(self) -> String {
         format!(
-            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\ndedup_raw_jpg = {}\nfilmstrip_sort_by_time = {}\n",
+            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\ndedup_raw_jpg = {}\nfilmstrip_sort_by_time = {}\nauto_check_updates = {}\n",
             self.appearance.as_str(),
             self.stage_mat.as_str(),
             self.sidebar_visible,
@@ -283,6 +286,7 @@ impl AppSettings {
             export_space_str(self.export_space),
             self.dedup_raw_jpg,
             self.filmstrip_sort_by_time,
+            self.auto_check_updates,
         )
     }
 
@@ -351,6 +355,11 @@ impl AppSettings {
                     "false" => settings.filmstrip_sort_by_time = false,
                     _ => {}
                 },
+                "auto_check_updates" => match value {
+                    "true" => settings.auto_check_updates = true,
+                    "false" => settings.auto_check_updates = false,
+                    _ => {}
+                },
                 // 旧版 settings.toml 中的 `glass_transparency` 等字段静默忽略，确保无缝升级。
                 _ => {}
             }
@@ -383,6 +392,7 @@ mod tests {
             export_space: ExportSpace::AdobeRgb,
             dedup_raw_jpg: false,
             filmstrip_sort_by_time: true,
+            auto_check_updates: false,
         };
         let toml = original.to_toml();
         let parsed = AppSettings::from_toml(&toml);
@@ -400,6 +410,7 @@ mod tests {
         assert_eq!(legacy.language, LanguagePref::System);
         assert_eq!(legacy.export_format, ExportFormat::Jpeg8);
         assert_eq!(legacy.export_space, ExportSpace::Srgb);
+        assert!(legacy.auto_check_updates);
 
         // JPEG 不支持 Adobe RGB：读入时回退 Display P3（和 Web 端相同）。
         let jpeg_adobe =

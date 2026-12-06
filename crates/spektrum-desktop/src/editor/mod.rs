@@ -896,6 +896,12 @@ impl Editor {
         settings_page::open_settings_dialog(self.settings_page.clone(), window, cx);
     }
 
+    /// 后台自动更新状态发生变化时刷新顶栏提示灯与设置页。
+    pub fn notify_update_state(&mut self, cx: &mut Context<Self>) {
+        self.settings_page.update(cx, |_, cx| cx.notify());
+        cx.notify();
+    }
+
     /// 切换至当前目录的上一张照片（← 键或菜单）。
     pub fn prev_photo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.step_photo(-1, window, cx);
@@ -2869,13 +2875,38 @@ impl Editor {
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
             )
             .child(
-                Button::new("settings")
-                    .ghost()
-                    .xsmall()
-                    .icon(IconName::Settings)
-                    .accessibility_label(t!("command.settings"))
-                    .tooltip_with_action(t!("command.settings_tooltip"), &OpenSettings, None)
-                    .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
+                div()
+                    .relative()
+                    .child(
+                        Button::new("settings")
+                            .ghost()
+                            .xsmall()
+                            .icon(IconName::Settings)
+                            .accessibility_label(t!("command.settings"))
+                            .tooltip_with_action(
+                                t!("command.settings_tooltip"),
+                                &OpenSettings,
+                                None,
+                            )
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
+                            ),
+                    )
+                    .when(
+                        cx.try_global::<crate::updater::Updater>()
+                            .is_some_and(crate::updater::Updater::has_actionable_update),
+                        |el| {
+                            el.child(
+                                div()
+                                    .absolute()
+                                    .top(px(3.0))
+                                    .right(px(3.0))
+                                    .size(px(5.0))
+                                    .rounded_full()
+                                    .bg(tokens.accent_red),
+                            )
+                        },
+                    ),
             )
             .child(
                 // 银机黑键 / 黑机银键：有照片时导出作为全屏唯一高对比实心主按钮。

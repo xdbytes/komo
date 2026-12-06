@@ -1,8 +1,8 @@
-# 桌面端双平台发布流水线（macOS Apple Silicon .dmg + Windows x64 便携 .zip）。
-# Linux 打包按当前路线暂缓，后续按需加入。
+# 桌面端双平台 Velopack 发布流水线（macOS Apple Silicon + Windows x64，支持应用内自动增量更新）。
+# Linux 打包按当前排期暂缓，后续按需加入。
 #
 # 触发方式：
-# 1. 推送版本 tag（如 `v0.2.0-beta.1` / `v1.0.0`）：自动构建、打包，并发布 GitHub Release；
+# 1. 推送版本 tag（如 `v0.2.0-beta.1` / `v1.0.0`）：自动构建、Velopack 打包（含 Delta 增量包），并发布 GitHub Release；
 # 2. 手动触发（workflow_dispatch）：可仅验证编译与打包，或勾选创建 Draft Release 供下载测试。
 #
 # macOS 签名与公证所需的 GitHub Repository Secrets（未配置时自动降级为未签名测试包）：
@@ -111,10 +111,15 @@ jobs:
           ## Spektrum ${TAG}
 
           ### 下载与安装 / Downloads
-          - **macOS (Apple Silicon, macOS 14+)**：下载 \`Spektrum-${VERSION}-macos-arm64.dmg\`，双击挂载后将 \`Spektrum.app\` 拖入 \`Applications\` 即可。
-          - **Windows (x64, Windows 10 22H2 / Windows 11)**：下载 \`Spektrum-${VERSION}-windows-x64.zip\`，**完整解压**后双击 \`Spektrum.exe\` 运行（请保留同级 \`films/\` 文件夹）。
+          - **macOS (Apple Silicon, macOS 14+)**：下载 \`Spektrum-${VERSION}-macos-arm64.dmg\`，双击挂载后将 \`Spektrum.app\` 拖入 \`Applications\` 即可（安装后支持应用内自动增量更新）。
+          - **Windows (x64, Windows 10 22H2 / Windows 11)**：
+            - **推荐**：下载 \`Spektrum-win-Setup.exe\` 安装（支持应用内自动增量更新）；
+            - **便携版**：下载 \`Spektrum-win-Portable.zip\` 完整解压后运行 \`Spektrum.exe\`。
             - 当前 Windows 版本尚未进行代码签名；首次运行如弹出 Windows Defender SmartScreen 提示，点击 **「更多信息」→「仍要运行」**（More info → Run anyway）即可。
           - **Web 在线版**：https://app.spektrum.cam
+
+          ### 自动更新 / Auto-Update
+          桌面版通过 Velopack 从本仓库 GitHub Releases 获取增量更新，可在「设置」中随时开启或关闭自动检查更新（关闭后完全离线）。
 
           ### 许可证 / License
           GPL-3.0-or-later（随包附带 \`LICENSE\` 与 \`rawler\` LGPL-2.1 许可证文本）。
@@ -132,7 +137,7 @@ jobs:
           rm -f "$NOTES_FILE"
 
   macos:
-    name: macOS（Apple Silicon .dmg）
+    name: macOS（Apple Silicon Velopack + .dmg）
     needs: prepare
     runs-on: macos-15
     timeout-minutes: 60
@@ -141,10 +146,18 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: 安装 Velopack CLI（vpk）
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet tool install -g vpk || dotnet tool update -g vpk
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+          "$HOME/.dotnet/tools/vpk" --version
+
       - name: 构建 macOS 桌面版
         run: cargo build --release -p spektrum-desktop --locked
 
-      - name: 导入 Apple Developer ID 签名证书（若已配置 Secrets）
+      - name: 导入 Apple Developer ID 证书与公证凭据（若已配置 Secrets）
         id: apple_sign
         env:
           CERT_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
@@ -178,34 +191,84 @@ jobs:
 
           echo "signed=true" >> "$GITHUB_OUTPUT"
           if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" ]]; then
+            xcrun notarytool store-credentials "spektrum-notary" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+              --keychain "$KEYCHAIN_PATH"
             echo "notarize=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::已配置签名证书但缺少公证 Secrets（APPLE_ID / APPLE_TEAM_ID / APPLE_APP_SPECIFIC_PASSWORD），仅签名不公证。"
             echo "notarize=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: 打包 macOS .dmg（含签名与公证）
+      - name: 拉取上一版本 macOS 历史包（用于生成 Delta 增量更新）
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p dist
           EXTRA_ARGS=()
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            EXTRA_ARGS+=(--pre)
+          fi
+          vpk download github \
+            --repoUrl "https://github.com/${GITHUB_REPOSITORY}" \
+            --token "$GH_TOKEN" \
+            --channel osx \
+            --outputDir dist \
+            "${EXTRA_ARGS[@]}" || echo "尚无历史 macOS Velopack Release，跳过 Delta 增量基线下载。"
+
+      - name: Velopack 打包 macOS（并封装拖拽安装 .dmg）
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/package-desktop.py stage-macos \
+            --binary target/release/Spektrum \
+            --output-dir stage \
+            --version "$VERSION"
+
+          VPK_ARGS=(
+            pack
+            --packId Spektrum
+            --packTitle Spektrum
+            --packVersion "$VERSION"
+            --packDir stage/Spektrum.app
+            --channel osx
+            --outputDir dist
+            --noInst
+          )
           if [[ "${{ steps.apple_sign.outputs.signed }}" == "true" ]]; then
-            EXTRA_ARGS+=(--sign-identity "$APPLE_SIGNING_IDENTITY")
+            VPK_ARGS+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY")
           fi
           if [[ "${{ steps.apple_sign.outputs.notarize }}" == "true" ]]; then
-            EXTRA_ARGS+=(--notarize)
+            VPK_ARGS+=(--notaryProfile "spektrum-notary")
           fi
-          python3 scripts/package-desktop.py macos \
-            --binary target/release/Spektrum \
-            --output-dir dist \
+          vpk "${VPK_ARGS[@]}"
+
+          DMG_ARGS=(
+            --portable-zip dist/Spektrum-osx-Portable.zip
+            --output-dir dist
+            --version "$VERSION"
+          )
+          if [[ "${{ steps.apple_sign.outputs.signed }}" == "true" ]]; then
+            DMG_ARGS+=(--sign-identity "$APPLE_SIGNING_IDENTITY")
+          fi
+          if [[ "${{ steps.apple_sign.outputs.notarize }}" == "true" ]]; then
+            DMG_ARGS+=(--notarize --notary-profile "spektrum-notary")
+          fi
+          python3 scripts/package-desktop.py macos-dmg-from-velopack "${DMG_ARGS[@]}"
+
+          python3 scripts/package-desktop.py collect-velopack \
+            --dist-dir dist \
+            --channel osx \
             --version "$VERSION" \
-            "${EXTRA_ARGS[@]}"
+            --manifest-out dist/upload-list.txt
 
       - name: 清理临时签名钥匙串与证书文件
         if: always()
@@ -216,22 +279,19 @@ jobs:
             security delete-keychain "${RUNNER_TEMP}/spektrum-signing.keychain-db" || true
           fi
 
-      - name: 上传 macOS 产物到 Draft Release
+      - name: 上传 macOS Velopack 资产与 .dmg 到 Draft Release
         if: needs.prepare.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          VERSION: ${{ needs.prepare.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
-          gh release upload "$TAG" \
-            "dist/Spektrum-${VERSION}-macos-arm64.dmg" \
-            "dist/Spektrum-${VERSION}-macos-arm64.dmg.sha256" \
-            --clobber
+          mapfile -t ASSETS < dist/upload-list.txt
+          gh release upload "$TAG" "${ASSETS[@]}" --clobber
 
   windows:
-    name: Windows（x64 便携 .zip）
+    name: Windows（x64 Velopack 安装器 + 便携包）
     needs: prepare
     runs-on: windows-2025
     timeout-minutes: 60
@@ -240,31 +300,79 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: 安装 Velopack CLI（vpk）
+        shell: pwsh
+        run: |
+          dotnet tool install -g vpk
+          if ($LASTEXITCODE -ne 0) { dotnet tool update -g vpk }
+          $toolsPath = Join-Path $env:USERPROFILE ".dotnet\tools"
+          Add-Content -Path $env:GITHUB_PATH -Value $toolsPath
+          & (Join-Path $toolsPath "vpk.exe") --version
+
       - name: 构建 Windows 桌面版
         run: cargo build --release -p spektrum-desktop --locked
 
-      - name: 打包 Windows 便携 .zip
+      - name: 拉取上一版本 Windows 历史包（用于生成 Delta 增量更新）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $argsList = @(
+            "download", "github",
+            "--repoUrl", "https://github.com/$($env:GITHUB_REPOSITORY)",
+            "--token", $env:GH_TOKEN,
+            "--channel", "win",
+            "--outputDir", "dist"
+          )
+          if ($env:IS_PRERELEASE -eq "true") {
+            $argsList += "--pre"
+          }
+          & vpk @argsList
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "尚无历史 Windows Velopack Release，跳过 Delta 增量基线下载。"
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Velopack 打包 Windows（Setup.exe + Portable.zip + 增量包）
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         shell: pwsh
         run: |
-          python scripts/package-desktop.py windows `
+          python scripts/package-desktop.py stage-windows `
             --binary target/release/Spektrum.exe `
-            --output-dir dist `
-            --version $env:VERSION
+            --output-dir stage
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: 上传 Windows 产物到 Draft Release
+          vpk pack `
+            --packId Spektrum `
+            --packTitle Spektrum `
+            --packVersion $env:VERSION `
+            --packDir stage/Spektrum `
+            --mainExe Spektrum.exe `
+            --icon assets/logo/Spektrum.ico `
+            --channel win `
+            --outputDir dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          python scripts/package-desktop.py collect-velopack `
+            --dist-dir dist `
+            --channel win `
+            --version $env:VERSION `
+            --manifest-out dist/upload-list.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: 上传 Windows Velopack 资产到 Draft Release
         if: needs.prepare.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          VERSION: ${{ needs.prepare.outputs.version }}
         shell: pwsh
         run: |
-          gh release upload $env:TAG `
-            "dist/Spektrum-$($env:VERSION)-windows-x64.zip" `
-            "dist/Spektrum-$($env:VERSION)-windows-x64.zip.sha256" `
-            --clobber
+          $assets = Get-Content dist/upload-list.txt | Where-Object { $_ -ne "" }
+          gh release upload $env:TAG @assets --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   publish:
     name: 汇总校验和并发布 Release

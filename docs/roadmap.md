@@ -59,7 +59,7 @@
 
 ### 第一步：远端 CI、双平台打包与证书前置
 - [x] 建立 GitHub 远端（`xdbytes/spektrum`）与开源发布门面（中文 README、官网与暗房入口、双主题及对比样片素材）
-- [x] 落地 macOS（`.dmg`，支持 Apple Developer ID 签名与公证）与 Windows（无控制台、内嵌 `Spektrum.ico` 便携 `.zip`）打包脚本（`scripts/package-desktop.py`）与 `.github/workflows/release.yml`（随包附 GPL-3.0 与 `rawler` LGPL-2.1 许可证，详见 [release.md](release.md)；Linux 打包暂缓）
+- [x] 落地 macOS（Velopack + `.dmg`，支持 Apple Developer ID 签名与公证）与 Windows（无控制台、内嵌 `Spektrum.ico`、Velopack `Setup.exe` + `Portable.zip`）打包脚本（`scripts/package-desktop.py`）、`.github/workflows/release.yml` 及应用内 Velopack 自动增量更新（设置页可关闭，锁定 GitHub Releases 源，`PRV-01` / `D-08` / `D-20`，详见 [release.md](release.md)；Linux 打包暂缓）
 - [ ] 配置 Apple Developer 账号与 6 个 GitHub Secrets，跑通 macOS 签名与公证发版（2026-12-06 项目所有者定：macOS 先走正式签名公证，Windows 先发未签名便携 `.zip`，Linux 后续再做）
 - [ ] 跑通三平台 CI 全绿（Linux lavapipe、Windows WARP、macOS Metal）——**进行中**（2026-12-06 已修复 Windows `clippy::result_large_err`、DX12 FXC `X3500` 与 CRLF 胶片包新鲜度校验，待三平台最终全绿确认）
 - [ ] CI 增加 `spektrum-core` 的 `aarch64-apple-ios` 编译检查（同步合入 Web W5 CI 任务）
@@ -70,7 +70,7 @@
 - [ ] Windows、Linux 真机性能与画质最终验收（PLT-01、QA-03）
 - [ ] 按三平台实测填齐最低内存与显存门槛（PLT-02）
 - [ ] 7 语界面润色（英文母语润色及韩/俄/德/西/日复查）与引擎 `%{detail}` 错误码本地化复查（UX-08；7 语词条覆盖率已 100% 达标）
-- [ ] Velopack 安装包与自动更新接入（设置页增加可关闭的检查更新开关，PRV-01）；Windows 签名、macOS 签名与公证；发行包附上 `rawler` LGPL-2.1 许可证文本
+- [ ] 完成 1.0 正式签名与发布收口：Windows Certum 签名接入与验证、macOS 签名公证最终验证、Linux AppImage 打包按需补齐（Velopack 自动更新与 `rawler` LGPL-2.1 随包附带已落地，D-08 / D-20 / PRV-01）
 - [ ] 合规洁净室扫描并存档（D-07）：由项目所有者在 AI 上下文之外准备特征词清单扫描仓库；复查 `cargo deny` 全部依赖许可证
 - [ ] 在 GitHub 正式公开发布 1.0
 
