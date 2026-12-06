@@ -1,6 +1,6 @@
 # Spektrum 文档总索引
 
-> 最后核对：2026-12-01（`main` 基线）。本目录是 Spektrum 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
+> 最后核对：2026-12-06（`main` 基线）。本目录是 Spektrum 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
 
 ## 1. 快速导航：查什么看哪份文档
 

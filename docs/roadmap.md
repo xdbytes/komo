@@ -1,19 +1,20 @@
 # Spektrum 实现路线图
 
-> 状态：**已同步（2026-12-01）**。本文件是 Spektrum 当前的**进度总览与待办清单**；详细开发脉络与历史验收流水请查阅 [development-history.md](development-history.md)，历史性能实测见 [measurements/README.md](measurements/README.md)。
+> 状态：**已同步（2026-12-06）**。本文件是 Spektrum 当前的**进度总览与待办清单**；详细开发脉络与历史验收流水请查阅 [development-history.md](development-history.md)，历史性能实测见 [measurements/README.md](measurements/README.md)。
 >
 > - 排期原则（2026-11-25 项目所有者定）：不再设“1.0 之后才能做”的时间门槛，下方「按需开发需求池」中的条目随时可与 M6 / Web W5 穿插推进；开工前按规矩确认范围与涉及的决定记录。
 > - 写着“开工前要定”的事项，到期前先问项目所有者，定了再动手。
 
 ---
 
-## 1. 当前总体状态（2026-12-01）
+## 1. 当前总体状态（2026-12-06）
 
-**胶片仿真引擎（`spektrum-core` / `spektrum-raw` / `spektrum-photo` / `spektrum-digitize`）、开源桌面端（`spektrum-desktop`）与开源 Web 端主体（`spektrum-web-*` / `web/`）已基本开发完毕**：
+**胶片仿真引擎（`spektrum-core` / `spektrum-raw` / `spektrum-photo` / `spektrum-digitize`）、开源桌面端（`spektrum-desktop`）与开源 Web 端主体（`spektrum-web-*` / `web/`）已全部开发完毕，并已完成第一性原理瘦身与线上部署，当前正式进入 M6（1.0 公开构建与三平台 CI 收口）与 Web W5 验收阶段**：
 
-- 引擎覆盖 4 条完整渲染路径（彩负光学印放 / 彩负底片直扫 / 彩色正片反转直扫 / 黑白暗房）、34 款经三层校验的胶片与相纸（`FilmStock format = 4`）、`EditState format = 9`、物理颗粒（像素相关核，Phase 4A 瓦片颗粒已于 2026-12-05 撤回）与 D-43 全套基础调参 + 新光晕；
-- 桌面端与 Web 端均已统一重构为 **工业机械仪器风（Silver / Titanium 双主题，D-44）**，并在 M1 Pro 上全面通过 60 Hz 预览硬底线与 ≤ 2 s 45 MP 出图门禁。
-- **下一步核心主线**：**Web W5**（`/bench` 基准页、跨浏览器矩阵与 CI 集成）与 **M6**（建远端、三平台真机验收、Velopack 打包签名与 1.0 公开发布），并同步推进独立私有仓库 `spektrum-mobile`（移动端）。
+- **引擎与画质**：覆盖 4 条完整渲染路径（彩负光学印放 / 彩负底片直扫 / 彩色正片反转直扫 / 黑白暗房）、34 款经三层校验（363/363）的胶片与相纸（`FilmStock format = 4`）、`EditState format = 9`、`input_transform` v8、反转片 D65 视觉中性、D-43 基础调参 + 单段光滑光晕与 Phase 3 物理相关核颗粒（2026-12-05 按第一性原理撤回 D-45 统计校正、Phase 4A 瓦片颗粒、DIR Hill 非线性、反转片高光肩部等低性价比复杂度，代码大幅瘦身且预览更稳更快）；
+- **双端界面与多语**：桌面端与 Web 端统一落地 **工业机械仪器风跨平台设计宪法（Titanium 暗钛默认 / Silver 轻暖银白双主题，D-44）** 与 `tokens.json` 令牌单源生成，平行对齐全部核心暗房交互，完成 **中 / 英 / 韩 / 俄 / 德 / 西 / 日 7 语本地化**（Web 含 **266 个** 7 语静态预渲染路由），并在 M1 Pro 上全面通过 60 Hz 预览硬底线与 ≤ 2 s 45 MP 出图门禁；
+- **发布与线上进展**：Web 端已通过 Cloudflare Workers 部署上线（`app.spektrum.cam`，带严格 CSP 与 WASM 内容版本号缓存）；GitHub 远端 `xdbytes/spektrum` 与中文开源 README 已就绪，三平台 CI（Linux lavapipe / Windows WARP / macOS Metal）正在最后联调收口；
+- **下一步核心主线**：确认三平台 CI 全绿、推进 **Web W5 剩余验收**（`/bench` 基准页、跨浏览器真机矩阵、CI 集成）与 **M6 桌面版 1.0 公开发布**（Win/Linux 真机基准、Certum 证书、Velopack 打包签名公证、洁净室复查），并同步推进独立私有仓库 `spektrum-mobile`（移动端）。
 
 ---
 
@@ -29,35 +30,36 @@
 | **iOS-M0a 移动端引擎增强** | 2026-11-25 | `input_transform` v5 线性浮点、`RenderBudget`/`release_caches`/`trim_caches`、`GpuHistogram` v1、结构化错误码 `code()` | D-38 |
 | **审计第 1–3 批物理精修** | 2026-11-26 | 圆形光晕、区间积分散射、颗粒口径、低分辨率 DIR 大核、6 档画幅（S16～6×9）、LMMSE 去马赛克、RAW 物理高光恢复 | D-20/24/35 补充、[审计](../audits/2026-11-25-film-digitization-and-simulation-audit.md) |
 | **胶片库扩容 + 反转片 + 黑白暗房** | 2026-11-26 | 全库扩至 34 款（含 7 款反转片、3 款黑白负片、2 款黑白相纸、4 片 WRATTEN 2 滤镜），加密 PDF / LZW 支持 | D-39、[归档](archive/plans/film-expansion-plan.md) |
-| **成片质量升级 Phase 1–4A** | 2026-11-27 | 智能默认相纸、底片直扫、C-41 色罩抵消、分卷 DIR（Hill 非线性释放 2026-12-05 撤回，改线性）、富士第 4 青感层、2383 LAD、纸面质感、物理毫米坐标瓦片颗粒（2026-12-05 撤回，回到 Phase 3 像素相关核）+ 100% 拖动降分辨率优化 | D-40、D-41、[归档](archive/plans/image-quality-upgrade-plan.md) |
-| **开源 Web 端 W0–W4 + RAW 分带** | 2026-11-29 | 引擎 `wasm32` 兼容与三浏览器 W0 闸门、`spektrum-photo` 抽离、双独立 WASM、多 Worker 分带解码（61 MP ~2.2 s）、OPFS LUT 缓存（2026-12-05 删去，D-42 补充五）、无限制导出、76 个 SSG 静态双语页 | D-42、[归档](archive/plans/web-plan.md)、[分带](archive/plans/raw-band-parallel.md) |
-| **基础调参扩展与光晕重做** | 2026-12-01 | 新增色温/色调与影调色彩 5 项、删场景光源、DIR 后台恒 1.0、`input_transform` v7 两组统计光晕（`0–100`）、`EditState` v9、双端同步与阶段 4 基准 | D-43、[归档](archive/plans/basic-adjustments-plan.md) |
-| **双端工业机械仪器风 UI 重构** | 2026-12-01 | 桌面端与 Web 端（含 68 SEO 页）统一升级为 Silver/Titanium 零饱和哑光金属机身、CNC 刻槽凹槽、深炭观片舱、立式推子与正红信号色；升级「中性暗钛镜腔红晕」Logo | D-44、[desktop-ui.md](design/desktop-ui.md) |
-| **光谱重建统计校正（已撤回）** | 2026-12-03 落地，12-05 加天光颜色带，同日整体撤回 | 曾用 `film::residual` 对数残差场（USGS splib07a + NIST 皮肤）校正 JH 节点光谱，色卡更准，但实拍上主要把发光体和彩色光照明的品红推向橘红；项目所有者定方案 A 整体撤回，曝光表回到 JH 光谱，代码、训练数据和「关于」页出处都删掉；天光重建、卷间辨识度和真光谱比留作第三层独立检验（363 项全过） | D-45、[审计](../audits/2026-12-03-film-simulation-quality-audit.md) |
+| **成片质量升级 Phase 1–4A** | 2026-11-27 | 智能默认相纸、底片直扫、C-41 色罩抵消、分卷 DIR（Hill 非线性释放 12-05 撤回，改线性）、富士第 4 青感层、2383 LAD、纸面质感、物理毫米坐标瓦片颗粒（12-05 撤回，回到 Phase 3 像素相关核）+ 100% 拖动降分辨率优化 | D-40、D-41、[归档](archive/plans/image-quality-upgrade-plan.md) |
+| **开源 Web 端 W0–W4 + RAW 分带与上线** | 2026-11-29<br>（12-05 迭代） | 引擎 `wasm32` 兼容与三浏览器 W0 闸门、`spektrum-photo` 抽离、双独立 WASM、多 Worker 分带解码（61 MP ~2.2 s，手机/大疆 DNG 提速 2.3–3.5×）、无限制导出、**266 个 7 语 SSG 路由**、Cloudflare Workers 部署上线（`app.spektrum.cam`）与 WASM 内容版本号缓存（OPFS LUT 缓存 12-05 删去） | D-42、[归档](archive/plans/web-plan.md)、[分带](archive/plans/raw-band-parallel.md) |
+| **基础调参扩展与光晕重做** | 2026-12-01<br>（12-05 化简） | 新增色温/色调与影调色彩 5 项、删场景光源、DIR 后台恒 1.0、`EditState` v9、双端同步与基准回归；12-05 化简光晕软阈值与增益为单段光滑函数（`input_transform` v8，复用面积平均） | D-43、[归档](archive/plans/basic-adjustments-plan.md) |
+| **双端工业机械仪器风 UI、平行对齐与 7 语本地化** | 2026-12-01 ～ 12-03 | 跨平台设计宪法（`design-system.md` + `tokens.json` 令牌生成器）、桌面与 Web 8 处功能/交互平行对齐（桌面改用 `GpuHistogram`、Web 连续自由缩放/拖动、精密推子与横向照片条）、升级「中性暗钛镜腔红晕」Logo、确立 **Titanium 默认主题**与 **7 语本地化**（中/英/韩/俄/德/西/日，266 SSG 路由） | D-44、[design-system.md](design/design-system.md)、[desktop-ui.md](design/desktop-ui.md) |
+| **深度审计、反转片校中灰、D-45 实验与第一性原理大瘦身** | 2026-12-03 ～ 12-05 | ① 反转片 0 档中灰改 D65 视觉中性（`layer_shift`）、16 位 TIFF 改 Deflate Fast 提速；② D-45 光谱重建统计校正落地并加天光颜色带，实拍验证在霓虹/彩灯偏色后按第一性原理整体撤回，天光重建与真光谱卷间辨识度留作三层检验（363/363 全过）；③ 第一性原理精简清理：撤回 Phase 4A 瓦片颗粒回 Phase 3（净减 ~3,500 行、省 ~79 MiB 显存、p50 显著提速）、DIR 改线性、片基光晕收 4 档、撤回反转片高光肩部、删光晕双遍统计与 Web OPFS LUT 缓存 | D-35/39/42 补充、D-45、[质量审计](../audits/2026-12-03-film-simulation-quality-audit.md)、[性能审计](../audits/2026-12-03-engine-performance-audit.md) |
+| **开源发布准备与远端 CI 启动** | 2026-12-05 ～ 12-06 | 建立 GitHub 远端 `xdbytes/spektrum`，完成中文开源 README（含官网 `spektrum.cam` / Web 暗房 `app.spektrum.cam` / 双主题与对比样片），启动三平台 CI 并连续修复 Windows 侧 `clippy`、DX12 FXC `X3500` 与 CRLF 胶片包校验 | D-09、D-11 |
 
 ---
 
 ## 3. 待办主线一：Web 端收尾（W5）
 
-> 对应需求 `WEB-01`–`WEB-06`、`PERF-01`–`PERF-03`、`QA-01`–`QA-04`，决定记录 D-42。W0–W4 与 RAW 多 Worker 分带已全部完成。
+> 对应需求 `WEB-01`–`WEB-06`、`PERF-01`–`PERF-03`、`QA-01`–`QA-04`，决定记录 D-42。W0–W4、RAW 多 Worker 分带、7 语 266 页 SSG 与线上部署已全部完成。
 
+- [x] **正式线上部署配置与上线（`app.spektrum.cam`）**：已落地 Cloudflare Workers 静态资源部署（`web/wrangler.jsonc`）、严格自托管 CSP（`web/public/_headers`）、`pnpm build` 联动双 WASM/胶片包构建及 WASM 内容版本号缓存（待核对线上构建期已传入 `VITE_SITE_URL=https://app.spektrum.cam` 以替换 `prerender.mjs` 的占位默认值）。
 - [ ] **Web 性能基准页 `/bench`**：对齐桌面 `--bench` 口径（固定视口连续拖动负片/色温/光晕/印放/影调、100% 平移与 45 MP 分块出图统计 p50/p95 与帧率）。
 - [ ] **跨浏览器与跨 OS 兼容矩阵实测**：
   - macOS（Chrome / Safari 26+ / Firefox）补测 RAW 多 Worker 分带与完整暗房回归；
   - Windows（Chrome / Edge / Firefox）、双显卡笔记本（核显/独显选择指引）与 Linux 真机实测并记录至 `docs/measurements/`；
   - 连续切 20 张 45 MP RAW 内存回归与 45 MP 16-bit TIFF 流式导出稳定性验证。
-- [ ] **Web CI 集成**（随 M6 开启远端运行）：在 `.github/workflows/ci.yml` 增加 `wasm32-unknown-unknown` 编译与 clippy、双 WASM 构建校验、`web/` TypeScript 类型检查、`pnpm build`、`check:licenses`、`check:no-external` 及 Playwright 基础冒烟测试。
-- [ ] **正式线上部署配置**（开工前定域名与托管商）：填入正式 `VITE_SITE_URL`，启用 Cloudflare Pages `_headers` 或 Vercel `vercel.json` 严格 CSP。
+- [ ] **Web CI 集成**：在 `.github/workflows/ci.yml` 增加 `wasm32-unknown-unknown` 编译与 clippy、双 WASM 构建校验、`web/` TypeScript 类型检查、`pnpm build`、`check:licenses`、`check:no-external` 及 Playwright 基础冒烟测试。
 
 ---
 
 ## 4. 待办主线二：M6 发布 1.0（桌面版公开发版）
 
-> 开工前要定：**GitHub 远端建在哪个账号下**（D-09）；**Windows、Linux 的性能基准机**（需求第 6 节）。
-> （2026-11-25 项目所有者定前四项暂缓以优先完成引擎/画质/Web 专项；现引擎与双端主体已成型，随时可启动。）
+> 开工前要定：**Windows、Linux 的性能基准机**（需求第 6 节）。（GitHub 远端已定 `xdbytes/spektrum` 并已开启三平台 CI 联调。）
 
 ### 第一步：远端 CI、跨平台真机与证书前置
-- [ ] 建 GitHub 远端，跑通三平台 CI（Linux lavapipe、Windows WARP 首次运行、macOS Metal）
+- [x] 建立 GitHub 远端（`xdbytes/spektrum`）与开源发布门面（中文 README、官网与暗房入口、双主题及对比样片素材）
+- [ ] 跑通三平台 CI 全绿（Linux lavapipe、Windows WARP、macOS Metal）——**进行中**（2026-12-06 已修复 Windows `clippy::result_large_err`、DX12 FXC `X3500` 与 CRLF 胶片包新鲜度校验，待三平台最终全绿确认）
 - [ ] CI 增加 `spektrum-core` 的 `aarch64-apple-ios` 编译检查（同步合入 Web W5 CI 任务）
 - [ ] Windows、Linux 真机跑预览基准测试（按 D-40 60 Hz / p95 ≤ 16 ms 硬底线验收，确立基准机；同步验证显示器 Matrix-TRC ICC 读取并按需补齐退回 sRGB 的界面提示）
 - [ ] 申请 Windows 代码签名用的 Certum 开源证书（需实名核验与寄送实体卡，预留数周，D-08）
@@ -65,7 +67,7 @@
 ### 第二步：发布验收与打包公开
 - [ ] Windows、Linux 真机性能与画质最终验收（PLT-01、QA-03）
 - [ ] 按三平台实测填齐最低内存与显存门槛（PLT-02）
-- [ ] 英文界面母语润色与引擎 `%{detail}` 错误码本地化复查（UX-08；双语词条覆盖率已 100% 达标）
+- [ ] 7 语界面润色（英文母语润色及韩/俄/德/西/日复查）与引擎 `%{detail}` 错误码本地化复查（UX-08；7 语词条覆盖率已 100% 达标）
 - [ ] Velopack 安装包与自动更新接入（设置页增加可关闭的检查更新开关，PRV-01）；Windows 签名、macOS 签名与公证；发行包附上 `rawler` LGPL-2.1 许可证文本
 - [ ] 合规洁净室扫描并存档（D-07）：由项目所有者在 AI 上下文之外准备特征词清单扫描仓库；复查 `cargo deny` 全部依赖许可证
 - [ ] 在 GitHub 正式公开发布 1.0
