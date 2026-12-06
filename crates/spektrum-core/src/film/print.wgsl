@@ -194,23 +194,38 @@ fn tetrahedron(x: vec3<f32>, lo: vec3<f32>, scale: vec3<f32>, size: u32) -> Tetr
     let g = clamp((x - lo) * scale, vec3<f32>(0.0), vec3<f32>(last));
     let base = min(vec3<u32>(floor(g)), vec3<u32>(size - 2u));
     let f = g - vec3<f32>(base);
-    var order = vec3<u32>(0u, 1u, 2u);
-    if f[order.y] > f[order.x] {
-        order = order.yxz;
+    var fa = f.x;
+    var fb = f.y;
+    var fc = f.z;
+    var ea = vec3<u32>(1u, 0u, 0u);
+    var eb = vec3<u32>(0u, 1u, 0u);
+    var ec = vec3<u32>(0u, 0u, 1u);
+    if fb > fa {
+        let tf = fa;
+        fa = fb;
+        fb = tf;
+        let te = ea;
+        ea = eb;
+        eb = te;
     }
-    if f[order.z] > f[order.y] {
-        order = order.xzy;
+    if fc > fb {
+        let tf = fb;
+        fb = fc;
+        fc = tf;
+        let te = eb;
+        eb = ec;
+        ec = te;
     }
-    if f[order.y] > f[order.x] {
-        order = order.yxz;
+    if fb > fa {
+        let tf = fa;
+        fa = fb;
+        fb = tf;
+        let te = ea;
+        ea = eb;
+        eb = te;
     }
-    let fa = f[order.x];
-    let fb = f[order.y];
-    let fc = f[order.z];
-    var step_a = vec3<u32>(0u);
-    step_a[order.x] = 1u;
-    var step_b = step_a;
-    step_b[order.y] = 1u;
+    let step_a = ea;
+    let step_b = ea + eb;
     return Tetra(
         vec4<u32>(
             node_index(base, size),
