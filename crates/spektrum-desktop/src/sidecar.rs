@@ -56,7 +56,10 @@ pub enum LoadError {
     /// 文件来自更新版本的 Spektrum（格式版本比本程序新）。
     Newer { path: PathBuf, found: i64 },
     /// 内容不对（不是合法的 TOML、认不得的参数、值超出范围……）。
-    Invalid { path: PathBuf, error: FileError },
+    Invalid {
+        path: PathBuf,
+        error: Box<FileError>,
+    },
     /// 读文件出错。
     Io { path: PathBuf, error: io::Error },
 }
@@ -147,7 +150,7 @@ impl Sidecar {
             },
             error => LoadError::Invalid {
                 path: path.clone(),
-                error,
+                error: Box::new(error),
             },
         })?;
         self.target = target;

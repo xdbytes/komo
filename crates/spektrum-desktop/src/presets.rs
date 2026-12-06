@@ -42,7 +42,7 @@ pub enum PresetError {
     AlreadyExists(String),
     NotFound(String),
     NewerFormat { name: String, found: i64 },
-    InvalidFile { name: String, error: FileError },
+    InvalidFile { name: String, error: Box<FileError> },
     Io { path: PathBuf, error: io::Error },
 }
 
@@ -164,7 +164,7 @@ impl PresetStore {
             },
             error => PresetError::InvalidFile {
                 name: name.clone(),
-                error,
+                error: Box::new(error),
             },
         })?;
         Ok(loaded.state)
