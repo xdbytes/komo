@@ -3,6 +3,12 @@
 //! 运行：`cargo run --release [-- 照片.tif]`（给了照片路径就在启动时打开它）
 //! 预览链路基准测试：`cargo run --release --features bench -- --bench`（参数见 `bench` 模块）。
 
+// Windows 正式构建不弹出控制台黑框；开发模式与 `--features bench` 保留控制台便于查看日志。
+#![cfg_attr(
+    all(not(debug_assertions), not(feature = "bench")),
+    windows_subsystem = "windows"
+)]
+
 mod app;
 mod assets;
 #[cfg(feature = "bench")]

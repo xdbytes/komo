@@ -57,12 +57,14 @@
 
 > 开工前要定：**Windows、Linux 的性能基准机**（需求第 6 节）。（GitHub 远端已定 `xdbytes/spektrum` 并已开启三平台 CI 联调。）
 
-### 第一步：远端 CI、跨平台真机与证书前置
+### 第一步：远端 CI、双平台打包与证书前置
 - [x] 建立 GitHub 远端（`xdbytes/spektrum`）与开源发布门面（中文 README、官网与暗房入口、双主题及对比样片素材）
+- [x] 落地 macOS（`.dmg`，支持 Apple Developer ID 签名与公证）与 Windows（无控制台、内嵌 `Spektrum.ico` 便携 `.zip`）打包脚本（`scripts/package-desktop.py`）与 `.github/workflows/release.yml`（随包附 GPL-3.0 与 `rawler` LGPL-2.1 许可证，详见 [release.md](release.md)；Linux 打包暂缓）
+- [ ] 配置 Apple Developer 账号与 6 个 GitHub Secrets，跑通 macOS 签名与公证发版（2026-12-06 项目所有者定：macOS 先走正式签名公证，Windows 先发未签名便携 `.zip`，Linux 后续再做）
 - [ ] 跑通三平台 CI 全绿（Linux lavapipe、Windows WARP、macOS Metal）——**进行中**（2026-12-06 已修复 Windows `clippy::result_large_err`、DX12 FXC `X3500` 与 CRLF 胶片包新鲜度校验，待三平台最终全绿确认）
 - [ ] CI 增加 `spektrum-core` 的 `aarch64-apple-ios` 编译检查（同步合入 Web W5 CI 任务）
 - [ ] Windows、Linux 真机跑预览基准测试（按 D-40 60 Hz / p95 ≤ 16 ms 硬底线验收，确立基准机；同步验证显示器 Matrix-TRC ICC 读取并按需补齐退回 sRGB 的界面提示）
-- [ ] 申请 Windows 代码签名用的 Certum 开源证书（需实名核验与寄送实体卡，预留数周，D-08）
+- [ ] 申请 Windows 代码签名用的 Certum 开源证书（需实名核验，1.0 正式版启用，D-08）
 
 ### 第二步：发布验收与打包公开
 - [ ] Windows、Linux 真机性能与画质最终验收（PLT-01、QA-03）

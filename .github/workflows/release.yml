@@ -1,0 +1,302 @@
+# 桌面端双平台发布流水线（macOS Apple Silicon .dmg + Windows x64 便携 .zip）。
+# Linux 打包按当前路线暂缓，后续按需加入。
+#
+# 触发方式：
+# 1. 推送版本 tag（如 `v0.2.0-beta.1` / `v1.0.0`）：自动构建、打包，并发布 GitHub Release；
+# 2. 手动触发（workflow_dispatch）：可仅验证编译与打包，或勾选创建 Draft Release 供下载测试。
+#
+# macOS 签名与公证所需的 GitHub Repository Secrets（未配置时自动降级为未签名测试包）：
+# - APPLE_CERTIFICATE_P12_BASE64 : Developer ID Application 证书导出的 .p12 的 Base64 内容
+# - APPLE_CERTIFICATE_PASSWORD   : 导出 .p12 时设置的密码
+# - APPLE_SIGNING_IDENTITY       : 证书全名，例如 `Developer ID Application: Your Name (TEAMID)`
+# - APPLE_ID                     : Apple Developer 账号邮箱
+# - APPLE_TEAM_ID                : 10 位 Apple Team ID
+# - APPLE_APP_SPECIFIC_PASSWORD  : 在 appleid.apple.com 生成的 App 专用密码
+#
+# 第三方 Action 与 ci.yml 一致，全部钉在提交 SHA 上。
+
+name: Desktop Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号（留空则读取 Cargo.toml，例如 0.2.0-beta.1）"
+        required: false
+        default: ""
+        type: string
+      create_draft_release:
+        description: "创建 Draft Release 并上传双平台安装包（仅仓库成员可见，便于下载验证）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  prepare:
+    name: 准备版本信息
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      should_release: ${{ steps.meta.outputs.should_release }}
+      publish_public: ${{ steps.meta.outputs.publish_public }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 解析版本号与发布模式
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            SHOULD_RELEASE="true"
+            PUBLISH_PUBLIC="true"
+          else
+            RAW_VERSION="${{ inputs.version }}"
+            if [[ -z "$RAW_VERSION" ]]; then
+              RAW_VERSION="$(python3 -c 'import re, pathlib; text = pathlib.Path("Cargo.toml").read_text(); m = re.search(r"(?ms)^\[workspace\.package\].*?^version\s*=\s*\"([^\"]+)\"", text); print(m.group(1))')"
+            fi
+            VERSION="${RAW_VERSION#v}"
+            TAG="v${VERSION}"
+            SHOULD_RELEASE="${{ inputs.create_draft_release }}"
+            PUBLISH_PUBLIC="false"
+          fi
+
+          if [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "publish_public=${PUBLISH_PUBLIC}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "本次构建版本：${VERSION}（tag=${TAG}，release=${SHOULD_RELEASE}，public=${PUBLISH_PUBLIC}，prerelease=${IS_PRERELEASE}）"
+
+      - name: 创建草稿 Release（供双平台上传产物）
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} 已存在，直接复用。"
+            exit 0
+          fi
+
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<EOF
+          ## Spektrum ${TAG}
+
+          ### 下载与安装 / Downloads
+          - **macOS (Apple Silicon, macOS 14+)**：下载 \`Spektrum-${VERSION}-macos-arm64.dmg\`，双击挂载后将 \`Spektrum.app\` 拖入 \`Applications\` 即可。
+          - **Windows (x64, Windows 10 22H2 / Windows 11)**：下载 \`Spektrum-${VERSION}-windows-x64.zip\`，**完整解压**后双击 \`Spektrum.exe\` 运行（请保留同级 \`films/\` 文件夹）。
+            - 当前 Windows 版本尚未进行代码签名；首次运行如弹出 Windows Defender SmartScreen 提示，点击 **「更多信息」→「仍要运行」**（More info → Run anyway）即可。
+          - **Web 在线版**：https://app.spektrum.cam
+
+          ### 许可证 / License
+          GPL-3.0-or-later（随包附带 \`LICENSE\` 与 \`rawler\` LGPL-2.1 许可证文本）。
+          EOF
+
+          EXTRA_ARGS=(--draft --title "Spektrum ${TAG}" --notes-file "$NOTES_FILE")
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            EXTRA_ARGS+=(--target "${GITHUB_SHA}")
+          fi
+
+          gh release create "$TAG" "${EXTRA_ARGS[@]}"
+          rm -f "$NOTES_FILE"
+
+  macos:
+    name: macOS（Apple Silicon .dmg）
+    needs: prepare
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: 构建 macOS 桌面版
+        run: cargo build --release -p spektrum-desktop --locked
+
+      - name: 导入 Apple Developer ID 签名证书（若已配置 Secrets）
+        id: apple_sign
+        env:
+          CERT_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CERT_BASE64" || -z "$CERT_PASSWORD" || -z "$SIGN_IDENTITY" ]]; then
+            echo "::warning::未配置完整的 Apple 签名 Secrets（APPLE_CERTIFICATE_P12_BASE64 / APPLE_CERTIFICATE_PASSWORD / APPLE_SIGNING_IDENTITY），将产出未签名 macOS 包。"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "notarize=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="${RUNNER_TEMP}/spektrum-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          CERT_PATH="${RUNNER_TEMP}/spektrum-signing.p12"
+
+          printf '%s' "$CERT_BASE64" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security default-keychain -s "$KEYCHAIN_PATH"
+
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" ]]; then
+            echo "notarize=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::已配置签名证书但缺少公证 Secrets（APPLE_ID / APPLE_TEAM_ID / APPLE_APP_SPECIFIC_PASSWORD），仅签名不公证。"
+            echo "notarize=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 打包 macOS .dmg（含签名与公证）
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [[ "${{ steps.apple_sign.outputs.signed }}" == "true" ]]; then
+            EXTRA_ARGS+=(--sign-identity "$APPLE_SIGNING_IDENTITY")
+          fi
+          if [[ "${{ steps.apple_sign.outputs.notarize }}" == "true" ]]; then
+            EXTRA_ARGS+=(--notarize)
+          fi
+          python3 scripts/package-desktop.py macos \
+            --binary target/release/Spektrum \
+            --output-dir dist \
+            --version "$VERSION" \
+            "${EXTRA_ARGS[@]}"
+
+      - name: 清理临时签名钥匙串与证书文件
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/spektrum-signing.p12"
+          if [[ -f "${RUNNER_TEMP}/spektrum-signing.keychain-db" ]]; then
+            security delete-keychain "${RUNNER_TEMP}/spektrum-signing.keychain-db" || true
+          fi
+
+      - name: 上传 macOS 产物到 Draft Release
+        if: needs.prepare.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" \
+            "dist/Spektrum-${VERSION}-macos-arm64.dmg" \
+            "dist/Spektrum-${VERSION}-macos-arm64.dmg.sha256" \
+            --clobber
+
+  windows:
+    name: Windows（x64 便携 .zip）
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: 构建 Windows 桌面版
+        run: cargo build --release -p spektrum-desktop --locked
+
+      - name: 打包 Windows 便携 .zip
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: pwsh
+        run: |
+          python scripts/package-desktop.py windows `
+            --binary target/release/Spektrum.exe `
+            --output-dir dist `
+            --version $env:VERSION
+
+      - name: 上传 Windows 产物到 Draft Release
+        if: needs.prepare.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: pwsh
+        run: |
+          gh release upload $env:TAG `
+            "dist/Spektrum-$($env:VERSION)-windows-x64.zip" `
+            "dist/Spektrum-$($env:VERSION)-windows-x64.zip.sha256" `
+            --clobber
+
+  publish:
+    name: 汇总校验和并发布 Release
+    needs: [prepare, macos, windows]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: 汇总双平台 SHA256SUMS.txt 并按需公开 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PUBLISH_PUBLIC: ${{ needs.prepare.outputs.publish_public }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK_DIR="$(mktemp -d)"
+          gh release download "$TAG" --pattern '*.sha256' --dir "$WORK_DIR"
+          cat "$WORK_DIR"/*.sha256 | sort -k2 > "$WORK_DIR/SHA256SUMS.txt"
+          gh release upload "$TAG" "$WORK_DIR/SHA256SUMS.txt" --clobber
+
+          if [[ "$PUBLISH_PUBLIC" == "true" ]]; then
+            EDIT_ARGS=(--draft=false)
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              EDIT_ARGS+=(--prerelease)
+            else
+              EDIT_ARGS+=(--prerelease=false)
+            fi
+            gh release edit "$TAG" "${EDIT_ARGS[@]}"
+            echo "已公开发布 Release ${TAG}。"
+          else
+            echo "手动触发模式：已保持 Release ${TAG} 为 Draft 状态，可在 GitHub Releases 页面检查并下载。"
+          fi
+          rm -rf "$WORK_DIR"

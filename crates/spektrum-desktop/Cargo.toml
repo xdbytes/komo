@@ -39,5 +39,9 @@ tiff = { workspace = true, features = ["lzw"] }
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 libc.workspace = true
 
+[build-dependencies]
+# MIT 许可，用于 Windows 构建期嵌入应用图标与版本元数据；已在 Cargo.lock 中（gpui-pre 同版本），不额外下载。
+embed-resource = "3.0.12"
+
 [lints]
 workspace = true
