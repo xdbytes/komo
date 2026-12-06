@@ -327,7 +327,10 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
     let mut out = Vec::new();
     for (entry, pack) in list.stock.iter().zip(packs) {
         let path = films.join(format!("{}.toml", entry.id));
-        let existing = std::fs::read_to_string(&path).ok();
+        // Windows 检出的文本文件可能是 CRLF，先统一成 LF 再和生成结果比对。
+        let existing = std::fs::read_to_string(&path)
+            .ok()
+            .map(|text| text.replace("\r\n", "\n"));
         let previous_version = existing.as_deref().and_then(|text| {
             text.parse::<toml::Table>()
                 .ok()?
@@ -340,8 +343,16 @@ pub fn generate(datasheets: &Path, films: &Path, today: &str) -> Result<Vec<(Pat
             .as_deref()
             .map(|text| text.replacen("\nformat = 3\n", "\nformat = 4\n", 1));
         let text = match (&upgraded, previous_version) {
-            (Some(existing), Some(version)) if render(&pack, &version) == *existing => {
-                existing.clone()
+            (Some(existing), Some(version)) => {
+                let candidate = render(&pack, &version);
+                // 拆分和 MTF 拟合在不同平台的末位可能差 1 ULP（≤ 2e-6），数据未实质变动时沿用旧 data_version。
+                if candidate == *existing
+                    || same_pack_toml(&candidate, existing, PACK_VALUE_TOLERANCE)
+                {
+                    candidate
+                } else {
+                    render(&pack, today)
+                }
             }
             _ => render(&pack, today),
         };
@@ -1351,6 +1362,52 @@ fn render_body(out: &mut String, pack: &Pack) {
             let _ = writeln!(out, "{name} = {}", curve_array(points));
         }
     }
+}
+
+/// 胶片包跨平台比对的数值容差：拆分与 MTF 拟合在不同平台（macOS / Linux / Windows）的
+/// 末位可能不同，写出的是 6 位小数，允许差 2 × 10⁻⁶。
+pub(super) const PACK_VALUE_TOLERANCE: f64 = 2e-6;
+
+/// 两份 TOML 相同（浮点数差不过 `tolerance`）；不同时返回第一个不同的位置。
+pub(super) fn same_toml(
+    a: &toml::Value,
+    b: &toml::Value,
+    path: &str,
+    tolerance: f64,
+) -> Result<(), String> {
+    match (a, b) {
+        (toml::Value::Float(x), toml::Value::Float(y)) if (x - y).abs() <= tolerance => Ok(()),
+        (toml::Value::Table(x), toml::Value::Table(y)) => {
+            if x.keys().ne(y.keys()) {
+                return Err(path.to_string());
+            }
+            for (key, value) in x {
+                same_toml(value, &y[key], &format!("{path}.{key}"), tolerance)?;
+            }
+            Ok(())
+        }
+        (toml::Value::Array(x), toml::Value::Array(y)) => {
+            if x.len() != y.len() {
+                return Err(path.to_string());
+            }
+            for (i, (u, v)) in x.iter().zip(y).enumerate() {
+                same_toml(u, v, &format!("{path}[{i}]"), tolerance)?;
+            }
+            Ok(())
+        }
+        _ if a == b => Ok(()),
+        _ => Err(path.to_string()),
+    }
+}
+
+pub(super) fn same_pack_toml(candidate: &str, existing: &str, tolerance: f64) -> bool {
+    let (Ok(a), Ok(b)) = (
+        toml::from_str::<toml::Value>(candidate),
+        toml::from_str::<toml::Value>(existing),
+    ) else {
+        return false;
+    };
+    same_toml(&a, &b, "pack", tolerance).is_ok()
 }
 
 /// 今天的日期（UTC），YYYY-MM-DD。

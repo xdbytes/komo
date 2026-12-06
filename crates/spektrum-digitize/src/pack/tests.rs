@@ -7,33 +7,6 @@ fn repository() -> (PathBuf, PathBuf) {
     (root.join("data/datasheets"), root.join("data/films"))
 }
 
-/// 两份 TOML 相同（浮点数差不过 `tolerance`）；不同时返回第一个不同的位置。
-fn same(a: &toml::Value, b: &toml::Value, path: &str, tolerance: f64) -> Result<(), String> {
-    match (a, b) {
-        (toml::Value::Float(x), toml::Value::Float(y)) if (x - y).abs() <= tolerance => Ok(()),
-        (toml::Value::Table(x), toml::Value::Table(y)) => {
-            if x.keys().ne(y.keys()) {
-                return Err(path.to_string());
-            }
-            for (key, value) in x {
-                same(value, &y[key], &format!("{path}.{key}"), tolerance)?;
-            }
-            Ok(())
-        }
-        (toml::Value::Array(x), toml::Value::Array(y)) => {
-            if x.len() != y.len() {
-                return Err(path.to_string());
-            }
-            for (i, (u, v)) in x.iter().zip(y).enumerate() {
-                same(u, v, &format!("{path}[{i}]"), tolerance)?;
-            }
-            Ok(())
-        }
-        _ if a == b => Ok(()),
-        _ => Err(path.to_string()),
-    }
-}
-
 /// 仓库里的胶片包是最新的（film-data.md 第 1 节）：按 `stocks.toml` 重新生成，和文件比。拆分是一次
 /// 优化，各平台的末位可能不同，所以数值允许差 2 × 10⁻⁶（写出的是 6 位小数）。
 #[test]
@@ -50,7 +23,7 @@ fn repository_packs_are_fresh() {
             .unwrap_or_else(|_| panic!("没有 {}，运行 spektrum-digitize pack", path.display()));
         let fresh: toml::Value = toml::from_str(&text).unwrap();
         let committed_value: toml::Value = toml::from_str(&committed).unwrap();
-        if let Err(at) = same(&fresh, &committed_value, "pack", 2e-6) {
+        if let Err(at) = same_toml(&fresh, &committed_value, "pack", PACK_VALUE_TOLERANCE) {
             panic!(
                 "{} 不是最新的（{at}），重新运行 spektrum-digitize pack data/datasheets data/films",
                 path.display()
@@ -58,6 +31,16 @@ fn repository_packs_are_fresh() {
         }
         FilmStock::from_toml(&committed).unwrap();
     }
+}
+
+#[test]
+fn same_pack_toml_tolerates_crlf_and_platform_rounding() {
+    let lf = "format = 4\ndata_version = \"2026-11-26\"\nvalues = [0.123456, 1.0]\n";
+    let crlf_with_ulp =
+        "format = 4\r\ndata_version = \"2026-11-26\"\r\nvalues = [0.123457, 1.0]\r\n";
+    let changed_value = "format = 4\ndata_version = \"2026-11-26\"\nvalues = [0.123460, 1.0]\n";
+    assert!(same_pack_toml(lf, crlf_with_ulp, PACK_VALUE_TOLERANCE));
+    assert!(!same_pack_toml(lf, changed_value, PACK_VALUE_TOLERANCE));
 }
 
 /// Portra 400 的 C-41 有色成色剂色罩抵消拆分（胶片模型规格第 12、24.1 节，修订 D-31）：
