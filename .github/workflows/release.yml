@@ -216,7 +216,7 @@ jobs:
           set -euo pipefail
           dotnet tool update -g vpk
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
-          "$HOME/.dotnet/tools/vpk" --version
+          "$HOME/.dotnet/tools/vpk" --help >/dev/null
 
       - name: 构建 macOS 桌面版
         run: cargo build --release -p spektrum-desktop --locked
@@ -372,7 +372,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $toolsPath = Join-Path $env:USERPROFILE ".dotnet\tools"
           Add-Content -Path $env:GITHUB_PATH -Value $toolsPath
-          & (Join-Path $toolsPath "vpk.exe") --version
+          & (Join-Path $toolsPath "vpk.exe") --help | Out-Null
 
       - name: 构建 Windows 桌面版
         run: cargo build --release -p spektrum-desktop --locked
