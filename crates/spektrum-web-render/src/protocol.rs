@@ -8,8 +8,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use spektrum_core::edit::{
-    self, COLOR_DEPTH, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, GRAIN, HALATION,
-    NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, TONE, WB,
+    self, BORDER_WIDTH, COLOR_DEPTH, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, GRAIN,
+    HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, TONE, WB,
 };
 use spektrum_core::film::{DirectScanProfile, FilmLibrary, StockKind};
 use spektrum_core::histogram::HistogramData;
@@ -109,6 +109,7 @@ pub struct ParamSpecsDto {
     pub print_exposure: ParamSpec,
     pub filter: ParamSpec,
     pub grade: ParamSpec,
+    pub border_width: ParamSpec,
 }
 
 impl ParamSpecsDto {
@@ -123,6 +124,7 @@ impl ParamSpecsDto {
             print_exposure: PRINT_EXPOSURE,
             filter: FILTER,
             grade: GRADE,
+            border_width: BORDER_WIDTH,
         }
     }
 }

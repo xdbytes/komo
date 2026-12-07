@@ -577,6 +577,28 @@ color_depth = 0.0
 - **胶片包**：`FilmStock` 维持 `format = 4`，34 份胶片包零改动（新光晕直接读已有的 `halation_weight` 与 `halation_radius_um`）。
 - **Web 配方链接**（D-42 补充四）：URL Hash 配方按 `v` 区分新旧，`v: 1` 的旧链接按上面同样的规则换算（丢 `l`、`d`，`h × 25` 夹到 `[0, 100]`，没有 `h` 时取 `25`），新链接写 `v: 2`（`docs/web-plan.md`）。
 
+### 5.8 编辑状态（格式第 10 版，胶片边框，2026-12-07 定）
+
+新开 `[border]` 节（规格见 `docs/specs/border.md` v1），统一控制桌面端、Web 端与移动端共享的线性 Rec.2020 外扩物理胶片边框（保留 100% 原图构图不裁切，全胶片/印放路径自由搭配）：
+
+```toml
+format = 10
+app = "0.1.0"
+
+# [film]、[print]、[tone] 同第 9 版
+
+[border]
+style = "none"                # "none"（无）| "strip"（片边，随 film.frame 自动切换 135/120/Super 16）| "carrier"（手锉片夹）| "paper"（相纸留白）| "slide"（幻灯片框）
+width = 1.0                   # [0.5, 2.0]，步长 0.05，仅 carrier / paper / slide 生效
+paper_tone = "warm_white"     # "warm_white"（暖白）| "white"（纯白）| "black"（暗房黑），仅 paper 生效
+inner_black = true            # 仅 paper 生效：是否在照片与相纸之间保留手工锉边黑框
+```
+
+- **界面元规格（`edit::param`）**：新增 `BORDER_WIDTH`（`0.50..=2.00`，默认 `1.00`，步长 `0.05`，步进 `0.10`，无符号 2 位小数）；引擎校验常数 `BORDER_WIDTH_MIN = 0.5`、`BORDER_WIDTH_MAX = 2.0`、`DEFAULT_BORDER_WIDTH = 1.0`。
+- **向后兼容**：只增新节，读取 v1–v9 的 `.spektrum` 与预设文件时缺省 `[border]` 自动取 `Border::default()`（`style = "none"`），与旧版渲染输出逐位一致；所有 32 份既有金样图不受影响。
+- **确定性指纹不进存档**：帧号、DX 条码与手锉毛边由照片像素指纹（`border::photo_fingerprint_u8`）全自动确定性生成，不在 `[border]` 暴露手动种子字段。
+- **风格语义**：`[border]` 全部字段属于“风格”，预设、剪贴板拷贝/粘贴、`.spektrum` 附属文件与 Web URL Hash 配方（升至 `v: 3`，兼容 `v: 1` / `v: 2`）均完整携带；左侧 36 槽胶片/相纸缩略图强制 `style = "none"`。
+
 ## 6. 放在哪
 
 - **仓库**：`data/films/`（`stocks.toml` 和生成的胶片包）。和 `data/datasheets/` 一样保留所有权利，不随代码的 GPL 授权（D-27），`data/films/README.md` 写明。

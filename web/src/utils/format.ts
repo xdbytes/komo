@@ -173,6 +173,163 @@ export const PRINT_SURFACE_OPTIONS: readonly PrintSurfaceMeta[] = [
   },
 ];
 
+export interface BorderStyleMeta {
+  id: EditState['border']['style'];
+  shortLabel: (t: TranslateFn) => string;
+  description: (t: TranslateFn) => string;
+}
+
+export const BORDER_STYLE_OPTIONS: readonly BorderStyleMeta[] = [
+  {
+    id: 'none',
+    shortLabel: (t) => t('inspector.border_none'),
+    description: (t) => t('inspector.border_none_tooltip'),
+  },
+  {
+    id: 'strip',
+    shortLabel: (t) => t('inspector.border_strip'),
+    description: (t) => t('inspector.border_strip_tooltip'),
+  },
+  {
+    id: 'carrier',
+    shortLabel: (t) => t('inspector.border_carrier'),
+    description: (t) => t('inspector.border_carrier_tooltip'),
+  },
+  {
+    id: 'paper',
+    shortLabel: (t) => t('inspector.border_paper'),
+    description: (t) => t('inspector.border_paper_tooltip'),
+  },
+  {
+    id: 'slide',
+    shortLabel: (t) => t('inspector.border_slide'),
+    description: (t) => t('inspector.border_slide_tooltip'),
+  },
+];
+
+export interface PaperBorderToneMeta {
+  id: EditState['border']['paper_tone'];
+  shortLabel: (t: TranslateFn) => string;
+  description: (t: TranslateFn) => string;
+}
+
+export const PAPER_BORDER_TONE_OPTIONS: readonly PaperBorderToneMeta[] = [
+  {
+    id: 'warm_white',
+    shortLabel: (t) => t('inspector.border_tone_warm'),
+    description: (t) => t('inspector.border_tone_warm_tooltip'),
+  },
+  {
+    id: 'white',
+    shortLabel: (t) => t('inspector.border_tone_white'),
+    description: (t) => t('inspector.border_tone_white_tooltip'),
+  },
+  {
+    id: 'black',
+    shortLabel: (t) => t('inspector.border_tone_black'),
+    description: (t) => t('inspector.border_tone_black_tooltip'),
+  },
+];
+
+/** 当前边框样式是否支持调节宽度倍率（片边按标准机械尺寸固定，不提供宽度滑块）。 */
+export function borderSupportsWidth(style: EditState['border']['style']): boolean {
+  return style === 'carrier' || style === 'paper' || style === 'slide';
+}
+
+/**
+ * 计算含边框后的最终画布像素尺寸（与引擎 `spektrum_core::border::compute_layout` 规格第 3 节完全对齐）。
+ */
+export function computeBorderCanvasSize(
+  imageWidth: number,
+  imageHeight: number,
+  frame: EditState['film']['frame'],
+  border: EditState['border'] | null | undefined,
+): { width: number; height: number } {
+  const iw = Math.max(1, Math.round(imageWidth));
+  const ih = Math.max(1, Math.round(imageHeight));
+  if (!border || border.style === 'none') {
+    return { width: iw, height: ih };
+  }
+  const short = Math.min(iw, ih);
+  const portrait = ih > iw;
+  const width = Math.min(2.0, Math.max(0.5, border.width));
+  const px = (v: number) => Math.max(1, Math.round(v));
+
+  let left = 0;
+  let right = 0;
+  let top = 0;
+  let bottom = 0;
+
+  if (border.style === 'strip') {
+    if (frame === 'super16') {
+      if (!portrait) {
+        left = px(iw * 0.175);
+        right = px(iw * 0.042);
+        top = px(ih * 0.042);
+        bottom = top;
+      } else {
+        left = px(iw * 0.042);
+        right = left;
+        top = px(ih * 0.175);
+        bottom = px(ih * 0.042);
+      }
+    } else if (frame === '6x6' || frame === '6x7' || frame === '6x9') {
+      if (!portrait) {
+        left = px(iw * 0.044);
+        right = left;
+        top = px(ih * 0.102);
+        bottom = top;
+      } else {
+        left = px(iw * 0.102);
+        right = left;
+        top = px(ih * 0.044);
+        bottom = top;
+      }
+    } else {
+      // 135 / half
+      if (!portrait) {
+        left = px(iw * 0.042);
+        right = left;
+        top = px(ih * 0.228);
+        bottom = top;
+      } else {
+        left = px(iw * 0.228);
+        right = left;
+        top = px(ih * 0.042);
+        bottom = top;
+      }
+    }
+  } else if (border.style === 'carrier') {
+    const p = px(short * 0.048 * width);
+    left = p;
+    right = p;
+    top = p;
+    bottom = p;
+  } else if (border.style === 'paper') {
+    const inner = border.inner_black ? px(short * 0.017 * Math.sqrt(width)) : 0;
+    const side = px(short * 0.125 * width);
+    const bot = px(short * 0.165 * width);
+    left = side + inner;
+    right = side + inner;
+    top = side + inner;
+    bottom = bot + inner;
+  } else if (border.style === 'slide') {
+    if (!portrait) {
+      left = px(iw * 0.145 * width);
+      right = left;
+      top = px(ih * 0.245 * width);
+      bottom = top;
+    } else {
+      left = px(iw * 0.245 * width);
+      right = left;
+      top = px(ih * 0.145 * width);
+      bottom = top;
+    }
+  }
+
+  return { width: iw + left + right, height: ih + top + bottom };
+}
+
 export function isDirectScanId(id: string): boolean {
   return id === 'direct-scan-standard' || id === 'direct-scan-soft';
 }

@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::{BORDER_WIDTH_MAX, BORDER_WIDTH_MIN, DEFAULT_BORDER_WIDTH};
 use crate::film::{
     BW_GRADE_MAX, BW_GRADE_MIN, COLOR_DEPTH_LIMIT, DEFAULT_HALATION, EFFECT_LIMIT, EXPOSURE_LIMIT,
     FILTER_LIMIT, HALATION_LIMIT, TONE_LIMIT, WB_LIMIT,
@@ -151,6 +152,18 @@ pub const GRADE: ParamSpec = ParamSpec {
     style: ValueStyle::Grade,
 };
 
+/// 边框宽度倍率：0.50–2.00，默认 1.00，步长 0.05，步进 0.10（`docs/specs/border.md` 第 2 节）。
+pub const BORDER_WIDTH: ParamSpec = ParamSpec {
+    min: BORDER_WIDTH_MIN,
+    max: BORDER_WIDTH_MAX,
+    default: DEFAULT_BORDER_WIDTH,
+    signed: false,
+    step: 0.05,
+    input_step: 0.1,
+    decimals: 2,
+    style: ValueStyle::Number,
+};
+
 const _: () = assert!(NEGATIVE_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(PRINT_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(FILTER.max <= FILTER_LIMIT);
@@ -159,6 +172,7 @@ const _: () = assert!(HALATION.min >= 0.0 && HALATION.max <= HALATION_LIMIT);
 const _: () = assert!(WB.max <= WB_LIMIT && TONE.max <= TONE_LIMIT);
 const _: () = assert!(COLOR_DEPTH.min >= 0.0 && COLOR_DEPTH.max <= COLOR_DEPTH_LIMIT);
 const _: () = assert!(GRADE.min >= BW_GRADE_MIN && GRADE.max <= BW_GRADE_MAX);
+const _: () = assert!(BORDER_WIDTH.min >= BORDER_WIDTH_MIN && BORDER_WIDTH.max <= BORDER_WIDTH_MAX);
 
 impl ParamSpec {
     /// 限在 `[min, max]` 内，按 step 取整。
@@ -208,8 +222,8 @@ impl ParamSpec {
 #[cfg(test)]
 mod tests {
     use super::{
-        COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
-        TONE, WB,
+        BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE,
+        PRINT_EXPOSURE, ParamSpec, TONE, WB,
     };
 
     /// 反差号数：Ilford 的 12 档（00、0、½ … 5），00 和 0 之间没有半号；−1 写作 00（第 22.7 节）。
@@ -243,6 +257,7 @@ mod tests {
             PRINT_EXPOSURE,
             FILTER,
             GRADE,
+            BORDER_WIDTH,
         ] {
             let per_unit = 1.0 / spec.step;
             assert!((per_unit - per_unit.round()).abs() < 1e-9, "{spec:?}");

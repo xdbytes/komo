@@ -1,14 +1,20 @@
 //! 渲染调度对象：渲染线程持有，按请求选尺寸、缓存输入转换、一步一步提交。
 
+use std::sync::Arc;
+
 use super::request::{Phase, RequestClock, Seq};
 use super::resolution::{
     INTERACTIVE_PIXEL_BUDGET, NEGATIVE_INTERACTIVE_PIXEL_BUDGET, RenderBudget, fit,
 };
-use crate::edit::EditState;
-use crate::film::spatial;
+use crate::border::{
+    self, BorderComposer, BorderLayout, BorderRenderPlan, BorderStyle, photo_fingerprint_size,
+    stock_markings,
+};
+use crate::edit::{EditState, Film, Print, Tone};
+use crate::film::{FilmLibrary, StockKind, spatial};
 use crate::input_transform::{self, InputTransform, SourceColorSpace};
 use crate::pipeline::{
-    ChainError, GlobalContext, Gpu, Pipeline, RenderGeometry, RenderParams, Size,
+    ChainError, GlobalContext, Gpu, Pipeline, RenderGeometry, RenderParams, Size, Stage,
 };
 
 /// 输入转换的输出最多缓存几份：拖动中的尺寸和松手后的尺寸各一份。
@@ -262,6 +268,9 @@ pub struct Rendered {
     pub seq: Seq,
     pub phase: Phase,
     pub geometry: RenderGeometry,
+    /// 照片有效区在本次输出纹理里的像素矩形 `[x, y, width, height]`（整幅渲染用于 `GpuHistogram` 裁剪，
+    /// 避免边框污染直方图；无边框或局部视口渲染时等于整张输出纹理）。
+    pub image_rect: [u32; 4],
     /// 流水线最后一个环节的输出，`geometry.output_size()` 那么大（整幅渲染是 `geometry.size`，
     /// [`Scheduler::render_region`] 是 `geometry.tile_size`）。
     ///
@@ -270,6 +279,157 @@ pub struct Rendered {
     pub texture: wgpu::Texture,
     /// 写这张纹理的那次提交，外壳可以等它。
     pub submission: wgpu::SubmissionIndex,
+}
+
+/// 整幅有效照片线性结果单槽缓存：拖边框参数时跳过整条胶片流水线。
+struct FilmedFrameCache {
+    image_size: Size,
+    film: Film,
+    print: Print,
+    tone: Tone,
+    texture: wgpu::Texture,
+}
+
+/// 可选的后置边框合成与终端编码（`DisplayEncoder` / `ExportEncoder`）。
+///
+/// 通过 [`Scheduler::with_border_and_encoder`] 挂接：`BorderStyle::None` 时零开销直通编码器，
+/// 开启边框时在工作空间线性 Rec.2020 域合成外扩边框，再走同一套显示/导出色彩管理。
+struct BorderTail {
+    library: Arc<FilmLibrary>,
+    encoder_stage: Box<dyn Stage>,
+    composer: Option<BorderComposer>,
+    border_tex: Option<wgpu::Texture>,
+    border_tex_spare: Option<wgpu::Texture>,
+    encoded_tex: Option<wgpu::Texture>,
+    encoded_tex_spare: Option<wgpu::Texture>,
+    /// 原图对比（按住 `\`）专用的输入转换与临时线性缓冲，不干扰主照片 `self.input`。
+    orig_input: Option<InputTransform>,
+    orig_linear: Option<wgpu::Texture>,
+    orig_linear_spare: Option<wgpu::Texture>,
+    photo_seed: u32,
+    filmed_cache: Option<FilmedFrameCache>,
+}
+
+impl BorderTail {
+    fn new(library: Arc<FilmLibrary>, encoder_stage: Box<dyn Stage>) -> Self {
+        Self {
+            library,
+            encoder_stage,
+            composer: None,
+            border_tex: None,
+            border_tex_spare: None,
+            encoded_tex: None,
+            encoded_tex_spare: None,
+            orig_input: None,
+            orig_linear: None,
+            orig_linear_spare: None,
+            photo_seed: 0,
+            filmed_cache: None,
+        }
+    }
+
+    fn clear_caches(&mut self) {
+        self.border_tex = None;
+        self.border_tex_spare = None;
+        self.encoded_tex = None;
+        self.encoded_tex_spare = None;
+        self.orig_linear = None;
+        self.orig_linear_spare = None;
+        self.filmed_cache = None;
+        self.encoder_stage.release_caches();
+    }
+
+    fn plan(&self, image_size: Size, state: &EditState) -> BorderRenderPlan {
+        let markings = match self.library.get(&state.film.stock) {
+            Some(stock) => stock_markings(&stock.id, &stock.name, stock.kind),
+            None => stock_markings(&state.film.stock, &state.film.stock, StockKind::Negative),
+        };
+        BorderRenderPlan::build(
+            image_size,
+            state.film.frame,
+            &state.border,
+            &markings,
+            self.photo_seed,
+        )
+    }
+
+    fn ensure_composer(&mut self, gpu: Gpu<'_>) -> &BorderComposer {
+        self.composer
+            .get_or_insert_with(|| BorderComposer::new(gpu.device, gpu.queue))
+    }
+
+    fn take_border_tex(&mut self, device: &wgpu::Device, size: Size) -> wgpu::Texture {
+        let tex = sized_texture(
+            self.border_tex.take(),
+            &mut self.border_tex_spare,
+            size,
+            || BorderComposer::create_output(device, size),
+        );
+        self.border_tex = Some(tex.clone());
+        tex
+    }
+
+    fn take_encoded_tex(&mut self, device: &wgpu::Device, size: Size) -> wgpu::Texture {
+        let format = self.encoder_stage.output_format();
+        let tex = sized_texture(
+            self.encoded_tex.take(),
+            &mut self.encoded_tex_spare,
+            size,
+            || {
+                device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("schedule-encoded-output"),
+                    size: wgpu::Extent3d {
+                        width: size.width,
+                        height: size.height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::STORAGE_BINDING
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC
+                        | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                })
+            },
+        );
+        self.encoded_tex = Some(tex.clone());
+        tex
+    }
+
+    /// 编码一张线性 Rec.2020 纹理（尺寸为 `tile_size`，在整幅 `full_canvas` 中偏移 `tile_origin`）。
+    #[allow(clippy::too_many_arguments)]
+    fn encode_linear(
+        &mut self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        state: &EditState,
+        full_canvas: Size,
+        tile_origin: [u32; 2],
+        tile_size: Size,
+        linear_tex: &wgpu::Texture,
+    ) -> wgpu::Texture {
+        let out = self.take_encoded_tex(gpu.device, tile_size);
+        let geom = if tile_origin == [0, 0] && tile_size == full_canvas {
+            RenderGeometry::unscaled(full_canvas)
+        } else {
+            RenderGeometry {
+                source: full_canvas,
+                size: full_canvas,
+                tile_origin,
+                tile_size: Some(tile_size),
+            }
+        };
+        let params = RenderParams {
+            state,
+            geometry: geom,
+        };
+        self.encoder_stage
+            .record(gpu, &params, encoder, linear_tex, &out);
+        out
+    }
 }
 
 /// 渲染调度（UX-01、UX-02），渲染线程持有，用外壳的 wgpu 设备。
@@ -281,8 +441,10 @@ pub struct Rendered {
 ///   不重跑，只在换照片、渲染尺寸变了时重跑（输入转换规格第 2 节）。
 /// - 显示前用 [`super::DisplayGate`] 判断结果还要不要显示。
 pub struct Scheduler {
-    /// 输入转换后面的环节（曝光、显示编码……）。
+    /// 输入转换后面的环节（曝光、胶片……）。挂接 `tail` 时输出 `rgba32float` 线性 Rec.2020。
     pipeline: Pipeline,
+    /// 可选的后置边框合成与终端编码器（`chain::scheduler*` / `chain::export_scheduler` 自动挂接）。
+    tail: Option<BorderTail>,
     /// 输入转换，第一次 `set_photo` 时创建。
     input: Option<InputTransform>,
     photo: Option<wgpu::Texture>,
@@ -322,6 +484,7 @@ impl Scheduler {
         pipeline.check_follows("input-transform", input_transform::OUTPUT_FORMAT)?;
         Ok(Self {
             pipeline,
+            tail: None,
             input: None,
             photo: None,
             photo_generation: 0,
@@ -339,6 +502,45 @@ impl Scheduler {
             #[cfg(test)]
             hal_input_builds: 0,
         })
+    }
+
+    /// 建带后置胶片边框合成与终端编码器（`DisplayEncoder` / `ExportEncoder`）的渲染调度：
+    /// `film_pipeline` 负责输出 `rgba32float` 线性 Rec.2020 有效照片，`encoder_stage` 负责将
+    /// 照片或含边框画布编成最终显示/导出纹理（`docs/specs/border.md`）。
+    pub fn with_border_and_encoder(
+        film_pipeline: Pipeline,
+        library: Arc<FilmLibrary>,
+        encoder_stage: Box<dyn Stage>,
+    ) -> Result<Self, ChainError> {
+        film_pipeline.check_follows("input-transform", input_transform::OUTPUT_FORMAT)?;
+        let mut sched = Self::new(film_pipeline)?;
+        sched.tail = Some(BorderTail::new(library, encoder_stage));
+        Ok(sched)
+    }
+
+    /// 设置当前照片的确定性 32 位指纹（由外壳在 `set_photo` 后传入，用于全自动生成边框帧号、DX 码与毛边）。
+    pub fn set_photo_seed(&mut self, seed: u32) {
+        if let Some(tail) = &mut self.tail {
+            tail.photo_seed = seed;
+        }
+    }
+
+    /// 查询给定编辑状态下当前照片含边框后的满分辨率画布布局；无照片时返回 `None`。
+    pub fn canvas_layout(&self, state: &EditState) -> Option<BorderLayout> {
+        let source = self.photo_size()?;
+        Some(border::compute_layout(
+            source,
+            state.film.frame,
+            &state.border,
+        ))
+    }
+
+    /// 调度器最终输出纹理的像素格式。
+    fn output_format(&self) -> wgpu::TextureFormat {
+        match &self.tail {
+            Some(tail) => tail.encoder_stage.output_format(),
+            None => self.pipeline.output_format(),
+        }
     }
 
     /// 当前的交互拖动像素预算。
@@ -370,6 +572,9 @@ impl Scheduler {
         self.region_output_spare = None;
         self.hal_inputs.clear();
         self.pipeline.release_resources();
+        if let Some(tail) = &mut self.tail {
+            tail.clear_caches();
+        }
     }
 
     /// 换照片。`texture` 是外壳上传好的原图，格式是 [`input_transform::INPUT_FORMAT`]，
@@ -398,6 +603,7 @@ impl Scheduler {
             Some(input) => input.set_color_space(gpu.queue, color_space),
             None => self.input = Some(InputTransform::new(gpu.device, color_space)),
         }
+        let source = Size::new(texture.width(), texture.height());
         self.photo = Some(texture);
         self.photo_generation += 1;
         self.cache.clear();
@@ -409,6 +615,10 @@ impl Scheduler {
         self.region_output_spare = None;
         self.hal_inputs.clear();
         self.pipeline.clear_caches();
+        if let Some(tail) = &mut self.tail {
+            tail.clear_caches();
+            tail.photo_seed = photo_fingerprint_size(source);
+        }
     }
 
     /// 现在这张照片的尺寸；还没有照片时是 `None`。
@@ -425,13 +635,24 @@ impl Scheduler {
     /// 拖动印放参数命中负片缓存时保持全分辨率 [`INTERACTIVE_PIXEL_BUDGET`]（2560×1600）。
     pub fn start(&self, request: RenderRequest) -> Option<Job> {
         let source = self.photo_size()?;
-        let mut size = fit(source, request.display, request.phase, self.budget);
+        let image_display =
+            if self.tail.is_some() && request.state.border.style != BorderStyle::None {
+                border::fit_image_for_canvas(
+                    source,
+                    request.display,
+                    request.state.film.frame,
+                    &request.state.border,
+                )
+            } else {
+                request.display
+            };
+        let mut size = fit(source, image_display, request.phase, self.budget);
         if request.phase == Phase::Interactive
             && self.pipeline.has_cached_stage()
             && !self.pipeline.would_hit_cache(size, &request.state)
         {
             let neg_budget = self.budget.min(self.negative_budget);
-            size = fit(source, request.display, Phase::Interactive, neg_budget);
+            size = fit(source, image_display, Phase::Interactive, neg_budget);
         }
         Some(Job {
             seq: request.seq,
@@ -489,22 +710,109 @@ impl Scheduler {
             }
         };
 
-        // 整幅、100% 视口、分块都经 prepare_global 拿同一份光晕输入和光晕图（D-43）。
-        self.prepare_global_context(gpu, &mut encoder, &job.state, size);
-        let params = RenderParams {
-            state: &job.state,
-            geometry: job.geometry,
+        // 拖边框参数命中整幅有效照片缓存时跳过整条胶片流水线（0 ms 胶片计算）。
+        let hit_filmed_cache = self.tail.as_ref().and_then(|tail| {
+            let entry = tail.filmed_cache.as_ref()?;
+            (entry.image_size == size
+                && entry.film == job.state.film
+                && entry.print == job.state.print
+                && entry.tone == job.state.tone)
+                .then(|| entry.texture.clone())
+        });
+
+        let filmed_tex = if let Some(cached_filmed) = hit_filmed_cache {
+            cached_filmed
+        } else {
+            // 整幅、100% 视口、分块都经 prepare_global 拿同一份光晕输入和光晕图（D-43）。
+            self.prepare_global_context(gpu, &mut encoder, &job.state, size);
+            let params = RenderParams {
+                state: &job.state,
+                geometry: job.geometry,
+            };
+            let tex = self
+                .pipeline
+                .record(gpu, &params, &mut encoder, &cached)
+                .clone();
+            // 仅在启用边框或已有边框尾时缓存整幅线性结果，避免无边框链路多拷贝。
+            if let Some(tail) = &mut self.tail
+                && job.state.border.style != BorderStyle::None
+            {
+                let cache_tex = match tail.filmed_cache.take() {
+                    Some(prev) if prev.image_size == size => prev.texture,
+                    _ => BorderComposer::create_output(gpu.device, size),
+                };
+                encoder.copy_texture_to_texture(
+                    tex.as_image_copy(),
+                    cache_tex.as_image_copy(),
+                    tex.size(),
+                );
+                tail.filmed_cache = Some(FilmedFrameCache {
+                    image_size: size,
+                    film: job.state.film.clone(),
+                    print: job.state.print.clone(),
+                    tone: job.state.tone.clone(),
+                    texture: cache_tex,
+                });
+            }
+            tex
         };
-        let texture = self
-            .pipeline
-            .record(gpu, &params, &mut encoder, &cached)
-            .clone();
+
+        let (texture, out_geometry, image_rect) = if let Some(tail) = &mut self.tail {
+            if job.state.border.style == BorderStyle::None {
+                let encoded = tail.encode_linear(
+                    gpu,
+                    &mut encoder,
+                    &job.state,
+                    size,
+                    [0, 0],
+                    size,
+                    &filmed_tex,
+                );
+                (encoded, job.geometry, [0, 0, size.width, size.height])
+            } else {
+                let plan = tail.plan(size, &job.state);
+                let canvas = plan.layout.canvas_size;
+                let border_out = tail.take_border_tex(gpu.device, canvas);
+                tail.ensure_composer(gpu).record(
+                    gpu,
+                    &mut encoder,
+                    &plan,
+                    Some((&filmed_tex, [0, 0])),
+                    [0, 0],
+                    &border_out,
+                );
+                let encoded = tail.encode_linear(
+                    gpu,
+                    &mut encoder,
+                    &job.state,
+                    canvas,
+                    [0, 0],
+                    canvas,
+                    &border_out,
+                );
+                let full_canvas = border::compute_layout(
+                    job.geometry.source,
+                    job.state.film.frame,
+                    &job.state.border,
+                )
+                .canvas_size;
+                (
+                    encoded,
+                    RenderGeometry::full(full_canvas, canvas),
+                    plan.layout.image_rect(),
+                )
+            }
+        } else {
+            (filmed_tex, job.geometry, [0, 0, size.width, size.height])
+        };
+
         let submission = gpu.queue.submit([encoder.finish()]);
         job.next = Step::Finished;
         Progress::Done(Rendered {
             seq: job.seq,
             phase: job.phase,
-            geometry: job.geometry,
+            geometry: out_geometry,
+            image_rect,
             texture,
             submission,
         })
@@ -607,6 +915,14 @@ impl Scheduler {
                 && region.origin[1] + region.size.height <= full_size.height,
             "局部区域 {region:?} 超出整幅尺寸 {full_size:?}"
         );
+
+        // 启用边框且挂载了边框尾时：在含边框画布坐标系下求解与照片有效区的交集，
+        // 纯边框区域直接跳过胶片管线，跨照片区域仅对交集区加 halo 跑胶片后合成。
+        if self.tail.is_some() && state.border.style != BorderStyle::None {
+            return self
+                .render_region_with_border(gpu, seq, phase, state, source, full_size, region);
+        }
+
         let (full_size, region) = match phase {
             Phase::Interactive => self.interactive_region(source, state, full_size, region),
             Phase::Settled => (full_size, region),
@@ -657,55 +973,94 @@ impl Scheduler {
             .record(gpu, &params, &mut encoder, tile_in)
             .clone();
 
-        // 裁剪出有效核心到 `region.size` 纹理，便于外壳统一按整帧尺寸读回与显示。
-        let out_format = self.pipeline.output_format();
-        let cropped = sized_texture(
-            self.region_output.take(),
-            &mut self.region_output_spare,
-            region.size,
-            || {
-                gpu.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("schedule-region-output"),
-                    size: wgpu::Extent3d {
-                        width: region.size.width,
-                        height: region.size.height,
-                        depth_or_array_layers: 1,
+        let out_tex = if let Some(tail) = &mut self.tail {
+            // 先把有效核心区拷进紧凑线性纹理，再按精确 tile_origin 编码（省去 halo 编码开销）。
+            let core_linear = tail.take_border_tex(gpu.device, region.size);
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &raw_out,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d {
+                        x: core_offset[0],
+                        y: core_offset[1],
+                        z: 0,
                     },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: out_format,
-                    usage: wgpu::TextureUsages::COPY_DST
-                        | wgpu::TextureUsages::COPY_SRC
-                        | wgpu::TextureUsages::TEXTURE_BINDING,
-                    view_formats: &[],
-                })
-            },
-        );
-        self.region_output = Some(cropped.clone());
-        encoder.copy_texture_to_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &raw_out,
-                mip_level: 0,
-                origin: wgpu::Origin3d {
-                    x: core_offset[0],
-                    y: core_offset[1],
-                    z: 0,
+                    aspect: wgpu::TextureAspect::All,
                 },
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyTextureInfo {
-                texture: &cropped,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::Extent3d {
-                width: region.size.width,
-                height: region.size.height,
-                depth_or_array_layers: 1,
-            },
-        );
+                wgpu::TexelCopyTextureInfo {
+                    texture: &core_linear,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d {
+                    width: region.size.width,
+                    height: region.size.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            tail.encode_linear(
+                gpu,
+                &mut encoder,
+                state,
+                full_size,
+                region.origin,
+                region.size,
+                &core_linear,
+            )
+        } else {
+            // 裁剪出有效核心到 `region.size` 纹理，便于外壳统一按整帧尺寸读回与显示。
+            let out_format = self.output_format();
+            let cropped = sized_texture(
+                self.region_output.take(),
+                &mut self.region_output_spare,
+                region.size,
+                || {
+                    gpu.device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some("schedule-region-output"),
+                        size: wgpu::Extent3d {
+                            width: region.size.width,
+                            height: region.size.height,
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: out_format,
+                        usage: wgpu::TextureUsages::COPY_DST
+                            | wgpu::TextureUsages::COPY_SRC
+                            | wgpu::TextureUsages::TEXTURE_BINDING,
+                        view_formats: &[],
+                    })
+                },
+            );
+            self.region_output = Some(cropped.clone());
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &raw_out,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d {
+                        x: core_offset[0],
+                        y: core_offset[1],
+                        z: 0,
+                    },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyTextureInfo {
+                    texture: &cropped,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d {
+                    width: region.size.width,
+                    height: region.size.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            cropped
+        };
+
         let submission = gpu.queue.submit([encoder.finish()]);
         Some(Rendered {
             seq,
@@ -716,7 +1071,395 @@ impl Scheduler {
                 tile_origin: region.origin,
                 tile_size: Some(region.size),
             },
-            texture: cropped,
+            image_rect: [0, 0, region.size.width, region.size.height],
+            texture: out_tex,
+            submission,
+        })
+    }
+
+    /// 启用胶片边框时的 100% 局部视口渲染：坐标系为含边框画布 `full_canvas`。
+    #[allow(clippy::too_many_arguments)]
+    fn render_region_with_border(
+        &mut self,
+        gpu: Gpu<'_>,
+        seq: Seq,
+        phase: Phase,
+        state: &EditState,
+        source: Size,
+        full_canvas: Size,
+        region: RenderRegion,
+    ) -> Option<Rendered> {
+        let (cur_img_size, cur_canvas, cur_region) = match phase {
+            Phase::Interactive => {
+                let (num, den) = REGION_NEGATIVE_BUDGET;
+                let budget = self.budget.min(self.negative_budget * num / den);
+                let previous = self
+                    .region_scale
+                    .filter(|(fs, _)| *fs == full_canvas)
+                    .map(|(_, s)| s);
+                let scale = sticky_region_scale(region.size, budget, previous);
+                if scale >= 1.0 {
+                    (source, full_canvas, region)
+                } else {
+                    self.region_scale = Some((full_canvas, scale));
+                    let scaled_img = scaled_full_size(source, scale);
+                    let scaled_canvas =
+                        border::compute_layout(scaled_img, state.film.frame, &state.border)
+                            .canvas_size;
+                    let reg = scaled_region(region, full_canvas, scaled_canvas);
+                    (scaled_img, scaled_canvas, reg)
+                }
+            }
+            Phase::Settled => (source, full_canvas, region),
+        };
+
+        let plan = self
+            .tail
+            .as_ref()
+            .expect("调用前已检查 tail 存在")
+            .plan(cur_img_size, state);
+
+        let intersection = plan
+            .layout
+            .intersect_photo(cur_region.origin, cur_region.size);
+
+        let mut photo_sub: Option<(wgpu::Texture, [u32; 2])> = None;
+        if let Some((p_org, p_sz)) = intersection {
+            self.ensure_global_context(gpu, state, cur_img_size);
+            let halo = self.region_halo(source, state, cur_img_size);
+            let (ext_origin, ext_size) = self.read_window(
+                cur_img_size,
+                RenderRegion {
+                    origin: p_org,
+                    size: p_sz,
+                },
+                halo,
+            );
+            self.region_window = Some((cur_img_size, ext_size));
+
+            let mut encoder = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("schedule-region-border"),
+                });
+            let hit_input = self.region_input.as_ref().is_some_and(|(fs, org, sz, _)| {
+                *fs == cur_img_size && *org == ext_origin && *sz == ext_size
+            });
+            if !hit_input {
+                let photo = self.photo.as_ref().expect("已检查照片存在");
+                let input = self.input.as_ref().expect("有照片就有输入转换");
+                let tex = sized_texture(
+                    self.region_input.take().map(|(_, _, _, t)| t),
+                    &mut self.region_input_spare,
+                    ext_size,
+                    || InputTransform::create_output(gpu.device, ext_size),
+                );
+                input.transform_region(gpu, &mut encoder, photo, &tex, cur_img_size, ext_origin);
+                self.region_input = Some((cur_img_size, ext_origin, ext_size, tex));
+            }
+            let tile_in = &self.region_input.as_ref().expect("刚刚建好").3;
+            let params = RenderParams {
+                state,
+                geometry: RenderGeometry {
+                    source,
+                    size: cur_img_size,
+                    tile_origin: ext_origin,
+                    tile_size: Some(ext_size),
+                },
+            };
+            let raw_out = self
+                .pipeline
+                .record(gpu, &params, &mut encoder, tile_in)
+                .clone();
+
+            let tail = self.tail.as_mut().expect("tail 存在");
+            let border_out = tail.take_border_tex(gpu.device, cur_region.size);
+            tail.ensure_composer(gpu).record(
+                gpu,
+                &mut encoder,
+                &plan,
+                Some((&raw_out, ext_origin)),
+                cur_region.origin,
+                &border_out,
+            );
+            let encoded = tail.encode_linear(
+                gpu,
+                &mut encoder,
+                state,
+                cur_canvas,
+                cur_region.origin,
+                cur_region.size,
+                &border_out,
+            );
+            let submission = gpu.queue.submit([encoder.finish()]);
+            return Some(Rendered {
+                seq,
+                phase,
+                geometry: RenderGeometry {
+                    source: full_canvas,
+                    size: cur_canvas,
+                    tile_origin: cur_region.origin,
+                    tile_size: Some(cur_region.size),
+                },
+                image_rect: [0, 0, cur_region.size.width, cur_region.size.height],
+                texture: encoded,
+                submission,
+            });
+        }
+
+        // 纯边框局部视口：零胶片计算，直接合成边框并编码。
+        let _ = &mut photo_sub;
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("schedule-region-border-only"),
+            });
+        let tail = self.tail.as_mut().expect("tail 存在");
+        let border_out = tail.take_border_tex(gpu.device, cur_region.size);
+        tail.ensure_composer(gpu).record(
+            gpu,
+            &mut encoder,
+            &plan,
+            None,
+            cur_region.origin,
+            &border_out,
+        );
+        let encoded = tail.encode_linear(
+            gpu,
+            &mut encoder,
+            state,
+            cur_canvas,
+            cur_region.origin,
+            cur_region.size,
+            &border_out,
+        );
+        let submission = gpu.queue.submit([encoder.finish()]);
+        Some(Rendered {
+            seq,
+            phase,
+            geometry: RenderGeometry {
+                source: full_canvas,
+                size: cur_canvas,
+                tile_origin: cur_region.origin,
+                tile_size: Some(cur_region.size),
+            },
+            image_rect: [0, 0, cur_region.size.width, cur_region.size.height],
+            texture: encoded,
+            submission,
+        })
+    }
+
+    /// 原图对比渲染（按住 `\` 键）：跳过胶片模拟链路，用匹配负片曝光的输入转换直接生成原图，
+    /// 若当前启用了胶片边框则套上同一套外扩边框，保证照片在原位纹丝不动、只把框内切回原图。
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_original(
+        &mut self,
+        gpu: Gpu<'_>,
+        seq: Seq,
+        phase: Phase,
+        state: &EditState,
+        source_color_space: &SourceColorSpace,
+        display: Size,
+        region: Option<RenderRegion>,
+    ) -> Option<Rendered> {
+        let source = self.photo_size()?;
+        let has_border = self.tail.is_some() && state.border.style != BorderStyle::None;
+        let exposed_cs = source_color_space.with_exposure_ev(state.film.exposure);
+
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("schedule-original"),
+            });
+
+        let photo = self.photo.as_ref()?.clone();
+        let tail = self.tail.as_mut()?;
+        let orig_input = match &mut tail.orig_input {
+            Some(inp) => {
+                inp.set_color_space(gpu.queue, &exposed_cs);
+                inp
+            }
+            None => tail
+                .orig_input
+                .insert(InputTransform::new(gpu.device, &exposed_cs)),
+        };
+
+        if let Some(region) = region {
+            let full_layout = border::compute_layout(source, state.film.frame, &state.border);
+            let full_canvas = full_layout.canvas_size;
+            if has_border {
+                let plan = tail.plan(source, state);
+                let border_out = tail.take_border_tex(gpu.device, region.size);
+                if let Some((p_org, p_sz)) = plan.layout.intersect_photo(region.origin, region.size)
+                {
+                    let linear_sub = sized_texture(
+                        tail.orig_linear.take(),
+                        &mut tail.orig_linear_spare,
+                        p_sz,
+                        || InputTransform::create_output(gpu.device, p_sz),
+                    );
+                    let orig_input = tail.orig_input.as_ref().expect("刚初始化");
+                    orig_input.transform_region(
+                        gpu,
+                        &mut encoder,
+                        &photo,
+                        &linear_sub,
+                        source,
+                        p_org,
+                    );
+                    tail.ensure_composer(gpu).record(
+                        gpu,
+                        &mut encoder,
+                        &plan,
+                        Some((&linear_sub, p_org)),
+                        region.origin,
+                        &border_out,
+                    );
+                    tail.orig_linear = Some(linear_sub);
+                } else {
+                    tail.ensure_composer(gpu).record(
+                        gpu,
+                        &mut encoder,
+                        &plan,
+                        None,
+                        region.origin,
+                        &border_out,
+                    );
+                }
+                let encoded = tail.encode_linear(
+                    gpu,
+                    &mut encoder,
+                    state,
+                    full_canvas,
+                    region.origin,
+                    region.size,
+                    &border_out,
+                );
+                let submission = gpu.queue.submit([encoder.finish()]);
+                return Some(Rendered {
+                    seq,
+                    phase,
+                    geometry: RenderGeometry {
+                        source: full_canvas,
+                        size: full_canvas,
+                        tile_origin: region.origin,
+                        tile_size: Some(region.size),
+                    },
+                    image_rect: [0, 0, region.size.width, region.size.height],
+                    texture: encoded,
+                    submission,
+                });
+            }
+
+            // 无边框局部原图
+            let linear_sub = sized_texture(
+                tail.orig_linear.take(),
+                &mut tail.orig_linear_spare,
+                region.size,
+                || InputTransform::create_output(gpu.device, region.size),
+            );
+            orig_input.transform_region(
+                gpu,
+                &mut encoder,
+                &photo,
+                &linear_sub,
+                source,
+                region.origin,
+            );
+            let encoded = tail.encode_linear(
+                gpu,
+                &mut encoder,
+                state,
+                source,
+                region.origin,
+                region.size,
+                &linear_sub,
+            );
+            tail.orig_linear = Some(linear_sub);
+            let submission = gpu.queue.submit([encoder.finish()]);
+            return Some(Rendered {
+                seq,
+                phase,
+                geometry: RenderGeometry {
+                    source,
+                    size: source,
+                    tile_origin: region.origin,
+                    tile_size: Some(region.size),
+                },
+                image_rect: [0, 0, region.size.width, region.size.height],
+                texture: encoded,
+                submission,
+            });
+        }
+
+        // 整幅原图
+        let img_display = if has_border {
+            border::fit_image_for_canvas(source, display, state.film.frame, &state.border)
+        } else {
+            display
+        };
+        let img_size = fit(source, img_display, phase, self.budget);
+        let linear_full = sized_texture(
+            tail.orig_linear.take(),
+            &mut tail.orig_linear_spare,
+            img_size,
+            || InputTransform::create_output(gpu.device, img_size),
+        );
+        orig_input.reset_region(gpu.queue);
+        orig_input.transform(gpu.device, &mut encoder, &photo, &linear_full);
+
+        let (encoded, out_geom, image_rect) = if has_border {
+            let plan = tail.plan(img_size, state);
+            let canvas = plan.layout.canvas_size;
+            let border_out = tail.take_border_tex(gpu.device, canvas);
+            tail.ensure_composer(gpu).record(
+                gpu,
+                &mut encoder,
+                &plan,
+                Some((&linear_full, [0, 0])),
+                [0, 0],
+                &border_out,
+            );
+            let enc = tail.encode_linear(
+                gpu,
+                &mut encoder,
+                state,
+                canvas,
+                [0, 0],
+                canvas,
+                &border_out,
+            );
+            let full_canvas =
+                border::compute_layout(source, state.film.frame, &state.border).canvas_size;
+            (
+                enc,
+                RenderGeometry::full(full_canvas, canvas),
+                plan.layout.image_rect(),
+            )
+        } else {
+            let enc = tail.encode_linear(
+                gpu,
+                &mut encoder,
+                state,
+                img_size,
+                [0, 0],
+                img_size,
+                &linear_full,
+            );
+            (
+                enc,
+                RenderGeometry::full(source, img_size),
+                [0, 0, img_size.width, img_size.height],
+            )
+        };
+        tail.orig_linear = Some(linear_full);
+        let submission = gpu.queue.submit([encoder.finish()]);
+        Some(Rendered {
+            seq,
+            phase,
+            geometry: out_geom,
+            image_rect,
+            texture: encoded,
             submission,
         })
     }
@@ -813,6 +1556,14 @@ impl Scheduler {
         if clock.is_superseded(seq) {
             return false;
         }
+
+        // 启用边框且挂载了边框尾时：按含边框最终画布分块，纯边框图块跳过胶片管线。
+        if self.tail.is_some() && state.border.style != BorderStyle::None {
+            return self.render_tiled_with_border(
+                gpu, seq, state, source, full_size, tile_size, clock, on_tile,
+            );
+        }
+
         self.ensure_global_context(gpu, state, full_size);
 
         let full_params = RenderParams {
@@ -835,6 +1586,7 @@ impl Scheduler {
                     return false;
                 }
                 let core_w = tile_size.min(full_size.width - x);
+                let core_size = Size::new(core_w, core_h);
                 let ext_origin = [
                     window_start(x, halo, full_size.width, ext_size.width),
                     window_start(y, halo, full_size.height, ext_size.height),
@@ -872,13 +1624,165 @@ impl Scheduler {
                     .record(gpu, &params, &mut encoder, &tex)
                     .clone();
                 self.region_input = Some((full_size, ext_origin, ext_size, tex));
+
+                let (tile_tex, out_offset) = if let Some(tail) = &mut self.tail {
+                    // 无边框分块直通编码器，保持每块读取窗口尺寸恒为 ext_size（零拷贝、纹理块块复用）。
+                    let encoded = tail.encode_linear(
+                        gpu,
+                        &mut encoder,
+                        state,
+                        full_size,
+                        ext_origin,
+                        ext_size,
+                        &raw_out,
+                    );
+                    (encoded, core_offset)
+                } else {
+                    (raw_out, core_offset)
+                };
+
                 let submission = gpu.queue.submit([encoder.finish()]);
 
                 let tile = TiledTile {
                     origin: [x, y],
-                    core_size: Size::new(core_w, core_h),
-                    core_offset,
-                    texture: raw_out,
+                    core_size,
+                    core_offset: out_offset,
+                    texture: tile_tex,
+                    submission,
+                };
+                on_tile(&tile);
+                x += core_w;
+            }
+            y += core_h;
+        }
+        true
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_tiled_with_border(
+        &mut self,
+        gpu: Gpu<'_>,
+        seq: Seq,
+        state: &EditState,
+        source: Size,
+        full_canvas: Size,
+        tile_size: u32,
+        clock: &RequestClock,
+        mut on_tile: impl FnMut(&TiledTile),
+    ) -> bool {
+        let plan = self
+            .tail
+            .as_ref()
+            .expect("已检查 tail 存在")
+            .plan(source, state);
+        debug_assert_eq!(
+            plan.layout.canvas_size, full_canvas,
+            "带边框分块导出的 full_size 必须等于 BorderLayout::canvas_size"
+        );
+        self.ensure_global_context(gpu, state, source);
+        let halo = self.region_halo(source, state, source);
+        // 统一照片读取窗口尺寸（跨照片图块复用同一套中间纹理）
+        let ext_size = Size::new(
+            min_window(tile_size, halo, source.width),
+            min_window(tile_size, halo, source.height),
+        );
+
+        let mut y = 0u32;
+        while y < full_canvas.height {
+            let core_h = tile_size.min(full_canvas.height - y);
+            let mut x = 0u32;
+            while x < full_canvas.width {
+                if clock.is_superseded(seq) {
+                    return false;
+                }
+                let core_w = tile_size.min(full_canvas.width - x);
+                let core_size = Size::new(core_w, core_h);
+                let mut encoder =
+                    gpu.device
+                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                            label: Some("schedule-tile-border"),
+                        });
+
+                let encoded = if let Some((p_org, _p_sz)) =
+                    plan.layout.intersect_photo([x, y], core_size)
+                {
+                    let ext_origin = [
+                        window_start(p_org[0], halo, source.width, ext_size.width),
+                        window_start(p_org[1], halo, source.height, ext_size.height),
+                    ];
+                    let tex = sized_texture(
+                        self.region_input.take().map(|(_, _, _, t)| t),
+                        &mut self.region_input_spare,
+                        ext_size,
+                        || InputTransform::create_output(gpu.device, ext_size),
+                    );
+                    {
+                        let photo = self.photo.as_ref().expect("已检查照片存在");
+                        let input = self.input.as_ref().expect("有照片就有输入转换");
+                        input.transform_region(gpu, &mut encoder, photo, &tex, source, ext_origin);
+                    }
+                    let params = RenderParams {
+                        state,
+                        geometry: RenderGeometry {
+                            source,
+                            size: source,
+                            tile_origin: ext_origin,
+                            tile_size: Some(ext_size),
+                        },
+                    };
+                    let raw_out = self
+                        .pipeline
+                        .record(gpu, &params, &mut encoder, &tex)
+                        .clone();
+                    self.region_input = Some((source, ext_origin, ext_size, tex));
+
+                    let tail = self.tail.as_mut().expect("tail 存在");
+                    let border_out = tail.take_border_tex(gpu.device, core_size);
+                    tail.ensure_composer(gpu).record(
+                        gpu,
+                        &mut encoder,
+                        &plan,
+                        Some((&raw_out, ext_origin)),
+                        [x, y],
+                        &border_out,
+                    );
+                    tail.encode_linear(
+                        gpu,
+                        &mut encoder,
+                        state,
+                        full_canvas,
+                        [x, y],
+                        core_size,
+                        &border_out,
+                    )
+                } else {
+                    let tail = self.tail.as_mut().expect("tail 存在");
+                    let border_out = tail.take_border_tex(gpu.device, core_size);
+                    tail.ensure_composer(gpu).record(
+                        gpu,
+                        &mut encoder,
+                        &plan,
+                        None,
+                        [x, y],
+                        &border_out,
+                    );
+                    tail.encode_linear(
+                        gpu,
+                        &mut encoder,
+                        state,
+                        full_canvas,
+                        [x, y],
+                        core_size,
+                        &border_out,
+                    )
+                };
+
+                let submission = gpu.queue.submit([encoder.finish()]);
+                let tile = TiledTile {
+                    origin: [x, y],
+                    core_size,
+                    core_offset: [0, 0],
+                    texture: encoded,
                     submission,
                 };
                 on_tile(&tile);

@@ -64,6 +64,7 @@ import {
 } from './utils/deviceDetect';
 import { extractFilmstripThumbnail } from './utils/filmstripThumbs';
 import {
+  computeBorderCanvasSize,
   fileFormatTag,
   findStockTile,
   formatRecipeParts,
@@ -115,6 +116,8 @@ function applyNumericParam(base: EditState, path: NumericParamPath, value: numbe
       return { ...base, tone: { ...base.tone, saturation: value } };
     case 'tone.color_depth':
       return { ...base, tone: { ...base.tone, color_depth: value } };
+    case 'border.width':
+      return { ...base, border: { ...base.border, width: value } };
   }
 }
 
@@ -1341,6 +1344,42 @@ export function App() {
     [commitState],
   );
 
+  const handleBorderStyleChange = useCallback(
+    (style: EditState['border']['style']) => {
+      const cur = liveStateRef.current;
+      if (!cur) return;
+      void commitState({ ...cur, border: { ...cur.border, style } });
+    },
+    [commitState],
+  );
+
+  const handleBorderPaperToneChange = useCallback(
+    (paper_tone: EditState['border']['paper_tone']) => {
+      const cur = liveStateRef.current;
+      if (!cur) return;
+      void commitState({ ...cur, border: { ...cur.border, paper_tone } });
+    },
+    [commitState],
+  );
+
+  const handleBorderInnerBlackChange = useCallback(
+    (inner_black: boolean) => {
+      const cur = liveStateRef.current;
+      if (!cur) return;
+      void commitState({ ...cur, border: { ...cur.border, inner_black } });
+    },
+    [commitState],
+  );
+
+  const handleResetBorderSection = useCallback(() => {
+    const cur = liveStateRef.current;
+    if (!cur) return;
+    void commitState({
+      ...cur,
+      border: { ...DEFAULT_EDIT_STATE.border },
+    });
+  }, [commitState]);
+
   // ── 自动测光 / 撤销 / 重做 / 拷贝 / 粘贴（遵循「包含负片曝光」）/ 全部复位 ──
   const handleAutoExposure = useCallback(async () => {
     const eng = engineRef.current;
@@ -2261,6 +2300,16 @@ export function App() {
               initError={initError}
               isEngineReady={Boolean(engineInfo)}
               photoMeta={photoMeta}
+              canvasSize={
+                photoMeta
+                  ? computeBorderCanvasSize(
+                      photoMeta.width,
+                      photoMeta.height,
+                      editState?.film.frame ?? '135',
+                      editState?.border,
+                    )
+                  : null
+              }
               photoName={photoName}
               recipeSubtitle={recipeSubtitle}
               stageMat={settings.stageMat}
@@ -2318,12 +2367,16 @@ export function App() {
                 onFrameChange={handleFrameChange}
                 onBwFilterChange={handleBwFilterChange}
                 onSurfaceChange={handleSurfaceChange}
+                onBorderStyleChange={handleBorderStyleChange}
+                onBorderPaperToneChange={handleBorderPaperToneChange}
+                onBorderInnerBlackChange={handleBorderInnerBlackChange}
                 onCopySettings={() => void handleCopySettings()}
                 onPasteSettings={() => void handlePasteSettings()}
                 onResetAll={() => void handleResetAll()}
                 onResetFilmSection={handleResetFilmSection}
                 onResetToneSection={handleResetToneSection}
                 onResetPrintSection={handleResetPrintSection}
+                onResetBorderSection={handleResetBorderSection}
                 presets={presets}
                 selectedPresetName={selectedPresetName}
                 includeExposureInPreset={settings.includeExposureInPreset}
@@ -2376,23 +2429,32 @@ export function App() {
       </div>
 
       {/* 完整无限制成品导出模态框（⌘E / Ctrl+E） */}
-      {photoMeta && (
-        <ExportDialog
-          open={exportDialogOpen}
-          format={settings.exportFormat}
-          space={settings.exportSpace}
-          photoWidth={photoMeta.width}
-          photoHeight={photoMeta.height}
-          filmDisplayName={recipeParts.filmName}
-          paperDisplayName={recipeParts.paperName}
-          onChangeFormat={(exportFormat) => updateSettings({ exportFormat })}
-          onChangeSpace={(exportSpace) => updateSettings({ exportSpace })}
-          onClose={() => setExportDialogOpen(false)}
-          onConfirm={(fmt, sp) => {
-            void handleConfirmExport(fmt, sp);
-          }}
-        />
-      )}
+      {photoMeta &&
+        (() => {
+          const exportSize = computeBorderCanvasSize(
+            photoMeta.width,
+            photoMeta.height,
+            editState?.film.frame ?? '135',
+            editState?.border,
+          );
+          return (
+            <ExportDialog
+              open={exportDialogOpen}
+              format={settings.exportFormat}
+              space={settings.exportSpace}
+              photoWidth={exportSize.width}
+              photoHeight={exportSize.height}
+              filmDisplayName={recipeParts.filmName}
+              paperDisplayName={recipeParts.paperName}
+              onChangeFormat={(exportFormat) => updateSettings({ exportFormat })}
+              onChangeSpace={(exportSpace) => updateSettings({ exportSpace })}
+              onClose={() => setExportDialogOpen(false)}
+              onConfirm={(fmt, sp) => {
+                void handleConfirmExport(fmt, sp);
+              }}
+            />
+          );
+        })()}
 
       {/* 保存 / 删除预设弹窗与关于弹窗 */}
       <SettingsDialog

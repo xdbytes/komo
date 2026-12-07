@@ -2,8 +2,8 @@
  * 纯本地 URL Hash 配方分享编解码（`/#r=...`，PRV-01 / WEB-03）：
  * - 零服务端请求、零账号，全部状态编码进 URL Hash 片段（浏览器不会把 Hash 发给任何服务器）；
  * - 仅编码相对默认 `EditState` 的非默认字段，保持链接紧凑美观；
- * - 按 `v` 区分版本（D-43）：第 2 版对应编辑状态第 9 版；第 1 版旧链接丢掉场景光源与 DIR、
- *   光晕倍率乘 25 换到 0–100，和引擎 `migrate_8_to_9` 一致；其余版本不认；
+ * - 按 `v` 区分版本：第 3 版对应编辑状态第 10 版（新增胶片边框）；第 2 版对应编辑状态第 9 版（D-43）；
+ *   第 1 版旧链接丢掉场景光源与 DIR、光晕倍率乘 25 换到 0–100，和引擎 `migrate_8_to_9` 一致；其余版本不认；
  * - 默认不包含个人照片的负片曝光（遵循「包含负片曝光」设置）；
  * - 解码后必须交由引擎 `validateState` 校验（单一真相源，绝不信任未校验外部输入）。
  */
@@ -11,7 +11,7 @@
 import { CATALOG_BY_ID } from '../data/catalog.generated';
 import type { EditState } from '../engine/types';
 
-/** 现行默认编辑状态（编辑状态第 9 版，配方链接第 2 版的默认值，D-43）。 */
+/** 现行默认编辑状态（编辑状态第 10 版，配方链接第 3 版的默认值）。 */
 export const DEFAULT_EDIT_STATE: EditState = {
   film: {
     stock: 'kodak-portra-400',
@@ -40,6 +40,12 @@ export const DEFAULT_EDIT_STATE: EditState = {
     saturation: 0,
     color_depth: 0,
   },
+  border: {
+    style: 'none',
+    width: 1,
+    paper_tone: 'warm_white',
+    inner_black: true,
+  },
 };
 
 /**
@@ -66,6 +72,7 @@ export function cloneDefaultEditState(): EditState {
     film: { ...DEFAULT_EDIT_STATE.film },
     print: { ...DEFAULT_EDIT_STATE.print },
     tone: { ...DEFAULT_EDIT_STATE.tone },
+    border: { ...DEFAULT_EDIT_STATE.border },
   };
 }
 
@@ -106,8 +113,17 @@ interface CompactRecipeV2 extends CompactRecipeCommon {
   cd?: number; // tone.color_depth
 }
 
+/** 第 3 版（编辑状态第 10 版）：加入胶片边框 `bs` / `bw` / `bt` / `bi`。 */
+interface CompactRecipeV3 extends Omit<CompactRecipeV2, 'v'> {
+  v: 3;
+  bs?: EditState['border']['style'];
+  bw?: number; // border.width
+  bt?: EditState['border']['paper_tone'];
+  bi?: boolean; // border.inner_black
+}
+
 /** 现在写出的配方链接版本。 */
-export const RECIPE_HASH_VERSION = 2;
+export const RECIPE_HASH_VERSION = 3;
 
 function roundClean(n: number, digits = 3): number {
   const fixed = Number(n.toFixed(digits));
@@ -133,10 +149,10 @@ function base64UrlToBytes(input: string): Uint8Array {
   return out;
 }
 
-/** 将当前 `EditState` 编码为紧凑 Base64URL 配方串（第 2 版，仅含非默认字段）。 */
+/** 将当前 `EditState` 编码为紧凑 Base64URL 配方串（第 3 版，仅含非默认字段）。 */
 export function encodeRecipeHashPayload(state: EditState, includeExposure: boolean): string {
   const def = DEFAULT_EDIT_STATE;
-  const compact: CompactRecipeV2 = { v: 2 };
+  const compact: CompactRecipeV3 = { v: 3 };
   const differs = (a: number, b: number) => Math.abs(a - b) > 1e-4;
 
   if (state.film.stock !== def.film.stock) compact.s = state.film.stock;
@@ -178,6 +194,13 @@ export function encodeRecipeHashPayload(state: EditState, includeExposure: boole
   if (differs(state.tone.color_depth, def.tone.color_depth)) {
     compact.cd = roundClean(state.tone.color_depth, 1);
   }
+
+  if (state.border.style !== def.border.style) compact.bs = state.border.style;
+  if (differs(state.border.width, def.border.width)) {
+    compact.bw = roundClean(state.border.width, 2);
+  }
+  if (state.border.paper_tone !== def.border.paper_tone) compact.bt = state.border.paper_tone;
+  if (state.border.inner_black !== def.border.inner_black) compact.bi = state.border.inner_black;
 
   const json = JSON.stringify(compact);
   const bytes = new TextEncoder().encode(json);
@@ -241,10 +264,11 @@ function decodeCommon(parsed: CompactRecipeCommon, base: EditState): EditState {
       yellow: num(parsed.y, base.print.yellow),
     },
     tone: { ...base.tone },
+    border: { ...base.border },
   };
 }
 
-/** 把配方 JSON 解成编辑状态：`v === 1` 按旧规则迁移，`v === 2` 走新规则，其余版本返回 `null`。 */
+/** 把配方 JSON 解成编辑状态：`v === 1` 按旧规则迁移，`v === 2/3` 走新规则，其余版本返回 `null`。 */
 export function decodeRecipeObject(parsed: unknown): EditState | null {
   if (!parsed || typeof parsed !== 'object') return null;
   const version = (parsed as { v?: unknown }).v;
@@ -255,8 +279,8 @@ export function decodeRecipeObject(parsed: unknown): EditState | null {
     state.film.halation = migrateRecipeHalationV1(v1.h);
     return state;
   }
-  if (version === 2) {
-    const v2 = parsed as CompactRecipeV2;
+  if (version === 2 || version === 3) {
+    const v2 = parsed as CompactRecipeV2 | CompactRecipeV3;
     const def = DEFAULT_EDIT_STATE;
     const state = decodeCommon(v2, cloneDefaultEditState());
     state.film.temperature = num(v2.tp, def.film.temperature);
@@ -268,6 +292,15 @@ export function decodeRecipeObject(parsed: unknown): EditState | null {
       saturation: num(v2.sa, def.tone.saturation),
       color_depth: num(v2.cd, def.tone.color_depth),
     };
+    if (version === 3) {
+      const v3 = parsed as CompactRecipeV3;
+      state.border = {
+        style: str(v3.bs, def.border.style),
+        width: num(v3.bw, def.border.width),
+        paper_tone: str(v3.bt, def.border.paper_tone),
+        inner_black: typeof v3.bi === 'boolean' ? v3.bi : def.border.inner_black,
+      };
+    }
     return state;
   }
   return null;
@@ -290,7 +323,9 @@ export function extractRecipeFromHash(hash: string): DecodedRecipeCandidate | nu
   try {
     const bytes = base64UrlToBytes(encoded);
     const json = new TextDecoder().decode(bytes);
-    const parsed = JSON.parse(json) as Partial<CompactRecipeV2 | CompactRecipeV1>;
+    const parsed = JSON.parse(json) as Partial<
+      CompactRecipeV3 | CompactRecipeV2 | CompactRecipeV1
+    >;
     const state = decodeRecipeObject(parsed);
     if (!state) return null;
     return {

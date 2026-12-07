@@ -327,7 +327,7 @@ mod tests {
         state.tone.highlights = -30.0;
         store.save("旧预设", &state, true).unwrap();
         let text = fs::read_to_string(store.dir().join("旧预设.spektrum")).unwrap();
-        assert!(text.starts_with("format = 9\n"), "{text}");
+        assert!(text.starts_with("format = 10\n"), "{text}");
         assert!(
             !text.contains("\nlight =") && !text.contains("\ndir ="),
             "{text}"

@@ -7,9 +7,8 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 9 版（2026-11-30，基础调参，D-43）：`[film]` 加色温 `temperature`、色调 `tint`，去掉场景光源
-//! `light` 和 `dir`（DIR 恒按标称 1.0 运行），光晕 `halation` 改 0–100 刻度（默认 25）；新开 `[tone]` 节放
-//! 反差、高光、阴影、色彩、色彩深度（`docs/specs/film-data.md` 第 5.7 节）。各版的变化见 `file.rs` 开头。
+//! 格式第 10 版（2026-12-07，胶片边框，规格 `docs/specs/border.md`）：新开 `[border]` 节放
+//! `style`、`width`、`paper_tone`、`inner_black`（默认关闭）。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -18,8 +17,8 @@ pub mod param;
 pub use file::{FORMAT_VERSION, FileError, Loaded, from_toml, to_toml};
 pub use history::History;
 pub use param::{
-    COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec,
-    TONE, ValueStyle, WB,
+    BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE,
+    ParamSpec, TONE, ValueStyle, WB,
 };
 
 use std::fmt;
@@ -32,11 +31,120 @@ use crate::film::{
 
 use serde::{Deserialize, Serialize};
 
+/// 边框宽度倍率的下限、上限与默认值（`docs/specs/border.md` 第 2 节）。
+pub const BORDER_WIDTH_MIN: f64 = 0.5;
+pub const BORDER_WIDTH_MAX: f64 = 2.0;
+pub const DEFAULT_BORDER_WIDTH: f64 = 1.0;
+
+/// 胶片边框样式（`docs/specs/border.md` 第 2 节）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BorderStyle {
+    /// 无边框（默认，零开销直通）。
+    #[default]
+    None,
+    /// 胶片片边：自动随 `[film].frame` 联动 135/半格双排齿孔、120 无齿孔窄黑片基、Super 16 单排电影齿孔。
+    Strip,
+    /// 暗房手工锉边片夹黑边。
+    Carrier,
+    /// 暗房相纸留白（可选叠内细黑边与纸基色）。
+    Paper,
+    /// 反转片硬卡纸幻灯片装裱框。
+    Slide,
+}
+
+impl BorderStyle {
+    /// 界面按此顺序列出全部边框样式。
+    pub const ALL: [Self; 5] = [
+        Self::None,
+        Self::Strip,
+        Self::Carrier,
+        Self::Paper,
+        Self::Slide,
+    ];
+
+    /// 编辑状态文件里的编号。
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Strip => "strip",
+            Self::Carrier => "carrier",
+            Self::Paper => "paper",
+            Self::Slide => "slide",
+        }
+    }
+
+    /// 宽度倍率是否对该样式生效（`Strip` 按物理胶片标准比例锁定）。
+    pub const fn supports_width(self) -> bool {
+        matches!(self, Self::Carrier | Self::Paper | Self::Slide)
+    }
+}
+
+/// 相纸留白的纸基色调（仅 `BorderStyle::Paper` 生效，`docs/specs/border.md` 第 2 节）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaperBorderTone {
+    /// 经典 Baryta 纤维暖白（默认）。
+    #[default]
+    WarmWhite,
+    /// 中性相纸白。
+    White,
+    /// 暗房深炭黑。
+    Black,
+}
+
+impl PaperBorderTone {
+    pub const ALL: [Self; 3] = [Self::WarmWhite, Self::White, Self::Black];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::WarmWhite => "warm_white",
+            Self::White => "white",
+            Self::Black => "black",
+        }
+    }
+}
+
+fn default_border_width() -> f64 {
+    DEFAULT_BORDER_WIDTH
+}
+
+fn default_inner_black() -> bool {
+    true
+}
+
+/// `[border]`：胶片边框参数（格式第 10 版，`docs/specs/border.md`）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Border {
+    /// 边框样式；默认 `None` 关闭。
+    pub style: BorderStyle,
+    /// 边框宽度倍率，范围 `[0.5, 2.0]`，默认 `1.0`；`Strip` 忽略并保留原值。
+    #[serde(default = "default_border_width")]
+    pub width: f64,
+    /// 相纸留白的纸基色调；仅 `Paper` 生效，其余原值保留。
+    pub paper_tone: PaperBorderTone,
+    /// 相纸留白是否叠加经典暗房内细黑边；仅 `Paper` 生效，默认 `true`，其余原值保留。
+    #[serde(default = "default_inner_black")]
+    pub inner_black: bool,
+}
+
+impl Default for Border {
+    fn default() -> Self {
+        Self {
+            style: BorderStyle::None,
+            width: DEFAULT_BORDER_WIDTH,
+            paper_tone: PaperBorderTone::WarmWhite,
+            inner_black: true,
+        }
+    }
+}
+
 /// 一张照片的全部参数。
 ///
-/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`）。读文件时缺的节、缺的参数取默认值，
+/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[border]`）。读文件时缺的节、缺的参数取默认值，
 /// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
-/// 曝光滤色全 0、色温色调与影调色彩全 0、光晕 25、颗粒 1.0。
+/// 曝光滤色全 0、色温色调与影调色彩全 0、光晕 25、颗粒 1.0、边框关闭。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EditState {
@@ -46,6 +154,8 @@ pub struct EditState {
     pub print: Print,
     /// 影调与色彩（胶片模型规格第 27.2、27.3 节，格式第 9 版）。
     pub tone: Tone,
+    /// 胶片边框（`docs/specs/border.md`，格式第 10 版）。
+    pub border: Border,
 }
 
 fn default_grain() -> f64 {
@@ -181,6 +291,12 @@ impl EditState {
             self.tone.color_depth,
             0.0,
             COLOR_DEPTH_LIMIT,
+        )?;
+        within_range(
+            "border.width",
+            self.border.width,
+            BORDER_WIDTH_MIN,
+            BORDER_WIDTH_MAX,
         )
     }
 }

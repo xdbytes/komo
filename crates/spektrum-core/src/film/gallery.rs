@@ -198,6 +198,7 @@ impl StockGallery {
     ) -> Vec<EditState> {
         let mut thumb_base = base.clone();
         thumb_base.film.grain = 0.0;
+        thumb_base.border.style = crate::edit::BorderStyle::None;
         let mut states = Vec::with_capacity(self.total_tiles);
         for (_, group) in &self.negative_groups {
             for tile in group {

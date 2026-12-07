@@ -74,6 +74,9 @@
 //!   和 `dir`（DIR 恒按标称 1.0 运行），光晕 `halation` 由倍率改为 0–100 刻度（默认 25）；新开 `[tone]` 节放
 //!   `contrast`、`highlights`、`shadows`、`saturation`、`color_depth`（默认 0，`docs/specs/film-data.md`
 //!   第 5.7 节）。读第 1–8 版时由 [`migrate_8_to_9`] 静默去掉 `light`、`dir`，旧 `halation` 乘 25。
+//! - 第 10 版（胶片边框，`docs/specs/border.md`）：新开 `[border]` 节放 `style`（默认 `none`）、
+//!   `width`（`[0.5, 2.0]`，默认 `1.0`）、`paper_tone`（默认 `warm_white`）与 `inner_black`（默认 `true`）。
+//!   只加参数，读第 1–9 版文件时缺省自动取默认值，不用迁移代码。
 
 use std::fmt;
 
@@ -82,7 +85,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 9;
+pub const FORMAT_VERSION: u32 = 10;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;

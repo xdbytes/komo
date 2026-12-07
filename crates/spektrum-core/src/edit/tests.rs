@@ -1,16 +1,58 @@
 //! 编辑状态的测试：TOML 读写往返、格式版本检查、撤销和重做。
 
-use super::{EditState, FORMAT_VERSION, FileError, Film, History, Print, Tone, from_toml, to_toml};
+use super::{
+    Border, BorderStyle, EditState, FORMAT_VERSION, FileError, Film, History, PaperBorderTone,
+    Print, Tone, from_toml, to_toml,
+};
 use crate::film::{
     BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, Frame,
     PrintSurface,
 };
 
-/// 第 9 版格式的样本，和 `to_toml` 的输出逐字相同（基础调参：色温、色调、0–100 的光晕、`[tone]`，D-43）。
+/// 第 10 版格式的样本，和 `to_toml` 的输出逐字相同（胶片边框 `[border]`，`docs/specs/border.md`）。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_10_SAMPLE: &str = "\
+format = 10
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+frame = \"super16\"
+exposure = 0.5
+temperature = 35.0
+tint = -12.0
+halation = 40.0
+grain = 1.0
+bw_filter = \"red\"
+
+[print]
+paper = \"direct-scan-standard\"
+bw_paper = \"ilford-multigrade-fb-warmtone\"
+bw_grade = 3.5
+surface = \"lustre\"
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+
+[tone]
+contrast = 20.0
+highlights = -45.0
+shadows = 30.0
+saturation = -10.0
+color_depth = 60.0
+
+[border]
+style = \"paper\"
+width = 1.25
+paper_tone = \"white\"
+inner_black = false
+";
+
+/// 第 9 版（基础调参：色温、色调、0–100 的光晕、`[tone]`，D-43）的样本：缺省 `[border]` 自动取默认值（无边框）。
 const FORMAT_9_SAMPLE: &str = "\
 format = 9
 app = \"0.1.0\"
@@ -221,6 +263,17 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_10() -> EditState {
+    let mut state = sample_9();
+    state.border = Border {
+        style: BorderStyle::Paper,
+        width: 1.25,
+        paper_tone: PaperBorderTone::White,
+        inner_black: false,
+    };
+    state
+}
+
 fn sample_9() -> EditState {
     let mut state = sample_8();
     state.film.temperature = 35.0;
@@ -294,6 +347,7 @@ fn sample_3() -> EditState {
             yellow: -5.0,
         },
         tone: Tone::default(),
+        border: Border::default(),
     }
 }
 
@@ -321,6 +375,7 @@ fn sample_2() -> EditState {
             yellow: -5.0,
         },
         tone: Tone::default(),
+        border: Border::default(),
     }
 }
 
@@ -340,17 +395,72 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_9_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 9, "格式版本变了：换上新版本的样本");
+fn format_10_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 10, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
-    let text = to_toml(&sample_9(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_9_SAMPLE);
+    let text = to_toml(&sample_10(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_10_SAMPLE);
 }
 
 #[test]
-fn format_9_sample_reads_back() {
+fn format_10_sample_reads_back() {
+    let loaded = from_toml(FORMAT_10_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_10());
+    assert_eq!(loaded.format, 10);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+    // 边框枚举值全部往返，认不得的值与越界宽度报错。
+    for style in BorderStyle::ALL {
+        let mut s = EditState::default();
+        s.border.style = style;
+        let text = to_toml(&s, "0.1.0").unwrap();
+        assert!(
+            text.contains(&format!("style = \"{}\"", style.id())),
+            "{text}"
+        );
+        assert_eq!(from_toml(&text).unwrap().state, s);
+    }
+    for tone in PaperBorderTone::ALL {
+        let mut s = EditState::default();
+        s.border.paper_tone = tone;
+        let text = to_toml(&s, "0.1.0").unwrap();
+        assert!(
+            text.contains(&format!("paper_tone = \"{}\"", tone.id())),
+            "{text}"
+        );
+        assert_eq!(from_toml(&text).unwrap().state, s);
+    }
+    for bad in ["\"polaroid\"", "\"\"", "1"] {
+        let text = format!("format = 10\n[border]\nstyle = {bad}\n");
+        assert!(matches!(
+            from_toml(&text).unwrap_err(),
+            FileError::Params(_)
+        ));
+    }
+    for (val, ok) in [
+        ("0.5", true),
+        ("2.0", true),
+        ("0.49", false),
+        ("2.01", false),
+        ("nan", false),
+    ] {
+        let text = format!("format = 10\n[border]\nwidth = {val}\n");
+        match from_toml(&text) {
+            Ok(_) => assert!(ok, "{text}"),
+            Err(FileError::Invalid(invalid)) => {
+                assert!(!ok, "{text}");
+                assert_eq!(invalid.key, "border.width");
+            }
+            Err(other) => panic!("{text}\n{other}"),
+        }
+    }
+}
+
+/// 第 9 版样本迁移：缺省 `[border]` 自动取默认值（无边框），原有参数一个不变。
+#[test]
+fn format_9_sample_migrates() {
     let loaded = from_toml(FORMAT_9_SAMPLE).unwrap();
     assert_eq!(loaded.state, sample_9());
+    assert_eq!(loaded.state.border, Border::default());
     assert_eq!(loaded.format, 9);
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
     // 两种内置底片直扫编号都能原样读写。
@@ -370,11 +480,12 @@ fn format_8_sample_migrates() {
     assert_eq!(loaded.state.film.halation, 31.25);
     assert_eq!(loaded.state.film.temperature, 0.0);
     assert_eq!(loaded.state.tone, Tone::default());
+    assert_eq!(loaded.state.border, Border::default());
     assert_eq!(loaded.format, 8);
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
-    // 迁移以后存回去就是第 9 版，不再有 `light`、`dir`。
+    // 迁移以后存回去就是第 10 版，不再有 `light`、`dir`。
     let text = to_toml(&loaded.state, "0.1.0").unwrap();
-    assert!(text.starts_with("format = 9\n"), "{text}");
+    assert!(text.starts_with("format = 10\n"), "{text}");
     assert!(
         !text.contains("\nlight =") && !text.contains("\ndir ="),
         "{text}"

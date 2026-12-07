@@ -10,6 +10,7 @@ use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use rust_i18n::t;
+use spektrum_core::border;
 use spektrum_core::input_transform::{CameraColorError, IccError, SourceColorSpace};
 use spektrum_core::pipeline::Size;
 use spektrum_photo::{DecodedPhoto, PhotoError};
@@ -35,6 +36,8 @@ pub struct Photo {
     pub color_source: ColorSource,
     /// 从原图提取的 EXIF 元数据（供导出保留，OUT-01）。
     pub exif: ExifData,
+    /// 基于原图尺寸与像素均匀抽样算出的跨端确定性 32 位指纹（用于胶片边框帧号与毛边全自动生成）。
+    pub fingerprint: u32,
 }
 
 fn sniff_magic(path: &Path) -> io::Result<[u8; 8]> {
@@ -75,6 +78,7 @@ impl Photo {
     }
 
     fn from_photo(path: &Path, decoded: DecodedPhoto) -> Self {
+        let fingerprint = border::photo_fingerprint_u8(decoded.size, &decoded.pixels);
         Self {
             path: path.to_path_buf(),
             size: decoded.size,
@@ -84,6 +88,7 @@ impl Photo {
             color_space: decoded.color_space,
             color_source: decoded.color_source,
             exif: decoded.exif,
+            fingerprint,
         }
     }
 
@@ -113,15 +118,18 @@ impl Photo {
             raw.height,
             raw.skipped.len()
         );
+        let size = Size::new(raw.width, raw.height);
+        let fingerprint = border::photo_fingerprint_u8(size, &raw.pixels);
         Ok(Self {
             path: path.to_path_buf(),
-            size: Size::new(raw.width, raw.height),
+            size,
             pixels: raw.pixels,
             pixel_format: PixelFormat::Rgba16,
             is_8bit: false,
             color_space,
             color_source,
             exif: exif_from_raw(raw.exif),
+            fingerprint,
         })
     }
 }

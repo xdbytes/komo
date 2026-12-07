@@ -52,6 +52,7 @@ export function StagePane({
   initError,
   isEngineReady,
   photoMeta,
+  canvasSize,
   photoName,
   recipeSubtitle,
   stageMat,
@@ -87,6 +88,8 @@ export function StagePane({
   initError: string | null;
   isEngineReady: boolean;
   photoMeta: PhotoMeta | null;
+  /** 含胶片边框外扩后的完整画布像素尺寸（无边框时等于原图尺寸）。 */
+  canvasSize: { width: number; height: number } | null;
   photoName: string;
   recipeSubtitle: string | null;
   stageMat: StageMatTone;
@@ -193,12 +196,16 @@ export function StagePane({
   const canvasPhysH = Math.max(1, Math.round(canvasCssH * dpr));
   const fitPaddingPhys = FIT_MAT_PADDING_PX * dpr;
 
+  // 有效画布尺寸（开启边框时为外扩后的画布，与引擎 `Scheduler::canvas_layout` 一致）
+  const activeW = canvasSize?.width ?? photoMeta?.width ?? 0;
+  const activeH = canvasSize?.height ?? photoMeta?.height ?? 0;
+
   // 「适应」倍率（与引擎 `fit_scale` 同一公式）
   const fitScale =
-    photoMeta && stageBox.w > 0 && stageBox.h > 0
+    photoMeta && activeW > 0 && activeH > 0 && stageBox.w > 0 && stageBox.h > 0
       ? Math.min(
-          Math.max(1, canvasPhysW - fitPaddingPhys * 2) / Math.max(1, photoMeta.width),
-          Math.max(1, canvasPhysH - fitPaddingPhys * 2) / Math.max(1, photoMeta.height),
+          Math.max(1, canvasPhysW - fitPaddingPhys * 2) / activeW,
+          Math.max(1, canvasPhysH - fitPaddingPhys * 2) / activeH,
         )
       : null;
   const fitZoomPct = fitScale !== null ? Math.max(1, Math.round(fitScale * 100)) : null;
@@ -256,9 +263,9 @@ export function StagePane({
   // 某轴向画面小于等于视口时锁定居中（0），超过视口时正好停在边缘像素不露出大片空白。
   const clampPan = useCallback(
     (scale: number, x: number, y: number) => {
-      if (!photoMeta) return { x: 0, y: 0 };
-      const pw = photoMeta.width * scale;
-      const ph = photoMeta.height * scale;
+      if (!photoMeta || activeW <= 0 || activeH <= 0) return { x: 0, y: 0 };
+      const pw = activeW * scale;
+      const ph = activeH * scale;
       const maxX = Math.max(0, (pw - canvasPhysW) * 0.5);
       const maxY = Math.max(0, (ph - canvasPhysH) * 0.5);
       return {
@@ -266,22 +273,22 @@ export function StagePane({
         y: Math.max(-maxY, Math.min(maxY, y)),
       };
     },
-    [photoMeta, canvasPhysW, canvasPhysH],
+    [photoMeta, activeW, activeH, canvasPhysW, canvasPhysH],
   );
 
   /** 当前是否允许平移：仅在非 Fit 状态且画面至少有一侧超出视口时允许抓手平移（与桌面 `can_pan` 一致）。 */
   const canPanNow = useCallback(() => {
-    if (!photoMeta) return false;
+    if (!photoMeta || activeW <= 0 || activeH <= 0) return false;
     const v = viewRef.current;
     if (v.mode === 'fit') return false;
     const s = effectiveScale();
-    return photoMeta.width * s > canvasPhysW + 1 || photoMeta.height * s > canvasPhysH + 1;
-  }, [photoMeta, effectiveScale, canvasPhysW, canvasPhysH]);
+    return activeW * s > canvasPhysW + 1 || activeH * s > canvasPhysH + 1;
+  }, [photoMeta, activeW, activeH, effectiveScale, canvasPhysW, canvasPhysH]);
 
   const isPannable = (() => {
-    if (!photoMeta || zoomMode === 'fit') return false;
+    if (!photoMeta || activeW <= 0 || activeH <= 0 || zoomMode === 'fit') return false;
     const s = zoomMode === 'actual' ? 1 : (customPct !== null ? customPct / 100 : effectiveScale());
-    return photoMeta.width * s > canvasPhysW + 1 || photoMeta.height * s > canvasPhysH + 1;
+    return activeW * s > canvasPhysW + 1 || activeH * s > canvasPhysH + 1;
   })();
 
   const scheduleSettle = useCallback(() => {
@@ -455,7 +462,7 @@ export function StagePane({
     };
   }, [photoMeta, canPanNow, clampPan, commitView, effectiveScale, scheduleSettle, zoomToScale]);
 
-  // 观片舱尺寸变化时，自由倍率 / 100% 下把平移重新夹回边界
+  // 观片舱尺寸或边框外扩画布变化时，自由倍率 / 100% 下把平移重新夹回边界
   useEffect(() => {
     const v = viewRef.current;
     if (v.mode === 'fit' || !photoMeta) return;
@@ -463,7 +470,7 @@ export function StagePane({
     if (clamped.x !== v.panX || clamped.y !== v.panY) {
       commitView(v.scale, clamped.x, clamped.y, 'settled');
     }
-  }, [canvasPhysW, canvasPhysH, photoMeta, clampPan, commitView]);
+  }, [canvasPhysW, canvasPhysH, activeW, activeH, photoMeta, clampPan, commitView]);
 
   const matName =
     stageMat === 'neutral-gray'

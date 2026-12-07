@@ -21,11 +21,11 @@ use std::time::Instant;
 use anyhow::{Context as _, Result};
 use gpui_kit::RenderImage;
 use spektrum_core::chain;
-use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder};
+use spektrum_core::display_encode::ChannelOrder;
 use spektrum_core::edit::EditState;
 use spektrum_core::film::FilmLibrary;
 use spektrum_core::histogram::{GpuHistogram, HISTOGRAM_BUFFER_SIZE, HistogramData, HistogramRaw};
-use spektrum_core::input_transform::{InputTransform, SourceColorSpace};
+use spektrum_core::input_transform::SourceColorSpace;
 use spektrum_core::pipeline::{Gpu, Size};
 use spektrum_core::schedule::{
     DisplayGate, Phase, Progress, RenderRegion, RenderRequest, Rendered, RequestClock, Scheduler,
@@ -43,6 +43,7 @@ pub struct UploadedPhoto {
     pub size: Size,
     pub texture: wgpu::Texture,
     pub color_space: SourceColorSpace,
+    pub fingerprint: u32,
 }
 
 /// 跨线程等待某张照片上传完成的轻量句柄。
@@ -311,15 +312,12 @@ struct InFlight {
     submitted: Instant,
 }
 
-/// 渲染线程持有的一整条链：渲染调度（输入转换 → 胶片 → 显示编码）→ 读回缓冲。
+/// 渲染线程持有的一整条链：渲染调度（输入转换 → 胶片 → 边框 → 显示编码）→ 读回缓冲。
 struct PreviewChain {
     /// 显示编码按 BGRA 字节顺序写出：RenderImage 要这个顺序，读回后不用再换通道。
     scheduler: Scheduler,
-    /// 按住对比原图时复用的引擎显示编码管线（跳过胶片模拟，直接 `InputTransform → DisplayEncoder`）。
-    display_encoder: DisplayEncoder,
-    /// 当前照片的原图纹理与输入转换管线（用于原图对比）。
+    /// 当前照片的原图上下文（用于按住对比原图时向引擎传入色彩空间）。
     source_uploaded: Option<UploadedPhoto>,
-    source_input: Option<InputTransform>,
     gate: DisplayGate,
     staging: StagingRing,
     histogram: HistogramReadback,
@@ -340,13 +338,7 @@ impl PreviewChain {
                 &resolved.target,
                 ChannelOrder::Bgra,
             ),
-            display_encoder: DisplayEncoder::from_target(
-                device,
-                &resolved.target,
-                ChannelOrder::Bgra,
-            ),
             source_uploaded: None,
-            source_input: None,
             gate: DisplayGate::new(),
             staging: StagingRing::new(),
             histogram: HistogramReadback::new(device),
@@ -362,16 +354,17 @@ impl PreviewChain {
             size: photo.size,
             texture: texture.clone(),
             color_space: photo.color_space.clone(),
+            fingerprint: photo.fingerprint,
         };
         {
             let mut slot = shared.uploaded.lock().expect("上传锁中毒");
             *slot = Some(uploaded.clone());
         }
         shared.uploaded_ready.notify_all();
-        self.source_input = Some(InputTransform::new(&gpu.device, &photo.color_space));
         self.source_uploaded = Some(uploaded);
         self.scheduler
             .set_photo(handles(gpu), texture, &photo.color_space);
+        self.scheduler.set_photo_seed(photo.fingerprint);
         self.photo = Some(photo_id);
         log::info!(
             "照片 {} 已上传：{}×{}，用时 {:.0} ms",
@@ -395,17 +388,28 @@ impl PreviewChain {
             // 发请求时的照片还没到渲染线程，或者已经换掉了。
             return None;
         }
-        if queued.original {
-            return self.submit_original(gpu, queued);
-        }
-        let rendered: Rendered = if let Some(region) = queued.region {
-            let source = self.scheduler.photo_size()?;
+        let rendered: Rendered = if queued.original {
+            let color_space = self.source_uploaded.as_ref()?.color_space.clone();
+            self.scheduler.render_original(
+                handles(gpu),
+                queued.engine.seq,
+                queued.engine.phase,
+                &queued.engine.state,
+                &color_space,
+                queued.engine.display,
+                queued.region,
+            )?
+        } else if let Some(region) = queued.region {
+            let full_canvas = self
+                .scheduler
+                .canvas_layout(&queued.engine.state)?
+                .canvas_size;
             self.scheduler.render_region(
                 handles(gpu),
                 queued.engine.seq,
                 queued.engine.phase,
                 &queued.engine.state,
-                source,
+                full_canvas,
                 region,
                 clock,
             )?
@@ -434,8 +438,13 @@ impl PreviewChain {
             .encode_copy(slot, &mut encoder, &rendered.texture);
         let with_histogram = queued.region.is_none();
         if with_histogram {
-            self.histogram
-                .encode(gpu, &mut encoder, &rendered.texture, slot);
+            self.histogram.encode(
+                gpu,
+                &mut encoder,
+                &rendered.texture,
+                slot,
+                Some(rendered.image_rect),
+            );
         }
         let readback_index = gpu.queue.submit([encoder.finish()]);
         let map_result = self.staging.map(slot);
@@ -451,95 +460,6 @@ impl PreviewChain {
             requested: queued.requested,
             slot,
             render_index: rendered.submission,
-            readback_index,
-            map_result,
-            histogram_map,
-            submitted,
-        })
-    }
-
-    /// 跳过胶片模拟链路，直接经引擎 `InputTransform(匹配负片曝光) → DisplayEncoder` 渲染当前视口原图。
-    fn submit_original(&mut self, gpu: &GpuContext, queued: Queued) -> Option<InFlight> {
-        let uploaded = self.source_uploaded.as_ref()?;
-        let input = self.source_input.as_mut()?;
-        let matched = uploaded
-            .color_space
-            .with_exposure_ev(queued.engine.state.film.exposure);
-        input.set_color_space(&gpu.queue, &matched);
-        let size = if let Some(region) = queued.region {
-            Size::new(
-                region.size.width.min(uploaded.size.width).max(1),
-                region.size.height.min(uploaded.size.height).max(1),
-            )
-        } else {
-            Size::new(
-                queued.engine.display.width.min(uploaded.size.width).max(1),
-                queued
-                    .engine
-                    .display
-                    .height
-                    .min(uploaded.size.height)
-                    .max(1),
-            )
-        };
-
-        let linear = InputTransform::create_output(&gpu.device, size);
-        let display_tex = DisplayEncoder::create_output(&gpu.device, size.width, size.height);
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("preview-original"),
-            });
-        if let Some(region) = queued.region {
-            input.transform_region(
-                handles(gpu),
-                &mut encoder,
-                &uploaded.texture,
-                &linear,
-                uploaded.size,
-                region.origin,
-            );
-        } else {
-            input.transform(&gpu.device, &mut encoder, &uploaded.texture, &linear);
-        }
-        self.display_encoder
-            .encode(&gpu.device, &mut encoder, &linear, &display_tex);
-        let render_index = gpu.queue.submit([encoder.finish()]);
-        let submitted = Instant::now();
-
-        let slot = self.staging.acquire(&gpu.device, (size.width, size.height));
-        let mut readback = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("preview-original-readback"),
-            });
-        self.staging.encode_copy(slot, &mut readback, &display_tex);
-        let with_histogram = queued.region.is_none();
-        if with_histogram {
-            self.histogram
-                .encode(gpu, &mut readback, &display_tex, slot);
-        }
-        let readback_index = gpu.queue.submit([readback.finish()]);
-        let map_result = self.staging.map(slot);
-        let histogram_map = with_histogram.then(|| self.histogram.map(slot));
-
-        Some(InFlight {
-            seq: queued.engine.seq,
-            phase: queued.engine.phase,
-            photo: queued.photo,
-            size,
-            region: queued.region,
-            source_rect: queued.region.map(|region| {
-                [
-                    f64::from(region.origin[0]),
-                    f64::from(region.origin[1]),
-                    f64::from(size.width),
-                    f64::from(size.height),
-                ]
-            }),
-            requested: queued.requested,
-            slot,
-            render_index,
             readback_index,
             map_result,
             histogram_map,
@@ -641,16 +561,17 @@ impl HistogramReadback {
         }
     }
 
-    /// 录制统计 `texture` 并拷进第 `slot` 块读回缓冲的命令（`slot` 和预览读回缓冲同号）。
+    /// 录制统计 `texture`（可选限定有效照片区域 `rect`）并拷进第 `slot` 块读回缓冲的命令。
     fn encode(
         &self,
         gpu: &GpuContext,
         encoder: &mut wgpu::CommandEncoder,
         texture: &wgpu::Texture,
         slot: usize,
+        rect: Option<[u32; 4]>,
     ) {
         self.histogram
-            .record(handles(gpu), encoder, texture, ChannelOrder::Bgra);
+            .record_in_rect(handles(gpu), encoder, texture, ChannelOrder::Bgra, rect);
         encoder.copy_buffer_to_buffer(
             self.histogram.output_buffer(),
             0,

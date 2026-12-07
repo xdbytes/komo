@@ -634,6 +634,7 @@ fn synthetic_photo(viewport: (u32, u32)) -> Photo {
             }
         }
     }
+    let fingerprint = spektrum_core::border::photo_fingerprint_u8(size, &pixels);
     Photo {
         path: "合成照片（基准测试）".into(),
         size,
@@ -643,6 +644,7 @@ fn synthetic_photo(viewport: (u32, u32)) -> Photo {
         color_space: SourceColorSpace::srgb(),
         color_source: ColorSource::Embedded,
         exif: ExifData::default(),
+        fingerprint,
     }
 }
 

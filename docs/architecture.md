@@ -1,6 +1,6 @@
 # Spektrum 技术架构
 
-> 状态：**已同步（2026-12-01，与 `main` 代码实现 1:1 对齐）**。
+> 状态：**已同步（2026-12-07，与 `main` 代码实现 1:1 对齐）**。
 >
 > - 本文件讲“模块怎么分、数据怎么走、各端怎么对接”。开发规则见 [AGENTS.md](../AGENTS.md)，决定的理由见 [decisions.md](decisions.md)，产品需求与路线图见 [requirements.md](product/requirements.md) 与 [roadmap.md](roadmap.md)，开发演进脉络见 [development-history.md](development-history.md)。
 > - 架构变了，在同一次提交里同步更新本文件；凡标“已定”的做法照着实现，要推翻先问项目所有者。
@@ -17,7 +17,7 @@ flowchart TB
   ios["iOS 壳（SwiftUI · CAMetalLayer · XCFramework）"] --> mobile
   android["Android 壳（规划中 · Compose · ANativeWindow）"] --> mobile
   harmony["鸿蒙壳（规划中 · ArkUI · OHNativeWindow）"] --> mobile
-  core["引擎 spektrum-core<br/>EditState v9 · Scheduler · input_transform v7 · 胶片四路径 + 物理颗粒 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
+  core["引擎 spektrum-core<br/>EditState v10 · Scheduler · input_transform v8 · 胶片四路径 + 物理颗粒 · border v1 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
   wgpu --> metal["Metal：macOS、iOS"]
   wgpu --> dx["DX12 或 Vulkan：Windows"]
   wgpu --> vk["Vulkan：Linux、Android、HarmonyOS"]
@@ -28,7 +28,7 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v9 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/非线性分卷 DIR/富士第 4 层/物理颗粒、色温色调与影调色彩、`StockGallery`、自动测光与 `ModelCache::trim_caches`）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
+| `crates/spektrum-core` | 已有 | 三端共用引擎：编辑状态（`edit` v10 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调与影调色彩、`StockGallery`、自动测光与 `ModelCache::trim_caches`）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/spektrum-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/spektrum-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `spektrum-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
 | `crates/spektrum-desktop` | 已有 | 桌面可执行程序 `Spektrum`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、预设（`presets.rs`）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
@@ -61,7 +61,8 @@ flowchart TB
 - **工作空间（D-13）**：线性 Rec.2020 原色、D65 白点，1.0 对应原图白；环节间以 `rgba32float` 传递，保留负数与 > 1.0 高光不裁剪。
 - **显示编码（`spektrum_core::display_encode::DisplayEncoder`，规格 v5）**：将工作空间线性 RGB 转为目标显示原色（`DisplayTarget::Preset(DisplaySpace::Srgb | DisplayP3)` 或 `DisplayTarget::Icc(Box<DisplayProfile>)`，支持 `set_target` 动态切换），执行方案 A 负分量保亮度无抵消收域、裁剪、解析 sRGB 或 4096 项 `u = √c` 反 TRC 查表编码、带 `tile_origin` 的 TPDF 抖动并量化为 8 位（`ChannelOrder::Rgba` 或 `Bgra`）。
 - **导出编码（`spektrum_core::export_encode::ExportEncoder`，规格 v1）**：支持 sRGB、Display P3、Adobe RGB (1998) 与 8 位（`rgba8unorm` + TPDF 抖动）/ 16 位（`rgba16uint` 无抖动就近取整），同样采用方案 A 收域与 `tile_origin`，内置符合 ICC.1:2022 v4.4 的 Matrix-TRC 配置字节生成器 `export_encode::icc_profile`。
-- **实时直方图（`spektrum_core::histogram::GpuHistogram`，规格 v1）**：对显示编码输出的 `rgba8unorm` 纹理执行 GPU 统计，输出 260 个 `u32`（1,040 字节：R/G/B/亮度各 64 档 + 暗部/高光溢出计数），供 Web 端与移动端零整帧读回绘制直方图。
+- **胶片边框（`spektrum_core::border::BorderComposer`，规格 v1）**：位于 `PrintStage` 与显示/导出编码之间的线性 Rec.2020 外扩合成环节，支持片边（随 `film.frame` 自动适配 135 双排 8 齿孔 / 120 双 V 缺口与定位圆点 / Super 16 单排电影齿孔）、手锉暗房片夹、暗房相纸留白（3 色纸基 + 可选内黑边）与 35mm 纸板幻灯片框；内置 60 KiB 原创 40 字形单通道 SDF 图集（零第三方字体），所有帧号、DX 码与手锉毛边由跨平台确定性照片指纹（`photo_fingerprint_u8`）自动生成。`BorderStyle::None` 时完全绕过零开销；调边框参数时命中线性成片缓存 `FilmedFrameCache` 跳过胶片流水线；分块渲染与 100% 视口落在纯边框区时直接跳过胶片链路；`Scheduler::render_original` 原位切回匹配曝光原图而保持边框与构图静止不动。
+- **实时直方图（`spektrum_core::histogram::GpuHistogram`，规格 v1）**：对显示编码输出的 `rgba8unorm` 纹理执行 GPU 统计，输出 260 个 `u32`（1,040 字节：R/G/B/亮度各 64 档 + 暗部/高光溢出计数），支持 `record_in_rect` 按 `Rendered::image_rect` 只统计照片有效区（过滤纯白/纯黑边框干扰），供全端统一使用。
 - **胶片数据与共享元规格**：外壳读出 `data/films/<编号>.toml` 交 `FilmStock::from_toml`（引擎仅读 `format = 4`，D-41 补充六）装入 `FilmLibrary`；查找表只在进程内建、留在 `ModelCache`，不落盘（2026-12-05 删去 Web 端二进制持久化缓存，见 D-42 补充五）；共享 `edit::ParamSpec` 与 `film::StockGallery` 统一三端参数刻度、排序与缩略图派生规则。
 
 ### 流水线接口与四条胶片路径（`spektrum_core::pipeline`、`film`、`chain`）
@@ -90,11 +91,11 @@ flowchart TB
 - **光晕输入统一数据流（D-43，2026-12-05 简化）**：打开照片时复用 `InputTransform::transform` 将原图按面积平均缩至单张 ≤ 512 px `rgba32float` 纹理并由 `Scheduler` 缓存，整幅、100% 视口、拖动降采样与分块导出全模式经 `prepare_global` 共享同一张低频光晕图（缓存键含输入代号、网格尺寸、胶片、画幅、负片曝光、色温、色调、黑白滤镜，不含光晕强度，拖光晕直接命中缓存）。
 - **显存治理（D-38）**：`Scheduler::release_caches()` 调用 `Pipeline::release_resources()` 与各环节 `Stage::release_caches()` 一键清掉输入缓存、光晕统计、前缀缓存、负片环节的中间纹理与光晕低频图和已上传模型表，下次渲染按需重建且输出逐位不变。
 
-### 编辑状态（`spektrum_core::edit`，现行格式 `format = 9`）
+### 编辑状态（`spektrum_core::edit`，现行格式 `format = 10`）
 
-- `EditState` 为纯值结构，分 `[film]`（8 字段：`stock`、`frame`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）三节共 21 项字段；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
+- `EditState` 为纯值结构，分 `[film]`（8 字段：`stock`、`frame`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）四节共 25 项字段；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
 - `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作时 `commit`。
-- TOML 读写（`to_toml` / `from_toml`）带 `format = 9` 与 `app = "<版本>"`，支持 v1–v8 自动迁移（`migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；完整字段表与迁移规则见 `docs/specs/film-data.md` §5.7。
+- TOML 读写（`to_toml` / `from_toml`）带 `format = 10` 与 `app = "<版本>"`，支持 v1–v9 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]` 自动取默认无边框），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；完整字段表与迁移规则见 `docs/specs/film-data.md` §5.7–§5.8。
 
 ### 核心环节与能力总览
 
@@ -104,8 +105,9 @@ flowchart TB
 | 渲染调度（`schedule`） | `RequestClock`、`DisplayGate`、可配置 `RenderBudget`、输入/光晕统计/负片前缀缓存、`render_region`、`render_tiled`、`release_caches` | UX-01、UX-02、UX-05、UX-06、PERF-03 |
 | 胶片流水线（`film` + `chain`） | `NegativeStage` + `PrintStage` 四路径（光学印放/底片直扫/反转直扫/黑白暗房）、自动测光（剔除最亮 5%）、`StockGallery` | SIM-01、SIM-02、SIM-03、SIM-04 |
 | 胶片数据（`film::stock` v4） | 34 款第 4 版胶片包 + 2 档内置直扫，全量三层校验，保留所有权利 | SIM-05、SIM-06 |
+| 胶片边框（`border` v1） | 6 组物理边框外扩合成、原创 40 字形 SDF 图集、确定性照片指纹、原位对比与纯边框块跳过 | SIM-03、UX-01、OUT-01 |
 | 显示与导出编码（`display_encode` v5 / `export_encode` v1） | 方案 A 负分量收域、sRGB/Display P3/Adobe RGB/自定义 Matrix-TRC 显示器 ICC、8 位 TPDF 抖动与 16 位无抖动、自生成 ICC.1:2022 | COL-01、OUT-01 |
-| GPU 直方图（`histogram` v1） | 8 位纹理 64 档 RGB/亮度统计与暗部/高光溢出（1,040 B 回读） | UX-05、WEB-04、D-38 |
+| GPU 直方图（`histogram` v1） | 8 位纹理 64 档 RGB/亮度统计与暗部/高光溢出（1,040 B 回读，支持 `image_rect` 裁剪统计） | UX-05、WEB-04、D-38 |
 
 ### 数值与性能设计约束
 
@@ -135,7 +137,7 @@ flowchart TB
   - **顶栏**：左侧最前为品牌微标（`assets/logo/` 中性暗钛镜腔红晕方案）与字标，其后为三面板折叠按钮（`⌘B` 胶片栏、`⌘⇧B` 照片条、`⌥⌘B` 参数栏）；右侧为打开文件、撤销/重做、**银白/暗钛一键主题快切**、设置弹窗（`⌘,`）与每屏唯一的实心高对比「导出…」主按钮。
   - **左面板：胶片工坊（`280 px`，`editor/stock.rs`）**：顶部 `负片 / 正片 / 黑白` 三个分类标签，相纸跟在负片（`SCAN` / `RA-4`）与黑白（`B&W`）标签下、正片标签无相纸，以 36 槽实时 GPU 缩略图实体卡片展示全部 34 款胶片/相纸 + 2 档底片直扫；彩负切换按 `recommended_paper` 智能跟随（手动点选介质后锁定直至全部复位，D-34 修订）；选中反转片时印放介质区灰显标注「正片直扫」并保留 `EditState.print` 原值（D-39 方案 A）。
   - **中面板：深炭光学观片舱（`preview/pane.rs`）**：阳极氧化深炭外框包裹 100% 不透明中性画布衬底（默认暗房深炭，可切 18% 中灰 / 纯黑，适应模式留 `18 px` 装裱边距，`--bench` 下归 0）；支持 `适应` / `100%` 及**最高 800% 连续自由缩放与任意拖拽平移**；页头含文件名、尺寸、EXIF 摘要、配方、衬底快切、缩放选择与按住对比「原图」按键（或按住 `\` 键，经 `SourceColorSpace::with_exposure_ev` 匹配负片曝光，叠深炭 HUD 标识）；空状态居中欢迎卡含最近打开列表（`recent.txt` 最多 8 条）。独立试条与胶片对比页面已正式移除（D-37）。
-  - **右面板：参数工坊（`296 px`，`editor/param.rs`、`ui/slider.rs`、`ui/histogram.rs`）**：页头含拷贝/粘贴参数与全部复位；主体依次为 **66 px 深凹槽直方图示波窗** → **预设**（`<用户目录>/Presets/*.spektrum`，默认保留负片曝光、持久化「包含负片曝光」开关，删除带二次确认）→ **负片 / 正片 / 黑白负片**（6 档画幅、黑白 5 档滤镜、曝光 + 首次入片自动测光基准与手动「自动测光」按钮、色温、色调、光晕 `0–100`、颗粒 `0–2.0`）→ **影调与色彩**（反差、高光、阴影、色彩、色彩深度；黑白仅保留高光与阴影）→ **印放**（反射纸面 4 档质感、印放曝光、CMY 滤色或黑白 00–5 反差号数；反转片为凹槽说明卡）。所有滑块统一为纯中性 CNC 深凹槽 + 精密立式推子帽（无渐变滑轨，仅 CMY 保留 5.5 px 光学滤片圆点）。
+  - **右面板：参数工坊（`296 px`，`editor/param.rs`、`ui/slider.rs`、`ui/histogram.rs`）**：页头含拷贝/粘贴参数与全部复位；主体依次为 **66 px 深凹槽直方图示波窗** → **预设**（`<用户目录>/Presets/*.spektrum`，默认保留负片曝光、持久化「包含负片曝光」开关，删除带二次确认）→ **负片 / 正片 / 黑白负片**（6 档画幅、黑白 5 档滤镜、曝光 + 首次入片自动测光基准与手动「自动测光」按钮、色温、色调、光晕 `0–100`、颗粒 `0–2.0`）→ **影调与色彩**（反差、高光、阴影、色彩、色彩深度；黑白仅保留高光与阴影）→ **印放**（反射纸面 4 档质感、印放曝光、CMY 滤色或黑白 00–5 反差号数；反转片为凹槽说明卡）→ **边框**（5 档样式：无 / 片边 / 片夹 / 相纸 / 幻灯；片夹/相纸/幻灯提供宽度 `0.50–2.00`；相纸另提供暖白/纯白/暗房黑纸基与内黑边开关）。所有滑块统一为纯中性 CNC 深凹槽 + 精密立式推子帽（无渐变滑轨，仅 CMY 保留 5.5 px 光学滤片圆点）。
   - **底面板：照片条（`100 px`，`editor/browser.rs`、`editor/filmstrip.rs`）**：左侧 `164 px` 目录控制区 + 右侧横向异步缩略图卡片条（RAW 优先经 `spektrum-photo::embedded` 秒提内嵌预览，带 `.spektrum` 参数红点，支持文件/目录拖入与 `←/→` 切图）。
   - **弹窗**：设置弹窗（`editor/settings_page.rs`，`⌘,`）、导出对话框（`editor/export_dialog.rs`，`⌘E`）、「关于」页（`editor/about.rs`，展示版本、GPL-3.0、SIM-06 商标声明、引擎所用公开数据与标准的出处（CIE、ANSI IT2.18），并按 6 组动态列出全部 34 款手册出处）。
 - **快捷键**：`⌘O` 打开、`⌘E` 导出、`⌘Z` / `⇧⌘Z`（`Ctrl+Y`）撤销/重做、`⌘⇧C` / `⌘⇧V` 拷贝/粘贴 TOML 参数、`⌘⇧R` 全部复位、`⌘,` 设置、`⌘B` 胶片栏、`⌘⇧B` 照片条、`⌥⌘B` 参数栏、`⌘0` 适应、`⌘1` 切换 100%、`⌘Q` 退出；单键 `\` 按住看原图、`Tab` 沉浸收起左栏+底栏、`←`/`→` 上/下一张。
@@ -200,9 +202,9 @@ flowchart TB
   - **照片条缩略图（`RawThumbnailer`，2026-12-04）**：JPEG / PNG / WebP 由浏览器 `createImageBitmap` 解（自动按 EXIF 转正）；RAW、DNG、TIFF 交给一个独立的缩略图 RAW Worker（与解码池共用编译好的模块，切图不打断它，逐张排队，闲置 4 s 即 `terminate()`），调 `spektrum-web-raw` 的 `filmstrip_thumbnail`，与桌面同一条规则：先取内嵌预览（按文件结构找、按方向转正），没有的 RAW 从原始数据出小图（M1 Pro Chrome 约 0.3–0.4 s 一张，有内嵌预览的 13–56 ms），无内嵌预览的 TIFF 不整张解码、退回格式图标（避免 `spektrum-web-raw.wasm` 携带整套 TIFF 解码器与大内存解压）。原先主线程只扫文件前 4 MiB 找 JPEG 的 JS 实现已删：它不读方向（竖拍横置），也取不到文件后部的预览（理光 GR）。
 - **本地持久化与工作流**：
   - 查找表不落盘：切卷时在 Render Worker 里单线程冷建（M1 Pro 最慢一项约 183 ms），胶片工坊缩略图逐张出图、每张之后给主图让路（2026-12-05 删去 OPFS / IndexedDB 查找表缓存，D-42 补充五）；
-  - 外观/暗房/导出设置存 `localStorage`，预设与回退 sidecar 存 `IndexedDB`；Chrome/Edge 支持 `showDirectoryPicker({ mode: 'readwrite' })` 像桌面一样直接旁写 `<完整名>.spektrum`（遵守 D-18），导出优先 `showSaveFilePicker()` 流式落盘（Safari/Firefox 降级 `Blob` 下载）；支持 `.spektrum` 导入/导出、剪贴板拷贝粘贴与纯本地 URL Hash 配方分享（`/#r=...`，`v: 2` 兼容 `v: 1`）。
+  - 外观/暗房/导出设置存 `localStorage`，预设与回退 sidecar 存 `IndexedDB`；Chrome/Edge 支持 `showDirectoryPicker({ mode: 'readwrite' })` 像桌面一样直接旁写 `<完整名>.spektrum`（遵守 D-18），导出优先 `showSaveFilePicker()` 流式落盘（Safari/Firefox 降级 `Blob` 下载）；支持 `.spektrum` 导入/导出、剪贴板拷贝粘贴与纯本地 URL Hash 配方分享（`/#r=...`，`v: 3` 兼容 `v: 1` / `v: 2`）。
 - **界面、强 SEO 静态预渲染与隐私合规**：
-  - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 9` 参数面板，7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
+  - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 10` 参数面板（含胶片边框节与外扩画布视口同步），7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
   - 构建期 SSG（`scripts/prerender.mjs`）由 34 份胶片包（不泄露 81 点原始光谱）生成 **266 个静态 7 语路由**（38 页 × 7 语种：暗房入口、胶片总览、**238 个** `/films/<id>/` 多语详情页、下载页、关于页；简体中文为根路由，其余挂 `/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/` 前缀）与 `sitemap.xml` / `robots.txt`（通过 `VITE_SITE_URL` 注入正式域名，不内置示例样张）；手机/平板访问暗房展示下载引导页，静态内容页全端自适应且零 `.wasm` 下载；
   - 全站自托管零第三方 CDN（`check:no-external` 守卫），配 Cloudflare Pages `_headers` 与 Vercel `vercel.json` 严格 CSP 模板，生产期桌面暗房注册零依赖 `public/sw.js` 支持离线处理本地照片；两个 WASM 及其胶水文件名固定、缓存 7 天，加载地址一律带内容版本号 `?v=`（`web/scripts/wasm-version.mjs`，构建期注入，SW 预缓存清单同步带上），部署后不会出现新代码配旧胶水。
 - **剩余待办（W5）**：`/bench` Web 基准页、跨 OS/浏览器矩阵实测、CI 集成与正式上线域名配置（见 [roadmap.md](roadmap.md) 第 3 节）。

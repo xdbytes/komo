@@ -36,7 +36,7 @@ export interface ParamSpec {
   style: 'number' | 'grade';
 }
 
-/** 引擎 `edit::param` 的全部元规格（编辑状态第 9 版，D-43）。 */
+/** 引擎 `edit::param` 的全部元规格（编辑状态第 10 版）。 */
 export interface ParamSpecs {
   negativeExposure: ParamSpec;
   /** 色温、色调。 */
@@ -49,6 +49,7 @@ export interface ParamSpecs {
   printExposure: ParamSpec;
   filter: ParamSpec;
   grade: ParamSpec;
+  borderWidth: ParamSpec;
 }
 
 export interface StockTile {
@@ -87,7 +88,11 @@ export interface FilmManifest {
   stocks: FilmManifestEntry[];
 }
 
-/** 编辑状态第 9 版（`spektrum_core::edit::EditState`，D-43）。 */
+export type BorderStyle = 'none' | 'strip' | 'carrier' | 'paper' | 'slide';
+
+export type PaperBorderTone = 'warm_white' | 'white' | 'black';
+
+/** 编辑状态第 10 版（`spektrum_core::edit::EditState`）。 */
 export interface EditState {
   film: {
     stock: string;
@@ -116,6 +121,12 @@ export interface EditState {
     shadows: number;
     saturation: number;
     color_depth: number;
+  };
+  border: {
+    style: BorderStyle;
+    width: number;
+    paper_tone: PaperBorderTone;
+    inner_black: boolean;
   };
 }
 

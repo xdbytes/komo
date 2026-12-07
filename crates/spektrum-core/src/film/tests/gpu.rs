@@ -182,6 +182,7 @@ pub fn state(params: &FilmParams) -> EditState {
             saturation: params.saturation,
             color_depth: params.color_depth,
         },
+        ..EditState::default()
     }
 }
 

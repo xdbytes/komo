@@ -26,6 +26,7 @@
 //! - [`schedule`]：渲染调度。请求序号和过时结果的判定、拖动中先出低分辨率、缓存输入转换的输出、
 //!   一次请求拆成几步提交。
 
+pub mod border;
 pub mod chain;
 pub mod cie;
 pub mod densitometry;

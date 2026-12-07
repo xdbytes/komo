@@ -46,7 +46,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
-use spektrum_core::edit::{self, EditState, FileError};
+use spektrum_core::edit::{self, BorderStyle, EditState, FileError, PaperBorderTone};
 use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::film::{
     BwFilter, DirectScanProfile, FilmLibrary, Frame, PrintSurface, StockKind, is_direct_scan_id,
@@ -176,11 +176,13 @@ enum Param {
     Yellow,
     /// 黑白相纸的反差号数（第 22.7 节）。
     BwGrade,
+    /// 胶片边框宽度倍率（`docs/specs/border.md`）。
+    BorderWidth,
 }
 
 impl Param {
     /// 按面板从上到下的顺序。
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::NegativeExposure,
         Self::Temperature,
         Self::Tint,
@@ -196,6 +198,7 @@ impl Param {
         Self::Magenta,
         Self::Yellow,
         Self::BwGrade,
+        Self::BorderWidth,
     ];
 
     fn spec(self) -> ParamSpec {
@@ -209,6 +212,7 @@ impl Param {
             Self::PrintExposure => param::PRINT_EXPOSURE,
             Self::Cyan | Self::Magenta | Self::Yellow => param::FILTER,
             Self::BwGrade => param::GRADE,
+            Self::BorderWidth => param::BORDER_WIDTH,
         }
     }
 
@@ -230,6 +234,7 @@ impl Param {
             Self::Magenta => t!("inspector.magenta"),
             Self::Yellow => t!("inspector.yellow"),
             Self::BwGrade => t!("inspector.bw_grade"),
+            Self::BorderWidth => t!("inspector.border_width"),
         }
         .into()
     }
@@ -252,6 +257,7 @@ impl Param {
             Self::Magenta => t!("inspector.magenta_filter"),
             Self::Yellow => t!("inspector.yellow_filter"),
             Self::BwGrade => t!("inspector.bw_grade_full"),
+            Self::BorderWidth => t!("inspector.border_width_full"),
         }
         .into()
     }
@@ -325,6 +331,10 @@ impl Param {
             ),
             Self::ColorDepth => (t!("inspector.color_depth_tooltip"), None),
             Self::Grain => (t!("inspector.reset_hint"), None),
+            Self::BorderWidth => (
+                t!("inspector.border_width_tooltip"),
+                hints(t!("inspector.border_narrow"), t!("inspector.border_wide")),
+            ),
         };
         let action = (self == Self::NegativeExposure).then(|| {
             (
@@ -358,6 +368,7 @@ impl Param {
             Self::Magenta => state.print.magenta,
             Self::Yellow => state.print.yellow,
             Self::BwGrade => state.print.bw_grade,
+            Self::BorderWidth => state.border.width,
         }
     }
 
@@ -378,6 +389,7 @@ impl Param {
             Self::Magenta => &mut state.print.magenta,
             Self::Yellow => &mut state.print.yellow,
             Self::BwGrade => &mut state.print.bw_grade,
+            Self::BorderWidth => &mut state.border.width,
         };
         *field = value;
     }
@@ -471,11 +483,12 @@ pub struct Editor {
     stock_filter: StockFilter,
     /// 上次渲染时当前胶片所属的标签：胶片类别变了（打开照片、撤销、套预设）就跟着切过去。
     stock_filter_seen: Option<StockFilter>,
-    /// 右侧参数工坊四个分组的展开状态。
+    /// 右侧参数工坊五个分组的展开状态。
     section_presets_open: bool,
     section_film_open: bool,
     section_tone_open: bool,
     section_print_open: bool,
+    section_border_open: bool,
     /// 底部纯粹横向照片条的滚动句柄、来源目录与条目数据。
     filmstrip_scroll: ScrollHandle,
     browser_dir: Option<PathBuf>,
@@ -678,6 +691,7 @@ impl Editor {
             section_film_open: true,
             section_tone_open: true,
             section_print_open: true,
+            section_border_open: true,
             filmstrip_scroll: ScrollHandle::new(),
             browser_dir: None,
             browser_entries: Vec::new(),
@@ -2044,6 +2058,65 @@ impl Editor {
         self.commit(state, window, cx);
     }
 
+    fn border_section_modified(&self) -> bool {
+        let Some(doc) = &self.document else {
+            return false;
+        };
+        let b = &doc.state().border;
+        let def = edit::Border::default();
+        b.style != def.style
+            || (b.style.supports_width() && (b.width - def.width).abs() > 1e-6)
+            || (b.style == BorderStyle::Paper
+                && (b.paper_tone != def.paper_tone || b.inner_black != def.inner_black))
+    }
+
+    fn reset_border_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.document else {
+            return;
+        };
+        let mut state = doc.state().clone();
+        state.border = edit::Border::default();
+        self.show_values(&state, window, cx);
+        self.commit(state, window, cx);
+    }
+
+    fn on_border_style(&mut self, style: BorderStyle, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        state.border.style = style;
+        self.commit(state, window, cx);
+    }
+
+    fn on_border_paper_tone(
+        &mut self,
+        tone: PaperBorderTone,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        state.border.paper_tone = tone;
+        self.commit(state, window, cx);
+    }
+
+    fn on_border_inner_black(
+        &mut self,
+        inner_black: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        state.border.inner_black = inner_black;
+        self.commit(state, window, cx);
+    }
+
     /// 换黑白负片的镜头滤镜：记一步（胶片模型规格第 22.2 节）。
     fn on_bw_filter(&mut self, filter: BwFilter, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = &self.document else {
@@ -2492,12 +2565,18 @@ impl Editor {
         let (film_name, paper_name) = self.recipe_names(document.state(), false);
         let film_name: SharedString = film_name.into();
         let paper_name: Option<SharedString> = paper_name.map(Into::into);
-        let photo_size = document.size();
+        let doc_state = document.state();
+        let export_size = spektrum_core::border::compute_layout(
+            document.size(),
+            doc_state.film.frame,
+            &doc_state.border,
+        )
+        .canvas_size;
         let editor = cx.entity().downgrade();
 
         export_dialog::open_export_dialog(
             self.export_options.clone(),
-            photo_size,
+            export_size,
             film_name,
             paper_name,
             move |format, space, window, cx| {
@@ -2579,7 +2658,7 @@ impl Editor {
         // EXIF 的 ImageDescription 写英文 ASCII（黑白附 Wratten 编号和号数）。
         let (film_name, paper_name) = self.recipe_names(&state, true);
         let out_name: SharedString = file_name(&output_path).into();
-        let request = ExportRequest {
+        let mut request = ExportRequest {
             format,
             space,
             output_path,
@@ -2587,6 +2666,7 @@ impl Editor {
             film_name,
             paper_name,
             exif: document.exif().as_ref().clone(),
+            photo_seed: 0,
         };
         let library = self.library.clone();
         let cancel_clock = RequestClock::new();
@@ -2600,6 +2680,7 @@ impl Editor {
                     let _ = tx.send_blocking(ExportEvent::Finished(Ok(ExportOutcome::Cancelled)));
                     return;
                 };
+                request.photo_seed = uploaded.fingerprint;
                 let result = export::export_photo(
                     &gpu.device,
                     &gpu.queue,
@@ -4447,7 +4528,8 @@ impl Editor {
                     .child(self.control(Param::Grain).clone()),
             )
             .child(tone_section)
-            .child(print_section);
+            .child(print_section)
+            .child(self.render_border_section(cx));
 
         InstrumentSurface::panel()
             .flex()
@@ -4662,6 +4744,141 @@ impl Editor {
             |editor, window, cx| editor.on_print_surface(PrintSurface::default(), window, cx),
             cx,
         )
+    }
+
+    /// 右栏末尾“边框”节（`docs/specs/border.md`）：5 档样式分段胶囊，按样式按需展开宽度、纸色与内黑边。
+    fn render_border_section(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let border = self
+            .document
+            .as_ref()
+            .map(|doc| doc.state().border.clone())
+            .unwrap_or_default();
+        let style_idx = BorderStyle::ALL
+            .iter()
+            .position(|s| *s == border.style)
+            .unwrap_or(0);
+        let style_switch = BorderStyle::ALL.iter().fold(
+            PillSwitch::new("border-style", style_idx, t!("inspector.border_style")),
+            |switch, s| {
+                let (label, description) = border_style_text(*s);
+                switch.option(label, description)
+            },
+        );
+        let style_row = self.render_switch_row(
+            SwitchRow {
+                id: "border-style-label",
+                label: t!("inspector.border_style").into(),
+                tooltip: t!("inspector.border_style_tooltip").into(),
+                value: border_style_text(border.style).0,
+                modified: border.style != BorderStyle::default(),
+            },
+            style_switch,
+            |editor, index, window, cx| editor.on_border_style(BorderStyle::ALL[index], window, cx),
+            |editor, window, cx| editor.on_border_style(BorderStyle::default(), window, cx),
+            cx,
+        );
+
+        let mut section = PanelSection::new(t!("inspector.border"))
+            .divided()
+            .collapsible(
+                "toggle-section-border",
+                self.section_border_open,
+                cx.listener(|this, _, _, cx| {
+                    this.section_border_open = !this.section_border_open;
+                    cx.notify();
+                }),
+            );
+        if self.border_section_modified() {
+            section = section.trailing(
+                Button::new("reset-border-section")
+                    .ghost()
+                    .xsmall()
+                    .compact()
+                    .icon(studio_icon(LucideIcon::RotateCcw).size(px(11.0)))
+                    .accessibility_label(t!("command.reset_section"))
+                    .tooltip(t!("command.reset_section"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.reset_border_section(window, cx);
+                    })),
+            );
+        }
+
+        let section = section
+            .child(style_row)
+            .when(border.style.supports_width(), |section| {
+                section.child(self.control(Param::BorderWidth).clone())
+            });
+
+        if border.style == BorderStyle::Paper {
+            let tone_idx = PaperBorderTone::ALL
+                .iter()
+                .position(|t| *t == border.paper_tone)
+                .unwrap_or(0);
+            let tone_switch = PaperBorderTone::ALL.iter().fold(
+                PillSwitch::new(
+                    "border-paper-tone",
+                    tone_idx,
+                    t!("inspector.border_paper_tone"),
+                ),
+                |switch, tone| {
+                    let (label, description) = paper_border_tone_text(*tone);
+                    switch.option(label, description)
+                },
+            );
+            let tone_row = self.render_switch_row(
+                SwitchRow {
+                    id: "border-paper-tone-label",
+                    label: t!("inspector.border_paper_tone").into(),
+                    tooltip: t!("inspector.border_paper_tone_tooltip").into(),
+                    value: paper_border_tone_text(border.paper_tone).0,
+                    modified: border.paper_tone != PaperBorderTone::default(),
+                },
+                tone_switch,
+                |editor, index, window, cx| {
+                    editor.on_border_paper_tone(PaperBorderTone::ALL[index], window, cx)
+                },
+                |editor, window, cx| {
+                    editor.on_border_paper_tone(PaperBorderTone::default(), window, cx)
+                },
+                cx,
+            );
+
+            let inner_idx = usize::from(border.inner_black);
+            let inner_switch = PillSwitch::new(
+                "border-inner-black",
+                inner_idx,
+                t!("inspector.border_inner_black"),
+            )
+            .option(
+                t!("inspector.border_off"),
+                t!("inspector.border_inner_black_tooltip"),
+            )
+            .option(
+                t!("inspector.border_on"),
+                t!("inspector.border_inner_black_tooltip"),
+            );
+            let inner_row = self.render_switch_row(
+                SwitchRow {
+                    id: "border-inner-black-label",
+                    label: t!("inspector.border_inner_black").into(),
+                    tooltip: t!("inspector.border_inner_black_tooltip").into(),
+                    value: if border.inner_black {
+                        t!("inspector.border_on").into()
+                    } else {
+                        t!("inspector.border_off").into()
+                    },
+                    modified: !border.inner_black,
+                },
+                inner_switch,
+                |editor, index, window, cx| editor.on_border_inner_black(index != 0, window, cx),
+                |editor, window, cx| editor.on_border_inner_black(true, window, cx),
+                cx,
+            );
+
+            section.child(tone_row).child(inner_row)
+        } else {
+            section
+        }
     }
 
     /// 底部照片条面板（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + CNC 竖缝 + 右横向异步缩略图条。
@@ -5184,6 +5401,50 @@ fn print_surface_text(surface: PrintSurface) -> (SharedString, SharedString) {
         PrintSurface::Matte => (
             t!("inspector.surface_matte"),
             t!("inspector.surface_matte_tooltip"),
+        ),
+    };
+    (label.into(), description.into())
+}
+
+fn border_style_text(style: BorderStyle) -> (SharedString, SharedString) {
+    let (label, description) = match style {
+        BorderStyle::None => (
+            t!("inspector.border_none"),
+            t!("inspector.border_none_tooltip"),
+        ),
+        BorderStyle::Strip => (
+            t!("inspector.border_strip"),
+            t!("inspector.border_strip_tooltip"),
+        ),
+        BorderStyle::Carrier => (
+            t!("inspector.border_carrier"),
+            t!("inspector.border_carrier_tooltip"),
+        ),
+        BorderStyle::Paper => (
+            t!("inspector.border_paper"),
+            t!("inspector.border_paper_tooltip"),
+        ),
+        BorderStyle::Slide => (
+            t!("inspector.border_slide"),
+            t!("inspector.border_slide_tooltip"),
+        ),
+    };
+    (label.into(), description.into())
+}
+
+fn paper_border_tone_text(tone: PaperBorderTone) -> (SharedString, SharedString) {
+    let (label, description) = match tone {
+        PaperBorderTone::WarmWhite => (
+            t!("inspector.border_tone_warm"),
+            t!("inspector.border_tone_warm_tooltip"),
+        ),
+        PaperBorderTone::White => (
+            t!("inspector.border_tone_white"),
+            t!("inspector.border_tone_white_tooltip"),
+        ),
+        PaperBorderTone::Black => (
+            t!("inspector.border_tone_black"),
+            t!("inspector.border_tone_black_tooltip"),
         ),
     };
     (label.into(), description.into())

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
 use anyhow::{Context as _, Result, bail};
+use spektrum_core::border;
 use spektrum_core::chain::{self, EXPORT_TILE_SIZE};
 use spektrum_core::edit::EditState;
 use spektrum_core::export_encode::ExportSpace;
@@ -33,6 +34,8 @@ pub struct ExportRequest {
     /// 印放介质名称；彩色正片（反转片）直扫时为 `None`，EXIF 不写印放字段。
     pub paper_name: Option<String>,
     pub exif: ExifData,
+    /// 照片像素指纹（用于胶片边框帧号、DX 码与手锉毛边全自动确定性生成）。
+    pub photo_seed: u32,
 }
 
 /// 导出进度。
@@ -94,11 +97,15 @@ pub fn export_photo_with_tile_size(
         );
     }
 
-    let full_size = Size::new(photo_texture.width(), photo_texture.height());
+    let photo_size = Size::new(photo_texture.width(), photo_texture.height());
+    let full_size =
+        border::compute_layout(photo_size, request.state.film.frame, &request.state.border)
+            .canvas_size;
     let depth = request.format.bit_depth();
     let mut scheduler = chain::export_scheduler(device, library, request.space, depth);
     let gpu = Gpu { device, queue };
     scheduler.set_photo(gpu, photo_texture, color_space);
+    scheduler.set_photo_seed(request.photo_seed);
 
     let seq = cancel_clock.issue();
     let total_tiles = full_size.width.div_ceil(tile_size) * full_size.height.div_ceil(tile_size);
@@ -554,6 +561,7 @@ mod tests {
             color_space: SourceColorSpace::srgb(),
             color_source: ColorSource::AssumedSrgb,
             exif: sample_exif(),
+            fingerprint: 0,
         };
 
         // 1. 分块 JPEG 8 位（Display P3），tile_size=16 → 3×2 = 6 块。
@@ -568,6 +576,7 @@ mod tests {
             film_name: "Kodak Portra 400".into(),
             paper_name: Some("Kodak Portra Endura".into()),
             exif: photo.exif.clone(),
+            photo_seed: photo.fingerprint,
         };
         let mut last = None;
         let outcome = super::export_photo_with_tile_size(
@@ -607,6 +616,7 @@ mod tests {
             film_name: "Kodak Portra 400".into(),
             paper_name: Some("Kodak Portra Endura".into()),
             exif: photo.exif.clone(),
+            photo_seed: photo.fingerprint,
         };
         let outcome = super::export_photo_with_tile_size(
             device,

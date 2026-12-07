@@ -958,6 +958,246 @@ inspector:
     de: "Mattpapier: 95 % Papierweiß-Reflexion, 2,5 % diffuses Oberflächenstreulicht, leicht angehobenes Schwarz wie im Bildband"
     es: "Papel mate: 95% reflectancia de base, 2,5% reflejo difuso superficial, negros suavemente levantados de libro de arte"
     ja: マット印画紙：紙白反射率 95%、第一表面拡散フレア 2.5%、黒が柔らかく浮く写真集の質感
+  border:
+    zh-CN: 边框
+    en: Border
+    ko: 프레임
+    ru: Рамка
+    de: Rahmen
+    es: Marco
+    ja: フレーム
+  border_style:
+    zh-CN: 样式
+    en: Style
+    ko: 스타일
+    ru: Стиль
+    de: Stil
+    es: Estilo
+    ja: スタイル
+  border_style_tooltip:
+    zh-CN: 外扩胶片与暗房实体边框（100% 保留原图构图不裁切；双击复位为无边框）
+    en: "Outer film and darkroom borders (preserves 100% of the image without cropping; double-click to reset)"
+    ko: 외곽 필름 및 암실 프레임(원본 구도를 100% 유지하며 크롭하지 않음; 더블 클릭하여 초기화)
+    ru: Внешняя рамка плёнки и фотолаборатории (сохраняет 100% кадра без обрезки; двойной клик сбрасывает)
+    de: Äußerer Film- und Dunkelkammerrahmen (erhält 100 % des Bildes ohne Beschnitt; Doppelklick setzt zurück)
+    es: Marco exterior de película y cuarto oscuro (conserva el 100% de la imagen sin recortar; doble clic para restablecer)
+    ja: 外側拡張フィルム＆暗室フレーム（元画像を 100% トリミングせず保持、ダブルクリックでリセット）
+  border_none:
+    zh-CN: 无
+    en: None
+    ko: 없음
+    ru: Нет
+    de: Ohne
+    es: Sin
+    ja: なし
+  border_none_tooltip:
+    zh-CN: 不添加胶片边框
+    en: No border
+    ko: 프레임 없음
+    ru: Без рамки
+    de: Kein Rahmen
+    es: Sin marco
+    ja: フレームなし
+  border_strip:
+    zh-CN: 片边
+    en: Strip
+    ko: 필름
+    ru: Плёнка
+    de: Streifen
+    es: Tira
+    ja: フィルム
+  border_strip_tooltip:
+    zh-CN: 胶片片基与边码（随画幅自动切换 135 双排齿孔、120 中画幅双 V 缺口或 Super 16 单排电影齿孔）
+    en: "Film rebate and edge markings (adapts to 135 sprockets, 120 notches, or Super 16 single-perf)"
+    ko: 필름 베이스 및 가장자리 인쇄(포맷에 따라 135 퍼포레이션, 120 중형 노치, Super 16 단면 퍼포레이션 자동 연동)
+    ru: Перфорация и краевые надписи плёнки (автоматически под формат 135, 120 или Super 16)
+    de: Filmsteg und Randbeschriftung (passt sich automatisch an 135, 120 oder Super 16 an)
+    es: Borde de película y marcas laterales (se adapta automáticamente a 135, 120 o Super 16)
+    ja: フィルムベースとエッジ印字（フォーマットに応じ 135 パーフォレーション・120 ノッチ・Super 16 片側パーフォレーションを自動切替）
+  border_carrier:
+    zh-CN: 片夹
+    en: Carrier
+    ko: 캐리어
+    ru: Рамка
+    de: Bühne
+    es: Negativo
+    ja: キャリア
+  border_carrier_tooltip:
+    zh-CN: 暗房放大机手工锉边负片夹黑边（自然毛边与光学微柔羽化）
+    en: Filed darkroom enlarger carrier black border with organic edges
+    ko: 암실 확대기 네거티브 캐리어 블랙 보더(자연스러운 거친 테두리와 부드러운 페더링)
+    ru: Чёрная рамка прижимного держателя увеличителя с мягким неровным краем
+    de: Gefeilter Dunkelkammer-Negativbühnenrahmen mit organischer Kante
+    es: Marco negro de portanegativos limado en cuarto oscuro con bordes orgánicos
+    ja: 暗室引き伸ばし機ネガキャリアの黒縁（手仕上げの自然な毛羽立ちと柔らかなフェザリング）
+  border_paper:
+    zh-CN: 相纸
+    en: Paper
+    ko: 인화지
+    ru: Бумага
+    de: Papier
+    es: Papel
+    ja: 印画紙
+  border_paper_tooltip:
+    zh-CN: 暗房画廊相纸留白（纤维纸基微纹与视觉重心底边，可选叠内细黑边）
+    en: Gallery photo paper mat with subtle fiber texture and optional inner black rebate
+    ko: 갤러리 인화지 여백(섬유 질감과 시각적 하단 무게감, 내부 검은 테두리 선택 가능)
+    ru: Галерейное паспарту фотобумаги с текстурой волокон и опциональной тонкой чёрной каймой
+    de: Galerie-Fotopapierrand mit feiner Faserstruktur und optionalem schwarzem Innenrand
+    es: Margen de papel fotográfico de galería con textura fibrosa y borde negro interior opcional
+    ja: ギャラリー印画紙マット（繊維の微細質感と視覚重心バランス、細い黒縁の重ね掛け対応）
+  border_slide:
+    zh-CN: 幻灯
+    en: Slide
+    ko: 슬라이드
+    ru: Слайд
+    de: Dia
+    es: Diapo
+    ja: スライド
+  border_slide_tooltip:
+    zh-CN: 反转片硬卡纸幻灯片装裱框（45° 斜切卡纸斜面、片窗投影与油墨编号）
+    en: Cardboard slide mount with 45-degree beveled window and stamped frame number
+    ko: 리버설 필름 슬라이드 마운트(45° 경사 창과 압인 프레임 번호)
+    ru: Картонная слайд-рамка со скошенным окном 45° и штампом номера кадра
+    de: Karton-Diarahmen mit 45°-Schrägschnittfenster und gestempelter Bildnummer
+    es: Montura de diapositiva de cartón con bisel de 45° y número estampado
+    ja: リバーサル用スライドマウント（45° ベベル窓とスタンプ印字フレーム番号）
+  border_width:
+    zh-CN: 宽度
+    en: Width
+    ko: 너비
+    ru: Ширина
+    de: Breite
+    es: Ancho
+    ja: 幅
+  border_width_full:
+    zh-CN: 边框宽度
+    en: Border width
+    ko: 프레임 너비
+    ru: Ширина рамки
+    de: Rahmenbreite
+    es: Ancho del marco
+    ja: フレーム幅
+  border_width_tooltip:
+    zh-CN: 边框宽度倍率（0.50–2.00，双击复位为 1.00；胶片片边按物理胶片比例锁定）
+    en: "Border width multiplier (0.50–2.00, double-click to reset; film strip uses fixed physical proportions)"
+    ko: 프레임 너비 배율(0.50–2.00, 더블 클릭 시 1.00 초기화; 필름 베이스는 물리 비율 고정)
+    ru: Множитель ширины рамки (0,50–2,00, двойной клик сбрасывает на 1,00; у плёнки пропорции фиксированы)
+    de: Rahmenbreiten-Faktor (0,50–2,00, Doppelklick setzt auf 1,00 zurück; Filmstreifen nutzt feste Proportionen)
+    es: Multiplicador de ancho del marco (0,50–2,00, doble clic restablece a 1,00; la tira usa proporciones físicas fijas)
+    ja: フレーム幅倍率（0.50–2.00、ダブルクリックで 1.00 にリセット。フィルムは物理比率固定）
+  border_narrow:
+    zh-CN: 窄
+    en: Narrow
+    ko: 좁게
+    ru: Узкая
+    de: Schmal
+    es: Estrecho
+    ja: 狭く
+  border_wide:
+    zh-CN: 宽
+    en: Wide
+    ko: 넓게
+    ru: Широкая
+    de: Breit
+    es: Ancho
+    ja: 広く
+  border_paper_tone:
+    zh-CN: 纸色
+    en: Paper tone
+    ko: 용지 색상
+    ru: Тон бумаги
+    de: Papierton
+    es: Tono de papel
+    ja: 紙色
+  border_paper_tone_tooltip:
+    zh-CN: 相纸留白的纸基色调（暖白、纯白或暗房深炭黑；双击复位为暖白）
+    en: Paper mat tone (Warm white, White, or Darkroom black; double-click to reset)
+    ko: 인화지 여백 색상(따뜻한 백색, 순백, 암실 블랙; 더블 클릭하여 초기화)
+    ru: Оттенок фотобумаги (тёплый белый, белый или чёрный; двойной клик сбрасывает)
+    de: Ton des Papierrands (Warmweiß, Weiß oder Schwarz; Doppelklick setzt zurück)
+    es: Tono del papel (Blanco cálido, Blanco o Negro; doble clic para restablecer)
+    ja: 印画紙マットの紙基色（ウォーム白・ホワイト・暗室ブラック、ダブルクリックでリセット）
+  border_tone_warm:
+    zh-CN: 暖白
+    en: Warm
+    ko: 웜화이트
+    ru: Тёплый
+    de: Warm
+    es: Cálido
+    ja: 暖白
+  border_tone_warm_tooltip:
+    zh-CN: 经典 Baryta 纤维暖白相纸（94% 反射率微暖纸基）
+    en: Classic warm fiber baryta paper base
+    ko: 클래식 웜톤 바리타 섬유 인화지
+    ru: Классическая тёплая баритовая фотобумага
+    de: Klassisches warmweißes Baryt-Faserpapier
+    es: Papel baritado de fibra blanco cálido clásico
+    ja: クラシックなバライタ繊維の暖白紙基
+  border_tone_white:
+    zh-CN: 纯白
+    en: White
+    ko: 화이트
+    ru: Белый
+    de: Weiß
+    es: Blanco
+    ja: 純白
+  border_tone_white_tooltip:
+    zh-CN: 中性洁白相纸纸基
+    en: Neutral clean white photo paper base
+    ko: 중성 순백 인화지
+    ru: Нейтральная белая фотобумага
+    de: Neutralweißes Fotopapier
+    es: Papel fotográfico blanco neutro
+    ja: ニュートラルな白の印画紙
+  border_tone_black:
+    zh-CN: 暗黑
+    en: Black
+    ko: 블랙
+    ru: Чёрный
+    de: Schwarz
+    es: Negro
+    ja: 黒
+  border_tone_black_tooltip:
+    zh-CN: 暗房深炭黑装裱卡纸
+    en: Darkroom charcoal black mat board
+    ko: 암실 차콜 블랙 매트 보드
+    ru: Тёмный угольно-чёрный картон
+    de: Dunkelkammer-Anthrazit-Passepartout
+    es: Paspartú negro carbón de cuarto oscuro
+    ja: 暗室チャコールブラックの台紙
+  border_inner_black:
+    zh-CN: 内黑边
+    en: Inner rebate
+    ko: 내부 흑선
+    ru: Чёрная кайма
+    de: Innenrand
+    es: Borde negro
+    ja: 内黒縁
+  border_inner_black_tooltip:
+    zh-CN: 在相纸白边内侧叠加经典的暗房手工锉边细黑线
+    en: Add a classic filed darkroom black rebate inside the paper mat
+    ko: 인화지 여백 안쪽에 클래식한 암실 네거티브 캐리어 흑선을 추가합니다
+    ru: Добавить классическую тонкую чёрную кайму внутри поля бумаги
+    de: Klassischen gefeilten schwarzen Innenrand innerhalb des Papierrands hinzufügen
+    es: Añade un fino borde negro clásico de cuarto oscuro dentro del margen de papel
+    ja: 印画紙余白の内側にクラシックな暗室手仕上げの細い黒縁を重ねます
+  border_off:
+    zh-CN: "关"
+    en: "Off"
+    ko: "끔"
+    ru: "Выкл"
+    de: "Aus"
+    es: "No"
+    ja: "オフ"
+  border_on:
+    zh-CN: "开"
+    en: "On"
+    ko: "켬"
+    ru: "Вкл"
+    de: "An"
+    es: "Sí"
+    ja: "オン"
   lens_filter:
     zh-CN: 镜头滤镜
     en: Lens Filter

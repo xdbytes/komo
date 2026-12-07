@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::*;
+use spektrum_core::border;
 use spektrum_core::edit::EditState;
 use spektrum_core::pipeline::Size;
 use spektrum_core::schedule::{Phase, RenderRegion};
@@ -250,6 +251,15 @@ impl PreviewPane {
         self.fit_padding_px = padding_px.max(0.0);
     }
 
+    /// 当前含边框后的画布满分辨率尺寸（无边框时即原图尺寸）。
+    fn canvas_size(&self) -> Option<Size> {
+        let (_, photo_size) = self.photo?;
+        Some(
+            border::compute_layout(photo_size, self.state.film.frame, &self.state.border)
+                .canvas_size,
+        )
+    }
+
     /// 换照片，按 `state` 显示，回到适应视口模式并居中。
     pub fn open(&mut self, photo: Photo, state: EditState, cx: &mut Context<Self>) {
         self.next_photo += 1;
@@ -257,9 +267,11 @@ impl PreviewPane {
         self.zoom = ZoomMode::Fit;
         self.pan_offset = (0.0, 0.0);
         self.drag_pan = None;
+        let canvas =
+            border::compute_layout(photo.size, state.film.frame, &state.border).canvas_size;
         self.scale = self
             .viewport
-            .map(|vp| self.fit_scale_in(photo.size, vp))
+            .map(|vp| self.fit_scale_in(canvas, vp))
             .unwrap_or(1.0);
         self.photo = Some((self.next_photo, photo.size));
         self.state = state;
@@ -310,14 +322,14 @@ impl PreviewPane {
 
     /// 当前实际显示倍率百分比（如 `100` 表示 100% 物理 1:1）；无照片时为 `None`。
     pub fn zoom_percent(&self) -> Option<u32> {
-        let (_, source) = self.photo?;
+        let source = self.canvas_size()?;
         let s = self.effective_scale(source);
         Some((s * 100.0).round().max(1.0) as u32)
     }
 
     /// 复位到「适应视口」并居中。
     pub fn set_zoom_fit(&mut self, cx: &mut Context<Self>) {
-        let Some((_, source)) = self.photo else {
+        let Some(source) = self.canvas_size() else {
             return;
         };
         self.zoom = ZoomMode::Fit;
@@ -361,7 +373,7 @@ impl PreviewPane {
 
     /// 以视口中心为锚点按倍率阶梯缩放（供 `⌘+` / `⌘-` 使用）。
     pub fn zoom_step(&mut self, factor: f64, cx: &mut Context<Self>) {
-        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
+        let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) else {
             return;
         };
         if !factor.is_finite() || (factor - 1.0).abs() < 1e-5 {
@@ -389,7 +401,7 @@ impl PreviewPane {
 
     /// 当前是否允许平移画布：仅在非 Fit 状态且画面宽高至少有一侧超出视口时可平移。
     pub fn can_pan(&self) -> bool {
-        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
+        let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) else {
             return false;
         };
         if self.zoom == ZoomMode::Fit {
@@ -404,6 +416,14 @@ impl PreviewPane {
     /// 按 `state` 显示：拖动中发 [`Phase::Interactive`]，松手、撤销、重做发 [`Phase::Settled`]。
     pub fn show(&mut self, state: EditState, phase: Phase) {
         self.state = state;
+        if let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) {
+            if self.zoom == ZoomMode::Fit {
+                self.scale = self.fit_scale_in(source, viewport);
+                self.pan_offset = (0.0, 0.0);
+            } else {
+                self.pan_offset = clamp_pan_offset(source, viewport, self.scale, self.pan_offset);
+            }
+        }
         self.request(phase);
     }
 
@@ -416,7 +436,7 @@ impl PreviewPane {
     /// 照片在视口里占的物理像素尺寸；还没有照片或还没布局时为 `None`。
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn display_size(&self) -> Option<Size> {
-        let (_, photo) = self.photo?;
+        let photo = self.canvas_size()?;
         Some(self.fit_rect_in(photo, self.viewport?).size)
     }
 
@@ -525,7 +545,7 @@ impl PreviewPane {
         let first = self.viewport.is_none();
         self.viewport = Some(viewport);
         self.dpr = dpr.max(0.5);
-        if let Some((_, source)) = self.photo {
+        if let Some(source) = self.canvas_size() {
             if self.zoom == ZoomMode::Fit {
                 self.scale = self.fit_scale_in(source, viewport);
                 self.pan_offset = (0.0, 0.0);
@@ -544,7 +564,8 @@ impl PreviewPane {
     }
 
     fn make_request(&self, phase: Phase) -> Option<PreviewRequest> {
-        let (photo, source) = self.photo?;
+        let (photo, _) = self.photo?;
+        let source = self.canvas_size()?;
         let viewport = self.viewport?;
         if viewport.width == 0 || viewport.height == 0 {
             return None;
@@ -584,8 +605,8 @@ impl PreviewPane {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let (Some((_, source)), Some(viewport), Some(bounds)) =
-            (self.photo, self.viewport, self.bounds)
+        let (Some(source), Some(viewport), Some(bounds)) =
+            (self.canvas_size(), self.viewport, self.bounds)
         else {
             return;
         };
@@ -621,7 +642,7 @@ impl PreviewPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
+        let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) else {
             return;
         };
         match event.delta {
@@ -675,7 +696,7 @@ impl PreviewPane {
         if event.button != MouseButton::Left {
             return;
         }
-        let Some((_, source)) = self.photo else {
+        let Some(source) = self.canvas_size() else {
             return;
         };
         if event.click_count >= 2 {
@@ -737,7 +758,7 @@ impl PreviewPane {
             cx.notify();
             return;
         }
-        let (Some((_, source)), Some(viewport)) = (self.photo, self.viewport) else {
+        let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) else {
             return;
         };
         let dpr = f64::from(window.scale_factor());
@@ -767,8 +788,8 @@ impl PreviewPane {
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) {
-        let (Some(current), Some((_, source)), Some(viewport)) =
-            (&self.current, self.photo, self.viewport)
+        let (Some(current), Some(source), Some(viewport)) =
+            (&self.current, self.canvas_size(), self.viewport)
         else {
             return;
         };
@@ -776,10 +797,11 @@ impl PreviewPane {
         let dpr = f64::from(window.scale_factor());
 
         // 按当前相机位姿与该帧对应的源图区域精确落位：
-        // - `ZoomMode::Fit` 且整幅帧时，走与 `fit_photo` 逐像素一致的整数对齐（保障基准测试）；
+        // - `ZoomMode::Fit` 且整幅帧时，按该帧自身像素宽高比适应视口（切换边框时 1 帧过渡期也不拉伸）；
         // - 其余状态按浮点相机精确映射，旧帧在拖拽/缩放未完成时依然严丝合缝，绝不跳动。
         let image_bounds = if self.zoom == ZoomMode::Fit && frame.region.is_none() {
-            let rect = self.fit_rect_in(source, viewport);
+            let frame_aspect_size = Size::new(frame.size.0.max(1), frame.size.1.max(1));
+            let rect = self.fit_rect_in(frame_aspect_size, viewport);
             Bounds::new(
                 point(
                     bounds.origin.x + px((f64::from(rect.offset.0) / dpr) as f32),

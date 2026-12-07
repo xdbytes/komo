@@ -13,8 +13,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use spektrum_core::border;
 use spektrum_core::chain::{self, EXPORT_TILE_SIZE};
-use spektrum_core::display_encode::{ChannelOrder, DisplayEncoder, DisplaySpace};
+use spektrum_core::display_encode::{ChannelOrder, DisplaySpace};
 use spektrum_core::edit::{self, EditState, History, NEGATIVE_EXPOSURE};
 use spektrum_core::export_encode::ExportSpace;
 use spektrum_core::film::{self, FilmLibrary, FilmStock, StockGallery};
@@ -32,9 +33,9 @@ use crate::protocol::{
     HistogramDto, HistorySnapshotDto, IncomingRawMeta, ParamSpecsDto, PhotoMetaDto, TomlLoadDto,
     export_exif_recipe_names, is_raw_candidate, parse_toml_outcome,
 };
-use crate::viewport::{
-    ViewTransform, fit_scale, fit_viewport_size, full_view_blit, full_view_display, visible_rects,
-};
+use crate::viewport::{ViewTransform, fit_scale, full_view_blit, full_view_display, visible_rects};
+
+type RenderViewOutput = (wgpu::Texture, BlitRect, u32, u32, Option<[u32; 4]>);
 
 const AUTO_EXPOSURE_MAX_SIDE: u32 = 512;
 
@@ -111,6 +112,8 @@ struct PendingRaw {
     texture: wgpu::Texture,
     /// 已写入的像素数（各块不重叠，到齐时等于宽 × 高）。
     covered: u64,
+    /// 与桌面 `photo_fingerprint_u8` 逐位对齐的 64 个均匀采样字节（按整图字节偏移落槽，与分带到达顺序无关）。
+    fp_samples: [u8; 64],
     upload_ms: f64,
 }
 
@@ -122,6 +125,8 @@ struct LoadedPhoto {
     exif: ExifData,
     /// RAW 的 8 位内嵌预览（真 RAW 装入时淡入替换它）。
     is_embedded_preview: bool,
+    /// 基于原图尺寸与像素均匀抽样的跨端确定性 32 位指纹（用于边框帧号与毛边）。
+    fingerprint: u32,
 }
 
 /// 最近一次上屏用的结果纹理与落位（换图淡入时据此拍快照）。
@@ -530,10 +535,6 @@ pub struct WebEngine {
     thumb_photo_gen: u64,
     thumb_states: Vec<EditState>,
     thumb_target_size: Size,
-    original_display: DisplayEncoder,
-    original_input: Option<InputTransform>,
-    original_linear_tex: Option<wgpu::Texture>,
-    original_out_tex: Option<wgpu::Texture>,
     photo: Option<LoadedPhoto>,
     pending_raw: Option<PendingRaw>,
     photo_gen: u64,
@@ -749,7 +750,6 @@ impl WebEngine {
             display_space,
             ChannelOrder::Rgba,
         );
-        let original_display = DisplayEncoder::new(&device, display_space, ChannelOrder::Rgba);
 
         let device_limits = device.limits();
         let initial_state = EditState::default();
@@ -773,10 +773,6 @@ impl WebEngine {
             thumb_photo_gen: 0,
             thumb_states: Vec::new(),
             thumb_target_size: Size::new(1, 1),
-            original_display,
-            original_input: None,
-            original_linear_tex: None,
-            original_out_tex: None,
             photo: None,
             pending_raw: None,
             photo_gen: 0,
@@ -897,12 +893,14 @@ impl WebEngine {
             skipped_opcodes: 0,
         };
 
+        let fingerprint = border::photo_fingerprint_u8(decoded.size, &decoded.pixels);
         self.install_photo(LoadedPhoto {
             size: decoded.size,
             texture,
             color_space: decoded.color_space,
             exif: decoded.exif,
             is_embedded_preview: false,
+            fingerprint,
         });
 
         serde_json::to_string(&meta)
@@ -951,12 +949,14 @@ impl WebEngine {
             skipped_opcodes: 0,
         };
 
+        let fingerprint = border::photo_fingerprint_u8(size, rgba.as_raw());
         self.install_photo(LoadedPhoto {
             size,
             texture,
             color_space: SourceColorSpace::srgb(),
             exif,
             is_embedded_preview: true,
+            fingerprint,
         });
 
         let json = serde_json::to_string(&meta)
@@ -1011,6 +1011,7 @@ impl WebEngine {
             color_space,
             texture,
             covered: 0,
+            fp_samples: [0u8; 64],
             upload_ms: performance_now() - t0,
         });
         Ok(())
@@ -1055,6 +1056,25 @@ impl WebEngine {
             [x, y, width, height],
             pixels_rgba16,
         );
+        // 抽取落在当前块内的整图 64 点指纹样本（与整图 `photo_fingerprint_u8` 逐位一致）
+        let full_w = pending.meta.width as usize;
+        let full_h = pending.meta.height as usize;
+        let bpp = PixelFormat::Rgba16.bytes_per_pixel();
+        let total_bytes = full_w * full_h * bpp;
+        if total_bytes > 0 {
+            let step = (total_bytes / 64).max(1);
+            for (i, slot) in pending.fp_samples.iter_mut().enumerate() {
+                let global_byte = (i * step).min(total_bytes - 1);
+                let pixel_idx = global_byte / bpp;
+                let gx = (pixel_idx % full_w) as u32;
+                let gy = (pixel_idx / full_w) as u32;
+                if gx >= x && gx < x + width && gy >= y && gy < y + height {
+                    let local_off =
+                        (((gy - y) * width + (gx - x)) as usize) * bpp + (global_byte % bpp);
+                    *slot = pixels_rgba16.get_index(local_off as u32);
+                }
+            }
+        }
         pending.covered += u64::from(width) * u64::from(height);
         pending.upload_ms += performance_now() - t0;
         Ok(())
@@ -1102,12 +1122,15 @@ impl WebEngine {
         if self.photo.as_ref().is_some_and(|p| p.is_embedded_preview) {
             self.begin_crossfade();
         }
+        let raw_size = Size::new(incoming.width, incoming.height);
+        let fingerprint = border::photo_fingerprint_u8(raw_size, &pending.fp_samples);
         self.install_photo(LoadedPhoto {
-            size: Size::new(incoming.width, incoming.height),
+            size: raw_size,
             texture: pending.texture,
             color_space: pending.color_space,
             exif: incoming.exif,
             is_embedded_preview: false,
+            fingerprint,
         });
 
         serde_json::to_string(&meta)
@@ -1276,9 +1299,7 @@ impl WebEngine {
         };
         self.scheduler
             .set_photo(gpu, loaded.texture.clone(), &loaded.color_space);
-        self.original_input = Some(InputTransform::new(&self.device, &loaded.color_space));
-        self.original_linear_tex = None;
-        self.original_out_tex = None;
+        self.scheduler.set_photo_seed(loaded.fingerprint);
         self.photo = Some(loaded);
         self.photo_gen = self.photo_gen.wrapping_add(1);
     }
@@ -1425,8 +1446,13 @@ impl WebEngine {
             return Ok(r#"{"rendered":false}"#.to_string());
         };
         let photo_size = photo.size;
-        let photo_texture = photo.texture.clone();
         let photo_color_space = photo.color_space.clone();
+        let canvas_photo_size = border::compute_layout(
+            photo_size,
+            self.preview_state.film.frame,
+            &self.preview_state.border,
+        )
+        .canvas_size;
 
         let canvas_w = self.surface_config.width.max(1);
         let canvas_h = self.surface_config.height.max(1);
@@ -1436,29 +1462,39 @@ impl WebEngine {
             Phase::Settled
         };
         let view = self.resolve_view(
-            photo_size, canvas_w, canvas_h, zoom_mode, scale, pan_x, pan_y,
+            canvas_photo_size,
+            canvas_w,
+            canvas_h,
+            zoom_mode,
+            scale,
+            pan_x,
+            pan_y,
         );
 
         let t0 = performance_now();
-        let (out_texture, blit_rect, render_w, render_h) = if compare_original {
+        let (out_texture, blit_rect, render_w, render_h, hist_rect) = if compare_original {
             self.full_frame = None;
-            self.render_original_texture(
-                &photo_texture,
+            let Some(res) = self.render_original_texture(
                 &photo_color_space,
-                photo_size,
+                canvas_photo_size,
                 canvas_w,
                 canvas_h,
                 view,
-            )
+            ) else {
+                return Ok(r#"{"rendered":false}"#.to_string());
+            };
+            res
         } else if view.scale >= REGION_RENDER_THRESHOLD {
             self.full_frame = None;
-            let Some(res) = self.render_region_view(photo_size, canvas_w, canvas_h, phase, view)
+            let Some(res) =
+                self.render_region_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
             else {
                 return Ok(r#"{"rendered":false}"#.to_string());
             };
             res
         } else {
-            let Some(res) = self.render_full_view(photo_size, canvas_w, canvas_h, phase, view)
+            let Some(res) =
+                self.render_full_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
             else {
                 return Ok(r#"{"rendered":false}"#.to_string());
             };
@@ -1516,8 +1552,13 @@ impl WebEngine {
                     device: &self.device,
                     queue: &self.queue,
                 };
-                self.histogram
-                    .record(gpu, &mut encoder, &out_texture, ChannelOrder::Rgba);
+                self.histogram.record_in_rect(
+                    gpu,
+                    &mut encoder,
+                    &out_texture,
+                    ChannelOrder::Rgba,
+                    hist_rect,
+                );
                 encoder.copy_buffer_to_buffer(
                     self.histogram.output_buffer(),
                     0,
@@ -1593,7 +1634,7 @@ impl WebEngine {
         canvas_h: u32,
         phase: Phase,
         view: ViewTransform,
-    ) -> Option<(wgpu::Texture, BlitRect, u32, u32)> {
+    ) -> Option<RenderViewOutput> {
         let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
         let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
 
@@ -1635,7 +1676,7 @@ impl WebEngine {
         };
         let rw = rendered.texture.width();
         let rh = rendered.texture.height();
-        Some((rendered.texture, rect, rw, rh))
+        Some((rendered.texture, rect, rw, rh, None))
     }
 
     /// 倍率 `< REGION_RENDER_THRESHOLD`：渲染整幅（照片整张在画布内时按实际显示尺寸，否则按适应画布的尺寸，
@@ -1647,7 +1688,7 @@ impl WebEngine {
         canvas_h: u32,
         phase: Phase,
         view: ViewTransform,
-    ) -> Option<(wgpu::Texture, BlitRect, u32, u32)> {
+    ) -> Option<RenderViewOutput> {
         let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
         let (display, actual_size) = full_view_display(photo_size, canvas_w, canvas_h, view.scale);
 
@@ -1663,8 +1704,10 @@ impl WebEngine {
                     f.display == display && f.phase == Phase::Settled
                 }
         });
-        let texture = if reusable {
-            self.full_frame.as_ref().map(|f| f.texture.clone())?
+        let (texture, image_rect) = if reusable {
+            self.full_frame
+                .as_ref()
+                .map(|f| (f.texture.clone(), f.image_rect))?
         } else {
             self.full_frame = None;
             let seq = self.clock.issue();
@@ -1687,9 +1730,10 @@ impl WebEngine {
                 state: self.preview_state.clone(),
                 display,
                 phase,
+                image_rect: rendered.image_rect,
                 texture: rendered.texture.clone(),
             });
-            rendered.texture
+            (rendered.texture, rendered.image_rect)
         };
 
         // 纹理就是实际显示尺寸时照片起点对齐物理像素（见 `full_view_blit`）。
@@ -1704,108 +1748,85 @@ impl WebEngine {
         };
         let rw = texture.width();
         let rh = texture.height();
-        Some((texture, rect, rw, rh))
+        Some((texture, rect, rw, rh, Some(image_rect)))
     }
 
+    /// 跳过胶片模拟链路，经引擎 `Scheduler::render_original` 原位切回匹配曝光原图（保留边框不动）。
     #[allow(clippy::too_many_arguments)]
     fn render_original_texture(
         &mut self,
-        photo_texture: &wgpu::Texture,
         color_space: &SourceColorSpace,
-        photo_size: Size,
+        canvas_photo_size: Size,
         canvas_w: u32,
         canvas_h: u32,
         view: ViewTransform,
-    ) -> (wgpu::Texture, BlitRect, u32, u32) {
-        let input = self
-            .original_input
-            .get_or_insert_with(|| InputTransform::new(&self.device, color_space));
-        let matched = color_space.with_exposure_ev(self.preview_state.film.exposure);
-        input.set_color_space(&self.queue, &matched);
-
-        // 原图对比跳过昂贵空间核，速度极快：放大时渲染不小于 2048 的整幅缩小图，再按倍率与平移落位。
-        let pw = f64::from(photo_size.width);
-        let ph = f64::from(photo_size.height);
-        let target_size = if view.scale >= REGION_RENDER_THRESHOLD {
-            fit_viewport_size(photo_size, canvas_w.max(2048), canvas_h.max(2048))
-        } else {
-            fit_viewport_size(photo_size, canvas_w, canvas_h)
-        };
-        let blit_rect = match visible_rects(photo_size, canvas_w, canvas_h, view) {
-            Some(vis) => {
-                let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
-                BlitRect {
-                    src_uv: [
-                        (vis_px0 / pw) as f32,
-                        (vis_py0 / ph) as f32,
-                        ((vis_px1 - vis_px0) / pw) as f32,
-                        ((vis_py1 - vis_py0) / ph) as f32,
-                    ],
-                    dst_rect: vis.dst_rect(canvas_w, canvas_h),
-                    clear_color: self.stage_clear,
-                }
-            }
-            None => BlitRect {
-                src_uv: [0.0, 0.0, 0.0, 0.0],
-                dst_rect: [0.0, 0.0, 0.0, 0.0],
-                clear_color: self.stage_clear,
-            },
-        };
-
-        let linear_tex = match &self.original_linear_tex {
-            Some(t) if t.width() == target_size.width && t.height() == target_size.height => {
-                t.clone()
-            }
-            _ => {
-                let t = InputTransform::create_output(&self.device, target_size);
-                self.original_linear_tex = Some(t.clone());
-                t
-            }
-        };
-        let out_tex = match &self.original_out_tex {
-            Some(t) if t.width() == target_size.width && t.height() == target_size.height => {
-                t.clone()
-            }
-            _ => {
-                let t = self.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("web-original-display"),
-                    size: wgpu::Extent3d {
-                        width: target_size.width,
-                        height: target_size.height,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    usage: wgpu::TextureUsages::STORAGE_BINDING
-                        | wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::COPY_SRC,
-                    view_formats: &[],
-                });
-                self.original_out_tex = Some(t.clone());
-                t
-            }
-        };
-
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("web-original-compare"),
-            });
+    ) -> Option<RenderViewOutput> {
+        let vis = visible_rects(canvas_photo_size, canvas_w, canvas_h, view)?;
         let gpu = Gpu {
             device: &self.device,
             queue: &self.queue,
         };
-        let params = RenderParams {
-            state: &self.preview_state,
-            geometry: RenderGeometry::full(photo_size, target_size),
+        let seq = self.clock.issue();
+        if view.scale >= REGION_RENDER_THRESHOLD {
+            let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
+            let ox = (vis_px0.floor() as u32).min(canvas_photo_size.width.saturating_sub(1));
+            let oy = (vis_py0.floor() as u32).min(canvas_photo_size.height.saturating_sub(1));
+            let ex = (vis_px1.ceil() as u32).clamp(ox + 1, canvas_photo_size.width);
+            let ey = (vis_py1.ceil() as u32).clamp(oy + 1, canvas_photo_size.height);
+            let region = RenderRegion {
+                origin: [ox, oy],
+                size: Size::new(ex - ox, ey - oy),
+            };
+            let rendered = self.scheduler.render_original(
+                gpu,
+                seq,
+                Phase::Settled,
+                &self.preview_state,
+                color_space,
+                region.size,
+                Some(region),
+            )?;
+            let [sx, sy, sw, sh] = rendered.geometry.source_rect();
+            let rect = BlitRect {
+                src_uv: [
+                    ((vis_px0 - sx) / sw.max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((vis_py0 - sy) / sh.max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((vis_px1 - vis_px0) / sw.max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((vis_py1 - vis_py0) / sh.max(1e-6)).clamp(0.0, 1.0) as f32,
+                ],
+                dst_rect: vis.dst_rect(canvas_w, canvas_h),
+                clear_color: self.stage_clear,
+            };
+            let rw = rendered.texture.width();
+            let rh = rendered.texture.height();
+            return Some((rendered.texture, rect, rw, rh, None));
+        }
+
+        let (display, actual_size) =
+            full_view_display(canvas_photo_size, canvas_w, canvas_h, view.scale);
+        let rendered = self.scheduler.render_original(
+            gpu,
+            seq,
+            Phase::Settled,
+            &self.preview_state,
+            color_space,
+            display,
+            None,
+        )?;
+        let pixel_aligned = (actual_size
+            && rendered.texture.width() == display.width
+            && rendered.texture.height() == display.height)
+            .then_some(display);
+        let (src_uv, dst) =
+            full_view_blit(&vis, canvas_photo_size, canvas_w, canvas_h, pixel_aligned);
+        let rect = BlitRect {
+            src_uv,
+            dst_rect: dst,
+            clear_color: self.stage_clear,
         };
-        input.record(gpu, &params, &mut encoder, photo_texture, &linear_tex);
-        self.original_display
-            .record(gpu, &params, &mut encoder, &linear_tex, &out_tex);
-        self.queue.submit([encoder.finish()]);
-        (out_tex, blit_rect, target_size.width, target_size.height)
+        let rw = rendered.texture.width();
+        let rh = rendered.texture.height();
+        Some((rendered.texture, rect, rw, rh, Some(rendered.image_rect)))
     }
 
     // -----------------------------------------------------------------------
@@ -2006,7 +2027,12 @@ impl WebEngine {
         } else {
             tile_size.clamp(256, 2048)
         };
-        let full_size = photo.size;
+        let full_size = border::compute_layout(
+            photo.size,
+            self.preview_state.film.frame,
+            &self.preview_state.border,
+        )
+        .canvas_size;
         let mut tiles = Vec::new();
         let mut oy = 0u32;
         while oy < full_size.height {
@@ -2031,6 +2057,7 @@ impl WebEngine {
             queue: &self.queue,
         };
         scheduler.set_photo(gpu, photo.texture.clone(), &photo.color_space);
+        scheduler.set_photo_seed(photo.fingerprint);
 
         let pixel_count = (full_size.width as usize) * (full_size.height as usize);
         let (rgb8, rgb16) = match format {
@@ -2072,8 +2099,6 @@ impl WebEngine {
         if let Some(thumb) = &mut self.thumb_scheduler {
             thumb.release_caches();
         }
-        self.original_linear_tex = None;
-        self.original_out_tex = None;
     }
 
     /// 仅保留当前正在使用的胶片与相纸查找表，释放其余 CPU 3D LUT 缓存。
@@ -2125,6 +2150,7 @@ struct FullFrame {
     state: EditState,
     display: Size,
     phase: Phase,
+    image_rect: [u32; 4],
     texture: wgpu::Texture,
 }
 

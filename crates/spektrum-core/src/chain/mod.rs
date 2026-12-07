@@ -59,14 +59,25 @@ pub fn scheduler(
     scheduler_with_target(device, library, &DisplayTarget::Preset(space), order)
 }
 
-/// 同 [`scheduler`]，但支持自定义显示器 Matrix-TRC ICC 目标（COL-01，D-36 第 8 条）。
+/// 负片 → 印放（输出工作空间线性 Rec.2020 `rgba32float`，供 [`Scheduler::with_border_and_encoder`] 挂接边框与终端编码）。
+fn film_only_pipeline(device: &wgpu::Device, library: Arc<FilmLibrary>) -> Pipeline {
+    Pipeline::new(vec![
+        Box::new(NegativeStage::new(device, library.clone())),
+        Box::new(PrintStage::new(device, library)),
+    ])
+    .expect("负片输出 rgba32float，印放输出 rgba32float")
+}
+
+/// 同 [`scheduler`]，但支持自定义显示器 Matrix-TRC ICC 目标（COL-01，D-36 第 8 条）与后置胶片边框。
 pub fn scheduler_with_target(
     device: &wgpu::Device,
     library: Arc<FilmLibrary>,
     target: &DisplayTarget,
     order: ChannelOrder,
 ) -> Scheduler {
-    Scheduler::new(pipeline_with_target(device, library, target, order))
+    let film = film_only_pipeline(device, library.clone());
+    let display = Box::new(DisplayEncoder::from_target(device, target, order));
+    Scheduler::with_border_and_encoder(film, library, display)
         .expect("胶片环节接受输入转换的输出 rgba32float")
 }
 
@@ -85,14 +96,16 @@ pub fn export_pipeline(
     .expect("负片输出 rgba32float，印放输出 rgba32float，导出编码都接受")
 }
 
-/// 成品导出渲染调度（配合 `Scheduler::render_tiled` 和 [`EXPORT_TILE_SIZE`] 使用，OUT-01）。
+/// 成品导出渲染调度（配合 `Scheduler::render_tiled` 和 [`EXPORT_TILE_SIZE`] 使用，OUT-01，自动支持后置胶片边框）。
 pub fn export_scheduler(
     device: &wgpu::Device,
     library: Arc<FilmLibrary>,
     space: ExportSpace,
     depth: ExportBitDepth,
 ) -> Scheduler {
-    Scheduler::new(export_pipeline(device, library, space, depth))
+    let film = film_only_pipeline(device, library.clone());
+    let export = Box::new(ExportEncoder::new(device, space, depth));
+    Scheduler::with_border_and_encoder(film, library, export)
         .expect("胶片环节接受输入转换的输出 rgba32float")
 }
 

@@ -86,7 +86,7 @@ impl GpuHistogram {
         });
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("histogram-params"),
-            size: 16,
+            size: 32,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -103,7 +103,7 @@ impl GpuHistogram {
         &self.output
     }
 
-    /// 将直方图清零与计算命令记入 `encoder`。
+    /// 将直方图清零与计算命令记入 `encoder`（统计整张纹理）。
     ///
     /// `texture` 必须为 `rgba8unorm` 且具备 `TEXTURE_BINDING` 用途（即 `DisplayEncoder` 的输出纹理）。
     pub fn record(
@@ -112,6 +112,19 @@ impl GpuHistogram {
         encoder: &mut wgpu::CommandEncoder,
         texture: &wgpu::Texture,
         order: ChannelOrder,
+    ) {
+        self.record_in_rect(gpu, encoder, texture, order, None);
+    }
+
+    /// 将直方图清零与计算命令记入 `encoder`，可限定只统计 `rect = Some([x, y, w, h])` 区域
+    /// （启用胶片边框时仅统计照片有效区，避免白边或黑边污染直方图与溢出告警）。
+    pub fn record_in_rect(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        texture: &wgpu::Texture,
+        order: ChannelOrder,
+        rect: Option<[u32; 4]>,
     ) {
         assert_eq!(
             texture.format(),
@@ -125,7 +138,16 @@ impl GpuHistogram {
                 .contains(wgpu::TextureUsages::TEXTURE_BINDING),
             "直方图输入纹理要有 TEXTURE_BINDING 用途"
         );
-        let (grid_w, grid_h) = grid_size(texture.width(), texture.height());
+        let (rx, ry, rw, rh) = match rect {
+            Some([x, y, w, h]) if w > 0 && h > 0 => (
+                x.min(texture.width().saturating_sub(1)),
+                y.min(texture.height().saturating_sub(1)),
+                w.min(texture.width().saturating_sub(x)),
+                h.min(texture.height().saturating_sub(y)),
+            ),
+            _ => (0, 0, texture.width(), texture.height()),
+        };
+        let (grid_w, grid_h) = grid_size(rw, rh);
         if grid_w == 0 || grid_h == 0 {
             encoder.clear_buffer(&self.output, 0, None);
             return;
@@ -134,10 +156,14 @@ impl GpuHistogram {
             ChannelOrder::Rgba => 0,
             ChannelOrder::Bgra => 1,
         };
-        let mut param_bytes = [0u8; 16];
+        let mut param_bytes = [0u8; 32];
         param_bytes[0..4].copy_from_slice(&grid_w.to_le_bytes());
         param_bytes[4..8].copy_from_slice(&grid_h.to_le_bytes());
         param_bytes[8..12].copy_from_slice(&swap_rb.to_le_bytes());
+        param_bytes[16..20].copy_from_slice(&rx.to_le_bytes());
+        param_bytes[20..24].copy_from_slice(&ry.to_le_bytes());
+        param_bytes[24..28].copy_from_slice(&rw.to_le_bytes());
+        param_bytes[28..32].copy_from_slice(&rh.to_le_bytes());
         gpu.queue.write_buffer(&self.params, 0, &param_bytes);
 
         encoder.clear_buffer(&self.output, 0, None);

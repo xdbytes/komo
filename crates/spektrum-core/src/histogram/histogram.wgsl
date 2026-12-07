@@ -8,6 +8,11 @@ struct Params {
     // 0 = RGBA，1 = BGRA（交换 R/B）。
     swap_rb: u32,
     _pad: u32,
+    // 可选统计子区域 [x, y, w, h]；w == 0 或 h == 0 时统计整张纹理（兼容旧调用）。
+    rect_x: u32,
+    rect_y: u32,
+    rect_w: u32,
+    rect_h: u32,
 }
 
 @group(0) @binding(0) var source_image: texture_2d<f32>;
@@ -30,8 +35,13 @@ fn compute_histogram(
 
     if (gid.x < params.grid_w && gid.y < params.grid_h) {
         let dims = textureDimensions(source_image);
-        let px = (gid.x * dims.x + (dims.x >> 1u)) / params.grid_w;
-        let py = (gid.y * dims.y + (dims.y >> 1u)) / params.grid_h;
+        let use_rect = params.rect_w > 0u && params.rect_h > 0u;
+        let rx = select(0u, min(params.rect_x, dims.x - 1u), use_rect);
+        let ry = select(0u, min(params.rect_y, dims.y - 1u), use_rect);
+        let rw = select(dims.x, min(params.rect_w, dims.x - rx), use_rect);
+        let rh = select(dims.y, min(params.rect_h, dims.y - ry), use_rect);
+        let px = rx + (gid.x * rw + (rw >> 1u)) / params.grid_w;
+        let py = ry + (gid.y * rh + (rh >> 1u)) / params.grid_h;
         let rgba = textureLoad(source_image, vec2<u32>(px, py), 0);
 
         let c0 = u32(clamp(rgba.r, 0.0, 1.0) * 255.0 + 0.5);

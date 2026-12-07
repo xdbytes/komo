@@ -400,6 +400,7 @@ mod tests {
                 color_space: SourceColorSpace::srgb(),
                 color_source: ColorSource::AssumedSrgb,
                 exif: ExifData::default(),
+                fingerprint: 0,
             };
             let texture = crate::photo::upload(&gpu.device, &gpu.queue, &photo);
             UploadedPhoto {
@@ -407,6 +408,7 @@ mod tests {
                 size,
                 texture,
                 color_space: photo.color_space,
+                fingerprint: photo.fingerprint,
             }
         };
 

@@ -123,11 +123,19 @@ flowchart LR
   - 做法：删 `film/grain.rs`、`grain_tile.wgsl`、`grain_bake.wgsl` 和负片环节的两级瓦片池，恢复像素相关核（整数哈希 + 可分离相关核，DIR 最后一遍里用工作组共享内存求，按核半宽特化管线）；工作组共享内存按 wgpu 默认清零，不再关清零。颗粒度第三层校验回到折回量法。保留 `release_caches` 入口和缩略图关颗粒。代码净减约 3500 行。
   - 结果：第三层校验 363 项全过（颗粒度最坏 0.97%，7 尺度孔径最坏 3.25%），16 张胶片链金样图重新生成；Portra 400 拖负片 p50 6.50 → 4.49 ms、松手补全 23.1 → 16.0 ms、100% 视口平移 6.73 → 4.76 ms，每个负片环节实例省下约 79 MiB 颗粒显存，换卷不再建表。实测见 `docs/measurements/2026-12-05-grain-phase3-revert-macos.md`。移动端要随引擎更新。
 
+### 阶段八：引擎侧物理胶片边框与桌面/Web 同步交付（2026-12-07）
+- **引擎侧统一实现（`spektrum-core::border` v1、`docs/specs/border.md`）**：
+  - `EditState` 升至 **`format = 10`**（v1–v9 无损兼容，缺省 `[border]` 为无边框），新增 `[border]` 节（`style`、`width`、`paper_tone`、`inner_black`）与 `BORDER_WIDTH` 参数规格。
+  - 在线性 Rec.2020 工作空间新增单遍 WGSL 合成器 `BorderComposer` 与完整 `f64` 参考实现，支持 6 组定稿边框样式（`strip` 按 `film.frame` 自动适配 135 8 齿孔片边 / 120 双 V 缺口与定位点 / Super 16 单排电影齿孔、`carrier` 手锉暗房片夹、`paper` Baryta 暖白/纯白/暗房黑相纸留白 + 可选内黑边、`slide` 45° 斜切 35mm 幻灯片框）；内建 60 KiB 原创 40 字形单通道 SDF 图集（零第三方字体），所有帧号、DX 码与毛边由跨平台确定性照片像素指纹自动生成。
+  - `Scheduler` 保持 `NegativeStage → PrintStage` 零侵入：无边框零开销且 32 份既有金样图逐位不变；开启边框时外扩画布不裁切原图，调边框参数命中线性成片缓存跳过胶片链路，分块/100% 视口落在纯边框区跳过胶片链路；`Scheduler::render_original` 原位切回匹配曝光原图而保持边框不动；`GpuHistogram::record_in_rect` 按 `image_rect` 仅统计照片有效区防止白/黑边框污染直方图与溢出红点；`StockGallery` 缩略图强制关闭边框。
+- **桌面端与 Web 端同步交付**：
+  - 桌面端（`spektrum-desktop`）与 Web 端（`spektrum-web-render` + `web/`）同步接入边框参数节、7 语词条（671 条全校验）、外扩画布 Fit/100%/缩放/平移、导出尺寸摘要与分块出图、以及 Web URL Hash `v: 3`（兼容 `v: 1` / `v: 2`）。
+
 ---
 
 ## 3. 核心格式与规格版本演进总表
 
-### 3.1 `EditState`（`.spektrum` 存档格式）v1 → v9
+### 3.1 `EditState`（`.spektrum` 存档格式）v1 → v10
 
 | 版本 | 引入日期与里程碑 | 核心变化 | 向后兼容迁移 |
 |---:|---|---|---|
@@ -140,6 +148,7 @@ flowchart LR
 | **v7** | 2026-11-26（Phase 1） | 默认相纸改 `kodak-supra-endura`；`[print] paper` 识别内置 `direct-scan-standard` / `soft` | 原值保留 |
 | **v8** | 2026-11-27（Phase 3） | `[print]` 加反射纸面质感 `surface`（`clean` / `glossy` / `lustre` / `matte`） | 缺省按 `clean` |
 | **v9** | 2026-11-30（D-43） | `[film]` 加 `temperature` / `tint`，删 `light` / `dir`，`halation` 改 `0–100`（默认 25）；新开 `[tone]` 5 项 | `migrate_8_to_9` 静默去 `light`/`dir`，旧 `halation × 25` |
+| **v10** | 2026-12-07（边框） | 新开 `[border]` 节（`style`、`width`、`paper_tone`、`inner_black`），外扩物理胶片边框 | 缺省按无边框（`style = "none"`） |
 
 ### 3.2 `FilmStock`（胶片包）v1 → v4
 

@@ -3,11 +3,14 @@ import { ClipboardPaste, Copy, RotateCcw } from 'lucide-react';
 import type { EditState, ParamSpecs, RenderTransport, StockGallery } from '../../engine/types';
 import { useI18n } from '../../i18n';
 import {
+  BORDER_STYLE_OPTIONS,
+  borderSupportsWidth,
   BW_FILTER_OPTIONS,
   FRAME_OPTIONS,
   getActiveFilmKind,
   isDirectScanId,
   isMacPlatform,
+  PAPER_BORDER_TONE_OPTIONS,
   PRINT_SURFACE_OPTIONS,
   supportsPrintSurface,
 } from '../../utils/format';
@@ -95,7 +98,8 @@ export type NumericParamPath =
   | 'print.cyan'
   | 'print.magenta'
   | 'print.yellow'
-  | 'print.bw_grade';
+  | 'print.bw_grade'
+  | 'border.width';
 
 export const InspectorPane = memo(function InspectorPane({
   transport,
@@ -112,12 +116,16 @@ export const InspectorPane = memo(function InspectorPane({
   onFrameChange,
   onBwFilterChange,
   onSurfaceChange,
+  onBorderStyleChange,
+  onBorderPaperToneChange,
+  onBorderInnerBlackChange,
   onCopySettings,
   onPasteSettings,
   onResetAll,
   onResetFilmSection,
   onResetToneSection,
   onResetPrintSection,
+  onResetBorderSection,
   presets,
   selectedPresetName,
   includeExposureInPreset,
@@ -143,12 +151,16 @@ export const InspectorPane = memo(function InspectorPane({
   onFrameChange: (frame: EditState['film']['frame']) => void;
   onBwFilterChange: (filter: EditState['film']['bw_filter']) => void;
   onSurfaceChange: (surface: EditState['print']['surface']) => void;
+  onBorderStyleChange: (style: EditState['border']['style']) => void;
+  onBorderPaperToneChange: (tone: EditState['border']['paper_tone']) => void;
+  onBorderInnerBlackChange: (enabled: boolean) => void;
   onCopySettings: () => void;
   onPasteSettings: () => void;
   onResetAll: () => void;
   onResetFilmSection: () => void;
   onResetToneSection: () => void;
   onResetPrintSection: () => void;
+  onResetBorderSection: () => void;
   presets: readonly PresetRecord[];
   selectedPresetName: string;
   includeExposureInPreset: boolean;
@@ -168,6 +180,7 @@ export const InspectorPane = memo(function InspectorPane({
   const [filmOpen, setFilmOpen] = useState(true);
   const [toneOpen, setToneOpen] = useState(true);
   const [printOpen, setPrintOpen] = useState(true);
+  const [borderOpen, setBorderOpen] = useState(true);
 
   const filmKind = state ? getActiveFilmKind(gallery, state.film.stock) : 'negative';
   const isReversal = filmKind === 'reversal';
@@ -210,6 +223,15 @@ export const InspectorPane = memo(function InspectorPane({
           : Math.abs(state.print.cyan) > 1e-6 ||
             Math.abs(state.print.magenta) > 1e-6 ||
             Math.abs(state.print.yellow) > 1e-6)),
+  );
+  const borderModified = Boolean(
+    !disabled &&
+      state &&
+      specs &&
+      (state.border.style !== 'none' ||
+        Math.abs(state.border.width - specs.borderWidth.default) > 1e-6 ||
+        state.border.paper_tone !== 'warm_white' ||
+        !state.border.inner_black),
   );
 
   const renderSectionResetBtn = (onClick: () => void) => (
@@ -258,6 +280,14 @@ export const InspectorPane = memo(function InspectorPane({
   const commitYellow = useCallback((v: number) => onCommitParam('print.yellow', v), [onCommitParam]);
   const previewGrade = useCallback((v: number) => onPreviewParam('print.bw_grade', v), [onPreviewParam]);
   const commitGrade = useCallback((v: number) => onCommitParam('print.bw_grade', v), [onCommitParam]);
+  const previewBorderWidth = useCallback(
+    (v: number) => onPreviewParam('border.width', v),
+    [onPreviewParam],
+  );
+  const commitBorderWidth = useCallback(
+    (v: number) => onCommitParam('border.width', v),
+    [onCommitParam],
+  );
 
   const framePills = useMemo(
     () =>
@@ -287,6 +317,39 @@ export const InspectorPane = memo(function InspectorPane({
       })),
     [t],
   );
+  const borderStylePills = useMemo(
+    () =>
+      BORDER_STYLE_OPTIONS.map((b) => ({
+        value: b.id,
+        label: b.shortLabel(t),
+        description: b.description(t),
+      })),
+    [t],
+  );
+  const paperBorderTonePills = useMemo(
+    () =>
+      PAPER_BORDER_TONE_OPTIONS.map((tone) => ({
+        value: tone.id,
+        label: tone.shortLabel(t),
+        description: tone.description(t),
+      })),
+    [t],
+  );
+  const innerBlackPills = useMemo(
+    () => [
+      {
+        value: 'off' as const,
+        label: t('inspector.border_off'),
+        description: t('inspector.border_inner_black_tooltip'),
+      },
+      {
+        value: 'on' as const,
+        label: t('inspector.border_on'),
+        description: t('inspector.border_inner_black_tooltip'),
+      },
+    ],
+    [t],
+  );
 
   const activeFrame = state?.film.frame ?? '135';
   const activeFrameMeta = FRAME_OPTIONS.find((f) => f.id === activeFrame) ?? FRAME_OPTIONS[2];
@@ -298,6 +361,15 @@ export const InspectorPane = memo(function InspectorPane({
   const activeSurface = state?.print.surface ?? 'clean';
   const activeSurfaceMeta =
     PRINT_SURFACE_OPTIONS.find((s) => s.id === activeSurface) ?? PRINT_SURFACE_OPTIONS[0];
+
+  const activeBorderStyle = state?.border.style ?? 'none';
+  const activeBorderStyleMeta =
+    BORDER_STYLE_OPTIONS.find((b) => b.id === activeBorderStyle) ?? BORDER_STYLE_OPTIONS[0];
+  const activePaperTone = state?.border.paper_tone ?? 'warm_white';
+  const activePaperToneMeta =
+    PAPER_BORDER_TONE_OPTIONS.find((tone) => tone.id === activePaperTone) ??
+    PAPER_BORDER_TONE_OPTIONS[0];
+  const activeInnerBlack = state?.border.inner_black ?? true;
 
   const filmSectionTitle = isReversal
     ? t('inspector.reversal')
@@ -357,6 +429,10 @@ export const InspectorPane = memo(function InspectorPane({
   );
   const gradeHints = useMemo(
     () => [t('inspector.grade_soft'), t('inspector.grade_hard')] as const,
+    [t],
+  );
+  const borderWidthHints = useMemo(
+    () => [t('inspector.border_narrow'), t('inspector.border_wide')] as const,
     [t],
   );
 
@@ -754,6 +830,71 @@ export const InspectorPane = memo(function InspectorPane({
             )}
           </PanelSection>
         )}
+
+        {/* 胶片边框（外扩画布、不裁切原图构图，全介质自由搭配） */}
+        <PanelSection
+          title={t('inspector.border')}
+          collapsible
+          open={borderOpen}
+          onToggle={() => setBorderOpen((v) => !v)}
+          trailing={borderModified ? renderSectionResetBtn(onResetBorderSection) : undefined}
+        >
+          <SwitchRow<EditState['border']['style']>
+            label={t('inspector.border_style')}
+            tooltip={t('inspector.border_style_tooltip')}
+            valueText={activeBorderStyleMeta.shortLabel(t)}
+            modified={activeBorderStyle !== 'none'}
+            disabled={disabled}
+            options={borderStylePills}
+            value={activeBorderStyle}
+            onChange={onBorderStyleChange}
+            onReset={() => onBorderStyleChange('none')}
+          />
+
+          {specs && state && borderSupportsWidth(activeBorderStyle) && (
+            <ParamControl
+              spec={specs.borderWidth}
+              label={t('inspector.border_width')}
+              accessibilityLabel={t('inspector.border_width_full')}
+              tooltip={t('inspector.border_width_tooltip')}
+              value={state.border.width}
+              baseline={specs.borderWidth.default}
+              disabled={disabled}
+              hints={borderWidthHints}
+              onPreview={previewBorderWidth}
+              onCommit={commitBorderWidth}
+            />
+          )}
+
+          {activeBorderStyle === 'paper' && (
+            <>
+              <SwitchRow<EditState['border']['paper_tone']>
+                label={t('inspector.border_paper_tone')}
+                tooltip={t('inspector.border_paper_tone_tooltip')}
+                valueText={activePaperToneMeta.shortLabel(t)}
+                modified={activePaperTone !== 'warm_white'}
+                disabled={disabled}
+                options={paperBorderTonePills}
+                value={activePaperTone}
+                onChange={onBorderPaperToneChange}
+                onReset={() => onBorderPaperToneChange('warm_white')}
+              />
+              <SwitchRow<'off' | 'on'>
+                label={t('inspector.border_inner_black')}
+                tooltip={t('inspector.border_inner_black_tooltip')}
+                valueText={
+                  activeInnerBlack ? t('inspector.border_on') : t('inspector.border_off')
+                }
+                modified={!activeInnerBlack}
+                disabled={disabled}
+                options={innerBlackPills}
+                value={activeInnerBlack ? 'on' : 'off'}
+                onChange={(v) => onBorderInnerBlackChange(v === 'on')}
+                onReset={() => onBorderInnerBlackChange(true)}
+              />
+            </>
+          )}
+        </PanelSection>
       </div>
     </aside>
   );
