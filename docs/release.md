@@ -16,7 +16,7 @@
 |---|---|---|---|
 | **macOS**（Apple Silicon） | `Spektrum-<version>-macos-arm64.dmg`（内含 Velopack 注入更新引擎的 `Spektrum.app` + `Applications` 快捷方式） | `releases.osx.json`、`Spektrum-<version>-osx-full.nupkg`（及 `-delta.nupkg`）、`Spektrum-osx-Portable.zip` | 填入 6 个 Apple Secrets 后自动执行 Developer ID 签名与 Apple 公证（仅需 `Developer ID Application` 证书，无需单独的 Installer 证书）；未填时自动产出未签名测试包 |
 | **Windows**（x64） | `Spektrum-win-Setup.exe`（安装版，推荐）与 `Spektrum-win-Portable.zip`（便携版） | `releases.win.json`、`RELEASES`、`Spektrum-<version>-win-full.nupkg`（及 `-delta.nupkg`） | 现阶段暂不签名（首次运行在 SmartScreen 选「更多信息 → 仍要运行」）；1.0 正式版按 D-08 接入 Certum 开源证书 |
-| **Linux**（x86_64） | `Spektrum-*.AppImage`（在 `ubuntu-22.04` / glibc 2.35 基线构建，含应用内自更新与桌面菜单图标） | `releases.linux.json`、`Spektrum-<version>-linux-full.nupkg`（及 `-delta.nupkg`） | 无需平台签名；需 Vulkan 驱动，如系统无 FUSE 2 请安装 `libfuse2` 或附加 `--appimage-extract-and-run` |
+| **Linux**（x86_64） | `Spektrum.AppImage`（在 `ubuntu-22.04` / glibc 2.35 基线构建，含应用内自更新与桌面菜单图标） | `releases.linux.json`、`Spektrum-<version>-linux-full.nupkg`（及 `-delta.nupkg`） | 无需平台签名；需 Vulkan 驱动，如系统无 FUSE 2 请安装 `libfuse2` 或附加 `--appimage-extract-and-run` |
 
 所有发行包自动排除手写的 `data/films/stocks.toml`，装入生成的 34 份胶片包，并按 D-20 随包附带根目录 `LICENSE`（GPL-3.0-or-later）与 `vendor/rawler-0.8.0/LICENSE`（LGPL-2.1）。
 

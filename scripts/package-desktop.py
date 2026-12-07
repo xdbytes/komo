@@ -71,18 +71,18 @@ LINUX_README = """Spektrum — Spectral Film Simulation Darkroom
 =============================================
 
 [中文]
-1. 推荐使用 Velopack AppImage（Spektrum-*.AppImage），下载后赋予执行权限直接运行，支持应用内自动增量更新：
-   chmod +x Spektrum-*.AppImage
-   ./Spektrum-*.AppImage
+1. 推荐使用 Velopack AppImage（Spektrum.AppImage），下载后赋予执行权限直接运行，支持应用内自动增量更新：
+   chmod +x Spektrum.AppImage
+   ./Spektrum.AppImage
    若系统未预装 FUSE 2（例如 Ubuntu 22.04 / 24.04），请先安装 libfuse2，或附带 --appimage-extract-and-run 运行。
    如使用便携压缩包（.tar.gz），请完整解压并保留同级 films 目录，再运行 ./Spektrum。
 2. 您的设置、预设、日志与附属文件保存在 $XDG_DATA_HOME/spektrum（默认 ~/.local/share/spektrum），不会写入程序目录。
 3. 系统要求：x86_64 Linux（glibc 2.35+，兼容 Ubuntu 22.04+、Debian 12+、Fedora、Arch 等主流发行版），支持 Vulkan 的显卡驱动（Wayland / X11）。
 
 [English]
-1. We recommend the Velopack AppImage (Spektrum-*.AppImage) for automatic delta updates:
-   chmod +x Spektrum-*.AppImage
-   ./Spektrum-*.AppImage
+1. We recommend the Velopack AppImage (Spektrum.AppImage) for automatic delta updates:
+   chmod +x Spektrum.AppImage
+   ./Spektrum.AppImage
    On distributions without FUSE 2 (e.g., Ubuntu 22.04 / 24.04), install libfuse2 or run with --appimage-extract-and-run.
    If using the portable .tar.gz archive, extract all files keeping the adjacent `films` folder intact, then run ./Spektrum.
 2. Settings, presets, logs, and fallback sidecars are stored in $XDG_DATA_HOME/spektrum (default ~/.local/share/spektrum).

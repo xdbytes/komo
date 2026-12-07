@@ -194,7 +194,7 @@ jobs:
               echo "  - 当前 Windows 版本尚未进行代码签名；首次运行如弹出 Windows Defender SmartScreen 提示，点击 **「更多信息」→「仍要运行」**（More info → Run anyway）即可。"
             fi
             if [[ "$BUILD_LINUX" == "true" ]]; then
-              echo "- **Linux (x86_64 AppImage, glibc 2.35+)**：下载 \`.AppImage\` 文件，执行 \`chmod +x Spektrum-*.AppImage && ./Spektrum-*.AppImage\` 运行（支持应用内自动增量更新；需要支持 Vulkan 的显卡驱动，若系统无 FUSE 2 请安装 \`libfuse2\` 或附加 \`--appimage-extract-and-run\`）。"
+              echo "- **Linux (x86_64 AppImage, glibc 2.35+)**：下载 \`Spektrum.AppImage\`，执行 \`chmod +x Spektrum.AppImage && ./Spektrum.AppImage\` 运行（支持应用内自动增量更新；需要支持 Vulkan 的显卡驱动，若系统无 FUSE 2 请安装 \`libfuse2\` 或附加 \`--appimage-extract-and-run\`）。"
             fi
             echo "- **Web 在线版**：https://app.spektrum.cam"
             echo ""
