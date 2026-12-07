@@ -62,12 +62,12 @@ fn lowbias32(x_in: u32) -> u32 {
 }
 
 fn hash01(i: u32, seed: u32) -> f32 {
-    let h = lowbias32(i * 374761393u ^ seed * 668265263u);
+    let h = lowbias32((i * 374761393u) ^ (seed * 668265263u));
     return f32(h & 0x00ffffffu) / 16777216.0;
 }
 
 fn hash2d01(x: u32, y: u32, seed: u32) -> f32 {
-    let h = lowbias32(x * 374761393u ^ y * 668265263u ^ seed * 2246822519u);
+    let h = lowbias32((x * 374761393u) ^ (y * 668265263u) ^ (seed * 2246822519u));
     return f32(h & 0x00ffffffu) / 16777216.0;
 }
 
