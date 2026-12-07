@@ -1,6 +1,6 @@
 /**
  * Web 端轻量外观与暗房偏好设置（持久化于浏览器 localStorage，PRV-01 零远端上报）。
- * 默认暗钛深色（Titanium）机身与暗房深炭（Dark Charcoal）观片舱衬底。
+ * 默认暗钛深色（Titanium）机身与 18% 中灰（Neutral Gray）观片舱衬底。
  */
 
 import type { ExportFormat, ExportSpace } from '../engine/types';
@@ -10,8 +10,8 @@ export type AppearanceMode = 'light' | 'dark' | 'system';
 export type StageMatTone = 'dark-charcoal' | 'neutral-gray' | 'deep-black';
 
 export const STAGE_MAT_CYCLE: readonly StageMatTone[] = [
-  'dark-charcoal',
   'neutral-gray',
+  'dark-charcoal',
   'deep-black',
 ];
 
@@ -36,7 +36,7 @@ const STORAGE_KEY = 'spektrum.web.settings.v1';
 
 export const DEFAULT_SETTINGS: StudioSettings = {
   appearance: 'dark',
-  stageMat: 'dark-charcoal',
+  stageMat: 'neutral-gray',
   includeExposureInPreset: false,
   exportFormat: 'jpeg8',
   exportSpace: 'srgb',
@@ -128,6 +128,6 @@ export function applyStudioSettingsToDom(settings: StudioSettings): 'dark' | 'li
 
 export function nextStageMat(current: StageMatTone): StageMatTone {
   const idx = STAGE_MAT_CYCLE.indexOf(current);
-  if (idx < 0) return 'dark-charcoal';
+  if (idx < 0) return 'neutral-gray';
   return STAGE_MAT_CYCLE[(idx + 1) % STAGE_MAT_CYCLE.length];
 }

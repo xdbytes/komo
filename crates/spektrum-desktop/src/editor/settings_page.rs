@@ -350,14 +350,14 @@ impl Render for SettingsPage {
                             .p(px(2.0))
                             .gap(px(2.0))
                             .child(mat_option(
-                                "mat-dark-charcoal",
-                                t!("settings.stage_mat_charcoal"),
-                                StageMatTone::DarkCharcoal,
-                            ))
-                            .child(mat_option(
                                 "mat-neutral-gray",
                                 t!("settings.stage_mat_gray"),
                                 StageMatTone::NeutralGray,
+                            ))
+                            .child(mat_option(
+                                "mat-dark-charcoal",
+                                t!("settings.stage_mat_charcoal"),
+                                StageMatTone::DarkCharcoal,
                             ))
                             .child(mat_option(
                                 "mat-deep-black",
@@ -651,6 +651,17 @@ impl Render for SettingsPage {
                                     .on_click(cx.listener(|_, _, _, cx| {
                                         cx.emit(SettingsPageEvent::OpenAbout);
                                     })),
+                            )
+                            .child(
+                                Button::new("settings-website")
+                                    .outline()
+                                    .xsmall()
+                                    .icon(IconName::Globe)
+                                    .label(t!("command.website"))
+                                    .tooltip(t!("command.website_tooltip"))
+                                    .on_click(|_, _, cx| {
+                                        cx.open_url(crate::locale::website_url());
+                                    }),
                             )
                             .child(
                                 Button::new("settings-reset-defaults")

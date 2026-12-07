@@ -2,6 +2,7 @@ import {
   BookOpen,
   Download,
   FileImage,
+  Globe,
   Info,
   Loader2,
   Moon,
@@ -18,7 +19,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { downloadPath, filmsPath } from '../../routing/routes';
+import { downloadPath, filmsPath, websiteUrl } from '../../routing/routes';
 import type { StudioSettings } from '../../state/settings';
 import { isMacPlatform } from '../../utils/format';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -138,6 +139,16 @@ export function TitleBar({
             aria-label="Site"
             className="hidden items-center gap-0.5 pl-1 md:flex"
           >
+            <a
+              href={websiteUrl(locale)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t('command.website_tooltip')}
+              className="inline-flex h-[24px] items-center gap-1 rounded-control px-2 text-[11.5px] font-medium text-studio-muted no-underline transition-colors hover:bg-studio-hover hover:text-studio-fg"
+            >
+              <Globe className="h-3 w-3 opacity-80" strokeWidth={1.75} />
+              <span>{t('command.website')}</span>
+            </a>
             <a
               href={filmsPath(locale)}
               className="inline-flex h-[24px] items-center gap-1 rounded-control px-2 text-[11.5px] font-medium text-studio-muted no-underline transition-colors hover:bg-studio-hover hover:text-studio-fg"

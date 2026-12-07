@@ -43,7 +43,7 @@
   --stage-mat-neutral-gray: #757575;
   --stage-mat-deep-black: #080808;
   --stage-mat-follow-theme: #1C1C1C;
-  --stage-surface: var(--stage-mat-dark-charcoal);
+  --stage-surface: var(--stage-mat-neutral-gray);
 
   /* 字体栈（零外部 CDN，PRV-01） */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif;

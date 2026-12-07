@@ -596,7 +596,7 @@ def render_css(tokens: dict[str, Any], include_web_primitives: bool = True) -> s
         f"  --stage-mat-neutral-gray: {parse_color(tok(mat, 'neutralGray')).to_css()};",
         f"  --stage-mat-deep-black: {parse_color(tok(mat, 'deepBlack')).to_css()};",
         f"  --stage-mat-follow-theme: {parse_color(tok(mat, 'followThemeSilver')).to_css()};",
-        "  --stage-surface: var(--stage-mat-dark-charcoal);",
+        "  --stage-surface: var(--stage-mat-neutral-gray);",
         "",
         "  /* 字体栈（零外部 CDN，PRV-01） */",
         f"  --font-sans: {tok(fonts, 'sans')};",

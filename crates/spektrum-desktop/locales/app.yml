@@ -64,6 +64,30 @@ command:
     de: Über Spektrum
     es: Acerca de Spektrum
     ja: Spektrum について
+  website:
+    zh-CN: 官网
+    en: Website
+    ko: 공식 사이트
+    ru: Сайт
+    de: Website
+    es: Sitio web
+    ja: 公式サイト
+  visit_website:
+    zh-CN: 访问官网
+    en: Visit Website
+    ko: 공식 사이트 방문
+    ru: Открыть сайт
+    de: Website besuchen
+    es: Visitar sitio web
+    ja: 公式サイトを開く
+  website_tooltip:
+    zh-CN: 访问 Spektrum 官网（spektrum.cam）
+    en: Visit Spektrum website (spektrum.cam)
+    ko: Spektrum 공식 사이트 방문 (spektrum.cam)
+    ru: Открыть официальный сайт Spektrum (spektrum.cam)
+    de: Spektrum-Website besuchen (spektrum.cam)
+    es: Visitar el sitio oficial de Spektrum (spektrum.cam)
+    ja: Spektrum 公式サイトを開く（spektrum.cam）
   settings:
     zh-CN: 设置
     en: Settings

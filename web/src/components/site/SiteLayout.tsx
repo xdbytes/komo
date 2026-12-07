@@ -16,6 +16,7 @@ import {
   darkroomPath,
   downloadPath,
   filmsPath,
+  websiteUrl,
 } from '../../routing/routes';
 import {
   applyStudioSettingsToDom,
@@ -159,6 +160,15 @@ export function SiteLayout({
               aria-label="Primary"
               className="flex w-full items-center gap-1 overflow-x-auto sm:order-2 sm:w-auto sm:overflow-visible"
             >
+              <a
+                href={websiteUrl(locale)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t('command.website_tooltip')}
+                className="relative inline-flex h-[28px] shrink-0 items-center rounded-control px-2.5 text-xs font-medium text-studio-muted no-underline transition-colors hover:bg-studio-hover hover:text-studio-fg"
+              >
+                <span>{t('command.website')}</span>
+              </a>
               {navItems.map((item) => (
                 <a
                   key={item.key}
@@ -204,6 +214,14 @@ export function SiteLayout({
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-[11.5px]">
+                <a
+                  href={websiteUrl(locale)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-studio-muted no-underline transition-colors hover:text-studio-fg"
+                >
+                  {t('command.website')}
+                </a>
                 <a
                   href={darkroomPath(locale)}
                   className="text-studio-muted no-underline transition-colors hover:text-studio-fg"

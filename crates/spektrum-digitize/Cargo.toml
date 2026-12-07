@@ -1,7 +1,9 @@
 [package]
 name = "spektrum-digitize"
 description = "开发工具：从厂商数据手册的 PDF 里读出胶片曲线（SIM-05、D-10）。不进发行版。"
-version.workspace = true
+# 独立版本：写进 checks.toml / chain.toml / 胶片包的 generated_by，仅在数字化工具自身改动并重跑时递增，
+# 避免应用发版升工作区版本号时误刷新全部 34 份胶片包的 data_version。
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

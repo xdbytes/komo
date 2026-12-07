@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Globe, HardDrive, Info, Moon, Palette, Settings, Sun, X } from 'lucide-react';
 import { useI18n, LOCALE_OPTIONS } from '../../i18n';
 import { APP_VERSION } from '../../data/catalog.generated';
+import { websiteUrl } from '../../routing/routes';
 import type { AppearanceMode, StageMatTone, StudioSettings } from '../../state/settings';
 import { BrandIcon } from '../ui/BrandIcon';
 import { InstrumentDivider, PillSwitch, StudioButton } from '../ui/Glass';
@@ -119,14 +120,14 @@ export function SettingsDialog({
                 onChange={(stageMat) => onUpdateSettings({ stageMat })}
                 options={[
                   {
-                    value: 'dark-charcoal',
-                    label: t('settings.stage_mat_charcoal'),
-                    description: t('settings.stage_mat_charcoal'),
-                  },
-                  {
                     value: 'neutral-gray',
                     label: t('settings.stage_mat_gray'),
                     description: t('settings.stage_mat_gray'),
+                  },
+                  {
+                    value: 'dark-charcoal',
+                    label: t('settings.stage_mat_charcoal'),
+                    description: t('settings.stage_mat_charcoal'),
                   },
                   {
                     value: 'deep-black',
@@ -204,6 +205,16 @@ export function SettingsDialog({
                 <Info className="h-3 w-3" strokeWidth={1.75} />
                 <span>{t('command.about')}</span>
               </StudioButton>
+              <a
+                href={websiteUrl(locale)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t('command.website_tooltip')}
+                className="instrument-keycap inline-flex h-[26px] shrink-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-xs font-medium text-studio-fg no-underline"
+              >
+                <Globe className="h-3 w-3" strokeWidth={1.75} />
+                <span>{t('command.website')}</span>
+              </a>
               <StudioButton onClick={onResetDefaults}>{t('settings.reset_defaults')}</StudioButton>
             </div>
           </section>

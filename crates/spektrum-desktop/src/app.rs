@@ -11,9 +11,9 @@ use rust_i18n::t;
 
 use crate::assets::SpektrumAssets;
 use crate::editor::{
-    About, CopySettings, Editor, Export, NextPhoto, Open, OpenSettings, PasteSettings, PrevPhoto,
-    Redo, ResetAll, ToggleAllPanels, ToggleFilmstrip, ToggleInspector, ToggleSidebar, ToggleZoom,
-    Undo, ZoomFit, ZoomIn, ZoomOut,
+    About, CopySettings, Editor, Export, NextPhoto, Open, OpenSettings, OpenWebsite, PasteSettings,
+    PrevPhoto, Redo, ResetAll, ToggleAllPanels, ToggleFilmstrip, ToggleInspector, ToggleSidebar,
+    ToggleZoom, Undo, ZoomFit, ZoomIn, ZoomOut,
 };
 use crate::preview::{self, GpuContext, PreviewRenderer, ThumbnailRenderer};
 use crate::settings::AppSettings;
@@ -143,6 +143,7 @@ pub fn set_app_menus(cx: &mut App) {
             name: "Spektrum".into(),
             items: vec![
                 MenuItem::action(t!("menu.app_about"), About),
+                MenuItem::action(t!("command.visit_website"), OpenWebsite),
                 MenuItem::separator(),
                 MenuItem::action(t!("menu.app_settings"), OpenSettings),
                 MenuItem::separator(),
@@ -272,6 +273,7 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
         });
     }
     route::<About>(window, editor.clone(), Editor::open_about, cx);
+    route::<OpenWebsite>(window, editor.clone(), Editor::open_website, cx);
     route::<OpenSettings>(window, editor.clone(), Editor::toggle_settings, cx);
     route::<ToggleSidebar>(window, editor.clone(), Editor::toggle_sidebar, cx);
     route::<ToggleFilmstrip>(window, editor.clone(), Editor::toggle_filmstrip, cx);

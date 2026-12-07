@@ -5,9 +5,12 @@
 use std::sync::Arc;
 
 use gpui_kit::base::StyledExt as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
+};
 use gpui_kit::*;
 use rust_i18n::t;
 use spektrum_core::film::{FilmLibrary, FilmStock, Source, StockKind};
@@ -273,6 +276,19 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                             .text_xs()
                             .text_color(theme.muted_foreground)
                             .child(t!("about.license")),
+                    )
+                    .child(
+                        h_flex().pt_1().child(
+                            Button::new("about-website")
+                                .outline()
+                                .xsmall()
+                                .icon(IconName::Globe)
+                                .label(t!("command.visit_website"))
+                                .tooltip(t!("command.website_tooltip"))
+                                .on_click(|_, _, cx| {
+                                    cx.open_url(crate::locale::website_url());
+                                }),
+                        ),
                     ),
             );
 

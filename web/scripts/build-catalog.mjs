@@ -148,10 +148,10 @@ function inferBrand(id, name) {
 function readWorkspaceVersion() {
   const cargo = readFileSync(CARGO_TOML_PATH, 'utf8');
   const pkgIdx = cargo.indexOf('[workspace.package]');
-  if (pkgIdx === -1) return '0.1.0';
+  if (pkgIdx === -1) return '0.1.1';
   const block = cargo.slice(pkgIdx);
   const m = block.match(/^version\s*=\s*"([^"]+)"/m);
-  return m ? m[1] : '0.1.0';
+  return m ? m[1] : '0.1.1';
 }
 
 function main() {

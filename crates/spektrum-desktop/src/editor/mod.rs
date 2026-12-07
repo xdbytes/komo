@@ -99,6 +99,7 @@ actions!(
     spektrum,
     [
         About,
+        OpenWebsite,
         OpenSettings,
         ToggleSidebar,
         ToggleFilmstrip,
@@ -746,6 +747,11 @@ impl Editor {
     /// 打开「关于 Spektrum」弹窗（SIM-06）。
     pub fn open_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         about::open_about_dialog(self.library.clone(), window, cx);
+    }
+
+    /// 用系统默认浏览器打开 Spektrum 官网（`spektrum.cam`）。
+    pub fn open_website(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        cx.open_url(crate::locale::website_url());
     }
 
     /// 界面语言切换后：重建菜单，换掉缓存在参数控件里的文字，再重画全部窗口。
@@ -2813,86 +2819,103 @@ impl Editor {
             IconName::PanelRightOpen
         };
 
-        let left = h_flex()
-            .flex_none()
-            .items_center()
-            .gap_1p5()
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_1p5()
-                    .ml_0p5()
-                    .child(
-                        brand_icon_small()
-                            .flex_none()
-                            .size(px(18.0))
-                            .rounded(px(4.0)),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(tokens.text_primary)
-                            .child("Spektrum"),
-                    ),
-            )
-            .when(self.fixed_preview.is_none(), |row| {
-                row.child(
+        let left =
+            h_flex()
+                .flex_none()
+                .items_center()
+                .gap_1p5()
+                .child(
                     h_flex()
                         .items_center()
-                        .gap_0p5()
-                        .ml_1()
-                        .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                            window.prevent_default();
-                            cx.stop_propagation();
-                        })
+                        .gap_1p5()
+                        .ml_0p5()
                         .child(
-                            Button::new("toggle-sidebar")
-                                .ghost()
-                                .xsmall()
-                                .icon(sidebar_icon)
-                                .accessibility_label(t!("command.toggle_sidebar"))
-                                .tooltip_with_action(
-                                    t!("command.toggle_sidebar"),
-                                    &ToggleSidebar,
-                                    None,
-                                )
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.toggle_sidebar(window, cx)
-                                })),
+                            brand_icon_small()
+                                .flex_none()
+                                .size(px(18.0))
+                                .rounded(px(4.0)),
                         )
                         .child(
-                            Button::new("toggle-filmstrip")
-                                .ghost()
-                                .xsmall()
-                                .icon(studio_icon(filmstrip_icon).xsmall())
-                                .accessibility_label(t!("command.toggle_filmstrip"))
-                                .tooltip_with_action(
-                                    t!("command.toggle_filmstrip"),
-                                    &ToggleFilmstrip,
-                                    None,
-                                )
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.toggle_filmstrip(window, cx)
-                                })),
-                        )
-                        .child(
-                            Button::new("toggle-inspector")
-                                .ghost()
-                                .xsmall()
-                                .icon(inspector_icon)
-                                .accessibility_label(t!("command.toggle_inspector"))
-                                .tooltip_with_action(
-                                    t!("command.toggle_inspector"),
-                                    &ToggleInspector,
-                                    None,
-                                )
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.toggle_inspector(window, cx)
-                                })),
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(tokens.text_primary)
+                                .child("Spektrum"),
                         ),
                 )
-            });
+                .when(self.fixed_preview.is_none(), |row| {
+                    row.child(
+                        h_flex()
+                            .items_center()
+                            .gap_0p5()
+                            .ml_1()
+                            .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                                window.prevent_default();
+                                cx.stop_propagation();
+                            })
+                            .child(
+                                Button::new("toggle-sidebar")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(sidebar_icon)
+                                    .accessibility_label(t!("command.toggle_sidebar"))
+                                    .tooltip_with_action(
+                                        t!("command.toggle_sidebar"),
+                                        &ToggleSidebar,
+                                        None,
+                                    )
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.toggle_sidebar(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("toggle-filmstrip")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(studio_icon(filmstrip_icon).xsmall())
+                                    .accessibility_label(t!("command.toggle_filmstrip"))
+                                    .tooltip_with_action(
+                                        t!("command.toggle_filmstrip"),
+                                        &ToggleFilmstrip,
+                                        None,
+                                    )
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.toggle_filmstrip(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("toggle-inspector")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(inspector_icon)
+                                    .accessibility_label(t!("command.toggle_inspector"))
+                                    .tooltip_with_action(
+                                        t!("command.toggle_inspector"),
+                                        &ToggleInspector,
+                                        None,
+                                    )
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.toggle_inspector(window, cx)
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .mx_1()
+                                    .child(InstrumentDivider::vertical().height(px(14.0))),
+                            )
+                            .child(
+                                Button::new("open-website")
+                                    .ghost()
+                                    .xsmall()
+                                    .icon(IconName::Globe)
+                                    .label(t!("command.website"))
+                                    .tooltip(t!("command.website_tooltip"))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_website(window, cx)
+                                    })),
+                            ),
+                    )
+                });
 
         let right = h_flex()
             .flex_none()

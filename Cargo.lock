@@ -6331,7 +6331,7 @@ dependencies = [
 
 [[package]]
 name = "spektrum-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "png 0.18.1",
  "pollster",
@@ -6343,7 +6343,7 @@ dependencies = [
 
 [[package]]
 name = "spektrum-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6382,7 +6382,7 @@ dependencies = [
 
 [[package]]
 name = "spektrum-photo"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "png 0.18.1",
@@ -6395,7 +6395,7 @@ dependencies = [
 
 [[package]]
 name = "spektrum-raw"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "log",
  "png 0.18.1",
@@ -6409,7 +6409,7 @@ dependencies = [
 
 [[package]]
 name = "spektrum-web-raw"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "js-sys",
@@ -6424,7 +6424,7 @@ dependencies = [
 
 [[package]]
 name = "spektrum-web-render"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-channel",
  "image",

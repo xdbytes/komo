@@ -47,6 +47,11 @@ export function aboutPath(locale: LocaleCode): string {
   return withLocalePrefix(locale, '/about/');
 }
 
+/** Spektrum 官网地址（简体中文进根域，其余语言进英文页）。 */
+export function websiteUrl(locale: LocaleCode): string {
+  return locale === 'zh-CN' ? 'https://spektrum.cam/' : 'https://spektrum.cam/en/';
+}
+
 export function tryStockPath(locale: LocaleCode, stock: Pick<CatalogStock, 'id' | 'kind'>): string {
   const base = darkroomPath(locale);
   if (stock.kind === 'paper' || stock.kind === 'print_film' || stock.kind === 'bw_paper') {

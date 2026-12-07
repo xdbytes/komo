@@ -9,7 +9,16 @@
  *   5. 按桌面端 6 大品类分组（彩色负片 16 / 彩色正片 7 / 彩色相纸 5 / 电影正片 1 / 黑白负片 3 / 黑白相纸 2）列出全部 34 款官方手册出处。
  */
 
-import { BookOpen, ChevronDown, Database, ExternalLink, FileCode2, Scale, ShieldCheck } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronDown,
+  Database,
+  ExternalLink,
+  FileCode2,
+  Globe,
+  Scale,
+  ShieldCheck,
+} from 'lucide-react';
 import {
   APP_VERSION,
   CATALOG_GROUPS,
@@ -19,7 +28,7 @@ import type { CatalogSource, CatalogStock } from '../../data/catalog.generated';
 import { RAWLER_LGPL_2_1_TEXT, RAWLER_VERSION } from '../../data/licenses.generated';
 import { useI18n } from '../../i18n';
 import type { LocaleKey } from '../../i18n';
-import { stockPath } from '../../routing/routes';
+import { stockPath, websiteUrl } from '../../routing/routes';
 import { BrandIcon } from '../ui/BrandIcon';
 import { InstrumentDivider } from '../ui/Glass';
 
@@ -129,6 +138,18 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
             <p className="text-xs leading-relaxed text-studio-muted">
               {t('web.about_web_license_body')}
             </p>
+            <div className="pt-1">
+              <a
+                href={websiteUrl(locale)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={t('command.website_tooltip')}
+                className="instrument-keycap inline-flex h-[26px] items-center gap-1.5 rounded-control px-2.5 text-xs font-medium text-studio-fg no-underline"
+              >
+                <Globe className="h-3 w-3 text-studio-muted" strokeWidth={1.75} />
+                <span>{t('command.visit_website')}</span>
+              </a>
+            </div>
           </div>
         </div>
       </section>

@@ -73,10 +73,10 @@ impl AppearanceMode {
 pub enum StageMatTone {
     /// 旧版兼容项（反序列化旧 `settings.toml` 时保留，渲染映射到深炭灰以保证观片舱恒定深炭隔离）。
     FollowTheme,
-    /// 经典暗房 18% 视觉中灰（约 46% 亮度，最利于准确判断曝光与反差）。
-    NeutralGray,
-    /// 暗房深炭（约 9% 亮度，默认项，与阳极氧化深炭观片框形成零反光光学观片舱）。
+    /// 经典暗房 18% 视觉中灰（默认项，约 46% 亮度，最利于准确判断曝光、反差与胶片黑边）。
     #[default]
+    NeutralGray,
+    /// 暗房深炭（约 9% 亮度，与阳极氧化深炭观片框形成零反光光学观片舱）。
     DarkCharcoal,
     /// 纯粹深黑（约 3% 亮度，沉浸观片）。
     DeepBlack,
@@ -91,12 +91,12 @@ impl StageMatTone {
         Self::DeepBlack,
     ];
 
-    /// 在观片舱页头点击衬底快捷按钮时的循环顺序（暗房深炭 → 18% 中灰 → 纯粹深黑）。
+    /// 在观片舱页头点击衬底快捷按钮时的循环顺序（18% 中灰 → 暗房深炭 → 纯粹深黑）。
     pub fn next(self) -> Self {
         match self {
-            Self::DarkCharcoal => Self::NeutralGray,
-            Self::NeutralGray => Self::DeepBlack,
-            Self::DeepBlack | Self::FollowTheme => Self::DarkCharcoal,
+            Self::NeutralGray => Self::DarkCharcoal,
+            Self::DarkCharcoal | Self::FollowTheme => Self::DeepBlack,
+            Self::DeepBlack => Self::NeutralGray,
         }
     }
 
@@ -228,7 +228,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             appearance: AppearanceMode::default(),
-            stage_mat: StageMatTone::DarkCharcoal,
+            stage_mat: StageMatTone::NeutralGray,
             sidebar_visible: true,
             inspector_visible: true,
             filmstrip_visible: true,

@@ -75,5 +75,14 @@ fn pick(system: Option<&str>) -> &'static str {
     }
 }
 
+/// Spektrum 官网地址（简体中文进根域，其余语言进英文页）。
+pub fn website_url() -> &'static str {
+    if &*rust_i18n::locale() == CHINESE {
+        "https://spektrum.cam/"
+    } else {
+        "https://spektrum.cam/en/"
+    }
+}
+
 #[cfg(test)]
 mod tests;
