@@ -8,9 +8,9 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::OnceLock;
 
-/// 单个字形的图集像素宽高。
-pub const GLYPH_W: u32 = 32;
-pub const GLYPH_H: u32 = 48;
+/// 单个字形的图集像素宽高（含四向出血留白 `ATLAS_PAD`，确保光学渗光晕零矩形截断；`64 × 40 = 2560` 为 256 整数倍）。
+pub const GLYPH_W: u32 = 64;
+pub const GLYPH_H: u32 = 80;
 /// 字形总数：`0..=9` (0..10), `A..=Z` (10..36), `-` (36), `+` (37), `.` (38), `▸` (39)。
 pub const GLYPH_COUNT: u32 = 40;
 /// 整张 SDF 图集像素宽（水平平铺）。
@@ -18,10 +18,18 @@ pub const ATLAS_W: u32 = GLYPH_W * GLYPH_COUNT;
 /// 整张 SDF 图集像素高。
 pub const ATLAS_H: u32 = GLYPH_H;
 
+/// 图集单元格相对字身 `[0, 1] × [0, 1.5]` 的四向出血边距（归一化字宽单位），
+/// 保证在图集边界处所有笔画距离均超过 `SDF_SPREAD`，渗光晕平滑归零无外框。
+pub const ATLAS_PAD: f64 = 0.50;
+/// 含出血后的图集单元归一化总宽（`1.0 + 2 * ATLAS_PAD`）。
+pub const ATLAS_SPAN_X: f64 = 1.0 + 2.0 * ATLAS_PAD;
+/// 含出血后的图集单元归一化总高（`1.5 + 2 * ATLAS_PAD`）。
+pub const ATLAS_SPAN_Y: f64 = 1.5 + 2.0 * ATLAS_PAD;
+
 /// SDF 编码的物理归一化扩展半宽（对应图集值 `[0, 255]` 中的 `[+SPREAD, -SPREAD]`）。
-pub const SDF_SPREAD: f64 = 0.28;
+pub const SDF_SPREAD: f64 = 0.55;
 /// 工业无衬线字形统一笔画半宽（归一化到字宽 1.0、字高 1.5 的坐标系）。
-const STROKE_R: f64 = 0.068;
+const STROKE_R: f64 = 0.072;
 
 /// 空格哨兵索引（着色器跳过采样）。
 pub const GLYPH_SPACE: u32 = 0xFFFF;
@@ -387,9 +395,9 @@ fn build_atlas() -> Vec<u8> {
     for glyph in 0..GLYPH_COUNT {
         let base_x = glyph * GLYPH_W;
         for y in 0..GLYPH_H {
-            let py = (f64::from(y) / f64::from(GLYPH_H - 1)) * 1.5;
+            let py = (f64::from(y) / f64::from(GLYPH_H - 1)) * ATLAS_SPAN_Y - ATLAS_PAD;
             for x in 0..GLYPH_W {
-                let px = f64::from(x) / f64::from(GLYPH_W - 1);
+                let px = (f64::from(x) / f64::from(GLYPH_W - 1)) * ATLAS_SPAN_X - ATLAS_PAD;
                 let dist = eval_glyph(glyph, px, py);
                 let encoded = (0.5 - dist / (2.0 * SDF_SPREAD)).clamp(0.0, 1.0);
                 bytes[(y * ATLAS_W + base_x + x) as usize] = (encoded * 255.0).round() as u8;

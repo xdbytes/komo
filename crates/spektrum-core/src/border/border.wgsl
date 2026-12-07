@@ -48,11 +48,14 @@ struct BorderUniforms {
 @group(0) @binding(3) var<uniform> u: BorderUniforms;
 
 const PI: f32 = 3.14159265359;
-const GLYPH_W: u32 = 32u;
-const GLYPH_H: u32 = 48u;
+const GLYPH_W: u32 = 64u;
+const GLYPH_H: u32 = 80u;
 const GLYPH_COUNT: u32 = 40u;
 const GLYPH_SPACE: u32 = 65535u;
-const SDF_SPREAD: f32 = 0.28;
+const ATLAS_PAD: f32 = 0.50;
+const ATLAS_SPAN_X: f32 = 2.00;
+const ATLAS_SPAN_Y: f32 = 2.50;
+const SDF_SPREAD: f32 = 0.55;
 
 fn lowbias32(x_in: u32) -> u32 {
     var x = x_in;
@@ -233,7 +236,7 @@ fn apply_markings(p: vec2<f32>, rgb_in: vec3<f32>) -> vec3<f32> {
         let dir = run.center_dir.zw;
         let lx = dxy.x * dir.x + dxy.y * dir.y;
         let ly = -dxy.x * dir.y + dxy.y * dir.x;
-        let margin = char_w * 0.65;
+        let margin = char_w * 0.90;
         if (abs(lx) > total_w * 0.5 + margin || abs(ly) > char_h * 0.5 + margin) {
             continue;
         }
@@ -250,15 +253,24 @@ fn apply_markings(p: vec2<f32>, rgb_in: vec3<f32>) -> vec3<f32> {
                 continue;
             }
             let cell_origin = f32(cand) * step_px;
-            let uv = vec2<f32>((x_from_start - cell_origin) / char_w, (ly + char_h * 0.5) / char_h);
+            let lx_norm = (x_from_start - cell_origin) / char_w;
+            let ly_norm = (ly + char_h * 0.5) / char_w;
+            let uv = vec2<f32>(
+                (lx_norm + ATLAS_PAD) / ATLAS_SPAN_X,
+                (ly_norm + ATLAS_PAD) / ATLAS_SPAN_Y,
+            );
             if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
                 best_d = min(best_d, sample_glyph_sdf(glyph, uv));
             }
         }
         if (best_d < SDF_SPREAD) {
-            let px_soft = max(1.15 / max(char_w, 1.0), 0.018);
+            let px_soft = max(1.45 / max(char_w, 1.0), 0.036);
             if (run.halo_rgba.a > 0.0) {
-                let halo = exp(-max(best_d, 0.0) * 8.5) * run.halo_rgba.a * 0.55;
+                let d_pos = max(best_d, 0.0);
+                let window = smoothstep_safe(0.52, 0.28, d_pos);
+                let g_near = exp(-(d_pos * d_pos) / (0.09 * 0.09));
+                let g_far = exp(-(d_pos * d_pos) / (0.23 * 0.23));
+                let halo = (g_near * 0.14 + g_far * 0.022) * window * run.halo_rgba.a;
                 rgb += run.halo_rgba.rgb * halo;
             }
             let core = smoothstep_safe(px_soft, -px_soft, best_d) * run.core_rgba.a;
@@ -279,7 +291,7 @@ fn apply_markings(p: vec2<f32>, rgb_in: vec3<f32>) -> vec3<f32> {
         let dir = bar.center_dir.zw;
         let lx = dxy.x * dir.x + dxy.y * dir.y;
         let ly = -dxy.x * dir.y + dxy.y * dir.x;
-        let margin = thickness * 0.6;
+        let margin = thickness * 0.85;
         if (abs(lx) > length * 0.5 + margin || abs(ly) > thickness * 0.5 + margin) {
             continue;
         }
@@ -303,12 +315,16 @@ fn apply_markings(p: vec2<f32>, rgb_in: vec3<f32>) -> vec3<f32> {
             );
             best_d = min(best_d, d);
         }
-        if (best_d < thickness) {
+        if (best_d < thickness * 0.85) {
             if (u.mark_halo_rgba.a > 0.0) {
-                let halo = exp(-max(best_d, 0.0) / max(thickness * 0.25, 1.0)) * u.mark_halo_rgba.a * 0.42;
+                let d_norm = max(best_d, 0.0) / max(thickness, 1.0);
+                let window = smoothstep_safe(0.65, 0.30, d_norm);
+                let g_near = exp(-(d_norm * d_norm) / (0.11 * 0.11));
+                let g_far = exp(-(d_norm * d_norm) / (0.28 * 0.28));
+                let halo = (g_near * 0.12 + g_far * 0.018) * window * u.mark_halo_rgba.a;
                 rgb += u.mark_halo_rgba.rgb * halo;
             }
-            let core = smoothstep_safe(0.9, -0.9, best_d) * u.mark_core_rgba.a * 0.90;
+            let core = smoothstep_safe(1.1, -1.1, best_d) * u.mark_core_rgba.a * 0.90;
             if (core > 0.0) {
                 rgb = mix(rgb, u.mark_core_rgba.rgb, core);
             }
@@ -323,18 +339,22 @@ fn apply_markings(p: vec2<f32>, rgb_in: vec3<f32>) -> vec3<f32> {
         let dxy = p - center;
         let lx = dxy.x * dir.x + dxy.y * dir.y;
         let ly = -dxy.x * dir.y + dxy.y * dir.x;
-        let half_span = 2.0 * spacing + radius * 4.0;
-        if (abs(lx) <= half_span && abs(ly) <= radius * 4.0) {
+        let half_span = 2.0 * spacing + radius * 5.0;
+        if (abs(lx) <= half_span && abs(ly) <= radius * 5.0) {
             var best_d = 1e6;
             for (var i = -2; i <= 2; i = i + 1) {
                 let cx = f32(i) * spacing;
                 best_d = min(best_d, length(vec2<f32>(lx - cx, ly)) - radius);
             }
             if (u.mark_halo_rgba.a > 0.0) {
-                let halo = exp(-max(best_d, 0.0) / max(radius * 1.6, 1.0)) * u.mark_halo_rgba.a * 0.45;
+                let d_norm = max(best_d, 0.0) / max(radius, 1.0);
+                let window = smoothstep_safe(3.8, 1.8, d_norm);
+                let g_near = exp(-(d_norm * d_norm) / (0.65 * 0.65));
+                let g_far = exp(-(d_norm * d_norm) / (1.65 * 1.65));
+                let halo = (g_near * 0.12 + g_far * 0.020) * window * u.mark_halo_rgba.a;
                 rgb += u.mark_halo_rgba.rgb * halo;
             }
-            let core = smoothstep_safe(0.85, -0.85, best_d) * u.mark_core_rgba.a;
+            let core = smoothstep_safe(1.0, -1.0, best_d) * u.mark_core_rgba.a;
             if (core > 0.0) {
                 rgb = mix(rgb, u.mark_core_rgba.rgb, core);
             }

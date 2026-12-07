@@ -7,7 +7,9 @@ use crate::display_encode::reference::lowbias32;
 use crate::edit::PaperBorderTone;
 use crate::pipeline::Size;
 
-use super::glyphs::{GLYPH_SPACE, SDF_SPREAD, atlas_bytes, sample_glyph_sdf};
+use super::glyphs::{
+    ATLAS_PAD, ATLAS_SPAN_X, ATLAS_SPAN_Y, GLYPH_SPACE, SDF_SPREAD, atlas_bytes, sample_glyph_sdf,
+};
 use super::markings::{BorderRenderPlan, BorderVariant, srgb_to_rec2020_linear};
 
 /// 工具：`smoothstep(edge0, edge1, x)`（支持 `edge0 > edge1`）。
@@ -178,14 +180,14 @@ fn apply_markings(
         // 旋转到文本局部坐标系（沿 dir 为 u 轴，顺时针 90° 为 v 轴）
         let lx = dx * run.dir_x + dy * run.dir_y;
         let ly = -dx * run.dir_y + dy * run.dir_x;
-        let margin = run.char_w * 0.65;
+        let margin = run.char_w * 0.90;
         if lx.abs() > total_w * 0.5 + margin || ly.abs() > char_h * 0.5 + margin {
             continue;
         }
         let x_from_start = lx + total_w * 0.5;
         let idx_f = (x_from_start / run.step).floor();
         let idx_i = idx_f as i32;
-        // 检查当前与相邻 1 个字符盒（保证渗光晕跨字距连续无截断）
+        // 检查当前与相邻 1 个含出血的字符盒（整词连续欧氏距离场，无字框截断）
         let mut best_d = SDF_SPREAD;
         for cand in (idx_i - 1)..=(idx_i + 1) {
             if cand < 0 || cand >= run.len as i32 {
@@ -196,17 +198,24 @@ fn apply_markings(
                 continue;
             }
             let cell_origin = f64::from(cand) * run.step;
-            let u = (x_from_start - cell_origin) / run.char_w;
-            let v = (ly + char_h * 0.5) / char_h;
+            let lx_norm = (x_from_start - cell_origin) / run.char_w;
+            let ly_norm = (ly + char_h * 0.5) / run.char_w;
+            let u = (lx_norm + ATLAS_PAD) / ATLAS_SPAN_X;
+            let v = (ly_norm + ATLAS_PAD) / ATLAS_SPAN_Y;
             if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
                 best_d = best_d.min(sample_glyph_sdf(atlas, glyph, u, v));
             }
         }
         if best_d < SDF_SPREAD {
-            // 像素相关柔化宽度：既抗锯齿又带极轻微光学柔化
-            let px_soft = (1.15 / run.char_w.max(1.0)).max(0.018);
+            // 像素相关柔化宽度：既抗锯齿又带真实银盐曝光的轻微光学柔边
+            let px_soft = (1.45 / run.char_w.max(1.0)).max(0.036);
             if run.halo_alpha > 0.0 {
-                let halo = (-best_d.max(0.0) * 8.5).exp() * run.halo_alpha * 0.55;
+                let d_pos = best_d.max(0.0);
+                // 在 d = 0.52 处平滑归零（早于 SDF_SPREAD = 0.55），杜绝任何矩形外框
+                let window = smoothstep(0.52, 0.28, d_pos);
+                let g_near = (-(d_pos * d_pos) / (0.09 * 0.09)).exp();
+                let g_far = (-(d_pos * d_pos) / (0.23 * 0.23)).exp();
+                let halo = (g_near * 0.14 + g_far * 0.022) * window * run.halo_alpha;
                 rgb = [
                     rgb[0] + run.halo_rgb[0] * halo,
                     rgb[1] + run.halo_rgb[1] * halo,
@@ -226,7 +235,7 @@ fn apply_markings(
         let dy = gy - bar.center_y;
         let lx = dx * bar.dir_x + dy * bar.dir_y;
         let ly = -dx * bar.dir_y + dy * bar.dir_x;
-        let margin = bar.thickness * 0.6;
+        let margin = bar.thickness * 0.85;
         if lx.abs() > bar.length * 0.5 + margin || ly.abs() > bar.thickness * 0.5 + margin {
             continue;
         }
@@ -251,18 +260,20 @@ fn apply_markings(
             );
             best_d = best_d.min(d);
         }
-        if best_d < bar.thickness {
+        if best_d < bar.thickness * 0.85 {
             if plan.mark_halo_alpha > 0.0 {
-                let halo = (-best_d.max(0.0) / (bar.thickness * 0.25).max(1.0)).exp()
-                    * plan.mark_halo_alpha
-                    * 0.42;
+                let d_norm = best_d.max(0.0) / bar.thickness.max(1.0);
+                let window = smoothstep(0.65, 0.30, d_norm);
+                let g_near = (-(d_norm * d_norm) / (0.11 * 0.11)).exp();
+                let g_far = (-(d_norm * d_norm) / (0.28 * 0.28)).exp();
+                let halo = (g_near * 0.12 + g_far * 0.018) * window * plan.mark_halo_alpha;
                 rgb = [
                     rgb[0] + plan.mark_halo_rgb[0] * halo,
                     rgb[1] + plan.mark_halo_rgb[1] * halo,
                     rgb[2] + plan.mark_halo_rgb[2] * halo,
                 ];
             }
-            let core = smoothstep(0.9, -0.9, best_d) * plan.mark_core_alpha * 0.90;
+            let core = smoothstep(1.1, -1.1, best_d) * plan.mark_core_alpha * 0.90;
             if core > 0.0 {
                 rgb = mix3(rgb, plan.mark_core_rgb, core);
             }
@@ -275,8 +286,8 @@ fn apply_markings(
         let dy = gy - plan.dots_center_y;
         let lx = dx * plan.dots_dir_x + dy * plan.dots_dir_y;
         let ly = -dx * plan.dots_dir_y + dy * plan.dots_dir_x;
-        let half_span = 2.0 * plan.dots_spacing + plan.dots_radius * 4.0;
-        if lx.abs() <= half_span && ly.abs() <= plan.dots_radius * 4.0 {
+        let half_span = 2.0 * plan.dots_spacing + plan.dots_radius * 5.0;
+        if lx.abs() <= half_span && ly.abs() <= plan.dots_radius * 5.0 {
             let mut best_d = 1e6_f64;
             for i in -2..=2 {
                 let cx = f64::from(i) * plan.dots_spacing;
@@ -284,16 +295,18 @@ fn apply_markings(
                 best_d = best_d.min(d);
             }
             if plan.mark_halo_alpha > 0.0 {
-                let halo = (-best_d.max(0.0) / (plan.dots_radius * 1.6).max(1.0)).exp()
-                    * plan.mark_halo_alpha
-                    * 0.45;
+                let d_norm = best_d.max(0.0) / plan.dots_radius.max(1.0);
+                let window = smoothstep(3.8, 1.8, d_norm);
+                let g_near = (-(d_norm * d_norm) / (0.65 * 0.65)).exp();
+                let g_far = (-(d_norm * d_norm) / (1.65 * 1.65)).exp();
+                let halo = (g_near * 0.12 + g_far * 0.020) * window * plan.mark_halo_alpha;
                 rgb = [
                     rgb[0] + plan.mark_halo_rgb[0] * halo,
                     rgb[1] + plan.mark_halo_rgb[1] * halo,
                     rgb[2] + plan.mark_halo_rgb[2] * halo,
                 ];
             }
-            let core = smoothstep(0.85, -0.85, best_d) * plan.mark_core_alpha;
+            let core = smoothstep(1.0, -1.0, best_d) * plan.mark_core_alpha;
             if core > 0.0 {
                 rgb = mix3(rgb, plan.mark_core_rgb, core);
             }

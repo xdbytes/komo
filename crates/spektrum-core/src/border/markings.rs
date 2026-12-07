@@ -304,10 +304,10 @@ impl BorderRenderPlan {
 
                 if !portrait {
                     let band = iy;
-                    let char_w = (band * 0.140).max(2.0);
+                    let char_w = (band * 0.118).max(2.0);
                     let step = char_w * 0.96;
-                    let top_y = band * 0.815;
-                    let bot_y = ch - band * 0.815;
+                    let top_y = band * 0.818;
+                    let bot_y = ch - band * 0.818;
 
                     plan.push_text(
                         &markings.primary,
@@ -404,10 +404,10 @@ impl BorderRenderPlan {
                 } else {
                     // 竖图：齿孔在左右，文字竖排（自下向上读，dir = (0, -1)）
                     let band = ix;
-                    let char_w = (band * 0.140).max(2.0);
+                    let char_w = (band * 0.118).max(2.0);
                     let step = char_w * 0.96;
-                    let left_x = band * 0.815;
-                    let right_x = cw - band * 0.815;
+                    let left_x = band * 0.818;
+                    let right_x = cw - band * 0.818;
 
                     plan.push_text(
                         &markings.primary,

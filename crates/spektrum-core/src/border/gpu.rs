@@ -1,6 +1,6 @@
 //! 胶片边框 GPU 合成器（`docs/specs/border.md` v1）。
 //!
-//! 持有编译好的计算管线、60 KiB 单通道 `r8unorm` SDF 字形图集纹理与 1×1 占位纹理，
+//! 持有编译好的计算管线、200 KiB 单通道 `r8unorm` 含出血 SDF 字形图集纹理与 1×1 占位纹理，
 //! 支持整幅预览、100% 局部视口与 `1024×1024` 分块导出零接缝渲染。
 
 use crate::edit::PaperBorderTone;
@@ -96,7 +96,7 @@ impl BorderComposer {
             mapped_at_creation: false,
         });
 
-        // 上传 1280×48 r8unorm SDF 字形图集（行宽 1280 恰好是 256 的整数倍，零行填充）
+        // 上传 2560×80 r8unorm 含出血 SDF 字形图集（行宽 2560 恰好是 256 的整数倍，零行填充）
         let atlas_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("border-glyph-atlas"),
             size: wgpu::Extent3d {
