@@ -30,6 +30,8 @@ pub struct PillSwitch {
     selected: usize,
     disabled: bool,
     stretch: bool,
+    /// 可选分两行显示：首行包含前 `n` 项，其余项排在第二行（同一 CNC 凹槽内）。
+    row_split: Option<usize>,
     accessibility_label: SharedString,
     on_change: Option<ChangeHandler>,
 }
@@ -47,6 +49,7 @@ impl PillSwitch {
             selected,
             disabled: false,
             stretch: false,
+            row_split: None,
             accessibility_label: accessibility_label.into(),
             on_change: None,
         }
@@ -91,6 +94,12 @@ impl PillSwitch {
         self
     }
 
+    /// 拆分为两行网格（首行 `first_row` 项，其余项在第二行，同属一个单选组与 CNC 凹槽）。
+    pub fn row_split(mut self, first_row: usize) -> Self {
+        self.row_split = Some(first_row);
+        self
+    }
+
     /// 选中另一项时回调索引。
     pub fn on_change(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
@@ -107,7 +116,7 @@ impl RenderOnce for PillSwitch {
         let transparent = theme.transparent;
         let mono_font = theme.mono_font_family.clone();
         let count = self.options.len();
-        let (disabled, stretch) = (self.disabled, self.stretch);
+        let (disabled, stretch, row_split) = (self.disabled, self.stretch, self.row_split);
 
         let pills: Vec<_> = self
             .options
@@ -163,21 +172,50 @@ impl RenderOnce for PillSwitch {
             })
             .collect();
 
+        let container = if let Some(split) = row_split.filter(|&n| n > 0 && n < pills.len()) {
+            let mut row1 = pills;
+            let row2 = row1.split_off(split);
+            InstrumentSurface::recessed()
+                .flex()
+                .flex_col()
+                .when(stretch, |el| el.w_full())
+                .p(px(2.0))
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .w_full()
+                        .gap(px(2.0))
+                        .children(row1),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .w_full()
+                        .gap(px(2.0))
+                        .children(row2),
+                )
+        } else {
+            InstrumentSurface::recessed()
+                .flex()
+                .flex_row()
+                .items_center()
+                .when(stretch, |el| el.w_full())
+                .p(px(2.0))
+                .gap(px(2.0))
+                .children(pills)
+        };
+
         RadioGroup::new(self.id)
             .axis(Axis::Horizontal)
             .aria_label(self.accessibility_label)
             .flex_none()
             .when(stretch, |el| el.w_full())
             .when(disabled, |el| el.opacity(0.45))
-            .child(
-                InstrumentSurface::recessed()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .when(stretch, |el| el.w_full())
-                    .p(px(2.0))
-                    .gap(px(2.0))
-                    .children(pills),
-            )
+            .child(container)
     }
 }

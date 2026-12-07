@@ -254,10 +254,7 @@ impl PreviewPane {
     /// 当前含边框后的画布满分辨率尺寸（无边框时即原图尺寸）。
     fn canvas_size(&self) -> Option<Size> {
         let (_, photo_size) = self.photo?;
-        Some(
-            border::compute_layout(photo_size, self.state.film.frame, &self.state.border)
-                .canvas_size,
-        )
+        Some(border::compute_layout(photo_size, &self.state.border).canvas_size)
     }
 
     /// 换照片，按 `state` 显示，回到适应视口模式并居中。
@@ -267,8 +264,7 @@ impl PreviewPane {
         self.zoom = ZoomMode::Fit;
         self.pan_offset = (0.0, 0.0);
         self.drag_pan = None;
-        let canvas =
-            border::compute_layout(photo.size, state.film.frame, &state.border).canvas_size;
+        let canvas = border::compute_layout(photo.size, &state.border).canvas_size;
         self.scale = self
             .viewport
             .map(|vp| self.fit_scale_in(canvas, vp))

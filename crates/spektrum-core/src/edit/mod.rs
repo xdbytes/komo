@@ -43,8 +43,15 @@ pub enum BorderStyle {
     /// 无边框（默认，零开销直通）。
     #[default]
     None,
-    /// 胶片片边：自动随 `[film].frame` 联动 135/半格双排齿孔、120 无齿孔窄黑片基、Super 16 单排电影齿孔。
-    Strip,
+    /// 135 双排 8 齿孔片边（与 `[film].frame` 解耦，可自由搭配任意画幅）。
+    #[serde(rename = "strip_135", alias = "strip")]
+    Strip135,
+    /// 120 中画幅无齿孔片边（双 V 缺口与定位圆点）。
+    #[serde(rename = "strip_120")]
+    Strip120,
+    /// Super 16 单排电影齿孔片边。
+    #[serde(rename = "strip_super16")]
+    StripSuper16,
     /// 暗房手工锉边片夹黑边。
     Carrier,
     /// 暗房相纸留白（可选叠内细黑边与纸基色）。
@@ -54,10 +61,12 @@ pub enum BorderStyle {
 }
 
 impl BorderStyle {
-    /// 界面按此顺序列出全部边框样式。
-    pub const ALL: [Self; 5] = [
+    /// 界面按此顺序列出全部边框样式（双行网格：首行 `无 / 135 / 120 / S16`，次行 `片夹 / 相纸 / 幻灯`）。
+    pub const ALL: [Self; 7] = [
         Self::None,
-        Self::Strip,
+        Self::Strip135,
+        Self::Strip120,
+        Self::StripSuper16,
         Self::Carrier,
         Self::Paper,
         Self::Slide,
@@ -67,14 +76,16 @@ impl BorderStyle {
     pub const fn id(self) -> &'static str {
         match self {
             Self::None => "none",
-            Self::Strip => "strip",
+            Self::Strip135 => "strip_135",
+            Self::Strip120 => "strip_120",
+            Self::StripSuper16 => "strip_super16",
             Self::Carrier => "carrier",
             Self::Paper => "paper",
             Self::Slide => "slide",
         }
     }
 
-    /// 宽度倍率是否对该样式生效（`Strip` 按物理胶片标准比例锁定）。
+    /// 宽度倍率是否对该样式生效（三款片边按物理胶片标准比例锁定）。
     pub const fn supports_width(self) -> bool {
         matches!(self, Self::Carrier | Self::Paper | Self::Slide)
     }

@@ -1,7 +1,7 @@
 //! 胶片边框模块的单元测试与 GPU vs f64 参考逐像素误差校验（规格 `docs/specs/border.md` 第 7 节）。
 
 use super::*;
-use crate::film::{Frame, StockKind};
+use crate::film::StockKind;
 use crate::pipeline::{Gpu, Size};
 use crate::testing::gpu::{self, TestGpu};
 
@@ -30,24 +30,28 @@ fn layout_preserves_image_and_rotates_for_portrait() {
     let land = Size::new(600, 400);
     let port = Size::new(400, 600);
 
-    let none = compute_layout(land, Frame::F135, &Border::default());
+    let none = compute_layout(land, &Border::default());
     assert_eq!(none.canvas_size, land);
     assert_eq!(none.image_offset, [0, 0]);
 
-    let strip_b = Border {
-        style: BorderStyle::Strip,
+    let strip135 = Border {
+        style: BorderStyle::Strip135,
         ..Border::default()
     };
-    let s_land = compute_layout(land, Frame::F135, &strip_b);
-    let s_port = compute_layout(port, Frame::F135, &strip_b);
+    let s_land = compute_layout(land, &strip135);
+    let s_port = compute_layout(port, &strip135);
     // 横图齿孔带在上下，竖图自动旋转到左右且比例完全对称
     assert!(s_land.image_offset[1] > s_land.image_offset[0]);
     assert_eq!(s_land.image_offset[0], s_port.image_offset[1]);
     assert_eq!(s_land.image_offset[1], s_port.image_offset[0]);
 
     // Super 16 横图左侧单排齿孔 > 右侧，竖图顶部单排齿孔 > 底部
-    let s16_land = compute_layout(land, Frame::Super16, &strip_b);
-    let s16_port = compute_layout(port, Frame::Super16, &strip_b);
+    let strip_s16 = Border {
+        style: BorderStyle::StripSuper16,
+        ..Border::default()
+    };
+    let s16_land = compute_layout(land, &strip_s16);
+    let s16_port = compute_layout(port, &strip_s16);
     let right_land =
         s16_land.canvas_size.width - s16_land.image_size.width - s16_land.image_offset[0];
     assert!(s16_land.image_offset[0] > right_land * 3);
@@ -138,13 +142,12 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
     };
     let composer = BorderComposer::new(&gpu.device, &gpu.queue);
 
-    let cases: &[(&str, Size, Frame, Border, &str, &str, StockKind)] = &[
+    let cases: &[(&str, Size, Border, &str, &str, StockKind)] = &[
         (
             "strip_135_landscape",
             Size::new(150, 100),
-            Frame::F135,
             Border {
-                style: BorderStyle::Strip,
+                style: BorderStyle::Strip135,
                 ..Border::default()
             },
             "kodak-portra-400",
@@ -154,9 +157,8 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
         (
             "strip_135_portrait",
             Size::new(100, 150),
-            Frame::F135,
             Border {
-                style: BorderStyle::Strip,
+                style: BorderStyle::Strip135,
                 ..Border::default()
             },
             "kodak-portra-400",
@@ -166,9 +168,8 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
         (
             "strip_120_bw",
             Size::new(150, 100),
-            Frame::F6x7,
             Border {
-                style: BorderStyle::Strip,
+                style: BorderStyle::Strip120,
                 ..Border::default()
             },
             "kodak-tri-x-400",
@@ -178,9 +179,8 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
         (
             "strip_super16",
             Size::new(150, 100),
-            Frame::Super16,
             Border {
-                style: BorderStyle::Strip,
+                style: BorderStyle::StripSuper16,
                 ..Border::default()
             },
             "kodak-vision3-500t",
@@ -190,7 +190,6 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
         (
             "carrier",
             Size::new(150, 100),
-            Frame::F135,
             Border {
                 style: BorderStyle::Carrier,
                 width: 1.15,
@@ -203,7 +202,6 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
         (
             "paper_inner_black",
             Size::new(150, 100),
-            Frame::F135,
             Border {
                 style: BorderStyle::Paper,
                 width: 1.0,
@@ -217,7 +215,6 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
         (
             "paper_clean_black",
             Size::new(150, 100),
-            Frame::F135,
             Border {
                 style: BorderStyle::Paper,
                 width: 0.85,
@@ -231,7 +228,6 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
         (
             "slide",
             Size::new(150, 100),
-            Frame::F135,
             Border {
                 style: BorderStyle::Slide,
                 width: 1.0,
@@ -243,7 +239,7 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
         ),
     ];
 
-    for &(label, img_size, frame, ref border, stock_id, stock_name, kind) in cases {
+    for &(label, img_size, ref border, stock_id, stock_name, kind) in cases {
         let photo = synthetic_photo(img_size);
         let photo_rgba: Vec<[f32; 4]> = photo
             .iter()
@@ -253,7 +249,7 @@ fn gpu_matches_f64_reference_for_all_six_border_variants() {
 
         let markings = stock_markings(stock_id, stock_name, kind);
         let seed = photo_fingerprint_size(img_size) ^ 0x1234_5678;
-        let plan = BorderRenderPlan::build(img_size, frame, border, &markings, seed);
+        let plan = BorderRenderPlan::build(img_size, border, &markings, seed);
         let out_tex = BorderComposer::create_output(&gpu.device, plan.layout.canvas_size);
 
         let mut encoder = gpu
@@ -305,11 +301,11 @@ fn tiled_border_matches_full_frame_without_seams() {
     let full_photo_tex = upload_rgba32f(gpu, img_size, &photo_rgba);
 
     let border = Border {
-        style: BorderStyle::Strip,
+        style: BorderStyle::Strip135,
         ..Border::default()
     };
     let markings = stock_markings("kodak-portra-400", "Kodak Portra 400", StockKind::Negative);
-    let plan = BorderRenderPlan::build(img_size, Frame::F135, &border, &markings, 0xCAFE_BABE);
+    let plan = BorderRenderPlan::build(img_size, &border, &markings, 0xCAFE_BABE);
     let canvas = plan.layout.canvas_size;
 
     let full_out = BorderComposer::create_output(&gpu.device, canvas);
@@ -446,7 +442,7 @@ fn scheduler_border_full_region_tiled_original_and_histogram_agree() {
         },
         ..EditState::default()
     };
-    let expected_layout = compute_layout(src_size, state.film.frame, &state.border);
+    let expected_layout = compute_layout(src_size, &state.border);
 
     let mut sched = chain::scheduler(
         &gpu.device,

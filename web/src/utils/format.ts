@@ -186,9 +186,19 @@ export const BORDER_STYLE_OPTIONS: readonly BorderStyleMeta[] = [
     description: (t) => t('inspector.border_none_tooltip'),
   },
   {
-    id: 'strip',
-    shortLabel: (t) => t('inspector.border_strip'),
-    description: (t) => t('inspector.border_strip_tooltip'),
+    id: 'strip_135',
+    shortLabel: () => '135',
+    description: (t) => t('inspector.border_strip_135_tooltip'),
+  },
+  {
+    id: 'strip_120',
+    shortLabel: () => '120',
+    description: (t) => t('inspector.border_strip_120_tooltip'),
+  },
+  {
+    id: 'strip_super16',
+    shortLabel: () => 'S16',
+    description: (t) => t('inspector.border_strip_super16_tooltip'),
   },
   {
     id: 'carrier',
@@ -231,7 +241,7 @@ export const PAPER_BORDER_TONE_OPTIONS: readonly PaperBorderToneMeta[] = [
   },
 ];
 
-/** 当前边框样式是否支持调节宽度倍率（片边按标准机械尺寸固定，不提供宽度滑块）。 */
+/** 当前边框样式是否支持调节宽度倍率（三款片边按标准机械尺寸固定，不提供宽度滑块）。 */
 export function borderSupportsWidth(style: EditState['border']['style']): boolean {
   return style === 'carrier' || style === 'paper' || style === 'slide';
 }
@@ -242,7 +252,6 @@ export function borderSupportsWidth(style: EditState['border']['style']): boolea
 export function computeBorderCanvasSize(
   imageWidth: number,
   imageHeight: number,
-  frame: EditState['film']['frame'],
   border: EditState['border'] | null | undefined,
 ): { width: number; height: number } {
   const iw = Math.max(1, Math.round(imageWidth));
@@ -260,44 +269,41 @@ export function computeBorderCanvasSize(
   let top = 0;
   let bottom = 0;
 
-  if (border.style === 'strip') {
-    if (frame === 'super16') {
-      if (!portrait) {
-        left = px(iw * 0.175);
-        right = px(iw * 0.042);
-        top = px(ih * 0.042);
-        bottom = top;
-      } else {
-        left = px(iw * 0.042);
-        right = left;
-        top = px(ih * 0.175);
-        bottom = px(ih * 0.042);
-      }
-    } else if (frame === '6x6' || frame === '6x7' || frame === '6x9') {
-      if (!portrait) {
-        left = px(iw * 0.044);
-        right = left;
-        top = px(ih * 0.102);
-        bottom = top;
-      } else {
-        left = px(iw * 0.102);
-        right = left;
-        top = px(ih * 0.044);
-        bottom = top;
-      }
+  if (border.style === 'strip_super16') {
+    if (!portrait) {
+      left = px(iw * 0.175);
+      right = px(iw * 0.042);
+      top = px(ih * 0.042);
+      bottom = top;
     } else {
-      // 135 / half
-      if (!portrait) {
-        left = px(iw * 0.042);
-        right = left;
-        top = px(ih * 0.228);
-        bottom = top;
-      } else {
-        left = px(iw * 0.228);
-        right = left;
-        top = px(ih * 0.042);
-        bottom = top;
-      }
+      left = px(iw * 0.042);
+      right = left;
+      top = px(ih * 0.175);
+      bottom = px(ih * 0.042);
+    }
+  } else if (border.style === 'strip_120') {
+    if (!portrait) {
+      left = px(iw * 0.044);
+      right = left;
+      top = px(ih * 0.102);
+      bottom = top;
+    } else {
+      left = px(iw * 0.102);
+      right = left;
+      top = px(ih * 0.044);
+      bottom = top;
+    }
+  } else if (border.style === 'strip_135') {
+    if (!portrait) {
+      left = px(iw * 0.042);
+      right = left;
+      top = px(ih * 0.228);
+      bottom = top;
+    } else {
+      left = px(iw * 0.228);
+      right = left;
+      top = px(ih * 0.042);
+      bottom = top;
     }
   } else if (border.style === 'carrier') {
     const p = px(short * 0.048 * width);

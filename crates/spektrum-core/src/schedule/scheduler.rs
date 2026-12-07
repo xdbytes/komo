@@ -344,13 +344,7 @@ impl BorderTail {
             Some(stock) => stock_markings(&stock.id, &stock.name, stock.kind),
             None => stock_markings(&state.film.stock, &state.film.stock, StockKind::Negative),
         };
-        BorderRenderPlan::build(
-            image_size,
-            state.film.frame,
-            &state.border,
-            &markings,
-            self.photo_seed,
-        )
+        BorderRenderPlan::build(image_size, &state.border, &markings, self.photo_seed)
     }
 
     fn ensure_composer(&mut self, gpu: Gpu<'_>) -> &BorderComposer {
@@ -528,11 +522,7 @@ impl Scheduler {
     /// 查询给定编辑状态下当前照片含边框后的满分辨率画布布局；无照片时返回 `None`。
     pub fn canvas_layout(&self, state: &EditState) -> Option<BorderLayout> {
         let source = self.photo_size()?;
-        Some(border::compute_layout(
-            source,
-            state.film.frame,
-            &state.border,
-        ))
+        Some(border::compute_layout(source, &state.border))
     }
 
     /// 调度器最终输出纹理的像素格式。
@@ -637,12 +627,7 @@ impl Scheduler {
         let source = self.photo_size()?;
         let image_display =
             if self.tail.is_some() && request.state.border.style != BorderStyle::None {
-                border::fit_image_for_canvas(
-                    source,
-                    request.display,
-                    request.state.film.frame,
-                    &request.state.border,
-                )
+                border::fit_image_for_canvas(source, request.display, &request.state.border)
             } else {
                 request.display
             };
@@ -790,12 +775,8 @@ impl Scheduler {
                     canvas,
                     &border_out,
                 );
-                let full_canvas = border::compute_layout(
-                    job.geometry.source,
-                    job.state.film.frame,
-                    &job.state.border,
-                )
-                .canvas_size;
+                let full_canvas =
+                    border::compute_layout(job.geometry.source, &job.state.border).canvas_size;
                 (
                     encoded,
                     RenderGeometry::full(full_canvas, canvas),
@@ -1104,8 +1085,7 @@ impl Scheduler {
                     self.region_scale = Some((full_canvas, scale));
                     let scaled_img = scaled_full_size(source, scale);
                     let scaled_canvas =
-                        border::compute_layout(scaled_img, state.film.frame, &state.border)
-                            .canvas_size;
+                        border::compute_layout(scaled_img, &state.border).canvas_size;
                     let reg = scaled_region(region, full_canvas, scaled_canvas);
                     (scaled_img, scaled_canvas, reg)
                 }
@@ -1285,7 +1265,7 @@ impl Scheduler {
         };
 
         if let Some(region) = region {
-            let full_layout = border::compute_layout(source, state.film.frame, &state.border);
+            let full_layout = border::compute_layout(source, &state.border);
             let full_canvas = full_layout.canvas_size;
             if has_border {
                 let plan = tail.plan(source, state);
@@ -1394,7 +1374,7 @@ impl Scheduler {
 
         // 整幅原图
         let img_display = if has_border {
-            border::fit_image_for_canvas(source, display, state.film.frame, &state.border)
+            border::fit_image_for_canvas(source, display, &state.border)
         } else {
             display
         };
@@ -1429,8 +1409,7 @@ impl Scheduler {
                 canvas,
                 &border_out,
             );
-            let full_canvas =
-                border::compute_layout(source, state.film.frame, &state.border).canvas_size;
+            let full_canvas = border::compute_layout(source, &state.border).canvas_size;
             (
                 enc,
                 RenderGeometry::full(full_canvas, canvas),

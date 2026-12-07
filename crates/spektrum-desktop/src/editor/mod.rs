@@ -2566,12 +2566,8 @@ impl Editor {
         let film_name: SharedString = film_name.into();
         let paper_name: Option<SharedString> = paper_name.map(Into::into);
         let doc_state = document.state();
-        let export_size = spektrum_core::border::compute_layout(
-            document.size(),
-            doc_state.film.frame,
-            &doc_state.border,
-        )
-        .canvas_size;
+        let export_size =
+            spektrum_core::border::compute_layout(document.size(), &doc_state.border).canvas_size;
         let editor = cx.entity().downgrade();
 
         export_dialog::open_export_dialog(
@@ -4746,7 +4742,7 @@ impl Editor {
         )
     }
 
-    /// 右栏末尾“边框”节（`docs/specs/border.md`）：5 档样式分段胶囊，按样式按需展开宽度、纸色与内黑边。
+    /// 右栏末尾“边框”节（`docs/specs/border.md`）：双行网格 7 项样式（无 + 6 款实体边框），按样式按需展开宽度、纸色与内黑边。
     fn render_border_section(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let border = self
             .document
@@ -4757,13 +4753,16 @@ impl Editor {
             .iter()
             .position(|s| *s == border.style)
             .unwrap_or(0);
-        let style_switch = BorderStyle::ALL.iter().fold(
-            PillSwitch::new("border-style", style_idx, t!("inspector.border_style")),
-            |switch, s| {
-                let (label, description) = border_style_text(*s);
-                switch.option(label, description)
-            },
-        );
+        let style_switch = BorderStyle::ALL
+            .iter()
+            .fold(
+                PillSwitch::new("border-style", style_idx, t!("inspector.border_style")),
+                |switch, s| {
+                    let (label, description) = border_style_text(*s);
+                    switch.option(label, description)
+                },
+            )
+            .row_split(4);
         let style_row = self.render_switch_row(
             SwitchRow {
                 id: "border-style-label",
@@ -5407,29 +5406,36 @@ fn print_surface_text(surface: PrintSurface) -> (SharedString, SharedString) {
 }
 
 fn border_style_text(style: BorderStyle) -> (SharedString, SharedString) {
-    let (label, description) = match style {
+    match style {
         BorderStyle::None => (
-            t!("inspector.border_none"),
-            t!("inspector.border_none_tooltip"),
+            t!("inspector.border_none").into(),
+            t!("inspector.border_none_tooltip").into(),
         ),
-        BorderStyle::Strip => (
-            t!("inspector.border_strip"),
-            t!("inspector.border_strip_tooltip"),
+        BorderStyle::Strip135 => (
+            "135".into(),
+            t!("inspector.border_strip_135_tooltip").into(),
+        ),
+        BorderStyle::Strip120 => (
+            "120".into(),
+            t!("inspector.border_strip_120_tooltip").into(),
+        ),
+        BorderStyle::StripSuper16 => (
+            "S16".into(),
+            t!("inspector.border_strip_super16_tooltip").into(),
         ),
         BorderStyle::Carrier => (
-            t!("inspector.border_carrier"),
-            t!("inspector.border_carrier_tooltip"),
+            t!("inspector.border_carrier").into(),
+            t!("inspector.border_carrier_tooltip").into(),
         ),
         BorderStyle::Paper => (
-            t!("inspector.border_paper"),
-            t!("inspector.border_paper_tooltip"),
+            t!("inspector.border_paper").into(),
+            t!("inspector.border_paper_tooltip").into(),
         ),
         BorderStyle::Slide => (
-            t!("inspector.border_slide"),
-            t!("inspector.border_slide_tooltip"),
+            t!("inspector.border_slide").into(),
+            t!("inspector.border_slide_tooltip").into(),
         ),
-    };
-    (label.into(), description.into())
+    }
 }
 
 fn paper_border_tone_text(tone: PaperBorderTone) -> (SharedString, SharedString) {

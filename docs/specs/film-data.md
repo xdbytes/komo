@@ -588,7 +588,7 @@ app = "0.1.0"
 # [film]、[print]、[tone] 同第 9 版
 
 [border]
-style = "none"                # "none"（无）| "strip"（片边，随 film.frame 自动切换 135/120/Super 16）| "carrier"（手锉片夹）| "paper"（相纸留白）| "slide"（幻灯片框）
+style = "none"                # "none"（无）| "strip_135"（135 齿孔片边）| "strip_120"（120 中画幅片边）| "strip_super16"（Super 16 单排齿孔）| "carrier"（手锉片夹）| "paper"（相纸留白）| "slide"（幻灯片框）
 width = 1.0                   # [0.5, 2.0]，步长 0.05，仅 carrier / paper / slide 生效
 paper_tone = "warm_white"     # "warm_white"（暖白）| "white"（纯白）| "black"（暗房黑），仅 paper 生效
 inner_black = true            # 仅 paper 生效：是否在照片与相纸之间保留手工锉边黑框

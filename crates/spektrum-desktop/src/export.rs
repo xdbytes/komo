@@ -98,9 +98,7 @@ pub fn export_photo_with_tile_size(
     }
 
     let photo_size = Size::new(photo_texture.width(), photo_texture.height());
-    let full_size =
-        border::compute_layout(photo_size, request.state.film.frame, &request.state.border)
-            .canvas_size;
+    let full_size = border::compute_layout(photo_size, &request.state.border).canvas_size;
     let depth = request.format.bit_depth();
     let mut scheduler = chain::export_scheduler(device, library, request.space, depth);
     let gpu = Gpu { device, queue };

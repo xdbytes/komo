@@ -998,22 +998,30 @@ inspector:
     de: Kein Rahmen
     es: Sin marco
     ja: フレームなし
-  border_strip:
-    zh-CN: 片边
-    en: Strip
-    ko: 필름
-    ru: Плёнка
-    de: Streifen
-    es: Tira
-    ja: フィルム
-  border_strip_tooltip:
-    zh-CN: 胶片片基与边码（随画幅自动切换 135 双排齿孔、120 中画幅双 V 缺口或 Super 16 单排电影齿孔）
-    en: "Film rebate and edge markings (adapts to 135 sprockets, 120 notches, or Super 16 single-perf)"
-    ko: 필름 베이스 및 가장자리 인쇄(포맷에 따라 135 퍼포레이션, 120 중형 노치, Super 16 단면 퍼포레이션 자동 연동)
-    ru: Перфорация и краевые надписи плёнки (автоматически под формат 135, 120 или Super 16)
-    de: Filmsteg und Randbeschriftung (passt sich automatisch an 135, 120 oder Super 16 an)
-    es: Borde de película y marcas laterales (se adapta automáticamente a 135, 120 o Super 16)
-    ja: フィルムベースとエッジ印字（フォーマットに応じ 135 パーフォレーション・120 ノッチ・Super 16 片側パーフォレーションを自動切替）
+  border_strip_135_tooltip:
+    zh-CN: 135 胶片双排 8 齿孔片边、原厂边缘印字、帧号与 DX 光学条码
+    en: 135 film strip with dual-row 8-sprocket holes, stock edge markings, frame numbers, and DX barcode
+    ko: 135 필름 양면 8 퍼포레이션, 필름 가장자리 인쇄, 프레임 번호 및 DX 광학 바코드
+    ru: Плёнка 135 с двухрядной 8-перфорацией, краевыми надписями, номерами кадров и DX-кодом
+    de: 135-Filmstreifen mit zweireihiger 8-fach-Perforation, Randbeschriftung, Bildnummern und DX-Code
+    es: Tira de película 135 con doble fila de 8 perforaciones, marcas laterales, números de fotograma y código DX
+    ja: 135 フィルム両側 8 パーフォレーション・エッジ印字・フレーム番号・DX バーコード
+  border_strip_120_tooltip:
+    zh-CN: 120 中画幅无齿孔窄黑片边、双 V 片窗缺口、定位圆点与居中帧号
+    en: 120 medium-format sprocketless film edge with dual V-notches, positioning dots, and centered frame number
+    ko: 120 중형 무퍼포레이션 필름 테두리, 더블 V 노치, 위치 점 및 중앙 프레임 번호
+    ru: Среднеформатная плёнка 120 без перфорации с двойными V-вырезами, точками и номером кадра
+    de: 120-Mittelformat-Filmsteg ohne Perforation mit doppelter V-Kerbe, Positionspunkten und Bildnummer
+    es: Borde de película 120 de formato medio sin perforaciones, doble muesca en V, puntos guía y número central
+    ja: 120 中判ノンパーフォレーション・ダブル V ノッチ・位置決めドット・中央フレーム番号
+  border_strip_super16_tooltip:
+    zh-CN: Super 16 单排电影齿孔片边、圆角摄影机片门与竖排 Keykode 边码
+    en: Super 16 single-perf cinema film strip with rounded camera gate and vertical Keykode edge markings
+    ko: Super 16 단면 시네마 퍼포레이션, 라운드 카메라 게이트 및 세로 Keykode 인쇄
+    ru: Киноплёнка Super 16 с односторонней перфорацией, скруглённым кадровым окном и кодом Keykode
+    de: Super-16-Kinofilmstreifen mit einseitiger Perforation, gerundetem Bildfenster und vertikalem Keykode
+    es: Película de cine Super 16 con perforación unilateral, ventanilla redondeada y código Keykode vertical
+    ja: Super 16 片側シネマパーフォレーション・角丸カメラゲート・縦組 Keykode 印字
   border_carrier:
     zh-CN: 片夹
     en: Carrier

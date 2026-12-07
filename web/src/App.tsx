@@ -2302,12 +2302,7 @@ export function App() {
               photoMeta={photoMeta}
               canvasSize={
                 photoMeta
-                  ? computeBorderCanvasSize(
-                      photoMeta.width,
-                      photoMeta.height,
-                      editState?.film.frame ?? '135',
-                      editState?.border,
-                    )
+                  ? computeBorderCanvasSize(photoMeta.width, photoMeta.height, editState?.border)
                   : null
               }
               photoName={photoName}
@@ -2434,7 +2429,6 @@ export function App() {
           const exportSize = computeBorderCanvasSize(
             photoMeta.width,
             photoMeta.height,
-            editState?.film.frame ?? '135',
             editState?.border,
           );
           return (

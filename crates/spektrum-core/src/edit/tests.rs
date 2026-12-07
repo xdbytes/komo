@@ -419,6 +419,9 @@ fn format_10_sample_reads_back() {
         );
         assert_eq!(from_toml(&text).unwrap().state, s);
     }
+    // 早期别名 "strip" 自动映射为 Strip135。
+    let legacy_strip = from_toml("format = 10\n[border]\nstyle = \"strip\"\n").unwrap();
+    assert_eq!(legacy_strip.state.border.style, BorderStyle::Strip135);
     for tone in PaperBorderTone::ALL {
         let mut s = EditState::default();
         s.border.paper_tone = tone;

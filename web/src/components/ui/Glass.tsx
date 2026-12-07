@@ -150,6 +150,7 @@ export function PillSwitch<T extends string>({
   onChange,
   disabled = false,
   stretch = false,
+  rowSplit,
   ariaLabel,
 }: {
   options: readonly PillOption<T>[];
@@ -157,8 +158,68 @@ export function PillSwitch<T extends string>({
   onChange: (value: T) => void;
   disabled?: boolean;
   stretch?: boolean;
+  /** 可选分两行显示：首行包含前 `rowSplit` 项，其余项排在第二行（同一 CNC 凹槽内）。 */
+  rowSplit?: number;
   ariaLabel: string;
 }) {
+  const split =
+    rowSplit !== undefined && rowSplit > 0 && rowSplit < options.length ? rowSplit : null;
+  const maxPerRow = split !== null ? Math.max(split, options.length - split) : options.length;
+
+  const renderBtn = (opt: PillOption<T>) => {
+    const active = opt.value === value;
+    return (
+      <button
+        key={opt.value}
+        type="button"
+        role="radio"
+        aria-checked={active}
+        aria-label={opt.description}
+        title={opt.description}
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled && opt.value !== value) onChange(opt.value);
+        }}
+        className={`font-mono-nums inline-flex items-center justify-center gap-1 rounded-segment border py-[1.5px] leading-[15px] transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring cursor-pointer ${
+          stretch
+            ? maxPerRow >= 6
+              ? 'flex-1 min-w-0 px-0.5 text-[10px] tracking-[-0.02em]'
+              : 'flex-1 min-w-0 px-1 text-[11px]'
+            : 'px-2 text-[11px]'
+        } ${
+          active
+            ? 'instrument-keycap-active text-studio-fg font-semibold'
+            : 'border-transparent text-studio-muted hover:text-studio-fg'
+        }`}
+      >
+        {opt.dotClass && (
+          <span className={`h-[5.5px] w-[5.5px] shrink-0 rounded-full ${opt.dotClass}`} />
+        )}
+        <span className="inline-flex items-center gap-1 truncate">{opt.label}</span>
+      </button>
+    );
+  };
+
+  if (split !== null) {
+    return (
+      <div
+        role="radiogroup"
+        aria-label={ariaLabel}
+        aria-disabled={disabled}
+        className={`instrument-recessed flex flex-col gap-[2px] p-[2px] ${
+          stretch ? 'w-full' : 'shrink-0'
+        } ${disabled ? 'opacity-45 pointer-events-none' : ''}`}
+      >
+        <div className="flex w-full items-center gap-[2px]">
+          {options.slice(0, split).map(renderBtn)}
+        </div>
+        <div className="flex w-full items-center gap-[2px]">
+          {options.slice(split).map(renderBtn)}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       role="radiogroup"
@@ -168,39 +229,7 @@ export function PillSwitch<T extends string>({
         stretch ? 'w-full' : 'shrink-0'
       } ${disabled ? 'opacity-45 pointer-events-none' : ''}`}
     >
-      {options.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            aria-label={opt.description}
-            title={opt.description}
-            disabled={disabled}
-            onClick={() => {
-              if (!disabled && opt.value !== value) onChange(opt.value);
-            }}
-            className={`font-mono-nums inline-flex items-center justify-center gap-1 rounded-segment border py-[1.5px] leading-[15px] transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring cursor-pointer ${
-              stretch
-                ? options.length >= 6
-                  ? 'flex-1 min-w-0 px-0.5 text-[10px] tracking-[-0.02em]'
-                  : 'flex-1 min-w-0 px-1 text-[11px]'
-                : 'px-2 text-[11px]'
-            } ${
-              active
-                ? 'instrument-keycap-active text-studio-fg font-semibold'
-                : 'border-transparent text-studio-muted hover:text-studio-fg'
-            }`}
-          >
-            {opt.dotClass && (
-              <span className={`h-[5.5px] w-[5.5px] shrink-0 rounded-full ${opt.dotClass}`} />
-            )}
-            <span className="inline-flex items-center gap-1 truncate">{opt.label}</span>
-          </button>
-        );
-      })}
+      {options.map(renderBtn)}
     </div>
   );
 }

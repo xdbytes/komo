@@ -5,7 +5,7 @@
 //! 排版数据（所有文本段、DX 条形码与 120 定位圆点均在此算出），杜绝双端逻辑漂移。
 
 use crate::edit::{Border, BorderStyle, PaperBorderTone};
-use crate::film::{Frame, StockKind};
+use crate::film::StockKind;
 
 use super::glyphs::{GLYPH_SPACE, char_to_glyph};
 use super::{BorderLayout, compute_layout};
@@ -18,7 +18,7 @@ pub const MAX_GLYPH_CHARS: usize = 160;
 /// 最多同时排版的 DX 光学条形码段数（135 底部 2 段）。
 pub const MAX_DX_BARS: usize = 2;
 
-/// 边框的具体渲染变体（由 `BorderStyle` + `Frame` 决定）。
+/// 边框的渲染变体（与 `BorderStyle` 1:1 对应，供 WGSL uniform 整数编码）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum BorderVariant {
@@ -32,17 +32,15 @@ pub enum BorderVariant {
 }
 
 impl BorderVariant {
-    pub fn resolve(style: BorderStyle, frame: Frame) -> Self {
+    pub const fn from_style(style: BorderStyle) -> Self {
         match style {
             BorderStyle::None => Self::None,
+            BorderStyle::Strip135 => Self::Strip135,
+            BorderStyle::Strip120 => Self::Strip120,
+            BorderStyle::StripSuper16 => Self::StripSuper16,
             BorderStyle::Carrier => Self::Carrier,
             BorderStyle::Paper => Self::Paper,
             BorderStyle::Slide => Self::Slide,
-            BorderStyle::Strip => match frame {
-                Frame::Super16 => Self::StripSuper16,
-                Frame::Half | Frame::F135 => Self::Strip135,
-                Frame::F6x6 | Frame::F6x7 | Frame::F6x9 => Self::Strip120,
-            },
         }
     }
 }
@@ -246,15 +244,9 @@ pub struct BorderRenderPlan {
 
 impl BorderRenderPlan {
     /// 构建整幅边框的完整渲染计划（所有坐标均为整幅画布像素坐标）。
-    pub fn build(
-        image_size: Size,
-        frame: Frame,
-        border: &Border,
-        markings: &StockMarkings,
-        seed: u32,
-    ) -> Self {
-        let layout = compute_layout(image_size, frame, border);
-        let variant = BorderVariant::resolve(border.style, frame);
+    pub fn build(image_size: Size, border: &Border, markings: &StockMarkings, seed: u32) -> Self {
+        let layout = compute_layout(image_size, border);
+        let variant = BorderVariant::from_style(border.style);
         let portrait = image_size.height > image_size.width;
         let short_edge = f64::from(image_size.width.min(image_size.height));
         let inner_black_px = if border.style == BorderStyle::Paper && border.inner_black {

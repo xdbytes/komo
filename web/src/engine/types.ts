@@ -88,7 +88,14 @@ export interface FilmManifest {
   stocks: FilmManifestEntry[];
 }
 
-export type BorderStyle = 'none' | 'strip' | 'carrier' | 'paper' | 'slide';
+export type BorderStyle =
+  | 'none'
+  | 'strip_135'
+  | 'strip_120'
+  | 'strip_super16'
+  | 'carrier'
+  | 'paper'
+  | 'slide';
 
 export type PaperBorderTone = 'warm_white' | 'white' | 'black';
 

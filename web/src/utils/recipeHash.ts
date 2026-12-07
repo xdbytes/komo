@@ -294,8 +294,9 @@ export function decodeRecipeObject(parsed: unknown): EditState | null {
     };
     if (version === 3) {
       const v3 = parsed as CompactRecipeV3;
+      const rawStyle = (v3.bs as string | undefined) === 'strip' ? 'strip_135' : v3.bs;
       state.border = {
-        style: str(v3.bs, def.border.style),
+        style: str(rawStyle, def.border.style),
         width: num(v3.bw, def.border.width),
         paper_tone: str(v3.bt, def.border.paper_tone),
         inner_black: typeof v3.bi === 'boolean' ? v3.bi : def.border.inner_black,

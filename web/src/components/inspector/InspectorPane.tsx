@@ -28,6 +28,7 @@ function SwitchRow<T extends string>({
   disabled,
   options,
   value,
+  rowSplit,
   onChange,
   onReset,
 }: {
@@ -38,6 +39,7 @@ function SwitchRow<T extends string>({
   disabled: boolean;
   options: { value: T; label: string; description: string; dotClass?: string }[];
   value: T;
+  rowSplit?: number;
   onChange: (next: T) => void;
   onReset: () => void;
 }) {
@@ -73,6 +75,7 @@ function SwitchRow<T extends string>({
       </div>
       <PillSwitch<T>
         stretch
+        rowSplit={rowSplit}
         ariaLabel={label}
         disabled={disabled}
         value={value}
@@ -847,6 +850,7 @@ export const InspectorPane = memo(function InspectorPane({
             disabled={disabled}
             options={borderStylePills}
             value={activeBorderStyle}
+            rowSplit={4}
             onChange={onBorderStyleChange}
             onReset={() => onBorderStyleChange('none')}
           />

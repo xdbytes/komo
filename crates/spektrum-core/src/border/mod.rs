@@ -22,7 +22,6 @@ pub use gpu::BorderComposer;
 pub use markings::{BorderRenderPlan, BorderVariant, StockMarkings, stock_markings};
 
 use crate::display_encode::reference::lowbias32;
-use crate::film::Frame;
 use crate::pipeline::Size;
 
 /// 加上外扩边框后的整幅几何布局（像素坐标系）。
@@ -75,8 +74,8 @@ impl BorderLayout {
     }
 }
 
-/// 根据有效照片尺寸 `image_size`、画幅 `frame` 与边框参数 `border` 计算外扩布局（规格第 3 节）。
-pub fn compute_layout(image_size: Size, frame: Frame, border: &Border) -> BorderLayout {
+/// 根据有效照片尺寸 `image_size` 与边框参数 `border` 计算外扩布局（规格第 3 节）。
+pub fn compute_layout(image_size: Size, border: &Border) -> BorderLayout {
     let w = f64::from(image_size.width.max(1));
     let h = f64::from(image_size.height.max(1));
     let short = w.min(h);
@@ -84,7 +83,7 @@ pub fn compute_layout(image_size: Size, frame: Frame, border: &Border) -> Border
     let width = border.width.clamp(BORDER_WIDTH_MIN, BORDER_WIDTH_MAX);
     let px = |v: f64| -> u32 { v.round().max(1.0) as u32 };
 
-    let (left, right, top, bottom) = match BorderVariant::resolve(border.style, frame) {
+    let (left, right, top, bottom) = match BorderVariant::from_style(border.style) {
         BorderVariant::None => (0, 0, 0, 0),
         BorderVariant::Strip135 => {
             if !portrait {
@@ -160,16 +159,11 @@ pub fn compute_layout(image_size: Size, frame: Frame, border: &Border) -> Border
 
 /// 给定照片有效区尺寸 `source`、目标画布显示约束 `canvas_display` 与边框参数，
 /// 推导出照片有效区应渲染的尺寸，使得最终含边框画布贴合 `canvas_display`（用于整幅预览）。
-pub fn fit_image_for_canvas(
-    source: Size,
-    canvas_display: Size,
-    frame: Frame,
-    border: &Border,
-) -> Size {
+pub fn fit_image_for_canvas(source: Size, canvas_display: Size, border: &Border) -> Size {
     if border.style == BorderStyle::None {
         return canvas_display;
     }
-    let full_layout = compute_layout(source, frame, border);
+    let full_layout = compute_layout(source, border);
     let sx =
         f64::from(canvas_display.width.max(1)) / f64::from(full_layout.canvas_size.width.max(1));
     let sy =

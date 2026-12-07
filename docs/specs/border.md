@@ -20,8 +20,8 @@
 
 | 字段 | 类型 | 默认值 | 范围 / 枚举 | 生效范围 |
 |---|---|---|---|---|
-| `style` | `BorderStyle` | `none` | `none` / `strip` / `carrier` / `paper` / `slide` | 全部胶片与印放路径（不限制组合） |
-| `width` | `f64` | `1.0` | `[0.5, 2.0]`（界面步长 `0.05`） | `carrier` / `paper` / `slide` 生效；`strip` 锁定物理标准比例，原值保留 |
+| `style` | `BorderStyle` | `none` | `none` / `strip_135` / `strip_120` / `strip_super16` / `carrier` / `paper` / `slide` | 全部胶片与印放路径（与 `[film].frame` 解耦，可自由组合） |
+| `width` | `f64` | `1.0` | `[0.5, 2.0]`（界面步长 `0.05`） | `carrier` / `paper` / `slide` 生效；三款片边锁定物理标准比例，原值保留 |
 | `paper_tone` | `PaperBorderTone` | `warm_white` | `warm_white` / `white` / `black` | 仅 `paper` 生效，其余原值保留 |
 | `inner_black` | `bool` | `true` | `true` / `false` | 仅 `paper` 生效，其余原值保留 |
 
@@ -31,17 +31,17 @@
 
 ## 3. 几何布局 `BorderLayout`
 
-给定有效照片尺寸 `image_size = (W, H)`、画幅 `frame` 与边框参数 `border`，令 `short = min(W, H)`、`long = max(W, H)`、`portrait = H > W`：
+给定有效照片尺寸 `image_size = (W, H)` 与边框参数 `border`，令 `short = min(W, H)`、`long = max(W, H)`、`portrait = H > W`：
 
-| 样式 | 画幅 / 方向 | 左 `L` | 右 `R` | 上 `T` | 下 `B` |
+| 样式 | 方向 | 左 `L` | 右 `R` | 上 `T` | 下 `B` |
 |---|---|---|---|---|---|
 | `None` | 全部 | `0` | `0` | `0` | `0` |
-| `Strip` | `135` / `half` 横图 | `round(0.042 · W)` | `round(0.042 · W)` | `round(0.228 · H)` | `round(0.228 · H)` |
-| `Strip` | `135` / `half` 竖图 | `round(0.228 · W)` | `round(0.228 · W)` | `round(0.042 · H)` | `round(0.042 · H)` |
-| `Strip` | `6x6` / `6x7` / `6x9` 横图 | `round(0.044 · W)` | `round(0.044 · W)` | `round(0.102 · H)` | `round(0.102 · H)` |
-| `Strip` | `6x6` / `6x7` / `6x9` 竖图 | `round(0.102 · W)` | `round(0.102 · W)` | `round(0.044 · H)` | `round(0.044 · H)` |
-| `Strip` | `super16` 横图（SMPTE 201M 左侧单排齿孔） | `round(0.175 · W)` | `round(0.042 · W)` | `round(0.042 · H)` | `round(0.042 · H)` |
-| `Strip` | `super16` 竖图（顶部单排齿孔） | `round(0.042 · W)` | `round(0.042 · W)` | `round(0.175 · H)` | `round(0.042 · H)` |
+| `Strip135` | 横图（`W ≥ H`） | `round(0.042 · W)` | `round(0.042 · W)` | `round(0.228 · H)` | `round(0.228 · H)` |
+| `Strip135` | 竖图（`H > W`） | `round(0.228 · W)` | `round(0.228 · W)` | `round(0.042 · H)` | `round(0.042 · H)` |
+| `Strip120` | 横图（`W ≥ H`） | `round(0.044 · W)` | `round(0.044 · W)` | `round(0.102 · H)` | `round(0.102 · H)` |
+| `Strip120` | 竖图（`H > W`） | `round(0.102 · W)` | `round(0.102 · W)` | `round(0.044 · H)` | `round(0.044 · H)` |
+| `StripSuper16` | 横图（SMPTE 201M 左侧单排齿孔） | `round(0.175 · W)` | `round(0.042 · W)` | `round(0.042 · H)` | `round(0.042 · H)` |
+| `StripSuper16` | 竖图（顶部单排齿孔） | `round(0.042 · W)` | `round(0.042 · W)` | `round(0.175 · H)` | `round(0.042 · H)` |
 | `Carrier` | 全部 | `p` | `p` | `p` | `p`，其中 `p = round(0.048 · short · width)` |
 | `Paper` | 全部 | `s + i` | `s + i` | `s + i` | `b + i`，其中 `s = round(0.125 · short · width)`，`b = round(0.165 · short · width)`，`i = inner_black ? round(0.017 · short · √width) : 0` |
 | `Slide` | 横图（`W ≥ H`） | `round(0.145 · W · width)` | 同左 | `round(0.245 · H · width)` | 同上 |
