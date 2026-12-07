@@ -1,6 +1,6 @@
 # Spektrum 桌面端打包与发布指南（Velopack）
 
-> 适用范围：macOS（Apple Silicon，macOS 14+）与 Windows（x64，Windows 10 22H2 / Windows 11）。Linux 打包按当前排期暂缓，后续按需加入。
+> 适用范围：macOS（Apple Silicon，macOS 14+）、Windows（x64，Windows 10 22H2 / Windows 11）与 Linux（x86_64 AppImage，基于 `ubuntu-22.04` / glibc 2.35 基线构建）。
 
 ---
 
@@ -16,6 +16,7 @@
 |---|---|---|---|
 | **macOS**（Apple Silicon） | `Spektrum-<version>-macos-arm64.dmg`（内含 Velopack 注入更新引擎的 `Spektrum.app` + `Applications` 快捷方式） | `releases.osx.json`、`Spektrum-<version>-osx-full.nupkg`（及 `-delta.nupkg`）、`Spektrum-osx-Portable.zip` | 填入 6 个 Apple Secrets 后自动执行 Developer ID 签名与 Apple 公证（仅需 `Developer ID Application` 证书，无需单独的 Installer 证书）；未填时自动产出未签名测试包 |
 | **Windows**（x64） | `Spektrum-win-Setup.exe`（安装版，推荐）与 `Spektrum-win-Portable.zip`（便携版） | `releases.win.json`、`RELEASES`、`Spektrum-<version>-win-full.nupkg`（及 `-delta.nupkg`） | 现阶段暂不签名（首次运行在 SmartScreen 选「更多信息 → 仍要运行」）；1.0 正式版按 D-08 接入 Certum 开源证书 |
+| **Linux**（x86_64） | `Spektrum-*.AppImage`（在 `ubuntu-22.04` / glibc 2.35 基线构建，含应用内自更新与桌面菜单图标） | `releases.linux.json`、`Spektrum-<version>-linux-full.nupkg`（及 `-delta.nupkg`） | 无需平台签名；需 Vulkan 驱动，如系统无 FUSE 2 请安装 `libfuse2` 或附加 `--appimage-extract-and-run` |
 
 所有发行包自动排除手写的 `data/films/stocks.toml`，装入生成的 34 份胶片包，并按 D-20 随包附带根目录 `LICENSE`（GPL-3.0-or-later）与 `vendor/rawler-0.8.0/LICENSE`（LGPL-2.1）。
 
@@ -52,7 +53,7 @@
 
 ### 方式 A：手动触发（支持单平台发版与草稿试跑）
 在 GitHub 仓库 → **Actions** → **Desktop Release** → **Run workflow**，按需选择：
-- `platforms`：`both` / `windows` / `macos`（例如先单独发 Windows `0.1.0`，等 macOS 证书过审后再补发 macOS）；
+- `platforms`：`all` / `macos` / `windows` / `linux`（例如可先单独发 `windows` 或 `linux`，等 macOS 证书过审后再补发 `macos`）；
 - `release_mode`：
   - `none`：仅验证编译与 Velopack 打包，不创建 Release；
   - `draft`：创建仅仓库成员可见的 Draft Release 并上传产物；
@@ -65,7 +66,7 @@
    git tag v0.2.0-beta.1
    git push origin v0.2.0-beta.1
    ```
-3. `Desktop Release` 会先创建草稿 Release，待 macOS 与 Windows 均完成 Velopack 打包上传并汇总 `SHA256SUMS.txt` 后，自动转为公开发布。
+3. `Desktop Release` 会先创建草稿 Release，待 macOS、Windows 与 Linux 均完成 Velopack 打包上传并汇总 `SHA256SUMS.txt` 后，自动转为公开发布。
 
 ---
 
@@ -85,5 +86,12 @@ python3 scripts/package-desktop.py macos \
 cargo build --release -p spektrum-desktop --locked
 python scripts/package-desktop.py windows `
   --binary target/release/Spektrum.exe `
+  --output-dir bench-out/dist
+```
+```sh
+# Linux（本地直出便携 .tar.gz，不依赖 vpk）
+cargo build --release -p spektrum-desktop --locked
+python3 scripts/package-desktop.py linux \
+  --binary target/release/Spektrum \
   --output-dir bench-out/dist
 ```

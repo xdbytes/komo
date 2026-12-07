@@ -57,10 +57,10 @@
 
 > 开工前要定：**Windows、Linux 的性能基准机**（需求第 6 节）。（GitHub 远端已定 `xdbytes/spektrum` 并已开启三平台 CI 联调。）
 
-### 第一步：远端 CI、双平台打包与证书前置
+### 第一步：远端 CI、三平台打包与证书前置
 - [x] 建立 GitHub 远端（`xdbytes/spektrum`）与开源发布门面（中文 README、官网与暗房入口、双主题及对比样片素材）
-- [x] 落地 macOS（Velopack + `.dmg`，支持 Apple Developer ID 签名与公证）与 Windows（无控制台、内嵌 `Spektrum.ico`、Velopack `Setup.exe` + `Portable.zip`）打包脚本（`scripts/package-desktop.py`）、`.github/workflows/release.yml` 及应用内 Velopack 自动增量更新（设置页可关闭，锁定 GitHub Releases 源，`PRV-01` / `D-08` / `D-20`，详见 [release.md](release.md)；Linux 打包暂缓）
-- [ ] 配置 Apple Developer 账号与 6 个 GitHub Secrets，跑通 macOS 签名与公证发版（2026-12-06 项目所有者定：macOS 先走正式签名公证，Windows 先发未签名便携 `.zip`，Linux 后续再做）
+- [x] 落地 macOS（Velopack + `.dmg`，支持 Apple Developer ID 签名与公证）、Windows（无控制台、内嵌 `Spektrum.ico`、Velopack `Setup.exe` + `Portable.zip`）与 Linux（`ubuntu-22.04` / glibc 2.35 基线，Velopack x86_64 `.AppImage` + 本地便携 `.tar.gz`）三平台打包脚本（`scripts/package-desktop.py`）、`.github/workflows/release.yml` 及应用内 Velopack 自动增量更新（设置页可关闭，锁定 GitHub Releases 源，`PRV-01` / `D-08` / `D-20`，详见 [release.md](release.md)）
+- [ ] 配置 Apple Developer 账号与 6 个 GitHub Secrets，跑通 macOS 签名与公证发版（Windows 与 Linux AppImage 已可独立通过 `Desktop Release` 发版）
 - [ ] 跑通三平台 CI 全绿（Linux lavapipe、Windows WARP、macOS Metal）——**进行中**（2026-12-06 已修复 Windows `clippy::result_large_err`、DX12 FXC `X3500` 与 CRLF 胶片包新鲜度校验，待三平台最终全绿确认）
 - [ ] CI 增加 `spektrum-core` 的 `aarch64-apple-ios` 编译检查（同步合入 Web W5 CI 任务）
 - [ ] Windows、Linux 真机跑预览基准测试（按 D-40 60 Hz / p95 ≤ 16 ms 硬底线验收，确立基准机；同步验证显示器 Matrix-TRC ICC 读取并按需补齐退回 sRGB 的界面提示）
@@ -70,7 +70,7 @@
 - [ ] Windows、Linux 真机性能与画质最终验收（PLT-01、QA-03）
 - [ ] 按三平台实测填齐最低内存与显存门槛（PLT-02）
 - [ ] 7 语界面润色（英文母语润色及韩/俄/德/西/日复查）与引擎 `%{detail}` 错误码本地化复查（UX-08；7 语词条覆盖率已 100% 达标）
-- [ ] 完成 1.0 正式签名与发布收口：Windows Certum 签名接入与验证、macOS 签名公证最终验证、Linux AppImage 打包按需补齐（Velopack 自动更新与 `rawler` LGPL-2.1 随包附带已落地，D-08 / D-20 / PRV-01）
+- [ ] 完成 1.0 正式签名与发布收口：Windows Certum 签名接入与验证、macOS 签名公证最终验证、Linux AppImage 真机运行与自动更新验证（Velopack 三平台打包与 `rawler` LGPL-2.1 随包附带已落地，D-08 / D-20 / PRV-01）
 - [ ] 合规洁净室扫描并存档（D-07）：由项目所有者在 AI 上下文之外准备特征词清单扫描仓库；复查 `cargo deny` 全部依赖许可证
 - [ ] 在 GitHub 正式公开发布 1.0
 

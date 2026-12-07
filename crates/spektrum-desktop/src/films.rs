@@ -1,6 +1,7 @@
 //! 胶片包：启动时从程序的资源目录读出全部胶片包，交给引擎（`docs/specs/film-data.md` 第 6 节）。
 //!
-//! - 打包后：macOS 是程序包的 `Contents/Resources/films/`，Windows、Linux 是程序目录下的 `films/`；
+//! - 打包后：macOS 是程序包的 `Contents/Resources/films/`，Windows 与 Linux（含 Velopack AppImage
+//!   的 `usr/bin/films/`）是程序目录下的 `films/`，Linux 同时回退查找 `../share/spektrum/films/`；
 //! - 开发时（`cargo run`）：仓库的 `data/films/`。
 //!
 //! 只读，不写（AGENTS.md 底线 4 管的是写）。目录里除了手写的 `stocks.toml` 都是胶片包；读不了的
@@ -20,6 +21,7 @@ fn candidates() -> Vec<PathBuf> {
     {
         dirs.push(exe_dir.join("../Resources/films"));
         dirs.push(exe_dir.join("films"));
+        dirs.push(exe_dir.join("../share/spektrum/films"));
     }
     dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films"));
     dirs

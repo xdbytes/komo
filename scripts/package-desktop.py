@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Spektrum 桌面端打包脚本（配合 Velopack `vpk` CLI，支持 macOS Apple Silicon 与 Windows x64）。
+"""Spektrum 桌面端打包脚本（配合 Velopack `vpk` CLI，支持 macOS Apple Silicon、Windows x64 与 Linux x86_64）。
 
 仅使用 Python 3 标准库，供本地构建与 `.github/workflows/release.yml` 共用：
 - 自动装入 `data/films/` 下全部生成的胶片包（严格排除手写清单 `stocks.toml`）；
 - 自动随包附带项目 GPL-3.0 许可证与 `rawler` 的 LGPL-2.1 许可证（D-20）；
-- 支持为 Velopack 准备干净的 staging 目录（`stage-macos` / `stage-windows`）、
+- 支持为 Velopack 准备干净的 staging 目录（`stage-macos` / `stage-windows` / `stage-linux`）、
   从 Velopack 产出的签名公证 `.app` 封装拖拽安装 `.dmg`（`macos-dmg-from-velopack`）、
   以及筛选本次发版资产并生成 `.sha256`（`collect-velopack`）；
-- 同时保留不依赖 `vpk` 的本地直出测试包命令（`macos` / `windows`）。
+- 同时保留不依赖 `vpk` 的本地直出测试包命令（`macos` / `windows` / `linux`）。
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
@@ -60,6 +61,32 @@ WINDOWS_README = """Spektrum — Spectral Film Simulation Darkroom
    "Windows protected your PC", click "More info" -> "Run anyway".
 3. Settings, presets, logs, and fallback sidecars are stored in %LocalAppData%\\Spektrum.
 4. Requirements: Windows 10 22H2 / Windows 11 (x64) with a DirectX 12 or Vulkan GPU.
+
+Website: https://spektrum.cam
+Source:  https://github.com/xdbytes/spektrum
+License: GPL-3.0-or-later (see licenses/ directory, including rawler LGPL-2.1)
+"""
+
+LINUX_README = """Spektrum — Spectral Film Simulation Darkroom
+=============================================
+
+[中文]
+1. 推荐使用 Velopack AppImage（Spektrum-*.AppImage），下载后赋予执行权限直接运行，支持应用内自动增量更新：
+   chmod +x Spektrum-*.AppImage
+   ./Spektrum-*.AppImage
+   若系统未预装 FUSE 2（例如 Ubuntu 22.04 / 24.04），请先安装 libfuse2，或附带 --appimage-extract-and-run 运行。
+   如使用便携压缩包（.tar.gz），请完整解压并保留同级 films 目录，再运行 ./Spektrum。
+2. 您的设置、预设、日志与附属文件保存在 $XDG_DATA_HOME/spektrum（默认 ~/.local/share/spektrum），不会写入程序目录。
+3. 系统要求：x86_64 Linux（glibc 2.35+，兼容 Ubuntu 22.04+、Debian 12+、Fedora、Arch 等主流发行版），支持 Vulkan 的显卡驱动（Wayland / X11）。
+
+[English]
+1. We recommend the Velopack AppImage (Spektrum-*.AppImage) for automatic delta updates:
+   chmod +x Spektrum-*.AppImage
+   ./Spektrum-*.AppImage
+   On distributions without FUSE 2 (e.g., Ubuntu 22.04 / 24.04), install libfuse2 or run with --appimage-extract-and-run.
+   If using the portable .tar.gz archive, extract all files keeping the adjacent `films` folder intact, then run ./Spektrum.
+2. Settings, presets, logs, and fallback sidecars are stored in $XDG_DATA_HOME/spektrum (default ~/.local/share/spektrum).
+3. Requirements: x86_64 Linux (glibc 2.35+, compatible with Ubuntu 22.04+, Debian 12+, Fedora, Arch, etc.) with Vulkan GPU drivers (Wayland / X11).
 
 Website: https://spektrum.cam
 Source:  https://github.com/xdbytes/spektrum
@@ -466,6 +493,62 @@ def cmd_windows_direct(args: argparse.Namespace) -> None:
     print(f"SHA-256 校验：{checksum}", flush=True)
 
 
+def assemble_linux_dir(binary: Path, target_dir: Path) -> None:
+    if target_dir.exists():
+        shutil.rmtree(target_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    exe_dst = target_dir / APP_NAME
+    shutil.copy2(binary, exe_dst)
+    exe_dst.chmod(exe_dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    pack_count = copy_films_and_licenses(
+        target_dir / "films",
+        target_dir / "licenses",
+    )
+    (target_dir / "README.txt").write_text(
+        LINUX_README.replace("\r\n", "\n"),
+        encoding="utf-8",
+    )
+    print(f"已装入 {pack_count} 份胶片包与 2 份许可证到 {target_dir}", flush=True)
+
+
+def cmd_stage_linux(args: argparse.Namespace) -> None:
+    binary = Path(args.binary).resolve()
+    if not binary.is_file():
+        raise RuntimeError(f"找不到 Linux 可执行文件：{binary}")
+    output_dir = Path(args.output_dir).resolve()
+    target_dir = output_dir / APP_NAME
+    assemble_linux_dir(binary, target_dir)
+    print(f"Linux staging 完成：{target_dir}", flush=True)
+
+
+def cmd_linux_direct(args: argparse.Namespace) -> None:
+    """不依赖 vpk 的本地直出便携 .tar.gz（不含自动更新引擎）。"""
+    binary = Path(args.binary).resolve()
+    if not binary.is_file():
+        raise RuntimeError(f"找不到 Linux 可执行文件：{binary}")
+
+    version = normalize_version(args.version)
+    output_dir = Path(args.output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    tar_path = output_dir / f"{APP_NAME}-{version}-linux-x64.tar.gz"
+
+    with tempfile.TemporaryDirectory(prefix="spektrum-linux-") as tmp:
+        root_dir = Path(tmp) / APP_NAME
+        assemble_linux_dir(binary, root_dir)
+
+        if tar_path.exists():
+            tar_path.unlink()
+        with tarfile.open(tar_path, mode="w:gz", compresslevel=9) as archive:
+            for file_path in sorted(root_dir.rglob("*")):
+                if file_path.is_file():
+                    arcname = file_path.relative_to(root_dir.parent).as_posix()
+                    archive.add(file_path, arcname=arcname)
+
+    checksum = write_sha256(tar_path)
+    print(f"Linux 本地打包完成：{tar_path}", flush=True)
+    print(f"SHA-256 校验：{checksum}", flush=True)
+
+
 def _ci_get(mapping: dict, key: str):
     """不区分大小写地读取 JSON 对象字段。"""
     target = key.lower()
@@ -522,7 +605,7 @@ def cmd_collect_velopack(args: argparse.Namespace) -> None:
             or (lower.endswith(".nupkg") and f"-{version.lower()}-" in lower)
         )
         is_primary_installer = lower.endswith(
-            ("setup.exe", "portable.zip", ".dmg", ".pkg")
+            ("setup.exe", "portable.zip", ".dmg", ".pkg", ".appimage")
         )
 
         if is_feed or is_current_nupkg or is_primary_installer:
@@ -548,7 +631,9 @@ def cmd_collect_velopack(args: argparse.Namespace) -> None:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Spektrum 桌面端打包工具（Velopack / macOS / Windows）")
+    parser = argparse.ArgumentParser(
+        description="Spektrum 桌面端打包工具（Velopack / macOS / Windows / Linux）"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     stage_mac = sub.add_parser("stage-macos", help="组装 Spektrum.app 供 Velopack `vpk pack` 使用")
@@ -586,6 +671,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     win.add_argument("--output-dir", required=True)
     win.add_argument("--version")
 
+    stage_linux = sub.add_parser("stage-linux", help="组装 Linux 目录供 Velopack `vpk pack` 使用")
+    stage_linux.add_argument("--binary", required=True)
+    stage_linux.add_argument("--output-dir", required=True)
+
+    linux = sub.add_parser("linux", help="本地直出 Linux 便携 .tar.gz 测试包（不经 vpk）")
+    linux.add_argument("--binary", required=True)
+    linux.add_argument("--output-dir", required=True)
+    linux.add_argument("--version")
+
     collect = sub.add_parser(
         "collect-velopack",
         help="筛选本次发版的 Velopack 产物并生成主包 .sha256",
@@ -606,6 +700,8 @@ def main(argv: list[str]) -> int:
         "macos": cmd_macos_direct,
         "stage-windows": cmd_stage_windows,
         "windows": cmd_windows_direct,
+        "stage-linux": cmd_stage_linux,
+        "linux": cmd_linux_direct,
         "collect-velopack": cmd_collect_velopack,
     }
     dispatch[args.command](args)
