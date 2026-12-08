@@ -57,6 +57,8 @@ env:
   GH_REPO: ${{ github.repository }}
   PYTHONUTF8: "1"
   PYTHONIOENCODING: "utf-8"
+  # 锁定 Velopack CLI 稳定版（目标框架 net10.0，与下方 actions/setup-dotnet 10.0.x 配套）。
+  VPK_VERSION: "1.2.161"
 
 jobs:
   prepare:
@@ -227,11 +229,16 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: 安装 .NET 10 SDK（供 Velopack CLI 运行并配置 DOTNET_ROOT）
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
       - name: 安装 Velopack CLI（vpk）
         shell: bash
         run: |
           set -euo pipefail
-          dotnet tool update -g vpk
+          dotnet tool update -g vpk --version "$VPK_VERSION"
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
           "$HOME/.dotnet/tools/vpk" --help >/dev/null
 
@@ -386,10 +393,15 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: 安装 .NET 10 SDK（供 Velopack CLI 运行并配置 DOTNET_ROOT）
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
       - name: 安装 Velopack CLI（vpk）
         shell: pwsh
         run: |
-          dotnet tool update -g vpk
+          dotnet tool update -g vpk --version $env:VPK_VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $toolsPath = Join-Path $env:USERPROFILE ".dotnet\tools"
           Add-Content -Path $env:GITHUB_PATH -Value $toolsPath
@@ -485,11 +497,16 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: 安装 .NET 10 SDK（供 Velopack CLI 运行并配置 DOTNET_ROOT）
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
       - name: 安装 Velopack CLI（vpk）
         shell: bash
         run: |
           set -euo pipefail
-          dotnet tool update -g vpk
+          dotnet tool update -g vpk --version "$VPK_VERSION"
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
           "$HOME/.dotnet/tools/vpk" --help >/dev/null
 
