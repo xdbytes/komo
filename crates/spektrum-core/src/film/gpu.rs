@@ -61,7 +61,7 @@ impl FilmParams {
     /// 编辑状态里胶片环节读的那几项（第 1.2、19、27 节）。DIR 恒按标称 1.0（D-43）。
     pub fn from_state(state: &EditState) -> Self {
         Self {
-            exposure: state.film.exposure,
+            exposure: state.film.effective_exposure(),
             temperature: state.film.temperature,
             tint: state.film.tint,
             halation: state.film.halation,
@@ -1294,7 +1294,7 @@ impl NegativeStage {
             halation_id,
             stock_id: resolved.negative.id.clone(),
             bw_filter: state.film.bw_filter,
-            exposure_bits: state.film.exposure.to_bits(),
+            exposure_bits: state.film.effective_exposure().to_bits(),
             temperature_bits: state.film.temperature.to_bits(),
             tint_bits: state.film.tint.to_bits(),
             frame: state.film.frame,

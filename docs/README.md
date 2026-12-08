@@ -46,7 +46,7 @@
 |---|---|---|---|
 | [specs/input-transform.md](specs/input-transform.md) | **v8** | `spektrum-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复 |
 | [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43** | `spektrum-core::film`、`chain` | 光谱重建（JH；D-45 统计校正 2026-12-05 已撤回）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、分卷 DIR（线性释放）、富士第 4 青感层、物理颗粒（Phase 4A 瓦片颗粒 2026-12-05 已撤回）、自动测光、色温/色调与影调/Oklab 色彩 |
-| [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v10** | `spektrum-core::{film::stock, edit}`、`spektrum-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v10 字段与迁移规则 |
+| [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v11** | `spektrum-core::{film::stock, edit}`、`spektrum-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v11 字段与迁移规则 |
 | [specs/border.md](specs/border.md) | **v1** | `spektrum-core::border` | 外扩胶片边框（135 / 120 / Super 16 片边、手锉暗房片夹、相纸留白、反转片幻灯片框）、40 字形原创解析 SDF 图集与照片确定性指纹 |
 | [specs/display-encode.md](specs/display-encode.md) | **v5** | `spektrum-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |
 | [specs/export-encode.md](specs/export-encode.md) | **v1** | `spektrum-core::export_encode` | sRGB / Display P3 / Adobe RGB 的 8 位抖动与 16 位无抖动导出编码、自生成 ICC.1:2022 配置文件 |

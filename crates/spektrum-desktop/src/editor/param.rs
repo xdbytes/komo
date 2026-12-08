@@ -11,9 +11,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{
     InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
 };
@@ -27,7 +25,6 @@ pub use spektrum_core::edit::{
     ParamSpec, TONE, WB,
 };
 
-use crate::assets::studio_icon;
 use crate::theme::StudioTokens;
 use crate::ui::StudioSlider;
 
@@ -51,15 +48,6 @@ pub enum ParamEvent {
     Preview(f64),
     /// 定下来的值：记一步撤销历史。
     Commit(f64),
-    /// 标签旁的附属按钮被点击（例如负片曝光旁的「自动测光」）。
-    Action,
-}
-
-struct ParamAction {
-    id: &'static str,
-    label: SharedString,
-    tooltip: SharedString,
-    loading: bool,
 }
 
 /// 跨全窗跟踪滑块拖动的空载体（鼠标上下滑出 22 px 轨道仍持续跟手，与 gpui-base 同机制）。
@@ -90,14 +78,9 @@ pub struct ParamControl {
     accent: Option<FilterAccent>,
     /// 滑块左右两端极简方向提示（如 `亮` / `暗`、`偏黄` / `偏蓝`）。
     hints: Option<(SharedString, SharedString)>,
-    /// 标签旁可选的小动作按钮（例如手动「自动测光」，SIM-03 / D-36）。
-    action: Option<ParamAction>,
     slider: Entity<SliderState>,
     slider_focus: FocusHandle,
     input: Entity<InputState>,
-    /// 当前照片下该参数的基准值（普通参数恒为 `spec.default`；负片曝光在自动测光后以测光值为基准，
-    /// 用于判定「已修改」正红指示点、推子红准星与双击复位目标）。
-    baseline: f64,
     /// 控件现在显示的值。
     value: f64,
     disabled: bool,
@@ -144,11 +127,9 @@ impl ParamControl {
             tooltip: None,
             accent: None,
             hints: None,
-            action: None,
             slider,
             slider_focus,
             input,
-            baseline: spec.default,
             value: spec.default,
             disabled: true,
             drag: None,
@@ -161,36 +142,6 @@ impl ParamControl {
     pub fn with_accent(mut self, accent: FilterAccent) -> Self {
         self.accent = Some(accent);
         self
-    }
-
-    /// 更新当前照片下该参数的基准值（例如入片自动测光结果），同步刷新已修改正红指示点与双击复位目标。
-    pub fn set_baseline(&mut self, baseline: f64, cx: &mut Context<Self>) {
-        self.baseline = self.spec.snap(baseline);
-        cx.notify();
-    }
-
-    /// 在标签旁挂一个小动作按钮（点击发 [`ParamEvent::Action`]）。
-    pub fn with_action(
-        mut self,
-        id: &'static str,
-        label: impl Into<SharedString>,
-        tooltip: impl Into<SharedString>,
-    ) -> Self {
-        self.action = Some(ParamAction {
-            id,
-            label: label.into(),
-            tooltip: tooltip.into(),
-            loading: false,
-        });
-        self
-    }
-
-    /// 设置标签旁动作按钮的加载状态（计算自动测光期间防重复触发）。
-    pub fn set_action_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
-        if let Some(action) = &mut self.action {
-            action.loading = loading;
-            cx.notify();
-        }
     }
 
     /// 编辑器改显示（撤销、重做、换照片），不发事件。
@@ -221,23 +172,17 @@ impl ParamControl {
     }
 
     /// 一次换掉随界面语言变的全部文字（建控件时和切换语言时用；调用方负责 `notify`）。
-    /// `action` 只改已挂上的动作按钮的文字，不新增按钮。
     pub fn set_texts(
         &mut self,
         label: SharedString,
         accessibility_label: SharedString,
         tooltip: SharedString,
         hints: Option<(SharedString, SharedString)>,
-        action: Option<(SharedString, SharedString)>,
     ) {
         self.label = label;
         self.accessibility_label = accessibility_label;
         self.tooltip = Some(tooltip);
         self.hints = hints;
-        if let (Some(current), Some((label, tooltip))) = (&mut self.action, action) {
-            current.label = label;
-            current.tooltip = tooltip;
-        }
     }
 
     /// 没有照片时不能调。
@@ -260,7 +205,7 @@ impl ParamControl {
     }
 
     fn is_modified(&self) -> bool {
-        !self.disabled && (self.value - self.baseline).abs() > 1e-9
+        !self.disabled && (self.value - self.spec.default).abs() > 1e-9
     }
 
     fn reset_to_default(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -268,7 +213,7 @@ impl ParamControl {
         if self.disabled || !self.is_modified() {
             return;
         }
-        self.commit(self.baseline, window, cx);
+        self.commit(self.spec.default, window, cx);
     }
 
     fn value_from_x(&self, x: f32, bounds: Bounds<Pixels>) -> f64 {
@@ -520,19 +465,6 @@ impl Render for ParamControl {
         let label_tooltip = self.tooltip.clone();
         let mono_font = theme.mono_font_family.clone();
 
-        let action_button = self.action.as_ref().map(|action| {
-            Button::new(action.id)
-                .ghost()
-                .xsmall()
-                .compact()
-                .icon(studio_icon(LucideIcon::Sparkles).xsmall())
-                .label(action.label.clone())
-                .tooltip(action.tooltip.clone())
-                .loading(action.loading)
-                .disabled(disabled || action.loading)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(ParamEvent::Action)))
-        });
-
         v_flex()
             .gap_0p5()
             .child(
@@ -541,56 +473,51 @@ impl Render for ParamControl {
                     .justify_between()
                     .gap_2()
                     .child(
-                        h_flex()
-                            .items_center()
-                            .gap_1p5()
-                            .min_w_0()
-                            .child(
-                                h_flex()
-                                    .id(("param-label", cx.entity_id()))
-                                    .items_center()
-                                    .gap_1p5()
-                                    .when_some(label_tooltip, |row, tip| {
-                                        row.tooltip(move |window, cx| {
-                                            Tooltip::new(tip.clone()).build(window, cx)
-                                        })
+                        h_flex().items_center().gap_1p5().min_w_0().child(
+                            h_flex()
+                                .id(("param-label", cx.entity_id()))
+                                .items_center()
+                                .gap_1p5()
+                                .when_some(label_tooltip, |row, tip| {
+                                    row.tooltip(move |window, cx| {
+                                        Tooltip::new(tip.clone()).build(window, cx)
                                     })
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                                            if event.click_count >= 2 {
-                                                this.reset_to_default(window, cx);
-                                            }
-                                        }),
-                                    )
-                                    .when_some(accent_color, |row, color| {
-                                        row.child(
-                                            div()
-                                                .flex_none()
-                                                .size(px(5.5))
-                                                .rounded_full()
-                                                .bg(color)
-                                                .when(disabled, |dot| dot.opacity(0.4)),
-                                        )
-                                    })
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_medium()
-                                            .text_color(label_color)
-                                            .child(self.label.clone()),
-                                    )
-                                    .when(modified, |row| {
-                                        row.child(
-                                            div()
-                                                .flex_none()
-                                                .size(px(4.0))
-                                                .rounded_full()
-                                                .bg(tokens.accent_red),
-                                        )
+                                })
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                                        if event.click_count >= 2 {
+                                            this.reset_to_default(window, cx);
+                                        }
                                     }),
-                            )
-                            .when_some(action_button, |row, button| row.child(button)),
+                                )
+                                .when_some(accent_color, |row, color| {
+                                    row.child(
+                                        div()
+                                            .flex_none()
+                                            .size(px(5.5))
+                                            .rounded_full()
+                                            .bg(color)
+                                            .when(disabled, |dot| dot.opacity(0.4)),
+                                    )
+                                })
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_medium()
+                                        .text_color(label_color)
+                                        .child(self.label.clone()),
+                                )
+                                .when(modified, |row| {
+                                    row.child(
+                                        div()
+                                            .flex_none()
+                                            .size(px(4.0))
+                                            .rounded_full()
+                                            .bg(tokens.accent_red),
+                                    )
+                                }),
+                        ),
                     )
                     .child(
                         NumberInput::new(&self.input)
@@ -636,7 +563,7 @@ impl Render for ParamControl {
                     .child(
                         StudioSlider::new(&self.slider)
                             .bipolar(self.spec.signed)
-                            .baseline(self.baseline as f32)
+                            .baseline(self.spec.default as f32)
                             .modified(modified)
                             .accessibility_label(self.accessibility_label.clone())
                             .disabled(self.disabled),

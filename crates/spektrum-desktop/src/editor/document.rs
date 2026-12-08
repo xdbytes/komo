@@ -24,8 +24,6 @@ pub struct Document {
     exif: Arc<ExifData>,
     /// 缓存的精炼拍摄参数摘要（如 `26mm · f/1.6 · 1/1200s · ISO 32`）。
     exif_summary: Option<SharedString>,
-    /// 当前照片的负片曝光基准值（入片自动测光后即为测光值；用于已修改圆点与双击/全部复位基准）。
-    baseline_exposure: f64,
     /// 用户是否已手动锁定彩色负片的印放介质（修订 D-34）：为 `false` 时切换彩色负片自动匹配推荐介质，
     /// 一旦手动点击任意相纸、电影正片或底片直扫则锁定，直至点击「全部复位」。
     paper_locked: bool,
@@ -58,7 +56,6 @@ impl Document {
             color_source: photo.color_source,
             exif: Arc::new(photo.exif.clone()),
             exif_summary,
-            baseline_exposure: 0.0,
             paper_locked,
             history: History::new(state),
             sidecar,
@@ -88,14 +85,6 @@ impl Document {
 
     pub fn exif_summary(&self) -> Option<&SharedString> {
         self.exif_summary.as_ref()
-    }
-
-    pub fn baseline_exposure(&self) -> f64 {
-        self.baseline_exposure
-    }
-
-    pub fn set_baseline_exposure(&mut self, ev: f64) {
-        self.baseline_exposure = ev;
     }
 
     /// 附属文件下次往哪写；没有附属文件时为 `None`。

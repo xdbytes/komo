@@ -16,6 +16,7 @@ export const DEFAULT_EDIT_STATE: EditState = {
   film: {
     stock: 'kodak-portra-400',
     frame: '135',
+    base_exposure: 0,
     exposure: 0,
     temperature: 0,
     tint: 0,
@@ -246,6 +247,7 @@ function decodeCommon(parsed: CompactRecipeCommon, base: EditState): EditState {
     film: {
       stock: str(parsed.s, base.film.stock),
       frame: str(parsed.f, base.film.frame),
+      base_exposure: 0,
       exposure: num(parsed.e, base.film.exposure),
       temperature: base.film.temperature,
       tint: base.film.tint,

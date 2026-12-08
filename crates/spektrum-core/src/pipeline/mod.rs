@@ -45,7 +45,7 @@ impl StageCacheKey {
         Self::Film {
             stock: film.stock.clone(),
             frame: film.frame,
-            exposure_bits: film.exposure.to_bits(),
+            exposure_bits: film.effective_exposure().to_bits(),
             temperature_bits: film.temperature.to_bits(),
             tint_bits: film.tint.to_bits(),
             halation_bits: film.halation.to_bits(),

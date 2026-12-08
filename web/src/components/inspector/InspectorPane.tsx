@@ -111,11 +111,8 @@ export const InspectorPane = memo(function InspectorPane({
   specs,
   state,
   hasPhoto,
-  exposureBaseline,
-  autoExposureLoading,
   onPreviewParam,
   onCommitParam,
-  onAutoExposure,
   onFrameChange,
   onBwFilterChange,
   onSurfaceChange,
@@ -146,11 +143,8 @@ export const InspectorPane = memo(function InspectorPane({
   specs: ParamSpecs | null;
   state: EditState | null;
   hasPhoto: boolean;
-  exposureBaseline: number;
-  autoExposureLoading: boolean;
   onPreviewParam: (path: NumericParamPath, value: number) => void;
   onCommitParam: (path: NumericParamPath, value: number) => void;
-  onAutoExposure: () => void;
   onFrameChange: (frame: EditState['film']['frame']) => void;
   onBwFilterChange: (filter: EditState['film']['bw_filter']) => void;
   onSurfaceChange: (surface: EditState['print']['surface']) => void;
@@ -196,7 +190,7 @@ export const InspectorPane = memo(function InspectorPane({
       state &&
       specs &&
       (state.film.frame !== '135' ||
-        Math.abs(state.film.exposure - exposureBaseline) > 1e-6 ||
+        Math.abs(state.film.exposure - specs.negativeExposure.default) > 1e-6 ||
         Math.abs(state.film.halation - specs.halation.default) > 1e-6 ||
         Math.abs(state.film.grain - specs.grain.default) > 1e-6 ||
         (isBw && state.film.bw_filter !== 'none') ||
@@ -380,16 +374,6 @@ export const InspectorPane = memo(function InspectorPane({
       ? t('inspector.bw_negative_section')
       : t('inspector.negative');
 
-  const autoAction = useMemo(
-    () => ({
-      label: t('inspector.auto_exposure'),
-      tooltip: t('inspector.auto_exposure_tooltip'),
-      loading: autoExposureLoading,
-      onClick: onAutoExposure,
-    }),
-    [t, autoExposureLoading, onAutoExposure],
-  );
-
   const printExpHints = useMemo(
     () => [t('inspector.print_lighter'), t('inspector.print_darker')] as const,
     [t],
@@ -555,9 +539,8 @@ export const InspectorPane = memo(function InspectorPane({
                 }
                 tooltip={t('inspector.reset_hint')}
                 value={state.film.exposure}
-                baseline={exposureBaseline}
+                baseline={specs.negativeExposure.default}
                 disabled={disabled}
-                action={autoAction}
                 onPreview={previewNegExp}
                 onCommit={commitNegExp}
               />

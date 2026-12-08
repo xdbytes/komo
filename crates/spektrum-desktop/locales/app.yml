@@ -538,22 +538,6 @@ editor:
     de: "%{reason} Ihre Änderungen bleiben nur erhalten, solange dieses Foto geöffnet ist."
     es: "%{reason} Los cambios solo se mantendrán mientras esta foto permanezca abierta."
     ja: "%{reason} 変更はこの写真を開いている間のみ保持されます。"
-  auto_exposure_failed_title:
-    zh-CN: 自动测光失败
-    en: Auto metering failed
-    ko: 자동 측광 실패
-    ru: Ошибка автоэкспозиции
-    de: Automatische Belichtung fehlgeschlagen
-    es: Error en la medición automática
-    ja: 自動測光に失敗しました
-  auto_exposed:
-    zh-CN: 自动测光：%{ev} EV
-    en: "Auto exposure: %{ev} EV"
-    ko: "자동 측광: %{ev} EV"
-    ru: "Автоэкспозиция: %{ev} EV"
-    de: "Auto-Belichtung: %{ev} EV"
-    es: "Exposición automática: %{ev} EV"
-    ja: "自動測光：%{ev} EV"
   reset_done:
     zh-CN: 已复位至默认参数。
     en: Reset to default settings.
@@ -562,14 +546,6 @@ editor:
     de: Auf Standardeinstellungen zurückgesetzt.
     es: Restablecido a los ajustes predeterminados.
     ja: 初期設定にリセットしました。
-  auto_exposure_failed:
-    zh-CN: 无法计算自动测光：%{detail}。
-    en: "Couldn’t compute auto exposure: %{detail}."
-    ko: "자동 측광을 계산할 수 없습니다: %{detail}."
-    ru: "Не удалось вычислить автоэкспозицию: %{detail}."
-    de: "Automatische Belichtung konnte nicht berechnet werden: %{detail}."
-    es: "No se pudo calcular la exposición automática: %{detail}."
-    ja: "自動測光を計算できませんでした：%{detail}。"
 
 histogram:
   empty:
@@ -1334,22 +1310,6 @@ inspector:
     de: Doppelklick auf Bezeichnung oder Regler zum Zurücksetzen; Alt/Option halten zum Feinjustieren
     es: Doble clic en la etiqueta o deslizador para restablecer; mantén Alt/Option para ajuste fino
     ja: ラベルまたはスライダーをダブルクリックでリセット、Alt/Option を押しながらドラッグで微調整
-  auto_exposure:
-    zh-CN: 自动测光
-    en: Auto
-    ko: 자동 측광
-    ru: Авто
-    de: Auto
-    es: Auto
-    ja: 自動測光
-  auto_exposure_tooltip:
-    zh-CN: 按画面平均亮度估算建议负片曝光（记一步撤销）
-    en: Estimate negative exposure from average scene luminance (undoable)
-    ko: 장면의 평균 휘도를 기준으로 권장 네거티브 노출 추정 (실행 취소 가능)
-    ru: Оценить рекомендуемую экспозицию негатива по средней яркости сцены (можно отменить)
-    de: Empfohlene Negativbelichtung aus der durchschnittlichen Szenenhelligkeit schätzen (widerrufbar)
-    es: Estima la exposición del negativo a partir de la luminancia media de la escena (deshacible)
-    ja: 画面の平均輝度から推奨ネガ露出を推定（取り消し可能）
   frame:
     zh-CN: 画幅
     en: Format

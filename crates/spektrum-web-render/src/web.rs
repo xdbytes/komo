@@ -1378,10 +1378,11 @@ impl WebEngine {
         Ok(self.get_history_snapshot_json())
     }
 
-    /// 全部复位为默认状态（保留自动测光可选由调用方传入 `exposure_baseline`），记一步撤销。
-    pub fn reset_all(&mut self, exposure_baseline: f64) -> String {
+    /// 全部复位为默认状态（保留当前照片的自动测光基准 `base_exposure`，用户侧负片曝光归 `0.0`），记一步撤销。
+    pub fn reset_all(&mut self) -> String {
+        let base_exposure = self.preview_state.film.base_exposure;
         let mut state = EditState::default();
-        state.film.exposure = NEGATIVE_EXPOSURE.snap(exposure_baseline);
+        state.film.base_exposure = base_exposure;
         self.paper_locked = false;
         self.history.commit(state.clone());
         self.preview_state = state;

@@ -170,7 +170,8 @@ impl PresetStore {
         Ok(loaded.state)
     }
 
-    /// 保存整份编辑状态为预设。`overwrite = false` 时若同名预设已存在则报错。
+    /// 保存整份编辑状态为预设（自动剥离单张照片的 `base_exposure` 测光基准，仅保留相对 `exposure`）。
+    /// `overwrite = false` 时若同名预设已存在则报错。
     pub fn save(
         &self,
         raw_name: &str,
@@ -182,7 +183,9 @@ impl PresetStore {
         if !overwrite && path.exists() {
             return Err(PresetError::AlreadyExists(name));
         }
-        let text = edit::to_toml(state, APP_VERSION).map_err(|error| PresetError::Io {
+        let mut preset_state = state.clone();
+        preset_state.film.base_exposure = 0.0;
+        let text = edit::to_toml(&preset_state, APP_VERSION).map_err(|error| PresetError::Io {
             path: path.clone(),
             error: io::Error::new(io::ErrorKind::InvalidData, error),
         })?;
@@ -323,16 +326,23 @@ mod tests {
         assert_eq!(state.tone, Default::default());
         assert_eq!(state.print.yellow, -5.0);
 
+        state.film.base_exposure = 1.75;
         state.film.temperature = 40.0;
         state.tone.highlights = -30.0;
         store.save("旧预设", &state, true).unwrap();
         let text = fs::read_to_string(store.dir().join("旧预设.spektrum")).unwrap();
-        assert!(text.starts_with("format = 10\n"), "{text}");
+        assert!(
+            text.starts_with(&format!("format = {}\n", super::edit::FORMAT_VERSION)),
+            "{text}"
+        );
         assert!(
             !text.contains("\nlight =") && !text.contains("\ndir ="),
             "{text}"
         );
-        assert_eq!(store.load("旧预设").unwrap(), state);
+        // 预设保存时剥离单张照片的测光基准 `base_exposure`，仅保留相对 `exposure`。
+        let mut expected = state;
+        expected.film.base_exposure = 0.0;
+        assert_eq!(store.load("旧预设").unwrap(), expected);
 
         let _ = fs::remove_dir_all(store.dir());
     }

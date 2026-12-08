@@ -1244,7 +1244,7 @@ impl Scheduler {
     ) -> Option<Rendered> {
         let source = self.photo_size()?;
         let has_border = self.tail.is_some() && state.border.style != BorderStyle::None;
-        let exposed_cs = source_color_space.with_exposure_ev(state.film.exposure);
+        let exposed_cs = source_color_space.with_exposure_ev(state.film.effective_exposure());
 
         let mut encoder = gpu
             .device

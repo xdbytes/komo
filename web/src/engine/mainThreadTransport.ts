@@ -231,8 +231,8 @@ export class MainThreadRenderTransport implements RenderTransport {
     return snap;
   }
 
-  async resetAll(exposureBaseline: number): Promise<HistorySnapshot> {
-    const snap = JSON.parse(this.engine.reset_all(exposureBaseline));
+  async resetAll(): Promise<HistorySnapshot> {
+    const snap = JSON.parse(this.engine.reset_all());
     this.requestRender('settled');
     return snap;
   }

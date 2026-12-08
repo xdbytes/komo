@@ -249,8 +249,8 @@ class WorkerRenderTransport implements RenderTransport {
     return this.call<HistorySnapshot>({ type: 'resetHistory', state, paperLocked });
   }
 
-  resetAll(exposureBaseline: number) {
-    return this.call<HistorySnapshot>({ type: 'resetAll', exposureBaseline });
+  resetAll() {
+    return this.call<HistorySnapshot>({ type: 'resetAll' });
   }
 
   setPaperLocked(locked: boolean) {

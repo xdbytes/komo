@@ -1,5 +1,4 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Sparkles } from 'lucide-react';
 import type { ParamSpec } from '../../engine/types';
 import { formatParam, parseParam, snapParam } from '../../utils/format';
 import { StudioSlider } from '../ui/Glass';
@@ -20,7 +19,6 @@ export const ParamControl = memo(function ParamControl({
   disabled,
   dotClass,
   hints,
-  action,
   onPreview,
   onCommit,
 }: {
@@ -33,12 +31,6 @@ export const ParamControl = memo(function ParamControl({
   disabled: boolean;
   dotClass?: string;
   hints?: readonly [string, string];
-  action?: {
-    label: string;
-    tooltip: string;
-    loading: boolean;
-    onClick: () => void;
-  };
   onPreview: (v: number) => void;
   onCommit: (v: number) => void;
 }) {
@@ -125,23 +117,6 @@ export const ParamControl = memo(function ParamControl({
               <span className="h-1 w-1 shrink-0 rounded-full bg-studio-accent-red" />
             )}
           </div>
-
-          {action && (
-            <button
-              type="button"
-              disabled={disabled || action.loading}
-              title={action.tooltip}
-              onClick={action.onClick}
-              className="inline-flex shrink-0 items-center gap-1 rounded-badge px-1.5 py-0.5 text-[10.5px] font-medium text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
-            >
-              {action.loading ? (
-                <Loader2 className="h-2.5 w-2.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-2.5 w-2.5" strokeWidth={1.8} />
-              )}
-              <span>{action.label}</span>
-            </button>
-          )}
         </div>
 
         <input

@@ -77,6 +77,10 @@
 //! - 第 10 版（胶片边框，`docs/specs/border.md`）：新开 `[border]` 节放 `style`（默认 `none`）、
 //!   `width`（`[0.5, 2.0]`，默认 `1.0`）、`paper_tone`（默认 `warm_white`）与 `inner_black`（默认 `true`）。
 //!   只加参数，读第 1–9 版文件时缺省自动取默认值，不用迁移代码。
+//! - 第 11 版（自动测光归零基准，D-36）：`[film]` 新增照片级测光基准 `base_exposure`（默认 `0.0`），
+//!   让用户侧 `exposure` 以自动测光结果为 `0.00` 起点、引擎 L1 有效曝光为 `base_exposure + exposure`；
+//!   预设与配方链接写 `base_exposure = 0.0`，单张照片的 `.spektrum` 附属文件持久化保存。
+//!   只加参数，读第 1–10 版文件时缺省自动取 `0.0`，不用迁移代码。
 
 use std::fmt;
 
@@ -85,7 +89,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 10;
+pub const FORMAT_VERSION: u32 = 11;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;

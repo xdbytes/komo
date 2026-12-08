@@ -89,7 +89,7 @@ interface WasmWebEngine {
   undo: () => string;
   redo: () => string;
   reset_history: (stateJson: string, paperLocked: boolean) => string;
-  reset_all: (baseline: number) => string;
+  reset_all: () => string;
   export_toml: () => string;
   import_toml: (text: string) => string;
   take_device_lost_monitor: () => WasmDeviceLostMonitor | undefined;
@@ -485,7 +485,7 @@ ctx.onmessage = async (ev: MessageEvent) => {
 
       case 'resetAll': {
         const eng = requireEngine();
-        const snap = JSON.parse(eng.reset_all(Number(msg.exposureBaseline ?? 0)));
+        const snap = JSON.parse(eng.reset_all());
         scheduleRender('settled');
         replyOk(id!, snap);
         break;

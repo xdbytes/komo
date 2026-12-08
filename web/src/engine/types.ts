@@ -99,11 +99,13 @@ export type BorderStyle =
 
 export type PaperBorderTone = 'warm_white' | 'white' | 'black';
 
-/** 编辑状态第 10 版（`spektrum_core::edit::EditState`）。 */
+/** 编辑状态第 11 版（`spektrum_core::edit::EditState`）。 */
 export interface EditState {
   film: {
     stock: string;
     frame: 'super16' | 'half' | '135' | '6x6' | '6x7' | '6x9';
+    /** 照片级自动测光基准（档）；预设与配方链接恒为 0，单张照片 sidecar 持久化。 */
+    base_exposure: number;
     exposure: number;
     temperature: number;
     tint: number;
@@ -291,7 +293,7 @@ export interface RenderTransport {
   undo(): Promise<HistorySnapshot>;
   redo(): Promise<HistorySnapshot>;
   resetHistory(state: EditState, paperLocked: boolean): Promise<HistorySnapshot>;
-  resetAll(exposureBaseline: number): Promise<HistorySnapshot>;
+  resetAll(): Promise<HistorySnapshot>;
   setPaperLocked(locked: boolean): void;
   getRecommendedPaper(stockId: string): Promise<string>;
   exportToml(): Promise<string>;

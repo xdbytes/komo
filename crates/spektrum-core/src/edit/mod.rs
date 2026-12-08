@@ -7,8 +7,9 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 10 版（2026-12-07，胶片边框，规格 `docs/specs/border.md`）：新开 `[border]` 节放
-//! `style`、`width`、`paper_tone`、`inner_black`（默认关闭）。各版的变化见 `file.rs` 开头。
+//! 格式第 11 版（2026-12-08，自动测光归零基准，D-36）：`[film]` 新增照片级测光基准
+//! `base_exposure`（默认 `0.0`），界面滑块 `exposure` 以其为 `0.00` 起点，引擎 L1 有效曝光为
+//! `base_exposure + exposure`。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -185,8 +186,13 @@ pub struct Film {
     pub stock: String,
     /// 画幅（胶片模型规格第 19.1 节）：照片的长边对上这种底片的长边，空间效果和颗粒按它换算尺度。
     pub frame: Frame,
-    /// 负片曝光，单位是档：场景光乘 2^exposure，0 是不调整，有效范围 ±[`EXPOSURE_LIMIT`]
-    /// （胶片模型规格第 1.5 节；第 1 版的 `[exposure] ev`）。
+    /// 照片级自动测光基准，单位是档（格式第 11 版，D-36）：入片测光写入此字段，让用户侧
+    /// `exposure` 滑块从 `0.00` 起步；预设与配方链接不携带此基准（为 `0.0`），仅单张照片的
+    /// `.spektrum` 附属文件持久化保存。有效范围 ±[`EXPOSURE_LIMIT`]。
+    pub base_exposure: f64,
+    /// 用户负片曝光调整，单位是档：相对 `base_exposure` 的偏移（0 为自动测光基准），
+    /// 送入胶片模型 L1 的总有效曝光为 `base_exposure + exposure`（场景光乘 2^(base_exposure + exposure)），
+    /// 有效范围 ±[`EXPOSURE_LIMIT`]（胶片模型规格第 1.5 节；第 1 版的 `[exposure] ev`）。
     pub exposure: f64,
     /// 色温：入片前相对的 Bradford 色适应，正为暖，0 是不调整，有效范围 ±[`WB_LIMIT`]
     /// （胶片模型规格第 27.1 节，格式第 9 版）。黑白负片不看它，原值保留。
@@ -242,11 +248,22 @@ pub struct Tone {
     pub color_depth: f64,
 }
 
+impl Film {
+    /// 送入胶片模型 L1 的总有效负片曝光（档）：自动测光基准 + 用户相对调整。
+    ///
+    /// 引擎底层仍严格以 `0.0` 表示工作空间 0.18 灰落在手册 `Log H Ref`；
+    /// 界面把自动测光值标定为用户的 `0.00`，即把测光值记入 `base_exposure`、由用户从 `exposure = 0.0` 起调。
+    pub fn effective_exposure(&self) -> f64 {
+        self.base_exposure + self.exposure
+    }
+}
+
 impl Default for Film {
     fn default() -> Self {
         Self {
             stock: DEFAULT_NEGATIVE.to_string(),
             frame: Frame::F135,
+            base_exposure: 0.0,
             exposure: 0.0,
             temperature: 0.0,
             tint: 0.0,
@@ -278,6 +295,11 @@ impl EditState {
     /// 都必须是有限数（TOML 能写 `nan`、`inf`），各参数的范围写在胶片模型规格第 1.5、13.2、19、27 节
     /// 和 `film-data.md` 第 5.7 节。胶片、相纸的编号不在这里查：找不到时照样渲染（用默认的）并原样保存。
     pub fn validate(&self) -> Result<(), InvalidParam> {
+        within(
+            "film.base_exposure",
+            self.film.base_exposure,
+            EXPOSURE_LIMIT,
+        )?;
         within("film.exposure", self.film.exposure, EXPOSURE_LIMIT)?;
         within("film.temperature", self.film.temperature, WB_LIMIT)?;
         within("film.tint", self.film.tint, WB_LIMIT)?;

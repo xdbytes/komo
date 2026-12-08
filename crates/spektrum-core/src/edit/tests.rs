@@ -9,11 +9,51 @@ use crate::film::{
     PrintSurface,
 };
 
-/// 第 10 版格式的样本，和 `to_toml` 的输出逐字相同（胶片边框 `[border]`，`docs/specs/border.md`）。
+/// 第 11 版格式的样本，和 `to_toml` 的输出逐字相同（自动测光归零基准 `[film] base_exposure`，D-36）。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_11_SAMPLE: &str = "\
+format = 11
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+frame = \"super16\"
+base_exposure = 1.25
+exposure = 0.5
+temperature = 35.0
+tint = -12.0
+halation = 40.0
+grain = 1.0
+bw_filter = \"red\"
+
+[print]
+paper = \"direct-scan-standard\"
+bw_paper = \"ilford-multigrade-fb-warmtone\"
+bw_grade = 3.5
+surface = \"lustre\"
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+
+[tone]
+contrast = 20.0
+highlights = -45.0
+shadows = 30.0
+saturation = -10.0
+color_depth = 60.0
+
+[border]
+style = \"paper\"
+width = 1.25
+paper_tone = \"white\"
+inner_black = false
+";
+
+/// 第 10 版（胶片边框 `[border]`，`docs/specs/border.md`）的样本：缺省 `base_exposure` 自动取 `0.0`。
 const FORMAT_10_SAMPLE: &str = "\
 format = 10
 app = \"0.1.0\"
@@ -263,6 +303,12 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_11() -> EditState {
+    let mut state = sample_10();
+    state.film.base_exposure = 1.25;
+    state
+}
+
 fn sample_10() -> EditState {
     let mut state = sample_9();
     state.border = Border {
@@ -328,6 +374,7 @@ fn sample_3() -> EditState {
         film: Film {
             stock: "kodak-portra-400".to_string(),
             frame: Frame::F135,
+            base_exposure: 0.0,
             exposure: 0.5,
             temperature: 0.0,
             tint: 0.0,
@@ -356,6 +403,7 @@ fn sample_2() -> EditState {
         film: Film {
             stock: "kodak-portra-400".to_string(),
             frame: Frame::F135,
+            base_exposure: 0.0,
             exposure: 0.5,
             temperature: 0.0,
             tint: 0.0,
@@ -395,13 +443,30 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_10_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 10, "格式版本变了：换上新版本的样本");
+fn format_11_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 11, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
-    let text = to_toml(&sample_10(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_10_SAMPLE);
+    let text = to_toml(&sample_11(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_11_SAMPLE);
 }
 
+#[test]
+fn format_11_sample_reads_back() {
+    let loaded = from_toml(FORMAT_11_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_11());
+    assert_eq!(loaded.state.film.effective_exposure(), 1.75);
+    assert_eq!(loaded.format, 11);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+    for bad in ["25.0", "-25.0", "nan", "inf"] {
+        let text = format!("format = 11\n[film]\nbase_exposure = {bad}\n");
+        match from_toml(&text) {
+            Err(FileError::Invalid(invalid)) => assert_eq!(invalid.key, "film.base_exposure"),
+            other => panic!("{text}\n{other:?}"),
+        }
+    }
+}
+
+/// 第 10 版样本迁移：缺省 `base_exposure` 自动取 `0.0`，原有参数一个不变。
 #[test]
 fn format_10_sample_reads_back() {
     let loaded = from_toml(FORMAT_10_SAMPLE).unwrap();
@@ -486,9 +551,12 @@ fn format_8_sample_migrates() {
     assert_eq!(loaded.state.border, Border::default());
     assert_eq!(loaded.format, 8);
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
-    // 迁移以后存回去就是第 10 版，不再有 `light`、`dir`。
+    // 迁移以后存回去就是当前版本，不再有 `light`、`dir`。
     let text = to_toml(&loaded.state, "0.1.0").unwrap();
-    assert!(text.starts_with("format = 10\n"), "{text}");
+    assert!(
+        text.starts_with(&format!("format = {FORMAT_VERSION}\n")),
+        "{text}"
+    );
     assert!(
         !text.contains("\nlight =") && !text.contains("\ndir ="),
         "{text}"

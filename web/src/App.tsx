@@ -204,9 +204,6 @@ export function App() {
   const [photoMeta, setPhotoMeta] = useState<PhotoMeta | null>(null);
   const [photoName, setPhotoName] = useState('');
   const [photoGen, setPhotoGen] = useState(0);
-  const [exposureBaseline, setExposureBaseline] = useState(0);
-  const exposureBaselineRef = useRef(0);
-  exposureBaselineRef.current = exposureBaseline;
 
   const [entries, setEntries] = useState<FilmstripEntry[]>([]);
   const [activeEntryKey, setActiveEntryKey] = useState<string | null>(null);
@@ -231,7 +228,6 @@ export function App() {
   const [isOpening, setIsOpening] = useState(false);
   const [embeddedMs, setEmbeddedMs] = useState<number | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
-  const [autoExposureLoading, setAutoExposureLoading] = useState(false);
 
   // 视口与原图对比
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit');
@@ -874,7 +870,6 @@ export function App() {
 
         // 4. 确定该照片的初始 EditState 与 paperLocked（刚打开未改动不写文件！）
         let initialState: EditState;
-        let baselineEv: number;
         let paperLocked = false;
 
         if (loadedSidecarState) {
@@ -885,12 +880,10 @@ export function App() {
           ]);
           setGallery(eng.gallery);
           initialState = loadedSidecarState;
-          baselineEv = loadedSidecarState.film.exposure;
           const recPaper = await eng.transport.getRecommendedPaper(loadedSidecarState.film.stock);
           paperLocked = loadedSidecarState.print.paper !== recPaper;
         } else {
           const autoEv = res.autoExposureEv ?? 0;
-          baselineEv = autoEv;
           const pendingRecipe = sharedRecipeRef.current;
           if (pendingRecipe) {
             await eng.ensureStocksLoaded([
@@ -903,7 +896,8 @@ export function App() {
               ...pendingRecipe.state,
               film: {
                 ...pendingRecipe.state.film,
-                exposure: pendingRecipe.hasExposure ? pendingRecipe.state.film.exposure : autoEv,
+                base_exposure: autoEv,
+                exposure: pendingRecipe.hasExposure ? pendingRecipe.state.film.exposure : 0,
               },
             };
             paperLocked = pendingRecipe.hasCustomPaper;
@@ -911,7 +905,7 @@ export function App() {
           } else {
             initialState = {
               ...DEFAULT_EDIT_STATE,
-              film: { ...DEFAULT_EDIT_STATE.film, exposure: autoEv },
+              film: { ...DEFAULT_EDIT_STATE.film, base_exposure: autoEv, exposure: 0 },
             };
           }
         }
@@ -927,7 +921,6 @@ export function App() {
 
         setPhotoMeta(res.meta);
         setEmbeddedMs(res.embeddedPreviewMs);
-        setExposureBaseline(baselineEv);
         setHistory(snap);
         setEditState(snap.state);
         builtLutsRef.current.add(snap.state.film.stock);
@@ -1274,7 +1267,7 @@ export function App() {
       film: {
         ...cur.film,
         frame: '135',
-        exposure: exposureBaselineRef.current,
+        exposure: specs.negativeExposure.default,
         halation: specs.halation.default,
         grain: specs.grain.default,
         bw_filter: isBw ? 'none' : cur.film.bw_filter,
@@ -1380,28 +1373,7 @@ export function App() {
     });
   }, [commitState]);
 
-  // ── 自动测光 / 撤销 / 重做 / 拷贝 / 粘贴（遵循「包含负片曝光」）/ 全部复位 ──
-  const handleAutoExposure = useCallback(async () => {
-    const eng = engineRef.current;
-    const cur = liveStateRef.current;
-    if (!eng || !cur || !photoMeta) return;
-    setAutoExposureLoading(true);
-    try {
-      const ev = await eng.transport.computeAutoExposure();
-      await commitState({ ...cur, film: { ...cur.film, exposure: ev } });
-      const sign = ev > 0 ? '+' : '';
-      showToast(t('editor.auto_exposed', { ev: `${sign}${ev.toFixed(2)}` }));
-    } catch (err) {
-      showToast(
-        t('editor.auto_exposure_failed', {
-          detail: err instanceof Error ? err.message : String(err),
-        }),
-      );
-    } finally {
-      setAutoExposureLoading(false);
-    }
-  }, [commitState, photoMeta, showToast, t]);
-
+  // ── 撤销 / 重做 / 拷贝 / 粘贴（遵循「包含负片曝光」）/ 全部复位 ──
   const handleUndo = useCallback(async () => {
     const eng = engineRef.current;
     if (!eng || !history?.canUndo) return;
@@ -1446,12 +1418,14 @@ export function App() {
       setGallery(eng.gallery);
 
       const includeExp = settingsRef.current.includeExposureInPreset;
-      const merged: EditState = includeExp
-        ? incoming
-        : {
-            ...incoming,
-            film: { ...incoming.film, exposure: cur.film.exposure },
-          };
+      const merged: EditState = {
+        ...incoming,
+        film: {
+          ...incoming.film,
+          base_exposure: cur.film.base_exposure,
+          exposure: includeExp ? incoming.film.exposure : cur.film.exposure,
+        },
+      };
       const recPaper = await eng.transport.getRecommendedPaper(merged.film.stock);
       eng.transport.setPaperLocked(merged.print.paper !== recPaper);
       await commitState(merged);
@@ -1461,9 +1435,13 @@ export function App() {
 
   const handleCopySettings = useCallback(async () => {
     const eng = engineRef.current;
-    if (!eng || !photoMeta) return;
+    const cur = liveStateRef.current;
+    if (!eng || !cur || !photoMeta) return;
     try {
-      const toml = await eng.transport.exportToml();
+      const toml = await eng.transport.stateToToml({
+        ...cur,
+        film: { ...cur.film, base_exposure: 0 },
+      });
       await navigator.clipboard.writeText(toml);
       showToast(t('clipboard.copied'));
     } catch {
@@ -1512,7 +1490,7 @@ export function App() {
   const handleResetAll = useCallback(async () => {
     const eng = engineRef.current;
     if (!eng || !photoMeta) return;
-    const snap = await eng.transport.resetAll(exposureBaselineRef.current);
+    const snap = await eng.transport.resetAll();
     eng.history = snap;
     liveStateRef.current = snap.state;
     const mh = mirrorHistoryRef.current;
@@ -1565,7 +1543,10 @@ export function App() {
       const cur = liveStateRef.current;
       if (!eng || !cur) return;
       try {
-        const toml = await eng.transport.stateToToml(cur);
+        const toml = await eng.transport.stateToToml({
+          ...cur,
+          film: { ...cur.film, base_exposure: 0 },
+        });
         await savePreset(name, toml);
         const updated = await listPresets();
         setPresets(updated);
@@ -1632,7 +1613,10 @@ export function App() {
           return;
         }
         const presetName = file.name.replace(/\.spektrum$/i, '').trim() || 'Imported Preset';
-        const canonicalToml = await eng.transport.stateToToml(parsed.state);
+        const canonicalToml = await eng.transport.stateToToml({
+          ...parsed.state,
+          film: { ...parsed.state.film, base_exposure: 0 },
+        });
         await savePreset(presetName, canonicalToml);
         const updated = await listPresets();
         setPresets(updated);
@@ -1660,7 +1644,10 @@ export function App() {
     const cur = liveStateRef.current;
     if (!eng || !cur) return;
     try {
-      const toml = await eng.transport.stateToToml(cur);
+      const toml = await eng.transport.stateToToml({
+        ...cur,
+        film: { ...cur.film, base_exposure: 0 },
+      });
       const defaultName = selectedPresetName || cur.film.stock || 'spektrum-preset';
       downloadSpektrumPresetFile(defaultName, toml);
     } catch (err) {
@@ -2354,11 +2341,8 @@ export function App() {
                 specs={specs}
                 state={editState}
                 hasPhoto={Boolean(photoMeta)}
-                exposureBaseline={exposureBaseline}
-                autoExposureLoading={autoExposureLoading}
                 onPreviewParam={handlePreviewParam}
                 onCommitParam={handleCommitParam}
-                onAutoExposure={() => void handleAutoExposure()}
                 onFrameChange={handleFrameChange}
                 onBwFilterChange={handleBwFilterChange}
                 onSurfaceChange={handleSurfaceChange}

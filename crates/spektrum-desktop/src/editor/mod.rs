@@ -337,18 +337,11 @@ impl Param {
                 hints(t!("inspector.border_narrow"), t!("inspector.border_wide")),
             ),
         };
-        let action = (self == Self::NegativeExposure).then(|| {
-            (
-                SharedString::from(t!("inspector.auto_exposure")),
-                SharedString::from(t!("inspector.auto_exposure_tooltip")),
-            )
-        });
         ParamTexts {
             label: self.label(),
             accessibility_label: self.accessibility_label(),
             tooltip: tooltip.into(),
             hints,
-            action,
         }
     }
 
@@ -402,8 +395,6 @@ struct ParamTexts {
     accessibility_label: SharedString,
     tooltip: SharedString,
     hints: Option<(SharedString, SharedString)>,
-    /// 标签旁动作按钮的文字和悬停说明（只有负片曝光的「自动测光」）。
-    action: Option<(SharedString, SharedString)>,
 }
 
 impl ParamTexts {
@@ -413,7 +404,6 @@ impl ParamTexts {
             self.accessibility_label,
             self.tooltip,
             self.hints,
-            self.action,
         );
     }
 }
@@ -560,7 +550,6 @@ impl Editor {
                         cx,
                     );
                     let ctrl = match param {
-                        Param::NegativeExposure => ctrl.with_action("auto-exposure", "", ""),
                         Param::Cyan => ctrl.with_accent(FilterAccent::Cyan),
                         Param::Magenta => ctrl.with_accent(FilterAccent::Magenta),
                         Param::Yellow => ctrl.with_accent(FilterAccent::Yellow),
@@ -1006,15 +995,16 @@ impl Editor {
         self.open_path(target, window, cx);
     }
 
-    /// 复位全部参数（保留当前照片的自动测光基准曝光；胶片、影调与色彩、印放恢复默认值——新增 7 项归 0、
-    /// 光晕 25、颗粒 1.00，D-43；解除介质手动锁定并记一步撤销）。
+    /// 复位全部参数（保留当前照片的自动测光基准 `base_exposure`，用户侧负片曝光归 `0.00`；
+    /// 胶片、影调与色彩、印放、边框恢复默认值，解除介质手动锁定并记一步撤销）。
     pub fn reset_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = &mut self.document else {
             return;
         };
+        let base_exposure = document.state().film.base_exposure;
         document.set_paper_locked(false);
         let mut state = EditState::default();
-        state.film.exposure = document.baseline_exposure();
+        state.film.base_exposure = base_exposure;
         self.selected_preset = None;
         self.preset_select
             .update(cx, |select, cx| select.set_selected_index(None, window, cx));
@@ -1667,11 +1657,6 @@ impl Editor {
         self.auto_exposure_task = None;
         self.backslash_original = false;
         self.original_locked = false;
-        self.control(Param::NegativeExposure)
-            .update(cx, |ctrl, cx| {
-                ctrl.set_action_loading(false, cx);
-                ctrl.set_baseline(0.0, cx);
-            });
         self.warn_missing_stocks(&state, window, cx);
         let photo_path_for_recent = sidecar.is_some().then(|| photo.path.clone());
         let in_current_queue =
@@ -1708,7 +1693,7 @@ impl Editor {
         }
         self.scroll_active_filmstrip_into_view();
         if auto_meter {
-            self.run_auto_exposure_with_mode(true, window, cx);
+            self.run_initial_auto_exposure(window, cx);
         } else {
             self.refresh_stock_thumbnails(cx);
         }
@@ -1788,12 +1773,6 @@ impl Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event == ParamEvent::Action {
-            if param == Param::NegativeExposure {
-                self.run_auto_exposure(window, cx);
-            }
-            return;
-        }
         let Some(document) = &self.document else {
             return;
         };
@@ -1808,22 +1787,12 @@ impl Editor {
                 param.set(&mut state, value);
                 self.commit(state, window, cx);
             }
-            ParamEvent::Action => {}
         }
     }
 
-    /// 手动「自动测光」（SIM-03，D-36）：调用引擎 `film::auto_exposure_rgba32f` 填入负片曝光并记一步撤销。
-    fn run_auto_exposure(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.run_auto_exposure_with_mode(false, window, cx);
-    }
-
-    /// 执行引擎确定性自动测光；`initial = true` 时用于首次打开照片设定默认初始曝光（不产生撤销步骤）。
-    fn run_auto_exposure_with_mode(
-        &mut self,
-        initial: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// 首次打开无 `.spektrum` 附属文件的新照片时，在后台运行引擎确定性自动测光并写入
+    /// `film.base_exposure`（不产生撤销步骤），让用户侧负片曝光滑块从 `0.00` 起步（SIM-03，D-36）。
+    fn run_initial_auto_exposure(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.document.is_none() || self.auto_exposure_task.is_some() {
             return;
         }
@@ -1834,8 +1803,6 @@ impl Editor {
             };
             (photo_id, pane.gpu(), pane.uploaded_waiter())
         };
-        self.control(Param::NegativeExposure)
-            .update(cx, |ctrl, cx| ctrl.set_action_loading(true, cx));
 
         let compute = cx.background_executor().spawn(async move {
             let Some(uploaded) = waiter.wait(photo_id) else {
@@ -1848,9 +1815,6 @@ impl Editor {
             let result = compute.await;
             let _ = this.update_in(cx, |editor, window, cx| {
                 editor.auto_exposure_task = None;
-                editor
-                    .control(Param::NegativeExposure)
-                    .update(cx, |ctrl, cx| ctrl.set_action_loading(false, cx));
                 if editor.preview.read(cx).photo_id() != Some(photo_id) {
                     return;
                 }
@@ -1861,43 +1825,20 @@ impl Editor {
                             return;
                         };
                         let mut state = document.state().clone();
-                        state.film.exposure = ev;
-                        document.set_baseline_exposure(ev);
-                        let replaced = initial && document.replace_initial_state(state.clone());
-                        editor
-                            .control(Param::NegativeExposure)
-                            .update(cx, |ctrl, cx| ctrl.set_baseline(ev, cx));
-                        if initial {
-                            if replaced {
-                                editor.show_values(&state, window, cx);
-                                editor
-                                    .preview
-                                    .update(cx, |pane, _| pane.show(state, Phase::Settled));
-                                editor.refresh_stock_thumbnails(cx);
-                                cx.notify();
-                            }
-                        } else {
+                        state.film.base_exposure = ev;
+                        if document.replace_initial_state(state.clone()) {
                             editor.show_values(&state, window, cx);
-                            editor.commit(state, window, cx);
-                            window.push_notification(
-                                Notification::info(t!("editor.auto_exposed", ev = format_ev(ev))),
-                                cx,
-                            );
+                            editor
+                                .preview
+                                .update(cx, |pane, _| pane.show(state, Phase::Settled));
+                            editor.refresh_stock_thumbnails(cx);
+                            cx.notify();
                         }
                     }
                     Ok(None) => {}
                     Err(error) => {
                         log::error!("自动测光失败：{error:#}");
-                        if !initial {
-                            window.push_notification(
-                                Notification::error(t!(
-                                    "editor.auto_exposure_failed",
-                                    detail = error
-                                ))
-                                .title(t!("editor.auto_exposure_failed_title")),
-                                cx,
-                            );
-                        }
+                        editor.refresh_stock_thumbnails(cx);
                     }
                 }
             });
@@ -1962,7 +1903,7 @@ impl Editor {
         let def = edit::Film::default();
         let is_bw = self.is_bw_state(s);
         s.film.frame != def.frame
-            || (s.film.exposure - doc.baseline_exposure()).abs() > 1e-6
+            || s.film.exposure.abs() > 1e-6
             || (s.film.halation - def.halation).abs() > 1e-6
             || (s.film.grain - def.grain).abs() > 1e-6
             || (is_bw && s.film.bw_filter != def.bw_filter)
@@ -2015,7 +1956,7 @@ impl Editor {
         let def = edit::Film::default();
         let is_bw = self.is_bw_state(&state);
         state.film.frame = def.frame;
-        state.film.exposure = doc.baseline_exposure();
+        state.film.exposure = def.exposure;
         state.film.halation = def.halation;
         state.film.grain = def.grain;
         if is_bw {
@@ -2191,7 +2132,9 @@ impl Editor {
         let Some(document) = &self.document else {
             return;
         };
-        match edit::to_toml(document.state(), env!("CARGO_PKG_VERSION")) {
+        let mut copy_state = document.state().clone();
+        copy_state.film.base_exposure = 0.0;
+        match edit::to_toml(&copy_state, env!("CARGO_PKG_VERSION")) {
             Ok(toml) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(toml));
                 window.push_notification(Notification::info(t!("clipboard.copied")), cx);
@@ -2229,8 +2172,11 @@ impl Editor {
                     .map(|s| s.apply_exposure_on_preset)
                     .unwrap_or(false);
                 let mut target = loaded.state;
-                if !apply_exposure && let Some(doc) = &self.document {
-                    target.film.exposure = doc.state().film.exposure;
+                if let Some(doc) = &self.document {
+                    target.film.base_exposure = doc.state().film.base_exposure;
+                    if !apply_exposure {
+                        target.film.exposure = doc.state().film.exposure;
+                    }
                 }
                 let locked = self.is_paper_locked(&target);
                 if let Some(doc) = &mut self.document {
@@ -2308,8 +2254,11 @@ impl Editor {
                     .try_global::<AppSettings>()
                     .map(|s| s.apply_exposure_on_preset)
                     .unwrap_or(false);
-                if !apply_exposure && let Some(doc) = &self.document {
-                    state.film.exposure = doc.state().film.exposure;
+                if let Some(doc) = &self.document {
+                    state.film.base_exposure = doc.state().film.base_exposure;
+                    if !apply_exposure {
+                        state.film.exposure = doc.state().film.exposure;
+                    }
                 }
                 let locked = self.is_paper_locked(&state);
                 if let Some(doc) = &mut self.document {
@@ -5506,12 +5455,6 @@ fn frame_text(frame: Frame) -> (SharedString, SharedString) {
         Frame::F6x7 => ("67".into(), t!("inspector.frame_6x7").into()),
         Frame::F6x9 => ("69".into(), t!("inspector.frame_6x9").into()),
     }
-}
-
-/// 自动测光提示里的曝光值：正数带 `+`，两位小数（和 Web 端的提示一致）。
-fn format_ev(ev: f64) -> String {
-    let sign = if ev > 0.0 { "+" } else { "" };
-    format!("{sign}{ev:.2}")
 }
 
 fn file_name(path: &std::path::Path) -> String {
