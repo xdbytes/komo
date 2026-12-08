@@ -13,6 +13,10 @@
 # - APPLE_APP_SPECIFIC_PASSWORD  : 在 appleid.apple.com 生成的 App 专用密码
 #
 # 第三方 Action 与 ci.yml 一致，全部钉在提交 SHA 上。
+#
+# checkout 一律 persist-credentials: false：不把可写 Release 的令牌留在 .git/config，
+# 免得 cargo build 时依赖的构建脚本读到它去改 Release（Release 就是自动更新源）。
+# 令牌只经 GH_TOKEN 交给需要它的那几步（建 Release、拉历史包、上传、发布）。
 
 name: Desktop Release
 
@@ -76,6 +80,8 @@ jobs:
       build_linux: ${{ steps.meta.outputs.build_linux }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: 解析版本号、目标平台与发布模式
         id: meta
@@ -226,6 +232,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
@@ -390,6 +398,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
@@ -483,6 +493,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # 在 ubuntu-22.04（glibc 2.35）上构建以兼容 Ubuntu 22.04+、Debian 12+、Fedora、Arch 等主流发行版；
       # GPUI 链接期依赖 xkbcommon（含 x11）、fontconfig、freetype，Wayland 走运行时 dlopen；
@@ -510,7 +522,13 @@ jobs:
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
           "$HOME/.dotnet/tools/vpk" --help >/dev/null
 
+      # Linux 默认把 DWARF 留在 ELF 里：release 配置的 line-tables-only 加上标准库自带的调试信息，
+      # 让主程序从约 85 MB 涨到 422 MB（.debug_* 占 338 MB），AppImage 和每次更新都要多下约 65 MB。
+      # macOS / Windows 的调试信息本来就不进发行包，这里只给 Linux 发行包剥掉 DWARF、保留符号表
+      # （崩溃栈仍有函数名），本地 profile 不变。
       - name: 构建 Linux 桌面版
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: debuginfo
         run: cargo build --release -p spektrum-desktop --locked
 
       - name: 拉取上一版本 Linux 历史包（用于生成 Delta 增量更新）
