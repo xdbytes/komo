@@ -2400,3 +2400,71 @@ fn interactive_drag_shares_halation_map() {
     assert_eq!(builds() - start, 1, "拖动中和松手后共用光晕图");
     assert_eq!(scheduler.halation_input_builds(), 1);
 }
+
+/// 照片级测光基准 `base_exposure` 与用户相对 `exposure` 在 GPU 全链路（L1 曝光 + 光晕）严格相加：
+/// `(base_exposure = 1.5, exposure = 0.5)` 必须与 `(base_exposure = 0.0, exposure = 2.0)` 逐字节一致，
+/// 且 `(base_exposure = 2.0, exposure = 0.0)` 必须严格比 `(0.0, 0.0)` 更亮。
+#[test]
+fn base_exposure_adds_to_user_exposure_on_gpu() {
+    let gpu = gpu_or_skip!();
+    let size = Size::new(128, 96);
+    let mut codes = vec![[12_000u16; 3]; size.pixels() as usize];
+    for y in 24..48u32 {
+        for x in 48..80u32 {
+            codes[(y * size.width + x) as usize] = [50_000, 48_000, 46_000];
+        }
+    }
+    let photo = CodeImage::new(size, codes);
+    let mut scheduler = scheduler_with(gpu, &photo);
+    let clock = RequestClock::new();
+
+    let mut st_zero = EditState::default();
+    st_zero.film.grain = 0.0;
+
+    let mut st_split = st_zero.clone();
+    st_split.film.base_exposure = 1.5;
+    st_split.film.exposure = 0.5;
+
+    let mut st_direct = st_zero.clone();
+    st_direct.film.base_exposure = 0.0;
+    st_direct.film.exposure = 2.0;
+
+    let mut st_base_only = st_zero.clone();
+    st_base_only.film.base_exposure = 2.0;
+    st_base_only.film.exposure = 0.0;
+
+    let img_zero = render(gpu, &mut scheduler, &clock, Phase::Settled, st_zero, size).1;
+    let img_split = render(gpu, &mut scheduler, &clock, Phase::Settled, st_split, size).1;
+    let img_direct = render(gpu, &mut scheduler, &clock, Phase::Settled, st_direct, size).1;
+    let img_base_only = render(
+        gpu,
+        &mut scheduler,
+        &clock,
+        Phase::Settled,
+        st_base_only,
+        size,
+    )
+    .1;
+
+    assert_eq!(
+        img_split.pixels, img_direct.pixels,
+        "base_exposure + exposure 与直接设 exposure 的 GPU 渲染结果必须逐字节一致"
+    );
+    assert_eq!(
+        img_base_only.pixels, img_direct.pixels,
+        "base_exposure = 2.0, exposure = 0.0 必须生效且与 exposure = 2.0 逐字节一致"
+    );
+    let mean_luma = |pixels: &[[u8; 3]]| -> f64 {
+        pixels
+            .iter()
+            .map(|p| f64::from(p[0]) + f64::from(p[1]) + f64::from(p[2]))
+            .sum::<f64>()
+            / pixels.len() as f64
+    };
+    assert!(
+        mean_luma(&img_base_only.pixels) > mean_luma(&img_zero.pixels) + 100.0,
+        "base_exposure = +2.0 应显著提亮画面：zero={:.1}, base_only={:.1}",
+        mean_luma(&img_zero.pixels),
+        mean_luma(&img_base_only.pixels)
+    );
+}

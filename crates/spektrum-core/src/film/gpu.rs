@@ -470,10 +470,16 @@ fn negative_params_bytes(
 ) -> Vec<u8> {
     let f = &state.film;
     assert!(
+        f.base_exposure.is_finite() && f.base_exposure.abs() <= EXPOSURE_LIMIT,
+        "负片测光基准曝光 {} 超出范围 ±{EXPOSURE_LIMIT}",
+        f.base_exposure
+    );
+    assert!(
         f.exposure.is_finite() && f.exposure.abs() <= EXPOSURE_LIMIT,
         "负片曝光 {} 超出范围 ±{EXPOSURE_LIMIT}",
         f.exposure
     );
+    let effective_exposure = f.effective_exposure();
     assert!(
         f.halation.is_finite() && (0.0..=HALATION_LIMIT).contains(&f.halation),
         "光晕 {} 超出范围 [0, {HALATION_LIMIT}]",
@@ -513,7 +519,7 @@ fn negative_params_bytes(
 
     let float_words: [[f64; 4]; 8] = [
         [
-            f.exposure.exp2(),
+            effective_exposure.exp2(),
             negative.log_h_ref - MIDDLE_GRAY.log10(),
             DIR_STRENGTH,
             f.grain,
