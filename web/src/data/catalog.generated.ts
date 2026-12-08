@@ -40,7 +40,7 @@ export interface CatalogStock {
   readonly sources: readonly CatalogSource[];
 }
 
-export const APP_VERSION = "0.1.2" as const;
+export const APP_VERSION = "0.1.3" as const;
 
 export const CATALOG_STOCKS: readonly CatalogStock[] = [
   {
