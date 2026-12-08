@@ -15,10 +15,8 @@ import {
   supportsPrintSurface,
 } from '../../utils/format';
 import { GlassBadge, PaneHeader, PanelSection, PillSwitch, StudioButton } from '../ui/Glass';
-import type { PresetRecord } from '../../storage/presets';
 import { HistogramPanel } from './HistogramPanel';
 import { ParamControl } from './ParamControl';
-import { PresetSection } from './PresetSection';
 
 function SwitchRow<T extends string>({
   label,
@@ -126,16 +124,6 @@ export const InspectorPane = memo(function InspectorPane({
   onResetToneSection,
   onResetPrintSection,
   onResetBorderSection,
-  presets,
-  selectedPresetName,
-  includeExposureInPreset,
-  onSelectPreset,
-  onOpenSavePresetDialog,
-  onRequestDeletePreset,
-  onToggleIncludeExposure,
-  onImportPresetFile,
-  onExportPresetFile,
-  onCopyRecipeLink,
 }: {
   transport: RenderTransport | null;
   themeKey: string;
@@ -158,22 +146,11 @@ export const InspectorPane = memo(function InspectorPane({
   onResetToneSection: () => void;
   onResetPrintSection: () => void;
   onResetBorderSection: () => void;
-  presets: readonly PresetRecord[];
-  selectedPresetName: string;
-  includeExposureInPreset: boolean;
-  onSelectPreset: (name: string) => void;
-  onOpenSavePresetDialog: () => void;
-  onRequestDeletePreset: (name: string) => void;
-  onToggleIncludeExposure: (checked: boolean) => void;
-  onImportPresetFile: (file: File) => void;
-  onExportPresetFile: () => void;
-  onCopyRecipeLink: () => void;
 }) {
   const { t } = useI18n();
   const isMac = isMacPlatform();
   const disabled = !hasPhoto || !state || !specs;
 
-  const [presetsOpen, setPresetsOpen] = useState(true);
   const [filmOpen, setFilmOpen] = useState(true);
   const [toneOpen, setToneOpen] = useState(true);
   const [printOpen, setPrintOpen] = useState(true);
@@ -475,27 +452,9 @@ export const InspectorPane = memo(function InspectorPane({
         {/* 66 px 极简直方图（完全局部订阅，零父树重渲染） */}
         <HistogramPanel transport={transport} hasPhoto={hasPhoto} themeKey={themeKey} />
 
-        {/* 预设平铺分组（直方图下方、胶片分组上方，可折叠） */}
-        <PresetSection
-          presets={presets}
-          selectedPresetName={selectedPresetName}
-          includeExposure={includeExposureInPreset}
-          disabled={disabled}
-          open={presetsOpen}
-          onToggleOpen={() => setPresetsOpen((v) => !v)}
-          onSelectPreset={onSelectPreset}
-          onOpenSaveDialog={onOpenSavePresetDialog}
-          onRequestDeletePreset={onRequestDeletePreset}
-          onToggleIncludeExposure={onToggleIncludeExposure}
-          onImportPresetFile={onImportPresetFile}
-          onExportPresetFile={onExportPresetFile}
-          onCopyRecipeLink={onCopyRecipeLink}
-        />
-
         {/* 胶片分组（负片 / 正片 / 黑白负片，可折叠 + 单组复位） */}
         <PanelSection
           title={filmSectionTitle}
-          divided
           collapsible
           open={filmOpen}
           onToggle={() => setFilmOpen((v) => !v)}

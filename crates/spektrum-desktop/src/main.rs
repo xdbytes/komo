@@ -19,7 +19,6 @@ mod films;
 mod locale;
 mod logger;
 mod photo;
-mod presets;
 mod preview;
 mod settings;
 mod sidecar;

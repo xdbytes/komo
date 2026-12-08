@@ -4,7 +4,7 @@
 //! - 左侧胶片工坊面板（可折叠，⌘B / Ctrl+B）：按厂商分组的负片与相纸实时 GPU 缩略图实体卡片选区。
 //! - 中间深炭光学观片舱：等高 36 px 页头、后台导出进度条，以及阳极氧化深炭观片框包裹的 100% 不透明中性画布（支持拖入打开）。
 //! - 右侧参数工坊面板（SIM-03，D-29、D-35、D-36、D-43）：等高页头（拷贝/粘贴/全部复位），主体为
-//!   深凹槽直方图示波窗、「预设」「负片」「影调与色彩」「印放」四个 CNC 刻槽分组与精密机械推子滑块。
+//!   深凹槽直方图示波窗、「负片」「影调与色彩」「边框」「印放」四个 CNC 刻槽分组与精密机械推子滑块。
 //! - 底部照片条面板（Filmstrip，可折叠，⌘⇧B / Ctrl+Shift+B）：目录导航与横向异步缩略图选片条。
 //!
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
@@ -21,22 +21,16 @@ mod settings_page;
 mod stock;
 
 use std::borrow::Cow;
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::dialog::{DialogClose, DialogFooter};
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::label::Label;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
@@ -56,7 +50,6 @@ use spektrum_core::schedule::{Phase, RequestClock};
 use crate::assets::{brand_icon_large, brand_icon_small, studio_icon};
 use crate::export::{self, ExportFormat, ExportOutcome, ExportProgress, ExportRequest};
 use crate::photo::{ColorSource, ImportError, Photo};
-use crate::presets::{PresetEntry, PresetStore};
 use crate::preview::{
     FrameReceiver, HistogramUpdated, PreviewPane, PreviewRenderer, ThumbnailBatch,
     ThumbnailReceiver, ThumbnailRenderer, ZoomChanged, ZoomMode, compute_auto_exposure,
@@ -435,11 +428,6 @@ pub struct Editor {
     params: Vec<(Param, Entity<ParamControl>)>,
     /// 按厂商分组的负片与印放介质缩略图目录（左侧胶片工坊）。
     stock_gallery: StockGallery,
-    /// 预设存储、列表与下拉选择（UX-04）。
-    preset_store: Option<PresetStore>,
-    presets: Vec<PresetEntry>,
-    selected_preset: Option<String>,
-    preset_select: Entity<SelectState<Vec<SharedString>>>,
     /// 全部胶片包。
     library: Arc<FilmLibrary>,
     /// 左侧胶片/印放介质实时缩略图渲染器与缓存槽位。
@@ -472,10 +460,9 @@ pub struct Editor {
     original_locked: bool,
     /// 左侧胶片工坊当前分类筛选。
     stock_filter: StockFilter,
-    /// 上次渲染时当前胶片所属的标签：胶片类别变了（打开照片、撤销、套预设）就跟着切过去。
+    /// 上次渲染时当前胶片所属的标签：胶片类别变了（打开照片、撤销、粘贴参数）就跟着切过去。
     stock_filter_seen: Option<StockFilter>,
-    /// 右侧参数工坊五个分组的展开状态。
-    section_presets_open: bool,
+    /// 右侧参数工坊四个分组的展开状态。
     section_film_open: bool,
     section_tone_open: bool,
     section_print_open: bool,
@@ -573,27 +560,6 @@ impl Editor {
         let stock_gallery = StockGallery::from_library(&library);
         let initial_thumb_count = stock_gallery.total_tiles;
 
-        let preset_store = PresetStore::default_store();
-        let presets = preset_store
-            .as_ref()
-            .map(PresetStore::list)
-            .unwrap_or_default();
-        let preset_names: Vec<SharedString> = presets
-            .iter()
-            .map(|entry| SharedString::from(entry.name.clone()))
-            .collect();
-        let preset_select = cx.new(|cx| SelectState::new(preset_names, None, window, cx));
-        subscriptions.push(cx.subscribe_in(
-            &preset_select,
-            window,
-            |this, _, event: &SelectEvent<Vec<SharedString>>, window, cx| {
-                let SelectEvent::Confirm(Some(name)) = event else {
-                    return;
-                };
-                this.apply_preset(name.as_ref(), window, cx);
-            },
-        ));
-
         let export_options = cx.new(|cx| {
             ExportDialogState::new(&cx.try_global::<AppSettings>().copied().unwrap_or_default())
         });
@@ -654,10 +620,6 @@ impl Editor {
             histogram,
             params,
             stock_gallery,
-            preset_store,
-            presets,
-            selected_preset: None,
-            preset_select,
             thumb_renderer,
             thumb_batch_id: 0,
             thumb_images: vec![None; initial_thumb_count],
@@ -677,7 +639,6 @@ impl Editor {
             original_locked: false,
             stock_filter: StockFilter::Negative,
             stock_filter_seen: None,
-            section_presets_open: true,
             section_film_open: true,
             section_tone_open: true,
             section_print_open: true,
@@ -891,15 +852,6 @@ impl Editor {
         cx.notify();
     }
 
-    /// 切换「套预设 / 粘贴参数时是否一并覆盖负片曝光」偏好并持久化。
-    fn toggle_apply_exposure_on_preset(&mut self, cx: &mut Context<Self>) {
-        let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
-        settings.apply_exposure_on_preset = !settings.apply_exposure_on_preset;
-        cx.set_global(settings);
-        settings.save();
-        cx.notify();
-    }
-
     /// 打开独立通用设置弹窗（顶栏入口与 ⌘, / Ctrl+,）。
     pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         settings_page::open_settings_dialog(self.settings_page.clone(), window, cx);
@@ -1005,9 +957,6 @@ impl Editor {
         document.set_paper_locked(false);
         let mut state = EditState::default();
         state.film.base_exposure = base_exposure;
-        self.selected_preset = None;
-        self.preset_select
-            .update(cx, |select, cx| select.set_selected_index(None, window, cx));
         self.show_values(&state, window, cx);
         self.commit(state, window, cx);
         window.push_notification(Notification::info(t!("editor.reset_done")), cx);
@@ -1677,9 +1626,6 @@ impl Editor {
         for (_, control) in &self.params {
             control.update(cx, |control, cx| control.set_disabled(false, cx));
         }
-        self.selected_preset = None;
-        self.preset_select
-            .update(cx, |select, cx| select.set_selected_index(None, window, cx));
         self.preview
             .update(cx, |pane, cx| pane.open(photo, state, cx));
         self.document = Some(document);
@@ -2167,16 +2113,11 @@ impl Editor {
         };
         match edit::from_toml(&text) {
             Ok(loaded) => {
-                let apply_exposure = cx
-                    .try_global::<AppSettings>()
-                    .map(|s| s.apply_exposure_on_preset)
-                    .unwrap_or(false);
+                // 粘贴参数仅应用胶片、影调、边框与印放风格，保留当前照片的负片曝光与测光基准（D-37）。
                 let mut target = loaded.state;
                 if let Some(doc) = &self.document {
                     target.film.base_exposure = doc.state().film.base_exposure;
-                    if !apply_exposure {
-                        target.film.exposure = doc.state().film.exposure;
-                    }
+                    target.film.exposure = doc.state().film.exposure;
                 }
                 let locked = self.is_paper_locked(&target);
                 if let Some(doc) = &mut self.document {
@@ -2206,225 +2147,6 @@ impl Editor {
                 );
             }
         }
-    }
-
-    // -----------------------------------------------------------------------
-    // 预设管理（UX-04：<用户目录>/Presets/*.spektrum）
-    // -----------------------------------------------------------------------
-
-    fn refresh_presets(
-        &mut self,
-        select_name: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.presets = self
-            .preset_store
-            .as_ref()
-            .map(PresetStore::list)
-            .unwrap_or_default();
-        let names: Vec<SharedString> = self
-            .presets
-            .iter()
-            .map(|entry| SharedString::from(entry.name.clone()))
-            .collect();
-        self.selected_preset = select_name.map(str::to_owned);
-        self.preset_select.update(cx, |select, cx| {
-            select.set_items(names, window, cx);
-            if let Some(name) = select_name {
-                let target = SharedString::from(name.to_owned());
-                select.set_selected_value(&target, window, cx);
-            } else {
-                select.set_selected_index(None, window, cx);
-            }
-        });
-        cx.notify();
-    }
-
-    fn apply_preset(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.is_none() {
-            return;
-        }
-        let Some(store) = &self.preset_store else {
-            return;
-        };
-        match store.load(name) {
-            Ok(mut state) => {
-                let apply_exposure = cx
-                    .try_global::<AppSettings>()
-                    .map(|s| s.apply_exposure_on_preset)
-                    .unwrap_or(false);
-                if let Some(doc) = &self.document {
-                    state.film.base_exposure = doc.state().film.base_exposure;
-                    if !apply_exposure {
-                        state.film.exposure = doc.state().film.exposure;
-                    }
-                }
-                let locked = self.is_paper_locked(&state);
-                if let Some(doc) = &mut self.document {
-                    doc.set_paper_locked(locked);
-                }
-                self.selected_preset = Some(name.to_string());
-                self.warn_missing_stocks(&state, window, cx);
-                self.show_values(&state, window, cx);
-                self.commit(state, window, cx);
-                window.push_notification(Notification::info(t!("preset.applied", name = name)), cx);
-            }
-            Err(error) => {
-                log::warn!("读取预设 {name} 失败：{error}");
-                window.push_notification(
-                    Notification::error(error.to_string()).title(t!("preset.load_failed_title")),
-                    cx,
-                );
-            }
-        }
-    }
-
-    fn open_save_preset_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = &self.document else {
-            return;
-        };
-        let Some(store) = self.preset_store.clone() else {
-            window.push_notification(
-                Notification::error(t!("preset_error.no_user_dir"))
-                    .title(t!("preset.save_failed_title")),
-                cx,
-            );
-            return;
-        };
-        let state_to_save = document.state().clone();
-        let initial_name = self.selected_preset.clone().unwrap_or_default();
-        let input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(t!("preset.save_name_placeholder"))
-                .default_value(initial_name)
-        });
-        let initial_focus = Cell::new(true);
-        let editor = cx.entity().downgrade();
-
-        window.open_dialog(cx, move |dialog, window, cx| {
-            if initial_focus.replace(false) {
-                input.focus_handle(cx).focus(window, cx);
-            }
-            let theme = cx.theme();
-            let raw_name = input.read(cx).value().to_string();
-            let trimmed = raw_name.trim();
-            let will_overwrite = !trimmed.is_empty() && store.exists(trimmed);
-            let can_save = PresetStore::validate_name(trimmed).is_ok();
-
-            let input_submit = input.clone();
-            let store_submit = store.clone();
-            let state_submit = state_to_save.clone();
-            let editor_submit = editor.clone();
-
-            let body = v_flex()
-                .gap_3()
-                .child(
-                    v_flex()
-                        .gap_2()
-                        .child(Label::new(t!("preset.save_name_label")))
-                        .child(Input::new(&input).small()),
-                )
-                .when(will_overwrite, |col| {
-                    col.child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.warning)
-                            .child(t!("preset.save_overwrite_hint", name = trimmed)),
-                    )
-                });
-
-            dialog
-                .title(t!("preset.save_dialog_title"))
-                .width(px(400.0))
-                .child(body)
-                .footer(
-                    DialogFooter::new()
-                        .child(
-                            DialogClose::new()
-                                .trigger(|button| button.small().label(t!("command.cancel"))),
-                        )
-                        .child(
-                            Button::new("preset-save-confirm")
-                                .primary()
-                                .small()
-                                .disabled(!can_save)
-                                .label(if will_overwrite {
-                                    t!("preset.save_overwrite_button")
-                                } else {
-                                    t!("preset.save_confirm_button")
-                                })
-                                .on_click(move |_, window, cx| {
-                                    let name = input_submit.read(cx).value().to_string();
-                                    match store_submit.save(&name, &state_submit, true) {
-                                        Ok(_) => {
-                                            let clean =
-                                                PresetStore::validate_name(&name).unwrap_or(name);
-                                            window.close_dialog(cx);
-                                            let _ = editor_submit.update(cx, |this, cx| {
-                                                this.refresh_presets(Some(&clean), window, cx);
-                                            });
-                                            window.push_notification(
-                                                Notification::info(t!(
-                                                    "preset.saved",
-                                                    name = clean
-                                                )),
-                                                cx,
-                                            );
-                                        }
-                                        Err(error) => {
-                                            window.push_notification(
-                                                Notification::error(error.to_string())
-                                                    .title(t!("preset.save_failed_title")),
-                                                cx,
-                                            );
-                                        }
-                                    }
-                                }),
-                        ),
-                )
-        });
-    }
-
-    fn confirm_delete_preset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(name), Some(store)) = (self.selected_preset.clone(), self.preset_store.clone())
-        else {
-            return;
-        };
-        let editor = cx.entity().downgrade();
-        window.open_alert_dialog(cx, move |alert, _window, _cx| {
-            let name_ok = name.clone();
-            let store_ok = store.clone();
-            let editor_ok = editor.clone();
-            alert
-                .confirm()
-                .title(t!("preset.delete_confirm_title", name = name))
-                .description(t!("preset.delete_confirm_body", name = name))
-                .ok_text(t!("command.delete"))
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text(t!("command.cancel"))
-                .on_ok(move |_, window, cx| {
-                    match store_ok.delete(&name_ok) {
-                        Ok(()) => {
-                            let _ = editor_ok.update(cx, |this, cx| {
-                                this.refresh_presets(None, window, cx);
-                            });
-                            window.push_notification(
-                                Notification::info(t!("preset.deleted", name = name_ok)),
-                                cx,
-                            );
-                        }
-                        Err(error) => {
-                            window.push_notification(
-                                Notification::error(error.to_string())
-                                    .title(t!("preset.delete_failed_title")),
-                                cx,
-                            );
-                        }
-                    }
-                    true
-                })
-        });
     }
 
     // -----------------------------------------------------------------------
@@ -4277,15 +3999,11 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 右侧参数工坊面板：等高 36 px 页头（参数 + 拷贝/粘贴/全部复位）+ 深凹槽直方图示波窗 + 预设 + 负片 + 影调 + 印放。
+    /// 右侧参数工坊面板：等高 36 px 页头（参数 + 拷贝/粘贴/全部复位）+ 深凹槽直方图示波窗 + 负片 + 影调 + 边框 + 印放。
     fn render_inspector_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
         let muted_fg = tokens.text_secondary;
-        let apply_exposure = cx
-            .try_global::<AppSettings>()
-            .map(|s| s.apply_exposure_on_preset)
-            .unwrap_or(false);
 
         let header = PaneHeader::new(t!("inspector.tab_adjust")).trailing(
             h_flex()
@@ -4334,12 +4052,6 @@ impl Editor {
                         .on_click(cx.listener(|this, _, window, cx| this.reset_all(window, cx))),
                 ),
         );
-
-        let preset_placeholder = if self.presets.is_empty() {
-            t!("preset.empty_placeholder")
-        } else {
-            t!("preset.placeholder")
-        };
 
         let is_reversal = self.active_is_reversal();
         let is_bw = self.active_is_bw();
@@ -4511,7 +4223,7 @@ impl Editor {
                 )
         };
 
-        let mut film_section = PanelSection::new(film_section_title).divided().collapsible(
+        let mut film_section = PanelSection::new(film_section_title).collapsible(
             "toggle-section-film",
             self.section_film_open,
             cx.listener(|this, _, _, cx| {
@@ -4537,66 +4249,6 @@ impl Editor {
             .gap_3()
             .overflow_y_scrollbar()
             .child(self.histogram.clone())
-            .child(
-                PanelSection::new(t!("preset.section"))
-                    .collapsible(
-                        "toggle-section-presets",
-                        self.section_presets_open,
-                        cx.listener(|this, _, _, cx| {
-                            this.section_presets_open = !this.section_presets_open;
-                            cx.notify();
-                        }),
-                    )
-                    .trailing(
-                        h_flex()
-                            .items_center()
-                            .gap_0p5()
-                            .child(
-                                Button::new("preset-save")
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(IconName::Plus)
-                                    .label(t!("preset.save"))
-                                    .disabled(disabled || self.preset_store.is_none())
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.open_save_preset_dialog(window, cx)
-                                    })),
-                            )
-                            .child(
-                                Button::new("preset-delete")
-                                    .ghost()
-                                    .xsmall()
-                                    .icon(IconName::Delete)
-                                    .accessibility_label(t!("preset.delete_tooltip"))
-                                    .tooltip(t!("preset.delete_tooltip"))
-                                    .disabled(self.selected_preset.is_none())
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.confirm_delete_preset(window, cx)
-                                    })),
-                            ),
-                    )
-                    .child(
-                        Select::new(&self.preset_select)
-                            .id("preset-select")
-                            .small()
-                            .bg(tokens.surface_recessed)
-                            .accessibility_label(t!("preset.section"))
-                            .placeholder(preset_placeholder)
-                            .disabled(disabled || self.presets.is_empty()),
-                    )
-                    .child(
-                        h_flex().items_center().child(
-                            Checkbox::new("preset-include-exposure")
-                                .xsmall()
-                                .checked(apply_exposure)
-                                .label(SharedString::from(t!("preset.include_exposure")))
-                                .tooltip(t!("preset.include_exposure_tooltip"))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.toggle_apply_exposure_on_preset(cx);
-                                })),
-                        ),
-                    ),
-            )
             .child(
                 film_section
                     .child(self.render_frame_row(cx))

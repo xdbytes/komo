@@ -208,8 +208,6 @@ pub struct AppSettings {
     pub inspector_visible: bool,
     /// 底部照片条（Filmstrip）是否展开。
     pub filmstrip_visible: bool,
-    /// 套用预设或粘贴参数时是否一并覆盖负片曝光（默认 `false`，仅应用胶片/印放/效果风格）。
-    pub apply_exposure_on_preset: bool,
     /// 界面语言。
     pub language: LanguagePref,
     /// 上次在导出对话框里选的格式（下次打开沿用）。
@@ -232,7 +230,6 @@ impl Default for AppSettings {
             sidebar_visible: true,
             inspector_visible: true,
             filmstrip_visible: true,
-            apply_exposure_on_preset: false,
             language: LanguagePref::default(),
             export_format: ExportFormat::Jpeg8,
             export_space: ExportSpace::Srgb,
@@ -274,13 +271,12 @@ impl AppSettings {
 
     pub fn to_toml(self) -> String {
         format!(
-            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\napply_exposure_on_preset = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\ndedup_raw_jpg = {}\nfilmstrip_sort_by_time = {}\nauto_check_updates = {}\n",
+            "# Spektrum desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\ndedup_raw_jpg = {}\nfilmstrip_sort_by_time = {}\nauto_check_updates = {}\n",
             self.appearance.as_str(),
             self.stage_mat.as_str(),
             self.sidebar_visible,
             self.inspector_visible,
             self.filmstrip_visible,
-            self.apply_exposure_on_preset,
             self.language.as_str(),
             export_format_str(self.export_format),
             export_space_str(self.export_space),
@@ -325,11 +321,6 @@ impl AppSettings {
                     "false" => settings.filmstrip_visible = false,
                     _ => {}
                 },
-                "apply_exposure_on_preset" => match value {
-                    "true" => settings.apply_exposure_on_preset = true,
-                    "false" => settings.apply_exposure_on_preset = false,
-                    _ => {}
-                },
                 "language" => {
                     if let Some(language) = LanguagePref::parse(value) {
                         settings.language = language;
@@ -360,7 +351,7 @@ impl AppSettings {
                     "false" => settings.auto_check_updates = false,
                     _ => {}
                 },
-                // 旧版 settings.toml 中的 `glass_transparency` 等字段静默忽略，确保无缝升级。
+                // 旧版 settings.toml 中的 `glass_transparency`、`apply_exposure_on_preset` 等字段静默忽略，确保无缝升级。
                 _ => {}
             }
         }
@@ -386,7 +377,6 @@ mod tests {
             sidebar_visible: false,
             inspector_visible: false,
             filmstrip_visible: false,
-            apply_exposure_on_preset: true,
             language: LanguagePref::English,
             export_format: ExportFormat::Tiff16,
             export_space: ExportSpace::AdobeRgb,
@@ -398,15 +388,14 @@ mod tests {
         let parsed = AppSettings::from_toml(&toml);
         assert_eq!(parsed, original);
 
-        // 旧版字段（glass_transparency）与非法值静默忽略，默认回退暗钛深色（Titanium）与跟随系统语言。
+        // 旧版字段（glass_transparency、apply_exposure_on_preset）与非法值静默忽略，默认回退暗钛深色（Titanium）与跟随系统语言。
         let legacy = AppSettings::from_toml(
-            "glass_transparency = 0.48\nappearance = \"unknown\"\nstage_mat = \"deep_black\"\n",
+            "glass_transparency = 0.48\napply_exposure_on_preset = true\nappearance = \"unknown\"\nstage_mat = \"deep_black\"\n",
         );
         assert_eq!(legacy.appearance, AppearanceMode::Dark);
         assert_eq!(legacy.stage_mat, StageMatTone::DeepBlack);
         assert!(legacy.filmstrip_visible);
         assert!(legacy.inspector_visible);
-        assert!(!legacy.apply_exposure_on_preset);
         assert_eq!(legacy.language, LanguagePref::System);
         assert_eq!(legacy.export_format, ExportFormat::Jpeg8);
         assert_eq!(legacy.export_space, ExportSpace::Srgb);

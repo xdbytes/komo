@@ -19,13 +19,13 @@ web:
     es: Ubicación de datos locales
     ja: ローカルデータの保存場所
   storage_location_desc:
-    zh-CN: 通用设置、预设与参数备份只保存在本浏览器里，不上传任何服务器。
-    en: Settings, presets, and saved adjustments stay in this browser and are never uploaded.
-    ko: 설정, 프리셋 및 저장된 보정값은 이 브라우저에만 보관되며 어떤 서버에도 업로드되지 않습니다.
-    ru: Настройки, пресеты и сохранённые параметры хранятся только в этом браузере и никуда не отправляются.
-    de: Einstellungen, Presets und gespeicherte Bearbeitungen bleiben in diesem Browser und werden niemals hochgeladen.
-    es: La configuración, los preajustes y los ajustes guardados permanecen en este navegador y nunca se suben a ningún servidor.
-    ja: 一般設定、プリセット、保存した調整パラメータはこのブラウザ内のみに保存され、外部サーバーへ送信されることはありません。
+    zh-CN: 通用设置与参数备份只保存在本浏览器里，不上传任何服务器。
+    en: Settings and saved adjustments stay in this browser and are never uploaded.
+    ko: 설정 및 저장된 보정값은 이 브라우저에만 보관되며 어떤 서버에도 업로드되지 않습니다.
+    ru: Настройки и сохранённые параметры хранятся только в этом браузере и никуда не отправляются.
+    de: Einstellungen und gespeicherte Bearbeitungen bleiben in diesem Browser und werden niemals hochgeladen.
+    es: La configuración y los ajustes guardados permanecen en este navegador y nunca se suben a ningún servidor.
+    ja: 一般設定と保存した調整パラメータはこのブラウザ内のみに保存され、外部サーバーへ送信されることはありません。
   storage_location_value:
     zh-CN: 本浏览器（localStorage / IndexedDB）
     en: This browser (localStorage / IndexedDB)
@@ -258,102 +258,22 @@ web:
     de: "%{count} Film- & Fotopapier-Optionen"
     es: "%{count} opciones de película y papel fotográfico"
     ja: "全 %{count} 種類のフィルム・印画紙オプション"
-  preset_import:
-    zh-CN: 导入 .spektrum…
-    en: Import .spektrum…
-    ko: .spektrum 가져오기…
-    ru: Импорт .spektrum…
-    de: .spektrum importieren…
-    es: Importar .spektrum…
-    ja: .spektrum を読み込む…
-  preset_import_tooltip:
-    zh-CN: 从本机导入 .spektrum 预设文件（与桌面端双向互通）
-    en: Import a .spektrum preset file (100% compatible with Desktop)
-    ko: 기기에서 .spektrum 프리셋 파일 가져오기(데스크톱 버전과 100% 호환)
-    ru: Импортировать файл пресета .spektrum (100% совместимость с настольной версией)
-    de: Eine .spektrum-Preset-Datei importieren (100 % kompatibel mit der Desktop-App)
-    es: Importa un archivo de preajuste .spektrum (100 % compatible con la versión de escritorio)
-    ja: ローカルから .spektrum プリセットファイルを読み込みます（デスクトップ版と双方向互換）
-  preset_export:
-    zh-CN: 导出 .spektrum…
-    en: Export .spektrum…
-    ko: .spektrum 내보내기…
-    ru: Экспорт .spektrum…
-    de: .spektrum exportieren…
-    es: Exportar .spektrum…
-    ja: .spektrum を書き出す…
-  preset_export_tooltip:
-    zh-CN: 将当前参数导出为标准 .spektrum 文件（可供桌面端或移动端打开）
-    en: Export current settings as a standard .spektrum file for Desktop or Mobile
-    ko: 현재 파라미터를 표준 .spektrum 파일로 내보내기(데스크톱 및 모바일 앱에서 열기 가능)
-    ru: Экспортировать текущие настройки как стандартный файл .spektrum для настольной или мобильной версии
-    de: Aktuelle Einstellungen als Standard-.spektrum-Datei für Desktop oder Mobilgeräte exportieren
-    es: Exporta los ajustes actuales como archivo estándar .spektrum para escritorio o móvil
-    ja: 現在のパラメータを標準 .spektrum ファイルとして書き出します（デスクトップ版・モバイル版と互換）
-  preset_imported_toast:
-    zh-CN: 已导入并套用预设“%{name}”
-    en: Imported and applied preset “%{name}”
-    ko: "프리셋 “%{name}”을(를) 가져와 적용했습니다"
-    ru: "Пресет «%{name}» импортирован и применён"
-    de: "Preset „%{name}“ importiert und angewendet"
-    es: "Preajuste «%{name}» importado y aplicado"
-    ja: "プリセット「%{name}」を読み込んで適用しました"
-  preset_delete_confirm_body:
-    zh-CN: 将从浏览器本地存储中永久移除该预设，此操作无法撤销。
-    en: This permanently removes the preset from your browser’s local storage and cannot be undone.
-    ko: 이 프리셋을 브라우저 로컬 저장소에서 영구적으로 삭제합니다. 이 작업은 되돌릴 수 없습니다.
-    ru: Пресет будет безвозвратно удалён из локального хранилища браузера. Это действие нельзя отменить.
-    de: Dieses Preset wird dauerhaft aus dem lokalen Browserspeicher gelöscht und kann nicht wiederhergestellt werden.
-    es: Esto eliminará permanentemente el preajuste del almacenamiento local del navegador y no se puede deshacer.
-    ja: このプリセットはブラウザのローカルストレージから完全に削除されます。この操作は取り消せません。
-  share_recipe:
-    zh-CN: 复制配方链接
-    en: Copy Recipe Link
-    ko: 레시피 링크 복사
-    ru: Копировать ссылку на рецепт
-    de: Rezept-Link kopieren
-    es: Copiar enlace de receta
-    ja: レシピリンクをコピー
-  share_recipe_tooltip:
-    zh-CN: 生成纯本地 URL 配方链接（仅编码参数，照片永不上传）
-    en: Copy a local-only URL recipe link (parameters only; photos never leave your device)
-    ko: 로컬 전용 URL 레시피 링크 생성(파라미터만 인코딩되며 사진은 절대 업로드되지 않음)
-    ru: Создать локальную URL-ссылку на рецепт (кодируются только параметры, фото не покидают устройство)
-    de: Lokalen URL-Rezept-Link kopieren (enthält nur Parameter; Fotos verlassen niemals Ihr Gerät)
-    es: Genera un enlace URL local de receta (solo codifica parámetros; las fotos nunca salen de tu dispositivo)
-    ja: ローカル専用の URL レシピリンクを生成します（パラメータのみをエンコードし、写真はアップロードされません）
-  share_recipe_copied:
-    zh-CN: 已复制本地配方链接
-    en: Copied local recipe link
-    ko: 로컬 레시피 링크를 복사했습니다
-    ru: Локальная ссылка на рецепт скопирована
-    de: Lokaler Rezept-Link kopiert
-    es: Enlace de receta local copiado
-    ja: ローカルレシピリンクをコピーしました
   recipe_pending_banner:
-    zh-CN: 已载入分享配方（%{recipe}），打开任意照片即可自动套用。
-    en: Shared recipe ready (%{recipe}) — open any photo to apply it automatically.
-    ko: "공유 레시피(%{recipe})가 준비되었습니다. 사진을 열면 자동으로 적용됩니다."
-    ru: "Общий рецепт загружен (%{recipe}) — откройте любое фото, чтобы применить его автоматически."
-    de: "Geteiltes Rezept bereit (%{recipe}) — öffnen Sie ein beliebiges Foto zur automatischen Anwendung."
-    es: "Receta compartida lista (%{recipe}): abre cualquier foto para aplicarla automáticamente."
-    ja: "共有レシピ（%{recipe}）を読み込みました。任意の写真を開くと自動的に適用されます。"
+    zh-CN: 已载入推荐组合（%{recipe}），打开任意照片即可自动套用。
+    en: Selected film combo ready (%{recipe}) — open any photo to apply it automatically.
+    ko: "선택한 필름 조합(%{recipe})이 준비되었습니다. 사진을 열면 자동으로 적용됩니다."
+    ru: "Выбранная комбинация готова (%{recipe}) — откройте любое фото для автоматического применения."
+    de: "Ausgewählte Filmkombination bereit (%{recipe}) — öffnen Sie ein beliebiges Foto zur automatischen Anwendung."
+    es: "Combinación seleccionada lista (%{recipe}): abre cualquier foto para aplicarla automáticamente."
+    ja: "選択した組み合わせ（%{recipe}）を読み込みました。任意の写真を開くと自動的に適用されます。"
   recipe_applied_banner:
-    zh-CN: 已自动套用分享配方：%{recipe}
-    en: "Applied shared recipe: %{recipe}"
-    ko: "공유 레시피가 자동 적용됨: %{recipe}"
-    ru: "Автоматически применён общий рецепт: %{recipe}"
-    de: "Geteiltes Rezept angewendet: %{recipe}"
-    es: "Receta compartida aplicada: %{recipe}"
-    ja: "共有レシピを自動適用しました：%{recipe}"
-  recipe_invalid_toast:
-    zh-CN: 链接中的配方格式无效，已使用默认参数。
-    en: Shared recipe link is invalid; using default settings.
-    ko: 링크의 레시피 형식이 올바르지 않아 기본 파라미터를 사용합니다.
-    ru: Неверный формат рецепта в ссылке; используются настройки по умолчанию.
-    de: Der geteilte Rezept-Link ist ungültig; Standardeinstellungen werden verwendet.
-    es: El enlace de receta no es válido; se usarán los ajustes predeterminados.
-    ja: リンク内のレシピ形式が無効なため、デフォルト設定を使用します。
+    zh-CN: 已自动套用：%{recipe}
+    en: "Applied: %{recipe}"
+    ko: "자동 적용됨: %{recipe}"
+    ru: "Автоматически применено: %{recipe}"
+    de: "Automatisch angewendet: %{recipe}"
+    es: "Aplicado automáticamente: %{recipe}"
+    ja: "自動適用しました：%{recipe}"
   sidecar_newer_not_saved:
     zh-CN: 参数文件由更新版本写入（格式第 %{found} 版，当前支持至第 %{supported} 版），未覆盖且本次修改不会保存。
     en: Sidecar was written by a newer Spektrum version (format %{found}; supported up to %{supported}). Not overwritten; edits won’t be saved.

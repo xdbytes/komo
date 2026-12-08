@@ -37,18 +37,10 @@ import {
 } from './storage/directory';
 import type { FsDirectoryHandle, FsFileHandle } from './storage/directory';
 import { idbGetSidecar, idbHasSidecar, idbPutSidecar } from './storage/idb';
-import {
-  deletePreset,
-  downloadSpektrumPresetFile,
-  listPresets,
-  savePreset,
-} from './storage/presets';
-import type { PresetRecord } from './storage/presets';
 import { TitleBar } from './components/chrome/TitleBar';
 import { AboutDialog } from './components/dialogs/AboutDialog';
 import { SettingsDialog } from './components/dialogs/SettingsDialog';
 import { ExportDialog } from './components/dialogs/ExportDialog';
-import { DeletePresetDialog, SavePresetDialog } from './components/dialogs/PresetDialogs';
 import { MobileGuidePage } from './components/fallback/MobileGuidePage';
 import { NoWebGpuGallery } from './components/fallback/NoWebGpuGallery';
 import { FilmPane } from './components/film/FilmPane';
@@ -73,11 +65,8 @@ import {
   supportsPrintSurface,
 } from './utils/format';
 import {
-  buildRecipeShareUrl,
-  clearRecipeHashFromUrl,
   clearStockQueryFromUrl,
   DEFAULT_EDIT_STATE,
-  extractRecipeFromHash,
   extractStockPresetFromSearch,
 } from './utils/recipeHash';
 
@@ -275,13 +264,7 @@ export function App() {
     };
   }, []);
 
-  // 预设管理与弹窗状态
-  const [presets, setPresets] = useState<PresetRecord[]>([]);
-  const [selectedPresetName, setSelectedPresetName] = useState('');
-  const [savePresetOpen, setSavePresetOpen] = useState(false);
-  const [deletePresetTarget, setDeletePresetTarget] = useState<string | null>(null);
-
-  // 纯本地 URL Hash 分享配方（/#r=...）
+  // 胶片详情页直达参数（/?stock=<id> / ?paper=<id>）
   const [sharedRecipe, setSharedRecipe] = useState<PendingSharedRecipe | null>(null);
   const sharedRecipeRef = useRef<PendingSharedRecipe | null>(null);
   sharedRecipeRef.current = sharedRecipe;
@@ -340,11 +323,6 @@ export function App() {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, [settings]);
-
-  // 加载 IndexedDB 本地预设列表
-  useEffect(() => {
-    void listPresets().then(setPresets);
-  }, []);
 
   const updateSettings = useCallback((patch: Partial<StudioSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -565,31 +543,8 @@ export function App() {
           console.warn('[Spektrum] 后台加载全量胶片包失败：', err);
         }
 
-        // 启动时检测纯本地 URL Hash 分享配方（/#r=...）或胶片详情页直达参数（/?stock=<id> / ?paper=<id>）
-        if (!cancelled && window.location.hash.includes('r=')) {
-          const candidate = extractRecipeFromHash(window.location.hash);
-          if (!candidate) {
-            showToast(tStable('web.recipe_invalid_toast'));
-            clearRecipeHashFromUrl();
-          } else {
-            try {
-              const validated = await engine.transport.validateState(candidate.state);
-              if (!cancelled) {
-                setSharedRecipe({
-                  state: validated,
-                  hasExposure: candidate.hasExposure,
-                  hasCustomPaper: candidate.hasCustomPaper,
-                  applied: false,
-                });
-              }
-            } catch {
-              if (!cancelled) {
-                showToast(tStable('web.recipe_invalid_toast'));
-                clearRecipeHashFromUrl();
-              }
-            }
-          }
-        } else if (!cancelled && window.location.search) {
+        // 启动时检测胶片详情页直达参数（/?stock=<id> / ?paper=<id>）
+        if (!cancelled && window.location.search) {
           const stockPreset = extractStockPresetFromSearch(window.location.search);
           if (stockPreset) {
             try {
@@ -646,35 +601,6 @@ export function App() {
       engineRef.current = null;
     };
   }, [showMobileGuide, webGpuUnsupported, bindEngineEvents, recoverFromDeviceLost, showToast, tStable]);
-
-  // 运行期监听 URL Hash 变化（在已打开暗房页面中切换 #r=... 链接时实时解析）
-  useEffect(() => {
-    if (showMobileGuide || webGpuUnsupported) return;
-    const onHashChange = async () => {
-      const eng = engineRef.current;
-      if (!eng || !window.location.hash.includes('r=')) return;
-      const candidate = extractRecipeFromHash(window.location.hash);
-      if (!candidate) {
-        showToast(tStable('web.recipe_invalid_toast'));
-        clearRecipeHashFromUrl();
-        return;
-      }
-      try {
-        const validated = await eng.transport.validateState(candidate.state);
-        setSharedRecipe({
-          state: validated,
-          hasExposure: candidate.hasExposure,
-          hasCustomPaper: candidate.hasCustomPaper,
-          applied: false,
-        });
-      } catch {
-        showToast(tStable('web.recipe_invalid_toast'));
-        clearRecipeHashFromUrl();
-      }
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, [showMobileGuide, webGpuUnsupported, showToast, tStable]);
 
   // ── 左栏 GPU 实时缩略图（折叠时不渲染；RAW 内嵌预览即刻出图，16 位 RAW 就绪后合批毫秒级无缝刷新） ──
   useEffect(() => {
@@ -789,7 +715,6 @@ export function App() {
       activeFingerprintRef.current = null;
       sidecarLockedRef.current = false;
       setSidecarNotSavedReason(null);
-      setSelectedPresetName('');
 
       setActiveEntryKey(key);
       setIsOpening(true);
@@ -1403,7 +1328,7 @@ export function App() {
     void persistCurrentSidecar(snap.state);
   }, [history?.canRedo, persistCurrentSidecar]);
 
-  // 统一套用外部 TOML 状态（供预设、剪贴板粘贴与导入 `.spektrum` 共用，对齐 D-37）
+  // 套用剪贴板粘贴的外部 TOML 状态：保留当前照片的负片曝光与测光基准（对齐 D-37）
   const applyExternalState = useCallback(
     async (incoming: EditState) => {
       const eng = engineRef.current;
@@ -1417,13 +1342,12 @@ export function App() {
       ]);
       setGallery(eng.gallery);
 
-      const includeExp = settingsRef.current.includeExposureInPreset;
       const merged: EditState = {
         ...incoming,
         film: {
           ...incoming.film,
           base_exposure: cur.film.base_exposure,
-          exposure: includeExp ? incoming.film.exposure : cur.film.exposure,
+          exposure: cur.film.exposure,
         },
       };
       const recPaper = await eng.transport.getRecommendedPaper(merged.film.stock);
@@ -1503,169 +1427,9 @@ export function App() {
     };
     setHistory(snap);
     setEditState(snap.state);
-    setSelectedPresetName('');
     void persistCurrentSidecar(snap.state);
     showToast(t('editor.reset_done'));
   }, [photoMeta, persistCurrentSidecar, showToast, t]);
-
-  // ── 预设管理操作（选择 / 保存 / 删除 / 导入 .spektrum / 导出 .spektrum / 复制配方链接） ──
-  const handleSelectPreset = useCallback(
-    async (name: string) => {
-      const eng = engineRef.current;
-      const preset = presets.find((p) => p.name === name);
-      if (!eng || !preset || !photoMeta) return;
-
-      const parsed = await eng.transport.parseToml(preset.toml);
-      if (!parsed.ok || !parsed.state) {
-        if (parsed.errorCode === 'edit.file.newer_format') {
-          showToast(
-            t('preset_error.newer', {
-              name,
-              found: parsed.foundVersion ?? '?',
-              supported: parsed.supportedVersion,
-            }),
-          );
-        } else {
-          showToast(t('preset_error.invalid_file', { name, detail: parsed.message ?? '' }));
-        }
-        return;
-      }
-      await applyExternalState(parsed.state);
-      setSelectedPresetName(name);
-      showToast(t('preset.applied', { name }));
-    },
-    [presets, photoMeta, applyExternalState, showToast, t],
-  );
-
-  const handleSavePreset = useCallback(
-    async (name: string) => {
-      const eng = engineRef.current;
-      const cur = liveStateRef.current;
-      if (!eng || !cur) return;
-      try {
-        const toml = await eng.transport.stateToToml({
-          ...cur,
-          film: { ...cur.film, base_exposure: 0 },
-        });
-        await savePreset(name, toml);
-        const updated = await listPresets();
-        setPresets(updated);
-        setSelectedPresetName(name);
-        setSavePresetOpen(false);
-        showToast(t('preset.saved', { name }));
-      } catch (err) {
-        showToast(
-          t('preset_error.io', {
-            path: name,
-            detail: err instanceof Error ? err.message : String(err),
-          }),
-        );
-      }
-    },
-    [showToast, t],
-  );
-
-  const handleConfirmDeletePreset = useCallback(
-    async (name: string) => {
-      try {
-        await deletePreset(name);
-        const updated = await listPresets();
-        setPresets(updated);
-        if (selectedPresetName === name) setSelectedPresetName('');
-        setDeletePresetTarget(null);
-        showToast(t('preset.deleted', { name }));
-      } catch (err) {
-        showToast(
-          t('preset_error.io', {
-            path: name,
-            detail: err instanceof Error ? err.message : String(err),
-          }),
-        );
-      }
-    },
-    [selectedPresetName, showToast, t],
-  );
-
-  const handleImportPresetFile = useCallback(
-    async (file: File) => {
-      const eng = engineRef.current;
-      if (!eng) return;
-      try {
-        const text = await file.text();
-        const parsed = await eng.transport.parseToml(text);
-        if (!parsed.ok || !parsed.state) {
-          if (parsed.errorCode === 'edit.file.newer_format') {
-            showToast(
-              t('preset_error.newer', {
-                name: file.name,
-                found: parsed.foundVersion ?? '?',
-                supported: parsed.supportedVersion,
-              }),
-            );
-          } else {
-            showToast(
-              t('preset_error.invalid_file', {
-                name: file.name,
-                detail: parsed.message ?? '',
-              }),
-            );
-          }
-          return;
-        }
-        const presetName = file.name.replace(/\.spektrum$/i, '').trim() || 'Imported Preset';
-        const canonicalToml = await eng.transport.stateToToml({
-          ...parsed.state,
-          film: { ...parsed.state.film, base_exposure: 0 },
-        });
-        await savePreset(presetName, canonicalToml);
-        const updated = await listPresets();
-        setPresets(updated);
-        setSelectedPresetName(presetName);
-        if (photoMeta) {
-          await applyExternalState(parsed.state);
-          showToast(t('web.preset_imported_toast', { name: presetName }));
-        } else {
-          showToast(t('preset.saved', { name: presetName }));
-        }
-      } catch (err) {
-        showToast(
-          t('preset_error.invalid_file', {
-            name: file.name,
-            detail: err instanceof Error ? err.message : String(err),
-          }),
-        );
-      }
-    },
-    [photoMeta, applyExternalState, showToast, t],
-  );
-
-  const handleExportPresetFile = useCallback(async () => {
-    const eng = engineRef.current;
-    const cur = liveStateRef.current;
-    if (!eng || !cur) return;
-    try {
-      const toml = await eng.transport.stateToToml({
-        ...cur,
-        film: { ...cur.film, base_exposure: 0 },
-      });
-      const defaultName = selectedPresetName || cur.film.stock || 'spektrum-preset';
-      downloadSpektrumPresetFile(defaultName, toml);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err));
-    }
-  }, [selectedPresetName, showToast]);
-
-  const handleCopyRecipeLink = useCallback(async () => {
-    const cur = liveStateRef.current;
-    if (!cur) return;
-    try {
-      const url = buildRecipeShareUrl(cur, settingsRef.current.includeExposureInPreset);
-      await navigator.clipboard.writeText(url);
-      showToast(t('web.share_recipe_copied'));
-    } catch {
-      showToast(t('web.copy_clipboard_denied'));
-    }
-  }, [showToast, t]);
 
   // ── 视口缩放、平移、原图对比与 Surface 尺寸同步 ───────────────────────────
   const handleSetZoomMode = useCallback((mode: ZoomMode) => {
@@ -1932,13 +1696,7 @@ export function App() {
       el instanceof HTMLElement && el.getAttribute('role') === 'slider';
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        exportDialogOpen ||
-        savePresetOpen ||
-        deletePresetTarget ||
-        settingsDialogOpen ||
-        aboutDialogOpen
-      ) {
+      if (exportDialogOpen || settingsDialogOpen || aboutDialogOpen) {
         return;
       }
       if (isTypingTarget(e.target)) return;
@@ -2080,8 +1838,6 @@ export function App() {
     showMobileGuide,
     webGpuUnsupported,
     exportDialogOpen,
-    savePresetOpen,
-    deletePresetTarget,
     settingsDialogOpen,
     aboutDialogOpen,
     photoMeta,
@@ -2317,13 +2073,11 @@ export function App() {
               sharedRecipeBanner={sharedRecipeBanner}
               onResetSharedRecipe={() => {
                 setSharedRecipe(null);
-                clearRecipeHashFromUrl();
                 clearStockQueryFromUrl();
                 void handleResetAll();
               }}
               onDismissSharedRecipe={() => {
                 setSharedRecipe(null);
-                clearRecipeHashFromUrl();
                 clearStockQueryFromUrl();
               }}
               recoveringDevice={recoveringDevice}
@@ -2356,18 +2110,6 @@ export function App() {
                 onResetToneSection={handleResetToneSection}
                 onResetPrintSection={handleResetPrintSection}
                 onResetBorderSection={handleResetBorderSection}
-                presets={presets}
-                selectedPresetName={selectedPresetName}
-                includeExposureInPreset={settings.includeExposureInPreset}
-                onSelectPreset={(name) => void handleSelectPreset(name)}
-                onOpenSavePresetDialog={() => setSavePresetOpen(true)}
-                onRequestDeletePreset={(name) => setDeletePresetTarget(name)}
-                onToggleIncludeExposure={(checked) =>
-                  updateSettings({ includeExposureInPreset: checked })
-                }
-                onImportPresetFile={(file) => void handleImportPresetFile(file)}
-                onExportPresetFile={() => void handleExportPresetFile()}
-                onCopyRecipeLink={() => void handleCopyRecipeLink()}
               />
             )}
           </div>
@@ -2434,7 +2176,7 @@ export function App() {
           );
         })()}
 
-      {/* 保存 / 删除预设弹窗与关于弹窗 */}
+      {/* 设置弹窗与关于弹窗 */}
       <SettingsDialog
         open={settingsDialogOpen}
         onClose={() => setSettingsDialogOpen(false)}
@@ -2447,18 +2189,6 @@ export function App() {
         }}
       />
       <AboutDialog open={aboutDialogOpen} onClose={() => setAboutDialogOpen(false)} />
-      <SavePresetDialog
-        open={savePresetOpen}
-        existingNames={presets.map((p) => p.name)}
-        initialName={selectedPresetName}
-        onClose={() => setSavePresetOpen(false)}
-        onSave={(name) => void handleSavePreset(name)}
-      />
-      <DeletePresetDialog
-        presetName={deletePresetTarget}
-        onClose={() => setDeletePresetTarget(null)}
-        onConfirm={(name) => void handleConfirmDeletePreset(name)}
-      />
 
       {/* 全窗文件/文件夹拖入引导浮层 */}
       {isDragOver && (

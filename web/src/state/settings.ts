@@ -18,8 +18,6 @@ export const STAGE_MAT_CYCLE: readonly StageMatTone[] = [
 export interface StudioSettings {
   appearance: AppearanceMode;
   stageMat: StageMatTone;
-  /** 应用预设、粘贴参数与生成分享链接时是否包含负片曝光（默认 false，对齐 D-37）。 */
-  includeExposureInPreset: boolean;
   exportFormat: ExportFormat;
   exportSpace: ExportSpace;
   /** 左侧胶片工坊栏、底部照片条、右侧参数工坊栏是否展开（手动开合时记下，和桌面端一致）。 */
@@ -37,7 +35,6 @@ const STORAGE_KEY = 'spektrum.web.settings.v1';
 export const DEFAULT_SETTINGS: StudioSettings = {
   appearance: 'dark',
   stageMat: 'neutral-gray',
-  includeExposureInPreset: false,
   exportFormat: 'jpeg8',
   exportSpace: 'srgb',
   sidebarVisible: true,
@@ -59,7 +56,6 @@ export function loadStudioSettings(): StudioSettings {
     const stageMat: StageMatTone = STAGE_MAT_CYCLE.includes(parsed.stageMat as StageMatTone)
       ? (parsed.stageMat as StageMatTone)
       : DEFAULT_SETTINGS.stageMat;
-    const includeExposureInPreset = Boolean(parsed.includeExposureInPreset);
     const exportFormat: ExportFormat =
       parsed.exportFormat === 'tiff16' ? 'tiff16' : 'jpeg8';
     let exportSpace: ExportSpace =
@@ -73,7 +69,6 @@ export function loadStudioSettings(): StudioSettings {
     return {
       appearance,
       stageMat,
-      includeExposureInPreset,
       exportFormat,
       exportSpace,
       sidebarVisible: visible(parsed.sidebarVisible),
@@ -88,7 +83,7 @@ export function loadStudioSettings(): StudioSettings {
 }
 
 /**
- * 「恢复默认设置」（和桌面端一致）：外观、观片舱衬底与“套用预设含曝光”回到默认；
+ * 「恢复默认设置」（和桌面端一致）：外观与观片舱衬底回到默认；
  * 面板开合、上次导出选项与界面语言保持不变。
  */
 export function resetStudioSettings(current: StudioSettings): StudioSettings {
