@@ -4099,7 +4099,10 @@ impl Editor {
                             .child(format_chip("DNG"))
                             .child(format_chip("RAW"))
                             .child(format_chip("16-bit TIFF"))
-                            .child(format_chip("JPEG · PNG")),
+                            .child(format_chip("JPEG · PNG"))
+                            .when(cfg!(target_os = "macos"), |row| {
+                                row.child(format_chip("HEIC"))
+                            }),
                     )
                     .child(
                         h_flex()

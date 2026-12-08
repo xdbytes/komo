@@ -1,6 +1,7 @@
 //! 底部照片条（Filmstrip）异步缩略图加载与最近打开照片记录。
 //!
 //! - 缩略图加载仅用于浏览选片，不替代主引擎的色彩渲染：JPEG/PNG 直接轻量解码缩放；
+//!   macOS 下 `.heic`/`.heif` 经原生 `CGImageSourceCreateThumbnailAtIndex` 秒提并直接输出 BGRA8；
 //!   RAW/DNG 先取文件内嵌的预览（`photo::embedded`），没有内嵌预览的（安卓手机、电影机的 DNG）从原始数据
 //!   按块合并出小图（`spektrum_raw::thumbnail_file`，不去马赛克），避免为整卷底片逐张做全尺寸解码；
 //!   TIFF 仅取内嵌预览，无内嵌预览时退回格式图标（避免为小图整张解码百兆 16 位 TIFF）；
@@ -37,6 +38,17 @@ pub fn load_filmstrip_thumbnail(path: &Path) -> Option<FilmstripThumb> {
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)?;
+
+    #[cfg(target_os = "macos")]
+    if matches!(ext.as_str(), "heic" | "heif") {
+        let (bgra, size) =
+            crate::photo::macos_heic::load_thumbnail_bgra(path, FILMSTRIP_THUMB_MAX_SIDE)?;
+        let buffer = image::RgbaImage::from_raw(size.width, size.height, bgra)?;
+        return Some(FilmstripThumb {
+            image: Arc::new(RenderImage::new([image::Frame::new(buffer)])),
+            size,
+        });
+    }
 
     let dynamic = match ext.as_str() {
         "jpg" | "jpeg" => decode_jpeg_with_orientation(path)?,
@@ -168,5 +180,20 @@ mod tests {
         }
         assert_eq!(recent.items().len(), super::MAX_RECENT_FILES);
         assert_eq!(recent.items()[0], PathBuf::from("/tmp/photo_11.dng"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn loads_heic_filmstrip_thumbnail_with_orientation() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("spektrum-filmstrip-heic-{unique}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = crate::photo::macos_heic::tests::write_synthetic_heic(&dir, "thumb_ori6", 6);
+        let thumb = super::load_filmstrip_thumbnail(&path).expect("macOS 应快速加载 HEIC 缩略图");
+        assert!(thumb.size.height > thumb.size.width);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

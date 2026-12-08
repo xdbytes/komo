@@ -32,7 +32,7 @@ impl FilmstripSort {
 pub struct BrowserEntry {
     pub path: PathBuf,
     pub name: SharedString,
-    /// 受支持照片的简短格式徽标（`DNG` / `RAW` / `TIFF` / `JPG` / `PNG`）。
+    /// 受支持照片的简短格式徽标（`DNG` / `RAW` / `TIFF` / `JPG` / `PNG`，macOS 另含 `HEIC`）。
     pub format_tag: &'static str,
     /// 是否为 RAW / DNG 格式（用于合并同名 RAW+JPG 时优先保留 RAW）。
     pub is_raw: bool,
@@ -58,6 +58,8 @@ pub fn photo_format_tag(path: &Path) -> Option<&'static str> {
         "tif" | "tiff" => Some("TIFF"),
         "jpg" | "jpeg" => Some("JPG"),
         "png" => Some("PNG"),
+        #[cfg(target_os = "macos")]
+        "heic" | "heif" => Some("HEIC"),
         _ => None,
     }
 }
@@ -225,7 +227,7 @@ pub fn entries_from_paths(paths: &[PathBuf]) -> Vec<BrowserEntry> {
 }
 
 /// 计算当前应展示的照片条目索引列表：
-/// - `dedup_raw_jpg = true` 时，若同一目录下存在与某 JPG 同主文件名的 RAW/DNG，自动隐藏该 JPG、优先保留 RAW；
+/// - `dedup_raw_jpg = true` 时，若同一目录下存在与某 JPG / HEIC 同主文件名的 RAW/DNG，自动隐藏该 JPG / HEIC、优先保留 RAW；
 /// - 按 `sort`（名称自然序 / 修改时间升序）排序。
 pub fn visible_entry_indices(
     entries: &[BrowserEntry],
@@ -246,7 +248,7 @@ pub fn visible_entry_indices(
         .iter()
         .enumerate()
         .filter(|(_, e)| {
-            if dedup_raw_jpg && e.format_tag == "JPG" {
+            if dedup_raw_jpg && matches!(e.format_tag, "JPG" | "HEIC") {
                 !raw_keys.contains(&(e.path.parent(), e.stem_lower.as_str()))
             } else {
                 true
@@ -288,6 +290,16 @@ mod tests {
         assert_eq!(photo_format_tag(Path::new("e.JPG")), Some("JPG"));
         assert_eq!(photo_format_tag(Path::new("f.png")), Some("PNG"));
         assert_eq!(photo_format_tag(Path::new("g.RAF")), Some("RAW"));
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(photo_format_tag(Path::new("h.HEIC")), Some("HEIC"));
+            assert_eq!(photo_format_tag(Path::new("i.heif")), Some("HEIC"));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert_eq!(photo_format_tag(Path::new("h.HEIC")), None);
+            assert_eq!(photo_format_tag(Path::new("i.heif")), None);
+        }
         assert_eq!(photo_format_tag(Path::new("notes.txt")), None);
         assert_eq!(photo_format_tag(Path::new("a.dng.spektrum")), None);
     }
@@ -331,5 +343,23 @@ mod tests {
             natural_cmp("IMG_2.ARW", "IMG_10.ARW"),
             std::cmp::Ordering::Less
         );
+
+        #[cfg(target_os = "macos")]
+        {
+            let root2 = std::env::temp_dir().join(format!("spektrum-browser-heic-{unique}"));
+            fs::create_dir_all(&root2).unwrap();
+            fs::write(root2.join("IMG_100.DNG"), b"").unwrap();
+            fs::write(root2.join("IMG_100.HEIC"), b"").unwrap();
+            fs::write(root2.join("IMG_101.HEIC"), b"").unwrap();
+            let heic_entries = scan_directory(&root2).unwrap();
+            let _ = fs::remove_dir_all(&root2);
+            assert_eq!(heic_entries.len(), 3);
+            let deduped = visible_entry_indices(&heic_entries, FilmstripSort::Name, true);
+            let names: Vec<&str> = deduped
+                .iter()
+                .map(|&i| heic_entries[i].name.as_ref())
+                .collect();
+            assert_eq!(names, vec!["IMG_100.DNG", "IMG_101.HEIC"]);
+        }
     }
 }

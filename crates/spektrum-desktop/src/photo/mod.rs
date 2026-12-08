@@ -1,8 +1,12 @@
 //! 照片导入（IN-01、IN-02、IN-03）：桌面端薄封装。
 //!
 //! 常规图片（JPEG / PNG / 8&16 位 TIFF）解码、EXIF、内嵌预览与 32 MiB 分块 GPU 上传由
-//! 共享 crate `spektrum-photo` 提供；DNG 与 6 品牌 RAW 解码由 `spektrum-raw` 提供。
-//! 本模块只保留本地文件打开、RAW EXIF 转换以及 `rust_i18n` 双语错误翻译。
+//! 共享 crate `spektrum-photo` 提供；DNG 与 6 品牌 RAW 解码由 `spektrum-raw` 提供；
+//! macOS 桌面端额外通过系统框架 `ImageIO` / `CoreGraphics`（[`macos_heic`]）原生支持 `.heic`/`.heif`。
+//! 本模块只保留本地文件打开、RAW EXIF 转换以及 `rust_i18n` 多语错误翻译。
+
+#[cfg(target_os = "macos")]
+pub(crate) mod macos_heic;
 
 use std::fmt;
 use std::fs::File;
@@ -29,7 +33,7 @@ pub struct Photo {
     /// R、G、B、A 交错码值，格式由 [`Self::pixel_format`] 决定（行优先，无行间填充）。
     pub pixels: Vec<u8>,
     pub pixel_format: PixelFormat,
-    /// 是否为 8 位图片（JPEG、8 位 PNG、8 位 TIFF）：界面需提示画质有限（IN-03）。
+    /// 是否为 8 位图片（JPEG、8 位 PNG、8 位 TIFF、8 位 HEIC）：界面需提示画质有限（IN-03）。
     pub is_8bit: bool,
     pub color_space: SourceColorSpace,
     /// 色彩空间说明是从哪来的。
@@ -40,21 +44,19 @@ pub struct Photo {
     pub fingerprint: u32,
 }
 
-fn sniff_magic(path: &Path) -> io::Result<[u8; 8]> {
+fn sniff_header(path: &Path) -> io::Result<([u8; 64], usize)> {
     let mut file = File::open(path)?;
-    let mut magic = [0u8; 8];
-    let n = file.read(&mut magic)?;
-    if n < 8 {
-        magic[n..].fill(0);
-    }
-    Ok(magic)
+    let mut header = [0u8; 64];
+    let n = file.read(&mut header)?;
+    Ok((header, n))
 }
 
 impl Photo {
-    /// 打开一张照片：DNG、6 品牌拜耳 RAW、16/8 位 TIFF、JPEG 或 PNG。
+    /// 打开一张照片：DNG、6 品牌拜耳 RAW、16/8 位 TIFF、JPEG、PNG，以及 macOS 原生 `.heic`/`.heif`。
     /// `max_dimension` 是 GPU 纹理宽高的上限（`max_texture_dimension_2d`）。
     pub fn open(path: &Path, max_dimension: u32) -> Result<Self, ImportError> {
-        let magic = sniff_magic(path)?;
+        let (header, n) = sniff_header(path)?;
+        let magic = &header[..n];
         if magic.starts_with(&[0xFF, 0xD8, 0xFF]) {
             let decoded = spektrum_photo::decode::decode_jpeg_from(
                 BufReader::new(File::open(path)?),
@@ -62,7 +64,7 @@ impl Photo {
             )?;
             return Ok(Self::from_photo(path, DecodedPhoto::from_decoded(decoded)?));
         }
-        if magic == [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A] {
+        if magic.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
             let decoded = spektrum_photo::decode::decode_png_from(
                 BufReader::new(File::open(path)?),
                 max_dimension,
@@ -71,6 +73,13 @@ impl Photo {
         }
         if spektrum_raw::is_raw_file(path)? {
             return Self::open_raw(path, max_dimension);
+        }
+        #[cfg(target_os = "macos")]
+        if macos_heic::is_heif_header(magic) {
+            return Ok(Self::from_photo(
+                path,
+                macos_heic::decode_file(path, max_dimension)?,
+            ));
         }
         let raw_bytes = std::fs::read(path)?;
         let decoded = spektrum_photo::decode::decode_tiff_bytes(&raw_bytes, max_dimension)?;
