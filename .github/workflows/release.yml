@@ -2,7 +2,7 @@
 #
 # 触发方式：
 # 1. 推送版本 tag（如 `v0.2.0-beta.1` / `v1.0.0`）：自动构建三平台、Velopack 打包（含 Delta 增量包），并公开发布 GitHub Release；
-# 2. 手动触发（workflow_dispatch）：可指定版本号、目标平台（all / macos / windows / linux）以及发布模式（draft / publish / none）。
+# 2. 手动触发（workflow_dispatch）：可指定版本号（必须与 Cargo.toml 一致）、目标平台（all / macos / windows / linux）以及发布模式（draft / publish / none）。
 #
 # macOS 签名与公证所需的 GitHub Repository Secrets（未配置时自动降级为未签名测试包）：
 # - APPLE_CERTIFICATE_P12_BASE64 : Developer ID Application 证书导出的 .p12 的 Base64 内容
@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "版本号（留空则读取 Cargo.toml，例如 0.1.0 或 0.2.0-beta.1）"
+        description: "版本号（留空则读取 Cargo.toml；填了必须与 Cargo.toml 一致，否则直接失败）"
         required: false
         default: ""
         type: string
@@ -86,8 +86,16 @@ jobs:
       - name: 解析版本号、目标平台与发布模式
         id: meta
         shell: bash
+        # 手动触发的输入经环境变量传入，不直接拼进脚本。
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          INPUT_RELEASE_MODE: ${{ inputs.release_mode }}
         run: |
           set -euo pipefail
+          # 程序里的版本号（关于页、附属文件、导出元数据、预发布判断）都读 Cargo.toml，
+          # 更新包的版本号取自 tag：两者必须一致，下面统一核对。
+          CARGO_VERSION="$(python3 -c 'import re, pathlib; text = pathlib.Path("Cargo.toml").read_text(); m = re.search(r"(?ms)^\[workspace\.package\].*?^version\s*=\s*\"([^\"]+)\"", text); print(m.group(1))')"
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             TAG="${GITHUB_REF_NAME}"
             VERSION="${TAG#v}"
@@ -97,14 +105,11 @@ jobs:
             BUILD_WINDOWS="true"
             BUILD_LINUX="true"
           else
-            RAW_VERSION="${{ inputs.version }}"
-            if [[ -z "$RAW_VERSION" ]]; then
-              RAW_VERSION="$(python3 -c 'import re, pathlib; text = pathlib.Path("Cargo.toml").read_text(); m = re.search(r"(?ms)^\[workspace\.package\].*?^version\s*=\s*\"([^\"]+)\"", text); print(m.group(1))')"
-            fi
+            RAW_VERSION="${INPUT_VERSION:-$CARGO_VERSION}"
             VERSION="${RAW_VERSION#v}"
             TAG="v${VERSION}"
 
-            PLATFORMS="${{ inputs.platforms }}"
+            PLATFORMS="${INPUT_PLATFORMS}"
             case "$PLATFORMS" in
               all)
                 BUILD_MACOS="true"
@@ -132,7 +137,7 @@ jobs:
                 ;;
             esac
 
-            RELEASE_MODE="${{ inputs.release_mode }}"
+            RELEASE_MODE="${INPUT_RELEASE_MODE}"
             case "$RELEASE_MODE" in
               publish)
                 SHOULD_RELEASE="true"
@@ -151,6 +156,11 @@ jobs:
                 exit 1
                 ;;
             esac
+          fi
+
+          if [[ "$VERSION" != "$CARGO_VERSION" ]]; then
+            echo "::error::版本号对不上：tag / 输入为 ${VERSION}，Cargo.toml 的 [workspace.package].version 为 ${CARGO_VERSION}。先改 Cargo.toml 并提交，再在那次提交上打 tag。"
+            exit 1
           fi
 
           if [[ "$VERSION" == *-* ]]; then

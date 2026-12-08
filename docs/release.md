@@ -71,6 +71,8 @@
    ```
 3. `Desktop Release` 会先创建草稿 Release，待 macOS、Windows 与 Linux 均完成 Velopack 打包上传并汇总 `SHA256SUMS.txt` 后，自动转为公开发布。
 
+> **版本号核对**：流水线第一步核对 tag（或手动触发时填的版本号）与 `Cargo.toml` 的 `[workspace.package].version`，对不上直接失败、不开始构建。程序的关于页、附属文件、导出元数据与预发布判断都读 `Cargo.toml`，更新包的版本号取自 tag，两者不一致会让预发布用户收不到后续预发布、关于页显示错版本。所以 tag 一定打在改过版本号的那次提交上；手动触发时版本号留空即可。
+
 ---
 
 ## 4. 本地打包命令（调试用）
