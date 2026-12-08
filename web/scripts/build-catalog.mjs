@@ -145,13 +145,13 @@ function inferBrand(id, name) {
   return 'Kodak';
 }
 
+// 版本号只有 Cargo.toml 一处真实来源；读不到就报错，不拿过时的兜底值顶替。
 function readWorkspaceVersion() {
   const cargo = readFileSync(CARGO_TOML_PATH, 'utf8');
   const pkgIdx = cargo.indexOf('[workspace.package]');
-  if (pkgIdx === -1) return '0.1.4';
-  const block = cargo.slice(pkgIdx);
-  const m = block.match(/^version\s*=\s*"([^"]+)"/m);
-  return m ? m[1] : '0.1.4';
+  const m = pkgIdx === -1 ? null : cargo.slice(pkgIdx).match(/^version\s*=\s*"([^"]+)"/m);
+  if (!m) throw new Error(`读不到 ${CARGO_TOML_PATH} 的 [workspace.package].version`);
+  return m[1];
 }
 
 function main() {

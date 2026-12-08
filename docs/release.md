@@ -63,7 +63,7 @@
   - `publish`：构建打包完毕后直接公开发布 GitHub Release。
 
 ### 方式 B：正式 / 预发版本发布（打 Tag 自动发布）
-1. 更新根目录 `Cargo.toml` 的 `[workspace.package].version` 并提交。
+1. 更新根目录 `Cargo.toml` 的 `[workspace.package].version`（版本号只有这一处真实来源），再跑一次 `cargo metadata --format-version 1 >/dev/null`（同步 `Cargo.lock`）和 `pnpm -C web run build:catalog`（重新生成 `web/src/data/catalog.generated.ts` 里的 `APP_VERSION`），把这三个文件一起提交。
 2. 推送版本 tag（带 `-beta.1` / `-rc.1` 等后缀会自动标记为 GitHub Pre-release）：
    ```sh
    git tag v0.2.0-beta.1

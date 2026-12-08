@@ -1,7 +1,6 @@
 {
   "name": "spektrum-web",
   "private": true,
-  "version": "0.1.4",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
