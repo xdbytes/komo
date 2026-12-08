@@ -202,7 +202,7 @@ fn colorize(photo: &RawPhoto, long_side: u32) -> Result<Thumbnail, RawError> {
         .into_iter()
         .map(|trace| trace.output)
         .collect();
-    let gain = auto_exposure(&linear).exp2();
+    let gain = auto_exposure(size, &linear).exp2();
     let exposed: Vec<[f64; 3]> = linear.iter().map(|c| c.map(|v| v * gain)).collect();
     let rgb = encode_image(DisplaySpace::Srgb, size.width, size.height, &exposed).concat();
     Ok(Thumbnail {

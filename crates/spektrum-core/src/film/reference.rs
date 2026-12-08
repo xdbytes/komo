@@ -1272,57 +1272,226 @@ pub fn apply_image_with_halation_input(
 }
 
 // ---------------------------------------------------------------------------
-// 第 20 节 确定性自动测光（M5，D-36）
+// 第 20 节 确定性自动测光（M5，D-36；2026-12-08 升级为对数梯度加权测光）
 // ---------------------------------------------------------------------------
 
-/// 自动测光的有效最小亮度阈值（低于中灰约 11 档的纯黑/黑边像素不参与统计）。
+/// 自动测光的有效最小亮度阈值（低于中灰约 10.8 档的纯黑/黑边像素不参与统计）。
 pub const AUTO_EXPOSURE_MIN_LUMA: f64 = 1e-4;
 /// 自动测光输出补偿档数的钳位上限（±4.0 档，落在界面 ±5.0 档以内）。
 pub const AUTO_EXPOSURE_CLAMP: f64 = 4.0;
-/// 自动测光剔除的最亮有效像素比例（规格第 20 节，2026-11-29 定）：天空、灯具、高光反射等
-/// 最亮的 5% 不参与平均，避免大面积亮天空把整幅画面的曝光往下拉、压黑主体暗部。
-pub const AUTO_EXPOSURE_HIGHLIGHT_EXCLUDE: f64 = 0.05;
+/// 自动测光聚合网格的长边上限（像素，等比保留画幅；兼顾分辨率无关与暗部降噪）。
+pub const AUTO_EXPOSURE_GRID: u32 = 64;
+/// 对数梯度噪声底座相对场景 $P_{90}$ 亮度的比例（约低于 $P_{90}$ 7.6 档，抑制极暗噪声伪梯度并保持曝光尺度不变）。
+pub const AUTO_EXPOSURE_NOISE_FLOOR: f64 = 0.005;
+/// 细节显著性权重的平坦基底 $\epsilon$（确保均匀灰卡/平场退化为严格均匀平均）。
+pub const AUTO_EXPOSURE_DETAIL_BASE: f64 = 0.05;
+/// 局部对数梯度的半饱和反差 $g_0$（档/格，抑制极端轮廓边独占权重）。
+pub const AUTO_EXPOSURE_DETAIL_HALF: f64 = 0.35;
+/// 柔和空间高斯先验的归一化标准差 $\sigma_s$（$[-1, 1]^2$ 坐标，三分法点保留约 91% 权重）。
+pub const AUTO_EXPOSURE_SPATIAL_SIGMA: f64 = 1.1;
 
-/// 规格第 20 节：基于工作空间线性 Rec.2020 像素的确定性对数几何平均测光（D-36，2026-11-29 修订）。
+/// 规格第 20 节：基于工作空间线性 Rec.2020 二维图像的对数梯度加权确定性测光（D-36，2026-12-08 修订）。
 ///
-/// 1. 逐像素算 Rec.2020 亮度 $Y_i = 0.2627 R + 0.6780 G + 0.0593 B$；
-/// 2. 忽略非有限值与 $Y_i \le 10^{-4}$ 的黑边/极暗像素；无有效像素时返回 `0.0`；
-/// 3. 剔除有效像素中最亮的 $\lfloor 0.05 N \rfloor$ 个（至少保留 1 个）；
-/// 4. 对剩余像素计算对数亮度均值 $\overline{\log_2 Y}$；
+/// 1. 逐像素算 Rec.2020 亮度 $Y = 0.2627 R + 0.6780 G + 0.0593 B$（非有限值或 $\le 0$ 按 `0` 计），
+///    按面积平均聚合到长边 $\le 64$ px 的测光网格（不放大）；
+/// 2. 排除 $Y_i \le 10^{-4}$ 的黑边/死黑格；无有效格时返回 `0.0`；
+/// 3. 取有效格 $P_{90}$ 亮度并设噪声底座 $\delta_Y = \max(10^{-4},\; 0.005\,Y_{90})$，
+///    在 $\tilde{L}_i = \log_2(Y_i + \delta_Y)$ 上按有效邻域中心差分算局部对数梯度 $g_i$；
+/// 4. 综合细节显著性与柔和空间先验权重
+///    $w_i = \bigl(\epsilon + \frac{g_i}{g_i + g_0}\bigr)\exp\!\bigl(-\frac{u_i^2 + v_i^2}{2\sigma_s^2}\bigr)$，
+///    对有效格的 $\log_2 Y_i$ 求加权均值 $\overline{\log_2 Y}$；
 /// 5. 令建议负片曝光补偿 $\Delta EV = \operatorname{clamp}(\log_2(0.18) - \overline{\log_2 Y}, -4, +4)$，
 ///    并按界面步长取整到 `0.01` 档。
-pub fn auto_exposure(pixels: &[[f64; 3]]) -> f64 {
-    metered_ev(pixels.iter().map(|&rgb| luminance(rgb)))
+pub fn auto_exposure(size: Size, pixels: &[[f64; 3]]) -> f64 {
+    let Some(n) = (size.width as usize).checked_mul(size.height as usize) else {
+        return 0.0;
+    };
+    if n == 0 || pixels.len() < n {
+        return 0.0;
+    }
+    metered_ev(size, |idx| luminance(pixels[idx]))
 }
 
 /// 便捷封装：从 `rgba32float` 字节缓冲（或 f32 切片）调用 [`auto_exposure`]。
-pub fn auto_exposure_rgba32f(rgba: &[f32]) -> f64 {
-    metered_ev(
-        rgba.as_chunks::<4>()
-            .0
-            .iter()
-            .map(|px| luminance([f64::from(px[0]), f64::from(px[1]), f64::from(px[2])])),
+pub fn auto_exposure_rgba32f(size: Size, rgba: &[f32]) -> f64 {
+    let Some(n) = (size.width as usize).checked_mul(size.height as usize) else {
+        return 0.0;
+    };
+    let (chunks, _) = rgba.as_chunks::<4>();
+    if n == 0 || chunks.len() < n {
+        return 0.0;
+    }
+    metered_ev(size, |idx| {
+        let px = chunks[idx];
+        luminance([f64::from(px[0]), f64::from(px[1]), f64::from(px[2])])
+    })
+}
+
+/// 等比缩放测光网格尺寸到长边不超过 [`AUTO_EXPOSURE_GRID`]（不放大）。
+fn fit_metering_grid(source: Size) -> Size {
+    let longest = source.width.max(source.height).max(1);
+    if longest <= AUTO_EXPOSURE_GRID {
+        return source;
+    }
+    let scale = f64::from(AUTO_EXPOSURE_GRID) / f64::from(longest);
+    Size::new(
+        ((f64::from(source.width) * scale).round() as u32).clamp(1, AUTO_EXPOSURE_GRID),
+        ((f64::from(source.height) * scale).round() as u32).clamp(1, AUTO_EXPOSURE_GRID),
     )
 }
 
-/// 第 20 节第 2–5 步：由逐像素亮度算建议补偿档数（两个入口共用，保证逐位一致）。
-fn metered_ev(luma: impl Iterator<Item = f64>) -> f64 {
-    let mut log2s: Vec<f64> = luma
-        .filter(|y| y.is_finite() && *y > AUTO_EXPOSURE_MIN_LUMA)
-        .map(f64::log2)
-        .collect();
-    if log2s.is_empty() {
+/// 可分离精确面积平均：将二维亮度场聚合到测光网格（与 `InputTransform::area_overlap` 同构）。
+fn downsample_metering_luma(
+    size: Size,
+    luma_at: impl Fn(usize) -> f64,
+) -> (usize, usize, Vec<f64>) {
+    let w = size.width as usize;
+    let h = size.height as usize;
+    let dst = fit_metering_grid(size);
+    let nw = dst.width as usize;
+    let nh = dst.height as usize;
+    let clean = |v: f64| if v.is_finite() && v > 0.0 { v } else { 0.0 };
+
+    if nw == w && nh == h {
+        let out = (0..w * h).map(|idx| clean(luma_at(idx))).collect();
+        return (nw, nh, out);
+    }
+
+    let (w64, h64, nw64, nh64) = (w as u64, h as u64, nw as u64, nh as u64);
+    let inv_w = 1.0 / (w as f64);
+    let mut tmp = vec![0.0; h * nw];
+    for x in 0..nw {
+        let x64 = x as u64;
+        let i0 = ((x64 * w64) / nw64) as usize;
+        let i1 = (((x64 + 1) * w64 - 1) / nw64) as usize;
+        let x_lo = x64 * w64;
+        let x_hi = (x64 + 1) * w64;
+        for r in 0..h {
+            let row_off = r * w;
+            let mut acc = 0.0;
+            for i in i0..=i1 {
+                let i64 = i as u64;
+                let ov = ((i64 + 1) * nw64)
+                    .min(x_hi)
+                    .saturating_sub((i64 * nw64).max(x_lo));
+                if ov > 0 {
+                    acc += (ov as f64) * clean(luma_at(row_off + i));
+                }
+            }
+            tmp[r * nw + x] = acc * inv_w;
+        }
+    }
+
+    let inv_h = 1.0 / (h as f64);
+    let mut out = vec![0.0; nh * nw];
+    for y_idx in 0..nh {
+        let y64 = y_idx as u64;
+        let j0 = ((y64 * h64) / nh64) as usize;
+        let j1 = (((y64 + 1) * h64 - 1) / nh64) as usize;
+        let y_lo = y64 * h64;
+        let y_hi = (y64 + 1) * h64;
+        for x in 0..nw {
+            let mut acc = 0.0;
+            for j in j0..=j1 {
+                let j64 = j as u64;
+                let ov = ((j64 + 1) * nh64)
+                    .min(y_hi)
+                    .saturating_sub((j64 * nh64).max(y_lo));
+                if ov > 0 {
+                    acc += (ov as f64) * tmp[j * nw + x];
+                }
+            }
+            out[y_idx * nw + x] = acc * inv_h;
+        }
+    }
+    (nw, nh, out)
+}
+
+/// 已升序排列切片的线性插值分位数（`q ∈ [0, 1]`）。
+fn quantile_sorted(sorted: &[f64], q: f64) -> f64 {
+    let n = sorted.len();
+    if n == 0 {
         return 0.0;
     }
-    let excluded = (log2s.len() as f64 * AUTO_EXPOSURE_HIGHLIGHT_EXCLUDE).floor() as usize;
-    let kept = (log2s.len() - excluded).max(1);
-    if kept < log2s.len() {
-        // 只需把最暗的 `kept` 个放到前面，不必整体排序；求和前再排序保证与像素顺序无关、逐位确定。
-        log2s.select_nth_unstable_by(kept - 1, f64::total_cmp);
-        log2s.truncate(kept);
+    let pos = q * (n - 1) as f64;
+    let lo = pos.floor() as usize;
+    let hi = (lo + 1).min(n - 1);
+    let t = pos - lo as f64;
+    sorted[lo] * (1.0 - t) + sorted[hi] * t
+}
+
+/// 第 20 节第 1–5 步：由二维亮度场算建议补偿档数（两个入口共用，保证逐位一致）。
+fn metered_ev(size: Size, luma_at: impl Fn(usize) -> f64) -> f64 {
+    let (w, h, y) = downsample_metering_luma(size, luma_at);
+    let mut valid_y: Vec<f64> = y
+        .iter()
+        .copied()
+        .filter(|&v| v > AUTO_EXPOSURE_MIN_LUMA)
+        .collect();
+    if valid_y.is_empty() {
+        return 0.0;
     }
-    log2s.sort_unstable_by(f64::total_cmp);
-    let mean_log2 = log2s.iter().sum::<f64>() / kept as f64;
+    valid_y.sort_unstable_by(f64::total_cmp);
+    let p90 = quantile_sorted(&valid_y, 0.90);
+    let delta_y = (AUTO_EXPOSURE_NOISE_FLOOR * p90).max(AUTO_EXPOSURE_MIN_LUMA);
+
+    // 带相对噪声底座的对数亮度，用于计算抗暗部噪声且尺度不变的局部梯度。
+    let l_grad: Vec<f64> = y
+        .iter()
+        .map(|&v| {
+            if v > AUTO_EXPOSURE_MIN_LUMA {
+                (v + delta_y).log2()
+            } else {
+                f64::NAN
+            }
+        })
+        .collect();
+
+    let inv_two_sigma2 = 1.0 / (2.0 * AUTO_EXPOSURE_SPATIAL_SIGMA * AUTO_EXPOSURE_SPATIAL_SIGMA);
+    let mut w_sum = 0.0;
+    let mut wl_sum = 0.0;
+    for r in 0..h {
+        let v_norm = ((r as f64 + 0.5) / h as f64) * 2.0 - 1.0;
+        let v2 = v_norm * v_norm;
+        for c in 0..w {
+            let idx = r * w + c;
+            let yi = y[idx];
+            if yi <= AUTO_EXPOSURE_MIN_LUMA {
+                continue;
+            }
+            let lc = l_grad[idx];
+            let l_left = (c > 0 && y[idx - 1] > AUTO_EXPOSURE_MIN_LUMA).then(|| l_grad[idx - 1]);
+            let l_right =
+                (c + 1 < w && y[idx + 1] > AUTO_EXPOSURE_MIN_LUMA).then(|| l_grad[idx + 1]);
+            let l_up = (r > 0 && y[idx - w] > AUTO_EXPOSURE_MIN_LUMA).then(|| l_grad[idx - w]);
+            let l_down =
+                (r + 1 < h && y[idx + w] > AUTO_EXPOSURE_MIN_LUMA).then(|| l_grad[idx + w]);
+
+            let dx = match (l_left, l_right) {
+                (Some(a), Some(b)) => 0.5 * (b - a),
+                (Some(a), None) => lc - a,
+                (None, Some(b)) => b - lc,
+                (None, None) => 0.0,
+            };
+            let dy = match (l_up, l_down) {
+                (Some(a), Some(b)) => 0.5 * (b - a),
+                (Some(a), None) => lc - a,
+                (None, Some(b)) => b - lc,
+                (None, None) => 0.0,
+            };
+            let g = dx.hypot(dy);
+            let w_detail = AUTO_EXPOSURE_DETAIL_BASE + g / (g + AUTO_EXPOSURE_DETAIL_HALF);
+            let u_norm = ((c as f64 + 0.5) / w as f64) * 2.0 - 1.0;
+            let w_spatial = (-(u_norm * u_norm + v2) * inv_two_sigma2).exp();
+            let wt = w_detail * w_spatial;
+            w_sum += wt;
+            wl_sum += wt * yi.log2();
+        }
+    }
+    if w_sum <= 0.0 {
+        return 0.0;
+    }
+    let mean_log2 = wl_sum / w_sum;
     let raw = (MIDDLE_GRAY.log2() - mean_log2).clamp(-AUTO_EXPOSURE_CLAMP, AUTO_EXPOSURE_CLAMP);
     let rounded = (raw * 100.0).round() / 100.0;
     if rounded == 0.0 { 0.0 } else { rounded }

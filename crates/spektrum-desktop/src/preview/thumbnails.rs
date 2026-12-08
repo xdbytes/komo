@@ -114,7 +114,7 @@ pub fn compute_auto_exposure(gpu: &GpuContext, uploaded: &UploadedPhoto) -> Resu
     }
     staging.unmap();
 
-    Ok(film::auto_exposure_rgba32f(&floats))
+    Ok(film::auto_exposure_rgba32f(target, &floats))
 }
 
 /// 一批缩略图渲染请求（试条或胶片对比）。

@@ -246,7 +246,7 @@ impl AutoExposureTask {
                 floats.push(f32::from_le_bytes(*px));
             }
         }
-        let raw_ev = film::auto_exposure_rgba32f(&floats);
+        let raw_ev = film::auto_exposure_rgba32f(target, &floats);
         Ok(NEGATIVE_EXPOSURE.snap(raw_ev))
     }
 }

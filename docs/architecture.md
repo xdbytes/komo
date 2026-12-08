@@ -103,7 +103,7 @@ flowchart TB
 |---|---|---|
 | 输入转换（`input_transform` v8） | 16/8 位整数 + 线性浮点、ICC/DNG 第 6 章色彩、高光恢复、`transform_region` | IN-01、IN-02、IN-03、SIM-04 |
 | 渲染调度（`schedule`） | `RequestClock`、`DisplayGate`、可配置 `RenderBudget`、输入/光晕统计/负片前缀缓存、`render_region`、`render_tiled`、`release_caches` | UX-01、UX-02、UX-05、UX-06、PERF-03 |
-| 胶片流水线（`film` + `chain`） | `NegativeStage` + `PrintStage` 四路径（光学印放/底片直扫/反转直扫/黑白暗房）、自动测光（剔除最亮 5%）、`StockGallery` | SIM-01、SIM-02、SIM-03、SIM-04 |
+| 胶片流水线（`film` + `chain`） | `NegativeStage` + `PrintStage` 四路径（光学印放/底片直扫/反转直扫/黑白暗房）、自动测光（对数梯度加权）、`StockGallery` | SIM-01、SIM-02、SIM-03、SIM-04 |
 | 胶片数据（`film::stock` v4） | 34 款第 4 版胶片包 + 2 档内置直扫，全量三层校验，保留所有权利 | SIM-05、SIM-06 |
 | 胶片边框（`border` v1） | 6 组物理边框外扩合成、原创 40 字形 SDF 图集、确定性照片指纹、原位对比与纯边框块跳过 | SIM-03、UX-01、OUT-01 |
 | 显示与导出编码（`display_encode` v5 / `export_encode` v1） | 方案 A 负分量收域、sRGB/Display P3/Adobe RGB/自定义 Matrix-TRC 显示器 ICC、8 位 TPDF 抖动与 16 位无抖动、自生成 ICC.1:2022 | COL-01、OUT-01 |

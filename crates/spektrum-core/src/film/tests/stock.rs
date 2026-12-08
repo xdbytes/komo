@@ -420,40 +420,138 @@ fn print_surface_cache_and_trim_behavior() {
 #[test]
 fn auto_exposure_metering_properties() {
     use crate::film::{MIDDLE_GRAY, auto_exposure, auto_exposure_rgba32f};
+    use crate::pipeline::Size;
 
-    assert_eq!(auto_exposure(&[]), 0.0);
-    assert_eq!(auto_exposure(&[[0.0, 0.0, 0.0], [1e-5, 1e-5, 1e-5]]), 0.0);
-    assert_eq!(auto_exposure(&[[MIDDLE_GRAY; 3]; 16]), 0.0);
-    assert_eq!(auto_exposure(&[[MIDDLE_GRAY * 0.5; 3]; 16]), 1.0);
-    assert_eq!(auto_exposure(&[[MIDDLE_GRAY * 2.0; 3]; 16]), -1.0);
+    // 空图、零尺寸、截断切片与极暗像素返回 0.0
+    assert_eq!(auto_exposure(Size::new(0, 0), &[]), 0.0);
+    assert_eq!(auto_exposure(Size::new(4, 4), &[[MIDDLE_GRAY; 3]; 3]), 0.0);
+    assert_eq!(
+        auto_exposure(Size::new(2, 1), &[[0.0, 0.0, 0.0], [1e-5, 1e-5, 1e-5]]),
+        0.0
+    );
+
+    // 均匀灰卡（不缩放与降采样到 64 格均精确锚定 0.18 中灰）
+    assert_eq!(auto_exposure(Size::new(4, 4), &[[MIDDLE_GRAY; 3]; 16]), 0.0);
+    assert_eq!(
+        auto_exposure(Size::new(4, 4), &[[MIDDLE_GRAY * 0.5; 3]; 16]),
+        1.0
+    );
+    assert_eq!(
+        auto_exposure(Size::new(4, 4), &[[MIDDLE_GRAY * 2.0; 3]; 16]),
+        -1.0
+    );
+    assert_eq!(
+        auto_exposure(Size::new(128, 96), &vec![[MIDDLE_GRAY * 0.5; 3]; 128 * 96]),
+        1.0
+    );
+
     // 钳位在 ±4.0 档
-    assert_eq!(auto_exposure(&[[0.001; 3]; 8]), 4.0);
-    assert_eq!(auto_exposure(&[[10.0; 3]; 8]), -4.0);
+    assert_eq!(auto_exposure(Size::new(4, 2), &[[0.001; 3]; 8]), 4.0);
+    assert_eq!(auto_exposure(Size::new(4, 2), &[[10.0; 3]; 8]), -4.0);
+
     // rgba32f 封装与 f64 参考一致（忽略黑边像素）
     let rgba = [
         0.0f32, 0.0, 0.0, 1.0, // 黑边忽略
         0.09, 0.09, 0.09, 1.0, // -1 档 -> 建议 +1.0
-        0.09, 0.09, 0.09, 1.0,
+        0.09, 0.09, 0.09, 1.0, // -1 档 -> 建议 +1.0
+        0.0, 0.0, 0.0, 1.0, // 黑边忽略
     ];
-    assert_eq!(auto_exposure_rgba32f(&rgba), 1.0);
+    assert_eq!(auto_exposure_rgba32f(Size::new(2, 2), &rgba), 1.0);
 
-    // 剔除最亮 5%（2026-11-29）：19 个中灰 + 1 个极亮高光 → 高光被剔除，仍为 0 档。
-    let mut with_sky = vec![[MIDDLE_GRAY; 3]; 19];
-    with_sky.push([1000.0; 3]);
-    assert_eq!(auto_exposure(&with_sky), 0.0);
-    // 不足 20 个有效像素时一个都不剔除：1 个中灰 + 1 个 +2 档 → 平均 +1 档 → 建议 -1.0。
-    assert_eq!(
-        auto_exposure(&[[MIDDLE_GRAY; 3], [MIDDLE_GRAY * 4.0; 3]]),
-        -1.0
+    // 构造二维纹理场景：上方 40% 平坦亮天空（+3 档），下方 60% 带棋盘细节的暗主体（中心 -1.5 档）
+    let (w, h) = (64usize, 48usize);
+    let mut backlit = vec![[0.0; 3]; w * h];
+    let sky = MIDDLE_GRAY * 8.0; // +3 档
+    let subj_lo = MIDDLE_GRAY * 2f64.powf(-2.0);
+    let subj_hi = MIDDLE_GRAY * 2f64.powf(-1.0);
+    for r in 0..h {
+        for c in 0..w {
+            let y = if r < h * 2 / 5 {
+                sky
+            } else if ((r / 2) + (c / 2)) % 2 == 0 {
+                subj_lo
+            } else {
+                subj_hi
+            };
+            backlit[r * w + c] = [y; 3];
+        }
+    }
+    let ev_backlit = auto_exposure(Size::new(w as u32, h as u32), &backlit);
+    // 平坦亮天空被自动降权，测光贴近暗主体（+1.5 档）而非被天空拖成负值（等权均值仅约 +0.1 档）
+    assert!(
+        ev_backlit > 0.9 && ev_backlit < 1.6,
+        "逆光平坦天空+纹理主体应偏向主体曝光，实得 {ev_backlit}"
     );
-    // 一半亮天空（+3 档）一半暗部（-2 档）：剔除最亮 5% 后均值偏暗，建议补偿比不剔除时更正。
-    let mut half = vec![[MIDDLE_GRAY * 8.0; 3]; 50];
-    half.extend(vec![[MIDDLE_GRAY * 0.25; 3]; 50]);
-    // 100 个有效像素剔除 5 个最亮：45 × (+3) + 50 × (-2) = 35 → 均值 +35/95 档。
-    assert_eq!(auto_exposure(&half), -0.37);
-    // 与像素顺序无关。
-    half.reverse();
-    assert_eq!(auto_exposure(&half), -0.37);
+
+    // 构造二维夜景：上方 60% 平坦黑夜空（0.002），下方 40% 带细节的受光建筑（约 0.25）
+    let mut night = vec![[0.0; 3]; w * h];
+    for r in 0..h {
+        for c in 0..w {
+            let y = if r < h * 3 / 5 {
+                0.002
+            } else if ((r / 2) + (c / 2)) % 2 == 0 {
+                0.15
+            } else {
+                0.40
+            };
+            night[r * w + c] = [y; 3];
+        }
+    }
+    let ev_night = auto_exposure(Size::new(w as u32, h as u32), &night);
+    // 等权几何平均会因大片黑夜推到 +3.5 档以上；梯度加权显著压住过推
+    assert!(
+        ev_night < 1.0,
+        "夜景平坦黑背景应被降权、不再狂推曝光，实得 {ev_night}"
+    );
+
+    // 严格曝光尺度不变性（在有效区远高于 MIN_LUMA 时，整体乘 2^k 则输出精确偏移 -k）
+    let brighter: Vec<[f64; 3]> = backlit
+        .iter()
+        .map(|p| p.map(|v| v * 2f64.powf(1.25)))
+        .collect();
+    let ev_brighter = auto_exposure(Size::new(w as u32, h as u32), &brighter);
+    assert!(
+        ((ev_backlit - ev_brighter) - 1.25).abs() <= 0.011,
+        "曝光尺度不变性偏差过大：{ev_backlit} vs {ev_brighter}"
+    );
+
+    // 空间对称性：水平翻转、垂直翻转与转置输出一致
+    let mut hflip = vec![[0.0; 3]; w * h];
+    let mut vflip = vec![[0.0; 3]; w * h];
+    let mut trans = vec![[0.0; 3]; w * h];
+    for r in 0..h {
+        for c in 0..w {
+            let px = backlit[r * w + c];
+            hflip[r * w + (w - 1 - c)] = px;
+            vflip[(h - 1 - r) * w + c] = px;
+            trans[c * h + r] = px;
+        }
+    }
+    assert_eq!(
+        auto_exposure(Size::new(w as u32, h as u32), &hflip),
+        ev_backlit
+    );
+    assert_eq!(
+        auto_exposure(Size::new(w as u32, h as u32), &vflip),
+        ev_backlit
+    );
+    assert_eq!(
+        auto_exposure(Size::new(h as u32, w as u32), &trans),
+        ev_backlit
+    );
+
+    // 分辨率一致性：将同一场景放大 4 倍（256×192）后聚合回 64×48 网格，结果逐位一致
+    let (w4, h4) = (w * 4, h * 4);
+    let mut upscaled = vec![[0.0; 3]; w4 * h4];
+    for r in 0..h4 {
+        for c in 0..w4 {
+            upscaled[r * w4 + c] = backlit[(r / 4) * w + (c / 4)];
+        }
+    }
+    assert_eq!(
+        auto_exposure(Size::new(w4 as u32, h4 as u32), &upscaled),
+        ev_backlit
+    );
 }
 
 #[test]
