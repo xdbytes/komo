@@ -108,14 +108,14 @@ pub fn run(options: RunOptions) -> Result<()> {
             })
             .detach();
 
-            // 仅在非基准测试模式且用户开启「自动检查更新」时，延迟 3 秒静默检查一次（PRV-01）。
+            // 仅在非基准测试模式且用户开启「自动检查更新」时，延迟 3 秒静默检查并自动下载新版本（PRV-01）。
             if options.fixed_preview.is_none() && settings.auto_check_updates {
                 let startup_updater = updater.clone();
                 cx.spawn(async move |cx| {
                     cx.background_executor()
                         .timer(std::time::Duration::from_secs(3))
                         .await;
-                    startup_updater.check_for_updates(true);
+                    startup_updater.check_for_updates(true, true);
                 })
                 .detach();
             }

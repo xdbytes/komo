@@ -54,7 +54,7 @@ pub enum UpdateState {
 }
 
 impl UpdateState {
-    /// 是否存在待下载或待重启安装的新版本（用于顶栏克制正红信号点）。
+    /// 是否存在待下载、正在下载或待重启安装的新版本（用于顶栏更新按钮与设置页高亮）。
     pub fn has_actionable_update(&self) -> bool {
         matches!(
             self,
@@ -107,6 +107,7 @@ impl Updater {
     }
 
     /// 是否发现新版本或正在更新。
+    #[cfg(test)]
     pub fn has_actionable_update(&self) -> bool {
         self.inner
             .runtime
@@ -128,8 +129,10 @@ impl Updater {
     }
 
     /// 在后台线程检查 GitHub Releases 是否有新版本。
-    /// `silent = true` 用于启动期自动检查：开发态、已是最新或网络异常时保持 `Idle`，不打扰用户。
-    pub fn check_for_updates(&self, silent: bool) {
+    /// - `silent = true` 用于启动期自动检查：开发态、已是最新或网络异常时保持 `Idle`，不打扰用户；
+    /// - `auto_download = true` 时，检测到新版本后立即在后台静默下载，完成后进入 `ReadyToRestart`
+    ///   由用户点击触发安装。
+    pub fn check_for_updates(&self, silent: bool, auto_download: bool) {
         {
             let mut rt = self.inner.runtime.lock().expect("updater lock");
             if matches!(
@@ -151,7 +154,7 @@ impl Updater {
         let this = self.clone();
         let spawn = thread::Builder::new()
             .name("spektrum-updater-check".into())
-            .spawn(move || this.run_check(silent));
+            .spawn(move || this.run_check(silent, auto_download));
         if let Err(error) = spawn {
             log::warn!("启动更新检查线程失败：{error}");
             if !silent {
@@ -160,7 +163,7 @@ impl Updater {
         }
     }
 
-    fn run_check(&self, silent: bool) {
+    fn run_check(&self, silent: bool, auto_download: bool) {
         let source = GithubSource::new(GITHUB_REPO_URL, None, is_prerelease_build());
         let manager = match UpdateManager::new(source, None, None) {
             Ok(manager) => manager,
@@ -193,14 +196,28 @@ impl Updater {
 
         match manager.check_for_updates() {
             Ok(UpdateCheck::UpdateAvailable(info)) => {
+                let info = *info;
                 let version = info.TargetFullRelease.Version.clone();
                 log::info!("发现 Spektrum 新版本：v{version}");
-                {
-                    let mut rt = self.inner.runtime.lock().expect("updater lock");
-                    rt.pending_info = Some(*info);
-                    rt.state = UpdateState::Available { version };
+                if auto_download {
+                    {
+                        let mut rt = self.inner.runtime.lock().expect("updater lock");
+                        rt.pending_info = Some(info.clone());
+                        rt.state = UpdateState::Downloading {
+                            version,
+                            progress: 0,
+                        };
+                    }
+                    let _ = self.inner.notify_tx.try_send(());
+                    self.run_download(info, silent);
+                } else {
+                    {
+                        let mut rt = self.inner.runtime.lock().expect("updater lock");
+                        rt.pending_info = Some(info);
+                        rt.state = UpdateState::Available { version };
+                    }
+                    let _ = self.inner.notify_tx.try_send(());
                 }
-                let _ = self.inner.notify_tx.try_send(());
             }
             Ok(UpdateCheck::NoUpdateAvailable | UpdateCheck::RemoteIsEmpty) => {
                 if !silent {
@@ -237,21 +254,25 @@ impl Updater {
         let this = self.clone();
         let spawn = thread::Builder::new()
             .name("spektrum-updater-download".into())
-            .spawn(move || this.run_download(info));
+            .spawn(move || this.run_download(info, false));
         if let Err(error) = spawn {
             log::warn!("启动更新下载线程失败：{error}");
             self.set_state(UpdateState::Failed(error.to_string()));
         }
     }
 
-    fn run_download(&self, info: UpdateInfo) {
+    fn run_download(&self, info: UpdateInfo, fallback_to_available: bool) {
         let version = info.TargetFullRelease.Version.clone();
         let source = GithubSource::new(GITHUB_REPO_URL, None, is_prerelease_build());
         let manager = match UpdateManager::new(source, None, None) {
             Ok(manager) => manager,
             Err(error) => {
                 log::warn!("下载前初始化更新管理器失败：{error}");
-                self.set_state(UpdateState::Failed(error.to_string()));
+                if fallback_to_available {
+                    self.set_state(UpdateState::Available { version });
+                } else {
+                    self.set_state(UpdateState::Failed(error.to_string()));
+                }
                 return;
             }
         };
@@ -284,7 +305,11 @@ impl Updater {
             }
             Err(error) => {
                 log::warn!("下载更新包失败：{error}");
-                self.set_state(UpdateState::Failed(error.to_string()));
+                if fallback_to_available {
+                    self.set_state(UpdateState::Available { version });
+                } else {
+                    self.set_state(UpdateState::Failed(error.to_string()));
+                }
             }
         }
     }

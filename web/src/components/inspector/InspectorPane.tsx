@@ -680,6 +680,73 @@ export const InspectorPane = memo(function InspectorPane({
           )}
         </PanelSection>
 
+        {/* 胶片边框（位于印放上方，外扩画布、不裁切原图构图，全介质自由搭配） */}
+        <PanelSection
+          title={t('inspector.border')}
+          divided
+          collapsible
+          open={borderOpen}
+          onToggle={() => setBorderOpen((v) => !v)}
+          trailing={borderModified ? renderSectionResetBtn(onResetBorderSection) : undefined}
+        >
+          <SwitchRow<EditState['border']['style']>
+            label={t('inspector.border_style')}
+            tooltip={t('inspector.border_style_tooltip')}
+            valueText={activeBorderStyleMeta.shortLabel(t)}
+            modified={activeBorderStyle !== 'none'}
+            disabled={disabled}
+            options={borderStylePills}
+            value={activeBorderStyle}
+            rowSplit={4}
+            onChange={onBorderStyleChange}
+            onReset={() => onBorderStyleChange('none')}
+          />
+
+          {specs && state && borderSupportsWidth(activeBorderStyle) && (
+            <ParamControl
+              spec={specs.borderWidth}
+              label={t('inspector.border_width')}
+              accessibilityLabel={t('inspector.border_width_full')}
+              tooltip={t('inspector.border_width_tooltip')}
+              value={state.border.width}
+              baseline={specs.borderWidth.default}
+              disabled={disabled}
+              hints={borderWidthHints}
+              onPreview={previewBorderWidth}
+              onCommit={commitBorderWidth}
+            />
+          )}
+
+          {activeBorderStyle === 'paper' && (
+            <>
+              <SwitchRow<EditState['border']['paper_tone']>
+                label={t('inspector.border_paper_tone')}
+                tooltip={t('inspector.border_paper_tone_tooltip')}
+                valueText={activePaperToneMeta.shortLabel(t)}
+                modified={activePaperTone !== 'warm_white'}
+                disabled={disabled}
+                options={paperBorderTonePills}
+                value={activePaperTone}
+                onChange={onBorderPaperToneChange}
+                onReset={() => onBorderPaperToneChange('warm_white')}
+              />
+              <SwitchRow<'off' | 'on'>
+                label={t('inspector.border_inner_black')}
+                tooltip={t('inspector.border_inner_black_tooltip')}
+                valueText={
+                  activeInnerBlack ? t('inspector.border_on') : t('inspector.border_off')
+                }
+                modified={!activeInnerBlack}
+                disabled={disabled}
+                options={innerBlackPills}
+                value={activeInnerBlack ? 'on' : 'off'}
+                onChange={(v) => onBorderInnerBlackChange(v === 'on')}
+                onReset={() => onBorderInnerBlackChange(true)}
+              />
+            </>
+          )}
+        </PanelSection>
+
         {/* 相纸 / 印放分组 */}
         {isReversal ? (
           <PanelSection
@@ -816,72 +883,6 @@ export const InspectorPane = memo(function InspectorPane({
             )}
           </PanelSection>
         )}
-
-        {/* 胶片边框（外扩画布、不裁切原图构图，全介质自由搭配） */}
-        <PanelSection
-          title={t('inspector.border')}
-          collapsible
-          open={borderOpen}
-          onToggle={() => setBorderOpen((v) => !v)}
-          trailing={borderModified ? renderSectionResetBtn(onResetBorderSection) : undefined}
-        >
-          <SwitchRow<EditState['border']['style']>
-            label={t('inspector.border_style')}
-            tooltip={t('inspector.border_style_tooltip')}
-            valueText={activeBorderStyleMeta.shortLabel(t)}
-            modified={activeBorderStyle !== 'none'}
-            disabled={disabled}
-            options={borderStylePills}
-            value={activeBorderStyle}
-            rowSplit={4}
-            onChange={onBorderStyleChange}
-            onReset={() => onBorderStyleChange('none')}
-          />
-
-          {specs && state && borderSupportsWidth(activeBorderStyle) && (
-            <ParamControl
-              spec={specs.borderWidth}
-              label={t('inspector.border_width')}
-              accessibilityLabel={t('inspector.border_width_full')}
-              tooltip={t('inspector.border_width_tooltip')}
-              value={state.border.width}
-              baseline={specs.borderWidth.default}
-              disabled={disabled}
-              hints={borderWidthHints}
-              onPreview={previewBorderWidth}
-              onCommit={commitBorderWidth}
-            />
-          )}
-
-          {activeBorderStyle === 'paper' && (
-            <>
-              <SwitchRow<EditState['border']['paper_tone']>
-                label={t('inspector.border_paper_tone')}
-                tooltip={t('inspector.border_paper_tone_tooltip')}
-                valueText={activePaperToneMeta.shortLabel(t)}
-                modified={activePaperTone !== 'warm_white'}
-                disabled={disabled}
-                options={paperBorderTonePills}
-                value={activePaperTone}
-                onChange={onBorderPaperToneChange}
-                onReset={() => onBorderPaperToneChange('warm_white')}
-              />
-              <SwitchRow<'off' | 'on'>
-                label={t('inspector.border_inner_black')}
-                tooltip={t('inspector.border_inner_black_tooltip')}
-                valueText={
-                  activeInnerBlack ? t('inspector.border_on') : t('inspector.border_off')
-                }
-                modified={!activeInnerBlack}
-                disabled={disabled}
-                options={innerBlackPills}
-                value={activeInnerBlack ? 'on' : 'off'}
-                onChange={(v) => onBorderInnerBlackChange(v === 'on')}
-                onReset={() => onBorderInnerBlackChange(true)}
-              />
-            </>
-          )}
-        </PanelSection>
       </div>
     </aside>
   );

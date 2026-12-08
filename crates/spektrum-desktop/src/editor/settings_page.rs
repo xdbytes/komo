@@ -574,8 +574,11 @@ impl Render for SettingsPage {
                 .xsmall()
                 .label(t!("settings.updates_check_now"))
                 .on_click(cx.listener(|_, _, _, cx| {
+                    let auto_download = cx
+                        .try_global::<AppSettings>()
+                        .is_none_or(|s| s.auto_check_updates);
                     if let Some(updater) = cx.try_global::<Updater>().cloned() {
-                        updater.check_for_updates(false);
+                        updater.check_for_updates(false, auto_download);
                     }
                 })),
         };

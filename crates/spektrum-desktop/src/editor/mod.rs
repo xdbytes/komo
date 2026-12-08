@@ -2866,6 +2866,145 @@ impl Editor {
                     )
                 });
 
+        // 检测到新版本、正在后台自动下载或已就绪待重启安装时，在顶栏右区展示专门的实体更新按钮。
+        let update_state = cx
+            .try_global::<crate::updater::Updater>()
+            .map(crate::updater::Updater::state)
+            .unwrap_or_default();
+        let update_button = match update_state {
+            crate::updater::UpdateState::Available { version } => {
+                let tip: SharedString = t!(
+                    "settings.titlebar_update_available_tooltip",
+                    version = version.as_str()
+                )
+                .into();
+                Some(
+                    h_flex()
+                        .id("titlebar-update")
+                        .h_5()
+                        .px_2()
+                        .items_center()
+                        .gap_1p5()
+                        .instrument_surface(InstrumentTier::Keycap, cx)
+                        .border_color(tokens.hairline_border_active)
+                        .text_xs()
+                        .font_medium()
+                        .text_color(tokens.text_primary)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(tokens.surface_active))
+                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            if let Some(updater) =
+                                cx.try_global::<crate::updater::Updater>().cloned()
+                            {
+                                updater.download_update();
+                            }
+                        }))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(5.0))
+                                .rounded_full()
+                                .bg(tokens.accent_red),
+                        )
+                        .child(
+                            studio_icon(LucideIcon::Download)
+                                .size(px(12.0))
+                                .text_color(tokens.text_primary),
+                        )
+                        .child(t!(
+                            "settings.titlebar_update_available",
+                            version = version.as_str()
+                        ))
+                        .into_any_element(),
+                )
+            }
+            crate::updater::UpdateState::Downloading { version, progress } => {
+                let tip: SharedString = t!(
+                    "settings.titlebar_update_downloading_tooltip",
+                    version = version.as_str(),
+                    progress = progress.to_string()
+                )
+                .into();
+                Some(
+                    h_flex()
+                        .id("titlebar-update")
+                        .h_5()
+                        .px_2()
+                        .items_center()
+                        .gap_1p5()
+                        .instrument_surface(InstrumentTier::Keycap, cx)
+                        .text_xs()
+                        .font_medium()
+                        .text_color(tokens.text_secondary)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(tokens.surface_active).text_color(tokens.text_primary))
+                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
+                        )
+                        .child(
+                            studio_icon(LucideIcon::Download)
+                                .size(px(12.0))
+                                .text_color(tokens.accent_red),
+                        )
+                        .child(div().font_family(theme.mono_font_family.clone()).child(t!(
+                            "settings.titlebar_update_downloading",
+                            progress = progress.to_string()
+                        )))
+                        .into_any_element(),
+                )
+            }
+            crate::updater::UpdateState::ReadyToRestart { version } => {
+                let tip: SharedString = t!(
+                    "settings.titlebar_update_ready_tooltip",
+                    version = version.as_str()
+                )
+                .into();
+                Some(
+                    h_flex()
+                        .id("titlebar-update")
+                        .h_5()
+                        .px_2()
+                        .items_center()
+                        .gap_1p5()
+                        .instrument_surface(InstrumentTier::Keycap, cx)
+                        .border_color(tokens.accent_red)
+                        .text_xs()
+                        .font_semibold()
+                        .text_color(tokens.text_primary)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(tokens.surface_active))
+                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            if let Some(updater) =
+                                cx.try_global::<crate::updater::Updater>().cloned()
+                            {
+                                updater.restart_and_apply();
+                            }
+                        }))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(5.0))
+                                .rounded_full()
+                                .bg(tokens.accent_red),
+                        )
+                        .child(
+                            studio_icon(LucideIcon::RotateCcw)
+                                .size(px(12.0))
+                                .text_color(tokens.accent_red),
+                        )
+                        .child(t!(
+                            "settings.titlebar_update_ready",
+                            version = version.as_str()
+                        ))
+                        .into_any_element(),
+                )
+            }
+            _ => None,
+        };
+
         let right = h_flex()
             .flex_none()
             .items_center()
@@ -2924,39 +3063,15 @@ impl Editor {
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
             )
             .child(
-                div()
-                    .relative()
-                    .child(
-                        Button::new("settings")
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Settings)
-                            .accessibility_label(t!("command.settings"))
-                            .tooltip_with_action(
-                                t!("command.settings_tooltip"),
-                                &OpenSettings,
-                                None,
-                            )
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
-                            ),
-                    )
-                    .when(
-                        cx.try_global::<crate::updater::Updater>()
-                            .is_some_and(crate::updater::Updater::has_actionable_update),
-                        |el| {
-                            el.child(
-                                div()
-                                    .absolute()
-                                    .top(px(3.0))
-                                    .right(px(3.0))
-                                    .size(px(5.0))
-                                    .rounded_full()
-                                    .bg(tokens.accent_red),
-                            )
-                        },
-                    ),
+                Button::new("settings")
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Settings)
+                    .accessibility_label(t!("command.settings"))
+                    .tooltip_with_action(t!("command.settings_tooltip"), &OpenSettings, None)
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
             )
+            .when_some(update_button, |row, button| row.child(button))
             .child(
                 // 银机黑键 / 黑机银键：有照片时导出作为全屏唯一高对比实心主按钮。
                 Button::new("export")
@@ -4499,8 +4614,8 @@ impl Editor {
                     .child(self.control(Param::Grain).clone()),
             )
             .child(tone_section)
-            .child(print_section)
-            .child(self.render_border_section(cx));
+            .child(self.render_border_section(cx))
+            .child(print_section);
 
         InstrumentSurface::panel()
             .flex()
@@ -4717,7 +4832,7 @@ impl Editor {
         )
     }
 
-    /// 右栏末尾“边框”节（`docs/specs/border.md`）：双行网格 7 项样式（无 + 6 款实体边框），按样式按需展开宽度、纸色与内黑边。
+    /// 右栏“边框”节（位于“印放”上方，`docs/specs/border.md`）：双行网格 7 项样式（无 + 6 款实体边框），按样式按需展开宽度、纸色与内黑边。
     fn render_border_section(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let border = self
             .document

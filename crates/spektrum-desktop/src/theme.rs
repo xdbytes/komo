@@ -5,7 +5,9 @@
 //! 自动生成至 [`crate::theme_tokens`]，视图代码不得散落原始 hex / rgb / hsla 字面量。
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry};
-use gpui_kit::{App, Background, BoxShadow, Hsla, Pixels, Window, WindowBackgroundAppearance, px};
+use gpui_kit::{
+    Anchor, App, Background, BoxShadow, Hsla, Pixels, Window, WindowBackgroundAppearance, px,
+};
 
 use crate::settings::{AppSettings, AppearanceMode, StageMatTone};
 use crate::theme_tokens::{self, INSTRUMENT_THEME_JSON};
@@ -56,6 +58,8 @@ pub fn init(settings: AppSettings, cx: &mut App) {
         theme.radius_lg = px(theme_tokens::RADIUS_CARD);
         theme.window_radius = px(theme_tokens::RADIUS_PANE);
         theme.shadow = false;
+        // 所有轻提示通知从窗口顶部正中弹出，避免遮挡右侧参数栏按钮与滑块。
+        theme.notification.placement = Anchor::TopCenter;
     });
     apply_appearance(settings.appearance, None, cx);
 }

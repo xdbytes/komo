@@ -3209,13 +3209,13 @@ settings:
     es: Buscar actualizaciones automáticamente
     ja: アップデートを自動確認
   auto_check_updates_desc:
-    zh-CN: 启动时从 GitHub Releases 检查新版本；关闭后完全离线。
-    en: Check GitHub Releases on launch; turn off to stay completely offline.
-    ko: 실행 시 GitHub Releases에서 새 버전을 확인합니다. 끄면 완전히 오프라인으로 동작합니다.
-    ru: Проверять новые версии на GitHub Releases при запуске; выключите для полной автономной работы.
-    de: Beim Start auf GitHub Releases nach neuen Versionen suchen; ausschalten für vollständigen Offline-Betrieb.
-    es: Busca nuevas versiones en GitHub Releases al iniciar; desactívalo para trabajar totalmente sin conexión.
-    ja: 起動時に GitHub Releases で新しいバージョンを確認します。オフにすると完全にオフラインで動作します。
+    zh-CN: 启动时从 GitHub Releases 自动检查并在后台下载新版本，就绪后点击安装；关闭后完全离线。
+    en: Automatically check GitHub Releases and download updates in the background on launch; turn off to stay completely offline.
+    ko: 실행 시 GitHub Releases에서 새 버전을 자동으로 확인하고 백그라운드에서 다운로드합니다. 끄면 완전히 오프라인으로 동작합니다.
+    ru: Автоматически проверять и скачивать обновления с GitHub Releases в фоне при запуске; выключите для полной автономной работы.
+    de: Beim Start automatisch auf GitHub Releases nach Updates suchen und sie im Hintergrund laden; ausschalten für vollständigen Offline-Betrieb.
+    es: Busca y descarga actualizaciones automáticamente en segundo plano desde GitHub Releases al iniciar; desactívalo para trabajar totalmente sin conexión.
+    ja: 起動時に GitHub Releases の新バージョンを自動確認してバックグラウンドでダウンロードします。オフにすると完全にオフラインで動作します。
   updates_on:
     zh-CN: "开启"
     en: "On"
@@ -3328,3 +3328,51 @@ settings:
     de: "Quelle: GitHub Releases"
     es: "Origen: GitHub Releases"
     ja: "更新元: GitHub Releases"
+  titlebar_update_available:
+    zh-CN: "更新 v%{version}"
+    en: "Update v%{version}"
+    ko: "업데이트 v%{version}"
+    ru: "Обновить v%{version}"
+    de: "Update v%{version}"
+    es: "Actualizar v%{version}"
+    ja: "更新 v%{version}"
+  titlebar_update_available_tooltip:
+    zh-CN: "发现 Spektrum v%{version}，点击下载更新"
+    en: "Spektrum v%{version} is available — click to download"
+    ko: "Spektrum v%{version} 사용 가능 — 클릭하여 다운로드"
+    ru: "Доступна версия Spektrum v%{version} — нажмите для загрузки"
+    de: "Spektrum v%{version} verfügbar — zum Herunterladen klicken"
+    es: "Spektrum v%{version} disponible — haz clic para descargar"
+    ja: "Spektrum v%{version} が利用可能 — クリックしてダウンロード"
+  titlebar_update_downloading:
+    zh-CN: "更新 %{progress}%"
+    en: "Updating %{progress}%"
+    ko: "업데이트 %{progress}%"
+    ru: "Загрузка %{progress}%"
+    de: "Update %{progress} %"
+    es: "Actualizando %{progress} %"
+    ja: "更新 %{progress}%"
+  titlebar_update_downloading_tooltip:
+    zh-CN: "正在后台下载 Spektrum v%{version}（%{progress}%），完成后可一键安装"
+    en: "Downloading Spektrum v%{version} in the background (%{progress}%)"
+    ko: "백그라운드에서 Spektrum v%{version} 다운로드 중 (%{progress}%)"
+    ru: "Фоновая загрузка Spektrum v%{version} (%{progress}%)"
+    de: "Spektrum v%{version} wird im Hintergrund geladen (%{progress} %)"
+    es: "Descargando Spektrum v%{version} en segundo plano (%{progress} %)"
+    ja: "Spektrum v%{version} をバックグラウンドでダウンロード中 (%{progress}%)"
+  titlebar_update_ready:
+    zh-CN: "安装更新 v%{version}"
+    en: "Install v%{version}"
+    ko: "v%{version} 설치"
+    ru: "Установить v%{version}"
+    de: "v%{version} installieren"
+    es: "Instalar v%{version}"
+    ja: "v%{version} をインストール"
+  titlebar_update_ready_tooltip:
+    zh-CN: "Spektrum v%{version} 已下载就绪，点击重启并安装"
+    en: "Spektrum v%{version} is ready — click to restart and install"
+    ko: "Spektrum v%{version} 준비 완료 — 클릭하여 재시작 및 설치"
+    ru: "Spektrum v%{version} готово — нажмите для перезапуска и установки"
+    de: "Spektrum v%{version} bereit — zum Neustarten und Installieren klicken"
+    es: "Spektrum v%{version} lista — haz clic para reiniciar e instalar"
+    ja: "Spektrum v%{version} の準備完了 — クリックして再起動・インストール"

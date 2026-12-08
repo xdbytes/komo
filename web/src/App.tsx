@@ -2473,12 +2473,12 @@ export function App() {
         </div>
       )}
 
-      {/* 克制浮层通知条 */}
+      {/* 克制浮层通知条（与桌面端对齐，从顶部正中弹出，不遮挡右侧参数栏） */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="instrument-popover pointer-events-none fixed bottom-5 right-5 z-40 px-3.5 py-2 text-xs font-medium text-studio-fg"
+          className="instrument-popover pointer-events-none fixed top-14 left-1/2 z-40 -translate-x-1/2 px-3.5 py-2 text-xs font-medium text-studio-fg"
         >
           {toast}
         </div>
