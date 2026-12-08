@@ -28,6 +28,7 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -857,10 +858,214 @@ impl Editor {
         settings_page::open_settings_dialog(self.settings_page.clone(), window, cx);
     }
 
-    /// 后台自动更新状态发生变化时刷新顶栏提示灯与设置页。
+    /// 后台自动更新状态发生变化时刷新顶栏更新按钮、更新确认弹窗与设置页。
     pub fn notify_update_state(&mut self, cx: &mut Context<Self>) {
         self.settings_page.update(cx, |_, cx| cx.notify());
         cx.notify();
+        cx.refresh_windows();
+    }
+
+    /// 打开「确认更新」小窗口：已下载就绪时点击确认直接重启安装，未下载或下载中点击确认则下载完成后自动重启安装。
+    fn open_update_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::updater::{UpdateState, Updater};
+
+        let Some(updater) = cx.try_global::<Updater>().cloned() else {
+            return;
+        };
+        if !updater.state().has_actionable_update() {
+            return;
+        }
+
+        let current_version = env!("CARGO_PKG_VERSION");
+        let updater_close = updater.clone();
+        window.open_dialog(cx, move |dialog, _window, cx| {
+            let tokens = StudioTokens::of(cx);
+            let mono_font = cx.theme().mono_font_family.clone();
+            let state = updater.state();
+            let auto_apply = updater.is_auto_apply_pending();
+            let target_version = updater
+                .target_version()
+                .unwrap_or_else(|| current_version.to_string());
+
+            let (status_text, download_progress, is_error): (Cow<'static, str>, Option<u8>, bool) =
+                match &state {
+                    UpdateState::ReadyToRestart { version } => (
+                        t!(
+                            "settings.update_dialog_ready_desc",
+                            version = version.as_str()
+                        ),
+                        None,
+                        false,
+                    ),
+                    UpdateState::Downloading { version, progress } => (
+                        if auto_apply {
+                            t!(
+                                "settings.update_dialog_downloading_auto_desc",
+                                version = version.as_str(),
+                                progress = progress.to_string()
+                            )
+                        } else {
+                            t!(
+                                "settings.update_dialog_downloading_desc",
+                                version = version.as_str(),
+                                progress = progress.to_string()
+                            )
+                        },
+                        Some(*progress),
+                        false,
+                    ),
+                    UpdateState::Available { version } => (
+                        t!(
+                            "settings.update_dialog_available_desc",
+                            version = version.as_str()
+                        ),
+                        None,
+                        false,
+                    ),
+                    UpdateState::Failed(detail) => (
+                        t!("settings.updates_failed", detail = detail.as_str()),
+                        None,
+                        true,
+                    ),
+                    _ => (t!("settings.updates_up_to_date"), None, false),
+                };
+
+            let updater_confirm = updater.clone();
+            let updater_cancel = updater.clone();
+            let confirm_button = match &state {
+                UpdateState::ReadyToRestart { .. } => Button::new("update-dialog-confirm")
+                    .primary()
+                    .small()
+                    .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                    .label(t!("settings.update_dialog_confirm"))
+                    .on_click(move |_, _, _| updater_confirm.confirm_and_install()),
+                UpdateState::Available { .. } => Button::new("update-dialog-confirm")
+                    .primary()
+                    .small()
+                    .icon(studio_icon(LucideIcon::Download).xsmall())
+                    .label(t!("settings.update_dialog_confirm"))
+                    .on_click(move |_, _, _| updater_confirm.confirm_and_install()),
+                UpdateState::Downloading { .. } if auto_apply => {
+                    Button::new("update-dialog-confirm")
+                        .primary()
+                        .small()
+                        .loading(true)
+                        .disabled(true)
+                        .label(t!("settings.updates_downloading_short"))
+                }
+                UpdateState::Downloading { .. } => Button::new("update-dialog-confirm")
+                    .primary()
+                    .small()
+                    .icon(studio_icon(LucideIcon::Download).xsmall())
+                    .label(t!("settings.update_dialog_confirm"))
+                    .on_click(move |_, _, _| updater_confirm.confirm_and_install()),
+                UpdateState::Failed(_) => Button::new("update-dialog-confirm")
+                    .primary()
+                    .small()
+                    .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                    .label(t!("settings.update_dialog_retry"))
+                    .on_click(move |_, _, _| updater_confirm.confirm_and_install()),
+                _ => Button::new("update-dialog-confirm")
+                    .primary()
+                    .small()
+                    .disabled(true)
+                    .label(t!("settings.update_dialog_confirm")),
+            };
+
+            let body = v_flex()
+                .gap_3()
+                .child(
+                    InstrumentSurface::recessed()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_2()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_medium()
+                                .text_color(tokens.text_secondary)
+                                .child(t!("settings.update_dialog_version_label")),
+                        )
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .gap_1p5()
+                                .font_family(mono_font.clone())
+                                .text_xs()
+                                .child(
+                                    div()
+                                        .text_color(tokens.text_secondary)
+                                        .child(format!("v{current_version}")),
+                                )
+                                .child(div().text_color(tokens.text_tertiary).child("→"))
+                                .child(
+                                    div()
+                                        .font_semibold()
+                                        .text_color(tokens.accent_red)
+                                        .child(format!("v{target_version}")),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .line_height(relative(1.5))
+                        .text_color(if is_error {
+                            tokens.accent_red
+                        } else {
+                            tokens.text_secondary
+                        })
+                        .child(status_text),
+                )
+                .when_some(download_progress, |col, pct| {
+                    col.child(
+                        v_flex()
+                            .gap_1()
+                            .child(Progress::new("update-dialog-progress").value(f32::from(pct)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_end()
+                                    .font_family(mono_font.clone())
+                                    .text_size(px(11.0))
+                                    .text_color(tokens.text_secondary)
+                                    .child(format!("{pct}%")),
+                            ),
+                    )
+                });
+
+            let updater_on_close = updater_close.clone();
+            dialog
+                .w(px(400.0))
+                .on_close(move |_, _, _| {
+                    updater_on_close.cancel_auto_apply();
+                })
+                .title(
+                    h_flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            studio_icon(LucideIcon::Download)
+                                .xsmall()
+                                .text_color(tokens.accent_red),
+                        )
+                        .child(t!("settings.update_dialog_title")),
+                )
+                .child(body)
+                .footer(
+                    DialogFooter::new()
+                        .child(DialogClose::new().trigger(move |button| {
+                            let u = updater_cancel.clone();
+                            button
+                                .small()
+                                .label(t!("settings.update_dialog_later"))
+                                .on_click(move |_, _, _| u.cancel_auto_apply())
+                        }))
+                        .child(confirm_button),
+                )
+        });
     }
 
     /// 切换至当前目录的上一张照片（← 键或菜单）。
@@ -2588,56 +2793,32 @@ impl Editor {
                     )
                 });
 
-        // 检测到新版本、正在后台自动下载或已就绪待重启安装时，在顶栏右区展示专门的实体更新按钮。
+        // 非驻留更新入口：仅在检测到新版本（含后台下载中或已就绪）时以醒目正红按钮显现，点击打开确认更新小窗。
         let update_state = cx
             .try_global::<crate::updater::Updater>()
             .map(crate::updater::Updater::state)
             .unwrap_or_default();
         let update_button = match update_state {
-            crate::updater::UpdateState::Available { version } => {
+            crate::updater::UpdateState::Available { version }
+            | crate::updater::UpdateState::ReadyToRestart { version } => {
                 let tip: SharedString = t!(
-                    "settings.titlebar_update_available_tooltip",
+                    "settings.titlebar_update_tooltip",
                     version = version.as_str()
                 )
                 .into();
                 Some(
-                    h_flex()
-                        .id("titlebar-update")
-                        .h_5()
-                        .px_2()
-                        .items_center()
-                        .gap_1p5()
-                        .instrument_surface(InstrumentTier::Keycap, cx)
-                        .border_color(tokens.hairline_border_active)
-                        .text_xs()
-                        .font_medium()
-                        .text_color(tokens.text_primary)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(tokens.surface_active))
-                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                        .on_click(cx.listener(|_, _, _, cx| {
-                            if let Some(updater) =
-                                cx.try_global::<crate::updater::Updater>().cloned()
-                            {
-                                updater.download_update();
-                            }
-                        }))
-                        .child(
-                            div()
-                                .flex_none()
-                                .size(px(5.0))
-                                .rounded_full()
-                                .bg(tokens.accent_red),
-                        )
-                        .child(
-                            studio_icon(LucideIcon::Download)
-                                .size(px(12.0))
-                                .text_color(tokens.text_primary),
-                        )
-                        .child(t!(
+                    Button::new("titlebar-update")
+                        .danger()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::Download).xsmall())
+                        .label(t!(
                             "settings.titlebar_update_available",
                             version = version.as_str()
                         ))
+                        .tooltip(tip)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_update_dialog(window, cx)),
+                        )
                         .into_any_element(),
                 )
             }
@@ -2649,78 +2830,18 @@ impl Editor {
                 )
                 .into();
                 Some(
-                    h_flex()
-                        .id("titlebar-update")
-                        .h_5()
-                        .px_2()
-                        .items_center()
-                        .gap_1p5()
-                        .instrument_surface(InstrumentTier::Keycap, cx)
-                        .text_xs()
-                        .font_medium()
-                        .text_color(tokens.text_secondary)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(tokens.surface_active).text_color(tokens.text_primary))
-                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.toggle_settings(window, cx)),
-                        )
-                        .child(
-                            studio_icon(LucideIcon::Download)
-                                .size(px(12.0))
-                                .text_color(tokens.accent_red),
-                        )
-                        .child(div().font_family(theme.mono_font_family.clone()).child(t!(
+                    Button::new("titlebar-update")
+                        .danger()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::Download).xsmall())
+                        .label(t!(
                             "settings.titlebar_update_downloading",
                             progress = progress.to_string()
-                        )))
-                        .into_any_element(),
-                )
-            }
-            crate::updater::UpdateState::ReadyToRestart { version } => {
-                let tip: SharedString = t!(
-                    "settings.titlebar_update_ready_tooltip",
-                    version = version.as_str()
-                )
-                .into();
-                Some(
-                    h_flex()
-                        .id("titlebar-update")
-                        .h_5()
-                        .px_2()
-                        .items_center()
-                        .gap_1p5()
-                        .instrument_surface(InstrumentTier::Keycap, cx)
-                        .border_color(tokens.accent_red)
-                        .text_xs()
-                        .font_semibold()
-                        .text_color(tokens.text_primary)
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(tokens.surface_active))
-                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                        .on_click(cx.listener(|_, _, _, cx| {
-                            if let Some(updater) =
-                                cx.try_global::<crate::updater::Updater>().cloned()
-                            {
-                                updater.restart_and_apply();
-                            }
-                        }))
-                        .child(
-                            div()
-                                .flex_none()
-                                .size(px(5.0))
-                                .rounded_full()
-                                .bg(tokens.accent_red),
-                        )
-                        .child(
-                            studio_icon(LucideIcon::RotateCcw)
-                                .size(px(12.0))
-                                .text_color(tokens.accent_red),
-                        )
-                        .child(t!(
-                            "settings.titlebar_update_ready",
-                            version = version.as_str()
                         ))
+                        .tooltip(tip)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_update_dialog(window, cx)),
+                        )
                         .into_any_element(),
                 )
             }

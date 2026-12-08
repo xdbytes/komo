@@ -68,6 +68,8 @@ struct UpdaterRuntime {
     state: UpdateState,
     pending_info: Option<UpdateInfo>,
     pending_restart: Option<VelopackAsset>,
+    /// 用户已在确认更新弹窗点击确认：下载完成时自动重启并安装。
+    auto_apply_after_download: bool,
 }
 
 struct UpdaterInner {
@@ -233,6 +235,97 @@ impl Updater {
         }
     }
 
+    /// 是否正在等待后台下载完成后自动重启安装。
+    pub fn is_auto_apply_pending(&self) -> bool {
+        self.inner
+            .runtime
+            .lock()
+            .expect("updater lock")
+            .auto_apply_after_download
+    }
+
+    /// 返回当前已知的新版本号（用于确认更新小窗展示，即使下载中途失败也保留目标版本号）。
+    pub fn target_version(&self) -> Option<String> {
+        let rt = self.inner.runtime.lock().expect("updater lock");
+        match &rt.state {
+            UpdateState::Available { version }
+            | UpdateState::Downloading { version, .. }
+            | UpdateState::ReadyToRestart { version } => Some(version.clone()),
+            _ => rt
+                .pending_restart
+                .as_ref()
+                .map(|a| a.Version.clone())
+                .or_else(|| {
+                    rt.pending_info
+                        .as_ref()
+                        .map(|i| i.TargetFullRelease.Version.clone())
+                }),
+        }
+    }
+
+    /// 取消“下载完成后自动重启安装”标记（用户在下载过程中关闭确认弹窗时调用）。
+    pub fn cancel_auto_apply(&self) {
+        let changed = {
+            let mut rt = self.inner.runtime.lock().expect("updater lock");
+            std::mem::replace(&mut rt.auto_apply_after_download, false)
+        };
+        if changed {
+            let _ = self.inner.notify_tx.try_send(());
+        }
+    }
+
+    /// 用户在确认更新小窗口点击「确认更新」：
+    /// - 已下载就绪（`ReadyToRestart`）：立即重启并安装；
+    /// - 正在下载（`Downloading`）：标记下载完成后自动重启安装；
+    /// - 尚未下载或上次下载失败（`Available` / `Failed` 且有 `pending_info`）：立即开始下载，完成后自动重启安装。
+    pub fn confirm_and_install(&self) {
+        enum Action {
+            ApplyNow,
+            WaitDownload,
+            StartDownload(Box<UpdateInfo>),
+            None,
+        }
+
+        let action = {
+            let mut rt = self.inner.runtime.lock().expect("updater lock");
+            match &rt.state {
+                UpdateState::ReadyToRestart { .. } => {
+                    rt.auto_apply_after_download = false;
+                    Action::ApplyNow
+                }
+                UpdateState::Downloading { .. } => {
+                    rt.auto_apply_after_download = true;
+                    Action::WaitDownload
+                }
+                UpdateState::Available { .. } | UpdateState::Failed(_) => {
+                    if let Some(info) = rt.pending_info.clone() {
+                        rt.auto_apply_after_download = true;
+                        rt.state = UpdateState::Downloading {
+                            version: info.TargetFullRelease.Version.clone(),
+                            progress: 0,
+                        };
+                        Action::StartDownload(Box::new(info))
+                    } else {
+                        Action::None
+                    }
+                }
+                _ => Action::None,
+            }
+        };
+
+        match action {
+            Action::ApplyNow => self.restart_and_apply(),
+            Action::WaitDownload => {
+                let _ = self.inner.notify_tx.try_send(());
+            }
+            Action::StartDownload(info) => {
+                let _ = self.inner.notify_tx.try_send(());
+                self.spawn_download(*info, false);
+            }
+            Action::None => {}
+        }
+    }
+
     /// 在后台下载已检测到的更新包，实时回传百分比进度。
     pub fn download_update(&self) {
         let info = {
@@ -250,13 +343,20 @@ impl Updater {
             info
         };
         let _ = self.inner.notify_tx.try_send(());
+        self.spawn_download(info, false);
+    }
 
+    fn spawn_download(&self, info: UpdateInfo, fallback_to_available: bool) {
         let this = self.clone();
         let spawn = thread::Builder::new()
             .name("spektrum-updater-download".into())
-            .spawn(move || this.run_download(info, false));
+            .spawn(move || this.run_download(info, fallback_to_available));
         if let Err(error) = spawn {
             log::warn!("启动更新下载线程失败：{error}");
+            {
+                let mut rt = self.inner.runtime.lock().expect("updater lock");
+                rt.auto_apply_after_download = false;
+            }
             self.set_state(UpdateState::Failed(error.to_string()));
         }
     }
@@ -268,7 +368,12 @@ impl Updater {
             Ok(manager) => manager,
             Err(error) => {
                 log::warn!("下载前初始化更新管理器失败：{error}");
-                if fallback_to_available {
+                let fallback = {
+                    let mut rt = self.inner.runtime.lock().expect("updater lock");
+                    let was_user_confirmed = std::mem::take(&mut rt.auto_apply_after_download);
+                    fallback_to_available && !was_user_confirmed
+                };
+                if fallback {
                     self.set_state(UpdateState::Available { version });
                 } else {
                     self.set_state(UpdateState::Failed(error.to_string()));
@@ -296,16 +401,25 @@ impl Updater {
         match result {
             Ok(()) => {
                 log::info!("Spektrum v{version} 更新包下载完成，等待重启安装");
-                {
+                let should_apply = {
                     let mut rt = self.inner.runtime.lock().expect("updater lock");
                     rt.pending_restart = Some(info.TargetFullRelease);
                     rt.state = UpdateState::ReadyToRestart { version };
-                }
+                    std::mem::take(&mut rt.auto_apply_after_download)
+                };
                 let _ = self.inner.notify_tx.try_send(());
+                if should_apply {
+                    self.restart_and_apply();
+                }
             }
             Err(error) => {
                 log::warn!("下载更新包失败：{error}");
-                if fallback_to_available {
+                let fallback = {
+                    let mut rt = self.inner.runtime.lock().expect("updater lock");
+                    let was_user_confirmed = std::mem::take(&mut rt.auto_apply_after_download);
+                    fallback_to_available && !was_user_confirmed
+                };
+                if fallback {
                     self.set_state(UpdateState::Available { version });
                 } else {
                     self.set_state(UpdateState::Failed(error.to_string()));
@@ -382,5 +496,20 @@ mod tests {
         let (updater, _rx) = Updater::new();
         assert_eq!(updater.state(), UpdateState::Idle);
         assert!(!updater.has_actionable_update());
+        assert!(!updater.is_auto_apply_pending());
+    }
+
+    #[test]
+    fn confirm_during_download_arms_and_cancel_clears_auto_apply() {
+        let (updater, _rx) = Updater::new();
+        updater.set_state(UpdateState::Downloading {
+            version: "0.2.0".into(),
+            progress: 35,
+        });
+        assert!(!updater.is_auto_apply_pending());
+        updater.confirm_and_install();
+        assert!(updater.is_auto_apply_pending());
+        updater.cancel_auto_apply();
+        assert!(!updater.is_auto_apply_pending());
     }
 }

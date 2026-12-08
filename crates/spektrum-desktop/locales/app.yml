@@ -3084,14 +3084,14 @@ settings:
     de: "Update v%{version}"
     es: "Actualizar v%{version}"
     ja: "更新 v%{version}"
-  titlebar_update_available_tooltip:
-    zh-CN: "发现 Spektrum v%{version}，点击下载更新"
-    en: "Spektrum v%{version} is available — click to download"
-    ko: "Spektrum v%{version} 사용 가능 — 클릭하여 다운로드"
-    ru: "Доступна версия Spektrum v%{version} — нажмите для загрузки"
-    de: "Spektrum v%{version} verfügbar — zum Herunterladen klicken"
-    es: "Spektrum v%{version} disponible — haz clic para descargar"
-    ja: "Spektrum v%{version} が利用可能 — クリックしてダウンロード"
+  titlebar_update_tooltip:
+    zh-CN: "发现新版本 v%{version}，点击查看并确认更新"
+    en: "Update v%{version} available — click to review and install"
+    ko: "새 버전 v%{version} 사용 가능 — 클릭하여 확인 및 업데이트"
+    ru: "Доступна версия v%{version} — нажмите для подтверждения обновления"
+    de: "Update v%{version} verfügbar — zum Prüfen und Installieren klicken"
+    es: "Actualización v%{version} disponible — haz clic para confirmar e instalar"
+    ja: "新バージョン v%{version} が利用可能 — クリックして確認・更新"
   titlebar_update_downloading:
     zh-CN: "更新 %{progress}%"
     en: "Updating %{progress}%"
@@ -3101,26 +3101,82 @@ settings:
     es: "Actualizando %{progress} %"
     ja: "更新 %{progress}%"
   titlebar_update_downloading_tooltip:
-    zh-CN: "正在后台下载 Spektrum v%{version}（%{progress}%），完成后可一键安装"
-    en: "Downloading Spektrum v%{version} in the background (%{progress}%)"
-    ko: "백그라운드에서 Spektrum v%{version} 다운로드 중 (%{progress}%)"
-    ru: "Фоновая загрузка Spektrum v%{version} (%{progress}%)"
-    de: "Spektrum v%{version} wird im Hintergrund geladen (%{progress} %)"
-    es: "Descargando Spektrum v%{version} en segundo plano (%{progress} %)"
-    ja: "Spektrum v%{version} をバックグラウンドでダウンロード中 (%{progress}%)"
-  titlebar_update_ready:
-    zh-CN: "安装更新 v%{version}"
-    en: "Install v%{version}"
-    ko: "v%{version} 설치"
-    ru: "Установить v%{version}"
-    de: "v%{version} installieren"
-    es: "Instalar v%{version}"
-    ja: "v%{version} をインストール"
-  titlebar_update_ready_tooltip:
-    zh-CN: "Spektrum v%{version} 已下载就绪，点击重启并安装"
-    en: "Spektrum v%{version} is ready — click to restart and install"
-    ko: "Spektrum v%{version} 준비 완료 — 클릭하여 재시작 및 설치"
-    ru: "Spektrum v%{version} готово — нажмите для перезапуска и установки"
-    de: "Spektrum v%{version} bereit — zum Neustarten und Installieren klicken"
-    es: "Spektrum v%{version} lista — haz clic para reiniciar e instalar"
-    ja: "Spektrum v%{version} の準備完了 — クリックして再起動・インストール"
+    zh-CN: "正在后台下载 v%{version}（%{progress}%），点击打开更新窗口"
+    en: "Downloading v%{version} in the background (%{progress}%) — click to open update dialog"
+    ko: "백그라운드에서 v%{version} 다운로드 중 (%{progress}%) — 클릭하여 업데이트 창 열기"
+    ru: "Фоновая загрузка v%{version} (%{progress}%) — нажмите, чтобы открыть окно обновления"
+    de: "v%{version} wird im Hintergrund geladen (%{progress} %) — zum Öffnen des Update-Dialogs klicken"
+    es: "Descargando v%{version} en segundo plano (%{progress} %) — haz clic para abrir la ventana de actualización"
+    ja: "v%{version} をバックグラウンドでダウンロード中 (%{progress}%) — クリックして更新ウィンドウを開く"
+  update_dialog_title:
+    zh-CN: 更新 Spektrum
+    en: Update Spektrum
+    ko: Spektrum 업데이트
+    ru: Обновление Spektrum
+    de: Spektrum aktualisieren
+    es: Actualizar Spektrum
+    ja: Spektrum をアップデート
+  update_dialog_version_label:
+    zh-CN: 版本
+    en: Version
+    ko: 버전
+    ru: Версия
+    de: Version
+    es: Versión
+    ja: バージョン
+  update_dialog_ready_desc:
+    zh-CN: "Spektrum v%{version} 更新包已下载就绪。点击确认后将重启应用并完成安装，当前编辑参数已自动保存。"
+    en: "Spektrum v%{version} is downloaded and ready. Confirming will restart the app to install; your current edits are already saved."
+    ko: "Spektrum v%{version} 업데이트가 다운로드되어 준비되었습니다. 확인을 누르면 앱이 재시작되어 설치되며, 현재 편집 내용은 자동 저장되어 있습니다."
+    ru: "Обновление Spektrum v%{version} загружено и готово к установке. После подтверждения приложение перезапустится; текущие правки уже сохранены."
+    de: "Spektrum v%{version} wurde heruntergeladen und ist bereit. Nach Bestätigung wird die App zum Installieren neu gestartet; Ihre aktuellen Bearbeitungen sind gespeichert."
+    es: "Spektrum v%{version} ya está descargada y lista. Al confirmar, la aplicación se reiniciará para instalarla; tus ediciones actuales ya están guardadas."
+    ja: "Spektrum v%{version} のダウンロードが完了しました。確認するとアプリが再起動してインストールされます（現在の編集内容は自動保存済みです）。"
+  update_dialog_downloading_desc:
+    zh-CN: "正在后台下载 Spektrum v%{version}（%{progress}%）。点击确认后，将在下载完成时自动重启并安装。"
+    en: "Downloading Spektrum v%{version} in the background (%{progress}%). Confirm to restart and install automatically once finished."
+    ko: "백그라운드에서 Spektrum v%{version} 다운로드 중 (%{progress}%). 확인을 누르면 다운로드 완료 시 자동으로 재시작하여 설치합니다."
+    ru: "Идёт фоновая загрузка Spektrum v%{version} (%{progress}%). Подтвердите, чтобы автоматически перезапустить и установить после завершения."
+    de: "Spektrum v%{version} wird im Hintergrund heruntergeladen (%{progress} %). Bestätigen Sie, um nach Abschluss automatisch neu zu starten und zu installieren."
+    es: "Descargando Spektrum v%{version} en segundo plano (%{progress} %). Confirma para reiniciar e instalar automáticamente al finalizar."
+    ja: "Spektrum v%{version} をバックグラウンドでダウンロード中 (%{progress}%)。確認すると完了後に自動で再起動してインストールします。"
+  update_dialog_downloading_auto_desc:
+    zh-CN: "正在下载 Spektrum v%{version}（%{progress}%），下载完成后将自动重启并安装…"
+    en: "Downloading Spektrum v%{version} (%{progress}%) — will restart and install automatically when finished…"
+    ko: "Spektrum v%{version} 다운로드 중 (%{progress}%) — 완료되면 자동으로 재시작하여 설치합니다…"
+    ru: "Загрузка Spektrum v%{version} (%{progress}%) — по завершении приложение автоматически перезапустится для установки…"
+    de: "Lade Spektrum v%{version} herunter (%{progress} %) — nach Abschluss wird automatisch neu gestartet und installiert…"
+    es: "Descargando Spektrum v%{version} (%{progress} %) — se reiniciará e instalará automáticamente al finalizar…"
+    ja: "Spektrum v%{version} をダウンロード中 (%{progress}%) — 完了後に自動で再起動してインストールします…"
+  update_dialog_available_desc:
+    zh-CN: "检测到 Spektrum v%{version}。点击确认后将开始下载，并在下载完成后自动重启安装。"
+    en: "Spektrum v%{version} is available. Confirm to download it now and restart to install automatically once finished."
+    ko: "Spektrum v%{version}을(를) 사용할 수 있습니다. 확인을 누르면 지금 다운로드한 뒤 완료 시 자동으로 재시작하여 설치합니다."
+    ru: "Доступна версия Spektrum v%{version}. Подтвердите, чтобы загрузить её сейчас и автоматически перезапустить для установки."
+    de: "Spektrum v%{version} ist verfügbar. Bestätigen Sie, um das Update jetzt zu laden und danach automatisch neu zu starten."
+    es: "Spektrum v%{version} está disponible. Confirma para descargarla ahora y reiniciar automáticamente para instalarla."
+    ja: "Spektrum v%{version} が利用可能です。確認するとダウンロードを開始し、完了後に自動で再起動してインストールします。"
+  update_dialog_confirm:
+    zh-CN: 立即更新
+    en: Update Now
+    ko: 지금 업데이트
+    ru: Обновить сейчас
+    de: Jetzt aktualisieren
+    es: Actualizar ahora
+    ja: 今すぐ更新
+  update_dialog_retry:
+    zh-CN: 重试更新
+    en: Retry Update
+    ko: 업데이트 재시도
+    ru: Повторить обновление
+    de: Update wiederholen
+    es: Reintentar actualización
+    ja: 更新を再試行
+  update_dialog_later:
+    zh-CN: 稍后
+    en: Later
+    ko: 나중에
+    ru: Позже
+    de: Später
+    es: Más tarde
+    ja: 後で
