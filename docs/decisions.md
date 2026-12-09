@@ -19,7 +19,7 @@
 | | D-05 | 生效 | 先写规格与 f64 参考，再写 GPU 逐级对比与金样图，三平台软件/硬件 GPU 验证 |
 | | D-06 | 生效 | 本仓 GPL-3.0-or-later，1.0 前不收外部代码 PR；引擎纯宽松许可保障闭源移动复用 |
 | | D-07 | 生效（含 11-24 补充） | 洁净室开发：严禁读/搬同类开源项目源码与数据；公式只出自论文、手册与自有规格 |
-| | D-08 | 生效 | 桌面打包更新用 Velopack；Windows 用 Certum 开源证书、macOS 用苹果公证；数据只写用户目录 |
+| | D-08 | 生效 | 桌面打包更新用 Velopack（主源 Cloudflare R2 `updates.spektrum.cam` 无追踪静态源，GitHub Releases 自动回退）；Windows 用 Certum 开源证书、macOS 用苹果公证；数据只写用户目录 |
 | | D-09 | 已由 D-38/D-42 扩展 | 本仓放引擎 + 开源桌面 + 开源 Web；闭源移动（iOS/鸿蒙/安卓）放独立私有仓 `spektrum-mobile` |
 | | D-11 | 生效 | 开源桌面与 Web 直接用原厂商品名（附商标免责与手册出处），内部编号分离；闭源移动用中性代号 |
 | | D-12 | 生效 | macOS 14+ 仅 Apple 芯片，Win10 22H2/11 x64，Linux x86_64；仅支持 Metal/DX12/Vulkan |
@@ -155,6 +155,11 @@
 - 注意：
   - 证书申请要实名核验、寄送实体卡，发布前留出几周。
   - 如果先发 Windows 公开测试版，测试版就该签名：开着“智能应用控制”的电脑会直接拦下没签名的程序，而且证书信誉攒得越早越好。
+- 补充（2026-12-09，项目所有者定）：**桌面端更新分发改用自有静态源为主 + GitHub Releases 自动回退**（改善中国大陆用户的检查与下载速度，且无需 ICP 备案、零出站流量费）：
+  - 主更新源：Cloudflare R2（自定义域名 `https://updates.spektrum.cam`，按轨道拆为 `stable/` 与 `beta/`；正式版同步至两轨道，预发布版仅同步至 `beta/`）。
+  - 客户端实现自定义无追踪 `UpdateSource`（复用 `velopack` 的 `public-utils` 下载器，**零查询参数**，避开 Velopack 内置 `HttpSource` 附加 `stagingId` 违背 `PRV-01` 与击穿 CDN 缓存的问题），主源检查清单设 8 秒超时，超时或单文件缺失时自动无缝回退至官方 `GithubSource`（`https://github.com/xdbytes/spektrum`）。
+  - CI 发布流水线在公开发布 GitHub Release 后，通过纯 Python 标准库脚本 `scripts/sync-r2-updates.py` 按两阶段顺序（先资产、后清单）同步到 R2。
+  - 放弃的方案：第三方公共 GitHub 镜像 / `ghproxy`（不稳定且有中间人篡改供应链风险）；Gitee Release（单文件限制与防盗链拦截）；Velopack 内置 `HttpSource`（自动附带 `stagingId` 追踪参数且击穿缓存）。
 
 ## D-09 仓库分工
 

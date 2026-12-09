@@ -6,11 +6,13 @@
 
 ## 1. 自动更新与产物结构
 
-桌面端已接入 **Velopack**（`velopack` Rust SDK，MIT 许可，仅进 `spektrum-desktop`）并锁定官方 GitHub Releases 源（`https://github.com/xdbytes/spektrum`，走 `GithubSource`）：
-- **隐私合规（`PRV-01`）**：启动后延迟 3 秒在后台静默检查更新；用户可在「设置 → 自动检查更新」中一键关闭，关闭后零网络请求。
-- **跨版本增量更新**：CI 在打包前通过 `vpk download github` 自动拉取上一版历史包，生成 Delta 增量补丁（`-delta.nupkg`）；正式版仅接收正式 Release，带 `-beta`/`-rc` 后缀的预发布版自动跟踪预发布与后续正式版。
+桌面端已接入 **Velopack**（`velopack` Rust SDK，MIT 许可，仅进 `spektrum-desktop`），采用 **自有静态源为主 + GitHub Releases 自动回退** 的双源架构（`PRV-01`、`D-08`）：
+- **主更新源（Cloudflare R2）**：`https://updates.spektrum.cam`（正式版读 `stable/`、预发布版读 `beta/`），面向中国大陆与全球加速，避免直接访问 `api.github.com`（匿名限流 60 次/小时）与 `*.githubusercontent.com` 造成的超时与慢速；
+- **备用更新源（GitHub Releases）**：固定指向 `https://github.com/xdbytes/spektrum`（`GithubSource`），当主源清单检查超过 8 秒、不可达或个别历史差分包缺失时，自动无缝回退，确保老版本永不失联；
+- **隐私合规（`PRV-01`）**：客户端使用自定义无追踪 `StaticHttpSource`（不采用 Velopack 内置 `HttpSource`），请求纯静态路径、**零查询参数、不附带 `stagingId` 等任何设备标识**；启动后延迟 3 秒在后台静默检查更新，用户可在「设置 → 自动检查更新」中一键关闭，关闭后零网络请求；
+- **跨版本增量更新**：CI 在打包前通过 `vpk download github` 自动拉取上一版历史包，生成 Delta 增量补丁（`-delta.nupkg`）；正式版同时同步到 R2 的 `stable/` 与 `beta/`（让预发布用户顺滑升回正式版），预发布版仅同步到 `beta/`。
 
-由 [scripts/package-desktop.py](../scripts/package-desktop.py) 与 `vpk` CLI 在 [.github/workflows/release.yml](../.github/workflows/release.yml) 中生成：
+由 [scripts/package-desktop.py](../scripts/package-desktop.py)、[scripts/sync-r2-updates.py](../scripts/sync-r2-updates.py) 与 `vpk` CLI 在 [.github/workflows/release.yml](../.github/workflows/release.yml) 中生成并同步：
 
 | 平台 | 用户下载入口 | 自动更新元数据（随 Release 一并上传） | 签名状态 |
 |---|---|---|---|
@@ -25,7 +27,40 @@
 
 ---
 
-## 2. 配置 macOS 签名与 Apple 公证（一次性）
+## 2. 配置 Cloudflare R2 自动更新源（一次性）
+
+面向中国大陆与全球加速，无需 ICP 备案且享受 R2 免费额度（10 GB 存储、零出站流量费）：
+
+1. **启用 R2 并创建存储桶**：
+   - 登录 Cloudflare Dashboard → 左侧 **R2 Object Storage** → 完成 R2 开通（免费层不扣费）。
+   - 新建存储桶，命名为 `spektrum-updates`（Location 选 `Automatic` 或 `APAC`）。
+2. **绑定自定义域名**：
+   - 进入 `spektrum-updates` → **Settings** → **Public Access** → **Custom Domains** → 添加 `updates.spektrum.cam`（Cloudflare 会自动在 `spektrum.cam` 区域下创建对应 DNS 记录与证书）。
+3. **创建最小权限 R2 API Token**：
+   - 进入 **R2** → **Manage R2 API Tokens** → **Create API Token**，权限选择 **Object Read & Write**，作用域仅限 `spektrum-updates` 桶，记下生成的 **Access Key ID** 与 **Secret Access Key**。
+4. **在 GitHub 仓库配置 R2 Secrets**（`https://github.com/xdbytes/spektrum/settings/secrets/actions`）：
+
+   | Secret 名称 | 必填 | 内容说明 |
+   |---|---|---|
+   | `R2_ACCOUNT_ID` | 是 | Cloudflare Account ID |
+   | `R2_BUCKET` | 是 | R2 存储桶名称，例如 `spektrum-updates` |
+   | `R2_ACCESS_KEY_ID` | 是 | 第 3 步生成的 R2 Access Key ID |
+   | `R2_SECRET_ACCESS_KEY` | 是 | 第 3 步生成的 R2 Secret Access Key |
+   | `CF_ZONE_ID` | 否 | `spektrum.cam` 的 Cloudflare Zone ID（配合下方 Token 实现发版即刻刷新清单缓存） |
+   | `CF_CACHE_PURGE_TOKEN` | 否 | 仅授予 `Zone.Cache Purge` 权限的 Cloudflare API Token（未填时清单最多 5 分钟自然过期） |
+
+   > 未配置上述 4 个必填 Secrets 时，`Desktop Release` 会跳过 R2 同步而不阻塞 GitHub Release，客户端会自动回退至 GitHub Releases。
+5. **本地补传既有版本（可选）**：
+   首次启用 R2 后，可将最新已发布的 GitHub Release 一次性同步到 R2：
+   ```sh
+   mkdir -p /tmp/spektrum-sync && gh release download v0.1.4 --dir /tmp/spektrum-sync --clobber
+   R2_ACCOUNT_ID=... R2_BUCKET=spektrum-updates R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
+     python3 scripts/sync-r2-updates.py --dir /tmp/spektrum-sync --tracks stable beta
+   ```
+
+---
+
+## 3. 配置 macOS 签名与 Apple 公证（一次性）
 
 购买 **Apple Developer Program** 账号过审后，按下面 3 步完成配置：
 
@@ -52,7 +87,7 @@
 
 ---
 
-## 3. 触发发布
+## 4. 触发发布
 
 ### 方式 A：手动触发（支持单平台发版与草稿试跑）
 在 GitHub 仓库 → **Actions** → **Desktop Release** → **Run workflow**，按需选择：
@@ -75,7 +110,7 @@
 
 ---
 
-## 4. 本地打包命令（调试用）
+## 5. 本地打包命令（调试用）
 
 不依赖 `vpk` 的本地直出测试包（仅验证包结构与启动，不含自动更新引擎）：
 ```sh

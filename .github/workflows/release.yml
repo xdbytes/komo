@@ -12,6 +12,14 @@
 # - APPLE_TEAM_ID                : 10 位 Apple Team ID
 # - APPLE_APP_SPECIFIC_PASSWORD  : 在 appleid.apple.com 生成的 App 专用密码
 #
+# Cloudflare R2 自动更新源同步所需的 GitHub Repository Secrets（未配置时跳过同步，客户端自动回退 GitHub）：
+# - R2_ACCOUNT_ID                : Cloudflare Account ID
+# - R2_BUCKET                    : R2 存储桶名称（例如 `spektrum-updates`）
+# - R2_ACCESS_KEY_ID             : R2 API Token 的 Access Key ID（仅授予该桶的 Object Read & Write）
+# - R2_SECRET_ACCESS_KEY         : R2 API Token 的 Secret Access Key
+# - CF_ZONE_ID                   : （可选）`spektrum.cam` 的 Cloudflare Zone ID，用于发版后立即刷新清单边缘缓存
+# - CF_CACHE_PURGE_TOKEN         : （可选）仅含 `Zone.Cache Purge` 权限的 Cloudflare API Token
+#
 # 第三方 Action 与 ci.yml 一致，全部钉在提交 SHA 上。
 #
 # checkout 一律 persist-credentials: false：不把可写 Release 的令牌留在 .git/config，
@@ -217,7 +225,7 @@ jobs:
             echo "- **Web 在线版**：https://app.spektrum.cam"
             echo ""
             echo "### 自动更新 / Auto-Update"
-            echo "桌面版通过 Velopack 从本仓库 GitHub Releases 获取增量更新，可在「设置」中随时开启或关闭自动检查更新（关闭后完全离线）。"
+            echo "桌面版通过 Velopack 优先从自有静态更新源 \`https://updates.spektrum.cam\`（Cloudflare R2）获取增量更新，不可达时自动回退至 GitHub Releases；可在「设置」中随时开启或关闭自动检查更新（关闭后完全离线，零追踪参数）。"
             echo ""
             echo "### 许可证 / License"
             echo "GPL-3.0-or-later（随包附带 \`LICENSE\` 与 \`rawler\` LGPL-2.1 许可证文本）。"
@@ -602,7 +610,7 @@ jobs:
           gh release upload "$TAG" "${ASSETS[@]}" --clobber
 
   publish:
-    name: 汇总校验和并发布 Release
+    name: 汇总校验和、发布 Release 并同步 R2 更新源
     needs: [prepare, macos, windows, linux]
     if: >-
       always() &&
@@ -612,8 +620,12 @@ jobs:
       (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
       (needs.linux.result == 'success' || needs.linux.result == 'skipped')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: 汇总 SHA256SUMS.txt 并按需公开 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -650,3 +662,47 @@ jobs:
             echo "草稿模式：已保持 Release ${TAG} 为 Draft 状态，可在 GitHub Releases 页面检查并下载。"
           fi
           rm -rf "$WORK_DIR"
+
+      - name: 同步公开发布资产到 Cloudflare R2 更新源
+        if: needs.prepare.outputs.publish_public == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+          CF_CACHE_PURGE_TOKEN: ${{ secrets.CF_CACHE_PURGE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$R2_ACCOUNT_ID" || -z "$R2_BUCKET" || -z "$R2_ACCESS_KEY_ID" || -z "$R2_SECRET_ACCESS_KEY" ]]; then
+            echo "::warning::未配置完整的 Cloudflare R2 Secrets（R2_ACCOUNT_ID / R2_BUCKET / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY），跳过 R2 更新源同步；客户端将自动回退 GitHub Releases。"
+            exit 0
+          fi
+
+          SYNC_DIR="$(mktemp -d)"
+          trap 'rm -rf "$SYNC_DIR"' EXIT
+          for attempt in 1 2 3; do
+            if gh release download "$TAG" --dir "$SYNC_DIR" --clobber; then
+              break
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              echo "从 GitHub Release 下载待同步资产失败" >&2
+              exit 1
+            fi
+            sleep 3
+          done
+
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            TRACKS=(beta)
+          else
+            # 正式版同时写入 stable 与 beta，让预发布用户也能顺滑升级到正式版。
+            TRACKS=(stable beta)
+          fi
+
+          python3 scripts/sync-r2-updates.py \
+            --dir "$SYNC_DIR" \
+            --tracks "${TRACKS[@]}"

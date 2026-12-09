@@ -159,7 +159,7 @@ flowchart TB
 
 - **多语本地化（UX-08）**：`locales/app.yml`（`rust-i18n` `_version: 2`）集中维护 7 语词条（中、英、韩、俄、德、西、日），界面语言可在设置里手动切换（记在 `settings.toml` 的 `language`），没选过时启动时由 `sys-locale` 匹配系统语言（不匹配时回落简体中文），切换后重建菜单并刷新缓存在控件里的文字；`src/locale/tests.rs` 强检无缺键、无闲置键、占位符一致、省略号规范；同时作为 Web 端多语构建的单一来源之一。
 - **用户目录与附属文件（UX-07、D-18、底线 4）**：统一存 `<照片完整名>.spektrum`，不可写时退回用户目录 `Sidecars/<照片名>.<FNV-1a 64 位路径哈希>.spektrum`；读时比较修改时间，遇 `NewerFormat` 或损坏文件严禁覆盖并标「参数不会保存」。用户目录统一由 `sidecar::user_dir()` 给出：macOS `~/Library/Application Support/Spektrum`、Windows `%LocalAppData%\Spektrum`、Linux `$XDG_DATA_HOME/spektrum`（默认 `~/.local/share/spektrum`）。
-- **联网与基准**：开发期零联网；M6 接入 Velopack 检查更新（设置可关，PRV-01）；性能基准见 `crates/spektrum-desktop/src/bench/`。
+- **联网与基准**：桌面端唯一联网为 Velopack 自动更新（主源 `https://updates.spektrum.cam` Cloudflare R2 零追踪静态源，不可达时自动回退 GitHub Releases；设置可关，关闭后零联网，PRV-01、D-08）；性能基准见 `crates/spektrum-desktop/src/bench/`。
 
 ---
 

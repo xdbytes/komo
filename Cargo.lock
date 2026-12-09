@@ -6354,6 +6354,7 @@ dependencies = [
  "log",
  "pollster",
  "rust-i18n",
+ "serde_json",
  "spektrum-core",
  "spektrum-photo",
  "spektrum-raw",
