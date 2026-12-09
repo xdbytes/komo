@@ -477,7 +477,7 @@ jobs:
             --packVersion $env:VERSION `
             --packDir stage/Komo `
             --mainExe Komo.exe `
-            --icon assets/logo/Spektrum.ico `
+            --icon assets/logo/Komo.ico `
             --channel win `
             --outputDir dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -584,7 +584,7 @@ jobs:
             --packVersion "$VERSION" \
             --packDir stage/Komo \
             --mainExe Komo \
-            --icon assets/logo/png/spektrum-512.png \
+            --icon assets/logo/png/komo-512.png \
             --categories "Graphics;Photography;" \
             --channel linux \
             --outputDir dist

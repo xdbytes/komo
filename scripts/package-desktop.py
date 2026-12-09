@@ -202,12 +202,7 @@ def build_macos_plist(version: str) -> bytes:
 def assemble_macos_app(binary: Path, app_dir: Path, version: str) -> None:
     icns_src = LOGO_DIR / f"{APP_NAME}.icns"
     if not icns_src.is_file():
-        # 品牌图标尚未重新生成前，回退使用既有原稿图标文件。
-        fallback_icns = LOGO_DIR / "Spektrum.icns"
-        if fallback_icns.is_file():
-            icns_src = fallback_icns
-        else:
-            raise RuntimeError(f"找不到 macOS 图标：{icns_src}")
+        raise RuntimeError(f"找不到 macOS 图标：{icns_src}")
 
     if app_dir.exists():
         shutil.rmtree(app_dir)

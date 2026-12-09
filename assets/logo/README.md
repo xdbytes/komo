@@ -1,4 +1,4 @@
-# Spektrum 的 logo
+# Komo 的 logo
 
 2026-11-24 初版定稿：近黑的底上一组谱线，拼成一个球（取代同日稍早的染料云方案，提交 `1315c9c`）。
 2026-11-30 视觉升级（暗房红晕 / Darkroom Halation）：保留球形谱线核心基调，升级为多层光学狭缝结构、深邃电影暗房色温与右侧长波长胶片片基红橙光晕（现归档于 `variants/icon-darkroom-halation.svg`）。
@@ -9,7 +9,7 @@
 | `icon.svg` | 应用图标，**锁定的原稿**（中性暗钛镜腔红晕定稿版）：不生成、不改 |
 | `icon-small.svg` | 32 像素及以下用，只留 5 根主线（同步中性暗钛微镜腔、配色与右侧红晕） |
 | `icon-macos.svg`、`icon-macos-small.svg` | 按 macOS 图标网格留边的版本 |
-| `Spektrum.icns`、`Spektrum.ico`、`png/` | macOS、Windows、Linux 的图标文件 |
+| `Komo.icns`、`Komo.ico`、`png/` | macOS、Windows、Linux 的图标文件 |
 | `lockup-light.svg`、`lockup-dark.svg` | 图标加字标的横排组合：浅底（`#1F1F1D`）、深底（`#EDEDED`） |
 | `mark-mono.svg`、`mark-mono-small.svg` | 无底板的单色标志、单色小尺寸 |
 | `wordmark.svg` | 字标（轮廓，没用任何字体） |

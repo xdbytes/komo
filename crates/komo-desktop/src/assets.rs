@@ -7,22 +7,22 @@ use gpui_kit::assets::{Assets as ComponentAssets, IconName as LucideIcon, icon_a
 use gpui_kit::component::Icon;
 use gpui_kit::{AssetSource, Img, ObjectFit, Result, SharedString, StyledImage as _, img};
 
-/// Komo 官方品牌图标（128 px，适配顶栏与设置页，来自 `assets/logo/png/spektrum-128.png`）。
+/// Komo 官方品牌图标（128 px，适配顶栏与设置页，来自 `assets/logo/png/komo-128.png`）。
 pub const BRAND_ICON_128_PATH: &str = "komo/icon-128.png";
-/// Komo 官方品牌图标（256 px，适配空状态与关于页，来自 `assets/logo/png/spektrum-256.png`）。
+/// Komo 官方品牌图标（256 px，适配空状态与关于页，来自 `assets/logo/png/komo-256.png`）。
 pub const BRAND_ICON_256_PATH: &str = "komo/icon-256.png";
 /// Komo 官方单色光谱标志（完整版，来自 `assets/logo/mark-mono.svg`）。
 pub const BRAND_MARK_PATH: &str = "komo/mark-mono.svg";
 /// Komo 官方单色光谱标志（小尺寸简化版，来自 `assets/logo/mark-mono-small.svg`）。
 pub const BRAND_MARK_SMALL_PATH: &str = "komo/mark-mono-small.svg";
 
-const BRAND_ICON_128_PNG: &[u8] = include_bytes!("../../../assets/logo/png/spektrum-128.png");
-const BRAND_ICON_256_PNG: &[u8] = include_bytes!("../../../assets/logo/png/spektrum-256.png");
+const BRAND_ICON_128_PNG: &[u8] = include_bytes!("../../../assets/logo/png/komo-128.png");
+const BRAND_ICON_256_PNG: &[u8] = include_bytes!("../../../assets/logo/png/komo-256.png");
 const BRAND_MARK_SVG: &[u8] = include_bytes!("../../../assets/logo/mark-mono.svg");
 const BRAND_MARK_SMALL_SVG: &[u8] = include_bytes!("../../../assets/logo/mark-mono-small.svg");
 
 #[cfg(target_os = "macos")]
-const MACOS_APP_ICON_ICNS: &[u8] = include_bytes!("../../../assets/logo/Spektrum.icns");
+const MACOS_APP_ICON_ICNS: &[u8] = include_bytes!("../../../assets/logo/Komo.icns");
 
 // 按需嵌入的摄影与暗房语义图标（全部来自 vendor 中锁定的 Lucide 图标库）。
 icon_assets!(
@@ -106,7 +106,7 @@ pub fn studio_icon(name: LucideIcon) -> Icon {
     Icon::new(name)
 }
 
-/// 设置桌面应用运行期图标（macOS 下将 `assets/logo/Spektrum.icns` 注入 `NSApplication`，
+/// 设置桌面应用运行期图标（macOS 下将 `assets/logo/Komo.icns` 注入 `NSApplication`，
 /// 无论通过 `cargo run` 还是 `.app` 包启动，Dock 与 `⌘Tab` 均显示官方彩色光谱球图标）。
 pub fn install_app_icon() {
     #[cfg(target_os = "macos")]

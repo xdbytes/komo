@@ -1,4 +1,4 @@
-# 生成 Spektrum logo 定稿（中性暗钛镜腔红晕）的配套文件。只用标准库：python3 gen.py
+# 生成 Komo logo 定稿（中性暗钛镜腔红晕）的配套文件。只用标准库：python3 gen.py
 # icon.svg 是锁定的原稿：不生成、不改，本脚本只读它。光栅图标由 raster.py 生成。
 import math, os, re
 OUT = os.path.dirname(os.path.abspath(__file__))
@@ -35,11 +35,10 @@ LINES = ((70.0, 13.2), (113.1, 20.0), (180.5, 20.0), (210.2, 11.6), (261.4, 20.0
 def half(x): return 200*math.sqrt(1-((x-256)/200)**2)
 def glyphs(h):
     b = 100-h
-    return {'S': (60, f'M55 26C52 12 43 {h} 30 {h}C16 {h} 7 13 7 26C7 41 18 45 30 49C43 53 55 58 55 74C55 88 45 {b} 30 {b}C16 {b} 6 88 4 74'),
-     'P': (54, f'M{h} 100V{h}H28C42 {h} 51 15 51 29C51 43 42 52 28 52H{h}'), 'E': (48, f'M48 {h}H{h}V{b}H48M{h} 50H43'),
-     'K': (56, f'M{h} 0V100M55 -5L{h} 60M21 43L60 106'), 'T': (58, f'M0 {h}H58M29 {h}V100'),
-     'R': (56, f'M{h} 100V{h}H28C42 {h} 51 15 51 29C51 43 42 52 28 52H{h}M30 52L58 106'),
-     'U': (62, f'M{h} 0V62C{h} 85 14 {b} 31 {b}C48 {b} {62-h} 85 {62-h} 62V0'), 'M': (80, f'M{h} 100V0M{80-h} 100V0M2 -6L40 72L78 -6')}
+    return {
+     'K': (56, f'M{h} 0V100M55 -5L{h} 60M21 43L60 106'),
+     'O': (68, f'M34.2 {h}H34C16.5 {h} {h} 22 {h} 50C{h} 78 16.5 {b} 34 {b}H34.2M33.8 {h}H34C51.5 {h} {68-h} 22 {68-h} 50C{68-h} 78 51.5 {b} 34 {b}H33.8'),
+     'M': (80, f'M{h} 100V0M{80-h} 100V0M2 -6L40 72L78 -6')}
 def flat(p, n=28):   # 展开 M/L/H/V/C（绝对坐标）为若干折线
     out, cur = [], []
     for c, a in re.findall(r'([MLHVC])([^MLHVC]*)', p):
@@ -78,7 +77,7 @@ def outline(c, w):
 def g2(v): return f"{v:.2f}".rstrip('0').rstrip('.')
 def wordpath(wt=7, track=44):
     d, cx = '', 0
-    for ch in 'SPEKTRUM':
+    for ch in 'KOMO':
         a, p = glyphs(wt/2)[ch]
         for c in flat(p): d += 'M'+'L'.join(f'{g2(x+cx)} {g2(y)}' for x, y in outline(c, wt))+'Z'
         cx += a+track

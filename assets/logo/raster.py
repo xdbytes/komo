@@ -17,12 +17,12 @@ m = re.search(r'id="o">BEGIN\n(.*?)\nFINISH', txt, re.S); png = {}
 for l in m.group(1).split('\n'): n, b = l.split(' '); png[n] = base64.b64decode(b)
 assert len(png) == len(jobs)
 shutil.rmtree(D+'/png', ignore_errors=True); os.makedirs(D+'/png')
-for s in (16, 24, 32, 48, 64, 128, 256, 512): open(f'{D}/png/spektrum-{s}.png', 'wb').write(png[f'linux-{s}'])
-I = T+'/Spektrum.iconset'; os.makedirs(I)
+for s in (16, 24, 32, 48, 64, 128, 256, 512): open(f'{D}/png/komo-{s}.png', 'wb').write(png[f'linux-{s}'])
+I = T+'/Komo.iconset'; os.makedirs(I)
 for s in (16, 32, 128, 256, 512):
     open(f'{I}/icon_{s}x{s}.png', 'wb').write(png[f'mac-{s}']); open(f'{I}/icon_{s}x{s}@2x.png', 'wb').write(png[f'mac-{2*s}'])
-subprocess.run(['iconutil', '-c', 'icns', I, '-o', D+'/Spektrum.icns'], check=True)
+subprocess.run(['iconutil', '-c', 'icns', I, '-o', D+'/Komo.icns'], check=True)
 sz = (16, 24, 32, 48, 64, 128, 256); off = 6+16*len(sz); h, body = struct.pack('<HHH', 0, 1, len(sz)), b''
 for s in sz:
     b = png[f'linux-{s}']; h += struct.pack('<BBBBHHII', s % 256, s % 256, 0, 0, 1, 32, len(b), off+len(body)); body += b
-open(D+'/Spektrum.ico', 'wb').write(h+body); shutil.rmtree(T, ignore_errors=True)
+open(D+'/Komo.ico', 'wb').write(h+body); shutil.rmtree(T, ignore_errors=True)

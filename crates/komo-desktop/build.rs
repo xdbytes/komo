@@ -4,7 +4,7 @@
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=locales/app.yml");
-    println!("cargo:rerun-if-changed=../../assets/logo/Spektrum.ico");
+    println!("cargo:rerun-if-changed=../../assets/logo/Komo.ico");
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         embed_windows_resources();
@@ -25,7 +25,7 @@ fn embed_windows_resources() {
     // 资源 ID 1 对应 `gpui-pre-windows` 的 `LoadImageW(..., PCWSTR(1), IMAGE_ICON, ...)`，
     // 同时被 Windows 资源管理器、任务栏与 Alt+Tab 用作默认应用图标。
     let rc_content = format!(
-        r#"1 ICON "Spektrum.ico"
+        r#"1 ICON "Komo.ico"
 
 1 VERSIONINFO
 FILEVERSION {major},{minor},{patch},0
