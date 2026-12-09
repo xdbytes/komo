@@ -1,5 +1,5 @@
 # 数字化配方：Kodak Professional Ektachrome Film E100 彩色反转片技术数据（E-4000，2018 年 8 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-ektachrome-e100-e4000/recipe.toml <e4000_ektachrome_100.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-ektachrome-e100-e4000/recipe.toml <e4000_ektachrome_100.pdf> --check <目录>
 
 [source]
 id = "kodak-ektachrome-e100-e4000"
@@ -11,7 +11,7 @@ url = "https://business.kodakmoments.com/sites/default/files/files/products/e400
 sha256 = "d6e6fa1497c4fc16010997b1a8510d9df3b4692e34c48599c8a4338d5768fab6"
 retrieved = "2026-11-26"
 copyright = "© 2018 Kodak Alaris Inc."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "第 3–4 页四张图均为 PDF 矢量路径，使用标准 ASCII 负号刻度。",
     "第 3 页标明 Diffuse rms Granularity = 8（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture）。",

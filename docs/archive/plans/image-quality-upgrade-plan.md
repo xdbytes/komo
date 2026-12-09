@@ -16,15 +16,15 @@
 
 ### 1.1 问题根因总结（为何需要本专项）
 
-在完成 M1–M5 及彩色正片专项后，Spektrum 已具备严谨的底层物理管线、单引擎（Rust + WGSL）跨平台架构与三层自动校验闭环。但在实际成片观感与横向对比中暴露出两类核心痛点——**默认出片偏灰/偏素/暗部发浮**，以及**不同彩色负片之间的视觉风格区分度偏小**：
+在完成 M1–M5 及彩色正片专项后，Komo 已具备严谨的底层物理管线、单引擎（Rust + WGSL）跨平台架构与三层自动校验闭环。但在实际成片观感与横向对比中暴露出两类核心痛点——**默认出片偏灰/偏素/暗部发浮**，以及**不同彩色负片之间的视觉风格区分度偏小**：
 
 1. **默认输出介质过软且锁死**：所有 16 款彩色负片（含高饱和卷 Ektar 100、Superia 400 与电影卷 VISION3）默认均印到刻意低反差、低饱和的人像相纸 `Kodak Portra Endura`（7 款主流静物负片 CIE CRI 中位彩度比仅 `0.695`、−3 EV 暗部浮灰至 `L* ≈ 8.2`、`Portra 400` 与 `Ektar 100` 平均色差仅 `ΔE00 = 1.5`）。
 2. **静物负片染料未建模 C-41 橘色色罩的副吸收抵消，且 12 卷共用 250D 模板**：真实 C-41 负片在形成青/品染料的同时消耗有色成色剂以抵消寄生副吸收；当前 12 款静物负片统一借用 `VISION3 250D` 模板拆分，带来明显正向副吸收串色（例如 `Portra 400` 受到纯红光曝光时在相纸绿/蓝通道反而产生负向压制），既拉低饱和度又抹平品牌间发色差异。
-3. **DIR 层间抑制过弱、高度趋同，反转片被 MTF 误归零，且缺富士第四青感层**：当前 12 款静物负片非对角层间项均为保守手填的对称小数（`0.07–0.12 / 0.02`）且为线性释放，层间提纯不足 ~0.1 档；`spektrum-digitize pack` 将非对角色彩 DIR 绑死在 1D 中性 MTF 拟合上，导致 `Astia 100F`、`Ektachrome E100`、`E100VS` 层间 DIR 被归零；富士负片手册已印出的第 4 青感层尚未建模。
+3. **DIR 层间抑制过弱、高度趋同，反转片被 MTF 误归零，且缺富士第四青感层**：当前 12 款静物负片非对角层间项均为保守手填的对称小数（`0.07–0.12 / 0.02`）且为线性释放，层间提纯不足 ~0.1 档；`komo-digitize pack` 将非对角色彩 DIR 绑死在 1D 中性 MTF 拟合上，导致 `Astia 100F`、`Ektachrome E100`、`E100VS` 层间 DIR 被归零；富士负片手册已印出的第 4 青感层尚未建模。
 4. **缺少面向现代审美的「底片直扫」输出路径与场景光源错配能力**：目前负片只能走暗房光学印放且 L1 强制按胶片自身标定光源照亮（导致 `VISION3 500T / 200T` 在日光照片下不会自然呈现钨丝灯冷青调）；反转片缺少 SDR 高光肩部滚降。
 5. **RAW 前端与远期物理上限仍可提升**：去马赛克仍用 `rawler` 的 PPG 且缺物理高光重建；`VISION 2383` 尚未引入影院 LAD 白适应；颗粒仍停留在像素网格滤波噪声，尚未达到物理毫米坐标晶体/染料云瓦片层级。
 
-> **关键物理纪律（绝不走弯路）**：本计划**明确拒绝**在实体相纸或反转片端做非物理的逐像素 3D `StatusADyeUnmix`（那种做法会强行剥除相纸/正片染料固有的物理副吸收，导致实体相纸超物理过饱和）。Spektrum 坚持 1D 中灰反解分析染料量，通过补齐**真实物理与化学机制（C-41 色罩抵消、非线性与分卷 DIR、富士第 4 层、场景光源、LAD 适应）** + **独立的底片直扫输出模式**，在保持更高物理真实度的前提下获得通透、鲜活且卷间辨识度极高的成片表现。
+> **关键物理纪律（绝不走弯路）**：本计划**明确拒绝**在实体相纸或反转片端做非物理的逐像素 3D `StatusADyeUnmix`（那种做法会强行剥除相纸/正片染料固有的物理副吸收，导致实体相纸超物理过饱和）。Komo 坚持 1D 中灰反解分析染料量，通过补齐**真实物理与化学机制（C-41 色罩抵消、非线性与分卷 DIR、富士第 4 层、场景光源、LAD 适应）** + **独立的底片直扫输出模式**，在保持更高物理真实度的前提下获得通透、鲜活且卷间辨识度极高的成片表现。
 
 ### 1.2 项目所有者已拍板的关键决策（2026-11-26，D-41）
 
@@ -43,21 +43,21 @@
    - 严禁读取、搜索、参照同类开源项目的任何源码或胶片数据；
    - **严禁照抄任何外部开源项目的代码或胶片 JSON 数值**；所有公式、先验矩阵、染料抵消与直扫曲线均须依据公开学术论文、厂商技术手册与本项目独立编写的 `docs/specs/` 推导实现，并在文档与注释中写明出处。
 2. **底线 3（许可与移动端共用）**：
-   - `spektrum-core` 保持纯宽松许可（MIT / Apache-2.0 / BSD / ISC / Zlib）、零界面库依赖；每阶段收尾须通过 `cargo deny check licenses bans sources` 与 `deny-core.toml` 检查及 `cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings`；
+   - `komo-core` 保持纯宽松许可（MIT / Apache-2.0 / BSD / ISC / Zlib）、零界面库依赖；每阶段收尾须通过 `cargo deny check licenses bans sources` 与 `deny-core.toml` 检查及 `cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings`；
    - 持续遵守 D-38 移动端约定（`ModelCache::trim_caches`、`Scheduler::release_caches`、结构化错误 `code()`，且不在本仓库放入移动端 UI / FFI / 密钥代码）。
 3. **单一真相源与验证闭环（D-04 / D-05）**：
-   - 每个处理环节只在 `spektrum-core` 实现一份；所有新算法先写书面规格（`docs/specs/`）与 f64 参考实现，再写 WGSL 与 `probe*.wgsl` 逐级对比，双后端（macOS Metal + Linux Docker lavapipe）全绿。
+   - 每个处理环节只在 `komo-core` 实现一份；所有新算法先写书面规格（`docs/specs/`）与 f64 参考实现，再写 WGSL 与 `probe*.wgsl` 逐级对比，双后端（macOS Metal + Linux Docker lavapipe）全绿。
 4. **性能硬底线（D-40）**：
    - 所有新增计算优先离线预建表（LUT 或预计算瓦片），每阶段结束必跑 `--bench` 并将记录归档到 `docs/measurements/`：守住 **60 Hz 硬底线（预览链路 p95 ≤ 16 ms、引擎 ≤ 14 ms）**、45 MP 分块出图 ≤ 2 s，并在 M1 Pro 基准机上尽量维持 **120 Hz（≤ 8 ms / ≤ 7 ms）** 加分体验。
 5. **格式版本与金样图纪律（QA-04）**：
    - 每次涉及默认观感变化的阶段只**集中刷新一次金样图**，并在提交说明里列明原因与指标变化；
-   - 格式版本号与 D-39 阶段 3 严格对齐接力（见第 6.1 节总表），旧版本 `.spektrum` 附属文件必须全部无损自动迁移。
+   - 格式版本号与 D-39 阶段 3 严格对齐接力（见第 6.1 节总表），旧版本 `.komo` 附属文件必须全部无损自动迁移。
 
 ---
 
 ## 2. Phase 1：开箱观感与输出链路升级（2026-11-26 已完成）
 
-> **完成小结（2026-11-26）**：已按项目所有者确认的规格细节闭环落地——① 16 款彩色负片按品类写入可选 `recommended_paper`（`FilmStock` 维持 `format = 3`）：5 款人像卷（Portra 160 / 400 / 800、Pro 160S / 400H）→ `kodak-supra-endura`（`DEFAULT_PAPER = "kodak-supra-endura"`）、7 款通用/高饱和卷 → `kodak-endura-premier`、4 款 VISION3 电影卷 → `kodak-vision-2383`，桌面端切换负片自动跟随、手动选介质后锁定至「全部复位」，既有 `.spektrum` 原值不受影响；② `PrintOutput::DirectNegScan` 新增内置 `direct-scan-standard`（$\Gamma = 2.20$）与 `direct-scan-soft`（$\Gamma = 1.75$）（`EditState` 升 `format = 7`，1–6 版无损兼容），窄带 `(655, 545, 450) nm` FWHM 22 nm 透射扫描 + 固定参考染料基 `33³` 四面体去串色 + 确定性 $C^\infty$ Grade-2 S 曲线与黑点补偿，复用右侧印放曝光与 CMY 滤色，同步在 `NegativeStage` 实施 P0-5 低密度 $C^1$ 颗粒包络 `smoothstep(0, 3*sigma_px, c)`（`chain-check` 暗部偏置 `ΔE00 = 0.002 / 0.0136 ≤ 1.0`）；③ 解耦 DIR 对角扩散与非对角层间，修复 `Astia 100F` / `E100` / `E100VS` / `Velvia 100` 等层间 DIR 归零问题，并为反转片 `reversal_scan` 末端增加温和 SDR 高光肩部（拐点 $k = 0.82$、双曲滚降 $f(1.0) \approx 0.9473$、$x \le 0.82$ 逐位不变，坚守 D-39 原厂白平衡）。详细精度、色度与性能验收见 [`docs/measurements/2026-11-26-phase1-macos.md`](measurements/2026-11-26-phase1-macos.md)。
+> **完成小结（2026-11-26）**：已按项目所有者确认的规格细节闭环落地——① 16 款彩色负片按品类写入可选 `recommended_paper`（`FilmStock` 维持 `format = 3`）：5 款人像卷（Portra 160 / 400 / 800、Pro 160S / 400H）→ `kodak-supra-endura`（`DEFAULT_PAPER = "kodak-supra-endura"`）、7 款通用/高饱和卷 → `kodak-endura-premier`、4 款 VISION3 电影卷 → `kodak-vision-2383`，桌面端切换负片自动跟随、手动选介质后锁定至「全部复位」，既有 `.komo` 原值不受影响；② `PrintOutput::DirectNegScan` 新增内置 `direct-scan-standard`（$\Gamma = 2.20$）与 `direct-scan-soft`（$\Gamma = 1.75$）（`EditState` 升 `format = 7`，1–6 版无损兼容），窄带 `(655, 545, 450) nm` FWHM 22 nm 透射扫描 + 固定参考染料基 `33³` 四面体去串色 + 确定性 $C^\infty$ Grade-2 S 曲线与黑点补偿，复用右侧印放曝光与 CMY 滤色，同步在 `NegativeStage` 实施 P0-5 低密度 $C^1$ 颗粒包络 `smoothstep(0, 3*sigma_px, c)`（`chain-check` 暗部偏置 `ΔE00 = 0.002 / 0.0136 ≤ 1.0`）；③ 解耦 DIR 对角扩散与非对角层间，修复 `Astia 100F` / `E100` / `E100VS` / `Velvia 100` 等层间 DIR 归零问题，并为反转片 `reversal_scan` 末端增加温和 SDR 高光肩部（拐点 $k = 0.82$、双曲滚降 $f(1.0) \approx 0.9473$、$x \le 0.82$ 逐位不变，坚守 D-39 原厂白平衡）。详细精度、色度与性能验收见 [`docs/measurements/2026-11-26-phase1-macos.md`](measurements/2026-11-26-phase1-macos.md)。
 >
 > **阶段定位**：投入最小、视觉跃升最快，立即解决“默认发灰发闷、黑位发浮、电影片配错相纸、反转片高光硬切与 DIR 被误归零”问题；不触碰 L1/L2 核心化学结构，风险极低。
 >
@@ -74,10 +74,10 @@
    | 人像柔调静物负片 | `kodak-portra-160`、`kodak-portra-400`、`kodak-portra-800`、`fujicolor-pro-160s`、`fujicolor-pro-400h` | `kodak-supra-endura`（`portra-160` / `pro-160s` 可选 `kodak-portra-endura`） | 兼顾肤色柔顺与正常反差通透感，不显得发闷 |
    | 电影彩色负片 | `kodak-vision3-50d`、`kodak-vision3-250d`、`kodak-vision3-200t`、`kodak-vision3-500t` | `kodak-vision-2383` | 匹配正统电影拷贝正片链路，开箱即呈现电影反差与色域 |
 
-2. **交互与状态规则（不破坏既有 `.spektrum` 附属文件）**：
+2. **交互与状态规则（不破坏既有 `.komo` 附属文件）**：
    - 新开照片首次生成 `EditState` 时，默认 `stock = "kodak-portra-400"` 配其推荐介质（`kodak-supra-endura` 或 `kodak-endura-premier`，开工规格时由项目所有者二选一终定）；
    - 桌面 UI 切换彩色负片时：若当前印放介质仍等于上一款胶片的推荐介质（说明用户未手动覆写），则自动同步切到新胶片的推荐介质；一旦用户主动点击了任意其他相纸或「底片直扫」，视为手动锁定，之后切换胶片保持用户所选介质不变，直到点击复位；
-   - 已有 `.spektrum` 附属文件（记录了显式 `print.paper`）按原值读取，不擅自篡改旧照片设置。
+   - 已有 `.komo` 附属文件（记录了显式 `print.paper`）按原值读取，不擅自篡改旧照片设置。
 
 ### 2.2 「底片直扫 / 数字反转」输出模式（`DirectNegScan`）
 
@@ -97,12 +97,12 @@
    - `ModelCache` 复用 `pairs` 池（或以 `(stock_id, output_id)` 建键，完整纳入 `trim_caches` 预算回收）。
 3. **桌面 UI 与导出适配**：
    - 左侧印放介质列表新增「底片直扫」分组（与「彩色相纸」「电影正片」并列），实时渲染 GPU 缩略图；
-   - 导出 EXIF 与舞台底部标签正确显示 `<胶片名> → 底片直扫`；中英双语键同步写入 `crates/spektrum-desktop/locales/app.yml`。
+   - 导出 EXIF 与舞台底部标签正确显示 `<胶片名> → 底片直扫`；中英双语键同步写入 `crates/komo-desktop/locales/app.yml`。
 
 ### 2.3 反转片两项精修（补充 D-35 / D-39）
 
-1. **修复 `spektrum-digitize pack` 归零层间 DIR 的 Bug**：
-   - 问题根因：[pack/mod.rs](file:///Users/void/Projects/spektrum/crates/spektrum-digitize/src/pack/mod.rs) 中拟合 MTF 增益时将整行（对角 + 非对角）捆绑进同一 1D 中性 MTF 上限约束，当手册 MTF 曲线无明显 >100% 过冲时将非对角项缩放到 `0.0000` 倍（导致 `fujichrome-astia-100f`、`kodak-ektachrome-e100` 全零、`kodak-ektachrome-e100vs` 红行归零）；
+1. **修复 `komo-digitize pack` 归零层间 DIR 的 Bug**：
+   - 问题根因：[pack/mod.rs](file:///Users/void/Projects/komo/crates/komo-digitize/src/pack/mod.rs) 中拟合 MTF 增益时将整行（对角 + 非对角）捆绑进同一 1D 中性 MTF 上限约束，当手册 MTF 曲线无明显 >100% 过冲时将非对角项缩放到 `0.0000` 倍（导致 `fujichrome-astia-100f`、`kodak-ektachrome-e100` 全零、`kodak-ektachrome-e100vs` 红行归零）；
    - 修正方案：将 MTF 拟合限制仅作用于**对角自抑制项** $A_{jj}$（保证中性 MTF 拟合精度与既有第三层 `negative_mtf` 全部通过），**层间非对角色彩抑制项独立保留**（在大面积中性灰上由 `dir_raw_curve` 严格抵消，不影响 1D 中性灰阶；在高频边缘上若需限制 MTF 过冲，可通过分离高频扩散核或单独设定高频对角上限处理，具体公式在 Phase 1 规格中明确）。
 2. **反转片温和 SDR 高光肩部滚降（补充 D-39）**：
    - 反转片透射直扫（`PrintOutput::DirectScan`）的物理片基白为 `1.0`，过曝高光直接硬裁切会失去反转片胶片肩部的顺滑亮部质感；
@@ -114,7 +114,7 @@
 
 - 书面规格更新 `docs/specs/film-model.md`（底片直扫 + 反转片高光肩部 + MTF/DIR 拆分说明）与 `docs/specs/film-data.md`；
 - f64 参考 + WGSL + `probe_print.wgsl` 逐级对比通过（误差 ≤ QA-01/QA-02）；
-- `spektrum-digitize check` 与 `chain-check` 全绿；7 款静物负片默认开箱中位彩度比提升至 `0.85+`（直扫模式达到 `0.95–1.05` 且暗部 `L*(-3EV) ≤ 2.5`）；`Astia 100F` / `E100` / `E100VS` 层间 DIR 恢复非零；
+- `komo-digitize check` 与 `chain-check` 全绿；7 款静物负片默认开箱中位彩度比提升至 `0.85+`（直扫模式达到 `0.95–1.05` 且暗部 `L*(-3EV) ≤ 2.5`）；`Astia 100F` / `E100` / `E100VS` 层间 DIR 恢复非零；
 - Metal + Linux Docker lavapipe + `aarch64-apple-ios` + 双 `cargo deny` 全过；
 - 集中更新一次金样图，并补充「底片直扫」独立金样图；
 - M1 Pro `--bench` 预览链路 p95 ≤ 16 ms（目标维持 ≤ 8 ms / 120 Hz），45 MP 分块出图 ≤ 2 s。
@@ -132,7 +132,7 @@
 1. **物理机理（公开摄影化学第一性原理，Hunt §15.3 / Kodak 专利文献）**：
    - C-41 彩色负片的最小密度 $D_{\min}(\lambda)$ 在蓝/绿波段高达 `0.6–1.4 D`，主要来自未反应的有色成色剂（品红层中的黄着色成色剂、青层中的红橙着色成色剂）；
    - 显影形成 $c_C$ 单位青染料和 $c_M$ 单位品红染料时，会同步**等比例消耗**对应层的有色成色剂，其净效果是抵消青染料在蓝/绿波段、品红染料在蓝波段的寄生副吸收。
-2. **纯手册推导算法（写入 `spektrum-digitize pack` 与 `docs/specs/film-model.md` 第 12 节）**：
+2. **纯手册推导算法（写入 `komo-digitize pack` 与 `docs/specs/film-model.md` 第 12 节）**：
    - 不引入任何外部黑盒染料数据，完全基于每款负片手册自带的 `dmin(λ)` 与 `neutral(λ)` 两条合成曲线：
      1. 从 `dmin(λ)` 中分离出基片中性底雾 + 绿/蓝波段的橘色色罩吸收包络 $M_C(\lambda), M_M(\lambda)$；
      2. 在用三染料基础形状拟合 `neutral(λ) - dmin(λ)` 时，青、品染料的**微分净光谱**表示为 $d_C^{\text{eff}}(\lambda) = d_C^{\text{raw}}(\lambda) - \eta_C M_C(\lambda)$、$d_M^{\text{eff}}(\lambda) = d_M^{\text{raw}}(\lambda) - \eta_M M_M(\lambda)$，其中掩膜抵消系数 $\eta_C, \eta_M$ 通过最小化非主相纸波段副吸收残差并满足物理界限（总光谱 $D_{\min}(\lambda) + \sum c_j d_j^{\text{eff}}(\lambda) \ge D_{\text{fog}}$ 处处非负）自动求解；
@@ -197,7 +197,7 @@
 - `VISION3 500T` 在 `D55` 场景光源下呈现符合色温物理的冷青蓝偏移（第 3 批已做到，第三层校验 `scene_light`）；
 - Metal + Linux lavapipe + `aarch64-apple-ios` + 双 `cargo deny` 全绿；集中刷新一次金样图；M1 Pro `--bench` 保持 60 Hz 硬底线（目标 ≤ 8 ms / 120 Hz）。
 
-> **Phase 2 完成小结（2026-11-26）**：已全部落地并通过双后端、三层校验与性能验收。`FilmStock` 升至 `format = 4`（当时兼容 v2 / v3；2026-11-27 起只读第 4 版，D-41 补充六），全部 34 份胶片包由 `spektrum-digitize pack` 统一生成；因场景光源已在第 3 批纳入 v6、Phase 2 未新增用户编辑字段，`EditState` 维持 `format = 7` 不空升版。VISION3 250D / 200T / 500T 盲拆通过（灰阶 `0.07–0.21`、色均 `1.34–1.37`、p95 `3.48–4.40`）；富士 4 卷（`Pro 400H` / `Superia X-TRA 400` / `Pro 160S` / `Pro 160C`）原生提取第 4 青感层并以零额外纹理/零额外 Pass 打包入 `.w` 通道（`C200` 核实仅三层不启用）；`check` 38 册 141 项、`chain-check` 41 对 362 项全过（7 款静物负片饱和色卷间平均 ΔE00 在 `Endura Premier` 达 `4.70 / 4.98`、在 `direct-scan-standard` 达 `4.84 / 6.17`，远超 `≥ 3.2` 门禁；CIE 224 最大色相偏收敛至 `77.05°`）；macOS Metal 与 Linux Docker lavapipe 双后端均 `440/440` 全过、`aarch64-apple-ios` 与双 `cargo deny` 全绿；集中更新 11 张彩色金样图（黑白/输入/显示/导出逐字节不变）；实测性能详记于 [`docs/measurements/2026-11-26-phase2-macos.md`](measurements/2026-11-26-phase2-macos.md)。
+> **Phase 2 完成小结（2026-11-26）**：已全部落地并通过双后端、三层校验与性能验收。`FilmStock` 升至 `format = 4`（当时兼容 v2 / v3；2026-11-27 起只读第 4 版，D-41 补充六），全部 34 份胶片包由 `komo-digitize pack` 统一生成；因场景光源已在第 3 批纳入 v6、Phase 2 未新增用户编辑字段，`EditState` 维持 `format = 7` 不空升版。VISION3 250D / 200T / 500T 盲拆通过（灰阶 `0.07–0.21`、色均 `1.34–1.37`、p95 `3.48–4.40`）；富士 4 卷（`Pro 400H` / `Superia X-TRA 400` / `Pro 160S` / `Pro 160C`）原生提取第 4 青感层并以零额外纹理/零额外 Pass 打包入 `.w` 通道（`C200` 核实仅三层不启用）；`check` 38 册 141 项、`chain-check` 41 对 362 项全过（7 款静物负片饱和色卷间平均 ΔE00 在 `Endura Premier` 达 `4.70 / 4.98`、在 `direct-scan-standard` 达 `4.84 / 6.17`，远超 `≥ 3.2` 门禁；CIE 224 最大色相偏收敛至 `77.05°`）；macOS Metal 与 Linux Docker lavapipe 双后端均 `440/440` 全过、`aarch64-apple-ios` 与双 `cargo deny` 全绿；集中更新 11 张彩色金样图（黑白/输入/显示/导出逐字节不变）；实测性能详记于 [`docs/measurements/2026-11-26-phase2-macos.md`](measurements/2026-11-26-phase2-macos.md)。
 
 ---
 
@@ -207,15 +207,15 @@
 >
 > **涉及修订/补充决定**：修订 `D-20`（去马赛克）、`D-24`（高光重建），补充 `D-28`（可选实体相纸纸面）、`D-35`（跨品牌颗粒定标与 16 mm 画幅）。
 
-### 4.1 RAW 前端画质升级（`spektrum-raw` + `input_transform`）
+### 4.1 RAW 前端画质升级（`komo-raw` + `input_transform`）
 
 > **已由第 3 批完成（2026-11-26 合并进 main）**：去马赛克是绿用方向 LMMSE（Zhang & Wu 2005）、红蓝用绿引导的残差插值（`docs/specs/demosaic.md`，D-20 补充二）；高光恢复在输入转换 v6（输入转换规格第 4.6 节，Zhang & Brainard 2004，D-24 补充二）。下面保留原计划，只作记录。
 
 1. **论文级去马赛克替换 PPG（遵循 D-20 / D-06）**：
-   - 在 `crates/spektrum-raw` 中按公开学术论文独立实现 **Menon (2007)** 或 **LMMSE (Zhang & Wu, 2005)** 方向自适应去马赛克算法（严禁参照 GPL 源码如 RCD / AMaZE，以保版权归属清晰与未来移动端可复用性）；
+   - 在 `crates/komo-raw` 中按公开学术论文独立实现 **Menon (2007)** 或 **LMMSE (Zhang & Wu, 2005)** 方向自适应去马赛克算法（严禁参照 GPL 源码如 RCD / AMaZE，以保版权归属清晰与未来移动端可复用性）；
    - 显著降低高频纹理摩尔纹与高反差边缘拉链伪色，为胶片锐度（MTF）和颗粒提供更干净的线性质料。
 2. **DNG / RAW 物理高光重建（Highlight Reconstruction）**：
-   - 在 `input_transform`（或 `spektrum-raw` 交接前，按规格定责）对单通道或双通道触及传感器白电平（`WhiteLevel`）的像素，基于邻域未饱和像素的通道色比做物理高光外推，救回约 0.5–1 档亮部信息；
+   - 在 `input_transform`（或 `komo-raw` 交接前，按规格定责）对单通道或双通道触及传感器白电平（`WhiteLevel`）的像素，基于邻域未饱和像素的通道色比做物理高光外推，救回约 0.5–1 档亮部信息；
    - 与胶片高光肩部联动后，天空云层、逆光皮肤与灯具高光过渡更自然，彻底消除数码洋红高光断层。
 
 ### 4.2 电影正片 `VISION 2383` 放映厅 LAD 白适应与 3 通道窄带印片光路
@@ -248,7 +248,7 @@
 
 ## 5. Phase 4：微质感与光谱天花板（中远期代际领先）
 
-> **阶段定位**：将 Spektrum 的物理天花板推向行业顶级——在单引擎 Rust + WGSL 架构下吸收并超越现代胶片模拟最硬核的四大物理特性。每一项体量较大，建议拆成独立子会话（4A–4D）按需逐一攻克。
+> **阶段定位**：将 Komo 的物理天花板推向行业顶级——在单引擎 Rust + WGSL 架构下吸收并超越现代胶片模拟最硬核的四大物理特性。每一项体量较大，建议拆成独立子会话（4A–4D）按需逐一攻克。
 
 ### 5.1 子项 4A：物理毫米坐标晶体 / 染料云预计算瓦片颗粒
 
@@ -258,7 +258,7 @@
   - 换卷时用 WGSL Compute 一次性生成瓦片（目标 M1 Pro < 0.2 s，驻留 `ModelCache` 并在 `trim_caches` 中受控回收）；
   - 渲染期每个像素按物理画幅坐标（mm）通过双层错位旋转无缝拼接块查 SAT（仅 4 次角点采样即可得任意像素面积的精确光透射率均值，再取 $-\lg T$），完美实现“100% 放大见真晶体染料云、缩略图与高分降采样强一致、暗部/高光颗粒统计自然且零帧率回退”。
 
-> **Phase 4A 完成小结（2026-11-27）**：已按项目所有者拍板方案（`1A / 2A / 3A / 4A`）全部闭环落地。① 彻底替换旧像素网格滤波噪声（移除 `GRAIN_RADIUS = 1..8` 16 份特化管线与共享内存卷积），新建 [`crates/spektrum-core/src/film/grain.rs`](../crates/spektrum-core/src/film/grain.rs)、[`grain_tile.wgsl`](../crates/spektrum-core/src/film/grain_tile.wgsl) 与 [`grain_bake.wgsl`](../crates/spektrum-core/src/film/grain_bake.wgsl)，在固定物理毫米坐标（`256 × 256` 纹元、`1.5 μm/纹元` 覆盖 `384 μm × 384 μm`、17 档单调共享显影）上构建泊松涂布三速级卤化银晶体群 + C-41 Jarvis 扩散饱和平顶染料云 / E-6 二显留存逆序 / 黑白 Nutting 4 阶超高斯单色银粒模型，覆盖全部 3 类胶片与全部 6 个 `Frame::ALL`（7 种物理画幅）；② 采用两级 GPU 加速与 D-04 零漂移方案：Tier 1 经 11 个 WGSL Compute 入口生成精确零均值 Q14 `i32` 2D SAT（`S[256, 256] ≡ 0` 逐位成立，4 卷 LRU ≤ `51 MiB`）与 48 μm 精确圆孔径弦积分标定，Tier 2 按当前帧共享物理像素尺寸 `pt` 预烘焙自适应步长（`1 / 2 / 4`）`Rgba32Float` 2D 数组纹理（2 槽 LRU，峰值 `36 MiB`，原写 22.5 MiB），渲染期以 3 层 3-着色互斥 $D_4$ 正交旋转单纯形无缝拼接 + 三通道独立 `ch_hash = tile_ch` + 标量化 `dot` 双线性读取并叠 P0-5 防偏置包络回转密度域；`grain == 0.0` 惰性零分配，`Stage::release_caches` 接入 `Scheduler::release_caches` 落实 D-38 显存回收；③ `FilmStock` 维持 `format = 4`、`EditState` 维持 `format = 8`；`check` 38 册 141 项、`chain-check` 41 对 363 项全过（19 卷 `negative_granularity` ≤ `1.80%` / 7 尺度 ≤ `4.44%`、`direct_scan_shadow_grain` 纯黑 `L* = 0` 与 −3 EV 偏置 `0.0034 / 0.0068 ΔE00`、`cross_brand_granularity` 完整承接 Phase 3）；UX-06 18 组（含 Super 16）标准差差 `-0.29% .. +3.13%`（≤ `4%`）；集中刷新 16 张胶片链金样图（16 张输入/显示/导出金样图逐字节未变）；macOS Metal 与 Linux Docker lavapipe 双后端均 **`450/450`** 全过、`aarch64-apple-ios` 与双 `cargo deny` 全绿；性能详记于 [`docs/measurements/2026-11-27-phase4a-macos.md`](measurements/2026-11-27-phase4a-macos.md)（M1 Pro 换卷建表 `11.8–33.6 ms`、预烘焙 `0.82–1.70 ms`（64² 网格；预览和出图用的 128² / 256² 是 2.3–3.8 ms）、45 MP 出图 `329.2–437.5 ms`、拖负片交互 `p95 6.77–9.65 ms`、桌面 `--bench` 合计 `p95 5.03–11.50 ms`、内存趋势 `+0.000 MiB/min`，全面守住 D-40 与 PERF-03 红线）。
+> **Phase 4A 完成小结（2026-11-27）**：已按项目所有者拍板方案（`1A / 2A / 3A / 4A`）全部闭环落地。① 彻底替换旧像素网格滤波噪声（移除 `GRAIN_RADIUS = 1..8` 16 份特化管线与共享内存卷积），新建 [`crates/komo-core/src/film/grain.rs`](../crates/komo-core/src/film/grain.rs)、[`grain_tile.wgsl`](../crates/komo-core/src/film/grain_tile.wgsl) 与 [`grain_bake.wgsl`](../crates/komo-core/src/film/grain_bake.wgsl)，在固定物理毫米坐标（`256 × 256` 纹元、`1.5 μm/纹元` 覆盖 `384 μm × 384 μm`、17 档单调共享显影）上构建泊松涂布三速级卤化银晶体群 + C-41 Jarvis 扩散饱和平顶染料云 / E-6 二显留存逆序 / 黑白 Nutting 4 阶超高斯单色银粒模型，覆盖全部 3 类胶片与全部 6 个 `Frame::ALL`（7 种物理画幅）；② 采用两级 GPU 加速与 D-04 零漂移方案：Tier 1 经 11 个 WGSL Compute 入口生成精确零均值 Q14 `i32` 2D SAT（`S[256, 256] ≡ 0` 逐位成立，4 卷 LRU ≤ `51 MiB`）与 48 μm 精确圆孔径弦积分标定，Tier 2 按当前帧共享物理像素尺寸 `pt` 预烘焙自适应步长（`1 / 2 / 4`）`Rgba32Float` 2D 数组纹理（2 槽 LRU，峰值 `36 MiB`，原写 22.5 MiB），渲染期以 3 层 3-着色互斥 $D_4$ 正交旋转单纯形无缝拼接 + 三通道独立 `ch_hash = tile_ch` + 标量化 `dot` 双线性读取并叠 P0-5 防偏置包络回转密度域；`grain == 0.0` 惰性零分配，`Stage::release_caches` 接入 `Scheduler::release_caches` 落实 D-38 显存回收；③ `FilmStock` 维持 `format = 4`、`EditState` 维持 `format = 8`；`check` 38 册 141 项、`chain-check` 41 对 363 项全过（19 卷 `negative_granularity` ≤ `1.80%` / 7 尺度 ≤ `4.44%`、`direct_scan_shadow_grain` 纯黑 `L* = 0` 与 −3 EV 偏置 `0.0034 / 0.0068 ΔE00`、`cross_brand_granularity` 完整承接 Phase 3）；UX-06 18 组（含 Super 16）标准差差 `-0.29% .. +3.13%`（≤ `4%`）；集中刷新 16 张胶片链金样图（16 张输入/显示/导出金样图逐字节未变）；macOS Metal 与 Linux Docker lavapipe 双后端均 **`450/450`** 全过、`aarch64-apple-ios` 与双 `cargo deny` 全绿；性能详记于 [`docs/measurements/2026-11-27-phase4a-macos.md`](measurements/2026-11-27-phase4a-macos.md)（M1 Pro 换卷建表 `11.8–33.6 ms`、预烘焙 `0.82–1.70 ms`（64² 网格；预览和出图用的 128² / 256² 是 2.3–3.8 ms）、45 MP 出图 `329.2–437.5 ms`、拖负片交互 `p95 6.77–9.65 ms`、桌面 `--bench` 合计 `p95 5.03–11.50 ms`、内存趋势 `+0.000 MiB/min`，全面守住 D-40 与 PERF-03 红线）。
 >
 > **2026-11-27 审计后修正**（[审计报告](../audits/2026-11-27-image-quality-phase4a-audit.md)）：
 > - 颗粒原先每隔 384 μm 重复一次（单纯形边长是瓦片周期的两倍），三着色公式也写错了。现在边长改成 192 μm，着色改成 `(vx + vy) mod 3`，重刷 16 张金样图；
@@ -302,24 +302,24 @@
 | **已完成（2026-11-27）** | **Phase 4A**：物理毫米坐标晶体 / 染料云预计算瓦片颗粒（WGSL Compute Q14 `i32` SAT + 两级 `Rgba32Float` 预烘焙） | 维持 `format = 4`（34 份胶片包零改动） | 维持 `format = 8`（未新增编辑字段，v1–v8 无损兼容） | 集中刷新全部 16 张胶片链金样图（含彩负/直扫/反转/黑白/Phase 3）；16 张输入/显示/导出金样图逐字节未变 |
 | **Session 4B–4D** | **Phase 4 其余子项**：多层光晕 / 宽域光谱与 SSF / HDR（每项独立会话） | 按各子项规格逐项评审升版 | 按各子项规格逐项评审升版 | 每子项单独验收并记录测量基线 |
 
-> **若项目所有者决定先做 Phase 1 再做 D-39 黑白暗房**：只需在开工会话中将两者对调版本号，并在同一提交中更新本表与 `docs/specs/film-data.md`、`docs/architecture.md` 即可，确保任何时刻版本号单调递增、旧 `.spektrum` 无损迁移。
+> **若项目所有者决定先做 Phase 1 再做 D-39 黑白暗房**：只需在开工会话中将两者对调版本号，并在同一提交中更新本表与 `docs/specs/film-data.md`、`docs/architecture.md` 即可，确保任何时刻版本号单调递增、旧 `.komo` 无损迁移。
 
 ### 6.2 每个执行会话的标准收尾验收清单
 
 任意阶段（Phase 1–4）代码开发完成后，必须全部通过以下检查方可提交到本地并向项目所有者交付验收（按 AGENTS.md 自动提交，未经同意不推送）：
 
 1. **规格与文档同步**：更新对应 `docs/specs/*.md`、`docs/decisions.md`（若修订既有决定）、`docs/roadmap.md`（打勾并记录实测指标）与本计划对应阶段的完成小结；
-2. **三层数据校验**（动了胶片包或模型时）：`spektrum-digitize check` 与 `spektrum-digitize chain-check` 全绿且 `checks.toml` / `chain.toml` 为最新；
+2. **三层数据校验**（动了胶片包或模型时）：`komo-digitize check` 与 `komo-digitize chain-check` 全绿且 `checks.toml` / `chain.toml` 为最新；
 3. **代码格式与静态检查**：
    ```sh
    cargo fmt --all
    cargo clippy --workspace --all-targets --all-features -- -D warnings
    ```
-4. **双 GPU 后端全量测试**：macOS Metal 与 Linux Docker（lavapipe）均运行 `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 全绿；
+4. **双 GPU 后端全量测试**：macOS Metal 与 Linux Docker（lavapipe）均运行 `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 全绿；
 5. **跨端与许可证检查**：
    ```sh
-   cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings
+   cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings
    cargo deny check licenses bans sources
-   cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources
+   cargo deny --manifest-path crates/komo-core/Cargo.toml --config deny-core.toml check licenses bans sources
    ```
-6. **性能基准回归**：在基准机上跑 `cargo run --release -p spektrum-desktop --features bench -- --bench`，结果写入 `docs/measurements/`，确认守住 D-40 的 **60 Hz 硬底线（120 Hz 加分项）** 与 PERF-03（45 MP ≤ 2 s）。
+6. **性能基准回归**：在基准机上跑 `cargo run --release -p komo-desktop --features bench -- --bench`，结果写入 `docs/measurements/`，确认守住 D-40 的 **60 Hz 硬底线（120 Hz 加分项）** 与 PERF-03（45 MP ≤ 2 s）。

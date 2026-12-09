@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "fujichrome-velvia-100-af3202e"
@@ -13,7 +13,7 @@ url = "https://asset.fujifilm.com/master/emea/files/2020-10/2f3c7f90a0b0c6e605e8
 sha256 = "4c57a27b978311ca2ef819f2bf2d74c757639d27f9f0bd94e5f49c4b1c3d5902"
 retrieved = "2026-11-26"
 copyright = "Fuji Photo Film Co., Ltd.（手册末页 Ref. No. AF3-202E (EIGI-05.2-FG(HB)·5-1)）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）均为 PDF 矢量路径，刻度数字已转为轮廓路径，按实测网格线最小二乘拟合坐标框两端（bounds，最大残差 ≤ 0.68 点）。", "第 8 页图 19 标明 Diffuse RMS Granularity Value = 8（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture）。", "染料光谱密度（图 24）为分色曝光的黄、品、青三条峰值归一曲线（峰值 1.0）。"]
 
 [[figure]]

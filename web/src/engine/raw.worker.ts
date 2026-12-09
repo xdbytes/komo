@@ -1,5 +1,5 @@
 /**
- * 按需懒加载 RAW Worker（spektrum-web-raw.wasm ONLY，D-20 / D-42 / D-42 补充三）：
+ * 按需懒加载 RAW Worker（komo-web-raw.wasm ONLY，D-20 / D-42 / D-42 补充三）：
  * - 由 RawDecodePool 创建，`init` 时收到主线程编译好的 `WebAssembly.Module`（收不到就按 URL 加载）；
  * - 同一份脚本有三种用法：
  *   · 单 Worker：`decode` 整图解码（含高光恢复）；

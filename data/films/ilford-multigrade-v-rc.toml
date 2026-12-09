@@ -1,11 +1,11 @@
-# 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
+# 由 komo-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
 format = 4
 id = "ilford-multigrade-v-rc"
 kind = "bw_paper"
 name = "Ilford Multigrade V RC Deluxe"
 data_version = "2026-11-26"
-generated_by = "spektrum-digitize 0.1.0"
-license = "保留所有权利：数值由 Spektrum 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
+generated_by = "komo-digitize 0.1.0"
+license = "保留所有权利：数值由 Komo 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
 notes = [
     "号数曲线（胶片模型规格第 22.7 节）：手册滤镜 00、0、1、2、3、4、5 的七条特性曲线（横轴相对 lg 曝光，纵轴按反射漫射视觉密度理解），读出的折线原样；00 号记作 −1。引擎减去各条自己的最低点（纸基），按中灰（纸基以上 0.744727）对齐后在相邻两条之间按号数线性插值。",
     "影调：手册没有纸基或银像的光谱、色度数字，按中性输出（R = G = B，D-39 补充）。",

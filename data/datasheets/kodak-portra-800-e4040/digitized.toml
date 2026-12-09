@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "kodak-portra-800-e4040"
@@ -13,7 +13,7 @@ url = "https://www.kodakprofessional.com/sites/default/files/2025-07/e4040.pdf"
 sha256 = "13581198dffa01c5a2a38ab87d96a73cf2e2755b6514d55c65206fe621a60b5a"
 retrieved = "2026-11-23"
 copyright = "© 2025 Kodak Alaris Inc."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["只读按 EI 800 曝光的特性曲线；增感 1 挡、2 挡（EI 1600、3200）的两张没读。", "染料光谱密度只有中灰（虚线）和最小密度两条合成曲线，没有分开的青、品、黄。"]
 
 [[figure]]

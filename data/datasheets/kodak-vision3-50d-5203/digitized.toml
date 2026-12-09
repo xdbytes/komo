@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "kodak-vision3-50d-5203"
@@ -13,7 +13,7 @@ url = "https://www.kodak.com/content/products-brochures/Film/VISION3-50D-Color-N
 sha256 = "adf0dedd974323b4e5d53a54023cd72bc85f447f5f814eb7882774c145d10eeb"
 retrieved = "2026-11-26"
 copyright = "© Eastman Kodak Company, 2015"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["末页印 “Revised 7-15”。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。", "2022 年 3 月版（https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf，SHA-256 17abe14a…320d73）的同一批图是位图；逐点对照的结果在各曲线的 comparison 里。", "染料光谱密度的青、品、黄三条是峰值归一的（图里的 “D-mins subtracted”，同 250D）；另有中灰和最小密度（虚线）。", "第 3 页的 MTF 不读、不用，胶片包借 VISION3 250D 的 MTF（stocks.toml 的 mtf_template，项目所有者 2026-11-26 定）。读过一遍的结果：横轴是 1–700 c/mm（网格线 1、10、100 在 360.68、431.86、503.04 点，框右边正是 lg 700；刻度数字越往右越偏，要按框定标），和 2022 年版位图对照中位 0.4 像素；40 c/mm 处红 43.5%、绿 54.6%、蓝 46.7%，红/min(绿, 蓝) = 0.93，超过第二层校验的层序阈值 0.9；蓝层 20 c/mm 已降到 74%、70 c/mm 反而三层最高，pack 的散射 × DIR 模型要 DIR 增益约 1.45（σ 约 3 μm）才拟合得上，超出搜索上界 1.0。"]
 
 [[figure]]

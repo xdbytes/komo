@@ -1,13 +1,13 @@
 # 有哪些胶片包，每款用哪份手册、怎么处理（docs/specs/film-data.md 第 2 节）。手写。
 # 改了这里或 data/datasheets/ 以后重新生成胶片包：
-#   cargo run -p spektrum-digitize -- pack data/datasheets data/films
+#   cargo run -p komo-digitize -- pack data/datasheets data/films
 # 重新生成胶片包等于改输出，金样图跟着重新生成，提交说明写明原因（QA-04）。
 
 # ---------------------------------------------------------------------------
 # 洁净室可审计分档不对称 DIR 先验依据（修订 D-35，规格第 24.2 节）：
 #   依据 Hunt §15.5（乳剂纵深顺序蓝顶/绿中/[富士 CL]/红底：近邻耦合强于隔层、红行受抑克制护
 #   肤色、红→绿提纯暖色、绿→蓝净化草木绿）、Giorgianni & Madden 第 5–6 章及各官方手册产品
-#   定位建立四档先验矩阵；对角自抑制项一律写 0 并由 `spektrum-digitize pack` 按手册 1D MTF
+#   定位建立四档先验矩阵；对角自抑制项一律写 0 并由 `komo-digitize pack` 按手册 1D MTF
 #   独立拟合。DIR 释放量取归一化显影度 r = a（2026-12-05 撤回 Hill 非线性释放 dir_kappa、
 #   dir_gamma 及捐助层 kappa：手册没有出处，D-35 补充）。
 #

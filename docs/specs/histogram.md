@@ -2,8 +2,8 @@
 
 统计显示编码输出纹理（8 位 sRGB / Display P3）的 64 档 RGB 与亮度直方图及暗部/高光溢出标记。
 
-- 用途：供零拷贝上屏的 Web 端（`spektrum-web-render`）与移动端外壳（iOS / 鸿蒙 / 安卓）在 GPU 端直接完成统计，仅回读 1,040 字节缓冲即可绘制实时直方图，避免为了直方图将整张预览帧读回 CPU；2026-12-01 起桌面端（`crates/spektrum-desktop/src/preview/renderer.rs`）也改用本模块的 `GpuHistogram`，在读回预览帧的同一次提交里统计，三端同一份实现（D-37；AGENTS.md 双端平行同步）。
-- 代码：`crates/spektrum-core/src/histogram/`。参考实现 `reference.rs`，GPU 版本 `histogram.wgsl` + `gpu.rs`，测试 `tests.rs`。
+- 用途：供零拷贝上屏的 Web 端（`komo-web-render`）与移动端外壳（iOS / 鸿蒙 / 安卓）在 GPU 端直接完成统计，仅回读 1,040 字节缓冲即可绘制实时直方图，避免为了直方图将整张预览帧读回 CPU；2026-12-01 起桌面端（`crates/komo-desktop/src/preview/renderer.rs`）也改用本模块的 `GpuHistogram`，在读回预览帧的同一次提交里统计，三端同一份实现（D-37；AGENTS.md 双端平行同步）。
+- 代码：`crates/komo-core/src/histogram/`。参考实现 `reference.rs`，GPU 版本 `histogram.wgsl` + `gpu.rs`，测试 `tests.rs`。
 - 版本：v1（2026-11-25，iOS-M0）。
 
 ## 1. 输入与输出

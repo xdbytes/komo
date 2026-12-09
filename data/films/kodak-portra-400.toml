@@ -1,12 +1,12 @@
-# 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
+# 由 komo-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
 format = 4
 id = "kodak-portra-400"
 kind = "negative"
 name = "Kodak Portra 400"
 recommended_paper = "kodak-supra-endura"
 data_version = "2026-12-05"
-generated_by = "spektrum-digitize 0.1.0"
-license = "保留所有权利：数值由 Spektrum 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
+generated_by = "komo-digitize 0.1.0"
+license = "保留所有权利：数值由 Komo 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
 notes = [
     "染料：手册只有中灰和最小密度，按胶片模型规格第 12.1、24.1 节带 C-41 有色成色剂（橘色色罩）副吸收抵消拆分（修订 D-31）：从 dmin 提取底雾 D_fog = 0.189 与红橙/黄成色剂包络，联合模板 kodak-vision3-250d-5207（H-1-5207t 2015-07）波数平移 青 +22.6 nm、品 +2.6 nm、黄 +5.3 nm 与中灰消耗系数 θ_C = 0.176、θ_M = 0.080；在 400–700 nm 中灰拟合均方根 0.017，按比例分配原料并扣除消耗色罩（700 nm 原料分配系数 青 0.993、品 0.993、黄 0.993），保证中灰严格守恒；之后峰值归一。",
     "空间效果（胶片模型规格第 19.2–19.3 节，D-35）：由手册 MTF 离线拟合 Frieser 指数散射半径 [4.48, 3.36, 2.77] μm、Nelson 高斯化学扩散 [53.0, 27.0, 36.9] μm 与增益 [0.153, 0.293, 0.155]（拟合 RMSE 红 1.79%、绿 1.67%、蓝 2.27%）。",

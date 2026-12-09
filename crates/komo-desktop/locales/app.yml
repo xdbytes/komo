@@ -1,0 +1,3182 @@
+_version: 2
+# Komo 桌面版的界面文字（UX-08）。写法和 gpui-kit 自己的语言文件相同：一条文字下中英写在一起。
+# - 键按用途分组，描述意图，不描述字面（编码规范“Interface language”）。
+# - %{name} 是占位符，代码里用 t!("键", name = 值) 填。
+# - 完整的句子带句号；按钮、菜单、标签不带。省略号用 “…” 一个字符。
+# - 引擎（komo-core）和第三方库给的出错细节原样放进 %{detail}，不在这里翻译。
+
+menu:
+  app_about:
+    zh-CN: 关于 Komo
+    en: About Komo
+    ko: Komo 정보
+    ru: О программе Komo
+    de: Über Komo
+    es: Acerca de Komo
+    ja: Komo について
+  app_settings:
+    zh-CN: 设置…
+    en: Settings…
+    ko: 설정…
+    ru: Настройки…
+    de: Einstellungen…
+    es: Ajustes…
+    ja: 設定…
+  app_quit:
+    zh-CN: 退出 Komo
+    en: Quit Komo
+    ko: Komo 종료
+    ru: Завершить Komo
+    de: Komo beenden
+    es: Salir de Komo
+    ja: Komo を終了
+  file:
+    zh-CN: 文件
+    en: File
+    ko: 파일
+    ru: Файл
+    de: Datei
+    es: Archivo
+    ja: ファイル
+  edit:
+    zh-CN: 编辑
+    en: Edit
+    ko: 편집
+    ru: Правка
+    de: Bearbeiten
+    es: Edición
+    ja: 編集
+  view:
+    zh-CN: 视图
+    en: View
+    ko: 보기
+    ru: Вид
+    de: Ansicht
+    es: Ver
+    ja: 表示
+
+command:
+  about:
+    zh-CN: 关于 Komo
+    en: About Komo
+    ko: Komo 정보
+    ru: О программе Komo
+    de: Über Komo
+    es: Acerca de Komo
+    ja: Komo について
+  website:
+    zh-CN: 官网
+    en: Website
+    ko: 공식 사이트
+    ru: Сайт
+    de: Website
+    es: Sitio web
+    ja: 公式サイト
+  visit_website:
+    zh-CN: 访问官网
+    en: Visit Website
+    ko: 공식 사이트 방문
+    ru: Открыть сайт
+    de: Website besuchen
+    es: Visitar sitio web
+    ja: 公式サイトを開く
+  website_tooltip:
+    zh-CN: 访问 Komo 官网（komocam.com）
+    en: Visit Komo website (komocam.com)
+    ko: Komo 공식 사이트 방문 (komocam.com)
+    ru: Открыть официальный сайт Komo (komocam.com)
+    de: Komo-Website besuchen (komocam.com)
+    es: Visitar el sitio oficial de Komo (komocam.com)
+    ja: Komo 公式サイトを開く（komocam.com）
+  settings:
+    zh-CN: 设置
+    en: Settings
+    ko: 설정
+    ru: Настройки
+    de: Einstellungen
+    es: Ajustes
+    ja: 設定
+  settings_tooltip:
+    zh-CN: 打开通用与外观设置
+    en: Open general and appearance settings
+    ko: 일반 및 외관 설정 열기
+    ru: Открыть общие настройки и настройки оформления
+    de: Allgemeine und Erscheinungsbild-Einstellungen öffnen
+    es: Abrir ajustes generales y de apariencia
+    ja: 一般設定と外観設定を開く
+  toggle_theme:
+    zh-CN: 切换浅色 / 深色主题
+    en: Toggle Silver / Titanium Theme
+    ko: Silver / Titanium 테마 전환
+    ru: Переключить тему Silver / Titanium
+    de: Design Silver / Titanium umschalten
+    es: Cambiar tema Silver / Titanium
+    ja: シルバー / チタニウムテーマを切り替え
+  toggle_theme_tooltip:
+    zh-CN: 切换银白浅色（Silver）与暗钛深色（Titanium）机身主题
+    en: Switch between Silver (Light) and Titanium (Dark) chassis themes
+    ko: Silver(라이트)와 Titanium(다크) 본체 테마 간 전환
+    ru: Переключение между светлой темой корпуса Silver и тёмной Titanium
+    de: Zwischen hellem Silver- und dunklem Titanium-Gehäusedesign wechseln
+    es: Alternar entre el chasis Silver (claro) y Titanium (oscuro)
+    ja: シルバー（ライト）とチタニウム（ダーク）のボディテーマを切り替え
+  toggle_sidebar:
+    zh-CN: 显示 / 隐藏胶片栏
+    en: Toggle Film Panel
+    ko: 필름 패널 표시 / 숨기기
+    ru: Показать / скрыть панель плёнок
+    de: Film-Panel ein-/ausblenden
+    es: Mostrar / ocultar panel de películas
+    ja: フィルムパネルを表示 / 非表示
+  toggle_filmstrip:
+    zh-CN: 显示 / 隐藏照片条
+    en: Toggle Filmstrip
+    ko: 필름스트립 표시 / 숨기기
+    ru: Показать / скрыть ленту снимков
+    de: Filmstreifen ein-/ausblenden
+    es: Mostrar / ocultar tira de fotos
+    ja: フィルムストリップを表示 / 非表示
+  toggle_inspector:
+    zh-CN: 显示 / 隐藏参数栏
+    en: Toggle Adjust Panel
+    ko: 조정 패널 표시 / 숨기기
+    ru: Показать / скрыть панель параметров
+    de: Anpassungspanel ein-/ausblenden
+    es: Mostrar / ocultar panel de ajustes
+    ja: 調整パネルを表示 / 非表示
+  open:
+    zh-CN: 打开文件…
+    en: Open File…
+    ko: 파일 열기…
+    ru: Открыть файл…
+    de: Datei öffnen…
+    es: Abrir archivo…
+    ja: ファイルを開く…
+  open_tooltip:
+    zh-CN: 打开一张照片文件
+    en: Open a photo file
+    ko: 사진 파일 열기
+    ru: Открыть файл фотографии
+    de: Eine Fotodatei öffnen
+    es: Abrir un archivo de foto
+    ja: 写真ファイルを開く
+  open_short:
+    zh-CN: 打开文件
+    en: Open File
+    ko: 파일 열기
+    ru: Открыть файл
+    de: Datei öffnen
+    es: Abrir archivo
+    ja: ファイルを開く
+  open_dialog_button:
+    zh-CN: 打开
+    en: Open
+    ko: 열기
+    ru: Открыть
+    de: Öffnen
+    es: Abrir
+    ja: 開く
+  export:
+    zh-CN: 导出…
+    en: Export…
+    ko: 내보내기…
+    ru: Экспорт…
+    de: Exportieren…
+    es: Exportar…
+    ja: 書き出し…
+  export_tooltip:
+    zh-CN: 导出成品图片
+    en: Export finished image
+    ko: 완성된 이미지 내보내기
+    ru: Экспортировать готовое изображение
+    de: Fertiges Bild exportieren
+    es: Exportar imagen final
+    ja: 仕上がり画像を書き出す
+  undo:
+    zh-CN: 撤销
+    en: Undo
+    ko: 실행 취소
+    ru: Отменить
+    de: Rückgängig
+    es: Deshacer
+    ja: 取り消す
+  redo:
+    zh-CN: 重做
+    en: Redo
+    ko: 다시 실행
+    ru: Повторить
+    de: Wiederholen
+    es: Rehacer
+    ja: やり直す
+  copy_settings_tooltip:
+    zh-CN: 拷贝这张照片的参数，可粘贴到别的照片
+    en: Copy this photo’s settings to paste onto another
+    ko: 이 사진의 설정을 복사하여 다른 사진에 붙여넣기
+    ru: Скопировать параметры этого снимка для вставки в другой
+    de: Einstellungen dieses Fotos kopieren, um sie auf ein anderes anzuwenden
+    es: Copiar los ajustes de esta foto para pegarlos en otra
+    ja: この写真の設定をコピーして別の写真に貼り付け可能にします
+  paste_settings_tooltip:
+    zh-CN: 把拷贝的参数套用到这张照片
+    en: Apply the copied settings to this photo
+    ko: 복사한 설정을 이 사진에 적용
+    ru: Применить скопированные параметры к этому снимку
+    de: Kopierte Einstellungen auf dieses Foto anwenden
+    es: Aplicar los ajustes copiados a esta foto
+    ja: コピーした設定をこの写真に適用します
+  copy_settings:
+    zh-CN: 拷贝参数
+    en: Copy Settings
+    ko: 설정 복사
+    ru: Копировать параметры
+    de: Einstellungen kopieren
+    es: Copiar ajustes
+    ja: 設定をコピー
+  paste_settings:
+    zh-CN: 粘贴参数
+    en: Paste Settings
+    ko: 설정 붙여넣기
+    ru: Вставить параметры
+    de: Einstellungen einfügen
+    es: Pegar ajustes
+    ja: 設定を貼り付け
+  reset_all:
+    zh-CN: 全部复位
+    en: Reset All
+    ko: 모두 초기화
+    ru: Сбросить всё
+    de: Alle zurücksetzen
+    es: Restablecer todo
+    ja: すべてリセット
+  reset_all_tooltip:
+    zh-CN: 复位胶片、印放与效果至默认值，保留当前照片的测光基准曝光
+    en: Reset film, print, and effects to defaults while keeping metered exposure
+    ko: 측광된 기준 노출은 유지하고 필름, 인화 및 효과를 기본값으로 초기화
+    ru: Сбросить плёнку, печать и эффекты к значениям по умолчанию, сохранив замеренную экспозицию
+    de: Film, Abzug und Effekte auf Standardwerte zurücksetzen, gemessene Belichtung beibehalten
+    es: Restablece película, copiado y efectos a sus valores predeterminados manteniendo la exposición medida
+    ja: 測光された基準露出を維持したまま、フィルム・プリント・効果を初期値にリセット
+  prev_photo:
+    zh-CN: 上一张照片
+    en: Previous Photo
+    ko: 이전 사진
+    ru: Предыдущее фото
+    de: Vorheriges Foto
+    es: Foto anterior
+    ja: 前の写真
+  next_photo:
+    zh-CN: 下一张照片
+    en: Next Photo
+    ko: 다음 사진
+    ru: Следующее фото
+    de: Nächstes Foto
+    es: Foto siguiente
+    ja: 次の写真
+  zoom_fit:
+    zh-CN: 适应窗口
+    en: Fit to Window
+    ko: 창에 맞추기
+    ru: По размеру окна
+    de: An Fenster anpassen
+    es: Ajustar a la ventana
+    ja: ウィンドウに合わせる
+  zoom_fit_short:
+    zh-CN: 适应
+    en: Fit
+    ko: 맞춤
+    ru: Вписать
+    de: Einpassen
+    es: Ajustar
+    ja: 全体
+  zoom_100:
+    zh-CN: "100%"
+    en: "100%"
+    ko: "100%"
+    ru: "100%"
+    de: "100%"
+    es: "100%"
+    ja: "100%"
+  zoom_toggle_menu:
+    zh-CN: 适应 / 100% 视图
+    en: Fit / 100% View
+    ko: 맞춤 / 100% 보기
+    ru: Вписать / 100%
+    de: Einpassen / 100%-Ansicht
+    es: Ajustar / Vista 100%
+    ja: 全体 / 100% 表示
+  zoom_toggle_tooltip:
+    zh-CN: 切换适应视口与 100% 视图（Z）
+    en: Toggle fit and 100% zoom (Z)
+    ko: 화면 맞춤과 100% 확대 전환 (Z)
+    ru: Переключить между вписыванием и масштабом 100% (Z)
+    de: Zwischen Einpassen und 100%-Zoom umschalten (Z)
+    es: Alternar entre ajustar y zoom al 100% (Z)
+    ja: 全体表示と 100% 表示を切り替え（Z）
+  zoom_in:
+    zh-CN: 放大
+    en: Zoom In
+    ko: 확대
+    ru: Увеличить
+    de: Vergrößern
+    es: Acercar
+    ja: 拡大
+  zoom_out:
+    zh-CN: 缩小
+    en: Zoom Out
+    ko: 축소
+    ru: Уменьшить
+    de: Verkleinern
+    es: Alejar
+    ja: 縮小
+  toggle_all_panels:
+    zh-CN: 收起 / 恢复全部面板
+    en: Toggle All Panels
+    ko: 모든 패널 접기 / 복원
+    ru: Свернуть / восстановить все панели
+    de: Alle Panels ein-/ausblenden
+    es: Mostrar / ocultar todos los paneles
+    ja: すべてのパネルを収納 / 復元
+  cycle_mat_tooltip:
+    zh-CN: 照片衬底：%{mat}（点击切换）
+    en: "Photo mat: %{mat} (click to cycle)"
+    ko: "사진 배경 매트: %{mat} (클릭하여 전환)"
+    ru: "Подложка снимка: %{mat} (нажмите для переключения)"
+    de: "Foto-Hintergrund: %{mat} (klicken zum Wechseln)"
+    es: "Fondo de foto: %{mat} (clic para cambiar)"
+    ja: "写真マット：%{mat}（クリックで切り替え）"
+  preview:
+    zh-CN: 预览
+    en: Preview
+    ko: 미리보기
+    ru: Предпросмотр
+    de: Vorschau
+    es: Vista previa
+    ja: プレビュー
+  compare_original:
+    zh-CN: 原图
+    en: Original
+    ko: 원본
+    ru: Оригинал
+    de: Original
+    es: Original
+    ja: 元画像
+  compare_original_locked:
+    zh-CN: 原图 · 已锁定
+    en: Original · Locked
+    ko: 원본 · 잠금됨
+    ru: Оригинал · Зафиксировано
+    de: Original · Gesperrt
+    es: Original · Bloqueado
+    ja: 元画像 · 固定中
+  compare_original_tooltip:
+    zh-CN: 按住按钮或 \ 键瞬时查看匹配曝光的原图；按 Y 键锁定 / 解除原图对比
+    en: Hold button or \ key to peek exposure-matched original; press Y to toggle original view
+    ko: "버튼 또는 \\ 키를 누르고 있으면 노출이 맞춰진 원본을 일시적으로 봅니다. Y 키로 원본 보기를 잠금/해제합니다"
+    ru: "Удерживайте кнопку или клавишу \\ для просмотра оригинала с выровненной экспозицией; нажмите Y для фиксации"
+    de: "Taste oder \\ gedrückt halten für belichtungsangepasstes Original; Y zum Fixieren/Lösen drücken"
+    es: "Mantén pulsado el botón o la tecla \\ para ver el original con exposición igualada; pulsa Y para fijar/soltar"
+    ja: "ボタンまたは \\ キーを長押しで露出合わせ済みの元画像を一時表示、Y キーで固定 / 解除"
+  reset_section:
+    zh-CN: 复位此分组
+    en: Reset section
+    ko: 이 섹션 초기화
+    ru: Сбросить раздел
+    de: Bereich zurücksetzen
+    es: Restablecer sección
+    ja: このセクションをリセット
+  cancel:
+    zh-CN: 取消
+    en: Cancel
+    ko: 취소
+    ru: Отмена
+    de: Abbrechen
+    es: Cancelar
+    ja: キャンセル
+  close:
+    zh-CN: 关闭
+    en: Close
+    ko: 닫기
+    ru: Закрыть
+    de: Schließen
+    es: Cerrar
+    ja: 閉じる
+
+editor:
+  brand_tagline:
+    zh-CN: 光谱胶片暗房
+    en: Spectral Film Darkroom
+    ko: 스펙트럼 필름 암실
+    ru: Спектральная плёночная фотолаборатория
+    de: Spektrale Film-Dunkelkammer
+    es: Cuarto oscuro espectral de película
+    ja: スペクトルフィルム暗室
+  empty_title:
+    zh-CN: 欢迎使用 Komo
+    en: Welcome to Komo
+    ko: Komo에 오신 것을 환영합니다
+    ru: Добро пожаловать в Komo
+    de: Willkommen bei Komo
+    es: Bienvenido a Komo
+    ja: Komo へようこそ
+  empty_hint:
+    zh-CN: 支持打开或拖入 RAW（DNG、CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF）、TIFF、JPEG 和 PNG。
+    en: Open or drop RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG, and PNG files.
+    ko: RAW(DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG, PNG 파일을 열거나 끌어다 놓으세요.
+    ru: Откройте или перетащите файлы RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG и PNG.
+    de: Öffnen Sie RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG und PNG oder ziehen Sie sie hierher.
+    es: Abre o arrastra archivos RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG y PNG.
+    ja: RAW（DNG、CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF）、TIFF、JPEG、PNG を開くかドロップしてください。
+  recent_files:
+    zh-CN: 最近打开
+    en: Recent Photos
+    ko: 최근 연 사진
+    ru: Недавние фото
+    de: Zuletzt geöffnet
+    es: Fotos recientes
+    ja: 最近開いた写真
+  opening:
+    zh-CN: 正在打开“%{name}”…
+    en: Opening “%{name}”…
+    ko: "“%{name}” 여는 중…"
+    ru: "Открытие «%{name}»…"
+    de: "„%{name}“ wird geöffnet…"
+    es: "Abriendo «%{name}»…"
+    ja: "「%{name}」を開いています…"
+  eight_bit_notice:
+    zh-CN: 8 位图片（已含相机色调，模拟画质不如 RAW）
+    en: 8-bit image (camera tone baked in; RAW recommended)
+    ko: "8비트 이미지 (카메라 톤이 이미 적용됨; RAW 권장)"
+    ru: "8-битное изображение (встроена тональность камеры; рекомендуется RAW)"
+    de: "8-Bit-Bild (Kameraton bereits eingebrannt; RAW empfohlen)"
+    es: Imagen de 8 bits (tono de cámara ya aplicado; se recomienda RAW)
+    ja: "8ビット画像（カメラの階調が適用済みのため RAW を推奨）"
+  assumed_srgb:
+    zh-CN: 没有嵌入色彩配置，按 sRGB 处理
+    en: No embedded color profile, treated as sRGB
+    ko: 포함된 색상 프로파일이 없어 sRGB로 처리됨
+    ru: Нет встроенного цветового профиля, используется sRGB
+    de: Kein eingebettetes Farbprofil, als sRGB behandelt
+    es: Sin perfil de color incrustado, tratado como sRGB
+    ja: 埋め込みカラープロファイルがないため sRGB として処理
+  assumed_d65:
+    zh-CN: 没有拍摄时的白平衡，按 D65 处理
+    en: No as-shot white balance, treated as D65
+    ko: 촬영 시 화이트 밸런스가 없어 D65로 처리됨
+    ru: Нет баланса белого съёмки, используется D65
+    de: Kein Aufnahme-Weißabgleich, als D65 behandelt
+    es: Sin balance de blancos de captura, tratado como D65
+    ja: 撮影時のホワイトバランスがないため D65 として処理
+  not_saved:
+    zh-CN: 参数不会保存
+    en: Changes won’t be saved
+    ko: 변경 사항이 저장되지 않음
+    ru: Изменения не сохраняются
+    de: Änderungen werden nicht gespeichert
+    es: Los cambios no se guardarán
+    ja: 設定は保存されません
+  open_failed_title:
+    zh-CN: 打不开“%{name}”
+    en: Couldn’t open “%{name}”
+    ko: "“%{name}”을(를) 열 수 없음"
+    ru: "Не удалось открыть «%{name}»"
+    de: "„%{name}“ konnte nicht geöffnet werden"
+    es: "No se pudo abrir «%{name}»"
+    ja: "「%{name}」を開けませんでした"
+  missing_film_data_title:
+    zh-CN: 缺少胶片数据
+    en: Film data missing
+    ko: 필름 데이터 누락
+    ru: Отсутствуют данные плёнки
+    de: Filmdaten fehlen
+    es: Faltan datos de película
+    ja: フィルムデータが見つかりません
+  missing_film_data:
+    zh-CN: 找不到 %{ids} 的数据，先用默认的胶片和相纸显示。参数里的设置原样保留。
+    en: No data for %{ids}. Showing the default film and paper for now; the saved settings are kept as they are.
+    ko: "%{ids}의 데이터를 찾을 수 없어 기본 필름과 인화지로 표시합니다. 저장된 설정은 그대로 유지됩니다."
+    ru: "Не найдены данные для %{ids}. Временно используются плёнка и бумага по умолчанию; сохранённые настройки не изменены."
+    de: "Keine Daten für %{ids} gefunden. Vorübergehend werden Standardfilm und -papier angezeigt; gespeicherte Einstellungen bleiben erhalten."
+    es: "No hay datos para %{ids}. Se muestra la película y el papel predeterminados por ahora; los ajustes guardados se conservan tal cual."
+    ja: "%{ids} のデータが見つからないため、既定のフィルムと印画紙で表示します。保存済みの設定はそのまま保持されます。"
+  load_failed_title:
+    zh-CN: 参数没有读进来
+    en: Settings weren’t loaded
+    ko: 설정을 불러오지 못함
+    ru: Не удалось загрузить параметры
+    de: Einstellungen konnten nicht geladen werden
+    es: No se cargaron los ajustes
+    ja: 設定を読み込めませんでした
+  load_failed:
+    zh-CN: "%{reason}参数从默认值开始，这次的修改不会保存，也不会覆盖它。"
+    en: "%{reason} Starting from default settings. Changes won’t be saved, and the file won’t be overwritten."
+    ko: "%{reason} 기본 설정으로 시작합니다. 이번 수정 사항은 저장되지 않으며 기존 파일을 덮어쓰지 않습니다."
+    ru: "%{reason} Загружены значения по умолчанию. Изменения не сохранятся, и файл не будет перезаписан."
+    de: "%{reason} Es wird mit den Standardeinstellungen gestartet. Änderungen werden nicht gespeichert und die Datei wird nicht überschrieben."
+    es: "%{reason} Se inicia con valores predeterminados. Los cambios no se guardarán ni se sobrescribirá el archivo."
+    ja: "%{reason} 初期設定から開始します。今回の変更は保存されず、既存ファイルも上書きされません。"
+  save_failed_title:
+    zh-CN: 参数存不下来
+    en: Couldn’t save settings
+    ko: 설정을 저장할 수 없음
+    ru: Не удалось сохранить параметры
+    de: Einstellungen konnten nicht gespeichert werden
+    es: No se pudieron guardar los ajustes
+    ja: 設定を保存できませんでした
+  save_failed:
+    zh-CN: "%{reason}修改只留在这次打开的照片里。"
+    en: "%{reason} Your changes are kept only while this photo is open."
+    ko: "%{reason} 변경 사항은 이 사진이 열려 있는 동안에만 유지됩니다."
+    ru: "%{reason} Изменения сохранятся только пока открыт этот снимок."
+    de: "%{reason} Ihre Änderungen bleiben nur erhalten, solange dieses Foto geöffnet ist."
+    es: "%{reason} Los cambios solo se mantendrán mientras esta foto permanezca abierta."
+    ja: "%{reason} 変更はこの写真を開いている間のみ保持されます。"
+  reset_done:
+    zh-CN: 已复位至默认参数。
+    en: Reset to default settings.
+    ko: 기본 설정으로 초기화되었습니다.
+    ru: Сброшено к параметрам по умолчанию.
+    de: Auf Standardeinstellungen zurückgesetzt.
+    es: Restablecido a los ajustes predeterminados.
+    ja: 初期設定にリセットしました。
+
+histogram:
+  empty:
+    zh-CN: 直方图
+    en: Histogram
+    ko: 히스토그램
+    ru: Гистограмма
+    de: Histogramm
+    es: Histograma
+    ja: ヒストグラム
+  shadow_clip_active:
+    zh-CN: 暗部存在溢出（0 码值）
+    en: Shadow clipping detected (code 0)
+    ko: 암부 클리핑 감지됨 (코드 0)
+    ru: Обнаружена отсечка теней (код 0)
+    de: Tiefen-Clipping erkannt (Wert 0)
+    es: Recorte de sombras detectado (código 0)
+    ja: シャドウの黒つぶれあり（コード 0）
+  shadow_clip_idle:
+    zh-CN: 暗部无溢出
+    en: No shadow clipping
+    ko: 암부 클리핑 없음
+    ru: Нет отсечки теней
+    de: Kein Tiefen-Clipping
+    es: Sin recorte de sombras
+    ja: シャドウの黒つぶれなし
+  highlight_clip_active:
+    zh-CN: 高光存在溢出（255 码值）
+    en: Highlight clipping detected (code 255)
+    ko: 하이라이트 클리핑 감지됨 (코드 255)
+    ru: Обнаружена отсечка светов (код 255)
+    de: Lichter-Clipping erkannt (Wert 255)
+    es: Recorte de altas luces detectado (código 255)
+    ja: ハイライトの白飛びあり（コード 255）
+  highlight_clip_idle:
+    zh-CN: 高光无溢出
+    en: No highlight clipping
+    ko: 하이라이트 클리핑 없음
+    ru: Нет отсечки светов
+    de: Kein Lichter-Clipping
+    es: Sin recorte de altas luces
+    ja: ハイライトの白飛びなし
+
+inspector:
+  cinema_tag:
+    zh-CN: 电影
+    en: CINE
+    ko: 시네
+    ru: КИНО
+    de: CINE
+    es: CINE
+    ja: シネマ
+  cinema_tooltip:
+    zh-CN: "%{name} · 电影胶片"
+    en: "%{name} · Motion picture film"
+    ko: "%{name} · 영화용 필름"
+    ru: "%{name} · Киноплёнка"
+    de: "%{name} · Kinofilm"
+    es: "%{name} · Película de cine"
+    ja: "%{name} · 映画用フィルム"
+  tab_stocks:
+    zh-CN: 胶片
+    en: Film
+    ko: 필름
+    ru: Плёнка
+    de: Film
+    es: Película
+    ja: フィルム
+  stock_filter_negative:
+    zh-CN: 负片
+    en: C-41
+    ko: 네거티브
+    ru: Негатив
+    de: C-41
+    es: C-41
+    ja: ネガ
+  stock_filter_reversal:
+    zh-CN: 正片
+    en: E-6
+    ko: 리버설
+    ru: Слайд
+    de: E-6
+    es: E-6
+    ja: リバーサル
+  stock_filter_bw:
+    zh-CN: 黑白
+    en: B&W
+    ko: 흑백
+    ru: Ч/Б
+    de: S/W
+    es: B/N
+    ja: モノクロ
+  paper_locked_tooltip:
+    zh-CN: 已手动锁定相纸，切换负片保持不变；点击解锁并恢复自动匹配
+    en: Paper is manually locked when switching negatives; click to unlock and restore auto-matching
+    ko: 인화지가 수동으로 잠겨 있어 네거티브 전환 시에도 유지됩니다. 클릭하여 잠금을 해제하고 자동 매칭을 복원합니다
+    ru: Бумага зафиксирована вручную и не меняется при смене негатива; нажмите, чтобы разблокировать и вернуть автоподбор
+    de: Papier ist manuell gesperrt und bleibt beim Filmwechsel unverändert; zum Entsperren und Wiederherstellen der automatischen Zuordnung klicken
+    es: El papel está bloqueado manualmente al cambiar de negativo; haz clic para desbloquear y restaurar la selección automática
+    ja: 印画紙が手動固定されており、ネガ切り替え時も維持されます。クリックで固定解除し自動マッチングに戻します
+  paper_unlocked_toast:
+    zh-CN: 已解锁相纸，恢复按负片自动匹配。
+    en: Paper unlocked; auto-matching restored.
+    ko: 인화지 잠금이 해제되어 네거티브별 자동 매칭으로 복원되었습니다.
+    ru: Бумага разблокирована; восстановлен автоподбор по негативу.
+    de: Papier entsperrt; automatische Zuordnung wiederhergestellt.
+    es: Papel desbloqueado; selección automática restaurada.
+    ja: 印画紙の固定を解除し、ネガに応じた自動マッチングに戻しました。
+  tab_adjust:
+    zh-CN: 参数
+    en: Adjust
+    ko: 조정
+    ru: Параметры
+    de: Anpassen
+    es: Ajustar
+    ja: 調整
+  negative:
+    zh-CN: 负片
+    en: Negative
+    ko: 네거티브
+    ru: Негатив
+    de: Negativ
+    es: Negativo
+    ja: ネガ
+  reversal:
+    zh-CN: 正片
+    en: Reversal
+    ko: 리버설
+    ru: Слайд
+    de: Diafilm
+    es: Diapositiva
+    ja: リバーサル
+  color_negative:
+    zh-CN: 负片
+    en: Negative
+    ko: 네거티브
+    ru: Негатив
+    de: Negativ
+    es: Negativo
+    ja: ネガ
+  color_reversal:
+    zh-CN: 彩色正片
+    en: Color Reversal
+    ko: 컬러 리버설
+    ru: Цветной слайд
+    de: Farbdiafilm
+    es: Diapositiva en color
+    ja: カラーリバーサル
+  print:
+    zh-CN: 印放
+    en: Print
+    ko: 인화
+    ru: Печать
+    de: Abzug
+    es: Copiado
+    ja: プリント
+  print_medium:
+    zh-CN: 相纸
+    en: Paper
+    ko: 인화지
+    ru: Бумага
+    de: Papier
+    es: Papel
+    ja: 印画紙
+  direct_neg_scan:
+    zh-CN: 底片直扫
+    en: Direct Scan
+    ko: 필름 직스캔
+    ru: Прямой скан
+    de: Direktscan
+    es: Escaneo directo
+    ja: ネガダイレクトスキャン
+  darkroom_media:
+    zh-CN: 暗房相纸与电影正片
+    en: Darkroom Papers & Print Film
+    ko: 암실 인화지 및 영화용 프린트 필름
+    ru: Фотобумага и позитивная киноплёнка
+    de: "Dunkelkammerpapier & Kopierfilm"
+    es: Papeles de cuarto oscuro y película positiva
+    ja: 暗室印画紙・映画用プリントフィルム
+  direct_neg_scan_standard_short:
+    zh-CN: 标准
+    en: Standard
+    ko: 표준
+    ru: Стандарт
+    de: Standard
+    es: Estándar
+    ja: 標準
+  direct_neg_scan_soft_short:
+    zh-CN: 柔顺
+    en: Soft
+    ko: 소프트
+    ru: Мягкий
+    de: Weich
+    es: Suave
+    ja: ソフト
+  direct_neg_scan_standard_full:
+    zh-CN: 底片直扫（标准）
+    en: Direct Scan (Standard)
+    ko: 필름 직스캔 (표준)
+    ru: Прямой скан (Стандарт)
+    de: Direktscan (Standard)
+    es: Escaneo directo (Estándar)
+    ja: ネガダイレクトスキャン（標準）
+  direct_neg_scan_soft_full:
+    zh-CN: 底片直扫（柔顺）
+    en: Direct Scan (Soft)
+    ko: 필름 직스캔 (소프트)
+    ru: Прямой скан (Мягкий)
+    de: Direktscan (Weich)
+    es: Escaneo directo (Suave)
+    ja: ネガダイレクトスキャン（ソフト）
+  direct_neg_scan_standard_tooltip:
+    zh-CN: 底片直扫（标准）：窄带透射读取 + 去串色 + 确定性 Grade-2 S 曲线与黑点补偿，黑位沉实、色彩通透
+    en: "Direct Scan (Standard): narrowband transmission scan, dye unmix, deterministic Grade-2 S-curve with black-point compensation for deep blacks and crisp color"
+    ko: "필름 직스캔(표준): 협대역 투과 스캔 + 염료 혼색 보정 + 결정론적 Grade-2 S 커브 및 블랙포인트 보정으로 깊은 블랙과 선명한 색감 구현"
+    ru: "Прямой скан (Стандарт): узкополосное считывание на просвет, разделение красителей и детерминированная S-кривая Grade-2 с компенсацией чёрной точки для глубокого чёрного и чистых цветов"
+    de: "Direktscan (Standard): Schmalband-Durchlichtscan, Farbstoffentmischung und deterministische Grade-2-S-Kurve mit Schwarzpunktkompensation für tiefes Schwarz und klare Farben"
+    es: "Escaneo directo (Estándar): lectura de transmisión de banda estrecha, separación de tintes y curva S determinista Grado 2 con compensación de punto negro para negros profundos y color limpio"
+    ja: ネガダイレクトスキャン（標準）：狭帯域透過読み取り＋色素分離＋決定論的 Grade-2 S字カーブと黒点補正により、締まった黒と澄んだ発色を実現
+  direct_neg_scan_soft_tooltip:
+    zh-CN: 底片直扫（柔顺）：较温和的确定性曲线（Γ = 1.75），保留更多暗部与高光宽容度，适合大光比场景或后期微调
+    en: "Direct Scan (Soft): gentler deterministic curve (Γ = 1.75) preserving extra shadow and highlight latitude for high-contrast scenes"
+    ko: "필름 직스캔(소프트): 완만한 결정론적 커브(Γ = 1.75)로 암부와 하이라이트 관용도를 더 넓게 유지해 고대비 장면이나 후속 보정에 적합"
+    ru: "Прямой скан (Мягкий): более плавная детерминированная кривая (Γ = 1.75), сохраняющая больше деталей в тенях и светах для контрастных сцен"
+    de: "Direktscan (Weich): Sanftere deterministische Kurve (Γ = 1.75), die mehr Zeichnung in Tiefen und Lichtern für kontrastreiche Szenen bewahrt"
+    es: "Escaneo directo (Suave): curva determinista más suave (Γ = 1.75) que conserva mayor latitud en sombras y altas luces para escenas de alto contraste"
+    ja: ネガダイレクトスキャン（ソフト）：穏やかな決定論的カーブ（Γ = 1.75）でシャドウとハイライトのラティチュードを広く保ち、明暗差の大きいシーンに最適
+  direct_scan_badge:
+    zh-CN: 正片直扫
+    en: Direct Scan
+    ko: 슬라이드 직스캔
+    ru: Прямой скан
+    de: Direktscan
+    es: Escaneo directo
+    ja: リバーサル直スキャン
+  reversal_print_notice:
+    zh-CN: 彩色正片（反转片）冲洗后直接透射扫描，不经过放大机印放与滤色。切换回负片将自动恢复此前的印放参数。
+    en: Color reversal (slide) film is direct-scanned after development without optical printing or filtration. Switching back to a negative restores your print settings.
+    ko: 컬러 리버설(슬라이드) 필름은 현상 후 확대기 인화나 색필터 없이 직접 투과 스캔합니다. 네거티브로 돌아가면 이전 인화 설정이 자동으로 복원됩니다.
+    ru: Цветная обращаемая (слайдовая) плёнка после проявки сканируется напрямую на просвет без оптической печати и фильтрации. При возврате к негативу прежние параметры печати восстановятся автоматически.
+    de: Farbdiafilm (Umkehrfilm) wird nach der Entwicklung ohne optische Vergrößerung oder Filterung direkt gescannt. Beim Wechsel zurück zu einem Negativ werden Ihre Abzugseinstellungen automatisch wiederhergestellt.
+    es: La película reversible en color (diapositiva) se escanea directamente tras el revelado, sin copiado óptico ni filtración. Al volver a un negativo se restaurarán tus ajustes de copiado.
+    ja: カラーリバーサル（スライド）フィルムは現像後に引き伸ばしプリントやフィルター補正を行わず直接透過スキャンされます。ネガに戻すと以前のプリント設定が自動復元されます。
+  bw_negative:
+    zh-CN: 黑白负片
+    en: B&W Negative
+    ko: 흑백 네거티브
+    ru: Ч/Б негатив
+    de: S/W-Negativ
+    es: Negativo B/N
+    ja: モノクロネガ
+  bw_negative_section:
+    zh-CN: 黑白负片
+    en: B&W Negative
+    ko: 흑백 네거티브
+    ru: Ч/Б негатив
+    de: S/W-Negativ
+    es: Negativo B/N
+    ja: モノクロネガ
+  bw_paper:
+    zh-CN: 黑白相纸
+    en: B&W Paper
+    ko: 흑백 인화지
+    ru: Ч/Б фотобумага
+    de: S/W-Papier
+    es: Papel B/N
+    ja: モノクロ印画紙
+  bw_grade:
+    zh-CN: 反差号数
+    en: Grade
+    ko: 대비 호수
+    ru: Градация
+    de: Gradation
+    es: Grado
+    ja: 号数
+  bw_grade_full:
+    zh-CN: 黑白相纸反差号数
+    en: B&W paper contrast grade
+    ko: 흑백 인화지 대비 호수
+    ru: Градация контраста Ч/Б бумаги
+    de: Kontrastgradation des S/W-Papiers
+    es: Grado de contraste del papel B/N
+    ja: モノクロ印画紙のコントラスト号数
+  bw_grade_tooltip:
+    zh-CN: Ilford MULTIGRADE 的滤镜号数：00 最软、5 最硬，半号一档。换号数时中灰的亮度不变（相当于暗房里换号数后重新试条）。双击复位到 2 号。
+    en: Ilford MULTIGRADE filter grade, from 00 (softest) to 5 (hardest) in half grades. Changing grade keeps the mid-gray brightness (like re-testing after a grade change in the darkroom). Double-click to reset to grade 2.
+    ko: "Ilford MULTIGRADE 필터 호수: 00(가장 부드러움)부터 5(가장 강함)까지 0.5호 단위로 조절합니다. 호수를 바꿔도 중간 회색 밝기는 유지됩니다(암실에서 호수 변경 후 테스트 스트립을 다시 잡는 것과 동일). 더블 클릭하여 2호로 초기화."
+    ru: "Номер фильтра Ilford MULTIGRADE: от 00 (самый мягкий) до 5 (самый жёсткий) с шагом полградации. При смене градации яркость среднего серого сохраняется (как при повторной пробе в фотолаборатории). Двойной клик сбрасывает на 2."
+    de: Ilford MULTIGRADE-Filtergradation von 00 (am weichsten) bis 5 (am härtesten) in halben Stufen. Die Mittelgrau-Helligkeit bleibt erhalten (wie ein neuer Probestreifen nach Gradationswechsel). Doppelklick setzt auf Gradation 2 zurück.
+    es: Grado de filtro Ilford MULTIGRADE, de 00 (más suave) a 5 (más duro) en medios grados. Al cambiar el grado se mantiene la luminosidad del gris medio (como rehacer una tira de prueba en el cuarto oscuro). Doble clic para restablecer a grado 2.
+    ja: Ilford MULTIGRADE のフィルター号数：00（最軟調）〜 5（最硬調）まで半号刻み。号数を変えてもミドルグレーの明るさは維持されます（暗室で号数変更後にテストストリップをやり直すのと同じ）。ダブルクリックで 2 号にリセット。
+  grade_soft:
+    zh-CN: 软
+    en: Soft
+    ko: 연조
+    ru: Мягко
+    de: Weich
+    es: Suave
+    ja: 軟調
+  grade_hard:
+    zh-CN: 硬
+    en: Hard
+    ko: 경조
+    ru: Жёстко
+    de: Hart
+    es: Duro
+    ja: 硬調
+  paper_with_grade:
+    zh-CN: "%{paper}（%{grade} 号）"
+    en: "%{paper} (grade %{grade})"
+    ko: "%{paper} (%{grade}호)"
+    ru: "%{paper} (градация %{grade})"
+    de: "%{paper} (Gradation %{grade})"
+    es: "%{paper} (grado %{grade})"
+    ja: "%{paper}（%{grade} 号）"
+  paper_with_surface:
+    zh-CN: "%{paper} · %{surface}"
+    en: "%{paper} · %{surface}"
+    ko: "%{paper} · %{surface}"
+    ru: "%{paper} · %{surface}"
+    de: "%{paper} · %{surface}"
+    es: "%{paper} · %{surface}"
+    ja: "%{paper} · %{surface}"
+  paper_with_grade_surface:
+    zh-CN: "%{paper}（%{grade} 号 · %{surface}）"
+    en: "%{paper} (grade %{grade}, %{surface})"
+    ko: "%{paper} (%{grade}호 · %{surface})"
+    ru: "%{paper} (градация %{grade}, %{surface})"
+    de: "%{paper} (Gradation %{grade}, %{surface})"
+    es: "%{paper} (grado %{grade}, %{surface})"
+    ja: "%{paper}（%{grade} 号 · %{surface}）"
+  print_surface:
+    zh-CN: 纸面
+    en: Surface
+    ko: 표면 질감
+    ru: Поверхность
+    de: Oberfläche
+    es: Superficie
+    ja: 紙面
+  print_surface_tooltip:
+    zh-CN: 实体相纸的表面反射特性（在 L5 扫纸表内吸收，零运行期开销）：仅反射相纸生效，电影正片与底片直扫不适用。双击复位为纯净
+    en: "Physical surface reflectance of reflective photo paper (baked into the L5 scan LUT with zero runtime cost). Hidden for print film and direct scan. Double-click to reset to Clean"
+    ko: 반사형 인화지의 물리적 표면 반사 특성(L5 스캔 LUT에 반영되어 실행 부하 없음). 영화용 프린트 필름과 직스캔에는 적용되지 않습니다. 더블 클릭하여 순수로 초기화
+    ru: Физическое отражение поверхности фотобумаги (встроено в таблицу L5 без нагрузки на производительность). Не применяется к позитивной киноплёнке и прямому скану. Двойной клик сбрасывает на «Чистая»
+    de: Physikalische Oberflächenreflexion von Reflexions-Fotopapier (ohne Laufzeitkosten in die L5-Scan-LUT eingerechnet). Nicht verfügbar für Kopierfilm und Direktscan. Doppelklick setzt auf Rein zurück
+    es: Reflectancia física de la superficie del papel fotográfico (integrada en la LUT L5 sin coste de rendimiento). Oculto para película positiva y escaneo directo. Doble clic para restablecer a Limpio
+    ja: 反射型印画紙の物理的な表面反射特性（L5 スキャン LUT に組み込まれ実行時コストゼロ）。映画用プリントフィルムとダイレクトスキャンでは非適用。ダブルクリックでピュアにリセット
+  surface_clean:
+    zh-CN: 纯净
+    en: Clean
+    ko: 순수
+    ru: Чистая
+    de: Rein
+    es: Limpio
+    ja: ピュア
+  surface_clean_tooltip:
+    zh-CN: 纯净（默认）：100% 理想纸基白，0% 表面眩光，黑位最深
+    en: "Clean (default): 100% ideal paper base, 0% surface flare, deepest blacks"
+    ko: "순수(기본값): 이상적 지백도 100%, 표면 반사광 0%, 가장 깊은 블랙"
+    ru: "Чистая (по умолчанию): 100% идеальная белизна основы, 0% поверхностных бликов, максимально глубокий чёрный"
+    de: "Rein (Standard): 100 % ideales Papierweiß, 0 % Oberflächenstreulicht, tiefstes Schwarz"
+    es: "Limpio (predeterminado): 100% blanco ideal de base, 0% reflejo superficial, negros más profundos"
+    ja: ピュア（既定）：理想紙白 100%、表面フレア 0%、最も深い黒
+  surface_glossy:
+    zh-CN: 光泽
+    en: Glossy
+    ko: 유광
+    ru: Глянцевая
+    de: Glänzend
+    es: Brillante
+    ja: 光沢
+  surface_glossy_tooltip:
+    zh-CN: 光泽相纸：98.5% 纸基白，0.5% 第一表面漫反射眩光
+    en: "Glossy paper: 98.5% paper base reflectance, 0.5% first-surface diffuse flare"
+    ko: "유광 인화지: 지백 반사율 98.5%, 1차 표면 확산 반사광 0.5%"
+    ru: "Глянцевая бумага: отражение основы 98,5%, диффузный блик первой поверхности 0,5%"
+    de: "Glanzpapier: 98,5 % Papierweiß-Reflexion, 0,5 % diffuses Oberflächenstreulicht"
+    es: "Papel brillante: 98,5% reflectancia de base, 0,5% reflejo difuso superficial"
+    ja: 光沢印画紙：紙白反射率 98.5%、第一表面拡散フレア 0.5%
+  surface_lustre:
+    zh-CN: 绒面
+    en: Lustre
+    ko: 반유광
+    ru: Полуматовая
+    de: Seidenmatt
+    es: Satinado
+    ja: 絹目
+  surface_lustre_tooltip:
+    zh-CN: 绒面相纸：97% 纸基白，1.2% 第一表面漫反射眩光，暗部温和柔化
+    en: "Lustre paper: 97% paper base reflectance, 1.2% first-surface diffuse flare, gently softened blacks"
+    ko: "반유광 인화지: 지백 반사율 97%, 1차 표면 확산 반사광 1.2%, 암부가 부드럽게 완화됨"
+    ru: "Полуматовая бумага: отражение основы 97%, диффузный блик первой поверхности 1,2%, мягко смягчённые тени"
+    de: "Seidenmattpapier: 97 % Papierweiß-Reflexion, 1,2 % diffuses Oberflächenstreulicht, sanft gemilderte Tiefen"
+    es: "Papel satinado: 97% reflectancia de base, 1,2% reflejo difuso superficial, negros suavemente atenuados"
+    ja: 絹目印画紙：紙白反射率 97%、第一表面拡散フレア 1.2%、シャドウが穏やかに和らぐ質感
+  surface_matte:
+    zh-CN: 哑光
+    en: Matte
+    ko: 무광
+    ru: Матовая
+    de: Matt
+    es: Mate
+    ja: マット
+  surface_matte_tooltip:
+    zh-CN: 哑光相纸：95% 纸基白，2.5% 第一表面漫反射眩光，柔和抬黑的画册质感
+    en: "Matte paper: 95% paper base reflectance, 2.5% first-surface diffuse flare, lifted art-book blacks"
+    ko: "무광 인화지: 지백 반사율 95%, 1차 표면 확산 반사광 2.5%, 부드럽게 들린 블랙의 화보집 질감"
+    ru: "Матовая бумага: отражение основы 95%, диффузный блик первой поверхности 2,5%, приподнятый чёрный в стиле фотокниги"
+    de: "Mattpapier: 95 % Papierweiß-Reflexion, 2,5 % diffuses Oberflächenstreulicht, leicht angehobenes Schwarz wie im Bildband"
+    es: "Papel mate: 95% reflectancia de base, 2,5% reflejo difuso superficial, negros suavemente levantados de libro de arte"
+    ja: マット印画紙：紙白反射率 95%、第一表面拡散フレア 2.5%、黒が柔らかく浮く写真集の質感
+  border:
+    zh-CN: 边框
+    en: Border
+    ko: 프레임
+    ru: Рамка
+    de: Rahmen
+    es: Marco
+    ja: フレーム
+  border_style:
+    zh-CN: 样式
+    en: Style
+    ko: 스타일
+    ru: Стиль
+    de: Stil
+    es: Estilo
+    ja: スタイル
+  border_style_tooltip:
+    zh-CN: 外扩胶片与暗房实体边框（100% 保留原图构图不裁切；双击复位为无边框）
+    en: "Outer film and darkroom borders (preserves 100% of the image without cropping; double-click to reset)"
+    ko: 외곽 필름 및 암실 프레임(원본 구도를 100% 유지하며 크롭하지 않음; 더블 클릭하여 초기화)
+    ru: Внешняя рамка плёнки и фотолаборатории (сохраняет 100% кадра без обрезки; двойной клик сбрасывает)
+    de: Äußerer Film- und Dunkelkammerrahmen (erhält 100 % des Bildes ohne Beschnitt; Doppelklick setzt zurück)
+    es: Marco exterior de película y cuarto oscuro (conserva el 100% de la imagen sin recortar; doble clic para restablecer)
+    ja: 外側拡張フィルム＆暗室フレーム（元画像を 100% トリミングせず保持、ダブルクリックでリセット）
+  border_none:
+    zh-CN: 无
+    en: None
+    ko: 없음
+    ru: Нет
+    de: Ohne
+    es: Sin
+    ja: なし
+  border_none_tooltip:
+    zh-CN: 不添加胶片边框
+    en: No border
+    ko: 프레임 없음
+    ru: Без рамки
+    de: Kein Rahmen
+    es: Sin marco
+    ja: フレームなし
+  border_strip_135_tooltip:
+    zh-CN: 135 胶片双排 8 齿孔片边、原厂边缘印字、帧号与 DX 光学条码
+    en: 135 film strip with dual-row 8-sprocket holes, stock edge markings, frame numbers, and DX barcode
+    ko: 135 필름 양면 8 퍼포레이션, 필름 가장자리 인쇄, 프레임 번호 및 DX 광학 바코드
+    ru: Плёнка 135 с двухрядной 8-перфорацией, краевыми надписями, номерами кадров и DX-кодом
+    de: 135-Filmstreifen mit zweireihiger 8-fach-Perforation, Randbeschriftung, Bildnummern und DX-Code
+    es: Tira de película 135 con doble fila de 8 perforaciones, marcas laterales, números de fotograma y código DX
+    ja: 135 フィルム両側 8 パーフォレーション・エッジ印字・フレーム番号・DX バーコード
+  border_strip_120_tooltip:
+    zh-CN: 120 中画幅无齿孔窄黑片边、双 V 片窗缺口、定位圆点与居中帧号
+    en: 120 medium-format sprocketless film edge with dual V-notches, positioning dots, and centered frame number
+    ko: 120 중형 무퍼포레이션 필름 테두리, 더블 V 노치, 위치 점 및 중앙 프레임 번호
+    ru: Среднеформатная плёнка 120 без перфорации с двойными V-вырезами, точками и номером кадра
+    de: 120-Mittelformat-Filmsteg ohne Perforation mit doppelter V-Kerbe, Positionspunkten und Bildnummer
+    es: Borde de película 120 de formato medio sin perforaciones, doble muesca en V, puntos guía y número central
+    ja: 120 中判ノンパーフォレーション・ダブル V ノッチ・位置決めドット・中央フレーム番号
+  border_strip_super16_tooltip:
+    zh-CN: Super 16 单排电影齿孔片边、圆角摄影机片门与竖排 Keykode 边码
+    en: Super 16 single-perf cinema film strip with rounded camera gate and vertical Keykode edge markings
+    ko: Super 16 단면 시네마 퍼포레이션, 라운드 카메라 게이트 및 세로 Keykode 인쇄
+    ru: Киноплёнка Super 16 с односторонней перфорацией, скруглённым кадровым окном и кодом Keykode
+    de: Super-16-Kinofilmstreifen mit einseitiger Perforation, gerundetem Bildfenster und vertikalem Keykode
+    es: Película de cine Super 16 con perforación unilateral, ventanilla redondeada y código Keykode vertical
+    ja: Super 16 片側シネマパーフォレーション・角丸カメラゲート・縦組 Keykode 印字
+  border_carrier:
+    zh-CN: 片夹
+    en: Carrier
+    ko: 캐리어
+    ru: Рамка
+    de: Bühne
+    es: Negativo
+    ja: キャリア
+  border_carrier_tooltip:
+    zh-CN: 暗房放大机手工锉边负片夹黑边（自然毛边与光学微柔羽化）
+    en: Filed darkroom enlarger carrier black border with organic edges
+    ko: 암실 확대기 네거티브 캐리어 블랙 보더(자연스러운 거친 테두리와 부드러운 페더링)
+    ru: Чёрная рамка прижимного держателя увеличителя с мягким неровным краем
+    de: Gefeilter Dunkelkammer-Negativbühnenrahmen mit organischer Kante
+    es: Marco negro de portanegativos limado en cuarto oscuro con bordes orgánicos
+    ja: 暗室引き伸ばし機ネガキャリアの黒縁（手仕上げの自然な毛羽立ちと柔らかなフェザリング）
+  border_paper:
+    zh-CN: 相纸
+    en: Paper
+    ko: 인화지
+    ru: Бумага
+    de: Papier
+    es: Papel
+    ja: 印画紙
+  border_paper_tooltip:
+    zh-CN: 暗房画廊相纸留白（纤维纸基微纹与视觉重心底边，可选叠内细黑边）
+    en: Gallery photo paper mat with subtle fiber texture and optional inner black rebate
+    ko: 갤러리 인화지 여백(섬유 질감과 시각적 하단 무게감, 내부 검은 테두리 선택 가능)
+    ru: Галерейное паспарту фотобумаги с текстурой волокон и опциональной тонкой чёрной каймой
+    de: Galerie-Fotopapierrand mit feiner Faserstruktur und optionalem schwarzem Innenrand
+    es: Margen de papel fotográfico de galería con textura fibrosa y borde negro interior opcional
+    ja: ギャラリー印画紙マット（繊維の微細質感と視覚重心バランス、細い黒縁の重ね掛け対応）
+  border_slide:
+    zh-CN: 幻灯
+    en: Slide
+    ko: 슬라이드
+    ru: Слайд
+    de: Dia
+    es: Diapo
+    ja: スライド
+  border_slide_tooltip:
+    zh-CN: 反转片硬卡纸幻灯片装裱框（45° 斜切卡纸斜面、片窗投影与油墨编号）
+    en: Cardboard slide mount with 45-degree beveled window and stamped frame number
+    ko: 리버설 필름 슬라이드 마운트(45° 경사 창과 압인 프레임 번호)
+    ru: Картонная слайд-рамка со скошенным окном 45° и штампом номера кадра
+    de: Karton-Diarahmen mit 45°-Schrägschnittfenster und gestempelter Bildnummer
+    es: Montura de diapositiva de cartón con bisel de 45° y número estampado
+    ja: リバーサル用スライドマウント（45° ベベル窓とスタンプ印字フレーム番号）
+  border_width:
+    zh-CN: 宽度
+    en: Width
+    ko: 너비
+    ru: Ширина
+    de: Breite
+    es: Ancho
+    ja: 幅
+  border_width_full:
+    zh-CN: 边框宽度
+    en: Border width
+    ko: 프레임 너비
+    ru: Ширина рамки
+    de: Rahmenbreite
+    es: Ancho del marco
+    ja: フレーム幅
+  border_width_tooltip:
+    zh-CN: 边框宽度倍率（0.50–2.00，双击复位为 1.00；胶片片边按物理胶片比例锁定）
+    en: "Border width multiplier (0.50–2.00, double-click to reset; film strip uses fixed physical proportions)"
+    ko: 프레임 너비 배율(0.50–2.00, 더블 클릭 시 1.00 초기화; 필름 베이스는 물리 비율 고정)
+    ru: Множитель ширины рамки (0,50–2,00, двойной клик сбрасывает на 1,00; у плёнки пропорции фиксированы)
+    de: Rahmenbreiten-Faktor (0,50–2,00, Doppelklick setzt auf 1,00 zurück; Filmstreifen nutzt feste Proportionen)
+    es: Multiplicador de ancho del marco (0,50–2,00, doble clic restablece a 1,00; la tira usa proporciones físicas fijas)
+    ja: フレーム幅倍率（0.50–2.00、ダブルクリックで 1.00 にリセット。フィルムは物理比率固定）
+  border_narrow:
+    zh-CN: 窄
+    en: Narrow
+    ko: 좁게
+    ru: Узкая
+    de: Schmal
+    es: Estrecho
+    ja: 狭く
+  border_wide:
+    zh-CN: 宽
+    en: Wide
+    ko: 넓게
+    ru: Широкая
+    de: Breit
+    es: Ancho
+    ja: 広く
+  border_paper_tone:
+    zh-CN: 纸色
+    en: Paper tone
+    ko: 용지 색상
+    ru: Тон бумаги
+    de: Papierton
+    es: Tono de papel
+    ja: 紙色
+  border_paper_tone_tooltip:
+    zh-CN: 相纸留白的纸基色调（暖白、纯白或暗房深炭黑；双击复位为暖白）
+    en: Paper mat tone (Warm white, White, or Darkroom black; double-click to reset)
+    ko: 인화지 여백 색상(따뜻한 백색, 순백, 암실 블랙; 더블 클릭하여 초기화)
+    ru: Оттенок фотобумаги (тёплый белый, белый или чёрный; двойной клик сбрасывает)
+    de: Ton des Papierrands (Warmweiß, Weiß oder Schwarz; Doppelklick setzt zurück)
+    es: Tono del papel (Blanco cálido, Blanco o Negro; doble clic para restablecer)
+    ja: 印画紙マットの紙基色（ウォーム白・ホワイト・暗室ブラック、ダブルクリックでリセット）
+  border_tone_warm:
+    zh-CN: 暖白
+    en: Warm
+    ko: 웜화이트
+    ru: Тёплый
+    de: Warm
+    es: Cálido
+    ja: 暖白
+  border_tone_warm_tooltip:
+    zh-CN: 经典 Baryta 纤维暖白相纸（94% 反射率微暖纸基）
+    en: Classic warm fiber baryta paper base
+    ko: 클래식 웜톤 바리타 섬유 인화지
+    ru: Классическая тёплая баритовая фотобумага
+    de: Klassisches warmweißes Baryt-Faserpapier
+    es: Papel baritado de fibra blanco cálido clásico
+    ja: クラシックなバライタ繊維の暖白紙基
+  border_tone_white:
+    zh-CN: 纯白
+    en: White
+    ko: 화이트
+    ru: Белый
+    de: Weiß
+    es: Blanco
+    ja: 純白
+  border_tone_white_tooltip:
+    zh-CN: 中性洁白相纸纸基
+    en: Neutral clean white photo paper base
+    ko: 중성 순백 인화지
+    ru: Нейтральная белая фотобумага
+    de: Neutralweißes Fotopapier
+    es: Papel fotográfico blanco neutro
+    ja: ニュートラルな白の印画紙
+  border_tone_black:
+    zh-CN: 暗黑
+    en: Black
+    ko: 블랙
+    ru: Чёрный
+    de: Schwarz
+    es: Negro
+    ja: 黒
+  border_tone_black_tooltip:
+    zh-CN: 暗房深炭黑装裱卡纸
+    en: Darkroom charcoal black mat board
+    ko: 암실 차콜 블랙 매트 보드
+    ru: Тёмный угольно-чёрный картон
+    de: Dunkelkammer-Anthrazit-Passepartout
+    es: Paspartú negro carbón de cuarto oscuro
+    ja: 暗室チャコールブラックの台紙
+  border_inner_black:
+    zh-CN: 内黑边
+    en: Inner rebate
+    ko: 내부 흑선
+    ru: Чёрная кайма
+    de: Innenrand
+    es: Borde negro
+    ja: 内黒縁
+  border_inner_black_tooltip:
+    zh-CN: 在相纸白边内侧叠加经典的暗房手工锉边细黑线
+    en: Add a classic filed darkroom black rebate inside the paper mat
+    ko: 인화지 여백 안쪽에 클래식한 암실 네거티브 캐리어 흑선을 추가합니다
+    ru: Добавить классическую тонкую чёрную кайму внутри поля бумаги
+    de: Klassischen gefeilten schwarzen Innenrand innerhalb des Papierrands hinzufügen
+    es: Añade un fino borde negro clásico de cuarto oscuro dentro del margen de papel
+    ja: 印画紙余白の内側にクラシックな暗室手仕上げの細い黒縁を重ねます
+  border_off:
+    zh-CN: "关"
+    en: "Off"
+    ko: "끔"
+    ru: "Выкл"
+    de: "Aus"
+    es: "No"
+    ja: "オフ"
+  border_on:
+    zh-CN: "开"
+    en: "On"
+    ko: "켬"
+    ru: "Вкл"
+    de: "An"
+    es: "Sí"
+    ja: "オン"
+  lens_filter:
+    zh-CN: 镜头滤镜
+    en: Lens Filter
+    ko: 렌즈 필터
+    ru: Светофильтр
+    de: Objektivfilter
+    es: Filtro de lente
+    ja: レンズフィルター
+  lens_filter_tooltip:
+    zh-CN: 黑白摄影的镜头色滤镜（Kodak WRATTEN 2 的光谱曲线）。按挂上滤镜以后的光测光：中灰亮度不变，彩色物体按滤镜透过的光谱拉开明暗。双击复位到无滤镜。
+    en: Color lens filters for black-and-white photography (Kodak WRATTEN 2 spectral curves). Metered through the filter, mid-gray stays the same while colored subjects get lighter or darker by what the filter passes. Double-click to remove the filter.
+    ko: 흑백 사진용 컬러 렌즈 필터(Kodak WRATTEN 2 스펙트럼 곡선). 필터를 통과한 빛으로 측광하므로 중간 회색 밝기는 유지되며, 유채색 피사체는 필터 투과율에 따라 명암이 갈립니다. 더블 클릭하여 필터 해제.
+    ru: "Цветные светофильтры для Ч/Б съёмки (спектральные кривые Kodak WRATTEN 2). Замер выполняется через фильтр: яркость среднего серого не меняется, а цветные объекты светлеют или темнеют согласно пропусканию фильтра. Двойной клик снимает фильтр."
+    de: "Farb-Objektivfilter für Schwarzweißfotografie (Spektralkurven Kodak WRATTEN 2). Belichtungsmessung durch den Filter: Mittelgrau bleibt konstant, farbige Motive werden je nach Filterdurchlass heller oder dunkler. Doppelklick entfernt den Filter."
+    es: Filtros de color para fotografía en blanco y negro (curvas espectrales Kodak WRATTEN 2). Medido a través del filtro, el gris medio se mantiene mientras los sujetos de color se aclaran u oscurecen según la transmisión del filtro. Doble clic para quitar el filtro.
+    ja: モノクロ撮影用のカラーレンズフィルター（Kodak WRATTEN 2 分光透過曲線）。フィルター装着後の光で測光するためミドルグレーの明るさは変わらず、有彩色の被写体が透過特性に応じて明暗差を生みます。ダブルクリックで解除。
+  lens_none:
+    zh-CN: 无
+    en: "Off"
+    ko: 없음
+    ru: Нет
+    de: Aus
+    es: "No"
+    ja: なし
+  lens_none_tooltip:
+    zh-CN: 不加滤镜
+    en: No filter
+    ko: 필터 없음
+    ru: Без фильтра
+    de: Kein Filter
+    es: Sin filtro
+    ja: フィルターなし
+  lens_yellow:
+    zh-CN: 黄
+    en: "Y"
+    ko: 황
+    ru: Ж
+    de: G
+    es: Am
+    ja: 黄
+  lens_yellow_tooltip:
+    zh-CN: 黄镜（Kodak WRATTEN 2 No. 8）：适度压暗蓝天，云层更清楚
+    en: "Yellow (Kodak WRATTEN 2 No. 8): moderately darkens blue sky, brings out clouds"
+    ko: "황색 필터(Kodak WRATTEN 2 No. 8): 푸른 하늘을 적당히 어둡게 하여 구름을 돋보이게 함"
+    ru: "Жёлтый (Kodak WRATTEN 2 No. 8): умеренно притемняет синее небо и выделяет облака"
+    de: "Gelb (Kodak WRATTEN 2 Nr. 8): dunkelt blauen Himmel mäßig ab und hebt Wolken hervor"
+    es: "Amarillo (Kodak WRATTEN 2 N.º 8): oscurece moderadamente el cielo azul y resalta las nubes"
+    ja: イエロー（Kodak WRATTEN 2 No. 8）：青空を適度に落とし、雲の立体感を引き立てます
+  lens_orange:
+    zh-CN: 橙
+    en: "O"
+    ko: 주황
+    ru: О
+    de: O
+    es: Na
+    ja: 橙
+  lens_orange_tooltip:
+    zh-CN: 橙镜（Kodak WRATTEN 2 No. 21）：明显压暗蓝天，肤色更亮、更通透
+    en: "Orange (Kodak WRATTEN 2 No. 21): strongly darkens blue sky, lightens skin tones"
+    ko: "주황색 필터(Kodak WRATTEN 2 No. 21): 푸른 하늘을 뚜렷하게 어둡게 하고 피부 톤을 밝고 매끄럽게 함"
+    ru: "Оранжевый (Kodak WRATTEN 2 No. 21): заметно затемняет синее небо, осветляет оттенки кожи"
+    de: "Orange (Kodak WRATTEN 2 Nr. 21): dunkelt blauen Himmel deutlich ab und hellt Hauttöne auf"
+    es: "Naranja (Kodak WRATTEN 2 N.º 21): oscurece notablemente el cielo azul y aclara los tonos de piel"
+    ja: オレンジ（Kodak WRATTEN 2 No. 21）：青空をしっかり落とし、肌色を明るく抜けよく仕上げます
+  lens_red:
+    zh-CN: 红
+    en: "R"
+    ko: 적
+    ru: К
+    de: R
+    es: Ro
+    ja: 赤
+  lens_red_tooltip:
+    zh-CN: 红镜（Kodak WRATTEN 2 No. 25）：蓝天几乎压成黑色，风光更戏剧化，红色物体变亮
+    en: "Red (Kodak WRATTEN 2 No. 25): turns blue sky nearly black for dramatic landscapes, lightens reds"
+    ko: "적색 필터(Kodak WRATTEN 2 No. 25): 푸른 하늘을 거의 검은색으로 눌러 극적인 풍경을 만들고 붉은 피사체를 밝게 함"
+    ru: "Красный (Kodak WRATTEN 2 No. 25): делает синее небо почти чёрным для драматичных пейзажей, осветляет красные тона"
+    de: "Rot (Kodak WRATTEN 2 Nr. 25): färbt blauen Himmel fast schwarz für dramatische Landschaften, hellt Rottöne auf"
+    es: "Rojo (Kodak WRATTEN 2 N.º 25): oscurece el cielo azul casi a negro para paisajes dramáticos y aclara los rojos"
+    ja: レッド（Kodak WRATTEN 2 No. 25）：青空をほぼ黒く落としてドラマチックな風景にし、赤い被写体を明るくします
+  lens_green:
+    zh-CN: 绿
+    en: "G"
+    ko: 녹
+    ru: З
+    de: Gr
+    es: Ve
+    ja: 緑
+  lens_green_tooltip:
+    zh-CN: 绿镜（Kodak WRATTEN 2 No. 58）：树叶变亮，肤色和红色变暗
+    en: "Green (Kodak WRATTEN 2 No. 58): lightens foliage, darkens skin tones and reds"
+    ko: "녹색 필터(Kodak WRATTEN 2 No. 58): 나뭇잎을 밝게 표현하고 피부 톤과 붉은색을 어둡게 함"
+    ru: "Зелёный (Kodak WRATTEN 2 No. 58): осветляет листву, притемняет кожу и красные оттенки"
+    de: "Grün (Kodak WRATTEN 2 Nr. 58): hellt Blattwerk auf, dunkelt Hauttöne und Rottöne ab"
+    es: "Verde (Kodak WRATTEN 2 N.º 58): aclara el follaje y oscurece los tonos de piel y los rojos"
+    ja: グリーン（Kodak WRATTEN 2 No. 58）：新緑や葉を明るくし、肌色や赤を落ち着かせます
+  reset_hint:
+    zh-CN: 双击标签或滑块复位；按住 Alt/Option 拖动精调
+    en: Double-click label or slider to reset; hold Alt/Option to fine-tune
+    ko: 라벨이나 슬라이더를 더블 클릭하여 초기화; Alt/Option을 누른 채 드래그하여 미세 조정
+    ru: Двойной клик по подписи или ползунку сбрасывает значение; удерживайте Alt/Option для точной подстройки
+    de: Doppelklick auf Bezeichnung oder Regler zum Zurücksetzen; Alt/Option halten zum Feinjustieren
+    es: Doble clic en la etiqueta o deslizador para restablecer; mantén Alt/Option para ajuste fino
+    ja: ラベルまたはスライダーをダブルクリックでリセット、Alt/Option を押しながらドラッグで微調整
+  frame:
+    zh-CN: 画幅
+    en: Format
+    ko: 판형
+    ru: Формат
+    de: Format
+    es: Formato
+    ja: フォーマット
+  frame_tooltip:
+    zh-CN: 照片的长边对应多大的底片：画幅越小，颗粒和光晕在画面里越粗；双击复位为 135
+    en: "Negative size along the photo’s long edge: a smaller format makes grain and halation coarser in the picture; double-click to reset to 135"
+    ko: "사진의 긴 변에 해당하는 필름 크기: 판형이 작을수록 화면에서 그레인과 할레이션이 더 굵게 나타납니다. 더블 클릭하여 135로 초기화"
+    ru: "Размер кадра плёнки по длинной стороне снимка: чем меньше формат, тем крупнее зерно и ореол в кадре; двойной клик сбрасывает на 135"
+    de: "Negativgröße entlang der langen Bildkante: Je kleiner das Format, desto gröber wirken Körnung und Lichthof; Doppelklick setzt auf 135 zurück"
+    es: "Tamaño del negativo en el lado largo de la foto: un formato menor hace el grano y la halación más gruesos; doble clic para restablecer a 135"
+    ja: 写真の長辺に相当するフィルムサイズ：フォーマットが小さいほど粒子とハレーションが粗く大きく見えます。ダブルクリックで 135 にリセット
+  frame_super16:
+    zh-CN: Super 16（16 mm 电影卷），长边 12.35 mm
+    en: Super 16 (16 mm cine film), 12.35 mm long edge
+    ko: Super 16 (16mm 영화 필름), 긴 변 12.35 mm
+    ru: Super 16 (16 мм киноплёнка), длинная сторона 12,35 мм
+    de: Super 16 (16-mm-Kinofilm), 12,35 mm lange Kante
+    es: Super 16 (película de cine de 16 mm), lado largo 12,35 mm
+    ja: Super 16（16 mm シネフィルム）、長辺 12.35 mm
+  frame_half_label:
+    zh-CN: 半格
+    en: Half
+    ko: 하프
+    ru: Полукадр
+    de: Halb
+    es: Medio
+    ja: ハーフ
+  frame_half:
+    zh-CN: 135 的半格 18×24，长边 24 mm
+    en: 135 half-frame 18×24, 24 mm long edge
+    ko: "135 하프 프레임 18×24, 긴 변 24 mm"
+    ru: "135 полукадр 18×24, длинная сторона 24 мм"
+    de: "135 Halbformat 18×24, 24 mm lange Kante"
+    es: "135 medio formato 18×24, lado largo 24 mm"
+    ja: "135 ハーフ判 18×24、長辺 24 mm"
+  frame_135:
+    zh-CN: 135，长边 36 mm
+    en: 135, 36 mm long edge
+    ko: "135, 긴 변 36 mm"
+    ru: "135, длинная сторона 36 мм"
+    de: "135, 36 mm lange Kante"
+    es: "135, lado largo 36 mm"
+    ja: "135、長辺 36 mm"
+  frame_6x6:
+    zh-CN: 120 的 6×4.5 和 6×6，长边 56 mm
+    en: 120 6×4.5 and 6×6, 56 mm long edge
+    ko: "120 6×4.5 및 6×6, 긴 변 56 mm"
+    ru: "120 6×4,5 и 6×6, длинная сторона 56 мм"
+    de: "120 6×4,5 und 6×6, 56 mm lange Kante"
+    es: "120 6×4,5 y 6×6, lado largo 56 mm"
+    ja: "120 6×4.5・6×6、長辺 56 mm"
+  frame_6x7:
+    zh-CN: 120 的 6×7，长边 69 mm
+    en: 120 6×7, 69 mm long edge
+    ko: "120 6×7, 긴 변 69 mm"
+    ru: "120 6×7, длинная сторона 69 мм"
+    de: "120 6×7, 69 mm lange Kante"
+    es: "120 6×7, lado largo 69 mm"
+    ja: "120 6×7、長辺 69 mm"
+  frame_6x9:
+    zh-CN: 120 的 6×9，长边 82.6 mm
+    en: 120 6×9, 82.6 mm long edge
+    ko: "120 6×9, 긴 변 82.6 mm"
+    ru: "120 6×9, длинная сторона 82,6 мм"
+    de: "120 6×9, 82,6 mm lange Kante"
+    es: "120 6×9, lado largo 82,6 mm"
+    ja: "120 6×9、長辺 82.6 mm"
+  negative_exposure:
+    zh-CN: 负片曝光
+    en: Negative Exposure
+    ko: 네거티브 노출
+    ru: Экспозиция негатива
+    de: Negativbelichtung
+    es: Exposición del negativo
+    ja: ネガ露出
+  reversal_exposure:
+    zh-CN: 正片曝光
+    en: Reversal Exposure
+    ko: 리버설 노출
+    ru: Экспозиция слайда
+    de: Diabelichtung
+    es: Exposición de diapositiva
+    ja: リバーサル露出
+  temperature:
+    zh-CN: 色温
+    en: Temperature
+    ko: 색온도
+    ru: Температура
+    de: Temperatur
+    es: Temperatura
+    ja: 色温度
+  temperature_full:
+    zh-CN: 入片前色温
+    en: White balance temperature
+    ko: 화이트 밸런스 색온도
+    ru: Цветовая температура баланса белого
+    de: Weißabgleich-Farbtemperatur
+    es: Temperatura de balance de blancos
+    ja: ホワイトバランス色温度
+  temperature_tooltip:
+    zh-CN: 入片前的白平衡：在拍摄白平衡之上再往冷或暖调（相对 D65 的色适应），中灰亮度不变。±100 大致盖住日光卷在钨丝灯下、灯光卷在日光下的偏色。双击复位
+    en: "White balance before the film: shifts cooler or warmer on top of the camera white balance (chromatic adaptation relative to D65); mid-gray brightness stays the same. ±100 roughly covers daylight film under tungsten light and tungsten film in daylight. Double-click to reset"
+    ko: "필름 입사 전 화이트 밸런스: 촬영 시 화이트 밸런스를 기준으로 차갑거나 따뜻하게 이동합니다(D65 기준 색순응). 중간 회색 밝기는 유지됩니다. ±100은 주광용 필름을 텅스텐 조명에서, 텅스텐 필름을 주광에서 촬영할 때의 색편차를 대략 보정합니다. 더블 클릭하여 초기화"
+    ru: "Баланс белого перед плёнкой: сдвиг в холодную или тёплую сторону поверх баланса камеры (хроматическая адаптация относительно D65); яркость среднего серого не меняется. ±100 примерно перекрывает съёмку дневной плёнки при лампах накаливания и наоборот. Двойной клик для сброса"
+    de: "Weißabgleich vor dem Film: verschiebt kühler oder wärmer auf Basis des Kamera-Weißabgleichs (chromatische Adaption relativ zu D65); Mittelgrau-Helligkeit bleibt konstant. ±100 deckt etwa Tageslichtfilm unter Kunstlicht und umgekehrt ab. Doppelklick zum Zurücksetzen"
+    es: "Balance de blancos antes de la película: desplaza hacia tonos fríos o cálidos sobre el balance de cámara (adaptación cromática relativa a D65); el gris medio no cambia. ±100 cubre aproximadamente película luz día bajo tungsteno y viceversa. Doble clic para restablecer"
+    ja: フィルム露光前のホワイトバランス：撮影時のホワイトバランスを基準に寒色・暖色へシフト（D65 基準の色順応）。ミドルグレーの明るさは変わりません。±100 でデイライトフィルムのタングステン光下、およびその逆の色偏りを概ねカバーします。ダブルクリックでリセット
+  temp_cool:
+    zh-CN: 冷
+    en: Cool
+    ko: 차갑게
+    ru: Холоднее
+    de: Kühl
+    es: Frío
+    ja: 寒色
+  temp_warm:
+    zh-CN: 暖
+    en: Warm
+    ko: 따뜻하게
+    ru: Теплее
+    de: Warm
+    es: Cálido
+    ja: 暖色
+  tint:
+    zh-CN: 色调
+    en: Tint
+    ko: 색조
+    ru: Оттенок
+    de: Tönung
+    es: Matiz
+    ja: 色合い
+  tint_full:
+    zh-CN: 入片前色调
+    en: White balance tint
+    ko: 화이트 밸런스 색조
+    ru: Оттенок баланса белого
+    de: Weißabgleich-Tönung
+    es: Matiz de balance de blancos
+    ja: ホワイトバランス色合い
+  tint_tooltip:
+    zh-CN: 入片前的绿—品偏移，中灰亮度不变。双击复位
+    en: "Green–magenta shift before the film; mid-gray brightness stays the same. Double-click to reset"
+    ko: 필름 입사 전 그린–마젠타 축 이동; 중간 회색 밝기는 유지됩니다. 더블 클릭하여 초기화
+    ru: Сдвиг зелёный–пурпурный перед плёнкой; яркость среднего серого не меняется. Двойной клик для сброса
+    de: Grün–Magenta-Verschiebung vor dem Film; Mittelgrau-Helligkeit bleibt konstant. Doppelklick zum Zurücksetzen
+    es: Desplazamiento verde–magenta antes de la película; la luminosidad del gris medio no cambia. Doble clic para restablecer
+    ja: フィルム露光前のグリーン〜マゼンタ方向シフト。ミドルグレーの明るさは変わりません。ダブルクリックでリセット
+  tint_green:
+    zh-CN: 偏绿
+    en: Green
+    ko: 그린
+    ru: Зелёный
+    de: Grün
+    es: Verde
+    ja: グリーン
+  tint_magenta:
+    zh-CN: 偏品
+    en: Magenta
+    ko: 마젠타
+    ru: Пурпурный
+    de: Magenta
+    es: Magenta
+    ja: マゼンタ
+  halation:
+    zh-CN: 光晕
+    en: Halation
+    ko: 할레이션
+    ru: Ореол
+    de: Lichthof
+    es: Halación
+    ja: ハレーション
+  halation_tooltip:
+    zh-CN: 片基反射回来的光晕：暗部、中灰和正常肤色不发雾，大片亮处颜色不变，只在强高光、逆光和夜景灯点周围泛出红橙色的晕（黑白负片为单色）。默认 25 按各卷的防光晕背层：电影负片几乎看不出，负片克制；往右拉才明显。双击复位
+    en: "Light reflected back from the film base: shadows, mid-gray and normal skin tones stay clean and large bright areas keep their color; a red-orange glow appears only around strong highlights, backlight and night lights (single-tone on B&W negatives). The default 25 follows each stock’s anti-halation backing: barely visible on motion picture film, subtle on color negatives; drag right for a stronger glow. Double-click to reset"
+    ko: "필름 베이스에서 반사되어 돌아오는 할레이션: 암부, 중간 회색, 일반 피부 톤은 탁해지지 않고 넓은 밝은 영역의 색도 유지되며, 강한 하이라이트·역광·야간 광원 주변에만 붉은 주황빛 번짐이 생깁니다(흑백 네거티브는 단색). 기본값 25는 각 필름의 할레이션 방지층 특성을 따르며 오른쪽으로 올릴수록 뚜렷해집니다. 더블 클릭하여 초기화"
+    ru: "Отражённый от подложки плёнки ореол: тени, средний серый и кожа остаются чистыми, а красно-оранжевое свечение проявляется лишь вокруг сильных светов, контрового света и ночных огней (на Ч/Б негативе — монохромное). Значение 25 соответствует противоореольному слою каждой плёнки; сдвиг вправо усиливает эффект. Двойной клик для сброса"
+    de: "Von der Filmrückseite reflektierter Lichthof: Tiefen, Mittelgrau und Hauttöne bleiben sauber, nur um starke Lichter, Gegenlicht und Nachtlichter entsteht ein rot-oranger Schein (bei S/W-Negativen monochrom). Der Standardwert 25 entspricht der jeweiligen Lichthofschutzschicht; nach rechts verstärkt den Effekt. Doppelklick zum Zurücksetzen"
+    es: "Luz reflejada desde la base de la película: sombras, gris medio y piel permanecen limpios, apareciendo un halo rojo-anaranjado solo en altas luces intensas, contraluces y luces nocturnas (monocromo en B/N). El valor 25 sigue la capa antihalación de cada película; arrastra a la derecha para intensificar. Doble clic para restablecer"
+    ja: フィルムベースから反射して戻るハレーション：シャドウ・ミドルグレー・肌色は濁らず、強いハイライトや逆光・夜景の光源周囲にのみ赤橙色のにじみが生じます（モノクロネガでは単色）。既定値 25 は各フィルムのハレーション防止層に準拠し、右へ動かすと強まります。ダブルクリックでリセット
+  halation_strength:
+    zh-CN: 光晕强度
+    en: Halation strength
+    ko: 할레이션 강도
+    ru: Сила ореола
+    de: Lichthofstärke
+    es: Intensidad de halación
+    ja: ハレーション強度
+  grain:
+    zh-CN: 颗粒
+    en: Grain
+    ko: 그레인
+    ru: Зерно
+    de: Körnung
+    es: Grano
+    ja: 粒子
+  grain_strength:
+    zh-CN: 颗粒强度
+    en: Grain strength
+    ko: 그레인 강도
+    ru: Сила зерна
+    de: Körnungsstärke
+    es: Intensidad de grano
+    ja: 粒子強度
+  tone_section:
+    zh-CN: 影调与色彩
+    en: Tone & Color
+    ko: 톤 및 색상
+    ru: Тон и цвет
+    de: "Tonwert & Farbe"
+    es: Tono y color
+    ja: 階調とカラー
+  contrast:
+    zh-CN: 反差
+    en: Contrast
+    ko: 대비
+    ru: Контраст
+    de: Kontrast
+    es: Contraste
+    ja: コントラスト
+  contrast_full:
+    zh-CN: 影调反差
+    en: Tone contrast
+    ko: 톤 대비
+    ru: Тональный контраст
+    de: Tonwertkontrast
+    es: Contraste tonal
+    ja: 階調コントラスト
+  contrast_tooltip:
+    zh-CN: 以中灰为支点整体加大或减小反差，中灰亮度不变。双击复位
+    en: "Increases or decreases overall contrast around mid-gray; mid-gray brightness stays the same. Double-click to reset"
+    ko: 중간 회색을 축으로 전체 대비를 높이거나 낮춥니다; 중간 회색 밝기는 유지됩니다. 더블 클릭하여 초기화
+    ru: Повышает или понижает общий контраст относительно среднего серого; яркость среднего серого не меняется. Двойной клик для сброса
+    de: Erhöht oder verringert den Gesamtkontrast um Mittelgrau; die Mittelgrau-Helligkeit bleibt unverändert. Doppelklick zum Zurücksetzen
+    es: Aumenta o reduce el contraste general en torno al gris medio; la luminosidad del gris medio no cambia. Doble clic para restablecer
+    ja: ミドルグレーを軸に全体のコントラストを強弱調整します。ミドルグレーの明るさは変わりません。ダブルクリックでリセット
+  contrast_soft:
+    zh-CN: 柔
+    en: Soft
+    ko: 부드럽게
+    ru: Мягче
+    de: Weich
+    es: Suave
+    ja: 軟調
+  contrast_hard:
+    zh-CN: 硬
+    en: Hard
+    ko: 강하게
+    ru: Жёстче
+    de: Hart
+    es: Duro
+    ja: 硬調
+  highlights:
+    zh-CN: 高光
+    en: Highlights
+    ko: 하이라이트
+    ru: Света
+    de: Lichter
+    es: Altas luces
+    ja: ハイライト
+  highlights_full:
+    zh-CN: 高光亮度
+    en: Highlight brightness
+    ko: 하이라이트 밝기
+    ru: Яркость светов
+    de: Lichterhelligkeit
+    es: Luminosidad de altas luces
+    ja: ハイライトの明るさ
+  highlights_tooltip:
+    zh-CN: 只调中灰以上的亮部：往左压低、找回亮处层次，往右提亮。中灰不变，三色同加同减、不偏色。双击复位
+    en: "Adjusts only tones above mid-gray: left lowers them to recover highlight detail, right raises them. Mid-gray stays put and all three channels move together, so colors don’t shift. Double-click to reset"
+    ko: "중간 회색보다 밝은 영역만 조절합니다: 왼쪽으로 내리면 밝은 디테일을 복원하고, 오른쪽으로 올리면 더 밝아집니다. 중간 회색은 고정되며 3채널이 동일하게 움직여 색편차가 생기지 않습니다. 더블 클릭하여 초기화"
+    ru: "Регулирует только тона светлее среднего серого: влево — приглушение и восстановление деталей, вправо — осветление. Средний серый фиксирован, все три канала меняются синхронно без сдвига цвета. Двойной клик для сброса"
+    de: "Passt nur Töne oberhalb von Mittelgrau an: nach links für mehr Lichterzeichnung, nach rechts zum Aufhellen. Mittelgrau bleibt stabil und alle drei Kanäle bewegen sich gleichmäßig ohne Farbverschiebung. Doppelklick zum Zurücksetzen"
+    es: "Ajusta solo los tonos por encima del gris medio: a la izquierda recupera detalle en luces, a la derecha las eleva. El gris medio se mantiene fijo y los tres canales se mueven juntos sin alterar el color. Doble clic para restablecer"
+    ja: ミドルグレーより明るい領域のみ調整します：左で抑えてハイライトの階調を復元、右で持ち上げます。ミドルグレーは固定され3チャンネル連動のため色偏りしません。ダブルクリックでリセット
+  highlights_lower:
+    zh-CN: 压低
+    en: Lower
+    ko: 낮춤
+    ru: Ниже
+    de: Absenken
+    es: Bajar
+    ja: 抑える
+  highlights_raise:
+    zh-CN: 提亮
+    en: Raise
+    ko: 높임
+    ru: Выше
+    de: Anheben
+    es: Subir
+    ja: 上げる
+  shadows:
+    zh-CN: 阴影
+    en: Shadows
+    ko: 섀도
+    ru: Тени
+    de: Tiefen
+    es: Sombras
+    ja: シャドウ
+  shadows_full:
+    zh-CN: 阴影亮度
+    en: Shadow brightness
+    ko: 섀도 밝기
+    ru: Яркость теней
+    de: Tiefenhelligkeit
+    es: Luminosidad de sombras
+    ja: シャドウの明るさ
+  shadows_tooltip:
+    zh-CN: 只调中灰以下的暗部：往左压暗，往右提亮、找回暗处层次。中灰不变，三色同加同减、不偏色。双击复位
+    en: "Adjusts only tones below mid-gray: left deepens them, right lifts them to open up shadow detail. Mid-gray stays put and all three channels move together, so colors don’t shift. Double-click to reset"
+    ko: "중간 회색보다 어두운 영역만 조절합니다: 왼쪽으로 내리면 암부가 깊어지고, 오른쪽으로 올리면 어두운 디테일이 살아납니다. 중간 회색은 고정되며 3채널이 동일하게 움직여 색편차가 생기지 않습니다. 더블 클릭하여 초기화"
+    ru: "Регулирует только тона темнее среднего серого: влево — углубление теней, вправо — осветление и раскрытие деталей. Средний серый фиксирован, все три канала меняются синхронно без сдвига цвета. Двойной клик для сброса"
+    de: "Passt nur Töne unterhalb von Mittelgrau an: nach links zum Vertiefen, nach rechts zum Aufhellen der Tiefenzeichnung. Mittelgrau bleibt stabil und alle drei Kanäle bewegen sich gleichmäßig ohne Farbverschiebung. Doppelklick zum Zurücksetzen"
+    es: "Ajusta solo los tonos por debajo del gris medio: a la izquierda profundiza las sombras, a la derecha recupera detalle. El gris medio se mantiene fijo y los tres canales se mueven juntos sin alterar el color. Doble clic para restablecer"
+    ja: ミドルグレーより暗い領域のみ調整します：左で締め、右で持ち上げて暗部の階調を引き出します。ミドルグレーは固定され3チャンネル連動のため色偏りしません。ダブルクリックでリセット
+  shadows_deepen:
+    zh-CN: 压暗
+    en: Deepen
+    ko: 어둡게
+    ru: Глубже
+    de: Vertiefen
+    es: Profundizar
+    ja: 締める
+  shadows_lift:
+    zh-CN: 提亮
+    en: Lift
+    ko: 밝게
+    ru: Светлее
+    de: Aufhellen
+    es: Levantar
+    ja: 持ち上げ
+  saturation:
+    zh-CN: 色彩
+    en: Saturation
+    ko: 채도
+    ru: Насыщенность
+    de: Sättigung
+    es: Saturación
+    ja: 彩度
+  saturation_full:
+    zh-CN: 色彩饱和度
+    en: Color saturation
+    ko: 색상 채도
+    ru: Насыщенность цвета
+    de: Farbsättigung
+    es: Saturación de color
+    ja: カラー彩度
+  saturation_tooltip:
+    zh-CN: 整体减淡或加浓色彩（在 Oklab 里调彩度），色相不变，中性灰不动；最左是灰度。双击复位
+    en: "Mutes or enriches all colors (chroma in Oklab) without changing hue; neutrals stay neutral, and far left is grayscale. Double-click to reset"
+    ko: 전체 색상을 연하게 하거나 진하게 합니다(Oklab 색도 조정). 색상(Hue)과 무채색은 변하지 않으며 맨 왼쪽은 흑백이 됩니다. 더블 클릭하여 초기화
+    ru: Ослабляет или усиливает все цвета (цветность в Oklab) без смещения оттенка; нейтральные тона не меняются, крайнее левое положение — оттенки серого. Двойной клик для сброса
+    de: Dämpft oder verstärkt alle Farben (Chroma in Oklab) ohne Farbtonverschiebung; Neutraltöne bleiben neutral, ganz links ergibt Graustufen. Doppelklick zum Zurücksetzen
+    es: Atenúa o intensifica todos los colores (croma en Oklab) sin cambiar el tono; los neutros permanecen intactos y al extremo izquierdo es escala de grises. Doble clic para restablecer
+    ja: 全体の色を淡くまたは鮮やかに調整します（Oklab での彩度調整）。色相と無彩色は変わらず、左端でグレースケールになります。ダブルクリックでリセット
+  saturation_less:
+    zh-CN: 减淡
+    en: Muted
+    ko: 연하게
+    ru: Приглуш.
+    de: Gedämpft
+    es: Suave
+    ja: 淡く
+  saturation_more:
+    zh-CN: 浓郁
+    en: Rich
+    ko: 진하게
+    ru: Сочнее
+    de: Kräftig
+    es: Intenso
+    ja: 鮮やか
+  color_depth:
+    zh-CN: 色彩深度
+    en: Color Depth
+    ko: 색상 깊이
+    ru: Глубина цвета
+    de: Farbtiefe
+    es: Profundidad de color
+    ja: 色の深み
+  color_depth_full:
+    zh-CN: 色彩深度强度
+    en: Color depth strength
+    ko: 색상 깊이 강도
+    ru: Сила глубины цвета
+    de: Farbtiefenstärke
+    es: Intensidad de profundidad de color
+    ja: 色の深みの強度
+  color_depth_tooltip:
+    zh-CN: 只压深高饱和区域的密度，让浓郁的红、绿更厚实；中性灰和肤色基本不动。双击复位
+    en: "Deepens only highly saturated areas, giving rich reds and greens more density; neutrals and skin tones are left largely untouched. Double-click to reset"
+    ko: 채도가 높은 영역의 밀도만 눌러 짙은 빨강·초록을 더욱 묵직하게 표현합니다. 무채색과 피부 톤은 거의 영향을 받지 않습니다. 더블 클릭하여 초기화
+    ru: Углубляет плотность только высоконасыщенных участков, делая красные и зелёные тона более весомыми; нейтральные оттенки и кожа почти не затрагиваются. Двойной клик для сброса
+    de: Vertieft gezielt die Dichte hochgesättigter Bereiche für sattere Rot- und Grüntöne; Neutral- und Hauttöne bleiben weitgehend unberührt. Doppelklick zum Zurücksetzen
+    es: Profundiza la densidad solo en las zonas muy saturadas, dando más peso a rojos y verdes intensos; los neutros y tonos de piel apenas se ven afectados. Doble clic para restablecer
+    ja: 高彩度領域の濃度のみを深く抑え、豊かな赤や緑に重厚感を与えます。無彩色や肌色はほとんど変化しません。ダブルクリックでリセット
+  print_exposure:
+    zh-CN: 印放曝光
+    en: Print Exposure
+    ko: 인화 노출
+    ru: Экспозиция печати
+    de: Abzugsbelichtung
+    es: Exposición de copiado
+    ja: プリント露出
+  print_exposure_tooltip:
+    zh-CN: 暗房放大机曝光：加大变暗、减小变亮，双击复位
+    en: "Darkroom enlarger exposure: higher is darker, lower is lighter; double-click to reset"
+    ko: "암실 확대기 노출: 높일수록 어두워지고 낮출수록 밝아집니다. 더블 클릭하여 초기화"
+    ru: "Экспозиция фотоувеличителя: больше — темнее, меньше — светлее; двойной клик для сброса"
+    de: "Vergrößerer-Belichtung: höher macht das Bild dunkler, niedriger heller; Doppelklick zum Zurücksetzen"
+    es: "Exposición de la ampliadora: mayor valor oscurece, menor valor aclara; doble clic para restablecer"
+    ja: 暗室引き伸ばし機の露出：増やすと暗く、減らすと明るくなります。ダブルクリックでリセット
+  print_lighter:
+    zh-CN: 亮
+    en: Lighter
+    ko: 밝게
+    ru: Светлее
+    de: Heller
+    es: Más claro
+    ja: 明るく
+  print_darker:
+    zh-CN: 暗
+    en: Darker
+    ko: 어둡게
+    ru: Темнее
+    de: Dunkler
+    es: Más oscuro
+    ja: 暗く
+  filtration:
+    zh-CN: 滤色（CC）
+    en: Filtration (CC)
+    ko: 필터 보정 (CC)
+    ru: Фильтрация (CC)
+    de: Filterung (CC)
+    es: Filtración (CC)
+    ja: カラーフィルター (CC)
+  cyan:
+    zh-CN: 青
+    en: Cyan
+    ko: 시안
+    ru: Голубой
+    de: Cyan
+    es: Cian
+    ja: シアン
+  magenta:
+    zh-CN: 品
+    en: Magenta
+    ko: 마젠타
+    ru: Пурпурный
+    de: Magenta
+    es: Magenta
+    ja: マゼンタ
+  yellow:
+    zh-CN: 黄
+    en: Yellow
+    ko: 옐로
+    ru: Жёлтый
+    de: Gelb
+    es: Amarillo
+    ja: イエロー
+  filter_more_cyan:
+    zh-CN: 偏青
+    en: Cyan
+    ko: 시안
+    ru: Голубой
+    de: Cyan
+    es: Cian
+    ja: シアン寄り
+  filter_more_red:
+    zh-CN: 偏红
+    en: Red
+    ko: 레드
+    ru: Красный
+    de: Rot
+    es: Rojo
+    ja: レッド寄り
+  filter_more_magenta:
+    zh-CN: 偏品
+    en: Magenta
+    ko: 마젠타
+    ru: Пурпурный
+    de: Magenta
+    es: Magenta
+    ja: マゼンタ寄り
+  filter_more_green:
+    zh-CN: 偏绿
+    en: Green
+    ko: 그린
+    ru: Зелёный
+    de: Grün
+    es: Verde
+    ja: グリーン寄り
+  filter_more_yellow:
+    zh-CN: 偏黄
+    en: Yellow
+    ko: 옐로
+    ru: Жёлтый
+    de: Gelb
+    es: Amarillo
+    ja: イエロー寄り
+  filter_more_blue:
+    zh-CN: 偏蓝
+    en: Blue
+    ko: 블루
+    ru: Синий
+    de: Blau
+    es: Azul
+    ja: ブルー寄り
+  cyan_filter:
+    zh-CN: 青滤色
+    en: Cyan filtration
+    ko: 시안 필터 보정
+    ru: Голубая фильтрация
+    de: Cyan-Filterung
+    es: Filtración cian
+    ja: シアンフィルター
+  magenta_filter:
+    zh-CN: 品滤色
+    en: Magenta filtration
+    ko: 마젠타 필터 보정
+    ru: Пурпурная фильтрация
+    de: Magenta-Filterung
+    es: Filtración magenta
+    ja: マゼンタフィルター
+  yellow_filter:
+    zh-CN: 黄滤色
+    en: Yellow filtration
+    ko: 옐로 필터 보정
+    ru: Жёлтая фильтрация
+    de: Gelb-Filterung
+    es: Filtración amarilla
+    ja: イエローフィルター
+
+clipboard:
+  copied:
+    zh-CN: 已拷贝当前参数到剪贴板。
+    en: Copied current settings to clipboard.
+    ko: 현재 설정을 클립보드에 복사했습니다.
+    ru: Текущие параметры скопированы в буфер обмена.
+    de: Aktuelle Einstellungen in die Zwischenablage kopiert.
+    es: Ajustes actuales copiados al portapapeles.
+    ja: 現在の設定をクリップボードにコピーしました。
+  pasted:
+    zh-CN: 已从剪贴板粘贴参数。
+    en: Pasted settings from clipboard.
+    ko: 클립보드에서 설정을 붙여넣었습니다.
+    ru: Параметры вставлены из буфера обмена.
+    de: Einstellungen aus der Zwischenablage eingefügt.
+    es: Ajustes pegados desde el portapapeles.
+    ja: クリップボードから設定を貼り付けました。
+  copy_failed_title:
+    zh-CN: 拷贝参数失败
+    en: Couldn’t copy settings
+    ko: 설정 복사 실패
+    ru: Не удалось скопировать параметры
+    de: Einstellungen konnten nicht kopiert werden
+    es: No se pudieron copiar los ajustes
+    ja: 設定をコピーできませんでした
+  paste_failed_title:
+    zh-CN: 无法粘贴参数
+    en: Couldn’t paste settings
+    ko: 설정 붙여넣기 실패
+    ru: Не удалось вставить параметры
+    de: Einstellungen konnten nicht eingefügt werden
+    es: No se pudieron pegar los ajustes
+    ja: 設定を貼り付けできませんでした
+  empty:
+    zh-CN: 剪贴板里没有可用的参数文本。
+    en: The clipboard doesn’t contain any text settings.
+    ko: 클립보드에 사용할 수 있는 설정 텍스트가 없습니다.
+    ru: В буфере обмена нет текстовых параметров.
+    de: Die Zwischenablage enthält keinen gültigen Einstellungstext.
+    es: El portapapeles no contiene ajustes de texto válidos.
+    ja: クリップボードに有効な設定テキストがありません。
+  newer:
+    zh-CN: 剪贴板中的参数来自更新版本的 Komo（格式第 %{found} 版，本程序支持至第 %{supported} 版）。
+    en: The clipboard settings are from a newer version of Komo (format %{found}; this version reads up to %{supported}).
+    ko: "클립보드의 설정은 최신 버전의 Komo에서 생성되었습니다 (형식 %{found}판, 현재 버전은 최대 %{supported}판까지 지원)."
+    ru: "Параметры в буфере обмена из более новой версии Komo (формат %{found}; эта версия поддерживает до %{supported})."
+    de: "Die Einstellungen in der Zwischenablage stammen aus einer neueren Komo-Version (Format %{found}; diese Version unterstützt bis %{supported})."
+    es: "Los ajustes del portapapeles provienen de una versión más reciente de Komo (formato %{found}; esta versión admite hasta %{supported})."
+    ja: "クリップボードの設定は新しいバージョンの Komo で作成されています（形式 v%{found}、本バージョンは v%{supported} まで対応）。"
+  invalid:
+    zh-CN: 剪贴板文本不是有效的 Komo 参数：%{detail}。
+    en: "The clipboard text isn’t valid Komo settings: %{detail}."
+    ko: "클립보드 텍스트가 올바른 Komo 설정이 아닙니다: %{detail}."
+    ru: "Текст в буфере обмена не является корректными параметрами Komo: %{detail}."
+    de: "Der Text in der Zwischenablage enthält keine gültigen Komo-Einstellungen: %{detail}."
+    es: "El texto del portapapeles no corresponde a ajustes válidos de Komo: %{detail}."
+    ja: "クリップボードのテキストは有効な Komo 設定ではありません：%{detail}。"
+
+export:
+  dialog_title:
+    zh-CN: 导出成品图片
+    en: Export Finished Image
+    ko: 완성된 이미지 내보내기
+    ru: Экспорт готового изображения
+    de: Fertiges Bild exportieren
+    es: Exportar imagen final
+    ja: 仕上がり画像を書き出し
+  format:
+    zh-CN: 文件格式
+    en: File format
+    ko: 파일 형식
+    ru: Формат файла
+    de: Dateiformat
+    es: Formato de archivo
+    ja: ファイル形式
+  format_jpeg:
+    zh-CN: JPEG（8 位，固定质量 95）
+    en: JPEG (8-bit, fixed quality 95)
+    ko: JPEG (8비트, 품질 95 고정)
+    ru: JPEG (8 бит, фиксированное качество 95)
+    de: JPEG (8 Bit, feste Qualität 95)
+    es: JPEG (8 bits, calidad fija 95)
+    ja: JPEG（8ビット、品質 95 固定）
+  format_tiff:
+    zh-CN: TIFF（16 位，无损 Deflate 压缩）
+    en: TIFF (16-bit, lossless Deflate)
+    ko: TIFF (16비트, 무손실 Deflate 압축)
+    ru: TIFF (16 бит, сжатие Deflate без потерь)
+    de: TIFF (16 Bit, verlustfreie Deflate-Kompression)
+    es: TIFF (16 bits, compresión Deflate sin pérdida)
+    ja: TIFF（16ビット、可逆 Deflate 圧縮）
+  color_space:
+    zh-CN: 色彩空间
+    en: Color space
+    ko: 색상 공간
+    ru: Цветовое пространство
+    de: Farbraum
+    es: Espacio de color
+    ja: カラースペース
+  space_srgb:
+    zh-CN: sRGB
+    en: sRGB
+    ko: sRGB
+    ru: sRGB
+    de: sRGB
+    es: sRGB
+    ja: sRGB
+  space_p3:
+    zh-CN: Display P3
+    en: Display P3
+    ko: Display P3
+    ru: Display P3
+    de: Display P3
+    es: Display P3
+    ja: Display P3
+  space_adobe:
+    zh-CN: Adobe RGB (1998)（仅 16 位 TIFF）
+    en: Adobe RGB (1998) (16-bit TIFF only)
+    ko: Adobe RGB (1998) (16비트 TIFF 전용)
+    ru: Adobe RGB (1998) (только 16-бит TIFF)
+    de: Adobe RGB (1998) (nur 16-Bit-TIFF)
+    es: Adobe RGB (1998) (solo TIFF de 16 bits)
+    ja: Adobe RGB (1998)（16ビット TIFF 専用）
+  summary_size:
+    zh-CN: 输出尺寸
+    en: Output size
+    ko: 출력 크기
+    ru: Размер вывода
+    de: Ausgabegröße
+    es: Tamaño de salida
+    ja: 出力サイズ
+  summary_stock:
+    zh-CN: 胶片与印放
+    en: Film and print
+    ko: 필름 및 인화
+    ru: Плёнка и печать
+    de: Film und Abzug
+    es: Película y copiado
+    ja: フィルムとプリント
+  summary_reversal_stock:
+    zh-CN: 彩色正片
+    en: Reversal film
+    ko: 컬러 리버설
+    ru: Обращаемая плёнка
+    de: Diafilm
+    es: Película reversible
+    ja: カラーリバーサル
+  summary_metadata:
+    zh-CN: 自动嵌入标准 Matrix-TRC ICC 配置，保留原图 EXIF 并写入胶片与相纸名称。
+    en: Embeds a standard Matrix-TRC ICC profile, preserves original EXIF, and records the film and paper names.
+    ko: 표준 Matrix-TRC ICC 프로파일을 자동 포함하고 원본 EXIF를 유지하며 필름과 인화지 이름을 기록합니다.
+    ru: Встраивается стандартный профиль Matrix-TRC ICC, сохраняется исходный EXIF и записываются названия плёнки и бумаги.
+    de: Bettet ein Standard-Matrix-TRC-ICC-Profil ein, behält Original-EXIF-Daten bei und vermerkt Film- und Papiernamen.
+    es: Incrusta un perfil ICC Matrix-TRC estándar, conserva el EXIF original y registra los nombres de película y papel.
+    ja: 標準 Matrix-TRC ICC プロファイルを自動埋め込みし、元の EXIF を保持したうえでフィルム名と印画紙名を記録します。
+  summary_metadata_reversal:
+    zh-CN: 自动嵌入标准 Matrix-TRC ICC 配置，保留原图 EXIF 并写入正片名称。
+    en: Embeds a standard Matrix-TRC ICC profile, preserves original EXIF, and records the reversal film name.
+    ko: 표준 Matrix-TRC ICC 프로파일을 자동 포함하고 원본 EXIF를 유지하며 리버설 필름 이름을 기록합니다.
+    ru: Встраивается стандартный профиль Matrix-TRC ICC, сохраняется исходный EXIF и записывается название слайдовой плёнки.
+    de: Bettet ein Standard-Matrix-TRC-ICC-Profil ein, behält Original-EXIF-Daten bei und vermerkt den Namen des Diafilms.
+    es: Incrusta un perfil ICC Matrix-TRC estándar, conserva el EXIF original y registra el nombre de la película reversible.
+    ja: 標準 Matrix-TRC ICC プロファイルを自動埋め込みし、元の EXIF を保持したうえでリバーサルフィルム名を記録します。
+  confirm_button:
+    zh-CN: 选择位置并导出…
+    en: Choose Location & Export…
+    ko: 위치 선택 및 내보내기…
+    ru: Выбрать место и экспортировать…
+    de: "Speicherort wählen & exportieren…"
+    es: Elegir ubicación y exportar…
+    ja: 保存先を選んで書き出し…
+  already_running:
+    zh-CN: 已有导出任务正在后台进行。
+    en: An export is already running in the background.
+    ko: 이미 백그라운드에서 내보내기가 진행 중입니다.
+    ru: Экспорт уже выполняется в фоновом режиме.
+    de: Ein Export läuft bereits im Hintergrund.
+    es: Ya hay una exportación en curso en segundo plano.
+    ja: 別の書き出しタスクがバックグラウンドで実行中です。
+  preparing:
+    zh-CN: 正在准备导出“%{name}”…
+    en: Preparing export “%{name}”…
+    ko: "“%{name}” 내보내기 준비 중…"
+    ru: "Подготовка экспорта «%{name}»…"
+    de: "Export von „%{name}“ wird vorbereitet…"
+    es: "Preparando exportación de «%{name}»…"
+    ja: "「%{name}」の書き出しを準備中…"
+  progress_status:
+    zh-CN: 正在导出“%{name}”（%{done} / %{total} 块）
+    en: Exporting “%{name}” (%{done} / %{total} tiles)
+    ko: "“%{name}” 내보내는 중 (%{done} / %{total} 타일)"
+    ru: "Экспорт «%{name}» (%{done} / %{total} тайлов)"
+    de: "Exportiere „%{name}“ (%{done} / %{total} Kacheln)"
+    es: "Exportando «%{name}» (%{done} / %{total} mosaicos)"
+    ja: "「%{name}」を書き出し中（%{done} / %{total} タイル）"
+  completed_title:
+    zh-CN: 导出完成
+    en: Export complete
+    ko: 내보내기 완료
+    ru: Экспорт завершён
+    de: Export abgeschlossen
+    es: Exportación completada
+    ja: 書き出し完了
+  completed:
+    zh-CN: 已导出“%{name}”。
+    en: Exported “%{name}”.
+    ko: "“%{name}”을(를) 내보냈습니다."
+    ru: "Файл «%{name}» экспортирован."
+    de: "„%{name}“ wurde exportiert."
+    es: "Se exportó «%{name}»."
+    ja: "「%{name}」を書き出しました。"
+  cancelled:
+    zh-CN: 已取消导出。
+    en: Export cancelled.
+    ko: 내보내기가 취소되었습니다.
+    ru: Экспорт отменён.
+    de: Export abgebrochen.
+    es: Exportación cancelada.
+    ja: 書き出しをキャンセルしました。
+  failed_title:
+    zh-CN: 导出失败
+    en: Export failed
+    ko: 내보내기 실패
+    ru: Ошибка экспорта
+    de: Export fehlgeschlagen
+    es: Error de exportación
+    ja: 書き出し失敗
+  failed:
+    zh-CN: 导出出错：%{detail}。
+    en: "Export error: %{detail}."
+    ko: "내보내기 오류: %{detail}."
+    ru: "Ошибка экспорта: %{detail}."
+    de: "Exportfehler: %{detail}."
+    es: "Error de exportación: %{detail}."
+    ja: "書き出しエラー：%{detail}。"
+
+about:
+  title:
+    zh-CN: 关于 Komo
+    en: About Komo
+    ko: Komo 정보
+    ru: О программе Komo
+    de: Über Komo
+    es: Acerca de Komo
+    ja: Komo について
+  version:
+    zh-CN: 版本 %{version}
+    en: Version %{version}
+    ko: "버전 %{version}"
+    ru: "Версия %{version}"
+    de: "Version %{version}"
+    es: "Versión %{version}"
+    ja: "バージョン %{version}"
+  subtitle:
+    zh-CN: 光谱胶片模拟软件（负片印放、底片直扫、彩色正片直扫与黑白暗房）。
+    en: Spectral film simulation (color negative printing, direct negative scan, color reversal scan, and B&W darkroom).
+    ko: 스펙트럼 필름 시뮬레이션 소프트웨어 (컬러 네거티브 인화, 필름 직스캔, 컬러 리버설 스캔 및 흑백 암실).
+    ru: Программа спектральной имитации плёнки (печать цветного негатива, прямой скан негатива и слайда, Ч/Б фотолаборатория).
+    de: Spektrale Filmsimulation (Farbnegativ-Abzug, Direktscan von Negativ und Dia, S/W-Dunkelkammer).
+    es: Simulación espectral de película (copiado de negativo en color, escaneo directo, diapositiva y cuarto oscuro B/N).
+    ja: スペクトルフィルムシミュレーション（カラーネガプリント、ネガダイレクトスキャン、カラーリバーサル直スキャン、モノクロ暗室）。
+  license:
+    zh-CN: 桌面版按 GPL-3.0-or-later 开源；数字化胶片数据保留所有权利，不随代码 GPL 授权。
+    en: The desktop app is open source under GPL-3.0-or-later. Digitized film data has all rights reserved and is not covered by the GPL.
+    ko: 데스크톱 앱은 GPL-3.0-or-later 오픈소스입니다. 디지털화된 필름 데이터는 모든 권리를 보유하며 GPL 라이선스가 적용되지 않습니다.
+    ru: Настольное приложение распространяется с открытым исходным кодом под лицензией GPL-3.0-or-later. На оцифрованные данные плёнок сохраняются все права, GPL на них не распространяется.
+    de: Die Desktop-App ist Open Source unter GPL-3.0-or-later. Alle Rechte an den digitalisierten Filmdaten bleiben vorbehalten; sie unterliegen nicht der GPL.
+    es: La aplicación de escritorio es código abierto bajo GPL-3.0-or-later. Los datos digitalizados de película tienen todos los derechos reservados y no están cubiertos por la GPL.
+    ja: デスクトップ版は GPL-3.0-or-later のオープンソースです。デジタル化されたフィルムデータの権利はすべて留保され、GPL ライセンスの対象外です。
+  trademarks_title:
+    zh-CN: 商标声明
+    en: Trademarks
+    ko: 상표 고지
+    ru: Товарные знаки
+    de: Markenhinweise
+    es: Marcas comerciales
+    ja: 商標について
+  trademarks_body:
+    zh-CN: Kodak、Portra、Ektar、Gold、UltraMax、Pro Image、Ektachrome、Kodachrome、Endura、Supra、VISION3、VISION、Fujicolor、Fujichrome、Superia、Velvia、Provia、Astia、Ever-Beauty 等胶片和相纸的商品名是各自所有者的商标。Komo 用这些名字只是为了说明模拟的是哪一款胶片或相纸；本软件和这些公司没有关联，也没有得到它们的认可。
+    en: Kodak, Portra, Ektar, Gold, UltraMax, Pro Image, Ektachrome, Kodachrome, Endura, Supra, VISION3, VISION, Fujicolor, Fujichrome, Superia, Velvia, Provia, Astia, Ever-Beauty, and other film and paper product names are trademarks of their respective owners. Komo uses these names only to identify the film or paper being simulated. Komo is not affiliated with, endorsed by, or sponsored by these companies.
+    ko: Kodak, Portra, Ektar, Gold, UltraMax, Pro Image, Ektachrome, Kodachrome, Endura, Supra, VISION3, VISION, Fujicolor, Fujichrome, Superia, Velvia, Provia, Astia, Ever-Beauty 등 필름 및 인화지 제품명은 각 소유자의 상표입니다. Komo는 시뮬레이션 대상 필름이나 인화지를 식별하기 위한 목적으로만 이러한 명칭을 사용하며, 해당 기업들과 제휴하거나 보증·후원을 받지 않습니다.
+    ru: Kodak, Portra, Ektar, Gold, UltraMax, Pro Image, Ektachrome, Kodachrome, Endura, Supra, VISION3, VISION, Fujicolor, Fujichrome, Superia, Velvia, Provia, Astia, Ever-Beauty и другие названия плёнок и фотобумаги являются товарными знаками их правообладателей. Komo использует их исключительно для указания имитируемой плёнки или бумаги и не связан с этими компаниями и не одобрен ими.
+    de: Kodak, Portra, Ektar, Gold, UltraMax, Pro Image, Ektachrome, Kodachrome, Endura, Supra, VISION3, VISION, Fujicolor, Fujichrome, Superia, Velvia, Provia, Astia, Ever-Beauty sowie weitere Film- und Papiernamen sind Marken ihrer jeweiligen Eigentümer. Komo verwendet diese Namen ausschließlich zur Kennzeichnung des simulierten Films oder Papiers und steht in keiner Verbindung zu diesen Unternehmen.
+    es: Kodak, Portra, Ektar, Gold, UltraMax, Pro Image, Ektachrome, Kodachrome, Endura, Supra, VISION3, VISION, Fujicolor, Fujichrome, Superia, Velvia, Provia, Astia, Ever-Beauty y otros nombres de películas y papeles son marcas registradas de sus respectivos propietarios. Komo los usa únicamente para identificar la película o papel simulado y no está afiliado ni respaldado por dichas empresas.
+    ja: Kodak、Portra、Ektar、Gold、UltraMax、Pro Image、Ektachrome、Kodachrome、Endura、Supra、VISION3、VISION、Fujicolor、Fujichrome、Superia、Velvia、Provia、Astia、Ever-Beauty などのフィルムおよび印画紙の製品名は各社の商標です。Komo はシミュレート対象を明示する目的でのみこれらの名称を使用しており、各社との提携・承認・後援関係はありません。
+  data_title:
+    zh-CN: "数据与标准出处"
+    en: "Data & Standards Sources"
+    ko: "데이터 및 표준 출처"
+    ru: "Источники данных и стандартов"
+    de: "Daten- und Normquellen"
+    es: "Fuentes de datos y normas"
+    ja: "データと規格の出典"
+  data_intro:
+    zh-CN: "引擎内置的系数和数表，来自下面这些公开的数据和标准。"
+    en: "Coefficients and tables built into the engine come from the following public data and standards."
+    ko: "엔진에 내장된 계수와 데이터 표는 아래의 공개 데이터와 표준에서 가져왔습니다."
+    ru: "Встроенные в движок коэффициенты и таблицы основаны на следующих открытых данных и стандартах."
+    de: "Die in die Engine eingebauten Koeffizienten und Tabellen stammen aus den folgenden öffentlichen Daten und Normen."
+    es: "Los coeficientes y tablas integrados en el motor proceden de los siguientes datos y normas públicos."
+    ja: "エンジンに組み込まれた係数と数表は、以下の公開データと規格に基づいています。"
+  data_cie_name:
+    zh-CN: "CIE 色度数表"
+    en: "CIE colorimetric tables"
+    ko: "CIE 측색 데이터 표"
+    ru: "Колориметрические таблицы CIE"
+    de: "Farbmetrische Tabellen der CIE"
+    es: "Tablas colorimétricas de la CIE"
+    ja: "CIE 測色数表"
+  data_cie_cmf:
+    zh-CN: "CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric observer, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.xvudnb9b"
+    en: "CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric observer, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.xvudnb9b"
+    ko: "CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric observer, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.xvudnb9b"
+    ru: "CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric observer, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.xvudnb9b"
+    de: "CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric observer, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.xvudnb9b"
+    es: "CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric observer, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.xvudnb9b"
+    ja: "CIE 2019, Colour-matching functions of CIE 1931 standard colorimetric observer, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.xvudnb9b"
+  data_cie_d65:
+    zh-CN: "CIE 2019, CIE standard illuminant D65, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.hjfjmt59"
+    en: "CIE 2019, CIE standard illuminant D65, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.hjfjmt59"
+    ko: "CIE 2019, CIE standard illuminant D65, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.hjfjmt59"
+    ru: "CIE 2019, CIE standard illuminant D65, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.hjfjmt59"
+    de: "CIE 2019, CIE standard illuminant D65, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.hjfjmt59"
+    es: "CIE 2019, CIE standard illuminant D65, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.hjfjmt59"
+    ja: "CIE 2019, CIE standard illuminant D65, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.hjfjmt59"
+  data_cie_d55:
+    zh-CN: "CIE 2018, Relative spectral power distributions of CIE illuminant D55, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.qewfb3kp"
+    en: "CIE 2018, Relative spectral power distributions of CIE illuminant D55, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.qewfb3kp"
+    ko: "CIE 2018, Relative spectral power distributions of CIE illuminant D55, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.qewfb3kp"
+    ru: "CIE 2018, Relative spectral power distributions of CIE illuminant D55, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.qewfb3kp"
+    de: "CIE 2018, Relative spectral power distributions of CIE illuminant D55, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.qewfb3kp"
+    es: "CIE 2018, Relative spectral power distributions of CIE illuminant D55, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.qewfb3kp"
+    ja: "CIE 2018, Relative spectral power distributions of CIE illuminant D55, International Commission on Illumination (CIE), Vienna, AT, DOI: 10.25039/CIE.DS.qewfb3kp"
+  data_cie_usage:
+    zh-CN: "色度计算用的标准观察者和标准照明体。"
+    en: "Standard observer and standard illuminants used for colorimetry."
+    ko: "색도 계산에 사용하는 표준 관찰자와 표준 광원입니다."
+    ru: "Стандартный наблюдатель и стандартные источники света для колориметрических расчётов."
+    de: "Normalbeobachter und Normlichtarten für die Farbmetrik."
+    es: "Observador estándar e iluminantes estándar usados en colorimetría."
+    ja: "測色計算に用いる標準観測者と標準イルミナントです。"
+  data_ansi_name:
+    zh-CN: "ANSI/NAPM IT2.18-1996 (ISO 5-3:1995)"
+    en: "ANSI/NAPM IT2.18-1996 (ISO 5-3:1995)"
+    ko: "ANSI/NAPM IT2.18-1996 (ISO 5-3:1995)"
+    ru: "ANSI/NAPM IT2.18-1996 (ISO 5-3:1995)"
+    de: "ANSI/NAPM IT2.18-1996 (ISO 5-3:1995)"
+    es: "ANSI/NAPM IT2.18-1996 (ISO 5-3:1995)"
+    ja: "ANSI/NAPM IT2.18-1996 (ISO 5-3:1995)"
+  data_ansi_usage:
+    zh-CN: "密度计 Status A、Status M 的光谱响应，用来把手册特性曲线上的密度换算成染料量。"
+    en: "Spectral responses for Status A and Status M densitometry, used to convert densities on datasheet characteristic curves into dye amounts."
+    ko: "Status A·Status M 농도계의 분광 응답으로, 데이터시트 특성 곡선의 농도를 염료량으로 환산하는 데 사용합니다."
+    ru: "Спектральные характеристики денситометрии Status A и Status M; используются для пересчёта плотностей с характеристических кривых даташитов в количество красителей."
+    de: "Spektrale Bewertungen für die Densitometrie nach Status A und Status M; damit werden Dichten aus den Kennlinien der Datenblätter in Farbstoffmengen umgerechnet."
+    es: "Respuestas espectrales de la densitometría Status A y Status M; se usan para convertir las densidades de las curvas características de las hojas técnicas en cantidades de colorante."
+    ja: "Status A・Status M 濃度計の分光応答です。データシートの特性曲線上の濃度を色素量に換算するために使用しています。"
+  sources_title:
+    zh-CN: 胶片与相纸数据出处（共 %{count} 款）
+    en: Film & Paper Datasheet Sources (%{count} stocks)
+    ko: "필름 및 인화지 데이터시트 출처 (총 %{count}종)"
+    ru: "Источники даташитов плёнок и бумаги (%{count} шт.)"
+    de: "Datenblatt-Quellen für Filme & Papiere (%{count} Sorten)"
+    es: "Fuentes de hojas técnicas de películas y papeles (%{count} tipos)"
+    ja: "フィルム・印画紙データシート出典（全 %{count} 種）"
+  group_negatives:
+    zh-CN: 负片（%{count}）
+    en: Negative Films (%{count})
+    ko: "네거티브 필름 (%{count})"
+    ru: "Негативные плёнки (%{count})"
+    de: "Negativfilme (%{count})"
+    es: "Películas negativas (%{count})"
+    ja: "ネガフィルム（%{count}）"
+  group_reversals:
+    zh-CN: 彩色正片（%{count}）
+    en: Color Reversal Films (%{count})
+    ko: "컬러 리버설 필름 (%{count})"
+    ru: "Цветные обращаемые плёнки (%{count})"
+    de: "Farbdiafilme (%{count})"
+    es: "Películas reversibles en color (%{count})"
+    ja: "カラーリバーサルフィルム（%{count}）"
+  group_bw_negatives:
+    zh-CN: 黑白负片（%{count}）
+    en: B&W Negative Films (%{count})
+    ko: "흑백 네거티브 필름 (%{count})"
+    ru: "Ч/Б негативные плёнки (%{count})"
+    de: "S/W-Negativfilme (%{count})"
+    es: "Películas negativas B/N (%{count})"
+    ja: "モノクロネガフィルム（%{count}）"
+  group_bw_papers:
+    zh-CN: 黑白相纸（%{count}）
+    en: B&W Papers (%{count})
+    ko: "흑백 인화지 (%{count})"
+    ru: "Ч/Б фотобумага (%{count})"
+    de: "S/W-Fotopapiere (%{count})"
+    es: "Papeles B/N (%{count})"
+    ja: "モノクロ印画紙（%{count}）"
+  source_lens_filter_line:
+    zh-CN: 镜头滤镜曲线：%{source}
+    en: "Lens filter curve: %{source}"
+    ko: "렌즈 필터 곡선: %{source}"
+    ru: "Кривая светофильтра: %{source}"
+    de: "Objektivfilter-Kurve: %{source}"
+    es: "Curva de filtro de lente: %{source}"
+    ja: "レンズフィルター曲線：%{source}"
+  group_papers:
+    zh-CN: 彩色相纸（%{count}）
+    en: Color Papers (%{count})
+    ko: "컬러 인화지 (%{count})"
+    ru: "Цветная фотобумага (%{count})"
+    de: "Farbfotopapiere (%{count})"
+    es: "Papeles en color (%{count})"
+    ja: "カラー印画紙（%{count}）"
+  group_print_films:
+    zh-CN: 电影正片（%{count}）
+    en: Motion Picture Print Films (%{count})
+    ko: "영화용 프린트 필름 (%{count})"
+    ru: "Позитивные киноплёнки (%{count})"
+    de: "Kinokopierfilme (%{count})"
+    es: "Películas positivas de cine (%{count})"
+    ja: "映画用プリントフィルム（%{count}）"
+  source_template_line:
+    zh-CN: 拆分 / 颗粒模板：%{source}
+    en: "Dye / granularity template: %{source}"
+    ko: "염료 / 입상성 템플릿: %{source}"
+    ru: "Шаблон красителей / зернистости: %{source}"
+    de: "Farbstoff- / Körnungs-Vorlage: %{source}"
+    es: "Plantilla de tinte / granularidad: %{source}"
+    ja: "色素 / 粒状性テンプレート：%{source}"
+  source_mtf_template_line:
+    zh-CN: MTF 模板：%{source}
+    en: "MTF template: %{source}"
+    ko: "MTF 템플릿: %{source}"
+    ru: "Шаблон MTF: %{source}"
+    de: "MTF-Vorlage: %{source}"
+    es: "Plantilla MTF: %{source}"
+    ja: "MTF テンプレート：%{source}"
+  source_dye_mtf_template_line:
+    zh-CN: 拆分 / 颗粒 / MTF 模板：%{source}
+    en: "Dye / granularity / MTF template: %{source}"
+    ko: "염료 / 입상성 / MTF 템플릿: %{source}"
+    ru: "Шаблон красителей / зернистости / MTF: %{source}"
+    de: "Farbstoff- / Körnungs- / MTF-Vorlage: %{source}"
+    es: "Plantilla de tinte / granularidad / MTF: %{source}"
+    ja: "色素 / 粒状性 / MTF テンプレート：%{source}"
+
+photo_error:
+  io:
+    zh-CN: 读文件出错：%{detail}。
+    en: "Couldn’t read the file: %{detail}."
+    ko: "파일을 읽을 수 없습니다: %{detail}."
+    ru: "Не удалось прочитать файл: %{detail}."
+    de: "Datei konnte nicht gelesen werden: %{detail}."
+    es: "No se pudo leer el archivo: %{detail}."
+    ja: "ファイルを読み込めませんでした：%{detail}。"
+  not_tiff:
+    zh-CN: 不是 TIFF 文件。
+    en: This isn’t a TIFF file.
+    ko: TIFF 파일이 아닙니다.
+    ru: Это не файл TIFF.
+    de: Dies ist keine TIFF-Datei.
+    es: No es un archivo TIFF.
+    ja: TIFF ファイルではありません。
+  malformed:
+    zh-CN: TIFF 文件损坏或者写法不对：%{detail}。
+    en: "The TIFF file is damaged or malformed: %{detail}."
+    ko: "TIFF 파일이 손상되었거나 형식이 올바르지 않습니다: %{detail}."
+    ru: "Файл TIFF повреждён или имеет неверный формат: %{detail}."
+    de: "Die TIFF-Datei ist beschädigt oder fehlerhaft: %{detail}."
+    es: "El archivo TIFF está dañado o mal formado: %{detail}."
+    ja: "TIFF ファイルが破損しているか形式が不正です：%{detail}。"
+  too_large:
+    zh-CN: 照片是 %{width}×%{height}，超过了这块 GPU 能处理的 %{max}×%{max}。
+    en: The photo is %{width}×%{height}, larger than this GPU can handle (%{max}×%{max}).
+    ko: "사진 크기가 %{width}×%{height}로 이 GPU가 처리할 수 있는 최대 크기(%{max}×%{max})를 초과합니다."
+    ru: "Размер фото %{width}×%{height} превышает предел этого GPU (%{max}×%{max})."
+    de: "Das Foto ist %{width}×%{height} groß und überschreitet das Limit dieser GPU (%{max}×%{max})."
+    es: "La foto mide %{width}×%{height}, lo que supera el máximo que admite esta GPU (%{max}×%{max})."
+    ja: "写真のサイズが %{width}×%{height} であり、この GPU の最大サイズ（%{max}×%{max}）を超えています。"
+  icc:
+    zh-CN: 嵌入的色彩配置用不了：%{detail}。
+    en: "The embedded color profile can’t be used: %{detail}."
+    ko: "포함된 색상 프로파일을 사용할 수 없습니다: %{detail}."
+    ru: "Невозможно использовать встроенный цветовой профиль: %{detail}."
+    de: "Das eingebettete Farbprofil kann nicht verwendet werden: %{detail}."
+    es: "No se puede usar el perfil de color incrustado: %{detail}."
+    ja: "埋め込みカラープロファイルを使用できません：%{detail}。"
+  bit_depth:
+    zh-CN: 这是 %{bits} 位图片，目前只支持 16 位或 8 位无符号整数图片。
+    en: This is a %{bits}-bit image. Only 16-bit or 8-bit unsigned integer images are supported.
+    ko: "%{bits}비트 이미지입니다. 현재 16비트 또는 8비트 부호 없는 정수 이미지만 지원합니다."
+    ru: "Это %{bits}-битное изображение. Поддерживаются только 16- или 8-битные беззнаковые целые изображения."
+    de: "Dies ist ein %{bits}-Bit-Bild. Derzeit werden nur 16-Bit- oder 8-Bit-Bilder mit vorzeichenlosen Ganzzahlen unterstützt."
+    es: "Esta imagen es de %{bits} bits. Por ahora solo se admiten imágenes de enteros sin signo de 16 u 8 bits."
+    ja: "%{bits}ビット画像です。現在は 16ビットまたは 8ビット符号なし整数画像のみ対応しています。"
+  signed_integer:
+    zh-CN: 这张 TIFF 的像素是有符号整数，目前只支持 16 位或 8 位无符号整数的 TIFF。
+    en: This TIFF stores signed integers. Only 16-bit or 8-bit unsigned integer TIFF files are supported.
+    ko: 이 TIFF는 부호 있는 정수 픽셀을 사용합니다. 현재 16비트 또는 8비트 부호 없는 정수 TIFF만 지원합니다.
+    ru: Этот TIFF хранит знаковые целые числа. Поддерживаются только 16- или 8-битные беззнаковые целые TIFF.
+    de: Diese TIFF-Datei speichert vorzeichenbehaftete Ganzzahlen. Es werden nur 16- oder 8-Bit-TIFFs mit vorzeichenlosen Ganzzahlen unterstützt.
+    es: Este TIFF almacena enteros con signo. Solo se admiten archivos TIFF de enteros sin signo de 16 u 8 bits.
+    ja: この TIFF は符号付き整数ピクセルを使用しています。現在は 16ビットまたは 8ビット符号なし整数 TIFF のみ対応しています。
+  float:
+    zh-CN: 这张 TIFF 的像素是浮点数，目前只支持 16 位或 8 位无符号整数的 TIFF。
+    en: This TIFF stores floating-point values. Only 16-bit or 8-bit unsigned integer TIFF files are supported.
+    ko: 이 TIFF는 부동소수점 값을 저장합니다. 현재 16비트 또는 8비트 부호 없는 정수 TIFF만 지원합니다.
+    ru: Этот TIFF хранит значения с плавающей запятой. Поддерживаются только 16- или 8-битные беззнаковые целые TIFF.
+    de: Diese TIFF-Datei speichert Gleitkommawerte. Es werden nur 16- oder 8-Bit-TIFFs mit vorzeichenlosen Ganzzahlen unterstützt.
+    es: Este TIFF almacena valores de punto flotante. Solo se admiten archivos TIFF de enteros sin signo de 16 u 8 bits.
+    ja: この TIFF は浮動小数点値を格納しています。現在は 16ビットまたは 8ビット符号なし整数 TIFF のみ対応しています。
+  unknown_sample_format:
+    zh-CN: 这张 TIFF 用了不认识的采样格式（%{code}），目前只支持 16 位或 8 位无符号整数的 TIFF。
+    en: This TIFF uses an unknown sample format (%{code}). Only 16-bit or 8-bit unsigned integer TIFF files are supported.
+    ko: "이 TIFF는 알 수 없는 샘플 형식(%{code})을 사용합니다. 현재 16비트 또는 8비트 부호 없는 정수 TIFF만 지원합니다."
+    ru: "Этот TIFF использует неизвестный формат выборки (%{code}). Поддерживаются только 16- или 8-битные беззнаковые целые TIFF."
+    de: "Diese TIFF-Datei verwendet ein unbekanntes Sample-Format (%{code}). Es werden nur 16- oder 8-Bit-TIFFs mit vorzeichenlosen Ganzzahlen unterstützt."
+    es: "Este TIFF usa un formato de muestra desconocido (%{code}). Solo se admiten archivos TIFF de enteros sin signo de 16 u 8 bits."
+    ja: "この TIFF は不明なサンプル形式（%{code}）を使用しています。現在は 16ビットまたは 8ビット符号なし整数 TIFF のみ対応しています。"
+  gray:
+    zh-CN: 这是灰度图片，现在只能打开 RGB 的 TIFF。
+    en: This is a grayscale image. Only RGB TIFF files can be opened for now.
+    ko: 그레이스케일 이미지입니다. 현재 RGB TIFF 파일만 열 수 있습니다.
+    ru: Это изображение в оттенках серого. Пока можно открывать только RGB TIFF.
+    de: Dies ist ein Graustufenbild. Derzeit können nur RGB-TIFF-Dateien geöffnet werden.
+    es: Es una imagen en escala de grises. Por ahora solo se pueden abrir archivos TIFF RGB.
+    ja: グレースケール画像です。現在は RGB の TIFF のみ開けます。
+  palette:
+    zh-CN: 这是调色板图片，现在只能打开 RGB 的 TIFF。
+    en: This is a palette image. Only RGB TIFF files can be opened for now.
+    ko: 팔레트 이미지입니다. 현재 RGB TIFF 파일만 열 수 있습니다.
+    ru: Это палитровое изображение. Пока можно открывать только RGB TIFF.
+    de: Dies ist ein Palettenbild. Derzeit können nur RGB-TIFF-Dateien geöffnet werden.
+    es: Es una imagen de paleta. Por ahora solo se pueden abrir archivos TIFF RGB.
+    ja: パレット画像です。現在は RGB の TIFF のみ開けます。
+  cmyk:
+    zh-CN: 这是 CMYK 图片，现在只能打开 RGB 的 TIFF。
+    en: This is a CMYK image. Only RGB TIFF files can be opened for now.
+    ko: CMYK 이미지입니다. 현재 RGB TIFF 파일만 열 수 있습니다.
+    ru: Это изображение CMYK. Пока можно открывать только RGB TIFF.
+    de: Dies ist ein CMYK-Bild. Derzeit können nur RGB-TIFF-Dateien geöffnet werden.
+    es: Es una imagen CMYK. Por ahora solo se pueden abrir archivos TIFF RGB.
+    ja: CMYK 画像です。現在は RGB の TIFF のみ開けます。
+  ycbcr:
+    zh-CN: 这是 YCbCr 图片，现在只能打开 RGB 的 TIFF。
+    en: This is a YCbCr image. Only RGB TIFF files can be opened for now.
+    ko: YCbCr 이미지입니다. 현재 RGB TIFF 파일만 열 수 있습니다.
+    ru: Это изображение YCbCr. Пока можно открывать только RGB TIFF.
+    de: Dies ist ein YCbCr-Bild. Derzeit können nur RGB-TIFF-Dateien geöffnet werden.
+    es: Es una imagen YCbCr. Por ahora solo se pueden abrir archivos TIFF RGB.
+    ja: YCbCr 画像です。現在は RGB の TIFF のみ開けます。
+  lab:
+    zh-CN: 这是 Lab 图片，现在只能打开 RGB 的 TIFF。
+    en: This is a Lab image. Only RGB TIFF files can be opened for now.
+    ko: Lab 이미지입니다. 현재 RGB TIFF 파일만 열 수 있습니다.
+    ru: Это изображение Lab. Пока можно открывать только RGB TIFF.
+    de: Dies ist ein Lab-Bild. Derzeit können nur RGB-TIFF-Dateien geöffnet werden.
+    es: Es una imagen Lab. Por ahora solo se pueden abrir archivos TIFF RGB.
+    ja: Lab 画像です。現在は RGB の TIFF のみ開けます。
+  multiband:
+    zh-CN: 这是多通道图片，现在只能打开 RGB 的 TIFF。
+    en: This is a multiband image. Only RGB TIFF files can be opened for now.
+    ko: 다중 채널 이미지입니다. 현재 RGB TIFF 파일만 열 수 있습니다.
+    ru: Это многоканальное изображение. Пока можно открывать только RGB TIFF.
+    de: Dies ist ein Mehrkanalbild. Derzeit können nur RGB-TIFF-Dateien geöffnet werden.
+    es: Es una imagen multibanda. Por ahora solo se pueden abrir archivos TIFF RGB.
+    ja: マルチバンド画像です。現在は RGB の TIFF のみ開けます。
+  other:
+    zh-CN: 不支持这种 TIFF：%{detail}。
+    en: "This kind of TIFF isn’t supported: %{detail}."
+    ko: "지원되지 않는 TIFF 형식입니다: %{detail}."
+    ru: "Этот тип TIFF не поддерживается: %{detail}."
+    de: "Diese Art von TIFF wird nicht unterstützt: %{detail}."
+    es: "Este tipo de TIFF no es compatible: %{detail}."
+    ja: "この形式の TIFF はサポートされていません：%{detail}。"
+  not_dng:
+    zh-CN: 不是 DNG 文件。
+    en: This isn’t a DNG file.
+    ko: DNG 파일이 아닙니다.
+    ru: Это не файл DNG.
+    de: Dies ist keine DNG-Datei.
+    es: No es un archivo DNG.
+    ja: DNG ファイルではありません。
+  raw_malformed:
+    zh-CN: RAW 文件解不开，可能是文件损坏，或者用了还不支持的写法：%{detail}。
+    en: "This RAW file couldn’t be decoded. It may be damaged or use an unsupported format: %{detail}."
+    ko: "RAW 파일을 디코딩할 수 없습니다. 파일이 손상되었거나 지원되지 않는 형식일 수 있습니다: %{detail}."
+    ru: "Не удалось декодировать файл RAW. Возможно, файл повреждён или используется неподдерживаемый формат: %{detail}."
+    de: "Diese RAW-Datei konnte nicht dekodiert werden. Sie ist möglicherweise beschädigt oder nutzt ein nicht unterstütztes Format: %{detail}."
+    es: "No se pudo decodificar este archivo RAW. Puede estar dañado o usar un formato no admitido: %{detail}."
+    ja: "RAW ファイルをデコードできませんでした。破損しているか未対応の形式の可能性があります：%{detail}。"
+  raw_float:
+    zh-CN: 这是浮点 RAW，现在还打不开。
+    en: This is a floating-point RAW file, which can’t be opened yet.
+    ko: 부동소수점 RAW 파일은 아직 열 수 없습니다.
+    ru: Файлы RAW с плавающей запятой пока не поддерживаются.
+    de: Gleitkomma-RAW-Dateien können noch nicht geöffnet werden.
+    es: Los archivos RAW de punto flotante aún no se pueden abrir.
+    ja: 浮動小数点 RAW ファイルは現在サポートされていません。
+  raw_color_channels:
+    zh-CN: 这张 RAW 有 %{count} 个颜色通道，现在只能打开 3 个颜色通道的 RAW。
+    en: This RAW file has %{count} color channels. Only RAW files with 3 color channels can be opened for now.
+    ko: "이 RAW 파일에는 색상 채널이 %{count}개 있습니다. 현재 3채널 RAW만 열 수 있습니다."
+    ru: "В этом RAW-файле %{count} цветовых каналов. Пока поддерживаются только RAW с 3 цветовыми каналами."
+    de: "Diese RAW-Datei hat %{count} Farbkanäle. Derzeit können nur RAW-Dateien mit 3 Farbkanälen geöffnet werden."
+    es: "Este archivo RAW tiene %{count} canales de color. Por ahora solo se admiten archivos RAW de 3 canales."
+    ja: "この RAW ファイルはカラーチャンネルが %{count} 個あります。現在は 3 チャンネルの RAW のみ開けます。"
+  raw_cfa_pattern:
+    zh-CN: 这张 RAW 的滤色阵列是 %{detail}，现在只能打开 2×2 的 RGB 拜耳阵列。
+    en: This RAW file uses the color filter pattern %{detail}. Only 2×2 RGB Bayer patterns can be opened for now.
+    ko: "이 RAW 파일의 컬러 필터 배열은 %{detail}입니다. 현재 2×2 RGB 베이어 패턴만 열 수 있습니다."
+    ru: "В этом RAW используется массив светофильтров %{detail}. Пока поддерживаются только матрицы Байера 2×2 RGB."
+    de: "Diese RAW-Datei verwendet das Farbfiltermuster %{detail}. Derzeit werden nur 2×2-RGB-Bayer-Muster unterstützt."
+    es: "Este archivo RAW usa el patrón de filtro de color %{detail}. Por ahora solo se admiten patrones Bayer RGB 2×2."
+    ja: "この RAW ファイルのカラーフィルター配列は %{detail} です。現在は 2×2 RGB ベイヤー配列のみ対応しています。"
+  dng_cfa_layout:
+    zh-CN: 这张 DNG 的滤色阵列排列方式（CFALayout %{value}）现在还不支持。
+    en: This DNG’s color filter layout (CFALayout %{value}) isn’t supported yet.
+    ko: "이 DNG의 컬러 필터 배치(CFALayout %{value})는 아직 지원되지 않습니다."
+    ru: "Расположение цветового фильтра этого DNG (CFALayout %{value}) пока не поддерживается."
+    de: "Das Farbfilter-Layout dieser DNG-Datei (CFALayout %{value}) wird noch nicht unterstützt."
+    es: "La disposición de filtro de color de este DNG (CFALayout %{value}) aún no es compatible."
+    ja: "この DNG のカラーフィルター配置（CFALayout %{value}）は現在未対応です。"
+  dng_photometric:
+    zh-CN: 这张 DNG 的主图类型（PhotometricInterpretation %{value}）现在还不支持。
+    en: This DNG’s main image type (PhotometricInterpretation %{value}) isn’t supported yet.
+    ko: "이 DNG의 주 이미지 유형(PhotometricInterpretation %{value})은 아직 지원되지 않습니다."
+    ru: "Тип основного изображения этого DNG (PhotometricInterpretation %{value}) пока не поддерживается."
+    de: "Der Hauptbildtyp dieser DNG-Datei (PhotometricInterpretation %{value}) wird noch nicht unterstützt."
+    es: "El tipo de imagen principal de este DNG (PhotometricInterpretation %{value}) aún no es compatible."
+    ja: "この DNG のメイン画像タイプ（PhotometricInterpretation %{value}）は現在未対応です。"
+  dng_bit_depth:
+    zh-CN: 这张 DNG 的原始数据是 %{bits} 位，现在最多支持 16 位。
+    en: This DNG stores %{bits}-bit raw data. Up to 16 bits are supported for now.
+    ko: "이 DNG의 원시 데이터는 %{bits}비트입니다. 현재 최대 16비트까지 지원합니다."
+    ru: "Этот DNG содержит %{bits}-битные сырые данные. Пока поддерживается до 16 бит."
+    de: "Diese DNG-Datei enthält %{bits}-Bit-Rohdaten. Derzeit werden bis zu 16 Bit unterstützt."
+    es: "Este DNG almacena datos raw de %{bits} bits. Por ahora se admite un máximo de 16 bits."
+    ja: "この DNG の RAW データは %{bits} ビットです。現在は最大 16 ビットまで対応しています。"
+  dng_planar:
+    zh-CN: 这张 DNG 的颜色通道分开存放，现在还不支持。
+    en: This DNG stores its color channels in separate planes, which isn’t supported yet.
+    ko: 이 DNG는 색상 채널이 평면별로 분리 저장되어 있어 아직 지원되지 않습니다.
+    ru: В этом DNG цветовые каналы хранятся раздельно по плоскостям, что пока не поддерживается.
+    de: Diese DNG-Datei speichert Farbkanäle in getrennten Ebenen, was noch nicht unterstützt wird.
+    es: Este DNG almacena los canales de color en planos separados, lo cual aún no es compatible.
+    ja: この DNG はカラーチャンネルがプレーンごとに分離保存されており、現在未対応です。
+  raw_non_square:
+    zh-CN: 这张 RAW 的像素不是方形的，现在还不支持。
+    en: This RAW file has non-square pixels, which aren’t supported yet.
+    ko: 이 RAW 파일의 픽셀이 정사각형이 아니어서 아직 지원되지 않습니다.
+    ru: В этом RAW-файле неквадратные пиксели, что пока не поддерживается.
+    de: Diese RAW-Datei hat nicht-quadratische Pixel, was noch nicht unterstützt wird.
+    es: Este archivo RAW tiene píxeles no cuadrados, lo cual aún no es compatible.
+    ja: この RAW ファイルは非正方形ピクセルのため、現在未対応です。
+  dng_required_opcode:
+    zh-CN: 这张 DNG 要求做的处理（OpcodeList%{list} 里的操作 %{id}）本程序还做不了。
+    en: This DNG requires a processing step this version can’t perform yet (operation %{id} in OpcodeList%{list}).
+    ko: "이 DNG가 요구하는 처리 단계(OpcodeList%{list}의 연산 %{id})는 현재 버전에서 지원하지 않습니다."
+    ru: "Этот DNG требует этапа обработки, который данная версия пока не поддерживает (операция %{id} в OpcodeList%{list})."
+    de: "Diese DNG-Datei erfordert einen Verarbeitungsschritt, den diese Version noch nicht ausführen kann (Operation %{id} in OpcodeList%{list})."
+    es: "Este DNG requiere un paso de procesamiento que esta versión aún no admite (operación %{id} en OpcodeList%{list})."
+    ja: "この DNG が要求する処理（OpcodeList%{list} の操作 %{id}）は本バージョンでは未対応です。"
+  dng_interleaved:
+    zh-CN: 这张 DNG 的原始数据是分块或交错存放的，现在还不支持。
+    en: This DNG stores its raw data in sub-tile blocks or interleaved fields, which isn’t supported yet.
+    ko: 이 DNG의 원시 데이터가 서브타일 블록 또는 인터리브 형식으로 저장되어 있어 아직 지원되지 않습니다.
+    ru: Сырые данные этого DNG хранятся в подтайлах или с чередованием полей, что пока не поддерживается.
+    de: Die Rohdaten dieser DNG-Datei sind in Unterkacheln oder verschachtelt gespeichert, was noch nicht unterstützt wird.
+    es: Los datos raw de este DNG están almacenados en subbloques o campos entrelazados, lo cual aún no es compatible.
+    ja: この DNG の RAW データはサブタイル分割またはインターリーブ形式で保存されており、現在未対応です。
+  raw_camera_format:
+    zh-CN: 暂不支持 %{format} 格式的 RAW，请先用 Adobe DNG Converter 转为线性 DNG。
+    en: "%{format} RAW files aren’t supported yet. Please convert to linear DNG with Adobe DNG Converter."
+    ko: "%{format} 형식의 RAW 파일은 아직 지원되지 않습니다. Adobe DNG Converter로 선형 DNG로 변환해 주세요."
+    ru: "Файлы RAW формата %{format} пока не поддерживаются. Преобразуйте их в линейный DNG с помощью Adobe DNG Converter."
+    de: "%{format}-RAW-Dateien werden noch nicht unterstützt. Bitte mit Adobe DNG Converter in lineares DNG konvertieren."
+    es: "Los archivos RAW de formato %{format} aún no son compatibles. Conviértelos a DNG lineal con Adobe DNG Converter."
+    ja: "%{format} 形式の RAW は現在未対応です。Adobe DNG Converter でリニア DNG に変換してください。"
+  raw_camera_subformat:
+    zh-CN: 暂不支持此 RAW 子格式（%{camera}：%{detail}），请先用 Adobe DNG Converter 转为线性 DNG。
+    en: "This RAW subformat isn’t supported yet (%{camera}: %{detail}). Please convert to linear DNG with Adobe DNG Converter."
+    ko: "이 RAW 하위 형식(%{camera}: %{detail})은 아직 지원되지 않습니다. Adobe DNG Converter로 선형 DNG로 변환해 주세요."
+    ru: "Этот подформат RAW пока не поддерживается (%{camera}: %{detail}). Преобразуйте файл в линейный DNG с помощью Adobe DNG Converter."
+    de: "Dieses RAW-Unterformat wird noch nicht unterstützt (%{camera}: %{detail}). Bitte mit Adobe DNG Converter in lineares DNG konvertieren."
+    es: "Este subformato RAW aún no es compatible (%{camera}: %{detail}). Conviértelo a DNG lineal con Adobe DNG Converter."
+    ja: "この RAW サブ形式（%{camera}：%{detail}）は現在未対応です。Adobe DNG Converter でリニア DNG に変換してください。"
+  raw_reduced:
+    zh-CN: 这张 %{camera} 的照片是机内缩小的 RAW（如 sRAW、mRAW、sNEF），现在还不支持。请改拍全尺寸 RAW，或先用 Adobe DNG Converter 转为线性 DNG。
+    en: "This %{camera} photo is a reduced-size RAW (such as sRAW, mRAW, or sNEF), which isn’t supported yet. Please shoot full-size RAW, or convert to linear DNG with Adobe DNG Converter."
+    ko: "이 %{camera} 사진은 카메라 내부에서 축소된 RAW(sRAW, mRAW, sNEF 등)로 아직 지원되지 않습니다. 전체 크기 RAW로 촬영하거나 Adobe DNG Converter로 선형 DNG로 변환해 주세요."
+    ru: "Этот снимок %{camera} сохранён в уменьшенном RAW (например, sRAW, mRAW или sNEF), который пока не поддерживается. Снимайте в полноразмерном RAW или преобразуйте в линейный DNG через Adobe DNG Converter."
+    de: "Dieses %{camera}-Foto ist ein verkleinertes RAW (z. B. sRAW, mRAW oder sNEF), das noch nicht unterstützt wird. Bitte in voller RAW-Größe fotografieren oder mit Adobe DNG Converter in lineares DNG konvertieren."
+    es: "Esta foto de %{camera} es un RAW reducido (como sRAW, mRAW o sNEF), aún no compatible. Dispara en RAW completo o convierte a DNG lineal con Adobe DNG Converter."
+    ja: "この %{camera} の写真はカメラ内縮小 RAW（sRAW、mRAW、sNEF など）のため未対応です。フルサイズ RAW で撮影するか、Adobe DNG Converter でリニア DNG に変換してください。"
+  camera_color:
+    zh-CN: RAW 的相机色彩数据用不了：%{detail}。
+    en: "The RAW file’s camera color data can’t be used: %{detail}."
+    ko: "RAW 파일의 카메라 색상 데이터를 사용할 수 없습니다: %{detail}."
+    ru: "Невозможно использовать цветовые данные камеры из RAW: %{detail}."
+    de: "Die Kamerafarbdaten der RAW-Datei können nicht verwendet werden: %{detail}."
+    es: "No se pueden usar los datos de color de cámara del archivo RAW: %{detail}."
+    ja: "RAW ファイルのカメラカラーデータを使用できません：%{detail}。"
+
+sidecar:
+  newer:
+    zh-CN: “%{file}”是更新版本的 Komo 写的（文件格式第 %{found} 版，本程序只认到第 %{supported} 版）。
+    en: “%{file}” was written by a newer version of Komo (file format %{found}; this version reads up to %{supported}).
+    ko: "“%{file}”은(는) 최신 버전의 Komo에서 저장되었습니다 (파일 형식 %{found}판, 현재 버전은 최대 %{supported}판까지 읽음)."
+    ru: "Файл «%{file}» создан в более новой версии Komo (формат %{found}; эта версия читает до %{supported})."
+    de: "„%{file}“ wurde von einer neueren Komo-Version geschrieben (Dateiformat %{found}; diese Version liest bis %{supported})."
+    es: "«%{file}» fue escrito por una versión más reciente de Komo (formato %{found}; esta versión lee hasta %{supported})."
+    ja: "「%{file}」は新しいバージョンの Komo で保存されています（形式 v%{found}、本バージョンは v%{supported} まで対応）。"
+  unreadable:
+    zh-CN: “%{file}”读不了：%{detail}。
+    en: "Couldn’t read “%{file}”: %{detail}."
+    ko: "“%{file}”을(를) 읽을 수 없습니다: %{detail}."
+    ru: "Не удалось прочитать «%{file}»: %{detail}."
+    de: "„%{file}“ konnte nicht gelesen werden: %{detail}."
+    es: "No se pudo leer «%{file}»: %{detail}."
+    ja: "「%{file}」を読み込めませんでした：%{detail}。"
+  unwritable:
+    zh-CN: “%{path}”写不进去：%{detail}。
+    en: "Couldn’t write “%{path}”: %{detail}."
+    ko: "“%{path}”에 쓸 수 없습니다: %{detail}."
+    ru: "Не удалось записать «%{path}»: %{detail}."
+    de: "„%{path}“ konnte nicht geschrieben werden: %{detail}."
+    es: "No se pudo escribir «%{path}»: %{detail}."
+    ja: "「%{path}」に書き込めませんでした：%{detail}。"
+
+browser:
+  title:
+    zh-CN: 照片条
+    en: Filmstrip
+    ko: 필름스트립
+    ru: Лента снимков
+    de: Filmstreifen
+    es: Tira de fotos
+    ja: フィルムストリップ
+  queue_title:
+    zh-CN: 照片队列
+    en: Photo Queue
+    ko: 사진 대기열
+    ru: Очередь снимков
+    de: Foto-Warteschlange
+    es: Cola de fotos
+    ja: 写真キュー
+  open_folder:
+    zh-CN: 打开文件夹…
+    en: Open Folder…
+    ko: 폴더 열기…
+    ru: Открыть папку…
+    de: Ordner öffnen…
+    es: Abrir carpeta…
+    ja: フォルダーを開く…
+  open_folder_short:
+    zh-CN: 文件夹…
+    en: Folder…
+    ko: 폴더…
+    ru: Папка…
+    de: Ordner…
+    es: Carpeta…
+    ja: フォルダー…
+  add_photos:
+    zh-CN: 添加照片…
+    en: Add Photos…
+    ko: 사진 추가…
+    ru: Добавить фото…
+    de: Fotos hinzufügen…
+    es: Añadir fotos…
+    ja: 写真を追加…
+  clear_queue:
+    zh-CN: 清空列表
+    en: Clear List
+    ko: 목록 비우기
+    ru: Очистить список
+    de: Liste leeren
+    es: Vaciar lista
+    ja: リストをクリア
+  choose_folder_button:
+    zh-CN: 选择文件夹
+    en: Choose Folder
+    ko: 폴더 선택
+    ru: Выбрать папку
+    de: Ordner wählen
+    es: Elegir carpeta
+    ja: フォルダーを選択
+  read_failed:
+    zh-CN: 无法读取此文件夹：%{detail}。
+    en: "Couldn’t read this folder: %{detail}."
+    ko: "이 폴더를 읽을 수 없습니다: %{detail}."
+    ru: "Не удалось прочитать папку: %{detail}."
+    de: "Dieser Ordner konnte nicht gelesen werden: %{detail}."
+    es: "No se pudo leer esta carpeta: %{detail}."
+    ja: "このフォルダーを読み込めませんでした：%{detail}。"
+  empty_folder:
+    zh-CN: 当前文件夹中没有受支持的照片。
+    en: No supported photos in this folder.
+    ko: 이 폴더에 지원되는 사진이 없습니다.
+    ru: В этой папке нет поддерживаемых фотографий.
+    de: Keine unterstützten Fotos in diesem Ordner.
+    es: No hay fotos compatibles en esta carpeta.
+    ja: このフォルダーには対応している写真がありません。
+  filmstrip_empty:
+    zh-CN: 拖入照片或文件夹，或点击左侧「文件夹…」与顶栏「打开文件…」载入照片。
+    en: Drop photos or a folder, or use “Folder…” / “Open File…” to load photos.
+    ko: 사진이나 폴더를 끌어다 놓거나, 왼쪽의 “폴더…” / 상단의 “파일 열기…”를 눌러 사진을 불러오세요.
+    ru: Перетащите снимки или папку, либо нажмите «Папка…» / «Открыть файл…» для загрузки фото.
+    de: Fotos oder Ordner hierher ziehen oder über „Ordner…“ / „Datei öffnen…“ laden.
+    es: Arrastra fotos o una carpeta, o usa «Carpeta…» / «Abrir archivo…» para cargar fotos.
+    ja: 写真やフォルダーをドロップするか、「フォルダー…」／「ファイルを開く…」から読み込んでください。
+  photo_count:
+    zh-CN: "%{count} 张照片"
+    en: "%{count} photos"
+    ko: "사진 %{count}장"
+    ru: "Фото: %{count}"
+    de: "%{count} Fotos"
+    es: "%{count} fotos"
+    ja: "%{count} 枚の写真"
+  photo_progress:
+    zh-CN: "%{current} / %{total}"
+    en: "%{current} / %{total}"
+    ko: "%{current} / %{total}"
+    ru: "%{current} / %{total}"
+    de: "%{current} / %{total}"
+    es: "%{current} / %{total}"
+    ja: "%{current} / %{total}"
+  sort_name:
+    zh-CN: 名称
+    en: Name
+    ko: 이름
+    ru: Имя
+    de: Name
+    es: Nombre
+    ja: 名前
+  sort_time:
+    zh-CN: 时间
+    en: Time
+    ko: 시간
+    ru: Время
+    de: Zeit
+    es: Fecha
+    ja: 日時
+  sort_toggle_tooltip:
+    zh-CN: 当前按%{mode}排序（点击切换名称 / 修改时间）
+    en: "Sorted by %{mode} (click to switch Name / Modified time)"
+    ko: "현재 %{mode}순 정렬 (클릭하여 이름 / 수정 시간 전환)"
+    ru: "Сортировка: %{mode} (нажмите для смены Имя / Время изменения)"
+    de: "Sortiert nach %{mode} (klicken zum Wechseln: Name / Änderungszeit)"
+    es: "Ordenado por %{mode} (clic para cambiar entre Nombre / Fecha de modificación)"
+    ja: "現在「%{mode}」で並べ替え中（クリックで名前 / 更新日時を切り替え）"
+  dedup_raw_jpg_on:
+    zh-CN: 已合并同名 RAW+JPG（优先 RAW，点击显示全部）
+    en: Merging RAW+JPG pairs (RAW preferred; click to show all)
+    ko: 동일 이름 RAW+JPG 병합 중 (RAW 우선, 클릭하여 모두 표시)
+    ru: Пары RAW+JPG объединены (приоритет RAW; нажмите, чтобы показать все)
+    de: RAW+JPG-Paare zusammengeführt (RAW bevorzugt; klicken für alle Dateien)
+    es: Combinando pares RAW+JPG (RAW preferido; clic para mostrar todo)
+    ja: 同名 RAW+JPG を統合中（RAW 優先、クリックですべて表示）
+  dedup_raw_jpg_off:
+    zh-CN: 显示全部文件（点击合并同名 RAW+JPG）
+    en: Showing all files (click to merge RAW+JPG pairs)
+    ko: 모든 파일 표시 중 (클릭하여 동일 이름 RAW+JPG 병합)
+    ru: Показаны все файлы (нажмите, чтобы объединить пары RAW+JPG)
+    de: Alle Dateien sichtbar (klicken zum Zusammenführen von RAW+JPG-Paaren)
+    es: Mostrando todos los archivos (clic para combinar pares RAW+JPG)
+    ja: すべてのファイルを表示中（クリックで同名 RAW+JPG を統合）
+  dedup_badge:
+    zh-CN: RAW+
+    en: RAW+
+    ko: RAW+
+    ru: RAW+
+    de: RAW+
+    es: RAW+
+    ja: RAW+
+
+settings:
+  title:
+    zh-CN: 设置
+    en: Settings
+    ko: 설정
+    ru: Настройки
+    de: Einstellungen
+    es: Ajustes
+    ja: 設定
+  appearance_section:
+    zh-CN: 机身外观与观片舱
+    en: Chassis & Viewing Chamber
+    ko: 본체 외관 및 뷰잉 챔버
+    ru: Корпус и просмотровая камера
+    de: "Gehäuse & Betrachtungskammer"
+    es: Chasis y cámara de visualización
+    ja: ボディ外観とビューイングチャンバー
+  appearance_desc:
+    zh-CN: 切换银白浅色 / 暗钛深色零饱和金属机身，以及照片正后方的无色偏衬底。
+    en: Switch between Silver and Titanium neutral metal chassis and the color-neutral viewing mat.
+    ko: Silver(라이트) / Titanium(다크) 무채색 금속 본체와 사진 뒤의 무색편차 매트를 전환합니다.
+    ru: Переключение между нейтральным металлическим корпусом Silver / Titanium и нейтральной подложкой за снимком.
+    de: Wechseln Sie zwischen neutralem Silver- und Titanium-Metallgehäuse sowie dem farbneutralen Hintergrund.
+    es: Alterna entre los chasis metálicos neutros Silver y Titanium y el fondo neutro de visualización.
+    ja: 無彩色メタルボディ（シルバー / チタニウム）と写真背後の色偏りしないマットを切り替えます。
+  theme_mode:
+    zh-CN: 机身主题
+    en: Chassis theme
+    ko: 본체 테마
+    ru: Тема корпуса
+    de: Gehäusedesign
+    es: Tema del chasis
+    ja: ボディテーマ
+  theme_mode_desc:
+    zh-CN: 银白浅色（Silver）、暗钛深色（Titanium）或自动跟随系统。
+    en: Silver (light), Titanium (dark), or match the system appearance.
+    ko: Silver(라이트), Titanium(다크) 또는 시스템 설정 따름.
+    ru: Silver (светлая), Titanium (тёмная) или системная тема.
+    de: Silver (hell), Titanium (dunkel) oder Systemeinstellung übernehmen.
+    es: Silver (claro), Titanium (oscuro) o seguir la apariencia del sistema.
+    ja: シルバー（ライト）、チタニウム（ダーク）、またはシステム設定に連動。
+  theme_system:
+    zh-CN: 跟随系统
+    en: System
+    ko: 시스템
+    ru: Системная
+    de: System
+    es: Sistema
+    ja: システム
+  theme_light:
+    zh-CN: 银白
+    en: Silver
+    ko: Silver
+    ru: Silver
+    de: Silver
+    es: Silver
+    ja: シルバー
+  theme_dark:
+    zh-CN: 暗钛
+    en: Titanium
+    ko: Titanium
+    ru: Titanium
+    de: Titanium
+    es: Titanium
+    ja: チタニウム
+  stage_mat:
+    zh-CN: 观片舱衬底
+    en: Viewing chamber mat
+    ko: 뷰잉 챔버 매트
+    ru: Подложка просмотровой камеры
+    de: Betrachtungshintergrund
+    es: Fondo de visualización
+    ja: ビューイングマット
+  stage_mat_desc:
+    zh-CN: 照片正后方始终保持 100% 不透明零饱和度中性衬底，配深炭阳极氧化观片框防反光偏色。
+    en: The backdrop directly behind photos stays 100% opaque neutral gray inside a dark anodized bezel.
+    ko: 사진 바로 뒤 배경은 100% 불투명 무채색 중립 회색을 유지하며 다크 아노다이징 베젤로 둘러싸여 반사 색편차를 방지합니다.
+    ru: Фон непосредственно за фото остаётся на 100% непрозрачным нейтрально-серым внутри тёмной анодированной рамки.
+    de: Der Hintergrund direkt hinter Fotos bleibt 100 % deckendes Neutralgrau in einem dunkel eloxierten Rahmen.
+    es: El fondo detrás de las fotos permanece 100% opaco y gris neutro dentro de un bisel anodizado oscuro.
+    ja: 写真の真後ろは常に 100% 不透明の無彩色ニュートラル背景を保ち、ダークアルマイト枠で色かぶりを防ぎます。
+  stage_mat_gray:
+    zh-CN: 18% 中灰
+    en: 18% Gray
+    ko: "18% 그레이"
+    ru: "18% серый"
+    de: "18% Grau"
+    es: Gris 18%
+    ja: "18% グレー"
+  stage_mat_charcoal:
+    zh-CN: 深炭
+    en: Charcoal
+    ko: 차콜
+    ru: Антрацит
+    de: Anthrazit
+    es: Carbón
+    ja: チャコール
+  stage_mat_black:
+    zh-CN: 纯黑
+    en: Deep Black
+    ko: 딥 블랙
+    ru: Глубокий чёрный
+    de: Tiefschwarz
+    es: Negro profundo
+    ja: ディープブラック
+  workspace_section:
+    zh-CN: 工作区与存储
+    en: Workspace & Storage
+    ko: 작업 공간 및 저장소
+    ru: Рабочая среда и хранилище
+    de: "Arbeitsbereich & Speicher"
+    es: Espacio de trabajo y almacenamiento
+    ja: ワークスペースとストレージ
+  workspace_desc:
+    zh-CN: 设置界面语言，查看本地用户数据位置。
+    en: Set the interface language and see where local user data is stored.
+    ko: 인터페이스 언어를 설정하고 로컬 사용자 데이터 위치를 확인합니다.
+    ru: Выбор языка интерфейса и просмотр расположения локальных данных пользователя.
+    de: Oberflächensprache festlegen und Speicherort lokaler Benutzerdaten anzeigen.
+    es: Configura el idioma de la interfaz y consulta la ubicación de los datos locales.
+    ja: インターフェース言語を設定し、ローカルユーザーデータの保存場所を確認します。
+  language:
+    zh-CN: 界面语言
+    en: Interface language
+    ko: 인터페이스 언어
+    ru: Язык интерфейса
+    de: Oberflächensprache
+    es: Idioma de la interfaz
+    ja: インターフェース言語
+  language_desc:
+    zh-CN: 切换简体中文或英文界面，立即生效。
+    en: Switch between Chinese and English. Takes effect immediately.
+    ko: 인터페이스 언어를 전환하며 즉시 적용됩니다.
+    ru: Переключение языка интерфейса. Вступает в силу немедленно.
+    de: Oberflächensprache wechseln. Wird sofort wirksam.
+    es: Cambia el idioma de la interfaz. Se aplica de inmediato.
+    ja: インターフェース言語を切り替えます。すぐに反映されます。
+  language_zh:
+    zh-CN: 简体中文
+    en: Chinese (Simplified)
+    ko: 중국어 (간체)
+    ru: Китайский (упрощённый)
+    de: Chinesisch (Vereinfacht)
+    es: Chino (simplificado)
+    ja: 中国語（簡体字）
+  language_en:
+    zh-CN: 英文
+    en: English
+    ko: English
+    ru: English
+    de: English
+    es: English
+    ja: English
+  language_ko:
+    zh-CN: 한국어
+    en: 한국어
+    ko: 한국어
+    ru: 한국어
+    de: 한국어
+    es: 한국어
+    ja: 한국어
+  language_ru:
+    zh-CN: Русский
+    en: Русский
+    ko: Русский
+    ru: Русский
+    de: Русский
+    es: Русский
+    ja: Русский
+  language_de:
+    zh-CN: Deutsch
+    en: Deutsch
+    ko: Deutsch
+    ru: Deutsch
+    de: Deutsch
+    es: Deutsch
+    ja: Deutsch
+  language_es:
+    zh-CN: Español
+    en: Español
+    ko: Español
+    ru: Español
+    de: Español
+    es: Español
+    ja: Español
+  language_ja:
+    zh-CN: 日本語
+    en: 日本語
+    ko: 日本語
+    ru: 日本語
+    de: 日本語
+    es: 日本語
+    ja: 日本語
+  user_dir:
+    zh-CN: 用户数据目录
+    en: User data directory
+    ko: 사용자 데이터 디렉터리
+    ru: Каталог данных пользователя
+    de: Benutzerdatenverzeichnis
+    es: Directorio de datos del usuario
+    ja: ユーザーデータディレクトリ
+  user_dir_desc:
+    zh-CN: 通用设置与备用参数附属文件仅写入此目录，不写入程序安装目录。
+    en: Settings and fallback sidecars are stored only here, never beside the executable.
+    ko: 일반 설정 및 보조 사이드카 파일은 이 디렉터리에만 저장되며 실행 파일 폴더에는 기록되지 않습니다.
+    ru: Настройки и резервные sidecar-файлы хранятся только здесь и никогда рядом с исполняемым файлом.
+    de: Einstellungen und Ausweich-Sidecars werden ausschließlich hier gespeichert, niemals neben dem Programm.
+    es: Los ajustes y archivos sidecar alternativos se guardan solo aquí, nunca junto al ejecutable.
+    ja: 設定と予備のサイドカーファイルはこのディレクトリのみに保存され、実行ファイルの場所には書き込まれません。
+  user_dir_unavailable:
+    zh-CN: 无法定位本机用户数据目录
+    en: User data directory unavailable
+    ko: 사용자 데이터 디렉터리를 찾을 수 없음
+    ru: Каталог данных пользователя недоступен
+    de: Benutzerdatenverzeichnis nicht verfügbar
+    es: Directorio de datos del usuario no disponible
+    ja: ユーザーデータディレクトリを特定できません
+  about_desc:
+    zh-CN: 查看胶片与相纸数据手册出处、许可协议与商标声明。
+    en: View film and paper datasheet citations, license, and trademark notices.
+    ko: 필름 및 인화지 데이터시트 출처, 라이선스 및 상표 고지를 확인합니다.
+    ru: Просмотр источников даташитов плёнок и бумаги, лицензии и сведений о товарных знаках.
+    de: Datenblatt-Quellen für Filme und Papiere, Lizenz- und Markenhinweise anzeigen.
+    es: Consulta las fuentes de hojas técnicas de películas y papeles, la licencia y los avisos de marcas.
+    ja: フィルム・印画紙のデータシート出典、ライセンス、商標について確認します。
+  reset_defaults:
+    zh-CN: 恢复默认设置
+    en: Reset Defaults
+    ko: 기본값으로 복원
+    ru: Сбросить по умолчанию
+    de: Standard wiederherstellen
+    es: Restablecer valores
+    ja: 初期設定に戻す
+  auto_check_updates:
+    zh-CN: 自动检查更新
+    en: Check for Updates Automatically
+    ko: 자동 업데이트 확인
+    ru: Автоматически проверять обновления
+    de: Automatisch nach Updates suchen
+    es: Buscar actualizaciones automáticamente
+    ja: アップデートを自動確認
+  auto_check_updates_desc:
+    zh-CN: 启动时从 GitHub Releases 自动检查并在后台下载新版本，就绪后点击安装；关闭后完全离线。
+    en: Automatically check GitHub Releases and download updates in the background on launch; turn off to stay completely offline.
+    ko: 실행 시 GitHub Releases에서 새 버전을 자동으로 확인하고 백그라운드에서 다운로드합니다. 끄면 완전히 오프라인으로 동작합니다.
+    ru: Автоматически проверять и скачивать обновления с GitHub Releases в фоне при запуске; выключите для полной автономной работы.
+    de: Beim Start automatisch auf GitHub Releases nach Updates suchen und sie im Hintergrund laden; ausschalten für vollständigen Offline-Betrieb.
+    es: Busca y descarga actualizaciones automáticamente en segundo plano desde GitHub Releases al iniciar; desactívalo para trabajar totalmente sin conexión.
+    ja: 起動時に GitHub Releases の新バージョンを自動確認してバックグラウンドでダウンロードします。オフにすると完全にオフラインで動作します。
+  updates_on:
+    zh-CN: "开启"
+    en: "On"
+    ko: "켜기"
+    ru: "Вкл"
+    de: "Ein"
+    es: "Activado"
+    ja: "オン"
+  updates_off:
+    zh-CN: "关闭"
+    en: "Off"
+    ko: "끄기"
+    ru: "Выкл"
+    de: "Aus"
+    es: "Desactivado"
+    ja: "オフ"
+  updates_check_now:
+    zh-CN: 检查更新
+    en: Check Now
+    ko: 지금 확인
+    ru: Проверить
+    de: Jetzt prüfen
+    es: Comprobar ahora
+    ja: 今すぐ確認
+  updates_checking:
+    zh-CN: 正在检查…
+    en: Checking…
+    ko: 확인 중…
+    ru: Проверка…
+    de: Wird geprüft…
+    es: Comprobando…
+    ja: 確認中…
+  updates_up_to_date:
+    zh-CN: 当前已是最新版本
+    en: You are on the latest version
+    ko: 최신 버전을 사용 중입니다
+    ru: Установлена последняя версия
+    de: Sie verwenden die neueste Version
+    es: Ya tienes la versión más reciente
+    ja: 最新バージョンです
+  updates_available:
+    zh-CN: "发现新版本 v%{version}"
+    en: "Update available: v%{version}"
+    ko: "새 버전 v%{version} 사용 가능"
+    ru: "Доступно обновление v%{version}"
+    de: "Update verfügbar: v%{version}"
+    es: "Actualización disponible: v%{version}"
+    ja: "新バージョン v%{version} が利用可能"
+  updates_download:
+    zh-CN: 下载更新
+    en: Download Update
+    ko: 업데이트 다운로드
+    ru: Скачать обновление
+    de: Update laden
+    es: Descargar actualización
+    ja: アップデートをダウンロード
+  updates_downloading:
+    zh-CN: "正在下载 v%{version}（%{progress}%）"
+    en: "Downloading v%{version} (%{progress}%)"
+    ko: "v%{version} 다운로드 중 (%{progress}%)"
+    ru: "Загрузка v%{version} (%{progress}%)"
+    de: "Lade v%{version} herunter (%{progress} %)"
+    es: "Descargando v%{version} (%{progress} %)"
+    ja: "v%{version} をダウンロード中 (%{progress}%)"
+  updates_downloading_short:
+    zh-CN: 下载中…
+    en: Downloading…
+    ko: 다운로드 중…
+    ru: Загрузка…
+    de: Lädt…
+    es: Descargando…
+    ja: ダウンロード中…
+  updates_ready:
+    zh-CN: "v%{version} 已就绪，重启后完成安装"
+    en: "v%{version} ready — restart to install"
+    ko: "v%{version} 준비 완료 — 재시작하여 설치"
+    ru: "v%{version} готово — перезапустите для установки"
+    de: "v%{version} bereit — zum Installieren neu starten"
+    es: "v%{version} lista — reinicia para instalar"
+    ja: "v%{version} の準備完了 — 再起動してインストール"
+  updates_restart:
+    zh-CN: 重启并安装
+    en: Restart & Install
+    ko: 재시작 및 설치
+    ru: Перезапустить и установить
+    de: Neu starten & installieren
+    es: Reiniciar e instalar
+    ja: 再起動してインストール
+  updates_not_installed:
+    zh-CN: 仅正式安装版支持应用内自动更新
+    en: In-app updates are available in installed releases only
+    ko: 앱 내 자동 업데이트는 정식 설치 버전에서만 지원됩니다
+    ru: Встроенные обновления доступны только в установленных релизах
+    de: In-App-Updates sind nur in installierten Releases verfügbar
+    es: Las actualizaciones integradas solo están disponibles en versiones instaladas
+    ja: アプリ内自動アップデートは正式インストール版のみ対応しています
+  updates_failed:
+    zh-CN: "检查更新失败：%{detail}"
+    en: "Update check failed: %{detail}"
+    ko: "업데이트 확인 실패: %{detail}"
+    ru: "Ошибка проверки обновлений: %{detail}"
+    de: "Update-Prüfung fehlgeschlagen: %{detail}"
+    es: "Error al comprobar actualizaciones: %{detail}"
+    ja: "アップデートの確認に失敗しました: %{detail}"
+  updates_idle_hint:
+    zh-CN: "更新源：updates.komocam.com"
+    en: "Source: updates.komocam.com"
+    ko: "업데이트 소스: updates.komocam.com"
+    ru: "Источник: updates.komocam.com"
+    de: "Quelle: updates.komocam.com"
+    es: "Origen: updates.komocam.com"
+    ja: "更新元: updates.komocam.com"
+  titlebar_update_available:
+    zh-CN: "更新 v%{version}"
+    en: "Update v%{version}"
+    ko: "업데이트 v%{version}"
+    ru: "Обновить v%{version}"
+    de: "Update v%{version}"
+    es: "Actualizar v%{version}"
+    ja: "更新 v%{version}"
+  titlebar_update_tooltip:
+    zh-CN: "发现新版本 v%{version}，点击查看并确认更新"
+    en: "Update v%{version} available — click to review and install"
+    ko: "새 버전 v%{version} 사용 가능 — 클릭하여 확인 및 업데이트"
+    ru: "Доступна версия v%{version} — нажмите для подтверждения обновления"
+    de: "Update v%{version} verfügbar — zum Prüfen und Installieren klicken"
+    es: "Actualización v%{version} disponible — haz clic para confirmar e instalar"
+    ja: "新バージョン v%{version} が利用可能 — クリックして確認・更新"
+  titlebar_update_downloading:
+    zh-CN: "更新 %{progress}%"
+    en: "Updating %{progress}%"
+    ko: "업데이트 %{progress}%"
+    ru: "Загрузка %{progress}%"
+    de: "Update %{progress} %"
+    es: "Actualizando %{progress} %"
+    ja: "更新 %{progress}%"
+  titlebar_update_downloading_tooltip:
+    zh-CN: "正在后台下载 v%{version}（%{progress}%），点击打开更新窗口"
+    en: "Downloading v%{version} in the background (%{progress}%) — click to open update dialog"
+    ko: "백그라운드에서 v%{version} 다운로드 중 (%{progress}%) — 클릭하여 업데이트 창 열기"
+    ru: "Фоновая загрузка v%{version} (%{progress}%) — нажмите, чтобы открыть окно обновления"
+    de: "v%{version} wird im Hintergrund geladen (%{progress} %) — zum Öffnen des Update-Dialogs klicken"
+    es: "Descargando v%{version} en segundo plano (%{progress} %) — haz clic para abrir la ventana de actualización"
+    ja: "v%{version} をバックグラウンドでダウンロード中 (%{progress}%) — クリックして更新ウィンドウを開く"
+  update_dialog_title:
+    zh-CN: 更新 Komo
+    en: Update Komo
+    ko: Komo 업데이트
+    ru: Обновление Komo
+    de: Komo aktualisieren
+    es: Actualizar Komo
+    ja: Komo をアップデート
+  update_dialog_version_label:
+    zh-CN: 版本
+    en: Version
+    ko: 버전
+    ru: Версия
+    de: Version
+    es: Versión
+    ja: バージョン
+  update_dialog_ready_desc:
+    zh-CN: "Komo v%{version} 更新包已下载就绪。点击确认后将重启应用并完成安装，当前编辑参数已自动保存。"
+    en: "Komo v%{version} is downloaded and ready. Confirming will restart the app to install; your current edits are already saved."
+    ko: "Komo v%{version} 업데이트가 다운로드되어 준비되었습니다. 확인을 누르면 앱이 재시작되어 설치되며, 현재 편집 내용은 자동 저장되어 있습니다."
+    ru: "Обновление Komo v%{version} загружено и готово к установке. После подтверждения приложение перезапустится; текущие правки уже сохранены."
+    de: "Komo v%{version} wurde heruntergeladen und ist bereit. Nach Bestätigung wird die App zum Installieren neu gestartet; Ihre aktuellen Bearbeitungen sind gespeichert."
+    es: "Komo v%{version} ya está descargada y lista. Al confirmar, la aplicación se reiniciará para instalarla; tus ediciones actuales ya están guardadas."
+    ja: "Komo v%{version} のダウンロードが完了しました。確認するとアプリが再起動してインストールされます（現在の編集内容は自動保存済みです）。"
+  update_dialog_downloading_desc:
+    zh-CN: "正在后台下载 Komo v%{version}（%{progress}%）。点击确认后，将在下载完成时自动重启并安装。"
+    en: "Downloading Komo v%{version} in the background (%{progress}%). Confirm to restart and install automatically once finished."
+    ko: "백그라운드에서 Komo v%{version} 다운로드 중 (%{progress}%). 확인을 누르면 다운로드 완료 시 자동으로 재시작하여 설치합니다."
+    ru: "Идёт фоновая загрузка Komo v%{version} (%{progress}%). Подтвердите, чтобы автоматически перезапустить и установить после завершения."
+    de: "Komo v%{version} wird im Hintergrund heruntergeladen (%{progress} %). Bestätigen Sie, um nach Abschluss automatisch neu zu starten und zu installieren."
+    es: "Descargando Komo v%{version} en segundo plano (%{progress} %). Confirma para reiniciar e instalar automáticamente al finalizar."
+    ja: "Komo v%{version} をバックグラウンドでダウンロード中 (%{progress}%)。確認すると完了後に自動で再起動してインストールします。"
+  update_dialog_downloading_auto_desc:
+    zh-CN: "正在下载 Komo v%{version}（%{progress}%），下载完成后将自动重启并安装…"
+    en: "Downloading Komo v%{version} (%{progress}%) — will restart and install automatically when finished…"
+    ko: "Komo v%{version} 다운로드 중 (%{progress}%) — 완료되면 자동으로 재시작하여 설치합니다…"
+    ru: "Загрузка Komo v%{version} (%{progress}%) — по завершении приложение автоматически перезапустится для установки…"
+    de: "Lade Komo v%{version} herunter (%{progress} %) — nach Abschluss wird automatisch neu gestartet und installiert…"
+    es: "Descargando Komo v%{version} (%{progress} %) — se reiniciará e instalará automáticamente al finalizar…"
+    ja: "Komo v%{version} をダウンロード中 (%{progress}%) — 完了後に自動で再起動してインストールします…"
+  update_dialog_available_desc:
+    zh-CN: "检测到 Komo v%{version}。点击确认后将开始下载，并在下载完成后自动重启安装。"
+    en: "Komo v%{version} is available. Confirm to download it now and restart to install automatically once finished."
+    ko: "Komo v%{version}을(를) 사용할 수 있습니다. 확인을 누르면 지금 다운로드한 뒤 완료 시 자동으로 재시작하여 설치합니다."
+    ru: "Доступна версия Komo v%{version}. Подтвердите, чтобы загрузить её сейчас и автоматически перезапустить для установки."
+    de: "Komo v%{version} ist verfügbar. Bestätigen Sie, um das Update jetzt zu laden und danach automatisch neu zu starten."
+    es: "Komo v%{version} está disponible. Confirma para descargarla ahora y reiniciar automáticamente para instalarla."
+    ja: "Komo v%{version} が利用可能です。確認するとダウンロードを開始し、完了後に自動で再起動してインストールします。"
+  update_dialog_confirm:
+    zh-CN: 立即更新
+    en: Update Now
+    ko: 지금 업데이트
+    ru: Обновить сейчас
+    de: Jetzt aktualisieren
+    es: Actualizar ahora
+    ja: 今すぐ更新
+  update_dialog_retry:
+    zh-CN: 重试更新
+    en: Retry Update
+    ko: 업데이트 재시도
+    ru: Повторить обновление
+    de: Update wiederholen
+    es: Reintentar actualización
+    ja: 更新を再試行
+  update_dialog_later:
+    zh-CN: 稍后
+    en: Later
+    ko: 나중에
+    ru: Позже
+    de: Später
+    es: Más tarde
+    ja: 後で

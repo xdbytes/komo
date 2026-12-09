@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import { SpektrumEngine } from './engine/transport';
+import { KomoEngine } from './engine/transport';
 import type {
   EditState,
   EngineInfo,
@@ -116,7 +116,7 @@ function fileEntryKey(file: File): string {
 
 function suggestedExportName(photoName: string, format: ExportFormat): string {
   const ext = format === 'jpeg8' ? 'jpg' : 'tif';
-  const stem = (photoName || 'spektrum').replace(/\.[^.]+$/, '') || 'spektrum';
+  const stem = (photoName || 'komo').replace(/\.[^.]+$/, '') || 'komo';
   return `${stem}.${ext}`;
 }
 
@@ -143,7 +143,7 @@ export function App() {
 
   // ── 引擎与底层引用 ────────────────────────────────────────────────────────
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<SpektrumEngine | null>(null);
+  const engineRef = useRef<KomoEngine | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const rawCrashCountRef = useRef(0);
@@ -300,7 +300,7 @@ export function App() {
     if (!('serviceWorker' in navigator)) return;
     const registerSw = () => {
       navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
-        console.warn('[Spektrum] Service Worker 注册失败：', err);
+        console.warn('[Komo] Service Worker 注册失败：', err);
       });
     };
     if (document.readyState === 'complete') {
@@ -352,7 +352,7 @@ export function App() {
     setSettings((prev) => ({ ...prev, stageMat: nextStageMat(prev.stageMat) }));
   }, []);
 
-  // ── 侧边参数自动持久化（严格遵守 D-18：损坏/高版本绝不覆盖；可写目录旁写 .spektrum，否则写 IndexedDB） ──
+  // ── 侧边参数自动持久化（严格遵守 D-18：损坏/高版本绝不覆盖；可写目录旁写 .komo，否则写 IndexedDB） ──
   const persistCurrentSidecar = useCallback(async (nextState: EditState) => {
     const eng = engineRef.current;
     const entry = activeEntryRef.current;
@@ -374,7 +374,7 @@ export function App() {
         );
         return;
       } catch (err) {
-        console.warn('[Spektrum] 旁写目录 .spektrum 失败，降级写入本地 IndexedDB：', err);
+        console.warn('[Komo] 旁写目录 .komo 失败，降级写入本地 IndexedDB：', err);
       }
     }
 
@@ -393,7 +393,7 @@ export function App() {
 
   // ── 引擎启动、绑定事件监听与 device.lost 自动重建闭环 ────────────────────
   const bindEngineEvents = useCallback(
-    (engine: SpektrumEngine, handleDeviceLost: (reason: string, message: string) => void) => {
+    (engine: KomoEngine, handleDeviceLost: (reason: string, message: string) => void) => {
       engine.transport.onFrame((m) => {
         if (m.rendered) {
           setBuildingStockId(null);
@@ -441,7 +441,7 @@ export function App() {
       const w = Math.max(320, Math.round(rect.width * dpr));
       const h = Math.max(240, Math.round(rect.height * dpr));
 
-      const { engine } = await SpektrumEngine.create(host, w, h);
+      const { engine } = await KomoEngine.create(host, w, h);
       engineRef.current = engine;
       bindEngineEvents(engine, () => {
         void recoverFromDeviceLost();
@@ -487,7 +487,7 @@ export function App() {
       setPhotoGen((g) => g + 1);
       showToast(tStable('web.device_lost_recovered_toast'));
     } catch (err) {
-      console.error('[Spektrum] device.lost 自动重建失败：', err);
+      console.error('[Komo] device.lost 自动重建失败：', err);
       setInitError(tStable('web.device_lost_failed'));
     } finally {
       recoveringRef.current = false;
@@ -508,7 +508,7 @@ export function App() {
     const initW = Math.max(320, Math.round(rect.width * dpr));
     const initH = Math.max(240, Math.round(rect.height * dpr));
 
-    SpektrumEngine.create(host, initW, initH)
+    KomoEngine.create(host, initW, initH)
       .then(async ({ engine }) => {
         if (cancelled) {
           engine.dispose();
@@ -540,7 +540,7 @@ export function App() {
             setEngineInfo({ ...engine.info });
           }
         } catch (err) {
-          console.warn('[Spektrum] 后台加载全量胶片包失败：', err);
+          console.warn('[Komo] 后台加载全量胶片包失败：', err);
         }
 
         // 启动时检测胶片详情页直达参数（/?stock=<id> / ?paper=<id>）
@@ -702,7 +702,7 @@ export function App() {
     };
   }, [sidebarOpen, photoGen, photoMeta, gallery, history?.paperLocked]);
 
-  // ── 打开照片（接入 D-18 `.spektrum` 自动读写、IndexedDB 降级与 URL `#r=...` 配方套用） ──
+  // ── 打开照片（接入 D-18 `.komo` 自动读写、IndexedDB 降级与 URL `#r=...` 配方套用） ──
   const openPhotoEntry = useCallback(
     async (entry: FilmstripEntry) => {
       const eng = engineRef.current;
@@ -730,7 +730,7 @@ export function App() {
       eng.transport.setViewport('fit', 1, 0, 0, false, 'settled');
 
       try {
-        // 1. 优先读取同目录 `<完整文件名>.spektrum`，否则退回本地 IndexedDB 指纹记录
+        // 1. 优先读取同目录 `<完整文件名>.komo`，否则退回本地 IndexedDB 指纹记录
         let rawSidecarToml: string | null = null;
         const fpPromise = computePhotoFingerprint(file);
 
@@ -742,7 +742,7 @@ export function App() {
             sidecarLockedRef.current = true;
             setSidecarNotSavedReason(
               t('sidecar.unreadable', {
-                file: `${file.name}.spektrum`,
+                file: `${file.name}.komo`,
                 detail: err instanceof Error ? err.message : String(err),
               }),
             );
@@ -999,7 +999,7 @@ export function App() {
     [openPhotoEntry],
   );
 
-  // ── 打开本地文件夹（Chrome/Edge 优先 showDirectoryPicker + 旁写 .spektrum；Safari/Firefox 降级 webkitdirectory） ──
+  // ── 打开本地文件夹（Chrome/Edge 优先 showDirectoryPicker + 旁写 .komo；Safari/Firefox 降级 webkitdirectory） ──
   const handleOpenFolder = useCallback(async () => {
     if (supportsDirectoryPicker()) {
       try {
@@ -1156,7 +1156,7 @@ export function App() {
       } catch (err) {
         setBuildingStockId(null);
         setBuildingStockName(null);
-        console.error('[Spektrum] 切换胶片/相纸失败：', err);
+        console.error('[Komo] 切换胶片/相纸失败：', err);
       }
     },
     [commitState, history?.paperLocked, t],
@@ -1178,7 +1178,7 @@ export function App() {
       });
       showToast(t('inspector.paper_unlocked_toast'));
     } catch (err) {
-      console.error('[Spektrum] 解锁相纸失败：', err);
+      console.error('[Komo] 解锁相纸失败：', err);
     }
   }, [commitState, history?.paperLocked, showToast, t]);
 

@@ -1,6 +1,6 @@
-# Spektrum 跨平台统一设计系统（工业机械仪器风 · Industrial Mechanical Instrument）
+# Komo 跨平台统一设计系统（工业机械仪器风 · Industrial Mechanical Instrument）
 
-> **最高视觉宪法（四端总纲，2026-12-02 确立）**。覆盖 **桌面客户端（GPUI）**、**Web 端在线暗房（React + Tailwind）**、**独立官网（`spektrum-site`，Astro 7 + Tailwind v4）** 与 **iOS 原生移动端（`spektrum-mobile`，SwiftUI）**，并预留 Android（Kotlin / Compose）与鸿蒙（ArkTS / ArkUI）扩展通道。
+> **最高视觉宪法（四端总纲，2026-12-02 确立）**。覆盖 **桌面客户端（GPUI）**、**Web 端在线暗房（React + Tailwind）**、**独立官网（`komo-site`，Astro 7 + Tailwind v4）** 与 **iOS 原生移动端（`komo-mobile`，SwiftUI）**，并预留 Android（Kotlin / Compose）与鸿蒙（ArkTS / ArkUI）扩展通道。
 >
 > **唯一令牌真相源**：[tokens.json](tokens.json)（W3C DTCG 格式）→ 由 [`scripts/gen-design-tokens.py`](../../scripts/gen-design-tokens.py) 单向生成各端代码文件，并通过 `--check` 防漂移校验。
 
@@ -34,7 +34,7 @@
 
 ## 2. 三层跨平台架构
 
-Spektrum 的跨端一致性不是“桌面界面硬缩到手机”或“官网硬搬工具栏”，而是严格分层：
+Komo 的跨端一致性不是“桌面界面硬缩到手机”或“官网硬搬工具栏”，而是严格分层：
 
 | 层级 | 范围 | 跨端策略 |
 |---|---|---|
@@ -103,7 +103,7 @@ Spektrum 的跨端一致性不是“桌面界面硬缩到手机”或“官网�
 
 ---
 
-## 6. 官网工业仪器画册化规范（`spektrum-site`）
+## 6. 官网工业仪器画册化规范（`komo-site`）
 
 官网不是 SaaS 落地页，而是 **精密光学仪器的出厂说明书与规格画册**：
 - **大留白节奏**：章节之间以宽裕呼吸空间 + 贯穿 `InstrumentDivider` 分割，杜绝密集堆砌与彩色英雄渐变背景；
@@ -117,9 +117,9 @@ Spektrum 的跨端一致性不是“桌面界面硬缩到手机”或“官网�
 
 | 仓库 | 生成文件 | 生成 / 同步命令 |
 |---|---|---|
-| `spektrum`（源） | `crates/spektrum-desktop/src/theme_tokens.rs`<br>`web/src/styles/tokens.css` | `python3 scripts/gen-design-tokens.py`<br>`python3 scripts/gen-design-tokens.py --check` |
-| `spektrum-site` | `src/styles/tokens.css` | `pnpm sync`（内部调用 `../spektrum/scripts/gen-design-tokens.py --emit-css src/styles/tokens.css`） |
-| `spektrum-mobile` | `apple/Spektrum/Sources/DesignSystem/StudioThemeTokens.swift` | `python3 ../spektrum/scripts/gen-design-tokens.py --emit-swift apple/Spektrum/Sources/DesignSystem/StudioThemeTokens.swift` |
+| `komo`（源） | `crates/komo-desktop/src/theme_tokens.rs`<br>`web/src/styles/tokens.css` | `python3 scripts/gen-design-tokens.py`<br>`python3 scripts/gen-design-tokens.py --check` |
+| `komo-site` | `src/styles/tokens.css` | `pnpm sync`（内部调用 `../komo/scripts/gen-design-tokens.py --emit-css src/styles/tokens.css`） |
+| `komo-mobile` | `apple/Komo/Sources/DesignSystem/StudioThemeTokens.swift` | `python3 ../komo/scripts/gen-design-tokens.py --emit-swift apple/Komo/Sources/DesignSystem/StudioThemeTokens.swift` |
 | Android / 鸿蒙（预留） | `StudioThemeTokens.kt` / `StudioThemeTokens.ets` | `--emit-kotlin <path>` / `--emit-arkts <path>` |
 
 ---
@@ -144,4 +144,4 @@ Spektrum 的跨端一致性不是“桌面界面硬缩到手机”或“官网�
 ## 9. 分端特化规范索引
 
 - 桌面端与 Web 端暗房特化布局与双端差异：[desktop-ui.md](desktop-ui.md)
-- iOS 移动端相机、暗房与触觉特化规范：`../spektrum-mobile/docs/design/ios-ui.md`
+- iOS 移动端相机、暗房与触觉特化规范：`../komo-mobile/docs/design/ios-ui.md`

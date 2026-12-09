@@ -1,4 +1,4 @@
-# Spektrum Web — Cloudflare Pages 通用安全头与缓存配置模板（PRV-01 / WEB-06 / D-42）
+# Komo Web — Cloudflare Pages 通用安全头与缓存配置模板（PRV-01 / WEB-06 / D-42）
 # 严格零第三方 CDN、零遥测上报，兼容 WebGPU Worker、WASM 编译与内联 JSON-LD。
 
 /*

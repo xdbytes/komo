@@ -1,7 +1,7 @@
-# 由 `spektrum-digitize check data/datasheets` 生成，不要手改。第二层校验（需求第 8 节）：
-# 手册自身的一致性检查和同系列互相核对；做法和阈值的依据见 crates/spektrum-digitize/src/check/mod.rs。
+# 由 `komo-digitize check data/datasheets` 生成，不要手改。第二层校验（需求第 8 节）：
+# 手册自身的一致性检查和同系列互相核对；做法和阈值的依据见 crates/komo-digitize/src/check/mod.rs。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 passed = 141
 failed = 0
 

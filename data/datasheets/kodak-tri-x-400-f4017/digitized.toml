@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "kodak-tri-x-400-f4017"
@@ -13,7 +13,7 @@ url = "https://kodakprofessional.com/sites/default/files/wysiwyg/film/f4017_trix
 sha256 = "1d86b030cf7a8502e6f1414c630fa2cda30b68df53f49bccccce73c9c6562078"
 retrieved = "2026-11-26"
 copyright = "© 2021 Kodak Alaris Inc."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["第 8、9 页各图都是 PDF 矢量路径；横轴对数曝光用上划线负号（4̄.0 … 1̄.0），刻度数字本身是 4.0 … 1.0，按框两端用 bounds 定标。", "只读 TRI-X 400 的 35 mm 那几张：第 8 页 MTF（Process: KODAK PROFESSIONAL Developer D-76, Large Tank；Densitometry: Diffuse Visual）、光谱感光度（Effective Exposure: 0.5 sec.；D = 0.3、1.0 > Gross Fog 两条），第 9 页 D-76 大罐特性曲线（6、8、10、12 min，Densitometry: Diffuse visual）。", "第 6 页 Diffuse rms Granularity：TRI-X 400 为 17，“Read at a net diffuse density of 1.0, using a 48-micrometre aperture, 12x magnification”；第 7 页写明 IMAGE STRUCTURE 一节的数据按 KODAK HC-110 Developer（Dilution B）显影，和 MTF 图写的 D-76 不同，照记（胶片模型规格第 22.6 节）。", "第 2 页滤镜因数（Daylight）：No. 8 为 2、No. 11 为 4、No. 25 为 8、No. 58 为 6；第 5 页 D-76 大罐 68°F 推荐 7¾ min（目标反差指数 0.56），胶片包取最接近的已印曲线 8 min（D-39 补充）。"]
 
 [[figure]]

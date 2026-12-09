@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 多语言词条单一来源构建与完整性校验脚本（UX-08 / D-42）：
- * - 从 `crates/spektrum-desktop/locales/app.yml` 提取公共界面词条；
+ * - 从 `crates/komo-desktop/locales/app.yml` 提取公共界面词条；
  * - 合并 `web/locales/web.yml`（Web 专属词条）；
  * - 校验 7 种语言（zh-CN、en、ko、ru、de、es、ja）：键一致、无空值、占位符 %{name} 一致、
  *   非中日语言无汉字、不用 `...` 代替 `…`、禁用旧术语「印放介质」；
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = resolve(__dirname, '..');
-const DESKTOP_YML = resolve(WEB_ROOT, '..', 'crates', 'spektrum-desktop', 'locales', 'app.yml');
+const DESKTOP_YML = resolve(WEB_ROOT, '..', 'crates', 'komo-desktop', 'locales', 'app.yml');
 const WEB_YML = resolve(WEB_ROOT, 'locales', 'web.yml');
 const OUT_TS = resolve(WEB_ROOT, 'src', 'i18n', 'generated.ts');
 
@@ -185,7 +185,7 @@ const messagesBody = SUPPORTED_LOCALES.map(
 
 const tsContent = `/* eslint-disable */
 // 此文件由 web/scripts/build-locales.mjs 自动生成，请勿手改。
-// 公共词条来源：crates/spektrum-desktop/locales/app.yml
+// 公共词条来源：crates/komo-desktop/locales/app.yml
 // Web 专属词条来源：web/locales/web.yml
 
 export type LocaleCode = ${localeUnion};

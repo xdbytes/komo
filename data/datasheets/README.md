@@ -59,7 +59,7 @@ VISION3 50D 在 kodak.com 上有两版：2022 年 3 月版（H-1-5203）的图�
 手册的 PDF 不进仓库，按 `recipe.toml` 里的地址下载，工具会核对 SHA-256：
 
 ```sh
-cargo run --release -p spektrum-digitize -- extract data/datasheets/<目录>/recipe.toml <手册.pdf> --check <核对目录>
+cargo run --release -p komo-digitize -- extract data/datasheets/<目录>/recipe.toml <手册.pdf> --check <核对目录>
 ```
 
 VISION3 250D 还要给对照的两份手册：`--compare <250D 2022 年版.pdf> --compare <50D 2022 年版.pdf>`；VISION3 50D
@@ -69,14 +69,14 @@ Kodak WRATTEN 2 的滤镜曲线页整页转了 90°（横轴沿页面向上）�
 Ilford 官网的现行手册下载要过人机验证，没有绕过：Multigrade FB Warmtone 用的是经销商转载的 2013 年版（SHA-256 写在配方里）。
 
 富士的 PDF 多数加密（标准安全处理器，用户密码为空，普通阅读器不问密码就能打开）：工具读的时候自己解密
-（RC4 40/128 位、AES-128，`crates/spektrum-digitize/src/pdf/crypt.rs`），也认 LZWDecode。C200（AF3-0249E）
+（RC4 40/128 位、AES-128，`crates/komo-digitize/src/pdf/crypt.rs`），也认 LZWDecode。C200（AF3-0249E）
 的权限位禁止复制和提取，项目所有者决定照样读数（D-39 补充）。
 
-只有位图的手册（VISION 2383、C200、Multigrade V RC 的特性曲线）不经 `extract`：用 `spektrum-digitize dump <手册.pdf> <页号> --images <目录>`
+只有位图的手册（VISION 2383、C200、Multigrade V RC 的特性曲线）不经 `extract`：用 `komo-digitize dump <手册.pdf> <页号> --images <目录>`
 存出位图，按位图里的网格线定标、半手工描线，叠图目检（D-36 A2）；做法、定标的网格线和残差写在各自配方的
 说明里，数据和清单是描线的结果。
 叠图核对用的 SVG 写到 `--check` 指定的目录，不进仓库（里面有手册原图的线条）：原图画灰色，读出的
-数据换回页面坐标画彩色，刻度标红圈。写配方时用 `spektrum-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]`
+数据换回页面坐标画彩色，刻度标红圈。写配方时用 `komo-digitize dump <手册.pdf> <页号> [x0 y0 x1 y1]`
 查坐标（加 `--lines` 逐条列出横线、竖线：刻度数字转成了轮廓、只能按网格线定 `bounds` 的图要用）。做法见架构
 文档第 2 节“胶片数据的数字化工具”。
 
@@ -89,16 +89,16 @@ Ilford 官网的现行手册下载要过人机验证，没有绕过：Multigrade
 2. 手册自身的一致性和同系列互相核对：
 
    ```sh
-   cargo run --release -p spektrum-digitize -- check data/datasheets
+   cargo run --release -p komo-digitize -- check data/datasheets
    ```
 
    读每份手册的配方、清单和 CSV，结果写进 `checks.toml`，有不通过的就报错退出。`cargo test` 也会
-   跑一遍，并核对 `checks.toml` 是最新的。查什么、阈值的依据见 `crates/spektrum-digitize/src/check/mod.rs`。
+   跑一遍，并核对 `checks.toml` 是最新的。查什么、阈值的依据见 `crates/komo-digitize/src/check/mod.rs`。
 
 第三层校验（整条链路的灰阶、色卡、MTF 与颗粒度，现 322 项）见 [`data/validation/README.md`](../validation/README.md)。
 
 ## 许可
 
-手册的版权归各自的厂商。这里的曲线数值由 Spektrum 的作者从手册数字化，保留所有权利，不授权他人使用，
+手册的版权归各自的厂商。这里的曲线数值由 Komo 的作者从手册数字化，保留所有权利，不授权他人使用，
 也不随代码的 GPL 授权（2026-11-23 定，决定记录 D-27）；每份的 `data_license` 照写。第二层校验用的 CIE D55
-数表照 D-25 署名使用，出处写在 `crates/spektrum-digitize/src/check/d55.rs`。
+数表照 D-25 署名使用，出处写在 `crates/komo-digitize/src/check/d55.rs`。

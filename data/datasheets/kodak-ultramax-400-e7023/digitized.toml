@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "kodak-ultramax-400-e7023"
@@ -13,7 +13,7 @@ url = "https://125px.com/docs/film/kodak/E7023_max_400-2016.pdf"
 sha256 = "598f44c39c2cd420554d9e7395ce7213e8bf9f1815fbf550dadaeb625826c77d"
 retrieved = "2026-11-24"
 copyright = "© 2016 Kodak Alaris Inc."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["特性曲线 Log H Ref: -1.44。", "染料光谱密度只有中灰和最小密度两条合成曲线（中灰为虚线、最小密度为实线），按胶片模型规格第 12 节拆分（D-31）。", "第 3 页标明 135 画幅 4×6 印片 Print Grain Index = 46；手册未附 MTF 曲线。"]
 
 [[figure]]

@@ -1,7 +1,7 @@
 # 由位图半手工描线按 recipe.toml 从 MULTIGRADE RC PAPERS（2020-10）第 3 页的嵌入位图提取，并经叠图目检确认（D-36 A2）。
 # 数据在同目录的 CSV 里，每张图一个文件，列是 curve、x、y，单位见 recipe.toml 里各轴。
 
-generated_by = "位图半手工描线（D-36 A2；spektrum-digitize dump --images 取图，逐行 / 逐列追踪中心线）"
+generated_by = "位图半手工描线（D-36 A2；komo-digitize dump --images 取图，逐行 / 逐列追踪中心线）"
 
 [source]
 id = "ilford-multigrade-v-rc-2020"
@@ -13,7 +13,7 @@ url = "https://www.ilfordphoto.com/wp/wp-content/uploads/2021/01/MULTIGRADE-RC-P
 sha256 = "62c93069b0ae5dc340444651dbbe8e1b17102f7e25f12449297504a8e1d391e1"
 retrieved = "2026-11-26"
 copyright = "HARMAN technology Limited（手册上没印 © 行；页脚 Oct 2020）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 
 [[figure]]
 id = "grades_00_3"

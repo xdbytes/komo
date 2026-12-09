@@ -1,5 +1,5 @@
 # 数字化配方：Fujicolor Pro 160S Professional 彩色负片技术数据（AF3-174E）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/fujicolor-pro-160s-af3174e/recipe.toml <pro_160s_datasheet.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/fujicolor-pro-160s-af3174e/recipe.toml <pro_160s_datasheet.pdf> --check <目录>
 
 [source]
 id = "fujicolor-pro-160s-af3174e"
@@ -11,7 +11,7 @@ url = "https://125px.com/docs/film/fuji/pro_160s_datasheet.pdf"
 sha256 = "024bcb52ea38206b3409bde6d022dfc405cf25b563777d819bebab94cf900ba8"
 retrieved = "2026-11-24"
 copyright = "© Fuji Photo Film Co., Ltd."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）均为 PDF 矢量路径，刻度数字已转曲线轮廓，按实测网格间距用 bounds 精确标定坐标框两端。",
     "光谱感光度（图 20）含第四青感捐助层（虚线，峰约 520 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。",

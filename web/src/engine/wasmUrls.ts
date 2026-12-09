@@ -10,7 +10,7 @@ export interface WasmUrls {
 
 function urls(wasmBaseUrl: string, crateDir: string, crateName: string): WasmUrls {
   const base = wasmBaseUrl.replace(/\/?$/, '/');
-  const v = `?v=${__SPEKTRUM_WASM_VERSION__}`;
+  const v = `?v=${__KOMO_WASM_VERSION__}`;
   return {
     js: `${base}wasm/${crateDir}/${crateName}.js${v}`,
     wasm: `${base}wasm/${crateDir}/${crateName}_bg.wasm${v}`,
@@ -18,6 +18,6 @@ function urls(wasmBaseUrl: string, crateDir: string, crateName: string): WasmUrl
 }
 
 export const renderWasmUrls = (wasmBaseUrl: string) =>
-  urls(wasmBaseUrl, 'render', 'spektrum_web_render');
+  urls(wasmBaseUrl, 'render', 'komo_web_render');
 
-export const rawWasmUrls = (wasmBaseUrl: string) => urls(wasmBaseUrl, 'raw', 'spektrum_web_raw');
+export const rawWasmUrls = (wasmBaseUrl: string) => urls(wasmBaseUrl, 'raw', 'komo_web_raw');

@@ -1,4 +1,4 @@
-/** Spektrum Web 双 Worker 传输层与引擎共享类型定义（D-42）。 */
+/** Komo Web 双 Worker 传输层与引擎共享类型定义（D-42）。 */
 
 export type RenderBackendMode = 'offscreen-worker' | 'main-thread';
 
@@ -99,7 +99,7 @@ export type BorderStyle =
 
 export type PaperBorderTone = 'warm_white' | 'white' | 'black';
 
-/** 编辑状态第 11 版（`spektrum_core::edit::EditState`）。 */
+/** 编辑状态第 11 版（`komo_core::edit::EditState`）。 */
 export interface EditState {
   film: {
     stock: string;

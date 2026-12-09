@@ -14,11 +14,11 @@
 
 ### 1.1 总体目标
 
-在不破坏现有 15 款彩色负片/印放介质渲染结果与 60 Hz 硬底线预览流畅度（高端机型 120 Hz 加分体验，D-40）的前提下，将 Spektrum 从「彩色负片暗房」演进为覆盖**彩色负片 + 彩色正片（反转片）+ 黑白负片/黑白相纸**的完整光谱暗房引擎，并显著扩充经典胶片与相纸库：
+在不破坏现有 15 款彩色负片/印放介质渲染结果与 60 Hz 硬底线预览流畅度（高端机型 120 Hz 加分体验，D-40）的前提下，将 Komo 从「彩色负片暗房」演进为覆盖**彩色负片 + 彩色正片（反转片）+ 黑白负片/黑白相纸**的完整光谱暗房引擎，并显著扩充经典胶片与相纸库：
 
 1. **阶段 0**：对候选经典负片、彩色相纸/电影正片、彩色正片（反转片）、黑白负片与黑白相纸进行官方数据手册 PDF 检索与曲线完备度核验，锁定最终入库清单。
 2. **阶段 1**：不改动引擎，率先完成核验通过的新增彩色负片与彩色印放介质的数字化、打包与三层校验，快速扩充现有彩色暗房库。
-3. **阶段 2**：改造 `spektrum-core`、`spektrum-digitize` 与 `spektrum-desktop` 支持**彩色正片（反转片，`StockKind::Reversal`）**，上线首批经典反转片。
+3. **阶段 2**：改造 `komo-core`、`komo-digitize` 与 `komo-desktop` 支持**彩色正片（反转片，`StockKind::Reversal`）**，上线首批经典反转片。
 4. **阶段 3**：改造引擎、工具与界面支持**黑白负片（`StockKind::BwNegative`）与黑白可变反差相纸（`StockKind::BwPaper`）**，同步落地**光谱级镜头彩色滤镜**与**相纸反差号数（Grade 00–5）**，上线首批经典黑白胶片与相纸。
 
 ### 1.2 项目所有者已拍板的关键决策（2026-11-26，D-39）
@@ -33,9 +33,9 @@
 
 ### 1.3 不可违反的架构与工程红线
 
-- **底线 1（洁净室与 D-10）**：严禁读取、搜索、参照同类开源项目的源码及胶片数据文件；所有胶片与相纸曲线均由 `crates/spektrum-digitize` 从厂商公开技术手册 PDF 自行数字化并过三层校验。
-- **底线 3（许可与移动端兼容）**：`spektrum-core` 零新增非宽松许可依赖、不依赖界面库，每阶段收尾必须通过两条 `cargo deny` 检查及 `aarch64-apple-ios` clippy 检查，并维持 D-38 的 `FilmLibrary::trim_caches` / `Scheduler::release_caches` / 结构化错误码 `code()` 约定。
-- **单一真相源**：每个处理环节只在 `spektrum-core` 中写一份，桌面端与移动端外壳不做任何私有颜色或滤镜运算。
+- **底线 1（洁净室与 D-10）**：严禁读取、搜索、参照同类开源项目的源码及胶片数据文件；所有胶片与相纸曲线均由 `crates/komo-digitize` 从厂商公开技术手册 PDF 自行数字化并过三层校验。
+- **底线 3（许可与移动端兼容）**：`komo-core` 零新增非宽松许可依赖、不依赖界面库，每阶段收尾必须通过两条 `cargo deny` 检查及 `aarch64-apple-ios` clippy 检查，并维持 D-38 的 `FilmLibrary::trim_caches` / `Scheduler::release_caches` / 结构化错误码 `code()` 约定。
+- **单一真相源**：每个处理环节只在 `komo-core` 中写一份，桌面端与移动端外壳不做任何私有颜色或滤镜运算。
 - **金样图保护（QA-04）**：阶段 1–3 不改变既有 12 款彩色负片与 3 款彩色印放介质的数学公式，**既有 5 张金样图必须保持逐位不变**；仅为新增的反转片与黑白链路增加独立的新金样图。
 - **性能底线（UX-01 / PERF-01 / PERF-03 / D-40）**：反转片跳过 L3/L4 查表，耗时低于彩色负片；黑白链路为单通道物理量，耗时不高于彩色负片；均须守住 **60 Hz 硬底线（引擎每帧 p95 ≤ 14 ms、预览链路 p95 ≤ 16 ms）**与 45 MP 分块出图 ≤ 2 s，并在高端高刷机型上以 **120 Hz（引擎 ≤ 7 ms、预览链路 ≤ 8 ms）**为加分项。
 
@@ -56,7 +56,7 @@
 | 黑白相纸 | 多档反差号数特性曲线（至少涵盖 Grade 00/0 至 Grade 5 的代表曲线，或标准 0–5 曲线族） | 纸基反射光谱 / 银盐色调说明 |
 
 > **关键核查提示**：
-> 1. 优先寻找**矢量 PDF**（`spektrum-digitize` 直接无损提取坐标）；若厂商现行版仅提供低清位图，先检索同型号历史矢量版并与新版位图做 `[[compare]]` 叠图验证（同 D-10 VISION3 250D 做法）；确实仅有位图时评估分辨率是否支持半手工精确描点与二层自洽校验（同 D-36 VISION 2383 做法）。
+> 1. 优先寻找**矢量 PDF**（`komo-digitize` 直接无损提取坐标）；若厂商现行版仅提供低清位图，先检索同型号历史矢量版并与新版位图做 `[[compare]]` 叠图验证（同 D-10 VISION3 250D 做法）；确实仅有位图时评估分辨率是否支持半手工精确描点与二层自洽校验（同 D-36 VISION 2383 做法）。
 > 2. **手册 PDF 不进 Git 仓库**，下载到仓库外或临时目录核验后仅将 `recipe.toml`、`digitized.toml`、`.csv` 纳入 `data/datasheets/`。
 
 ### 2.2 候选胶片与相纸清单
@@ -117,15 +117,15 @@
 - **来源**：优先厂商自己的站点（kodak.com、kodakprofessional.com、business.kodakmoments.com、asset.fujifilm.com、ilfordphoto.com）。厂商已经下架的，用胶片资料站（125px.com 等，仓库已有配方同样做法）或经销商转载的手册原件，或 Internet Archive 存的 kodak.com 原址。能找到官方副本的都比了 SHA-256（2.4.3「逐字节相同」一列）。
 - **ilfordphoto.com 的手册下载链接**（`/amfile/file/download/...`）对命令行请求返回 Cloudflare 人机验证页。我没有绕过它，改用经销商镜像（同一份 HARMAN 手册）。ilfordphoto.com 的 WordPress 上传目录（Multigrade RC 那份）能直接下载。
 - **逐份核查**：
-  - 用 `spektrum-digitize dump` 逐页数路径、非横竖描边、嵌入图片和关键词，判断曲线是矢量还是位图；
+  - 用 `komo-digitize dump` 逐页数路径、非横竖描边、嵌入图片和关键词，判断曲线是矢量还是位图；
   - 用 PDFKit 把图页渲染出来逐张目视，确认必备曲线齐不齐、测定条件和刻度写法；
   - 拿不准的局部放大到 600 dpi 看线边：矢量线锐利，扫描位图有锯齿或灰阶；位图记下像素尺寸。
 - **刻度粗查**：每张矢量图同一列、同一行的数字刻度做线性拟合，看有没有单个刻度明显偏离（Portra 160 那种印错）。线性轴没查出印错的刻度；对数轴（MTF、颗粒度）和横杠负号写法会被报“可疑”，逐个看过都是写法问题，不是印错。真正的定标核对仍在开工后 `extract` 的叠图里做。
 
 #### 2.4.2 结果总表
 
-- 图形：**矢量** = PDF 矢量路径，`spektrum-digitize` 能直接读坐标；**位图** = 嵌入图片，按 D-36 VISION 2383 的做法半手工描线，像素数是单张图的宽 × 高。
-- 工具：现在的 `spektrum-digitize` 能不能打开这份 PDF（2.4.6 第 2 条）。
+- 图形：**矢量** = PDF 矢量路径，`komo-digitize` 能直接读坐标；**位图** = 嵌入图片，按 D-36 VISION 2383 的做法半手工描线，像素数是单张图的宽 × 高。
+- 工具：现在的 `komo-digitize` 能不能打开这份 PDF（2.4.6 第 2 条）。
 
 **A. 新增彩色负片（阶段 1）**
 
@@ -261,7 +261,7 @@
 2. **加密的 PDF 怎么处理**：
    - 富士这几份都用了标准安全处理器加密，用户密码为空，普通阅读器直接能开。Provia 100F、Astia 100F、Velvia 100F 的权限位**允许复制和提取**；C200（AES-128）和 Velvia 50 官网版**禁止复制和提取**。
    - 可选做法：
-     - (a) 给 `spektrum-digitize` 加空用户密码的解密（RC4、AES）和 LZWDecode，Provia 100F、Astia 100F 可以直接按矢量读数；
+     - (a) 给 `komo-digitize` 加空用户密码的解密（RC4、AES）和 LZWDecode，Provia 100F、Astia 100F 可以直接按矢量读数；
      - (b) C200 是否也用解密后的嵌入图片描线，还是不收，请定；
      - Velvia 50 用未加密的那份 PIB 即可，不受影响。
 3. **黑白负片缺 MTF 和颗粒度时怎么补**（D-10 不自造；5.1 节需要邻接效应和颗粒标定）：
@@ -286,7 +286,7 @@
    - Velvia 100 是 AF3-202E，AF3-148E 是 Velvia 100F；
    - Acros 是 AF3-095E（120 版 AF3-083E），Acros II 是 AF3-0258E（120 版 AF3-0259E），不是 AF3-105E 或 AF3-0244E；
    - Pro Image 100 是 E-4L（不是 E-4003）。
-2. **工具缺口**：`spektrum-digitize` 现在打不开 C200、Provia 100F、Astia 100F、Velvia 100F、Velvia 50 官网版、Acros 120、富士电影胶片手册，报 `FlateDecode 失败` 或 `不支持的过滤器 LZWDecode`，原因是加密或 LZW 压缩。另外，日文手册的字形工具读不出（刻度要用 `bounds` 定标）。
+2. **工具缺口**：`komo-digitize` 现在打不开 C200、Provia 100F、Astia 100F、Velvia 100F、Velvia 50 官网版、Acros 120、富士电影胶片手册，报 `FlateDecode 失败` 或 `不支持的过滤器 LZWDecode`，原因是加密或 LZW 压缩。另外，日文手册的字形工具读不出（刻度要用 `bounds` 定标）。
 3. **光谱感光度的测法**：
    - 柯达给的是“达到指定密度所需曝光的倒数”，可以直接用。
    - Ilford 给的是对 2850 K 钨丝灯的楔形光谱图，富士 Acros 给的是对 5400 K 日光的光谱图，都要除以对应光源的光谱，才是单位能量的感光度。这是手册测法决定的换算，不是自造，阶段 3 规格里要写明。
@@ -300,7 +300,7 @@
 对 2.4.5 各条的决定：
 
 1. **富士相纸**：收 Fujicolor Ever-Beauty Paper Type II（013AR294A，2004-06），不收激光曝光的 Pro Laser Type II 和 Fujiflex。
-2. **加密 PDF**：同意给 `spektrum-digitize` 加空用户密码的标准安全处理器解密（RC4、AES）和 LZWDecode。C200 照收：它的权限位禁止复制和提取，由项目所有者决定照样读数。Velvia 50 仍用未加密的那份 PIB。
+2. **加密 PDF**：同意给 `komo-digitize` 加空用户密码的标准安全处理器解密（RC4、AES）和 LZWDecode。C200 照收：它的权限位禁止复制和提取，由项目所有者决定照样读数。Velvia 50 仍用未加密的那份 PIB。
 3. **缺 MTF 或颗粒数据的黑白胶片暂不收**：Ilford HP5 Plus、FP4 Plus、Delta 100（都没有 MTF 和 RMS），Fujifilm Acros 和 Acros II（没有 MTF），以后有了资料再议。第 4、5 条随之不用定。
 4. **其余各条照核验意见**：
    - Pro Image 100 的 MTF 照 Gold 200 的先例，用 `mtf_template` 借同厂负片；
@@ -344,39 +344,39 @@
 
 ## 3. 阶段 1：彩色负片与彩色印放介质扩容（不动引擎，快速交付）
 
-本阶段**不修改 `spektrum-core` 引擎与任何数据格式版本**，验证数据驱动架构的零引擎改造成本。
+本阶段**不修改 `komo-core` 引擎与任何数据格式版本**，验证数据驱动架构的零引擎改造成本。
 
 ### 3.1 开发任务清单
 
 1. **手册数字化（`data/datasheets/`）**：
-   - **先补工具**（2.4.7 第 2 条）：`spektrum-digitize` 读 PDF 时支持空用户密码的标准安全处理器解密（RC4 40/128 位、AES-128）和 LZWDecode，带测试。C200 要靠它才能打开，阶段 2 的 Provia 100F、Astia 100F 也用得上。
+   - **先补工具**（2.4.7 第 2 条）：`komo-digitize` 读 PDF 时支持空用户密码的标准安全处理器解密（RC4 40/128 位、AES-128）和 LZWDecode，带测试。C200 要靠它才能打开，阶段 2 的 Provia 100F、Astia 100F 也用得上。
    - 本阶段名单见 2.4.7（5 款负片、3 款相纸），各款要点：
      - Supra Endura 用已入库的 E-4021：第 7 页下方的特性曲线，光谱感光度和染料共用 Portra Endura 已读的第 8 页；
      - Ever-Beauty Paper Type II 的日文刻度工具读不出，按网格用 `bounds` 定标；
      - Pro Image 100 在 `stocks.toml` 用 `mtf_template`，颗粒走 PGI；
      - VISION3 50D 读 2015 矢量版，叠到 2022 位图上 `[[compare]]`，同时改掉 `data/datasheets/README.md` 里“50D 只有位图”那句。
-   - 为阶段 0 确认入库的新彩色负片与新彩色相纸/电影正片编写 `recipe.toml`，运行 `spektrum-digitize` 提取 CSV 与 `digitized.toml`，逐张生成第一层叠图 SVG 并人工/视觉核对曲线归属无误。
+   - 为阶段 0 确认入库的新彩色负片与新彩色相纸/电影正片编写 `recipe.toml`，运行 `komo-digitize` 提取 CSV 与 `digitized.toml`，逐张生成第一层叠图 SVG 并人工/视觉核对曲线归属无误。
    - 特别核对：富士系负片（Pro 160C / Pro 800Z / C200）若为相对曝光横轴或四感色层，按 `Pro 400H` / `Pro 160S` 同等规矩记录出处与 `[check]` 参数。
-2. **第二层校验（`spektrum-digitize check`）**：
-   - 跑通 `spektrum-digitize check data/datasheets`，刷新 `data/datasheets/checks.toml`，确保全部原有与新增手册 100% 通过。
+2. **第二层校验（`komo-digitize check`）**：
+   - 跑通 `komo-digitize check data/datasheets`，刷新 `data/datasheets/checks.toml`，确保全部原有与新增手册 100% 通过。
 3. **胶片包打包（`data/films/`）**：
-   - 在 [data/films/stocks.toml](file:///Users/void/Projects/spektrum/data/films/stocks.toml) 中登记新增负片（含 `log_h_ref`、`illuminant`、染料拆分或直读、MTF、光晕与 `dir_interlayer`、颗粒度标定）与新增相纸/电影正片。
-   - 运行 `cargo run -p spektrum-digitize -- pack data/datasheets data/films` 生成对应 `<id>.toml`。
-4. **第三层整链校验（`spektrum-digitize chain-check`）**：
-   - 在 `crates/spektrum-digitize/src/chain/` 中把新增负片（配默认相纸或对应电影正片）及新增印放介质（配代表负片）加入组合表，刷新 `data/validation/chain.toml`，核验灰阶、CIE 色样、多尺度 `negative_mtf`（8192/6000/2560 px）与 `negative_granularity` 全绿。
-5. **桌面端适配核查（`crates/spektrum-desktop`）**：
-   - 检查 `crates/spektrum-desktop/src/editor/stock.rs` 中 `split_brand_and_short`、`tile_label`、`is_cinema`（本轮没有新增电影正片，Eterna-CP 未收，见 2.4.7）及缩略图单元测试里的固定数量断言（`gallery.total_tiles` 等），同步更新测试。
+   - 在 [data/films/stocks.toml](file:///Users/void/Projects/komo/data/films/stocks.toml) 中登记新增负片（含 `log_h_ref`、`illuminant`、染料拆分或直读、MTF、光晕与 `dir_interlayer`、颗粒度标定）与新增相纸/电影正片。
+   - 运行 `cargo run -p komo-digitize -- pack data/datasheets data/films` 生成对应 `<id>.toml`。
+4. **第三层整链校验（`komo-digitize chain-check`）**：
+   - 在 `crates/komo-digitize/src/chain/` 中把新增负片（配默认相纸或对应电影正片）及新增印放介质（配代表负片）加入组合表，刷新 `data/validation/chain.toml`，核验灰阶、CIE 色样、多尺度 `negative_mtf`（8192/6000/2560 px）与 `negative_granularity` 全绿。
+5. **桌面端适配核查（`crates/komo-desktop`）**：
+   - 检查 `crates/komo-desktop/src/editor/stock.rs` 中 `split_brand_and_short`、`tile_label`、`is_cinema`（本轮没有新增电影正片，Eterna-CP 未收，见 2.4.7）及缩略图单元测试里的固定数量断言（`gallery.total_tiles` 等），同步更新测试。
    - 检查「关于」页动态列出全部新胶片/相纸出处无截断。
 
 ### 3.2 阶段 1 验收标准
 
 - `cargo fmt --all`、`cargo clippy --workspace --all-targets --all-features -- -D warnings` 全绿。
-- `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 在 Metal 与 Linux Docker (lavapipe) 全绿。
+- `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 在 Metal 与 Linux Docker (lavapipe) 全绿。
 - 既有 5 张金样图**逐位不变**；桌面端打开照片后，左侧胶片工坊实时显示全部新负片与新相纸缩略图且点击切换流畅。
 
 ### 3.3 阶段 1 结果（2026-11-26）
 
-- **工具**：`spektrum-digitize` 读 PDF 时解密用户密码为空的标准安全处理器（RC4 40/128 位、AES-128，V1/V2/V4，R2–R4，`src/pdf/crypt.rs`）、认 LZWDecode，带单元测试；C200（AES-128）、Provia 100F（RC4-40）、Astia 100F（RC4-40 + LZW）的真文件都能 `dump`。`dump` 另加了图片的像素数和编码、`--images` 存图、`--lines` 逐条列网格线；配方加了 `line_width_tolerance`、曲线的 `base`、图的 `title_unreadable`。
+- **工具**：`komo-digitize` 读 PDF 时解密用户密码为空的标准安全处理器（RC4 40/128 位、AES-128，V1/V2/V4，R2–R4，`src/pdf/crypt.rs`）、认 LZWDecode，带单元测试；C200（AES-128）、Provia 100F（RC4-40）、Astia 100F（RC4-40 + LZW）的真文件都能 `dump`。`dump` 另加了图片的像素数和编码、`--images` 存图、`--lines` 逐条列网格线；配方加了 `line_width_tolerance`、曲线的 `base`、图的 `title_unreadable`。
 - **数据**：8 份手册都已数字化，入库 7 份（`data/datasheets/` 下 7 个新目录，按 `stocks.toml` 打包成 7 个新胶片包；Pro 800Z 暂不收，配方和读数没进仓库）；原有 15 款胶片包重新打包后逐字节不变。手册里画偏、印错、和别处对不上的地方都按既有做法处理并写在各自配方的说明里（Supra Endura 的 −1.0 刻度画偏 0.25 lg、50D 两套横轴刻度对不上、富士 PIB 刻度是轮廓、Pro Image 100 标注位置会认错、C200 只有位图等）。
 - **校验**：第一层叠图逐张看过；第二、三层其余各项通过，下面几项没过，阈值没动（项目所有者 2026-11-26 的决定写在每一条后面）：
   1. VISION3 50D 自己的 MTF：pack 拟合时蓝层 DIR 增益要约 1.45（σ 约 3 μm），超出搜索上界 1.0；第二层 `mtf_layer_order` 40 c/mm 红/min(绿,蓝) = 0.93 > 0.9（标注认得清，和 2022 年版位图对照中位 0.4 像素）。`stocks.toml` 暂定 `mtf_template` 借 VISION3 250D。**定了**：不读、不用 50D 手册的 MTF，借 250D 的；读数和原因记在 50D 配方的说明里。
@@ -441,10 +441,10 @@ flowchart LR
 
 - **胶片包格式（`docs/specs/film-data.md`）**：
   - `kind` 新增 `"reversal"`。因为所有字段（`[exposure]`、`[spectral]`、`[characteristic]`、`[spatial]`、`[granularity]`）均为 `format = 2` 既有字段，仅放宽组合校验规则，**阶段 2 可维持胶片包 `format = 2`**（不改动已有 15 款彩色胶片包文件）；若阶段 2 中发现反转片需要额外元数据字段，再统一评估升版。
-- **编辑状态（`crates/spektrum-core/src/edit/`）**：
-  - 因采纳**方案 A**（反转片复用 `[film]` 全部字段，隐藏 `[print]`），**阶段 2 `EditState` 保持 `format = 4` 不变**，旧 `.spektrum` 附属文件与预设 100% 向前向后兼容。
+- **编辑状态（`crates/komo-core/src/edit/`）**：
+  - 因采纳**方案 A**（反转片复用 `[film]` 全部字段，隐藏 `[print]`），**阶段 2 `EditState` 保持 `format = 4` 不变**，旧 `.komo` 附属文件与预设 100% 向前向后兼容。
 
-### 4.3 `crates/spektrum-core` 改造清单
+### 4.3 `crates/komo-core` 改造清单
 
 1. **`src/film/stock.rs`**：
    - `StockKind` 新增 `Reversal`（`"reversal"`）；提供 `is_camera_film(self)`（`Negative | Reversal`）、`is_print_media(self)`（`Paper | PrintFilm`）、`is_reversal(self)`、`dir_sign(self) -> f64`。
@@ -483,7 +483,7 @@ flowchart LR
    - 反转片整幅 vs 100% 视口 vs 分块零接缝测试；
    - 固定反转片金样图（合成色卡图 + 至少 1 张真实 DNG，如 `fujichrome-provia-100f` 与 `fujichrome-velvia-50`）；既有 5 张负片金样图逐位不变。
 
-### 4.4 `crates/spektrum-digitize` 改造清单
+### 4.4 `crates/komo-digitize` 改造清单
 
 - **`recipe.rs` & `check/mod.rs`**：
   - 配方 `[check]` 支持声明 `curve_direction = "decreasing"`（反转片）和 `sensitivity_criterion`（如 `density = 1.0`，附手册原文出处，区分负片的 `0.2 above D-min`）。
@@ -497,7 +497,7 @@ flowchart LR
 - **`chain/`**：
   - `chain-check` 新增反转片直出校验：灰阶（中灰亮度 $Y$、原厂色偏 ΔE00 记实观测而非强行归零）、CIE 13.3 / 224 色样（对比真光谱与 RGB 重建）、5–20 c/mm 多尺度 `negative_mtf`、48 μm `negative_granularity`。
 
-### 4.5 `crates/spektrum-desktop` 界面改造清单（方案 A）
+### 4.5 `crates/komo-desktop` 界面改造清单（方案 A）
 
 - **`editor/stock.rs`**：
   - `StockGallery` 拆分为 `negative_groups`（彩色负片，按厂商分组）、`reversal_groups`（彩色正片，按厂商分组，增加 `Fujichrome ` 品牌前缀解析到 `FUJIFILM`）、`print_tiles`（印放介质）。
@@ -517,16 +517,16 @@ flowchart LR
 
 ### 4.6 阶段 2 验收标准
 
-- Metal 与 Linux Docker (lavapipe) 下全工作区 `fmt`、`clippy -D warnings`、`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 全绿。
-- `spektrum-core` 通过 `aarch64-apple-ios` clippy 检查，双 `cargo deny` 全绿。
+- Metal 与 Linux Docker (lavapipe) 下全工作区 `fmt`、`clippy -D warnings`、`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 全绿。
+- `komo-core` 通过 `aarch64-apple-ios` clippy 检查，双 `cargo deny` 全绿。
 - 预览基准测试（`--bench`，含反转片切换）达标 60 Hz 硬底线（M1 Pro 上同步校验 120 Hz 加分项），内存无泄漏；项目所有者对首批经典正片（Velvia 50、Provia 100F、Ektachrome E100、Astia 100F 等）在真实 RAW 样张上完成目视验收。
 
 ### 4.7 阶段 2 结果（2026-11-26）
 
-- **规格与引擎**：`docs/specs/film-model.md` 新增第 21 节、`docs/specs/film-data.md` 补充 `kind = "reversal"`（保持 `format = 2`）；`spektrum-core` 实现递减 Status A 反向牛顿法续接反解、`dir_sign = +1.0`、`PrintOutput::DirectScan` / `reversal_scan` 透射直扫管线、`ModelCache::reversals` 与 `trim_caches` 兼容；新增 3 张反转片金样图（`film_reversal_velvia50_256x128.png`、`film_reversal_provia100f_151x75.png`、`film_reversal_dng_canon-5d3_provia.png`），既有 5 张负片金样图逐位未变。
+- **规格与引擎**：`docs/specs/film-model.md` 新增第 21 节、`docs/specs/film-data.md` 补充 `kind = "reversal"`（保持 `format = 2`）；`komo-core` 实现递减 Status A 反向牛顿法续接反解、`dir_sign = +1.0`、`PrintOutput::DirectScan` / `reversal_scan` 透射直扫管线、`ModelCache::reversals` 与 `trim_caches` 兼容；新增 3 张反转片金样图（`film_reversal_velvia50_256x128.png`、`film_reversal_provia100f_151x75.png`、`film_reversal_dng_canon-5d3_provia.png`），既有 5 张负片金样图逐位未变。
 - **数字化、打包与三层校验**：首批 7 款经典彩色正片（Velvia 50、Provia 100F、Astia 100F、Velvia 100、Ektachrome E100、Ektachrome E100VS、Kodachrome 64）全部入库（总库 29 款，原有 22 款胶片包零改动）。经项目所有者拍板，递减反转片第二层 `sensitivity_vs_characteristic` 整体均值容差放宽至 `0.25 lg`（三层平衡保持 `≤ 0.20 lg`），E100VS（`-0.2004 lg`）合规纳入；两款 600 dpi 位图手册（Provia 100F、Velvia 50）特性曲线施加高斯加权局部二次平滑消除 1 px 阶梯导数毛刺；第二层 29 册 119 项、第三层 27 组 221 项均 0 失败通过。
 - **桌面端方案 A**：左栏新增「彩色正片」按厂商分组，选中正片时舞台页头仅显示正片名，右栏动态显示「正片 / 正片曝光」并将印放区折叠为「正片直扫」说明卡，左栏印放介质区灰显禁用，底层 `EditState.print` 原值保留（`EditState` 维持 `format = 4` 不升版）；导出 EXIF 与对话框仅写正片名，关于页四分组列出 29 款出处，中英双语全覆盖。
-- **双后端与性能验证**：macOS Metal 与 Linux Docker lavapipe 双后端 `clippy` 零警告、`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 `377 passed / 0 failed`，`aarch64-apple-ios` 与双 `cargo deny` 全绿；Velvia 50 引擎交互 `p95 6.20 ms`、桌面预览链路 `p95 7.15 ms`（`0 / 3,445` 帧超 16 ms）、45 MP 出图 `284.6 ms`，双达 D-40 60 Hz 硬底线与 120 Hz 加分项（详见 `docs/measurements/2026-11-26-stage2-reversal-macos.md`）。
+- **双后端与性能验证**：macOS Metal 与 Linux Docker lavapipe 双后端 `clippy` 零警告、`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 `377 passed / 0 failed`，`aarch64-apple-ios` 与双 `cargo deny` 全绿；Velvia 50 引擎交互 `p95 6.20 ms`、桌面预览链路 `p95 7.15 ms`（`0 / 3,445` 帧超 16 ms）、45 MP 出图 `284.6 ms`，双达 D-40 60 Hz 硬底线与 120 Hz 加分项（详见 `docs/measurements/2026-11-26-stage2-reversal-macos.md`）。
 
 ---
 
@@ -556,7 +556,7 @@ flowchart LR
 
 1. **L1 全色光谱曝光 + 光谱级镜头色滤镜（已拍板）**：
    - 黑白胶片具备单一全色（或正色）光谱感光度 $S_{\text{bw}}(\lambda)$（81 点，380–780 nm）。
-   - 在 `spektrum_core::film::spectral` 中内置 5 档公开标准 Wratten 滤镜光谱透过率表 $T_f(\lambda)$（规格注明官方 Kodak Wratten 光谱数据源出处）：
+   - 在 `komo_core::film::spectral` 中内置 5 档公开标准 Wratten 滤镜光谱透过率表 $T_f(\lambda)$（规格注明官方 Kodak Wratten 光谱数据源出处）：
      - `None`：$T(\lambda) \equiv 1$
      - `Yellow`（Wratten #8，K2 黄镜）
      - `Orange`（Wratten #21，橙镜）
@@ -594,8 +594,8 @@ flowchart LR
    - 新增 `kind = "bw_paper"`：
      - `[characteristic]`：`densitometry = "visual"`，`[[characteristic.grade]]` 数组（每项含 `grade = -1.0..=5.0` 与 `curve = [[lg H, D], ...]`）；
      - 可选 `[tone]`：纸基白与银调微调参数（缺省为纯中性）。
-   - `spektrum-digitize pack` 统一生成 `format = 3` 胶片包；既有彩色胶片包仅递增 `format` 字段，所有数值与 `data_version` 按规则处理，既有金样图逐位不变。
-2. **编辑状态升 `format = 5`（`crates/spektrum-core/src/edit/`）**：
+   - `komo-digitize pack` 统一生成 `format = 3` 胶片包；既有彩色胶片包仅递增 `format` 字段，所有数值与 `data_version` 按规则处理，既有金样图逐位不变。
+2. **编辑状态升 `format = 5`（`crates/komo-core/src/edit/`）**：
    - `[film]` 新增：
      - `bw_filter`: `BwFilter` 枚举（`"none"` | `"yellow"` | `"orange"` | `"red"` | `"green"`，默认 `"none"`）。
    - `[print]` 新增：
@@ -605,7 +605,7 @@ flowchart LR
 
 ### 5.3 引擎、工具与桌面端改造清单
 
-- **`crates/spektrum-core`**：
+- **`crates/komo-core`**：
   - `spectral.rs`：加入 5 档 Wratten 光学滤镜光谱透过率常数表（附数据源引用）；
   - `stock.rs`：新增 `StockKind::BwNegative`、`StockKind::BwPaper`、`Densitometry::Visual` 及对应校验；
   - `model.rs` / `model_cache.rs` / `library.rs`：实现 `BwNegativeModel`（按滤镜缓存曝光表）、`BwPaperModel`（多档反差曲线插值与 1D 自动平衡）、`PrintOutput::BwPrint`；同步更新 `FilmLibrary::resolve`、`trim_caches`；
@@ -614,11 +614,11 @@ flowchart LR
     - `print.wgsl` 新增 `@compute fn bw_print_stage` 入口（一维反差曲线查表 + 银调/纸基线性 RGB 写出）；
     - `NegativeStage::cache_key` 包含 `bw_filter`；`PrintStage` 根据 `BwNegative` 分流至 `bw_print_stage`；
   - 完整验证闭环：f64 参考 + WGSL 逐级对比 + 5 档色滤镜光谱单元测试 + Grade 00–5 反差与中灰锁定测试 + 45 MP 分块零接缝测试 + 黑白金样图（如 `kodak-tri-x-400` + 红镜/无镜 + `ilford-multigrade-v-rc` Grade 2/4）+ `aarch64-apple-ios` 检查。
-- **`crates/spektrum-digitize`**：
+- **`crates/komo-digitize`**：
   - `check`：支持单通道黑白特性曲线单调检查、单通道光谱感光度一致性检查、黑白相纸多档 Grade 曲线单调与反差递增检查（Grade 5 伽马 > Grade 2 > Grade 00）；
   - `pack`：支持 `bw_negative` 与 `bw_paper` 打包、单层 MTF 邻接拟合与单通道 RMS 标定；
   - `chain-check`：新增黑白整链校验（灰阶中灰锁定、5 档滤镜在 CIE 蓝/绿/红色样上的真实相对亮度偏移、多尺度 MTF 与单色颗粒度校验）。
-- **`crates/spektrum-desktop`**：
+- **`crates/komo-desktop`**：
   - `editor/stock.rs`：左侧胶片工坊新增「黑白负片」分组（新增 `Ilford ` 品牌归组 `ILFORD`）；选中黑白负片时，左侧印放介质区自动切换展示「黑白相纸」列表，选中彩色负片时展示「彩色相纸 / 电影正片」，选中彩色正片时隐藏/置灰。
   - `editor/mod.rs`：
     - 选中黑白负片时，「负片」区出现**光学滤镜分段选择器**（无 / 黄 / 橙 / 红 / 绿，带低饱和物理滤片圆点，遵循 [docs/design/desktop-ui.md](design/desktop-ui.md)）；
@@ -628,14 +628,14 @@ flowchart LR
 
 ### 5.4 阶段 3 验收标准
 
-- Metal 与 Linux Docker (lavapipe) 全量测试全绿；`spektrum-core` 通过 `aarch64-apple-ios` clippy 与双 `cargo deny`。
+- Metal 与 Linux Docker (lavapipe) 全量测试全绿；`komo-core` 通过 `aarch64-apple-ios` clippy 与双 `cargo deny`。
 - 既有全部彩色负片与彩色正片金样图**逐位不变**；新增黑白金样图双后端通过。
 - 目视实测验收：红镜/黄镜在真实蓝天人像 DNG 上的压暗天空效果自然无断层；100% 视图黑白银盐颗粒纯单色、零彩噪；Grade 00–5 拖动顺滑且中灰亮度稳定不跳变；预览达标 60 Hz 硬底线（M1 Pro 上校验 120 Hz 加分项）。
 
 ### 5.5 阶段 3 结果（2026-11-26）
 
 - **开工前定的事**（规格第 22.0 节、D-38 / D-39 补充）：绿镜改用 Kodak WRATTEN 2 No. 58；滤镜光谱写进黑白负片的胶片包；MG FB Warmtone 先按中性；显影取 D-76 最接近推荐时间的已印曲线；正常曝光点 lg(8.125/ISO)；公开的胶片包在移动端不加密（D-38 第 4 条改写）。
-- **规格与引擎**：`film-model.md` 第 22 节、`film-data.md` 第 3.2、5.3 节；`spektrum-core` 加 `film::bw`（五种滤镜首尾相接的 TTL 曝光表、净银密度曲线、32768 点号数表与号数插值、中灰闭式锁定）、`NegativeStage` 单色颗粒标志、`bw_print_stage`、`ModelCache` 黑白相纸池、`EditState` 第 5 版（第 1–4 版无损迁移）、胶片包第 3 版（引擎也读第 2 版）。新增 3 张黑白金样图；既有 8 张彩色金样图逐位不变。
+- **规格与引擎**：`film-model.md` 第 22 节、`film-data.md` 第 3.2、5.3 节；`komo-core` 加 `film::bw`（五种滤镜首尾相接的 TTL 曝光表、净银密度曲线、32768 点号数表与号数插值、中灰闭式锁定）、`NegativeStage` 单色颗粒标志、`bw_print_stage`、`ModelCache` 黑白相纸池、`EditState` 第 5 版（第 1–4 版无损迁移）、胶片包第 3 版（引擎也读第 2 版）。新增 3 张黑白金样图；既有 8 张彩色金样图逐位不变。
 - **数字化与三层校验**：9 份手册（Tri-X 400、T-Max 100、T-Max 400；MG V RC Deluxe（位图，手工描）、MG FB Warmtone；WRATTEN 2 No. 8、21、25、58，配方加 `rotate = 90`）。第二层 38 册 141 项、第三层 31 组 247 项全过；总库 34 款，原有 29 款胶片包只改 `format` 一行。
 - **新定的校验阈值（我按实测定的，待项目所有者确认）**：
   - 光谱感光度和特性曲线**只比两条判据的间距**（≤ 0.15 lg，实测差 ≤ 0.09），绝对位置只记录：Tri-X、T-Max 400 两条判据一致地偏 −0.8 到 −1.3 lg（T-Max 100 只偏 +0.1 到 +0.2），是手册光谱感光度图和特性曲线的定标对不上；引擎只用光谱感光度的形状，不影响渲染。
@@ -659,23 +659,23 @@ cargo fmt --all
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 # 2. 全量测试（强制启用 GPU，Metal 本地 + Docker lavapipe 双后端）
-SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features
+KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features
 
-# 3. 移动端核心库交叉编译与双许可证检查（涉及 spektrum-core 或依赖变动时必跑）
-cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings
+# 3. 移动端核心库交叉编译与双许可证检查（涉及 komo-core 或依赖变动时必跑）
+cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings
 cargo deny check licenses bans sources
-cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources
+cargo deny --manifest-path crates/komo-core/Cargo.toml --config deny-core.toml check licenses bans sources
 
 # 4. 引擎管线改动后（阶段 2 / 阶段 3）必跑预览性能基准对比
-cargo run --release -p spektrum-desktop --features bench -- --bench
+cargo run --release -p komo-desktop --features bench -- --bench
 ```
 
-### 6.2 移动端私有仓（`spektrum-mobile`，D-38）兼容同步提醒
+### 6.2 移动端私有仓（`komo-mobile`，D-38）兼容同步提醒
 
-虽然移动端代码不进本仓库，但 `spektrum-core` 是三端共用核心，阶段 2 与阶段 3 完成后需确保：
+虽然移动端代码不进本仓库，但 `komo-core` 是三端共用核心，阶段 2 与阶段 3 完成后需确保：
 1. `StockKind`、`EditState`、`BwFilter`、`FilmLibrary::trim_caches`、`ModelError::code()` 等公开 API 清晰稳定、无桌面特有类型泄漏；
 2. 新胶片/正片/黑白胶片包同样完全由外部传入 TOML 文本给 `FilmStock::from_toml`，不内嵌进引擎（D-27 / D-32）；公开仓库里有的胶片包移动端不再加密，可以压缩（D-38 补充，2026-11-26）；
-3. 阶段 2 / 3 完成后，在 `spektrum-mobile` 侧跟进扩展 C ABI 枚举与 App Store 5.2.1 合规中性代号映射表（如 `V50`、`P100F`、`E100`、`TX400`、`TMX100`、`MG-V`）。
+3. 阶段 2 / 3 完成后，在 `komo-mobile` 侧跟进扩展 C ABI 枚举与 App Store 5.2.1 合规中性代号映射表（如 `V50`、`P100F`、`E100`、`TX400`、`TMX100`、`MG-V`）。
 
 ---
 
@@ -688,7 +688,7 @@ cargo run --release -p spektrum-desktop --features bench -- --bench
 | **会话 A** | **阶段 0：官方手册盘点** | `AGENTS.md`、本文件第 2 节、`docs/decisions.md`（D-10 / D-36） | 检索并核验全部候选 PDF 手册，在本文件补充「阶段 0 核验结果表」，汇报可入库与淘汰名单，**等项目所有者确认后停止** |
 | **会话 B** | **阶段 1：负片与相纸扩容** | `AGENTS.md`、本文件第 3 节、`data/datasheets/README.md`、`docs/specs/film-data.md` | 数字化并打包所有确认的新增彩色负片与彩色印放介质，刷新 `checks.toml` / `chain.toml`，更新桌面测试与文档，全量校验通过后汇报等待确认提交 |
 | **会话 C** | **阶段 2：彩色正片（反转片）** | `AGENTS.md`、本文件第 4 节、`docs/specs/film-model.md`、`docs/specs/film-data.md`、`docs/design/desktop-ui.md` | 先写反转片规格并确认细节 → 实现工具/引擎/参考/GPU/反转片金样图 → 打包首批经典正片 → 实现桌面 UI（方案 A）与双后端/iOS 校验 → 渲染真照片对比图供项目所有者目检 |
-| **会话 D** | **阶段 3：黑白负片与黑白相纸** | `AGENTS.md`、本文件第 5 节、`docs/specs/film-model.md`、`docs/specs/film-data.md`、`crates/spektrum-core/src/edit/file.rs` | 先写黑白与 Wratten 滤镜/Multigrade 规格并确认 → 升胶片包 `format = 3` 与编辑状态 `format = 5` → 实现工具/引擎/GPU/黑白金样图 → 打包首批黑白胶片与相纸 → 实现桌面 UI 与全量校验 → 真照片目检 |
+| **会话 D** | **阶段 3：黑白负片与黑白相纸** | `AGENTS.md`、本文件第 5 节、`docs/specs/film-model.md`、`docs/specs/film-data.md`、`crates/komo-core/src/edit/file.rs` | 先写黑白与 Wratten 滤镜/Multigrade 规格并确认 → 升胶片包 `format = 3` 与编辑状态 `format = 5` → 实现工具/引擎/GPU/黑白金样图 → 打包首批黑白胶片与相纸 → 实现桌面 UI 与全量校验 → 真照片目检 |
 
 > **给执行 Agent 的特别提醒**：
 > - 遇到候选手册缺失关键曲线、标注印刷矛盾、或数值偏差超出容差时，**立即停下来向项目所有者如实汇报实测数据与选项**，绝不自行猜测补齐或悄悄放宽阈值。

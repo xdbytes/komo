@@ -1,12 +1,12 @@
-# 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
+# 由 komo-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
 format = 4
 id = "fujicolor-pro-400h"
 kind = "negative"
 name = "Fujicolor Pro 400H"
 recommended_paper = "kodak-supra-endura"
 data_version = "2026-12-05"
-generated_by = "spektrum-digitize 0.1.0"
-license = "保留所有权利：数值由 Spektrum 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
+generated_by = "komo-digitize 0.1.0"
+license = "保留所有权利：数值由 Komo 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
 notes = [
     "第 4 青感捐助层（胶片模型规格第 24.3 节）：从手册光谱感光度图提取 cyan_sensitive 虚线（峰 518.3 nm，按第 16.1 节端点 20 nm 对数斜率外推），L2 抑制权重 [0.25, 0.0, 0.0] lg H，释放量取绿层归一化显影度。",
     "染料：手册只有中灰和最小密度，按胶片模型规格第 12.1、24.1 节带 C-41 有色成色剂（橘色色罩）副吸收抵消拆分（修订 D-31）：从 dmin 提取底雾 D_fog = 0.166 与红橙/黄成色剂包络，联合模板 kodak-vision3-250d-5207（H-1-5207t 2015-07）波数平移 青 +18.9 nm、品 +8.9 nm、黄 +8.3 nm 与中灰消耗系数 θ_C = 0.130、θ_M = 0.042；在 400–720 nm 中灰拟合均方根 0.022，按比例分配原料并扣除消耗色罩（720 nm 原料分配系数 青 0.989、品 0.989、黄 0.989），保证中灰严格守恒；之后峰值归一。",

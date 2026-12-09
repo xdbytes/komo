@@ -1,6 +1,6 @@
 # 数字化配方：Kodak Professional Portra 400 技术数据（E-4050，2025 年 1 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-portra-400-e4050/recipe.toml <e4050.pdf> --check <目录>
-# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-portra-400-e4050/recipe.toml <e4050.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `komo-digitize dump <pdf> <页号>` 查。
 
 [source]
 id = "kodak-portra-400-e4050"
@@ -12,13 +12,13 @@ url = "https://www.kodakprofessional.com/sites/default/files/2025-07/e4050.pdf"
 sha256 = "70b15171673c5d01505f58ace448995ad72acbe5e401d1966563a61ac0712838"
 retrieved = "2026-11-22"
 copyright = "© 2025 Kodak Alaris Inc."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "第 4 页特性曲线下面印的图号是 E4040C，MTF 下面是 E4040P，是 Portra 800 手册（E-4040）的编号，手册自己的笔误（需求第 8 节）。",
     "染料光谱密度只有中灰和最小密度两条合成曲线，没有分开的青、品、黄（需求第 8 节，D-10）。",
 ]
 
-# 第二层校验（`spektrum-digitize check`）要用的手册事实，附原文出处。
+# 第二层校验（`komo-digitize check`）要用的手册事实，附原文出处。
 [check]
 series = "kodak-professional-c41"
 speed = 400

@@ -14,7 +14,7 @@ export function isMacPlatform(): boolean {
   return plat.includes('mac');
 }
 
-/** 按 ParamSpec 步长对齐并夹在 [min, max] 范围内（与 Rust spektrum_core::edit::ParamSpec::snap 对齐）。 */
+/** 按 ParamSpec 步长对齐并夹在 [min, max] 范围内（与 Rust komo_core::edit::ParamSpec::snap 对齐）。 */
 export function snapParam(spec: ParamSpec, raw: number): number {
   const clamped = Math.max(spec.min, Math.min(spec.max, raw));
   const steps = Math.round(clamped / spec.step);
@@ -247,7 +247,7 @@ export function borderSupportsWidth(style: EditState['border']['style']): boolea
 }
 
 /**
- * 计算含边框后的最终画布像素尺寸（与引擎 `spektrum_core::border::compute_layout` 规格第 3 节完全对齐）。
+ * 计算含边框后的最终画布像素尺寸（与引擎 `komo_core::border::compute_layout` 规格第 3 节完全对齐）。
  */
 export function computeBorderCanvasSize(
   imageWidth: number,

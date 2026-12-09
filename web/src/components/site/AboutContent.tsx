@@ -1,5 +1,5 @@
 /**
- * 「关于 Spektrum」共享合规内容组件（SIM-06 / D-27 / AGENTS.md 底线 3 / D-42）：
+ * 「关于 Komo」共享合规内容组件（SIM-06 / D-27 / AGENTS.md 底线 3 / D-42）：
  * - 复用于独立静态页 `/about/`（含 `/zh/about/`）与暗房内 `AboutDialog`；
  * - 完整列出：
  *   1. 版本号与 GPL-3.0-or-later 开源许可 + PRV-01 隐私承诺；
@@ -33,7 +33,7 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { InstrumentDivider } from '../ui/Glass';
 
 /**
- * 与桌面端 `crates/spektrum-desktop/src/editor/about.rs::format_source_line` 保持 1:1 一致。
+ * 与桌面端 `crates/komo-desktop/src/editor/about.rs::format_source_line` 保持 1:1 一致。
  */
 export function formatSourceLine(
   source: CatalogSource,
@@ -118,7 +118,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
             <div className="flex flex-wrap items-center gap-2">
               {compact ? (
                 <h2 className="text-base font-semibold tracking-[-0.015em] text-studio-fg">
-                  Spektrum
+                  Komo
                 </h2>
               ) : (
                 <h1 className="text-xl font-semibold tracking-[-0.02em] text-studio-fg sm:text-2xl">

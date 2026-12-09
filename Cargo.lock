@@ -3607,6 +3607,117 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "komo-core"
+version = "0.2.0"
+dependencies = [
+ "png 0.18.1",
+ "pollster",
+ "serde",
+ "tiff",
+ "toml 1.2.2+spec-1.1.0",
+ "wgpu",
+]
+
+[[package]]
+name = "komo-desktop"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "embed-resource",
+ "gpui-kit",
+ "image",
+ "komo-core",
+ "komo-photo",
+ "komo-raw",
+ "libc",
+ "log",
+ "pollster",
+ "rust-i18n",
+ "serde_json",
+ "sys-locale",
+ "tiff",
+ "velopack",
+ "wgpu",
+]
+
+[[package]]
+name = "komo-digitize"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "anyhow",
+ "base64 0.22.1",
+ "flate2",
+ "komo-core",
+ "md-5",
+ "png 0.18.1",
+ "serde",
+ "sha2 0.11.1",
+ "toml 1.2.2+spec-1.1.0",
+ "weezl",
+]
+
+[[package]]
+name = "komo-photo"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "komo-core",
+ "png 0.18.1",
+ "pollster",
+ "serde",
+ "tiff",
+ "wgpu",
+]
+
+[[package]]
+name = "komo-raw"
+version = "0.2.0"
+dependencies = [
+ "komo-core",
+ "log",
+ "png 0.18.1",
+ "rawler",
+ "rayon",
+ "serde",
+ "sha2 0.11.1",
+ "toml 1.2.2+spec-1.1.0",
+]
+
+[[package]]
+name = "komo-web-raw"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "js-sys",
+ "komo-core",
+ "komo-photo",
+ "komo-raw",
+ "serde",
+ "serde_json",
+ "uuid",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "komo-web-render"
+version = "0.2.0"
+dependencies = [
+ "async-channel",
+ "image",
+ "js-sys",
+ "komo-core",
+ "komo-photo",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6327,117 +6438,6 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "spektrum-core"
-version = "0.2.0"
-dependencies = [
- "png 0.18.1",
- "pollster",
- "serde",
- "tiff",
- "toml 1.2.2+spec-1.1.0",
- "wgpu",
-]
-
-[[package]]
-name = "spektrum-desktop"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "embed-resource",
- "gpui-kit",
- "image",
- "libc",
- "log",
- "pollster",
- "rust-i18n",
- "serde_json",
- "spektrum-core",
- "spektrum-photo",
- "spektrum-raw",
- "sys-locale",
- "tiff",
- "velopack",
- "wgpu",
-]
-
-[[package]]
-name = "spektrum-digitize"
-version = "0.1.0"
-dependencies = [
- "aes",
- "anyhow",
- "base64 0.22.1",
- "flate2",
- "md-5",
- "png 0.18.1",
- "serde",
- "sha2 0.11.1",
- "spektrum-core",
- "toml 1.2.2+spec-1.1.0",
- "weezl",
-]
-
-[[package]]
-name = "spektrum-photo"
-version = "0.2.0"
-dependencies = [
- "image",
- "png 0.18.1",
- "pollster",
- "serde",
- "spektrum-core",
- "tiff",
- "wgpu",
-]
-
-[[package]]
-name = "spektrum-raw"
-version = "0.2.0"
-dependencies = [
- "log",
- "png 0.18.1",
- "rawler",
- "rayon",
- "serde",
- "sha2 0.11.1",
- "spektrum-core",
- "toml 1.2.2+spec-1.1.0",
-]
-
-[[package]]
-name = "spektrum-web-raw"
-version = "0.2.0"
-dependencies = [
- "image",
- "js-sys",
- "serde",
- "serde_json",
- "spektrum-core",
- "spektrum-photo",
- "spektrum-raw",
- "uuid",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "spektrum-web-render"
-version = "0.2.0"
-dependencies = [
- "async-channel",
- "image",
- "js-sys",
- "serde",
- "serde_json",
- "spektrum-core",
- "spektrum-photo",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
- "wgpu",
 ]
 
 [[package]]

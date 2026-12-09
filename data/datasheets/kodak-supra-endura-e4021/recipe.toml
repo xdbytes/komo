@@ -1,5 +1,5 @@
 # 数字化配方：Kodak Professional Supra Endura 相纸技术数据（E-4021，2008 年 9 月，和 Portra Endura 同册）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-supra-endura-e4021/recipe.toml <e4021.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-supra-endura-e4021/recipe.toml <e4021.pdf> --check <目录>
 
 [source]
 id = "kodak-supra-endura-e4021"
@@ -11,7 +11,7 @@ url = "https://125px.com/docs/paper/kodak/e4021.pdf"
 sha256 = "04691bc324f050cd27933e255aca072c37249cfd733b3c57be5fd156675c2610"
 retrieved = "2026-11-26"
 copyright = "© Eastman Kodak Company, 2008"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "和 kodak-portra-endura-e4021 是同一份 PDF（SHA-256 相同）。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。",
     "第 7 页下方是 Supra Endura 的特性曲线：横轴刻度用横杠写法（3.0 上加横杠是 −3.0），用 misprints 换成负数；−2.0 的刻度线画偏 0.9 点，−1.0 的刻度线和刻度数字一起画在 0.0 往左 46.1 点处（按左右框边应在 61.5 点处，差 15.4 点、0.25 lg），两个中间刻度都排除，按左右框边（−3.0、0.0，刻度数字正对框边）定标，和 Portra Endura 那张同一做法；三条曲线各由 19 段首尾相接、互相交叉的短线画出，用 join_by_draw_order 按绘图指令顺序拼接（D-33）。",

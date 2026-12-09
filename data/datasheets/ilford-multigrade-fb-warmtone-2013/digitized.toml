@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "ilford-multigrade-fb-warmtone-2013"
@@ -13,7 +13,7 @@ url = "https://www.darkroomdave.com/wp-content/uploads/2018/06/Multigrade_FB_War
 sha256 = "60b6e2e67b83a22c14d35ccc12c6ac95e8da2e28b364f34c1c5d456808471e23"
 retrieved = "2026-11-26"
 copyright = "HARMAN technology Limited（手册上没印 © 行）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["经销商转载的 HARMAN 手册（专项方案 2.4.3；ilfordphoto.com 的现行 2018-07 版下载要过人机验证，没有绕过）。", "第 2 页两张特性曲线图（00、0、1、2、3 一张，4、5 一张）是 PDF 矢量路径，曲线是一条带几个子路径的粗线（1.2 点）；刻度数字、号数标注都转成了轮廓（没有文字），按网格线定 bounds：横轴主刻度 1、2、3、4 在 367.80、408.78、449.70、490.62 点（每单位 40.95 点），框是相对 lg 曝光 0.0–4.5；纵轴 1.0、2.0 在 690.92、731.66 点（下面一张 544.10、584.84），框是密度 0.0–2.5。", "图注：MULTIGRADE FB WARMTONE glossy paper exposed through filters 00, 0, 1, 2, 3, 4 and 5. Developer: MULTIGRADE diluted 1+9. Development: 2 minutes at 20°C/68°F。纵轴写 Density，按反射漫射视觉密度理解（胶片模型规格第 22.7 节）。", "第 1 页 ISO range（ISO 6846:1992）：滤镜 00、0、1、2、3、4、5 依次是 R170、160、130、110、90、70、50；第 2 页 ISO paper speed：00–3 为 P100，4、5 为 P50（“The exposure time for filters 00–3½ is the same; that for filters 4–5 is double”）。", "影调：“a warm black image tone on a warm white base”，“The image colour … can be varied with the choice of developer”；没有纸基、银像的光谱或色度数字，按中性输出（D-39 补充）。"]
 
 [[figure]]

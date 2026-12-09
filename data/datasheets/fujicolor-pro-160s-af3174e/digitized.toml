@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "fujicolor-pro-160s-af3174e"
@@ -13,7 +13,7 @@ url = "https://125px.com/docs/film/fuji/pro_160s_datasheet.pdf"
 sha256 = "024bcb52ea38206b3409bde6d022dfc405cf25b563777d819bebab94cf900ba8"
 retrieved = "2026-11-24"
 copyright = "© Fuji Photo Film Co., Ltd."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）均为 PDF 矢量路径，刻度数字已转曲线轮廓，按实测网格间距用 bounds 精确标定坐标框两端。", "光谱感光度（图 20）含第四青感捐助层（虚线，峰约 520 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。", "染料光谱密度（图 22）只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径）。"]
 
 [[figure]]

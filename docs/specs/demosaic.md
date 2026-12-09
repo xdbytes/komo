@@ -1,8 +1,8 @@
 # 去马赛克（规格 v1）
 
-拜耳阵列的单平面图 → 相机原生的 R、G、B 三个平面。开源桌面端与开源 Web 端共用的 `spektrum-raw` 解码链路一步（胶片模型规格第 3.1 节），不在引擎 `spektrum-core` 里：iOS 的 RAW 解码用系统 Core Image。
+拜耳阵列的单平面图 → 相机原生的 R、G、B 三个平面。开源桌面端与开源 Web 端共用的 `komo-raw` 解码链路一步（胶片模型规格第 3.1 节），不在引擎 `komo-core` 里：iOS 的 RAW 解码用系统 Core Image。
 
-- 代码：`crates/spektrum-raw/src/demosaic.rs`，函数名和小节对应；测试 `demosaic/tests.rs`，里面有一份照公式直写的 f64 版本。
+- 代码：`crates/komo-raw/src/demosaic.rs`，函数名和小节对应；测试 `demosaic/tests.rs`，里面有一份照公式直写的 f64 版本。
 - 依据（原文都核对过，没有看任何去马赛克软件的源码）：
   - [ZW05] L. Zhang, X. Wu, “Color Demosaicking via Directional Linear Minimum Mean Square-Error Estimation”, *IEEE Trans. Image Processing* 14(12), 2167–2178 (2005)（作者主页 `comp.polyu.edu.hk/~cslzhang/paper/LMMSEdemosaicing.pdf`，SHA-256 861d3fe227115e27641caccdefc57b29b43e01428bbc0f725a9cdc6f2a824ac7；2026-11-25 项目所有者同意下载，不进仓库）。绿（第 2、3 节）。
   - [M17] Y. Monno 等, “Adaptive Residual Interpolation for Color and Multispectral Image Demosaicking”, *Sensors* 17(12), 2787 (2017)（PMC5751666，开放获取），第 3.2 节的残差插值（Kiku 等, ICIP 2013）。红、蓝（第 4 节）。
@@ -69,9 +69,9 @@ x̂ = (x̂_h (σ_e,v² + ε) + x̂_v (σ_e,h² + ε)) / (σ_e,h² + σ_e,v² + 2
 
 按行带并行（64 行一带，上下各多算 16 行：绿 2 + 4 + 4，红、蓝再加 2 + 2 + 1），f32；结果和怎么分带无关。图小于 8 × 8 报错（和换算法以前一样）。CFA 的四种相位、TrimBounds 移过的相位都一样处理。
 
-**跨 Worker 分带**（D-42 补充三，`spektrum_raw::develop`）：一个输出像素最远看 15 行，所以对核心行 `[c0, c1)` 只要取输入行 `[c0 − 16, c1 + 16) ∩ [0, H)` 当子图（`DEMOSAIC_HALO` = 16，偶数，列的相位不变），把子图起始行加到 `trim[1]` 上让 CFA 相位和整图一致，原样调用 `demosaic`，再取子图里对应 `[c0, c1)` 的行。子图内部边界上的镜像是错的，但只影响离边界 15 行以内的行，都落在余量里丢掉；子图碰到真实图边时镜像和整图一样。结果和整图路径逐位相同：合成 DNG 覆盖 4 种 CFA 相位 × 8 种方向 × TrimBounds 与奇数裁切原点 × 带数 1/2/3/7（含奇数、相邻切点），余量少给 1 行就不同（`bands_match_whole_image`）；本地 188 张拜耳样张 × 4/6 带全部逐位相同（2026-11-29）。
+**跨 Worker 分带**（D-42 补充三，`komo_raw::develop`）：一个输出像素最远看 15 行，所以对核心行 `[c0, c1)` 只要取输入行 `[c0 − 16, c1 + 16) ∩ [0, H)` 当子图（`DEMOSAIC_HALO` = 16，偶数，列的相位不变），把子图起始行加到 `trim[1]` 上让 CFA 相位和整图一致，原样调用 `demosaic`，再取子图里对应 `[c0, c1)` 的行。子图内部边界上的镜像是错的，但只影响离边界 15 行以内的行，都落在余量里丢掉；子图碰到真实图边时镜像和整图一样。结果和整图路径逐位相同：合成 DNG 覆盖 4 种 CFA 相位 × 8 种方向 × TrimBounds 与奇数裁切原点 × 带数 1/2/3/7（含奇数、相邻切点），余量少给 1 行就不同（`bands_match_whole_image`）；本地 188 张拜耳样张 × 4/6 带全部逐位相同（2026-11-29）。
 
-分带时 `spektrum-raw` 给每带多取上下各 2 行裁切后的行，供高光恢复看邻行（输入转换规格 4.6.7），所以子图的输入行是“核心行 ± 2 行 ± 16 行”。
+分带时 `komo-raw` 给每带多取上下各 2 行裁切后的行，供高光恢复看邻行（输入转换规格 4.6.7），所以子图的输入行是“核心行 ± 2 行 ± 16 行”。
 
 OpcodeList3 为空或只有 FixVignetteRadial 时也分带（D-42 补充三第 4 条，2026-12-04 修订）：暗角增益只看像素在整图里的位置，每带去马赛克之后、裁切量化之前，按整图的宽高和子图的起始行算中心、半径和每行的 y，结果和整图路径（去马赛克 → 整幅执行 OpcodeList3 → 裁切）逐位相同（`bands_match_whole_image_with_vignette`：2 种 CFA 相位 × 8 种方向 × TrimBounds × 高光触发与否 × 空列表 / 一个 / 两个暗角校正 × 3 组切点）。OpcodeList3 里有别的操作（几何校正会挪像素，TrimBounds 改尺寸）的照旧整图做。
 

@@ -1,5 +1,5 @@
 # 数字化配方：Fujichrome Astia 100F Professional 彩色反转片技术数据（AF3-149E，2003 年 11 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/fujichrome-astia-100f-af3149e/recipe.toml <astia_100f.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/fujichrome-astia-100f-af3149e/recipe.toml <astia_100f.pdf> --check <目录>
 
 [source]
 id = "fujichrome-astia-100f-af3149e"
@@ -11,9 +11,9 @@ url = "https://125px.com/docs/film/fuji/astia_100f_datasheet.pdf"
 sha256 = "a3ed5826d934743b91d750a7ce6c79041c8b3ba0b1afc05ff3cf0b8d175e0809"
 retrieved = "2026-11-26"
 copyright = "Fuji Photo Film Co., Ltd.（手册末页 Ref. No. AF3-149E (EIGI-03.11-HB·5-3)）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
-    "PDF 用标准安全处理器加密（RC4-40，用户密码为空，权限允许提取）并使用 LZW 压缩；spektrum-digitize 原生解密并解压提取矢量坐标。",
+    "PDF 用标准安全处理器加密（RC4-40，用户密码为空，权限允许提取）并使用 LZW 压缩；komo-digitize 原生解密并解压提取矢量坐标。",
     "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）均为 PDF 矢量路径；网格线存在轻微手工制图抖动（特性曲线最大 0.39 点，MTF 最大 0.63 点），按全部网格线最小二乘拟合坐标框两端（bounds）。",
     "第 8 页图 18 标明 Diffuse RMS Granularity Value = 7（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture）。",
     "染料光谱密度（图 23）为分色曝光的黄、品、青三条峰值归一曲线（峰值 1.0）。",

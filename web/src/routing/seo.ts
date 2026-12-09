@@ -1,6 +1,6 @@
 /**
  * 全站 SEO 元信息与 JSON-LD 结构化数据生成（W4 / WEB-05 / D-42 补充二）：
- * - 通过构建期环境变量 `VITE_SITE_URL`（默认占位 `https://spektrum.example`）生成全部
+ * - 通过构建期环境变量 `VITE_SITE_URL`（默认占位 `https://komo.example`）生成全部
  *   `canonical`、`hreflang`、`og:url` 与 JSON-LD 绝对链接；
  * - 零第三方 CDN 依赖，全部内联结构化 JSON-LD 严格兼容 `script-src 'self' 'wasm-unsafe-eval'` CSP。
  */
@@ -11,7 +11,7 @@ import type { LocaleCode } from '../i18n';
 import type { AppRoute } from './routes';
 import { counterpartPath, filmsPath, routePath, stockPath } from './routes';
 
-export const DEFAULT_SITE_URL = 'https://spektrum.example';
+export const DEFAULT_SITE_URL = 'https://komo.example';
 
 export function normalizeSiteUrl(raw?: string | null): string {
   const trimmed = (raw || '').trim();
@@ -50,7 +50,7 @@ export function buildSeoMeta(route: AppRoute, rawSiteUrl?: string | null): SeoMe
   const softwareAppLd = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
-    name: 'Spektrum',
+    name: 'Komo',
     applicationCategory: 'PhotographyApplication',
     operatingSystem: 'macOS, Windows, Linux, WebGPU Browser',
     softwareVersion: APP_VERSION,
@@ -161,7 +161,7 @@ export function buildSeoMeta(route: AppRoute, rawSiteUrl?: string | null): SeoMe
                 {
                   '@type': 'ListItem',
                   position: 1,
-                  name: 'Spektrum',
+                  name: 'Komo',
                   item: `${siteUrl}${counterpartPath({ kind: 'darkroom', locale }, locale)}`,
                 },
                 {
@@ -251,7 +251,7 @@ export function renderSeoHeadTags(meta: SeoMeta): string {
     ),
     `<link rel="alternate" hreflang="x-default" href="${escapeHtmlAttr(meta.hreflangDefault)}" />`,
     `<meta property="og:type" content="${meta.ogType}" />`,
-    `<meta property="og:site_name" content="Spektrum" />`,
+    `<meta property="og:site_name" content="Komo" />`,
     `<meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />`,
     `<meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />`,
     `<meta property="og:url" content="${escapeHtmlAttr(meta.canonical)}" />`,

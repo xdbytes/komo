@@ -1,5 +1,5 @@
 /**
- * 常驻 Render Worker（spektrum-web-render.wasm ONLY，严禁引入 spektrum-web-raw）：
+ * 常驻 Render Worker（komo-web-render.wasm ONLY，严禁引入 komo-web-raw）：
  * - 在 OffscreenCanvas 上零拷贝驱动 WebGPU Surface；
  * - 严格按 self.requestAnimationFrame 节拍合并提交渲染帧，绝不每帧同步 await onSubmittedWorkDone()；
  * - 缩略图持久复用独立 Scheduler，逐张提交、逐张让路主图 rAF 与切图指令（冷建查找表在切卷预算内，不落盘缓存）；

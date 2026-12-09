@@ -1,5 +1,5 @@
 # 数字化配方：Kodak Gold 200 彩色负片技术数据（E-7022，2016 年 2 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-gold-200-e7022/recipe.toml <e7022.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-gold-200-e7022/recipe.toml <e7022.pdf> --check <目录>
 
 [source]
 id = "kodak-gold-200-e7022"
@@ -11,7 +11,7 @@ url = "https://125px.com/docs/film/kodak/E7022_Gold_200-2016.pdf"
 sha256 = "31d05385b8ab1e71961a395299ce6c15405e9daf7bfd128b06aa9c2834357f7c"
 retrieved = "2026-11-24"
 copyright = "© 2016 Kodak Alaris Inc."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "特性曲线横轴用横杠负号写法（3.0、2.0、1.0 上加横杠表示 −3.0、−2.0、−1.0），在配方里按位置或 misprints 更正；Log H Ref: -1.14。",
     "染料光谱密度只有中灰和最小密度两条合成曲线，没有分开的青、品、黄（按胶片模型规格第 12 节拆分，D-31）。",

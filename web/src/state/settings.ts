@@ -30,7 +30,7 @@ export interface StudioSettings {
   filmstripSortByTime: boolean;
 }
 
-const STORAGE_KEY = 'spektrum.web.settings.v1';
+const STORAGE_KEY = 'komo.web.settings.v1';
 
 export const DEFAULT_SETTINGS: StudioSettings = {
   appearance: 'dark',

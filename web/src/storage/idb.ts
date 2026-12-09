@@ -1,9 +1,9 @@
 /**
  * 零第三方依赖的轻量浏览器本地 IndexedDB 持久化层（PRV-01 / 底线 4 Web 版）：
- * - `sidecars` 表：非目录模式或只读目录时，按照片轻量指纹保存/恢复 `.spektrum` TOML 参数。
+ * - `sidecars` 表：非目录模式或只读目录时，按照片轻量指纹保存/恢复 `.komo` TOML 参数。
  */
 
-const DB_NAME = 'spektrum-web-studio-v1';
+const DB_NAME = 'komo-web-studio-v1';
 const DB_VERSION = 1;
 
 export const STORE_SIDECARS = 'sidecars';

@@ -22,7 +22,7 @@ M3 完成了逐像素的五级光谱胶片链路（L1–L5），M4 的目标是�
 | 画质与精度 | 每级通过逐级对比（`probe.wgsl`）；胶片流水线输出相对 f64 参考 ≤ 1 个 10 位码值（工作空间原色）；Metal 与 lavapipe 双后端通过；DIR 引入后第三层校验大面积灰阶不退化 | QA-01、QA-02、QA-03 |
 | 拖动性能（检查点二） | M1 Pro、120 Hz、2560×1600 视口：拖印放参数走负片缓存稳跑 120 Hz；拖负片曝光连同引擎渲染在预算内（整条引擎约 7 ms，整链 p95 ≤ 8 ms），连续拖动 10 分钟内存不涨 | UX-01、PERF-01、PERF-02 |
 | 全分辨率出图 | M1 Pro 上 4500 万像素从开始渲染到读回内存 ≤ 2 秒（不含 RAW 解码与写文件），显存峰值受控（适配未来 iOS 4800 万像素） | PERF-03、D-15 |
-| iOS 兼容 | `spektrum-core` 继续通过 `aarch64-apple-ios` clippy 检查，零新增非宽松许可依赖 | D-03、底线 3 |
+| iOS 兼容 | `komo-core` 继续通过 `aarch64-apple-ios` clippy 检查，零新增非宽松许可依赖 | D-03、底线 3 |
 
 ---
 
@@ -37,7 +37,7 @@ M3 检查点一实测（[2026-11-23-m3-checkpoint1-macos.md](measurements/2026-1
 2. **要不要观看眩光（Viewing Flare）**：若要，需明确改写 D-28 里 L5 为“扫描件”的约定，并给眩光量找清出处；
 3. **要不要预闪（Preflash）**：注意预闪主要压高光、管不到暗部，看对比图决定是否纳入。
 
-对比图用实验程序出，数据和程序都不进仓库：Portra Endura 的实验数据和读法在 `共享笔记/e4021-相纸对比实验/`（D-33），不放进 `data/films/`；观看眩光和预闪都还没有实现，只在实验程序里加（眩光加在 L5 的输出上，预闪加在 L3 表外的线性曝光上，各取几种量）。照片用 M3 看过的六张 CC0 DNG 和一张 16 位 TIFF；程序依赖本仓库的引擎（DNG 解码用 `spektrum-raw`），走参考实现或 GPU 流水线都可以。
+对比图用实验程序出，数据和程序都不进仓库：Portra Endura 的实验数据和读法在 `共享笔记/e4021-相纸对比实验/`（D-33），不放进 `data/films/`；观看眩光和预闪都还没有实现，只在实验程序里加（眩光加在 L5 的输出上，预闪加在 L3 表外的线性曝光上，各取几种量）。照片用 M3 看过的六张 CC0 DNG 和一张 16 位 TIFF；程序依赖本仓库的引擎（DNG 解码用 `komo-raw`），走参考实现或 GPU 流水线都可以。
 
 ### 0B. M3 输出色彩裁剪量测量（显示编码规格 3.0 节）
 
@@ -69,7 +69,7 @@ M3 检查点一实测（[2026-11-23-m3-checkpoint1-macos.md](measurements/2026-1
 
 ## 3. 五阶段开发拆解（按依赖严格排序）
 
-预估总新增代码量约 **6,000–9,200 行**（约为 M3 的 1/3～1/2，全部聚焦在 `spektrum-core` 与少量 `spektrum-desktop` 交互代码；若 0A 决定将 Portra Endura 正式数字化提前到 M4，另增少量 `spektrum-digitize` 改动）。建议每阶段独立验收并提交。
+预估总新增代码量约 **6,000–9,200 行**（约为 M3 的 1/3～1/2，全部聚焦在 `komo-core` 与少量 `komo-desktop` 交互代码；若 0A 决定将 Portra Endura 正式数字化提前到 M4，另增少量 `komo-digitize` 改动）。建议每阶段独立验收并提交。
 
 ```mermaid
 flowchart LR
@@ -87,21 +87,21 @@ flowchart LR
 **目标**：先把引擎骨架按 D-21 拆干净，让拖动印放参数不再重算负片，为后面接入昂贵的空间效果腾出交互余量。
 
 1. **拆分 `FilmStage`（D-21）**
-   - 将 `crates/spektrum-core/src/film/gpu.rs` 与 `film.wgsl` 拆为两个实现 `pipeline::Stage` 的环节：
+   - 将 `crates/komo-core/src/film/gpu.rs` 与 `film.wgsl` 拆为两个实现 `pipeline::Stage` 的环节：
      - `NegativeStage`（L1 负片曝光 → L2 负片冲洗）：输入 `rgba32float`（工作空间线性 RGB），输出 `rgba32float`（负片染料量 `c`）。
      - `PrintStage`（L3 印放 → L4 相纸冲洗 → L5 扫描）：输入 `rgba32float`（`c`），输出 `rgba32float`（工作空间线性 RGB）。
-   - 更新 `crates/spektrum-core/src/chain/mod.rs`，串联 `NegativeStage` → `PrintStage` → `DisplayEncoder`。
+   - 更新 `crates/komo-core/src/chain/mod.rs`，串联 `NegativeStage` → `PrintStage` → `DisplayEncoder`。
    - 查找表架构沿用已定的 D-22（印放 33³、扫描 65³ 四面体），不无故变更。
 2. **渲染调度增加负片结果缓存**
-   - 扩展 `crates/spektrum-core/src/schedule/scheduler.rs`：
+   - 扩展 `crates/komo-core/src/schedule/scheduler.rs`：
      - 现有缓存：按渲染尺寸缓存 `input_transform` 输出（最多 2 份）；
      - 新增缓存：按 `(照片版本号, RenderGeometry::size, EditState::film)` 缓存 `NegativeStage` 输出纹理；拖动 `[print]` 参数（印放曝光、青品黄滤色、相纸）时跳过 `NegativeStage`，直接跑 `PrintStage` → `DisplayEncoder`。
 3. **可选（取决于 0A 拍板）：Portra Endura（E-4021）正式数字化**
    - 若 0A 拍板把默认相纸换成 Portra Endura 且提前到 M4 正式数字化，在此阶段同步解决 E-4021 的定标与交叉曲线连线问题、通过一/二/三层校验并生成胶片包，使后续阶段 2–5 的真照片目视验收建立在最终默认相纸之上。
-   - 换默认相纸还要跟着改：`spektrum_core::film::library` 的 `DEFAULT_PAPER`（编号找不到时用的默认一对，film-data 第 5 节）；`spektrum-digitize chain-check` 的 `PAIRS`（加上新的一对）；用默认一对的测试（`film/tests/stock.rs`、`film/tests/gpu.rs`）；用到默认一对的金样图重新生成，提交说明写明原因（QA-04）。在决定记录里写明默认的一对变了（D-19 定的是 M3 跑通的第一对，那条不改）。
+   - 换默认相纸还要跟着改：`komo_core::film::library` 的 `DEFAULT_PAPER`（编号找不到时用的默认一对，film-data 第 5 节）；`komo-digitize chain-check` 的 `PAIRS`（加上新的一对）；用默认一对的测试（`film/tests/stock.rs`、`film/tests/gpu.rs`）；用到默认一对的金样图重新生成，提交说明写明原因（QA-04）。在决定记录里写明默认的一对变了（D-19 定的是 M3 跑通的第一对，那条不改）。
 4. **阶段 1 验收**
    - 原有合成图和三张 DNG 金样图在 `QA-02` 阈值内（无回归）；
-   - 预览基准测试加一种拖印放曝光的模式（现在只会拖负片曝光滑块，`crates/spektrum-desktop/src/bench/`）；
+   - 预览基准测试加一种拖印放曝光的模式（现在只会拖负片曝光滑块，`crates/komo-desktop/src/bench/`）；
    - 两种都量，记进 `docs/measurements/`：拖印放参数的引擎耗时应明显低于 M3 的 `5.19 ms`；拖负片曝光多出来的就是拆分的代价，和 0D 的预算表对照，超出时当场找项目所有者定退路，再开始阶段 2。
 
 ---
@@ -110,7 +110,7 @@ flowchart LR
 
 **目标**：先不叠加分块复杂度，在整幅图上把物理模型、f64 参考、WGSL 实现、逐级对比和真照片目视检查全部打通。
 
-1. **2A. 公共可分离卷积原语（`crates/spektrum-core/src/film/spatial/`）**
+1. **2A. 公共可分离卷积原语（`crates/komo-core/src/film/spatial/`）**
    - 统一实现可分离二维模糊（水平 Pass + 垂直 Pass，计算着色器使用 `workgroup` 共享内存减少重复纹理读取），按阶段 0 拍板的规格支持高斯核与多尺度/降采样近似，并把边界延拓约定（如 `clamp-to-edge`）在 f64 参考与 WGSL 中写死一致；
    - 接口提前预留“有效区域 + 边距（halo）”，避免阶段 4 返工。
 2. **2B. 乳剂散射与光晕（作用在 L1 线性曝光上，`log H` 之前）**
@@ -118,7 +118,7 @@ flowchart LR
    - 若大半径光晕采用“缩小图卷积 + 上采样叠加”，从阶段 2 起就将其写入 f64 参考实现，保证参考实现、整幅 GPU 与阶段 4 分块 GPU 定义的是同一个数学模型。
 3. **2C. DIR 耦合剂效应（作用在 L2 负片冲洗）**
    - 按 P0-2 拍板的规格实现（含大面积灰阶不变机制、MTF 标定核或已定出处参数）；
-   - 扩展 `spektrum-digitize chain-check`：它现在走的是不含 DIR 的参考实现，要加上均匀色块下的 DIR 响应（大面积时空间扩散不改变结果，只剩层间部分），再重跑第三层校验，核实：大面积灰阶中性不退化，同时观察 CIE 色样的彩度与色相变化；`data/validation/chain.toml` 随之更新。
+   - 扩展 `komo-digitize chain-check`：它现在走的是不含 DIR 的参考实现，要加上均匀色块下的 DIR 响应（大面积时空间扩散不改变结果，只剩层间部分），再重跑第三层校验，核实：大面积灰阶中性不退化，同时观察 CIE 色样的彩度与色相变化；`data/validation/chain.toml` 随之更新。
 4. **2D. 0A 选定的其余暗房项（仅在 0A 拍板采纳时实现）**
    - 若 0A 采纳观看表面眩光（L5）或相纸预闪（L3），按规格补齐 f64 参考、WGSL 与逐级测试；若未采纳则跳过。
 5. **2E. 阶段 2 验收与目视检查点**
@@ -131,16 +131,16 @@ flowchart LR
 
 **目标**：实现可复现、跨平台逐位一致的物理颗粒模型，并把 M4 参数完整接到桌面编辑器。
 
-1. **胶片包格式升 v2（`docs/specs/film-data.md`、`spektrum-digitize pack`、`film::stock`）**
-   - 按 P0-5 拍板的字段清单更新格式 v2，保留原样折线特性曲线（D-33），由 `spektrum-digitize pack` 重新生成仓库内胶片包并更新 `cargo test` 一致性核对。
+1. **胶片包格式升 v2（`docs/specs/film-data.md`、`komo-digitize pack`、`film::stock`）**
+   - 按 P0-5 拍板的字段清单更新格式 v2，保留原样折线特性曲线（D-33），由 `komo-digitize pack` 重新生成仓库内胶片包并更新 `cargo test` 一致性核对。
 2. **物理颗粒模型（作用在 L2 负片染料量 `c` 上，DIR 之后）**
    - **纯整数哈希 PRNG**：以 `(整图全局像素坐标 x, y, 通道/子层, 固定种子)` 为输入，纯 `u32` 整数运算；**GPU 与 f64 参考在整数输出上逐位相同**（`AGENTS.md` 架构约定）。
    - **颗粒度标定与缩放一致性（UX-06）**：按 P0-4 拍板的标定公式实现，编写自动化统计测试，验证均匀灰块在“全分辨率渲染后缩小”与“直接在缩小分辨率渲染”之间的均值、标准差满足规格阈值。
 3. **编辑状态格式第 3 版与桌面参数面板**
-   - `spektrum_core::edit` 按 P0-6 升格式第 3 版（保留第 1、2 版迁移测试与 `FORMAT_3_SAMPLE` 逐字比对）；
-   - `spektrum-desktop` 参数面板接入新控件（中英双语键值进 `locales/app.yml`，过 `locale::tests` 检查）。
+   - `komo_core::edit` 按 P0-6 升格式第 3 版（保留第 1、2 版迁移测试与 `FORMAT_3_SAMPLE` 逐字比对）；
+   - `komo-desktop` 参数面板接入新控件（中英双语键值进 `locales/app.yml`，过 `locale::tests` 检查）。
 4. **阶段 3 验收**
-   - 颗粒 PRNG 跨 Metal/lavapipe 逐位相同；颗粒统计测试通过；编辑器撤销/重做与 `.spektrum` 附属文件读写正常。
+   - 颗粒 PRNG 跨 Metal/lavapipe 逐位相同；颗粒统计测试通过；编辑器撤销/重做与 `.komo` 附属文件读写正常。
 
 ---
 
@@ -148,7 +148,7 @@ flowchart LR
 
 **目标**：这是 M4 工程复杂度最高的阶段，用一套分块机制同时解决“4500 万像素低显存出图”与“100% 放大看真实颗粒”。
 
-1. **流水线几何与环节接口升级（`spektrum_core::pipeline`）**
+1. **流水线几何与环节接口升级（`komo_core::pipeline`）**
    - `RenderGeometry` 新增图块矩形（表示输出在整幅 `size` 中的位置和尺寸；适应窗口预览时整幅就是一块）；
    - `Stage` trait 新增边距声明（如 `halo(&self, params: &RenderParams) -> u32`，逐像素环节返回 `0`，空间环节按当前物理尺度返回所需像素边距）；
    - `Pipeline` 从尾到头按各环节 `halo` 反推每级扩展图块，分配/复用图块级中间纹理（如 `1024² + 2·halo`），常驻显存仅保留原图与单块中间结果。
@@ -157,10 +157,10 @@ flowchart LR
    - **`display_encode` 升 v4**：抖动使用整图全局坐标（`tile.origin + local_pos`），消除块间抖动接缝；
    - **大半径光晕整图预处理**：按 P0-3 在分块循环开始前（整个 `Job` 仅执行一次）在整图缩小版上算好大半径光晕纹理并缓存，各块直接采样；
    - **颗粒全局坐标**：阶段 3 已基于整图全局坐标，天然与分块一致。
-3. **分块渲染调度（`spektrum_core::schedule`）**
+3. **分块渲染调度（`komo_core::schedule`）**
    - `Scheduler::start` 针对全分辨率出图和 100% 局部视口将目标区切块，每次 `Scheduler::step` 执行一块整条流水线，块间用 `RequestClock::is_superseded` 检查打断（UX-02）。
 4. **桌面 100% 放大图块预览（UX-06）**
-   - `spektrum-desktop` 预览区支持适应窗口 / 100% 放大切换与拖拽平移，100% 模式下只请求当前可见图块渲染真实颗粒。
+   - `komo-desktop` 预览区支持适应窗口 / 100% 放大切换与拖拽平移，100% 模式下只请求当前可见图块渲染真实颗粒。
 5. **阶段 4 核心验收：分块接缝一致性测试**
    - 自动化集成测试：用含强高光（触发光晕）、高反差边缘（触发 DIR）和中灰区（触发颗粒）的测试图，分别走**一次性整幅渲染**与**多块分块拼接（含非整除边角块）**，逐像素比对（Metal 与 lavapipe 均通过），验证边界处误差在 `QA-01`/`QA-02` 阈值内、接缝不可见。
 
@@ -183,8 +183,8 @@ flowchart LR
    - **手段 2（零交互妥协）**：大半径模糊与 DIR 扩散进一步用降采样金字塔替代全分辨率大核，并优化 WGSL workgroup 共享内存；
    - **手段 3（须项目所有者按需求变更规矩拍板）**：若拖负片曝光在 2560×1600 下仍超 7 ms 预算，提请项目所有者评估降低拖动门槛（改 D-16 `INTERACTIVE_PIXEL_BUDGET`），松手全分辨率补全。0D 或阶段 1 已经估计到超预算的，那时就该定下来，这里只是最后的兜底。
 4. **M4 总验收**
-   - macOS（Metal）与本地 Docker Ubuntu（lavapipe）上 `cargo fmt --all`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 全绿；
-   - `cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings` 通过；
+   - macOS（Metal）与本地 Docker Ubuntu（lavapipe）上 `cargo fmt --all`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 全绿；
+   - `cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings` 通过；
    - 若新增依赖，两条 `cargo deny` 检查全绿；
    - 更新金样图（`cargo update-golden`）并在提交说明写明原因（QA-04）；同步更新 `docs/roadmap.md`、`docs/architecture.md`、`docs/decisions.md` 及相关规格。
 
@@ -196,7 +196,7 @@ flowchart LR
 |---|---|---|
 | **拖动负片曝光时超过 7 ms 引擎预算** | 高 | M3 检查点一后只剩约 1.6–1.8 ms 余量，拆环节本身就多一个纹理边界。0D 先列每个效果的预算表；阶段 1 量拆分对拖负片曝光的代价，超了当场定退路；负片缓存只守住拖印放参数；阶段 2 大半径光晕和长尾扩散优先用降采样金字塔；阶段 5 备好三级优化手段 |
 | **分块渲染在图块边界出现接缝（光晕/DIR/颗粒/抖动）** | 高 | 阶段 2 设计大半径光晕时即与分块协同；颗粒与抖动严格按整图全局坐标算；阶段 4 强制写“整幅 vs 多块拼接逐像素比对”自动化测试，过不了不合入 |
-| **加入 DIR 耦合剂后破坏灰阶中性** | 中 | 规格保证大面积灰阶不变，阶段 2 立刻重跑 `spektrum-digitize chain-check` 第三层校验，用数据把关 |
+| **加入 DIR 耦合剂后破坏灰阶中性** | 中 | 规格保证大面积灰阶不变，阶段 2 立刻重跑 `komo-digitize chain-check` 第三层校验，用数据把关 |
 | **E-4021（Portra Endura）若提前进 M4，PDF 绘图不准导致定标受阻** | 中 | D-33 已摸清 E-4021 的坑（刻度偏 0.5–1.2 点、19 段交叉曲线）；0A 先用实验图确认确实要换再用，避免白做工具改造 |
 | **跨后端（Metal vs lavapipe）空间卷积或颗粒不一致** | 中 | 颗粒 PRNG 严格纯整数哈希（逐位一致）；卷积边界与求和顺序在规格写死，每个阶段结束都在本地 Docker lavapipe 过一遍完整 GPU 测试 |
 | **M4 过程中范围膨胀（顺手做 M5 需求）** | 中 | 严格守住 M4 边界：入片自动测光、显示/导出色域映射、印放隔热玻璃、VISION 2383 数字化全部留给 M5（路线图 M5、D-33） |
@@ -208,9 +208,9 @@ flowchart LR
 | 阶段 | 主要涉及目录 | 预估代码量（含测试） | 独立产出 |
 |---|---|---:|---|
 | 阶段 0 | `docs/specs/`、`docs/decisions.md` | 文档 + 实验脚本（不进仓库） | 观感对比图、裁剪量数据、SIM-04 正式规格拍板、性能预算表 |
-| 阶段 1 | `spektrum-core/src/{film,chain,schedule}`（+ 可选 `spektrum-digitize`） | 500–800 行 | 负片/印放双环节 + 负片缓存（+ 可选 Portra Endura 胶片包） |
-| 阶段 2 | `spektrum-core/src/film`、`spektrum-digitize` | 2,500–3,500 行 | 公共模糊算子 + 光晕/散射 + DIR（+ 0A 选定项）+ 真照片目视确认 |
-| 阶段 3 | `spektrum-core/src/{film,edit}`、`spektrum-digitize`、`spektrum-desktop` | 1,200–1,800 行 | 物理颗粒 + 胶片包 v2 + 编辑状态 v3 + 桌面参数面板 |
-| 阶段 4 | `spektrum-core/src/{pipeline,input_transform,display_encode,film,schedule}`、`spektrum-desktop` | 1,500–2,500 行 | 全流水线按图块渲染 + 100% 颗粒预览 + 接缝一致性测试 |
-| 阶段 5 | `spektrum-desktop/src/bench`、`docs/measurements/` | 300–600 行 | PERF-03 / 检查点二实测报告 + 双后端总验收 |
+| 阶段 1 | `komo-core/src/{film,chain,schedule}`（+ 可选 `komo-digitize`） | 500–800 行 | 负片/印放双环节 + 负片缓存（+ 可选 Portra Endura 胶片包） |
+| 阶段 2 | `komo-core/src/film`、`komo-digitize` | 2,500–3,500 行 | 公共模糊算子 + 光晕/散射 + DIR（+ 0A 选定项）+ 真照片目视确认 |
+| 阶段 3 | `komo-core/src/{film,edit}`、`komo-digitize`、`komo-desktop` | 1,200–1,800 行 | 物理颗粒 + 胶片包 v2 + 编辑状态 v3 + 桌面参数面板 |
+| 阶段 4 | `komo-core/src/{pipeline,input_transform,display_encode,film,schedule}`、`komo-desktop` | 1,500–2,500 行 | 全流水线按图块渲染 + 100% 颗粒预览 + 接缝一致性测试 |
+| 阶段 5 | `komo-desktop/src/bench`、`docs/measurements/` | 300–600 行 | PERF-03 / 检查点二实测报告 + 双后端总验收 |
 | **合计** | | **约 6,000–9,200 行** | **M4 完整闭环** |

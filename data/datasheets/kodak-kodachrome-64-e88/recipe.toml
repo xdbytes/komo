@@ -1,5 +1,5 @@
 # 数字化配方：Kodak Kodachrome 64 Film 彩色反转片技术数据（E-88，2009 年 6 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-kodachrome-64-e88/recipe.toml <kodachrome_e88.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-kodachrome-64-e88/recipe.toml <kodachrome_e88.pdf> --check <目录>
 
 [source]
 id = "kodak-kodachrome-64-e88"
@@ -11,7 +11,7 @@ url = "https://125px.com/docs/film/kodak/e88-2009_06.pdf"
 sha256 = "484aa096910b000231c40ee57e75a0a20d7b525be6903aa3a4523ddcdca53ef0"
 retrieved = "2026-11-26"
 copyright = "© Eastman Kodak Company, 2005（June 2009）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "第 4 页四张图（Kodachrome 64，K-14 工艺）均为 PDF 矢量路径；特性曲线横轴与光谱感光度纵轴使用横杠负号，用 bounds 精确标定坐标框两端。",
     "第 4 页标明 Diffuse rms Granularity = 10（Read at a gross diffuse visual density of 1.0, using a 48-micrometre aperture, 12X magnification）。",

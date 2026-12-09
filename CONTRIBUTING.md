@@ -1,8 +1,8 @@
-# Contributing to Spektrum
+# Contributing to Komo
 
-Thank you for your interest in Spektrum.
+Thank you for your interest in Komo.
 
-**Until version 1.0, Spektrum does not accept external code contributions.** Pull requests that change code will be closed without review. Please open an issue instead:
+**Until version 1.0, Komo does not accept external code contributions.** Pull requests that change code will be closed without review. Please open an issue instead:
 
 - bug reports, with steps to reproduce, your operating system and GPU;
 - feature requests and feedback on the film simulation;
@@ -14,9 +14,9 @@ Why: the same engine is published here under the GPL and also used in a closed-s
 
 ---
 
-# 参与 Spektrum
+# 参与 Komo
 
-谢谢你关注 Spektrum。
+谢谢你关注 Komo。
 
 **1.0 之前不接受外部代码贡献。** 改代码的 pull request 会直接关闭，不做审阅。欢迎提 issue：
 

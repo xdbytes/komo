@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 统一构建 Spektrum Web 端双独立 WASM 与第 4 版胶片包资源（D-42）：
+ * 统一构建 Komo Web 端双独立 WASM 与第 4 版胶片包资源（D-42）：
  * - 锁死本机 wasm-bindgen-cli 0.2.130 + wasm-opt 133，不依赖 wasm-pack；
- * - 编译 crates/spektrum-web-render -> web/public/wasm/render/（常驻，严禁含 rawler）；
- * - 编译 crates/spektrum-web-raw    -> web/public/wasm/raw/（按需懒加载 RAW Worker）；
+ * - 编译 crates/komo-web-render -> web/public/wasm/render/（常驻，严禁含 rawler）；
+ * - 编译 crates/komo-web-raw    -> web/public/wasm/raw/（按需懒加载 RAW Worker）；
  * - 复制 data/films/*.toml 中 34 款第 4 版胶片包（不复制 stocks.toml）至 web/public/films/
  *   并生成 manifest.json。
  */
@@ -64,7 +64,7 @@ function checkTools() {
 
 function buildWasmPair() {
   console.log(
-    '==> 编译双 WASM (spektrum-web-render + spektrum-web-raw, --profile wasm-release wasm32 +simd128)...',
+    '==> 编译双 WASM (komo-web-render + komo-web-raw, --profile wasm-release wasm32 +simd128)...',
   );
   const existingRustflags = process.env.RUSTFLAGS ? `${process.env.RUSTFLAGS} ` : '';
   run(
@@ -74,9 +74,9 @@ function buildWasmPair() {
       '--manifest-path',
       join(ROOT_DIR, 'Cargo.toml'),
       '-p',
-      'spektrum-web-render',
+      'komo-web-render',
       '-p',
-      'spektrum-web-raw',
+      'komo-web-raw',
       '--profile',
       'wasm-release',
       '--target',
@@ -88,14 +88,14 @@ function buildWasmPair() {
 
   const targets = [
     {
-      crateName: 'spektrum_web_render',
+      crateName: 'komo_web_render',
       outSubdir: 'render',
-      label: '常驻渲染 WASM (spektrum-web-render)',
+      label: '常驻渲染 WASM (komo-web-render)',
     },
     {
-      crateName: 'spektrum_web_raw',
+      crateName: 'komo_web_raw',
       outSubdir: 'raw',
-      label: '懒加载 RAW WASM (spektrum-web-raw)',
+      label: '懒加载 RAW WASM (komo-web-raw)',
     },
   ];
 

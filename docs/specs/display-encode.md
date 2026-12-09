@@ -14,7 +14,7 @@ v5（2026-11-24，M5）：
 
 - 用途：桌面预览（读回后交给 GPUI 的 `RenderImage`）：macOS 输出 Display P3，窗口图层标成 Display P3，由系统转换到实际的显示器；Windows、Linux 读出显示器 ICC（Matrix-TRC）交给本模块转换（不支持的 LUT 型配置退回 sRGB 并提示，D-36 第 8 条）。导出编码见独立规格 `docs/specs/export-encode.md`（OUT-01）。
 - 不涉及胶片模型。它是第一个走完整条验证流程（规格 → f64 参考 → GPU → 逐级对比 → 金样图 → CI）的模块，后面的模块照这个结构写。
-- 代码：`crates/spektrum-core/src/display_encode/`。参考实现 `reference.rs`，GPU 版本 `display_encode.wgsl` + `gpu.rs`，测试 `tests.rs`。三处的函数名和本规格的小节一一对应。
+- 代码：`crates/komo-core/src/display_encode/`。参考实现 `reference.rs`，GPU 版本 `display_encode.wgsl` + `gpu.rs`，测试 `tests.rs`。三处的函数名和本规格的小节一一对应。
 
 改动本规格里任何会影响输出的内容，都要同时改参考实现和 WGSL，规格版本号加一，并重新生成金样图（第 6 节）。
 
@@ -153,7 +153,7 @@ GPU 版本把 q_k / 255 写进 `rgba8unorm`，存储时换算回整数 q_k（rou
 
 ## 4. 参考实现
 
-`spektrum_core::display_encode::reference`。3.0、3.1、3.2、3.4 用 f64，3.3 用整数，函数名和本规格的小节名相同（3.0 的矩阵是 `display_matrix`，按显示色彩空间 `DisplaySpace` 选，第 2 节表里的原色是 `DisplaySpace::primaries`），另有 `trace_pixel` 返回一个像素在每一级的中间结果。
+`komo_core::display_encode::reference`。3.0、3.1、3.2、3.4 用 f64，3.3 用整数，函数名和本规格的小节名相同（3.0 的矩阵是 `display_matrix`，按显示色彩空间 `DisplaySpace` 选，第 2 节表里的原色是 `DisplaySpace::primaries`），另有 `trace_pixel` 返回一个像素在每一级的中间结果。
 
 参考实现就是规格的可执行版本：只求清楚和精确，不求快。GPU 版本和规格不一致时，以参考实现为准判断对错，先确认参考实现符合本文档。
 
@@ -204,7 +204,7 @@ WARP（Windows）还没实测。
 
 ## 6. 测试和金样图
 
-测试在 `crates/spektrum-core/src/display_encode/tests.rs`，每个测试都会打印实测值和阈值（`cargo test -p spektrum-core -- --nocapture`）。
+测试在 `crates/komo-core/src/display_encode/tests.rs`，每个测试都会打印实测值和阈值（`cargo test -p komo-core -- --nocapture`）。
 
 **测试输入**（都由代码生成，不用外部图片）：
 
@@ -218,7 +218,7 @@ WARP（Windows）还没实测。
 
 **参考实现自己的检查**（只跑 CPU，v3 加）：两种色彩空间的矩阵和 3.0 节的六位数一致、每行加起来是 1；P3 纯红转到工作空间是 3.0 节写的值，再转回来是 (1, 0, 0)；灰在两种色彩空间里码值相同。
 
-**金样图**：`crates/spektrum-core/testdata/golden/` 里两张，8 位 RGB，由 f64 参考实现生成，输入都是上面的金样图输入：
+**金样图**：`crates/komo-core/testdata/golden/` 里两张，8 位 RGB，由 f64 参考实现生成，输入都是上面的金样图输入：
 
 - `display_encode.png`：sRGB。v3 没有改变 sRGB 的输出，这张没有重新生成（v3 跑 `cargo update-golden` 重写出来和原文件逐字节相同）。
 - `display_encode_p3.png`：Display P3，v3 加。另有一个测试确认两张图灰的部分逐像素相同、彩色部分不同，防止 P3 那张其实是按 sRGB 生成的。

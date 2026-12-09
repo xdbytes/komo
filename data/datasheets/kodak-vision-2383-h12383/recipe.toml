@@ -13,7 +13,7 @@ url = "https://www.kodak.com/content/products-brochures/Film/VISION-2383-Technic
 sha256 = "181eecf54c11da2dab995ffc230a549d675883bd30cced41e7d823302c2c4db2"
 retrieved = "2026-11-24"
 copyright = "© 2022 EASTMAN KODAK COMPANY"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "手册三张图均为嵌入式位图（对象 15、23、24），未提供矢量 PDF；按 D-36 A2 对原始位图做坐标框实测刻度定标与像素中心线追踪，并逐张叠图目检确认。",
     "染料光谱密度图底部的波长文字排版偏左（750 印在 650 刻度下），按实测 10 等分刻度线精确定标为 250–750 nm（每格 50 nm，残差 < 1 像素），使黄/品/青主峰落于 446 / 542 / 662 nm。",

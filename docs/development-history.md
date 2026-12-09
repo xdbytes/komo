@@ -1,6 +1,6 @@
-# Spektrum 项目开发历程与演进总览
+# Komo 项目开发历程与演进总览
 
-> 本文完整梳理 Spektrum 从 2026-11-21 启动到 2026-12-01 胶片仿真引擎及桌面/Web 双端基本成型之间的**开发脉络、关键里程碑、架构演进与格式版本接力**，为后续维护与新功能排期提供清晰的历史上下文。
+> 本文完整梳理 Komo 从 2026-11-21 启动到 2026-12-01 胶片仿真引擎及桌面/Web 双端基本成型之间的**开发脉络、关键里程碑、架构演进与格式版本接力**，为后续维护与新功能排期提供清晰的历史上下文。
 >
 > - 当前仍待完成的事项见 [roadmap.md](roadmap.md)；
 > - 每项关键取舍的详细理由与重新考虑条件见 [decisions.md](decisions.md)；
@@ -9,9 +9,9 @@
 
 ---
 
-## 1. 一句话看懂 Spektrum 是怎么开发出来的
+## 1. 一句话看懂 Komo 是怎么开发出来的
 
-Spektrum 遵循 **「先立验证闭环 → 再搭骨架通路 → 逐级落地物理光谱模型 → 扩充胶片品类与打磨成片画质 → 复用同一引擎向外拓展移动端底座与开源 Web 端 → 补齐基础调参与工业机械仪器 UI 定型」** 的演进路径：
+Komo 遵循 **「先立验证闭环 → 再搭骨架通路 → 逐级落地物理光谱模型 → 扩充胶片品类与打磨成片画质 → 复用同一引擎向外拓展移动端底座与开源 Web 端 → 补齐基础调参与工业机械仪器 UI 定型」** 的演进路径：
 
 ```mermaid
 flowchart LR
@@ -27,9 +27,9 @@ flowchart LR
 ```
 
 整个开发过程严格坚守四条工程方法论：
-1. **洁净室与自行数字化（D-07、D-10）**：不读、不借鉴外部项目源码与数据；所有 34 款胶片/相纸与 4 片滤镜曲线全部自研 `spektrum-digitize` 从厂商公开手册 PDF 提取，并过三层自动化校验（叠图比对 → 手册自洽与同系核对 → 整链灰阶/色卡/MTF/颗粒度校验）。
+1. **洁净室与自行数字化（D-07、D-10）**：不读、不借鉴外部项目源码与数据；所有 34 款胶片/相纸与 4 片滤镜曲线全部自研 `komo-digitize` 从厂商公开手册 PDF 提取，并过三层自动化校验（叠图比对 → 手册自洽与同系核对 → 整链灰阶/色卡/MTF/颗粒度校验）。
 2. **验证闭环先行（D-04、D-05）**：引擎每个环节都先写书面规格（`docs/specs/`）与 f64 CPU 参考实现，再写 WGSL 与 `probe*.wgsl` 逐级对比、固定金样图，在 macOS Metal 与 Linux Docker lavapipe 双后端验收。
-3. **单一引擎真相源（D-03、D-38、D-42）**：桌面端、开源 Web 端、闭源移动端共用同一份纯宽松许可的 `spektrum-core`，外壳不自带任何图像处理或着色器副本。
+3. **单一引擎真相源（D-03、D-38、D-42）**：桌面端、开源 Web 端、闭源移动端共用同一份纯宽松许可的 `komo-core`，外壳不自带任何图像处理或着色器副本。
 4. **性能门禁与实测留档（D-40）**：每个重要阶段都跑真实预览基准与 45 MP 分块出图基准并落盘至 `docs/measurements/`，守住 60 Hz 预览硬底线（高刷机 120 Hz 加分）与 ≤ 2 s 全分辨率出图。
 
 ---
@@ -43,13 +43,13 @@ flowchart LR
   - 以 `display_encode` v1 跑通首个「规格 → f64 参考 → WGSL → 逐级对比 → 金样图」验证闭环，删除桌面侧副本。
 - **M2 引擎骨架与端到端链路（D-13～D-18）**：
   - 确立工作空间为**线性 Rec.2020、D65**（D-13），ICC 解析收归引擎（D-14），设计 `Stage` / `Pipeline`、可保存的 `EditState` v1 + `History` 无限步撤销、`Scheduler` + `RequestClock` + `DisplayGate`（D-15、D-16）。
-  - 实现 `input_transform` v1 与占位曝光流水线、16 位 TIFF 导入（D-17）、`.spektrum` 附属文件自动保存与用户目录退路（D-18）、`rust-i18n` 中英双语框架（UX-08），并确认 `spektrum-core` 可编译到 `aarch64-apple-ios`。
+  - 实现 `input_transform` v1 与占位曝光流水线、16 位 TIFF 导入（D-17）、`.komo` 附属文件自动保存与用户目录退路（D-18）、`rust-i18n` 中英双语框架（UX-08），并确认 `komo-core` 可编译到 `aarch64-apple-ios`。
 
 ### 阶段二：光谱胶片核心引擎与完整桌面暗房（M3–M5，2026-11-22 ~ 11-24）
 - **M3 光谱胶片模型规格与第一对胶片（D-10、D-19～D-33）**：
   - macOS 预览接入 Display P3 色彩管理（`display_encode` v3 + `CAMetalLayer`）。
-  - 引入 `rawler`（LGPL-2.1，仅限开源 `spektrum-raw`，D-20），自研 DNG 第 5 章线性化、ITU-T T.81 无损 JPEG（补齐重启标记支持）及第 7 章全部 14 种 OpcodeList；引擎实现 DNG 第 6 章相机色彩换算（`input_transform` v2，D-24）。
-  - 编写 Rust 开发工具 `spektrum-digitize`，从官方手册矢量 PDF 自动定标抽线，建立三层校验体系与 `data/films/<id>.toml` 胶片包格式（D-27、D-32）。
+  - 引入 `rawler`（LGPL-2.1，仅限开源 `komo-raw`，D-20），自研 DNG 第 5 章线性化、ITU-T T.81 无损 JPEG（补齐重启标记支持）及第 7 章全部 14 种 OpcodeList；引擎实现 DNG 第 6 章相机色彩换算（`input_transform` v2，D-24）。
+  - 编写 Rust 开发工具 `komo-digitize`，从官方手册矢量 PDF 自动定标抽线，建立三层校验体系与 `data/films/<id>.toml` 胶片包格式（D-27、D-32）。
   - 完成 L1–L5 光谱胶片模型（Jakob & Hanika 2019 固定亮度切片光谱重建 D-23、ANSI IT2.18-1996 Status A/M 密度计响应 D-26、中灰染料拆分 D-31、33³ 印放 / 65³ 扫描四面体 LUT），跑通第一对 **Kodak Portra 400 → Kodak Endura Premier**（D-19），固定 3 张真相机 CC0 DNG 金样图，通过 UX-01 检查点一（引擎 p95 `5.42 ms`）。
 - **M4 空间效果、物理颗粒与按图块渲染（D-15、D-34、D-35，2026-11-24）**：
   - 开箱观感实验后默认相纸由 Endura Premier 换为 Portra Endura（D-34），拆出 `NegativeStage` / `PrintStage` 并缓存负片输出（D-21），启用负片拖动交互像素预算 `1536×960`（D-16、D-35）。
@@ -61,14 +61,14 @@ flowchart LR
 ### 阶段三：移动端底座、深度审计精修与胶片库扩容至 34 款（2026-11-25 ~ 11-26）
 - **排期原则与移动双轨架构（D-38、D-40）**：
   - 取消“1.0 之后才能做”的时间设限，将需求池改为随时按需推进；确立预览硬底线调整为 **60 Hz（p95 ≤ 16 ms）**，120 Hz 保留为高刷机型加分项（D-40）。
-  - 确立单一私有移动端仓库 `spektrum-mobile`（iOS 先行 → 鸿蒙 / 安卓，纯 C ABI + `wgpu::Surface` 零拷贝，公开胶片包不加密，D-38），并在本仓库完成 **iOS-M0a** 引擎增强：`input_transform` v5 线性浮点输入、`RenderBudget` / `release_caches` / `trim_caches`、GPU 64 档直方图 `histogram` v1、结构化错误码 `code()`。
+  - 确立单一私有移动端仓库 `komo-mobile`（iOS 先行 → 鸿蒙 / 安卓，纯 C ABI + `wgpu::Surface` 零拷贝，公开胶片包不加密，D-38），并在本仓库完成 **iOS-M0a** 引擎增强：`input_transform` v5 线性浮点输入、`RenderBudget` / `release_caches` / `trim_caches`、GPU 64 档直方图 `histogram` v1、结构化错误码 `code()`。
 - **专项审计与第 1–3 批物理精修（D-20 补充二、D-24 补充二、D-35 补充一～四）**：
   - 依据独立审计报告 [2026-11-25-film-digitization-and-simulation-audit.md](../audits/2026-11-25-film-digitization-and-simulation-audit.md) 分三批落地：
     - 第 1 批：圆形各向同性三高斯片基光晕、像素区间积分乳剂散射、Status M → 染料量颗粒度口径与富士视觉密度口径修正；
     - 第 2 批：解析空间相关颗粒核、低分辨率格子无截断 DIR 大核、120 中画幅（645/66、67、69）；
     - 第 3 批：半格与 Super 16 画幅、自研方向 LMMSE + 绿引导残差插值拜耳去马赛克（替代 `rawler` PPG，CPSNR `38.8 → 41.8 dB`，`docs/specs/demosaic.md`）、Zhang & Brainard (2004) RAW 物理高光恢复（`input_transform` v6）。
 - **胶片库扩容、反转片与黑白暗房（D-39，2026-11-26）**：
-  - `spektrum-digitize` 补齐加密 PDF（空用户密码 RC4/AES）与 LZW 读取，全库扩容至 **34 款**（新增 4 彩负 + 3 彩纸 + **7 款经典彩色正片/反转片** + **3 款柯达黑白负片** + **2 款 Ilford 可变反差黑白相纸** + 4 片 Kodak WRATTEN 2 光学滤镜）。
+  - `komo-digitize` 补齐加密 PDF（空用户密码 RC4/AES）与 LZW 读取，全库扩容至 **34 款**（新增 4 彩负 + 3 彩纸 + **7 款经典彩色正片/反转片** + **3 款柯达黑白负片** + **2 款 Ilford 可变反差黑白相纸** + 4 片 Kodak WRATTEN 2 光学滤镜）。
   - 引擎新增反转片直扫路径（递减 Status A 反解、单标量曝光保留原厂白平衡；2026-12-04 改为三层锚点、0 档中灰按 D65 视觉中性，见阶段七）与黑白暗房路径（`film::bw`，光谱级镜头滤镜、Grade 00–5 32768 点反差号数表、单色银粒）。
 
 ### 阶段四：成片质量四阶段升级（Phase 1–4A，2026-11-26 ~ 11-27，D-41）
@@ -81,10 +81,10 @@ flowchart LR
   - 同步落地 D-15 补充一（读取窗口不随贴边裁切变）与 D-40 补充一（100% 视口拖动中降分辨率、停手补全、两套尺寸中间纹理复用）。
 
 ### 阶段五：开源 Web 端在线暗房与多 Worker 分带解码（W0–W4，2026-11-28 ~ 11-29，D-42）
-- **W0 Go/No-Go 真机闸门**：`spektrum-core` 完成 `wasm32` 兼容（`Stage: wgpu::WasmNotSend` + 4 处串行退路），在 M1 Pro 的 Chrome / Safari / Firefox 三浏览器一次跑通 Dedicated Worker + `OffscreenCanvas` WebGPU 零拷贝渲染，三端均稳锁 60 Hz 且 QA-02 ≤ 0.0027 码值。
-- **W1 三层共享与双 Worker RAW 闭环**：抽出桌面与 Web 共用的 `crates/spektrum-photo`，下沉 `ParamSpec` 与 `StockGallery`；落地常驻 `spektrum-web-render.wasm`（零 `rawler`）与按需懒加载/用完 `terminate()` 回收内存的 `spektrum-web-raw.wasm`；在 `vendor/rawler-0.8.0` 打 2 行 `#[cfg(not(target_arch = "wasm32"))]` 补丁修通 Canon CR3 解码。
-- **W2–W4 完整暗房、本地工作流与强 SEO 静态站点**：落地 React 19 + TS + Tailwind 完整暗房、OPFS/IDB 3D LUT 缓存（`film/cache_io.rs`，2026-12-05 删去，见阶段七）、无限制 JPEG 95 / 16 位 TIFF 导出、Chrome/Edge 目录授权旁写 `.spektrum`、URL Hash 配方分享、Service Worker 离线可用、构建期 SSG 预渲染 **76 个双语路由**（含 68 个胶片/相纸 SEO 页，无内置样张，零第三方 CDN，严格 CSP）。
-- **RAW 多 Worker 分带并行解码（D-42 补充三）**：将高光恢复挪进 `spektrum-raw` 流水线（裁切量化 → 高光恢复 → 转向），实现 1 协调 + 至多 6 带 Worker 并行解码（不用 `SharedArrayBuffer` / COOP-COEP），M1 Pro Chrome 解 61 MP ARW 从 ~6.0 s 降至 **2.06–2.43 s** 且与单 Worker 逐位相同。
+- **W0 Go/No-Go 真机闸门**：`komo-core` 完成 `wasm32` 兼容（`Stage: wgpu::WasmNotSend` + 4 处串行退路），在 M1 Pro 的 Chrome / Safari / Firefox 三浏览器一次跑通 Dedicated Worker + `OffscreenCanvas` WebGPU 零拷贝渲染，三端均稳锁 60 Hz 且 QA-02 ≤ 0.0027 码值。
+- **W1 三层共享与双 Worker RAW 闭环**：抽出桌面与 Web 共用的 `crates/komo-photo`，下沉 `ParamSpec` 与 `StockGallery`；落地常驻 `komo-web-render.wasm`（零 `rawler`）与按需懒加载/用完 `terminate()` 回收内存的 `komo-web-raw.wasm`；在 `vendor/rawler-0.8.0` 打 2 行 `#[cfg(not(target_arch = "wasm32"))]` 补丁修通 Canon CR3 解码。
+- **W2–W4 完整暗房、本地工作流与强 SEO 静态站点**：落地 React 19 + TS + Tailwind 完整暗房、OPFS/IDB 3D LUT 缓存（`film/cache_io.rs`，2026-12-05 删去，见阶段七）、无限制 JPEG 95 / 16 位 TIFF 导出、Chrome/Edge 目录授权旁写 `.komo`、URL Hash 配方分享、Service Worker 离线可用、构建期 SSG 预渲染 **76 个双语路由**（含 68 个胶片/相纸 SEO 页，无内置样张，零第三方 CDN，严格 CSP）。
+- **RAW 多 Worker 分带并行解码（D-42 补充三）**：将高光恢复挪进 `komo-raw` 流水线（裁切量化 → 高光恢复 → 转向），实现 1 协调 + 至多 6 带 Worker 并行解码（不用 `SharedArrayBuffer` / COOP-COEP），M1 Pro Chrome 解 61 MP ARW 从 ~6.0 s 降至 **2.06–2.43 s** 且与单 Worker 逐位相同。
 
 ### 阶段六：基础调参定稿与工业机械仪器风 UI 统一重构（2026-11-30 ~ 12-01，D-43、D-44）
 - **品牌图标升级**：`assets/logo/icon.svg` 2026-11-30 升级为「暗房红晕 / Darkroom Halation」方案；2026-12-02 配合四端工业机械仪器风升级为「中性暗钛镜腔红晕」定稿并同步至桌面端、Web 端、官网与 iOS AppIcon（原无镜腔版归档于 `assets/logo/variants/icon-darkroom-halation.svg`）。
@@ -97,7 +97,7 @@ flowchart LR
 
 ### 阶段七：光谱重建统计校正（2026-12-03 ~ 12-05，D-45，已撤回）
 - **胶片仿真质量审计**（`audits/2026-12-03-film-simulation-quality-audit.md`）发现 JH 光谱重建的误差有方向，经方案甲原型与 USGS + NIST 外部数据实测后落地 **D-45**：`film::residual` 用 1688 条实测反射率（皮肤占 20%）拟合一份和胶片无关的对数残差场（二次式 + 软锚定、保色、凸包外淡出），建曝光表前校正 12675 个节点光谱；11 个组合平均印片色差 CIE 224 4.32 → 2.63、CIE 13.3 3.24 → 1.45（两套都只当检验）。调色温、色调时按原图颜色取校正，中灰滑块响应逐位不变。训练数据与来源进 `data/reconstruction/`，金样图与 `chain.toml` 重新生成；第三层校验的卷间区分度门限改为和真光谱比、色相偏移平均上限放到 22°（项目所有者定）。
-- **反转片中灰改为 D65 视觉中性（2026-12-04，D-39 第 3 点修订）**：同一份审计第二节第 2 项查出 7 款反转片 0 档中灰带原厂色偏（CIEDE2000 3.25–9.34，Status A 中性在 D65 下并不中性）。项目所有者选方案丙：每层沿曝光轴各平移一点（`layer_shift`，相当于 CC 滤色片，曲线形状、Dmin、Dmax 不动），由 `spektrum-digitize pack` 按胶片包自身染料光谱牛顿法解出（`log_h_ref = "auto_neutral"`），中灰偏差降到 ≤ 0.0003；DIR 中性补偿沿平移后的灰线建表，均匀灰的 DIR 仍为零。胶片包加可选字段、不升版；负片逐位不变。第三层校验同时把引擎 MTF 改为按同幅度的大面积响应归一化（去掉 ±0.005 中心差分带来的约 0.5% 假象）。7 款反转片包、`chain.toml` 与金样图重新生成；移动端要随引擎更新。
+- **反转片中灰改为 D65 视觉中性（2026-12-04，D-39 第 3 点修订）**：同一份审计第二节第 2 项查出 7 款反转片 0 档中灰带原厂色偏（CIEDE2000 3.25–9.34，Status A 中性在 D65 下并不中性）。项目所有者选方案丙：每层沿曝光轴各平移一点（`layer_shift`，相当于 CC 滤色片，曲线形状、Dmin、Dmax 不动），由 `komo-digitize pack` 按胶片包自身染料光谱牛顿法解出（`log_h_ref = "auto_neutral"`），中灰偏差降到 ≤ 0.0003；DIR 中性补偿沿平移后的灰线建表，均匀灰的 DIR 仍为零。胶片包加可选字段、不升版；负片逐位不变。第三层校验同时把引擎 MTF 改为按同幅度的大面积响应归一化（去掉 ±0.005 中心差分带来的约 0.5% 假象）。7 款反转片包、`chain.toml` 与金样图重新生成；移动端要随引擎更新。
 - **Gold 200 蓝层鼓包修平（2026-12-04，D-10 补充；2026-12-05 已撤回）**：复核数字化数据时，查出 Gold 200 手册（E-7022）的蓝层特性曲线在 Log H Ref 处有一个 0.034 D 的 S 形鼓包，曾于 `pack` 新增 `characteristic_smoothing` 局部三次修平并将卷间辨识度真光谱门限降到 3.1。2026-12-05 按精简与忠实原始手册折线原则彻底撤回修平器，恢复 `kodak-gold-200.toml` 原始折线与 3.2 门限。
 - **D-45 加天光颜色带（2026-12-05，D-45 第 6 点）**：
   - 起因：E-6 蓝天偏紫的排查查出，统计校正把天光、天光照的阴影当成了蓝颜料，照颜料在 650 nm 以后回升的样子给红层加曝光。所有胶片的蓝天往品红偏 10–18°；冷光下拿色温纠白平衡的灰卡也跟着偏暖。
@@ -117,25 +117,25 @@ flowchart LR
   - 做法：引擎删掉 `film::residual`（系数、天光颜色带、测试）和调色温时多建的那张不校正曝光表，曝光表回到直接用 JH 节点光谱、只有一张表，色温和色调照 D-43 原样乘在入片前；`data/reconstruction/` 删掉；两端「关于」页去掉 USGS splib07a、NIST 两条出处。输出和开关原型 `SPK_D45=off` 逐位相同；模型缓存不含曝光表，`MODEL_CACHE_FORMAT_VERSION` 不变。
   - 代价：色卡准确度回到不校正（37 个彩色组合平均印片 ΔE00：CIE 224 2.87 → 4.30、CIE 13.3 1.76 → 3.18，74 组均值 2.32 → 3.74），皮肤逐人留一法的改进一起放弃。
   - 校验：第三层校验 363 项全过、项数不变；色相偏移平均上限 22° 改回 16°（实测最大 15.32°）；卷间辨识度和真光谱比、天光重建两组和光谱重建无关，留作独立检验。金样图和 `chain.toml` 重新生成；移动端要随引擎更新。
-- **第一性原理精简清理（2026-12-05）**：继 D-45 撤回后，连续完成多项代码精简：移除 Web 国旗 Emoji 并统一默认主题 `Titanium` 与 7 语 / 266 SSG 路由文档；撤回无内嵌预览 TIFF 照片条全图缩略图解码（瘦身 `spektrum-photo` 与 `spektrum-web-raw.wasm`）；撤回 DIR 共享内存原生/wasm32 双路径分叉（`6d4dec3`）与全部关工作组清零特判（`9d143eb`）；撤回 Gold 200 蓝层 `characteristic_smoothing` 局部修平器（`189f99d`，恢复原始折线与 `3.2` 真光谱门限，`data_version` 升至 `2026-12-05`）；删除 `input_transform::halation_stats` 双遍两组统计（规格升 **v8**），复用 `InputTransform::transform` 面积平均单张 ≤ 512 px 纹理，并将光晕软阈值 $\psi(v) = \ln(1 + t^3/(t^2+1))$（$E_{\text{thr}} = 0.48, w = 0.38$）与增益 $g(u) = g_{\max} u^p$ 化简为单段光滑函数，重新生成 16 张胶片金样图；DIR 释放改为线性 $r = a$（撤回 Phase 2 的 Hill / QDI 非线性释放及 23 卷手写的 `dir_kappa`、`dir_gamma` 和富士 `donor.kappa`，手册无出处；D-35 补充十四），23 份彩色胶片包重新生成（对角项按手册 MTF 重拟合）、13 张金样图重刷，卷间辨识度真光谱门限 3.2 → 3.1（实测 Endura Premier 3.187、底片直扫 3.487）；前向中性补偿表合并成一条路径（负片也沿中灰查表建，只差浮点舍入）；撤回 Phase 1 给反转片加的温和 SDR 高光肩部（拐点 0.82、余量 0.18 的平方根滚降，两个常数手定、动机只是观感；D-39 补充），反转片直扫输出就是透射扫描，透光片基白 0.947 → 1.0，超过 1 的由显示、导出编码截顶，2 张反转片金样图重刷，第三层校验 363 项全过；片基光晕常数按片基背面结构收成 4 档（C-41 静物 / Remjet / E-6 AHU / 黑白，D-35 补充十五），12 卷 C-41 统一用 Portra 400 那组 250 μm、`[0.035, 0.007, 0]`，8 份胶片包重新生成（默认增益 $g_0$ 由逐卷 0.144–0.18 统一为 0.1575），金样图与 `chain.toml` 不变；删去 Web 端查找表持久化缓存（引擎 `film::cache_io` SPKLUT01 编解码与 `web/src/engine/lutCache.ts` 的 OPFS / IndexedDB 读写，D-42 补充五）：它当初为 W0 单线程冷建底片直扫去串色表 4.1–4.5 s 而加，同一次提交的建表加速已降到 179 ms（冷负片直接选底片直扫 183 ms），各项切卷都在 ≤ 250 ms 预算内，缓存只剩回访时缩略图后台补全省约 1.2 s，却要约 1,190 行代码和每用户约 54 MB 浏览器存储；33³ 去串色表本身保留（3×3 矩阵最大误差 3.4 码值，[测量记录](measurements/2026-12-05-web-lut-cold-build-macos.md)）。
+- **第一性原理精简清理（2026-12-05）**：继 D-45 撤回后，连续完成多项代码精简：移除 Web 国旗 Emoji 并统一默认主题 `Titanium` 与 7 语 / 266 SSG 路由文档；撤回无内嵌预览 TIFF 照片条全图缩略图解码（瘦身 `komo-photo` 与 `komo-web-raw.wasm`）；撤回 DIR 共享内存原生/wasm32 双路径分叉（`6d4dec3`）与全部关工作组清零特判（`9d143eb`）；撤回 Gold 200 蓝层 `characteristic_smoothing` 局部修平器（`189f99d`，恢复原始折线与 `3.2` 真光谱门限，`data_version` 升至 `2026-12-05`）；删除 `input_transform::halation_stats` 双遍两组统计（规格升 **v8**），复用 `InputTransform::transform` 面积平均单张 ≤ 512 px 纹理，并将光晕软阈值 $\psi(v) = \ln(1 + t^3/(t^2+1))$（$E_{\text{thr}} = 0.48, w = 0.38$）与增益 $g(u) = g_{\max} u^p$ 化简为单段光滑函数，重新生成 16 张胶片金样图；DIR 释放改为线性 $r = a$（撤回 Phase 2 的 Hill / QDI 非线性释放及 23 卷手写的 `dir_kappa`、`dir_gamma` 和富士 `donor.kappa`，手册无出处；D-35 补充十四），23 份彩色胶片包重新生成（对角项按手册 MTF 重拟合）、13 张金样图重刷，卷间辨识度真光谱门限 3.2 → 3.1（实测 Endura Premier 3.187、底片直扫 3.487）；前向中性补偿表合并成一条路径（负片也沿中灰查表建，只差浮点舍入）；撤回 Phase 1 给反转片加的温和 SDR 高光肩部（拐点 0.82、余量 0.18 的平方根滚降，两个常数手定、动机只是观感；D-39 补充），反转片直扫输出就是透射扫描，透光片基白 0.947 → 1.0，超过 1 的由显示、导出编码截顶，2 张反转片金样图重刷，第三层校验 363 项全过；片基光晕常数按片基背面结构收成 4 档（C-41 静物 / Remjet / E-6 AHU / 黑白，D-35 补充十五），12 卷 C-41 统一用 Portra 400 那组 250 μm、`[0.035, 0.007, 0]`，8 份胶片包重新生成（默认增益 $g_0$ 由逐卷 0.144–0.18 统一为 0.1575），金样图与 `chain.toml` 不变；删去 Web 端查找表持久化缓存（引擎 `film::cache_io` SPKLUT01 编解码与 `web/src/engine/lutCache.ts` 的 OPFS / IndexedDB 读写，D-42 补充五）：它当初为 W0 单线程冷建底片直扫去串色表 4.1–4.5 s 而加，同一次提交的建表加速已降到 179 ms（冷负片直接选底片直扫 183 ms），各项切卷都在 ≤ 250 ms 预算内，缓存只剩回访时缩略图后台补全省约 1.2 s，却要约 1,190 行代码和每用户约 54 MB 浏览器存储；33³ 去串色表本身保留（3×3 矩阵最大误差 3.4 码值，[测量记录](measurements/2026-12-05-web-lut-cold-build-macos.md)）。
 - **回到 Phase 3 颗粒（2026-12-05，D-35 补充十三）**：
   - 起因：一份 Phase 4A 颗粒复盘报告的成本账属实，但没提 UX-06 本来就不要求逐粒相同。按项目所有者要求出同条件 A/B（`5d5b1fc` 对 `5ce6e71`，5 个 RAW 场景，`bench-out/2026-12-05-颗粒AB对照/`，本地，不进仓库）：强度对齐后天空和中间调几乎分不出，4A 在低密度层冒出孤立的彩色单像素点（彩负暗部离群点 1.30% → 6.50%，反转片白云 0.01% → 2.68%）。项目所有者判为减分，定“回 Phase 3”。
   - 做法：删 `film/grain.rs`、`grain_tile.wgsl`、`grain_bake.wgsl` 和负片环节的两级瓦片池，恢复像素相关核（整数哈希 + 可分离相关核，DIR 最后一遍里用工作组共享内存求，按核半宽特化管线）；工作组共享内存按 wgpu 默认清零，不再关清零。颗粒度第三层校验回到折回量法。保留 `release_caches` 入口和缩略图关颗粒。代码净减约 3500 行。
   - 结果：第三层校验 363 项全过（颗粒度最坏 0.97%，7 尺度孔径最坏 3.25%），16 张胶片链金样图重新生成；Portra 400 拖负片 p50 6.50 → 4.49 ms、松手补全 23.1 → 16.0 ms、100% 视口平移 6.73 → 4.76 ms，每个负片环节实例省下约 79 MiB 颗粒显存，换卷不再建表。实测见 `docs/measurements/2026-12-05-grain-phase3-revert-macos.md`。移动端要随引擎更新。
 
 ### 阶段八：引擎侧物理胶片边框与桌面/Web 同步交付（2026-12-07）
-- **引擎侧统一实现（`spektrum-core::border` v1、`docs/specs/border.md`）**：
+- **引擎侧统一实现（`komo-core::border` v1、`docs/specs/border.md`）**：
   - `EditState` 升至 **`format = 10`**（v1–v9 无损兼容，缺省 `[border]` 为无边框），新增 `[border]` 节（`style`、`width`、`paper_tone`、`inner_black`）与 `BORDER_WIDTH` 参数规格。
   - 在线性 Rec.2020 工作空间新增单遍 WGSL 合成器 `BorderComposer` 与完整 `f64` 参考实现，独立提供全部 6 款物理边框（`strip_135` 135 双排 8 齿孔、`strip_120` 120 双 V 缺口与定位圆点、`strip_super16` Super 16 单排电影齿孔、`carrier` 手锉暗房片夹、`paper` Baryta 暖白/纯白/暗房黑相纸留白 + 可选内黑边、`slide` 45° 斜切 35mm 幻灯片框，与画幅解耦自由组合）；内建 60 KiB 原创 40 字形单通道 SDF 图集（零第三方字体），所有帧号、DX 码与毛边由跨平台确定性照片像素指纹自动生成。
   - `Scheduler` 保持 `NegativeStage → PrintStage` 零侵入：无边框零开销且 32 份既有金样图逐位不变；开启边框时外扩画布不裁切原图，调边框参数命中线性成片缓存跳过胶片链路，分块/100% 视口落在纯边框区跳过胶片链路；`Scheduler::render_original` 原位切回匹配曝光原图而保持边框不动；`GpuHistogram::record_in_rect` 按 `image_rect` 仅统计照片有效区防止白/黑边框污染直方图与溢出红点；`StockGallery` 缩略图强制关闭边框。
 - **桌面端与 Web 端同步交付**：
-  - 桌面端（`spektrum-desktop`）与 Web 端（`spektrum-web-render` + `web/`）同步接入边框参数节、7 语词条（671 条全校验）、外扩画布 Fit/100%/缩放/平移、导出尺寸摘要与分块出图、以及 Web URL Hash `v: 3`（兼容 `v: 1` / `v: 2`）。
+  - 桌面端（`komo-desktop`）与 Web 端（`komo-web-render` + `web/`）同步接入边框参数节、7 语词条（671 条全校验）、外扩画布 Fit/100%/缩放/平移、导出尺寸摘要与分块出图、以及 Web URL Hash `v: 3`（兼容 `v: 1` / `v: 2`）。
 
 ---
 
 ## 3. 核心格式与规格版本演进总表
 
-### 3.1 `EditState`（`.spektrum` 存档格式）v1 → v10
+### 3.1 `EditState`（`.komo` 存档格式）v1 → v10
 
 | 版本 | 引入日期与里程碑 | 核心变化 | 向后兼容迁移 |
 |---:|---|---|---|

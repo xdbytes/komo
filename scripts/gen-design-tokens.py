@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-Spektrum 跨平台工业机械仪器风设计令牌生成器与防漂移校验脚本。
+Komo 跨平台工业机械仪器风设计令牌生成器与防漂移校验脚本。
 
 唯一数据源：docs/design/tokens.json（W3C DTCG 格式）
 
 默认行为（不传 --emit-* 时）：
-  1. 生成 crates/spektrum-desktop/src/theme_tokens.rs
+  1. 生成 crates/komo-desktop/src/theme_tokens.rs
   2. 生成 web/src/styles/tokens.css
 
 可选跨仓单向输出：
-  --emit-css <PATH>     输出标准 CSS 令牌文件（供独立官网 spektrum-site 等 Web 仓消费）
-  --emit-swift <PATH>   输出 Swift 6 令牌文件（供 spektrum-mobile iOS 端消费）
+  --emit-css <PATH>     输出标准 CSS 令牌文件（供独立官网 komo-site 等 Web 仓消费）
+  --emit-swift <PATH>   输出 Swift 6 令牌文件（供 komo-mobile iOS 端消费）
   --emit-kotlin <PATH>  输出 Kotlin / Compose 令牌文件（预留 Android 端）
   --emit-arkts <PATH>   输出 ArkTS / ArkUI 令牌文件（预留鸿蒙 HarmonyOS 端）
 
@@ -31,7 +31,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOKENS_PATH = REPO_ROOT / "docs" / "design" / "tokens.json"
-DEFAULT_RUST_OUT = REPO_ROOT / "crates" / "spektrum-desktop" / "src" / "theme_tokens.rs"
+DEFAULT_RUST_OUT = REPO_ROOT / "crates" / "komo-desktop" / "src" / "theme_tokens.rs"
 DEFAULT_WEB_CSS_OUT = REPO_ROOT / "web" / "src" / "styles" / "tokens.css"
 
 HEX_RE = re.compile(r"^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$")
@@ -200,7 +200,7 @@ def _camel_to_kebab(name: str) -> str:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", name).lower()
 
 
-# ── Rust（桌面端 crates/spektrum-desktop/src/theme_tokens.rs）──────────────────
+# ── Rust（桌面端 crates/komo-desktop/src/theme_tokens.rs）──────────────────
 
 DESKTOP_PALETTE_KEYS = [
     "chassisBg",
@@ -323,11 +323,11 @@ def build_gpui_theme_json(tokens: dict[str, Any]) -> str:
         }
 
     doc = {
-        "name": "Spektrum Instrument",
-        "author": "Spektrum",
+        "name": "Komo Instrument",
+        "author": "Komo",
         "themes": [
-            make_theme("Spektrum Instrument Silver", "light", True, silver, False),
-            make_theme("Spektrum Instrument Titanium", "dark", False, titanium, True),
+            make_theme("Komo Instrument Silver", "light", True, silver, False),
+            make_theme("Komo Instrument Titanium", "dark", False, titanium, True),
         ],
     }
     return json.dumps(doc, indent=2, ensure_ascii=False)
@@ -368,8 +368,8 @@ def render_rust(tokens: dict[str, Any]) -> str:
         "",
         "use gpui_kit::{Hsla, hsla, rgb};",
         "",
-        'pub const LIGHT_THEME_NAME: &str = "Spektrum Instrument Silver";',
-        'pub const DARK_THEME_NAME: &str = "Spektrum Instrument Titanium";',
+        'pub const LIGHT_THEME_NAME: &str = "Komo Instrument Silver";',
+        'pub const DARK_THEME_NAME: &str = "Komo Instrument Titanium";',
         "",
         f"pub const TITLEBAR_HEIGHT_REMS: f32 = {dim_val(desk, 'titlebarHeight')};",
         f"pub const PANE_HEADER_HEIGHT_REMS: f32 = {dim_val(desk, 'paneHeaderHeight')};",
@@ -553,9 +553,9 @@ def render_css(tokens: dict[str, Any], include_web_primitives: bool = True) -> s
     lines = [
         "/*",
         " * 由 scripts/gen-design-tokens.py 从 docs/design/tokens.json 自动生成。",
-        " * 严禁手改本文件！如需修改令牌，请更新 spektrum/docs/design/tokens.json 并重新生成。",
+        " * 严禁手改本文件！如需修改令牌，请更新 komo/docs/design/tokens.json 并重新生成。",
         " *",
-        " * Spektrum 跨平台工业机械仪器风设计令牌（Industrial Mechanical Instrument · Silver / Titanium）",
+        " * Komo 跨平台工业机械仪器风设计令牌（Industrial Mechanical Instrument · Silver / Titanium）",
         " */",
         "",
         ":root {",
@@ -845,7 +845,7 @@ def render_swift(tokens: dict[str, Any]) -> str:
         return out
 
     lines = [
-        "// 由 ../spektrum/scripts/gen-design-tokens.py 从 docs/design/tokens.json 单向自动生成。",
+        "// 由 ../komo/scripts/gen-design-tokens.py 从 docs/design/tokens.json 单向自动生成。",
         "// 严禁手改本文件！如需调整跨端视觉数值，请修改开源仓 docs/design/tokens.json 后重新同步。",
         "",
         "import CoreGraphics",
@@ -969,9 +969,9 @@ def render_kotlin(tokens: dict[str, Any]) -> str:
         return out
 
     lines = [
-        "// 由 spektrum/scripts/gen-design-tokens.py 从 docs/design/tokens.json 单向自动生成。",
+        "// 由 komo/scripts/gen-design-tokens.py 从 docs/design/tokens.json 单向自动生成。",
         "// 严禁手改本文件！",
-        "package cam.spektrum.mobile.designsystem",
+        "package com.komocam.mobile.designsystem",
         "",
         "object StudioThemeTokens {",
         *pal_obj("Silver", silver),
@@ -1006,7 +1006,7 @@ def render_arkts(tokens: dict[str, Any]) -> str:
         return out
 
     lines = [
-        "// 由 spektrum/scripts/gen-design-tokens.py 从 docs/design/tokens.json 单向自动生成。",
+        "// 由 komo/scripts/gen-design-tokens.py 从 docs/design/tokens.json 单向自动生成。",
         "// 严禁手改本文件！",
         "",
         *pal_obj("StudioSilverTokens", silver),
@@ -1053,7 +1053,7 @@ def write_or_check(path: Path, expected: str, check: bool) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="从 docs/design/tokens.json 生成或校验 Spektrum 跨平台设计令牌。"
+        description="从 docs/design/tokens.json 生成或校验 Komo 跨平台设计令牌。"
     )
     parser.add_argument(
         "--tokens",
@@ -1070,13 +1070,13 @@ def main() -> int:
         "--emit-css",
         type=Path,
         default=None,
-        help="输出跨平台标准 CSS 令牌文件到指定路径（供 spektrum-site 等消费）",
+        help="输出跨平台标准 CSS 令牌文件到指定路径（供 komo-site 等消费）",
     )
     parser.add_argument(
         "--emit-swift",
         type=Path,
         default=None,
-        help="输出 Swift 6 令牌文件到指定路径（供 spektrum-mobile iOS 端消费）",
+        help="输出 Swift 6 令牌文件到指定路径（供 komo-mobile iOS 端消费）",
     )
     parser.add_argument(
         "--emit-kotlin",

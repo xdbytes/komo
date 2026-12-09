@@ -3,7 +3,7 @@ import type { HistogramData, RenderTransport } from '../../engine/types';
 import { useI18n } from '../../i18n';
 
 /**
- * 工业示波窗直方图（1:1 复刻 crates/spektrum-desktop/src/ui/histogram.rs）：
+ * 工业示波窗直方图（1:1 复刻 crates/komo-desktop/src/ui/histogram.rs）：
  * - 嵌入 `surfaceRecessedDeep` 深 CNC 凹槽内，带 `1/4, 1/2, 3/4` 垂直网格与 `1/2` 水平网格；
  * - 中性亮度主导包络 + 极克制低饱和 RGB 细线轮廓；左右顶角暗部/高光溢出点统一用正红信号色提示；
  * - 独立订阅 `transport.onHistogram`，仅重绘自身 `<canvas>`，零父树重渲染。

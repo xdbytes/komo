@@ -6,7 +6,7 @@ import { AboutContent } from '../site/AboutContent';
 import { InstrumentDivider, StudioButton } from '../ui/Glass';
 
 /**
- * 暗房内「关于 Spektrum」工业机械模态弹窗（W4 / SIM-06 / D-27 / 底线 3）：
+ * 暗房内「关于 Komo」工业机械模态弹窗（W4 / SIM-06 / D-27 / 底线 3）：
  * - 用户在暗房修图时可随时查阅完整合规声明、rawler LGPL-2.1 文本与 34 款手册出处，不中断当前编辑会话；
  * - 同时提供「打开独立关于页面」直达 `/about/`（或 `/zh/about/`）。
  */

@@ -1,5 +1,5 @@
 # 数字化配方：Kodak Professional Pro Image 100 彩色负片技术数据（E-4L，1997 年 7 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-pro-image-100-e4l/recipe.toml <e4L.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-pro-image-100-e4l/recipe.toml <e4L.pdf> --check <目录>
 
 [source]
 id = "kodak-pro-image-100-e4l"
@@ -11,7 +11,7 @@ url = "https://web.archive.org/web/20160508203549id_/http://www.kodak.com:80/glo
 sha256 = "f2d1a1faa32bbbc96ab4f69ffa5ee7d99f8bc554392dcec42f715fb934d92700"
 retrieved = "2026-11-26"
 copyright = "© Eastman Kodak Company, 1997"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "取自 Internet Archive 存的 kodak.com 原址（2016-05-08）。末页印 “KODAK Publication No. E-4L New 7-97”。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。",
     "第 3 页三张图都是矢量路径：特性曲线（Status M）、光谱感光度（达到 D-min 以上 0.2 所需曝光的倒数，lg(cm²/erg)）、染料光谱密度（只有中灰和最小密度，按胶片模型规格第 12 节拆分，D-31）。",

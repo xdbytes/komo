@@ -10,7 +10,7 @@ export interface FilmstripEntry {
   file: File;
   thumbUrl: string | null;
   hasSidecar: boolean;
-  /** 若由 Chrome/Edge 本地目录打开，附带目录句柄以旁写 `<完整文件名>.spektrum`。 */
+  /** 若由 Chrome/Edge 本地目录打开，附带目录句柄以旁写 `<完整文件名>.komo`。 */
   dirHandle?: FsDirectoryHandle;
 }
 

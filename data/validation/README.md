@@ -4,9 +4,9 @@
 
 - `chain.toml`：结果，由开发工具生成，不要手改：
   ```sh
-  cargo run -p spektrum-digitize -- chain-check data/films data/validation
+  cargo run -p komo-digitize -- chain-check data/films data/validation
   ```
-  `cargo test` 会核对它是最新的。改了胶片包、引擎的模型或检查以后重新生成。做法和阈值的依据见 `crates/spektrum-digitize/src/chain/`，结果的解读见胶片模型规格第 18 节。
+  `cargo test` 会核对它是最新的。改了胶片包、引擎的模型或检查以后重新生成。做法和阈值的依据见 `crates/komo-digitize/src/chain/`，结果的解读见胶片模型规格第 18 节。
 - `cie/`：CIE 公开的色样光谱反射率（辐亮度因数），原样下载，没有改动：
 
   | 文件 | 内容 | 出处 |

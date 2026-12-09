@@ -1,0 +1,30 @@
+[package]
+name = "komo-raw"
+description = "Komo 桌面版的 RAW 解码：包装 rawler，DNG 的 OpcodeList 自己实现。只给桌面版用。"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# 只给桌面版用，不进 komo-core（D-20）：rawler 是 LGPL-2.1，是 AGENTS.md 底线 3 记下的例外，
+# 只能由这个 crate 依赖。iOS 版用系统的 Core Image 解码 RAW。
+[dependencies]
+komo-core.workspace = true
+# LGPL-2.1（2026-11-22 项目所有者同意，D-20；2026-11-28 D-42 扩展至开源 Web 端）。不开可选功能 rawdb、clap。
+rawler.workspace = true
+# MIT OR Apache-2.0。OpcodeList 和输出按行并行；rawler 已经依赖同一个版本。
+rayon.workspace = true
+# MIT OR Apache-2.0。用于 RawExif 跨 Worker 序列化（已在 Cargo.lock 中，rawler 已依赖）。
+serde.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+# 测试专用：生成引擎金样图用的 DNG 测试数据（src/fixtures.rs）。都是依赖树里已有的版本，不额外下载。
+# png：MIT OR Apache-2.0；toml、sha2：MIT OR Apache-2.0。
+png.workspace = true
+toml.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

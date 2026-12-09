@@ -1,5 +1,5 @@
 # 数字化配方：KODAK WRATTEN 2 Optical Filter No. 25（Red Tricolor）的光谱曲线（漫射密度）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-wratten-2-no-25/recipe.toml <Basic-Color-Filters-W2-25.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-wratten-2-no-25/recipe.toml <Basic-Color-Filters-W2-25.pdf> --check <目录>
 
 [source]
 id = "kodak-wratten-2-no-25"
@@ -11,7 +11,7 @@ url = "https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters
 sha256 = "a7f209922fce39413a1632a53952c9c0c5dc10a4e22103812d4a272d661234bb"
 retrieved = "2026-11-26"
 copyright = "Eastman Kodak Company（曲线页上没印 © 行）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "Kodak WRATTEN 2 页面（https://www.kodak.com/en/motion/page/wratten-2-filters/）的 Download Curve 链接；一页一张图，PDF 矢量路径，整页转了 90°（横轴波长沿页面 y、纵轴密度沿页面 x），配方用 rotate = 90 转回来读。",
     "页上的说明：“While the data presented are typical of production coatings, they do not represent standards which must be met by Eastman Kodak Company.”",

@@ -12,7 +12,7 @@ url = "https://125px.com/docs/film/fuji/AF3-0221E2Velvia50PIB.pdf"
 sha256 = "bebfb4305fd3edc5e3505a9a0f4a0a1078da1db7672aacb4aa1bac1de3d64cfd"
 retrieved = "2026-11-26"
 copyright = "FUJIFILM Corporation（手册末页 Ref. No. AF3-0221E2 (KAMIQ-07.3-FP)）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "未加密的富士官方 PIB 副本（专项方案 2.4.3）；第 8 页四张曲线图均为约 600 dpi 的 1 位 CCITTFaxDecode ImageMask 位图（特性曲线 1896×1702、光谱感光度 1843×1684、MTF 1762×1476、染料光谱密度 1842×1436）。",
     "以精确 600 dpi 渲染后逐张检测全部网格线最小二乘定标、去网格线逐列追踪曲线中心线并经 5 点中值滤波，全部四张图均经高分辨率叠图逐段目检确认。",

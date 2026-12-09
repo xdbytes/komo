@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spektrum 桌面端打包脚本（配合 Velopack `vpk` CLI，支持 macOS Apple Silicon、Windows x64 与 Linux x86_64）。
+"""Komo 桌面端打包脚本（配合 Velopack `vpk` CLI，支持 macOS Apple Silicon、Windows x64 与 Linux x86_64）。
 
 仅使用 Python 3 标准库，供本地构建与 `.github/workflows/release.yml` 共用：
 - 自动装入 `data/films/` 下全部生成的胶片包（严格排除手写清单 `stocks.toml`）；
@@ -38,58 +38,58 @@ LOGO_DIR = REPO_ROOT / "assets" / "logo"
 ROOT_LICENSE = REPO_ROOT / "LICENSE"
 RAWLER_LICENSE = REPO_ROOT / "vendor" / "rawler-0.8.0" / "LICENSE"
 
-BUNDLE_ID = "cam.spektrum.desktop"
-APP_NAME = "Spektrum"
+BUNDLE_ID = "com.komocam.desktop"
+APP_NAME = "Komo"
 MIN_MACOS_VERSION = "14.0"
 
-WINDOWS_README = """Spektrum — Spectral Film Simulation Darkroom
+WINDOWS_README = """Komo — Spectral Film Simulation Darkroom
 =============================================
 
 [中文]
-1. 推荐使用安装版（Spektrum-win-Setup.exe），安装后支持应用内自动增量更新；
-   如果使用便携压缩包，请先完整解压到任意目录，保留同级 films 文件夹，再双击 Spektrum.exe。
+1. 推荐使用安装版（Komo-win-Setup.exe），安装后支持应用内自动增量更新；
+   如果使用便携压缩包，请先完整解压到任意目录，保留同级 films 文件夹，再双击 Komo.exe。
 2. 当前版本尚未进行 Windows 代码签名。首次运行时如果弹出 Windows Defender
    SmartScreen 提示“Windows 已保护你的电脑”，请点击“更多信息” -> “仍要运行”。
-3. 您的设置、预设、日志与附属文件保存在 %LocalAppData%\\Spektrum，不会写入程序目录。
+3. 您的设置、预设、日志与附属文件保存在 %LocalAppData%\\Komo，不会写入程序目录。
 4. 系统要求：Windows 10 22H2 / Windows 11（x64），支持 DirectX 12 或 Vulkan 的显卡。
 
 [English]
-1. We recommend Spektrum-win-Setup.exe for automatic delta updates.
+1. We recommend Komo-win-Setup.exe for automatic delta updates.
    If using the portable archive, extract all files first (keeping the adjacent `films`
-   folder intact), then double-click Spektrum.exe.
+   folder intact), then double-click Komo.exe.
 2. This build is not yet Windows code-signed. If Windows Defender SmartScreen displays
    "Windows protected your PC", click "More info" -> "Run anyway".
-3. Settings, presets, logs, and fallback sidecars are stored in %LocalAppData%\\Spektrum.
+3. Settings, presets, logs, and fallback sidecars are stored in %LocalAppData%\\Komo.
 4. Requirements: Windows 10 22H2 / Windows 11 (x64) with a DirectX 12 or Vulkan GPU.
 
-Website: https://spektrum.cam
-Source:  https://github.com/xdbytes/spektrum
+Website: https://komocam.com
+Source:  https://github.com/xdbytes/komo
 License: GPL-3.0-or-later (see licenses/ directory, including rawler LGPL-2.1)
 """
 
-LINUX_README = """Spektrum — Spectral Film Simulation Darkroom
+LINUX_README = """Komo — Spectral Film Simulation Darkroom
 =============================================
 
 [中文]
-1. 推荐使用 Velopack AppImage（Spektrum.AppImage），下载后赋予执行权限直接运行，支持应用内自动增量更新：
-   chmod +x Spektrum.AppImage
-   ./Spektrum.AppImage
+1. 推荐使用 Velopack AppImage（Komo.AppImage），下载后赋予执行权限直接运行，支持应用内自动增量更新：
+   chmod +x Komo.AppImage
+   ./Komo.AppImage
    若系统未预装 FUSE 2（例如 Ubuntu 22.04 / 24.04），请先安装 libfuse2，或附带 --appimage-extract-and-run 运行。
-   如使用便携压缩包（.tar.gz），请完整解压并保留同级 films 目录，再运行 ./Spektrum。
-2. 您的设置、预设、日志与附属文件保存在 $XDG_DATA_HOME/spektrum（默认 ~/.local/share/spektrum），不会写入程序目录。
+   如使用便携压缩包（.tar.gz），请完整解压并保留同级 films 目录，再运行 ./Komo。
+2. 您的设置、预设、日志与附属文件保存在 $XDG_DATA_HOME/komo（默认 ~/.local/share/komo），不会写入程序目录。
 3. 系统要求：x86_64 Linux（glibc 2.35+，兼容 Ubuntu 22.04+、Debian 12+、Fedora、Arch 等主流发行版），支持 Vulkan 的显卡驱动（Wayland / X11）。
 
 [English]
-1. We recommend the Velopack AppImage (Spektrum.AppImage) for automatic delta updates:
-   chmod +x Spektrum.AppImage
-   ./Spektrum.AppImage
+1. We recommend the Velopack AppImage (Komo.AppImage) for automatic delta updates:
+   chmod +x Komo.AppImage
+   ./Komo.AppImage
    On distributions without FUSE 2 (e.g., Ubuntu 22.04 / 24.04), install libfuse2 or run with --appimage-extract-and-run.
-   If using the portable .tar.gz archive, extract all files keeping the adjacent `films` folder intact, then run ./Spektrum.
-2. Settings, presets, logs, and fallback sidecars are stored in $XDG_DATA_HOME/spektrum (default ~/.local/share/spektrum).
+   If using the portable .tar.gz archive, extract all files keeping the adjacent `films` folder intact, then run ./Komo.
+2. Settings, presets, logs, and fallback sidecars are stored in $XDG_DATA_HOME/komo (default ~/.local/share/komo).
 3. Requirements: x86_64 Linux (glibc 2.35+, compatible with Ubuntu 22.04+, Debian 12+, Fedora, Arch, etc.) with Vulkan GPU drivers (Wayland / X11).
 
-Website: https://spektrum.cam
-Source:  https://github.com/xdbytes/spektrum
+Website: https://komocam.com
+Source:  https://github.com/xdbytes/komo
 License: GPL-3.0-or-later (see licenses/ directory, including rawler LGPL-2.1)
 """
 
@@ -202,7 +202,12 @@ def build_macos_plist(version: str) -> bytes:
 def assemble_macos_app(binary: Path, app_dir: Path, version: str) -> None:
     icns_src = LOGO_DIR / f"{APP_NAME}.icns"
     if not icns_src.is_file():
-        raise RuntimeError(f"找不到 macOS 图标：{icns_src}")
+        # 品牌图标尚未重新生成前，回退使用既有原稿图标文件。
+        fallback_icns = LOGO_DIR / "Spektrum.icns"
+        if fallback_icns.is_file():
+            icns_src = fallback_icns
+        else:
+            raise RuntimeError(f"找不到 macOS 图标：{icns_src}")
 
     if app_dir.exists():
         shutil.rmtree(app_dir)
@@ -235,11 +240,11 @@ def create_dmg_from_app(
     notary_profile: str,
 ) -> None:
     if not app_dir.is_dir():
-        raise RuntimeError(f"找不到 Spektrum.app：{app_dir}")
+        raise RuntimeError(f"找不到 Komo.app：{app_dir}")
     if notarize and not sign_identity:
         raise RuntimeError("启用 Apple 公证前必须先提供签名身份")
 
-    with tempfile.TemporaryDirectory(prefix="spektrum-dmg-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="komo-dmg-") as tmp:
         stage_dir = Path(tmp) / "dmg-stage"
         stage_dir.mkdir()
         run_cmd(["ditto", str(app_dir), str(stage_dir / f"{APP_NAME}.app")])
@@ -360,7 +365,7 @@ def cmd_macos_dmg_from_velopack(args: argparse.Namespace) -> None:
     sign_identity = (args.sign_identity or os.environ.get("APPLE_SIGNING_IDENTITY", "")).strip()
     notary_profile = (args.notary_profile or os.environ.get("APPLE_NOTARY_PROFILE", "")).strip()
 
-    with tempfile.TemporaryDirectory(prefix="spektrum-vpk-dmg-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="komo-vpk-dmg-") as tmp:
         unpack_dir = Path(tmp) / "unpacked"
         unpack_dir.mkdir()
         # 使用 ditto -xk 完整保留 Velopack 注入的 UpdateMac 可执行位、签名与公证票据。
@@ -393,7 +398,7 @@ def cmd_macos_direct(args: argparse.Namespace) -> None:
     notary_profile = (args.notary_profile or os.environ.get("APPLE_NOTARY_PROFILE", "")).strip()
     dmg_path = output_dir / f"{APP_NAME}-{version}-macos-arm64.dmg"
 
-    with tempfile.TemporaryDirectory(prefix="spektrum-macos-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="komo-macos-") as tmp:
         app_dir = Path(tmp) / f"{APP_NAME}.app"
         assemble_macos_app(binary, app_dir, version)
 
@@ -469,7 +474,7 @@ def cmd_windows_direct(args: argparse.Namespace) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     zip_path = output_dir / f"{APP_NAME}-{version}-windows-x64.zip"
 
-    with tempfile.TemporaryDirectory(prefix="spektrum-windows-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="komo-windows-") as tmp:
         root_dir = Path(tmp) / APP_NAME
         assemble_windows_dir(binary, root_dir)
 
@@ -530,7 +535,7 @@ def cmd_linux_direct(args: argparse.Namespace) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     tar_path = output_dir / f"{APP_NAME}-{version}-linux-x64.tar.gz"
 
-    with tempfile.TemporaryDirectory(prefix="spektrum-linux-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="komo-linux-") as tmp:
         root_dir = Path(tmp) / APP_NAME
         assemble_linux_dir(binary, root_dir)
 
@@ -660,11 +665,11 @@ def cmd_write_checksums(args: argparse.Namespace) -> None:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Spektrum 桌面端打包工具（Velopack / macOS / Windows / Linux）"
+        description="Komo 桌面端打包工具（Velopack / macOS / Windows / Linux）"
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    stage_mac = sub.add_parser("stage-macos", help="组装 Spektrum.app 供 Velopack `vpk pack` 使用")
+    stage_mac = sub.add_parser("stage-macos", help="组装 Komo.app 供 Velopack `vpk pack` 使用")
     stage_mac.add_argument("--binary", required=True)
     stage_mac.add_argument("--output-dir", required=True)
     stage_mac.add_argument("--version")

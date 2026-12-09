@@ -2,7 +2,7 @@
 # 只读其中的 NEW MULTIGRADE RC DELUXE（即 Multigrade V RC Deluxe）。
 # 注：第 3 页的特性曲线都是嵌入位图（没有矢量路径），NEW RC DELUXE 的两张是最后两张（对象 11、12，FlateDecode）。
 # 按 D-36 A2（VISION 2383、C200）的做法半手工描线：用
-#   spektrum-digitize dump <手册.pdf> 3 --images <目录>
+#   komo-digitize dump <手册.pdf> 3 --images <目录>
 # 存出位图，按位图里的网格线定标、逐行（陡的一段）和逐列（趾部、肩部）追踪曲线中心线，再在位图上叠图目检。数据和
 # 清单不由 extract 生成，下面各图的 region、bounds 只是记录（图片在页面上的位置、框两边的数值），没有给 extract 用。
 
@@ -16,7 +16,7 @@ url = "https://www.ilfordphoto.com/wp/wp-content/uploads/2021/01/MULTIGRADE-RC-P
 sha256 = "62c93069b0ae5dc340444651dbbe8e1b17102f7e25f12449297504a8e1d391e1"
 retrieved = "2026-11-26"
 copyright = "HARMAN technology Limited（手册上没印 © 行；页脚 Oct 2020）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "ilfordphoto.com 的 WordPress 上传目录，能直接下载（专项方案 2.4.1）。手册里叫 “NEW - MULTIGRADE RC DELUXE & PORTFOLIO”，第 1 页写明它在替换 MULTIGRADE IV RC DELUXE；商品名按 D-11 用 Multigrade V RC Deluxe。",
     "第 3 页图注：MULTIGRADE RC papers exposed through filters 00 - 5. Development MULTIGRADE Dev @1+9. 1 minute at 20°C/68°F。横轴 Relative Log Exposure，纵轴 Density（按反射漫射视觉密度理解，胶片模型规格第 22.7 节）。第 1 页 Base Tone Neutral、Image Tone Neutral/Warm。",

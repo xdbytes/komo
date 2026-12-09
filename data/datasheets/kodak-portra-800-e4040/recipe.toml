@@ -1,8 +1,8 @@
 # 数字化配方：Kodak Professional Portra 800 技术数据（E-4040，2025 年 1 月）。
 # 同属 Kodak Professional 的 C-41 彩色负片，拿来做同系列互相核对（需求第 8 节第二层）。
 # 版式和 Portra 400 不同：第 4 页是 EI 800、1600、3200 三张特性曲线和光谱感光度，第 5 页是染料光谱密度和 MTF。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-portra-800-e4040/recipe.toml <e4040.pdf> --check <目录>
-# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-portra-800-e4040/recipe.toml <e4040.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `komo-digitize dump <pdf> <页号>` 查。
 
 [source]
 id = "kodak-portra-800-e4040"
@@ -14,13 +14,13 @@ url = "https://www.kodakprofessional.com/sites/default/files/2025-07/e4040.pdf"
 sha256 = "13581198dffa01c5a2a38ab87d96a73cf2e2755b6514d55c65206fe621a60b5a"
 retrieved = "2026-11-23"
 copyright = "© 2025 Kodak Alaris Inc."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "只读按 EI 800 曝光的特性曲线；增感 1 挡、2 挡（EI 1600、3200）的两张没读。",
     "染料光谱密度只有中灰（虚线）和最小密度两条合成曲线，没有分开的青、品、黄。",
 ]
 
-# 第二层校验（`spektrum-digitize check`）要用的手册事实，附原文出处。
+# 第二层校验（`komo-digitize check`）要用的手册事实，附原文出处。
 [check]
 series = "kodak-professional-c41"
 speed = 800

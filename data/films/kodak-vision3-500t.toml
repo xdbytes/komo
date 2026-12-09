@@ -1,12 +1,12 @@
-# 由 spektrum-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
+# 由 komo-digitize pack 按 data/films/stocks.toml 生成，不要手改。格式见 docs/specs/film-data.md。
 format = 4
 id = "kodak-vision3-500t"
 kind = "negative"
 name = "Kodak VISION3 500T"
 recommended_paper = "kodak-vision-2383"
 data_version = "2026-12-05"
-generated_by = "spektrum-digitize 0.1.0"
-license = "保留所有权利：数值由 Spektrum 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
+generated_by = "komo-digitize 0.1.0"
+license = "保留所有权利：数值由 Komo 的作者从厂商手册数字化，并按胶片模型规格补齐、拆分；不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）。手册本身的版权归各自的厂商"
 notes = [
     "特性曲线：手册横轴为相机挡数（camera_stops），按 1 挡 = lg 2 换算为相对 lg(lx·s) 并以 0 挡对齐 log_h_ref = -1.6。",
     "染料：手册给了青、品、黄三条，重采样后峰值归一（胶片模型规格第 11.1 节）。",

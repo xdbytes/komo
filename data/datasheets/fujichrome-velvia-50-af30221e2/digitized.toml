@@ -13,7 +13,7 @@ url = "https://125px.com/docs/film/fuji/AF3-0221E2Velvia50PIB.pdf"
 sha256 = "bebfb4305fd3edc5e3505a9a0f4a0a1078da1db7672aacb4aa1bac1de3d64cfd"
 retrieved = "2026-11-26"
 copyright = "FUJIFILM Corporation（手册末页 Ref. No. AF3-0221E2 (KAMIQ-07.3-FP)）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 
 [[figure]]
 id = "characteristic"

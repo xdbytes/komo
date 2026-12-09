@@ -19,13 +19,13 @@ const STRICT_PREVIEW_CSP =
 /**
  * 构建期原生 Service Worker 清单与版本哈希注入插件（零外部 Workbox 依赖，WEB-06）：
  * - 全量采用根绝对路径（`/`、`/assets/...`、`/wasm/...`、`/films/...`），确保 `/zh/` 等多级路径绝不 404；
- * - 严禁预缓存 `spektrum-web-raw` 或全部 76 个 HTML（遵守 D-42 按需懒加载原则）；
+ * - 严禁预缓存 `komo-web-raw` 或全部 76 个 HTML（遵守 D-42 按需懒加载原则）；
  * - 若随后运行 `scripts/prerender.mjs`，预渲染脚本会在最终 `dist/index.html` 落盘后再同步刷新一次哈希。
  */
-function spektrumServiceWorkerPlugin(): Plugin {
+function komoServiceWorkerPlugin(): Plugin {
   let outDir = resolve(__dirname, 'dist');
   return {
-    name: 'spektrum-sw-manifest',
+    name: 'komo-sw-manifest',
     apply: 'build',
     configResolved(cfg) {
       outDir = resolve(cfg.root, cfg.build.outDir);
@@ -43,8 +43,8 @@ function spektrumServiceWorkerPlugin(): Plugin {
         '/',
         '/index.html',
         '/favicon.svg',
-        `/wasm/render/spektrum_web_render.js?v=${WASM_VERSION}`,
-        `/wasm/render/spektrum_web_render_bg.wasm?v=${WASM_VERSION}`,
+        `/wasm/render/komo_web_render.js?v=${WASM_VERSION}`,
+        `/wasm/render/komo_web_render_bg.wasm?v=${WASM_VERSION}`,
         '/films/manifest.json',
         '/films/kodak-portra-400.toml',
         '/films/kodak-supra-endura.toml',
@@ -73,8 +73,8 @@ function spektrumServiceWorkerPlugin(): Plugin {
       const version = hash.digest('hex').slice(0, 12);
 
       const injected = source
-        .replace('__SPEKTRUM_SW_VERSION__', version)
-        .replace('__SPEKTRUM_PRECACHE_URLS__', JSON.stringify(precache));
+        .replace('__KOMO_SW_VERSION__', version)
+        .replace('__KOMO_PRECACHE_URLS__', JSON.stringify(precache));
       writeFileSync(swPath, injected, 'utf8');
     },
   };
@@ -82,9 +82,9 @@ function spektrumServiceWorkerPlugin(): Plugin {
 
 export default defineConfig({
   base: '/',
-  plugins: [spektrumServiceWorkerPlugin()],
+  plugins: [komoServiceWorkerPlugin()],
   define: {
-    __SPEKTRUM_WASM_VERSION__: JSON.stringify(WASM_VERSION),
+    __KOMO_WASM_VERSION__: JSON.stringify(WASM_VERSION),
   },
   esbuild: {
     jsx: 'automatic',

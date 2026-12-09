@@ -1,4 +1,4 @@
-# Spektrum 桌面端与 Web 端 UI 设计规范
+# Komo 桌面端与 Web 端 UI 设计规范
 
 > **继承关系**：本规范显式继承跨平台总设计宪法 [design-system.md](design-system.md) 与唯一令牌源 [tokens.json](tokens.json)，仅记录 **桌面客户端（GPUI）** 与 **Web 端在线暗房（React + Tailwind）** 的特化空间骨架、交互细节、性能基线与双端平台差异。
 >
@@ -10,7 +10,7 @@
 
 桌面端与 Web 端暗房的色彩、小圆角、空间尺、CNC 凹槽与实体按键配方全部由 [tokens.json](tokens.json) 经 [`scripts/gen-design-tokens.py`](../../scripts/gen-design-tokens.py) 1:1 自动生成：
 
-- **桌面端**：`crates/spektrum-desktop/src/theme_tokens.rs` → 由 `crates/spektrum-desktop/src/theme.rs` 封装为 `StudioTokens` 与 `INSTRUMENT_THEME_JSON`；窗口底层锁定 `WindowBackgroundAppearance::Opaque`（零模糊合成开销、零壁纸透色）。
+- **桌面端**：`crates/komo-desktop/src/theme_tokens.rs` → 由 `crates/komo-desktop/src/theme.rs` 封装为 `StudioTokens` 与 `INSTRUMENT_THEME_JSON`；窗口底层锁定 `WindowBackgroundAppearance::Opaque`（零模糊合成开销、零壁纸透色）。
 - **Web 端暗房**：`web/src/styles/tokens.css` → 由 `web/src/index.css` 与 `web/tailwind.config.js` 引用；默认 Titanium 暗钛深色，顶栏与设置页支持双主题零闪烁切换与 `localStorage` 持久化。
 - **防漂移校验**：每次改动令牌后运行 `python3 scripts/gen-design-tokens.py`，提交前必须通过 `python3 scripts/gen-design-tokens.py --check`。
 
@@ -23,7 +23,7 @@
 ### 2.1 一体式金属顶栏（高度 `2.5rem` / 40 px）
 
 - 顶栏承接机身底色（`chassisBg`），底沿以水平 `InstrumentDivider` 与工作区衔接；macOS 红黄绿交通灯垂直居中于左侧（`point(14 px, 14 px)`）。
-- **左区**：最前为 `18 px` 品牌微标与 `Spektrum` 字标，其后为三枚面板折叠按钮（胶片栏 `⌘B`、照片条 `⌘⇧B`、参数栏 `⌥⌘B`）；Web 端附带克制的静态站导航链接。
+- **左区**：最前为 `18 px` 品牌微标与 `Komo` 字标，其后为三枚面板折叠按钮（胶片栏 `⌘B`、照片条 `⌘⇧B`、参数栏 `⌥⌘B`）；Web 端附带克制的静态站导航链接。
 - **右区**：打开文件… · CNC 竖缝 · 撤销 / 重做 · CNC 竖缝 · **银白/暗钛一键主题快切** · 设置（`⌘,`，打开独立设置弹窗：外观 → 工作区与存储 → 关于） · **桌面端更新按钮（非常驻，仅检测到更新时显现）**（发现新版本、后台下载中或已就绪时以醒目正红底白字按钮出现；点击弹出「确认更新」小窗口，确认后若已下载就绪则立即重启安装，未下载完则下载完成后自动重启安装） · **每屏唯一高对比实心「导出…」主按钮**（有照片时启用「银机黑键 / 黑机银键」实心主态；空状态时唯一实心主按钮位于欢迎卡「打开文件…」）。
 - **轻提示通知位置**：桌面端与 Web 端的轻提示弹窗（如“已复位至默认参数”、“已拷贝参数”、导出完成等）统一从软件顶部正中（顶栏下方居中）弹出，不遮挡右侧参数栏。
 
@@ -49,14 +49,14 @@
 - **底面板：纯粹横向照片条（高 `6.25rem` / 100 px）**
   - **双端统一回归纯粹横向选片条**（不再在 100 px 底部横条内混排文件夹卡片）；
   - 左侧 `164 px` 控制区展示目录/队列名、等宽 **`当前序号 / 总数`** 进度，以及「打开文件夹…」「添加照片…」「排序（名称/时间）」「合并同名 RAW+JPG（默认开启，优先 RAW）」与「清空」按钮；
-  - 右侧为横向实体卡片缩略图条，支持鼠标垂直滚轮自动转横向滚动、键盘 `←/→` 切图时当前照片自动平滑滚入可视区；选中卡片左侧落 `2.5 px` 正红细竖标，带 `.spektrum` 参数的照片右上角点亮正红微点。
+  - 右侧为横向实体卡片缩略图条，支持鼠标垂直滚轮自动转横向滚动、键盘 `←/→` 切图时当前照片自动平滑滚入可视区；选中卡片左侧落 `2.5 px` 正红细竖标，带 `.komo` 参数的照片右上角点亮正红微点。
 
 ---
 
 ## 3. 桌面端与 Web 端特化组件与性能基线
 
 - **组件复用约束**：
-  - 桌面端一律复用 `crates/spektrum-desktop/src/ui/` 中的 `InstrumentSurface`、`InstrumentStyleExt`、`InstrumentTier`、`InstrumentDivider`、`StudioSlider`、`PillSwitch`、`HistogramPanel`；
+  - 桌面端一律复用 `crates/komo-desktop/src/ui/` 中的 `InstrumentSurface`、`InstrumentStyleExt`、`InstrumentTier`、`InstrumentDivider`、`StudioSlider`、`PillSwitch`、`HistogramPanel`；
   - Web 端一律复用 `web/src/components/ui/Glass.tsx` 中的工业机械原语与 `tokens.css` 语义类。
 - **直方图与机械推子**：精确遵循 [design-system.md §5](design-system.md#5-核心组件解剖规范)；青/品/黄滤色与黑白 WRATTEN 2 镜头滤镜仅在标签前保留 `5.5 px` 低饱和光学滤片圆点，彻底禁止彩色渐变轨道。
 - **Web 端静态预渲染页**：68 个胶片 SEO 页与下载/关于页共享同一套 `tokens.css` 银白 / 暗钛工业机械令牌，零外部 CDN（PRV-01）。
@@ -68,7 +68,7 @@
 
 按 [AGENTS.md](../../AGENTS.md)「桌面端与 Web 端平行同步开发」（2026-12-01 项目所有者定），两端的功能、操作逻辑与 UI 设计风格必须一致；只有平台特有的部分允许不同，其余差异须项目所有者主动允许，并记在下表：
 
-| 维度 | 桌面端（`spektrum-desktop`） | Web 端（`web/`） | 性质 |
+| 维度 | 桌面端（`komo-desktop`） | Web 端（`web/`） | 性质 |
 |---|---|---|---|
 | **画布缩放与平移** | `适应`（锁定居中） / `100%` 及最高 800% 连续自由缩放（鼠标滚轮 / 触控板捏合 / `⌘+`/`⌘-` / `Z` 以光标或中心为锚点，放大超视口时抓手平移，≥95% 自动切 1:1 局部渲染） | 同左（鼠标离散滚轮直接缩放、触控板捏合与 `Ctrl/⌘+滚轮` 缩放、Safari 走 `gesture*` 事件），自由倍率时页头显示当前百分比 | 一致 |
 | **文件与文件夹访问** | 系统多选文件/文件夹对话框；支持多文件拖入队列与目录扫描；导出自动记住上次导出目录；底部为纯粹横向照片条（含进度、名称/时间排序与合并同名 RAW+JPG） | File System Access API 或多文件/文件夹选择；支持多文件/文件夹拖入队列；底部同左（额外显示目录可写 / 只读标识） | 平台特有（底层文件 API 不同，操作逻辑一致） |

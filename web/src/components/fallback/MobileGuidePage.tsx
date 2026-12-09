@@ -31,7 +31,7 @@ export function MobileGuidePage({
           <div className="flex items-center gap-2">
             <BrandIcon size={24} className="rounded-[4.5px]" />
             <span className="text-sm font-semibold tracking-[-0.01em] text-studio-fg">
-              Spektrum
+              Komo
             </span>
           </div>
 

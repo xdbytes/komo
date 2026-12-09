@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
 /**
- * 工业机械仪器基础 UI 原语（1:1 对齐 crates/spektrum-desktop/src/ui/）。
+ * 工业机械仪器基础 UI 原语（1:1 对齐 crates/komo-desktop/src/ui/）。
  * 严禁散落硬编码 hex / rgb / hsl 色值；全部材质、CNC 刻槽与颜色经由 tokens.css 解析。
  */
 
@@ -235,7 +235,7 @@ export function PillSwitch<T extends string>({
 }
 
 /**
- * 精密机械推子滑块（1:1 对齐 crates/spektrum-desktop/src/ui/slider.rs）：
+ * 精密机械推子滑块（1:1 对齐 crates/komo-desktop/src/ui/slider.rs）：
  * - 纯中性 4.5 px CNC 深凹槽直轨（2 px 圆角 + 上暗下亮内倒角），无彩色渐变；
  * - 垂直基准刻线 + 基准到当前值的单色中性偏移段（银白 #3D3D3D / 暗钛 #A3A3A3）；
  * - 13 × 19 px 立式小圆角矩形机械推子帽（3 px 圆角 + 顶高光 + 细框 + 1 px 短影），

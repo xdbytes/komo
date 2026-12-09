@@ -172,7 +172,7 @@ export function NoWebGpuGallery({
           <div className="flex items-center gap-2">
             <BrandIcon size={22} className="rounded-[4px]" />
             <span className="text-sm font-semibold tracking-[-0.01em] text-studio-fg">
-              Spektrum
+              Komo
             </span>
             <GlassBadge>{t('web.privacy_local_badge')}</GlassBadge>
           </div>

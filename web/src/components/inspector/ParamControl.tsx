@@ -4,7 +4,7 @@ import { formatParam, parseParam, snapParam } from '../../utils/format';
 import { StudioSlider } from '../ui/Glass';
 
 /**
- * 精密机械参数控件（1:1 对齐 crates/spektrum-desktop/src/editor/param.rs）：
+ * 精密机械参数控件（1:1 对齐 crates/komo-desktop/src/editor/param.rs）：
  * - 纯中性 CNC 深凹槽直轨 + 13 × 19 px 矩形机械推子帽（偏离基准时准星变正红）；
  * - 彻底移除彩色渐变轨道，CMY 仅保留标签前 5.5 px 低饱和光学滤片圆点；
  * - 等宽右对齐数值框嵌入浅凹槽，偏离基准时变为正红并伴随标题旁 4 px 红点；双击复位。

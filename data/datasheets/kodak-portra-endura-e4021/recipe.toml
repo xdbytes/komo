@@ -1,5 +1,5 @@
 # 数字化配方：Kodak Professional Portra Endura 相纸技术数据（E-4021，2008 年 9 月，D-33、D-34）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-portra-endura-e4021/recipe.toml <e4021.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-portra-endura-e4021/recipe.toml <e4021.pdf> --check <目录>
 
 [source]
 id = "kodak-portra-endura-e4021"
@@ -11,7 +11,7 @@ url = "https://125px.com/docs/paper/kodak/e4021.pdf"
 sha256 = "04691bc324f050cd27933e255aca072c37249cfd733b3c57be5fd156675c2610"
 retrieved = "2026-11-24"
 copyright = "© Eastman Kodak Company, 2008"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "2026-11-24 M4 开工前观感实验后定为默认相纸（决定记录 D-34）。",
     "第 7 页特性曲线横轴刻度用横杠写法（3.0 上加横杠是 −3.0），用 misprints 换成负数；图框中间刻度画偏 0.5–1.2 点，排除后按左右框边（−3.0、0.0）定标；三条曲线各由 19 段首尾相接且互相交叉的短线画出，用 join_by_draw_order 按绘图指令顺序拼接（D-33）。",

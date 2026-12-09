@@ -2,7 +2,7 @@
 
 # 基础调参扩展与既有参数重构（方案 B+ · 调参体系定稿）专项开发方案
 
-> 状态：**全部决策已由项目所有者拍板确认（2026-11-30，基于 `HEAD a8bff19` 引擎与 Web 端现状）；同日按审计报告 [audits/2026-11-30-basic-adjustments-plan-audit.md](../audits/2026-11-30-basic-adjustments-plan-audit.md) 修订（项目所有者定“按推荐修订”）；阶段 1（书面规格与决策落档）已完成（2026-11-30，已落为决定记录 D-43，规格、需求、架构、界面规范、Web 计划已同步）；阶段 2（`spektrum-core` 引擎、新光晕目视核验与 `spektrum-digitize` 收口）已完成（2026-12-01）：项目所有者看实拍后把光晕的 $g_0$ 系数由 0.35 改为 **0.18**、$g_{\max}$ 由 2.60 改为 **1.30**，色彩深度 $C_0$ 维持 0.18（第 3.2、3.4 节的这几个数以胶片模型规格第 19.2、27.3 节为准）；阶段 3（桌面端与 Web 端界面同步）已完成（2026-12-01）：两端参数栏按第 5.1 节排布，Web 暗房换到编辑状态第 9 版、配方链接升第 2 版（旧链接按第 5.3 节迁移），新参数栏观感待项目所有者过目；阶段 4（性能基准、跨平台合规检查与收尾）已完成（2026-12-01）：60 Hz 硬底线全部通过，实测见 [`docs/measurements/2026-12-01-basic-adjustments-macos.md`](measurements/2026-12-01-basic-adjustments-macos.md) 与 D-43 补充。专项全部完成**。
+> 状态：**全部决策已由项目所有者拍板确认（2026-11-30，基于 `HEAD a8bff19` 引擎与 Web 端现状）；同日按审计报告 [audits/2026-11-30-basic-adjustments-plan-audit.md](../audits/2026-11-30-basic-adjustments-plan-audit.md) 修订（项目所有者定“按推荐修订”）；阶段 1（书面规格与决策落档）已完成（2026-11-30，已落为决定记录 D-43，规格、需求、架构、界面规范、Web 计划已同步）；阶段 2（`komo-core` 引擎、新光晕目视核验与 `komo-digitize` 收口）已完成（2026-12-01）：项目所有者看实拍后把光晕的 $g_0$ 系数由 0.35 改为 **0.18**、$g_{\max}$ 由 2.60 改为 **1.30**，色彩深度 $C_0$ 维持 0.18（第 3.2、3.4 节的这几个数以胶片模型规格第 19.2、27.3 节为准）；阶段 3（桌面端与 Web 端界面同步）已完成（2026-12-01）：两端参数栏按第 5.1 节排布，Web 暗房换到编辑状态第 9 版、配方链接升第 2 版（旧链接按第 5.3 节迁移），新参数栏观感待项目所有者过目；阶段 4（性能基准、跨平台合规检查与收尾）已完成（2026-12-01）：60 Hz 硬底线全部通过，实测见 [`docs/measurements/2026-12-01-basic-adjustments-macos.md`](measurements/2026-12-01-basic-adjustments-macos.md) 与 D-43 补充。专项全部完成**。
 >
 > 修订要点（括号里是审计条目号）：光晕源改为每张照片算一次的“两组统计”，先逐组取阈值再扩散，小亮点不再丢（第 1 条）；光晕只加溢出部分，大面积均匀区颜色不变（第 2 条）；色温两侧互逆、都走普朗克轨迹的暖端并锚定 D65（第 3、11 条）；白平衡挪到输入转换之后的取舍写明，改为“修订 D-29”（第 4 条）；反转片影调统一 d 的定义（第 5 条）；Web 配方链接按 `v` 区分新旧（第 6 条）；Oklab $M_2$ 的 a、b 两行调成行和为 0（第 7 条）；光晕低频图缓存覆盖整幅模式（第 8 条）；补齐文档与改动清单（第 9 条）；性能门禁按 D-40（第 10 条）。RAW 过曝高光在改色温时随之染色（审计第三节第 3 项没有推荐项），按原方案保留，记为已知的不足（1.2 节第 11 项）。
 >
@@ -16,7 +16,7 @@
 
 ### 1.1 背景与目标
 
-经过 M4–M5、胶片库扩容（[D-39](decisions.md#d-39-引擎扩展支持彩色正片反转片黑白胶片相纸与胶片库扩容)）、成片质量四阶段升级（[D-41](decisions.md#d-41-成片质量与美观性四阶段优化升级总方案)）及 Web 端开源暗房落地（[D-42](decisions.md#d-42-web-端完整开源架构双-worker-隔离强-seo-静态站点与-w0-验证闸门)）后，Spektrum 已拥有 34 款经三层校验的胶片/介质、4 条完备渲染路径与桌面/Web 双端暗房。结合真实修图体验审视，现有参数体系存在两类核心短板：
+经过 M4–M5、胶片库扩容（[D-39](decisions.md#d-39-引擎扩展支持彩色正片反转片黑白胶片相纸与胶片库扩容)）、成片质量四阶段升级（[D-41](decisions.md#d-41-成片质量与美观性四阶段优化升级总方案)）及 Web 端开源暗房落地（[D-42](decisions.md#d-42-web-端完整开源架构双-worker-隔离强-seo-静态站点与-w0-验证闸门)）后，Komo 已拥有 34 款经三层校验的胶片/介质、4 条完备渲染路径与桌面/Web 双端暗房。结合真实修图体验审视，现有参数体系存在两类核心短板：
 
 1. **缺少常用基础影调与色彩抓手**：缺少连续直觉的入片前**色温 / 色调**、大光比**反差 / 高光 / 阴影**，以及独立于化学耦合之外的**色彩 / 色彩深度**调节；
 2. **部分既有参数与新体系重叠或体验不佳**：
@@ -39,7 +39,7 @@
 | 7 | 黑白负片开放范围 | 新增项**仅开放 `高光` 与 `阴影`**（作用在黑白相纸曝光轴 `u`，严格逐位 `R = G = B`）；`反差` 仍由物理 00–5 号 `bw_grade` 承担，`色温 / 色调 / 色彩 / 色彩深度` 隐藏且忽略（原值保留，切回彩色无损恢复）；光晕保留单色输出 | 协调 `D-39` 阶段 3 |
 | 8 | 存档结构与旧版迁移（`format = 9`） | `EditState` 升至 **`format = 9`**：`[film]` 新增 `temperature`、`tint`，移除 `light`、`dir`，`halation` 改为 `0–100`（默认 `25`）；新开 **`[tone]`** 节放 5 项影调色彩；读取 `format = 1..=8` 旧文件时通过 `migrate_8_to_9` **静默移除旧 `light` / `dir`** 并将旧 `halation` 倍率按 `×25` 换算至 `[0, 100]` | 扩展 `docs/architecture.md` 第 3 节 |
 | 9 | 面板分组顺序与交互约定 | 按**修图高频优先**排布：**预设 → 负片/正片/黑白负片（含曝光/色温/色调/光晕/颗粒）→ 影调与色彩 → 印放**；`高光 / 阴影` 左暗右亮；预设与剪贴板默认应用全部新参数（仅保留各自 `film.exposure`）；「全部复位」恢复默认值并保留测光基准曝光；按住 `\` 原图对比仍只匹配负片曝光 | 延续 `D-37` |
-| 10 | 金样图刷新与双端同步范围 | 因光晕优化属有意改善画质，按 `QA-04` **刷新受影响的 16 张胶片金样图**（其余 16 张输入/显示/导出金样图零变化）；**同步更新桌面端（`spektrum-desktop`）与 Web 端（`spektrum-web-render` + `web/` 面板、URL Hash 配方与双语/SEO 文案）** | 遵循 `QA-04`、补充 `D-42` |
+| 10 | 金样图刷新与双端同步范围 | 因光晕优化属有意改善画质，按 `QA-04` **刷新受影响的 16 张胶片金样图**（其余 16 张输入/显示/导出金样图零变化）；**同步更新桌面端（`komo-desktop`）与 Web 端（`komo-web-render` + `web/` 面板、URL Hash 配方与双语/SEO 文案）** | 遵循 `QA-04`、补充 `D-42` |
 | 11 | 白平衡的位置与 RAW 过曝高光 | 色温 / 色调是输入转换**之后**、在已按拍摄白平衡校正过的工作空间上做的相对 Bradford 色适应，拖动不重跑输入转换（D-29 当初不做白平衡滑块，正是因为 RAW 白平衡在输入转换里、缩小之前，改它要重跑）。代价：RAW 三通道都饱和、经高光恢复成中性白的地方会随色温染色（和 JPEG 一样）；**记为已知的不足**，需要时再考虑对高光恢复过的像素把 $M_{\text{WB}}$ 渐变到恒等 | 修订 `D-29`、胶片模型规格第 3.4 节 |
 
 ### 1.3 架构、精度、性能与合规红线
@@ -52,7 +52,7 @@
    - 拖动 `[tone]` 5 项或 `[print]` 参数：**100% 命中 `NegativeStage` 缓存**，只跑 `PrintStage` + `DisplayEncoder`；
    - 拖动 `[film] temperature / tint / halation`：**不击穿 `InputTransform` 缓存、不重建光晕统计**，画幅与像素尺度 `pt` 不变、命中 Phase 4A 预烘焙颗粒纹理池；拖 `halation` 时光晕低频图 $H$ 命中缓存（$H$ 不含强度，整幅模式也用这份缓存，第 4.1 节改调度），只改叠加增益；拖 `temperature / tint` 时 `l1_linear` 多 3 次 `dot`，光晕图在 ≤ 512 px 网格上重算（两组 L1 + ψ + 三级高斯）；
    - **门禁是 60 Hz 硬底线**：引擎 ≤ 14 ms、预览链路 p95 ≤ 16 ms，45 MP 出图 ≤ 2 s；120 Hz 加分线（引擎约 7 ms、预览链路 p95 ≤ 8 ms）只记录、不阻塞（D-40 第 2 条）。打开照片时多出的光晕统计耗时单独记录。
-3. **洁净室与跨端共用（底线 1、底线 3、[D-38](decisions.md#d-38-移动端双轨制ios--鸿蒙--安卓架构纯-c-abi零拷贝上屏与合规代号)）**：全部公式依据公开标准与论文（Robertson 1968、ICC.1:2022 Bradford、Ottosson 2020 Oklab，其 $M_2$ 的 a、b 两行调成行和为 0，第 3.4 节）及本文自研解析软阈值与两组统计，**零新增第三方依赖**，保持 `spektrum-core` 纯宽松许可并通过 `deny-core.toml` 与 `aarch64-apple-ios` clippy 检查。
+3. **洁净室与跨端共用（底线 1、底线 3、[D-38](decisions.md#d-38-移动端双轨制ios--鸿蒙--安卓架构纯-c-abi零拷贝上屏与合规代号)）**：全部公式依据公开标准与论文（Robertson 1968、ICC.1:2022 Bradford、Ottosson 2020 Oklab，其 $M_2$ 的 a、b 两行调成行和为 0，第 3.4 节）及本文自研解析软阈值与两组统计，**零新增第三方依赖**，保持 `komo-core` 纯宽松许可并通过 `deny-core.toml` 与 `aarch64-apple-ios` clippy 检查。
 
 ---
 
@@ -112,7 +112,7 @@ color_depth = 0.0
 ```
 
 - **`migrate_8_to_9(&mut table)` 迁移规则（对 `format < 9` 执行）**：
-  1. 在 `[film]` 表中若存在旧键 `light` 或 `dir`，静默移除（避免 `deny_unknown_fields` 报错，实现 v1–v8 `.spektrum` 与预设文件无痛打开）；
+  1. 在 `[film]` 表中若存在旧键 `light` 或 `dir`，静默移除（避免 `deny_unknown_fields` 报错，实现 v1–v8 `.komo` 与预设文件无痛打开）；
   2. 在 `[film]` 表中若存在旧版 `halation`（v3–v8 倍率制浮点数，原范围 `[0.0, 5.0]`、默认 `1.0`），校验其为有限非负数（`<= 5.0`）后按 `(old * 25.0).clamp(0.0, 100.0)` 换算为新版 `0–100` 刻度（旧 `0.0 → 0.0`、旧默认 `1.0 → 25.0`、旧上限 `2.0 → 50.0`）；若原文件缺失 `halation`（v1–v2）则由 `Film::default()` 自动赋 `25.0`；
   3. 缺失的 `temperature`、`tint` 与整个 `[tone]` 节自动取 `0.0` 默认值；
   4. 读 `format = 9` 文件时仍严格执行 `#[serde(deny_unknown_fields)]`，拒绝 `light` / `dir` 等已废弃键。
@@ -291,7 +291,7 @@ color_depth = 0.0
 
 ## 4. 引擎、着色器、缓存与开发工具改造清单
 
-### 4.1 核心引擎（`crates/spektrum-core`）
+### 4.1 核心引擎（`crates/komo-core`）
 
 | 文件 | 具体改造内容 |
 |---|---|
@@ -304,24 +304,24 @@ color_depth = 0.0
 | `src/film/scene_light.rs` & `mod.rs` | **删除 `scene_light.rs`** 及 `SceneLight` 全部公开导出。 |
 | `src/film/model.rs` & `bw.rs` | ① `ExposureTables` 简化为单标定光源曝光表（去除 5 光源 `OnceLock` 数组与 `scene_illumination` 错配逻辑，保留胶片包自身 `illuminant` 标定）；② `OpticalPrint` 新增 `mid_log_h: [f64; 3]`（建表期即 `printed_mid + balance`）。 |
 | `src/film/spatial.rs` & `spatial.wgsl` | 新增 `halation_source(v)`（ψ）与跨卷增益映射 `halation_gain(halation_ui, halation_weight_r)`；删除只给光晕用的 `downsample_area` / `downsample_area_rgb`。 |
-| `src/film/reference.rs` | ① `FilmParams` 移除 `light`、`dir`，新增 7 项参数并更新 `halation` 默认 `25.0`；`spektrum-digitize` 与引擎单测要做无 DIR 对照，DIR 开关做成 `pub` + `#[doc(hidden)]`（`pub(crate)` 跨 crate 用不了），正式链路恒定 `1.0`；② 实现 `white_balance_matrix(temp, tint)`（第 3.1 节）、两组统计的光晕源与只加溢出叠回、`tone_shape_3` / `tone_shape_1`、`reversal_tone`（统一 $d$）、`oklab_color_adjust`（调整后的 $M_2$）；③ `trace_negative_image` 改为接收光晕统计（测试里传入像素即原图时由它按同一定义自算）；④ 接入全部 4 条路径与单像素 `trace`。 |
+| `src/film/reference.rs` | ① `FilmParams` 移除 `light`、`dir`，新增 7 项参数并更新 `halation` 默认 `25.0`；`komo-digitize` 与引擎单测要做无 DIR 对照，DIR 开关做成 `pub` + `#[doc(hidden)]`（`pub(crate)` 跨 crate 用不了），正式链路恒定 `1.0`；② 实现 `white_balance_matrix(temp, tint)`（第 3.1 节）、两组统计的光晕源与只加溢出叠回、`tone_shape_3` / `tone_shape_1`、`reversal_tone`（统一 $d$）、`oklab_color_adjust`（调整后的 $M_2$）；③ `trace_negative_image` 改为接收光晕统计（测试里传入像素即原图时由它按同一定义自算）；④ 接入全部 4 条路径与单像素 `trace`。 |
 | `src/film/negative.wgsl` & `probe_negative.wgsl` | ① `NegativeParams` 新增 `wb_rows: array<vec4<f32>, 3>`（`wb_rows[0].w > 0.5` 旁路开关）；② `l1_linear` 与探针条件应用 `apply_wb(x)`；③ 新入口 `halation_source`（读两张统计 → L1 → ψ → `hal.out`）；④ `scatter_blend_c0` 改为 `e = e + params.hal_weight.xyz * max(hal - psi(e.x), 0.0)`（`.xyz` 存 `g(u) * c_ref`）；⑤ `develop` 固定按 `1.0` 运行 DIR（不再读用户 `dir` 滑块，探针仍可校验）。 |
 | `src/film/print.wgsl` & `probe_print.wgsl` | `PrintParams` 扩展 3 个 `vec4`（`tone_mid`、`tone_hs`、`tone_flags`，共 192 B）；实现 `tone_shape_3`、`tone_shape_1`、`reversal_tone`、`apply_oklab_color`，接入 4 条路径并补齐探针。 |
 | `src/film/gpu.rs` | ① 同步更新 `NEGATIVE_PARAMS_SIZE`（176 → 224 B）/ `PRINT_PARAMS_SIZE`（144 → 192 B）；② **`HalCacheKey` 移除 `light`、新增 `temperature_bits` / `tint_bits` 与照片代号**（保留 `bw_filter`，不含 `halation` 值本身）；③ 光晕图在所有模式都由 `halation_source` + `record_halation_blur` 算（`hal.out → blur → hal.out` 或外部缓存纹理），删去 `apply_region` 里从 `e_tex` 缩小的分支与 `build_halation_map` 的 L1 分支；④ `print_params_bytes` 填充 4 条路径新参数（含底片直扫动态黑点补偿）。 |
 | `src/film/tests/`、`src/chain/tests.rs`、`src/schedule/tests.rs` | 清理 `SceneLight` 测试，补充第 6.2 节的全部新测试与 GPU 逐级对比，并刷新 16 张受光晕优化影响的胶片金样图。 |
 
-### 4.2 开发校验工具（`crates/spektrum-digitize`）
+### 4.2 开发校验工具（`crates/komo-digitize`）
 
 - `src/chain/light.rs` 删除，`src/chain/bw.rs` 的 `bw_scene_light` 删除（`data/validation/chain.toml` 重新生成）；
 - 用到 `FilmParams.dir` / `light` 的地方同步改：`src/chain/mtf.rs`（`engine_mtf` 用标准 DIR）、`src/chain/grain.rs` 与 `src/chain/mod.rs` 的 `direct_scan_shadow_grain`（原来显式 `dir: 0.0`，改用第 4.1 节的 `#[doc(hidden)]` DIR 开关）、`src/chain/samples.rs`、`src/chain/bw.rs`（`develop_uniform_patch` 的 DIR 参数）。
 
-> **移动端（D-38）边界核查**：零新增第三方依赖，`EditState` v9 迁移与全部新参数元规格共享于 `spektrum-core`，光晕统计随 `release_caches` 释放，`trim_caches` 机制不变，同步验证 `aarch64-apple-ios` 编译；iOS 的浮点输入走 `input_transform_float.wgsl` 的统计入口。
+> **移动端（D-38）边界核查**：零新增第三方依赖，`EditState` v9 迁移与全部新参数元规格共享于 `komo-core`，光晕统计随 `release_caches` 释放，`trim_caches` 机制不变，同步验证 `aarch64-apple-ios` 编译；iOS 的浮点输入走 `input_transform_float.wgsl` 的统计入口。
 
 ---
 
 ## 5. 桌面端与 Web 端界面、交互及配方同步方案
 
-桌面端（`crates/spektrum-desktop`）与 Web 端（`crates/spektrum-web-render` + `web/`）严格保持**同一套参数顺序、刻度范围、视觉微渐变语义与双语文案**，遵循 [docs/design/desktop-ui.md](design/desktop-ui.md)。
+桌面端（`crates/komo-desktop`）与 Web 端（`crates/komo-web-render` + `web/`）严格保持**同一套参数顺序、刻度范围、视觉微渐变语义与双语文案**，遵循 [docs/design/desktop-ui.md](design/desktop-ui.md)。
 
 ### 5.1 右侧「参数工坊」统一排布（按修图高频优先，4 种模式）
 
@@ -352,7 +352,7 @@ color_depth = 0.0
    - 黑白负片：`纸面` → `印放曝光`（亮—暗）→ `反差号数`（00–5，软—硬）
    - 彩色正片（反转片）：维持 D-39 收起卡片与「正片直扫」说明
 
-### 5.2 桌面端（`crates/spektrum-desktop`）改造要点
+### 5.2 桌面端（`crates/komo-desktop`）改造要点
 
 - `src/theme.rs`：新增色温（冷蓝—暖琥珀）与色调（偏绿—偏品）低饱和轨道微渐变令牌（兼顾浅色与深色主题对比度）；
 - `src/editor/param.rs` & `src/editor/mod.rs`：
@@ -362,9 +362,9 @@ color_depth = 0.0
   - 「全部复位」归零新增 7 项、`halation` 归 `25`、`grain` 归 `1.0` 且保留测光基准曝光；按住 `\` 原图对比仅匹配 `film.exposure`；左侧实时缩略图自动同步新参数；
 - `locales/app.yml`：删除 `inspector` 下的 `light`、`light_tooltip`、`light_matched_label`、`light_matched_value`、`light_matched`、`light_d55`、`light_d65`、`light_3200_label`、`light_3200`、`light_a`（以及其余以 `light_` 开头的场景光源键）、`dir`、`dir_strength`、`dir_tooltip`、`bw_adjacency`、`bw_adjacency_strength`（**不要按 `inspector.dir*` 通配**：会连 `direct_neg_scan*`、`direct_scan_badge` 一起删）；补齐新参数标签、读屏全称、两端方向标注与悬停解释，通过 `src/locale/tests.rs` 完整性校验。
 
-### 5.3 Web 端（`crates/spektrum-web-render` + `web/`）改造要点
+### 5.3 Web 端（`crates/komo-web-render` + `web/`）改造要点
 
-- `crates/spektrum-web-render/src/protocol.rs`、`web.rs`、`golden.rs`：
+- `crates/komo-web-render/src/protocol.rs`、`web.rs`、`golden.rs`：
   - 导出完整 `ParamSpecs`（`negativeExposure`、`wb`、`halation`、`grain`、`tone`、`colorDepth`、`printExposure`、`filter`、`grade`；原 `effect` 去掉），适配 `EditState format = 9` 与新版光晕金样图校验；
 - `web/src/engine/types.ts` & `web/src/App.tsx`：
   - 同步 `EditState`、`ParamSpecs` 与参数派发路径（移除 `film.light`、`film.dir`，新增 7 项，更新默认 `halation = 25`）；
@@ -387,13 +387,13 @@ color_depth = 0.0
    - 更新 `docs/specs/film-model.md`：删除第 4.5 节场景光源，改写第 3.4 节（白平衡改为输入转换之后的相对色适应，第 3.1 节的取舍与已知的不足），删去第 18.3 节场景光源校验，修订第 19.2 节（两组统计、ψ、只加溢出、跨卷增益），更新第 19.3 / 24.2 节 DIR 恒定 `1.0` 说明，更新第 7 节性能账，新增第 27 节 7 项基础参数公式与精度表；
    - 更新 `docs/specs/input-transform.md`（升 v7，新增第 3.4 节 `halation_stats`）与 `docs/specs/film-data.md`（新增第 5.7 节 `EditState format = 9` 及 `migrate_8_to_9` 规则）；
    - 更新 `docs/decisions.md`（新增 **`D-43`**，标注**修订** `D-29`（推翻“不做白平衡滑块”及其补充里的“RAW 白平衡滑块仍不做”）、修订 `D-28` 补充、修订 `D-35`（光晕不再用能量守恒式，改为只加溢出）、补充 `D-39` / `D-42`）、`docs/product/requirements.md`（修订 `SIM-03` / `SIM-04` / `WEB-03`）、`docs/architecture.md`（同步 `EditState` v9、光晕统计与面板排布）、`docs/design/desktop-ui.md`（第 52–54 行参数栏的场景光源、DIR、黑白邻接效应与新分组）、`docs/web-plan.md`（`format = 8`、场景光源 5 档等处）、`AGENTS.md`（目录表 `film` 一栏的“场景光源”）。
-2. **阶段 2 · `spektrum-core` 引擎、新光晕目视核验与 `spektrum-digitize` 收口**：
+2. **阶段 2 · `komo-core` 引擎、新光晕目视核验与 `komo-digitize` 收口**：
    - 落地 `edit` v9 + `migrate_8_to_9`、删除 `SceneLight`、下沉 `DIR` 恒定 `1.0`、输入转换的 `halation_stats`、调度改为所有模式共用光晕统计与光晕图缓存、新光晕与 7 项新参数的 f64 参考 + WGSL + GPU 管线 + 探针；
-   - 使用真实 RAW（逆光/夜景含远处小灯点/人像含过曝 1–2 档）、大面积白墙或阴天天空与 8 位 JPEG 实测验证新光晕常量（默认克制、拉高明显、肤色零发雾、大片亮处不变色、VISION3 500T 默认干净且可拉出明显红晕）以及色彩深度的 $C_0$；对照图按 `bench-out/` 惯例给项目所有者看，确认后按 `QA-04` 执行 `cargo update-golden` 仅刷新受影响的 16 张胶片金样图并重跑 `spektrum-digitize chain-check` 更新 `data/validation/chain.toml`；
+   - 使用真实 RAW（逆光/夜景含远处小灯点/人像含过曝 1–2 档）、大面积白墙或阴天天空与 8 位 JPEG 实测验证新光晕常量（默认克制、拉高明显、肤色零发雾、大片亮处不变色、VISION3 500T 默认干净且可拉出明显红晕）以及色彩深度的 $C_0$；对照图按 `bench-out/` 惯例给项目所有者看，确认后按 `QA-04` 执行 `cargo update-golden` 仅刷新受影响的 16 张胶片金样图并重跑 `komo-digitize chain-check` 更新 `data/validation/chain.toml`；
    - 双后端（macOS Metal + Linux Docker lavapipe）逐级探针与全量单测全绿。
-3. **阶段 3 · 桌面端（`spektrum-desktop`）与 Web 端（`spektrum-web-render` + `web/`）同步落地**：
+3. **阶段 3 · 桌面端（`komo-desktop`）与 Web 端（`komo-web-render` + `web/`）同步落地**：
    - 桌面端：完成 `theme.rs` 微渐变令牌、`editor/param.rs`、`editor/mod.rs` 新排布与 `locales/app.yml` 双语；
-   - Web 端：完成 `spektrum-web-render` WASM 协议适配、`web/` 面板/类型/URL 配方 v1 → v2 兼容/双语/SEO 静态页构建与验证；
+   - Web 端：完成 `komo-web-render` WASM 协议适配、`web/` 面板/类型/URL 配方 v1 → v2 兼容/双语/SEO 静态页构建与验证；
    - 端到端核查预设保存/加载、v1–v8 历史文件迁移、剪贴板粘贴、撤销重做、100% 缩放拖动色温/光晕无接缝、黑白逐位灰度输出。
 4. **阶段 4 · 性能基准、跨平台合规检查与自动提交**：
    - 跑全套提交前门禁 + M1 Pro 预览基准测试（`--target print`、`--target negative` 与 `--target pan`），另记打开 2400 万 / 4500 万像素照片时光晕统计的耗时，归档至 `docs/measurements/`；
@@ -410,5 +410,5 @@ color_depth = 0.0
 | **影调与色彩** | ① `tone_shape` 全域严格单调、中灰零偏移且 $C^2$ 光滑；② 反转片路径连续：高光、阴影非零时，反差 `±1` 对 `0` 的输出差随反差趋于 0（饱和红、天蓝、肤色三色块）；③ Oklab（调整后的 $M_2$）中性灰经任意 `saturation` / `color_depth` 严格保持 `R = G = B`（`< 1e-12`），浅肤色压深 `< 0.05` 档、色彩深度零溢色；④ 黑白模式在任意非零色彩参数 + 非零高光/阴影/光晕下严格逐位 `R = G = B`。 |
 | **GPU vs f64 逐级对比（QA-01 / QA-02）** | 4 条路径各自构造极端非零组合（含新光晕高值如 `halation = 80` + 7 项非零组合），GPU 对 f64 参考全链误差 **≤ 1 个 10 位码值**（目标实测 `< 0.05` 码值），覆盖 Metal 与 Linux lavapipe 双后端。 |
 | **缓存、分块零接缝与旧版迁移（D-15 / D-21）** | ① 拖 `[tone]` 5 项时 `Pipeline::cache_hits` 递增（100% 命中 `NegativeStage` 缓存）；② 拖 `halation`（非 0 之间）时整幅模式与 100% 视口 / 分块都命中 `HalCacheKey`（不重算统计后的 L1 与光晕卷积）；③ 拖 `temperature` / `tint` 时 `StageCacheKey::Film` 与 `HalCacheKey` 正确失效重算，光晕统计不重建；整幅、100% 局部视口、降分辨率拖动与 `render_tiled` 分块用同一张光晕图，拼接零接缝（≤ 0.1%）；④ `EditState` v1–v8 历史样本（含 `light`、`dir` 与旧倍率 `halation`）无损迁移至 v9、`FORMAT_9_SAMPLE` 逐字通过；Web `recipeHash`：`v: 1` 旧链接（含 `l`、`d`、`h`）按旧规则解出且通过引擎 `validateState`，`v: 2` 往返一致。 |
-| **工具链、Web 端与许可门禁** | `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（Metal + Docker lavapipe）、`cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings`、双 `cargo deny`、以及 `web/` 类型检查/单测/静态预渲染构建全部通过。 |
+| **工具链、Web 端与许可门禁** | `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`（Metal + Docker lavapipe）、`cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings`、双 `cargo deny`、以及 `web/` 类型检查/单测/静态预渲染构建全部通过。 |
 | **性能验收（D-40 / PERF-01 / PERF-03）** | **门禁**：M1 Pro 2560×1600 `--bench` 拖负片/色温/光晕与拖印放/影调，引擎 p95 ≤ 14 ms、预览链路 p95 ≤ 16 ms（60 Hz 硬底线）；45 MP 分块出图 `≤ 2 s`；内存零泄漏。**只记录**：120 Hz 加分线（引擎约 7 ms、预览链路 p95 ≤ 8 ms）的实测，以及打开 2400 万 / 4500 万像素照片时光晕统计的耗时。 |

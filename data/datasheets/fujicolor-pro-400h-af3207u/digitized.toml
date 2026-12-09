@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "fujicolor-pro-400h-af3207u"
@@ -13,7 +13,7 @@ url = "https://125px.com/docs/film/fuji/2005_data_guide.pdf"
 sha256 = "64c6455651b9f13f5cd190219e4928d1fdf13ecf33859c4691d830bced8d3d36"
 retrieved = "2026-11-24"
 copyright = "© Fuji Photo Film Co., Ltd."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["选用 2005-07 专业数据手册 AF3-207U（与 2005-01 单行本 AF3-176E 交叉核对一致）：富士将 PRO 400H（及 PRO 800Z）特性曲线画在与 PRO 160S 相同的 −2.05 附近而非 ISO 400 的绝对 −2.50，属相对曝光横轴（标为 relative_log_exposure）。", "光谱感光度含第四青感捐助层（虚线，峰约 518 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）；受第四感层与层间抑制影响，单色感光度红层平衡偏差为 0.24 lg（AF3-176E 为 0.21 lg），引擎曝光表各层独立归一仅用光谱形状。", "染料光谱密度只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "本页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，Sample Density: 1.0 above minimum density）。"]
 
 [[figure]]

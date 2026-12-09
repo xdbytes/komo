@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "fujicolor-pro-160c-af3175e"
@@ -13,8 +13,8 @@ url = "https://125px.com/docs/film/fuji/pro_160c_datasheet.pdf"
 sha256 = "885baa2dece1ffde96f19b1b275288d828eaa0f762130878632e207d4afba393"
 retrieved = "2026-11-26"
 copyright = "© Fuji Photo Film Co., Ltd."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
-notes = ["富士官网已下架，取自 125px.com 的副本（专项方案 2.4.3）。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。", "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）都是 PDF 矢量路径，版式和 Pro 160S（AF3-174E）一样；刻度数字转成了曲线轮廓（没有 PDF 文字），各轴按网格线最小二乘定标（spektrum-digitize dump --lines 逐条列出网格线），框两边的数值由此算出写进 bounds，网格线残差 ≤ 0.44 点。", "光谱感光度（图 20）含第四青感捐助层（虚线，峰约 519 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴是相对对数感光度（每格 1.0，全高 3.0），判据是 D-min 以上 1.0（图里的 “Density: 1.0 above D-min.”）。", "染料光谱密度（图 22）只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "第 7 页：Diffuse RMS Granularity Value = 3*（48 μm 孔径，D-min 以上 +1.0）。"]
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["富士官网已下架，取自 125px.com 的副本（专项方案 2.4.3）。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。", "第 8 页四张图（特性曲线、光谱感光度、MTF、染料光谱密度）都是 PDF 矢量路径，版式和 Pro 160S（AF3-174E）一样；刻度数字转成了曲线轮廓（没有 PDF 文字），各轴按网格线最小二乘定标（komo-digitize dump --lines 逐条列出网格线），框两边的数值由此算出写进 bounds，网格线残差 ≤ 0.44 点。", "光谱感光度（图 20）含第四青感捐助层（虚线，峰约 519 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴是相对对数感光度（每格 1.0，全高 3.0），判据是 D-min 以上 1.0（图里的 “Density: 1.0 above D-min.”）。", "染料光谱密度（图 22）只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。", "第 7 页：Diffuse RMS Granularity Value = 3*（48 μm 孔径，D-min 以上 +1.0）。"]
 
 [[figure]]
 id = "characteristic"

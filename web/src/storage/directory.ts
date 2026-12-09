@@ -1,9 +1,9 @@
 /**
- * 本地目录照片工作流与 `.spektrum` 参数附属文件读写层（D-18 / UX-07 / WEB-03）：
+ * 本地目录照片工作流与 `.komo` 参数附属文件读写层（D-18 / UX-07 / WEB-03）：
  * - Chrome / Edge 优先用 File System Access API `showDirectoryPicker({ mode: 'readwrite' })`；
  *   若用户拒绝写权限或处于只读目录，优雅降级只读模式并自动退回 IndexedDB 按轻量指纹存取参数；
  * - Safari / Firefox 降级 `<input webkitdirectory multiple>` 与拖拽文件夹 `webkitGetAsEntry()` 递归展开；
- * - 严格遵守 D-18：同目录旁写文件名为 `<完整文件名>.spektrum`（如 `IMG_0001.CR3.spektrum`）。
+ * - 严格遵守 D-18：同目录旁写文件名为 `<完整文件名>.komo`（如 `IMG_0001.CR3.komo`）。
  */
 
 export const SUPPORTED_PHOTO_EXTENSIONS = new Set([
@@ -33,7 +33,7 @@ export function isSupportedPhotoFileName(fileName: string): boolean {
 }
 
 export function sidecarFileNameFor(photoFileName: string): string {
-  return `${photoFileName}.spektrum`;
+  return `${photoFileName}.komo`;
 }
 
 // ── File System Access API 最小类型声明（不引入额外 @types 包，保持零新依赖） ──
@@ -105,7 +105,7 @@ export async function pickExportFileHandle(
 export interface DirectoryPhotoItem {
   file: File;
   hasSidecar: boolean;
-  /** File System Access API 打开时保留目录句柄，用于读写同目录 `.spektrum`。 */
+  /** File System Access API 打开时保留目录句柄，用于读写同目录 `.komo`。 */
   dirHandle?: FsDirectoryHandle;
 }
 
@@ -122,7 +122,7 @@ function sortNaturally(a: string, b: string): number {
 
 /**
  * 通过 `window.showDirectoryPicker` 打开本地文件夹：
- * 优先请求 `readwrite` 以便旁写 `.spektrum`；若被拒或不支持写权限，优雅降级只读模式。
+ * 优先请求 `readwrite` 以便旁写 `.komo`；若被拒或不支持写权限，优雅降级只读模式。
  */
 export async function openDirectoryWithFsAccess(): Promise<OpenedDirectoryResult | null> {
   const picker = (window as WindowWithFsAccess).showDirectoryPicker;
@@ -168,7 +168,7 @@ export async function openDirectoryWithFsAccess(): Promise<OpenedDirectoryResult
 
   for await (const [name, handle] of dirHandle.entries()) {
     if (handle.kind !== 'file') continue;
-    if (name.endsWith('.spektrum')) {
+    if (name.endsWith('.komo')) {
       sidecarNames.add(name);
     } else if (isSupportedPhotoFileName(name)) {
       photoHandles.push({ name, handle });
@@ -210,7 +210,7 @@ export function collectWebkitDirectoryFiles(files: File[]): OpenedDirectoryResul
     if (!rootName && rel.includes('/')) {
       rootName = rel.split('/')[0] ?? '';
     }
-    if (f.name.endsWith('.spektrum')) {
+    if (f.name.endsWith('.komo')) {
       sidecarPaths.add(rel);
     } else if (isSupportedPhotoFileName(f.name)) {
       photos.push(f);
@@ -222,7 +222,7 @@ export function collectWebkitDirectoryFiles(files: File[]): OpenedDirectoryResul
     const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
     return {
       file,
-      hasSidecar: sidecarPaths.has(`${rel}.spektrum`),
+      hasSidecar: sidecarPaths.has(`${rel}.komo`),
     };
   });
 
@@ -327,7 +327,7 @@ export async function collectDroppedPhotos(
   return { files: rawFiles, directoryName: null };
 }
 
-// ── 目录旁写/读取 `.spektrum` 参数附属文件 ────────────────────────────────────
+// ── 目录旁写/读取 `.komo` 参数附属文件 ────────────────────────────────────
 
 export async function readDirectorySidecar(
   dirHandle: FsDirectoryHandle,
@@ -366,7 +366,7 @@ export async function writeDirectorySidecar(
 }
 
 /**
- * 计算照片的轻量本地指纹（用于非目录或只读目录在 IndexedDB 保存/恢复 `.spektrum` 参数）：
+ * 计算照片的轻量本地指纹（用于非目录或只读目录在 IndexedDB 保存/恢复 `.komo` 参数）：
  * 混合文件名、文件字节数、最后修改时间与前 16 KiB 文件头 FNV-1a 64-bit 散列，毫秒级完成且不读整张 45 MP RAW。
  */
 export async function computePhotoFingerprint(file: File): Promise<string> {

@@ -14,10 +14,10 @@
 #
 # Cloudflare R2 自动更新源同步所需的 GitHub Repository Secrets（未配置时跳过同步，客户端自动回退 GitHub）：
 # - R2_ACCOUNT_ID                : Cloudflare Account ID
-# - R2_BUCKET                    : R2 存储桶名称（例如 `spektrum-updates`）
+# - R2_BUCKET                    : R2 存储桶名称（例如 `komo-updates`）
 # - R2_ACCESS_KEY_ID             : R2 API Token 的 Access Key ID（仅授予该桶的 Object Read & Write）
 # - R2_SECRET_ACCESS_KEY         : R2 API Token 的 Secret Access Key
-# - CF_ZONE_ID                   : （可选）`spektrum.cam` 的 Cloudflare Zone ID，用于发版后立即刷新清单边缘缓存
+# - CF_ZONE_ID                   : （可选）`komocam.com` 的 Cloudflare Zone ID，用于发版后立即刷新清单边缘缓存
 # - CF_CACHE_PURGE_TOKEN         : （可选）仅含 `Zone.Cache Purge` 权限的 Cloudflare API Token
 #
 # 第三方 Action 与 ci.yml 一致，全部钉在提交 SHA 上。
@@ -207,31 +207,31 @@ jobs:
 
           NOTES_FILE="$(mktemp)"
           {
-            echo "## Spektrum ${TAG}"
+            echo "## Komo ${TAG}"
             echo ""
             echo "### 下载与安装 / Downloads"
             if [[ "$BUILD_MACOS" == "true" ]]; then
-              echo "- **macOS (Apple Silicon, macOS 14+)**：下载 \`Spektrum-${VERSION}-macos-arm64.dmg\`，双击挂载后将 \`Spektrum.app\` 拖入 \`Applications\` 即可（安装后支持应用内自动增量更新）。"
+              echo "- **macOS (Apple Silicon, macOS 14+)**：下载 \`Komo-${VERSION}-macos-arm64.dmg\`，双击挂载后将 \`Komo.app\` 拖入 \`Applications\` 即可（安装后支持应用内自动增量更新）。"
             fi
             if [[ "$BUILD_WINDOWS" == "true" ]]; then
               echo "- **Windows (x64, Windows 10 22H2 / Windows 11)**："
-              echo "  - **推荐**：下载 \`Spektrum-win-Setup.exe\` 安装（支持应用内自动增量更新）；"
-              echo "  - **便携版**：下载 \`Spektrum-win-Portable.zip\` 完整解压后运行 \`Spektrum.exe\`。"
+              echo "  - **推荐**：下载 \`Komo-win-Setup.exe\` 安装（支持应用内自动增量更新）；"
+              echo "  - **便携版**：下载 \`Komo-win-Portable.zip\` 完整解压后运行 \`Komo.exe\`。"
               echo "  - 当前 Windows 版本尚未进行代码签名；首次运行如弹出 Windows Defender SmartScreen 提示，点击 **「更多信息」→「仍要运行」**（More info → Run anyway）即可。"
             fi
             if [[ "$BUILD_LINUX" == "true" ]]; then
-              echo "- **Linux (x86_64 AppImage, glibc 2.35+)**：下载 \`Spektrum.AppImage\`，执行 \`chmod +x Spektrum.AppImage && ./Spektrum.AppImage\` 运行（支持应用内自动增量更新；需要支持 Vulkan 的显卡驱动，若系统无 FUSE 2 请安装 \`libfuse2\` 或附加 \`--appimage-extract-and-run\`）。"
+              echo "- **Linux (x86_64 AppImage, glibc 2.35+)**：下载 \`Komo.AppImage\`，执行 \`chmod +x Komo.AppImage && ./Komo.AppImage\` 运行（支持应用内自动增量更新；需要支持 Vulkan 的显卡驱动，若系统无 FUSE 2 请安装 \`libfuse2\` 或附加 \`--appimage-extract-and-run\`）。"
             fi
-            echo "- **Web 在线版**：https://app.spektrum.cam"
+            echo "- **Web 在线版**：https://app.komocam.com"
             echo ""
             echo "### 自动更新 / Auto-Update"
-            echo "桌面版通过 Velopack 优先从自有静态更新源 \`https://updates.spektrum.cam\`（Cloudflare R2）获取增量更新，不可达时自动回退至 GitHub Releases；可在「设置」中随时开启或关闭自动检查更新（关闭后完全离线，零追踪参数）。"
+            echo "桌面版通过 Velopack 优先从自有静态更新源 \`https://updates.komocam.com\`（Cloudflare R2）获取增量更新，不可达时自动回退至 GitHub Releases；可在「设置」中随时开启或关闭自动检查更新（关闭后完全离线，零追踪参数）。"
             echo ""
             echo "### 许可证 / License"
             echo "GPL-3.0-or-later（随包附带 \`LICENSE\` 与 \`rawler\` LGPL-2.1 许可证文本）。"
           } > "$NOTES_FILE"
 
-          EXTRA_ARGS=(--draft --title "Spektrum ${TAG}" --notes-file "$NOTES_FILE")
+          EXTRA_ARGS=(--draft --title "Komo ${TAG}" --notes-file "$NOTES_FILE")
           if [[ "$IS_PRERELEASE" == "true" ]]; then
             EXTRA_ARGS+=(--prerelease)
           fi
@@ -269,7 +269,7 @@ jobs:
           "$HOME/.dotnet/tools/vpk" --help >/dev/null
 
       - name: 构建 macOS 桌面版
-        run: cargo build --release -p spektrum-desktop --locked
+        run: cargo build --release -p komo-desktop --locked
 
       - name: 导入 Apple Developer ID 证书与公证凭据（若已配置 Secrets）
         id: apple_sign
@@ -290,9 +290,9 @@ jobs:
             exit 0
           fi
 
-          KEYCHAIN_PATH="${RUNNER_TEMP}/spektrum-signing.keychain-db"
+          KEYCHAIN_PATH="${RUNNER_TEMP}/komo-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
-          CERT_PATH="${RUNNER_TEMP}/spektrum-signing.p12"
+          CERT_PATH="${RUNNER_TEMP}/komo-signing.p12"
 
           printf '%s' "$CERT_BASE64" | base64 --decode > "$CERT_PATH"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
@@ -305,7 +305,7 @@ jobs:
 
           echo "signed=true" >> "$GITHUB_OUTPUT"
           if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" ]]; then
-            xcrun notarytool store-credentials "spektrum-notary" \
+            xcrun notarytool store-credentials "komo-notary" \
               --apple-id "$APPLE_ID" \
               --team-id "$APPLE_TEAM_ID" \
               --password "$APPLE_APP_SPECIFIC_PASSWORD" \
@@ -343,16 +343,16 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/package-desktop.py stage-macos \
-            --binary target/release/Spektrum \
+            --binary target/release/Komo \
             --output-dir stage \
             --version "$VERSION"
 
           VPK_ARGS=(
             pack
-            --packId Spektrum
-            --packTitle Spektrum
+            --packId Komo
+            --packTitle Komo
             --packVersion "$VERSION"
-            --packDir stage/Spektrum.app
+            --packDir stage/Komo.app
             --channel osx
             --outputDir dist
             --noInst
@@ -361,7 +361,7 @@ jobs:
             VPK_ARGS+=(--signAppIdentity "$APPLE_SIGNING_IDENTITY")
           fi
           if [[ "${{ steps.apple_sign.outputs.notarize }}" == "true" ]]; then
-            VPK_ARGS+=(--notaryProfile "spektrum-notary")
+            VPK_ARGS+=(--notaryProfile "komo-notary")
           fi
           vpk "${VPK_ARGS[@]}"
 
@@ -374,7 +374,7 @@ jobs:
             DMG_ARGS+=(--sign-identity "$APPLE_SIGNING_IDENTITY")
           fi
           if [[ "${{ steps.apple_sign.outputs.notarize }}" == "true" ]]; then
-            DMG_ARGS+=(--notarize --notary-profile "spektrum-notary")
+            DMG_ARGS+=(--notarize --notary-profile "komo-notary")
           fi
           python3 scripts/package-desktop.py macos-dmg-from-velopack "${DMG_ARGS[@]}"
 
@@ -388,9 +388,9 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f "${RUNNER_TEMP}/spektrum-signing.p12"
-          if [[ -f "${RUNNER_TEMP}/spektrum-signing.keychain-db" ]]; then
-            security delete-keychain "${RUNNER_TEMP}/spektrum-signing.keychain-db" || true
+          rm -f "${RUNNER_TEMP}/komo-signing.p12"
+          if [[ -f "${RUNNER_TEMP}/komo-signing.keychain-db" ]]; then
+            security delete-keychain "${RUNNER_TEMP}/komo-signing.keychain-db" || true
           fi
 
       - name: 上传 macOS Velopack 资产与 .dmg 到 Draft Release
@@ -436,7 +436,7 @@ jobs:
           & (Join-Path $toolsPath "vpk.exe") --help | Out-Null
 
       - name: 构建 Windows 桌面版
-        run: cargo build --release -p spektrum-desktop --locked
+        run: cargo build --release -p komo-desktop --locked
 
       - name: 拉取上一版本 Windows 历史包（用于生成 Delta 增量更新）
         env:
@@ -467,16 +467,16 @@ jobs:
         shell: pwsh
         run: |
           python scripts/package-desktop.py stage-windows `
-            --binary target/release/Spektrum.exe `
+            --binary target/release/Komo.exe `
             --output-dir stage
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           vpk pack `
-            --packId Spektrum `
-            --packTitle Spektrum `
+            --packId Komo `
+            --packTitle Komo `
             --packVersion $env:VERSION `
-            --packDir stage/Spektrum `
-            --mainExe Spektrum.exe `
+            --packDir stage/Komo `
+            --mainExe Komo.exe `
             --icon assets/logo/Spektrum.ico `
             --channel win `
             --outputDir dist
@@ -547,7 +547,7 @@ jobs:
       - name: 构建 Linux 桌面版
         env:
           CARGO_PROFILE_RELEASE_STRIP: debuginfo
-        run: cargo build --release -p spektrum-desktop --locked
+        run: cargo build --release -p komo-desktop --locked
 
       - name: 拉取上一版本 Linux 历史包（用于生成 Delta 增量更新）
         env:
@@ -575,15 +575,15 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/package-desktop.py stage-linux \
-            --binary target/release/Spektrum \
+            --binary target/release/Komo \
             --output-dir stage
 
           vpk pack \
-            --packId Spektrum \
-            --packTitle Spektrum \
+            --packId Komo \
+            --packTitle Komo \
             --packVersion "$VERSION" \
-            --packDir stage/Spektrum \
-            --mainExe Spektrum \
+            --packDir stage/Komo \
+            --mainExe Komo \
             --icon assets/logo/png/spektrum-512.png \
             --categories "Graphics;Photography;" \
             --channel linux \

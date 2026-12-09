@@ -2,9 +2,9 @@
 
 <br />
 
-<img src="assets/logo/icon.svg" alt="Spektrum" width="88" />
+<img src="assets/logo/icon.svg" alt="Komo" width="88" />
 
-<h1>Spektrum</h1>
+<h1>Komo</h1>
 
 <p><strong>开源物理光谱胶片模拟暗房</strong></p>
 
@@ -20,9 +20,9 @@
 </p>
 
 <p>
-  <a href="https://spektrum.cam"><strong>官方网站</strong></a>
+  <a href="https://komocam.com"><strong>官方网站</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://app.spektrum.cam"><strong>Web 在线暗房</strong></a>
+  <a href="https://app.komocam.com"><strong>Web 在线暗房</strong></a>
   &nbsp;·&nbsp;
   <a href="docs/README.md"><strong>技术文档</strong></a>
   &nbsp;·&nbsp;
@@ -31,7 +31,7 @@
 
 <br />
 
-<img alt="Spektrum 暗房界面（Titanium 暗钛主题）" src="assets/readme/ui-titanium.webp" width="100%" />
+<img alt="Komo 暗房界面（Titanium 暗钛主题）" src="assets/readme/ui-titanium.webp" width="100%" />
 
 <p><sub>工业机械仪器风界面（Titanium 暗钛主题；同步支持 Silver 银白主题，见下方双主题一览）</sub></p>
 
@@ -41,7 +41,7 @@
 
 ## 效果示例
 
-Spektrum 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像链路——**曝光 → 乳剂散射与光晕 → 冲洗与层间抑制 → 物理颗粒 → 暗房印放 / 扫描**——把数码照片还原为胶片冲印的质感。
+Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像链路——**曝光 → 乳剂散射与光晕 → 冲洗与层间抑制 → 物理颗粒 → 暗房印放 / 扫描**——把数码照片还原为胶片冲印的质感。
 
 ### 数码直出 vs 胶片模拟
 
@@ -111,9 +111,9 @@ Spektrum 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成
 ## 核心特性
 
 - **81 波段物理光谱引擎**：在 `380–780 nm`（每 `5 nm`）光谱网格上逐级模拟乳剂曝光、C-41 有色成色剂色罩、DIR 层间化学抑制、富士第 4 青感层、Frieser 光学散射、片基反射光晕与物理颗粒；所有着色器均经 CPU `f64` 参考实现与 32 份金样图逐级验证。
-- **34 款胶片与相纸，独立手册数字化**：全部曲线均由自研工具 `spektrum-digitize` 从柯达、富士、伊尔福公开技术手册提取，通过 **141 项**手册自洽校验与 **363 项**整链色度验证，并内置 2 档确定性底片直扫与 4 片 Kodak WRATTEN 2 黑白光学滤镜。
+- **34 款胶片与相纸，独立手册数字化**：全部曲线均由自研工具 `komo-digitize` 从柯达、富士、伊尔福公开技术手册提取，通过 **141 项**手册自洽校验与 **363 项**整链色度验证，并内置 2 档确定性底片直扫与 4 片 Kodak WRATTEN 2 黑白光学滤镜。
 - **实时跟手的暗房交互**：桌面端采用 Rust + GPUI + wgpu，Web 端采用双 WASM + WebGPU 零拷贝渲染。在 Apple M1 Pro 上，400 万像素（`2560×1600`）视口拖动印放与影调仅约 **2.2 ms**（可达 120 Hz），整条预览链路 **p95 ≤ 9.9 ms**；4500 万像素全分辨率分块导出约 **0.35 秒**。
-- **完整本地摄影工作流**：支持 DNG 与 6 大品牌拜耳 RAW、16/8 位 TIFF、JPEG 与 PNG；内置首次入片自动测光、36 槽实时缩略图选片、66 px 极简直方图、按住 `\` 瞬时原图对照、100% 物理颗粒检视，以及可跨端互通的无损 `.spektrum` 附属配方文件。
+- **完整本地摄影工作流**：支持 DNG 与 6 大品牌拜耳 RAW、16/8 位 TIFF、JPEG 与 PNG；内置首次入片自动测光、36 槽实时缩略图选片、66 px 极简直方图、按住 `\` 瞬时原图对照、100% 物理颗粒检视，以及可跨端互通的无损 `.komo` 附属配方文件。
 - **100% 本地离线，隐私零妥协**：无账号、无云端上传、无统计埋点，Web 版亦零第三方 CDN 并支持离线使用；桌面端与 Web 端均内置 7 国语言界面（简体中文、英文、韩语、俄语、德语、西班牙语、日语）。
 
 ---
@@ -128,8 +128,8 @@ Spektrum 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成
     <th width="50%">Silver 银白</th>
   </tr>
   <tr>
-    <td><img src="assets/readme/ui-titanium.webp" alt="Spektrum 暗钛主题界面" /></td>
-    <td><img src="assets/readme/ui-silver.webp" alt="Spektrum 银白主题界面" /></td>
+    <td><img src="assets/readme/ui-titanium.webp" alt="Komo 暗钛主题界面" /></td>
+    <td><img src="assets/readme/ui-silver.webp" alt="Komo 银白主题界面" /></td>
   </tr>
 </table>
 
@@ -208,7 +208,7 @@ Spektrum 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成
 | **常规图片输入** | 16 位 / 8 位 TIFF、JPEG、PNG（保留嵌入 Matrix-TRC ICC 与 EXIF/GPS） |
 | **成品导出** | 8 位 JPEG（质量 95，sRGB / Display P3）与 16 位无损 TIFF（Deflate + 水平预测，sRGB / Display P3 / Adobe RGB），嵌入程序自生成的 ICC.1:2022 色彩配置与完整 EXIF/GPS |
 | **桌面端支持** | macOS 14+（Apple 芯片，Metal）、Windows 10 22H2 / 11（x64，DX12 / Vulkan）、Linux x86_64（Wayland / X11，Vulkan） |
-| **Web 端支持** | 支持 WebGPU 的桌面浏览器（Chrome / Edge / Safari 26+ / Firefox），访问 [app.spektrum.cam](https://app.spektrum.cam) 即开即用 |
+| **Web 端支持** | 支持 WebGPU 的桌面浏览器（Chrome / Edge / Safari 26+ / Firefox），访问 [app.komocam.com](https://app.komocam.com) 即开即用 |
 
 ---
 
@@ -225,7 +225,7 @@ Spektrum 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成
 ### 运行桌面端
 
 ```sh
-cargo run --release -p spektrum-desktop
+cargo run --release -p komo-desktop
 ```
 
 ### 运行 Web 在线暗房
@@ -258,16 +258,16 @@ cargo test --workspace --all-features
 
 ## 项目结构
 
-本仓库包含开源核心引擎、开源桌面端与开源 Web 端（移动端 iOS / 鸿蒙 / 安卓复用同一 `spektrum-core` 引擎，位于独立私有仓库）：
+本仓库包含开源核心引擎、开源桌面端与开源 Web 端（移动端 iOS / 鸿蒙 / 安卓复用同一 `komo-core` 引擎，位于独立私有仓库）：
 
 | 目录 | 说明 |
 |---|---|
-| [`crates/spektrum-core`](crates/spektrum-core) | 跨端共享物理光谱胶片引擎（输入转换、L1–L5 胶片四路径、显示/导出编码、GPU 直方图与渲染调度） |
-| [`crates/spektrum-desktop`](crates/spektrum-desktop) | 桌面端应用 `Spektrum`（GPUI + gpui-kit 工业机械仪器风界面、照片条、预设与 `.spektrum` 附属文件） |
-| [`crates/spektrum-raw`](crates/spektrum-raw) | 桌面与 Web 共用的 RAW 解码层（封装 `rawler` + 自研无损 JPEG、DNG OpcodeList 与拜耳去马赛克、支持多 Worker 分带并行） |
-| [`crates/spektrum-photo`](crates/spektrum-photo) | 常规位图编解码、EXIF/GPS/ICC 元数据与 RAW 内嵌预览秒提 |
-| [`crates/spektrum-web-render`](crates/spektrum-web-render) · [`spektrum-web-raw`](crates/spektrum-web-raw) | Web 端常驻 WebGPU 渲染 WASM 与按需懒加载 RAW 解码 WASM |
-| [`crates/spektrum-digitize`](crates/spektrum-digitize) | 厂商手册 PDF 数字化提取、二/三层自动校验与胶片包打包工具 |
+| [`crates/komo-core`](crates/komo-core) | 跨端共享物理光谱胶片引擎（输入转换、L1–L5 胶片四路径、显示/导出编码、GPU 直方图与渲染调度） |
+| [`crates/komo-desktop`](crates/komo-desktop) | 桌面端应用 `Komo`（GPUI + gpui-kit 工业机械仪器风界面、照片条、预设与 `.komo` 附属文件） |
+| [`crates/komo-raw`](crates/komo-raw) | 桌面与 Web 共用的 RAW 解码层（封装 `rawler` + 自研无损 JPEG、DNG OpcodeList 与拜耳去马赛克、支持多 Worker 分带并行） |
+| [`crates/komo-photo`](crates/komo-photo) | 常规位图编解码、EXIF/GPS/ICC 元数据与 RAW 内嵌预览秒提 |
+| [`crates/komo-web-render`](crates/komo-web-render) · [`komo-web-raw`](crates/komo-web-raw) | Web 端常驻 WebGPU 渲染 WASM 与按需懒加载 RAW 解码 WASM |
+| [`crates/komo-digitize`](crates/komo-digitize) | 厂商手册 PDF 数字化提取、二/三层自动校验与胶片包打包工具 |
 | [`web/`](web) | React 19 + TypeScript + Tailwind 在线暗房与多语种静态站点 |
 | [`data/`](data) | 38 册数字化手册数据、34 款第 4 版胶片包与二/三层自动校验记录 |
 | [`docs/`](docs/README.md) | 产品需求、技术架构、7 份引擎书面规格、设计宪法与实测性能基线 |
@@ -284,7 +284,7 @@ cargo test --workspace --all-features
 
 ## 开源许可、数据权属与声明
 
-- **程序代码**：本仓库程序代码依据 [GNU General Public License v3.0 or later](LICENSE)（`GPL-3.0-or-later`）开源。开源桌面端与 Web 端的 RAW 解码模块 `spektrum-raw` 使用了基于 `LGPL-2.1` 的 `rawler`（该依赖严格隔离于开源外壳，不进入核心引擎 `spektrum-core`）。
+- **程序代码**：本仓库程序代码依据 [GNU General Public License v3.0 or later](LICENSE)（`GPL-3.0-or-later`）开源。开源桌面端与 Web 端的 RAW 解码模块 `komo-raw` 使用了基于 `LGPL-2.1` 的 `rawler`（该依赖严格隔离于开源外壳，不进入核心引擎 `komo-core`）。
 - **胶片数据**：[`data/datasheets/`](data/datasheets) 与 [`data/films/`](data/films) 中由作者从厂商手册独立数字化与拆分的曲线及胶片包数据**保留所有权利**，不随程序代码按 GPL 授权；原始技术手册本身的版权归各厂商所有。
 - **公开标准引用**：引擎色彩与密度计换算引用国际公开标准数据——CIE 1931 2° 标准观察者与标准照明体数表、ANSI IT2.18-1996（ISO 5-3:1995）Status A / Status M 密度计响应。
-- **商标声明**：Kodak、Portra、Ektar、Gold、UltraMax、Pro Image、Ektachrome、Kodachrome、Endura、Supra、VISION3、VISION、Tri-X、T-Max、WRATTEN、Fujicolor、Fujichrome、Superia、Velvia、Provia、Astia、Ever-Beauty、Ilford、Multigrade 等胶片、相纸与滤镜商品名均为各自所有者的注册商标或商标。Spektrum 使用这些名称仅用于标明所模拟的胶片或印放介质型号；本项目与上述公司无任何关联，亦未获得其认可或赞助。
+- **商标声明**：Kodak、Portra、Ektar、Gold、UltraMax、Pro Image、Ektachrome、Kodachrome、Endura、Supra、VISION3、VISION、Tri-X、T-Max、WRATTEN、Fujicolor、Fujichrome、Superia、Velvia、Provia、Astia、Ever-Beauty、Ilford、Multigrade 等胶片、相纸与滤镜商品名均为各自所有者的注册商标或商标。Komo 使用这些名称仅用于标明所模拟的胶片或印放介质型号；本项目与上述公司无任何关联，亦未获得其认可或赞助。

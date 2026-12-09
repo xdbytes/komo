@@ -192,7 +192,7 @@ export function SettingsDialog({
               <BrandIcon size={30} className="shrink-0 rounded-[5px]" />
               <div className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-studio-fg">Spektrum</span>
+                  <span className="text-sm font-semibold text-studio-fg">Komo</span>
                   <span className="instrument-badge font-mono-nums px-1.5 py-0.5 text-xs text-studio-muted">
                     v{APP_VERSION}
                   </span>

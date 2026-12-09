@@ -47,9 +47,9 @@ export function aboutPath(locale: LocaleCode): string {
   return withLocalePrefix(locale, '/about/');
 }
 
-/** Spektrum 官网地址（简体中文进根域，其余语言进英文页）。 */
+/** Komo 官网地址（简体中文进根域，其余语言进英文页）。 */
 export function websiteUrl(locale: LocaleCode): string {
-  return locale === 'zh-CN' ? 'https://spektrum.cam/' : 'https://spektrum.cam/en/';
+  return locale === 'zh-CN' ? 'https://komocam.com/' : 'https://komocam.com/en/';
 }
 
 export function tryStockPath(locale: LocaleCode, stock: Pick<CatalogStock, 'id' | 'kind'>): string {

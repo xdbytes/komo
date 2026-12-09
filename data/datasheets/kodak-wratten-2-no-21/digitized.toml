@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "kodak-wratten-2-no-21"
@@ -13,7 +13,7 @@ url = "https://www.kodak.com/content/products-brochures/Film/Special-Dye-Color-F
 sha256 = "94eff6eb305aaeac080640dfaea8799b3c24387b491122a0ed3d1ea583599dd5"
 retrieved = "2026-11-26"
 copyright = "Eastman Kodak Company（曲线页上没印 © 行）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["Kodak WRATTEN 2 页面（https://www.kodak.com/en/motion/page/wratten-2-filters/）的 Download Curve 链接；一页一张图，PDF 矢量路径，整页转了 90°（横轴波长沿页面 y、纵轴密度沿页面 x），配方用 rotate = 90 转回来读。", "页上的说明：“While the data presented are typical of production coatings, they do not represent standards which must be met by Eastman Kodak Company.”", "纵轴只画到漫射密度 3.0，曲线出了图顶的波段在图上没有数（胶片模型规格第 22.2 节：按 3.0 取）。"]
 
 [[figure]]

@@ -4,7 +4,7 @@
 
 - 用途：流水线的第一个环节，后面接胶片环节（M2 时接的是占位的曝光）。
 - 不涉及胶片模型。照显示编码的结构写（见 `docs/specs/display-encode.md`）。
-- 代码：`crates/spektrum-core/src/input_transform/`。参考实现 `reference.rs`，GPU 版本 `input_transform.wgsl` + `input_transform_float.wgsl` + `gpu.rs`，色彩空间说明 `color_space.rs`，ICC 配置的解析 `icc.rs`，DNG 相机色彩的换算 `camera.rs`（测试在 `camera/tests.rs`），RAW 的高光恢复 `highlights.rs`（测试在 `highlights/tests.rs`），测试 `tests.rs`。函数名和本规格的小节一一对应。
+- 代码：`crates/komo-core/src/input_transform/`。参考实现 `reference.rs`，GPU 版本 `input_transform.wgsl` + `input_transform_float.wgsl` + `gpu.rs`，色彩空间说明 `color_space.rs`，ICC 配置的解析 `icc.rs`，DNG 相机色彩的换算 `camera.rs`（测试在 `camera/tests.rs`），RAW 的高光恢复 `highlights.rs`（测试在 `highlights/tests.rs`），测试 `tests.rs`。函数名和本规格的小节一一对应。
 - 工作空间（线性 Rec.2020、D65）、本环节输出 f32、ICC 配置由引擎解析，这三件事 2026-11-22 由项目所有者定，理由见[决定记录](../decisions.md) D-13、D-14 和本文第 2、4 节。RAW 的相机色彩由引擎按 DNG 规范第 6 章换算（D-24，胶片模型规格第 3 节），2026-11-23 随 DNG 导入写进本规格。
 - 版本：v1（2026-11-22）16 位 TIFF；v2（2026-11-23）加“由相机色彩构造说明”（第 4.5 节）和“裁到相机白”的曲线（第 3.1 节），GPU 代码不变，原有的金样图逐位不变，新加两张合成相机的金样图；v3（2026-11-24，M4）加局部区域渲染参数 `region`（支持 100% 视口图块与全分辨率按图块出图，D-15），整幅渲染（`region = (0, 0, w, h)`）的输出和 v2 逐位相同，原有金样图不变；v4（2026-11-24，M5）新增 8 位无符号整数输入（`rgba8uint` + 每通道 256 项线性化表，IN-03），16 位路径和原有六张 16 位金样图逐位不变，新加两张 8 位 sRGB 金样图；v5（2026-11-25，iOS-M0）新增线性浮点输入（`rgba16float` / `rgba32float`，跳过查表线性化、保留 `< 0` 与 `> 1.0` 扩展场景线性光，适配 iOS Core Image 等线性浮点解码器，D-24），16 位与 8 位路径及全部既有金样图逐位不变；v6（2026-11-26，第 3 批）RAW 的高光由“裁到相机白”改成高光恢复（第 4.6 节，D-24 补充二）：去掉“裁到相机白”的曲线，相机说明的像素加一个分母（第 2 节的 A 通道），TIFF、JPEG 等不受影响，它们的六张金样图逐位不变，合成相机的两张重新生成；v7（2026-11-30 定，D-43）曾新增光晕源统计入口 `halation_stats`（第 3.4 节）；v8（2026-12-05，项目所有者定）移除 `halation_stats` 双遍两组统计入口，恢复单一 `transform` / `transform_region` 入口（光晕低分辨率输入直接复用 `transform` 缩到 ≤ 512 px，见 `docs/specs/film-model.md` 第 19.2 节与 D-43 补充），现有 16 张输入/显示/导出金样图逐字节不变。
 
@@ -48,7 +48,7 @@
 
 - 有 ICC 配置时，外壳把文件里嵌入的 ICC 字节原样交给 `SourceColorSpace::from_icc`，由引擎解析（第 5 节，D-14）。外壳不自己读 ICC。
 - 没有 ICC 配置时，用第 4.4 节由色度坐标构造；`SourceColorSpace::srgb()` 就是这样构造的 sRGB。16 位 TIFF 没有 ICC 配置时按 sRGB 处理，外壳在界面上提示（2026-11-22 定，D-17）。
-- RAW：外壳把 DNG 的相机色彩标签原样放进 `CameraColor` 交给 `SourceColorSpace::from_camera`，由引擎按 DNG 规范第 6 章构造（第 4.5 节，D-24）。像素是相机原生的线性 RGB，没有白平衡，0 是黑电平、65535 是白电平；高光恢复（第 4.6 节）由 `spektrum-raw` 的解码流水线在裁切量化之后、转向之前做完，交出来的像素已经恢复过（D-42 补充三）。
+- RAW：外壳把 DNG 的相机色彩标签原样放进 `CameraColor` 交给 `SourceColorSpace::from_camera`，由引擎按 DNG 规范第 6 章构造（第 4.5 节，D-24）。像素是相机原生的线性 RGB，没有白平衡，0 是黑电平、65535 是白电平；高光恢复（第 4.6 节）由 `komo-raw` 的解码流水线在裁切量化之后、转向之前做完，交出来的像素已经恢复过（D-42 补充三）。
 - 构造时检查，不通过就报错、不渲染：
   - 原色矩阵 C 的元素都是有限数，行列式的绝对值不小于 10⁻⁶（常见配置在 0.16 到 0.44 之间）；
   - 曲线参数都是有限数，参数曲线类型只能是 0–4，类型 1、2 的 a ≠ 0，查表曲线至少 2 项；
@@ -63,7 +63,7 @@
 - 值可以是负数（工作空间色域外），也可以大于 1（色域外的饱和色的某个分量，例如 ProPhoto 纯红转到 Rec.2020，R 约 1.2）。都不裁剪，留给后面的环节。
 - 用 f32 不用 f16：f16 只有 11 位有效数字，单位舍入 2⁻¹¹（相对误差约 0.05%）。16 位线性 TIFF 在 1.0 附近一级是 2⁻¹⁶，存成 f16 就丢掉了 5 位，和 IN-02“16 位精度一直保留到引擎输入”不符。本环节自身的计算误差约百万分之三（第 7 节），f16 的舍入要大大约两百倍，会白白占掉 QA-02 的预算（全链路不超过 1 个 10 位码值）。代价是 400 万像素视口的输出 64 MB，比 f16 多 32 MB，下一个环节每帧多读 32 MB。M3 定了全链路的精度预算以后，如果带宽紧，可以再看能不能改 f16。
 
-本环节不读编辑状态：输出只取决于原图、色彩空间说明和渲染尺寸。拖动参数时渲染调度直接用上次的输出，不重跑本环节：输出按渲染尺寸缓存，最多两份（拖动中的和松手补全的），换照片清空（`spektrum_core::schedule`，见[架构](../architecture.md)第 3 节）。光晕低分辨率输入（单张长边 ≤ 512 px `rgba32float`）同样直接复用 `transform` 并由渲染调度缓存，换照片和 `release_caches` 时清空（原 v7 的两张 `halation_stats` 统计纹理已于 v8 移除）。
+本环节不读编辑状态：输出只取决于原图、色彩空间说明和渲染尺寸。拖动参数时渲染调度直接用上次的输出，不重跑本环节：输出按渲染尺寸缓存，最多两份（拖动中的和松手补全的），换照片清空（`komo_core::schedule`，见[架构](../architecture.md)第 3 节）。光晕低分辨率输入（单张长边 ≤ 512 px `rgba32float`）同样直接复用 `transform` 并由渲染调度缓存，换照片和 `release_caches` 时清空（原 v7 的两张 `halation_stats` 统计纹理已于 v8 移除）。
 
 ## 3. 计算
 
@@ -241,7 +241,7 @@ RAW 的相机 → 工作空间的矩阵（胶片模型规格第 3 节，D-24）�
 
 - EXIF LightSource 代码 → 色温，照 SDK 的 `IlluminantToTemperature`：A、钨丝灯 2850 K；ISO 影棚钨丝灯 3200 K；D50 5000 K；D55、日光、晴天、闪光灯、B 光 5500 K；D65、C 光、阴天 6500 K；D75、阴影 7500 K；日光荧光灯 6400 K；昼白荧光灯 5050 K；冷白荧光灯、荧光灯 4150 K；白荧光灯 3525 K；暖白荧光灯 2925 K。其余代码（含 0“未知”、没有 IlluminantData 的 255）色温未知，记 0。
 - 255 加 IlluminantData 的 xy：色温由 xy 求（`xy_temperature`）。
-- 255 加 IlluminantData 的光谱：按 DNG 规范第 84 页用 CIE 1931 2° 观察者在 360–830 nm 积分出 xy（每 1 nm 求和，数表见 `spektrum_core::cie`，D-25；最小波长以下取第一个采样、最大波长以上取最后一个、中间线性插值），再求色温（`spectrum_xy`）。
+- 255 加 IlluminantData 的光谱：按 DNG 规范第 84 页用 CIE 1931 2° 观察者在 360–830 nm 积分出 xy（每 1 nm 求和，数表见 `komo_core::cie`，D-25；最小波长以下取第一个采样、最大波长以上取最后一个、中间线性插值），再求色温（`spectrum_xy`）。
 - `xy_temperature`：Robertson 法（[Rob68]，等温线表取 Wyszecki & Stiles《Color Science》第 2 版第 228 页，和 SDK 的表相同），算法照 SDK 的 `dng_temperature::Set_xy_coord`：(x, y) 换成 CIE 1960 的 (u, v)，从低倒色温往高找，测试点落到等温线下方时，在这条和上一条之间按到两条线的有向距离插值倒色温；比表里最高的倒色温还低的，取最后两条外推。
 
 #### 4.5.3 两组标定 `calibrations`
@@ -379,7 +379,7 @@ X_k = o_k · w_k（回到没有白平衡的相机值），m = max(1, max_k X_k)�
 
 直方图和二阶矩有固定的小端字节布局（`to_bytes` / `from_bytes`），前端只当不透明字节转发。统计量是精确整数和，逐像素那一步只看改动前的值，所以任意分段的结果和整图一次算完逐位相同（测试 `staged_entry_points_match_recover`）。
 
-**与方向可交换**：4.6.2 的邻域是对称的 3 × 3、5 × 5 取最大值，统计量是全图的和，所以恢复与 TIFF 的 8 种方向可交换：先恢复再转向和先转向再恢复逐位相同，恢复参数也相同（测试 `recovery_commutes_with_orientation`）。因此 `spektrum-raw` 在传感器方向上恢复，顺序是“裁切量化 → 高光恢复 → 转向”；分带时每带在自己的行带上恢复、各自转向，不需要跨带交换像素。
+**与方向可交换**：4.6.2 的邻域是对称的 3 × 3、5 × 5 取最大值，统计量是全图的和，所以恢复与 TIFF 的 8 种方向可交换：先恢复再转向和先转向再恢复逐位相同，恢复参数也相同（测试 `recovery_commutes_with_orientation`）。因此 `komo-raw` 在传感器方向上恢复，顺序是“裁切量化 → 高光恢复 → 转向”；分带时每带在自己的行带上恢复、各自转向，不需要跨带交换像素。
 ## 5. ICC 配置的解析 `from_icc`
 
 只读第 2 节用到的几样东西，其余标签一概不看。ICC 文件里的数一律是大端（ICC.1:2022 第 7.1 节）。
@@ -394,11 +394,11 @@ X_k = o_k · w_k（回到没有白平衡的相机值），m = max(1, max_k X_k)�
 
 ## 6. 参考实现
 
-`spektrum_core::input_transform::reference`，全部用 f64，函数名和本规格的小节名相同：`linearize`、`linearize_8`、`linearize_scaled`（分母，3.1）、`area_overlap`、`area_average`、`to_working_space`、`source_to_working`、`luminance`（4.1），整图参考入口另有 `transform_image`、`transform_image_8`、`transform_image_linear`；矩阵部分是 `rgb_to_xyz`、`bradford`、`working_space_matrix`、`from_chromaticities`；另有 `trace_pixel` 返回一个输出像素在每一级的中间结果，`SourceColorSpace` 另提供 `linear_srgb()`、`linear_display_p3()`、`linear_rec2020()`、`with_exposure_ev(ev)` 便捷构造。面积平均的权重先用整数算，再做一次 f64 除法。
+`komo_core::input_transform::reference`，全部用 f64，函数名和本规格的小节名相同：`linearize`、`linearize_8`、`linearize_scaled`（分母，3.1）、`area_overlap`、`area_average`、`to_working_space`、`source_to_working`、`luminance`（4.1），整图参考入口另有 `transform_image`、`transform_image_8`、`transform_image_linear`；矩阵部分是 `rgb_to_xyz`、`bradford`、`working_space_matrix`、`from_chromaticities`；另有 `trace_pixel` 返回一个输出像素在每一级的中间结果，`SourceColorSpace` 另提供 `linear_srgb()`、`linear_display_p3()`、`linear_rec2020()`、`with_exposure_ev(ev)` 便捷构造。面积平均的权重先用整数算，再做一次 f64 除法。
 
-第 4.5 节在 `spektrum_core::input_transform::camera`，同样全部 f64：`illuminant_temperature`、`xy_temperature`、`light_source_temperature`、`spectrum_xy`、`calibrations`、`normalize_forward_matrix`、`calibration_weight`、`interpolate`、`neutral_to_xy`、`white_xy`、`camera_white`、`map_white`、`camera_to_pcs`、`from_solution`，`solve` 串起全部步骤并返回中间结果。它只在构造说明时跑一次，GPU 没有它的副本。
+第 4.5 节在 `komo_core::input_transform::camera`，同样全部 f64：`illuminant_temperature`、`xy_temperature`、`light_source_temperature`、`spectrum_xy`、`calibrations`、`normalize_forward_matrix`、`calibration_weight`、`interpolate`、`neutral_to_xy`、`white_xy`、`camera_white`、`map_white`、`camera_to_pcs`、`from_solution`，`solve` 串起全部步骤并返回中间结果。它只在构造说明时跑一次，GPU 没有它的副本。
 
-第 4.6 节在 `spektrum_core::input_transform::highlights`，f64，`saturation_levels`、`ramp`（`RampRow`）、`coefficients`、`estimate`、`encode` 和小节对应，`recover_highlights` 串起来、原地改 16 位像素；4.6.7 的分段接口是同一份实现拆开的几步（`recover` 由它们组成）。每次打开照片跑一次（由 `spektrum-raw` 调用），GPU 也没有它的副本。
+第 4.6 节在 `komo_core::input_transform::highlights`，f64，`saturation_levels`、`ramp`（`RampRow`）、`coefficients`、`estimate`、`encode` 和小节对应，`recover_highlights` 串起来、原地改 16 位像素；4.6.7 的分段接口是同一份实现拆开的几步（`recover` 由它们组成）。每次打开照片跑一次（由 `komo-raw` 调用），GPU 也没有它的副本。
 
 参考实现就是规格的可执行版本：只求清楚和精确，不求快。GPU 版本和规格不一致时，以参考实现为准判断对错，先确认参考实现符合本文档。
 
@@ -424,7 +424,7 @@ GPU 版本用 f32。下表就是测试里的阈值，改动要同时改 `tests.r
 
 ## 8. 测试和金样图
 
-测试在 `crates/spektrum-core/src/input_transform/tests.rs`，每个测试都打印实测值和阈值（`cargo test -p spektrum-core -- --nocapture`）。
+测试在 `crates/komo-core/src/input_transform/tests.rs`，每个测试都打印实测值和阈值（`cargo test -p komo-core -- --nocapture`）。
 
 **测试输入**（都由代码生成，不用外部图片和配置文件）：
 
@@ -459,7 +459,7 @@ GPU 这边：第 1 级加“A 是分母”的一组（v6：A 有 65535、65534�
 
 **逐级对比**：第 1、2 级用测试专用的着色器入口（`probe.wgsl`，接在正式着色器后面编译，不进发行版）把中间结果读回；第 3 级用正式的环节。
 
-**金样图**：`crates/spektrum-core/testdata/golden/input_transform_<说明>_<尺寸>.tiff`，32 位浮点 RGB TIFF，由 f64 参考生成：一张 256 × 128 的合成 16 位图（灰、红、绿、蓝四条横向渐变，码值 0 到 65535；下面 8 块色块：黑、白、中间码值的灰、三个原色、黄、一块混合色），分别按 sRGB、ProPhoto（γ = 461/256）和合成相机（v2 加；v6 起先过第 4.6 节的高光恢复，渐变的上段带分母）三种说明，各出 1:1 和缩到 151 × 75（两个方向比例都不是整数）的两张，共六张，每张十几 KB（deflate 压缩）。v2 加合成相机的两张时重新生成过一遍，原来的四张逐位不变。v6（2026-11-26）合成相机的两张重新生成：高光不再裁到相机白；另外四张和 8 位的两张逐位不变。CPU 参考和 GPU 输出都和它比，容差是第 3 级的阈值再加金样图自身存成 f32 的舍入（u · |金样图的值|）。
+**金样图**：`crates/komo-core/testdata/golden/input_transform_<说明>_<尺寸>.tiff`，32 位浮点 RGB TIFF，由 f64 参考生成：一张 256 × 128 的合成 16 位图（灰、红、绿、蓝四条横向渐变，码值 0 到 65535；下面 8 块色块：黑、白、中间码值的灰、三个原色、黄、一块混合色），分别按 sRGB、ProPhoto（γ = 461/256）和合成相机（v2 加；v6 起先过第 4.6 节的高光恢复，渐变的上段带分母）三种说明，各出 1:1 和缩到 151 × 75（两个方向比例都不是整数）的两张，共六张，每张十几 KB（deflate 压缩）。v2 加合成相机的两张时重新生成过一遍，原来的四张逐位不变。v6（2026-11-26）合成相机的两张重新生成：高光不再裁到相机白；另外四张和 8 位的两张逐位不变。CPU 参考和 GPU 输出都和它比，容差是第 3 级的阈值再加金样图自身存成 f32 的舍入（u · |金样图的值|）。
 
 TIFF 的读写用 `tiff` crate（MIT），只作为测试依赖。比对不过时，实际输出写到 `target/<profile>/golden-out/`。重新生成照旧只能显式运行 `cargo update-golden`。
 

@@ -1,7 +1,7 @@
 # 数字化配方：Kodak VISION3 50D 彩色负片 5203/7203 技术数据（H-1-5203t，2015 年 7 月）。
 # kodak.com 上现行的 2022 年 3 月版（H-1-5203）里这些图是位图；2015 年版是矢量图，版面、标注、曲线
 # 和 2022 年版的位图一样。从 2015 年版读数，再叠到 2022 年版的位图上逐点对照（[[compare]]），同 250D。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-vision3-50d-5203/recipe.toml \
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-vision3-50d-5203/recipe.toml \
 #   <2015 年版.pdf> --check <目录> --compare <2022 年版.pdf>
 
 [source]
@@ -14,7 +14,7 @@ url = "https://www.kodak.com/content/products-brochures/Film/VISION3-50D-Color-N
 sha256 = "adf0dedd974323b4e5d53a54023cd72bc85f447f5f814eb7882774c145d10eeb"
 retrieved = "2026-11-26"
 copyright = "© Eastman Kodak Company, 2015"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "末页印 “Revised 7-15”。胶片扩容阶段 1 收入（D-39 补充，专项方案 2.4.7）。",
     "2022 年 3 月版（https://www.kodak.com/content/products-brochures/Film/VISION3_50D_5203_TI-2657_Technical-Data_EN.pdf，SHA-256 17abe14a…320d73）的同一批图是位图；逐点对照的结果在各曲线的 comparison 里。",

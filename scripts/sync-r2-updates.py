@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""将 Spektrum 桌面端 Release 资产同步到 Cloudflare R2（仅使用 Python 3 标准库）。
+"""将 Komo 桌面端 Release 资产同步到 Cloudflare R2（仅使用 Python 3 标准库）。
 
 特性：
 - 使用标准 AWS Signature Version 4 对接 Cloudflare R2 S3 兼容接口（region=auto），零第三方依赖；
@@ -32,19 +32,19 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 CHUNK_SIZE = 1024 * 1024  # 1 MiB 流式读写块
-DEFAULT_PUBLIC_BASE_URL = "https://updates.spektrum.cam"
+DEFAULT_PUBLIC_BASE_URL = "https://updates.komocam.com"
 
-# 文件名中包含版本号（如 Spektrum-0.2.0-macos-arm64.dmg）的不可变资产模式。
+# 文件名中包含版本号（如 Komo-0.2.0-macos-arm64.dmg）的不可变资产模式。
 VERSIONED_ASSET_RE = re.compile(r"-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:[-.])")
 MACOS_DMG_VERSIONED_RE = re.compile(
-    r"^Spektrum-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?-macos-arm64\.dmg$"
+    r"^Komo-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?-macos-arm64\.dmg$"
 )
 
 
 def stable_alias_for(name: str) -> str | None:
     """为带版本号的 macOS 安装包生成固定文件名别名，供官网直链永久指向最新版。"""
     if MACOS_DMG_VERSIONED_RE.match(name):
-        return "Spektrum-macos-arm64.dmg"
+        return "Komo-macos-arm64.dmg"
     return None
 
 
@@ -334,7 +334,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--purge-base-url",
         default=os.environ.get("R2_PUBLIC_BASE_URL", DEFAULT_PUBLIC_BASE_URL),
-        help="用于缓存刷新的公开域名基地址（默认 https://updates.spektrum.cam）",
+        help="用于缓存刷新的公开域名基地址（默认 https://updates.komocam.com）",
     )
     parser.add_argument(
         "--dry-run",

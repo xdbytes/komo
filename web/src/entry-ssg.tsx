@@ -33,7 +33,7 @@ function DarkroomStaticShell({ route }: { route: AppRoute }) {
       <div className="glass-pane flex w-full max-w-[520px] flex-col items-center gap-3 p-6 text-center">
         <img
           src="/favicon.svg"
-          alt="Spektrum"
+          alt="Komo"
           width={48}
           height={48}
           className="rounded-[12px]"

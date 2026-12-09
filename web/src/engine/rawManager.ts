@@ -1,10 +1,10 @@
 /**
  * RAW 解码调度（D-42，D-42 补充三“多 Worker 分带”，设计稿 docs/web-plans/raw-band-parallel.md）：
- * - 严格懒加载：未打开 RAW 前绝不创建 Worker，浏览器零下载 spektrum-web-raw.wasm；
+ * - 严格懒加载：未打开 RAW 前绝不创建 Worker，浏览器零下载 komo-web-raw.wasm；
  * - 模块只编译一次：主线程 `WebAssembly.compileStreaming` 后把 `WebAssembly.Module` 发给各 Worker 实例化；
  * - 协调 Worker 解包、线性化后按行带切开，交给 K 个带 Worker 各跑同一份去马赛克 → 裁切量化 → 两道汇合
  *   （直方图、二阶矩，主线程只当不透明字节转发）→ 高光恢复 → 转向，各块零拷贝交给 Render Worker；
- *   结果与单 Worker 整图解码逐位相同（spektrum-raw 的测试守着）；
+ *   结果与单 Worker 整图解码逐位相同（komo-raw 的测试守着）；
  * - 不能分带（LinearRaw、OpcodeList3 里有几何校正等非逐点操作的 DNG）或像素太少时，协调 Worker 自己整图解完（单 Worker 路径）；
  * - 任一带 Worker 出错、崩溃或 OOM：全部终止，自动用单 Worker 重解一次；
  * - 切图立即 terminate() 全部 Worker 并 100% 回收线性内存；每次解完也全部 terminate()。
@@ -25,10 +25,10 @@ const LOW_MEMORY_GB = 8;
 const LOW_MEMORY_PIXELS = 40_000_000;
 const LOW_MEMORY_MAX_BANDS = 4;
 
-/** 开发用：`localStorage['spektrum.rawBands'] = '1'` 强制单 Worker，`'6'` 等强制带数（对比逐位与耗时）。 */
+/** 开发用：`localStorage['komo.rawBands'] = '1'` 强制单 Worker，`'6'` 等强制带数（对比逐位与耗时）。 */
 function forcedBands(): number | null {
   try {
-    const v = globalThis.localStorage?.getItem('spektrum.rawBands');
+    const v = globalThis.localStorage?.getItem('komo.rawBands');
     if (!v) return null;
     const n = Number(v);
     return Number.isInteger(n) && n >= 1 ? Math.min(n, 16) : null;
@@ -336,7 +336,7 @@ export class RawDecodePool {
         for (const w of [...this.workers]) this.kill(w);
         this.warm = [];
         const message = err instanceof Error ? err.message : String(err);
-        console.warn('[Spektrum] RAW 分带解码失败，改用单 Worker 重解：', message);
+        console.warn('[Komo] RAW 分带解码失败，改用单 Worker 重解：', message);
         const again = await race(reload());
         check();
         out = await race(this.decodeSingle(again, fileName, maxDimension, t0, `分带失败：${message}`));

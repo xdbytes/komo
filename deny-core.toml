@@ -1,7 +1,7 @@
-# cargo-deny 配置：只检查引擎 spektrum-core 的依赖图。
-# 本地：cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources
+# cargo-deny 配置：只检查引擎 komo-core 的依赖图。
+# 本地：cargo deny --manifest-path crates/komo-core/Cargo.toml --config deny-core.toml check licenses bans sources
 #
-# spektrum-core 要编进闭源的移动端（iOS / 鸿蒙 / 安卓），比 deny.toml 更严（AGENTS.md 底线 3）：
+# komo-core 要编进闭源的移动端（iOS / 鸿蒙 / 安卓），比 deny.toml 更严（AGENTS.md 底线 3）：
 # - 只允许宽松许可，没有 MPL-2.0 例外；
 # - 不能依赖 GPUI 或任何界面库。
 

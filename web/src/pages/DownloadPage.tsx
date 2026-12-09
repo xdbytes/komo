@@ -111,8 +111,8 @@ export function DownloadPage({ route }: { route: AppRoute }) {
     visitorOs === 'windows' ||
     visitorOs === 'linux';
 
-const R2_STABLE_BASE = 'https://updates.spektrum.cam/stable';
-const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/spektrum/releases/latest';
+const R2_STABLE_BASE = 'https://updates.komocam.com/stable';
+const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
 
   const desktopPlatforms: {
     id: 'macos-arm' | 'windows' | 'linux';
@@ -128,7 +128,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/spektrum/releases/latest
       titleKey: 'web.download_desktop_macos_title',
       reqKey: 'web.download_desktop_macos_req',
       ctaKey: 'web.download_desktop_macos_cta',
-      href: `${R2_STABLE_BASE}/Spektrum-macos-arm64.dmg`,
+      href: `${R2_STABLE_BASE}/Komo-macos-arm64.dmg`,
       icon: Laptop,
     },
     {
@@ -136,10 +136,10 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/spektrum/releases/latest
       titleKey: 'web.download_desktop_win_title',
       reqKey: 'web.download_desktop_win_req',
       ctaKey: 'web.download_desktop_win_cta',
-      href: `${R2_STABLE_BASE}/Spektrum-win-Setup.exe`,
+      href: `${R2_STABLE_BASE}/Komo-win-Setup.exe`,
       secondary: {
         labelKey: 'web.download_desktop_win_portable',
-        href: `${R2_STABLE_BASE}/Spektrum-win-Portable.zip`,
+        href: `${R2_STABLE_BASE}/Komo-win-Portable.zip`,
       },
       icon: Monitor,
     },
@@ -148,7 +148,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/spektrum/releases/latest
       titleKey: 'web.download_desktop_linux_title',
       reqKey: 'web.download_desktop_linux_req',
       ctaKey: 'web.download_desktop_linux_cta',
-      href: `${R2_STABLE_BASE}/Spektrum.AppImage`,
+      href: `${R2_STABLE_BASE}/Komo.AppImage`,
       icon: Terminal,
     },
   ];

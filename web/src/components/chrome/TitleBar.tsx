@@ -87,11 +87,11 @@ export function TitleBar({
   return (
     <header className="relative z-20 flex w-full shrink-0 flex-col bg-studio-chassis">
       <div className="flex h-titlebar w-full shrink-0 items-center justify-between gap-2.5 px-2.5">
-        {/* 左区：Spektrum 18 px 徽标与字标（最前）+ 三枚面板折叠按钮 + 克制静态站导航 */}
+        {/* 左区：Komo 18 px 徽标与字标（最前）+ 三枚面板折叠按钮 + 克制静态站导航 */}
         <div className="flex shrink-0 items-center gap-1.5">
           <div className="ml-0.5 flex items-center gap-1.5">
             <BrandIcon size={18} className="rounded-[4px]" />
-            <span className="text-xs font-semibold tracking-[-0.01em] text-studio-fg">Spektrum</span>
+            <span className="text-xs font-semibold tracking-[-0.01em] text-studio-fg">Komo</span>
           </div>
 
           <div className="ml-1 flex items-center gap-0.5">

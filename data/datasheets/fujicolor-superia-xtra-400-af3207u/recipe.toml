@@ -1,5 +1,5 @@
 # 数字化配方：Fujicolor Superia X-TRA 400 彩色负片技术数据（AF3-207U 专业数据手册第 33 页 / 印页 66，2005 年 7 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/fujicolor-superia-xtra-400-af3207u/recipe.toml <fuji_data_guide.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/fujicolor-superia-xtra-400-af3207u/recipe.toml <fuji_data_guide.pdf> --check <目录>
 
 [source]
 id = "fujicolor-superia-xtra-400-af3207u"
@@ -11,7 +11,7 @@ url = "https://125px.com/docs/film/fuji/2005_data_guide.pdf"
 sha256 = "64c6455651b9f13f5cd190219e4928d1fdf13ecf33859c4691d830bced8d3d36"
 retrieved = "2026-11-24"
 copyright = "© Fuji Photo Film Co., Ltd."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "光谱感光度含第四青感捐助层（虚线，峰约 516 nm），Phase 2 起随蓝、绿、红三个主感层一并提取（cyan_sensitive）；纵轴为相对对数感光度（每格 1.0 对数单位，全高 3.0）。",
     "染料光谱密度只有中灰与最小密度两条合成曲线，按胶片模型规格第 12 节拆分（D-31）。",

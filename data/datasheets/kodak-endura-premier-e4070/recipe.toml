@@ -1,6 +1,6 @@
 # 数字化配方：Kodak Professional Endura Premier 相纸技术数据（E-4070，2017 年 12 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-endura-premier-e4070/recipe.toml <e4070.pdf> --check <目录>
-# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-endura-premier-e4070/recipe.toml <e4070.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `komo-digitize dump <pdf> <页号>` 查。
 
 [source]
 id = "kodak-endura-premier-e4070"
@@ -12,7 +12,7 @@ url = "https://business.kodakmoments.com/sites/default/files/files/products/e407
 sha256 = "94ead00f26a4bbf8ce1a991ff73add049514e38f32d6e88aa7a8a1e3e2d7982e"
 retrieved = "2026-11-22"
 copyright = "© 2017 Kodak Alaris Inc."
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "光谱感光度没写按多少密度定（胶片模型规格第 8 节 [E-4070]）。",
     "染料光谱密度是青、品、黄三条分开的，没有中灰和最小密度。",

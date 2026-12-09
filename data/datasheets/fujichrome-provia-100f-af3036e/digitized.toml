@@ -1,4 +1,4 @@
-# 图 19（光谱感光度）由 spektrum-digitize extract 从 AF3-036E 第 6 页 PDF 矢量路径无损提取；
+# 图 19（光谱感光度）由 komo-digitize extract 从 AF3-036E 第 6 页 PDF 矢量路径无损提取；
 # 图 18（特性曲线）、图 20（MTF）、图 21（染料光谱密度）由 600 dpi 渲染分色位图描线提取并经叠图目检确认（D-36 A2）。
 
 generated_by = "矢量提取（spectral_sensitivity）+ 600 dpi 分色位图描线（characteristic / mtf / spectral_dye_density，D-36 A2）"
@@ -13,7 +13,7 @@ url = "https://asset.fujifilm.com/master/emea/files/2020-10/2c27854d5609945fbe7e
 sha256 = "e28d54e76e8fcdf44c8ffacc930b5b8f2ea54a7cdaeedfcc91790e68eb599de8"
 retrieved = "2026-11-26"
 copyright = "Fuji Photo Film Co., Ltd.（手册末页 Ref. No. AF3-036E (EIGI-00.10-HB·5-4)）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 
 [[figure]]
 id = "characteristic"

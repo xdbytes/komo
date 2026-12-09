@@ -1,7 +1,7 @@
-# 由 spektrum-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
 # 每张图一个文件，列是 curve、x、y，单位见下面各轴。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 
 [source]
 id = "kodak-t-max-100-f4016"
@@ -13,7 +13,7 @@ url = "https://www.kodakprofessional.com/sites/default/files/wysiwyg/pro/resourc
 sha256 = "00518d7d1e296d6065f6e41ea3db999e5d8714679fb3d2b76d9a49eb207113be"
 retrieved = "2026-11-26"
 copyright = "© 2016 Kodak Alaris Inc.（Revised 6-18）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = ["第 8 页各图都是 PDF 矢量路径；特性曲线横轴、光谱感光度纵轴用上划线负号（刻度数字本身不带负号），按框两端用 bounds 定标。", "第 8 页：IMAGE STRUCTURE 的数据按 KODAK Developer D-76，68°F（20°C）显影；Diffuse rms Granularity 8，“Read at a net diffuse density of 1.00, using a 48-micrometre aperture, 12X magnification”。MTF：Exposure: Tungsten，Process: Small Tank, KODAK Developer D-76, 68°F，Densitometry: Diffuse visual。光谱感光度：Effective Exposure: 1.4 seconds，Process: KODAK Developer D-76，0.3、1.0 greater than D-min 两条。", "第 8 页右上特性曲线：Exposure: Daylight，Process: KODAK PROFESSIONAL Developer D-76; Small Tank; 20°C，6、7.5、10 min。第 3 页小罐 D-76 68°F 推荐 7¼ min，胶片包取最接近的已印曲线 7.5 min（D-39 补充）。", "第 2 页滤镜因数（Daylight）：No. 8 为 1.5、No. 11 为 3、No. 25 为 8。"]
 
 [[figure]]

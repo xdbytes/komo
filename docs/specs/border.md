@@ -1,6 +1,6 @@
-# 胶片边框规格（`spektrum-core::border` v1）
+# 胶片边框规格（`komo-core::border` v1）
 
-> 状态：**已定稿（2026-12-07）**。对应代码模块 `crates/spektrum-core/src/border/`，编辑状态 `EditState format = 10`。
+> 状态：**已定稿（2026-12-07）**。对应代码模块 `crates/komo-core/src/border/`，编辑状态 `EditState format = 10`。
 
 ---
 
@@ -25,7 +25,7 @@
 | `paper_tone` | `PaperBorderTone` | `warm_white` | `warm_white` / `white` / `black` | 仅 `paper` 生效，其余原值保留 |
 | `inner_black` | `bool` | `true` | `true` / `false` | 仅 `paper` 生效，其余原值保留 |
 
-向后兼容：`format < 10` 的 `.spektrum` 存档缺省 `[border]` 节自动取默认值（`style = "none"`），无需专门迁移转换函数。
+向后兼容：`format < 10` 的 `.komo` 存档缺省 `[border]` 节自动取默认值（`style = "none"`），无需专门迁移转换函数。
 
 ---
 

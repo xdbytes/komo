@@ -1,4 +1,4 @@
-# Spektrum Web 端专属双语词条（与 crates/spektrum-desktop/locales/app.yml 合并，UX-08）
+# Komo Web 端专属双语词条（与 crates/komo-desktop/locales/app.yml 合并，UX-08）
 # 规范同 app.yml：占位符 %{name}、省略号用单字符 “…”、英文不含汉字、统一用“相纸”而非“印放介质”。
 
 web:
@@ -35,13 +35,13 @@ web:
     es: Este navegador (localStorage / IndexedDB)
     ja: このブラウザ（localStorage / IndexedDB）
   app_title:
-    zh-CN: Spektrum — 光谱胶片暗房
-    en: Spektrum — Spectral Film Darkroom
-    ko: Spektrum — 스펙트럼 필름 암실
-    ru: Spektrum — Спектральная плёночная фотолаборатория
-    de: Spektrum — Spektrale Film-Dunkelkammer
-    es: Spektrum — Cuarto oscuro espectral de película
-    ja: Spektrum — スペクトルフィルム暗室
+    zh-CN: Komo — 光谱胶片暗房
+    en: Komo — Spectral Film Darkroom
+    ko: Komo — 스펙트럼 필름 암실
+    ru: Komo — Спектральная плёночная фотолаборатория
+    de: Komo — Spektrale Film-Dunkelkammer
+    es: Komo — Cuarto oscuro espectral de película
+    ja: Komo — スペクトルフィルム暗室
   add_photos:
     zh-CN: 添加照片…
     en: Add Photos…
@@ -59,13 +59,13 @@ web:
     es: Carpeta…
     ja: フォルダを開く…
   folder_writable_tooltip:
-    zh-CN: 已获得目录写权限：调色修改将自动旁写至照片旁的 .spektrum 文件
-    en: Folder write permission granted; edits auto-save to sidecar .spektrum files beside photos
-    ko: 폴더 쓰기 권한이 허용되었습니다. 보정 변경 사항이 사진 옆의 .spektrum 파일로 자동 저장됩니다
-    ru: "Разрешена запись в папку: изменения автоматически сохраняются в файлы .spektrum рядом с фотографиями"
-    de: "Schreibzugriff erteilt: Bearbeitungen werden automatisch als .spektrum-Sidecar-Dateien neben den Fotos gespeichert"
-    es: "Permiso de escritura concedido: los ajustes se guardan automáticamente en archivos .spektrum junto a las fotos"
-    ja: フォルダへの書き込み権限が許可されています。編集内容は写真の隣に .spektrum ファイルとして自動保存されます
+    zh-CN: 已获得目录写权限：调色修改将自动旁写至照片旁的 .komo 文件
+    en: Folder write permission granted; edits auto-save to sidecar .komo files beside photos
+    ko: 폴더 쓰기 권한이 허용되었습니다. 보정 변경 사항이 사진 옆의 .komo 파일로 자동 저장됩니다
+    ru: "Разрешена запись в папку: изменения автоматически сохраняются в файлы .komo рядом с фотографиями"
+    de: "Schreibzugriff erteilt: Bearbeitungen werden automatisch als .komo-Sidecar-Dateien neben den Fotos gespeichert"
+    es: "Permiso de escritura concedido: los ajustes se guardan automáticamente en archivos .komo junto a las fotos"
+    ja: フォルダへの書き込み権限が許可されています。編集内容は写真の隣に .komo ファイルとして自動保存されます
   folder_readonly_tooltip:
     zh-CN: 只读目录：调色参数自动保存于浏览器本地 IndexedDB（不修改原文件夹）
     en: Read-only folder; edits auto-save in browser IndexedDB without modifying your folder
@@ -75,13 +75,13 @@ web:
     es: "Carpeta de solo lectura: los ajustes se guardan automáticamente en la IndexedDB local del navegador sin modificar la carpeta"
     ja: 読み取り専用フォルダ：調整パラメータはブラウザのローカル IndexedDB に自動保存されます（元のフォルダは変更されません）
   folder_opened_writable:
-    zh-CN: 已打开文件夹“%{name}”（共 %{count} 张，自动旁写 .spektrum）
-    en: Opened folder “%{name}” (%{count} photos, auto-saving .spektrum sidecars)
-    ko: "폴더 “%{name}”을(를) 열었습니다 (%{count}장, .spektrum 자동 저장)"
-    ru: "Открыта папка «%{name}» (%{count} фото, автосохранение .spektrum)"
-    de: "Ordner „%{name}“ geöffnet (%{count} Fotos, automatische .spektrum-Sidecars)"
-    es: "Carpeta «%{name}» abierta (%{count} fotos, guardado automático de .spektrum)"
-    ja: "フォルダ「%{name}」を開きました（全 %{count} 枚、.spektrum 自動保存）"
+    zh-CN: 已打开文件夹“%{name}”（共 %{count} 张，自动旁写 .komo）
+    en: Opened folder “%{name}” (%{count} photos, auto-saving .komo sidecars)
+    ko: "폴더 “%{name}”을(를) 열었습니다 (%{count}장, .komo 자동 저장)"
+    ru: "Открыта папка «%{name}» (%{count} фото, автосохранение .komo)"
+    de: "Ordner „%{name}“ geöffnet (%{count} Fotos, automatische .komo-Sidecars)"
+    es: "Carpeta «%{name}» abierta (%{count} fotos, guardado automático de .komo)"
+    ja: "フォルダ「%{name}」を開きました（全 %{count} 枚、.komo 自動保存）"
   folder_opened_readonly:
     zh-CN: 已打开文件夹“%{name}”（共 %{count} 张，参数保存在浏览器本地）
     en: Opened folder “%{name}” (%{count} photos, edits saved locally in browser)
@@ -99,13 +99,13 @@ web:
     es: No se encontraron archivos de foto compatibles en esa carpeta.
     ja: このフォルダ内に対応している写真ファイルが見つかりませんでした。
   has_sidecar_tooltip:
-    zh-CN: 已保存 .spektrum 调色参数
-    en: Saved .spektrum parameters
-    ko: .spektrum 보정 파라미터 저장됨
-    ru: Сохранены параметры .spektrum
-    de: Gespeicherte .spektrum-Parameter
-    es: Parámetros .spektrum guardados
-    ja: .spektrum 調整パラメータ保存済み
+    zh-CN: 已保存 .komo 调色参数
+    en: Saved .komo parameters
+    ko: .komo 보정 파라미터 저장됨
+    ru: Сохранены параметры .komo
+    de: Gespeicherte .komo-Parameter
+    es: Parámetros .komo guardados
+    ja: .komo 調整パラメータ保存済み
   clear_queue:
     zh-CN: 清空列表
     en: Clear List
@@ -276,11 +276,11 @@ web:
     ja: "自動適用しました：%{recipe}"
   sidecar_newer_not_saved:
     zh-CN: 参数文件由更新版本写入（格式第 %{found} 版，当前支持至第 %{supported} 版），未覆盖且本次修改不会保存。
-    en: Sidecar was written by a newer Spektrum version (format %{found}; supported up to %{supported}). Not overwritten; edits won’t be saved.
+    en: Sidecar was written by a newer Komo version (format %{found}; supported up to %{supported}). Not overwritten; edits won’t be saved.
     ko: "파라미터 파일이 더 최신 버전에서 작성되었습니다(형식 v%{found}, 현재 최대 v%{supported} 지원). 덮어쓰지 않았으며 이번 변경 사항은 저장되지 않습니다."
-    ru: "Файл параметров создан в более новой версии Spektrum (формат %{found}, поддерживается до %{supported}). Файл не перезаписан, изменения не сохранены."
-    de: "Die Sidecar-Datei wurde von einer neueren Spektrum-Version erstellt (Format %{found}; unterstützt bis %{supported}). Nicht überschrieben; Änderungen werden nicht gespeichert."
-    es: "El archivo sidecar fue creado por una versión más reciente de Spektrum (formato %{found}; compatible hasta %{supported}). No se sobrescribió y los cambios no se guardarán."
+    ru: "Файл параметров создан в более новой версии Komo (формат %{found}, поддерживается до %{supported}). Файл не перезаписан, изменения не сохранены."
+    de: "Die Sidecar-Datei wurde von einer neueren Komo-Version erstellt (Format %{found}; unterstützt bis %{supported}). Nicht überschrieben; Änderungen werden nicht gespeichert."
+    es: "El archivo sidecar fue creado por una versión más reciente de Komo (formato %{found}; compatible hasta %{supported}). No se sobrescribió y los cambios no se guardarán."
     ja: "パラメータファイルはより新しいバージョンで保存されています（形式 v%{found}、現在 v%{supported} まで対応）。上書きせず、今回の変更は保存されません。"
   sidecar_corrupt_not_saved:
     zh-CN: 参数文件损坏或格式无效，未覆盖且本次修改不会保存。
@@ -315,13 +315,13 @@ web:
     es: No se pudo recuperar tras la pérdida del dispositivo GPU. Recarga la página para intentarlo de nuevo.
     ja: WebGPU デバイスロストからの自動復旧に失敗しました。ページを再読み込みしてください。
   mobile_guide_title:
-    zh-CN: 在桌面或移动客户端体验 Spektrum
-    en: Experience Spektrum on Desktop or Mobile
-    ko: 데스크톱 또는 모바일 앱에서 Spektrum 경험하기
-    ru: Используйте Spektrum на компьютере или мобильных устройствах
-    de: Spektrum auf Desktop oder Mobilgeräten erleben
-    es: Disfruta de Spektrum en escritorio o móvil
-    ja: デスクトップまたはモバイルアプリで Spektrum を体験
+    zh-CN: 在桌面或移动客户端体验 Komo
+    en: Experience Komo on Desktop or Mobile
+    ko: 데스크톱 또는 모바일 앱에서 Komo 경험하기
+    ru: Используйте Komo на компьютере или мобильных устройствах
+    de: Komo auf Desktop oder Mobilgeräten erleben
+    es: Disfruta de Komo en escritorio o móvil
+    ja: デスクトップまたはモバイルアプリで Komo を体験
   mobile_guide_subtitle:
     zh-CN: 在线完整光谱暗房专为桌面端 WebGPU 浏览器打造；在手机和平板上，原生客户端提供更流畅的实时取景与暗房修图体验。
     en: The full online spectral darkroom is built for desktop WebGPU browsers. On phones and tablets, our native apps deliver real-time viewfinder shooting and smooth darkroom editing.
@@ -363,13 +363,13 @@ web:
     es: App móvil nativa (iOS / HarmonyOS / Android)
     ja: ネイティブモバイルアプリ（iOS / HarmonyOS / Android）
   mobile_app_card_desc:
-    zh-CN: 复用同一套 Spektrum 物理光谱引擎，支持随身实时胶片取景器拍摄、ProRAW 导入与随时随地暗房精修，纯本地运算无账号。
-    en: Powered by the same Spektrum spectral engine — real-time film viewfinder shooting, ProRAW support, and offline darkroom editing with zero account required.
-    ko: 동일한 Spektrum 물리 스펙트럼 엔진을 기반으로 실시간 필름 뷰파인더 촬영, ProRAW 가져오기, 언제 어디서나 오프라인 암실 보정을 지원하며 계정 없이 순수 로컬로 동작합니다.
-    ru: "На базе того же физического спектрального движка Spektrum: съёмка с плёночным видоискателем в реальном времени, поддержка ProRAW и автономная фотолаборатория без учётной записи."
-    de: "Angetrieben von derselben physikalischen Spektrum-Engine: Echtzeit-Filmschuss über den Sucher, ProRAW-Import und Offline-Dunkelkammer-Bearbeitung ganz ohne Konto."
-    es: "Impulsada por el mismo motor espectral físico de Spektrum: visor de película en tiempo real, compatibilidad con ProRAW y cuarto oscuro sin conexión ni cuentas."
-    ja: 同じ Spektrum 物理スペクトルエンジンを搭載。リアルタイムフィルムファインダー撮影、ProRAW 読み込み、オフライン暗室編集をアカウント不要の完全ローカルで実現します。
+    zh-CN: 复用同一套 Komo 物理光谱引擎，支持随身实时胶片取景器拍摄、ProRAW 导入与随时随地暗房精修，纯本地运算无账号。
+    en: Powered by the same Komo spectral engine — real-time film viewfinder shooting, ProRAW support, and offline darkroom editing with zero account required.
+    ko: 동일한 Komo 물리 스펙트럼 엔진을 기반으로 실시간 필름 뷰파인더 촬영, ProRAW 가져오기, 언제 어디서나 오프라인 암실 보정을 지원하며 계정 없이 순수 로컬로 동작합니다.
+    ru: "На базе того же физического спектрального движка Komo: съёмка с плёночным видоискателем в реальном времени, поддержка ProRAW и автономная фотолаборатория без учётной записи."
+    de: "Angetrieben von derselben physikalischen Komo-Engine: Echtzeit-Filmschuss über den Sucher, ProRAW-Import und Offline-Dunkelkammer-Bearbeitung ganz ohne Konto."
+    es: "Impulsada por el mismo motor espectral físico de Komo: visor de película en tiempo real, compatibilidad con ProRAW y cuarto oscuro sin conexión ni cuentas."
+    ja: 同じ Komo 物理スペクトルエンジンを搭載。リアルタイムフィルムファインダー撮影、ProRAW 読み込み、オフライン暗室編集をアカウント不要の完全ローカルで実現します。
   mobile_download_cta:
     zh-CN: 获取移动端 App
     en: Get Mobile App
@@ -427,13 +427,13 @@ web:
     es: WebGPU no está disponible en este navegador
     ja: このブラウザでは WebGPU が利用できません
   no_webgpu_subtitle:
-    zh-CN: Spektrum 在线暗房坚持与桌面端共享同一份物理光谱 WGSL 引擎（不提供简化 WebGL 降级）。请使用支持 WebGPU 的桌面浏览器，或下载免费开源桌面版。
-    en: Spektrum Web runs the exact same WGSL spectral engine as Desktop (no simplified WebGL fallback). Switch to a WebGPU-enabled desktop browser or download the free open-source desktop app.
-    ko: Spektrum 웹 암실은 데스크톱 버전과 완전히 동일한 물리 스펙트럼 WGSL 엔진을 사용합니다(단순화된 WebGL 대체 모드를 제공하지 않습니다). WebGPU를 지원하는 데스크톱 브라우저를 사용하거나 무료 오픈소스 데스크톱 앱을 다운로드하세요.
-    ru: Веб-фотолаборатория Spektrum использует тот же физический спектральный движок WGSL, что и настольная версия (без упрощённого WebGL). Переключитесь на настольный браузер с WebGPU или скачайте бесплатное открытое настольное приложение.
-    de: Spektrum Web nutzt exakt dieselbe physikalische WGSL-Spektral-Engine wie die Desktop-App (kein vereinfachter WebGL-Fallback). Verwenden Sie einen WebGPU-fähigen Desktop-Browser oder laden Sie die kostenlose Open-Source-Desktop-App herunter.
-    es: Spektrum Web ejecuta exactamente el mismo motor espectral físico WGSL que la versión de escritorio (sin modo WebGL simplificado). Usa un navegador de escritorio compatible con WebGPU o descarga la app gratuita de código abierto.
-    ja: Spektrum オンライン暗室はデスクトップ版と完全に同一の物理スペクトル WGSL エンジンで動作します（簡易 WebGL フォールバックはありません）。WebGPU 対応デスクトップブラウザをご利用になるか、無料のオープンソース・デスクトップ版をダウンロードしてください。
+    zh-CN: Komo 在线暗房坚持与桌面端共享同一份物理光谱 WGSL 引擎（不提供简化 WebGL 降级）。请使用支持 WebGPU 的桌面浏览器，或下载免费开源桌面版。
+    en: Komo Web runs the exact same WGSL spectral engine as Desktop (no simplified WebGL fallback). Switch to a WebGPU-enabled desktop browser or download the free open-source desktop app.
+    ko: Komo 웹 암실은 데스크톱 버전과 완전히 동일한 물리 스펙트럼 WGSL 엔진을 사용합니다(단순화된 WebGL 대체 모드를 제공하지 않습니다). WebGPU를 지원하는 데스크톱 브라우저를 사용하거나 무료 오픈소스 데스크톱 앱을 다운로드하세요.
+    ru: Веб-фотолаборатория Komo использует тот же физический спектральный движок WGSL, что и настольная версия (без упрощённого WebGL). Переключитесь на настольный браузер с WebGPU или скачайте бесплатное открытое настольное приложение.
+    de: Komo Web nutzt exakt dieselbe physikalische WGSL-Spektral-Engine wie die Desktop-App (kein vereinfachter WebGL-Fallback). Verwenden Sie einen WebGPU-fähigen Desktop-Browser oder laden Sie die kostenlose Open-Source-Desktop-App herunter.
+    es: Komo Web ejecuta exactamente el mismo motor espectral físico WGSL que la versión de escritorio (sin modo WebGL simplificado). Usa un navegador de escritorio compatible con WebGPU o descarga la app gratuita de código abierto.
+    ja: Komo オンライン暗室はデスクトップ版と完全に同一の物理スペクトル WGSL エンジンで動作します（簡易 WebGL フォールバックはありません）。WebGPU 対応デスクトップブラウザをご利用になるか、無料のオープンソース・デスクトップ版をダウンロードしてください。
   no_webgpu_download_desktop:
     zh-CN: 下载开源桌面端（GPL-3.0）
     en: Download Desktop App (GPL-3.0)
@@ -577,7 +577,7 @@ web:
     ru: О программе
     de: Über
     es: Acerca de
-    ja: Spektrum について
+    ja: Komo について
   theme_switch_tooltip:
     zh-CN: 切换浅色 / 深色外观
     en: Toggle light or dark appearance
@@ -611,13 +611,13 @@ web:
     es: Explorar 34 guías de película
     ja: 34 種のフィルム図鑑を見る
   seo_home_title:
-    zh-CN: Spektrum — 免费开源在线光谱胶片暗房（WebGPU）
-    en: Spektrum — Free Open-Source Spectral Film Darkroom (WebGPU)
-    ko: Spektrum — 무료 오픈소스 온라인 스펙트럼 필름 암실 (WebGPU)
-    ru: Spektrum — Бесплатная открытая спектральная плёночная фотолаборатория (WebGPU)
-    de: Spektrum — Kostenlose Open-Source-Spektral-Filmdunkelkammer (WebGPU)
-    es: Spektrum — Cuarto oscuro espectral de película gratuito y open source (WebGPU)
-    ja: Spektrum — 無料オープンソース・オンラインスペクトルフィルム暗室（WebGPU）
+    zh-CN: Komo — 免费开源在线光谱胶片暗房（WebGPU）
+    en: Komo — Free Open-Source Spectral Film Darkroom (WebGPU)
+    ko: Komo — 무료 오픈소스 온라인 스펙트럼 필름 암실 (WebGPU)
+    ru: Komo — Бесплатная открытая спектральная плёночная фотолаборатория (WebGPU)
+    de: Komo — Kostenlose Open-Source-Spektral-Filmdunkelkammer (WebGPU)
+    es: Komo — Cuarto oscuro espectral de película gratuito y open source (WebGPU)
+    ja: Komo — 無料オープンソース・オンラインスペクトルフィルム暗室（WebGPU）
   seo_home_desc:
     zh-CN: 100% 本地浏览器 WebGPU 物理光谱胶片模拟暗房：支持 34 款官方手册数字化胶片与相纸、DNG 与 6 品牌 RAW 解码、无限制 16 位 TIFF 与 JPEG 导出，零上传无账号。
     en: 100% local browser WebGPU spectral film simulation darkroom. 34 datasheet-verified films and papers, DNG & 6-brand RAW decoding, unlimited 16-bit TIFF and JPEG export, zero uploads.
@@ -627,29 +627,29 @@ web:
     es: "Cuarto oscuro WebGPU 100 % local de simulación espectral física de película: 34 películas y papeles verificados por hoja técnica, decodificación DNG y RAW de 6 marcas, exportación ilimitada en TIFF de 16 bits y JPEG sin subidas."
     ja: 100% ローカルブラウザ動作の WebGPU 物理スペクトルフィルム現像暗室。公式データシートからデジタル化した 34 種のフィルム・印画紙、DNG および 6 ブランド RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出し対応。アップロード・アカウント不要。
   seo_films_title:
-    zh-CN: 34 款胶片与相纸光谱图鉴 — Spektrum
-    en: 34 Spectral Film & Paper Profiles — Spektrum
-    ko: 34종 필름 & 인화지 스펙트럼 도감 — Spektrum
-    ru: 34 спектральных профиля плёнок и фотобумаги — Spektrum
-    de: 34 spektrale Film- & Fotopapier-Profile — Spektrum
-    es: 34 perfiles espectrales de película y papel — Spektrum
-    ja: 34 種のフィルム＆印画紙スペクトル図鑑 — Spektrum
+    zh-CN: 34 款胶片与相纸光谱图鉴 — Komo
+    en: 34 Spectral Film & Paper Profiles — Komo
+    ko: 34종 필름 & 인화지 스펙트럼 도감 — Komo
+    ru: 34 спектральных профиля плёнок и фотобумаги — Komo
+    de: 34 spektrale Film- & Fotopapier-Profile — Komo
+    es: 34 perfiles espectrales de película y papel — Komo
+    ja: 34 種のフィルム＆印画紙スペクトル図鑑 — Komo
   seo_films_desc:
-    zh-CN: 浏览 Spektrum 内置的全部 34 款官方数据手册数字化胶片与相纸：16 款负片、7 款彩色反转片、3 款黑白负片与 8 款暗房相纸及电影正片。
-    en: Explore all 34 datasheet-verified film stocks and darkroom papers in Spektrum — 16 color negatives, 7 color reversals, 3 B&W negatives, and 8 papers & cinema print film.
-    ko: "제조사 공식 데이터시트에서 디지털화한 Spektrum 내장 34종 필름과 인화지 전체를 살펴보세요: 컬러 네거티브 16종, 컬러 리버설 7종, 흑백 네거티브 3종, 인화지 및 영화 프린트 필름 8종."
-    ru: "Изучите все 34 плёнки и фотобумаги Spektrum, оцифрованные по официальным даташитам: 16 цветных негативов, 7 слайдовых плёнок, 3 Ч/Б негатива и 8 видов фотобумаги и киноплёнки."
-    de: Entdecken Sie alle 34 datenblatt-verifizierten Filme und Dunkelkammerpapiere in Spektrum — 16 Farbnegativfilme, 7 Farbumkehrfilme, 3 SW-Negativfilme sowie 8 Fotopapiere und Kinokopierfilme.
-    es: "Explora las 34 películas y papeles fotográficos verificados por hoja técnica en Spektrum: 16 negativos en color, 7 diapositivas en color, 3 negativos en B&N y 8 papeles y película positiva de cine."
-    ja: Spektrum に内蔵された公式データシート由来の全 34 種のフィルム・印画紙を収録：カラーネガ 16 種、カラーリバーサル 7 種、モノクロネガ 3 種、印画紙・映画プリントフィルム 8 種。
+    zh-CN: 浏览 Komo 内置的全部 34 款官方数据手册数字化胶片与相纸：16 款负片、7 款彩色反转片、3 款黑白负片与 8 款暗房相纸及电影正片。
+    en: Explore all 34 datasheet-verified film stocks and darkroom papers in Komo — 16 color negatives, 7 color reversals, 3 B&W negatives, and 8 papers & cinema print film.
+    ko: "제조사 공식 데이터시트에서 디지털화한 Komo 내장 34종 필름과 인화지 전체를 살펴보세요: 컬러 네거티브 16종, 컬러 리버설 7종, 흑백 네거티브 3종, 인화지 및 영화 프린트 필름 8종."
+    ru: "Изучите все 34 плёнки и фотобумаги Komo, оцифрованные по официальным даташитам: 16 цветных негативов, 7 слайдовых плёнок, 3 Ч/Б негатива и 8 видов фотобумаги и киноплёнки."
+    de: Entdecken Sie alle 34 datenblatt-verifizierten Filme und Dunkelkammerpapiere in Komo — 16 Farbnegativfilme, 7 Farbumkehrfilme, 3 SW-Negativfilme sowie 8 Fotopapiere und Kinokopierfilme.
+    es: "Explora las 34 películas y papeles fotográficos verificados por hoja técnica en Komo: 16 negativos en color, 7 diapositivas en color, 3 negativos en B&N y 8 papeles y película positiva de cine."
+    ja: Komo に内蔵された公式データシート由来の全 34 種のフィルム・印画紙を収録：カラーネガ 16 種、カラーリバーサル 7 種、モノクロネガ 3 種、印画紙・映画プリントフィルム 8 種。
   seo_stock_title:
-    zh-CN: "%{name} 光谱模拟与官方数据手册 — Spektrum"
-    en: "%{name} Spectral Film Simulation & Datasheet — Spektrum"
-    ko: "%{name} 스펙트럼 필름 시뮬레이션 & 공식 데이터시트 — Spektrum"
-    ru: "%{name} — Спектральное моделирование и официальный даташит — Spektrum"
-    de: "%{name} Spektrale Filmsimulation & Datenblatt — Spektrum"
-    es: "Simulación espectral y hoja técnica de %{name} — Spektrum"
-    ja: "%{name} スペクトルフィルム再現＆公式データシート — Spektrum"
+    zh-CN: "%{name} 光谱模拟与官方数据手册 — Komo"
+    en: "%{name} Spectral Film Simulation & Datasheet — Komo"
+    ko: "%{name} 스펙트럼 필름 시뮬레이션 & 공식 데이터시트 — Komo"
+    ru: "%{name} — Спектральное моделирование и официальный даташит — Komo"
+    de: "%{name} Spektrale Filmsimulation & Datenblatt — Komo"
+    es: "Simulación espectral y hoja técnica de %{name} — Komo"
+    ja: "%{name} スペクトルフィルム再現＆公式データシート — Komo"
   seo_stock_desc:
     zh-CN: "基于 %{publisher} 官方技术手册（%{pub}）物理数字化的 %{name} 光谱模型：含特性曲线、感光度、染料密度与颗粒建模要点，可在桌面浏览器免费在线试用。"
     en: "Physically modeled %{name} digitized from official %{publisher} datasheet (%{pub}): spectral sensitivity, characteristic curves, dye density, and grain — try free in the WebGPU darkroom."
@@ -659,37 +659,37 @@ web:
     es: "Modelo espectral físico de %{name} digitalizado a partir de la hoja técnica oficial de %{publisher} (%{pub}): sensibilidad espectral, curvas características, densidad de tintes y grano. Pruébalo gratis en el cuarto oscuro WebGPU."
     ja: "%{publisher} 公式技術データシート（%{pub}）に基づき物理デジタル化した %{name} のスペクトルモデル。分光感度・特性曲線・色素濃度・粒状性を再現し、デスクトップブラウザで無料体験できます。"
   seo_download_title:
-    zh-CN: 下载 Spektrum — macOS / Windows / Linux 开源桌面版与移动端 App
-    en: Download Spektrum — Open-Source Desktop & Native Mobile Apps
-    ko: Spektrum 다운로드 — 오픈소스 데스크톱 앱 & 네이티브 모바일 앱
-    ru: Скачать Spektrum — Настольная версия с открытым кодом и мобильные приложения
-    de: Spektrum herunterladen — Open-Source-Desktop & Native Mobile-Apps
-    es: Descargar Spektrum — App de escritorio open source y apps móviles nativas
-    ja: Spektrum をダウンロード — macOS / Windows / Linux オープンソース版＆モバイルアプリ
+    zh-CN: 下载 Komo — macOS / Windows / Linux 开源桌面版与移动端 App
+    en: Download Komo — Open-Source Desktop & Native Mobile Apps
+    ko: Komo 다운로드 — 오픈소스 데스크톱 앱 & 네이티브 모바일 앱
+    ru: Скачать Komo — Настольная версия с открытым кодом и мобильные приложения
+    de: Komo herunterladen — Open-Source-Desktop & Native Mobile-Apps
+    es: Descargar Komo — App de escritorio open source y apps móviles nativas
+    ja: Komo をダウンロード — macOS / Windows / Linux オープンソース版＆モバイルアプリ
   seo_download_desc:
-    zh-CN: 按您的操作系统选择 Spektrum：桌面浏览器即刻打开免费 WebGPU 在线暗房，或获取 macOS Apple Silicon / Windows / Linux 开源桌面版与 iOS / 鸿蒙 / 安卓原生客户端。
-    en: Choose Spektrum for your platform — launch the free desktop WebGPU darkroom now, or get the open-source Desktop app (macOS Apple Silicon, Windows, Linux) and native Mobile apps (iOS, HarmonyOS, Android).
-    ko: 운영체제에 맞는 Spektrum을 선택하세요. 데스크톱 브라우저에서 무료 WebGPU 온라인 암실을 바로 실행하거나, macOS Apple Silicon / Windows / Linux 오픈소스 데스크톱 앱 및 iOS / HarmonyOS / Android 네이티브 앱을 받아보세요.
-    ru: "Выберите Spektrum для вашей платформы: запустите бесплатную WebGPU-фотолабораторию в браузере или скачайте открытую настольную версию (macOS Apple Silicon, Windows, Linux) и мобильные приложения (iOS, HarmonyOS, Android)."
-    de: "Wählen Sie Spektrum für Ihre Plattform: Starten Sie sofort die kostenlose WebGPU-Dunkelkammer im Browser oder holen Sie sich die Open-Source-Desktop-App (macOS Apple Silicon, Windows, Linux) und native Mobile-Apps (iOS, HarmonyOS, Android)."
-    es: "Elige Spektrum para tu plataforma: abre ahora el cuarto oscuro WebGPU gratuito en escritorio, o descarga la app open source para macOS Apple Silicon, Windows y Linux y las apps nativas para iOS, HarmonyOS y Android."
-    ja: お使いの環境に合わせた Spektrum を選択できます。デスクトップブラウザですぐに使える無料 WebGPU 暗室、macOS Apple Silicon / Windows / Linux オープンソースデスクトップ版、iOS / HarmonyOS / Android ネイティブアプリを提供。
+    zh-CN: 按您的操作系统选择 Komo：桌面浏览器即刻打开免费 WebGPU 在线暗房，或获取 macOS Apple Silicon / Windows / Linux 开源桌面版与 iOS / 鸿蒙 / 安卓原生客户端。
+    en: Choose Komo for your platform — launch the free desktop WebGPU darkroom now, or get the open-source Desktop app (macOS Apple Silicon, Windows, Linux) and native Mobile apps (iOS, HarmonyOS, Android).
+    ko: 운영체제에 맞는 Komo를 선택하세요. 데스크톱 브라우저에서 무료 WebGPU 온라인 암실을 바로 실행하거나, macOS Apple Silicon / Windows / Linux 오픈소스 데스크톱 앱 및 iOS / HarmonyOS / Android 네이티브 앱을 받아보세요.
+    ru: "Выберите Komo для вашей платформы: запустите бесплатную WebGPU-фотолабораторию в браузере или скачайте открытую настольную версию (macOS Apple Silicon, Windows, Linux) и мобильные приложения (iOS, HarmonyOS, Android)."
+    de: "Wählen Sie Komo für Ihre Plattform: Starten Sie sofort die kostenlose WebGPU-Dunkelkammer im Browser oder holen Sie sich die Open-Source-Desktop-App (macOS Apple Silicon, Windows, Linux) und native Mobile-Apps (iOS, HarmonyOS, Android)."
+    es: "Elige Komo para tu plataforma: abre ahora el cuarto oscuro WebGPU gratuito en escritorio, o descarga la app open source para macOS Apple Silicon, Windows y Linux y las apps nativas para iOS, HarmonyOS y Android."
+    ja: お使いの環境に合わせた Komo を選択できます。デスクトップブラウザですぐに使える無料 WebGPU 暗室、macOS Apple Silicon / Windows / Linux オープンソースデスクトップ版、iOS / HarmonyOS / Android ネイティブアプリを提供。
   seo_about_title:
-    zh-CN: 关于 Spektrum — 开源许可、rawler LGPL-2.1、商标与 34 款手册出处
-    en: About Spektrum — Licenses, rawler LGPL-2.1, Trademarks & 34 Datasheet Sources
-    ko: Spektrum 정보 — 오픈소스 라이선스, rawler LGPL-2.1, 상표 및 34종 데이터시트 출처
-    ru: О Spektrum — Лицензии, rawler LGPL-2.1, товарные знаки и 34 источника даташитов
-    de: Über Spektrum — Lizenzen, rawler LGPL-2.1, Marken & 34 Datenblatt-Quellen
-    es: Acerca de Spektrum — Licencias, rawler LGPL-2.1, marcas y 34 fuentes técnicas
-    ja: Spektrum について — オープンソースライセンス・rawler LGPL-2.1・商標・34 種のデータシート出典
+    zh-CN: 关于 Komo — 开源许可、rawler LGPL-2.1、商标与 34 款手册出处
+    en: About Komo — Licenses, rawler LGPL-2.1, Trademarks & 34 Datasheet Sources
+    ko: Komo 정보 — 오픈소스 라이선스, rawler LGPL-2.1, 상표 및 34종 데이터시트 출처
+    ru: О Komo — Лицензии, rawler LGPL-2.1, товарные знаки и 34 источника даташитов
+    de: Über Komo — Lizenzen, rawler LGPL-2.1, Marken & 34 Datenblatt-Quellen
+    es: Acerca de Komo — Licencias, rawler LGPL-2.1, marcas y 34 fuentes técnicas
+    ja: Komo について — オープンソースライセンス・rawler LGPL-2.1・商標・34 種のデータシート出典
   seo_about_desc:
-    zh-CN: Spektrum 完整合规声明：GPL-3.0-or-later 开源许可、rawler 0.8.0（LGPL-2.1）许可证原文与 CR3 补丁说明、商标免责声明、胶片数据版权及全部 34 款官方手册出处。
-    en: Complete compliance and provenance for Spektrum — GPL-3.0-or-later license, verbatim rawler 0.8.0 LGPL-2.1 text and CR3 patch notice, trademark disclaimer, film data rights, and all 34 official datasheet citations.
-    ko: "Spektrum 전체 준수 및 출처 안내: GPL-3.0-or-later 라이선스, rawler 0.8.0(LGPL-2.1) 원문 및 CR3 패치 고지, 상표 면책 조항, 필름 데이터 저작권 및 34종 공식 데이터시트 출처."
-    ru: "Полные сведения о лицензиях и источниках Spektrum: GPL-3.0-or-later, полный текст LGPL-2.1 для rawler 0.8.0 и примечание о патче CR3, отказ от прав на товарные знаки, права на данные плёнок и все 34 официальных даташита."
-    de: "Vollständige Lizenz- und Quellenangaben für Spektrum: GPL-3.0-or-later, vollständiger LGPL-2.1-Text von rawler 0.8.0 samt CR3-Patch-Hinweis, Markenhinweis, Filmdatenrechte und alle 34 offiziellen Datenblatt-Referenzen."
-    es: "Información completa de cumplimiento y procedencia de Spektrum: licencia GPL-3.0-or-later, texto íntegro LGPL-2.1 de rawler 0.8.0 y aviso del parche CR3, aviso de marcas, derechos de datos de película y las 34 citas oficiales."
-    ja: Spektrum の完全なライセンス・出典情報：GPL-3.0-or-later ライセンス、rawler 0.8.0（LGPL-2.1）原文と CR3 パッチ説明、商標免責事項、フィルムデータ著作権および全 34 種の公式データシート出典。
+    zh-CN: Komo 完整合规声明：GPL-3.0-or-later 开源许可、rawler 0.8.0（LGPL-2.1）许可证原文与 CR3 补丁说明、商标免责声明、胶片数据版权及全部 34 款官方手册出处。
+    en: Complete compliance and provenance for Komo — GPL-3.0-or-later license, verbatim rawler 0.8.0 LGPL-2.1 text and CR3 patch notice, trademark disclaimer, film data rights, and all 34 official datasheet citations.
+    ko: "Komo 전체 준수 및 출처 안내: GPL-3.0-or-later 라이선스, rawler 0.8.0(LGPL-2.1) 원문 및 CR3 패치 고지, 상표 면책 조항, 필름 데이터 저작권 및 34종 공식 데이터시트 출처."
+    ru: "Полные сведения о лицензиях и источниках Komo: GPL-3.0-or-later, полный текст LGPL-2.1 для rawler 0.8.0 и примечание о патче CR3, отказ от прав на товарные знаки, права на данные плёнок и все 34 официальных даташита."
+    de: "Vollständige Lizenz- und Quellenangaben für Komo: GPL-3.0-or-later, vollständiger LGPL-2.1-Text von rawler 0.8.0 samt CR3-Patch-Hinweis, Markenhinweis, Filmdatenrechte und alle 34 offiziellen Datenblatt-Referenzen."
+    es: "Información completa de cumplimiento y procedencia de Komo: licencia GPL-3.0-or-later, texto íntegro LGPL-2.1 de rawler 0.8.0 y aviso del parche CR3, aviso de marcas, derechos de datos de película y las 34 citas oficiales."
+    ja: Komo の完全なライセンス・出典情報：GPL-3.0-or-later ライセンス、rawler 0.8.0（LGPL-2.1）原文と CR3 パッチ説明、商標免責事項、フィルムデータ著作権および全 34 種の公式データシート出典。
   films_hero_eyebrow:
     zh-CN: 官方数据手册光谱数字化 · 380–780 nm
     en: Official Datasheet Spectral Digitization · 380–780 nm
@@ -883,13 +883,13 @@ web:
     es: "Probar %{name} en el cuarto oscuro en línea"
     ja: "オンライン暗室で %{name} を試す"
   stock_try_mobile_hint:
-    zh-CN: 在线 WebGPU 暗房面向桌面浏览器。在手机和平板上，请获取 Spektrum 原生移动客户端以完整体验该胶片。
-    en: The online WebGPU darkroom is built for desktop browsers. On phones and tablets, get the native Spektrum app to shoot and edit with this stock.
-    ko: 온라인 WebGPU 암실은 데스크톱 브라우저 전용입니다. 스마트폰과 태블릿에서는 네이티브 Spektrum 앱으로 이 필름을 촬영하고 편집해 보세요.
-    ru: Онлайн-фотолаборатория WebGPU предназначена для настольных браузеров. На смартфонах и планшетах используйте нативное приложение Spektrum для съёмки и обработки с этой плёнкой.
-    de: Die Online-WebGPU-Dunkelkammer ist für Desktop-Browser ausgelegt. Nutzen Sie auf Smartphones und Tablets die native Spektrum-App für diesen Film.
-    es: El cuarto oscuro WebGPU en línea está diseñado para navegadores de escritorio. En teléfonos y tabletas, usa la app nativa de Spektrum para disparar y editar con esta película.
-    ja: オンライン WebGPU 暗室はデスクトップブラウザ向けです。スマートフォンやタブレットでは、ネイティブ版 Spektrum アプリでこのフィルムを体験できます。
+    zh-CN: 在线 WebGPU 暗房面向桌面浏览器。在手机和平板上，请获取 Komo 原生移动客户端以完整体验该胶片。
+    en: The online WebGPU darkroom is built for desktop browsers. On phones and tablets, get the native Komo app to shoot and edit with this stock.
+    ko: 온라인 WebGPU 암실은 데스크톱 브라우저 전용입니다. 스마트폰과 태블릿에서는 네이티브 Komo 앱으로 이 필름을 촬영하고 편집해 보세요.
+    ru: Онлайн-фотолаборатория WebGPU предназначена для настольных браузеров. На смартфонах и планшетах используйте нативное приложение Komo для съёмки и обработки с этой плёнкой.
+    de: Die Online-WebGPU-Dunkelkammer ist für Desktop-Browser ausgelegt. Nutzen Sie auf Smartphones und Tablets die native Komo-App für diesen Film.
+    es: El cuarto oscuro WebGPU en línea está diseñado para navegadores de escritorio. En teléfonos y tabletas, usa la app nativa de Komo para disparar y editar con esta película.
+    ja: オンライン WebGPU 暗室はデスクトップブラウザ向けです。スマートフォンやタブレットでは、ネイティブ版 Komo アプリでこのフィルムを体験できます。
   stock_try_mobile_cta:
     zh-CN: 前往下载原生客户端
     en: Go to Native App Download
@@ -1051,13 +1051,13 @@ web:
     es: Películas recomendadas para este papel
     ja: この印画紙を推奨しているフィルム
   stock_pairing_free_combine_note:
-    zh-CN: Spektrum 暗房允许任意负片与本相纸自由搭配，不受默认推荐限制。
-    en: Spektrum allows freely pairing any color negative with this paper in the darkroom.
-    ko: Spektrum 암실에서는 기본 추천에 제한되지 않고 어떤 컬러 네거티브 필름이든 이 인화지와 자유롭게 조합할 수 있습니다.
-    ru: В фотолаборатории Spektrum можно свободно сочетать любую цветную негативную плёнку с этой фотобумагой.
-    de: In Spektrum können Sie jeden beliebigen Farbnegativfilm frei mit diesem Fotopapier kombinieren.
-    es: Spektrum permite combinar libremente cualquier negativo en color con este papel en el cuarto oscuro.
-    ja: Spektrum 暗室では、デフォルト推奨に限らず任意のカラーネガとこの印画紙を自由に組み合わせられます。
+    zh-CN: Komo 暗房允许任意负片与本相纸自由搭配，不受默认推荐限制。
+    en: Komo allows freely pairing any color negative with this paper in the darkroom.
+    ko: Komo 암실에서는 기본 추천에 제한되지 않고 어떤 컬러 네거티브 필름이든 이 인화지와 자유롭게 조합할 수 있습니다.
+    ru: В фотолаборатории Komo можно свободно сочетать любую цветную негативную плёнку с этой фотобумагой.
+    de: In Komo können Sie jeden beliebigen Farbnegativfilm frei mit diesem Fotopapier kombinieren.
+    es: Komo permite combinar libremente cualquier negativo en color con este papel en el cuarto oscuro.
+    ja: Komo 暗室では、デフォルト推奨に限らず任意のカラーネガとこの印画紙を自由に組み合わせられます。
   stock_pairing_bw_papers_heading:
     zh-CN: 可搭配黑白可变反差相纸
     en: Compatible B&W Variable-Contrast Papers
@@ -1387,13 +1387,13 @@ web:
     es: Marcas registradas y aviso de datos de película
     ja: 商標およびフィルムデータに関する表記
   stock_d27_notice:
-    zh-CN: 胶片数据声明（D-27）：Spektrum 从上述厂商公开手册独立数字化的数值数据版权归 Spektrum 作者所有、保留所有权利，不随开源代码按 GPL 授权；原始数据手册的版权归各自厂商所有。本页仅展示元信息与文献出处，不公开原始光谱数表。
-    en: Film Data Rights (D-27) — Numerical curves digitized from published datasheets are © Spektrum’s author with All Rights Reserved and are not covered by the GPL code license. Original datasheets remain copyrighted by their respective manufacturers. Only metadata and citations are published on this page.
-    ko: "필름 데이터 권리 고지(D-27): 위 제조사 공개 데이터시트에서 Spektrum이 독자 디지털화한 수치 데이터의 저작권은 Spektrum 작성자에게 있으며 모든 권리를 보유합니다(GPL 소스 코드 라이선스에 포함되지 않음). 원본 데이터시트의 저작권은 각 제조사에 있습니다. 이 페이지에는 메타데이터와 문헌 출처만 공개되며 원본 스펙트럼 표는 제공하지 않습니다."
-    ru: "Права на данные плёнок (D-27): числовые кривые, независимо оцифрованные из опубликованных даташитов, принадлежат автору Spektrum (все права защищены) и не подпадают под лицензию GPL. Авторские права на оригинальные даташиты принадлежат соответствующим производителям. На этой странице приведены только метаданные и ссылки на источники."
-    de: "Filmdatenrechte (D-27): Die unabhängig aus veröffentlichten Datenblättern digitalisierten numerischen Kurven unterliegen dem Urheberrecht des Spektrum-Autors (Alle Rechte vorbehalten) und fallen nicht unter die GPL-Codelizenz. Originaldatenblätter bleiben Eigentum der jeweiligen Hersteller. Diese Seite zeigt ausschließlich Metadaten und Quellenangaben."
-    es: "Derechos de datos de película (D-27): las curvas numéricas digitalizadas de forma independiente a partir de hojas técnicas publicadas son propiedad del autor de Spektrum (Todos los derechos reservados) y no están cubiertas por la licencia GPL del código. Las hojas técnicas originales pertenecen a sus respectivos fabricantes. En esta página solo se publican metadatos y citas."
-    ja: フィルムデータ権利表記（D-27）：上記メーカー公開データシートから Spektrum が独自にデジタル化した数値データの著作権は Spektrum 作者に帰属し、すべての権利を留保します（ソースコードの GPL ライセンス対象外）。元データシートの著作権は各メーカーに帰属します。本ページではメタ情報と出典のみを公開し、元の分光数表は掲載していません。
+    zh-CN: 胶片数据声明（D-27）：Komo 从上述厂商公开手册独立数字化的数值数据版权归 Komo 作者所有、保留所有权利，不随开源代码按 GPL 授权；原始数据手册的版权归各自厂商所有。本页仅展示元信息与文献出处，不公开原始光谱数表。
+    en: Film Data Rights (D-27) — Numerical curves digitized from published datasheets are © Komo’s author with All Rights Reserved and are not covered by the GPL code license. Original datasheets remain copyrighted by their respective manufacturers. Only metadata and citations are published on this page.
+    ko: "필름 데이터 권리 고지(D-27): 위 제조사 공개 데이터시트에서 Komo가 독자 디지털화한 수치 데이터의 저작권은 Komo 작성자에게 있으며 모든 권리를 보유합니다(GPL 소스 코드 라이선스에 포함되지 않음). 원본 데이터시트의 저작권은 각 제조사에 있습니다. 이 페이지에는 메타데이터와 문헌 출처만 공개되며 원본 스펙트럼 표는 제공하지 않습니다."
+    ru: "Права на данные плёнок (D-27): числовые кривые, независимо оцифрованные из опубликованных даташитов, принадлежат автору Komo (все права защищены) и не подпадают под лицензию GPL. Авторские права на оригинальные даташиты принадлежат соответствующим производителям. На этой странице приведены только метаданные и ссылки на источники."
+    de: "Filmdatenrechte (D-27): Die unabhängig aus veröffentlichten Datenblättern digitalisierten numerischen Kurven unterliegen dem Urheberrecht des Komo-Autors (Alle Rechte vorbehalten) und fallen nicht unter die GPL-Codelizenz. Originaldatenblätter bleiben Eigentum der jeweiligen Hersteller. Diese Seite zeigt ausschließlich Metadaten und Quellenangaben."
+    es: "Derechos de datos de película (D-27): las curvas numéricas digitalizadas de forma independiente a partir de hojas técnicas publicadas son propiedad del autor de Komo (Todos los derechos reservados) y no están cubiertas por la licencia GPL del código. Las hojas técnicas originales pertenecen a sus respectivos fabricantes. En esta página solo se publican metadatos y citas."
+    ja: フィルムデータ権利表記（D-27）：上記メーカー公開データシートから Komo が独自にデジタル化した数値データの著作権は Komo 作者に帰属し、すべての権利を留保します（ソースコードの GPL ライセンス対象外）。元データシートの著作権は各メーカーに帰属します。本ページではメタ情報と出典のみを公開し、元の分光数表は掲載していません。
   stock_view_full_about:
     zh-CN: 查看完整许可与全部 34 款手册清单
     en: View Full Licenses & All 34 Citations
@@ -1427,21 +1427,21 @@ web:
     es: Motor espectral unificado Rust + WGSL · Interoperabilidad sin pérdidas
     ja: 統一 Rust + WGSL スペクトルエンジン · クロスプラットフォーム無劣化互換
   download_title:
-    zh-CN: 获取 Spektrum
-    en: Download Spektrum
-    ko: Spektrum 다운로드
-    ru: Скачать Spektrum
-    de: Spektrum herunterladen
-    es: Descargar Spektrum
-    ja: Spektrum を入手
+    zh-CN: 获取 Komo
+    en: Download Komo
+    ko: Komo 다운로드
+    ru: Скачать Komo
+    de: Komo herunterladen
+    es: Descargar Komo
+    ja: Komo を入手
   download_subtitle:
-    zh-CN: 桌面端、Web 端与移动端全部共享同一份物理光谱核心引擎 spektrum-core，.spektrum 参数文件跨端双向无损互通。
-    en: Desktop, Web, and Mobile all run the exact same physical spectral engine (spektrum-core) with lossless .spektrum recipe interoperability.
-    ko: 데스크톱, 웹, 모바일 모두 동일한 물리 스펙트럼 코어 엔진(spektrum-core)을 공유하며, .spektrum 레시피 파일이 모든 플랫폼에서 양방향 무손실 호환됩니다.
-    ru: Настольная, веб- и мобильная версии используют один и тот же физический спектральный движок spektrum-core с двусторонней совместимостью рецептов .spektrum без потерь.
-    de: Desktop, Web und Mobilgeräte nutzen alle exakt dieselbe physikalische Spektral-Engine (spektrum-core) mit verlustfreier .spektrum-Rezeptkompatibilität.
-    es: Escritorio, web y móvil ejecutan exactamente el mismo motor espectral físico (spektrum-core) con interoperabilidad sin pérdidas de recetas .spektrum.
-    ja: デスクトップ・Web・モバイルのすべてが同一の物理スペクトルコアエンジン（spektrum-core）を共有し、.spektrum レシピファイルは各プラットフォーム間で双方向に無劣化互換します。
+    zh-CN: 桌面端、Web 端与移动端全部共享同一份物理光谱核心引擎 komo-core，.komo 参数文件跨端双向无损互通。
+    en: Desktop, Web, and Mobile all run the exact same physical spectral engine (komo-core) with lossless .komo recipe interoperability.
+    ko: 데스크톱, 웹, 모바일 모두 동일한 물리 스펙트럼 코어 엔진(komo-core)을 공유하며, .komo 레시피 파일이 모든 플랫폼에서 양방향 무손실 호환됩니다.
+    ru: Настольная, веб- и мобильная версии используют один и тот же физический спектральный движок komo-core с двусторонней совместимостью рецептов .komo без потерь.
+    de: Desktop, Web und Mobilgeräte nutzen alle exakt dieselbe physikalische Spektral-Engine (komo-core) mit verlustfreier .komo-Rezeptkompatibilität.
+    es: Escritorio, web y móvil ejecutan exactamente el mismo motor espectral físico (komo-core) con interoperabilidad sin pérdidas de recetas .komo.
+    ja: デスクトップ・Web・モバイルのすべてが同一の物理スペクトルコアエンジン（komo-core）を共有し、.komo レシピファイルは各プラットフォーム間で双方向に無劣化互換します。
   download_detected_os:
     zh-CN: 已识别您的当前环境：%{os}
     en: "Detected platform: %{os}"
@@ -1507,13 +1507,13 @@ web:
     es: App nativa de escritorio open source (GPL-3.0-or-later · Gratis)
     ja: ネイティブオープンソース・デスクトップ版（GPL-3.0-or-later · 無料）
   download_desktop_subtitle:
-    zh-CN: 基于 Rust 与 GPUI 原生构建，提供多核极速 45 MP RAW 解码（< 0.6 s）、无浏览器限制的本地文件夹与自动旁写 .spektrum 工作流，以及 Windows / Linux 自定义显示器 Matrix-TRC ICC 校色。
-    en: Built natively in Rust + GPUI for multi-core 45 MP RAW decoding (< 0.6 s), unrestricted local folder workflows with automatic .spektrum sidecars, and Windows / Linux custom Matrix-TRC display ICC color management.
-    ko: Rust와 GPUI로 네이티브 구축되어 멀티코어 초고속 45 MP RAW 디코딩(< 0.6 s), 브라우저 제한 없는 로컬 폴더 및 자동 .spektrum 사이드카 저장, Windows / Linux 사용자 지정 디스플레이 Matrix-TRC ICC 색상 관리를 제공합니다.
-    ru: "Нативно создана на Rust + GPUI: многоядерное декодирование 45 МП RAW (< 0,6 с), свободная работа с локальными папками и автосохранением .spektrum, а также пользовательские профили Matrix-TRC ICC на Windows и Linux."
-    de: Nativ in Rust + GPUI entwickelt für schnelles Multi-Core-45-MP-RAW-Decoding (< 0,6 s), uneingeschränkte lokale Ordner-Workflows mit automatischen .spektrum-Sidecars sowie benutzerdefiniertes Matrix-TRC-Display-ICC unter Windows und Linux.
-    es: Desarrollada de forma nativa en Rust + GPUI para decodificación multinúcleo de RAW de 45 MP (< 0,6 s), flujos con carpetas locales sin restricciones y archivos .spektrum automáticos, además de gestión de color ICC Matrix-TRC en Windows y Linux.
-    ja: Rust と GPUI でネイティブ構築。マルチコア高速 45 MP RAW デコード（< 0.6 s）、ブラウザ制約のないローカルフォルダ＆自動 .spektrum サイドカー運用、Windows / Linux のカスタムディスプレイ Matrix-TRC ICC カラーマネジメントを備えます。
+    zh-CN: 基于 Rust 与 GPUI 原生构建，提供多核极速 45 MP RAW 解码（< 0.6 s）、无浏览器限制的本地文件夹与自动旁写 .komo 工作流，以及 Windows / Linux 自定义显示器 Matrix-TRC ICC 校色。
+    en: Built natively in Rust + GPUI for multi-core 45 MP RAW decoding (< 0.6 s), unrestricted local folder workflows with automatic .komo sidecars, and Windows / Linux custom Matrix-TRC display ICC color management.
+    ko: Rust와 GPUI로 네이티브 구축되어 멀티코어 초고속 45 MP RAW 디코딩(< 0.6 s), 브라우저 제한 없는 로컬 폴더 및 자동 .komo 사이드카 저장, Windows / Linux 사용자 지정 디스플레이 Matrix-TRC ICC 색상 관리를 제공합니다.
+    ru: "Нативно создана на Rust + GPUI: многоядерное декодирование 45 МП RAW (< 0,6 с), свободная работа с локальными папками и автосохранением .komo, а также пользовательские профили Matrix-TRC ICC на Windows и Linux."
+    de: Nativ in Rust + GPUI entwickelt für schnelles Multi-Core-45-MP-RAW-Decoding (< 0,6 s), uneingeschränkte lokale Ordner-Workflows mit automatischen .komo-Sidecars sowie benutzerdefiniertes Matrix-TRC-Display-ICC unter Windows und Linux.
+    es: Desarrollada de forma nativa en Rust + GPUI para decodificación multinúcleo de RAW de 45 MP (< 0,6 s), flujos con carpetas locales sin restricciones y archivos .komo automáticos, además de gestión de color ICC Matrix-TRC en Windows y Linux.
+    ja: Rust と GPUI でネイティブ構築。マルチコア高速 45 MP RAW デコード（< 0.6 s）、ブラウザ制約のないローカルフォルダ＆自動 .komo サイドカー運用、Windows / Linux のカスタムディスプレイ Matrix-TRC ICC カラーマネジメントを備えます。
   download_desktop_macos_title:
     zh-CN: macOS（Apple Silicon）
     en: macOS (Apple Silicon)
@@ -1627,13 +1627,13 @@ web:
     es: Apps móviles nativas (Comercial · Próximamente)
     ja: ネイティブモバイルアプリ（商用クローズドソース · 近日公開）
   download_mobile_subtitle:
-    zh-CN: 独立原生构建，经纯 C ABI 与 wgpu::Surface 零拷贝上屏驱动同一份 spektrum-core 引擎，带来随身实时光谱胶片取景器拍摄、ProRAW 导入与离线暗房精修（纯本地运行、无账号）。
-    en: Native apps powered by the exact same spektrum-core engine via C ABI and zero-copy wgpu::Surface — bringing real-time spectral film viewfinder shooting, ProRAW support, and offline darkroom editing with zero accounts.
-    ko: 독립 네이티브로 구축되어 순수 C ABI와 wgpu::Surface 제로카피 출력으로 동일한 spektrum-core 엔진을 구동합니다. 실시간 스펙트럼 필름 뷰파인더 촬영, ProRAW 가져오기, 오프라인 암실 보정을 계정 없이 로컬에서 제공합니다.
-    ru: "Нативные приложения на базе того же движка spektrum-core через C ABI и zero-copy wgpu::Surface: съёмка с плёночным видоискателем в реальном времени, поддержка ProRAW и автономная фотолаборатория без учётных записей."
-    de: Nativ entwickelte Apps, die exakt dieselbe spektrum-core-Engine über C-ABI und Zero-Copy-wgpu::Surface antreiben — mit Echtzeit-Spektral-Filmsucher, ProRAW-Import und Offline-Dunkelkammer ohne Konto.
-    es: "Apps nativas impulsadas por el mismo motor spektrum-core mediante C ABI y wgpu::Surface sin copias: visor espectral de película en tiempo real, compatibilidad con ProRAW y edición offline sin cuentas."
-    ja: 純粋な C ABI と wgpu::Surface ゼロコピー描画で同一の spektrum-core エンジンを駆動するネイティブアプリ。リアルタイムスペクトルフィルムカメラ撮影、ProRAW 読み込み、オフライン暗室編集をアカウント不要で提供します。
+    zh-CN: 独立原生构建，经纯 C ABI 与 wgpu::Surface 零拷贝上屏驱动同一份 komo-core 引擎，带来随身实时光谱胶片取景器拍摄、ProRAW 导入与离线暗房精修（纯本地运行、无账号）。
+    en: Native apps powered by the exact same komo-core engine via C ABI and zero-copy wgpu::Surface — bringing real-time spectral film viewfinder shooting, ProRAW support, and offline darkroom editing with zero accounts.
+    ko: 독립 네이티브로 구축되어 순수 C ABI와 wgpu::Surface 제로카피 출력으로 동일한 komo-core 엔진을 구동합니다. 실시간 스펙트럼 필름 뷰파인더 촬영, ProRAW 가져오기, 오프라인 암실 보정을 계정 없이 로컬에서 제공합니다.
+    ru: "Нативные приложения на базе того же движка komo-core через C ABI и zero-copy wgpu::Surface: съёмка с плёночным видоискателем в реальном времени, поддержка ProRAW и автономная фотолаборатория без учётных записей."
+    de: Nativ entwickelte Apps, die exakt dieselbe komo-core-Engine über C-ABI und Zero-Copy-wgpu::Surface antreiben — mit Echtzeit-Spektral-Filmsucher, ProRAW-Import und Offline-Dunkelkammer ohne Konto.
+    es: "Apps nativas impulsadas por el mismo motor komo-core mediante C ABI y wgpu::Surface sin copias: visor espectral de película en tiempo real, compatibilidad con ProRAW y edición offline sin cuentas."
+    ja: 純粋な C ABI と wgpu::Surface ゼロコピー描画で同一の komo-core エンジンを駆動するネイティブアプリ。リアルタイムスペクトルフィルムカメラ撮影、ProRAW 読み込み、オフライン暗室編集をアカウント不要で提供します。
   download_mobile_ios_title:
     zh-CN: iOS（iPhone / iPad）
     en: iOS (iPhone / iPad)
@@ -1763,13 +1763,13 @@ web:
     es: Motor espectral y 34 emulsiones
     ja: スペクトルエンジン＆34 種のフィルム
   download_row_engine_val:
-    zh-CN: 同一份 spektrum-core
-    en: Identical spektrum-core
-    ko: 동일한 spektrum-core
-    ru: Единый spektrum-core
-    de: Identisches spektrum-core
-    es: Idéntico spektrum-core
-    ja: 同一の spektrum-core
+    zh-CN: 同一份 komo-core
+    en: Identical komo-core
+    ko: 동일한 komo-core
+    ru: Единый komo-core
+    de: Identisches komo-core
+    es: Idéntico komo-core
+    ja: 同一の komo-core
   download_row_raw:
     zh-CN: RAW / DNG 解码
     en: RAW / DNG Decoding
@@ -1803,13 +1803,13 @@ web:
     es: RAW nativo del sistema / Apple ProRAW
     ja: ネイティブ OS RAW / Apple ProRAW
   download_row_sidecar:
-    zh-CN: 文件夹与 .spektrum 旁写
-    en: Folders & .spektrum Sidecars
-    ko: 폴더 & .spektrum 사이드카
-    ru: Папки и файлы .spektrum
-    de: Ordner & .spektrum-Sidecars
-    es: Carpetas y sidecars .spektrum
-    ja: フォルダ＆.spektrum サイドカー
+    zh-CN: 文件夹与 .komo 旁写
+    en: Folders & .komo Sidecars
+    ko: 폴더 & .komo 사이드카
+    ru: Папки и файлы .komo
+    de: Ordner & .komo-Sidecars
+    es: Carpetas y sidecars .komo
+    ja: フォルダ＆.komo サイドカー
   download_row_sidecar_web:
     zh-CN: Chrome/Edge 授权目录旁写 / 本地库
     en: Chrome/Edge Folder Write / Local DB
@@ -1827,13 +1827,13 @@ web:
     es: Guardado automático nativo en cualquier carpeta
     ja: OS 標準フォルダ自動サイドカー保存
   download_row_sidecar_mobile:
-    zh-CN: 相册与 .spektrum 配方无损互通
-    en: Photo Library & .spektrum Import/Export
-    ko: 사진 보관함 & .spektrum 무손실 가져오기/내보내기
-    ru: Медиатека и импорт/экспорт .spektrum
-    de: Fotomediathek & .spektrum-Import/-Export
-    es: Fototeca e importación/exportación .spektrum
-    ja: 写真ライブラリ＆.spektrum 無劣化入出力
+    zh-CN: 相册与 .komo 配方无损互通
+    en: Photo Library & .komo Import/Export
+    ko: 사진 보관함 & .komo 무손실 가져오기/내보내기
+    ru: Медиатека и импорт/экспорт .komo
+    de: Fotomediathek & .komo-Import/-Export
+    es: Fototeca e importación/exportación .komo
+    ja: 写真ライブラリ＆.komo 無劣化入出力
   download_row_color:
     zh-CN: 显示色彩管理
     en: Display Color Management
@@ -1963,13 +1963,13 @@ web:
     es: Licencia de código abierto y privacidad
     ja: オープンソースライセンスとプライバシー保護
   about_web_license_body:
-    zh-CN: Spektrum 开源桌面端与开源 Web 端依据 GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）发布；核心引擎 spektrum-core 仅使用宽松许可依赖。照片、RAW 与调色参数 100% 在本地计算，零第三方 CDN、零遥测、零上传。
-    en: Spektrum Desktop and Spektrum Web are open source under the GNU General Public License v3.0 or later (GPL-3.0-or-later). The core engine spektrum-core uses permissive dependencies only. All photo processing stays 100% local with zero third-party CDNs, zero telemetry, and zero uploads.
-    ko: Spektrum 데스크톱 및 웹 버전은 GNU General Public License v3.0 이상(GPL-3.0-or-later)에 따라 공개되며, 코어 엔진 spektrum-core는 허용적 라이선스 의존성만 사용합니다. 모든 사진, RAW 및 보정값은 100% 로컬에서 처리되며 외부 CDN, 텔레메트리, 업로드가 전혀 없습니다.
-    ru: Spektrum Desktop и Spektrum Web распространяются под лицензией GNU General Public License v3.0 или выше (GPL-3.0-or-later). Ядро spektrum-core использует только разрешительные зависимости. Обработка фото и RAW выполняется на 100% локально — без сторонних CDN, телеметрии и загрузок.
-    de: Spektrum Desktop und Spektrum Web stehen unter der GNU General Public License v3.0 oder neuer (GPL-3.0-or-later). Die Kern-Engine spektrum-core nutzt ausschließlich freizügige Abhängigkeiten. Die gesamte Bildverarbeitung läuft 100 % lokal — ohne Drittanbieter-CDNs, Telemetrie oder Uploads.
-    es: Spektrum Desktop y Spektrum Web son software libre bajo GNU General Public License v3.0 o posterior (GPL-3.0-or-later). El motor central spektrum-core solo emplea dependencias permisivas. Todo el procesamiento se realiza 100 % en local, sin CDN de terceros, telemetría ni subidas.
-    ja: Spektrum デスクトップ版および Web 版は GNU General Public License v3.0 以降（GPL-3.0-or-later）で公開されており、コアエンジン spektrum-core は寛容なライセンスの依存関係のみを使用します。写真・RAW・調整パラメータは 100% ローカルで処理され、外部 CDN・テレメトリ・アップロードは一切ありません。
+    zh-CN: Komo 开源桌面端与开源 Web 端依据 GNU General Public License v3.0 或更高版本（GPL-3.0-or-later）发布；核心引擎 komo-core 仅使用宽松许可依赖。照片、RAW 与调色参数 100% 在本地计算，零第三方 CDN、零遥测、零上传。
+    en: Komo Desktop and Komo Web are open source under the GNU General Public License v3.0 or later (GPL-3.0-or-later). The core engine komo-core uses permissive dependencies only. All photo processing stays 100% local with zero third-party CDNs, zero telemetry, and zero uploads.
+    ko: Komo 데스크톱 및 웹 버전은 GNU General Public License v3.0 이상(GPL-3.0-or-later)에 따라 공개되며, 코어 엔진 komo-core는 허용적 라이선스 의존성만 사용합니다. 모든 사진, RAW 및 보정값은 100% 로컬에서 처리되며 외부 CDN, 텔레메트리, 업로드가 전혀 없습니다.
+    ru: Komo Desktop и Komo Web распространяются под лицензией GNU General Public License v3.0 или выше (GPL-3.0-or-later). Ядро komo-core использует только разрешительные зависимости. Обработка фото и RAW выполняется на 100% локально — без сторонних CDN, телеметрии и загрузок.
+    de: Komo Desktop und Komo Web stehen unter der GNU General Public License v3.0 oder neuer (GPL-3.0-or-later). Die Kern-Engine komo-core nutzt ausschließlich freizügige Abhängigkeiten. Die gesamte Bildverarbeitung läuft 100 % lokal — ohne Drittanbieter-CDNs, Telemetrie oder Uploads.
+    es: Komo Desktop y Komo Web son software libre bajo GNU General Public License v3.0 o posterior (GPL-3.0-or-later). El motor central komo-core solo emplea dependencias permisivas. Todo el procesamiento se realiza 100 % en local, sin CDN de terceros, telemetría ni subidas.
+    ja: Komo デスクトップ版および Web 版は GNU General Public License v3.0 以降（GPL-3.0-or-later）で公開されており、コアエンジン komo-core は寛容なライセンスの依存関係のみを使用します。写真・RAW・調整パラメータは 100% ローカルで処理され、外部 CDN・テレメトリ・アップロードは一切ありません。
   about_d27_heading:
     zh-CN: 胶片数据版权声明（D-27）
     en: Digitized Film Data Rights (D-27)
@@ -1979,13 +1979,13 @@ web:
     es: Derechos de datos de película digitalizados (D-27)
     ja: フィルムデータ著作権表記（D-27）
   about_d27_body:
-    zh-CN: 本项目从厂商公开数据手册独立数字化的全部胶片与相纸光谱数据（data/datasheets/ 与 data/films/ 中的第 4 版胶片包）版权归 Spektrum 作者所有，保留所有权利，不随源代码按 GPL 授权，不授权第三方提取或复用。原始厂商数据手册的版权归各自厂商所有。
-    en: All digitized film and paper spectral datasets (data/datasheets/ and format-4 packs in data/films/) are copyrighted by the author of Spektrum with All Rights Reserved and are NOT licensed under the GPL. Original manufacturer technical datasheets remain copyrighted by their respective publishers.
-    ko: 제조사 공개 데이터시트에서 독자적으로 디지털화한 모든 필름 및 인화지 스펙트럼 데이터(data/datasheets/ 및 data/films/의 포맷 4 팩)의 저작권은 Spektrum 작성자에게 있으며 모든 권리를 보유합니다. 이 데이터는 GPL 라이선스로 배포되지 않으며 제3자의 추출이나 재사용을 허용하지 않습니다. 원본 기술 데이터시트의 저작권은 각 제조사에 있습니다.
-    ru: Все независимо оцифрованные спектральные наборы данных плёнок и фотобумаги (data/datasheets/ и пакеты формата 4 в data/films/) принадлежат автору Spektrum (все права защищены) и НЕ лицензируются по GPL; их извлечение или повторное использование третьими лицами не разрешено. Авторские права на оригинальные даташиты принадлежат их издателям.
-    de: Alle unabhängig aus Hersteller-Datenblättern digitalisierten Spektraldatensätze für Filme und Fotopapiere (data/datasheets/ sowie Format-4-Pakete in data/films/) unterliegen dem Urheberrecht des Autors von Spektrum (Alle Rechte vorbehalten) und stehen NICHT unter der GPL. Originale technische Datenblätter bleiben Eigentum ihrer jeweiligen Herausgeber.
-    es: Todos los conjuntos de datos espectrales de película y papel digitalizados de forma independiente (data/datasheets/ y paquetes formato 4 en data/films/) son propiedad del autor de Spektrum (Todos los derechos reservados) y NO están licenciados bajo GPL. Las hojas técnicas originales siguen siendo propiedad de sus respectivos fabricantes.
-    ja: メーカー公開データシートから独自にデジタル化したすべてのフィルムおよび印画紙の分光データ（data/datasheets/ および data/films/ の第 4 版パック）の著作権は Spektrum 作者に帰属し、すべての権利を留保します。ソースコードの GPL ライセンス対象外であり、第三者による抽出・再利用は許諾されていません。元データシートの著作権は各メーカーに帰属します。
+    zh-CN: 本项目从厂商公开数据手册独立数字化的全部胶片与相纸光谱数据（data/datasheets/ 与 data/films/ 中的第 4 版胶片包）版权归 Komo 作者所有，保留所有权利，不随源代码按 GPL 授权，不授权第三方提取或复用。原始厂商数据手册的版权归各自厂商所有。
+    en: All digitized film and paper spectral datasets (data/datasheets/ and format-4 packs in data/films/) are copyrighted by the author of Komo with All Rights Reserved and are NOT licensed under the GPL. Original manufacturer technical datasheets remain copyrighted by their respective publishers.
+    ko: 제조사 공개 데이터시트에서 독자적으로 디지털화한 모든 필름 및 인화지 스펙트럼 데이터(data/datasheets/ 및 data/films/의 포맷 4 팩)의 저작권은 Komo 작성자에게 있으며 모든 권리를 보유합니다. 이 데이터는 GPL 라이선스로 배포되지 않으며 제3자의 추출이나 재사용을 허용하지 않습니다. 원본 기술 데이터시트의 저작권은 각 제조사에 있습니다.
+    ru: Все независимо оцифрованные спектральные наборы данных плёнок и фотобумаги (data/datasheets/ и пакеты формата 4 в data/films/) принадлежат автору Komo (все права защищены) и НЕ лицензируются по GPL; их извлечение или повторное использование третьими лицами не разрешено. Авторские права на оригинальные даташиты принадлежат их издателям.
+    de: Alle unabhängig aus Hersteller-Datenblättern digitalisierten Spektraldatensätze für Filme und Fotopapiere (data/datasheets/ sowie Format-4-Pakete in data/films/) unterliegen dem Urheberrecht des Autors von Komo (Alle Rechte vorbehalten) und stehen NICHT unter der GPL. Originale technische Datenblätter bleiben Eigentum ihrer jeweiligen Herausgeber.
+    es: Todos los conjuntos de datos espectrales de película y papel digitalizados de forma independiente (data/datasheets/ y paquetes formato 4 en data/films/) son propiedad del autor de Komo (Todos los derechos reservados) y NO están licenciados bajo GPL. Las hojas técnicas originales siguen siendo propiedad de sus respectivos fabricantes.
+    ja: メーカー公開データシートから独自にデジタル化したすべてのフィルムおよび印画紙の分光データ（data/datasheets/ および data/films/ の第 4 版パック）の著作権は Komo 作者に帰属し、すべての権利を留保します。ソースコードの GPL ライセンス対象外であり、第三者による抽出・再利用は許諾されていません。元データシートの著作権は各メーカーに帰属します。
   about_rawler_heading:
     zh-CN: RAW 解码依赖声明（rawler 0.8.0 · LGPL-2.1）
     en: RAW Decoding Notice (rawler 0.8.0 · LGPL-2.1)
@@ -1995,13 +1995,13 @@ web:
     es: Aviso de decodificación RAW (rawler 0.8.0 · LGPL-2.1)
     ja: RAW デコード依存関係表記（rawler 0.8.0 · LGPL-2.1）
   about_rawler_body:
-    zh-CN: 开源桌面端与开源 Web 端通过独立的 spektrum-raw crate 使用 rawler 0.8.0（GNU Lesser General Public License v2.1）进行 DNG 与 6 品牌 RAW 文件格式解析与解压（去马赛克与 DNG OpcodeList 由 Spektrum 自行实现）。依据 LGPL-2.1 第 3 条，本开源项目改按 GPL-3.0-or-later 条款使用并分发 rawler；rawler 严禁进入 spektrum-core 或闭源移动端。
-    en: Open-source Desktop and Web use rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusively inside spektrum-raw for RAW container parsing and decompression (demosaicing and DNG OpcodeList are implemented independently by Spektrum). Under Section 3 of the LGPL-2.1, rawler is conveyed under GPL-3.0-or-later here and is strictly excluded from spektrum-core and closed-source mobile apps.
-    ko: 오픈소스 데스크톱 및 웹 버전은 독립된 spektrum-raw 크레이트를 통해서만 rawler 0.8.0(GNU Lesser General Public License v2.1)을 사용하여 DNG 및 6개 브랜드 RAW 컨테이너 파싱과 압축 해제를 수행합니다(디모자이킹과 DNG OpcodeList는 Spektrum이 자체 구현). LGPL-2.1 제3조에 따라 본 오픈소스 프로젝트에서는 rawler를 GPL-3.0-or-later 조건으로 사용·배포하며, rawler는 spektrum-core 및 비공개 모바일 앱에 엄격히 포함되지 않습니다.
-    ru: Настольная и веб-версии с открытым кодом используют rawler 0.8.0 (GNU Lesser General Public License v2.1) исключительно внутри крейта spektrum-raw для разбора и распаковки контейнеров RAW (демозаика и DNG OpcodeList реализованы в Spektrum самостоятельно). Согласно разделу 3 LGPL-2.1, rawler распространяется здесь на условиях GPL-3.0-or-later и строго исключён из spektrum-core и закрытых мобильных приложений.
-    de: Open-Source-Desktop und -Web nutzen rawler 0.8.0 (GNU Lesser General Public License v2.1) ausschließlich innerhalb des isolierten spektrum-raw-Crates zum Parsen und Entpacken von RAW-Containern (Demosaicing und DNG OpcodeList sind eigenständig in Spektrum implementiert). Gemäß Abschnitt 3 der LGPL-2.1 wird rawler hier unter GPL-3.0-or-later weitergegeben und ist strikt aus spektrum-core und geschlossenen Mobile-Apps ausgeschlossen.
-    es: Las versiones de código abierto de escritorio y web utilizan rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusivamente dentro del crate spektrum-raw para analizar y descomprimir contenedores RAW (el demosaicing y DNG OpcodeList son implementación propia de Spektrum). Conforme a la sección 3 de LGPL-2.1, rawler se distribuye aquí bajo GPL-3.0-or-later y queda estrictamente excluido de spektrum-core y de las apps móviles comerciales.
-    ja: オープンソースのデスクトップ版および Web 版は、独立した spektrum-raw クレート内でのみ rawler 0.8.0（GNU Lesser General Public License v2.1）を使用して DNG および 6 ブランド RAW のコンテナ解析と展開を行います（デモザイクおよび DNG OpcodeList は Spektrum 独自実装）。LGPL-2.1 第 3 条に基づき本プロジェクトでは rawler を GPL-3.0-or-later 条件で使用・配布しており、spektrum-core およびクローズドソースのモバイル版には一切含まれません。
+    zh-CN: 开源桌面端与开源 Web 端通过独立的 komo-raw crate 使用 rawler 0.8.0（GNU Lesser General Public License v2.1）进行 DNG 与 6 品牌 RAW 文件格式解析与解压（去马赛克与 DNG OpcodeList 由 Komo 自行实现）。依据 LGPL-2.1 第 3 条，本开源项目改按 GPL-3.0-or-later 条款使用并分发 rawler；rawler 严禁进入 komo-core 或闭源移动端。
+    en: Open-source Desktop and Web use rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusively inside komo-raw for RAW container parsing and decompression (demosaicing and DNG OpcodeList are implemented independently by Komo). Under Section 3 of the LGPL-2.1, rawler is conveyed under GPL-3.0-or-later here and is strictly excluded from komo-core and closed-source mobile apps.
+    ko: 오픈소스 데스크톱 및 웹 버전은 독립된 komo-raw 크레이트를 통해서만 rawler 0.8.0(GNU Lesser General Public License v2.1)을 사용하여 DNG 및 6개 브랜드 RAW 컨테이너 파싱과 압축 해제를 수행합니다(디모자이킹과 DNG OpcodeList는 Komo가 자체 구현). LGPL-2.1 제3조에 따라 본 오픈소스 프로젝트에서는 rawler를 GPL-3.0-or-later 조건으로 사용·배포하며, rawler는 komo-core 및 비공개 모바일 앱에 엄격히 포함되지 않습니다.
+    ru: Настольная и веб-версии с открытым кодом используют rawler 0.8.0 (GNU Lesser General Public License v2.1) исключительно внутри крейта komo-raw для разбора и распаковки контейнеров RAW (демозаика и DNG OpcodeList реализованы в Komo самостоятельно). Согласно разделу 3 LGPL-2.1, rawler распространяется здесь на условиях GPL-3.0-or-later и строго исключён из komo-core и закрытых мобильных приложений.
+    de: Open-Source-Desktop und -Web nutzen rawler 0.8.0 (GNU Lesser General Public License v2.1) ausschließlich innerhalb des isolierten komo-raw-Crates zum Parsen und Entpacken von RAW-Containern (Demosaicing und DNG OpcodeList sind eigenständig in Komo implementiert). Gemäß Abschnitt 3 der LGPL-2.1 wird rawler hier unter GPL-3.0-or-later weitergegeben und ist strikt aus komo-core und geschlossenen Mobile-Apps ausgeschlossen.
+    es: Las versiones de código abierto de escritorio y web utilizan rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusivamente dentro del crate komo-raw para analizar y descomprimir contenedores RAW (el demosaicing y DNG OpcodeList son implementación propia de Komo). Conforme a la sección 3 de LGPL-2.1, rawler se distribuye aquí bajo GPL-3.0-or-later y queda estrictamente excluido de komo-core y de las apps móviles comerciales.
+    ja: オープンソースのデスクトップ版および Web 版は、独立した komo-raw クレート内でのみ rawler 0.8.0（GNU Lesser General Public License v2.1）を使用して DNG および 6 ブランド RAW のコンテナ解析と展開を行います（デモザイクおよび DNG OpcodeList は Komo 独自実装）。LGPL-2.1 第 3 条に基づき本プロジェクトでは rawler を GPL-3.0-or-later 条件で使用・配布しており、komo-core およびクローズドソースのモバイル版には一切含まれません。
   about_rawler_patch_title:
     zh-CN: vendor/rawler-0.8.0 最小补丁说明（Web 端 Canon CR3 兼容）
     en: vendor/rawler-0.8.0 Minimal Patch Notice (Web Canon CR3 Compatibility)
@@ -2033,4 +2033,4 @@ web:
     ru: Открыть полную страницу «О программе»
     de: Vollständige „Über“-Seite öffnen
     es: Abrir página completa «Acerca de»
-    ja: 独立した「Spektrum について」ページを開く
+    ja: 独立した「Komo について」ページを開く

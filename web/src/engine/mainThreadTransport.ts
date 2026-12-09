@@ -1,7 +1,7 @@
 /**
  * 主线程渲染传输层回退实现（D-42）：
  * 当浏览器不支持 Dedicated Worker 内 OffscreenCanvas WebGPU 时，无缝以同一份
- * spektrum-web-render.wasm + HtmlCanvasElement 运行，缩略图同样逐张出图、给主图让路。
+ * komo-web-render.wasm + HtmlCanvasElement 运行，缩略图同样逐张出图、给主图让路。
  */
 
 import { renderWasmUrls } from './wasmUrls';

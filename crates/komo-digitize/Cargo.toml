@@ -1,0 +1,34 @@
+[package]
+name = "komo-digitize"
+description = "开发工具：从厂商数据手册的 PDF 里读出胶片曲线（SIM-05、D-10）。不进发行版。"
+# 独立版本：写进 checks.toml / chain.toml / 胶片包的 generated_by，仅在数字化工具自身改动并重跑时递增，
+# 避免应用发版升工作区版本号时误刷新全部 34 份胶片包的 data_version。
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# 只在开发时运行，读厂商手册的 PDF，输出数字化的曲线和出处。不进桌面版、不进 iOS 版。
+# 依赖都是依赖树里已有的版本，不额外下载。
+[dependencies]
+# MIT OR Apache-2.0。PDF 的 FlateDecode。
+flate2.workspace = true
+# MIT OR Apache-2.0。核对手册 PDF 的 SHA-256。
+sha2.workspace = true
+# MIT OR Apache-2.0。配方和输出的清单是 TOML。
+serde.workspace = true
+toml.workspace = true
+# MIT OR Apache-2.0。加密的手册 PDF（标准安全处理器）：MD5、AES-128；LZWDecode。
+md-5.workspace = true
+aes.workspace = true
+weezl.workspace = true
+# MIT OR Apache-2.0。核对用的 SVG 里嵌位图：PNG 编码、Base64。
+png.workspace = true
+base64.workspace = true
+anyhow.workspace = true
+# 本仓库的引擎（GPL-3.0-or-later）：第二层校验用它的 CIE 1931 数表（V(λ)）。
+komo-core.workspace = true
+
+[lints]
+workspace = true

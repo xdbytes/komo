@@ -1,5 +1,5 @@
 # 数字化配方：Fujichrome Provia 100F Professional 彩色反转片技术数据（AF3-036E，2000 年 10 月）。
-# 注：第 6 页中，图 19（光谱感光度）是 PDF 矢量路径，可由 `spektrum-digitize extract` 直接无损提取；
+# 注：第 6 页中，图 19（光谱感光度）是 PDF 矢量路径，可由 `komo-digitize extract` 直接无损提取；
 # 图 18（特性曲线）、图 20（MTF）、图 21（染料光谱密度）是嵌入的 1 位 CCITTFaxDecode 分色 ImageMask 位图
 # （红/绿/蓝与黄/品/青各自分色），按 D-36 A2 方法以 600 dpi 渲染后按分色通道与网格线最小二乘定标追踪中心线并逐张叠图目检。
 
@@ -13,9 +13,9 @@ url = "https://asset.fujifilm.com/master/emea/files/2020-10/2c27854d5609945fbe7e
 sha256 = "e28d54e76e8fcdf44c8ffacc930b5b8f2ea54a7cdaeedfcc91790e68eb599de8"
 retrieved = "2026-11-26"
 copyright = "Fuji Photo Film Co., Ltd.（手册末页 Ref. No. AF3-036E (EIGI-00.10-HB·5-4)）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
-    "PDF 用标准安全处理器加密（RC4-40，用户密码为空，权限允许提取）。第 6 页图 19（光谱感光度）为纯矢量路径，由 spektrum-digitize extract 原生解密提取。",
+    "PDF 用标准安全处理器加密（RC4-40，用户密码为空，权限允许提取）。第 6 页图 19（光谱感光度）为纯矢量路径，由 komo-digitize extract 原生解密提取。",
     "第 6 页图 18（特性曲线，对象 50–53，1004×886×4 1 位分色 ImageMask）、图 20（MTF，对象 54，941×767）、图 21（染料光谱密度，对象 55–58，972×734×4）在 600 dpi 渲染下按分色色度掩膜与网格线最小二乘定标追踪中心线（残差 ≤ 3.4 px 特性曲线 / ≤ 6.6 px 染料与 MTF），并经叠图目检确认。",
     "特性曲线中绿线与蓝线在直线段与趾部与最上层的红线完全重合（绿线于 lg H ≈ -1.45 汇入、蓝线于 lg H ≈ -2.15 汇入），重合段沿红线无缝续接。",
     "第 5 页图 16 标明 Diffuse RMS Granularity Value = 8（48 μm 孔径，Sample Density: 1.0 above minimum density）。",

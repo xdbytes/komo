@@ -1,4 +1,4 @@
-> **【历史归档】** 本文是 2026-11-29 实施完成的 Web 端 RAW 多 Worker 分带并行解码设计稿（D-42 补充三），实测见 [2026-11-29-web-raw-bands-macos.md](../../measurements/2026-11-29-web-raw-bands-macos.md)；现行架构请以 [技术架构](../../architecture.md) 与 `crates/spektrum-raw/src/develop.rs` 为准（正文内历史相对链接对应原 `docs/web-plans/` 目录）。
+> **【历史归档】** 本文是 2026-11-29 实施完成的 Web 端 RAW 多 Worker 分带并行解码设计稿（D-42 补充三），实测见 [2026-11-29-web-raw-bands-macos.md](../../measurements/2026-11-29-web-raw-bands-macos.md)；现行架构请以 [技术架构](../../architecture.md) 与 `crates/komo-raw/src/develop.rs` 为准（正文内历史相对链接对应原 `docs/web-plans/` 目录）。
 
 # Web 端 RAW 多 Worker 分带并行解码（设计稿）
 
@@ -68,7 +68,7 @@
 
 ### 2.1 去马赛克：子图 + 16 行余量 + 相位平移
 
-[`demosaic.rs`](../../crates/spektrum-raw/src/demosaic.rs) 里每个输出像素最远看 15 行（绿 2 + 4 + 4，红、蓝再加 2 + 2 + 1），代码已按 `MARGIN = 16` 分带并行，规格第 5 节写明“结果和怎么分带无关”。图外的行按真实图边镜像（`mirror`），CFA 相位由行号和 `trim` 决定。
+[`demosaic.rs`](../../crates/komo-raw/src/demosaic.rs) 里每个输出像素最远看 15 行（绿 2 + 4 + 4，红、蓝再加 2 + 2 + 1），代码已按 `MARGIN = 16` 分带并行，规格第 5 节写明“结果和怎么分带无关”。图外的行按真实图边镜像（`mirror`），CFA 相位由行号和 `trim` 决定。
 
 所以对核心行 `[c0, c1)`：
 
@@ -83,7 +83,7 @@
 
 ### 2.2 高光恢复：统计量可合并，且与转向可交换
 
-[`highlights.rs`](../../crates/spektrum-core/src/input_transform/highlights.rs) 分四步：
+[`highlights.rs`](../../crates/komo-core/src/input_transform/highlights.rs) 分四步：
 
 1. 直方图 → 饱和电平（`u64` 计数）；
 2. 二阶矩 + 靠近饱和的像素数（码值乘积用 `u64` 精确累加）；
@@ -102,7 +102,7 @@
 
 ### 2.4 WASM 的确定性
 
-所有 Worker 加载同一个 `spektrum-web-raw.wasm`，WASM 的 f32/f64 运算按 IEEE 规定、结果确定（只用 `simd128`，**不能开 relaxed-simd**）。不同 Worker 实例算同一段输入，结果逐位相同。
+所有 Worker 加载同一个 `komo-web-raw.wasm`，WASM 的 f32/f64 运算按 IEEE 规定、结果确定（只用 `simd128`，**不能开 relaxed-simd**）。不同 Worker 实例算同一段输入，结果逐位相同。
 
 ---
 
@@ -144,7 +144,7 @@ flowchart LR
 
 原则：只拆分、不复制。现有的整图入口 `decode_file` / `decode_bytes` 改为由同一组函数组成，桌面行为和输出逐位不变。
 
-### 4.1 `spektrum-raw`
+### 4.1 `komo-raw`
 
 ```rust
 /// 去马赛克之前的全部步骤做完的结果（rawler 解包或 DNG 解压、OpcodeList1/2、线性化）。
@@ -184,18 +184,18 @@ impl DevelopedBand {
 - 余量常量从 `demosaic.rs` 的 `MARGIN` 导出为 `pub const DEMOSAIC_HALO`，规划器只用这一个常量。
 - `output::finish` 拆成 `crop_quantize`（传感器方向）和 `orient`（转向）。整图路径照样组合两者，数值逐位不变。
 
-### 4.2 高光恢复挪进 `spektrum-raw` 的流水线（需要拍板）
+### 4.2 高光恢复挪进 `komo-raw` 的流水线（需要拍板）
 
-现在桌面（[`photo/mod.rs:97`](../../crates/spektrum-desktop/src/photo/mod.rs#L97)）和 Web 的 RAW Worker 都在 `decode_*` 返回**转向后**的像素之后再调 `recover_highlights`。分带路径是在**转向前**做恢复。
+现在桌面（[`photo/mod.rs:97`](../../crates/komo-desktop/src/photo/mod.rs#L97)）和 Web 的 RAW Worker 都在 `decode_*` 返回**转向后**的像素之后再调 `recover_highlights`。分带路径是在**转向前**做恢复。
 
 两种顺序已证明逐位相同（第 2.2 节），但为了只留一条组合方式，建议：
 
-- `spektrum-raw` 的整图路径与分带路径都改成“裁切量化 → 高光恢复 → 转向”，`RawPhoto` 带上恢复结果（`HighlightRecovery`，日志用）；
-- 桌面和 `spektrum-web-raw` 删掉外面那次 `recover_highlights` 调用。
+- `komo-raw` 的整图路径与分带路径都改成“裁切量化 → 高光恢复 → 转向”，`RawPhoto` 带上恢复结果（`HighlightRecovery`，日志用）；
+- 桌面和 `komo-web-raw` 删掉外面那次 `recover_highlights` 调用。
 
 这样两条路径是同一串函数，只是一个整图跑、一个分带跑。桌面输出逐位不变，由第 8 节的测试守住。
 
-### 4.3 `spektrum-core` 高光恢复：公开分阶段接口
+### 4.3 `komo-core` 高光恢复：公开分阶段接口
 
 把 `recover` 拆成可分段调用的公开接口，`recover` 本身改由这些接口组成（只有一份实现）：
 
@@ -210,10 +210,10 @@ pub fn highlight_plan(p: HighlightPrelude, m: &HighlightMoments) -> Option<Highl
 pub fn apply_highlight_rows(core: &mut [u8], above: &[u8], below: &[u8], width: usize, plan: &HighlightPlan) -> u64;
 ```
 
-- 纯加法式重构，不新增依赖。`spektrum-core` 照例要过 `aarch64-apple-ios` 编译检查与双 `cargo deny`。
+- 纯加法式重构，不新增依赖。`komo-core` 照例要过 `aarch64-apple-ios` 编译检查与双 `cargo deny`。
 - 序列化用固定小端布局，由 Rust 读写，TS 只当不透明字节转发，不在前端写任何统计逻辑。
 
-### 4.4 `spektrum-web-raw`（WASM 导出）
+### 4.4 `komo-web-raw`（WASM 导出）
 
 | 导出 | 角色 | 说明 |
 |---|---|---|
@@ -227,9 +227,9 @@ pub fn apply_highlight_rows(core: &mut [u8], above: &[u8], below: &[u8], width: 
 
 现有 `decode_raw` 保留，作为单 Worker 路径与回退。
 
-### 4.5 `spektrum-web-render`（分块上传）
+### 4.5 `komo-web-render`（分块上传）
 
-在 [`web.rs`](../../crates/spektrum-web-render/src/web.rs) 现有 `open_raw_decoded` 旁边加三个接口：
+在 [`web.rs`](../../crates/komo-web-render/src/web.rs) 现有 `open_raw_decoded` 旁边加三个接口：
 
 - `begin_raw_photo(meta_json)`：按完整尺寸建 `Rgba16Uint` 纹理，暂不安装；
 - `upload_raw_block(x, y, w, h, pixels: &Uint8Array)`：沿用 `upload_js_rgba16_in_chunks` 的 32 MiB 复用缓冲，加上 `origin` 和矩形宽高；
@@ -312,13 +312,13 @@ OpcodeList3 的 DNG 以后要提速，可以让带 Worker 只交回去马赛克�
 
 ### 8.1 正确性（必须逐位相同）
 
-- `spektrum-raw`：分带路径拼出来的结果与整图路径逐位相同。覆盖：
+- `komo-raw`：分带路径拼出来的结果与整图路径逐位相同。覆盖：
   - 4 种 CFA 相位、8 种方向；
   - 带 `trim` 的 DNG（TrimBounds）和默认裁切；
   - 带数 1、2、3、7，切点含奇数行；
   - 高光恢复触发与不触发两种情况。
 - 用 `fixtures.rs` 的合成 DNG 做常规测试；本地样张（A7CR、竖拍图、有大片高光的图）做 `#[ignore]` 测试。
-- `spektrum-core`：高光恢复分阶段接口组合的结果与 `recover` 逐位相同；8 种方向可交换的测试转正（第 2.2 节的临时测试）。
+- `komo-core`：高光恢复分阶段接口组合的结果与 `recover` 逐位相同；8 种方向可交换的测试转正（第 2.2 节的临时测试）。
 - 桌面：现有全部金样图逐字节不变，桌面 `--bench` 不退化。
 - Web：同一张 RAW 分带和单 Worker 两条路径，读回纹理后校验和相同（开发用开关强制走单 Worker 对比）。
 
@@ -338,8 +338,8 @@ OpcodeList3 的 DNG 以后要提速，可以让带 Worker 只交回去马赛克�
 | 期 | 内容 | 产出 |
 |---|---|---|
 | **R0 闸门** | 最小原型：协调 + K 个带 Worker + 分块上传，跑通 A7CR，量耗时、内存、逐位校验 | 实测记录；达不到 ≤ 2.5 s 就停 |
-| **R1 引擎拆分** | `spektrum-raw` 的 `prepare` / `develop_band` / `crop_quantize` / `orient`；高光恢复挪进流水线；`spektrum-core` 分阶段接口；桌面改调用 | 第 8.1 节全部测试；桌面金样图与 bench 不变 |
-| **R2 WASM 接口** | `spektrum-web-raw` 各导出；`spektrum-web-render` 分块上传 | wasm32 编译、clippy、双 `cargo deny` |
+| **R1 引擎拆分** | `komo-raw` 的 `prepare` / `develop_band` / `crop_quantize` / `orient`；高光恢复挪进流水线；`komo-core` 分阶段接口；桌面改调用 | 第 8.1 节全部测试；桌面金样图与 bench 不变 |
+| **R2 WASM 接口** | `komo-web-raw` 各导出；`komo-web-render` 分块上传 | wasm32 编译、clippy、双 `cargo deny` |
 | **R3 前端调度** | `RawDecodePool`：预热、模块共享、两道汇合、取消、回退、K 规则 | 切图取消、出错回退、内存回落的手工验证 |
 | **R4 实测与文档** | 三浏览器实测；D-42 补充、规格、架构、web-plan 更新 | 第 8.2 节闸门全过 |
 
@@ -350,7 +350,7 @@ R0 和 R1 可以同时开工：R1 是纯 Rust 重构，有逐位测试兜底，�
 ## 10. 需要项目所有者拍板的事项
 
 1. **是否采用本方案**，作为 D-42 的补充（RAW Worker 多核渐进增强走“多 Worker 分带”，不走 WASM 多线程）。
-2. **高光恢复挪进 `spektrum-raw` 的解码流水线**，顺序改为“裁切量化 → 高光恢复 → 转向”，桌面同步改调用（第 4.2 节；已证明输出逐位不变）。
+2. **高光恢复挪进 `komo-raw` 的解码流水线**，顺序改为“裁切量化 → 高光恢复 → 转向”，桌面同步改调用（第 4.2 节；已证明输出逐位不变）。
 3. **带数上限与内存策略**：默认最多 6 个带 Worker，总峰值比现在高（约 2 GB 对约 1.2 GB，都可回收）；≤ 8 GB 内存的机器 40 MP 以上压到 4 个。
 4. **第一版不覆盖** LinearRaw 与带 OpcodeList3 的 DNG（照旧走单 Worker）。
 5. **闸门**：M1 Pro Chrome 上 A7CR 从解码开始到纹理就绪 ≤ 2.5 s。
@@ -363,7 +363,7 @@ R0 和 R1 可以同时开工：R1 是纯 Rust 重构，有逐位测试兜底，�
 
 - 浏览器实测：内置浏览器 Chrome 156，M1 Pro（10 核），开发服务器；新旧两版对比、多 Worker 并行效率见第 1 节。
 - 原生拆分计时：临时计时程序与临时插桩，用完已删除。
-- 两项逐位验证：`spektrum-raw` 分带去马赛克 64 组、`spektrum-core` 高光恢复 × 8 种方向，均为临时测试，没有提交。R1 会把它们改写成正式测试。
+- 两项逐位验证：`komo-raw` 分带去马赛克 64 组、`komo-core` 高光恢复 × 8 种方向，均为临时测试，没有提交。R1 会把它们改写成正式测试。
 
 ---
 
@@ -374,7 +374,7 @@ R0–R4 已落地，闸门在 Chrome 上通过，实测见 [`docs/measurements/2
 和上面设计的出入：
 
 - **两道汇合不指定“带 Worker 1”**：主线程把全部 K 份直方图（二阶矩同理）原样广播给每个带 Worker，各带自己合并、自己算恢复前奏和参数（同一份输入、同一份代码，结果一样），省掉一次往返。接口相应是 `DevelopedBand::prelude(&[bytes])` / `plan(&prelude, &[bytes])`，WASM 侧 `RawBand.moments(histograms)` / `RawBand.finish(moments | undefined)`；`merge_prelude` / `merge_plan` 两个导出不再需要。
-- **`spektrum-core` 的分段接口**比第 4.3 节少两个序列化：恢复前奏和参数在各带本地算，不跨 Worker，只有 `HighlightHistogram`、`HighlightMoments` 有 `to_bytes` / `from_bytes`。另加 `recover_highlights_with_white`（已经求过相机白的调用方用）。规格见输入转换规格 4.6.7。
+- **`komo-core` 的分段接口**比第 4.3 节少两个序列化：恢复前奏和参数在各带本地算，不跨 Worker，只有 `HighlightHistogram`、`HighlightMoments` 有 `to_bytes` / `from_bytes`。另加 `recover_highlights_with_white`（已经求过相机白的调用方用）。规格见输入转换规格 4.6.7。
 - **`PreparedBayer::band_input(core)` 直接返回字节**（19 个小端 `u64` 的头 + f32 行，带版本标记），`develop_band(&[u8])` 读它并检查范围；`plan_bands` 返回核心行范围。`develop_in_bands(&cores)` 是分带协议在一个进程里的组合，测试拿它和 `develop_all` 比。
 - **单 Worker 路径就是协调 Worker 本身**：像素少（< 800 万）或不能分带时，协调 Worker 直接 `develop` 整图解完，不另起 Worker；带 Worker 出错时才另起单 Worker，用 `File` 重新读的字节重解。
 - **Render Worker**：`commit_raw_photo(recovered_pixels)` 只收各带改动像素数之和（界面提示用）；`open_raw_decoded` 改由 `begin` + 一整块 `upload` + `commit` 组成。

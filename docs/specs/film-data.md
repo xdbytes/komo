@@ -1,6 +1,6 @@
 # 胶片数据格式（胶片包）
 
-> 状态：**已定（2026-11-23，项目所有者照推荐定）**，和[胶片模型规格](film-model.md)第二轮一起定（路线图 M3“胶片数据格式”，决定记录 D-32）。许可是保留所有权利（D-27）。2026-11-23 随“按规格逐级实现”做了：工具 `spektrum-digitize pack`（`crates/spektrum-digitize/src/pack/`），引擎 `spektrum_core::film::FilmStock`、`FilmLibrary`，桌面 `crates/spektrum-desktop/src/films.rs`；生成的胶片包在 `data/films/`。
+> 状态：**已定（2026-11-23，项目所有者照推荐定）**，和[胶片模型规格](film-model.md)第二轮一起定（路线图 M3“胶片数据格式”，决定记录 D-32）。许可是保留所有权利（D-27）。2026-11-23 随“按规格逐级实现”做了：工具 `komo-digitize pack`（`crates/komo-digitize/src/pack/`），引擎 `komo_core::film::FilmStock`、`FilmLibrary`，桌面 `crates/komo-desktop/src/films.rs`；生成的胶片包在 `data/films/`。
 
 > **阶段 3（2026-11-26 定，D-39）**：胶片包升格式第 3 版（加 `kind = "bw_negative"`、`"bw_paper"`，第 3.2 节），编辑状态升第 5 版（第 5.3 节），和胶片模型规格第 22 节一起定。
 
@@ -28,7 +28,7 @@
 ```
 data/datasheets/<手册>/      手册的数字化数据（已有：配方、清单、CSV）
 data/films/stocks.toml       手写：有哪些胶片包，每款用哪份手册、怎么处理
-        │  spektrum-digitize pack（离线，开发工具）：补齐到 380–780 nm 每 5 nm、外推、拆分染料
+        │  komo-digitize pack（离线，开发工具）：补齐到 380–780 nm 每 5 nm、外推、拆分染料
         ▼
 data/films/<编号>.toml       胶片包：工具生成，不手改，进仓库
         │  外壳读文件（桌面：程序的资源目录；iOS：解密）
@@ -37,8 +37,8 @@ FilmStock::from_toml(文本)   引擎解析、校验；换胶片、相纸时建�
 ```
 
 - **为什么处理放在离线工具里**：染料拆分是一次最小二乘优化（胶片模型规格第 12 节），结果的最后几位可能随平台、初值变；放在离线工具里算一次、写进文件，各平台用同一组数，和 JH 系数表同样的理由（D-28）。外推、重采样也是“把手册的数据补齐成模型要的格子”，一起放在这里。引擎只做模型本身的换算（Status M、A 的反解，建表），这些都在规格里有公式，走验证闭环。
-- **为什么引擎解析文本**：编辑状态已经由引擎解析 TOML（`spektrum_core::edit`），引擎不读文件，只收外壳给的文本，和编辑状态一样；两个外壳共用一份解析和校验。
-- 工具：`spektrum-digitize pack data/datasheets data/films`，按 `stocks.toml` 生成全部胶片包；`cargo test` 核对胶片包是最新的（同 `checks.toml`）。重新生成胶片包等于改输出，金样图跟着重新生成，提交说明写明原因（QA-04）。
+- **为什么引擎解析文本**：编辑状态已经由引擎解析 TOML（`komo_core::edit`），引擎不读文件，只收外壳给的文本，和编辑状态一样；两个外壳共用一份解析和校验。
+- 工具：`komo-digitize pack data/datasheets data/films`，按 `stocks.toml` 生成全部胶片包；`cargo test` 核对胶片包是最新的（同 `checks.toml`）。重新生成胶片包等于改输出，金样图跟着重新生成，提交说明写明原因（QA-04）。
 
 ## 2. `stocks.toml`（手写）
 
@@ -73,13 +73,13 @@ datasheet = "kodak-endura-premier-e4070"
 一款一个文件，`data/films/<编号>.toml`，UTF-8 的 TOML，几十 KB。
 
 ```toml
-# 由 spektrum-digitize pack 生成，不要手改。
+# 由 komo-digitize pack 生成，不要手改。
 format = 1
 id = "kodak-portra-400"
 kind = "negative"
 name = "Kodak Portra 400"
 data_version = "2026-11-23"
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 license = "保留所有权利：……（D-27）"
 notes = ["染料：中灰按胶片模型规格第 12 节拆分，模板 kodak-vision3-250d-5207；青 +21.5 nm……", "外推：第 16 节……"]
 
@@ -133,7 +133,7 @@ blue = [……]
 
 ### 3.1 格式第 2 版（M4，2026-11-24 定，D-35）
 
-`format = 2` 保持已有 `[exposure]`、`[spectral]`、原样折线 `[characteristic]` 不变（D-33），为相机胶片（`kind = "negative"` 与 `kind = "reversal"`）包含 `[spatial]` 和 `[granularity]` 两节（相纸与电影正片不含这两节）；所有 MTF 拟合、反转片 `log_h_ref` 求解与颗粒度标定都在 `spektrum-digitize pack` 离线算一次写入胶片包（D-32、D-39）。阶段 2 仅放宽 `kind = "reversal"` 的组合校验，胶片包维持 `format = 2` 不升版，既有彩色胶片包文件逐字节不变：
+`format = 2` 保持已有 `[exposure]`、`[spectral]`、原样折线 `[characteristic]` 不变（D-33），为相机胶片（`kind = "negative"` 与 `kind = "reversal"`）包含 `[spatial]` 和 `[granularity]` 两节（相纸与电影正片不含这两节）；所有 MTF 拟合、反转片 `log_h_ref` 求解与颗粒度标定都在 `komo-digitize pack` 离线算一次写入胶片包（D-32、D-39）。阶段 2 仅放宽 `kind = "reversal"` 的组合校验，胶片包维持 `format = 2` 不升版，既有彩色胶片包文件逐字节不变：
 
 ```toml
 [spatial]
@@ -162,13 +162,13 @@ green = [[0.0, 0.0056], ...]
 blue = [[0.0, 0.0123], ...]
 ```
 
-**字段含义的更正（2026-11-25）**：`[granularity]` 的折线原来写的是“净染料密度”，`spektrum-digitize pack` 实际填的却是手册的 Status M 净密度和 σ；引擎从一开始就按染料量 c、染料量的 σ 用（第 19.4 节）。现在 `pack` 换算成染料量（胶片模型规格第 19.4 节），和引擎的用法一致。格式不升版：引擎怎么读、怎么校验都没变，变的只是生成的数字（`data_version` 记着），旧的第 2 版文件照样能读。
+**字段含义的更正（2026-11-25）**：`[granularity]` 的折线原来写的是“净染料密度”，`komo-digitize pack` 实际填的却是手册的 Status M 净密度和 σ；引擎从一开始就按染料量 c、染料量的 σ 用（第 19.4 节）。现在 `pack` 换算成染料量（胶片模型规格第 19.4 节），和引擎的用法一致。格式不升版：引擎怎么读、怎么校验都没变，变的只是生成的数字（`data_version` 记着），旧的第 2 版文件照样能读。
 
 引擎同时校验：`scatter_um` ≥ 0、`halation_radius_um` > 0、`halation_weight` ∈ [0, 0.5]、`dir_sigma_um` ≥ 0、`dir_matrix` 各元素 ≥ 0 且有限（v4 起已改用前向中性补偿，不再做旧版反推单调性上界校验，见第 3.4 节）、`aperture_um` > 0、`cloud_diameter_um` ≥ 0、三条颗粒度曲线至少 2 点且横坐标严格递增。
 
 ### 3.2 格式第 3 版（阶段 3，黑白负片与黑白相纸，2026-11-26 定，D-39）
 
-`format = 3`：`spektrum-digitize pack` 统一生成第 3 版，原有 29 款只是 `format` 由 2 变 3，别的字节不变，`data_version` 不变（数字没变），金样图逐位不变。引擎认第 2、3 版（第 2 版里不能出现两种黑白的 `kind`），移动端已加密的第 2 版包照样能读。（2026-11-27 起引擎只读第 4 版，见第 3.4 节；公开的胶片包移动端也已不再加密，D-38 补充。）
+`format = 3`：`komo-digitize pack` 统一生成第 3 版，原有 29 款只是 `format` 由 2 变 3，别的字节不变，`data_version` 不变（数字没变），金样图逐位不变。引擎认第 2、3 版（第 2 版里不能出现两种黑白的 `kind`），移动端已加密的第 2 版包照样能读。（2026-11-27 起引擎只读第 4 版，见第 3.4 节；公开的胶片包移动端也已不再加密，D-38 补充。）
 
 **黑白负片**（`kind = "bw_negative"`）：
 
@@ -254,9 +254,9 @@ curve = [……]
 
 ### 3.4 格式第 4 版（Phase 2：归一化释放 DIR、C-41 色罩抵消与富士第 4 青感层，2026-11-26 定，D-31 / D-35 / D-41；2026-12-05 删 Hill 非线性释放字段）
 
-`format = 4`：`spektrum-digitize pack` 统一生成第 4 版；**引擎只读第 4 版**（`OLDEST_FORMAT = FORMAT = 4`，2026-11-27 项目所有者定，D-41 补充六）。第 4 版把 `spatial.dir_matrix`（黑白是 `dir_self`）乘的量从染料量 $c$ 改成归一化释放量 $r = c / c_{\max}$（胶片模型规格第 24.2 节），第 2/3 版的数按新含义读，DIR 只剩 25%–61%，所以第 2、3 版一律报 `film_data.unsupported_format`，要用 `spektrum-digitize pack` 重新生成。第 4 版里 `donor` 可以不写，缺省是 `None`。（2026-11-26 Phase 2 时曾兼容读取第 2、3 版并按缺省值补齐，那样读出来的 DIR 偏弱，已取消。）
+`format = 4`：`komo-digitize pack` 统一生成第 4 版；**引擎只读第 4 版**（`OLDEST_FORMAT = FORMAT = 4`，2026-11-27 项目所有者定，D-41 补充六）。第 4 版把 `spatial.dir_matrix`（黑白是 `dir_self`）乘的量从染料量 $c$ 改成归一化释放量 $r = c / c_{\max}$（胶片模型规格第 24.2 节），第 2/3 版的数按新含义读，DIR 只剩 25%–61%，所以第 2、3 版一律报 `film_data.unsupported_format`，要用 `komo-digitize pack` 重新生成。第 4 版里 `donor` 可以不写，缺省是 `None`。（2026-11-26 Phase 2 时曾兼容读取第 2、3 版并按缺省值补齐，那样读出来的 DIR 偏弱，已取消。）
 
-**2026-12-05 删字段（D-35 补充十四）**：DIR 释放量改为就是归一化显影度 $r = a$（胶片模型规格第 24.2 节），Hill 非线性释放的 `spatial.dir_kappa`、`spatial.dir_gamma` 和 `[spatial.donor]` 的 `kappa` 删掉。格式不升版：`pack` 生成的全部胶片包一起重新生成（23 份彩色胶片包对角项变化），解析器对 `[spatial]`、`[spatial.donor]` 用 `deny_unknown_fields`，带这三个字段的旧包报 `film_data.fields`，不会悄悄按别的含义读；用 `spektrum-digitize pack` 重新生成即可。仓库发布前没有发到用户手里的胶片包，不写兼容旧字段的代码；移动端要随引擎更新、重跑 `pack-films`。`stocks.toml` 里这几项同样删掉（`pack` 对未知键报错）。
+**2026-12-05 删字段（D-35 补充十四）**：DIR 释放量改为就是归一化显影度 $r = a$（胶片模型规格第 24.2 节），Hill 非线性释放的 `spatial.dir_kappa`、`spatial.dir_gamma` 和 `[spatial.donor]` 的 `kappa` 删掉。格式不升版：`pack` 生成的全部胶片包一起重新生成（23 份彩色胶片包对角项变化），解析器对 `[spatial]`、`[spatial.donor]` 用 `deny_unknown_fields`，带这三个字段的旧包报 `film_data.fields`，不会悄悄按别的含义读；用 `komo-digitize pack` 重新生成即可。仓库发布前没有发到用户手里的胶片包，不写兼容旧字段的代码；移动端要随引擎更新、重跑 `pack-films`。`stocks.toml` 里这几项同样删掉（`pack` 对未知键报错）。
 
 1. **`[spatial]` 的 `dir_matrix` 改乘归一化释放量（彩色负片与反转片；黑白负片保持标量布局）**：
    ```toml
@@ -311,7 +311,7 @@ layer_shift = [0.056382, 0, -0.036369] # [δ_R, δ_G, δ_B]：各层锚点相对
 
 ## 4. 引擎怎么用
 
-- `spektrum_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片 `status-m`、必需 `dmin`、`[exposure]`、`[spatial]`、`[granularity]`；反转片 `status-a`、必需 `[exposure]`、`[spatial]`、`[granularity]`、可选 `dmin`；相纸 `status-a`、无 `dmin`/`[exposure]`/`[spatial]`/`[granularity]`；电影正片 `status-a`、可选 `dmin`、无 `[exposure]`/`[spatial]`/`[granularity]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在相机胶片特性曲线的范围里；反转片可选的 `layer_shift` 按第 3.5 节校验；`illuminant` 认得。
+- `komo_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片 `status-m`、必需 `dmin`、`[exposure]`、`[spatial]`、`[granularity]`；反转片 `status-a`、必需 `[exposure]`、`[spatial]`、`[granularity]`、可选 `dmin`；相纸 `status-a`、无 `dmin`/`[exposure]`/`[spatial]`/`[granularity]`；电影正片 `status-a`、可选 `dmin`、无 `[exposure]`/`[spatial]`/`[granularity]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在相机胶片特性曲线的范围里；反转片可选的 `layer_shift` 按第 3.5 节校验；`illuminant` 认得。
 - 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款印放介质；支持经 `add_stocks` / `with_added_stocks` 动态增量加载，供 Web 按需拉取胶片包），`FilmLibrary::resolve(film, paper)` / `resolve_with_surface` / `resolve_state(&EditState)` 允许 `film` 匹配负片、反转片或黑白负片；`FilmLibrary::trim_caches` 同步支持保留活跃的负片、相纸、反转片与黑白相纸缓存（D-38、D-39、D-41）。
 - **建好的表只留在进程内**（`ModelCache`，胶片模型规格第 7.1 节），不提供落盘或跨会话缓存。原先给 Web 端 OPFS / IndexedDB 用的二进制模型缓存（`film::cache_io`）已于 2026-12-05 删去：单线程 WASM 冷建最慢一项（冷负片直接选底片直扫）在 M1 Pro 上约 183 ms，在切卷预算 ≤ 250 ms 内（D-42 补充五）。
 - **黑白（阶段 3）**：`FilmLibrary` 按编辑状态解析：胶片是黑白负片时，印放介质取 `[print] bw_paper`（必须是 `bw_paper`，找不到或种类不对时用默认黑白相纸 `ilford-multigrade-v-rc` 并记进 `missing`），`[print] paper` 不看；胶片是彩色负片时只看 `paper`（必须是 `paper` 或 `print_film`），`bw_paper` 不看；反转片两个都不看。库里有黑白负片就至少要有一款黑白相纸。`trim_caches` 照样按“保留的胶片 + 保留的相纸”裁。
@@ -476,7 +476,7 @@ yellow = 0.0
 
 - **默认相纸修订（修订 D-34）**：`EditState::default()` 与 `FilmLibrary::DEFAULT_PAPER` 均更新为 `"kodak-supra-endura"`（匹配默认负片 `kodak-portra-400` 的推荐相纸，开箱获得舒展的人像影调与饱满饱和度）。
 - **内置底片直扫编号**：`[print] paper` 新增识别两个引擎内置编号 `"direct-scan-standard"`（标准）与 `"direct-scan-soft"`（柔顺）（胶片模型规格第 23 节）；`FilmLibrary::resolve` 在彩色负片搭配这两个编号时不记入 `missing`，并直接构建 `PrintOutput::DirectNegScan` 模型。
-- **既有附属文件严格保留原值**：读取第 1–6 版 `.spektrum` 文件时，文件中显式写明的 `[print] paper`（例如旧默认 `"kodak-portra-endura"` 或 `"kodak-endura-premier"`）原样保留、绝不自动改写；桌面端打开无附属文件的新照片时，切换彩色负片自动跟随 `recommended_paper`，用户一旦手动点击任意相纸、电影正片或底片直扫即锁定当前印放介质，直到点击「全部复位」恢复自动跟随。
+- **既有附属文件严格保留原值**：读取第 1–6 版 `.komo` 文件时，文件中显式写明的 `[print] paper`（例如旧默认 `"kodak-portra-endura"` 或 `"kodak-endura-premier"`）原样保留、绝不自动改写；桌面端打开无附属文件的新照片时，切换彩色负片自动跟随 `recommended_paper`，用户一旦手动点击任意相纸、电影正片或底片直扫即锁定当前印放介质，直到点击「全部复位」恢复自动跟随。
 
 ### 5.6 编辑状态（格式第 8 版，成片质量升级 Phase 3：相纸表面质感，2026-11-27 定，D-28 / D-41）
 
@@ -506,7 +506,7 @@ magenta = 0.0
 yellow = 0.0
 ```
 
-- **向后兼容**：只加参数，读取第 1–7 版 `.spektrum` 文件与旧预设时缺省 `surface` 自动取 `"clean"`（理想纸基白、零眩光），既有相纸渲染与金样图逐位不变；测试加 `FORMAT_8_SAMPLE`，v1–v7 全部保留无损自动迁移单测。
+- **向后兼容**：只加参数，读取第 1–7 版 `.komo` 文件与旧预设时缺省 `surface` 自动取 `"clean"`（理想纸基白、零眩光），既有相纸渲染与金样图逐位不变；测试加 `FORMAT_8_SAMPLE`，v1–v7 全部保留无损自动迁移单测。
 - **严格校验**：认不得的 `surface` 字符串按 `FileError::Params` 报错，不静默回退；编号定了不改、不重用。
 - **介质无关保留**：选中电影正片（`VISION 2383`）、底片直扫（`direct-scan-*`）或彩色正片（反转片）时，`surface` 不生效但原值原样保留，切回反射相纸时无缝还原；桌面界面在非反射相纸时自动隐藏纸面胶囊切换器。
 - **风格语义**：纸面算“风格”，预设与剪贴板拷贝/粘贴参数均携带 `print.surface`。
@@ -567,7 +567,7 @@ color_depth = 0.0
 - 数值均须通过 `EditState::validate()` 检查有限性与区间，非法时返回稳定错误码 `"edit.invalid_param"`（兼容 D-38 移动端本地化）。
 - 界面元规格（`edit::param`）：新增 `WB`（`−100..=100`）、`TONE`（`−100..=100`）、`COLOR_DEPTH`（`0..=100`）、`HALATION`（`0..=100`，默认 `25.0`）；`EFFECT` 改名 `GRAIN`（`0.00..=2.00`，只剩颗粒用；引擎常量 `EFFECT_LIMIT` 不变）。
 - **`migrate_8_to_9(&mut table)` 迁移规则（对 `format < 9` 执行）**：
-  1. 在 `[film]` 表中若存在旧键 `light` 或 `dir`，静默移除（避免 `deny_unknown_fields` 报错，实现 v1–v8 `.spektrum` 与预设文件无痛打开）；
+  1. 在 `[film]` 表中若存在旧键 `light` 或 `dir`，静默移除（避免 `deny_unknown_fields` 报错，实现 v1–v8 `.komo` 与预设文件无痛打开）；
   2. 在 `[film]` 表中若存在旧版 `halation`（v3–v8 倍率制浮点数，原范围 `[0.0, 5.0]`、默认 `1.0`），校验其为有限非负数（`<= 5.0`）后按 `(old * 25.0).clamp(0.0, 100.0)` 换算为新版 `0–100` 刻度（旧 `0.0 → 0.0`、旧默认 `1.0 → 25.0`、旧上限 `2.0 → 50.0`）；若原文件缺失 `halation`（v1–v2）则由 `Film::default()` 自动赋 `25.0`；
   3. 缺失的 `temperature`、`tint` 与整个 `[tone]` 节自动取 `0.0` 默认值；
   4. 读 `format = 9` 文件时仍严格执行 `#[serde(deny_unknown_fields)]`，拒绝 `light` / `dir` 等已废弃键。
@@ -595,9 +595,9 @@ inner_black = true            # 仅 paper 生效：是否在照片与相纸之�
 ```
 
 - **界面元规格（`edit::param`）**：新增 `BORDER_WIDTH`（`0.50..=2.00`，默认 `1.00`，步长 `0.05`，步进 `0.10`，无符号 2 位小数）；引擎校验常数 `BORDER_WIDTH_MIN = 0.5`、`BORDER_WIDTH_MAX = 2.0`、`DEFAULT_BORDER_WIDTH = 1.0`。
-- **向后兼容**：只增新节，读取 v1–v9 的 `.spektrum` 与预设文件时缺省 `[border]` 自动取 `Border::default()`（`style = "none"`），与旧版渲染输出逐位一致；所有 32 份既有金样图不受影响。
+- **向后兼容**：只增新节，读取 v1–v9 的 `.komo` 与预设文件时缺省 `[border]` 自动取 `Border::default()`（`style = "none"`），与旧版渲染输出逐位一致；所有 32 份既有金样图不受影响。
 - **确定性指纹不进存档**：帧号、DX 条码与手锉毛边由照片像素指纹（`border::photo_fingerprint_u8`）全自动确定性生成，不在 `[border]` 暴露手动种子字段。
-- **风格语义**：`[border]` 全部字段属于“风格”，预设、剪贴板拷贝/粘贴、`.spektrum` 附属文件与 Web URL Hash 配方（升至 `v: 3`，兼容 `v: 1` / `v: 2`）均完整携带；左侧 36 槽胶片/相纸缩略图强制 `style = "none"`。
+- **风格语义**：`[border]` 全部字段属于“风格”，预设、剪贴板拷贝/粘贴、`.komo` 附属文件与 Web URL Hash 配方（升至 `v: 3`，兼容 `v: 1` / `v: 2`）均完整携带；左侧 36 槽胶片/相纸缩略图强制 `style = "none"`。
 
 ## 6. 放在哪
 

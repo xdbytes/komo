@@ -5,7 +5,7 @@ import type { LocaleCode, LocaleKey } from './generated';
 
 export type { LocaleCode, LocaleKey };
 
-const STORAGE_KEY = 'spektrum.web.locale';
+const STORAGE_KEY = 'komo.web.locale';
 
 export interface LocaleMeta {
   readonly code: LocaleCode;

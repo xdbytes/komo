@@ -79,7 +79,7 @@ export function RouterApp() {
       <Suspense
         fallback={
           <div className="studio-backdrop flex h-screen w-screen items-center justify-center text-xs text-studio-muted">
-            Spektrum
+            Komo
           </div>
         }
       >

@@ -1,7 +1,7 @@
-# 由 `spektrum-digitize chain-check data/films data/validation` 生成，不要手改。第三层校验（需求第 8 节）：
-# 整条链路的灰阶和颜色；做法和阈值的依据见 crates/spektrum-digitize/src/chain/mod.rs。
+# 由 `komo-digitize chain-check data/films data/validation` 生成，不要手改。第三层校验（需求第 8 节）：
+# 整条链路的灰阶和颜色；做法和阈值的依据见 crates/komo-digitize/src/chain/mod.rs。
 
-generated_by = "spektrum-digitize 0.1.0"
+generated_by = "komo-digitize 0.1.0"
 passed = 363
 failed = 0
 

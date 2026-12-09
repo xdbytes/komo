@@ -1,5 +1,5 @@
 # 数字化配方：Ilford Multigrade FB Warmtone 黑白可变反差相纸技术资料（HARMAN technology，2013 年 11 月）。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/ilford-multigrade-fb-warmtone-2013/recipe.toml <Multigrade_FB_Warmtone_tech_sheet.pdf> --check <目录>
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/ilford-multigrade-fb-warmtone-2013/recipe.toml <Multigrade_FB_Warmtone_tech_sheet.pdf> --check <目录>
 
 [source]
 id = "ilford-multigrade-fb-warmtone-2013"
@@ -11,7 +11,7 @@ url = "https://www.darkroomdave.com/wp-content/uploads/2018/06/Multigrade_FB_War
 sha256 = "60b6e2e67b83a22c14d35ccc12c6ac95e8da2e28b364f34c1c5d456808471e23"
 retrieved = "2026-11-26"
 copyright = "HARMAN technology Limited（手册上没印 © 行）"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "经销商转载的 HARMAN 手册（专项方案 2.4.3；ilfordphoto.com 的现行 2018-07 版下载要过人机验证，没有绕过）。",
     "第 2 页两张特性曲线图（00、0、1、2、3 一张，4、5 一张）是 PDF 矢量路径，曲线是一条带几个子路径的粗线（1.2 点）；刻度数字、号数标注都转成了轮廓（没有文字），按网格线定 bounds：横轴主刻度 1、2、3、4 在 367.80、408.78、449.70、490.62 点（每单位 40.95 点），框是相对 lg 曝光 0.0–4.5；纵轴 1.0、2.0 在 690.92、731.66 点（下面一张 544.10、584.84），框是密度 0.0–2.5。",

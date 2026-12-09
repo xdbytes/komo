@@ -1,8 +1,8 @@
 # 数字化配方：Kodak VISION3 500T 彩色负片 5219 / 7219 技术数据（H-1-5219t，2015 年 7 月）。
 # 和 VISION3 250D（H-1-5207t）的 2015 年版同一版式，图是矢量；拿来做同系列互相核对（需求第 8 节第二层）。
 # 读特性曲线、颗粒度、光谱感光度、染料光谱密度、MTF 五张。
-# 用法：cargo run -p spektrum-digitize -- extract data/datasheets/kodak-vision3-500t-5219/recipe.toml <手册.pdf> --check <目录>
-# 坐标是 PDF 页面坐标（点，原点在左下角），用 `spektrum-digitize dump <pdf> <页号>` 查。
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/kodak-vision3-500t-5219/recipe.toml <手册.pdf> --check <目录>
+# 坐标是 PDF 页面坐标（点，原点在左下角），用 `komo-digitize dump <pdf> <页号>` 查。
 
 [source]
 id = "kodak-vision3-500t-5219"
@@ -14,13 +14,13 @@ url = "https://www.kodak.com/content/products-brochures/Film/VISION3-500T-Color-
 sha256 = "06eca2287fbaf57a1aeacbb8151bbd48e23aefb30af2114b412e9c1c63f4d1db"
 retrieved = "2026-11-23"
 copyright = "© Eastman Kodak Company, 2015"
-data_license = "保留所有权利：曲线数值由 Spektrum 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
 notes = [
     "灯光型（3200 K 钨丝灯平衡）。",
     "染料光谱密度的青、品、黄三条是峰值归一的（图下的注）；另有中灰和最小密度（虚线）。",
 ]
 
-# 第二层校验（`spektrum-digitize check`）要用的手册事实，附原文出处。
+# 第二层校验（`komo-digitize check`）要用的手册事实，附原文出处。
 [check]
 series = "kodak-vision3"
 speed = 500

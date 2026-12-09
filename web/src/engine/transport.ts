@@ -1,8 +1,8 @@
 /**
- * Worker 渲染传输层 + 统一双 Worker 协调器（SpektrumEngine，D-42）：
+ * Worker 渲染传输层 + 统一双 Worker 协调器（KomoEngine，D-42）：
  * - 优先走 Dedicated RenderWorker + OffscreenCanvas WebGPU；若环境不支持自动回退至主线程同一份 WASM；
  * - 结合懒加载 RawDecodePool：
- *   1. 打开 JPEG/PNG/8&16 位 TIFF：仅走 RenderWorker，浏览器零下载 spektrum-web-raw.wasm；
+ *   1. 打开 JPEG/PNG/8&16 位 TIFF：仅走 RenderWorker，浏览器零下载 komo-web-raw.wasm；
  *   2. 打开 DNG / 6 品牌 RAW：先经 RenderWorker < 50 ms 秒提内嵌预览上屏 → 协调 Worker 解包、按行带
  *      切开交给多个带 Worker（D-42 补充三，不能分带或像素少时单 Worker 整图解）→ 各块 Transferable
  *      零拷贝交给 RenderWorker 按矩形 32 MiB 分块写入 GPU 纹理 → 到齐后安装；全部 Worker 用完即
@@ -391,7 +391,7 @@ class WorkerRenderTransport implements RenderTransport {
   }
 }
 
-export class SpektrumEngine {
+export class KomoEngine {
   readonly transport: RenderTransport;
   readonly rawManager: RawDecodePool;
   readonly wasmBaseUrl: string;
@@ -413,16 +413,16 @@ export class SpektrumEngine {
   }
 
   /**
-   * 创建并初始化 SpektrumEngine：
+   * 创建并初始化 KomoEngine：
    * - 优先启动 Dedicated RenderWorker + OffscreenCanvas；
-   * - 若失败自动以克隆新画布回退至主线程同一份 spektrum-web-render.wasm；
+   * - 若失败自动以克隆新画布回退至主线程同一份 komo-web-render.wasm；
    * - 首屏仅拉取默认胶片对（Portra 400 + Supra Endura），其余 32 款可按需动态注入。
    */
   static async create(
     canvasContainer: HTMLElement,
     width: number,
     height: number,
-  ): Promise<{ engine: SpektrumEngine; canvas: HTMLCanvasElement }> {
+  ): Promise<{ engine: KomoEngine; canvas: HTMLCanvasElement }> {
     if (!('gpu' in navigator)) {
       throw new Error('当前浏览器未开启或不支持 WebGPU');
     }
@@ -469,7 +469,7 @@ export class SpektrumEngine {
     try {
       initRes = await transport.init(canvas, width, height, preferP3, initialTomls, baseUrl);
     } catch (workerErr) {
-      console.warn('[Spektrum] OffscreenCanvas Worker 初始化失败，自动回退主线程：', workerErr);
+      console.warn('[Komo] OffscreenCanvas Worker 初始化失败，自动回退主线程：', workerErr);
       transport.dispose();
       // transferControlToOffscreen 后的画布不可复用，创建新画布走主线程回退
       canvas = makeCanvas();
@@ -477,7 +477,7 @@ export class SpektrumEngine {
       initRes = await transport.init(canvas, width, height, preferP3, initialTomls, baseUrl);
     }
 
-    const eng = new SpektrumEngine(transport, baseUrl);
+    const eng = new KomoEngine(transport, baseUrl);
     eng.info = initRes.info;
     eng.paramSpecs = initRes.paramSpecs;
     eng.gallery = initRes.gallery;
@@ -536,7 +536,7 @@ export class SpektrumEngine {
 
   /**
    * 统一文件打开入口：
-   * - 常规图（JPEG/PNG/8&16 位 TIFF）：只经 RenderWorker 解码，浏览器零下载 spektrum-web-raw.wasm；
+   * - 常规图（JPEG/PNG/8&16 位 TIFF）：只经 RenderWorker 解码，浏览器零下载 komo-web-raw.wasm；
    * - RAW/DNG：先 < 50 ms 秒提内嵌预览上屏并回调 `onEmbeddedPreview`，随后懒加载 RawWorker 解码、
    *   零拷贝移交 16 位像素无缝切换真 RAW，切新图自动 terminate() 取消旧任务。
    */
@@ -589,7 +589,7 @@ export class SpektrumEngine {
     if (!isRaw) {
       // 切到常规图时顺手回收任何挂起的 RAW Worker
       this.rawManager.terminateNow('open-regular');
-      opts?.onLog?.(`常规图直走 RenderWorker（零下载 spektrum-web-raw.wasm）：${file.name}`);
+      opts?.onLog?.(`常规图直走 RenderWorker（零下载 komo-web-raw.wasm）：${file.name}`);
       const buffer = await file.arrayBuffer();
       if (gen !== this.openGeneration) {
         return {

@@ -5,24 +5,24 @@
 > 状态：**阶段 0 全部拍板完成（2026-11-24，详见 D-36），进入阶段 1（`m5` 分支）**。对应[路线图](roadmap.md) M5、需求 `IN-01` / `IN-03` / `SIM-02` / `SIM-05` / `SIM-06` / `UX-04` / `UX-05` / `COL-01` / `OUT-01`，以及[决定记录](decisions.md) D-14、D-15、D-20、D-24、D-28、D-32、D-34、D-36。
 >
 > - 每个新增或升版的引擎环节照旧严格走验证闭环：**书面规格 → f64 参考实现 → WGSL + GPU 逐级对比 → 金样图 → Metal / lavapipe 双后端验证**（[AGENTS.md](../AGENTS.md)）。
-> - `spektrum-core` 零新增非宽松许可依赖且继续通过 `aarch64-apple-ios` clippy 检查；桌面侧新增依赖须全部为宽松许可并通过两条 `cargo deny` 检查。
+> - `komo-core` 零新增非宽松许可依赖且继续通过 `aarch64-apple-ios` clippy 检查；桌面侧新增依赖须全部为宽松许可并通过两条 `cargo deny` 检查。
 
 ---
 
 ## 1. M5 目标与硬性验收线
 
-M4 完成了胶片物理空间效果、物理颗粒、按图块渲染与 100% 视图（45 MP 出图实测 `461.4 ms`）。M5 的目标是把 Spektrum 补全为一个**从导入、暗房调片、试条/对比到导出成品全流程闭环的桌面暗房软件**。
+M4 完成了胶片物理空间效果、物理颗粒、按图块渲染与 100% 视图（45 MP 出图实测 `461.4 ms`）。M5 的目标是把 Komo 补全为一个**从导入、暗房调片、试条/对比到导出成品全流程闭环的桌面暗房软件**。
 
 | 维度 | 验收标准 | 对应编号 |
 |---|---|---|
 | 完整胶片库与透射正片 | 支持彩色负片（柯达 + 富士公开完整手册）与两类印放介质（彩色相纸 + 电影正片 VISION 2383），界面自由搭配并分组显示；全部胶片包通过一/二/三层校验（含全量 `chain-check`） | SIM-02、SIM-05 |
-| 主流 RAW 与 8 位导入 | `spektrum-raw` 支持 DNG + 佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF）、宾得（PEF）；`input_transform` v4 支持 8 位 JPEG/PNG/8 位 TIFF 导入并界面提示画质有限；导入链路统一提取保留原图 EXIF | IN-01、IN-03 |
+| 主流 RAW 与 8 位导入 | `komo-raw` 支持 DNG + 佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF）、宾得（PEF）；`input_transform` v4 支持 8 位 JPEG/PNG/8 位 TIFF 导入并界面提示画质有限；导入链路统一提取保留原图 EXIF | IN-01、IN-03 |
 | 自动测光（手动触发） | 负片曝光保持 `0.0` 打开，不改 `EditState` 格式；引擎提供确定性自动测光函数，界面负片曝光旁设手动「自动测光」按钮，点击填入 EV 并记一步撤销 | D-33、D-36 |
 | 显示与导出编码 | Windows/Linux 读取显示器 ICC（Matrix-TRC，不支持的 LUT 型退回 sRGB 并提示）交引擎显示编码转换；新增导出编码环节（JPEG 8 位固定质量 95：sRGB/Display P3；TIFF 16 位无损 Deflate 压缩：sRGB/Display P3/Adobe RGB），16 位走更严精度阈值；程序按 ICC.1:2022 自行生成并嵌入标准 Matrix-TRC ICC，保留原图 EXIF 并写入 `Software` 与胶片/相纸名；导出用 `1024×1024` 分块且块间检查取消/让路预览 | COL-01、OUT-01、PERF-03 |
-| 预设与复制设置 | 预设存 `<用户目录>/Presets/*.spektrum`（复用 `EditState` TOML，整份保存/应用）；系统剪贴板复制/粘贴参数（`⌘⇧C` / `⌘⇧V`） | UX-04、底线 4 |
+| 预设与复制设置 | 预设存 `<用户目录>/Presets/*.komo`（复用 `EditState` TOML，整份保存/应用）；系统剪贴板复制/粘贴参数（`⌘⇧C` / `⌘⇧V`） | UX-04、底线 4 |
 | 试条与胶片对比 | 试条以缩略图网格并排渲染一组曝光/滤色步进变体；胶片对比支持多选 2–6 款胶片或相纸同屏网格并排渲染；点击任一格即应用到主编辑并记一步撤销 | UX-05 |
 | 关于页与声明 | 桌面菜单可打开「关于」页，展示版本、商标声明（SIM-06）及全部胶片/相纸数据依据的手册出处与版本日期 | SIM-06 |
-| 双后端与 iOS 兼容 | Apple M1 Pro（Metal）和 Linux Docker（lavapipe）上 `fmt`、`clippy`、`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 全绿；`spektrum-core` 通过 `aarch64-apple-ios` clippy；`cargo deny` 两条检查全绿 | QA-01–QA-04、D-03 |
+| 双后端与 iOS 兼容 | Apple M1 Pro（Metal）和 Linux Docker（lavapipe）上 `fmt`、`clippy`、`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 全绿；`komo-core` 通过 `aarch64-apple-ios` clippy；`cargo deny` 两条检查全绿 | QA-01–QA-04、D-03 |
 
 ---
 
@@ -79,7 +79,7 @@ M4 完成了胶片物理空间效果、物理颗粒、按图块渲染与 100% �
 ### 0D. `rawler 0.8.0` 拜耳 RAW 盘点（IN-01、A3）
 
 - 已核实 `rawler 0.8.0` 内置 6 个承诺品牌共 **535 款**相机配置：Canon（142）、Nikon（91）、Sony（107）、Panasonic（93）、Olympus / OM Digital（72）、Pentax（30）。
-- `rawler` 解码返回未白平衡拜耳图、黑/白电平、`wb_coeffs` 及 `color_matrix: HashMap<Illuminant, FlatColorMatrix>`；我们在 `spektrum-raw` 中复用自研黑/白电平线性化 + PPG 去马赛克，组装标准 `CameraColor` 交给引擎同一条 DNG 第 6 章链路（D-24）。
+- `rawler` 解码返回未白平衡拜耳图、黑/白电平、`wb_coeffs` 及 `color_matrix: HashMap<Illuminant, FlatColorMatrix>`；我们在 `komo-raw` 中复用自研黑/白电平线性化 + PPG 去马赛克，组装标准 `CameraColor` 交给引擎同一条 DNG 第 6 章链路（D-24）。
 - 富士 X-Trans / RAF、尼康高效率压缩 NEF（HE/HE*）等不支持的子格式返回明确报错并提示使用 Adobe DNG Converter 转线性 DNG。
 
 ---
@@ -98,12 +98,12 @@ flowchart LR
 1. **透射电影正片（VISION 2383）规格与引擎支持**
    - 更新 `docs/specs/film-model.md`（L5 透射扫描分支：透射率 $T(\lambda) = 10^{-(D_{\min}(\lambda) + \sum p_j d_j(\lambda))}$，D65 观看白点归一，保持与反射相纸相同的自动平衡定义；D-28）。
    - 更新 `docs/specs/film-data.md`：胶片包格式 `format = 2` 扩展 `kind = "print_film"`（含正片片基 `dmin` 与透射 Status A 特性曲线，若向后兼容则保持 `format = 2` 或按需升 `format = 3` 并在同次提交更新规格）。
-   - `spektrum_core::film`：`FilmModel::build` 支持 `StockKind::Paper | StockKind::PrintFilm`（放开自由搭配），参考实现、GPU `PrintStage`、逐级对比测试同步覆盖透射正片，Metal + lavapipe 双后端验证。
+   - `komo_core::film`：`FilmModel::build` 支持 `StockKind::Paper | StockKind::PrintFilm`（放开自由搭配），参考实现、GPU `PrintStage`、逐级对比测试同步覆盖透射正片，Metal + lavapipe 双后端验证。
 2. **完整 1.0 胶片与相纸数字化与打包**
-   - `spektrum-digitize` 视 2383 实际情况补充位图半手工描点/核验工具（若找到矢量旧版则走现有矢量路径 + 2022 位图 `[[compare]]`）。
+   - `komo-digitize` 视 2383 实际情况补充位图半手工描点/核验工具（若找到矢量旧版则走现有矢量路径 + 2022 位图 `[[compare]]`）。
    - 补读 `VISION3 500T` 的 MTF/颗粒度并打包；数字化并打包经确认的 2383、富士相纸、柯达/富士新增负片。
-   - 扩充 `spektrum-digitize check` 与 `chain-check`（覆盖全部 1.0 正式组合：静物负片→相纸、电影负片→2383、交叉代表组合），刷新 `checks.toml` 与 `data/validation/chain.toml`。
-3. **确定性自动测光算法（引擎 `spektrum-core`，A4 方案一）**
+   - 扩充 `komo-digitize check` 与 `chain-check`（覆盖全部 1.0 正式组合：静物负片→相纸、电影负片→2383、交叉代表组合），刷新 `checks.toml` 与 `data/validation/chain.toml`。
+3. **确定性自动测光算法（引擎 `komo-core`，A4 方案一）**
    - 写规格小节（`docs/specs/film-model.md` 或独立小节）：基于输入转换后的线性 Rec.2020 亮度（例如裁剪极值后的对数几何平均 / 中位数亮度映射到 0.18 灰，限定合理补偿范围如 `±4.0` 档），输出建议的 `film.exposure`（f64，步长按 0.01 档取整）。
    - 纯确定性 CPU/缩略图统计，走单元测试；**打开照片仍默认 `0.0`**，`EditState` 维持 `format = 3` 不变。
 
@@ -113,26 +113,26 @@ flowchart LR
    - `docs/specs/input-transform.md` 升 **v4**：新增 8 位输入支持（`rgba8uint` 或 256 项查表，按规格走 f64 参考 + GPU 逐级对比 + 金样图，16 位已有金样图逐位不变）。
    - 桌面 `src/photo/` 支持 JPEG、PNG、8 位 TIFF（复用工作区已有 `png`、`tiff` 及启用宽松许可的 JPEG 解码，如 `zune-jpeg` 或 `image` 的 `jpeg` feature，提交前过 `cargo deny`），读取嵌入 ICC 交引擎 `SourceColorSpace::from_icc`，无 ICC 按 sRGB 提示；标记 `is_8bit` 在工具栏/提示里说明 8 位画质有限（IN-03）。
 2. **主流 6 品牌拜耳 RAW 导入与统一 EXIF 提取（IN-01、OUT-01）**
-   - `spektrum-raw` 扩展 `decode_file`：非 DNG 文件按魔数/扩展名分发到 `rawler` 支持的 6 品牌（CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF），校验 2×2 RGB 拜耳阵列（拒绝 X-Trans/单色/四色并给出清晰原因），用自研黑/白电平线性化 + PPG 去马赛克 + `CameraColor` 组装。
+   - `komo-raw` 扩展 `decode_file`：非 DNG 文件按魔数/扩展名分发到 `rawler` 支持的 6 品牌（CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF），校验 2×2 RGB 拜耳阵列（拒绝 X-Trans/单色/四色并给出清晰原因），用自研黑/白电平线性化 + PPG 去马赛克 + `CameraColor` 组装。
    - 统一提取原图 EXIF 元数据块/关键拍摄标签（RAW 从 `rawler`/TIFF IFD 取，JPEG 从 APP1 取，TIFF 从 IFD 取），挂在 `Photo` 上供导出透传。
    - 用 `raw.pixls.us` CC0 样张按品牌逐一核验方向、白平衡、色彩与画质（原 RAW 不进仓库）。
 3. **Windows / Linux 显示器 ICC 转换（COL-01）**
    - 引擎 `display_encode` 升 **v5**（如 0A 拍板做保亮度域内无损收域则一并纳入）：支持自定义目标显示配置（由 ICC 字节解析 Matrix-TRC 得到 `working → display` 3×3 矩阵 + 反传递曲线 LUT，复用 `input_transform::icc` 解析逻辑，不引入 lcms2），sRGB / Display P3 预设路径保持不变。
    - 桌面按平台读当前窗口所在显示器的 ICC 路径/字节（Windows 用 `WcsGetDefaultColorProfile` / `GetICMProfileW`；Linux X11 读 `_ICC_PROFILE` 原子、Wayland 读 color-management / colord），读不到或为纯 cLUT 型配置时退回 sRGB 并提示。真机验证留 M6，但本地确保三平台代码与单元测试完整。
 4. **导出编码环节与文件写出（OUT-01）**
-   - 新增引擎模块 `spektrum_core::export_encode`（规格 `docs/specs/export-encode.md`）：
+   - 新增引擎模块 `komo_core::export_encode`（规格 `docs/specs/export-encode.md`）：
      - 目标色彩空间：`sRGB`、`Display P3`、`Adobe RGB (1998)`（含 8 位与 16 位）；
      - 8 位输出：支持 TPDF 抖动（与 `display_encode` 同构，支持 `tile_origin`）；
      - **16 位输出**：`rgba16uint` 纹理，独立制定更严的误差阈值（16 位 1 LSB ≈ `1.5×10⁻⁵`，在编码阶段严格控制 `pow` 误差或用高精度表/f32 验证并在 Metal/lavapipe 双后端实测）。
      - 内置 **ICC.1:2022 Matrix-TRC ICC 字节生成器**（sRGB、Display P3、Adobe RGB），零第三方版权风险，单元测试用 `SourceColorSpace::from_icc` 往返自检。
-   - 导出调度：复用 `Scheduler::render_tiled`（块大小 `1024×1024`），每块检查取消与预览优先级；桌面写 JPEG 8 位（质量固定 `95`）和 TIFF 16 位（无损 Deflate 压缩），嵌入生成 ICC、保留原图 EXIF 并写入 `Software = "Spektrum <版本>"` 及所用胶片/相纸名。
+   - 导出调度：复用 `Scheduler::render_tiled`（块大小 `1024×1024`），每块检查取消与预览优先级；桌面写 JPEG 8 位（质量固定 `95`）和 TIFF 16 位（无损 Deflate 压缩），嵌入生成 ICC、保留原图 EXIF 并写入 `Software = "Komo <版本>"` 及所用胶片/相纸名。
 
-### 阶段 3：完整暗房交互（桌面外壳 `spektrum-desktop`）
+### 阶段 3：完整暗房交互（桌面外壳 `komo-desktop`）
 
 1. **手动「自动测光」按钮（D-36）**
    - 在右侧面板「负片」曝光控件旁添加小按钮，点击运行引擎自动测光并 `commit` 一步撤销；同步补齐双语词条。
 2. **预设与复制设置（UX-04）**
-   - 预设读写模块 `src/presets.rs`：存放于 `<用户目录>/Presets/<名称>.spektrum`（复用 `edit::to_toml`/`from_toml`），支持新建保存、应用、重命名、删除；应用预设记一步撤销。
+   - 预设读写模块 `src/presets.rs`：存放于 `<用户目录>/Presets/<名称>.komo`（复用 `edit::to_toml`/`from_toml`），支持新建保存、应用、重命名、删除；应用预设记一步撤销。
    - 剪贴板复制/粘贴参数：`⌘⇧C`（Ctrl+Shift+C）将当前 `EditState` TOML 写入系统剪贴板，`⌘⇧V`（Ctrl+Shift+V）校验解析后应用到当前照片并记一步撤销；无效文本提示原因。
 3. **试条与胶片对比（UX-05）**
    - 渲染线程支持批量缩略图请求（每张低分辨率如长边 ≤ 600 px，按需复用输入转换缓存、仅切换编辑状态或胶片/相纸模型，用独立 `RequestClock` 与主预览隔离，退出视图立即取消并 `drop_image` 释放图集）。
@@ -145,13 +145,13 @@ flowchart LR
 
 ---
 
-## 4. 依赖许可证前置审核清单（桌面侧，不进 `spektrum-core`）
+## 4. 依赖许可证前置审核清单（桌面侧，不进 `komo-core`）
 
 | 用途 | 拟选 crate / 方案 | 许可 | 备注 |
 |---|---|---|---|
-| JPEG 解码与编码（IN-03 / OUT-01） | `zune-jpeg`（解码）+ `jpeg-encoder`（编码，支持写 APP2 ICC / APP1 EXIF）或 `image` 对应宽松子 crate | MIT / Apache-2.0 / Zlib | 仅进 `spektrum-desktop`，加之前先查传递依赖并跑 `cargo deny` |
+| JPEG 解码与编码（IN-03 / OUT-01） | `zune-jpeg`（解码）+ `jpeg-encoder`（编码，支持写 APP2 ICC / APP1 EXIF）或 `image` 对应宽松子 crate | MIT / Apache-2.0 / Zlib | 仅进 `komo-desktop`，加之前先查传递依赖并跑 `cargo deny` |
 | PNG 解码（IN-03） | 工作区已有 `png 0.18.1` | MIT OR Apache-2.0 | 零新增依赖 |
 | TIFF 8/16 位读写（IN-02 / IN-03 / OUT-01） | 工作区已有 `tiff 0.11.3`（deflate + lzw） | MIT | 零新增依赖 |
 | EXIF 解析与写回（OUT-01） | `img-parts`（读写 JPEG/PNG/TIFF 容器块）+ `kamadak-exif` 或轻量自写 EXIF IFD 合并 | MIT / Apache-2.0 / BSD-2-Clause | 保持纯 Rust、零 C 依赖，提交前跑 `cargo deny` |
 | Windows / Linux 显示器 ICC 读取（COL-01） | Windows 用 `windows-sys`（工作区依赖树已有）；Linux 用 X11 原子查询 / 轻量读取 | MIT OR Apache-2.0 | 仅对应 `cfg(target_os)` 启用 |
-| 导出嵌入 ICC 文件（OUT-01） | `spektrum-core` 自研 Matrix-TRC ICC.1:2022 字节生成 | 本项目自有 | 零第三方版权风险，不打包专有 `.icc` |
+| 导出嵌入 ICC 文件（OUT-01） | `komo-core` 自研 Matrix-TRC ICC.1:2022 字节生成 | 本项目自有 | 零第三方版权风险，不打包专有 `.icc` |
