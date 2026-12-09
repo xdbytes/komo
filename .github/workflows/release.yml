@@ -626,48 +626,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: 汇总 SHA256SUMS.txt 并按需公开 Release
+      - name: 生成 SHA256SUMS.txt、公开 Release 并同步 Cloudflare R2 更新源
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
           PUBLISH_PUBLIC: ${{ needs.prepare.outputs.publish_public }}
-          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          WORK_DIR="$(mktemp -d)"
-          for attempt in 1 2 3; do
-            if gh release download "$TAG" --pattern '*.sha256' --dir "$WORK_DIR"; then
-              break
-            fi
-            if [[ "$attempt" -eq 3 ]]; then
-              echo "下载校验和文件失败" >&2
-              exit 1
-            fi
-            sleep 3
-          done
-          cat "$WORK_DIR"/*.sha256 | sort -k2 > "$WORK_DIR/SHA256SUMS.txt"
-          gh release upload "$TAG" --clobber "$WORK_DIR/SHA256SUMS.txt"
-
-          if [[ "$PUBLISH_PUBLIC" == "true" ]]; then
-            EDIT_ARGS=(--draft=false)
-            if [[ "$IS_PRERELEASE" == "true" ]]; then
-              EDIT_ARGS+=(--prerelease)
-            else
-              EDIT_ARGS+=(--prerelease=false)
-            fi
-            gh release edit "$TAG" "${EDIT_ARGS[@]}"
-            echo "已公开发布 Release ${TAG}。"
-          else
-            echo "草稿模式：已保持 Release ${TAG} 为 Draft 状态，可在 GitHub Releases 页面检查并下载。"
-          fi
-          rm -rf "$WORK_DIR"
-
-      - name: 同步公开发布资产到 Cloudflare R2 更新源
-        if: needs.prepare.outputs.publish_public == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.prepare.outputs.tag }}
           IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
@@ -678,23 +641,44 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$R2_ACCOUNT_ID" || -z "$R2_BUCKET" || -z "$R2_ACCESS_KEY_ID" || -z "$R2_SECRET_ACCESS_KEY" ]]; then
-            echo "::warning::未配置完整的 Cloudflare R2 Secrets（R2_ACCOUNT_ID / R2_BUCKET / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY），跳过 R2 更新源同步；客户端将自动回退 GitHub Releases。"
-            exit 0
-          fi
+          WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$WORK_DIR"' EXIT
 
-          SYNC_DIR="$(mktemp -d)"
-          trap 'rm -rf "$SYNC_DIR"' EXIT
           for attempt in 1 2 3; do
-            if gh release download "$TAG" --dir "$SYNC_DIR" --clobber; then
+            if gh release download "$TAG" --dir "$WORK_DIR" --clobber; then
               break
             fi
             if [[ "$attempt" -eq 3 ]]; then
-              echo "从 GitHub Release 下载待同步资产失败" >&2
+              echo "下载 Release 资产失败" >&2
               exit 1
             fi
             sleep 3
           done
+
+          # 统一生成单一 SHA256SUMS.txt，避免在 Release 中散落各平台单文件 .sha256。
+          python3 scripts/package-desktop.py write-checksums \
+            --dir "$WORK_DIR" \
+            --out "$WORK_DIR/SHA256SUMS.txt"
+          gh release upload "$TAG" --clobber "$WORK_DIR/SHA256SUMS.txt"
+
+          if [[ "$PUBLISH_PUBLIC" != "true" ]]; then
+            echo "草稿模式：已保持 Release ${TAG} 为 Draft 状态，可在 GitHub Releases 页面检查并下载。"
+            exit 0
+          fi
+
+          EDIT_ARGS=(--draft=false)
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            EDIT_ARGS+=(--prerelease)
+          else
+            EDIT_ARGS+=(--prerelease=false)
+          fi
+          gh release edit "$TAG" "${EDIT_ARGS[@]}"
+          echo "已公开发布 Release ${TAG}。"
+
+          if [[ -z "$R2_ACCOUNT_ID" || -z "$R2_BUCKET" || -z "$R2_ACCESS_KEY_ID" || -z "$R2_SECRET_ACCESS_KEY" ]]; then
+            echo "::warning::未配置完整的 Cloudflare R2 Secrets（R2_ACCOUNT_ID / R2_BUCKET / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY），跳过 R2 更新源同步；客户端将自动回退 GitHub Releases。"
+            exit 0
+          fi
 
           if [[ "$IS_PRERELEASE" == "true" ]]; then
             TRACKS=(beta)
@@ -704,5 +688,5 @@ jobs:
           fi
 
           python3 scripts/sync-r2-updates.py \
-            --dir "$SYNC_DIR" \
+            --dir "$WORK_DIR" \
             --tracks "${TRACKS[@]}"

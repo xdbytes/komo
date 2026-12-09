@@ -6,7 +6,7 @@
 - 自动随包附带项目 GPL-3.0 许可证与 `rawler` 的 LGPL-2.1 许可证（D-20）；
 - 支持为 Velopack 准备干净的 staging 目录（`stage-macos` / `stage-windows` / `stage-linux`）、
   从 Velopack 产出的签名公证 `.app` 封装拖拽安装 `.dmg`（`macos-dmg-from-velopack`）、
-  以及筛选本次发版资产并生成 `.sha256`（`collect-velopack`）；
+  筛选本次发版资产（`collect-velopack`）以及统一汇总主安装包 `SHA256SUMS.txt`（`write-checksums`）；
 - 同时保留不依赖 `vpk` 的本地直出测试包命令（`macos` / `windows` / `linux`）。
 """
 
@@ -376,9 +376,7 @@ def cmd_macos_dmg_from_velopack(args: argparse.Namespace) -> None:
             notary_profile=notary_profile,
         )
 
-    checksum = write_sha256(dmg_path)
     print(f"macOS Velopack .dmg 打包完成：{dmg_path}", flush=True)
-    print(f"SHA-256 校验：{checksum}", flush=True)
 
 
 def cmd_macos_direct(args: argparse.Namespace) -> None:
@@ -558,8 +556,18 @@ def _ci_get(mapping: dict, key: str):
     return None
 
 
+def is_primary_installer_name(name: str, *, channel: str | None = None) -> bool:
+    """判断是否为面向用户下载的主安装包（macOS 排除打包中间产物 *Portable.zip）。"""
+    lower = name.lower()
+    if lower.endswith("portable.zip") and (
+        (channel is not None and channel.lower() == "osx") or "-osx-" in lower
+    ):
+        return False
+    return lower.endswith(("setup.exe", "portable.zip", ".dmg", ".pkg", ".appimage"))
+
+
 def cmd_collect_velopack(args: argparse.Namespace) -> None:
-    """从 Velopack 输出目录筛选本次发版资产（精准解析 releases.<channel>.json，排除旧版历史 .nupkg）并生成校验和。"""
+    """从 Velopack 输出目录筛选本次发版资产（精准解析 releases.<channel>.json，排除旧版历史 .nupkg 与 macOS 中间便携包）。"""
     dist_dir = Path(args.dist_dir).resolve()
     if not dist_dir.is_dir():
         raise RuntimeError(f"找不到 Velopack 输出目录：{dist_dir}")
@@ -591,7 +599,6 @@ def cmd_collect_velopack(args: argparse.Namespace) -> None:
                 current_feed_files.add(item_name.lower())
 
     selected: list[Path] = []
-    checksum_targets: list[Path] = []
 
     for entry in all_files:
         name = entry.name
@@ -604,21 +611,13 @@ def cmd_collect_velopack(args: argparse.Namespace) -> None:
             lower in current_feed_files
             or (lower.endswith(".nupkg") and f"-{version.lower()}-" in lower)
         )
-        is_primary_installer = lower.endswith(
-            ("setup.exe", "portable.zip", ".dmg", ".pkg", ".appimage")
-        )
+        is_primary_installer = is_primary_installer_name(name, channel=channel)
 
         if is_feed or is_current_nupkg or is_primary_installer:
             selected.append(entry)
-        if is_primary_installer:
-            checksum_targets.append(entry)
 
     if not any(p.name.lower().endswith(".nupkg") for p in selected):
         raise RuntimeError(f"在 {dist_dir} 中未找到版本 {version} 对应的 .nupkg 包")
-
-    for target in checksum_targets:
-        checksum_path = write_sha256(target)
-        selected.append(checksum_path)
 
     manifest_out.parent.mkdir(parents=True, exist_ok=True)
     manifest_out.write_text(
@@ -628,6 +627,35 @@ def cmd_collect_velopack(args: argparse.Namespace) -> None:
     print(f"已筛选 {len(selected)} 个待上传资产写入 {manifest_out}：", flush=True)
     for path in selected:
         print(f"  - {path.name}", flush=True)
+
+
+def cmd_write_checksums(args: argparse.Namespace) -> None:
+    """对目录中的全部主安装包计算 SHA-256 并汇总写入单一 SHA256SUMS.txt。"""
+    target_dir = Path(args.dir).resolve()
+    if not target_dir.is_dir():
+        raise RuntimeError(f"找不到资产目录：{target_dir}")
+
+    out_path = Path(args.out).resolve()
+    targets = sorted(
+        (p for p in target_dir.iterdir() if p.is_file() and is_primary_installer_name(p.name)),
+        key=lambda p: p.name,
+    )
+    if not targets:
+        raise RuntimeError(f"在 {target_dir} 中未找到任何主安装包")
+
+    lines: list[str] = []
+    for artifact in targets:
+        digest = hashlib.sha256()
+        with artifact.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                digest.update(chunk)
+        lines.append(f"{digest.hexdigest()}  {artifact.name}")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"已写入 {len(lines)} 条主安装包校验和到 {out_path}：", flush=True)
+    for line in lines:
+        print(f"  {line}", flush=True)
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -682,12 +710,19 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
     collect = sub.add_parser(
         "collect-velopack",
-        help="筛选本次发版的 Velopack 产物并生成主包 .sha256",
+        help="筛选本次发版的 Velopack 产物（不含散装 .sha256 与 macOS 中间便携包）",
     )
     collect.add_argument("--dist-dir", required=True)
     collect.add_argument("--channel", required=True)
     collect.add_argument("--version")
     collect.add_argument("--manifest-out", required=True)
+
+    checksums = sub.add_parser(
+        "write-checksums",
+        help="汇总目录中全部主安装包的 SHA-256 到单一 SHA256SUMS.txt",
+    )
+    checksums.add_argument("--dir", required=True)
+    checksums.add_argument("--out", required=True)
 
     return parser.parse_args(argv)
 
@@ -703,6 +738,7 @@ def main(argv: list[str]) -> int:
         "stage-linux": cmd_stage_linux,
         "linux": cmd_linux_direct,
         "collect-velopack": cmd_collect_velopack,
+        "write-checksums": cmd_write_checksums,
     }
     dispatch[args.command](args)
     return 0
