@@ -34,8 +34,18 @@ for _stream in (sys.stdout, sys.stderr):
 CHUNK_SIZE = 1024 * 1024  # 1 MiB 流式读写块
 DEFAULT_PUBLIC_BASE_URL = "https://updates.spektrum.cam"
 
-# 文件名中包含版本号（如 Spektrum-0.1.4-macos-arm64.dmg）的不可变资产模式。
+# 文件名中包含版本号（如 Spektrum-0.2.0-macos-arm64.dmg）的不可变资产模式。
 VERSIONED_ASSET_RE = re.compile(r"-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:[-.])")
+MACOS_DMG_VERSIONED_RE = re.compile(
+    r"^Spektrum-\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?-macos-arm64\.dmg$"
+)
+
+
+def stable_alias_for(name: str) -> str | None:
+    """为带版本号的 macOS 安装包生成固定文件名别名，供官网直链永久指向最新版。"""
+    if MACOS_DMG_VERSIONED_RE.match(name):
+        return "Spektrum-macos-arm64.dmg"
+    return None
 
 
 def is_feed_file(name: str) -> bool:
@@ -204,8 +214,9 @@ def upload_file_to_r2(
     canonical_uri = f"/{encoded_bucket}/{encoded_key}"
 
     payload_sha256, content_length = sha256_file(file_path)
-    content_type = content_type_for(file_path.name)
-    cache_control = cache_control_for(file_path.name)
+    object_name = object_key.rsplit("/", 1)[-1]
+    content_type = content_type_for(object_name)
+    cache_control = cache_control_for(object_name)
 
     last_error: Exception | None = None
     for attempt in range(1, retries + 1):
@@ -352,7 +363,16 @@ def main(argv: list[str]) -> int:
         print(f"[DRY-RUN] 轨道：{', '.join(tracks)}")
         for track in tracks:
             print(f"轨道 {track}/（第一阶段：资产 {len(assets)} 个；第二阶段：清单 {len(feeds)} 个）")
-            for path in assets + feeds:
+            for path in assets:
+                print(
+                    f"  -> {track}/{path.name} | {content_type_for(path.name)} | {cache_control_for(path.name)}"
+                )
+                alias = stable_alias_for(path.name)
+                if alias:
+                    print(
+                        f"  -> {track}/{alias} | {content_type_for(alias)} | {cache_control_for(alias)} (固定别名)"
+                    )
+            for path in feeds:
                 print(
                     f"  -> {track}/{path.name} | {content_type_for(path.name)} | {cache_control_for(path.name)}"
                 )
@@ -388,6 +408,19 @@ def main(argv: list[str]) -> int:
             )
             if not is_immutable_asset(path.name):
                 purge_urls.append(f"{public_base}/{key}")
+
+            alias = stable_alias_for(path.name)
+            if alias:
+                alias_key = f"{track}/{alias}"
+                upload_file_to_r2(
+                    account_id=account_id,
+                    bucket=bucket,
+                    access_key=access_key,
+                    secret_key=secret_key,
+                    object_key=alias_key,
+                    file_path=path,
+                )
+                purge_urls.append(f"{public_base}/{alias_key}")
 
         # 第二阶段：最后覆盖上传 releases.*.json 与 RELEASES。
         for path in feeds:

@@ -1570,6 +1570,54 @@ web:
     de: 1.0-Installationspaket in Vorbereitung (Demnächst)
     es: Instalador oficial 1.0 en preparación (Próximamente)
     ja: 1.0 正式インストーラー準備中（近日公開）
+  download_desktop_macos_cta:
+    zh-CN: 下载 .dmg（Apple Silicon）
+    en: Download .dmg (Apple Silicon)
+    ko: .dmg 다운로드 (Apple Silicon)
+    ru: Скачать .dmg (Apple Silicon)
+    de: .dmg laden (Apple Silicon)
+    es: Descargar .dmg (Apple Silicon)
+    ja: .dmg をダウンロード（Apple Silicon）
+  download_desktop_win_cta:
+    zh-CN: 下载安装版（Setup.exe）
+    en: Download Installer (Setup.exe)
+    ko: 설치 파일 다운로드 (Setup.exe)
+    ru: Скачать установщик (Setup.exe)
+    de: Installer laden (Setup.exe)
+    es: Descargar instalador (Setup.exe)
+    ja: インストーラーをダウンロード（Setup.exe）
+  download_desktop_win_portable:
+    zh-CN: 便携版（.zip）
+    en: Portable (.zip)
+    ko: 포터블 (.zip)
+    ru: Портативная (.zip)
+    de: Portable (.zip)
+    es: Portable (.zip)
+    ja: ポータブル版（.zip）
+  download_desktop_linux_cta:
+    zh-CN: 下载 AppImage（x86_64）
+    en: Download AppImage (x86_64)
+    ko: AppImage 다운로드 (x86_64)
+    ru: Скачать AppImage (x86_64)
+    de: AppImage laden (x86_64)
+    es: Descargar AppImage (x86_64)
+    ja: AppImage をダウンロード（x86_64）
+  download_desktop_auto_update:
+    zh-CN: 内置应用内自动增量更新
+    en: Includes in-app delta auto-updates
+    ko: 앱 내 자동 증분 업데이트 지원
+    ru: Автоматические дельта-обновления внутри приложения
+    de: Inkl. automatischer In-App-Delta-Updates
+    es: Incluye actualizaciones automáticas incrementales
+    ja: アプリ内自動差分アップデート対応
+  download_desktop_mirrors:
+    zh-CN: 全部历史版本与校验和：
+    en: All releases & checksums:
+    ko: 전체 릴리스 및 체크섬:
+    ru: Все релизы и контрольные суммы:
+    de: Alle Releases & Prüfsummen:
+    es: Todas las versiones y sumas de verificación:
+    ja: 全リリースとチェックサム：
   download_mobile_section:
     zh-CN: 原生移动端 App（闭源商业版 · 即将发布）
     en: Native Mobile Apps (Commercial · Coming Soon)

@@ -10,6 +10,8 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  Download,
+  ExternalLink,
   Globe,
   Laptop,
   Monitor,
@@ -17,6 +19,7 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
+import { APP_VERSION } from '../data/catalog.generated';
 import { useI18n } from '../i18n';
 import type { LocaleKey } from '../i18n';
 import type { AppRoute } from '../routing/routes';
@@ -108,28 +111,44 @@ export function DownloadPage({ route }: { route: AppRoute }) {
     visitorOs === 'windows' ||
     visitorOs === 'linux';
 
+const R2_STABLE_BASE = 'https://updates.spektrum.cam/stable';
+const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/spektrum/releases/latest';
+
   const desktopPlatforms: {
     id: 'macos-arm' | 'windows' | 'linux';
     titleKey: LocaleKey;
     reqKey: LocaleKey;
+    ctaKey: LocaleKey;
+    href: string;
+    secondary?: { labelKey: LocaleKey; href: string };
     icon: typeof Laptop;
   }[] = [
     {
       id: 'macos-arm',
       titleKey: 'web.download_desktop_macos_title',
       reqKey: 'web.download_desktop_macos_req',
+      ctaKey: 'web.download_desktop_macos_cta',
+      href: `${R2_STABLE_BASE}/Spektrum-macos-arm64.dmg`,
       icon: Laptop,
     },
     {
       id: 'windows',
       titleKey: 'web.download_desktop_win_title',
       reqKey: 'web.download_desktop_win_req',
+      ctaKey: 'web.download_desktop_win_cta',
+      href: `${R2_STABLE_BASE}/Spektrum-win-Setup.exe`,
+      secondary: {
+        labelKey: 'web.download_desktop_win_portable',
+        href: `${R2_STABLE_BASE}/Spektrum-win-Portable.zip`,
+      },
       icon: Monitor,
     },
     {
       id: 'linux',
       titleKey: 'web.download_desktop_linux_title',
       reqKey: 'web.download_desktop_linux_req',
+      ctaKey: 'web.download_desktop_linux_cta',
+      href: `${R2_STABLE_BASE}/Spektrum.AppImage`,
       icon: Terminal,
     },
   ];
@@ -283,9 +302,14 @@ export function DownloadPage({ route }: { route: AppRoute }) {
       {/* 原生开源桌面端（macOS Apple Silicon / Windows / Linux） */}
       <section className="instrument-panel flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-col gap-1">
-          <h2 className="text-[15px] font-semibold text-studio-fg">
-            {t('web.download_desktop_section')}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold text-studio-fg">
+              {t('web.download_desktop_section')}
+            </h2>
+            <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[11px] font-medium text-studio-fg">
+              v{APP_VERSION}
+            </span>
+          </div>
           <p className="text-xs leading-relaxed text-studio-muted">
             {t('web.download_desktop_subtitle')}
           </p>
@@ -330,16 +354,54 @@ export function DownloadPage({ route }: { route: AppRoute }) {
 
                 <div className="flex flex-col gap-2.5">
                   <InstrumentDivider />
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-studio-muted">
-                    <span>{t('web.download_release_pending')}</span>
-                    <span className="instrument-badge px-1.5 py-0.5 text-[10px]">
-                      {t('web.coming_soon_badge')}
-                    </span>
+                  <a
+                    href={plat.href}
+                    download
+                    className="instrument-keycap inline-flex h-[34px] w-full items-center justify-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
+                  >
+                    <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>{t(plat.ctaKey)}</span>
+                  </a>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-studio-tertiary">
+                    <span>{t('web.download_desktop_auto_update')}</span>
+                    {plat.secondary && (
+                      <a
+                        href={plat.secondary.href}
+                        download
+                        className="font-medium text-studio-muted underline decoration-studio-border underline-offset-2 transition-colors hover:text-studio-fg"
+                      >
+                        {t(plat.secondary.labelKey)}
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-studio-border pt-3 text-[11px] text-studio-tertiary">
+          <span>{t('web.download_desktop_mirrors')}</span>
+          <div className="flex flex-wrap items-center gap-3 font-mono-nums">
+            <a
+              href={GITHUB_RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-studio-muted no-underline transition-colors hover:text-studio-fg"
+            >
+              <span>GitHub Releases</span>
+              <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+            </a>
+            <a
+              href={`${R2_STABLE_BASE}/SHA256SUMS.txt`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-studio-muted no-underline transition-colors hover:text-studio-fg"
+            >
+              <span>SHA256SUMS.txt</span>
+              <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+            </a>
+          </div>
         </div>
       </section>
 
