@@ -7,10 +7,10 @@
 ## 1. 自动更新与产物结构
 
 桌面端已接入 **Velopack**（`velopack` Rust SDK，MIT 许可，仅进 `komo-desktop`），采用 **自有静态源为主 + GitHub Releases 自动回退** 的双源架构（`PRV-01`、`D-08`）：
-- **主更新源（Cloudflare R2）**：`https://updates.komocam.com`（正式版读 `stable/`、预发布版读 `beta/`），面向中国大陆与全球加速，避免直接访问 `api.github.com`（匿名限流 60 次/小时）与 `*.githubusercontent.com` 造成的超时与慢速；
+- **主更新源（Cloudflare R2）**：`https://updates.komocam.com/stable`（单一正式轨道），面向中国大陆与全球加速，避免直接访问 `api.github.com`（匿名限流 60 次/小时）与 `*.githubusercontent.com` 造成的超时与慢速；
 - **备用更新源（GitHub Releases）**：固定指向 `https://github.com/xdbytes/komo`（`GithubSource`），当主源清单检查超过 8 秒、不可达或个别历史差分包缺失时，自动无缝回退，确保老版本永不失联；
 - **隐私合规（`PRV-01`）**：客户端使用自定义无追踪 `StaticHttpSource`（不采用 Velopack 内置 `HttpSource`），请求纯静态路径、**零查询参数、不附带 `stagingId` 等任何设备标识**；启动后延迟 3 秒在后台静默检查更新，用户可在「设置 → 自动检查更新」中一键关闭，关闭后零网络请求；
-- **跨版本增量更新**：CI 在打包前通过 `vpk download github` 自动拉取上一版历史包，生成 Delta 增量补丁（`-delta.nupkg`）；正式版同时同步到 R2 的 `stable/` 与 `beta/`（让预发布用户顺滑升回正式版），预发布版仅同步到 `beta/`。
+- **跨版本增量更新**：CI 在打包前通过 `vpk download github` 自动拉取上一版历史包，生成 Delta 增量补丁（`-delta.nupkg`），公开发布后单轨同步至 R2 的 `stable/` 目录（不再维护预发布 `beta/` 轨道）。
 
 由 [scripts/package-desktop.py](../scripts/package-desktop.py)、[scripts/sync-r2-updates.py](../scripts/sync-r2-updates.py) 与 `vpk` CLI 在 [.github/workflows/release.yml](../.github/workflows/release.yml) 中生成并同步：
 
@@ -53,9 +53,9 @@
 5. **本地补传既有版本（可选）**：
    首次启用 R2 后，可将最新已发布的 GitHub Release 一次性同步到 R2：
    ```sh
-   mkdir -p /tmp/komo-sync && gh release download v0.1.4 --dir /tmp/komo-sync --clobber
+   mkdir -p /tmp/komo-sync && gh release download v0.2.0 --dir /tmp/komo-sync --clobber
    R2_ACCOUNT_ID=... R2_BUCKET=komo-updates R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
-     python3 scripts/sync-r2-updates.py --dir /tmp/komo-sync --tracks stable beta
+     python3 scripts/sync-r2-updates.py --dir /tmp/komo-sync --tracks stable
    ```
 
 ---
@@ -97,16 +97,16 @@
   - `draft`：创建仅仓库成员可见的 Draft Release 并上传产物；
   - `publish`：构建打包完毕后直接公开发布 GitHub Release。
 
-### 方式 B：正式 / 预发版本发布（打 Tag 自动发布）
+### 方式 B：正式版本发布（打 Tag 自动发布）
 1. 更新根目录 `Cargo.toml` 的 `[workspace.package].version`（版本号只有这一处真实来源），再跑一次 `cargo metadata --format-version 1 >/dev/null`（同步 `Cargo.lock`）和 `pnpm -C web run build:catalog`（重新生成 `web/src/data/catalog.generated.ts` 里的 `APP_VERSION`），把这三个文件一起提交。
-2. 推送版本 tag（带 `-beta.1` / `-rc.1` 等后缀会自动标记为 GitHub Pre-release）：
+2. 推送版本 tag：
    ```sh
-   git tag v0.2.0-beta.1
-   git push origin v0.2.0-beta.1
+   git tag v0.2.0
+   git push origin v0.2.0
    ```
-3. `Desktop Release` 会先创建草稿 Release，待 macOS、Windows 与 Linux 均完成 Velopack 打包上传并汇总 `SHA256SUMS.txt` 后，自动转为公开发布。
+3. `Desktop Release` 会先创建草稿 Release，待 macOS、Windows 与 Linux 均完成 Velopack 打包上传并汇总 `SHA256SUMS.txt` 后，自动转为公开发布并同步至 R2 `stable/`。
 
-> **版本号核对**：流水线第一步核对 tag（或手动触发时填的版本号）与 `Cargo.toml` 的 `[workspace.package].version`，对不上直接失败、不开始构建。程序的关于页、附属文件、导出元数据与预发布判断都读 `Cargo.toml`，更新包的版本号取自 tag，两者不一致会让预发布用户收不到后续预发布、关于页显示错版本。所以 tag 一定打在改过版本号的那次提交上；手动触发时版本号留空即可。
+> **版本号核对**：流水线第一步核对 tag（或手动触发时填的版本号）与 `Cargo.toml` 的 `[workspace.package].version`，对不上直接失败、不开始构建。程序的关于页、附属文件与导出元数据都读 `Cargo.toml`，更新包的版本号取自 tag，两者必须保持一致。所以 tag 一定打在改过版本号的那次提交上；手动触发时版本号留空即可。
 
 ---
 

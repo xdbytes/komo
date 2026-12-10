@@ -1,10 +1,10 @@
 //! 桌面端自动更新（Velopack，PRV-01、D-08）。
 //!
-//! - 主更新源指向自有静态分发源（Cloudflare R2 + `https://updates.komocam.com`，按正式/预发布分
-//!   `stable/` 与 `beta/` 目录，零查询参数、不附带 `stagingId` 等任何追踪标识，严守 PRV-01）；
+//! - 主更新源指向自有静态分发源（Cloudflare R2 + `https://updates.komocam.com/stable`，
+//!   零查询参数、不附带 `stagingId` 等任何追踪标识，严守 PRV-01）；
 //! - 备用更新源固定指向官方 GitHub Releases（`https://github.com/xdbytes/komo`，走 Velopack
 //!   `GithubSource`）：主源超时或不可达时自动无感回退，避免单点故障；
-//! - 支持跨版本 Delta 增量更新、自动区分预发布与正式通道，并由 Velopack 本地校验包大小与 SHA-256；
+//! - 支持跨版本 Delta 增量更新，并由 Velopack 本地校验包大小与 SHA-256；
 //! - 启动时在 `main()` 最开头调用 [`init_runtime`] 处理 Velopack 生命周期钩子；
 //! - 所有联网检查与下载都在独立后台线程运行，绝不阻塞预览与界面主线程；
 //! - 设置里关闭「自动检查更新」后，启动期零网络请求（PRV-01）。
@@ -33,16 +33,9 @@ pub const GITHUB_REPO_URL: &str = "https://github.com/xdbytes/komo";
 /// 主更新源拉取清单（`releases.<channel>.json`，仅几 KB）的超时毫秒数；超时后自动回退 GitHub。
 const PRIMARY_FEED_TIMEOUT_MS: u64 = 8_000;
 
-/// 当前应用是否属于预发布版本（版本号包含 `-`，如 `0.2.0-beta.1`）。
-/// 预发布版允许接收后续预发布与正式版；正式版仅接收正式 Release。
-pub fn is_prerelease_build() -> bool {
-    env!("CARGO_PKG_VERSION").contains('-')
-}
-
-/// 返回主更新源当前轨道的基地址：正式版读 `stable`，预发布版读 `beta`（同时接收后续预发与正式版）。
-pub fn primary_feed_base_url(prerelease: bool) -> String {
-    let track = if prerelease { "beta" } else { "stable" };
-    format!("{PRIMARY_UPDATE_BASE_URL}/{track}")
+/// 返回主更新源基地址（单一 `stable` 轨道）。
+pub fn primary_feed_base_url() -> String {
+    format!("{PRIMARY_UPDATE_BASE_URL}/stable")
 }
 
 /// 校验静态路径片段（channel 或文件名）安全无目录穿越且不含查询串。
@@ -203,9 +196,8 @@ where
 
 /// 构造默认的主备更新源（Cloudflare R2 自有域名优先，GitHub Releases 兜底）。
 fn build_update_source(prefer_fallback: bool) -> FallbackSource<StaticHttpSource, GithubSource> {
-    let prerelease = is_prerelease_build();
-    let primary = StaticHttpSource::new(primary_feed_base_url(prerelease), PRIMARY_FEED_TIMEOUT_MS);
-    let fallback = GithubSource::new(GITHUB_REPO_URL, None, prerelease);
+    let primary = StaticHttpSource::new(primary_feed_base_url(), PRIMARY_FEED_TIMEOUT_MS);
+    let fallback = GithubSource::new(GITHUB_REPO_URL, None, false);
     FallbackSource::new(primary, fallback, prefer_fallback)
 }
 
@@ -688,12 +680,8 @@ mod tests {
         assert_eq!(PRIMARY_UPDATE_BASE_URL, "https://updates.komocam.com");
         assert_eq!(GITHUB_REPO_URL, "https://github.com/xdbytes/komo");
         assert_eq!(
-            primary_feed_base_url(false),
+            primary_feed_base_url(),
             "https://updates.komocam.com/stable"
-        );
-        assert_eq!(
-            primary_feed_base_url(true),
-            "https://updates.komocam.com/beta"
         );
     }
 

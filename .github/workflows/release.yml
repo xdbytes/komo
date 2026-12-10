@@ -1,7 +1,7 @@
 # 桌面端三平台 Velopack 发布流水线（macOS Apple Silicon + Windows x64 + Linux x86_64 AppImage，支持应用内自动增量更新）。
 #
 # 触发方式：
-# 1. 推送版本 tag（如 `v0.2.0-beta.1` / `v1.0.0`）：自动构建三平台、Velopack 打包（含 Delta 增量包），并公开发布 GitHub Release；
+# 1. 推送版本 tag（如 `v0.2.0` / `v1.0.0`）：自动构建三平台、Velopack 打包（含 Delta 增量包），并公开发布 GitHub Release；
 # 2. 手动触发（workflow_dispatch）：可指定版本号（必须与 Cargo.toml 一致）、目标平台（all / macos / windows / linux）以及发布模式（draft / publish / none）。
 #
 # macOS 签名与公证所需的 GitHub Repository Secrets（未配置时自动降级为未签名测试包）：
@@ -82,7 +82,6 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       should_release: ${{ steps.meta.outputs.should_release }}
       publish_public: ${{ steps.meta.outputs.publish_public }}
-      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       build_macos: ${{ steps.meta.outputs.build_macos }}
       build_windows: ${{ steps.meta.outputs.build_windows }}
       build_linux: ${{ steps.meta.outputs.build_linux }}
@@ -101,7 +100,7 @@ jobs:
           INPUT_RELEASE_MODE: ${{ inputs.release_mode }}
         run: |
           set -euo pipefail
-          # 程序里的版本号（关于页、附属文件、导出元数据、预发布判断）都读 Cargo.toml，
+          # 程序里的版本号（关于页、附属文件、导出元数据）都读 Cargo.toml，
           # 更新包的版本号取自 tag：两者必须一致，下面统一核对。
           CARGO_VERSION="$(python3 -c 'import re, pathlib; text = pathlib.Path("Cargo.toml").read_text(); m = re.search(r"(?ms)^\[workspace\.package\].*?^version\s*=\s*\"([^\"]+)\"", text); print(m.group(1))')"
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
@@ -171,21 +170,14 @@ jobs:
             exit 1
           fi
 
-          if [[ "$VERSION" == *-* ]]; then
-            IS_PRERELEASE="true"
-          else
-            IS_PRERELEASE="false"
-          fi
-
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
           echo "publish_public=${PUBLISH_PUBLIC}" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "build_macos=${BUILD_MACOS}" >> "$GITHUB_OUTPUT"
           echo "build_windows=${BUILD_WINDOWS}" >> "$GITHUB_OUTPUT"
           echo "build_linux=${BUILD_LINUX}" >> "$GITHUB_OUTPUT"
-          echo "本次构建：version=${VERSION}, tag=${TAG}, macos=${BUILD_MACOS}, windows=${BUILD_WINDOWS}, linux=${BUILD_LINUX}, release=${SHOULD_RELEASE}, public=${PUBLISH_PUBLIC}, prerelease=${IS_PRERELEASE}"
+          echo "本次构建：version=${VERSION}, tag=${TAG}, macos=${BUILD_MACOS}, windows=${BUILD_WINDOWS}, linux=${BUILD_LINUX}, release=${SHOULD_RELEASE}, public=${PUBLISH_PUBLIC}"
 
       - name: 创建草稿 Release（供目标平台上传产物）
         if: steps.meta.outputs.should_release == 'true'
@@ -193,7 +185,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
-          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
           BUILD_MACOS: ${{ steps.meta.outputs.build_macos }}
           BUILD_WINDOWS: ${{ steps.meta.outputs.build_windows }}
           BUILD_LINUX: ${{ steps.meta.outputs.build_linux }}
@@ -232,9 +223,6 @@ jobs:
           } > "$NOTES_FILE"
 
           EXTRA_ARGS=(--draft --title "Komo ${TAG}" --notes-file "$NOTES_FILE")
-          if [[ "$IS_PRERELEASE" == "true" ]]; then
-            EXTRA_ARGS+=(--prerelease)
-          fi
           if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
             EXTRA_ARGS+=(--target "${GITHUB_SHA}")
           fi
@@ -319,21 +307,15 @@ jobs:
       - name: 拉取上一版本 macOS 历史包（用于生成 Delta 增量更新）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          EXTRA_ARGS=()
-          if [[ "$IS_PRERELEASE" == "true" ]]; then
-            EXTRA_ARGS+=(--pre)
-          fi
           vpk download github \
             --repoUrl "https://github.com/${GITHUB_REPOSITORY}" \
             --token "$GH_TOKEN" \
             --channel osx \
-            --outputDir dist \
-            ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} || echo "尚无历史 macOS Velopack Release，跳过 Delta 增量基线下载。"
+            --outputDir dist || echo "尚无历史 macOS Velopack Release，跳过 Delta 增量基线下载。"
 
       - name: Velopack 打包 macOS（并封装拖拽安装 .dmg）
         env:
@@ -441,7 +423,6 @@ jobs:
       - name: 拉取上一版本 Windows 历史包（用于生成 Delta 增量更新）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
@@ -452,9 +433,6 @@ jobs:
             "--channel", "win",
             "--outputDir", "dist"
           )
-          if ($env:IS_PRERELEASE -eq "true") {
-            $argsList += "--pre"
-          }
           & vpk @argsList
           if ($LASTEXITCODE -ne 0) {
             Write-Host "尚无历史 Windows Velopack Release，跳过 Delta 增量基线下载。"
@@ -552,21 +530,15 @@ jobs:
       - name: 拉取上一版本 Linux 历史包（用于生成 Delta 增量更新）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          EXTRA_ARGS=()
-          if [[ "$IS_PRERELEASE" == "true" ]]; then
-            EXTRA_ARGS+=(--pre)
-          fi
           vpk download github \
             --repoUrl "https://github.com/${GITHUB_REPOSITORY}" \
             --token "$GH_TOKEN" \
             --channel linux \
-            --outputDir dist \
-            ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} || echo "尚无历史 Linux Velopack Release，跳过 Delta 增量基线下载。"
+            --outputDir dist || echo "尚无历史 Linux Velopack Release，跳过 Delta 增量基线下载。"
 
       - name: Velopack 打包 Linux（AppImage + 增量包）
         env:
@@ -631,7 +603,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
           PUBLISH_PUBLIC: ${{ needs.prepare.outputs.publish_public }}
-          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -666,13 +637,7 @@ jobs:
             exit 0
           fi
 
-          EDIT_ARGS=(--draft=false)
-          if [[ "$IS_PRERELEASE" == "true" ]]; then
-            EDIT_ARGS+=(--prerelease)
-          else
-            EDIT_ARGS+=(--prerelease=false)
-          fi
-          gh release edit "$TAG" "${EDIT_ARGS[@]}"
+          gh release edit "$TAG" --draft=false --prerelease=false
           echo "已公开发布 Release ${TAG}。"
 
           if [[ -z "$R2_ACCOUNT_ID" || -z "$R2_BUCKET" || -z "$R2_ACCESS_KEY_ID" || -z "$R2_SECRET_ACCESS_KEY" ]]; then
@@ -680,13 +645,6 @@ jobs:
             exit 0
           fi
 
-          if [[ "$IS_PRERELEASE" == "true" ]]; then
-            TRACKS=(beta)
-          else
-            # 正式版同时写入 stable 与 beta，让预发布用户也能顺滑升级到正式版。
-            TRACKS=(stable beta)
-          fi
-
           python3 scripts/sync-r2-updates.py \
             --dir "$WORK_DIR" \
-            --tracks "${TRACKS[@]}"
+            --tracks stable

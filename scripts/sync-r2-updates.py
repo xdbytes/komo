@@ -318,8 +318,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--tracks",
         nargs="+",
-        required=True,
-        help="要同步的目标轨道前缀列表（如 `stable beta` 或 `beta`）",
+        default=["stable"],
+        help="要同步的目标轨道前缀列表（默认 `stable`）",
     )
     parser.add_argument(
         "--bucket",
@@ -357,7 +357,7 @@ def main(argv: list[str]) -> int:
 
     tracks = [t.strip().strip("/") for t in args.tracks if t.strip().strip("/")]
     if not tracks:
-        raise RuntimeError("至少需要指定一个有效轨道（如 stable 或 beta）")
+        raise RuntimeError("至少需要指定一个有效轨道（如 stable）")
 
     if args.dry_run:
         print(f"[DRY-RUN] 轨道：{', '.join(tracks)}")

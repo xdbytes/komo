@@ -156,7 +156,7 @@
   - 证书申请要实名核验、寄送实体卡，发布前留出几周。
   - 如果先发 Windows 公开测试版，测试版就该签名：开着“智能应用控制”的电脑会直接拦下没签名的程序，而且证书信誉攒得越早越好。
 - 补充（2026-12-09，项目所有者定）：**桌面端更新分发改用自有静态源为主 + GitHub Releases 自动回退**（改善中国大陆用户的检查与下载速度，且无需 ICP 备案、零出站流量费）：
-  - 主更新源：Cloudflare R2（自定义域名 `https://updates.komocam.com`，按轨道拆为 `stable/` 与 `beta/`；正式版同步至两轨道，预发布版仅同步至 `beta/`）。
+  - 主更新源：Cloudflare R2（自定义域名 `https://updates.komocam.com/stable`，2026-12-10 精简为单一 `stable/` 正式轨道，不再维护 `beta/` 预发布轨道以避免双份存储与发版耗时）。
   - 客户端实现自定义无追踪 `UpdateSource`（复用 `velopack` 的 `public-utils` 下载器，**零查询参数**，避开 Velopack 内置 `HttpSource` 附加 `stagingId` 违背 `PRV-01` 与击穿 CDN 缓存的问题），主源检查清单设 8 秒超时，超时或单文件缺失时自动无缝回退至官方 `GithubSource`（`https://github.com/xdbytes/komo`）。
   - CI 发布流水线在公开发布 GitHub Release 后，通过纯 Python 标准库脚本 `scripts/sync-r2-updates.py` 按两阶段顺序（先资产、后清单）同步到 R2。
   - 放弃的方案：第三方公共 GitHub 镜像 / `ghproxy`（不稳定且有中间人篡改供应链风险）；Gitee Release（单文件限制与防盗链拦截）；Velopack 内置 `HttpSource`（自动附带 `stagingId` 追踪参数且击穿缓存）。
