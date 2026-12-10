@@ -1,4 +1,4 @@
-# Spektrum 性能基线与测量记录索引
+# Komo 性能基线与测量记录索引
 
 > 性能门禁口径（D-40，2026-11-26 定）：
 > - **PERF-01 / UX-01（预览跟手硬底线）**：400 万像素（`2560×1600`）视口下，预览链路每帧合计 **p95 ≤ 16 ms（60 Hz）**，引擎硬预算 **≤ 14 ms**；高端高刷机型的 **120 Hz（链路 ≤ 8 ms / 引擎 ≤ 7 ms）** 为加分项与观测目标。
@@ -79,8 +79,8 @@
 
 ```sh
 # 桌面预览链路基准（默认 2560×1600，--target 可选 negative|print|pan|temperature|halation|tone）
-cargo run --release -p spektrum-desktop --features bench -- --bench --target negative --duration 60
+cargo run --release -p komo-desktop --features bench -- --bench --target negative --duration 60
 
 # 引擎核心与 45 MP 分块出图基准
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```

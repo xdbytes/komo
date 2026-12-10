@@ -449,8 +449,8 @@ struct BandHeader {
 }
 
 impl BandHeader {
-    /// “SPKBAND” + 版本 2（版本 2 加了整图的高和 OpcodeList3 的暗角校正）。
-    const MAGIC: u64 = u64::from_le_bytes(*b"SPKBAND\x02");
+    /// “KOMOBND” + 版本 2（版本 2 加了整图的高和 OpcodeList3 的暗角校正）。
+    const MAGIC: u64 = u64::from_le_bytes(*b"KOMOBND\x02");
     const FIELDS: usize = 21;
     const FIXED_BYTES: usize = Self::FIELDS * 8;
     /// 暗角校正最多几个（防坏输入；真文件一般 1 个）。
