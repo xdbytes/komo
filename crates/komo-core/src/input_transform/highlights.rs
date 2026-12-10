@@ -368,12 +368,16 @@ fn fold_rows<T: Send>(
     }
     let stride = width * PIXEL_BYTES;
     let map = &map;
+    let qos = crate::worker::CallerQos::current();
     let parts: Vec<T> = std::thread::scope(|scope| {
         let handles: Vec<_> = split(pixels.len() / stride, threads)
             .into_iter()
             .map(|rows| {
                 let part = &pixels[rows.start * stride..rows.end * stride];
-                scope.spawn(move || map(part))
+                scope.spawn(move || {
+                    qos.apply();
+                    map(part)
+                })
             })
             .collect();
         handles
@@ -585,13 +589,17 @@ fn apply(pixels: &mut [u8], width: usize, height: usize, plan: &Plan, threads: u
             )
         })
         .collect();
+    let qos = crate::worker::CallerQos::current();
     std::thread::scope(|scope| {
         let mut rest = pixels;
         let mut handles = Vec::new();
         for (band, (above, below)) in bands.iter().zip(&borders) {
             let (part, tail) = rest.split_at_mut(band.len() * stride);
             rest = tail;
-            handles.push(scope.spawn(move || apply_band(part, above, below, width, plan)));
+            handles.push(scope.spawn(move || {
+                qos.apply();
+                apply_band(part, above, below, width, plan)
+            }));
         }
         handles
             .into_iter()

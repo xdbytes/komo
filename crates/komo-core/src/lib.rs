@@ -38,6 +38,7 @@ pub mod histogram;
 pub mod input_transform;
 pub mod pipeline;
 pub mod schedule;
+mod worker;
 
 #[cfg(test)]
 mod testing;

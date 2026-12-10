@@ -244,12 +244,14 @@ pub(crate) fn unmix_table_with_threads(
     } else {
         let per_thread = size.div_ceil(threads);
         let failed = std::sync::atomic::AtomicBool::new(false);
+        let qos = crate::worker::CallerQos::current();
         std::thread::scope(|scope| {
             for (chunk_index, chunk) in nodes.chunks_mut(slab * per_thread).enumerate() {
                 let k_start = chunk_index * per_thread;
                 let fill_chunk = &fill_chunk;
                 let failed = &failed;
                 scope.spawn(move || {
+                    qos.apply();
                     if !fill_chunk(k_start, chunk) {
                         failed.store(true, std::sync::atomic::Ordering::Relaxed);
                     }

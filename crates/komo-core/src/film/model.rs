@@ -1285,11 +1285,15 @@ pub(crate) fn table3_with_threads(
         fill_chunk(0, &mut nodes);
     } else {
         let per_thread = size.div_ceil(threads);
+        let qos = crate::worker::CallerQos::current();
         std::thread::scope(|scope| {
             for (chunk_index, chunk) in nodes.chunks_mut(slab * per_thread).enumerate() {
                 let k_start = chunk_index * per_thread;
                 let fill_chunk = &fill_chunk;
-                scope.spawn(move || fill_chunk(k_start, chunk));
+                scope.spawn(move || {
+                    qos.apply();
+                    fill_chunk(k_start, chunk)
+                });
             }
         });
     }

@@ -18,6 +18,10 @@ wgpu.workspace = true
 serde.workspace = true
 toml.workspace = true
 
+# MIT OR Apache-2.0。仅 Apple 平台：并行建表的工作线程继承调用方 QoS，消除优先级反转。
+[target.'cfg(target_vendor = "apple")'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 # 测试专用，不进发行版。png：MIT OR Apache-2.0；pollster：MIT OR Apache-2.0；tiff：MIT。
 png.workspace = true
