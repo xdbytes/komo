@@ -51,7 +51,7 @@ gpui-kit、gpui-pre 及其子 crate 在 crates.io 上都只有一个所有者（
 
 ## `rawler-0.8.0`（2026-11-28 经项目所有者批准引入，D-42 补充）
 
-- **来源**：crates.io `rawler 0.8.0`（LGPL-2.1，按 LGPL-2.1 第 3 条在本开源仓库下按 GPL-3.0-or-later 使用，仍严禁进入 `spektrum-core` 与闭源移动端），原包 sha256：`51cb9d46a5b34946878eb236d1180adec0806eee260738ce299517b083a232e8`（与 `Cargo.lock` 一致）。
+- **来源**：crates.io `rawler 0.8.0`（LGPL-2.1，按 LGPL-2.1 第 3 条在本开源仓库下按 GPL-3.0-or-later 使用，仍严禁进入 `komo-core` 与闭源移动端），原包 sha256：`51cb9d46a5b34946878eb236d1180adec0806eee260738ce299517b083a232e8`（与 `Cargo.lock` 一致）。
 - **最小补丁**：`src/decompressors/crx/decoder.rs` 仅在 `#[cfg(not(target_arch = "wasm32"))]` 下保留 `std::time::Instant::now()` 调试日志计时。原版在 `wasm32-unknown-unknown` 上调用 `Instant::now()` 会直接 `panic!("time not implemented on this platform")`（表现为 WASM `unreachable`），导致全部 Canon `.cr3` 无法在 Web 端解码；该补丁对桌面端行为零变化。
 - **裁剪**：移除仅供 rawler 自身集成测试使用的 `data/testdata/`（32 MiB YAML 快照），完整保留 `LICENSE`、`data/cameras/`、`data/lenses/` 与全部 `src/`。
 - **退出条件**：上游 `rawler` 发布修复 `wasm32` `Instant::now()` 的新版本后，升级并移除本目录与对应 `[patch.crates-io]`。
