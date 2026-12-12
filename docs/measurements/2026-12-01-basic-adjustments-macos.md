@@ -24,27 +24,27 @@
 |---|---|
 | `cargo fmt --all -- --check` | 通过 |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 零警告 |
-| `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | **506 通过，0 失败**（`spektrum-core` 333、`spektrum-desktop` 50、`spektrum-digitize` 46、其余 77；用时 3 分 41 秒） |
-| 同上，Linux Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，`mesa-vulkan-drivers` 25.2.8、LLVM 20.1.2，lavapipe，`WGPU_BACKEND=vulkan`、`--locked`） | clippy 零警告；**507 通过，0 失败**（桌面多 1 个本次新加的参数解析测试） |
-| `cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings` | 零警告 |
+| `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | **506 通过，0 失败**（`komo-core` 333、`komo-desktop` 50、`komo-digitize` 46、其余 77；用时 3 分 41 秒） |
+| 同上，Linux Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，`mesa-vulkan-drivers` 25.2.8、LLVM 20.1.2，lavapipe，`WGPU_BACKEND=vulkan`、`--locked`） | clippy 零警告；**507 通过，0 失败**（桌面多 1 个本次新加的参数解析测试） |
+| `cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings` | 零警告 |
 | `cargo deny check licenses bans sources` | bans、licenses、sources 全过 |
-| `cargo deny --manifest-path crates/spektrum-core/Cargo.toml --config deny-core.toml check licenses bans sources` | 全过 |
+| `cargo deny --manifest-path crates/komo-core/Cargo.toml --config deny-core.toml check licenses bans sources` | 全过 |
 | `web/`：`pnpm typecheck`、`pnpm build`、`pnpm check:licenses`、`pnpm check:no-external` | 全过（34 款胶片、604 条双语词条；76 个预渲染页；85 个 npm 包 100% 宽松许可；零第三方外链） |
 
-Docker 用仓库外的三个卷缓存工具链和构建目录（`spektrum-linux-cargo`、`spektrum-linux-rustup`、`spektrum-linux-target`），仓库只读挂进 `/work`：
+Docker 用仓库外的三个卷缓存工具链和构建目录（`komo-linux-cargo`、`komo-linux-rustup`、`komo-linux-target`），仓库只读挂进 `/work`：
 
 ```sh
-docker run --rm -v "$PWD":/work -v spektrum-linux-cargo:/root/.cargo -v spektrum-linux-rustup:/root/.rustup \
-  -v spektrum-linux-target:/target -e CARGO_HOME=/root/.cargo -e RUSTUP_HOME=/root/.rustup \
-  -e CARGO_TARGET_DIR=/target -e SPEKTRUM_REQUIRE_GPU=1 -e WGPU_BACKEND=vulkan -w /work spektrum-linux-ci:24.04 \
+docker run --rm -v "$PWD":/work -v komo-linux-cargo:/root/.cargo -v komo-linux-rustup:/root/.rustup \
+  -v komo-linux-target:/target -e CARGO_HOME=/root/.cargo -e RUSTUP_HOME=/root/.rustup \
+  -e CARGO_TARGET_DIR=/target -e KOMO_REQUIRE_GPU=1 -e WGPU_BACKEND=vulkan -w /work komo-linux-ci:24.04 \
   bash -c 'export PATH=/root/.cargo/bin:$PATH; cargo clippy --workspace --all-targets --all-features --locked -- -D warnings && cargo test --workspace --all-features --locked'
 ```
 
 ## 2. 引擎基准
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=kodak-tri-x-400 KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 8192×5464 合成 16 位图，Portra 400 → Supra Endura 交替各 3 轮、Tri-X 400 → Multigrade V RC（红镜）各 2 轮。表里是各轮的中位数，方括号是最小–最大，单位 ms。本次在基准里加了：拖高光、拖色温、拖光晕三段（2560×1600 视口，和拖负片、拖印放同一套写法），`release_caches` 之后第一帧，光晕源统计耗时，拖色温时光晕源单独提交的耗时（第 3 节）。
@@ -140,10 +140,10 @@ SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_REQUIRE_GPU=1 cargo test --release
 ## 4. 桌面预览基准
 
 ```sh
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --warmup 5 --target <negative|print|pan|temperature|halation|tone>
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --warmup 5 --target <negative|print|pan|temperature|halation|tone>
 ```
 
-本次给基准加了三个目标（`crates/spektrum-desktop/src/bench/mod.rs`）：`temperature` 拖色温（负片环节重跑，光晕低频图也重算）、`halation` 拖光晕（负片环节重跑，光晕低频图命中）、`tone` 拖高光（命中负片缓存，只跑印放和显示编码）。
+本次给基准加了三个目标（`crates/komo-desktop/src/bench/mod.rs`）：`temperature` 拖色温（负片环节重跑，光晕低频图也重算）、`halation` 拖光晕（负片环节重跑，光晕低频图命中）、`tone` 拖高光（命中负片缓存，只跑印放和显示编码）。
 
 每轮 30 秒，2560×1600 视口。改动前、改动后交替。单位 ms（帧/秒除外）；“链路合计”是读回 + 上传 + 释放 + 显示（PERF-01）。
 
@@ -168,7 +168,7 @@ cargo run --release -p spektrum-desktop --features bench -- --bench --duration 3
 **作废的轮次**（原始输出移到 `bench-out/2026-12-01-stage4/desk/invalid/`）：
 
 - 改动后 `print` 第一批两轮按下全部落空（重新按下 359 次、0 帧）：阶段 3 以后印放一节排到参数栏最下面，2560×1600 视口配的窗口里印放曝光在可视区以下（滑块 y = 1108 px，可视区到 824 px）。基准改为开拖前先用滚轮把参数栏滚到滑块露出来，重跑的三轮正常。这是阶段 3 留下的基准缺口，现在补上了。
-- 有 4 轮“拖动”的时长被拉长到 46–1252 秒、只有几十到几百次移动：Spektrum 窗口被别的窗口盖住或失去焦点时 GPUI 不再回调下一帧（报告里“窗口处于活跃状态：否”），后来改用 `caffeinate -dimsu` 也拦不住，按无效处理并重跑。
+- 有 4 轮“拖动”的时长被拉长到 46–1252 秒、只有几十到几百次移动：Komo 窗口被别的窗口盖住或失去焦点时 GPUI 不再回调下一帧（报告里“窗口处于活跃状态：否”），后来改用 `caffeinate -dimsu` 也拦不住，按无效处理并重跑。
 
 ## 5. 结论
 

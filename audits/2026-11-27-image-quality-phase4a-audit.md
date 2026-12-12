@@ -1,7 +1,7 @@
 # 成片质量专项 Phase 4A 审计报告（物理毫米坐标晶体 / 染料云瓦片颗粒）
 
 - 日期：2026-11-27
-- 范围：`95a380e`（Phase 4A）。代码 +4237 / −993 行：新增 `grain.rs`、`grain_tile.wgsl`、`grain_bake.wgsl`，改 `gpu.rs`、`negative.wgsl`、`spatial.rs`、测试和 `spektrum-digitize` 的颗粒校验；另有规格第 26 节、决定、路线图、总计划、测量记录、16 张金样图与 `chain.toml`。
+- 范围：`95a380e`（Phase 4A）。代码 +4237 / −993 行：新增 `grain.rs`、`grain_tile.wgsl`、`grain_bake.wgsl`，改 `gpu.rs`、`negative.wgsl`、`spatial.rs`、测试和 `komo-digitize` 的颗粒校验；另有规格第 26 节、决定、路线图、总计划、测量记录、16 张金样图与 `chain.toml`。
 - 方法：逐行读代码与文档；在 `95a380e` 的干净副本（`git archive` 导出到会话草稿目录，不碰工作区：工作区里另一个会话正在改 Phase 1–3 审计的条目）上重跑全部检查；在草稿副本里另加只用于审计的测试（不进仓库），量颗粒场的周期性、单像素颗粒强度、CPU 与 GPU 是否逐位相同、缩略图批次的耗时；父提交 `5d5b1fc` 也导出一份，在同一台机器、同样状态下（M1 Pro，接电源）交替跑引擎基准（Portra 400 各 8 轮、Tri-X 400 各 4 轮）和桌面基准（各 2 轮）。
 - 行号一律按 `95a380e`。
 
@@ -22,8 +22,8 @@
 |---|---|
 | `cargo fmt --all -- --check` | 通过 |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 通过（日志里唯一的警告在 `vendor/gpui-pre`，与本次无关） |
-| `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | 288 + 74 + 45 + 43 = **450 通过，0 失败**，与提交说明一致 |
-| `cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings` | 通过 |
+| `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | 288 + 74 + 45 + 43 = **450 通过，0 失败**，与提交说明一致 |
+| `cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings` | 通过 |
 | 依赖 | 没改 `Cargo.lock`、各 `Cargo.toml` 和 deny 配置，故没重跑 cargo deny |
 | 胶片包与 `chain.toml` | `repository_packs_are_fresh`、`repository_chain_passes` 通过，即能从提交的代码逐字节重新生成；颗粒门禁的阈值（相对差 2%、孔径 5%）没动 |
 | 金样图 | 改了 16 张胶片链金样图，其余 16 张没动，与提交说明一致 |
@@ -93,7 +93,7 @@
 
 ### 4.【性能，桌面端实测回退】左侧胶片栏的缩略图批次从 0.1 秒变成 0.8 秒
 
-- **现象**：胶片栏展开时，每次提交编辑都会调 `refresh_stock_thumbnails`（`crates/spektrum-desktop/src/editor/mod.rs:1276`、`:1520`），`build_states`（`editor/stock.rs:202`）给每款胶片克隆当前的编辑状态，颗粒强度跟着用户（默认 1.0）。缩略图线程自己的 `NegativeStage` 只留 4 卷瓦片（`gpu.rs:68`），26 款轮一遍，几乎每张都要在 GPU 上重建一次瓦片（12–34 ms）。
+- **现象**：胶片栏展开时，每次提交编辑都会调 `refresh_stock_thumbnails`（`crates/komo-desktop/src/editor/mod.rs:1276`、`:1520`），`build_states`（`editor/stock.rs:202`）给每款胶片克隆当前的编辑状态，颗粒强度跟着用户（默认 1.0）。缩略图线程自己的 `NegativeStage` 只留 4 卷瓦片（`gpu.rs:68`），26 款轮一遍，几乎每张都要在 GPU 上重建一次瓦片（12–34 ms）。
 - **实测**（草稿测试：26 款负片、正片、黑白负片，180×120，负片 + 印放 + 读回）：父提交每批 92–111 ms；本提交颗粒为 1 时每批 792–806 ms，第 2、3 遍也一样（LRU 来回换）；颗粒为 0 时 81–96 ms。多出的约 0.7 秒 GPU 计算切成每段约 27 ms，提交在和主预览同一条队列上：松手后一秒内再拖，预览帧会排在建表后面，可能掉帧。
 - 180 px 的缩略图（135 下约 200 μm/px）上颗粒几乎看不见：中灰上颗粒开、关两张图的差别只有 0.2–1.0 个 8 位码值（Velvia 50 0.23、Portra 400 0.40、Tri-X 400 1.04；同样的图 2560 宽时是 2.8–9.7 个）；缩略图实例却还常驻约 58 MiB 显存（4 卷瓦片加建表临时缓冲，桌面从不调 `release_caches`）。
 - **建议**（任选其一）：缩略图批次把 `film.grain` 置 0（最简单，外观不变）；或引擎在像素大于瓦片的四分之一（pt ≥ 64 纹元）时跳过颗粒；或把缩略图实例的瓦片池加大到全库（显存约 300 MiB，不推荐）。
@@ -151,9 +151,9 @@ AGENTS.md 要求“需求、路线图、架构或决定变了，在同一次提�
 
 ## 五、修复复核（2026-11-27）
 
-- 对象：HEAD `a919a46` 之上、工作区里还没提交的一轮修复，针对第 1、2、4、7 条。`git diff HEAD --binary`（不含根目录 `Cargo.toml`）的 sha256 前 16 位是 `7c3ea8062b39d5a4`，以下结论只对这份改动成立，修复再改要重测。改动：`grain.rs`、`negative.wgsl`、`gpu.rs`、`chain/tests.rs`、桌面 `editor/stock.rs`、`spektrum-digitize` 的 `chain/grain.rs`，重新生成 `chain.toml` 和 16 张胶片链金样图（和 `95a380e` 改的是同一批 16 张，其余 16 张没动）。
-- 根目录 `Cargo.toml` 给 `spektrum-core`、`spektrum-digitize` 开 dev `opt-level = 2` 不属于这轮修复（项目所有者同意，单独提交），复核时一起打在快照上。
-- 方法：`git archive HEAD` 导出，再 `git apply --binary` 打上工作区的 diff，得到快照，不碰工作区；草稿测试的做法同第一、二节。性能 A/B：HEAD 和快照各编一份 release，同一台 M1 Pro、接电源，交替跑引擎基准。复用构建目录时踩到一个坑：`git archive` 导出的文件 mtime 是提交时间，cargo 把另一份源码编出的 `spektrum-core` 当成了最新的；已经清掉重编，并核对两份二进制里嵌的着色器常数（HEAD 627.07、修复后 156.77），下面的数都是核对之后测的。
+- 对象：HEAD `a919a46` 之上、工作区里还没提交的一轮修复，针对第 1、2、4、7 条。`git diff HEAD --binary`（不含根目录 `Cargo.toml`）的 sha256 前 16 位是 `7c3ea8062b39d5a4`，以下结论只对这份改动成立，修复再改要重测。改动：`grain.rs`、`negative.wgsl`、`gpu.rs`、`chain/tests.rs`、桌面 `editor/stock.rs`、`komo-digitize` 的 `chain/grain.rs`，重新生成 `chain.toml` 和 16 张胶片链金样图（和 `95a380e` 改的是同一批 16 张，其余 16 张没动）。
+- 根目录 `Cargo.toml` 给 `komo-core`、`komo-digitize` 开 dev `opt-level = 2` 不属于这轮修复（项目所有者同意，单独提交），复核时一起打在快照上。
+- 方法：`git archive HEAD` 导出，再 `git apply --binary` 打上工作区的 diff，得到快照，不碰工作区；草稿测试的做法同第一、二节。性能 A/B：HEAD 和快照各编一份 release，同一台 M1 Pro、接电源，交替跑引擎基准。复用构建目录时踩到一个坑：`git archive` 导出的文件 mtime 是提交时间，cargo 把另一份源码编出的 `komo-core` 当成了最新的；已经清掉重编，并核对两份二进制里嵌的着色器常数（HEAD 627.07、修复后 156.77），下面的数都是核对之后测的。
 
 ### 复核结果
 
@@ -161,8 +161,8 @@ AGENTS.md 要求“需求、路线图、架构或决定变了，在同一次提�
 |---|---|
 | `cargo fmt --all -- --check` | 通过 |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 通过 |
-| `cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings` | 通过 |
-| `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | 289 + 74 + 45 + 43 = **451 通过，0 失败**；比第一节多的 1 项是新加的 `no_periodic_tiling_or_moire_in_uniform_sky`。开了 dev 优化后跑测试共 166 秒，其中 `spektrum-digitize` 一组 141 秒 |
+| `cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings` | 通过 |
+| `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | 289 + 74 + 45 + 43 = **451 通过，0 失败**；比第一节多的 1 项是新加的 `no_periodic_tiling_or_moire_in_uniform_sky`。开了 dev 优化后跑测试共 166 秒，其中 `komo-digitize` 一组 141 秒 |
 | 依赖 | `Cargo.lock` 没变，没加依赖，没重跑 cargo deny |
 | `chain.toml` | `repository_chain_passes` 通过，即能从改后的代码逐字节重新生成；全部检查通过，颗粒度的余量见下文丁 |
 

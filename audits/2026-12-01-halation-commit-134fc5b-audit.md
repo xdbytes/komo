@@ -24,8 +24,8 @@
 |---|---|
 | `cargo fmt --all -- --check` | 通过 |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 通过（日志里唯一的警告在 `vendor/gpui-pre`，与本次无关） |
-| `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | core 330、desktop 49、digitize 46、photo 25、raw 47、web-raw 1、web-render 4，**共 502 通过，0 失败**；忽略 23 个，core 的 17 个和本提交之前同一批（diff 里没有新增 `#[ignore]`） |
-| `cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings` | 通过 |
+| `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | core 330、desktop 49、digitize 46、photo 25、raw 47、web-raw 1、web-render 4，**共 502 通过，0 失败**；忽略 23 个，core 的 17 个和本提交之前同一批（diff 里没有新增 `#[ignore]`） |
+| `cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings` | 通过 |
 | 依赖 | 没改 `Cargo.lock`、各 `Cargo.toml` 和 deny 配置，故没重跑 cargo deny |
 | 金样图 | 本提交只改了 16 张 `film_*.png`；在干净副本里跑 `cargo update-golden`，32 张全部重写，SHA-256 和提交的**逐字节相同**（16 张输入 / 显示 / 导出金样图不变，16 张胶片金样图能从代码复现）。GPU 对 16 张胶片金样图最大差 1 个 8 位码值、不一致 ≤ 0.0095%（提交说明写 ≤ 0.01%） |
 | `data/validation/chain.toml` | 本提交没改；`repository_chain_passes`（重算 chain-check 再和提交的 `chain.toml` 逐项比）通过。digitize 用到负片环节的地方都关了光晕（`chain/mtf.rs:174`、`chain/grain.rs:241`、`FilmParams::pixel_only()`）或是均匀色块，新光晕在均匀区严格不变，所以 `chain.toml` 不变是对的 |
@@ -149,4 +149,4 @@
 - **第 5 条**：规格“强度”一条改为半径 4 px、离中心 6 px；D-35 补充十一第 4 条写明常数已锁定；第 1 条公式里的控制字符（`\t`、`\b` 被转义）修好，`docs/decisions.md` 里不再有控制字符；架构文档、输入转换规格的调用名改成“经 `prepare_global`”；“原来最多 0.11%”改成“原来只保证在链路容差 0.1% 以内”；规格的缓存与分块实测补上这次新加的测试结果。
 - **第 6 条**：不改，留给阶段 4 量。
 
-检查：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal）。Linux lavapipe 没有重跑。
+检查：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal）。Linux lavapipe 没有重跑。

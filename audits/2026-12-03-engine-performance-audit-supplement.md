@@ -80,19 +80,19 @@
 2. **跨后端逐字节措辞**：`negative.wgsl` 从 `dot(vec4, vec4)` 改为 `dot(vec2, vec2)` 省去了两项 `* 0.0`。Metal 上原型已验证输出逐字节一致；但在 Vulkan / DX12 / lavapipe 上因编译器 FMA 调度差异，理论上允许存在 0–1 ULP（f32）差异（远低于 `4e-4` 阈值且不影响金样图）。规格文档中宜表述为“半精度存储值逐位相同、Metal 实测输出逐字节相同”。
 3. **烘焙算力说明**：每纹元 `bake_level` 调用从 66 次（6 层 × 4 − 2）增至 96 次（16 层 × 2，+45%），但单线程寄存器压力减小，实测烘焙仍为 0.5–1.6 ms 且仅在缩放改变 `pt` 时触发一次，不构成瓶颈。
 4. **修正并补全落地文件清单**：
-   - 测试侧：主报告提及“以及读烘焙纹理的测试辅助”，经核对仓库中无此类辅助函数，唯一受影响的测试代码仅 [crates/spektrum-core/src/film/tests/gpu.rs](../crates/spektrum-core/src/film/tests/gpu.rs) 第 932 行（`TextureSampleType::Float { filterable: false }` → `TextureSampleType::Uint`）。
+   - 测试侧：主报告提及“以及读烘焙纹理的测试辅助”，经核对仓库中无此类辅助函数，唯一受影响的测试代码仅 [crates/komo-core/src/film/tests/gpu.rs](../crates/komo-core/src/film/tests/gpu.rs) 第 932 行（`TextureSampleType::Float { filterable: false }` → `TextureSampleType::Uint`）。
    - 文档侧：除主报告列出的 `docs/specs/film-model.md` §26.4–§26.5 与 `docs/architecture.md`（第 75、115 行）外，还必须同步更新：
      - [docs/product/requirements.md](../docs/product/requirements.md) 第 57 行（SIM-04 写有“半精度 `Rgba16Float` 预烘焙”）；
      - [docs/decisions.md](../docs/decisions.md) 的 **D-35 补充十**（追加打包格式更新说明）与 **D-38 补充二**（Tier 2 峰值 `18 → 24 MiB`）；
-   - 命名与注释：同步更新 `crates/spektrum-core/src/film/grain.rs`、`gpu.rs`、`grain_bake.wgsl`、`negative.wgsl` 中 `GRAIN_BAKED_GROUPS` 及多处“步长-3 `Rgba16Float`”旧注释（可改为 `GRAIN_BAKED_PAIRS` 或更新注释，消除误导）。
+   - 命名与注释：同步更新 `crates/komo-core/src/film/grain.rs`、`gpu.rs`、`grain_bake.wgsl`、`negative.wgsl` 中 `GRAIN_BAKED_GROUPS` 及多处“步长-3 `Rgba16Float`”旧注释（可改为 `GRAIN_BAKED_PAIRS` 或更新注释，消除误导）。
 
 ---
 
 ### 第 2 条：DIR 直接卷积改共享内存、竖向独立一遍（推荐落地，须补强 3 处）
 
 **复核确认无正确性 Bug：**
-- **富士 4 卷第 4 青感层 `.w` 安全**：核对 `crates/spektrum-core/src/film/negative.wgsl:504-512`，`develop` 中第 4 青感层 `r_all.w` 直接取局域 `c0_v.w`（`tex_b`），不经过 DIR 化学扩散 `r_bar`；因此 `convolve_v_smem` 只算 `.rgb` 并写 `1.0` 到 `.w` 与现有 `convolve_v` / `convolve_v_tex_c` 完全等价。
-- **纹理复用生命周期安全**：核对 `crates/spektrum-core/src/film/gpu.rs:1607-1737`，`scratch.e_scat_h` 在 `film-scatter-v` 完成后不再被读取，尺寸（`tex_size`）、格式（`rgba32float`）及 `STORAGE_BINDING | TEXTURE_BINDING` 用途均满足要求，复用作 `film-dir-v` 输出零额外显存分配。
+- **富士 4 卷第 4 青感层 `.w` 安全**：核对 `crates/komo-core/src/film/negative.wgsl:504-512`，`develop` 中第 4 青感层 `r_all.w` 直接取局域 `c0_v.w`（`tex_b`），不经过 DIR 化学扩散 `r_bar`；因此 `convolve_v_smem` 只算 `.rgb` 并写 `1.0` 到 `.w` 与现有 `convolve_v` / `convolve_v_tex_c` 完全等价。
+- **纹理复用生命周期安全**：核对 `crates/komo-core/src/film/gpu.rs:1607-1737`，`scratch.e_scat_h` 在 `film-scatter-v` 完成后不再被读取，尺寸（`tex_size`）、格式（`rgba32float`）及 `STORAGE_BINDING | TEXTURE_BINDING` 用途均满足要求，复用作 `film-dir-v` 输出零额外显存分配。
 - **边界与统一控制流安全**：`convolve_h_smem` / `convolve_v_smem` 在 `workgroupBarrier()` 前对越界线程用 `min(y, max_y)` / `min(x, max_x)` 合法夹取、不提前 `return`；最大半径 `r = 64` 时 `span = 64 + 128 = 192 = SMEM_STRIDE` 不越界；共享内存占用 `768 × 16 B = 12 KiB ≤ 16 KiB`（WebGPU 默认上限），工作组 256 线程在默认上限内。
 
 **落地前必须补强的 3 处工程项：**
@@ -105,7 +105,7 @@
    - 落地应改为在 `NegativeStage::new` 中用 `create_buffer_init` 一次性初始化（并在 `blur.is_none()` 时同样绑定它，同时省去原代码第 1700 行的每帧写 `dir_conv`）。
 3. **补足奇异尺寸、满半径与双路径逐位一致回归测试**：
    - 原型 `prof_dump_negative` 仅验证了 3 款三层片在 `2560×1600` / `1536×960`（均为 `64` 和 `4` 的整数倍）上的输出，未覆盖非对齐尺寸、富士第 4 层与 `r = 64` 满半径。
-   - 若 Web 端按方案甲保留非 `smem` 路径，则本地原生测试默认不会覆盖 Web 端大半径所走的旧路径。建议在 `crates/spektrum-core/src/film/tests/gpu.rs` 新增专项测试，在 `r ∈ {0, 1, 12, 64}` 及奇异尺寸（如 `13×19`、`2559×1597`）下直接对比 `convolve_h_smem` / `convolve_v_smem` 与 `convolve_h` / `convolve_v` 输出**逐位相同**。
+   - 若 Web 端按方案甲保留非 `smem` 路径，则本地原生测试默认不会覆盖 Web 端大半径所走的旧路径。建议在 `crates/komo-core/src/film/tests/gpu.rs` 新增专项测试，在 `r ∈ {0, 1, 12, 64}` 及奇异尺寸（如 `13×19`、`2559×1597`）下直接对比 `convolve_h_smem` / `convolve_v_smem` 与 `convolve_h` / `convolve_v` 输出**逐位相同**。
 
 ---
 
@@ -122,7 +122,7 @@
 
 **落地必须注意的 2 处细节：**
 1. **不要在通用 `film/gpu.rs::make_compute` 里默认硬编码 `zero_initialize_workgroup_memory: false`**：通用构造函数默认关清零会埋下静默安全隐患——未来若在 `film/` 下新增带 `var<workgroup>` 的着色器却忘记手写全量初始化，原生端将读到未初始化垃圾值且 Web 端无法复现。应改为显式传参（或拆分 `make_compute_uninit`），仅在人工核对并在 WGSL 头部写明“先写后读”不变量的管线处显式关闭。
-2. **补上 `histogram/gpu.rs`**：主报告第 180 行指出了 `histogram.wgsl` 也在吃清零，但第 195 行“改法”漏掉了 `crates/spektrum-core/src/histogram/gpu.rs:76`。尽管收益在测量噪声内，既然着色器已显式清零，一并设为 `false` 可避免原生端重复清零。
+2. **补上 `histogram/gpu.rs`**：主报告第 180 行指出了 `histogram.wgsl` 也在吃清零，但第 195 行“改法”漏掉了 `crates/komo-core/src/histogram/gpu.rs:76`。尽管收益在测量噪声内，既然着色器已显式清零，一并设为 `false` 可避免原生端重复清零。
 
 ---
 
@@ -131,11 +131,11 @@
 **复核确认：**
 - 查阅 `tiff 0.11.3`（`src/encoder/compression/deflate.rs`）：`DeflateLevel::Balanced = 6`、`DeflateLevel::Fast = 1`，均为标准无损 Deflate。
 - 核对 `docs/decisions.md`（D-36 第 7 条）：仅约定“TIFF 16 位默认无损压缩（Deflate）”，未限定档位，**不触发决策推翻**。
-- 核对调用方：桌面端（`crates/spektrum-desktop/src/export.rs:316`）与 Web 端（`crates/spektrum-web-render/src/web.rs:489`）均经 `crates/spektrum-photo/src/export.rs:200` 的 `encode_tiff16_to_writer` 写出，修改 1 行两端同时受益（Web 端单线程 WASM 受益更大）。
+- 核对调用方：桌面端（`crates/komo-desktop/src/export.rs:316`）与 Web 端（`crates/komo-web-render/src/web.rs:489`）均经 `crates/komo-photo/src/export.rs:200` 的 `encode_tiff16_to_writer` 写出，修改 1 行两端同时受益（Web 端单线程 WASM 受益更大）。
 
 **补充评估与顺带改进：**
 - **无颗粒平滑图的体积取舍**：主报告仅测了 `±512` 与 `±64` 噪声图（−1% 到 +4%）；对关闭颗粒（`grain = 0`）或极细腻平滑画面的 16 位图，`Fast` 体积可能比 `Balanced` 多约 5%–15%（仍完全无损），但换取 6–7× 编码提速（桌面 6–9 s → ~1 s、Web 端省十余秒）在产品体验上明显划算。
-- **Web 端编码缓冲预留（可选小项）**：`crates/spektrum-photo/src/export.rs:235` 的 `encode_tiff16_bytes` 当前使用 `Cursor::new(Vec::new())`，编码 45 MP 16 位 TIFF 时会多次倍增扩容拷贝 ~200 MB 缓冲，在 32 位 WASM 内存空间中容易抬高峰值占用；落地时可按需评估预分配策略。
+- **Web 端编码缓冲预留（可选小项）**：`crates/komo-photo/src/export.rs:235` 的 `encode_tiff16_bytes` 当前使用 `Cursor::new(Vec::new())`，编码 45 MP 16 位 TIFF 时会多次倍增扩容拷贝 ~200 MB 缓冲，在 32 位 WASM 内存空间中容易抬高峰值占用；落地时可按需评估预分配策略。
 
 ---
 
@@ -143,11 +143,11 @@
 
 | 节次 | 复核结论 | 补充说明 / 细化纠正 |
 |---|---|---|
-| **第 5 条**（桌面导出读回流水化） | 完全准确，P2 合理 | `crates/spektrum-desktop/src/export.rs:175-240` 确实每块新建 staging、两次 `poll` 阻塞且 `.to_vec()` 拷贝；因总耗时 350 ms 远优于 PERF-03（2 s），当前无需提前改 |
+| **第 5 条**（桌面导出读回流水化） | 完全准确，P2 合理 | `crates/komo-desktop/src/export.rs:175-240` 确实每块新建 staging、两次 `poll` 阻塞且 `.to_vec()` 拷贝；因总耗时 350 ms 远优于 PERF-03（2 s），当前无需提前改 |
 | **第 6 条**（光晕低频图重建） | 结论合理，**细节需纠正** | 主报告称“主要是调度间的空隙”；核查 `film/gpu.rs:2101-2123`，`film-hal` 的 6 次 dispatch **已在同一个 `ComputePass` 内**，开销来自 pass 内纹理读写依赖屏障，以及单通道标量 `H`（`.x`）仍以 `rgba32float`（16 B/px）读写。整体仅 0.6–0.7 ms，维持 P2 |
 | **第 7 条**（打开照片一次性开销） | 方向准确，**数值混入冷帧** | 核查 `raw/E-nozi0` 与 `raw/D-base`：报告所列光晕源统计 `66 ms` 与 2560 输入转换 `50 ms` 来自预热第 1 帧（GPU 唤醒 + 冷缓存）；热态下光晕源统计为 `24 ms`（2026-12-01 基线实测为 `11–13 ms`），1536 输入转换为 `28 ms`。输入转换偏慢的根因是 45 MP 面积平均期间每源像素对 768 KiB `linear_table` 做 3 次随机查表冲刷缓存；相对 RAW 解码仍属次要，维持 P2 |
 | **第 8–9 条**（印放合并、100% 平移复用） | 完全准确 | 收益/架构代价评估公允 |
-| **第四节**（外壳侧读回） | 完全准确 | 核对 `crates/spektrum-desktop/src/preview/readback.rs:153`，确为每帧新分配 ~16 MB `Vec` 拷贝；按 D-02 留到 HDR 阶段统一重审正确 |
+| **第四节**（外壳侧读回） | 完全准确 | 核对 `crates/komo-desktop/src/preview/readback.rs:153`，确为每帧新分配 ~16 MB `Vec` 拷贝；按 D-02 留到 HDR 阶段统一重审正确 |
 | **第五节**（4 条否决方向） | 全部核对属实 | D-21（级间 f16 差 0.54 码值）、规格 §19.5（Metal 截断 0.329 个 10 位码值 / 1.3%–2.4% 翻边）、规格 §26.4（硬件采样误差 `1.09e-3`、快 0–0.2 ms）均与文档原文一致 |
 | **方法学备注** | 两处细微瑕疵，不影响结论 | ① `D-base` / `D-combo` 在 `raw/` 中仅保留 1 轮记录（单项 `B3` / `C` / `E` 均 ≥ 2 轮），但与单项可加性吻合到 `0.08 ms`；② `prof_engine_passes` 的 `neg` 循环在中点 `i = iters / 2` 时 `exposure == 0.0` 命中了预热负片缓存（导致 `film-l1` 等出现 `39/40` 帧），因统计取中位数未影响结论 |
 
@@ -165,7 +165,7 @@
 
 2. **第 2 条 Web 端策略（方案甲 vs 方案乙）**
    - **同意“先甲后乙”**。
-   - **架构合规确认**：方案甲**不违背 D-04 与“每个处理环节只有一份实现”原则**——新旧卷积都在 `spektrum-core` 同一 `spatial.wgsl` 内、数学求和顺序与输出逐字节一致，且 `convolve_h`（用于乳剂散射）与 `convolve_v_tex_c`（用于 `blur.is_none()` 与小半径门槛）本就保留，并非为 Web 端另建平行副本。
+   - **架构合规确认**：方案甲**不违背 D-04 与“每个处理环节只有一份实现”原则**——新旧卷积都在 `komo-core` 同一 `spatial.wgsl` 内、数学求和顺序与输出逐字节一致，且 `convolve_h`（用于乳剂散射）与 `convolve_v_tex_c`（用于 `blur.is_none()` 与小半径门槛）本就保留，并非为 Web 端另建平行副本。
    - 鉴于 Firefox 的 WebGPU 同样走 `wgpu` + `naga` 且浏览器强制清零无法关闭，在 W5 完成 Chrome / Safari / Firefox 三端真机实测前，绝不应贸然在 `wasm32` 启用 12 KiB 共享内存卷积。
 
 3. **第 1 条移动端显存增幅（D-38：Tier 2 峰值 18 → 24 MiB）**

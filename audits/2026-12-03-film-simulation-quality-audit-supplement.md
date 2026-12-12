@@ -3,13 +3,13 @@
 - 日期：2026-12-03
 - 对应主报告：[2026-12-03-film-simulation-quality-audit.md](2026-12-03-film-simulation-quality-audit.md)
 - 复核基线：`main` 的 `8a44bd5`（含主报告第 1 条及第五、六、七节以 D-45 落地的完整提交）。
-- 复核范围与方法：对照现行引擎源码（`crates/spektrum-core/src/film/`、`crates/spektrum-photo/src/`）、数字化与校验工具（`crates/spektrum-digitize/src/chain/`）、训练数据与脚本（`data/reconstruction/`）、书面规格（`docs/specs/film-model.md`、`docs/specs/input-transform.md`）、决定记录（`docs/decisions.md`）、第二/三层校验结果（`data/datasheets/checks.toml`、`data/validation/chain.toml`）、各反转片与负片数字化配方及 CSV，以及 `共享笔记/2026-12-03-film-quality-audit/` 中的实验脚本与原始日志，逐项做源码审计、独立光谱数值重算、白平衡边界测试与合规核查。引擎与编解码源码未改动。
+- 复核范围与方法：对照现行引擎源码（`crates/komo-core/src/film/`、`crates/komo-photo/src/`）、数字化与校验工具（`crates/komo-digitize/src/chain/`）、训练数据与脚本（`data/reconstruction/`）、书面规格（`docs/specs/film-model.md`、`docs/specs/input-transform.md`）、决定记录（`docs/decisions.md`）、第二/三层校验结果（`data/datasheets/checks.toml`、`data/validation/chain.toml`）、各反转片与负片数字化配方及 CSV，以及 `共享笔记/2026-12-03-film-quality-audit/` 中的实验脚本与原始日志，逐项做源码审计、独立光谱数值重算、白平衡边界测试与合规核查。引擎与编解码源码未改动。
 
 ---
 
 ## 总评
 
-**主报告整体质量扎实、实验设计规范、核心判断与数值高度可信。** 抽核的全部定量指标均经独立复算一致：`chain.toml` 全部 322/322 项通过，D-45 落地前后全部 37 组彩色组合平均印片 ΔE00（CIE 13.3 `3.154 → 1.445`、CIE 224 `4.276 → 2.622`）及各层平均 `|Δ lg H|` 与报告第七节吻合，`spektrum-core` 的 `residual`（6/6）与 `white_balance`（7/7）单测全绿。
+**主报告整体质量扎实、实验设计规范、核心判断与数值高度可信。** 抽核的全部定量指标均经独立复算一致：`chain.toml` 全部 322/322 项通过，D-45 落地前后全部 37 组彩色组合平均印片 ΔE00（CIE 13.3 `3.154 → 1.445`、CIE 224 `4.276 → 2.622`）及各层平均 `|Δ lg H|` 与报告第七节吻合，`komo-core` 的 `residual`（6/6）与 `white_balance`（7/7）单测全绿。
 
 本次独立复核额外得出五类重要补充与纠偏，覆盖已落地项 D-45 的隐蔽风险与合规缺口，以及第 2–6 条尚未拍板项的关键决策依据：
 
@@ -27,7 +27,7 @@
    - 修正“改 D-34 配对没有用”的绝对措辞：换 `Ever-Beauty` 确实无效，但换 `Endura Premier` 可把 `Pro 400H` 在 `+2 EV` 的总偏色压低近一半（`+4.37/+6.10 → +1.53/+3.14`）。
 4. **第 3 条（8 位 JPEG）的两条改法风险细化与生态盲区**：
    - 指出方案 1（通用反色调曲线）面临 8-bit 顶部量化撕裂色带、255 通道截顶色相偏移及计算摄影局部色调不适配三大风险，不宜默认激进开启；
-   - 确认方案 2（ISO 21496-1 / Ultra HDR 增益图）物理纯度更高、可零新依赖接入 `spektrum-photo` 并无缝复用 `input_transform` v5 浮点输入，但明确提示其当前存在 **HEIC 格式盲区**（iPhone 默认拍 HEIC，而桌面/Web 端 IN-03 暂未支持 HEIC）。
+   - 确认方案 2（ISO 21496-1 / Ultra HDR 增益图）物理纯度更高、可零新依赖接入 `komo-photo` 并无缝复用 `input_transform` v5 浮点输入，但明确提示其当前存在 **HEIC 格式盲区**（iPhone 默认拍 HEIC，而桌面/Web 端 IN-03 暂未支持 HEIC）。
 5. **第 5、6 条在 D-45 落地后的最新指标刷新**：
    - 底片直扫彩度中位比在 D-45 后呈现“柯达回落、富士冲高”分化：`Superia X-TRA 400` CIE 13.3 飙升至 **`1.534`**（CIE 224 `1.398`），与规格第 23.1 节所写 `1.00–1.05` 差距进一步拉大；
    - 修正 VISION3 蓝层颗粒度偏差位置表述（`50D` 在 `0.5` 处仅 `+0.33%`，`+1.36%` 在 `1.0` 处）；更新 `chain/mod.rs` 过时注释行号（现为 L136、L159）并记录 `Pro 400H → Supra Endura` CIE 224 最大色相偏移升至 `82.63°`。
@@ -48,11 +48,11 @@
 | CIE 224（37 组） | R / G / B `\|Δ lg H\|` 平均 | 0.0836 / 0.0193 / 0.0399 | 0.0485 / 0.0124 / 0.0185 | 0.084 / 0.019 / 0.040 → 0.048 / 0.012 / 0.019 | 一致（红层精确 0.0485，四舍五入差 0.0005） |
 | 卷间辨识度（`inter_stock_separation`） | Endura Premier / 直扫标准（RGB 占真光谱比） | 4.70 / 4.84（按 RGB） | 3.06 / 3.46（真光谱 3.26 / 3.58，占比 94.0% / 96.7%） | 3.06 / 3.46（94% / 97%） | 一致 |
 
-本地复跑 `cargo test -p spektrum-core --lib residual`（6/6，含用 `training.csv` 重新拟合比对 `residual_field.bin`）与 `white_balance`（7/7），全部通过。
+本地复跑 `cargo test -p komo-core --lib residual`（6/6，含用 `training.csv` 重新拟合比对 `residual_field.bin`）与 `white_balance`（7/7），全部通过。
 
 ### 1.2 D-45 白平衡交互公式在“纠偏场景”的边界实测（重要补充）
 
-D-45 在 [reference.rs](../crates/spektrum-core/src/film/reference.rs#L495-L520) 与 [negative.wgsl](../crates/spektrum-core/src/film/negative.wgsl#L378-L394) 中采用：
+D-45 在 [reference.rs](../crates/komo-core/src/film/reference.rs#L495-L520) 与 [negative.wgsl](../crates/komo-core/src/film/negative.wgsl#L378-L394) 中采用：
 
 $$E_k = 2^{ev} \cdot s' \cdot \operatorname{bilerp}(T_{\text{raw},k}, i', u', v') \cdot \frac{\operatorname{bilerp}(T_k, i, u, v)}{\operatorname{bilerp}(T_{\text{raw},k}, i, u, v)}$$
 
@@ -68,15 +68,15 @@ $$E_k = 2^{ev} \cdot s' \cdot \operatorname{bilerp}(T_{\text{raw},k}, i', u', v'
 | **8000 K 阴影（偏冷 → 拉暖归中性）** | 0.034 | `+0.0165 / -0.0097 / -0.0271` | **`+0.0436`**（≈ 0.14 档） | **`+0.0473`** |
 | **12000 K 蓝天阴影（极冷 → 拉暖归中性）** | 0.078 | `+0.0406 / -0.0172 / -0.0449` | **`+0.0855`**（≈ 0.28 档） | **`+0.0988`**（≈ 0.33 档） |
 
-- **机理**：20% 皮肤加权使暖黄橙色区的残差场较平缓，因此暖→灰纠偏几乎零误差；而冷蓝阴影区的原图 `x` 会被残差场当成“蓝色物体（650–700 nm 反射率回升）”，从而向已经归中性的白墙/白雪/阴影灰面强行注入 `R − B = +0.044 .. +0.099 lg H` 的红暖偏色（经高反差相纸放大可达 ΔE00 3–8）。同一场景“相机设对白平衡”与“机内偏冷 + Spektrum 色温拉回中性”的结果会出现可感知差异。
+- **机理**：20% 皮肤加权使暖黄橙色区的残差场较平缓，因此暖→灰纠偏几乎零误差；而冷蓝阴影区的原图 `x` 会被残差场当成“蓝色物体（650–700 nm 反射率回升）”，从而向已经归中性的白墙/白雪/阴影灰面强行注入 `R − B = +0.044 .. +0.099 lg H` 的红暖偏色（经高反差相纸放大可达 ΔE00 3–8）。同一场景“相机设对白平衡”与“机内偏冷 + Komo 色温拉回中性”的结果会出现可感知差异。
 - **建议**：将该性质明确补写入 [decisions.md](../docs/decisions.md#L994)（D-45「已知的不足」）与 [film-model.md](../docs/specs/film-model.md#L389-L393)；若未来拆分出独立的“输入白平衡 / RAW 白平衡”与“创意色温”，前者须置于 L1 材料查表之前。
 
 ### 1.3 已排除的两项数值疑虑与两处待补细节
 
-1. **排除软锚定原点奇异性风险**：[residual.rs](../crates/spektrum-core/src/film/residual.rs#L61-L65) 的 `1 - exp(-|p|/0.03)` 在 `p = (0, 0)` 处一阶导不连续，但实测 `beta[5]` 幅值克制（650/680 nm 为 `+0.034 / +0.001`，380/400 nm 为 `-0.350 / -0.220`）。在 Portra 400 上沿暖/冷轴离开中灰 `|p| = 0.0074 → 0.0148 → 0.0296`，`Δ lg H` 平缓变化 `0.001–0.013`，不会在柔和灰度渐变处引入可见折痕。
+1. **排除软锚定原点奇异性风险**：[residual.rs](../crates/komo-core/src/film/residual.rs#L61-L65) 的 `1 - exp(-|p|/0.03)` 在 `p = (0, 0)` 处一阶导不连续，但实测 `beta[5]` 幅值克制（650/680 nm 为 `+0.034 / +0.001`，380/400 nm 为 `-0.350 / -0.220`）。在 Portra 400 上沿暖/冷轴离开中灰 `|p| = 0.0074 → 0.0148 → 0.0296`，`Δ lg H` 平缓变化 `0.001–0.013`，不会在柔和灰度渐变处引入可见折痕。
 2. **排除训练集缩放溢出主导过拟合的风险**：核查 [training.csv](../data/reconstruction/training.csv) 全部 1688 条样本，在 α₀ 切片缩放 `ρ / s` 后超过 `1.0` 的仅 **4 条**（最大 `5.35`，全部落在 ≥700 nm）。规格第 4.6 节所记 1369 个触顶 `[0, 1]` 的曝光表节点，确为二次场向凸包外围高彩度区延展所致（并已由三轮保色投影将 D65 色差压至 `4.9 × 10⁻⁵`）。
-3. **合规署名待同步至「关于」页**：[data/reconstruction/README.md](../data/reconstruction/README.md#L42-L54) 载明 NIST 要求注明出处、USGS 希望衍生产品注明出处且不得暗示认可；但核查桌面端 [about.rs](../crates/spektrum-desktop/src/editor/about.rs) / [app.yml](../crates/spektrum-desktop/locales/app.yml#L2098-L2155) 与 Web 端 [AboutContent.tsx](../web/src/components/site/AboutContent.tsx)，目前仅列出了 `rawler` 与 34 款胶片手册出处，**尚未包含 USGS splib07a、NIST 皮肤库（及 D-25 的 CIE 数表）致谢**。建议纳入 M6 发布前清单一并补齐桌面与 Web 双端（以及未来移动端）。
-4. **次要资源与冷启动观察**：[gpu.rs](../crates/spektrum-core/src/film/gpu.rs#L1485-L1489) 在每次加载彩色胶片时即刻构建并上传 `exposure_raw`（即使不调色温，约 CPU 400 KB + GPU 200 KB），规模轻微可接受；另建议在 Web W5 真机测量时补记 `residual::node_reflectances()` 在单线程 WASM 下的一次性耗时（原生 M1 Pro 约 31 ms）。
+3. **合规署名待同步至「关于」页**：[data/reconstruction/README.md](../data/reconstruction/README.md#L42-L54) 载明 NIST 要求注明出处、USGS 希望衍生产品注明出处且不得暗示认可；但核查桌面端 [about.rs](../crates/komo-desktop/src/editor/about.rs) / [app.yml](../crates/komo-desktop/locales/app.yml#L2098-L2155) 与 Web 端 [AboutContent.tsx](../web/src/components/site/AboutContent.tsx)，目前仅列出了 `rawler` 与 34 款胶片手册出处，**尚未包含 USGS splib07a、NIST 皮肤库（及 D-25 的 CIE 数表）致谢**。建议纳入 M6 发布前清单一并补齐桌面与 Web 双端（以及未来移动端）。
+4. **次要资源与冷启动观察**：[gpu.rs](../crates/komo-core/src/film/gpu.rs#L1485-L1489) 在每次加载彩色胶片时即刻构建并上传 `exposure_raw`（即使不调色温，约 CPU 400 KB + GPU 200 KB），规模轻微可接受；另建议在 Web W5 真机测量时补记 `residual::node_reflectances()` 在单线程 WASM 下的一次性耗时（原生 M1 Pro 约 31 ms）。
 
 ---
 
@@ -123,7 +123,7 @@ $$E_k = 2^{ev} \cdot s' \cdot \operatorname{bilerp}(T_{\text{raw},k}, i', u', v'
 | 候选改法 | 优势 | 主报告未展开的关键风险 / 约束 | 复核建议 |
 |---|---|---|---|
 | **1. 通用反色调曲线（“还原场景光”）** | 不依赖特殊文件头，覆盖一切普通 8 位 JPEG | ① **8-bit 顶部量化撕裂**：sRGB `235..255` 仅 20 级，反拉至 `+2.5..+4.5 EV` 后单级跨度 `0.15–0.30 EV`，云层/皮肤高光易出明显色带与压缩块伪影；② **255 削顶色相漂移**：逐通道反曲线会拉偏单通道触顶的亮黄/亮红/高光肤色；③ **与计算摄影不匹配**：手机局部色调映射非单参全局 S 曲线，且需防对第三方低反差导出图误开 | **慎作默认项**；若要做，宜设为默认关闭（或极温和挡位）的可选开关，并与 `auto_exposure` 联动验收 |
-| **2. HDR 增益图（ISO 21496-1 / Ultra HDR）** | 恢复真实多帧高光余量（1–3 档），零 8-bit 撕裂，完全物理自洽；[input-transform.md](../docs/specs/input-transform.md#L19) v5 已支持 `rgba16float / rgba32float` 扩展线性浮点输入，[spektrum-photo](../crates/spektrum-photo/Cargo.toml) 纯 Rust 解析 APP2 MPF + XMP/ISO 21496-1 并复用已有 `image` crate，**零新增非宽松依赖** | **格式生态盲区**：核查 [decode.rs](../crates/spektrum-photo/src/decode.rs) 与 [requirements.md](../docs/product/requirements.md#L48)（IN-03），桌面/Web 端目前**不支持 HEIC**。仅在 JPEG 里实现增益图主要覆盖 Android Ultra HDR JPEG 与转出为 JPEG 的 iPhone 照片；默认拍 HEIC 的 iOS 照片在桌面/Web 端暂不生效（闭源 iOS 端则可直接经系统 `CIImage` 读增益图输出线性浮点进引擎）。另需复核 `auto_exposure` 与 `halation_stats` 对增益图高光的表现 | **物理路线优先推荐**，长远价值高于方案 1；规划时与 IN-03 的 HEIC 按需支持联动评估 |
+| **2. HDR 增益图（ISO 21496-1 / Ultra HDR）** | 恢复真实多帧高光余量（1–3 档），零 8-bit 撕裂，完全物理自洽；[input-transform.md](../docs/specs/input-transform.md#L19) v5 已支持 `rgba16float / rgba32float` 扩展线性浮点输入，[komo-photo](../crates/komo-photo/Cargo.toml) 纯 Rust 解析 APP2 MPF + XMP/ISO 21496-1 并复用已有 `image` crate，**零新增非宽松依赖** | **格式生态盲区**：核查 [decode.rs](../crates/komo-photo/src/decode.rs) 与 [requirements.md](../docs/product/requirements.md#L48)（IN-03），桌面/Web 端目前**不支持 HEIC**。仅在 JPEG 里实现增益图主要覆盖 Android Ultra HDR JPEG 与转出为 JPEG 的 iPhone 照片；默认拍 HEIC 的 iOS 照片在桌面/Web 端暂不生效（闭源 iOS 端则可直接经系统 `CIImage` 读增益图输出线性浮点进引擎）。另需复核 `auto_exposure` 与 `halation_stats` 对增益图高光的表现 | **物理路线优先推荐**，长远价值高于方案 1；规划时与 IN-03 的 HEIC 按需支持联动评估 |
 
 ---
 
@@ -173,7 +173,7 @@ $$E_k = 2^{ev} \cdot s' \cdot \operatorname{bilerp}(T_{\text{raw},k}, i', u', v'
    `Superia X-TRA 400` 在 CIE 13.3 上升至 **`1.534`**，与 [film-model.md](../docs/specs/film-model.md#L1378) 第 23.1 节仍写着的“约 `1.00–1.05`”差距进一步扩大，看图评审时建议重点对照富士两款直扫。
 2. **VISION3 蓝层颗粒度偏差表述修正（第 5 条第 3 项）**：核对 [chain.toml](../data/validation/chain.toml)，在净密度 `0.5` 处偏高 `1.4–1.9%` 的是 **VISION3 200T（`+1.87%`）、250D（`+1.43%`）、500T（`+1.49%`）三款**；**VISION3 50D** 在 `0.5` 处仅偏高 **`+0.33%`**（`10.2875 → 10.3214`），其 `+1.36%` 的偏差出现在净密度 `1.0` 处（`8.4258 → 8.5404`）。
 3. **过时注释行号与门限余量更新（第 6 条第 2 项）**：
-   - D-45 提交在 [chain/mod.rs](../crates/spektrum-digitize/src/chain/mod.rs) 新增了注释行，主报告所指两处过时“Phase 2 后收敛 / 收紧”注释现位于 **L136** 与 **L159**（主报告写 `:156`）；
+   - D-45 提交在 [chain/mod.rs](../crates/komo-digitize/src/chain/mod.rs) 新增了注释行，主报告所指两处过时“Phase 2 后收敛 / 收紧”注释现位于 **L136** 与 **L159**（主报告写 `:156`）；
    - `fujicolor-pro-400h → kodak-supra-endura` 在 CIE 224 上的单块最大色相偏移在 D-45 后由 `77.05°` 升至 **`82.63°`**（仍低于 `90°` 门限，但余量收窄）。
 
 ---

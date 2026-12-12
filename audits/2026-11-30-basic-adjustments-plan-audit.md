@@ -2,7 +2,7 @@
 
 - 日期：2026-11-30
 - 范围：`docs/basic-adjustments-plan.md`（`ce18590`；方案说基于 `a8bff19`，两者之间只改了文档，引擎和 Web 代码相同）。
-- 方法：通读方案，逐条对照需求、决定记录（D-28、D-29、D-35、D-37、D-40）、胶片模型规格（第 3.4、4.5、18.3、19.2 节）和现有代码（`spektrum-core` 的编辑状态、光晕、四条印放路径、缓存键，桌面 `editor`，Web 的 `recipeHash.ts` 等）。方案里的公式用 Python 逐个复算；要过整条胶片链的数字，在 `git archive` 导出的干净副本里另加只用于审计的测试（不进仓库），调引擎的 f64 参考（L1 → DIR → 印放 / 直扫 → 扫描）来量。
+- 方法：通读方案，逐条对照需求、决定记录（D-28、D-29、D-35、D-37、D-40）、胶片模型规格（第 3.4、4.5、18.3、19.2 节）和现有代码（`komo-core` 的编辑状态、光晕、四条印放路径、缓存键，桌面 `editor`，Web 的 `recipeHash.ts` 等）。方案里的公式用 Python 逐个复算；要过整条胶片链的数字，在 `git archive` 导出的干净副本里另加只用于审计的测试（不进仓库），调引擎的 f64 参考（L1 → DIR → 印放 / 直扫 → 扫描）来量。
 - 行号：方案按 `docs/basic-adjustments-plan.md` 现在的行号，代码按 `ce18590`。
 
 ## 总评
@@ -141,7 +141,7 @@ $$E'_k = E_k + g\,c_{\text{ref},k}\,\max\!\big(H - \psi(E_R),\ 0\big)$$
 
 - 文档：规格 3.4 节（白平衡、引用场景光源）、18.3 节（场景光源的校验）、第 7 节性能账；`docs/design/desktop-ui.md` 第 52–54 行（参数栏写着场景光源胶囊、“边缘与色彩 (DIR)”、黑白的“边缘（邻接效应）”）；`docs/web-plan.md` 第 7、158–161、208–211 行（`format = 8`、场景光源 5 档）；`AGENTS.md` 的目录表（`film` 一栏写着场景光源）。
 - Web 代码：`web/src/utils/format.ts:98–115`（场景光源的选项文字）、`web/src/pages/StockDetailPage.tsx:148`（用 `stock_feature_scene_light`；方案 337 行写的是 `web/scripts/`）。
-- `spektrum-digitize`：除了 `mtf.rs`，`chain/grain.rs`、`chain/mod.rs`（`direct_scan_shadow_grain`）、`chain/samples.rs`、`chain/bw.rs` 也用 `dir`、`light`。方案 268 行说给 `pub(crate)` 的 DIR 开关，但 `spektrum-digitize` 是另一个 crate 用不了，要 `pub`（可加 `#[doc(hidden)]`）。
+- `komo-digitize`：除了 `mtf.rs`，`chain/grain.rs`、`chain/mod.rs`（`direct_scan_shadow_grain`）、`chain/samples.rs`、`chain/bw.rs` 也用 `dir`、`light`。方案 268 行说给 `pub(crate)` 的 DIR 开关，但 `komo-digitize` 是另一个 crate 用不了，要 `pub`（可加 `#[doc(hidden)]`）。
 - 桌面文案：323 行“移除 `inspector.dir*`”照字面会连 `inspector.direct_neg_scan*`、`inspector.direct_scan_badge` 一起删，应写明具体的键（`dir`、`dir_strength`、`dir_tooltip`、`bw_adjacency`、`bw_adjacency_strength`、`light*`）。
 
 ### 10. 性能门禁的口径不一致（低）

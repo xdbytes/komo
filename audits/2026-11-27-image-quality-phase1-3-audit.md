@@ -2,7 +2,7 @@
 
 - 日期：2026-11-27
 - 范围：`df146e0`（Phase 1：智能默认介质、底片直扫、反转片精修）、`ffb1d33`（Phase 2：C-41 色罩抵消、非线性分卷 DIR、富士第 4 青感层）、`9f020db`（Phase 3：2383 LAD 放映白适应、实体相纸纸面、跨品牌颗粒收口）三个提交。代码改动约 5,600 行，另有规格、决定、总计划、测量记录、胶片包与校验结果。
-- 不在范围：工作区里还没提交的颗粒改动（`crates/spektrum-core/src/film/grain.rs`、`grain_tile.wgsl`、`grain_bake.wgsl` 等，另一个会话正在做）。下文行号一律按 `9f020db`；工作区里的 `docs/specs/film-model.md` 已被那边改过，行号可能对不上。
+- 不在范围：工作区里还没提交的颗粒改动（`crates/komo-core/src/film/grain.rs`、`grain_tile.wgsl`、`grain_bake.wgsl` 等，另一个会话正在做）。下文行号一律按 `9f020db`；工作区里的 `docs/specs/film-model.md` 已被那边改过，行号可能对不上。
 - 方法：逐个读三次提交的代码与文档改动；在 `9f020db` 的干净副本（`git archive` 导出到会话草稿目录，不碰工作区）上重跑全部检查；几处公式手推核对；用一个只放在草稿副本里的小程序量各款胶片的 `c_max`。
 
 ## 总评
@@ -21,12 +21,12 @@
 |---|---|
 | `cargo fmt --all -- --check` | 通过 |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 通过（日志里唯一的警告在 `vendor/gpui-pre`，与本次无关） |
-| `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | 288 + 74 + 45 + 43 = **450 通过，0 失败**，与 Phase 3 提交说明一致 |
-| `cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings` | 通过 |
+| `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | 288 + 74 + 45 + 43 = **450 通过，0 失败**，与 Phase 3 提交说明一致 |
+| `cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings` | 通过 |
 | 依赖 | 三个提交都没改 `Cargo.lock`、各 `Cargo.toml` 和 deny 配置，故没重跑 cargo deny |
-| `spektrum-digitize pack` 重新生成 34 份胶片包 | 与提交的**逐字节相同** |
-| `spektrum-digitize check` | 38 份手册 141 项，0 失败；`checks.toml` 与提交的相同 |
-| `spektrum-digitize chain-check` | 41 对 363 项，0 失败；`chain.toml` 与提交的**逐字节相同** |
+| `komo-digitize pack` 重新生成 34 份胶片包 | 与提交的**逐字节相同** |
+| `komo-digitize check` | 38 份手册 141 项，0 失败；`checks.toml` 与提交的相同 |
+| `komo-digitize chain-check` | 41 对 363 项，0 失败；`chain.toml` 与提交的**逐字节相同** |
 | VISION3 盲拆（`vision3_blind_split_matches_spec`） | 灰阶最大 0.15 / 0.21 / 0.07、色均 1.35 / 1.37 / 1.34、p95 3.48 / 3.85 / 4.40，过门禁 |
 | 金样图 | Phase 1 改 8 张、新增 3 张；Phase 2 改 11 张；Phase 3 只新增 2 张，原有 30 张未动——与各提交说明一致 |
 
@@ -46,10 +46,10 @@
 
 ### 1.【中，跨端，眼下没有用户受影响】旧版胶片包（第 2/3 版）读进新引擎后 DIR 只剩一半左右，规格说的“严格退化”不成立
 
-- **现象**：Phase 2 把 DIR 的抑制量从“系数 × 染料量 c”改成“系数 × 归一化释放量 r = c / c_max”，`dir_matrix` 的单位跟着变了。但 `FilmStock` 读第 2/3 版时把旧系数原样放进新模型，只补了 `κ = 1`、`γ = 1`（`crates/spektrum-core/src/film/stock.rs:946-975`），没有换算。
+- **现象**：Phase 2 把 DIR 的抑制量从“系数 × 染料量 c”改成“系数 × 归一化释放量 r = c / c_max”，`dir_matrix` 的单位跟着变了。但 `FilmStock` 读第 2/3 版时把旧系数原样放进新模型，只补了 `κ = 1`、`γ = 1`（`crates/komo-core/src/film/stock.rs:946-975`），没有换算。
 - **量级**（草稿程序在 `9f020db` 上量的 `c_max`）：彩色负片 `c_max` 在 1.64–2.52，旧包的 DIR 有效强度只剩 **40%–61%**；反转片 `c_max` 在 2.27–3.94，只剩 **25%–44%**。黑白片可以直接从 Phase 2 自己重拟的数看出来：Tri-X 的 `dir_self` 0.3473 → 0.79，T-Max 100 0.2124 → 0.4925，T-Max 400 0.3996 → 1.0195——贴合同一条手册 MTF 要乘 2.3–2.6 倍；拿旧数进新引擎，Tri-X 的低频过冲只剩约 44%。
 - **文档**：`docs/specs/film-data.md:253` 写“读取旧第 2/3 版文件时 … 严格退化为线性释放”；`film-data.md:167` 写“移动端已加密的第 2 版包照样能读”。旧包确实能读，但边缘效应和层间增饱和会悄悄减半，而且旧包也没有 Phase 2 的色罩抵消染料。现有的兼容测试只测能解析，不比渲染结果。
-- **影响**（2026-11-27 更正）：本仓库的 34 份包都已是第 4 版，桌面版不受影响。移动端还在 iOS-M1 规划阶段，没有发布；按 D-38 补充（`docs/decisions.md:621`），公开仓库里有的胶片包移动端不再加密，它的打包工具（`spektrum-mobile/tools/pack-films`）打包时直接读本仓库的 `data/films`，自己不存旧包——`film-data.md:167` 那句“移动端已加密的第 2 版包”也已过时。所以眼下没有用户受影响。风险在于：开发中误用 Phase 2 之前生成的 `stocks.spkp`，或者以后再改胶片包语义时，同样会悄悄出不一样的图而不报错。`edit/file.rs` 给编辑状态立的规矩是“改含义也要升版、读旧版要逐版迁移”，胶片包这次升了版却没迁移。
+- **影响**（2026-11-27 更正）：本仓库的 34 份包都已是第 4 版，桌面版不受影响。移动端还在 iOS-M1 规划阶段，没有发布；按 D-38 补充（`docs/decisions.md:621`），公开仓库里有的胶片包移动端不再加密，它的打包工具（`komo-mobile/tools/pack-films`）打包时直接读本仓库的 `data/films`，自己不存旧包——`film-data.md:167` 那句“移动端已加密的第 2 版包”也已过时。所以眼下没有用户受影响。风险在于：开发中误用 Phase 2 之前生成的 `stocks.kmkp`，或者以后再改胶片包语义时，同样会悄悄出不一样的图而不报错。`edit/file.rs` 给编辑状态立的规矩是“改含义也要升版、读旧版要逐版迁移”，胶片包这次升了版却没迁移。
 - **建议（二选一，需要你定）**：
   - (a) 把 `OLDEST_FORMAT` 提到 4，旧包直接报错，逼移动端重新生成、重新加密；
   - (b) 读第 2/3 版时把 `dir_matrix` 第 k 列乘第 k 层的 `c_max`（层间项一阶等价；对角项因为 MTF 拟合公式也换了，只是近似）。
@@ -67,12 +67,12 @@
   - 四对 VISION3 → 2383 的色样平均 ΔE00：CIE 224 由 7.7–8.4 升到 10.8–11.3，CIE 13.3 由 8.1–8.8 升到 11.4–12.3（多半是整体变暗带来的）；CIE 224 最大色相偏移由 33–37° 升到 49–52°。
   - 真照片上量（同一自动测光，对照图在本地 `bench-out/audit-phase1-3/`，不进仓库）：山景里 VISION3 250D → 2383 的蓝天 L\* 46.7 → 36.1、全图 55.7 → 49.1，白云 b\* 1.7 → 8.0（发黄）；集市人像的肤色 L\* 约 79 → 74，更暖、更饱和。
 - **文档**：`docs/decisions.md:407` 写了“0 EV 中灰落于 LAD 透射密度，而非强行拉升至 18% 灰”，所以变暗是有意的；但“比其它介质暗 0.7 档”“高光 b\* ≈ 10”这两个后果没写出来。
-- **门禁**：对 2383 去掉了 `gray_balance`，`gray_scale` 由 8 放宽到 18（`crates/spektrum-digitize/src/chain/mod.rs:676-678`）。这条放宽只出现在代码注释和 `chain.toml` 的 limit 字符串里，规格、决定、测量记录都没提；注释说“实测 ~12–16 ΔE00”，实际是 9.66–9.87。
+- **门禁**：对 2383 去掉了 `gray_balance`，`gray_scale` 由 8 放宽到 18（`crates/komo-digitize/src/chain/mod.rs:676-678`）。这条放宽只出现在代码注释和 `chain.toml` 的 limit 字符串里，规格、决定、测量记录都没提；注释说“实测 ~12–16 ΔE00”，实际是 9.66–9.87。
 - **建议**：用一两张真照片并排看 VISION3 → 2383 与 → Supra Endura，决定保留物理上的暗，还是给电影正片加一档显示增益（例如让 LAD 映到 0.18，或默认印放曝光补约 +0.7 档）。不论怎么定，门禁放宽都要写进规格第 25.1 节和 D-28 补充二，注释里的数字改成实测。
 
 ### 3.【小 bug】撤销 / 重做不更新“介质手动锁定”，会悄悄换掉用户选的相纸
 
-- `Document::paper_locked` 只在打开照片、点介质、套预设 / 粘贴、全部复位时设置；`undo` / `redo` 走 `show_committed`（`crates/spektrum-desktop/src/editor/mod.rs:1270`），不碰它。
+- `Document::paper_locked` 只在打开照片、点介质、套预设 / 粘贴、全部复位时设置；`undo` / `redo` 走 `show_committed`（`crates/komo-desktop/src/editor/mod.rs:1270`），不碰它。
 - **复现**：手动把 Ektar 配成 Portra Endura（锁定）→ 点「全部复位」（`mod.rs:705` 解锁）→ 撤销（相纸回到 Portra Endura，但仍是未锁定）→ 换成 Portra 160：相纸被自动换成 Supra Endura，之前的手动选择丢了。反过来，点相纸后撤销，锁还在，之后换负片不再跟随推荐。
 - **建议**：在 `show_committed` 里用 `is_paper_locked(&state)` 重算一次（和打开附属文件时的推断一样），或者把锁定状态记进撤销历史。
 
@@ -89,7 +89,7 @@ AGENTS.md 要求“需求、路线图、架构或决定变了，在同一次提�
 - §21.3 说反转片层间项“按斜率倒数取负片约 1/3（0.025–0.045）”；现在 `stocks.toml` 里是 0.08–0.34，单位也已换成释放量。
 - §24.1 第 3 条（`:1283`）的盲拆数字（灰阶 0.07–0.18、色均 1.56–1.63、p95 3.08–3.96）是旧的；实测与 Phase 2 提交说明、测量记录一致：灰阶 0.07–0.21、色均 1.34–1.37、p95 3.48–4.40。
 - §23.1 表（`:1225`）说 `direct-scan-standard` 的 CIE 224 彩度中位比“约 1.00–1.05”，实测 1.01–1.34（见第 7 条）。
-- **D-41 补充二（`docs/decisions.md:715`）和 Phase 1 提交说明都写底片直扫有“三通道共用绿层净跨度标量缩放”**，总计划 §2.2（`docs/image-quality-upgrade-plan.md:87`）也要求这一步；代码里没有（`crates/spektrum-core/src/film/direct_scan.rs:307` 的偏移只有 `−u_mid − lg2·E_p + F/100 + δ`），规格 §23.3 也没有。要么补上，要么把决定和计划里这句删掉并写明为什么不要。
+- **D-41 补充二（`docs/decisions.md:715`）和 Phase 1 提交说明都写底片直扫有“三通道共用绿层净跨度标量缩放”**，总计划 §2.2（`docs/image-quality-upgrade-plan.md:87`）也要求这一步；代码里没有（`crates/komo-core/src/film/direct_scan.rs:307` 的偏移只有 `−u_mid − lg2·E_p + F/100 + δ`），规格 §23.3 也没有。要么补上，要么把决定和计划里这句删掉并写明为什么不要。
 
 ### 6.【记录】Phase 2 的性能记录自相矛盾；拖负片的 p95 比第 3 批翻倍，没有归因
 
@@ -108,19 +108,19 @@ AGENTS.md 要求“需求、路线图、架构或决定变了，在同一次提�
 
 ### 8.【门禁】放宽了的阈值和代码注释打架
 
-- Phase 1 把光学印放的灰阶中性阈值 6 → 8、单色样最大色相偏移 65° → 90°（D-41 补充二有记录）。但 `crates/spektrum-digitize/src/chain/mod.rs:126` 的注释仍写这个阈值是“项目所有者看过真照片后定为已知的不足 … 只防它变得更差”——它确实变差了（新默认相纸下 Pro 400H → Supra 为 7.45 / 7.55），门禁就跟着放宽了。
+- Phase 1 把光学印放的灰阶中性阈值 6 → 8、单色样最大色相偏移 65° → 90°（D-41 补充二有记录）。但 `crates/komo-digitize/src/chain/mod.rs:126` 的注释仍写这个阈值是“项目所有者看过真照片后定为已知的不足 … 只防它变得更差”——它确实变差了（新默认相纸下 Pro 400H → Supra 为 7.45 / 7.55），门禁就跟着放宽了。
 - 90° 的色相上限已经抓不住什么；Phase 2 之后全库最大是 77°，可以收回到 80° 左右。
 - **建议**：改注释，写清是因为默认相纸换了才放宽、当时实测是多少；色相上限收紧。
 
 ### 9.【小】纸面质感让相纸表缓存翻倍，桌面版不回收
 
-- `ModelCache::papers` 现在按（相纸，纸面）存 65³ 扫描表，每份约 6.6 MB；桌面从不调用 `trim_caches`。5 款彩色相纸 × 3 种非 Clean 纸面，最多常驻多占约 100 MB。模块注释（`crates/spektrum-core/src/film/model_cache.rs:5`）“份数不超过胶片包的数量”已不成立。
+- `ModelCache::papers` 现在按（相纸，纸面）存 65³ 扫描表，每份约 6.6 MB；桌面从不调用 `trim_caches`。5 款彩色相纸 × 3 种非 Clean 纸面，最多常驻多占约 100 MB。模块注释（`crates/komo-core/src/film/model_cache.rs:5`）“份数不超过胶片包的数量”已不成立。
 - 缩略图批次带着当前纸面；非 Clean 纸面下每个相纸配对还要连带一个 Clean 配对，一批四十多项。配对 LRU 容量是 68（`model_cache.rs:53`，按“留两批”定的），装不下两批，来回切会重建。
 - **建议**：不急。可以给非 Clean 的扫描表单独设一个小 LRU，或缩略图一律按 Clean 渲染。
 
 ### 10.【建模说明，不要求改】
 
-- 2383 的“加法印片灯”是每层只照自己那一盏灯（`crates/spektrum-core/src/film/model.rs:934`）。真实的加法印片机三盏灯同时照，每层看到三盏的叠加；按 2383 的感光度，串光约占曝光的 1–3%。灯的中心 685 / 548 / 455 nm 和 35 nm 半宽在规格里没有出处，应标成假设常数（像 D-28 的 3200 K 黑体那样）。
+- 2383 的“加法印片灯”是每层只照自己那一盏灯（`crates/komo-core/src/film/model.rs:934`）。真实的加法印片机三盏灯同时照，每层看到三盏的叠加；按 2383 的感光度，串光约占曝光的 1–3%。灯的中心 685 / 548 / 455 nm 和 35 nm 半宽在规格里没有出处，应标成假设常数（像 D-28 的 3200 K 黑体那样）。
 - 分档 DIR 先验（`data/films/stocks.toml`）和色罩拆分里的常数（0.25、495 nm、12 nm、θ ≤ 0.38、正则权重 2.5 / 1.25 / 2.5）都是手定的。引用的 Hunt、Giorgianni & Madden 只支撑方向（近邻层耦合更强、红行克制等），不给数值。规格里“可审计”“纯从手册推导”的说法宜改成“方向有出处、数值手定”。这在 D-41 的授权范围内，只是说法要准。
 - 底片直扫黑点补偿的二分法区间是 [−0.5, 0.5]，没有收敛检查（`direct_scan.rs:278`）。按现有 16 款负片的中灰净密度不会出界，可以加个 debug 断言。
 - P0-5 包络的阈值随单像素 σ 变，预览（2560 px）与 45 MP 导出在极暗部的颗粒衰减不完全一样。这是逐像素颗粒的固有性质，规格已写明。

@@ -9,8 +9,8 @@
 
 **成片质量与美观性四阶段优化升级专项 Phase 4A（物理毫米坐标晶体 / 染料云预计算瓦片颗粒：多速级卤化银泊松涂布 + Jarvis 扩散饱和平顶染料云 / Nutting 单色银粒 + Q14 `i32` 精确零均值 SAT + 两级自适应步长 `Rgba32Float` 预烘焙纹理数组 + 3 层 3-着色互斥 $D_4$ 正交旋转单纯形无缝拼接）通过双后端全量验证、三层数据校验、UX-06 跨尺度一致性与 D-40 / PERF-03 性能验收：**
 
-- **双后端测试与静态检查**：Apple M1 Pro（Metal）与 Linux Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings` 均零警告，`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 双端均 **`288 + 74 + 45 + 43 = 450 passed, 0 failed`**；`spektrum-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（零新增第三方依赖）。
-- **格式版本与三层数据校验**：`FilmStock` 维持 **`format = 4`**（34 份胶片包零改动），`EditState` 维持 **`format = 8`**（v1–v8 无损兼容）。`spektrum-digitize check` 38 册 141 项全过；`chain-check` 41 对 363 项全过（0 失败）：
+- **双后端测试与静态检查**：Apple M1 Pro（Metal）与 Linux Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings` 均零警告，`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 双端均 **`288 + 74 + 45 + 43 = 450 passed, 0 failed`**；`komo-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（零新增第三方依赖）。
+- **格式版本与三层数据校验**：`FilmStock` 维持 **`format = 4`**（34 份胶片包零改动），`EditState` 维持 **`format = 8`**（v1–v8 无损兼容）。`komo-digitize check` 38 册 141 项全过；`chain-check` 41 对 363 项全过（0 失败）：
   - **19 卷 7 尺度颗粒度（`negative_granularity`，升级为真实光透射率微密度计）**：折回 48 μm 孔径相对差最大 **`1.80%`**（≤ `2%`），7 个像素尺度实测 48 μm 圆孔径对模型最大偏离 **`4.44%`**（≤ `5%`）；
   - **底片直扫暗部中性（`direct_scan_shadow_grain`）**：`Portra 400` 纯黑 `L* = 0.0`、−3 EV 偏置 **`0.0034 ΔE00`**，`VISION3 500T` 纯黑 `L* = 0.0`、−3 EV 偏置 **`0.0068 ΔE00`**（阈值 `≤ 1.0`）；
   - **跨品牌颗粒锚点（`cross_brand_granularity`）**：完整承接 Phase 3 定标基准，`Portra 160 / Pro 160S = 0.7933`、`Portra 400 / Pro 400H = 0.9086`、`UltraMax 400 / Superia X-TRA 400 = 1.1751`。
@@ -29,7 +29,7 @@
 | 项 | 值 |
 |---|---|
 | macOS 机器 | MacBook Pro 16 英寸 2021（MacBookPro18,1），Apple M1 Pro（10 核 CPU / 16 核 GPU），32 GB，macOS 27.2.1 (26B131) |
-| Linux 验证环境 | 本地 Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
+| Linux 验证环境 | 本地 Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
 | 电源与显示 | AC 供电（桌面 `--bench` 电量 63%–64%，终版引擎基准电量 93%）；热状态 Nominal；桌面 `--bench` 时显示刷新间隔 16.67 ms（60 Hz，缩放 2.0） |
 | 软件 | Rust 1.100.0；wgpu 30.0.2（Metal / Vulkan） |
 
@@ -38,7 +38,7 @@
 ### 3 类胶片颗粒瓦片 Compute 生成与两级 `Rgba32Float` 采样探针
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test -p spektrum-core --lib film::tests::gpu::grain_tile_compute_and_sat_sampling_match_reference -- --nocapture
+KOMO_REQUIRE_GPU=1 cargo test -p komo-core --lib film::tests::gpu::grain_tile_compute_and_sat_sampling_match_reference -- --nocapture
 ```
 
 | 胶片（类别） | 后端 | `S[256,256]` 零均值 | `scale` 最大相对差（≤ `5.0e-4`） | `rho` 最大绝对差（≤ `5.0e-4`） | `probe_grain_unit` 最大差（≤ `2.0e-3`） |
@@ -65,8 +65,8 @@ SPEKTRUM_REQUIRE_GPU=1 cargo test -p spektrum-core --lib film::tests::gpu::grain
 ## 引擎性能与换卷建表实测（M1 Pro Metal，release，标量化 `dot` 定稿）
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=kodak-tri-x-400 KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 ### 换卷 GPU 瓦片建表与单次 `pt` 预烘焙耗时（两轮连续实测范围）
@@ -98,10 +98,10 @@ SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_REQUIRE_GPU=1 cargo test --release
 > 采集口径说明：下表 4 组 30 s 实测采集于显示器亮屏期（AC 供电），对应完全同构的 Tier 1 Q14 `i32` SAT + Tier 2 `Rgba32Float` 预烘焙架构（早于最后一步标量化 `dot` 着色器微优化；如上表引擎基准所示，终版标量化 `dot` 使 `Portra 400` 拖负片引擎耗时从 `11.34 ms` 进一步降至 `7.75 ms`，预览端仅更优无回退；因复验结束时本机显示器已处于自动息屏状态 `Display Asleep: Yes`，沿用该组同构完整实测并注明口径）。命令里的 `bench-out/phase4a-*` 在本机 `bench-out/` 里找不到，表里也没有“引擎渲染”一行（D-40 第 1 条的“引擎约 14 ms”）；定稿代码上的补测见文末。
 
 ```sh
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --out bench-out/phase4a-portra-optical-30s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --stock kodak-vision3-250d --paper kodak-vision-2383 --out bench-out/phase4a-2383-negative-30s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --target print --stock kodak-vision3-250d --paper kodak-vision-2383 --out bench-out/phase4a-2383-print-30s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --stock kodak-tri-x-400 --out bench-out/phase4a-trix-negative-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --out bench-out/phase4a-portra-optical-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --stock kodak-vision3-250d --paper kodak-vision-2383 --out bench-out/phase4a-2383-negative-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --target print --stock kodak-vision3-250d --paper kodak-vision-2383 --out bench-out/phase4a-2383-print-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --stock kodak-tri-x-400 --out bench-out/phase4a-trix-negative-30s
 ```
 
 | 指标 | Portra 400（负片，30 s） | VISION3 250D → 2383（负片，30 s） | VISION3 250D → 2383（印放，30 s） | Tri-X 400（负片，30 s） | D-40 标准 |
@@ -199,7 +199,7 @@ Tri-X 400 交替各 8 轮：拖负片 p50 4.75 → 4.70、松手补全 12.80 →
 
 ### 修正后的精度、UX-06 与第三层校验
 
-- **全量测试**：`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 289 + 74 + 46 + 43 = **452 通过**（M1 Pro，Metal）。多出的两项：防周期 `no_periodic_tiling_or_moire_in_uniform_sky`，条带量法的等价性 `strip_render_matches_full_trace`。Linux lavapipe 没有重测。
+- **全量测试**：`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 289 + 74 + 46 + 43 = **452 通过**（M1 Pro，Metal）。多出的两项：防周期 `no_periodic_tiling_or_moire_in_uniform_sky`，条带量法的等价性 `strip_render_matches_full_trace`。Linux lavapipe 没有重测。
 - **GPU 对 f64 参考**：`probe_grain_unit` 最大差 Portra 400 `1.116e-5`、Velvia 50 `1.626e-5`、Tri-X 400 `1.249e-5`（`scale`、`rho` 不变）；`NegativeStage` 最终输出 $c'$ 7 组 `1.446e-6` 至 `1.905e-5`（阈值 `2e-4`）。
 - **防周期**：6 μm/px 下相距一个瓦片周期（64 px）的自相关从 0.66 降到 0.000–0.006；新测试在 5–80 px 内测到的最大自相关 0.056–0.066（≤ 0.12），功率谱环带峰均比 9.3–12.9（≤ 16）。
 - **UX-06 18 组**：

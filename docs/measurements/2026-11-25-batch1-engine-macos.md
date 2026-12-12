@@ -6,10 +6,10 @@
 
 ## 机器和办法
 
-MacBook Pro 16 英寸 2021，Apple M1 Pro（16 核 GPU），Metal，release 构建。改前是 `38a927f` 的源码（加了同样的 `SPEKTRUM_BENCH_STOCK` 开关），改后是本批。两版交替跑 12 轮，默认参数，胶片是 Portra 400 和 Pro 400H（DIR 扩散半径最大）印到 Portra Endura。
+MacBook Pro 16 英寸 2021，Apple M1 Pro（16 核 GPU），Metal，release 构建。改前是 `38a927f` 的源码（加了同样的 `KOMO_BENCH_STOCK` 开关），改后是本批。两版交替跑 12 轮，默认参数，胶片是 Portra 400 和 Pro 400H（DIR 扩散半径最大）印到 Portra Endura。
 
 ```sh
-SPEKTRUM_BENCH_STOCK=fujicolor-pro-400h SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=fujicolor-pro-400h KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 **限制：当天机器一直有别的负载，没有安静时的数。** 下表取 12 轮里各自 p50 的最小值（ms），受负载影响最小；中位数和 p95 不可信，两版的 p95 都在 10.6–13 ms。单看一次的差别（例如某轮 Pro 400H 5.7 → 7.4）是负载造成的，不要当结论。

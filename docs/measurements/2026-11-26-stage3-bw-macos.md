@@ -4,7 +4,7 @@
 
 **黑白负片（`StockKind::BwNegative`，Tri-X 400、T-Max 100、T-Max 400）与黑白相纸（`StockKind::BwPaper`，Multigrade V RC Deluxe、Multigrade FB Warmtone）的引擎、工具、数据与桌面界面通过双后端验证与性能验收：**
 
-- **双后端测试**：Apple M1 Pro（Metal）与 Linux Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 零警告，`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 **`243 + 74 + 44 + 37 = 398 passed, 0 failed`**；`spektrum-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（本阶段没有加依赖）。
+- **双后端测试**：Apple M1 Pro（Metal）与 Linux Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 零警告，`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 **`243 + 74 + 44 + 37 = 398 passed, 0 failed`**；`komo-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（本阶段没有加依赖）。
 - **黑白精度**：逐级对比、离散误差、分块零接缝与新增 3 张黑白金样图在双后端全部远低于阈值；既有 8 张彩色金样图（5 张负片、3 张正片）逐字节不变；既有 29 款胶片包只改了 `format = 2` → `3` 一行，数据和 `data_version` 不变。
 - **性能（D-40：60 Hz 硬底线引擎 ≤ 14 ms / 预览链路 p95 ≤ 16 ms；120 Hz 加分项 ≤ 7 ms / ≤ 8 ms）**：
   - **引擎级**：Tri-X 400 → MG V RC（红镜）拖负片曝光 **`p50 4.05 / p95 7.83 ms`**、拖印放曝光 **`p50 1.70 / p95 5.33 ms`**、45 MP 出图 **`298.8 ms`**；同一次测量里 Portra 400 负片基线是 `4.27 / 8.20`、`2.32 / 5.90`、`326.9 ms`，黑白在每一项上都不慢于彩色负片。拖负片曝光的 p95 两者都略高于 7 ms 的加分线（今天机器整体比阶段 2 那次慢约 2 ms，同一款 Portra 阶段 2 记的是 p95 6.17），守住 14 ms 硬底线。
@@ -15,7 +15,7 @@
 | 项 | 值 |
 |---|---|
 | macOS 机器 | MacBook Pro 16 英寸 2021（MacBookPro18,1），Apple M1 Pro（10 核 CPU / 16 核 GPU），32 GB，macOS 27.2.1 (26B131) |
-| Linux 验证环境 | 本地 Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
+| Linux 验证环境 | 本地 Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
 | 电源与显示 | 接电源，电量 85%，不在充电；桌面 `--bench` 时显示刷新间隔 16.67 ms（60 Hz，缩放 2.0，窗口活跃） |
 | 软件 | Rust 1.100.0；wgpu 30.0.2（Metal / Vulkan） |
 
@@ -23,12 +23,12 @@
 
 ## 引擎性能实测（M1 Pro Metal，release）
 
-`perf03_and_checkpoint2_engine_bench` 加了黑白负片：`SPEKTRUM_BENCH_STOCK` 是黑白负片时，库里补上默认彩色负片和 `print.bw_paper`（默认 MG V RC），并挂红镜（滤镜只换曝光表的起点，耗时和无滤镜一样）。
+`perf03_and_checkpoint2_engine_bench` 加了黑白负片：`KOMO_BENCH_STOCK` 是黑白负片时，库里补上默认彩色负片和 `print.bw_paper`（默认 MG V RC），并挂红镜（滤镜只换曝光表的起点，耗时和无滤镜一样）。
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_STOCK=kodak-t-max-100 SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=kodak-tri-x-400 KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=kodak-t-max-100 KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 单位毫秒（含 GPU 同步完成），三列是同一次连着跑的：
@@ -46,8 +46,8 @@ SPEKTRUM_BENCH_STOCK=kodak-t-max-100 SPEKTRUM_REQUIRE_GPU=1 cargo test --release
 ## 桌面端预览链路实测（M1 Pro Metal，release `--features bench`）
 
 ```sh
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 60 --stock kodak-tri-x-400 --out bench-out/stage3-trix400-60s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --target print --stock kodak-tri-x-400 --out bench-out/stage3-trix400-print-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 60 --stock kodak-tri-x-400 --out bench-out/stage3-trix400-60s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --target print --stock kodak-tri-x-400 --out bench-out/stage3-trix400-print-30s
 ```
 
 | 指标 | Tri-X 400（负片曝光，60 s） | Tri-X 400（印放曝光，30 s） | 阶段 2 Velvia 50（负片曝光，60 s） | D-40 标准 |

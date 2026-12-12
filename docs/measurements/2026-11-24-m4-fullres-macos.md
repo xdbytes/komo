@@ -23,7 +23,7 @@
 复现命令：
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 ## 不同块大小对比（8192×5464，含读回与拼接）

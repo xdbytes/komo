@@ -11,10 +11,10 @@
 MacBook Pro 16 英寸 2021，Apple M1 Pro（16 核 GPU），Metal，release 构建，接电源。开着 IDE、浏览器和会话界面。改前是 `03d9acf`（只有 135 能比，两份程序的基准测试都有）。每款 120 帧，改前、改后的 135、半格、Super 16 交替跑 6 轮（Pro 400H 的 Super 16 5 轮）。胶片印到 Portra Endura，默认参数。
 
 ```sh
-SPEKTRUM_BENCH_STOCK=fujicolor-pro-400h SPEKTRUM_BENCH_FRAME=super16 SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=fujicolor-pro-400h KOMO_BENCH_FRAME=super16 KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
-`SPEKTRUM_BENCH_FRAME` 是 `half`、`super16`，不写是 135。真的换画幅（第 2 批的 `SPEKTRUM_BENCH_FRAME_MM` 是把空间尺度放大的模拟，删了）。
+`KOMO_BENCH_FRAME` 是 `half`、`super16`，不写是 135。真的换画幅（第 2 批的 `KOMO_BENCH_FRAME_MM` 是把空间尺度放大的模拟，删了）。
 
 ## 拖负片曝光（1536×960 交互预算，ms）
 
@@ -51,7 +51,7 @@ SPEKTRUM_BENCH_STOCK=fujicolor-pro-400h SPEKTRUM_BENCH_FRAME=super16 SPEKTRUM_RE
 
 ## 双后端验证
 
-`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`：
+`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`：
 
 | | macOS（Metal） | 本地 Docker（Ubuntu 24.04 arm64，Mesa 25.2.8 llvmpipe） |
 |---|---|---|
@@ -76,7 +76,7 @@ SPEKTRUM_BENCH_STOCK=fujicolor-pro-400h SPEKTRUM_BENCH_FRAME=super16 SPEKTRUM_RE
 第 3 批和阶段 3 黑白合并以后，黑白负片也走场景光源（每种光源一组五张滤镜表，规格第 4.5、22.2 节）。拿两边各自最重的组合跑一轮同一个基准测试：黑白 Tri-X 400 → MG V RC（红镜，`print.bw_paper`）、Super 16，匹配光源。同一台机器，没清后台，单轮：
 
 ```sh
-SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_BENCH_FRAME=super16 SPEKTRUM_REQUIRE_GPU=1 cargo test -p spektrum-core --release --lib -- --ignored perf03_and_checkpoint2_engine_bench --nocapture
+KOMO_BENCH_STOCK=kodak-tri-x-400 KOMO_BENCH_FRAME=super16 KOMO_REQUIRE_GPU=1 cargo test -p komo-core --release --lib -- --ignored perf03_and_checkpoint2_engine_bench --nocapture
 ```
 
 | 场景 | 合并后 Tri-X Super 16 | 对照 |
@@ -87,4 +87,4 @@ SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_BENCH_FRAME=super16 SPEKTRUM_REQUI
 | 100% 视口平移（4500 万像素），p50 | 31.2 ms | 上面 Portra 400 Super 16 31.7 ms |
 | 4500 万像素出图，图块 1024 / 1536 | 576 / 530 ms | 上面 Super 16 0.57–0.81 s；目标 2 s |
 
-拖动在约 7 ms 的预算内，出图远低于 2 秒。max 22.46 ms 是单帧，没清后台，p99 8.70 ms。全量测试（Metal，`SPEKTRUM_REQUIRE_GPU=1`）423 项全过；桌面 `--bench` 没跑（预览通道的代码两边都没改，见上一节）。
+拖动在约 7 ms 的预算内，出图远低于 2 秒。max 22.46 ms 是单帧，没清后台，p99 8.70 ms。全量测试（Metal，`KOMO_REQUIRE_GPU=1`）423 项全过；桌面 `--bench` 没跑（预览通道的代码两边都没改，见上一节）。

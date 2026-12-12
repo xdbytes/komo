@@ -8,13 +8,13 @@
 
 ## 机器和办法
 
-MacBook Pro 16 英寸 2021，Apple M1 Pro（16 核 GPU），Metal，release 构建，接电源。改前是 `12c3459` 的源码（只加了 `SPEKTRUM_BENCH_FRAME_MM` 开关），改后是本批。每款 120 帧，改前改后交替跑 8 轮（135）、4 轮（模拟 16 mm）、3 轮（半格、6×7，只有改后）。胶片印到 Portra Endura，默认参数。
+MacBook Pro 16 英寸 2021，Apple M1 Pro（16 核 GPU），Metal，release 构建，接电源。改前是 `12c3459` 的源码（只加了 `KOMO_BENCH_FRAME_MM` 开关），改后是本批。每款 120 帧，改前改后交替跑 8 轮（135）、4 轮（模拟 16 mm）、3 轮（半格、6×7，只有改后）。胶片印到 Portra Endura，默认参数。
 
 ```sh
-SPEKTRUM_BENCH_STOCK=fujicolor-pro-400h SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=fujicolor-pro-400h KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
-`SPEKTRUM_BENCH_FRAME_MM=12.52` 把空间尺度放大 36 / 12.52 倍，模拟长边 12.52 mm（16 mm）的画幅；24 是半格，69 是 6×7。
+`KOMO_BENCH_FRAME_MM=12.52` 把空间尺度放大 36 / 12.52 倍，模拟长边 12.52 mm（16 mm）的画幅；24 是半格，69 是 6×7。
 
 ## 135：改前 → 改后（各 8 轮取 p50 的最小值，ms；括号里是 p50 的中位数）
 
@@ -54,7 +54,7 @@ SPEKTRUM_BENCH_STOCK=fujicolor-pro-400h SPEKTRUM_REQUIRE_GPU=1 cargo test --rele
 
 ## 双后端验证
 
-`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`：macOS（Metal）和本地 Docker（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）都是 206 + 72 + 35 + 37 全过。
+`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`：macOS（Metal）和本地 Docker（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）都是 206 + 72 + 35 + 37 全过。
 
 | 检查项 | 阈值 | Metal | lavapipe |
 |---|---|---|---|

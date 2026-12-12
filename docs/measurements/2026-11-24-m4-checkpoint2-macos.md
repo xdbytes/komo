@@ -16,7 +16,7 @@
 | 项 | 值 |
 |---|---|
 | macOS 机器 | MacBook Pro 16 英寸 2021（MacBookPro18,1），Apple M1 Pro：10 核 CPU、16 核 GPU，32 GB |
-| Linux 验证环境 | 本地 Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
+| Linux 验证环境 | 本地 Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
 | 软件 | Rust 1.100.0；wgpu 30.0.2（Metal / Vulkan）；`--release` 构建（性能）、`debug` 构建（全工作区验证） |
 | 胶片组合 | Kodak Portra 400（胶片包 v2）→ Kodak Portra Endura（默认），`halation = 1.0`、`dir = 1.0`、`grain = 1.0` |
 
@@ -25,7 +25,7 @@
 复现命令：
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 单位毫秒（含 GPU 执行同步完成）：
@@ -45,16 +45,16 @@ SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests:
 | 引擎渲染 p95（ms） | 4.08 | 5.42 | **2.93** | **5.42** |
 | 交互渲染分辨率 | 2560×1600 | 2560×1600 | **2560×1600** | 1536×960（松手补全 2560×1600） |
 
-> 注：桌面端 `spektrum-desktop --features bench -- --bench` 已同步支持 `--target print` 和 `--target negative`（M4 阶段 1 新增）。上述引擎级基准已在 M1 Pro Metal 上直接完成实测；如需在本机 120 Hz 内建屏上采集含 GPUI `paint_image`/`present` 与 10 分钟内存趋势的完整桌面端报告，可运行：
+> 注：桌面端 `komo-desktop --features bench -- --bench` 已同步支持 `--target print` 和 `--target negative`（M4 阶段 1 新增）。上述引擎级基准已在 M1 Pro Metal 上直接完成实测；如需在本机 120 Hz 内建屏上采集含 GPUI `paint_image`/`present` 与 10 分钟内存趋势的完整桌面端报告，可运行：
 > ```sh
-> cargo run --release -p spektrum-desktop --features bench -- --bench --duration 60 --target print
-> cargo run --release -p spektrum-desktop --features bench -- --bench --duration 60 --target negative
-> cargo run --release -p spektrum-desktop --features bench -- --bench --duration 600 --target negative
+> cargo run --release -p komo-desktop --features bench -- --bench --duration 60 --target print
+> cargo run --release -p komo-desktop --features bench -- --bench --duration 60 --target negative
+> cargo run --release -p komo-desktop --features bench -- --bench --duration 600 --target negative
 > ```
 
 ## 双后端精度与验证汇总（Metal vs lavapipe）
 
-全工作区 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 与 `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 在两套后端均 0 失败通过（`spektrum-core` 169、`spektrum-desktop` 38、`spektrum-digitize` 32、`spektrum-raw` 30）：
+全工作区 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 与 `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 在两套后端均 0 失败通过（`komo-core` 169、`komo-desktop` 38、`komo-digitize` 32、`komo-raw` 30）：
 
 | 检查项 | 阈值 / 要求 | Apple M1 Pro（Metal） | Linux Docker（lavapipe） |
 |---|---|---|---|
@@ -71,4 +71,4 @@ SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests:
 | 分块零接缝（`647×431`，`tile=200`） | `≤ 1`、`≤ 0.1000%` | `0.0883%`（vs 整幅） | `0.0881%`（vs 整幅） |
 | 100% 视口 `render_region` vs 分块拼接 | **0 不一致（逐位相同）** | **0 / 117,600** | **0 / 117,600** |
 | 第三层校验（`chain-check`，2 对 14 项） | 14 / 14 通过 | 通过（灰阶零退化，彩度提升） | 通过 |
-| `spektrum-core` iOS 目标编译检查 | `aarch64-apple-ios` 零警告 | 通过 | — |
+| `komo-core` iOS 目标编译检查 | `aarch64-apple-ios` 零警告 | 通过 | — |

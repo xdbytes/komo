@@ -76,8 +76,8 @@
 
 - 参考也舍入以后，GPU 和参考只在 f32、f64 的烘焙值恰好跨过舍入分界的格点上差一个半精度间距（一张烘焙表里约千分之一的值），所以整链和分块的容差都守住原值，金样图（CPU、GPU）全部照常通过，不用重刷。剩下的是含彩色颗粒的 c′ 逐级对比：翻边格点上的误差取决于那个格点的值有多大，不同后端翻边的格点不同，lavapipe 的 22×、6×9 一档到了 `2.28e-4`。按项目所有者同意的放宽，阈值改为 `4e-4`。
 - “只换格式”一列是同日实验（`bench-out/grain-batch-ab-2026-11-27/f16-hw-sampling/`）的数。
-- 第三层校验：颗粒度检查走 f64 参考，参考改舍入以后重新生成 `data/validation/chain.toml`（`spektrum-digitize chain-check`），36 个数在第 4–5 位有效数字上变（最大相对变化约 0.003%），最坏的 VISION3 200T 蓝层净密度 0.5 由 +1.88% 变为 +1.87%，41 对 363 项全过。
-- 双后端全量测试：Metal 上 `294 + 74 + 46 + 43` 项全过；Linux Docker `spektrum-linux-ci:24.04`（Mesa 25.2.8 `llvmpipe`，`SPEKTRUM_REQUIRE_GPU=1`）上 clippy 无警告，全量测试 `294 + 74 + 46 + 43` 项全过。
+- 第三层校验：颗粒度检查走 f64 参考，参考改舍入以后重新生成 `data/validation/chain.toml`（`komo-digitize chain-check`），36 个数在第 4–5 位有效数字上变（最大相对变化约 0.003%），最坏的 VISION3 200T 蓝层净密度 0.5 由 +1.88% 变为 +1.87%，41 对 363 项全过。
+- 双后端全量测试：Metal 上 `294 + 74 + 46 + 43` 项全过；Linux Docker `komo-linux-ci:24.04`（Mesa 25.2.8 `llvmpipe`，`KOMO_REQUIRE_GPU=1`）上 clippy 无警告，全量测试 `294 + 74 + 46 + 43` 项全过。
 
 ### 前后帧时（6 轮交替，接电源，电量 89% → 88%；改前是第 1 项的提交 `367cc22`）
 
@@ -131,7 +131,7 @@
 
 ### 桌面预览基准（`--target pan`，新加）
 
-`cargo run --release -p spektrum-desktop --features bench -- --bench --target pan --duration 30 --warmup 5`：3840×2400 合成照片切到 100%，2560×1600 视口，在预览区按住、横竖各 ±0.2 个预览区来回拖（周期 4 s、5.5 s，照片一直盖满视口），结束时松开补全。两版交替各 2 轮，接电源，电量 90%。原始结果在 `bench-out/perf-opt-2026-11-27/desk4/`。
+`cargo run --release -p komo-desktop --features bench -- --bench --target pan --duration 30 --warmup 5`：3840×2400 合成照片切到 100%，2560×1600 视口，在预览区按住、横竖各 ±0.2 个预览区来回拖（周期 4 s、5.5 s，照片一直盖满视口），结束时松开补全。两版交替各 2 轮，接电源，电量 90%。原始结果在 `bench-out/perf-opt-2026-11-27/desk4/`。
 
 | 项目 | 改前（`54065a0`） | 改后 |
 |---|---:|---:|

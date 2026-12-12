@@ -87,7 +87,7 @@
 
 ## 测了什么
 
-链路在 `crates/spektrum-desktop/src/preview/`：
+链路在 `crates/komo-desktop/src/preview/`：
 
 1. 渲染线程用桌面侧创建的 wgpu 设备，按视口分辨率跑两个计算着色器：合成测试图（引擎的替身，输出 rgba16float），再用三角分布噪声抖动、量化成 8 位，按 BGRA 字节序写进一张纹理。
 2. **读回**：`copy_texture_to_buffer` 拷进可映射缓冲（每行 256 字节对齐），`map_async` 等完成；两块缓冲轮换，GPU 写一块时渲染线程读另一块。渲染线程把像素拷进 `RenderImage` 自有的内存。
@@ -109,7 +109,7 @@
 ## 复现
 
 ```sh
-cargo run --release -p spektrum-desktop --features bench -- --bench --out bench-out/<名字>
+cargo run --release -p komo-desktop --features bench -- --bench --out bench-out/<名字>
 ```
 
 默认参数：视口 2560×1600、预热 5 秒、连续拖动 600 秒、内存每 10 秒采样一次；4K 短测加 `--viewport 3840x2160 --duration 30`。测试期间不要把鼠标移进窗口，也别让电脑睡眠（macOS 上可以在命令前加 `caffeinate -dimsu`）。结果目录里有逐帧数据 `frames.csv`、内存曲线 `memory.csv`、`summary.json` 和 `summary.md`。

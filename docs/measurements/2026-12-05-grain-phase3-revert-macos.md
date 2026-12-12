@@ -14,7 +14,7 @@ D-35 补充十三：项目所有者看过同条件 A/B 对照图，判定 Phase 
 | A：Phase 4A | `49c2c60`（撤回前的 HEAD），导出到会话草稿目录，独立构建目录 |
 | B：Phase 3（默认清零） | 本次提交的工作区 |
 | C：Phase 3（关清零） | B 只把颗粒最后一遍管线的 `zero_initialize_workgroup_memory` 改成 `false`，只用来量清零的代价，不提交 |
-| 基准 | `spektrum-core` 的 `chain::tests::perf03_and_checkpoint2_engine_bench`（`cargo test --release -p spektrum-core --lib`，`--ignored --nocapture`，`SPEKTRUM_REQUIRE_GPU=1`）；Tri-X 400 加 `SPEKTRUM_BENCH_STOCK=kodak-tri-x-400` |
+| 基准 | `komo-core` 的 `chain::tests::perf03_and_checkpoint2_engine_bench`（`cargo test --release -p komo-core --lib`，`--ignored --nocapture`，`KOMO_REQUIRE_GPU=1`）；Tri-X 400 加 `KOMO_BENCH_STOCK=kodak-tri-x-400` |
 | 轮次 | Portra 400：A、B、C 各 3 轮，每轮顺序轮换（ABC、BCA、CAB）；接着 B、C 再交替 6 轮（共 9 轮）。Tri-X 400：A、B、C 各 2 轮（ABC、CBA） |
 | 取值 | 每项取各轮的中位数，方括号是各轮的最小–最大 |
 
@@ -85,9 +85,9 @@ Tri-X 400 → MG V RC（各 2 轮）：拖负片 p50 `4.67 → 4.05 ms`、拖色
 |---|---|
 | `python3 scripts/gen-design-tokens.py --check`、`cargo fmt --all` | 通过 |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | 零警告 |
-| `SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | **512 通过，0 失败**（`spektrum-core` 330） |
-| `cargo clippy -p spektrum-core --lib --target aarch64-apple-ios -- -D warnings` | 零警告 |
-| `spektrum-digitize chain-check` | 363 项全过（颗粒度最坏 0.97%，7 尺度孔径最坏 3.25%） |
+| `KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features`（M1 Pro，Metal） | **512 通过，0 失败**（`komo-core` 330） |
+| `cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings` | 零警告 |
+| `komo-digitize chain-check` | 363 项全过（颗粒度最坏 0.97%，7 尺度孔径最坏 3.25%） |
 | `web/`：`pnpm build:wasm`、`pnpm typecheck`、`pnpm build`、`pnpm check:licenses`、`pnpm check:no-external` | 全过（266 个预渲染页） |
 | Web 暗房实机（桌面应用内置的 Chromium 内核浏览器，WebGPU） | 像素相关核颗粒第一次在 WebGPU 上跑（Web 端是 Phase 4A 以后才做的）：按核半宽特化的管线和 `override` 定长的工作组数组正常建出，彩负、黑白颗粒和颗粒 0 的对照都对，控制台无报错 |
 

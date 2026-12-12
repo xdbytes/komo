@@ -1,13 +1,13 @@
-# Spektrum 官方胶片参数数字化与 DNG 胶片模拟技术方案审计报告（v2 复审版）
+# Komo 官方胶片参数数字化与 DNG 胶片模拟技术方案审计报告（v2 复审版）
 
 - **初审日期**：2026-11-25（基于 M5 完成态）
 - **复审日期**：2026-11-25（针对整改提交 `52493433850c2bf2050c9bb91e8877bfa6a8559d` 及主线 `d8d1921`）
 - **审计范围**：
-  - RAW / DNG 解码与线性化链路：`crates/spektrum-raw/src/`
-  - 输入色彩转换与 DNG 第 6 章矩阵计算：`crates/spektrum-core/src/input_transform/`
-  - 官方数据手册数字化、二/三层校验与离线打包拟合：`crates/spektrum-digitize/src/`、`data/datasheets/`、`data/films/`、`data/validation/`
-  - 光谱胶片引擎（L1–L5、空间散射/光晕、DIR 耦合剂、物理颗粒、自动测光）：`crates/spektrum-core/src/film/`、`docs/specs/film-model.md`、`docs/specs/film-data.md`
-  - 显示/导出编码与色域收域：`crates/spektrum-core/src/display_encode/`、`crates/spektrum-core/src/export_encode/`
+  - RAW / DNG 解码与线性化链路：`crates/komo-raw/src/`
+  - 输入色彩转换与 DNG 第 6 章矩阵计算：`crates/komo-core/src/input_transform/`
+  - 官方数据手册数字化、二/三层校验与离线打包拟合：`crates/komo-digitize/src/`、`data/datasheets/`、`data/films/`、`data/validation/`
+  - 光谱胶片引擎（L1–L5、空间散射/光晕、DIR 耦合剂、物理颗粒、自动测光）：`crates/komo-core/src/film/`、`docs/specs/film-model.md`、`docs/specs/film-data.md`
+  - 显示/导出编码与色域收域：`crates/komo-core/src/display_encode/`、`crates/komo-core/src/export_encode/`
   - 产品需求与开发路线：`docs/roadmap.md`、`docs/product/requirements.md`、`docs/decisions.md`
 
 ---
@@ -16,14 +16,14 @@
 
 ### 1. 对初审基准架构的评价（维持肯定）
 
-在**“不依赖专有实拍扫描标定库、完全基于公开厂商技术手册数字化”**的技术路线上，Spektrum 的底层链路架构严谨度、可追溯性、数值一致性与工程完成度处于极高水准，显著优于常规 3D LUT、经验曲线或滤镜类产品：
+在**“不依赖专有实拍扫描标定库、完全基于公开厂商技术手册数字化”**的技术路线上，Komo 的底层链路架构严谨度、可追溯性、数值一致性与工程完成度处于极高水准，显著优于常规 3D LUT、经验曲线或滤镜类产品：
 - 上游 DNG 1.7 第 5/6/7 章（自研 14 种 `OpcodeList` 与带重启标记无损 JPEG）交付干净的相机原生线性场景光；
 - 光谱链路严格遵守线性曝光（Jakob & Hanika 2019 固定亮度切片）、ANSI IT2.18 Status M/A 染料反解、3200 K 印放与 D65 观看积分，且全量跑通三层独立自洽校验；
 - 经本次 `5249343` 补齐 MTF 闭环校准与柯达 E-58/E-182 PGI 曲线后，方案在现有架构下向“手册数据物理上限”又前进了一大步（综合还原度由初审约 **80%–85%** 提升至 **85%–88%**）。
 
 ### 2. 对整改提交 `5249343` 的总体定性
 
-**`5249343` 是一次高质量、重实证、极其诚实的工程修正**（36 个文件变更，0 新增第三方依赖，5 张受影响金样图同步更新并写明原因；复审实测 `spektrum-digitize` 34/34、`spektrum-core` 193/193 全部通过，第二层校验 63/63、第三层校验 103/103 全绿）。
+**`5249343` 是一次高质量、重实证、极其诚实的工程修正**（36 个文件变更，0 新增第三方依赖，5 张受影响金样图同步更新并写明原因；复审实测 `komo-digitize` 34/34、`komo-core` 193/193 全部通过，第二层校验 63/63、第三层校验 103/103 全绿）。
 
 - **最大贡献**：不仅落地了 500T MTF 修正与边界告警，更通过引擎 f64 参考实现端到端测量，**发现并修复了初审未量化的首要失真——手写 DIR 对角项导致 11/12 款胶片在 10–20 c/mm 比手册锐 10–49 个百分点**，同时用柯达 E-58/E-182 真实放大倍率表取代了无出处的 PGI 经验换算。
 - **诚实的实证纠偏**：对初审中的部分归因偏差（500T 为原件印反、默认光学印片下暗部颗粒截断色差 ≤ 0.11 ΔE00、PPG 先白平衡在饱和斜边产生负优化、DIR 跨层物理上无“近零半径”依据等）用实测与文献给出了令人信服的更正。
@@ -40,9 +40,9 @@
 ### 1.1 DIR 对角项按手册 MTF 闭环拟合 + 第三层 `negative_mtf`（优秀，附两处细微数学核查）
 
 - **涉及文件**：
-  - `crates/spektrum-digitize/src/pack/spatial.rs`（`engine_mtf` L167–184，`fit_dir_row` L200–270）
-  - `crates/spektrum-digitize/src/pack/mod.rs`（`calibrate_dir`）
-  - `crates/spektrum-digitize/src/chain/mtf.rs`（L1–198）
+  - `crates/komo-digitize/src/pack/spatial.rs`（`engine_mtf` L167–184，`fit_dir_row` L200–270）
+  - `crates/komo-digitize/src/pack/mod.rs`（`calibrate_dir`）
+  - `crates/komo-digitize/src/chain/mtf.rs`（L1–198）
   - `data/films/stocks.toml`、`data/films/*.toml`、`data/validation/chain.toml`
 - **实现审核结论**：
   - **架构设计干净**：`stocks.toml` 彻底去掉手写对角项，仅保留 `dir_interlayer`；`pack` 先按对角为 0 构建临时 `FilmModel` 读取中灰斜率 $\gamma_i = dC_i / d(\lg H)$，再逐行一维确定性搜索拟合最优 $A_{jj} \ge 0$（限制行和 $\sum A\gamma < 0.9$ 保反推曲线单调性）。当手写层间项本身已超手册允许增益时（`Fujicolor Pro 400H`、`Superia X-TRA 400` 绿层），自动取 $A_{11}=0$ 并按比例缩减层间项（`×0.965`、`×0.978`）。
@@ -50,7 +50,7 @@
 - **复审发现的两处技术微瑕与新根因**：
   1. **【值得优化】36/36 通道在 20 c/mm 全部偏锐的真正根因——`exp_kernel_1d` 离散尖峰采样偏置**：
      - 核查 `data/validation/chain.toml` 全部 12 项 `negative_mtf` 发现：在 20 c/mm 处，12 款 × 3 通道共 **36 个通道无一例外全部呈现 `engine > datasheet`**（偏高 `+0.3` 至 `+7.5 pp`）。
-     - 数学核验表明，原因在于连续 Frieser 散射核 $\exp(-|x|/r)$ 在 $x = 0$ 处存在不可导尖峰。在 45 MP（`4.3945 μm/px`）下，常见乳剂散射半径 $r_{\text{px}} \approx 0.6\text{–}1.5\text{ px}$，`crates/spektrum-core/src/film/spatial.rs`（L62–79）直接按整数格点点采样 `exp(-d / r_px)` 再归一，严重高估了中心像素 $d=0$ 的权重，使离散传递函数（DTFT）系统性高于连续洛伦兹公式 $1/(1+(2\pi r f)^2)$：
+     - 数学核验表明，原因在于连续 Frieser 散射核 $\exp(-|x|/r)$ 在 $x = 0$ 处存在不可导尖峰。在 45 MP（`4.3945 μm/px`）下，常见乳剂散射半径 $r_{\text{px}} \approx 0.6\text{–}1.5\text{ px}$，`crates/komo-core/src/film/spatial.rs`（L62–79）直接按整数格点点采样 `exp(-d / r_px)` 再归一，严重高估了中心像素 $d=0$ 的权重，使离散传递函数（DTFT）系统性高于连续洛伦兹公式 $1/(1+(2\pi r f)^2)$：
 
      | 样本（45 MP，`4.39 μm/px`） | 频率 | 连续洛伦兹 | 现行点采样核（偏差） | 像素区间积分核（偏差） |
      |---|---:|---:|---:|---:|
@@ -70,7 +70,7 @@
 ### 1.2 `VISION3 500T` MTF 更正与第二层 `mtf_layer_order`（满分通过）
 
 - **核查结果**：另一位 Agent 核对了本地 `H-1-5219t` PDF 原件，确认是柯达手册本身把 R、B 两个字母标反了（80 c/mm 标 R 的线为 `38.3%`，与兄弟款 250D/200T 蓝层 `37.5%/38.8%` 吻合；标 B 的线为 `16.3%`，与红层 `16.1%/18.4%` 吻合）。
-- 配方改用 `near` 坐标锚点认线，拟合出正确的物理层序 `scatter_um = [4.91, 3.50, 3.17] μm`；并在 `crates/spektrum-digitize/src/check/mod.rs` 新增 40 c/mm `mtf_layer_order`（红 / min(绿, 蓝) ≤ `0.9`，7 款分层柯达负片实测 `0.574–0.684`），彻底防回归。**本项完全闭环。**
+- 配方改用 `near` 坐标锚点认线，拟合出正确的物理层序 `scatter_um = [4.91, 3.50, 3.17] μm`；并在 `crates/komo-digitize/src/check/mod.rs` 新增 40 c/mm `mtf_layer_order`（红 / min(绿, 蓝) ≤ `0.9`，7 款分层柯达负片实测 `0.574–0.684`），彻底防回归。**本项完全闭环。**
 
 ### 1.3 富士三款 `dir_sigma_um` 边界校验与下限取法（工程有进步，物理截断遗留仍在）
 
@@ -144,8 +144,8 @@
 | **T1（立即可做，高性价比）** | **乳剂散射改为像素区间积分核**（`exp_kernel_1d` 闭式积分）+ 修正 `engine_mtf` 跨层项 | 消除 20–40 c/mm 36/36 通道系统性偏锐（+2.4~+6.7 pp 降至 ±1~2 pp） | 极低（纯核权重公式，零额外算力） | 是（需同步重跑 `pack` 与金样） |
 | **T1（立即可做，高性价比）** | **画幅切换（16 mm / 半格 / 135 / 120 中画幅）** | 立即解锁 120 中画幅细腻颗粒/散射与电影画幅质感 | 低（引擎仅参数化 `film_long_edge_mm`） | 否（默认仍 135） |
 | **T1（立即可做，高性价比）** | **可选标准场景光源 / 色温错配**（日光 / 钨丝灯等标准光源选择） | 恢复 `VISION3 500T / 200T` 日光冷调与日光卷夜景暖金性格，且不靠猜未知光源光谱 | 低（L1 重照明查表扩展，120 Hz 无损） | 否（默认“匹配胶片标定光源”） |
-| **T2（核心质感跃迁）** | **RAW 去马赛克升级（RCD / AMaZE 替换 rawler PPG）** | 彻底根治高反差细线/建筑/发丝的数码拉链与红绿伪色 | 中（纯 Rust 实现于 `spektrum-raw`，一次性导入耗时） | 否（核心金样不走 rawler） |
-| **T2（核心质感跃迁）** | **DNG 物理高光重建（Highlight Reconstruction）** | 救回 R/B 未饱和通道约 +1 EV 真实线性高光，大幅柔化天空/云层/肤色肩部滚降 | 中（`spektrum-raw` 或 `input_transform` 前置） | 视接入位置而定 |
+| **T2（核心质感跃迁）** | **RAW 去马赛克升级（RCD / AMaZE 替换 rawler PPG）** | 彻底根治高反差细线/建筑/发丝的数码拉链与红绿伪色 | 中（纯 Rust 实现于 `komo-raw`，一次性导入耗时） | 否（核心金样不走 rawler） |
+| **T2（核心质感跃迁）** | **DNG 物理高光重建（Highlight Reconstruction）** | 救回 R/B 未饱和通道约 +1 EV 真实线性高光，大幅柔化天空/云层/肤色肩部滚降 | 中（`komo-raw` 或 `input_transform` 前置） | 视接入位置而定 |
 | **T2（核心质感跃迁）** | **底片直扫模式（Frontier / Noritsu 风格介质）** | 补齐现代摄影师最熟悉的宽容度奶油色调，绕开 RA-4 高反差吞暗部；同步处理暗部颗粒低密度过渡 | 中高（新增 `StockKind` 扫描分支，复用 `PrintStage`） | 否（新增印放介质选项） |
 | **T2（核心质感跃迁）** | **新一代物理颗粒（像素面积卷积相关核 + 多尺度团簇）+ 跨品牌颗粒锚点定标** | 消除主力 2560 预览下颗粒干涩电子感，拉平柯达 vs 富士 1.77×–2.41× 断层 | 中（需重新验证 UX-06 缩放一致性与 120 Hz） | 是 |
 | **T3（深度物理精修）** | **富士大半径 DIR 核 45 MP 截断消除**（降采样高斯或放宽核上限）+ 富士 MTF 实拍目检 | 消除 45 MP 下 4.4%–4.9% 2D 截断，并确认富士三款最佳边缘观感 | 低中 | 仅影响富士负片 |

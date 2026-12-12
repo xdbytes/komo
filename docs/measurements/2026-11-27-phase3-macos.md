@@ -4,8 +4,8 @@
 
 **成片质量与美观性四阶段优化升级专项 Phase 3（电影正片 `VISION 2383` 放映厅 LAD 白适应与 UV 截止 3 通道窄带加法印片灯、实体反射相纸可选表面质感 `PrintSurface` 覆盖彩色与黑白相纸、以及跨品牌颗粒锚点定标收口与 `cross_brand_granularity` 回归门禁）通过双后端验证、三层数据校验与性能验收：**
 
-- **双后端测试**：Apple M1 Pro（Metal）与 Linux Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 均零警告，`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 **`288 + 74 + 45 + 43 = 450 passed, 0 failed`**；`spektrum-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（零新增第三方依赖）。
-- **格式与三层数据校验**：`FilmStock` 维持 **`format = 4`**（`data/films/*.toml` 零改动）；`EditState` 升至 **`format = 8`**（新增 `[print] surface`，覆盖 v1–v7 全历史版本无损自动迁移单测）。`spektrum-digitize check` 38 册 141 项全过；`chain-check` 41 对 363 项全过（0 失败）：
+- **双后端测试**：Apple M1 Pro（Metal）与 Linux Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 均零警告，`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 **`288 + 74 + 45 + 43 = 450 passed, 0 failed`**；`komo-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（零新增第三方依赖）。
+- **格式与三层数据校验**：`FilmStock` 维持 **`format = 4`**（`data/films/*.toml` 零改动）；`EditState` 升至 **`format = 8`**（新增 `[print] surface`，覆盖 v1–v7 全历史版本无损自动迁移单测）。`komo-digitize check` 38 册 141 项全过；`chain-check` 41 对 363 项全过（0 失败）：
   - **电影正片 `VISION 2383` LAD 专项（`print_film_lad`，4 卷 VISION3 全部通过）**：实测 gross Status A LAD 精确命中 **`(1.0900, 1.0600, 1.0300)`**（偏差 `0.0000 ≤ 0.005`），LAD 中灰输出 `[0.1099, 0.1099, 0.1098]`（`ΔE00 = 0.0112 ≤ 0.05`），清片基标量归一 `[1.0000, 0.9830, 0.8374]`（暖白高光 `R > B`），−2 EV 暗部 `B/R = 1.2028`（青冷暗部 `B > R`）；GPU 逐级误差：L3 加法印片表 `4.84e-7 lg H′`（≤ `5e-5`）、L5 5400 K 氙灯 XYZ 相对误差 `2.20e-5`（≤ `2e-4`）、全链路 QA-02 `0.0047` 个 10 位码值（≤ `0.11`）。
   - **实体相纸可选纸面质感（`PrintSurface`：`Clean` / `Glossy` / `Lustre` / `Matte`）**：同时覆盖彩色反射相纸（`StockKind::Paper`，吸收进 L5 `65³` 扫纸表）与黑白反射相纸（`StockKind::BwPaper`，通过 `PrintParams.scan_lo.xy` 线性映射），默认 `Clean` 逐位不变；彩色 `Matte` 输出 GPU 对 f64 参考 `0.0008` 码值、65³ 表离散误差 `0.0966` 码值（≤ `0.25`）、QA-02 `0.0010` 码值；黑白 `Matte` GPU 对参考 `0.0008` 码值；零运行期额外 GPU 开销。
   - **跨品牌颗粒锚点收口（`cross_brand_granularity`）**：维持 `template_pgi = 34.0` 不动（方案 3B，既有 7 款柯达静物负片金样图逐字节不变）；16 款彩色负片在 ISO 5-3 净视觉密度 1.0 处等效 48 μm 视觉 RMS 全部落在 `1.94–5.13`，同速跨品牌比值 `Portra 160 / Pro 160S = 0.7933`、`Portra 400 / Pro 400H = 0.9086`、`UltraMax 400 / Superia X-TRA 400 = 1.1751`，全部落入 `[0.65, 1.45]` 且各系列随 ISO 严格单调递增。
@@ -23,15 +23,15 @@
 | 项 | 值 |
 |---|---|
 | macOS 机器 | MacBook Pro 16 英寸 2021（MacBookPro18,1），Apple M1 Pro（10 核 CPU / 16 核 GPU），32 GB，macOS 27.2.1 (26B131) |
-| Linux 验证环境 | 本地 Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
+| Linux 验证环境 | 本地 Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
 | 电源与显示 | 电池供电（电量 78%–79%）；热状态 Nominal；桌面 `--bench` 时显示刷新间隔 16.67 ms（60 Hz，缩放 2.0） |
 | 软件 | Rust 1.100.0；wgpu 30.0.2（Metal / Vulkan） |
 
 ## 引擎性能实测（M1 Pro Metal，release）
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=kodak-tri-x-400 KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 单位毫秒（含 GPU 同步完成）：
@@ -47,9 +47,9 @@ SPEKTRUM_BENCH_STOCK=kodak-tri-x-400 SPEKTRUM_REQUIRE_GPU=1 cargo test --release
 ## 桌面端预览链路实测（M1 Pro Metal，release `--features bench`）
 
 ```sh
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --out bench-out/phase3-portra-optical-30s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --stock kodak-vision3-250d --paper kodak-vision-2383 --out bench-out/phase3-2383-negative-30s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --target print --stock kodak-vision3-250d --paper kodak-vision-2383 --out bench-out/phase3-2383-print-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --out bench-out/phase3-portra-optical-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --stock kodak-vision3-250d --paper kodak-vision-2383 --out bench-out/phase3-2383-negative-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --target print --stock kodak-vision3-250d --paper kodak-vision-2383 --out bench-out/phase3-2383-print-30s
 ```
 
 | 指标 | Portra 400 → Supra Endura（负片，30 s） | VISION3 250D → VISION 2383（负片，30 s） | VISION3 250D → VISION 2383（印放，30 s） | D-40 标准 |

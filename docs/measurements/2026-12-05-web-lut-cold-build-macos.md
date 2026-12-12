@@ -51,11 +51,11 @@ node 和 Chrome 用同一个 V8 WASM 编译器，W0 里 Safari 约为 Chrome 的
 | `trim_caches` 后冷切反转片（Velvia 50） | 56 ms | 对应上表 48 ms 一项 |
 
 - 控制台无报错（只有 wasm-bindgen 初始化参数写法的弃用提示，改动前就有）。
-- 渲染 WASM（`spektrum-web-render`）Brotli `919,143 B`（897.6 KiB），比架构文档记的约 916 KiB 小约 18 KiB。
+- 渲染 WASM（`komo-web-render`）Brotli `919,143 B`（897.6 KiB），比架构文档记的约 916 KiB 小约 18 KiB。
 
 ## 3. 代码变化
 
-删去引擎 `film/cache_io.rs`（SPKLUT01 编解码、缓存键、`cache_keys_for_state` / `missing_cache_keys` / `export_cache_entry` / `import_cache_entry` / `is_state_cached`、`MODEL_CACHE_FORMAT_VERSION`）、`ModelCache` 只给它用的 `has_*` / `get_cached_*` / `insert_*`、模型的 `from_cached*` 组装入口、`spektrum-web-render` 的缓存桥接与缩略图计划里的 `cached` / `missingKeys` 字段、`web/src/engine/lutCache.ts`，以及 Render Worker 与主线程回退里的主图预热、缩略图 OPFS 分支和落盘。`ModelCache::trim_caches` 与 33³ 去串色表不变，金样图不变。
+删去引擎 `film/cache_io.rs`（SPKLUT01 编解码、缓存键、`cache_keys_for_state` / `missing_cache_keys` / `export_cache_entry` / `import_cache_entry` / `is_state_cached`、`MODEL_CACHE_FORMAT_VERSION`）、`ModelCache` 只给它用的 `has_*` / `get_cached_*` / `insert_*`、模型的 `from_cached*` 组装入口、`komo-web-render` 的缓存桥接与缩略图计划里的 `cached` / `missingKeys` 字段、`web/src/engine/lutCache.ts`，以及 Render Worker 与主线程回退里的主图预热、缩略图 OPFS 分支和落盘。`ModelCache::trim_caches` 与 33³ 去串色表不变，金样图不变。
 
 ## 4. 风险
 

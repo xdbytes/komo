@@ -4,8 +4,8 @@
 
 **成片质量与美观性四阶段优化升级专项 Phase 2（C-41 有色成色剂色罩副吸收抵消、非线性竞争释放 DIR 与前向中性补偿 + 1D MTF 解耦与洁净室分档不对称先验矩阵、富士第 4 青感层原生提取与零额外纹理 `.w` 打包、以及第 4 层全场景光源精度校验）通过双后端验证、三层数据校验与性能验收：**
 
-- **双后端测试**：Apple M1 Pro（Metal）与 Linux Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 均零警告，`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 **`278 + 74 + 45 + 43 = 440 passed, 0 failed`**；`spektrum-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（零新增第三方依赖）。
-- **胶片包格式与数据校验**：`FilmStock` 升至 **`format = 4`**（`OLDEST_FORMAT = 2`，向后兼容 v2 / v3）；`EditState` 维持 **`format = 7`**（保留全部 v1–v7 无损迁移测试）。`spektrum-digitize check` 38 册 141 项全过（含 4 款富士官方 PDF 增量提取的 `cyan_sensitive` 虚线）；`chain-check` 41 对 362 项全过（0 失败）：
+- **双后端测试**：Apple M1 Pro（Metal）与 Linux Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 均零警告，`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 **`278 + 74 + 45 + 43 = 440 passed, 0 failed`**；`komo-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（零新增第三方依赖）。
+- **胶片包格式与数据校验**：`FilmStock` 升至 **`format = 4`**（`OLDEST_FORMAT = 2`，向后兼容 v2 / v3）；`EditState` 维持 **`format = 7`**（保留全部 v1–v7 无损迁移测试）。`komo-digitize check` 38 册 141 项全过（含 4 款富士官方 PDF 增量提取的 `cyan_sensitive` 虚线）；`chain-check` 41 对 362 项全过（0 失败）：
   - **VISION3 盲拆验证（§12.3 / §24.1）**：无色罩 `Endura Premier` 模板盲拆 `250D / 200T / 500T`，灰阶最大 `0.15 / 0.21 / 0.07`（≤ 0.50）、颜色平均 `1.35 / 1.37 / 1.34`（≤ 2.66）、p95 `3.48 / 3.85 / 4.40`（≤ 6.62），全部通过；
   - **7 款静物负片饱和色卷间辨识度（`inter_stock_separation`，门禁 `≥ 3.2`）**：同款物理相纸 `kodak-endura-premier` 上 CIE 224 高彩度（`C* ≥ 35`，38 块）均值 **`4.70`**、饱和四色均值 **`4.98`**；底片直扫（标准）上 CIE 224 高彩度均值 **`4.84`**、饱和四色均值 **`6.17`**，大幅超过门禁；
   - **全库色相与 MTF 边界**：全部 23 卷彩色胶片 CIE 224 平均色相偏移 `≤ 15.32°`（阈值 `16°`）、单块最大色相偏移由 Phase 1 的 `87.05°` 收敛至 **`77.05°`**（`fujicolor-pro-400h → kodak-supra-endura`）；全部 26 卷相机胶片 `negative_mtf` 全绿（8192 px 最大 `7.81` ≤ 8.0，6000 px 最大 `6.70` ≤ 8.0，2560 px 最大 `13.25` ≤ 14.0）；富士 4 卷第 4 层场景光源偏移对直接光谱积分误差 `≤ 1e-9 lg H`。
@@ -19,17 +19,17 @@
 | 项 | 值 |
 |---|---|
 | macOS 机器 | MacBook Pro 16 英寸 2021（MacBookPro18,1），Apple M1 Pro（10 核 CPU / 16 核 GPU），32 GB，macOS 27.2.1 (26B131) |
-| Linux 验证环境 | 本地 Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
+| Linux 验证环境 | 本地 Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
 | 电源与显示 | 接电源，电量 100%；热状态 Nominal；桌面 `--bench` 时显示刷新间隔 16.67 ms（60 Hz，缩放 2.0） |
 | 软件 | Rust 1.100.0；wgpu 30.0.2（Metal / Vulkan） |
 
 ## 引擎性能实测（M1 Pro Metal，release）
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_PAPER=direct-scan-standard SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_STOCK=fujicolor-pro-400h SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_STOCK=fujichrome-velvia-50 SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_PAPER=direct-scan-standard KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=fujicolor-pro-400h KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=fujichrome-velvia-50 KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 单位毫秒（含 GPU 同步完成）：
@@ -45,9 +45,9 @@ SPEKTRUM_BENCH_STOCK=fujichrome-velvia-50 SPEKTRUM_REQUIRE_GPU=1 cargo test --re
 ## 桌面端预览链路实测（M1 Pro Metal，release `--features bench`）
 
 ```sh
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --out bench-out/phase2-portra-optical-30s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --stock fujicolor-pro-400h --out bench-out/phase2-pro400h-4layer-30s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --target print --paper direct-scan-standard --out bench-out/phase2-direct-scan-print-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --out bench-out/phase2-portra-optical-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --stock fujicolor-pro-400h --out bench-out/phase2-pro400h-4layer-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --target print --paper direct-scan-standard --out bench-out/phase2-direct-scan-print-30s
 ```
 
 | 指标 | Portra 400 → Supra Endura（负片，30 s） | Fujicolor Pro 400H（4 层 CL）→ Supra Endura（负片，30 s） | Portra 400 → direct-scan-standard（印放，30 s） | D-40 标准 |

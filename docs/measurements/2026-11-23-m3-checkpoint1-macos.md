@@ -24,7 +24,7 @@
 命令（AGENTS.md）：
 
 ```sh
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 60 --out bench-out/2026-11-23-macos-m1pro-m3-checkpoint1-60s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 60 --out bench-out/2026-11-23-macos-m1pro-m3-checkpoint1-60s
 ```
 
 ## 60 秒

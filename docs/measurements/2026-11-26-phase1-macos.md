@@ -4,8 +4,8 @@
 
 **成片质量与美观性四阶段优化升级专项 Phase 1（按胶片品类智能匹配默认印放介质、`PrintOutput::DirectNegScan` 底片直扫模式 + P0-5 低密度暗部颗粒防偏置、反转片 DIR 解耦修复与温和 SDR 高光肩部）通过双后端验证、三层数据校验与性能验收：**
 
-- **双后端测试**：Apple M1 Pro（Metal）与 Linux Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 均零警告，`SPEKTRUM_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 **`275 + 74 + 44 + 43 = 436 passed, 0 failed`**；`spektrum-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（零新增第三方依赖）。
-- **数据校验与色度跃升**：`spektrum-digitize check` 38 册 141 项全过、`chain-check` 扩至 41 对 360 项全过（0 失败）。7 款主流静物负片开箱默认光学印放 CIE 224 中位彩度比均值提升至 **`0.945`**（`0.750–1.091`，Phase 1 门禁 `≥ 0.85`）；底片直扫标准模式达到 `0.938–1.235` 且暗部 $L^*(-3\text{ EV}) = 1.79–2.45 \le 2.5$；P0-5 暗部颗粒截断偏置 `ΔE00 = 0.0020`（Portra 400）/ `0.0136`（VISION3 500T）（限值 `≤ 1.0`）；`Astia 100F` / `Ektachrome E100` / `E100VS` / `Velvia 100` 层间 DIR 全部恢复非零。
+- **双后端测试**：Apple M1 Pro（Metal）与 Linux Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2）上 `cargo clippy --workspace --all-targets --all-features -- -D warnings` 均零警告，`KOMO_REQUIRE_GPU=1 cargo test --workspace --all-features` 均 **`275 + 74 + 44 + 43 = 436 passed, 0 failed`**；`komo-core` 通过 `aarch64-apple-ios` 交叉 `clippy`；双 `cargo deny`（`deny.toml` / `deny-core.toml`）全绿（零新增第三方依赖）。
+- **数据校验与色度跃升**：`komo-digitize check` 38 册 141 项全过、`chain-check` 扩至 41 对 360 项全过（0 失败）。7 款主流静物负片开箱默认光学印放 CIE 224 中位彩度比均值提升至 **`0.945`**（`0.750–1.091`，Phase 1 门禁 `≥ 0.85`）；底片直扫标准模式达到 `0.938–1.235` 且暗部 $L^*(-3\text{ EV}) = 1.79–2.45 \le 2.5$；P0-5 暗部颗粒截断偏置 `ΔE00 = 0.0020`（Portra 400）/ `0.0136`（VISION3 500T）（限值 `≤ 1.0`）；`Astia 100F` / `Ektachrome E100` / `E100VS` / `Velvia 100` 层间 DIR 全部恢复非零。
 - **金样图**：集中更新一次 5 张彩色负片金样图（新默认 `Supra Endura` + 解耦 DIR + P0-5 包络）与 3 张反转片金样图（解耦 DIR + $k = 0.82$ 高光肩部），新增 3 张底片直扫金样图；3 张黑白金样图及全部输入/显示/导出金样图逐字节不变。
 - **性能（D-40：60 Hz 硬底线引擎 ≤ 14 ms / 预览链路 p95 ≤ 16 ms；120 Hz 加分项 ≤ 7 ms / ≤ 8 ms）**：
   - **引擎级**：`Portra 400 → Supra Endura` 拖负片 `p50 5.13 / p95 10.24 ms`、拖印放 `p50 2.57 / p95 7.38 ms`、45 MP 出图 `384.4 ms`；`Portra 400 → direct-scan-standard` 拖负片 `p50 5.38 / p95 11.40 ms`、拖印放 **`p50 1.79 / p95 6.63 ms`**（快于光学印放，兼达 120 Hz 加分线）、45 MP 出图 **`362.4 ms`**；`Velvia 50` 拖负片 `p50 5.77 / p95 11.85 ms`、45 MP 出图 `402.3 ms`。三者全部守住 14 ms 硬底线与 PERF-03 `≤ 2000 ms`。
@@ -16,16 +16,16 @@
 | 项 | 值 |
 |---|---|
 | macOS 机器 | MacBook Pro 16 英寸 2021（MacBookPro18,1），Apple M1 Pro（10 核 CPU / 16 核 GPU），32 GB，macOS 27.2.1 (26B131) |
-| Linux 验证环境 | 本地 Docker `spektrum-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
+| Linux 验证环境 | 本地 Docker `komo-linux-ci:24.04`（Ubuntu 24.04 arm64，Mesa 25.2.8 `llvmpipe` / LLVM 20.1.2） |
 | 电源与显示 | 接电源，电量 90%，不在充电；热状态 Nominal；桌面 `--bench` 时显示刷新间隔 16.67 ms（60 Hz，缩放 2.0） |
 | 软件 | Rust 1.100.0；wgpu 30.0.2（Metal / Vulkan） |
 
 ## 引擎性能实测（M1 Pro Metal，release）
 
 ```sh
-SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_PAPER=direct-scan-standard SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
-SPEKTRUM_BENCH_STOCK=fujichrome-velvia-50 SPEKTRUM_REQUIRE_GPU=1 cargo test --release -p spektrum-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_PAPER=direct-scan-standard KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
+KOMO_BENCH_STOCK=fujichrome-velvia-50 KOMO_REQUIRE_GPU=1 cargo test --release -p komo-core --lib chain::tests::perf03_and_checkpoint2_engine_bench -- --ignored --nocapture
 ```
 
 单位毫秒（含 GPU 同步完成）：
@@ -43,9 +43,9 @@ SPEKTRUM_BENCH_STOCK=fujichrome-velvia-50 SPEKTRUM_REQUIRE_GPU=1 cargo test --re
 ## 桌面端预览链路实测（M1 Pro Metal，release `--features bench`）
 
 ```sh
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 60 --out bench-out/phase1-optical-60s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --target print --paper direct-scan-standard --out bench-out/phase1-direct-scan-print-30s
-cargo run --release -p spektrum-desktop --features bench -- --bench --duration 30 --paper direct-scan-standard --out bench-out/phase1-direct-scan-neg-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 60 --out bench-out/phase1-optical-60s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --target print --paper direct-scan-standard --out bench-out/phase1-direct-scan-print-30s
+cargo run --release -p komo-desktop --features bench -- --bench --duration 30 --paper direct-scan-standard --out bench-out/phase1-direct-scan-neg-30s
 ```
 
 | 指标 | Portra 400 → Supra Endura（负片曝光，60 s） | Portra 400 → direct-scan-standard（印放曝光，30 s） | Portra 400 → direct-scan-standard（负片曝光，30 s） | D-40 标准 |

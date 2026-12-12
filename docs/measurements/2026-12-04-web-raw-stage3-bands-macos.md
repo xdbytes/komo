@@ -16,8 +16,8 @@
 
 - MacBook Pro 2021，Apple M1 Pro（`hardwareConcurrency` = 10），macOS 27.2；Claude 桌面版内置浏览器（Chromium），面板在前台。
 - `pnpm --dir web build:wasm`，Vite 开发服务器；样张经 `/@fs/` 读入内存，直接调用 `RawDecodePool.decode`（分块交给一个什么都不做的出口，不含上传纹理）。
-- 每张先强制单 Worker（`localStorage['spektrum.rawBands'] = '1'`，即改动前这类文件走的路径），再用默认带数，各解两次取较快的一次；每次解码前预热带 Worker 并等 300 ms（真实流程里预热与读文件并行）。
-- 逐位核对用原生：`cargo test -p spektrum-raw --release -- --ignored decode_hashes_on_local_samples` 与 `bands_match_whole_on_local_samples`。
+- 每张先强制单 Worker（`localStorage['komo.rawBands'] = '1'`，即改动前这类文件走的路径），再用默认带数，各解两次取较快的一次；每次解码前预热带 Worker 并等 300 ms（真实流程里预热与读文件并行）。
+- 逐位核对用原生：`cargo test -p komo-raw --release -- --ignored decode_hashes_on_local_samples` 与 `bands_match_whole_on_local_samples`。
 
 ## 解码耗时（ms，从 `decode` 开始到全部块交出）
 
