@@ -27,6 +27,7 @@ import {
   BORDER_STYLE_OPTIONS,
   borderSupportsWidth,
   BW_FILTER_OPTIONS,
+  DATE_STAMP_MODE_OPTIONS,
   findStockTile,
   FRAME_OPTIONS,
   getActiveFilmKind,
@@ -153,6 +154,9 @@ export const InspectorPane = memo(function InspectorPane({
   onBorderStyleChange,
   onBorderPaperToneChange,
   onBorderInnerBlackChange,
+  onDateStampModeChange,
+  dateStampDatePreview,
+  dateStampDateTimePreview,
   onCopySettings,
   onPasteSettings,
   onResetAll,
@@ -162,6 +166,7 @@ export const InspectorPane = memo(function InspectorPane({
   onResetCurveSection,
   onResetPrintSection,
   onResetBorderSection,
+  onResetDateStampSection,
   cropMode = false,
   photoSize,
   cropDraft,
@@ -197,6 +202,9 @@ export const InspectorPane = memo(function InspectorPane({
   onBorderStyleChange: (style: EditState['border']['style']) => void;
   onBorderPaperToneChange: (tone: EditState['border']['paper_tone']) => void;
   onBorderInnerBlackChange: (enabled: boolean) => void;
+  onDateStampModeChange: (mode: EditState['date_stamp']['mode']) => void;
+  dateStampDatePreview?: string | null;
+  dateStampDateTimePreview?: string | null;
   onCopySettings: () => void;
   onPasteSettings: () => void;
   onResetAll: () => void;
@@ -206,6 +214,7 @@ export const InspectorPane = memo(function InspectorPane({
   onResetCurveSection: () => void;
   onResetPrintSection: () => void;
   onResetBorderSection: () => void;
+  onResetDateStampSection: () => void;
   cropMode?: boolean;
   photoSize?: { width: number; height: number } | null;
   cropDraft?: Composition | null;
@@ -311,6 +320,8 @@ export const InspectorPane = memo(function InspectorPane({
             Math.abs(state.print.yellow) > 1e-6)),
   );
   const borderModified = Boolean(!disabled && state && state.border.style !== 'none');
+  const dateStampModified = Boolean(!disabled && state && state.date_stamp?.mode !== 'off');
+  const borderTabModified = borderModified || dateStampModified;
 
   const renderSectionResetBtn = (onClick: () => void) => (
     <StudioButton
@@ -439,6 +450,27 @@ export const InspectorPane = memo(function InspectorPane({
     PAPER_BORDER_TONE_OPTIONS.find((tone) => tone.id === activePaperTone) ??
     PAPER_BORDER_TONE_OPTIONS[0];
   const activeInnerBlack = state?.border.inner_black ?? true;
+  const activeDateStampMode: EditState['date_stamp']['mode'] = state?.date_stamp?.mode ?? 'off';
+  const activeDateStampModeMeta =
+    DATE_STAMP_MODE_OPTIONS.find((m) => m.id === activeDateStampMode) ?? DATE_STAMP_MODE_OPTIONS[0];
+  const dateStampModePills = useMemo(
+    () =>
+      DATE_STAMP_MODE_OPTIONS.map((m) => ({
+        value: m.id,
+        label: m.shortLabel(t),
+        description: m.description(t),
+      })),
+    [t],
+  );
+  const hasCaptureTime = Boolean(dateStampDatePreview && dateStampDateTimePreview);
+  const dateStampPreviewText = hasCaptureTime
+    ? activeDateStampMode === 'date_time'
+      ? dateStampDateTimePreview!
+      : dateStampDatePreview!
+    : activeDateStampMode === 'date_time'
+      ? '12 13 16:28'
+      : "'26 12 13";
+  const dateStampActive = !disabled && activeDateStampMode !== 'off' && hasCaptureTime;
 
   const exposureSectionTitle = isBw
     ? t('inspector.exposure_section')
@@ -451,9 +483,9 @@ export const InspectorPane = memo(function InspectorPane({
         { id: 'adjust' as const, label: t('inspector.page_adjust'), modified: adjustTabModified },
         { id: 'curve' as const, label: t('inspector.page_curve'), modified: curveModified },
         { id: 'print' as const, label: t('inspector.page_print'), modified: printModified },
-        { id: 'border' as const, label: t('inspector.page_border'), modified: borderModified },
+        { id: 'border' as const, label: t('inspector.page_border'), modified: borderTabModified },
       ] as const,
-    [t, adjustTabModified, curveModified, printModified, borderModified],
+    [t, adjustTabModified, curveModified, printModified, borderTabModified],
   );
 
   const reversalPrintTip = `${t('inspector.direct_scan_badge')} — ${t('inspector.reversal_print_notice')}`;
@@ -1359,6 +1391,48 @@ export const InspectorPane = memo(function InspectorPane({
                   onReset={() => onBorderInnerBlackChange(true)}
                 />
               </>
+            )}
+          </PanelSection>
+        )}
+
+        {activeTab === 'border' && (
+          <PanelSection
+            title={t('inspector.date_stamp')}
+            trailing={
+              dateStampModified ? renderSectionResetBtn(onResetDateStampSection) : undefined
+            }
+          >
+            <SwitchRow<EditState['date_stamp']['mode']>
+              label={t('inspector.date_stamp_mode')}
+              tooltip={t('inspector.date_stamp_mode_tooltip')}
+              valueText={activeDateStampModeMeta.shortLabel(t)}
+              modified={activeDateStampMode !== 'off'}
+              disabled={disabled}
+              options={dateStampModePills}
+              value={activeDateStampMode}
+              onChange={onDateStampModeChange}
+              onReset={() => onDateStampModeChange('off')}
+            />
+            <div
+              className={`flex h-[34px] w-full items-center justify-between gap-2 rounded-control border bg-studio-bezel px-2.5 ${
+                dateStampActive ? 'border-studio-border-active' : 'border-studio-border'
+              } ${disabled ? 'opacity-50' : ''}`}
+            >
+              <span className="text-[10.5px] text-studio-hud-fg/60">
+                {t('inspector.date_stamp_preview')}
+              </span>
+              <span
+                className={`font-mono-nums text-[13px] font-semibold tracking-[0.04em] ${
+                  dateStampActive ? 'text-studio-lens-orange' : 'text-studio-hud-fg/40'
+                }`}
+              >
+                {dateStampPreviewText}
+              </span>
+            </div>
+            {!disabled && !hasCaptureTime && (
+              <div className="rounded-control border border-studio-notice-border bg-studio-notice-bg px-2 py-1.5 text-[11px] leading-[1.35] text-studio-notice-fg">
+                {t('inspector.date_stamp_missing_time')}
+              </div>
             )}
           </PanelSection>
         )}

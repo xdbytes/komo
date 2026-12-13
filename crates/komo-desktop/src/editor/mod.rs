@@ -41,7 +41,9 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use komo_core::composition::{AspectPreset, Composition};
-use komo_core::edit::{self, BorderStyle, EditState, FileError, PaperBorderTone};
+use komo_core::edit::{
+    self, BorderStyle, DateStamp, DateStampMode, EditState, FileError, PaperBorderTone,
+};
 use komo_core::export_encode::ExportSpace;
 use komo_core::film::{
     BwFilter, DirectScanProfile, FilmLibrary, Frame, PrintSurface, StockKind, is_direct_scan_id,
@@ -2559,7 +2561,9 @@ impl Editor {
             InspectorTab::Adjust => self.adjust_tab_modified(),
             InspectorTab::Curve => self.curve_section_modified(),
             InspectorTab::Print => self.print_section_modified(),
-            InspectorTab::Border => self.border_section_modified(),
+            InspectorTab::Border => {
+                self.border_section_modified() || self.date_stamp_section_modified()
+            }
         }
     }
 
@@ -2744,6 +2748,41 @@ impl Editor {
         };
         let mut state = document.state().clone();
         state.border.inner_black = inner_black;
+        self.commit(state, window, cx);
+    }
+
+    fn date_stamp_section_modified(&self) -> bool {
+        self.document
+            .as_ref()
+            .is_some_and(|doc| !doc.state().date_stamp.is_default())
+    }
+
+    fn reset_date_stamp_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.document else {
+            return;
+        };
+        if doc.state().date_stamp.is_default() {
+            return;
+        }
+        let mut state = doc.state().clone();
+        state.date_stamp = DateStamp::default();
+        self.commit(state, window, cx);
+    }
+
+    fn on_date_stamp_mode(
+        &mut self,
+        mode: DateStampMode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        if document.state().date_stamp.mode == mode {
+            return;
+        }
+        let mut state = document.state().clone();
+        state.date_stamp.mode = mode;
         self.commit(state, window, cx);
     }
 
@@ -5403,7 +5442,9 @@ impl Editor {
                 body = body.child(print_section);
             }
             InspectorTab::Border => {
-                body = body.child(self.render_border_section(cx));
+                body = body
+                    .child(self.render_border_section(cx))
+                    .child(self.render_date_stamp_section(cx));
             }
         }
 
@@ -6413,6 +6454,133 @@ impl Editor {
         }
     }
 
+    /// 胶片日期印记分组（CAM-04 / D-48）：3 档模式开关 + 深炭暗房预览槽 + 缺失 EXIF 时间清晰提示。
+    fn render_date_stamp_section(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = StudioTokens::of(cx);
+        let mono_font = cx.theme().mono_font_family.clone();
+        let disabled = self.document.is_none();
+        let mode = self
+            .document
+            .as_ref()
+            .map(|doc| doc.state().date_stamp.mode)
+            .unwrap_or_default();
+        let capture_time = self.document.as_ref().and_then(Document::capture_time);
+        let modified = mode != DateStampMode::Off;
+
+        let mode_idx = DateStampMode::ALL
+            .iter()
+            .position(|m| *m == mode)
+            .unwrap_or(0);
+        let mode_switch = DateStampMode::ALL.iter().fold(
+            PillSwitch::new("date-stamp-mode", mode_idx, t!("inspector.date_stamp_mode")),
+            |switch, m| {
+                let (label, desc) = date_stamp_mode_text(*m);
+                switch.option(label, desc)
+            },
+        );
+        let mode_row = self.render_switch_row(
+            SwitchRow {
+                id: "date-stamp-mode-label",
+                label: t!("inspector.date_stamp_mode").into(),
+                tooltip: t!("inspector.date_stamp_mode_tooltip").into(),
+                value: date_stamp_mode_text(mode).0,
+                modified,
+            },
+            mode_switch,
+            |editor, index, window, cx| {
+                editor.on_date_stamp_mode(DateStampMode::ALL[index], window, cx)
+            },
+            |editor, window, cx| editor.on_date_stamp_mode(DateStampMode::Off, window, cx),
+            cx,
+        );
+
+        let mut section = PanelSection::new(t!("inspector.date_stamp"));
+        if self.date_stamp_section_modified() {
+            section = section.trailing(
+                Button::new("reset-date-stamp-section")
+                    .ghost()
+                    .xsmall()
+                    .compact()
+                    .icon(studio_icon(LucideIcon::RotateCcw).size(px(11.0)))
+                    .accessibility_label(t!("command.reset_section"))
+                    .tooltip(t!("command.reset_section"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.reset_date_stamp_section(window, cx);
+                    })),
+            );
+        }
+
+        // 深炭光学凹槽印记预览条：有拍摄时间时展示本张照片实际将印出的字符串；关闭态以低调预览帮用户直观理解样式。
+        let preview_sample: SharedString = match capture_time {
+            Some(dt) => {
+                let preview_mode = match mode {
+                    DateStampMode::Off => DateStampMode::Date,
+                    active => active,
+                };
+                dt.format_stamp(preview_mode).unwrap_or_default().into()
+            }
+            None => match mode {
+                DateStampMode::DateTime => "12 13 16:28".into(),
+                DateStampMode::Off | DateStampMode::Date => "'26 12 13".into(),
+            },
+        };
+        let stamp_active = !disabled && modified && capture_time.is_some();
+        let stamp_text_color = if stamp_active {
+            tokens.lens_orange
+        } else {
+            tokens.hud_overlay_text.opacity(0.38)
+        };
+
+        let preview_slot = h_flex()
+            .w_full()
+            .h(px(34.0))
+            .px_2p5()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .rounded(tokens.control_radius)
+            .bg(tokens.bezel_bg)
+            .border_1()
+            .border_color(if stamp_active {
+                tokens.hairline_border_active
+            } else {
+                tokens.hairline_border
+            })
+            .when(disabled, |el| el.opacity(0.5))
+            .child(
+                div()
+                    .text_size(px(10.5))
+                    .text_color(tokens.hud_overlay_text.opacity(0.60))
+                    .child(t!("inspector.date_stamp_preview")),
+            )
+            .child(
+                div()
+                    .font_family(mono_font)
+                    .font_semibold()
+                    .text_size(px(13.0))
+                    .text_color(stamp_text_color)
+                    .child(preview_sample),
+            );
+
+        let show_missing_notice = !disabled && capture_time.is_none();
+        let missing_notice = div()
+            .w_full()
+            .px_2()
+            .py_1p5()
+            .rounded(tokens.control_radius)
+            .bg(tokens.notice_bg)
+            .border_1()
+            .border_color(tokens.notice_border)
+            .text_size(px(11.0))
+            .text_color(tokens.notice_fg)
+            .child(t!("inspector.date_stamp_missing_time"));
+
+        section
+            .child(mode_row)
+            .child(preview_slot)
+            .when(show_missing_notice, |sec| sec.child(missing_notice))
+    }
+
     /// 底部照片条面板（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + CNC 竖缝 + 右横向异步缩略图条。
     fn render_filmstrip_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -6936,6 +7104,23 @@ fn print_surface_text(surface: PrintSurface) -> (SharedString, SharedString) {
         ),
     };
     (label.into(), description.into())
+}
+
+fn date_stamp_mode_text(mode: DateStampMode) -> (SharedString, SharedString) {
+    match mode {
+        DateStampMode::Off => (
+            t!("inspector.date_stamp_off").into(),
+            t!("inspector.date_stamp_off_desc").into(),
+        ),
+        DateStampMode::Date => (
+            t!("inspector.date_stamp_date").into(),
+            t!("inspector.date_stamp_date_desc").into(),
+        ),
+        DateStampMode::DateTime => (
+            t!("inspector.date_stamp_date_time").into(),
+            t!("inspector.date_stamp_date_time_desc").into(),
+        ),
+    }
 }
 
 fn border_style_text(style: BorderStyle) -> (SharedString, SharedString) {

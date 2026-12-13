@@ -241,6 +241,30 @@ export const PAPER_BORDER_TONE_OPTIONS: readonly PaperBorderToneMeta[] = [
   },
 ];
 
+export interface DateStampModeMeta {
+  id: EditState['date_stamp']['mode'];
+  shortLabel: (t: TranslateFn) => string;
+  description: (t: TranslateFn) => string;
+}
+
+export const DATE_STAMP_MODE_OPTIONS: readonly DateStampModeMeta[] = [
+  {
+    id: 'off',
+    shortLabel: (t) => t('inspector.date_stamp_off'),
+    description: (t) => t('inspector.date_stamp_off_desc'),
+  },
+  {
+    id: 'date',
+    shortLabel: (t) => t('inspector.date_stamp_date'),
+    description: (t) => t('inspector.date_stamp_date_desc'),
+  },
+  {
+    id: 'date_time',
+    shortLabel: (t) => t('inspector.date_stamp_date_time'),
+    description: (t) => t('inspector.date_stamp_date_time_desc'),
+  },
+];
+
 /** 当前边框样式是否支持调节宽度倍率（三款片边按标准机械尺寸固定，不提供宽度滑块）。 */
 export function borderSupportsWidth(style: EditState['border']['style']): boolean {
   return style === 'carrier' || style === 'paper' || style === 'slide';

@@ -988,6 +988,7 @@ impl Scheduler {
                 .record(gpu, &params, &mut encoder, &cached)
                 .clone();
             if let Some(tail) = &mut self.tail
+                && job.phase == Phase::Settled
                 && (job.state.border.style != BorderStyle::None
                     || job.state.date_stamp.mode.is_enabled())
             {
@@ -1066,6 +1067,7 @@ impl Scheduler {
                 &composed_out,
             );
             if let Some(tail) = &mut self.tail
+                && job.phase == Phase::Settled
                 && (job.state.border.style != BorderStyle::None
                     || job.state.date_stamp.mode.is_enabled())
             {

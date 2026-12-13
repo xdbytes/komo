@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use komo_core::border;
 use komo_core::chain::{self, EXPORT_TILE_SIZE};
 use komo_core::composition::Composition;
+use komo_core::date_stamp::{CaptureDateTime, DateStampMode};
 use komo_core::display_encode::{ChannelOrder, DisplaySpace};
 use komo_core::edit::{self, BorderStyle, EditState, History, NEGATIVE_EXPOSURE};
 use komo_core::export_encode::ExportSpace;
@@ -37,7 +38,14 @@ use crate::protocol::{
 };
 use crate::viewport::{ViewTransform, fit_scale, full_view_blit, full_view_display, visible_rects};
 
-type RenderViewOutput = (wgpu::Texture, BlitRect, u32, u32, Option<[u32; 4]>);
+type RenderViewOutput = (
+    wgpu::Texture,
+    BlitRect,
+    u32,
+    u32,
+    Option<[u32; 4]>,
+    Option<[u32; 4]>,
+);
 
 const AUTO_EXPOSURE_MAX_SIDE: u32 = 512;
 
@@ -273,6 +281,8 @@ struct LoadedPhoto {
     is_embedded_preview: bool,
     /// 基于原图尺寸与像素均匀抽样的跨端确定性 32 位指纹（用于边框帧号与毛边）。
     fingerprint: u32,
+    /// 经共享引擎校验的真实拍摄当地墙钟时间（供日期印记使用）。
+    capture_time: Option<CaptureDateTime>,
 }
 
 /// 最近一次上屏用的结果纹理与落位（换图淡入时据此拍快照）。
@@ -1026,6 +1036,10 @@ impl WebEngine {
         let t2 = performance_now();
 
         let summary = photo_exif::format_shooting_summary(&decoded.exif);
+        let capture_time = CaptureDateTime::from_exif_fields(
+            decoded.exif.date_time_original.as_deref(),
+            decoded.exif.offset_time_original.as_deref(),
+        );
         let meta = PhotoMetaDto {
             width: decoded.size.width,
             height: decoded.size.height,
@@ -1036,6 +1050,10 @@ impl WebEngine {
             camera_name: None,
             shooting_summary: summary,
             exif: decoded.exif.clone(),
+            date_stamp_date_preview: capture_time
+                .and_then(|dt| dt.format_stamp(DateStampMode::Date)),
+            date_stamp_date_time_preview: capture_time
+                .and_then(|dt| dt.format_stamp(DateStampMode::DateTime)),
             decode_ms: t1 - t0,
             upload_ms: t2 - t1,
             recovered_pixels: 0,
@@ -1050,6 +1068,7 @@ impl WebEngine {
             exif: decoded.exif,
             is_embedded_preview: false,
             fingerprint,
+            capture_time,
         });
 
         serde_json::to_string(&meta)
@@ -1082,6 +1101,10 @@ impl WebEngine {
 
         let (exif, _) = photo_exif::parse_exif_tiff(raw_bytes);
         let summary = photo_exif::format_shooting_summary(&exif);
+        let capture_time = CaptureDateTime::from_exif_fields(
+            exif.date_time_original.as_deref(),
+            exif.offset_time_original.as_deref(),
+        );
         let meta = PhotoMetaDto {
             width: w,
             height: h,
@@ -1092,6 +1115,10 @@ impl WebEngine {
             camera_name: None,
             shooting_summary: summary,
             exif: exif.clone(),
+            date_stamp_date_preview: capture_time
+                .and_then(|dt| dt.format_stamp(DateStampMode::Date)),
+            date_stamp_date_time_preview: capture_time
+                .and_then(|dt| dt.format_stamp(DateStampMode::DateTime)),
             decode_ms: t1 - t0,
             upload_ms: t2 - t1,
             recovered_pixels: 0,
@@ -1106,6 +1133,7 @@ impl WebEngine {
             exif,
             is_embedded_preview: true,
             fingerprint,
+            capture_time,
         });
 
         let json = serde_json::to_string(&meta)
@@ -1250,6 +1278,10 @@ impl WebEngine {
             ColorSource::Camera
         };
         let summary = photo_exif::format_shooting_summary(&incoming.exif);
+        let capture_time = CaptureDateTime::from_exif_fields(
+            incoming.exif.date_time_original.as_deref(),
+            incoming.exif.offset_time_original.as_deref(),
+        );
         let camera_name = (!incoming.camera_name.is_empty()).then_some(incoming.camera_name);
         let meta = PhotoMetaDto {
             width: incoming.width,
@@ -1261,6 +1293,10 @@ impl WebEngine {
             camera_name,
             shooting_summary: summary,
             exif: incoming.exif.clone(),
+            date_stamp_date_preview: capture_time
+                .and_then(|dt| dt.format_stamp(DateStampMode::Date)),
+            date_stamp_date_time_preview: capture_time
+                .and_then(|dt| dt.format_stamp(DateStampMode::DateTime)),
             decode_ms: 0.0,
             upload_ms: pending.upload_ms,
             recovered_pixels: recovered_pixels.max(0.0) as u64,
@@ -1280,6 +1316,7 @@ impl WebEngine {
             exif: incoming.exif,
             is_embedded_preview: false,
             fingerprint,
+            capture_time,
         });
 
         serde_json::to_string(&meta)
@@ -1449,6 +1486,7 @@ impl WebEngine {
         self.scheduler
             .set_photo(gpu, loaded.texture.clone(), &loaded.color_space);
         self.scheduler.set_photo_seed(loaded.fingerprint);
+        self.scheduler.set_capture_time(loaded.capture_time);
         self.photo = Some(loaded);
         self.photo_gen = self.photo_gen.wrapping_add(1);
     }
@@ -1620,34 +1658,35 @@ impl WebEngine {
 
         let t0 = performance_now();
         self.crop_frame = None;
-        let (out_texture, blit_rect, render_w, render_h, hist_rect) = if compare_original {
-            self.full_frame = None;
-            let Some(res) = self.render_original_texture(
-                &photo_color_space,
-                canvas_photo_size,
-                canvas_w,
-                canvas_h,
-                view,
-            ) else {
-                return Ok(r#"{"rendered":false}"#.to_string());
+        let (out_texture, blit_rect, render_w, render_h, hist_rect, hist_exclude) =
+            if compare_original {
+                self.full_frame = None;
+                let Some(res) = self.render_original_texture(
+                    &photo_color_space,
+                    canvas_photo_size,
+                    canvas_w,
+                    canvas_h,
+                    view,
+                ) else {
+                    return Ok(r#"{"rendered":false}"#.to_string());
+                };
+                res
+            } else if view.scale >= REGION_RENDER_THRESHOLD {
+                self.full_frame = None;
+                let Some(res) =
+                    self.render_region_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
+                else {
+                    return Ok(r#"{"rendered":false}"#.to_string());
+                };
+                res
+            } else {
+                let Some(res) =
+                    self.render_full_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
+                else {
+                    return Ok(r#"{"rendered":false}"#.to_string());
+                };
+                res
             };
-            res
-        } else if view.scale >= REGION_RENDER_THRESHOLD {
-            self.full_frame = None;
-            let Some(res) =
-                self.render_region_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
-            else {
-                return Ok(r#"{"rendered":false}"#.to_string());
-            };
-            res
-        } else {
-            let Some(res) =
-                self.render_full_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
-            else {
-                return Ok(r#"{"rendered":false}"#.to_string());
-            };
-            res
-        };
 
         let Some(frame) = self.acquire_surface_frame()? else {
             return Ok(r#"{"rendered":false}"#.to_string());
@@ -1700,12 +1739,13 @@ impl WebEngine {
                     device: &self.device,
                     queue: &self.queue,
                 };
-                self.histogram.record_in_rect(
+                self.histogram.record_in_rect_excluding(
                     gpu,
                     &mut encoder,
                     &out_texture,
                     ChannelOrder::Rgba,
                     hist_rect,
+                    hist_exclude,
                 );
                 encoder.copy_buffer_to_buffer(
                     self.histogram.output_buffer(),
@@ -1979,7 +2019,7 @@ impl WebEngine {
         };
         let rw = rendered.texture.width();
         let rh = rendered.texture.height();
-        Some((rendered.texture, rect, rw, rh, None))
+        Some((rendered.texture, rect, rw, rh, None, None))
     }
 
     /// 倍率 `< REGION_RENDER_THRESHOLD`：渲染整幅（照片整张在画布内时按实际显示尺寸，否则按适应画布的尺寸，
@@ -2007,10 +2047,10 @@ impl WebEngine {
                     f.display == display && f.phase == Phase::Settled
                 }
         });
-        let (texture, image_rect) = if reusable {
+        let (texture, image_rect, date_stamp_rect) = if reusable {
             self.full_frame
                 .as_ref()
-                .map(|f| (f.texture.clone(), f.image_rect))?
+                .map(|f| (f.texture.clone(), f.image_rect, f.date_stamp_rect))?
         } else {
             self.full_frame = None;
             let seq = self.clock.issue();
@@ -2034,9 +2074,14 @@ impl WebEngine {
                 display,
                 phase,
                 image_rect: rendered.image_rect,
+                date_stamp_rect: rendered.date_stamp_rect,
                 texture: rendered.texture.clone(),
             });
-            (rendered.texture, rendered.image_rect)
+            (
+                rendered.texture,
+                rendered.image_rect,
+                rendered.date_stamp_rect,
+            )
         };
 
         // 纹理就是实际显示尺寸时照片起点对齐物理像素（见 `full_view_blit`）。
@@ -2051,7 +2096,7 @@ impl WebEngine {
         };
         let rw = texture.width();
         let rh = texture.height();
-        Some((texture, rect, rw, rh, Some(image_rect)))
+        Some((texture, rect, rw, rh, Some(image_rect), date_stamp_rect))
     }
 
     /// 跳过胶片模拟链路，经引擎 `Scheduler::render_original` 原位切回匹配曝光原图（保留边框不动）。
@@ -2102,7 +2147,7 @@ impl WebEngine {
             };
             let rw = rendered.texture.width();
             let rh = rendered.texture.height();
-            return Some((rendered.texture, rect, rw, rh, None));
+            return Some((rendered.texture, rect, rw, rh, None, None));
         }
 
         let (display, actual_size) =
@@ -2129,7 +2174,14 @@ impl WebEngine {
         };
         let rw = rendered.texture.width();
         let rh = rendered.texture.height();
-        Some((rendered.texture, rect, rw, rh, Some(rendered.image_rect)))
+        Some((
+            rendered.texture,
+            rect,
+            rw,
+            rh,
+            Some(rendered.image_rect),
+            None,
+        ))
     }
 
     // -----------------------------------------------------------------------
@@ -2358,6 +2410,7 @@ impl WebEngine {
         };
         scheduler.set_photo(gpu, photo.texture.clone(), &photo.color_space);
         scheduler.set_photo_seed(photo.fingerprint);
+        scheduler.set_capture_time(photo.capture_time);
 
         let pixel_count = (full_size.width as usize) * (full_size.height as usize);
         let (rgb8, rgb16) = match format {
@@ -2464,6 +2517,7 @@ struct FullFrame {
     display: Size,
     phase: Phase,
     image_rect: [u32; 4],
+    date_stamp_rect: Option<[u32; 4]>,
     texture: wgpu::Texture,
 }
 

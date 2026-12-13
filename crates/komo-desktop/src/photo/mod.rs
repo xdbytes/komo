@@ -14,6 +14,7 @@ use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use komo_core::border;
+use komo_core::date_stamp::CaptureDateTime;
 use komo_core::input_transform::{CameraColorError, IccError, SourceColorSpace};
 use komo_core::pipeline::Size;
 use komo_photo::{DecodedPhoto, PhotoError};
@@ -52,6 +53,14 @@ fn sniff_header(path: &Path) -> io::Result<([u8; 64], usize)> {
 }
 
 impl Photo {
+    /// 提取经校验的照片原始拍摄当地墙钟时间（仅认 EXIF `DateTimeOriginal`，绝不回退到文件修改时间或系统时钟）。
+    pub fn capture_time(&self) -> Option<CaptureDateTime> {
+        CaptureDateTime::from_exif_fields(
+            self.exif.date_time_original.as_deref(),
+            self.exif.offset_time_original.as_deref(),
+        )
+    }
+
     /// 打开一张照片：DNG、7 品牌 RAW（含富士 X-Trans/RAF）、16/8 位 TIFF、JPEG、PNG，以及 macOS 原生 `.heic`/`.heif`。
     /// `max_dimension` 是 GPU 纹理宽高的上限（`max_texture_dimension_2d`）。
     pub fn open(path: &Path, max_dimension: u32) -> Result<Self, ImportError> {

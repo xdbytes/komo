@@ -1383,6 +1383,27 @@ export function App() {
     });
   }, [commitState]);
 
+  const handleDateStampModeChange = useCallback(
+    (mode: EditState['date_stamp']['mode']) => {
+      const cur = liveStateRef.current;
+      if (!cur || cur.date_stamp?.mode === mode) return;
+      void commitState({
+        ...cur,
+        date_stamp: { mode },
+      });
+    },
+    [commitState],
+  );
+
+  const handleResetDateStampSection = useCallback(() => {
+    const cur = liveStateRef.current;
+    if (!cur || cur.date_stamp?.mode === 'off') return;
+    void commitState({
+      ...cur,
+      date_stamp: { ...DEFAULT_EDIT_STATE.date_stamp },
+    });
+  }, [commitState]);
+
   // ── 撤销 / 重做 / 拷贝 / 粘贴（保留测光、曝光与构图）/ 全部复位 ──
   const handleUndo = useCallback(async () => {
     const eng = engineRef.current;
@@ -2765,6 +2786,9 @@ export function App() {
                 onBorderStyleChange={handleBorderStyleChange}
                 onBorderPaperToneChange={handleBorderPaperToneChange}
                 onBorderInnerBlackChange={handleBorderInnerBlackChange}
+                onDateStampModeChange={handleDateStampModeChange}
+                dateStampDatePreview={photoMeta?.dateStampDatePreview}
+                dateStampDateTimePreview={photoMeta?.dateStampDateTimePreview}
                 onCopySettings={() => void handleCopySettings()}
                 onPasteSettings={() => void handlePasteSettings()}
                 onResetAll={() => void handleResetAll()}
@@ -2774,6 +2798,7 @@ export function App() {
                 onResetCurveSection={handleResetCurveSection}
                 onResetPrintSection={handleResetPrintSection}
                 onResetBorderSection={handleResetBorderSection}
+                onResetDateStampSection={handleResetDateStampSection}
                 cropMode={Boolean(cropSession)}
                 photoSize={photoMeta ? { width: photoMeta.width, height: photoMeta.height } : null}
                 cropDraft={cropSession?.draft.composition ?? null}

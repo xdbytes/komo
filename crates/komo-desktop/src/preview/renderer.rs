@@ -378,6 +378,7 @@ impl PreviewChain {
         self.scheduler
             .set_photo(handles(gpu), texture, &photo.color_space);
         self.scheduler.set_photo_seed(photo.fingerprint);
+        self.scheduler.set_capture_time(photo.capture_time());
         self.photo = Some(photo_id);
         log::info!(
             "照片 {} 已上传：{}×{}，用时 {:.0} ms",
@@ -467,6 +468,7 @@ impl PreviewChain {
                 &rendered.texture,
                 slot,
                 Some(rendered.image_rect),
+                rendered.date_stamp_rect,
             );
         }
         let readback_index = gpu.queue.submit([encoder.finish()]);
@@ -594,7 +596,7 @@ impl HistogramReadback {
         old.destroy();
     }
 
-    /// 录制统计 `texture`（可选限定有效照片区域 `rect`）并拷进第 `slot` 块读回缓冲的命令。
+    /// 录制统计 `texture`（可选限定有效照片区域 `rect` 与排除区域 `exclude`）并拷进第 `slot` 块读回缓冲的命令。
     fn encode(
         &self,
         gpu: &GpuContext,
@@ -602,9 +604,16 @@ impl HistogramReadback {
         texture: &wgpu::Texture,
         slot: usize,
         rect: Option<[u32; 4]>,
+        exclude: Option<[u32; 4]>,
     ) {
-        self.histogram
-            .record_in_rect(handles(gpu), encoder, texture, ChannelOrder::Bgra, rect);
+        self.histogram.record_in_rect_excluding(
+            handles(gpu),
+            encoder,
+            texture,
+            ChannelOrder::Bgra,
+            rect,
+            exclude,
+        );
         encoder.copy_buffer_to_buffer(
             self.histogram.output_buffer(),
             0,

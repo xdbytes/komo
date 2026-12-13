@@ -963,3 +963,212 @@ fn render_visual_inspection_sheet() {
     writer.write_image_data(&canvas).unwrap();
     println!("视觉验收拼版图已写出：{}", out_path.display());
 }
+
+/// 性能对照基准（需 --release 与真实 Metal GPU）：
+/// 对比关闭、经典日期、日期+时间在 2560×1600 预览与 12/24/48 MP 分块导出下的真实耗时。
+#[test]
+#[ignore = "性能测量，使用 --release --ignored --nocapture 运行"]
+fn bench_date_stamp_preview_and_export() {
+    let Some(test_gpu) = gpu::gpu() else {
+        return;
+    };
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    use crate::chain::{self, EXPORT_TILE_SIZE};
+    use crate::display_encode::{ChannelOrder, DisplaySpace};
+    use crate::edit::{DateStamp, EditState};
+    use crate::export_encode::{ExportBitDepth, ExportSpace};
+    use crate::film::{FilmLibrary, FilmStock};
+    use crate::input_transform::SourceColorSpace;
+    use crate::schedule::{Phase, RenderRequest, RequestClock};
+
+    let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
+    let mut stocks = Vec::new();
+    for id in ["kodak-portra-400", "kodak-supra-endura"] {
+        let text = std::fs::read_to_string(data_dir.join(format!("{id}.toml"))).unwrap();
+        stocks.push(FilmStock::from_toml(&text).unwrap());
+    }
+    let library = Arc::new(FilmLibrary::new(stocks).unwrap());
+    let g = Gpu {
+        device: &test_gpu.device,
+        queue: &test_gpu.queue,
+    };
+    let clock = RequestClock::new();
+    let dt = CaptureDateTime::new(2026, 12, 13, 16, 28, 9).unwrap();
+
+    // 1. 2560×1600 预览帧时对比（命中负片缓存拖印放曝光 + 切换日期印记模式命中 FilmedFrameCache）
+    let prev_src = Size::new(3840, 2400);
+    let prev_pixels = vec![64u8; prev_src.pixels() as usize * 4];
+    let prev_tex = test_gpu.upload_texture(
+        wgpu::TextureFormat::Rgba8Uint,
+        prev_src.width,
+        prev_src.height,
+        &prev_pixels,
+    );
+    let mut sched = chain::scheduler(
+        &test_gpu.device,
+        library.clone(),
+        DisplaySpace::DisplayP3,
+        ChannelOrder::Bgra,
+    );
+    sched.set_photo(g, prev_tex, &SourceColorSpace::srgb());
+    sched.set_capture_time(Some(dt));
+
+    let measure_preview =
+        |sched: &mut crate::schedule::Scheduler, mode: DateStampMode| -> (f64, f64) {
+            let mut st = EditState {
+                date_stamp: DateStamp { mode },
+                ..Default::default()
+            };
+            // 预热
+            for _ in 0..3 {
+                let r = sched
+                    .render(
+                        g,
+                        RenderRequest {
+                            seq: clock.issue(),
+                            phase: Phase::Settled,
+                            state: st.clone(),
+                            display: Size::new(2560, 1600),
+                        },
+                        &clock,
+                    )
+                    .unwrap();
+                let _ = test_gpu.device.poll(wgpu::PollType::Wait {
+                    submission_index: Some(r.submission),
+                    timeout: None,
+                });
+            }
+            let mut times = Vec::with_capacity(20);
+            for i in 0..20 {
+                st.print.exposure = -0.5 + 0.05 * f64::from(i);
+                let t0 = Instant::now();
+                let r = sched
+                    .render(
+                        g,
+                        RenderRequest {
+                            seq: clock.issue(),
+                            phase: Phase::Interactive,
+                            state: st.clone(),
+                            display: Size::new(2560, 1600),
+                        },
+                        &clock,
+                    )
+                    .unwrap();
+                let _ = test_gpu.device.poll(wgpu::PollType::Wait {
+                    submission_index: Some(r.submission),
+                    timeout: None,
+                });
+                times.push(t0.elapsed().as_secs_f64() * 1e3);
+            }
+            times.sort_by(|a, b| a.total_cmp(b));
+            (times[times.len() / 2], times[(times.len() * 95) / 100])
+        };
+
+    let (off_p50, off_p95) = measure_preview(&mut sched, DateStampMode::Off);
+    let (date_p50, date_p95) = measure_preview(&mut sched, DateStampMode::Date);
+    let (dt_p50, dt_p95) = measure_preview(&mut sched, DateStampMode::DateTime);
+    println!(
+        "2560×1600 预览（拖印放曝光）: Off p50={off_p50:.2}ms p95={off_p95:.2}ms | Date p50={date_p50:.2}ms p95={date_p95:.2}ms | DateTime p50={dt_p50:.2}ms p95={dt_p95:.2}ms"
+    );
+
+    // 切换日期模式命中 FilmedFrameCache
+    let mut toggle_times = Vec::with_capacity(12);
+    for i in 0..12 {
+        let mode = if i % 2 == 0 {
+            DateStampMode::Date
+        } else {
+            DateStampMode::DateTime
+        };
+        let st = EditState {
+            date_stamp: DateStamp { mode },
+            ..Default::default()
+        };
+        let t0 = Instant::now();
+        let r = sched
+            .render(
+                g,
+                RenderRequest {
+                    seq: clock.issue(),
+                    phase: Phase::Settled,
+                    state: st,
+                    display: Size::new(2560, 1600),
+                },
+                &clock,
+            )
+            .unwrap();
+        let _ = test_gpu.device.poll(wgpu::PollType::Wait {
+            submission_index: Some(r.submission),
+            timeout: None,
+        });
+        toggle_times.push(t0.elapsed().as_secs_f64() * 1e3);
+    }
+    toggle_times.sort_by(|a, b| a.total_cmp(b));
+    println!(
+        "2560×1600 切换日期模式（命中 FilmedFrameCache）: p50={:.2}ms p95={:.2}ms",
+        toggle_times[toggle_times.len() / 2],
+        toggle_times[(toggle_times.len() * 95) / 100]
+    );
+
+    // 2. 12 MP / 24 MP / 48 MP 全分辨率分块导出对比（Off vs DateTime）
+    for (label, size) in [
+        ("12MP", Size::new(4000, 3000)),
+        ("24MP", Size::new(6000, 4000)),
+        ("48MP", Size::new(8064, 6048)),
+    ] {
+        let pixels = vec![80u8; size.pixels() as usize * 4];
+        let tex = test_gpu.upload_texture(
+            wgpu::TextureFormat::Rgba8Uint,
+            size.width,
+            size.height,
+            &pixels,
+        );
+        let mut exp = chain::export_scheduler(
+            &test_gpu.device,
+            library.clone(),
+            ExportSpace::DisplayP3,
+            ExportBitDepth::Bit8,
+        );
+        exp.set_photo(g, tex, &SourceColorSpace::srgb());
+        exp.set_capture_time(Some(dt));
+
+        let run_export = |exp: &mut crate::schedule::Scheduler, mode: DateStampMode| -> f64 {
+            let st = EditState {
+                date_stamp: DateStamp { mode },
+                ..Default::default()
+            };
+            let t0 = Instant::now();
+            let mut last_sub = None;
+            let ok = exp.render_tiled(
+                g,
+                clock.issue(),
+                &st,
+                size,
+                EXPORT_TILE_SIZE,
+                &clock,
+                |tile| {
+                    last_sub = Some(tile.submission.clone());
+                },
+            );
+            assert!(ok);
+            if let Some(sub) = last_sub {
+                let _ = test_gpu.device.poll(wgpu::PollType::Wait {
+                    submission_index: Some(sub),
+                    timeout: None,
+                });
+            }
+            t0.elapsed().as_secs_f64() * 1e3
+        };
+        // 预热一次
+        let _ = run_export(&mut exp, DateStampMode::Off);
+        let ms_off = run_export(&mut exp, DateStampMode::Off);
+        let ms_on = run_export(&mut exp, DateStampMode::DateTime);
+        println!(
+            "{label} ({}×{}) 分块导出 (tile=1024): Off={ms_off:.1}ms | DateTime={ms_on:.1}ms (Δ={:+.1}ms)",
+            size.width,
+            size.height,
+            ms_on - ms_off
+        );
+    }
+}

@@ -82,6 +82,9 @@ export const DEFAULT_EDIT_STATE: EditState = {
     inner_black: true,
   },
   composition: cloneComposition(),
+  date_stamp: {
+    mode: 'off',
+  },
 };
 
 export function cloneDefaultEditState(): EditState {
@@ -92,6 +95,7 @@ export function cloneDefaultEditState(): EditState {
     print: { ...DEFAULT_EDIT_STATE.print },
     border: { ...DEFAULT_EDIT_STATE.border },
     composition: cloneComposition(),
+    date_stamp: { ...DEFAULT_EDIT_STATE.date_stamp },
   };
 }
 

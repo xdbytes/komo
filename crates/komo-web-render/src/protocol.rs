@@ -162,6 +162,10 @@ pub struct PhotoMetaDto {
     pub camera_name: Option<String>,
     pub shooting_summary: Option<String>,
     pub exif: ExifData,
+    /// 经共享引擎校验并按经典日期模式格式化的预览文本（无有效拍摄时间时为 `None`）。
+    pub date_stamp_date_preview: Option<String>,
+    /// 经共享引擎校验并按日期+时间模式格式化的预览文本（无有效拍摄时间时为 `None`）。
+    pub date_stamp_date_time_preview: Option<String>,
     pub decode_ms: f64,
     pub upload_ms: f64,
     pub recovered_pixels: u64,

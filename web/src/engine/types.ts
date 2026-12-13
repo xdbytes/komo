@@ -100,6 +100,8 @@ export type BorderStyle =
 
 export type PaperBorderTone = 'warm_white' | 'white' | 'black';
 
+export type DateStampMode = 'off' | 'date' | 'date_time';
+
 export type CurveChannel = 'rgb' | 'r' | 'g' | 'b';
 
 /** 曲线控制点 `[x, y]`（感知域 `[0, 1]`）。 */
@@ -210,6 +212,9 @@ export interface EditState {
     inner_black: boolean;
   };
   composition: Composition;
+  date_stamp: {
+    mode: DateStampMode;
+  };
 }
 
 export interface HistorySnapshot {
@@ -268,6 +273,10 @@ export interface PhotoMeta {
   cameraName: string | null;
   shootingSummary: string | null;
   exif: ExifData;
+  /** 经共享引擎校验并按经典日期模式格式化的预览文本（无有效拍摄时间时为 null）。 */
+  dateStampDatePreview?: string | null;
+  /** 经共享引擎校验并按日期+时间模式格式化的预览文本（无有效拍摄时间时为 null）。 */
+  dateStampDateTimePreview?: string | null;
   decodeMs: number;
   uploadMs: number;
   recoveredPixels: number;

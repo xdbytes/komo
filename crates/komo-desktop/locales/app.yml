@@ -1464,6 +1464,94 @@ inspector:
     de: "An"
     es: "Sí"
     ja: "オン"
+  date_stamp:
+    zh-CN: 日期印记
+    en: Date Stamp
+    ko: 날짜 각인
+    ru: Штамп даты
+    de: Datumsstempel
+    es: Sello de fecha
+    ja: 日付写し込み
+  date_stamp_mode:
+    zh-CN: 模式
+    en: Mode
+    ko: 모드
+    ru: Режим
+    de: Modus
+    es: Modo
+    ja: モード
+  date_stamp_mode_tooltip:
+    zh-CN: 模拟传统胶片相机在有效画面右下角留下的橙红色电子日期曝光印记，严格采用照片记录的原始拍摄当地时间。双击关闭。
+    en: Simulates the classic orange-red quartz date imprint in the lower-right corner of the effective frame using the photo's original local capture time. Double-click to turn off.
+    ko: 유효 화면 우측 하단에 클래식 필름 카메라의 주황빛 전자 날짜 각인을 시뮬레이션하며 사진의 원본 촬영 현지 시간을 그대로 사용합니다. 더블 클릭하여 끄기.
+    ru: Имитирует классический оранжево-красный кварцевый штамп даты в правом нижнем углу эффективного кадра по исходному местному времени съёмки. Двойной клик выключает.
+    de: Simuliert den klassischen orangeroten Quarz-Datumsstempel rechts unten im effektiven Bildbereich anhand der ursprünglichen lokalen Aufnahmezeit. Doppelklick zum Deaktivieren.
+    es: Simula el clásico sello de fecha de cuarzo rojo-naranja en la esquina inferior derecha del encuadre efectivo usando la hora local original de captura. Doble clic para desactivar.
+    ja: 有効画面の右下にクラシックフィルムカメラのオレンジ赤クォーツ日付写し込みを再現します。写真に記録された撮影地の元の日時をそのまま使用します。ダブルクリックでオフ。
+  date_stamp_off:
+    zh-CN: 关闭
+    en: "Off"
+    ko: 끔
+    ru: Выкл
+    de: Aus
+    es: Desactivado
+    ja: オフ
+  date_stamp_off_desc:
+    zh-CN: 不在画面上叠加日期印记
+    en: Do not imprint a date stamp on the photo
+    ko: 사진에 날짜 각인을 표시하지 않습니다
+    ru: Не наносить штамп даты на снимок
+    de: Keinen Datumsstempel einbelichten
+    es: No estampar la fecha en la foto
+    ja: 写真に日付を写し込みません
+  date_stamp_date:
+    zh-CN: 经典日期
+    en: Classic Date
+    ko: 클래식 날짜
+    ru: Дата
+    de: Datum
+    es: Fecha
+    ja: 日付
+  date_stamp_date_desc:
+    zh-CN: 经典两位年、月、日格式，如 '26 12 13
+    en: Classic two-digit year, month, and day, e.g. '26 12 13
+    ko: "클래식 2자리 연·월·일 형식(예: '26 12 13)"
+    ru: "Классический формат год, месяц и день, напр. '26 12 13"
+    de: "Klassisches Format Jahr, Monat und Tag, z. B. '26 12 13"
+    es: "Formato clásico de año, mes y día, p. ej. '26 12 13"
+    ja: クラシックな年・月・日表記（例：'26 12 13）
+  date_stamp_date_time:
+    zh-CN: 日期+时间
+    en: Date & Time
+    ko: 날짜+시간
+    ru: Дата и время
+    de: Datum & Zeit
+    es: Fecha y hora
+    ja: 日付+時刻
+  date_stamp_date_time_desc:
+    zh-CN: 月、日与 24 小时制时间，如 12 13 16:28
+    en: Month, day, and 24-hour time, e.g. 12 13 16:28
+    ko: "월·일 및 24시간제 시각(예: 12 13 16:28)"
+    ru: "Месяц, день и время в 24-часовом формате, напр. 12 13 16:28"
+    de: "Monat, Tag und 24-Stunden-Zeit, z. B. 12 13 16:28"
+    es: "Mes, día y hora en formato 24 h, p. ej. 12 13 16:28"
+    ja: 月・日と24時間制時刻（例：12 13 16:28）
+  date_stamp_preview:
+    zh-CN: 印记预览
+    en: Stamp Preview
+    ko: 각인 미리보기
+    ru: Предпросмотр
+    de: Vorschau
+    es: Vista previa
+    ja: プレビュー
+  date_stamp_missing_time:
+    zh-CN: 照片缺少原始拍摄时间（EXIF），无法生成日期印记
+    en: Photo has no original capture time (EXIF); date stamp will not be rendered
+    ko: 사진에 원본 촬영 시간(EXIF)이 없어 날짜 각인을 생성할 수 없습니다
+    ru: В файле нет исходного времени съёмки (EXIF), штамп даты не будет нанесён
+    de: Foto enthält keine ursprüngliche Aufnahmezeit (EXIF); kein Datumsstempel möglich
+    es: La foto no tiene hora original de captura (EXIF); no se generará el sello
+    ja: 写真に元の撮影日時（EXIF）がないため日付を写し込めません
   lens_filter:
     zh-CN: 镜头滤镜
     en: Lens Filter

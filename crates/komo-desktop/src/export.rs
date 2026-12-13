@@ -13,6 +13,7 @@ use std::sync::{Arc, mpsc};
 use anyhow::{Context as _, Result, bail};
 use komo_core::border;
 use komo_core::chain::{self, EXPORT_TILE_SIZE};
+use komo_core::date_stamp::CaptureDateTime;
 use komo_core::edit::EditState;
 use komo_core::export_encode::ExportSpace;
 use komo_core::film::FilmLibrary;
@@ -105,6 +106,10 @@ pub fn export_photo_with_tile_size(
     let gpu = Gpu { device, queue };
     scheduler.set_photo(gpu, photo_texture, color_space);
     scheduler.set_photo_seed(request.photo_seed);
+    scheduler.set_capture_time(CaptureDateTime::from_exif_fields(
+        request.exif.date_time_original.as_deref(),
+        request.exif.offset_time_original.as_deref(),
+    ));
 
     let seq = cancel_clock.issue();
     let total_tiles = full_size.width.div_ceil(tile_size) * full_size.height.div_ceil(tile_size);
@@ -909,5 +914,118 @@ mod tests {
         }
 
         let _ = std::fs::remove_dir_all(&src_dir);
+    }
+
+    #[test]
+    fn export_date_stamp_respects_exif_capture_time_and_missing_time() {
+        let Some((device, queue)) = test_gpu() else {
+            return;
+        };
+        let library = std::sync::Arc::new(crate::films::load().unwrap());
+        let dir = std::env::temp_dir().join(format!(
+            "komo-date-stamp-export-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let size = Size::new(240, 160);
+        let dark_pixels = vec![24u8; size.pixels() as usize * 4];
+        let tex = komo_photo::upload_pixels(
+            device,
+            queue,
+            size,
+            crate::photo::PixelFormat::Rgba8,
+            &dark_pixels,
+        );
+        let cs = komo_core::input_transform::SourceColorSpace::srgb();
+        let clock = komo_core::schedule::RequestClock::new();
+
+        let state_off = komo_core::edit::EditState {
+            film: komo_core::edit::Film {
+                grain: 0.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut state_on = state_off.clone();
+        state_on.date_stamp.mode = komo_core::edit::DateStampMode::Date;
+
+        // 1. 缺失 EXIF DateTimeOriginal 时：开启日期印记导出 TIFF16 与关闭模式像素逐位一致
+        let p_off = dir.join("off.tif");
+        let p_missing = dir.join("missing.tif");
+        for (path, st) in [(&p_off, &state_off), (&p_missing, &state_on)] {
+            let req = super::ExportRequest {
+                format: ExportFormat::Tiff16,
+                space: ExportSpace::Srgb,
+                output_path: path.clone(),
+                state: st.clone(),
+                film_name: "Kodak Portra 400".into(),
+                paper_name: Some("Kodak Supra Endura".into()),
+                exif: ExifData::default(),
+                photo_seed: 123,
+            };
+            let outcome = super::export_photo_with_tile_size(
+                device,
+                queue,
+                std::sync::Arc::clone(&library),
+                tex.clone(),
+                &cs,
+                &req,
+                64,
+                &clock,
+                |_| {},
+            )
+            .unwrap();
+            assert_eq!(outcome, super::ExportOutcome::Completed);
+        }
+        let img_off = Photo::open(&p_off, 16_384).unwrap();
+        let img_missing = Photo::open(&p_missing, 16_384).unwrap();
+        assert_eq!(
+            img_off.pixels, img_missing.pixels,
+            "缺失拍摄时间时开启日期印记不得改动导出像素"
+        );
+
+        // 2. 具有有效 EXIF DateTimeOriginal 时：右下角出现明显橙红印记，且 JPEG/TIFF 均成功写出
+        let exif_with_time = ExifData {
+            date_time_original: Some("2026:12:13 16:28:00".into()),
+            offset_time_original: Some("+08:00".into()),
+            ..Default::default()
+        };
+        let p_stamped_tif = dir.join("stamped.tif");
+        let p_stamped_jpg = dir.join("stamped.jpg");
+        for (path, fmt) in [
+            (&p_stamped_tif, ExportFormat::Tiff16),
+            (&p_stamped_jpg, ExportFormat::Jpeg8),
+        ] {
+            let req = super::ExportRequest {
+                format: fmt,
+                space: ExportSpace::Srgb,
+                output_path: path.clone(),
+                state: state_on.clone(),
+                film_name: "Kodak Portra 400".into(),
+                paper_name: Some("Kodak Supra Endura".into()),
+                exif: exif_with_time.clone(),
+                photo_seed: 123,
+            };
+            let outcome = super::export_photo_with_tile_size(
+                device,
+                queue,
+                std::sync::Arc::clone(&library),
+                tex.clone(),
+                &cs,
+                &req,
+                64,
+                &clock,
+                |_| {},
+            )
+            .unwrap();
+            assert_eq!(outcome, super::ExportOutcome::Completed);
+        }
+        let img_stamped = Photo::open(&p_stamped_tif, 16_384).unwrap();
+        assert_ne!(
+            img_off.pixels, img_stamped.pixels,
+            "具备可信 EXIF 拍摄时间时导出的成片应包含日期印记"
+        );
+        assert!(p_stamped_jpg.metadata().unwrap().len() > 500);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::SharedString;
+use komo_core::date_stamp::CaptureDateTime;
 use komo_core::edit::{EditState, History};
 use komo_core::pipeline::Size;
 
@@ -24,6 +25,8 @@ pub struct Document {
     exif: Arc<ExifData>,
     /// 缓存的精炼拍摄参数摘要（如 `26mm · f/1.6 · 1/1200s · ISO 32`）。
     exif_summary: Option<SharedString>,
+    /// 经校验的照片原始拍摄当地墙钟时间（供日期印记预览与缺失提示使用）。
+    capture_time: Option<CaptureDateTime>,
     /// 用户是否已手动锁定彩色负片的印放介质（修订 D-34）：为 `false` 时切换彩色负片自动匹配推荐介质，
     /// 一旦手动点击任意相纸、电影正片或底片直扫则锁定，直至点击「全部复位」。
     paper_locked: bool,
@@ -48,6 +51,7 @@ impl Document {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| photo.path.display().to_string());
         let exif_summary = format_shooting_summary(&photo.exif).map(SharedString::from);
+        let capture_time = photo.capture_time();
         Self {
             path: photo.path.clone(),
             name: name.into(),
@@ -56,6 +60,7 @@ impl Document {
             color_source: photo.color_source,
             exif: Arc::new(photo.exif.clone()),
             exif_summary,
+            capture_time,
             paper_locked,
             history: History::new(state),
             sidecar,
@@ -85,6 +90,10 @@ impl Document {
 
     pub fn exif_summary(&self) -> Option<&SharedString> {
         self.exif_summary.as_ref()
+    }
+
+    pub fn capture_time(&self) -> Option<CaptureDateTime> {
+        self.capture_time
     }
 
     /// 附属文件下次往哪写；没有附属文件时为 `None`。
