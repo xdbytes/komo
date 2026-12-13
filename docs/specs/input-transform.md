@@ -229,7 +229,7 @@ RAW 的相机 → 工作空间的矩阵（胶片模型规格第 3 节，D-24）�
 |---|---|---|
 | 标定光源 1、2 | CalibrationIlluminant1/2；255（Other）时连同 IlluminantData1/2（xy 或光谱） | 色温未知（4.5.2） |
 | 色彩矩阵 1、2：XYZ → 参考相机 | ColorMatrix1/2 | 1 必须有，没有就报错 |
-| 前向矩阵 1、2：白平衡后的相机 → XYZ D50 | ForwardMatrix1/2 | 走色彩矩阵那条路（4.5.7） |
+| 前向矩阵 1、2：白平衡后的相机 → XYZ D50 | ForwardMatrix1/2 | 走色彩矩阵那条路（4.5.7）；若 DNG 带有非单位 `ProfileHueSatMapData*` / `ProfileLookTableData`，`komo-raw` 跳过与之耦合的前向矩阵以回退走 `ColorMatrix1/2` |
 | 相机校准 1、2 | CameraCalibration1/2，CameraCalibrationSignature，ProfileCalibrationSignature | 单位矩阵；两个签名不同时也用单位矩阵（两个都没有算相同，照 SDK） |
 | 模拟增益 | AnalogBalance | 单位矩阵 |
 | 拍摄时的白平衡 | AsShotNeutral、AsShotWhiteXY | 4.5.5 |

@@ -52,12 +52,15 @@ pub(crate) const CALIBRATION_ILLUMINANT: [u16; 2] = [50778, 50779];
 pub(crate) const ACTIVE_AREA: u16 = 50829;
 pub(crate) const CAMERA_CALIBRATION_SIGNATURE: u16 = 50931;
 pub(crate) const PROFILE_CALIBRATION_SIGNATURE: u16 = 50932;
+pub(crate) const PROFILE_HUE_SAT_MAP_DATA: [u16; 2] = [50938, 50939];
 pub(crate) const FORWARD_MATRIX: [u16; 2] = [50964, 50965];
 pub(crate) const SUB_TILE_BLOCK_SIZE: u16 = 50974;
 pub(crate) const ROW_INTERLEAVE_FACTOR: u16 = 50975;
+pub(crate) const PROFILE_LOOK_TABLE_DATA: u16 = 50982;
 pub(crate) const OPCODE_LIST: [u16; 3] = [51008, 51009, 51022];
 pub(crate) const BASELINE_EXPOSURE_OFFSET: u16 = 51109;
 pub(crate) const ILLUMINANT_DATA: [u16; 2] = [52533, 52534];
+pub(crate) const PROFILE_HUE_SAT_MAP_DATA_3: u16 = 52538;
 pub(crate) const COLUMN_INTERLEAVE_FACTOR: u16 = 52547;
 
 /// Compression 1：不压缩。
@@ -479,6 +482,38 @@ fn illuminant_data(bytes: &[u8], big_endian: bool) -> Option<Illuminant> {
     }
 }
 
+/// 判断 IFD 0 是否带有非单位的 `ProfileHueSatMapData1/2/3` 或 `ProfileLookTableData` 配置表。
+///
+/// Lightroom / Adobe Camera Raw 导出的 DNG（尤其是富士 X-Trans 转线性 DNG）会内嵌 Adobe DCP
+/// 配置文件：其 `ForwardMatrix1/2` 刻意保留较保守的低饱和线性底色，依赖上述 3D HSV 查找表把
+/// 色相与饱和度拉回。本引擎不应用 Adobe 观感表（胶片模型规格第 3.1 节），因此在检测到这些表
+/// 含非单位调整时跳过与之耦合的 `ForwardMatrix1/2`，回退使用 `ColorMatrix1/2` 以提供纯净线性的
+/// 相机色度输入（与原厂拜耳 RAW 一致）。
+fn has_profile_color_tables(root: &IFD) -> bool {
+    const TABLE_TAGS: [u16; 4] = [
+        PROFILE_HUE_SAT_MAP_DATA[0],
+        PROFILE_HUE_SAT_MAP_DATA[1],
+        PROFILE_HUE_SAT_MAP_DATA_3,
+        PROFILE_LOOK_TABLE_DATA,
+    ];
+    TABLE_TAGS.into_iter().any(|tag| {
+        let Some(tag_entry) = entry(root, tag) else {
+            return false;
+        };
+        if let Some(values) = numbers(tag_entry) {
+            // 每项为 (HueShift, SatScale, ValScale)，单位映射为 (0, 1, 1)。
+            values.as_chunks::<3>().0.iter().any(|triple| {
+                triple[0].abs() > 1e-4
+                    || (triple[1] - 1.0).abs() > 1e-4
+                    || (triple[2] - 1.0).abs() > 1e-4
+            })
+        } else {
+            // 非标准实现把表写成 UNDEFINED/BYTE 块时，只要至少含一个 3×f32 表项即视为存在。
+            bytes(root, tag).is_some_and(|raw| raw.len() >= 12)
+        }
+    })
+}
+
 /// 读 IFD 0 里的相机色彩标签，原样放进引擎的 [`CameraColor`]（胶片模型规格第 3.1 节的表）。
 /// 第 3 组标定不读（D-24 的补充）。
 pub(crate) fn camera_color(root: &IFD) -> Result<CameraColor, RawError> {
@@ -499,6 +534,15 @@ pub(crate) fn camera_color(root: &IFD) -> Result<CameraColor, RawError> {
                 Illuminant::LightSource(code)
             }
         });
+    }
+    if camera.color_matrix[0].is_some()
+        && camera.forward_matrix.iter().any(Option::is_some)
+        && has_profile_color_tables(root)
+    {
+        log::info!(
+            "DNG 含 ProfileHueSatMap / ProfileLookTable 配置表，跳过依赖该表的 ForwardMatrix，回退使用 ColorMatrix1/2"
+        );
+        camera.forward_matrix = [None, None];
     }
     camera.camera_calibration_signature = ascii(root, CAMERA_CALIBRATION_SIGNATURE);
     camera.profile_calibration_signature = ascii(root, PROFILE_CALIBRATION_SIGNATURE);

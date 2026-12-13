@@ -1077,6 +1077,55 @@ fn reads_camera_color_tags() {
     assert_eq!(camera.profile_calibration_signature, None);
 }
 
+/// Lightroom 等导出的 DNG 含非单位 ProfileHueSatMap / ProfileLookTable 时，跳过与之耦合的
+/// ForwardMatrix，回退走 ColorMatrix1/2；只有全单位表项（或无表）时保留原厂独立的 ForwardMatrix。
+#[test]
+fn skips_forward_matrix_when_dng_has_non_identity_profile_hsv_tables() {
+    let cm1 = [0.8, -0.2, -0.05, -0.4, 1.2, 0.2, -0.05, 0.15, 0.6];
+    let fm1 = [0.6, 0.25, 0.1, 0.3, 0.75, -0.05, 0.0, -0.1, 0.9];
+    let as_matrix = |v: &[f64]| [0, 1, 2].map(|r| [0, 1, 2].map(|c| v[r * 3 + c]));
+
+    // 1. 含非单位 ProfileHueSatMapData1（典型 Lr Adobe Color / 相机匹配配置）：清除 ForwardMatrix。
+    let with_hsm = Dng::linear(8, 8, vec![1000; 8 * 8 * 3])
+        .tag(tags::COLOR_MATRIX[0], srationals(&cm1))
+        .tag(tags::FORWARD_MATRIX[0], srationals(&fm1))
+        .tag(
+            tags::PROFILE_HUE_SAT_MAP_DATA[0],
+            Value::Float(vec![0.0, 1.0, 1.0, 4.5, 1.18, 1.0]),
+        )
+        .decode()
+        .unwrap();
+    assert_eq!(with_hsm.camera.color_matrix[0], Some(as_matrix(&cm1)));
+    assert_eq!(with_hsm.camera.forward_matrix, [None, None]);
+
+    // 2. 含非单位 ProfileLookTableData：同样回退 ColorMatrix。
+    let with_look = Dng::linear(8, 8, vec![1000; 8 * 8 * 3])
+        .tag(tags::COLOR_MATRIX[0], srationals(&cm1))
+        .tag(tags::FORWARD_MATRIX[0], srationals(&fm1))
+        .tag(
+            tags::PROFILE_LOOK_TABLE_DATA,
+            Value::Float(vec![0.0, 1.25, 0.98]),
+        )
+        .decode()
+        .unwrap();
+    assert_eq!(with_look.camera.forward_matrix, [None, None]);
+
+    // 3. 仅有全单位表 (0, 1, 1)：保留独立的 ForwardMatrix。
+    let with_identity_hsm = Dng::linear(8, 8, vec![1000; 8 * 8 * 3])
+        .tag(tags::COLOR_MATRIX[0], srationals(&cm1))
+        .tag(tags::FORWARD_MATRIX[0], srationals(&fm1))
+        .tag(
+            tags::PROFILE_HUE_SAT_MAP_DATA[0],
+            Value::Float(vec![0.0, 1.0, 1.0, 0.0, 1.0, 1.0]),
+        )
+        .decode()
+        .unwrap();
+    assert_eq!(
+        with_identity_hsm.camera.forward_matrix,
+        [Some(as_matrix(&fm1)), None]
+    );
+}
+
 /// 基准曝光写成 0/0（小蚁 M1）当作没有；AsShotNeutral 写成 0/0 不放过。
 #[test]
 fn zero_denominator_exposure_is_ignored() {

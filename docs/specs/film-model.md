@@ -157,7 +157,7 @@ M4 的空间效果插在这几级之间（细节 M4 定）：光晕和乳剂里�
 | 拍摄时的白平衡 | AsShotNeutral 或 AsShotWhiteXY | 规范没有默认值，也没说两个都缺时怎么办：白点按 D65，界面提示一句（项目所有者 2026-11-23 定，同 D-17 没有 ICC 时的做法） |
 | 基准曝光 | BaselineExposure、BaselineExposureOffset | 0（分母是 0、算不出有限数的也当作没有） |
 
-不用的：ProfileHueSatMap、ProfileLookTable、ProfileToneCurve、ProfileGainTableMap（2）、RGBTables 这些配置标签。它们是给 Adobe 自己的渲染用的观感，胶片就是我们的观感；其中 HueSatMap 在第 6 章里排在相机 → XYZ D50 之后，带一点色度校正，现在没有用，记为已知的不足（路线图，暂缓）。不支持的：颜色通道不是 3 个的（四色 CFA、单色 DNG），浮点 DNG（M3 先打不开，说明原因）。
+不用的：ProfileHueSatMap、ProfileLookTable、ProfileToneCurve、ProfileGainTableMap（2）、RGBTables 这些配置标签。它们是给 Adobe 自己的渲染用的观感，胶片就是我们的观感；同时，由于 Lightroom / ACR 导出的 Adobe DCP 配置文件（尤其是富士 X-Trans 转线性 DNG）常把 `ForwardMatrix1/2` 设计得保守低饱和、依赖 `ProfileHueSatMapData1/2/3` 或 `ProfileLookTableData` 拉回色彩，当 `komo-raw` 检测到 DNG 带有非单位的上述 HSV 查找表且存在 `ColorMatrix1` 时，自动跳过与之耦合的 `ForwardMatrix1/2`、回退走 `ColorMatrix1/2`（与原厂拜耳 RAW 一致），保持干净中性的场景线性色彩输入。不支持的：颜色通道不是 3 个的（四色 CFA、单色 DNG），浮点 DNG（M3 先打不开，说明原因）。
 
 **第三组标定**（DNG 1.6 起的 CalibrationIlluminant3、ColorMatrix3、ForwardMatrix3 等）：**只用前两组**，第三组忽略（项目所有者 2026-11-23 定）。第 6 章只规定了三组标定的要求（第 1、2 组必须有，前向矩阵要么三组都有、要么都没有，第 3 组推荐描述拍摄时的光源），没有给三组之间的插值公式；它还说明，把前两组留给标准光源，是为了让 1.6 以前只读前两组的程序也能正常处理（第 100–103 页）。
 
