@@ -1,8 +1,8 @@
-# 去马赛克（规格 v1）
+# 去马赛克（规格 v2）
 
-拜耳阵列的单平面图 → 相机原生的 R、G、B 三个平面。开源桌面端与开源 Web 端共用的 `komo-raw` 解码链路一步（胶片模型规格第 3.1 节），不在引擎 `komo-core` 里：iOS 的 RAW 解码用系统 Core Image。
+单平面 CFA 原始图（2×2 RGB 拜耳阵列或 6×6 富士 X-Trans 阵列）→ 相机原生的 R、G、B 三个平面。开源桌面端与开源 Web 端共用的 `komo-raw` 解码链路一步（胶片模型规格第 3.1 节），不在引擎 `komo-core` 里：iOS 的 RAW 解码用系统 Core Image。
 
-- 代码：`crates/komo-raw/src/demosaic.rs`，函数名和小节对应；测试 `demosaic/tests.rs`，里面有一份照公式直写的 f64 版本。
+- 代码：`crates/komo-raw/src/demosaic.rs`（2×2 拜耳）与 `crates/komo-raw/src/demosaic/xtrans.rs`（6×6 富士 X-Trans），函数名和小节对应；测试 `demosaic/tests.rs`，两者各附一份照公式直写的 f64 版本。
 - 依据（原文都核对过，没有看任何去马赛克软件的源码）：
   - [ZW05] L. Zhang, X. Wu, “Color Demosaicking via Directional Linear Minimum Mean Square-Error Estimation”, *IEEE Trans. Image Processing* 14(12), 2167–2178 (2005)（作者主页 `comp.polyu.edu.hk/~cslzhang/paper/LMMSEdemosaicing.pdf`，SHA-256 861d3fe227115e27641caccdefc57b29b43e01428bbc0f725a9cdc6f2a824ac7；2026-11-25 项目所有者同意下载，不进仓库）。绿（第 2、3 节）。
   - [M17] Y. Monno 等, “Adaptive Residual Interpolation for Color and Multispectral Image Demosaicking”, *Sensors* 17(12), 2787 (2017)（PMC5751666，开放获取），第 3.2 节的残差插值（Kiku 等, ICIP 2013）。红、蓝（第 4 节）。
@@ -111,3 +111,50 @@ OpcodeList3 为空或只有 FixVignetteRadial 时也分带（D-42 补充三第 4
 **测试**：快的版本对 f64 直写版本最大差 5 × 10⁻⁷（阈值 10⁻⁵）；量到的采样逐位不变；分带无关；常数场精确；六条斜边的最大误差和平均误差各有阈值。
 
 **用时**：4500 万像素 0.59 s（PPG 0.21 s，M1 Pro，各 5 次取最快，机器有负载）。
+
+---
+
+## 7. 富士 6×6 X-Trans 阵列（v2，D-20 补充三，2026-12-13）
+
+覆盖富士原生 `.RAF`（含 X-Trans 与拜耳 GFX/X-A）以及 Lightroom / Adobe DNG Converter 保留 6×6 X-Trans 阵列的 `.DNG`。
+
+### 7.1 合法性校验与 6 周期同色相边界延拓 `find_shift`、`pad_periodic`
+
+所有合法富士 6×6 X-Trans 阵列（20 G + 8 R + 8 B，含任意循环移位、水平/垂直镜像、转置与红蓝互换）均精确落在单一模板 `CANONICAL_XTRANS` 的 36 种 `(row_shift, col_shift)` 移位内（因 `(+3, +3)` 自重合，本质不同共 18 种）。校验不过返回 `Unsupported::CfaPattern`。
+
+图外坐标不可按 `0` 处镜像（否则破坏 6 周期色相），改为按 6 周期落到最近的内侧同色相位置：
+
+```
+pad_periodic(i, L) = i mod 6                         (i < 0)
+pad_periodic(i, L) = i − (⌊(i − L) / 6⌋ + 1) · 6     (i ≥ L)
+```
+
+要求宽高 ≥ 12。工作区四周各延拓 `MARGIN = 12` 像素（6 的整数倍，工作区与原图 `mod 6` 相位完全一致）。与拜耳同样在平方根白平衡域 `T(y)`（第 1 节）里计算，输出取逆乘回 `w` 并**逐位原样保留量到的采样**。
+
+### 7.2 绿：四方向同色归一化梯度融合 `green`
+
+沿四个方向 $d_k \in \{(0,1), (1,0), (1,1), (1,-1)\}$（步长 $\ell_k = 1$ 或 $\sqrt{2}$），对工作区内每个像素 $q$ 按 6×6 局部同色邻点计算距离归一化方向梯度平方 $g_k(q)$（仅对同色像素作差，平坦饱和色处严格为 0）：
+
+- 全绿对角线（`cm1 == c0 == cp1`）：$\frac{1}{2\ell_k^2}\bigl[(t(q+d)-t(q))^2 + (t(q)-t(q-d))^2\bigr]$；
+- 居中两步同色（`cm1 == cp1`）：$\bigl(\frac{t(q+d)-t(q-d)}{2\ell_k}\bigr)^2$；
+- 单侧一步 / 两步同色（`c(q±d)==c0` 或 `c(q±2d)==c0`）：对应距离归一化的前/后向差分平方；
+- 非全绿三周期对角线（`R-B-G-R-B-G`）：两组居中三步同色差分 $\frac{1}{2}\bigl[\bigl(\frac{t(q+2d)-t(q-d)}{3\ell_k}\bigr)^2 + \bigl(\frac{t(q+d)-t(q-2d)}{3\ell_k}\bigr)^2\bigr]$。
+
+经 5×5 盒式均值平滑得到方向粗糙度 $E_k(p)$。在每个非绿像素 $p$ 上，按 4 方向构造二阶精确绿估计 $G_k(p)$：
+
+- 对称绿夹心轴（`G - C - G`）：$G_k = \tfrac{1}{2}(t(p-d) + t(p+d))$；
+- 正交非对称轴（`+s` 为绿、`-2s` 为绿、`+2s` 为同色 $C$）：$G_k = \tfrac{8}{9}t(p+sd) + \tfrac{1}{9}t(p-2sd) + \tfrac{1}{3}(t(p) - t(p+2sd))$；
+- 对角轴（`+s` 为绿、`-2s` 为绿、`±3d` 为同色 $C$）：$G_k = \tfrac{2}{3}t(p+sd) + \tfrac{1}{3}t(p-2sd) + \tfrac{1}{9}(2t(p) - t(p-3d) - t(p+3d))$。
+
+以反平方粗糙度权重 $w_k = (E_k(p) + \varepsilon)^{-2}$（$\varepsilon = 10^{-6}$）加权融合：$G(p) = \sum_k w_k G_k(p) / \sum_k w_k$。
+
+### 7.3 红、蓝：绿引导残差插值 `chroma`
+
+与第 4 节完全同源（[M17]、[H13]，`r = 2`，`ε = 10⁻³`）：在 6×6 X-Trans 任意像素的 5×5 窗口内均稳定存在 4–7 个红采样与 4–7 个蓝采样，按 6×6 查表除以窗内实测点数求引导系数 $(\alpha, \beta)$ 并做 5×5 平均得 $\hat{C}$；测量点残差 $C - \hat{C}$ 经可分离 5×5 帐篷核 `[1, 2, 3, 2, 1] ⊗ [1, 2, 3, 2, 1]` 并除以 6×6 预计算测量点权重和加回 $\hat{C}$。
+
+### 7.4 分带逐位等价与实测验收
+
+- **依赖半径与跨 Worker 分带**：绿最远依赖 `±4`（梯度 2 + 平滑 2），红/蓝再加 `±6`（引导滤波 2 + 系数平均 2 + 残差 2）= `10` 行，严格小于 `MARGIN = 12 ≤ DEMOSAIC_HALO = 16`；底部真实边界 `pad_periodic` 对任意 `input_top`（即使非 6 的倍数）满足 `input_top + pad_periodic(y_sub, H - input_top) == pad_periodic(y_whole, H)`，因此跨 Worker 分带与整图路径逐位相同（`xtrans_dng_and_banded_develop_match_whole_image` 覆盖非 6 倍数切点、Orientation 6、TrimBounds 与 OpcodeList3 暗角校正）。
+- **测试实测值**：
+  - f32 快速版对 f64 直写参考最大差：**`6.14e-7 ~ 1.28e-6`**（阈值 `1e-5`）；
+  - 6 组合成斜边（白平衡单位，镜头模糊 σ = 0.6 px）：中性 5° `0.021 / 6.1e-5`、中性 30° `0.045 / 2.0e-4`、红/白 5° `0.048 / 1.2e-4`、红/白 30° `0.085 / 3.3e-4`、红/绿 5° `0.078 / 2.7e-4`、蓝/黄 30° `0.122 / 8.0e-4`。

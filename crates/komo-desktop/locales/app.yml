@@ -419,13 +419,13 @@ editor:
     es: Bienvenido a Komo
     ja: Komo へようこそ
   empty_hint:
-    zh-CN: 支持打开或拖入 RAW（DNG、CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF）、TIFF、JPEG 和 PNG。
-    en: Open or drop RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG, and PNG files.
-    ko: RAW(DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG, PNG 파일을 열거나 끌어다 놓으세요.
-    ru: Откройте или перетащите файлы RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG и PNG.
-    de: Öffnen Sie RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG und PNG oder ziehen Sie sie hierher.
-    es: Abre o arrastra archivos RAW (DNG, CR2/CR3, NEF/NRW, ARW, RW2, ORF, PEF), TIFF, JPEG y PNG.
-    ja: RAW（DNG、CR2/CR3、NEF/NRW、ARW、RW2、ORF、PEF）、TIFF、JPEG、PNG を開くかドロップしてください。
+    zh-CN: 支持打开或拖入 RAW（DNG、CR2/CR3、NEF/NRW、ARW、RAF、RW2、ORF、PEF）、TIFF、JPEG 和 PNG。
+    en: Open or drop RAW (DNG, CR2/CR3, NEF/NRW, ARW, RAF, RW2, ORF, PEF), TIFF, JPEG, and PNG files.
+    ko: RAW(DNG, CR2/CR3, NEF/NRW, ARW, RAF, RW2, ORF, PEF), TIFF, JPEG, PNG 파일을 열거나 끌어다 놓으세요.
+    ru: Откройте или перетащите файлы RAW (DNG, CR2/CR3, NEF/NRW, ARW, RAF, RW2, ORF, PEF), TIFF, JPEG и PNG.
+    de: Öffnen Sie RAW (DNG, CR2/CR3, NEF/NRW, ARW, RAF, RW2, ORF, PEF), TIFF, JPEG und PNG oder ziehen Sie sie hierher.
+    es: Abre o arrastra archivos RAW (DNG, CR2/CR3, NEF/NRW, ARW, RAF, RW2, ORF, PEF), TIFF, JPEG y PNG.
+    ja: RAW（DNG、CR2/CR3、NEF/NRW、ARW、RAF、RW2、ORF、PEF）、TIFF、JPEG、PNG を開くかドロップしてください。
   recent_files:
     zh-CN: 最近打开
     en: Recent Photos
@@ -2553,13 +2553,13 @@ photo_error:
     es: "Este archivo RAW tiene %{count} canales de color. Por ahora solo se admiten archivos RAW de 3 canales."
     ja: "この RAW ファイルはカラーチャンネルが %{count} 個あります。現在は 3 チャンネルの RAW のみ開けます。"
   raw_cfa_pattern:
-    zh-CN: 这张 RAW 的滤色阵列是 %{detail}，现在只能打开 2×2 的 RGB 拜耳阵列。
-    en: This RAW file uses the color filter pattern %{detail}. Only 2×2 RGB Bayer patterns can be opened for now.
-    ko: "이 RAW 파일의 컬러 필터 배열은 %{detail}입니다. 현재 2×2 RGB 베이어 패턴만 열 수 있습니다."
-    ru: "В этом RAW используется массив светофильтров %{detail}. Пока поддерживаются только матрицы Байера 2×2 RGB."
-    de: "Diese RAW-Datei verwendet das Farbfiltermuster %{detail}. Derzeit werden nur 2×2-RGB-Bayer-Muster unterstützt."
-    es: "Este archivo RAW usa el patrón de filtro de color %{detail}. Por ahora solo se admiten patrones Bayer RGB 2×2."
-    ja: "この RAW ファイルのカラーフィルター配列は %{detail} です。現在は 2×2 RGB ベイヤー配列のみ対応しています。"
+    zh-CN: 这张 RAW 的滤色阵列是 %{detail}，现在只能打开 2×2 RGB 拜耳阵列和 6×6 富士 X-Trans 阵列。
+    en: This RAW file uses the color filter pattern %{detail}. Only 2×2 RGB Bayer and 6×6 Fujifilm X-Trans patterns are supported for now.
+    ko: "이 RAW 파일의 컬러 필터 배열은 %{detail}입니다. 현재 2×2 RGB 베이어 및 6×6 후지필름 X-Trans 배열만 열 수 있습니다."
+    ru: "В этом RAW используется массив светофильтров %{detail}. Пока поддерживаются только матрицы Байера 2×2 RGB и Fujifilm X-Trans 6×6."
+    de: "Diese RAW-Datei verwendet das Farbfiltermuster %{detail}. Derzeit werden nur 2×2-RGB-Bayer- und 6×6-Fujifilm-X-Trans-Muster unterstützt."
+    es: "Este archivo RAW usa el patrón de filtro de color %{detail}. Por ahora solo se admiten patrones Bayer RGB 2×2 y Fujifilm X-Trans 6×6."
+    ja: "この RAW ファイルのカラーフィルター配列は %{detail} です。現在は 2×2 RGB ベイヤー配列と 6×6 富士フイルム X-Trans 配列のみ対応しています。"
   dng_cfa_layout:
     zh-CN: 这张 DNG 的滤色阵列排列方式（CFALayout %{value}）现在还不支持。
     en: This DNG’s color filter layout (CFALayout %{value}) isn’t supported yet.

@@ -3,7 +3,7 @@
 //! 仅运行在独立的 RAW Worker 中：
 //! - 打开普通 JPEG / PNG / TIFF 时浏览器**零下载**本模块（照片条里有 RAW / TIFF 时，缩略图 Worker 会按需加载它，
 //!   见 [`filmstrip_thumbnail_bytes`]）；
-//! - 首次打开 DNG / 6 品牌 RAW 时按需拉取，在内存中执行 `komo_raw` 的解码流水线（含高光恢复，
+//! - 首次打开 DNG / 7 品牌 RAW 时按需拉取，在内存中执行 `komo_raw` 的解码流水线（含高光恢复，
 //!   D-42 补充三：高光恢复已挪进 `komo-raw`，这里不再另调）；
 //! - 解码出的 `RGBA16` 像素交由 JS 以 `Transferable ArrayBuffer` 零拷贝移交常驻 `Render Worker`，
 //!   随后 RAW Worker 直接 `terminate()` 将全部线性内存归还操作系统。
@@ -623,10 +623,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsupported_raf_extension() {
-        let err = decode_raw_bytes(&[0u8; 64], "DSCF0001.RAF", 16_384)
+    fn rejects_unsupported_x3f_extension() {
+        let err = decode_raw_bytes(&[0u8; 64], "SDIM0001.X3F", 16_384)
             .err()
-            .expect("RAF 应返回明确错误");
-        assert!(err.contains("RAF"), "{err}");
+            .expect("X3F 应返回明确错误");
+        assert!(err.contains("X3F"), "{err}");
     }
 }

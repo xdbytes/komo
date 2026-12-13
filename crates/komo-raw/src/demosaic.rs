@@ -1,13 +1,25 @@
-//! 拜耳阵列去马赛克（`docs/specs/demosaic.md`，D-20 补充二）：绿按方向 LMMSE（Zhang & Wu 2005），红、蓝按
-//! 绿引导的残差插值（Kiku 等 2013、Monno 等 2017，引导滤波 He 等 2013），在白平衡后的平方根域里算，
-//! 量到的采样原样保留。公式只来自论文；函数名和规格的小节对应。
+//! 去马赛克（`docs/specs/demosaic.md`，D-20 补充二、补充三）：
+//! - 2×2 拜耳阵列：绿按方向 LMMSE（Zhang & Wu 2005），红、蓝按绿引导残差插值（Kiku 等 2013、Monno 等 2017，
+//!   引导滤波 He 等 2013）；
+//! - 6×6 富士 X-Trans 阵列（[`xtrans`]）：同源平方根白平衡域，4 方向同色归一化梯度融合绿 + 绿引导残差插值红/蓝；
 //!
-//! 按行带并行：每带上下各多算 [`MARGIN`] 行，结果和怎么分带无关。
+//! 均在白平衡后的平方根域里算，量到的采样逐位原样保留，按行带并行且与跨 Worker 分带逐位相同。
+
+pub(crate) mod xtrans;
 
 use rayon::prelude::*;
 
 use crate::RawError;
 use crate::planes::Planes;
+
+/// 单平面去马赛克支持的滤色阵列图案（相对有效区原点）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CfaPattern {
+    /// 2×2 拜耳阵列（平面号 0 红、1 绿、2 蓝）。
+    Bayer([[u8; 2]; 2]),
+    /// 6×6 富士 X-Trans 阵列（平面号 0 红、1 绿、2 蓝）。
+    XTrans([[u8; 6]; 6]),
+}
 
 /// 图太小没有意义（和换算法以前的限制一样）。
 const MIN_SIZE: usize = 8;
@@ -30,10 +42,23 @@ pub const DEMOSAIC_HALO: usize = MARGIN;
 /// 一带的行数。
 const BAND: usize = 64;
 
-/// 单平面的拜耳图 → R、G、B 三个平面。`pattern` 是相对有效区原点的 2×2 图案（平面号），
+/// 单平面的 CFA 图（2×2 拜耳或 6×6 X-Trans）→ R、G、B 三个平面。`pattern` 是相对有效区原点的图案，
 /// `trim` 是 OpcodeList2 的 TrimBounds 裁掉的左、上边：图案跟着移。`white` 是相机白（白平衡后的三个通道
 /// 除以它），只用来算，输出仍是没有白平衡的值。
 pub(crate) fn demosaic(
+    image: Planes,
+    pattern: CfaPattern,
+    trim: [usize; 2],
+    white: [f32; 3],
+) -> Result<Planes, RawError> {
+    match pattern {
+        CfaPattern::Bayer(bayer) => demosaic_bayer(image, bayer, trim, white),
+        CfaPattern::XTrans(xtrans_pat) => xtrans::demosaic(image, xtrans_pat, trim, white),
+    }
+}
+
+/// 单平面的 2×2 拜耳图 → R、G、B 三个平面。
+fn demosaic_bayer(
     image: Planes,
     pattern: [[u8; 2]; 2],
     trim: [usize; 2],
@@ -46,7 +71,7 @@ pub(crate) fn demosaic(
             "有效区只有 {width}×{height}，太小"
         )));
     }
-    let cfa = Cfa::new(pattern, trim);
+    let cfa = BayerCfa::new(pattern, trim);
     let mut output = Planes::new(width, height, 3);
     output
         .data
@@ -58,13 +83,47 @@ pub(crate) fn demosaic(
     Ok(output)
 }
 
-/// 2×2 的拜耳图案：红在哪一行、哪一列（余数）。蓝在对角，其余是绿。
+/// 已叠加 `trim` 偏移的滤色阵列（供缩略图按块合并与测试通用查询颜色）。
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Cfa {
-    red: [usize; 2],
+pub(crate) enum Cfa {
+    Bayer(BayerCfa),
+    XTrans(xtrans::XTransCfa),
 }
 
 impl Cfa {
+    pub(crate) fn new(pattern: CfaPattern, trim: [usize; 2]) -> Self {
+        match pattern {
+            CfaPattern::Bayer(bayer) => Self::Bayer(BayerCfa::new(bayer, trim)),
+            CfaPattern::XTrans(pat) => Self::XTrans(xtrans::XTransCfa::new(pat, trim)),
+        }
+    }
+
+    /// 第 `y` 行第 `x` 列的颜色（0 红、1 绿、2 蓝）。
+    #[inline]
+    pub(crate) fn color(self, y: usize, x: usize) -> usize {
+        match self {
+            Self::Bayer(cfa) => cfa.color(y, x),
+            Self::XTrans(cfa) => cfa.color(y, x),
+        }
+    }
+
+    /// 滤色阵列的重复周期（拜耳 2，X-Trans 6）。
+    #[inline]
+    pub(crate) fn period(self) -> usize {
+        match self {
+            Self::Bayer(_) => 2,
+            Self::XTrans(_) => 6,
+        }
+    }
+}
+
+/// 2×2 的拜耳图案：红在哪一行、哪一列（余数）。蓝在对角，其余是绿。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BayerCfa {
+    red: [usize; 2],
+}
+
+impl BayerCfa {
     pub(crate) fn new(pattern: [[u8; 2]; 2], trim: [usize; 2]) -> Self {
         let at = |row: usize, col: usize| pattern[(row + trim[1]) % 2][(col + trim[0]) % 2];
         let red = (0..4)
@@ -124,7 +183,7 @@ fn lowpass() -> [f32; 2 * L + 1] {
 /// 带的工作区：上下各多 [`MARGIN`] 行、左右各多 [`MARGIN`] 列，图外镜像。
 struct Band<'a> {
     image: &'a Planes,
-    cfa: Cfa,
+    cfa: BayerCfa,
     white: [f32; 3],
     /// 带的第一行和行数（原图坐标）。
     top: usize,
@@ -135,7 +194,7 @@ struct Band<'a> {
 }
 
 impl<'a> Band<'a> {
-    fn new(image: &'a Planes, cfa: Cfa, white: [f32; 3], top: usize, rows: usize) -> Self {
+    fn new(image: &'a Planes, cfa: BayerCfa, white: [f32; 3], top: usize, rows: usize) -> Self {
         Self {
             image,
             cfa,

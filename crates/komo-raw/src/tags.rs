@@ -6,6 +6,8 @@ use komo_core::input_transform::reference::Mat3;
 use komo_core::input_transform::{CameraColor, Illuminant};
 use rawler::formats::tiff::{Entry, IFD, Value};
 
+use crate::demosaic::CfaPattern;
+use crate::demosaic::xtrans;
 use crate::{RawError, Unsupported};
 
 pub(crate) const NEW_SUBFILE_TYPE: u16 = 254;
@@ -150,10 +152,10 @@ pub(crate) fn old_16bit_ljpeg(root: &IFD) -> bool {
 // ---------------------------------------------------------------------------
 
 /// 原始图的颜色排列。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mosaic {
-    /// 2×2 的拜耳阵列：`pattern[行][列]` 是平面号 0（R）、1（G）、2（B），原点在有效区的左上角。
-    Bayer([[u8; 2]; 2]),
+    /// 单平面 CFA 阵列（2×2 拜耳或 6×6 富士 X-Trans），原点在有效区的左上角。
+    Cfa(CfaPattern),
     /// LinearRaw：每像素三个平面 R、G、B。
     Linear,
 }
@@ -235,7 +237,7 @@ impl Layout {
                 if samples != 1 {
                     return Err(malformed(format!("CFA 图每像素有 {samples} 个采样")));
                 }
-                read_bayer(ifd)?
+                read_cfa(ifd)?
             }
             PHOTOMETRIC_LINEAR_RAW => {
                 if samples != 3 {
@@ -381,9 +383,9 @@ impl Layout {
     }
 }
 
-/// 拜耳阵列：CFARepeatPatternDim 是 2×2，CFAPattern 是 R、G、B 各至少一个（两个 G），
-/// CFAPlaneColor 是 0、1、2（R、G、B），CFALayout 是 1（方格排列）。其余写法这一版不支持。
-fn read_bayer(ifd: &IFD) -> Result<Mosaic, RawError> {
+/// 读取单平面 CFA 阵列：支持 2×2 RGB 拜耳阵列与 6×6 富士 X-Trans 阵列。
+/// CFAPlaneColor 须为 `[0, 1, 2]`（R、G、B），CFALayout 须为 1（方格排列）。
+fn read_cfa(ifd: &IFD) -> Result<Mosaic, RawError> {
     if let Some(layout) = uint(ifd, CFA_LAYOUT)
         && layout != 1
     {
@@ -399,19 +401,38 @@ fn read_bayer(ifd: &IFD) -> Result<Mosaic, RawError> {
     let dim = numbers_of(ifd, CFA_REPEAT_PATTERN_DIM)
         .ok_or_else(|| malformed("CFA 图缺少 CFARepeatPatternDim"))?;
     let pattern = numbers_of(ifd, CFA_PATTERN).ok_or_else(|| malformed("CFA 图缺少 CFAPattern"))?;
-    let describe = || format!("{dim:?} {pattern:?}");
-    if dim != [2.0, 2.0] || pattern.len() != 4 {
-        return Err(RawError::Unsupported(Unsupported::CfaPattern(describe())));
+    let describe = || {
+        if dim.len() == 2 {
+            format!("{}×{}", dim[0] as u32, dim[1] as u32)
+        } else {
+            format!("{dim:?}")
+        }
+    };
+    if dim == [2.0, 2.0] && pattern.len() == 4 {
+        let colors: Vec<u8> = pattern.iter().map(|&v| v as u8).collect();
+        let count = |color: u8| colors.iter().filter(|&&c| c == color).count();
+        if colors.iter().any(|&c| c > 2) || count(0) != 1 || count(1) != 2 || count(2) != 1 {
+            return Err(RawError::Unsupported(Unsupported::CfaPattern(describe())));
+        }
+        return Ok(Mosaic::Cfa(CfaPattern::Bayer([
+            [colors[0], colors[1]],
+            [colors[2], colors[3]],
+        ])));
     }
-    let colors: Vec<u8> = pattern.iter().map(|&v| v as u8).collect();
-    let count = |color: u8| colors.iter().filter(|&&c| c == color).count();
-    if colors.iter().any(|&c| c > 2) || count(0) != 1 || count(1) != 2 || count(2) != 1 {
-        return Err(RawError::Unsupported(Unsupported::CfaPattern(describe())));
+    if dim == [6.0, 6.0] && pattern.len() == 36 {
+        let mut grid = [[0u8; 6]; 6];
+        for (idx, &v) in pattern.iter().enumerate() {
+            if !(0.0..=2.0).contains(&v) || v.fract() != 0.0 {
+                return Err(RawError::Unsupported(Unsupported::CfaPattern(describe())));
+            }
+            grid[idx / 6][idx % 6] = v as u8;
+        }
+        if xtrans::find_shift(&grid).is_none() {
+            return Err(RawError::Unsupported(Unsupported::CfaPattern(describe())));
+        }
+        return Ok(Mosaic::Cfa(CfaPattern::XTrans(grid)));
     }
-    Ok(Mosaic::Bayer([
-        [colors[0], colors[1]],
-        [colors[2], colors[3]],
-    ]))
+    Err(RawError::Unsupported(Unsupported::CfaPattern(describe())))
 }
 
 // ---------------------------------------------------------------------------

@@ -44,10 +44,7 @@ pub struct BrowserEntry {
     pub has_sidecar: bool,
 }
 
-/// 按扩展名识别照片条要列出的照片格式（对应 IN-01 / IN-02 / IN-03）。
-///
-/// 富士 `.raf` 现在还解不了，但照样列出：点开后由 `komo-raw` 给出转线性 DNG 的明确提示，
-/// 和 Web 端一致（AGENTS.md 双端平行同步）。
+/// 按扩展名识别照片条要列出的照片格式（对应 IN-01 / IN-02 / IN-03，含 DNG 与 7 品牌 RAW）。
 pub fn photo_format_tag(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?.to_str()?;
     match ext.to_ascii_lowercase().as_str() {

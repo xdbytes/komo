@@ -135,8 +135,9 @@ flowchart LR
 - **macOS 桌面端预览读回竞态与画面闪烁根治（`komo-desktop/src/preview/`）**：
   - 修复 `StagingRing` 与 `HistogramReadback` 在 `wgpu-core 30.0.2` 下与缩略图/自动测光后台线程共享 `wgpu::Device` 时 `map_async` 回调竞态导致的永久卡槽（黑屏/不显示图片）：改为阻塞 `mpsc::Receiver` + `wait_map_result` 确保每槽必 `unmap()`，异常时自动重建槽位；`RequestClock::issue()` 移入锁内消除并发抢占；
   - `PreviewPane` 引入 `backdrop_full` 整图底幕（100% 缩放/平移不再出现“只显示中间一块”闪烁）、2 帧延迟 `retire_queue` 释放旧纹理避免 Metal 三重缓冲竞态，并忽略初始化阶段 0×0 视口。
-- **富士 Lightroom 转出 DNG 低饱和度修复（`komo-raw`）**：
-  - 检测 DNG 中非恒等 `ProfileHueSatMapData1/2/3`（Tag `50938`/`50939`/`52538`）或 `ProfileLookTableData`（Tag `50982`），当与 `ColorMatrix1` 共存时清空 `ForwardMatrix1/2` 回退标准 `ColorMatrix1/2` 色彩矩阵，避免单用“去饱和基底” `ForwardMatrix` 导致所有胶片模式严重灰暗（同步覆盖桌面与 Web RAW WASM）。
+- **富士 Lightroom 转出 DNG 低饱和度修复与 6×6 X-Trans / 原生 `.RAF` 支持（`komo-raw`、`komo-photo`、`docs/specs/demosaic.md` v2，D-20 补充三）**：
+  - 检测 DNG 中非恒等 `ProfileHueSatMapData1/2/3`（Tag `50938`/`50939`/`52538`）或 `ProfileLookTableData`（Tag `50982`），当与 `ColorMatrix1` 共存时清空 `ForwardMatrix1/2` 回退标准 `ColorMatrix1/2` 色彩矩阵，避免单用“去饱和基底” `ForwardMatrix` 导致所有胶片模式严重灰暗；
+  - 针对 Lightroom 默认转富士 DNG 保留 6×6 X-Trans 阵列（实测 `DSCF2281.dng`）以及富士原生 `.RAF` 需求，基于公开论文在 `komo-raw::demosaic::xtrans` 自研 6×6 X-Trans 去马赛克（平方根白平衡域、6 周期同色相边界延拓、4 方向同色距离归一化梯度融合绿 + 绿引导残差插值红/蓝，跨 Worker 分带逐位等价，6 组斜边误差均优于或持平拜耳 LMMSE），同步接入 `rawler` 已有 86 款富士机型 `.RAF` 解码、`komo-photo::embedded` 的 `.RAF` 文件头 O(1) 内嵌预览读取、桌面/Web 7 语词条与双 WASM 产物。
 - **索尼 A7M5（`ILCE-7M5` / α7 V）ARW 6.0 解码支持（`vendor/rawler-0.8.0`）**：
   - 从上游 `dnglab/dnglab` PR #825 零新增依赖移植 ARW 6.0（压缩小波解码 `decompressors/arw6` 与 `ArwDecoder` 接入），同时兼容原生桌面与 `wasm32` Web 端（完整满足 `cargo deny` 许可证检查）。
 - **四通道色调曲线（引擎 + 桌面端 + Web 端同步，`EditState format = 12`）**：

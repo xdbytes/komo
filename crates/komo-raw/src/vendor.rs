@@ -1,5 +1,6 @@
-//! 主流 6 品牌拜耳 RAW 解码（IN-01，D-20、D-36 第 3 条）：
-//! 佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）。
+//! 主流 7 品牌 RAW 解码（IN-01，D-20、D-36 第 3 条）：
+//! 佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、富士（RAF，含 6×6 X-Trans 与拜耳 GFX/X-A）、
+//! 松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）。
 //!
 //! rawler 只负责格式解析、原始像素解压和相机标定参数提取；黑/白电平线性化、去马赛克、
 //! 裁切方向和 16 位量化复用本 crate 与 DNG 相同的链路，并组装标准 [`CameraColor`] 交给引擎
@@ -15,21 +16,22 @@ use rawler::imgop::xyz::Illuminant as RawlerIlluminant;
 use rawler::rawimage::{RawImage, RawImageData, RawPhotometricInterpretation};
 use rawler::rawsource::RawSource;
 
+use crate::demosaic::{CfaPattern, xtrans};
 use crate::develop::{PhotoInfo, Prepared, PreparedBayer};
 use crate::exif::{self, RawExif};
 use crate::planes::Planes;
 use crate::tags::{self, Layout, Mosaic};
 use crate::{Orientation, RawError, Unsupported, linearize};
 
-/// 支持的 6 品牌 RAW 扩展名（小写，不含 DNG）。
+/// 支持的 7 品牌 RAW 扩展名（小写，不含 DNG）。
 pub(crate) const SUPPORTED_VENDOR_EXTS: &[&str] = &[
-    "cr2", "cr3", "nef", "nrw", "arw", "rw2", "orf", "ori", "pef",
+    "cr2", "cr3", "nef", "nrw", "arw", "raf", "rw2", "orf", "ori", "pef",
 ];
 
 /// 现在还不支持的常见 RAW 扩展名（路由到本模块给出“请转线性 DNG”的清晰提示）。
 pub(crate) const UNSUPPORTED_RAW_EXTS: &[&str] = &[
-    "raf", "x3f", "srw", "rwl", "3fr", "fff", "iiq", "dcr", "kdc", "mrw", "mef", "mos", "erf",
-    "crw", "ari",
+    "x3f", "srw", "rwl", "3fr", "fff", "iiq", "dcr", "kdc", "mrw", "mef", "mos", "erf", "crw",
+    "ari",
 ];
 
 fn is_committed_format(hint: FormatHint) -> bool {
@@ -40,6 +42,7 @@ fn is_committed_format(hint: FormatHint) -> bool {
             | FormatHint::NEF
             | FormatHint::NRW
             | FormatHint::ARW
+            | FormatHint::RAF
             | FormatHint::RW2
             | FormatHint::ORF
             | FormatHint::PEF
@@ -154,6 +157,14 @@ pub(crate) fn convert_raw_image(
         return Err(RawError::Unsupported(Unsupported::NonSquarePixels));
     }
 
+    // 富士老款 SuperCCD 45° 旋转八边形传感器（非正交网格）暂不支持。
+    if raw_image.fuji_rotation_width.is_some() {
+        return Err(RawError::Unsupported(Unsupported::CameraSubformat {
+            camera: camera_name(&raw_image.clean_make, &raw_image.clean_model),
+            detail: "SuperCCD 45° 旋转阵列".into(),
+        }));
+    }
+
     // 有效区与默认裁切（rawler 的 active_area / crop_area 均为原图坐标，同 rawler/src/dng/writer.rs）。
     let active = match raw_image.active_area {
         Some(rect) => {
@@ -171,45 +182,68 @@ pub(crate) fn convert_raw_image(
     let active_w = active[3] - active[1];
     let active_h = active[2] - active[0];
 
-    // 校验 2×2 RGB 拜耳阵列；拒绝 X-Trans、单色、四色等（D-36 第 3 条）。
-    let pattern = match &raw_image.photometric {
-        RawPhotometricInterpretation::Cfa(cfg) => {
-            if cpp != 1 {
-                return Err(RawError::Malformed(format!("CFA 图每像素有 {cpp} 个采样")));
-            }
-            let cfa = cfg.cfa.shift(active[1], active[0]);
-            if cfa.width != 2 || cfa.height != 2 {
-                return Err(RawError::Unsupported(Unsupported::CfaPattern(format!(
-                    "{}×{} ({})",
-                    cfa.width, cfa.height, cfa.name
-                ))));
-            }
-            let mut pattern = [[0u8; 2]; 2];
-            let mut counts = [0usize; 3];
-            for (r, row) in pattern.iter_mut().enumerate() {
-                for (c, cell) in row.iter_mut().enumerate() {
-                    let color = cfa.color_at(r, c);
-                    if color > 2 {
-                        return Err(RawError::Unsupported(Unsupported::CfaPattern(
-                            cfa.name.clone(),
-                        )));
+    // 校验 2×2 RGB 拜耳阵列或 6×6 富士 X-Trans 阵列；拒绝单色、四色等不支持的 CFA。
+    let pattern =
+        match &raw_image.photometric {
+            RawPhotometricInterpretation::Cfa(cfg) => {
+                if cpp != 1 {
+                    return Err(RawError::Malformed(format!("CFA 图每像素有 {cpp} 个采样")));
+                }
+                let cfa = cfg.cfa.shift(active[1], active[0]);
+                if cfa.width == 2 && cfa.height == 2 {
+                    let mut pattern = [[0u8; 2]; 2];
+                    let mut counts = [0usize; 3];
+                    for (r, row) in pattern.iter_mut().enumerate() {
+                        for (c, cell) in row.iter_mut().enumerate() {
+                            let color = cfa.color_at(r, c);
+                            if color > 2 {
+                                return Err(RawError::Unsupported(Unsupported::CfaPattern(
+                                    format!("{}×{}", cfa.width, cfa.height),
+                                )));
+                            }
+                            *cell = color as u8;
+                            counts[color] += 1;
+                        }
                     }
-                    *cell = color as u8;
-                    counts[color] += 1;
+                    if counts != [1, 2, 1] {
+                        return Err(RawError::Unsupported(Unsupported::CfaPattern(format!(
+                            "{}×{}",
+                            cfa.width, cfa.height
+                        ))));
+                    }
+                    CfaPattern::Bayer(pattern)
+                } else if cfa.width == 6 && cfa.height == 6 {
+                    let mut grid = [[0u8; 6]; 6];
+                    for (r, row) in grid.iter_mut().enumerate() {
+                        for (c, cell) in row.iter_mut().enumerate() {
+                            let color = cfa.color_at(r, c);
+                            if color > 2 {
+                                return Err(RawError::Unsupported(Unsupported::CfaPattern(
+                                    format!("{}×{}", cfa.width, cfa.height),
+                                )));
+                            }
+                            *cell = color as u8;
+                        }
+                    }
+                    if xtrans::find_shift(&grid).is_none() {
+                        return Err(RawError::Unsupported(Unsupported::CfaPattern(format!(
+                            "{}×{}",
+                            cfa.width, cfa.height
+                        ))));
+                    }
+                    CfaPattern::XTrans(grid)
+                } else {
+                    return Err(RawError::Unsupported(Unsupported::CfaPattern(format!(
+                        "{}×{}",
+                        cfa.width, cfa.height
+                    ))));
                 }
             }
-            if counts != [1, 2, 1] {
-                return Err(RawError::Unsupported(Unsupported::CfaPattern(
-                    cfa.name.clone(),
-                )));
+            // LinearRaw 上面已经拒收。
+            RawPhotometricInterpretation::LinearRaw | RawPhotometricInterpretation::BlackIsZero => {
+                return Err(RawError::Unsupported(Unsupported::ColorChannels(1)));
             }
-            pattern
-        }
-        // LinearRaw 上面已经拒收。
-        RawPhotometricInterpretation::LinearRaw | RawPhotometricInterpretation::BlackIsZero => {
-            return Err(RawError::Unsupported(Unsupported::ColorChannels(1)));
-        }
-    };
+        };
 
     // 默认裁切转为相对有效区坐标（同 rawler/src/dng/writer.rs 第 212–215 行）。
     let (crop_origin, crop_size) = match raw_image.crop_area {
@@ -297,7 +331,7 @@ pub(crate) fn convert_raw_image(
         samples: cpp,
         bits: (raw_image.bps as u32).clamp(1, 16),
         compression: 1,
-        mosaic: Mosaic::Bayer(pattern),
+        mosaic: Mosaic::Cfa(pattern),
         active,
         linearization: None,
         black_repeat,

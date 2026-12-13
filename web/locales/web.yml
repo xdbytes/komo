@@ -619,13 +619,13 @@ web:
     es: Komo — Cuarto oscuro espectral de película gratuito y open source (WebGPU)
     ja: Komo — 無料オープンソース・オンラインスペクトルフィルム暗室（WebGPU）
   seo_home_desc:
-    zh-CN: 100% 本地浏览器 WebGPU 物理光谱胶片模拟暗房：支持 34 款官方手册数字化胶片与相纸、DNG 与 6 品牌 RAW 解码、无限制 16 位 TIFF 与 JPEG 导出，零上传无账号。
-    en: 100% local browser WebGPU spectral film simulation darkroom. 34 datasheet-verified films and papers, DNG & 6-brand RAW decoding, unlimited 16-bit TIFF and JPEG export, zero uploads.
-    ko: "100% 로컬 브라우저 WebGPU 물리 스펙트럼 필름 시뮬레이션 암실: 공식 데이터시트 기반 34종 필름·인화지, DNG 및 6개 브랜드 RAW 디코딩, 무제한 16비트 TIFF·JPEG 내보내기, 업로드·계정 없음."
-    ru: "100% локальная браузерная WebGPU-фотолаборатория физического спектрального моделирования плёнки: 34 плёнки и фотобумаги по даташитам, DNG и RAW 6 брендов, безлимитный экспорт 16-бит TIFF и JPEG без загрузок."
-    de: "100 % lokale WebGPU-Dunkelkammer für physikalische Spektral-Filmsimulation: 34 datenblatt-verifizierte Filme und Fotopapiere, DNG- & RAW-Dekodierung von 6 Marken, unbegrenzter 16-Bit-TIFF- und JPEG-Export ohne Upload."
-    es: "Cuarto oscuro WebGPU 100 % local de simulación espectral física de película: 34 películas y papeles verificados por hoja técnica, decodificación DNG y RAW de 6 marcas, exportación ilimitada en TIFF de 16 bits y JPEG sin subidas."
-    ja: 100% ローカルブラウザ動作の WebGPU 物理スペクトルフィルム現像暗室。公式データシートからデジタル化した 34 種のフィルム・印画紙、DNG および 6 ブランド RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出し対応。アップロード・アカウント不要。
+    zh-CN: 100% 本地浏览器 WebGPU 物理光谱胶片模拟暗房：支持 34 款官方手册数字化胶片与相纸、DNG 与 7 品牌 RAW 解码、无限制 16 位 TIFF 与 JPEG 导出，零上传无账号。
+    en: 100% local browser WebGPU spectral film simulation darkroom. 34 datasheet-verified films and papers, DNG & 7-brand RAW decoding, unlimited 16-bit TIFF and JPEG export, zero uploads.
+    ko: "100% 로컬 브라우저 WebGPU 물리 스펙트럼 필름 시뮬레이션 암실: 공식 데이터시트 기반 34종 필름·인화지, DNG 및 7개 브랜드 RAW 디코딩, 무제한 16비트 TIFF·JPEG 내보내기, 업로드·계정 없음."
+    ru: "100% локальная браузерная WebGPU-фотолаборатория физического спектрального моделирования плёнки: 34 плёнки и фотобумаги по даташитам, DNG и RAW 7 брендов, безлимитный экспорт 16-бит TIFF и JPEG без загрузок."
+    de: "100 % lokale WebGPU-Dunkelkammer für physikalische Spektral-Filmsimulation: 34 datenblatt-verifizierte Filme und Fotopapiere, DNG- & RAW-Dekodierung von 7 Marken, unbegrenzter 16-Bit-TIFF- und JPEG-Export ohne Upload."
+    es: "Cuarto oscuro WebGPU 100 % local de simulación espectral física de película: 34 películas y papeles verificados por hoja técnica, decodificación DNG y RAW de 7 marcas, exportación ilimitada en TIFF de 16 bits y JPEG sin subidas."
+    ja: 100% ローカルブラウザ動作の WebGPU 物理スペクトルフィルム現像暗室。公式データシートからデジタル化した 34 種のフィルム・印画紙、DNG および 7 ブランド RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出し対応。アップロード・アカウント不要。
   seo_films_title:
     zh-CN: 34 款胶片与相纸光谱图鉴 — Komo
     en: 34 Spectral Film & Paper Profiles — Komo
@@ -1475,13 +1475,13 @@ web:
     es: Gratis · GPL-3.0 · Disponible ahora
     ja: 無料 · オープンソース GPL-3.0 · 今すぐ利用可能
   download_web_desc:
-    zh-CN: 无需安装，打开桌面浏览器即可享受全部 34 款胶片与相纸、DNG 与 6 品牌 RAW 解码及无限制 16 位 TIFF / JPEG 导出；照片 100% 本地计算永不上传。
-    en: Zero install. Launch the full 34-stock spectral darkroom in any desktop WebGPU browser with DNG & 6-brand RAW decoding and unlimited 16-bit TIFF / JPEG exports — 100% local, zero uploads.
-    ko: 설치 없이 데스크톱 브라우저에서 34종 필름·인화지, DNG 및 6개 브랜드 RAW 디코딩, 무제한 16비트 TIFF / JPEG 내보내기를 모두 이용할 수 있습니다. 사진은 100% 로컬 처리되며 절대 업로드되지 않습니다.
-    ru: "Без установки: откройте в любом настольном браузере с WebGPU полную фотолабораторию на 34 плёнки и бумаги, декодирование DNG и RAW 6 брендов и безлимитный экспорт 16-бит TIFF / JPEG — 100% локально."
-    de: "Ohne Installation: Starten Sie die vollständige Spektral-Dunkelkammer mit 34 Profilen, DNG- & 6-Marken-RAW-Dekodierung sowie unbegrenztem 16-Bit-TIFF-/JPEG-Export direkt im WebGPU-Browser — 100 % lokal."
-    es: "Sin instalación: abre el cuarto oscuro espectral completo con 34 emulsiones, decodificación DNG y RAW de 6 marcas y exportación ilimitada en TIFF de 16 bits / JPEG en cualquier navegador WebGPU — 100 % local."
-    ja: インストール不要で、デスクトップブラウザから全 34 種のフィルム・印画紙、DNG と 6 ブランドの RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出しを利用可能。写真は 100% ローカル処理でアップロードされません。
+    zh-CN: 无需安装，打开桌面浏览器即可享受全部 34 款胶片与相纸、DNG 与 7 品牌 RAW 解码及无限制 16 位 TIFF / JPEG 导出；照片 100% 本地计算永不上传。
+    en: Zero install. Launch the full 34-stock spectral darkroom in any desktop WebGPU browser with DNG & 7-brand RAW decoding and unlimited 16-bit TIFF / JPEG exports — 100% local, zero uploads.
+    ko: 설치 없이 데스크톱 브라우저에서 34종 필름·인화지, DNG 및 7개 브랜드 RAW 디코딩, 무제한 16비트 TIFF / JPEG 내보내기를 모두 이용할 수 있습니다. 사진은 100% 로컬 처리되며 절대 업로드되지 않습니다.
+    ru: "Без установки: откройте в любом настольном браузере с WebGPU полную фотолабораторию на 34 плёнки и бумаги, декодирование DNG и RAW 7 брендов и безлимитный экспорт 16-бит TIFF / JPEG — 100% локально."
+    de: "Ohne Installation: Starten Sie die vollständige Spektral-Dunkelkammer mit 34 Profilen, DNG- & 7-Marken-RAW-Dekodierung sowie unbegrenztem 16-Bit-TIFF-/JPEG-Export direkt im WebGPU-Browser — 100 % lokal."
+    es: "Sin instalación: abre el cuarto oscuro espectral completo con 34 emulsiones, decodificación DNG y RAW de 7 marcas y exportación ilimitada en TIFF de 16 bits / JPEG en cualquier navegador WebGPU — 100 % local."
+    ja: インストール不要で、デスクトップブラウザから全 34 種のフィルム・印画紙、DNG と 7 ブランドの RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出しを利用可能。写真は 100% ローカル処理でアップロードされません。
   download_web_cta:
     zh-CN: 立即打开在线暗房
     en: Launch Online Darkroom
@@ -1779,13 +1779,13 @@ web:
     es: Decodificación RAW / DNG
     ja: RAW / DNG デコード
   download_row_raw_web:
-    zh-CN: 浏览器单线程 WASM（DNG + 6 品牌）
-    en: Browser WASM (DNG + 6 Brands)
-    ko: 브라우저 WASM (DNG + 6개 브랜드)
-    ru: Браузерный WASM (DNG + 6 брендов)
-    de: Browser-WASM (DNG + 6 Marken)
-    es: WASM en navegador (DNG + 6 marcas)
-    ja: ブラウザ WASM（DNG＋6 ブランド）
+    zh-CN: 浏览器单线程 WASM（DNG + 7 品牌）
+    en: Browser WASM (DNG + 7 Brands)
+    ko: 브라우저 WASM (DNG + 7개 브랜드)
+    ru: Браузерный WASM (DNG + 7 брендов)
+    de: Browser-WASM (DNG + 7 Marken)
+    es: WASM en navegador (DNG + 7 marcas)
+    ja: ブラウザ WASM（DNG＋7 ブランド）
   download_row_raw_desktop:
     zh-CN: 原生多核极速（45 MP < 0.6 s）
     en: Native Multi-Core (45 MP < 0.6 s)
@@ -1995,13 +1995,13 @@ web:
     es: Aviso de decodificación RAW (rawler 0.8.0 · LGPL-2.1)
     ja: RAW デコード依存関係表記（rawler 0.8.0 · LGPL-2.1）
   about_rawler_body:
-    zh-CN: 开源桌面端与开源 Web 端通过独立的 komo-raw crate 使用 rawler 0.8.0（GNU Lesser General Public License v2.1）进行 DNG 与 6 品牌 RAW 文件格式解析与解压（去马赛克与 DNG OpcodeList 由 Komo 自行实现）。依据 LGPL-2.1 第 3 条，本开源项目改按 GPL-3.0-or-later 条款使用并分发 rawler；rawler 严禁进入 komo-core 或闭源移动端。
+    zh-CN: 开源桌面端与开源 Web 端通过独立的 komo-raw crate 使用 rawler 0.8.0（GNU Lesser General Public License v2.1）进行 DNG 与 7 品牌 RAW 文件格式解析与解压（去马赛克与 DNG OpcodeList 由 Komo 自行实现）。依据 LGPL-2.1 第 3 条，本开源项目改按 GPL-3.0-or-later 条款使用并分发 rawler；rawler 严禁进入 komo-core 或闭源移动端。
     en: Open-source Desktop and Web use rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusively inside komo-raw for RAW container parsing and decompression (demosaicing and DNG OpcodeList are implemented independently by Komo). Under Section 3 of the LGPL-2.1, rawler is conveyed under GPL-3.0-or-later here and is strictly excluded from komo-core and closed-source mobile apps.
-    ko: 오픈소스 데스크톱 및 웹 버전은 독립된 komo-raw 크레이트를 통해서만 rawler 0.8.0(GNU Lesser General Public License v2.1)을 사용하여 DNG 및 6개 브랜드 RAW 컨테이너 파싱과 압축 해제를 수행합니다(디모자이킹과 DNG OpcodeList는 Komo가 자체 구현). LGPL-2.1 제3조에 따라 본 오픈소스 프로젝트에서는 rawler를 GPL-3.0-or-later 조건으로 사용·배포하며, rawler는 komo-core 및 비공개 모바일 앱에 엄격히 포함되지 않습니다.
+    ko: 오픈소스 데스크톱 및 웹 버전은 독립된 komo-raw 크레이트를 통해서만 rawler 0.8.0(GNU Lesser General Public License v2.1)을 사용하여 DNG 및 7개 브랜드 RAW 컨테이너 파싱과 압축 해제를 수행합니다(디모자이킹과 DNG OpcodeList는 Komo가 자체 구현). LGPL-2.1 제3조에 따라 본 오픈소스 프로젝트에서는 rawler를 GPL-3.0-or-later 조건으로 사용·배포하며, rawler는 komo-core 및 비공개 모바일 앱에 엄격히 포함되지 않습니다.
     ru: Настольная и веб-версии с открытым кодом используют rawler 0.8.0 (GNU Lesser General Public License v2.1) исключительно внутри крейта komo-raw для разбора и распаковки контейнеров RAW (демозаика и DNG OpcodeList реализованы в Komo самостоятельно). Согласно разделу 3 LGPL-2.1, rawler распространяется здесь на условиях GPL-3.0-or-later и строго исключён из komo-core и закрытых мобильных приложений.
     de: Open-Source-Desktop und -Web nutzen rawler 0.8.0 (GNU Lesser General Public License v2.1) ausschließlich innerhalb des isolierten komo-raw-Crates zum Parsen und Entpacken von RAW-Containern (Demosaicing und DNG OpcodeList sind eigenständig in Komo implementiert). Gemäß Abschnitt 3 der LGPL-2.1 wird rawler hier unter GPL-3.0-or-later weitergegeben und ist strikt aus komo-core und geschlossenen Mobile-Apps ausgeschlossen.
     es: Las versiones de código abierto de escritorio y web utilizan rawler 0.8.0 (GNU Lesser General Public License v2.1) exclusivamente dentro del crate komo-raw para analizar y descomprimir contenedores RAW (el demosaicing y DNG OpcodeList son implementación propia de Komo). Conforme a la sección 3 de LGPL-2.1, rawler se distribuye aquí bajo GPL-3.0-or-later y queda estrictamente excluido de komo-core y de las apps móviles comerciales.
-    ja: オープンソースのデスクトップ版および Web 版は、独立した komo-raw クレート内でのみ rawler 0.8.0（GNU Lesser General Public License v2.1）を使用して DNG および 6 ブランド RAW のコンテナ解析と展開を行います（デモザイクおよび DNG OpcodeList は Komo 独自実装）。LGPL-2.1 第 3 条に基づき本プロジェクトでは rawler を GPL-3.0-or-later 条件で使用・配布しており、komo-core およびクローズドソースのモバイル版には一切含まれません。
+    ja: オープンソースのデスクトップ版および Web 版は、独立した komo-raw クレート内でのみ rawler 0.8.0（GNU Lesser General Public License v2.1）を使用して DNG および 7 ブランド RAW のコンテナ解析と展開を行います（デモザイクおよび DNG OpcodeList は Komo 独自実装）。LGPL-2.1 第 3 条に基づき本プロジェクトでは rawler を GPL-3.0-or-later 条件で使用・配布しており、komo-core およびクローズドソースのモバイル版には一切含まれません。
   about_rawler_patch_title:
     zh-CN: vendor/rawler-0.8.0 最小补丁说明（Web 端 Canon CR3 兼容）
     en: vendor/rawler-0.8.0 Minimal Patch Notice (Web Canon CR3 Compatibility)

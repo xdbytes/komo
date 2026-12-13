@@ -1513,52 +1513,196 @@ fn vendor_reports_nikon_high_efficiency_as_unsupported() {
     ));
 }
 
+/// 富士 6×6 X-Trans 与原生 `.raf` 接入：合法 X-Trans（含 6×6 黑电平）正常解码，非法 CFA / SuperCCD /
+/// 未知厂商格式分别返回清晰错误。
 #[test]
-fn vendor_rejects_xtrans_and_raf() {
+fn vendor_supports_xtrans_and_rejects_invalid_cfa_or_superccd() {
     use rawler::cfa::{CFA, PlaneColor};
     use rawler::decoders::Camera;
+    use rawler::imgop::xyz::Illuminant as RawlerIlluminant;
     use rawler::rawimage::{
         BlackLevel, CFAConfig, RawImage, RawImageData, RawPhotometricInterpretation, WhiteLevel,
     };
 
+    // 1. 合法 6×6 X-Trans（与真实富士传感器一致，附 D65 色彩矩阵与 6×6 黑电平）正常解码。
     let mut cam = Camera::new();
     cam.real_bps = 14;
-    // 6×6 富士 X-Trans 阵列。
-    let xtrans = CFA::new("GGRGGBGGRGGBGGRGGBGGRGGBGGRGGBGGRGGB");
+    cam.clean_make = "Fujifilm".into();
+    cam.clean_model = "X-T5".into();
+    let xtrans = CFA::new("GGBGGRBRGRBGGBBGGRGGRGGBRBGBRGGRRGGB");
+    let _ = xtrans;
+    // 使用标准移位 [0, 5]（与 DSCF2281.dng 阵列一致）：
+    let xtrans = CFA::new("GGBGGRBRGRBGGGBGGRGGRGGBRBGBRGGGRGGB");
     cam.cfa = xtrans.clone();
+    cam.color_matrix.insert(
+        RawlerIlluminant::D65,
+        vec![
+            1.1809, -0.5358, -0.1141, -0.4248, 1.2164, 0.2343, -0.0514, 0.1097, 0.5848,
+        ],
+    );
     let cfg = CFAConfig::new(&xtrans, &PlaneColor::new("RGB"));
+    let (w, h) = (36, 36);
+    let mut pixels = vec![0u16; w * h];
+    let vals = [4000u16, 6000u16, 5000u16];
+    for y in 0..h {
+        for x in 0..w {
+            pixels[y * w + x] = 1024 + vals[xtrans.color_at(y, x)];
+        }
+    }
     let raw = RawImage::new_with_data(
-        cam,
-        RawImageData::Integer(vec![1000u16; 16 * 16]),
-        16,
-        16,
+        cam.clone(),
+        RawImageData::Integer(pixels),
+        w,
+        h,
+        1,
+        [2.0, 1.0, 1.5, f32::NAN],
+        RawPhotometricInterpretation::Cfa(cfg),
+        Some(BlackLevel::new(&[1024u16; 36], 6, 6, 1)),
+        Some(WhiteLevel::new(vec![16_383])),
+        false,
+    );
+    let photo = super::vendor::convert_raw_image(raw, None, super::RawExif::default(), 16_384)
+        .expect("合法 X-Trans 应成功准备")
+        .develop()
+        .expect("合法 X-Trans 应成功去马赛克");
+    assert_eq!((photo.width, photo.height), (w as u32, h as u32));
+    assert!(komo_core::input_transform::SourceColorSpace::from_camera(&photo.camera).is_ok());
+
+    // 2. SuperCCD 45° 旋转阵列应清晰拒绝为 CameraSubformat。
+    let mut super_raw = RawImage::new_with_data(
+        cam.clone(),
+        RawImageData::Integer(vec![2000u16; 24 * 24]),
+        24,
+        24,
         1,
         [1.0; 4],
-        RawPhotometricInterpretation::Cfa(cfg),
+        RawPhotometricInterpretation::Cfa(CFAConfig::new(&xtrans, &PlaneColor::new("RGB"))),
         Some(BlackLevel::zero(1, 1, 1)),
         Some(WhiteLevel::new(vec![16_383])),
         false,
     );
-    let err = super::vendor::convert_raw_image(raw, None, super::RawExif::default(), 16_384)
-        .err()
-        .expect("X-Trans 应被拒绝");
+    super_raw.fuji_rotation_width = Some(24);
+    let super_err =
+        super::vendor::convert_raw_image(super_raw, None, super::RawExif::default(), 16_384)
+            .err()
+            .expect("SuperCCD 应被拒绝");
     assert!(matches!(
-        err,
+        super_err,
+        RawError::Unsupported(Unsupported::CameraSubformat { .. })
+    ));
+
+    // 3. 非法 6×6 阵列仍应拒收为 CfaPattern。
+    let bad_cfa = CFA::new("GGRGGBGGRGGBGGRGGBGGRGGBGGRGGBGGRGGB");
+    let bad_raw = RawImage::new_with_data(
+        cam,
+        RawImageData::Integer(vec![2000u16; 24 * 24]),
+        24,
+        24,
+        1,
+        [1.0; 4],
+        RawPhotometricInterpretation::Cfa(CFAConfig::new(&bad_cfa, &PlaneColor::new("RGB"))),
+        Some(BlackLevel::zero(1, 1, 1)),
+        Some(WhiteLevel::new(vec![16_383])),
+        false,
+    );
+    let bad_err =
+        super::vendor::convert_raw_image(bad_raw, None, super::RawExif::default(), 16_384)
+            .err()
+            .expect("非法 6×6 CFA 应被拒绝");
+    assert!(matches!(
+        bad_err,
         RawError::Unsupported(Unsupported::CfaPattern(_))
     ));
 
-    // 扩展名 .raf 应返回 CameraFormat("RAF")。
-    let raf_err = super::vendor::prepare_vendor_raw(
-        std::path::Path::new("test.RAF"),
+    // 4. 尚未支持的扩展名（如 .X3F）仍应返回 CameraFormat("X3F")。
+    let x3f_err = super::vendor::prepare_vendor_raw(
+        std::path::Path::new("test.X3F"),
         &RawSource::new_from_slice(&[0u8; 64]),
         16_384,
     )
     .err()
-    .expect("RAF 应被拒绝");
+    .expect("X3F 应被拒绝");
     assert!(matches!(
-        raf_err,
-        RawError::Unsupported(Unsupported::CameraFormat(ref fmt)) if fmt == "RAF"
+        x3f_err,
+        RawError::Unsupported(Unsupported::CameraFormat(ref fmt)) if fmt == "X3F"
     ));
+}
+
+/// 富士 6×6 X-Trans DNG 端到端测试（含 DSCF2281.dng 同款阵列、Lightroom HSV 配置表回退、
+/// 多带并行逐位等价、Orientation / TrimBounds / 暗角校正，以及按 6×6 块合并缩略图）。
+#[test]
+fn xtrans_dng_and_banded_develop_match_whole_image() {
+    // DSCF2281.dng 的 6×6 X-Trans 阵列（0=R, 1=G, 2=B）。
+    const PAT: [u8; 36] = [
+        1, 1, 2, 1, 1, 0, 2, 0, 1, 0, 2, 1, 1, 1, 2, 1, 1, 0, 1, 1, 0, 1, 1, 2, 0, 2, 1, 2, 0, 1,
+        1, 1, 0, 1, 1, 2,
+    ];
+    let (w, h) = (84, 150);
+    let mut raw = vec![0u16; w * h];
+    let scale = [45_000.0, 52_000.0, 48_000.0];
+    for y in 0..h {
+        for x in 0..w {
+            let c = usize::from(PAT[(y % 6) * 6 + (x % 6)]);
+            let grad = 0.25 + 0.45 * (x as f64 / w as f64) + 0.2 * (y as f64 / h as f64);
+            let stripe = 0.08 * ((0.4 * x as f64 + 0.25 * y as f64).sin());
+            let v = ((grad + stripe).clamp(0.05, 0.98) * scale[c]).round() as u16;
+            raw[y * w + x] = v;
+        }
+    }
+    let trim = Params::default()
+        .u32(3)
+        .u32(5)
+        .u32((h - 2) as u32)
+        .u32((w - 4) as u32)
+        .0;
+    let vignette = [0.25, 0.08, 0.0, 0.0, 0.0, 0.5, 0.5]
+        .into_iter()
+        .fold(Params::default(), Params::f64)
+        .0;
+    let dng = Dng::bayer(w, h, raw)
+        .tag(tags::CFA_REPEAT_PATTERN_DIM, [6u16, 6])
+        .tag(tags::CFA_PATTERN, PAT.as_slice())
+        .tag(tags::ORIENTATION, 6u16)
+        .tag(tags::DEFAULT_CROP_ORIGIN, srationals(&[3.0, 5.0]))
+        .tag(tags::DEFAULT_CROP_SIZE, srationals(&[68.0, 127.0]))
+        .tag(tags::AS_SHOT_NEUTRAL, srationals(&[0.5, 1.0, 2.0 / 3.0]))
+        .tag(
+            tags::FORWARD_MATRIX[0],
+            srationals(&[0.5, 0.2, 0.1, 0.1, 0.7, 0.1, 0.05, 0.1, 0.6]),
+        )
+        .tag(
+            tags::PROFILE_HUE_SAT_MAP_DATA[0],
+            Value::Float(vec![0.0, 1.35, 1.0]),
+        )
+        .opcodes(2, opcode_list(&[(id::TRIM_BOUNDS, false, trim)]))
+        .opcodes(
+            3,
+            opcode_list(&[(id::FIX_VIGNETTE_RADIAL, false, vignette)]),
+        );
+
+    let bytes = dng.build();
+    let prepared = match super::prepare_bytes(&bytes, "DSCF2281.dng", 16_384).unwrap() {
+        super::Prepared::Bayer(p) => p,
+        super::Prepared::Finished(_) => panic!("带暗角的 X-Trans DNG 应可分带"),
+    };
+    // 验证 Lightroom 非恒等 ProfileHueSatMapData1 触发 ForwardMatrix 清空回退。
+    assert_eq!(prepared.info().camera.forward_matrix, [None, None]);
+    assert!(prepared.info().camera.color_matrix[0].is_some());
+
+    let crop_h = prepared.crop_rows();
+    // 故意构造非 6 倍数切点验证分带逐位等价。
+    let cores = vec![0..41, 41..89, 89..crop_h];
+    let banded = prepared.develop_in_bands(&cores).unwrap();
+    let whole = super::decode_bytes(&bytes, "DSCF2281.dng", 16_384).unwrap();
+    assert_eq!((banded.width, banded.height), (whole.width, whole.height));
+    assert_eq!(
+        banded.pixels, whole.pixels,
+        "X-Trans 分带与整图输出应逐位相同"
+    );
+
+    // 验证无内嵌预览时缩略图按 6×6 周期块合并正常出图。
+    let thumb = super::thumbnail_bytes(&bytes, "DSCF2281.dng", 32).unwrap();
+    assert!(thumb.width > 0 && thumb.height > 0);
 }
 
 #[test]
@@ -1604,13 +1748,13 @@ fn decode_bytes_matches_decode_file_bitwise() {
     assert_eq!(from_bytes.camera_name, from_file.camera_name);
     assert_eq!(from_bytes.exif, from_file.exif);
 
-    // 内存入口同样通过扩展名拒收不支持的相机格式。
-    let raf_err = super::decode_bytes(&[0u8; 64], "DSCF1234.RAF", 16_384)
+    // 内存入口同样通过扩展名拒收不支持的相机格式（如 X3F）。
+    let x3f_err = super::decode_bytes(&[0u8; 64], "SDIM0001.X3F", 16_384)
         .err()
-        .expect("RAF 应被拒绝");
+        .expect("X3F 应被拒绝");
     assert!(matches!(
-        raf_err,
-        RawError::Unsupported(Unsupported::CameraFormat(ref fmt)) if fmt == "RAF"
+        x3f_err,
+        RawError::Unsupported(Unsupported::CameraFormat(ref fmt)) if fmt == "X3F"
     ));
 }
 

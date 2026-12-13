@@ -318,7 +318,7 @@ fn prepare_dng_with(
         None => Some(Vec::new()),
         Some(bytes) => opcode::row_local_stage3(bytes)?,
     };
-    if let (Mosaic::Bayer(pattern), Some(stage3)) = (&layout.mosaic, row_local) {
+    if let (Mosaic::Cfa(pattern), Some(stage3)) = (&layout.mosaic, row_local) {
         return Ok(Prepared::Bayer(
             PreparedBayer::new(
                 stage2,
@@ -332,7 +332,7 @@ fn prepare_dng_with(
         ));
     }
     let mut image = match layout.mosaic {
-        Mosaic::Bayer(pattern) => {
+        Mosaic::Cfa(pattern) => {
             let white = develop::demosaic_white(develop::camera_white(&info.camera));
             demosaic::demosaic(stage2, pattern, trim, white)?
         }
@@ -584,7 +584,10 @@ impl fmt::Display for Unsupported {
         match self {
             Self::FloatingPoint => write!(f, "浮点 RAW 还不支持"),
             Self::ColorChannels(n) => write!(f, "只支持 3 个颜色通道的 RAW，这张有 {n} 个"),
-            Self::CfaPattern(pattern) => write!(f, "只支持 2×2 的 RGB 拜耳阵列，这张是 {pattern}"),
+            Self::CfaPattern(pattern) => write!(
+                f,
+                "只支持 2×2 RGB 拜耳阵列与 6×6 富士 X-Trans 阵列，这张是 {pattern}"
+            ),
             Self::CfaLayout(layout) => write!(f, "CFALayout {layout} 还不支持"),
             Self::Photometric(value) => write!(f, "PhotometricInterpretation {value} 还不支持"),
             Self::BitDepth(bits) => write!(f, "{bits} 位的原始数据还不支持"),

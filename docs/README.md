@@ -52,7 +52,7 @@
 | [specs/display-encode.md](specs/display-encode.md) | **v5** | `komo-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |
 | [specs/export-encode.md](specs/export-encode.md) | **v1** | `komo-core::export_encode` | sRGB / Display P3 / Adobe RGB 的 8 位抖动与 16 位无抖动导出编码、自生成 ICC.1:2022 配置文件 |
 | [specs/histogram.md](specs/histogram.md) | **v1** | `komo-core::histogram` | 8 位输出纹理的 64 档 GPU 实时直方图与溢出计数（1,040 B 回读，支持按照片有效区 `image_rect` 裁剪统计，供全端使用） |
-| [specs/demosaic.md](specs/demosaic.md) | **v1** | `komo-raw::demosaic` | 平方根白平衡域方向 LMMSE（绿）+ 绿引导残差插值（红/蓝）拜耳去马赛克与分带并行等价性 |
+| [specs/demosaic.md](specs/demosaic.md) | **v2** | `komo-raw::demosaic` | 平方根白平衡域 2×2 拜耳（方向 LMMSE + 绿引导残差插值）与 6×6 富士 X-Trans（四方向同色归一化梯度 + 绿引导残差插值）去马赛克及跨 Worker 分带逐位等价 |
 
 ---
 

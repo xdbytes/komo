@@ -3,7 +3,7 @@
  * - 优先走 Dedicated RenderWorker + OffscreenCanvas WebGPU；若环境不支持自动回退至主线程同一份 WASM；
  * - 结合懒加载 RawDecodePool：
  *   1. 打开 JPEG/PNG/8&16 位 TIFF：仅走 RenderWorker，浏览器零下载 komo-web-raw.wasm；
- *   2. 打开 DNG / 6 品牌 RAW：先经 RenderWorker < 50 ms 秒提内嵌预览上屏 → 协调 Worker 解包、按行带
+ *   2. 打开 DNG / 7 品牌 RAW：先经 RenderWorker < 50 ms 秒提内嵌预览上屏 → 协调 Worker 解包、按行带
  *      切开交给多个带 Worker（D-42 补充三，不能分带或像素少时单 Worker 整图解）→ 各块 Transferable
  *      零拷贝交给 RenderWorker 按矩形 32 MiB 分块写入 GPU 纹理 → 到齐后安装；全部 Worker 用完即
  *      terminate() 回收线性内存，切新图立即取消；

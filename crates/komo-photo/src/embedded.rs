@@ -100,12 +100,43 @@ pub fn read_preview<R: Read + Seek>(
     reader: &mut R,
     preference: PreviewPreference,
 ) -> Option<DynamicImage> {
+    if let Some(mut raf) = raf_candidates(reader)
+        && let Some(image) = decode_best(reader, &mut raf, 1, preference)
+    {
+        return Some(image);
+    }
     let (mut candidates, orientation) = tiff_candidates(reader).unwrap_or_default();
     if let Some(image) = decode_best(reader, &mut candidates, orientation, preference) {
         return Some(image);
     }
     let mut candidates = scan_candidates(reader).unwrap_or_default();
     decode_best(reader, &mut candidates, orientation, preference)
+}
+
+/// 富士 `.RAF` 文件头直达内嵌 JPEG 预览：魔数 `"FUJIFILMCCD-RAW "`，大端 u32 偏移位于 `0x54`、长度位于 `0x58`。
+/// 避免扫描前 8 MiB，即使 40 MP 机型的内嵌 JPEG 超过扫描上限也能 O(1) 秒提。
+fn raf_candidates<R: Read + Seek>(reader: &mut R) -> Option<Vec<Candidate>> {
+    const MAGIC: &[u8; 16] = b"FUJIFILMCCD-RAW ";
+    let header = read_at(reader, 0, 92)?;
+    if &header[..16] != MAGIC {
+        return None;
+    }
+    let offset = u64::from(u32::from_be_bytes([
+        header[84], header[85], header[86], header[87],
+    ]));
+    let bytes = u64::from(u32::from_be_bytes([
+        header[88], header[89], header[90], header[91],
+    ]));
+    if offset < 92 || !(4..=MAX_PREVIEW_BYTES).contains(&bytes) {
+        return None;
+    }
+    Some(vec![Candidate {
+        kind: Kind::Jpeg,
+        offset,
+        bytes,
+        width: 0,
+        height: 0,
+    }])
 }
 
 fn decode_best<R: Read + Seek>(
@@ -621,6 +652,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!((image.width(), image.height()), (2400, 1350));
+    }
+
+    #[test]
+    fn reads_fujifilm_raf_embedded_jpeg_preview() {
+        let preview = jpeg(640, 480, 19);
+        let jpeg_offset = 148u32;
+        let mut raf = vec![0u8; jpeg_offset as usize];
+        raf[..16].copy_from_slice(b"FUJIFILMCCD-RAW ");
+        raf[84..88].copy_from_slice(&jpeg_offset.to_be_bytes());
+        raf[88..92].copy_from_slice(&(preview.len() as u32).to_be_bytes());
+        raf.extend_from_slice(&preview);
+        let image = read_preview(&mut Cursor::new(raf), PreviewPreference::StagePreview).unwrap();
+        assert_eq!((image.width(), image.height()), (640, 480));
     }
 
     #[test]

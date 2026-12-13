@@ -1,7 +1,7 @@
 //! 照片导入（IN-01、IN-02、IN-03）：桌面端薄封装。
 //!
 //! 常规图片（JPEG / PNG / 8&16 位 TIFF）解码、EXIF、内嵌预览与 32 MiB 分块 GPU 上传由
-//! 共享 crate `komo-photo` 提供；DNG 与 6 品牌 RAW 解码由 `komo-raw` 提供；
+//! 共享 crate `komo-photo` 提供；DNG 与 7 品牌 RAW 解码由 `komo-raw` 提供；
 //! macOS 桌面端额外通过系统框架 `ImageIO` / `CoreGraphics`（[`macos_heic`]）原生支持 `.heic`/`.heif`。
 //! 本模块只保留本地文件打开、RAW EXIF 转换以及 `rust_i18n` 多语错误翻译。
 
@@ -52,7 +52,7 @@ fn sniff_header(path: &Path) -> io::Result<([u8; 64], usize)> {
 }
 
 impl Photo {
-    /// 打开一张照片：DNG、6 品牌拜耳 RAW、16/8 位 TIFF、JPEG、PNG，以及 macOS 原生 `.heic`/`.heif`。
+    /// 打开一张照片：DNG、7 品牌 RAW（含富士 X-Trans/RAF）、16/8 位 TIFF、JPEG、PNG，以及 macOS 原生 `.heic`/`.heif`。
     /// `max_dimension` 是 GPU 纹理宽高的上限（`max_texture_dimension_2d`）。
     pub fn open(path: &Path, max_dimension: u32) -> Result<Self, ImportError> {
         let (header, n) = sniff_header(path)?;

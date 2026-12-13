@@ -55,7 +55,7 @@ pub fn load_filmstrip_thumbnail(path: &Path) -> Option<FilmstripThumb> {
         "png" => image::open(path).ok()?,
         "tif" | "tiff" => embedded_preview(path)?,
         // RAW / DNG：先取内嵌预览，没有的从原始数据出小图。
-        "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "rw2" | "orf" | "ori" | "pef" => {
+        "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "raf" | "rw2" | "orf" | "ori" | "pef" => {
             embedded_preview(path).or_else(|| raw_thumbnail(path))?
         }
         _ => return None,

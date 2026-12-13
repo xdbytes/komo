@@ -89,7 +89,7 @@ impl Quick {
 fn quick_dng(source: &RawSource) -> Result<Quick, RawError> {
     let stage = dng_stage_two(source, u32::MAX)?;
     Ok(match stage.layout.mosaic {
-        Mosaic::Bayer(pattern) => Quick::Bayer(Box::new(PreparedBayer::new(
+        Mosaic::Cfa(pattern) => Quick::Bayer(Box::new(PreparedBayer::new(
             stage.image,
             pattern,
             stage.trim,
@@ -121,7 +121,8 @@ fn small_photo(quick: Quick, long_side: usize) -> Result<RawPhoto, RawError> {
             (stage.image, None, crop, stage.orientation, stage.info)
         }
     };
-    let factor = bin_factor(crop.width.max(crop.height), long_side, cfa.is_some());
+    let period = cfa.map_or(1, Cfa::period);
+    let factor = bin_factor(crop.width.max(crop.height), long_side, period);
     let binned = bin(&image, cfa, factor);
     drop(image);
     if binned.width == 0 || binned.height == 0 {
@@ -138,10 +139,14 @@ fn small_photo(quick: Quick, long_side: usize) -> Result<RawPhoto, RawError> {
     Ok(develop_image(binned, crop, orientation, info, true))
 }
 
-/// 块的边长：小图长边不小于 `long_side`；拜耳阵列要偶数（每块是整数个 2×2 图案）。
-fn bin_factor(crop_long: usize, long_side: usize, bayer: bool) -> usize {
+/// 块的边长：小图长边不小于 `long_side`；CFA 阵列需为周期的整数倍（拜耳 2、X-Trans 6，每块含整数个色块周期）。
+fn bin_factor(crop_long: usize, long_side: usize, period: usize) -> usize {
     let factor = (crop_long / long_side).max(1);
-    if bayer { (factor & !1).max(2) } else { factor }
+    if period <= 1 {
+        factor
+    } else {
+        ((factor / period) * period).max(period)
+    }
 }
 
 /// 按 `factor × factor` 的块求平均，得到三平面的图（宽高向下取整，多出的边不要）。拜耳阵列每块里各颜色分别
@@ -228,21 +233,24 @@ fn fit_long_side(source: Size, long_side: u32) -> Size {
 #[cfg(test)]
 mod tests {
     use super::{Cfa, Planes, bin, bin_factor, fit_long_side};
+    use crate::demosaic::CfaPattern;
     use komo_core::pipeline::Size;
 
     #[test]
     fn bin_factor_keeps_the_long_side_and_bayer_blocks_even() {
-        assert_eq!(bin_factor(4032, 160, true), 24);
-        assert_eq!(bin_factor(4000, 160, true), 24);
-        assert_eq!(bin_factor(4000, 160, false), 25);
-        assert_eq!(bin_factor(200, 160, true), 2);
-        assert_eq!(bin_factor(200, 160, false), 1);
+        assert_eq!(bin_factor(4032, 160, 2), 24);
+        assert_eq!(bin_factor(4000, 160, 2), 24);
+        assert_eq!(bin_factor(4000, 160, 1), 25);
+        assert_eq!(bin_factor(200, 160, 2), 2);
+        assert_eq!(bin_factor(200, 160, 1), 1);
+        assert_eq!(bin_factor(6240, 160, 6), 36);
+        assert_eq!(bin_factor(200, 160, 6), 6);
     }
 
     #[test]
     fn bayer_blocks_average_each_color_separately() {
         // RGGB，红 1、绿 2、蓝 3；4×4 的图按 2 合并成 2×2。
-        let pattern = [[0, 1], [1, 2]];
+        let pattern = CfaPattern::Bayer([[0, 1], [1, 2]]);
         let mut image = Planes::new(4, 4, 1);
         for y in 0..4 {
             for x in 0..4 {

@@ -18,7 +18,7 @@ use komo_core::input_transform::{
 };
 use rayon::prelude::*;
 
-use crate::demosaic::{self, DEMOSAIC_HALO};
+use crate::demosaic::{self, CfaPattern, DEMOSAIC_HALO, xtrans};
 use crate::exif::RawExif;
 use crate::opcode::{Skipped, Stage, Vignette};
 use crate::output::quantize;
@@ -221,7 +221,7 @@ fn photo(out: OrientedBlock, info: PhotoInfo, highlights: Option<HighlightRecove
 
 /// 去马赛克之前的全部步骤做完的结果（解包或 DNG 解压、OpcodeList1/2、线性化）。
 pub enum Prepared {
-    /// 拜耳阵列，OpcodeList3 没有或只有逐点的暗角校正：可以分带（D-42 补充三第 4 条，2026-12-04 修订）。
+    /// 单平面 CFA 阵列（2×2 拜耳或 6×6 富士 X-Trans），OpcodeList3 没有或只有逐点暗角校正：可以分带。
     Bayer(PreparedBayer),
     /// LinearRaw、OpcodeList3 里有几何校正等非逐点操作的 DNG：已按整图路径解完。
     Finished(RawPhoto),
@@ -241,12 +241,12 @@ impl Prepared {
     }
 }
 
-/// 线性化之后、去马赛克之前的拜耳图和它的全部参数。
+/// 线性化之后、去马赛克之前的单平面 CFA 图（2×2 拜耳或 6×6 富士 X-Trans）及其全部参数。
 pub struct PreparedBayer {
     /// 单平面的线性 CFA（OpcodeList2 之后）。
     pub(crate) cfa: Planes,
-    /// 相对有效区原点的 2×2 图案。
-    pub(crate) pattern: [[u8; 2]; 2],
+    /// 相对有效区原点的 CFA 图案（2×2 拜耳或 6×6 X-Trans）。
+    pub(crate) pattern: CfaPattern,
     /// OpcodeList2 的 TrimBounds 裁掉的左、上边。
     pub(crate) trim: [usize; 2],
     pub(crate) crop: Crop,
@@ -259,7 +259,7 @@ pub struct PreparedBayer {
 impl PreparedBayer {
     pub(crate) fn new(
         cfa: Planes,
-        pattern: [[u8; 2]; 2],
+        pattern: CfaPattern,
         trim: [usize; 2],
         crop: [usize; 4],
         orientation: Orientation,
@@ -438,7 +438,7 @@ struct BandHeader {
     image_height: usize,
     input_top: usize,
     input_rows: usize,
-    pattern: [[u8; 2]; 2],
+    pattern: CfaPattern,
     trim: [usize; 2],
     crop: Crop,
     core: Range<usize>,
@@ -449,8 +449,8 @@ struct BandHeader {
 }
 
 impl BandHeader {
-    /// “KOMOBND” + 版本 2（版本 2 加了整图的高和 OpcodeList3 的暗角校正）。
-    const MAGIC: u64 = u64::from_le_bytes(*b"KOMOBND\x02");
+    /// “KOMOBND” + 版本 3（版本 3 在第 4 槽编码 CFA 类型：0 = 2×2 拜耳，1 = 6×6 富士 X-Trans 移位）。
+    const MAGIC: u64 = u64::from_le_bytes(*b"KOMOBND\x03");
     const FIELDS: usize = 21;
     const FIXED_BYTES: usize = Self::FIELDS * 8;
     /// 暗角校正最多几个（防坏输入；真文件一般 1 个）。
@@ -461,14 +461,22 @@ impl BandHeader {
     }
 
     fn write(&self, out: &mut Vec<u8>) {
-        let p = self.pattern;
+        let pattern_word = match self.pattern {
+            CfaPattern::Bayer(p) => {
+                u64::from_le_bytes([0, p[0][0], p[0][1], p[1][0], p[1][1], 0, 0, 0])
+            }
+            CfaPattern::XTrans(grid) => {
+                let shift = xtrans::find_shift(&grid).expect("合法 X-Trans 必有唯一移位");
+                u64::from_le_bytes([1, shift[0], shift[1], 0, 0, 0, 0, 0])
+            }
+        };
         let white = self.camera_white.unwrap_or([0.0; 3]);
         let fields: [u64; Self::FIELDS] = [
             Self::MAGIC,
             self.image_width as u64,
             self.input_top as u64,
             self.input_rows as u64,
-            u64::from_le_bytes([p[0][0], p[0][1], p[1][0], p[1][1], 0, 0, 0, 0]),
+            pattern_word,
             self.trim[0] as u64,
             self.trim[1] as u64,
             self.crop.left as u64,
@@ -522,12 +530,28 @@ impl BandHeader {
             .map(|bits| Vignette::from_bits(*bits))
             .collect::<Result<Vec<_>, _>>()?;
         let p = f[4].to_le_bytes();
+        let pattern = match p[0] {
+            0 => {
+                let grid = [[p[1], p[2]], [p[3], p[4]]];
+                if !grid.iter().flatten().all(|&c| c < 3) {
+                    return Err(bad("拜耳图案不对"));
+                }
+                CfaPattern::Bayer(grid)
+            }
+            1 => {
+                if p[1] >= 6 || p[2] >= 6 {
+                    return Err(bad("X-Trans 移位不对"));
+                }
+                CfaPattern::XTrans(xtrans::from_shift([p[1], p[2]]))
+            }
+            _ => return Err(bad("CFA 类型不对")),
+        };
         let header = Self {
             image_width: n(1)?,
             image_height: n(18)?,
             input_top: n(2)?,
             input_rows: n(3)?,
-            pattern: [[p[0], p[1]], [p[2], p[3]]],
+            pattern,
             trim: [n(5)?, n(6)?],
             crop: Crop {
                 left: n(7)?,
@@ -548,8 +572,7 @@ impl BandHeader {
             && h.crop.left + h.crop.width <= h.image_width
             && h.input_top <= h.crop.top + halo_start
             && h.crop.top + halo_end <= h.input_top + h.input_rows
-            && h.input_top + h.input_rows <= h.image_height
-            && h.pattern.iter().flatten().all(|&c| c < 3);
+            && h.input_top + h.input_rows <= h.image_height;
         if !fits {
             return Err(bad("范围不一致"));
         }

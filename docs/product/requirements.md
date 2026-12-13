@@ -43,7 +43,7 @@ Komo 是光谱胶片模拟软件。它按胶片和相纸的光谱特性，模拟
 
 | 编号 | 需求 | 验收 |
 |---|---|---|
-| IN-01 | 打开 DNG 和主流相机的 RAW | DNG（拜耳阵列的和线性的都要，包括手机拍的 DNG），加上 `rawler` 支持的 6 个主流拜耳品牌格式：**佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）**（D-36）。富士 X-Trans/RAF、机内缩小的非拜耳 RAW（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW）及未支持的新压缩子格式暂不支持并提示用 Adobe DNG Converter 转线性 DNG，需要时按需排期（第 9 节）。`rawler`（LGPL-2.1）只进开源桌面与开源 Web 共用的 `komo-raw`（D-20 / D-42）；去马赛克按论文自研（方向 LMMSE + 绿引导残差插值，`docs/specs/demosaic.md`），高光按未饱和通道物理恢复（D-24 补充二） |
+| IN-01 | 打开 DNG 和主流相机的 RAW | DNG（2×2 拜耳阵列、6×6 富士 X-Trans 阵列和线性 `LinearRaw` 都要，包括手机拍的 DNG），加上 `rawler` 支持的 7 个主流品牌格式：**佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW，含 A7M5 ARW 6.0）、富士（RAF，含 X-Trans 与拜耳 GFX/X-A）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）**（D-20 补充三、D-36）。富士老款 SuperCCD 45° 旋转阵列、机内缩小的非拜耳 RAW（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW）及未支持的新压缩子格式（如尼康 HE/HE*）暂不支持并提示用 Adobe DNG Converter 转线性 DNG，需要时按需排期（第 9 节）。`rawler`（LGPL-2.1）只进开源桌面与开源 Web 共用的 `komo-raw`（D-20 / D-42）；去马赛克按论文自研（2×2 拜耳方向 LMMSE + 6×6 X-Trans 四方向归一化梯度融合 + 绿引导残差插值，`docs/specs/demosaic.md` v2），高光按未饱和通道物理恢复（D-24 补充二） |
 | IN-02 | 打开 16 位 TIFF | 16 位精度一直保留到引擎输入 |
 | IN-03 | 打开 JPEG、PNG、8 位 TIFF 等 8 位图片 | 能打开（8 位原生 `rgba8uint` + 256 项线性化表）；界面提示 8 位图片宽容度有限、模拟效果不如 RAW。HEIC 暂不支持，按需排期（第 9 节） |
 
@@ -138,7 +138,7 @@ Komo 是光谱胶片模拟软件。它按胶片和相纸的光谱特性，模拟
 | 多层光学传输光晕 / 宽域光谱与相机 SSF（Phase 4B / 4C） | 待按需排期（需重审 D-23 / D-24） |
 | 真胶片实拍冲印扫描对照验证 | 待具备实拍条件时排期 |
 | 扫描负片的数字印放 | 待按需排期（翻拍/扫描校准与去色罩） |
-| 富士 X-Trans 原生支持、机内缩小 RAW 复查、HEIC 输入 | 现行过渡为转线性 DNG；随 `rawler` 升级或宽松许可解码方案按需排期 |
+| 机内缩小 RAW 复查、跨平台宽松许可 HEIC 输入 | 富士 6×6 X-Trans 与原生 `.RAF` 已于 2026-12-13 上线（D-20 补充三）；机内缩小 RAW 随 `rawler` 升级复查，Windows/Linux HEIC 待宽松许可方案按需排期 |
 
 ### 产品定位边界（明确不做）
 
