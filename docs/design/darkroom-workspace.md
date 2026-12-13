@@ -1,6 +1,6 @@
 # Komo 暗房工作台重构计划
 
-> **2026-12-13 项目所有者已确认，待实施**。对应 [UX-09](../product/requirements.md)、[D-47](../decisions.md)。桌面端与 Web 端每个阶段同步交付，进度以[路线图](../roadmap.md)为准。
+> **2026-12-13 已完成实施并双端验收**。对应 [UX-09](../product/requirements.md)、[D-47](../decisions.md)。桌面端与 Web 端五个阶段已同步落地并同步回写 [desktop-ui.md](desktop-ui.md) 与 [architecture.md](../architecture.md)。
 
 ## 1. 用户打开照片后应当看到什么
 
