@@ -510,6 +510,8 @@ pub struct Editor {
     inspector_scrolls: [ScrollHandle; 4],
     /// 调整页「胶片质感」分组的展开状态（默认收起，标题行展示当前摘要）。
     section_texture_open: bool,
+    /// 观片舱按需照片信息 / EXIF 详情浮层开关（切图或进入裁剪时自动收起，UX-09）。
+    photo_info_open: bool,
     /// 底部纯粹横向照片条的滚动句柄、来源目录与条目数据。
     filmstrip_scroll: ScrollHandle,
     browser_dir: Option<PathBuf>,
@@ -731,6 +733,7 @@ impl Editor {
             inspector_tab: InspectorTab::Adjust,
             inspector_scrolls: std::array::from_fn(|_| ScrollHandle::new()),
             section_texture_open: false,
+            photo_info_open: false,
             filmstrip_scroll: ScrollHandle::new(),
             browser_dir: None,
             browser_entries: Vec::new(),
@@ -1022,6 +1025,7 @@ impl Editor {
         let draft = entry_state.clone();
         self.backslash_original = false;
         self.original_locked = false;
+        self.photo_info_open = false;
 
         let restore_inspector_closed = !self.inspector_open;
         if !self.inspector_open {
@@ -2209,6 +2213,7 @@ impl Editor {
         self.crop_session = None;
         self.backslash_original = false;
         self.original_locked = false;
+        self.photo_info_open = false;
         self.warn_missing_stocks(&state, window, cx);
         let photo_path_for_recent = sidecar.is_some().then(|| photo.path.clone());
         let in_current_queue =
@@ -3416,6 +3421,11 @@ impl Editor {
             )
             .when_some(update_button, |row, button| row.child(button))
             .child(
+                div()
+                    .mx_0p5()
+                    .child(InstrumentDivider::vertical().height(px(14.0))),
+            )
+            .child(
                 // 银机黑键 / 黑机银键：常规模式下导出为全屏唯一高对比实心主按钮；裁剪模式下将焦点让给「确认」。
                 Button::new("export")
                     .map(|btn| {
@@ -3430,7 +3440,7 @@ impl Editor {
                     .label(t!("command.export"))
                     .loading(exporting)
                     .tooltip_with_action(t!("command.export_tooltip"), &Export, None)
-                    .disabled(!has_photo || exporting)
+                    .disabled(!has_photo || exporting || self.crop_session.is_some())
                     .on_click(cx.listener(|this, _, window, cx| this.open_export(window, cx))),
             );
 
@@ -3511,27 +3521,30 @@ impl Editor {
             let shows_mat =
                 photo_size.is_some_and(|size| image.is_none() || !tile_fits_photo(size));
 
+            let hover_bg = tokens.surface_key;
+            let quiet_bg = tokens.surface_key.opacity(0.55);
+            let quiet_border = tokens.hairline_border.opacity(0.65);
+
             v_flex()
                 .id(("stock-tile", tile.index))
                 .relative()
                 .w_full()
                 .min_w_0()
-                .p(px(3.5))
-                .gap_1()
+                .p(px(2.0))
+                .pb(px(3.5))
+                .gap(px(3.0))
                 .items_center()
                 .overflow_hidden()
-                .instrument_surface(
-                    if selected {
-                        InstrumentTier::KeycapActive
-                    } else {
-                        InstrumentTier::Keycap
-                    },
-                    cx,
-                )
+                .when(selected, |el| {
+                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
+                })
+                .when(!selected, |el| {
+                    el.bg(quiet_bg).border_1().border_color(quiet_border)
+                })
                 .rounded(tokens.control_radius)
                 .when(!tile_disabled, |el| el.cursor_pointer())
                 .when(!selected && !tile_disabled, |el| {
-                    el.hover(move |s| s.border_color(hover_border))
+                    el.hover(move |s| s.border_color(hover_border).bg(hover_bg))
                 })
                 .when(tile_disabled, |el| el.opacity(0.55))
                 .tooltip(move |window, cx| Tooltip::new(tile_tooltip.clone()).build(window, cx))
@@ -3553,14 +3566,14 @@ impl Editor {
                             .bg(tokens.accent_red),
                     )
                 })
-                // 选中态右上角 4.5 px 正红状态圆点。
+                // 选中态右上角 4 px 正红状态圆点。
                 .when(selected, |card| {
                     card.child(
                         div()
                             .absolute()
-                            .top(px(4.5))
-                            .right(px(4.5))
-                            .size(px(4.5))
+                            .top(px(4.0))
+                            .right(px(4.0))
+                            .size(px(4.0))
                             .rounded_full()
                             .bg(tokens.accent_red),
                     )
@@ -3572,8 +3585,6 @@ impl Editor {
                         .aspect_ratio(tile_ratio)
                         .rounded(frame_radius)
                         .overflow_hidden()
-                        .border_1()
-                        .border_color(tokens.hairline_border)
                         .when(shows_mat, |el| el.bg(tokens.stage_surface))
                         .when(photo_size.is_none(), |el| el.bg(tokens.surface_recessed))
                         .child(match (image, photo_size) {
@@ -3651,8 +3662,30 @@ impl Editor {
                 .grid()
                 .grid_cols(3)
                 .gap_x_1p5()
-                .gap_y_2()
+                .gap_y_1p5()
                 .items_start()
+        };
+
+        let brand_rule_header = |brand: &'static str| {
+            h_flex()
+                .w_full()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_none()
+                        .font_family(mono_font.clone())
+                        .text_size(px(9.5))
+                        .font_semibold()
+                        .text_color(tokens.text_tertiary)
+                        .child(brand),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(1.0))
+                        .bg(tokens.hairline_divider.opacity(0.65)),
+                )
         };
 
         let mut negatives =
@@ -3661,15 +3694,8 @@ impl Editor {
             negatives = negatives.child(
                 v_flex()
                     .gap_1p5()
-                    .when(index > 0, |el| el.mt_1())
-                    .child(
-                        div()
-                            .font_family(mono_font.clone())
-                            .text_size(px(9.5))
-                            .font_semibold()
-                            .text_color(tokens.text_tertiary)
-                            .child(*brand),
-                    )
+                    .when(index > 0, |el| el.mt_1p5())
+                    .child(brand_rule_header(brand))
                     .child(tile_grid().children(tiles.iter().map(|tile| {
                         let selected = active_film == Some(tile.id.as_ref());
                         render_stock_tile(tile, selected, disabled)
@@ -3685,15 +3711,8 @@ impl Editor {
                 section = section.child(
                     v_flex()
                         .gap_1p5()
-                        .when(index > 0, |el| el.mt_1())
-                        .child(
-                            div()
-                                .font_family(mono_font.clone())
-                                .text_size(px(9.5))
-                                .font_semibold()
-                                .text_color(tokens.text_tertiary)
-                                .child(*brand),
-                        )
+                        .when(index > 0, |el| el.mt_1p5())
+                        .child(brand_rule_header(brand))
                         .child(tile_grid().children(tiles.iter().map(|tile| {
                             let selected = active_film == Some(tile.id.as_ref());
                             render_stock_tile(tile, selected, disabled)
@@ -3730,28 +3749,59 @@ impl Editor {
         } else {
             process_badge("RA-4")
         };
-        let print_trailing: AnyElement = if paper_locked {
-            let tip: SharedString = t!("inspector.paper_locked_tooltip").into();
-            h_flex()
-                .items_center()
-                .gap_1()
-                .child(
-                    h_flex()
-                        .id("unlock-paper-btn")
-                        .items_center()
-                        .gap_1()
-                        .px_1p5()
-                        .py(px(1.5))
-                        .rounded(tokens.badge_radius)
-                        .instrument_surface(InstrumentTier::Keycap, cx)
-                        .cursor_pointer()
-                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                        .on_click(cx.listener(|this, _, window, cx| this.unlock_paper(window, cx)))
-                        .child(div().size(px(4.5)).rounded_full().bg(tokens.accent_red))
-                        .child(studio_icon(LucideIcon::Lock).size(px(10.0)).text_color(fg)),
-                )
-                .child(print_badge)
-                .into_any_element()
+        let print_trailing: AnyElement = if !disabled
+            && filter == StockFilter::Negative
+            && paper_applies
+        {
+            if paper_locked {
+                let tip: SharedString = t!("inspector.paper_locked_tooltip").into();
+                let hover_border = tokens.hairline_border_active;
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        h_flex()
+                            .id("unlock-paper-btn")
+                            .items_center()
+                            .gap_1()
+                            .px_1p5()
+                            .py(px(1.0))
+                            .rounded(tokens.badge_radius)
+                            .instrument_surface(InstrumentTier::Keycap, cx)
+                            .cursor_pointer()
+                            .hover(move |s| s.border_color(hover_border))
+                            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.unlock_paper(window, cx)),
+                            )
+                            .child(
+                                studio_icon(LucideIcon::Lock)
+                                    .size(px(9.5))
+                                    .text_color(tokens.accent_red),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.5))
+                                    .font_medium()
+                                    .text_color(fg)
+                                    .child(t!("inspector.paper_locked_tag")),
+                            ),
+                    )
+                    .child(print_badge)
+                    .into_any_element()
+            } else {
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .text_color(tokens.text_tertiary)
+                            .child(t!("inspector.paper_auto_tag")),
+                    )
+                    .child(print_badge)
+                    .into_any_element()
+            }
         } else {
             print_badge.into_any_element()
         };
@@ -3911,11 +3961,13 @@ impl Editor {
             )
     }
 
-    /// 中央深炭光学观片舱（面板外框 + 页头 + 导出进度条 + 阳极氧化深炭观片框 + 100% 不透明中性画布）。
+    /// 中央深炭光学观片舱（面板外框 + 页头 + 导出进度条 + 阳极氧化深炭观片框 + 100% 不透明中性画布 + 下沿低对比度配方栏）。
     fn render_stage_pane(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
         let has_photo = self.document.is_some();
+        let crop_mode = self.crop_session.is_some();
         let showing_original = self.preview.read(cx).showing_original();
+        let show_footer = has_photo && self.fixed_preview.is_none();
 
         let stage_inner = match self.fixed_preview {
             // `--bench` 固定物理视口模式：零额外内边距，保证预览区精确等于目标物理像素。
@@ -3938,7 +3990,7 @@ impl Editor {
                     .flex()
                     .flex_col()
                     .bg(tokens.bezel_bg)
-                    .rounded_b(tokens.pane_inner_radius)
+                    .when(!show_footer, |el| el.rounded_b(tokens.pane_inner_radius))
                     .p(px(6.0))
                     .child(
                         div()
@@ -3954,7 +4006,7 @@ impl Editor {
                             })
                             .overflow_hidden()
                             .child(self.render_content(cx))
-                            .when(has_photo && showing_original, |el| {
+                            .when(has_photo && !crop_mode && showing_original, |el| {
                                 el.child(
                                     h_flex()
                                         .absolute()
@@ -3985,7 +4037,11 @@ impl Editor {
                                                 }),
                                         ),
                                 )
-                            }),
+                            })
+                            .children(
+                                (has_photo && !crop_mode && self.photo_info_open)
+                                    .then(|| self.render_photo_info_popover(cx)),
+                            ),
                     )
             }
         };
@@ -4001,9 +4057,284 @@ impl Editor {
             .child(self.render_stage_header(cx))
             .children(self.render_export_bar(cx))
             .child(stage_inner)
+            .children(show_footer.then(|| self.render_stage_footer(cx)))
     }
 
-    /// 中央观片舱 36 px 页头（与左右面板页头严格等高对齐 + 底部 CNC 刻槽双线分隔）。
+    /// 观片舱按需照片信息 / EXIF 详情浮层（点击页头信息图标呼出，不常驻占用页头）。
+    fn render_photo_info_popover(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(document) = &self.document else {
+            return div().into_any_element();
+        };
+        let tokens = StudioTokens::of(cx);
+        let mono_font = cx.theme().mono_font_family.clone();
+        let active_comp = self
+            .crop_session
+            .as_ref()
+            .map(|s| s.draft.composition)
+            .unwrap_or_else(|| document.state().composition);
+        let eff_size = active_comp.effective_size(document.size());
+        let recipe = self.active_recipe_subtitle();
+        let exif_text: SharedString = document
+            .exif_summary()
+            .cloned()
+            .unwrap_or_else(|| t!("editor.exif_unavailable").into());
+
+        let notice_chip = |text: Cow<'static, str>| {
+            div()
+                .px_1p5()
+                .py(px(1.0))
+                .rounded(tokens.badge_radius)
+                .bg(tokens.notice_bg)
+                .border_1()
+                .border_color(tokens.notice_border)
+                .text_size(px(10.0))
+                .text_color(tokens.notice_fg)
+                .child(text)
+        };
+        let mut notices: Vec<AnyElement> = Vec::new();
+        if document.is_8bit() {
+            notices.push(notice_chip(t!("editor.eight_bit_notice")).into_any_element());
+        }
+        match document.color_source() {
+            ColorSource::AssumedSrgb => {
+                notices.push(notice_chip(t!("editor.assumed_srgb")).into_any_element());
+            }
+            ColorSource::CameraAssumedD65 => {
+                notices.push(notice_chip(t!("editor.assumed_d65")).into_any_element());
+            }
+            ColorSource::Embedded | ColorSource::Camera => {}
+        }
+        if document.sidecar_target() == Some(Target::Locked) {
+            notices.push(notice_chip(t!("editor.not_saved")).into_any_element());
+        }
+
+        v_flex()
+            .id("photo-info-popover")
+            .instrument_surface(InstrumentTier::Card, cx)
+            .absolute()
+            .top_2p5()
+            .left_2p5()
+            .w(px(308.0))
+            .max_w(px(340.0))
+            .p_2p5()
+            .gap_2()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_semibold()
+                            .text_color(tokens.text_primary)
+                            .child(t!("editor.photo_info")),
+                    )
+                    .child(
+                        Button::new("close-photo-info")
+                            .ghost()
+                            .xsmall()
+                            .compact()
+                            .icon(IconName::Close)
+                            .accessibility_label(t!("command.close"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.photo_info_open = false;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(InstrumentDivider::horizontal())
+            .child(
+                v_flex()
+                    .gap_1p5()
+                    .text_size(px(11.0))
+                    .child(
+                        div()
+                            .w_full()
+                            .truncate()
+                            .font_medium()
+                            .text_color(tokens.text_primary)
+                            .child(document.name().clone()),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(tokens.text_tertiary)
+                                    .child(t!("editor.dimensions_label")),
+                            )
+                            .child(
+                                div()
+                                    .font_family(mono_font.clone())
+                                    .text_color(tokens.text_primary)
+                                    .child(format!("{} × {}", eff_size.width, eff_size.height)),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_start()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(tokens.text_tertiary)
+                                    .child(t!("editor.exif_label")),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_right()
+                                    .font_family(mono_font)
+                                    .text_color(tokens.text_secondary)
+                                    .child(exif_text),
+                            ),
+                    )
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_start()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(tokens.text_tertiary)
+                                    .child(t!("editor.recipe_label")),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_right()
+                                    .text_color(tokens.text_secondary)
+                                    .child(recipe),
+                            ),
+                    )
+                    .when(!notices.is_empty(), |col| {
+                        col.child(h_flex().flex_wrap().gap_1().mt_0p5().children(notices))
+                    }),
+            )
+            .into_any_element()
+    }
+
+    /// 观片舱下沿低对比度配方状态栏（UX-09：置于成像区之外，展示当前胶片与相纸配方 + 有效像素尺寸）。
+    fn render_stage_footer(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(document) = &self.document else {
+            return div().into_any_element();
+        };
+        let tokens = StudioTokens::of(cx);
+        let mono_font = cx.theme().mono_font_family.clone();
+        let recipe = self.active_recipe_subtitle();
+        let active_comp = self
+            .crop_session
+            .as_ref()
+            .map(|s| s.draft.composition)
+            .unwrap_or_else(|| document.state().composition);
+        let is_cropped = !active_comp.is_default();
+        let eff_size = active_comp.effective_size(document.size());
+        let is_color_neg = !self.active_is_reversal() && !self.active_is_bw();
+        let paper_locked = is_color_neg && document.paper_locked();
+        let exif_summary = document.exif_summary().cloned();
+
+        v_flex()
+            .flex_none()
+            .w_full()
+            .child(InstrumentDivider::horizontal())
+            .child(
+                InstrumentSurface::header()
+                    .rounded_b(tokens.pane_inner_radius)
+                    .flex()
+                    .flex_row()
+                    .flex_none()
+                    .h(px(26.0))
+                    .px_3()
+                    .gap_3()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .gap_1p5()
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(11.0))
+                                    .text_color(tokens.text_secondary)
+                                    .child(recipe),
+                            )
+                            .when(paper_locked, |row| {
+                                let tip: SharedString = t!("inspector.paper_locked_tooltip").into();
+                                row.child(
+                                    h_flex()
+                                        .id("stage-footer-unlock-paper")
+                                        .flex_none()
+                                        .items_center()
+                                        .px_1()
+                                        .py(px(1.0))
+                                        .rounded(tokens.badge_radius)
+                                        .cursor_pointer()
+                                        .tooltip(move |window, cx| {
+                                            Tooltip::new(tip.clone()).build(window, cx)
+                                        })
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.unlock_paper(window, cx)
+                                        }))
+                                        .child(
+                                            studio_icon(LucideIcon::Lock)
+                                                .size(px(9.5))
+                                                .text_color(tokens.accent_red),
+                                        ),
+                                )
+                            }),
+                    )
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_2p5()
+                            .when_some(exif_summary, |row, exif| {
+                                row.child(
+                                    div()
+                                        .max_w(px(260.0))
+                                        .truncate()
+                                        .font_family(mono_font.clone())
+                                        .text_size(px(10.5))
+                                        .text_color(tokens.text_tertiary)
+                                        .child(exif),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_family(mono_font)
+                                    .text_size(px(10.5))
+                                    .when(is_cropped, |el| el.font_medium())
+                                    .text_color(if is_cropped {
+                                        tokens.text_primary
+                                    } else {
+                                        tokens.text_tertiary
+                                    })
+                                    .child(format!("{} × {}", eff_size.width, eff_size.height)),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// 中央观片舱 36 px 页头（UX-09：左区精简为文件名 + 按需信息按钮 + 必要状态；右区专注衬底、缩放、裁剪与原图对比）。
     fn render_stage_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
@@ -4013,7 +4344,6 @@ impl Editor {
             (pane.zoom(), pane.zoom_percent(), pane.showing_original())
         };
         let mono_font = theme.mono_font_family.clone();
-        let recipe = has_photo.then(|| self.active_recipe_subtitle());
 
         let header_icon = LucideIcon::Aperture;
         let header_title: SharedString = self
@@ -4021,6 +4351,7 @@ impl Editor {
             .as_ref()
             .map(|doc| doc.name().clone())
             .unwrap_or_else(|| t!("command.preview").into());
+        let header_title_tip = header_title.clone();
 
         let notice_pill = |text: Cow<'static, str>| {
             div()
@@ -4031,7 +4362,7 @@ impl Editor {
                 .bg(tokens.notice_bg)
                 .border_1()
                 .border_color(tokens.notice_border)
-                .text_size(px(10.5))
+                .text_size(px(10.0))
                 .text_color(tokens.notice_fg)
                 .child(text)
         };
@@ -4045,35 +4376,6 @@ impl Editor {
         let is_cropped = active_comp.is_some_and(|c| !c.is_default());
         let crop_mode = self.crop_session.is_some();
         if let Some(document) = &self.document {
-            let eff_size = active_comp
-                .map(|c| c.effective_size(document.size()))
-                .unwrap_or_else(|| document.size());
-            meta_badges.push(
-                InstrumentSurface::badge()
-                    .flex_none()
-                    .px_1p5()
-                    .py(px(1.0))
-                    .font_family(mono_font.clone())
-                    .text_size(px(10.5))
-                    .text_color(if is_cropped {
-                        tokens.text_primary
-                    } else {
-                        tokens.text_secondary
-                    })
-                    .child(format!("{} × {}", eff_size.width, eff_size.height))
-                    .into_any_element(),
-            );
-            if let Some(exif_line) = document.exif_summary() {
-                meta_badges.push(
-                    div()
-                        .flex_none()
-                        .font_family(mono_font.clone())
-                        .text_size(px(11.0))
-                        .text_color(tokens.text_secondary)
-                        .child(exif_line.clone())
-                        .into_any_element(),
-                );
-            }
             if document.is_8bit() {
                 meta_badges.push(notice_pill(t!("editor.eight_bit_notice")).into_any_element());
             }
@@ -4120,15 +4422,6 @@ impl Editor {
             .flex_none()
             .items_center()
             .gap_1p5()
-            .when_some(recipe.filter(|_| !crop_mode), |row, subtitle| {
-                row.child(
-                    div()
-                        .text_xs()
-                        .text_color(muted_fg)
-                        .mr_0p5()
-                        .child(subtitle),
-                )
-            })
             .when(has_photo && crop_mode, |row| {
                 let can_reset = self
                     .crop_session
@@ -4175,44 +4468,6 @@ impl Editor {
                         .on_click(
                             cx.listener(|this, _, window, cx| this.cycle_stage_mat(window, cx)),
                         ),
-                )
-                .child(
-                    h_flex()
-                        .id("stage-crop-btn")
-                        .items_center()
-                        .gap_1()
-                        .px_2()
-                        .py_0p5()
-                        .cursor_pointer()
-                        .text_xs()
-                        .font_medium()
-                        .text_color(if is_cropped { fg } else { muted_fg })
-                        .instrument_surface(
-                            if is_cropped {
-                                InstrumentTier::KeycapActive
-                            } else {
-                                InstrumentTier::Keycap
-                            },
-                            cx,
-                        )
-                        .rounded(tokens.control_radius)
-                        .hover(move |s| s.border_color(hover_border).text_color(fg))
-                        .tooltip(|window, cx| {
-                            Tooltip::new(SharedString::from(t!("command.crop_tooltip")))
-                                .build(window, cx)
-                        })
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.enter_crop_mode(window, cx)),
-                        )
-                        .child(
-                            studio_icon(LucideIcon::Crop)
-                                .xsmall()
-                                .text_color(if is_cropped { fg } else { muted_fg }),
-                        )
-                        .child(t!("command.crop"))
-                        .when(is_cropped, |btn| {
-                            btn.child(div().size(px(4.5)).rounded_full().bg(tokens.accent_red))
-                        }),
                 )
                 .child(
                     InstrumentSurface::recessed()
@@ -4288,6 +4543,44 @@ impl Editor {
                                 }))
                                 .child(t!("command.zoom_100")),
                         ),
+                )
+                .child(
+                    h_flex()
+                        .id("stage-crop-btn")
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_0p5()
+                        .cursor_pointer()
+                        .text_xs()
+                        .font_medium()
+                        .text_color(if is_cropped { fg } else { muted_fg })
+                        .instrument_surface(
+                            if is_cropped {
+                                InstrumentTier::KeycapActive
+                            } else {
+                                InstrumentTier::Keycap
+                            },
+                            cx,
+                        )
+                        .rounded(tokens.control_radius)
+                        .hover(move |s| s.border_color(hover_border).text_color(fg))
+                        .tooltip(|window, cx| {
+                            Tooltip::new(SharedString::from(t!("command.crop_tooltip")))
+                                .build(window, cx)
+                        })
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.enter_crop_mode(window, cx)),
+                        )
+                        .child(
+                            studio_icon(LucideIcon::Crop)
+                                .xsmall()
+                                .text_color(if is_cropped { fg } else { muted_fg }),
+                        )
+                        .child(t!("command.crop"))
+                        .when(is_cropped, |btn| {
+                            btn.child(div().size(px(4.5)).rounded_full().bg(tokens.accent_red))
+                        }),
                 )
                 .child(
                     h_flex()
@@ -4377,7 +4670,7 @@ impl Editor {
                             .flex_1()
                             .min_w_0()
                             .items_center()
-                            .gap_2()
+                            .gap_1p5()
                             .overflow_hidden()
                             .child(
                                 studio_icon(header_icon)
@@ -4386,12 +4679,35 @@ impl Editor {
                             )
                             .child(
                                 div()
-                                    .flex_none()
+                                    .id("stage-photo-name")
+                                    .min_w_0()
+                                    .max_w(px(220.0))
+                                    .truncate()
                                     .text_xs()
                                     .font_semibold()
                                     .text_color(tokens.text_primary)
+                                    .when(has_photo, |el| {
+                                        el.tooltip(move |window, cx| {
+                                            Tooltip::new(header_title_tip.clone()).build(window, cx)
+                                        })
+                                    })
                                     .child(header_title),
                             )
+                            .when(has_photo && !crop_mode, |row| {
+                                row.child(
+                                    Button::new("stage-photo-info-toggle")
+                                        .ghost()
+                                        .xsmall()
+                                        .compact()
+                                        .icon(IconName::Info)
+                                        .accessibility_label(t!("editor.photo_info"))
+                                        .tooltip(t!("editor.photo_info_tooltip"))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.photo_info_open = !this.photo_info_open;
+                                            cx.notify();
+                                        })),
+                                )
+                            })
                             .children(meta_badges),
                     )
                     .child(trailing),
@@ -6389,29 +6705,31 @@ impl Editor {
                     let thumb = self.filmstrip_thumbs.get(&entry.path);
                     let tip_name = name.clone();
 
+                    let quiet_bg = tokens.surface_key.opacity(0.50);
+                    let quiet_border = tokens.hairline_border.opacity(0.55);
+                    let hover_bg = tokens.surface_key;
+
                     v_flex()
                         .id(("filmstrip-item", idx))
                         .relative()
                         .flex_none()
                         .w(px(84.0))
                         .h(px(78.0))
-                        .p_1()
-                        .gap_1()
+                        .p(px(3.0))
+                        .gap(px(3.0))
                         .items_center()
                         .overflow_hidden()
-                        .instrument_surface(
-                            if is_active {
-                                InstrumentTier::KeycapActive
-                            } else {
-                                InstrumentTier::Keycap
-                            },
-                            cx,
-                        )
+                        .when(is_active, |el| {
+                            el.instrument_surface(InstrumentTier::KeycapActive, cx)
+                        })
+                        .when(!is_active, |el| {
+                            el.bg(quiet_bg).border_1().border_color(quiet_border)
+                        })
                         .rounded(tokens.control_radius)
                         .cursor_pointer()
                         .tooltip(move |window, cx| Tooltip::new(tip_name.clone()).build(window, cx))
                         .when(!is_active, |card| {
-                            card.hover(move |s| s.border_color(hover_border))
+                            card.hover(move |s| s.border_color(hover_border).bg(hover_bg))
                         })
                         .when(is_active, |card| {
                             card.child(
@@ -6438,12 +6756,10 @@ impl Editor {
                             div()
                                 .relative()
                                 .w_full()
-                                .h(px(52.0))
+                                .h(px(56.0))
                                 .rounded(tokens.segment_radius)
                                 .overflow_hidden()
                                 .bg(tokens.stage_surface)
-                                .border_1()
-                                .border_color(tokens.hairline_border)
                                 .child(match thumb {
                                     Some(t) => {
                                         render_thumb_tile_canvas(t.image.clone(), t.size, px(3.0))
@@ -6467,11 +6783,11 @@ impl Editor {
                                         .left_0p5()
                                         .px_1()
                                         .rounded(px(2.5))
-                                        .bg(tokens.hud_overlay_fill)
+                                        .bg(tokens.hud_overlay_fill.opacity(0.85))
                                         .font_family(mono_font.clone())
-                                        .text_size(px(8.0))
+                                        .text_size(px(7.5))
                                         .line_height(relative(1.2))
-                                        .text_color(tokens.hud_overlay_text)
+                                        .text_color(tokens.hud_overlay_text.opacity(0.90))
                                         .child(format_tag),
                                 )
                                 .when(has_sidecar, |frame| {
@@ -6491,9 +6807,9 @@ impl Editor {
                                 .w_full()
                                 .truncate()
                                 .text_center()
-                                .text_size(px(10.0))
+                                .text_size(px(9.5))
                                 .when(is_active, |el| el.font_semibold())
-                                .text_color(if is_active { fg } else { muted_fg })
+                                .text_color(if is_active { fg } else { tokens.text_tertiary })
                                 .child(name),
                         )
                 }))

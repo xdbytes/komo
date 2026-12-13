@@ -2553,6 +2553,8 @@ export function App() {
               onCropDragEnd={handleCropDragEnd}
               photoName={photoName}
               recipeSubtitle={recipeSubtitle}
+              paperLocked={Boolean(history?.paperLocked)}
+              onUnlockPaper={() => void handleUnlockPaper()}
               stageMat={settings.stageMat}
               onCycleStageMat={cycleStageMat}
               zoomMode={zoomMode}

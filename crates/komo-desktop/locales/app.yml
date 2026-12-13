@@ -490,6 +490,54 @@ editor:
     de: Änderungen werden nicht gespeichert
     es: Los cambios no se guardarán
     ja: 設定は保存されません
+  photo_info:
+    zh-CN: 照片信息
+    en: Photo Info
+    ko: 사진 정보
+    ru: Сведения о фото
+    de: Foto-Info
+    es: Información de foto
+    ja: 写真情報
+  photo_info_tooltip:
+    zh-CN: 查看照片尺寸、EXIF 拍摄信息与色彩状态
+    en: View photo dimensions, EXIF details, and color status
+    ko: 사진 크기, EXIF 촬영 정보 및 색상 상태 보기
+    ru: Показать размер, данные EXIF и статус цвета
+    de: Bildabmessungen, EXIF-Daten und Farbstatus anzeigen
+    es: Ver dimensiones, datos EXIF y estado de color
+    ja: 写真サイズ・EXIF 撮影情報・カラー状態を表示
+  dimensions_label:
+    zh-CN: 有效尺寸
+    en: Dimensions
+    ko: 유효 크기
+    ru: Размер
+    de: Abmessungen
+    es: Dimensiones
+    ja: 有効サイズ
+  exif_label:
+    zh-CN: 拍摄信息
+    en: EXIF
+    ko: 촬영 정보
+    ru: EXIF
+    de: EXIF
+    es: EXIF
+    ja: 撮影情報
+  exif_unavailable:
+    zh-CN: 无 EXIF 拍摄信息
+    en: No EXIF data
+    ko: EXIF 정보 없음
+    ru: Нет данных EXIF
+    de: Keine EXIF-Daten
+    es: Sin datos EXIF
+    ja: EXIF 情報なし
+  recipe_label:
+    zh-CN: 当前配方
+    en: Recipe
+    ko: 현재 레시피
+    ru: Рецепт
+    de: Rezept
+    es: Receta
+    ja: 現在のレシピ
   open_failed_title:
     zh-CN: 打不开“%{name}”
     en: Couldn’t open “%{name}”

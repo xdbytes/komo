@@ -9,8 +9,10 @@ import {
   Eye,
   FileImage,
   FolderOpen,
+  Info,
   Link2,
   Loader2,
+  Lock,
   RotateCcw,
   X,
 } from 'lucide-react';
@@ -79,6 +81,8 @@ export function StagePane({
   onCropDragEnd,
   photoName,
   recipeSubtitle,
+  paperLocked = false,
+  onUnlockPaper,
   stageMat,
   onCycleStageMat,
   zoomMode,
@@ -130,6 +134,8 @@ export function StagePane({
   onCropDragEnd: () => void;
   photoName: string;
   recipeSubtitle: string | null;
+  paperLocked?: boolean;
+  onUnlockPaper?: () => void;
   stageMat: StageMatTone;
   onCycleStageMat: () => void;
   zoomMode: ZoomMode;
@@ -174,6 +180,12 @@ export function StagePane({
   const stageAreaRef = useRef<HTMLDivElement | null>(null);
   const [stageBox, setStageBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [photoInfoOpen, setPhotoInfoOpen] = useState(false);
+
+  // 切图或进入裁剪模式时自动收起照片信息浮层，避免遮挡画面
+  useEffect(() => {
+    setPhotoInfoOpen(false);
+  }, [photoName, cropMode, hasPhoto]);
 
   // 打开中 / 内嵌预览等真 RAW 时的左下角提示：超过 OPENING_HUD_DELAY_MS 还没好才显示（出错提示不延迟）
   const isWaitingPhoto = isOpening || Boolean(photoMeta?.isEmbeddedPreview);
@@ -533,43 +545,48 @@ export function StagePane({
 
   return (
     <main className="instrument-panel relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {/* 36 px 面板页头 + 底部 CNC 刻槽双线分隔 */}
+      {/* 36 px 面板页头 + 底部 CNC 刻槽双线分隔（UX-09：左区精简为文件名 + 按需信息按钮 + 必要状态；右区专注衬底、缩放、裁剪与原图对比） */}
       <div className="instrument-header flex h-pane-header w-full shrink-0 items-center justify-between gap-2 rounded-t-pane-inner px-3">
-        {/* 左侧：光圈图标 + 文件名 + 像素尺寸微标 + EXIF 摘要 + 状态微标 */}
-        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        {/* 左侧：光圈图标 + 文件名 + 按需照片信息 / EXIF 开关 + 必要提醒微标 */}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
           <Aperture className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
-          <span className="min-w-0 max-w-[180px] truncate text-xs font-semibold text-studio-fg">
+          <span
+            title={hasPhoto ? photoName : undefined}
+            className="min-w-0 max-w-[220px] truncate text-xs font-semibold text-studio-fg"
+          >
             {hasPhoto ? photoName : t('command.preview')}
           </span>
 
+          {photoMeta && !cropMode && (
+            <StudioButton
+              onClick={() => setPhotoInfoOpen((v) => !v)}
+              title={t('editor.photo_info_tooltip')}
+              aria-label={t('editor.photo_info')}
+              aria-expanded={photoInfoOpen}
+              className={`h-[20px] px-1 ${
+                photoInfoOpen ? 'instrument-keycap-active text-studio-fg' : 'text-studio-muted'
+              }`}
+            >
+              <Info className="h-3 w-3" strokeWidth={1.75} />
+            </StudioButton>
+          )}
+
           {photoMeta && (
             <>
-              <GlassBadge
-                className={`font-mono-nums text-[10.5px] ${isCropped ? 'text-studio-fg' : ''}`}
-              >
-                {effectiveSize?.width ?? photoMeta.width} × {effectiveSize?.height ?? photoMeta.height}
-              </GlassBadge>
-
-              {photoMeta.shootingSummary && (
-                <span className="font-mono-nums hidden truncate text-[11px] text-studio-muted xl:inline">
-                  {photoMeta.shootingSummary}
-                </span>
-              )}
-
               {photoMeta.is8bit && !photoMeta.isEmbeddedPreview && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
+                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg xl:inline-flex">
                   {t('editor.eight_bit_notice')}
                 </span>
               )}
 
               {!photoMeta.isEmbeddedPreview && photoMeta.colorSource === 'assumed_srgb' && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
+                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg 2xl:inline-flex">
                   {t('editor.assumed_srgb')}
                 </span>
               )}
 
               {!photoMeta.isEmbeddedPreview && photoMeta.colorSource === 'camera_assumed_d65' && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-notice-fg 2xl:inline-flex">
+                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg 2xl:inline-flex">
                   {t('editor.assumed_d65')}
                 </span>
               )}
@@ -577,7 +594,7 @@ export function StagePane({
               {sidecarNotSavedReason && (
                 <span
                   title={sidecarNotSavedReason}
-                  className="inline-flex shrink-0 items-center rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-notice-fg"
+                  className="inline-flex shrink-0 items-center rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg"
                 >
                   {t('editor.not_saved')}
                 </span>
@@ -586,17 +603,8 @@ export function StagePane({
           )}
         </div>
 
-        {/* 右侧：裁剪模式下为复位/取消/确认；常规模式下为配方 + 衬底 + 裁剪入口 + 缩放 + 原图对比 */}
+        {/* 右侧：裁剪模式下为复位/取消/确认；常规模式下专注衬底 + 缩放 + 裁剪 + 原图对比 */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {recipeSubtitle && !cropMode && (
-            <span
-              title={recipeSubtitle}
-              className="mr-0.5 hidden max-w-[230px] truncate text-xs text-studio-muted lg:inline xl:max-w-[300px]"
-            >
-              {recipeSubtitle}
-            </span>
-          )}
-
           {hasPhoto && cropMode && (
             <>
               <StudioButton
@@ -638,24 +646,6 @@ export function StagePane({
                 <Contrast className="h-[13.5px] w-[13.5px]" strokeWidth={1.75} />
               </StudioButton>
 
-              {/* 裁剪模式入口机械键帽（C），非默认构图时亮 4.5 px 正红状态点 */}
-              <button
-                type="button"
-                onClick={onEnterCrop}
-                title={t('command.crop_tooltip')}
-                className={`inline-flex h-[24px] shrink-0 items-center gap-1 px-2 text-xs font-medium cursor-pointer select-none ${
-                  isCropped
-                    ? 'instrument-keycap-active !rounded-control text-studio-fg'
-                    : 'instrument-keycap text-studio-muted hover:text-studio-fg'
-                }`}
-              >
-                <Crop className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>{t('command.crop')}</span>
-                {isCropped && (
-                  <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
-                )}
-              </button>
-
               {/* 自由倍率读数（捏合 / Ctrl+滚轮缩放后） */}
               {zoomMode === 'custom' && customPct !== null && (
                 <span className="font-mono-nums min-w-[36px] text-right text-[11px] text-studio-muted">
@@ -690,6 +680,24 @@ export function StagePane({
                   {t('command.zoom_100')}
                 </button>
               </div>
+
+              {/* 裁剪模式入口机械键帽（C），非默认构图时亮 4.5 px 正红状态点 */}
+              <button
+                type="button"
+                onClick={onEnterCrop}
+                title={t('command.crop_tooltip')}
+                className={`inline-flex h-[24px] shrink-0 items-center gap-1 px-2 text-xs font-medium cursor-pointer select-none ${
+                  isCropped
+                    ? 'instrument-keycap-active !rounded-control text-studio-fg'
+                    : 'instrument-keycap text-studio-muted hover:text-studio-fg'
+                }`}
+              >
+                <Crop className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{t('command.crop')}</span>
+                {isCropped && (
+                  <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                )}
+              </button>
 
               {/* 「原图」对比机械按键（按住瞬时对比；已通过 Y 锁定时点击解除） */}
               <button
@@ -821,7 +829,11 @@ export function StagePane({
       )}
 
       {/* 深炭阳极氧化光学观片舱（浅色 #212121 / 深色 #0B0B0B 外框隔离机身，内嵌 100% 不透明中性画布衬底） */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col rounded-b-pane-inner bg-studio-bezel p-1.5">
+      <div
+        className={`flex min-h-0 min-w-0 flex-1 flex-col bg-studio-bezel p-1.5 ${
+          hasPhoto ? '' : 'rounded-b-pane-inner'
+        }`}
+      >
         <div
           ref={stageAreaRef}
           onDoubleClick={(e) => {
@@ -928,6 +940,80 @@ export function StagePane({
                   ? t('command.compare_original_locked')
                   : t('command.compare_original')}
               </span>
+            </div>
+          )}
+
+          {/* 按需照片信息 / EXIF 详情浮层（点击页头信息按钮呼出，不常驻占用页头） */}
+          {hasPhoto && photoMeta && !cropMode && photoInfoOpen && (
+            <div className="instrument-card absolute left-2.5 top-2.5 z-20 flex w-[308px] max-w-[calc(100%-20px)] flex-col gap-2 p-2.5 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-studio-fg">
+                  {t('editor.photo_info')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPhotoInfoOpen(false)}
+                  aria-label={t('command.close')}
+                  className="rounded-badge p-0.5 text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
+                >
+                  <X className="h-3 w-3" strokeWidth={1.75} />
+                </button>
+              </div>
+              <InstrumentDivider />
+              <div className="flex flex-col gap-1.5 text-[11px]">
+                <div className="truncate font-medium text-studio-fg" title={photoName}>
+                  {photoName}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-studio-tertiary">{t('editor.dimensions_label')}</span>
+                  <span className="font-mono-nums text-studio-fg">
+                    {effectiveSize?.width ?? photoMeta.width} ×{' '}
+                    {effectiveSize?.height ?? photoMeta.height}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="shrink-0 text-studio-tertiary">{t('editor.exif_label')}</span>
+                  <span className="font-mono-nums text-right text-studio-muted">
+                    {photoMeta.shootingSummary || t('editor.exif_unavailable')}
+                  </span>
+                </div>
+                {recipeSubtitle && (
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="shrink-0 text-studio-tertiary">
+                      {t('editor.recipe_label')}
+                    </span>
+                    <span className="text-right text-studio-muted">{recipeSubtitle}</span>
+                  </div>
+                )}
+                {(photoMeta.is8bit ||
+                  photoMeta.colorSource === 'assumed_srgb' ||
+                  photoMeta.colorSource === 'camera_assumed_d65' ||
+                  Boolean(sidecarNotSavedReason)) && (
+                  <div className="mt-0.5 flex flex-wrap gap-1">
+                    {photoMeta.is8bit && !photoMeta.isEmbeddedPreview && (
+                      <span className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
+                        {t('editor.eight_bit_notice')}
+                      </span>
+                    )}
+                    {!photoMeta.isEmbeddedPreview && photoMeta.colorSource === 'assumed_srgb' && (
+                      <span className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
+                        {t('editor.assumed_srgb')}
+                      </span>
+                    )}
+                    {!photoMeta.isEmbeddedPreview &&
+                      photoMeta.colorSource === 'camera_assumed_d65' && (
+                        <span className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
+                          {t('editor.assumed_d65')}
+                        </span>
+                      )}
+                    {sidecarNotSavedReason && (
+                      <span className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
+                        {t('editor.not_saved')}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1048,6 +1134,54 @@ export function StagePane({
           )}
         </div>
       </div>
+
+      {/* 观片舱下沿低对比度配方状态栏（UX-09：置于成像区之外，展示当前胶片与相纸配方 + 有效像素尺寸） */}
+      {hasPhoto && photoMeta && (
+        <>
+          <InstrumentDivider />
+          <div className="instrument-header flex h-[26px] w-full shrink-0 items-center justify-between gap-3 rounded-b-pane-inner px-3">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              {recipeSubtitle && (
+                <span
+                  title={recipeSubtitle}
+                  className="min-w-0 truncate text-[11px] text-studio-muted"
+                >
+                  {recipeSubtitle}
+                </span>
+              )}
+              {paperLocked && onUnlockPaper && (
+                <button
+                  type="button"
+                  onClick={onUnlockPaper}
+                  title={t('inspector.paper_locked_tooltip')}
+                  aria-label={t('inspector.paper_locked_tooltip')}
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-badge px-1 py-[1px] text-[9.5px] text-studio-tertiary transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
+                >
+                  <Lock className="h-[9.5px] w-[9.5px] text-studio-accent-red" strokeWidth={2} />
+                </button>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2.5">
+              {photoMeta.shootingSummary && (
+                <span
+                  title={photoMeta.shootingSummary}
+                  className="font-mono-nums hidden max-w-[260px] truncate text-[10.5px] text-studio-tertiary lg:inline"
+                >
+                  {photoMeta.shootingSummary}
+                </span>
+              )}
+              <span
+                className={`font-mono-nums shrink-0 text-[10.5px] ${
+                  isCropped ? 'font-medium text-studio-fg' : 'text-studio-tertiary'
+                }`}
+              >
+                {effectiveSize?.width ?? photoMeta.width} ×{' '}
+                {effectiveSize?.height ?? photoMeta.height}
+              </span>
+            </div>
+          </div>
+        </>
+      )}
     </main>
   );
 }

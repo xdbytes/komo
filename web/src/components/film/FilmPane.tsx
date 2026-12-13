@@ -59,10 +59,10 @@ function StockTileCard({
       onClick={() => {
         if (!disabled) onSelect(tile);
       }}
-      className={`group relative flex w-full min-w-0 flex-col items-center gap-1 overflow-hidden p-[3.5px] text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
+      className={`group relative flex w-full min-w-0 flex-col items-center gap-[3px] overflow-hidden p-[2px] pb-[3.5px] text-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
         selected
           ? 'instrument-keycap-active !rounded-control'
-          : 'instrument-keycap !rounded-control'
+          : 'rounded-control border border-studio-border/60 bg-studio-key/55 hover:border-studio-border-active hover:bg-studio-key'
       } ${disabled ? 'opacity-55 cursor-default' : 'cursor-pointer'}`}
     >
       {/* 选中态左侧 2.5 px 正红细竖标 */}
@@ -73,16 +73,16 @@ function StockTileCard({
         />
       )}
 
-      {/* 选中态右上角 4.5 px 正红圆点 */}
+      {/* 选中态右上角 4 px 正红圆点 */}
       {selected && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute right-[4.5px] top-[4.5px] z-10 h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red"
+          className="pointer-events-none absolute right-[4px] top-[4px] z-10 h-[4px] w-[4px] rounded-full bg-studio-accent-red"
         />
       )}
 
       <div
-        className={`relative w-full overflow-hidden rounded-segment border border-studio-border ${
+        className={`relative w-full overflow-hidden rounded-segment ${
           showMat ? 'bg-studio-stage' : !hasPhoto ? 'bg-studio-recessed' : ''
         }`}
         style={{ aspectRatio: String(aspectRatio) }}
@@ -200,11 +200,14 @@ export const FilmPane = memo(function FilmPane({
 
   const renderBrandGroups = (groups: [string, StockTile[]][]) =>
     groups.map(([brand, tiles], idx) => (
-      <div key={brand} className={`flex flex-col gap-1.5 ${idx > 0 ? 'mt-1' : ''}`}>
-        <span className="font-mono-nums text-[9.5px] font-semibold tracking-[0.04em] text-studio-tertiary">
-          {brand}
-        </span>
-        <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
+      <div key={brand} className={`flex flex-col gap-1.5 ${idx > 0 ? 'mt-1.5' : ''}`}>
+        <div className="flex items-center gap-2">
+          <span className="font-mono-nums shrink-0 text-[9.5px] font-semibold tracking-[0.05em] text-studio-tertiary">
+            {brand}
+          </span>
+          <span aria-hidden="true" className="h-[1px] flex-1 bg-studio-divider/65" />
+        </div>
+        <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-1.5">
           {tiles.map((tile) => renderTile(tile, activeFilm === tile.id, disabled))}
         </div>
       </div>
@@ -304,17 +307,23 @@ export const FilmPane = memo(function FilmPane({
                 divided
                 trailing={
                   <div className="flex items-center gap-1">
-                    {showPaperLock && (
-                      <button
-                        type="button"
-                        onClick={onUnlockPaper}
-                        title={t('inspector.paper_locked_tooltip')}
-                        aria-label={t('inspector.paper_locked_tooltip')}
-                        className="instrument-keycap inline-flex items-center gap-1 !rounded-badge px-1.5 py-[1.5px] text-studio-fg cursor-pointer"
-                      >
-                        <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
-                        <Lock className="h-[10px] w-[10px]" strokeWidth={2} />
-                      </button>
+                    {!disabled && filter === 'negative' && paperApplies && (
+                      showPaperLock ? (
+                        <button
+                          type="button"
+                          onClick={onUnlockPaper}
+                          title={t('inspector.paper_locked_tooltip')}
+                          aria-label={t('inspector.paper_locked_tooltip')}
+                          className="instrument-keycap inline-flex items-center gap-1 !rounded-badge px-1.5 py-[1px] text-[9.5px] font-medium text-studio-fg transition-colors hover:border-studio-border-active cursor-pointer"
+                        >
+                          <Lock className="h-[9.5px] w-[9.5px] text-studio-accent-red" strokeWidth={2} />
+                          <span>{t('inspector.paper_locked_tag')}</span>
+                        </button>
+                      ) : (
+                        <span className="text-[9.5px] text-studio-tertiary">
+                          {t('inspector.paper_auto_tag')}
+                        </span>
+                      )
                     )}
                     <GlassBadge className="font-mono-nums text-[9px] font-semibold">
                       {filter === 'bw' ? 'B&W' : 'RA-4'}

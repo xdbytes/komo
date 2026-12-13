@@ -203,10 +203,10 @@ export const FilmstripPane = memo(function FilmstripPane({
                     : entry.file.name
                 }
                 onClick={() => onSelectEntry(entry)}
-                className={`relative flex h-[78px] w-[84px] shrink-0 flex-col items-center gap-1 overflow-hidden p-1 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
+                className={`relative flex h-[78px] w-[84px] shrink-0 flex-col items-center gap-[3px] overflow-hidden p-[3px] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
                   active
                     ? 'instrument-keycap-active !rounded-control'
-                    : 'instrument-keycap !rounded-control'
+                    : 'rounded-control border border-studio-border/55 bg-studio-key/50 hover:border-studio-border-active hover:bg-studio-key'
                 }`}
               >
                 {active && (
@@ -215,7 +215,7 @@ export const FilmstripPane = memo(function FilmstripPane({
                     className="pointer-events-none absolute bottom-[3px] left-0 top-[3px] z-10 w-[2.5px] rounded-r-[1.5px] bg-studio-accent-red"
                   />
                 )}
-                <div className="relative h-[52px] w-full overflow-hidden rounded-segment border border-studio-border bg-studio-stage">
+                <div className="relative h-[56px] w-full overflow-hidden rounded-segment bg-studio-stage">
                   {entry.thumbUrl ? (
                     <img
                       src={entry.thumbUrl}
@@ -231,7 +231,7 @@ export const FilmstripPane = memo(function FilmstripPane({
                       />
                     </div>
                   )}
-                  <span className="font-mono-nums pointer-events-none absolute bottom-0.5 left-0.5 rounded-[2.5px] bg-studio-hud-bg px-1 text-[8px] font-medium leading-[1.25] text-studio-hud-fg">
+                  <span className="font-mono-nums pointer-events-none absolute bottom-0.5 left-0.5 rounded-[2.5px] bg-studio-hud-bg/85 px-1 text-[7.5px] font-medium leading-[1.2] text-studio-hud-fg/90">
                     {tag}
                   </span>
                   {entry.hasSidecar && (
@@ -242,8 +242,8 @@ export const FilmstripPane = memo(function FilmstripPane({
                   )}
                 </div>
                 <span
-                  className={`w-full truncate text-center text-[10px] leading-tight ${
-                    active ? 'font-semibold text-studio-fg' : 'text-studio-muted'
+                  className={`w-full truncate text-center text-[9.5px] leading-tight ${
+                    active ? 'font-semibold text-studio-fg' : 'text-studio-tertiary'
                   }`}
                 >
                   {entry.file.name}
