@@ -641,6 +641,84 @@ impl Composition {
         self.drag_straightened(source, stage, handle, du, dv)
     }
 
+    /// 取景窗缩放求解：以当前裁剪框内归一化锚点 `anchor_in_crop = [fx, fy]`（`[0.5, 0.5]` 为中心）
+    /// 按底图缩放倍率 `factor` 求解新构图（`factor > 1` 放大底图/收缩裁剪框，`factor < 1` 缩小底图/扩大裁剪框）。
+    ///
+    /// 严格保持当前裁剪框的宽高比，最小边长不小于 [`MIN_DRAG_PIXELS`]，且输出永不越出原片边界（含 90° 旋转、镜像与水平校正）。
+    pub fn apply_stage_zoom(self, source: Size, factor: f64, anchor_in_crop: [f64; 2]) -> Self {
+        if !factor.is_finite()
+            || factor <= 0.0
+            || (factor - 1.0).abs() < 1e-6
+            || !anchor_in_crop[0].is_finite()
+            || !anchor_in_crop[1].is_finite()
+        {
+            return self;
+        }
+        let stage = self.crop_stage_layout(source);
+        let ori = self.oriented_source_size(source);
+        let ow = f64::from(ori.width.max(1));
+        let oh = f64::from(ori.height.max(1));
+        let ew = f64::from(stage.image_size.width.max(1));
+        let eh = f64::from(stage.image_size.height.max(1));
+        let min_side = MIN_DRAG_PIXELS.min(ow).min(oh).max(1.0);
+        let s_min = (min_side / ew.min(eh)).min(1.0);
+
+        let (sin, cos) = self.straighten_degrees.to_radians().sin_cos();
+        let abs_sin = sin.abs();
+        let (unit_a, unit_b) = if self.aspect.is_some() || self.straighten_degrees == 0.0 {
+            (cos * ew + abs_sin * eh, abs_sin * ew + cos * eh)
+        } else {
+            let t = ((cos * ew + abs_sin * eh) / ew).max((abs_sin * ew + cos * eh) / eh);
+            (t * ew, t * eh)
+        };
+        let s_max = (ow / unit_a.max(1e-6)).min(oh / unit_b.max(1e-6)).max(1.0);
+        let s = (1.0 / factor).clamp(s_min, s_max);
+        if (s - 1.0).abs() < 1e-6 {
+            return self;
+        }
+
+        let nw = ew * s;
+        let nh = eh * s;
+        let cw = f64::from(stage.canvas_size.width);
+        let ch = f64::from(stage.canvas_size.height);
+        let x0 = stage.crop_rect[0] * cw;
+        let y0 = stage.crop_rect[1] * ch;
+        let ax_s = x0 + anchor_in_crop[0] * ew;
+        let ay_s = y0 + anchor_in_crop[1] * eh;
+        let ncx_s = ax_s + (0.5 - anchor_in_crop[0]) * nw;
+        let ncy_s = ay_s + (0.5 - anchor_in_crop[1]) * nh;
+
+        let center_src = stage.stage_to_source([ncx_s, ncy_s]);
+        let center_ori = map_source_to_oriented(
+            [
+                center_src[0] / f64::from(source.width.max(1)),
+                center_src[1] / f64::from(source.height.max(1)),
+            ],
+            self.mirror_x,
+            self.quarter_turns % 4,
+        );
+
+        let req_a = (s * unit_a).min(ow);
+        let req_b = (s * unit_b).min(oh);
+        let half_a = req_a * 0.5;
+        let half_b = req_b * 0.5;
+        let cx = (center_ori[0] * ow).clamp(half_a, (ow - half_a).max(half_a));
+        let cy = (center_ori[1] * oh).clamp(half_b, (oh - half_b).max(half_b));
+
+        let mut next = self;
+        next.set_oriented_crop([
+            ((cx - half_a) / ow).clamp(0.0, 1.0),
+            ((cy - half_b) / oh).clamp(0.0, 1.0),
+            ((cx + half_a) / ow).clamp(0.0, 1.0),
+            ((cy + half_b) / oh).clamp(0.0, 1.0),
+        ]);
+        if next.layout(source).is_some() {
+            next
+        } else {
+            self
+        }
+    }
+
     fn drag_aligned(self, source: Size, handle: CropHandle, du: f64, dv: f64) -> Self {
         let ori = self.oriented_source_size(source);
         let ow = f64::from(ori.width.max(1));

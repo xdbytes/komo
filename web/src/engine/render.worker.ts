@@ -33,6 +33,14 @@ interface RenderWasmModule {
     du: number,
     dv: number,
   ) => string;
+  crop_apply_zoom_json: (
+    sourceW: number,
+    sourceH: number,
+    compJson: string,
+    factor: number,
+    anchorX: number,
+    anchorY: number,
+  ) => string;
   crop_set_aspect_json: (
     sourceW: number,
     sourceH: number,
@@ -132,7 +140,13 @@ interface WasmWebEngine {
     panY: number,
     compareOriginal: boolean,
   ) => string;
-  render_crop_frame: (phase: string) => string;
+  render_crop_frame: (
+    phase: string,
+    viewU0: number,
+    viewV0: number,
+    viewU1: number,
+    viewV1: number,
+  ) => string;
   take_histogram_readback: () => WasmHistogramReadback | undefined;
   present_fade: () => boolean;
   create_auto_exposure_task: () => WasmAutoExposureTask;
@@ -163,6 +177,7 @@ let panX = 0;
 let panY = 0;
 let compareOriginal = false;
 let cropMode = false;
+let cropViewRect: [number, number, number, number] | null = null;
 let pendingPhase: RenderPhase | null = null;
 let rafScheduled = false;
 /** 换图淡入的帧循环（只重画 Blit，不跑流水线）与最近一次正式渲染所在帧的时间戳。 */
@@ -220,7 +235,13 @@ function executeRenderFrame(phaseToRun: RenderPhase) {
   if (!engine) return;
   try {
     const json = cropMode
-      ? engine.render_crop_frame(phaseToRun)
+      ? engine.render_crop_frame(
+          phaseToRun,
+          cropViewRect ? cropViewRect[0] : Number.NaN,
+          cropViewRect ? cropViewRect[1] : Number.NaN,
+          cropViewRect ? cropViewRect[2] : Number.NaN,
+          cropViewRect ? cropViewRect[3] : Number.NaN,
+        )
       : engine.render_frame(phaseToRun, zoomMode, viewScale, panX, panY, compareOriginal);
     const metrics = JSON.parse(json);
     ctx.postMessage({ type: 'frame', metrics });
@@ -596,8 +617,18 @@ ctx.onmessage = async (ev: MessageEvent) => {
 
       case 'setCropMode': {
         cropMode = Boolean(msg.active);
+        if (!cropMode) cropViewRect = null;
         if (cropMode) compareOriginal = false;
         scheduleRender('settled');
+        break;
+      }
+
+      case 'setCropViewRect': {
+        const rect = msg.rect as [number, number, number, number] | null;
+        cropViewRect = Array.isArray(rect) && rect.length === 4 ? rect : null;
+        if (cropMode) {
+          scheduleRender('interactive');
+        }
         break;
       }
 
@@ -628,6 +659,24 @@ ctx.onmessage = async (ev: MessageEvent) => {
               String(msg.handle),
               Number(msg.du),
               Number(msg.dv),
+            ),
+          ),
+        );
+        break;
+      }
+
+      case 'cropApplyZoom': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.crop_apply_zoom_json(
+              Number(msg.sourceW),
+              Number(msg.sourceH),
+              JSON.stringify(msg.comp),
+              Number(msg.factor),
+              Number(msg.anchorX),
+              Number(msg.anchorY),
             ),
           ),
         );

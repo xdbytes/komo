@@ -79,6 +79,9 @@ export function StagePane({
   onCropDragStart,
   onCropDragDelta,
   onCropDragEnd,
+  onCropZoom,
+  onCropPan,
+  onCropViewRectChange,
   photoName,
   recipeSubtitle,
   paperLocked = false,
@@ -129,9 +132,12 @@ export function StagePane({
   onCancelCrop: () => void;
   onConfirmCrop: () => void;
   onResetCrop: () => void;
-  onCropDragStart: () => void;
+  onCropDragStart: (handle: CropHandle) => void;
   onCropDragDelta: (handle: CropHandle, du: number, dv: number) => void;
   onCropDragEnd: () => void;
+  onCropZoom: (factor: number, anchorX: number, anchorY: number) => void;
+  onCropPan: (du: number, dv: number) => void;
+  onCropViewRectChange: (rect: [number, number, number, number] | null) => void;
   photoName: string;
   recipeSubtitle: string | null;
   paperLocked?: boolean;
@@ -973,6 +979,9 @@ export function StagePane({
               onDragStart={onCropDragStart}
               onDragDelta={onCropDragDelta}
               onDragEnd={onCropDragEnd}
+              onCropZoom={onCropZoom}
+              onCropPan={onCropPan}
+              onCropViewRectChange={onCropViewRectChange}
             />
           )}
 

@@ -419,6 +419,20 @@ pub fn apply_crop_drag(
     }
 }
 
+pub fn apply_crop_zoom(
+    source: Size,
+    comp: Composition,
+    factor: f64,
+    anchor_x: f64,
+    anchor_y: f64,
+) -> CropOpResultDto {
+    let next = comp.apply_stage_zoom(source, factor, [anchor_x, anchor_y]);
+    CropOpResultDto {
+        composition: next,
+        info: build_crop_info(source, next),
+    }
+}
+
 pub fn apply_crop_aspect(source: Size, comp: Composition, preset: AspectPreset) -> CropOpResultDto {
     let ori = comp.oriented_source_size(source);
     let eff = comp.effective_size(source);

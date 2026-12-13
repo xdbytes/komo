@@ -256,6 +256,89 @@ fn presets_orientation_toggle_and_stage_drag_behave_consistently() {
     );
 }
 
+#[test]
+fn apply_stage_zoom_preserves_anchor_aspect_and_bounds() {
+    let source = Size::new(6000, 4000);
+
+    // 1. 中心放大 2× 再缩小 0.5× 精确回到完整原图。
+    let base = Composition::default();
+    let z2 = base.apply_stage_zoom(source, 2.0, [0.5, 0.5]);
+    assert_eq!(z2.effective_size(source), Size::new(3000, 2000));
+    assert!((z2.crop[0] - 0.25).abs() < 1e-6 && (z2.crop[2] - 0.75).abs() < 1e-6);
+    assert!((z2.crop[1] - 0.25).abs() < 1e-6 && (z2.crop[3] - 0.75).abs() < 1e-6);
+
+    let back = z2.apply_stage_zoom(source, 0.5, [0.5, 0.5]);
+    assert_eq!(back.effective_size(source), source);
+    assert!(back.crop[0].abs() < 1e-6 && (back.crop[2] - 1.0).abs() < 1e-6);
+
+    // 2. 以非中心锚点 [0.25, 0.75] 放大 2× 时，该锚点对应的原片坐标严格保持不动。
+    let anchor = [0.25, 0.75];
+    let stage0 = base.crop_stage_layout(source);
+    let p0 = stage0.stage_to_source([
+        (stage0.crop_rect[0] + anchor[0] * (stage0.crop_rect[2] - stage0.crop_rect[0]))
+            * f64::from(stage0.canvas_size.width),
+        (stage0.crop_rect[1] + anchor[1] * (stage0.crop_rect[3] - stage0.crop_rect[1]))
+            * f64::from(stage0.canvas_size.height),
+    ]);
+    let za = base.apply_stage_zoom(source, 2.0, anchor);
+    let stage1 = za.crop_stage_layout(source);
+    let p1 = stage1.stage_to_source([
+        (stage1.crop_rect[0] + anchor[0] * (stage1.crop_rect[2] - stage1.crop_rect[0]))
+            * f64::from(stage1.canvas_size.width),
+        (stage1.crop_rect[1] + anchor[1] * (stage1.crop_rect[3] - stage1.crop_rect[1]))
+            * f64::from(stage1.canvas_size.height),
+    ]);
+    assert!((p0[0] - p1[0]).abs() <= 1.0 && (p0[1] - p1[1]).abs() <= 1.0);
+
+    // 3. 放大后反向拖动底图（向 Move 传负位移）可在原片内顺畅平移并贴边防越界。
+    let panned = z2.apply_stage_drag(source, CropHandle::Move, [-0.1, 0.05]);
+    assert_eq!(panned.effective_size(source), Size::new(3000, 2000));
+    assert!(panned.crop[0] < z2.crop[0] && panned.crop[1] > z2.crop[1]);
+
+    // 4. 90° 旋转 + 水平镜像 + 16:9 固定比例 + 水平校正 14° 下连续放缩不越界、比例不漂移。
+    let complex = Composition {
+        crop: [0.05, 0.05, 0.95, 0.95],
+        mirror_x: true,
+        quarter_turns: 1,
+        straighten_degrees: 14.0,
+        aspect: Some(Size::new(16, 9)),
+    };
+    let z_in = complex.apply_stage_zoom(source, 2.2, [0.35, 0.6]);
+    let layout_in = z_in.layout(source).expect("复杂构图放大后必须可解");
+    assert!(layout_in.image_size.width < complex.effective_size(source).width);
+    assert!(
+        (layout_in.image_size.width * 9).abs_diff(layout_in.image_size.height * 16) <= 16,
+        "固定比例 16:9 放大后漂移: {:?}",
+        layout_in.image_size
+    );
+    // 极大放大倍率钳制至最小边长，绝不退化为 0；极小倍率钳制至原片最大可容纳窗口。
+    let z_max = complex.apply_stage_zoom(source, 1000.0, [0.5, 0.5]);
+    assert!(z_max.layout(source).is_some());
+    let z_min = z_in.apply_stage_zoom(source, 0.01, [0.5, 0.5]);
+    assert!(z_min.layout(source).is_some());
+    assert!(z_min.effective_size(source).width >= complex.effective_size(source).width);
+    for v in z_min.crop {
+        assert!((0.0..=1.0).contains(&v));
+    }
+
+    // 5. 自由比例 + 水平校正下缩放也保持宽高比与合法边界。
+    let free_tilted = Composition {
+        crop: [0.1, 0.1, 0.9, 0.9],
+        straighten_degrees: -11.5,
+        aspect: None,
+        ..Default::default()
+    };
+    let free0 = free_tilted.effective_size(source);
+    let free_z = free_tilted.apply_stage_zoom(source, 1.8, [0.4, 0.4]);
+    let free1 = free_z.effective_size(source);
+    let ratio0 = f64::from(free0.width) / f64::from(free0.height);
+    let ratio1 = f64::from(free1.width) / f64::from(free1.height);
+    assert!(
+        (ratio0 - ratio1).abs() < 0.01,
+        "自由比例水平校正缩放比例漂移: {ratio0} -> {ratio1}"
+    );
+}
+
 fn upload_rgba32f(tgpu: &TestGpu, size: Size, pixels: &[[f64; 3]]) -> wgpu::Texture {
     let mut bytes = Vec::with_capacity(pixels.len() * 16);
     for px in pixels {

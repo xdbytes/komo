@@ -1573,8 +1573,11 @@ export function App() {
     if (!sess) return;
     const eng = engineRef.current;
     cropOpGenRef.current++;
+    cropDragHandleRef.current = null;
     cropDragStartRef.current = null;
     cropDragPendingRef.current = null;
+    cropPendingZoomRef.current = null;
+    cropPendingPanRef.current = null;
     setCropSession(null);
     setCropInfo(null);
     setCropFineGrid(false);
@@ -1594,8 +1597,11 @@ export function App() {
     if (!sess) return;
     const eng = engineRef.current;
     cropOpGenRef.current++;
+    cropDragHandleRef.current = null;
     cropDragStartRef.current = null;
     cropDragPendingRef.current = null;
+    cropPendingZoomRef.current = null;
+    cropPendingPanRef.current = null;
     setCropSession(null);
     setCropInfo(null);
     setCropFineGrid(false);
@@ -1648,6 +1654,7 @@ export function App() {
       })
       .catch(() => {});
     eng.transport.previewState(nextDraft);
+    eng.transport.setCropViewRect(null);
     eng.transport.requestRender('settled');
   }, [photoMeta]);
 
@@ -1665,6 +1672,7 @@ export function App() {
           setCropSession((prev) =>
             prev ? { ...prev, draft: { ...prev.draft, composition: res.composition } } : null,
           );
+          eng.transport.setCropViewRect(res.info.cropRect);
         })
         .catch(() => {});
     },
@@ -1690,6 +1698,7 @@ export function App() {
           setCropSession((prev) =>
             prev ? { ...prev, draft: { ...prev.draft, composition: res.composition } } : null,
           );
+          eng.transport.setCropViewRect(res.info.cropRect);
         })
         .catch(() => {});
     },
@@ -1713,6 +1722,7 @@ export function App() {
           setCropInfo(res.info);
           setCropSession((prev) => (prev ? { ...prev, draft: nextDraft } : null));
           eng.transport.previewState(nextDraft);
+          eng.transport.setCropViewRect(res.info.cropRect);
           eng.transport.requestRender('settled');
         })
         .catch(() => {});
@@ -1736,6 +1746,7 @@ export function App() {
         setCropInfo(res.info);
         setCropSession((prev) => (prev ? { ...prev, draft: nextDraft } : null));
         eng.transport.previewState(nextDraft);
+        eng.transport.setCropViewRect(res.info.cropRect);
         eng.transport.requestRender('settled');
       })
       .catch(() => {});
@@ -1757,7 +1768,10 @@ export function App() {
       void eng.transport
         .cropInfo(photoMeta.width, photoMeta.height, nextComp)
         .then((info) => {
-          if (cropOpGenRef.current === gen) setCropInfo(info);
+          if (cropOpGenRef.current === gen) {
+            setCropInfo(info);
+            eng.transport.setCropViewRect(info.cropRect);
+          }
         })
         .catch(() => {});
       eng.transport.previewState(nextDraft);
@@ -1781,13 +1795,109 @@ export function App() {
       void eng.transport
         .cropInfo(photoMeta.width, photoMeta.height, nextComp)
         .then((info) => {
-          if (cropOpGenRef.current === gen) setCropInfo(info);
+          if (cropOpGenRef.current === gen) {
+            setCropInfo(info);
+            eng.transport.setCropViewRect(info.cropRect);
+          }
         })
         .catch(() => {});
       eng.transport.previewState(nextDraft);
       eng.transport.requestRender('settled');
     },
     [photoMeta],
+  );
+
+  const cropDragHandleRef = useRef<CropHandle | null>(null);
+  const cropTransformInFlightRef = useRef(false);
+  const cropPendingZoomRef = useRef<{ factor: number; anchorX: number; anchorY: number } | null>(
+    null,
+  );
+  const cropPendingPanRef = useRef<{ du: number; dv: number } | null>(null);
+
+  const handleCropViewRectChange = useCallback((rect: [number, number, number, number] | null) => {
+    engineRef.current?.transport.setCropViewRect(rect);
+  }, []);
+
+  const flushCropTransform = useCallback(() => {
+    if (cropTransformInFlightRef.current) return;
+    const eng = engineRef.current;
+    const sess = cropSessionRef.current;
+    if (!eng || !sess || !photoMeta) {
+      cropPendingZoomRef.current = null;
+      cropPendingPanRef.current = null;
+      return;
+    }
+    const zoomReq = cropPendingZoomRef.current;
+    const panReq = cropPendingPanRef.current;
+    if (!zoomReq && !panReq) return;
+
+    cropTransformInFlightRef.current = true;
+    const gen = cropOpGenRef.current;
+    const op = zoomReq
+      ? (() => {
+          cropPendingZoomRef.current = null;
+          return eng.transport.cropApplyZoom(
+            photoMeta.width,
+            photoMeta.height,
+            sess.draft.composition,
+            zoomReq.factor,
+            zoomReq.anchorX,
+            zoomReq.anchorY,
+          );
+        })()
+      : (() => {
+          cropPendingPanRef.current = null;
+          return eng.transport.cropApplyDrag(
+            photoMeta.width,
+            photoMeta.height,
+            sess.draft.composition,
+            'move',
+            panReq!.du,
+            panReq!.dv,
+          );
+        })();
+
+    void op
+      .then((res) => {
+        if (cropOpGenRef.current === gen && cropSessionRef.current) {
+          setCropInfo(res.info);
+          setCropSession((prev) =>
+            prev ? { ...prev, draft: { ...prev.draft, composition: res.composition } } : null,
+          );
+          eng.transport.setCropViewRect(res.info.cropRect);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        cropTransformInFlightRef.current = false;
+        if (cropPendingZoomRef.current || cropPendingPanRef.current) {
+          flushCropTransform();
+        }
+      });
+  }, [photoMeta]);
+
+  const handleCropZoom = useCallback(
+    (factor: number, anchorX: number, anchorY: number) => {
+      if (!cropSessionRef.current) return;
+      const prev = cropPendingZoomRef.current;
+      cropPendingZoomRef.current = prev
+        ? { factor: prev.factor * factor, anchorX, anchorY }
+        : { factor, anchorX, anchorY };
+      flushCropTransform();
+    },
+    [flushCropTransform],
+  );
+
+  const handleCropPan = useCallback(
+    (du: number, dv: number) => {
+      if (!cropSessionRef.current) return;
+      const prev = cropPendingPanRef.current;
+      cropPendingPanRef.current = prev
+        ? { du: prev.du + du, dv: prev.dv + dv }
+        : { du, dv };
+      flushCropTransform();
+    },
+    [flushCropTransform],
   );
 
   const flushCropDrag = useCallback(() => {
@@ -1814,6 +1924,9 @@ export function App() {
           setCropSession((prev) =>
             prev ? { ...prev, draft: { ...prev.draft, composition: res.composition } } : null,
           );
+          if (pending.handle === 'move') {
+            eng.transport.setCropViewRect(res.info.cropRect);
+          }
         }
       })
       .catch(() => {})
@@ -1823,11 +1936,14 @@ export function App() {
       });
   }, [photoMeta]);
 
-  const handleCropDragStart = useCallback(() => {
+  const handleCropDragStart = useCallback((handle: CropHandle) => {
     const sess = cropSessionRef.current;
     if (!sess) return;
+    cropDragHandleRef.current = handle;
     cropDragStartRef.current = cloneComposition(sess.draft.composition);
     cropDragPendingRef.current = null;
+    cropPendingZoomRef.current = null;
+    cropPendingPanRef.current = null;
   }, []);
 
   const handleCropDragDelta = useCallback(
@@ -1840,6 +1956,7 @@ export function App() {
   );
 
   const handleCropDragEnd = useCallback(() => {
+    cropDragHandleRef.current = null;
     cropDragStartRef.current = null;
     cropDragPendingRef.current = null;
   }, []);
@@ -2183,6 +2300,13 @@ export function App() {
         }
         if (mod && (key === '0' || key === '1' || e.key === '=' || e.key === '+' || e.key === '-')) {
           e.preventDefault();
+          if (key === '0') {
+            handleCropZoom(1e-4, 0.5, 0.5);
+          } else if (e.key === '=' || e.key === '+') {
+            handleCropZoom(1.25, 0.5, 0.5);
+          } else if (e.key === '-') {
+            handleCropZoom(0.8, 0.5, 0.5);
+          }
           return;
         }
       }
@@ -2357,6 +2481,7 @@ export function App() {
     handleConfirmCrop,
     handleCancelCrop,
     handleToggleCropMode,
+    handleCropZoom,
   ]);
 
   // ── 派生显示文本 ──────────────────────────────────────────────────────────
@@ -2574,6 +2699,9 @@ export function App() {
               onCropDragStart={handleCropDragStart}
               onCropDragDelta={handleCropDragDelta}
               onCropDragEnd={handleCropDragEnd}
+              onCropZoom={handleCropZoom}
+              onCropPan={handleCropPan}
+              onCropViewRectChange={handleCropViewRectChange}
               photoName={photoName}
               recipeSubtitle={recipeSubtitle}
               paperLocked={Boolean(history?.paperLocked)}

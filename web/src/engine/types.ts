@@ -377,6 +377,8 @@ export interface RenderTransport {
   stripStateForStyleCopy(state: EditState): Promise<EditState>;
   applyStyle(current: EditState, style: EditState): Promise<EditState>;
   setCropMode(active: boolean): void;
+  /** 设置裁剪模式取景窗参考归一化舞台矩形（null 表示跟随当前构图裁剪框），触发纯 GPU Blit 更新。 */
+  setCropViewRect(rect: [number, number, number, number] | null): void;
   cropInfo(sourceW: number, sourceH: number, comp: Composition): Promise<CropInfo>;
   cropApplyDrag(
     sourceW: number,
@@ -385,6 +387,14 @@ export interface RenderTransport {
     handle: CropHandle,
     du: number,
     dv: number,
+  ): Promise<CropOpResult>;
+  cropApplyZoom(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    factor: number,
+    anchorX: number,
+    anchorY: number,
   ): Promise<CropOpResult>;
   cropSetAspect(
     sourceW: number,

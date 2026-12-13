@@ -1546,27 +1546,44 @@ impl Editor {
         window.push_notification(Notification::info(t!("editor.reset_done")), cx);
     }
 
-    /// 复位至适应视口（⌘0 / Ctrl+0；裁剪模式下忽略）。
+    /// 复位至适应视口（⌘0 / Ctrl+0；裁剪模式下将框下底图缩回最大完整画幅）。
     pub fn zoom_fit(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.is_none() || self.crop_session.is_some() {
+        if self.document.is_none() {
+            return;
+        }
+        if self.crop_session.is_some() {
+            self.preview.update(cx, |pane, cx| pane.crop_zoom_fit(cx));
+            cx.notify();
             return;
         }
         self.preview.update(cx, |pane, cx| pane.set_zoom_fit(cx));
         cx.notify();
     }
 
-    /// 阶梯放大（⌘+ / Ctrl+；裁剪模式下忽略）。
+    /// 阶梯放大（⌘+ / Ctrl+；裁剪模式下以裁剪框中心放大框下底图）。
     pub fn zoom_in(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.is_none() || self.crop_session.is_some() {
+        if self.document.is_none() {
+            return;
+        }
+        if self.crop_session.is_some() {
+            self.preview
+                .update(cx, |pane, cx| pane.crop_zoom_step(1.25, cx));
+            cx.notify();
             return;
         }
         self.preview.update(cx, |pane, cx| pane.zoom_step(1.25, cx));
         cx.notify();
     }
 
-    /// 阶梯缩小（⌘- / Ctrl-；裁剪模式下忽略）。
+    /// 阶梯缩小（⌘- / Ctrl-；裁剪模式下以裁剪框中心缩小框下底图）。
     pub fn zoom_out(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.is_none() || self.crop_session.is_some() {
+        if self.document.is_none() {
+            return;
+        }
+        if self.crop_session.is_some() {
+            self.preview
+                .update(cx, |pane, cx| pane.crop_zoom_step(0.8, cx));
+            cx.notify();
             return;
         }
         self.preview.update(cx, |pane, cx| pane.zoom_step(0.8, cx));

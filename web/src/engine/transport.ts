@@ -302,6 +302,10 @@ class WorkerRenderTransport implements RenderTransport {
     this.worker?.postMessage({ type: 'setCropMode', active });
   }
 
+  setCropViewRect(rect: [number, number, number, number] | null) {
+    this.worker?.postMessage({ type: 'setCropViewRect', rect });
+  }
+
   cropInfo(sourceW: number, sourceH: number, comp: Composition) {
     return this.call<CropInfo>({ type: 'cropInfo', sourceW, sourceH, comp });
   }
@@ -322,6 +326,25 @@ class WorkerRenderTransport implements RenderTransport {
       handle,
       du,
       dv,
+    });
+  }
+
+  cropApplyZoom(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    factor: number,
+    anchorX: number,
+    anchorY: number,
+  ) {
+    return this.call<CropOpResult>({
+      type: 'cropApplyZoom',
+      sourceW,
+      sourceH,
+      comp,
+      factor,
+      anchorX,
+      anchorY,
     });
   }
 

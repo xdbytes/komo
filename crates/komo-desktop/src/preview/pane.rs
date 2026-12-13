@@ -52,6 +52,8 @@ pub enum ZoomMode {
 
 /// 视口尺寸变化、滚轮缩放或拖动停止多久后发补全请求。
 pub const VIEWPORT_SETTLE: Duration = Duration::from_millis(150);
+/// 裁剪模式拖动角/边手柄松手后，取景窗平滑回中放大的动画时长。
+const CROP_VIEW_ANIM: Duration = Duration::from_millis(200);
 
 /// 最大放大倍率（800%，即 1 个源图像素占 8×8 屏幕物理像素）。
 const MAX_ZOOM_SCALE: f64 = 8.0;
@@ -194,6 +196,10 @@ pub struct PreviewPane {
     crop_drag: Option<CropDragState>,
     /// 裁剪模式下鼠标当前悬停命中的手柄（用于切换精准光标样式）。
     crop_hover: Option<CropHandle>,
+    /// 裁剪模式取景窗当前冻结的归一化舞台参考框（拖角/边手柄时锁死底图不动）。
+    crop_view_rect: Option<[f64; 4]>,
+    /// 裁剪模式拖角/边松手后取景窗平滑回中动画：(起点参考框, 起始时刻)。
+    crop_view_anim: Option<([f64; 4], Instant)>,
     /// 最近一次布局得到的视口物理像素尺寸、缩放因子与逻辑边界。
     viewport: Option<Size>,
     dpr: f64,
@@ -289,6 +295,8 @@ impl PreviewPane {
             crop_fine_grid: false,
             crop_drag: None,
             crop_hover: None,
+            crop_view_rect: None,
+            crop_view_anim: None,
             viewport: None,
             dpr: 1.0,
             fit_padding_px: 0.0,
@@ -326,6 +334,8 @@ impl PreviewPane {
         self.crop_fine_grid = false;
         self.crop_drag = None;
         self.crop_hover = None;
+        self.crop_view_rect = None;
+        self.crop_view_anim = None;
         self.zoom = ZoomMode::Fit;
         self.pan_offset = (0.0, 0.0);
         self.drag_pan = None;
@@ -403,6 +413,8 @@ impl PreviewPane {
         self.crop_fine_grid = false;
         self.crop_drag = None;
         self.crop_hover = None;
+        self.crop_view_rect = None;
+        self.crop_view_anim = None;
         self.drag_pan = None;
         self.settle = None;
         if active {
@@ -442,9 +454,37 @@ impl PreviewPane {
             return;
         }
         self.crop_fine_grid = fine_grid;
+        self.crop_view_rect = None;
+        self.crop_view_anim = None;
         self.state = state;
         self.request(phase);
         cx.notify();
+    }
+
+    /// 裁剪模式下以裁剪框中心为锚点按倍率阶梯缩放框下底图（供 `⌘+` / `⌘-` 使用）。
+    pub fn crop_zoom_step(&mut self, factor: f64, cx: &mut Context<Self>) {
+        if !self.crop_mode {
+            return;
+        }
+        let Some((_, photo_size)) = self.photo else {
+            return;
+        };
+        self.crop_view_rect = None;
+        self.crop_view_anim = None;
+        let next = self
+            .state
+            .composition
+            .apply_stage_zoom(photo_size, factor, [0.5, 0.5]);
+        if next != self.state.composition {
+            self.state.composition = next;
+            cx.emit(CropOverlayChanged(next));
+            cx.notify();
+        }
+    }
+
+    /// 裁剪模式下将框下底图缩回当前比例与角度下的最大完整画幅（供 `⌘0` 使用）。
+    pub fn crop_zoom_fit(&mut self, cx: &mut Context<Self>) {
+        self.crop_zoom_step(1e-4, cx);
     }
 
     /// 同步观片舱中性衬底色（切换主题或衬底档位时更新裁剪旋转底色）。
@@ -836,6 +876,27 @@ impl PreviewPane {
         cx: &mut Context<Self>,
     ) {
         if self.crop_mode {
+            match event.delta {
+                // 鼠标滚轮（离散行滚动）：以光标为锚点缩放框下底图，裁剪框稳稳居中不动。
+                ScrollDelta::Lines(delta) => {
+                    let factor = (f64::from(delta.y) * 0.14).exp();
+                    self.apply_crop_zoom(factor, event.position, window, cx);
+                }
+                // 触控板双指精密滑动：按住 ⌘/Ctrl 时缩放底图；否则直接平移框下底图。
+                ScrollDelta::Pixels(delta) => {
+                    if event.modifiers.platform || event.modifiers.control {
+                        let factor = (f64::from(delta.y.as_f32()) * 0.0045).exp();
+                        self.apply_crop_zoom(factor, event.position, window, cx);
+                    } else {
+                        self.apply_crop_pan_logical(
+                            f64::from(delta.x.as_f32()),
+                            f64::from(delta.y.as_f32()),
+                            window,
+                            cx,
+                        );
+                    }
+                }
+            }
             return;
         }
         let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) else {
@@ -876,48 +937,177 @@ impl PreviewPane {
     }
 
     fn on_pinch(&mut self, event: &PinchEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.photo.is_none() || self.crop_mode {
+        if self.photo.is_none() {
             return;
         }
         let factor = (1.0 + f64::from(event.delta)).clamp(0.5, 2.0);
+        if self.crop_mode {
+            self.apply_crop_zoom(factor, event.position, window, cx);
+            return;
+        }
         self.apply_zoom_factor(factor, event.position, window, cx);
     }
 
-    /// 计算裁剪模式下完整旋转底图与裁剪框在窗口中的逻辑像素边界：`(stage_bounds, crop_bounds, photo_size)`。
+    /// 裁剪模式下当前取景窗使用的参考归一化舞台矩形（拖角/边时冻结、松手后平滑回中）。
+    /// 返回 `(view_rect, animating)`；`animating == true` 时需继续请求下一动画帧。
+    fn active_crop_view_rect(&self, target: [f64; 4]) -> ([f64; 4], bool) {
+        if self.crop_drag.is_some_and(|d| d.handle != CropHandle::Move)
+            && let Some(frozen) = self.crop_view_rect
+        {
+            return (frozen, false);
+        }
+        if let Some((from, started)) = self.crop_view_anim {
+            let t =
+                (started.elapsed().as_secs_f64() / CROP_VIEW_ANIM.as_secs_f64()).clamp(0.0, 1.0);
+            if t < 1.0 {
+                let ease = 1.0 - (1.0 - t).powi(3);
+                let rect = std::array::from_fn(|i| from[i] + (target[i] - from[i]) * ease);
+                return (rect, true);
+            }
+        }
+        (target, false)
+    }
+
+    /// 结束角/边手柄拖动并触发取景窗平滑回中动画。
+    fn finish_crop_handle_drag(&mut self, cx: &mut Context<Self>) {
+        let Some(drag) = self.crop_drag.take() else {
+            return;
+        };
+        if drag.handle != CropHandle::Move
+            && let Some(from) = self.crop_view_rect.take()
+            && let Some((_, photo_size)) = self.photo
+        {
+            let target = self
+                .state
+                .composition
+                .crop_stage_layout(photo_size)
+                .crop_rect;
+            let diff = from
+                .iter()
+                .zip(target.iter())
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0_f64, f64::max);
+            if diff > 1e-4 {
+                self.crop_view_anim = Some((from, Instant::now()));
+            }
+        } else {
+            self.crop_view_rect = None;
+        }
+        cx.notify();
+    }
+
+    /// 裁剪模式下以窗口光标为锚点缩放框下底图（零 GPU 胶片重算）。
+    fn apply_crop_zoom(
+        &mut self,
+        factor: f64,
+        anchor_window_pos: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !factor.is_finite() || (factor - 1.0).abs() < 1e-5 {
+            return;
+        }
+        let dpr = f64::from(window.scale_factor());
+        let Some(bounds) = self.bounds else {
+            return;
+        };
+        let Some((_, crop_bounds, photo_size, _)) = self.crop_stage_screen_rect(bounds, dpr) else {
+            return;
+        };
+        let cw = f64::from(crop_bounds.size.width.as_f32().max(1.0));
+        let ch = f64::from(crop_bounds.size.height.as_f32().max(1.0));
+        let fx = f64::from((anchor_window_pos.x - crop_bounds.origin.x).as_f32()) / cw;
+        let fy = f64::from((anchor_window_pos.y - crop_bounds.origin.y).as_f32()) / ch;
+        self.crop_view_rect = None;
+        self.crop_view_anim = None;
+        let next = self
+            .state
+            .composition
+            .apply_stage_zoom(photo_size, factor, [fx, fy]);
+        if next != self.state.composition {
+            self.state.composition = next;
+            cx.emit(CropOverlayChanged(next));
+            cx.notify();
+        }
+    }
+
+    /// 裁剪模式下按屏幕逻辑像素增量平移框下底图（如触控板双指滑移）。
+    fn apply_crop_pan_logical(
+        &mut self,
+        dx_logical: f64,
+        dy_logical: f64,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        if dx_logical.abs() < 1e-4 && dy_logical.abs() < 1e-4 {
+            return;
+        }
+        let dpr = f64::from(window.scale_factor());
+        let Some(bounds) = self.bounds else {
+            return;
+        };
+        let Some((stage_bounds, _, photo_size, _)) = self.crop_stage_screen_rect(bounds, dpr)
+        else {
+            return;
+        };
+        let sw = f64::from(stage_bounds.size.width.as_f32().max(1.0));
+        let sh = f64::from(stage_bounds.size.height.as_f32().max(1.0));
+        self.crop_view_rect = None;
+        self.crop_view_anim = None;
+        let next = self.state.composition.apply_stage_drag(
+            photo_size,
+            CropHandle::Move,
+            [-dx_logical / sw, -dy_logical / sh],
+        );
+        if next != self.state.composition {
+            self.state.composition = next;
+            cx.emit(CropOverlayChanged(next));
+            cx.notify();
+        }
+    }
+
+    /// 计算取景窗裁剪模式下完整旋转底图与裁剪框在窗口中的逻辑像素边界：
+    /// `(stage_bounds, crop_bounds, photo_size, animating)`。
     fn crop_stage_screen_rect(
         &self,
         bounds: Bounds<Pixels>,
         dpr: f64,
-    ) -> Option<(Bounds<Pixels>, Bounds<Pixels>, Size)> {
+    ) -> Option<(Bounds<Pixels>, Bounds<Pixels>, Size, bool)> {
         let (_, photo_size) = self.photo?;
         let viewport = self.viewport?;
         let (inner, pad) = self.fit_inner_viewport(viewport);
         let stage = self.state.composition.crop_stage_layout(photo_size);
-        let fitted = fit_photo(stage.canvas_size, inner);
-        let cw = fitted.size.width;
-        let ch = fitted.size.height;
-        let ox = pad + fitted.offset.0;
-        let oy = pad + fitted.offset.1;
+        let (view_rect, animating) = self.active_crop_view_rect(stage.crop_rect);
+        let sw_px = f64::from(stage.canvas_size.width.max(1));
+        let sh_px = f64::from(stage.canvas_size.height.max(1));
+        let rw = ((view_rect[2] - view_rect[0]) * sw_px).max(1.0);
+        let rh = ((view_rect[3] - view_rect[1]) * sh_px).max(1.0);
+        let k = (f64::from(inner.width.max(1)) / rw).min(f64::from(inner.height.max(1)) / rh);
+        let img_w_px = sw_px * k;
+        let img_h_px = sh_px * k;
+        let vc_x = f64::from(pad) + f64::from(inner.width) * 0.5;
+        let vc_y = f64::from(pad) + f64::from(inner.height) * 0.5;
+        let view_cx = (view_rect[0] + view_rect[2]) * 0.5;
+        let view_cy = (view_rect[1] + view_rect[3]) * 0.5;
+        let img_left_px = vc_x - view_cx * img_w_px;
+        let img_top_px = vc_y - view_cy * img_h_px;
         let stage_bounds = Bounds::new(
             point(
-                bounds.origin.x + px((f64::from(ox) / dpr) as f32),
-                bounds.origin.y + px((f64::from(oy) / dpr) as f32),
+                bounds.origin.x + px((img_left_px / dpr) as f32),
+                bounds.origin.y + px((img_top_px / dpr) as f32),
             ),
-            size(
-                px((f64::from(cw) / dpr) as f32),
-                px((f64::from(ch) / dpr) as f32),
-            ),
+            size(px((img_w_px / dpr) as f32), px((img_h_px / dpr) as f32)),
         );
         let [u0, v0, u1, v1] = stage.crop_rect;
-        let x0 = stage_bounds.origin.x + px((u0 * f64::from(cw) / dpr) as f32);
-        let y0 = stage_bounds.origin.y + px((v0 * f64::from(ch) / dpr) as f32);
-        let x1 = stage_bounds.origin.x + px((u1 * f64::from(cw) / dpr) as f32);
-        let y1 = stage_bounds.origin.y + px((v1 * f64::from(ch) / dpr) as f32);
+        let x0 = stage_bounds.origin.x + px(((u0 * img_w_px) / dpr) as f32);
+        let y0 = stage_bounds.origin.y + px(((v0 * img_h_px) / dpr) as f32);
+        let x1 = stage_bounds.origin.x + px(((u1 * img_w_px) / dpr) as f32);
+        let y1 = stage_bounds.origin.y + px(((v1 * img_h_px) / dpr) as f32);
         let crop_bounds = Bounds::new(
             point(x0, y0),
             size((x1 - x0).max(px(1.0)), (y1 - y0).max(px(1.0))),
         );
-        Some((stage_bounds, crop_bounds, photo_size))
+        Some((stage_bounds, crop_bounds, photo_size, animating))
     }
 
     fn on_mouse_down(
@@ -932,10 +1122,20 @@ impl PreviewPane {
         if self.crop_mode {
             let dpr = f64::from(window.scale_factor());
             if let Some(bounds) = self.bounds
-                && let Some((stage_bounds, crop_bounds, _)) =
+                && let Some((stage_bounds, crop_bounds, photo_size, _)) =
                     self.crop_stage_screen_rect(bounds, dpr)
-                && let Some(handle) = hit_test_crop_handle(event.position, crop_bounds)
             {
+                let handle =
+                    hit_test_crop_handle(event.position, crop_bounds).unwrap_or(CropHandle::Move);
+                if handle != CropHandle::Move {
+                    let stage = self.state.composition.crop_stage_layout(photo_size);
+                    let (frozen, _) = self.active_crop_view_rect(stage.crop_rect);
+                    self.crop_view_rect = Some(frozen);
+                    self.crop_view_anim = None;
+                } else {
+                    self.crop_view_rect = None;
+                    self.crop_view_anim = None;
+                }
                 self.crop_drag = Some(CropDragState {
                     handle,
                     start_pos: event.position,
@@ -1003,8 +1203,7 @@ impl PreviewPane {
         if self.crop_mode {
             if let Some(drag) = self.crop_drag.as_ref().copied() {
                 if !event.dragging() {
-                    self.crop_drag = None;
-                    cx.notify();
+                    self.finish_crop_handle_drag(cx);
                     return;
                 }
                 let Some((_, photo_size)) = self.photo else {
@@ -1014,9 +1213,15 @@ impl PreviewPane {
                 let sh = f64::from(drag.stage_size.height.as_f32().max(1.0));
                 let du = f64::from((event.position.x - drag.start_pos.x).as_f32()) / sw;
                 let dv = f64::from((event.position.y - drag.start_pos.y).as_f32()) / sh;
+                // 取景窗模型：Move 为拖动框下底图（裁剪框不动，相对底图位移取反）；角/边为直接调节裁剪框。
+                let delta = if drag.handle == CropHandle::Move {
+                    [-du, -dv]
+                } else {
+                    [du, dv]
+                };
                 let next = drag
                     .start_comp
-                    .apply_stage_drag(photo_size, drag.handle, [du, dv]);
+                    .apply_stage_drag(photo_size, drag.handle, delta);
                 if next != self.state.composition {
                     self.state.composition = next;
                     cx.emit(CropOverlayChanged(next));
@@ -1028,7 +1233,9 @@ impl PreviewPane {
             let hover = self
                 .bounds
                 .and_then(|bounds| self.crop_stage_screen_rect(bounds, dpr))
-                .and_then(|(_, crop_bounds, _)| hit_test_crop_handle(event.position, crop_bounds));
+                .map(|(_, crop_bounds, _, _)| {
+                    hit_test_crop_handle(event.position, crop_bounds).unwrap_or(CropHandle::Move)
+                });
             if hover != self.crop_hover {
                 self.crop_hover = hover;
                 cx.notify();
@@ -1068,9 +1275,7 @@ impl PreviewPane {
 
     fn on_mouse_up(&mut self, _event: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
         if self.crop_mode {
-            if self.crop_drag.take().is_some() {
-                cx.notify();
-            }
+            self.finish_crop_handle_drag(cx);
             return;
         }
         if self.drag_pan.take().is_some() {
@@ -1084,44 +1289,49 @@ impl PreviewPane {
         let dpr = f64::from(window.scale_factor());
 
         if self.crop_mode {
-            let Some(viewport) = self.viewport else {
+            if self.viewport.is_none() {
                 self.drain_retired(window);
                 return;
-            };
-            let Some((stage_bounds, crop_bounds, _)) = self.crop_stage_screen_rect(bounds, dpr)
+            }
+            let Some((stage_bounds, crop_bounds, _, animating)) =
+                self.crop_stage_screen_rect(bounds, dpr)
             else {
                 self.drain_retired(window);
                 return;
             };
+            if animating {
+                window.request_animation_frame();
+            } else if self.crop_view_anim.is_some() {
+                self.crop_view_anim = None;
+            }
             if let Some(current) = &self.current
                 && current.frame.crop_mode
             {
                 let frame = &current.frame;
                 let frame_image = frame.image.clone();
                 let is_new = self.in_atlas.as_ref().map(|img| img.id) != Some(frame_image.id);
-                // 若正在拖拽水平校正产生 1~2 像素尺寸过渡帧，仍按该帧自身尺寸居中绘制，避免拉伸闪烁。
-                let (inner, pad) = self.fit_inner_viewport(viewport);
-                let fw = frame.size.0.max(1);
-                let fh = frame.size.1.max(1);
-                let img_bounds = if (fw, fh)
-                    == (
-                        (f64::from(stage_bounds.size.width.as_f32()) * dpr).round() as u32,
-                        (f64::from(stage_bounds.size.height.as_f32()) * dpr).round() as u32,
-                    ) {
-                    stage_bounds
-                } else {
-                    let rect = fit_photo(Size::new(fw, fh), inner);
-                    Bounds::new(
-                        point(
-                            bounds.origin.x + px((f64::from(rect.offset.0 + pad) / dpr) as f32),
-                            bounds.origin.y + px((f64::from(rect.offset.1 + pad) / dpr) as f32),
-                        ),
-                        size(
-                            px((f64::from(rect.size.width) / dpr) as f32),
-                            px((f64::from(rect.size.height) / dpr) as f32),
-                        ),
-                    )
-                };
+                // 保持帧自身宽高比对齐 `stage_bounds`，水平校正拖动 1~2 像素过渡帧也不拉伸闪烁。
+                let fw = f64::from(frame.size.0.max(1));
+                let fh = f64::from(frame.size.1.max(1));
+                let sw = f64::from(stage_bounds.size.width.as_f32().max(1.0));
+                let sh = f64::from(stage_bounds.size.height.as_f32().max(1.0));
+                let frame_aspect = fw / fh;
+                let stage_aspect = sw / sh;
+                let img_bounds =
+                    if (frame_aspect - stage_aspect).abs() / stage_aspect.max(1e-6) < 0.01 {
+                        stage_bounds
+                    } else {
+                        let s = (sw / fw).min(sh / fh);
+                        let dw = fw * s;
+                        let dh = fh * s;
+                        Bounds::new(
+                            point(
+                                stage_bounds.origin.x + px(((sw - dw) * 0.5) as f32),
+                                stage_bounds.origin.y + px(((sh - dh) * 0.5) as f32),
+                            ),
+                            size(px(dw as f32), px(dh as f32)),
+                        )
+                    };
                 if let Err(error) = window.paint_image(
                     bounds,
                     img_bounds,

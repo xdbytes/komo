@@ -75,6 +75,7 @@ export class MainThreadRenderTransport implements RenderTransport {
   private panY = 0;
   private compareOriginal = false;
   private cropMode = false;
+  private cropViewRect: [number, number, number, number] | null = null;
   private pendingPhase: RenderPhase | null = null;
   private rafScheduled = false;
   private histogramInFlight = false;
@@ -285,8 +286,16 @@ export class MainThreadRenderTransport implements RenderTransport {
 
   setCropMode(active: boolean) {
     this.cropMode = active;
+    if (!active) this.cropViewRect = null;
     if (active) this.compareOriginal = false;
     this.requestRender('settled');
+  }
+
+  setCropViewRect(rect: [number, number, number, number] | null) {
+    this.cropViewRect = rect;
+    if (this.cropMode) {
+      this.requestRender('interactive');
+    }
   }
 
   async cropInfo(sourceW: number, sourceH: number, comp: Composition): Promise<CropInfo> {
@@ -303,6 +312,26 @@ export class MainThreadRenderTransport implements RenderTransport {
   ): Promise<CropOpResult> {
     return JSON.parse(
       this.wasmMod.crop_apply_drag_json(sourceW, sourceH, JSON.stringify(comp), handle, du, dv),
+    );
+  }
+
+  async cropApplyZoom(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    factor: number,
+    anchorX: number,
+    anchorY: number,
+  ): Promise<CropOpResult> {
+    return JSON.parse(
+      this.wasmMod.crop_apply_zoom_json(
+        sourceW,
+        sourceH,
+        JSON.stringify(comp),
+        factor,
+        anchorX,
+        anchorY,
+      ),
     );
   }
 
@@ -389,9 +418,16 @@ export class MainThreadRenderTransport implements RenderTransport {
 
   private executeRenderFrame(runPhase: RenderPhase) {
     if (!this.engine) return;
+    const vr = this.cropViewRect;
     const metrics: RenderFrameMetrics = JSON.parse(
       this.cropMode
-        ? this.engine.render_crop_frame(runPhase)
+        ? this.engine.render_crop_frame(
+            runPhase,
+            vr ? vr[0] : Number.NaN,
+            vr ? vr[1] : Number.NaN,
+            vr ? vr[2] : Number.NaN,
+            vr ? vr[3] : Number.NaN,
+          )
         : this.engine.render_frame(
             runPhase,
             this.zoomMode,

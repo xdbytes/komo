@@ -18,6 +18,7 @@
   - `rotate_clockwise()` / `rotate_counterclockwise()`：调整 `quarter_turns` 并同步交换非空 `aspect` 的宽高，不改写 `crop`（画面内容整体随转）。
   - `flip_horizontal()`：在当前画面上做水平镜像，同时反转 `mirror_x`、取反旋转方向（`(4 - quarter_turns) % 4`）与 `straighten_degrees`。
   - `reset()`：恢复 `Composition::default()`（完整原图）。
+  - `apply_stage_drag(source, handle, [du, dv])` / `apply_stage_zoom(source, factor, [fx, fy])`：供三端取景窗裁剪交互共用的无累积误差求解器。前者求解八向手柄缩放与底图平移（取景窗拖底图时传入 `[-du, -dv]`），后者以当前裁剪框内归一化锚点 `[fx, fy]` 按底图缩放倍率 `factor` 收缩/扩大裁剪框，严格保持宽高比、最小边长与原片边界不越界（含 90° 旋转、镜像与水平校正）。
 - **有效矩形求解 `Composition::layout(source)`**：
   - 令直角旋转后的窗口为 `(A, B)`，在其中按给定 `aspect` 取最大居中矩形 `(w_0, h_0)`（`aspect = None` 时取 `(A, B)`）。
   - 设 `c = |cos θ|`、`s = |sin θ|`（`θ = straighten_degrees`）。为保证四角严格落在原窗口内、零黑边，统一缩放：

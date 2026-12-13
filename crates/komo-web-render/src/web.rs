@@ -17,7 +17,7 @@ use komo_core::border;
 use komo_core::chain::{self, EXPORT_TILE_SIZE};
 use komo_core::composition::Composition;
 use komo_core::display_encode::{ChannelOrder, DisplaySpace};
-use komo_core::edit::{self, EditState, History, NEGATIVE_EXPOSURE};
+use komo_core::edit::{self, BorderStyle, EditState, History, NEGATIVE_EXPOSURE};
 use komo_core::export_encode::ExportSpace;
 use komo_core::film::{self, FilmLibrary, FilmStock, StockGallery};
 use komo_core::histogram::{GpuHistogram, HISTOGRAM_BUFFER_SIZE, HistogramRaw};
@@ -31,8 +31,9 @@ use crate::blit::{BlitPass, BlitRect};
 use crate::protocol::{
     HistogramDto, HistorySnapshotDto, IncomingRawMeta, ParamSpecsDto, PhotoMetaDto, TomlLoadDto,
     apply_crop_aspect, apply_crop_drag, apply_crop_mirror, apply_crop_orientation,
-    apply_crop_rotate, build_crop_info, effective_canvas_size, export_exif_recipe_names,
-    is_raw_candidate, parse_aspect_preset, parse_crop_handle, parse_toml_outcome,
+    apply_crop_rotate, apply_crop_zoom, build_crop_info, effective_canvas_size,
+    export_exif_recipe_names, is_raw_candidate, parse_aspect_preset, parse_crop_handle,
+    parse_toml_outcome,
 };
 use crate::viewport::{ViewTransform, fit_scale, full_view_blit, full_view_display, visible_rects};
 
@@ -119,6 +120,28 @@ pub fn crop_apply_drag_json(
         .ok_or_else(|| JsValue::from_str(&format!("未知的裁剪控制柄：{handle}")))?;
     let dto = apply_crop_drag(Size::new(source_w.max(1), source_h.max(1)), comp, h, du, dv);
     serde_json::to_string(&dto).map_err(|e| JsValue::from_str(&format!("序列化拖拽结果失败：{e}")))
+}
+
+/// 裁剪模式取景窗缩放求解（以裁剪框内归一化锚点缩放框下底图，返回新 `Composition` 与舞台几何）。
+#[wasm_bindgen]
+pub fn crop_apply_zoom_json(
+    source_w: u32,
+    source_h: u32,
+    comp_json: &str,
+    factor: f64,
+    anchor_x: f64,
+    anchor_y: f64,
+) -> Result<String, JsValue> {
+    let comp: Composition = serde_json::from_str(comp_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 Composition 失败：{e}")))?;
+    let dto = apply_crop_zoom(
+        Size::new(source_w.max(1), source_h.max(1)),
+        comp,
+        factor,
+        anchor_x,
+        anchor_y,
+    );
+    serde_json::to_string(&dto).map_err(|e| JsValue::from_str(&format!("序列化缩放结果失败：{e}")))
 }
 
 /// 切换裁剪宽高比预设并返回新 `Composition` 与舞台几何。
@@ -664,6 +687,8 @@ pub struct WebEngine {
     /// 上一帧整幅渲染的结果（自由缩放 `< REGION_RENDER_THRESHOLD` 时，拖动 / 捏合中照片与参数没变就直接复用，
     /// 只由 Blit 做 GPU 变换，不重跑流水线）。内容只保证到下一次调度器渲染之前，所以任何别的渲染都会清掉它。
     full_frame: Option<FullFrame>,
+    /// 上一帧裁剪模式完整旋转底图缓存（仅拖移/缩放框下底图或播放回中动画时直接 Blit，零胶片重算）。
+    crop_frame: Option<CropFrame>,
     /// 最近一次上屏的结果，见 [`PresentedFrame`]。
     last_presented: Option<PresentedFrame>,
     /// 进行中的换图淡入，见 [`Crossfade`]。
@@ -900,6 +925,7 @@ impl WebEngine {
             pending_raw: None,
             photo_gen: 0,
             full_frame: None,
+            crop_frame: None,
             last_presented: None,
             crossfade: None,
             stage_clear: BlitRect::STAGE_GRAY,
@@ -1593,6 +1619,7 @@ impl WebEngine {
         );
 
         let t0 = performance_now();
+        self.crop_frame = None;
         let (out_texture, blit_rect, render_w, render_h, hist_rect) = if compare_original {
             self.full_frame = None;
             let Some(res) = self.render_original_texture(
@@ -1711,8 +1738,16 @@ impl WebEngine {
     }
 
     /// 裁剪模式零拷贝渲染上屏（`Scheduler::render_crop_preview` → WebGPU `BlitPass` → `present()`）：
-    /// 展示旋转/镜像后的完整未裁剪原片，绝不通过 Canvas 2D 回读。
-    pub fn render_crop_frame(&mut self, phase_str: &str) -> Result<String, JsValue> {
+    /// 按取景窗参考框 `[view_u0, view_v0, view_u1, view_v1]`（无效或未传时回落至当前裁剪框）将完整旋转底图
+    /// 映射上屏；拖移/缩放底图或播放回中动画时命中 `crop_frame` 缓存直接 Blit，零胶片重算。
+    pub fn render_crop_frame(
+        &mut self,
+        phase_str: &str,
+        view_u0: f64,
+        view_v0: f64,
+        view_u1: f64,
+        view_v1: f64,
+    ) -> Result<String, JsValue> {
         let Some(photo) = self.photo.as_ref() else {
             return Ok(r#"{"rendered":false}"#.to_string());
         };
@@ -1732,33 +1767,85 @@ impl WebEngine {
             canvas_w.saturating_sub(pad * 2).max(1),
             canvas_h.saturating_sub(pad * 2).max(1),
         );
-        let backdrop_linear = srgb_clear_to_linear_rgb(self.stage_clear);
-        let seq = self.clock.issue();
-        let gpu = Gpu {
-            device: &self.device,
-            queue: &self.queue,
-        };
-        let Some(rendered) = self.scheduler.render_crop_preview(
-            gpu,
-            seq,
-            phase,
-            &self.preview_state,
-            inner,
-            backdrop_linear,
-            &self.clock,
-        ) else {
-            return Ok(r#"{"rendered":false}"#.to_string());
+        let comp = self.preview_state.composition;
+        let mut base_state = self.preview_state.clone();
+        base_state.composition.crop = [0.0, 0.0, 1.0, 1.0];
+        base_state.composition.aspect = None;
+        base_state.border.style = BorderStyle::None;
+        let reusable = self.crop_frame.as_ref().is_some_and(|c| {
+            c.photo_gen == self.photo_gen
+                && c.base_state == base_state
+                && c.inner == inner
+                && c.backdrop == self.stage_clear
+                && (phase == Phase::Interactive || c.phase == Phase::Settled)
+        });
+
+        let texture = if reusable {
+            self.crop_frame
+                .as_ref()
+                .expect("已检查复用命中")
+                .texture
+                .clone()
+        } else {
+            self.crop_frame = None;
+            let backdrop_linear = srgb_clear_to_linear_rgb(self.stage_clear);
+            let seq = self.clock.issue();
+            let gpu = Gpu {
+                device: &self.device,
+                queue: &self.queue,
+            };
+            let Some(rendered) = self.scheduler.render_crop_preview(
+                gpu,
+                seq,
+                phase,
+                &self.preview_state,
+                inner,
+                backdrop_linear,
+                &self.clock,
+            ) else {
+                return Ok(r#"{"rendered":false}"#.to_string());
+            };
+            self.crop_frame = Some(CropFrame {
+                photo_gen: self.photo_gen,
+                base_state,
+                inner,
+                backdrop: self.stage_clear,
+                phase,
+                texture: rendered.texture.clone(),
+            });
+            rendered.texture
         };
 
-        let stage = self.preview_state.composition.crop_stage_layout(photo_size);
-        let scale = fit_scale(stage.canvas_size, canvas_w, canvas_h, self.fit_padding);
+        let stage = comp.crop_stage_layout(photo_size);
+        let view_rect = if view_u0.is_finite()
+            && view_v0.is_finite()
+            && view_u1.is_finite()
+            && view_v1.is_finite()
+            && view_u1 > view_u0 + 1e-6
+            && view_v1 > view_v0 + 1e-6
+        {
+            [view_u0, view_v0, view_u1, view_v1]
+        } else {
+            stage.crop_rect
+        };
+
+        let avail_w = (f64::from(canvas_w) - self.fit_padding * 2.0).max(1.0);
+        let avail_h = (f64::from(canvas_h) - self.fit_padding * 2.0).max(1.0);
+        let sw_px = f64::from(stage.canvas_size.width.max(1));
+        let sh_px = f64::from(stage.canvas_size.height.max(1));
+        let rw = ((view_rect[2] - view_rect[0]) * sw_px).max(1.0);
+        let rh = ((view_rect[3] - view_rect[1]) * sh_px).max(1.0);
+        let scale = (avail_w / rw).min(avail_h / rh);
+        let pan_x = (0.5 - (view_rect[0] + view_rect[2]) * 0.5) * sw_px * scale;
+        let pan_y = (0.5 - (view_rect[1] + view_rect[3]) * 0.5) * sh_px * scale;
+
         let Some(vis) = visible_rects(
             stage.canvas_size,
             canvas_w,
             canvas_h,
             ViewTransform {
                 scale,
-                pan: (0.0, 0.0),
+                pan: (pan_x, pan_y),
             },
         ) else {
             return Ok(r#"{"rendered":false}"#.to_string());
@@ -1767,9 +1854,9 @@ impl WebEngine {
         let Some(frame) = self.acquire_surface_frame()? else {
             return Ok(r#"{"rendered":false}"#.to_string());
         };
-        let dst_rect = vis.dst_rect(canvas_w, canvas_h);
+        let (src_uv, dst_rect) = full_view_blit(&vis, stage.canvas_size, canvas_w, canvas_h, None);
         let blit_rect = BlitRect {
-            src_uv: [0.0, 0.0, 1.0, 1.0],
+            src_uv,
             dst_rect,
             clear_color: self.stage_clear,
         };
@@ -1785,7 +1872,7 @@ impl WebEngine {
             &self.device,
             &self.queue,
             &mut encoder,
-            &rendered.texture,
+            &texture,
             &view,
             blit_rect,
         );
@@ -1795,8 +1882,8 @@ impl WebEngine {
 
         Ok(serde_json::json!({
             "rendered": true,
-            "renderWidth": rendered.texture.width(),
-            "renderHeight": rendered.texture.height(),
+            "renderWidth": texture.width(),
+            "renderHeight": texture.height(),
             "submitMs": submit_ms,
             "hasHistogram": false,
             "fading": false,
@@ -2306,6 +2393,7 @@ impl WebEngine {
     /// 释放 GPU 中间纹理与光晕低频图缓存（切标签页调用；保留已建 CPU LUT 缓存避免切回重算）。
     pub fn release_caches(&mut self) {
         self.full_frame = None;
+        self.crop_frame = None;
         self.last_presented = None;
         self.crossfade = None;
         self.scheduler.release_caches();
@@ -2376,6 +2464,16 @@ struct FullFrame {
     display: Size,
     phase: Phase,
     image_rect: [u32; 4],
+    texture: wgpu::Texture,
+}
+
+/// 上一帧裁剪模式完整旋转底图缓存，见 [`WebEngine::crop_frame`]。
+struct CropFrame {
+    photo_gen: u64,
+    base_state: EditState,
+    inner: Size,
+    backdrop: [f32; 4],
+    phase: Phase,
     texture: wgpu::Texture,
 }
 
