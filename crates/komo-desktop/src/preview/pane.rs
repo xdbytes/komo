@@ -11,6 +11,7 @@
 //! - 拖窗口大小、滚轮缩放或局部拖动中发 `Phase::Interactive`，停手 [`VIEWPORT_SETTLE`] 后发 `Phase::Settled` 补全。
 //! - 每个新的 `RenderImage` 都有新的 `ImageId`，换帧后必须 `drop_image` 释放上一帧，防止图集泄漏。
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -189,8 +190,17 @@ pub struct PreviewPane {
     settle: Option<Task<()>>,
     /// 最新收到、要显示的一帧。
     current: Option<Received>,
-    /// 已经画进图集的那一帧；换帧后用它调用 `drop_image`。
+    /// 局部 1:1 渲染期间保留的上一张整幅帧：用于快速平移与退回适应视口时的无缝衬底，
+    /// 避免在整幅新帧尚未到达前只显示中间局部区域或边缘露黑。
+    backdrop_full: Option<RenderedFrame>,
+    /// `backdrop_full` 是否已上传进图集（决定释放时是否需要 `drop_image`）。
+    backdrop_in_atlas: bool,
+    /// 已经画进图集的那一帧；换帧后送入延迟释放队列。
     in_atlas: Option<Arc<RenderImage>>,
+    /// 单调递增的绘制帧计数，用于延迟 2 帧再调用 `window.drop_image`，避免 Metal 三重缓冲
+    /// 在途命令仍引用共享图集页（≤ 1024×1024）时被 `replaceRegion` 提前覆写。
+    paint_tick: u64,
+    retire_queue: VecDeque<(u64, Arc<RenderImage>)>,
     observer: Option<PaintObserver>,
     _receive: Task<()>,
 }
@@ -213,6 +223,19 @@ impl PreviewPane {
                     if pane.photo.map(|(id, _)| id) == Some(frame.photo) {
                         if let Some(hist) = frame.histogram.clone() {
                             cx.emit(HistogramUpdated(Some(hist)));
+                        }
+                        if frame.region.is_none() {
+                            pane.clear_backdrop();
+                        } else if pane.backdrop_full.is_none()
+                            && let Some(prev) = pane.current.take()
+                            && prev.frame.region.is_none()
+                        {
+                            if pane.in_atlas.as_ref().map(|img| img.id) == Some(prev.frame.image.id)
+                            {
+                                pane.in_atlas = None;
+                                pane.backdrop_in_atlas = true;
+                            }
+                            pane.backdrop_full = Some(prev.frame);
                         }
                         pane.current = Some(Received { frame, received });
                         cx.notify();
@@ -240,7 +263,11 @@ impl PreviewPane {
             requested: None,
             settle: None,
             current: None,
+            backdrop_full: None,
+            backdrop_in_atlas: false,
             in_atlas: None,
+            paint_tick: 0,
+            retire_queue: VecDeque::new(),
             observer: None,
             _receive: receive,
         }
@@ -272,6 +299,10 @@ impl PreviewPane {
         self.photo = Some((self.next_photo, photo.size));
         self.state = state;
         self.settle = None;
+        self.clear_backdrop();
+        if let Some(prev) = self.in_atlas.take() {
+            self.retire_image(prev);
+        }
         self.current = None;
         let request = self.make_request(Phase::Settled);
         self.requested = request.clone();
@@ -312,6 +343,7 @@ impl PreviewPane {
             return;
         }
         self.show_original = show;
+        self.clear_backdrop();
         self.request(Phase::Settled);
         cx.notify();
     }
@@ -411,6 +443,9 @@ impl PreviewPane {
 
     /// 按 `state` 显示：拖动中发 [`Phase::Interactive`]，松手、撤销、重做发 [`Phase::Settled`]。
     pub fn show(&mut self, state: EditState, phase: Phase) {
+        if self.state != state {
+            self.clear_backdrop();
+        }
         self.state = state;
         if let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) {
             if self.zoom == ZoomMode::Fit {
@@ -467,7 +502,33 @@ impl PreviewPane {
     /// 已经显示过至少一帧。
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn has_displayed_frame(&self) -> bool {
-        self.in_atlas.is_some()
+        self.in_atlas.is_some() || self.backdrop_in_atlas
+    }
+
+    fn retire_image(&mut self, image: Arc<RenderImage>) {
+        self.retire_queue.push_back((self.paint_tick, image));
+    }
+
+    fn clear_backdrop(&mut self) {
+        if let Some(backdrop) = self.backdrop_full.take()
+            && self.backdrop_in_atlas
+        {
+            self.retire_image(backdrop.image);
+        }
+        self.backdrop_in_atlas = false;
+    }
+
+    fn drain_retired(&mut self, window: &mut Window) {
+        while let Some(&(retired_at, _)) = self.retire_queue.front() {
+            if self.paint_tick.wrapping_sub(retired_at) < 2 {
+                break;
+            }
+            if let Some((_, old)) = self.retire_queue.pop_front()
+                && let Err(error) = window.drop_image(old)
+            {
+                log::error!("从图集释放旧预览帧失败: {error:#}");
+            }
+        }
     }
 
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
@@ -784,13 +845,67 @@ impl PreviewPane {
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) {
+        self.paint_tick = self.paint_tick.wrapping_add(1);
         let (Some(current), Some(source), Some(viewport)) =
             (&self.current, self.canvas_size(), self.viewport)
         else {
+            self.drain_retired(window);
             return;
         };
         let frame = &current.frame;
         let dpr = f64::from(window.scale_factor());
+
+        // 若当前为局部 1:1 帧且存在同参数的整幅底图，先画底图兜底，避免平移越界或退回适应视口时
+        // 出现“只显示中间部分”的闪屏或黑边。
+        if frame.region.is_some()
+            && let Some(backdrop) = &self.backdrop_full
+        {
+            let backdrop_bounds = if self.zoom == ZoomMode::Fit {
+                let aspect = Size::new(backdrop.size.0.max(1), backdrop.size.1.max(1));
+                let rect = self.fit_rect_in(aspect, viewport);
+                Bounds::new(
+                    point(
+                        bounds.origin.x + px((f64::from(rect.offset.0) / dpr) as f32),
+                        bounds.origin.y + px((f64::from(rect.offset.1) / dpr) as f32),
+                    ),
+                    size(
+                        px((f64::from(rect.size.width) / dpr) as f32),
+                        px((f64::from(rect.size.height) / dpr) as f32),
+                    ),
+                )
+            } else {
+                let scale = self.effective_scale(source);
+                let vw = f64::from(viewport.width);
+                let vh = f64::from(viewport.height);
+                let sw = f64::from(source.width);
+                let sh = f64::from(source.height);
+                let photo_left = vw * 0.5 + self.pan_offset.0 - sw * scale * 0.5;
+                let photo_top = vh * 0.5 + self.pan_offset.1 - sh * scale * 0.5;
+                Bounds::new(
+                    point(
+                        bounds.origin.x + px((photo_left / dpr) as f32),
+                        bounds.origin.y + px((photo_top / dpr) as f32),
+                    ),
+                    size(
+                        px(((sw * scale) / dpr) as f32),
+                        px(((sh * scale) / dpr) as f32),
+                    ),
+                )
+            };
+            if window
+                .paint_image(
+                    bounds,
+                    backdrop_bounds,
+                    Corners::default(),
+                    backdrop.image.clone(),
+                    0,
+                    false,
+                )
+                .is_ok()
+            {
+                self.backdrop_in_atlas = true;
+            }
+        }
 
         // 按当前相机位姿与该帧对应的源图区域精确落位：
         // - `ZoomMode::Fit` 且整幅帧时，按该帧自身像素宽高比适应视口（切换边框时 1 帧过渡期也不拉伸）；
@@ -837,37 +952,43 @@ impl PreviewPane {
         };
 
         let is_new = self.in_atlas.as_ref().map(|image| image.id) != Some(frame.image.id);
+        let frame_seq = frame.seq;
+        let frame_size = frame.size;
+        let frame_times = frame.times;
+        let frame_received = current.received;
+        let frame_image = frame.image.clone();
 
         let upload_start = Instant::now();
         if let Err(error) = window.paint_image(
             bounds,
             image_bounds,
             Corners::default(),
-            frame.image.clone(),
+            frame_image.clone(),
             0,
             false,
         ) {
             log::error!("预览帧画进图集失败: {error:#}");
+            self.drain_retired(window);
             return;
         }
         let upload_end = Instant::now();
         if !is_new {
+            self.drain_retired(window);
             return;
         }
 
-        if let Some(previous) = self.in_atlas.replace(frame.image.clone())
-            && let Err(error) = window.drop_image(previous)
-        {
-            log::error!("从图集释放上一帧失败: {error:#}");
+        if let Some(previous) = self.in_atlas.replace(frame_image) {
+            self.retire_image(previous);
         }
+        self.drain_retired(window);
         let release_end = Instant::now();
 
         if let Some(observer) = &mut self.observer {
             observer(&PaintedFrame {
-                seq: frame.seq,
-                size: frame.size,
-                times: frame.times,
-                received: current.received,
+                seq: frame_seq,
+                size: frame_size,
+                times: frame_times,
+                received: frame_received,
                 upload_start,
                 upload: upload_end - upload_start,
                 release: release_end - upload_end,
@@ -902,10 +1023,12 @@ impl Render for PreviewPane {
                             (bounds.size.width.as_f32() * scale).round() as u32,
                             (bounds.size.height.as_f32() * scale).round() as u32,
                         );
-                        layout_pane.update(cx, |pane, cx| {
-                            pane.bounds = Some(bounds);
-                            pane.set_viewport(viewport, f64::from(scale), cx);
-                        });
+                        if viewport.width > 0 && viewport.height > 0 {
+                            layout_pane.update(cx, |pane, cx| {
+                                pane.bounds = Some(bounds);
+                                pane.set_viewport(viewport, f64::from(scale), cx);
+                            });
+                        }
                     },
                     move |bounds, (), window, cx| {
                         paint_pane.update(cx, |pane, _| pane.paint(bounds, window));

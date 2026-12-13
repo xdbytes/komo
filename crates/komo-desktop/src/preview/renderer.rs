@@ -33,7 +33,7 @@ use komo_core::schedule::{
 };
 
 use super::gpu::GpuContext;
-use super::readback::{MapResult, StagingRing};
+use super::readback::{MapResult, StagingRing, wait_map_result};
 use crate::photo::{self, Photo};
 
 /// 已上传到 GPU 的当前照片句柄（供缩略图渲染、自动测光与分块导出共用，避免重复占显存）。
@@ -221,8 +221,8 @@ impl PreviewRenderer {
     pub fn open(&mut self, photo: Photo, photo_id: u64, request: Option<PreviewRequest>) {
         self.shared.latest_photo.store(photo_id, Ordering::Release);
         self.shared.uploaded_ready.notify_all();
-        let queued = request.map(|request| self.queue(request));
         let mut pending = self.shared.pending.lock().expect("请求锁中毒");
+        let queued = request.map(|request| self.queue(request));
         pending.photo = Some((photo, photo_id));
         pending.request = queued;
         drop(pending);
@@ -231,8 +231,10 @@ impl PreviewRenderer {
 
     /// 请求渲染一帧。渲染线程还没开始处理的旧请求会被这个替换掉。
     pub fn request(&mut self, request: PreviewRequest) {
+        let mut pending = self.shared.pending.lock().expect("请求锁中毒");
         let queued = self.queue(request);
-        self.shared.pending.lock().expect("请求锁中毒").request = Some(queued);
+        pending.request = Some(queued);
+        drop(pending);
         self.shared.pending_ready.notify_one();
     }
 
@@ -475,7 +477,7 @@ impl PreviewChain {
         clock: &RequestClock,
         frame: InFlight,
     ) -> Result<Option<RenderedFrame>> {
-        let waited = gpu
+        let waited_render = gpu
             .device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(frame.render_index),
@@ -483,32 +485,34 @@ impl PreviewChain {
             })
             .context("等待渲染完成");
         let render_done = Instant::now();
-        let waited = waited.and_then(|_| {
-            gpu.device
-                .poll(wgpu::PollType::Wait {
-                    submission_index: Some(frame.readback_index),
-                    timeout: None,
-                })
-                .context("等待读回完成")
-        });
+        let waited_readback = gpu
+            .device
+            .poll(wgpu::PollType::Wait {
+                submission_index: Some(frame.readback_index),
+                timeout: None,
+            })
+            .context("等待读回完成");
+        let waited = waited_render.and(waited_readback);
         let mapped = Instant::now();
 
         // 读回以后、交给界面之前问：越晚问越准（架构第 3 节）。
         if !self.gate.admit(frame.seq, frame.phase, clock) {
-            self.staging.release(frame.slot, &frame.map_result);
-            if let Some(map) = &frame.histogram_map {
-                self.histogram.release(frame.slot, map);
+            self.staging
+                .release(&gpu.device, frame.slot, frame.map_result);
+            if let Some(map) = frame.histogram_map {
+                self.histogram.release(&gpu.device, frame.slot, map);
             }
             waited?;
             return Ok(None);
         }
 
         // 先归还缓冲再处理错误，保证流水线不会卡住。
-        let pixels = self.staging.take_pixels(frame.slot, &frame.map_result);
+        let pixels = self
+            .staging
+            .take_pixels(&gpu.device, frame.slot, frame.map_result);
         let histogram = frame
             .histogram_map
-            .as_ref()
-            .and_then(|map| self.histogram.take(frame.slot, map));
+            .and_then(|map| self.histogram.take(&gpu.device, frame.slot, map));
         waited?;
         let pixels = pixels?;
 
@@ -546,19 +550,25 @@ struct HistogramReadback {
 }
 
 impl HistogramReadback {
+    fn create_buffer(device: &wgpu::Device) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("histogram-readback"),
+            size: HISTOGRAM_BUFFER_SIZE,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
     fn new(device: &wgpu::Device) -> Self {
-        let buffer = || {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("histogram-readback"),
-                size: HISTOGRAM_BUFFER_SIZE,
-                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
         Self {
             histogram: GpuHistogram::new(device),
-            buffers: [buffer(), buffer()],
+            buffers: [Self::create_buffer(device), Self::create_buffer(device)],
         }
+    }
+
+    fn recreate_slot(&mut self, device: &wgpu::Device, slot: usize) {
+        let old = std::mem::replace(&mut self.buffers[slot], Self::create_buffer(device));
+        old.destroy();
     }
 
     /// 录制统计 `texture`（可选限定有效照片区域 `rect`）并拷进第 `slot` 块读回缓冲的命令。
@@ -581,42 +591,48 @@ impl HistogramReadback {
         );
     }
 
-    /// 在提交之后调用：请求映射，结果在下一次 `Device::poll` 时写进返回值。
+    /// 在提交之后调用：请求映射，结果通过返回的通道送达。
     fn map(&self, slot: usize) -> MapResult {
-        let result: MapResult = Arc::new(Mutex::new(None));
-        let sink = result.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
         self.buffers[slot].map_async(wgpu::MapMode::Read, .., move |status| {
-            *sink.lock().expect("map 结果锁中毒") = Some(status);
+            let _ = tx.send(status);
         });
-        result
+        rx
     }
 
-    /// 这一帧不要了：映射成功的话解除映射。
-    fn release(&self, slot: usize, map: &MapResult) {
-        if matches!(map.lock().expect("map 结果锁中毒").take(), Some(Ok(()))) {
+    /// 这一帧不要了：等待映射回调落地后解除映射；异常时重建该槽位缓冲，杜绝后续整幅渲染连坐失败。
+    fn release(&mut self, device: &wgpu::Device, slot: usize, map: MapResult) {
+        if wait_map_result(device, map).is_ok() {
             self.buffers[slot].unmap();
+        } else {
+            self.recreate_slot(device, slot);
         }
     }
 
-    /// 读出归一化后的直方图并解除映射；映射失败时记日志、返回 `None`（这一帧不更新直方图）。
-    fn take(&self, slot: usize, map: &MapResult) -> Option<HistogramData> {
-        match map.lock().expect("map 结果锁中毒").take() {
-            Some(Ok(())) => {}
-            Some(Err(error)) => {
-                log::warn!("直方图读回映射失败: {error}");
-                return None;
-            }
-            None => return None,
+    /// 读出归一化后的直方图并解除映射；映射异常时重建该槽位缓冲并返回 `None`（这一帧不更新直方图）。
+    fn take(
+        &mut self,
+        device: &wgpu::Device,
+        slot: usize,
+        map: MapResult,
+    ) -> Option<HistogramData> {
+        if let Err(error) = wait_map_result(device, map) {
+            log::warn!("直方图读回映射失败: {error:#}");
+            self.recreate_slot(device, slot);
+            return None;
         }
-        let buffer = &self.buffers[slot];
-        let raw = match buffer.slice(..).get_mapped_range() {
+        let raw = match self.buffers[slot].slice(..).get_mapped_range() {
             Ok(mapped) => Some(HistogramRaw::from_bytes(&mapped)),
             Err(error) => {
                 log::warn!("读取直方图映射内存失败: {error}");
                 None
             }
         };
-        buffer.unmap();
+        if raw.is_some() {
+            self.buffers[slot].unmap();
+        } else {
+            self.recreate_slot(device, slot);
+        }
         raw.map(|raw| raw.normalize())
     }
 }

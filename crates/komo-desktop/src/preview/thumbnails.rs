@@ -295,19 +295,18 @@ fn thumb_thread(
                 submission_index: Some(rendered.submission),
                 timeout: None,
             });
-            let wait_readback = wait_render.and_then(|_| {
-                gpu.device.poll(wgpu::PollType::Wait {
-                    submission_index: Some(readback_index),
-                    timeout: None,
-                })
+            let wait_readback = gpu.device.poll(wgpu::PollType::Wait {
+                submission_index: Some(readback_index),
+                timeout: None,
             });
+            let waited = wait_render.and(wait_readback);
 
             if clock.is_superseded(seq) || shared.shutdown.load(Ordering::Acquire) {
-                staging.release(slot, &map_result);
+                staging.release(&gpu.device, slot, map_result);
                 break;
             }
-            let pixels = staging.take_pixels(slot, &map_result);
-            if let Err(error) = wait_readback {
+            let pixels = staging.take_pixels(&gpu.device, slot, map_result);
+            if let Err(error) = waited {
                 log::error!("缩略图渲染等待失败：{error:#}");
                 continue;
             }
@@ -445,5 +444,134 @@ mod tests {
             received.push(item.index);
         }
         assert_eq!(received, vec![0, 1, 2]);
+    }
+
+    /// 回归测试：主预览渲染线程、批量缩略图线程与自动测光共享同一 `wgpu::Device` 并发提交与读回时，
+    /// 不得出现 `map_async` 回调被并发线程抽走后跳过 `unmap()` 导致槽位永久卡死（黑屏或退回适应视口
+    /// 失败停在 100% 局部帧）。
+    #[test]
+    fn concurrent_preview_and_thumbnail_readback_never_bricks_slots() {
+        let Some(gpu) = test_gpu_context() else {
+            return;
+        };
+        let library = Arc::new(crate::films::load().unwrap());
+        let (mut preview, preview_rx) =
+            crate::preview::renderer::PreviewRenderer::spawn(gpu.clone(), library.clone()).unwrap();
+        let (thumbs, thumb_rx) = ThumbnailRenderer::spawn(gpu.clone(), library).unwrap();
+
+        let size = Size::new(256, 192);
+        let mut pixels = Vec::with_capacity((size.width * size.height * 4) as usize);
+        for y in 0..size.height {
+            for x in 0..size.width {
+                let r = ((x * 255) / size.width) as u8;
+                let g = ((y * 255) / size.height) as u8;
+                pixels.extend_from_slice(&[r, g, 128, 255]);
+            }
+        }
+        let photo = Photo {
+            path: "stress.png".into(),
+            size,
+            pixels,
+            pixel_format: PixelFormat::Rgba8,
+            is_8bit: true,
+            color_space: SourceColorSpace::srgb(),
+            color_source: ColorSource::AssumedSrgb,
+            exif: ExifData::default(),
+            fingerprint: 7,
+        };
+        let waiter = preview.uploaded_waiter();
+        preview.open(photo, 1, None);
+        let uploaded = waiter.wait(1).expect("照片应上传成功");
+
+        // 后台持续轰炸缩略图线程与自动测光，模拟切图/打开胶片对比时的跨线程 Device::poll / Queue::submit 竞争。
+        let thumb_drain =
+            std::thread::spawn(
+                move || {
+                    while pollster::block_on(thumb_rx.next()).is_some() {}
+                },
+            );
+        let auto_gpu = gpu.clone();
+        let auto_uploaded = uploaded.clone();
+        let auto_thread = std::thread::spawn(move || {
+            for _ in 0..8 {
+                let ev = compute_auto_exposure(&auto_gpu, &auto_uploaded).unwrap();
+                assert!(ev.is_finite());
+            }
+        });
+
+        let batch_items: Vec<EditState> = (0..24)
+            .map(|i| {
+                let mut s = EditState::default();
+                s.film.exposure = -1.5 + (i as f64) * 0.12;
+                s
+            })
+            .collect();
+        thumbs.submit(ThumbnailBatch {
+            batch_id: 1,
+            uploaded: uploaded.clone(),
+            max_side: 64,
+            items: batch_items.clone(),
+        });
+
+        // 同步在主预览上快速交替发送整幅（带直方图）、100% 局部区域（不带直方图）与原图请求。
+        for step in 0..40 {
+            if step == 20 {
+                thumbs.submit(ThumbnailBatch {
+                    batch_id: 2,
+                    uploaded: uploaded.clone(),
+                    max_side: 64,
+                    items: batch_items.clone(),
+                });
+            }
+            let mut state = EditState::default();
+            state.film.exposure = -1.0 + (step as f64) * 0.05;
+            let region = (step % 3 == 1).then_some(komo_core::schedule::RenderRegion {
+                origin: [64, 48],
+                size: Size::new(128, 96),
+            });
+            preview.request(crate::preview::renderer::PreviewRequest {
+                phase: if step % 4 == 0 {
+                    komo_core::schedule::Phase::Settled
+                } else {
+                    komo_core::schedule::Phase::Interactive
+                },
+                state,
+                display: region.map_or(Size::new(200, 150), |r| r.size),
+                region,
+                photo: 1,
+                original: step % 5 == 0,
+            });
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+
+        auto_thread.join().unwrap();
+        drop(thumbs);
+        let _ = thumb_drain.join();
+
+        // 清空积压的过渡帧后，连续发送 6 帧整幅 Settled 请求（轮流覆盖 0/1 两个读回槽位与直方图槽位），
+        // 必须全部成功返回且带有效直方图——若任一槽位被卡死，此处必然超时或缺失直方图。
+        for i in 0..6 {
+            let mut state = EditState::default();
+            state.film.exposure = 0.25 * f64::from(i);
+            preview.request(crate::preview::renderer::PreviewRequest {
+                phase: komo_core::schedule::Phase::Settled,
+                state,
+                display: Size::new(200, 150),
+                region: None,
+                photo: 1,
+                original: false,
+            });
+            let expected_size = (200, 150);
+            let frame = loop {
+                let frame = pollster::block_on(preview_rx.next()).expect("预览线程不应退出");
+                if frame.photo == 1 && frame.region.is_none() && frame.size == expected_size {
+                    break frame;
+                }
+            };
+            assert!(
+                frame.histogram.is_some(),
+                "第 {i} 帧整幅预览必须带有效直方图（槽位不可卡死）"
+            );
+        }
     }
 }
