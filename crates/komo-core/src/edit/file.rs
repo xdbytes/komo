@@ -81,6 +81,9 @@
 //!   让用户侧 `exposure` 以自动测光结果为 `0.00` 起点、引擎 L1 有效曝光为 `base_exposure + exposure`；
 //!   预设与配方链接写 `base_exposure = 0.0`，单张照片的 `.komo` 附属文件持久化保存。
 //!   只加参数，读第 1–10 版文件时缺省自动取 `0.0`，不用迁移代码。
+//! - 第 12 版（四通道色调曲线，`docs/specs/film-model.md` 第 27.4 节）：新开 `[curve]` 节放
+//!   `rgb`、`r`、`g`、`b` 控制点列表（各通道默认 `[[0.0, 0.0], [1.0, 1.0]]`，2–16 个点，横坐标严格递增）。
+//!   只加参数，读第 1–11 版文件时缺省自动取默认恒等直线，不用迁移代码。
 
 use std::fmt;
 
@@ -89,7 +92,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 11;
+pub const FORMAT_VERSION: u32 = 12;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;

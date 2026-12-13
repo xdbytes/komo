@@ -174,8 +174,15 @@ fn flat_fields_are_unchanged_by_halation() {
             };
             let off = reference::apply_image(&model, &base, size, &pixels);
             for halation in [25.0, 50.0, 100.0] {
-                let on =
-                    reference::apply_image(&model, &FilmParams { halation, ..base }, size, &pixels);
+                let on = reference::apply_image(
+                    &model,
+                    &FilmParams {
+                        halation,
+                        ..base.clone()
+                    },
+                    size,
+                    &pixels,
+                );
                 let diff = on
                     .iter()
                     .zip(&off)
@@ -282,7 +289,10 @@ fn halation_strength_follows_backing() {
         grain: 0.0,
         ..FilmParams::default()
     };
-    let base = FilmParams { halation: 0.0, ..p };
+    let base = FilmParams {
+        halation: 0.0,
+        ..p.clone()
+    };
     let on = reference::apply_image(portra, &p, size, &pixels);
     let off = reference::apply_image(portra, &base, size, &pixels);
     let i = (60 * 160 + 86) as usize;

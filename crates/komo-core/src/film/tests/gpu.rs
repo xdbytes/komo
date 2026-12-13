@@ -182,6 +182,7 @@ pub fn state(params: &FilmParams) -> EditState {
             saturation: params.saturation,
             color_depth: params.color_depth,
         },
+        curve: params.curve.clone(),
         ..EditState::default()
     }
 }
@@ -462,6 +463,10 @@ pub(super) fn run_print_probe(
     entries.push(wgpu::BindGroupEntry {
         binding: 6,
         resource: probe.as_entire_binding(),
+    });
+    entries.push(wgpu::BindGroupEntry {
+        binding: 7,
+        resource: stage.tone_curve_buffer().as_entire_binding(),
     });
     let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("film-print-probe"),
@@ -1691,51 +1696,51 @@ fn basic_adjustments_match_reference_on_all_paths() {
         shadows: -50.0,
         saturation: -55.0,
         color_depth: 20.0,
-        ..extreme
+        ..extreme.clone()
     };
     for (label, stock, paper, params) in [
         (
             "Portra 400 → Supra Endura",
             "kodak-portra-400",
             "kodak-supra-endura",
-            extreme,
+            &extreme,
         ),
         (
             "Portra 400 → Supra Endura（另一组）",
             "kodak-portra-400",
             "kodak-supra-endura",
-            other,
+            &other,
         ),
         (
             "VISION3 250D → 2383",
             "kodak-vision3-250d",
             "kodak-vision-2383",
-            extreme,
+            &extreme,
         ),
         (
             "Portra 400 底片直扫",
             "kodak-portra-400",
             STANDARD_SCAN,
-            extreme,
+            &extreme,
         ),
         (
             "Portra 400 底片直扫（柔顺，另一组）",
             "kodak-portra-400",
             SOFT_SCAN,
-            other,
+            &other,
         ),
-        ("Velvia 50", "fujichrome-velvia-50", "", extreme),
-        ("Velvia 50（另一组）", "fujichrome-velvia-50", "", other),
-        ("Tri-X 400 → MG V RC", "kodak-tri-x-400", "", extreme),
+        ("Velvia 50", "fujichrome-velvia-50", "", &extreme),
+        ("Velvia 50（另一组）", "fujichrome-velvia-50", "", &other),
+        ("Tri-X 400 → MG V RC", "kodak-tri-x-400", "", &extreme),
     ] {
-        let mut st = state(&params);
+        let mut st = state(params);
         st.film.stock = stock.into();
         if !paper.is_empty() {
             st.print.paper = paper.into();
         }
         let (_, output) = run_stages(gpu, &mut negative, &mut print, &st, &input);
         let model = model(&print);
-        let expected = reference::apply_image(&model, &params, input.size, &input.values);
+        let expected = reference::apply_image(&model, params, input.size, &input.values);
         let mut worst = (0.0f64, 0usize);
         for (i, (pixel, e)) in output.iter().zip(&expected).enumerate() {
             if model.mono {
@@ -1809,4 +1814,145 @@ fn oklab_color_probe_matches_reference() {
         );
         assert!(worst <= LIMIT);
     }
+}
+
+/// 规格第 27.4 节：四通道色调曲线单级探针（`probe_tone_curve`）、四条渲染路径全链对 f64 参考，
+/// 以及拖动曲线点 100% 命中 `NegativeStage` 缓存。
+#[test]
+fn tone_curve_probe_all_paths_and_negative_cache_hit() {
+    use crate::film::curve::{ToneCurve, ToneCurveLut};
+
+    const PROBE_LIMIT: f64 = 1e-4;
+    const CHAIN_LIMIT: f64 = 1.0;
+
+    let gpu = gpu_or_skip!();
+    let lib = library();
+    let mut negative = NegativeStage::new(&gpu.device, lib.clone());
+    let mut print = PrintStage::new(&gpu.device, lib.clone());
+
+    let curve = ToneCurve {
+        rgb: vec![[0.0, 0.04], [0.25, 0.18], [0.75, 0.84], [1.0, 0.96]],
+        r: vec![[0.0, 0.0], [0.5, 0.57], [1.0, 1.0]],
+        g: vec![[0.0, 0.0], [0.5, 0.49], [1.0, 1.0]],
+        b: vec![[0.0, 0.03], [0.5, 0.44], [1.0, 0.95]],
+    };
+
+    // 1. 单独一级探针 probe_tone_curve 对 f64 ToneCurveLut::apply_rgb。
+    let size = Size::new(129, 65);
+    let pixels: Vec<[f32; 3]> = (0..size.pixels() as u32)
+        .map(|i| {
+            let r = [0, 1, 2].map(|k| uniform01((i * 3 + k) ^ 0x5c3e));
+            match i % 4 {
+                0 => [r[0] as f32; 3],
+                1 => r.map(|v| (1.25 * v) as f32),
+                2 => r.map(|v| (0.015 * v) as f32),
+                _ => r.map(|v| (-0.05 + 0.9 * v) as f32),
+            }
+        })
+        .collect();
+    let input = LinearImage::from_f32(size, pixels);
+    let texture = input.upload(gpu);
+    let params = FilmParams {
+        curve: curve.clone(),
+        ..FilmParams::default()
+    };
+    let _ = run_stages(gpu, &mut negative, &mut print, &state(&params), &input);
+    let probe = run_print_probe(gpu, &print, &texture, size, "probe_tone_curve");
+    let lut = ToneCurveLut::build(&curve, false);
+    let mut probe_worst = 0.0f64;
+    for (g, x) in probe.iter().zip(&input.values) {
+        let e = lut.apply_rgb(*x);
+        for k in 0..3 {
+            probe_worst = probe_worst.max((f64::from(g[k]) - e[k]).abs());
+        }
+    }
+    eprintln!(
+        "四通道曲线探针（{}）：最大绝对误差 {probe_worst:.2e}（阈值 {PROBE_LIMIT:.0e}）",
+        gpu.info.name
+    );
+    assert!(probe_worst <= PROBE_LIMIT);
+
+    // 2. 四条路径全链对 f64 参考（光学相纸、底片直扫、反转片、黑白）。
+    const STANDARD_SCAN: &str = crate::film::DIRECT_SCAN_STANDARD_ID;
+    let small_size = Size::new(48, 32);
+    let small_pixels: Vec<[f32; 3]> = (0..small_size.pixels() as u32)
+        .map(|i| {
+            let r = [0, 1, 2].map(|k| uniform01((i * 3 + k) ^ 0x91a7));
+            r.map(|v| (0.01 + 1.2 * v) as f32)
+        })
+        .collect();
+    let small_input = LinearImage::from_f32(small_size, small_pixels);
+    for (label, stock, paper) in [
+        (
+            "Portra 400 → Supra Endura",
+            "kodak-portra-400",
+            "kodak-supra-endura",
+        ),
+        ("Portra 400 底片直扫", "kodak-portra-400", STANDARD_SCAN),
+        ("Velvia 50 反转片", "fujichrome-velvia-50", ""),
+        ("Tri-X 400 黑白相纸", "kodak-tri-x-400", ""),
+    ] {
+        let mut st = state(&params);
+        st.film.stock = stock.into();
+        if !paper.is_empty() {
+            st.print.paper = paper.into();
+        }
+        let (_, output) = run_stages(gpu, &mut negative, &mut print, &st, &small_input);
+        let m = model(&print);
+        let expected = reference::apply_image(&m, &params, small_input.size, &small_input.values);
+        let mut worst = 0.0f64;
+        for (px, e) in output.iter().zip(&expected) {
+            if m.mono {
+                assert!(
+                    px[0] == px[1] && px[1] == px[2],
+                    "{label}：黑白曲线输出须逐位 R=G=B，实测 {px:?}"
+                );
+            }
+            for k in 0..3 {
+                worst = worst.max((code(f64::from(px[k])) - code(e[k])).abs());
+            }
+        }
+        eprintln!(
+            "曲线整链 {label}（{}）：最大差 {worst:.4} 个 10 位码值（阈值 {CHAIN_LIMIT}）",
+            gpu.info.name
+        );
+        assert!(worst <= CHAIN_LIMIT, "{label}");
+    }
+
+    // 3. 拖动曲线点 100% 命中 NegativeStage 缓存。
+    let mut pipeline = crate::chain::pipeline(
+        &gpu.device,
+        lib,
+        crate::display_encode::DisplaySpace::Srgb,
+        crate::display_encode::ChannelOrder::Rgba,
+    );
+    let in_tex = small_input.upload(gpu);
+    let mut st = EditState::default();
+    let run = |pipeline: &mut crate::pipeline::Pipeline, st: &EditState| {
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let rp = crate::pipeline::RenderParams {
+            state: st,
+            geometry: crate::pipeline::RenderGeometry::unscaled(small_size),
+        };
+        let _ = pipeline.record(
+            crate::pipeline::Gpu {
+                device: &gpu.device,
+                queue: &gpu.queue,
+            },
+            &rp,
+            &mut encoder,
+            &in_tex,
+        );
+        gpu.submit_and_wait(encoder);
+    };
+    run(&mut pipeline, &st);
+    let hits_before = pipeline.cache_hits();
+    st.curve.rgb = vec![[0.0, 0.02], [0.5, 0.6], [1.0, 0.98]];
+    run(&mut pipeline, &st);
+    assert!(
+        pipeline.cache_hits() > hits_before,
+        "修改曲线应命中 NegativeStage 负片缓存"
+    );
 }

@@ -7,9 +7,8 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 11 版（2026-12-08，自动测光归零基准，D-36）：`[film]` 新增照片级测光基准
-//! `base_exposure`（默认 `0.0`），界面滑块 `exposure` 以其为 `0.00` 起点，引擎 L1 有效曝光为
-//! `base_exposure + exposure`。各版的变化见 `file.rs` 开头。
+//! 格式第 12 版（2026-12-13，四通道色调曲线，规格第 27.4 节）：新开 `[curve]` 节放
+//! `rgb / r / g / b` 控制点列表（默认恒等直线 `[[0.0, 0.0], [1.0, 1.0]]`）。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -28,6 +27,9 @@ use crate::film::{
     BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, COLOR_DEPTH_LIMIT, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER,
     DEFAULT_HALATION, DEFAULT_NEGATIVE, DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
     Frame, HALATION_LIMIT, PrintSurface, TONE_LIMIT, WB_LIMIT,
+};
+pub use crate::film::{
+    CURVE_MAX_POINTS, CURVE_MIN_X_GAP, CurveChannel, DEFAULT_CURVE_POINTS, ToneCurve,
 };
 
 use serde::{Deserialize, Serialize};
@@ -154,9 +156,9 @@ impl Default for Border {
 
 /// 一张照片的全部参数。
 ///
-/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[border]`）。读文件时缺的节、缺的参数取默认值，
+/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`）。读文件时缺的节、缺的参数取默认值，
 /// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
-/// 曝光滤色全 0、色温色调与影调色彩全 0、光晕 25、颗粒 1.0、边框关闭。
+/// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒 1.0、边框关闭。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EditState {
@@ -166,6 +168,8 @@ pub struct EditState {
     pub print: Print,
     /// 影调与色彩（胶片模型规格第 27.2、27.3 节，格式第 9 版）。
     pub tone: Tone,
+    /// 四通道色调曲线（胶片模型规格第 27.4 节，格式第 12 版）。
+    pub curve: ToneCurve,
     /// 胶片边框（`docs/specs/border.md`，格式第 10 版）。
     pub border: Border,
 }
@@ -325,6 +329,9 @@ impl EditState {
             0.0,
             COLOR_DEPTH_LIMIT,
         )?;
+        self.curve
+            .validate()
+            .map_err(|(key, reason)| InvalidParam { key, reason })?;
         within_range(
             "border.width",
             self.border.width,

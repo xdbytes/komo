@@ -14,6 +14,7 @@
 //! - 逐级对比、离散误差、QA-02 和金样图的测试在 `tests/`，阈值和规格第 6 节一致。
 
 pub mod bw;
+pub mod curve;
 pub mod direct_scan;
 mod frame;
 pub mod gallery;
@@ -31,6 +32,10 @@ mod surface;
 
 pub use bw::{
     BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER, GradeTable,
+};
+pub use curve::{
+    CURVE_LUT_SIZE, CURVE_MAX_POINTS, CURVE_MIN_X_GAP, CurveChannel, DEFAULT_CURVE_POINTS,
+    MonotoneSpline, ToneCurve, ToneCurveLut,
 };
 pub use direct_scan::{
     DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, DirectNegScanPrint, DirectScanProfile,

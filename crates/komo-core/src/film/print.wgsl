@@ -24,6 +24,8 @@ struct PrintParams {
     tone_hs: vec4<f32>,
     // 第 27.3 节：x = k_sat，y = 色彩深度 d_c，z > 0.5 时做色彩，w = C₀。
     tone_flags: vec4<f32>,
+    // 第 27.4 节：x > 0.5 时在印放末尾施加四通道色调曲线。
+    curve_flags: vec4<f32>,
 }
 
 @group(0) @binding(0) var input_image: texture_2d<f32>;
@@ -32,8 +34,10 @@ struct PrintParams {
 @group(0) @binding(3) var<storage, read> print_table: array<vec4<f32>>;
 @group(0) @binding(4) var<storage, read> paper_curve: array<vec4<f32>>;
 @group(0) @binding(5) var<storage, read> scan_table: array<vec4<f32>>;
+@group(0) @binding(7) var<storage, read> tone_curve: array<vec4<f32>>;
 
 const CURVE_POINTS: u32 = 4096u;
+const TONE_CURVE_POINTS: u32 = 1024u;
 const PRINT_SIZE: u32 = 33u;
 const SCAN_SIZE: u32 = 65u;
 const LOG2_10: f32 = 3.3219280948873622;
@@ -157,6 +161,55 @@ fn finish_color(rgb: vec3<f32>) -> vec3<f32> {
     return rgb;
 }
 
+// ---------------------------------------------------------------------------
+// 第 27.4 节：四通道色调曲线（感知域 sRGB OETF/EOTF + 1024 点合并 LUT）
+// ---------------------------------------------------------------------------
+
+fn curve_active() -> bool {
+    return params.curve_flags.x > 0.5;
+}
+
+fn linear_to_perceptual_1(v: f32) -> f32 {
+    let c = clamp(v, 0.0, 1.0);
+    if c <= 0.0031308 {
+        return 12.92 * c;
+    }
+    return 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+
+fn perceptual_to_linear_1(t: f32) -> f32 {
+    let c = clamp(t, 0.0, 1.0);
+    if c <= 0.04045 {
+        return c / 12.92;
+    }
+    return pow((c + 0.055) / 1.055, 2.4);
+}
+
+fn apply_tone_curve_channel(v: f32, ch: u32) -> f32 {
+    let p = linear_to_perceptual_1(v);
+    let g = p * f32(TONE_CURVE_POINTS - 1u);
+    let i = min(u32(floor(g)), TONE_CURVE_POINTS - 2u);
+    let f = g - f32(i);
+    let mapped = tone_curve[i][ch] * (1.0 - f) + tone_curve[i + 1u][ch] * f;
+    return perceptual_to_linear_1(mapped);
+}
+
+fn apply_tone_curve(rgb: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        apply_tone_curve_channel(rgb.x, 0u),
+        apply_tone_curve_channel(rgb.y, 1u),
+        apply_tone_curve_channel(rgb.z, 2u),
+    );
+}
+
+fn finish_rgb(rgb: vec3<f32>) -> vec3<f32> {
+    var out = finish_color(rgb);
+    if curve_active() {
+        out = apply_tone_curve(out);
+    }
+    return out;
+}
+
 struct CurveTaps {
     index: vec3<u32>,
     fraction: vec3<f32>,
@@ -278,7 +331,7 @@ fn print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
         log_h = optical_tone(log_h);
     }
     let p = develop_paper(log_h);
-    textureStore(output_image, id.xy, vec4<f32>(finish_color(scan_rgb(scan_xyz(p))), 1.0));
+    textureStore(output_image, id.xy, vec4<f32>(finish_rgb(scan_rgb(scan_xyz(p))), 1.0));
 }
 
 // 规格 22.7：号数表第 k 条在 u 上的值（线性插值，范围外取端点值）。号数表借用 paper_curve 绑定，
@@ -316,7 +369,10 @@ fn bw_print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
     let k = u32(params.print_offsets.y);
     let t = params.print_offsets.z;
     let density = (1.0 - t) * grade_lookup(k, u) + t * grade_lookup(k + 1u, u);
-    let rho = exp2(-density * LOG2_10) * params.scan_lo.x + params.scan_lo.y;
+    var rho = exp2(-density * LOG2_10) * params.scan_lo.x + params.scan_lo.y;
+    if curve_active() {
+        rho = apply_tone_curve_channel(rho, 0u);
+    }
     textureStore(output_image, id.xy, vec4<f32>(vec3<f32>(rho), 1.0));
 }
 
@@ -332,7 +388,7 @@ fn reversal_scan(@builtin(global_invocation_id) id: vec3<u32>) {
     if tone_active() {
         rgb = reversal_tone(rgb);
     }
-    textureStore(output_image, id.xy, vec4<f32>(finish_color(rgb), 1.0));
+    textureStore(output_image, id.xy, vec4<f32>(finish_rgb(rgb), 1.0));
 }
 
 // 规格 23.2：彩色负片底片直扫 33³ 四面体去串色查表 c → u(c)（复用 print_table 绑定 3）。
@@ -374,5 +430,5 @@ fn direct_neg_scan(@builtin(global_invocation_id) id: vec3<u32>) {
     let inv = vec3<f32>(1.0) / (vec3<f32>(1.0) + params.paper_curve.y * exp2(exponent));
     let s = inv * inv;
     let y = max((s - params.scan_lo.xyz) * params.scan_scale.xyz, vec3<f32>(0.0));
-    textureStore(output_image, id.xy, vec4<f32>(finish_color(scan_rgb(y)), 1.0));
+    textureStore(output_image, id.xy, vec4<f32>(finish_rgb(scan_rgb(y)), 1.0));
 }

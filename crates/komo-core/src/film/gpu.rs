@@ -10,6 +10,7 @@ use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
 use super::bw::{BwFilter, GRADE_TABLE_POINTS, grade_taps};
+use super::curve::{ToneCurve, ToneCurveLut};
 use super::direct_scan::S_CURVE_A0;
 use super::frame::Frame;
 use super::library::FilmLibrary;
@@ -54,8 +55,8 @@ const HALATION_PARAMS_SIZE: u64 = (2 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 const DIR_PARAMS_SIZE: u64 = (3 + 4 * DIR_MAX_STEP as u64 + DIR_MAX_STEP as u64) * 16;
 /// `GrainParams` 的大小：9 个 vec4<f32>。
 const GRAIN_PARAMS_SIZE: u64 = (GRAIN_MAX_RADIUS as u64 + 1) * 16;
-/// `PrintParams` 的大小：12 个 vec4（192 字节）。
-const PRINT_PARAMS_SIZE: u64 = 12 * 16;
+/// `PrintParams` 的大小：13 个 vec4（208 字节）。
+const PRINT_PARAMS_SIZE: u64 = 13 * 16;
 
 impl FilmParams {
     /// 编辑状态里胶片环节读的那几项（第 1.2、19、27 节）。DIR 恒按标称 1.0（D-43）。
@@ -76,6 +77,7 @@ impl FilmParams {
             shadows: state.tone.shadows,
             saturation: state.tone.saturation,
             color_depth: state.tone.color_depth,
+            curve: state.curve.clone(),
             no_dir: false,
         }
     }
@@ -1782,6 +1784,12 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
         Some(c) => [c.saturation, c.depth, 1.0, reference::COLOR_DEPTH_CHROMA],
         None => [1.0, 0.0, 0.0, reference::COLOR_DEPTH_CHROMA],
     };
+    let curve_flags = [
+        if adjust.curve.is_some() { 1.0 } else { 0.0 },
+        0.0,
+        0.0,
+        0.0,
+    ];
     let mut tone_mid = [0.0, 0.0, 0.0, reference::TONE_KNEE];
     let (paper_word, offsets_word, print_lo, print_scale, scan_lo, scan_scale, rows) = match &model
         .output
@@ -1905,7 +1913,7 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             )
         }
     };
-    let words: [[f64; 4]; 12] = [
+    let words: [[f64; 4]; 13] = [
         paper_word,
         offsets_word,
         print_lo,
@@ -1918,6 +1926,7 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
         tone_mid,
         tone_hs,
         tone_flags,
+        curve_flags,
     ];
     words
         .iter()
@@ -1926,7 +1935,7 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
         .collect()
 }
 
-/// 印放绑定组布局：0 输入纹理（rgba32f），1 输出纹理（rgba32f），2 参数，3 印放表，4 相纸曲线，5 扫描表；`probe` 加 6。
+/// 印放绑定组布局：0 输入纹理（rgba32f），1 输出纹理（rgba32f），2 参数，3 印放表，4 相纸曲线，5 扫描表，7 曲线 LUT；`probe` 加 6。
 pub(super) fn print_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgpu::BindGroupLayout {
     let compute = wgpu::ShaderStages::COMPUTE;
     let mut entries = vec![
@@ -1936,6 +1945,7 @@ pub(super) fn print_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgp
         ro_storage_entry(3),
         ro_storage_entry(4),
         ro_storage_entry(5),
+        ro_storage_entry(7),
     ];
     if probe {
         entries.push(wgpu::BindGroupLayoutEntry {
@@ -1955,7 +1965,7 @@ pub(super) fn print_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgp
     })
 }
 
-/// 反转片直扫绑定组布局（D-39）：0 输入纹理，1 输出纹理，2 参数，5 扫描表（不分配印放表与相纸曲线）；`probe` 加 6。
+/// 反转片直扫绑定组布局（D-39）：0 输入纹理，1 输出纹理，2 参数，5 扫描表，7 曲线 LUT（不分配印放表与相纸曲线）；`probe` 加 6。
 pub(super) fn reversal_bind_group_layout(
     device: &wgpu::Device,
     probe: bool,
@@ -1966,6 +1976,7 @@ pub(super) fn reversal_bind_group_layout(
         storage_tex_entry(1, PRINT_OUTPUT_FORMAT),
         uniform_entry(2),
         ro_storage_entry(5),
+        ro_storage_entry(7),
     ];
     if probe {
         entries.push(wgpu::BindGroupLayoutEntry {
@@ -1985,7 +1996,7 @@ pub(super) fn reversal_bind_group_layout(
     })
 }
 
-/// 黑白印放绑定组布局（第 22.7 节）：0 输入纹理，1 输出纹理，2 参数，4 号数表；`probe` 加 6。
+/// 黑白印放绑定组布局（第 22.7 节）：0 输入纹理，1 输出纹理，2 参数，4 号数表，7 曲线 LUT；`probe` 加 6。
 pub(super) fn bw_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgpu::BindGroupLayout {
     let compute = wgpu::ShaderStages::COMPUTE;
     let mut entries = vec![
@@ -1993,6 +2004,7 @@ pub(super) fn bw_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgpu::
         storage_tex_entry(1, PRINT_OUTPUT_FORMAT),
         uniform_entry(2),
         ro_storage_entry(4),
+        ro_storage_entry(7),
     ];
     if probe {
         entries.push(wgpu::BindGroupLayoutEntry {
@@ -2012,7 +2024,7 @@ pub(super) fn bw_bind_group_layout(device: &wgpu::Device, probe: bool) -> wgpu::
     })
 }
 
-/// 彩色负片底片直扫绑定组布局（第 23 节）：0 输入纹理，1 输出纹理，2 参数，3 去串色表（33³）；`probe` 加 6。
+/// 彩色负片底片直扫绑定组布局（第 23 节）：0 输入纹理，1 输出纹理，2 参数，3 去串色表（33³），7 曲线 LUT；`probe` 加 6。
 pub(super) fn direct_neg_bind_group_layout(
     device: &wgpu::Device,
     probe: bool,
@@ -2023,6 +2035,7 @@ pub(super) fn direct_neg_bind_group_layout(
         storage_tex_entry(1, PRINT_OUTPUT_FORMAT),
         uniform_entry(2),
         ro_storage_entry(3),
+        ro_storage_entry(7),
     ];
     if probe {
         entries.push(wgpu::BindGroupLayoutEntry {
@@ -2068,6 +2081,9 @@ pub struct PrintStage {
     direct_neg_pipeline: wgpu::ComputePipeline,
     direct_neg_layout: wgpu::BindGroupLayout,
     params: wgpu::Buffer,
+    /// 第 27.4 节四通道曲线 1024 点合并感知 LUT（16 KiB，仅在曲线变化时上传）。
+    tone_curve: wgpu::Buffer,
+    cached_curve: Option<(bool, ToneCurve)>,
     library: Arc<FilmLibrary>,
     loaded: Option<LoadedPrint>,
 }
@@ -2110,6 +2126,11 @@ impl PrintStage {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let tone_curve = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("film-tone-curve-lut"),
+            contents: &ToneCurveLut::identity_gpu_bytes(),
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        });
         Self {
             pipeline,
             layout,
@@ -2120,6 +2141,8 @@ impl PrintStage {
             direct_neg_pipeline,
             direct_neg_layout,
             params,
+            tone_curve,
+            cached_curve: None,
             library,
             loaded: None,
         }
@@ -2260,11 +2283,24 @@ impl PrintStage {
             state.print.surface,
         );
         let loaded = self.loaded.as_ref().expect("刚刚建好");
+        let film_params = FilmParams::from_state(state);
         gpu.queue.write_buffer(
             &self.params,
             0,
-            &print_params_bytes(&loaded.model, &FilmParams::from_state(state)),
+            &print_params_bytes(&loaded.model, &film_params),
         );
+        if state.curve.is_active_for(loaded.model.mono) {
+            let needs_upload = !matches!(
+                &self.cached_curve,
+                Some((mono, cached)) if *mono == loaded.model.mono && *cached == state.curve
+            );
+            if needs_upload {
+                let lut = ToneCurveLut::build(&state.curve, loaded.model.mono);
+                gpu.queue
+                    .write_buffer(&self.tone_curve, 0, &lut.to_gpu_bytes());
+                self.cached_curve = Some((loaded.model.mono, state.curve.clone()));
+            }
+        }
         let input_view = input.create_view(&wgpu::TextureViewDescriptor::default());
         let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
         let size = Size::new(output.width(), output.height());
@@ -2284,6 +2320,7 @@ impl PrintStage {
                         buffer_bind(3, print),
                         buffer_bind(4, paper_curve),
                         buffer_bind(5, scan),
+                        buffer_bind(7, &self.tone_curve),
                     ],
                 });
                 dispatch(encoder, "film-print", &self.pipeline, &bind_group, size);
@@ -2297,6 +2334,7 @@ impl PrintStage {
                         texture_bind(1, &output_view),
                         buffer_bind(2, &self.params),
                         buffer_bind(5, scan),
+                        buffer_bind(7, &self.tone_curve),
                     ],
                 });
                 dispatch(
@@ -2316,6 +2354,7 @@ impl PrintStage {
                         texture_bind(1, &output_view),
                         buffer_bind(2, &self.params),
                         buffer_bind(4, grades),
+                        buffer_bind(7, &self.tone_curve),
                     ],
                 });
                 dispatch(
@@ -2335,6 +2374,7 @@ impl PrintStage {
                         texture_bind(1, &output_view),
                         buffer_bind(2, &self.params),
                         buffer_bind(3, unmix),
+                        buffer_bind(7, &self.tone_curve),
                     ],
                 });
                 dispatch(
@@ -2356,6 +2396,11 @@ impl PrintStage {
     #[cfg(test)]
     pub(super) fn params_buffer(&self) -> &wgpu::Buffer {
         &self.params
+    }
+
+    #[cfg(test)]
+    pub(super) fn tone_curve_buffer(&self) -> &wgpu::Buffer {
+        &self.tone_curve
     }
 }
 

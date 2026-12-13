@@ -2,18 +2,64 @@
 
 use super::{
     Border, BorderStyle, EditState, FORMAT_VERSION, FileError, Film, History, PaperBorderTone,
-    Print, Tone, from_toml, to_toml,
+    Print, Tone, ToneCurve, from_toml, to_toml,
 };
 use crate::film::{
     BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, Frame,
     PrintSurface,
 };
 
-/// 第 11 版格式的样本，和 `to_toml` 的输出逐字相同（自动测光归零基准 `[film] base_exposure`，D-36）。
+/// 第 12 版格式的样本，和 `to_toml` 的输出逐字相同（四通道色调曲线 `[curve]`，规格第 27.4 节）。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_12_SAMPLE: &str = "\
+format = 12
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+frame = \"super16\"
+base_exposure = 1.25
+exposure = 0.5
+temperature = 35.0
+tint = -12.0
+halation = 40.0
+grain = 1.0
+bw_filter = \"red\"
+
+[print]
+paper = \"direct-scan-standard\"
+bw_paper = \"ilford-multigrade-fb-warmtone\"
+bw_grade = 3.5
+surface = \"lustre\"
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+
+[tone]
+contrast = 20.0
+highlights = -45.0
+shadows = 30.0
+saturation = -10.0
+color_depth = 60.0
+
+[curve]
+rgb = [[0.0, 0.05], [0.25, 0.2], [0.75, 0.82], [1.0, 0.96]]
+r = [[0.0, 0.0], [0.5, 0.54], [1.0, 1.0]]
+g = [[0.0, 0.0], [1.0, 1.0]]
+b = [[0.0, 0.02], [1.0, 0.98]]
+
+[border]
+style = \"paper\"
+width = 1.25
+paper_tone = \"white\"
+inner_black = false
+";
+
+/// 第 11 版（自动测光归零基准 `[film] base_exposure`，D-36）的样本：缺省 `[curve]` 自动取默认恒等直线。
 const FORMAT_11_SAMPLE: &str = "\
 format = 11
 app = \"0.1.0\"
@@ -303,6 +349,17 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_12() -> EditState {
+    let mut state = sample_11();
+    state.curve = ToneCurve {
+        rgb: vec![[0.0, 0.05], [0.25, 0.2], [0.75, 0.82], [1.0, 0.96]],
+        r: vec![[0.0, 0.0], [0.5, 0.54], [1.0, 1.0]],
+        g: vec![[0.0, 0.0], [1.0, 1.0]],
+        b: vec![[0.0, 0.02], [1.0, 0.98]],
+    };
+    state
+}
+
 fn sample_11() -> EditState {
     let mut state = sample_10();
     state.film.base_exposure = 1.25;
@@ -394,6 +451,7 @@ fn sample_3() -> EditState {
             yellow: -5.0,
         },
         tone: Tone::default(),
+        curve: ToneCurve::default(),
         border: Border::default(),
     }
 }
@@ -423,6 +481,7 @@ fn sample_2() -> EditState {
             yellow: -5.0,
         },
         tone: Tone::default(),
+        curve: ToneCurve::default(),
         border: Border::default(),
     }
 }
@@ -443,11 +502,41 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_11_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 11, "格式版本变了：换上新版本的样本");
+fn format_12_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 12, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
-    let text = to_toml(&sample_11(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_11_SAMPLE);
+    let text = to_toml(&sample_12(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_12_SAMPLE);
+}
+
+#[test]
+fn format_12_sample_reads_back_and_validates_curve() {
+    let loaded = from_toml(FORMAT_12_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_12());
+    assert_eq!(loaded.format, 12);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+
+    // 非法曲线：少于 2 点、超过 16 点、横坐标非严格递增、越界或 NaN。
+    for bad in [
+        "[[0.0, 0.0]]",
+        "[[0.0, 0.0], [0.5, 0.5], [0.5, 0.6], [1.0, 1.0]]",
+        "[[0.0, 0.0], [0.6, 0.5], [0.4, 0.6], [1.0, 1.0]]",
+        "[[-0.1, 0.0], [1.0, 1.0]]",
+        "[[0.0, 0.0], [1.0, 1.2]]",
+        "[[0.0, nan], [1.0, 1.0]]",
+    ] {
+        let text = format!("format = 12\n[curve]\nrgb = {bad}\n");
+        match from_toml(&text) {
+            Err(FileError::Invalid(invalid)) => assert_eq!(invalid.key, "curve.rgb"),
+            other => panic!("{text}\n{other:?}"),
+        }
+    }
+    let too_many: Vec<[f64; 2]> = (0..17)
+        .map(|i| [i as f64 / 16.0, i as f64 / 16.0])
+        .collect();
+    let mut bad_state = EditState::default();
+    bad_state.curve.r = too_many;
+    assert_eq!(bad_state.validate().unwrap_err().key, "curve.r");
 }
 
 #[test]

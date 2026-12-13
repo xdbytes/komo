@@ -4,6 +4,7 @@
 //! [`FilmModel`] 里 f64 的表，插值方法和 GPU 一样。函数名和规格的小节对应。
 
 use super::bw::{self, BwFilter, DEFAULT_BW_GRADE};
+use super::curve::{ToneCurve, ToneCurveLut};
 use super::frame::Frame;
 use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
@@ -45,7 +46,7 @@ pub fn direct_neg_unmix(model: &FilmModel, c: [f64; 3]) -> [f64; 3] {
 }
 
 /// 编辑状态里胶片环节读的参数（第 1.2、19、27 节）。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FilmParams {
     /// 负片曝光，档（`[film] exposure`）。
     pub exposure: f64,
@@ -77,6 +78,8 @@ pub struct FilmParams {
     pub saturation: f64,
     /// 色彩深度（`[tone] color_depth`，第 27.3 节）。
     pub color_depth: f64,
+    /// 四通道色调曲线（`[curve]`，第 27.4 节）。
+    pub curve: ToneCurve,
     /// 无 DIR 对照：正式链路恒按标称 1.0 运行 DIR（第 19.3、24.2 节，D-43），这个开关只给开发工具
     /// （`komo-digitize` 的 MTF、颗粒度检查）和引擎测试用，编辑状态里没有它。
     #[doc(hidden)]
@@ -101,6 +104,7 @@ impl Default for FilmParams {
             shadows: 0.0,
             saturation: 0.0,
             color_depth: 0.0,
+            curve: ToneCurve::default(),
             no_dir: false,
         }
     }
@@ -801,11 +805,12 @@ pub fn oklab_color_adjust(adjust: &ColorAdjust, rgb: [f64; 3]) -> [f64; 3] {
     mat_vec(&m.lms_to_rgb, lms)
 }
 
-/// 印放环节的第 27.2、27.3 节两项调节（`None` 是旁路）。
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// 印放环节的第 27.2、27.3、27.4 节三项调节（`None` 是旁路）。
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PrintAdjust {
     pub tone: Option<Tone>,
     pub color: Option<ColorAdjust>,
+    pub curve: Option<ToneCurveLut>,
 }
 
 impl PrintAdjust {
@@ -813,13 +818,28 @@ impl PrintAdjust {
         Self {
             tone: Tone::from_params(model, params),
             color: ColorAdjust::from_params(model, params),
+            curve: params
+                .curve
+                .is_active_for(model.mono)
+                .then(|| ToneCurveLut::build(&params.curve, model.mono)),
         }
     }
 
-    fn color(&self, rgb: [f64; 3]) -> [f64; 3] {
-        match &self.color {
+    fn finish_rgb(&self, rgb: [f64; 3]) -> [f64; 3] {
+        let rgb = match &self.color {
             Some(c) => oklab_color_adjust(c, rgb),
             None => rgb,
+        };
+        match &self.curve {
+            Some(lut) => lut.apply_rgb(rgb),
+            None => rgb,
+        }
+    }
+
+    fn finish_mono(&self, rho: f64) -> f64 {
+        match &self.curve {
+            Some(lut) => lut.apply_mono(rho),
+            None => rho,
         }
     }
 }
@@ -876,6 +896,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     if model.bw().is_some() {
         let printed = bw_print_toned(model, offsets, adjust.tone.as_ref(), c[0]);
         let rho = printed.reflectance;
+        let out_rho = adjust.finish_mono(rho);
         let white = mat_vec(
             &crate::input_transform::reference::mat_inv(&model.xyz_to_rgb),
             [1.0; 3],
@@ -886,7 +907,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
             log_h_print: [printed.u; 3],
             p: [printed.density; 3],
             xyz: white.map(|w| w * rho),
-            rgb: [rho; 3],
+            rgb: [out_rho; 3],
         };
     }
     if let Some(dns) = model.direct_neg_scan() {
@@ -899,7 +920,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
             log_h_print: u,
             p: [0.0; 3],
             xyz: mat_vec(&to_xyz, rgb),
-            rgb: adjust.color(rgb),
+            rgb: adjust.finish_rgb(rgb),
         };
     }
     let (log_h_print, p, is_reversal) = match &model.output {
@@ -932,7 +953,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
         log_h_print,
         p,
         xyz,
-        rgb: adjust.color(rgb),
+        rgb: adjust.finish_rgb(rgb),
     }
 }
 
@@ -1220,7 +1241,7 @@ pub fn print_pixel_adjusted(
                 None => printed,
             };
             let p = curve_lookup(&opt.paper_curve, log_h_print);
-            adjust.color(scan(model, p).rgb)
+            adjust.finish_rgb(scan(model, p).rgb)
         }
         PrintOutput::DirectScan => {
             let rgb = scan(model, c).rgb;
@@ -1228,12 +1249,13 @@ pub fn print_pixel_adjusted(
                 Some(tone) => reversal_tone(tone, rgb),
                 None => rgb,
             };
-            adjust.color(toned)
+            adjust.finish_rgb(toned)
         }
         PrintOutput::Bw(_) => {
-            [bw_print_toned(model, offsets, adjust.tone.as_ref(), c[0]).reflectance; 3]
+            let rho = bw_print_toned(model, offsets, adjust.tone.as_ref(), c[0]).reflectance;
+            [adjust.finish_mono(rho); 3]
         }
-        PrintOutput::DirectNegScan(dns) => adjust.color(dns.tone_map_toned(
+        PrintOutput::DirectNegScan(dns) => adjust.finish_rgb(dns.tone_map_toned(
             offsets,
             tetrahedral(&dns.unmix, c),
             adjust.tone.as_ref(),

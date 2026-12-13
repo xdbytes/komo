@@ -675,7 +675,7 @@ fn reversal_curve_inversion_dir_and_discretization() {
     let params_no_dir = reference::FilmParams::pixel_only();
     let params_dir = reference::FilmParams {
         no_dir: false,
-        ..params_no_dir
+        ..params_no_dir.clone()
     };
     let img_no_dir =
         reference::apply_image(model, &params_no_dir, Size::new(width, 1), &step_pixels);
@@ -909,7 +909,7 @@ fn direct_neg_scan_properties_and_discretization() {
     let shadow_gray = vec![[MIDDLE_GRAY * (-3.0f64).exp2(); 3]; dark_size.pixels() as usize];
     let p_no_grain = FilmParams {
         grain: 0.0,
-        ..p_grain
+        ..p_grain.clone()
     };
     let out_nog = reference::apply_image(&m_500t, &p_no_grain, dark_size, &shadow_gray);
     let out_g = reference::apply_image(&m_500t, &p_grain, dark_size, &shadow_gray);

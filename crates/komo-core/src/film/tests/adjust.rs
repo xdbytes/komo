@@ -578,3 +578,98 @@ fn oklab_wgsl_constants_match_reference() {
         }
     }
 }
+
+/// 规格第 27.4 节：Fritsch–Carlson 单调样条、精确 sRGB 感知往返、四通道合成、旁路与黑白灰度守恒。
+#[test]
+fn tone_curve_spline_monotonicity_bypass_and_bw_invariance() {
+    use crate::film::curve::{
+        MonotoneSpline, ToneCurve, ToneCurveLut, linear_to_perceptual, perceptual_to_linear,
+    };
+
+    // 1. 感知域传递函数精确往返。
+    for i in 0..=1000 {
+        let v = i as f64 / 1000.0;
+        let rt = perceptual_to_linear(linear_to_perceptual(v));
+        assert!((rt - v).abs() < 1e-14, "v={v} rt={rt}");
+    }
+
+    // 2. S 曲线严格穿过每个控制点、全域单调无过冲、端点外水平延拓。
+    let s_pts = [
+        [0.05, 0.08],
+        [0.25, 0.19],
+        [0.5, 0.52],
+        [0.75, 0.85],
+        [0.95, 0.94],
+    ];
+    let spline = MonotoneSpline::build(&s_pts);
+    for &[x, y] in &s_pts {
+        assert!((spline.eval(x) - y).abs() < 1e-12, "控制点 [{x}, {y}] 偏离");
+    }
+    assert_eq!(spline.eval(0.0), 0.08);
+    assert_eq!(spline.eval(0.02), 0.08);
+    assert_eq!(spline.eval(0.98), 0.94);
+    assert_eq!(spline.eval(1.0), 0.94);
+    let mut prev = -1.0f64;
+    for i in 0..=2000 {
+        let y = spline.eval(i as f64 / 2000.0);
+        assert!(
+            y >= prev - 1e-12,
+            "单调递增控制点出现振铃下降：{prev} -> {y}"
+        );
+        assert!((0.0..=1.0).contains(&y));
+        prev = y;
+    }
+
+    // 3. 阶跃平段（Fritsch–Carlson 经典防过冲用例）：值严格留在上下限之间。
+    let step_pts = [[0.0, 0.0], [0.3, 0.0], [0.4, 0.8], [0.7, 0.8], [1.0, 1.0]];
+    let step_spline = MonotoneSpline::build(&step_pts);
+    for i in 0..=1000 {
+        let x = i as f64 / 1000.0;
+        let y = step_spline.eval(x);
+        if x <= 0.3 {
+            assert!(y.abs() < 1e-12, "平段 x={x} 过冲 y={y}");
+        } else if (0.4..=0.7).contains(&x) {
+            assert!((y - 0.8).abs() < 1e-12, "上平段 x={x} 过冲 y={y}");
+        }
+    }
+
+    // 4. 旁路与黑白守恒：默认直线旁路；黑白负片仅响应主曲线，忽略 R/G/B 且输出严格逐位 R=G=B。
+    assert!(
+        PrintAdjust::from_params(data::default_pair(), &FilmParams::default())
+            .curve
+            .is_none()
+    );
+    let rgb_only = ToneCurve {
+        r: vec![[0.0, 0.1], [0.5, 0.7], [1.0, 0.95]],
+        b: vec![[0.0, 0.0], [0.5, 0.3], [1.0, 0.9]],
+        ..ToneCurve::default()
+    };
+    let bw_color_only = FilmParams {
+        curve: rgb_only.clone(),
+        ..FilmParams::default()
+    };
+    assert!(
+        PrintAdjust::from_params(data::tri_x_rc_model(), &bw_color_only)
+            .curve
+            .is_none(),
+        "黑白负片仅有 R/G/B 分通道曲线时应完全旁路"
+    );
+    let mut full_curve = rgb_only;
+    full_curve.rgb = vec![[0.0, 0.05], [0.3, 0.22], [0.7, 0.82], [1.0, 0.95]];
+    let bw_with_master = FilmParams {
+        curve: full_curve.clone(),
+        ..FilmParams::default()
+    };
+    let bw_out = reference::trace(data::tri_x_rc_model(), &bw_with_master, [0.18; 3]).rgb;
+    assert!(
+        bw_out[0] == bw_out[1] && bw_out[1] == bw_out[2],
+        "黑白主曲线输出须严格逐位 R=G=B：{bw_out:?}"
+    );
+    // 彩色胶片合并 LUT：红抬蓝降使中性灰明显偏暖。
+    let lut = ToneCurveLut::build(&full_curve, false);
+    let color_mid = lut.apply_rgb([0.18; 3]);
+    assert!(
+        color_mid[0] > color_mid[1] && color_mid[1] > color_mid[2],
+        "红抬蓝降分通道曲线应使中灰 R > G > B：{color_mid:?}"
+    );
+}

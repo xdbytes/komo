@@ -62,6 +62,16 @@ fn probe_oklab_color(@builtin(global_invocation_id) gid: vec3<u32>) {
     probe[index] = vec4<f32>(apply_oklab_color(probe_c_input(gid)), 0.0);
 }
 
+// 第 27.4 节：输入当成工作空间线性 RGB，只做四通道色调曲线查表（不管 curve_flags.x，单独隔离这一级）。
+@compute @workgroup_size(8, 8)
+fn probe_tone_curve(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let index = probe_index(gid);
+    if index < 0 {
+        return;
+    }
+    probe[index] = vec4<f32>(apply_tone_curve(probe_c_input(gid)), 0.0);
+}
+
 // 反转片直扫 L5：XYZ（输入即正片染料量 c，跳过 L3/L4）。
 @compute @workgroup_size(8, 8)
 fn probe_reversal_xyz(@builtin(global_invocation_id) gid: vec3<u32>) {

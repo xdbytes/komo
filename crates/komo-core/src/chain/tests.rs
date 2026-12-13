@@ -2248,12 +2248,12 @@ fn halation_map_follows_every_key_field_and_photo() {
         ..FilmParams::default()
     };
     let steps = [
-        ("光晕 40", base, true),
+        ("光晕 40", base.clone(), true),
         (
             "曝光 +0.7",
             FilmParams {
                 exposure: 0.7,
-                ..base
+                ..base.clone()
             },
             true,
         ),
@@ -2262,7 +2262,7 @@ fn halation_map_follows_every_key_field_and_photo() {
             FilmParams {
                 exposure: 0.7,
                 tint: 30.0,
-                ..base
+                ..base.clone()
             },
             true,
         ),
@@ -2272,7 +2272,7 @@ fn halation_map_follows_every_key_field_and_photo() {
                 exposure: 0.7,
                 tint: 30.0,
                 frame: Frame::F6x7,
-                ..base
+                ..base.clone()
             },
             true,
         ),
@@ -2283,7 +2283,7 @@ fn halation_map_follows_every_key_field_and_photo() {
                 tint: 30.0,
                 frame: Frame::F6x7,
                 halation: 90.0,
-                ..base
+                ..base.clone()
             },
             false,
         ),
@@ -2300,19 +2300,19 @@ fn halation_map_follows_every_key_field_and_photo() {
             false,
         ),
     ];
-    for (label, params, rebuild) in steps {
+    for (label, params, rebuild) in &steps {
         let image = render(
             gpu,
             &mut scheduler,
             &clock,
             Phase::Settled,
-            state(&params),
+            state(params),
             size,
         )
         .1;
-        expected += usize::from(rebuild);
+        expected += usize::from(*rebuild);
         assert_eq!(builds(), expected, "{label}：光晕图建的次数不对");
-        let cmp = golden::compare(&reference(&photo, size, &params), &image);
+        let cmp = golden::compare(&reference(&photo, size, params), &image);
         assert!(cmp.within(CHAIN_TOLERANCE), "{label}：{cmp:?}");
     }
     // 同尺寸的另一张照片（左右翻转）。
@@ -2324,17 +2324,17 @@ fn halation_map_follows_every_key_field_and_photo() {
         CodeImage::new(size, codes)
     };
     scheduler.set_photo(handles(gpu), flipped.upload(gpu), &SourceColorSpace::srgb());
-    let params = steps[5].1;
+    let params = &steps[5].1;
     let image = render(
         gpu,
         &mut scheduler,
         &clock,
         Phase::Settled,
-        state(&params),
+        state(params),
         size,
     )
     .1;
-    let cmp = golden::compare(&reference(&flipped, size, &params), &image);
+    let cmp = golden::compare(&reference(&flipped, size, params), &image);
     eprintln!(
         "换同尺寸的另一张照片（{}）：对新照片的参考最大差 {}，不一致 {:.4}%",
         gpu.info.name,
