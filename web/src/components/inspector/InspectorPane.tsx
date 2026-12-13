@@ -4,6 +4,7 @@ import {
   ClipboardPaste,
   Copy,
   FlipHorizontal2,
+  Lock,
   RectangleHorizontal,
   RectangleVertical,
   RotateCcw,
@@ -25,10 +26,10 @@ import {
   BORDER_STYLE_OPTIONS,
   borderSupportsWidth,
   BW_FILTER_OPTIONS,
+  findStockTile,
   formatParam,
   FRAME_OPTIONS,
   getActiveFilmKind,
-  isDirectScanId,
   isMacPlatform,
   PAPER_BORDER_TONE_OPTIONS,
   PRINT_SURFACE_OPTIONS,
@@ -36,13 +37,13 @@ import {
 } from '../../utils/format';
 import { createDefaultToneCurve, isCurveActiveFor } from '../../utils/toneCurve';
 import {
-  GlassBadge,
   InstrumentDivider,
   PaneHeader,
   PanelSection,
   PillSwitch,
   StudioButton,
 } from '../ui/Glass';
+import { BorderStyleGrid } from './BorderStyleGrid';
 import { HistogramPanel } from './HistogramPanel';
 import { ParamControl } from './ParamControl';
 import { ToneCurvePanel } from './ToneCurvePanel';
@@ -55,7 +56,6 @@ function SwitchRow<T extends string>({
   disabled,
   options,
   value,
-  rowSplit,
   onChange,
   onReset,
 }: {
@@ -66,7 +66,6 @@ function SwitchRow<T extends string>({
   disabled: boolean;
   options: { value: T; label: string; description: string; dotClass?: string }[];
   value: T;
-  rowSplit?: number;
   onChange: (next: T) => void;
   onReset: () => void;
 }) {
@@ -102,7 +101,6 @@ function SwitchRow<T extends string>({
       </div>
       <PillSwitch<T>
         stretch
-        rowSplit={rowSplit}
         ariaLabel={label}
         disabled={disabled}
         value={value}
@@ -140,6 +138,8 @@ export const InspectorPane = memo(function InspectorPane({
   specs,
   state,
   hasPhoto,
+  paperLocked = false,
+  onUnlockPaper,
   onPreviewParam,
   onCommitParam,
   onPreviewCurve,
@@ -179,6 +179,8 @@ export const InspectorPane = memo(function InspectorPane({
   specs: ParamSpecs | null;
   state: EditState | null;
   hasPhoto: boolean;
+  paperLocked?: boolean;
+  onUnlockPaper?: () => void;
   onPreviewParam: (path: NumericParamPath, value: number) => void;
   onCommitParam: (path: NumericParamPath, value: number) => void;
   onPreviewCurve: (curve: ToneCurve) => void;
@@ -229,7 +231,6 @@ export const InspectorPane = memo(function InspectorPane({
   const filmKind = state ? getActiveFilmKind(gallery, state.film.stock) : 'negative';
   const isReversal = filmKind === 'reversal';
   const isBw = filmKind === 'bw_negative';
-  const isDirectNeg = Boolean(state && isDirectScanId(state.print.paper));
   const showSurface = Boolean(state && supportsPrintSurface(gallery, state));
 
   // 彩色正片不支持印放：若此前在印放页，自动回到调整页（保留原印放值，UX-09）。
@@ -376,15 +377,6 @@ export const InspectorPane = memo(function InspectorPane({
         value: s.id,
         label: s.shortLabel(t),
         description: s.description(t),
-      })),
-    [t],
-  );
-  const borderStylePills = useMemo(
-    () =>
-      BORDER_STYLE_OPTIONS.map((b) => ({
-        value: b.id,
-        label: b.shortLabel(t),
-        description: b.description(t),
       })),
     [t],
   );
@@ -554,7 +546,7 @@ export const InspectorPane = memo(function InspectorPane({
     ];
 
     return (
-      <aside className="glass-pane relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
+      <aside className="instrument-panel relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
         <PaneHeader
           title={t('crop.panel_title')}
           trailing={
@@ -1077,7 +1069,18 @@ export const InspectorPane = memo(function InspectorPane({
         {activeTab === 'curve' && (
           <PanelSection
             title={t('inspector.curve_section')}
-            trailing={curveModified ? renderSectionResetBtn(onResetCurveSection) : undefined}
+            trailing={
+              curveModified ? (
+                <StudioButton
+                  onClick={onResetCurveSection}
+                  title={t('curve.reset_all_tooltip')}
+                  aria-label={t('curve.reset_all_tooltip')}
+                  className="h-[20px] px-1"
+                >
+                  <RotateCcw className="h-[11px] w-[11px]" strokeWidth={1.75} />
+                </StudioButton>
+              ) : undefined
+            }
           >
             <ToneCurvePanel
               transport={transport}
@@ -1091,12 +1094,71 @@ export const InspectorPane = memo(function InspectorPane({
           </PanelSection>
         )}
 
-        {activeTab === 'print' && !isReversal && (
-          isBw ? (
+        {activeTab === 'print' && !isReversal && (() => {
+          const activeMediumInfo = (() => {
+            if (!state) return { name: '—', badge: 'RA-4' };
+            if (isBw) {
+              const tile = findStockTile(gallery, state.print.bw_paper);
+              return { name: tile?.name ?? state.print.bw_paper, badge: 'B&W' };
+            }
+            if (state.print.paper === 'direct-scan-standard') {
+              return { name: t('inspector.direct_neg_scan_standard_full'), badge: 'SCAN' };
+            }
+            if (state.print.paper === 'direct-scan-soft') {
+              return { name: t('inspector.direct_neg_scan_soft_full'), badge: 'SCAN' };
+            }
+            const tile = findStockTile(gallery, state.print.paper);
+            const name = tile?.name ?? state.print.paper;
+            const badge = showSurface ? 'RA-4' : 'CINE';
+            return { name, badge };
+          })();
+
+          const mediumPlate = (
+            <div
+              className={`instrument-recessed flex w-full flex-col gap-1 px-2.5 py-1.5 ${
+                disabled ? 'opacity-50' : ''
+              }`}
+            >
+              <div className="flex w-full items-center justify-between gap-1.5">
+                <span className="text-[10px] font-medium text-studio-tertiary">
+                  {t('inspector.active_medium_label')}
+                </span>
+                <div className="flex items-center gap-1">
+                  {!isBw && !disabled && (
+                    paperLocked && onUnlockPaper ? (
+                      <button
+                        type="button"
+                        onClick={onUnlockPaper}
+                        title={t('inspector.paper_locked_tooltip')}
+                        aria-label={t('inspector.paper_locked_tooltip')}
+                        className="instrument-keycap inline-flex items-center gap-1 rounded-segment px-1.5 py-[1px] text-[9.5px] font-medium text-studio-fg transition-colors cursor-pointer hover:border-studio-border-active"
+                      >
+                        <Lock className="h-[9.5px] w-[9.5px] text-studio-accent-red" strokeWidth={2} />
+                        <span>{t('inspector.paper_locked_tag')}</span>
+                      </button>
+                    ) : (
+                      <span className="text-[9.5px] text-studio-tertiary">
+                        {t('inspector.paper_auto_tag')}
+                      </span>
+                    )
+                  )}
+                  <span className="instrument-badge font-mono-nums px-1.5 py-[0.5px] text-[9px] font-medium text-studio-muted">
+                    {activeMediumInfo.badge}
+                  </span>
+                </div>
+              </div>
+              <span className="w-full truncate text-xs font-semibold text-studio-fg">
+                {activeMediumInfo.name}
+              </span>
+            </div>
+          );
+
+          return isBw ? (
             <PanelSection
               title={t('inspector.print')}
               trailing={printModified ? renderSectionResetBtn(onResetPrintSection) : undefined}
             >
+              {mediumPlate}
               {renderSurfaceRow()}
               {specs && state && (
                 <>
@@ -1113,6 +1175,7 @@ export const InspectorPane = memo(function InspectorPane({
                     onPreview={previewPrintExp}
                     onCommit={commitPrintExp}
                   />
+                  <InstrumentDivider />
                   <ParamControl
                     spec={specs.grade}
                     layout="inline"
@@ -1132,17 +1195,9 @@ export const InspectorPane = memo(function InspectorPane({
           ) : (
             <PanelSection
               title={t('inspector.print')}
-              trailing={
-                isDirectNeg || printModified ? (
-                  <div className="flex items-center gap-1">
-                    {printModified && renderSectionResetBtn(onResetPrintSection)}
-                    {isDirectNeg && (
-                      <GlassBadge className="text-[9.5px]">{t('inspector.direct_neg_scan')}</GlassBadge>
-                    )}
-                  </div>
-                ) : undefined
-              }
+              trailing={printModified ? renderSectionResetBtn(onResetPrintSection) : undefined}
             >
+              {mediumPlate}
               {showSurface && renderSurfaceRow()}
               {specs && state && (
                 <>
@@ -1159,7 +1214,8 @@ export const InspectorPane = memo(function InspectorPane({
                     onPreview={previewPrintExp}
                     onCommit={commitPrintExp}
                   />
-                  <div className="mt-0.5 flex flex-col gap-1.5">
+                  <InstrumentDivider />
+                  <div className="flex flex-col gap-1.5">
                     <span className="text-xs font-medium text-studio-muted">
                       {t('inspector.filtration')}
                     </span>
@@ -1209,26 +1265,56 @@ export const InspectorPane = memo(function InspectorPane({
                 </>
               )}
             </PanelSection>
-          )
-        )}
+          );
+        })()}
 
         {activeTab === 'border' && (
           <PanelSection
             title={t('inspector.border')}
             trailing={borderModified ? renderSectionResetBtn(onResetBorderSection) : undefined}
           >
-            <SwitchRow<EditState['border']['style']>
-              label={t('inspector.border_style')}
-              tooltip={t('inspector.border_style_tooltip')}
-              valueText={activeBorderStyleMeta.shortLabel(t)}
-              modified={activeBorderStyle !== 'none'}
-              disabled={disabled}
-              options={borderStylePills}
-              value={activeBorderStyle}
-              rowSplit={4}
-              onChange={onBorderStyleChange}
-              onReset={() => onBorderStyleChange('none')}
-            />
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  title={t('inspector.border_style_tooltip')}
+                  onDoubleClick={(e) => {
+                    e.preventDefault();
+                    if (!disabled && activeBorderStyle !== 'none') onBorderStyleChange('none');
+                  }}
+                  className="flex min-w-0 items-center gap-1.5"
+                >
+                  <span
+                    className={`truncate text-xs font-medium ${
+                      disabled ? 'text-studio-tertiary' : 'text-studio-fg'
+                    }`}
+                  >
+                    {t('inspector.border_style')}
+                  </span>
+                  {activeBorderStyle !== 'none' && !disabled && (
+                    <span className="h-1 w-1 shrink-0 rounded-full bg-studio-accent-red" />
+                  )}
+                </div>
+                <span
+                  className={`shrink-0 text-[11px] ${
+                    activeBorderStyle !== 'none' && !disabled
+                      ? 'font-medium text-studio-accent-red'
+                      : 'text-studio-muted'
+                  }`}
+                >
+                  {activeBorderStyleMeta.shortLabel(t)}
+                </span>
+              </div>
+              <BorderStyleGrid
+                value={activeBorderStyle}
+                isDark={themeKey === 'dark'}
+                disabled={disabled}
+                onChange={onBorderStyleChange}
+              />
+            </div>
+
+            {(borderSupportsWidth(activeBorderStyle) || activeBorderStyle === 'paper') && (
+              <InstrumentDivider />
+            )}
 
             {specs && state && borderSupportsWidth(activeBorderStyle) && (
               <ParamControl

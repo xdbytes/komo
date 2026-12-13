@@ -174,7 +174,6 @@ export function PillSwitch<T extends string>({
   onChange,
   disabled = false,
   stretch = false,
-  rowSplit,
   ariaLabel,
 }: {
   options: readonly PillOption<T>[];
@@ -182,13 +181,9 @@ export function PillSwitch<T extends string>({
   onChange: (value: T) => void;
   disabled?: boolean;
   stretch?: boolean;
-  /** 可选分两行显示：首行包含前 `rowSplit` 项，其余项排在第二行（同一 CNC 凹槽内）。 */
-  rowSplit?: number;
   ariaLabel: string;
 }) {
-  const split =
-    rowSplit !== undefined && rowSplit > 0 && rowSplit < options.length ? rowSplit : null;
-  const maxPerRow = split !== null ? Math.max(split, options.length - split) : options.length;
+  const maxPerRow = options.length;
 
   const renderBtn = (opt: PillOption<T>) => {
     const active = opt.value === value;
@@ -223,26 +218,6 @@ export function PillSwitch<T extends string>({
       </button>
     );
   };
-
-  if (split !== null) {
-    return (
-      <div
-        role="radiogroup"
-        aria-label={ariaLabel}
-        aria-disabled={disabled}
-        className={`instrument-recessed flex flex-col gap-[2px] p-[2px] ${
-          stretch ? 'w-full' : 'shrink-0'
-        } ${disabled ? 'opacity-45 pointer-events-none' : ''}`}
-      >
-        <div className="flex w-full items-center gap-[2px]">
-          {options.slice(0, split).map(renderBtn)}
-        </div>
-        <div className="flex w-full items-center gap-[2px]">
-          {options.slice(split).map(renderBtn)}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div

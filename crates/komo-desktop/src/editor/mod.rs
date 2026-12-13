@@ -66,8 +66,8 @@ use crate::theme::{
     PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
 };
 use crate::ui::{
-    CurveEvent, HistogramPanel, InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface,
-    InstrumentTier, PaneHeader, PanelSection, PillSwitch, ToneCurvePanel,
+    BorderStyleThumbnail, CurveEvent, HistogramPanel, InstrumentDivider, InstrumentStyleExt as _,
+    InstrumentSurface, InstrumentTier, PaneHeader, PanelSection, PillSwitch, ToneCurvePanel,
 };
 use browser::{
     BrowserEntry, FilmstripSort, entries_from_paths, folder_display_name, photo_format_tag,
@@ -5020,16 +5020,24 @@ impl Editor {
                 let curve_modified = self.curve_section_modified();
                 let mut curve_section = PanelSection::new(t!("inspector.curve_section"));
                 if curve_modified {
-                    curve_section = curve_section.trailing(reset_section_btn(
-                        "reset-curve-section",
-                        Self::reset_curve_section,
-                        cx,
-                    ));
+                    curve_section = curve_section.trailing(
+                        Button::new("reset-curve-section")
+                            .ghost()
+                            .xsmall()
+                            .compact()
+                            .icon(studio_icon(LucideIcon::RotateCcw).size(px(11.0)))
+                            .accessibility_label(t!("curve.reset_all_tooltip"))
+                            .tooltip(t!("curve.reset_all_tooltip"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.reset_curve_section(window, cx);
+                            })),
+                    );
                 }
                 body = body.child(curve_section.child(self.curve_panel.clone()));
             }
             InspectorTab::Print => {
                 let print_modified = self.print_section_modified();
+                let medium_plate = self.render_active_medium_plate(is_bw, cx);
                 let print_section = if is_bw {
                     let mut section = PanelSection::new(t!("inspector.print"));
                     if print_modified {
@@ -5040,51 +5048,33 @@ impl Editor {
                         ));
                     }
                     section
+                        .child(medium_plate)
                         .child(self.render_print_surface_row(cx))
                         .child(self.control(Param::PrintExposure).clone())
+                        .child(InstrumentDivider::horizontal())
                         .child(self.control(Param::BwGrade).clone())
                 } else {
-                    let is_direct_neg = self
-                        .document
-                        .as_ref()
-                        .is_some_and(|doc| is_direct_scan_id(&doc.state().print.paper));
                     let supports_surface = self.active_supports_print_surface();
                     let mut section = PanelSection::new(t!("inspector.print"));
-                    if is_direct_neg || print_modified {
-                        section = section.trailing(
-                            h_flex()
-                                .items_center()
-                                .gap_1()
-                                .when(print_modified, |row| {
-                                    row.child(reset_section_btn(
-                                        "reset-print-section",
-                                        Self::reset_print_section,
-                                        cx,
-                                    ))
-                                })
-                                .when(is_direct_neg, |row| {
-                                    row.child(
-                                        InstrumentSurface::badge()
-                                            .px_1p5()
-                                            .py(px(1.0))
-                                            .text_size(px(9.5))
-                                            .text_color(muted_fg)
-                                            .child(t!("inspector.direct_neg_scan")),
-                                    )
-                                }),
-                        );
+                    if print_modified {
+                        section = section.trailing(reset_section_btn(
+                            "reset-print-section",
+                            Self::reset_print_section,
+                            cx,
+                        ));
                     }
                     section
+                        .child(medium_plate)
                         .when(supports_surface, |section| {
                             section.child(self.render_print_surface_row(cx))
                         })
                         .child(self.control(Param::PrintExposure).clone())
+                        .child(InstrumentDivider::horizontal())
                         .child(
                             v_flex()
                                 .gap_1p5()
                                 .child(
                                     div()
-                                        .mt_0p5()
                                         .text_xs()
                                         .font_medium()
                                         .text_color(muted_fg)
@@ -5724,40 +5714,291 @@ impl Editor {
         )
     }
 
-    /// 右栏“边框”节（位于“印放”上方，`docs/specs/border.md`）：双行网格 7 项样式（无 + 6 款实体边框），按样式按需展开宽度、纸色与内黑边。
+    /// 印放页顶部的当前相纸 / 印放工艺仪器铭牌：与左栏相纸状态实时联动，支持点击锁定标解锁自动匹配。
+    fn render_active_medium_plate(&self, is_bw: bool, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = StudioTokens::of(cx);
+        let mono_font = cx.theme().mono_font_family.clone();
+        let disabled = self.document.is_none();
+
+        let (medium_name, craft_badge, is_locked) = if let Some(doc) = &self.document {
+            let state = doc.state();
+            if is_bw {
+                let name = self
+                    .library
+                    .get(&state.print.bw_paper)
+                    .map(|s| s.name.clone())
+                    .unwrap_or_else(|| state.print.bw_paper.clone());
+                (name, "B&W", false)
+            } else if let Some(profile) = DirectScanProfile::from_id(&state.print.paper) {
+                let name = match profile {
+                    DirectScanProfile::Standard => {
+                        t!("inspector.direct_neg_scan_standard_full").into_owned()
+                    }
+                    DirectScanProfile::Soft => {
+                        t!("inspector.direct_neg_scan_soft_full").into_owned()
+                    }
+                };
+                (name, "SCAN", doc.paper_locked())
+            } else {
+                let stock = self.library.get(&state.print.paper);
+                let name = stock
+                    .map(|s| s.name.clone())
+                    .unwrap_or_else(|| state.print.paper.clone());
+                let badge = if self.supports_print_surface(state) {
+                    "RA-4"
+                } else {
+                    "CINE"
+                };
+                (name, badge, doc.paper_locked())
+            }
+        } else {
+            ("—".to_owned(), "RA-4", false)
+        };
+
+        let status_pill: Option<AnyElement> = if !is_bw && !disabled {
+            if is_locked {
+                let tip: SharedString = t!("inspector.paper_locked_tooltip").into();
+                Some(
+                    h_flex()
+                        .id("print-tab-unlock-paper")
+                        .items_center()
+                        .gap_1()
+                        .px_1p5()
+                        .py(px(1.0))
+                        .rounded(tokens.segment_radius)
+                        .instrument_surface(InstrumentTier::Keycap, cx)
+                        .cursor_pointer()
+                        .hover(move |s| s.border_color(tokens.hairline_border_active))
+                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                        .on_click(cx.listener(|this, _, window, cx| this.unlock_paper(window, cx)))
+                        .child(
+                            studio_icon(LucideIcon::Lock)
+                                .size(px(9.5))
+                                .text_color(tokens.accent_red),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(9.5))
+                                .font_medium()
+                                .text_color(tokens.text_primary)
+                                .child(t!("inspector.paper_locked_tag")),
+                        )
+                        .into_any_element(),
+                )
+            } else {
+                Some(
+                    div()
+                        .text_size(px(9.5))
+                        .text_color(tokens.text_tertiary)
+                        .child(t!("inspector.paper_auto_tag"))
+                        .into_any_element(),
+                )
+            }
+        } else {
+            None
+        };
+
+        InstrumentSurface::recessed()
+            .w_full()
+            .px_2p5()
+            .py_1p5()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .when(disabled, |el| el.opacity(0.5))
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap_1p5()
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .font_medium()
+                            .text_color(tokens.text_tertiary)
+                            .child(t!("inspector.active_medium_label")),
+                    )
+                    .child(
+                        h_flex().items_center().gap_1().children(status_pill).child(
+                            InstrumentSurface::badge()
+                                .px_1p5()
+                                .py(px(0.5))
+                                .font_family(mono_font)
+                                .text_size(px(9.0))
+                                .font_medium()
+                                .text_color(tokens.text_secondary)
+                                .child(craft_badge),
+                        ),
+                    ),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .truncate()
+                    .text_xs()
+                    .font_semibold()
+                    .text_color(tokens.text_primary)
+                    .child(medium_name),
+            )
+            .into_any_element()
+    }
+
+    /// 右栏“边框”工作页（UX-09 / D-47，`docs/specs/border.md`）：
+    /// 2 列可视化矢量缩略图卡片网格（无边框 + 6 款实体边框），选中后按样式按需展开宽度、纸色与内黑边。
     fn render_border_section(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let tokens = StudioTokens::of(cx);
+        let disabled = self.document.is_none();
         let border = self
             .document
             .as_ref()
             .map(|doc| doc.state().border.clone())
             .unwrap_or_default();
-        let style_idx = BorderStyle::ALL
-            .iter()
-            .position(|s| *s == border.style)
-            .unwrap_or(0);
-        let style_switch = BorderStyle::ALL
-            .iter()
-            .fold(
-                PillSwitch::new("border-style", style_idx, t!("inspector.border_style")),
-                |switch, s| {
-                    let (label, description) = border_style_text(*s);
-                    switch.option(label, description)
-                },
+        let style_modified = border.style != BorderStyle::default();
+        let style_tip: SharedString = t!("inspector.border_style_tooltip").into();
+
+        // 样式标题行（双击复位为无边框 + 右侧显示当前样式名）
+        let style_header = h_flex()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                h_flex()
+                    .id("border-style-label")
+                    .items_center()
+                    .gap_1p5()
+                    .tooltip(move |window, cx| Tooltip::new(style_tip.clone()).build(window, cx))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            if event.click_count >= 2 {
+                                this.on_border_style(BorderStyle::default(), window, cx);
+                            }
+                        }),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_medium()
+                            .text_color(if disabled {
+                                tokens.text_tertiary
+                            } else {
+                                tokens.text_primary
+                            })
+                            .child(t!("inspector.border_style")),
+                    )
+                    .when(style_modified && !disabled, |row| {
+                        row.child(
+                            div()
+                                .flex_none()
+                                .size(px(4.0))
+                                .rounded_full()
+                                .bg(tokens.accent_red),
+                        )
+                    }),
             )
-            .row_split(4);
-        let style_row = self.render_switch_row(
-            SwitchRow {
-                id: "border-style-label",
-                label: t!("inspector.border_style").into(),
-                tooltip: t!("inspector.border_style_tooltip").into(),
-                value: border_style_text(border.style).0,
-                modified: border.style != BorderStyle::default(),
-            },
-            style_switch,
-            |editor, index, window, cx| editor.on_border_style(BorderStyle::ALL[index], window, cx),
-            |editor, window, cx| editor.on_border_style(BorderStyle::default(), window, cx),
-            cx,
-        );
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(if style_modified && !disabled {
+                        tokens.accent_red
+                    } else {
+                        tokens.text_secondary
+                    })
+                    .child(border_style_text(border.style).0),
+            );
+
+        // 2 列可视化边框缩略图机械卡片网格（7 项：4 行，末行左对齐单格配占位格保持等宽）
+        let hover_border = tokens.hairline_border_active;
+        let mut style_grid = v_flex().w_full().gap_1p5();
+        for (row_idx, chunk) in BorderStyle::ALL.chunks(2).enumerate() {
+            let mut row = h_flex().w_full().gap_1p5();
+            for (col_idx, &style) in chunk.iter().enumerate() {
+                let selected = style == border.style;
+                let (label, tip) = border_style_text(style);
+                let card = v_flex()
+                    .id(("border-style-card", row_idx * 2 + col_idx))
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .p_1p5()
+                    .gap_1()
+                    .items_center()
+                    .overflow_hidden()
+                    .instrument_surface(
+                        if selected {
+                            InstrumentTier::KeycapActive
+                        } else {
+                            InstrumentTier::Keycap
+                        },
+                        cx,
+                    )
+                    .rounded(tokens.control_radius)
+                    .when(!disabled, |el| el.cursor_pointer())
+                    .when(disabled, |el| el.opacity(0.5))
+                    .when(!selected && !disabled, |el| {
+                        el.hover(move |s| s.border_color(hover_border))
+                    })
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .when(!disabled, |el| {
+                        el.on_click(cx.listener(move |this, _, window, cx| {
+                            if this
+                                .document
+                                .as_ref()
+                                .is_some_and(|d| d.state().border.style != style)
+                            {
+                                this.on_border_style(style, window, cx);
+                            }
+                        }))
+                    })
+                    .when(selected, |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .top(px(3.0))
+                                .bottom(px(3.0))
+                                .w(px(2.5))
+                                .rounded_r(px(1.5))
+                                .bg(tokens.accent_red),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(4.5))
+                                .right(px(4.5))
+                                .size(px(4.0))
+                                .rounded_full()
+                                .bg(tokens.accent_red),
+                        )
+                    })
+                    .child(
+                        BorderStyleThumbnail::new(style)
+                            .selected(selected)
+                            .disabled(disabled),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .truncate()
+                            .text_center()
+                            .text_size(px(10.5))
+                            .when(selected, |el| {
+                                el.font_semibold().text_color(tokens.text_primary)
+                            })
+                            .when(!selected, |el| {
+                                el.font_medium().text_color(tokens.text_secondary)
+                            })
+                            .child(label),
+                    );
+                row = row.child(card);
+            }
+            if chunk.len() == 1 {
+                row = row.child(div().flex_1().min_w_0());
+            }
+            style_grid = style_grid.child(row);
+        }
 
         let mut section = PanelSection::new(t!("inspector.border"));
         if self.border_section_modified() {
@@ -5775,8 +6016,12 @@ impl Editor {
             );
         }
 
+        let has_sub_controls = border.style.supports_width() || border.style == BorderStyle::Paper;
         let section = section
-            .child(style_row)
+            .child(v_flex().gap_1p5().child(style_header).child(style_grid))
+            .when(has_sub_controls, |section| {
+                section.child(InstrumentDivider::horizontal())
+            })
             .when(border.style.supports_width(), |section| {
                 section.child(self.control(Param::BorderWidth).clone())
             });
@@ -6385,15 +6630,15 @@ fn border_style_text(style: BorderStyle) -> (SharedString, SharedString) {
             t!("inspector.border_none_tooltip").into(),
         ),
         BorderStyle::Strip135 => (
-            "135".into(),
+            t!("inspector.border_strip_135").into(),
             t!("inspector.border_strip_135_tooltip").into(),
         ),
         BorderStyle::Strip120 => (
-            "120".into(),
+            t!("inspector.border_strip_120").into(),
             t!("inspector.border_strip_120_tooltip").into(),
         ),
         BorderStyle::StripSuper16 => (
-            "S16".into(),
+            t!("inspector.border_strip_super16").into(),
             t!("inspector.border_strip_super16_tooltip").into(),
         ),
         BorderStyle::Carrier => (

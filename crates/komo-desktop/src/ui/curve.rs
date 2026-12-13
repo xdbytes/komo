@@ -451,7 +451,7 @@ impl ToneCurvePanel {
         self.update_drag_position(event.event.position, cx);
     }
 
-    /// 供底部读数栏展示的当前点坐标（拖动中优先显示当前拖动点，否则显示悬停点）。
+    /// 供底部读数栏展示的当前点坐标（拖动中优先显示拖动点，其次悬停点，再其次已选中点）。
     fn active_readout(&self) -> Option<[f64; 2]> {
         if let Some(drag) = &self.drag {
             if drag.pending_delete {
@@ -459,7 +459,7 @@ impl ToneCurvePanel {
             }
             return drag.working_points.get(drag.index).copied();
         }
-        let idx = self.hovered_point?;
+        let idx = self.hovered_point.or(self.selected_point)?;
         self.curve
             .channel(self.effective_channel())
             .get(idx)
@@ -713,7 +713,7 @@ impl Render for ToneCurvePanel {
             .id(("curve-plot", cx.entity_id()))
             .relative()
             .w_full()
-            .h(px(168.0))
+            .h(px(252.0))
             .overflow_hidden()
             .instrument_surface(InstrumentTier::RecessedDeep, cx)
             .when(disabled, |el| el.opacity(0.5))
@@ -846,31 +846,62 @@ impl Render for ToneCurvePanel {
                 .size_full(),
             );
 
-        // 底部微铭牌：悬停或拖动控制点时显示精确 0–255 进出坐标，空闲时显示简洁交互提示。
-        let footer = if let Some([ix, oy]) = self.active_readout() {
-            let in_val = (ix * 255.0).round() as u32;
-            let out_val = (oy * 255.0).round() as u32;
-            div()
-                .w_full()
-                .h(px(16.0))
-                .flex()
-                .items_center()
-                .justify_between()
-                .font_family(mono_font)
-                .text_size(px(10.0))
-                .text_color(tokens.text_secondary)
-                .child(t!("curve.readout", in_val = in_val, out_val = out_val))
-        } else {
-            div()
-                .w_full()
-                .h(px(16.0))
-                .flex()
-                .items_center()
-                .text_size(px(9.5))
-                .text_color(tokens.text_tertiary)
-                .when(disabled, |d| d.opacity(0.45))
-                .child(t!("curve.hint"))
-        };
+        // 底部精密坐标读数条：拖动、悬停或选中控制点时展示精确 0–255 进出坐标，空闲时显示简洁交互提示。
+        let active_dot = channel_dot_color(active_channel, &tokens);
+        let footer = InstrumentSurface::recessed()
+            .w_full()
+            .h(px(22.0))
+            .px_2()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_1p5()
+            .child(if let Some([ix, oy]) = self.active_readout() {
+                let in_val = (ix * 255.0).round() as u32;
+                let out_val = (oy * 255.0).round() as u32;
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap_1p5()
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .size(px(5.0))
+                                    .rounded_full()
+                                    .bg(active_dot),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.0))
+                                    .font_medium()
+                                    .text_color(tokens.text_secondary)
+                                    .child(channel_label(active_channel)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .font_family(mono_font)
+                            .text_size(px(10.5))
+                            .font_medium()
+                            .text_color(tokens.text_primary)
+                            .child(t!("curve.readout", in_val = in_val, out_val = out_val)),
+                    )
+                    .into_any_element()
+            } else {
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(9.5))
+                    .text_color(tokens.text_tertiary)
+                    .when(disabled, |d| d.opacity(0.45))
+                    .child(t!("curve.hint"))
+                    .into_any_element()
+            });
 
         v_flex()
             .w_full()

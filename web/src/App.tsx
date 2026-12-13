@@ -2598,6 +2598,8 @@ export function App() {
                 specs={specs}
                 state={editState}
                 hasPhoto={Boolean(photoMeta)}
+                paperLocked={Boolean(history?.paperLocked)}
+                onUnlockPaper={() => void handleUnlockPaper()}
                 onPreviewParam={handlePreviewParam}
                 onCommitParam={handleCommitParam}
                 onPreviewCurve={handlePreviewCurve}

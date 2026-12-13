@@ -181,6 +181,8 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
   const dragRef = useRef<DragState | null>(null);
   const hoveredRef = useRef<number | null>(null);
   const selectedRef = useRef<number | null>(null);
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
   const colorsRef = useRef<ResolvedCurveColors>(readCurveColors());
 
   const [colors, setColors] = useState<ResolvedCurveColors>(() => colorsRef.current);
@@ -224,7 +226,7 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
 
     const dpr = window.devicePixelRatio || 1;
     const cssW = canvas.clientWidth || 272;
-    const cssH = canvas.clientHeight || 168;
+    const cssH = canvas.clientHeight || 252;
     const pxW = Math.max(1, Math.round(cssW * dpr));
     const pxH = Math.max(1, Math.round(cssH * dpr));
     if (canvas.width !== pxW || canvas.height !== pxH) {
@@ -419,6 +421,7 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
   useEffect(() => {
     if (!transport) return;
     return transport.onHistogram((hist) => {
+      if (disabledRef.current) return;
       histRef.current = hist;
       paint();
     });
@@ -667,7 +670,8 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
     if (hoveredRef.current !== hit) {
       hoveredRef.current = hit;
       syncCursor(false, hit);
-      syncReadout(hit !== null ? pts[hit] ?? null : null);
+      const activeIdx = hit ?? selectedRef.current;
+      syncReadout(activeIdx !== null ? pts[activeIdx] ?? null : null);
       paint();
     }
   };
@@ -681,7 +685,9 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
     if (hoveredRef.current !== null) {
       hoveredRef.current = null;
       syncCursor(false, null);
-      syncReadout(null);
+      const sel = selectedRef.current;
+      const pts = localCurveRef.current[activeChannel];
+      syncReadout(sel !== null ? pts[sel] ?? null : null);
       paint();
     }
   };
@@ -834,9 +840,9 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
         )}
       </div>
 
-      {/* 曲线示波窗画布 */}
+      {/* 曲线示波窗画布（大尺寸近方形光学示波窗，充分利用右栏空间） */}
       <div
-        className={`instrument-recessed-deep relative h-[168px] w-full overflow-hidden select-none ${
+        className={`instrument-recessed-deep relative h-[252px] w-full overflow-hidden select-none ${
           disabled ? 'opacity-50' : ''
         }`}
       >
@@ -852,12 +858,23 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
         />
       </div>
 
-      {/* 底部坐标读数 / 交互提示 */}
-      <div className="flex h-[16px] w-full items-center">
+      {/* 底部精密坐标读数条 / 交互提示 */}
+      <div className="instrument-recessed flex h-[22px] w-full items-center justify-between gap-1.5 px-2">
         {readout ? (
-          <span className="font-mono-nums text-[10px] text-studio-muted">
-            {t('curve.readout', { in_val: readout[0], out_val: readout[1] })}
-          </span>
+          <>
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="h-[5px] w-[5px] shrink-0 rounded-full"
+                style={{ backgroundColor: channelDotColor(activeChannel, colors) }}
+              />
+              <span className="text-[10px] font-medium text-studio-muted">
+                {channelMeta.find((c) => c.id === activeChannel)?.label ?? t('curve.channel_rgb')}
+              </span>
+            </span>
+            <span className="font-mono-nums text-[10.5px] font-medium text-studio-fg">
+              {t('curve.readout', { in_val: readout[0], out_val: readout[1] })}
+            </span>
+          </>
         ) : (
           <span
             className={`truncate text-[9.5px] text-studio-tertiary ${disabled ? 'opacity-45' : ''}`}

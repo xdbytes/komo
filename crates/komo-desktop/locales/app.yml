@@ -670,6 +670,14 @@ curve:
     de: Aktive Kanalkurve zurücksetzen
     es: Restablecer curva del canal activo
     ja: 現在のチャンネルカーブをリセット
+  reset_all_tooltip:
+    zh-CN: 重置全部通道曲线
+    en: Reset all curve channels
+    ko: 모든 채널 커브 초기화
+    ru: Сбросить кривые всех каналов
+    de: Alle Kanalkurven zurücksetzen
+    es: Restablecer todas las curvas
+    ja: 全チャンネルのカーブをリセット
   hint:
     zh-CN: 点击加点 · 双击或右键删点
     en: Click to add · Double-click or right-click to remove
@@ -872,6 +880,30 @@ inspector:
     de: Papier
     es: Papel
     ja: 印画紙
+  active_medium_label:
+    zh-CN: 当前相纸
+    en: Active Paper
+    ko: 현재 인화지
+    ru: Активная бумага
+    de: Aktives Papier
+    es: Papel activo
+    ja: 現在の印画紙
+  paper_auto_tag:
+    zh-CN: 自动匹配
+    en: Auto
+    ko: 자동
+    ru: Авто
+    de: Auto
+    es: Auto
+    ja: 自動
+  paper_locked_tag:
+    zh-CN: 已锁定
+    en: Locked
+    ko: 잠김
+    ru: Закреплено
+    de: Gesperrt
+    es: Fijado
+    ja: 固定
   direct_neg_scan:
     zh-CN: 底片直扫
     en: Direct Scan
@@ -1137,12 +1169,12 @@ inspector:
     es: Marco exterior de película y cuarto oscuro (conserva el 100% de la imagen sin recortar; doble clic para restablecer)
     ja: 外側拡張フィルム＆暗室フレーム（元画像を 100% トリミングせず保持、ダブルクリックでリセット）
   border_none:
-    zh-CN: 无
+    zh-CN: 无边框
     en: None
     ko: 없음
-    ru: Нет
+    ru: Без рамки
     de: Ohne
-    es: Sin
+    es: Sin marco
     ja: なし
   border_none_tooltip:
     zh-CN: 不添加胶片边框
@@ -1152,6 +1184,30 @@ inspector:
     de: Kein Rahmen
     es: Sin marco
     ja: フレームなし
+  border_strip_135:
+    zh-CN: 135 片边
+    en: 135 Strip
+    ko: 135 필름
+    ru: Плёнка 135
+    de: 135-Streifen
+    es: Tira 135
+    ja: 135 片縁
+  border_strip_120:
+    zh-CN: 120 片边
+    en: 120 Strip
+    ko: 120 필름
+    ru: Плёнка 120
+    de: 120-Streifen
+    es: Tira 120
+    ja: 120 片縁
+  border_strip_super16:
+    zh-CN: S16 电影
+    en: Super 16
+    ko: Super 16
+    ru: Super 16
+    de: Super 16
+    es: Super 16
+    ja: S16 シネ
   border_strip_135_tooltip:
     zh-CN: 135 胶片双排 8 齿孔片边、原厂边缘印字、帧号与 DX 光学条码
     en: 135 film strip with dual-row 8-sprocket holes, stock edge markings, frame numbers, and DX barcode
@@ -1177,12 +1233,12 @@ inspector:
     es: Película de cine Super 16 con perforación unilateral, ventanilla redondeada y código Keykode vertical
     ja: Super 16 片側シネマパーフォレーション・角丸カメラゲート・縦組 Keykode 印字
   border_carrier:
-    zh-CN: 片夹
+    zh-CN: 负片夹
     en: Carrier
     ko: 캐리어
     ru: Рамка
     de: Bühne
-    es: Negativo
+    es: Portaneg.
     ja: キャリア
   border_carrier_tooltip:
     zh-CN: 暗房放大机手工锉边负片夹黑边（自然毛边与光学微柔羽化）
@@ -1193,13 +1249,13 @@ inspector:
     es: Marco negro de portanegativos limado en cuarto oscuro con bordes orgánicos
     ja: 暗室引き伸ばし機ネガキャリアの黒縁（手仕上げの自然な毛羽立ちと柔らかなフェザリング）
   border_paper:
-    zh-CN: 相纸
-    en: Paper
-    ko: 인화지
-    ru: Бумага
-    de: Papier
+    zh-CN: 相纸留白
+    en: Paper Mat
+    ko: 인화지 여백
+    ru: Паспарту
+    de: Papierrand
     es: Papel
-    ja: 印画紙
+    ja: 印画紙余白
   border_paper_tooltip:
     zh-CN: 暗房画廊相纸留白（纤维纸基微纹与视觉重心底边，可选叠内细黑边）
     en: Gallery photo paper mat with subtle fiber texture and optional inner black rebate
@@ -1209,13 +1265,13 @@ inspector:
     es: Margen de papel fotográfico de galería con textura fibrosa y borde negro interior opcional
     ja: ギャラリー印画紙マット（繊維の微細質感と視覚重心バランス、細い黒縁の重ね掛け対応）
   border_slide:
-    zh-CN: 幻灯
-    en: Slide
+    zh-CN: 幻灯片框
+    en: Slide Mount
     ko: 슬라이드
-    ru: Слайд
-    de: Dia
-    es: Diapo
-    ja: スライド
+    ru: Слайд-рамка
+    de: Diarahmen
+    es: Diapositiva
+    ja: スライド枠
   border_slide_tooltip:
     zh-CN: 反转片硬卡纸幻灯片装裱框（45° 斜切卡纸斜面、片窗投影与油墨编号）
     en: Cardboard slide mount with 45-degree beveled window and stamped frame number

@@ -187,17 +187,17 @@ export const BORDER_STYLE_OPTIONS: readonly BorderStyleMeta[] = [
   },
   {
     id: 'strip_135',
-    shortLabel: () => '135',
+    shortLabel: (t) => t('inspector.border_strip_135'),
     description: (t) => t('inspector.border_strip_135_tooltip'),
   },
   {
     id: 'strip_120',
-    shortLabel: () => '120',
+    shortLabel: (t) => t('inspector.border_strip_120'),
     description: (t) => t('inspector.border_strip_120_tooltip'),
   },
   {
     id: 'strip_super16',
-    shortLabel: () => 'S16',
+    shortLabel: (t) => t('inspector.border_strip_super16'),
     description: (t) => t('inspector.border_strip_super16_tooltip'),
   },
   {
