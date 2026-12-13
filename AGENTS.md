@@ -32,7 +32,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 | `audits/` | 历史独立审计报告（9 份） |
 | `.github/workflows/` | 三平台 CI |
 | `deny.toml`、`deny-core.toml` | 许可证检查（cargo-deny），对应底线 3 |
-| `vendor/` | 28 个原样 GPUI 系依赖源码 + `rawler-0.8.0` 最小 wasm32 补丁（不要手改 GPUI 源码，见 [vendor/README.md](vendor/README.md)） |
+| `vendor/` | 28 个原样 GPUI 系依赖源码 + `rawler-0.8.0` 最小补丁（wasm32 CR3 补丁 + 上游 PR #825 Sony ARW6 移植；不要手改 GPUI 源码，见 [vendor/README.md](vendor/README.md)） |
 | `.claude/skills/` | gpui-kit 自带的编码规范和设计规范（不要手改） |
 
 ## 先读的文档
@@ -65,9 +65,9 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
    - `komo-core` 要编进闭源的移动版：只能依赖宽松许可的库，不能依赖 GPUI、Web 绑定或任何界面库。
    - 开源桌面端或开源 Web 端专用 crate 如果确实需要其他许可的库，先问项目所有者，同意后记在本文件。
    - 加依赖前查清许可证，在提交说明里写明。
-   - 已接受的例外，都只进开源桌面端/Web 端，原则上不修改其源码（仅 `vendor/rawler-0.8.0` 经项目所有者批准打了 2 行 wasm32 调试计时补丁）；新增其他非宽松许可的依赖仍要先问：
+   - 已接受的例外，都只进开源桌面端/Web 端，原则上不修改其源码（仅 `vendor/rawler-0.8.0` 经项目所有者批准打了 wasm32 调试计时补丁与上游 Sony ARW6 最小移植）；新增其他非宽松许可的依赖仍要先问：
      - 选了 GPUI 就自带的（2026-11-21 记录，只进桌面版）：`cbindgen`（MPL-2.0，gpui 的构建期工具，不链接进程序）、`dwrote`（MPL-2.0，只在 Windows 上编译）、`option-ext`（MPL-2.0，经 font-kit → dirs 引入）。MPL-2.0 是按文件的弱 copyleft，与 GPL-3.0 兼容。
-     - `rawler`（LGPL-2.1，RAW 解码，IN-01；2026-11-22 项目所有者同意用于桌面，2026-11-28 由 D-42 扩展至开源 Web 端，决定记录 D-20 / D-42）：只能由 `komo-raw` 依赖（严禁进 `komo-core` 与闭源移动端），不开可选功能 `rawdb`、`clap`。LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；发行包与 Web「关于」页附上它的许可证文本。2026-11-28 经项目所有者批准，在 `vendor/rawler-0.8.0` 通过 `[patch.crates-io]` 仅对 `crx/decoder.rs` 的 `Instant::now()` 调试计时加 `#[cfg(not(target_arch = "wasm32"))]` 跳过，以修通 Web 端 Canon CR3 解码（详见 `vendor/README.md`；上游发版修复后移回 crates.io 原包）。
+     - `rawler`（LGPL-2.1，RAW 解码，IN-01；2026-11-22 项目所有者同意用于桌面，2026-11-28 由 D-42 扩展至开源 Web 端，决定记录 D-20 / D-42）：只能由 `komo-raw` 依赖（严禁进 `komo-core` 与闭源移动端），不开可选功能 `rawdb`、`clap`。LGPL-2.1 第 3 条允许改按 GPL 2 或更新版本使用，与 GPL-3.0-or-later 兼容；发行包与 Web「关于」页附上它的许可证文本。2026-11-28 经项目所有者批准，在 `vendor/rawler-0.8.0` 通过 `[patch.crates-io]` 对 `crx/decoder.rs` 的 `Instant::now()` 调试计时加 `#[cfg(not(target_arch = "wasm32"))]` 跳过以修通 Web 端 Canon CR3 解码；2026-12-13 经项目所有者批准，从上游 `dnglab/dnglab` PR #825（提交 `41cc1e012222`）最小移植 Sony ARW 6.0 解码器以支持索尼 A7M5（`ILCE-7M5`）等新机型，零新增依赖（详见 `vendor/README.md`）。
    - CI 用 cargo-deny 自动检查：`deny.toml` 管整个工作区（含上面 4 个例外），`deny-core.toml` 单独管 `komo-core`（没有例外，并禁止 gpui 系 crate）。经项目所有者同意的新例外，同时记在本文件和 `deny.toml`。
 4. **用户设置、预设、缓存只写用户目录，不写程序所在目录。** macOS 用 `~/Library/Application Support/Komo`，Windows 统一用 `%LocalAppData%\Komo`，Linux 用 XDG 目录（`$XDG_DATA_HOME/komo`，默认 `~/.local/share/komo`）。基准测试之类开发工具的输出写到命令行指定的位置。
 

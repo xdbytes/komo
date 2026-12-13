@@ -1898,6 +1898,62 @@ fn warp_in_stage3_is_not_banded() {
     assert!(matches!(prepared, super::Prepared::Finished(_)));
 }
 
+/// 索尼 A7M5（ILCE-7M5）与 ARW 6.0（Compression = 32766）回归：相机在 rawler 中已识别且不因
+/// 缺失 `"arw6"` 模式被拒，并真正进入 ARW6 解码器（不再命中旧版 `unimplemented!()`）。
+#[test]
+fn sony_a7m5_arw6_reaches_decoder() {
+    let mut buffer = Cursor::new(Vec::new());
+    let mut tiff = TiffWriter::new(&mut buffer).unwrap();
+
+    // 写入最小合法的索尼 MakerNote（1 个空项 IFD，按绝对偏移挂载于 ExifIFD）。
+    let mut mn = DirectoryWriter::new();
+    mn.add_tag(0x0001u16, 0u16);
+    let mut mn_bytes = Vec::new();
+    mn_bytes.extend_from_slice(&1u16.to_le_bytes());
+    mn_bytes.extend_from_slice(&0x0001u16.to_le_bytes());
+    mn_bytes.extend_from_slice(&3u16.to_le_bytes()); // SHORT
+    mn_bytes.extend_from_slice(&1u32.to_le_bytes());
+    mn_bytes.extend_from_slice(&0u32.to_le_bytes());
+    mn_bytes.extend_from_slice(&0u32.to_le_bytes());
+    let _ = mn;
+
+    let mut exif = DirectoryWriter::new();
+    exif.add_tag(0x927Cu16, Value::Undefined(mn_bytes));
+    let exif_offset = exif.build(&mut tiff).unwrap();
+
+    let strip_offset = tiff.write_data(&[0u8; 8]).unwrap();
+    let mut root = DirectoryWriter::new();
+    root.add_tag(tags::MAKE, "SONY");
+    root.add_tag(tags::MODEL, "ILCE-7M5");
+    root.add_tag(tags::IMAGE_WIDTH, 64u32);
+    root.add_tag(tags::IMAGE_LENGTH, 64u32);
+    root.add_tag(tags::BITS_PER_SAMPLE, 16u16);
+    root.add_tag(tags::COMPRESSION, 32766u16);
+    root.add_tag(tags::STRIP_OFFSETS, strip_offset);
+    root.add_tag(tags::STRIP_BYTE_COUNTS, 8u32);
+    root.add_tag(0x8769u16, exif_offset);
+    tiff.build(root).unwrap();
+
+    let bytes = buffer.into_inner();
+    let source = RawSource::new_from_slice(&bytes);
+    let decoder = rawler::get_decoder(&source).expect("SONY ILCE-7M5 + ARW6 应能建立 ArwDecoder");
+    assert!(decoder.raw_metadata(&source, &Default::default()).is_ok());
+
+    // 走完整解码入口时不会因 mode="arw6" 报不支持，且截断码流不会触发 unimplemented!() panic。
+    let err = super::decode_bytes(&bytes, "DSC00001.ARW", 16_384)
+        .err()
+        .expect("截断的合成 ARW6 码流应返回错误");
+    assert!(
+        !matches!(err, RawError::Unsupported(_)),
+        "A7M5 ARW6 不应报不支持相机/子格式，实际：{err}"
+    );
+    let msg = err.to_string();
+    assert!(
+        !msg.contains("not implemented"),
+        "ARW6 不应再命中 unimplemented!()，实际：{msg}"
+    );
+}
+
 /// 分带输入坏了（截断、改了标记）时报错，不 panic。
 #[test]
 fn band_input_is_checked() {
