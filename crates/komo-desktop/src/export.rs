@@ -1,6 +1,6 @@
-//! 成品导出链路（OUT-01，D-36 第 7 条）：
+//! 成品导出链路（OUT-01，D-36 第 7 条及补充三）：
 //! - 调用引擎 `chain::export_scheduler` + `Scheduler::render_tiled`（`1024×1024` 分块，块间检查取消）；
-//! - 写出 JPEG 8 位（质量固定 95；支持 sRGB / Display P3）或 TIFF 16 位（无损 Deflate + 水平预测；
+//! - 写出 JPEG 8 位（质量 50–100 可调、默认 95；支持 sRGB / Display P3）或 TIFF 16 位（无损 Deflate + 水平预测；
 //!   支持 sRGB / Display P3 / Adobe RGB）；
 //! - 嵌入引擎自生成的 ICC.1:2022 Matrix-TRC ICC 配置文件；
 //! - 保留原图 EXIF（含 GPS，导出像素已转正故固定 `Orientation = 1`），写入 `Software` 与所用胶片/相纸名。
@@ -29,6 +29,8 @@ pub use komo_photo::ExportFormat;
 pub struct ExportRequest {
     pub format: ExportFormat,
     pub space: ExportSpace,
+    /// JPEG 8 位导出质量（50–100，默认 95；TIFF 16 位无损时忽略）。
+    pub jpeg_quality: u8,
     pub output_path: PathBuf,
     pub state: EditState,
     pub film_name: String,
@@ -142,6 +144,7 @@ pub fn export_photo_with_tile_size(
                 full_size,
                 &rgb,
                 request.space,
+                request.jpeg_quality,
                 &request.exif,
                 &request.film_name,
                 request.paper_name.as_deref(),
@@ -286,12 +289,14 @@ fn read_tile_rgb16(
     );
 }
 
-/// 写出 JPEG 8 位（质量固定 95），嵌入生成 ICC 与合并 EXIF（先写临时文件再原子改名）。
+/// 写出 JPEG 8 位（质量 50–100，默认 95），嵌入生成 ICC 与合并 EXIF（先写临时文件再原子改名）。
+#[allow(clippy::too_many_arguments)]
 pub fn write_jpeg_file(
     path: &Path,
     size: Size,
     rgb8: &[u8],
     space: ExportSpace,
+    quality: u8,
     exif: &ExifData,
     film_name: &str,
     paper_name: Option<&str>,
@@ -303,6 +308,7 @@ pub fn write_jpeg_file(
             size,
             rgb8,
             space,
+            quality,
             exif,
             env!("CARGO_PKG_VERSION"),
             film_name,
@@ -407,6 +413,7 @@ mod tests {
             size,
             &rgb8,
             ExportSpace::DisplayP3,
+            komo_photo::JPEG_QUALITY,
             &exif,
             "Kodak Portra 400",
             Some("Kodak Portra Endura"),
@@ -575,6 +582,7 @@ mod tests {
         let req_jpg = super::ExportRequest {
             format: ExportFormat::Jpeg8,
             space: ExportSpace::DisplayP3,
+            jpeg_quality: komo_photo::JPEG_QUALITY,
             output_path: jpg_path.clone(),
             state: komo_core::edit::EditState::default(),
             film_name: "Kodak Portra 400".into(),
@@ -615,6 +623,7 @@ mod tests {
         let req_tif = super::ExportRequest {
             format: ExportFormat::Tiff16,
             space: ExportSpace::AdobeRgb,
+            jpeg_quality: komo_photo::JPEG_QUALITY,
             output_path: tif_path.clone(),
             state: komo_core::edit::EditState::default(),
             film_name: "Kodak Portra 400".into(),
@@ -725,6 +734,7 @@ mod tests {
         let req_jpg = super::ExportRequest {
             format: ExportFormat::Jpeg8,
             space: ExportSpace::DisplayP3,
+            jpeg_quality: komo_photo::JPEG_QUALITY,
             output_path: jpg_path.clone(),
             state: state.clone(),
             film_name: "Kodak Portra 400".into(),
@@ -757,6 +767,7 @@ mod tests {
         let req_tif = super::ExportRequest {
             format: ExportFormat::Tiff16,
             space: ExportSpace::AdobeRgb,
+            jpeg_quality: komo_photo::JPEG_QUALITY,
             output_path: tif_path.clone(),
             state,
             film_name: "Kodak Portra 400".into(),
@@ -877,6 +888,7 @@ mod tests {
             let req = super::ExportRequest {
                 format: ExportFormat::Tiff16,
                 space: ExportSpace::Srgb,
+                jpeg_quality: komo_photo::JPEG_QUALITY,
                 output_path: out_tif.clone(),
                 state: reloaded,
                 film_name: "Kodak Portra 400".into(),
@@ -956,6 +968,7 @@ mod tests {
             let req = super::ExportRequest {
                 format: ExportFormat::Tiff16,
                 space: ExportSpace::Srgb,
+                jpeg_quality: komo_photo::JPEG_QUALITY,
                 output_path: path.clone(),
                 state: st.clone(),
                 film_name: "Kodak Portra 400".into(),
@@ -999,6 +1012,7 @@ mod tests {
             let req = super::ExportRequest {
                 format: fmt,
                 space: ExportSpace::Srgb,
+                jpeg_quality: komo_photo::JPEG_QUALITY,
                 output_path: path.clone(),
                 state: state_on.clone(),
                 film_name: "Kodak Portra 400".into(),

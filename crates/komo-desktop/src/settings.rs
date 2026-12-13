@@ -214,6 +214,8 @@ pub struct AppSettings {
     pub export_format: ExportFormat,
     /// 上次在导出对话框里选的色彩空间（JPEG 不支持 Adobe RGB，读入时回退 Display P3）。
     pub export_space: ExportSpace,
+    /// 上次在导出对话框里选的 JPEG 质量（50–100，默认 95）。
+    pub export_quality: u8,
     /// 底部照片条是否合并同目录同名 RAW+JPG（默认开启，优先展示 RAW）。
     pub dedup_raw_jpg: bool,
     /// 底部照片条是否按修改时间排序（默认 `false`，按文件名自然序）。
@@ -233,6 +235,7 @@ impl Default for AppSettings {
             language: LanguagePref::default(),
             export_format: ExportFormat::Jpeg8,
             export_space: ExportSpace::Srgb,
+            export_quality: komo_photo::JPEG_QUALITY,
             dedup_raw_jpg: true,
             filmstrip_sort_by_time: false,
             auto_check_updates: true,
@@ -271,7 +274,7 @@ impl AppSettings {
 
     pub fn to_toml(self) -> String {
         format!(
-            "# Komo desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\ndedup_raw_jpg = {}\nfilmstrip_sort_by_time = {}\nauto_check_updates = {}\n",
+            "# Komo desktop settings\nappearance = \"{}\"\nstage_mat = \"{}\"\nsidebar_visible = {}\ninspector_visible = {}\nfilmstrip_visible = {}\nlanguage = \"{}\"\nexport_format = \"{}\"\nexport_space = \"{}\"\nexport_quality = {}\ndedup_raw_jpg = {}\nfilmstrip_sort_by_time = {}\nauto_check_updates = {}\n",
             self.appearance.as_str(),
             self.stage_mat.as_str(),
             self.sidebar_visible,
@@ -280,6 +283,7 @@ impl AppSettings {
             self.language.as_str(),
             export_format_str(self.export_format),
             export_space_str(self.export_space),
+            komo_photo::clamp_jpeg_quality(self.export_quality),
             self.dedup_raw_jpg,
             self.filmstrip_sort_by_time,
             self.auto_check_updates,
@@ -336,6 +340,11 @@ impl AppSettings {
                         settings.export_space = space;
                     }
                 }
+                "export_quality" => {
+                    if let Ok(quality) = value.parse::<u8>() {
+                        settings.export_quality = komo_photo::clamp_jpeg_quality(quality);
+                    }
+                }
                 "dedup_raw_jpg" => match value {
                     "true" => settings.dedup_raw_jpg = true,
                     "false" => settings.dedup_raw_jpg = false,
@@ -380,6 +389,7 @@ mod tests {
             language: LanguagePref::English,
             export_format: ExportFormat::Tiff16,
             export_space: ExportSpace::AdobeRgb,
+            export_quality: 88,
             dedup_raw_jpg: false,
             filmstrip_sort_by_time: true,
             auto_check_updates: false,
@@ -399,7 +409,14 @@ mod tests {
         assert_eq!(legacy.language, LanguagePref::System);
         assert_eq!(legacy.export_format, ExportFormat::Jpeg8);
         assert_eq!(legacy.export_space, ExportSpace::Srgb);
+        assert_eq!(legacy.export_quality, komo_photo::JPEG_QUALITY);
         assert!(legacy.auto_check_updates);
+
+        // JPEG 导出质量超界值按 50..=100 限幅。
+        let clamped_lo = AppSettings::from_toml("export_quality = 10\n");
+        assert_eq!(clamped_lo.export_quality, komo_photo::JPEG_QUALITY_MIN);
+        let clamped_hi = AppSettings::from_toml("export_quality = 150\n");
+        assert_eq!(clamped_hi.export_quality, komo_photo::JPEG_QUALITY_MAX);
 
         // JPEG 不支持 Adobe RGB：读入时回退 Display P3（和 Web 端相同）。
         let jpeg_adobe =

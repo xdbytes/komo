@@ -565,12 +565,13 @@ export class MainThreadRenderTransport implements RenderTransport {
   async exportPhoto(
     format: ExportFormat,
     space: ExportSpace,
+    jpegQuality: number,
     tileSize: number,
     onProgress: (p: ExportProgress) => void,
   ): Promise<Uint8Array | null> {
     const runId = ++this.activeExportRunId;
     this.activeExportCancelled = false;
-    const task = this.engine.create_export_task(format, space, tileSize);
+    const task = this.engine.create_export_task(format, space, jpegQuality, tileSize);
     const totalTiles = task.total_tiles as number;
     try {
       let more = true;

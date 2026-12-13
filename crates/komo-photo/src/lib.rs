@@ -4,7 +4,7 @@
 //! - 常规图片（JPEG / PNG / 8&16 位 TIFF）内存字节流与文件流解码，原样提取 ICC 交给引擎
 //!   [`SourceColorSpace::from_icc`]（D-14），解析原图 EXIF；
 //! - RAW / DNG / TIFF 内嵌预览图秒提（[`embedded`]）；
-//! - 成品导出打包：JPEG 8 位固定质量 95、TIFF 16 位无损 Deflate + 水平预测，嵌入引擎自生成
+//! - 成品导出打包：JPEG 8 位（质量 50–100 可调、默认 95）、TIFF 16 位无损 Deflate + 水平预测，嵌入引擎自生成
 //!   ICC.1:2022 与合并 EXIF（[`export`]）；
 //! - 32 MiB 分块 GPU 纹理上传（[`upload_pixels`]）；
 //! - **严禁依赖 `komo-raw` / `rawler` 或任何界面库**，确保 `komo-web-render` 常驻 WASM
@@ -27,9 +27,9 @@ use serde::{Deserialize, Serialize};
 
 pub use exif::{ExifData, ExifGps};
 pub use export::{
-    ExportEncodeError, ExportFormat, JPEG_QUALITY, encode_jpeg_bytes, encode_jpeg_to_writer,
-    encode_tiff16_bytes, encode_tiff16_to_writer, unpack_rgba8_tile_to_rgb8,
-    unpack_rgba16_tile_to_rgb16,
+    ExportEncodeError, ExportFormat, JPEG_QUALITY, JPEG_QUALITY_MAX, JPEG_QUALITY_MIN,
+    clamp_jpeg_quality, encode_jpeg_bytes, encode_jpeg_to_writer, encode_tiff16_bytes,
+    encode_tiff16_to_writer, unpack_rgba8_tile_to_rgb8, unpack_rgba16_tile_to_rgb16,
 };
 
 /// 16 位像素每像素的字节数：R、G、B、A 各 16 位；A 只有 RAW 的引擎会读（高光恢复的分母）。

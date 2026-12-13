@@ -1451,6 +1451,7 @@ pub(crate) mod tests {
             Size::new(16, 16),
             &rgb,
             komo_core::export_encode::ExportSpace::Srgb,
+            komo_photo::JPEG_QUALITY,
             &crate::photo::ExifData::default(),
             "0.1.0",
             "test",

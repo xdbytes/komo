@@ -2,8 +2,14 @@ import { useEffect } from 'react';
 import { Download, X } from 'lucide-react';
 import type { ExportFormat, ExportSpace } from '../../engine/types';
 import { useI18n } from '../../i18n';
+import {
+  DEFAULT_EXPORT_QUALITY,
+  MAX_EXPORT_QUALITY,
+  MIN_EXPORT_QUALITY,
+  clampExportQuality,
+} from '../../state/settings';
 import { supportsSaveFilePicker } from '../../storage/directory';
-import { InstrumentDivider, StudioButton } from '../ui/Glass';
+import { InstrumentDivider, StudioButton, StudioSlider } from '../ui/Glass';
 
 function RadioRow({
   checked,
@@ -46,7 +52,7 @@ function RadioRow({
 /**
  * 完整无限制成品导出模态框（OUT-01 / WEB-02，1:1 对齐 desktop-ui.md 与 export_dialog.rs）：
  * - 外层 `instrument-popover` + 一级 `instrument-section` 分组卡 + CNC 刻槽分隔线；
- * - JPEG 8 位（质量 95，sRGB / Display P3）与 TIFF 16 位无损（sRGB / Display P3 / Adobe RGB）；
+ * - JPEG 8 位（质量 50–100 可调、默认 95，sRGB / Display P3）与 TIFF 16 位无损（sRGB / Display P3 / Adobe RGB）；
  * - 切换至 JPEG 时若原为 Adobe RGB 自动回落 Display P3；
  * - 点击导出按钮在同步用户手势内触发回调，供 Chrome/Edge 立即弹出 `showSaveFilePicker()`。
  */
@@ -54,28 +60,33 @@ export function ExportDialog({
   open,
   format,
   space,
+  quality,
   photoWidth,
   photoHeight,
   filmDisplayName,
   paperDisplayName,
   onChangeFormat,
   onChangeSpace,
+  onChangeQuality,
   onClose,
   onConfirm,
 }: {
   open: boolean;
   format: ExportFormat;
   space: ExportSpace;
+  quality: number;
   photoWidth: number;
   photoHeight: number;
   filmDisplayName: string;
   paperDisplayName: string | null;
   onChangeFormat: (format: ExportFormat) => void;
   onChangeSpace: (space: ExportSpace) => void;
+  onChangeQuality: (quality: number) => void;
   onClose: () => void;
-  onConfirm: (format: ExportFormat, space: ExportSpace) => void;
+  onConfirm: (format: ExportFormat, space: ExportSpace, quality: number) => void;
 }) {
   const { t } = useI18n();
+  const safeQuality = clampExportQuality(quality);
 
   useEffect(() => {
     if (!open) return;
@@ -87,19 +98,20 @@ export function ExportDialog({
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== 'BUTTON' && tag !== 'A') {
           e.preventDefault();
-          onConfirm(format, space);
+          onConfirm(format, space, safeQuality);
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose, onConfirm, format, space]);
+  }, [open, onClose, onConfirm, format, space, safeQuality]);
 
   if (!open) return null;
 
   const allowAdobe = format === 'tiff16';
   const hasNativePicker = supportsSaveFilePicker();
   const isReversal = paperDisplayName === null;
+  const qualityModified = safeQuality !== DEFAULT_EXPORT_QUALITY;
 
   const handleFormatSelect = (next: ExportFormat) => {
     onChangeFormat(next);
@@ -149,6 +161,42 @@ export function ExportDialog({
                 onSelect={() => handleFormatSelect('tiff16')}
               />
             </div>
+
+            {format === 'jpeg8' && (
+              <>
+                <InstrumentDivider className="my-0.5" />
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span
+                      className="select-none font-medium text-studio-muted"
+                      onDoubleClick={() => onChangeQuality(DEFAULT_EXPORT_QUALITY)}
+                    >
+                      {t('export.jpeg_quality')}
+                    </span>
+                    <span
+                      className={`select-none font-mono-nums font-medium ${
+                        qualityModified ? 'text-studio-accent-red' : 'text-studio-fg'
+                      }`}
+                      onDoubleClick={() => onChangeQuality(DEFAULT_EXPORT_QUALITY)}
+                    >
+                      {safeQuality}
+                    </span>
+                  </div>
+                  <StudioSlider
+                    min={MIN_EXPORT_QUALITY}
+                    max={MAX_EXPORT_QUALITY}
+                    step={1}
+                    value={safeQuality}
+                    baseline={DEFAULT_EXPORT_QUALITY}
+                    modified={qualityModified}
+                    ariaLabel={t('export.jpeg_quality')}
+                    onPreview={(v) => onChangeQuality(clampExportQuality(v))}
+                    onCommit={(v) => onChangeQuality(clampExportQuality(v))}
+                    onReset={() => onChangeQuality(DEFAULT_EXPORT_QUALITY)}
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           {/* 色彩空间 */}
@@ -217,7 +265,7 @@ export function ExportDialog({
             variant="primary"
             onClick={() => {
               // 注意：同步用户手势内直接触发，保证 Chrome/Edge showSaveFilePicker 不报 SecurityError
-              onConfirm(format, space);
+              onConfirm(format, space, safeQuality);
             }}
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.75} />

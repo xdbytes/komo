@@ -87,7 +87,7 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 | 编号 | 需求 | 验收 |
 |---|---|---|
 | COL-01 | 显示色彩管理 | macOS 主窗口标定 Display P3 由系统转换；Windows、Linux 读取显示器 Matrix-TRC ICC 交引擎 `display_encode` v5 转换（缺失或纯 LUT 配置退回 sRGB，当前记日志，M6 真机验收补齐界面提示） |
-| OUT-01 | 导出成品图片 | JPEG 8 位（固定质量 95；sRGB / Display P3）；TIFF 16 位（无损 Deflate + 水平预测；sRGB / Display P3 / Adobe RGB）。均由 `export_encode` v1 经 `1024×1024` 分块渲染，嵌入程序自生成的 ICC.1:2022 Matrix-TRC 配置，保留原图 EXIF（含 GPS，固定 `Orientation = 1`），写入 `Software` 与所用胶片/相纸/滤镜/号数/纸面配方（D-36） |
+| OUT-01 | 导出成品图片 | JPEG 8 位（质量 `50–100` 可调、默认 `95`；sRGB / Display P3）；TIFF 16 位（无损 Deflate + 水平预测；sRGB / Display P3 / Adobe RGB）。均由 `export_encode` v1 经 `1024×1024` 分块渲染，嵌入程序自生成的 ICC.1:2022 Matrix-TRC 配置，保留原图 EXIF（含 GPS，固定 `Orientation = 1`），写入 `Software` 与所用胶片/相纸/滤镜/号数/纸面配方（D-36） |
 
 ### 平台与隐私
 
@@ -102,7 +102,7 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 | 编号 | 需求 | 验收 |
 |---|---|---|
 | WEB-01 | 零门槛免费完整在线暗房与设备范围 | 桌面浏览器（Chrome / Edge / Safari 26+ / Firefox）提供与桌面同引擎的完整暗房（34 款胶片/相纸 + 2 档底片直扫，空状态欢迎卡直接承接本地照片，不内置样张）；手机和平板访问暗房展示原生 App 下载引导页，不支持 WebGPU 的桌面浏览器展示本地 CC0 对比拉杆画廊与桌面下载引导 |
-| WEB-02 | 浏览器端 RAW / 常规导入与无限制导出 | 复用 `komo-raw`（含多 Worker 分带并行，D-42 补充三）与 `komo-photo` 在本地 WASM 解码 DNG、6 品牌 RAW、8/16 位 TIFF、JPEG、PNG（保留 ICC 与 EXIF）；支持无限制全分辨率 JPEG 95 与 TIFF 16 位无损导出并嵌入自生成 ICC 与 EXIF；连续切 20 张 45 MP RAW 无内存泄漏/OOM |
+| WEB-02 | 浏览器端 RAW / 常规导入与无限制导出 | 复用 `komo-raw`（含多 Worker 分带并行，D-42 补充三）与 `komo-photo` 在本地 WASM 解码 DNG、6 品牌 RAW、8/16 位 TIFF、JPEG、PNG（保留 ICC 与 EXIF）；支持无限制全分辨率 JPEG（质量 `50–100` 可调、默认 `95`）与 TIFF 16 位无损导出并嵌入自生成 ICC 与 EXIF；连续切 20 张 45 MP RAW 无内存泄漏/OOM |
 | WEB-03 | 工业机械仪器风暗房界面与本地工作流 | React 19 + TypeScript + Tailwind 1:1 遵循 [desktop-ui.md](../design/desktop-ui.md) 工业机械仪器风双主题（Silver / Titanium，D-44）与 `EditState format = 14` 交互（含无损裁剪与构图、四通道色调曲线、胶片边框、胶片日期印记与照片级自动测光基准；支持 SEO 胶片页 `/?stock=` / `/?paper=` 直达试用）；外观/暗房设置存 `localStorage`，回退参数存 `IndexedDB`，查找表不落盘（2026-12-05 删去 OPFS 缓存，D-42 补充五），Chrome/Edge 目录授权支持旁写 `.komo`（遵循 D-18），支持剪贴板拷贝粘贴 |
 | WEB-04 | 浏览器性能与画质闸门 | 原生 WebGPU 零拷贝上屏（支持 Display P3）+ `GpuHistogram`（1,040 B 异步回读）；400 万像素视口拖动守住 60 Hz 硬底线（p95 ≤ 16 ms），45 MP 出图 ≤ 2 s，输出符合 QA-02（W0 真机闸门已于 Chrome / Safari / Firefox 三端通过，W5 补齐跨 OS 兼容矩阵与 `/bench` 页） |
 | WEB-05 | 强 SEO 静态预渲染与合规声明 | 原厂品牌商品名（D-11 / SIM-06）；构建期 SSG 预渲染全部 266 个静态 7 语路由（38 × 7，含 34 × 7 = 238 个胶片/相纸详情页、`/download/`、`/about/`），桌面与手机均自适应可读，附 `sitemap.xml`、`robots.txt`、`hreflang`、JSON-LD、官方手册出处、商标声明、GPL-3.0、`rawler` LGPL-2.1 文本及 D-27 数据声明 |

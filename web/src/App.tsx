@@ -2076,7 +2076,7 @@ export function App() {
 
   // ── 完整无限制成品导出（同步用户手势内弹 showSaveFilePicker → 流式写盘 / Blob 降级） ──
   const handleConfirmExport = useCallback(
-    async (format: ExportFormat, space: ExportSpace) => {
+    async (format: ExportFormat, space: ExportSpace, jpegQuality: number) => {
       const eng = engineRef.current;
       if (!eng || !photoMeta || photoMeta.isEmbeddedPreview) return;
       if (isExporting) {
@@ -2115,7 +2115,7 @@ export function App() {
       setExportProgress({ completedTiles: 0, totalTiles: 0 });
 
       try {
-        const bytes = await eng.transport.exportPhoto(format, space, 1024, (p) => {
+        const bytes = await eng.transport.exportPhoto(format, space, jpegQuality, 1024, (p) => {
           setExportProgress(p);
         });
 
@@ -2862,15 +2862,17 @@ export function App() {
               open={exportDialogOpen}
               format={settings.exportFormat}
               space={settings.exportSpace}
+              quality={settings.exportQuality}
               photoWidth={exportSize.width}
               photoHeight={exportSize.height}
               filmDisplayName={recipeParts.filmName}
               paperDisplayName={recipeParts.paperName}
               onChangeFormat={(exportFormat) => updateSettings({ exportFormat })}
               onChangeSpace={(exportSpace) => updateSettings({ exportSpace })}
+              onChangeQuality={(exportQuality) => updateSettings({ exportQuality })}
               onClose={() => setExportDialogOpen(false)}
-              onConfirm={(fmt, sp) => {
-                void handleConfirmExport(fmt, sp);
+              onConfirm={(fmt, sp, q) => {
+                void handleConfirmExport(fmt, sp, q);
               }}
             />
           );

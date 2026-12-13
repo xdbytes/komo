@@ -152,7 +152,12 @@ interface WasmWebEngine {
   create_auto_exposure_task: () => WasmAutoExposureTask;
   prepare_thumbnails: (maxSide: number, paperLocked: boolean) => string;
   render_thumbnail_batch: (indices: Uint32Array) => WasmThumbnailBatchReadback | undefined;
-  create_export_task: (format: string, space: string, tileSize: number) => WasmExportTask;
+  create_export_task: (
+    format: string,
+    space: string,
+    jpegQuality: number,
+    tileSize: number,
+  ) => WasmExportTask;
   release_caches: () => void;
   trim_caches: () => void;
   free: () => void;
@@ -884,6 +889,7 @@ ctx.onmessage = async (ev: MessageEvent) => {
         const task = eng.create_export_task(
           msg.format as ExportFormat,
           msg.space as ExportSpace,
+          Number(msg.jpegQuality ?? 95),
           Number(msg.tileSize ?? 1024),
         );
         const totalTiles = task.total_tiles;

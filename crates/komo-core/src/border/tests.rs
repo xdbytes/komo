@@ -119,6 +119,145 @@ fn markings_cover_built_in_stocks_and_fallback() {
     assert_eq!(custom.slide_process, "E-6 PROCESS");
 }
 
+#[test]
+fn markings_never_overlap_or_clip_across_aspect_ratios_and_stocks() {
+    let sizes = [
+        Size::new(1000, 1000), // 1:1 中画幅 6x6
+        Size::new(1200, 900),  // 4:3
+        Size::new(1500, 1000), // 3:2
+        Size::new(1920, 1080), // 16:9
+        Size::new(2390, 1000), // 2.39:1 宽银幕电影
+        Size::new(2708, 1000), // 65:24 XPan
+        Size::new(900, 1200),  // 3:4 竖图
+        Size::new(1080, 1920), // 9:16 竖图
+        Size::new(1000, 2390), // 9:21 超长竖图
+    ];
+    let stocks = [
+        ("kodak-portra-400", "Kodak Portra 400", StockKind::Negative),
+        (
+            "kodak-vision3-50d",
+            "Kodak VISION3 50D",
+            StockKind::Negative,
+        ),
+        (
+            "kodak-vision3-500t",
+            "Kodak VISION3 500T",
+            StockKind::Negative,
+        ),
+        (
+            "fujichrome-provia-100f",
+            "Fujichrome Provia 100F",
+            StockKind::Reversal,
+        ),
+        (
+            "kodak-ektachrome-e100",
+            "Kodak Ektachrome E100",
+            StockKind::Reversal,
+        ),
+        ("kodak-tri-x-400", "Kodak Tri-X 400", StockKind::BwNegative),
+        (
+            "custom-ultra-long",
+            "Experimental Ultra Wide Cinema Film 800T",
+            StockKind::Negative,
+        ),
+    ];
+    let styles = [
+        BorderStyle::Strip135,
+        BorderStyle::Strip120,
+        BorderStyle::StripSuper16,
+        BorderStyle::Slide,
+    ];
+
+    for &style in &styles {
+        let border = Border {
+            style,
+            ..Border::default()
+        };
+        for &size in &sizes {
+            for &(id, name, kind) in &stocks {
+                let markings = stock_markings(id, name, kind);
+                let plan = BorderRenderPlan::build(size, &border, &markings, 0x1357_9BDF);
+                let cw = f64::from(plan.layout.canvas_size.width);
+                let ch = f64::from(plan.layout.canvas_size.height);
+
+                // 收集全部边码元素的轴对齐包围盒 (x0, y0, x1, y1, label)
+                let mut boxes: Vec<(f64, f64, f64, f64, String)> = Vec::new();
+                for (i, run) in plan.text_runs[..plan.text_run_count].iter().enumerate() {
+                    let half_u = 0.5 * ((run.len.saturating_sub(1) as f64) * run.step + run.char_w);
+                    let half_v = 0.5 * (run.char_w * 1.5);
+                    let half_x = half_u * run.dir_x.abs() + half_v * run.dir_y.abs();
+                    let half_y = half_u * run.dir_y.abs() + half_v * run.dir_x.abs();
+                    boxes.push((
+                        run.center_x - half_x,
+                        run.center_y - half_y,
+                        run.center_x + half_x,
+                        run.center_y + half_y,
+                        format!("text#{i}"),
+                    ));
+                }
+                for (i, bar) in plan.dx_bars[..plan.dx_bar_count].iter().enumerate() {
+                    let half_u = 0.5 * bar.length;
+                    let half_v = 0.5 * bar.thickness;
+                    let half_x = half_u * bar.dir_x.abs() + half_v * bar.dir_y.abs();
+                    let half_y = half_u * bar.dir_y.abs() + half_v * bar.dir_x.abs();
+                    boxes.push((
+                        bar.center_x - half_x,
+                        bar.center_y - half_y,
+                        bar.center_x + half_x,
+                        bar.center_y + half_y,
+                        format!("dx#{i}"),
+                    ));
+                }
+                if plan.dots_enabled {
+                    let half_u = 2.0 * plan.dots_spacing + plan.dots_radius;
+                    let half_v = plan.dots_radius;
+                    let half_x = half_u * plan.dots_dir_x.abs() + half_v * plan.dots_dir_y.abs();
+                    let half_y = half_u * plan.dots_dir_y.abs() + half_v * plan.dots_dir_x.abs();
+                    boxes.push((
+                        plan.dots_center_x - half_x,
+                        plan.dots_center_y - half_y,
+                        plan.dots_center_x + half_x,
+                        plan.dots_center_y + half_y,
+                        "dots".to_string(),
+                    ));
+                }
+
+                // 1. 所有边码元素必须完全落在画布内部，不越界裁切
+                for (x0, y0, x1, y1, tag) in &boxes {
+                    assert!(
+                        *x0 >= -0.01 && *y0 >= -0.01 && *x1 <= cw + 0.01 && *y1 <= ch + 0.01,
+                        "边框 {style:?} 尺寸 {size:?} 胶片 {id} 的 {tag} 越界：box=({x0:.1},{y0:.1},{x1:.1},{y1:.1}) canvas=({cw},{ch})"
+                    );
+                }
+
+                // 2. 任意两个边码元素不得重叠
+                for i in 0..boxes.len() {
+                    for j in (i + 1)..boxes.len() {
+                        let a = &boxes[i];
+                        let b = &boxes[j];
+                        let overlap_x = a.0 < b.2 && b.0 < a.2;
+                        let overlap_y = a.1 < b.3 && b.1 < a.3;
+                        assert!(
+                            !(overlap_x && overlap_y),
+                            "边框 {style:?} 尺寸 {size:?} 胶片 {id} 的 {} 与 {} 重叠：a=({:.1},{:.1},{:.1},{:.1}) b=({:.1},{:.1},{:.1},{:.1})",
+                            a.4,
+                            b.4,
+                            a.0,
+                            a.1,
+                            a.2,
+                            a.3,
+                            b.0,
+                            b.1,
+                            b.2,
+                            b.3,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn synthetic_photo(size: Size) -> Vec<[f64; 3]> {
     let mut out = Vec::with_capacity((size.width * size.height) as usize);
     for y in 0..size.height {

@@ -2277,13 +2277,21 @@ export:
     es: Formato de archivo
     ja: ファイル形式
   format_jpeg:
-    zh-CN: JPEG（8 位，固定质量 95）
-    en: JPEG (8-bit, fixed quality 95)
-    ko: JPEG (8비트, 품질 95 고정)
-    ru: JPEG (8 бит, фиксированное качество 95)
-    de: JPEG (8 Bit, feste Qualität 95)
-    es: JPEG (8 bits, calidad fija 95)
-    ja: JPEG（8ビット、品質 95 固定）
+    zh-CN: JPEG（8 位）
+    en: JPEG (8-bit)
+    ko: JPEG (8비트)
+    ru: JPEG (8 бит)
+    de: JPEG (8 Bit)
+    es: JPEG (8 bits)
+    ja: JPEG（8ビット）
+  jpeg_quality:
+    zh-CN: JPEG 质量
+    en: JPEG quality
+    ko: JPEG 품질
+    ru: Качество JPEG
+    de: JPEG-Qualität
+    es: Calidad JPEG
+    ja: JPEG 品質
   format_tiff:
     zh-CN: TIFF（16 位，无损 Deflate 压缩）
     en: TIFF (16-bit, lossless Deflate)

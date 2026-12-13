@@ -658,7 +658,8 @@ impl Editor {
         let initial_thumb_count = stock_gallery.total_tiles;
 
         let export_options = cx.new(|cx| {
-            ExportDialogState::new(&cx.try_global::<AppSettings>().copied().unwrap_or_default())
+            let settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
+            ExportDialogState::new(&settings, cx)
         });
         let settings_page = cx.new(|cx| SettingsPage::new(window, cx));
         subscriptions.push(cx.subscribe_in(
@@ -3037,9 +3038,9 @@ impl Editor {
             export_size,
             film_name,
             paper_name,
-            move |format, space, window, cx| {
+            move |format, space, jpeg_quality, window, cx| {
                 let _ = editor.update(cx, |this, cx| {
-                    this.prompt_export_path(format, space, window, cx);
+                    this.prompt_export_path(format, space, jpeg_quality, window, cx);
                 });
             },
             window,
@@ -3051,6 +3052,7 @@ impl Editor {
         &mut self,
         format: ExportFormat,
         space: ExportSpace,
+        jpeg_quality: u8,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -3088,7 +3090,14 @@ impl Editor {
                         editor.last_export_dir = Some(parent.to_path_buf());
                         save_last_export_dir(parent);
                     }
-                    editor.start_background_export(format, space, output_path, window, cx);
+                    editor.start_background_export(
+                        format,
+                        space,
+                        jpeg_quality,
+                        output_path,
+                        window,
+                        cx,
+                    );
                 });
             }
         }));
@@ -3098,6 +3107,7 @@ impl Editor {
         &mut self,
         format: ExportFormat,
         space: ExportSpace,
+        jpeg_quality: u8,
         output_path: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -3119,6 +3129,7 @@ impl Editor {
         let mut request = ExportRequest {
             format,
             space,
+            jpeg_quality,
             output_path,
             state,
             film_name,

@@ -1,5 +1,5 @@
-//! 成品导出打包（OUT-01，D-36 第 7 条、D-42）：
-//! - JPEG 8 位（质量固定 95；支持 sRGB / Display P3）；
+//! 成品导出打包（OUT-01，D-36 第 7 条及补充三、D-42）：
+//! - JPEG 8 位（质量可调 50–100，默认 95；支持 sRGB / Display P3）；
 //! - TIFF 16 位（无损 Deflate + 水平预测；支持 sRGB / Display P3 / Adobe RGB）；
 //! - 嵌入引擎自生成的 ICC.1:2022 Matrix-TRC ICC 配置文件；
 //! - 保留原图 EXIF（含 GPS，导出像素已转正故固定 `Orientation = 1`），写入 `Software` 与所用胶片/相纸名。
@@ -17,14 +17,29 @@ use serde::{Deserialize, Serialize};
 
 use crate::exif::{self, ExifData};
 
-/// JPEG 导出固定质量（D-36 第 7 条：95，不可调）。
+/// JPEG 导出默认质量（默认 95）。
 pub const JPEG_QUALITY: u8 = 95;
+/// JPEG 导出质量滑块下限。
+pub const JPEG_QUALITY_MIN: u8 = 50;
+/// JPEG 导出质量滑块上限。
+pub const JPEG_QUALITY_MAX: u8 = 100;
+
+/// 将 JPEG 导出质量限幅到有效范围 `[JPEG_QUALITY_MIN, JPEG_QUALITY_MAX]`。
+pub const fn clamp_jpeg_quality(quality: u8) -> u8 {
+    if quality < JPEG_QUALITY_MIN {
+        JPEG_QUALITY_MIN
+    } else if quality > JPEG_QUALITY_MAX {
+        JPEG_QUALITY_MAX
+    } else {
+        quality
+    }
+}
 
 /// 导出文件格式（OUT-01）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportFormat {
-    /// JPEG 8 位，固定质量 95（仅支持 sRGB / Display P3）。
+    /// JPEG 8 位，质量 50–100 可调、默认 95（仅支持 sRGB / Display P3）。
     Jpeg8,
     /// TIFF 16 位无损 Deflate 压缩（支持 sRGB / Display P3 / Adobe RGB）。
     Tiff16,
@@ -119,13 +134,14 @@ pub fn unpack_rgba16_tile_to_rgb16(
     }
 }
 
-/// 将 RGB8 像素编码为 JPEG 8 位（质量固定 95）并嵌入自生成 ICC 与合并 EXIF，写入任意 `Write`。
+/// 将 RGB8 像素编码为 JPEG 8 位（质量按 `50..=100` 限幅，默认 95）并嵌入自生成 ICC 与合并 EXIF，写入任意 `Write`。
 #[allow(clippy::too_many_arguments)]
 pub fn encode_jpeg_to_writer<W: Write>(
     mut writer: W,
     size: Size,
     rgb8: &[u8],
     space: ExportSpace,
+    quality: u8,
     exif: &ExifData,
     app_version: &str,
     film_name: &str,
@@ -137,11 +153,12 @@ pub fn encode_jpeg_to_writer<W: Write>(
             space,
         });
     }
+    let quality = clamp_jpeg_quality(quality);
     let icc = export_encode::icc_profile(space);
     let (software, description) = exif::format_export_tags(app_version, film_name, paper_name);
     let exif_block = exif::build_exif_tiff_block(exif, &software, &description);
 
-    let mut encoder = JpegEncoder::new_with_quality(&mut writer, JPEG_QUALITY);
+    let mut encoder = JpegEncoder::new_with_quality(&mut writer, quality);
     encoder
         .set_icc_profile(icc)
         .map_err(|e| ExportEncodeError::Encode(format!("设置 JPEG ICC 配置失败：{e}")))?;
@@ -157,10 +174,12 @@ pub fn encode_jpeg_to_writer<W: Write>(
 }
 
 /// 将 RGB8 像素编码为内存 JPEG 字节（供 Web 端导出）。
+#[allow(clippy::too_many_arguments)]
 pub fn encode_jpeg_bytes(
     size: Size,
     rgb8: &[u8],
     space: ExportSpace,
+    quality: u8,
     exif: &ExifData,
     app_version: &str,
     film_name: &str,
@@ -172,6 +191,7 @@ pub fn encode_jpeg_bytes(
         size,
         rgb8,
         space,
+        quality,
         exif,
         app_version,
         film_name,
@@ -262,7 +282,10 @@ mod tests {
     use komo_core::input_transform::SourceColorSpace;
     use komo_core::pipeline::Size;
 
-    use super::{ExportFormat, encode_jpeg_bytes, encode_tiff16_bytes};
+    use super::{
+        ExportFormat, JPEG_QUALITY, JPEG_QUALITY_MAX, JPEG_QUALITY_MIN, clamp_jpeg_quality,
+        encode_jpeg_bytes, encode_tiff16_bytes,
+    };
     use crate::exif::{ExifData, ExifGps};
     use crate::{ColorSource, PixelFormat, decode_bytes};
 
@@ -299,6 +322,7 @@ mod tests {
             size,
             &rgb8,
             ExportSpace::DisplayP3,
+            JPEG_QUALITY,
             &exif,
             "0.1.0",
             "Kodak Portra 400",
@@ -379,5 +403,63 @@ mod tests {
     fn jpeg_rejects_adobe_rgb() {
         assert!(!ExportFormat::Jpeg8.supports_space(ExportSpace::AdobeRgb));
         assert!(ExportFormat::Tiff16.supports_space(ExportSpace::AdobeRgb));
+    }
+
+    #[test]
+    fn jpeg_quality_scales_output_size_and_clamps() {
+        assert_eq!(clamp_jpeg_quality(0), JPEG_QUALITY_MIN);
+        assert_eq!(clamp_jpeg_quality(75), 75);
+        assert_eq!(clamp_jpeg_quality(120), JPEG_QUALITY_MAX);
+
+        let size = Size::new(64, 64);
+        let rgb8: Vec<u8> = (0..(size.width * size.height * 3) as usize)
+            .map(|i| ((i.wrapping_mul(73) ^ (i >> 3)) & 0xFF) as u8)
+            .collect();
+        let exif = ExifData::default();
+        let q60 = encode_jpeg_bytes(
+            size,
+            &rgb8,
+            ExportSpace::Srgb,
+            60,
+            &exif,
+            "0.1.0",
+            "Kodak Portra 400",
+            None,
+        )
+        .unwrap();
+        let q95 = encode_jpeg_bytes(
+            size,
+            &rgb8,
+            ExportSpace::Srgb,
+            JPEG_QUALITY,
+            &exif,
+            "0.1.0",
+            "Kodak Portra 400",
+            None,
+        )
+        .unwrap();
+        let q100 = encode_jpeg_bytes(
+            size,
+            &rgb8,
+            ExportSpace::Srgb,
+            100,
+            &exif,
+            "0.1.0",
+            "Kodak Portra 400",
+            None,
+        )
+        .unwrap();
+        assert!(
+            q60.len() < q95.len(),
+            "q60 ({}) < q95 ({})",
+            q60.len(),
+            q95.len()
+        );
+        assert!(
+            q95.len() < q100.len(),
+            "q95 ({}) < q100 ({})",
+            q95.len(),
+            q100.len()
+        );
     }
 }

@@ -436,6 +436,7 @@ class WorkerRenderTransport implements RenderTransport {
   async exportPhoto(
     format: ExportFormat,
     space: ExportSpace,
+    jpegQuality: number,
     tileSize: number,
     onProgress: (p: ExportProgress) => void,
   ): Promise<Uint8Array | null> {
@@ -443,7 +444,7 @@ class WorkerRenderTransport implements RenderTransport {
     this.exportCallbacks.set(reqId, onProgress);
     try {
       const res = await this.call<{ cancelled: boolean; buffer?: ArrayBuffer }>(
-        { type: 'exportPhoto', format, space, tileSize },
+        { type: 'exportPhoto', format, space, jpegQuality, tileSize },
         undefined,
         reqId,
       );

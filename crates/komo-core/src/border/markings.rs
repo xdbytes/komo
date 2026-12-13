@@ -304,18 +304,46 @@ impl BorderRenderPlan {
 
                 if !portrait {
                     let band = iy;
-                    let char_w = (band * 0.118).max(2.0);
-                    let step = char_w * 0.96;
+                    let nominal = (band * 0.118).max(2.0);
                     let top_y = band * 0.818;
                     let bot_y = ch - band * 0.818;
+
+                    let top_cw = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        cw,
+                        0.8,
+                        1.5,
+                        &[
+                            TrackItem::text(ix + iw * 0.23, &markings.primary, 1.0, 0.96),
+                            TrackItem::text(ix + iw * 0.50, &markings.secondary, 0.88, 0.94),
+                            TrackItem::text(ix + iw * 0.78, &markings.primary, 1.0, 0.96),
+                        ],
+                    );
+                    let dx1_len = iw * 0.135;
+                    let dx2_len = iw * 0.150;
+                    let bot_cw = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        cw,
+                        0.8,
+                        1.2,
+                        &[
+                            TrackItem::text(ix + iw * 0.11, &n_str, 1.06, 0.96),
+                            TrackItem::fixed(ix + iw * 0.255, dx1_len * 0.5),
+                            TrackItem::text(ix + iw * 0.47, &na_str, 1.06, 0.96),
+                            TrackItem::fixed(ix + iw * 0.655, dx2_len * 0.5),
+                            TrackItem::text(ix + iw * 0.85, &n1_str, 1.06, 0.96),
+                        ],
+                    );
 
                     plan.push_text(
                         &markings.primary,
                         ix + iw * 0.23,
                         top_y,
                         (1.0, 0.0),
-                        char_w,
-                        step,
+                        top_cw,
+                        top_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -326,8 +354,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.50,
                         top_y,
                         (1.0, 0.0),
-                        char_w * 0.88,
-                        char_w * 0.94,
+                        top_cw * 0.88,
+                        top_cw * 0.94,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -338,8 +366,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.78,
                         top_y,
                         (1.0, 0.0),
-                        char_w,
-                        step,
+                        top_cw,
+                        top_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -350,8 +378,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.11,
                         bot_y,
                         (1.0, 0.0),
-                        char_w * 1.06,
-                        char_w * 0.96,
+                        bot_cw * 1.06,
+                        bot_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -362,8 +390,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.47,
                         bot_y,
                         (1.0, 0.0),
-                        char_w * 1.06,
-                        char_w * 0.96,
+                        bot_cw * 1.06,
+                        bot_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -374,8 +402,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.85,
                         bot_y,
                         (1.0, 0.0),
-                        char_w * 1.06,
-                        char_w * 0.96,
+                        bot_cw * 1.06,
+                        bot_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -386,8 +414,8 @@ impl BorderRenderPlan {
                         center_y: bot_y,
                         dir_x: 1.0,
                         dir_y: 0.0,
-                        length: iw * 0.135,
-                        thickness: char_w * 0.86,
+                        length: dx1_len,
+                        thickness: bot_cw * 0.86,
                         bits: dx1,
                         cols: 16,
                     });
@@ -396,26 +424,54 @@ impl BorderRenderPlan {
                         center_y: bot_y,
                         dir_x: 1.0,
                         dir_y: 0.0,
-                        length: iw * 0.150,
-                        thickness: char_w * 0.86,
+                        length: dx2_len,
+                        thickness: bot_cw * 0.86,
                         bits: dx2,
                         cols: 16,
                     });
                 } else {
                     // 竖图：齿孔在左右，文字竖排（自下向上读，dir = (0, -1)）
                     let band = ix;
-                    let char_w = (band * 0.118).max(2.0);
-                    let step = char_w * 0.96;
+                    let nominal = (band * 0.118).max(2.0);
                     let left_x = band * 0.818;
                     let right_x = cw - band * 0.818;
+
+                    let left_cw = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        ch,
+                        0.8,
+                        1.5,
+                        &[
+                            TrackItem::text(iy + ih * 0.22, &markings.primary, 1.0, 0.96),
+                            TrackItem::text(iy + ih * 0.50, &markings.secondary, 0.88, 0.94),
+                            TrackItem::text(iy + ih * 0.77, &markings.primary, 1.0, 0.96),
+                        ],
+                    );
+                    let dx1_len = ih * 0.135;
+                    let dx2_len = ih * 0.150;
+                    let right_cw = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        ch,
+                        0.8,
+                        1.2,
+                        &[
+                            TrackItem::text(iy + ih * 0.15, &n1_str, 1.06, 0.96),
+                            TrackItem::fixed(iy + ih * 0.33, dx2_len * 0.5),
+                            TrackItem::text(iy + ih * 0.52, &na_str, 1.06, 0.96),
+                            TrackItem::fixed(iy + ih * 0.72, dx1_len * 0.5),
+                            TrackItem::text(iy + ih * 0.88, &n_str, 1.06, 0.96),
+                        ],
+                    );
 
                     plan.push_text(
                         &markings.primary,
                         left_x,
                         iy + ih * 0.77,
                         (0.0, -1.0),
-                        char_w,
-                        step,
+                        left_cw,
+                        left_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -426,8 +482,8 @@ impl BorderRenderPlan {
                         left_x,
                         iy + ih * 0.50,
                         (0.0, -1.0),
-                        char_w * 0.88,
-                        char_w * 0.94,
+                        left_cw * 0.88,
+                        left_cw * 0.94,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -438,8 +494,8 @@ impl BorderRenderPlan {
                         left_x,
                         iy + ih * 0.22,
                         (0.0, -1.0),
-                        char_w,
-                        step,
+                        left_cw,
+                        left_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -450,8 +506,8 @@ impl BorderRenderPlan {
                         right_x,
                         iy + ih * 0.88,
                         (0.0, -1.0),
-                        char_w * 1.06,
-                        char_w * 0.96,
+                        right_cw * 1.06,
+                        right_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -462,8 +518,8 @@ impl BorderRenderPlan {
                         right_x,
                         iy + ih * 0.52,
                         (0.0, -1.0),
-                        char_w * 1.06,
-                        char_w * 0.96,
+                        right_cw * 1.06,
+                        right_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -474,8 +530,8 @@ impl BorderRenderPlan {
                         right_x,
                         iy + ih * 0.15,
                         (0.0, -1.0),
-                        char_w * 1.06,
-                        char_w * 0.96,
+                        right_cw * 1.06,
+                        right_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -486,8 +542,8 @@ impl BorderRenderPlan {
                         center_y: iy + ih * 0.72,
                         dir_x: 0.0,
                         dir_y: -1.0,
-                        length: ih * 0.135,
-                        thickness: char_w * 0.86,
+                        length: dx1_len,
+                        thickness: right_cw * 0.86,
                         bits: dx1,
                         cols: 16,
                     });
@@ -496,8 +552,8 @@ impl BorderRenderPlan {
                         center_y: iy + ih * 0.33,
                         dir_x: 0.0,
                         dir_y: -1.0,
-                        length: ih * 0.150,
-                        thickness: char_w * 0.86,
+                        length: dx2_len,
+                        thickness: right_cw * 0.86,
                         bits: dx2,
                         cols: 16,
                     });
@@ -508,20 +564,47 @@ impl BorderRenderPlan {
                 let n_str = format!("{n}");
                 let na_str = format!("> {n}A");
                 let n1_str = format!("{}", n + 1);
+                // 5 个圆点沿轨道半长 = 2 * spacing(0.95) + radius(0.14) = 2.04 * char_w
+                const DOTS_HALF_FACTOR: f64 = 2.0 * 0.95 + 0.14;
                 if !portrait {
                     let band = iy;
-                    let char_w = (band * 0.30).max(2.0);
-                    let step = char_w * 0.98;
+                    let nominal = (band * 0.30).max(2.0);
                     let top_y = band * 0.50;
                     let bot_y = ch - band * 0.50;
 
+                    let top_cw = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        cw,
+                        0.8,
+                        1.5,
+                        &[
+                            TrackItem::text(ix + iw * 0.21, &markings.primary, 1.0, 0.98),
+                            TrackItem::scaled(ix + iw * 0.46, DOTS_HALF_FACTOR),
+                            TrackItem::text(ix + iw * 0.60, ">", 0.90, 1.0),
+                            TrackItem::text(ix + iw * 0.80, &markings.secondary, 0.86, 0.90),
+                        ],
+                    );
+                    let bot_cw = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        cw,
+                        0.8,
+                        1.5,
+                        &[
+                            TrackItem::text(ix + iw * 0.19, &n_str, 1.08, 0.96),
+                            TrackItem::text(ix + iw * 0.50, &na_str, 1.08, 0.96),
+                            TrackItem::text(ix + iw * 0.82, &n1_str, 1.08, 0.96),
+                        ],
+                    );
+
                     plan.push_text(
                         &markings.primary,
-                        ix + iw * 0.17,
+                        ix + iw * 0.21,
                         top_y,
                         (1.0, 0.0),
-                        char_w,
-                        step,
+                        top_cw,
+                        top_cw * 0.98,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -532,8 +615,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.60,
                         top_y,
                         (1.0, 0.0),
-                        char_w * 0.90,
-                        char_w,
+                        top_cw * 0.90,
+                        top_cw,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -544,8 +627,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.80,
                         top_y,
                         (1.0, 0.0),
-                        char_w * 0.86,
-                        char_w * 0.90,
+                        top_cw * 0.86,
+                        top_cw * 0.90,
                         mark_core_rgb,
                         markings.core_alpha * 0.90,
                         mark_halo_rgb,
@@ -556,8 +639,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.19,
                         bot_y,
                         (1.0, 0.0),
-                        char_w * 1.08,
-                        char_w * 0.96,
+                        bot_cw * 1.08,
+                        bot_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -568,8 +651,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.50,
                         bot_y,
                         (1.0, 0.0),
-                        char_w * 1.08,
-                        char_w * 0.96,
+                        bot_cw * 1.08,
+                        bot_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -580,8 +663,8 @@ impl BorderRenderPlan {
                         ix + iw * 0.82,
                         bot_y,
                         (1.0, 0.0),
-                        char_w * 1.08,
-                        char_w * 0.96,
+                        bot_cw * 1.08,
+                        bot_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -592,22 +675,46 @@ impl BorderRenderPlan {
                     plan.dots_center_y = top_y;
                     plan.dots_dir_x = 1.0;
                     plan.dots_dir_y = 0.0;
-                    plan.dots_spacing = char_w * 0.95;
-                    plan.dots_radius = (char_w * 0.14).max(1.0);
+                    plan.dots_spacing = top_cw * 0.95;
+                    plan.dots_radius = (top_cw * 0.14).max(1.0);
                 } else {
                     let band = ix;
-                    let char_w = (band * 0.30).max(2.0);
-                    let step = char_w * 0.98;
+                    let nominal = (band * 0.30).max(2.0);
                     let left_x = band * 0.50;
                     let right_x = cw - band * 0.50;
+
+                    let left_cw = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        ch,
+                        0.8,
+                        1.5,
+                        &[
+                            TrackItem::text(iy + ih * 0.22, &markings.secondary, 0.86, 0.90),
+                            TrackItem::scaled(iy + ih * 0.52, DOTS_HALF_FACTOR),
+                            TrackItem::text(iy + ih * 0.79, &markings.primary, 1.0, 0.98),
+                        ],
+                    );
+                    let right_cw = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        ch,
+                        0.8,
+                        1.5,
+                        &[
+                            TrackItem::text(iy + ih * 0.19, &n1_str, 1.08, 0.96),
+                            TrackItem::text(iy + ih * 0.50, &na_str, 1.08, 0.96),
+                            TrackItem::text(iy + ih * 0.81, &n_str, 1.08, 0.96),
+                        ],
+                    );
 
                     plan.push_text(
                         &markings.primary,
                         left_x,
-                        iy + ih * 0.82,
+                        iy + ih * 0.79,
                         (0.0, -1.0),
-                        char_w,
-                        step,
+                        left_cw,
+                        left_cw * 0.98,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -618,8 +725,8 @@ impl BorderRenderPlan {
                         left_x,
                         iy + ih * 0.22,
                         (0.0, -1.0),
-                        char_w * 0.86,
-                        char_w * 0.90,
+                        left_cw * 0.86,
+                        left_cw * 0.90,
                         mark_core_rgb,
                         markings.core_alpha * 0.90,
                         mark_halo_rgb,
@@ -630,8 +737,8 @@ impl BorderRenderPlan {
                         right_x,
                         iy + ih * 0.81,
                         (0.0, -1.0),
-                        char_w * 1.08,
-                        char_w * 0.96,
+                        right_cw * 1.08,
+                        right_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -642,8 +749,8 @@ impl BorderRenderPlan {
                         right_x,
                         iy + ih * 0.50,
                         (0.0, -1.0),
-                        char_w * 1.08,
-                        char_w * 0.96,
+                        right_cw * 1.08,
+                        right_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -654,8 +761,8 @@ impl BorderRenderPlan {
                         right_x,
                         iy + ih * 0.19,
                         (0.0, -1.0),
-                        char_w * 1.08,
-                        char_w * 0.96,
+                        right_cw * 1.08,
+                        right_cw * 0.96,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -666,8 +773,8 @@ impl BorderRenderPlan {
                     plan.dots_center_y = iy + ih * 0.52;
                     plan.dots_dir_x = 0.0;
                     plan.dots_dir_y = -1.0;
-                    plan.dots_spacing = char_w * 0.95;
-                    plan.dots_radius = (char_w * 0.14).max(1.0);
+                    plan.dots_spacing = left_cw * 0.95;
+                    plan.dots_radius = (left_cw * 0.14).max(1.0);
                 }
             }
             BorderVariant::StripSuper16 => {
@@ -676,10 +783,20 @@ impl BorderRenderPlan {
                 let kk_f = (seed >> 19) % 40;
                 let kk_str = format!("KK {kk_a:02} {kk_b:04} +{kk_f:02}");
                 if !portrait {
-                    // 横图：左侧单排电影齿孔 + 竖排 Keykode
+                    // 横图：左侧单排电影齿孔 + 竖排 Keykode（按画布高度自适应限幅，宽银幕/全景不重叠不裁切）
                     let band = ix;
-                    let char_w = (band * 0.105).max(2.0);
-                    let step = char_w * 0.98;
+                    let nominal = (band * 0.105).max(2.0);
+                    let char_w = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        ch,
+                        1.0,
+                        2.0,
+                        &[
+                            TrackItem::text(ch * 0.28, &markings.cine_code, 1.0, 0.98),
+                            TrackItem::text(ch * 0.72, &kk_str, 0.92, 0.95),
+                        ],
+                    );
                     let text_x = band * 0.80;
                     plan.push_text(
                         &markings.cine_code,
@@ -687,7 +804,7 @@ impl BorderRenderPlan {
                         ch * 0.28,
                         (0.0, -1.0),
                         char_w,
-                        step,
+                        char_w * 0.98,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -706,10 +823,20 @@ impl BorderRenderPlan {
                         markings.halo_alpha,
                     );
                 } else {
-                    // 竖图：顶部单排电影齿孔 + 水平 Keykode
+                    // 竖图：顶部单排电影齿孔 + 水平 Keykode（按画布宽度自适应限幅）
                     let band = iy;
-                    let char_w = (band * 0.105).max(2.0);
-                    let step = char_w * 0.98;
+                    let nominal = (band * 0.105).max(2.0);
+                    let char_w = clamp_track_char_w(
+                        nominal,
+                        0.0,
+                        cw,
+                        1.0,
+                        2.0,
+                        &[
+                            TrackItem::text(cw * 0.28, &markings.cine_code, 1.0, 0.98),
+                            TrackItem::text(cw * 0.72, &kk_str, 0.92, 0.95),
+                        ],
+                    );
                     let text_y = band * 0.80;
                     plan.push_text(
                         &markings.cine_code,
@@ -717,7 +844,7 @@ impl BorderRenderPlan {
                         text_y,
                         (1.0, 0.0),
                         char_w,
-                        step,
+                        char_w * 0.98,
                         mark_core_rgb,
                         markings.core_alpha,
                         mark_halo_rgb,
@@ -740,27 +867,40 @@ impl BorderRenderPlan {
             BorderVariant::Slide => {
                 let frame_no = format!("{}", 1 + (seed % 36));
                 let pad_y = iy;
-                let char_w = (pad_y * 0.115).clamp(2.0, (iw * 0.024).max(2.0));
+                let nominal = (pad_y * 0.115).clamp(2.0, (iw * 0.024).max(2.0));
                 let ink = srgb_to_rec2020_linear([72.0 / 255.0, 68.0 / 255.0, 62.0 / 255.0]);
                 let sub_ink = srgb_to_rec2020_linear([88.0 / 255.0, 84.0 / 255.0, 78.0 / 255.0]);
                 let red_ink = srgb_to_rec2020_linear([168.0 / 255.0, 54.0 / 255.0, 44.0 / 255.0]);
 
                 let top_mid = pad_y * 0.52;
                 let bot_mid = ch - pad_y * 0.48;
+                let top_cw = clamp_track_char_w(
+                    nominal,
+                    0.0,
+                    cw,
+                    1.5,
+                    0.0,
+                    &[TrackItem::text(cw * 0.50, &markings.primary, 1.0, 1.08)],
+                );
                 plan.push_text(
                     &markings.primary,
                     cw * 0.50,
                     top_mid,
                     (1.0, 0.0),
-                    char_w,
-                    char_w * 1.08,
+                    top_cw,
+                    top_cw * 1.08,
                     ink,
                     0.66,
                     [0.0; 3],
                     0.0,
                 );
-                let proc_w = char_w * 0.72;
-                let proc_len = markings.slide_process.chars().count() as f64 * (proc_w * 1.04);
+                let proc_span_f = text_span_factor(&markings.slide_process, 0.72, 0.72 * 1.04);
+                let num_span_f = text_span_factor(&frame_no, 1.08, 1.08 * 0.96);
+                let bot_cw = nominal
+                    .min(iw / (proc_span_f + num_span_f + 2.0).max(1.0))
+                    .max(1.0);
+                let proc_w = bot_cw * 0.72;
+                let proc_len = proc_span_f * bot_cw;
                 plan.push_text(
                     &markings.slide_process,
                     ix + proc_len * 0.5,
@@ -773,8 +913,8 @@ impl BorderRenderPlan {
                     [0.0; 3],
                     0.0,
                 );
-                let num_w = char_w * 1.08;
-                let num_len = frame_no.chars().count() as f64 * (num_w * 0.96);
+                let num_w = bot_cw * 1.08;
+                let num_len = num_span_f * bot_cw;
                 plan.push_text(
                     &frame_no,
                     ix + iw - num_len * 0.5,
@@ -847,6 +987,83 @@ impl BorderRenderPlan {
             self.dx_bar_count += 1;
         }
     }
+}
+
+/// 一维边码轨道上的单个排版项（半长 = `half_factor * char_w + fixed_half`）。
+#[derive(Clone, Copy)]
+struct TrackItem {
+    pos: f64,
+    half_factor: f64,
+    fixed_half: f64,
+}
+
+impl TrackItem {
+    fn text(pos: f64, text: &str, width_scale: f64, step_scale: f64) -> Self {
+        Self {
+            pos,
+            half_factor: 0.5 * text_span_factor(text, width_scale, step_scale),
+            fixed_half: 0.0,
+        }
+    }
+
+    const fn scaled(pos: f64, half_factor: f64) -> Self {
+        Self {
+            pos,
+            half_factor,
+            fixed_half: 0.0,
+        }
+    }
+
+    const fn fixed(pos: f64, fixed_half: f64) -> Self {
+        Self {
+            pos,
+            half_factor: 0.0,
+            fixed_half,
+        }
+    }
+}
+
+/// 计算一段文本相对基准 `char_w` 的沿轴总跨度系数（与 `reference.rs` `total_w` 公式一致）。
+fn text_span_factor(text: &str, width_scale: f64, step_scale: f64) -> f64 {
+    let n = text.chars().count();
+    if n == 0 {
+        0.0
+    } else {
+        (n - 1) as f64 * step_scale + width_scale
+    }
+}
+
+/// 解析限幅单条边码轨道的基准字宽 `char_w`，保证全部元素不超出 `[min_bound, max_bound]`
+/// 且任意两相邻元素间至少保留 `gap_factor * char_w` 的净间隔。
+fn clamp_track_char_w(
+    nominal: f64,
+    min_bound: f64,
+    max_bound: f64,
+    edge_pad_factor: f64,
+    gap_factor: f64,
+    items: &[TrackItem],
+) -> f64 {
+    let mut sorted: Vec<TrackItem> = items.to_vec();
+    sorted.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+
+    let mut limit = nominal;
+    for item in &sorted {
+        if item.half_factor > 0.0 {
+            let denom = item.half_factor + edge_pad_factor;
+            let avail_lo = (item.pos - min_bound - item.fixed_half).max(0.0);
+            let avail_hi = (max_bound - item.pos - item.fixed_half).max(0.0);
+            limit = limit.min(avail_lo / denom).min(avail_hi / denom);
+        }
+    }
+    for pair in sorted.windows(2) {
+        let denom = pair[0].half_factor + pair[1].half_factor + gap_factor;
+        if denom > 0.0 {
+            let avail =
+                (pair[1].pos - pair[0].pos - pair[0].fixed_half - pair[1].fixed_half).max(0.0);
+            limit = limit.min(avail / denom);
+        }
+    }
+    limit.max(1.0)
 }
 
 fn make_dx_bits(seed: u32) -> u32 {

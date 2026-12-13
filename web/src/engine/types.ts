@@ -452,6 +452,7 @@ export interface RenderTransport {
   exportPhoto(
     format: ExportFormat,
     space: ExportSpace,
+    jpegQuality: number,
     tileSize: number,
     onProgress: (p: ExportProgress) => void,
   ): Promise<Uint8Array | null>;

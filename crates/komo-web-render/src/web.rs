@@ -479,7 +479,7 @@ impl ThumbnailBatchReadback {
     }
 }
 
-/// 分块异步成品导出任务（JPEG 95 / 16 位无损 TIFF + 块间取消，不借用 `WebEngine`）。
+/// 分块异步成品导出任务（JPEG 可调质量默认 95 / 16 位无损 TIFF + 块间取消，不借用 `WebEngine`）。
 #[wasm_bindgen]
 pub struct ExportTask {
     device: wgpu::Device,
@@ -488,6 +488,7 @@ pub struct ExportTask {
     clock: RequestClock,
     format: ExportFormat,
     space: ExportSpace,
+    jpeg_quality: u8,
     full_size: Size,
     tile_size: u32,
     state: EditState,
@@ -628,7 +629,7 @@ impl ExportTask {
         Ok(self.next_tile < self.tiles.len())
     }
 
-    /// 全部图块渲染完成后，打包为含 ICC.1:2022 与合并 EXIF 的 JPEG 95 或 16 位无损 TIFF 字节流。
+    /// 全部图块渲染完成后，打包为含 ICC.1:2022 与合并 EXIF 的 JPEG 或 16 位无损 TIFF 字节流。
     pub fn finish_bytes(&mut self) -> Result<js_sys::Uint8Array, JsValue> {
         if self.cancelled {
             return Err(JsValue::from_str("导出已取消"));
@@ -642,6 +643,7 @@ impl ExportTask {
                 self.full_size,
                 &self.rgb8,
                 self.space,
+                self.jpeg_quality,
                 &self.exif,
                 app_version,
                 &self.film_name,
@@ -2345,11 +2347,13 @@ impl WebEngine {
         }))
     }
 
-    /// 构造分块异步导出任务（`format`: `"jpeg8"` / `"tiff16"`；`space`: `"srgb"` / `"display_p3"` / `"adobe_rgb"`）。
+    /// 构造分块异步导出任务（`format`: `"jpeg8"` / `"tiff16"`；`space`: `"srgb"` / `"display_p3"` / `"adobe_rgb"`；
+    /// `jpeg_quality`: 50–100，传 0 时回落默认 95）。
     pub fn create_export_task(
         &self,
         format_str: &str,
         space_str: &str,
+        jpeg_quality: u8,
         tile_size: u32,
     ) -> Result<ExportTask, JsValue> {
         let photo = self
@@ -2418,6 +2422,12 @@ impl WebEngine {
             ExportFormat::Tiff16 => (Vec::new(), vec![0u16; pixel_count * 3]),
         };
 
+        let quality = if jpeg_quality == 0 {
+            komo_photo::JPEG_QUALITY
+        } else {
+            komo_photo::clamp_jpeg_quality(jpeg_quality)
+        };
+
         Ok(ExportTask {
             device: self.device.clone(),
             queue: self.queue.clone(),
@@ -2425,6 +2435,7 @@ impl WebEngine {
             clock: RequestClock::new(),
             format,
             space,
+            jpeg_quality: quality,
             full_size,
             tile_size: tile,
             state: self.preview_state.clone(),

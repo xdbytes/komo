@@ -15,11 +15,24 @@ export const STAGE_MAT_CYCLE: readonly StageMatTone[] = [
   'deep-black',
 ];
 
+export const DEFAULT_EXPORT_QUALITY = 95;
+export const MIN_EXPORT_QUALITY = 50;
+export const MAX_EXPORT_QUALITY = 100;
+
+export function clampExportQuality(quality: unknown): number {
+  if (typeof quality !== 'number' || !Number.isFinite(quality)) {
+    return DEFAULT_EXPORT_QUALITY;
+  }
+  return Math.max(MIN_EXPORT_QUALITY, Math.min(MAX_EXPORT_QUALITY, Math.round(quality)));
+}
+
 export interface StudioSettings {
   appearance: AppearanceMode;
   stageMat: StageMatTone;
   exportFormat: ExportFormat;
   exportSpace: ExportSpace;
+  /** JPEG 导出质量（50–100，默认 95）。 */
+  exportQuality: number;
   /** 左侧胶片工坊栏、底部照片条、右侧参数工坊栏是否展开（手动开合时记下，和桌面端一致）。 */
   sidebarVisible: boolean;
   filmstripVisible: boolean;
@@ -37,6 +50,7 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   stageMat: 'neutral-gray',
   exportFormat: 'jpeg8',
   exportSpace: 'srgb',
+  exportQuality: DEFAULT_EXPORT_QUALITY,
   sidebarVisible: true,
   filmstripVisible: true,
   inspectorVisible: true,
@@ -65,12 +79,14 @@ export function loadStudioSettings(): StudioSettings {
     if (exportFormat === 'jpeg8' && exportSpace === 'adobe_rgb') {
       exportSpace = 'display_p3';
     }
+    const exportQuality = clampExportQuality(parsed.exportQuality);
     const visible = (v: unknown) => (typeof v === 'boolean' ? v : true);
     return {
       appearance,
       stageMat,
       exportFormat,
       exportSpace,
+      exportQuality,
       sidebarVisible: visible(parsed.sidebarVisible),
       filmstripVisible: visible(parsed.filmstripVisible),
       inspectorVisible: visible(parsed.inspectorVisible),
@@ -91,6 +107,7 @@ export function resetStudioSettings(current: StudioSettings): StudioSettings {
     ...DEFAULT_SETTINGS,
     exportFormat: current.exportFormat,
     exportSpace: current.exportSpace,
+    exportQuality: current.exportQuality,
     sidebarVisible: current.sidebarVisible,
     filmstripVisible: current.filmstripVisible,
     inspectorVisible: current.inspectorVisible,
