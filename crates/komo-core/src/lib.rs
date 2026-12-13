@@ -29,6 +29,7 @@
 pub mod border;
 pub mod chain;
 pub mod cie;
+pub mod composition;
 pub mod densitometry;
 pub mod display_encode;
 pub mod edit;

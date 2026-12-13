@@ -14,7 +14,7 @@
 | **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-45`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
-| **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 8 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
+| **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 9 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
 | **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 22 份历史实测记录索引 |
 | **桌面端怎么打包、签名与发版** | [release.md](release.md) | macOS（`.dmg` 签名/公证）与 Windows（便携 `.zip`）打包脚本与 GitHub Actions 发布指南 |
 | **历史独立审计报告** | [../audits/](../audits/) | 9 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交、引擎性能与复核补充、胶片仿真质量与复核补充） |
@@ -47,6 +47,7 @@
 | [specs/input-transform.md](specs/input-transform.md) | **v8** | `komo-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复 |
 | [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43** | `komo-core::film`、`chain` | 光谱重建（JH；D-45 统计校正 2026-12-05 已撤回）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、分卷 DIR（线性释放）、富士第 4 青感层、物理颗粒（Phase 4A 瓦片颗粒 2026-12-05 已撤回）、自动测光、色温/色调与影调/Oklab 色彩 |
 | [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v11** | `komo-core::{film::stock, edit}`、`komo-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v11 字段与迁移规则 |
+| [specs/composition.md](specs/composition.md) | 坐标规格 | `komo-core::composition` | 转正原片、自由裁剪、固定比例、旋转、镜像和水平校正的 f64 映射，尚未接入渲染 |
 | [specs/border.md](specs/border.md) | **v1** | `komo-core::border` | 外扩胶片边框（135 / 120 / Super 16 片边、手锉暗房片夹、相纸留白、反转片幻灯片框）、40 字形原创解析 SDF 图集与照片确定性指纹 |
 | [specs/display-encode.md](specs/display-encode.md) | **v5** | `komo-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |
 | [specs/export-encode.md](specs/export-encode.md) | **v1** | `komo-core::export_encode` | sRGB / Display P3 / Adobe RGB 的 8 位抖动与 16 位无抖动导出编码、自生成 ICC.1:2022 配置文件 |

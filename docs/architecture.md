@@ -91,11 +91,15 @@ flowchart TB
 - **光晕输入统一数据流（D-43，2026-12-05 简化）**：打开照片时复用 `InputTransform::transform` 将原图按面积平均缩至单张 ≤ 512 px `rgba32float` 纹理并由 `Scheduler` 缓存，整幅、100% 视口、拖动降采样与分块导出全模式经 `prepare_global` 共享同一张低频光晕图（缓存键含输入代号、网格尺寸、胶片、画幅、负片曝光、色温、色调、黑白滤镜，不含光晕强度，拖光晕直接命中缓存）。
 - **显存治理（D-38）**：`Scheduler::release_caches()` 调用 `Pipeline::release_resources()` 与各环节 `Stage::release_caches()` 一键清掉输入缓存、光晕统计、前缀缓存、负片环节的中间纹理与光晕低频图和已上传模型表，下次渲染按需重建且输出逐位不变。
 
-### 编辑状态（`komo_core::edit`，现行格式 `format = 10`）
+### 构图坐标（`komo_core::composition`，EDIT-01）
 
-- `EditState` 为纯值结构，分 `[film]`（8 字段：`stock`、`frame`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）四节共 25 项字段；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
+共享层提供[构图几何](specs/composition.md)的 f64 参考实现。输入为转正后原片的尺寸与归一化窗口，输出为有效图像尺寸和双向坐标映射。图块与边框继续使用 `RenderGeometry` 和 `BorderLayout` 的坐标约定。当前仅提供独立计算，未接入预览、导出与编辑状态。桌面与 Web 的产品范围不变。
+
+### 编辑状态（`komo_core::edit`，现行格式 `format = 11`）
+
+- `EditState` 为纯值结构，分 `[film]`（9 字段：`stock`、`frame`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）四节共 26 项字段；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
 - `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作时 `commit`。
-- TOML 读写（`to_toml` / `from_toml`）带 `format = 10` 与 `app = "<版本>"`，支持 v1–v9 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]` 自动取默认无边框），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；完整字段表与迁移规则见 `docs/specs/film-data.md` §5.7–§5.8。
+- TOML 读写（`to_toml` / `from_toml`）带 `format = 11` 与 `app = "<版本>"`，支持 v1–v10 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]` 自动取默认无边框；v1–v10 缺省 `base_exposure` 为零），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；旧版字段与迁移见 `docs/specs/film-data.md` §5.7–§5.8，第 11 版的照片基准见 `edit/file.rs` 和 D-36。
 
 ### 核心环节与能力总览
 
