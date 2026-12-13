@@ -517,8 +517,6 @@ pub struct Editor {
     /// 右侧参数工坊当前固定工作页与四页独立滚动句柄（切页及裁剪返回时保持各自位置，UX-09）。
     inspector_tab: InspectorTab,
     inspector_scrolls: [ScrollHandle; 4],
-    /// 调整页「胶片质感」分组的展开状态（默认收起，标题行展示当前摘要）。
-    section_texture_open: bool,
     /// 观片舱按需照片信息 / EXIF 详情浮层开关（切图或进入裁剪时自动收起，UX-09）。
     photo_info_open: bool,
     /// 底部纯粹横向照片条的滚动句柄、来源目录与条目数据。
@@ -741,7 +739,6 @@ impl Editor {
             stock_filter_seen: None,
             inspector_tab: InspectorTab::Adjust,
             inspector_scrolls: std::array::from_fn(|_| ScrollHandle::new()),
-            section_texture_open: false,
             photo_info_open: false,
             filmstrip_scroll: ScrollHandle::new(),
             browser_dir: None,
@@ -794,18 +791,17 @@ impl Editor {
         self.control(target.param()).read(cx).slider_bounds()
     }
 
-    /// 基准测试启动前切到目标滑块所在工作页并展开所需分组，确保可被合成鼠标拖动命中。
+    /// 基准测试启动前切到目标滑块所在工作页，确保可被合成鼠标拖动命中。
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn prepare_bench_target(&mut self, target: BenchSlider, cx: &mut Context<Self>) {
         match target {
             BenchSlider::PrintExposure => {
                 self.inspector_tab = InspectorTab::Print;
             }
-            BenchSlider::Halation => {
-                self.inspector_tab = InspectorTab::Adjust;
-                self.section_texture_open = true;
-            }
-            BenchSlider::NegativeExposure | BenchSlider::Temperature | BenchSlider::Highlights => {
+            BenchSlider::Halation
+            | BenchSlider::NegativeExposure
+            | BenchSlider::Temperature
+            | BenchSlider::Highlights => {
                 self.inspector_tab = InspectorTab::Adjust;
             }
         }
@@ -5314,43 +5310,10 @@ impl Editor {
                             .child(self.control(Param::ColorDepth).clone())
                     });
 
-                // 3. 胶片质感（默认折叠，标题行实时展示当前画幅、光晕与颗粒摘要）
-                let (frame_short, hal_text, grain_text) = match &self.document {
-                    Some(doc) => {
-                        let s = doc.state();
-                        (
-                            frame_text(s.film.frame).0,
-                            param::HALATION.format(s.film.halation),
-                            param::GRAIN.format(s.film.grain),
-                        )
-                    }
-                    None => (
-                        frame_text(Frame::default()).0,
-                        param::HALATION.format(param::HALATION.default),
-                        param::GRAIN.format(param::GRAIN.default),
-                    ),
-                };
-                let texture_summary = format!(
-                    "{frame_short} · {} {hal_text} · {} {grain_text}",
-                    t!("inspector.halation"),
-                    t!("inspector.grain"),
-                );
-
+                // 3. 胶片质感（画幅、光晕、颗粒，直接常驻展开）
                 let mut texture_section = PanelSection::new(t!("inspector.film_texture_section"))
                     .divided()
-                    .compact()
-                    .modified_dot(!self.section_texture_open && texture_modified)
-                    .collapsible(
-                        "toggle-section-texture",
-                        self.section_texture_open,
-                        cx.listener(|this, _, _, cx| {
-                            this.section_texture_open = !this.section_texture_open;
-                            cx.notify();
-                        }),
-                    );
-                if !self.section_texture_open {
-                    texture_section = texture_section.summary(texture_summary);
-                }
+                    .compact();
                 if texture_modified {
                     texture_section = texture_section.trailing(reset_section_btn(
                         "reset-texture-section",

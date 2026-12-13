@@ -28,7 +28,6 @@ import {
   borderSupportsWidth,
   BW_FILTER_OPTIONS,
   findStockTile,
-  formatParam,
   FRAME_OPTIONS,
   getActiveFilmKind,
   isMacPlatform,
@@ -143,8 +142,6 @@ export const InspectorPane = memo(function InspectorPane({
   onUnlockPaper,
   tab: controlledTab,
   onTabChange,
-  textureOpen: controlledTextureOpen,
-  onToggleTexture,
   tabScrollTopsRef: externalScrollTopsRef,
   onPreviewParam,
   onCommitParam,
@@ -189,8 +186,6 @@ export const InspectorPane = memo(function InspectorPane({
   onUnlockPaper?: () => void;
   tab?: InspectorTab;
   onTabChange?: (next: InspectorTab) => void;
-  textureOpen?: boolean;
-  onToggleTexture?: () => void;
   tabScrollTopsRef?: MutableRefObject<Record<InspectorTab, number>>;
   onPreviewParam: (path: NumericParamPath, value: number) => void;
   onCommitParam: (path: NumericParamPath, value: number) => void;
@@ -230,7 +225,6 @@ export const InspectorPane = memo(function InspectorPane({
   const disabled = !hasPhoto || !state || !specs;
 
   const [internalTab, setInternalTab] = useState<InspectorTab>('adjust');
-  const [internalTextureOpen, setInternalTextureOpen] = useState(false);
   const tab = controlledTab ?? internalTab;
   const setTab = useCallback(
     (next: InspectorTab) => {
@@ -239,11 +233,6 @@ export const InspectorPane = memo(function InspectorPane({
     },
     [onTabChange],
   );
-  const textureOpen = controlledTextureOpen ?? internalTextureOpen;
-  const toggleTextureOpen = useCallback(() => {
-    if (onToggleTexture) onToggleTexture();
-    else setInternalTextureOpen((v) => !v);
-  }, [onToggleTexture]);
 
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
   const internalScrollTopRef = useRef<Record<InspectorTab, number>>({
@@ -455,16 +444,6 @@ export const InspectorPane = memo(function InspectorPane({
     ? t('inspector.exposure_section')
     : t('inspector.exposure_wb_section');
   const toneSectionTitle = isBw ? t('inspector.bw_tone_section') : t('inspector.tone_section');
-
-  const textureSummary = useMemo(() => {
-    const halText = specs
-      ? formatParam(specs.halation, state?.film.halation ?? specs.halation.default)
-      : '25';
-    const grainText = specs
-      ? formatParam(specs.grain, state?.film.grain ?? specs.grain.default)
-      : '1.00';
-    return `${activeFrameMeta.shortLabel(t)} · ${t('inspector.halation')} ${halText} · ${t('inspector.grain')} ${grainText}`;
-  }, [activeFrameMeta, specs, state?.film.halation, state?.film.grain, t]);
 
   const tabItems = useMemo(
     () =>
@@ -1037,16 +1016,11 @@ export const InspectorPane = memo(function InspectorPane({
               )}
             </PanelSection>
 
-            {/* 3. 胶片质感（默认收起，标题行显示画幅 / 光晕 / 颗粒摘要） */}
+            {/* 3. 胶片质感（画幅、光晕、颗粒，直接常驻展开） */}
             <PanelSection
               title={t('inspector.film_texture_section')}
               divided
               compact
-              collapsible
-              open={textureOpen}
-              onToggle={toggleTextureOpen}
-              modifiedDot={!textureOpen && textureModified}
-              summary={!textureOpen ? textureSummary : undefined}
               trailing={textureModified ? renderSectionResetBtn(onResetTextureSection) : undefined}
             >
               <SwitchRow<EditState['film']['frame']>

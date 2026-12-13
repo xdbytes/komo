@@ -172,9 +172,8 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => settings.sidebarVisible);
   const [filmstripOpen, setFilmstripOpen] = useState(() => settings.filmstripVisible);
   const [inspectorOpen, setInspectorOpen] = useState(() => settings.inspectorVisible);
-  // 右侧参数工坊持久化工作状态（提升至 App，确保 Shift+Tab 隐藏或裁剪模式退出后完整恢复页签、质感展开态与滚动位置，UX-09）
+  // 右侧参数工坊持久化工作状态（提升至 App，确保 Shift+Tab 隐藏或裁剪模式退出后完整恢复页签与滚动位置，UX-09）
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('adjust');
-  const [inspectorTextureOpen, setInspectorTextureOpen] = useState(false);
   const inspectorScrollTopsRef = useRef<Record<InspectorTab, number>>({
     adjust: 0,
     curve: 0,
@@ -2755,8 +2754,6 @@ export function App() {
                 onUnlockPaper={() => void handleUnlockPaper()}
                 tab={inspectorTab}
                 onTabChange={setInspectorTab}
-                textureOpen={inspectorTextureOpen}
-                onToggleTexture={() => setInspectorTextureOpen((v) => !v)}
                 tabScrollTopsRef={inspectorScrollTopsRef}
                 onPreviewParam={handlePreviewParam}
                 onCommitParam={handleCommitParam}
