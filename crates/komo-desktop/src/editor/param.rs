@@ -51,8 +51,8 @@ pub enum ParamLayout {
     Inline,
 }
 
-/// 横向对齐模式下的固定列宽，确保整列标签起点、轨道端点与数值框右脊线像素级对齐。
-const INLINE_LABEL_WIDTH_PX: f32 = 74.0;
+/// 横向对齐模式下的固定列宽，确保整列标签起点、轨道端点与数值框右脊线像素级对齐（兼顾德/俄/西长标签）。
+const INLINE_LABEL_WIDTH_PX: f32 = 80.0;
 const INLINE_COL_GAP_PX: f32 = 6.0;
 const INLINE_VALUE_WIDTH_PX: f32 = 56.0;
 

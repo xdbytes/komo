@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MutableRefObject } from 'react';
 import {
   Check,
   ClipboardPaste,
@@ -140,6 +141,11 @@ export const InspectorPane = memo(function InspectorPane({
   hasPhoto,
   paperLocked = false,
   onUnlockPaper,
+  tab: controlledTab,
+  onTabChange,
+  textureOpen: controlledTextureOpen,
+  onToggleTexture,
+  tabScrollTopsRef: externalScrollTopsRef,
   onPreviewParam,
   onCommitParam,
   onPreviewCurve,
@@ -181,6 +187,11 @@ export const InspectorPane = memo(function InspectorPane({
   hasPhoto: boolean;
   paperLocked?: boolean;
   onUnlockPaper?: () => void;
+  tab?: InspectorTab;
+  onTabChange?: (next: InspectorTab) => void;
+  textureOpen?: boolean;
+  onToggleTexture?: () => void;
+  tabScrollTopsRef?: MutableRefObject<Record<InspectorTab, number>>;
   onPreviewParam: (path: NumericParamPath, value: number) => void;
   onCommitParam: (path: NumericParamPath, value: number) => void;
   onPreviewCurve: (curve: ToneCurve) => void;
@@ -218,15 +229,30 @@ export const InspectorPane = memo(function InspectorPane({
   const isMac = isMacPlatform();
   const disabled = !hasPhoto || !state || !specs;
 
-  const [tab, setTab] = useState<InspectorTab>('adjust');
-  const [textureOpen, setTextureOpen] = useState(false);
+  const [internalTab, setInternalTab] = useState<InspectorTab>('adjust');
+  const [internalTextureOpen, setInternalTextureOpen] = useState(false);
+  const tab = controlledTab ?? internalTab;
+  const setTab = useCallback(
+    (next: InspectorTab) => {
+      if (onTabChange) onTabChange(next);
+      else setInternalTab(next);
+    },
+    [onTabChange],
+  );
+  const textureOpen = controlledTextureOpen ?? internalTextureOpen;
+  const toggleTextureOpen = useCallback(() => {
+    if (onToggleTexture) onToggleTexture();
+    else setInternalTextureOpen((v) => !v);
+  }, [onToggleTexture]);
+
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
-  const tabScrollTopRef = useRef<Record<InspectorTab, number>>({
+  const internalScrollTopRef = useRef<Record<InspectorTab, number>>({
     adjust: 0,
     curve: 0,
     print: 0,
     border: 0,
   });
+  const tabScrollTopRef = externalScrollTopsRef ?? internalScrollTopRef;
 
   const filmKind = state ? getActiveFilmKind(gallery, state.film.stock) : 'negative';
   const isReversal = filmKind === 'reversal';
@@ -238,7 +264,7 @@ export const InspectorPane = memo(function InspectorPane({
     if (isReversal && tab === 'print') {
       setTab('adjust');
     }
-  }, [isReversal, tab]);
+  }, [isReversal, tab, setTab]);
 
   const activeTab: InspectorTab = isReversal && tab === 'print' ? 'adjust' : tab;
 
@@ -1018,7 +1044,7 @@ export const InspectorPane = memo(function InspectorPane({
               compact
               collapsible
               open={textureOpen}
-              onToggle={() => setTextureOpen((v) => !v)}
+              onToggle={toggleTextureOpen}
               modifiedDot={!textureOpen && textureModified}
               summary={!textureOpen ? textureSummary : undefined}
               trailing={textureModified ? renderSectionResetBtn(onResetTextureSection) : undefined}

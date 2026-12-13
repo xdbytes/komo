@@ -175,7 +175,7 @@ export const ParamControl = memo(function ParamControl({
               e.preventDefault();
               handleReset();
             }}
-            className="flex w-[74px] min-w-0 shrink-0 items-center gap-1 cursor-default"
+            className="flex w-[80px] min-w-0 shrink-0 items-center gap-1 cursor-default"
           >
             {dotClass && (
               <span
@@ -200,7 +200,7 @@ export const ParamControl = memo(function ParamControl({
         </div>
         {hints && (
           <div
-            className={`-mt-[2.5px] flex w-full justify-between pl-[80px] pr-[62px] text-[9px] leading-[1.15] text-studio-tertiary ${
+            className={`-mt-[2.5px] flex w-full justify-between pl-[86px] pr-[62px] text-[9px] leading-[1.15] text-studio-tertiary ${
               disabled ? 'opacity-45' : ''
             }`}
           >

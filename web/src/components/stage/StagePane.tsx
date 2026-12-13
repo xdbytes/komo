@@ -182,10 +182,22 @@ export function StagePane({
   const [isDragging, setIsDragging] = useState(false);
   const [photoInfoOpen, setPhotoInfoOpen] = useState(false);
 
-  // 切图或进入裁剪模式时自动收起照片信息浮层，避免遮挡画面
+  // 切图或进入裁剪模式时自动收起照片信息浮层，避免遮挡画面；按 Esc 也可关闭浮层
   useEffect(() => {
     setPhotoInfoOpen(false);
   }, [photoName, cropMode, hasPhoto]);
+
+  useEffect(() => {
+    if (!photoInfoOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setPhotoInfoOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [photoInfoOpen]);
 
   // 打开中 / 内嵌预览等真 RAW 时的左下角提示：超过 OPENING_HUD_DELAY_MS 还没好才显示（出错提示不延迟）
   const isWaitingPhoto = isOpening || Boolean(photoMeta?.isEmbeddedPreview);
@@ -533,8 +545,11 @@ export function StagePane({
   const kZoomFit = isMac ? '⌘0' : 'Ctrl+0';
   const kZoom100 = isMac ? '⌘1' : 'Ctrl+1';
 
+  const compactHeader = stageBox.w > 0 && stageBox.w < 460;
+  const ultraCompactHeader = stageBox.w > 0 && stageBox.w < 300;
+
   const fitLabel =
-    zoomMode === 'fit' && fitZoomPct !== null
+    !ultraCompactHeader && zoomMode === 'fit' && fitZoomPct !== null
       ? `${t('command.zoom_fit_short')} ${fitZoomPct}%`
       : t('command.zoom_fit_short');
 
@@ -546,18 +561,30 @@ export function StagePane({
   return (
     <main className="instrument-panel relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {/* 36 px 面板页头 + 底部 CNC 刻槽双线分隔（UX-09：左区精简为文件名 + 按需信息按钮 + 必要状态；右区专注衬底、缩放、裁剪与原图对比） */}
-      <div className="instrument-header flex h-pane-header w-full shrink-0 items-center justify-between gap-2 rounded-t-pane-inner px-3">
+      <div
+        className={`instrument-header flex h-pane-header w-full shrink-0 items-center justify-between rounded-t-pane-inner ${
+          ultraCompactHeader ? 'gap-1 px-2' : 'gap-2 px-3'
+        }`}
+      >
         {/* 左侧：光圈图标 + 文件名 + 按需照片信息 / EXIF 开关 + 必要提醒微标 */}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-          <Aperture className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
-          <span
-            title={hasPhoto ? photoName : undefined}
-            className="min-w-0 max-w-[220px] truncate text-xs font-semibold text-studio-fg"
-          >
-            {hasPhoto ? photoName : t('command.preview')}
-          </span>
+        <div
+          className={`flex min-w-0 items-center gap-1.5 overflow-hidden ${
+            ultraCompactHeader ? 'shrink' : 'flex-1'
+          }`}
+        >
+          {!ultraCompactHeader && (
+            <Aperture className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
+          )}
+          {!ultraCompactHeader && (
+            <span
+              title={hasPhoto ? photoName : undefined}
+              className="min-w-0 max-w-[220px] truncate text-xs font-semibold text-studio-fg"
+            >
+              {hasPhoto ? photoName : t('command.preview')}
+            </span>
+          )}
 
-          {photoMeta && !cropMode && (
+          {photoMeta && !cropMode && !ultraCompactHeader && (
             <StudioButton
               onClick={() => setPhotoInfoOpen((v) => !v)}
               title={t('editor.photo_info_tooltip')}
@@ -571,7 +598,7 @@ export function StagePane({
             </StudioButton>
           )}
 
-          {photoMeta && (
+          {photoMeta && !ultraCompactHeader && (
             <>
               {photoMeta.is8bit && !photoMeta.isEmbeddedPreview && (
                 <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg xl:inline-flex">
@@ -603,9 +630,11 @@ export function StagePane({
           )}
         </div>
 
-        {/* 右侧：裁剪模式下为复位/取消/确认；常规模式下专注衬底 + 缩放 + 裁剪 + 原图对比 */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          {hasPhoto && cropMode && (
+        {/* 右侧：裁剪模式下为复位/取消/确认（极窄视口交由右侧裁剪面板固定底栏承载，避免重复裁切）；常规模式下专注衬底 + 缩放 + 裁剪 + 原图对比 */}
+        <div
+          className={`flex shrink-0 items-center ${ultraCompactHeader ? 'w-full justify-between gap-1' : 'gap-1.5'}`}
+        >
+          {hasPhoto && cropMode && !ultraCompactHeader && (
             <>
               <StudioButton
                 onClick={onResetCrop}
@@ -614,7 +643,7 @@ export function StagePane({
                 className="h-[24px] px-2 text-xs"
               >
                 <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>{t('crop.reset')}</span>
+                {!compactHeader && <span>{t('crop.reset')}</span>}
               </StudioButton>
               <StudioButton
                 variant="outline"
@@ -636,6 +665,12 @@ export function StagePane({
             </>
           )}
 
+          {hasPhoto && cropMode && ultraCompactHeader && (
+            <span className="truncate text-xs font-semibold text-studio-fg">
+              {t('crop.panel_title')}
+            </span>
+          )}
+
           {hasPhoto && !cropMode && (
             <>
               <StudioButton
@@ -647,7 +682,7 @@ export function StagePane({
               </StudioButton>
 
               {/* 自由倍率读数（捏合 / Ctrl+滚轮缩放后） */}
-              {zoomMode === 'custom' && customPct !== null && (
+              {!ultraCompactHeader && zoomMode === 'custom' && customPct !== null && (
                 <span className="font-mono-nums min-w-[36px] text-right text-[11px] text-studio-muted">
                   {customPct}%
                 </span>
@@ -659,7 +694,9 @@ export function StagePane({
                   type="button"
                   onClick={() => onSetZoomMode('fit')}
                   title={`${t('command.zoom_fit')} (${kZoomFit})`}
-                  className={`font-mono-nums rounded-segment border px-1.5 py-[1px] text-[11px] leading-[15px] transition-colors cursor-pointer ${
+                  className={`font-mono-nums rounded-segment border py-[1px] leading-[15px] transition-colors cursor-pointer ${
+                    ultraCompactHeader ? 'px-1 text-[10px]' : 'px-1.5 text-[11px]'
+                  } ${
                     zoomMode === 'fit'
                       ? 'instrument-keycap-active text-studio-fg font-semibold'
                       : 'border-transparent text-studio-muted hover:text-studio-fg'
@@ -671,7 +708,9 @@ export function StagePane({
                   type="button"
                   onClick={() => onSetZoomMode('actual')}
                   title={`${t('command.zoom_toggle_tooltip')} (${kZoom100})`}
-                  className={`font-mono-nums rounded-segment border px-1.5 py-[1px] text-[11px] leading-[15px] transition-colors cursor-pointer ${
+                  className={`font-mono-nums rounded-segment border py-[1px] leading-[15px] transition-colors cursor-pointer ${
+                    ultraCompactHeader ? 'px-1 text-[10px]' : 'px-1.5 text-[11px]'
+                  } ${
                     zoomMode === 'actual'
                       ? 'instrument-keycap-active text-studio-fg font-semibold'
                       : 'border-transparent text-studio-muted hover:text-studio-fg'
@@ -686,14 +725,17 @@ export function StagePane({
                 type="button"
                 onClick={onEnterCrop}
                 title={t('command.crop_tooltip')}
-                className={`inline-flex h-[24px] shrink-0 items-center gap-1 px-2 text-xs font-medium cursor-pointer select-none ${
+                aria-label={t('command.crop')}
+                className={`inline-flex h-[24px] shrink-0 items-center gap-1 text-xs font-medium cursor-pointer select-none ${
+                  compactHeader ? 'px-1.5' : 'px-2'
+                } ${
                   isCropped
                     ? 'instrument-keycap-active !rounded-control text-studio-fg'
                     : 'instrument-keycap text-studio-muted hover:text-studio-fg'
                 }`}
               >
                 <Crop className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>{t('command.crop')}</span>
+                {!compactHeader && <span>{t('command.crop')}</span>}
                 {isCropped && (
                   <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
                 )}
@@ -703,6 +745,7 @@ export function StagePane({
               <button
                 type="button"
                 title={t('command.compare_original_tooltip')}
+                aria-label={t('command.compare_original')}
                 onPointerDown={(e) => {
                   if (compareOriginalLocked) {
                     onUnlockCompareOriginal();
@@ -720,7 +763,9 @@ export function StagePane({
                 onLostPointerCapture={() => {
                   if (!compareOriginalLocked) onCompareOriginalChange(false);
                 }}
-                className={`inline-flex h-[24px] shrink-0 items-center gap-1 px-2 text-xs font-medium cursor-pointer select-none ${
+                className={`inline-flex h-[24px] shrink-0 items-center gap-1 text-xs font-medium cursor-pointer select-none ${
+                  compactHeader ? 'px-1.5' : 'px-2'
+                } ${
                   compareOriginal
                     ? 'instrument-keycap-active !rounded-control text-studio-fg'
                     : 'instrument-keycap text-studio-muted hover:text-studio-fg'
@@ -731,7 +776,7 @@ export function StagePane({
                 ) : (
                   <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
                 )}
-                <span>{t('command.compare_original')}</span>
+                {!compactHeader && <span>{t('command.compare_original')}</span>}
               </button>
             </>
           )}

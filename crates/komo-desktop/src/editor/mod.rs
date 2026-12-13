@@ -151,6 +151,15 @@ impl InspectorTab {
         }
         .into()
     }
+
+    /// 按当前胶片工艺解析有效工作页：彩色正片不支持印放，若此前停留在印放页则回到调整页（UX-09）。
+    fn resolve_for_stock(self, is_reversal: bool) -> Self {
+        if is_reversal && self == Self::Print {
+            Self::Adjust
+        } else {
+            self
+        }
+    }
 }
 
 /// 基准测试能拖的滑块（`--features bench`；拖哪个决定负片缓存和光晕低频图命中与否，D-21、D-43）。
@@ -1085,6 +1094,7 @@ impl Editor {
         self.preview.update(cx, |pane, cx| {
             pane.set_crop_mode(false, restored, backdrop, cx);
         });
+        self.focus_handle.focus(window, cx);
         cx.notify();
     }
 
@@ -1654,8 +1664,16 @@ impl Editor {
             }
             "y" if !event.is_held && !mods.shift => self.toggle_original_lock(cx),
             "z" if !event.is_held && !mods.shift => self.toggle_zoom(window, cx),
-            "left" if !mods.shift => self.prev_photo(window, cx),
-            "right" if !mods.shift => self.next_photo(window, cx),
+            "left" if !mods.shift => {
+                if !self.curve_panel.read(cx).is_dragging() {
+                    self.prev_photo(window, cx);
+                }
+            }
+            "right" if !mods.shift => {
+                if !self.curve_panel.read(cx).is_dragging() {
+                    self.next_photo(window, cx);
+                }
+            }
             "tab" => {
                 if mods.shift {
                     self.toggle_all_panels_shift_tab(window, cx);
@@ -1664,7 +1682,10 @@ impl Editor {
                 }
             }
             "escape" => {
-                if self.original_locked {
+                if self.photo_info_open {
+                    self.photo_info_open = false;
+                    cx.notify();
+                } else if self.original_locked {
                     self.toggle_original_lock(cx);
                 }
                 self.focus_handle.focus(window, cx);
@@ -2181,13 +2202,15 @@ impl Editor {
         (film, Some(paper))
     }
 
-    /// 随当前胶片类别（彩色负片 ↔ 彩色正片 ↔ 黑白负片）同步右栏曝光控件标签与曲线模式。
-    fn sync_stock_mode(&self, state: &EditState, cx: &mut Context<Self>) {
+    /// 随当前胶片类别（彩色负片 ↔ 彩色正片 ↔ 黑白负片）同步右栏曝光控件标签、曲线模式与可用工作页。
+    fn sync_stock_mode(&mut self, state: &EditState, cx: &mut Context<Self>) {
         let is_bw = self.is_bw_state(state);
+        let is_reversal = self.is_reversal_state(state);
+        self.inspector_tab = self.inspector_tab.resolve_for_stock(is_reversal);
         self.curve_panel.update(cx, |panel, cx| {
             panel.set_state(state.curve.clone(), is_bw, cx)
         });
-        let label: SharedString = if self.is_reversal_state(state) {
+        let label: SharedString = if is_reversal {
             t!("inspector.reversal_exposure")
         } else {
             t!("inspector.negative_exposure")
@@ -5083,11 +5106,7 @@ impl Editor {
 
         let is_reversal = self.active_is_reversal();
         let is_bw = self.active_is_bw();
-        let active_tab = if is_reversal && self.inspector_tab == InspectorTab::Print {
-            InspectorTab::Adjust
-        } else {
-            self.inspector_tab
-        };
+        let active_tab = self.inspector_tab.resolve_for_stock(is_reversal);
 
         // 固定四工作页标尺栏（调整 / 曲线 / 印放 / 边框）：非当前页存在修改时点亮正红微点；
         // 彩色正片下「印放」保留位置、置灰不可用并给出反转直扫说明。
@@ -7020,4 +7039,83 @@ fn file_name(path: &std::path::Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string())
+}
+
+#[cfg(test)]
+mod workspace_tests {
+    use super::{InspectorTab, param};
+    use komo_core::composition::{AspectPreset, Composition};
+    use komo_core::edit::{BorderStyle, EditState, PaperBorderTone};
+    use komo_core::film::{BwFilter, Frame, PrintSurface};
+    use komo_core::pipeline::Size;
+
+    #[test]
+    fn reversal_falls_back_from_print_tab_only() {
+        assert_eq!(
+            InspectorTab::Print.resolve_for_stock(true),
+            InspectorTab::Adjust
+        );
+        assert_eq!(
+            InspectorTab::Print.resolve_for_stock(false),
+            InspectorTab::Print
+        );
+        assert_eq!(
+            InspectorTab::Adjust.resolve_for_stock(true),
+            InspectorTab::Adjust
+        );
+        assert_eq!(
+            InspectorTab::Curve.resolve_for_stock(true),
+            InspectorTab::Curve
+        );
+        assert_eq!(
+            InspectorTab::Border.resolve_for_stock(true),
+            InspectorTab::Border
+        );
+    }
+
+    #[test]
+    fn style_paste_preserves_target_exposure_base_and_composition() {
+        let mut target = EditState::default();
+        target.film.exposure = 0.75;
+        target.film.base_exposure = -1.25;
+        let photo_size = Size::new(3000, 2000);
+        let ratio = AspectPreset::Ratio4x5.ratio_for(photo_size, true);
+        let mut comp = Composition::default().with_aspect(photo_size, ratio);
+        comp.rotate_clockwise();
+        comp.flip_horizontal();
+        comp.straighten_degrees = 2.5;
+        target.composition = comp;
+
+        let mut source = EditState::default();
+        source.film.stock = "kodak-gold-200".into();
+        source.film.exposure = -0.5;
+        source.film.base_exposure = 2.0;
+        source.film.temperature = 18.0;
+        source.film.frame = Frame::F6x7;
+        source.film.bw_filter = BwFilter::Orange;
+        source.tone.contrast = 20.0;
+        source.print.exposure = 0.4;
+        source.print.surface = PrintSurface::Matte;
+        source.border.style = BorderStyle::Paper;
+        source.border.paper_tone = PaperBorderTone::White;
+        source.border.width = 1.25;
+
+        let merged = target.apply_style(&source);
+        // 目标照片的负片曝光、自动测光基准与构图保持不变（UX-04 / D-37 / D-46）
+        assert!((merged.film.exposure - 0.75).abs() < 1e-9);
+        assert!((merged.film.base_exposure - (-1.25)).abs() < 1e-9);
+        assert_eq!(merged.composition, target.composition);
+        // 胶片风格、色温、影调、质感、印放与边框正常迁移
+        assert_eq!(merged.film.stock, "kodak-gold-200");
+        assert!((merged.film.temperature - 18.0).abs() < 1e-9);
+        assert_eq!(merged.film.frame, Frame::F6x7);
+        assert!((merged.tone.contrast - 20.0).abs() < 1e-9);
+        assert!((merged.print.exposure - 0.4).abs() < 1e-9);
+        assert_eq!(merged.print.surface, PrintSurface::Matte);
+        assert_eq!(merged.border.style, BorderStyle::Paper);
+        assert_eq!(merged.border.paper_tone, PaperBorderTone::White);
+        // 默认常量一致性校验
+        assert_eq!(param::HALATION.default, 25.0);
+        assert_eq!(param::GRAIN.default, 1.0);
+    }
 }

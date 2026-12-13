@@ -149,6 +149,11 @@ impl ToneCurvePanel {
         cx.notify();
     }
 
+    /// 当前是否正在拖动曲线控制点（供编辑器拦截方向键，避免调曲线期间误切照片）。
+    pub fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     fn effective_channel(&self) -> CurveChannel {
         if self.is_bw {
             CurveChannel::Rgb

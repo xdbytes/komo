@@ -53,7 +53,7 @@ import { FilmPane } from './components/film/FilmPane';
 import { FilmstripPane } from './components/filmstrip/FilmstripPane';
 import type { FilmstripEntry } from './components/filmstrip/FilmstripPane';
 import { InspectorPane } from './components/inspector/InspectorPane';
-import type { NumericParamPath } from './components/inspector/InspectorPane';
+import type { InspectorTab, NumericParamPath } from './components/inspector/InspectorPane';
 import { StagePane } from './components/stage/StagePane';
 import {
   hasNavigatorGpu,
@@ -172,6 +172,15 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => settings.sidebarVisible);
   const [filmstripOpen, setFilmstripOpen] = useState(() => settings.filmstripVisible);
   const [inspectorOpen, setInspectorOpen] = useState(() => settings.inspectorVisible);
+  // 右侧参数工坊持久化工作状态（提升至 App，确保 Shift+Tab 隐藏或裁剪模式退出后完整恢复页签、质感展开态与滚动位置，UX-09）
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('adjust');
+  const [inspectorTextureOpen, setInspectorTextureOpen] = useState(false);
+  const inspectorScrollTopsRef = useRef<Record<InspectorTab, number>>({
+    adjust: 0,
+    curve: 0,
+    print: 0,
+    border: 0,
+  });
   const preZenPanelsRef = useRef<{ sidebar: boolean; filmstrip: boolean } | null>(null);
   const preShiftTabPanelsRef = useRef<{
     sidebar: boolean;
@@ -1570,6 +1579,9 @@ export function App() {
     setCropInfo(null);
     setCropFineGrid(false);
     if (sess.restoreInspectorClosed) setInspectorOpen(false);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     if (eng) {
       liveStateRef.current = sess.entryState;
       eng.transport.previewState(sess.entryState);
@@ -1588,6 +1600,9 @@ export function App() {
     setCropInfo(null);
     setCropFineGrid(false);
     if (sess.restoreInspectorClosed) setInspectorOpen(false);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     if (!eng) return;
 
     const finalState = sess.draft;
@@ -2114,8 +2129,16 @@ export function App() {
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
     };
 
-    const isSliderTarget = (el: EventTarget | null) =>
-      el instanceof HTMLElement && el.getAttribute('role') === 'slider';
+    const isArrowHandledByControl = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const role = el.getAttribute('role');
+      return (
+        role === 'slider' ||
+        role === 'radio' ||
+        role === 'tab' ||
+        el.tagName === 'CANVAS'
+      );
+    };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (exportDialogOpen || settingsDialogOpen || aboutDialogOpen) {
@@ -2218,13 +2241,13 @@ export function App() {
       }
 
       if (e.key === 'ArrowLeft' && !mod && !e.altKey && !e.shiftKey) {
-        if (isSliderTarget(e.target)) return;
+        if (isArrowHandledByControl(e.target)) return;
         e.preventDefault();
         navigateFilmstrip(-1);
         return;
       }
       if (e.key === 'ArrowRight' && !mod && !e.altKey && !e.shiftKey) {
-        if (isSliderTarget(e.target)) return;
+        if (isArrowHandledByControl(e.target)) return;
         e.preventDefault();
         navigateFilmstrip(1);
         return;
@@ -2602,6 +2625,11 @@ export function App() {
                 hasPhoto={Boolean(photoMeta)}
                 paperLocked={Boolean(history?.paperLocked)}
                 onUnlockPaper={() => void handleUnlockPaper()}
+                tab={inspectorTab}
+                onTabChange={setInspectorTab}
+                textureOpen={inspectorTextureOpen}
+                onToggleTexture={() => setInspectorTextureOpen((v) => !v)}
+                tabScrollTopsRef={inspectorScrollTopsRef}
                 onPreviewParam={handlePreviewParam}
                 onCommitParam={handleCommitParam}
                 onPreviewCurve={handlePreviewCurve}
