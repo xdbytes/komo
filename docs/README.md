@@ -11,9 +11,10 @@
 | **要做什么、不做什么、需求验收线** | [product/requirements.md](product/requirements.md) | 产品需求与验收基线（需求编号 `IN` / `SIM` / `UX` / `COL` / `OUT` / `PLT` / `PRV` / `WEB` / `PERF` / `QA`） |
 | **现在做到哪一步、接下来做什么** | [roadmap.md](roadmap.md) | 实现路线图：已完成里程碑总表 + 当前剩余待办（Web W5、M6 发版、移动端对接、远期按需池） |
 | **模块怎么分、数据怎么流、各端怎么对接** | [architecture.md](architecture.md) | 技术架构：7 个 Rust crate + `web/` + 移动私有仓边界 + 验证与依赖 |
-| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-46`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
+| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-47`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
+| **暗房工作台重构计划（已确认，待实施）** | [design/darkroom-workspace.md](design/darkroom-workspace.md) | UX-09 / D-47 双端四工作页、操作状态、五阶段交付与验收矩阵 |
 | **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 9 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
 | **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 23 份历史实测记录索引 |
 | **桌面端怎么打包、签名与发版** | [release.md](release.md) | macOS（`.dmg` 签名/公证）与 Windows（便携 `.zip`）打包脚本与 GitHub Actions 发布指南 |

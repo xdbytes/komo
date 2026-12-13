@@ -138,7 +138,9 @@ flowchart TB
 
 ### 编辑器与工业机械仪器风界面（`theme.rs`、`settings.rs`、`ui/`、`editor/`、`presets.rs`、`assets.rs`）
 
-详细视觉规范见 [docs/design/desktop-ui.md](design/desktop-ui.md)（D-44）：
+详细视觉规范见 [docs/design/desktop-ui.md](design/desktop-ui.md)（D-44）。以下为现行结构。
+
+> **已确认，待实施（UX-09 / D-47）**　[暗房工作台重构](design/darkroom-workspace.md)由桌面和 Web 各自的界面层管理工具页、折叠与滚动位置。切页不提交渲染请求，不写入 `EditState` 或撤销历史。裁剪沿用 EDIT-01 临时模式，退出时恢复原工作区。两端继续复用现有直方图数据、渲染与导出路径。
 
 - **双主题与不透明机身**：内置零饱和哑光金属双主题 **`Komo Instrument Titanium`（默认暗钛深色 `#1A1A1A`）** 与 **`Komo Instrument Silver`（银白浅色 `#E6E5E0`）**，支持跟随系统及顶栏一键快切；窗口使用 `WindowBackgroundAppearance::Opaque` 彻底消除壁纸透色与模糊合成开销；所有面板、凹槽、按键、分隔线复用 `ui/instrument.rs`（`InstrumentSurface`、`InstrumentTier`、`InstrumentStyleExt`、`InstrumentDivider`）；设置持久化至 `<用户目录>/settings.toml`（解析旧版时静默忽略已废弃的 `glass_transparency`）。
 - **一体式顶栏（`40 px`）+ 上三面板 + 底照片条（`6 px` 间距，`36 px` 页头）**：
