@@ -78,7 +78,7 @@ use export_dialog::{ExportDialogState, ensure_extension, suggested_filename};
 use filmstrip::{FilmstripThumb, RecentFiles, load_filmstrip_thumbnail};
 #[cfg(feature = "bench")]
 pub use param::slider_scalar;
-use param::{FilterAccent, ParamControl, ParamEvent, ParamSpec, STRAIGHTEN};
+use param::{FilterAccent, ParamControl, ParamEvent, ParamLayout, ParamSpec, STRAIGHTEN};
 use settings_page::{SettingsPage, SettingsPageEvent};
 use stock::{
     StockGallery, StockTile, render_stock_thumb, render_thumb_tile_canvas, tile_aspect,
@@ -126,6 +126,31 @@ enum StockFilter {
     Negative,
     Reversal,
     Bw,
+}
+
+/// 右侧参数工坊的四个固定工作页（UX-09 / D-47）。
+/// 切页仅更新界面状态，不触发渲染请求、不写入 `.komo`、不产生撤销记录。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum InspectorTab {
+    #[default]
+    Adjust = 0,
+    Curve = 1,
+    Print = 2,
+    Border = 3,
+}
+
+impl InspectorTab {
+    const ALL: [Self; 4] = [Self::Adjust, Self::Curve, Self::Print, Self::Border];
+
+    fn label(self) -> SharedString {
+        match self {
+            Self::Adjust => t!("inspector.page_adjust"),
+            Self::Curve => t!("inspector.page_curve"),
+            Self::Print => t!("inspector.page_print"),
+            Self::Border => t!("inspector.page_border"),
+        }
+        .into()
+    }
 }
 
 /// 基准测试能拖的滑块（`--features bench`；拖哪个决定负片缓存和光晕低频图命中与否，D-21、D-43）。
@@ -480,12 +505,11 @@ pub struct Editor {
     stock_filter: StockFilter,
     /// 上次渲染时当前胶片所属的标签：胶片类别变了（打开照片、撤销、粘贴参数）就跟着切过去。
     stock_filter_seen: Option<StockFilter>,
-    /// 右侧参数工坊五个分组的展开状态。
-    section_film_open: bool,
-    section_tone_open: bool,
-    section_curve_open: bool,
-    section_print_open: bool,
-    section_border_open: bool,
+    /// 右侧参数工坊当前固定工作页与四页独立滚动句柄（切页及裁剪返回时保持各自位置，UX-09）。
+    inspector_tab: InspectorTab,
+    inspector_scrolls: [ScrollHandle; 4],
+    /// 调整页「胶片质感」分组的展开状态（默认收起，标题行展示当前摘要）。
+    section_texture_open: bool,
     /// 底部纯粹横向照片条的滚动句柄、来源目录与条目数据。
     filmstrip_scroll: ScrollHandle,
     browser_dir: Option<PathBuf>,
@@ -566,6 +590,11 @@ impl Editor {
                         window,
                         cx,
                     );
+                    let layout = match param {
+                        Param::NegativeExposure | Param::PrintExposure => ParamLayout::FullWidth,
+                        _ => ParamLayout::Inline,
+                    };
+                    let ctrl = ctrl.with_layout(layout);
                     let ctrl = match param {
                         Param::Cyan => ctrl.with_accent(FilterAccent::Cyan),
                         Param::Magenta => ctrl.with_accent(FilterAccent::Magenta),
@@ -699,11 +728,9 @@ impl Editor {
             original_locked: false,
             stock_filter: StockFilter::Negative,
             stock_filter_seen: None,
-            section_film_open: true,
-            section_tone_open: true,
-            section_curve_open: true,
-            section_print_open: true,
-            section_border_open: true,
+            inspector_tab: InspectorTab::Adjust,
+            inspector_scrolls: std::array::from_fn(|_| ScrollHandle::new()),
+            section_texture_open: false,
             filmstrip_scroll: ScrollHandle::new(),
             browser_dir: None,
             browser_entries: Vec::new(),
@@ -753,6 +780,24 @@ impl Editor {
     #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn bench_slider_bounds(&self, target: BenchSlider, cx: &App) -> Option<Bounds<Pixels>> {
         self.control(target.param()).read(cx).slider_bounds()
+    }
+
+    /// 基准测试启动前切到目标滑块所在工作页并展开所需分组，确保可被合成鼠标拖动命中。
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn prepare_bench_target(&mut self, target: BenchSlider, cx: &mut Context<Self>) {
+        match target {
+            BenchSlider::PrintExposure => {
+                self.inspector_tab = InspectorTab::Print;
+            }
+            BenchSlider::Halation => {
+                self.inspector_tab = InspectorTab::Adjust;
+                self.section_texture_open = true;
+            }
+            BenchSlider::NegativeExposure | BenchSlider::Temperature | BenchSlider::Highlights => {
+                self.inspector_tab = InspectorTab::Adjust;
+            }
+        }
+        cx.notify();
     }
 
     /// 打开「关于 Komo」弹窗（SIM-06）。
@@ -2011,6 +2056,7 @@ impl Editor {
     }
 
     /// 当前胶片换了类别时，把分类标签切到它所在的那一栏；用户自己切去别的标签浏览不受影响。
+    /// 若切换为彩色正片且当前停留在印放页，自动回到调整页（保留原印放值，UX-09）。
     fn sync_stock_filter(&mut self) {
         let active = self.active_stock_filter();
         if active != self.stock_filter_seen {
@@ -2018,6 +2064,9 @@ impl Editor {
             if let Some(filter) = active {
                 self.stock_filter = filter;
             }
+        }
+        if self.active_is_reversal() && self.inspector_tab == InspectorTab::Print {
+            self.inspector_tab = InspectorTab::Adjust;
         }
     }
 
@@ -2431,21 +2480,46 @@ impl Editor {
         window.push_notification(Notification::info(t!("inspector.paper_unlocked_toast")), cx);
     }
 
-    fn film_section_modified(&self) -> bool {
+    fn exposure_wb_section_modified(&self) -> bool {
         let Some(doc) = &self.document else {
             return false;
         };
         let s = doc.state();
         let def = edit::Film::default();
         let is_bw = self.is_bw_state(s);
+        s.film.exposure.abs() > 1e-6
+            || if is_bw {
+                s.film.bw_filter != def.bw_filter
+            } else {
+                (s.film.temperature - def.temperature).abs() > 1e-6
+                    || (s.film.tint - def.tint).abs() > 1e-6
+            }
+    }
+
+    fn texture_section_modified(&self) -> bool {
+        let Some(doc) = &self.document else {
+            return false;
+        };
+        let s = doc.state();
+        let def = edit::Film::default();
         s.film.frame != def.frame
-            || s.film.exposure.abs() > 1e-6
             || (s.film.halation - def.halation).abs() > 1e-6
             || (s.film.grain - def.grain).abs() > 1e-6
-            || (is_bw && s.film.bw_filter != def.bw_filter)
-            || (!is_bw
-                && ((s.film.temperature - def.temperature).abs() > 1e-6
-                    || (s.film.tint - def.tint).abs() > 1e-6))
+    }
+
+    fn adjust_tab_modified(&self) -> bool {
+        self.exposure_wb_section_modified()
+            || self.tone_section_modified()
+            || self.texture_section_modified()
+    }
+
+    fn tab_modified(&self, tab: InspectorTab) -> bool {
+        match tab {
+            InspectorTab::Adjust => self.adjust_tab_modified(),
+            InspectorTab::Curve => self.curve_section_modified(),
+            InspectorTab::Print => self.print_section_modified(),
+            InspectorTab::Border => self.border_section_modified(),
+        }
     }
 
     fn tone_section_modified(&self) -> bool {
@@ -2506,23 +2580,33 @@ impl Editor {
             }
     }
 
-    fn reset_film_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn reset_exposure_wb_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(doc) = &self.document else {
             return;
         };
         let mut state = doc.state().clone();
         let def = edit::Film::default();
         let is_bw = self.is_bw_state(&state);
-        state.film.frame = def.frame;
         state.film.exposure = def.exposure;
-        state.film.halation = def.halation;
-        state.film.grain = def.grain;
         if is_bw {
             state.film.bw_filter = def.bw_filter;
         } else {
             state.film.temperature = def.temperature;
             state.film.tint = def.tint;
         }
+        self.show_values(&state, window, cx);
+        self.commit(state, window, cx);
+    }
+
+    fn reset_texture_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.document else {
+            return;
+        };
+        let mut state = doc.state().clone();
+        let def = edit::Film::default();
+        state.film.frame = def.frame;
+        state.film.halation = def.halation;
+        state.film.grain = def.grain;
         self.show_values(&state, window, cx);
         self.commit(state, window, cx);
     }
@@ -4622,13 +4706,15 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 右侧参数工坊面板：裁剪模式下切为精密「裁剪与构图」仪器面板，常态显示参数工坊。
+    /// 右侧参数工坊面板（UX-09 / D-47）：裁剪模式下临时切换为「裁剪与构图」仪器面板，
+    /// 常态下固定「调整 / 曲线 / 印放 / 边框」四页导航，调整与印放页顶部固定 66 px 实时直方图。
     fn render_inspector_pane(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.crop_session.is_some() {
             return self.render_crop_inspector_pane(cx);
         }
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
+        let fg = tokens.text_primary;
         let muted_fg = tokens.text_secondary;
 
         let header = PaneHeader::new(t!("inspector.tab_adjust")).trailing(
@@ -4681,18 +4767,117 @@ impl Editor {
 
         let is_reversal = self.active_is_reversal();
         let is_bw = self.active_is_bw();
-        let film_section_title = if is_reversal {
-            t!("inspector.reversal")
-        } else if is_bw {
-            t!("inspector.bw_negative_section")
+        let active_tab = if is_reversal && self.inspector_tab == InspectorTab::Print {
+            InspectorTab::Adjust
         } else {
-            t!("inspector.negative")
+            self.inspector_tab
         };
 
-        let film_modified = self.film_section_modified();
-        let tone_modified = self.tone_section_modified();
-        let curve_modified = self.curve_section_modified();
-        let print_modified = self.print_section_modified();
+        // 固定四工作页标尺栏（调整 / 曲线 / 印放 / 边框）：非当前页存在修改时点亮正红微点；
+        // 彩色正片下「印放」保留位置、置灰不可用并给出反转直扫说明。
+        let reversal_print_tip: SharedString = format!(
+            "{} — {}",
+            t!("inspector.direct_scan_badge"),
+            t!("inspector.reversal_print_notice")
+        )
+        .into();
+        let tab_modified_tip: SharedString = t!("inspector.tab_modified_tooltip").into();
+
+        let tab_bar = v_flex()
+            .flex_none()
+            .w_full()
+            .child(
+                h_flex()
+                    .w_full()
+                    .px_1p5()
+                    .h(px(28.0))
+                    .items_stretch()
+                    .children(InspectorTab::ALL.into_iter().enumerate().map(|(i, tab)| {
+                        let selected = active_tab == tab;
+                        let tab_disabled = is_reversal && tab == InspectorTab::Print;
+                        let show_mod_dot = !selected && !tab_disabled && self.tab_modified(tab);
+                        let tip = if tab_disabled {
+                            Some(reversal_print_tip.clone())
+                        } else if show_mod_dot {
+                            Some(tab_modified_tip.clone())
+                        } else {
+                            None
+                        };
+                        v_flex()
+                            .id(("inspector-tab", i))
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .justify_center()
+                            .px_0p5()
+                            .when(!tab_disabled, |el| el.cursor_pointer())
+                            .when(tab_disabled, |el| el.opacity(0.42))
+                            .when_some(tip, |el, tip| {
+                                el.tooltip(move |window, cx| {
+                                    Tooltip::new(tip.clone()).build(window, cx)
+                                })
+                            })
+                            .when(!tab_disabled, |el| {
+                                el.on_click(cx.listener(move |this, _, _, cx| {
+                                    if this.inspector_tab != tab {
+                                        this.inspector_tab = tab;
+                                        cx.notify();
+                                    }
+                                }))
+                            })
+                            .child(
+                                h_flex()
+                                    .min_w_0()
+                                    .max_w_full()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap_1()
+                                    .text_size(px(11.0))
+                                    .when(selected, |el| el.font_semibold().text_color(fg))
+                                    .when(!selected && !tab_disabled, |el| {
+                                        el.font_medium()
+                                            .text_color(if show_mod_dot { fg } else { muted_fg })
+                                            .hover(move |s| s.text_color(fg))
+                                    })
+                                    .when(tab_disabled, |el| {
+                                        el.font_medium().text_color(tokens.text_tertiary)
+                                    })
+                                    .child(div().min_w_0().truncate().child(tab.label()))
+                                    .when(show_mod_dot, |row| {
+                                        row.child(
+                                            div()
+                                                .flex_none()
+                                                .size(px(4.0))
+                                                .rounded_full()
+                                                .bg(tokens.accent_red),
+                                        )
+                                    }),
+                            )
+                            .when(selected, |el| {
+                                el.child(
+                                    div()
+                                        .absolute()
+                                        .bottom_0()
+                                        .left_1p5()
+                                        .right_1p5()
+                                        .h(px(2.0))
+                                        .rounded_t(px(1.0))
+                                        .bg(tokens.accent_red),
+                                )
+                            })
+                    })),
+            )
+            .child(InstrumentDivider::horizontal());
+
+        let show_fixed_histogram = matches!(active_tab, InspectorTab::Adjust | InspectorTab::Print);
+        let fixed_histogram = show_fixed_histogram.then(|| {
+            v_flex()
+                .flex_none()
+                .w_full()
+                .child(div().px_3().py_1p5().child(self.histogram.clone()))
+                .child(InstrumentDivider::horizontal())
+        });
 
         let reset_section_btn = |id: &'static str,
                                  handler: fn(&mut Self, &mut Window, &mut Context<Self>),
@@ -4707,215 +4892,215 @@ impl Editor {
                 .on_click(cx.listener(move |this, _, window, cx| handler(this, window, cx)))
         };
 
-        // 影调与色彩（D-43）：黑白负片只留高光、阴影，反差由印放节的反差号数承担，色彩两项隐藏（原值保留）。
-        let mut tone_section = PanelSection::new(t!("inspector.tone_section"))
-            .divided()
-            .collapsible(
-                "toggle-section-tone",
-                self.section_tone_open,
-                cx.listener(|this, _, _, cx| {
-                    this.section_tone_open = !this.section_tone_open;
-                    cx.notify();
-                }),
-            );
-        if tone_modified {
-            tone_section = tone_section.trailing(reset_section_btn(
-                "reset-tone-section",
-                Self::reset_tone_section,
-                cx,
-            ));
-        }
-        let tone_section = tone_section
-            .when(!is_bw, |section| {
-                section.child(self.control(Param::Contrast).clone())
-            })
-            .child(self.control(Param::Highlights).clone())
-            .child(self.control(Param::Shadows).clone())
-            .when(!is_bw, |section| {
-                section
-                    .child(self.control(Param::Saturation).clone())
-                    .child(self.control(Param::ColorDepth).clone())
-            });
-
-        // 四通道色调曲线（独立折叠分组，黑白负片仅作用于主曲线，规格第 27.4 节）。
-        let mut curve_section = PanelSection::new(t!("inspector.curve_section"))
-            .divided()
-            .collapsible(
-                "toggle-section-curve",
-                self.section_curve_open,
-                cx.listener(|this, _, _, cx| {
-                    this.section_curve_open = !this.section_curve_open;
-                    cx.notify();
-                }),
-            );
-        if curve_modified {
-            curve_section = curve_section.trailing(reset_section_btn(
-                "reset-curve-section",
-                Self::reset_curve_section,
-                cx,
-            ));
-        }
-        let curve_section = curve_section.child(self.curve_panel.clone());
-
-        let print_section = if is_reversal {
-            PanelSection::new(t!("inspector.print"))
-                .divided()
-                .collapsible(
-                    "toggle-section-print",
-                    self.section_print_open,
-                    cx.listener(|this, _, _, cx| {
-                        this.section_print_open = !this.section_print_open;
-                        cx.notify();
-                    }),
-                )
-                .trailing(
-                    InstrumentSurface::badge()
-                        .px_1p5()
-                        .py(px(1.0))
-                        .text_size(px(9.5))
-                        .text_color(muted_fg)
-                        .child(t!("inspector.direct_scan_badge")),
-                )
-                .child(
-                    InstrumentSurface::recessed()
-                        .px_2p5()
-                        .py_2()
-                        .text_xs()
-                        .line_height(relative(1.45))
-                        .text_color(muted_fg)
-                        .child(t!("inspector.reversal_print_notice")),
-                )
-        } else if is_bw {
-            // 黑白：纸面质感 + 印放曝光 + 反差号数，不显示青、品、黄滤色（原值保留，第 22.7 / 25.2 节）。
-            let mut section = PanelSection::new(t!("inspector.print"))
-                .divided()
-                .collapsible(
-                    "toggle-section-print",
-                    self.section_print_open,
-                    cx.listener(|this, _, _, cx| {
-                        this.section_print_open = !this.section_print_open;
-                        cx.notify();
-                    }),
-                );
-            if print_modified {
-                section = section.trailing(reset_section_btn(
-                    "reset-print-section",
-                    Self::reset_print_section,
-                    cx,
-                ));
-            }
-            section
-                .child(self.render_print_surface_row(cx))
-                .child(self.control(Param::PrintExposure).clone())
-                .child(self.control(Param::BwGrade).clone())
-        } else {
-            let is_direct_neg = self
-                .document
-                .as_ref()
-                .is_some_and(|doc| is_direct_scan_id(&doc.state().print.paper));
-            let supports_surface = self.active_supports_print_surface();
-            let mut section = PanelSection::new(t!("inspector.print"))
-                .divided()
-                .collapsible(
-                    "toggle-section-print",
-                    self.section_print_open,
-                    cx.listener(|this, _, _, cx| {
-                        this.section_print_open = !this.section_print_open;
-                        cx.notify();
-                    }),
-                );
-            if is_direct_neg || print_modified {
-                section = section.trailing(
-                    h_flex()
-                        .items_center()
-                        .gap_1()
-                        .when(print_modified, |row| {
-                            row.child(reset_section_btn(
-                                "reset-print-section",
-                                Self::reset_print_section,
-                                cx,
-                            ))
-                        })
-                        .when(is_direct_neg, |row| {
-                            row.child(
-                                InstrumentSurface::badge()
-                                    .px_1p5()
-                                    .py(px(1.0))
-                                    .text_size(px(9.5))
-                                    .text_color(muted_fg)
-                                    .child(t!("inspector.direct_neg_scan")),
-                            )
-                        }),
-                );
-            }
-            section
-                .when(supports_surface, |section| {
-                    section.child(self.render_print_surface_row(cx))
-                })
-                .child(self.control(Param::PrintExposure).clone())
-                .child(
-                    v_flex()
-                        .gap_2()
-                        .child(
-                            div()
-                                .mt_1()
-                                .text_xs()
-                                .font_medium()
-                                .text_color(muted_fg)
-                                .child(t!("inspector.filtration")),
-                        )
-                        .child(self.control(Param::Cyan).clone())
-                        .child(self.control(Param::Magenta).clone())
-                        .child(self.control(Param::Yellow).clone()),
-                )
-        };
-
-        let mut film_section = PanelSection::new(film_section_title).collapsible(
-            "toggle-section-film",
-            self.section_film_open,
-            cx.listener(|this, _, _, cx| {
-                this.section_film_open = !this.section_film_open;
-                cx.notify();
-            }),
-        );
-        if film_modified {
-            film_section = film_section.trailing(reset_section_btn(
-                "reset-film-section",
-                Self::reset_film_section,
-                cx,
-            ));
-        }
-
-        let body = v_flex()
-            .id("inspector-adjust")
+        let scroll_handle = &self.inspector_scrolls[active_tab as usize];
+        let mut body = v_flex()
+            .id(("inspector-tab-body", active_tab as usize))
             .flex_1()
             .min_h_0()
             .px_3()
             .pt_2()
-            .pb_3()
-            .gap_3()
-            .overflow_y_scrollbar()
-            .child(self.histogram.clone())
-            .child(
-                film_section
-                    .child(self.render_frame_row(cx))
+            .pb_2p5()
+            .when(active_tab == InspectorTab::Adjust, |el| el.gap_2())
+            .when(active_tab != InspectorTab::Adjust, |el| el.gap_3())
+            .track_scroll(scroll_handle)
+            .overflow_y_scrollbar();
+
+        match active_tab {
+            InspectorTab::Adjust => {
+                let exposure_wb_modified = self.exposure_wb_section_modified();
+                let tone_modified = self.tone_section_modified();
+                let texture_modified = self.texture_section_modified();
+
+                // 1. 曝光与白平衡（黑白负片为曝光与滤镜）
+                let exp_title = if is_bw {
+                    t!("inspector.exposure_section")
+                } else {
+                    t!("inspector.exposure_wb_section")
+                };
+                let mut exp_section = PanelSection::new(exp_title).compact();
+                if exposure_wb_modified {
+                    exp_section = exp_section.trailing(reset_section_btn(
+                        "reset-exposure-wb-section",
+                        Self::reset_exposure_wb_section,
+                        cx,
+                    ));
+                }
+                let exp_section = exp_section
+                    .child(self.control(Param::NegativeExposure).clone())
                     .when(is_bw, |section| {
                         section.child(self.render_lens_filter_row(cx))
                     })
-                    .child(self.control(Param::NegativeExposure).clone())
-                    // 黑白负片没有色温、色调（原值保留，切回彩色无损恢复，D-43 第 7 条）。
                     .when(!is_bw, |section| {
                         section
                             .child(self.control(Param::Temperature).clone())
                             .child(self.control(Param::Tint).clone())
+                    });
+
+                // 2. 影调与色彩（黑白负片仅保留高光与阴影，反差由印放页号数承担）
+                let tone_title = if is_bw {
+                    t!("inspector.bw_tone_section")
+                } else {
+                    t!("inspector.tone_section")
+                };
+                let mut tone_section = PanelSection::new(tone_title).divided().compact();
+                if tone_modified {
+                    tone_section = tone_section.trailing(reset_section_btn(
+                        "reset-tone-section",
+                        Self::reset_tone_section,
+                        cx,
+                    ));
+                }
+                let tone_section = tone_section
+                    .when(!is_bw, |section| {
+                        section.child(self.control(Param::Contrast).clone())
                     })
+                    .child(self.control(Param::Highlights).clone())
+                    .child(self.control(Param::Shadows).clone())
+                    .when(!is_bw, |section| {
+                        section
+                            .child(self.control(Param::Saturation).clone())
+                            .child(self.control(Param::ColorDepth).clone())
+                    });
+
+                // 3. 胶片质感（默认折叠，标题行实时展示当前画幅、光晕与颗粒摘要）
+                let (frame_short, hal_text, grain_text) = match &self.document {
+                    Some(doc) => {
+                        let s = doc.state();
+                        (
+                            frame_text(s.film.frame).0,
+                            param::HALATION.format(s.film.halation),
+                            param::GRAIN.format(s.film.grain),
+                        )
+                    }
+                    None => (
+                        frame_text(Frame::default()).0,
+                        param::HALATION.format(param::HALATION.default),
+                        param::GRAIN.format(param::GRAIN.default),
+                    ),
+                };
+                let texture_summary = format!(
+                    "{frame_short} · {} {hal_text} · {} {grain_text}",
+                    t!("inspector.halation"),
+                    t!("inspector.grain"),
+                );
+
+                let mut texture_section = PanelSection::new(t!("inspector.film_texture_section"))
+                    .divided()
+                    .compact()
+                    .modified_dot(!self.section_texture_open && texture_modified)
+                    .collapsible(
+                        "toggle-section-texture",
+                        self.section_texture_open,
+                        cx.listener(|this, _, _, cx| {
+                            this.section_texture_open = !this.section_texture_open;
+                            cx.notify();
+                        }),
+                    );
+                if !self.section_texture_open {
+                    texture_section = texture_section.summary(texture_summary);
+                }
+                if texture_modified {
+                    texture_section = texture_section.trailing(reset_section_btn(
+                        "reset-texture-section",
+                        Self::reset_texture_section,
+                        cx,
+                    ));
+                }
+                let texture_section = texture_section
+                    .child(self.render_frame_row(cx))
                     .child(self.control(Param::Halation).clone())
-                    .child(self.control(Param::Grain).clone()),
-            )
-            .child(tone_section)
-            .child(curve_section)
-            .child(self.render_border_section(cx))
-            .child(print_section);
+                    .child(self.control(Param::Grain).clone());
+
+                body = body
+                    .child(exp_section)
+                    .child(tone_section)
+                    .child(texture_section);
+            }
+            InspectorTab::Curve => {
+                let curve_modified = self.curve_section_modified();
+                let mut curve_section = PanelSection::new(t!("inspector.curve_section"));
+                if curve_modified {
+                    curve_section = curve_section.trailing(reset_section_btn(
+                        "reset-curve-section",
+                        Self::reset_curve_section,
+                        cx,
+                    ));
+                }
+                body = body.child(curve_section.child(self.curve_panel.clone()));
+            }
+            InspectorTab::Print => {
+                let print_modified = self.print_section_modified();
+                let print_section = if is_bw {
+                    let mut section = PanelSection::new(t!("inspector.print"));
+                    if print_modified {
+                        section = section.trailing(reset_section_btn(
+                            "reset-print-section",
+                            Self::reset_print_section,
+                            cx,
+                        ));
+                    }
+                    section
+                        .child(self.render_print_surface_row(cx))
+                        .child(self.control(Param::PrintExposure).clone())
+                        .child(self.control(Param::BwGrade).clone())
+                } else {
+                    let is_direct_neg = self
+                        .document
+                        .as_ref()
+                        .is_some_and(|doc| is_direct_scan_id(&doc.state().print.paper));
+                    let supports_surface = self.active_supports_print_surface();
+                    let mut section = PanelSection::new(t!("inspector.print"));
+                    if is_direct_neg || print_modified {
+                        section = section.trailing(
+                            h_flex()
+                                .items_center()
+                                .gap_1()
+                                .when(print_modified, |row| {
+                                    row.child(reset_section_btn(
+                                        "reset-print-section",
+                                        Self::reset_print_section,
+                                        cx,
+                                    ))
+                                })
+                                .when(is_direct_neg, |row| {
+                                    row.child(
+                                        InstrumentSurface::badge()
+                                            .px_1p5()
+                                            .py(px(1.0))
+                                            .text_size(px(9.5))
+                                            .text_color(muted_fg)
+                                            .child(t!("inspector.direct_neg_scan")),
+                                    )
+                                }),
+                        );
+                    }
+                    section
+                        .when(supports_surface, |section| {
+                            section.child(self.render_print_surface_row(cx))
+                        })
+                        .child(self.control(Param::PrintExposure).clone())
+                        .child(
+                            v_flex()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .mt_0p5()
+                                        .text_xs()
+                                        .font_medium()
+                                        .text_color(muted_fg)
+                                        .child(t!("inspector.filtration")),
+                                )
+                                .child(self.control(Param::Cyan).clone())
+                                .child(self.control(Param::Magenta).clone())
+                                .child(self.control(Param::Yellow).clone()),
+                        )
+                };
+                body = body.child(print_section);
+            }
+            InspectorTab::Border => {
+                body = body.child(self.render_border_section(cx));
+            }
+        }
 
         InstrumentSurface::panel()
             .flex()
@@ -4925,6 +5110,8 @@ impl Editor {
             .min_h_0()
             .overflow_hidden()
             .child(header)
+            .child(tab_bar)
+            .children(fixed_histogram)
             .child(body)
             .into_any_element()
     }
@@ -5572,16 +5759,7 @@ impl Editor {
             cx,
         );
 
-        let mut section = PanelSection::new(t!("inspector.border"))
-            .divided()
-            .collapsible(
-                "toggle-section-border",
-                self.section_border_open,
-                cx.listener(|this, _, _, cx| {
-                    this.section_border_open = !this.section_border_open;
-                    cx.notify();
-                }),
-            );
+        let mut section = PanelSection::new(t!("inspector.border"));
         if self.border_section_modified() {
             section = section.trailing(
                 Button::new("reset-border-section")

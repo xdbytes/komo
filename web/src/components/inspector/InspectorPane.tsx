@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ClipboardPaste,
@@ -25,6 +25,7 @@ import {
   BORDER_STYLE_OPTIONS,
   borderSupportsWidth,
   BW_FILTER_OPTIONS,
+  formatParam,
   FRAME_OPTIONS,
   getActiveFilmKind,
   isDirectScanId,
@@ -112,6 +113,8 @@ function SwitchRow<T extends string>({
   );
 }
 
+export type InspectorTab = 'adjust' | 'curve' | 'print' | 'border';
+
 export type NumericParamPath =
   | 'film.exposure'
   | 'film.temperature'
@@ -150,8 +153,9 @@ export const InspectorPane = memo(function InspectorPane({
   onCopySettings,
   onPasteSettings,
   onResetAll,
-  onResetFilmSection,
+  onResetExposureWbSection,
   onResetToneSection,
+  onResetTextureSection,
   onResetCurveSection,
   onResetPrintSection,
   onResetBorderSection,
@@ -188,8 +192,9 @@ export const InspectorPane = memo(function InspectorPane({
   onCopySettings: () => void;
   onPasteSettings: () => void;
   onResetAll: () => void;
-  onResetFilmSection: () => void;
+  onResetExposureWbSection: () => void;
   onResetToneSection: () => void;
+  onResetTextureSection: () => void;
   onResetCurveSection: () => void;
   onResetPrintSection: () => void;
   onResetBorderSection: () => void;
@@ -211,11 +216,15 @@ export const InspectorPane = memo(function InspectorPane({
   const isMac = isMacPlatform();
   const disabled = !hasPhoto || !state || !specs;
 
-  const [filmOpen, setFilmOpen] = useState(true);
-  const [toneOpen, setToneOpen] = useState(true);
-  const [curveOpen, setCurveOpen] = useState(true);
-  const [printOpen, setPrintOpen] = useState(true);
-  const [borderOpen, setBorderOpen] = useState(true);
+  const [tab, setTab] = useState<InspectorTab>('adjust');
+  const [textureOpen, setTextureOpen] = useState(false);
+  const scrollBodyRef = useRef<HTMLDivElement | null>(null);
+  const tabScrollTopRef = useRef<Record<InspectorTab, number>>({
+    adjust: 0,
+    curve: 0,
+    print: 0,
+    border: 0,
+  });
 
   const filmKind = state ? getActiveFilmKind(gallery, state.film.stock) : 'negative';
   const isReversal = filmKind === 'reversal';
@@ -223,18 +232,33 @@ export const InspectorPane = memo(function InspectorPane({
   const isDirectNeg = Boolean(state && isDirectScanId(state.print.paper));
   const showSurface = Boolean(state && supportsPrintSurface(gallery, state));
 
-  const filmModified = Boolean(
+  // 彩色正片不支持印放：若此前在印放页，自动回到调整页（保留原印放值，UX-09）。
+  useEffect(() => {
+    if (isReversal && tab === 'print') {
+      setTab('adjust');
+    }
+  }, [isReversal, tab]);
+
+  const activeTab: InspectorTab = isReversal && tab === 'print' ? 'adjust' : tab;
+
+  // 切页或退出裁剪模式后恢复该工作页的滚动位置（内容缩短时浏览器自动夹回有效范围）。
+  useLayoutEffect(() => {
+    if (cropMode) return;
+    const el = scrollBodyRef.current;
+    if (el) {
+      el.scrollTop = tabScrollTopRef.current[activeTab] ?? 0;
+    }
+  }, [activeTab, cropMode]);
+
+  const exposureWbModified = Boolean(
     !disabled &&
       state &&
       specs &&
-      (state.film.frame !== '135' ||
-        Math.abs(state.film.exposure - specs.negativeExposure.default) > 1e-6 ||
-        Math.abs(state.film.halation - specs.halation.default) > 1e-6 ||
-        Math.abs(state.film.grain - specs.grain.default) > 1e-6 ||
-        (isBw && state.film.bw_filter !== 'none') ||
-        (!isBw &&
-          (Math.abs(state.film.temperature - specs.wb.default) > 1e-6 ||
-            Math.abs(state.film.tint - specs.wb.default) > 1e-6))),
+      (Math.abs(state.film.exposure - specs.negativeExposure.default) > 1e-6 ||
+        (isBw
+          ? state.film.bw_filter !== 'none'
+          : Math.abs(state.film.temperature - specs.wb.default) > 1e-6 ||
+            Math.abs(state.film.tint - specs.wb.default) > 1e-6)),
   );
   const toneModified = Boolean(
     !disabled &&
@@ -246,6 +270,15 @@ export const InspectorPane = memo(function InspectorPane({
             Math.abs(state.tone.saturation) > 1e-6 ||
             Math.abs(state.tone.color_depth) > 1e-6))),
   );
+  const textureModified = Boolean(
+    !disabled &&
+      state &&
+      specs &&
+      (state.film.frame !== '135' ||
+        Math.abs(state.film.halation - specs.halation.default) > 1e-6 ||
+        Math.abs(state.film.grain - specs.grain.default) > 1e-6),
+  );
+  const adjustTabModified = exposureWbModified || toneModified || textureModified;
   const curveModified = Boolean(!disabled && state && isCurveActiveFor(state.curve, isBw));
   const defaultCurve = useMemo(() => createDefaultToneCurve(), []);
   const printModified = Boolean(
@@ -261,15 +294,7 @@ export const InspectorPane = memo(function InspectorPane({
             Math.abs(state.print.magenta) > 1e-6 ||
             Math.abs(state.print.yellow) > 1e-6)),
   );
-  const borderModified = Boolean(
-    !disabled &&
-      state &&
-      specs &&
-      (state.border.style !== 'none' ||
-        Math.abs(state.border.width - specs.borderWidth.default) > 1e-6 ||
-        state.border.paper_tone !== 'warm_white' ||
-        !state.border.inner_black),
-  );
+  const borderModified = Boolean(!disabled && state && state.border.style !== 'none');
 
   const renderSectionResetBtn = (onClick: () => void) => (
     <StudioButton
@@ -408,11 +433,34 @@ export const InspectorPane = memo(function InspectorPane({
     PAPER_BORDER_TONE_OPTIONS[0];
   const activeInnerBlack = state?.border.inner_black ?? true;
 
-  const filmSectionTitle = isReversal
-    ? t('inspector.reversal')
-    : isBw
-      ? t('inspector.bw_negative_section')
-      : t('inspector.negative');
+  const exposureSectionTitle = isBw
+    ? t('inspector.exposure_section')
+    : t('inspector.exposure_wb_section');
+  const toneSectionTitle = isBw ? t('inspector.bw_tone_section') : t('inspector.tone_section');
+
+  const textureSummary = useMemo(() => {
+    const halText = specs
+      ? formatParam(specs.halation, state?.film.halation ?? specs.halation.default)
+      : '25';
+    const grainText = specs
+      ? formatParam(specs.grain, state?.film.grain ?? specs.grain.default)
+      : '1.00';
+    return `${activeFrameMeta.shortLabel(t)} · ${t('inspector.halation')} ${halText} · ${t('inspector.grain')} ${grainText}`;
+  }, [activeFrameMeta, specs, state?.film.halation, state?.film.grain, t]);
+
+  const tabItems = useMemo(
+    () =>
+      [
+        { id: 'adjust' as const, label: t('inspector.page_adjust'), modified: adjustTabModified },
+        { id: 'curve' as const, label: t('inspector.page_curve'), modified: curveModified },
+        { id: 'print' as const, label: t('inspector.page_print'), modified: printModified },
+        { id: 'border' as const, label: t('inspector.page_border'), modified: borderModified },
+      ] as const,
+    [t, adjustTabModified, curveModified, printModified, borderModified],
+  );
+
+  const reversalPrintTip = `${t('inspector.direct_scan_badge')} — ${t('inspector.reversal_print_notice')}`;
+  const showFixedHistogram = activeTab === 'adjust' || activeTab === 'print';
 
   const printExpHints = useMemo(
     () => [t('inspector.print_lighter'), t('inspector.print_darker')] as const,
@@ -704,7 +752,7 @@ export const InspectorPane = memo(function InspectorPane({
   }
 
   return (
-    <aside className="glass-pane relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
+    <aside className="instrument-panel relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
       <PaneHeader
         title={t('inspector.tab_adjust')}
         trailing={
@@ -737,416 +785,493 @@ export const InspectorPane = memo(function InspectorPane({
         }
       />
 
-      <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 pt-1">
-        {/* 66 px 极简直方图（完全局部订阅，零父树重渲染） */}
-        <HistogramPanel transport={transport} hasPhoto={hasPhoto} themeKey={themeKey} />
-
-        {/* 胶片分组（负片 / 正片 / 黑白负片，可折叠 + 单组复位） */}
-        <PanelSection
-          title={filmSectionTitle}
-          collapsible
-          open={filmOpen}
-          onToggle={() => setFilmOpen((v) => !v)}
-          trailing={filmModified ? renderSectionResetBtn(onResetFilmSection) : undefined}
-        >
-          {/* 画幅 6 档两行等宽分段胶囊 */}
-          <SwitchRow<EditState['film']['frame']>
-            label={t('inspector.frame')}
-            tooltip={t('inspector.frame_tooltip')}
-            valueText={activeFrameMeta.longEdgeMm}
-            modified={activeFrame !== '135'}
-            disabled={disabled}
-            options={framePills}
-            value={activeFrame}
-            onChange={onFrameChange}
-            onReset={() => onFrameChange('135')}
-          />
-
-          {/* 黑白镜头色滤镜 5 档（带 6 px 光学镜片色点 + WRATTEN 编号） */}
-          {isBw && (
-            <SwitchRow<EditState['film']['bw_filter']>
-              label={t('inspector.lens_filter')}
-              tooltip={t('inspector.lens_filter_tooltip')}
-              valueText={activeBwFilterMeta.wratten ?? t('inspector.lens_none')}
-              modified={activeBwFilter !== 'none'}
-              disabled={disabled}
-              options={bwFilterPills}
-              value={activeBwFilter}
-              onChange={onBwFilterChange}
-              onReset={() => onBwFilterChange('none')}
-            />
-          )}
-
-          {specs && state && (
-            <>
-              <ParamControl
-                spec={specs.negativeExposure}
-                label={isReversal ? t('inspector.reversal_exposure') : t('inspector.negative_exposure')}
-                accessibilityLabel={
-                  isReversal ? t('inspector.reversal_exposure') : t('inspector.negative_exposure')
-                }
-                tooltip={t('inspector.reset_hint')}
-                value={state.film.exposure}
-                baseline={specs.negativeExposure.default}
-                disabled={disabled}
-                onPreview={previewNegExp}
-                onCommit={commitNegExp}
-              />
-
-              {/* 入片前色温、色调：黑白负片隐藏，原值保留（D-43 第 7 条） */}
-              {!isBw && (
-                <>
-                  <ParamControl
-                    spec={specs.wb}
-                    label={t('inspector.temperature')}
-                    accessibilityLabel={t('inspector.temperature_full')}
-                    tooltip={t('inspector.temperature_tooltip')}
-                    value={state.film.temperature}
-                    baseline={specs.wb.default}
-                    disabled={disabled}
-                    hints={tempHints}
-                    onPreview={previewTemp}
-                    onCommit={commitTemp}
+      {/* 固定四工作页标尺栏（调整 / 曲线 / 印放 / 边框）：非当前页存在修改时点亮 4 px 正红微点 */}
+      <div className="flex w-full shrink-0 flex-col">
+        <div role="tablist" aria-label={t('inspector.tab_adjust')} className="flex h-[28px] w-full items-stretch px-1.5">
+          {tabItems.map((item) => {
+            const selected = activeTab === item.id;
+            const tabDisabled = isReversal && item.id === 'print';
+            const showModDot = !selected && !tabDisabled && item.modified;
+            const title = tabDisabled
+              ? reversalPrintTip
+              : showModDot
+                ? t('inspector.tab_modified_tooltip')
+                : undefined;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-disabled={tabDisabled}
+                disabled={tabDisabled}
+                title={title}
+                onClick={() => {
+                  if (!tabDisabled && tab !== item.id) {
+                    setTab(item.id);
+                  }
+                }}
+                className={`relative flex min-w-0 flex-1 items-center justify-center px-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
+                  tabDisabled
+                    ? 'cursor-default text-studio-tertiary opacity-42'
+                    : selected
+                      ? 'cursor-pointer font-semibold text-studio-fg'
+                      : showModDot
+                        ? 'cursor-pointer font-medium text-studio-fg'
+                        : 'cursor-pointer font-medium text-studio-muted hover:text-studio-fg'
+                }`}
+              >
+                <span className="inline-flex max-w-full min-w-0 items-center justify-center gap-1">
+                  <span className="truncate">{item.label}</span>
+                  {showModDot && (
+                    <span className="h-1 w-1 shrink-0 rounded-full bg-studio-accent-red" />
+                  )}
+                </span>
+                {selected && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-[2px] rounded-t-[1px] bg-studio-accent-red"
                   />
-                  <ParamControl
-                    spec={specs.wb}
-                    label={t('inspector.tint')}
-                    accessibilityLabel={t('inspector.tint_full')}
-                    tooltip={t('inspector.tint_tooltip')}
-                    value={state.film.tint}
-                    baseline={specs.wb.default}
-                    disabled={disabled}
-                    hints={tintHints}
-                    onPreview={previewTint}
-                    onCommit={commitTint}
-                  />
-                </>
-              )}
-              <ParamControl
-                spec={specs.halation}
-                label={t('inspector.halation')}
-                accessibilityLabel={t('inspector.halation_strength')}
-                tooltip={t('inspector.halation_tooltip')}
-                value={state.film.halation}
-                baseline={specs.halation.default}
-                disabled={disabled}
-                onPreview={previewHalation}
-                onCommit={commitHalation}
-              />
-              <ParamControl
-                spec={specs.grain}
-                label={t('inspector.grain')}
-                accessibilityLabel={t('inspector.grain_strength')}
-                tooltip={t('inspector.reset_hint')}
-                value={state.film.grain}
-                baseline={specs.grain.default}
-                disabled={disabled}
-                onPreview={previewGrain}
-                onCommit={commitGrain}
-              />
-            </>
-          )}
-        </PanelSection>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <InstrumentDivider />
+      </div>
 
-        {/* 影调与色彩（D-43）：黑白负片只留高光、阴影（反差由反差号数承担），其余原值保留 */}
-        <PanelSection
-          title={t('inspector.tone_section')}
-          divided
-          collapsible
-          open={toneOpen}
-          onToggle={() => setToneOpen((v) => !v)}
-          trailing={toneModified ? renderSectionResetBtn(onResetToneSection) : undefined}
-        >
-          {specs && state && (
-            <>
-              {!isBw && (
+      {/* 调整与印放页顶部固定 66 px 实时直方图（滚动下方参数时常驻可见） */}
+      {showFixedHistogram && (
+        <div className="flex w-full shrink-0 flex-col">
+          <div className="px-3 py-1.5">
+            <HistogramPanel transport={transport} hasPhoto={hasPhoto} themeKey={themeKey} />
+          </div>
+          <InstrumentDivider />
+        </div>
+      )}
+
+      {/* 当前工作页独立滚动区 */}
+      <div
+        ref={scrollBodyRef}
+        onScroll={(e) => {
+          tabScrollTopRef.current[activeTab] = e.currentTarget.scrollTop;
+        }}
+        className={`studio-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-2.5 pt-2 ${
+          activeTab === 'adjust' ? 'gap-2' : 'gap-3'
+        }`}
+      >
+        {activeTab === 'adjust' && (
+          <>
+            {/* 1. 曝光与白平衡（黑白负片为曝光与滤镜） */}
+            <PanelSection
+              title={exposureSectionTitle}
+              compact
+              trailing={
+                exposureWbModified ? renderSectionResetBtn(onResetExposureWbSection) : undefined
+              }
+            >
+              {specs && state && (
                 <ParamControl
-                  spec={specs.tone}
-                  label={t('inspector.contrast')}
-                  accessibilityLabel={t('inspector.contrast_full')}
-                  tooltip={t('inspector.contrast_tooltip')}
-                  value={state.tone.contrast}
-                  baseline={specs.tone.default}
+                  spec={specs.negativeExposure}
+                  layout="full"
+                  label={
+                    isReversal ? t('inspector.reversal_exposure') : t('inspector.negative_exposure')
+                  }
+                  accessibilityLabel={
+                    isReversal ? t('inspector.reversal_exposure') : t('inspector.negative_exposure')
+                  }
+                  tooltip={t('inspector.reset_hint')}
+                  value={state.film.exposure}
+                  baseline={specs.negativeExposure.default}
                   disabled={disabled}
-                  hints={contrastHints}
-                  onPreview={previewContrast}
-                  onCommit={commitContrast}
+                  onPreview={previewNegExp}
+                  onCommit={commitNegExp}
                 />
               )}
-              <ParamControl
-                spec={specs.tone}
-                label={t('inspector.highlights')}
-                accessibilityLabel={t('inspector.highlights_full')}
-                tooltip={t('inspector.highlights_tooltip')}
-                value={state.tone.highlights}
-                baseline={specs.tone.default}
-                disabled={disabled}
-                hints={highlightsHints}
-                onPreview={previewHighlights}
-                onCommit={commitHighlights}
-              />
-              <ParamControl
-                spec={specs.tone}
-                label={t('inspector.shadows')}
-                accessibilityLabel={t('inspector.shadows_full')}
-                tooltip={t('inspector.shadows_tooltip')}
-                value={state.tone.shadows}
-                baseline={specs.tone.default}
-                disabled={disabled}
-                hints={shadowsHints}
-                onPreview={previewShadows}
-                onCommit={commitShadows}
-              />
-              {!isBw && (
+
+              {isBw ? (
+                <SwitchRow<EditState['film']['bw_filter']>
+                  label={t('inspector.lens_filter')}
+                  tooltip={t('inspector.lens_filter_tooltip')}
+                  valueText={activeBwFilterMeta.wratten ?? t('inspector.lens_none')}
+                  modified={activeBwFilter !== 'none'}
+                  disabled={disabled}
+                  options={bwFilterPills}
+                  value={activeBwFilter}
+                  onChange={onBwFilterChange}
+                  onReset={() => onBwFilterChange('none')}
+                />
+              ) : (
+                specs &&
+                state && (
+                  <>
+                    <ParamControl
+                      spec={specs.wb}
+                      layout="inline"
+                      label={t('inspector.temperature')}
+                      accessibilityLabel={t('inspector.temperature_full')}
+                      tooltip={t('inspector.temperature_tooltip')}
+                      value={state.film.temperature}
+                      baseline={specs.wb.default}
+                      disabled={disabled}
+                      hints={tempHints}
+                      onPreview={previewTemp}
+                      onCommit={commitTemp}
+                    />
+                    <ParamControl
+                      spec={specs.wb}
+                      layout="inline"
+                      label={t('inspector.tint')}
+                      accessibilityLabel={t('inspector.tint_full')}
+                      tooltip={t('inspector.tint_tooltip')}
+                      value={state.film.tint}
+                      baseline={specs.wb.default}
+                      disabled={disabled}
+                      hints={tintHints}
+                      onPreview={previewTint}
+                      onCommit={commitTint}
+                    />
+                  </>
+                )
+              )}
+            </PanelSection>
+
+            {/* 2. 影调与色彩（黑白负片仅保留高光与阴影，反差由印放页号数承担） */}
+            <PanelSection
+              title={toneSectionTitle}
+              divided
+              compact
+              trailing={toneModified ? renderSectionResetBtn(onResetToneSection) : undefined}
+            >
+              {specs && state && (
                 <>
+                  {!isBw && (
+                    <ParamControl
+                      spec={specs.tone}
+                      layout="inline"
+                      label={t('inspector.contrast')}
+                      accessibilityLabel={t('inspector.contrast_full')}
+                      tooltip={t('inspector.contrast_tooltip')}
+                      value={state.tone.contrast}
+                      baseline={specs.tone.default}
+                      disabled={disabled}
+                      hints={contrastHints}
+                      onPreview={previewContrast}
+                      onCommit={commitContrast}
+                    />
+                  )}
                   <ParamControl
                     spec={specs.tone}
-                    label={t('inspector.saturation')}
-                    accessibilityLabel={t('inspector.saturation_full')}
-                    tooltip={t('inspector.saturation_tooltip')}
-                    value={state.tone.saturation}
+                    layout="inline"
+                    label={t('inspector.highlights')}
+                    accessibilityLabel={t('inspector.highlights_full')}
+                    tooltip={t('inspector.highlights_tooltip')}
+                    value={state.tone.highlights}
                     baseline={specs.tone.default}
                     disabled={disabled}
-                    hints={saturationHints}
-                    onPreview={previewSaturation}
-                    onCommit={commitSaturation}
+                    hints={highlightsHints}
+                    onPreview={previewHighlights}
+                    onCommit={commitHighlights}
                   />
                   <ParamControl
-                    spec={specs.colorDepth}
-                    label={t('inspector.color_depth')}
-                    accessibilityLabel={t('inspector.color_depth_full')}
-                    tooltip={t('inspector.color_depth_tooltip')}
-                    value={state.tone.color_depth}
-                    baseline={specs.colorDepth.default}
+                    spec={specs.tone}
+                    layout="inline"
+                    label={t('inspector.shadows')}
+                    accessibilityLabel={t('inspector.shadows_full')}
+                    tooltip={t('inspector.shadows_tooltip')}
+                    value={state.tone.shadows}
+                    baseline={specs.tone.default}
                     disabled={disabled}
-                    onPreview={previewColorDepth}
-                    onCommit={commitColorDepth}
+                    hints={shadowsHints}
+                    onPreview={previewShadows}
+                    onCommit={commitShadows}
+                  />
+                  {!isBw && (
+                    <>
+                      <ParamControl
+                        spec={specs.tone}
+                        layout="inline"
+                        label={t('inspector.saturation')}
+                        accessibilityLabel={t('inspector.saturation_full')}
+                        tooltip={t('inspector.saturation_tooltip')}
+                        value={state.tone.saturation}
+                        baseline={specs.tone.default}
+                        disabled={disabled}
+                        hints={saturationHints}
+                        onPreview={previewSaturation}
+                        onCommit={commitSaturation}
+                      />
+                      <ParamControl
+                        spec={specs.colorDepth}
+                        layout="inline"
+                        label={t('inspector.color_depth')}
+                        accessibilityLabel={t('inspector.color_depth_full')}
+                        tooltip={t('inspector.color_depth_tooltip')}
+                        value={state.tone.color_depth}
+                        baseline={specs.colorDepth.default}
+                        disabled={disabled}
+                        onPreview={previewColorDepth}
+                        onCommit={commitColorDepth}
+                      />
+                    </>
+                  )}
+                </>
+              )}
+            </PanelSection>
+
+            {/* 3. 胶片质感（默认收起，标题行显示画幅 / 光晕 / 颗粒摘要） */}
+            <PanelSection
+              title={t('inspector.film_texture_section')}
+              divided
+              compact
+              collapsible
+              open={textureOpen}
+              onToggle={() => setTextureOpen((v) => !v)}
+              modifiedDot={!textureOpen && textureModified}
+              summary={!textureOpen ? textureSummary : undefined}
+              trailing={textureModified ? renderSectionResetBtn(onResetTextureSection) : undefined}
+            >
+              <SwitchRow<EditState['film']['frame']>
+                label={t('inspector.frame')}
+                tooltip={t('inspector.frame_tooltip')}
+                valueText={activeFrameMeta.longEdgeMm}
+                modified={activeFrame !== '135'}
+                disabled={disabled}
+                options={framePills}
+                value={activeFrame}
+                onChange={onFrameChange}
+                onReset={() => onFrameChange('135')}
+              />
+              {specs && state && (
+                <>
+                  <ParamControl
+                    spec={specs.halation}
+                    layout="inline"
+                    label={t('inspector.halation')}
+                    accessibilityLabel={t('inspector.halation_strength')}
+                    tooltip={t('inspector.halation_tooltip')}
+                    value={state.film.halation}
+                    baseline={specs.halation.default}
+                    disabled={disabled}
+                    onPreview={previewHalation}
+                    onCommit={commitHalation}
+                  />
+                  <ParamControl
+                    spec={specs.grain}
+                    layout="inline"
+                    label={t('inspector.grain')}
+                    accessibilityLabel={t('inspector.grain_strength')}
+                    tooltip={t('inspector.reset_hint')}
+                    value={state.film.grain}
+                    baseline={specs.grain.default}
+                    disabled={disabled}
+                    onPreview={previewGrain}
+                    onCommit={commitGrain}
                   />
                 </>
               )}
-            </>
-          )}
-        </PanelSection>
+            </PanelSection>
+          </>
+        )}
 
-        {/* 四通道色调曲线（RGB 主曲线 + R/G/B 分通道；黑白负片仅编辑主曲线） */}
-        <PanelSection
-          title={t('inspector.curve_section')}
-          divided
-          collapsible
-          open={curveOpen}
-          onToggle={() => setCurveOpen((v) => !v)}
-          trailing={curveModified ? renderSectionResetBtn(onResetCurveSection) : undefined}
-        >
-          <ToneCurvePanel
-            transport={transport}
-            themeKey={themeKey}
-            curve={state?.curve ?? defaultCurve}
-            isBw={isBw}
-            disabled={disabled}
-            onPreviewCurve={onPreviewCurve}
-            onCommitCurve={onCommitCurve}
-          />
-        </PanelSection>
-
-        {/* 胶片边框（位于印放上方，外扩画布、不裁切原图构图，全介质自由搭配） */}
-        <PanelSection
-          title={t('inspector.border')}
-          divided
-          collapsible
-          open={borderOpen}
-          onToggle={() => setBorderOpen((v) => !v)}
-          trailing={borderModified ? renderSectionResetBtn(onResetBorderSection) : undefined}
-        >
-          <SwitchRow<EditState['border']['style']>
-            label={t('inspector.border_style')}
-            tooltip={t('inspector.border_style_tooltip')}
-            valueText={activeBorderStyleMeta.shortLabel(t)}
-            modified={activeBorderStyle !== 'none'}
-            disabled={disabled}
-            options={borderStylePills}
-            value={activeBorderStyle}
-            rowSplit={4}
-            onChange={onBorderStyleChange}
-            onReset={() => onBorderStyleChange('none')}
-          />
-
-          {specs && state && borderSupportsWidth(activeBorderStyle) && (
-            <ParamControl
-              spec={specs.borderWidth}
-              label={t('inspector.border_width')}
-              accessibilityLabel={t('inspector.border_width_full')}
-              tooltip={t('inspector.border_width_tooltip')}
-              value={state.border.width}
-              baseline={specs.borderWidth.default}
+        {activeTab === 'curve' && (
+          <PanelSection
+            title={t('inspector.curve_section')}
+            trailing={curveModified ? renderSectionResetBtn(onResetCurveSection) : undefined}
+          >
+            <ToneCurvePanel
+              transport={transport}
+              themeKey={themeKey}
+              curve={state?.curve ?? defaultCurve}
+              isBw={isBw}
               disabled={disabled}
-              hints={borderWidthHints}
-              onPreview={previewBorderWidth}
-              onCommit={commitBorderWidth}
+              onPreviewCurve={onPreviewCurve}
+              onCommitCurve={onCommitCurve}
             />
-          )}
-
-          {activeBorderStyle === 'paper' && (
-            <>
-              <SwitchRow<EditState['border']['paper_tone']>
-                label={t('inspector.border_paper_tone')}
-                tooltip={t('inspector.border_paper_tone_tooltip')}
-                valueText={activePaperToneMeta.shortLabel(t)}
-                modified={activePaperTone !== 'warm_white'}
-                disabled={disabled}
-                options={paperBorderTonePills}
-                value={activePaperTone}
-                onChange={onBorderPaperToneChange}
-                onReset={() => onBorderPaperToneChange('warm_white')}
-              />
-              <SwitchRow<'off' | 'on'>
-                label={t('inspector.border_inner_black')}
-                tooltip={t('inspector.border_inner_black_tooltip')}
-                valueText={
-                  activeInnerBlack ? t('inspector.border_on') : t('inspector.border_off')
-                }
-                modified={!activeInnerBlack}
-                disabled={disabled}
-                options={innerBlackPills}
-                value={activeInnerBlack ? 'on' : 'off'}
-                onChange={(v) => onBorderInnerBlackChange(v === 'on')}
-                onReset={() => onBorderInnerBlackChange(true)}
-              />
-            </>
-          )}
-        </PanelSection>
-
-        {/* 相纸 / 印放分组 */}
-        {isReversal ? (
-          <PanelSection
-            title={t('inspector.print')}
-            divided
-            collapsible
-            open={printOpen}
-            onToggle={() => setPrintOpen((v) => !v)}
-            trailing={
-              <GlassBadge className="text-[9.5px]">{t('inspector.direct_scan_badge')}</GlassBadge>
-            }
-          >
-            <div className="instrument-recessed px-2.5 py-2 text-xs leading-[1.45] text-studio-muted">
-              {t('inspector.reversal_print_notice')}
-            </div>
           </PanelSection>
-        ) : isBw ? (
+        )}
+
+        {activeTab === 'print' && !isReversal && (
+          isBw ? (
+            <PanelSection
+              title={t('inspector.print')}
+              trailing={printModified ? renderSectionResetBtn(onResetPrintSection) : undefined}
+            >
+              {renderSurfaceRow()}
+              {specs && state && (
+                <>
+                  <ParamControl
+                    spec={specs.printExposure}
+                    layout="full"
+                    label={t('inspector.print_exposure')}
+                    accessibilityLabel={t('inspector.print_exposure')}
+                    tooltip={t('inspector.print_exposure_tooltip')}
+                    value={state.print.exposure}
+                    baseline={specs.printExposure.default}
+                    disabled={disabled}
+                    hints={printExpHints}
+                    onPreview={previewPrintExp}
+                    onCommit={commitPrintExp}
+                  />
+                  <ParamControl
+                    spec={specs.grade}
+                    layout="inline"
+                    label={t('inspector.bw_grade')}
+                    accessibilityLabel={t('inspector.bw_grade_full')}
+                    tooltip={t('inspector.bw_grade_tooltip')}
+                    value={state.print.bw_grade}
+                    baseline={specs.grade.default}
+                    disabled={disabled}
+                    hints={gradeHints}
+                    onPreview={previewGrade}
+                    onCommit={commitGrade}
+                  />
+                </>
+              )}
+            </PanelSection>
+          ) : (
+            <PanelSection
+              title={t('inspector.print')}
+              trailing={
+                isDirectNeg || printModified ? (
+                  <div className="flex items-center gap-1">
+                    {printModified && renderSectionResetBtn(onResetPrintSection)}
+                    {isDirectNeg && (
+                      <GlassBadge className="text-[9.5px]">{t('inspector.direct_neg_scan')}</GlassBadge>
+                    )}
+                  </div>
+                ) : undefined
+              }
+            >
+              {showSurface && renderSurfaceRow()}
+              {specs && state && (
+                <>
+                  <ParamControl
+                    spec={specs.printExposure}
+                    layout="full"
+                    label={t('inspector.print_exposure')}
+                    accessibilityLabel={t('inspector.print_exposure')}
+                    tooltip={t('inspector.print_exposure_tooltip')}
+                    value={state.print.exposure}
+                    baseline={specs.printExposure.default}
+                    disabled={disabled}
+                    hints={printExpHints}
+                    onPreview={previewPrintExp}
+                    onCommit={commitPrintExp}
+                  />
+                  <div className="mt-0.5 flex flex-col gap-1.5">
+                    <span className="text-xs font-medium text-studio-muted">
+                      {t('inspector.filtration')}
+                    </span>
+                    <ParamControl
+                      spec={specs.filter}
+                      layout="inline"
+                      label={t('inspector.cyan')}
+                      accessibilityLabel={t('inspector.cyan_filter')}
+                      tooltip={t('inspector.reset_hint')}
+                      value={state.print.cyan}
+                      baseline={specs.filter.default}
+                      disabled={disabled}
+                      dotClass="bg-studio-filter-cyan"
+                      hints={cyanHints}
+                      onPreview={previewCyan}
+                      onCommit={commitCyan}
+                    />
+                    <ParamControl
+                      spec={specs.filter}
+                      layout="inline"
+                      label={t('inspector.magenta')}
+                      accessibilityLabel={t('inspector.magenta_filter')}
+                      tooltip={t('inspector.reset_hint')}
+                      value={state.print.magenta}
+                      baseline={specs.filter.default}
+                      disabled={disabled}
+                      dotClass="bg-studio-filter-magenta"
+                      hints={magentaHints}
+                      onPreview={previewMagenta}
+                      onCommit={commitMagenta}
+                    />
+                    <ParamControl
+                      spec={specs.filter}
+                      layout="inline"
+                      label={t('inspector.yellow')}
+                      accessibilityLabel={t('inspector.yellow_filter')}
+                      tooltip={t('inspector.reset_hint')}
+                      value={state.print.yellow}
+                      baseline={specs.filter.default}
+                      disabled={disabled}
+                      dotClass="bg-studio-filter-yellow"
+                      hints={yellowHints}
+                      onPreview={previewYellow}
+                      onCommit={commitYellow}
+                    />
+                  </div>
+                </>
+              )}
+            </PanelSection>
+          )
+        )}
+
+        {activeTab === 'border' && (
           <PanelSection
-            title={t('inspector.print')}
-            divided
-            collapsible
-            open={printOpen}
-            onToggle={() => setPrintOpen((v) => !v)}
-            trailing={printModified ? renderSectionResetBtn(onResetPrintSection) : undefined}
+            title={t('inspector.border')}
+            trailing={borderModified ? renderSectionResetBtn(onResetBorderSection) : undefined}
           >
-            {renderSurfaceRow()}
-            {specs && state && (
-              <>
-                <ParamControl
-                  spec={specs.printExposure}
-                  label={t('inspector.print_exposure')}
-                  accessibilityLabel={t('inspector.print_exposure')}
-                  tooltip={t('inspector.print_exposure_tooltip')}
-                  value={state.print.exposure}
-                  baseline={specs.printExposure.default}
-                  disabled={disabled}
-                  hints={printExpHints}
-                  onPreview={previewPrintExp}
-                  onCommit={commitPrintExp}
-                />
-                <ParamControl
-                  spec={specs.grade}
-                  label={t('inspector.bw_grade')}
-                  accessibilityLabel={t('inspector.bw_grade_full')}
-                  tooltip={t('inspector.bw_grade_tooltip')}
-                  value={state.print.bw_grade}
-                  baseline={specs.grade.default}
-                  disabled={disabled}
-                  hints={gradeHints}
-                  onPreview={previewGrade}
-                  onCommit={commitGrade}
-                />
-              </>
+            <SwitchRow<EditState['border']['style']>
+              label={t('inspector.border_style')}
+              tooltip={t('inspector.border_style_tooltip')}
+              valueText={activeBorderStyleMeta.shortLabel(t)}
+              modified={activeBorderStyle !== 'none'}
+              disabled={disabled}
+              options={borderStylePills}
+              value={activeBorderStyle}
+              rowSplit={4}
+              onChange={onBorderStyleChange}
+              onReset={() => onBorderStyleChange('none')}
+            />
+
+            {specs && state && borderSupportsWidth(activeBorderStyle) && (
+              <ParamControl
+                spec={specs.borderWidth}
+                layout="inline"
+                label={t('inspector.border_width')}
+                accessibilityLabel={t('inspector.border_width_full')}
+                tooltip={t('inspector.border_width_tooltip')}
+                value={state.border.width}
+                baseline={specs.borderWidth.default}
+                disabled={disabled}
+                hints={borderWidthHints}
+                onPreview={previewBorderWidth}
+                onCommit={commitBorderWidth}
+              />
             )}
-          </PanelSection>
-        ) : (
-          <PanelSection
-            title={t('inspector.print')}
-            divided
-            collapsible
-            open={printOpen}
-            onToggle={() => setPrintOpen((v) => !v)}
-            trailing={
-              isDirectNeg || printModified ? (
-                <div className="flex items-center gap-1">
-                  {printModified && renderSectionResetBtn(onResetPrintSection)}
-                  {isDirectNeg && (
-                    <GlassBadge className="text-[9.5px]">{t('inspector.direct_neg_scan')}</GlassBadge>
-                  )}
-                </div>
-              ) : undefined
-            }
-          >
-            {showSurface && renderSurfaceRow()}
-            {specs && state && (
+
+            {activeBorderStyle === 'paper' && (
               <>
-                <ParamControl
-                  spec={specs.printExposure}
-                  label={t('inspector.print_exposure')}
-                  accessibilityLabel={t('inspector.print_exposure')}
-                  tooltip={t('inspector.print_exposure_tooltip')}
-                  value={state.print.exposure}
-                  baseline={specs.printExposure.default}
+                <SwitchRow<EditState['border']['paper_tone']>
+                  label={t('inspector.border_paper_tone')}
+                  tooltip={t('inspector.border_paper_tone_tooltip')}
+                  valueText={activePaperToneMeta.shortLabel(t)}
+                  modified={activePaperTone !== 'warm_white'}
                   disabled={disabled}
-                  hints={printExpHints}
-                  onPreview={previewPrintExp}
-                  onCommit={commitPrintExp}
+                  options={paperBorderTonePills}
+                  value={activePaperTone}
+                  onChange={onBorderPaperToneChange}
+                  onReset={() => onBorderPaperToneChange('warm_white')}
                 />
-                <div className="mt-0.5 flex flex-col gap-2">
-                  <span className="text-xs font-medium text-studio-muted">
-                    {t('inspector.filtration')}
-                  </span>
-                  <ParamControl
-                    spec={specs.filter}
-                    label={t('inspector.cyan')}
-                    accessibilityLabel={t('inspector.cyan_filter')}
-                    tooltip={t('inspector.reset_hint')}
-                    value={state.print.cyan}
-                    baseline={specs.filter.default}
-                    disabled={disabled}
-                    dotClass="bg-studio-filter-cyan"
-                    hints={cyanHints}
-                    onPreview={previewCyan}
-                    onCommit={commitCyan}
-                  />
-                  <ParamControl
-                    spec={specs.filter}
-                    label={t('inspector.magenta')}
-                    accessibilityLabel={t('inspector.magenta_filter')}
-                    tooltip={t('inspector.reset_hint')}
-                    value={state.print.magenta}
-                    baseline={specs.filter.default}
-                    disabled={disabled}
-                    dotClass="bg-studio-filter-magenta"
-                    hints={magentaHints}
-                    onPreview={previewMagenta}
-                    onCommit={commitMagenta}
-                  />
-                  <ParamControl
-                    spec={specs.filter}
-                    label={t('inspector.yellow')}
-                    accessibilityLabel={t('inspector.yellow_filter')}
-                    tooltip={t('inspector.reset_hint')}
-                    value={state.print.yellow}
-                    baseline={specs.filter.default}
-                    disabled={disabled}
-                    dotClass="bg-studio-filter-yellow"
-                    hints={yellowHints}
-                    onPreview={previewYellow}
-                    onCommit={commitYellow}
-                  />
-                </div>
+                <SwitchRow<'off' | 'on'>
+                  label={t('inspector.border_inner_black')}
+                  tooltip={t('inspector.border_inner_black_tooltip')}
+                  valueText={
+                    activeInnerBlack ? t('inspector.border_on') : t('inspector.border_off')
+                  }
+                  modified={!activeInnerBlack}
+                  disabled={disabled}
+                  options={innerBlackPills}
+                  value={activeInnerBlack ? 'on' : 'off'}
+                  onChange={(v) => onBorderInnerBlackChange(v === 'on')}
+                  onReset={() => onBorderInnerBlackChange(true)}
+                />
               </>
             )}
           </PanelSection>

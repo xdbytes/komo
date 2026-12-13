@@ -41,6 +41,21 @@ pub enum FilterAccent {
     Yellow,
 }
 
+/// 参数控件的排布方式：
+/// - `FullWidth`：顶行标签与数值框、下方全宽精密推子（用于曝光、印放曝光、水平校正）；
+/// - `Inline`：单行标签、推子与数值框横向对齐，方向提示紧贴滑轨下方（用于白平衡、影调、色彩、质感、滤色等常规参数）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ParamLayout {
+    #[default]
+    FullWidth,
+    Inline,
+}
+
+/// 横向对齐模式下的固定列宽，确保整列标签起点、轨道端点与数值框右脊线像素级对齐。
+const INLINE_LABEL_WIDTH_PX: f32 = 74.0;
+const INLINE_COL_GAP_PX: f32 = 6.0;
+const INLINE_VALUE_WIDTH_PX: f32 = 56.0;
+
 /// 控件发给编辑器的事件。值已经限在范围内、按步长取整。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ParamEvent {
@@ -76,6 +91,8 @@ pub struct ParamControl {
     tooltip: Option<SharedString>,
     /// 标签前的低饱和光学滤片圆点（仅青/品/黄滤色使用）。
     accent: Option<FilterAccent>,
+    /// 控件排布形态（全宽推子或单行横向对齐）。
+    layout: ParamLayout,
     /// 滑块左右两端极简方向提示（如 `亮` / `暗`、`偏黄` / `偏蓝`）。
     hints: Option<(SharedString, SharedString)>,
     slider: Entity<SliderState>,
@@ -126,6 +143,7 @@ impl ParamControl {
             accessibility_label,
             tooltip: None,
             accent: None,
+            layout: ParamLayout::FullWidth,
             hints: None,
             slider,
             slider_focus,
@@ -141,6 +159,12 @@ impl ParamControl {
     /// 为印放滤色参数附带低饱和光学滤片圆点。
     pub fn with_accent(mut self, accent: FilterAccent) -> Self {
         self.accent = Some(accent);
+        self
+    }
+
+    /// 设定控件排布形态（全宽推子或单行横向对齐）。
+    pub fn with_layout(mut self, layout: ParamLayout) -> Self {
+        self.layout = layout;
         self
     }
 
@@ -470,6 +494,148 @@ impl Render for ParamControl {
         let label_tooltip = self.tooltip.clone();
         let mono_font = theme.mono_font_family.clone();
 
+        let slider_el = div()
+            .id(("param-slider", cx.entity_id()))
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .track_focus(&self.slider_focus.clone().tab_stop(!disabled))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_slider_mouse_down))
+            .when(!disabled, |el| {
+                let entity_id = cx.entity_id();
+                el.on_drag(DragParam(entity_id), |drag, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.new(|_| drag.clone())
+                })
+                .on_drag_move(cx.listener(Self::on_slider_drag_move))
+            })
+            .on_mouse_move(cx.listener(Self::on_slider_mouse_move))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
+            )
+            .on_key_down(cx.listener(Self::on_slider_key_down))
+            .child(
+                StudioSlider::new(&self.slider)
+                    .bipolar(self.spec.signed)
+                    .baseline(self.spec.default as f32)
+                    .modified(modified)
+                    .accessibility_label(self.accessibility_label.clone())
+                    .disabled(self.disabled),
+            )
+            .child(
+                // 透明测量层：记录滑轨精确位置，供自定义拖动计算与 `--bench` 基准测试共用。
+                canvas(
+                    move |bounds, _, _| slider_bounds.set(Some(bounds)),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+            );
+
+        if self.layout == ParamLayout::Inline {
+            let full_tip: Option<SharedString> = match (&label_tooltip, self.label.as_ref()) {
+                (Some(tip), lbl) => Some(format!("{lbl} — {tip}").into()),
+                (None, lbl) => Some(lbl.to_string().into()),
+            };
+            let label_cell = h_flex()
+                .id(("param-label", cx.entity_id()))
+                .flex_none()
+                .w(px(INLINE_LABEL_WIDTH_PX))
+                .min_w_0()
+                .items_center()
+                .gap_1()
+                .when_some(full_tip, |row, tip| {
+                    row.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                        if event.click_count >= 2 {
+                            this.reset_to_default(window, cx);
+                        }
+                    }),
+                )
+                .when_some(accent_color, |row, color| {
+                    row.child(
+                        div()
+                            .flex_none()
+                            .size(px(5.5))
+                            .rounded_full()
+                            .bg(color)
+                            .when(disabled, |dot| dot.opacity(0.4)),
+                    )
+                })
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(11.5))
+                        .font_medium()
+                        .text_color(label_color)
+                        .child(self.label.clone()),
+                )
+                .when(modified, |row| {
+                    row.child(
+                        div()
+                            .flex_none()
+                            .size(px(4.0))
+                            .rounded_full()
+                            .bg(tokens.accent_red),
+                    )
+                });
+
+            let value_cell = NumberInput::new(&self.input)
+                .xsmall()
+                .stepper(false)
+                .flex_none()
+                .w(px(INLINE_VALUE_WIDTH_PX))
+                .rounded(tokens.badge_radius)
+                .bg(tokens.surface_recessed)
+                .border_color(tokens.hairline_border)
+                .font_family(mono_font)
+                .text_size(px(11.0))
+                .text_right()
+                .text_color(value_color)
+                .accessibility_label(self.accessibility_label.clone())
+                .disabled(disabled);
+
+            return v_flex()
+                .w_full()
+                .child(
+                    h_flex()
+                        .w_full()
+                        .items_center()
+                        .gap(px(INLINE_COL_GAP_PX))
+                        .child(label_cell)
+                        .child(slider_el)
+                        .child(value_cell),
+                )
+                .when_some(self.hints.as_ref(), |col, (left, right)| {
+                    col.child(
+                        h_flex()
+                            .w_full()
+                            .pl(px(INLINE_LABEL_WIDTH_PX + INLINE_COL_GAP_PX))
+                            .pr(px(INLINE_VALUE_WIDTH_PX + INLINE_COL_GAP_PX))
+                            .justify_between()
+                            .mt(px(-2.5))
+                            .text_size(px(9.0))
+                            .line_height(relative(1.15))
+                            .text_color(tokens.text_tertiary)
+                            .opacity(if disabled { 0.45 } else { 1.0 })
+                            .child(left.clone())
+                            .child(right.clone()),
+                    )
+                })
+                .into_any_element();
+        }
+
         v_flex()
             .gap_0p5()
             .child(
@@ -529,7 +695,7 @@ impl Render for ParamControl {
                             .xsmall()
                             .stepper(false)
                             .flex_none()
-                            .w(px(62.0))
+                            .w(px(INLINE_VALUE_WIDTH_PX))
                             .rounded(tokens.badge_radius)
                             .bg(tokens.surface_recessed)
                             .border_color(tokens.hairline_border)
@@ -541,50 +707,7 @@ impl Render for ParamControl {
                             .disabled(disabled),
                     ),
             )
-            .child(
-                div()
-                    .id(("param-slider", cx.entity_id()))
-                    .relative()
-                    .track_focus(&self.slider_focus.clone().tab_stop(!disabled))
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::on_slider_mouse_down))
-                    .when(!disabled, |el| {
-                        let entity_id = cx.entity_id();
-                        el.on_drag(DragParam(entity_id), |drag, _, _, cx| {
-                            cx.stop_propagation();
-                            cx.new(|_| drag.clone())
-                        })
-                        .on_drag_move(cx.listener(Self::on_slider_drag_move))
-                    })
-                    .on_mouse_move(cx.listener(Self::on_slider_mouse_move))
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
-                    )
-                    .on_mouse_up_out(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
-                    )
-                    .on_key_down(cx.listener(Self::on_slider_key_down))
-                    .child(
-                        StudioSlider::new(&self.slider)
-                            .bipolar(self.spec.signed)
-                            .baseline(self.spec.default as f32)
-                            .modified(modified)
-                            .accessibility_label(self.accessibility_label.clone())
-                            .disabled(self.disabled),
-                    )
-                    .child(
-                        // 透明测量层：记录滑轨精确位置，供自定义拖动计算与 `--bench` 基准测试共用。
-                        canvas(
-                            move |bounds, _, _| slider_bounds.set(Some(bounds)),
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
-                    ),
-            )
+            .child(slider_el)
             .when_some(self.hints.as_ref(), |col, (left, right)| {
                 col.child(
                     h_flex()
@@ -598,6 +721,7 @@ impl Render for ParamControl {
                         .child(right.clone()),
                 )
             })
+            .into_any_element()
     }
 }
 

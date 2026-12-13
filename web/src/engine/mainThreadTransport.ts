@@ -84,6 +84,7 @@ export class MainThreadRenderTransport implements RenderTransport {
   private activeExportCancelled = false;
 
   private histListeners = new Set<(h: HistogramData) => void>();
+  private lastHistogram: HistogramData | null = null;
   private frameListeners = new Set<(m: RenderFrameMetrics) => void>();
   private deviceLostListeners = new Set<(ev: DeviceLostEvent) => void>();
   private isDisposing = false;
@@ -409,6 +410,7 @@ export class MainThreadRenderTransport implements RenderTransport {
         rb.read_json()
           .then((hj: string) => {
             const hist: HistogramData = JSON.parse(hj);
+            this.lastHistogram = hist;
             for (const cb of this.histListeners) cb(hist);
           })
           .catch(() => {})
@@ -563,6 +565,9 @@ export class MainThreadRenderTransport implements RenderTransport {
 
   onHistogram(cb: (hist: HistogramData) => void): () => void {
     this.histListeners.add(cb);
+    if (this.lastHistogram) {
+      cb(this.lastHistogram);
+    }
     return () => this.histListeners.delete(cb);
   }
 

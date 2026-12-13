@@ -39,10 +39,13 @@ export function PaneHeader({
   );
 }
 
-/** 面板内平铺分组（12 px 统一左脊线；divided 时在上方绘 CNC 刻槽双线分隔；支持可选折叠）。 */
+/** 面板内平铺分组（12 px 统一左脊线；divided 时在上方绘 CNC 刻槽双线分隔；支持可选折叠与摘要）。 */
 export function PanelSection({
   title,
   divided = false,
+  compact = false,
+  modifiedDot = false,
+  summary,
   collapsible = false,
   open = true,
   onToggle,
@@ -51,6 +54,9 @@ export function PanelSection({
 }: {
   title: string;
   divided?: boolean;
+  compact?: boolean;
+  modifiedDot?: boolean;
+  summary?: string;
   collapsible?: boolean;
   open?: boolean;
   onToggle?: () => void;
@@ -58,15 +64,15 @@ export function PanelSection({
   children: ReactNode;
 }) {
   return (
-    <section className="flex w-full shrink-0 flex-col gap-2">
-      {divided && <InstrumentDivider className="mb-1" />}
-      <div className="flex min-h-[20px] shrink-0 items-center justify-between gap-2">
+    <section className={`flex w-full shrink-0 flex-col ${compact ? 'gap-1.5' : 'gap-2'}`}>
+      {divided && <InstrumentDivider className={compact ? 'mb-0.5' : 'mb-1'} />}
+      <div className="flex min-h-[20px] shrink-0 items-center justify-between gap-1.5">
         {collapsible && onToggle ? (
           <button
             type="button"
             onClick={onToggle}
             aria-expanded={open}
-            className="flex min-w-0 items-center gap-1 text-left text-xs font-semibold text-studio-muted transition-colors hover:text-studio-fg cursor-pointer"
+            className="flex shrink-0 min-w-0 items-center gap-1 text-left text-xs font-semibold text-studio-muted transition-colors hover:text-studio-fg cursor-pointer"
           >
             {open ? (
               <ChevronDown className="h-[11px] w-[11px] shrink-0 text-studio-tertiary" strokeWidth={2} />
@@ -74,11 +80,29 @@ export function PanelSection({
               <ChevronRight className="h-[11px] w-[11px] shrink-0 text-studio-tertiary" strokeWidth={2} />
             )}
             <span className="truncate">{title}</span>
+            {modifiedDot && (
+              <span className="h-1 w-1 shrink-0 rounded-full bg-studio-accent-red" />
+            )}
           </button>
         ) : (
-          <h3 className="min-w-0 truncate text-xs font-semibold text-studio-muted">{title}</h3>
+          <div className="flex shrink-0 min-w-0 items-center gap-1">
+            <h3 className="min-w-0 truncate text-xs font-semibold text-studio-muted">{title}</h3>
+            {modifiedDot && (
+              <span className="h-1 w-1 shrink-0 rounded-full bg-studio-accent-red" />
+            )}
+          </div>
         )}
-        {trailing}
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+          {summary && (
+            <span
+              title={summary}
+              className="font-mono-nums min-w-0 truncate text-[10px] text-studio-tertiary"
+            >
+              {summary}
+            </span>
+          )}
+          {trailing}
+        </div>
       </div>
       {open && children}
     </section>

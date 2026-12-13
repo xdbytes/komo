@@ -1238,8 +1238,8 @@ export function App() {
     }
   }, [commitState, history?.paperLocked, showToast, t]);
 
-  // 单组复位（1:1 对齐桌面端 reset_film_section / reset_tone_section / reset_print_section）
-  const handleResetFilmSection = useCallback(() => {
+  // 单组复位（1:1 对齐桌面端 reset_exposure_wb_section / reset_tone_section / reset_texture_section / reset_print_section）
+  const handleResetExposureWbSection = useCallback(() => {
     const cur = liveStateRef.current;
     if (!cur || !specs) return;
     const isBw = getActiveFilmKind(gallery, cur.film.stock) === 'bw_negative';
@@ -1247,16 +1247,27 @@ export function App() {
       ...cur,
       film: {
         ...cur.film,
-        frame: '135',
         exposure: specs.negativeExposure.default,
-        halation: specs.halation.default,
-        grain: specs.grain.default,
         bw_filter: isBw ? 'none' : cur.film.bw_filter,
         temperature: isBw ? cur.film.temperature : specs.wb.default,
         tint: isBw ? cur.film.tint : specs.wb.default,
       },
     });
   }, [commitState, gallery, specs]);
+
+  const handleResetTextureSection = useCallback(() => {
+    const cur = liveStateRef.current;
+    if (!cur || !specs) return;
+    void commitState({
+      ...cur,
+      film: {
+        ...cur.film,
+        frame: '135',
+        halation: specs.halation.default,
+        grain: specs.grain.default,
+      },
+    });
+  }, [commitState, specs]);
 
   const handleResetToneSection = useCallback(() => {
     const cur = liveStateRef.current;
@@ -2600,8 +2611,9 @@ export function App() {
                 onCopySettings={() => void handleCopySettings()}
                 onPasteSettings={() => void handlePasteSettings()}
                 onResetAll={() => void handleResetAll()}
-                onResetFilmSection={handleResetFilmSection}
+                onResetExposureWbSection={handleResetExposureWbSection}
                 onResetToneSection={handleResetToneSection}
+                onResetTextureSection={handleResetTextureSection}
                 onResetCurveSection={handleResetCurveSection}
                 onResetPrintSection={handleResetPrintSection}
                 onResetBorderSection={handleResetBorderSection}

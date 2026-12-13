@@ -20,6 +20,8 @@ export function HistogramPanel({
   const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastDataRef = useRef<HistogramData | null>(null);
+  const hasPhotoRef = useRef(hasPhoto);
+  hasPhotoRef.current = hasPhoto;
   const [clipState, setClipState] = useState<{
     hasData: boolean;
     shadowClip: boolean;
@@ -123,6 +125,7 @@ export function HistogramPanel({
   useEffect(() => {
     if (!transport) return;
     return transport.onHistogram((hist) => {
+      if (!hasPhotoRef.current) return;
       lastDataRef.current = hist;
       paint(hist);
       setClipState((prev) => {

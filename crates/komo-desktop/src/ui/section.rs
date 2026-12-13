@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::{Icon, IconName, h_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement,
@@ -29,6 +29,9 @@ struct CollapseSpec {
 pub struct PanelSection {
     title: SharedString,
     divided: bool,
+    compact: bool,
+    modified_dot: bool,
+    summary: Option<SharedString>,
     collapse: Option<CollapseSpec>,
     trailing: Option<AnyElement>,
     children: Vec<AnyElement>,
@@ -39,6 +42,9 @@ impl PanelSection {
         Self {
             title: title.into(),
             divided: false,
+            compact: false,
+            modified_dot: false,
+            summary: None,
             collapse: None,
             trailing: None,
             children: Vec::new(),
@@ -48,6 +54,24 @@ impl PanelSection {
     /// 在这一组上方画 CNC 刻槽双线分隔（面板第一组不画）。
     pub fn divided(mut self) -> Self {
         self.divided = true;
+        self
+    }
+
+    /// 紧凑纵间距（用于参数工坊调整页，保证 1366×768 首屏完整容纳基础参数）。
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
+    }
+
+    /// 标题旁是否点亮 4 px 正红修改状态点（例如收起态的胶片质感分组）。
+    pub fn modified_dot(mut self, show: bool) -> Self {
+        self.modified_dot = show;
+        self
+    }
+
+    /// 标题行中部/右侧的等宽参数摘要（例如收起态显示 `135 · 光晕 25 · 颗粒 1.00`）。
+    pub fn summary(mut self, summary: impl Into<SharedString>) -> Self {
+        self.summary = Some(summary.into());
         self
     }
 
@@ -82,8 +106,10 @@ impl ParentElement for PanelSection {
 impl RenderOnce for PanelSection {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
+        let mono_font = cx.theme().mono_font_family.clone();
         let is_open = self.collapse.as_ref().is_none_or(|c| c.open);
         let fg = tokens.text_primary;
+        let show_dot = self.modified_dot;
 
         let title_el: AnyElement = match self.collapse {
             Some(spec) => {
@@ -95,6 +121,7 @@ impl RenderOnce for PanelSection {
                 let handler = spec.on_toggle;
                 h_flex()
                     .id(spec.id)
+                    .flex_none()
                     .min_w_0()
                     .items_center()
                     .gap_1()
@@ -115,26 +142,72 @@ impl RenderOnce for PanelSection {
                             .font_semibold()
                             .child(self.title),
                     )
+                    .when(show_dot, |row| {
+                        row.child(
+                            div()
+                                .flex_none()
+                                .size(px(4.0))
+                                .rounded_full()
+                                .bg(tokens.accent_red),
+                        )
+                    })
                     .into_any_element()
             }
-            None => div()
+            None => h_flex()
+                .flex_none()
                 .min_w_0()
-                .truncate()
-                .text_xs()
-                .font_semibold()
-                .text_color(tokens.text_secondary)
-                .child(self.title)
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_xs()
+                        .font_semibold()
+                        .text_color(tokens.text_secondary)
+                        .child(self.title),
+                )
+                .when(show_dot, |row| {
+                    row.child(
+                        div()
+                            .flex_none()
+                            .size(px(4.0))
+                            .rounded_full()
+                            .bg(tokens.accent_red),
+                    )
+                })
                 .into_any_element(),
         };
+
+        let header_right = h_flex()
+            .min_w_0()
+            .flex_1()
+            .items_center()
+            .justify_end()
+            .gap_1()
+            .when_some(self.summary, |row, summary| {
+                row.child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .font_family(mono_font)
+                        .text_size(px(10.0))
+                        .text_color(tokens.text_tertiary)
+                        .child(summary),
+                )
+            })
+            .children(self.trailing);
 
         div()
             .flex()
             .flex_col()
             .flex_none()
             .w_full()
-            .gap_2()
+            .when(self.compact, |el| el.gap_1p5())
+            .when(!self.compact, |el| el.gap_2())
             .when(self.divided, |el| {
-                el.child(InstrumentDivider::horizontal()).pt_0p5()
+                el.child(InstrumentDivider::horizontal())
+                    .when(!self.compact, |d| d.pt_0p5())
             })
             .child(
                 h_flex()
@@ -142,10 +215,11 @@ impl RenderOnce for PanelSection {
                     .min_h(rems(TITLE_ROW_REMS))
                     .items_center()
                     .justify_between()
-                    .gap_2()
-                    .when(self.divided, |el| el.mt_1())
+                    .gap_1p5()
+                    .when(self.divided && !self.compact, |el| el.mt_1())
+                    .when(self.divided && self.compact, |el| el.mt_0p5())
                     .child(title_el)
-                    .children(self.trailing),
+                    .child(header_right),
             )
             .when(is_open, |el| el.children(self.children))
     }

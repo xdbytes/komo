@@ -54,6 +54,7 @@ class WorkerRenderTransport implements RenderTransport {
   private thumbCallbacks = new Map<number, (frames: ThumbnailResult[]) => void>();
   private exportCallbacks = new Map<number, (p: ExportProgress) => void>();
   private histListeners = new Set<(h: HistogramData) => void>();
+  private lastHistogram: HistogramData | null = null;
   private frameListeners = new Set<(m: RenderFrameMetrics) => void>();
   private deviceLostListeners = new Set<(ev: DeviceLostEvent) => void>();
   private isDisposed = false;
@@ -98,7 +99,9 @@ class WorkerRenderTransport implements RenderTransport {
         if (msg.ok) p.resolve(msg.data);
         else p.reject(new Error(String(msg.error)));
       } else if (msg.type === 'histogram') {
-        for (const cb of this.histListeners) cb(msg.data as HistogramData);
+        const hist = msg.data as HistogramData;
+        this.lastHistogram = hist;
+        for (const cb of this.histListeners) cb(hist);
       } else if (msg.type === 'frame') {
         for (const cb of this.frameListeners) cb(msg.metrics as RenderFrameMetrics);
       } else if (msg.type === 'thumbBatch') {
@@ -442,6 +445,9 @@ class WorkerRenderTransport implements RenderTransport {
 
   onHistogram(cb: (hist: HistogramData) => void): () => void {
     this.histListeners.add(cb);
+    if (this.lastHistogram) {
+      cb(this.lastHistogram);
+    }
     return () => this.histListeners.delete(cb);
   }
 

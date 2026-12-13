@@ -239,7 +239,10 @@ pub fn start(
     }
     let opened = window.update(cx, |_, window, cx| {
         view.update(cx, |editor, cx| {
-            editor.open_photo_with_state(photo, initial_state, window, cx)
+            editor.open_photo_with_state(photo, initial_state, window, cx);
+            if let Some(slider) = config.target.slider() {
+                editor.prepare_bench_target(slider, cx);
+            }
         })
     });
     if let Err(error) = opened {

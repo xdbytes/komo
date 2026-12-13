@@ -768,22 +768,78 @@ inspector:
     de: Anpassen
     es: Ajustar
     ja: 調整
-  negative:
-    zh-CN: 负片
-    en: Negative
-    ko: 네거티브
-    ru: Негатив
-    de: Negativ
-    es: Negativo
-    ja: ネガ
-  reversal:
-    zh-CN: 正片
-    en: Reversal
-    ko: 리버설
-    ru: Слайд
-    de: Diafilm
-    es: Diapositiva
-    ja: リバーサル
+  page_adjust:
+    zh-CN: 调整
+    en: Adjust
+    ko: 조정
+    ru: Правка
+    de: Anpassen
+    es: Ajustar
+    ja: 調整
+  page_curve:
+    zh-CN: 曲线
+    en: Curve
+    ko: 커브
+    ru: Кривые
+    de: Kurve
+    es: Curva
+    ja: カーブ
+  page_print:
+    zh-CN: 印放
+    en: Print
+    ko: 인화
+    ru: Печать
+    de: Abzug
+    es: Copiado
+    ja: プリント
+  page_border:
+    zh-CN: 边框
+    en: Border
+    ko: 프레임
+    ru: Рамка
+    de: Rahmen
+    es: Marco
+    ja: フレーム
+  tab_modified_tooltip:
+    zh-CN: 此工作页包含已修改参数
+    en: This tab has modified parameters
+    ko: 이 탭에 수정된 파라미터가 있습니다
+    ru: На этой вкладке есть изменённые параметры
+    de: Dieser Tab enthält geänderte Parameter
+    es: Esta pestaña contiene parámetros modificados
+    ja: このタブには変更済みのパラメータがあります
+  exposure_wb_section:
+    zh-CN: 曝光与白平衡
+    en: Exposure & WB
+    ko: 노출 및 화이트 밸런스
+    ru: Экспозиция и ББ
+    de: Belichtung & WB
+    es: Exposición y WB
+    ja: 露出とホワイトバランス
+  exposure_section:
+    zh-CN: 曝光与滤镜
+    en: Exposure & Filter
+    ko: 노출 및 필터
+    ru: Экспозиция и фильтр
+    de: Belichtung & Filter
+    es: Exposición y filtro
+    ja: 露出とフィルター
+  bw_tone_section:
+    zh-CN: 影调
+    en: Tone
+    ko: 톤
+    ru: Тон
+    de: Tonwert
+    es: Tono
+    ja: 階調
+  film_texture_section:
+    zh-CN: 胶片质感
+    en: Film Texture
+    ko: 필름 질감
+    ru: Фактура плёнки
+    de: Filmtextur
+    es: Textura de película
+    ja: フィルム質感
   color_negative:
     zh-CN: 负片
     en: Negative
@@ -897,14 +953,6 @@ inspector:
     es: La película reversible en color (diapositiva) se escanea directamente tras el revelado, sin copiado óptico ni filtración. Al volver a un negativo se restaurarán tus ajustes de copiado.
     ja: カラーリバーサル（スライド）フィルムは現像後に引き伸ばしプリントやフィルター補正を行わず直接透過スキャンされます。ネガに戻すと以前のプリント設定が自動復元されます。
   bw_negative:
-    zh-CN: 黑白负片
-    en: B&W Negative
-    ko: 흑백 네거티브
-    ru: Ч/Б негатив
-    de: S/W-Negativ
-    es: Negativo B/N
-    ja: モノクロネガ
-  bw_negative_section:
     zh-CN: 黑白负片
     en: B&W Negative
     ko: 흑백 네거티브
