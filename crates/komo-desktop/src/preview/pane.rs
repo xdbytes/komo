@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 use komo_core::border;
+use komo_core::composition::{Composition, CropHandle};
 use komo_core::edit::EditState;
 use komo_core::pipeline::Size;
 use komo_core::schedule::{Phase, RenderRegion};
@@ -26,6 +27,7 @@ use super::renderer::{
 };
 use crate::photo::Photo;
 use crate::preview::GpuContext;
+use crate::theme::StudioTokens;
 use crate::ui::HistogramData;
 
 /// 缩放倍率或缩放模式变化事件（供编辑器页头同步实时百分比显示，避免每帧画面到达都重排编辑器）。
@@ -35,6 +37,10 @@ pub struct ZoomChanged;
 /// 整幅预览帧更新直方图事件（仅通知独立轻量的直方图组件重绘，不触发整个编辑器重排）。
 #[derive(Clone, Debug)]
 pub struct HistogramUpdated(pub Option<HistogramData>);
+
+/// 裁剪覆盖层拖动事件：实时将最新构图草稿回传给编辑器（不触发底图重渲，不记入撤销历史）。
+#[derive(Clone, Copy, Debug)]
+pub struct CropOverlayChanged(pub Composition);
 
 /// 预览缩放模式：适应视口、100% 物理 1:1（UX-06）或自由缩放/平移状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +184,16 @@ pub struct PreviewPane {
     pan_offset: (f64, f64),
     /// 鼠标左键拖动平移状态：(按下时的逻辑坐标, 按下时的 pan_offset)。
     drag_pan: Option<(Point<Pixels>, (f64, f64))>,
+    /// 是否处于裁剪交互模式（显示旋转/镜像后的完整原片与可交互裁剪框）。
+    crop_mode: bool,
+    /// 裁剪模式下画面外缘填充的线性工作空间背景色（与观片舱中性衬底匹配）。
+    crop_backdrop_linear: [f32; 3],
+    /// 水平校正滑块拖动中显示高密度对齐网格。
+    crop_fine_grid: bool,
+    /// 裁剪框/手柄正在进行中的拖动状态。
+    crop_drag: Option<CropDragState>,
+    /// 裁剪模式下鼠标当前悬停命中的手柄（用于切换精准光标样式）。
+    crop_hover: Option<CropHandle>,
     /// 最近一次布局得到的视口物理像素尺寸、缩放因子与逻辑边界。
     viewport: Option<Size>,
     dpr: f64,
@@ -205,6 +221,14 @@ pub struct PreviewPane {
     _receive: Task<()>,
 }
 
+#[derive(Clone, Copy)]
+struct CropDragState {
+    handle: CropHandle,
+    start_pos: Point<Pixels>,
+    start_comp: Composition,
+    stage_size: gpui_kit::Size<Pixels>,
+}
+
 struct Received {
     frame: RenderedFrame,
     received: Instant,
@@ -212,6 +236,7 @@ struct Received {
 
 impl EventEmitter<ZoomChanged> for PreviewPane {}
 impl EventEmitter<HistogramUpdated> for PreviewPane {}
+impl EventEmitter<CropOverlayChanged> for PreviewPane {}
 
 impl PreviewPane {
     pub fn new(renderer: PreviewRenderer, frames: FrameReceiver, cx: &mut Context<Self>) -> Self {
@@ -219,16 +244,19 @@ impl PreviewPane {
             while let Some(frame) = frames.next().await {
                 let received = Instant::now();
                 let accepted = this.update(cx, |pane, cx| {
-                    // 换照片以后，旧照片的帧不再画（它的宽高比可能和新照片的区域对不上）。
-                    if pane.photo.map(|(id, _)| id) == Some(frame.photo) {
+                    // 换照片或切换裁剪模式以后，旧照片或旧模式的异步滞后帧不再画，杜绝错位闪烁。
+                    if pane.photo.map(|(id, _)| id) == Some(frame.photo)
+                        && frame.crop_mode == pane.crop_mode
+                    {
                         if let Some(hist) = frame.histogram.clone() {
                             cx.emit(HistogramUpdated(Some(hist)));
                         }
-                        if frame.region.is_none() {
+                        if frame.region.is_none() || frame.crop_mode {
                             pane.clear_backdrop();
                         } else if pane.backdrop_full.is_none()
                             && let Some(prev) = pane.current.take()
                             && prev.frame.region.is_none()
+                            && !prev.frame.crop_mode
                         {
                             if pane.in_atlas.as_ref().map(|img| img.id) == Some(prev.frame.image.id)
                             {
@@ -256,6 +284,11 @@ impl PreviewPane {
             scale: 1.0,
             pan_offset: (0.0, 0.0),
             drag_pan: None,
+            crop_mode: false,
+            crop_backdrop_linear: [0.02, 0.02, 0.02],
+            crop_fine_grid: false,
+            crop_drag: None,
+            crop_hover: None,
             viewport: None,
             dpr: 1.0,
             fit_padding_px: 0.0,
@@ -289,6 +322,10 @@ impl PreviewPane {
     pub fn open(&mut self, photo: Photo, state: EditState, cx: &mut Context<Self>) {
         self.next_photo += 1;
         self.show_original = false;
+        self.crop_mode = false;
+        self.crop_fine_grid = false;
+        self.crop_drag = None;
+        self.crop_hover = None;
         self.zoom = ZoomMode::Fit;
         self.pan_offset = (0.0, 0.0);
         self.drag_pan = None;
@@ -339,15 +376,88 @@ impl PreviewPane {
         self.show_original
     }
 
-    /// 切换按住查看原图状态：按下立即切到原图，松开立即恢复当前胶片效果。
+    /// 切换按住查看原图状态：按下立即切到原图，松开立即恢复当前胶片效果（裁剪模式下忽略）。
     pub fn set_show_original(&mut self, show: bool, cx: &mut Context<Self>) {
-        if self.photo.is_none() || self.show_original == show {
+        if self.photo.is_none() || self.crop_mode || self.show_original == show {
             return;
         }
         self.show_original = show;
         self.clear_backdrop();
         self.request(Phase::Settled);
         cx.notify();
+    }
+
+    /// 进入或退出裁剪交互模式（EDIT-01）：
+    /// - 进入时关闭原图对比，切换为 `render_crop_preview` 展示完整原片与可交互裁剪框；
+    /// - 退出时自动复位至适应视口并居中展示构图后的最终有效画面。
+    pub fn set_crop_mode(
+        &mut self,
+        active: bool,
+        state: EditState,
+        backdrop: Hsla,
+        cx: &mut Context<Self>,
+    ) {
+        self.crop_backdrop_linear = hsla_to_linear_rgb(backdrop);
+        let mode_changed = self.crop_mode != active;
+        self.crop_mode = active;
+        self.crop_fine_grid = false;
+        self.crop_drag = None;
+        self.crop_hover = None;
+        self.drag_pan = None;
+        self.settle = None;
+        if active {
+            self.show_original = false;
+        }
+        self.state = state;
+        if mode_changed {
+            self.clear_backdrop();
+            if let Some(prev) = self.in_atlas.take() {
+                self.retire_image(prev);
+            }
+            self.current = None;
+            self.requested = None;
+        }
+        if !active {
+            self.zoom = ZoomMode::Fit;
+            self.pan_offset = (0.0, 0.0);
+            if let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) {
+                self.scale = self.fit_scale_in(source, viewport);
+            }
+            cx.emit(ZoomChanged);
+        }
+        self.request(Phase::Settled);
+        cx.notify();
+    }
+
+    /// 裁剪模式下更新草稿状态与水平校正辅助网格显示状态。
+    /// 纯拖动裁剪框或切换比例时仅重绘矢量覆盖层，底层纹理完全复用（零 GPU 重渲）。
+    pub fn update_crop_draft(
+        &mut self,
+        state: EditState,
+        phase: Phase,
+        fine_grid: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.crop_mode {
+            return;
+        }
+        self.crop_fine_grid = fine_grid;
+        self.state = state;
+        self.request(phase);
+        cx.notify();
+    }
+
+    /// 同步观片舱中性衬底色（切换主题或衬底档位时更新裁剪旋转底色）。
+    pub fn set_crop_backdrop(&mut self, backdrop: Hsla, cx: &mut Context<Self>) {
+        let linear = hsla_to_linear_rgb(backdrop);
+        if self.crop_backdrop_linear == linear {
+            return;
+        }
+        self.crop_backdrop_linear = linear;
+        if self.crop_mode {
+            self.request(Phase::Settled);
+            cx.notify();
+        }
     }
 
     /// 当前实际显示倍率百分比（如 `100` 表示 100% 物理 1:1）；无照片时为 `None`。
@@ -429,8 +539,11 @@ impl PreviewPane {
         cx.notify();
     }
 
-    /// 当前是否允许平移画布：仅在非 Fit 状态且画面宽高至少有一侧超出视口时可平移。
+    /// 当前是否允许平移画布：仅在非裁剪模式、非 Fit 状态且画面宽高至少有一侧超出视口时可平移。
     pub fn can_pan(&self) -> bool {
+        if self.crop_mode {
+            return false;
+        }
         let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) else {
             return false;
         };
@@ -624,11 +737,30 @@ impl PreviewPane {
 
     fn make_request(&self, phase: Phase) -> Option<PreviewRequest> {
         let (photo, _) = self.photo?;
-        let source = self.canvas_size()?;
         let viewport = self.viewport?;
         if viewport.width == 0 || viewport.height == 0 {
             return None;
         }
+        if self.crop_mode {
+            let (inner, _) = self.fit_inner_viewport(viewport);
+            // 裁剪模式底图只取决于角度、90° 旋转、镜像与调色，不含裁剪框与边框：
+            // 剥离 crop / aspect / border 后，`PreviewPane::request` 自动去重，拖动裁剪框零 GPU 重渲。
+            let mut req_state = self.state.clone();
+            req_state.composition.crop = [0.0, 0.0, 1.0, 1.0];
+            req_state.composition.aspect = None;
+            req_state.border.style = komo_core::edit::BorderStyle::None;
+            return Some(PreviewRequest {
+                phase,
+                state: req_state,
+                display: inner,
+                region: None,
+                photo,
+                original: false,
+                crop_mode: true,
+                crop_backdrop_linear: self.crop_backdrop_linear,
+            });
+        }
+        let source = self.canvas_size()?;
         let scale = self.effective_scale(source);
         let (display, region) = if scale >= REGION_RENDER_THRESHOLD {
             let region = visible_source_region(source, viewport, scale, self.pan_offset);
@@ -643,6 +775,8 @@ impl PreviewPane {
             region,
             photo,
             original: self.show_original,
+            crop_mode: false,
+            crop_backdrop_linear: [0.0, 0.0, 0.0],
         })
     }
 
@@ -701,6 +835,9 @@ impl PreviewPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.crop_mode {
+            return;
+        }
         let (Some(source), Some(viewport)) = (self.canvas_size(), self.viewport) else {
             return;
         };
@@ -739,11 +876,48 @@ impl PreviewPane {
     }
 
     fn on_pinch(&mut self, event: &PinchEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.photo.is_none() {
+        if self.photo.is_none() || self.crop_mode {
             return;
         }
         let factor = (1.0 + f64::from(event.delta)).clamp(0.5, 2.0);
         self.apply_zoom_factor(factor, event.position, window, cx);
+    }
+
+    /// 计算裁剪模式下完整旋转底图与裁剪框在窗口中的逻辑像素边界：`(stage_bounds, crop_bounds, photo_size)`。
+    fn crop_stage_screen_rect(
+        &self,
+        bounds: Bounds<Pixels>,
+        dpr: f64,
+    ) -> Option<(Bounds<Pixels>, Bounds<Pixels>, Size)> {
+        let (_, photo_size) = self.photo?;
+        let viewport = self.viewport?;
+        let (inner, pad) = self.fit_inner_viewport(viewport);
+        let stage = self.state.composition.crop_stage_layout(photo_size);
+        let fitted = fit_photo(stage.canvas_size, inner);
+        let cw = fitted.size.width;
+        let ch = fitted.size.height;
+        let ox = pad + fitted.offset.0;
+        let oy = pad + fitted.offset.1;
+        let stage_bounds = Bounds::new(
+            point(
+                bounds.origin.x + px((f64::from(ox) / dpr) as f32),
+                bounds.origin.y + px((f64::from(oy) / dpr) as f32),
+            ),
+            size(
+                px((f64::from(cw) / dpr) as f32),
+                px((f64::from(ch) / dpr) as f32),
+            ),
+        );
+        let [u0, v0, u1, v1] = stage.crop_rect;
+        let x0 = stage_bounds.origin.x + px((u0 * f64::from(cw) / dpr) as f32);
+        let y0 = stage_bounds.origin.y + px((v0 * f64::from(ch) / dpr) as f32);
+        let x1 = stage_bounds.origin.x + px((u1 * f64::from(cw) / dpr) as f32);
+        let y1 = stage_bounds.origin.y + px((v1 * f64::from(ch) / dpr) as f32);
+        let crop_bounds = Bounds::new(
+            point(x0, y0),
+            size((x1 - x0).max(px(1.0)), (y1 - y0).max(px(1.0))),
+        );
+        Some((stage_bounds, crop_bounds, photo_size))
     }
 
     fn on_mouse_down(
@@ -753,6 +927,24 @@ impl PreviewPane {
         cx: &mut Context<Self>,
     ) {
         if event.button != MouseButton::Left {
+            return;
+        }
+        if self.crop_mode {
+            let dpr = f64::from(window.scale_factor());
+            if let Some(bounds) = self.bounds
+                && let Some((stage_bounds, crop_bounds, _)) =
+                    self.crop_stage_screen_rect(bounds, dpr)
+                && let Some(handle) = hit_test_crop_handle(event.position, crop_bounds)
+            {
+                self.crop_drag = Some(CropDragState {
+                    handle,
+                    start_pos: event.position,
+                    start_comp: self.state.composition,
+                    stage_size: stage_bounds.size,
+                });
+                self.crop_hover = Some(handle);
+                cx.notify();
+            }
             return;
         }
         let Some(source) = self.canvas_size() else {
@@ -808,6 +1000,41 @@ impl PreviewPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.crop_mode {
+            if let Some(drag) = self.crop_drag.as_ref().copied() {
+                if !event.dragging() {
+                    self.crop_drag = None;
+                    cx.notify();
+                    return;
+                }
+                let Some((_, photo_size)) = self.photo else {
+                    return;
+                };
+                let sw = f64::from(drag.stage_size.width.as_f32().max(1.0));
+                let sh = f64::from(drag.stage_size.height.as_f32().max(1.0));
+                let du = f64::from((event.position.x - drag.start_pos.x).as_f32()) / sw;
+                let dv = f64::from((event.position.y - drag.start_pos.y).as_f32()) / sh;
+                let next = drag
+                    .start_comp
+                    .apply_stage_drag(photo_size, drag.handle, [du, dv]);
+                if next != self.state.composition {
+                    self.state.composition = next;
+                    cx.emit(CropOverlayChanged(next));
+                    cx.notify();
+                }
+                return;
+            }
+            let dpr = f64::from(window.scale_factor());
+            let hover = self
+                .bounds
+                .and_then(|bounds| self.crop_stage_screen_rect(bounds, dpr))
+                .and_then(|(_, crop_bounds, _)| hit_test_crop_handle(event.position, crop_bounds));
+            if hover != self.crop_hover {
+                self.crop_hover = hover;
+                cx.notify();
+            }
+            return;
+        }
         let Some((start_pos, start_pan)) = self.drag_pan else {
             return;
         };
@@ -840,14 +1067,79 @@ impl PreviewPane {
     }
 
     fn on_mouse_up(&mut self, _event: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop_mode {
+            if self.crop_drag.take().is_some() {
+                cx.notify();
+            }
+            return;
+        }
         if self.drag_pan.take().is_some() {
             self.request(Phase::Settled);
             cx.notify();
         }
     }
 
-    fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) {
+    fn paint(&mut self, bounds: Bounds<Pixels>, accent_red: Hsla, window: &mut Window) {
         self.paint_tick = self.paint_tick.wrapping_add(1);
+        let dpr = f64::from(window.scale_factor());
+
+        if self.crop_mode {
+            let Some(viewport) = self.viewport else {
+                self.drain_retired(window);
+                return;
+            };
+            let Some((stage_bounds, crop_bounds, _)) = self.crop_stage_screen_rect(bounds, dpr)
+            else {
+                self.drain_retired(window);
+                return;
+            };
+            if let Some(current) = &self.current
+                && current.frame.crop_mode
+            {
+                let frame = &current.frame;
+                let frame_image = frame.image.clone();
+                let is_new = self.in_atlas.as_ref().map(|img| img.id) != Some(frame_image.id);
+                // 若正在拖拽水平校正产生 1~2 像素尺寸过渡帧，仍按该帧自身尺寸居中绘制，避免拉伸闪烁。
+                let (inner, pad) = self.fit_inner_viewport(viewport);
+                let fw = frame.size.0.max(1);
+                let fh = frame.size.1.max(1);
+                let img_bounds = if (fw, fh)
+                    == (
+                        (f64::from(stage_bounds.size.width.as_f32()) * dpr).round() as u32,
+                        (f64::from(stage_bounds.size.height.as_f32()) * dpr).round() as u32,
+                    ) {
+                    stage_bounds
+                } else {
+                    let rect = fit_photo(Size::new(fw, fh), inner);
+                    Bounds::new(
+                        point(
+                            bounds.origin.x + px((f64::from(rect.offset.0 + pad) / dpr) as f32),
+                            bounds.origin.y + px((f64::from(rect.offset.1 + pad) / dpr) as f32),
+                        ),
+                        size(
+                            px((f64::from(rect.size.width) / dpr) as f32),
+                            px((f64::from(rect.size.height) / dpr) as f32),
+                        ),
+                    )
+                };
+                if let Err(error) = window.paint_image(
+                    bounds,
+                    img_bounds,
+                    Corners::default(),
+                    frame_image.clone(),
+                    0,
+                    false,
+                ) {
+                    log::error!("裁剪预览帧画进图集失败: {error:#}");
+                } else if is_new && let Some(previous) = self.in_atlas.replace(frame_image) {
+                    self.retire_image(previous);
+                }
+            }
+            self.paint_crop_overlay(bounds, crop_bounds, accent_red, window);
+            self.drain_retired(window);
+            return;
+        }
+
         let (Some(current), Some(source), Some(viewport)) =
             (&self.current, self.canvas_size(), self.viewport)
         else {
@@ -855,7 +1147,10 @@ impl PreviewPane {
             return;
         };
         let frame = &current.frame;
-        let dpr = f64::from(window.scale_factor());
+        if frame.crop_mode {
+            self.drain_retired(window);
+            return;
+        }
 
         // 若当前为局部 1:1 帧且存在同参数的整幅底图，先画底图兜底，避免平移越界或退回适应视口时
         // 出现“只显示中间部分”的闪屏或黑边。
@@ -997,16 +1292,291 @@ impl PreviewPane {
             });
         }
     }
+
+    /// 绘制精密光学裁剪覆盖层：四片外围暗化遮罩、九宫格 / 水平校正对齐网格、双线锐利框线与四角/四边控制柄。
+    fn paint_crop_overlay(
+        &self,
+        bounds: Bounds<Pixels>,
+        crop: Bounds<Pixels>,
+        accent_red: Hsla,
+        window: &mut Window,
+    ) {
+        let b_left = bounds.origin.x.as_f32();
+        let b_top = bounds.origin.y.as_f32();
+        let b_right = b_left + bounds.size.width.as_f32();
+        let b_bottom = b_top + bounds.size.height.as_f32();
+
+        let c_left = crop.origin.x.as_f32().clamp(b_left, b_right);
+        let c_top = crop.origin.y.as_f32().clamp(b_top, b_bottom);
+        let c_right = (crop.origin.x.as_f32() + crop.size.width.as_f32()).clamp(c_left, b_right);
+        let c_bottom = (crop.origin.y.as_f32() + crop.size.height.as_f32()).clamp(c_top, b_bottom);
+        let c_w = (c_right - c_left).max(1.0);
+        let c_h = (c_bottom - c_top).max(1.0);
+
+        let rect = |x: f32, y: f32, w: f32, h: f32| {
+            Bounds::new(point(px(x), px(y)), size(px(w.max(0.0)), px(h.max(0.0))))
+        };
+
+        // 1. 裁剪框外四片中性暗化遮罩（无缝拼接、不叠加重影）
+        let scrim = hsla(0.0, 0.0, 0.0, 0.58);
+        if c_top > b_top {
+            window.paint_quad(fill(
+                rect(b_left, b_top, b_right - b_left, c_top - b_top),
+                scrim,
+            ));
+        }
+        if b_bottom > c_bottom {
+            window.paint_quad(fill(
+                rect(b_left, c_bottom, b_right - b_left, b_bottom - c_bottom),
+                scrim,
+            ));
+        }
+        if c_left > b_left {
+            window.paint_quad(fill(rect(b_left, c_top, c_left - b_left, c_h), scrim));
+        }
+        if b_right > c_right {
+            window.paint_quad(fill(rect(c_right, c_top, b_right - c_right, c_h), scrim));
+        }
+
+        // 2. 辅助网格：水平校正拖动时显示 9×9 对齐细格（中轴略亮），其余显示 3×3 九宫格
+        let active_drag = self.crop_drag.is_some();
+        let divisions: usize = if self.crop_fine_grid { 9 } else { 3 };
+        let grid_shadow = hsla(0.0, 0.0, 0.0, 0.22);
+        for i in 1..divisions {
+            let frac = i as f32 / divisions as f32;
+            let is_center = self.crop_fine_grid && (i == 4 || i == 5);
+            let alpha = if self.crop_fine_grid {
+                if is_center { 0.44 } else { 0.26 }
+            } else if active_drag {
+                0.56
+            } else {
+                0.38
+            };
+            let line_color = hsla(0.0, 0.0, 1.0, alpha);
+            let gx = (c_left + c_w * frac).round();
+            let gy = (c_top + c_h * frac).round();
+            // 竖线
+            window.paint_quad(fill(rect(gx + 1.0, c_top, 1.0, c_h), grid_shadow));
+            window.paint_quad(fill(rect(gx, c_top, 1.0, c_h), line_color));
+            // 横线
+            window.paint_quad(fill(rect(c_left, gy + 1.0, c_w, 1.0), grid_shadow));
+            window.paint_quad(fill(rect(c_left, gy, c_w, 1.0), line_color));
+        }
+
+        // 3. 裁剪框锐利双线边框（1 px 暗影外沿 + 1 px 亮白内线，明暗画面通杀）
+        let border_shadow = hsla(0.0, 0.0, 0.0, 0.52);
+        let border_white = hsla(0.0, 0.0, 1.0, 0.92);
+        // 外暗沿
+        window.paint_quad(fill(
+            rect(c_left - 1.0, c_top - 1.0, c_w + 2.0, 1.0),
+            border_shadow,
+        ));
+        window.paint_quad(fill(
+            rect(c_left - 1.0, c_bottom, c_w + 2.0, 1.0),
+            border_shadow,
+        ));
+        window.paint_quad(fill(rect(c_left - 1.0, c_top, 1.0, c_h), border_shadow));
+        window.paint_quad(fill(rect(c_right, c_top, 1.0, c_h), border_shadow));
+        // 内亮线
+        window.paint_quad(fill(rect(c_left, c_top, c_w, 1.0), border_white));
+        window.paint_quad(fill(rect(c_left, c_bottom - 1.0, c_w, 1.0), border_white));
+        window.paint_quad(fill(rect(c_left, c_top, 1.0, c_h), border_white));
+        window.paint_quad(fill(rect(c_right - 1.0, c_top, 1.0, c_h), border_white));
+
+        // 4. 四角 L 型精加工控制柄 + 四边中段控制柄
+        let active_handle = self
+            .crop_drag
+            .as_ref()
+            .map(|d| d.handle)
+            .or(self.crop_hover);
+        let handle_color = |h: CropHandle| {
+            if active_handle == Some(h) {
+                accent_red
+            } else {
+                hsla(0.0, 0.0, 1.0, 0.98)
+            }
+        };
+        let arm = 18.0_f32.min(c_w * 0.28).min(c_h * 0.28).max(6.0);
+        let t = 2.5_f32;
+        let pad_shadow = hsla(0.0, 0.0, 0.0, 0.6);
+
+        let paint_bar = |x: f32, y: f32, w: f32, h: f32, color: Hsla, window: &mut Window| {
+            window.paint_quad(fill(rect(x - 1.0, y - 1.0, w + 2.0, h + 2.0), pad_shadow));
+            window.paint_quad(fill(rect(x, y, w, h), color));
+        };
+
+        // TopLeft
+        let c_tl = handle_color(CropHandle::TopLeft);
+        paint_bar(c_left - 1.0, c_top - 1.0, arm, t, c_tl, window);
+        paint_bar(c_left - 1.0, c_top - 1.0, t, arm, c_tl, window);
+        // TopRight
+        let c_tr = handle_color(CropHandle::TopRight);
+        paint_bar(c_right + 1.0 - arm, c_top - 1.0, arm, t, c_tr, window);
+        paint_bar(c_right + 1.0 - t, c_top - 1.0, t, arm, c_tr, window);
+        // BottomLeft
+        let c_bl = handle_color(CropHandle::BottomLeft);
+        paint_bar(c_left - 1.0, c_bottom + 1.0 - t, arm, t, c_bl, window);
+        paint_bar(c_left - 1.0, c_bottom + 1.0 - arm, t, arm, c_bl, window);
+        // BottomRight
+        let c_br = handle_color(CropHandle::BottomRight);
+        paint_bar(
+            c_right + 1.0 - arm,
+            c_bottom + 1.0 - t,
+            arm,
+            t,
+            c_br,
+            window,
+        );
+        paint_bar(
+            c_right + 1.0 - t,
+            c_bottom + 1.0 - arm,
+            t,
+            arm,
+            c_br,
+            window,
+        );
+
+        // 四边中段控制柄（框足够宽/高时显示，避免极小框角柄与边柄重叠）
+        let mid_bar = 22.0_f32;
+        if c_w >= 56.0 {
+            let mx = c_left + (c_w - mid_bar) * 0.5;
+            paint_bar(
+                mx,
+                c_top - 1.0,
+                mid_bar,
+                t,
+                handle_color(CropHandle::Top),
+                window,
+            );
+            paint_bar(
+                mx,
+                c_bottom + 1.0 - t,
+                mid_bar,
+                t,
+                handle_color(CropHandle::Bottom),
+                window,
+            );
+        }
+        if c_h >= 56.0 {
+            let my = c_top + (c_h - mid_bar) * 0.5;
+            paint_bar(
+                c_left - 1.0,
+                my,
+                t,
+                mid_bar,
+                handle_color(CropHandle::Left),
+                window,
+            );
+            paint_bar(
+                c_right + 1.0 - t,
+                my,
+                t,
+                mid_bar,
+                handle_color(CropHandle::Right),
+                window,
+            );
+        }
+    }
+}
+
+/// 裁剪框控制柄命中测试：按「四角 → 四边 → 框内移动」优先级判定。
+pub fn hit_test_crop_handle(pos: Point<Pixels>, crop: Bounds<Pixels>) -> Option<CropHandle> {
+    let x = pos.x.as_f32();
+    let y = pos.y.as_f32();
+    let left = crop.origin.x.as_f32();
+    let top = crop.origin.y.as_f32();
+    let w = crop.size.width.as_f32().max(1.0);
+    let h = crop.size.height.as_f32().max(1.0);
+    let right = left + w;
+    let bottom = top + h;
+
+    let corner_r = 14.0_f32.min(w * 0.35).min(h * 0.35).max(6.0);
+    let edge_r = 10.0_f32.min(w * 0.25).min(h * 0.25).max(5.0);
+
+    let near = |ax: f32, ay: f32| (x - ax).abs() <= corner_r && (y - ay).abs() <= corner_r;
+    if near(left, top) {
+        return Some(CropHandle::TopLeft);
+    }
+    if near(right, top) {
+        return Some(CropHandle::TopRight);
+    }
+    if near(left, bottom) {
+        return Some(CropHandle::BottomLeft);
+    }
+    if near(right, bottom) {
+        return Some(CropHandle::BottomRight);
+    }
+
+    if x >= left - edge_r && x <= right + edge_r {
+        if (y - top).abs() <= edge_r {
+            return Some(CropHandle::Top);
+        }
+        if (y - bottom).abs() <= edge_r {
+            return Some(CropHandle::Bottom);
+        }
+    }
+    if y >= top - edge_r && y <= bottom + edge_r {
+        if (x - left).abs() <= edge_r {
+            return Some(CropHandle::Left);
+        }
+        if (x - right).abs() <= edge_r {
+            return Some(CropHandle::Right);
+        }
+    }
+    if x >= left && x <= right && y >= top && y <= bottom {
+        return Some(CropHandle::Move);
+    }
+    None
+}
+
+/// 将观片舱中性 `Hsla` 衬底色按 sRGB EOTF 转为线性工作空间三元组（零饱和中性灰在 sRGB 与 Rec.2020 下恒等）。
+fn hsla_to_linear_rgb(color: Hsla) -> [f32; 3] {
+    let rgba: Rgba = color.into();
+    let srgb_to_linear = |v: f32| {
+        let v = v.clamp(0.0, 1.0);
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    [
+        srgb_to_linear(rgba.r),
+        srgb_to_linear(rgba.g),
+        srgb_to_linear(rgba.b),
+    ]
 }
 
 impl Render for PreviewPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layout_pane = cx.entity();
         let paint_pane = cx.entity();
-        let cursor = match (self.can_pan(), self.drag_pan.is_some()) {
-            (true, true) => CursorStyle::ClosedHand,
-            (true, false) => CursorStyle::OpenHand,
-            (false, _) => CursorStyle::Arrow,
+        let accent_red = StudioTokens::of(cx).accent_red;
+        let cursor = if self.crop_mode {
+            match self
+                .crop_drag
+                .as_ref()
+                .map(|d| d.handle)
+                .or(self.crop_hover)
+            {
+                Some(CropHandle::TopLeft | CropHandle::BottomRight) => {
+                    CursorStyle::ResizeUpLeftDownRight
+                }
+                Some(CropHandle::TopRight | CropHandle::BottomLeft) => {
+                    CursorStyle::ResizeUpRightDownLeft
+                }
+                Some(CropHandle::Left | CropHandle::Right) => CursorStyle::ResizeLeftRight,
+                Some(CropHandle::Top | CropHandle::Bottom) => CursorStyle::ResizeUpDown,
+                Some(CropHandle::Move) if self.crop_drag.is_some() => CursorStyle::ClosedHand,
+                Some(CropHandle::Move) => CursorStyle::OpenHand,
+                None => CursorStyle::Arrow,
+            }
+        } else {
+            match (self.can_pan(), self.drag_pan.is_some()) {
+                (true, true) => CursorStyle::ClosedHand,
+                (true, false) => CursorStyle::OpenHand,
+                (false, _) => CursorStyle::Arrow,
+            }
         };
         div()
             .size_full()
@@ -1033,7 +1603,7 @@ impl Render for PreviewPane {
                         }
                     },
                     move |bounds, (), window, cx| {
-                        paint_pane.update(cx, |pane, _| pane.paint(bounds, window));
+                        paint_pane.update(cx, |pane, _| pane.paint(bounds, accent_red, window));
                     },
                 )
                 .size_full(),
@@ -1137,5 +1707,51 @@ mod tests {
             fit_photo(Size::new(10000, 10), Size::new(100, 100)).size,
             Size::new(100, 1)
         );
+    }
+
+    #[test]
+    fn crop_handle_hit_test_prioritizes_corners_edges_and_interior() {
+        use super::hit_test_crop_handle;
+        use gpui_kit::{Bounds, point, px, size};
+        use komo_core::composition::CropHandle;
+
+        let crop = Bounds::new(point(px(100.0), px(80.0)), size(px(300.0), px(200.0)));
+        assert_eq!(
+            hit_test_crop_handle(point(px(102.0), px(82.0)), crop),
+            Some(CropHandle::TopLeft)
+        );
+        assert_eq!(
+            hit_test_crop_handle(point(px(398.0), px(81.0)), crop),
+            Some(CropHandle::TopRight)
+        );
+        assert_eq!(
+            hit_test_crop_handle(point(px(101.0), px(279.0)), crop),
+            Some(CropHandle::BottomLeft)
+        );
+        assert_eq!(
+            hit_test_crop_handle(point(px(400.0), px(280.0)), crop),
+            Some(CropHandle::BottomRight)
+        );
+        assert_eq!(
+            hit_test_crop_handle(point(px(250.0), px(81.0)), crop),
+            Some(CropHandle::Top)
+        );
+        assert_eq!(
+            hit_test_crop_handle(point(px(250.0), px(279.0)), crop),
+            Some(CropHandle::Bottom)
+        );
+        assert_eq!(
+            hit_test_crop_handle(point(px(101.0), px(180.0)), crop),
+            Some(CropHandle::Left)
+        );
+        assert_eq!(
+            hit_test_crop_handle(point(px(399.0), px(180.0)), crop),
+            Some(CropHandle::Right)
+        );
+        assert_eq!(
+            hit_test_crop_handle(point(px(250.0), px(180.0)), crop),
+            Some(CropHandle::Move)
+        );
+        assert_eq!(hit_test_crop_handle(point(px(30.0), px(30.0)), crop), None);
     }
 }

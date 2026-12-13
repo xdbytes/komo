@@ -312,6 +312,22 @@ command:
     de: Zwischen Einpassen und 100%-Zoom umschalten (Z)
     es: Alternar entre ajustar y zoom al 100% (Z)
     ja: 全体表示と 100% 表示を切り替え（Z）
+  crop:
+    zh-CN: 裁剪
+    en: Crop
+    ko: 자르기
+    ru: Кадрирование
+    de: Zuschneiden
+    es: Recortar
+    ja: 切り抜き
+  crop_tooltip:
+    zh-CN: 进入无损裁剪与构图模式（C）
+    en: Enter non-destructive crop & composition mode (C)
+    ko: 비파괴 자르기 및 구도 모드로 전환 (C)
+    ru: Перейти в режим неразрушающего кадрирования и композиции (C)
+    de: Zerstörungsfreien Zuschneide- und Kompositionsmodus öffnen (C)
+    es: Entrar en el modo de recorte y composición no destructivos (C)
+    ja: 非破壊切り抜き・構図モードに切り替え（C）
   zoom_in:
     zh-CN: 放大
     en: Zoom In
@@ -3286,3 +3302,189 @@ settings:
     de: Später
     es: Más tarde
     ja: 後で
+
+crop:
+  panel_title:
+    zh-CN: 裁剪与构图
+    en: Crop & Composition
+    ko: 자르기 및 구도
+    ru: Кадрирование
+    de: Zuschnitt & Komposition
+    es: Recorte y composición
+    ja: 切り抜きと構図
+  output_size:
+    zh-CN: 有效尺寸
+    en: Output Size
+    ko: 출력 크기
+    ru: Размер кадра
+    de: Ausgabegröße
+    es: Tamaño final
+    ja: 出力サイズ
+  aspect_section:
+    zh-CN: 比例
+    en: Aspect Ratio
+    ko: 화면 비율
+    ru: Соотношение сторон
+    de: Seitenverhältnis
+    es: Relación de aspecto
+    ja: 縦横比
+  aspect_free:
+    zh-CN: 自由
+    en: Free
+    ko: 자유
+    ru: Свободно
+    de: Frei
+    es: Libre
+    ja: フリー
+  aspect_original:
+    zh-CN: 原比例
+    en: Original
+    ko: 원본 비율
+    ru: Исходное
+    de: Original
+    es: Original
+    ja: 元の比率
+  orientation_landscape:
+    zh-CN: 横向
+    en: Landscape
+    ko: 가로
+    ru: Альбомная
+    de: Querformat
+    es: Horizontal
+    ja: 横向き
+  orientation_portrait:
+    zh-CN: 纵向
+    en: Portrait
+    ko: 세로
+    ru: Портретная
+    de: Hochformat
+    es: Vertical
+    ja: 縦向き
+  orientation_tooltip:
+    zh-CN: 切换横向与纵向裁剪比例
+    en: Switch between landscape and portrait aspect orientation
+    ko: 가로 및 세로 자르기 방향 전환
+    ru: Переключить альбомную и портретную ориентацию кадра
+    de: Zwischen Quer- und Hochformat wechseln
+    es: Cambiar entre orientación horizontal y vertical
+    ja: 縦横比の横向き・縦向きを切り替え
+  transform_section:
+    zh-CN: 旋转与镜像
+    en: Rotate & Mirror
+    ko: 회전 및 반전
+    ru: Поворот и отражение
+    de: Drehen & Spiegeln
+    es: Rotar y reflejar
+    ja: 回転と反転
+  rotate_ccw:
+    zh-CN: 逆时针 90°
+    en: Rotate 90° CCW
+    ko: 반시계 90°
+    ru: Повернуть на 90° влево
+    de: 90° gegen Uhrzeigersinn
+    es: Girar 90° izq.
+    ja: 左に 90° 回転
+  rotate_cw:
+    zh-CN: 顺时针 90°
+    en: Rotate 90° CW
+    ko: 시계 90°
+    ru: Повернуть на 90° вправо
+    de: 90° im Uhrzeigersinn
+    es: Girar 90° der.
+    ja: 右に 90° 回転
+  mirror_x:
+    zh-CN: 水平镜像
+    en: Mirror Horizontal
+    ko: 좌우 반전
+    ru: Отразить по горизонтали
+    de: Horizontal spiegeln
+    es: Reflejo horizontal
+    ja: 左右反転
+  straighten_section:
+    zh-CN: 水平校正
+    en: Straighten
+    ko: 수평 보정
+    ru: Выравнивание
+    de: Begradigen
+    es: Enderezar
+    ja: 傾き補正
+  straighten_label:
+    zh-CN: 旋转角度
+    en: Angle
+    ko: 회전 각도
+    ru: Угол
+    de: Winkel
+    es: Ángulo
+    ja: 角度
+  straighten_tooltip:
+    zh-CN: 水平校正（±45°），拖动时自动显示高密度对齐网格；按住 Option / Alt 精调，双击归零
+    en: Straighten horizon or verticals (±45°) with fine alignment grid while dragging; hold Option/Alt for fine adjustment, double-click to reset
+    ko: 수평 및 수직 보정(±45°), 드래그 시 정밀 격자 표시; Option/Alt 키로 미세 조정, 더블 클릭으로 초기화
+    ru: Выравнивание горизонта (±45°) с частой сеткой при перетаскивании; удерживайте Option/Alt для точной подстройки, двойной клик для сброса
+    de: Horizont begradigen (±45°) mit feinem Ausrichtungsraster beim Ziehen; Option/Alt für Feineinstellung, Doppelklick zum Zurücksetzen
+    es: Enderezar horizonte o verticales (±45°) con cuadrícula fina al arrastrar; mantén Option/Alt para ajuste fino, doble clic para restablecer
+    ja: 傾き補正（±45°）。ドラッグ中に細密ガイド表示、Option/Alt で微調整、ダブルクリックでリセット
+  straighten_left:
+    zh-CN: "-45°"
+    en: "-45°"
+    ko: "-45°"
+    ru: "-45°"
+    de: "-45°"
+    es: "-45°"
+    ja: "-45°"
+  straighten_right:
+    zh-CN: "+45°"
+    en: "+45°"
+    ko: "+45°"
+    ru: "+45°"
+    de: "+45°"
+    es: "+45°"
+    ja: "+45°"
+  reset:
+    zh-CN: 复位构图
+    en: Reset Crop
+    ko: 구도 초기화
+    ru: Сбросить кадр
+    de: Zuschnitt zurücksetzen
+    es: Restablecer recorte
+    ja: 構図をリセット
+  reset_tooltip:
+    zh-CN: 仅恢复完整原图构图，保留当前全部调色参数
+    en: Reset only crop, rotation, mirror, and straighten while keeping all color edits
+    ko: 현재 색 보정 설정은 유지하고 자르기·회전·반전·수평 보정만 초기화
+    ru: Сбросить только кадрирование, поворот, отражение и выравнивание, сохранив цветокоррекцию
+    de: Nur Zuschnitt, Drehung, Spiegelung und Begradigung zurücksetzen; alle Farbkorrekturen bleiben erhalten
+    es: Restablece solo recorte, rotación, reflejo y enderezado manteniendo todos los ajustes de color
+    ja: すべての色調整を維持したまま切り抜き・回転・反転・傾きのみリセット
+  cancel:
+    zh-CN: 取消
+    en: Cancel
+    ko: 취소
+    ru: Отмена
+    de: Abbrechen
+    es: Cancelar
+    ja: キャンセル
+  cancel_tooltip:
+    zh-CN: 放弃本次未确认的裁剪改动（Esc）
+    en: Discard uncommitted crop changes (Esc)
+    ko: 확정되지 않은 자르기 변경 취소 (Esc)
+    ru: Отменить неподтверждённые изменения кадрирования (Esc)
+    de: Nicht übernommene Zuschnitt-Änderungen verwerfen (Esc)
+    es: Descartar los cambios de recorte sin confirmar (Esc)
+    ja: 未確定の切り抜き変更を破棄（Esc）
+  confirm:
+    zh-CN: 确认
+    en: Apply
+    ko: 적용
+    ru: Применить
+    de: Anwenden
+    es: Aplicar
+    ja: 適用
+  confirm_tooltip:
+    zh-CN: 确认裁剪与构图并适配观片区（Enter）
+    en: Apply crop & composition and fit to stage (Enter)
+    ko: 자르기 및 구도를 적용하고 화면에 맞추기 (Enter)
+    ru: Применить кадрирование и вписать в окно просмотра (Enter)
+    de: Zuschnitt anwenden und in Ansicht einpassen (Enter)
+    es: Aplicar recorte y ajustar a la vista (Enter)
+    ja: 構図を適用して画面に合わせる（Enter）

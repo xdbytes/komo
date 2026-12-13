@@ -86,6 +86,10 @@ pub struct PreviewRequest {
     pub photo: u64,
     /// 为 `true` 时跳过胶片模拟链路，直接经引擎 `InputTransform → DisplayEncoder` 显示原图（按住对比原图）。
     pub original: bool,
+    /// 为 `true` 时处于裁剪交互模式：经 `Scheduler::render_crop_preview` 输出旋转/镜像后的完整未裁剪原片。
+    pub crop_mode: bool,
+    /// 裁剪模式下画面外缘填充的线性工作空间背景色（与观片舱中性衬底匹配）。
+    pub crop_backdrop_linear: [f32; 3],
 }
 
 /// 一帧经过的各个时间点（渲染线程这一侧）。基准测试读它们；正常运行时只是几次 `Instant::now()`。
@@ -116,8 +120,10 @@ pub struct RenderedFrame {
     /// 图比区域小、按这块矩形放大显示（D-40 补充一）。整幅照片时为 `None`。
     pub source_rect: Option<[f64; 4]>,
     pub image: Arc<RenderImage>,
-    /// 整幅预览帧统计出的极简 RGB/亮度直方图（局部 1:1 区域渲染时为 `None`，保持整幅统计稳定）。
+    /// 整幅预览帧统计出的极简 RGB/亮度直方图（局部 1:1 区域渲染与裁剪模式时为 `None`）。
     pub histogram: Option<HistogramData>,
+    /// 本帧是否由裁剪交互模式（`render_crop_preview`）产生，用于在模式切换瞬间过滤异步过期帧。
+    pub crop_mode: bool,
     pub times: FrameTimes,
 }
 
@@ -134,6 +140,8 @@ struct Queued {
     region: Option<RenderRegion>,
     photo: u64,
     original: bool,
+    crop_mode: bool,
+    crop_backdrop_linear: [f32; 3],
     requested: Instant,
 }
 
@@ -250,6 +258,8 @@ impl PreviewRenderer {
             region: request.region,
             photo: request.photo,
             original: request.original,
+            crop_mode: request.crop_mode,
+            crop_backdrop_linear: request.crop_backdrop_linear,
             requested: Instant::now(),
         }
     }
@@ -304,6 +314,7 @@ struct InFlight {
     size: Size,
     region: Option<RenderRegion>,
     source_rect: Option<[f64; 4]>,
+    crop_mode: bool,
     requested: Instant,
     slot: usize,
     render_index: wgpu::SubmissionIndex,
@@ -390,7 +401,17 @@ impl PreviewChain {
             // 发请求时的照片还没到渲染线程，或者已经换掉了。
             return None;
         }
-        let rendered: Rendered = if queued.original {
+        let rendered: Rendered = if queued.crop_mode {
+            self.scheduler.render_crop_preview(
+                handles(gpu),
+                queued.engine.seq,
+                queued.engine.phase,
+                &queued.engine.state,
+                queued.engine.display,
+                queued.crop_backdrop_linear,
+                clock,
+            )?
+        } else if queued.original {
             let color_space = self.source_uploaded.as_ref()?.color_space.clone();
             self.scheduler.render_original(
                 handles(gpu),
@@ -438,7 +459,7 @@ impl PreviewChain {
             });
         self.staging
             .encode_copy(slot, &mut encoder, &rendered.texture);
-        let with_histogram = queued.region.is_none();
+        let with_histogram = queued.region.is_none() && !queued.crop_mode;
         if with_histogram {
             self.histogram.encode(
                 gpu,
@@ -459,6 +480,7 @@ impl PreviewChain {
             size,
             region: queued.region,
             source_rect,
+            crop_mode: queued.crop_mode,
             requested: queued.requested,
             slot,
             render_index: rendered.submission,
@@ -531,6 +553,7 @@ impl PreviewChain {
             source_rect: frame.source_rect,
             image,
             histogram,
+            crop_mode: frame.crop_mode,
             times: FrameTimes {
                 requested: frame.requested,
                 submitted: frame.submitted,

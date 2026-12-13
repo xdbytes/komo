@@ -540,6 +540,8 @@ mod tests {
                 region,
                 photo: 1,
                 original: step % 5 == 0,
+                crop_mode: false,
+                crop_backdrop_linear: [0.0, 0.0, 0.0],
             });
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
@@ -560,6 +562,8 @@ mod tests {
                 region: None,
                 photo: 1,
                 original: false,
+                crop_mode: false,
+                crop_backdrop_linear: [0.0, 0.0, 0.0],
             });
             let expected_size = (200, 150);
             let frame = loop {

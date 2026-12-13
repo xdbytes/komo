@@ -12,8 +12,8 @@ use rust_i18n::t;
 use crate::assets::KomoAssets;
 use crate::editor::{
     About, CopySettings, Editor, Export, NextPhoto, Open, OpenSettings, OpenWebsite, PasteSettings,
-    PrevPhoto, Redo, ResetAll, ToggleAllPanels, ToggleFilmstrip, ToggleInspector, ToggleSidebar,
-    ToggleZoom, Undo, ZoomFit, ZoomIn, ZoomOut,
+    PrevPhoto, Redo, ResetAll, ToggleAllPanels, ToggleCrop, ToggleFilmstrip, ToggleInspector,
+    ToggleSidebar, ToggleZoom, Undo, ZoomFit, ZoomIn, ZoomOut,
 };
 use crate::preview::{self, GpuContext, PreviewRenderer, ThumbnailRenderer};
 use crate::settings::AppSettings;
@@ -168,6 +168,8 @@ pub fn set_app_menus(cx: &mut App) {
                 MenuItem::action(t!("command.copy_settings"), CopySettings),
                 MenuItem::action(t!("command.paste_settings"), PasteSettings),
                 MenuItem::separator(),
+                MenuItem::action(t!("command.crop"), ToggleCrop),
+                MenuItem::separator(),
                 MenuItem::action(t!("command.reset_all"), ResetAll),
             ],
             disabled: false,
@@ -290,6 +292,7 @@ fn route_editor_actions(window: AnyWindowHandle, editor: WeakEntity<Editor>, cx:
     route::<Redo>(window, editor.clone(), Editor::redo, cx);
     route::<CopySettings>(window, editor.clone(), Editor::copy_settings, cx);
     route::<PasteSettings>(window, editor.clone(), Editor::paste_settings, cx);
+    route::<ToggleCrop>(window, editor.clone(), Editor::toggle_crop_mode, cx);
     route::<ResetAll>(window, editor.clone(), Editor::reset_all, cx);
     route::<PrevPhoto>(window, editor.clone(), Editor::prev_photo, cx);
     route::<NextPhoto>(window, editor.clone(), Editor::next_photo, cx);

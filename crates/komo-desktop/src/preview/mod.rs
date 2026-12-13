@@ -20,7 +20,7 @@ use komo_core::display_encode::DisplaySpace;
 pub use gpu::GpuContext;
 #[cfg(feature = "bench")]
 pub use pane::PaintedFrame;
-pub use pane::{HistogramUpdated, PreviewPane, ZoomChanged, ZoomMode};
+pub use pane::{CropOverlayChanged, HistogramUpdated, PreviewPane, ZoomChanged, ZoomMode};
 pub use renderer::{FrameReceiver, PreviewRenderer};
 pub use thumbnails::{ThumbnailBatch, ThumbnailReceiver, ThumbnailRenderer, compute_auto_exposure};
 

@@ -22,7 +22,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 pub use komo_core::edit::{
     BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE,
-    ParamSpec, TONE, WB,
+    ParamSpec, STRAIGHTEN, TONE, WB,
 };
 
 use crate::theme::StudioTokens;
@@ -142,6 +142,11 @@ impl ParamControl {
     pub fn with_accent(mut self, accent: FilterAccent) -> Self {
         self.accent = Some(accent);
         self
+    }
+
+    /// 数值输入框当前是否拥有键盘焦点（用于防止 `Enter` / `Esc` / 单键快捷键误触发）。
+    pub fn is_input_focused(&self, window: &Window, cx: &App) -> bool {
+        self.input.read(cx).focus_handle(cx).is_focused(window)
     }
 
     /// 编辑器改显示（撤销、重做、换照片），不发事件。

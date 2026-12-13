@@ -40,6 +40,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use komo_core::composition::{AspectPreset, Composition};
 use komo_core::edit::{self, BorderStyle, EditState, FileError, PaperBorderTone};
 use komo_core::export_encode::ExportSpace;
 use komo_core::film::{
@@ -52,8 +53,9 @@ use crate::assets::{brand_icon_large, brand_icon_small, studio_icon};
 use crate::export::{self, ExportFormat, ExportOutcome, ExportProgress, ExportRequest};
 use crate::photo::{ColorSource, ImportError, Photo};
 use crate::preview::{
-    FrameReceiver, HistogramUpdated, PreviewPane, PreviewRenderer, ThumbnailBatch,
-    ThumbnailReceiver, ThumbnailRenderer, ZoomChanged, ZoomMode, compute_auto_exposure,
+    CropOverlayChanged, FrameReceiver, HistogramUpdated, PreviewPane, PreviewRenderer,
+    ThumbnailBatch, ThumbnailReceiver, ThumbnailRenderer, ZoomChanged, ZoomMode,
+    compute_auto_exposure,
 };
 use crate::settings::{
     AppSettings, AppearanceMode, StageMatTone, load_last_export_dir, save_last_export_dir,
@@ -76,7 +78,7 @@ use export_dialog::{ExportDialogState, ensure_extension, suggested_filename};
 use filmstrip::{FilmstripThumb, RecentFiles, load_filmstrip_thumbnail};
 #[cfg(feature = "bench")]
 pub use param::slider_scalar;
-use param::{FilterAccent, ParamControl, ParamEvent, ParamSpec};
+use param::{FilterAccent, ParamControl, ParamEvent, ParamSpec, STRAIGHTEN};
 use settings_page::{SettingsPage, SettingsPageEvent};
 use stock::{
     StockGallery, StockTile, render_stock_thumb, render_thumb_tile_canvas, tile_aspect,
@@ -104,6 +106,7 @@ actions!(
         Redo,
         CopySettings,
         PasteSettings,
+        ToggleCrop,
         ResetAll,
         PrevPhoto,
         NextPhoto,
@@ -415,6 +418,14 @@ enum ExportEvent {
     Finished(Result<ExportOutcome, String>),
 }
 
+/// 单次无损裁剪与构图交互会话：持有进入前状态快照与草稿，确认时一次性记为单条撤销记录，
+/// 取消时无损还原进入前的完整编辑状态（EDIT-01）。
+struct CropSession {
+    entry_state: EditState,
+    draft: EditState,
+    restore_inspector_closed: bool,
+}
+
 pub struct Editor {
     focus_handle: FocusHandle,
     document: Option<Document>,
@@ -429,6 +440,10 @@ pub struct Editor {
     curve_panel: Entity<ToneCurvePanel>,
     /// 数值参数的控件，按 [`Param::ALL`] 的顺序。
     params: Vec<(Param, Entity<ParamControl>)>,
+    /// 裁剪模式专用的水平校正滑块与等宽角度框（±45°，0.1° 步进，复用精密推子控件）。
+    straighten_control: Entity<ParamControl>,
+    /// 当前活跃的裁剪交互会话；`None` 表示处于常规暗房调色模式。
+    crop_session: Option<CropSession>,
     /// 按厂商分组的负片与印放介质缩略图目录（左侧胶片工坊）。
     stock_gallery: StockGallery,
     /// 全部胶片包。
@@ -527,6 +542,9 @@ impl Editor {
                 theme::sync_with_window(window, cx);
             }),
             cx.subscribe(&preview, |_, _, _: &ZoomChanged, cx| cx.notify()),
+            cx.subscribe(&preview, |this, _, event: &CropOverlayChanged, cx| {
+                this.on_crop_overlay_changed(event.0, cx);
+            }),
             cx.subscribe(&preview, move |_, _, event: &HistogramUpdated, cx| {
                 histogram_sub.update(cx, |panel, cx| panel.set_data(event.0.clone(), cx));
                 curve_sub.update(cx, |panel, cx| panel.set_histogram(event.0.clone(), cx));
@@ -568,6 +586,33 @@ impl Editor {
                 (param, control)
             })
             .collect();
+
+        let straighten_control = cx.new(|cx| {
+            let mut ctrl = ParamControl::new(
+                STRAIGHTEN,
+                t!("crop.straighten_label").into(),
+                t!("crop.straighten_section").into(),
+                window,
+                cx,
+            );
+            ctrl.set_texts(
+                t!("crop.straighten_label").into(),
+                t!("crop.straighten_section").into(),
+                t!("crop.straighten_tooltip").into(),
+                Some((
+                    t!("crop.straighten_left").into(),
+                    t!("crop.straighten_right").into(),
+                )),
+            );
+            ctrl
+        });
+        subscriptions.push(cx.subscribe_in(
+            &straighten_control,
+            window,
+            |this, _, event: &ParamEvent, window, cx| {
+                this.on_straighten_param(*event, window, cx);
+            },
+        ));
 
         let stock_gallery = StockGallery::from_library(&library);
         let initial_thumb_count = stock_gallery.total_tiles;
@@ -632,6 +677,8 @@ impl Editor {
             histogram,
             curve_panel,
             params,
+            straighten_control,
+            crop_session: None,
             stock_gallery,
             thumb_renderer,
             thumb_batch_id: 0,
@@ -729,6 +776,18 @@ impl Editor {
                 cx.notify();
             });
         }
+        self.straighten_control.update(cx, |ctrl, cx| {
+            ctrl.set_texts(
+                t!("crop.straighten_label").into(),
+                t!("crop.straighten_section").into(),
+                t!("crop.straighten_tooltip").into(),
+                Some((
+                    t!("crop.straighten_left").into(),
+                    t!("crop.straighten_right").into(),
+                )),
+            );
+            cx.notify();
+        });
         if let Some(state) = self.document.as_ref().map(|doc| doc.state().clone()) {
             self.sync_stock_mode(&state, cx);
         }
@@ -827,9 +886,9 @@ impl Editor {
         cx.notify();
     }
 
-    /// 按 `Y` 键锁定/解除原图对比（与 `\` 按住瞬时对比并存）。
+    /// 按 `Y` 键锁定/解除原图对比（与 `\` 按住瞬时对比并存；裁剪模式下忽略）。
     fn toggle_original_lock(&mut self, cx: &mut Context<Self>) {
-        if self.document.is_none() {
+        if self.document.is_none() || self.crop_session.is_some() {
             return;
         }
         self.original_locked = !self.original_locked;
@@ -846,6 +905,9 @@ impl Editor {
         settings.stage_mat = settings.stage_mat.next();
         theme::apply_settings(settings, window, cx);
         settings.save();
+        let backdrop = StudioTokens::of(cx).stage_surface;
+        self.preview
+            .update(cx, |pane, cx| pane.set_crop_backdrop(backdrop, cx));
         self.settings_page
             .update(cx, |page, cx| page.sync_from_global(window, cx));
         cx.notify();
@@ -861,8 +923,246 @@ impl Editor {
         };
         theme::apply_settings(settings, window, cx);
         settings.save();
+        let backdrop = StudioTokens::of(cx).stage_surface;
+        self.preview
+            .update(cx, |pane, cx| pane.set_crop_backdrop(backdrop, cx));
         self.settings_page
             .update(cx, |page, cx| page.sync_from_global(window, cx));
+        cx.notify();
+    }
+
+    // -----------------------------------------------------------------------
+    // 无损裁剪与单张构图模式（EDIT-01，D-46）
+    // -----------------------------------------------------------------------
+
+    /// 当前是否有任意参数或水平校正数值框处于文本焦点，避免单键与 Enter/Esc 抢占输入。
+    fn any_text_input_focused(&self, window: &Window, cx: &App) -> bool {
+        if self
+            .straighten_control
+            .read(cx)
+            .is_input_focused(window, cx)
+        {
+            return true;
+        }
+        self.params
+            .iter()
+            .any(|(_, ctrl)| ctrl.read(cx).is_input_focused(window, cx))
+    }
+
+    /// 切换裁剪与构图模式（`C` 键、观片舱页头按钮或菜单）：
+    /// 未进入时进入；已在裁剪模式且有未提交改动时确认应用，无改动时直接退出。
+    pub fn toggle_crop_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.document.is_none() {
+            return;
+        }
+        if let Some(session) = &self.crop_session {
+            if session.draft.composition != session.entry_state.composition {
+                self.confirm_crop(window, cx);
+            } else {
+                self.cancel_crop(window, cx);
+            }
+        } else {
+            self.enter_crop_mode(window, cx);
+        }
+    }
+
+    fn enter_crop_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        if self.crop_session.is_some() {
+            return;
+        }
+        let entry_state = document.state().clone();
+        let draft = entry_state.clone();
+        self.backslash_original = false;
+        self.original_locked = false;
+
+        let restore_inspector_closed = !self.inspector_open;
+        if !self.inspector_open {
+            self.inspector_open = true;
+        }
+        let straighten = draft.composition.straighten_degrees;
+        self.straighten_control.update(cx, |ctrl, cx| {
+            ctrl.set_disabled(false, cx);
+            ctrl.set_value(straighten, window, cx);
+        });
+        let backdrop = StudioTokens::of(cx).stage_surface;
+        self.crop_session = Some(CropSession {
+            entry_state,
+            draft: draft.clone(),
+            restore_inspector_closed,
+        });
+        self.preview
+            .update(cx, |pane, cx| pane.set_crop_mode(true, draft, backdrop, cx));
+        self.focus_handle.focus(window, cx);
+        cx.notify();
+    }
+
+    fn confirm_crop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.crop_session.take() else {
+            return;
+        };
+        if session.restore_inspector_closed {
+            self.inspector_open = false;
+        }
+        let final_state = session.draft;
+        let backdrop = StudioTokens::of(cx).stage_surface;
+        if let Some(document) = &mut self.document {
+            let changed = document.commit(final_state.clone());
+            self.preview.update(cx, |pane, cx| {
+                pane.set_crop_mode(false, final_state, backdrop, cx);
+            });
+            if changed {
+                self.save(window, cx);
+            }
+        }
+        self.focus_handle.focus(window, cx);
+        cx.notify();
+    }
+
+    fn cancel_crop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.crop_session.take() else {
+            return;
+        };
+        if session.restore_inspector_closed {
+            self.inspector_open = false;
+        }
+        let restored = session.entry_state;
+        let straighten = restored.composition.straighten_degrees;
+        self.straighten_control
+            .update(cx, |ctrl, cx| ctrl.set_value(straighten, window, cx));
+        let backdrop = StudioTokens::of(cx).stage_surface;
+        self.preview.update(cx, |pane, cx| {
+            pane.set_crop_mode(false, restored, backdrop, cx);
+        });
+        cx.notify();
+    }
+
+    fn reset_crop_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = &mut self.crop_session else {
+            return;
+        };
+        session.draft.reset_composition();
+        let next = session.draft.clone();
+        self.straighten_control
+            .update(cx, |ctrl, cx| ctrl.set_value(0.0, window, cx));
+        self.preview.update(cx, |pane, cx| {
+            pane.update_crop_draft(next, Phase::Settled, false, cx);
+        });
+        cx.notify();
+    }
+
+    fn on_crop_overlay_changed(&mut self, comp: Composition, cx: &mut Context<Self>) {
+        let Some(session) = &mut self.crop_session else {
+            return;
+        };
+        session.draft.composition = comp;
+        cx.notify();
+    }
+
+    fn on_straighten_param(
+        &mut self,
+        event: ParamEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(session) = &mut self.crop_session else {
+            return;
+        };
+        let (deg, phase, fine_grid) = match event {
+            ParamEvent::Preview(v) => (v, Phase::Interactive, true),
+            ParamEvent::Commit(v) => (v, Phase::Settled, false),
+        };
+        session.draft.composition.straighten_degrees = deg;
+        let next = session.draft.clone();
+        self.preview.update(cx, |pane, cx| {
+            pane.update_crop_draft(next, phase, fine_grid, cx);
+        });
+        cx.notify();
+    }
+
+    fn crop_set_aspect(&mut self, preset: AspectPreset, cx: &mut Context<Self>) {
+        let Some(photo_size) = self.document.as_ref().map(Document::size) else {
+            return;
+        };
+        let Some(session) = &mut self.crop_session else {
+            return;
+        };
+        let comp = session.draft.composition;
+        let ori = comp.oriented_source_size(photo_size);
+        let eff = comp.effective_size(photo_size);
+        let portrait = match preset {
+            AspectPreset::Original => ori.height > ori.width,
+            AspectPreset::Ratio4x5 => true,
+            _ => eff.height > eff.width,
+        };
+        let ratio = preset.ratio_for(ori, portrait);
+        session.draft.composition = comp.with_aspect(photo_size, ratio);
+        let next = session.draft.clone();
+        self.preview.update(cx, |pane, cx| {
+            pane.update_crop_draft(next, Phase::Settled, false, cx);
+        });
+        cx.notify();
+    }
+
+    fn crop_set_orientation(&mut self, want_landscape: bool, cx: &mut Context<Self>) {
+        let Some(photo_size) = self.document.as_ref().map(Document::size) else {
+            return;
+        };
+        let Some(session) = &mut self.crop_session else {
+            return;
+        };
+        let comp = session.draft.composition;
+        let eff = comp.effective_size(photo_size);
+        let (is_square, is_landscape) = match comp.aspect {
+            Some(a) => (a.width == a.height, a.width > a.height),
+            None => (eff.width == eff.height, eff.width > eff.height),
+        };
+        if is_square || is_landscape == want_landscape {
+            return;
+        }
+        session.draft.composition = comp.toggle_orientation(photo_size);
+        let next = session.draft.clone();
+        self.preview.update(cx, |pane, cx| {
+            pane.update_crop_draft(next, Phase::Settled, false, cx);
+        });
+        cx.notify();
+    }
+
+    fn crop_rotate_ccw(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = &mut self.crop_session else {
+            return;
+        };
+        session.draft.composition.rotate_counterclockwise();
+        let next = session.draft.clone();
+        self.preview.update(cx, |pane, cx| {
+            pane.update_crop_draft(next, Phase::Settled, false, cx);
+        });
+        cx.notify();
+    }
+
+    fn crop_rotate_cw(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = &mut self.crop_session else {
+            return;
+        };
+        session.draft.composition.rotate_clockwise();
+        let next = session.draft.clone();
+        self.preview.update(cx, |pane, cx| {
+            pane.update_crop_draft(next, Phase::Settled, false, cx);
+        });
+        cx.notify();
+    }
+
+    fn crop_toggle_mirror_x(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = &mut self.crop_session else {
+            return;
+        };
+        session.draft.composition.mirror_x = !session.draft.composition.mirror_x;
+        let next = session.draft.clone();
+        self.preview.update(cx, |pane, cx| {
+            pane.update_crop_draft(next, Phase::Settled, false, cx);
+        });
         cx.notify();
     }
 
@@ -1168,6 +1468,10 @@ impl Editor {
     /// 复位全部参数（保留当前照片的自动测光基准 `base_exposure`，用户侧负片曝光归 `0.00`；
     /// 胶片、影调与色彩、印放、边框恢复默认值，解除介质手动锁定并记一步撤销）。
     pub fn reset_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop_session.is_some() {
+            self.reset_crop_draft(window, cx);
+            return;
+        }
         let Some(document) = &mut self.document else {
             return;
         };
@@ -1180,27 +1484,27 @@ impl Editor {
         window.push_notification(Notification::info(t!("editor.reset_done")), cx);
     }
 
-    /// 复位至适应视口（⌘0 / Ctrl+0）。
+    /// 复位至适应视口（⌘0 / Ctrl+0；裁剪模式下忽略）。
     pub fn zoom_fit(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.is_none() {
+        if self.document.is_none() || self.crop_session.is_some() {
             return;
         }
         self.preview.update(cx, |pane, cx| pane.set_zoom_fit(cx));
         cx.notify();
     }
 
-    /// 阶梯放大（⌘+ / Ctrl+）。
+    /// 阶梯放大（⌘+ / Ctrl+；裁剪模式下忽略）。
     pub fn zoom_in(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.is_none() {
+        if self.document.is_none() || self.crop_session.is_some() {
             return;
         }
         self.preview.update(cx, |pane, cx| pane.zoom_step(1.25, cx));
         cx.notify();
     }
 
-    /// 阶梯缩小（⌘- / Ctrl-）。
+    /// 阶梯缩小（⌘- / Ctrl-；裁剪模式下忽略）。
     pub fn zoom_out(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.is_none() {
+        if self.document.is_none() || self.crop_session.is_some() {
             return;
         }
         self.preview.update(cx, |pane, cx| pane.zoom_step(0.8, cx));
@@ -1260,13 +1564,34 @@ impl Editor {
     }
 
     /// 工作台未聚焦文本输入框时的单键暗房快捷键：
-    /// `\` 按住瞬时看原图、`Y` 锁定/解除原图、`Z` 适应↔100%、`←/→` 切图、`Tab` 收起左/底栏、`Shift+Tab` 收起全三栏。
+    /// `C` 裁剪模式、`Enter`/`Esc` 确认/取消裁剪、`\` 按住瞬时看原图、`Y` 锁定/解除原图、
+    /// `Z` 适应↔100%、`←/→` 切图、`Tab` 收起左/底栏、`Shift+Tab` 收起全三栏。
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let mods = &event.keystroke.modifiers;
         if mods.platform || mods.control || mods.alt {
             return;
         }
+        if self.any_text_input_focused(window, cx) {
+            return;
+        }
+        if self.crop_session.is_some() {
+            match event.keystroke.key.as_str() {
+                "enter" | "return" if !event.is_held && !mods.shift => {
+                    self.confirm_crop(window, cx);
+                }
+                "escape" => {
+                    self.cancel_crop(window, cx);
+                    self.focus_handle.focus(window, cx);
+                }
+                "c" if !event.is_held && !mods.shift => {
+                    self.toggle_crop_mode(window, cx);
+                }
+                _ => {}
+            }
+            return;
+        }
         match event.keystroke.key.as_str() {
+            "c" if !event.is_held && !mods.shift => self.toggle_crop_mode(window, cx),
             "\\" if !event.is_held && !mods.shift => {
                 if self.document.is_some() && !self.original_locked {
                     self.backslash_original = true;
@@ -1559,6 +1884,9 @@ impl Editor {
 
     /// 在后台解码 `path`，解码好了就显示。
     pub fn open_path(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop_session.is_some() {
+            self.cancel_crop(window, cx);
+        }
         self.opening = Some(path.clone());
         cx.notify();
         let max_dimension = self.max_photo_dimension;
@@ -1826,6 +2154,7 @@ impl Editor {
     ) {
         self.clear_thumbnails();
         self.auto_exposure_task = None;
+        self.crop_session = None;
         self.backslash_original = false;
         self.original_locked = false;
         self.warn_missing_stocks(&state, window, cx);
@@ -1848,6 +2177,11 @@ impl Editor {
         for (_, control) in &self.params {
             control.update(cx, |control, cx| control.set_disabled(false, cx));
         }
+        let straighten = state.composition.straighten_degrees;
+        self.straighten_control.update(cx, |ctrl, cx| {
+            ctrl.set_disabled(false, cx);
+            ctrl.set_value(straighten, window, cx);
+        });
         self.curve_panel
             .update(cx, |panel, cx| panel.set_disabled(false, cx));
         self.preview
@@ -1882,6 +2216,10 @@ impl Editor {
     }
 
     pub fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop_session.is_some() {
+            self.cancel_crop(window, cx);
+            return;
+        }
         let Some(state) = self.document.as_mut().and_then(|d| d.undo().cloned()) else {
             return;
         };
@@ -1889,6 +2227,9 @@ impl Editor {
     }
 
     pub fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop_session.is_some() {
+            return;
+        }
         let Some(state) = self.document.as_mut().and_then(|d| d.redo().cloned()) else {
             return;
         };
@@ -2329,9 +2670,9 @@ impl Editor {
         cx.notify();
     }
 
-    /// 切换适应视口 ↔ 100% 预览（UX-06）。
+    /// 切换适应视口 ↔ 100% 预览（UX-06；裁剪模式下忽略）。
     pub fn toggle_zoom(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.document.is_none() {
+        if self.document.is_none() || self.crop_session.is_some() {
             return;
         }
         self.preview.update(cx, |pane, cx| pane.toggle_zoom(cx));
@@ -2343,6 +2684,9 @@ impl Editor {
     // -----------------------------------------------------------------------
 
     pub fn copy_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop_session.is_some() {
+            return;
+        }
         let Some(document) = &self.document else {
             return;
         };
@@ -2365,6 +2709,9 @@ impl Editor {
     pub fn paste_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.document.is_none() {
             return;
+        }
+        if self.crop_session.is_some() {
+            self.cancel_crop(window, cx);
         }
         let Some(text) = cx
             .read_from_clipboard()
@@ -2499,6 +2846,9 @@ impl Editor {
     // -----------------------------------------------------------------------
 
     pub fn open_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop_session.is_some() {
+            self.confirm_crop(window, cx);
+        }
         let Some(document) = &self.document else {
             return;
         };
@@ -2979,10 +3329,10 @@ impl Editor {
             )
             .when_some(update_button, |row, button| row.child(button))
             .child(
-                // 银机黑键 / 黑机银键：有照片时导出作为全屏唯一高对比实心主按钮。
+                // 银机黑键 / 黑机银键：常规模式下导出为全屏唯一高对比实心主按钮；裁剪模式下将焦点让给「确认」。
                 Button::new("export")
                     .map(|btn| {
-                        if has_photo {
+                        if has_photo && self.crop_session.is_none() {
                             btn.primary()
                         } else {
                             btn.ghost()
@@ -3600,8 +3950,17 @@ impl Editor {
         };
 
         let mut meta_badges: Vec<AnyElement> = Vec::new();
+        let active_comp = self
+            .crop_session
+            .as_ref()
+            .map(|s| s.draft.composition)
+            .or_else(|| self.document.as_ref().map(|d| d.state().composition));
+        let is_cropped = active_comp.is_some_and(|c| !c.is_default());
+        let crop_mode = self.crop_session.is_some();
         if let Some(document) = &self.document {
-            let size = document.size();
+            let eff_size = active_comp
+                .map(|c| c.effective_size(document.size()))
+                .unwrap_or_else(|| document.size());
             meta_badges.push(
                 InstrumentSurface::badge()
                     .flex_none()
@@ -3609,8 +3968,12 @@ impl Editor {
                     .py(px(1.0))
                     .font_family(mono_font.clone())
                     .text_size(px(10.5))
-                    .text_color(tokens.text_secondary)
-                    .child(format!("{} × {}", size.width, size.height))
+                    .text_color(if is_cropped {
+                        tokens.text_primary
+                    } else {
+                        tokens.text_secondary
+                    })
+                    .child(format!("{} × {}", eff_size.width, eff_size.height))
                     .into_any_element(),
             );
             if let Some(exif_line) = document.exif_summary() {
@@ -3670,7 +4033,7 @@ impl Editor {
             .flex_none()
             .items_center()
             .gap_1p5()
-            .when_some(recipe, |row, subtitle| {
+            .when_some(recipe.filter(|_| !crop_mode), |row, subtitle| {
                 row.child(
                     div()
                         .text_xs()
@@ -3679,7 +4042,42 @@ impl Editor {
                         .child(subtitle),
                 )
             })
-            .when(has_photo, |row| {
+            .when(has_photo && crop_mode, |row| {
+                let can_reset = self
+                    .crop_session
+                    .as_ref()
+                    .is_some_and(|s| !s.draft.composition.is_default());
+                row.child(
+                    Button::new("stage-crop-reset")
+                        .ghost()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                        .label(t!("crop.reset"))
+                        .tooltip(t!("crop.reset_tooltip"))
+                        .disabled(!can_reset)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.reset_crop_draft(window, cx)),
+                        ),
+                )
+                .child(
+                    Button::new("stage-crop-cancel")
+                        .outline()
+                        .xsmall()
+                        .label(t!("crop.cancel"))
+                        .tooltip(t!("crop.cancel_tooltip"))
+                        .on_click(cx.listener(|this, _, window, cx| this.cancel_crop(window, cx))),
+                )
+                .child(
+                    Button::new("stage-crop-confirm")
+                        .outline()
+                        .xsmall()
+                        .icon(studio_icon(LucideIcon::Check).xsmall())
+                        .label(t!("crop.confirm"))
+                        .tooltip(t!("crop.confirm_tooltip"))
+                        .on_click(cx.listener(|this, _, window, cx| this.confirm_crop(window, cx))),
+                )
+            })
+            .when(has_photo && !crop_mode, |row| {
                 row.child(
                     Button::new("stage-mat-cycle")
                         .ghost()
@@ -3690,6 +4088,44 @@ impl Editor {
                         .on_click(
                             cx.listener(|this, _, window, cx| this.cycle_stage_mat(window, cx)),
                         ),
+                )
+                .child(
+                    h_flex()
+                        .id("stage-crop-btn")
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_0p5()
+                        .cursor_pointer()
+                        .text_xs()
+                        .font_medium()
+                        .text_color(if is_cropped { fg } else { muted_fg })
+                        .instrument_surface(
+                            if is_cropped {
+                                InstrumentTier::KeycapActive
+                            } else {
+                                InstrumentTier::Keycap
+                            },
+                            cx,
+                        )
+                        .rounded(tokens.control_radius)
+                        .hover(move |s| s.border_color(hover_border).text_color(fg))
+                        .tooltip(|window, cx| {
+                            Tooltip::new(SharedString::from(t!("command.crop_tooltip")))
+                                .build(window, cx)
+                        })
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.enter_crop_mode(window, cx)),
+                        )
+                        .child(
+                            studio_icon(LucideIcon::Crop)
+                                .xsmall()
+                                .text_color(if is_cropped { fg } else { muted_fg }),
+                        )
+                        .child(t!("command.crop"))
+                        .when(is_cropped, |btn| {
+                            btn.child(div().size(px(4.5)).rounded_full().bg(tokens.accent_red))
+                        }),
                 )
                 .child(
                     InstrumentSurface::recessed()
@@ -4183,8 +4619,11 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 右侧参数工坊面板：等高 36 px 页头（参数 + 拷贝/粘贴/全部复位）+ 深凹槽直方图示波窗 + 负片 + 影调 + 边框 + 印放。
-    fn render_inspector_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// 右侧参数工坊面板：裁剪模式下切为精密「裁剪与构图」仪器面板，常态显示参数工坊。
+    fn render_inspector_pane(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.crop_session.is_some() {
+            return self.render_crop_inspector_pane(cx);
+        }
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
         let muted_fg = tokens.text_secondary;
@@ -4484,6 +4923,409 @@ impl Editor {
             .overflow_hidden()
             .child(header)
             .child(body)
+            .into_any_element()
+    }
+
+    /// 裁剪模式下的右侧「裁剪与构图」精密仪器面板（EDIT-01，D-44 / D-46）。
+    fn render_crop_inspector_pane(&self, cx: &mut Context<Self>) -> AnyElement {
+        let tokens = StudioTokens::of(cx);
+        let theme = cx.theme();
+        let mono_font = theme.mono_font_family.clone();
+        let fg = tokens.text_primary;
+        let muted_fg = tokens.text_secondary;
+        let hover_border = tokens.hairline_border_active;
+        let transparent = theme.transparent;
+
+        let comp = self
+            .crop_session
+            .as_ref()
+            .map(|s| s.draft.composition)
+            .unwrap_or_default();
+        let photo_size = self
+            .document
+            .as_ref()
+            .map(Document::size)
+            .unwrap_or_else(|| komo_core::pipeline::Size::new(1, 1));
+        let eff_size = comp.effective_size(photo_size);
+        let active_preset = AspectPreset::detect(comp.aspect, photo_size);
+        let can_reset = !comp.is_default();
+        let (is_square, is_landscape, is_portrait) = match comp.aspect {
+            Some(a) => (a.width == a.height, a.width > a.height, a.height > a.width),
+            None => (
+                eff_size.width == eff_size.height,
+                eff_size.width > eff_size.height,
+                eff_size.height > eff_size.width,
+            ),
+        };
+        let can_flip_orient = !is_square;
+
+        let header = PaneHeader::new(t!("crop.panel_title")).trailing(
+            Button::new("crop-panel-close")
+                .ghost()
+                .xsmall()
+                .icon(IconName::Close)
+                .accessibility_label(t!("crop.cancel"))
+                .tooltip(t!("crop.cancel_tooltip"))
+                .on_click(cx.listener(|this, _, window, cx| this.cancel_crop(window, cx))),
+        );
+
+        let preset_rows: [[(AspectPreset, SharedString, &'static str); 2]; 4] = [
+            [
+                (
+                    AspectPreset::Free,
+                    t!("crop.aspect_free").into(),
+                    "crop-aspect-free",
+                ),
+                (
+                    AspectPreset::Original,
+                    t!("crop.aspect_original").into(),
+                    "crop-aspect-orig",
+                ),
+            ],
+            [
+                (AspectPreset::Ratio1x1, "1:1".into(), "crop-aspect-1-1"),
+                (AspectPreset::Ratio3x2, "3:2".into(), "crop-aspect-3-2"),
+            ],
+            [
+                (AspectPreset::Ratio4x3, "4:3".into(), "crop-aspect-4-3"),
+                (AspectPreset::Ratio4x5, "4:5".into(), "crop-aspect-4-5"),
+            ],
+            [
+                (AspectPreset::Ratio16x9, "16:9".into(), "crop-aspect-16-9"),
+                (
+                    AspectPreset::Ratio65x24,
+                    "65:24".into(),
+                    "crop-aspect-65-24",
+                ),
+            ],
+        ];
+
+        let mut aspect_grid = v_flex().gap_1p5();
+        for row_items in preset_rows {
+            let mut row = h_flex().gap_1p5();
+            for (preset, label, id) in row_items {
+                let selected = active_preset == Some(preset);
+                row = row.child(
+                    h_flex()
+                        .id(id)
+                        .flex_1()
+                        .min_w_0()
+                        .h(px(26.0))
+                        .px_2()
+                        .items_center()
+                        .justify_center()
+                        .gap_1p5()
+                        .cursor_pointer()
+                        .font_family(
+                            if matches!(preset, AspectPreset::Free | AspectPreset::Original) {
+                                theme.font_family.clone()
+                            } else {
+                                mono_font.clone()
+                            },
+                        )
+                        .text_xs()
+                        .when(selected, |el| el.font_semibold())
+                        .text_color(if selected { fg } else { muted_fg })
+                        .instrument_surface(
+                            if selected {
+                                InstrumentTier::KeycapActive
+                            } else {
+                                InstrumentTier::Keycap
+                            },
+                            cx,
+                        )
+                        .rounded(tokens.control_radius)
+                        .when(!selected, |el| {
+                            el.hover(move |s| s.border_color(hover_border).text_color(fg))
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.crop_set_aspect(preset, cx);
+                        }))
+                        .when(selected, |btn| {
+                            btn.child(div().size(px(4.0)).rounded_full().bg(tokens.accent_red))
+                        })
+                        .child(label),
+                );
+            }
+            aspect_grid = aspect_grid.child(row);
+        }
+
+        let orient_switch = InstrumentSurface::recessed()
+            .flex()
+            .flex_row()
+            .w_full()
+            .p(px(2.0))
+            .gap(px(2.0))
+            .opacity(if can_flip_orient { 1.0 } else { 0.45 })
+            .child(
+                h_flex()
+                    .id("crop-orient-landscape")
+                    .flex_1()
+                    .h(px(24.0))
+                    .items_center()
+                    .justify_center()
+                    .gap_1()
+                    .rounded(tokens.segment_radius)
+                    .border_1()
+                    .text_xs()
+                    .when(can_flip_orient, |el| el.cursor_pointer())
+                    .when(is_landscape, |el| {
+                        el.font_semibold()
+                            .text_color(fg)
+                            .instrument_surface(InstrumentTier::KeycapActive, cx)
+                    })
+                    .when(!is_landscape, |el| {
+                        el.border_color(transparent)
+                            .text_color(muted_fg)
+                            .when(can_flip_orient, |el| el.hover(move |s| s.text_color(fg)))
+                    })
+                    .tooltip(|window, cx| {
+                        Tooltip::new(SharedString::from(t!("crop.orientation_tooltip")))
+                            .build(window, cx)
+                    })
+                    .when(can_flip_orient, |el| {
+                        el.on_click(cx.listener(|this, _, _, cx| {
+                            this.crop_set_orientation(true, cx);
+                        }))
+                    })
+                    .child(
+                        studio_icon(LucideIcon::RectangleHorizontal)
+                            .xsmall()
+                            .text_color(if is_landscape { fg } else { muted_fg }),
+                    )
+                    .child(t!("crop.orientation_landscape")),
+            )
+            .child(
+                h_flex()
+                    .id("crop-orient-portrait")
+                    .flex_1()
+                    .h(px(24.0))
+                    .items_center()
+                    .justify_center()
+                    .gap_1()
+                    .rounded(tokens.segment_radius)
+                    .border_1()
+                    .text_xs()
+                    .when(can_flip_orient, |el| el.cursor_pointer())
+                    .when(is_portrait, |el| {
+                        el.font_semibold()
+                            .text_color(fg)
+                            .instrument_surface(InstrumentTier::KeycapActive, cx)
+                    })
+                    .when(!is_portrait, |el| {
+                        el.border_color(transparent)
+                            .text_color(muted_fg)
+                            .when(can_flip_orient, |el| el.hover(move |s| s.text_color(fg)))
+                    })
+                    .tooltip(|window, cx| {
+                        Tooltip::new(SharedString::from(t!("crop.orientation_tooltip")))
+                            .build(window, cx)
+                    })
+                    .when(can_flip_orient, |el| {
+                        el.on_click(cx.listener(|this, _, _, cx| {
+                            this.crop_set_orientation(false, cx);
+                        }))
+                    })
+                    .child(
+                        studio_icon(LucideIcon::RectangleVertical)
+                            .xsmall()
+                            .text_color(if is_portrait { fg } else { muted_fg }),
+                    )
+                    .child(t!("crop.orientation_portrait")),
+            );
+
+        let transform_row = h_flex()
+            .gap_1p5()
+            .child(
+                h_flex()
+                    .id("crop-rotate-ccw")
+                    .flex_1()
+                    .h(px(28.0))
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .instrument_surface(InstrumentTier::Keycap, cx)
+                    .rounded(tokens.control_radius)
+                    .hover(move |s| s.border_color(hover_border))
+                    .tooltip(|window, cx| {
+                        Tooltip::new(SharedString::from(t!("crop.rotate_ccw"))).build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.crop_rotate_ccw(cx)))
+                    .child(studio_icon(LucideIcon::RotateCcw).xsmall().text_color(fg)),
+            )
+            .child(
+                h_flex()
+                    .id("crop-rotate-cw")
+                    .flex_1()
+                    .h(px(28.0))
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .instrument_surface(InstrumentTier::Keycap, cx)
+                    .rounded(tokens.control_radius)
+                    .hover(move |s| s.border_color(hover_border))
+                    .tooltip(|window, cx| {
+                        Tooltip::new(SharedString::from(t!("crop.rotate_cw"))).build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.crop_rotate_cw(cx)))
+                    .child(studio_icon(LucideIcon::RotateCw).xsmall().text_color(fg)),
+            )
+            .child(
+                h_flex()
+                    .id("crop-mirror-x")
+                    .flex_1()
+                    .h(px(28.0))
+                    .items_center()
+                    .justify_center()
+                    .gap_1()
+                    .cursor_pointer()
+                    .instrument_surface(
+                        if comp.mirror_x {
+                            InstrumentTier::KeycapActive
+                        } else {
+                            InstrumentTier::Keycap
+                        },
+                        cx,
+                    )
+                    .rounded(tokens.control_radius)
+                    .when(!comp.mirror_x, |el| {
+                        el.hover(move |s| s.border_color(hover_border))
+                    })
+                    .tooltip(|window, cx| {
+                        Tooltip::new(SharedString::from(t!("crop.mirror_x"))).build(window, cx)
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.crop_toggle_mirror_x(cx)))
+                    .child(
+                        studio_icon(LucideIcon::FlipHorizontal2)
+                            .xsmall()
+                            .text_color(fg),
+                    )
+                    .when(comp.mirror_x, |btn| {
+                        btn.child(div().size(px(4.0)).rounded_full().bg(tokens.accent_red))
+                    }),
+            );
+
+        let size_readout = InstrumentSurface::recessed()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .px_2p5()
+            .py_1p5()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted_fg)
+                    .child(t!("crop.output_size")),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .font_family(mono_font.clone())
+                    .text_size(px(11.0))
+                    .child(
+                        div()
+                            .text_color(muted_fg)
+                            .child(format!("{}×{}", photo_size.width, photo_size.height)),
+                    )
+                    .child(div().text_color(tokens.text_tertiary).child("→"))
+                    .child(
+                        div()
+                            .font_semibold()
+                            .text_color(if can_reset { tokens.accent_red } else { fg })
+                            .child(format!("{}×{}", eff_size.width, eff_size.height)),
+                    ),
+            );
+
+        let body = v_flex()
+            .id("inspector-crop")
+            .flex_1()
+            .min_h_0()
+            .px_3()
+            .pt_2()
+            .pb_3()
+            .gap_3()
+            .overflow_y_scrollbar()
+            .child(size_readout)
+            .child(
+                PanelSection::new(t!("crop.aspect_section"))
+                    .child(aspect_grid)
+                    .child(orient_switch),
+            )
+            .child(
+                PanelSection::new(t!("crop.transform_section"))
+                    .divided()
+                    .child(transform_row),
+            )
+            .child(
+                PanelSection::new(t!("crop.straighten_section"))
+                    .divided()
+                    .child(self.straighten_control.clone()),
+            );
+
+        let footer =
+            v_flex()
+                .flex_none()
+                .child(InstrumentDivider::horizontal())
+                .child(
+                    v_flex()
+                        .px_3()
+                        .py_2p5()
+                        .gap_2()
+                        .child(
+                            Button::new("crop-panel-reset")
+                                .outline()
+                                .small()
+                                .w_full()
+                                .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                                .label(t!("crop.reset"))
+                                .tooltip(t!("crop.reset_tooltip"))
+                                .disabled(!can_reset)
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.reset_crop_draft(window, cx)
+                                })),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    Button::new("crop-panel-cancel")
+                                        .outline()
+                                        .small()
+                                        .flex_1()
+                                        .label(t!("crop.cancel"))
+                                        .tooltip(t!("crop.cancel_tooltip"))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.cancel_crop(window, cx)
+                                        })),
+                                )
+                                .child(
+                                    Button::new("crop-panel-confirm")
+                                        .primary()
+                                        .small()
+                                        .flex_1()
+                                        .icon(studio_icon(LucideIcon::Check).xsmall())
+                                        .label(t!("crop.confirm"))
+                                        .tooltip(t!("crop.confirm_tooltip"))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.confirm_crop(window, cx)
+                                        })),
+                                ),
+                        ),
+                );
+
+        InstrumentSurface::panel()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(rems(INSPECTOR_WIDTH_REMS))
+            .min_h_0()
+            .overflow_hidden()
+            .child(header)
+            .child(body)
+            .child(footer)
+            .into_any_element()
     }
 
     /// “负片”节的画幅（胶片模型规格第 19.1 节）。
