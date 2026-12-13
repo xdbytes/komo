@@ -79,8 +79,8 @@
 ## 5. 待办主线三：移动端双轨闭源版（独立私有仓 `komo-mobile`）
 
 - [x] **iOS-M0a 开源引擎前置增强（2026-11-25 完成）**：本仓库已完成线性浮点输入、显存预算/回收、`GpuHistogram`、错误码与三端 `deny-core.toml`。
-- [x] **EDIT-01 共享几何基础（2026-12-13）**：已提供[无损构图的双向坐标映射](specs/composition.md)。仅为几何计算，像素重采样、分块输出与持久化仍待接入。
-- [ ] **iOS-M0b～M4（在独立私有仓库 `komo-mobile` 推进）**：跨三端纯 C ABI + `wgpu::Surface` 零拷贝上屏 + 公开胶片包原样明文打包（D-38 补充）+ SwiftUI 实时胶片相机与暗房界面 + StoreKit 2 订阅/买断 + 合规中性代号上架（随后按需推进鸿蒙 / 安卓）。
+- [x] **EDIT-01 无损裁剪与单张构图第一阶段（2026-12-13，D-46）**：开源仓库完成 `komo-core::composition` v1（几何、f64 参考、GPU 整数直通 + Lanczos-3 重采样、裁剪预览与分块导出）、`EditState format = 13`、桌面端与 Web 端同轮交互，并输出移动端公开接入文档 [specs/composition-integration.md](specs/composition-integration.md)。
+- [ ] **EDIT-01 第二阶段 + iOS-M0b～M4（在独立私有仓库 `komo-mobile` 推进）**：跨三端纯 C ABI（含构图接入）+ `wgpu::Surface` 零拷贝上屏 + 公开胶片包原样明文打包（D-38 补充）+ SwiftUI 实时胶片相机与暗房界面（含原生态触控裁剪）+ StoreKit 2 订阅/买断 + 合规中性代号上架（随后按需推进鸿蒙 / 安卓）。
 
 ---
 

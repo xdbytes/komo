@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{BORDER_WIDTH_MAX, BORDER_WIDTH_MIN, DEFAULT_BORDER_WIDTH};
+use crate::composition::STRAIGHTEN_LIMIT;
 use crate::film::{
     BW_GRADE_MAX, BW_GRADE_MIN, COLOR_DEPTH_LIMIT, DEFAULT_HALATION, EFFECT_LIMIT, EXPOSURE_LIMIT,
     FILTER_LIMIT, HALATION_LIMIT, TONE_LIMIT, WB_LIMIT,
@@ -164,6 +165,18 @@ pub const BORDER_WIDTH: ParamSpec = ParamSpec {
     style: ValueStyle::Number,
 };
 
+/// 水平校正角度：±45.0°，默认 0.0°，步长 0.1°，步进 1.0°（`docs/specs/composition.md`，EDIT-01）。
+pub const STRAIGHTEN: ParamSpec = ParamSpec {
+    min: -STRAIGHTEN_LIMIT,
+    max: STRAIGHTEN_LIMIT,
+    default: 0.0,
+    signed: true,
+    step: 0.1,
+    input_step: 1.0,
+    decimals: 1,
+    style: ValueStyle::Number,
+};
+
 const _: () = assert!(NEGATIVE_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(PRINT_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(FILTER.max <= FILTER_LIMIT);
@@ -173,6 +186,7 @@ const _: () = assert!(WB.max <= WB_LIMIT && TONE.max <= TONE_LIMIT);
 const _: () = assert!(COLOR_DEPTH.min >= 0.0 && COLOR_DEPTH.max <= COLOR_DEPTH_LIMIT);
 const _: () = assert!(GRADE.min >= BW_GRADE_MIN && GRADE.max <= BW_GRADE_MAX);
 const _: () = assert!(BORDER_WIDTH.min >= BORDER_WIDTH_MIN && BORDER_WIDTH.max <= BORDER_WIDTH_MAX);
+const _: () = assert!(STRAIGHTEN.min >= -STRAIGHTEN_LIMIT && STRAIGHTEN.max <= STRAIGHTEN_LIMIT);
 
 impl ParamSpec {
     /// 限在 `[min, max]` 内，按 step 取整。
@@ -223,7 +237,7 @@ impl ParamSpec {
 mod tests {
     use super::{
         BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE,
-        PRINT_EXPOSURE, ParamSpec, TONE, WB,
+        PRINT_EXPOSURE, ParamSpec, STRAIGHTEN, TONE, WB,
     };
 
     /// 反差号数：Ilford 的 12 档（00、0、½ … 5），00 和 0 之间没有半号；−1 写作 00（第 22.7 节）。
@@ -258,6 +272,7 @@ mod tests {
             FILTER,
             GRADE,
             BORDER_WIDTH,
+            STRAIGHTEN,
         ] {
             let per_unit = 1.0 / spec.step;
             assert!((per_unit - per_unit.round()).abs() < 1e-9, "{spec:?}");

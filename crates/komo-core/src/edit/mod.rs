@@ -7,8 +7,8 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 12 版（2026-12-13，四通道色调曲线，规格第 27.4 节）：新开 `[curve]` 节放
-//! `rgb / r / g / b` 控制点列表（默认恒等直线 `[[0.0, 0.0], [1.0, 1.0]]`）。各版的变化见 `file.rs` 开头。
+//! 格式第 13 版（2026-12-13，无损构图 EDIT-01，D-46）：新开 `[composition]` 节放
+//! 裁剪窗口、镜像、90° 旋转、±45° 水平校正与固定/自由比例（默认完整原图）。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -18,10 +18,12 @@ pub use file::{FORMAT_VERSION, FileError, Loaded, from_toml, to_toml};
 pub use history::History;
 pub use param::{
     BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE,
-    ParamSpec, TONE, ValueStyle, WB,
+    ParamSpec, STRAIGHTEN, TONE, ValueStyle, WB,
 };
 
 use std::fmt;
+
+pub use crate::composition::Composition;
 
 use crate::film::{
     BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, COLOR_DEPTH_LIMIT, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER,
@@ -156,9 +158,9 @@ impl Default for Border {
 
 /// 一张照片的全部参数。
 ///
-/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`）。读文件时缺的节、缺的参数取默认值，
+/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`、`[composition]`）。读文件时缺的节、缺的参数取默认值，
 /// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
-/// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒 1.0、边框关闭。
+/// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒 1.0、边框关闭、完整原图构图。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EditState {
@@ -172,6 +174,8 @@ pub struct EditState {
     pub curve: ToneCurve,
     /// 胶片边框（`docs/specs/border.md`，格式第 10 版）。
     pub border: Border,
+    /// 无损构图与裁剪（`docs/specs/composition.md`，格式第 13 版，照片级状态）。
+    pub composition: Composition,
 }
 
 fn default_grain() -> f64 {
@@ -337,7 +341,32 @@ impl EditState {
             self.border.width,
             BORDER_WIDTH_MIN,
             BORDER_WIDTH_MAX,
-        )
+        )?;
+        self.composition
+            .validate()
+            .map_err(|(key, reason)| InvalidParam { key, reason })
+    }
+
+    /// 构造用于跨照片复制/共享的纯风格副本：剥离单张照片级状态（`film.base_exposure` 与 `composition`）。
+    pub fn stripped_for_style_copy(&self) -> Self {
+        let mut copy = self.clone();
+        copy.film.base_exposure = 0.0;
+        copy.composition = Composition::default();
+        copy
+    }
+
+    /// 将外部风格 `style` 应用到当前照片：保留当前照片自身的 `film.base_exposure`、`film.exposure` 与 `composition`。
+    pub fn apply_style(&self, style: &Self) -> Self {
+        let mut next = style.clone();
+        next.film.base_exposure = self.film.base_exposure;
+        next.film.exposure = self.film.exposure;
+        next.composition = self.composition;
+        next
+    }
+
+    /// 仅复位构图参数为完整原图，保留全部胶片、印放、影调、曲线与边框调色参数。
+    pub fn reset_composition(&mut self) {
+        self.composition.reset();
     }
 }
 

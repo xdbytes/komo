@@ -2346,8 +2346,7 @@ impl Editor {
         let Some(document) = &self.document else {
             return;
         };
-        let mut copy_state = document.state().clone();
-        copy_state.film.base_exposure = 0.0;
+        let copy_state = document.state().stripped_for_style_copy();
         match edit::to_toml(&copy_state, env!("CARGO_PKG_VERSION")) {
             Ok(toml) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(toml));
@@ -2381,12 +2380,12 @@ impl Editor {
         };
         match edit::from_toml(&text) {
             Ok(loaded) => {
-                // 粘贴参数仅应用胶片、影调、边框与印放风格，保留当前照片的负片曝光与测光基准（D-37）。
-                let mut target = loaded.state;
-                if let Some(doc) = &self.document {
-                    target.film.base_exposure = doc.state().film.base_exposure;
-                    target.film.exposure = doc.state().film.exposure;
-                }
+                // 粘贴参数仅应用胶片、影调、边框与印放风格，保留当前照片的负片曝光、测光基准与构图（D-37、D-46）。
+                let target = if let Some(doc) = &self.document {
+                    doc.state().apply_style(&loaded.state)
+                } else {
+                    loaded.state
+                };
                 let locked = self.is_paper_locked(&target);
                 if let Some(doc) = &mut self.document {
                     doc.set_paper_locked(locked);
@@ -2511,8 +2510,9 @@ impl Editor {
         let film_name: SharedString = film_name.into();
         let paper_name: Option<SharedString> = paper_name.map(Into::into);
         let doc_state = document.state();
+        let effective = doc_state.composition.effective_size(document.size());
         let export_size =
-            komo_core::border::compute_layout(document.size(), &doc_state.border).canvas_size;
+            komo_core::border::compute_layout(effective, &doc_state.border).canvas_size;
         let editor = cx.entity().downgrade();
 
         export_dialog::open_export_dialog(

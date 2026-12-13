@@ -627,6 +627,29 @@ b = [[0.0, 0.0], [1.0, 1.0]]
 - **黑白原值保留**：黑白负片仅执行 `curve.rgb` 主曲线，强制 `R = G = B` 逐位灰阶；`curve.r` / `g` / `b` 原值完整保留，切回彩色胶片时无损恢复。
 - **风格语义**：`[curve]` 全部四通道属于“风格”，剪贴板拷贝/粘贴、`.komo` 附属文件与撤销/重做均完整携带；拖动控制点 100% 命中 `NegativeStage` 负片缓存。
 
+### 5.11 编辑状态（格式第 13 版，无损构图 EDIT-01，2026-12-13 定，D-46）
+
+新开 `[composition]` 节（规格见 `docs/specs/composition.md` v1），以转正原片归一化坐标无损表达裁剪窗口、自由/固定比例、水平镜像、90° 旋转与 ±45° 水平校正：
+
+```toml
+format = 13
+app = "0.2.0"
+
+# [film]、[print]、[tone]、[curve]、[border] 同第 12 版
+
+[composition]
+crop = [0.0, 0.0, 1.0, 1.0]    # [left, top, right, bottom]，0 ≤ left < right ≤ 1，0 ≤ top < bottom ≤ 1
+mirror_x = false                # 先沿原片窗口左右镜像
+quarter_turns = 0               # 再顺时针旋转 0..=3 个 90°
+straighten_degrees = 0.0        # 当前画面顺时针水平校正 [-45.0, +45.0]（度）
+# aspect = [3, 2]               # 可选目标输出宽高比 [w, h]（w > 0, h > 0）；缺省为自由裁剪
+```
+
+- **校验约束**：`crop` 四数必须有限且满足 `0.0 ≤ l < r ≤ 1.0`、`0.0 ≤ t < b ≤ 1.0`；`quarter_turns <= 3`；`straighten_degrees` 有限且在 `[-45.0, 45.0]`；`aspect` 若存在须满足 `w > 0 && h > 0`；不合法时返回稳定错误码 `"edit.invalid_param"`。若合法构图在极小尺寸上取整后输出不足 1 px，渲染层安全回落至完整原图。
+- **向后兼容与零回归**：只增新节，读取 v1–v12 的 `.komo` 与旧预设文件时缺省 `[composition]` 自动取默认值（完整原图，不镜像、不旋转、0° 校正、自由比例），渲染引擎完全旁路，既有 32 份金样图逐位不变；遇 `format > 13` 返回 `FileError::NewerFormat` 严禁覆盖。
+- **界面元规格（`edit::param`）**：新增 `STRAIGHTEN`（`-45.0..=45.0`，默认 `0.0`，步长 `0.1`，步进 `1.0`，带符号 1 位小数）。
+- **照片级语义（与 `base_exposure` 一致）**：`[composition]` 属于单张照片的构图状态，持久化存于 `.komo` 附属文件；跨照片拷贝/粘贴风格默认剥离/保留目标照片自身的构图；切换胶片、相纸、画幅与边框绝不重置构图；构图复位仅重置 `[composition]` 保留其他全部调色参数；左侧 36 槽胶片缩略图保持默认构图。
+
 ## 6. 放在哪
 
 - **仓库**：`data/films/`（`stocks.toml` 和生成的胶片包）。和 `data/datasheets/` 一样保留所有权利，不随代码的 GPL 授权（D-27），`data/films/README.md` 写明。

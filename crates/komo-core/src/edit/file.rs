@@ -84,6 +84,9 @@
 //! - 第 12 版（四通道色调曲线，`docs/specs/film-model.md` 第 27.4 节）：新开 `[curve]` 节放
 //!   `rgb`、`r`、`g`、`b` 控制点列表（各通道默认 `[[0.0, 0.0], [1.0, 1.0]]`，2–16 个点，横坐标严格递增）。
 //!   只加参数，读第 1–11 版文件时缺省自动取默认恒等直线，不用迁移代码。
+//! - 第 13 版（无损构图与裁剪，`docs/specs/composition.md` v1，EDIT-01 / D-46）：新开 `[composition]` 节放
+//!   `crop`（原片归一化 `[l, t, r, b]`）、`mirror_x`、`quarter_turns`（0..=3）、`straighten_degrees`（±45°）
+//!   与可选 `aspect`（`[w, h]`）。只加参数，读第 1–12 版文件时缺省自动取默认完整原图，不用迁移代码。
 
 use std::fmt;
 
@@ -92,7 +95,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 12;
+pub const FORMAT_VERSION: u32 = 13;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;

@@ -740,7 +740,7 @@ impl BorderRenderPlan {
             BorderVariant::Slide => {
                 let frame_no = format!("{}", 1 + (seed % 36));
                 let pad_y = iy;
-                let char_w = (pad_y * 0.115).clamp(2.0, iw * 0.024);
+                let char_w = (pad_y * 0.115).clamp(2.0, (iw * 0.024).max(2.0));
                 let ink = srgb_to_rec2020_linear([72.0 / 255.0, 68.0 / 255.0, 62.0 / 255.0]);
                 let sub_ink = srgb_to_rec2020_linear([88.0 / 255.0, 84.0 / 255.0, 78.0 / 255.0]);
                 let red_ink = srgb_to_rec2020_linear([168.0 / 255.0, 54.0 / 255.0, 44.0 / 255.0]);

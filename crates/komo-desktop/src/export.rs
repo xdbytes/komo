@@ -98,7 +98,8 @@ pub fn export_photo_with_tile_size(
     }
 
     let photo_size = Size::new(photo_texture.width(), photo_texture.height());
-    let full_size = border::compute_layout(photo_size, &request.state.border).canvas_size;
+    let effective_size = request.state.composition.effective_size(photo_size);
+    let full_size = border::compute_layout(effective_size, &request.state.border).canvas_size;
     let depth = request.format.bit_depth();
     let mut scheduler = chain::export_scheduler(device, library, request.space, depth);
     let gpu = Gpu { device, queue };
@@ -662,5 +663,123 @@ mod tests {
         assert_eq!(outcome, super::ExportOutcome::Cancelled);
         assert_eq!(seen, 1);
         assert!(!cancel_path.exists());
+    }
+
+    #[test]
+    fn composed_and_bordered_export_dimensions_exif_and_icc() {
+        let Some((device, queue)) = test_gpu() else {
+            return;
+        };
+        let library = std::sync::Arc::new(crate::films::load().unwrap());
+        let (width, height) = (120u32, 80u32);
+        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                pixels.push(((x * 2 + 20) % 256) as u8);
+                pixels.push(((y * 3 + 15) % 256) as u8);
+                pixels.push((((x + y) * 2 + 30) % 256) as u8);
+                pixels.push(255);
+            }
+        }
+        let photo = Photo {
+            path: "composed-export.png".into(),
+            size: Size::new(width, height),
+            pixels,
+            pixel_format: PixelFormat::Rgba8,
+            is_8bit: true,
+            color_space: SourceColorSpace::srgb(),
+            color_source: ColorSource::AssumedSrgb,
+            exif: sample_exif(),
+            fingerprint: 0x1234_5678,
+        };
+
+        // 组合：裁剪 + 90° 顺时针旋转 + 水平镜像 + 水平校正 + 相纸边框
+        let state = komo_core::edit::EditState {
+            composition: komo_core::composition::Composition {
+                crop: [0.1, 0.125, 0.85, 0.875],
+                aspect: Some(Size::new(1, 1)),
+                quarter_turns: 1,
+                mirror_x: true,
+                straighten_degrees: 11.5,
+            },
+            border: komo_core::edit::Border {
+                style: komo_core::edit::BorderStyle::Paper,
+                width: 0.08,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let effective = state.composition.effective_size(photo.size);
+        let expected_size = komo_core::border::compute_layout(effective, &state.border).canvas_size;
+        let clock = komo_core::schedule::RequestClock::new();
+
+        // JPEG 8 位（Display P3）
+        let jpg_path = temp_path("composed-border.jpg");
+        let tex_jpg = crate::photo::upload(device, queue, &photo);
+        let req_jpg = super::ExportRequest {
+            format: ExportFormat::Jpeg8,
+            space: ExportSpace::DisplayP3,
+            output_path: jpg_path.clone(),
+            state: state.clone(),
+            film_name: "Kodak Portra 400".into(),
+            paper_name: Some("Kodak Portra Endura".into()),
+            exif: photo.exif.clone(),
+            photo_seed: photo.fingerprint,
+        };
+        let out_jpg = super::export_photo_with_tile_size(
+            device,
+            queue,
+            std::sync::Arc::clone(&library),
+            tex_jpg,
+            &photo.color_space,
+            &req_jpg,
+            32,
+            &clock,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(out_jpg, super::ExportOutcome::Completed);
+        let opened_jpg = Photo::open(&jpg_path, 16_384).unwrap();
+        let _ = std::fs::remove_file(&jpg_path);
+        assert_eq!(opened_jpg.size, expected_size);
+        assert_eq!(opened_jpg.color_source, ColorSource::Embedded);
+        assert_eq!(opened_jpg.exif.make, photo.exif.make);
+
+        // TIFF 16 位（Adobe RGB），同时确认 Orientation = 1（导出像素已转正）
+        let tif_path = temp_path("composed-border.tif");
+        let tex_tif = crate::photo::upload(device, queue, &photo);
+        let req_tif = super::ExportRequest {
+            format: ExportFormat::Tiff16,
+            space: ExportSpace::AdobeRgb,
+            output_path: tif_path.clone(),
+            state,
+            film_name: "Kodak Portra 400".into(),
+            paper_name: Some("Kodak Portra Endura".into()),
+            exif: photo.exif.clone(),
+            photo_seed: photo.fingerprint,
+        };
+        let out_tif = super::export_photo_with_tile_size(
+            device,
+            queue,
+            library,
+            tex_tif,
+            &photo.color_space,
+            &req_tif,
+            32,
+            &clock,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(out_tif, super::ExportOutcome::Completed);
+        let mut dec =
+            ::tiff::decoder::Decoder::new(std::fs::File::open(&tif_path).unwrap()).unwrap();
+        let orientation = dec.get_tag_u32(::tiff::tags::Tag::Orientation).unwrap_or(1);
+        assert_eq!(orientation, 1);
+        let opened_tif = Photo::open(&tif_path, 16_384).unwrap();
+        let _ = std::fs::remove_file(&tif_path);
+        assert_eq!(opened_tif.size, expected_size);
+        assert_eq!(opened_tif.pixel_format, PixelFormat::Rgba16);
+        assert_eq!(opened_tif.color_source, ColorSource::Embedded);
     }
 }

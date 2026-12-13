@@ -8,7 +8,7 @@ use std::path::Path;
 
 use komo_core::edit::{
     self, BORDER_WIDTH, COLOR_DEPTH, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, GRAIN,
-    HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, TONE, WB,
+    HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, STRAIGHTEN, TONE, WB,
 };
 use komo_core::film::{DirectScanProfile, FilmLibrary, StockKind};
 use komo_core::histogram::HistogramData;
@@ -94,7 +94,7 @@ pub fn sniff_dng_header(bytes: &[u8]) -> bool {
         .any(|entry| u16_of([entry[0], entry[1]]) == DNG_VERSION_TAG)
 }
 
-/// 全部数值参数元规格集合（直接来源于 `komo_core::edit::param`，单一真相源；编辑状态第 9 版，D-43）。
+/// 全部数值参数元规格集合（直接来源于 `komo_core::edit::param`，单一真相源；编辑状态第 13 版，D-43、D-46）。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParamSpecsDto {
@@ -110,6 +110,7 @@ pub struct ParamSpecsDto {
     pub filter: ParamSpec,
     pub grade: ParamSpec,
     pub border_width: ParamSpec,
+    pub straighten: ParamSpec,
 }
 
 impl ParamSpecsDto {
@@ -125,6 +126,7 @@ impl ParamSpecsDto {
             filter: FILTER,
             grade: GRADE,
             border_width: BORDER_WIDTH,
+            straighten: STRAIGHTEN,
         }
     }
 }

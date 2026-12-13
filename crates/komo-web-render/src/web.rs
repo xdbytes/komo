@@ -1446,8 +1446,9 @@ impl WebEngine {
         };
         let photo_size = photo.size;
         let photo_color_space = photo.color_space.clone();
+        let effective_size = self.preview_state.composition.effective_size(photo_size);
         let canvas_photo_size =
-            border::compute_layout(photo_size, &self.preview_state.border).canvas_size;
+            border::compute_layout(effective_size, &self.preview_state.border).canvas_size;
 
         let canvas_w = self.surface_config.width.max(1);
         let canvas_h = self.surface_config.height.max(1);
@@ -2022,7 +2023,9 @@ impl WebEngine {
         } else {
             tile_size.clamp(256, 2048)
         };
-        let full_size = border::compute_layout(photo.size, &self.preview_state.border).canvas_size;
+        let effective_size = self.preview_state.composition.effective_size(photo.size);
+        let full_size =
+            border::compute_layout(effective_size, &self.preview_state.border).canvas_size;
         let mut tiles = Vec::new();
         let mut oy = 0u32;
         while oy < full_size.height {

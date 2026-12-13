@@ -17,7 +17,7 @@ flowchart TB
   ios["iOS 壳（SwiftUI · CAMetalLayer · XCFramework）"] --> mobile
   android["Android 壳（规划中 · Compose · ANativeWindow）"] --> mobile
   harmony["鸿蒙壳（规划中 · ArkUI · OHNativeWindow）"] --> mobile
-  core["引擎 komo-core<br/>EditState v11 · Scheduler · input_transform v8 · 胶片四路径 + 物理颗粒 · border v1 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
+  core["引擎 komo-core<br/>EditState v13 · Scheduler · input_transform v8 · 胶片四路径 + 曲线 + 物理颗粒 · composition v1 · border v1 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
   wgpu --> metal["Metal：macOS、iOS"]
   wgpu --> dx["DX12 或 Vulkan：Windows"]
   wgpu --> vk["Vulkan：Linux、Android、HarmonyOS"]
@@ -28,7 +28,7 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/komo-core` | 已有 | 三端共用引擎：编辑状态（`edit` v11 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调与影调色彩、`StockGallery`、自动测光与 `ModelCache::trim_caches`）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
+| `crates/komo-core` | 已有 | 三端共用引擎：编辑状态（`edit` v13 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调/影调色彩/四通道色调曲线、`StockGallery`、自动测光与 `ModelCache::trim_caches`）、无损构图（`composition` v1：裁剪、比例、旋转、镜像、±45° 水平校正、整数直通与归一化 Lanczos-3 重采样及裁剪模式舞台几何）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/komo-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/komo-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `komo-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
 | `crates/komo-desktop` | 已有 | 桌面可执行程序 `Komo`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
@@ -91,15 +91,19 @@ flowchart TB
 - **光晕输入统一数据流（D-43，2026-12-05 简化）**：打开照片时复用 `InputTransform::transform` 将原图按面积平均缩至单张 ≤ 512 px `rgba32float` 纹理并由 `Scheduler` 缓存，整幅、100% 视口、拖动降采样与分块导出全模式经 `prepare_global` 共享同一张低频光晕图（缓存键含输入代号、网格尺寸、胶片、画幅、负片曝光、色温、色调、黑白滤镜，不含光晕强度，拖光晕直接命中缓存）。
 - **显存治理（D-38）**：`Scheduler::release_caches()` 调用 `Pipeline::release_resources()` 与各环节 `Stage::release_caches()` 一键清掉输入缓存、光晕统计、前缀缓存、负片环节的中间纹理与光晕低频图和已上传模型表，下次渲染按需重建且输出逐位不变。
 
-### 构图坐标（`komo_core::composition`，EDIT-01）
+### 无损构图与单张裁剪（`komo_core::composition`，EDIT-01、D-46）
 
-共享层提供[构图几何](specs/composition.md)的 f64 参考实现。输入为转正后原片的尺寸与归一化窗口，输出为有效图像尺寸和双向坐标映射。图块与边框继续使用 `RenderGeometry` 和 `BorderLayout` 的坐标约定。当前仅提供独立计算，未接入预览、导出与编辑状态。桌面与 Web 的产品范围不变。
+共享层提供[无损构图规格](specs/composition.md) v1 的完整几何、f64 参考与 GPU 重采样实现（`CompositionComposer`）：
+- **位置与物理不变性**：置于 `PrintStage` 与 `BorderComposer` / 编码器之间的线性 Rec.2020 工作空间。整条胶片流水线始终在完整未裁原片坐标系及其虚拟缩放网格上按所需区域加 `resample_pad + film_halo` 执行，保证物理画幅、颗粒尺寸与随机位置、全图光晕低频图、边缘邻域及原片指纹 `photo_seed` 严格不受裁剪影响；
+- **零开销旁路与双模式采样**：默认完整构图完全绕过零开销；1:1 纯裁剪、90° 旋转与水平镜像走精确整数像素直通（零插值）；±45° 水平校正与缩放亚像素对齐采用归一化可分离 Lanczos-3（6×6）线性重采样；
+- **全模式统一契约**：`Scheduler::canvas_layout` 先算构图有效尺寸再套外扩边框；`render` / `render_region` / `render_tiled` / `render_original` 共用同一全局 `CompositionLayout`；`render_crop_preview` 复用未裁线性成片缓存，支持拖动水平校正 60–120 Hz 实时旋转预览；
+- **移动端交接**：公开 Rust 接口、坐标换算、分块导出与确定性测试样例集中记录于 [docs/specs/composition-integration.md](specs/composition-integration.md)。
 
-### 编辑状态（`komo_core::edit`，现行格式 `format = 11`）
+### 编辑状态（`komo_core::edit`，现行格式 `format = 13`）
 
-- `EditState` 为纯值结构，分 `[film]`（9 字段：`stock`、`frame`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）四节共 26 项字段；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
-- `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作时 `commit`。
-- TOML 读写（`to_toml` / `from_toml`）带 `format = 11` 与 `app = "<版本>"`，支持 v1–v10 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]` 自动取默认无边框；v1–v10 缺省 `base_exposure` 为零），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；旧版字段与迁移见 `docs/specs/film-data.md` §5.7–§5.8，第 11 版的照片基准见 `edit/file.rs` 和 D-36。
+- `EditState` 为纯值结构，分 `[film]`（9 字段：`stock`、`frame`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[curve]`（4 通道控制点：`rgb`、`r`、`g`、`b`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）与 `[composition]`（5 字段：`crop`、`mirror_x`、`quarter_turns`、`straighten_degrees`、`aspect`）六节；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
+- `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作（含构图确认）时 `commit`。
+- TOML 读写（`to_toml` / `from_toml`）带 `format = 13` 与 `app = "<版本>"`，支持 v1–v12 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]`；v1–v10 缺省 `base_exposure`；v1–v11 缺省 `[curve]`；v1–v12 缺省 `[composition]` 自动取完整原图），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；照片级状态（`base_exposure` 与 `composition`）在复制/粘贴风格时自动剥离与保留（`EditState::stripped_for_style_copy` / `apply_style`）。
 
 ### 核心环节与能力总览
 

@@ -1,19 +1,73 @@
 //! 编辑状态的测试：TOML 读写往返、格式版本检查、撤销和重做。
 
 use super::{
-    Border, BorderStyle, EditState, FORMAT_VERSION, FileError, Film, History, PaperBorderTone,
-    Print, Tone, ToneCurve, from_toml, to_toml,
+    Border, BorderStyle, Composition, EditState, FORMAT_VERSION, FileError, Film, History,
+    PaperBorderTone, Print, Tone, ToneCurve, from_toml, to_toml,
 };
 use crate::film::{
     BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, Frame,
     PrintSurface,
 };
+use crate::pipeline::Size;
 
-/// 第 12 版格式的样本，和 `to_toml` 的输出逐字相同（四通道色调曲线 `[curve]`，规格第 27.4 节）。
+/// 第 13 版格式的样本，和 `to_toml` 的输出逐字相同（无损构图 `[composition]`，EDIT-01 / D-46）。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_13_SAMPLE: &str = "\
+format = 13
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+frame = \"super16\"
+base_exposure = 1.25
+exposure = 0.5
+temperature = 35.0
+tint = -12.0
+halation = 40.0
+grain = 1.0
+bw_filter = \"red\"
+
+[print]
+paper = \"direct-scan-standard\"
+bw_paper = \"ilford-multigrade-fb-warmtone\"
+bw_grade = 3.5
+surface = \"lustre\"
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+
+[tone]
+contrast = 20.0
+highlights = -45.0
+shadows = 30.0
+saturation = -10.0
+color_depth = 60.0
+
+[curve]
+rgb = [[0.0, 0.05], [0.25, 0.2], [0.75, 0.82], [1.0, 0.96]]
+r = [[0.0, 0.0], [0.5, 0.54], [1.0, 1.0]]
+g = [[0.0, 0.0], [1.0, 1.0]]
+b = [[0.0, 0.02], [1.0, 0.98]]
+
+[border]
+style = \"paper\"
+width = 1.25
+paper_tone = \"white\"
+inner_black = false
+
+[composition]
+crop = [0.1, 0.15, 0.9, 0.85]
+mirror_x = true
+quarter_turns = 1
+straighten_degrees = -2.5
+aspect = [65, 24]
+";
+
+/// 第 12 版（四通道色调曲线 `[curve]`）的样本：缺省 `[composition]` 自动取默认完整原图。
 const FORMAT_12_SAMPLE: &str = "\
 format = 12
 app = \"0.1.0\"
@@ -349,6 +403,18 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_13() -> EditState {
+    let mut state = sample_12();
+    state.composition = Composition {
+        crop: [0.1, 0.15, 0.9, 0.85],
+        mirror_x: true,
+        quarter_turns: 1,
+        straighten_degrees: -2.5,
+        aspect: Some(Size::new(65, 24)),
+    };
+    state
+}
+
 fn sample_12() -> EditState {
     let mut state = sample_11();
     state.curve = ToneCurve {
@@ -453,6 +519,7 @@ fn sample_3() -> EditState {
         tone: Tone::default(),
         curve: ToneCurve::default(),
         border: Border::default(),
+        composition: Composition::default(),
     }
 }
 
@@ -483,6 +550,7 @@ fn sample_2() -> EditState {
         tone: Tone::default(),
         curve: ToneCurve::default(),
         border: Border::default(),
+        composition: Composition::default(),
     }
 }
 
@@ -502,17 +570,99 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_12_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 12, "格式版本变了：换上新版本的样本");
+fn format_13_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 13, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
-    let text = to_toml(&sample_12(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_12_SAMPLE);
+    let text = to_toml(&sample_13(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_13_SAMPLE);
+
+    // 自由比例（aspect = None）写出时省略 aspect 键，读回保持 None。
+    let mut free = sample_13();
+    free.composition.aspect = None;
+    let free_toml = to_toml(&free, "0.1.0").unwrap();
+    assert!(!free_toml.contains("aspect ="), "{free_toml}");
+    assert_eq!(from_toml(&free_toml).unwrap().state, free);
+}
+
+#[test]
+fn format_13_sample_reads_back_and_validates_composition() {
+    let loaded = from_toml(FORMAT_13_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_13());
+    assert_eq!(loaded.format, 13);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+
+    // 非法构图：越界、反向、空窗、NaN/Inf、超范围旋转或校正角、零宽高比。
+    for (body, key) in [
+        ("crop = [-0.1, 0.0, 1.0, 1.0]", "composition.crop"),
+        ("crop = [0.0, 0.0, 1.01, 1.0]", "composition.crop"),
+        ("crop = [0.5, 0.0, 0.5, 1.0]", "composition.crop"),
+        ("crop = [0.7, 0.0, 0.3, 1.0]", "composition.crop"),
+        ("crop = [0.0, nan, 1.0, 1.0]", "composition.crop"),
+        ("quarter_turns = 4", "composition.quarter_turns"),
+        (
+            "straighten_degrees = 45.1",
+            "composition.straighten_degrees",
+        ),
+        (
+            "straighten_degrees = -45.1",
+            "composition.straighten_degrees",
+        ),
+        ("straighten_degrees = inf", "composition.straighten_degrees"),
+        ("aspect = [0, 2]", "composition.aspect"),
+        ("aspect = [3, 0]", "composition.aspect"),
+    ] {
+        let text = format!("format = 13\n[composition]\n{body}\n");
+        match from_toml(&text) {
+            Err(FileError::Invalid(invalid)) => {
+                assert_eq!(invalid.key, key, "{text}");
+                assert_eq!(invalid.code(), "edit.invalid_param");
+            }
+            other => panic!("{text}\n应为参数范围错误，实际：{other:?}"),
+        }
+    }
+
+    // 拷贝/粘贴风格与构图复位语义：构图与 base_exposure 属照片级，风格不覆盖它们。
+    let source_photo = sample_13();
+    let stripped = source_photo.stripped_for_style_copy();
+    assert_eq!(stripped.film.base_exposure, 0.0);
+    assert_eq!(stripped.composition, Composition::default());
+    assert_eq!(stripped.film.stock, source_photo.film.stock);
+    assert_eq!(stripped.tone, source_photo.tone);
+    assert_eq!(stripped.curve, source_photo.curve);
+    assert_eq!(stripped.border, source_photo.border);
+
+    let mut target_photo = EditState::default();
+    target_photo.film.base_exposure = -0.75;
+    target_photo.film.exposure = 0.25;
+    target_photo.composition = Composition {
+        crop: [0.2, 0.2, 0.8, 0.8],
+        quarter_turns: 2,
+        ..Default::default()
+    };
+    let applied = target_photo.apply_style(&source_photo);
+    assert_eq!(applied.film.base_exposure, -0.75);
+    assert_eq!(applied.film.exposure, 0.25);
+    assert_eq!(applied.composition, target_photo.composition);
+    assert_eq!(applied.tone, source_photo.tone);
+    assert_eq!(applied.curve, source_photo.curve);
+    assert_eq!(applied.border, source_photo.border);
+
+    // 构图复位仅重置构图，保留所有调色参数。
+    let mut reset_target = sample_13();
+    reset_target.reset_composition();
+    assert_eq!(reset_target.composition, Composition::default());
+    assert_eq!(reset_target.film, sample_13().film);
+    assert_eq!(reset_target.print, sample_13().print);
+    assert_eq!(reset_target.tone, sample_13().tone);
+    assert_eq!(reset_target.curve, sample_13().curve);
+    assert_eq!(reset_target.border, sample_13().border);
 }
 
 #[test]
 fn format_12_sample_reads_back_and_validates_curve() {
     let loaded = from_toml(FORMAT_12_SAMPLE).unwrap();
     assert_eq!(loaded.state, sample_12());
+    assert_eq!(loaded.state.composition, Composition::default());
     assert_eq!(loaded.format, 12);
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
 
