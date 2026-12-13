@@ -4,6 +4,7 @@
 
 import { CATALOG_BY_ID } from '../data/catalog.generated';
 import type { EditState } from '../engine/types';
+import { cloneToneCurve, createDefaultToneCurve } from './toneCurve';
 
 export const DEFAULT_EDIT_STATE: EditState = {
   film: {
@@ -24,6 +25,7 @@ export const DEFAULT_EDIT_STATE: EditState = {
     saturation: 0,
     color_depth: 0,
   },
+  curve: createDefaultToneCurve(),
   print: {
     paper: 'kodak-supra-endura',
     bw_paper: 'ilford-mg-fb-classic',
@@ -42,10 +44,11 @@ export const DEFAULT_EDIT_STATE: EditState = {
   },
 };
 
-function cloneDefaultEditState(): EditState {
+export function cloneDefaultEditState(): EditState {
   return {
     film: { ...DEFAULT_EDIT_STATE.film },
     tone: { ...DEFAULT_EDIT_STATE.tone },
+    curve: cloneToneCurve(DEFAULT_EDIT_STATE.curve),
     print: { ...DEFAULT_EDIT_STATE.print },
     border: { ...DEFAULT_EDIT_STATE.border },
   };

@@ -131,11 +131,23 @@ flowchart LR
 - **桌面端与 Web 端同步交付**：
   - 桌面端（`komo-desktop`）与 Web 端（`komo-web-render` + `web/`）同步接入边框参数节、7 语词条（671 条全校验）、外扩画布 Fit/100%/缩放/平移、导出尺寸摘要与分块出图、以及 Web URL Hash `v: 3`（兼容 `v: 1` / `v: 2`）。
 
+### 阶段九：发布后首批用户反馈专项修复与四通道色调曲线（2026-12-13）
+- **macOS 桌面端预览读回竞态与画面闪烁根治（`komo-desktop/src/preview/`）**：
+  - 修复 `StagingRing` 与 `HistogramReadback` 在 `wgpu-core 30.0.2` 下与缩略图/自动测光后台线程共享 `wgpu::Device` 时 `map_async` 回调竞态导致的永久卡槽（黑屏/不显示图片）：改为阻塞 `mpsc::Receiver` + `wait_map_result` 确保每槽必 `unmap()`，异常时自动重建槽位；`RequestClock::issue()` 移入锁内消除并发抢占；
+  - `PreviewPane` 引入 `backdrop_full` 整图底幕（100% 缩放/平移不再出现“只显示中间一块”闪烁）、2 帧延迟 `retire_queue` 释放旧纹理避免 Metal 三重缓冲竞态，并忽略初始化阶段 0×0 视口。
+- **富士 Lightroom 转出 DNG 低饱和度修复（`komo-raw`）**：
+  - 检测 DNG 中非恒等 `ProfileHueSatMapData1/2/3`（Tag `50938`/`50939`/`52538`）或 `ProfileLookTableData`（Tag `50982`），当与 `ColorMatrix1` 共存时清空 `ForwardMatrix1/2` 回退标准 `ColorMatrix1/2` 色彩矩阵，避免单用“去饱和基底” `ForwardMatrix` 导致所有胶片模式严重灰暗（同步覆盖桌面与 Web RAW WASM）。
+- **索尼 A7M5（`ILCE-7M5` / α7 V）ARW 6.0 解码支持（`vendor/rawler-0.8.0`）**：
+  - 从上游 `dnglab/dnglab` PR #825 零新增依赖移植 ARW 6.0（压缩小波解码 `decompressors/arw6` 与 `ArwDecoder` 接入），同时兼容原生桌面与 `wasm32` Web 端（完整满足 `cargo deny` 许可证检查）。
+- **四通道色调曲线（引擎 + 桌面端 + Web 端同步，`EditState format = 12`）**：
+  - 引擎 `komo-core::film::curve` 实现 `RGB` 主曲线 + `R / G / B` 分通道 Fritsch–Carlson 单调三次样条，在精确 sRGB 感知域烘焙 1024 点合并 1D LUT 接入 `PrintStage` 末尾（100% 命中 `NegativeStage` 缓存、恒等完全旁路、黑白负片仅走 `RGB` 主曲线并保留 `R/G/B` 原值），规格落盘 `docs/specs/film-model.md` §27.4；
+  - 桌面端（`ToneCurvePanel`）与 Web 端（`ToneCurvePanel.tsx`）同步上线独立可折叠「曲线」分组（位于「影调与色彩」与「边框」之间），含 7 语词条、实时直方图背景、非恒等通道虚影、单通道/整节复位、单击加点拖动、内点双击/右键/拖出画布删除与 0–255 实时坐标读数。
+
 ---
 
 ## 3. 核心格式与规格版本演进总表
 
-### 3.1 `EditState`（`.komo` 存档格式）v1 → v10
+### 3.1 `EditState`（`.komo` 存档格式）v1 → v12
 
 | 版本 | 引入日期与里程碑 | 核心变化 | 向后兼容迁移 |
 |---:|---|---|---|
@@ -149,6 +161,8 @@ flowchart LR
 | **v8** | 2026-11-27（Phase 3） | `[print]` 加反射纸面质感 `surface`（`clean` / `glossy` / `lustre` / `matte`） | 缺省按 `clean` |
 | **v9** | 2026-11-30（D-43） | `[film]` 加 `temperature` / `tint`，删 `light` / `dir`，`halation` 改 `0–100`（默认 25）；新开 `[tone]` 5 项 | `migrate_8_to_9` 静默去 `light`/`dir`，旧 `halation × 25` |
 | **v10** | 2026-12-07（边框） | 新开 `[border]` 节（`style`、`width`、`paper_tone`、`inner_black`），外扩物理胶片边框 | 缺省按无边框（`style = "none"`） |
+| **v11** | 2026-12-08（D-36 补充四） | `[film]` 加照片级自动测光基准 `base_exposure`，用户侧负片曝光以 `0.00` 起步 | 缺省取 `0.0` |
+| **v12** | 2026-12-13（色调曲线） | 新开 `[curve]` 节（`rgb` / `r` / `g` / `b` 四通道感知域单调三次样条控制点，2–16 点） | 缺省按四通道恒等直线 `[[0, 0], [1, 1]]` |
 
 ### 3.2 `FilmStock`（胶片包）v1 → v4
 

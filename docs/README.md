@@ -1,6 +1,6 @@
 # Komo 文档总索引
 
-> 最后核对：2026-12-07（`main` 基线）。本目录是 Komo 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
+> 最后核对：2026-12-13（`main` 基线）。本目录是 Komo 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
 
 ## 1. 快速导航：查什么看哪份文档
 
@@ -28,7 +28,7 @@
 |---|---|---|
 | **Rust 工具链 / Edition** | Rust `1.100.0` / Edition `2024` / `wgpu 30.0.2` / `gpui-kit =0.10.0` | `rust-toolchain.toml`、`Cargo.toml` |
 | **Cargo 工作区成员** | 7 个：`komo-core`、`komo-photo`、`komo-raw`、`komo-desktop`（bin `Komo`）、`komo-digitize`、`komo-web-render`、`komo-web-raw` | `Cargo.toml`、`docs/architecture.md` |
-| **编辑状态存档格式** | `EditState format = 10`（兼容读取 v1–v9 自动迁移） | `crates/komo-core/src/edit/file.rs`、`docs/specs/film-data.md` §5.8 |
+| **编辑状态存档格式** | `EditState format = 12`（兼容读取 v1–v11 自动迁移） | `crates/komo-core/src/edit/file.rs`、`docs/specs/film-data.md` §5.10 |
 | **胶片包数据格式** | `FilmStock format = 4`（仅读 v4） | `crates/komo-core/src/film/stock.rs`、`docs/specs/film-data.md` §3.4 |
 | **Web 配方 URL Hash** | URL Hash `v: 3`（兼容 `v: 1` / `v: 2`）；查找表不落盘（2026-12-05 删去二进制模型缓存，D-42 补充五） | `web/src/utils/recipeHash.ts` |
 | **胶片与印放介质库** | **34 款**胶片包（16 彩负 + 7 反转片 + 3 黑白负片 + 5 彩色反射相纸 + 1 电影正片 + 2 黑白相纸）+ **2 档**内置底片直扫 | `data/films/stocks.toml` |
@@ -45,8 +45,8 @@
 | 规格文档 | 当前版本 | 对应代码模块 | 覆盖内容 |
 |---|---|---|---|
 | [specs/input-transform.md](specs/input-transform.md) | **v8** | `komo-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复 |
-| [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43** | `komo-core::film`、`chain` | 光谱重建（JH；D-45 统计校正 2026-12-05 已撤回）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、分卷 DIR（线性释放）、富士第 4 青感层、物理颗粒（Phase 4A 瓦片颗粒 2026-12-05 已撤回）、自动测光、色温/色调与影调/Oklab 色彩 |
-| [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v11** | `komo-core::{film::stock, edit}`、`komo-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v11 字段与迁移规则 |
+| [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43 + 曲线** | `komo-core::film`、`chain` | 光谱重建（JH；D-45 统计校正 2026-12-05 已撤回）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、分卷 DIR（线性释放）、富士第 4 青感层、物理颗粒（Phase 4A 瓦片颗粒 2026-12-05 已撤回）、自动测光、色温/色调、影调/Oklab 色彩与四通道色调曲线 |
+| [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v12** | `komo-core::{film::stock, edit}`、`komo-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v12 字段与迁移规则 |
 | [specs/composition.md](specs/composition.md) | 坐标规格 | `komo-core::composition` | 转正原片、自由裁剪、固定比例、旋转、镜像和水平校正的 f64 映射，尚未接入渲染 |
 | [specs/border.md](specs/border.md) | **v1** | `komo-core::border` | 外扩胶片边框（135 / 120 / Super 16 片边、手锉暗房片夹、相纸留白、反转片幻灯片框）、40 字形原创解析 SDF 图集与照片确定性指纹 |
 | [specs/display-encode.md](specs/display-encode.md) | **v5** | `komo-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |

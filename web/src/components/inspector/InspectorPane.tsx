@@ -1,6 +1,12 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { ClipboardPaste, Copy, RotateCcw } from 'lucide-react';
-import type { EditState, ParamSpecs, RenderTransport, StockGallery } from '../../engine/types';
+import type {
+  EditState,
+  ParamSpecs,
+  RenderTransport,
+  StockGallery,
+  ToneCurve,
+} from '../../engine/types';
 import { useI18n } from '../../i18n';
 import {
   BORDER_STYLE_OPTIONS,
@@ -14,9 +20,11 @@ import {
   PRINT_SURFACE_OPTIONS,
   supportsPrintSurface,
 } from '../../utils/format';
+import { createDefaultToneCurve, isCurveActiveFor } from '../../utils/toneCurve';
 import { GlassBadge, PaneHeader, PanelSection, PillSwitch, StudioButton } from '../ui/Glass';
 import { HistogramPanel } from './HistogramPanel';
 import { ParamControl } from './ParamControl';
+import { ToneCurvePanel } from './ToneCurvePanel';
 
 function SwitchRow<T extends string>({
   label,
@@ -111,6 +119,8 @@ export const InspectorPane = memo(function InspectorPane({
   hasPhoto,
   onPreviewParam,
   onCommitParam,
+  onPreviewCurve,
+  onCommitCurve,
   onFrameChange,
   onBwFilterChange,
   onSurfaceChange,
@@ -122,6 +132,7 @@ export const InspectorPane = memo(function InspectorPane({
   onResetAll,
   onResetFilmSection,
   onResetToneSection,
+  onResetCurveSection,
   onResetPrintSection,
   onResetBorderSection,
 }: {
@@ -133,6 +144,8 @@ export const InspectorPane = memo(function InspectorPane({
   hasPhoto: boolean;
   onPreviewParam: (path: NumericParamPath, value: number) => void;
   onCommitParam: (path: NumericParamPath, value: number) => void;
+  onPreviewCurve: (curve: ToneCurve) => void;
+  onCommitCurve: (curve: ToneCurve) => void;
   onFrameChange: (frame: EditState['film']['frame']) => void;
   onBwFilterChange: (filter: EditState['film']['bw_filter']) => void;
   onSurfaceChange: (surface: EditState['print']['surface']) => void;
@@ -144,6 +157,7 @@ export const InspectorPane = memo(function InspectorPane({
   onResetAll: () => void;
   onResetFilmSection: () => void;
   onResetToneSection: () => void;
+  onResetCurveSection: () => void;
   onResetPrintSection: () => void;
   onResetBorderSection: () => void;
 }) {
@@ -153,6 +167,7 @@ export const InspectorPane = memo(function InspectorPane({
 
   const [filmOpen, setFilmOpen] = useState(true);
   const [toneOpen, setToneOpen] = useState(true);
+  const [curveOpen, setCurveOpen] = useState(true);
   const [printOpen, setPrintOpen] = useState(true);
   const [borderOpen, setBorderOpen] = useState(true);
 
@@ -185,6 +200,8 @@ export const InspectorPane = memo(function InspectorPane({
             Math.abs(state.tone.saturation) > 1e-6 ||
             Math.abs(state.tone.color_depth) > 1e-6))),
   );
+  const curveModified = Boolean(!disabled && state && isCurveActiveFor(state.curve, isBw));
+  const defaultCurve = useMemo(() => createDefaultToneCurve(), []);
   const printModified = Boolean(
     !disabled &&
       state &&
@@ -637,6 +654,26 @@ export const InspectorPane = memo(function InspectorPane({
               )}
             </>
           )}
+        </PanelSection>
+
+        {/* 四通道色调曲线（RGB 主曲线 + R/G/B 分通道；黑白负片仅编辑主曲线） */}
+        <PanelSection
+          title={t('inspector.curve_section')}
+          divided
+          collapsible
+          open={curveOpen}
+          onToggle={() => setCurveOpen((v) => !v)}
+          trailing={curveModified ? renderSectionResetBtn(onResetCurveSection) : undefined}
+        >
+          <ToneCurvePanel
+            transport={transport}
+            themeKey={themeKey}
+            curve={state?.curve ?? defaultCurve}
+            isBw={isBw}
+            disabled={disabled}
+            onPreviewCurve={onPreviewCurve}
+            onCommitCurve={onCommitCurve}
+          />
         </PanelSection>
 
         {/* 胶片边框（位于印放上方，外扩画布、不裁切原图构图，全介质自由搭配） */}

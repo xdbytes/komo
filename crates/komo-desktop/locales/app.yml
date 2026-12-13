@@ -581,6 +581,104 @@ histogram:
     es: Sin recorte de altas luces
     ja: ハイライトの白飛びなし
 
+curve:
+  channel_rgb:
+    zh-CN: RGB
+    en: RGB
+    ko: RGB
+    ru: RGB
+    de: RGB
+    es: RGB
+    ja: RGB
+  channel_r:
+    zh-CN: R
+    en: R
+    ko: R
+    ru: R
+    de: R
+    es: R
+    ja: R
+  channel_g:
+    zh-CN: G
+    en: G
+    ko: G
+    ru: G
+    de: G
+    es: G
+    ja: G
+  channel_b:
+    zh-CN: B
+    en: B
+    ko: B
+    ru: B
+    de: B
+    es: B
+    ja: B
+  channel_rgb_tooltip:
+    zh-CN: 复合主曲线（同时作用于 R、G、B 通道）
+    en: Master RGB curve (applied to R, G, and B channels)
+    ko: 마스터 RGB 커브 (R, G, B 채널에 동시 적용)
+    ru: Общая кривая RGB (применяется к каналам R, G и B)
+    de: Master-RGB-Kurve (wirkt auf die Kanäle R, G und B)
+    es: Curva RGB maestra (aplicada a los canales R, G y B)
+    ja: マスターRGBカーブ（R・G・B チャンネルに一括適用）
+  channel_r_tooltip:
+    zh-CN: 红通道曲线
+    en: Red channel curve
+    ko: 빨강 채널 커브
+    ru: Кривая красного канала
+    de: Rot-Kanal-Kurve
+    es: Curva del canal rojo
+    ja: レッドチャンネルカーブ
+  channel_g_tooltip:
+    zh-CN: 绿通道曲线
+    en: Green channel curve
+    ko: 초록 채널 커브
+    ru: Кривая зелёного канала
+    de: Grün-Kanal-Kurve
+    es: Curva del canal verde
+    ja: グリーンチャンネルカーブ
+  channel_b_tooltip:
+    zh-CN: 蓝通道曲线
+    en: Blue channel curve
+    ko: 파랑 채널 커브
+    ru: Кривая синего канала
+    de: Blau-Kanal-Kurve
+    es: Curva del canal azul
+    ja: ブルーチャンネルカーブ
+  reset_channel:
+    zh-CN: 重置当前通道曲线
+    en: Reset active channel curve
+    ko: 현재 채널 커브 초기화
+    ru: Сбросить кривую текущего канала
+    de: Aktive Kanalkurve zurücksetzen
+    es: Restablecer curva del canal activo
+    ja: 現在のチャンネルカーブをリセット
+  hint:
+    zh-CN: 点击加点 · 双击或右键删点
+    en: Click to add · Double-click or right-click to remove
+    ko: 클릭하여 추가 · 더블클릭 또는 우클릭으로 삭제
+    ru: Клик — добавить · 2× или ПКМ — удалить
+    de: Klick zum Hinzufügen · Doppel-/Rechtsklick zum Entfernen
+    es: Clic para añadir · Doble clic o clic der. para eliminar
+    ja: クリックで追加・ダブル／右クリックで削除
+  bw_only_rgb:
+    zh-CN: 黑白胶片仅作用于主曲线
+    en: B&W film uses master curve only
+    ko: 흑백 필름은 마스터 커브만 적용됩니다
+    ru: Для ч/б плёнки действует только общая кривая
+    de: S/W-Film nutzt nur die Master-Kurve
+    es: El blanco y negro solo usa la curva maestra
+    ja: モノクロフィルムはマスターカーブのみ適用されます
+  readout:
+    zh-CN: "入 %{in_val} → 出 %{out_val}"
+    en: "IN %{in_val} → OUT %{out_val}"
+    ko: "입력 %{in_val} → 출력 %{out_val}"
+    ru: "Вх %{in_val} → Вых %{out_val}"
+    de: "Ein %{in_val} → Aus %{out_val}"
+    es: "Ent %{in_val} → Sal %{out_val}"
+    ja: "入力 %{in_val} → 出力 %{out_val}"
+
 inspector:
   cinema_tag:
     zh-CN: 电影
@@ -1518,6 +1616,14 @@ inspector:
     de: "Tonwert & Farbe"
     es: Tono y color
     ja: 階調とカラー
+  curve_section:
+    zh-CN: 曲线
+    en: Tone Curve
+    ko: 톤 커브
+    ru: Кривые
+    de: Gradationskurve
+    es: Curva de tono
+    ja: トーンカーブ
   contrast:
     zh-CN: 反差
     en: Contrast

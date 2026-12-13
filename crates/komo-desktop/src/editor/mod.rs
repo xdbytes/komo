@@ -64,8 +64,8 @@ use crate::theme::{
     PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
 };
 use crate::ui::{
-    HistogramPanel, InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface, InstrumentTier,
-    PaneHeader, PanelSection, PillSwitch,
+    CurveEvent, HistogramPanel, InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface,
+    InstrumentTier, PaneHeader, PanelSection, PillSwitch, ToneCurvePanel,
 };
 use browser::{
     BrowserEntry, FilmstripSort, entries_from_paths, folder_display_name, photo_format_tag,
@@ -425,6 +425,8 @@ pub struct Editor {
     preview: Entity<PreviewPane>,
     /// 独立轻量直方图实体：新帧到达只重绘自身，不触发整个编辑器重排。
     histogram: Entity<HistogramPanel>,
+    /// 独立四通道曲线实体：与直方图同步刷新背景，拖动时直接命中负片缓存。
+    curve_panel: Entity<ToneCurvePanel>,
     /// 数值参数的控件，按 [`Param::ALL`] 的顺序。
     params: Vec<(Param, Entity<ParamControl>)>,
     /// 按厂商分组的负片与印放介质缩略图目录（左侧胶片工坊）。
@@ -463,9 +465,10 @@ pub struct Editor {
     stock_filter: StockFilter,
     /// 上次渲染时当前胶片所属的标签：胶片类别变了（打开照片、撤销、粘贴参数）就跟着切过去。
     stock_filter_seen: Option<StockFilter>,
-    /// 右侧参数工坊四个分组的展开状态。
+    /// 右侧参数工坊五个分组的展开状态。
     section_film_open: bool,
     section_tone_open: bool,
+    section_curve_open: bool,
     section_print_open: bool,
     section_border_open: bool,
     /// 底部纯粹横向照片条的滚动句柄、来源目录与条目数据。
@@ -516,7 +519,9 @@ impl Editor {
             pane
         });
         let histogram = cx.new(|_| HistogramPanel::new());
+        let curve_panel = cx.new(|_| ToneCurvePanel::new());
         let histogram_sub = histogram.clone();
+        let curve_sub = curve_panel.clone();
         let mut subscriptions = vec![
             window.observe_window_appearance(|window, cx| {
                 theme::sync_with_window(window, cx);
@@ -524,7 +529,13 @@ impl Editor {
             cx.subscribe(&preview, |_, _, _: &ZoomChanged, cx| cx.notify()),
             cx.subscribe(&preview, move |_, _, event: &HistogramUpdated, cx| {
                 histogram_sub.update(cx, |panel, cx| panel.set_data(event.0.clone(), cx));
+                curve_sub.update(cx, |panel, cx| panel.set_histogram(event.0.clone(), cx));
             }),
+            cx.subscribe_in(
+                &curve_panel,
+                window,
+                |this, _, event: &CurveEvent, window, cx| this.on_curve(event.clone(), window, cx),
+            ),
         ];
         let params = Param::ALL
             .into_iter()
@@ -619,6 +630,7 @@ impl Editor {
             max_photo_dimension,
             preview,
             histogram,
+            curve_panel,
             params,
             stock_gallery,
             thumb_renderer,
@@ -642,6 +654,7 @@ impl Editor {
             stock_filter_seen: None,
             section_film_open: true,
             section_tone_open: true,
+            section_curve_open: true,
             section_print_open: true,
             section_border_open: true,
             filmstrip_scroll: ScrollHandle::new(),
@@ -1784,8 +1797,12 @@ impl Editor {
         (film, Some(paper))
     }
 
-    /// 随当前胶片类别（彩色负片 ↔ 彩色正片 ↔ 黑白负片）同步右栏曝光控件标签。
+    /// 随当前胶片类别（彩色负片 ↔ 彩色正片 ↔ 黑白负片）同步右栏曝光控件标签与曲线模式。
     fn sync_stock_mode(&self, state: &EditState, cx: &mut Context<Self>) {
+        let is_bw = self.is_bw_state(state);
+        self.curve_panel.update(cx, |panel, cx| {
+            panel.set_state(state.curve.clone(), is_bw, cx)
+        });
         let label: SharedString = if self.is_reversal_state(state) {
             t!("inspector.reversal_exposure")
         } else {
@@ -1831,6 +1848,8 @@ impl Editor {
         for (_, control) in &self.params {
             control.update(cx, |control, cx| control.set_disabled(false, cx));
         }
+        self.curve_panel
+            .update(cx, |panel, cx| panel.set_disabled(false, cx));
         self.preview
             .update(cx, |pane, cx| pane.open(photo, state, cx));
         self.document = Some(document);
@@ -1914,6 +1933,28 @@ impl Editor {
         for (param, control) in &self.params {
             let value = param.get(state);
             control.update(cx, |control, cx| control.set_value(value, window, cx));
+        }
+        let is_bw = self.is_bw_state(state);
+        self.curve_panel.update(cx, |panel, cx| {
+            panel.set_state(state.curve.clone(), is_bw, cx)
+        });
+    }
+
+    fn on_curve(&mut self, event: CurveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        let mut state = document.state().clone();
+        match event {
+            CurveEvent::Preview(curve) => {
+                state.curve = curve;
+                self.preview
+                    .update(cx, |pane, _| pane.show(state, Phase::Interactive));
+            }
+            CurveEvent::Commit(curve) => {
+                state.curve = curve;
+                self.commit(state, window, cx);
+            }
         }
     }
 
@@ -2075,6 +2116,28 @@ impl Editor {
                 && (s.tone.contrast.abs() > 1e-6
                     || s.tone.saturation.abs() > 1e-6
                     || s.tone.color_depth.abs() > 1e-6))
+    }
+
+    fn curve_section_modified(&self) -> bool {
+        let Some(doc) = &self.document else {
+            return false;
+        };
+        let s = doc.state();
+        s.curve.is_active_for(self.is_bw_state(s))
+    }
+
+    fn reset_curve_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.document else {
+            return;
+        };
+        let mut state = doc.state().clone();
+        if self.is_bw_state(&state) {
+            state.curve.reset_channel(edit::CurveChannel::Rgb);
+        } else {
+            state.curve = edit::ToneCurve::default();
+        }
+        self.show_values(&state, window, cx);
+        self.commit(state, window, cx);
     }
 
     fn print_section_modified(&self) -> bool {
@@ -4186,6 +4249,7 @@ impl Editor {
 
         let film_modified = self.film_section_modified();
         let tone_modified = self.tone_section_modified();
+        let curve_modified = self.curve_section_modified();
         let print_modified = self.print_section_modified();
 
         let reset_section_btn = |id: &'static str,
@@ -4230,6 +4294,26 @@ impl Editor {
                     .child(self.control(Param::Saturation).clone())
                     .child(self.control(Param::ColorDepth).clone())
             });
+
+        // 四通道色调曲线（独立折叠分组，黑白负片仅作用于主曲线，规格第 27.4 节）。
+        let mut curve_section = PanelSection::new(t!("inspector.curve_section"))
+            .divided()
+            .collapsible(
+                "toggle-section-curve",
+                self.section_curve_open,
+                cx.listener(|this, _, _, cx| {
+                    this.section_curve_open = !this.section_curve_open;
+                    cx.notify();
+                }),
+            );
+        if curve_modified {
+            curve_section = curve_section.trailing(reset_section_btn(
+                "reset-curve-section",
+                Self::reset_curve_section,
+                cx,
+            ));
+        }
+        let curve_section = curve_section.child(self.curve_panel.clone());
 
         let print_section = if is_reversal {
             PanelSection::new(t!("inspector.print"))
@@ -4387,6 +4471,7 @@ impl Editor {
                     .child(self.control(Param::Grain).clone()),
             )
             .child(tone_section)
+            .child(curve_section)
             .child(self.render_border_section(cx))
             .child(print_section);
 

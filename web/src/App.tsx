@@ -14,6 +14,7 @@ import type {
   StockGallery,
   StockTile,
   ThumbnailResult,
+  ToneCurve,
   ZoomMode,
 } from './engine/types';
 import { useI18n } from './i18n';
@@ -66,9 +67,11 @@ import {
 } from './utils/format';
 import {
   clearStockQueryFromUrl,
+  cloneDefaultEditState,
   DEFAULT_EDIT_STATE,
   extractStockPresetFromSearch,
 } from './utils/recipeHash';
+import { createDefaultToneCurve, resetCurveChannel } from './utils/toneCurve';
 
 const ACCEPTED_FILE_EXTENSIONS =
   '.jpg,.jpeg,.png,.tif,.tiff,.dng,.cr2,.cr3,.nef,.nrw,.arw,.rw2,.orf,.ori,.pef,.raf';
@@ -828,10 +831,10 @@ export function App() {
             paperLocked = pendingRecipe.hasCustomPaper;
             setSharedRecipe({ ...pendingRecipe, applied: true });
           } else {
-            initialState = {
-              ...DEFAULT_EDIT_STATE,
-              film: { ...DEFAULT_EDIT_STATE.film, base_exposure: autoEv, exposure: 0 },
-            };
+            const fresh = cloneDefaultEditState();
+            fresh.film.base_exposure = autoEv;
+            fresh.film.exposure = 0;
+            initialState = fresh;
           }
         }
 
@@ -1096,6 +1099,29 @@ export function App() {
     [commitState],
   );
 
+  const handlePreviewCurve = useCallback((curve: ToneCurve) => {
+    const cur = liveStateRef.current;
+    if (!cur) return;
+    liveStateRef.current = { ...cur, curve };
+    if (previewRafRef.current !== null) return;
+    previewRafRef.current = requestAnimationFrame(() => {
+      previewRafRef.current = null;
+      const latest = liveStateRef.current;
+      if (latest) {
+        engineRef.current?.transport.previewState(latest);
+      }
+    });
+  }, []);
+
+  const handleCommitCurve = useCallback(
+    (curve: ToneCurve) => {
+      const cur = liveStateRef.current;
+      if (!cur) return;
+      void commitState({ ...cur, curve });
+    },
+    [commitState],
+  );
+
   // ── 胶片 / 相纸选择（智能匹配推荐相纸、锁定、黑白双记、冷建微提示） ─────
   const handleSelectStock = useCallback(
     async (tile: StockTile) => {
@@ -1211,6 +1237,16 @@ export function App() {
       tone: isBw
         ? { ...cur.tone, highlights: 0, shadows: 0 }
         : { contrast: 0, highlights: 0, shadows: 0, saturation: 0, color_depth: 0 },
+    });
+  }, [commitState, gallery]);
+
+  const handleResetCurveSection = useCallback(() => {
+    const cur = liveStateRef.current;
+    if (!cur) return;
+    const isBw = getActiveFilmKind(gallery, cur.film.stock) === 'bw_negative';
+    void commitState({
+      ...cur,
+      curve: isBw ? resetCurveChannel(cur.curve, 'rgb') : createDefaultToneCurve(),
     });
   }, [commitState, gallery]);
 
@@ -2097,6 +2133,8 @@ export function App() {
                 hasPhoto={Boolean(photoMeta)}
                 onPreviewParam={handlePreviewParam}
                 onCommitParam={handleCommitParam}
+                onPreviewCurve={handlePreviewCurve}
+                onCommitCurve={handleCommitCurve}
                 onFrameChange={handleFrameChange}
                 onBwFilterChange={handleBwFilterChange}
                 onSurfaceChange={handleSurfaceChange}
@@ -2108,6 +2146,7 @@ export function App() {
                 onResetAll={() => void handleResetAll()}
                 onResetFilmSection={handleResetFilmSection}
                 onResetToneSection={handleResetToneSection}
+                onResetCurveSection={handleResetCurveSection}
                 onResetPrintSection={handleResetPrintSection}
                 onResetBorderSection={handleResetBorderSection}
               />

@@ -61,7 +61,7 @@ pub fn parse_toml_json(text: &str) -> String {
     serde_json::to_string(&parse_toml_outcome(text)).expect("TomlParseOutcomeDto 序列化不会失败")
 }
 
-/// 将任意 `EditState` JSON 校验并序列化为当前版本（第 9 版）`.komo` TOML 文本。
+/// 将任意 `EditState` JSON 校验并序列化为当前版本（第 12 版）`.komo` TOML 文本。
 #[wasm_bindgen]
 pub fn state_to_toml(state_json: &str) -> Result<String, JsValue> {
     let state: EditState = serde_json::from_str(state_json)

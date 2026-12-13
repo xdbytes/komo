@@ -99,7 +99,20 @@ export type BorderStyle =
 
 export type PaperBorderTone = 'warm_white' | 'white' | 'black';
 
-/** 编辑状态第 11 版（`komo_core::edit::EditState`）。 */
+export type CurveChannel = 'rgb' | 'r' | 'g' | 'b';
+
+/** 曲线控制点 `[x, y]`（感知域 `[0, 1]`）。 */
+export type CurvePoint = [number, number];
+
+/** `[curve]`：四通道色调曲线控制点（格式第 12 版）。 */
+export interface ToneCurve {
+  rgb: CurvePoint[];
+  r: CurvePoint[];
+  g: CurvePoint[];
+  b: CurvePoint[];
+}
+
+/** 编辑状态第 12 版（`komo_core::edit::EditState`）。 */
 export interface EditState {
   film: {
     stock: string;
@@ -131,6 +144,7 @@ export interface EditState {
     saturation: number;
     color_depth: number;
   };
+  curve: ToneCurve;
   border: {
     style: BorderStyle;
     width: number;
