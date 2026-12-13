@@ -86,7 +86,7 @@ impl GpuHistogram {
         });
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("histogram-params"),
-            size: 32,
+            size: 48,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -126,6 +126,20 @@ impl GpuHistogram {
         order: ChannelOrder,
         rect: Option<[u32; 4]>,
     ) {
+        self.record_in_rect_excluding(gpu, encoder, texture, order, rect, None);
+    }
+
+    /// 同 [`Self::record_in_rect`]，并额外支持排除指定矩形 `exclude = Some([x, y, w, h])`
+    /// （启用胶片日期印记时跳过右下角印记包围盒，避免高亮橙红数字影响原图曝光直方图与高光溢出告警）。
+    pub fn record_in_rect_excluding(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        texture: &wgpu::Texture,
+        order: ChannelOrder,
+        rect: Option<[u32; 4]>,
+        exclude: Option<[u32; 4]>,
+    ) {
         assert_eq!(
             texture.format(),
             wgpu::TextureFormat::Rgba8Unorm,
@@ -147,6 +161,10 @@ impl GpuHistogram {
             ),
             _ => (0, 0, texture.width(), texture.height()),
         };
+        let (ex, ey, ew, eh) = match exclude {
+            Some([x, y, w, h]) if w > 0 && h > 0 => (x, y, w, h),
+            _ => (0, 0, 0, 0),
+        };
         let (grid_w, grid_h) = grid_size(rw, rh);
         if grid_w == 0 || grid_h == 0 {
             encoder.clear_buffer(&self.output, 0, None);
@@ -156,7 +174,7 @@ impl GpuHistogram {
             ChannelOrder::Rgba => 0,
             ChannelOrder::Bgra => 1,
         };
-        let mut param_bytes = [0u8; 32];
+        let mut param_bytes = [0u8; 48];
         param_bytes[0..4].copy_from_slice(&grid_w.to_le_bytes());
         param_bytes[4..8].copy_from_slice(&grid_h.to_le_bytes());
         param_bytes[8..12].copy_from_slice(&swap_rb.to_le_bytes());
@@ -164,6 +182,10 @@ impl GpuHistogram {
         param_bytes[20..24].copy_from_slice(&ry.to_le_bytes());
         param_bytes[24..28].copy_from_slice(&rw.to_le_bytes());
         param_bytes[28..32].copy_from_slice(&rh.to_le_bytes());
+        param_bytes[32..36].copy_from_slice(&ex.to_le_bytes());
+        param_bytes[36..40].copy_from_slice(&ey.to_le_bytes());
+        param_bytes[40..44].copy_from_slice(&ew.to_le_bytes());
+        param_bytes[44..48].copy_from_slice(&eh.to_le_bytes());
         gpu.queue.write_buffer(&self.params, 0, &param_bytes);
 
         encoder.clear_buffer(&self.output, 0, None);

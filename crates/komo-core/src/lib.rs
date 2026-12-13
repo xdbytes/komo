@@ -30,6 +30,7 @@ pub mod border;
 pub mod chain;
 pub mod cie;
 pub mod composition;
+pub mod date_stamp;
 pub mod densitometry;
 pub mod display_encode;
 pub mod edit;

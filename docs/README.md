@@ -11,11 +11,11 @@
 | **要做什么、不做什么、需求验收线** | [product/requirements.md](product/requirements.md) | 产品需求与验收基线（需求编号 `IN` / `SIM` / `UX` / `COL` / `OUT` / `PLT` / `PRV` / `WEB` / `PERF` / `QA`） |
 | **现在做到哪一步、接下来做什么** | [roadmap.md](roadmap.md) | 实现路线图：已完成里程碑总表 + 当前剩余待办（Web W5、M6 发版、移动端对接、远期按需池） |
 | **模块怎么分、数据怎么流、各端怎么对接** | [architecture.md](architecture.md) | 技术架构：7 个 Rust crate + `web/` + 移动私有仓边界 + 验证与依赖 |
-| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-47`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
+| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-48`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
 | **暗房工作台重构计划（已确认，待实施）** | [design/darkroom-workspace.md](design/darkroom-workspace.md) | UX-09 / D-47 双端四工作页、操作状态、五阶段交付与验收矩阵 |
-| **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 9 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
+| **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 10 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
 | **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 23 份历史实测记录索引 |
 | **桌面端怎么打包、签名与发版** | [release.md](release.md) | macOS（`.dmg` 签名/公证）与 Windows（便携 `.zip`）打包脚本与 GitHub Actions 发布指南 |
 | **历史独立审计报告** | [../audits/](../audits/) | 9 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交、引擎性能与复核补充、胶片仿真质量与复核补充） |
@@ -29,7 +29,7 @@
 |---|---|---|
 | **Rust 工具链 / Edition** | Rust `1.100.0` / Edition `2024` / `wgpu 30.0.2` / `gpui-kit =0.10.0` | `rust-toolchain.toml`、`Cargo.toml` |
 | **Cargo 工作区成员** | 7 个：`komo-core`、`komo-photo`、`komo-raw`、`komo-desktop`（bin `Komo`）、`komo-digitize`、`komo-web-render`、`komo-web-raw` | `Cargo.toml`、`docs/architecture.md` |
-| **编辑状态存档格式** | `EditState format = 13`（兼容读取 v1–v12 自动迁移） | `crates/komo-core/src/edit/file.rs`、`docs/specs/film-data.md` §5.11 |
+| **编辑状态存档格式** | `EditState format = 14`（兼容读取 v1–v13 自动迁移） | `crates/komo-core/src/edit/file.rs`、`docs/specs/date-stamp.md` |
 | **胶片包数据格式** | `FilmStock format = 4`（仅读 v4） | `crates/komo-core/src/film/stock.rs`、`docs/specs/film-data.md` §3.4 |
 | **Web 配方 URL Hash** | URL Hash `v: 3`（兼容 `v: 1` / `v: 2`）；查找表不落盘（2026-12-05 删去二进制模型缓存，D-42 补充五） | `web/src/utils/recipeHash.ts` |
 | **胶片与印放介质库** | **34 款**胶片包（16 彩负 + 7 反转片 + 3 黑白负片 + 5 彩色反射相纸 + 1 电影正片 + 2 黑白相纸）+ **2 档**内置底片直扫 | `data/films/stocks.toml` |
@@ -50,6 +50,7 @@
 | [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v13** | `komo-core::{film::stock, edit}`、`komo-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v13 字段与迁移规则 |
 | [specs/composition.md](specs/composition.md) | **v1** | `komo-core::composition` | 无损裁剪、固定/自由比例、旋转、镜像、±45° 水平校正的几何映射、线性 Rec.2020 整数直通与 Lanczos-3 重采样、裁剪预览与分块契约（移动端接入见 [specs/composition-integration.md](specs/composition-integration.md)） |
 | [specs/border.md](specs/border.md) | **v1** | `komo-core::border` | 外扩胶片边框（135 / 120 / Super 16 片边、手锉暗房片夹、相纸留白、反转片幻灯片框）、40 字形原创解析 SDF 图集与照片确定性指纹 |
+| [specs/date-stamp.md](specs/date-stamp.md) | **v1** | `komo-core::date_stamp` | 胶片日期印记：真实当地拍摄时间解析校验、程序化七段电子数字 SDF、自适应右下角安全布局与线性 Rec.2020 光学曝光合成（移动端接入见 [specs/date-stamp-integration.md](specs/date-stamp-integration.md)） |
 | [specs/display-encode.md](specs/display-encode.md) | **v5** | `komo-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |
 | [specs/export-encode.md](specs/export-encode.md) | **v1** | `komo-core::export_encode` | sRGB / Display P3 / Adobe RGB 的 8 位抖动与 16 位无抖动导出编码、自生成 ICC.1:2022 配置文件 |
 | [specs/histogram.md](specs/histogram.md) | **v1** | `komo-core::histogram` | 8 位输出纹理的 64 档 GPU 实时直方图与溢出计数（1,040 B 回读，支持按照片有效区 `image_rect` 裁剪统计，供全端使用） |

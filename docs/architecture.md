@@ -17,7 +17,7 @@ flowchart TB
   ios["iOS 壳（SwiftUI · CAMetalLayer · XCFramework）"] --> mobile
   android["Android 壳（规划中 · Compose · ANativeWindow）"] --> mobile
   harmony["鸿蒙壳（规划中 · ArkUI · OHNativeWindow）"] --> mobile
-  core["引擎 komo-core<br/>EditState v13 · Scheduler · input_transform v8 · 胶片四路径 + 曲线 + 物理颗粒 · composition v1 · border v1 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
+  core["引擎 komo-core<br/>EditState v14 · Scheduler · input_transform v8 · 胶片四路径 + 曲线 + 物理颗粒 · composition v1 · date_stamp v1 · border v1 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
   wgpu --> metal["Metal：macOS、iOS"]
   wgpu --> dx["DX12 或 Vulkan：Windows"]
   wgpu --> vk["Vulkan：Linux、Android、HarmonyOS"]
@@ -28,7 +28,7 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/komo-core` | 已有 | 三端共用引擎：编辑状态（`edit` v13 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调/影调色彩/四通道色调曲线、`StockGallery`、自动测光与 `ModelCache::trim_caches`）、无损构图（`composition` v1：裁剪、比例、旋转、镜像、±45° 水平校正、整数直通与归一化 Lanczos-3 重采样及裁剪模式舞台几何）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
+| `crates/komo-core` | 已有 | 三端共用引擎：编辑状态（`edit` v14 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：34 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调/影调色彩/四通道色调曲线、`StockGallery`、自动测光与 `ModelCache::trim_caches`）、无损构图（`composition` v1：裁剪、比例、旋转、镜像、±45° 水平校正、整数直通与归一化 Lanczos-3 重采样及裁剪模式舞台几何）、胶片日期印记（`date_stamp` v1：真实拍摄时间解析校验、程序化七段电子字形 SDF、自适应右下角布局与线性 Rec.2020 光学曝光合成）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪与日期印记排除统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/komo-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/komo-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `komo-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
 | `crates/komo-desktop` | 已有 | 桌面可执行程序 `Komo`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
@@ -99,11 +99,19 @@ flowchart TB
 - **全模式统一契约**：`Scheduler::canvas_layout` 先算构图有效尺寸再套外扩边框；`render` / `render_region` / `render_tiled` / `render_original` 共用同一全局 `CompositionLayout`；`render_crop_preview` 复用未裁线性成片缓存，支持拖动水平校正 60–120 Hz 实时旋转预览；
 - **移动端交接**：公开 Rust 接口、坐标换算、分块导出与确定性测试样例集中记录于 [docs/specs/composition-integration.md](specs/composition-integration.md)。
 
-### 编辑状态（`komo_core::edit`，现行格式 `format = 13`）
+### 胶片日期印记（`komo_core::date_stamp`，CAM-04、D-48）
 
-- `EditState` 为纯值结构，分 `[film]`（9 字段：`stock`、`frame`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[curve]`（4 通道控制点：`rgb`、`r`、`g`、`b`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）与 `[composition]`（5 字段：`crop`、`mirror_x`、`quarter_turns`、`straighten_degrees`、`aspect`）六节；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
-- `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作（含构图确认）时 `commit`。
-- TOML 读写（`to_toml` / `from_toml`）带 `format = 13` 与 `app = "<版本>"`，支持 v1–v12 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]`；v1–v10 缺省 `base_exposure`；v1–v11 缺省 `[curve]`；v1–v12 缺省 `[composition]` 自动取完整原图），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；照片级状态（`base_exposure` 与 `composition`）在复制/粘贴风格时自动剥离与保留（`EditState::stripped_for_style_copy` / `apply_style`）。
+共享层提供[胶片日期印记规格](specs/date-stamp.md) v1 的完整时间解析校验、程序化七段电子字形 SDF、自适应布局与线性 Rec.2020 光学曝光合成实现（`DateStampComposer`）：
+- **位置与构图/边框解耦**：位于 `CompositionComposer` 之后、`BorderComposer` 与显示/导出编码之前的线性 Rec.2020 工作空间，锚定最终有效画面（`BorderLayout::image_rect()`）右下方；裁剪、90° 旋转、水平镜像与水平校正后始终正向水平，绝不溢出到边框区；
+- **真实拍摄时间输入**：由外壳在 `Scheduler::set_photo` 后经 `Scheduler::set_capture_time(Option<CaptureDateTime>)` 注入照片自身当地墙钟时间（桌面/Web 来自 EXIF `DateTimeOriginal`，移动端来自快门触发瞬间）；引擎绝不读系统时钟，缺失或非法时间时不生成印记；
+- **零开销旁路与全链路无缝**：关闭或无时间时完全旁路零分配；切换模式命中 `FilmedFrameCache` 跳过胶片流水线；100% 视口与 48 MP 分块导出按整图坐标计算且仅相交图块执行合成；原图对比与裁剪底图隐藏；`GpuHistogram` 自动排除印记包围盒避免污染曝光统计；
+- **移动端交接**：公开 Rust 接口、拍摄时间规则、测试向量与 C ABI 建议集中记录于 [docs/specs/date-stamp-integration.md](specs/date-stamp-integration.md)。
+
+### 编辑状态（`komo_core::edit`，现行格式 `format = 14`）
+
+- `EditState` 为纯值结构，分 `[film]`（9 字段：`stock`、`frame`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[curve]`（4 通道控制点：`rgb`、`r`、`g`、`b`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）、`[composition]`（5 字段：`crop`、`mirror_x`、`quarter_turns`、`straighten_degrees`、`aspect`）与 `[date_stamp]`（1 字段：`mode`）七节；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
+- `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作（含构图确认与日期印记模式切换）时 `commit`。
+- TOML 读写（`to_toml` / `from_toml`）带 `format = 14` 与 `app = "<版本>"`，支持 v1–v13 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]`；v1–v10 缺省 `base_exposure`；v1–v11 缺省 `[curve]`；v1–v12 缺省 `[composition]` 自动取完整原图；v1–v13 缺省 `[date_stamp]` 自动取 `mode = "off"`），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；照片级状态（`base_exposure` 与 `composition`）在复制/粘贴风格时自动剥离与保留（`EditState::stripped_for_style_copy` / `apply_style`），而日期印记具体拍摄时间独立于 `EditState` 由照片元数据提供，确保跨照片复制仅传模式不串日期。
 
 ### 核心环节与能力总览
 

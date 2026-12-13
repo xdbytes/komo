@@ -201,6 +201,7 @@ impl StockGallery {
         thumb_base.film.grain = 0.0;
         thumb_base.border.style = crate::edit::BorderStyle::None;
         thumb_base.composition.reset();
+        thumb_base.date_stamp = crate::edit::DateStamp::default();
         let mut states = Vec::with_capacity(self.total_tiles);
         for (_, group) in &self.negative_groups {
             for tile in group {

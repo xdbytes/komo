@@ -1,8 +1,8 @@
 //! 编辑状态的测试：TOML 读写往返、格式版本检查、撤销和重做。
 
 use super::{
-    Border, BorderStyle, Composition, EditState, FORMAT_VERSION, FileError, Film, History,
-    PaperBorderTone, Print, Tone, ToneCurve, from_toml, to_toml,
+    Border, BorderStyle, Composition, DateStamp, DateStampMode, EditState, FORMAT_VERSION,
+    FileError, Film, History, PaperBorderTone, Print, Tone, ToneCurve, from_toml, to_toml,
 };
 use crate::film::{
     BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, Frame,
@@ -10,11 +10,67 @@ use crate::film::{
 };
 use crate::pipeline::Size;
 
-/// 第 13 版格式的样本，和 `to_toml` 的输出逐字相同（无损构图 `[composition]`，EDIT-01 / D-46）。
+/// 第 14 版格式的样本，和 `to_toml` 的输出逐字相同（胶片日期印记 `[date_stamp]`，CAM-04 / D-48）。
 ///
 /// 这个测试守住文件格式：改了字段名、节名、排列，它就会失败。那时要么改回去，要么把
 /// `FORMAT_VERSION` 加一、写迁移（规则见 `file.rs` 开头），再换上新版本的样本。
 /// 旧版本的样本不要删，改成“能读、读出来是什么”的迁移测试。
+const FORMAT_14_SAMPLE: &str = "\
+format = 14
+app = \"0.1.0\"
+
+[film]
+stock = \"kodak-portra-400\"
+frame = \"super16\"
+base_exposure = 1.25
+exposure = 0.5
+temperature = 35.0
+tint = -12.0
+halation = 40.0
+grain = 1.0
+bw_filter = \"red\"
+
+[print]
+paper = \"direct-scan-standard\"
+bw_paper = \"ilford-multigrade-fb-warmtone\"
+bw_grade = 3.5
+surface = \"lustre\"
+exposure = -1.0
+cyan = 0.0
+magenta = 10.0
+yellow = -5.0
+
+[tone]
+contrast = 20.0
+highlights = -45.0
+shadows = 30.0
+saturation = -10.0
+color_depth = 60.0
+
+[curve]
+rgb = [[0.0, 0.05], [0.25, 0.2], [0.75, 0.82], [1.0, 0.96]]
+r = [[0.0, 0.0], [0.5, 0.54], [1.0, 1.0]]
+g = [[0.0, 0.0], [1.0, 1.0]]
+b = [[0.0, 0.02], [1.0, 0.98]]
+
+[border]
+style = \"paper\"
+width = 1.25
+paper_tone = \"white\"
+inner_black = false
+
+[composition]
+crop = [0.1, 0.15, 0.9, 0.85]
+mirror_x = true
+quarter_turns = 1
+straighten_degrees = -2.5
+aspect = [65, 24]
+
+[date_stamp]
+mode = \"date_time\"
+";
+
+/// 第 13 版（无损构图 `[composition]`）的样本：缺省 `[date_stamp]` 自动取 `mode = "off"`。
 const FORMAT_13_SAMPLE: &str = "\
 format = 13
 app = \"0.1.0\"
@@ -403,6 +459,14 @@ fn with_ev(ev: f64) -> EditState {
     }
 }
 
+fn sample_14() -> EditState {
+    let mut state = sample_13();
+    state.date_stamp = DateStamp {
+        mode: DateStampMode::DateTime,
+    };
+    state
+}
+
 fn sample_13() -> EditState {
     let mut state = sample_12();
     state.composition = Composition {
@@ -520,6 +584,7 @@ fn sample_3() -> EditState {
         curve: ToneCurve::default(),
         border: Border::default(),
         composition: Composition::default(),
+        date_stamp: DateStamp::default(),
     }
 }
 
@@ -551,6 +616,7 @@ fn sample_2() -> EditState {
         curve: ToneCurve::default(),
         border: Border::default(),
         composition: Composition::default(),
+        date_stamp: DateStamp::default(),
     }
 }
 
@@ -570,18 +636,66 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_13_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 13, "格式版本变了：换上新版本的样本");
+fn format_14_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 14, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
-    let text = to_toml(&sample_13(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_13_SAMPLE);
+    let text = to_toml(&sample_14(), "0.1.0").unwrap();
+    assert_eq!(text, FORMAT_14_SAMPLE);
 
     // 自由比例（aspect = None）写出时省略 aspect 键，读回保持 None。
-    let mut free = sample_13();
+    let mut free = sample_14();
     free.composition.aspect = None;
+    free.date_stamp.mode = DateStampMode::Date;
     let free_toml = to_toml(&free, "0.1.0").unwrap();
     assert!(!free_toml.contains("aspect ="), "{free_toml}");
+    assert!(free_toml.contains("mode = \"date\""), "{free_toml}");
     assert_eq!(from_toml(&free_toml).unwrap().state, free);
+}
+
+#[test]
+fn format_14_sample_reads_back_and_migrates_v13() {
+    let loaded = from_toml(FORMAT_14_SAMPLE).unwrap();
+    assert_eq!(loaded.state, sample_14());
+    assert_eq!(loaded.format, 14);
+    assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
+
+    // v13 旧配方自动迁移：完整保留构图/曲线/边框/调色，日期印记默认关闭。
+    let v13 = from_toml(FORMAT_13_SAMPLE).unwrap();
+    assert_eq!(v13.format, 13);
+    assert_eq!(v13.state, sample_13());
+    assert_eq!(v13.state.date_stamp, DateStamp::default());
+
+    // 未知日期模式报错（不静默丢弃），高版本报 NewerFormat。
+    let bad_mode = "format = 14\n[date_stamp]\nmode = \"custom\"\n";
+    assert!(matches!(from_toml(bad_mode), Err(FileError::Params(_))));
+    let newer = "format = 15\n[date_stamp]\nmode = \"date\"\n";
+    assert!(matches!(
+        from_toml(newer),
+        Err(FileError::NewerFormat { found: 15 })
+    ));
+
+    // 拷贝/粘贴风格保留日期印记模式（具体时间独立于 EditState，不会传播来源照片日期）。
+    let src = sample_14();
+    let stripped = src.stripped_for_style_copy();
+    assert_eq!(stripped.date_stamp.mode, DateStampMode::DateTime);
+    let mut dst = EditState::default();
+    dst.composition.quarter_turns = 1;
+    let applied = dst.apply_style(&stripped);
+    assert_eq!(applied.date_stamp.mode, DateStampMode::DateTime);
+    assert_eq!(applied.composition.quarter_turns, 1);
+
+    // 日期印记模式切换支持 History 撤销/重做。
+    let mut history = History::new(EditState::default());
+    let mut s1 = history.current().clone();
+    s1.date_stamp.mode = DateStampMode::Date;
+    history.commit(s1);
+    let mut s2 = history.current().clone();
+    s2.date_stamp.mode = DateStampMode::DateTime;
+    history.commit(s2);
+    assert_eq!(history.current().date_stamp.mode, DateStampMode::DateTime);
+    assert_eq!(history.undo().unwrap().date_stamp.mode, DateStampMode::Date);
+    assert_eq!(history.undo().unwrap().date_stamp.mode, DateStampMode::Off);
+    assert_eq!(history.redo().unwrap().date_stamp.mode, DateStampMode::Date);
 }
 
 #[test]

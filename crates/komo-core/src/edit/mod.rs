@@ -7,8 +7,8 @@
 //!   （UX-04、UX-07）；文件放在哪里由外壳决定。格式规则见 `file.rs` 开头和
 //!   `docs/architecture.md` 第 3 节。
 //!
-//! 格式第 13 版（2026-12-13，无损构图 EDIT-01，D-46）：新开 `[composition]` 节放
-//! 裁剪窗口、镜像、90° 旋转、±45° 水平校正与固定/自由比例（默认完整原图）。各版的变化见 `file.rs` 开头。
+//! 格式第 14 版（2026-12-13，胶片日期印记 CAM-04，D-48）：新开 `[date_stamp]` 节放
+//! 日期印记模式（`off` / `date` / `date_time`，默认 `off`）。各版的变化见 `file.rs` 开头。
 
 mod file;
 mod history;
@@ -24,6 +24,7 @@ pub use param::{
 use std::fmt;
 
 pub use crate::composition::Composition;
+pub use crate::date_stamp::{DateStamp, DateStampMode};
 
 use crate::film::{
     BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, COLOR_DEPTH_LIMIT, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER,
@@ -158,9 +159,9 @@ impl Default for Border {
 
 /// 一张照片的全部参数。
 ///
-/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`、`[composition]`）。读文件时缺的节、缺的参数取默认值，
+/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`、`[composition]`、`[date_stamp]`）。读文件时缺的节、缺的参数取默认值，
 /// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
-/// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒 1.0、边框关闭、完整原图构图。
+/// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒 1.0、边框关闭、完整原图构图、日期印记关闭。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EditState {
@@ -176,6 +177,8 @@ pub struct EditState {
     pub border: Border,
     /// 无损构图与裁剪（`docs/specs/composition.md`，格式第 13 版，照片级状态）。
     pub composition: Composition,
+    /// 胶片日期印记模式（`docs/specs/date-stamp.md`，格式第 14 版，纯风格模式开关；具体时间由照片元数据提供）。
+    pub date_stamp: DateStamp,
 }
 
 fn default_grain() -> f64 {

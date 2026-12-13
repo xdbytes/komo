@@ -13,6 +13,7 @@ use crate::border::{
 use crate::composition::{
     Composition, CompositionComposer, CompositionDispatch, CompositionLayout, CropStageLayout,
 };
+use crate::date_stamp::{CaptureDateTime, DateStampComposer, DateStampPlan};
 use crate::edit::{EditState, Film, Print, Tone, ToneCurve};
 use crate::film::{FilmLibrary, StockKind, spatial};
 use crate::input_transform::{self, InputTransform, SourceColorSpace};
@@ -274,6 +275,9 @@ pub struct Rendered {
     /// 照片有效区在本次输出纹理里的像素矩形 `[x, y, width, height]`（整幅渲染用于 `GpuHistogram` 裁剪，
     /// 避免边框污染直方图；无边框或局部视口渲染时等于整张输出纹理）。
     pub image_rect: [u32; 4],
+    /// 胶片日期印记在本次输出纹理里的包围盒 `[x, y, width, height]`（供 `GpuHistogram::record_in_rect_excluding`
+    /// 排除高亮橙红数字对原图曝光直方图的干扰；关闭、无拍摄时间、原图对比或裁剪模式时为 `None`）。
+    pub date_stamp_rect: Option<[u32; 4]>,
     /// 流水线最后一个环节的输出，`geometry.output_size()` 那么大（整幅渲染是 `geometry.size`，
     /// [`Scheduler::render_region`] 是 `geometry.tile_size`）。
     ///
@@ -328,6 +332,10 @@ struct BorderTail {
     composer: Option<BorderComposer>,
     border_tex: Option<wgpu::Texture>,
     border_tex_spare: Option<wgpu::Texture>,
+    /// 惰性创建的线性 Rec.2020 日期印记合成器（关闭或无拍摄时间时零分配）。
+    date_composer: Option<DateStampComposer>,
+    date_tex: Option<wgpu::Texture>,
+    date_tex_spare: Option<wgpu::Texture>,
     encoded_tex: Option<wgpu::Texture>,
     encoded_tex_spare: Option<wgpu::Texture>,
     /// 原图对比（按住 `\`）专用的输入转换与临时线性缓冲，不干扰主照片 `self.input`。
@@ -335,6 +343,8 @@ struct BorderTail {
     orig_linear: Option<wgpu::Texture>,
     orig_linear_spare: Option<wgpu::Texture>,
     photo_seed: u32,
+    /// 当前照片经校验的真实拍摄当地墙钟时间（照片级输入，换图自动清零，绝不读系统时钟）。
+    capture_time: Option<CaptureDateTime>,
     filmed_cache: Option<FilmedFrameCache>,
 }
 
@@ -346,12 +356,16 @@ impl BorderTail {
             composer: None,
             border_tex: None,
             border_tex_spare: None,
+            date_composer: None,
+            date_tex: None,
+            date_tex_spare: None,
             encoded_tex: None,
             encoded_tex_spare: None,
             orig_input: None,
             orig_linear: None,
             orig_linear_spare: None,
             photo_seed: 0,
+            capture_time: None,
             filmed_cache: None,
         }
     }
@@ -359,12 +373,49 @@ impl BorderTail {
     fn clear_caches(&mut self) {
         self.border_tex = None;
         self.border_tex_spare = None;
+        self.date_tex = None;
+        self.date_tex_spare = None;
         self.encoded_tex = None;
         self.encoded_tex_spare = None;
         self.orig_linear = None;
         self.orig_linear_spare = None;
         self.filmed_cache = None;
         self.encoder_stage.release_caches();
+    }
+
+    fn date_stamp_plan(&self, image_size: Size, state: &EditState) -> Option<DateStampPlan> {
+        let dt = self.capture_time?;
+        DateStampPlan::build(image_size, state.date_stamp.mode, dt)
+    }
+
+    fn ensure_date_composer(&mut self, device: &wgpu::Device) -> &DateStampComposer {
+        self.date_composer
+            .get_or_insert_with(|| DateStampComposer::new(device))
+    }
+
+    fn take_date_tex(&mut self, device: &wgpu::Device, size: Size) -> wgpu::Texture {
+        let tex = sized_texture(self.date_tex.take(), &mut self.date_tex_spare, size, || {
+            DateStampComposer::create_output(device, size)
+        });
+        self.date_tex = Some(tex.clone());
+        tex
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn apply_date_stamp(
+        &mut self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        plan: &DateStampPlan,
+        src: &wgpu::Texture,
+        src_origin: [u32; 2],
+        dst_origin: [u32; 2],
+        dst_size: Size,
+    ) -> wgpu::Texture {
+        let dst = self.take_date_tex(gpu.device, dst_size);
+        self.ensure_date_composer(gpu.device)
+            .record(gpu, encoder, plan, src, src_origin, dst_origin, &dst);
+        dst
     }
 
     fn plan(&self, image_size: Size, state: &EditState) -> BorderRenderPlan {
@@ -558,6 +609,21 @@ impl Scheduler {
         }
     }
 
+    /// 设置当前照片经校验的真实拍摄当地墙钟时间（由外壳在 `set_photo` 后传入，用于胶片日期印记）。
+    ///
+    /// 传入 `None` 表示照片缺少可信拍摄时间，即使 `state.date_stamp.mode` 开启也不会生成印记。
+    /// 换照片调用 [`Self::set_photo`] 时会自动清零，防止残留上一张照片的时间。
+    pub fn set_capture_time(&mut self, time: Option<CaptureDateTime>) {
+        if let Some(tail) = &mut self.tail {
+            tail.capture_time = time;
+        }
+    }
+
+    /// 查询当前照片已注入的真实拍摄当地墙钟时间。
+    pub fn capture_time(&self) -> Option<CaptureDateTime> {
+        self.tail.as_ref().and_then(|t| t.capture_time)
+    }
+
     /// 查询给定编辑状态下当前照片构图后的满分辨率有效尺寸（不含外扩边框）；无照片时返回 `None`。
     pub fn effective_size(&self, state: &EditState) -> Option<Size> {
         let source = self.photo_size()?;
@@ -682,6 +748,7 @@ impl Scheduler {
         if let Some(tail) = &mut self.tail {
             tail.clear_caches();
             tail.photo_seed = photo_fingerprint_size(source);
+            tail.capture_time = None;
         }
     }
 
@@ -921,7 +988,8 @@ impl Scheduler {
                 .record(gpu, &params, &mut encoder, &cached)
                 .clone();
             if let Some(tail) = &mut self.tail
-                && job.state.border.style != BorderStyle::None
+                && (job.state.border.style != BorderStyle::None
+                    || job.state.date_stamp.mode.is_enabled())
             {
                 let cache_tex = match tail.filmed_cache.take() {
                     Some(prev) if prev.image_size == size => prev.texture,
@@ -998,7 +1066,8 @@ impl Scheduler {
                 &composed_out,
             );
             if let Some(tail) = &mut self.tail
-                && job.state.border.style != BorderStyle::None
+                && (job.state.border.style != BorderStyle::None
+                    || job.state.date_stamp.mode.is_enabled())
             {
                 let cache_tex = match tail.filmed_cache.take() {
                     Some(prev) if prev.image_size == size => prev.texture,
@@ -1022,7 +1091,15 @@ impl Scheduler {
             composed_out
         };
 
-        let (texture, out_geometry, image_rect) = if let Some(tail) = &mut self.tail {
+        let (texture, out_geometry, image_rect, date_stamp_rect) = if let Some(tail) =
+            &mut self.tail
+        {
+            let ds_plan = tail.date_stamp_plan(size, &job.state);
+            let stamped_tex = ds_plan.as_ref().map(|plan| {
+                tail.apply_date_stamp(gpu, &mut encoder, plan, &filmed_tex, [0, 0], [0, 0], size)
+            });
+            let effective_tex = stamped_tex.as_ref().unwrap_or(&filmed_tex);
+
             if job.state.border.style == BorderStyle::None {
                 let encoded = tail.encode_linear(
                     gpu,
@@ -1031,9 +1108,14 @@ impl Scheduler {
                     size,
                     [0, 0],
                     size,
-                    &filmed_tex,
+                    effective_tex,
                 );
-                (encoded, job.geometry, [0, 0, size.width, size.height])
+                (
+                    encoded,
+                    job.geometry,
+                    [0, 0, size.width, size.height],
+                    ds_plan.map(|p| p.bbox),
+                )
             } else {
                 let plan = tail.plan(size, &job.state);
                 let canvas = plan.layout.canvas_size;
@@ -1042,7 +1124,7 @@ impl Scheduler {
                     gpu,
                     &mut encoder,
                     &plan,
-                    Some((&filmed_tex, [0, 0])),
+                    Some((effective_tex, [0, 0])),
                     [0, 0],
                     &border_out,
                 );
@@ -1057,14 +1139,21 @@ impl Scheduler {
                 );
                 let full_canvas =
                     border::compute_layout(job.geometry.source, &job.state.border).canvas_size;
+                let ds_canvas_rect = ds_plan.map(|p| p.bbox_in_canvas(plan.layout.image_offset));
                 (
                     encoded,
                     RenderGeometry::full(full_canvas, canvas),
                     plan.layout.image_rect(),
+                    ds_canvas_rect,
                 )
             }
         } else {
-            (filmed_tex, job.geometry, [0, 0, size.width, size.height])
+            (
+                filmed_tex,
+                job.geometry,
+                [0, 0, size.width, size.height],
+                None,
+            )
         };
 
         let submission = gpu.queue.submit([encoder.finish()]);
@@ -1074,6 +1163,7 @@ impl Scheduler {
             phase: job.phase,
             geometry: out_geometry,
             image_rect,
+            date_stamp_rect,
             texture,
             submission,
         })
@@ -1235,6 +1325,21 @@ impl Scheduler {
                 None,
             );
             let out_tex = if let Some(tail) = &mut self.tail {
+                let stamped = tail
+                    .date_stamp_plan(cur_eff, state)
+                    .filter(|p| p.intersects_region(cur_region.origin, cur_region.size))
+                    .map(|p| {
+                        tail.apply_date_stamp(
+                            gpu,
+                            &mut encoder,
+                            &p,
+                            &composed,
+                            cur_region.origin,
+                            cur_region.origin,
+                            cur_region.size,
+                        )
+                    });
+                let eff_linear = stamped.as_ref().unwrap_or(&composed);
                 tail.encode_linear(
                     gpu,
                     &mut encoder,
@@ -1242,7 +1347,7 @@ impl Scheduler {
                     cur_eff,
                     cur_region.origin,
                     cur_region.size,
-                    &composed,
+                    eff_linear,
                 )
             } else {
                 composed
@@ -1258,6 +1363,7 @@ impl Scheduler {
                     tile_size: Some(cur_region.size),
                 },
                 image_rect: [0, 0, cur_region.size.width, cur_region.size.height],
+                date_stamp_rect: None,
                 texture: out_tex,
                 submission,
             });
@@ -1314,31 +1420,48 @@ impl Scheduler {
             .clone();
 
         let out_tex = if let Some(tail) = &mut self.tail {
-            // 先把有效核心区拷进紧凑线性纹理，再按精确 tile_origin 编码（省去 halo 编码开销）。
-            let core_linear = tail.take_border_tex(gpu.device, region.size);
-            encoder.copy_texture_to_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &raw_out,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d {
-                        x: core_offset[0],
-                        y: core_offset[1],
-                        z: 0,
+            // 若该局部视口与日期印记相交，由 DateStampComposer 一步完成裁剪与印记叠加（省去单独拷纹理）；
+            // 否则先拷进紧凑线性纹理再按精确 tile_origin 编码。
+            let core_linear = if let Some(ds_plan) = tail
+                .date_stamp_plan(full_size, state)
+                .filter(|p| p.intersects_region(region.origin, region.size))
+            {
+                tail.apply_date_stamp(
+                    gpu,
+                    &mut encoder,
+                    &ds_plan,
+                    &raw_out,
+                    ext_origin,
+                    region.origin,
+                    region.size,
+                )
+            } else {
+                let core = tail.take_border_tex(gpu.device, region.size);
+                encoder.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &raw_out,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d {
+                            x: core_offset[0],
+                            y: core_offset[1],
+                            z: 0,
+                        },
+                        aspect: wgpu::TextureAspect::All,
                     },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::TexelCopyTextureInfo {
-                    texture: &core_linear,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::Extent3d {
-                    width: region.size.width,
-                    height: region.size.height,
-                    depth_or_array_layers: 1,
-                },
-            );
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &core,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::Extent3d {
+                        width: region.size.width,
+                        height: region.size.height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                core
+            };
             tail.encode_linear(
                 gpu,
                 &mut encoder,
@@ -1412,6 +1535,7 @@ impl Scheduler {
                 tile_size: Some(region.size),
             },
             image_rect: [0, 0, region.size.width, region.size.height],
+            date_stamp_rect: None,
             texture: out_tex,
             submission,
         })
@@ -1487,12 +1611,27 @@ impl Scheduler {
                     None,
                 );
                 let tail = self.tail.as_mut().expect("tail 存在");
+                let stamped_sub = tail
+                    .date_stamp_plan(cur_img_size, state)
+                    .filter(|p| p.intersects_region(p_org, p_sz))
+                    .map(|p| {
+                        tail.apply_date_stamp(
+                            gpu,
+                            &mut encoder,
+                            &p,
+                            &composed_sub,
+                            p_org,
+                            p_org,
+                            p_sz,
+                        )
+                    });
+                let eff_sub = stamped_sub.as_ref().unwrap_or(&composed_sub);
                 let border_out = tail.take_border_tex(gpu.device, cur_region.size);
                 tail.ensure_composer(gpu).record(
                     gpu,
                     &mut encoder,
                     &plan,
-                    Some((&composed_sub, p_org)),
+                    Some((eff_sub, p_org)),
                     cur_region.origin,
                     &border_out,
                 );
@@ -1516,6 +1655,7 @@ impl Scheduler {
                         tile_size: Some(cur_region.size),
                     },
                     image_rect: [0, 0, cur_region.size.width, cur_region.size.height],
+                    date_stamp_rect: None,
                     texture: encoded,
                     submission,
                 });
@@ -1568,12 +1708,22 @@ impl Scheduler {
                 .clone();
 
             let tail = self.tail.as_mut().expect("tail 存在");
+            let stamped_sub = tail
+                .date_stamp_plan(cur_img_size, state)
+                .filter(|p| p.intersects_region(p_org, p_sz))
+                .map(|p| {
+                    tail.apply_date_stamp(gpu, &mut encoder, &p, &raw_out, ext_origin, p_org, p_sz)
+                });
+            let (photo_for_border, photo_border_origin) = match &stamped_sub {
+                Some(tex) => (tex, p_org),
+                None => (&raw_out, ext_origin),
+            };
             let border_out = tail.take_border_tex(gpu.device, cur_region.size);
             tail.ensure_composer(gpu).record(
                 gpu,
                 &mut encoder,
                 &plan,
-                Some((&raw_out, ext_origin)),
+                Some((photo_for_border, photo_border_origin)),
                 cur_region.origin,
                 &border_out,
             );
@@ -1597,6 +1747,7 @@ impl Scheduler {
                     tile_size: Some(cur_region.size),
                 },
                 image_rect: [0, 0, cur_region.size.width, cur_region.size.height],
+                date_stamp_rect: None,
                 texture: encoded,
                 submission,
             });
@@ -1639,6 +1790,7 @@ impl Scheduler {
                 tile_size: Some(cur_region.size),
             },
             image_rect: [0, 0, cur_region.size.width, cur_region.size.height],
+            date_stamp_rect: None,
             texture: encoded,
             submission,
         })
@@ -1755,6 +1907,7 @@ impl Scheduler {
                         tile_size: Some(region.size),
                     },
                     image_rect: [0, 0, region.size.width, region.size.height],
+                    date_stamp_rect: None,
                     texture: encoded,
                     submission,
                 });
@@ -1796,6 +1949,7 @@ impl Scheduler {
                     tile_size: Some(region.size),
                 },
                 image_rect: [0, 0, region.size.width, region.size.height],
+                date_stamp_rect: None,
                 texture: encoded,
                 submission,
             });
@@ -1867,6 +2021,7 @@ impl Scheduler {
             phase,
             geometry: out_geom,
             image_rect,
+            date_stamp_rect: None,
             texture: encoded,
             submission,
         })
@@ -1951,6 +2106,7 @@ impl Scheduler {
                         tile_size: Some(region.size),
                     },
                     image_rect: [0, 0, region.size.width, region.size.height],
+                    date_stamp_rect: None,
                     texture: encoded,
                     submission,
                 });
@@ -1988,6 +2144,7 @@ impl Scheduler {
                     tile_size: Some(region.size),
                 },
                 image_rect: [0, 0, region.size.width, region.size.height],
+                date_stamp_rect: None,
                 texture: encoded,
                 submission,
             });
@@ -2061,6 +2218,7 @@ impl Scheduler {
             phase,
             geometry: out_geom,
             image_rect,
+            date_stamp_rect: None,
             texture: encoded,
             submission,
         })
@@ -2263,6 +2421,7 @@ impl Scheduler {
             phase,
             geometry: RenderGeometry::full(stage.canvas_size, out_size),
             image_rect: [0, 0, out_size.width, out_size.height],
+            date_stamp_rect: None,
             texture: out_tex,
             submission,
         })
@@ -2419,6 +2578,21 @@ impl Scheduler {
                         Some(fixed_ext),
                     );
                     let tile_tex = if let Some(tail) = &mut self.tail {
+                        let stamped = tail
+                            .date_stamp_plan(full_size, state)
+                            .filter(|p| p.intersects_region([x, y], core_size))
+                            .map(|p| {
+                                tail.apply_date_stamp(
+                                    gpu,
+                                    &mut encoder,
+                                    &p,
+                                    &composed_tile,
+                                    [x, y],
+                                    [x, y],
+                                    core_size,
+                                )
+                            });
+                        let eff_tile = stamped.as_ref().unwrap_or(&composed_tile);
                         tail.encode_linear(
                             gpu,
                             &mut encoder,
@@ -2426,7 +2600,7 @@ impl Scheduler {
                             full_size,
                             [x, y],
                             core_size,
-                            &composed_tile,
+                            eff_tile,
                         )
                     } else {
                         composed_tile
@@ -2509,17 +2683,43 @@ impl Scheduler {
                 self.region_input = Some((full_size, ext_origin, ext_size, tex));
 
                 let (tile_tex, out_offset) = if let Some(tail) = &mut self.tail {
-                    // 无边框分块直通编码器，保持每块读取窗口尺寸恒为 ext_size（零拷贝、纹理块块复用）。
-                    let encoded = tail.encode_linear(
-                        gpu,
-                        &mut encoder,
-                        state,
-                        full_size,
-                        ext_origin,
-                        ext_size,
-                        &raw_out,
-                    );
-                    (encoded, core_offset)
+                    // 仅当该块与日期印记包围盒相交（通常仅右下角 1–2 块）才运行 DateStampComposer；
+                    // 其余绝大多数块完全零开销直通编码器，保持读取窗口恒为 ext_size 块块复用。
+                    if let Some(ds_plan) = tail
+                        .date_stamp_plan(full_size, state)
+                        .filter(|p| p.intersects_region([x, y], core_size))
+                    {
+                        let stamped = tail.apply_date_stamp(
+                            gpu,
+                            &mut encoder,
+                            &ds_plan,
+                            &raw_out,
+                            ext_origin,
+                            [x, y],
+                            core_size,
+                        );
+                        let encoded = tail.encode_linear(
+                            gpu,
+                            &mut encoder,
+                            state,
+                            full_size,
+                            [x, y],
+                            core_size,
+                            &stamped,
+                        );
+                        (encoded, [0, 0])
+                    } else {
+                        let encoded = tail.encode_linear(
+                            gpu,
+                            &mut encoder,
+                            state,
+                            full_size,
+                            ext_origin,
+                            ext_size,
+                            &raw_out,
+                        );
+                        (encoded, core_offset)
+                    }
                 } else {
                     (raw_out, core_offset)
                 };
@@ -2653,12 +2853,30 @@ impl Scheduler {
                         };
 
                         let tail = self.tail.as_mut().expect("tail 存在");
+                        let stamped = tail
+                            .date_stamp_plan(eff_full, state)
+                            .filter(|p| p.intersects_region(p_org, p_sz))
+                            .map(|p| {
+                                tail.apply_date_stamp(
+                                    gpu,
+                                    &mut encoder,
+                                    &p,
+                                    &photo_tex,
+                                    photo_origin,
+                                    p_org,
+                                    p_sz,
+                                )
+                            });
+                        let (border_in, border_in_origin) = match &stamped {
+                            Some(tex) => (tex, p_org),
+                            None => (&photo_tex, photo_origin),
+                        };
                         let border_out = tail.take_border_tex(gpu.device, core_size);
                         tail.ensure_composer(gpu).record(
                             gpu,
                             &mut encoder,
                             &plan,
-                            Some((&photo_tex, photo_origin)),
+                            Some((border_in, border_in_origin)),
                             [x, y],
                             &border_out,
                         );
