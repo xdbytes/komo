@@ -35,6 +35,7 @@ export function TitleBar({
   onOpenFileClick,
   isOpening,
   hasPhoto,
+  cropMode = false,
   canExport,
   canUndo,
   canRedo,
@@ -56,6 +57,7 @@ export function TitleBar({
   onOpenFileClick: () => void;
   isOpening: boolean;
   hasPhoto: boolean;
+  cropMode?: boolean;
   canExport: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -232,10 +234,10 @@ export function TitleBar({
             <Settings className="h-[14px] w-[14px]" strokeWidth={1.75} />
           </StudioButton>
 
-          {/* 银机黑键 / 黑机银键：有照片时导出作为每屏唯一高对比实心主按钮 */}
+          {/* 银机黑键 / 黑机银键：常规模式下导出为每屏唯一高对比实心主按钮；裁剪模式下让位给「确认」 */}
           <StudioButton
-            variant={hasPhoto ? 'primary' : 'ghost'}
-            disabled={!canExport || isExporting}
+            variant={hasPhoto && !cropMode ? 'primary' : 'ghost'}
+            disabled={!canExport || isExporting || cropMode}
             onClick={onOpenExportDialog}
             title={`${t('command.export_tooltip')} (${kExport})`}
           >

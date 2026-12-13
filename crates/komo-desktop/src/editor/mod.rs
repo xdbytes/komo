@@ -1154,12 +1154,15 @@ impl Editor {
         cx.notify();
     }
 
-    fn crop_toggle_mirror_x(&mut self, cx: &mut Context<Self>) {
+    fn crop_toggle_mirror_x(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(session) = &mut self.crop_session else {
             return;
         };
-        session.draft.composition.mirror_x = !session.draft.composition.mirror_x;
+        session.draft.composition.flip_horizontal();
+        let straighten = session.draft.composition.straighten_degrees;
         let next = session.draft.clone();
+        self.straighten_control
+            .update(cx, |ctrl, cx| ctrl.set_value(straighten, window, cx));
         self.preview.update(cx, |pane, cx| {
             pane.update_crop_draft(next, Phase::Settled, false, cx);
         });
@@ -5194,7 +5197,9 @@ impl Editor {
                     .tooltip(|window, cx| {
                         Tooltip::new(SharedString::from(t!("crop.mirror_x"))).build(window, cx)
                     })
-                    .on_click(cx.listener(|this, _, _, cx| this.crop_toggle_mirror_x(cx)))
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.crop_toggle_mirror_x(window, cx)),
+                    )
                     .child(
                         studio_icon(LucideIcon::FlipHorizontal2)
                             .xsmall()

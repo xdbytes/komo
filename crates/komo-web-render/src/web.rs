@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use komo_core::border;
 use komo_core::chain::{self, EXPORT_TILE_SIZE};
+use komo_core::composition::Composition;
 use komo_core::display_encode::{ChannelOrder, DisplaySpace};
 use komo_core::edit::{self, EditState, History, NEGATIVE_EXPOSURE};
 use komo_core::export_encode::ExportSpace;
@@ -29,7 +30,9 @@ use wasm_bindgen::prelude::*;
 use crate::blit::{BlitPass, BlitRect};
 use crate::protocol::{
     HistogramDto, HistorySnapshotDto, IncomingRawMeta, ParamSpecsDto, PhotoMetaDto, TomlLoadDto,
-    export_exif_recipe_names, is_raw_candidate, parse_toml_outcome,
+    apply_crop_aspect, apply_crop_drag, apply_crop_mirror, apply_crop_orientation,
+    apply_crop_rotate, build_crop_info, effective_canvas_size, export_exif_recipe_names,
+    is_raw_candidate, parse_aspect_preset, parse_crop_handle, parse_toml_outcome,
 };
 use crate::viewport::{ViewTransform, fit_scale, full_view_blit, full_view_display, visible_rects};
 
@@ -61,13 +64,135 @@ pub fn parse_toml_json(text: &str) -> String {
     serde_json::to_string(&parse_toml_outcome(text)).expect("TomlParseOutcomeDto 序列化不会失败")
 }
 
-/// 将任意 `EditState` JSON 校验并序列化为当前版本（第 12 版）`.komo` TOML 文本。
+/// 将任意 `EditState` JSON 校验并序列化为当前版本（第 13 版）`.komo` TOML 文本。
 #[wasm_bindgen]
 pub fn state_to_toml(state_json: &str) -> Result<String, JsValue> {
     let state: EditState = serde_json::from_str(state_json)
         .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
     edit::to_toml(&state, env!("CARGO_PKG_VERSION"))
         .map_err(|e| JsValue::from_str(&format!("导出 .komo TOML 失败：{e}")))
+}
+
+/// 剥离单张照片级字段（`film.base_exposure` 与 `composition`），用于跨照片复制调色风格。
+#[wasm_bindgen]
+pub fn strip_state_for_style_copy_json(state_json: &str) -> Result<String, JsValue> {
+    let state: EditState = serde_json::from_str(state_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
+    serde_json::to_string(&state.stripped_for_style_copy())
+        .map_err(|e| JsValue::from_str(&format!("序列化风格副本失败：{e}")))
+}
+
+/// 将外部调色风格应用到当前照片（保留当前照片自身的 `base_exposure`、`exposure` 与 `composition`）。
+#[wasm_bindgen]
+pub fn apply_style_json(current_json: &str, style_json: &str) -> Result<String, JsValue> {
+    let current: EditState = serde_json::from_str(current_json)
+        .map_err(|e| JsValue::from_str(&format!("解析当前状态失败：{e}")))?;
+    let style: EditState = serde_json::from_str(style_json)
+        .map_err(|e| JsValue::from_str(&format!("解析外部风格失败：{e}")))?;
+    serde_json::to_string(&current.apply_style(&style))
+        .map_err(|e| JsValue::from_str(&format!("序列化合并状态失败：{e}")))
+}
+
+/// 查询构图舞台布局与有效尺寸 JSON（100% 委托给 `komo-core::composition`）。
+#[wasm_bindgen]
+pub fn crop_info_json(source_w: u32, source_h: u32, comp_json: &str) -> Result<String, JsValue> {
+    let comp: Composition = serde_json::from_str(comp_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 Composition 失败：{e}")))?;
+    let dto = build_crop_info(Size::new(source_w.max(1), source_h.max(1)), comp);
+    serde_json::to_string(&dto)
+        .map_err(|e| JsValue::from_str(&format!("序列化 CropInfo 失败：{e}")))
+}
+
+/// 裁剪框交互拖拽求解（基于拖拽起点构图与归一化位移，返回新 `Composition` 与舞台几何）。
+#[wasm_bindgen]
+pub fn crop_apply_drag_json(
+    source_w: u32,
+    source_h: u32,
+    comp_json: &str,
+    handle: &str,
+    du: f64,
+    dv: f64,
+) -> Result<String, JsValue> {
+    let comp: Composition = serde_json::from_str(comp_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 Composition 失败：{e}")))?;
+    let h = parse_crop_handle(handle)
+        .ok_or_else(|| JsValue::from_str(&format!("未知的裁剪控制柄：{handle}")))?;
+    let dto = apply_crop_drag(Size::new(source_w.max(1), source_h.max(1)), comp, h, du, dv);
+    serde_json::to_string(&dto).map_err(|e| JsValue::from_str(&format!("序列化拖拽结果失败：{e}")))
+}
+
+/// 切换裁剪宽高比预设并返回新 `Composition` 与舞台几何。
+#[wasm_bindgen]
+pub fn crop_set_aspect_json(
+    source_w: u32,
+    source_h: u32,
+    comp_json: &str,
+    preset_id: &str,
+) -> Result<String, JsValue> {
+    let comp: Composition = serde_json::from_str(comp_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 Composition 失败：{e}")))?;
+    let preset = parse_aspect_preset(preset_id)
+        .ok_or_else(|| JsValue::from_str(&format!("未知的比例预设：{preset_id}")))?;
+    let dto = apply_crop_aspect(Size::new(source_w.max(1), source_h.max(1)), comp, preset);
+    serde_json::to_string(&dto).map_err(|e| JsValue::from_str(&format!("序列化比例结果失败：{e}")))
+}
+
+/// 切换裁剪横竖方向并返回新 `Composition` 与舞台几何。
+#[wasm_bindgen]
+pub fn crop_set_orientation_json(
+    source_w: u32,
+    source_h: u32,
+    comp_json: &str,
+    want_landscape: bool,
+) -> Result<String, JsValue> {
+    let comp: Composition = serde_json::from_str(comp_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 Composition 失败：{e}")))?;
+    let dto = apply_crop_orientation(
+        Size::new(source_w.max(1), source_h.max(1)),
+        comp,
+        want_landscape,
+    );
+    serde_json::to_string(&dto).map_err(|e| JsValue::from_str(&format!("序列化方向结果失败：{e}")))
+}
+
+/// 顺时针或逆时针 90° 旋转构图并返回新 `Composition` 与舞台几何。
+#[wasm_bindgen]
+pub fn crop_rotate_json(
+    source_w: u32,
+    source_h: u32,
+    comp_json: &str,
+    clockwise: bool,
+) -> Result<String, JsValue> {
+    let comp: Composition = serde_json::from_str(comp_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 Composition 失败：{e}")))?;
+    let dto = apply_crop_rotate(Size::new(source_w.max(1), source_h.max(1)), comp, clockwise);
+    serde_json::to_string(&dto).map_err(|e| JsValue::from_str(&format!("序列化旋转结果失败：{e}")))
+}
+
+/// 水平镜像翻转构图并返回新 `Composition` 与舞台几何。
+#[wasm_bindgen]
+pub fn crop_toggle_mirror_json(
+    source_w: u32,
+    source_h: u32,
+    comp_json: &str,
+) -> Result<String, JsValue> {
+    let comp: Composition = serde_json::from_str(comp_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 Composition 失败：{e}")))?;
+    let dto = apply_crop_mirror(Size::new(source_w.max(1), source_h.max(1)), comp);
+    serde_json::to_string(&dto).map_err(|e| JsValue::from_str(&format!("序列化镜像结果失败：{e}")))
+}
+
+/// 计算构图有效尺寸与含边框画布尺寸（与引擎导出、预览 100% 同源）。
+#[wasm_bindgen]
+pub fn effective_canvas_size_json(
+    source_w: u32,
+    source_h: u32,
+    state_json: &str,
+) -> Result<String, JsValue> {
+    let state: EditState = serde_json::from_str(state_json)
+        .map_err(|e| JsValue::from_str(&format!("解析 EditState 失败：{e}")))?;
+    let dto = effective_canvas_size(Size::new(source_w.max(1), source_h.max(1)), &state);
+    serde_json::to_string(&dto).map_err(|e| JsValue::from_str(&format!("序列化画布尺寸失败：{e}")))
 }
 
 /// 校验并规范化 `EditState` JSON（用于 URL `#r=...` 配方解码后的引擎级单一真相校验）。
@@ -1585,6 +1710,101 @@ impl WebEngine {
         .to_string())
     }
 
+    /// 裁剪模式零拷贝渲染上屏（`Scheduler::render_crop_preview` → WebGPU `BlitPass` → `present()`）：
+    /// 展示旋转/镜像后的完整未裁剪原片，绝不通过 Canvas 2D 回读。
+    pub fn render_crop_frame(&mut self, phase_str: &str) -> Result<String, JsValue> {
+        let Some(photo) = self.photo.as_ref() else {
+            return Ok(r#"{"rendered":false}"#.to_string());
+        };
+        let photo_size = photo.size;
+        let canvas_w = self.surface_config.width.max(1);
+        let canvas_h = self.surface_config.height.max(1);
+        let phase = if phase_str == "interactive" {
+            Phase::Interactive
+        } else {
+            Phase::Settled
+        };
+        self.full_frame = None;
+
+        let t0 = performance_now();
+        let pad = self.fit_padding.round().max(0.0) as u32;
+        let inner = Size::new(
+            canvas_w.saturating_sub(pad * 2).max(1),
+            canvas_h.saturating_sub(pad * 2).max(1),
+        );
+        let backdrop_linear = srgb_clear_to_linear_rgb(self.stage_clear);
+        let seq = self.clock.issue();
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        let Some(rendered) = self.scheduler.render_crop_preview(
+            gpu,
+            seq,
+            phase,
+            &self.preview_state,
+            inner,
+            backdrop_linear,
+            &self.clock,
+        ) else {
+            return Ok(r#"{"rendered":false}"#.to_string());
+        };
+
+        let stage = self.preview_state.composition.crop_stage_layout(photo_size);
+        let scale = fit_scale(stage.canvas_size, canvas_w, canvas_h, self.fit_padding);
+        let Some(vis) = visible_rects(
+            stage.canvas_size,
+            canvas_w,
+            canvas_h,
+            ViewTransform {
+                scale,
+                pan: (0.0, 0.0),
+            },
+        ) else {
+            return Ok(r#"{"rendered":false}"#.to_string());
+        };
+
+        let Some(frame) = self.acquire_surface_frame()? else {
+            return Ok(r#"{"rendered":false}"#.to_string());
+        };
+        let dst_rect = vis.dst_rect(canvas_w, canvas_h);
+        let blit_rect = BlitRect {
+            src_uv: [0.0, 0.0, 1.0, 1.0],
+            dst_rect,
+            clear_color: self.stage_clear,
+        };
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("komo-web-crop-present"),
+            });
+        self.blit.record_rect(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            &rendered.texture,
+            &view,
+            blit_rect,
+        );
+        self.queue.submit([encoder.finish()]);
+        self.queue.present(frame);
+        let submit_ms = performance_now() - t0;
+
+        Ok(serde_json::json!({
+            "rendered": true,
+            "renderWidth": rendered.texture.width(),
+            "renderHeight": rendered.texture.height(),
+            "submitMs": submit_ms,
+            "hasHistogram": false,
+            "fading": false,
+            "stageDstRect": dst_rect,
+        })
+        .to_string())
+    }
+
     /// 取出刚提交的 1,040 B 异步直方图读回句柄（JS 侧可不阻塞 `rAF` 并发 `await read_json()`）。
     pub fn take_histogram_readback(&mut self) -> Option<HistogramReadback> {
         self.pending_histogram.take()
@@ -2117,6 +2337,18 @@ fn parse_stocks_from_js(film_tomls: &js_sys::Array) -> Result<Vec<FilmStock>, Js
         stocks.push(stock);
     }
     Ok(stocks)
+}
+
+fn srgb_clear_to_linear_rgb(clear: [f32; 4]) -> [f32; 3] {
+    let to_lin = |v: f32| {
+        let v = v.clamp(0.0, 1.0);
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    [to_lin(clear[0]), to_lin(clear[1]), to_lin(clear[2])]
 }
 
 fn fit_max_side(source: Size, max_side: u32) -> Size {

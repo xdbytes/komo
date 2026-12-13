@@ -1,6 +1,19 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { ClipboardPaste, Copy, RotateCcw } from 'lucide-react';
+import {
+  Check,
+  ClipboardPaste,
+  Copy,
+  FlipHorizontal2,
+  RectangleHorizontal,
+  RectangleVertical,
+  RotateCcw,
+  RotateCw,
+  X,
+} from 'lucide-react';
 import type {
+  AspectPresetId,
+  Composition,
+  CropInfo,
   EditState,
   ParamSpecs,
   RenderTransport,
@@ -21,7 +34,14 @@ import {
   supportsPrintSurface,
 } from '../../utils/format';
 import { createDefaultToneCurve, isCurveActiveFor } from '../../utils/toneCurve';
-import { GlassBadge, PaneHeader, PanelSection, PillSwitch, StudioButton } from '../ui/Glass';
+import {
+  GlassBadge,
+  InstrumentDivider,
+  PaneHeader,
+  PanelSection,
+  PillSwitch,
+  StudioButton,
+} from '../ui/Glass';
 import { HistogramPanel } from './HistogramPanel';
 import { ParamControl } from './ParamControl';
 import { ToneCurvePanel } from './ToneCurvePanel';
@@ -135,6 +155,19 @@ export const InspectorPane = memo(function InspectorPane({
   onResetCurveSection,
   onResetPrintSection,
   onResetBorderSection,
+  cropMode = false,
+  photoSize,
+  cropDraft,
+  cropInfo,
+  onCropAspect,
+  onCropOrientation,
+  onCropRotate,
+  onCropToggleMirror,
+  onCropStraightenPreview,
+  onCropStraightenCommit,
+  onCropReset,
+  onCropCancel,
+  onCropConfirm,
 }: {
   transport: RenderTransport | null;
   themeKey: string;
@@ -160,6 +193,19 @@ export const InspectorPane = memo(function InspectorPane({
   onResetCurveSection: () => void;
   onResetPrintSection: () => void;
   onResetBorderSection: () => void;
+  cropMode?: boolean;
+  photoSize?: { width: number; height: number } | null;
+  cropDraft?: Composition | null;
+  cropInfo?: CropInfo | null;
+  onCropAspect?: (preset: AspectPresetId) => void;
+  onCropOrientation?: (wantLandscape: boolean) => void;
+  onCropRotate?: (clockwise: boolean) => void;
+  onCropToggleMirror?: () => void;
+  onCropStraightenPreview?: (deg: number) => void;
+  onCropStraightenCommit?: (deg: number) => void;
+  onCropReset?: () => void;
+  onCropCancel?: () => void;
+  onCropConfirm?: () => void;
 }) {
   const { t } = useI18n();
   const isMac = isMacPlatform();
@@ -430,6 +476,232 @@ export const InspectorPane = memo(function InspectorPane({
       onReset={() => onSurfaceChange('clean')}
     />
   );
+
+  const straightenHints = useMemo(
+    () => [t('crop.straighten_left'), t('crop.straighten_right')] as const,
+    [t],
+  );
+
+  const previewStraighten = useCallback(
+    (v: number) => onCropStraightenPreview?.(v),
+    [onCropStraightenPreview],
+  );
+  const commitStraighten = useCallback(
+    (v: number) => onCropStraightenCommit?.(v),
+    [onCropStraightenCommit],
+  );
+
+  // 裁剪模式下右侧面板切为精密「裁剪与构图」仪器面板（1:1 对齐桌面端 Editor::render_crop_inspector_pane）
+  if (cropMode && cropDraft && cropInfo && specs && photoSize) {
+    const canReset = !cropInfo.isDefault;
+    const presetItems: { id: AspectPresetId; label: string; mono: boolean }[] = [
+      { id: 'free', label: t('crop.aspect_free'), mono: false },
+      { id: 'original', label: t('crop.aspect_original'), mono: false },
+      { id: '1:1', label: '1:1', mono: true },
+      { id: '3:2', label: '3:2', mono: true },
+      { id: '4:3', label: '4:3', mono: true },
+      { id: '4:5', label: '4:5', mono: true },
+      { id: '16:9', label: '16:9', mono: true },
+      { id: '65:24', label: '65:24', mono: true },
+    ];
+
+    return (
+      <aside className="glass-pane relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
+        <PaneHeader
+          title={t('crop.panel_title')}
+          trailing={
+            <StudioButton
+              onClick={onCropCancel}
+              title={t('crop.cancel_tooltip')}
+              aria-label={t('crop.cancel')}
+            >
+              <X className="h-[13.5px] w-[13.5px]" strokeWidth={1.75} />
+            </StudioButton>
+          }
+        />
+
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-2 pb-3">
+          {/* 有效像素尺寸仪器铭牌 */}
+          <div className="instrument-recessed flex items-center justify-between px-2.5 py-1.5">
+            <span className="text-xs text-studio-muted">{t('crop.output_size')}</span>
+            <div className="font-mono-nums flex items-center gap-1 text-[11px]">
+              <span className="text-studio-muted">
+                {photoSize.width}×{photoSize.height}
+              </span>
+              <span className="text-studio-tertiary">→</span>
+              <span
+                className={`font-semibold ${
+                  canReset ? 'text-studio-accent-red' : 'text-studio-fg'
+                }`}
+              >
+                {cropInfo.effectiveWidth}×{cropInfo.effectiveHeight}
+              </span>
+            </div>
+          </div>
+
+          {/* 比例选择：2×4 机械键帽 + 横竖方向切换分段槽 */}
+          <PanelSection title={t('crop.aspect_section')}>
+            <div className="grid grid-cols-2 gap-1.5">
+              {presetItems.map((item) => {
+                const selected = cropInfo.activePreset === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onCropAspect?.(item.id)}
+                    className={`inline-flex h-[26px] items-center justify-center gap-1.5 px-2 text-xs transition-colors cursor-pointer ${
+                      item.mono ? 'font-mono-nums' : ''
+                    } ${
+                      selected
+                        ? 'instrument-keycap-active !rounded-control font-semibold text-studio-fg'
+                        : 'instrument-keycap text-studio-muted hover:text-studio-fg'
+                    }`}
+                  >
+                    {selected && (
+                      <span className="h-1 w-1 shrink-0 rounded-full bg-studio-accent-red" />
+                    )}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              className={`instrument-recessed flex w-full gap-[2px] p-[2px] ${
+                cropInfo.canFlipOrientation ? '' : 'opacity-45'
+              }`}
+            >
+              <button
+                type="button"
+                disabled={!cropInfo.canFlipOrientation}
+                onClick={() => onCropOrientation?.(true)}
+                title={t('crop.orientation_tooltip')}
+                className={`inline-flex h-[24px] flex-1 items-center justify-center gap-1 rounded-segment border text-xs transition-colors ${
+                  cropInfo.canFlipOrientation ? 'cursor-pointer' : 'cursor-default'
+                } ${
+                  cropInfo.isLandscape
+                    ? 'instrument-keycap-active font-semibold text-studio-fg'
+                    : 'border-transparent text-studio-muted hover:text-studio-fg'
+                }`}
+              >
+                <RectangleHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{t('crop.orientation_landscape')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!cropInfo.canFlipOrientation}
+                onClick={() => onCropOrientation?.(false)}
+                title={t('crop.orientation_tooltip')}
+                className={`inline-flex h-[24px] flex-1 items-center justify-center gap-1 rounded-segment border text-xs transition-colors ${
+                  cropInfo.canFlipOrientation ? 'cursor-pointer' : 'cursor-default'
+                } ${
+                  cropInfo.isPortrait
+                    ? 'instrument-keycap-active font-semibold text-studio-fg'
+                    : 'border-transparent text-studio-muted hover:text-studio-fg'
+                }`}
+              >
+                <RectangleVertical className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{t('crop.orientation_portrait')}</span>
+              </button>
+            </div>
+          </PanelSection>
+
+          {/* 旋转与水平镜像 */}
+          <PanelSection title={t('crop.transform_section')} divided>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => onCropRotate?.(false)}
+                title={t('crop.rotate_ccw')}
+                aria-label={t('crop.rotate_ccw')}
+                className="instrument-keycap inline-flex h-[28px] flex-1 items-center justify-center text-studio-fg cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onCropRotate?.(true)}
+                title={t('crop.rotate_cw')}
+                aria-label={t('crop.rotate_cw')}
+                className="instrument-keycap inline-flex h-[28px] flex-1 items-center justify-center text-studio-fg cursor-pointer"
+              >
+                <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onCropToggleMirror?.()}
+                title={t('crop.mirror_x')}
+                aria-label={t('crop.mirror_x')}
+                aria-pressed={cropDraft.mirror_x}
+                className={`inline-flex h-[28px] flex-1 items-center justify-center gap-1 text-studio-fg cursor-pointer ${
+                  cropDraft.mirror_x
+                    ? 'instrument-keycap-active !rounded-control'
+                    : 'instrument-keycap'
+                }`}
+              >
+                <FlipHorizontal2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {cropDraft.mirror_x && (
+                  <span className="h-1 w-1 rounded-full bg-studio-accent-red" />
+                )}
+              </button>
+            </div>
+          </PanelSection>
+
+          {/* 水平校正（±45°，复用精密机械推子滑块） */}
+          <PanelSection title={t('crop.straighten_section')} divided>
+            <ParamControl
+              spec={specs.straighten}
+              label={t('crop.straighten_label')}
+              accessibilityLabel={t('crop.straighten_section')}
+              tooltip={t('crop.straighten_tooltip')}
+              value={cropDraft.straighten_degrees}
+              baseline={specs.straighten.default}
+              disabled={false}
+              hints={straightenHints}
+              onPreview={previewStraighten}
+              onCommit={commitStraighten}
+            />
+          </PanelSection>
+        </div>
+
+        {/* 底部固定操作栏：复位构图 + 取消 + 全屏唯一高对比实心确认键 */}
+        <div className="shrink-0">
+          <InstrumentDivider />
+          <div className="flex flex-col gap-2 px-3 py-2.5">
+            <StudioButton
+              variant="outline"
+              disabled={!canReset}
+              onClick={onCropReset}
+              title={t('crop.reset_tooltip')}
+              className="h-[28px] w-full justify-center text-xs"
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>{t('crop.reset')}</span>
+            </StudioButton>
+            <div className="flex gap-2">
+              <StudioButton
+                variant="outline"
+                onClick={onCropCancel}
+                title={t('crop.cancel_tooltip')}
+                className="h-[28px] flex-1 justify-center text-xs"
+              >
+                <span>{t('crop.cancel')}</span>
+              </StudioButton>
+              <StudioButton
+                variant="primary"
+                onClick={onCropConfirm}
+                title={t('crop.confirm_tooltip')}
+                className="h-[28px] flex-1 justify-center text-xs"
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>{t('crop.confirm')}</span>
+              </StudioButton>
+            </div>
+          </div>
+        </div>
+      </aside>
+    );
+  }
 
   return (
     <aside className="glass-pane relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">

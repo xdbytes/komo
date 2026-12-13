@@ -13,8 +13,14 @@
 import { MainThreadRenderTransport } from './mainThreadTransport';
 import { RawCancelledError, RawDecodePool, type RawBlockSink } from './rawManager';
 import type {
+  AspectPresetId,
+  Composition,
+  CropHandle,
+  CropInfo,
+  CropOpResult,
   DeviceLostEvent,
   EditState,
+  EffectiveCanvasSize,
   EngineInfo,
   ExportFormat,
   ExportProgress,
@@ -279,6 +285,72 @@ class WorkerRenderTransport implements RenderTransport {
 
   validateState(state: EditState) {
     return this.call<EditState>({ type: 'validateState', state });
+  }
+
+  stripStateForStyleCopy(state: EditState) {
+    return this.call<EditState>({ type: 'stripStateForStyleCopy', state });
+  }
+
+  applyStyle(current: EditState, style: EditState) {
+    return this.call<EditState>({ type: 'applyStyle', current, style });
+  }
+
+  setCropMode(active: boolean) {
+    this.worker?.postMessage({ type: 'setCropMode', active });
+  }
+
+  cropInfo(sourceW: number, sourceH: number, comp: Composition) {
+    return this.call<CropInfo>({ type: 'cropInfo', sourceW, sourceH, comp });
+  }
+
+  cropApplyDrag(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    handle: CropHandle,
+    du: number,
+    dv: number,
+  ) {
+    return this.call<CropOpResult>({
+      type: 'cropApplyDrag',
+      sourceW,
+      sourceH,
+      comp,
+      handle,
+      du,
+      dv,
+    });
+  }
+
+  cropSetAspect(sourceW: number, sourceH: number, comp: Composition, preset: AspectPresetId) {
+    return this.call<CropOpResult>({ type: 'cropSetAspect', sourceW, sourceH, comp, preset });
+  }
+
+  cropSetOrientation(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    wantLandscape: boolean,
+  ) {
+    return this.call<CropOpResult>({
+      type: 'cropSetOrientation',
+      sourceW,
+      sourceH,
+      comp,
+      wantLandscape,
+    });
+  }
+
+  cropRotate(sourceW: number, sourceH: number, comp: Composition, clockwise: boolean) {
+    return this.call<CropOpResult>({ type: 'cropRotate', sourceW, sourceH, comp, clockwise });
+  }
+
+  cropToggleMirror(sourceW: number, sourceH: number, comp: Composition) {
+    return this.call<CropOpResult>({ type: 'cropToggleMirror', sourceW, sourceH, comp });
+  }
+
+  effectiveCanvasSize(sourceW: number, sourceH: number, state: EditState) {
+    return this.call<EffectiveCanvasSize>({ type: 'effectiveCanvasSize', sourceW, sourceH, state });
   }
 
   setStageBackdrop(r: number, g: number, b: number, fitPadding: number) {

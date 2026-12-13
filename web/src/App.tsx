@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { KomoEngine } from './engine/transport';
 import type {
+  AspectPresetId,
+  Composition,
+  CropHandle,
+  CropInfo,
   EditState,
+  EffectiveCanvasSize,
   EngineInfo,
   ExportFormat,
   ExportProgress,
@@ -67,9 +72,11 @@ import {
 } from './utils/format';
 import {
   clearStockQueryFromUrl,
+  cloneComposition,
   cloneDefaultEditState,
   DEFAULT_EDIT_STATE,
   extractStockPresetFromSearch,
+  isDefaultComposition,
 } from './utils/recipeHash';
 import { createDefaultToneCurve, resetCurveChannel } from './utils/toneCurve';
 
@@ -239,6 +246,22 @@ export function App() {
   const [compareOriginalLocked, setCompareOriginalLocked] = useState(false);
   const compareOriginalLockedRef = useRef(false);
   compareOriginalLockedRef.current = compareOriginalLocked;
+
+  // ── 无损裁剪与单张构图交互会话（EDIT-01，D-46，与桌面端 1:1 对齐） ────────
+  const [cropSession, setCropSession] = useState<{
+    entryState: EditState;
+    draft: EditState;
+    restoreInspectorClosed: boolean;
+  } | null>(null);
+  const cropSessionRef = useRef(cropSession);
+  cropSessionRef.current = cropSession;
+  const [cropInfo, setCropInfo] = useState<CropInfo | null>(null);
+  const [cropFineGrid, setCropFineGrid] = useState(false);
+  const [canvasDims, setCanvasDims] = useState<EffectiveCanvasSize | null>(null);
+  const cropDragStartRef = useRef<Composition | null>(null);
+  const cropDragInFlightRef = useRef(false);
+  const cropDragPendingRef = useRef<{ handle: CropHandle; du: number; dv: number } | null>(null);
+  const cropOpGenRef = useRef(0);
 
   // 左侧胶片栏实时 GPU 缩略图 & 单线程冷建 LUT 微加载态
   const [stockThumbs, setStockThumbs] = useState<Map<number, string>>(() => new Map());
@@ -712,8 +735,15 @@ export function App() {
       if (!eng) return;
 
       const { file, key } = entry;
-      // 切图第一时间中断上一张图的缩略图批次，防止 Render Worker 队列堵住随后的 parseToml / isRawFile / openEmbeddedPreview
+      // 切图第一时间中断上一张图的缩略图批次与未确认裁剪草稿
       eng.transport.cancelThumbnails();
+      if (cropSessionRef.current) {
+        cropOpGenRef.current++;
+        setCropSession(null);
+        setCropInfo(null);
+        setCropFineGrid(false);
+        eng.transport.setCropMode(false);
+      }
       activeEntryRef.current = entry;
       activeFingerprintRef.current = null;
       sidecarLockedRef.current = false;
@@ -1334,9 +1364,24 @@ export function App() {
     });
   }, [commitState]);
 
-  // ── 撤销 / 重做 / 拷贝 / 粘贴（遵循「包含负片曝光」）/ 全部复位 ──
+  // ── 撤销 / 重做 / 拷贝 / 粘贴（保留测光、曝光与构图）/ 全部复位 ──
   const handleUndo = useCallback(async () => {
     const eng = engineRef.current;
+    if (cropSessionRef.current) {
+      // 裁剪模式中撤销安全退出草稿，不误删已有历史步
+      const sess = cropSessionRef.current;
+      cropOpGenRef.current++;
+      setCropSession(null);
+      setCropInfo(null);
+      setCropFineGrid(false);
+      if (sess.restoreInspectorClosed) setInspectorOpen(false);
+      if (eng) {
+        liveStateRef.current = sess.entryState;
+        eng.transport.previewState(sess.entryState);
+        eng.transport.setCropMode(false);
+      }
+      return;
+    }
     if (!eng || !history?.canUndo) return;
     const snap = await eng.transport.undo();
     eng.history = snap;
@@ -1349,6 +1394,7 @@ export function App() {
   }, [history?.canUndo, persistCurrentSidecar]);
 
   const handleRedo = useCallback(async () => {
+    if (cropSessionRef.current) return;
     const eng = engineRef.current;
     if (!eng || !history?.canRedo) return;
     const snap = await eng.transport.redo();
@@ -1364,7 +1410,7 @@ export function App() {
     void persistCurrentSidecar(snap.state);
   }, [history?.canRedo, persistCurrentSidecar]);
 
-  // 套用剪贴板粘贴的外部 TOML 状态：保留当前照片的负片曝光与测光基准（对齐 D-37）
+  // 套用剪贴板粘贴的外部 TOML 状态：保留当前照片的负片曝光、测光基准与构图（对齐 D-37、D-46）
   const applyExternalState = useCallback(
     async (incoming: EditState) => {
       const eng = engineRef.current;
@@ -1378,14 +1424,7 @@ export function App() {
       ]);
       setGallery(eng.gallery);
 
-      const merged: EditState = {
-        ...incoming,
-        film: {
-          ...incoming.film,
-          base_exposure: cur.film.base_exposure,
-          exposure: cur.film.exposure,
-        },
-      };
+      const merged = await eng.transport.applyStyle(cur, incoming);
       const recPaper = await eng.transport.getRecommendedPaper(merged.film.stock);
       eng.transport.setPaperLocked(merged.print.paper !== recPaper);
       await commitState(merged);
@@ -1394,14 +1433,13 @@ export function App() {
   );
 
   const handleCopySettings = useCallback(async () => {
+    if (cropSessionRef.current) return;
     const eng = engineRef.current;
     const cur = liveStateRef.current;
     if (!eng || !cur || !photoMeta) return;
     try {
-      const toml = await eng.transport.stateToToml({
-        ...cur,
-        film: { ...cur.film, base_exposure: 0 },
-      });
+      const styleCopy = await eng.transport.stripStateForStyleCopy(cur);
+      const toml = await eng.transport.stateToToml(styleCopy);
       await navigator.clipboard.writeText(toml);
       showToast(t('clipboard.copied'));
     } catch {
@@ -1412,6 +1450,17 @@ export function App() {
   const handlePasteSettings = useCallback(async () => {
     const eng = engineRef.current;
     if (!eng || !photoMeta) return;
+    if (cropSessionRef.current) {
+      const sess = cropSessionRef.current;
+      cropOpGenRef.current++;
+      setCropSession(null);
+      setCropInfo(null);
+      setCropFineGrid(false);
+      if (sess.restoreInspectorClosed) setInspectorOpen(false);
+      liveStateRef.current = sess.entryState;
+      eng.transport.previewState(sess.entryState);
+      eng.transport.setCropMode(false);
+    }
     let text = '';
     try {
       text = await navigator.clipboard.readText();
@@ -1447,7 +1496,333 @@ export function App() {
     }
   }, [photoMeta, applyExternalState, showToast, t]);
 
+  // ── 构图有效尺寸与含边框输出画布尺寸（100% 源自共享引擎 komo-core） ────────
+  useEffect(() => {
+    const eng = engineRef.current;
+    const state = cropSession ? cropSession.draft : editState;
+    if (!eng || !photoMeta || !state) {
+      setCanvasDims(null);
+      return;
+    }
+    let cancelled = false;
+    void eng.transport
+      .effectiveCanvasSize(photoMeta.width, photoMeta.height, state)
+      .then((dims) => {
+        if (!cancelled) setCanvasDims(dims);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [photoMeta, editState, cropSession]);
+
+  // ── 裁剪模式完整交互操作（EDIT-01，D-46） ─────────────────────────────────
+  const handleEnterCrop = useCallback(() => {
+    const eng = engineRef.current;
+    const cur = liveStateRef.current;
+    if (!eng || !cur || !photoMeta || cropSessionRef.current) return;
+
+    const entryState: EditState = {
+      ...cur,
+      composition: cloneComposition(cur.composition),
+    };
+    const draft: EditState = {
+      ...cur,
+      composition: cloneComposition(cur.composition),
+    };
+    const restoreInspectorClosed = !inspectorOpen;
+    if (!inspectorOpen) setInspectorOpen(true);
+
+    setCompareOriginal(false);
+    setCompareOriginalLocked(false);
+    setCropFineGrid(false);
+    setCropSession({ entryState, draft, restoreInspectorClosed });
+    const gen = ++cropOpGenRef.current;
+    void eng.transport
+      .cropInfo(photoMeta.width, photoMeta.height, draft.composition)
+      .then((info) => {
+        if (cropOpGenRef.current === gen) setCropInfo(info);
+      })
+      .catch(() => {});
+    eng.transport.previewState(draft);
+    eng.transport.setCropMode(true);
+  }, [photoMeta, inspectorOpen]);
+
+  const handleCancelCrop = useCallback(() => {
+    const sess = cropSessionRef.current;
+    if (!sess) return;
+    const eng = engineRef.current;
+    cropOpGenRef.current++;
+    cropDragStartRef.current = null;
+    cropDragPendingRef.current = null;
+    setCropSession(null);
+    setCropInfo(null);
+    setCropFineGrid(false);
+    if (sess.restoreInspectorClosed) setInspectorOpen(false);
+    if (eng) {
+      liveStateRef.current = sess.entryState;
+      eng.transport.previewState(sess.entryState);
+      eng.transport.setCropMode(false);
+    }
+  }, []);
+
+  const handleConfirmCrop = useCallback(async () => {
+    const sess = cropSessionRef.current;
+    if (!sess) return;
+    const eng = engineRef.current;
+    cropOpGenRef.current++;
+    cropDragStartRef.current = null;
+    cropDragPendingRef.current = null;
+    setCropSession(null);
+    setCropInfo(null);
+    setCropFineGrid(false);
+    if (sess.restoreInspectorClosed) setInspectorOpen(false);
+    if (!eng) return;
+
+    const finalState = sess.draft;
+    eng.transport.setCropMode(false);
+    // 确认后自动复位至适应视口（与桌面 confirm_crop 一致）
+    setZoomMode('fit');
+    zoomModeRef.current = 'fit';
+    setViewportResetSeq((n) => n + 1);
+    panRef.current = { x: 0, y: 0 };
+    scaleRef.current = 1;
+    eng.transport.setViewport('fit', 1, 0, 0, false, 'settled');
+    await commitState(finalState);
+  }, [commitState]);
+
+  const handleToggleCropMode = useCallback(() => {
+    const sess = cropSessionRef.current;
+    if (!sess) {
+      handleEnterCrop();
+      return;
+    }
+    const changed =
+      JSON.stringify(sess.draft.composition) !== JSON.stringify(sess.entryState.composition);
+    if (changed) {
+      void handleConfirmCrop();
+    } else {
+      handleCancelCrop();
+    }
+  }, [handleEnterCrop, handleConfirmCrop, handleCancelCrop]);
+
+  const handleCropReset = useCallback(() => {
+    const sess = cropSessionRef.current;
+    const eng = engineRef.current;
+    if (!sess || !eng || !photoMeta) return;
+    const nextComp = cloneComposition();
+    const nextDraft: EditState = { ...sess.draft, composition: nextComp };
+    setCropSession({ ...sess, draft: nextDraft });
+    setCropFineGrid(false);
+    const gen = ++cropOpGenRef.current;
+    void eng.transport
+      .cropInfo(photoMeta.width, photoMeta.height, nextComp)
+      .then((info) => {
+        if (cropOpGenRef.current === gen) setCropInfo(info);
+      })
+      .catch(() => {});
+    eng.transport.previewState(nextDraft);
+    eng.transport.requestRender('settled');
+  }, [photoMeta]);
+
+  const handleCropAspect = useCallback(
+    (preset: AspectPresetId) => {
+      const sess = cropSessionRef.current;
+      const eng = engineRef.current;
+      if (!sess || !eng || !photoMeta) return;
+      const gen = ++cropOpGenRef.current;
+      void eng.transport
+        .cropSetAspect(photoMeta.width, photoMeta.height, sess.draft.composition, preset)
+        .then((res) => {
+          if (cropOpGenRef.current !== gen || !cropSessionRef.current) return;
+          setCropInfo(res.info);
+          setCropSession((prev) =>
+            prev ? { ...prev, draft: { ...prev.draft, composition: res.composition } } : null,
+          );
+        })
+        .catch(() => {});
+    },
+    [photoMeta],
+  );
+
+  const handleCropOrientation = useCallback(
+    (wantLandscape: boolean) => {
+      const sess = cropSessionRef.current;
+      const eng = engineRef.current;
+      if (!sess || !eng || !photoMeta) return;
+      const gen = ++cropOpGenRef.current;
+      void eng.transport
+        .cropSetOrientation(
+          photoMeta.width,
+          photoMeta.height,
+          sess.draft.composition,
+          wantLandscape,
+        )
+        .then((res) => {
+          if (cropOpGenRef.current !== gen || !cropSessionRef.current) return;
+          setCropInfo(res.info);
+          setCropSession((prev) =>
+            prev ? { ...prev, draft: { ...prev.draft, composition: res.composition } } : null,
+          );
+        })
+        .catch(() => {});
+    },
+    [photoMeta],
+  );
+
+  const handleCropRotate = useCallback(
+    (clockwise: boolean) => {
+      const sess = cropSessionRef.current;
+      const eng = engineRef.current;
+      if (!sess || !eng || !photoMeta) return;
+      const gen = ++cropOpGenRef.current;
+      void eng.transport
+        .cropRotate(photoMeta.width, photoMeta.height, sess.draft.composition, clockwise)
+        .then((res) => {
+          if (cropOpGenRef.current !== gen || !cropSessionRef.current) return;
+          const nextDraft: EditState = {
+            ...cropSessionRef.current.draft,
+            composition: res.composition,
+          };
+          setCropInfo(res.info);
+          setCropSession((prev) => (prev ? { ...prev, draft: nextDraft } : null));
+          eng.transport.previewState(nextDraft);
+          eng.transport.requestRender('settled');
+        })
+        .catch(() => {});
+    },
+    [photoMeta],
+  );
+
+  const handleCropToggleMirror = useCallback(() => {
+    const sess = cropSessionRef.current;
+    const eng = engineRef.current;
+    if (!sess || !eng || !photoMeta) return;
+    const gen = ++cropOpGenRef.current;
+    void eng.transport
+      .cropToggleMirror(photoMeta.width, photoMeta.height, sess.draft.composition)
+      .then((res) => {
+        if (cropOpGenRef.current !== gen || !cropSessionRef.current) return;
+        const nextDraft: EditState = {
+          ...cropSessionRef.current.draft,
+          composition: res.composition,
+        };
+        setCropInfo(res.info);
+        setCropSession((prev) => (prev ? { ...prev, draft: nextDraft } : null));
+        eng.transport.previewState(nextDraft);
+        eng.transport.requestRender('settled');
+      })
+      .catch(() => {});
+  }, [photoMeta]);
+
+  const handleCropStraightenPreview = useCallback(
+    (deg: number) => {
+      const sess = cropSessionRef.current;
+      const eng = engineRef.current;
+      if (!sess || !eng || !photoMeta) return;
+      const nextComp: Composition = {
+        ...sess.draft.composition,
+        straighten_degrees: deg,
+      };
+      const nextDraft: EditState = { ...sess.draft, composition: nextComp };
+      setCropFineGrid(true);
+      setCropSession((prev) => (prev ? { ...prev, draft: nextDraft } : null));
+      const gen = ++cropOpGenRef.current;
+      void eng.transport
+        .cropInfo(photoMeta.width, photoMeta.height, nextComp)
+        .then((info) => {
+          if (cropOpGenRef.current === gen) setCropInfo(info);
+        })
+        .catch(() => {});
+      eng.transport.previewState(nextDraft);
+    },
+    [photoMeta],
+  );
+
+  const handleCropStraightenCommit = useCallback(
+    (deg: number) => {
+      const sess = cropSessionRef.current;
+      const eng = engineRef.current;
+      if (!sess || !eng || !photoMeta) return;
+      const nextComp: Composition = {
+        ...sess.draft.composition,
+        straighten_degrees: deg,
+      };
+      const nextDraft: EditState = { ...sess.draft, composition: nextComp };
+      setCropFineGrid(false);
+      setCropSession((prev) => (prev ? { ...prev, draft: nextDraft } : null));
+      const gen = ++cropOpGenRef.current;
+      void eng.transport
+        .cropInfo(photoMeta.width, photoMeta.height, nextComp)
+        .then((info) => {
+          if (cropOpGenRef.current === gen) setCropInfo(info);
+        })
+        .catch(() => {});
+      eng.transport.previewState(nextDraft);
+      eng.transport.requestRender('settled');
+    },
+    [photoMeta],
+  );
+
+  const flushCropDrag = useCallback(() => {
+    if (cropDragInFlightRef.current) return;
+    const pending = cropDragPendingRef.current;
+    const startComp = cropDragStartRef.current;
+    const eng = engineRef.current;
+    if (!pending || !startComp || !eng || !photoMeta) return;
+    cropDragPendingRef.current = null;
+    cropDragInFlightRef.current = true;
+    const gen = cropOpGenRef.current;
+    void eng.transport
+      .cropApplyDrag(
+        photoMeta.width,
+        photoMeta.height,
+        startComp,
+        pending.handle,
+        pending.du,
+        pending.dv,
+      )
+      .then((res) => {
+        if (cropOpGenRef.current === gen && cropSessionRef.current) {
+          setCropInfo(res.info);
+          setCropSession((prev) =>
+            prev ? { ...prev, draft: { ...prev.draft, composition: res.composition } } : null,
+          );
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        cropDragInFlightRef.current = false;
+        if (cropDragPendingRef.current) flushCropDrag();
+      });
+  }, [photoMeta]);
+
+  const handleCropDragStart = useCallback(() => {
+    const sess = cropSessionRef.current;
+    if (!sess) return;
+    cropDragStartRef.current = cloneComposition(sess.draft.composition);
+    cropDragPendingRef.current = null;
+  }, []);
+
+  const handleCropDragDelta = useCallback(
+    (handle: CropHandle, du: number, dv: number) => {
+      if (!cropDragStartRef.current) return;
+      cropDragPendingRef.current = { handle, du, dv };
+      flushCropDrag();
+    },
+    [flushCropDrag],
+  );
+
+  const handleCropDragEnd = useCallback(() => {
+    cropDragStartRef.current = null;
+    cropDragPendingRef.current = null;
+  }, []);
+
   const handleResetAll = useCallback(async () => {
+    if (cropSessionRef.current) {
+      handleCropReset();
+      return;
+    }
     const eng = engineRef.current;
     if (!eng || !photoMeta) return;
     const snap = await eng.transport.resetAll();
@@ -1465,7 +1840,7 @@ export function App() {
     setEditState(snap.state);
     void persistCurrentSidecar(snap.state);
     showToast(t('editor.reset_done'));
-  }, [photoMeta, persistCurrentSidecar, showToast, t]);
+  }, [photoMeta, persistCurrentSidecar, showToast, t, handleCropReset]);
 
   // ── 视口缩放、平移、原图对比与 Surface 尺寸同步 ───────────────────────────
   const handleSetZoomMode = useCallback((mode: ZoomMode) => {
@@ -1740,6 +2115,52 @@ export function App() {
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
 
+      // 裁剪模式专属焦点安全快捷键（Enter 确认、Esc 取消、C 切换，阻断原图/缩放/切图冲突）
+      if (cropSessionRef.current) {
+        if (!mod && !e.altKey) {
+          if (e.key === 'Enter' && !e.shiftKey && !e.repeat) {
+            e.preventDefault();
+            void handleConfirmCrop();
+            return;
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            handleCancelCrop();
+            if (document.activeElement instanceof HTMLElement) {
+              document.activeElement.blur();
+            }
+            return;
+          }
+          if (key === 'c' && !e.shiftKey && !e.repeat) {
+            e.preventDefault();
+            handleToggleCropMode();
+            return;
+          }
+          if (
+            e.key === '\\' ||
+            key === 'y' ||
+            key === 'z' ||
+            e.key === 'ArrowLeft' ||
+            e.key === 'ArrowRight' ||
+            e.key === 'Tab'
+          ) {
+            return;
+          }
+        }
+        if (mod && (key === '0' || key === '1' || e.key === '=' || e.key === '+' || e.key === '-')) {
+          e.preventDefault();
+          return;
+        }
+      }
+
+      if (key === 'c' && !mod && !e.altKey && !e.shiftKey && !e.repeat) {
+        if (photoMeta) {
+          e.preventDefault();
+          handleToggleCropMode();
+        }
+        return;
+      }
+
       if (e.key === '\\' && !mod && !e.altKey && !e.shiftKey) {
         if (photoMeta && !compareOriginalLockedRef.current && !compareOriginalRef.current) {
           e.preventDefault();
@@ -1806,7 +2227,11 @@ export function App() {
       } else if (key === 'e' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         if (canExport && !isExporting) {
-          setExportDialogOpen(true);
+          if (cropSessionRef.current) {
+            void handleConfirmCrop().then(() => setExportDialogOpen(true));
+          } else {
+            setExportDialogOpen(true);
+          }
         }
       } else if (key === ',' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
@@ -1895,6 +2320,9 @@ export function App() {
     handlePasteSettings,
     handleResetAll,
     handleSetZoomMode,
+    handleConfirmCrop,
+    handleCancelCrop,
+    handleToggleCropMode,
   ]);
 
   // ── 派生显示文本 ──────────────────────────────────────────────────────────
@@ -2042,6 +2470,7 @@ export function App() {
           onOpenFileClick={triggerFilePicker}
           isOpening={isOpening}
           hasPhoto={Boolean(photoMeta)}
+          cropMode={Boolean(cropSession)}
           canExport={canExport}
           canUndo={Boolean(history?.canUndo)}
           canRedo={Boolean(history?.canRedo)}
@@ -2079,11 +2508,38 @@ export function App() {
               initError={initError}
               isEngineReady={Boolean(engineInfo)}
               photoMeta={photoMeta}
-              canvasSize={
-                photoMeta
-                  ? computeBorderCanvasSize(photoMeta.width, photoMeta.height, editState?.border)
-                  : null
+              effectiveSize={
+                cropInfo
+                  ? { width: cropInfo.effectiveWidth, height: cropInfo.effectiveHeight }
+                  : canvasDims
+                    ? { width: canvasDims.effectiveWidth, height: canvasDims.effectiveHeight }
+                    : photoMeta
+                      ? { width: photoMeta.width, height: photoMeta.height }
+                      : null
               }
+              canvasSize={
+                canvasDims
+                  ? { width: canvasDims.canvasWidth, height: canvasDims.canvasHeight }
+                  : photoMeta
+                    ? computeBorderCanvasSize(photoMeta.width, photoMeta.height, editState?.border)
+                    : null
+              }
+              isCropped={
+                cropSession
+                  ? !isDefaultComposition(cropSession.draft.composition)
+                  : !isDefaultComposition(editState?.composition)
+              }
+              cropMode={Boolean(cropSession)}
+              cropInfo={cropInfo}
+              cropFineGrid={cropFineGrid}
+              canResetCrop={Boolean(cropInfo && !cropInfo.isDefault)}
+              onEnterCrop={handleEnterCrop}
+              onCancelCrop={handleCancelCrop}
+              onConfirmCrop={() => void handleConfirmCrop()}
+              onResetCrop={handleCropReset}
+              onCropDragStart={handleCropDragStart}
+              onCropDragDelta={handleCropDragDelta}
+              onCropDragEnd={handleCropDragEnd}
               photoName={photoName}
               recipeSubtitle={recipeSubtitle}
               stageMat={settings.stageMat}
@@ -2149,6 +2605,19 @@ export function App() {
                 onResetCurveSection={handleResetCurveSection}
                 onResetPrintSection={handleResetPrintSection}
                 onResetBorderSection={handleResetBorderSection}
+                cropMode={Boolean(cropSession)}
+                photoSize={photoMeta ? { width: photoMeta.width, height: photoMeta.height } : null}
+                cropDraft={cropSession?.draft.composition ?? null}
+                cropInfo={cropInfo}
+                onCropAspect={handleCropAspect}
+                onCropOrientation={handleCropOrientation}
+                onCropRotate={handleCropRotate}
+                onCropToggleMirror={handleCropToggleMirror}
+                onCropStraightenPreview={handleCropStraightenPreview}
+                onCropStraightenCommit={handleCropStraightenCommit}
+                onCropReset={handleCropReset}
+                onCropCancel={handleCancelCrop}
+                onCropConfirm={() => void handleConfirmCrop()}
               />
             )}
           </div>
@@ -2191,11 +2660,9 @@ export function App() {
       {/* 完整无限制成品导出模态框（⌘E / Ctrl+E） */}
       {photoMeta &&
         (() => {
-          const exportSize = computeBorderCanvasSize(
-            photoMeta.width,
-            photoMeta.height,
-            editState?.border,
-          );
+          const exportSize = canvasDims
+            ? { width: canvasDims.canvasWidth, height: canvasDims.canvasHeight }
+            : computeBorderCanvasSize(photoMeta.width, photoMeta.height, editState?.border);
           return (
             <ExportDialog
               open={exportDialogOpen}

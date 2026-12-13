@@ -22,6 +22,37 @@ interface RenderWasmModule {
   parse_toml_json: (text: string) => string;
   state_to_toml: (stateJson: string) => string;
   validate_state_json: (stateJson: string) => string;
+  strip_state_for_style_copy_json: (stateJson: string) => string;
+  apply_style_json: (currentJson: string, styleJson: string) => string;
+  crop_info_json: (sourceW: number, sourceH: number, compJson: string) => string;
+  crop_apply_drag_json: (
+    sourceW: number,
+    sourceH: number,
+    compJson: string,
+    handle: string,
+    du: number,
+    dv: number,
+  ) => string;
+  crop_set_aspect_json: (
+    sourceW: number,
+    sourceH: number,
+    compJson: string,
+    presetId: string,
+  ) => string;
+  crop_set_orientation_json: (
+    sourceW: number,
+    sourceH: number,
+    compJson: string,
+    wantLandscape: boolean,
+  ) => string;
+  crop_rotate_json: (
+    sourceW: number,
+    sourceH: number,
+    compJson: string,
+    clockwise: boolean,
+  ) => string;
+  crop_toggle_mirror_json: (sourceW: number, sourceH: number, compJson: string) => string;
+  effective_canvas_size_json: (sourceW: number, sourceH: number, stateJson: string) => string;
   WebEngine: {
     create_offscreen: (
       canvas: OffscreenCanvas,
@@ -101,6 +132,7 @@ interface WasmWebEngine {
     panY: number,
     compareOriginal: boolean,
   ) => string;
+  render_crop_frame: (phase: string) => string;
   take_histogram_readback: () => WasmHistogramReadback | undefined;
   present_fade: () => boolean;
   create_auto_exposure_task: () => WasmAutoExposureTask;
@@ -130,6 +162,7 @@ let stageBackdrop: [number, number, number, number] | null = null;
 let panX = 0;
 let panY = 0;
 let compareOriginal = false;
+let cropMode = false;
 let pendingPhase: RenderPhase | null = null;
 let rafScheduled = false;
 /** 换图淡入的帧循环（只重画 Blit，不跑流水线）与最近一次正式渲染所在帧的时间戳。 */
@@ -186,7 +219,9 @@ async function encodeThumbBatchBlobs(
 function executeRenderFrame(phaseToRun: RenderPhase) {
   if (!engine) return;
   try {
-    const json = engine.render_frame(phaseToRun, zoomMode, viewScale, panX, panY, compareOriginal);
+    const json = cropMode
+      ? engine.render_crop_frame(phaseToRun)
+      : engine.render_frame(phaseToRun, zoomMode, viewScale, panX, panY, compareOriginal);
     const metrics = JSON.parse(json);
     ctx.postMessage({ type: 'frame', metrics });
     if (metrics.fading) scheduleFade();
@@ -533,6 +568,147 @@ ctx.onmessage = async (ev: MessageEvent) => {
       case 'validateState': {
         if (!wasmMod) throw new Error('WASM 尚未加载');
         replyOk(id!, JSON.parse(wasmMod.validate_state_json(JSON.stringify(msg.state as EditState))));
+        break;
+      }
+
+      case 'stripStateForStyleCopy': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(wasmMod.strip_state_for_style_copy_json(JSON.stringify(msg.state as EditState))),
+        );
+        break;
+      }
+
+      case 'applyStyle': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.apply_style_json(
+              JSON.stringify(msg.current as EditState),
+              JSON.stringify(msg.style as EditState),
+            ),
+          ),
+        );
+        break;
+      }
+
+      case 'setCropMode': {
+        cropMode = Boolean(msg.active);
+        if (cropMode) compareOriginal = false;
+        scheduleRender('settled');
+        break;
+      }
+
+      case 'cropInfo': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.crop_info_json(
+              Number(msg.sourceW),
+              Number(msg.sourceH),
+              JSON.stringify(msg.comp),
+            ),
+          ),
+        );
+        break;
+      }
+
+      case 'cropApplyDrag': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.crop_apply_drag_json(
+              Number(msg.sourceW),
+              Number(msg.sourceH),
+              JSON.stringify(msg.comp),
+              String(msg.handle),
+              Number(msg.du),
+              Number(msg.dv),
+            ),
+          ),
+        );
+        break;
+      }
+
+      case 'cropSetAspect': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.crop_set_aspect_json(
+              Number(msg.sourceW),
+              Number(msg.sourceH),
+              JSON.stringify(msg.comp),
+              String(msg.preset),
+            ),
+          ),
+        );
+        break;
+      }
+
+      case 'cropSetOrientation': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.crop_set_orientation_json(
+              Number(msg.sourceW),
+              Number(msg.sourceH),
+              JSON.stringify(msg.comp),
+              Boolean(msg.wantLandscape),
+            ),
+          ),
+        );
+        break;
+      }
+
+      case 'cropRotate': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.crop_rotate_json(
+              Number(msg.sourceW),
+              Number(msg.sourceH),
+              JSON.stringify(msg.comp),
+              Boolean(msg.clockwise),
+            ),
+          ),
+        );
+        break;
+      }
+
+      case 'cropToggleMirror': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.crop_toggle_mirror_json(
+              Number(msg.sourceW),
+              Number(msg.sourceH),
+              JSON.stringify(msg.comp),
+            ),
+          ),
+        );
+        break;
+      }
+
+      case 'effectiveCanvasSize': {
+        if (!wasmMod) throw new Error('WASM 尚未加载');
+        replyOk(
+          id!,
+          JSON.parse(
+            wasmMod.effective_canvas_size_json(
+              Number(msg.sourceW),
+              Number(msg.sourceH),
+              JSON.stringify(msg.state as EditState),
+            ),
+          ),
+        );
         break;
       }
 

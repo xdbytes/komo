@@ -6,8 +6,14 @@
 
 import { renderWasmUrls } from './wasmUrls';
 import type {
+  AspectPresetId,
+  Composition,
+  CropHandle,
+  CropInfo,
+  CropOpResult,
   DeviceLostEvent,
   EditState,
+  EffectiveCanvasSize,
   EngineInfo,
   ExportFormat,
   ExportProgress,
@@ -68,6 +74,7 @@ export class MainThreadRenderTransport implements RenderTransport {
   private panX = 0;
   private panY = 0;
   private compareOriginal = false;
+  private cropMode = false;
   private pendingPhase: RenderPhase | null = null;
   private rafScheduled = false;
   private histogramInFlight = false;
@@ -267,6 +274,95 @@ export class MainThreadRenderTransport implements RenderTransport {
     return JSON.parse(this.wasmMod.validate_state_json(JSON.stringify(state)));
   }
 
+  async stripStateForStyleCopy(state: EditState): Promise<EditState> {
+    return JSON.parse(this.wasmMod.strip_state_for_style_copy_json(JSON.stringify(state)));
+  }
+
+  async applyStyle(current: EditState, style: EditState): Promise<EditState> {
+    return JSON.parse(this.wasmMod.apply_style_json(JSON.stringify(current), JSON.stringify(style)));
+  }
+
+  setCropMode(active: boolean) {
+    this.cropMode = active;
+    if (active) this.compareOriginal = false;
+    this.requestRender('settled');
+  }
+
+  async cropInfo(sourceW: number, sourceH: number, comp: Composition): Promise<CropInfo> {
+    return JSON.parse(this.wasmMod.crop_info_json(sourceW, sourceH, JSON.stringify(comp)));
+  }
+
+  async cropApplyDrag(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    handle: CropHandle,
+    du: number,
+    dv: number,
+  ): Promise<CropOpResult> {
+    return JSON.parse(
+      this.wasmMod.crop_apply_drag_json(sourceW, sourceH, JSON.stringify(comp), handle, du, dv),
+    );
+  }
+
+  async cropSetAspect(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    preset: AspectPresetId,
+  ): Promise<CropOpResult> {
+    return JSON.parse(
+      this.wasmMod.crop_set_aspect_json(sourceW, sourceH, JSON.stringify(comp), preset),
+    );
+  }
+
+  async cropSetOrientation(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    wantLandscape: boolean,
+  ): Promise<CropOpResult> {
+    return JSON.parse(
+      this.wasmMod.crop_set_orientation_json(
+        sourceW,
+        sourceH,
+        JSON.stringify(comp),
+        wantLandscape,
+      ),
+    );
+  }
+
+  async cropRotate(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    clockwise: boolean,
+  ): Promise<CropOpResult> {
+    return JSON.parse(
+      this.wasmMod.crop_rotate_json(sourceW, sourceH, JSON.stringify(comp), clockwise),
+    );
+  }
+
+  async cropToggleMirror(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+  ): Promise<CropOpResult> {
+    return JSON.parse(
+      this.wasmMod.crop_toggle_mirror_json(sourceW, sourceH, JSON.stringify(comp)),
+    );
+  }
+
+  async effectiveCanvasSize(
+    sourceW: number,
+    sourceH: number,
+    state: EditState,
+  ): Promise<EffectiveCanvasSize> {
+    return JSON.parse(
+      this.wasmMod.effective_canvas_size_json(sourceW, sourceH, JSON.stringify(state)),
+    );
+  }
+
   setStageBackdrop(r: number, g: number, b: number, fitPadding: number) {
     this.stageBackdrop = [r, g, b, fitPadding];
     if (!this.engine) return;
@@ -293,14 +389,16 @@ export class MainThreadRenderTransport implements RenderTransport {
   private executeRenderFrame(runPhase: RenderPhase) {
     if (!this.engine) return;
     const metrics: RenderFrameMetrics = JSON.parse(
-      this.engine.render_frame(
-        runPhase,
-        this.zoomMode,
-        this.viewScale,
-        this.panX,
-        this.panY,
-        this.compareOriginal,
-      ),
+      this.cropMode
+        ? this.engine.render_crop_frame(runPhase)
+        : this.engine.render_frame(
+            runPhase,
+            this.zoomMode,
+            this.viewScale,
+            this.panX,
+            this.panY,
+            this.compareOriginal,
+          ),
     );
     for (const cb of this.frameListeners) cb(metrics);
     if (metrics.fading) this.scheduleFade();

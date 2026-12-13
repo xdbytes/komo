@@ -3,20 +3,31 @@ import type { RefObject } from 'react';
 import {
   AlertTriangle,
   Aperture,
+  Check,
   Contrast,
+  Crop,
   Eye,
   FileImage,
   FolderOpen,
   Link2,
   Loader2,
+  RotateCcw,
   X,
 } from 'lucide-react';
-import type { ExportProgress, PhotoMeta, RenderPhase, ZoomMode } from '../../engine/types';
+import type {
+  CropHandle,
+  CropInfo,
+  ExportProgress,
+  PhotoMeta,
+  RenderPhase,
+  ZoomMode,
+} from '../../engine/types';
 import { useI18n } from '../../i18n';
 import type { StageMatTone } from '../../state/settings';
 import { isMacPlatform } from '../../utils/format';
 import { BrandIcon } from '../ui/BrandIcon';
 import { GlassBadge, InstrumentDivider, KbdCap, StudioButton } from '../ui/Glass';
+import { CropOverlay } from './CropOverlay';
 
 const FIT_MAT_PADDING_PX = 18;
 const SETTLE_DELAY_MS = 150;
@@ -52,7 +63,20 @@ export function StagePane({
   initError,
   isEngineReady,
   photoMeta,
+  effectiveSize,
   canvasSize,
+  isCropped,
+  cropMode,
+  cropInfo,
+  cropFineGrid,
+  canResetCrop,
+  onEnterCrop,
+  onCancelCrop,
+  onConfirmCrop,
+  onResetCrop,
+  onCropDragStart,
+  onCropDragDelta,
+  onCropDragEnd,
   photoName,
   recipeSubtitle,
   stageMat,
@@ -88,8 +112,22 @@ export function StagePane({
   initError: string | null;
   isEngineReady: boolean;
   photoMeta: PhotoMeta | null;
-  /** 含胶片边框外扩后的完整画布像素尺寸（无边框时等于原图尺寸）。 */
+  /** 当前构图后的有效画面像素尺寸（无裁剪时等于原图尺寸）。 */
+  effectiveSize: { width: number; height: number } | null;
+  /** 含构图与胶片边框外扩后的完整画布像素尺寸（无裁剪且无边框时等于原图尺寸）。 */
   canvasSize: { width: number; height: number } | null;
+  isCropped: boolean;
+  cropMode: boolean;
+  cropInfo: CropInfo | null;
+  cropFineGrid: boolean;
+  canResetCrop: boolean;
+  onEnterCrop: () => void;
+  onCancelCrop: () => void;
+  onConfirmCrop: () => void;
+  onResetCrop: () => void;
+  onCropDragStart: () => void;
+  onCropDragDelta: (handle: CropHandle, du: number, dv: number) => void;
+  onCropDragEnd: () => void;
   photoName: string;
   recipeSubtitle: string | null;
   stageMat: StageMatTone;
@@ -276,17 +314,17 @@ export function StagePane({
     [photoMeta, activeW, activeH, canvasPhysW, canvasPhysH],
   );
 
-  /** 当前是否允许平移：仅在非 Fit 状态且画面至少有一侧超出视口时允许抓手平移（与桌面 `can_pan` 一致）。 */
+  /** 当前是否允许平移：仅在非裁剪模式、非 Fit 状态且画面至少有一侧超出视口时允许抓手平移（与桌面 `can_pan` 一致）。 */
   const canPanNow = useCallback(() => {
-    if (!photoMeta || activeW <= 0 || activeH <= 0) return false;
+    if (cropMode || !photoMeta || activeW <= 0 || activeH <= 0) return false;
     const v = viewRef.current;
     if (v.mode === 'fit') return false;
     const s = effectiveScale();
     return activeW * s > canvasPhysW + 1 || activeH * s > canvasPhysH + 1;
-  }, [photoMeta, activeW, activeH, effectiveScale, canvasPhysW, canvasPhysH]);
+  }, [cropMode, photoMeta, activeW, activeH, effectiveScale, canvasPhysW, canvasPhysH]);
 
   const isPannable = (() => {
-    if (!photoMeta || activeW <= 0 || activeH <= 0 || zoomMode === 'fit') return false;
+    if (cropMode || !photoMeta || activeW <= 0 || activeH <= 0 || zoomMode === 'fit') return false;
     const s = zoomMode === 'actual' ? 1 : (customPct !== null ? customPct / 100 : effectiveScale());
     return activeW * s > canvasPhysW + 1 || activeH * s > canvasPhysH + 1;
   })();
@@ -384,10 +422,10 @@ export function StagePane({
   }, [zoomStepReq, photoMeta, effectiveScale, zoomToScale]);
 
   // 非被动 wheel 监听：普通离散鼠标滚轮直接以光标为锚点缩放（与桌面一致）；
-  // 触控板捏合 / Ctrl(⌘)+滚轮缩放；仅放大超出视口时双指平滑平移。
+  // 触控板捏合 / Ctrl(⌘)+滚轮缩放；仅放大超出视口时双指平滑平移。裁剪模式下屏蔽缩放和平移冲突。
   useEffect(() => {
     const el = stageAreaRef.current;
-    if (!el || !photoMeta) return;
+    if (!el || !photoMeta || cropMode) return;
     const onWheel = (e: WheelEvent) => {
       const isDiscreteMouseWheel =
         !e.ctrlKey &&
@@ -460,7 +498,7 @@ export function StagePane({
       el.removeEventListener('gesturechange', onGestureChange);
       el.removeEventListener('gestureend', onGestureEnd);
     };
-  }, [photoMeta, canPanNow, clampPan, commitView, effectiveScale, scheduleSettle, zoomToScale]);
+  }, [cropMode, photoMeta, canPanNow, clampPan, commitView, effectiveScale, scheduleSettle, zoomToScale]);
 
   // 观片舱尺寸或边框外扩画布变化时，自由倍率 / 100% 下把平移重新夹回边界
   useEffect(() => {
@@ -506,8 +544,10 @@ export function StagePane({
 
           {photoMeta && (
             <>
-              <GlassBadge className="font-mono-nums text-[10.5px]">
-                {photoMeta.width} × {photoMeta.height}
+              <GlassBadge
+                className={`font-mono-nums text-[10.5px] ${isCropped ? 'text-studio-fg' : ''}`}
+              >
+                {effectiveSize?.width ?? photoMeta.width} × {effectiveSize?.height ?? photoMeta.height}
               </GlassBadge>
 
               {photoMeta.shootingSummary && (
@@ -546,9 +586,9 @@ export function StagePane({
           )}
         </div>
 
-        {/* 右侧：当前完整配方 + 衬底循环按钮 + 适应/100% 分段选择器 + 实体「原图」按住对比键 */}
+        {/* 右侧：裁剪模式下为复位/取消/确认；常规模式下为配方 + 衬底 + 裁剪入口 + 缩放 + 原图对比 */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {recipeSubtitle && (
+          {recipeSubtitle && !cropMode && (
             <span
               title={recipeSubtitle}
               className="mr-0.5 hidden max-w-[230px] truncate text-xs text-studio-muted lg:inline xl:max-w-[300px]"
@@ -557,7 +597,38 @@ export function StagePane({
             </span>
           )}
 
-          {hasPhoto && (
+          {hasPhoto && cropMode && (
+            <>
+              <StudioButton
+                onClick={onResetCrop}
+                disabled={!canResetCrop}
+                title={t('crop.reset_tooltip')}
+                className="h-[24px] px-2 text-xs"
+              >
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{t('crop.reset')}</span>
+              </StudioButton>
+              <StudioButton
+                variant="outline"
+                onClick={onCancelCrop}
+                title={t('crop.cancel_tooltip')}
+                className="h-[24px] px-2.5 text-xs"
+              >
+                <span>{t('crop.cancel')}</span>
+              </StudioButton>
+              <StudioButton
+                variant="outline"
+                onClick={onConfirmCrop}
+                title={t('crop.confirm_tooltip')}
+                className="h-[24px] px-2.5 text-xs font-semibold text-studio-fg"
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>{t('crop.confirm')}</span>
+              </StudioButton>
+            </>
+          )}
+
+          {hasPhoto && !cropMode && (
             <>
               <StudioButton
                 onClick={onCycleStageMat}
@@ -566,6 +637,24 @@ export function StagePane({
               >
                 <Contrast className="h-[13.5px] w-[13.5px]" strokeWidth={1.75} />
               </StudioButton>
+
+              {/* 裁剪模式入口机械键帽（C），非默认构图时亮 4.5 px 正红状态点 */}
+              <button
+                type="button"
+                onClick={onEnterCrop}
+                title={t('command.crop_tooltip')}
+                className={`inline-flex h-[24px] shrink-0 items-center gap-1 px-2 text-xs font-medium cursor-pointer select-none ${
+                  isCropped
+                    ? 'instrument-keycap-active !rounded-control text-studio-fg'
+                    : 'instrument-keycap text-studio-muted hover:text-studio-fg'
+                }`}
+              >
+                <Crop className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>{t('command.crop')}</span>
+                {isCropped && (
+                  <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                )}
+              </button>
 
               {/* 自由倍率读数（捏合 / Ctrl+滚轮缩放后） */}
               {zoomMode === 'custom' && customPct !== null && (
@@ -736,7 +825,7 @@ export function StagePane({
         <div
           ref={stageAreaRef}
           onDoubleClick={(e) => {
-            if (!hasPhoto) return;
+            if (!hasPhoto || cropMode) return;
             // 适应或缩小状态：以双击位置为锚点切到 100%；已在 100% 或放大状态：复位适应
             if (viewRef.current.mode === 'fit' || effectiveScale() < 0.98) {
               zoomToScale(1, e.clientX, e.clientY, 'settled');
@@ -745,8 +834,8 @@ export function StagePane({
             }
           }}
           onPointerDown={(e) => {
-            // 适应视口模式下照片锁定居中，仅在放大超出视口时允许左键抓手平移（与桌面 `on_mouse_down` 一致）。
-            if (!hasPhoto || e.button !== 0 || e.detail >= 2 || !canPanNow()) {
+            // 适应视口或裁剪模式下禁止抓手平移（与桌面 `on_mouse_down` 一致）。
+            if (!hasPhoto || cropMode || e.button !== 0 || e.detail >= 2 || !canPanNow()) {
               return;
             }
             const v = viewRef.current;
@@ -816,8 +905,22 @@ export function StagePane({
             }}
           />
 
+          {/* 裁剪交互覆盖层：直接叠在 WebGPU 零拷贝渲染层之上，纯 SVG 矢量交互 */}
+          {hasPhoto && cropMode && cropInfo && stageBox.w > 0 && stageBox.h > 0 && (
+            <CropOverlay
+              stageCssW={canvasCssW}
+              stageCssH={canvasCssH}
+              fitPaddingCss={FIT_MAT_PADDING_PX}
+              cropInfo={cropInfo}
+              fineGrid={cropFineGrid}
+              onDragStart={onCropDragStart}
+              onDragDelta={onCropDragDelta}
+              onDragEnd={onCropDragEnd}
+            />
+          )}
+
           {/* 对比原图时的恒定深炭 HUD 铭牌（区分瞬时按住与 Y 锁定态） */}
-          {hasPhoto && compareOriginal && (
+          {hasPhoto && !cropMode && compareOriginal && (
             <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-canvas bg-studio-hud-bg px-2 py-1 text-[11px] font-semibold text-studio-hud-fg">
               <span className="h-[5px] w-[5px] rounded-full bg-studio-accent-red" />
               <span className="font-mono-nums">

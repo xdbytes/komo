@@ -36,7 +36,7 @@ export interface ParamSpec {
   style: 'number' | 'grade';
 }
 
-/** 引擎 `edit::param` 的全部元规格（编辑状态第 10 版）。 */
+/** 引擎 `edit::param` 的全部元规格（编辑状态第 13 版）。 */
 export interface ParamSpecs {
   negativeExposure: ParamSpec;
   /** 色温、色调。 */
@@ -50,6 +50,7 @@ export interface ParamSpecs {
   filter: ParamSpec;
   grade: ParamSpec;
   borderWidth: ParamSpec;
+  straighten: ParamSpec;
 }
 
 export interface StockTile {
@@ -112,7 +113,64 @@ export interface ToneCurve {
   b: CurvePoint[];
 }
 
-/** 编辑状态第 12 版（`komo_core::edit::EditState`）。 */
+/** 裁剪交互手柄（与 `komo_core::composition::CropHandle` 对齐）。 */
+export type CropHandle =
+  | 'move'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'top_left'
+  | 'top_right'
+  | 'bottom_left'
+  | 'bottom_right';
+
+/** 宽高比预设标识（与 `komo_core::composition::AspectPreset::id` 对齐）。 */
+export type AspectPresetId = 'free' | 'original' | '1:1' | '3:2' | '4:3' | '4:5' | '16:9' | '65:24';
+
+/** `[composition]`：无损单张构图参数（编辑状态第 13 版，D-46）。 */
+export interface Composition {
+  /** 原片归一化裁剪窗口 `[left, top, right, bottom]`。 */
+  crop: [number, number, number, number];
+  /** 可选锁定宽高比 `[width, height]`（省略/未定义表示自由比例）。 */
+  aspect?: [number, number] | null;
+  /** 顺时针 90° 旋转次数 `0..=3`。 */
+  quarter_turns: number;
+  /** 水平镜像。 */
+  mirror_x: boolean;
+  /** 水平校正角度（度，`[-45, +45]`）。 */
+  straighten_degrees: number;
+}
+
+/** 引擎计算的构图舞台几何与有效尺寸只读信息。 */
+export interface CropInfo {
+  effectiveWidth: number;
+  effectiveHeight: number;
+  stageCanvasWidth: number;
+  stageCanvasHeight: number;
+  cropRect: [number, number, number, number];
+  activePreset: AspectPresetId | null;
+  isDefault: boolean;
+  canFlipOrientation: boolean;
+  isLandscape: boolean;
+  isPortrait: boolean;
+}
+
+/** 单次原子构图操作结果（`Composition` + 舞台几何）。 */
+export interface CropOpResult {
+  composition: Composition;
+  info: CropInfo;
+}
+
+/** 引擎计算的构图后有效尺寸与含边框输出画布尺寸。 */
+export interface EffectiveCanvasSize {
+  effectiveWidth: number;
+  effectiveHeight: number;
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+/** 编辑状态第 13 版（`komo_core::edit::EditState`）。 */
 export interface EditState {
   film: {
     stock: string;
@@ -151,6 +209,7 @@ export interface EditState {
     paper_tone: PaperBorderTone;
     inner_black: boolean;
   };
+  composition: Composition;
 }
 
 export interface HistorySnapshot {
@@ -315,6 +374,42 @@ export interface RenderTransport {
   parseToml(text: string): Promise<TomlParseOutcome>;
   stateToToml(state: EditState): Promise<string>;
   validateState(state: EditState): Promise<EditState>;
+  stripStateForStyleCopy(state: EditState): Promise<EditState>;
+  applyStyle(current: EditState, style: EditState): Promise<EditState>;
+  setCropMode(active: boolean): void;
+  cropInfo(sourceW: number, sourceH: number, comp: Composition): Promise<CropInfo>;
+  cropApplyDrag(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    handle: CropHandle,
+    du: number,
+    dv: number,
+  ): Promise<CropOpResult>;
+  cropSetAspect(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    preset: AspectPresetId,
+  ): Promise<CropOpResult>;
+  cropSetOrientation(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    wantLandscape: boolean,
+  ): Promise<CropOpResult>;
+  cropRotate(
+    sourceW: number,
+    sourceH: number,
+    comp: Composition,
+    clockwise: boolean,
+  ): Promise<CropOpResult>;
+  cropToggleMirror(sourceW: number, sourceH: number, comp: Composition): Promise<CropOpResult>;
+  effectiveCanvasSize(
+    sourceW: number,
+    sourceH: number,
+    state: EditState,
+  ): Promise<EffectiveCanvasSize>;
   /** 画面外观片舱衬底色（显示编码值 0..1）与「适应」装裱留白（画布物理像素）。 */
   setStageBackdrop(r: number, g: number, b: number, fitPadding: number): void;
   /** `scale` 为屏幕物理像素 / 源图像素，只在 `custom` 下使用；平移为照片中心相对画布中心的物理像素偏移。 */

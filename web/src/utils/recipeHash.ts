@@ -3,8 +3,47 @@
  */
 
 import { CATALOG_BY_ID } from '../data/catalog.generated';
-import type { EditState } from '../engine/types';
+import type { Composition, EditState } from '../engine/types';
 import { cloneToneCurve, createDefaultToneCurve } from './toneCurve';
+
+export const DEFAULT_COMPOSITION: Composition = {
+  crop: [0, 0, 1, 1],
+  quarter_turns: 0,
+  mirror_x: false,
+  straighten_degrees: 0,
+};
+
+export function cloneComposition(c?: Composition | null): Composition {
+  if (!c) {
+    return {
+      crop: [0, 0, 1, 1],
+      quarter_turns: 0,
+      mirror_x: false,
+      straighten_degrees: 0,
+    };
+  }
+  return {
+    crop: [c.crop[0], c.crop[1], c.crop[2], c.crop[3]],
+    ...(c.aspect ? { aspect: [c.aspect[0], c.aspect[1]] as [number, number] } : {}),
+    quarter_turns: c.quarter_turns,
+    mirror_x: c.mirror_x,
+    straighten_degrees: c.straighten_degrees,
+  };
+}
+
+export function isDefaultComposition(c?: Composition | null): boolean {
+  if (!c) return true;
+  return (
+    c.crop[0] === 0 &&
+    c.crop[1] === 0 &&
+    c.crop[2] === 1 &&
+    c.crop[3] === 1 &&
+    !c.mirror_x &&
+    c.quarter_turns === 0 &&
+    c.straighten_degrees === 0 &&
+    !c.aspect
+  );
+}
 
 export const DEFAULT_EDIT_STATE: EditState = {
   film: {
@@ -42,6 +81,7 @@ export const DEFAULT_EDIT_STATE: EditState = {
     paper_tone: 'warm_white',
     inner_black: true,
   },
+  composition: cloneComposition(),
 };
 
 export function cloneDefaultEditState(): EditState {
@@ -51,6 +91,7 @@ export function cloneDefaultEditState(): EditState {
     curve: cloneToneCurve(DEFAULT_EDIT_STATE.curve),
     print: { ...DEFAULT_EDIT_STATE.print },
     border: { ...DEFAULT_EDIT_STATE.border },
+    composition: cloneComposition(),
   };
 }
 

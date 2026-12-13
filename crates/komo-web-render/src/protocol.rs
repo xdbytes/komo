@@ -6,6 +6,8 @@
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
+use komo_core::border;
+use komo_core::composition::{AspectPreset, Composition, CropHandle};
 use komo_core::edit::{
     self, BORDER_WIDTH, COLOR_DEPTH, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, GRAIN,
     HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, STRAIGHTEN, TONE, WB,
@@ -13,6 +15,7 @@ use komo_core::edit::{
 use komo_core::film::{DirectScanProfile, FilmLibrary, StockKind};
 use komo_core::histogram::HistogramData;
 use komo_core::input_transform::CameraColor;
+use komo_core::pipeline::Size;
 use komo_photo::{ColorSource, ExifData, PixelFormat};
 use serde::{Deserialize, Serialize};
 
@@ -313,6 +316,177 @@ impl From<HistogramData> for HistogramDto {
     }
 }
 
+/// 构图模式舞台与尺寸只读快照（100% 源自共享 `komo_core::composition`，前端零重复几何计算）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CropInfoDto {
+    pub effective_width: u32,
+    pub effective_height: u32,
+    pub stage_canvas_width: u32,
+    pub stage_canvas_height: u32,
+    pub crop_rect: [f64; 4],
+    pub active_preset: Option<String>,
+    pub is_default: bool,
+    pub can_flip_orientation: bool,
+    pub is_landscape: bool,
+    pub is_portrait: bool,
+}
+
+/// 原子构图操作结果：单次往返同时给出新 `Composition` 与最新舞台几何。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CropOpResultDto {
+    pub composition: Composition,
+    pub info: CropInfoDto,
+}
+
+/// 构图后有效画面尺寸与含边框输出画布尺寸（与引擎 `Scheduler::canvas_layout` 一致）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectiveCanvasSizeDto {
+    pub effective_width: u32,
+    pub effective_height: u32,
+    pub canvas_width: u32,
+    pub canvas_height: u32,
+}
+
+pub fn build_crop_info(source: Size, comp: Composition) -> CropInfoDto {
+    let stage = comp.crop_stage_layout(source);
+    let eff = stage.image_size;
+    let active_preset = AspectPreset::detect(comp.aspect, source).map(|p| p.id().to_string());
+    let (is_square, is_landscape, is_portrait) = match comp.aspect {
+        Some(a) => (a.width == a.height, a.width > a.height, a.height > a.width),
+        None => (
+            eff.width == eff.height,
+            eff.width > eff.height,
+            eff.height > eff.width,
+        ),
+    };
+    CropInfoDto {
+        effective_width: eff.width,
+        effective_height: eff.height,
+        stage_canvas_width: stage.canvas_size.width,
+        stage_canvas_height: stage.canvas_size.height,
+        crop_rect: stage.crop_rect,
+        active_preset,
+        is_default: comp.is_default(),
+        can_flip_orientation: !is_square,
+        is_landscape,
+        is_portrait,
+    }
+}
+
+pub fn parse_crop_handle(handle: &str) -> Option<CropHandle> {
+    match handle {
+        "move" => Some(CropHandle::Move),
+        "top" => Some(CropHandle::Top),
+        "bottom" => Some(CropHandle::Bottom),
+        "left" => Some(CropHandle::Left),
+        "right" => Some(CropHandle::Right),
+        "top_left" => Some(CropHandle::TopLeft),
+        "top_right" => Some(CropHandle::TopRight),
+        "bottom_left" => Some(CropHandle::BottomLeft),
+        "bottom_right" => Some(CropHandle::BottomRight),
+        _ => None,
+    }
+}
+
+pub fn parse_aspect_preset(id: &str) -> Option<AspectPreset> {
+    match id {
+        "free" => Some(AspectPreset::Free),
+        "original" => Some(AspectPreset::Original),
+        "1:1" => Some(AspectPreset::Ratio1x1),
+        "3:2" => Some(AspectPreset::Ratio3x2),
+        "4:3" => Some(AspectPreset::Ratio4x3),
+        "4:5" => Some(AspectPreset::Ratio4x5),
+        "16:9" => Some(AspectPreset::Ratio16x9),
+        "65:24" => Some(AspectPreset::Ratio65x24),
+        _ => None,
+    }
+}
+
+pub fn apply_crop_drag(
+    source: Size,
+    comp: Composition,
+    handle: CropHandle,
+    du: f64,
+    dv: f64,
+) -> CropOpResultDto {
+    let next = comp.apply_stage_drag(source, handle, [du, dv]);
+    CropOpResultDto {
+        composition: next,
+        info: build_crop_info(source, next),
+    }
+}
+
+pub fn apply_crop_aspect(source: Size, comp: Composition, preset: AspectPreset) -> CropOpResultDto {
+    let ori = comp.oriented_source_size(source);
+    let eff = comp.effective_size(source);
+    let portrait = match preset {
+        AspectPreset::Original => ori.height > ori.width,
+        AspectPreset::Ratio4x5 => true,
+        _ => eff.height > eff.width,
+    };
+    let ratio = preset.ratio_for(ori, portrait);
+    let next = comp.with_aspect(source, ratio);
+    CropOpResultDto {
+        composition: next,
+        info: build_crop_info(source, next),
+    }
+}
+
+pub fn apply_crop_orientation(
+    source: Size,
+    comp: Composition,
+    want_landscape: bool,
+) -> CropOpResultDto {
+    let eff = comp.effective_size(source);
+    let (is_square, is_landscape) = match comp.aspect {
+        Some(a) => (a.width == a.height, a.width > a.height),
+        None => (eff.width == eff.height, eff.width > eff.height),
+    };
+    let next = if is_square || is_landscape == want_landscape {
+        comp
+    } else {
+        comp.toggle_orientation(source)
+    };
+    CropOpResultDto {
+        composition: next,
+        info: build_crop_info(source, next),
+    }
+}
+
+pub fn apply_crop_rotate(source: Size, mut comp: Composition, clockwise: bool) -> CropOpResultDto {
+    if clockwise {
+        comp.rotate_clockwise();
+    } else {
+        comp.rotate_counterclockwise();
+    }
+    CropOpResultDto {
+        composition: comp,
+        info: build_crop_info(source, comp),
+    }
+}
+
+pub fn apply_crop_mirror(source: Size, mut comp: Composition) -> CropOpResultDto {
+    comp.flip_horizontal();
+    CropOpResultDto {
+        composition: comp,
+        info: build_crop_info(source, comp),
+    }
+}
+
+pub fn effective_canvas_size(source: Size, state: &EditState) -> EffectiveCanvasSizeDto {
+    let effective = state.composition.effective_size(source);
+    let canvas = border::compute_layout(effective, &state.border).canvas_size;
+    EffectiveCanvasSizeDto {
+        effective_width: effective.width,
+        effective_height: effective.height,
+        canvas_width: canvas.width,
+        canvas_height: canvas.height,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ParamSpecsDto, is_raw_candidate};
@@ -373,5 +547,50 @@ mod tests {
         assert!(parsed.ok);
         assert_eq!(parsed.format_version, Some(super::FORMAT_VERSION));
         assert_eq!(parsed.migrated, Some(false));
+    }
+
+    #[test]
+    fn crop_protocol_helpers_agree_with_core_composition() {
+        use komo_core::composition::{AspectPreset, Composition, CropHandle};
+        use komo_core::edit::{BorderStyle, EditState};
+        use komo_core::pipeline::Size;
+
+        let src = Size::new(6000, 4000);
+        let init = super::build_crop_info(src, Composition::default());
+        assert!(init.is_default);
+        assert_eq!((init.effective_width, init.effective_height), (6000, 4000));
+        assert_eq!(init.active_preset.as_deref(), Some("free"));
+
+        let r16 = super::apply_crop_aspect(src, Composition::default(), AspectPreset::Ratio16x9);
+        assert_eq!(r16.info.active_preset.as_deref(), Some("16:9"));
+        assert!(r16.info.is_landscape);
+        assert!(r16.info.can_flip_orientation);
+
+        let flipped = super::apply_crop_orientation(src, r16.composition, false);
+        assert!(flipped.info.is_portrait);
+        assert!(flipped.info.effective_height > flipped.info.effective_width);
+
+        let rotated = super::apply_crop_rotate(src, flipped.composition, true);
+        assert_eq!(rotated.composition.quarter_turns, 1);
+
+        let mirrored = super::apply_crop_mirror(src, rotated.composition);
+        assert!(mirrored.composition.mirror_x);
+
+        let dragged =
+            super::apply_crop_drag(src, mirrored.composition, CropHandle::Move, 0.05, 0.0);
+        assert_eq!(dragged.info.effective_width, mirrored.info.effective_width);
+
+        let st = EditState {
+            composition: dragged.composition,
+            border: komo_core::edit::Border {
+                style: BorderStyle::Paper,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let dims = super::effective_canvas_size(src, &st);
+        assert_eq!(dims.effective_width, dragged.info.effective_width);
+        assert!(dims.canvas_width > dims.effective_width);
+        assert!(dims.canvas_height > dims.effective_height);
     }
 }
