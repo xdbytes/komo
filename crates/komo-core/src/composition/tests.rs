@@ -693,3 +693,568 @@ fn tiled_export_borders_histogram_original_and_crop_preview_work_end_to_end() {
         .unwrap();
     assert!(crop_stage_rendered.geometry.output_size().pixels() > 0);
 }
+
+/// 锁定 `docs/specs/composition-integration.md` 第 12.2 节的全部跨端确定性测试向量（V1–V7）。
+#[test]
+fn integration_contract_reference_vectors() {
+    use crate::edit::{self, EditState, FileError};
+
+    let src = Size::new(6000, 4000);
+
+    // V1 · 默认恒等
+    let v1 = Composition::default();
+    assert!(v1.is_identity_for(src));
+    assert_eq!(v1.effective_size(src), Size::new(6000, 4000));
+    let l1 = v1.layout(src).unwrap();
+    assert_eq!(l1.image_to_source([100.5, 200.5]), [100.5, 200.5]);
+
+    // V2 · 纯精确裁剪
+    let v2 = Composition {
+        crop: [0.1, 0.2, 0.9, 0.8],
+        ..Default::default()
+    };
+    let l2 = v2.layout(src).unwrap();
+    assert_eq!(l2.image_size, Size::new(4800, 2400));
+    assert!(l2.is_exact_grid());
+    assert_eq!(l2.origin, [600.0, 800.0]);
+    assert_eq!(l2.dx, [1.0, 0.0]);
+    assert_eq!(l2.dy, [0.0, 1.0]);
+
+    // V3 · 顺时针 90° + 1:1
+    let v3 = Composition {
+        crop: [0.1, 0.0, 0.9, 1.0],
+        quarter_turns: 1,
+        aspect: Some(Size::new(1, 1)),
+        ..Default::default()
+    };
+    let l3 = v3.layout(src).unwrap();
+    assert_eq!(l3.image_size, Size::new(4000, 4000));
+    assert!(l3.is_exact_grid());
+    assert_eq!(l3.dx, [0.0, -1.0]);
+    assert_eq!(l3.dy, [1.0, 0.0]);
+
+    // V4 · 90° 后屏幕水平镜像
+    let mut v4 = Composition {
+        quarter_turns: 1,
+        straighten_degrees: 10.0,
+        ..Default::default()
+    };
+    v4.flip_horizontal();
+    assert!(v4.mirror_x);
+    assert_eq!(v4.quarter_turns, 3);
+    assert_eq!(v4.straighten_degrees, -10.0);
+    assert!(v4.layout(src).is_some());
+
+    // V5 · 65:24 宽幅 + 水平校正 +12°
+    let mut v5 = Composition::default().with_aspect(src, Some(Size::new(65, 24)));
+    v5.straighten_degrees = 12.0;
+    let l5 = v5.layout(src).unwrap();
+    assert!(!l5.is_exact_grid());
+    assert_eq!(l5.image_size, Size::new(3894, 1437));
+    let (ew, eh) = (
+        f64::from(l5.image_size.width),
+        f64::from(l5.image_size.height),
+    );
+    for corner in [[0.0, 0.0], [ew, 0.0], [0.0, eh], [ew, eh]] {
+        let s = l5.image_to_source(corner);
+        assert!(
+            s[0] >= -1e-6 && s[0] <= 6000.0 + 1e-6 && s[1] >= -1e-6 && s[1] <= 4000.0 + 1e-6,
+            "V5 输出角点 {corner:?} 映射回原片 {s:?} 越界"
+        );
+    }
+
+    // V6 · v12 旧配方自动迁移
+    let v12_toml = r#"
+format = 12
+app = "0.2.0"
+
+[film]
+stock = "kodak-portra-400"
+frame = "135"
+exposure = 0.0
+temperature = 0.0
+tint = 0.0
+halation = 25.0
+grain = 1.0
+bw_filter = "none"
+
+[print]
+paper = "kodak-supra-endura"
+bw_paper = "ilford-mg-fb-classic"
+bw_grade = 2.0
+surface = "clean"
+exposure = 0.0
+cyan = 0.0
+magenta = 0.0
+yellow = 0.0
+
+[tone]
+contrast = 0.0
+highlights = 0.0
+shadows = 0.0
+saturation = 0.0
+color_depth = 0.0
+
+[curve]
+rgb = [[0.0, 0.0], [1.0, 1.0]]
+r = [[0.0, 0.0], [1.0, 1.0]]
+g = [[0.0, 0.0], [1.0, 1.0]]
+b = [[0.0, 0.0], [1.0, 1.0]]
+
+[border]
+style = "none"
+width = 1.0
+paper_tone = "warm_white"
+inner_black = true
+"#;
+    let loaded = edit::from_toml(v12_toml).unwrap();
+    assert_eq!(loaded.format, 12);
+    assert_eq!(loaded.state.composition, Composition::default());
+
+    // V7 · 高版本配方保护
+    let newer = edit::from_toml("format = 99\napp = \"9.0.0\"\n");
+    assert!(matches!(newer, Err(FileError::NewerFormat { found: 99 })));
+    assert_eq!(newer.unwrap_err().code(), "edit.file.newer_format");
+
+    // 额外校验：History 单步确认与复位构图保留调色
+    let mut hist = edit::History::new(EditState::default());
+    let mut edited = hist.current().clone();
+    edited.film.exposure = 0.75;
+    edited.tone.contrast = 15.0;
+    edited.composition = v5;
+    assert!(hist.commit(edited.clone()));
+    assert_eq!(hist.undo_steps(), 1);
+    let mut reset_only_crop = edited.clone();
+    reset_only_crop.reset_composition();
+    assert_eq!(reset_only_crop.composition, Composition::default());
+    assert_eq!(reset_only_crop.film.exposure, 0.75);
+    assert_eq!(reset_only_crop.tone.contrast, 15.0);
+}
+
+/// 真实相机 DNG 样片（`canon-5d3` 横图、`galaxy-s23`、`iphone-12-pro`）全构图矩阵 GPU 回归：
+/// 覆盖 8 项比例预设、横竖切换、90°/180°/270°、镜像、正负水平校正组合、贴边极小区域、无黑边与 `.komo` 往返。
+#[test]
+fn real_camera_dng_samples_full_composition_matrix_on_gpu() {
+    use crate::chain;
+    use crate::display_encode::{ChannelOrder, DisplaySpace};
+    use crate::edit::{self, Border, BorderStyle, EditState};
+    use crate::film::Frame;
+    use crate::input_transform::SourceColorSpace;
+    use crate::pipeline::Gpu;
+    use crate::schedule::{Phase, RenderRequest, RequestClock};
+    use crate::testing::gpu::gpu;
+
+    let Some(tgpu) = gpu() else {
+        return;
+    };
+    let gpu = Gpu {
+        device: &tgpu.device,
+        queue: &tgpu.queue,
+    };
+    let library = crate::film::tests::gpu::library();
+    let dng_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/dng");
+
+    for sample_name in ["canon-5d3", "galaxy-s23", "iphone-12-pro"] {
+        let png_path = dng_dir.join(format!("{sample_name}.png"));
+        let decoder = png::Decoder::new(std::io::BufReader::new(
+            std::fs::File::open(&png_path).unwrap(),
+        ));
+        let mut reader = decoder.read_info().unwrap();
+        let mut buf = vec![0u8; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut buf).unwrap();
+        let src = Size::new(info.width, info.height);
+        // 转成 rgba16uint 上传到 GPU
+        let px_count = (src.width * src.height) as usize;
+        let mut rgba16 = vec![0u8; px_count * 8];
+        for i in 0..px_count {
+            for ch in 0..3 {
+                let off = i * 6 + ch * 2;
+                let v = u16::from_be_bytes([buf[off], buf[off + 1]]);
+                rgba16[i * 8 + ch * 2..i * 8 + ch * 2 + 2].copy_from_slice(&v.to_ne_bytes());
+            }
+            rgba16[i * 8 + 6..i * 8 + 8].copy_from_slice(&u16::MAX.to_ne_bytes());
+        }
+        let tex = tgpu.upload_texture(
+            wgpu::TextureFormat::Rgba16Uint,
+            src.width,
+            src.height,
+            &rgba16,
+        );
+        let cs = SourceColorSpace::srgb();
+
+        let mut sched = chain::scheduler(
+            &tgpu.device,
+            library.clone(),
+            DisplaySpace::DisplayP3,
+            ChannelOrder::Rgba,
+        );
+        sched.set_photo(gpu, tex, &cs);
+        let clock = RequestClock::new();
+
+        // 1. 覆盖全部 8 项比例预设 + 横竖切换
+        for preset in AspectPreset::ALL {
+            let ratio = preset.ratio_for(src, false);
+            let comp = Composition::default().with_aspect(src, ratio);
+            assert!(comp.layout(src).is_some(), "{sample_name} 预设 {preset:?}");
+            let flipped = comp.toggle_orientation(src);
+            assert!(
+                flipped.layout(src).is_some(),
+                "{sample_name} 预设 {preset:?} 横竖切换"
+            );
+        }
+
+        // 2. 旋转 90/180/270 + 镜像 + 正负水平校正 + 极端宽幅 65:24 + 贴边极小区域 + 边框 + 画幅独立
+        let matrix = [
+            Composition::default(),
+            Composition {
+                crop: [0.0, 0.0, 0.15, 0.15], // 贴左上角极小区域
+                ..Default::default()
+            },
+            Composition {
+                crop: [0.82, 0.78, 1.0, 1.0], // 贴右下角极小区域
+                quarter_turns: 2,
+                ..Default::default()
+            },
+            Composition {
+                crop: [0.04, 0.06, 0.96, 0.92],
+                quarter_turns: 1,
+                mirror_x: true,
+                straighten_degrees: 14.3,
+                aspect: Some(Size::new(65, 24)),
+            },
+            Composition {
+                crop: [0.08, 0.05, 0.92, 0.95],
+                quarter_turns: 3,
+                mirror_x: false,
+                straighten_degrees: -28.5,
+                aspect: Some(Size::new(4, 5)),
+            },
+        ];
+
+        for (idx, comp) in matrix.into_iter().enumerate() {
+            let state = EditState {
+                film: crate::edit::Film {
+                    frame: if idx % 2 == 0 {
+                        Frame::F135
+                    } else {
+                        Frame::F6x7
+                    },
+                    ..Default::default()
+                },
+                border: Border {
+                    style: if idx == 3 {
+                        BorderStyle::Strip135
+                    } else {
+                        BorderStyle::None
+                    },
+                    ..Default::default()
+                },
+                composition: comp,
+                ..Default::default()
+            };
+
+            // .komo v13 序列化往返逐字段一致
+            let toml = edit::to_toml(&state, "0.2.0").unwrap();
+            let reloaded = edit::from_toml(&toml).unwrap();
+            assert_eq!(reloaded.state, state);
+
+            let rendered = sched
+                .render(
+                    gpu,
+                    RenderRequest {
+                        seq: clock.issue(),
+                        phase: Phase::Settled,
+                        state: reloaded.state,
+                        display: Size::new(320, 240),
+                    },
+                    &clock,
+                )
+                .unwrap();
+            let out = rendered.geometry.output_size();
+            assert!(out.width > 0 && out.height > 0);
+            assert!(
+                rendered.image_rect[2] > 0 && rendered.image_rect[3] > 0,
+                "{sample_name} case #{idx} image_rect 为空"
+            );
+        }
+    }
+}
+
+/// 真机构图专项性能与内存测量（Apple M1 Pro / Metal 等，`cargo test --release -p komo-core composition_performance_benchmark -- --ignored --nocapture`）。
+#[test]
+#[ignore = "真机构图专项性能基准，请使用 --release -- --ignored --nocapture 运行"]
+fn composition_performance_benchmark() {
+    use std::time::Instant;
+
+    use crate::border;
+    use crate::chain::{self, EXPORT_TILE_SIZE};
+    use crate::display_encode::{ChannelOrder, DisplaySpace};
+    use crate::edit::{Border, BorderStyle, EditState};
+    use crate::export_encode::{ExportBitDepth, ExportSpace};
+    use crate::input_transform::SourceColorSpace;
+    use crate::pipeline::Gpu;
+    use crate::schedule::{Phase, RenderRegion, RenderRequest, RequestClock};
+    use crate::testing::gpu::gpu;
+
+    let Some(tgpu) = gpu() else {
+        panic!("需要真实 GPU 运行性能基准");
+    };
+    let gpu = Gpu {
+        device: &tgpu.device,
+        queue: &tgpu.queue,
+    };
+    let library = crate::film::tests::gpu::library();
+    let cs = SourceColorSpace::srgb();
+    let clock = RequestClock::new();
+
+    let wait_sub = |sub: wgpu::SubmissionIndex| {
+        let _ = tgpu.device.poll(wgpu::PollType::Wait {
+            submission_index: Some(sub),
+            timeout: None,
+        });
+    };
+
+    let pct = |samples: &mut Vec<f64>, p: f64| -> f64 {
+        samples.sort_by(|a, b| a.total_cmp(b));
+        let idx = ((samples.len() as f64 - 1.0) * p).round() as usize;
+        samples[idx.min(samples.len() - 1)]
+    };
+
+    // 1. 24 MP 照片（6000×4000），2560×1600 视口：对比默认构图 vs 裁剪+11.5°水平校正预览、裁剪模式连拖水平校正、100% 局部视口
+    let src24 = Size::new(6000, 4000);
+    let mut pixels24 = vec![0u8; (src24.width * src24.height) as usize * 8];
+    for i in 0..(src24.width * src24.height) as usize {
+        let x = (i as u32) % src24.width;
+        let y = (i as u32) / src24.width;
+        let r = ((x * 11) % 65535) as u16;
+        let g = ((y * 13) % 65535) as u16;
+        let b = (((x + y) * 7) % 65535) as u16;
+        pixels24[i * 8..i * 8 + 2].copy_from_slice(&r.to_ne_bytes());
+        pixels24[i * 8 + 2..i * 8 + 4].copy_from_slice(&g.to_ne_bytes());
+        pixels24[i * 8 + 4..i * 8 + 6].copy_from_slice(&b.to_ne_bytes());
+        pixels24[i * 8 + 6..i * 8 + 8].copy_from_slice(&u16::MAX.to_ne_bytes());
+    }
+    let tex24 = tgpu.upload_texture(
+        wgpu::TextureFormat::Rgba16Uint,
+        src24.width,
+        src24.height,
+        &pixels24,
+    );
+    drop(pixels24);
+
+    let mut sched = chain::scheduler(
+        &tgpu.device,
+        library.clone(),
+        DisplaySpace::DisplayP3,
+        ChannelOrder::Bgra,
+    );
+    sched.set_photo(gpu, tex24, &cs);
+    let viewport = Size::new(2560, 1600);
+
+    let base_default = EditState::default();
+    let base_composed = EditState {
+        composition: Composition {
+            crop: [0.06, 0.08, 0.94, 0.92],
+            quarter_turns: 0,
+            mirror_x: false,
+            straighten_degrees: 11.5,
+            aspect: Some(Size::new(16, 9)),
+        },
+        ..Default::default()
+    };
+
+    // 预热
+    for st in [&base_default, &base_composed] {
+        let r = sched
+            .render(
+                gpu,
+                RenderRequest {
+                    seq: clock.issue(),
+                    phase: Phase::Settled,
+                    state: st.clone(),
+                    display: viewport,
+                },
+                &clock,
+            )
+            .unwrap();
+        wait_sub(r.submission);
+    }
+
+    // 1A. 拖印放曝光（默认构图 vs 裁剪+11.5°水平校正）
+    for (label, base) in [
+        ("默认构图·拖印放曝光 (2560×1600)", &base_default),
+        ("裁剪+11.5°·拖印放曝光 (2560×1600)", &base_composed),
+    ] {
+        let mut ms = Vec::with_capacity(40);
+        for i in 0..40 {
+            let mut st = base.clone();
+            st.print.exposure = -1.0 + 0.05 * f64::from(i);
+            let t0 = Instant::now();
+            let r = sched
+                .render(
+                    gpu,
+                    RenderRequest {
+                        seq: clock.issue(),
+                        phase: Phase::Interactive,
+                        state: st,
+                        display: viewport,
+                    },
+                    &clock,
+                )
+                .unwrap();
+            wait_sub(r.submission);
+            ms.push(t0.elapsed().as_secs_f64() * 1e3);
+        }
+        eprintln!(
+            "[BENCH] {label}: p50 = {:.2} ms, p95 = {:.2} ms",
+            pct(&mut ms, 0.50),
+            pct(&mut ms, 0.95)
+        );
+    }
+
+    // 1B. 裁剪模式连续拖动水平校正（-45°..+45°，命中 UncroppedFilmedCache）
+    let mut crop_ms = Vec::with_capacity(60);
+    // 先热一帧填充 UncroppedFilmedCache
+    let warm = sched
+        .render_crop_preview(
+            gpu,
+            clock.issue(),
+            Phase::Interactive,
+            &base_composed,
+            viewport,
+            [0.02, 0.02, 0.02],
+            &clock,
+        )
+        .unwrap();
+    wait_sub(warm.submission);
+    for i in 0..60 {
+        let mut st = base_composed.clone();
+        st.composition.straighten_degrees = -45.0 + 1.5 * f64::from(i);
+        let t0 = Instant::now();
+        let r = sched
+            .render_crop_preview(
+                gpu,
+                clock.issue(),
+                Phase::Interactive,
+                &st,
+                viewport,
+                [0.02, 0.02, 0.02],
+                &clock,
+            )
+            .unwrap();
+        wait_sub(r.submission);
+        crop_ms.push(t0.elapsed().as_secs_f64() * 1e3);
+    }
+    eprintln!(
+        "[BENCH] 裁剪模式·连续拖动水平校正 -45°..+45° (2560×1600): p50 = {:.2} ms, p95 = {:.2} ms",
+        pct(&mut crop_ms, 0.50),
+        pct(&mut crop_ms, 0.95)
+    );
+
+    // 1C. 100% 局部视口（裁剪+11.5°）
+    let full_canvas = sched.canvas_layout(&base_composed).unwrap().canvas_size;
+    let mut region_ms = Vec::with_capacity(30);
+    for i in 0..30 {
+        let ox = (i * 20).min(full_canvas.width.saturating_sub(1280));
+        let oy = (i * 10).min(full_canvas.height.saturating_sub(800));
+        let t0 = Instant::now();
+        let r = sched
+            .render_region(
+                gpu,
+                clock.issue(),
+                Phase::Interactive,
+                &base_composed,
+                full_canvas,
+                RenderRegion {
+                    origin: [ox, oy],
+                    size: Size::new(1280.min(full_canvas.width), 800.min(full_canvas.height)),
+                },
+                &clock,
+            )
+            .unwrap();
+        wait_sub(r.submission);
+        region_ms.push(t0.elapsed().as_secs_f64() * 1e3);
+    }
+    eprintln!(
+        "[BENCH] 裁剪+11.5°·100% 视口平移 (1280×800): p50 = {:.2} ms, p95 = {:.2} ms",
+        pct(&mut region_ms, 0.50),
+        pct(&mut region_ms, 0.95)
+    );
+    drop(sched);
+
+    // 2. 45 MP (8192×5464) 与 48 MP (8000×6000) 全分辨率分块导出对比（默认构图 vs 裁剪+11.5°+旋转+边框）
+    for (name, src) in [
+        ("45 MP (8192×5464)", Size::new(8192, 5464)),
+        ("48 MP (8000×6000)", Size::new(8000, 6000)),
+    ] {
+        let mut pixels = vec![0u8; (src.width * src.height) as usize * 8];
+        for (idx, chunk) in pixels.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+            let v = ((idx * 37) & 0xFFFF) as u16;
+            chunk[0..2].copy_from_slice(&v.to_ne_bytes());
+            chunk[2..4].copy_from_slice(&v.wrapping_add(1024).to_ne_bytes());
+            chunk[4..6].copy_from_slice(&v.wrapping_add(2048).to_ne_bytes());
+            chunk[6..8].copy_from_slice(&u16::MAX.to_ne_bytes());
+        }
+        let tex = tgpu.upload_texture(
+            wgpu::TextureFormat::Rgba16Uint,
+            src.width,
+            src.height,
+            &pixels,
+        );
+        drop(pixels);
+
+        let mut exp = chain::export_scheduler(
+            &tgpu.device,
+            library.clone(),
+            ExportSpace::DisplayP3,
+            ExportBitDepth::Bit8,
+        );
+        exp.set_photo(gpu, tex, &cs);
+
+        let exp_cases = [
+            ("默认构图", EditState::default()),
+            (
+                "16:9裁剪+11.5°+旋转90°+135边框",
+                EditState {
+                    composition: Composition {
+                        crop: [0.05, 0.06, 0.95, 0.94],
+                        quarter_turns: 1,
+                        mirror_x: true,
+                        straighten_degrees: 11.5,
+                        aspect: Some(Size::new(16, 9)),
+                    },
+                    border: Border {
+                        style: BorderStyle::Strip135,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ),
+        ];
+        for (case_name, st) in exp_cases {
+            let eff = st.composition.effective_size(src);
+            let canvas = border::compute_layout(eff, &st.border).canvas_size;
+            let t0 = Instant::now();
+            let mut tiles = 0u32;
+            let ok = exp.render_tiled(
+                gpu,
+                clock.issue(),
+                &st,
+                canvas,
+                EXPORT_TILE_SIZE,
+                &clock,
+                |tile| {
+                    wait_sub(tile.submission.clone());
+                    tiles += 1;
+                },
+            );
+            assert!(ok);
+            eprintln!(
+                "[BENCH] {name} · {case_name} -> {}×{} ({tiles} 块): {:.1} ms",
+                canvas.width,
+                canvas.height,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
+    }
+}

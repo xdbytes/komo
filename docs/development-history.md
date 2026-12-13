@@ -144,11 +144,19 @@ flowchart LR
   - 引擎 `komo-core::film::curve` 实现 `RGB` 主曲线 + `R / G / B` 分通道 Fritsch–Carlson 单调三次样条，在精确 sRGB 感知域烘焙 1024 点合并 1D LUT 接入 `PrintStage` 末尾（100% 命中 `NegativeStage` 缓存、恒等完全旁路、黑白负片仅走 `RGB` 主曲线并保留 `R/G/B` 原值），规格落盘 `docs/specs/film-model.md` §27.4；
   - 桌面端（`ToneCurvePanel`）与 Web 端（`ToneCurvePanel.tsx`）同步上线独立可折叠「曲线」分组（位于「影调与色彩」与「边框」之间），含 7 语词条、实时直方图背景、非恒等通道虚影、单通道/整节复位、单击加点拖动、内点双击/右键/拖出画布删除与 0–255 实时坐标读数。
 
+### 阶段十：`EDIT-01` 无损裁剪与单张构图（2026-12-13，D-46，`EditState format = 13`）
+- **共享引擎后置线性 Rec.2020 构图管线（`komo-core::composition` v1 + `Scheduler`）**：
+  - 遵循 D-46，在 `PrintStage` 之后、`BorderComposer` / `DisplayEncoder` / `ExportEncoder` 之前的线性 Rec.2020 空间接入 `CompositionComposer`：纯裁剪 / 90° 旋转 / 水平镜像走零插值精确整数 `textureLoad` 路径（与未裁对应子区域逐位一致 `0.00e0`）；±45° 水平校正走可分离 6×6 Lanczos-3（GPU vs f64 误差 ≤ `3.95e-6`）；默认构图 0 额外开销直接旁路；
+  - 胶片链始终在完整原片坐标与 `virtual_source_size` 上运行，保障物理画幅、颗粒尺寸/位置、光晕尺度与自动测光基准完全独立不变；`Scheduler::render_crop_preview` 内置 `UncroppedFilmedCache` 支撑拖动水平校正 120 Hz 跟手；16 位分块导出与整幅输出最大差 ≤ 1 LSB；
+  - 升级 `.komo` 配方至 `format = 13`（完整向后兼容 v1–v12），新增 `stripped_for_style_copy` / `apply_style` / `reset_composition`，并在 `docs/specs/composition-integration.md` 提供跨端与移动端接入契约及 V1–V7 确定性测试向量。
+- **桌面端与 Web 端平行同步交付**：
+  - 桌面端（`PreviewPane` + `Editor`）与 Web 端（`komo-web-render` 零拷贝 `render_crop_frame` + 纯 SVG `CropOverlay` + `InspectorPane`）同步交付完整无损裁剪交互：观片舱入口（`C`）、2×4 比例矩阵（自由 / 原比例 / 1:1 / 3:2 / 4:3 / 4:5 / 16:9 / 65:24）、横竖切换、±90° 旋转、屏幕水平镜像（`flip_horizontal`）、±45° 水平校正推子（拖动自动切 9×9 对齐网格）、3×3 九宫格、暗化遮罩、四角 L 柄与四边中段柄、单步撤销历史、焦点安全 `Enter`/`Esc` 及 7 语词条全校验。
+
 ---
 
 ## 3. 核心格式与规格版本演进总表
 
-### 3.1 `EditState`（`.komo` 存档格式）v1 → v12
+### 3.1 `EditState`（`.komo` 存档格式）v1 → v13
 
 | 版本 | 引入日期与里程碑 | 核心变化 | 向后兼容迁移 |
 |---:|---|---|---|
@@ -164,6 +172,7 @@ flowchart LR
 | **v10** | 2026-12-07（边框） | 新开 `[border]` 节（`style`、`width`、`paper_tone`、`inner_black`），外扩物理胶片边框 | 缺省按无边框（`style = "none"`） |
 | **v11** | 2026-12-08（D-36 补充四） | `[film]` 加照片级自动测光基准 `base_exposure`，用户侧负片曝光以 `0.00` 起步 | 缺省取 `0.0` |
 | **v12** | 2026-12-13（色调曲线） | 新开 `[curve]` 节（`rgb` / `r` / `g` / `b` 四通道感知域单调三次样条控制点，2–16 点） | 缺省按四通道恒等直线 `[[0, 0], [1, 1]]` |
+| **v13** | 2026-12-13（`EDIT-01` 构图） | 新开 `[composition]` 节（`crop`、`aspect`、`quarter_turns`、`mirror_x`、`straighten_degrees`），无损裁剪与单张构图 | 缺省按完整原图（`[0, 0, 1, 1]`、无旋转/镜像/校正） |
 
 ### 3.2 `FilmStock`（胶片包）v1 → v4
 

@@ -2141,7 +2141,13 @@ impl Scheduler {
         }
         let stage = state.composition.crop_stage_layout(source);
         let fitted_stage = fit_aspect_inside(stage.canvas_size, display);
-        let out_size = fit(stage.canvas_size, fitted_stage, phase, self.budget);
+        // 拖动水平校正时按交互预算（1536×960，D-35 / D-40）保 60–120 Hz 跟手，松手 Settled 立即补全至全视口分辨率。
+        let out_budget = if phase == Phase::Interactive {
+            self.budget.min(self.negative_budget)
+        } else {
+            self.budget
+        };
+        let out_size = fit(stage.canvas_size, fitted_stage, phase, out_budget);
 
         // 锁定与旋转角无关的未裁原片渲染尺寸：拖水平校正 -45°..+45° 或旋转 90° 时 100% 命中成片缓存。
         let max_side = display.width.max(display.height).max(1);

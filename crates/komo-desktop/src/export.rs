@@ -782,4 +782,132 @@ mod tests {
         assert_eq!(opened_tif.pixel_format, PixelFormat::Rgba16);
         assert_eq!(opened_tif.color_source, ColorSource::Embedded);
     }
+
+    #[test]
+    fn full_workflow_exif_oriented_tiff_sidecar_reopen_and_export() {
+        let Some((device, queue)) = test_gpu() else {
+            return;
+        };
+        let library = std::sync::Arc::new(crate::films::load().unwrap());
+        let src_dir = std::env::temp_dir().join(format!("komo-e2e-crop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&src_dir);
+        std::fs::create_dir_all(&src_dir).unwrap();
+
+        // 1. 生成两张带真实 EXIF 方向标签的原片：
+        //    - Orientation = 6（存储 80×120，顺时针转正后 120×80 横图）
+        //    - Orientation = 2（存储 100×80，水平镜像转正后 100×80）
+        for (name, stored_w, stored_h, orientation, expected_oriented) in [
+            ("orient6.tif", 80u32, 120u32, 6u16, Size::new(120, 80)),
+            ("orient2.tif", 100u32, 80u32, 2u16, Size::new(100, 80)),
+        ] {
+            let src_path = src_dir.join(name);
+            let mut rgb16 = vec![0u16; (stored_w * stored_h * 3) as usize];
+            for y in 0..stored_h {
+                for x in 0..stored_w {
+                    let i = ((y * stored_w + x) * 3) as usize;
+                    rgb16[i] = ((x * 500) % 65535) as u16;
+                    rgb16[i + 1] = ((y * 400) % 65535) as u16;
+                    rgb16[i + 2] = (((x + y) * 200) % 65535) as u16;
+                }
+            }
+            {
+                let file = std::fs::File::create(&src_path).unwrap();
+                let mut enc = ::tiff::encoder::TiffEncoder::new(file).unwrap();
+                let mut img = enc
+                    .new_image::<::tiff::encoder::colortype::RGB16>(stored_w, stored_h)
+                    .unwrap();
+                img.encoder()
+                    .write_tag(::tiff::tags::Tag::Orientation, orientation)
+                    .unwrap();
+                img.write_data(&rgb16).unwrap();
+            }
+            let original_bytes = std::fs::read(&src_path).unwrap();
+
+            // 2. 导入（按 EXIF 转正一次）
+            let photo = Photo::open(&src_path, 16_384).unwrap();
+            assert_eq!(photo.size, expected_oriented, "{name} 转正尺寸不符");
+
+            // 3. 调色 + 构图（固定 3:2 比例 + 逆时针 90° + 水平镜像 + 水平校正 + 相纸边框）
+            let ratio = komo_core::composition::AspectPreset::Ratio3x2.ratio_for(photo.size, false);
+            let mut comp =
+                komo_core::composition::Composition::default().with_aspect(photo.size, ratio);
+            comp.rotate_counterclockwise();
+            comp.flip_horizontal();
+            comp.straighten_degrees = -6.5;
+            let state = komo_core::edit::EditState {
+                film: komo_core::edit::Film {
+                    exposure: 0.35,
+                    ..Default::default()
+                },
+                tone: komo_core::edit::Tone {
+                    contrast: 12.0,
+                    ..Default::default()
+                },
+                composition: comp,
+                border: komo_core::edit::Border {
+                    style: komo_core::edit::BorderStyle::Paper,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+
+            // 4. .komo v13 附属文件保存并重新打开验证逐字段一致
+            let mut sidecar = crate::sidecar::Sidecar::new(&src_path, None);
+            sidecar.save(&state).unwrap();
+            let mut sidecar_reopen = crate::sidecar::Sidecar::new(&src_path, None);
+            let reloaded = sidecar_reopen
+                .load()
+                .unwrap()
+                .expect("必须读回刚存的 .komo");
+            assert_eq!(reloaded, state);
+
+            // 5. 全分辨率分块导出 JPEG 8 位与 TIFF 16 位
+            let effective = reloaded.composition.effective_size(photo.size);
+            let expected_canvas =
+                komo_core::border::compute_layout(effective, &reloaded.border).canvas_size;
+            let clock = komo_core::schedule::RequestClock::new();
+
+            let out_tif = src_dir.join(format!("{name}-out.tif"));
+            let tex = crate::photo::upload(device, queue, &photo);
+            let req = super::ExportRequest {
+                format: ExportFormat::Tiff16,
+                space: ExportSpace::Srgb,
+                output_path: out_tif.clone(),
+                state: reloaded,
+                film_name: "Kodak Portra 400".into(),
+                paper_name: Some("Kodak Supra Endura".into()),
+                exif: photo.exif.clone(),
+                photo_seed: photo.fingerprint,
+            };
+            let outcome = super::export_photo_with_tile_size(
+                device,
+                queue,
+                std::sync::Arc::clone(&library),
+                tex,
+                &photo.color_space,
+                &req,
+                64,
+                &clock,
+                |_| {},
+            )
+            .unwrap();
+            assert_eq!(outcome, super::ExportOutcome::Completed);
+
+            // 验证原片文件字节 100% 保持不变
+            assert_eq!(std::fs::read(&src_path).unwrap(), original_bytes);
+
+            // 验证导出成片尺寸与 EXIF Orientation = 1
+            let mut dec =
+                ::tiff::decoder::Decoder::new(std::fs::File::open(&out_tif).unwrap()).unwrap();
+            assert_eq!(
+                dec.get_tag_u32(::tiff::tags::Tag::Orientation).unwrap_or(1),
+                1
+            );
+            let reopened = Photo::open(&out_tif, 16_384).unwrap();
+            assert_eq!(reopened.size, expected_canvas);
+            assert_eq!(reopened.color_source, ColorSource::Embedded);
+        }
+
+        let _ = std::fs::remove_dir_all(&src_dir);
+    }
 }
