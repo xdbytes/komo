@@ -151,3 +151,4 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 - **提交**：每改完一轮阶段性的工作（一个能独立说清的改动做完，并跑过上面“提交前跑”的检查），自动提交到本地，不用先问项目所有者（2026-11-26 项目所有者定）。检查不过的不提交；提交说明照上面的规矩写。
 - **分支**：默认直接在 `main` 上开发。没有项目所有者同意，不新开分支（含 worktree 分支）开发。
 - **推送、发布**：没有项目所有者的同意，不推送、不发布。
+- **Web 端发布与部署**：经项目所有者同意后，构建期传入 `VITE_SITE_URL=https://app.komocam.com`（执行 `VITE_SITE_URL=https://app.komocam.com pnpm --dir web run build && pnpm --dir web run check:no-external`），再在 `web/` 下运行 `wrangler deploy` 发布至 Cloudflare Workers。所需 Cloudflare 登录凭证统一从同级仓库本地未入库文件 `../komo-site/.cf-k` 读取（按非注释行依次为区域 ID、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_KEY`、`CLOUDFLARE_EMAIL`），仅作为执行命令的临时环境变量注入，严禁在日志、代码或仓库中打印与保存密钥内容。
