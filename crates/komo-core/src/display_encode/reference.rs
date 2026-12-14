@@ -27,6 +27,8 @@ pub const SRGB_OFFSET: f64 = 0.055;
 
 /// 规格 3.3：行坐标进哈希前加的常数。
 pub const SEED_ROW_SALT: u32 = 0x632b_e5ab;
+pub const SEED_FRAME_MUL: u32 = 0x9e37_79b9;
+pub const SEED_FRAME_SALT: u32 = 0x85eb_ca6b;
 /// 规格 3.3：G、B 通道的种子相对 R 通道的增量。
 pub const SEED_CHANNEL_SALT: [u32; 3] = [0, 0x1b87_3593, 0x2c1b_3c6d];
 /// 规格 3.3：第二个均匀随机数的种子 = 第一个种子 XOR 这个常数。
@@ -334,7 +336,22 @@ pub fn uniform01(seed: u32) -> f64 {
 ///
 /// 每个值都是 2⁻²⁴ 的整数倍、绝对值小于 1，所以能用 f32 精确表示：GPU 必须逐位一致。
 pub fn dither_noise(x: u32, y: u32) -> [f64; 3] {
-    let seed = lowbias32(x ^ lowbias32(y.wrapping_add(SEED_ROW_SALT)));
+    dither_noise_for_frame(x, y, 0)
+}
+
+/// 规格 3.3（视频扩展）：带时域帧种子 `frame_seed` 的 TPDF 抖动噪声。
+///
+/// `frame_seed == 0` 时与 [`dither_noise`] 逐位一致；视频逐帧传递增帧号可避免静态抖动纹。
+pub fn dither_noise_for_frame(x: u32, y: u32, frame_seed: u32) -> [f64; 3] {
+    let mut h = x ^ lowbias32(y.wrapping_add(SEED_ROW_SALT));
+    if frame_seed != 0 {
+        h ^= lowbias32(
+            frame_seed
+                .wrapping_mul(SEED_FRAME_MUL)
+                .wrapping_add(SEED_FRAME_SALT),
+        );
+    }
+    let seed = lowbias32(h);
     SEED_CHANNEL_SALT.map(|salt| {
         let s = seed.wrapping_add(salt);
         uniform01(s) - uniform01(s ^ SEED_PAIR_XOR)

@@ -269,15 +269,15 @@ fn run_probe_target(
             resource: wgpu::BindingResource::TextureView(&view),
         },
         wgpu::BindGroupEntry {
+            binding: 2,
+            resource: encoder_pipeline.params.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
             binding: 4,
             resource: probe.as_entire_binding(),
         },
     ];
     if entry_point == "probe_encoded" {
-        entries.push(wgpu::BindGroupEntry {
-            binding: 2,
-            resource: encoder_pipeline.params.as_entire_binding(),
-        });
         entries.push(wgpu::BindGroupEntry {
             binding: 3,
             resource: encoder_pipeline.inv_trc.as_entire_binding(),
@@ -670,6 +670,81 @@ fn stage4_custom_icc_matches_reference() {
         fraction * 100.0
     );
     assert!(fraction <= MAX_CODE_MISMATCH_FRACTION);
+}
+
+/// 视频时域帧种子 `frame_seed`：0 与静态照片逐位一致，非 0 帧与参考一致且帧间去相关。
+#[test]
+fn frame_seed_dither_matches_reference_and_varies_across_frames() {
+    let gpu = gpu_or_skip!();
+    let w = 64u32;
+    let h = 48u32;
+    // 选一个落在两个 8-bit 码值正中间的线性值，使抖动噪声决定取整结果。
+    let mid_v = 127.5 / 255.0;
+    let mid_lin = ((mid_v + 0.055) / 1.055_f64).powf(2.4);
+    let mid_f32 = mid_lin as f32;
+    let input = LinearImage::from_f32(
+        w,
+        h,
+        vec![[mid_f32, mid_f32, mid_f32, 1.0]; (w * h) as usize],
+    );
+    let in_tex = input.upload(gpu);
+    let out_tex = DisplayEncoder::create_output(&gpu.device, w, h);
+    let disp = DisplayEncoder::new(&gpu.device, DisplaySpace::Srgb, ChannelOrder::Rgba);
+
+    let run = |seed: u32| {
+        let mut enc = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        disp.encode_at_frame(
+            crate::pipeline::Gpu {
+                device: &gpu.device,
+                queue: &gpu.queue,
+            },
+            &mut enc,
+            &in_tex,
+            &out_tex,
+            [0, 0],
+            seed,
+        );
+        gpu.submit_and_wait(enc);
+        gpu.read_rgba8(&out_tex)
+    };
+
+    let f0 = run(0);
+    let f1 = run(1);
+    let f2 = run(2);
+    // 静态基线：seed=0 与无 seed 路径逐位一致。
+    assert_eq!(
+        f0,
+        run_encoder(gpu, DisplaySpace::Srgb, &input, ChannelOrder::Rgba)
+    );
+    // 非零帧种子：与 f64 参考逐像素匹配，且相邻帧不同。
+    let mut diff_01 = 0usize;
+    let mut diff_12 = 0usize;
+    for y in 0..h {
+        for x in 0..w {
+            let idx = (y * w + x) as usize;
+            let n1 = reference::dither_noise_for_frame(x, y, 1);
+            for k in 0..3 {
+                let expected = reference::quantize(reference::pre_quantize(
+                    reference::srgb_encode(mid_lin),
+                    n1[k],
+                ));
+                assert!(
+                    f1[idx][k].abs_diff(expected) <= 1,
+                    "frame_seed=1 ({x},{y}) ch={k}: gpu={} ref={expected}",
+                    f1[idx][k]
+                );
+                diff_01 += usize::from(f0[idx][k] != f1[idx][k]);
+                diff_12 += usize::from(f1[idx][k] != f2[idx][k]);
+            }
+        }
+    }
+    let total = (w * h * 3) as usize;
+    assert!(
+        diff_01 > total / 4 && diff_12 > total / 4,
+        "相邻帧 TPDF 抖动差异过小：diff_01={diff_01}/{total}, diff_12={diff_12}/{total}"
+    );
 }
 
 /// 重新生成金样图。平时不跑；要跑用 `cargo update-golden`。

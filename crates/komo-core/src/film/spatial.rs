@@ -74,6 +74,8 @@ pub fn halation_color(weight: [f64; 3], mono: bool) -> [f64; 3] {
 /// 颗粒哈希常数（与 WGSL 严格一致）。
 pub const GRAIN_ROW_SALT: u32 = 0x632b_e5ab;
 pub const GRAIN_CHANNEL_MUL: u32 = 0x9e37_79b9;
+pub const GRAIN_FRAME_MUL: u32 = 0x9e37_79b9;
+pub const GRAIN_FRAME_SALT: u32 = 0x85eb_ca6b;
 /// 颗粒的 4 个字节之和的均值（规格第 19.4 节）。
 pub const GRAIN_SUM_MEAN: f64 = 510.0;
 /// 颗粒的 4 个字节之和的方差：`4 · (256² − 1) / 12`（规格第 19.4 节）。
@@ -507,10 +509,27 @@ fn fit_radius_2(start: [f64; 3], sum: f64, c0: f64, c1: f64) -> [f64; 3] {
     [sum - 2.0 * k1 - 2.0 * k2, k1, k2]
 }
 
-/// 规格 19.4：一个像素三个通道的哈希字（纯 `u32`，跨后端逐位相同）。
+/// 规格 19.4：一个像素三个通道的哈希字（纯 `u32`，跨后端逐位相同；`frame_seed = 0` 为静态照片基线）。
 #[inline]
 pub fn grain_words(gx: u32, gy: u32) -> [u32; 3] {
-    let base = lowbias32(gx ^ lowbias32(gy.wrapping_add(GRAIN_ROW_SALT)));
+    grain_words_for_frame(gx, gy, 0)
+}
+
+/// 规格 19.4（视频扩展）：带时域帧种子 `frame_seed` 的像素三通道哈希字。
+///
+/// `frame_seed == 0` 时与 [`grain_words`] 逐位一致；`frame_seed != 0` 时将帧种子混入像素种子，
+/// 使相邻视频帧颗粒统计独立。
+#[inline]
+pub fn grain_words_for_frame(gx: u32, gy: u32, frame_seed: u32) -> [u32; 3] {
+    let mut h = gx ^ lowbias32(gy.wrapping_add(GRAIN_ROW_SALT));
+    if frame_seed != 0 {
+        h ^= lowbias32(
+            frame_seed
+                .wrapping_mul(GRAIN_FRAME_MUL)
+                .wrapping_add(GRAIN_FRAME_SALT),
+        );
+    }
+    let base = lowbias32(h);
     std::array::from_fn(|k| {
         lowbias32(base.wrapping_add((k as u32).wrapping_mul(GRAIN_CHANNEL_MUL)))
     })
@@ -519,19 +538,42 @@ pub fn grain_words(gx: u32, gy: u32) -> [u32; 3] {
 /// 规格 19.4：一个像素三个通道的 4 字节之和 `S_k`（纯整数，0–1020）。
 #[inline]
 pub fn grain_sums(gx: u32, gy: u32) -> [u32; 3] {
-    grain_words(gx, gy).map(|w| w.to_le_bytes().iter().map(|&b| u32::from(b)).sum())
+    grain_sums_for_frame(gx, gy, 0)
+}
+
+/// 规格 19.4（视频扩展）：带帧种子的 4 字节之和 `S_k`（纯整数，0–1020）。
+#[inline]
+pub fn grain_sums_for_frame(gx: u32, gy: u32, frame_seed: u32) -> [u32; 3] {
+    grain_words_for_frame(gx, gy, frame_seed)
+        .map(|w| w.to_le_bytes().iter().map(|&b| u32::from(b)).sum())
 }
 
 /// 规格 19.4：零均值、单位方差的类高斯变量 `z = (S − 510) / √21845`（三个通道各自独立）。
 #[inline]
 pub fn grain_z(gx: u32, gy: u32) -> [f64; 3] {
+    grain_z_for_frame(gx, gy, 0)
+}
+
+/// 规格 19.4（视频扩展）：带帧种子的零均值、单位方差类高斯变量 `z`。
+#[inline]
+pub fn grain_z_for_frame(gx: u32, gy: u32, frame_seed: u32) -> [f64; 3] {
     let scale = 1.0 / GRAIN_SUM_VARIANCE.sqrt();
-    grain_sums(gx, gy).map(|s| (f64::from(s) - GRAIN_SUM_MEAN) * scale)
+    grain_sums_for_frame(gx, gy, frame_seed).map(|s| (f64::from(s) - GRAIN_SUM_MEAN) * scale)
 }
 
 /// 规格 19.4：整图坐标 `origin` 起、`size` 那么大的一块相关噪声 `z̃ = ΣΣ k_i k_j z`（横竖各一遍）。
 /// 图外的坐标按 `u32` 回绕，和 GPU 一样，所以只由整图坐标决定。
 pub fn grain_field(origin: [u32; 2], size: Size, kernel: &GrainKernel) -> Vec<[f64; 3]> {
+    grain_field_for_frame(origin, size, kernel, 0)
+}
+
+/// 规格 19.4（视频扩展）：带帧种子 `frame_seed` 的相关噪声场。
+pub fn grain_field_for_frame(
+    origin: [u32; 2],
+    size: Size,
+    kernel: &GrainKernel,
+    frame_seed: u32,
+) -> Vec<[f64; 3]> {
     let r = kernel.radius;
     let (w, h) = (size.width as usize, size.height as usize);
     let (ew, eh) = (w + 2 * r, h + 2 * r);
@@ -539,7 +581,11 @@ pub fn grain_field(origin: [u32; 2], size: Size, kernel: &GrainKernel) -> Vec<[f
     let mut z = Vec::with_capacity(ew * eh);
     for y in 0..eh as u32 {
         for x in 0..ew as u32 {
-            z.push(grain_z(start[0].wrapping_add(x), start[1].wrapping_add(y)));
+            z.push(grain_z_for_frame(
+                start[0].wrapping_add(x),
+                start[1].wrapping_add(y),
+                frame_seed,
+            ));
         }
     }
     let combine = |at: &dyn Fn(usize) -> [f64; 3]| {

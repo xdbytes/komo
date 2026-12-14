@@ -16,6 +16,9 @@ pub const INPUT_FORMATS: [wgpu::TextureFormat; 2] = [
 /// 8 位导出输出纹理格式（RGBA，A = 255）。
 pub const OUTPUT_FORMAT_8: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+/// 10 位视频导出输出纹理格式（RGBA，每通道存 `0..=1023`，A = 1023）。
+pub const OUTPUT_FORMAT_10: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
+
 /// 16 位导出输出纹理格式（RGBA，A = 65535）。
 pub const OUTPUT_FORMAT_16: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Uint;
 
@@ -37,6 +40,24 @@ fn encode(@builtin(global_invocation_id) gid: vec3<u32>) {
     let t = CODE_MAX_8 * encoded + 0.5 + dither_noise(gxy.x, gxy.y);
     let code = clamp(floor(t), vec3<f32>(0.0), vec3<f32>(CODE_MAX_8));
     textureStore(output_image, gid.xy, vec4<f32>(code / CODE_MAX_8, 1.0));
+}
+"#;
+
+const ENTRY_10: &str = r#"
+@group(0) @binding(1) var output_image: texture_storage_2d<rgba16uint, write>;
+
+@compute @workgroup_size(8, 8)
+fn encode(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let dims = textureDimensions(output_image);
+    if (gid.x >= dims.x || gid.y >= dims.y) {
+        return;
+    }
+    let rgb = to_export_primaries(textureLoad(input_image, gid.xy, 0).rgb);
+    let encoded = transfer_encode(clip(gamut_compress(rgb)));
+    let gxy = gid.xy + params.tile_origin.xy;
+    let t = CODE_MAX_10 * encoded + 0.5 + dither_noise(gxy.x, gxy.y);
+    let code = vec3<u32>(clamp(floor(t), vec3<f32>(0.0), vec3<f32>(CODE_MAX_10)));
+    textureStore(output_image, gid.xy, vec4<u32>(code, 1023u));
 }
 "#;
 
@@ -72,6 +93,7 @@ impl ExportEncoder {
     pub fn new(device: &wgpu::Device, space: ExportSpace, depth: ExportBitDepth) -> Self {
         let (entry_src, out_format, label) = match depth {
             ExportBitDepth::Bit8 => (ENTRY_8, OUTPUT_FORMAT_8, "export-encode-8"),
+            ExportBitDepth::Bit10 => (ENTRY_10, OUTPUT_FORMAT_10, "export-encode-10"),
             ExportBitDepth::Bit16 => (ENTRY_16, OUTPUT_FORMAT_16, "export-encode-16"),
         };
         let source = format!("{SHADER_CORE}\n{entry_src}");
@@ -159,6 +181,7 @@ impl ExportEncoder {
     pub fn output_texture_format(&self) -> wgpu::TextureFormat {
         match self.depth {
             ExportBitDepth::Bit8 => OUTPUT_FORMAT_8,
+            ExportBitDepth::Bit10 => OUTPUT_FORMAT_10,
             ExportBitDepth::Bit16 => OUTPUT_FORMAT_16,
         }
     }
@@ -171,6 +194,7 @@ impl ExportEncoder {
     ) -> wgpu::Texture {
         let format = match depth {
             ExportBitDepth::Bit8 => OUTPUT_FORMAT_8,
+            ExportBitDepth::Bit10 => OUTPUT_FORMAT_10,
             ExportBitDepth::Bit16 => OUTPUT_FORMAT_16,
         };
         device.create_texture(&wgpu::TextureDescriptor {
@@ -246,7 +270,7 @@ impl ExportEncoder {
         );
     }
 
-    /// 带图块全局坐标偏移 `tile_origin` 的导出编码（保证 8 位分块抖动与整幅逐位一致）。
+    /// 带图块全局坐标偏移 `tile_origin` 的导出编码（保证 8/10 位分块抖动与整幅逐位一致；静态照片 `frame_seed = 0`）。
     pub fn encode_at(
         &self,
         gpu: Gpu<'_>,
@@ -255,7 +279,20 @@ impl ExportEncoder {
         output: &wgpu::Texture,
         tile_origin: [u32; 2],
     ) {
-        let origin = [tile_origin[0], tile_origin[1], 0u32, 0u32];
+        self.encode_at_frame(gpu, encoder, input, output, tile_origin, 0);
+    }
+
+    /// 带图块偏移与时域帧种子 `frame_seed` 的导出编码。
+    pub fn encode_at_frame(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+        tile_origin: [u32; 2],
+        frame_seed: u32,
+    ) {
+        let origin = [tile_origin[0], tile_origin[1], frame_seed, 0u32];
         let bytes: Vec<u8> = origin.iter().flat_map(|u| u.to_le_bytes()).collect();
         gpu.queue.write_buffer(&self.params, 64, &bytes);
         self.encode(gpu.device, encoder, input, output);
@@ -282,6 +319,7 @@ impl Stage for ExportEncoder {
     fn name(&self) -> &'static str {
         match self.depth {
             ExportBitDepth::Bit8 => "export-encode-8",
+            ExportBitDepth::Bit10 => "export-encode-10",
             ExportBitDepth::Bit16 => "export-encode-16",
         }
     }
@@ -302,6 +340,13 @@ impl Stage for ExportEncoder {
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        self.encode_at(gpu, encoder, input, output, params.geometry.tile_origin);
+        self.encode_at_frame(
+            gpu,
+            encoder,
+            input,
+            output,
+            params.geometry.tile_origin,
+            params.frame_seed,
+        );
     }
 }

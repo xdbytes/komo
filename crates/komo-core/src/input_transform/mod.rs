@@ -18,6 +18,7 @@ mod gpu;
 mod highlights;
 mod icc;
 pub mod reference;
+pub mod yuv;
 
 pub use camera::{CameraColor, CameraColorError, Illuminant};
 pub use color_space::{
@@ -33,6 +34,10 @@ pub use highlights::{
     recover_highlights_with_white,
 };
 pub use icc::IccError;
+pub use yuv::{
+    APPLE_WIDE_GAMUT_PRIMARIES, VideoInputSpec, VideoPrimaries, VideoTransfer, YUV8_UV_FORMAT,
+    YUV8_Y_FORMAT, YUV10_UV_FORMAT, YUV10_Y_FORMAT, YuvEncoding, YuvInputTransform, YuvMatrix,
+};
 
 // 测试用的图（金样图输入、伪随机原图）占位流水线的测试也用。
 #[cfg(test)]

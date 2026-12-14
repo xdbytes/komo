@@ -737,10 +737,7 @@ fn chains_with_display_encode() {
     let image = random_codes(Size::new(130, 70), 99);
     let source = image.upload(gpu);
     let state = EditState::default();
-    let params = RenderParams {
-        state: &state,
-        geometry: RenderGeometry::full(image.size, Size::new(65, 35)),
-    };
+    let params = RenderParams::new(&state, RenderGeometry::full(image.size, Size::new(65, 35)));
     let mut encoder = gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());

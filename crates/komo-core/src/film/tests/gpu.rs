@@ -1932,10 +1932,10 @@ fn tone_curve_probe_all_paths_and_negative_cache_hit() {
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let rp = crate::pipeline::RenderParams {
-            state: st,
-            geometry: crate::pipeline::RenderGeometry::unscaled(small_size),
-        };
+        let rp = crate::pipeline::RenderParams::new(
+            st,
+            crate::pipeline::RenderGeometry::unscaled(small_size),
+        );
         let _ = pipeline.record(
             crate::pipeline::Gpu {
                 device: &gpu.device,
@@ -1954,5 +1954,97 @@ fn tone_curve_probe_all_paths_and_negative_cache_hit() {
     assert!(
         pipeline.cache_hits() > hits_before,
         "修改曲线应命中 NegativeStage 负片缓存"
+    );
+}
+
+/// 视频时域帧种子 `frame_seed`：颗粒哈希在 GPU 与 f64 参考逐位一致、帧间近似独立，
+/// 且 `Pipeline` 缓存键区分 `frame_seed`（同帧调印放仍命中缓存，换帧必重算颗粒）。
+#[test]
+fn frame_seed_grain_decorrelates_and_respects_pipeline_cache() {
+    let gpu = gpu_or_skip!();
+    let lib = library();
+    let size = Size::new(64, 48);
+
+    // 1. CPU 参考跨帧去相关校验（frame_seed=0 vs 1 vs 2）。
+    let mut sum_ab = 0.0f64;
+    let mut sum_a2 = 0.0f64;
+    let mut sum_b2 = 0.0f64;
+    for y in 0..size.height {
+        for x in 0..size.width {
+            assert_eq!(
+                spatial::grain_sums(x, y),
+                spatial::grain_sums_for_frame(x, y, 0)
+            );
+            let z1 = spatial::grain_z_for_frame(x, y, 1);
+            let z2 = spatial::grain_z_for_frame(x, y, 2);
+            for k in 0..3 {
+                sum_ab += z1[k] * z2[k];
+                sum_a2 += z1[k] * z1[k];
+                sum_b2 += z2[k] * z2[k];
+            }
+        }
+    }
+    let corr = (sum_ab / (sum_a2 * sum_b2).sqrt()).abs();
+    assert!(corr < 0.05, "相邻帧颗粒相关性过高：{corr}");
+
+    // 2. GPU 负片输出：seed=0 与默认一致，seed=1 与 seed=2 明显不同，且同帧调印放命中缓存。
+    let input = LinearImage::from_f32(size, vec![[0.18, 0.18, 0.18]; size.pixels() as usize]);
+    let in_tex = input.upload(gpu);
+    let mut pipeline = crate::chain::pipeline(
+        &gpu.device,
+        lib,
+        crate::display_encode::DisplaySpace::Srgb,
+        crate::display_encode::ChannelOrder::Rgba,
+    );
+    let mut st = EditState::default();
+    st.film.grain = 1.5;
+
+    let run = |pipeline: &mut crate::pipeline::Pipeline, st: &EditState, seed: u32| {
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let rp =
+            crate::pipeline::RenderParams::new(st, crate::pipeline::RenderGeometry::unscaled(size))
+                .with_frame_seed(seed);
+        let out = pipeline
+            .record(
+                crate::pipeline::Gpu {
+                    device: &gpu.device,
+                    queue: &gpu.queue,
+                },
+                &rp,
+                &mut encoder,
+                &in_tex,
+            )
+            .clone();
+        gpu.submit_and_wait(encoder);
+        gpu.read_rgba8(&out)
+    };
+
+    let f0 = run(&mut pipeline, &st, 0);
+    let f1 = run(&mut pipeline, &st, 1);
+    let hits_after_f1 = pipeline.cache_hits();
+    // 同一帧（seed=1）改印放曝光应命中负片缓存。
+    st.print.exposure = 0.25;
+    let _ = run(&mut pipeline, &st, 1);
+    assert!(
+        pipeline.cache_hits() > hits_after_f1,
+        "同一视频帧修改印放参数应命中负片缓存"
+    );
+    // 切到下一帧（seed=2）不能误命中 seed=1 的缓存。
+    st.print.exposure = 0.0;
+    let hits_before_f2 = pipeline.cache_hits();
+    let f2 = run(&mut pipeline, &st, 2);
+    assert_eq!(
+        pipeline.cache_hits(),
+        hits_before_f2,
+        "切换视频帧种子后不应误命中上一帧负片缓存"
+    );
+
+    let diff_01 = f0.iter().zip(&f1).filter(|(a, b)| a != b).count();
+    let diff_12 = f1.iter().zip(&f2).filter(|(a, b)| a != b).count();
+    assert!(
+        diff_01 > (size.pixels() as usize) / 2 && diff_12 > (size.pixels() as usize) / 2,
+        "不同帧种子应生成明显不同的胶片颗粒分布：diff_01={diff_01}, diff_12={diff_12}"
     );
 }

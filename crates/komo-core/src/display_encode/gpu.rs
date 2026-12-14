@@ -248,7 +248,7 @@ impl DisplayEncoder {
         );
     }
 
-    /// 带图块全局坐标偏移 `tile_origin` 的显示编码，使分块抖动噪声与整幅渲染逐位一致。
+    /// 带图块全局坐标偏移 `tile_origin` 的显示编码，使分块抖动噪声与整幅渲染逐位一致（静态照片 `frame_seed = 0`）。
     pub fn encode_at(
         &self,
         gpu: Gpu<'_>,
@@ -257,11 +257,24 @@ impl DisplayEncoder {
         output: &wgpu::Texture,
         tile_origin: [u32; 2],
     ) {
+        self.encode_at_frame(gpu, encoder, input, output, tile_origin, 0);
+    }
+
+    /// 带图块偏移与时域帧种子 `frame_seed` 的显示编码。
+    pub fn encode_at_frame(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+        tile_origin: [u32; 2],
+        frame_seed: u32,
+    ) {
         let mode = match self.target {
             DisplayTarget::Preset(_) => 0u32,
             DisplayTarget::Icc(_) => 1u32,
         };
-        let origin = [tile_origin[0], tile_origin[1], mode, 0u32];
+        let origin = [tile_origin[0], tile_origin[1], mode, frame_seed];
         let bytes: Vec<u8> = origin.iter().flat_map(|u| u.to_le_bytes()).collect();
         gpu.queue.write_buffer(&self.params, 64, &bytes);
         self.encode(gpu.device, encoder, input, output);
@@ -328,6 +341,13 @@ impl Stage for DisplayEncoder {
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        self.encode_at(gpu, encoder, input, output, params.geometry.tile_origin);
+        self.encode_at_frame(
+            gpu,
+            encoder,
+            input,
+            output,
+            params.geometry.tile_origin,
+            params.frame_seed,
+        );
     }
 }

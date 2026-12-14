@@ -3,8 +3,8 @@
 use std::sync::LazyLock;
 
 use crate::display_encode::reference::{
-    DISPLAY_P3_PRIMARIES, clip, dither_noise, gamut_compress, pre_quantize as pre_quantize_8,
-    quantize as quantize_8, srgb_encode,
+    DISPLAY_P3_PRIMARIES, clip, dither_noise, dither_noise_for_frame, gamut_compress,
+    pre_quantize as pre_quantize_8, quantize as quantize_8, srgb_encode,
 };
 use crate::input_transform::reference::{
     D65, Mat3, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
@@ -16,6 +16,8 @@ pub const ADOBE_RGB_PRIMARIES: [[f64; 2]; 3] = [[0.64, 0.33], [0.21, 0.71], [0.1
 /// Adobe RGB (1998) 伽马指数 γ = 563 / 256 = 2.19921875（编码指数为 1/γ = 256 / 563）。
 pub const ADOBE_RGB_GAMMA: f64 = 563.0 / 256.0;
 
+/// 10 位码值最大值（视频 10-bit 输出，v2）。
+pub const CODE_MAX_10: f64 = 1023.0;
 /// 16 位码值最大值。
 pub const CODE_MAX_16: f64 = 65_535.0;
 
@@ -52,11 +54,13 @@ impl ExportSpace {
     }
 }
 
-/// 导出编码位深（OUT-01）。
+/// 导出编码位深（OUT-01 / 视频 v2）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ExportBitDepth {
     /// 8 位无符号整数（`rgba8unorm`，带 TPDF 抖动，供 JPEG 导出）。
     Bit8,
+    /// 10 位无符号整数（`rgba16uint` 存 `0..=1023`，带 10 位 TPDF 抖动，供 10-bit 视频编码导出）。
+    Bit10,
     /// 16 位无符号整数（`rgba16uint`，无抖动就近取整，供 TIFF 16 位导出）。
     Bit16,
 }
@@ -119,6 +123,16 @@ pub fn transfer_encode(space: ExportSpace, c: f64) -> f64 {
     }
 }
 
+/// 规格 3.3（10 位视频导出，v2）：量化前的值 t = 1023·V + 0.5 + n（TPDF 抖动消除暗部 10-bit 断层）。
+pub fn pre_quantize_10(encoded: f64, noise: f64) -> f64 {
+    CODE_MAX_10 * encoded + 0.5 + noise
+}
+
+/// 规格 3.3（10 位视频导出，v2）：码值 q = clamp(⌊t⌋, 0, 1023)。
+pub fn quantize_10(t: f64) -> u16 {
+    t.floor().clamp(0.0, CODE_MAX_10) as u16
+}
+
 /// 规格 3.3（16 位）：量化前的值 t = 65535·V + 0.5。
 pub fn pre_quantize_16(encoded: f64) -> f64 {
     CODE_MAX_16 * encoded + 0.5
@@ -139,6 +153,16 @@ pub struct Trace8 {
     pub code: [u8; 3],
 }
 
+/// 单像素 10 位视频导出中间结果（逐级对比测试用）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trace10 {
+    pub linear: [f64; 3],
+    pub encoded: [f64; 3],
+    pub noise: [f64; 3],
+    pub pre_quantize: [f64; 3],
+    pub code: [u16; 3],
+}
+
 /// 单像素 16 位导出中间结果（逐级对比测试用）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Trace16 {
@@ -157,6 +181,29 @@ pub fn trace_pixel_8(space: ExportSpace, linear_rgb: [f64; 3], x: u32, y: u32) -
     let pre_quantize = [0, 1, 2].map(|k| pre_quantize_8(encoded[k], noise[k]));
     let code = pre_quantize.map(quantize_8);
     Trace8 {
+        linear,
+        encoded,
+        noise,
+        pre_quantize,
+        code,
+    }
+}
+
+/// 按规格第 3 节算单个像素的 10 位视频导出结果（含带 `frame_seed` 的 TPDF 抖动）。
+pub fn trace_pixel_10(
+    space: ExportSpace,
+    linear_rgb: [f64; 3],
+    x: u32,
+    y: u32,
+    frame_seed: u32,
+) -> Trace10 {
+    let linear = to_export_primaries(space, linear_rgb);
+    let compressed = gamut_compress(linear, cached_luma(space));
+    let encoded = compressed.map(|v| transfer_encode(space, clip(v)));
+    let noise = dither_noise_for_frame(x, y, frame_seed);
+    let pre_quantize = [0, 1, 2].map(|k| pre_quantize_10(encoded[k], noise[k]));
+    let code = pre_quantize.map(quantize_10);
+    Trace10 {
         linear,
         encoded,
         noise,
@@ -195,6 +242,26 @@ pub fn encode_image_8(
             let x = (i % width as usize) as u32;
             let y = (i / width as usize) as u32;
             trace_pixel_8(space, rgb, x, y).code
+        })
+        .collect()
+}
+
+/// 编码整幅 10 位视频帧（输出码值 `0..=1023`）。
+pub fn encode_image_10(
+    space: ExportSpace,
+    width: u32,
+    height: u32,
+    linear_rgb: &[[f64; 3]],
+    frame_seed: u32,
+) -> Vec<[u16; 3]> {
+    assert_eq!(linear_rgb.len(), width as usize * height as usize);
+    linear_rgb
+        .iter()
+        .enumerate()
+        .map(|(i, &rgb)| {
+            let x = (i % width as usize) as u32;
+            let y = (i / width as usize) as u32;
+            trace_pixel_10(space, rgb, x, y, frame_seed).code
         })
         .collect()
 }

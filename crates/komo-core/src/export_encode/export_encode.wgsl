@@ -9,7 +9,7 @@ struct Params {
     rows: array<vec4<f32>, 3>,
     // 规格 3.0.1 目标空间归一化亮度权重（xyz），w 保留为 0。
     luma: vec4<f32>,
-    // 图块全局坐标偏移（xy），zw 保留为 0。
+    // 图块全局坐标偏移（xy），z = 视频帧种子 frame_seed（静态照片为 0），w 保留为 0。
     tile_origin: vec4<u32>,
 }
 
@@ -26,13 +26,16 @@ const SRGB_OFFSET: f32 = 0.055;
 // Adobe RGB (1998) 编码指数 256 / 563 = 1 / 2.19921875。
 const ADOBE_INV_GAMMA: f32 = 256.0 / 563.0;
 
-// 8 位 TPDF 抖动常数（与 display_encode 一致）。
+// 8/10 位 TPDF 抖动常数（与 display_encode 一致）。
 const SEED_ROW_SALT: u32 = 0x632be5abu;
 const SEED_CHANNEL_SALT_G: u32 = 0x1b873593u;
 const SEED_CHANNEL_SALT_B: u32 = 0x2c1b3c6du;
 const SEED_PAIR_XOR: u32 = 0x9e3779b9u;
+const SEED_FRAME_MUL: u32 = 0x9e3779b9u;
+const SEED_FRAME_SALT: u32 = 0x85ebca6bu;
 
 const CODE_MAX_8: f32 = 255.0;
+const CODE_MAX_10: f32 = 1023.0;
 const CODE_MAX_16: f32 = 65535.0;
 
 // 规格 3.0：工作空间（线性 Rec.2020）→ 导出原色下的线性值。
@@ -104,7 +107,12 @@ fn tpdf(seed: u32) -> f32 {
 }
 
 fn dither_noise(x: u32, y: u32) -> vec3<f32> {
-    let seed = lowbias32(x ^ lowbias32(y + SEED_ROW_SALT));
+    var h = x ^ lowbias32(y + SEED_ROW_SALT);
+    let frame_seed = params.tile_origin.z;
+    if (frame_seed != 0u) {
+        h = h ^ lowbias32(frame_seed * SEED_FRAME_MUL + SEED_FRAME_SALT);
+    }
+    let seed = lowbias32(h);
     return vec3<f32>(
         tpdf(seed),
         tpdf(seed + SEED_CHANNEL_SALT_G),

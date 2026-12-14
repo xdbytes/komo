@@ -443,7 +443,11 @@ fn tiled_encode_at_matches_full_render() {
         queue: &gpu.queue,
     };
 
-    for depth in [ExportBitDepth::Bit8, ExportBitDepth::Bit16] {
+    for depth in [
+        ExportBitDepth::Bit8,
+        ExportBitDepth::Bit10,
+        ExportBitDepth::Bit16,
+    ] {
         let stage = ExportEncoder::new(&gpu.device, ExportSpace::DisplayP3, depth);
         let full_src = input.upload(gpu);
         let full_dst = ExportEncoder::create_output(&gpu.device, input.width, input.height, depth);
@@ -473,14 +477,14 @@ fn tiled_encode_at_matches_full_render() {
                     }
                 }
             }
-            ExportBitDepth::Bit16 => {
+            ExportBitDepth::Bit10 | ExportBitDepth::Bit16 => {
                 let full = gpu.read_rgba16u(&full_dst);
                 let tile = gpu.read_rgba16u(&tile_dst);
                 for y in 0..th {
                     for x in 0..tw {
                         let f = full[((oy + y) * input.width + (ox + x)) as usize];
                         let t = tile[(y * tw + x) as usize];
-                        assert_eq!(f, t, "16 位分块像素 ({x},{y}) 不一致");
+                        assert_eq!(f, t, "{depth:?} 分块像素 ({x},{y}) 不一致");
                     }
                 }
             }
@@ -557,6 +561,69 @@ fn golden_gpu() {
                 pixels: pixels16,
             },
             GOLDEN_TOLERANCE_16,
+        );
+    }
+}
+
+#[test]
+fn stage4_codes_10bit_with_frame_seed() {
+    let gpu = gpu_or_skip!();
+    let input = golden_input();
+    let src = input.upload(gpu);
+    let handles = Gpu {
+        device: &gpu.device,
+        queue: &gpu.queue,
+    };
+    for space in [ExportSpace::Srgb, ExportSpace::DisplayP3] {
+        let stage = ExportEncoder::new(&gpu.device, space, ExportBitDepth::Bit10);
+        let dst = ExportEncoder::create_output(
+            &gpu.device,
+            input.width,
+            input.height,
+            ExportBitDepth::Bit10,
+        );
+        let run = |seed: u32| {
+            let mut enc = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            stage.encode_at_frame(handles, &mut enc, &src, &dst, [0, 0], seed);
+            gpu.submit_and_wait(enc);
+            gpu.read_rgba16u(&dst)
+        };
+        let f0 = run(0);
+        let f1 = run(1);
+        let f2 = run(2);
+        for (seed, actual) in [(0u32, &f0), (1u32, &f1), (2u32, &f2)] {
+            let expected =
+                reference::encode_image_10(space, input.width, input.height, &input.values, seed);
+            let mut mismatched = 0usize;
+            for (i, (a, e)) in actual.iter().zip(&expected).enumerate() {
+                assert_eq!(a[3], 1023, "10 位导出 Alpha 须恒为 1023");
+                for k in 0..3 {
+                    assert!(a[k] <= 1023, "10 位导出码值越界：{}", a[k]);
+                    assert!(
+                        a[k].abs_diff(e[k]) <= 1,
+                        "10 位导出 {space:?} seed={seed} px={i} ch={k}: gpu={} ref={}",
+                        a[k],
+                        e[k]
+                    );
+                    mismatched += usize::from(a[k] != e[k]);
+                }
+            }
+            let frac = mismatched as f64 / (actual.len() * 3) as f64;
+            eprintln!(
+                "导出 10 位（{space:?}，seed={seed}，{}）：不一致 {mismatched}/{}（{:.4}%）",
+                gpu.info.name,
+                actual.len() * 3,
+                frac * 100.0
+            );
+            assert!(frac <= 0.002, "10 位导出不一致比例过高：{frac:.4}");
+        }
+        let diff_12 = f1.iter().zip(&f2).filter(|(a, b)| a != b).count();
+        assert!(
+            diff_12 > f1.len() / 5,
+            "10 位导出相邻帧 TPDF 抖动差异过小：{diff_12}/{}",
+            f1.len()
         );
     }
 }

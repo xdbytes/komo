@@ -258,10 +258,7 @@ pub(super) fn qa02_for_stock(
         halation_id: 1,
     };
     negative.prepare_global(handles(gpu), &mut encoder, st, &context);
-    let render = RenderParams {
-        state: st,
-        geometry: RenderGeometry::full(photo.size, size),
-    };
+    let render = RenderParams::new(st, RenderGeometry::full(photo.size, size));
     negative.record(handles(gpu), &render, &mut encoder, &linear, &c_tex);
     print.apply(handles(gpu), &mut encoder, st, &c_tex, &output);
     gpu.submit_and_wait(encoder);

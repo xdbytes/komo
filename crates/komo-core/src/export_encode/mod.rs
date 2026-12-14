@@ -13,7 +13,7 @@ mod gpu;
 mod icc;
 pub mod reference;
 
-pub use gpu::{ExportEncoder, INPUT_FORMATS, OUTPUT_FORMAT_8, OUTPUT_FORMAT_16};
+pub use gpu::{ExportEncoder, INPUT_FORMATS, OUTPUT_FORMAT_8, OUTPUT_FORMAT_10, OUTPUT_FORMAT_16};
 pub use icc::icc_profile;
 pub use reference::{ExportBitDepth, ExportSpace};
 

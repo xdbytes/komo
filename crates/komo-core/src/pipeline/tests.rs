@@ -272,7 +272,7 @@ fn record(
     geometry: RenderGeometry,
     input: &wgpu::Texture,
 ) -> wgpu::Texture {
-    let params = RenderParams { state, geometry };
+    let params = RenderParams::new(state, geometry);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     let output = pipeline
         .record(handles(gpu), &params, &mut encoder, input)

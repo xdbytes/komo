@@ -358,10 +358,7 @@ impl AutoExposureTask {
                 label: Some("web-auto-exposure"),
             });
         let dummy_state = EditState::default();
-        let params = RenderParams {
-            state: &dummy_state,
-            geometry: RenderGeometry::full(self.photo_size, target),
-        };
+        let params = RenderParams::new(&dummy_state, RenderGeometry::full(self.photo_size, target));
         let gpu = Gpu {
             device: &self.device,
             queue: &self.queue,

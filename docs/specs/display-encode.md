@@ -223,6 +223,8 @@ WARP（Windows）还没实测。
 - `display_encode.png`：sRGB。v3 没有改变 sRGB 的输出，这张没有重新生成（v3 跑 `cargo update-golden` 重写出来和原文件逐字节相同）。
 - `display_encode_p3.png`：Display P3，v3 加。另有一个测试确认两张图灰的部分逐像素相同、彩色部分不同，防止 P3 那张其实是按 sRGB 生成的。
 
+**v6 时域帧种子 `frame_seed`（2026-12-15）**：`tile_and_mode.w` 透传 `RenderParams::frame_seed`（与负片颗粒、`ExportEncoder` 共用同一无偏混入：`frame_seed != 0` 时在 `x ^ lowbias32(y + SEED_ROW_SALT)` 中异或 `lowbias32(frame_seed * 0x9e3779b9 + 0x85ebca6b)`）。静态照片默认 `0` 与原实现逐位一致，两张金样图零变动；视频逐帧渲染传入递增帧号消除静态抖动纹。
+
 CPU 参考和 GPU 的输出都和对应的金样图比，容差是每个通道最多差 1、不一致的采样不超过 0.1%。比对不过时，实际输出和差异图写到 `target/<profile>/golden-out/`，路径会打印在失败信息里。
 
 重新生成金样图只能显式运行：

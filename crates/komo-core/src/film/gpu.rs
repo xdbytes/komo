@@ -469,6 +469,7 @@ fn negative_params_bytes(
     state: &EditState,
     full_size: Size,
     tile_origin: [u32; 2],
+    frame_seed: u32,
 ) -> Vec<u8> {
     let f = &state.film;
     assert!(
@@ -572,7 +573,7 @@ fn negative_params_bytes(
         full_size.height,
         table_base,
         mono,
-        0,
+        frame_seed,
         0,
     ] {
         bytes.extend_from_slice(&u.to_le_bytes());
@@ -943,7 +944,7 @@ impl NegativeStage {
         self.apply_region(gpu, encoder, state, input, output, full_size, [0, 0], None);
     }
 
-    /// 在尺寸为 `input.size == output.size` 的区域上运行负片环节（整幅或图块）。`external_hal` 是经
+    /// 在尺寸为 `input.size == output.size` 的区域上运行负片环节（整幅或图块，静态默认 `frame_seed = 0`）。`external_hal` 是经
     /// [`Stage::prepare_global`] 算好的光晕低频图 H；没有时（直接调 [`Self::apply`]）由输入自算光晕源统计，
     /// 这时输入必须就是整幅原图（第 19.2 节）。
     #[allow(clippy::too_many_arguments)]
@@ -956,6 +957,33 @@ impl NegativeStage {
         output: &wgpu::Texture,
         full_size: Size,
         tile_origin: [u32; 2],
+        external_hal: Option<&wgpu::Texture>,
+    ) {
+        self.apply_region_for_frame(
+            gpu,
+            encoder,
+            state,
+            input,
+            output,
+            full_size,
+            tile_origin,
+            0,
+            external_hal,
+        );
+    }
+
+    /// 带时域帧种子 `frame_seed` 的负片环节区域渲染（`0` 与静态照片逐位一致）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_region_for_frame(
+        &mut self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        state: &EditState,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+        full_size: Size,
+        tile_origin: [u32; 2],
+        frame_seed: u32,
         external_hal: Option<&wgpu::Texture>,
     ) {
         assert_eq!(
@@ -1020,7 +1048,7 @@ impl NegativeStage {
         gpu.queue.write_buffer(
             &self.params,
             0,
-            &negative_params_bytes(&loaded.model, state, full_size, tile_origin),
+            &negative_params_bytes(&loaded.model, state, full_size, tile_origin, frame_seed),
         );
         gpu.queue.write_buffer(
             &self.scatter_conv,
@@ -1335,7 +1363,7 @@ impl NegativeStage {
         gpu.queue.write_buffer(
             &self.hal_params,
             0,
-            &negative_params_bytes(&loaded.model, state, hal_size, [0, 0]),
+            &negative_params_bytes(&loaded.model, state, hal_size, [0, 0], 0),
         );
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let (in_v, out_v, tmp_v) = (view(hal_input), view(out), view(&hal.tmp));
@@ -1716,7 +1744,7 @@ impl Stage for NegativeStage {
                 .as_ref()
                 .and_then(|(cached, map)| (*cached == key).then(|| map.clone()))
         });
-        self.apply_region(
+        self.apply_region_for_frame(
             gpu,
             encoder,
             params.state,
@@ -1724,6 +1752,7 @@ impl Stage for NegativeStage {
             output,
             params.geometry.size,
             params.geometry.tile_origin,
+            params.frame_seed,
             ext.as_ref(),
         );
     }

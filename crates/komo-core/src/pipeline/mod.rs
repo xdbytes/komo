@@ -164,6 +164,26 @@ pub struct RenderParams<'a> {
     /// 这次渲染用的编辑状态。
     pub state: &'a EditState,
     pub geometry: RenderGeometry,
+    /// 时域随机种子：静态照片为 `0`（与既有金样图逐位一致）；视频逐帧渲染传递增帧号，
+    /// 使物理颗粒与 TPDF 抖动在帧间统计独立，消除静态“脏玻璃”效应。
+    pub frame_seed: u32,
+}
+
+impl<'a> RenderParams<'a> {
+    /// 构造静态渲染参数（`frame_seed = 0`）。
+    pub const fn new(state: &'a EditState, geometry: RenderGeometry) -> Self {
+        Self {
+            state,
+            geometry,
+            frame_seed: 0,
+        }
+    }
+
+    /// 附带时域帧种子（供视频逐帧渲染使用）。
+    pub const fn with_frame_seed(mut self, frame_seed: u32) -> Self {
+        self.frame_seed = frame_seed;
+        self
+    }
 }
 
 /// 流水线的一个环节。每个环节都要照验证闭环写（规格、f64 参考、GPU 版本、逐级对比、金样图），
@@ -228,8 +248,8 @@ pub trait Stage: wgpu::WasmNotSend {
     );
 }
 
-/// 缓存键：纹理尺寸、整幅尺寸、图块偏移与环节参数键共同唯一标识一份缓存纹理。
-type CacheEntryKey = (Size, Size, [u32; 2], StageCacheKey);
+/// 缓存键：纹理尺寸、整幅尺寸、图块偏移、帧种子与环节参数键共同唯一标识一份缓存纹理。
+type CacheEntryKey = (Size, Size, [u32; 2], u32, StageCacheKey);
 
 /// 按顺序串起来的环节，外加它们的输出纹理和前缀缓存。
 pub struct Pipeline {
@@ -278,7 +298,7 @@ impl Pipeline {
     }
 
     /// 按图块渲染（纹理尺寸 `tex_size`、整幅 `full_size`、图块偏移 `tile_origin`）时 `state` 会不会命中前缀缓存
-    /// （100% 视口拖动中据此选交互预算，D-40 补充一）。
+    /// （100% 视口拖动中据此选交互预算，D-40 补充一；静态照片默认 `frame_seed = 0`）。
     pub fn would_hit_cache_at(
         &self,
         tex_size: Size,
@@ -286,11 +306,23 @@ impl Pipeline {
         tile_origin: [u32; 2],
         state: &EditState,
     ) -> bool {
+        self.would_hit_cache_with_seed(tex_size, full_size, tile_origin, 0, state)
+    }
+
+    /// 带时域帧种子 `frame_seed` 的前缀缓存命中查询（视频单帧暂停调参可命中同一帧负片缓存）。
+    pub fn would_hit_cache_with_seed(
+        &self,
+        tex_size: Size,
+        full_size: Size,
+        tile_origin: [u32; 2],
+        frame_seed: u32,
+        state: &EditState,
+    ) -> bool {
         for index in (0..self.stages.len()).rev() {
             let Some(key) = self.stages[index].cache_key(state) else {
                 continue;
             };
-            let entry_key = (tex_size, full_size, tile_origin, key);
+            let entry_key = (tex_size, full_size, tile_origin, frame_seed, key);
             if self.caches[index]
                 .iter()
                 .any(|(cached_key, _)| *cached_key == entry_key)
@@ -406,7 +438,7 @@ impl Pipeline {
             let Some(key) = self.stages[index].cache_key(params.state) else {
                 continue;
             };
-            let entry_key = (tex_size, full_size, tile_origin, key);
+            let entry_key = (tex_size, full_size, tile_origin, params.frame_seed, key);
             if let Some(pos) = self.caches[index]
                 .iter()
                 .position(|(cached_key, _)| *cached_key == entry_key)
@@ -463,7 +495,7 @@ impl Pipeline {
             let source = previous.as_ref().unwrap_or(input);
             self.stages[index].record(gpu, params, encoder, source, &target);
             if let Some(key) = key {
-                let entry_key = (tex_size, full_size, tile_origin, key);
+                let entry_key = (tex_size, full_size, tile_origin, params.frame_seed, key);
                 self.caches[index].push((entry_key, target.clone()));
             }
             previous = Some(target);

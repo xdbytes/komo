@@ -23,8 +23,8 @@ struct NegativeParams {
     gran_scale: vec4<f32>,
     // xy = 当前纹理左上角在整幅渲染图中的全局偏移 tile_origin，zw = 整幅渲染尺寸 full_size。
     tile_info: vec4<u32>,
-    // 黑白负片（第 22.2、22.6 节）：x = 这种镜头滤镜的曝光表从第几个分表起，y = 1 时单色颗粒。
-    // 彩色胶片都是 0。
+    // 黑白负片（第 22.2、22.6 节）：x = 这种镜头滤镜的曝光表从第几个分表起，y = 1 时单色颗粒；
+    // z = 视频帧种子 frame_seed（静态照片为 0，逐位不变）。彩色胶片 x、y 都是 0。
     bw: vec4<u32>,
     // 第 27.1 节：入片前白平衡 M_WB 逐行（.xyz）；wb_rows[0].w > 0.5 时才做，否则原样（逐位恒等）。
     wb_rows: array<vec4<f32>, 3>,
@@ -75,6 +75,8 @@ const LOG10_2: f32 = 0.30102999566398120;
 
 const GRAIN_ROW_SALT: u32 = 0x632be5abu;
 const GRAIN_CHANNEL_MUL: u32 = 0x9e3779b9u;
+const GRAIN_FRAME_MUL: u32 = 0x9e3779b9u;
+const GRAIN_FRAME_SALT: u32 = 0x85ebca6bu;
 // 4 个字节之和的均值，和 1 / √(4 · (256² − 1) / 12) = 1 / √21845。
 const GRAIN_SUM_MEAN: f32 = 510.0;
 const GRAIN_SUM_SCALE: f32 = 0.006765875086793228;
@@ -337,9 +339,13 @@ fn byte_sum(word: u32) -> u32 {
     return (pairs & 0xffffu) + (pairs >> 16u);
 }
 
-// 一个像素三个通道的 4 字节之和（纯整数）。
+// 一个像素三个通道的 4 字节之和（纯整数；bw.z != 0 时混入视频帧种子）。
 fn grain_sums(g: vec2<u32>) -> vec3<u32> {
-    let base = lowbias32(g.x ^ lowbias32(g.y + GRAIN_ROW_SALT));
+    var h = g.x ^ lowbias32(g.y + GRAIN_ROW_SALT);
+    if params.bw.z != 0u {
+        h = h ^ lowbias32(params.bw.z * GRAIN_FRAME_MUL + GRAIN_FRAME_SALT);
+    }
+    let base = lowbias32(h);
     return vec3<u32>(
         byte_sum(lowbias32(base)),
         byte_sum(lowbias32(base + GRAIN_CHANNEL_MUL)),

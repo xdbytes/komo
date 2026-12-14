@@ -343,6 +343,8 @@ struct BorderTail {
     orig_linear: Option<wgpu::Texture>,
     orig_linear_spare: Option<wgpu::Texture>,
     photo_seed: u32,
+    /// 时域随机帧种子（静态照片为 0；视频帧传递增帧号使终端抖动与负片颗粒一致）。
+    frame_seed: u32,
     /// 当前照片经校验的真实拍摄当地墙钟时间（照片级输入，换图自动清零，绝不读系统时钟）。
     capture_time: Option<CaptureDateTime>,
     filmed_cache: Option<FilmedFrameCache>,
@@ -365,6 +367,7 @@ impl BorderTail {
             orig_linear: None,
             orig_linear_spare: None,
             photo_seed: 0,
+            frame_seed: 0,
             capture_time: None,
             filmed_cache: None,
         }
@@ -498,6 +501,7 @@ impl BorderTail {
         let params = RenderParams {
             state,
             geometry: geom,
+            frame_seed: self.frame_seed,
         };
         self.encoder_stage
             .record(gpu, &params, encoder, linear_tex, &out);
@@ -553,6 +557,8 @@ pub struct Scheduler {
     pub(super) budget: u64,
     /// 拖动中未命中负片缓存时的像素门槛，默认 [`NEGATIVE_INTERACTIVE_PIXEL_BUDGET`]。
     negative_budget: u64,
+    /// 视频逐帧渲染的时域随机种子（静态照片恒为 0）。
+    frame_seed: u32,
     #[cfg(test)]
     hal_input_builds: usize,
 }
@@ -583,6 +589,7 @@ impl Scheduler {
             hal_input_counter: 0,
             budget: INTERACTIVE_PIXEL_BUDGET,
             negative_budget: NEGATIVE_INTERACTIVE_PIXEL_BUDGET,
+            frame_seed: 0,
             #[cfg(test)]
             hal_input_builds: 0,
         })
@@ -606,6 +613,20 @@ impl Scheduler {
     pub fn set_photo_seed(&mut self, seed: u32) {
         if let Some(tail) = &mut self.tail {
             tail.photo_seed = seed;
+        }
+    }
+
+    /// 设置视频逐帧渲染的时域随机种子（默认 `0`，静态照片无需调用）。
+    ///
+    /// 帧种子变化时自动失效整幅线性成片缓存，确保新帧重新生成独立的物理颗粒与抖动。
+    pub fn set_frame_seed(&mut self, seed: u32) {
+        if self.frame_seed != seed {
+            self.frame_seed = seed;
+            self.uncropped_filmed_cache = None;
+            if let Some(tail) = &mut self.tail {
+                tail.frame_seed = seed;
+                tail.filmed_cache = None;
+            }
         }
     }
 
@@ -778,12 +799,23 @@ impl Scheduler {
         let mut size = fit(eff_full, image_display, request.phase, self.budget);
         if request.phase == Phase::Interactive && self.pipeline.has_cached_stage() {
             let hit = if is_identity {
-                self.pipeline.would_hit_cache(size, &request.state)
+                self.pipeline.would_hit_cache_with_seed(
+                    size,
+                    size,
+                    [0, 0],
+                    self.frame_seed,
+                    &request.state,
+                )
             } else {
                 let (v_src, ext_origin, ext_size) =
                     self.composed_full_patch(source, comp_layout, size, &request.state);
-                self.pipeline
-                    .would_hit_cache_at(ext_size, v_src, ext_origin, &request.state)
+                self.pipeline.would_hit_cache_with_seed(
+                    ext_size,
+                    v_src,
+                    ext_origin,
+                    self.frame_seed,
+                    &request.state,
+                )
             };
             if !hit {
                 let neg_budget = self.budget.min(self.negative_budget);
@@ -908,6 +940,7 @@ impl Scheduler {
                 tile_origin: ext_origin,
                 tile_size: Some(ext_size),
             },
+            frame_seed: self.frame_seed,
         };
         let raw_out = self.pipeline.record(gpu, &params, encoder, tile_in).clone();
         let composed_out = self.take_composed_tex(gpu.device, tile_size);
@@ -982,6 +1015,7 @@ impl Scheduler {
             let params = RenderParams {
                 state: &job.state,
                 geometry: job.geometry,
+                frame_seed: self.frame_seed,
             };
             let tex = self
                 .pipeline
@@ -1051,6 +1085,7 @@ impl Scheduler {
                     tile_origin: ext_origin,
                     tile_size: Some(ext_size),
                 },
+                frame_seed: self.frame_seed,
             };
             let raw_out = self
                 .pipeline
@@ -1415,6 +1450,7 @@ impl Scheduler {
         let params = RenderParams {
             state,
             geometry: tile_geom,
+            frame_seed: self.frame_seed,
         };
         let raw_out = self
             .pipeline
@@ -1703,6 +1739,7 @@ impl Scheduler {
                     tile_origin: ext_origin,
                     tile_size: Some(ext_size),
                 },
+                frame_seed: self.frame_seed,
             };
             let raw_out = self
                 .pipeline
@@ -2348,6 +2385,7 @@ impl Scheduler {
             let params = RenderParams {
                 state,
                 geometry: RenderGeometry::full(source, src_render_size),
+                frame_seed: self.frame_seed,
             };
             let tex = self
                 .pipeline
@@ -2434,6 +2472,7 @@ impl Scheduler {
         self.pipeline.total_halo(&RenderParams {
             state,
             geometry: RenderGeometry::full(source, full_size),
+            frame_seed: self.frame_seed,
         })
     }
 
@@ -2478,10 +2517,13 @@ impl Scheduler {
         if self.pipeline.has_cached_stage() {
             let halo = self.region_halo(source, state, full_size);
             let (origin, size) = self.read_window(full_size, region, halo);
-            if !self
-                .pipeline
-                .would_hit_cache_at(size, full_size, origin, state)
-            {
+            if !self.pipeline.would_hit_cache_with_seed(
+                size,
+                full_size,
+                origin,
+                self.frame_seed,
+                state,
+            ) {
                 let (num, den) = REGION_NEGATIVE_BUDGET;
                 budget = budget.min(self.negative_budget * num / den);
             }
@@ -2628,6 +2670,7 @@ impl Scheduler {
         let full_params = RenderParams {
             state,
             geometry: RenderGeometry::full(source, full_size),
+            frame_seed: self.frame_seed,
         };
         let halo = self.pipeline.total_halo(&full_params);
         // 每块的读取窗口一样大（按标称块大小算）：边上的块整体往里移，不裁短，流水线的中间纹理块块复用。
@@ -2677,6 +2720,7 @@ impl Scheduler {
                 let params = RenderParams {
                     state,
                     geometry: tile_geom,
+                    frame_seed: self.frame_seed,
                 };
                 let raw_out = self
                     .pipeline
@@ -2832,6 +2876,7 @@ impl Scheduler {
                                     tile_origin: ext_origin,
                                     tile_size: Some(ext_size),
                                 },
+                                frame_seed: self.frame_seed,
                             };
                             let raw_out = self
                                 .pipeline

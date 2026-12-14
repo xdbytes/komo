@@ -15,7 +15,7 @@ struct Params {
     rows: array<vec4<f32>, 3>,
     // 规格 3.0.1 目标显示空间归一化亮度权重（xyz），w 保留为 0。
     luma: vec4<f32>,
-    // xy = 图块全局坐标偏移；z = 传递函数模式（0 = 解析 sRGB，1 = 反 TRC 查找表）；w = 0。
+    // xy = 图块全局坐标偏移；z = 传递函数模式（0 = 解析 sRGB，1 = 反 TRC 查找表）；w = 视频帧种子 frame_seed（静态为 0）。
     tile_and_mode: vec4<u32>,
 }
 
@@ -39,6 +39,8 @@ const SEED_ROW_SALT: u32 = 0x632be5abu;
 const SEED_CHANNEL_SALT_G: u32 = 0x1b873593u;
 const SEED_CHANNEL_SALT_B: u32 = 0x2c1b3c6du;
 const SEED_PAIR_XOR: u32 = 0x9e3779b9u;
+const SEED_FRAME_MUL: u32 = 0x9e3779b9u;
+const SEED_FRAME_SALT: u32 = 0x85ebca6bu;
 
 // 规格 3.4。
 const CODE_MAX: f32 = 255.0;
@@ -121,9 +123,14 @@ fn tpdf(seed: u32) -> f32 {
     return uniform01(seed) - uniform01(seed ^ SEED_PAIR_XOR);
 }
 
-// 规格 3.3：像素 (x, y) 三个通道的 TPDF 抖动噪声。
+// 规格 3.3：像素 (x, y) 三个通道的 TPDF 抖动噪声（tile_and_mode.w != 0 时混入视频帧种子）。
 fn dither_noise(x: u32, y: u32) -> vec3<f32> {
-    let seed = lowbias32(x ^ lowbias32(y + SEED_ROW_SALT));
+    var h = x ^ lowbias32(y + SEED_ROW_SALT);
+    let frame_seed = params.tile_and_mode.w;
+    if (frame_seed != 0u) {
+        h = h ^ lowbias32(frame_seed * SEED_FRAME_MUL + SEED_FRAME_SALT);
+    }
+    let seed = lowbias32(h);
     return vec3<f32>(
         tpdf(seed),
         tpdf(seed + SEED_CHANNEL_SALT_G),
