@@ -1044,3 +1044,251 @@ fn custom_budget_and_release_caches() {
         .expect("释放缓存后再次渲染成功");
     assert_eq!(gpu.read_rgba32f(&second.texture), pixels_before);
 }
+
+/// 双平面 YUV 视频帧全链调度测试：`set_yuv_frame` → 整幅渲染（暂停调印放命中负片缓存）→
+/// `render_original_current` → `render_crop_preview` → `render_tiled`（含缩幅、构图、边框、日期印记）→ `clear_photo`。
+#[test]
+fn yuv_frame_scheduler_supports_preview_cache_original_crop_and_tiled_export() {
+    use std::sync::Arc;
+
+    use crate::border::{self, BorderStyle};
+    use crate::chain;
+    use crate::date_stamp::{CaptureDateTime, DateStampMode};
+    use crate::export_encode::{ExportBitDepth, ExportSpace};
+    use crate::film::FilmLibrary;
+    use crate::input_transform::{VideoInputSpec, YUV10_UV_FORMAT, YUV10_Y_FORMAT};
+
+    let gpu = gpu_or_skip!();
+    let raw_size = Size::new(128, 96);
+    let uv_size = Size::new(64, 48);
+
+    let y_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("test-sched-y10"),
+        size: wgpu::Extent3d {
+            width: raw_size.width,
+            height: raw_size.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: YUV10_Y_FORMAT,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let uv_tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("test-sched-uv10"),
+        size: wgpu::Extent3d {
+            width: uv_size.width,
+            height: uv_size.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: YUV10_UV_FORMAT,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+
+    let mut y_bytes = Vec::with_capacity((raw_size.pixels() * 2) as usize);
+    for y in 0..raw_size.height {
+        for x in 0..raw_size.width {
+            let code10: u16 = if (x as i32 - 64).pow(2) + (y as i32 - 48).pow(2) < 36 {
+                920
+            } else {
+                (160 + (x * 400 / raw_size.width) as u16 + (y * 180 / raw_size.height) as u16)
+                    .clamp(64, 900)
+            };
+            y_bytes.extend_from_slice(&(code10 << 6).to_le_bytes());
+        }
+    }
+    let mut uv_bytes = Vec::with_capacity((uv_size.pixels() * 4) as usize);
+    for by in 0..uv_size.height {
+        for bx in 0..uv_size.width {
+            let cb10 = (420 + (bx * 180 / uv_size.width) as u16).clamp(64, 960);
+            let cr10 = (440 + (by * 160 / uv_size.height) as u16).clamp(64, 960);
+            uv_bytes.extend_from_slice(&(cb10 << 6).to_le_bytes());
+            uv_bytes.extend_from_slice(&(cr10 << 6).to_le_bytes());
+        }
+    }
+    gpu.queue.write_texture(
+        y_tex.as_image_copy(),
+        &y_bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(raw_size.width * 2),
+            rows_per_image: Some(raw_size.height),
+        },
+        y_tex.size(),
+    );
+    gpu.queue.write_texture(
+        uv_tex.as_image_copy(),
+        &uv_bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(uv_size.width * 4),
+            rows_per_image: Some(uv_size.height),
+        },
+        uv_tex.size(),
+    );
+
+    let library = Arc::new(
+        FilmLibrary::new([
+            crate::film::tests::data::portra().clone(),
+            crate::film::tests::data::supra_endura().clone(),
+        ])
+        .unwrap(),
+    );
+
+    // 1. 预览调度：暂停调印放自动命中负片缓存 + render_original_current + render_crop_preview
+    let mut preview = chain::scheduler(
+        &gpu.device,
+        library.clone(),
+        DisplaySpace::DisplayP3,
+        ChannelOrder::Rgba,
+    );
+    preview.set_yuv_frame(
+        handles(gpu),
+        y_tex.clone(),
+        uv_tex.clone(),
+        VideoInputSpec::APPLE_LOG,
+    );
+    preview.set_frame_seed(7);
+    preview.set_capture_time(CaptureDateTime::new(2026, 12, 15, 10, 30, 0));
+    assert_eq!(preview.photo_size(), Some(raw_size));
+
+    let mut state = EditState::default();
+    state.film.halation = 25.0;
+    state.film.grain = 1.0;
+    state.date_stamp.mode = DateStampMode::Date;
+    let clock = RequestClock::new();
+
+    let first = preview
+        .render(
+            handles(gpu),
+            RenderRequest {
+                seq: clock.issue(),
+                phase: Settled,
+                state: state.clone(),
+                display: raw_size,
+            },
+            &clock,
+        )
+        .expect("YUV 首帧预览渲染");
+    assert_eq!(first.texture.width(), raw_size.width);
+    let first_px = gpu.read_rgba8(&first.texture);
+    let hits_before = preview.pipeline_cache_hits();
+
+    // 暂停调印放参数，同帧必须命中负片前缀缓存（无需重跑负片）
+    let mut state_print = state.clone();
+    state_print.print.exposure = 0.5;
+    let second = preview
+        .render(
+            handles(gpu),
+            RenderRequest {
+                seq: clock.issue(),
+                phase: Settled,
+                state: state_print,
+                display: raw_size,
+            },
+            &clock,
+        )
+        .expect("YUV 调印放渲染");
+    assert!(
+        preview.pipeline_cache_hits() > hits_before,
+        "视频暂停调印放应命中负片前缀缓存"
+    );
+    let second_px = gpu.read_rgba8(&second.texture);
+    assert_ne!(first_px, second_px);
+
+    let orig = preview
+        .render_original_current(handles(gpu), clock.issue(), Settled, &state, raw_size, None)
+        .expect("YUV 原图对比渲染");
+    let orig_px = gpu.read_rgba8(&orig.texture);
+    assert_ne!(first_px, orig_px);
+
+    let crop_stage = preview
+        .render_crop_preview(
+            handles(gpu),
+            clock.issue(),
+            Settled,
+            &state,
+            raw_size,
+            [0.0; 3],
+            &clock,
+        )
+        .expect("YUV 裁剪舞台预览");
+    assert!(crop_stage.texture.width() > 0 && crop_stage.texture.height() > 0);
+
+    // 2. 10-bit 分块导出调度：整幅单块 vs 64×64 多块逐位一致（含非恒等构图 + 135 边框 + 缩幅）
+    let mut export = chain::export_scheduler(
+        &gpu.device,
+        library,
+        ExportSpace::DisplayP3,
+        ExportBitDepth::Bit10,
+    );
+    export.set_yuv_frame(handles(gpu), y_tex, uv_tex, VideoInputSpec::HLG_BT2020);
+    export.set_frame_seed(9);
+    export.set_photo_seed(12345);
+    export.set_capture_time(CaptureDateTime::new(2026, 12, 15, 10, 30, 0));
+
+    let mut export_state = state;
+    export_state.composition.quarter_turns = 1;
+    export_state.composition.straighten_degrees = 4.0;
+    export_state.border.style = BorderStyle::Strip135;
+
+    let eff_full = export_state.composition.effective_size(raw_size);
+    let target_eff =
+        border::fit_image_for_canvas(eff_full, Size::new(112, 112), &export_state.border);
+    let target_canvas = border::compute_layout(target_eff, &export_state.border).canvas_size;
+
+    let mut stitch = |tile_size: u32| -> Vec<[u16; 4]> {
+        let mut img = vec![[0u16; 4]; target_canvas.pixels() as usize];
+        let ok = export.render_tiled(
+            handles(gpu),
+            clock.issue(),
+            &export_state,
+            target_canvas,
+            tile_size,
+            &clock,
+            |tile| {
+                let raw = gpu.read_rgba16u(&tile.texture);
+                let tw = tile.texture.width() as usize;
+                for ly in 0..tile.core_size.height as usize {
+                    for lx in 0..tile.core_size.width as usize {
+                        let sx = tile.core_offset[0] as usize + lx;
+                        let sy = tile.core_offset[1] as usize + ly;
+                        let dx = tile.origin[0] as usize + lx;
+                        let dy = tile.origin[1] as usize + ly;
+                        img[dy * target_canvas.width as usize + dx] = raw[sy * tw + sx];
+                    }
+                }
+            },
+        );
+        assert!(ok);
+        img
+    };
+
+    let full_img = stitch(1024);
+    let tiled_img = stitch(64);
+    let max_diff = full_img
+        .iter()
+        .zip(tiled_img.iter())
+        .flat_map(|(a, b)| (0..4).map(move |c| (i32::from(a[c]) - i32::from(b[c])).abs()))
+        .max()
+        .unwrap_or(0);
+    let diff_count = full_img
+        .iter()
+        .zip(tiled_img.iter())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert!(
+        max_diff <= 1,
+        "YUV 缩幅构图+边框分块导出差异过大：max_diff={max_diff}, diff_pixels={diff_count}/{}",
+        full_img.len()
+    );
+
+    export.clear_photo();
+    assert_eq!(export.photo_size(), None);
+}

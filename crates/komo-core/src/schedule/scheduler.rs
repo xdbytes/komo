@@ -16,7 +16,9 @@ use crate::composition::{
 use crate::date_stamp::{CaptureDateTime, DateStampComposer, DateStampPlan};
 use crate::edit::{EditState, Film, Print, Tone, ToneCurve};
 use crate::film::{FilmLibrary, StockKind, spatial};
-use crate::input_transform::{self, InputTransform, SourceColorSpace};
+use crate::input_transform::{
+    self, InputTransform, SourceColorSpace, VideoInputSpec, YuvInputTransform,
+};
 use crate::pipeline::{
     ChainError, GlobalContext, Gpu, Pipeline, RenderGeometry, RenderParams, Size, Stage,
 };
@@ -509,6 +511,29 @@ impl BorderTail {
     }
 }
 
+/// 调度器当前持有的源图像：常规单平面 RGBA 照片，或双平面 YUV 视频帧（10-bit / 8-bit）。
+#[derive(Clone)]
+enum SourceFrame {
+    Single {
+        texture: wgpu::Texture,
+        color_space: Box<SourceColorSpace>,
+    },
+    BiPlanarYuv {
+        y: wgpu::Texture,
+        uv: wgpu::Texture,
+        spec: VideoInputSpec,
+    },
+}
+
+impl SourceFrame {
+    fn size(&self) -> Size {
+        match self {
+            Self::Single { texture, .. } => Size::new(texture.width(), texture.height()),
+            Self::BiPlanarYuv { y, .. } => Size::new(y.width(), y.height()),
+        }
+    }
+}
+
 /// 渲染调度（UX-01、UX-02），渲染线程持有，用外壳的 wgpu 设备。
 ///
 /// - 换照片：[`Scheduler::set_photo`]。
@@ -529,9 +554,11 @@ pub struct Scheduler {
     composed_tex_spare: Option<wgpu::Texture>,
     /// 裁剪模式未裁原片线性成片缓存（拖水平校正/旋转/镜像时 0 ms 跳过胶片流水线）。
     uncropped_filmed_cache: Option<UncroppedFilmedCache>,
-    /// 输入转换，第一次 `set_photo` 时创建。
+    /// 单平面输入转换，第一次 `set_photo` 时惰性创建。
     input: Option<InputTransform>,
-    photo: Option<wgpu::Texture>,
+    /// 双平面 YUV 视频输入转换，第一次 `set_yuv_frame` 时惰性创建（纯照片路径零分配）。
+    yuv_input: Option<YuvInputTransform>,
+    photo: Option<SourceFrame>,
     /// 照片代号：每次 `set_photo` 加一。
     photo_generation: u64,
     cache: InputCache,
@@ -576,6 +603,7 @@ impl Scheduler {
             composed_tex_spare: None,
             uncropped_filmed_cache: None,
             input: None,
+            yuv_input: None,
             photo: None,
             photo_generation: 0,
             cache: InputCache::default(),
@@ -752,32 +780,119 @@ impl Scheduler {
             None => self.input = Some(InputTransform::new(gpu.device, color_space)),
         }
         let source = Size::new(texture.width(), texture.height());
-        self.photo = Some(texture);
+        self.photo = Some(SourceFrame::Single {
+            texture,
+            color_space: Box::new(color_space.clone()),
+        });
+        self.reset_for_new_source(Some(source));
+    }
+
+    /// 载入双平面 YUV 视频帧（10-bit `R16Uint`+`Rg16Uint` 或 8-bit `R8Uint`+`Rg8Uint`），
+    /// 复用与静态照片同一套光晕、构图、边框、日期印记、预览缓存与分块导出调度。
+    ///
+    /// 播放换帧时调用；暂停在当前帧调参时无需重复调用，可自动命中输入、光晕、负片前缀与边框前成片缓存。
+    pub fn set_yuv_frame(
+        &mut self,
+        gpu: Gpu<'_>,
+        y: wgpu::Texture,
+        uv: wgpu::Texture,
+        spec: VideoInputSpec,
+    ) {
+        let (exp_y, exp_uv) = spec.yuv.expected_formats();
+        assert_eq!(y.format(), exp_y, "YUV 亮度平面格式须为 {exp_y:?}");
+        assert_eq!(uv.format(), exp_uv, "YUV 色度平面格式须为 {exp_uv:?}");
+        assert!(
+            y.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING)
+                && uv.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING),
+            "YUV 双平面纹理要有 TEXTURE_BINDING 用途"
+        );
+        assert!(
+            y.width() > 0 && y.height() > 0 && uv.width() > 0 && uv.height() > 0,
+            "YUV 双平面纹理尺寸不能为 0"
+        );
+        if self.yuv_input.is_none() {
+            self.yuv_input = Some(YuvInputTransform::new(gpu.device));
+        }
+        let source = Size::new(y.width(), y.height());
+        self.photo = Some(SourceFrame::BiPlanarYuv { y, uv, spec });
+        self.reset_for_new_source(Some(source));
+    }
+
+    /// 卸载当前源帧纹理（立即释放外部 IOSurface / 大源图引用），保留已编译管线与可复用备用中间纹理。
+    pub fn clear_photo(&mut self) {
+        self.photo = None;
+        self.reset_for_new_source(None);
+    }
+
+    fn reset_for_new_source(&mut self, source: Option<Size>) {
         self.photo_generation += 1;
         self.cache.clear();
-        self.region_input = None;
+        // 将已分配的区域输入纹理转入 spare 槽复用（跨视频帧分块避免每帧反复重建大纹理）。
+        if let Some((_, _, _, tex)) = self.region_input.take() {
+            self.region_input_spare = Some(tex);
+        }
         self.region_window = None;
         self.region_scale = None;
-        self.region_input_spare = None;
-        self.region_output = None;
-        self.region_output_spare = None;
-        self.composed_tex = None;
-        self.composed_tex_spare = None;
         self.uncropped_filmed_cache = None;
         self.hal_inputs.clear();
         self.pipeline.clear_caches();
         if let Some(tail) = &mut self.tail {
-            tail.clear_caches();
-            tail.photo_seed = photo_fingerprint_size(source);
+            tail.filmed_cache = None;
+            if let Some(size) = source {
+                tail.photo_seed = photo_fingerprint_size(size);
+            } else {
+                tail.photo_seed = 0;
+            }
             tail.capture_time = None;
         }
     }
 
     /// 现在这张照片的尺寸；还没有照片时是 `None`。
     pub fn photo_size(&self) -> Option<Size> {
-        self.photo
-            .as_ref()
-            .map(|texture| Size::new(texture.width(), texture.height()))
+        self.photo.as_ref().map(SourceFrame::size)
+    }
+
+    /// 将当前源帧（单平面照片或双平面 YUV 视频帧）整幅面积平均转换到 `output`（线性 Rec.2020）。
+    fn record_source_full(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        output: &wgpu::Texture,
+    ) {
+        let photo = self.photo.as_ref().expect("已检查照片存在");
+        match photo {
+            SourceFrame::Single { texture, .. } => {
+                let input = self.input.as_ref().expect("有单平面照片就有输入转换");
+                input.reset_region(gpu.queue);
+                input.transform(gpu.device, encoder, texture, output);
+            }
+            SourceFrame::BiPlanarYuv { y, uv, spec } => {
+                let yuv = self.yuv_input.as_ref().expect("有 YUV 帧就有 YUV 输入转换");
+                yuv.transform(gpu, encoder, y, uv, output, *spec, 0.0);
+            }
+        }
+    }
+
+    /// 将当前源帧的局部区域 `(full_size, origin)` 面积平均转换到 `output`（线性 Rec.2020）。
+    fn record_source_region(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        output: &wgpu::Texture,
+        full_size: Size,
+        origin: [u32; 2],
+    ) {
+        let photo = self.photo.as_ref().expect("已检查照片存在");
+        match photo {
+            SourceFrame::Single { texture, .. } => {
+                let input = self.input.as_ref().expect("有单平面照片就有输入转换");
+                input.transform_region(gpu, encoder, texture, output, full_size, origin);
+            }
+            SourceFrame::BiPlanarYuv { y, uv, spec } => {
+                let yuv = self.yuv_input.as_ref().expect("有 YUV 帧就有 YUV 输入转换");
+                yuv.transform_region(gpu, encoder, y, uv, output, *spec, 0.0, full_size, origin);
+            }
+        }
     }
 
     /// 开始一个请求：选渲染尺寸，拆成几步。还没有照片时返回 `None`。
@@ -920,15 +1035,13 @@ impl Scheduler {
             .as_ref()
             .is_some_and(|(fs, org, sz, _)| *fs == v_src && *org == ext_origin && *sz == ext_size);
         if !hit_input {
-            let photo = self.photo.as_ref().expect("已检查照片存在");
-            let input = self.input.as_ref().expect("有照片就有输入转换");
             let tex = sized_texture(
                 self.region_input.take().map(|(_, _, _, t)| t),
                 &mut self.region_input_spare,
                 ext_size,
                 || InputTransform::create_output(gpu.device, ext_size),
             );
-            input.transform_region(gpu, encoder, photo, &tex, v_src, ext_origin);
+            self.record_source_region(gpu, encoder, &tex, v_src, ext_origin);
             self.region_input = Some((v_src, ext_origin, ext_size, tex));
         }
         let tile_in = &self.region_input.as_ref().expect("刚刚建好").3;
@@ -990,15 +1103,12 @@ impl Scheduler {
         let filmed_tex = if let Some(cached_filmed) = hit_filmed_cache {
             cached_filmed
         } else if is_identity {
-            let photo = self.photo.as_ref().expect("照片代号对得上，照片一定在");
-            let input = self.input.as_ref().expect("有照片就有输入转换");
             // 缓存可能在 start 之后被别的 Job 填上或挤掉了，以现在为准。
             let cached = match self.cache.get(size) {
                 Some(cached) => cached.clone(),
                 None => {
-                    input.reset_region(gpu.queue);
                     let output = self.cache.insert(gpu.device, size).clone();
-                    input.transform(gpu.device, &mut encoder, photo, &output);
+                    self.record_source_full(gpu, &mut encoder, &output);
                     // 光晕低分辨率输入和第一次输入转换一起算（复用同一套面积平均，D-43）。
                     self.ensure_halation_input(gpu, &mut encoder, size);
                     if job.next == Step::Input {
@@ -1059,15 +1169,13 @@ impl Scheduler {
                 *fs == v_src && *org == ext_origin && *sz == ext_size
             });
             if !hit_input {
-                let photo = self.photo.as_ref().expect("已检查照片存在");
-                let input = self.input.as_ref().expect("有照片就有输入转换");
                 let tex = sized_texture(
                     self.region_input.take().map(|(_, _, _, t)| t),
                     &mut self.region_input_spare,
                     ext_size,
                     || InputTransform::create_output(gpu.device, ext_size),
                 );
-                input.transform_region(gpu, &mut encoder, photo, &tex, v_src, ext_origin);
+                self.record_source_region(gpu, &mut encoder, &tex, v_src, ext_origin);
                 self.region_input = Some((v_src, ext_origin, ext_size, tex));
                 if job.next == Step::Input {
                     gpu.queue.submit([encoder.finish()]);
@@ -1218,11 +1326,8 @@ impl Scheduler {
         if let Some(index) = self.hal_inputs.iter().position(|e| e.size == grid) {
             return index;
         }
-        let photo = self.photo.as_ref().expect("已检查照片存在");
-        let input = self.input.as_ref().expect("有照片就有输入转换");
         let texture = InputTransform::create_output(gpu.device, grid);
-        input.reset_region(gpu.queue);
-        input.transform(gpu.device, encoder, photo, &texture);
+        self.record_source_full(gpu, encoder, &texture);
         if self.hal_inputs.len() == HALATION_INPUT_CAPACITY {
             self.hal_inputs.remove(0);
         }
@@ -1429,15 +1534,13 @@ impl Scheduler {
             *fs == full_size && *org == ext_origin && *sz == ext_size
         });
         if !hit_region_input {
-            let photo = self.photo.as_ref().expect("已检查照片存在");
-            let input = self.input.as_ref().expect("有照片就有输入转换");
             let tex = sized_texture(
                 self.region_input.take().map(|(_, _, _, t)| t),
                 &mut self.region_input_spare,
                 ext_size,
                 || InputTransform::create_output(gpu.device, ext_size),
             );
-            input.transform_region(gpu, &mut encoder, photo, &tex, full_size, ext_origin);
+            self.record_source_region(gpu, &mut encoder, &tex, full_size, ext_origin);
             self.region_input = Some((full_size, ext_origin, ext_size, tex));
         }
         let tile_in = &self.region_input.as_ref().expect("刚刚建好").3;
@@ -1719,15 +1822,13 @@ impl Scheduler {
                 *fs == cur_img_size && *org == ext_origin && *sz == ext_size
             });
             if !hit_input {
-                let photo = self.photo.as_ref().expect("已检查照片存在");
-                let input = self.input.as_ref().expect("有照片就有输入转换");
                 let tex = sized_texture(
                     self.region_input.take().map(|(_, _, _, t)| t),
                     &mut self.region_input_spare,
                     ext_size,
                     || InputTransform::create_output(gpu.device, ext_size),
                 );
-                input.transform_region(gpu, &mut encoder, photo, &tex, cur_img_size, ext_origin);
+                self.record_source_region(gpu, &mut encoder, &tex, cur_img_size, ext_origin);
                 self.region_input = Some((cur_img_size, ext_origin, ext_size, tex));
             }
             let tile_in = &self.region_input.as_ref().expect("刚刚建好").3;
@@ -1848,6 +1949,43 @@ impl Scheduler {
         display: Size,
         region: Option<RenderRegion>,
     ) -> Option<Rendered> {
+        self.render_original_inner(
+            gpu,
+            seq,
+            phase,
+            state,
+            Some(source_color_space),
+            display,
+            region,
+        )
+    }
+
+    /// 使用当前源帧自带色彩配置（单平面照片或双平面 YUV 视频帧）执行原图对比渲染，
+    /// 行为与 [`Self::render_original`] 完全一致，且原生支持 [`Self::set_yuv_frame`] 载入的视频帧。
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_original_current(
+        &mut self,
+        gpu: Gpu<'_>,
+        seq: Seq,
+        phase: Phase,
+        state: &EditState,
+        display: Size,
+        region: Option<RenderRegion>,
+    ) -> Option<Rendered> {
+        self.render_original_inner(gpu, seq, phase, state, None, display, region)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_original_inner(
+        &mut self,
+        gpu: Gpu<'_>,
+        seq: Seq,
+        phase: Phase,
+        state: &EditState,
+        override_cs: Option<&SourceColorSpace>,
+        display: Size,
+        region: Option<RenderRegion>,
+    ) -> Option<Rendered> {
         let source = self.photo_size()?;
         let comp_layout = state.composition.layout_or_full(source);
         if !comp_layout.is_identity(source) {
@@ -1858,13 +1996,13 @@ impl Scheduler {
                 state,
                 source,
                 comp_layout,
-                source_color_space,
+                override_cs,
                 display,
                 region,
             );
         }
         let has_border = self.tail.is_some() && state.border.style != BorderStyle::None;
-        let exposed_cs = source_color_space.with_exposure_ev(state.film.effective_exposure());
+        let exposure_ev = state.film.effective_exposure();
 
         let mut encoder = gpu
             .device
@@ -1873,16 +2011,8 @@ impl Scheduler {
             });
 
         let photo = self.photo.as_ref()?.clone();
+        let yuv_input = self.yuv_input.as_ref();
         let tail = self.tail.as_mut()?;
-        let orig_input = match &mut tail.orig_input {
-            Some(inp) => {
-                inp.set_color_space(gpu.queue, &exposed_cs);
-                inp
-            }
-            None => tail
-                .orig_input
-                .insert(InputTransform::new(gpu.device, &exposed_cs)),
-        };
 
         if let Some(region) = region {
             let full_layout = border::compute_layout(source, &state.border);
@@ -1898,14 +2028,16 @@ impl Scheduler {
                         p_sz,
                         || InputTransform::create_output(gpu.device, p_sz),
                     );
-                    let orig_input = tail.orig_input.as_ref().expect("刚初始化");
-                    orig_input.transform_region(
+                    record_original_input(
                         gpu,
                         &mut encoder,
                         &photo,
+                        override_cs,
+                        exposure_ev,
+                        tail,
+                        yuv_input,
                         &linear_sub,
-                        source,
-                        p_org,
+                        Some((source, p_org)),
                     );
                     tail.ensure_composer(gpu).record(
                         gpu,
@@ -1959,13 +2091,16 @@ impl Scheduler {
                 region.size,
                 || InputTransform::create_output(gpu.device, region.size),
             );
-            orig_input.transform_region(
+            record_original_input(
                 gpu,
                 &mut encoder,
                 &photo,
+                override_cs,
+                exposure_ev,
+                tail,
+                yuv_input,
                 &linear_sub,
-                source,
-                region.origin,
+                Some((source, region.origin)),
             );
             let encoded = tail.encode_linear(
                 gpu,
@@ -2007,8 +2142,17 @@ impl Scheduler {
             img_size,
             || InputTransform::create_output(gpu.device, img_size),
         );
-        orig_input.reset_region(gpu.queue);
-        orig_input.transform(gpu.device, &mut encoder, &photo, &linear_full);
+        record_original_input(
+            gpu,
+            &mut encoder,
+            &photo,
+            override_cs,
+            exposure_ev,
+            tail,
+            yuv_input,
+            &linear_full,
+            None,
+        );
 
         let (encoded, out_geom, image_rect) = if has_border {
             let plan = tail.plan(img_size, state);
@@ -2076,13 +2220,13 @@ impl Scheduler {
         state: &EditState,
         source: Size,
         comp_layout: CompositionLayout,
-        source_color_space: &SourceColorSpace,
+        override_cs: Option<&SourceColorSpace>,
         display: Size,
         region: Option<RenderRegion>,
     ) -> Option<Rendered> {
         let eff_full = comp_layout.image_size;
         let has_border = self.tail.is_some() && state.border.style != BorderStyle::None;
-        let exposed_cs = source_color_space.with_exposure_ev(state.film.effective_exposure());
+        let exposure_ev = state.film.effective_exposure();
         let photo = self.photo.as_ref()?.clone();
         self.tail.as_ref()?;
 
@@ -2104,7 +2248,8 @@ impl Scheduler {
                         gpu,
                         &mut encoder,
                         &photo,
-                        &exposed_cs,
+                        override_cs,
+                        exposure_ev,
                         source,
                         comp_layout,
                         eff_full,
@@ -2155,7 +2300,8 @@ impl Scheduler {
                 gpu,
                 &mut encoder,
                 &photo,
-                &exposed_cs,
+                override_cs,
+                exposure_ev,
                 source,
                 comp_layout,
                 eff_full,
@@ -2200,7 +2346,8 @@ impl Scheduler {
             gpu,
             &mut encoder,
             &photo,
-            &exposed_cs,
+            override_cs,
+            exposure_ev,
             source,
             comp_layout,
             img_size,
@@ -2268,8 +2415,9 @@ impl Scheduler {
         &mut self,
         gpu: Gpu<'_>,
         encoder: &mut wgpu::CommandEncoder,
-        photo: &wgpu::Texture,
-        exposed_cs: &SourceColorSpace,
+        photo: &SourceFrame,
+        override_cs: Option<&SourceColorSpace>,
+        exposure_ev: f64,
         source: Size,
         comp_layout: CompositionLayout,
         cur_eff_size: Size,
@@ -2281,29 +2429,24 @@ impl Scheduler {
             comp_layout.sample_plan(source, v_src, cur_eff_size, tile_origin, tile_size);
         let src_sz = sample_plan.src_core.size;
         let orig_sub = {
+            let yuv_input = self.yuv_input.as_ref();
             let tail = self.tail.as_mut().expect("已检查 tail 存在");
-            let orig_input = match &mut tail.orig_input {
-                Some(inp) => {
-                    inp.set_color_space(gpu.queue, exposed_cs);
-                    inp
-                }
-                None => tail
-                    .orig_input
-                    .insert(InputTransform::new(gpu.device, exposed_cs)),
-            };
             let tex = sized_texture(
                 tail.orig_linear.take(),
                 &mut tail.orig_linear_spare,
                 src_sz,
                 || InputTransform::create_output(gpu.device, src_sz),
             );
-            orig_input.transform_region(
+            record_original_input(
                 gpu,
                 encoder,
                 photo,
+                override_cs,
+                exposure_ev,
+                tail,
+                yuv_input,
                 &tex,
-                v_src,
-                sample_plan.src_core.origin,
+                Some((v_src, sample_plan.src_core.origin)),
             );
             tail.orig_linear = Some(tex.clone());
             tex
@@ -2372,11 +2515,8 @@ impl Scheduler {
             let cached_in = match self.cache.get(src_render_size) {
                 Some(cached) => cached.clone(),
                 None => {
-                    let photo = self.photo.as_ref().expect("已检查照片存在");
-                    let input = self.input.as_ref().expect("有照片就有输入转换");
-                    input.reset_region(gpu.queue);
                     let output = self.cache.insert(gpu.device, src_render_size).clone();
-                    input.transform(gpu.device, &mut encoder, photo, &output);
+                    self.record_source_full(gpu, &mut encoder, &output);
                     self.ensure_halation_input(gpu, &mut encoder, src_render_size);
                     output
                 }
@@ -2583,16 +2723,13 @@ impl Scheduler {
         }
 
         if !is_identity {
-            debug_assert_eq!(
-                comp_layout.image_size, full_size,
-                "无边框构图分块导出的 full_size 必须等于 CompositionLayout::image_size"
-            );
-            self.ensure_global_context(gpu, state, source);
-            let halo = self.region_halo(source, state, source);
-            let max_core = comp_layout.max_tiled_source_core(source, tile_size);
+            let v_src = comp_layout.virtual_source_size(source, full_size);
+            self.ensure_global_context(gpu, state, v_src);
+            let halo = self.region_halo(source, state, v_src);
+            let max_core = comp_layout.max_tiled_source_core(v_src, tile_size);
             let fixed_ext = Size::new(
-                min_window(max_core.width, halo, source.width),
-                min_window(max_core.height, halo, source.height),
+                min_window(max_core.width, halo, v_src.width),
+                min_window(max_core.height, halo, v_src.height),
             );
 
             let mut y = 0u32;
@@ -2706,11 +2843,7 @@ impl Scheduler {
                     ext_size,
                     || InputTransform::create_output(gpu.device, ext_size),
                 );
-                {
-                    let photo = self.photo.as_ref().expect("已检查照片存在");
-                    let input = self.input.as_ref().expect("有照片就有输入转换");
-                    input.transform_region(gpu, &mut encoder, photo, &tex, full_size, ext_origin);
-                }
+                self.record_source_region(gpu, &mut encoder, &tex, full_size, ext_origin);
                 let tile_geom = RenderGeometry {
                     source,
                     size: full_size,
@@ -2802,28 +2935,58 @@ impl Scheduler {
     ) -> bool {
         let eff_full = comp_layout.image_size;
         let is_identity = comp_layout.is_identity(source);
+        let full_border_canvas = border::compute_layout(eff_full, &state.border).canvas_size;
+        let cur_eff = if full_canvas == full_border_canvas {
+            eff_full
+        } else {
+            let guess = border::fit_image_for_canvas(eff_full, full_canvas, &state.border);
+            let mut best = guess;
+            let mut best_dist = i64::MAX;
+            for dh in -2i64..=2 {
+                for dw in -2i64..=2 {
+                    let w =
+                        (i64::from(guess.width) + dw).clamp(1, i64::from(eff_full.width)) as u32;
+                    let h =
+                        (i64::from(guess.height) + dh).clamp(1, i64::from(eff_full.height)) as u32;
+                    let cand = Size::new(w, h);
+                    if border::compute_layout(cand, &state.border).canvas_size == full_canvas {
+                        let dist = dw * dw + dh * dh;
+                        if dist < best_dist {
+                            best_dist = dist;
+                            best = cand;
+                        }
+                    }
+                }
+            }
+            best
+        };
         let plan = self
             .tail
             .as_ref()
             .expect("已检查 tail 存在")
-            .plan(eff_full, state);
+            .plan(cur_eff, state);
         debug_assert_eq!(
             plan.layout.canvas_size, full_canvas,
             "带边框分块导出的 full_size 必须等于 BorderLayout::canvas_size"
         );
-        self.ensure_global_context(gpu, state, source);
-        let halo = self.region_halo(source, state, source);
+        let v_src = if is_identity {
+            cur_eff
+        } else {
+            comp_layout.virtual_source_size(source, cur_eff)
+        };
+        self.ensure_global_context(gpu, state, v_src);
+        let halo = self.region_halo(source, state, v_src);
         // 统一照片读取窗口尺寸（跨照片图块复用同一套中间纹理）
         let ext_size = if is_identity {
             Size::new(
-                min_window(tile_size, halo, source.width),
-                min_window(tile_size, halo, source.height),
+                min_window(tile_size, halo, v_src.width),
+                min_window(tile_size, halo, v_src.height),
             )
         } else {
-            let max_core = comp_layout.max_tiled_source_core(source, tile_size);
+            let max_core = comp_layout.max_tiled_source_core(v_src, tile_size);
             Size::new(
-                min_window(max_core.width, halo, source.width),
-                min_window(max_core.height, halo, source.height),
+                min_window(max_core.width, halo, v_src.width),
+                min_window(max_core.height, halo, v_src.height),
             )
         };
 
@@ -2847,8 +3010,8 @@ impl Scheduler {
                     if let Some((p_org, p_sz)) = plan.layout.intersect_photo([x, y], core_size) {
                         let (photo_tex, photo_origin) = if is_identity {
                             let ext_origin = [
-                                window_start(p_org[0], halo, source.width, ext_size.width),
-                                window_start(p_org[1], halo, source.height, ext_size.height),
+                                window_start(p_org[0], halo, v_src.width, ext_size.width),
+                                window_start(p_org[1], halo, v_src.height, ext_size.height),
                             ];
                             let tex = sized_texture(
                                 self.region_input.take().map(|(_, _, _, t)| t),
@@ -2856,23 +3019,12 @@ impl Scheduler {
                                 ext_size,
                                 || InputTransform::create_output(gpu.device, ext_size),
                             );
-                            {
-                                let photo = self.photo.as_ref().expect("已检查照片存在");
-                                let input = self.input.as_ref().expect("有照片就有输入转换");
-                                input.transform_region(
-                                    gpu,
-                                    &mut encoder,
-                                    photo,
-                                    &tex,
-                                    source,
-                                    ext_origin,
-                                );
-                            }
+                            self.record_source_region(gpu, &mut encoder, &tex, v_src, ext_origin);
                             let params = RenderParams {
                                 state,
                                 geometry: RenderGeometry {
                                     source,
-                                    size: source,
+                                    size: v_src,
                                     tile_origin: ext_origin,
                                     tile_size: Some(ext_size),
                                 },
@@ -2882,7 +3034,7 @@ impl Scheduler {
                                 .pipeline
                                 .record(gpu, &params, &mut encoder, &tex)
                                 .clone();
-                            self.region_input = Some((source, ext_origin, ext_size, tex));
+                            self.region_input = Some((v_src, ext_origin, ext_size, tex));
                             (raw_out, ext_origin)
                         } else {
                             let composed_sub = self.render_composed_linear_tile(
@@ -2891,7 +3043,7 @@ impl Scheduler {
                                 state,
                                 source,
                                 comp_layout,
-                                eff_full,
+                                cur_eff,
                                 p_org,
                                 p_sz,
                                 Some(ext_size),
@@ -2901,7 +3053,7 @@ impl Scheduler {
 
                         let tail = self.tail.as_mut().expect("tail 存在");
                         let stamped = tail
-                            .date_stamp_plan(eff_full, state)
+                            .date_stamp_plan(cur_eff, state)
                             .filter(|p| p.intersects_region(p_org, p_sz))
                             .map(|p| {
                                 tail.apply_date_stamp(
@@ -3014,6 +3166,70 @@ impl Scheduler {
     #[cfg(test)]
     pub(crate) fn halation_input_builds(&self) -> usize {
         self.hal_input_builds
+    }
+}
+
+/// 原图对比统一输入转换：单平面源走 `tail.orig_input` + 曝光偏移矩阵，双平面 YUV 源直接走 `YuvInputTransform`。
+#[allow(clippy::too_many_arguments)]
+fn record_original_input(
+    gpu: Gpu<'_>,
+    encoder: &mut wgpu::CommandEncoder,
+    photo: &SourceFrame,
+    override_cs: Option<&SourceColorSpace>,
+    exposure_ev: f64,
+    tail: &mut BorderTail,
+    yuv_input: Option<&YuvInputTransform>,
+    output: &wgpu::Texture,
+    region: Option<(Size, [u32; 2])>,
+) {
+    match photo {
+        SourceFrame::Single {
+            texture,
+            color_space,
+        } => {
+            let exposed_cs = override_cs
+                .unwrap_or(color_space.as_ref())
+                .with_exposure_ev(exposure_ev);
+            let orig_input = match &mut tail.orig_input {
+                Some(inp) => {
+                    inp.set_color_space(gpu.queue, &exposed_cs);
+                    inp
+                }
+                None => tail
+                    .orig_input
+                    .insert(InputTransform::new(gpu.device, &exposed_cs)),
+            };
+            match region {
+                Some((full_size, origin)) => {
+                    orig_input.transform_region(gpu, encoder, texture, output, full_size, origin);
+                }
+                None => {
+                    orig_input.reset_region(gpu.queue);
+                    orig_input.transform(gpu.device, encoder, texture, output);
+                }
+            }
+        }
+        SourceFrame::BiPlanarYuv { y, uv, spec } => {
+            let yuv = yuv_input.expect("有 YUV 帧就有 YUV 输入转换");
+            match region {
+                Some((full_size, origin)) => {
+                    yuv.transform_region(
+                        gpu,
+                        encoder,
+                        y,
+                        uv,
+                        output,
+                        *spec,
+                        exposure_ev,
+                        full_size,
+                        origin,
+                    );
+                }
+                None => {
+                    yuv.transform(gpu, encoder, y, uv, output, *spec, exposure_ev);
+                }
+            }
+        }
     }
 }
 
