@@ -2,7 +2,7 @@
 //!
 //! 面向 10-bit（`R16Uint` + `Rg16Uint`，MSB 对齐，对应 iOS `420YpCbCr10BiPlanarVideoRange`）与
 //! 8-bit（`R8Uint` + `Rg8Uint`）双平面视频帧，全端统一 WebGPU 核心纹理格式（零可选扩展依赖）：
-//! 单遍 Compute Pass 内完成 4:2:0 色度上采样 → NCL YCbCr→RGB → 解析逆传递函数
+//! 单遍 Compute Pass 内完成 4:2:0 左对齐色度上采样 → NCL YCbCr→RGB → 解析逆传递函数
 //! （Apple Log / Apple Log 2 / HLG / sRGB，保留 > 1.0 线性高光）→ 精确面积平均 →
 //! 线性 Rec.2020 工作空间（`rgba32float`）。
 
@@ -290,7 +290,8 @@ pub fn transform_yuv_image_f64(
 
     let load_lin = |i: u32, j: u32| -> [f64; 3] {
         let y_c = f64::from(y_codes[(j * y_size.width + i) as usize]);
-        let u = (f64::from(i) + 0.5) * f64::from(uv_size.width) / f64::from(y_size.width) - 0.5;
+        // 规格 8.1：左对齐（H.273 chroma_sample_loc_type 0），水平与亮度共位、垂直居中。
+        let u = f64::from(i) * f64::from(uv_size.width) / f64::from(y_size.width);
         let v = (f64::from(j) + 0.5) * f64::from(uv_size.height) / f64::from(y_size.height) - 0.5;
         let x0 = u.floor() as i64;
         let y0 = v.floor() as i64;
@@ -748,6 +749,41 @@ mod tests {
             },
         );
         tex
+    }
+
+    #[test]
+    fn chroma_is_left_sited_horizontally_and_centered_vertically() {
+        // 规格 8.1：色度第 k 列与亮度第 2k 列共位。Cr 在第 2 列起抬高 100 码，
+        // 亮度第 0、2 列取到原 Cr，第 4–7 列取到抬高后的 Cr，第 3 列恰为两者中点。
+        let spec = VideoInputSpec {
+            transfer: VideoTransfer::Srgb,
+            primaries: VideoPrimaries::Rec2020,
+            yuv: YuvEncoding::TenBitVideoRange,
+            matrix: YuvMatrix::Bt709,
+        };
+        let y_size = Size::new(8, 2);
+        let uv_size = Size::new(4, 1);
+        let y_codes = vec![502u16; y_size.pixels() as usize];
+        let uv_codes = vec![[512u16, 512], [512, 512], [512, 612], [512, 612]];
+        let out = transform_yuv_image_f64(&y_codes, y_size, &uv_codes, uv_size, y_size, spec, 0.0);
+        let r_cr = YuvMatrix::Bt709.coefficients()[0];
+        let red =
+            |cr_offset: f64| srgb_to_linear_f64((502.0 - 64.0) / 876.0 + r_cr * cr_offset / 896.0);
+        for row in 0..2 {
+            let at = |x: usize| out[row * 8 + x][0];
+            assert!((at(0) - red(0.0)).abs() < 1e-12);
+            assert!(
+                (at(2) - red(0.0)).abs() < 1e-12,
+                "第 2 列应与色度第 1 列共位"
+            );
+            assert!((at(3) - red(50.0)).abs() < 1e-12, "第 3 列应为两列色度中点");
+            for x in 4..8 {
+                assert!(
+                    (at(x) - red(100.0)).abs() < 1e-12,
+                    "第 {x} 列应取抬高后的 Cr"
+                );
+            }
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // 双平面 YUV 视频输入转换（规格 docs/specs/input-transform.md v9 第 8 节）：
 // 10-bit（R16Uint / Rg16Uint，MSB 对齐）或 8-bit（R8Uint / Rg8Uint）双平面 YCbCr →
-// 4:2:0 中心对齐色度双线性上采样 → Video/Full Range 反归一化 → NCL YCbCr→RGB →
+// 4:2:0 左对齐（水平共位、垂直居中）色度双线性上采样 → Video/Full Range 反归一化 → NCL YCbCr→RGB →
 // 解析逆传递函数（Apple Log / Apple Log 2 / HLG / sRGB，保留 >1.0 线性高光）→
 // 规格 3.2 精确面积平均 → 3×3 矩阵转工作空间（线性 Rec.2020，D65，rgba32float）。
 
@@ -45,12 +45,13 @@ const SRGB_A: f32 = 1.0 / 1.055;
 const SRGB_B: f32 = 0.055 / 1.055;
 const SRGB_GAMMA: f32 = 2.4;
 
-// 规格 8.1：读取亮度像素坐标 (i, j) 处的 (Y, Cb, Cr) 码值（4:2:0 中心对齐双线性色度上采样）。
+// 规格 8.1：读取亮度像素坐标 (i, j) 处的 (Y, Cb, Cr) 码值
+// （4:2:0 左对齐双线性色度上采样：水平与亮度共位，垂直居中）。
 fn sample_yuv_codes(p: vec2<u32>, y_dims: vec2<u32>, uv_dims: vec2<u32>) -> vec3<f32> {
     let shift = params.flags.x;
     let y_raw = textureLoad(y_plane, p, 0).x >> shift;
 
-    let u = (f32(p.x) + 0.5) * f32(uv_dims.x) / f32(y_dims.x) - 0.5;
+    let u = f32(p.x) * f32(uv_dims.x) / f32(y_dims.x);
     let v = (f32(p.y) + 0.5) * f32(uv_dims.y) / f32(y_dims.y) - 0.5;
     let x0 = i32(floor(u));
     let y0 = i32(floor(v));
