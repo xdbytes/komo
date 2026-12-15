@@ -31,10 +31,13 @@ pub const ALOG_DELTA: f64 = 0.69336945;
 /// `Pt = c * (Rt - R0)^2`。
 pub const ALOG_PT: f64 = ALOG_C * (ALOG_RT - ALOG_R0) * (ALOG_RT - ALOG_R0);
 
-// ITU-R BT.2100-2 HLG 常数（规格 8.3.2）。
+// ITU-R BT.2100-2 Table 5 HLG 逆 OETF 常数（规格 8.3.2）。
 pub const HLG_A: f64 = 0.17883277;
 pub const HLG_B: f64 = 0.28466892;
 pub const HLG_C: f64 = 0.55991073;
+/// HLG 非线性信号上限：覆盖 10-bit Video Range 全部超白码值（941..=1019，最高至 1023 ≈ 1.09475），
+/// 防止色度上采样越界导致 `exp()` 指数爆炸，同时无损保留合法超白高光（`E(1.0) = 1.0`、`E(1.095) ≈ 1.684`）。
+pub const HLG_MAX_SIGNAL: f64 = 1.095;
 
 /// 双平面 10-bit YUV 亮度平面格式（MSB 对齐存于高 10 位，右移 6 得 `0..=1023`）。
 pub const YUV10_Y_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Uint;
@@ -52,7 +55,7 @@ const SHADER_SOURCE: &str = include_str!("input_transform_yuv.wgsl");
 pub enum VideoTransfer {
     /// Apple Log / Apple Log 2 共享曲线（18% 灰 = `0.18`，保留 > 1.0 高光与负趾部）。
     AppleLog,
-    /// ITU-R BT.2100 HLG 逆 OETF + BT.2408 75% 漫反射白对齐线性 `1.0`（保留 ~3.77× 高光）。
+    /// ITU-R BT.2100-2 Table 5 纯逆 OETF（归一化场景光，100% = `1.0`，保留 10-bit Video Range 超白高光至 ~`1.68`）。
     Hlg,
     /// IEC 61966-2-1 sRGB / Display P3 曲线（8-bit 视频回退路径）。
     Srgb,
@@ -222,24 +225,18 @@ pub fn apple_log_to_linear_f64(p: f64) -> f64 {
     }
 }
 
-/// ITU-R BT.2100 HLG 原始逆 OETF（返回归一化 `[0, 1]` 场景光）。
-pub fn hlg_oetf_inv_raw_f64(p: f64) -> f64 {
-    let e = p.clamp(0.0, 1.0);
+/// 规格 8.3.2：ITU-R BT.2100-2 Table 5 纯逆 OETF（f64 参考，保留 `1.0..=1.095` 超白高光）。
+///
+/// 不叠加 BT.2408 广电参考白 3.774× 增益：消费级 HLG 相机（如 iPhone `HLG_BT2020`）以
+/// BT.2100 归一化 `[0, 1]` 域曝光（兼顾 SDR 向后兼容，18% 灰位于 ~67.2% 信号，100% 标称白
+/// 为 `1.0`），并利用 Video Range 超白码值 `941..=1019` 承载延伸高光。
+pub fn hlg_to_linear_f64(p: f64) -> f64 {
+    let e = p.clamp(0.0, HLG_MAX_SIGNAL);
     if e <= 0.5 {
         e * e / 3.0
     } else {
         (((e - HLG_C) / HLG_A).exp() + HLG_B) / 12.0
     }
-}
-
-/// 规格 8.3.2：HLG 75% 漫反射白对齐线性 `1.0` 的缩放常数。
-pub fn hlg_white_scale_f64() -> f64 {
-    1.0 / hlg_oetf_inv_raw_f64(0.75)
-}
-
-/// 规格 8.3.2：HLG 逆 OETF + 75% 漫反射白缩放（f64 参考）。
-pub fn hlg_to_linear_f64(p: f64) -> f64 {
-    hlg_oetf_inv_raw_f64(p) * hlg_white_scale_f64()
 }
 
 /// 规格 8.3.3：IEC 61966-2-1 sRGB 逆传递函数（f64 参考）。
@@ -773,13 +770,30 @@ mod tests {
         let r_pt_lo = apple_log_to_linear_f64(ALOG_PT - 1e-12);
         assert!((r_pt_hi - ALOG_RT).abs() < 1e-6 && (r_pt_lo - ALOG_RT).abs() < 1e-6);
 
-        // 3. HLG 75% 漫反射白精确对齐 1.0，38% 中灰接近 0.18，100% 峰值保留 > 3.7x 高光
-        assert!((hlg_to_linear_f64(0.75) - 1.0).abs() < 1e-12);
-        assert!((hlg_to_linear_f64(0.38) - 0.1816).abs() < 0.002);
-        assert!(hlg_to_linear_f64(1.0) > 3.7 && hlg_to_linear_f64(1.0) < 3.85);
-        // 核对 WGSL 中的 ALOG_PT 与 HLG_WHITE_SCALE 常量精度
+        // 3. HLG 纯逆 OETF（BT.2100 Table 5）：0→0，0.5 连续等于 1/12，~0.67236→0.18，
+        //    0.75→~0.26496，1.0→1.0，且保留 10-bit Video Range 超白 941..=1019（> 1.0）
+        assert_eq!(hlg_to_linear_f64(-0.1), 0.0);
+        assert_eq!(hlg_to_linear_f64(0.0), 0.0);
+        let hlg_half_lo = hlg_to_linear_f64(0.5);
+        let hlg_half_hi = hlg_to_linear_f64(0.5 + 1e-12);
+        assert!((hlg_half_lo - 1.0 / 12.0).abs() < 1e-12);
+        assert!((hlg_half_hi - 1.0 / 12.0).abs() < 1e-9);
+        assert!((hlg_to_linear_f64(0.672358) - 0.18).abs() < 1e-5);
+        assert!((hlg_to_linear_f64(0.75) - 0.26496256).abs() < 1e-6);
+        assert!((hlg_to_linear_f64(1.0) - 1.0).abs() < 1e-6);
+        let super_white_1019 = hlg_to_linear_f64((1019.0 - 64.0) / 876.0);
+        assert!(
+            super_white_1019 > 1.63 && super_white_1019 < 1.66,
+            "HLG 10-bit 超白 1019 线性值异常：{super_white_1019}"
+        );
+        let super_white_max = hlg_to_linear_f64(HLG_MAX_SIGNAL);
+        assert!(
+            super_white_max > super_white_1019 && super_white_max < 1.70,
+            "HLG 上限线性值异常：{super_white_max}"
+        );
+        assert_eq!(hlg_to_linear_f64(1.5), super_white_max);
+        // 核对 WGSL 中的 ALOG_PT 常量精度
         assert!((ALOG_PT - 0.20855531595464202).abs() < 1e-12);
-        assert!((hlg_white_scale_f64() - 3.774118127505075).abs() < 1e-12);
 
         // 4. Apple Wide Gamut → Rec.2020 保持 D65 白色恒等 [1, 1, 1] → [1, 1, 1]
         let m = VideoInputSpec::APPLE_LOG_2.to_working_space_matrix();
@@ -813,9 +827,9 @@ mod tests {
             let mut y_codes = Vec::with_capacity(y_size.pixels() as usize);
             for j in 0..y_size.height {
                 for i in 0..y_size.width {
-                    // 覆盖暗部、中灰到高光（10-bit 覆盖 50..=960，含略低于黑电平与略高于白电平）
+                    // 覆盖暗部、中灰到高光与超白（10-bit 覆盖 50..=1019，含略低于黑电平与全部合法超白 941..=1019）
                     let code = if is_10bit {
-                        (50 + ((i * 11 + j * 17) % 910)) as u16
+                        (50 + ((i * 11 + j * 17) % 970)) as u16
                     } else {
                         (12 + ((i * 7 + j * 13) % 235)) as u16
                     };

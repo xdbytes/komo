@@ -32,12 +32,11 @@ const ALOG_DELTA: f32 = 0.69336945;
 // Pt = c * (Rt - R0)^2，Rt = 0.01。
 const ALOG_PT: f32 = 0.20855531595464202;
 
-// ITU-R BT.2100-2 HLG 逆 OETF 常数与 BT.2408 75% 漫反射白缩放（规格 8.3.2）。
+// ITU-R BT.2100-2 Table 5 HLG 逆 OETF 常数与超白上限（规格 8.3.2）。
 const HLG_A: f32 = 0.17883277;
 const HLG_B: f32 = 0.28466892;
 const HLG_C: f32 = 0.55991073;
-// 1 / hlg_oetf_inv(0.75) = 12 / (exp((0.75 - HLG_C) / HLG_A) + HLG_B)。
-const HLG_WHITE_SCALE: f32 = 3.774118127505075;
+const HLG_MAX_SIGNAL: f32 = 1.095;
 
 // IEC 61966-2-1 sRGB 逆传递函数常数（规格 8.3.3）。
 const SRGB_THRESHOLD: f32 = 0.04045;
@@ -97,13 +96,13 @@ fn apple_log_to_linear(p: f32) -> f32 {
     return ALOG_R0;
 }
 
-// 规格 8.3.2：ITU-R BT.2100 HLG 逆 OETF + 75% 漫反射白缩放至线性 1.0。
+// 规格 8.3.2：ITU-R BT.2100-2 Table 5 纯逆 OETF（保留 10-bit Video Range 超白至 1.095）。
 fn hlg_to_linear(p: f32) -> f32 {
-    let e = clamp(p, 0.0, 1.0);
+    let e = clamp(p, 0.0, HLG_MAX_SIGNAL);
     if (e <= 0.5) {
-        return (e * e / 3.0) * HLG_WHITE_SCALE;
+        return e * e / 3.0;
     }
-    return ((exp((e - HLG_C) / HLG_A) + HLG_B) / 12.0) * HLG_WHITE_SCALE;
+    return (exp((e - HLG_C) / HLG_A) + HLG_B) / 12.0;
 }
 
 // 规格 8.3.3：IEC 61966-2-1 sRGB 逆传递函数。
