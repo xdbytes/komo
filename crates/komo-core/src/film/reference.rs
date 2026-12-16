@@ -579,7 +579,8 @@ pub fn bw_print_toned(
     let u = -d + offsets[0];
     let u = tone.map_or(u, |tone| bw_tone(tone, u));
     let density = bw.table.density(k, t, u);
-    let reflectance = bw.surface.apply_reflectance(10f64.powf(-density));
+    let (scale, offset) = bw.table.reflectance_affine(bw.surface);
+    let reflectance = (scale * 10f64.powf(-density) + offset).max(0.0);
     BwPrinted {
         u,
         density,
@@ -868,14 +869,24 @@ pub struct Scanned {
     pub rgb: [f64; 3],
 }
 
-/// 规格 15：查扫描表得 lg XYZ，取 10 的幂，乘 XYZ → 工作空间的矩阵，逐通道除以片基白的 RGB。
+/// 规格 15、25.2：查扫描表得 lg XYZ，取 10 的幂，乘 XYZ → 工作空间的矩阵，逐通道除以片基白的 RGB；
+/// 对 `PrintSurface::Clean` 反射相纸（`black_rgb != [0; 3]`）再施以仿射黑点补偿 `(r − b) / (1 − b)`，
+/// 使片基白保持 1.0、相纸最大密度黑点映射至 0.0（其余介质与实体纸面 `black_rgb = 0`，逐位不变）。
 pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
     let log_xyz = tetrahedral(&model.scan, p);
     let xyz = log_xyz.map(|v| 10f64.powf(v));
     let rgb = mat_vec(&model.xyz_to_rgb, xyz);
     Scanned {
         xyz,
-        rgb: std::array::from_fn(|k| rgb[k] / model.white_rgb[k]),
+        rgb: std::array::from_fn(|k| {
+            let normalized = rgb[k] / model.white_rgb[k];
+            let black = model.black_rgb[k];
+            if black == 0.0 {
+                normalized
+            } else {
+                (normalized - black) / (1.0 - black)
+            }
+        }),
     }
 }
 

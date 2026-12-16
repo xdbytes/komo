@@ -318,7 +318,15 @@ impl<'a> Exact<'a> {
                 .sum()
         });
         let rgb = mat_vec(&self.model.xyz_to_rgb, xyz);
-        std::array::from_fn(|k| rgb[k] / self.model.white_rgb[k])
+        std::array::from_fn(|k| {
+            let normalized = rgb[k] / self.model.white_rgb[k];
+            let black = self.model.black_rgb[k];
+            if black == 0.0 {
+                normalized
+            } else {
+                (normalized - black) / (1.0 - black)
+            }
+        })
     }
 
     /// 从负片三层 lg H 走到输出；`tables` 依次是：染料量曲线、印放表、扫描表用表（true）还是精确算。
@@ -1155,12 +1163,36 @@ fn vision_2383_lad_timing_and_xenon_adaptation() {
 fn print_surface_optics_and_discretization() {
     use crate::film::PrintSurface;
 
-    // 1. 彩色反射相纸：Clean 与 build() 逐位一致；光泽 → 绒面 → 哑光 纸白单调微敛、深暗部单调抬黑
+    // 1. 彩色反射相纸：Clean 与 build() 逐位一致；Clean 含反射相纸黑点补偿（p_max → 0、p = 0 → 1、中灰 → 0.18）；
+    //    光泽 → 绒面 → 哑光 不做黑点补偿，纸白单调微敛、深暗部单调抬黑
     let m_default = data::default_pair();
     let m_clean =
         FilmModel::build_with_surface(data::portra(), data::supra_endura(), PrintSurface::Clean)
             .unwrap();
     assert_eq!(*m_default, m_clean, "Clean 纸面必须与默认建表逐位一致");
+    assert!(
+        m_clean.black_rgb.iter().all(|&v| v > 0.002 && v < 0.02),
+        "Clean 彩色反射相纸应记录物理黑点：{:?}",
+        m_clean.black_rgb
+    );
+    let p_max: [f64; 3] = std::array::from_fn(|j| m_clean.scan.range[j][1]);
+    let clean_black = reference::scan(&m_clean, p_max).rgb;
+    for v in clean_black {
+        assert!(
+            v.abs() < 1e-12,
+            "Clean 反射相纸 p_max 应精确归 0：{clean_black:?}"
+        );
+    }
+    let clean_mid = reference::trace(&m_clean, &Default::default(), [MIDDLE_GRAY; 3]).rgb;
+    for v in clean_mid {
+        assert!(
+            (v - MIDDLE_GRAY).abs() < 1e-10,
+            "Clean 黑点补偿后 0 档中灰仍精确为 0.18：{clean_mid:?}"
+        );
+    }
+    // 透射电影正片与反转片不做反射相纸黑点补偿
+    assert_eq!(data::vision3_2383_model().black_rgb, [0.0; 3]);
+    assert_eq!(data::velvia50_model().black_rgb, [0.0; 3]);
 
     let mut white_luma = Vec::new();
     let mut black_luma = Vec::new();
@@ -1179,7 +1211,13 @@ fn print_surface_optics_and_discretization() {
             surface,
             w
         );
-        if surface != PrintSurface::Clean {
+        if surface == PrintSurface::Clean {
+            assert!(
+                b.iter().all(|&v| v.abs() < 1e-12),
+                "彩色相纸 Clean 高密度端应为纯黑 0：{b:?}"
+            );
+        } else {
+            assert_eq!(m.black_rgb, [0.0; 3], "{surface:?} 不做黑点补偿");
             assert!(
                 b[1] >= surface.flare() - 1e-4,
                 "彩色相纸 {:?} 暗部应不低于眩光底噪：{b:?}",
@@ -1248,7 +1286,8 @@ fn print_surface_optics_and_discretization() {
     eprintln!("Matte 65³ 扫描表离散误差：{worst_code:.4} 个 10 位码值（阈值 0.25）");
     assert!(worst_code <= 0.25);
 
-    // 3. 黑白反射相纸：Clean 逐位不变，Matte 柔和抬黑与纸白微敛且 R = G = B 逐位成立
+    // 3. 黑白反射相纸：Clean 含黑点补偿（D_max → 0、白 → 1、中灰 → 0.18），
+    //    Glossy → Lustre → Matte 保留物理纸黑并单调抬黑、纸白微敛且 R = G = B 逐位成立
     let bw_clean = data::tri_x_rc_model();
     let bw_matte = data::tri_x_rc_matte_model();
     let params = crate::film::FilmParams::default();
@@ -1258,11 +1297,25 @@ fn print_surface_optics_and_discretization() {
     let black_clean = reference::bw_print(bw_clean, off_clean, 0.0).reflectance;
     let black_matte = reference::bw_print(bw_matte, off_matte, 0.0).reflectance;
     assert!(
+        black_clean < 2e-3,
+        "黑白 Clean 未曝光底片黑位应经黑点补偿直达深黑：{black_clean}"
+    );
+    // 压入最大密度端（高印放曝光），Clean 精确归 0
+    let max_dark_clean = reference::bw_print(bw_clean, [10.0, 2.0, 0.0], 0.0).reflectance;
+    assert!(
+        max_dark_clean.abs() < 1e-12,
+        "黑白 Clean 在 D_max 处应精确为 0：{max_dark_clean}"
+    );
+    assert!(
         black_matte > black_clean + 0.02,
         "黑白哑光纸应明显柔和抬黑：{black_clean} -> {black_matte}"
     );
     let high_clean = reference::bw_print(bw_clean, off_clean, 3.0).reflectance;
     let high_matte = reference::bw_print(bw_matte, off_matte, 3.0).reflectance;
+    assert!(
+        (high_clean - 1.0).abs() < 1e-12,
+        "黑白 Clean 纸基白应精确为 1.0：{high_clean}"
+    );
     assert!(
         high_matte < high_clean - 0.03,
         "黑白哑光纸白应微敛：{high_clean} -> {high_matte}"

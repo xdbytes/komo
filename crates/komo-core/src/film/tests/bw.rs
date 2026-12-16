@@ -8,7 +8,9 @@ use super::gpu::{
     LinearImage, MAX_C_ERROR, MAX_LOG_H_ERROR, check_values, code, run_negative_probe,
     run_print_probe, run_stages, state, sweep_input,
 };
-use crate::film::bw::{self, BW_FILTER_COUNT, BwFilter, GRADE_TABLE_POINTS, middle_gray_density};
+use crate::film::bw::{
+    self, BW_FILTER_COUNT, BwFilter, GRADE_TABLE_POINTS, clean_middle_gray_density,
+};
 use crate::film::jh;
 use crate::film::model::{curve_at, curve_x};
 use crate::film::reference::{self, FilmParams, Trace};
@@ -225,7 +227,8 @@ fn discretization_errors() {
     }
     let paper = data::multigrade_rc();
     let table = &model.bw().unwrap().table;
-    let mid = middle_gray_density();
+    let mid = clean_middle_gray_density(table.min_reflectance);
+    let (scale, offset) = table.reflectance_affine(crate::film::PrintSurface::Clean);
     let aligned: Vec<(Vec<[f64; 2]>, f64)> = paper
         .grades
         .iter()
@@ -249,7 +252,9 @@ fn discretization_errors() {
             let t = if k + 1 < aligned.len() { 0.0 } else { 1.0 };
             let kk = if k + 1 < aligned.len() { k } else { k - 1 };
             let approx = table.density(kk, t, u);
-            worst_g = worst_g.max((code(10f64.powf(-exact)) - code(10f64.powf(-approx))).abs());
+            let r_exact = (scale * 10f64.powf(-exact) + offset).max(0.0);
+            let r_approx = (scale * 10f64.powf(-approx) + offset).max(0.0);
+            worst_g = worst_g.max((code(r_exact) - code(r_approx)).abs());
         }
     }
     eprintln!(

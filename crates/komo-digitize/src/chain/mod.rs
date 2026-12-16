@@ -135,11 +135,13 @@ pub struct Limits {
 pub const LIMITS: Limits = Limits {
     balance_de00: 0.01,
     // 修订 D-34 后各负片按推荐介质配对（人像配 Supra Endura、通用/高饱和配 Endura Premier、电影配 2383）：
-    // 更陡相纸使同一负片特性曲线三层差按反差比例放大，跨厂富士 Pro 400H → Supra Endura 亮部 7.46、暗部 7.55，
-    // Ektar 100 → Endura Premier 暗部 7.29；取 8.0 防回归。Phase 2 色罩抵消以后没有收敛：富士 Pro 三款的偏差
-    // 主要来自负片手册的三层反差比（2026-12-03 胶片仿真质量审计第 4 条），项目所有者 2026-12-04 定暂不改。
+    // 更陡相纸使同一负片特性曲线三层差按反差比例放大，跨厂富士 Pro 400H → Supra Endura 亮部 7.42；
+    // Phase 2 色罩抵消以后没有收敛：富士 Pro 三款的偏差主要来自负片手册的三层反差比（2026-12-03 审计第 4 条，
+    // 2026-12-04 定暂不改）。2026-12-16 反射相纸 Clean 启用精确黑点补偿（移除约 0.005 物理黑底抬灰）后，
+    // −1.75 档暗部 L* 由 ~13.8 落回 ~11.0，同等线性通道差经 CIELAB 低亮度斜率放大，Portra 160 / Pro 400H
+    // → Supra Endura 暗部实测 8.26 / 8.71（与底片直扫暗部护栏 9.0 一致）；亮部/中间调仍守 8.0，暗部取 9.0 防回归。
     gray_midtones_de00: 8.0,
-    gray_shadows_de00: 8.0,
+    gray_shadows_de00: 9.0,
     adjustable_from: -2.0,
     adjustable_to: 3.0,
 };
@@ -224,17 +226,19 @@ impl Pair {
     }
 
     /// 片基白 / 参考白的 XYZ（D65 下，Y = 1）。
-    /// 对电影正片（经 5400 K 氙灯 LAD Bradford 适应至 D65）与底片直扫，参考白为标准 D65 白 `[1, 1, 1]`。
+    /// 对光学印放（含黑点补偿后的反射相纸与 5400 K 氙灯 LAD 适应后的电影正片）及底片直扫，
+    /// 参考白为标准 D65 白 `[1, 1, 1]`。
     pub fn white(&self) -> [f64; 3] {
-        if self.model.direct_neg_scan().is_some() || self.is_print_film() {
+        if self.model.optical().is_some() || self.model.direct_neg_scan().is_some() {
             return rgb_to_xyz(&self.model, [1.0; 3]);
         }
         scan(&self.model, [0.0; 3]).xyz
     }
 
-    /// 将 `scan(model, p)` 转成校验空间的 XYZ（电影正片取色适应后的 D65 XYZ，其余沿用原 `scan.xyz`）。
+    /// 将 `scan(model, p)` 转成校验空间的 XYZ（光学印放统一取 L5 最终输出 `scanned.rgb` 对应的 D65 XYZ，
+    /// 涵盖反射相纸 Clean 黑点补偿与电影正片白适应；反转片沿用原 `scan.xyz`）。
     pub(super) fn display_xyz(&self, scanned: komo_core::film::reference::Scanned) -> [f64; 3] {
-        if self.is_print_film() {
+        if self.model.optical().is_some() {
             rgb_to_xyz(&self.model, scanned.rgb)
         } else {
             scanned.xyz

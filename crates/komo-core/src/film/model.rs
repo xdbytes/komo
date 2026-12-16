@@ -175,6 +175,9 @@ pub(super) struct PaperModel {
     pub scan: Arc<Lut3>,
     pub xyz_to_rgb: Mat3,
     pub white_rgb: [f64; 3],
+    /// `PrintSurface::Clean` 反射相纸的物理黑点（相纸最大染料量 `p_max` 处经片基白归一后的工作空间线性 RGB，
+    /// 用于纯净纸面黑点补偿，将纸基白映射到 1、最大密度黑点映射到 0；非 `Clean` 纸面及透射介质恒为 `[0.0; 3]`）。
+    pub black_rgb: [f64; 3],
 }
 
 impl PaperModel {
@@ -220,17 +223,29 @@ impl PaperModel {
             let white_rgb = scan_base_white_rgb(paper, &xyz_to_rgb);
             (xyz_to_rgb, white_rgb)
         };
+        let scan = Arc::new(scan_table_with_surface(
+            paper,
+            scan_range,
+            effective_surface,
+        ));
+        let black_rgb =
+            if paper.kind == StockKind::Paper && effective_surface == PrintSurface::Clean {
+                // 扫描表顶端角点 (N-1, N-1, N-1) 即相纸最大染料量 p_max 的精确光谱积分 lg XYZ（第 15、25.2 节）。
+                let log_xyz = *scan.nodes.last().expect("扫描表非空");
+                let xyz = log_xyz.map(|v| 10f64.powf(v));
+                let rgb = mat_vec(&xyz_to_rgb, xyz);
+                std::array::from_fn(|k| rgb[k] / white_rgb[k])
+            } else {
+                [0.0; 3]
+            };
         Ok(Self {
             id: paper.id.clone(),
             surface: effective_surface,
             curve,
-            scan: Arc::new(scan_table_with_surface(
-                paper,
-                scan_range,
-                effective_surface,
-            )),
+            scan,
             xyz_to_rgb,
             white_rgb,
+            black_rgb,
         })
     }
 }
@@ -348,6 +363,10 @@ pub struct FilmModel {
     pub xyz_to_rgb: Mat3,
     /// 片基白（染料量 = 0）的工作空间 RGB，输出逐通道除以它（第 15、21.5 节）。
     pub white_rgb: [f64; 3],
+    /// `PrintSurface::Clean` 反射相纸的物理黑点（相纸最大染料量 `p_max` 处归一化后的线性 RGB，
+    /// 经 `(r − b) / (1 − b)` 映射到显示纯黑 0.0；`Glossy / Lustre / Matte` 与透射介质恒为 `[0.0; 3]`，
+    /// 见第 15、25.2 节）。
+    pub black_rgb: [f64; 3],
 }
 
 impl FilmModel {
@@ -518,6 +537,7 @@ impl FilmModel {
             }),
             xyz_to_rgb: mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65)),
             white_rgb: [1.0; 3],
+            black_rgb: [0.0; 3],
         }
     }
 
@@ -552,6 +572,7 @@ impl FilmModel {
             scan: paper_model.scan.clone(),
             xyz_to_rgb: paper_model.xyz_to_rgb,
             white_rgb: paper_model.white_rgb,
+            black_rgb: paper_model.black_rgb,
         };
         let balance = auto_balance(&model, paper)?;
         if let PrintOutput::Optical(opt) = &mut model.output {
@@ -576,6 +597,7 @@ impl FilmModel {
         model.scan = paper_model.scan.clone();
         model.xyz_to_rgb = paper_model.xyz_to_rgb;
         model.white_rgb = paper_model.white_rgb;
+        model.black_rgb = paper_model.black_rgb;
         model
     }
 
@@ -605,6 +627,7 @@ impl FilmModel {
             output: PrintOutput::DirectScan,
             scan: Arc::new(scan_table(reversal, scan_range)),
             white_rgb: scan_base_white_rgb(reversal, &xyz_to_rgb),
+            black_rgb: [0.0; 3],
             xyz_to_rgb,
         })
     }
@@ -646,6 +669,7 @@ impl FilmModel {
             }),
             xyz_to_rgb: mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65)),
             white_rgb: [1.0; 3],
+            black_rgb: [0.0; 3],
         }
     }
 }

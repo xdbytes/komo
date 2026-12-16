@@ -1848,7 +1848,13 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
                 let m = model.xyz_to_rgb[k];
                 let w = model.white_rgb[k];
-                [m[0] / w, m[1] / w, m[2] / w, 0.0]
+                let b = model.black_rgb[k];
+                if b == 0.0 {
+                    [m[0] / w, m[1] / w, m[2] / w, 0.0]
+                } else {
+                    let denom = w * (1.0 - b);
+                    [m[0] / denom, m[1] / denom, m[2] / denom, -b / (1.0 - b)]
+                }
             });
             (
                 [paper[0], paper[1], 0.0, 0.0],
@@ -1866,7 +1872,13 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
                 let m = model.xyz_to_rgb[k];
                 let w = model.white_rgb[k];
-                [m[0] / w, m[1] / w, m[2] / w, 0.0]
+                let b = model.black_rgb[k];
+                if b == 0.0 {
+                    [m[0] / w, m[1] / w, m[2] / w, 0.0]
+                } else {
+                    let denom = w * (1.0 - b);
+                    [m[0] / denom, m[1] / denom, m[2] / denom, -b / (1.0 - b)]
+                }
             });
             (
                 [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], scan_lo, scan_scale, rows,
@@ -1886,13 +1898,13 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             let offsets = reference::print_offsets(model, params);
             let (k, t) = grade_taps(&bw.table.grades, offsets[1]);
             let [lo, hi] = bw.table.range;
-            let (scale, flare) = bw.surface.scale_and_flare();
+            let (scale, offset) = bw.table.reflectance_affine(bw.surface);
             (
                 [lo, (GRADE_TABLE_POINTS - 1) as f64 / (hi - lo), 0.0, 0.0],
                 [offsets[0], k as f64, t, 0.0],
                 [0.0; 4],
                 [0.0; 4],
-                [scale, flare, 0.0, 0.0],
+                [scale, offset, 0.0, 0.0],
                 [0.0; 4],
                 [[0.0; 4]; 3],
             )

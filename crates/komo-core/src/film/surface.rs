@@ -4,9 +4,11 @@
 //! 电影正片、底片直扫与反转片忽略该选项并原样保留编辑状态中的值。
 //!
 //! 物理模型：
-//! `ρ_eff(λ) = (1 − r_flare) · ρ_base · ρ_0(λ) + r_flare`
-//! 其中 `r_flare` 为第一表面非选择性漫反射眩光，`ρ_base` 为纸基有效反射率。
-//! 默认 [`PrintSurface::Clean`] 取 `r_flare = 0.0, ρ_base = 1.0`，与既有相纸渲染及金样图逐位不变。
+//! - 默认 [`PrintSurface::Clean`]：理想无眩光、100% 纸基白，并在 L5 输出层施以反射相纸精确黑点补偿
+//!   （BPC），将相纸最大净密度黑点映射到显示纯黑 `0.0`、纸基白保持 `1.0`、中灰保持 `0.18`；
+//! - 实体纸面（`Glossy / Lustre / Matte`）：不做黑点补偿，完整保留物理相纸最大黑度，并叠合第一表面
+//!   非选择性漫反射眩光 `r_flare` 与纸基有效反射率 `ρ_base`：
+//!   `ρ_eff(λ) = (1 − r_flare) · ρ_base · ρ_0(λ) + r_flare`。
 
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +16,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PrintSurface {
-    /// 纯净（默认）：100% 理想纸基白、零眩光，与既有金样图逐位不变。
+    /// 纯净（默认）：100% 理想纸基白、零眩光，并施以反射相纸黑点补偿使最大密度黑位直达 0.0。
     #[default]
     Clean,
     /// 光泽纸：低第一表面漫反射眩光 0.5%，纸基反射率 98.5%，深黑扎实。

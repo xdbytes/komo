@@ -13,6 +13,7 @@ use super::jh;
 use super::model::{DYE_CURVE_POINTS, DyeCurve, MIDDLE_GRAY, ModelError, curve_at, curve_x};
 use super::spectral::{COUNT, Spectrum};
 use super::stock::{FilmStock, Illuminant};
+use super::surface::PrintSurface;
 
 /// 默认的黑白相纸（film-data.md 第 5.3 节）。
 pub const DEFAULT_BW_PAPER: &str = "ilford-multigrade-v-rc";
@@ -27,9 +28,15 @@ pub const GRADE_TABLE_POINTS: usize = 32768;
 /// 滤镜的种数（含“无”）。
 pub const BW_FILTER_COUNT: usize = 5;
 
-/// 中灰在相纸上的密度（纸基以上）：−lg 0.18（第 22.7 节，中性纸）。
+/// 中灰在理想相纸（无黑点补偿）上的密度（纸基以上）：`−lg 0.18`（第 22.7 节）。
 pub fn middle_gray_density() -> f64 {
     -MIDDLE_GRAY.log10()
+}
+
+/// 经 `PrintSurface::Clean` 黑点补偿后，中灰（0.18）对应的相纸净密度 `−lg(0.18 + 0.82 · ρ_min)`
+/// （第 22.7、25.2 节）：使 `(10^(−D_mid) − ρ_min) / (1 − ρ_min) ≡ 0.18` 精确成立。
+pub fn clean_middle_gray_density(min_reflectance: f64) -> f64 {
+    -(MIDDLE_GRAY + (1.0 - MIDDLE_GRAY) * min_reflectance).log10()
 }
 
 /// 镜头色滤镜（第 22.2 节）。文件里写 [`BwFilter::id`]，定了不改、不重用。
@@ -178,15 +185,28 @@ pub struct GradeTable {
     pub values: Vec<f64>,
     /// `u = 0` 的节点下标。
     pub mid_index: usize,
+    /// 相纸最大净密度对应的物理最小反射率 `ρ_min = 10^(−D_max)`（供 `PrintSurface::Clean` 黑点补偿，
+    /// 将纸白映射至 1.0、最大黑度映射至 0.0，第 22.7、25.2 节）。
+    pub min_reflectance: f64,
 }
 
-/// 第 22.7 节：由黑白相纸的胶片包建号数表。
+/// 第 22.7、25.2 节：由黑白相纸的胶片包建号数表，并以全号数最大净密度 `D_max` 计算物理最小反射率
+/// `ρ_min = 10^(−D_max)` 及 `Clean` 黑点补偿下的中灰对齐密度 `D_mid = −lg(0.18 + 0.82 · ρ_min)`。
 pub fn grade_table(paper: &FilmStock) -> Result<GradeTable, ModelError> {
-    let mid = middle_gray_density();
-    let mut aligned = Vec::with_capacity(paper.grades.len());
+    let mut shifted_curves = Vec::with_capacity(paper.grades.len());
+    let mut d_max = 0.0_f64;
     for grade in &paper.grades {
         let base = grade.curve.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
         let shifted: Vec<[f64; 2]> = grade.curve.iter().map(|p| [p[0], p[1] - base]).collect();
+        for p in &shifted {
+            d_max = d_max.max(p[1]);
+        }
+        shifted_curves.push(shifted);
+    }
+    let min_reflectance = 10f64.powf(-d_max);
+    let mid = clean_middle_gray_density(min_reflectance);
+    let mut aligned = Vec::with_capacity(shifted_curves.len());
+    for shifted in shifted_curves {
         let crossing = shifted
             .windows(2)
             .find(|w| w[0][1] <= mid && mid <= w[1][1] && w[1][1] > w[0][1])
@@ -229,6 +249,7 @@ pub fn grade_table(paper: &FilmStock) -> Result<GradeTable, ModelError> {
         grades: paper.grades.iter().map(|g| g.grade).collect(),
         values,
         mid_index,
+        min_reflectance,
     })
 }
 
@@ -259,6 +280,20 @@ impl GradeTable {
     /// 第 22.7 节：`D_g(u) = (1 − t) D_k(u) + t D_(k+1)(u)`。
     pub fn density(&self, k: usize, t: f64, u: f64) -> f64 {
         (1.0 - t) * self.lookup(k, u) + t * self.lookup(k + 1, u)
+    }
+
+    /// 第 22.7、25.2 节：按表面质感返回有效反射率仿射参数 `(scale, offset)`，满足
+    /// `ρ_eff = max(scale · 10^(−D_g) + offset, 0)`：
+    /// - `PrintSurface::Clean`：精确黑点补偿 `(1 / (1 − ρ_min), −ρ_min / (1 − ρ_min))`，
+    ///   将纸白映射至 1.0、最大净密度黑位映射至 0.0、中灰精确锁定在 0.18；
+    /// - `Glossy / Lustre / Matte`：保留物理纸面最大黑度与第一表面眩光 `((1 − r_flare) · ρ_base, r_flare)`。
+    pub fn reflectance_affine(&self, surface: PrintSurface) -> (f64, f64) {
+        if surface == PrintSurface::Clean {
+            let inv = 1.0 / (1.0 - self.min_reflectance);
+            (inv, -self.min_reflectance * inv)
+        } else {
+            surface.scale_and_flare()
+        }
     }
 }
 
