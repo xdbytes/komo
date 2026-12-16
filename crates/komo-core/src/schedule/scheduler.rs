@@ -278,7 +278,7 @@ pub struct Rendered {
     /// 避免边框污染直方图；无边框或局部视口渲染时等于整张输出纹理）。
     pub image_rect: [u32; 4],
     /// 胶片日期印记在本次输出纹理里的包围盒 `[x, y, width, height]`（供 `GpuHistogram::record_in_rect_excluding`
-    /// 排除高亮橙红数字对原图曝光直方图的干扰；关闭、无拍摄时间、原图对比或裁剪模式时为 `None`）。
+    /// 排除高亮琥珀橙数字对原图曝光直方图的干扰；关闭、无拍摄时间、原图对比或裁剪模式时为 `None`）。
     pub date_stamp_rect: Option<[u32; 4]>,
     /// 流水线最后一个环节的输出，`geometry.output_size()` 那么大（整幅渲染是 `geometry.size`，
     /// [`Scheduler::render_region`] 是 `geometry.tile_size`）。

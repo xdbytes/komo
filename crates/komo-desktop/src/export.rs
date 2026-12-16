@@ -997,7 +997,7 @@ mod tests {
             "缺失拍摄时间时开启日期印记不得改动导出像素"
         );
 
-        // 2. 具有有效 EXIF DateTimeOriginal 时：右下角出现明显橙红印记，且 JPEG/TIFF 均成功写出
+        // 2. 具有有效 EXIF DateTimeOriginal 时：右下角出现明显琥珀橙印记，且 JPEG/TIFF 均成功写出
         let exif_with_time = ExifData {
             date_time_original: Some("2026:12:13 16:28:00".into()),
             offset_time_original: Some("+08:00".into()),

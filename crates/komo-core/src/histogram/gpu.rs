@@ -130,7 +130,7 @@ impl GpuHistogram {
     }
 
     /// 同 [`Self::record_in_rect`]，并额外支持排除指定矩形 `exclude = Some([x, y, w, h])`
-    /// （启用胶片日期印记时跳过右下角印记包围盒，避免高亮橙红数字影响原图曝光直方图与高光溢出告警）。
+    /// （启用胶片日期印记时跳过右下角印记包围盒，避免高亮琥珀橙数字影响原图曝光直方图与高光溢出告警）。
     pub fn record_in_rect_excluding(
         &self,
         gpu: Gpu<'_>,

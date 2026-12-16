@@ -19,15 +19,15 @@ pub const OUTER_SIGMA: f64 = 0.225;
 
 /// 经典胶片石英日期三层线性 Rec.2020 光学色值（由 sRGB 精确 EOTF + sRGB→Rec.2020 矩阵换算）。
 pub fn core_color_rec2020() -> [f64; 3] {
-    srgb_to_rec2020_linear([1.00, 0.50, 0.16])
+    srgb_to_rec2020_linear([255.0, 163.0, 61.0].map(|v| v / 255.0))
 }
 
 pub fn inner_color_rec2020() -> [f64; 3] {
-    srgb_to_rec2020_linear([1.00, 0.23, 0.035])
+    srgb_to_rec2020_linear([255.0, 104.0, 21.0].map(|v| v / 255.0))
 }
 
 pub fn outer_color_rec2020() -> [f64; 3] {
-    srgb_to_rec2020_linear([0.92, 0.085, 0.012])
+    srgb_to_rec2020_linear([235.0, 53.0, 8.0].map(|v| v / 255.0))
 }
 
 fn srgb_ch_to_linear(c: f64) -> f64 {

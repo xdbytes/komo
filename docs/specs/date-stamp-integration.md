@@ -36,7 +36,7 @@
 | `Scheduler::set_capture_time(Option<CaptureDateTime>)` | 在 `set_photo` 之后为当前照片注入真实拍摄当地墙钟时间；传 `None` 表示缺可信时间（不生成印记） |
 | `Scheduler::capture_time() -> Option<CaptureDateTime>` | 查询当前照片已注入的拍摄时间 |
 | `Rendered::date_stamp_rect: Option<[u32; 4]>` | 整幅渲染时返回日期印记在输出纹理坐标系中的包围盒 `[x, y, w, h]`（已计入边框偏移）；关闭、缺时间、原图对比或裁剪模式为 `None` |
-| `GpuHistogram::record_in_rect_excluding(..., rect, exclude)` | 统计有效画面 `rect` 并排除 `exclude = rendered.date_stamp_rect`，防止高亮橙红数字污染原图曝光直方图与高光溢出红点 |
+| `GpuHistogram::record_in_rect_excluding(..., rect, exclude)` | 统计有效画面 `rect` 并排除 `exclude = rendered.date_stamp_rect`，防止高亮琥珀橙数字污染原图曝光直方图与高光溢出红点 |
 
 ### 1.4 完整 Rust 调用示例
 
@@ -302,7 +302,7 @@ void komo_session_set_capture_time(
 ## 13. 已知限制与性能测量结果
 
 ### 13.1 已知限制（首发范围约定）
-- 首发仅提供一种经过视觉精调的复古橙红七段石英电子风格与三种状态（`off` / `date` / `date_time`），固定位于最终有效画面右下方，不支持自定义字体、颜色、位置或手动修改/伪造拍摄时间；
+- 首发仅提供一种经过视觉精调的复古琥珀橙七段石英电子风格与三种状态（`off` / `date` / `date_time`），固定位于最终有效画面右下方，不支持自定义字体、颜色、位置或手动修改/伪造拍摄时间；
 - 桌面端与 Web 端严格以 EXIF `DateTimeOriginal` 作为可信拍摄时间源，不包含 EXIF `DateTimeOriginal` 的截图或去除了 EXIF 的网图不生成印记。
 
 ### 13.2 性能与显存测量（Apple M1 Pro Metal，Release 实测）

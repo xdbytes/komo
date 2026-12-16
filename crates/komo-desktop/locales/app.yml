@@ -1481,13 +1481,13 @@ inspector:
     es: Modo
     ja: モード
   date_stamp_mode_tooltip:
-    zh-CN: 模拟传统胶片相机在有效画面右下角留下的橙红色电子日期曝光印记，严格采用照片记录的原始拍摄当地时间。双击关闭。
-    en: Simulates the classic orange-red quartz date imprint in the lower-right corner of the effective frame using the photo's original local capture time. Double-click to turn off.
-    ko: 유효 화면 우측 하단에 클래식 필름 카메라의 주황빛 전자 날짜 각인을 시뮬레이션하며 사진의 원본 촬영 현지 시간을 그대로 사용합니다. 더블 클릭하여 끄기.
-    ru: Имитирует классический оранжево-красный кварцевый штамп даты в правом нижнем углу эффективного кадра по исходному местному времени съёмки. Двойной клик выключает.
-    de: Simuliert den klassischen orangeroten Quarz-Datumsstempel rechts unten im effektiven Bildbereich anhand der ursprünglichen lokalen Aufnahmezeit. Doppelklick zum Deaktivieren.
-    es: Simula el clásico sello de fecha de cuarzo rojo-naranja en la esquina inferior derecha del encuadre efectivo usando la hora local original de captura. Doble clic para desactivar.
-    ja: 有効画面の右下にクラシックフィルムカメラのオレンジ赤クォーツ日付写し込みを再現します。写真に記録された撮影地の元の日時をそのまま使用します。ダブルクリックでオフ。
+    zh-CN: 模拟传统胶片相机在有效画面右下角留下的琥珀橙色电子日期曝光印记，严格采用照片记录的原始拍摄当地时间。双击关闭。
+    en: Simulates the classic amber-orange quartz date imprint in the lower-right corner of the effective frame using the photo's original local capture time. Double-click to turn off.
+    ko: 유효 화면 우측 하단에 클래식 필름 카메라의 호박색 전자 날짜 각인을 시뮬레이션하며 사진의 원본 촬영 현지 시간을 그대로 사용합니다. 더블 클릭하여 끄기.
+    ru: Имитирует классический янтарно-оранжевый кварцевый штамп даты в правом нижнем углу эффективного кадра по исходному местному времени съёмки. Двойной клик выключает.
+    de: Simuliert den klassischen bernsteinfarbenen Quarz-Datumsstempel rechts unten im effektiven Bildbereich anhand der ursprünglichen lokalen Aufnahmezeit. Doppelklick zum Deaktivieren.
+    es: Simula el clásico sello de fecha de cuarzo de color ámbar en la esquina inferior derecha del encuadre efectivo usando la hora local original de captura. Doble clic para desactivar.
+    ja: 有効画面の右下にクラシックフィルムカメラの琥珀色のクォーツ日付写し込みを再現します。写真に記録された撮影地の元の日時をそのまま使用します。ダブルクリックでオフ。
   date_stamp_off:
     zh-CN: 关闭
     en: "Off"

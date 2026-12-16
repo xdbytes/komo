@@ -485,7 +485,7 @@ fn scheduler_end_to_end_date_stamp_with_composition_border_histogram_and_tiling(
         "缺少拍摄时间时开启日期印记必须逐位等价关闭态"
     );
 
-    // 2. 注入拍摄时间，开启经典日期模式：右下角出现明显暖橙红印记，左上角逐位不变
+    // 2. 注入拍摄时间，开启经典日期模式：右下角出现明显琥珀橙印记，左上角逐位不变
     let dt = CaptureDateTime::new(2026, 12, 13, 16, 28, 0).unwrap();
     sched.set_capture_time(Some(dt));
     let stamped_frame = sched
@@ -511,7 +511,7 @@ fn scheduler_end_to_end_date_stamp_with_composition_border_histogram_and_tiling(
             assert_eq!(off_px[idx], stamped_px[idx]);
         }
     }
-    // 右下角包围盒内确有高亮橙红像素（R 显著高于 B）
+    // 右下角包围盒内确有高亮琥珀橙像素（R 显著高于 B）
     let mut orange_pixels = 0usize;
     for y in ds_rect[1]..(ds_rect[1] + ds_rect[3]) {
         for x in ds_rect[0]..(ds_rect[0] + ds_rect[2]) {
@@ -525,7 +525,7 @@ fn scheduler_end_to_end_date_stamp_with_composition_border_histogram_and_tiling(
     }
     assert!(
         orange_pixels > 40,
-        "暗景右下角应清晰呈现橙红印记，实得 {orange_pixels}"
+        "暗景右下角应清晰呈现琥珀橙印记，实得 {orange_pixels}"
     );
 
     // 3. GpuHistogram 使用 date_stamp_rect 排除印记后，暗景不会误触发高光溢出告警
@@ -562,7 +562,7 @@ fn scheduler_end_to_end_date_stamp_with_composition_border_histogram_and_tiling(
     );
     assert!(
         !h_stamped.highlight_clip,
-        "排除日期印记包围盒后，暗景不应因橙红数字误报高光溢出"
+        "排除日期印记包围盒后，暗景不应因琥珀橙数字误报高光溢出"
     );
 
     // 4. 原图对比与裁剪预览均隐藏日期印记
