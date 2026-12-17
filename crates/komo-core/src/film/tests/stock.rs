@@ -841,3 +841,60 @@ fn format4_dir_and_donor_validation() {
         "spectral.donor"
     );
 }
+
+/// 规格第 20.1 节：中灰锚点的容差（亮度，相对纸白）。反射相纸与黑白相纸由自动平衡牛顿法解到 lg 残差
+/// < 10⁻¹²，反转片锚点按胶片包写的 6 位小数（第 21.1 节）。
+const GRAY_PRINT_ANCHOR_TOL: f64 = 1e-9;
+const GRAY_REVERSAL_ANCHOR_TOL: f64 = 1e-6;
+
+#[test]
+fn gray_response_anchor_and_monotonic() {
+    use crate::film::{MIDDLE_GRAY, gray_response};
+
+    // −4 到 +6 档，每 0.25 档；第 16 个点是 0 档。
+    let evs: Vec<f64> = (0..41).map(|i| -4.0 + 0.25 * f64::from(i)).collect();
+    assert!(gray_response(data::default_pair(), &[]).is_empty());
+    assert_eq!(data::portra().id, crate::film::DEFAULT_NEGATIVE);
+    assert_eq!(data::supra_endura().id, crate::film::DEFAULT_PAPER);
+
+    for (name, model, tol) in [
+        (
+            "Portra 400 → Supra Endura",
+            data::default_pair(),
+            GRAY_PRINT_ANCHOR_TOL,
+        ),
+        (
+            "Portra 400 → Endura Premier",
+            data::first_pair(),
+            GRAY_PRINT_ANCHOR_TOL,
+        ),
+        (
+            "Tri-X 400 → Multigrade V RC",
+            data::tri_x_rc_model(),
+            GRAY_PRINT_ANCHOR_TOL,
+        ),
+        (
+            "Provia 100F",
+            data::provia100f_model(),
+            GRAY_REVERSAL_ANCHOR_TOL,
+        ),
+    ] {
+        let y = gray_response(model, &evs);
+        let err = (y[16] - MIDDLE_GRAY).abs();
+        println!(
+            "{name}：0 档亮度 {:.9}，误差 {err:.2e}（阈值 {tol:.0e}）",
+            y[16]
+        );
+        assert!(err < tol, "{name} 0 档应印成 0.18");
+    }
+
+    // 参照组合（默认 Portra 400 → Supra Endura）整段严格递增，外壳才能反查。其他组合在纸白附近可能
+    // 有 10⁻⁵ 量级的回落（高光偏色改变亮度），不要求单调。
+    let reference = gray_response(data::default_pair(), &evs);
+    assert!(reference.windows(2).all(|w| w[1] > w[0]));
+
+    // 电影正片按放映 LAD 定中灰，比反射相纸深（第 25.1 节）。
+    let print_film = gray_response(data::vision3_2383_model(), &[0.0])[0];
+    println!("VISION3 250D → 2383：0 档亮度 {print_film:.4}");
+    assert!(print_film < MIDDLE_GRAY);
+}

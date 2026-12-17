@@ -1529,3 +1529,22 @@ fn metered_ev(size: Size, luma_at: impl Fn(usize) -> f64) -> f64 {
     let rounded = (raw * 100.0).round() / 100.0;
     if rounded == 0.0 { 0.0 } else { rounded }
 }
+
+// ---------------------------------------------------------------------------
+// 第 20.1 节 灰阶响应（只读查询，2026-12-18）
+// ---------------------------------------------------------------------------
+
+/// 规格第 20.1 节：中性灰在负片曝光 `evs[i]` 档时的成片亮度（Rec.2020 Y，相对相纸白或片基白）。
+///
+/// 每个档数取工作空间 0.18 灰走一遍 [`trace`]（[`FilmParams::pixel_only`]，只改负片曝光，其余调参为默认），
+/// 取输出的亮度。大面积中性灰阶上 DIR 的前向中性补偿严格归零（第 24.2 节），所以和关掉 DIR 的结果相同；
+/// 光晕与颗粒是空间效果，不在这里。只读，不参与渲染：外壳用它把成片明度换回输入档数。
+pub fn gray_response(model: &FilmModel, evs: &[f64]) -> Vec<f64> {
+    let mut params = FilmParams::pixel_only();
+    evs.iter()
+        .map(|&exposure| {
+            params.exposure = exposure;
+            luminance(trace(model, &params, [MIDDLE_GRAY; 3]).rgb)
+        })
+        .collect()
+}
