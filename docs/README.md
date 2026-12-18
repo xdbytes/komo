@@ -1,6 +1,6 @@
 # Komo 文档总索引
 
-> 最后核对：2026-12-13（`main` 基线）。本目录是 Komo 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
+> 最后核对：2026-12-19（`main` 基线）。本目录是 Komo 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
 
 ## 1. 快速导航：查什么看哪份文档
 
@@ -18,7 +18,7 @@
 | **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 10 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
 | **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 23 份历史实测记录索引 |
 | **桌面端怎么打包、签名与发版** | [release.md](release.md) | macOS（`.dmg` 签名/公证）与 Windows（便携 `.zip`）打包脚本与 GitHub Actions 发布指南 |
-| **历史独立审计报告** | [../audits/](../audits/) | 9 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交、引擎性能与复核补充、胶片仿真质量与复核补充） |
+| **历史独立审计报告** | [../audits/](../audits/) | 10 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交、引擎性能与复核补充、胶片仿真质量与复核补充，以及 [2026-12-19 当前仿真与性能复核](../audits/2026-12-19-current-film-simulation-and-performance-audit.md)） |
 | **已完结的历史专项施工方案** | [archive/plans/](archive/plans/) | M4/M5、胶片扩容、画质升级、基础调参、Web 计划与 RAW 分带设计原稿（归档备查） |
 
 ---
