@@ -3,7 +3,7 @@
 //! ```text
 //! cargo run --release --features bench -- --bench \
 //!     [--duration 600] [--warmup 5] [--viewport 2560x1600] [--sweep 4] \
-//!     [--memory-interval 10] [--out bench-out/<时间>]
+//!     [--vignette off] [--memory-interval 10] [--out bench-out/<时间>]
 //! ```
 //!
 //! 做法：
@@ -48,6 +48,7 @@ use crate::editor::{BenchSlider, Editor, slider_scalar};
 use crate::photo::{ColorSource, ExifData, Photo, PixelFormat};
 use crate::preview::ZoomMode;
 use crate::theme::{CHROME_EXTRA_HEIGHT_REMS, CHROME_EXTRA_WIDTH_REMS};
+use komo_core::edit::Vignette;
 use komo_core::input_transform::SourceColorSpace;
 use komo_core::pipeline::Size;
 use komo_photo::BYTES_PER_PIXEL;
@@ -115,6 +116,8 @@ pub struct BenchConfig {
     pub stock: Option<String>,
     /// 可选指定彩色印放介质或底片直扫编号（例如 `direct-scan-standard`）。
     pub paper: Option<String>,
+    /// 印放暗角档位，默认关闭。
+    pub vignette: Vignette,
     /// 结果目录。
     pub out_dir: PathBuf,
 }
@@ -134,6 +137,7 @@ impl BenchConfig {
             target: BenchTarget::Negative,
             stock: None,
             paper: None,
+            vignette: Vignette::Off,
             out_dir: PathBuf::from("bench-out").join(sysinfo::utc_timestamp()),
         };
         let mut sweep_given = false;
@@ -165,6 +169,17 @@ impl BenchConfig {
                 }
                 "--stock" => config.stock = Some(value()?.clone()),
                 "--paper" => config.paper = Some(value()?.clone()),
+                "--vignette" => {
+                    config.vignette = match value()?.as_str() {
+                        "off" => Vignette::Off,
+                        "weak" => Vignette::Weak,
+                        "medium" => Vignette::Medium,
+                        "strong" => Vignette::Strong,
+                        other => {
+                            bail!("--vignette 只支持 off、weak、medium 或 strong，实际为 {other}")
+                        }
+                    };
+                }
                 "--out" => config.out_dir = PathBuf::from(value()?),
                 other => bail!("不认识的参数: {other}"),
             }
@@ -206,8 +221,9 @@ pub fn start(
     cx: &mut App,
 ) {
     println!(
-        "基准测试：目标 {}，视口 {}×{}，预热 {:.0} s，连续拖动 {:.0} s，结果写到 {}",
+        "基准测试：目标 {}，暗角 {:?}，视口 {}×{}，预热 {:.0} s，连续拖动 {:.0} s，结果写到 {}",
         config.target.as_str(),
+        config.vignette,
         config.viewport.0,
         config.viewport.1,
         config.warmup.as_secs_f64(),
@@ -230,7 +246,10 @@ pub fn start(
     });
 
     let photo = synthetic_photo(config.viewport);
-    let mut initial_state = komo_core::edit::EditState::default();
+    let mut initial_state = komo_core::edit::EditState {
+        vignette: config.vignette,
+        ..Default::default()
+    };
     if let Some(stock) = &config.stock {
         initial_state.film.stock = stock.clone();
     }
@@ -675,7 +694,7 @@ fn environment(window: &Window, cx: &App) -> Environment {
 #[cfg(test)]
 mod tests {
     // 不能 `use super::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
-    use super::{BenchConfig, BenchTarget, sweep_fraction};
+    use super::{BenchConfig, BenchTarget, Vignette, sweep_fraction};
     use std::time::Duration;
 
     #[test]
@@ -695,7 +714,22 @@ mod tests {
         let config = BenchConfig::from_args(&args).unwrap().unwrap();
         assert_eq!(config.duration, Duration::from_secs(30));
         assert_eq!(config.viewport, (1920, 1080));
+        assert_eq!(config.vignette, Vignette::Off);
         assert!(BenchConfig::from_args(&[]).unwrap().is_none());
+    }
+
+    #[test]
+    fn parses_vignette_levels() {
+        let parse = |level: &str| {
+            BenchConfig::from_args(&["--bench".into(), "--vignette".into(), level.into()])
+        };
+        for (name, expected) in ["off", "weak", "medium", "strong"]
+            .into_iter()
+            .zip(Vignette::ALL)
+        {
+            assert_eq!(parse(name).unwrap().unwrap().vignette, expected);
+        }
+        assert!(parse("unknown").is_err());
     }
 
     #[test]

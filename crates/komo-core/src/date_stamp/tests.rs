@@ -1195,13 +1195,14 @@ fn vignette_reference_and_global_patch_match_all_levels() {
     use crate::edit::Vignette;
     let size = Size::new(101, 75);
     let eval = |level, x, y, c| reference::vignette_pixel(level, size, x, y, [c; 3])[0];
-    for level in Vignette::ALL {
+    for (level, ev) in Vignette::ALL.into_iter().zip([0.0_f64, 0.95, 1.90, 2.60]) {
         assert_eq!(eval(level, 50, 37, 0.18), 0.18);
-        assert_eq!(eval(level, 0, 0, 0.18), eval(level, 100, 74, 0.18));
+        let dark = eval(level, 0, 0, 0.18);
+        assert_eq!(dark, eval(level, 100, 74, 0.18));
+        let corner = -ev * 15476.0 / 15826.0;
+        assert!((dark - 0.18 * corner.exp2()).abs() < 1e-12);
+        assert!((eval(level, 0, 0, 1.0) - (0.15 * corner).exp2()).abs() < 1e-12);
     }
-    let dark = eval(Vignette::Medium, 0, 0, 0.18);
-    assert!((dark - 0.18 * (-1.2_f64 * 15476.0 / 15826.0).exp2()).abs() < 1e-12);
-    assert!(eval(Vignette::Medium, 0, 0, 1.0) > dark / 0.18);
     let Some(gpu) = gpu::gpu() else { return };
     let g = Gpu {
         device: &gpu.device,
