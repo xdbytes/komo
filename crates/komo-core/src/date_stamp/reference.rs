@@ -241,3 +241,23 @@ pub fn composite_image(
     }
     out
 }
+
+/// 印放暗角，像素坐标以构图后整幅有效照片为准（docs/specs/vignette.md）。
+pub fn vignette_pixel(
+    level: crate::edit::Vignette,
+    size: crate::pipeline::Size,
+    x: u32,
+    y: u32,
+    rgb: [f64; 3],
+) -> [f64; 3] {
+    if level == crate::edit::Vignette::Off {
+        return rgb;
+    }
+    let (w, h) = (f64::from(size.width), f64::from(size.height));
+    let dx = 2.0 * f64::from(x) + 1.0 - w;
+    let dy = 2.0 * f64::from(y) + 1.0 - h;
+    let r2 = (dx * dx + dy * dy) / (w * w + h * h);
+    let luma = 0.2627 * rgb[0] + 0.6780 * rgb[1] + 0.0593 * rgb[2];
+    let gain = (-level.corner_ev() * r2 * (1.0 - 0.85 * smoothstep(0.23, 0.85, luma))).exp2();
+    rgb.map(|channel| channel * gain)
+}

@@ -46,6 +46,7 @@ export function isDefaultComposition(c?: Composition | null): boolean {
 }
 
 export const DEFAULT_EDIT_STATE: EditState = {
+  vignette: 'off',
   film: {
     stock: 'kodak-portra-400',
     frame: '135',
@@ -89,6 +90,7 @@ export const DEFAULT_EDIT_STATE: EditState = {
 
 export function cloneDefaultEditState(): EditState {
   return {
+    vignette: DEFAULT_EDIT_STATE.vignette,
     film: { ...DEFAULT_EDIT_STATE.film },
     tone: { ...DEFAULT_EDIT_STATE.tone },
     curve: cloneToneCurve(DEFAULT_EDIT_STATE.curve),

@@ -157,14 +157,39 @@ impl Default for Border {
     }
 }
 
+/// 构图后的印放暗角（配方 v15，见 docs/specs/vignette.md）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Vignette {
+    #[default]
+    Off,
+    Weak,
+    Medium,
+    Strong,
+}
+
+impl Vignette {
+    pub const ALL: [Self; 4] = [Self::Off, Self::Weak, Self::Medium, Self::Strong];
+
+    pub const fn corner_ev(self) -> f64 {
+        match self {
+            Self::Off => 0.0,
+            Self::Weak => 0.55,
+            Self::Medium => 1.20,
+            Self::Strong => 1.95,
+        }
+    }
+}
+
 /// 一张照片的全部参数。
 ///
-/// 每个字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`、`[composition]`、`[date_stamp]`）。读文件时缺的节、缺的参数取默认值，
+/// 除顶层暗角外，各字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`、`[composition]`、`[date_stamp]`）。读文件时缺的节、缺的参数取默认值，
 /// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
 /// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒 1.0、边框关闭、完整原图构图、日期印记关闭。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EditState {
+    pub vignette: Vignette,
     /// 负片（胶片模型规格第 1.2 节 L1、L2 与第 19 节空间效果/颗粒）。
     pub film: Film,
     /// 印放（L3–L5）。

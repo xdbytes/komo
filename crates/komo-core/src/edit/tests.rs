@@ -585,6 +585,7 @@ fn sample_3() -> EditState {
         border: Border::default(),
         composition: Composition::default(),
         date_stamp: DateStamp::default(),
+        vignette: super::Vignette::Off,
     }
 }
 
@@ -617,6 +618,7 @@ fn sample_2() -> EditState {
         border: Border::default(),
         composition: Composition::default(),
         date_stamp: DateStamp::default(),
+        vignette: super::Vignette::Off,
     }
 }
 
@@ -636,11 +638,31 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_14_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 14, "格式版本变了：换上新版本的样本");
+fn format_15_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 15, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
     let text = to_toml(&sample_14(), "0.1.0").unwrap();
-    assert_eq!(text, FORMAT_14_SAMPLE);
+    assert_eq!(
+        text,
+        FORMAT_14_SAMPLE
+            .replacen("format = 14", "format = 15", 1)
+            .replacen("\n\n[film]", "\nvignette = \"off\"\n\n[film]", 1)
+    );
+    for vignette in super::Vignette::ALL {
+        let state = EditState {
+            vignette,
+            ..sample_14()
+        };
+        let decoded = from_toml(&to_toml(&state, "test").unwrap()).unwrap().state;
+        assert_eq!(decoded, state);
+        assert_eq!(
+            EditState::default()
+                .apply_style(&decoded.stripped_for_style_copy())
+                .vignette,
+            vignette
+        );
+    }
+    assert!(from_toml("format = 15\nvignette = \"max\"").is_err());
 
     // 自由比例（aspect = None）写出时省略 aspect 键，读回保持 None。
     let mut free = sample_14();
@@ -668,10 +690,10 @@ fn format_14_sample_reads_back_and_migrates_v13() {
     // 未知日期模式报错（不静默丢弃），高版本报 NewerFormat。
     let bad_mode = "format = 14\n[date_stamp]\nmode = \"custom\"\n";
     assert!(matches!(from_toml(bad_mode), Err(FileError::Params(_))));
-    let newer = "format = 15\n[date_stamp]\nmode = \"date\"\n";
+    let newer = "format = 16\n[date_stamp]\nmode = \"date\"\n";
     assert!(matches!(
         from_toml(newer),
-        Err(FileError::NewerFormat { found: 15 })
+        Err(FileError::NewerFormat { found: 16 })
     ));
 
     // 拷贝/粘贴风格保留日期印记模式（具体时间独立于 EditState，不会传播来源照片日期）。

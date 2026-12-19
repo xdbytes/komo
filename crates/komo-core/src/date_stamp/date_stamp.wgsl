@@ -8,6 +8,8 @@ struct StampGlyphGpu {
 }
 
 struct DateStampUniforms {
+    // 构图后有效宽高、四角最大衰减 EV、保留
+    finish: vec4<f32>,
     // dst_origin.xy, dst_size.xy（目标纹理在全局有效照片坐标系中的位置与尺寸）
     dst_rect: vec4<u32>,
     // src_origin.xy, glyph_count, pad（源纹理在全局有效照片坐标系中的左上角偏移）
@@ -149,7 +151,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let gy = u.dst_rect.y + ly;
     let sx = gx - u.src_info.x;
     let sy = gy - u.src_info.y;
-    let px_in = textureLoad(src_tex, vec2<u32>(sx, sy), 0);
+    var px_in = textureLoad(src_tex, vec2<u32>(sx, sy), 0);
+    if (u.finish.z > 0.0) {
+        let wh = u.finish.xy;
+        let d = 2.0 * vec2<f32>(f32(gx), f32(gy)) + vec2<f32>(1.0) - wh;
+        let r2 = dot(d, d) / dot(wh, wh);
+        let y = dot(px_in.rgb, vec3<f32>(0.2627, 0.6780, 0.0593));
+        let gain = exp2(-u.finish.z * r2 * (1.0 - 0.85 * smoothstep(0.23, 0.85, y)));
+        px_in = vec4<f32>(px_in.rgb * gain, px_in.a);
+    }
 
     // 包围盒快速直通：全图 98%+ 像素一步透传，零 SDF 开销
     if (gx < u.bbox.x || gy < u.bbox.y || gx >= u.bbox.x + u.bbox.z || gy >= u.bbox.y + u.bbox.w) {

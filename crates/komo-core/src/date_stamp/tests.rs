@@ -485,6 +485,22 @@ fn scheduler_end_to_end_date_stamp_with_composition_border_histogram_and_tiling(
         "缺少拍摄时间时开启日期印记必须逐位等价关闭态"
     );
 
+    let mut vignetted = missing_time_state.clone();
+    vignetted.vignette = crate::edit::Vignette::Strong;
+    let frame = sched
+        .render(
+            g,
+            RenderRequest {
+                seq: clock.issue(),
+                phase: Phase::Settled,
+                state: vignetted,
+                display: src_size,
+            },
+            &clock,
+        )
+        .unwrap();
+    assert_eq!(frame.date_stamp_rect, None);
+    assert_ne!(test_gpu.read_rgba8(&frame.texture), off_px);
     // 2. 注入拍摄时间，开启经典日期模式：右下角出现明显琥珀橙印记，左上角逐位不变
     let dt = CaptureDateTime::new(2026, 12, 13, 16, 28, 0).unwrap();
     sched.set_capture_time(Some(dt));
@@ -606,6 +622,7 @@ fn scheduler_end_to_end_date_stamp_with_composition_border_histogram_and_tiling(
         style: BorderStyle::Paper,
         ..Default::default()
     };
+    complex.vignette = crate::edit::Vignette::Medium;
     complex.date_stamp = DateStamp {
         mode: DateStampMode::DateTime,
     };
@@ -1170,5 +1187,63 @@ fn bench_date_stamp_preview_and_export() {
             size.height,
             ms_on - ms_off
         );
+    }
+}
+
+#[test]
+fn vignette_reference_and_global_patch_match_all_levels() {
+    use crate::edit::Vignette;
+    let size = Size::new(101, 75);
+    let eval = |level, x, y, c| reference::vignette_pixel(level, size, x, y, [c; 3])[0];
+    for level in Vignette::ALL {
+        assert_eq!(eval(level, 50, 37, 0.18), 0.18);
+        assert_eq!(eval(level, 0, 0, 0.18), eval(level, 100, 74, 0.18));
+    }
+    let dark = eval(Vignette::Medium, 0, 0, 0.18);
+    assert!((dark - 0.18 * (-1.2_f64 * 15476.0 / 15826.0).exp2()).abs() < 1e-12);
+    assert!(eval(Vignette::Medium, 0, 0, 1.0) > dark / 0.18);
+    let Some(gpu) = gpu::gpu() else { return };
+    let g = Gpu {
+        device: &gpu.device,
+        queue: &gpu.queue,
+    };
+    let composer = DateStampComposer::new(&gpu.device);
+    let patch = Size::new(38, 23);
+    let data: Vec<_> = (0..patch.pixels())
+        .flat_map(|i| {
+            let v = (i % 38) as f32 / 37.0;
+            [v, v * 0.95, v * 0.8, 0.5]
+        })
+        .collect();
+    let src = upload_rgba32f(gpu, patch, &data);
+    let dst = DateStampComposer::create_output(&gpu.device, Size::new(36, 20));
+    for level in Vignette::ALL {
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        composer.record_finish(
+            g,
+            &mut enc,
+            size,
+            level,
+            None,
+            &src,
+            [63, 52],
+            [65, 55],
+            &dst,
+        );
+        gpu.submit_and_wait(enc);
+        let mut err = 0.0_f64;
+        for (i, p) in gpu.read_rgba32f(&dst).iter().enumerate() {
+            let x = i % 36;
+            let j = (x + 2) * 4;
+            let rgb = [data[j], data[j + 1], data[j + 2]].map(f64::from);
+            let expected =
+                reference::vignette_pixel(level, size, 65 + x as u32, 55 + (i / 36) as u32, rgb);
+            assert_eq!(p[3], 0.5);
+            for ch in 0..3 {
+                err = err.max((expected[ch] - f64::from(p[ch])).abs());
+            }
+        }
+        eprintln!("{level:?} 暗角最大绝对误差 {err:e}（上限 1e-5）");
+        assert!(err <= 1e-5);
     }
 }

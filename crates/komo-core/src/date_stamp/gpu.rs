@@ -1,6 +1,6 @@
 //! 胶片日期印记 GPU 合成器（`docs/specs/date-stamp.md` v1）。
 //!
-//! 零常驻位图/字形图集纹理：仅持有编译好的计算管线与 368 字节 uniform 缓冲，
+//! 零常驻位图/字形图集纹理：仅持有编译好的计算管线与 384 字节 uniform 缓冲，
 //! 支持整幅预览、100% 局部视口与 `1024×1024` 分块导出零接缝合成。
 
 use crate::pipeline::{Gpu, Size};
@@ -9,8 +9,8 @@ use super::reference::{core_color_rec2020, inner_color_rec2020, outer_color_rec2
 use super::{DateStampPlan, MAX_STAMP_GLYPHS};
 
 const WORKGROUP_SIZE: u32 = 16;
-// 7 * 16 + 16 * 16 = 368 字节
-const UNIFORM_SIZE: usize = 368;
+// 8 * 16 + 16 * 16 = 384 字节
+const UNIFORM_SIZE: usize = 384;
 
 /// GPU 端胶片日期印记合成器（由 [`crate::schedule::Scheduler`] 惰性创建并复用）。
 pub struct DateStampComposer {
@@ -130,6 +130,32 @@ impl DateStampComposer {
         dst_origin: [u32; 2],
         dst: &wgpu::Texture,
     ) {
+        self.record_finish(
+            gpu,
+            encoder,
+            plan.image_size,
+            crate::edit::Vignette::Off,
+            Some(plan),
+            src,
+            src_origin,
+            dst_origin,
+            dst,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn record_finish(
+        &self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        size: Size,
+        vignette: crate::edit::Vignette,
+        stamp: Option<&DateStampPlan>,
+        src: &wgpu::Texture,
+        src_origin: [u32; 2],
+        dst_origin: [u32; 2],
+        dst: &wgpu::Texture,
+    ) {
         let dst_size = Size::new(dst.width(), dst.height());
         debug_assert!(
             dst_origin[0] >= src_origin[0]
@@ -144,7 +170,7 @@ impl DateStampComposer {
             src.height()
         );
 
-        let bytes = pack_uniforms(plan, src_origin, dst_origin, dst_size);
+        let bytes = pack_uniforms(size, vignette, stamp, src_origin, dst_origin, dst_size);
         gpu.queue.write_buffer(&self.uniform_buffer, 0, &bytes);
 
         let src_view = src.create_view(&wgpu::TextureViewDescriptor::default());
@@ -208,13 +234,18 @@ impl UniformWriter {
 }
 
 fn pack_uniforms(
-    plan: &DateStampPlan,
+    size: Size,
+    vignette: crate::edit::Vignette,
+    stamp: Option<&DateStampPlan>,
     src_origin: [u32; 2],
     dst_origin: [u32; 2],
     dst_size: Size,
 ) -> [u8; UNIFORM_SIZE] {
     let mut w = UniformWriter::new();
-    let count = plan.glyphs.len().min(MAX_STAMP_GLYPHS);
+    w.f32(f64::from(size.width));
+    w.f32(f64::from(size.height));
+    w.f32(vignette.corner_ev());
+    w.f32(0.0);
 
     // dst_rect
     w.u32(dst_origin[0]);
@@ -225,6 +256,9 @@ fn pack_uniforms(
     // src_info
     w.u32(src_origin[0]);
     w.u32(src_origin[1]);
+    // 无印记时保留全零包围盒，着色器在暗角后直接输出。
+    let Some(plan) = stamp else { return w.buf };
+    let count = plan.glyphs.len().min(MAX_STAMP_GLYPHS);
     w.u32(count as u32);
     w.u32(0);
 

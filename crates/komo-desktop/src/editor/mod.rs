@@ -42,7 +42,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use komo_core::composition::{AspectPreset, Composition};
 use komo_core::edit::{
-    self, BorderStyle, DateStamp, DateStampMode, EditState, FileError, PaperBorderTone,
+    self, BorderStyle, DateStamp, DateStampMode, EditState, FileError, PaperBorderTone, Vignette,
 };
 use komo_core::export_encode::ExportSpace;
 use komo_core::film::{
@@ -2546,7 +2546,8 @@ impl Editor {
         };
         let s = doc.state();
         let def = edit::Film::default();
-        s.film.frame != def.frame
+        s.vignette != Vignette::Off
+            || s.film.frame != def.frame
             || (s.film.halation - def.halation).abs() > 1e-6
             || (s.film.grain - def.grain).abs() > 1e-6
     }
@@ -2653,6 +2654,7 @@ impl Editor {
         state.film.frame = def.frame;
         state.film.halation = def.halation;
         state.film.grain = def.grain;
+        state.vignette = Vignette::Off;
         self.show_values(&state, window, cx);
         self.commit(state, window, cx);
     }
@@ -2768,6 +2770,50 @@ impl Editor {
         let mut state = doc.state().clone();
         state.date_stamp = DateStamp::default();
         self.commit(state, window, cx);
+    }
+
+    fn on_vignette(&mut self, level: Vignette, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &self.document else { return };
+        if doc.state().vignette != level {
+            let mut state = doc.state().clone();
+            state.vignette = level;
+            self.commit(state, window, cx);
+        }
+    }
+
+    fn render_vignette_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let level = self
+            .document
+            .as_ref()
+            .map(|doc| doc.state().vignette)
+            .unwrap_or_default();
+        let index = Vignette::ALL.iter().position(|v| *v == level).unwrap_or(0);
+        let labels = [
+            t!("inspector.vignette_off"),
+            t!("inspector.vignette_weak"),
+            t!("inspector.vignette_medium"),
+            t!("inspector.vignette_strong"),
+        ];
+        let mut switch = PillSwitch::new("vignette", index, t!("inspector.vignette"));
+        for (option, label) in Vignette::ALL.iter().zip(&labels) {
+            switch = switch.option(
+                label.clone(),
+                format!("{} · −{:.2} EV", label, option.corner_ev()),
+            );
+        }
+        self.render_switch_row(
+            SwitchRow {
+                id: "vignette-label",
+                label: t!("inspector.vignette").into(),
+                tooltip: t!("inspector.vignette_hint").into(),
+                value: labels[index].clone().into(),
+                modified: level != Vignette::Off,
+            },
+            switch,
+            |editor, index, window, cx| editor.on_vignette(Vignette::ALL[index], window, cx),
+            |editor, window, cx| editor.on_vignette(Vignette::Off, window, cx),
+            cx,
+        )
     }
 
     fn on_date_stamp_mode(
@@ -5360,7 +5406,7 @@ impl Editor {
                             .child(self.control(Param::ColorDepth).clone())
                     });
 
-                // 3. 胶片质感（画幅、光晕、颗粒，直接常驻展开）
+                // 3. 胶片质感（画幅、光晕、颗粒、暗角，直接常驻展开）
                 let mut texture_section = PanelSection::new(t!("inspector.film_texture_section"))
                     .divided()
                     .compact();
@@ -5374,7 +5420,8 @@ impl Editor {
                 let texture_section = texture_section
                     .child(self.render_frame_row(cx))
                     .child(self.control(Param::Halation).clone())
-                    .child(self.control(Param::Grain).clone());
+                    .child(self.control(Param::Grain).clone())
+                    .child(self.render_vignette_row(cx));
 
                 body = body
                     .child(exp_section)

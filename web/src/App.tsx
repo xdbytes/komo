@@ -1268,6 +1268,7 @@ export function App() {
     if (!cur || !specs) return;
     void commitState({
       ...cur,
+      vignette: DEFAULT_EDIT_STATE.vignette,
       film: {
         ...cur.film,
         frame: '135',
@@ -1382,6 +1383,14 @@ export function App() {
       border: { ...DEFAULT_EDIT_STATE.border },
     });
   }, [commitState]);
+
+  const handleVignetteChange = useCallback(
+    (vignette: EditState['vignette']) => {
+      const cur = liveStateRef.current;
+      if (cur && cur.vignette !== vignette) void commitState({ ...cur, vignette });
+    },
+    [commitState],
+  );
 
   const handleDateStampModeChange = useCallback(
     (mode: EditState['date_stamp']['mode']) => {
@@ -2786,6 +2795,7 @@ export function App() {
                 onBorderStyleChange={handleBorderStyleChange}
                 onBorderPaperToneChange={handleBorderPaperToneChange}
                 onBorderInnerBlackChange={handleBorderInnerBlackChange}
+                onVignetteChange={handleVignetteChange}
                 onDateStampModeChange={handleDateStampModeChange}
                 dateStampDatePreview={photoMeta?.dateStampDatePreview}
                 dateStampDateTimePreview={photoMeta?.dateStampDateTimePreview}

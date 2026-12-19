@@ -540,3 +540,20 @@ impl DateStampPlan {
         ]
     }
 }
+
+/// 共用印放末端的一次合成。无拍摄时间时仍可独立处理暗角。
+pub(crate) struct FinishPlan {
+    pub size: Size,
+    pub vignette: crate::edit::Vignette,
+    pub stamp: Option<DateStampPlan>,
+}
+
+impl FinishPlan {
+    pub fn intersects_region(&self, origin: [u32; 2], size: Size) -> bool {
+        self.vignette != crate::edit::Vignette::Off
+            || self
+                .stamp
+                .as_ref()
+                .is_some_and(|s| s.intersects_region(origin, size))
+    }
+}

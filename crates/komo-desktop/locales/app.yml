@@ -1848,6 +1848,54 @@ inspector:
     de: Lichthofstärke
     es: Intensidad de halación
     ja: ハレーション強度
+  vignette:
+    zh-CN: "暗角"
+    en: "Vignette"
+    ko: "비네팅"
+    ru: "Виньетка"
+    de: "Vignette"
+    es: "Viñeta"
+    ja: "周辺減光"
+  vignette_hint:
+    zh-CN: "从画面中心向四角逐渐压暗，保留高光。双击关闭。"
+    en: "Darken the corners gradually while protecting highlights. Double-click to turn off."
+    ko: "밝은 영역을 보호하면서 모서리를 점차 어둡게 합니다. 두 번 클릭하면 꺼집니다."
+    ru: "Плавное затемнение углов с защитой светов. Двойной щелчок отключает эффект."
+    de: "Dunkelt die Ecken sanft ab und schützt die Lichter. Doppelklick zum Ausschalten."
+    es: "Oscurece las esquinas gradualmente y protege las luces. Doble clic para desactivar."
+    ja: "ハイライトを保ちながら四隅を徐々に暗くします。ダブルクリックでオフ。"
+  vignette_off:
+    zh-CN: "无"
+    en: "Off"
+    ko: "끔"
+    ru: "Нет"
+    de: "Aus"
+    es: "Sin"
+    ja: "なし"
+  vignette_weak:
+    zh-CN: "弱"
+    en: "Weak"
+    ko: "약"
+    ru: "Слабо"
+    de: "Leicht"
+    es: "Suave"
+    ja: "弱"
+  vignette_medium:
+    zh-CN: "中"
+    en: "Medium"
+    ko: "중"
+    ru: "Средне"
+    de: "Mittel"
+    es: "Media"
+    ja: "中"
+  vignette_strong:
+    zh-CN: "强"
+    en: "Strong"
+    ko: "강"
+    ru: "Сильно"
+    de: "Stark"
+    es: "Fuerte"
+    ja: "強"
   grain:
     zh-CN: 颗粒
     en: Grain

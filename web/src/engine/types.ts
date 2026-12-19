@@ -174,6 +174,7 @@ export interface EffectiveCanvasSize {
 
 /** 编辑状态第 13 版（`komo_core::edit::EditState`）。 */
 export interface EditState {
+  vignette: 'off' | 'weak' | 'medium' | 'strong';
   film: {
     stock: string;
     frame: 'super16' | 'half' | '135' | '6x6' | '6x7' | '6x9';

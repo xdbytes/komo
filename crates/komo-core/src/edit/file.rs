@@ -90,6 +90,7 @@
 //! - 第 14 版（胶片日期印记，`docs/specs/date-stamp.md` v1，CAM-04 / D-48）：新开 `[date_stamp]` 节放
 //!   `mode`（`off` / `date` / `date_time`，默认 `off`）。只加参数，读第 1–13 版文件时缺省自动取 `off`，
 //!   不用迁移代码；具体拍摄时间由照片元数据独立提供，不写入配方风格字段。
+//! - 第 15 版：顶层 vignette，缺省 off。参见 docs/specs/vignette.md。
 
 use std::fmt;
 
@@ -98,7 +99,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 14;
+pub const FORMAT_VERSION: u32 = 15;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;

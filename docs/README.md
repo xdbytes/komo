@@ -29,7 +29,7 @@
 |---|---|---|
 | **Rust 工具链 / Edition** | Rust `1.100.0` / Edition `2024` / `wgpu 30.0.2` / `gpui-kit =0.10.0` | `rust-toolchain.toml`、`Cargo.toml` |
 | **Cargo 工作区成员** | 7 个：`komo-core`、`komo-photo`、`komo-raw`、`komo-desktop`（bin `Komo`）、`komo-digitize`、`komo-web-render`、`komo-web-raw` | `Cargo.toml`、`docs/architecture.md` |
-| **编辑状态存档格式** | `EditState format = 14`（兼容读取 v1–v13 自动迁移） | `crates/komo-core/src/edit/file.rs`、`docs/specs/date-stamp.md` |
+| **编辑状态存档格式** | `EditState format = 15`（兼容读取 v1–v14 自动迁移） | `crates/komo-core/src/edit/file.rs`、`docs/specs/date-stamp.md` |
 | **胶片包数据格式** | `FilmStock format = 4`（仅读 v4） | `crates/komo-core/src/film/stock.rs`、`docs/specs/film-data.md` §3.4 |
 | **Web 配方 URL Hash** | URL Hash `v: 3`（兼容 `v: 1` / `v: 2`）；查找表不落盘（2026-12-05 删去二进制模型缓存，D-42 补充五） | `web/src/utils/recipeHash.ts` |
 | **胶片与印放介质库** | **34 款**胶片包（16 彩负 + 7 反转片 + 3 黑白负片 + 5 彩色反射相纸 + 1 电影正片 + 2 黑白相纸）+ **2 档**内置底片直扫 | `data/films/stocks.toml` |
@@ -50,6 +50,7 @@
 | [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v13** | `komo-core::{film::stock, edit}`、`komo-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v13 字段与迁移规则 |
 | [specs/composition.md](specs/composition.md) | **v1** | `komo-core::composition` | 无损裁剪、固定/自由比例、旋转、镜像、±45° 水平校正的几何映射、线性 Rec.2020 整数直通与 Lanczos-3 重采样、裁剪预览与分块契约（移动端接入见 [specs/composition-integration.md](specs/composition-integration.md)） |
 | [specs/border.md](specs/border.md) | **v1** | `komo-core::border` | 外扩胶片边框（135 / 120 / Super 16 片边、手锉暗房片夹、相纸留白、反转片幻灯片框）、40 字形原创解析 SDF 图集与照片确定性指纹 |
+| [specs/vignette.md](specs/vignette.md) | **v1** | `komo-core::edit::Vignette` | 构图后四档印放暗角、高光保护与分块坐标 |
 | [specs/date-stamp.md](specs/date-stamp.md) | **v1** | `komo-core::date_stamp` | 胶片日期印记：真实当地拍摄时间解析校验、程序化七段电子数字 SDF、自适应右下角安全布局与线性 Rec.2020 光学曝光合成（移动端接入见 [specs/date-stamp-integration.md](specs/date-stamp-integration.md)） |
 | [specs/display-encode.md](specs/display-encode.md) | **v5** | `komo-core::display_encode` | Rec.2020 → sRGB / Display P3 / 自定义显示器 Matrix-TRC ICC、方案 A 负分量收域、TPDF 抖动、图块偏移 |
 | [specs/export-encode.md](specs/export-encode.md) | **v1** | `komo-core::export_encode` | sRGB / Display P3 / Adobe RGB 的 8 位抖动与 16 位无抖动导出编码、自生成 ICC.1:2022 配置文件 |

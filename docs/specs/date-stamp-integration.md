@@ -27,7 +27,7 @@
 | `EditState` | 完整单张编辑状态，新增 `pub date_stamp: DateStamp`（同时 re-export `DateStamp` / `DateStampMode`） |
 | `EditState::stripped_for_style_copy()` | 剥离照片级字段（`film.base_exposure`、`composition`），保留 `date_stamp.mode` 风格开关；具体拍摄时间不在 `EditState` 中，天然不传播 |
 | `EditState::apply_style(&style)` | 套用外部调色与 `date_stamp.mode`，保留目标照片自身的 `base_exposure`、`exposure`、`composition` 及自身拍摄时间 |
-| `edit::to_toml(&state, app)` / `edit::from_toml(text)` | `.komo` v14 序列化与 v1–v14 兼容读取 |
+| `edit::to_toml(&state, app)` / `edit::from_toml(text)` | `.komo` v15 序列化与 v1–v15 兼容读取 |
 
 ### 1.3 渲染调度与直方图（`komo_core::schedule`、`komo_core::histogram`）
 
@@ -124,7 +124,7 @@ fn example_date_stamp_flow(
     );
     assert!(finished);
 
-    // 4. 保存 .komo v14 配方
+    // 4. 保存 .komo v15 配方
     let toml = edit::to_toml(&state, "1.0.0").unwrap();
     let reloaded = edit::from_toml(&toml).unwrap();
     assert_eq!(reloaded.state, state);

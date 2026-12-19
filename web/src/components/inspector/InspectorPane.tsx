@@ -154,6 +154,7 @@ export const InspectorPane = memo(function InspectorPane({
   onBorderStyleChange,
   onBorderPaperToneChange,
   onBorderInnerBlackChange,
+  onVignetteChange,
   onDateStampModeChange,
   dateStampDatePreview,
   dateStampDateTimePreview,
@@ -202,6 +203,7 @@ export const InspectorPane = memo(function InspectorPane({
   onBorderStyleChange: (style: EditState['border']['style']) => void;
   onBorderPaperToneChange: (tone: EditState['border']['paper_tone']) => void;
   onBorderInnerBlackChange: (enabled: boolean) => void;
+  onVignetteChange: (vignette: EditState['vignette']) => void;
   onDateStampModeChange: (mode: EditState['date_stamp']['mode']) => void;
   dateStampDatePreview?: string | null;
   dateStampDateTimePreview?: string | null;
@@ -299,7 +301,8 @@ export const InspectorPane = memo(function InspectorPane({
     !disabled &&
       state &&
       specs &&
-      (state.film.frame !== '135' ||
+      ((state.vignette ?? 'off') !== 'off' ||
+        state.film.frame !== '135' ||
         Math.abs(state.film.halation - specs.halation.default) > 1e-6 ||
         Math.abs(state.film.grain - specs.grain.default) > 1e-6),
   );
@@ -450,6 +453,14 @@ export const InspectorPane = memo(function InspectorPane({
     PAPER_BORDER_TONE_OPTIONS.find((tone) => tone.id === activePaperTone) ??
     PAPER_BORDER_TONE_OPTIONS[0];
   const activeInnerBlack = state?.border.inner_black ?? true;
+  const vignette = state?.vignette ?? 'off';
+  const vignettePills = useMemo(
+    () => (['off', 'weak', 'medium', 'strong'] as const).map((value, i) => {
+      const label = t(`inspector.vignette_${value}` as const);
+      return { value, label, description: `${label} · −${['0.00', '0.55', '1.20', '1.95'][i]} EV` };
+    }),
+    [t],
+  );
   const activeDateStampMode: EditState['date_stamp']['mode'] = state?.date_stamp?.mode ?? 'off';
   const activeDateStampModeMeta =
     DATE_STAMP_MODE_OPTIONS.find((m) => m.id === activeDateStampMode) ?? DATE_STAMP_MODE_OPTIONS[0];
@@ -1048,7 +1059,7 @@ export const InspectorPane = memo(function InspectorPane({
               )}
             </PanelSection>
 
-            {/* 3. 胶片质感（画幅、光晕、颗粒，直接常驻展开） */}
+            {/* 3. 胶片质感（画幅、光晕、颗粒、暗角，直接常驻展开） */}
             <PanelSection
               title={t('inspector.film_texture_section')}
               divided
@@ -1091,6 +1102,17 @@ export const InspectorPane = memo(function InspectorPane({
                     disabled={disabled}
                     onPreview={previewGrain}
                     onCommit={commitGrain}
+                  />
+                  <SwitchRow<EditState['vignette']>
+                    label={t('inspector.vignette')}
+                    tooltip={t('inspector.vignette_hint')}
+                    valueText={t(`inspector.vignette_${vignette}` as const)}
+                    modified={vignette !== 'off'}
+                    disabled={disabled}
+                    options={vignettePills}
+                    value={vignette}
+                    onChange={onVignetteChange}
+                    onReset={() => onVignetteChange('off')}
                   />
                 </>
               )}

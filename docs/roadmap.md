@@ -92,6 +92,7 @@
 
 - [x] **iOS-M0a 开源引擎前置增强（2026-11-25 完成）**：本仓库已完成线性浮点输入、显存预算/回收、`GpuHistogram`、错误码与三端 `deny-core.toml`。
 - [x] **EDIT-01 无损裁剪与单张构图第一阶段（2026-12-13，D-46）**：开源仓库完成 `komo-core::composition` v1（几何、f64 参考、GPU 整数直通 + Lanczos-3 重采样、裁剪预览与分块导出）、`EditState format = 13`、桌面端与 Web 端同轮交互，并输出移动端公开接入文档 [specs/composition-integration.md](specs/composition-integration.md)。
+- [x] **VIG-01 印放暗角（2026-12-19，D-49）**：配方 v15，桌面/Web 胶片质感四档，默认关闭，沿用整图与分块合成。
 - [x] **CAM-04 胶片日期印记第一阶段（2026-12-13，D-48）**：开源仓库完成 `komo-core::date_stamp` v1（真实当地拍摄时间校验、程序化七段电子数字 SDF、自适应右下角布局、线性 Rec.2020 光学曝光扩散、直方图排除与跨块无缝渲染）、`EditState format = 14`、桌面端与 Web 端边框页同轮交互及 7 语本地化，并输出移动端公开接入契约 [specs/date-stamp-integration.md](specs/date-stamp-integration.md)。
 - [ ] **EDIT-01 / CAM-04 第二阶段 + iOS-M0b～M4（在独立私有仓库 `komo-mobile` 推进）**：跨三端纯 C ABI（含构图与日期印记接入）+ `wgpu::Surface` 零拷贝上屏 + 公开胶片包原样明文打包（D-38 补充）+ SwiftUI 实时胶片相机与暗房界面（含原生态触控裁剪与快门日期印记）+ StoreKit 2 订阅/买断 + 合规中性代号上架（随后按需推进鸿蒙 / 安卓）。
 
