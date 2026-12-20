@@ -61,40 +61,40 @@ flowchart TB
 - **工作空间（D-13）**：线性 Rec.2020 原色、D65 白点，1.0 对应原图白；环节间以 `rgba32float` 传递，保留负数与 > 1.0 高光不裁剪。
 - **显示编码（`komo_core::display_encode::DisplayEncoder`，规格 v5）**：将工作空间线性 RGB 转为目标显示原色（`DisplayTarget::Preset(DisplaySpace::Srgb | DisplayP3)` 或 `DisplayTarget::Icc(Box<DisplayProfile>)`，支持 `set_target` 动态切换），执行方案 A 负分量保亮度无抵消收域、裁剪、解析 sRGB 或 4096 项 `u = √c` 反 TRC 查表编码、带 `tile_origin` 的 TPDF 抖动并量化为 8 位（`ChannelOrder::Rgba` 或 `Bgra`）。
 - **导出编码（`komo_core::export_encode::ExportEncoder`，规格 v1）**：支持 sRGB、Display P3、Adobe RGB (1998) 与 8 位（`rgba8unorm` + TPDF 抖动）/ 16 位（`rgba16uint` 无抖动就近取整），同样采用方案 A 收域与 `tile_origin`，内置符合 ICC.1:2022 v4.4 的 Matrix-TRC 配置字节生成器 `export_encode::icc_profile`。
-- **胶片边框（`komo_core::border::BorderComposer`，规格 v1）**：位于 `PrintStage` 与显示/导出编码之间的线性 Rec.2020 外扩合成环节，独立提供全部 6 款边框（135 双排 8 齿孔片边、120 双 V 缺口与定位圆点片边、Super 16 单排电影齿孔片边、手锉暗房片夹、暗房相纸留白〔3 色纸基 + 可选内黑边〕与 35mm 纸板幻灯片框，与 `[film].frame` 解耦自由组合）；内置 60 KiB 原创 40 字形单通道 SDF 图集（零第三方字体），所有帧号、DX 码与手锉毛边由跨平台确定性照片指纹（`photo_fingerprint_u8`）自动生成。`BorderStyle::None` 时完全绕过零开销；调边框参数时命中线性成片缓存 `FilmedFrameCache` 跳过胶片流水线；分块渲染与 100% 视口落在纯边框区时直接跳过胶片链路；`Scheduler::render_original` 原位切回匹配曝光原图而保持边框与构图静止不动。
+- **胶片边框（`komo_core::border::BorderComposer`，规格 v1）**：位于 `PrintStage` 与显示/导出编码之间的线性 Rec.2020 外扩合成环节，独立提供全部 6 款边框（135 双排 8 齿孔片边、120 双 V 缺口与定位圆点片边、Super 16 单排电影齿孔片边、手锉暗房片夹、暗房相纸留白〔3 色纸基 + 可选内黑边〕与 35mm 纸板幻灯片框，可自由组合）；内置 60 KiB 原创 40 字形单通道 SDF 图集（零第三方字体），所有帧号、DX 码与手锉毛边由跨平台确定性照片指纹（`photo_fingerprint_u8`）自动生成。`BorderStyle::None` 时完全绕过零开销；调边框参数时命中线性成片缓存 `FilmedFrameCache` 跳过胶片流水线；分块渲染与 100% 视口落在纯边框区时直接跳过胶片链路；`Scheduler::render_original` 原位切回匹配曝光原图而保持边框与构图静止不动。
 - **实时直方图（`komo_core::histogram::GpuHistogram`，规格 v1）**：对显示编码输出的 `rgba8unorm` 纹理执行 GPU 统计，输出 260 个 `u32`（1,040 字节：R/G/B/亮度各 64 档 + 暗部/高光溢出计数），支持 `record_in_rect` 按 `Rendered::image_rect` 只统计照片有效区（过滤纯白/纯黑边框干扰），供全端统一使用。
 - **胶片数据与共享元规格**：外壳读出 `data/films/<编号>.toml` 交 `FilmStock::from_toml`（引擎仅读 `format = 4`，D-41 补充六）装入 `FilmLibrary`；查找表只在进程内建、留在 `ModelCache`，不落盘（2026-12-05 删去 Web 端二进制持久化缓存，见 D-42 补充五）；共享 `edit::ParamSpec` 与 `film::StockGallery` 统一三端参数刻度、排序与缩略图派生规则。
 
 ### 流水线接口与四条胶片路径（`komo_core::pipeline`、`film`、`chain`）
 
 - **环节与组合**：每个环节实现 `Stage: wgpu::WasmNotSend`（非 WASM 平台严格等价 `Send`，D-42），声明输入/输出纹理格式、`halo` 空间边距、`cache_key` 前缀缓存键、`prepare_global` / `clear_global`（全局低频光晕上下文）与 `release_caches`（显存回收，D-38 补充二）。`Pipeline` 串联环节并按尺寸保留最多两套复用输出纹理（拖动中 / 松手补全，D-40 补充一）。
-- **`NegativeStage`（L1–L2 + 空间效果 + 颗粒）**：
+- **`NegativeStage`（L1–L2 + 光学空间效果，统一固定 135 36.0 mm 物理尺度，D-50）**：
   - 入口先按 `[film] temperature / tint` 做入片前相对 Bradford 色适应（黑白跳过）；
   - L1 查二维 3×65²（富士 4 卷另含第 4 青感层 `.w` 通道，黑白为 5 滤镜拼接一维/二维曝光表）光谱曝光表，节点光谱就是 JH 光谱（D-45 的统计校正 2026-12-05 已撤回）；
   - 光学空间效应：Frieser 像素区间积分指数乳剂散射 + ≤ 512 px 网格圆对称三高斯片基反射光晕（复用输入转换面积平均单张纹理经单段光滑软阈值 `ψ(v)` 与增益 `g(u)` 算出全图低频光晕图，各模式共用，叠回只加溢出，D-43）；
-  - L2 冲洗：负片递增 Status M / 反转片递减 Status A 反向反解 + DIR（释放量 = 归一化显影度，层间分卷先验矩阵）与 4096 点前向中性补偿（恒按标称 1.0 后台运行，大面积灰阶严格不变，富士第 4 层耦合红层）；
-  - 物理颗粒（D-35 补充二、三，规格第 19.4 节）：`lowbias32` 纯整数哈希按整图像素坐标生成噪声（跨后端逐位相同），经可分离相关核（白噪声 ⊗ 高斯染料云 ⊗ 像素面积，半宽 1–8，按半宽特化管线）在 DIR 最后一遍的工作组共享内存里求和，幅度按手册 48 μm 孔径定，加 $C^1$ 低密度防偏置包络。颗粒只由整图坐标决定，分块零接缝、不用边距，也没有额外的纹理或缓存。2026-11-27 到 12-05 曾换成物理毫米坐标瓦片颗粒（Phase 4A），已撤回（D-35 补充十三）。
-- **`PrintStage`（四条输出分支 + `[tone]` 影调色彩）**：
-  1. **彩色负片 → 光学相纸 / 电影正片**：L3 33³ 四面体印放表（反射相纸 3200 K 黑体；VISION 2383 采用 UV 截止 3 通道窄带加法印片灯 + LAD 定时）→ `[tone]` 反差/高光/阴影 → L4 冲洗 → L5 65³ 四面体扫描表（反射相纸建表期吸收 `Clean/Glossy/Lustre/Matte` 纸面模型；2383 含 5400 K 放映 LAD Bradford 白适应）→ `[tone]` Oklab 色彩与色彩深度；
-  2. **彩色负片 → 底片直扫（`DirectNegScan`）**：`direct-scan-standard`（$\Gamma = 2.20$）/ `direct-scan-soft`（$\Gamma = 1.75$）窄带透射 + 33³ 参考染料基去串色 + 统一标量缩放与确定性黑点补偿 S 曲线，复用印放曝光/CMY 与 `[tone]`；
-  3. **彩色正片（反转片 `DirectScan`）**：跳过 L3/L4，直查 65³ 透射扫描表（透光片基白 = 1）→ 对数域反差/高光/阴影 → Oklab 色彩与色彩深度（原有的温和 SDR 高光肩部 2026-12-05 撤回，D-39 补充）；
-  4. **黑白负片 → 可变反差黑白相纸（`Bw`）**：一维印放曝光 → 阴影/高光 → 32768 点号数表相邻号数插值（Grade 00–5，中灰锁 0.18）→ 纸面线性映射，严格逐位 `R = G = B`。
+  - L2 冲洗：负片递增 Status M / 反转片递减 Status A 反向反解 + DIR（释放量 = 归一化显影度，层间分卷先验矩阵）与 4096 点前向中性补偿（恒按标称 1.0 后台运行，大面积灰阶严格不变，富士第 4 层耦合红层）。
+- **`PrintStage`（四条输出分支 + `[tone]`/`[curve]` + 末尾双尺度结构颗粒）**：
+  1. **彩色负片 → 光学相纸 / 电影正片**：L3 33³ 四面体印放表（反射相纸 3200 K 黑体；VISION 2383 采用 UV 截止 3 通道窄带加法印片灯 + LAD 定时）→ `[tone]` 反差/高光/阴影 → L4 冲洗 → L5 65³ 四面体扫描表（反射相纸建表期吸收 `Clean/Glossy/Lustre/Matte` 纸面模型；2383 含 5400 K 放映 LAD Bradford 白适应）→ `[tone]` Oklab 色彩与色彩深度 → `[curve]` 四通道曲线；
+  2. **彩色负片 → 底片直扫（`DirectNegScan`）**：`direct-scan-standard`（$\Gamma = 2.20$）/ `direct-scan-soft`（$\Gamma = 1.75$）窄带透射 + 33³ 参考染料基去串色 + 统一标量缩放与确定性黑点补偿 S 曲线，复用印放曝光/CMY、`[tone]` 与 `[curve]`；
+  3. **彩色正片（反转片 `DirectScan`）**：跳过 L3/L4，直查 65³ 透射扫描表（透光片基白 = 1）→ 对数域反差/高光/阴影 → Oklab 色彩与色彩深度 → `[curve]` 四通道曲线（原有的温和 SDR 高光肩部 2026-12-05 撤回，D-39 补充）；
+  4. **黑白负片 → 可变反差黑白相纸（`Bw`）**：一维印放曝光 → 阴影/高光 → 32768 点号数表相邻号数插值（Grade 00–5，中灰锁 0.18）→ 纸面线性映射 → `RGB` 主曲线，严格逐位 `R = G = B`；
+  5. **成片域双尺度结构颗粒（`film/grain.rs` + `film/grain.wgsl`，D-50，规格第 19.4 节）**：位于 `PrintStage` 末尾、`CompositionStage` 之前的线性 Rec.2020 域；以 `Kodak VISION3 250D (5207)` @ 135 36.0 mm 为统一基准，支持两维离散参数（粗糙度 `Off / Weak / Medium / Strong` × 尺寸 `Small / Medium / Large`，默认 `Weak + Small`）；`lowbias32` 纯整数哈希驱动细微晶粒 + 阴影粗团簇双尺度（小尺度直接相关核 `grain_direct` / 大尺度连续粗网格预平滑三次 B-样条 `grain_bspline`，`16×16` 隔离工作组共享内存），按成片 CIE L* 感知明度光滑分配（高光最细最弱、中间调稳定、阴影更明显更粗糙，纯黑/纯白归零），黑白严格 `R = G = B`，彩色仅在细尺度叠加受控有机色度；`Off` 档零开销旁路，切颗粒 100% 命中负片缓存，分块与 100% 视口逐像素零接缝。
 
 ### 渲染调度与按图块渲染（`komo_core::schedule`，D-15、D-16、D-40）
 
 - **请求控制**：`RequestClock` 为预览、缩略图、导出各路独立发号；`Phase::Interactive`（拖动中）与 `Phase::Settled`（松手补全）配合 `DisplayGate::admit` 保证松手后永不闪出过时帧。
-- **渲染尺寸与预算（`render_size` + `RenderBudget`）**：可通过 `Scheduler::set_budget` 按端配置。默认整幅拖动常规预算 `INTERACTIVE_PIXEL_BUDGET = 2560×1600`（命中负片缓存，如拖印放或 `[tone]` 5 项，全分辨率可达 120 Hz）；拖动未命中负片缓存（负片曝光/色温/色调/光晕/颗粒）时采用 `NEGATIVE_INTERACTIVE_PIXEL_BUDGET = 1536×960`，松手补全全分辨率。
+- **渲染尺寸与预算（`render_size` + `RenderBudget`）**：可通过 `Scheduler::set_budget` 按端配置。默认整幅拖动常规预算 `INTERACTIVE_PIXEL_BUDGET = 2560×1600`（命中负片缓存，如拖印放、`[tone]` 5 项、曲线或切颗粒，全分辨率可达 120 Hz）；拖动未命中负片缓存（负片曝光/色温/色调/光晕）时采用 `NEGATIVE_INTERACTIVE_PIXEL_BUDGET = 1536×960`，松手补全全分辨率。
 - **按图块渲染与 100% 视口（`render_region` / `render_tiled`）**：
   - 整条流水线按图块走，每块带 `Stage::halo` 边距，读取窗口固定长度不随贴边裁切变（D-15 补充一），复用全部中间纹理；
   - 100% 视口拖动中超预算时按 `25/36` 负片预算（默认 `1280×800`）等比降分辨率、停手补全满分辨率，外壳按 `RenderGeometry::source_rect` 精确落位无抖动（D-40 补充一）；
   - 全分辨率导出默认 `EXPORT_TILE_SIZE = 1024`，块间查 `RequestClock` 支持即时取消。
-- **光晕输入统一数据流（D-43，2026-12-05 简化）**：打开照片时复用 `InputTransform::transform` 将原图按面积平均缩至单张 ≤ 512 px `rgba32float` 纹理并由 `Scheduler` 缓存，整幅、100% 视口、拖动降采样与分块导出全模式经 `prepare_global` 共享同一张低频光晕图（缓存键含输入代号、网格尺寸、胶片、画幅、负片曝光、色温、色调、黑白滤镜，不含光晕强度，拖光晕直接命中缓存）。
+- **光晕输入统一数据流（D-43，2026-12-05 简化）**：打开照片时复用 `InputTransform::transform` 将原图按面积平均缩至单张 ≤ 512 px `rgba32float` 纹理并由 `Scheduler` 缓存，整幅、100% 视口、拖动降采样与分块导出全模式经 `prepare_global` 共享同一张低频光晕图（缓存键含输入代号、网格尺寸、胶片、负片曝光、色温、色调、黑白滤镜，不含光晕强度，拖光晕直接命中缓存）。
 - **显存治理（D-38）**：`Scheduler::release_caches()` 调用 `Pipeline::release_resources()` 与各环节 `Stage::release_caches()` 一键清掉输入缓存、光晕统计、前缀缓存、负片环节的中间纹理与光晕低频图和已上传模型表，下次渲染按需重建且输出逐位不变。
 
 ### 无损构图与单张裁剪（`komo_core::composition`，EDIT-01、D-46）
 
 共享层提供[无损构图规格](specs/composition.md) v1 的完整几何、f64 参考与 GPU 重采样实现（`CompositionComposer`）：
-- **位置与物理不变性**：置于 `PrintStage` 与 `BorderComposer` / 编码器之间的线性 Rec.2020 工作空间。整条胶片流水线始终在完整未裁原片坐标系及其虚拟缩放网格上按所需区域加 `resample_pad + film_halo` 执行，保证物理画幅、颗粒尺寸与随机位置、全图光晕低频图、边缘邻域及原片指纹 `photo_seed` 严格不受裁剪影响；
+- **位置与物理不变性**：置于 `PrintStage` 与 `BorderComposer` / 编码器之间的线性 Rec.2020 工作空间。整条胶片流水线始终在完整未裁原片坐标系及其虚拟缩放网格上按所需区域加 `resample_pad + film_halo` 执行，保证固定 135 物理尺度下的颗粒尺寸与随机位置、全图光晕低频图、边缘邻域及原片指纹 `photo_seed` 严格不受裁剪影响；
 - **零开销旁路与双模式采样**：默认完整构图完全绕过零开销；1:1 纯裁剪、90° 旋转与水平镜像走精确整数像素直通（零插值）；±45° 水平校正与缩放亚像素对齐采用归一化可分离 Lanczos-3（6×6）线性重采样；
 - **全模式统一契约**：`Scheduler::canvas_layout` 先算构图有效尺寸再套外扩边框；`render` / `render_region` / `render_tiled` / `render_original` 共用同一全局 `CompositionLayout`；`render_crop_preview` 复用未裁线性成片缓存，支持拖动水平校正 60–120 Hz 实时旋转预览；
 - **移动端交接**：公开 Rust 接口、坐标换算、分块导出与确定性测试样例集中记录于 [docs/specs/composition-integration.md](specs/composition-integration.md)。
@@ -111,11 +111,11 @@ flowchart TB
 - **零开销旁路与全链路无缝**：未启用暗角且印记关闭或缺少时间时旁路合成；切换模式命中 `FilmedFrameCache` 跳过胶片流水线；100% 视口与 48 MP 分块导出按整图坐标计算且仅相交图块计算印记；原图对比与裁剪底图隐藏；`GpuHistogram` 自动排除印记包围盒避免污染曝光统计；
 - **移动端交接**：公开 Rust 接口、拍摄时间规则、测试向量与 C ABI 建议集中记录于 [docs/specs/date-stamp-integration.md](specs/date-stamp-integration.md)。
 
-### 编辑状态（`komo_core::edit`，现行格式 `format = 15`）
+### 编辑状态（`komo_core::edit`，现行格式 `format = 16`）
 
-- `EditState` 为纯值结构，分 `[film]`（9 字段：`stock`、`frame`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`grain`、`bw_filter`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[curve]`（4 通道控制点：`rgb`、`r`、`g`、`b`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）、`[composition]`（5 字段：`crop`、`mirror_x`、`quarter_turns`、`straighten_degrees`、`aspect`）与 `[date_stamp]`（1 字段：`mode`）七节，另有顶层 `vignette`（缺省 `off`）；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
-- `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作（含构图确认与日期印记模式切换）时 `commit`。
-- TOML 读写（`to_toml` / `from_toml`）带 `format = 15` 与 `app = "<版本>"`，支持 v1–v14 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]`；v1–v10 缺省 `base_exposure`；v1–v11 缺省 `[curve]`；v1–v12 缺省 `[composition]` 自动取完整原图；v1–v13 缺省 `[date_stamp]` 自动取 `mode = "off"`），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；照片级状态（`base_exposure` 与 `composition`）在复制/粘贴风格时自动剥离与保留（`EditState::stripped_for_style_copy` / `apply_style`），而日期印记具体拍摄时间独立于 `EditState` 由照片元数据提供，确保跨照片复制仅传模式不串日期。
+- `EditState` 为纯值结构，分 `[film]`（7 字段：`stock`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`bw_filter`）、`[grain]`（2 字段：`roughness`、`size`，默认 `weak` + `small`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[curve]`（4 通道控制点：`rgb`、`r`、`g`、`b`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）、`[composition]`（5 字段：`crop`、`mirror_x`、`quarter_turns`、`straighten_degrees`、`aspect`）与 `[date_stamp]`（1 字段：`mode`）八节，另有顶层 `vignette`（缺省 `off`）；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
+- `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作（含构图确认、颗粒与日期印记切换）时 `commit`。
+- TOML 读写（`to_toml` / `from_toml`）带 `format = 16` 与 `app = "<版本>"`，支持 v1–v15 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]`；v1–v10 缺省 `base_exposure`；v1–v11 缺省 `[curve]`；v1–v12 缺省 `[composition]` 自动取完整原图；v1–v13 缺省 `[date_stamp]` 自动取 `mode = "off"`；v1–v14 缺省 `vignette` 自动取 `off`；v1–v15 经 `migrate_15_to_16` 静默移除旧 `film.frame` 与 `film.grain`，新 `[grain]` 取默认值 `weak + small`），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；照片级状态（`base_exposure` 与 `composition`）在复制/粘贴风格时自动剥离与保留（`EditState::stripped_for_style_copy` / `apply_style`），而日期印记具体拍摄时间独立于 `EditState` 由照片元数据提供，确保跨照片复制仅传模式不串日期。
 
 ### 核心环节与能力总览
 
@@ -134,7 +134,7 @@ flowchart TB
 - 光谱网格固定 `380–780 nm` 每 `5 nm` 共 `81` 点，CIE 1931 2° 标准观察者（D-25），Status A/M 取 ANSI IT2.18-1996（D-26）。
 - 环节间统一 `rgba32float`（避免 f16 量化超金样容差），查找表属模型定义一部分（曝光 3×65²、印放 33³、扫描 65³、黑白号数 32768 点，着色器手动插值不用硬件过滤，D-22）；不用 double-float 技巧（兼容 Metal 快速数学，D-04）。
 - CPU 按 f64 建表后转 f32 上传并驻留 `ModelCache`（桌面预览/缩略图/导出共享 `FilmLibrary`；Web 端同样只留在内存，单线程 WASM 冷建最慢一项约 183 ms，在切卷预算 ≤ 250 ms 内，不再持久化到浏览器，D-42 补充五）。
-- 颗粒没有自己的显存：噪声由整数哈希当场算，只多一块 9 个 vec4 的相关核参数；左侧胶片缩略图批次置 `grain = 0.0`（约 180 px 的小图上颗粒不到 1 个码值）。
+- 颗粒没有常驻纹理显存：噪声由 `lowbias32` 整数哈希当场算，仅需 208 字节 `GrainParams` uniform；`Grain::off()` 走零开销旁路（不分配 `grain_scratch`），左侧胶片缩略图批次置 `Grain::off()`（约 180 px 的小图上颗粒不到 1 个码值）。
 - 性能硬底线（D-40）：**60 Hz**（整帧 16.67 ms，引擎 ≤ 14 ms，预览链路 PERF-01 p95 ≤ 16 ms）；**120 Hz**（引擎 ≤ 7 ms，链路 ≤ 8 ms）为高端高刷机型加分项。
 
 ---
