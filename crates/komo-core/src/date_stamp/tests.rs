@@ -1197,13 +1197,19 @@ fn vignette_reference_and_global_patch_match_all_levels() {
     use crate::edit::Vignette;
     let size = Size::new(101, 75);
     let eval = |level, x, y, c| reference::vignette_pixel(level, size, x, y, [c; 3])[0];
-    for (level, ev) in Vignette::ALL.into_iter().zip([0.0_f64, 0.95, 1.90, 2.60]) {
+    for (level, ev) in Vignette::ALL.into_iter().zip([0.0_f64, 0.45, 1.25, 2.20]) {
         assert_eq!(eval(level, 50, 37, 0.18), 0.18);
-        let dark = eval(level, 0, 0, 0.18);
-        assert_eq!(dark, eval(level, 100, 74, 0.18));
+        let mid = eval(level, 0, 0, 0.18);
+        assert_eq!(mid, eval(level, 100, 74, 0.18));
         let corner = -ev * 15476.0 / 15826.0;
-        assert!((dark - 0.18 * corner.exp2()).abs() < 1e-12);
+        assert!((mid - 0.18 * corner.exp2()).abs() < 1e-12);
         assert!((eval(level, 0, 0, 1.0) - (0.15 * corner).exp2()).abs() < 1e-12);
+        // 极暗部保护：Y <= 0.002 无衰减，0.002..0.045 平滑过渡防边角阴影踩死黑。
+        assert!((eval(level, 0, 0, 0.001) - 0.001).abs() < 1e-12);
+        if ev > 0.0 {
+            let shadow_ratio = eval(level, 0, 0, 0.015) / 0.015;
+            assert!(shadow_ratio > corner.exp2() && shadow_ratio < 1.0);
+        }
     }
     let Some(gpu) = gpu::gpu() else { return };
     let g = Gpu {

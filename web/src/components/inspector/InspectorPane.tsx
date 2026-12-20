@@ -463,7 +463,7 @@ export const InspectorPane = memo(function InspectorPane({
   const vignettePills = useMemo(
     () => (['off', 'weak', 'medium', 'strong'] as const).map((value, i) => {
       const label = t(`inspector.vignette_${value}` as const);
-      return { value, label, description: `${label} · −${['0.00', '0.95', '1.90', '2.60'][i]} EV` };
+      return { value, label, description: `${label} · −${['0.00', '0.45', '1.25', '2.20'][i]} EV` };
     }),
     [t],
   );

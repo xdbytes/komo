@@ -258,6 +258,8 @@ pub fn vignette_pixel(
     let dy = 2.0 * f64::from(y) + 1.0 - h;
     let r2 = (dx * dx + dy * dy) / (w * w + h * h);
     let luma = 0.2627 * rgb[0] + 0.6780 * rgb[1] + 0.0593 * rgb[2];
-    let gain = (-level.corner_ev() * r2 * (1.0 - 0.85 * smoothstep(0.23, 0.85, luma))).exp2();
+    let hi_protect = 1.0 - 0.85 * smoothstep(0.23, 0.85, luma);
+    let lo_protect = smoothstep(0.002, 0.045, luma);
+    let gain = (-level.corner_ev() * r2 * hi_protect * lo_protect).exp2();
     rgb.map(|channel| channel * gain)
 }

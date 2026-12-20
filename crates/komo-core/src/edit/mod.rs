@@ -175,9 +175,9 @@ impl Vignette {
     pub const fn corner_ev(self) -> f64 {
         match self {
             Self::Off => 0.0,
-            Self::Weak => 0.95,
-            Self::Medium => 1.90,
-            Self::Strong => 2.60,
+            Self::Weak => 0.45,
+            Self::Medium => 1.25,
+            Self::Strong => 2.20,
         }
     }
 }
