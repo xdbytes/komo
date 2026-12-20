@@ -1037,15 +1037,15 @@ M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒�
 
 - **作用位置与管线组织**：位于 `PrintStage` 末尾（四条印放路径 `print_stage`、`bw_print_stage`、`reversal_scan`、`direct_neg_scan` 完成 `[tone]`、`[color]` 与 `[curve]` 之后、`CompositionStage` 裁剪/旋转之前）的线性 Rec.2020 成片域。四条路径共用同一份 `grain.wgsl`（两条固定管线 `grain_direct` / `grain_bspline`，无 `GRAIN_RADIUS` 特化变体）。`roughness == off` 时零额外 Pass、零额外显存直通。
 - **两维离散参数（独立节 `[grain]`，全局统一）**：
-  - `roughness`：`off` / `weak`（默认）/ `medium` / `strong`，倍率 `[0.0, 1.00, 1.65, 2.45]`；
-  - `size`：`small`（默认）/ `medium` / `large`，倍率 `[1.00, 1.40, 1.90]`，作用于有效像素尺度 $p_{\text{eff}} = (36000 / \max(W, H)) / s_{\text{size}}$（μm/px）；
+  - `roughness`：`off` / `weak`（默认）/ `medium` / `strong`，倍率 `[0.0, 1.00, 1.20, 1.44]`；
+  - `size`：`small`（默认）/ `medium` / `large`，倍率 `[1.25, 2.20, 2.75]`，作用于有效像素尺度 $p_{\text{eff}} = (36000 / \max(W, H)) / s_{\text{size}}$（μm/px）；
   - 不按胶片型号区分强弱或尺寸，仅区分黑白（`mono = true`，严格 `R = G = B` 逐位单色）与彩色（细尺度有机微色度）。
 - **基准物理锚点**：`Kodak VISION3 250D (5207)` @ 135 全画幅 `36.0 mm`（`APERTURE_UM = 48.0`），锁定常数：
 
   | 常数 | 锁定值 | 说明 |
   |---|---|---|
   | `ref_sigma_48` | `0.0029` | 「弱 + 小」在 18% 中灰、48 μm 孔径上的感知明度基准 |
-  | `fine_diameter_um` / `coarse_diameter_um` | `8.5` / `19.5` | 细微晶粒与粗团簇基准直径（μm） |
+  | `fine_diameter_um` / `coarse_diameter_um` | `13.0` / `19.5` | 细微晶粒与粗团簇基准直径（μm） |
   | `COARSE_DIRECT_LIMIT_Q` | `6.5` | `q_c = d_coarse / p_eff <= 6.5` 走精确 `spatial::grain_kernel`，否则切换连续粗网格平滑三次 B 样条 |
   | `COARSE_BSPLINE_2D_RMS` | `0.300_943_4` | 预平滑三次 B 样条核 `h(u) = 0.25 β(u+1) + 0.5 β(u) + 0.25 β(u-1)` 的固有 2D RMS |
   | `black_guard_t` | `0.07` | 纯黑保护 `smoothstep(0, 0.07, t)` |
@@ -1057,17 +1057,18 @@ M4 将胶片环节拆为 **`NegativeStage`（L1–L2，含空间效果与颗粒�
 
 - **双尺度噪声场与整数哈希**：
   - 纯整数 `lowbias32` 哈希：`h = gx ^ lowbias32(gy + 0x632be5ab) ^ lowbias32(layer_salt * 0x85ebca6b)`（`frame_seed != 0` 时再异或 `lowbias32(frame_seed * 0xc2b2ae35 + 0x27d4eb2d)`），`base = lowbias32(h)`，第 $k$ 通道取 `lowbias32(base + k * 0x9e3779b9)` 4 字节之和减去 `510` 再除以 `sqrt(21845)`。
-  - 细尺度（`layer_salt = 0`）取 4 通道（`ch 0` 亮度骨架，`ch 1..3` 彩色色度源），经 `spatial::grain_kernel(48.0, 8.5, p_eff)` 可分离像素相关核卷积（工作组共享内存 `vec2<u32>` 打包 4×10 位整数和）。
+  - 细尺度（`layer_salt = 0`）取 4 通道（`ch 0` 亮度骨架，`ch 1..3` 彩色色度源），经 `spatial::grain_kernel(48.0, 13.0, p_eff)` 可分离像素相关核卷积（工作组共享内存 `vec2<u32>` 打包 4×10 位整数和）。
   - 粗尺度（`layer_salt = 1`）仅取单通道（`ch 0` 亮度骨架，`zc[1..3]` 不参与运算）：
-    - `q_c <= 6.5`：`grain_direct` 管线走精确 `spatial::grain_kernel(48.0, 19.5, p_eff)`（`r_f <= 2`、`r_c <= 5`）；
-    - `q_c > 6.5`：`grain_bspline` 管线走连续物理粗网格预平滑三次 B 样条 `pitch = sqrt(q_c^2/16 + 1/12) / sqrt(5/6)`、`gain = (c(0) / sqrt(V_48)) / COARSE_BSPLINE_2D_RMS`（工作组共享内存缓存 `12×12` 粗格点，零网格周期伪影、零常驻显存、分块零接缝）。
+    - `q_c <= 6.5`：`grain_direct` 管线走精确 `spatial::grain_kernel(48.0, 19.5, p_eff)`（`r_f <= 4`、`r_c <= 5`，16×16 工作组的两层缓存分别为 24×24 和 26×26，共 7312 字节）；
+    - `q_c > 6.5`：`grain_bspline` 管线走连续物理粗网格预平滑三次 B 样条 `pitch = sqrt(q_c^2/16 + 1/12) / sqrt(5/6)`、`gain = (c(0) / sqrt(V_48)) / COARSE_BSPLINE_2D_RMS`（工作组共享内存缓存 `17×17` 粗格点，零网格周期伪影、零常驻显存、分块零接缝）。
 - **三区光滑耦合与写回**：
   - 对线性 Rec.2020 像素 $\mathbf{x}$ 计算亮度 $Y = 0.2627 R + 0.6780 G + 0.0593 B$；`!is_finite(Y) || Y <= 0` 或 $Y \ge 1$（$t \ge 1$ 时 $A(t) = 0$）原样返回，保护死黑不抬灰与 >1.0 高光不被裁切。
   - 转 CIE $L^*$ 归一化坐标 $t = L^*(Y)/100 \in [0, 1]$，按 18% 中灰 $t_0 = L^*(0.18)/100 \approx 0.49496$ 归一化包络 $A(t)$，`sigma = s_rough * ref_sigma_48 * A(t)`。
   - 双尺度单点对比度均衡 `coarse_point_balance = (d_c / d_f) * sqrt(V_48(d_c) / V_48(d_f))`（与分辨率 $p$ 无关，严格守恒 UX-06），亮度骨架 `g_l = sqrt(1 - α_c) * zf[0] + sqrt(α_c) * coarse_point_balance * zc`。
   - 感知明度调制 `t_new = clamp(t + sigma * g_l, 0, 1.5)`，等色相比例缩放 `x1 = x * (y_new / yc)`（`yc > 1e-7`）。`mono = true` 直接返回 `x1`（逐位 `R = G = B`）。
   - 彩色仅取细尺度 `zf[1..4]` 去亮度分量 `dc = raw_c - luma(raw_c)`，乘 `sigma * rho_c * sat_guard * dluma_dt(min(t_new, 1))` 后 `max(x1 + chroma_scale * dc, 0)`。
-- **验收与实测（阶段 0 定稿，`bench-out/2026-12-20-grain-refactor/report.json`）**：
+- **2026-12-21 N 标定（D-50 补充）**。中＋中采用 1.20 倍效果和 2.20 倍尺寸，两层等效直径 28.6 和 42.9 μm。弱＋小沿用 48 μm 测量孔径下的中灰波动量级。核半宽上限取决于直径比，直接核的细层最大 q 为 6.5 × 13 / 19.5。45 MP 弱＋小的 18% 灰块 σL* 为 1.1122，12 组降采样的最大标准差相对偏差 2.32%，上限 4%。详见 [N 标定测量](../measurements/2026-12-21-grain-n-macos.md)。
+- **历史实测（调整前，阶段 0 定稿，`bench-out/2026-12-20-grain-refactor/report.json`）**：
   - 灰阶（45 MP 弱+小）：`L*=0` 严格 `0.00`；阴影 `L*=15–25` `σ_L* = 2.29–2.44`、`r1 = 0.68–0.69`；中间调 `L*=45–55` `1.40–1.64`、`r1 = 0.53–0.59`；高光 `L*=80–95` `0.05–0.56`、`r1 = 0.45–0.47`；`L*=100` 严格 `0.00`。
   - UX-06 降采样一致性（12 组）：相对偏差 `-0.904% .. +0.372%`（远优于 `≤ 4.0%`）。
   - 粗网格 2D DFT 频谱：3 组大尺度工况基频峰比均为 `1.000`（零周期伪影），48 μm 实测/理论比 `0.989 / 0.989 / 1.046`。

@@ -1,7 +1,7 @@
 // 成片域双尺度结构颗粒（D-50，规格 docs/specs/film-model.md 第 19.4 节，v2 定稿）。
 // 四条印放路径（彩负光学 / 电影正片 / 底片直扫 / 反转片直扫 / 黑白相纸）统一复用本着色器。
 // 两条固定管线（16×16 工作组，按入口隔离 var<workgroup> 数组以大幅降低 zero-init 与提升占用率）：
-//   - grain_direct ：q_c <= 6.5，细核半宽 <= 2（20×20 = 3.2 KB），粗核半宽 <= 5（26×26 = 2.7 KB）
+//   - grain_direct ：q_c <= 6.5，细核半宽 <= 4（24×24 = 4.6 KB），粗核半宽 <= 5（26×26 = 2.7 KB）
 //   - grain_bspline：q_c > 6.5，细核半宽 <= 8（32×32 = 8.2 KB），粗核走预平滑三次 B 样条（17×17 = 1.2 KB）
 
 struct GrainParams {
@@ -49,9 +49,9 @@ const CHROMA_ROUGH_DAMP: f32 = 0.28;
 const SAT_GUARD_SCALE: f32 = 0.035;
 
 // 按入口隔离工作组内存（各入口仅引用自己的一对数组，避免 grain_direct 承担 grain_bspline 的 32×32 数组）：
-//   - direct : 20×20 vec2<u32> (3.2 KB) + 26×26 f32 (2.7 KB) = 5.9 KB / 256 px
+//   - direct : 24×24 vec2<u32> (4.6 KB) + 26×26 f32 (2.7 KB) = 7.3 KB / 256 px
 //   - bspline: 32×32 vec2<u32> (8.2 KB) + 17×17 f32 (1.2 KB) = 9.4 KB / 256 px（远低于 WebGPU 16 KB 下限）
-var<workgroup> fine_tile_d: array<vec2<u32>, 400>;
+var<workgroup> fine_tile_d: array<vec2<u32>, 576>;
 var<workgroup> coarse_tile_d: array<f32, 676>;
 var<workgroup> fine_tile_b: array<vec2<u32>, 1024>;
 var<workgroup> coarse_tile_b: array<f32, 289>;

@@ -584,6 +584,32 @@ fn grain_bspline_gpu_matches_cpu() {
 }
 
 #[test]
+fn grain_calibration_and_direct_kernel_limits() {
+    let cfg = GrainConfig::default();
+    assert_eq!(cfg.roughness_scales, [0.0, 1.0, 1.20, 1.44]);
+    assert_eq!(cfg.size_scales, [1.25, 2.20, 2.75]);
+    assert_eq!((cfg.fine_diameter_um, cfg.coarse_diameter_um), (13.0, 19.5));
+
+    // 细核越过半宽 2 和粗核切换 B 样条的两个边界，包含最后一档直接核。
+    for (size, last_r2, last_direct) in [
+        (GrainSize::Small, 7200, 9600),
+        (GrainSize::Medium, 4090, 5454),
+        (GrainSize::Large, 3272, 4363),
+    ] {
+        let build = |w| GrainGpuKernels::build(Size::new(w, 1024), size, &cfg);
+        assert_eq!(build(last_r2).fine.radius, 2);
+        assert_eq!(build(last_r2 + 1).fine.radius, 3);
+        let k = build(last_direct);
+        assert_eq!(k.fine.radius, grain::DIRECT_FINE_MAX_RADIUS);
+        assert_eq!(
+            k.coarse_direct.unwrap().radius,
+            grain::DIRECT_COARSE_MAX_RADIUS
+        );
+        assert!(build(last_direct + 1).is_bspline());
+    }
+}
+
+#[test]
 fn grain_gpu_matches_f64_reference() {
     let gpu = gpu_or_skip!();
     let cfg = GrainConfig::default();
@@ -613,6 +639,50 @@ fn grain_gpu_matches_f64_reference() {
             },
             true,
             7u32,
+        ),
+        (
+            "direct-N",
+            Size::new(4032, 3024),
+            [23, 11],
+            Grain {
+                roughness: GrainRoughness::Medium,
+                size: GrainSize::Medium,
+            },
+            false,
+            3u32,
+        ),
+        (
+            "direct-radius-3",
+            Size::new(4096, 3072),
+            [17, 9],
+            Grain {
+                roughness: GrainRoughness::Medium,
+                size: GrainSize::Medium,
+            },
+            false,
+            0u32,
+        ),
+        (
+            "direct-radius-4",
+            Size::new(4032, 3024),
+            [17, 9],
+            Grain {
+                roughness: GrainRoughness::Strong,
+                size: GrainSize::Large,
+            },
+            false,
+            0u32,
+        ),
+        (
+            "bspline-boundary",
+            Size::new(4364, 3273),
+            [31, 5],
+            Grain {
+                roughness: GrainRoughness::Strong,
+                size: GrainSize::Large,
+            },
+            false,
+            0u32,
         ),
         (
             "bspline-color",
@@ -667,10 +737,10 @@ fn grain_tile_and_viewport_zero_seam() {
     let full_size_cases = [
         (
             "direct",
-            Size::new(2560, 1707),
+            Size::new(4032, 3024),
             Grain {
                 roughness: GrainRoughness::Strong,
-                size: GrainSize::Small,
+                size: GrainSize::Large,
             },
         ),
         (

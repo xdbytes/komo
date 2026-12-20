@@ -1,4 +1,4 @@
-//! 成片域双尺度结构颗粒（D-50，规格 `docs/specs/film-model.md` 第 19.4 节，v2 定稿）。
+//! 成片域双尺度结构颗粒（D-50，规格 `docs/specs/film-model.md` 第 19.4 节，N 标定）。
 //!
 //! - 作用在 `PrintStage` 末尾（`[tone]`/`[curve]` 之后、`CompositionStage` 之前）的线性 Rec.2020 成片；
 //! - 物理基准锚点：`Kodak VISION3 250D (5207)` @ 固定 135 全画幅 `36.0 mm`；
@@ -24,12 +24,13 @@ pub const APERTURE_UM: f64 = 48.0;
 pub const COARSE_BSPLINE_2D_RMS: f64 = 0.300_943_4;
 
 /// 粗尺度从直接相关核切换至连续粗网格 B 样条的 `q_c = d_coarse / p_eff` 阈值。
-/// `q_c <= 6.5` 时细核半宽 R <= 2、粗核半宽 R <= 5（`grain_direct` 管线）；
+/// `q_c <= 6.5` 时细核半宽 R <= 4、粗核半宽 R <= 5（`grain_direct` 管线）；
 /// `q_c > 6.5` 时切至平滑三次 B 样条粗网格（`grain_bspline` 管线）。
 pub const COARSE_DIRECT_LIMIT_Q: f64 = 6.5;
 
-/// `grain_direct` 管线下细核/粗核最大半宽。
-pub const DIRECT_FINE_MAX_RADIUS: usize = 2;
+/// `grain_direct` 管线下细核/粗核最大半宽。q_f ≤ 6.5 × 13 / 19.5，
+/// 对应细核半宽最大为 4。工作组数组每边须容纳 16 + 2R 个采样点。
+pub const DIRECT_FINE_MAX_RADIUS: usize = 4;
 pub const DIRECT_COARSE_MAX_RADIUS: usize = 5;
 
 /// `GrainParams` GPU uniform 字节数：4 个 vec4 + 9 个权重 vec4 = 208 字节。
@@ -131,7 +132,7 @@ impl Grain {
     }
 }
 
-/// 颗粒模型 v2 已锁定常数（阶段 0 审片定稿，基准：`Kodak VISION3 250D (5207)` @ 135 `36.0 mm`）。
+/// 成片域颗粒 N 标定（基准：`Kodak VISION3 250D (5207)` @ 135 `36.0 mm`）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrainConfig {
     /// 「弱 + 小」在 18% 中灰、48 μm 孔径上的感知明度 (t = L*/100) 标准差基准。
@@ -140,9 +141,9 @@ pub struct GrainConfig {
     pub roughness_scales: [f64; 4],
     /// 尺寸档位等效光学放大倍率 [Small, Medium, Large]。
     pub size_scales: [f64; 3],
-    /// 基准细尺度微云直径（μm，Small 档）。
+    /// 基准细尺度微云直径（μm，尚未乘尺寸倍率）。
     pub fine_diameter_um: f64,
-    /// 基准粗尺度团簇直径（μm，Small 档）。
+    /// 基准粗尺度团簇直径（μm，尚未乘尺寸倍率）。
     pub coarse_diameter_um: f64,
     /// 纯黑保护过渡上沿 t_blk（L*/100）。
     pub black_guard_t: f64,
@@ -166,9 +167,9 @@ impl Default for GrainConfig {
     fn default() -> Self {
         Self {
             ref_sigma_48: 0.0029,
-            roughness_scales: [0.0, 1.00, 1.65, 2.45],
-            size_scales: [1.00, 1.40, 1.90],
-            fine_diameter_um: 8.5,
+            roughness_scales: [0.0, 1.00, 1.20, 1.44],
+            size_scales: [1.25, 2.20, 2.75],
+            fine_diameter_um: 13.0,
             coarse_diameter_um: 19.5,
             black_guard_t: 0.07,
             hi_power_p: 3.8,

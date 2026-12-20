@@ -73,7 +73,8 @@
 | 2026-12-05 | [2026-12-05-grain-phase3-revert-macos.md](2026-12-05-grain-phase3-revert-macos.md) | 颗粒撤回 Phase 4A、回到 Phase 3 | 同条件交替对照：Portra 400 拖负片 p50 `6.50 → 4.49 ms`、松手补全 `23.1 → 16.0 ms`、100% 平移 `6.73 → 4.76 ms`，45 MP 在噪声内；工作组共享内存清零的代价测不出（9 轮交替） |
 | 2026-12-05 | [2026-12-05-web-lut-cold-build-macos.md](2026-12-05-web-lut-cold-build-macos.md) | Web 查找表冷建重测、删持久化缓存 | 单线程 WASM 冷建底片直扫 `4.1–4.5 s → 179 ms`，最慢一项冷负片直选直扫 `183 ms`，全在 ≤ 250 ms 切卷预算内；删 OPFS 缓存后 Chrome 冷切直扫 `191 ms` 出帧，36 张缩略图 `1.29 s` 出齐（D-42 补充五） |
 | 2026-12-13 | [2026-12-13-edit01-composition-macos.md](2026-12-13-edit01-composition-macos.md) | `EDIT-01` 无损裁剪与单张构图 | 默认构图零回归（桌面 `--bench` 合计 p95 `5.99–7.89 ms`，纯引擎 `3.13 ms`）；裁剪模式连拖水平校正 `-45°..+45°` 交互预算优化后 p50/p95 `6.06 / 7.90 ms`；45/48 MP 带裁剪+水平校正+边框分块导出 `179–203 ms`；常驻渲染 WASM Brotli `959.3 KiB` |
-| 2026-12-20 | [2026-12-20-grain-refactor-v2-macos.md](2026-12-20-grain-refactor-v2-macos.md) | 成片域双尺度结构颗粒重构（v2 / D-50，最新） | `16×16` 工作组 + 按入口隔离 `var<workgroup>`（零平台分叉、默认清零）令单 pass 颗粒快 24%–49%；Portra 400 / Tri-X 400 全部交互拖动 p50 `4.09–5.41 ms`、p95 `5.58–7.92 ms`；45 MP `tile=1024` `339.0 / 289.8 ms`（`tile=2048` `295.6 / 257.4 ms`） |
+| 2026-12-20 | [2026-12-20-grain-refactor-v2-macos.md](2026-12-20-grain-refactor-v2-macos.md) | 成片域双尺度结构颗粒重构（v2 / D-50） | `16×16` 工作组 + 按入口隔离 `var<workgroup>`（零平台分叉、默认清零）令单 pass 颗粒快 24%–49%；Portra 400 / Tri-X 400 全部交互拖动 p50 `4.09–5.41 ms`、p95 `5.58–7.92 ms`；45 MP `tile=1024` `339.0 / 289.8 ms`（`tile=2048` `295.6 / 257.4 ms`） |
+| 2026-12-21 | [2026-12-21-grain-n-macos.md](2026-12-21-grain-n-macos.md) | D-50 补充，N 标定 | 中＋中连续交互 p95 ≤ 10.90 ms，45 MP 图块 1024 出图 395.3 ms，默认桌面显示链 p95 5.13 ms |
 
 ---
 

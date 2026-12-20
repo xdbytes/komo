@@ -3322,10 +3322,10 @@ notes = ["256×64 均匀暗块（固定 135 基准，Strong + Small），检验�
 
 [check.measured]
 black_l_star = 0.0
-dark_3ev_bias_de00 = 0.0003
+dark_3ev_bias_de00 = 0.0002
 dark_3ev_grain_a = 0.353
-dark_3ev_grain_b = 1.0269
-dark_3ev_grain_l = 1.7908
+dark_3ev_grain_b = 1.027
+dark_3ev_grain_l = 1.7909
 dark_3ev_ref_l = 1.7911
 
 [[check]]
@@ -4626,10 +4626,10 @@ notes = ["256×64 均匀暗块（固定 135 基准，Strong + Small），检验�
 
 [check.measured]
 black_l_star = 0.0
-dark_3ev_bias_de00 = 0.0007
-dark_3ev_grain_a = 3.0744
+dark_3ev_bias_de00 = 0.0003
+dark_3ev_grain_a = 3.0747
 dark_3ev_grain_b = 0.0553
-dark_3ev_grain_l = 2.4491
+dark_3ev_grain_l = 2.4493
 dark_3ev_ref_l = 2.4496
 
 [[check]]
@@ -7878,16 +7878,16 @@ notes = ["D-50 起颗粒迁至 PrintStage 末尾线性 Rec.2020 成片域并全�
 [check.measured]
 black_std_lstar = 0.0
 hdr_exact = 1.0
-high_85_std_lstar = 0.3584
-mid_18pct_mean_shift = 0.0277
-mid_18pct_std_lstar = 1.5171
-mid_50_std_lstar = 1.5062
+high_85_std_lstar = 0.2694
+mid_18pct_mean_shift = 0.0225
+mid_18pct_std_lstar = 1.1122
+mid_50_std_lstar = 1.1049
 mono_exact = 1.0
-r1_high_85 = 0.4637
-r1_mid_50 = 0.5636
-r1_shadow_20 = 0.6839
-shadow_20_std_lstar = 2.3808
-ux06_max_rel_diff = 0.0343
+r1_high_85 = 0.7679
+r1_mid_50 = 0.7969
+r1_shadow_20 = 0.8341
+shadow_20_std_lstar = 1.6921
+ux06_max_rel_diff = 0.0232
 white_std_lstar = 0.0
 
 [[check]]
