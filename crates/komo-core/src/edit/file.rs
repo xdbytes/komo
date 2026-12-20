@@ -91,6 +91,10 @@
 //!   `mode`（`off` / `date` / `date_time`，默认 `off`）。只加参数，读第 1–13 版文件时缺省自动取 `off`，
 //!   不用迁移代码；具体拍摄时间由照片元数据独立提供，不写入配方风格字段。
 //! - 第 15 版：顶层 vignette，缺省 off。参见 docs/specs/vignette.md。
+//! - 第 16 版（2026-12-20，成片域双尺度结构颗粒重构，D-50）：移除 `[film] frame` 与 `[film] grain`，
+//!   新开独立节 `[grain]`（`roughness`: `off` / `weak` / `medium` / `strong`，默认 `weak`；
+//!   `size`: `small` / `medium` / `large`，默认 `small`）。读第 1–15 版时由 [`migrate_15_to_16`]
+//!   静默移除旧 `film.frame`、`film.grain`，新颗粒直接取默认值 `weak + small`。
 
 use std::fmt;
 
@@ -99,7 +103,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 15;
+pub const FORMAT_VERSION: u32 = 16;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;
@@ -167,6 +171,9 @@ pub fn from_toml(text: &str) -> Result<Loaded, FileError> {
     if format < 9 {
         migrate_8_to_9(&mut table)?;
     }
+    if format < 16 {
+        migrate_15_to_16(&mut table);
+    }
 
     let state: EditState = table.try_into().map_err(FileError::Params)?;
     state.validate().map_err(FileError::Invalid)?;
@@ -223,6 +230,16 @@ fn migrate_8_to_9(table: &mut toml::Table) -> Result<(), FileError> {
     let new = (old * HALATION_MULTIPLIER_TO_V9).clamp(0.0, 100.0);
     film.insert("halation".to_string(), toml::Value::Float(new));
     Ok(())
+}
+
+/// 第 1–15 版 → 第 16 版（D-50）：静默丢弃已移除的 `[film] frame` 与 `[film] grain`，
+/// 新颗粒节 `[grain]` 缺省自动取 `weak + small`。
+fn migrate_15_to_16(table: &mut toml::Table) {
+    let Some(toml::Value::Table(film)) = table.get_mut("film") else {
+        return;
+    };
+    film.remove("frame");
+    film.remove("grain");
 }
 
 /// 读编辑状态文件出的错。

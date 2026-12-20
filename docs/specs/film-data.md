@@ -650,6 +650,37 @@ straighten_degrees = 0.0        # 当前画面顺时针水平校正 [-45.0, +45.
 - **界面元规格（`edit::param`）**：新增 `STRAIGHTEN`（`-45.0..=45.0`，默认 `0.0`，步长 `0.1`，步进 `1.0`，带符号 1 位小数）。
 - **照片级语义（与 `base_exposure` 一致）**：`[composition]` 属于单张照片的构图状态，持久化存于 `.komo` 附属文件；跨照片拷贝/粘贴风格默认剥离/保留目标照片自身的构图；切换胶片、相纸、画幅与边框绝不重置构图；构图复位仅重置 `[composition]` 保留其他全部调色参数；左侧 36 槽胶片缩略图保持默认构图。
 
+### 5.12 编辑状态（格式第 16 版，成片域双尺度结构颗粒并移除物理画幅 `Frame`，2026-12-20 定，D-50）
+
+（注：格式第 14 版新增 `[date_stamp]`，见 `docs/specs/date-stamp.md`；第 15 版新增顶层 `vignette`，见 `docs/specs/vignette.md`。）
+
+第 16 版移除 `[film] frame` 与 `[film] grain`，新开独立节 `[grain]`（规格见 `docs/specs/film-model.md` 第 19.1、19.4 节），胶片包 `data/films/*.toml` 维持 `format = 4` 不变：
+
+```toml
+format = 16
+app = "0.2.0"
+vignette = "off"
+
+[film]
+stock = "kodak-portra-400"
+base_exposure = 0.0
+exposure = 0.0
+temperature = 0.0
+tint = 0.0
+halation = 25.0
+bw_filter = "none"
+
+# [print]、[tone]、[curve]、[border]、[composition]、[date_stamp] 同第 15 版
+
+[grain]
+roughness = "weak"   # "off" | "weak"（默认）| "medium" | "strong"
+size = "small"       # "small"（默认）| "medium" | "large"
+```
+
+- **向后兼容（`migrate_15_to_16`）**：读取 `format = 1..=15` 旧配方时静默移除 `[film] frame` 与 `[film] grain`，新颗粒直接取默认值 `roughness = "weak"`、`size = "small"`（不报错）；读取 `format = 16` 时 `#[serde(deny_unknown_fields)]` 严格拒绝已废弃的 `film.frame`、`film.grain` 与未知枚举值。遇 `format > 16` 返回 `FileError::NewerFormat` 严禁覆盖。
+- **风格语义**：`[grain]` 属于“风格”，预设、剪贴板拷贝/粘贴、`.komo` 附属文件与 Web 配方分享链接均完整携带；因独立于 `[film]`，切换粗糙度或尺寸 100% 命中 `NegativeStage` 缓存；左侧胶片缩略图强制 `roughness = "off"`。
+- **界面元规格**：移除 `edit::param::GRAIN` 数值滑块元规格。
+
 ## 6. 放在哪
 
 - **仓库**：`data/films/`（`stocks.toml` 和生成的胶片包）。和 `data/datasheets/` 一样保留所有权利，不随代码的 GPL 授权（D-27），`data/films/README.md` 写明。

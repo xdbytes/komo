@@ -14,7 +14,7 @@ use crate::composition::{
     Composition, CompositionComposer, CompositionDispatch, CompositionLayout, CropStageLayout,
 };
 use crate::date_stamp::{CaptureDateTime, DateStampComposer, DateStampPlan, FinishPlan};
-use crate::edit::{EditState, Film, Print, Tone, ToneCurve};
+use crate::edit::{EditState, Film, Grain, Print, Tone, ToneCurve};
 use crate::film::{FilmLibrary, StockKind, spatial};
 use crate::input_transform::{
     self, InputTransform, SourceColorSpace, VideoInputSpec, YuvInputTransform,
@@ -310,6 +310,7 @@ struct FilmedFrameCache {
     print: Print,
     tone: Tone,
     curve: ToneCurve,
+    grain: Grain,
     composition: Composition,
     texture: wgpu::Texture,
 }
@@ -321,6 +322,7 @@ struct UncroppedFilmedCache {
     print: Print,
     tone: Tone,
     curve: ToneCurve,
+    grain: Grain,
     texture: wgpu::Texture,
 }
 
@@ -1106,6 +1108,7 @@ impl Scheduler {
                 && entry.print == job.state.print
                 && entry.tone == job.state.tone
                 && entry.curve == job.state.curve
+                && entry.grain == job.state.grain
                 && entry.composition == job.state.composition)
                 .then(|| entry.texture.clone())
         });
@@ -1168,6 +1171,7 @@ impl Scheduler {
                     print: job.state.print.clone(),
                     tone: job.state.tone.clone(),
                     curve: job.state.curve.clone(),
+                    grain: job.state.grain,
                     composition: job.state.composition,
                     texture: cache_tex,
                 });
@@ -1247,6 +1251,7 @@ impl Scheduler {
                     print: job.state.print.clone(),
                     tone: job.state.tone.clone(),
                     curve: job.state.curve.clone(),
+                    grain: job.state.grain,
                     composition: job.state.composition,
                     texture: cache_tex,
                 });
@@ -2516,7 +2521,8 @@ impl Scheduler {
                 && c.film == state.film
                 && c.print == state.print
                 && c.tone == state.tone
-                && c.curve == state.curve)
+                && c.curve == state.curve
+                && c.grain == state.grain)
                 .then(|| c.texture.clone())
         });
 
@@ -2557,6 +2563,7 @@ impl Scheduler {
                 print: state.print.clone(),
                 tone: state.tone.clone(),
                 curve: state.curve.clone(),
+                grain: state.grain,
                 texture: cache_tex.clone(),
             });
             cache_tex

@@ -48,52 +48,6 @@ export function parseParam(spec: ParamSpec, text: string): number | null {
   return snapParam(spec, parsed);
 }
 
-export interface FrameMeta {
-  id: EditState['film']['frame'];
-  shortLabel: (t: TranslateFn) => string;
-  description: (t: TranslateFn) => string;
-  longEdgeMm: string;
-}
-
-export const FRAME_OPTIONS: readonly FrameMeta[] = [
-  {
-    id: 'super16',
-    shortLabel: () => 'S16',
-    description: (t) => t('inspector.frame_super16'),
-    longEdgeMm: '12.35 mm',
-  },
-  {
-    id: 'half',
-    shortLabel: (t) => t('inspector.frame_half_label'),
-    description: (t) => t('inspector.frame_half'),
-    longEdgeMm: '24 mm',
-  },
-  {
-    id: '135',
-    shortLabel: () => '135',
-    description: (t) => t('inspector.frame_135'),
-    longEdgeMm: '36 mm',
-  },
-  {
-    id: '6x6',
-    shortLabel: () => '645/66',
-    description: (t) => t('inspector.frame_6x6'),
-    longEdgeMm: '56 mm',
-  },
-  {
-    id: '6x7',
-    shortLabel: () => '67',
-    description: (t) => t('inspector.frame_6x7'),
-    longEdgeMm: '69 mm',
-  },
-  {
-    id: '6x9',
-    shortLabel: () => '69',
-    description: (t) => t('inspector.frame_6x9'),
-    longEdgeMm: '82.6 mm',
-  },
-];
-
 export interface BwFilterMeta {
   id: EditState['film']['bw_filter'];
   shortLabel: (t: TranslateFn) => string;

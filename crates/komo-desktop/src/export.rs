@@ -952,10 +952,7 @@ mod tests {
         let clock = komo_core::schedule::RequestClock::new();
 
         let state_off = komo_core::edit::EditState {
-            film: komo_core::edit::Film {
-                grain: 0.0,
-                ..Default::default()
-            },
+            grain: komo_core::edit::Grain::off(),
             ..Default::default()
         };
         let mut state_on = state_off.clone();

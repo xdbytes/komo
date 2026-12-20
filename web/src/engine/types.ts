@@ -36,13 +36,12 @@ export interface ParamSpec {
   style: 'number' | 'grade';
 }
 
-/** 引擎 `edit::param` 的全部元规格（编辑状态第 13 版）。 */
+/** 引擎 `edit::param` 的全部元规格（编辑状态第 16 版）。 */
 export interface ParamSpecs {
   negativeExposure: ParamSpec;
   /** 色温、色调。 */
   wb: ParamSpec;
   halation: ParamSpec;
-  grain: ParamSpec;
   /** 反差、高光、阴影、色彩。 */
   tone: ParamSpec;
   colorDepth: ParamSpec;
@@ -172,12 +171,22 @@ export interface EffectiveCanvasSize {
   canvasHeight: number;
 }
 
-/** 编辑状态第 13 版（`komo_core::edit::EditState`）。 */
+export type GrainRoughness = 'off' | 'weak' | 'medium' | 'strong';
+
+export type GrainSize = 'small' | 'medium' | 'large';
+
+/** `[grain]`：成片域双尺度结构颗粒参数（编辑状态第 16 版，D-50）。 */
+export interface Grain {
+  roughness: GrainRoughness;
+  size: GrainSize;
+}
+
+/** 编辑状态第 16 版（`komo_core::edit::EditState`）。 */
 export interface EditState {
   vignette: 'off' | 'weak' | 'medium' | 'strong';
+  grain: Grain;
   film: {
     stock: string;
-    frame: 'super16' | 'half' | '135' | '6x6' | '6x7' | '6x9';
     /** 照片级自动测光基准（档）；预设与配方链接恒为 0，单张照片 sidecar 持久化。 */
     base_exposure: number;
     exposure: number;
@@ -185,7 +194,6 @@ export interface EditState {
     tint: number;
     /** 0–100，默认 25。 */
     halation: number;
-    grain: number;
     bw_filter: 'none' | 'yellow' | 'orange' | 'red' | 'green';
   };
   print: {

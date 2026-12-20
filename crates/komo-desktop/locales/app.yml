@@ -1656,78 +1656,6 @@ inspector:
     de: Doppelklick auf Bezeichnung oder Regler zum Zurücksetzen; Alt/Option halten zum Feinjustieren
     es: Doble clic en la etiqueta o deslizador para restablecer; mantén Alt/Option para ajuste fino
     ja: ラベルまたはスライダーをダブルクリックでリセット、Alt/Option を押しながらドラッグで微調整
-  frame:
-    zh-CN: 画幅
-    en: Format
-    ko: 판형
-    ru: Формат
-    de: Format
-    es: Formato
-    ja: フォーマット
-  frame_tooltip:
-    zh-CN: 照片的长边对应多大的底片：画幅越小，颗粒和光晕在画面里越粗；双击复位为 135
-    en: "Negative size along the photo’s long edge: a smaller format makes grain and halation coarser in the picture; double-click to reset to 135"
-    ko: "사진의 긴 변에 해당하는 필름 크기: 판형이 작을수록 화면에서 그레인과 할레이션이 더 굵게 나타납니다. 더블 클릭하여 135로 초기화"
-    ru: "Размер кадра плёнки по длинной стороне снимка: чем меньше формат, тем крупнее зерно и ореол в кадре; двойной клик сбрасывает на 135"
-    de: "Negativgröße entlang der langen Bildkante: Je kleiner das Format, desto gröber wirken Körnung und Lichthof; Doppelklick setzt auf 135 zurück"
-    es: "Tamaño del negativo en el lado largo de la foto: un formato menor hace el grano y la halación más gruesos; doble clic para restablecer a 135"
-    ja: 写真の長辺に相当するフィルムサイズ：フォーマットが小さいほど粒子とハレーションが粗く大きく見えます。ダブルクリックで 135 にリセット
-  frame_super16:
-    zh-CN: Super 16（16 mm 电影卷），长边 12.35 mm
-    en: Super 16 (16 mm cine film), 12.35 mm long edge
-    ko: Super 16 (16mm 영화 필름), 긴 변 12.35 mm
-    ru: Super 16 (16 мм киноплёнка), длинная сторона 12,35 мм
-    de: Super 16 (16-mm-Kinofilm), 12,35 mm lange Kante
-    es: Super 16 (película de cine de 16 mm), lado largo 12,35 mm
-    ja: Super 16（16 mm シネフィルム）、長辺 12.35 mm
-  frame_half_label:
-    zh-CN: 半格
-    en: Half
-    ko: 하프
-    ru: Полукадр
-    de: Halb
-    es: Medio
-    ja: ハーフ
-  frame_half:
-    zh-CN: 135 的半格 18×24，长边 24 mm
-    en: 135 half-frame 18×24, 24 mm long edge
-    ko: "135 하프 프레임 18×24, 긴 변 24 mm"
-    ru: "135 полукадр 18×24, длинная сторона 24 мм"
-    de: "135 Halbformat 18×24, 24 mm lange Kante"
-    es: "135 medio formato 18×24, lado largo 24 mm"
-    ja: "135 ハーフ判 18×24、長辺 24 mm"
-  frame_135:
-    zh-CN: 135，长边 36 mm
-    en: 135, 36 mm long edge
-    ko: "135, 긴 변 36 mm"
-    ru: "135, длинная сторона 36 мм"
-    de: "135, 36 mm lange Kante"
-    es: "135, lado largo 36 mm"
-    ja: "135、長辺 36 mm"
-  frame_6x6:
-    zh-CN: 120 的 6×4.5 和 6×6，长边 56 mm
-    en: 120 6×4.5 and 6×6, 56 mm long edge
-    ko: "120 6×4.5 및 6×6, 긴 변 56 mm"
-    ru: "120 6×4,5 и 6×6, длинная сторона 56 мм"
-    de: "120 6×4,5 und 6×6, 56 mm lange Kante"
-    es: "120 6×4,5 y 6×6, lado largo 56 mm"
-    ja: "120 6×4.5・6×6、長辺 56 mm"
-  frame_6x7:
-    zh-CN: 120 的 6×7，长边 69 mm
-    en: 120 6×7, 69 mm long edge
-    ko: "120 6×7, 긴 변 69 mm"
-    ru: "120 6×7, длинная сторона 69 мм"
-    de: "120 6×7, 69 mm lange Kante"
-    es: "120 6×7, lado largo 69 mm"
-    ja: "120 6×7、長辺 69 mm"
-  frame_6x9:
-    zh-CN: 120 的 6×9，长边 82.6 mm
-    en: 120 6×9, 82.6 mm long edge
-    ko: "120 6×9, 긴 변 82.6 mm"
-    ru: "120 6×9, длинная сторона 82,6 мм"
-    de: "120 6×9, 82,6 mm lange Kante"
-    es: "120 6×9, lado largo 82,6 mm"
-    ja: "120 6×9、長辺 82.6 mm"
   negative_exposure:
     zh-CN: 负片曝光
     en: Negative Exposure
@@ -1904,14 +1832,86 @@ inspector:
     de: Körnung
     es: Grano
     ja: 粒子
-  grain_strength:
-    zh-CN: 颗粒强度
-    en: Grain strength
-    ko: 그레인 강도
-    ru: Сила зерна
-    de: Körnungsstärke
-    es: Intensidad de grano
-    ja: 粒子強度
+  grain_tooltip:
+    zh-CN: "成片双尺度胶片颗粒粗糙度，阴影更明显、高光渐隐。设为「关」时隐藏尺寸；双击复位为「弱」。"
+    en: "Dual-scale film grain roughness, richer in shadows and fading in highlights. Off hides Size; double-click to reset to Weak."
+    ko: "이중 스케일 필름 그레인 거칠기. 그림자에서 뚜렷하고 하이라이트에서 옅어집니다. 끄면 크기를 숨기며 더블 클릭하여 약으로 초기화."
+    ru: "Двухмасштабная шероховатость плёночного зерна: выраженнее в тенях, затухает в светах. При выключении скрывает размер; двойной клик сбрасывает на Слабо."
+    de: "Zweistufige Filmkorn-Rauheit, kräftiger in den Tiefen und in den Lichtern abnehmend. Aus blendet die Größe aus; Doppelklick setzt auf Leicht zurück."
+    es: "Aspereza del grano de doble escala, más visible en sombras y suave en luces. Desactivar oculta el tamaño; doble clic para restablecer a Suave."
+    ja: "2 スケールのフィルム粒子粗さ。シャドウで際立ちハイライトで弱まります。オフでサイズを非表示、ダブルクリックで「弱」にリセット。"
+  grain_off:
+    zh-CN: "关"
+    en: "Off"
+    ko: "끔"
+    ru: "Выкл."
+    de: "Aus"
+    es: "Des."
+    ja: "オフ"
+  grain_weak:
+    zh-CN: "弱"
+    en: "Weak"
+    ko: "약"
+    ru: "Слабо"
+    de: "Leicht"
+    es: "Suave"
+    ja: "弱"
+  grain_medium:
+    zh-CN: "中"
+    en: "Medium"
+    ko: "중"
+    ru: "Средне"
+    de: "Mittel"
+    es: "Media"
+    ja: "中"
+  grain_strong:
+    zh-CN: "强"
+    en: "Strong"
+    ko: "강"
+    ru: "Сильно"
+    de: "Stark"
+    es: "Fuerte"
+    ja: "強"
+  grain_size:
+    zh-CN: 颗粒尺寸
+    en: Grain Size
+    ko: 그레인 크기
+    ru: Размер зерна
+    de: Korngröße
+    es: Tamaño de grano
+    ja: 粒子サイズ
+  grain_size_tooltip:
+    zh-CN: "颗粒等效光学放大尺寸（小 1.0× / 中 1.4× / 大 1.9×）。双击复位为「小」。"
+    en: "Equivalent optical enlargement of the grain (Small 1.0× / Medium 1.4× / Large 1.9×). Double-click to reset to Small."
+    ko: "그레인의 등가 광학 확대 크기(소 1.0× / 중 1.4× / 대 1.9×). 더블 클릭하여 소로 초기화."
+    ru: "Эквивалентное оптическое увеличение зерна (Мелкое 1,0× / Среднее 1,4× / Крупное 1,9×). Двойной клик сбрасывает на Мелкое."
+    de: "Äquivalente optische Kornvergrößerung (Klein 1,0× / Mittel 1,4× / Groß 1,9×). Doppelklick setzt auf Klein zurück."
+    es: "Ampliación óptica equivalente del grano (Pequeño 1,0× / Medio 1,4× / Grande 1,9×). Doble clic para restablecer a Pequeño."
+    ja: "粒子の等価光学拡大サイズ（小 1.0× / 中 1.4× / 大 1.9×）。ダブルクリックで「小」にリセット。"
+  grain_size_small:
+    zh-CN: "小"
+    en: "Small"
+    ko: "소"
+    ru: "Мелкое"
+    de: "Klein"
+    es: "Pequeño"
+    ja: "小"
+  grain_size_medium:
+    zh-CN: "中"
+    en: "Medium"
+    ko: "중"
+    ru: "Среднее"
+    de: "Mittel"
+    es: "Medio"
+    ja: "中"
+  grain_size_large:
+    zh-CN: "大"
+    en: "Large"
+    ko: "대"
+    ru: "Крупное"
+    de: "Groß"
+    es: "Grande"
+    ja: "大"
   tone_section:
     zh-CN: 影调与色彩
     en: Tone & Color

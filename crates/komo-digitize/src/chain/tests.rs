@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::{datasheets_beside, grain, load, mtf, negatives, render, run, samples};
+use super::{datasheets_beside, load, mtf, negatives, render, run, samples};
 
 /// 仓库里的胶片包全部通过第三层校验，`data/validation/chain.toml` 是最新的（改了胶片包、引擎的
 /// 模型或检查要重新生成：`cargo run -p komo-digitize -- chain-check data/films data/validation`）。
@@ -14,8 +14,7 @@ fn repository_chain_passes() {
     let sets = samples::load(&root.join("data/validation/cie")).unwrap();
     let datasheets = datasheets_beside(&films);
     let mtf = mtf::load(&films, &datasheets, &negatives()).unwrap();
-    let grain = grain::load(&films, &datasheets, &negatives()).unwrap();
-    let outcomes = run(&pairs, &sets, &mtf, &grain);
+    let outcomes = run(&pairs, &sets, &mtf);
     let failed: Vec<_> = outcomes.iter().filter(|o| !o.passed).collect();
     assert!(failed.is_empty(), "不通过：{failed:#?}");
     let path = root.join("data/validation/chain.toml");

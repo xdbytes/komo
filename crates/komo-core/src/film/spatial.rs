@@ -6,8 +6,6 @@
 
 use std::f64::consts::{FRAC_2_SQRT_PI, PI, SQRT_2, TAU};
 
-use super::frame::Frame;
-use crate::display_encode::reference::lowbias32;
 use crate::pipeline::Size;
 
 /// 片基反射光晕降采样图的最大长边（px，规格第 19.2 节）。
@@ -71,20 +69,15 @@ pub fn halation_color(weight: [f64; 3], mono: bool) -> [f64; 3] {
     }
 }
 
-/// 颗粒哈希常数（与 WGSL 严格一致）。
-pub const GRAIN_ROW_SALT: u32 = 0x632b_e5ab;
-pub const GRAIN_CHANNEL_MUL: u32 = 0x9e37_79b9;
-pub const GRAIN_FRAME_MUL: u32 = 0x9e37_79b9;
-pub const GRAIN_FRAME_SALT: u32 = 0x85eb_ca6b;
 /// 颗粒的 4 个字节之和的均值（规格第 19.4 节）。
 pub const GRAIN_SUM_MEAN: f64 = 510.0;
 /// 颗粒的 4 个字节之和的方差：`4 · (256² − 1) / 12`（规格第 19.4 节）。
 pub const GRAIN_SUM_VARIANCE: f64 = 21_845.0;
 
-/// 单个像素的物理边长（μm/px，规格第 19.1 节）。
-pub fn pixel_um(full_size: Size, frame: Frame) -> f64 {
+/// 单个像素的物理边长（μm/px，固定 135 全画幅 36.0 mm，规格第 19.1 节，D-50）。
+pub fn pixel_um(full_size: Size) -> f64 {
     let long_edge = full_size.width.max(full_size.height).max(1) as f64;
-    (frame.long_edge_mm() * 1000.0) / long_edge
+    (super::grain::FRAME_135_MM * 1000.0) / long_edge
 }
 
 /// 光晕低频图的固定尺寸（长边 ≤ 512 px，规格第 19.2 节）。
@@ -509,110 +502,6 @@ fn fit_radius_2(start: [f64; 3], sum: f64, c0: f64, c1: f64) -> [f64; 3] {
     [sum - 2.0 * k1 - 2.0 * k2, k1, k2]
 }
 
-/// 规格 19.4：一个像素三个通道的哈希字（纯 `u32`，跨后端逐位相同；`frame_seed = 0` 为静态照片基线）。
-#[inline]
-pub fn grain_words(gx: u32, gy: u32) -> [u32; 3] {
-    grain_words_for_frame(gx, gy, 0)
-}
-
-/// 规格 19.4（视频扩展）：带时域帧种子 `frame_seed` 的像素三通道哈希字。
-///
-/// `frame_seed == 0` 时与 [`grain_words`] 逐位一致；`frame_seed != 0` 时将帧种子混入像素种子，
-/// 使相邻视频帧颗粒统计独立。
-#[inline]
-pub fn grain_words_for_frame(gx: u32, gy: u32, frame_seed: u32) -> [u32; 3] {
-    let mut h = gx ^ lowbias32(gy.wrapping_add(GRAIN_ROW_SALT));
-    if frame_seed != 0 {
-        h ^= lowbias32(
-            frame_seed
-                .wrapping_mul(GRAIN_FRAME_MUL)
-                .wrapping_add(GRAIN_FRAME_SALT),
-        );
-    }
-    let base = lowbias32(h);
-    std::array::from_fn(|k| {
-        lowbias32(base.wrapping_add((k as u32).wrapping_mul(GRAIN_CHANNEL_MUL)))
-    })
-}
-
-/// 规格 19.4：一个像素三个通道的 4 字节之和 `S_k`（纯整数，0–1020）。
-#[inline]
-pub fn grain_sums(gx: u32, gy: u32) -> [u32; 3] {
-    grain_sums_for_frame(gx, gy, 0)
-}
-
-/// 规格 19.4（视频扩展）：带帧种子的 4 字节之和 `S_k`（纯整数，0–1020）。
-#[inline]
-pub fn grain_sums_for_frame(gx: u32, gy: u32, frame_seed: u32) -> [u32; 3] {
-    grain_words_for_frame(gx, gy, frame_seed)
-        .map(|w| w.to_le_bytes().iter().map(|&b| u32::from(b)).sum())
-}
-
-/// 规格 19.4：零均值、单位方差的类高斯变量 `z = (S − 510) / √21845`（三个通道各自独立）。
-#[inline]
-pub fn grain_z(gx: u32, gy: u32) -> [f64; 3] {
-    grain_z_for_frame(gx, gy, 0)
-}
-
-/// 规格 19.4（视频扩展）：带帧种子的零均值、单位方差类高斯变量 `z`。
-#[inline]
-pub fn grain_z_for_frame(gx: u32, gy: u32, frame_seed: u32) -> [f64; 3] {
-    let scale = 1.0 / GRAIN_SUM_VARIANCE.sqrt();
-    grain_sums_for_frame(gx, gy, frame_seed).map(|s| (f64::from(s) - GRAIN_SUM_MEAN) * scale)
-}
-
-/// 规格 19.4：整图坐标 `origin` 起、`size` 那么大的一块相关噪声 `z̃ = ΣΣ k_i k_j z`（横竖各一遍）。
-/// 图外的坐标按 `u32` 回绕，和 GPU 一样，所以只由整图坐标决定。
-pub fn grain_field(origin: [u32; 2], size: Size, kernel: &GrainKernel) -> Vec<[f64; 3]> {
-    grain_field_for_frame(origin, size, kernel, 0)
-}
-
-/// 规格 19.4（视频扩展）：带帧种子 `frame_seed` 的相关噪声场。
-pub fn grain_field_for_frame(
-    origin: [u32; 2],
-    size: Size,
-    kernel: &GrainKernel,
-    frame_seed: u32,
-) -> Vec<[f64; 3]> {
-    let r = kernel.radius;
-    let (w, h) = (size.width as usize, size.height as usize);
-    let (ew, eh) = (w + 2 * r, h + 2 * r);
-    let start = origin.map(|v| v.wrapping_sub(r as u32));
-    let mut z = Vec::with_capacity(ew * eh);
-    for y in 0..eh as u32 {
-        for x in 0..ew as u32 {
-            z.push(grain_z_for_frame(
-                start[0].wrapping_add(x),
-                start[1].wrapping_add(y),
-                frame_seed,
-            ));
-        }
-    }
-    let combine = |at: &dyn Fn(usize) -> [f64; 3]| {
-        let mut acc = at(r).map(|v| kernel.weights[0] * v);
-        for (i, weight) in kernel.weights.iter().enumerate().take(r + 1).skip(1) {
-            let (a, b) = (at(r - i), at(r + i));
-            for k in 0..3 {
-                acc[k] += weight * (a[k] + b[k]);
-            }
-        }
-        acc
-    };
-    let mut rows = Vec::with_capacity(w * eh);
-    for y in 0..eh {
-        for x in 0..w {
-            rows.push(combine(&|i| z[y * ew + x + i]));
-        }
-    }
-    let mut out = Vec::with_capacity(w * h);
-    for y in 0..h {
-        for x in 0..w {
-            out.push(combine(&|i| rows[(y + i) * w + x]));
-        }
-    }
-    out
-}
-
 // ---------------------------------------------------------------------------
 // 2D 图像空间算子（f64 参考实现，clamp-to-edge）
 // ---------------------------------------------------------------------------
@@ -830,6 +719,7 @@ pub fn bilinear_sample_rgb(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::display_encode::reference::lowbias32;
 
     /// 同半径轴向和对角的最大相对差（规格 19.2）：离光点 4 r 以内、4 r 到 6 r。
     const MAX_ANISOTROPY: f64 = 0.02;
@@ -950,25 +840,17 @@ mod tests {
         assert!(energy <= 0.005);
     }
 
-    /// 规格 19.2：点光源的光晕是圆的。光晕网格上放一个点，同半径的轴向和对角（轴向在 ln 上按三点抛物线
-    /// 插到对角的半径）之比；能量守恒。半径取胶片包的范围（220–260 μm），135、半格、Super 16（光晕网格 70.3、46.9、24.1 μm/px）。
+    /// 规格 19.2：点光源的光晕是圆的。光晕网格上放一个点，同半径的轴向和对角之比；能量守恒。
+    /// D-50 起固定 135 全画幅 36.0 mm（光晕网格 70.3 μm/px），覆盖胶片包半径 220–260 μm。
     #[test]
     fn halation_is_round() {
-        for (radius_um, frame) in [220.0, 250.0, 260.0]
-            .into_iter()
-            .flat_map(|r| [Frame::F135, Frame::Half, Frame::Super16].map(|f| (r, f)))
-        {
-            // 图开得够大，光晕的尾巴（三级的半宽加起来）不碰边。
-            let n = if frame == Frame::Super16 {
-                321usize
-            } else {
-                161
-            };
+        for radius_um in [220.0, 250.0, 260.0] {
+            let n = 161usize;
             let size = Size::new(n as u32, n as u32);
             let c = n / 2;
             let mut point = vec![[0.0; 3]; size.pixels() as usize];
             point[c * n + c] = [1.0; 3];
-            let radius_px = radius_um / pixel_um(Size::new(512, 1), frame);
+            let radius_px = radius_um / pixel_um(Size::new(512, 1));
             let blurred = halation_blur(&point, size, radius_px);
             let total: f64 = blurred.iter().map(|v| v[0]).sum();
             assert!((total - 1.0).abs() < 1e-9, "能量守恒：{total}");
@@ -997,8 +879,7 @@ mod tests {
                 step += 1;
             }
             eprintln!(
-                "光晕 {radius_um} μm，{}（{radius_px:.2} px）：同半径轴向比对角，4 r 以内最大 {:+.2}%（{:.1} r，阈值 {:.0}%），4–6 r {:+.2}%（{:.1} r，阈值 {:.0}%）",
-                frame.id(),
+                "光晕 {radius_um} μm（135，{radius_px:.2} px）：同半径轴向比对角，4 r 以内最大 {:+.2}%（{:.1} r，阈值 {:.0}%），4–6 r {:+.2}%（{:.1} r，阈值 {:.0}%）",
                 100.0 * worst.0,
                 worst.1,
                 100.0 * MAX_ANISOTROPY,
@@ -1209,40 +1090,6 @@ mod tests {
     const MAX_GRAIN_STD: f64 = 0.005;
     const MAX_GRAIN_SCALING: f64 = 0.01;
 
-    /// 规格 19.4：噪声的统计性质：零均值、单位方差，像素之间、通道之间不相关，峰度接近正态。
-    #[test]
-    fn grain_noise_statistics() {
-        const N: u32 = 512;
-        let z: Vec<[f64; 3]> = (0..N * N).map(|i| grain_z(i % N, i / N)).collect();
-        let count = f64::from(N * N);
-        let mean: [f64; 3] = std::array::from_fn(|k| z.iter().map(|v| v[k]).sum::<f64>() / count);
-        let correlation = |dx: u32, dy: u32, a: usize, b: usize| {
-            let mut sum = 0.0;
-            for y in 0..N - dy {
-                for x in 0..N - dx {
-                    sum += z[(y * N + x) as usize][a] * z[((y + dy) * N + x + dx) as usize][b];
-                }
-            }
-            sum / f64::from((N - dx) * (N - dy))
-        };
-        let mut worst = [0.0f64; 4];
-        for k in 0..3 {
-            worst[0] = worst[0].max(mean[k].abs());
-            worst[1] = worst[1].max((correlation(0, 0, k, k) - 1.0).abs());
-            for (dx, dy) in [(1, 0), (0, 1), (1, 1), (2, 0), (0, 2)] {
-                worst[2] = worst[2].max(correlation(dx, dy, k, k).abs());
-            }
-            worst[2] = worst[2].max(correlation(0, 0, k, (k + 1) % 3).abs());
-            let fourth = z.iter().map(|v| v[k].powi(4)).sum::<f64>() / count;
-            worst[3] = worst[3].max((fourth - 3.0).abs());
-        }
-        eprintln!(
-            "颗粒噪声 512×512×3：均值 {:.4}（≤ 0.01），方差差 {:.4}（≤ 0.01），相关 {:.4}（≤ 0.01），峰度差 {:.3}（≤ 0.35，4 个均匀数之和是 0.3）",
-            worst[0], worst[1], worst[2], worst[3]
-        );
-        assert!(worst[0] <= 0.01 && worst[1] <= 0.01 && worst[2] <= 0.01 && worst[3] <= 0.35);
-    }
-
     /// 规格 19.4：解析式和直接数值积分一致：`c(m)` 是三角形和高斯的卷积，`V` 是圆孔径的自相关和高斯的积分。
     #[test]
     fn grain_model_formulas_match_quadrature() {
@@ -1404,84 +1251,5 @@ mod tests {
         assert!(worst[0] <= MAX_GRAIN_CORRELATION);
         assert!(worst[1] <= MAX_GRAIN_STD);
         assert!(worst[2] <= MAX_GRAIN_SCALING && worst[3] <= MAX_GRAIN_SCALING);
-    }
-
-    /// UX-06 缩放一致性（规格第 19.4 节）：全分辨率渲染均匀灰块的颗粒后按 m×m（m = 2、4、8）面积平均缩小，
-    /// 与直接在缩小分辨率下渲染的统计比对：均值差 ≤ 0.002，标准差相对误差 ≤ 10%。
-    #[test]
-    fn ux06_grain_downscale_statistical_consistency() {
-        const N: u32 = 1024;
-        const MAX_STD: f64 = 0.04;
-        let (base, sigma) = (0.70, 0.0065);
-        let stats = |values: &[f64]| {
-            let mean = values.iter().sum::<f64>() / values.len() as f64;
-            let variance =
-                values.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / values.len() as f64;
-            (mean, variance.sqrt())
-        };
-        let render = |size: u32, cloud: f64, p: f64| -> Vec<f64> {
-            let kernel = grain_kernel(48.0, cloud, p);
-            grain_field([0, 0], Size::new(size, size), &kernel)
-                .iter()
-                .map(|z| (base + sigma * z[1]).max(0.0))
-                .collect()
-        };
-        let mut worst = [0.0f64; 2];
-        let pixel = |long_edge, frame| pixel_um(Size::new(long_edge, 1), frame);
-        for (cloud, p) in [
-            (12.0, 1.53),
-            (12.0, 3.09),
-            // 真画幅：Super 16 的 4500 万、2400 万像素，半格的 4500 万像素。
-            (12.0, pixel(8192, Frame::Super16)),
-            (14.0, pixel(8192, Frame::Super16)),
-            (14.0, pixel(6000, Frame::Super16)),
-            (9.0, pixel(8192, Frame::Half)),
-            (14.0, 4.39),
-            (9.0, 4.39),
-            (12.0, 6.0),
-        ] {
-            let full = render(N, cloud, p);
-            for m in [2u32, 4, 8] {
-                let size = N / m;
-                let mut down = vec![0.0; (size * size) as usize];
-                for (i, v) in full.iter().enumerate() {
-                    let (x, y) = (i as u32 % N, i as u32 / N);
-                    down[(y / m * size + x / m) as usize] += v / f64::from(m * m);
-                }
-                let (mean_a, std_a) = stats(&down);
-                // 直接渲染用一样大的图，统计误差小。
-                let (mean_b, std_b) = stats(&render(N, cloud, p * f64::from(m)));
-                let (mean_diff, std_rel) = ((mean_a - mean_b).abs(), (std_a / std_b - 1.0).abs());
-                eprintln!(
-                    "UX-06 颗粒缩放一致性（云 {cloud} μm，{p} → {:.2} μm，{m}×）：均值差 {mean_diff:.5}（≤ 0.002），标准差 {std_a:.5} 对 {std_b:.5}，差 {:+.2}%（≤ {:.0}%，验收 10%）",
-                    p * f64::from(m),
-                    100.0 * (std_a / std_b - 1.0),
-                    100.0 * MAX_STD
-                );
-                worst[0] = worst[0].max(mean_diff);
-                worst[1] = worst[1].max(std_rel);
-            }
-        }
-        assert!(worst[0] <= 0.002 && worst[1] <= MAX_STD, "{worst:?}");
-    }
-
-    /// 颗粒场只由整图坐标决定：一块一块算和整幅算逐位相同（分块零接缝）。
-    #[test]
-    fn grain_field_depends_only_on_global_coordinates() {
-        for p in [23.4, 6.0, 1.53] {
-            let kernel = grain_kernel(48.0, 12.0, p);
-            let full = grain_field([0, 0], Size::new(64, 48), &kernel);
-            let part = grain_field([17, 9], Size::new(20, 21), &kernel);
-            for y in 0..21 {
-                for x in 0..20 {
-                    assert_eq!(
-                        part[y * 20 + x],
-                        full[(y + 9) * 64 + x + 17],
-                        "R = {}",
-                        kernel.radius
-                    );
-                }
-            }
-        }
     }
 }

@@ -21,7 +21,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_fl
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 pub use komo_core::edit::{
-    BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE,
+    BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE,
     ParamSpec, STRAIGHTEN, TONE, WB,
 };
 

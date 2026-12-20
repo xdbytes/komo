@@ -93,8 +93,6 @@ function applyNumericParam(base: EditState, path: NumericParamPath, value: numbe
       return { ...base, film: { ...base.film, tint: value } };
     case 'film.halation':
       return { ...base, film: { ...base.film, halation: value } };
-    case 'film.grain':
-      return { ...base, film: { ...base.film, grain: value } };
     case 'print.exposure':
       return { ...base, print: { ...base.print, exposure: value } };
     case 'print.cyan':
@@ -1269,11 +1267,10 @@ export function App() {
     void commitState({
       ...cur,
       vignette: DEFAULT_EDIT_STATE.vignette,
+      grain: { ...DEFAULT_EDIT_STATE.grain },
       film: {
         ...cur.film,
-        frame: '135',
         halation: specs.halation.default,
-        grain: specs.grain.default,
       },
     });
   }, [commitState, specs]);
@@ -1319,12 +1316,27 @@ export function App() {
     });
   }, [commitState, gallery, specs]);
 
-  // ── 分段胶囊参数（画幅 / 黑白镜头滤镜 / 纸面质感） ─────────────────────────
-  const handleFrameChange = useCallback(
-    (frame: EditState['film']['frame']) => {
+  // ── 分段胶囊参数（颗粒粗糙度/尺寸 / 黑白镜头滤镜 / 纸面质感） ─────────────────────────
+  const handleGrainRoughnessChange = useCallback(
+    (roughness: EditState['grain']['roughness']) => {
       const cur = liveStateRef.current;
       if (!cur) return;
-      void commitState({ ...cur, film: { ...cur.film, frame } });
+      const prevGrain = cur.grain ?? DEFAULT_EDIT_STATE.grain;
+      if (prevGrain.roughness !== roughness) {
+        void commitState({ ...cur, grain: { ...prevGrain, roughness } });
+      }
+    },
+    [commitState],
+  );
+
+  const handleGrainSizeChange = useCallback(
+    (size: EditState['grain']['size']) => {
+      const cur = liveStateRef.current;
+      if (!cur) return;
+      const prevGrain = cur.grain ?? DEFAULT_EDIT_STATE.grain;
+      if (prevGrain.size !== size) {
+        void commitState({ ...cur, grain: { ...prevGrain, size } });
+      }
     },
     [commitState],
   );
@@ -2789,7 +2801,8 @@ export function App() {
                 onCommitParam={handleCommitParam}
                 onPreviewCurve={handlePreviewCurve}
                 onCommitCurve={handleCommitCurve}
-                onFrameChange={handleFrameChange}
+                onGrainRoughnessChange={handleGrainRoughnessChange}
+                onGrainSizeChange={handleGrainSizeChange}
                 onBwFilterChange={handleBwFilterChange}
                 onSurfaceChange={handleSurfaceChange}
                 onBorderStyleChange={handleBorderStyleChange}

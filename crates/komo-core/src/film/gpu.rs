@@ -1,8 +1,9 @@
-//! 胶片环节的 GPU 版本：按 D-21 拆分为 [`NegativeStage`]（L1–L2，含 M4 空间效果与物理颗粒，
-//! 输出 `rgba32float` 负片染料量 `c`）与 [`PrintStage`]（L3–L5，输出 `rgba32float` 工作空间线性 RGB）。
+//! 胶片环节的 GPU 版本：按 D-21 / D-50 拆分为 [`NegativeStage`]（L1–L2，含光学散射、光晕与 DIR，
+//! 输出 `rgba32float` 负片染料量 `c`）与 [`PrintStage`]（L3–L5、影调/色彩/曲线及末尾双尺度结构颗粒，
+//! 输出 `rgba32float` 工作空间线性 RGB）。
 //!
 //! 换胶片、相纸时在 CPU 上按 f64 建表，存成 f32 上传；拖曝光、印放参数时只写参数缓冲。
-//! [`NegativeStage`] 声明 `[film]` 为缓存键，拖动印放参数时渲染调度跳过它直接跑 [`PrintStage`]。
+//! [`NegativeStage`] 声明 `[film]`（不含 `[grain]`）为缓存键，切颗粒档位与拖印放参数时跳过它直接跑 [`PrintStage`]。
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -12,19 +13,17 @@ use wgpu::util::DeviceExt;
 use super::bw::{BwFilter, GRADE_TABLE_POINTS, grade_taps};
 use super::curve::{ToneCurve, ToneCurveLut};
 use super::direct_scan::S_CURVE_A0;
-use super::frame::Frame;
+use super::grain::{self, GRAIN_PARAMS_SIZE, GrainConfig, GrainGpuKernels, GrainSize};
 use super::library::FilmLibrary;
 use super::model::{
-    DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, Lut3, MIDDLE_GRAY, NegativeModel,
-    PrintOutput,
+    DYE_CURVE_POINTS, DyeCurve, FilmModel, Lut3, MIDDLE_GRAY, NegativeModel, PrintOutput,
 };
 use super::reference::{
-    self, COLOR_DEPTH_LIMIT, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams,
-    HALATION_LIMIT, TONE_LIMIT, WB_LIMIT,
+    self, COLOR_DEPTH_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT, FilmParams, HALATION_LIMIT, TONE_LIMIT,
+    WB_LIMIT,
 };
 use super::spatial::{
-    self, DIR_MAX_STEP, DirBlur, GRAIN_MAX_RADIUS, GrainKernel, HALATION_GAUSSIANS, Kernel1D,
-    MAX_KERNEL_RADIUS,
+    self, DIR_MAX_STEP, DirBlur, HALATION_GAUSSIANS, Kernel1D, MAX_KERNEL_RADIUS,
 };
 use crate::edit::EditState;
 use crate::input_transform::{InputTransform, SourceColorSpace};
@@ -41,20 +40,20 @@ pub(super) const SPATIAL_SHADER_SOURCE: &str = include_str!("spatial.wgsl");
 pub(super) const NEGATIVE_SHADER_SOURCE: &str = include_str!("negative.wgsl");
 /// 印放着色器源码。
 pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
+/// 成片域双尺度结构颗粒着色器源码（D-50）。
+pub(super) const GRAIN_SHADER_SOURCE: &str = include_str!("grain.wgsl");
 
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
 pub(super) const WORKGROUP_SIZE: u32 = 8;
 
-/// `NegativeParams` 的大小：14 个 vec4（224 字节）。
-const NEGATIVE_PARAMS_SIZE: u64 = 14 * 16;
+/// `NegativeParams` 的大小：13 个 vec4（208 字节）。
+const NEGATIVE_PARAMS_SIZE: u64 = 13 * 16;
 /// `ConvolveParams` 的大小：1 个 vec4<u32> + 65 个 vec4<f32>（1056 字节）。
 const CONVOLVE_PARAMS_SIZE: u64 = (1 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `HalationParams` 的大小：2 个 vec4 + 65 个 vec4<f32>（1072 字节）。
 const HALATION_PARAMS_SIZE: u64 = (2 + MAX_KERNEL_RADIUS as u64 + 1) * 16;
 /// `DirParams` 的大小：3 个 vec4 + 降采样 32 个、插值 8 个 vec4<f32>。
 const DIR_PARAMS_SIZE: u64 = (3 + 4 * DIR_MAX_STEP as u64 + DIR_MAX_STEP as u64) * 16;
-/// `GrainParams` 的大小：9 个 vec4<f32>。
-const GRAIN_PARAMS_SIZE: u64 = (GRAIN_MAX_RADIUS as u64 + 1) * 16;
 /// `PrintParams` 的大小：13 个 vec4（208 字节）。
 const PRINT_PARAMS_SIZE: u64 = 13 * 16;
 
@@ -66,8 +65,7 @@ impl FilmParams {
             temperature: state.film.temperature,
             tint: state.film.tint,
             halation: state.film.halation,
-            grain: state.film.grain,
-            frame: state.film.frame,
+            grain: state.grain,
             print_exposure: state.print.exposure,
             filters: [state.print.cyan, state.print.magenta, state.print.yellow],
             bw_filter: state.film.bw_filter,
@@ -243,17 +241,6 @@ fn push_vec4<T: Copy>(bytes: &mut Vec<u8>, values: [T; 4], to_bytes: impl Fn(T) 
     }
 }
 
-fn grain_params_bytes(kernel: &GrainKernel) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(GRAIN_PARAMS_SIZE as usize);
-    let gain = kernel.gain() as f32;
-    for (idx, &w) in kernel.weights.iter().enumerate() {
-        // 第 19.4 节（P0-5）：weights[0].y 存放 GrainKernel::gain()，供低密度 C¹ 包络算单像素 σ。
-        let extra = if idx == 0 { gain } else { 0.0 };
-        push_vec4(&mut bytes, [w as f32, extra, 0.0, 0.0], f32::to_le_bytes);
-    }
-    bytes
-}
-
 /// DIR 低分辨率格子在当前纹理（整图坐标 `origin` 起）上的参数。
 fn dir_params_bytes(step: usize, origin: [u32; 2]) -> Vec<u8> {
     let (offset, taps) = spatial::dir_decimation(step);
@@ -342,14 +329,13 @@ fn ro_storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 }
 
 // ---------------------------------------------------------------------------
-// 负片环节（L1 曝光 → 散射/光晕 → L2 初始冲洗 → DIR → 物理颗粒）
+// 负片环节（L1 曝光 → 散射/光晕 → L2 初始冲洗 → DIR）
 // ---------------------------------------------------------------------------
 
 pub(super) struct NegativeTables {
     pub exposure: wgpu::Buffer,
     /// 前 4096 项为中灰曲线 `C_gray`，后 4096 项为前向中性补偿表 `N_j`（第 24.2、24.3 节）。
     pub negative_curve: wgpu::Buffer,
-    pub granularity: wgpu::Buffer,
 }
 
 struct LoadedNegative {
@@ -469,7 +455,6 @@ fn negative_params_bytes(
     state: &EditState,
     full_size: Size,
     tile_origin: [u32; 2],
-    frame_seed: u32,
 ) -> Vec<u8> {
     let f = &state.film;
     assert!(
@@ -487,11 +472,6 @@ fn negative_params_bytes(
         f.halation.is_finite() && (0.0..=HALATION_LIMIT).contains(&f.halation),
         "光晕 {} 超出范围 [0, {HALATION_LIMIT}]",
         f.halation
-    );
-    assert!(
-        f.grain.is_finite() && (0.0..=EFFECT_LIMIT).contains(&f.grain),
-        "颗粒强度 {} 超出范围 [0, {EFFECT_LIMIT}]",
-        f.grain
     );
     for (name, v) in [("色温", f.temperature), ("色调", f.tint)] {
         assert!(
@@ -516,16 +496,13 @@ fn negative_params_bytes(
     };
     let has_donor = if negative.has_donor { 1.0 } else { 0.0 };
     let donor_w = sp.donor.map_or([0.0; 3], |d| d.weights);
-    let gran_last = (GRANULARITY_POINTS - 1) as f64;
-    let gran_scale: [f64; 3] =
-        std::array::from_fn(|k| gran_last / negative.granularity.max_density[k]);
 
-    let float_words: [[f64; 4]; 8] = [
+    let float_words: [[f64; 4]; 7] = [
         [
             effective_exposure.exp2(),
             negative.log_h_ref - MIDDLE_GRAY.log10(),
             DIR_STRENGTH,
-            f.grain,
+            0.0,
         ],
         [curve[0], curve[1], is_reversal, 0.0],
         [
@@ -553,18 +530,16 @@ fn negative_params_bytes(
             sp.dir_matrix[2][2],
             donor_w[2],
         ],
-        [gran_scale[0], gran_scale[1], gran_scale[2], 0.0],
     ];
     let mut bytes = Vec::with_capacity(NEGATIVE_PARAMS_SIZE as usize);
     for v in float_words.iter().flatten() {
         bytes.extend_from_slice(&(*v as f32).to_le_bytes());
     }
-    // 黑白（第 22.2、22.6 节）：x = 这种滤镜的曝光表从第几个分表起（五张首尾相接，每张 3 个分表），
-    // y = 单色颗粒。彩色胶片都是 0，着色器的结果和原来逐位相同。
-    let (table_base, mono) = if negative.mono {
-        (3 * f.bw_filter.index() as u32, 1)
+    // 黑白（第 22.2 节）：x = 这种滤镜的曝光表从第几个分表起（五张首尾相接，每张 3 个分表）。
+    let table_base = if negative.mono {
+        3 * f.bw_filter.index() as u32
     } else {
-        (0, 0)
+        0
     };
     for u in [
         tile_origin[0],
@@ -572,8 +547,8 @@ fn negative_params_bytes(
         full_size.width,
         full_size.height,
         table_base,
-        mono,
-        frame_seed,
+        0,
+        0,
         0,
     ] {
         bytes.extend_from_slice(&u.to_le_bytes());
@@ -614,7 +589,6 @@ struct HalCacheKey {
     /// 入片前白平衡改变 L1（第 27.1 节）。
     temperature_bits: u64,
     tint_bits: u64,
-    frame: Frame,
     hal_size: Size,
 }
 
@@ -642,11 +616,9 @@ pub struct NegativeStage {
     l1_layout: wgpu::BindGroupLayout,
     scatter_pipeline: wgpu::ComputePipeline,
     scatter_layout: wgpu::BindGroupLayout,
-    neg_module: wgpu::ShaderModule,
-    /// 最后一遍（DIR 的最后一步 + 颗粒），下标是 DIR 走不走低分辨率格子。
+    /// 最后一遍（DIR 的最后一步 + 前向中性补偿），下标 0 = 直接卷积、1 = 低分辨率格子。
     final_layouts: [wgpu::BindGroupLayout; 2],
-    /// 最后一遍的管线：`[走不走格子][颗粒核半宽 − 1]`，用到才建。
-    final_pipelines: [[Option<wgpu::ComputePipeline>; GRAIN_MAX_RADIUS]; 2],
+    final_pipelines: [wgpu::ComputePipeline; 2],
     params: wgpu::Buffer,
     /// 光晕源那一遍用的参数（和 `params` 同一结构，分开存：光晕图和负片环节记在同一次提交里时互不覆盖）。
     hal_params: wgpu::Buffer,
@@ -655,9 +627,6 @@ pub struct NegativeStage {
     scatter_conv: wgpu::Buffer,
     dir_conv: wgpu::Buffer,
     dir_params: wgpu::Buffer,
-    grain_params: wgpu::Buffer,
-    /// 上一次的颗粒核：`(孔径, 云径, 像素尺度)` 不变就不重算。
-    grain_kernel: Option<([f64; 3], GrainKernel)>,
     /// 按渲染尺寸的中间纹理，每种尺寸一份（最多 [`SCRATCH_SIZES`] 种），最近用过的在后面。
     scratch: Vec<NegativeScratch>,
     hal_scratch: Option<HalScratch>,
@@ -817,7 +786,7 @@ impl NegativeStage {
             &scatter_layout,
         );
 
-        let dir_grain_entries = [
+        let dir_develop_entries = [
             tex_entry(0),
             tex_entry(1),
             tex_entry(2),
@@ -825,12 +794,10 @@ impl NegativeStage {
             uniform_entry(5),
             uniform_entry(6),
             ro_storage_entry(7),
-            ro_storage_entry(8),
-            uniform_entry(11),
         ];
         // 低分辨率格子的那一种：没有卷积核（6），多一个格子参数（12）。
         let final_layouts = [false, true].map(|grid| {
-            let entries = dir_grain_entries.map(|e| {
+            let entries = dir_develop_entries.map(|e| {
                 if grid && e.binding == 6 {
                     uniform_entry(12)
                 } else {
@@ -838,10 +805,26 @@ impl NegativeStage {
                 }
             });
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("film-dir-grain"),
+                label: Some("film-dir-develop"),
                 entries: &entries,
             })
         });
+        let final_pipelines = [
+            make_compute(
+                device,
+                "film-dir-develop",
+                &neg_module,
+                "dir_develop",
+                &final_layouts[0],
+            ),
+            make_compute(
+                device,
+                "film-dir-up-develop",
+                &neg_module,
+                "dir_up_develop",
+                &final_layouts[1],
+            ),
+        ];
 
         let make_uniform = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -871,17 +854,14 @@ impl NegativeStage {
             l1_layout,
             scatter_pipeline,
             scatter_layout,
-            neg_module,
             final_layouts,
-            final_pipelines: Default::default(),
+            final_pipelines,
             params: make_uniform("film-negative-params", NEGATIVE_PARAMS_SIZE),
             hal_params: make_uniform("film-halation-params", NEGATIVE_PARAMS_SIZE),
             hal_conv: std::array::from_fn(|_| make_uniform("film-hal-conv", HALATION_PARAMS_SIZE)),
             scatter_conv: make_uniform("film-scatter-conv", CONVOLVE_PARAMS_SIZE),
             dir_conv: make_uniform("film-dir-conv", CONVOLVE_PARAMS_SIZE),
             dir_params: make_uniform("film-dir-params", DIR_PARAMS_SIZE),
-            grain_params: make_uniform("film-grain-params", GRAIN_PARAMS_SIZE),
-            grain_kernel: None,
             scratch: Vec::new(),
             hal_scratch: None,
             external_hal: None,
@@ -921,11 +901,6 @@ impl NegativeStage {
                 "film-negative-curve-and-comp",
                 &model.curve.values,
                 &model.neutral_comp.values,
-            ),
-            granularity: storage_buffer(
-                device,
-                "film-granularity-table",
-                &model.granularity.values,
             ),
         };
         self.loaded = Some(LoadedNegative { model, tables });
@@ -1018,7 +993,8 @@ impl NegativeStage {
         }
         let loaded = self.loaded.as_ref().expect("刚刚建好");
 
-        let px_um = spatial::pixel_um(full_size, state.film.frame);
+        let px_um = spatial::pixel_um(full_size);
+        let _ = frame_seed;
         let sp = &loaded.model.spatial;
         let scatter_kernels: [Kernel1D; 3] =
             std::array::from_fn(|k| spatial::exp_kernel_1d(sp.scatter_um[k] / px_um));
@@ -1048,7 +1024,7 @@ impl NegativeStage {
         gpu.queue.write_buffer(
             &self.params,
             0,
-            &negative_params_bytes(&loaded.model, state, full_size, tile_origin, frame_seed),
+            &negative_params_bytes(&loaded.model, state, full_size, tile_origin),
         );
         gpu.queue.write_buffer(
             &self.scatter_conv,
@@ -1066,18 +1042,6 @@ impl NegativeStage {
                 );
             }
         }
-        let g = &loaded.model.granularity;
-        let key = [g.aperture_um, g.cloud_diameter_um, px_um];
-        let grain = match self.grain_kernel {
-            Some((cached, kernel)) if cached == key => kernel,
-            _ => {
-                let kernel = spatial::grain_kernel(key[0], key[1], key[2]);
-                self.grain_kernel = Some((key, kernel));
-                kernel
-            }
-        };
-        gpu.queue
-            .write_buffer(&self.grain_params, 0, &grain_params_bytes(&grain));
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let input_v = view(input);
         let e_v = view(&scratch.e_tex);
@@ -1220,12 +1184,9 @@ impl NegativeStage {
             buffer_bind(6, &self.dir_conv)
         };
         let layout = &self.final_layouts[usize::from(use_grid)];
-        let pipeline = self.final_pipelines[usize::from(use_grid)][grain.radius - 1]
-            .get_or_insert_with(|| {
-                make_final(gpu.device, &self.neg_module, layout, use_grid, grain.radius)
-            });
+        let pipeline = &self.final_pipelines[usize::from(use_grid)];
         let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("film-dir-grain"),
+            label: Some("film-dir-develop"),
             layout,
             entries: &[
                 texture_bind(0, &log_h_v),
@@ -1235,11 +1196,9 @@ impl NegativeStage {
                 buffer_bind(5, &self.params),
                 conv_entry,
                 buffer_bind(7, &loaded.tables.negative_curve),
-                buffer_bind(8, &loaded.tables.granularity),
-                buffer_bind(11, &self.grain_params),
             ],
         });
-        dispatch(encoder, "film-dir-grain", pipeline, &bg, tex_size);
+        dispatch(encoder, "film-dir-develop", pipeline, &bg, tex_size);
     }
 
     /// 规格 19.3：DIR 化学扩散的低分辨率格子：横、竖降采样，格子上横、竖卷积，竖向插值。返回的纹理是格子
@@ -1333,7 +1292,6 @@ impl NegativeStage {
             exposure_bits: state.film.effective_exposure().to_bits(),
             temperature_bits: state.film.temperature.to_bits(),
             tint_bits: state.film.tint.to_bits(),
-            frame: state.film.frame,
             hal_size,
         }
     }
@@ -1363,7 +1321,7 @@ impl NegativeStage {
         gpu.queue.write_buffer(
             &self.hal_params,
             0,
-            &negative_params_bytes(&loaded.model, state, hal_size, [0, 0], 0),
+            &negative_params_bytes(&loaded.model, state, hal_size, [0, 0]),
         );
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let (in_v, out_v, tmp_v) = (view(hal_input), view(out), view(&hal.tmp));
@@ -1385,8 +1343,7 @@ impl NegativeStage {
             &bg,
             hal_size,
         );
-        let radius_px =
-            loaded.model.spatial.halation_radius_um / spatial::pixel_um(hal_size, state.film.frame);
+        let radius_px = loaded.model.spatial.halation_radius_um / spatial::pixel_um(hal_size);
         self.record_halation_blur(
             gpu, encoder, radius_px, hal_size, &out_v, &tmp_v, &level_v, &out_v,
         );
@@ -1549,41 +1506,6 @@ fn make_compute(
     })
 }
 
-/// 负片环节的最后一遍：DIR 的最后一步（`grid` 是低分辨率格子的横向插值，否则是直接卷积的竖向一遍）、
-/// 抑制、半宽 `radius` 的颗粒核。
-fn make_final(
-    device: &wgpu::Device,
-    module: &wgpu::ShaderModule,
-    layout: &wgpu::BindGroupLayout,
-    grid: bool,
-    radius: usize,
-) -> wgpu::ComputePipeline {
-    let side = WORKGROUP_SIZE as usize + 2 * radius;
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("film-dir-grain"),
-        bind_group_layouts: &[Some(layout)],
-        immediate_size: 0,
-    });
-    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some("film-dir-grain"),
-        layout: Some(&pipeline_layout),
-        module,
-        entry_point: Some(if grid {
-            "dir_up_and_grain"
-        } else {
-            "dir_and_grain"
-        }),
-        compilation_options: wgpu::PipelineCompilationOptions {
-            constants: &[
-                ("GRAIN_RADIUS", radius as f64),
-                ("GRAIN_SAMPLES", (side * side) as f64),
-            ],
-            ..Default::default()
-        },
-        cache: None,
-    })
-}
-
 fn texture_bind(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
     wgpu::BindGroupEntry {
         binding,
@@ -1671,7 +1593,7 @@ impl Stage for NegativeStage {
         let Some(sp) = resolved.negative.spatial else {
             return 0;
         };
-        let px_um = spatial::pixel_um(params.geometry.size, params.state.film.frame);
+        let px_um = spatial::pixel_um(params.geometry.size);
         let scatter_r = sp
             .scatter_um
             .iter()
@@ -2125,6 +2047,14 @@ pub struct PrintStage {
     /// 第 27.4 节四通道曲线 1024 点合并感知 LUT（16 KiB，仅在曲线变化时上传）。
     tone_curve: wgpu::Buffer,
     cached_curve: Option<(bool, ToneCurve)>,
+    /// D-50 成片域双尺度颗粒（两条固定管线，Off 时零额外 Pass 与零纹理分配）。
+    grain_direct_pipeline: wgpu::ComputePipeline,
+    grain_bspline_pipeline: wgpu::ComputePipeline,
+    grain_layout: wgpu::BindGroupLayout,
+    grain_params: wgpu::Buffer,
+    grain_kernel_cache: Option<((Size, GrainSize), GrainGpuKernels)>,
+    /// 按渲染尺寸留存的颗粒输入暂存纹理（最多 [`SCRATCH_SIZES`] 种，`Off` 时不分配）。
+    grain_scratch: Vec<wgpu::Texture>,
     library: Arc<FilmLibrary>,
     loaded: Option<LoadedPrint>,
 }
@@ -2134,6 +2064,10 @@ impl PrintStage {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("film-print"),
             source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(PRINT_SHADER_SOURCE)),
+        });
+        let grain_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("film-grain"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(GRAIN_SHADER_SOURCE)),
         });
         let layout = print_bind_group_layout(device, false);
         let pipeline = make_compute(device, "film-print", &module, "print_stage", &layout);
@@ -2161,9 +2095,37 @@ impl PrintStage {
             "direct_neg_scan",
             &direct_neg_layout,
         );
+        let grain_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("film-grain"),
+            entries: &[
+                tex_entry(0),
+                storage_tex_entry(1, PRINT_OUTPUT_FORMAT),
+                uniform_entry(2),
+            ],
+        });
+        let grain_direct_pipeline = make_compute(
+            device,
+            "film-grain-direct",
+            &grain_module,
+            "grain_direct",
+            &grain_layout,
+        );
+        let grain_bspline_pipeline = make_compute(
+            device,
+            "film-grain-bspline",
+            &grain_module,
+            "grain_bspline",
+            &grain_layout,
+        );
         let params = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("film-print-params"),
             size: PRINT_PARAMS_SIZE,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let grain_params = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("film-grain-params"),
+            size: GRAIN_PARAMS_SIZE,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -2184,6 +2146,12 @@ impl PrintStage {
             params,
             tone_curve,
             cached_curve: None,
+            grain_direct_pipeline,
+            grain_bspline_pipeline,
+            grain_layout,
+            grain_params,
+            grain_kernel_cache: None,
+            grain_scratch: Vec::new(),
             library,
             loaded: None,
         }
@@ -2294,6 +2262,7 @@ impl PrintStage {
         self.loaded = Some(LoadedPrint { model, tables });
     }
 
+    /// 整幅渲染的便捷入口（`full_size` 等于输出纹理尺寸，`tile_origin = [0, 0]`，`frame_seed = 0`）。
     pub fn apply(
         &mut self,
         gpu: Gpu<'_>,
@@ -2301,6 +2270,23 @@ impl PrintStage {
         state: &EditState,
         input: &wgpu::Texture,
         output: &wgpu::Texture,
+    ) {
+        let full_size = Size::new(output.width(), output.height());
+        self.apply_region_for_frame(gpu, encoder, state, input, output, full_size, [0, 0], 0);
+    }
+
+    /// 区域渲染入口（含末尾成片域双尺度结构颗粒；`Off` 档零额外 Pass 与零纹理分配直写 `output`）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_region_for_frame(
+        &mut self,
+        gpu: Gpu<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+        state: &EditState,
+        input: &wgpu::Texture,
+        output: &wgpu::Texture,
+        full_size: Size,
+        tile_origin: [u32; 2],
+        frame_seed: u32,
     ) {
         assert_eq!(
             input.format(),
@@ -2342,9 +2328,28 @@ impl PrintStage {
                 self.cached_curve = Some((loaded.model.mono, state.curve.clone()));
             }
         }
-        let input_view = input.create_view(&wgpu::TextureViewDescriptor::default());
-        let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
         let size = Size::new(output.width(), output.height());
+        let grain_on = state.grain.is_enabled();
+        let print_target = if grain_on {
+            let pos = self
+                .grain_scratch
+                .iter()
+                .position(|t| (t.width(), t.height()) == (size.width, size.height));
+            let tex = match pos {
+                Some(idx) => self.grain_scratch.remove(idx),
+                None => create_texture(gpu.device, "film-grain-input", PRINT_OUTPUT_FORMAT, size),
+            };
+            self.grain_scratch.push(tex.clone());
+            if self.grain_scratch.len() > SCRATCH_SIZES {
+                self.grain_scratch.remove(0);
+            }
+            tex
+        } else {
+            output.clone()
+        };
+
+        let input_view = input.create_view(&wgpu::TextureViewDescriptor::default());
+        let print_target_view = print_target.create_view(&wgpu::TextureViewDescriptor::default());
         match &loaded.tables {
             PrintTables::Optical {
                 print,
@@ -2356,7 +2361,7 @@ impl PrintStage {
                     layout: &self.layout,
                     entries: &[
                         texture_bind(0, &input_view),
-                        texture_bind(1, &output_view),
+                        texture_bind(1, &print_target_view),
                         buffer_bind(2, &self.params),
                         buffer_bind(3, print),
                         buffer_bind(4, paper_curve),
@@ -2372,7 +2377,7 @@ impl PrintStage {
                     layout: &self.reversal_layout,
                     entries: &[
                         texture_bind(0, &input_view),
-                        texture_bind(1, &output_view),
+                        texture_bind(1, &print_target_view),
                         buffer_bind(2, &self.params),
                         buffer_bind(5, scan),
                         buffer_bind(7, &self.tone_curve),
@@ -2392,7 +2397,7 @@ impl PrintStage {
                     layout: &self.bw_layout,
                     entries: &[
                         texture_bind(0, &input_view),
-                        texture_bind(1, &output_view),
+                        texture_bind(1, &print_target_view),
                         buffer_bind(2, &self.params),
                         buffer_bind(4, grades),
                         buffer_bind(7, &self.tone_curve),
@@ -2412,7 +2417,7 @@ impl PrintStage {
                     layout: &self.direct_neg_layout,
                     entries: &[
                         texture_bind(0, &input_view),
-                        texture_bind(1, &output_view),
+                        texture_bind(1, &print_target_view),
                         buffer_bind(2, &self.params),
                         buffer_bind(3, unmix),
                         buffer_bind(7, &self.tone_curve),
@@ -2426,6 +2431,53 @@ impl PrintStage {
                     size,
                 );
             }
+        }
+
+        if grain_on {
+            let cfg = GrainConfig::default();
+            let cache_key = (full_size, state.grain.size);
+            let kernels = match self.grain_kernel_cache {
+                Some((cached, k)) if cached == cache_key => k,
+                _ => {
+                    let k = GrainGpuKernels::build(full_size, state.grain.size, &cfg);
+                    self.grain_kernel_cache = Some((cache_key, k));
+                    k
+                }
+            };
+            gpu.queue.write_buffer(
+                &self.grain_params,
+                0,
+                &grain::grain_params_bytes(
+                    tile_origin,
+                    state.grain,
+                    loaded.model.mono,
+                    frame_seed,
+                    &cfg,
+                    &kernels,
+                ),
+            );
+            let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
+            let grain_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("film-grain"),
+                layout: &self.grain_layout,
+                entries: &[
+                    texture_bind(0, &print_target_view),
+                    texture_bind(1, &output_view),
+                    buffer_bind(2, &self.grain_params),
+                ],
+            });
+            let (label, pipeline) = if kernels.is_bspline() {
+                ("film-grain-bspline", &self.grain_bspline_pipeline)
+            } else {
+                ("film-grain-direct", &self.grain_direct_pipeline)
+            };
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some(label),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &grain_bg, &[]);
+            pass.dispatch_workgroups(size.width.div_ceil(16), size.height.div_ceil(16), 1);
         }
     }
 
@@ -2466,10 +2518,20 @@ impl Stage for PrintStage {
         input: &wgpu::Texture,
         output: &wgpu::Texture,
     ) {
-        self.apply(gpu, encoder, params.state, input, output);
+        self.apply_region_for_frame(
+            gpu,
+            encoder,
+            params.state,
+            input,
+            output,
+            params.geometry.size,
+            params.geometry.tile_origin,
+            params.frame_seed,
+        );
     }
 
     fn release_caches(&mut self) {
+        self.grain_scratch.clear();
         self.loaded = None;
     }
 }

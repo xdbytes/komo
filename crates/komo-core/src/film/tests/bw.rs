@@ -16,7 +16,7 @@ use crate::film::model::{curve_at, curve_x};
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spectral::Spectrum;
 use crate::film::{
-    Densitometry, FilmLibrary, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage, StockKind,
+    Densitometry, FilmLibrary, Grain, NEGATIVE_FORMAT, NegativeStage, PrintStage, StockKind,
 };
 use crate::pipeline::Size;
 use crate::testing::gpu::{self as test_gpu, f32_bytes};
@@ -455,8 +455,8 @@ fn bw_stages_match_reference() {
         assert!(worst <= MAX_CODE_ERROR);
     }
 
-    // 含散射、光晕、邻接效应（直接卷积和低分辨率格子）与单色颗粒的整幅。
-    for (magnify, frame) in [(1.0, Frame::F135), (12.0, Frame::F6x7)] {
+    // 含散射、光晕、邻接效应（直接卷积和低分辨率格子）与成片域纯单色颗粒的整幅。
+    for magnify in [1.0, 12.0] {
         let mut tri_x = data::tri_x().clone();
         let sp = tri_x.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
@@ -493,8 +493,7 @@ fn bw_stages_match_reference() {
         let params = FilmParams {
             exposure: 0.2,
             halation: 37.5,
-            grain: 1.0,
-            frame,
+            grain: Grain::default(),
             bw_filter: BwFilter::Red,
             bw_grade: 3.0,
             ..FilmParams::default()
@@ -506,6 +505,7 @@ fn bw_stages_match_reference() {
         let ref_neg = reference::trace_negative_image(&m, &params, size, &img.values);
         let c_gpu = gpu.read_rgba32f(&c_tex);
         assert!(c_gpu.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
+        assert!(out.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
         let c_err = c_gpu
             .iter()
             .zip(&ref_neg.c_out)

@@ -5,7 +5,7 @@
 
 use super::bw::{self, BwFilter, DEFAULT_BW_GRADE};
 use super::curve::{ToneCurve, ToneCurveLut};
-use super::frame::Frame;
+use super::grain::{self, Grain, GrainConfig};
 use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY,
@@ -56,10 +56,8 @@ pub struct FilmParams {
     pub tint: f64,
     /// 片基反射光晕，0–100（`[film] halation`，默认 [`DEFAULT_HALATION`]，第 19.2 节）。
     pub halation: f64,
-    /// 物理颗粒强度倍率（`[film] grain`，默认 1.0）。
-    pub grain: f64,
-    /// 画幅（`[film] frame`，默认 135，第 19.1 节）。
-    pub frame: Frame,
+    /// 成片域双尺度结构颗粒（`[grain]`，默认 `Weak + Small`，D-50）。
+    pub grain: Grain,
     /// 印放曝光，档（`[print] exposure`）。
     pub print_exposure: f64,
     /// 印放滤色，CC：青、品、黄（`[print] cyan、magenta、yellow`）。
@@ -93,8 +91,7 @@ impl Default for FilmParams {
             temperature: 0.0,
             tint: 0.0,
             halation: DEFAULT_HALATION,
-            grain: 1.0,
-            frame: Frame::F135,
+            grain: Grain::default(),
             print_exposure: 0.0,
             filters: [0.0; 3],
             bw_filter: BwFilter::None,
@@ -115,7 +112,7 @@ impl FilmParams {
     pub fn pixel_only() -> Self {
         Self {
             halation: 0.0,
-            grain: 0.0,
+            grain: Grain::off(),
             no_dir: true,
             ..Self::default()
         }
@@ -1064,7 +1061,7 @@ pub fn trace_negative_image_with_halation_input(
     hal_pixels: &[[f64; 3]],
 ) -> NegativeImageTrace {
     assert_eq!(pixels.len() as u64, size.pixels());
-    let px_um = spatial::pixel_um(size, params.frame);
+    let px_um = spatial::pixel_um(size);
     let sp = &model.spatial;
 
     // N1：L1 线性曝光 E（主三层 + 第 4 青感捐助层；之前先做入片前的白平衡，第 27.1 节）。
@@ -1093,7 +1090,7 @@ pub fn trace_negative_image_with_halation_input(
     let need_hal = hal_gain.iter().any(|&g| g > 0.0);
     let (halation_source, halation_e) = if need_hal {
         let source = halation_source_map(model, params, hal_pixels);
-        let hal_px_um = spatial::pixel_um(hal_size, params.frame);
+        let hal_px_um = spatial::pixel_um(hal_size);
         let blurred = spatial::halation_blur(&source, hal_size, sp.halation_radius_um / hal_px_um);
         (source, blurred)
     } else {
@@ -1188,31 +1185,8 @@ pub fn trace_negative_image_with_halation_input(
         (r_local.clone(), c0.clone())
     };
 
-    // N3 末步：物理颗粒（染料云和像素面积的空间相关 + 低密度 C¹ 防偏置包络，规格第 19.4 节 / P0-5）。
-    let c_out = if params.grain > 0.0 {
-        let g = &model.granularity;
-        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
-        let gain = kernel.gain();
-        let field = spatial::grain_field([0, 0], size, &kernel);
-        c_dir
-            .iter()
-            .zip(&field)
-            .map(|(&c, z)| {
-                let sigma = granularity_lookup(g, c);
-                // 黑白：三个通道都用第 0 个通道的噪声（单色颗粒，第 22.6 节）。
-                let z = if model.mono { [z[0]; 3] } else { *z };
-                std::array::from_fn(|k| {
-                    let s = params.grain * sigma[k];
-                    let sigma_px = s * gain;
-                    let u = (c[k] / (3.0 * sigma_px).max(1e-12)).clamp(0.0, 1.0);
-                    let env = u * u * (3.0 - 2.0 * u);
-                    (c[k] + env * s * z[k]).max(0.0)
-                })
-            })
-            .collect()
-    } else {
-        c_dir.clone()
-    };
+    // D-50：颗粒已迁至 PrintStage 末尾（线性 Rec.2020 成片域），负片输出即 DIR 后的染料量。
+    let c_out = c_dir.clone();
 
     NegativeImageTrace {
         linear_e,
@@ -1298,10 +1272,24 @@ pub fn apply_image_with_halation_input(
         trace_negative_image_with_halation_input(model, params, size, pixels, hal_size, hal_pixels);
     let offsets = print_offsets(model, params);
     let adjust = PrintAdjust::from_params(model, params);
-    neg.c_out
+    let printed: Vec<[f64; 3]> = neg
+        .c_out
         .iter()
         .map(|&c| print_pixel_adjusted(model, offsets, &adjust, c))
-        .collect()
+        .collect();
+    if !params.grain.is_enabled() {
+        return printed;
+    }
+    grain::apply_grain(
+        &printed,
+        size,
+        [0, 0],
+        size,
+        params.grain,
+        model.mono,
+        &GrainConfig::default(),
+        0,
+    )
 }
 
 // ---------------------------------------------------------------------------

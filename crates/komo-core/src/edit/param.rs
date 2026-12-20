@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use super::{BORDER_WIDTH_MAX, BORDER_WIDTH_MIN, DEFAULT_BORDER_WIDTH};
 use crate::composition::STRAIGHTEN_LIMIT;
 use crate::film::{
-    BW_GRADE_MAX, BW_GRADE_MIN, COLOR_DEPTH_LIMIT, DEFAULT_HALATION, EFFECT_LIMIT, EXPOSURE_LIMIT,
-    FILTER_LIMIT, HALATION_LIMIT, TONE_LIMIT, WB_LIMIT,
+    BW_GRADE_MAX, BW_GRADE_MIN, COLOR_DEPTH_LIMIT, DEFAULT_HALATION, EXPOSURE_LIMIT, FILTER_LIMIT,
+    HALATION_LIMIT, TONE_LIMIT, WB_LIMIT,
 };
 
 /// 数值框里的数怎么写、怎么取整。
@@ -77,18 +77,6 @@ pub const HALATION: ParamSpec = ParamSpec {
     step: 1.0,
     input_step: 5.0,
     decimals: 0,
-    style: ValueStyle::Number,
-};
-
-/// 物理颗粒强度倍率：0.00–2.00，默认 1.00，步长 0.05，步进 0.10（D-35；D-43 前叫 `EFFECT`，光晕、DIR 也用它）。
-pub const GRAIN: ParamSpec = ParamSpec {
-    min: 0.0,
-    max: 2.0,
-    default: 1.0,
-    signed: false,
-    step: 0.05,
-    input_step: 0.1,
-    decimals: 2,
     style: ValueStyle::Number,
 };
 
@@ -180,7 +168,6 @@ pub const STRAIGHTEN: ParamSpec = ParamSpec {
 const _: () = assert!(NEGATIVE_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(PRINT_EXPOSURE.max <= EXPOSURE_LIMIT);
 const _: () = assert!(FILTER.max <= FILTER_LIMIT);
-const _: () = assert!(GRAIN.min >= 0.0 && GRAIN.max <= EFFECT_LIMIT);
 const _: () = assert!(HALATION.min >= 0.0 && HALATION.max <= HALATION_LIMIT);
 const _: () = assert!(WB.max <= WB_LIMIT && TONE.max <= TONE_LIMIT);
 const _: () = assert!(COLOR_DEPTH.min >= 0.0 && COLOR_DEPTH.max <= COLOR_DEPTH_LIMIT);
@@ -236,8 +223,8 @@ impl ParamSpec {
 #[cfg(test)]
 mod tests {
     use super::{
-        BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE,
-        PRINT_EXPOSURE, ParamSpec, STRAIGHTEN, TONE, WB,
+        BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE,
+        ParamSpec, STRAIGHTEN, TONE, WB,
     };
 
     /// 反差号数：Ilford 的 12 档（00、0、½ … 5），00 和 0 之间没有半号；−1 写作 00（第 22.7 节）。
@@ -265,7 +252,6 @@ mod tests {
             NEGATIVE_EXPOSURE,
             WB,
             HALATION,
-            GRAIN,
             TONE,
             COLOR_DEPTH,
             PRINT_EXPOSURE,
@@ -294,12 +280,6 @@ mod tests {
         assert_eq!(FILTER.snap(12.4), 12.0);
         assert_eq!(FILTER.snap(f64::from(-7.000_000_5f32)), -7.0);
         assert_eq!(FILTER.snap(90.0), 50.0);
-        assert_eq!(GRAIN.snap(-0.5), 0.0);
-        assert_eq!(GRAIN.snap(1.03), 1.05);
-        assert_eq!(GRAIN.snap(3.0), 2.0);
-        assert_eq!(GRAIN.format(1.0), "1.00");
-        assert_eq!(GRAIN.format(0.0), "0.00");
-        assert_eq!(GRAIN.parse("1.25"), Some(1.25));
         // 第 9 版的整数刻度（D-43）。
         assert_eq!(HALATION.default, 25.0);
         assert_eq!(HALATION.snap(31.25), 31.0);

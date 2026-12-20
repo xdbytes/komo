@@ -7,7 +7,7 @@
 //!
 //! 原来的 `bw_scene_light`（场景光源下各滤镜的中灰偏移）随场景光源在 2026-11-30 删除（D-43）。
 //!
-//! 锐度（`negative_mtf`）、颗粒度（`negative_granularity`）和彩色一样走 [`super::mtf`]、[`super::grain`]。
+//! 锐度（`negative_mtf`）和彩色一样走 [`super::mtf`]；颗粒自 D-50 起改为全局成片域 [`super::grain::post_print_grain`]。
 
 use komo_core::film::bw::{BwFilter, filter_transmittance};
 use komo_core::film::reference::{

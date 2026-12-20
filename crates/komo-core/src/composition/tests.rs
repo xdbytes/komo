@@ -7,7 +7,7 @@ use crate::display_encode::{ChannelOrder, DisplaySpace};
 use crate::edit::{Border, BorderStyle, EditState};
 use crate::export_encode::{ExportBitDepth, ExportSpace};
 use crate::film::tests::gpu::{handles, library as load_test_library};
-use crate::film::{Frame, NegativeStage, PrintStage};
+use crate::film::{NegativeStage, PrintStage};
 use crate::histogram::{GpuHistogram, HistogramRaw};
 use crate::input_transform::SourceColorSpace;
 use crate::pipeline::{Pipeline, RenderGeometry, Size};
@@ -520,9 +520,11 @@ fn pure_crop_film_output_matches_uncropped_subregion_with_grain_and_halation() {
     let clock = RequestClock::new();
 
     let mut base_state = EditState::default();
-    base_state.film.frame = Frame::F135;
     base_state.film.halation = 60.0;
-    base_state.film.grain = 1.5;
+    base_state.grain = crate::film::Grain {
+        roughness: crate::film::GrainRoughness::Strong,
+        size: crate::film::GrainSize::Medium,
+    };
 
     // 1. 完整未裁成片（线性 Rec.2020）
     let full_rendered = scheduler
@@ -921,7 +923,6 @@ fn real_camera_dng_samples_full_composition_matrix_on_gpu() {
     use crate::chain;
     use crate::display_encode::{ChannelOrder, DisplaySpace};
     use crate::edit::{self, Border, BorderStyle, EditState};
-    use crate::film::Frame;
     use crate::input_transform::SourceColorSpace;
     use crate::pipeline::Gpu;
     use crate::schedule::{Phase, RenderRequest, RequestClock};
@@ -1016,14 +1017,6 @@ fn real_camera_dng_samples_full_composition_matrix_on_gpu() {
 
         for (idx, comp) in matrix.into_iter().enumerate() {
             let state = EditState {
-                film: crate::edit::Film {
-                    frame: if idx % 2 == 0 {
-                        Frame::F135
-                    } else {
-                        Frame::F6x7
-                    },
-                    ..Default::default()
-                },
                 border: Border {
                     style: if idx == 3 {
                         BorderStyle::Strip135

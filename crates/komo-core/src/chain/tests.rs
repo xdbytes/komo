@@ -9,7 +9,8 @@ use crate::edit::EditState;
 use crate::film::spatial;
 use crate::film::tests::gpu::{code, handles, library, magnified_library, state};
 use crate::film::{
-    FilmLibrary, FilmModel, FilmParams, FilmStock, Frame, NegativeStage, PrintStage,
+    FilmLibrary, FilmModel, FilmParams, FilmStock, Grain, GrainRoughness, GrainSize, NegativeStage,
+    PrintStage,
 };
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
 use crate::input_transform::{InputTransform, SourceColorSpace};
@@ -455,37 +456,16 @@ fn golden_cases() -> [(&'static str, Size, FilmParams); 2] {
 #[test]
 fn tiled_and_region_match_full_frame_without_seams() {
     let gpu = gpu_or_skip!();
-    for (magnify, frame, step, radius) in [
-        (1.0, Frame::F135, 1, 1),
-        (7.0, Frame::F135, 2, 2),
-        (13.0, Frame::F135, 4, 2),
-        (40.0, Frame::F6x7, 7, 4),
-        (14.0, Frame::Super16, 8, 7),
-        (22.0, Frame::Half, 8, 6),
-    ] {
+    for (magnify, step) in [(1.0, 1), (7.0, 2), (13.0, 4), (40.0, 8)] {
         let (library, model) = magnified_library(magnify);
-        let px_um = spatial::pixel_um(Size::new(647, 431), frame);
+        let px_um = spatial::pixel_um(Size::new(647, 431));
         let blur = spatial::DirBlur::new(model.spatial.dir_sigma_um.map(|s| s / px_um));
-        let g = &model.granularity;
-        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
-        assert_eq!((blur.step, kernel.radius), (step, radius), "{magnify}");
-        check_tiles(
-            gpu,
-            library,
-            &model,
-            frame,
-            &format!("放大 {magnify} 倍，{}", frame.id()),
-        );
+        assert_eq!(blur.step, step, "{magnify}");
+        check_tiles(gpu, library, &model, &format!("放大 {magnify} 倍"));
     }
 }
 
-fn check_tiles(
-    gpu: &TestGpu,
-    library: Arc<FilmLibrary>,
-    model: &FilmModel,
-    frame: Frame,
-    case: &str,
-) {
+fn check_tiles(gpu: &TestGpu, library: Arc<FilmLibrary>, model: &FilmModel, case: &str) {
     let size = SEAM_PHOTO;
     let photo = seam_photo();
     let mut scheduler = scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
@@ -496,8 +476,7 @@ fn check_tiles(
         temperature: -40.0,
         tint: 15.0,
         halation: 37.5,
-        grain: 1.0,
-        frame,
+        grain: Grain::default(),
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
         ..FilmParams::default()
@@ -710,8 +689,7 @@ fn edge_regions_keep_read_window_and_match_tiles() {
         temperature: -40.0,
         tint: 15.0,
         halation: 37.5,
-        grain: 1.0,
-        frame: Frame::F135,
+        grain: Grain::default(),
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
         ..FilmParams::default()
@@ -811,8 +789,7 @@ fn interactive_region_is_downscaled_and_matches_scaled_frame() {
         temperature: -40.0,
         tint: 15.0,
         halation: 37.5,
-        grain: 1.0,
-        frame: Frame::F135,
+        grain: Grain::default(),
         print_exposure: -0.1,
         filters: [5.0, -5.0, 10.0],
         ..FilmParams::default()
@@ -935,14 +912,26 @@ fn fullres_tiles_agree() {
         &raw,
     );
     drop(raw);
-    for (stock, frame) in [
-        ("fujicolor-pro-400h", Frame::Super16),
-        ("kodak-portra-400", Frame::Super16),
-        ("fujicolor-pro-400h", Frame::Half),
+    for (stock, grain) in [
+        ("fujicolor-pro-400h", Grain::default()),
+        (
+            "kodak-portra-400",
+            Grain {
+                roughness: GrainRoughness::Medium,
+                size: GrainSize::Large,
+            },
+        ),
+        (
+            "fujicolor-pro-400h",
+            Grain {
+                roughness: GrainRoughness::Strong,
+                size: GrainSize::Medium,
+            },
+        ),
     ] {
         let mut st = EditState::default();
         st.film.stock = stock.into();
-        st.film.frame = frame;
+        st.grain = grain;
         let library = Arc::new(FilmLibrary::new([read(stock), read(&st.print.paper)]).unwrap());
         let mut scheduler = scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
         scheduler.set_photo(handles(gpu), photo.clone(), &SourceColorSpace::srgb());
@@ -979,8 +968,7 @@ fn fullres_tiles_agree() {
         };
         let diff = golden::compare(&render(1024), &render(1536));
         eprintln!(
-            "4500 万像素分块 1024 对 1536（{stock}，{}，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
-            frame.id(),
+            "4500 万像素分块 1024 对 1536（{stock}，{grain:?}，{}）：最大差 {}，不一致 {} / {}（{:.4}%）",
             gpu.info.name,
             diff.max_abs_diff,
             diff.mismatched,
@@ -995,7 +983,7 @@ fn fullres_tiles_agree() {
 #[test]
 fn reversal_tiled_and_region_match_full_frame_without_seams() {
     let gpu = gpu_or_skip!();
-    for (magnify, frame) in [(1.0, Frame::F135), (13.0, Frame::F135)] {
+    for magnify in [1.0, 13.0] {
         let mut rev = crate::film::tests::data::synthetic_reversal().clone();
         let sp = rev.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
@@ -1012,13 +1000,7 @@ fn reversal_tiled_and_region_match_full_frame_without_seams() {
             ])
             .unwrap(),
         );
-        check_tiles(
-            gpu,
-            library,
-            &model,
-            frame,
-            &format!("反转片放大 {magnify} 倍，{}", frame.id()),
-        );
+        check_tiles(gpu, library, &model, &format!("反转片放大 {magnify} 倍"));
     }
 }
 
@@ -1026,7 +1008,7 @@ fn reversal_tiled_and_region_match_full_frame_without_seams() {
 #[test]
 fn bw_tiled_and_region_match_full_frame_without_seams() {
     let gpu = gpu_or_skip!();
-    for (magnify, frame) in [(1.0, Frame::F135), (13.0, Frame::F135)] {
+    for magnify in [1.0, 13.0] {
         let mut tri_x = crate::film::tests::data::tri_x().clone();
         let sp = tri_x.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
@@ -1045,13 +1027,7 @@ fn bw_tiled_and_region_match_full_frame_without_seams() {
             ])
             .unwrap(),
         );
-        check_tiles(
-            gpu,
-            library,
-            &model,
-            frame,
-            &format!("黑白放大 {magnify} 倍，{}", frame.id()),
-        );
+        check_tiles(gpu, library, &model, &format!("黑白放大 {magnify} 倍"));
     }
 }
 
@@ -1093,18 +1069,13 @@ fn perf03_and_checkpoint2_engine_bench() {
         }
         Err(_) => library(),
     };
-    if let Ok(id) = std::env::var("KOMO_BENCH_FRAME") {
-        base_state.film.frame = Frame::ALL.into_iter().find(|f| f.id() == id).unwrap();
-    }
     if let Ok(paper) = std::env::var("KOMO_BENCH_PAPER") {
         base_state.print.paper = paper;
     }
     let paper = library.print_paper_id(&base_state).to_string();
     eprintln!(
-        "=== 阶段 5 性能测量（{}，{} → {paper}，{}）===",
-        gpu.info.name,
-        base_state.film.stock,
-        base_state.film.frame.id()
+        "=== 阶段 5 性能测量（{}，{} → {paper}，135）===",
+        gpu.info.name, base_state.film.stock,
     );
 
     // 1) 构造 4500 万像素（8192×5464）合成 16 位测试图并上传。
@@ -1920,11 +1891,11 @@ fn direct_neg_scan_qa02_linear_output() {
     }
 }
 
-/// 彩色负片底片直扫（规格第 23 节）分块与 100% 视口零接缝验证（含解耦 DIR 与 P0-5 颗粒包络）。
+/// 彩色负片底片直扫（规格第 23 节）分块与 100% 视口零接缝验证（含解耦 DIR 与成片域双尺度颗粒）。
 #[test]
 fn direct_neg_scan_tiled_and_region_match_full_frame_without_seams() {
     let gpu = gpu_or_skip!();
-    for (magnify, frame) in [(1.0, Frame::F135), (13.0, Frame::F135)] {
+    for magnify in [1.0, 13.0] {
         let mut neg = crate::film::tests::data::portra().clone();
         let sp = neg.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
@@ -1938,13 +1909,7 @@ fn direct_neg_scan_tiled_and_region_match_full_frame_without_seams() {
         let library = Arc::new(
             FilmLibrary::new([neg, crate::film::tests::data::supra_endura().clone()]).unwrap(),
         );
-        check_tiles(
-            gpu,
-            library,
-            &model,
-            frame,
-            &format!("底片直扫放大 {magnify} 倍，{}", frame.id()),
-        );
+        check_tiles(gpu, library, &model, &format!("底片直扫放大 {magnify} 倍"));
     }
 }
 
@@ -2202,7 +2167,7 @@ fn gpu_flat_fields_are_unchanged_by_halation() {
             state(&FilmParams {
                 halation,
                 exposure,
-                grain: 0.0,
+                grain: Grain::off(),
                 ..FilmParams::default()
             })
         };
@@ -2264,34 +2229,22 @@ fn halation_map_follows_every_key_field_and_photo() {
             true,
         ),
         (
-            "画幅 6×7",
-            FilmParams {
-                exposure: 0.7,
-                tint: 30.0,
-                frame: Frame::F6x7,
-                ..base.clone()
-            },
-            true,
-        ),
-        (
             "光晕 90",
             FilmParams {
                 exposure: 0.7,
                 tint: 30.0,
-                frame: Frame::F6x7,
                 halation: 90.0,
                 ..base.clone()
             },
             false,
         ),
         (
-            "颗粒 0",
+            "颗粒关",
             FilmParams {
                 exposure: 0.7,
                 tint: 30.0,
-                frame: Frame::F6x7,
                 halation: 90.0,
-                grain: 0.0,
+                grain: Grain::off(),
                 ..base
             },
             false,
@@ -2321,7 +2274,7 @@ fn halation_map_follows_every_key_field_and_photo() {
         CodeImage::new(size, codes)
     };
     scheduler.set_photo(handles(gpu), flipped.upload(gpu), &SourceColorSpace::srgb());
-    let params = &steps[5].1;
+    let params = &steps[4].1;
     let image = render(
         gpu,
         &mut scheduler,
@@ -2415,8 +2368,10 @@ fn base_exposure_adds_to_user_exposure_on_gpu() {
     let mut scheduler = scheduler_with(gpu, &photo);
     let clock = RequestClock::new();
 
-    let mut st_zero = EditState::default();
-    st_zero.film.grain = 0.0;
+    let st_zero = EditState {
+        grain: Grain::off(),
+        ..Default::default()
+    };
 
     let mut st_split = st_zero.clone();
     st_split.film.base_exposure = 1.5;

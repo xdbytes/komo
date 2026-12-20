@@ -17,7 +17,7 @@ pub mod param;
 pub use file::{FORMAT_VERSION, FileError, Loaded, from_toml, to_toml};
 pub use history::History;
 pub use param::{
-    BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, GRAIN, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE,
+    BORDER_WIDTH, COLOR_DEPTH, FILTER, GRADE, HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE,
     ParamSpec, STRAIGHTEN, TONE, ValueStyle, WB,
 };
 
@@ -28,11 +28,12 @@ pub use crate::date_stamp::{DateStamp, DateStampMode};
 
 use crate::film::{
     BW_GRADE_MAX, BW_GRADE_MIN, BwFilter, COLOR_DEPTH_LIMIT, DEFAULT_BW_GRADE, DEFAULT_BW_PAPER,
-    DEFAULT_HALATION, DEFAULT_NEGATIVE, DEFAULT_PAPER, EFFECT_LIMIT, EXPOSURE_LIMIT, FILTER_LIMIT,
-    Frame, HALATION_LIMIT, PrintSurface, TONE_LIMIT, WB_LIMIT,
+    DEFAULT_HALATION, DEFAULT_NEGATIVE, DEFAULT_PAPER, EXPOSURE_LIMIT, FILTER_LIMIT,
+    HALATION_LIMIT, PrintSurface, TONE_LIMIT, WB_LIMIT,
 };
 pub use crate::film::{
-    CURVE_MAX_POINTS, CURVE_MIN_X_GAP, CurveChannel, DEFAULT_CURVE_POINTS, ToneCurve,
+    CURVE_MAX_POINTS, CURVE_MIN_X_GAP, CurveChannel, DEFAULT_CURVE_POINTS, Grain, GrainRoughness,
+    GrainSize, ToneCurve,
 };
 
 use serde::{Deserialize, Serialize};
@@ -183,14 +184,14 @@ impl Vignette {
 
 /// 一张照片的全部参数。
 ///
-/// 除顶层暗角外，各字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`、`[composition]`、`[date_stamp]`）。读文件时缺的节、缺的参数取默认值，
+/// 除顶层暗角外，各字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`、`[composition]`、`[date_stamp]`、`[grain]`）。读文件时缺的节、缺的参数取默认值，
 /// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
-/// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒 1.0、边框关闭、完整原图构图、日期印记关闭。
+/// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒弱+小、边框关闭、完整原图构图、日期印记关闭。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EditState {
     pub vignette: Vignette,
-    /// 负片（胶片模型规格第 1.2 节 L1、L2 与第 19 节空间效果/颗粒）。
+    /// 负片（胶片模型规格第 1.2 节 L1、L2 与第 19 节空间效果）。
     pub film: Film,
     /// 印放（L3–L5）。
     pub print: Print,
@@ -204,24 +205,20 @@ pub struct EditState {
     pub composition: Composition,
     /// 胶片日期印记模式（`docs/specs/date-stamp.md`，格式第 14 版，纯风格模式开关；具体时间由照片元数据提供）。
     pub date_stamp: DateStamp,
-}
-
-fn default_grain() -> f64 {
-    1.0
+    /// 成片域双尺度结构颗粒（`docs/specs/film-model.md` 第 19.4 节，格式第 16 版，D-50）。
+    pub grain: Grain,
 }
 
 fn default_halation() -> f64 {
     DEFAULT_HALATION
 }
 
-/// `[film]`：负片、画幅、负片曝光、入片前的色温色调、光晕与颗粒。
+/// `[film]`：负片、负片曝光、入片前的色温色调与光晕（v16 移除 `frame` 与 `grain`，D-50）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Film {
     /// 胶片的内部编号。找不到对应的胶片包时用默认的渲染，编号原样保留（film-data.md 第 5 节）。
     pub stock: String,
-    /// 画幅（胶片模型规格第 19.1 节）：照片的长边对上这种底片的长边，空间效果和颗粒按它换算尺度。
-    pub frame: Frame,
     /// 照片级自动测光基准，单位是档（格式第 11 版，D-36）：入片测光写入此字段，让用户侧
     /// `exposure` 滑块从 `0.00` 起步；预设与配方链接不携带此基准（为 `0.0`），仅单张照片的
     /// `.komo` 附属文件持久化保存。有效范围 ±[`EXPOSURE_LIMIT`]。
@@ -239,9 +236,6 @@ pub struct Film {
     /// （第 19.2 节；第 3–8 版是倍率，读的时候乘 25）。
     #[serde(default = "default_halation")]
     pub halation: f64,
-    /// 物理颗粒强度倍率：1.0 为标称物理值，0.0 关闭，有效范围 [0, [`EFFECT_LIMIT`]]（D-35）。
-    #[serde(default = "default_grain")]
-    pub grain: f64,
     /// 镜头色滤镜：只对黑白负片起作用，别的胶片原样保留（胶片模型规格第 22.2 节，格式第 5 版）。
     pub bw_filter: BwFilter,
 }
@@ -298,13 +292,11 @@ impl Default for Film {
     fn default() -> Self {
         Self {
             stock: DEFAULT_NEGATIVE.to_string(),
-            frame: Frame::F135,
             base_exposure: 0.0,
             exposure: 0.0,
             temperature: 0.0,
             tint: 0.0,
             halation: DEFAULT_HALATION,
-            grain: 1.0,
             bw_filter: BwFilter::None,
         }
     }
@@ -340,7 +332,6 @@ impl EditState {
         within("film.temperature", self.film.temperature, WB_LIMIT)?;
         within("film.tint", self.film.tint, WB_LIMIT)?;
         within_range("film.halation", self.film.halation, 0.0, HALATION_LIMIT)?;
-        within_range("film.grain", self.film.grain, 0.0, EFFECT_LIMIT)?;
         within_range(
             "print.bw_grade",
             self.print.bw_grade,

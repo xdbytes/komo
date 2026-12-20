@@ -42,11 +42,12 @@ use serde::Serialize;
 use komo_core::densitometry::STATUS_A;
 use komo_core::film::reference::{
     FilmParams, curve_lookup, develop_uniform_patch, luminance, negative_exposure, print_offsets,
-    print_pixel, scan, tetrahedral, trace_negative_image,
+    print_pixel, scan, tetrahedral,
 };
 use komo_core::film::{
-    DirectScanProfile, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_FILM_LAD_GROSS, StockKind,
-    integral_densities, print_film_lad_dyes, spectral, spectral_density,
+    DirectScanProfile, FilmModel, FilmStock, Grain, GrainRoughness, GrainSize, MIDDLE_GRAY,
+    PRINT_FILM_LAD_GROSS, StockKind, integral_densities, print_film_lad_dyes, spectral,
+    spectral_density,
 };
 use komo_core::input_transform::reference::{D65, REC2020_PRIMARIES, mat_vec};
 use komo_core::pipeline::Size;
@@ -307,14 +308,10 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
     Ok(out)
 }
 
-/// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）；`mtf`、`grain` 是每款相机胶片要比的
-/// 手册 MTF（[`mtf::load`]）、颗粒度（[`grain::load`]）。
-pub fn run(
-    pairs: &[Pair],
-    samples: &[samples::SampleSet],
-    mtf: &[mtf::Target],
-    grain: &[grain::Target],
-) -> Vec<Outcome> {
+/// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）；`mtf` 是每款相机胶片要比的
+/// 手册 MTF（[`mtf::load`]）。颗粒已迁至成片域统一双尺度模型（D-50），直接执行 [`grain::post_print_grain`]
+/// 与胶片包元数据的 [`grain::cross_brand_granularity`]。
+pub fn run(pairs: &[Pair], samples: &[samples::SampleSet], mtf: &[mtf::Target]) -> Vec<Outcome> {
     let mut outcomes = Vec::new();
     for pair in pairs {
         if pair.model.bw().is_some() {
@@ -360,11 +357,7 @@ pub fn run(
             outcomes.push(mtf::check(pair, target));
         }
     }
-    for target in grain {
-        if let Some(pair) = pairs.iter().find(|p| p.negative.id == target.negative) {
-            outcomes.push(grain::check(pair, target));
-        }
-    }
+    outcomes.push(grain::post_print_grain());
     outcomes.push(grain::cross_brand_granularity(pairs));
     if let Some(cie224) = samples.iter().find(|s| s.id == "cie-224") {
         outcomes.extend(samples::inter_stock_separation(pairs, cie224));
@@ -902,54 +895,53 @@ fn direct_scan_gray_scale(pair: &Pair) -> Outcome {
     }
 }
 
-/// P0-5 审计防护（规格第 19.4、23.4 节）：底片直扫下纯黑（c = 0）与 −3 EV 极暗灰块带全量颗粒渲染，
-/// 验证低密度平滑包络消除单边截断抬高与蓝紫暗部色偏。
+/// P0-5 审计防护（规格第 19.4、23.4 节，D-50 成片域颗粒）：底片直扫纯黑（Y = 0）与 −3 EV 极暗灰块
+/// 在成片域叠加 `Strong + Small` 双尺度颗粒，验证纯黑严格零抬灰且暗部无显著偏置。
 fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
     const MAX_BIAS_DE00: f64 = 1.0;
     const MAX_ZERO_L: f64 = 1e-6;
     let model = &pair.model;
     let white = pair.white();
     let size = Size::new(256, 64);
+    let grain = Grain {
+        roughness: GrainRoughness::Strong,
+        size: GrainSize::Small,
+    };
     let params = FilmParams {
-        grain: 1.0,
-        frame: Frame::F135,
+        grain: Grain::off(),
         ..FilmParams::pixel_only()
     };
     let offsets = print_offsets(model, &params);
+    let cfg = komo_core::film::grain::GrainConfig::default();
 
-    // 1. 纯黑场景：c = 0 处包络为 0，颗粒全为 0，均输出纯黑。
-    let black_c = trace_negative_image(
-        model,
-        &params,
-        size,
-        &vec![[0.0; 3]; size.pixels() as usize],
-    )
-    .c_out;
+    // 1. 纯黑场景：Y = 0 处包络为 0，颗粒全为 0，输出严格纯黑。
+    let black_lin = vec![[0.0; 3]; size.pixels() as usize];
+    let black_out =
+        komo_core::film::grain::apply_grain(&black_lin, size, [0, 0], size, grain, false, &cfg, 0);
     let mut black_mean = [0.0; 3];
-    for c in &black_c {
-        let rgb = print_pixel(model, offsets, *c);
+    for rgb in &black_out {
         for k in 0..3 {
             black_mean[k] += rgb[k];
         }
     }
-    let n = black_c.len() as f64;
+    let n = black_out.len() as f64;
     for v in &mut black_mean {
         *v /= n;
     }
     let black_l = lab(rgb_to_xyz(model, black_mean), white)[0];
 
-    // 2. −3 EV 暗灰块：比较带颗粒均值与无颗粒参考之间的 ΔE00（检验 P0-5 截断偏移）。
+    // 2. −3 EV 暗灰块：比较成片域含颗粒均值与无颗粒参考之间的 ΔE00。
     let dark_val = MIDDLE_GRAY * (-3.0f64).exp2();
-    let dark_c = trace_negative_image(
-        model,
-        &params,
-        size,
-        &vec![[dark_val; 3]; size.pixels() as usize],
-    )
-    .c_out;
+    let nograin_c = curve_lookup(
+        &model.negative_curve,
+        negative_exposure(model, 0.0, [dark_val; 3]),
+    );
+    let nograin_rgb = print_pixel(model, offsets, nograin_c);
+    let dark_lin = vec![nograin_rgb; size.pixels() as usize];
+    let dark_out =
+        komo_core::film::grain::apply_grain(&dark_lin, size, [0, 0], size, grain, false, &cfg, 0);
     let mut dark_mean = [0.0; 3];
-    for c in &dark_c {
-        let rgb = print_pixel(model, offsets, *c);
+    for rgb in &dark_out {
         for k in 0..3 {
             dark_mean[k] += rgb[k];
         }
@@ -957,18 +949,13 @@ fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
     for v in &mut dark_mean {
         *v /= n;
     }
-    let nograin_c = curve_lookup(
-        &model.negative_curve,
-        negative_exposure(model, 0.0, [dark_val; 3]),
-    );
-    let nograin_rgb = print_pixel(model, offsets, nograin_c);
     let lab_grain = lab(rgb_to_xyz(model, dark_mean), white);
     let lab_ref = lab(rgb_to_xyz(model, nograin_rgb), white);
     let bias_de = delta_e00(lab_grain, lab_ref);
     Outcome {
         check: "direct_scan_shadow_grain",
         subject: pair.subject(),
-        title: "底片直扫低密度暗部颗粒无偏置（规格第 19.4 节，2026-11-25 审计 P0-5）".into(),
+        title: "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50 成片域颗粒）".into(),
         passed: black_l <= MAX_ZERO_L && bias_de <= MAX_BIAS_DE00,
         limit: format!("纯黑 L* ≤ {MAX_ZERO_L:e}，−3 EV 含颗粒均值对无颗粒 ΔE00 ≤ {MAX_BIAS_DE00}"),
         measured: measured(&[
@@ -980,7 +967,7 @@ fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
             ("dark_3ev_ref_l", lab_ref[0]),
         ]),
         notes: vec![
-            "256×64 均匀暗块（135 画幅，全量颗粒），检验低密度 C¹ 包络是否消除 c → 0 截断偏置与暗部蓝紫漂移。".into(),
+            "256×64 均匀暗块（固定 135 基准，Strong + Small），检验成片域纯黑保护与暗部均值零偏置。".into(),
         ],
     }
 }
@@ -1153,8 +1140,7 @@ pub fn command(films: &Path, validation: &Path) -> Result<()> {
     let sets = samples::load(&validation.join("cie"))?;
     let datasheets = datasheets_beside(films);
     let mtf = mtf::load(films, &datasheets, &negatives())?;
-    let grain = grain::load(films, &datasheets, &negatives())?;
-    let outcomes = run(&pairs, &sets, &mtf, &grain);
+    let outcomes = run(&pairs, &sets, &mtf);
     let out = validation.join("chain.toml");
     std::fs::write(&out, render(&outcomes)?).with_context(|| format!("写 {}", out.display()))?;
     let mut failed = 0;

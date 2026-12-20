@@ -47,16 +47,18 @@ export function isDefaultComposition(c?: Composition | null): boolean {
 
 export const DEFAULT_EDIT_STATE: EditState = {
   vignette: 'off',
+  grain: {
+    roughness: 'weak',
+    size: 'small',
+  },
   film: {
     stock: 'kodak-portra-400',
-    frame: '135',
     bw_filter: 'none',
     exposure: 0,
     base_exposure: 0,
     temperature: 0,
     tint: 0,
     halation: 25,
-    grain: 1.0,
   },
   tone: {
     contrast: 0,
@@ -91,6 +93,7 @@ export const DEFAULT_EDIT_STATE: EditState = {
 export function cloneDefaultEditState(): EditState {
   return {
     vignette: DEFAULT_EDIT_STATE.vignette,
+    grain: { ...DEFAULT_EDIT_STATE.grain },
     film: { ...DEFAULT_EDIT_STATE.film },
     tone: { ...DEFAULT_EDIT_STATE.tone },
     curve: cloneToneCurve(DEFAULT_EDIT_STATE.curve),

@@ -2,10 +2,11 @@
 
 use super::{
     Border, BorderStyle, Composition, DateStamp, DateStampMode, EditState, FORMAT_VERSION,
-    FileError, Film, History, PaperBorderTone, Print, Tone, ToneCurve, from_toml, to_toml,
+    FileError, Film, Grain, GrainRoughness, GrainSize, History, PaperBorderTone, Print, Tone,
+    ToneCurve, from_toml, to_toml,
 };
 use crate::film::{
-    BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID, Frame,
+    BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID,
     PrintSurface,
 };
 use crate::pipeline::Size;
@@ -536,9 +537,7 @@ fn sample_7() -> EditState {
 }
 
 fn sample_6() -> EditState {
-    let mut state = sample_5();
-    state.film.frame = Frame::Super16;
-    state
+    sample_5()
 }
 
 fn sample_5() -> EditState {
@@ -551,23 +550,19 @@ fn sample_5() -> EditState {
 }
 
 fn sample_4() -> EditState {
-    let mut state = sample_3();
-    state.film.frame = Frame::F6x7;
-    state
+    sample_3()
 }
 
 fn sample_3() -> EditState {
     EditState {
         film: Film {
             stock: "kodak-portra-400".to_string(),
-            frame: Frame::F135,
             base_exposure: 0.0,
             exposure: 0.5,
             temperature: 0.0,
             tint: 0.0,
             // 第 3–8 版写的是倍率 1.25，读成第 9 版乘 25（film-data.md 第 5.7 节）。
             halation: 31.25,
-            grain: 1.0,
             bw_filter: BwFilter::None,
         },
         print: Print {
@@ -585,6 +580,7 @@ fn sample_3() -> EditState {
         border: Border::default(),
         composition: Composition::default(),
         date_stamp: DateStamp::default(),
+        grain: Grain::default(),
         vignette: super::Vignette::Off,
     }
 }
@@ -593,14 +589,12 @@ fn sample_2() -> EditState {
     EditState {
         film: Film {
             stock: "kodak-portra-400".to_string(),
-            frame: Frame::F135,
             base_exposure: 0.0,
             exposure: 0.5,
             temperature: 0.0,
             tint: 0.0,
             // 第 2 版没有光晕：取第 9 版的默认值 25。
             halation: 25.0,
-            grain: 1.0,
             bw_filter: BwFilter::None,
         },
         print: Print {
@@ -618,6 +612,7 @@ fn sample_2() -> EditState {
         border: Border::default(),
         composition: Composition::default(),
         date_stamp: DateStamp::default(),
+        grain: Grain::default(),
         vignette: super::Vignette::Off,
     }
 }
@@ -638,31 +633,59 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_15_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 15, "格式版本变了：换上新版本的样本");
+fn format_16_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 16, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
-    let text = to_toml(&sample_14(), "0.1.0").unwrap();
     assert_eq!(
-        text,
-        FORMAT_14_SAMPLE
-            .replacen("format = 14", "format = 15", 1)
-            .replacen("\n\n[film]", "\nvignette = \"off\"\n\n[film]", 1)
+        Grain::default(),
+        Grain {
+            roughness: GrainRoughness::Weak,
+            size: GrainSize::Small,
+        }
     );
-    for vignette in super::Vignette::ALL {
-        let state = EditState {
-            vignette,
-            ..sample_14()
-        };
-        let decoded = from_toml(&to_toml(&state, "test").unwrap()).unwrap().state;
-        assert_eq!(decoded, state);
-        assert_eq!(
-            EditState::default()
-                .apply_style(&decoded.stripped_for_style_copy())
-                .vignette,
-            vignette
-        );
+    let text = to_toml(&sample_14(), "0.1.0").unwrap();
+    let expected = format!(
+        "{}\n[grain]\nroughness = \"weak\"\nsize = \"small\"\n",
+        FORMAT_14_SAMPLE
+            .replacen("format = 14", "format = 16", 1)
+            .replacen("\n\n[film]", "\nvignette = \"off\"\n\n[film]", 1)
+            .replacen("frame = \"super16\"\n", "", 1)
+            .replacen("grain = 1.0\n", "", 1)
+    );
+    assert_eq!(text, expected);
+    for roughness in GrainRoughness::ALL {
+        for size in GrainSize::ALL {
+            let grain = Grain { roughness, size };
+            let state = EditState {
+                grain,
+                ..sample_14()
+            };
+            let decoded = from_toml(&to_toml(&state, "test").unwrap()).unwrap().state;
+            assert_eq!(decoded, state);
+            assert_eq!(
+                EditState::default()
+                    .apply_style(&decoded.stripped_for_style_copy())
+                    .grain,
+                grain
+            );
+        }
     }
-    assert!(from_toml("format = 15\nvignette = \"max\"").is_err());
+    // v16 严格拒绝已移除的 film.frame / film.grain 与未知颗粒枚举值。
+    assert!(from_toml("format = 16\n[film]\nframe = \"135\"\n").is_err());
+    assert!(from_toml("format = 16\n[film]\ngrain = 1.0\n").is_err());
+    assert!(from_toml("format = 16\n[grain]\nroughness = \"ultra\"\n").is_err());
+    assert!(from_toml("format = 16\n[grain]\nsize = \"huge\"\n").is_err());
+    assert!(from_toml("format = 16\nvignette = \"max\"").is_err());
+
+    // v15 旧配方静默丢弃旧 film.frame / film.grain，并默认回落 Weak + Small。
+    let v15 = FORMAT_14_SAMPLE
+        .replacen("format = 14", "format = 15", 1)
+        .replacen("\n\n[film]", "\nvignette = \"medium\"\n\n[film]", 1)
+        .replacen("grain = 1.0", "grain = 1.85", 1);
+    let loaded_v15 = from_toml(&v15).unwrap();
+    assert_eq!(loaded_v15.format, 15);
+    assert_eq!(loaded_v15.state.grain, Grain::default());
+    assert_eq!(loaded_v15.state.vignette, super::Vignette::Medium);
 
     // 自由比例（aspect = None）写出时省略 aspect 键，读回保持 None。
     let mut free = sample_14();
@@ -690,10 +713,10 @@ fn format_14_sample_reads_back_and_migrates_v13() {
     // 未知日期模式报错（不静默丢弃），高版本报 NewerFormat。
     let bad_mode = "format = 14\n[date_stamp]\nmode = \"custom\"\n";
     assert!(matches!(from_toml(bad_mode), Err(FileError::Params(_))));
-    let newer = "format = 16\n[date_stamp]\nmode = \"date\"\n";
+    let newer = "format = 17\n[date_stamp]\nmode = \"date\"\n";
     assert!(matches!(
         from_toml(newer),
-        Err(FileError::NewerFormat { found: 16 })
+        Err(FileError::NewerFormat { found: 17 })
     ));
 
     // 拷贝/粘贴风格保留日期印记模式（具体时间独立于 EditState，不会传播来源照片日期）。
@@ -1046,23 +1069,22 @@ fn format_3_sample_migrates() {
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
 }
 
-/// 画幅的每个编号都能读写；认不得的编号报错，不悄悄换成 135。
+/// v1–v15 的旧 `film.frame` 与 `film.grain` 一律静默丢弃并取新默认值 `Weak + Small`（D-50）。
 #[test]
-fn frames_round_trip_and_unknown_frames_are_rejected() {
-    for frame in Frame::ALL {
-        let mut state = EditState::default();
-        state.film.frame = frame;
-        let text = to_toml(&state, "0.1.0").unwrap();
-        assert!(
-            text.contains(&format!("frame = \"{}\"", frame.id())),
-            "{text}"
-        );
-        assert_eq!(from_toml(&text).unwrap().state, state);
-    }
-    for value in ["\"120\"", "\"\"", "135", "true"] {
-        let text = format!("format = 9\n[film]\nframe = {value}\n");
-        let error = from_toml(&text).unwrap_err();
-        assert!(matches!(error, FileError::Params(_)), "{text}\n{error}");
+fn old_frame_and_grain_are_silently_dropped() {
+    for format in 3..=15 {
+        for (key, value) in [
+            ("frame", "\"135\""),
+            ("frame", "\"super16\""),
+            ("frame", "\"unknown_frame\""),
+            ("grain", "0.0"),
+            ("grain", "1.5"),
+            ("grain", "99.0"),
+        ] {
+            let text = format!("format = {format}\n[film]\n{key} = {value}\n");
+            let loaded = from_toml(&text).unwrap_or_else(|e| panic!("{text}\n{e}"));
+            assert_eq!(loaded.state.grain, Grain::default(), "{text}");
+        }
     }
 }
 
@@ -1316,9 +1338,6 @@ fn film_effect_params_out_of_range_are_rejected() {
         ("halation", "0.0", true),
         ("halation", "5.0", true),
         ("halation", "-0.1", false),
-        ("grain", "5.0", true),
-        ("grain", "-1.0", false),
-        ("grain", "5.1", false),
     ] {
         let text = format!("format = 3\n[film]\n{key} = {value}\n");
         match from_toml(&text) {

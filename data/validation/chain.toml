@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/komo-digitize/src/chain/mod.rs。
 
 generated_by = "komo-digitize 0.1.0"
-passed = 363
+passed = 345
 failed = 0
 
 [[check]]
@@ -3315,17 +3315,17 @@ max_print_exposure = 1.8595
 [[check]]
 check = "direct_scan_shadow_grain"
 subject = "kodak-portra-400 → direct-scan-standard"
-title = "底片直扫低密度暗部颗粒无偏置（规格第 19.4 节，2026-11-25 审计 P0-5）"
+title = "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50 成片域颗粒）"
 passed = true
 limit = "纯黑 L* ≤ 1e-6，−3 EV 含颗粒均值对无颗粒 ΔE00 ≤ 1"
-notes = ["256×64 均匀暗块（135 画幅，全量颗粒），检验低密度 C¹ 包络是否消除 c → 0 截断偏置与暗部蓝紫漂移。"]
+notes = ["256×64 均匀暗块（固定 135 基准，Strong + Small），检验成片域纯黑保护与暗部均值零偏置。"]
 
 [check.measured]
 black_l_star = 0.0
-dark_3ev_bias_de00 = 0.002
-dark_3ev_grain_a = 0.3519
-dark_3ev_grain_b = 1.0276
-dark_3ev_grain_l = 1.7929
+dark_3ev_bias_de00 = 0.0003
+dark_3ev_grain_a = 0.353
+dark_3ev_grain_b = 1.0269
+dark_3ev_grain_l = 1.7908
 dark_3ev_ref_l = 1.7911
 
 [[check]]
@@ -4619,17 +4619,17 @@ max_print_exposure = 1.6593
 [[check]]
 check = "direct_scan_shadow_grain"
 subject = "kodak-vision3-500t → direct-scan-standard"
-title = "底片直扫低密度暗部颗粒无偏置（规格第 19.4 节，2026-11-25 审计 P0-5）"
+title = "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50 成片域颗粒）"
 passed = true
 limit = "纯黑 L* ≤ 1e-6，−3 EV 含颗粒均值对无颗粒 ΔE00 ≤ 1"
-notes = ["256×64 均匀暗块（135 画幅，全量颗粒），检验低密度 C¹ 包络是否消除 c → 0 截断偏置与暗部蓝紫漂移。"]
+notes = ["256×64 均匀暗块（固定 135 基准，Strong + Small），检验成片域纯黑保护与暗部均值零偏置。"]
 
 [check.measured]
 black_l_star = 0.0
-dark_3ev_bias_de00 = 0.0136
-dark_3ev_grain_a = 3.0797
-dark_3ev_grain_b = 0.0421
-dark_3ev_grain_l = 2.4524
+dark_3ev_bias_de00 = 0.0007
+dark_3ev_grain_a = 3.0744
+dark_3ev_grain_b = 0.0553
+dark_3ev_grain_l = 2.4491
 dark_3ev_ref_l = 2.4496
 
 [[check]]
@@ -7868,600 +7868,27 @@ red_5_8192px = 110.6156
 red_5_datasheet = 110.9797
 
 [[check]]
-check = "negative_granularity"
-subject = "fujicolor-pro-160s"
-title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 fujicolor-pro-160s-af3174e 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
+check = "post_print_grain"
+subject = "global-v2"
+title = "成片域双尺度结构颗粒：45 MP Weak+Small 基准、三区影调分布、双尺度相关系数与 UX-06 缩放一致性（D-50，规格第 19.4 节）"
 passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
+limit = "纯黑/纯白 σ=0、HDR 原样、黑白 R=G=B、18% 中灰 σ_L*∈[1.1,1.9]、阴影>中灰>2×高光、r1 阴影>中灰>高光、UX-06 相对差 ≤ 4%"
+notes = ["D-50 起颗粒迁至 PrintStage 末尾线性 Rec.2020 成片域并全局统一（不再按胶片型号区分颗粒强弱与尺寸）。"]
 
 [check.measured]
-"aperture_1.53um" = 0.983
-"aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9259
-"aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7765
-"aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9695
-"aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9911
-"aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9822
-"aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9649
-"aperture_9.00um_model" = 0.9605
-max_aperture = 0.0305
-max_relative = 0.0066
-visual_datasheet = 3.0
-visual_engine = 2.9801
-
-[[check]]
-check = "negative_granularity"
-subject = "fujicolor-pro-400h"
-title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 fujicolor-pro-400h-af3207u 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.99
-"aperture_1.53um_model" = 0.9985
-"aperture_14.06um" = 0.9285
-"aperture_14.06um_model" = 0.9299
-"aperture_23.44um" = 0.7784
-"aperture_23.44um_model" = 0.7817
-"aperture_3.09um" = 0.9714
-"aperture_3.09um_model" = 0.9936
-"aperture_4.39um" = 0.9926
-"aperture_4.39um_model" = 0.9877
-"aperture_6.00um" = 0.9849
-"aperture_6.00um_model" = 0.9732
-"aperture_9.00um" = 0.9678
-"aperture_9.00um_model" = 0.963
-max_aperture = 0.0286
-max_relative = 0.0077
-visual_datasheet = 4.0
-visual_engine = 3.9693
-
-[[check]]
-check = "negative_granularity"
-subject = "fujicolor-c200"
-title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 fujicolor-c200-af30249e 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9895
-"aperture_1.53um_model" = 0.9985
-"aperture_14.06um" = 0.9284
-"aperture_14.06um_model" = 0.9299
-"aperture_23.44um" = 0.7784
-"aperture_23.44um_model" = 0.7817
-"aperture_3.09um" = 0.9716
-"aperture_3.09um_model" = 0.9936
-"aperture_4.39um" = 0.9927
-"aperture_4.39um_model" = 0.9877
-"aperture_6.00um" = 0.9851
-"aperture_6.00um_model" = 0.9732
-"aperture_9.00um" = 0.9679
-"aperture_9.00um_model" = 0.963
-max_aperture = 0.0284
-max_relative = 0.0078
-visual_datasheet = 4.0
-visual_engine = 3.9686
-
-[[check]]
-check = "negative_granularity"
-subject = "fujicolor-superia-xtra-400"
-title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 fujicolor-superia-xtra-400-af3207u 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9876
-"aperture_1.53um_model" = 0.9986
-"aperture_14.06um" = 0.9282
-"aperture_14.06um_model" = 0.931
-"aperture_23.44um" = 0.7795
-"aperture_23.44um_model" = 0.7828
-"aperture_3.09um" = 0.9728
-"aperture_3.09um_model" = 0.994
-"aperture_4.39um" = 0.9939
-"aperture_4.39um_model" = 0.9884
-"aperture_6.00um" = 0.9868
-"aperture_6.00um_model" = 0.9745
-"aperture_9.00um" = 0.9698
-"aperture_9.00um_model" = 0.9642
-max_aperture = 0.0272
-max_relative = 0.0089
-visual_datasheet = 4.0
-visual_engine = 3.9642
-
-[[check]]
-check = "negative_granularity"
-subject = "fujicolor-pro-160c"
-title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 fujicolor-pro-160c-af3175e 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9821
-"aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.926
-"aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.777
-"aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9701
-"aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9917
-"aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9828
-"aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9656
-"aperture_9.00um_model" = 0.9605
-max_aperture = 0.0299
-max_relative = 0.0063
-visual_datasheet = 3.0
-visual_engine = 2.9811
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-vision3-200t"
-title = "负片的颗粒度：引擎的 Status M σ（×1000，折回 48 μm 孔径）对手册 kodak-vision3-200t-5213（绿层净密度 [0.5, 1.0, 1.5] 处的灰）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9943
-"aperture_1.53um_model" = 0.9983
-"aperture_14.06um" = 0.9319
-"aperture_14.06um_model" = 0.9288
-"aperture_23.44um" = 0.7859
-"aperture_23.44um_model" = 0.7807
-"aperture_3.09um" = 0.9824
-"aperture_3.09um_model" = 0.9932
-"aperture_4.39um" = 0.9916
-"aperture_4.39um_model" = 0.9869
-"aperture_6.00um" = 0.9801
-"aperture_6.00um_model" = 0.9718
-"aperture_9.00um" = 0.9694
-"aperture_9.00um_model" = 0.9617
-"blue_0.5_datasheet" = 15.6642
-"blue_0.5_engine" = 15.801
-"blue_1.5_datasheet" = 15.7095
-"blue_1.5_engine" = 15.7159
-blue_1_datasheet = 15.1995
-blue_1_engine = 15.1948
-"green_0.5_datasheet" = 7.7024
-"green_0.5_engine" = 7.6883
-"green_1.5_datasheet" = 6.3864
-"green_1.5_engine" = 6.3251
-green_1_datasheet = 6.3784
-green_1_engine = 6.3698
-max_aperture = 0.0199
-max_relative = 0.0096
-"red_0.5_datasheet" = 6.5236
-"red_0.5_engine" = 6.5316
-"red_1.5_datasheet" = 5.3316
-"red_1.5_engine" = 5.3031
-red_1_datasheet = 5.1021
-red_1_engine = 5.0921
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-vision3-250d"
-title = "负片的颗粒度：引擎的 Status M σ（×1000，折回 48 μm 孔径）对手册 kodak-vision3-250d-5207（绿层净密度 [0.5, 1.0, 1.5] 处的灰）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9926
-"aperture_1.53um_model" = 0.9985
-"aperture_14.06um" = 0.9303
-"aperture_14.06um_model" = 0.9299
-"aperture_23.44um" = 0.7851
-"aperture_23.44um_model" = 0.7817
-"aperture_3.09um" = 0.9808
-"aperture_3.09um_model" = 0.9936
-"aperture_4.39um" = 0.9901
-"aperture_4.39um_model" = 0.9877
-"aperture_6.00um" = 0.9795
-"aperture_6.00um_model" = 0.9732
-"aperture_9.00um" = 0.9687
-"aperture_9.00um_model" = 0.963
-"blue_0.5_datasheet" = 13.201
-"blue_0.5_engine" = 13.2778
-"blue_1.5_datasheet" = 12.2358
-"blue_1.5_engine" = 12.2511
-blue_1_datasheet = 13.1176
-blue_1_engine = 13.1053
-"green_0.5_datasheet" = 7.959
-"green_0.5_engine" = 7.9143
-"green_1.5_datasheet" = 6.8897
-"green_1.5_engine" = 6.8448
-green_1_datasheet = 6.3096
-green_1_engine = 6.2721
-max_aperture = 0.0205
-max_relative = 0.0065
-"red_0.5_datasheet" = 7.6563
-"red_0.5_engine" = 7.647
-"red_1.5_datasheet" = 5.0725
-"red_1.5_engine" = 5.0502
-red_1_datasheet = 5.6625
-red_1_engine = 5.6409
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-vision3-500t"
-title = "负片的颗粒度：引擎的 Status M σ（×1000，折回 48 μm 孔径）对手册 kodak-vision3-500t-5219（绿层净密度 [0.5, 1.0, 1.5] 处的灰）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9977
-"aperture_1.53um_model" = 0.9986
-"aperture_14.06um" = 0.9347
-"aperture_14.06um_model" = 0.9321
-"aperture_23.44um" = 0.7895
-"aperture_23.44um_model" = 0.784
-"aperture_3.09um" = 0.9841
-"aperture_3.09um_model" = 0.9943
-"aperture_4.39um" = 0.9937
-"aperture_4.39um_model" = 0.989
-"aperture_6.00um" = 0.9831
-"aperture_6.00um_model" = 0.9757
-"aperture_9.00um" = 0.974
-"aperture_9.00um_model" = 0.9654
-"blue_0.5_datasheet" = 25.2286
-"blue_0.5_engine" = 25.3001
-"blue_1.5_datasheet" = 19.9363
-"blue_1.5_engine" = 19.9212
-blue_1_datasheet = 19.136
-blue_1_engine = 19.127
-"green_0.5_datasheet" = 9.4934
-"green_0.5_engine" = 9.4691
-"green_1.5_datasheet" = 8.2318
-"green_1.5_engine" = 8.1516
-green_1_datasheet = 7.0968
-green_1_engine = 7.0773
-max_aperture = 0.0169
-max_relative = 0.0097
-"red_0.5_datasheet" = 7.4079
-"red_0.5_engine" = 7.4319
-"red_1.5_datasheet" = 5.984
-"red_1.5_engine" = 5.9689
-red_1_datasheet = 6.015
-red_1_engine = 6.024
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-vision3-50d"
-title = "负片的颗粒度：引擎的 Status M σ（×1000，折回 48 μm 孔径）对手册 kodak-vision3-50d-5203（绿层净密度 [0.5, 1.0, 1.5] 处的灰）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9957
-"aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9319
-"aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7854
-"aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9825
-"aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9913
-"aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9788
-"aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9685
-"aperture_9.00um_model" = 0.9605
-"blue_0.5_datasheet" = 10.2878
-"blue_0.5_engine" = 10.2575
-"blue_1.5_datasheet" = 8.226
-"blue_1.5_engine" = 8.2127
-blue_1_datasheet = 8.4252
-blue_1_engine = 8.4762
-"green_0.5_datasheet" = 4.8824
-"green_0.5_engine" = 4.8634
-"green_1.5_datasheet" = 4.8376
-"green_1.5_engine" = 4.8092
-green_1_datasheet = 4.4042
-green_1_engine = 4.4045
-max_aperture = 0.0212
-max_relative = 0.0065
-"red_0.5_datasheet" = 4.7151
-"red_0.5_engine" = 4.6997
-"red_1.5_datasheet" = 3.8512
-"red_1.5_engine" = 3.8571
-red_1_datasheet = 4.7998
-red_1_engine = 4.7685
-
-[[check]]
-check = "negative_granularity"
-subject = "fujichrome-velvia-50"
-title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.000 处的灰）对手册 fujichrome-velvia-50-af30221e2 的单个 RMS（Siedentopf 平方根模型，D-39）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9782
-"aperture_1.53um_model" = 0.9983
-"aperture_14.06um" = 0.9249
-"aperture_14.06um_model" = 0.9283
-"aperture_23.44um" = 0.7776
-"aperture_23.44um_model" = 0.7801
-"aperture_3.09um" = 0.9689
-"aperture_3.09um_model" = 0.9929
-"aperture_4.39um" = 0.9917
-"aperture_4.39um_model" = 0.9864
-"aperture_6.00um" = 0.9806
-"aperture_6.00um_model" = 0.971
-"aperture_9.00um" = 0.9667
-"aperture_9.00um_model" = 0.9611
-max_aperture = 0.0311
-max_relative = 0.0074
-visual_datasheet = 9.0
-visual_engine = 8.9331
-
-[[check]]
-check = "negative_granularity"
-subject = "fujichrome-provia-100f"
-title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.000 处的灰）对手册 fujichrome-provia-100f-af3036e 的单个 RMS（Siedentopf 平方根模型，D-39）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9774
-"aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9246
-"aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7773
-"aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.969
-"aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9915
-"aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9806
-"aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9661
-"aperture_9.00um_model" = 0.9605
-max_aperture = 0.031
-max_relative = 0.007
-visual_datasheet = 8.0
-visual_engine = 7.9442
-
-[[check]]
-check = "negative_granularity"
-subject = "fujichrome-astia-100f"
-title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.866 处的灰）对手册 fujichrome-astia-100f-af3149e 的单个 RMS（Siedentopf 平方根模型，D-39）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9778
-"aperture_1.53um_model" = 0.998
-"aperture_14.06um" = 0.9246
-"aperture_14.06um_model" = 0.9269
-"aperture_23.44um" = 0.7762
-"aperture_23.44um_model" = 0.7787
-"aperture_3.09um" = 0.9685
-"aperture_3.09um_model" = 0.992
-"aperture_4.39um" = 0.9906
-"aperture_4.39um_model" = 0.985
-"aperture_6.00um" = 0.9806
-"aperture_6.00um_model" = 0.9685
-"aperture_9.00um" = 0.961
-"aperture_9.00um_model" = 0.9592
-max_aperture = 0.0315
-max_relative = 0.0059
-visual_datasheet = 7.0
-visual_engine = 6.959
-
-[[check]]
-check = "negative_granularity"
-subject = "fujichrome-velvia-100"
-title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.866 处的灰）对手册 fujichrome-velvia-100-af3202e 的单个 RMS（Siedentopf 平方根模型，D-39）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9783
-"aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9248
-"aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.777
-"aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9696
-"aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9915
-"aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9822
-"aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9657
-"aperture_9.00um_model" = 0.9605
-max_aperture = 0.0304
-max_relative = 0.0069
-visual_datasheet = 8.0
-visual_engine = 7.9445
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-ektachrome-e100"
-title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.843 处的灰）对手册 kodak-ektachrome-e100-e4000 的单个 RMS（Siedentopf 平方根模型，D-39）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9788
-"aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9249
-"aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7769
-"aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9694
-"aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9914
-"aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9819
-"aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9656
-"aperture_9.00um_model" = 0.9605
-max_aperture = 0.0306
-max_relative = 0.0071
-visual_datasheet = 8.0
-visual_engine = 7.9433
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-ektachrome-e100vs"
-title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.830 处的灰）对手册 kodak-ektachrome-e100vs-e163 的单个 RMS（Siedentopf 平方根模型，D-39）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9797
-"aperture_1.53um_model" = 0.9985
-"aperture_14.06um" = 0.9257
-"aperture_14.06um_model" = 0.9299
-"aperture_23.44um" = 0.7788
-"aperture_23.44um_model" = 0.7817
-"aperture_3.09um" = 0.9714
-"aperture_3.09um_model" = 0.9936
-"aperture_4.39um" = 0.9933
-"aperture_4.39um_model" = 0.9877
-"aperture_6.00um" = 0.985
-"aperture_6.00um_model" = 0.9732
-"aperture_9.00um" = 0.9689
-"aperture_9.00um_model" = 0.963
-max_aperture = 0.0286
-max_relative = 0.0088
-visual_datasheet = 11.0
-visual_engine = 10.9027
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-kodachrome-64"
-title = "反转片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 0.810 处的灰）对手册 kodak-kodachrome-64-e88 的单个 RMS（Siedentopf 平方根模型，D-39）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9863
-"aperture_1.53um_model" = 0.9983
-"aperture_14.06um" = 0.9275
-"aperture_14.06um_model" = 0.9288
-"aperture_23.44um" = 0.7778
-"aperture_23.44um_model" = 0.7807
-"aperture_3.09um" = 0.9731
-"aperture_3.09um_model" = 0.9932
-"aperture_4.39um" = 0.9931
-"aperture_4.39um_model" = 0.9869
-"aperture_6.00um" = 0.9873
-"aperture_6.00um_model" = 0.9718
-"aperture_9.00um" = 0.967
-"aperture_9.00um_model" = 0.9617
-max_aperture = 0.0269
-max_relative = 0.0071
-visual_datasheet = 10.0
-visual_engine = 9.9288
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-tri-x-400"
-title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 kodak-tri-x-400-f4017 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9784
-"aperture_1.53um_model" = 0.9986
-"aperture_14.06um" = 0.9296
-"aperture_14.06um_model" = 0.931
-"aperture_23.44um" = 0.7881
-"aperture_23.44um_model" = 0.7828
-"aperture_3.09um" = 0.977
-"aperture_3.09um_model" = 0.994
-"aperture_4.39um" = 0.9985
-"aperture_4.39um_model" = 0.9884
-"aperture_6.00um" = 0.9734
-"aperture_6.00um_model" = 0.9745
-"aperture_9.00um" = 0.979
-"aperture_9.00um_model" = 0.9642
-max_aperture = 0.0266
-max_relative = 0.0026
-visual_datasheet = 17.0
-visual_engine = 16.9556
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-t-max-100"
-title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 kodak-t-max-100-f4016 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9787
-"aperture_1.53um_model" = 0.998
-"aperture_14.06um" = 0.9279
-"aperture_14.06um_model" = 0.9269
-"aperture_23.44um" = 0.7846
-"aperture_23.44um_model" = 0.7787
-"aperture_3.09um" = 0.9743
-"aperture_3.09um_model" = 0.992
-"aperture_4.39um" = 0.9956
-"aperture_4.39um_model" = 0.985
-"aperture_6.00um" = 0.9675
-"aperture_6.00um_model" = 0.9685
-"aperture_9.00um" = 0.9703
-"aperture_9.00um_model" = 0.9592
-max_aperture = 0.0325
-max_relative = 0.0041
-visual_datasheet = 8.0
-visual_engine = 7.9669
-
-[[check]]
-check = "negative_granularity"
-subject = "kodak-t-max-400"
-title = "负片的颗粒度：引擎的视觉密度 σ（×1000，折回 48 μm 孔径，视觉净密度 1.0 处的灰）对手册 kodak-t-max-400-f4043 的单个 RMS（按视觉密度理解是推断，D-35 补充）"
-passed = true
-limit = "折回 48 μm 孔径的最大相对差 ≤ 2%；真的用 48 μm 圆孔径量，对模型（6.5 μm/px 以下也对手册）≤ 5%"
-notes = ["aperture_*um：在那个像素尺度的渲染图上真的用 48 μm 圆孔径平均后量的 σ ÷ 手册（三个通道的均方根，净密度 1.0 的灰）；*_model 是“白噪声 ⊗ 高斯染料云 ⊗ 像素面积”在同一张网格上该有的比值（像素是面积平均，粗的尺度上本来就小于 1）。"]
-
-[check.measured]
-"aperture_1.53um" = 0.9786
-"aperture_1.53um_model" = 0.9982
-"aperture_14.06um" = 0.9283
-"aperture_14.06um_model" = 0.9278
-"aperture_23.44um" = 0.7854
-"aperture_23.44um_model" = 0.7796
-"aperture_3.09um" = 0.9751
-"aperture_3.09um_model" = 0.9926
-"aperture_4.39um" = 0.9964
-"aperture_4.39um_model" = 0.986
-"aperture_6.00um" = 0.9691
-"aperture_6.00um_model" = 0.9702
-"aperture_9.00um" = 0.9748
-"aperture_9.00um_model" = 0.9605
-max_aperture = 0.0309
-max_relative = 0.0041
-visual_datasheet = 10.0
-visual_engine = 9.9591
+black_std_lstar = 0.0
+hdr_exact = 1.0
+high_85_std_lstar = 0.3584
+mid_18pct_mean_shift = 0.0277
+mid_18pct_std_lstar = 1.5171
+mid_50_std_lstar = 1.5062
+mono_exact = 1.0
+r1_high_85 = 0.4637
+r1_mid_50 = 0.5636
+r1_shadow_20 = 0.6839
+shadow_20_std_lstar = 2.3808
+ux06_max_rel_diff = 0.0343
+white_std_lstar = 0.0
 
 [[check]]
 check = "cross_brand_granularity"
@@ -8469,7 +7896,7 @@ subject = "all-color-negatives"
 title = "跨品牌颗粒锚点一致性：16 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）"
 passed = true
 limit = "同速跨品牌比值 ∈ [0.65, 1.45] 且各系列随标称感光度单调递增"
-notes = ["维持 template_pgi = 34.0 经验锚点（无官方双标文献桥，D-35 补充 / 方案 3B）；经第 1 批富士视觉密度换算与 Phase 2 色罩抵消后，同速跨品牌比值收口至摄影常识区间。"]
+notes = ["维持 v4 胶片包 template_pgi = 34.0 元数据锚点防回归（实际渲染自 D-50 起已改为成片域统一双尺度结构颗粒）。"]
 
 [check.measured]
 ratio_portra160_over_pro160s = 0.7933

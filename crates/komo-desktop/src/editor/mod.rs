@@ -42,11 +42,12 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use komo_core::composition::{AspectPreset, Composition};
 use komo_core::edit::{
-    self, BorderStyle, DateStamp, DateStampMode, EditState, FileError, PaperBorderTone, Vignette,
+    self, BorderStyle, DateStamp, DateStampMode, EditState, FileError, Grain, GrainRoughness,
+    GrainSize, PaperBorderTone, Vignette,
 };
 use komo_core::export_encode::ExportSpace;
 use komo_core::film::{
-    BwFilter, DirectScanProfile, FilmLibrary, Frame, PrintSurface, StockKind, is_direct_scan_id,
+    BwFilter, DirectScanProfile, FilmLibrary, PrintSurface, StockKind, is_direct_scan_id,
 };
 use komo_core::schedule::{Phase, RequestClock};
 use rust_i18n::t;
@@ -197,7 +198,6 @@ enum Param {
     /// 入片前色调（第 27.1 节）：偏绿—偏品，黑白负片隐藏。
     Tint,
     Halation,
-    Grain,
     /// 「影调与色彩」节（第 27.2、27.3 节）：反差、色彩、色彩深度黑白负片隐藏，高光、阴影各模式都有。
     Contrast,
     Highlights,
@@ -216,12 +216,11 @@ enum Param {
 
 impl Param {
     /// 按面板从上到下的顺序。
-    const ALL: [Self; 16] = [
+    const ALL: [Self; 15] = [
         Self::NegativeExposure,
         Self::Temperature,
         Self::Tint,
         Self::Halation,
-        Self::Grain,
         Self::Contrast,
         Self::Highlights,
         Self::Shadows,
@@ -240,7 +239,6 @@ impl Param {
             Self::NegativeExposure => param::NEGATIVE_EXPOSURE,
             Self::Temperature | Self::Tint => param::WB,
             Self::Halation => param::HALATION,
-            Self::Grain => param::GRAIN,
             Self::Contrast | Self::Highlights | Self::Shadows | Self::Saturation => param::TONE,
             Self::ColorDepth => param::COLOR_DEPTH,
             Self::PrintExposure => param::PRINT_EXPOSURE,
@@ -257,7 +255,6 @@ impl Param {
             Self::Temperature => t!("inspector.temperature"),
             Self::Tint => t!("inspector.tint"),
             Self::Halation => t!("inspector.halation"),
-            Self::Grain => t!("inspector.grain"),
             Self::Contrast => t!("inspector.contrast"),
             Self::Highlights => t!("inspector.highlights"),
             Self::Shadows => t!("inspector.shadows"),
@@ -280,7 +277,6 @@ impl Param {
             Self::Temperature => t!("inspector.temperature_full"),
             Self::Tint => t!("inspector.tint_full"),
             Self::Halation => t!("inspector.halation_strength"),
-            Self::Grain => t!("inspector.grain_strength"),
             Self::Contrast => t!("inspector.contrast_full"),
             Self::Highlights => t!("inspector.highlights_full"),
             Self::Shadows => t!("inspector.shadows_full"),
@@ -364,7 +360,6 @@ impl Param {
                 ),
             ),
             Self::ColorDepth => (t!("inspector.color_depth_tooltip"), None),
-            Self::Grain => (t!("inspector.reset_hint"), None),
             Self::BorderWidth => (
                 t!("inspector.border_width_tooltip"),
                 hints(t!("inspector.border_narrow"), t!("inspector.border_wide")),
@@ -384,7 +379,6 @@ impl Param {
             Self::Temperature => state.film.temperature,
             Self::Tint => state.film.tint,
             Self::Halation => state.film.halation,
-            Self::Grain => state.film.grain,
             Self::Contrast => state.tone.contrast,
             Self::Highlights => state.tone.highlights,
             Self::Shadows => state.tone.shadows,
@@ -405,7 +399,6 @@ impl Param {
             Self::Temperature => &mut state.film.temperature,
             Self::Tint => &mut state.film.tint,
             Self::Halation => &mut state.film.halation,
-            Self::Grain => &mut state.film.grain,
             Self::Contrast => &mut state.tone.contrast,
             Self::Highlights => &mut state.tone.highlights,
             Self::Shadows => &mut state.tone.shadows,
@@ -2547,9 +2540,8 @@ impl Editor {
         let s = doc.state();
         let def = edit::Film::default();
         s.vignette != Vignette::Off
-            || s.film.frame != def.frame
             || (s.film.halation - def.halation).abs() > 1e-6
-            || (s.film.grain - def.grain).abs() > 1e-6
+            || s.grain != Grain::default()
     }
 
     fn adjust_tab_modified(&self) -> bool {
@@ -2651,9 +2643,8 @@ impl Editor {
         };
         let mut state = doc.state().clone();
         let def = edit::Film::default();
-        state.film.frame = def.frame;
         state.film.halation = def.halation;
-        state.film.grain = def.grain;
+        state.grain = Grain::default();
         state.vignette = Vignette::Off;
         self.show_values(&state, window, cx);
         self.commit(state, window, cx);
@@ -2843,14 +2834,33 @@ impl Editor {
         self.commit(state, window, cx);
     }
 
-    /// 换画幅：记一步（胶片模型规格第 19.1 节，SIM-03）。
-    fn on_frame(&mut self, frame: Frame, window: &mut Window, cx: &mut Context<Self>) {
+    /// 换颗粒粗糙度档位：记一步（D-50，胶片模型规格第 19.4 节）。
+    fn on_grain_roughness(
+        &mut self,
+        roughness: GrainRoughness,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(document) = &self.document else {
             return;
         };
-        let mut state = document.state().clone();
-        state.film.frame = frame;
-        self.commit(state, window, cx);
+        if document.state().grain.roughness != roughness {
+            let mut state = document.state().clone();
+            state.grain.roughness = roughness;
+            self.commit(state, window, cx);
+        }
+    }
+
+    /// 换颗粒尺寸档位：记一步（D-50，胶片模型规格第 19.4 节）。
+    fn on_grain_size(&mut self, size: GrainSize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = &self.document else {
+            return;
+        };
+        if document.state().grain.size != size {
+            let mut state = document.state().clone();
+            state.grain.size = size;
+            self.commit(state, window, cx);
+        }
     }
 
     /// 换实体相纸表面质感：记一步（胶片模型规格第 25.2 节，补充 D-28）。
@@ -5406,7 +5416,7 @@ impl Editor {
                             .child(self.control(Param::ColorDepth).clone())
                     });
 
-                // 3. 胶片质感（画幅、光晕、颗粒、暗角，直接常驻展开）
+                // 3. 胶片质感（光晕、双尺度颗粒、暗角，直接常驻展开）
                 let mut texture_section = PanelSection::new(t!("inspector.film_texture_section"))
                     .divided()
                     .compact();
@@ -5417,10 +5427,17 @@ impl Editor {
                         cx,
                     ));
                 }
+                let grain_enabled = self
+                    .document
+                    .as_ref()
+                    .map(|doc| doc.state().grain.is_enabled())
+                    .unwrap_or_else(|| Grain::default().is_enabled());
                 let texture_section = texture_section
-                    .child(self.render_frame_row(cx))
                     .child(self.control(Param::Halation).clone())
-                    .child(self.control(Param::Grain).clone())
+                    .child(self.render_grain_roughness_row(cx))
+                    .when(grain_enabled, |section| {
+                        section.child(self.render_grain_size_row(cx))
+                    })
                     .child(self.render_vignette_row(cx));
 
                 body = body
@@ -5924,32 +5941,73 @@ impl Editor {
             .into_any_element()
     }
 
-    /// “负片”节的画幅（胶片模型规格第 19.1 节）。
-    fn render_frame_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let frame = self
+    /// “胶片质感”节的双尺度颗粒粗糙度（D-50，胶片模型规格第 19.4 节）。
+    fn render_grain_roughness_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let roughness = self
             .document
             .as_ref()
-            .map(|document| document.state().film.frame)
+            .map(|doc| doc.state().grain.roughness)
             .unwrap_or_default();
-        let selected = Frame::ALL.iter().position(|f| *f == frame).unwrap_or(0);
-        let switch = Frame::ALL.iter().fold(
-            PillSwitch::new("frame", selected, t!("inspector.frame")),
-            |switch, frame| {
-                let (label, description) = frame_text(*frame);
-                switch.option(label, description)
-            },
-        );
+        let selected = GrainRoughness::ALL
+            .iter()
+            .position(|r| *r == roughness)
+            .unwrap_or(1);
+        let labels = [
+            t!("inspector.grain_off"),
+            t!("inspector.grain_weak"),
+            t!("inspector.grain_medium"),
+            t!("inspector.grain_strong"),
+        ];
+        let mut switch = PillSwitch::new("grain-roughness", selected, t!("inspector.grain"));
+        for label in &labels {
+            switch = switch.option(label.clone(), label.clone());
+        }
         self.render_switch_row(
             SwitchRow {
-                id: "frame-label",
-                label: t!("inspector.frame").into(),
-                tooltip: t!("inspector.frame_tooltip").into(),
-                value: format!("{} mm", frame.long_edge_mm()).into(),
-                modified: frame != Frame::default(),
+                id: "grain-roughness-label",
+                label: t!("inspector.grain").into(),
+                tooltip: t!("inspector.grain_tooltip").into(),
+                value: labels[selected].clone().into(),
+                modified: roughness != GrainRoughness::default(),
             },
             switch,
-            |editor, index, window, cx| editor.on_frame(Frame::ALL[index], window, cx),
-            |editor, window, cx| editor.on_frame(Frame::default(), window, cx),
+            |editor, index, window, cx| {
+                editor.on_grain_roughness(GrainRoughness::ALL[index], window, cx)
+            },
+            |editor, window, cx| editor.on_grain_roughness(GrainRoughness::default(), window, cx),
+            cx,
+        )
+    }
+
+    /// “胶片质感”节的双尺度颗粒尺寸（粗糙度选「关」时折叠隐藏，保留原选值）。
+    fn render_grain_size_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let size = self
+            .document
+            .as_ref()
+            .map(|doc| doc.state().grain.size)
+            .unwrap_or_default();
+        let selected = GrainSize::ALL.iter().position(|s| *s == size).unwrap_or(0);
+        let labels = [
+            t!("inspector.grain_size_small"),
+            t!("inspector.grain_size_medium"),
+            t!("inspector.grain_size_large"),
+        ];
+        let scales = ["1.0×", "1.4×", "1.9×"];
+        let mut switch = PillSwitch::new("grain-size", selected, t!("inspector.grain_size"));
+        for (label, scale) in labels.iter().zip(scales) {
+            switch = switch.option(label.clone(), format!("{} · {}", label, scale));
+        }
+        self.render_switch_row(
+            SwitchRow {
+                id: "grain-size-label",
+                label: t!("inspector.grain_size").into(),
+                tooltip: t!("inspector.grain_size_tooltip").into(),
+                value: labels[selected].clone().into(),
+                modified: size != GrainSize::default(),
+            },
+            switch,
+            |editor, index, window, cx| editor.on_grain_size(GrainSize::ALL[index], window, cx),
+            |editor, window, cx| editor.on_grain_size(GrainSize::default(), window, cx),
             cx,
         )
     }
@@ -7243,21 +7301,6 @@ struct SwitchRow {
     modified: bool,
 }
 
-/// 画幅在胶囊上的字和悬停说明。
-fn frame_text(frame: Frame) -> (SharedString, SharedString) {
-    match frame {
-        Frame::Super16 => ("S16".into(), t!("inspector.frame_super16").into()),
-        Frame::Half => (
-            t!("inspector.frame_half_label").into(),
-            t!("inspector.frame_half").into(),
-        ),
-        Frame::F135 => ("135".into(), t!("inspector.frame_135").into()),
-        Frame::F6x6 => ("645/66".into(), t!("inspector.frame_6x6").into()),
-        Frame::F6x7 => ("67".into(), t!("inspector.frame_6x7").into()),
-        Frame::F6x9 => ("69".into(), t!("inspector.frame_6x9").into()),
-    }
-}
-
 fn file_name(path: &std::path::Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -7268,8 +7311,10 @@ fn file_name(path: &std::path::Path) -> String {
 mod workspace_tests {
     use super::{InspectorTab, param};
     use komo_core::composition::{AspectPreset, Composition};
-    use komo_core::edit::{BorderStyle, EditState, PaperBorderTone};
-    use komo_core::film::{BwFilter, Frame, PrintSurface};
+    use komo_core::edit::{
+        BorderStyle, EditState, Grain, GrainRoughness, GrainSize, PaperBorderTone,
+    };
+    use komo_core::film::{BwFilter, PrintSurface};
     use komo_core::pipeline::Size;
 
     #[test]
@@ -7314,7 +7359,10 @@ mod workspace_tests {
         source.film.exposure = -0.5;
         source.film.base_exposure = 2.0;
         source.film.temperature = 18.0;
-        source.film.frame = Frame::F6x7;
+        source.grain = Grain {
+            roughness: GrainRoughness::Strong,
+            size: GrainSize::Large,
+        };
         source.film.bw_filter = BwFilter::Orange;
         source.tone.contrast = 20.0;
         source.print.exposure = 0.4;
@@ -7331,7 +7379,13 @@ mod workspace_tests {
         // 胶片风格、色温、影调、质感、印放与边框正常迁移
         assert_eq!(merged.film.stock, "kodak-gold-200");
         assert!((merged.film.temperature - 18.0).abs() < 1e-9);
-        assert_eq!(merged.film.frame, Frame::F6x7);
+        assert_eq!(
+            merged.grain,
+            Grain {
+                roughness: GrainRoughness::Strong,
+                size: GrainSize::Large,
+            }
+        );
         assert!((merged.tone.contrast - 20.0).abs() < 1e-9);
         assert!((merged.print.exposure - 0.4).abs() < 1e-9);
         assert_eq!(merged.print.surface, PrintSurface::Matte);
@@ -7339,6 +7393,7 @@ mod workspace_tests {
         assert_eq!(merged.border.paper_tone, PaperBorderTone::White);
         // 默认常量一致性校验
         assert_eq!(param::HALATION.default, 25.0);
-        assert_eq!(param::GRAIN.default, 1.0);
+        assert_eq!(Grain::default().roughness, GrainRoughness::Weak);
+        assert_eq!(Grain::default().size, GrainSize::Small);
     }
 }

@@ -169,7 +169,7 @@ fn flat_fields_are_unchanged_by_halation() {
             let base = FilmParams {
                 exposure,
                 halation: 0.0,
-                grain: 0.0,
+                grain: crate::film::Grain::off(),
                 ..FilmParams::default()
             };
             let off = reference::apply_image(&model, &base, size, &pixels);
@@ -215,7 +215,7 @@ fn glow(model: &FilmModel, halation: f64, ring: u32) -> f64 {
         .collect();
     let base = FilmParams {
         halation: 0.0,
-        grain: 0.0,
+        grain: crate::film::Grain::off(),
         ..FilmParams::default()
     };
     let off = reference::apply_image(model, &base, size, &pixels);
@@ -286,7 +286,7 @@ fn halation_strength_follows_backing() {
         .collect();
     let p = FilmParams {
         halation: 80.0,
-        grain: 0.0,
+        grain: crate::film::Grain::off(),
         ..FilmParams::default()
     };
     let base = FilmParams {

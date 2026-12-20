@@ -217,7 +217,7 @@ mod tests {
 
         let states = gallery.build_states(&EditState::default(), &library, false);
         assert_eq!(states.len(), 36);
-        assert!(states.iter().all(|s| s.film.grain == 0.0));
+        assert!(states.iter().all(|s| !s.grain.is_enabled()));
         let ektar_idx = gallery.negative_groups[1]
             .1
             .iter()

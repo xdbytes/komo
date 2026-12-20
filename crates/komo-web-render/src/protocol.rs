@@ -9,8 +9,8 @@ use std::path::Path;
 use komo_core::border;
 use komo_core::composition::{AspectPreset, Composition, CropHandle};
 use komo_core::edit::{
-    self, BORDER_WIDTH, COLOR_DEPTH, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, GRAIN,
-    HALATION, NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, STRAIGHTEN, TONE, WB,
+    self, BORDER_WIDTH, COLOR_DEPTH, EditState, FILTER, FORMAT_VERSION, FileError, GRADE, HALATION,
+    NEGATIVE_EXPOSURE, PRINT_EXPOSURE, ParamSpec, STRAIGHTEN, TONE, WB,
 };
 use komo_core::film::{DirectScanProfile, FilmLibrary, StockKind};
 use komo_core::histogram::HistogramData;
@@ -97,7 +97,7 @@ pub fn sniff_dng_header(bytes: &[u8]) -> bool {
         .any(|entry| u16_of([entry[0], entry[1]]) == DNG_VERSION_TAG)
 }
 
-/// 全部数值参数元规格集合（直接来源于 `komo_core::edit::param`，单一真相源；编辑状态第 13 版，D-43、D-46）。
+/// 全部数值参数元规格集合（直接来源于 `komo_core::edit::param`，单一真相源；编辑状态第 16 版，D-43、D-46、D-50）。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParamSpecsDto {
@@ -105,7 +105,6 @@ pub struct ParamSpecsDto {
     /// 色温、色调。
     pub wb: ParamSpec,
     pub halation: ParamSpec,
-    pub grain: ParamSpec,
     /// 反差、高光、阴影、色彩。
     pub tone: ParamSpec,
     pub color_depth: ParamSpec,
@@ -122,7 +121,6 @@ impl ParamSpecsDto {
             negative_exposure: NEGATIVE_EXPOSURE,
             wb: WB,
             halation: HALATION,
-            grain: GRAIN,
             tone: TONE,
             color_depth: COLOR_DEPTH,
             print_exposure: PRINT_EXPOSURE,

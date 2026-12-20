@@ -1160,7 +1160,7 @@ fn yuv_frame_scheduler_supports_preview_cache_original_crop_and_tiled_export() {
 
     let mut state = EditState::default();
     state.film.halation = 25.0;
-    state.film.grain = 1.0;
+    state.grain = crate::film::Grain::default();
     state.date_stamp.mode = DateStampMode::Date;
     let clock = RequestClock::new();
 

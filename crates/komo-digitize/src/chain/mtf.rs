@@ -16,7 +16,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use komo_core::film::reference::{curve_lookup, trace_negative_image};
-use komo_core::film::{FilmModel, FilmParams, Frame, spatial};
+use komo_core::film::{FilmModel, FilmParams, Grain, spatial};
 use komo_core::pipeline::Size;
 
 use super::{Outcome, Pair, measured};
@@ -165,14 +165,14 @@ fn amplitude(samples: &[(f64, f64)]) -> f64 {
 /// 不加光晕和颗粒。
 pub fn engine_mtf(model: &FilmModel, width: u32, f: f64) -> [f64; 3] {
     let size = Size::new(width, 1);
-    let px_mm = spatial::pixel_um(size, Frame::F135) / 1000.0;
+    let px_mm = spatial::pixel_um(size) / 1000.0;
     let phase = |x: u32| 2.0 * PI * f * (f64::from(x) + 0.5) * px_mm;
     let pixels: Vec<[f64; 3]> = (0..width)
         .map(|x| [0.18 * 10f64.powf(AMPLITUDE * phase(x).sin()); 3])
         .collect();
     let params = FilmParams {
         halation: 0.0,
-        grain: 0.0,
+        grain: Grain::off(),
         ..FilmParams::default()
     };
     let trace = trace_negative_image(model, &params, size, &pixels);

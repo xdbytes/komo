@@ -15,7 +15,10 @@ use crate::film::gpu::{
 };
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spatial;
-use crate::film::{FilmLibrary, FilmModel, Frame, NEGATIVE_FORMAT, NegativeStage, PrintStage};
+use crate::film::{
+    FilmLibrary, FilmModel, Grain, GrainRoughness, GrainSize, NEGATIVE_FORMAT, NegativeStage,
+    PrintStage,
+};
 use crate::pipeline::{Gpu, Size};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
 
@@ -157,13 +160,12 @@ pub fn handles(gpu: &TestGpu) -> Gpu<'_> {
 /// 参考的参数换成编辑状态（GPU 恒按 DIR 1.0 跑，无 DIR 对照的开关 `no_dir` 只有参考有，D-43）。
 pub fn state(params: &FilmParams) -> EditState {
     EditState {
+        grain: params.grain,
         film: Film {
             exposure: params.exposure,
             temperature: params.temperature,
             tint: params.tint,
             halation: params.halation,
-            grain: params.grain,
-            frame: params.frame,
             bw_filter: params.bw_filter,
             ..Film::default()
         },
@@ -709,30 +711,15 @@ pub fn magnified_library(magnify: f64) -> (Arc<FilmLibrary>, Arc<FilmModel>) {
     )
 }
 
-/// M4 空间效果（乳剂散射、大半径光晕）、DIR 耦合剂与物理颗粒逐级对比 f64 参考。放大 1、8、22 倍：DIR 走
-/// 直接卷积、2 格、7 格的低分辨率格子，颗粒核半宽 1、2、5。
+/// M4 空间效果（乳剂散射、大半径光晕）与 DIR 耦合剂逐级对比 f64 参考（固定 135 全画幅 36.0 mm，D-50）。
 #[test]
-fn spatial_dir_grain_stages_match_reference() {
+fn spatial_dir_stages_match_reference() {
     let gpu = gpu_or_skip!();
-    for (magnify, frame, step, radius) in [
-        (1.0, Frame::F135, 1, 1),
-        (1.0, Frame::F6x7, 1, 1),
-        (8.0, Frame::F135, 2, 2),
-        (22.0, Frame::F135, 7, 4),
-        (22.0, Frame::F6x9, 3, 2),
-        (1.0, Frame::Super16, 1, 1),
-        (12.0, Frame::Super16, 8, 6),
-    ] {
+    for (magnify, step) in [(1.0, 1), (8.0, 2), (22.0, 7)] {
         let (library, model) = magnified_library(magnify);
-        let px_um = spatial::pixel_um(Size::new(640, 400), frame);
+        let px_um = spatial::pixel_um(Size::new(640, 400));
         let blur = spatial::DirBlur::new(model.spatial.dir_sigma_um.map(|s| s / px_um));
-        let g = &model.granularity;
-        let kernel = spatial::grain_kernel(g.aperture_um, g.cloud_diameter_um, px_um);
-        assert_eq!(
-            (blur.step, kernel.radius),
-            (step, radius),
-            "{magnify} {frame:?}"
-        );
+        assert_eq!(blur.step, step, "{magnify}");
         let mut negative = NegativeStage::new(&gpu.device, library.clone());
         let mut print = PrintStage::new(&gpu.device, library);
         negative.load(&gpu.device, crate::film::DEFAULT_NEGATIVE);
@@ -746,8 +733,7 @@ fn spatial_dir_grain_stages_match_reference() {
             gpu,
             &mut negative,
             &mut print,
-            frame,
-            &format!("放大 {magnify} 倍，{}", frame.id()),
+            &format!("放大 {magnify} 倍"),
         );
     }
 }
@@ -756,7 +742,6 @@ fn check_spatial_stages(
     gpu: &TestGpu,
     negative: &mut NegativeStage,
     print: &mut PrintStage,
-    frame: Frame,
     case: &str,
 ) {
     // 构造含高光亮块（触发光晕）、锐利高反差边界（触发散射与 DIR）、饱和色块与均匀中灰块的 2D 图。
@@ -791,8 +776,7 @@ fn check_spatial_stages(
     let params = FilmParams {
         exposure: 0.3,
         halation: 37.5,
-        grain: 1.0,
-        frame,
+        grain: Grain::default(),
         print_exposure: -0.2,
         filters: [5.0, -8.0, 12.0],
         ..FilmParams::default()
@@ -843,133 +827,11 @@ fn check_spatial_stages(
         5e-5,
     );
     check_buf(
-        "N3 最终染料量 c′（含 DIR + 颗粒）",
+        "N3 最终染料量 c（含 DIR，不含成片域颗粒）",
         &gpu.read_rgba32f(&c_tex),
         &expected.c_out,
         2e-4,
     );
-}
-
-/// 规格 19.4：物理颗粒纯整数哈希 PRNG 在 GPU 与 f64 参考之间逐位相同（0 不一致）。
-#[test]
-fn grain_prng_is_bit_exact() {
-    let gpu = gpu_or_skip!();
-    let size = Size::new(256, 256);
-    let input = LinearImage::from_f32(size, vec![[0.18; 3]; size.pixels() as usize]);
-    let (mut negative, mut print) = default_stages(gpu);
-    let _ = run_stages(
-        gpu,
-        &mut negative,
-        &mut print,
-        &EditState::default(),
-        &input,
-    );
-
-    let source = format!(
-        "{NEGATIVE_SHADER_SOURCE}\n{}",
-        include_str!("../probe_negative.wgsl")
-    );
-    let module = gpu
-        .device
-        .create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("film-grain-probe"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
-    let layout = gpu
-        .device
-        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("film-grain-probe"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 5,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 10,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-            ],
-        });
-    let pipeline_layout = gpu
-        .device
-        .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("film-grain-probe"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-    let pipeline = gpu
-        .device
-        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("probe_grain_sums"),
-            layout: Some(&pipeline_layout),
-            module: &module,
-            entry_point: Some("probe_grain_sums"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
-    let probe = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("grain-probe"),
-        size: size.pixels() * 16,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-        mapped_at_creation: false,
-    });
-    let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("film-grain-probe"),
-        layout: &layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 5,
-                resource: negative.params_buffer().as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 10,
-                resource: probe.as_entire_binding(),
-            },
-        ],
-    });
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    {
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-        pass.set_pipeline(&pipeline);
-        pass.set_bind_group(0, &bg, &[]);
-        pass.dispatch_workgroups(
-            size.width.div_ceil(WORKGROUP_SIZE),
-            size.height.div_ceil(WORKGROUP_SIZE),
-            1,
-        );
-    }
-    gpu.submit_and_wait(encoder);
-    let actual = gpu.read_vec4_u32(&probe);
-    let mut mismatches = 0usize;
-    for y in 0..size.height {
-        for x in 0..size.width {
-            let [a, b, c] = spatial::grain_sums(x, y);
-            let expected = [a, b, c, 0];
-            if actual[(y * size.width + x) as usize] != expected {
-                mismatches += 1;
-            }
-        }
-    }
-    eprintln!(
-        "颗粒 PRNG 纯整数哈希（{}）：{} 个采样中不一致 {mismatches} 个，要求 0",
-        gpu.info.name,
-        size.pixels() * 3
-    );
-    assert_eq!(mismatches, 0);
 }
 
 /// 规格 19.3：大面积均匀灰阶上，无论 DIR 强度倍率取 0、1 还是 2，负片染料量严格不变。
@@ -1008,8 +870,10 @@ fn output_matches_reference_in_codes() {
             temperature: 60.0,
             tint: -25.0,
             halation: 37.5,
-            grain: 1.2,
-            frame: Frame::F6x6,
+            grain: Grain {
+                roughness: GrainRoughness::Medium,
+                size: GrainSize::Medium,
+            },
             print_exposure: -1.3,
             filters: [30.0, -45.0, 120.0],
             ..FilmParams::default()
@@ -1019,8 +883,7 @@ fn output_matches_reference_in_codes() {
             temperature: -150.0,
             tint: 120.0,
             halation: 0.0,
-            grain: 0.0,
-            frame: Frame::F135,
+            grain: Grain::off(),
             print_exposure: 2.0,
             filters: [-200.0, 200.0, 0.0],
             ..FilmParams::default()
@@ -1136,8 +999,8 @@ fn reversal_stages_and_spatial_match_reference() {
         "反转片模式下改动 EditState.print 不应影响任何像素"
     );
 
-    // 2. 含空间散射、光晕、DIR（dir_sign=+1，覆盖直接卷积和 7 格低分辨率格子）与颗粒的整图对比。
-    for (magnify, frame) in [(1.0, Frame::F135), (14.0, Frame::F135)] {
+    // 2. 含空间散射、光晕、DIR（dir_sign=+1，覆盖直接卷积和 7 格低分辨率格子）与成片域颗粒的整图对比。
+    for magnify in [1.0, 14.0] {
         let mut rev_mag = data::synthetic_reversal().clone();
         let sp = rev_mag.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
@@ -1179,8 +1042,7 @@ fn reversal_stages_and_spatial_match_reference() {
         let full_params = FilmParams {
             exposure: 0.2,
             halation: 37.5,
-            grain: 1.0,
-            frame,
+            grain: Grain::default(),
             ..Default::default()
         };
         let mut full_st = state(&full_params);
@@ -1332,7 +1194,7 @@ fn direct_neg_scan_matches_reference_at_every_stage() {
     let full_params = FilmParams {
         exposure: 0.25,
         halation: 25.0,
-        grain: 1.0,
+        grain: Grain::default(),
         print_exposure: -0.2,
         filters: [5.0, -4.0, 3.0],
         ..Default::default()
@@ -1436,7 +1298,7 @@ fn donor_layer_and_dir_release_match_reference() {
     let full_params = FilmParams {
         exposure: 0.2,
         halation: 32.5,
-        grain: 1.0,
+        grain: Grain::default(),
         ..Default::default()
     };
     let mut st = state(&full_params);
@@ -1677,7 +1539,7 @@ fn basic_adjustments_match_reference_on_all_paths() {
         temperature: -70.0,
         tint: 35.0,
         halation: 80.0,
-        grain: 1.0,
+        grain: Grain::default(),
         print_exposure: -0.4,
         filters: [8.0, -6.0, 12.0],
         contrast: 45.0,
@@ -1965,19 +1827,15 @@ fn frame_seed_grain_decorrelates_and_respects_pipeline_cache() {
     let lib = library();
     let size = Size::new(64, 48);
 
-    // 1. CPU 参考跨帧去相关校验（frame_seed=0 vs 1 vs 2）。
+    // 1. CPU 参考跨帧去相关校验（frame_seed=0 vs 1 vs 2，D-50 成片域哈希）。
     let mut sum_ab = 0.0f64;
     let mut sum_a2 = 0.0f64;
     let mut sum_b2 = 0.0f64;
     for y in 0..size.height {
         for x in 0..size.width {
-            assert_eq!(
-                spatial::grain_sums(x, y),
-                spatial::grain_sums_for_frame(x, y, 0)
-            );
-            let z1 = spatial::grain_z_for_frame(x, y, 1);
-            let z2 = spatial::grain_z_for_frame(x, y, 2);
-            for k in 0..3 {
+            let z1 = crate::film::grain::hash_z4(x, y, 0, 1);
+            let z2 = crate::film::grain::hash_z4(x, y, 0, 2);
+            for k in 0..4 {
                 sum_ab += z1[k] * z2[k];
                 sum_a2 += z1[k] * z1[k];
                 sum_b2 += z2[k] * z2[k];
@@ -1987,7 +1845,7 @@ fn frame_seed_grain_decorrelates_and_respects_pipeline_cache() {
     let corr = (sum_ab / (sum_a2 * sum_b2).sqrt()).abs();
     assert!(corr < 0.05, "相邻帧颗粒相关性过高：{corr}");
 
-    // 2. GPU 负片输出：seed=0 与默认一致，seed=1 与 seed=2 明显不同，且同帧调印放命中缓存。
+    // 2. GPU 输出：seed=0 与默认一致，seed=1 与 seed=2 明显不同，且同帧调印放命中负片缓存。
     let input = LinearImage::from_f32(size, vec![[0.18, 0.18, 0.18]; size.pixels() as usize]);
     let in_tex = input.upload(gpu);
     let mut pipeline = crate::chain::pipeline(
@@ -1996,8 +1854,13 @@ fn frame_seed_grain_decorrelates_and_respects_pipeline_cache() {
         crate::display_encode::DisplaySpace::Srgb,
         crate::display_encode::ChannelOrder::Rgba,
     );
-    let mut st = EditState::default();
-    st.film.grain = 1.5;
+    let mut st = EditState {
+        grain: Grain {
+            roughness: GrainRoughness::Strong,
+            size: GrainSize::Medium,
+        },
+        ..Default::default()
+    };
 
     let run = |pipeline: &mut crate::pipeline::Pipeline, st: &EditState, seed: u32| {
         let mut encoder = gpu

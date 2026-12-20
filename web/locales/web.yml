@@ -1203,13 +1203,13 @@ web:
     es: Dispersión de Frieser · Halación · DIR entre capas
     ja: Frieser 乳剤散乱 · ベースハレーション · 層間 DIR
   stock_feature_grain:
-    zh-CN: 物理颗粒（按手册 RMS 颗粒度定标，6 档画幅）
-    en: Physical Grain (Datasheet RMS-Calibrated, 6 Formats)
-    ko: 물리 입자 (데이터시트 RMS 입상도 보정, 6종 판형)
-    ru: Физическое зерно (калибровка по RMS из даташита, 6 форматов)
-    de: Physikalisches Korn (nach Datenblatt-RMS kalibriert, 6 Formate)
-    es: Grano físico (calibrado con el RMS de la hoja técnica, 6 formatos)
-    ja: 物理粒状性（データシート RMS 粒状度で校正、6 種フォーマット）
+    zh-CN: 双尺度结构颗粒（暗部团簇与影调包络，135 基准）
+    en: Dual-Scale Structural Grain (Shadow Clumping & Tonal Envelope, 135 Baseline)
+    ko: 이중 스케일 구조 그레인 (그림자 클럼핑 및 톤 엔벨로프, 135 기준)
+    ru: Двухмасштабное структурное зерно (кластеризация теней и тоновая огибающая, эталон 135)
+    de: Zweistufiges Strukturkorn (Tiefen-Klumpenbildung & Tonwerthüllkurve, 135-Basis)
+    es: Grano estructural de doble escala (agrupamiento en sombras y envolvente tonal, base 135)
+    ja: 2 スケール構造粒子（シャドウの粒状塊と階調エンベロープ、135 基準）
   stock_feature_4layer:
     zh-CN: 富士第 4 青感捐助层（CL）
     en: Fujifilm 4th Cyan Donor Layer (CL)

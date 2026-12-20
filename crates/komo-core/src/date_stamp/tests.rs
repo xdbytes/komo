@@ -445,8 +445,10 @@ fn scheduler_end_to_end_date_stamp_with_composition_border_histogram_and_tiling(
     assert_eq!(sched.capture_time(), None);
 
     // 1. 日期印记关闭与缺失拍摄时间：输出与基础状态逐位完全一致
-    let mut base_state = EditState::default();
-    base_state.film.grain = 0.0; // 关闭颗粒便于精确比对像素
+    let base_state = EditState {
+        grain: crate::film::Grain::off(), // 关闭颗粒便于精确比对像素
+        ..Default::default()
+    };
     let off_frame = sched
         .render(
             g,

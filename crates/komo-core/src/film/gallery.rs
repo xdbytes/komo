@@ -189,7 +189,7 @@ impl StockGallery {
     ///   手动锁定后统一使用当前选中的印放介质或底片直扫；
     /// - 彩色正片：直扫，沿用当前曝光与效果；
     /// - 彩色印放介质与底片直扫：当前为彩色负片时沿用当前负片，否则用默认负片作为试样基底；
-    /// - 全部缩略图关闭物理颗粒（`grain = 0.0`）、去掉边框与构图裁切：约 180 px 的小图上颗粒不到 1 个码值，
+    /// - 全部缩略图关闭物理颗粒（`Grain::off()`）、去掉边框与构图裁切：约 180 px 的小图上颗粒不到 1 个码值，
     ///   且胶片试样保持稳定画幅，避免极端裁切拉扁或每次调整构图触发整栏重渲。
     pub fn build_states(
         &self,
@@ -198,7 +198,7 @@ impl StockGallery {
         paper_locked: bool,
     ) -> Vec<EditState> {
         let mut thumb_base = base.clone();
-        thumb_base.film.grain = 0.0;
+        thumb_base.grain = super::Grain::off();
         thumb_base.border.style = crate::edit::BorderStyle::None;
         thumb_base.composition.reset();
         thumb_base.date_stamp = crate::edit::DateStamp::default();

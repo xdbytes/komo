@@ -11,7 +11,7 @@ use crate::film::model_cache::ModelCache;
 use crate::film::reference::{self, curve_lookup, scan};
 use crate::film::spatial;
 use crate::film::spectral::{self, COUNT, Spectrum};
-use crate::film::{FilmLibrary, FilmModel, FilmStock, Frame, MIDDLE_GRAY, PRINT_LIGHT_KELVIN};
+use crate::film::{FilmLibrary, FilmModel, FilmStock, MIDDLE_GRAY, PRINT_LIGHT_KELVIN};
 use crate::input_transform::reference::mat_vec;
 use crate::pipeline::Size;
 
@@ -483,21 +483,8 @@ fn dir_blur_error_in_engine_mtf_is_small() {
             ((r_at(0.005) - r_at(-0.005)) / 0.01).abs()
         });
         let mut stock_worst = 0.0f64;
-        for (width, frame) in [
-            (1536, Frame::F135),
-            (2560, Frame::F135),
-            (6000, Frame::F135),
-            (8192, Frame::F135),
-            (11_648, Frame::F135),
-            (8192, Frame::F6x6),
-            (2560, Frame::F6x9),
-            (2560, Frame::Half),
-            (8192, Frame::Half),
-            (1536, Frame::Super16),
-            (2560, Frame::Super16),
-            (8192, Frame::Super16),
-        ] {
-            let px_um = spatial::pixel_um(Size::new(width, 1), frame);
+        for width in [1536, 2560, 6000, 8192, 11_648] {
+            let px_um = spatial::pixel_um(Size::new(width, 1));
             let sigma = spatial_params.dir_sigma_um.map(|s| s / px_um);
             let blur = spatial::DirBlur::new(sigma);
             let margin = blur.halo() + 8;
@@ -894,11 +881,14 @@ fn direct_neg_scan_properties_and_discretization() {
     eprintln!("底片直扫 33³ 去串色表离散误差：{worst_code:.4} 个 10 位码值（阈值 0.05）");
     assert!(worst_code <= 0.05);
 
-    // 6. P0-5 防偏置验证：全黑输入（c = 0）开启颗粒后，经底片直扫输出仍严格为 0（零截断色偏）。
+    // 6. D-50 纯黑保护验证：全黑输入开启强+大颗粒后，经底片直扫输出仍严格为 0（零截断色偏）。
     let dark_size = Size::new(64, 64);
     let black = vec![[0.0; 3]; dark_size.pixels() as usize];
     let p_grain = FilmParams {
-        grain: 1.0,
+        grain: crate::film::Grain {
+            roughness: crate::film::GrainRoughness::Strong,
+            size: crate::film::GrainSize::Large,
+        },
         ..FilmParams::pixel_only()
     };
     let out_black = reference::apply_image(m_std, &p_grain, dark_size, &black);
@@ -908,7 +898,7 @@ fn direct_neg_scan_properties_and_discretization() {
         .fold(0.0f64, f64::max);
     assert!(
         max_black < 1e-12,
-        "P0-5：全黑输入经低密度颗粒包络 + 底片直扫应严格为 0，实测 {max_black}"
+        "D-50：全黑输入经成片域颗粒纯黑保护 + 底片直扫应严格为 0，实测 {max_black}"
     );
     // 500T 在 −3 EV 极暗灰下开启颗粒与关闭颗粒的均值差极小（无偏蓝雾化）。
     let m_500t =
@@ -916,7 +906,7 @@ fn direct_neg_scan_properties_and_discretization() {
             .unwrap();
     let shadow_gray = vec![[MIDDLE_GRAY * (-3.0f64).exp2(); 3]; dark_size.pixels() as usize];
     let p_no_grain = FilmParams {
-        grain: 0.0,
+        grain: crate::film::Grain::off(),
         ..p_grain.clone()
     };
     let out_nog = reference::apply_image(&m_500t, &p_no_grain, dark_size, &shadow_gray);
