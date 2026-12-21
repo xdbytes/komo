@@ -27,6 +27,12 @@ struct LibraryCatalog {
 }
 
 impl LibraryCatalog {
+    fn get(&self, id: &str) -> Option<&Arc<FilmStock>> {
+        self.stocks
+            .get(id)
+            .or_else(|| self.stocks.get(super::canonical_stock_id(id)))
+    }
+
     fn from_map(map: BTreeMap<String, Arc<FilmStock>>) -> Result<Self, LibraryError> {
         let default_negative = map
             .get(DEFAULT_NEGATIVE)
@@ -156,6 +162,17 @@ impl FilmLibrary {
     /// 主动裁剪已建好的胶片/印放查找表缓存，仅保留 `keep_negative`、`keep_paper` 及其配对
     /// （传 `None` 表示全部释放，供移动端收到内存警告时回收 CPU 内存）。下次用到时自动重建。
     pub fn trim_caches(&self, keep_negative: Option<&str>, keep_paper: Option<&str>) {
+        let (keep_negative, keep_paper) = {
+            let catalog = self.catalog.read().expect("胶片库目录锁中毒");
+            let resolve_key = |id| {
+                if catalog.stocks.contains_key(id) {
+                    id
+                } else {
+                    super::canonical_stock_id(id)
+                }
+            };
+            (keep_negative.map(resolve_key), keep_paper.map(resolve_key))
+        };
         self.models.trim(keep_negative, keep_paper);
     }
 
@@ -189,7 +206,6 @@ impl FilmLibrary {
         self.catalog
             .read()
             .expect("胶片库目录锁中毒")
-            .stocks
             .get(id)
             .cloned()
     }
@@ -199,16 +215,11 @@ impl FilmLibrary {
     /// 否则退回库默认相纸（`kodak-supra-endura`）。
     pub fn recommended_paper(&self, stock_id: &str) -> String {
         let catalog = self.catalog.read().expect("胶片库目录锁中毒");
-        let stock = catalog
-            .stocks
-            .get(stock_id)
-            .or_else(|| catalog.stocks.get(super::canonical_stock_id(stock_id)));
-        if let Some(stock) = stock
+        if let Some(stock) = catalog.get(stock_id)
             && stock.kind == StockKind::Negative
             && let Some(rec) = stock.recommended_paper.as_deref()
             && (is_direct_scan_id(rec)
                 || catalog
-                    .stocks
                     .get(rec)
                     .is_some_and(|paper| paper.kind.is_print_media()))
         {
@@ -239,14 +250,12 @@ impl FilmLibrary {
     /// （film-data.md 第 4、5.3 节）。规则同 [`FilmLibrary::resolve`]。
     pub fn resolve_state(&self, state: &EditState) -> Resolved {
         let film = &state.film.stock;
-        let bw = {
-            let catalog = self.catalog.read().expect("胶片库目录锁中毒");
-            catalog
-                .stocks
-                .get(film.as_str())
-                .or_else(|| catalog.stocks.get(super::canonical_stock_id(film)))
-                .is_some_and(|s| s.kind.is_bw_negative())
-        };
+        let bw = self
+            .catalog
+            .read()
+            .expect("胶片库目录锁中毒")
+            .get(film)
+            .is_some_and(|s| s.kind.is_bw_negative());
         let paper = if bw {
             &state.print.bw_paper
         } else {
@@ -258,18 +267,12 @@ impl FilmLibrary {
     /// 编辑状态里胶片的那款印放介质的编号：黑白负片是 `bw_paper`，别的是 `paper`（找不到的胶片按默认的
     /// 彩色负片算）。
     pub fn print_paper_id<'a>(&self, state: &'a EditState) -> &'a str {
-        let is_bw = {
-            let catalog = self.catalog.read().expect("胶片库目录锁中毒");
-            catalog
-                .stocks
-                .get(&state.film.stock)
-                .or_else(|| {
-                    catalog
-                        .stocks
-                        .get(super::canonical_stock_id(&state.film.stock))
-                })
-                .is_some_and(|s| s.kind.is_bw_negative())
-        };
+        let is_bw = self
+            .catalog
+            .read()
+            .expect("胶片库目录锁中毒")
+            .get(&state.film.stock)
+            .is_some_and(|s| s.kind.is_bw_negative());
         if is_bw {
             &state.print.bw_paper
         } else {
@@ -295,12 +298,7 @@ impl FilmLibrary {
     ) -> Resolved {
         let catalog = self.catalog.read().expect("胶片库目录锁中毒");
         let mut missing = Vec::new();
-        let negative = match catalog
-            .stocks
-            .get(negative)
-            .or_else(|| catalog.stocks.get(super::canonical_stock_id(negative)))
-            .filter(|s| s.kind.is_camera_film())
-        {
+        let negative = match catalog.get(negative).filter(|s| s.kind.is_camera_film()) {
             Some(stock) => stock.clone(),
             None => {
                 missing.push(negative.to_string());
@@ -313,7 +311,7 @@ impl FilmLibrary {
                 .default_bw_paper
                 .clone()
                 .expect("有黑白负片的库校验过有黑白相纸");
-            match catalog.stocks.get(paper).filter(|s| s.kind.is_bw_paper()) {
+            match catalog.get(paper).filter(|s| s.kind.is_bw_paper()) {
                 Some(stock) => stock.clone(),
                 None => {
                     missing.push(paper.to_string());
@@ -326,12 +324,7 @@ impl FilmLibrary {
             direct_scan = Some(profile);
             catalog.default_paper.clone()
         } else {
-            match catalog
-                .stocks
-                .get(paper)
-                .or_else(|| catalog.stocks.get(super::canonical_stock_id(paper)))
-                .filter(|s| s.kind.is_print_media())
-            {
+            match catalog.get(paper).filter(|s| s.kind.is_print_media()) {
                 Some(stock) => stock.clone(),
                 None => {
                     if !negative.kind.is_reversal() {
@@ -445,6 +438,61 @@ mod tests {
         assert_eq!(lib.cached_papers(), 0);
         assert_eq!(lib.cached_pairs(), 0);
         lib.model(&r2).expect("重建表 2");
+        assert_eq!(lib.cached_pairs(), 1);
+    }
+
+    #[test]
+    fn get_and_trim_caches_resolve_retired_stock_ids() {
+        let lib = FilmLibrary::new([
+            load_stock("kodak-portra-400"),
+            load_stock("kodak-vision3-500t"),
+            load_stock("kodak-ektachrome-e100"),
+            load_stock("kodak-tri-x-400"),
+            load_stock("kodak-supra-endura"),
+            load_stock("kodak-vision-2383"),
+            load_stock("ilford-multigrade-v-rc"),
+        ])
+        .expect("构建胶片库");
+
+        assert_eq!(
+            lib.get("kodak-portra-800")
+                .as_deref()
+                .map(|s| s.id.as_str()),
+            Some("kodak-portra-400")
+        );
+        assert_eq!(
+            lib.get("kodak-ektachrome-e100vs")
+                .as_deref()
+                .map(|s| (s.id.as_str(), s.kind)),
+            Some(("kodak-ektachrome-e100", StockKind::Reversal))
+        );
+        assert_eq!(
+            lib.get("kodak-double-x-5222")
+                .as_deref()
+                .map(|s| (s.id.as_str(), s.kind)),
+            Some(("kodak-tri-x-400", StockKind::BwNegative))
+        );
+        assert_eq!(
+            lib.get("kodak-vision-premier-2393")
+                .as_deref()
+                .map(|s| (s.id.as_str(), s.kind)),
+            Some(("kodak-vision-2383", StockKind::PrintFilm))
+        );
+        assert!(lib.get("unknown-stock-999").is_none());
+
+        // 传入历史编号调用 trim_caches 时，应保留对应保留款的已建模型缓存。
+        let r1 = lib.resolve("kodak-vision3-500t", "kodak-vision-2383");
+        let r2 = lib.resolve("kodak-portra-400", "kodak-supra-endura");
+        lib.model(&r1).expect("建表 1");
+        lib.model(&r2).expect("建表 2");
+        assert_eq!(lib.cached_pairs(), 2);
+
+        lib.trim_caches(
+            Some("kodak-vision3-250d"),
+            Some("kodak-vision-premier-2393"),
+        );
+        assert_eq!(lib.cached_negatives(), 1);
+        assert_eq!(lib.cached_papers(), 1);
         assert_eq!(lib.cached_pairs(), 1);
     }
 }

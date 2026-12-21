@@ -172,11 +172,10 @@ impl StockGallery {
 
     /// 黑白相纸试样用的负片：当前是黑白负片就用它，否则用目录里第一款黑白负片。
     fn bw_sample_negative(&self, base: &EditState, library: &FilmLibrary) -> Option<String> {
-        if library
-            .get(&base.film.stock)
-            .is_some_and(|stock| stock.kind.is_bw_negative())
+        if let Some(stock) = library.get(&base.film.stock)
+            && stock.kind.is_bw_negative()
         {
-            return Some(base.film.stock.clone());
+            return Some(stock.id.clone());
         }
         self.bw_negative_groups
             .first()

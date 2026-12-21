@@ -709,3 +709,106 @@ fn scheduler_border_full_region_tiled_original_and_histogram_agree() {
     assert!(ok);
     assert_eq!(covered, expected_layout.canvas_size.pixels());
 }
+
+#[test]
+fn scheduler_border_resolves_retired_reversal_and_bw_stock_kinds() {
+    use std::sync::Arc;
+
+    use crate::chain;
+    use crate::display_encode::{ChannelOrder, DisplaySpace};
+    use crate::edit::EditState;
+    use crate::film::{FilmLibrary, FilmStock};
+    use crate::input_transform::SourceColorSpace;
+    use crate::schedule::{Phase, RenderRequest, RequestClock};
+
+    let Some(gpu) = gpu::gpu() else {
+        return;
+    };
+    let handles = Gpu {
+        device: &gpu.device,
+        queue: &gpu.queue,
+    };
+    let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
+    let mut stocks = Vec::new();
+    for id in [
+        "kodak-portra-400",
+        "kodak-ektachrome-e100",
+        "kodak-tri-x-400",
+        "kodak-supra-endura",
+        "ilford-multigrade-v-rc",
+    ] {
+        let text = std::fs::read_to_string(data_dir.join(format!("{id}.toml"))).unwrap();
+        stocks.push(FilmStock::from_toml(&text).unwrap());
+    }
+    let library = Arc::new(FilmLibrary::new(stocks).unwrap());
+
+    let src_size = Size::new(120, 80);
+    let bytes = vec![128u8; (src_size.width * src_size.height * 4) as usize];
+    let photo_tex = gpu.upload_texture(
+        wgpu::TextureFormat::Rgba8Uint,
+        src_size.width,
+        src_size.height,
+        &bytes,
+    );
+
+    let mut sched = chain::scheduler(&gpu.device, library, DisplaySpace::Srgb, ChannelOrder::Rgba);
+    sched.set_photo(handles, photo_tex, &SourceColorSpace::srgb());
+    sched.set_photo_seed(0x00C0_FFEE);
+
+    let clock = RequestClock::new();
+    for (retired, canonical, style) in [
+        (
+            "kodak-ektachrome-e100vs",
+            "kodak-ektachrome-e100",
+            BorderStyle::Slide,
+        ),
+        (
+            "kodak-double-x-5222",
+            "kodak-tri-x-400",
+            BorderStyle::Strip135,
+        ),
+    ] {
+        let make_state = |stock_id: &str| {
+            let mut st = EditState::default();
+            st.film.stock = stock_id.into();
+            st.border.style = style;
+            st
+        };
+        let canonical_state = make_state(canonical);
+        let retired_state = make_state(retired);
+        let canvas = compute_layout(src_size, &canonical_state.border).canvas_size;
+
+        let canonical_frame = sched
+            .render(
+                handles,
+                RenderRequest {
+                    seq: clock.issue(),
+                    phase: Phase::Settled,
+                    state: canonical_state,
+                    display: canvas,
+                },
+                &clock,
+            )
+            .expect("保留款带边框渲染成功");
+        let canonical_rgba = gpu.read_rgba8(&canonical_frame.texture);
+
+        let retired_frame = sched
+            .render(
+                handles,
+                RenderRequest {
+                    seq: clock.issue(),
+                    phase: Phase::Settled,
+                    state: retired_state,
+                    display: canvas,
+                },
+                &clock,
+            )
+            .expect("历史编号带边框渲染成功");
+        let retired_rgba = gpu.read_rgba8(&retired_frame.texture);
+
+        assert_eq!(
+            retired_rgba, canonical_rgba,
+            "历史编号 {retired} 的边框渲染应与 {canonical} 逐像素一致（含正确 StockKind 工艺与片基配色）"
+        );
+    }
+}
