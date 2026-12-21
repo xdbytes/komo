@@ -382,7 +382,7 @@ mod tests {
         assert_eq!(grouped.negatives.len(), 14);
         assert_eq!(grouped.reversals.len(), 7);
         assert_eq!(grouped.papers.len(), 5);
-        assert_eq!(grouped.print_films.len(), 2);
+        assert_eq!(grouped.print_films.len(), 1);
         assert_eq!(grouped.bw_negatives.len(), 4);
         assert_eq!(grouped.bw_papers.len(), 2);
         for stock in grouped

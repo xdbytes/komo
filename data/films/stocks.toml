@@ -310,12 +310,6 @@ name = "Kodak VISION 2383"
 kind = "print_film"
 datasheet = "kodak-vision-2383-h12383"
 
-[[stock]]
-id = "kodak-vision-premier-2393"
-name = "Kodak VISION Premier 2393"
-kind = "print_film"
-datasheet = "kodak-vision-premier-2393-h12393t"
-
 # ---------- 富士经典电影负片（D-52） ----------
 
 [[stock]]

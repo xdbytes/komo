@@ -312,7 +312,7 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// 缩略图下方只有一行，放不下的系列名略去，保住感光度与型号后缀（悬停提示里有全名）：
 /// `Superia X-TRA 400` → `X-TRA 400`、`Ektachrome E100VS` → `E100VS`、`Ever-Beauty Paper Type II` → `Ever-Beauty II`、
-/// `Multigrade V RC Deluxe` → `V RC Deluxe`、`Eastman Double-X 5222` → `Double-X 5222`、`VISION Premier 2393` → `Premier 2393`。
+/// `Multigrade V RC Deluxe` → `V RC Deluxe`、`Eastman Double-X 5222` → `Double-X 5222`。
 fn tile_label(short: String) -> String {
     if let Some(rest) = short.strip_prefix("Superia ")
         && rest.starts_with("X-TRA")
@@ -328,11 +328,6 @@ fn tile_label(short: String) -> String {
         return rest.to_owned();
     }
     if let Some(rest) = short.strip_prefix("Eastman ") {
-        return rest.to_owned();
-    }
-    if let Some(rest) = short.strip_prefix("VISION ")
-        && rest.starts_with("Premier")
-    {
         return rest.to_owned();
     }
     short.replace(" Paper Type ", " ")

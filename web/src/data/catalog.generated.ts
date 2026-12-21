@@ -1,6 +1,6 @@
 /* eslint-disable */
 // 此文件由 web/scripts/build-catalog.mjs 自动生成，请勿手改。
-// 数据来源：data/films/*.toml（共 34 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
+// 数据来源：data/films/*.toml（共 33 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
 
 export type CatalogStockKind =
   | 'negative'
@@ -1457,37 +1457,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
         "edition": "2022-03",
         "url": "https://www.kodak.com/content/products-brochures/Film/VISION-2383-Technical-Data.pdf",
         "copyright": "© 2022 EASTMAN KODAK COMPANY",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "kodak-vision-premier-2393",
-    "kind": "print_film",
-    "name": "Kodak VISION Premier 2393",
-    "brand": "Kodak",
-    "isCinema": true,
-    "recommendedPaper": null,
-    "pairedBy": [],
-    "dataVersion": "2026-12-21",
-    "illuminant": null,
-    "hasFourthLayer": false,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": false,
-    "hasGranularity": false,
-    "sources": [
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-2393t",
-        "title": "KODAK VISION Premier Color Print Film / 2393",
-        "edition": "1998-09",
-        "url": "https://125px.com/docs/motionpicture/kodak/lab/lab_h12393t.pdf",
-        "copyright": "© Eastman Kodak Company, 1998",
         "usedFor": [
           "characteristic",
           "spectral_sensitivity",

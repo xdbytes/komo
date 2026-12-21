@@ -403,13 +403,13 @@ web:
     es: Abre este sitio en un navegador de escritorio para usar el cuarto oscuro WebGPU gratuito, o descarga la app nativa de escritorio para decodificación multinúcleo de RAW de 45 MP y trabajo con carpetas locales.
     ja: PC ブラウザから無料の完全版 WebGPU 暗室をすぐに使えるほか、ネイティブデスクトップ版をダウンロードすればマルチコア高速 45 MP RAW デコードとオフラインフォルダ運用が可能です。
   mobile_films_reserved_hint:
-    zh-CN: 34 款原厂手册胶片/相纸双语图鉴即将上线
-    en: 34 datasheet-verified film & paper guides coming soon
-    ko: 제조사 공식 데이터시트 기반 34종 필름·인화지 도감 곧 공개
-    ru: Скоро появятся 34 справочника плёнок и фотобумаги по официальным даташитам
-    de: 34 datenblatt-verifizierte Film- & Fotopapier-Profile folgen in Kürze
-    es: "Próximamente: 34 guías de películas y papeles verificadas por hoja técnica"
-    ja: メーカー公式データシートに基づく 34 種のフィルム・印画紙図鑑を近日公開
+    zh-CN: 33 款原厂手册胶片/相纸双语图鉴即将上线
+    en: 33 datasheet-verified film & paper guides coming soon
+    ko: 제조사 공식 데이터시트 기반 33종 필름·인화지 도감 곧 공개
+    ru: Скоро появятся 33 справочника плёнок и фотобумаги по официальным даташитам
+    de: 33 datenblatt-verifizierte Film- & Fotopapier-Profile folgen in Kürze
+    es: "Próximamente: 33 guías de películas y papeles verificadas por hoja técnica"
+    ja: メーカー公式データシートに基づく 33 種のフィルム・印画紙図鑑を近日公開
   mobile_continue_anyway:
     zh-CN: 仍尝试打开工作台
     en: Try Darkroom Anyway
@@ -595,21 +595,21 @@ web:
     es: Versiones de escritorio y web de código abierto bajo GPL-3.0-or-later. Tus fotos y ajustes se procesan 100 % en local.
     ja: オープンソースのデスクトップ版・Web 版は GPL-3.0-or-later で公開されています。写真と編集内容は 100% デバイス内で処理されます。
   mobile_browse_films_cta:
-    zh-CN: 浏览 34 款胶片图鉴
-    en: Browse 34 Film Guides
-    ko: 34종 필름 도감 둘러보기
-    ru: Смотреть 34 профиля плёнок
-    de: 34 Filmprofile durchsuchen
-    es: Explorar 34 guías de película
-    ja: 34 種のフィルム図鑑を見る
+    zh-CN: 浏览 33 款胶片图鉴
+    en: Browse 33 Film Guides
+    ko: 33종 필름 도감 둘러보기
+    ru: Смотреть 33 профиля плёнок
+    de: 33 Filmprofile durchsuchen
+    es: Explorar 33 guías de película
+    ja: 33 種のフィルム図鑑を見る
   no_webgpu_browse_films:
-    zh-CN: 浏览 34 款胶片图鉴
-    en: Browse 34 Film Guides
-    ko: 34종 필름 도감 둘러보기
-    ru: Смотреть 34 профиля плёнок
-    de: 34 Filmprofile durchsuchen
-    es: Explorar 34 guías de película
-    ja: 34 種のフィルム図鑑を見る
+    zh-CN: 浏览 33 款胶片图鉴
+    en: Browse 33 Film Guides
+    ko: 33종 필름 도감 둘러보기
+    ru: Смотреть 33 профиля плёнок
+    de: 33 Filmprofile durchsuchen
+    es: Explorar 33 guías de película
+    ja: 33 種のフィルム図鑑を見る
   seo_home_title:
     zh-CN: Komo — 免费开源在线光谱胶片暗房（WebGPU）
     en: Komo — Free Open-Source Spectral Film Darkroom (WebGPU)
@@ -619,29 +619,29 @@ web:
     es: Komo — Cuarto oscuro espectral de película gratuito y open source (WebGPU)
     ja: Komo — 無料オープンソース・オンラインスペクトルフィルム暗室（WebGPU）
   seo_home_desc:
-    zh-CN: 100% 本地浏览器 WebGPU 物理光谱胶片模拟暗房：支持 34 款官方手册数字化胶片与相纸、DNG 与 7 品牌 RAW 解码、无限制 16 位 TIFF 与 JPEG 导出，零上传无账号。
-    en: 100% local browser WebGPU spectral film simulation darkroom. 34 datasheet-verified films and papers, DNG & 7-brand RAW decoding, unlimited 16-bit TIFF and JPEG export, zero uploads.
-    ko: "100% 로컬 브라우저 WebGPU 물리 스펙트럼 필름 시뮬레이션 암실: 공식 데이터시트 기반 34종 필름·인화지, DNG 및 7개 브랜드 RAW 디코딩, 무제한 16비트 TIFF·JPEG 내보내기, 업로드·계정 없음."
-    ru: "100% локальная браузерная WebGPU-фотолаборатория физического спектрального моделирования плёнки: 34 плёнки и фотобумаги по даташитам, DNG и RAW 7 брендов, безлимитный экспорт 16-бит TIFF и JPEG без загрузок."
-    de: "100 % lokale WebGPU-Dunkelkammer für physikalische Spektral-Filmsimulation: 34 datenblatt-verifizierte Filme und Fotopapiere, DNG- & RAW-Dekodierung von 7 Marken, unbegrenzter 16-Bit-TIFF- und JPEG-Export ohne Upload."
-    es: "Cuarto oscuro WebGPU 100 % local de simulación espectral física de película: 34 películas y papeles verificados por hoja técnica, decodificación DNG y RAW de 7 marcas, exportación ilimitada en TIFF de 16 bits y JPEG sin subidas."
-    ja: 100% ローカルブラウザ動作の WebGPU 物理スペクトルフィルム現像暗室。公式データシートからデジタル化した 34 種のフィルム・印画紙、DNG および 7 ブランド RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出し対応。アップロード・アカウント不要。
+    zh-CN: 100% 本地浏览器 WebGPU 物理光谱胶片模拟暗房：支持 33 款官方手册数字化胶片与相纸、DNG 与 7 品牌 RAW 解码、无限制 16 位 TIFF 与 JPEG 导出，零上传无账号。
+    en: 100% local browser WebGPU spectral film simulation darkroom. 33 datasheet-verified films and papers, DNG & 7-brand RAW decoding, unlimited 16-bit TIFF and JPEG export, zero uploads.
+    ko: "100% 로컬 브라우저 WebGPU 물리 스펙트럼 필름 시뮬레이션 암실: 공식 데이터시트 기반 33종 필름·인화지, DNG 및 7개 브랜드 RAW 디코딩, 무제한 16비트 TIFF·JPEG 내보내기, 업로드·계정 없음."
+    ru: "100% локальная браузерная WebGPU-фотолаборатория физического спектрального моделирования плёнки: 33 плёнки и фотобумаги по даташитам, DNG и RAW 7 брендов, безлимитный экспорт 16-бит TIFF и JPEG без загрузок."
+    de: "100 % lokale WebGPU-Dunkelkammer für physikalische Spektral-Filmsimulation: 33 datenblatt-verifizierte Filme und Fotopapiere, DNG- & RAW-Dekodierung von 7 Marken, unbegrenzter 16-Bit-TIFF- und JPEG-Export ohne Upload."
+    es: "Cuarto oscuro WebGPU 100 % local de simulación espectral física de película: 33 películas y papeles verificados por hoja técnica, decodificación DNG y RAW de 7 marcas, exportación ilimitada en TIFF de 16 bits y JPEG sin subidas."
+    ja: 100% ローカルブラウザ動作の WebGPU 物理スペクトルフィルム現像暗室。公式データシートからデジタル化した 33 種のフィルム・印画紙、DNG および 7 ブランド RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出し対応。アップロード・アカウント不要。
   seo_films_title:
-    zh-CN: 34 款胶片与相纸光谱图鉴 — Komo
-    en: 34 Spectral Film & Paper Profiles — Komo
-    ko: 34종 필름 & 인화지 스펙트럼 도감 — Komo
-    ru: 34 спектральных профиля плёнок и фотобумаги — Komo
-    de: 34 spektrale Film- & Fotopapier-Profile — Komo
-    es: 34 perfiles espectrales de película y papel — Komo
-    ja: 34 種のフィルム＆印画紙スペクトル図鑑 — Komo
+    zh-CN: 33 款胶片与相纸光谱图鉴 — Komo
+    en: 33 Spectral Film & Paper Profiles — Komo
+    ko: 33종 필름 & 인화지 스펙트럼 도감 — Komo
+    ru: 33 спектральных профиля плёнок и фотобумаги — Komo
+    de: 33 spektrale Film- & Fotopapier-Profile — Komo
+    es: 33 perfiles espectrales de película y papel — Komo
+    ja: 33 種のフィルム＆印画紙スペクトル図鑑 — Komo
   seo_films_desc:
-    zh-CN: 浏览 Komo 内置的全部 34 款官方数据手册数字化胶片与相纸：14 款负片、7 款彩色反转片、4 款黑白负片与 9 款暗房相纸及电影正片。
-    en: Explore all 34 datasheet-verified film stocks and darkroom papers in Komo — 14 color negatives, 7 color reversals, 4 B&W negatives, and 9 papers & cinema print films.
-    ko: "제조사 공식 데이터시트에서 디지털화한 Komo 내장 34종 필름과 인화지 전체를 살펴보세요: 컬러 네거티브 14종, 컬러 리버설 7종, 흑백 네거티브 4종, 인화지 및 영화 프린트 필름 9종."
-    ru: "Изучите все 34 плёнки и фотобумаги Komo, оцифрованные по официальным даташитам: 14 цветных негативов, 7 слайдовых плёнок, 4 Ч/Б негатива и 9 видов фотобумаги и киноплёнки."
-    de: Entdecken Sie alle 34 datenblatt-verifizierten Filme und Dunkelkammerpapiere in Komo — 14 Farbnegativfilme, 7 Farbumkehrfilme, 4 SW-Negativfilme sowie 9 Fotopapiere und Kinokopierfilme.
-    es: "Explora las 34 películas y papeles fotográficos verificados por hoja técnica en Komo: 14 negativos en color, 7 diapositivas en color, 4 negativos en B&N y 9 papeles y películas positivas de cine."
-    ja: Komo に内蔵された公式データシート由来の全 34 種のフィルム・印画紙を収録：カラーネガ 14 種、カラーリバーサル 7 種、モノクロネガ 4 種、印画紙・映画プリントフィルム 9 種。
+    zh-CN: 浏览 Komo 内置的全部 33 款官方数据手册数字化胶片与相纸：14 款负片、7 款彩色反转片、4 款黑白负片与 8 款暗房相纸及电影正片。
+    en: Explore all 33 datasheet-verified film stocks and darkroom papers in Komo — 14 color negatives, 7 color reversals, 4 B&W negatives, and 8 papers & cinema print film.
+    ko: "제조사 공식 데이터시트에서 디지털화한 Komo 내장 33종 필름과 인화지 전체를 살펴보세요: 컬러 네거티브 14종, 컬러 리버설 7종, 흑백 네거티브 4종, 인화지 및 영화 프린트 필름 8종."
+    ru: "Изучите все 33 плёнки и фотобумаги Komo, оцифрованные по официальным даташитам: 14 цветных негативов, 7 слайдовых плёнок, 4 Ч/Б негатива и 8 видов фотобумаги и киноплёнки."
+    de: Entdecken Sie alle 33 datenblatt-verifizierten Filme und Dunkelkammerpapiere in Komo — 14 Farbnegativfilme, 7 Farbumkehrfilme, 4 SW-Negativfilme sowie 8 Fotopapiere und Kinokopierfilme.
+    es: "Explora las 33 películas y papeles fotográficos verificados por hoja técnica en Komo: 14 negativos en color, 7 diapositivas en color, 4 negativos en B&N y 8 papeles y película positiva de cine."
+    ja: Komo に内蔵された公式データシート由来の全 33 種のフィルム・印画紙を収録：カラーネガ 14 種、カラーリバーサル 7 種、モノクロネガ 4 種、印画紙・映画プリントフィルム 8 種。
   seo_stock_title:
     zh-CN: "%{name} 光谱模拟与官方数据手册 — Komo"
     en: "%{name} Spectral Film Simulation & Datasheet — Komo"
@@ -675,21 +675,21 @@ web:
     es: "Elige Komo para tu plataforma: abre ahora el cuarto oscuro WebGPU gratuito en escritorio, o descarga la app open source para macOS Apple Silicon, Windows y Linux y las apps nativas para iOS, HarmonyOS y Android."
     ja: お使いの環境に合わせた Komo を選択できます。デスクトップブラウザですぐに使える無料 WebGPU 暗室、macOS Apple Silicon / Windows / Linux オープンソースデスクトップ版、iOS / HarmonyOS / Android ネイティブアプリを提供。
   seo_about_title:
-    zh-CN: 关于 Komo — 开源许可、rawler LGPL-2.1、商标与 34 款手册出处
-    en: About Komo — Licenses, rawler LGPL-2.1, Trademarks & 34 Datasheet Sources
-    ko: Komo 정보 — 오픈소스 라이선스, rawler LGPL-2.1, 상표 및 34종 데이터시트 출처
-    ru: О Komo — Лицензии, rawler LGPL-2.1, товарные знаки и 34 источника даташитов
-    de: Über Komo — Lizenzen, rawler LGPL-2.1, Marken & 34 Datenblatt-Quellen
-    es: Acerca de Komo — Licencias, rawler LGPL-2.1, marcas y 34 fuentes técnicas
-    ja: Komo について — オープンソースライセンス・rawler LGPL-2.1・商標・34 種のデータシート出典
+    zh-CN: 关于 Komo — 开源许可、rawler LGPL-2.1、商标与 33 款手册出处
+    en: About Komo — Licenses, rawler LGPL-2.1, Trademarks & 33 Datasheet Sources
+    ko: Komo 정보 — 오픈소스 라이선스, rawler LGPL-2.1, 상표 및 33종 데이터시트 출처
+    ru: О Komo — Лицензии, rawler LGPL-2.1, товарные знаки и 33 источника даташитов
+    de: Über Komo — Lizenzen, rawler LGPL-2.1, Marken & 33 Datenblatt-Quellen
+    es: Acerca de Komo — Licencias, rawler LGPL-2.1, marcas y 33 fuentes técnicas
+    ja: Komo について — オープンソースライセンス・rawler LGPL-2.1・商標・33 種のデータシート出典
   seo_about_desc:
-    zh-CN: Komo 完整合规声明：GPL-3.0-or-later 开源许可、rawler 0.8.0（LGPL-2.1）许可证原文与 CR3 补丁说明、商标免责声明、胶片数据版权及全部 34 款官方手册出处。
-    en: Complete compliance and provenance for Komo — GPL-3.0-or-later license, verbatim rawler 0.8.0 LGPL-2.1 text and CR3 patch notice, trademark disclaimer, film data rights, and all 34 official datasheet citations.
-    ko: "Komo 전체 준수 및 출처 안내: GPL-3.0-or-later 라이선스, rawler 0.8.0(LGPL-2.1) 원문 및 CR3 패치 고지, 상표 면책 조항, 필름 데이터 저작권 및 34종 공식 데이터시트 출처."
-    ru: "Полные сведения о лицензиях и источниках Komo: GPL-3.0-or-later, полный текст LGPL-2.1 для rawler 0.8.0 и примечание о патче CR3, отказ от прав на товарные знаки, права на данные плёнок и все 34 официальных даташита."
-    de: "Vollständige Lizenz- und Quellenangaben für Komo: GPL-3.0-or-later, vollständiger LGPL-2.1-Text von rawler 0.8.0 samt CR3-Patch-Hinweis, Markenhinweis, Filmdatenrechte und alle 34 offiziellen Datenblatt-Referenzen."
-    es: "Información completa de cumplimiento y procedencia de Komo: licencia GPL-3.0-or-later, texto íntegro LGPL-2.1 de rawler 0.8.0 y aviso del parche CR3, aviso de marcas, derechos de datos de película y las 34 citas oficiales."
-    ja: Komo の完全なライセンス・出典情報：GPL-3.0-or-later ライセンス、rawler 0.8.0（LGPL-2.1）原文と CR3 パッチ説明、商標免責事項、フィルムデータ著作権および全 34 種の公式データシート出典。
+    zh-CN: Komo 完整合规声明：GPL-3.0-or-later 开源许可、rawler 0.8.0（LGPL-2.1）许可证原文与 CR3 补丁说明、商标免责声明、胶片数据版权及全部 33 款官方手册出处。
+    en: Complete compliance and provenance for Komo — GPL-3.0-or-later license, verbatim rawler 0.8.0 LGPL-2.1 text and CR3 patch notice, trademark disclaimer, film data rights, and all 33 official datasheet citations.
+    ko: "Komo 전체 준수 및 출처 안내: GPL-3.0-or-later 라이선스, rawler 0.8.0(LGPL-2.1) 원문 및 CR3 패치 고지, 상표 면책 조항, 필름 데이터 저작권 및 33종 공식 데이터시트 출처."
+    ru: "Полные сведения о лицензиях и источниках Komo: GPL-3.0-or-later, полный текст LGPL-2.1 для rawler 0.8.0 и примечание о патче CR3, отказ от прав на товарные знаки, права на данные плёнок и все 33 официальных даташита."
+    de: "Vollständige Lizenz- und Quellenangaben für Komo: GPL-3.0-or-later, vollständiger LGPL-2.1-Text von rawler 0.8.0 samt CR3-Patch-Hinweis, Markenhinweis, Filmdatenrechte und alle 33 offiziellen Datenblatt-Referenzen."
+    es: "Información completa de cumplimiento y procedencia de Komo: licencia GPL-3.0-or-later, texto íntegro LGPL-2.1 de rawler 0.8.0 y aviso del parche CR3, aviso de marcas, derechos de datos de película y las 33 citas oficiales."
+    ja: Komo の完全なライセンス・出典情報：GPL-3.0-or-later ライセンス、rawler 0.8.0（LGPL-2.1）原文と CR3 パッチ説明、商標免責事項、フィルムデータ著作権および全 33 種の公式データシート出典。
   films_hero_eyebrow:
     zh-CN: 官方数据手册光谱数字化 · 380–780 nm
     en: Official Datasheet Spectral Digitization · 380–780 nm
@@ -707,13 +707,13 @@ web:
     es: Biblioteca espectral de películas y papeles
     ja: フィルム＆印画紙スペクトル図鑑
   films_hero_subtitle:
-    zh-CN: 全部 34 款胶片、相纸与电影正片均独立数字化自厂商公开技术手册，拒绝经验滤镜与套壳 LUT。点击任意型号查阅手册出处、推荐搭配并在在线暗房中即刻试用。
-    en: Every single one of our 34 films, papers, and cinema print stocks is independently digitized from published manufacturer datasheets — zero generic filters. Inspect citations, recommended pairings, and launch directly in the darkroom.
-    ko: 34종의 필름, 인화지, 영화 프린트 필름 모두 제조사 공개 기술 데이터시트에서 독자적으로 디지털화했으며 임의 필터나 LUT를 쓰지 않습니다. 각 항목을 클릭해 출처와 추천 조합을 확인하고 온라인 암실에서 바로 체험해 보세요.
-    ru: Все 34 плёнки, фотобумаги и киноплёнки независимо оцифрованы по опубликованным даташитам производителей — никаких шаблонных фильтров. Нажмите на любую позицию, чтобы изучить источники, сочетания и открыть её в фотолаборатории.
-    de: Alle 34 Filme, Fotopapiere und Kinokopierfilme wurden unabhängig aus veröffentlichten Hersteller-Datenblättern digitalisiert — ganz ohne generische Filter. Klicken Sie auf einen Eintrag für Quellen, Empfehlungen und den direkten Start in der Dunkelkammer.
-    es: Cada una de nuestras 34 películas, papeles y emulsiones de cine se ha digitalizado de forma independiente a partir de hojas técnicas oficiales, sin filtros genéricos. Consulta referencias, combinaciones recomendadas y pruébalas al instante en el cuarto oscuro.
-    ja: 全 34 種のフィルム・印画紙・映画プリントフィルムはすべてメーカー公開の技術データシートから独自にデジタル化されており、経験則フィルタや簡易 LUT は一切使用していません。各モデルから出典や推奨組み合わせを確認し、オンライン暗室ですぐに試せます。
+    zh-CN: 全部 33 款胶片、相纸与电影正片均独立数字化自厂商公开技术手册，拒绝经验滤镜与套壳 LUT。点击任意型号查阅手册出处、推荐搭配并在在线暗房中即刻试用。
+    en: Every single one of our 33 films, papers, and cinema print stocks is independently digitized from published manufacturer datasheets — zero generic filters. Inspect citations, recommended pairings, and launch directly in the darkroom.
+    ko: 33종의 필름, 인화지, 영화 프린트 필름 모두 제조사 공개 기술 데이터시트에서 독자적으로 디지털화했으며 임의 필터나 LUT를 쓰지 않습니다. 각 항목을 클릭해 출처와 추천 조합을 확인하고 온라인 암실에서 바로 체험해 보세요.
+    ru: Все 33 плёнки, фотобумаги и киноплёнки независимо оцифрованы по опубликованным даташитам производителей — никаких шаблонных фильтров. Нажмите на любую позицию, чтобы изучить источники, сочетания и открыть её в фотолаборатории.
+    de: Alle 33 Filme, Fotopapiere und Kinokopierfilme wurden unabhängig aus veröffentlichten Hersteller-Datenblättern digitalisiert — ganz ohne generische Filter. Klicken Sie auf einen Eintrag für Quellen, Empfehlungen und den direkten Start in der Dunkelkammer.
+    es: Cada una de nuestras 33 películas, papeles y emulsiones de cine se ha digitalizado de forma independiente a partir de hojas técnicas oficiales, sin filtros genéricos. Consulta referencias, combinaciones recomendadas y pruébalas al instante en el cuarto oscuro.
+    ja: 全 33 種のフィルム・印画紙・映画プリントフィルムはすべてメーカー公開の技術データシートから独自にデジタル化されており、経験則フィルタや簡易 LUT は一切使用していません。各モデルから出典や推奨組み合わせを確認し、オンライン暗室ですぐに試せます。
   films_stat_negatives:
     zh-CN: "%{count} 款负片"
     en: "%{count} Negatives"
@@ -1003,13 +1003,13 @@ web:
     es: "Papel fotográfico reflectante en color modelado a partir de la hoja técnica oficial: exposición de ampliadora de tungsteno a 3200 K mediante LUT tetraédrica 33³, revelado Status A, LUT de escaneo por reflectancia difusa D65 y 4 acabados físicos de superficie (Limpio / Brillo / Lustre / Mate) integrados sin coste en tiempo de ejecución."
     ja: 公式技術データシートに基づく反射型カラー暗室印画紙モデル。3200 K タングステン引き伸ばし機光源による 33³ 四面体プリント LUT、Status A 特性曲線現像、D65 拡散反射スキャン LUT を経て、4 種の物理紙面質感（クリーン／光沢／ラスター／マット）を実行時オーバーヘッドゼロで L5 LUT に統合しています。
   stock_summary_print_film:
-    zh-CN: 源自 Eastman Kodak 官方手册（H-1-2383 / H-1-2393t）的电影发行正片模型：采用 UV 截止三通道窄带加法印片灯、按官方 gross Status A LAD（1.09 / 1.06 / 1.03）中灰定时，并以 5400 K 氙灯透过 LAD 灰片进行影院白适应（Bradford 至 D65），还原标志性的暖白高光与深青暗部影院观感。
-    en: Motion picture release print film modeled from official Eastman Kodak datasheets (H-1-2383 / H-1-2393t): UV-cut 3-channel narrowband additive printer light, official gross Status A LAD (1.09 / 1.06 / 1.03) timing, and 5400 K xenon theater white adaptation (Bradford to D65) delivering authentic warm highlights and cool cyan shadows.
-    ko: Eastman Kodak 공식 데이터시트(H-1-2383 / H-1-2393t) 기반 영화 상영용 프린트 필름 모델입니다. UV 차단 3채널 협대역 가법 프린터 광원, 공식 gross Status A LAD(1.09 / 1.06 / 1.03) 중회색 타이밍, 5400 K 제논 영사등 극장 화이트 적응(Bradford→D65)을 통해 상징적인 따뜻한 하이라이트와 깊은 시안 암부 영사 색감을 재현합니다.
-    ru: "Киноплёнка для тиражирования по официальным даташитам Eastman Kodak (H-1-2383 / H-1-2393t): 3-канальный узкополосный аддитивный принтер с отсечкой УФ, тайминг по официальному gross Status A LAD (1.09 / 1.06 / 1.03) и кинотеатральная адаптация белого ксеноновой лампы 5400 K (Bradford к D65), передающая тёплые света и глубокие циановые тени."
-    de: "Kinokopierfilm nach offiziellen Eastman-Kodak-Datenblättern (H-1-2383 / H-1-2393t): UV-gefiltertes 3-Kanal-Schmalband-Additiv-Kopierlicht, offizielles Gross-Status-A-LAD-Timing (1,09 / 1,06 / 1,03) und 5400-K-Xenon-Kinoweißadaption (Bradford nach D65) für authentisch warme Lichter und kühle Cyan-Schatten."
-    es: "Película positiva de cine modelada a partir de hojas técnicas oficiales de Eastman Kodak (H-1-2383 / H-1-2393t): luz aditiva de impresora de 3 canales de banda estrecha con corte UV, calibración oficial gross Status A LAD (1.09 / 1.06 / 1.03) y adaptación de blanco de cine de xenón a 5400 K (Bradford a D65) con altas luces cálidas y sombras cian profundas."
-    ja: Eastman Kodak 公式データシート（H-1-2383 / H-1-2393t）に基づく映画上映用プリントフィルムモデル。UV カット 3 チャンネル狭帯域加法プリンター光源、公式 gross Status A LAD（1.09 / 1.06 / 1.03）中灰タイミング、5400 K キセノン映写灯による劇場白順応（Bradford→D65）により、象徴的な温かみのあるハイライトと深いシアン暗部を再現します。
+    zh-CN: 源自 Eastman Kodak H-1-2383 官方手册的电影发行正片模型：采用 UV 截止三通道窄带加法印片灯、按官方 gross Status A LAD（1.09 / 1.06 / 1.03）中灰定时，并以 5400 K 氙灯透过 LAD 灰片进行影院白适应（Bradford 至 D65），还原标志性的暖白高光与深青暗部影院观感。
+    en: Motion picture release print film modeled from Eastman Kodak H-1-2383: UV-cut 3-channel narrowband additive printer light, official gross Status A LAD (1.09 / 1.06 / 1.03) timing, and 5400 K xenon theater white adaptation (Bradford to D65) delivering authentic warm highlights and cool cyan shadows.
+    ko: Eastman Kodak H-1-2383 공식 데이터시트 기반 영화 상영용 프린트 필름 모델입니다. UV 차단 3채널 협대역 가법 프린터 광원, 공식 gross Status A LAD(1.09 / 1.06 / 1.03) 중회색 타이밍, 5400 K 제논 영사등 극장 화이트 적응(Bradford→D65)을 통해 상징적인 따뜻한 하이라이트와 깊은 시안 암부 영사 색감을 재현합니다.
+    ru: "Киноплёнка для тиражирования по официальному даташиту Eastman Kodak H-1-2383: 3-канальный узкополосный аддитивный принтер с отсечкой УФ, тайминг по официальному gross Status A LAD (1.09 / 1.06 / 1.03) и кинотеатральная адаптация белого ксеноновой лампы 5400 K (Bradford к D65), передающая тёплые света и глубокие циановые тени."
+    de: "Kinokopierfilm nach Eastman Kodak H-1-2383: UV-gefiltertes 3-Kanal-Schmalband-Additiv-Kopierlicht, offizielles Gross-Status-A-LAD-Timing (1,09 / 1,06 / 1,03) und 5400-K-Xenon-Kinoweißadaption (Bradford nach D65) für authentisch warme Lichter und kühle Cyan-Schatten."
+    es: "Película positiva de cine modelada a partir de Eastman Kodak H-1-2383: luz aditiva de impresora de 3 canales de banda estrecha con corte UV, calibración oficial gross Status A LAD (1.09 / 1.06 / 1.03) y adaptación de blanco de cine de xenón a 5400 K (Bradford a D65) con altas luces cálidas y sombras cian profundas."
+    ja: Eastman Kodak H-1-2383 公式データシートに基づく映画上映用プリントフィルムモデル。UV カット 3 チャンネル狭帯域加法プリンター光源、公式 gross Status A LAD（1.09 / 1.06 / 1.03）中灰タイミング、5400 K キセノン映写灯による劇場白順応（Bradford→D65）により、象徴的な温かみのあるハイライトと深いシアン暗部を再現します。
   stock_summary_bw_paper:
     zh-CN: 源自 HARMAN / Ilford 官方技术手册的黑白可变反差相纸模型：收录滤镜 00 号至 5 号完整 7 条特性曲线，以 32768 点高精度查找表实现半号连续插值与中灰亮度闭式锁定，并支持纯净 / 光泽 / 绒面 / 哑光四档实体纸面反射质感。
     en: Black-and-white variable-contrast paper modeled from HARMAN / Ilford datasheets: all 7 filter characteristic curves (Grades 00 to 5) interpolated across a 32,768-point LUT with closed-form mid-gray locking and 4 physical surface finishes (Clean / Glossy / Lustre / Matte).
@@ -1395,13 +1395,13 @@ web:
     es: "Derechos de datos de película (D-27): las curvas numéricas digitalizadas de forma independiente a partir de hojas técnicas publicadas son propiedad del autor de Komo (Todos los derechos reservados) y no están cubiertas por la licencia GPL del código. Las hojas técnicas originales pertenecen a sus respectivos fabricantes. En esta página solo se publican metadatos y citas."
     ja: フィルムデータ権利表記（D-27）：上記メーカー公開データシートから Komo が独自にデジタル化した数値データの著作権は Komo 作者に帰属し、すべての権利を留保します（ソースコードの GPL ライセンス対象外）。元データシートの著作権は各メーカーに帰属します。本ページではメタ情報と出典のみを公開し、元の分光数表は掲載していません。
   stock_view_full_about:
-    zh-CN: 查看完整许可与全部 34 款手册清单
-    en: View Full Licenses & All 34 Citations
-    ko: 전체 라이선스 및 34종 데이터시트 목록 보기
-    ru: Открыть полные лицензии и все 34 источника
-    de: Alle Lizenzen & 34 Datenblatt-Quellen anzeigen
-    es: Ver licencias completas y las 34 citas
-    ja: 完全なライセンスと全 34 種の出典一覧を見る
+    zh-CN: 查看完整许可与全部 33 款手册清单
+    en: View Full Licenses & All 33 Citations
+    ko: 전체 라이선스 및 33종 데이터시트 목록 보기
+    ru: Открыть полные лицензии и все 33 источника
+    de: Alle Lizenzen & 33 Datenblatt-Quellen anzeigen
+    es: Ver licencias completas y las 33 citas
+    ja: 完全なライセンスと全 33 種の出典一覧を見る
   stock_prev_next_heading:
     zh-CN: 继续浏览同类胶片
     en: More in This Category
@@ -1475,13 +1475,13 @@ web:
     es: Gratis · GPL-3.0 · Disponible ahora
     ja: 無料 · オープンソース GPL-3.0 · 今すぐ利用可能
   download_web_desc:
-    zh-CN: 无需安装，打开桌面浏览器即可享受全部 34 款胶片与相纸、DNG 与 7 品牌 RAW 解码及无限制 16 位 TIFF / JPEG 导出；照片 100% 本地计算永不上传。
-    en: Zero install. Launch the full 34-stock spectral darkroom in any desktop WebGPU browser with DNG & 7-brand RAW decoding and unlimited 16-bit TIFF / JPEG exports — 100% local, zero uploads.
-    ko: 설치 없이 데스크톱 브라우저에서 34종 필름·인화지, DNG 및 7개 브랜드 RAW 디코딩, 무제한 16비트 TIFF / JPEG 내보내기를 모두 이용할 수 있습니다. 사진은 100% 로컬 처리되며 절대 업로드되지 않습니다.
-    ru: "Без установки: откройте в любом настольном браузере с WebGPU полную фотолабораторию на 34 плёнки и бумаги, декодирование DNG и RAW 7 брендов и безлимитный экспорт 16-бит TIFF / JPEG — 100% локально."
-    de: "Ohne Installation: Starten Sie die vollständige Spektral-Dunkelkammer mit 34 Profilen, DNG- & 7-Marken-RAW-Dekodierung sowie unbegrenztem 16-Bit-TIFF-/JPEG-Export direkt im WebGPU-Browser — 100 % lokal."
-    es: "Sin instalación: abre el cuarto oscuro espectral completo con 34 emulsiones, decodificación DNG y RAW de 7 marcas y exportación ilimitada en TIFF de 16 bits / JPEG en cualquier navegador WebGPU — 100 % local."
-    ja: インストール不要で、デスクトップブラウザから全 34 種のフィルム・印画紙、DNG と 7 ブランドの RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出しを利用可能。写真は 100% ローカル処理でアップロードされません。
+    zh-CN: 无需安装，打开桌面浏览器即可享受全部 33 款胶片与相纸、DNG 与 7 品牌 RAW 解码及无限制 16 位 TIFF / JPEG 导出；照片 100% 本地计算永不上传。
+    en: Zero install. Launch the full 33-stock spectral darkroom in any desktop WebGPU browser with DNG & 7-brand RAW decoding and unlimited 16-bit TIFF / JPEG exports — 100% local, zero uploads.
+    ko: 설치 없이 데스크톱 브라우저에서 33종 필름·인화지, DNG 및 7개 브랜드 RAW 디코딩, 무제한 16비트 TIFF / JPEG 내보내기를 모두 이용할 수 있습니다. 사진은 100% 로컬 처리되며 절대 업로드되지 않습니다.
+    ru: "Без установки: откройте в любом настольном браузере с WebGPU полную фотолабораторию на 33 плёнки и бумаги, декодирование DNG и RAW 7 брендов и безлимитный экспорт 16-бит TIFF / JPEG — 100% локально."
+    de: "Ohne Installation: Starten Sie die vollständige Spektral-Dunkelkammer mit 33 Profilen, DNG- & 7-Marken-RAW-Dekodierung sowie unbegrenztem 16-Bit-TIFF-/JPEG-Export direkt im WebGPU-Browser — 100 % lokal."
+    es: "Sin instalación: abre el cuarto oscuro espectral completo con 33 emulsiones, decodificación DNG y RAW de 7 marcas y exportación ilimitada en TIFF de 16 bits / JPEG en cualquier navegador WebGPU — 100 % local."
+    ja: インストール不要で、デスクトップブラウザから全 33 種のフィルム・印画紙、DNG と 7 ブランドの RAW デコード、無制限の 16 ビット TIFF / JPEG 書き出しを利用可能。写真は 100% ローカル処理でアップロードされません。
   download_web_cta:
     zh-CN: 立即打开在线暗房
     en: Launch Online Darkroom
@@ -1755,13 +1755,13 @@ web:
     es: Código cerrado (Gratis + suscripción / compra única)
     ja: 商用クローズド（無料ダウンロード＋サブスク／買い切り）
   download_row_engine:
-    zh-CN: 光谱引擎与 34 款胶片
-    en: Spectral Engine & 34 Stocks
-    ko: 스펙트럼 엔진 & 34종 필름
-    ru: Спектральный движок и 34 плёнки
-    de: Spektral-Engine & 34 Profile
-    es: Motor espectral y 34 emulsiones
-    ja: スペクトルエンジン＆34 種のフィルム
+    zh-CN: 光谱引擎与 33 款胶片
+    en: Spectral Engine & 33 Stocks
+    ko: 스펙트럼 엔진 & 33종 필름
+    ru: Спектральный движок и 33 плёнки
+    de: Spektral-Engine & 33 Profile
+    es: Motor espectral y 33 emulsiones
+    ja: スペクトルエンジン＆33 種のフィルム
   download_row_engine_val:
     zh-CN: 同一份 komo-core
     en: Identical komo-core

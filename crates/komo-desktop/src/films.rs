@@ -99,7 +99,6 @@ mod tests {
             "kodak-ultra-endura",
             "fujicolor-ever-beauty-type-ii",
             "kodak-vision-2383",
-            "kodak-vision-premier-2393",
             "kodak-double-x-5222",
             "kodak-tri-x-400",
             "kodak-t-max-100",
@@ -109,11 +108,7 @@ mod tests {
         ] {
             assert!(library.get(id).is_some(), "{id}");
         }
-        for print_id in [
-            DEFAULT_PAPER,
-            "kodak-vision-2383",
-            "kodak-vision-premier-2393",
-        ] {
+        for print_id in [DEFAULT_PAPER, "kodak-vision-2383"] {
             let paper = library.get(print_id).unwrap();
             for neg in library
                 .stocks()

@@ -4,7 +4,7 @@
  * - 锁死本机 wasm-bindgen-cli 0.2.130 + wasm-opt 133，不依赖 wasm-pack；
  * - 编译 crates/komo-web-render -> web/public/wasm/render/（常驻，严禁含 rawler）；
  * - 编译 crates/komo-web-raw    -> web/public/wasm/raw/（按需懒加载 RAW Worker）；
- * - 复制 data/films/*.toml 中 34 款第 4 版胶片包（不复制 stocks.toml）至 web/public/films/
+ * - 复制 data/films/*.toml 中 33 款第 4 版胶片包（不复制 stocks.toml）至 web/public/films/
  *   并生成 manifest.json。
  */
 
