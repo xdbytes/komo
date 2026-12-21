@@ -54,8 +54,8 @@ use komo_core::pipeline::Size;
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 12 款负片（按修订 D-34
-/// 智能匹配推荐默认介质：人像/柔调 3 款配 Supra Endura、通用/高饱和 6 款配 Endura Premier、
+/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 11 款负片（按修订 D-34
+/// 智能匹配推荐默认介质：人像/柔调 3 款配 Supra Endura、通用/高饱和 5 款配 Endura Premier、
 /// 电影 3 款配 VISION 2383）以及其余 4 款物理相纸（配代表负片 Portra 400）。
 pub const PAIRS: &[(&str, &str)] = &[
     // 人像 / 柔调静物负片 → Supra Endura（修订 D-34）
@@ -67,7 +67,6 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-gold-200", "kodak-endura-premier"),
     ("kodak-ultramax-400", "kodak-endura-premier"),
     ("kodak-pro-image-100", "kodak-endura-premier"),
-    ("fujicolor-c200", "kodak-endura-premier"),
     ("fujicolor-superia-xtra-400", "kodak-endura-premier"),
     // 电影负片 → VISION 2383（修订 D-34、D-52）
     ("kodak-vision3-500t", "kodak-vision-2383"),
@@ -101,7 +100,6 @@ pub const REVERSALS: &[&str] = &[
     "fujichrome-astia-100f",
     "fujichrome-velvia-100",
     "kodak-ektachrome-e100",
-    "kodak-ektachrome-e100vs",
     "kodak-kodachrome-64",
 ];
 
@@ -505,7 +503,7 @@ fn reversal_exposure_anchor(pair: &Pair) -> Outcome {
 /// 反转片灰阶响应检查：沿 −2.5 到 +2.5 档（每 1/4 档）量灰阶明度单调性与偏中性的分布。
 ///
 /// 阈值（2026-12-04，中灰按 D65 视觉中性锚定以后，修订 D-39）：中灰本身严格中性，其余各档的偏色只来自
-/// 三层特性曲线的形状差（保留，是各款的个性）。实测 7 款最大中段 3.02（E100VS，+2 档）、暗部 5.91
+/// 三层特性曲线的形状差（保留，是各款的个性）。历史实测 7 款最大中段 3.02（E100VS，+2 档）、暗部 5.91
 /// （Astia 100F，−2.25 档）；中段 ≤ 4 管住中性锚定不退回去，暗部 ≤ 8 和负片灰阶同一个限值。修订前
 /// 手册字面的中灰本身就偏 3.25–9.34，限值只能是防通道接反的 12。
 fn reversal_gray_scale(pair: &Pair) -> Outcome {

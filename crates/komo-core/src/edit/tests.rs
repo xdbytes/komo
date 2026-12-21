@@ -700,22 +700,41 @@ fn format_16_sample_is_what_we_write() {
 #[test]
 fn retired_stock_ids_migrate_automatically() {
     for (retired, target) in [
-        ("fujicolor-pro-160c", "fujicolor-c200"),
+        ("fujicolor-pro-160c", "fujicolor-superia-xtra-400"),
+        ("fujicolor-c200", "fujicolor-superia-xtra-400"),
+        ("kodak-ektachrome-e100vs", "kodak-ektachrome-e100"),
+        ("kodak-double-x-5222", "kodak-tri-x-400"),
         ("fujicolor-pro-160s", "fujicolor-pro-400h"),
         ("kodak-portra-800", "kodak-portra-400"),
         ("kodak-vision3-50d", "kodak-vision3-500t"),
         ("kodak-vision3-200t", "kodak-vision3-500t"),
         ("kodak-vision3-250d", "kodak-vision3-500t"),
     ] {
-        let toml_text = format!("format = 16\n[film]\nstock = \"{retired}\"\n");
+        let mut original = sample_14();
+        original.film.stock = retired.into();
+        let toml_text = to_toml(&original, "0.3.3").unwrap();
+        assert!(toml_text.contains(retired));
         let loaded = from_toml(&toml_text).unwrap();
-        assert_eq!(loaded.state.film.stock, target, "{retired} → {target}");
+        original.film.stock = target.into();
+        assert_eq!(loaded.state, original, "{retired} → {target}");
+        assert_eq!(crate::film::canonical_stock_id(target), target);
         let written = to_toml(&loaded.state, "0.3.3").unwrap();
         assert!(
             written.contains(&format!("stock = \"{target}\"")),
             "写出应使用保留型号：{written}"
         );
     }
+}
+
+#[test]
+fn retired_cinema_pair_migrates_both_ids() {
+    let text = "format = 16\n[film]\nstock = \"kodak-vision3-200t\"\n[print]\npaper = \"kodak-vision-premier-2393\"\n";
+    let state = from_toml(text).unwrap().state;
+    assert_eq!(state.film.stock, "kodak-vision3-500t");
+    assert_eq!(state.print.paper, "kodak-vision-2383");
+    let saved = to_toml(&state, "0.4.0").unwrap();
+    assert!(!saved.contains("2393"));
+    assert_eq!(from_toml(&saved).unwrap().state, state);
 }
 
 #[test]

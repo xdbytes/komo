@@ -246,11 +246,13 @@ curve = [……]
 
 为落实「按胶片品类智能匹配默认印放介质」（修订 D-34），胶片包维持 `format = 3` 不升版（预留 `format = 4` 给 Phase 2），仅在 `kind = "negative"` 的顶层增加可选字符串字段 `recommended_paper`（缺省为 `None`；已有 v2/v3 胶片包无此字段照常解析；非彩色负片不允许写此字段）：
 
-- 人像/柔和类 5 款（Portra 160 / 400 / 800、Pro 160S / 400H）：`recommended_paper = "kodak-supra-endura"`
-- 通用/消费/高饱和类 7 款（Ektar 100、Gold 200、UltraMax 400、Pro Image 100、C200、Superia X-TRA 400、Pro 160C）：`recommended_paper = "kodak-endura-premier"`
-- 电影负片 4 款（VISION3 50D / 200T / 250D / 500T）：`recommended_paper = "kodak-vision-2383"`
+- 人像/柔和类 3 款（Portra 160 / 400、Pro 400H）：`recommended_paper = "kodak-supra-endura"`
+- 通用/消费/高饱和类 5 款（Ektar 100、Gold 200、UltraMax 400、Pro Image 100、Superia X-TRA 400）：`recommended_paper = "kodak-endura-premier"`
+- 电影负片 3 款（VISION3 500T、Reala 500D、Eterna Vivid 160）：`recommended_paper = "kodak-vision-2383"`
 
 `FilmStock::from_toml` 校验 `recommended_paper` 若存在则必须合规（同 `id` 规则）且仅能出现在 `kind = "negative"`；`FilmLibrary::recommended_paper(stock_id)` 在库中存在匹配印放介质时返回该推荐编号，否则退回库默认相纸 `kodak-supra-endura`。
+
+D-53 沿用胶片包 v4 与配方 v16。读取旧配方时，`edit::from_toml` 在格式升级后通过 `canonical_stock_id` 将 `film.stock` 与 `print.paper` 中已收敛的编号直接映射到在库型号。仅对已知旧编号生效，其他缺失型号仍按第 5 节处理。保留自选相纸、黑白滤镜与号数、直扫档和其他编辑参数，不因迁移重新应用推荐组合。下次保存写入新编号，映射表见 [D-53](../decisions.md#d-53-收敛至-20-款拍摄胶片并保留全部印放介质)。
 
 ### 3.4 格式第 4 版（Phase 2：归一化释放 DIR、C-41 色罩抵消与富士第 4 青感层，2026-11-26 定，D-31 / D-35 / D-41；2026-12-05 删 Hill 非线性释放字段）
 
@@ -597,7 +599,7 @@ inner_black = true            # 仅 paper 生效：是否在照片与相纸之�
 - **界面元规格（`edit::param`）**：新增 `BORDER_WIDTH`（`0.50..=2.00`，默认 `1.00`，步长 `0.05`，步进 `0.10`，无符号 2 位小数）；引擎校验常数 `BORDER_WIDTH_MIN = 0.5`、`BORDER_WIDTH_MAX = 2.0`、`DEFAULT_BORDER_WIDTH = 1.0`。
 - **向后兼容**：只增新节，读取 v1–v9 的 `.komo` 与预设文件时缺省 `[border]` 自动取 `Border::default()`（`style = "none"`），与旧版渲染输出逐位一致；所有 32 份既有金样图不受影响。
 - **确定性指纹不进存档**：帧号、DX 条码与手锉毛边由照片像素指纹（`border::photo_fingerprint_u8`）全自动确定性生成，不在 `[border]` 暴露手动种子字段。
-- **风格语义**：`[border]` 全部字段属于“风格”，预设、剪贴板拷贝/粘贴、`.komo` 附属文件与 Web URL Hash 配方（升至 `v: 3`，兼容 `v: 1` / `v: 2`）均完整携带；左侧 36 槽胶片/相纸缩略图强制 `style = "none"`。
+- **风格语义**：`[border]` 全部字段属于“风格”，预设、剪贴板拷贝/粘贴、`.komo` 附属文件与 Web URL Hash 配方（升至 `v: 3`，兼容 `v: 1` / `v: 2`）均完整携带；左侧 30 槽胶片/相纸缩略图强制 `style = "none"`。
 
 ### 5.9 编辑状态（格式第 11 版，照片级自动测光基准，2026-12-08 定，D-36 补充四）
 
@@ -648,7 +650,7 @@ straighten_degrees = 0.0        # 当前画面顺时针水平校正 [-45.0, +45.
 - **校验约束**：`crop` 四数必须有限且满足 `0.0 ≤ l < r ≤ 1.0`、`0.0 ≤ t < b ≤ 1.0`；`quarter_turns <= 3`；`straighten_degrees` 有限且在 `[-45.0, 45.0]`；`aspect` 若存在须满足 `w > 0 && h > 0`；不合法时返回稳定错误码 `"edit.invalid_param"`。若合法构图在极小尺寸上取整后输出不足 1 px，渲染层安全回落至完整原图。
 - **向后兼容与零回归**：只增新节，读取 v1–v12 的 `.komo` 与旧预设文件时缺省 `[composition]` 自动取默认值（完整原图，不镜像、不旋转、0° 校正、自由比例），渲染引擎完全旁路，既有 32 份金样图逐位不变；遇 `format > 13` 返回 `FileError::NewerFormat` 严禁覆盖。
 - **界面元规格（`edit::param`）**：新增 `STRAIGHTEN`（`-45.0..=45.0`，默认 `0.0`，步长 `0.1`，步进 `1.0`，带符号 1 位小数）。
-- **照片级语义（与 `base_exposure` 一致）**：`[composition]` 属于单张照片的构图状态，持久化存于 `.komo` 附属文件；跨照片拷贝/粘贴风格默认剥离/保留目标照片自身的构图；切换胶片、相纸、画幅与边框绝不重置构图；构图复位仅重置 `[composition]` 保留其他全部调色参数；左侧 36 槽胶片缩略图保持默认构图。
+- **照片级语义（与 `base_exposure` 一致）**：`[composition]` 属于单张照片的构图状态，持久化存于 `.komo` 附属文件；跨照片拷贝/粘贴风格默认剥离/保留目标照片自身的构图；切换胶片、相纸、画幅与边框绝不重置构图；构图复位仅重置 `[composition]` 保留其他全部调色参数；左侧 30 槽胶片缩略图保持默认构图。
 
 ### 5.12 编辑状态（格式第 16 版，成片域双尺度结构颗粒并移除物理画幅 `Frame`，2026-12-20 定，D-50）
 

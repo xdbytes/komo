@@ -25,7 +25,6 @@ pub const BW_PAIRS: &[(&str, &str)] = &[
     ("kodak-tri-x-400", "ilford-multigrade-v-rc"),
     ("kodak-t-max-100", "ilford-multigrade-v-rc"),
     ("kodak-t-max-400", "ilford-multigrade-v-rc"),
-    ("kodak-double-x-5222", "ilford-multigrade-v-rc"),
     ("kodak-tri-x-400", "ilford-multigrade-fb-warmtone"),
 ];
 

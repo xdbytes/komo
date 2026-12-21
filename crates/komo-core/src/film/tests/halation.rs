@@ -109,7 +109,7 @@ fn halation_gain_per_backing() {
     for (id, g25, g50, g75) in &seen {
         eprintln!("{id}：g(25) {g25:.4}，g(50) {g50:.3}，g(75) {g75:.3}");
     }
-    assert_eq!(seen.len(), 23, "{}", seen.len());
+    assert_eq!(seen.len(), 20, "{}", seen.len());
     // 权重为 0 时恒关闭。
     assert_eq!(halation_gain(100.0, 0.0), 0.0);
 }

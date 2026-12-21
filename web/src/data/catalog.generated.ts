@@ -1,6 +1,6 @@
 /* eslint-disable */
 // 此文件由 web/scripts/build-catalog.mjs 自动生成，请勿手改。
-// 数据来源：data/films/*.toml（共 31 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
+// 数据来源：data/films/*.toml（共 28 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
 
 export type CatalogStockKind =
   | 'negative'
@@ -167,50 +167,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
           "spectral_sensitivity",
           "spectral_dye_density",
           "mtf"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "fujicolor-c200",
-    "kind": "negative",
-    "name": "Fujicolor C200",
-    "brand": "Fujifilm",
-    "isCinema": false,
-    "recommendedPaper": "kodak-endura-premier",
-    "pairedBy": [],
-    "dataVersion": "2026-12-05",
-    "illuminant": "D55",
-    "hasFourthLayer": false,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "FUJIFILM Corporation",
-        "publication": "AF3-0249E",
-        "title": "FUJICOLOR C200",
-        "edition": "2017-05",
-        "url": "https://asset.fujifilm.com/master/emea/files/2020-10/98c3d5087c253f51c132a5d46059f131/films_c200_datasheet_01.pdf",
-        "copyright": "FUJIFILM Corporation（手册上没印 © 行；末页 Ref.No. AF3-0249E（17.05-BX））",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density",
-          "mtf"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5207t",
-        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
-        "edition": "2015-07",
-        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "dye_template",
-          "granularity_template"
         ]
       }
     ]
@@ -430,7 +386,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": false,
     "recommendedPaper": null,
     "pairedBy": [
-      "kodak-double-x-5222",
       "kodak-t-max-100",
       "kodak-t-max-400",
       "kodak-tri-x-400"
@@ -464,7 +419,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": false,
     "recommendedPaper": null,
     "pairedBy": [
-      "kodak-double-x-5222",
       "kodak-t-max-100",
       "kodak-t-max-400",
       "kodak-tri-x-400"
@@ -486,82 +440,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
         "copyright": "HARMAN technology Limited（手册上没印 © 行；页脚 Oct 2020）",
         "usedFor": [
           "characteristic"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "kodak-double-x-5222",
-    "kind": "bw_negative",
-    "name": "Kodak Eastman Double-X 5222",
-    "brand": "Kodak",
-    "isCinema": true,
-    "recommendedPaper": "ilford-multigrade-v-rc",
-    "pairedBy": [],
-    "dataVersion": "2026-12-21",
-    "illuminant": "D55",
-    "hasFourthLayer": false,
-    "hasLensFilters": true,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5222",
-        "title": "EASTMAN DOUBLE-X Negative Film 5222/7222",
-        "edition": "2015-07",
-        "url": "https://125px.com/docs/motionpicture/kodak_2018/5222_ti0299.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "mtf",
-          "granularity"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "KODAK WRATTEN 2 Optical Filter / 8 spectral curve",
-        "title": "KODAK WRATTEN 2 Optical Filter / 8",
-        "edition": "下载于 2026-11-26（文件上没印日期）",
-        "url": "https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-w2-8.pdf",
-        "copyright": "Eastman Kodak Company（曲线页上没印 © 行）",
-        "usedFor": [
-          "lens_filter"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "KODAK WRATTEN 2 Optical Filter / 21 spectral curve",
-        "title": "KODAK WRATTEN 2 Optical Filter / 21",
-        "edition": "下载于 2026-11-26（文件上没印日期）",
-        "url": "https://www.kodak.com/content/products-brochures/Film/Special-Dye-Color-Filters-W2-21.pdf",
-        "copyright": "Eastman Kodak Company（曲线页上没印 © 行）",
-        "usedFor": [
-          "lens_filter"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "KODAK WRATTEN 2 Optical Filter / 25 spectral curve",
-        "title": "KODAK WRATTEN 2 Optical Filter / 25",
-        "edition": "下载于 2026-11-26（文件上没印日期）",
-        "url": "https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-W2-25.pdf",
-        "copyright": "Eastman Kodak Company（曲线页上没印 © 行）",
-        "usedFor": [
-          "lens_filter"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "KODAK WRATTEN 2 Optical Filter / 58 spectral curve",
-        "title": "KODAK WRATTEN 2 Optical Filter / 58",
-        "edition": "下载于 2026-11-26（文件上没印日期）",
-        "url": "https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-W2-58.pdf",
-        "copyright": "Eastman Kodak Company（曲线页上没印 © 行）",
-        "usedFor": [
-          "lens_filter"
         ]
       }
     ]
@@ -589,38 +467,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
         "edition": "2018-08",
         "url": "https://business.kodakmoments.com/sites/default/files/files/products/e4000_ektachrome_100.pdf",
         "copyright": "© 2018 Kodak Alaris Inc.",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density",
-          "mtf"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "kodak-ektachrome-e100vs",
-    "kind": "reversal",
-    "name": "Kodak Ektachrome E100VS",
-    "brand": "Kodak",
-    "isCinema": false,
-    "recommendedPaper": null,
-    "pairedBy": [],
-    "dataVersion": "2026-12-05",
-    "illuminant": "D55",
-    "hasFourthLayer": false,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "E-163",
-        "title": "KODAK PROFESSIONAL EKTACHROME Film E100VS",
-        "edition": "2005-09",
-        "url": "https://125px.com/docs/film/kodak/e163-Ektachrome_E100VS.pdf",
-        "copyright": "© Eastman Kodak Company, 2003（Minor Revision 9-05）",
         "usedFor": [
           "characteristic",
           "spectral_sensitivity",
@@ -682,7 +528,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": false,
     "recommendedPaper": null,
     "pairedBy": [
-      "fujicolor-c200",
       "fujicolor-superia-xtra-400",
       "kodak-ektar-100",
       "kodak-gold-200",

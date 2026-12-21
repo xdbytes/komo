@@ -2,6 +2,7 @@
 
 胶片模型用的胶片、相纸数据，每款一个文件（`<编号>.toml`），格式见 [`docs/specs/film-data.md`](../../docs/specs/film-data.md)。
 
+- D-53 片单含 20 款拍摄胶片和全部 8 款印放介质。原始手册继续用于校验和建模，手册数与在库包数分别统计。两档直扫由引擎内置。
 - `stocks.toml` 是手写的清单；其余的 `.toml` 由开发工具生成，不要手改：
   ```sh
   cargo run -p komo-digitize -- pack data/datasheets data/films

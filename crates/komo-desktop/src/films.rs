@@ -67,12 +67,49 @@ pub fn load() -> Result<FilmLibrary> {
 mod tests {
     use komo_core::film::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmModel, StockKind};
 
+    #[test]
+    fn retired_stocks_resolve_to_installed_films() {
+        let library = super::load().unwrap();
+        let pair = library.resolve("kodak-vision3-200t", "kodak-vision-premier-2393");
+        assert!(pair.missing.is_empty());
+        assert_eq!(pair.negative.id, "kodak-vision3-500t");
+        assert_eq!(pair.paper.id, "kodak-vision-2383");
+        for (old, target, paper) in [
+            (
+                "fujicolor-pro-160c",
+                "fujicolor-superia-xtra-400",
+                "kodak-ultra-endura",
+            ),
+            (
+                "fujicolor-c200",
+                "fujicolor-superia-xtra-400",
+                "kodak-ultra-endura",
+            ),
+            ("kodak-ektachrome-e100vs", "kodak-ektachrome-e100", ""),
+            (
+                "kodak-double-x-5222",
+                "kodak-tri-x-400",
+                "ilford-multigrade-fb-warmtone",
+            ),
+        ] {
+            let resolved = library.resolve(old, paper);
+            assert!(resolved.missing.is_empty(), "{old}");
+            assert_eq!(resolved.negative.id, target);
+            if !paper.is_empty() {
+                assert_eq!(resolved.paper.id, paper);
+            }
+            assert_eq!(
+                library.recommended_paper(old),
+                library.recommended_paper(target)
+            );
+        }
+    }
+
     /// 开发时读仓库的 data/films/：全部胶片包都可读且能与默认相纸成功建表。
     #[test]
     fn repository_films_load() {
         let library = super::load().unwrap();
         for id in [
-            "fujicolor-c200",
             "fujicolor-pro-400h",
             "fujicolor-superia-xtra-400",
             "fujifilm-eterna-vivid-160",
@@ -89,7 +126,6 @@ mod tests {
             "fujichrome-velvia-50",
             "fujichrome-velvia-100",
             "kodak-ektachrome-e100",
-            "kodak-ektachrome-e100vs",
             "kodak-kodachrome-64",
             "kodak-endura-premier",
             "kodak-portra-endura",
@@ -97,7 +133,6 @@ mod tests {
             "kodak-ultra-endura",
             "fujicolor-ever-beauty-type-ii",
             "kodak-vision-2383",
-            "kodak-double-x-5222",
             "kodak-tri-x-400",
             "kodak-t-max-100",
             "kodak-t-max-400",
@@ -121,7 +156,7 @@ mod tests {
             .stocks()
             .filter(|stock| stock.kind == StockKind::Reversal)
             .collect();
-        assert_eq!(reversals.len(), 7);
+        assert_eq!(reversals.len(), 6);
         for rev in reversals {
             FilmModel::build_reversal(&rev)
                 .unwrap_or_else(|e| panic!("反转片 {} 建表失败：{e}", rev.id));

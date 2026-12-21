@@ -109,16 +109,14 @@ export interface DecodedStockQuery {
   hasCustomPaper: boolean;
 }
 
-/**
- * 从暗房入口查询参数（`/?stock=<id>` / `/?paper=<id>`，SEO 详情页 CTA 直达）提取初始胶片/相纸组合：
- * - 支持全部 6 种介质品类（彩负、反转片、黑白负片、彩纸、电影正片 2383、黑白相纸）；
- * - 若 `?stock=` 指向相纸/电影正片，自动智能映射为相纸并搭配合适负片；
- * - 返回的候选状态仍须交由引擎 `validateState` 校验。
- */
 const RETIRED_STOCK_ALIASES: Record<string, string> = {
-  'fujicolor-pro-160c': 'fujicolor-c200',
+  'fujicolor-pro-160c': 'fujicolor-superia-xtra-400',
+  'fujicolor-c200': 'fujicolor-superia-xtra-400',
+  'kodak-ektachrome-e100vs': 'kodak-ektachrome-e100',
+  'kodak-double-x-5222': 'kodak-tri-x-400',
   'fujicolor-pro-160s': 'fujicolor-pro-400h',
   'kodak-portra-800': 'kodak-portra-400',
+  'kodak-vision-premier-2393': 'kodak-vision-2383',
   'kodak-vision3-50d': 'kodak-vision3-500t',
   'kodak-vision3-200t': 'kodak-vision3-500t',
   'kodak-vision3-250d': 'kodak-vision3-500t',
@@ -128,12 +126,19 @@ function canonicalStockId(id: string): string {
   return RETIRED_STOCK_ALIASES[id] ?? id;
 }
 
+/**
+ * 从暗房入口查询参数（`/?stock=<id>` / `/?paper=<id>`，SEO 详情页 CTA 直达）提取初始胶片/相纸组合：
+ * - 支持全部 6 种介质品类（彩负、反转片、黑白负片、彩纸、电影正片 2383、黑白相纸）；
+ * - 若 `?stock=` 指向相纸/电影正片，自动智能映射为相纸并搭配合适负片；
+ * - 返回的候选状态仍须交由引擎 `validateState` 校验。
+ */
 export function extractStockPresetFromSearch(search: string): DecodedStockQuery | null {
   if (!search) return null;
   const params = new URLSearchParams(search);
   const rawStockParam = params.get('stock')?.trim() || null;
   const rawStock = rawStockParam ? canonicalStockId(rawStockParam) : null;
-  const rawPaper = params.get('paper')?.trim() || null;
+  const rawPaperParam = params.get('paper')?.trim() || null;
+  const rawPaper = rawPaperParam ? canonicalStockId(rawPaperParam) : null;
   if (!rawStock && !rawPaper) return null;
 
   const state = cloneDefaultEditState();

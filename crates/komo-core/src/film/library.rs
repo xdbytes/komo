@@ -329,6 +329,7 @@ impl FilmLibrary {
             match catalog
                 .stocks
                 .get(paper)
+                .or_else(|| catalog.stocks.get(super::canonical_stock_id(paper)))
                 .filter(|s| s.kind.is_print_media())
             {
                 Some(stock) => stock.clone(),

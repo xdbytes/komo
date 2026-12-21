@@ -22,13 +22,16 @@ const BW_PAPER_MIDDLE_DENSITY: f64 = 0.744_727_494_896_693_9;
 /// 峰值归一的染料曲线，最大值离 1 允许的差（film-data.md 第 4 节）。
 const DYE_PEAK_TOLERANCE: f64 = 1e-9;
 
-/// 已合并移除的胶片编号 → 保留目标编号映射。
+/// 已合并移除的胶片和印放介质编号 → 保留目标编号映射。
 ///
-/// 2026-12-21 收敛高度重合胶片（D-51 / D-52）：读入旧 `.komo` 配方、跨端分享链接或
-/// 通过 [`super::FilmLibrary`] 解析旧编号时自动映射到对应保留款，确保无损兼容。
+/// 2026-12-21 收敛高度重合胶片（D-51 至 D-53）：读入旧 `.komo` 配方、跨端分享链接或
+/// 通过 [`super::FilmLibrary`] 解析旧编号时自动映射到对应保留款，保留其余编辑参数。
 pub fn canonical_stock_id(id: &str) -> &str {
     match id {
-        "fujicolor-pro-160c" => "fujicolor-c200",
+        "fujicolor-pro-160c" | "fujicolor-c200" => "fujicolor-superia-xtra-400",
+        "kodak-ektachrome-e100vs" => "kodak-ektachrome-e100",
+        "kodak-double-x-5222" => "kodak-tri-x-400",
+        "kodak-vision-premier-2393" => "kodak-vision-2383",
         "fujicolor-pro-160s" => "fujicolor-pro-400h",
         "kodak-portra-800" => "kodak-portra-400",
         "kodak-vision3-50d" | "kodak-vision3-200t" | "kodak-vision3-250d" => "kodak-vision3-500t",

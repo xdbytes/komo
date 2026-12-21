@@ -2,10 +2,10 @@
 /**
  * Komo Web 端 SSG 静态预渲染脚本（W4 / WEB-05 / D-42 补充二）：
  * - 在 `vite build` 之后执行，通过 Vite 原生 SSR 构建编出 `src/entry-ssg.tsx`（零重型框架、零额外 npm 依赖）；
- * 使用 `react-dom/server` 的 `renderToStaticMarkup` 为全部 245 个路由（35 × 7 语种：中/英/韩/俄/德/西/日）产出独立 `<route>/index.html`：
+ * 使用 `react-dom/server` 的 `renderToStaticMarkup` 为全部 224 个路由（32 × 7 语种：中/英/韩/俄/德/西/日）产出独立 `<route>/index.html`：
  *     - `/` 及 `/{en,ko,ru,de,es,ja}/`（暗房多语入口，中文默认根路由）
- *     - `/films/` 及各语种对应路径（31 款胶片与相纸总览）
- *     - `/films/<id>/` 及各语种对应路径（31 × 7 = 217 个原厂品牌名多语 SEO 落地页）
+ *     - `/films/` 及各语种对应路径（28 款胶片与相纸总览）
+ *     - `/films/<id>/` 及各语种对应路径（28 × 7 = 196 个原厂品牌名多语 SEO 落地页）
  *     - `/download/`、`/about/` 及各语种对应路径（按 OS 智能导流下载页与完整合规「关于」页）
  * - 基于构建期环境变量 `VITE_SITE_URL`（默认 `https://komo.example`，去尾 `/`）产出 `sitemap.xml` 与 `robots.txt`；
  * - 完成后重算 `dist/sw.js` 版本哈希（确保暗房壳缓存版本与最终 `dist/index.html` 一致）并清理临时 SSR 目录。
@@ -60,7 +60,7 @@ function refreshServiceWorkerManifest(distDir) {
   const source = readFileSync(swTemplatePath, 'utf8');
 
   const v = wasmVersion(join(distDir, 'wasm'));
-  // 严格只预缓存暗房核心壳与常驻 WASM（严禁预缓存 komo-web-raw 或全部 266 个 HTML）
+  // 严格只预缓存暗房核心壳与常驻 WASM（严禁预缓存 komo-web-raw 或全部 224 个 HTML）
   const precache = [
     '/',
     '/index.html',
@@ -139,8 +139,8 @@ async function main() {
     const siteUrl = mod.normalizeSiteUrl(process.env.VITE_SITE_URL);
     const routes = mod.getAllStaticRoutes();
 
-    if (routes.length !== 245) {
-      throw new Error(`期望 245 个静态预渲染路由（35 × 7 语种），实际为 ${routes.length}`);
+    if (routes.length !== 224) {
+      throw new Error(`期望 224 个静态预渲染路由（32 × 7 语种），实际为 ${routes.length}`);
     }
 
     const today = new Date().toISOString().slice(0, 10);
