@@ -28,7 +28,7 @@ const DYE_PEAK_TOLERANCE: f64 = 1e-9;
 /// 通过 [`super::FilmLibrary`] 解析旧编号时自动映射到对应保留款，保留其余编辑参数。
 pub fn canonical_stock_id(id: &str) -> &str {
     match id {
-        "fujicolor-pro-160c" | "fujicolor-c200" => "fujicolor-superia-xtra-400",
+        "fujicolor-c200" => "fujicolor-superia-xtra-400",
         "kodak-ektachrome-e100vs" => "kodak-ektachrome-e100",
         "kodak-double-x-5222" => "kodak-tri-x-400",
         "kodak-vision-premier-2393" => "kodak-vision-2383",

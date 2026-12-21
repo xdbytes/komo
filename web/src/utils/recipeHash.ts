@@ -110,7 +110,6 @@ export interface DecodedStockQuery {
 }
 
 const RETIRED_STOCK_ALIASES: Record<string, string> = {
-  'fujicolor-pro-160c': 'fujicolor-superia-xtra-400',
   'fujicolor-c200': 'fujicolor-superia-xtra-400',
   'kodak-ektachrome-e100vs': 'kodak-ektachrome-e100',
   'kodak-double-x-5222': 'kodak-tri-x-400',

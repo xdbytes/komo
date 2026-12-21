@@ -563,7 +563,7 @@ export function App() {
           void recoverFromDeviceLost();
         });
 
-        // 后台一次性注入全部 28 款第 4 版胶片包（不阻塞首屏呈现）
+        // 后台一次性注入全部 29 款第 4 版胶片包（不阻塞首屏呈现）
         let latestGallery = engine.gallery;
         try {
           latestGallery = await engine.loadAllStocks();

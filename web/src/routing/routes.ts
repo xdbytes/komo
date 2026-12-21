@@ -1,10 +1,10 @@
 /**
  * 全站 7 语种路由表与路径辅助函数（W4 / WEB-05 / D-42）：
  * - 支持中（默认无前缀 `/`）、英（`/en/`）、韩（`/ko/`）、俄（`/ru/`）、德（`/de/`）、西（`/es/`）、日（`/ja/`）；
- * - 共 32 × 7 = 224 个静态预渲染路由：
+ * - 共 33 × 7 = 231 个静态预渲染路由：
  *   - 暗房入口（7）：`/`、`/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/`
  *   - 胶片与相纸总览（7）：`/films/` 及 6 个语言前缀路径
- *   - 28 款单品落地页（196）：`/films/<id>/` 及 6 个语言前缀路径
+ *   - 29 款单品落地页（203）：`/films/<id>/` 及 6 个语言前缀路径
  *   - 按 OS 导流下载页（7）：`/download/` 及 6 个语言前缀路径
  *   - 独立合规关于页（7）：`/about/` 及 6 个语言前缀路径
  */
@@ -133,7 +133,7 @@ export function parseRoute(rawPathname: string): AppRoute {
   return { kind: 'darkroom', locale };
 }
 
-/** 供 SSG 预渲染与 sitemap.xml 消费的全部 224 个规范静态路由。 */
+/** 供 SSG 预渲染与 sitemap.xml 消费的全部 231 个规范静态路由。 */
 export function getAllStaticRoutes(): AppRoute[] {
   const routes: AppRoute[] = [];
   for (const locale of LOCALE_CODES) {

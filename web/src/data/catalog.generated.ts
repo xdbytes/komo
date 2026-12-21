@@ -1,6 +1,6 @@
 /* eslint-disable */
 // 此文件由 web/scripts/build-catalog.mjs 自动生成，请勿手改。
-// 数据来源：data/films/*.toml（共 28 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
+// 数据来源：data/films/*.toml（共 29 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
 
 export type CatalogStockKind =
   | 'negative'
@@ -198,6 +198,50 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
           "characteristic",
           "spectral_sensitivity",
           "spectral_dye_density"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fujicolor-pro-160c",
+    "kind": "negative",
+    "name": "Fujicolor Pro 160C",
+    "brand": "Fujifilm",
+    "isCinema": false,
+    "recommendedPaper": "kodak-endura-premier",
+    "pairedBy": [],
+    "dataVersion": "2026-12-05",
+    "illuminant": "D55",
+    "hasFourthLayer": true,
+    "hasLensFilters": false,
+    "hasGrades": false,
+    "hasSpatial": true,
+    "hasGranularity": true,
+    "sources": [
+      {
+        "publisher": "Fuji Photo Film Co., Ltd.",
+        "publication": "AF3-175E",
+        "title": "FUJICOLOR PRO 160 C PROFESSIONAL",
+        "edition": "2005-01",
+        "url": "https://125px.com/docs/film/fuji/pro_160c_datasheet.pdf",
+        "copyright": "© Fuji Photo Film Co., Ltd.",
+        "usedFor": [
+          "characteristic",
+          "spectral_sensitivity",
+          "spectral_dye_density",
+          "mtf"
+        ]
+      },
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "H-1-5207t",
+        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
+        "edition": "2015-07",
+        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
+        "copyright": "© Eastman Kodak Company, 2015",
+        "usedFor": [
+          "dye_template",
+          "granularity_template"
         ]
       }
     ]
@@ -528,6 +572,7 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": false,
     "recommendedPaper": null,
     "pairedBy": [
+      "fujicolor-pro-160c",
       "fujicolor-superia-xtra-400",
       "kodak-ektar-100",
       "kodak-gold-200",

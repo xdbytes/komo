@@ -11,8 +11,8 @@
 
 **胶片仿真引擎（`komo-core` / `komo-raw` / `komo-photo` / `komo-digitize`）、开源桌面端（`komo-desktop`）与开源 Web 端主体（`komo-web-*` / `web/`）已全部开发完毕，并已完成第一性原理瘦身与线上部署，当前正式进入 M6（1.0 公开构建与三平台 CI 收口）与 Web W5 验收阶段**：
 
-- **引擎与画质**：覆盖 4 条完整渲染路径（彩负光学印放 / 彩负底片直扫 / 彩色正片反转直扫 / 黑白暗房）、20 款拍摄胶片和 8 款印放介质（整链校验 284/284，D-53）（`FilmStock format = 4`）、`EditState format = 16`、`input_transform` v8、反转片 D65 视觉中性、D-43 基础调参 + 单段光滑光晕与 Phase 3 物理相关核颗粒（2026-12-05 按第一性原理撤回 D-45 统计校正、Phase 4A 瓦片颗粒、DIR Hill 非线性、反转片高光肩部等低性价比复杂度，代码大幅瘦身且预览更稳更快）；
-- **双端界面与多语**：桌面端与 Web 端统一落地 **工业机械仪器风跨平台设计宪法（Titanium 暗钛默认 / Silver 轻暖银白双主题，D-44）** 与 `tokens.json` 令牌单源生成，平行对齐全部核心暗房交互，完成 **中 / 英 / 韩 / 俄 / 德 / 西 / 日 7 语本地化**（Web 含 **224 个** 7 语静态预渲染路由），并在 M1 Pro 上全面通过 60 Hz 预览硬底线与 ≤ 2 s 45 MP 出图门禁；
+- **引擎与画质**：覆盖 4 条完整渲染路径（彩负光学印放 / 彩负底片直扫 / 彩色正片反转直扫 / 黑白暗房）、21 款拍摄胶片和 8 款印放介质（整链校验 293/293，D-53）（`FilmStock format = 4`）、`EditState format = 16`、`input_transform` v8、反转片 D65 视觉中性、D-43 基础调参 + 单段光滑光晕与 Phase 3 物理相关核颗粒（2026-12-05 按第一性原理撤回 D-45 统计校正、Phase 4A 瓦片颗粒、DIR Hill 非线性、反转片高光肩部等低性价比复杂度，代码大幅瘦身且预览更稳更快）；
+- **双端界面与多语**：桌面端与 Web 端统一落地 **工业机械仪器风跨平台设计宪法（Titanium 暗钛默认 / Silver 轻暖银白双主题，D-44）** 与 `tokens.json` 令牌单源生成，平行对齐全部核心暗房交互，完成 **中 / 英 / 韩 / 俄 / 德 / 西 / 日 7 语本地化**（Web 含 **231 个** 7 语静态预渲染路由），并在 M1 Pro 上全面通过 60 Hz 预览硬底线与 ≤ 2 s 45 MP 出图门禁；
 - **发布与线上进展**：Web 端已通过 Cloudflare Workers 部署上线（`app.komocam.com`，带严格 CSP 与 WASM 内容版本号缓存）；GitHub 远端 `xdbytes/komo` 与中文开源 README 已就绪，三平台 CI（Linux lavapipe / Windows WARP / macOS Metal）正在最后联调收口；
 - **下一步核心主线**：确认三平台 CI 全绿、推进 **Web W5 剩余验收**（`/bench` 基准页、跨浏览器真机矩阵、CI 集成）与 **M6 桌面版 1.0 公开发布**（Win/Linux 真机基准、Certum 证书、Velopack 打包签名公证、洁净室复查），并同步推进独立私有仓库 `komo-mobile`（移动端）。
 
@@ -53,7 +53,7 @@
 
 ## 3. 待办主线一：Web 端收尾（W5）
 
-> 对应需求 `WEB-01`–`WEB-06`、`PERF-01`–`PERF-03`、`QA-01`–`QA-04`，决定记录 D-42。W0–W4、RAW 多 Worker 分带、7 语 SSG 与首次部署已完成。D-53 收敛后本地构建为 224 页。
+> 对应需求 `WEB-01`–`WEB-06`、`PERF-01`–`PERF-03`、`QA-01`–`QA-04`，决定记录 D-42。W0–W4、RAW 多 Worker 分带、7 语 SSG 与首次部署已完成。D-53 恢复 Pro 160C 后本地构建为 231 页。
 
 - [x] **正式线上部署配置与上线（`app.komocam.com`）**：已落地 Cloudflare Workers 静态资源部署（`web/wrangler.jsonc`）、严格自托管 CSP（`web/public/_headers`）、`pnpm build` 联动双 WASM/胶片包构建及 WASM 内容版本号缓存（待核对线上构建期已传入 `VITE_SITE_URL=https://app.komocam.com` 以替换 `prerender.mjs` 的占位默认值）。
 - [ ] **Web 性能基准页 `/bench`**：对齐桌面 `--bench` 口径（固定视口连续拖动负片/色温/光晕/印放/影调、100% 平移与 45 MP 分块出图统计 p50/p95 与帧率）。

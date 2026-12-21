@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/komo-digitize/src/chain/mod.rs。
 
 generated_by = "komo-digitize 0.1.0"
-passed = 284
+passed = 293
 failed = 0
 
 [[check]]
@@ -1124,6 +1124,166 @@ max_de00 = 17.1452
 mean_de00 = 10.0956
 p95_de00 = 15.627
 worst_sample = 28.0
+
+[[check]]
+check = "gray_balance"
+subject = "fujicolor-pro-160c → kodak-endura-premier"
+title = "自动平衡：正常曝光点的中灰印成 0.18 灰（相对相纸白、D65 下中性，规格第 13.3 节）"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+
+[check.measured]
+blue = 0.18
+de00 = 0.0
+green = 0.18
+red = 0.18
+
+[[check]]
+check = "gray_scale"
+subject = "fujicolor-pro-160c → kodak-endura-premier"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 8；更暗的（暗部）≤ 9"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 3.7212
+midtones_worst_a = 1.5252
+midtones_worst_b = 3.3556
+midtones_worst_stops = 1.25
+negative_printing_density_imbalance_max = 0.0808
+shadows_max_de00 = 5.6333
+shadows_worst_a = -3.772
+shadows_worst_b = -3.0998
+shadows_worst_lightness = 12.964
+shadows_worst_paper_only_de00 = 2.3384
+shadows_worst_stops = -1.25
+
+[[check]]
+check = "gray_adjustable"
+subject = "fujicolor-pro-160c → kodak-endura-premier"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = -2.5037
+"ev+1_magenta" = 0.354
+"ev+1_print_exposure" = 0.6493
+"ev+1_yellow" = 2.1497
+"ev+2_cyan" = -5.207
+"ev+2_magenta" = 0.7066
+"ev+2_print_exposure" = 1.2952
+"ev+2_yellow" = 4.5004
+"ev+3_cyan" = -8.0816
+"ev+3_magenta" = 1.0595
+"ev+3_print_exposure" = 1.9245
+"ev+3_yellow" = 7.0221
+ev-1_cyan = 2.2349
+ev-1_magenta = -0.3347
+ev-1_print_exposure = -0.6403
+ev-1_yellow = -1.9002
+ev-2_cyan = 4.0775
+ev-2_magenta = -0.6261
+ev-2_print_exposure = -1.2561
+ev-2_yellow = -3.4514
+max_filter = 8.0816
+max_print_exposure = 1.9245
+
+[[check]]
+check = "sky_reconstruction"
+subject = "fujicolor-pro-160c → kodak-endura-premier"
+title = "天光重建：晴空、霾天、天光照的白墙和瑞利家族网格，按 RGB 走和直接用真光谱，印片 ΔE00（白点是相纸白）"
+passed = true
+limit = "全部 51 条光谱 ΔE00 ≤ 1"
+notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
+
+[check.measured]
+clear_sky = 0.0143
+family_max_de00 = 0.1048
+family_mean_de00 = 0.023
+haze = 0.0192
+max_de00 = 0.1048
+skylit_shadow = 0.1025
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujicolor-pro-160c → kodak-endura-premier"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.049
+blue_mean_log_h = 0.0129
+green_max_log_h = 0.1094
+green_mean_log_h = 0.0202
+max_de00 = 3.5095
+mean_de00 = 1.9072
+p95_de00 = 3.5095
+red_max_log_h = 0.2411
+red_mean_log_h = 0.0474
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujicolor-pro-160c → kodak-endura-premier"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 1.197
+hue_shift_max_deg = 25.9335
+hue_shift_mean_deg = 9.9098
+max_de00 = 16.5787
+mean_de00 = 10.2499
+p95_de00 = 16.5787
+worst_sample = 12.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujicolor-pro-160c → kodak-endura-premier"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1148
+blue_mean_log_h = 0.0223
+green_max_log_h = 0.0857
+green_mean_log_h = 0.0214
+max_de00 = 9.0145
+mean_de00 = 2.9965
+p95_de00 = 7.0254
+red_max_log_h = 0.1565
+red_mean_log_h = 0.04
+worst_sample = 69.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujicolor-pro-160c → kodak-endura-premier"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 1.196
+hue_shift_max_deg = 32.918
+hue_shift_mean_deg = 10.4563
+max_de00 = 15.59
+mean_de00 = 9.8852
+p95_de00 = 15.0868
+worst_sample = 63.0
 
 [[check]]
 check = "gray_balance"
@@ -5615,6 +5775,66 @@ red_5_datasheet = 100.4917
 
 [[check]]
 check = "negative_mtf"
+subject = "fujicolor-pro-160c"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujicolor-pro-160c-af3175e 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 111.3736
+blue_10_6000px = 111.0636
+blue_10_8192px = 111.1674
+blue_10_datasheet = 109.9287
+blue_20_2560px = 104.5876
+blue_20_6000px = 102.0109
+blue_20_8192px = 102.3591
+blue_20_datasheet = 100.0997
+blue_30_2560px = 98.9655
+blue_30_6000px = 89.419
+blue_30_8192px = 89.9621
+blue_30_datasheet = 90.0771
+blue_5_2560px = 113.5724
+blue_5_6000px = 113.5173
+blue_5_8192px = 113.544
+blue_5_datasheet = 114.2903
+green_10_2560px = 111.3771
+green_10_6000px = 111.0668
+green_10_8192px = 111.1707
+green_10_datasheet = 109.9287
+green_20_2560px = 104.5891
+green_20_6000px = 102.0114
+green_20_8192px = 102.3598
+green_20_datasheet = 100.0997
+green_30_2560px = 98.9648
+green_30_6000px = 89.4122
+green_30_8192px = 89.9555
+green_30_datasheet = 90.0771
+green_5_2560px = 113.5762
+green_5_6000px = 113.5211
+green_5_8192px = 113.5479
+green_5_datasheet = 114.2903
+max_diff_2560px = 8.8884
+max_diff_6000px = 1.9117
+max_diff_8192px = 2.2601
+red_10_2560px = 111.3472
+red_10_6000px = 111.0376
+red_10_8192px = 111.1413
+red_10_datasheet = 109.9287
+red_20_2560px = 104.5716
+red_20_6000px = 101.9983
+red_20_8192px = 102.3461
+red_20_datasheet = 100.0997
+red_30_2560px = 98.9582
+red_30_6000px = 89.4253
+red_30_8192px = 89.9676
+red_30_datasheet = 90.0771
+red_5_2560px = 113.5427
+red_5_6000px = 113.4877
+red_5_8192px = 113.5144
+red_5_datasheet = 114.2903
+
+[[check]]
+check = "negative_mtf"
 subject = "fujicolor-superia-xtra-400"
 title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujicolor-superia-xtra-400-af3207u 的 MTF（百分点）"
 passed = true
@@ -6419,7 +6639,7 @@ white_std_lstar = 0.0
 [[check]]
 check = "cross_brand_granularity"
 subject = "all-color-negatives"
-title = "跨品牌颗粒锚点一致性：11 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）"
+title = "跨品牌颗粒锚点一致性：12 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）"
 passed = true
 limit = "同速跨品牌比值 ∈ [0.65, 1.45] 且各系列随标称感光度单调递增"
 notes = ["维持 v4 胶片包 template_pgi = 34.0 元数据锚点防回归（实际渲染自 D-50 起已改为成片域统一双尺度结构颗粒）。"]
@@ -6427,6 +6647,7 @@ notes = ["维持 v4 胶片包 template_pgi = 34.0 元数据锚点防回归（实
 [check.measured]
 ratio_portra400_over_pro400h = 0.9086
 ratio_ultramax400_over_superia400 = 1.1751
+vis_rms_fujicolor_pro_160c = 3.0
 vis_rms_fujicolor_pro_400h = 4.0002
 vis_rms_fujicolor_superia_xtra_400 = 4.0003
 vis_rms_fujifilm_eterna_vivid_160 = 3.5

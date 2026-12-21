@@ -296,7 +296,7 @@ pub fn cross_brand_granularity(pairs: &[Pair]) -> Outcome {
     Outcome {
         check: "cross_brand_granularity",
         subject: "all-color-negatives".into(),
-        title: "跨品牌颗粒锚点一致性：11 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）".into(),
+        title: "跨品牌颗粒锚点一致性：12 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）".into(),
         passed,
         limit: "同速跨品牌比值 ∈ [0.65, 1.45] 且各系列随标称感光度单调递增".into(),
         measured: measured(&refs),

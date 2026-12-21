@@ -12,7 +12,7 @@
 #   dir_gamma 及捐助层 kappa：手册没有出处，D-35 补充）。
 #
 # 片基反射光晕按片基背面结构分 4 档（胶片模型规格第 19.2 节，D-35 2026-12-05 补充）：
-#   1. C-41 静物负片（8 卷）：片基没有防光晕层，红光穿透乳剂后在片基背面反射回红层，
+#   1. C-41 静物负片（9 卷）：片基没有防光晕层，红光穿透乳剂后在片基背面反射回红层，
 #      光晕最强 —— 250 μm、[0.035, 0.007, 0.0]（取 Portra 400 那组）；
 #   2. Remjet 碳黑背层（VISION3 500T、Kodachrome 64）：背面碳黑吸收，
 #      反射极弱 —— 220 μm、[0.004, 0.001, 0.0]；
@@ -145,6 +145,27 @@ dir_interlayer = [
 ]
 # E-7023 第 3 页 135 画幅 4×6 印片 Print Grain Index = 46
 granularity = { template = "kodak-vision3-250d-5207", pgi = 46.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
+
+[[stock]]
+id = "fujicolor-pro-160c"
+name = "Fujicolor Pro 160C"
+kind = "negative"
+recommended_paper = "kodak-endura-premier"
+datasheet = "fujicolor-pro-160c-af3175e"
+log_h_ref = -1.13    # 手册没印 Log H Ref：照 Pro 160S 的做法取绿层感光度点 −2.126 以上 +1.00 lg（直线段中心）
+illuminant = "D55"   # AF3-175E 第 8 页 “Exposure: Daylight, 1/125 sec.”
+dyes = { split = "kodak-vision3-250d-5207" }
+halation_radius_um = 250.0
+halation_weight = [0.035, 0.007, 0.0]
+# 档位 2（高饱和鲜艳档，AF3-175E）：高反差 4 层专业卷，显著强于 Pro 160S + 第 4 青感捐助层定向抑红
+dir_interlayer = [
+    [0.0, 0.18, 0.04],
+    [0.25, 0.0, 0.24],
+    [0.04, 0.26, 0.0],
+]
+donor = { weights = [0.24, 0.0, 0.0] }
+# AF3-175E 第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径，D-min 以上 1.0，没写滤镜）；按视觉密度理解是推断（D-35 补充）
+granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 3.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
 [[stock]]
 id = "fujicolor-pro-400h"

@@ -76,11 +76,6 @@ mod tests {
         assert_eq!(pair.paper.id, "kodak-vision-2383");
         for (old, target, paper) in [
             (
-                "fujicolor-pro-160c",
-                "fujicolor-superia-xtra-400",
-                "kodak-ultra-endura",
-            ),
-            (
                 "fujicolor-c200",
                 "fujicolor-superia-xtra-400",
                 "kodak-ultra-endura",
@@ -110,6 +105,7 @@ mod tests {
     fn repository_films_load() {
         let library = super::load().unwrap();
         for id in [
+            "fujicolor-pro-160c",
             "fujicolor-pro-400h",
             "fujicolor-superia-xtra-400",
             "fujifilm-eterna-vivid-160",

@@ -54,8 +54,8 @@ use komo_core::pipeline::Size;
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 11 款负片（按修订 D-34
-/// 智能匹配推荐默认介质：人像/柔调 3 款配 Supra Endura、通用/高饱和 5 款配 Endura Premier、
+/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 12 款负片（按修订 D-34
+/// 智能匹配推荐默认介质：人像/柔调 3 款配 Supra Endura、通用/高饱和 6 款配 Endura Premier、
 /// 电影 3 款配 VISION 2383）以及其余 4 款物理相纸（配代表负片 Portra 400）。
 pub const PAIRS: &[(&str, &str)] = &[
     // 人像 / 柔调静物负片 → Supra Endura（修订 D-34）
@@ -67,6 +67,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-gold-200", "kodak-endura-premier"),
     ("kodak-ultramax-400", "kodak-endura-premier"),
     ("kodak-pro-image-100", "kodak-endura-premier"),
+    ("fujicolor-pro-160c", "kodak-endura-premier"),
     ("fujicolor-superia-xtra-400", "kodak-endura-premier"),
     // 电影负片 → VISION 2383（修订 D-34、D-52）
     ("kodak-vision3-500t", "kodak-vision-2383"),

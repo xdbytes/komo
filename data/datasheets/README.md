@@ -98,7 +98,7 @@ Ilford 官网的现行手册下载要过人机验证，没有绕过：Multigrade
    读每份手册的配方、清单和 CSV，结果写进 `checks.toml`，有不通过的就报错退出。`cargo test` 也会
    跑一遍，并核对 `checks.toml` 是最新的。查什么、阈值的依据见 `crates/komo-digitize/src/check/mod.rs`。
 
-第三层校验（整条链路的灰阶、色卡、MTF 与颗粒度，现 284 项）见 [`data/validation/README.md`](../validation/README.md)。
+第三层校验（整条链路的灰阶、色卡、MTF 与颗粒度，现 293 项）见 [`data/validation/README.md`](../validation/README.md)。
 
 ## 许可
 

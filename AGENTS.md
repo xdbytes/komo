@@ -7,7 +7,7 @@
 Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用中文。
 
 - 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit（工业机械仪器风 Titanium / Silver 双主题，默认 Titanium，D-44）。
-- Web 端（W0–W4 已完成，待办 W5，D-42 / D-44）：GPL-3.0-or-later 开源，位于本仓库；桌面浏览器原生 WebGPU 零拷贝在线完整暗房 + 224 个静态预渲染 7 语路由（32 × 7，含 196 个原厂品牌名胶片 SEO 页；React 19 + TypeScript + Tailwind + 双独立 WASM + 多 Worker 分带 RAW 解码，见 [docs/architecture.md](docs/architecture.md) 第 8 节）；手机和平板访问暗房页时引导下载移动端。
+- Web 端（W0–W4 已完成，待办 W5，D-42 / D-44）：GPL-3.0-or-later 开源，位于本仓库；桌面浏览器原生 WebGPU 零拷贝在线完整暗房 + 231 个静态预渲染 7 语路由（33 × 7，含 203 个原厂品牌名胶片 SEO 页；React 19 + TypeScript + Tailwind + 双独立 WASM + 多 Worker 分带 RAW 解码，见 [docs/architecture.md](docs/architecture.md) 第 8 节）；手机和平板访问暗房页时引导下载移动端。
 - 移动版（iOS、鸿蒙 HarmonyOS、安卓 Android）：闭源收费，复用同一个 Rust 引擎 `komo-core`，经纯 C ABI 与 `wgpu::Surface` 零拷贝上屏（iOS 打包为 XCFramework，见决定记录 D-38）。
 - **核心产品优先级（2026-11-24 确立，2026-11-26 按 D-40 修订帧率口径）**：**UI 美观性与精致度** 与 **图片处理效果、运行流畅、运行效率** 处于同等最高优先级（四项并列的核心产品支柱）。桌面端与 Web 端暗房必须呈现一眼可感知的精致感与高级感（对标原生精密桌面软件，遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)），绝不接受粗糙、简陋的“能用就行”式界面；同时所有视觉打磨都不得以牺牲 60 Hz 预览跟手度（硬底线，高端高刷机型追求 120 Hz 加分体验，见 D-40）和渲染效率为代价。
 - **桌面端与 Web 端平行同步开发（2026-12-01 项目所有者定）**：两端在产品功能层面必须保持一致，**功能、产品操作逻辑、UI 设计风格**三方面都要对齐。改动其中一端的功能、交互流程或界面时，在同一轮工作里把另一端同步做完（同一次提交，或紧接着的提交），不留“先做一端、另一端以后再补”的差异。
@@ -17,7 +17,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 
 | 目录 | 内容 |
 |---|---|
-| `crates/komo-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit` v9、流水线接口 `pipeline`、输入转换 `input_transform` v8（16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节 `film`（L1–L5、彩负 / 反转 / 黑白 `film::bw` / 底片直扫 `direct_scan`、纸面质感、28 款第 4 版胶片包、建表与 `ModelCache::trim_caches`、物理颗粒（像素相关核）、新光晕与 D-43 基础调参、`StockGallery`）、显示编码 `display_encode` v5、导出编码 `export_encode` v1、GPU 实时直方图 `histogram` v1、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
+| `crates/komo-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit` v9、流水线接口 `pipeline`、输入转换 `input_transform` v8（16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节 `film`（L1–L5、彩负 / 反转 / 黑白 `film::bw` / 底片直扫 `direct_scan`、纸面质感、29 款第 4 版胶片包、建表与 `ModelCache::trim_caches`、物理颗粒（像素相关核）、新光晕与 D-43 基础调参、`StockGallery`）、显示编码 `display_encode` v5、导出编码 `export_encode` v1、GPU 实时直方图 `histogram` v1、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/komo-core/testdata/golden/` | 金样图（32 个文件） |
 | `crates/komo-photo` | 开源桌面端与开源 Web 端共用的纯 Rust 常规编解码与元数据层（8/16 位 TIFF/JPEG/PNG、ICC/EXIF、RAW 内嵌预览秒提、JPEG 95 / 16 位无损 TIFF 导出打包，严禁含 `rawler`） |
 | `crates/komo-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `komo-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三）；没有内嵌预览的 RAW 按块合并出照片条小图（`thumbnail`） |
@@ -25,8 +25,8 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 | `crates/komo-web-render` / `crates/komo-web-raw` / `web/` | 开源 Web 端（W0–W4 已完成，待办 W5）：常驻渲染 WASM（零 `rawler`）、按需懒加载/可销毁多 Worker 分带 RAW WASM 与 React 19 / TypeScript / Tailwind + SSG 静态站点前端工程 |
 | `crates/komo-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线，做数据的第二层校验（`check`）和整条链路的第三层校验（`chain-check`），生成胶片包（`pack`） |
 | `data/datasheets/` | 数字化的胶片数据（41 目录 = 37 手册 + 4 滤镜）：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml`（151 项） |
-| `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 28 份第 4 版 `<编号>.toml`（不手改），外壳读出来交给引擎 |
-| `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（284 项，由 `komo-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
+| `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 29 份第 4 版 `<编号>.toml`（不手改），外壳读出来交给引擎 |
+| `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（293 项，由 `komo-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
 | `assets/logo/` | logo（中性暗钛镜腔红晕定稿）和三平台应用图标（`icon.svg` 与 `variants/` 备选归档为原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
 | `docs/` | 规范化项目文档（入口见 [docs/README.md](docs/README.md)，含开发历程、需求、路线图、架构、决定、设计规范、7 份引擎规格、测量基线与历史计划归档） |
 | `audits/` | 历史独立审计报告（9 份） |

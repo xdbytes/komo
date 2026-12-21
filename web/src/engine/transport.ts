@@ -627,7 +627,7 @@ export class KomoEngine {
     return this.gallery;
   }
 
-  /** 一次性注入全部 28 款第 4 版胶片包（例如展开完整胶片目录时）。 */
+  /** 一次性注入全部 29 款第 4 版胶片包（例如展开完整胶片目录时）。 */
   async loadAllStocks(): Promise<StockGallery> {
     return this.ensureStocksLoaded(this.manifest.stocks.map((s) => s.id));
   }

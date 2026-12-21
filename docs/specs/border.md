@@ -79,7 +79,7 @@
 ## 6. 胶片边码自动映射
 
 全自动读取当前 `FilmStock`（`id`、`name`、`kind`）生成 `(primary_label, secondary_label, edge_palette)`：
-- 20 款拍摄胶片按当前编号映射边码，历史编号先按 D-53 迁移（如 `kodak-portra-400` → `KODAK PORTRA 400` / `5031`；`kodak-tri-x-400` → `KODAK 400TX` / `SAFETY FILM 5063`；`kodak-vision3-500t` → `KODAK 7219 500T`；`fujichrome-velvia-50` → `FUJICHROME VELVIA 50` / `RVP50` 等），其余自定义胶片包自动转大写 `name` 兜底；
+- 21 款拍摄胶片按当前编号映射边码，历史编号先按 D-53 迁移（如 `kodak-portra-400` → `KODAK PORTRA 400` / `5031`；`kodak-tri-x-400` → `KODAK 400TX` / `SAFETY FILM 5063`；`kodak-vision3-500t` → `KODAK 7219 500T`；`fujichrome-velvia-50` → `FUJICHROME VELVIA 50` / `RVP50` 等），其余自定义胶片包自动转大写 `name` 兜底；
 - 边码光学配色按 `StockKind` 区分：
   - 彩负 / 电影片：琥珀金核心 + 橙红乳剂底层渗光晕；
   - 黑白负片：银盐暖灰白核心 + 微弱中性光学柔晕；

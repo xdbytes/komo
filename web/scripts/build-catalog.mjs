@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 构建期胶片/相纸元数据与合规许可提取脚本（W4 / SIM-05 / SIM-06 / D-27 / D-42）：
- * - 仅读取 `data/films/*.toml` 中 28 款胶片/相纸包（严禁读 `stocks.toml`）；
+ * - 仅读取 `data/films/*.toml` 中 29 款胶片/相纸包（严禁读 `stocks.toml`）；
  * - 严守 D-27：仅提取结构化元数据（id、kind、name、recommended_paper、data_version、
  *   exposure.illuminant、[[source]] 出处与建模特性标志），绝不把原始 81 点光谱数组或特性曲线写入前端/HTML；
  * - 建立胶片与推荐相纸之间的双向内链（recommendedPaper <-> pairedBy）；
@@ -159,8 +159,8 @@ function main() {
     .filter((f) => f.endsWith('.toml') && f !== 'stocks.toml')
     .sort();
 
-  if (files.length !== 28) {
-    throw new Error(`期望 28 款胶片/相纸包，实际读取到 ${files.length} 份`);
+  if (files.length !== 29) {
+    throw new Error(`期望 29 款胶片/相纸包，实际读取到 ${files.length} 份`);
   }
 
   const rawStocks = [];

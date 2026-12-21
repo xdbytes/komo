@@ -28,17 +28,17 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/komo-core` | 已有 | 三端共用引擎：编辑状态（`edit` v16 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：28 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调/影调色彩/四通道色调曲线、`StockGallery`、自动测光、灰阶响应查询与 `ModelCache::trim_caches`）、无损构图（`composition` v1：裁剪、比例、旋转、镜像、±45° 水平校正、整数直通与归一化 Lanczos-3 重采样及裁剪模式舞台几何）、胶片日期印记（`date_stamp` v1：真实拍摄时间解析校验、程序化七段电子字形 SDF、自适应右下角布局与线性 Rec.2020 光学曝光合成）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪与日期印记排除统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
+| `crates/komo-core` | 已有 | 三端共用引擎：编辑状态（`edit` v16 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：29 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调/影调色彩/四通道色调曲线、`StockGallery`、自动测光、灰阶响应查询与 `ModelCache::trim_caches`）、无损构图（`composition` v1：裁剪、比例、旋转、镜像、±45° 水平校正、整数直通与归一化 Lanczos-3 重采样及裁剪模式舞台几何）、胶片日期印记（`date_stamp` v1：真实拍摄时间解析校验、程序化七段电子字形 SDF、自适应右下角布局与线性 Rec.2020 光学曝光合成）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪与日期印记排除统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/komo-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/komo-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `komo-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
 | `crates/komo-desktop` | 已有 | 桌面可执行程序 `Komo`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
 | `crates/komo-web-render` | 已有（Web W0–W4） | Web 常驻渲染 WASM（`komo-core` + `komo-photo` + 全屏三角形 WebGPU Blit 上屏 + `GpuHistogram` + 金样图/协议导出），严格零 `rawler` | 工作区许可规则（不含 `rawler`） |
 | `crates/komo-web-raw` | 已有（Web W1 + 分带并行） | Web 按需懒加载、用完可 `terminate()` 销毁的 RAW WASM（`komo-raw` + `komo-photo` 的内嵌预览 + `uuid/js`），支持单 Worker、协调 Worker、带 Worker 与照片条缩略图四种用法 | 工作区许可规则（含 `rawler`） |
-| `web/` | 已有（Web W1–W4 + D-43 + D-44） | React 19 + TypeScript + Tailwind 3 + Vite 6 前端工程：工业机械仪器风在线暗房、本地目录工作流、Service Worker 离线缓存、构建期 SSG 预渲染 224 个 7 语路由（32 × 7，含 196 个胶片/相纸 SEO 页）与零第三方 CDN 审计脚本 | 前端 npm 依赖仅限宽松许可（`scripts/check-licenses.mjs` 校验） |
+| `web/` | 已有（Web W1–W4 + D-43 + D-44） | React 19 + TypeScript + Tailwind 3 + Vite 6 前端工程：工业机械仪器风在线暗房、本地目录工作流、Service Worker 离线缓存、构建期 SSG 预渲染 231 个 7 语路由（33 × 7，含 203 个胶片/相纸 SEO 页）与零第三方 CDN 审计脚本 | 前端 npm 依赖仅限宽松许可（`scripts/check-licenses.mjs` 校验） |
 | `crates/komo-digitize` | 已有（M3 起） | 开发工具（不进发行版）：读取厂商手册 PDF（含空密码 RC4/AES 解密与 LZW）、自动定标抽线、二层手册自洽校验（`check`）、打包生成第 4 版胶片包（`pack`）与三层整链校验（`chain-check`） | 工作区许可规则 |
 | `data/datasheets/` | 已有（41 目录） | 数字化原始数据：37 份胶片/相纸手册 + 4 片 Kodak WRATTEN 2 滤镜的 `recipe.toml`、`digitized.toml`、CSV 与二层校验 `checks.toml`（手册 PDF 不进仓库） | 数据保留所有权利，不随代码 GPL 授权（D-27） |
-| `data/films/` | 已有（28 款胶片包） | 手写清单 `stocks.toml` + 工具生成的 28 份第 4 版 `<编号>.toml`（不手改），外壳读出文本交给引擎 | 同上（D-27） |
-| `data/validation/` | 已有 | 第三层整链校验结果 `chain.toml`（284 项全过）与 CIE 13.3/224 色样光谱（`cie/`，CC BY-SA 4.0，仅校验不编入产品） | 色样照 D-25 署名 |
+| `data/films/` | 已有（29 款胶片包） | 手写清单 `stocks.toml` + 工具生成的 29 份第 4 版 `<编号>.toml`（不手改），外壳读出文本交给引擎 | 同上（D-27） |
+| `data/validation/` | 已有 | 第三层整链校验结果 `chain.toml`（293 项全过）与 CIE 13.3/224 色样光谱（`cie/`，CC BY-SA 4.0，仅校验不编入产品） | 色样照 D-25 署名 |
 | 移动端外壳（iOS / 鸿蒙 / 安卓） | 进行中（独立私有仓） | 独立私有仓库 `komo-mobile`，不进本仓库（D-09、D-38） | — |
 
 ### 胶片数据的数字化工具（`crates/komo-digitize`，数据在 `data/datasheets/`）
@@ -48,7 +48,7 @@ flowchart TB
 - **三层自动化校验（D-10，均纳入 `cargo test`）**：
   1. **叠图比对**：`extract --check` 将读出曲线画回原图生成核对 SVG（不进仓库）；支持 `[[compare]]` 将矢量版数据叠到新版位图逐点比对。
   2. **手册自洽与同系核对（`check` → `data/datasheets/checks.toml`，现 41 份资料 151/151 全过）**：检查单值/单调、中灰 = 三染料 + 最小密度、光谱感光度与特性曲线一致性、同系标称感光度对齐、分层 MTF 40 c/mm 层序、黑白滤镜因数与相纸 ISO R 范围等。
-  3. **整链校验（`chain-check` → `data/validation/chain.toml`，现 284/284 全过）**：用引擎 f64 参考实现验证全部正式组合的灰阶中性与暗房调回能力、CIE 13.3/224 色样色相与彩度、天光重建、卷间饱和色区分度、负片 3 尺度 MTF 一致性、48 μm 圆孔径 15 条带平均颗粒度、跨品牌颗粒锚点、2383 影院 LAD 与底片直扫暗部防偏置。
+  3. **整链校验（`chain-check` → `data/validation/chain.toml`，现 293/293 全过）**：用引擎 f64 参考实现验证全部正式组合的灰阶中性与暗房调回能力、CIE 13.3/224 色样色相与彩度、天光重建、卷间饱和色区分度、负片 3 尺度 MTF 一致性、48 μm 圆孔径 15 条带平均颗粒度、跨品牌颗粒锚点、2383 影院 LAD 与底片直扫暗部防偏置。
 
 ---
 
@@ -124,7 +124,7 @@ flowchart TB
 | 输入转换（`input_transform` v8） | 16/8 位整数 + 线性浮点、ICC/DNG 第 6 章色彩、高光恢复、`transform_region` | IN-01、IN-02、IN-03、SIM-04 |
 | 渲染调度（`schedule`） | `RequestClock`、`DisplayGate`、可配置 `RenderBudget`、输入/光晕统计/负片前缀缓存、`render_region`、`render_tiled`、`release_caches` | UX-01、UX-02、UX-05、UX-06、PERF-03 |
 | 胶片流水线（`film` + `chain`） | `NegativeStage` + `PrintStage` 四路径（光学印放/底片直扫/反转直扫/黑白暗房）、自动测光（对数梯度加权）、灰阶响应查询（规格第 20.1 节）、`StockGallery` | SIM-01、SIM-02、SIM-03、SIM-04 |
-| 胶片数据（`film::stock` v4） | 20 款拍摄胶片与 8 款印放介质 + 2 档内置直扫，历史编号按 D-53 迁移，全量三层校验，保留所有权利 | SIM-05、SIM-06 |
+| 胶片数据（`film::stock` v4） | 21 款拍摄胶片与 8 款印放介质 + 2 档内置直扫，历史编号按 D-53 迁移，全量三层校验，保留所有权利 | SIM-05、SIM-06 |
 | 胶片边框（`border` v1） | 6 组物理边框外扩合成、原创 40 字形 SDF 图集、确定性照片指纹、原位对比与纯边框块跳过 | SIM-03、UX-01、OUT-01 |
 | 显示与导出编码（`display_encode` v5 / `export_encode` v1） | 方案 A 负分量收域、sRGB/Display P3/Adobe RGB/自定义 Matrix-TRC 显示器 ICC、8 位 TPDF 抖动与 16 位无抖动、自生成 ICC.1:2022 | COL-01、OUT-01 |
 | GPU 直方图（`histogram` v1） | 8 位纹理 64 档 RGB/亮度统计与暗部/高光溢出（1,040 B 回读，支持 `image_rect` 裁剪统计） | UX-05、WEB-04、D-38 |
@@ -145,7 +145,7 @@ flowchart TB
 
 - **界面线程（GPUI）**：负责布局、交互事件、快捷键与 `paint_image` 显示；用 `RequestClock` 发号，未取走请求仅留最新一条。
 - **主渲染线程（`preview/renderer.rs`）**：持有 `wgpu::Device`/`Queue`，跑 `chain::scheduler`（`ChannelOrder::Bgra`），经双缓冲轮换 `copy_texture_to_buffer` 读回内存 → 同一次提交里由引擎 `komo_core::histogram::GpuHistogram` 统计整幅帧并读回 1,040 字节更新直方图（和 Web 端同一份实现，局部 1:1 渲染帧不统计） → `DisplayGate::admit` 过滤过时帧 → 包成 `RenderImage` 交界面线程画入画布并 `drop_image` 释放上一帧。
-- **缩略图线程（`preview/thumbnails.rs`）**：独立 `Scheduler` 与 `RequestClock`，复用主预览已上传的原图 GPU 纹理（零原图显存拷贝），将颗粒置 0 批量渲染左侧 30 槽胶片/相纸缩略图。
+- **缩略图线程（`preview/thumbnails.rs`）**：独立 `Scheduler` 与 `RequestClock`，复用主预览已上传的原图 GPU 纹理（零原图显存拷贝），将颗粒置 0 批量渲染左侧 31 槽胶片/相纸缩略图。
 - **导出线程（`src/export.rs`）**：独立 `"komo-export"` 线程复用 `wgpu::Device` 与原图纹理，按 `1024×1024` 分块渲染并原子写出，导出途中不阻塞预览且支持即时取消。
 
 ### 编辑器与工业机械仪器风界面（`theme.rs`、`settings.rs`、`ui/`、`editor/`、`presets.rs`、`assets.rs`）
@@ -157,11 +157,11 @@ flowchart TB
 - **双主题与不透明机身**：内置零饱和哑光金属双主题 **`Komo Instrument Titanium`（默认暗钛深色 `#1A1A1A`）** 与 **`Komo Instrument Silver`（银白浅色 `#E6E5E0`）**，支持跟随系统及顶栏一键快切；窗口使用 `WindowBackgroundAppearance::Opaque` 彻底消除壁纸透色与模糊合成开销；所有面板、凹槽、按键、分隔线复用 `ui/instrument.rs`（`InstrumentSurface`、`InstrumentTier`、`InstrumentStyleExt`、`InstrumentDivider`）；设置持久化至 `<用户目录>/settings.toml`（解析旧版时静默忽略已废弃的 `glass_transparency`）。
 - **一体式顶栏（`40 px`）+ 上三面板 + 底照片条（`6 px` 间距，`36 px` 页头）**：
   - **顶栏**：左侧最前为品牌微标（`assets/logo/` 中性暗钛镜腔红晕方案）与字标，其后为三面板折叠按钮（`⌘B` 胶片栏、`⌘⇧B` 照片条、`⌥⌘B` 参数栏）；右侧为打开文件、撤销/重做、**银白/暗钛一键主题快切**、设置弹窗（`⌘,`）与每屏唯一的实心高对比「导出…」主按钮。
-  - **左面板：胶片工坊（`280 px`，`editor/stock.rs`）**：顶部 `负片 / 正片 / 黑白` 三个分类标签，相纸跟在负片（`SCAN` / `RA-4`）与黑白（`B&W`）标签下、正片标签无相纸，以 30 槽实时 GPU 缩略图实体卡片展示全部 28 款胶片/相纸 + 2 档底片直扫；彩负切换按 `recommended_paper` 智能跟随（手动点选介质后锁定直至全部复位，D-34 修订）；选中反转片时印放介质区灰显标注「正片直扫」并保留 `EditState.print` 原值（D-39 方案 A）。
+  - **左面板：胶片工坊（`280 px`，`editor/stock.rs`）**：顶部 `负片 / 正片 / 黑白` 三个分类标签，相纸跟在负片（`SCAN` / `RA-4`）与黑白（`B&W`）标签下、正片标签无相纸，以 31 槽实时 GPU 缩略图实体卡片展示全部 29 款胶片/相纸 + 2 档底片直扫；彩负切换按 `recommended_paper` 智能跟随（手动点选介质后锁定直至全部复位，D-34 修订）；选中反转片时印放介质区灰显标注「正片直扫」并保留 `EditState.print` 原值（D-39 方案 A）。
   - **中面板：深炭光学观片舱（`preview/pane.rs`）**：阳极氧化深炭外框包裹 100% 不透明中性画布衬底（默认 18% 中灰，可切暗房深炭 / 纯黑，适应模式留 `18 px` 装裱边距，`--bench` 下归 0）；支持 `适应` / `100%` 及**最高 800% 连续自由缩放与任意拖拽平移**；页头左区精简为文件名、按需照片信息 / EXIF 浮层开关与必要提醒，右区聚焦衬底快切、缩放选择、裁剪入口与按住对比「原图」按键（或按住 `\` / `Y` 键锁定对比）；下沿独立 `26 px` 低对比度状态栏展示当前胶片与相纸配方（含手动锁定标识）、EXIF 摘要与有效像素尺寸（`--bench` 下隐藏）；空状态居中欢迎卡含最近打开列表（`recent.txt` 最多 8 条）。独立试条与胶片对比页面已正式移除（D-37）。
   - **右面板：参数工坊（`296 px`，`editor/param.rs`、`ui/slider.rs`、`ui/histogram.rs`、`ui/curve.rs`、`ui/border_preview.rs`）**：页头含拷贝/粘贴参数（保留各自负片曝光与构图）与全部复位；下方为固定四工作页标尺栏（**调整 / 曲线 / 印放 / 边框**，非当前页存在生效修改时亮正红微点；反转片置灰「印放」并自动回落「调整」）；调整与印放页顶部固定 **66 px 深凹槽直方图示波窗**；调整页含曝光与白平衡（曝光全宽、其余横向三列对齐）、影调与色彩与默认折叠的胶片质感摘要（`1366 × 768` 首屏八项基础调整免滚可见）；曲线页提供 `252 px` 近方形四通道示波窗与 0–255 凹槽读数条；印放页含当前相纸工艺铭牌与按工艺动态展示的纸面/曝光/滤色或黑白号数；边框页提供 2 列 7 款矢量缩略图机械卡片及按需子参数。所有滑块统一为纯中性 CNC 深凹槽 + 精密立式推子帽（无渐变滑轨，仅 CMY 与黑白滤镜保留 5.5 px 光学滤片圆点）。
   - **底面板：照片条（`100 px`，`editor/browser.rs`、`editor/filmstrip.rs`）**：左侧 `164 px` 目录控制区 + 右侧横向异步缩略图卡片条（RAW 优先经 `komo-photo::embedded` 秒提内嵌预览，带 `.komo` 参数红点，支持文件/目录拖入与 `←/→` 切图）。
-  - **弹窗**：设置弹窗（`editor/settings_page.rs`，`⌘,`）、导出对话框（`editor/export_dialog.rs`，`⌘E`）、「关于」页（`editor/about.rs`，展示版本、GPL-3.0、SIM-06 商标声明、引擎所用公开数据与标准的出处（CIE、ANSI IT2.18），并按 6 组动态列出全部 28 款手册出处）。
+  - **弹窗**：设置弹窗（`editor/settings_page.rs`，`⌘,`）、导出对话框（`editor/export_dialog.rs`，`⌘E`）、「关于」页（`editor/about.rs`，展示版本、GPL-3.0、SIM-06 商标声明、引擎所用公开数据与标准的出处（CIE、ANSI IT2.18），并按 6 组动态列出全部 29 款手册出处）。
 - **快捷键**：`⌘O` 打开、`⌘E` 导出、`⌘Z` / `⇧⌘Z`（`Ctrl+Y`）撤销/重做、`⌘⇧C` / `⌘⇧V` 拷贝/粘贴 TOML 参数、`⌘⇧R` 全部复位、`⌘,` 设置、`⌘B` 胶片栏、`⌘⇧B` 照片条、`⌥⌘B` 参数栏、`⌘0` 适应、`⌘1` 切换 100%、`⌘Q` 退出；单键 `\` 按住看原图、`Tab` 沉浸收起左栏+底栏、`←`/`→` 上/下一张。
 
 ### 照片导入与成品导出（`src/photo/`、`src/export.rs`，底层复用 `komo-photo` 与 `komo-raw`）
@@ -228,6 +228,6 @@ flowchart TB
   - 外观/暗房/导出设置存 `localStorage`，回退 sidecar 存 `IndexedDB`；Chrome/Edge 支持 `showDirectoryPicker({ mode: 'readwrite' })` 像桌面一样直接旁写 `<完整名>.komo`（遵守 D-18），导出优先 `showSaveFilePicker()` 流式落盘（Safari/Firefox 降级 `Blob` 下载）；支持剪贴板拷贝粘贴与 SEO 胶片页 `/?stock=` / `/?paper=` 直达试用。
 - **界面、强 SEO 静态预渲染与隐私合规**：
   - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 10` 参数面板（含胶片边框节与外扩画布视口同步），7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
-  - 构建期 SSG（`scripts/prerender.mjs`）由 28 份胶片包（不泄露 81 点原始光谱）生成 **224 个静态 7 语路由**（32 页 × 7 语种：暗房入口、胶片总览、**196 个** `/films/<id>/` 多语详情页、下载页、关于页；简体中文为根路由，其余挂 `/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/` 前缀）与 `sitemap.xml` / `robots.txt`（通过 `VITE_SITE_URL` 注入正式域名，不内置示例样张）；手机/平板访问暗房展示下载引导页，静态内容页全端自适应且零 `.wasm` 下载；
+  - 构建期 SSG（`scripts/prerender.mjs`）由 29 份胶片包（不泄露 81 点原始光谱）生成 **231 个静态 7 语路由**（33 页 × 7 语种：暗房入口、胶片总览、**203 个** `/films/<id>/` 多语详情页、下载页、关于页；简体中文为根路由，其余挂 `/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/` 前缀）与 `sitemap.xml` / `robots.txt`（通过 `VITE_SITE_URL` 注入正式域名，不内置示例样张）；手机/平板访问暗房展示下载引导页，静态内容页全端自适应且零 `.wasm` 下载；
   - 全站自托管零第三方 CDN（`check:no-external` 守卫），配 Cloudflare Pages `_headers` 与 Vercel `vercel.json` 严格 CSP 模板，生产期桌面暗房注册零依赖 `public/sw.js` 支持离线处理本地照片；两个 WASM 及其胶水文件名固定、缓存 7 天，加载地址一律带内容版本号 `?v=`（`web/scripts/wasm-version.mjs`，构建期注入，SW 预缓存清单同步带上），部署后不会出现新代码配旧胶水。
 - **剩余待办（W5）**：`/bench` Web 基准页、跨 OS/浏览器矩阵实测、CI 集成与正式上线域名配置（见 [roadmap.md](roadmap.md) 第 3 节）。

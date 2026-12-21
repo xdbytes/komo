@@ -698,9 +698,17 @@ fn format_16_sample_is_what_we_write() {
 }
 
 #[test]
+fn restored_pro_160c_keeps_its_id_and_custom_paper() {
+    let mut state = sample_14();
+    state.film.stock = "fujicolor-pro-160c".into();
+    state.print.paper = "kodak-ultra-endura".into();
+    let saved = to_toml(&state, "0.3.3").unwrap();
+    assert_eq!(from_toml(&saved).unwrap().state, state);
+}
+
+#[test]
 fn retired_stock_ids_migrate_automatically() {
     for (retired, target) in [
-        ("fujicolor-pro-160c", "fujicolor-superia-xtra-400"),
         ("fujicolor-c200", "fujicolor-superia-xtra-400"),
         ("kodak-ektachrome-e100vs", "kodak-ektachrome-e100"),
         ("kodak-double-x-5222", "kodak-tri-x-400"),

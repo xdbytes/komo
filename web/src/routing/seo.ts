@@ -239,7 +239,7 @@ export function safeJsonLdString(data: Record<string, unknown>): string {
   return JSON.stringify(data).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
 }
 
-/** 渲染注入 `<head>` 的全部语义化 SEO 标签（供 SSG 脚本写入全部 224 个静态 HTML）。 */
+/** 渲染注入 `<head>` 的全部语义化 SEO 标签（供 SSG 脚本写入全部 231 个静态 HTML）。 */
 export function renderSeoHeadTags(meta: SeoMeta): string {
   return [
     `<title>${escapeHtmlText(meta.title)}</title>`,

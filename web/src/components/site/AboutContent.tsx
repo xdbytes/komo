@@ -6,7 +6,7 @@
  *   2. rawler 0.8.0（LGPL-2.1，依第 3 条改按 GPL-3.0-or-later）完整许可证原文与 vendor/rawler-0.8.0 CR3 补丁说明；
  *   3. SIM-06 商标声明与 D-27 胶片数据「保留所有权利」声明；
  *   4. 引擎所用公开数据与标准的出处（CIE 数表、ANSI IT2.18；D-25 / D-26）；
- *   5. 按桌面端 6 大品类分组（彩色负片 11 / 彩色正片 6 / 彩色相纸 5 / 电影正片 1 / 黑白负片 3 / 黑白相纸 2）列出全部 28 款官方手册出处。
+ *   5. 按桌面端 6 大品类分组（彩色负片 12 / 彩色正片 6 / 彩色相纸 5 / 电影正片 1 / 黑白负片 3 / 黑白相纸 2）列出全部 29 款官方手册出处。
  */
 
 import {
@@ -247,7 +247,7 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
         </div>
       </section>
 
-      {/* 全部 28 款胶片与相纸官方手册出处清单（与桌面端 about.rs 1:1 对齐） */}
+      {/* 全部 29 款胶片与相纸官方手册出处清单（与桌面端 about.rs 1:1 对齐） */}
       <section className={`${compact ? 'flex flex-col gap-3' : 'instrument-panel flex flex-col gap-4 p-5 sm:p-6'}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

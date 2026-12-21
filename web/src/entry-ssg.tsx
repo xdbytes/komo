@@ -2,7 +2,7 @@
  * Vite 构建期静态预渲染（SSG）入口（W4 / WEB-05 / D-42）：
  * - 使用 `react-dom/server` 的 `renderToStaticMarkup` 将全部 76 个路由渲染为纯静态 HTML；
  * - 静态内容页（`/films/`、`/films/<id>/`、`/download/`、`/about/` 及其 `/zh/...`）完整输出语义化内容与双向内链，
- *   禁用 JS 下 100% 可读、可切换语言、可查阅全部 28 款手册出处与 rawler LGPL-2.1 许可证原文；
+ *   禁用 JS 下 100% 可读、可切换语言、可查阅全部 29 款手册出处与 rawler LGPL-2.1 许可证原文；
  * - 暗房入口（`/` 与 `/zh/`）输出克制语义化首屏与 `<noscript>` 引导，客户端无闪烁接管完整暗房或移动端引导页。
  */
 
