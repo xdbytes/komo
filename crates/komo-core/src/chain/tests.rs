@@ -395,7 +395,7 @@ fn switching_stocks() {
         display,
     );
     let mut vision3 = EditState::default();
-    vision3.film.stock = "kodak-vision3-250d".into();
+    vision3.film.stock = "kodak-vision3-500t".into();
     let (_, other) = render(
         gpu,
         &mut scheduler,
@@ -1971,7 +1971,7 @@ fn phase3_golden_cases() -> [(
     use crate::film::PrintSurface;
     [
         (
-            "film_2383_vision3_250d_256x128",
+            "film_2383_vision3_500t_256x128",
             crate::film::tests::data::vision3_2383_model(),
             Size::new(256, 128),
             FilmParams {

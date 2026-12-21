@@ -199,7 +199,11 @@ impl FilmLibrary {
     /// 否则退回库默认相纸（`kodak-supra-endura`）。
     pub fn recommended_paper(&self, stock_id: &str) -> String {
         let catalog = self.catalog.read().expect("胶片库目录锁中毒");
-        if let Some(stock) = catalog.stocks.get(stock_id)
+        let stock = catalog
+            .stocks
+            .get(stock_id)
+            .or_else(|| catalog.stocks.get(super::canonical_stock_id(stock_id)));
+        if let Some(stock) = stock
             && stock.kind == StockKind::Negative
             && let Some(rec) = stock.recommended_paper.as_deref()
             && (is_direct_scan_id(rec)
@@ -235,13 +239,14 @@ impl FilmLibrary {
     /// （film-data.md 第 4、5.3 节）。规则同 [`FilmLibrary::resolve`]。
     pub fn resolve_state(&self, state: &EditState) -> Resolved {
         let film = &state.film.stock;
-        let bw = self
-            .catalog
-            .read()
-            .expect("胶片库目录锁中毒")
-            .stocks
-            .get(film)
-            .is_some_and(|s| s.kind.is_bw_negative());
+        let bw = {
+            let catalog = self.catalog.read().expect("胶片库目录锁中毒");
+            catalog
+                .stocks
+                .get(film.as_str())
+                .or_else(|| catalog.stocks.get(super::canonical_stock_id(film)))
+                .is_some_and(|s| s.kind.is_bw_negative())
+        };
         let paper = if bw {
             &state.print.bw_paper
         } else {
@@ -253,14 +258,19 @@ impl FilmLibrary {
     /// 编辑状态里胶片的那款印放介质的编号：黑白负片是 `bw_paper`，别的是 `paper`（找不到的胶片按默认的
     /// 彩色负片算）。
     pub fn print_paper_id<'a>(&self, state: &'a EditState) -> &'a str {
-        if self
-            .catalog
-            .read()
-            .expect("胶片库目录锁中毒")
-            .stocks
-            .get(&state.film.stock)
-            .is_some_and(|s| s.kind.is_bw_negative())
-        {
+        let is_bw = {
+            let catalog = self.catalog.read().expect("胶片库目录锁中毒");
+            catalog
+                .stocks
+                .get(&state.film.stock)
+                .or_else(|| {
+                    catalog
+                        .stocks
+                        .get(super::canonical_stock_id(&state.film.stock))
+                })
+                .is_some_and(|s| s.kind.is_bw_negative())
+        };
+        if is_bw {
             &state.print.bw_paper
         } else {
             &state.print.paper
@@ -288,6 +298,7 @@ impl FilmLibrary {
         let negative = match catalog
             .stocks
             .get(negative)
+            .or_else(|| catalog.stocks.get(super::canonical_stock_id(negative)))
             .filter(|s| s.kind.is_camera_film())
         {
             Some(stock) => stock.clone(),

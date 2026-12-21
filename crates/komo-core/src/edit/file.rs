@@ -175,7 +175,11 @@ pub fn from_toml(text: &str) -> Result<Loaded, FileError> {
         migrate_15_to_16(&mut table);
     }
 
-    let state: EditState = table.try_into().map_err(FileError::Params)?;
+    let mut state: EditState = table.try_into().map_err(FileError::Params)?;
+    let canonical = crate::film::canonical_stock_id(&state.film.stock);
+    if canonical != state.film.stock {
+        state.film.stock = canonical.to_string();
+    }
     state.validate().map_err(FileError::Invalid)?;
     Ok(Loaded { state, format, app })
 }

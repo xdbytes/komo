@@ -115,10 +115,22 @@ export interface DecodedStockQuery {
  * - 若 `?stock=` 指向相纸/电影正片，自动智能映射为相纸并搭配合适负片；
  * - 返回的候选状态仍须交由引擎 `validateState` 校验。
  */
+const RETIRED_STOCK_ALIASES: Record<string, string> = {
+  'fujicolor-pro-160c': 'fujicolor-c200',
+  'fujicolor-pro-160s': 'fujicolor-pro-400h',
+  'kodak-portra-800': 'kodak-portra-400',
+  'kodak-vision3-250d': 'kodak-vision3-500t',
+};
+
+function canonicalStockId(id: string): string {
+  return RETIRED_STOCK_ALIASES[id] ?? id;
+}
+
 export function extractStockPresetFromSearch(search: string): DecodedStockQuery | null {
   if (!search) return null;
   const params = new URLSearchParams(search);
-  const rawStock = params.get('stock')?.trim() || null;
+  const rawStockParam = params.get('stock')?.trim() || null;
+  const rawStock = rawStockParam ? canonicalStockId(rawStockParam) : null;
   const rawPaper = params.get('paper')?.trim() || null;
   if (!rawStock && !rawPaper) return null;
 

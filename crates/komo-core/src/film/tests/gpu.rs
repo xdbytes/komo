@@ -1355,7 +1355,7 @@ fn vision_2383_and_print_surface_match_reference() {
     let mut print = PrintStage::new(&gpu.device, lib);
     let input = sweep_input();
 
-    // 1. VISION3 250D → VISION 2383 电影正片（probe L3/L4/L5 + 完整输出码值）
+    // 1. VISION3 500T → VISION 2383 电影正片（probe L3/L4/L5 + 完整输出码值）
     {
         let params = FilmParams {
             exposure: 0.2,
@@ -1364,7 +1364,7 @@ fn vision_2383_and_print_surface_match_reference() {
             ..FilmParams::pixel_only()
         };
         let mut st = state(&params);
-        st.film.stock = "kodak-vision3-250d".into();
+        st.film.stock = "kodak-vision3-500t".into();
         st.print.paper = "kodak-vision-2383".into();
         st.print.surface = PrintSurface::Matte; // 电影正片应自动忽略纸面
 
@@ -1574,8 +1574,8 @@ fn basic_adjustments_match_reference_on_all_paths() {
             &other,
         ),
         (
-            "VISION3 250D → 2383",
-            "kodak-vision3-250d",
+            "VISION3 500T → 2383",
+            "kodak-vision3-500t",
             "kodak-vision-2383",
             &extreme,
         ),

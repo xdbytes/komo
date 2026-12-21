@@ -64,7 +64,7 @@ pub use reference::{
 };
 pub use stock::{
     CameraExposure, Densitometry, DonorSpatial, FORMAT, FilmDataError, FilmStock, GranularityData,
-    Illuminant, OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind,
+    Illuminant, OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind, canonical_stock_id,
 };
 pub use surface::PrintSurface;
 

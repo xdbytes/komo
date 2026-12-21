@@ -270,21 +270,15 @@ pub fn cross_brand_granularity(pairs: &[Pair]) -> Outcome {
     let get = |id: &str| seen.get(id).copied().unwrap_or(f64::NAN);
     let portra400_over_pro400h = get("kodak-portra-400") / get("fujicolor-pro-400h");
     let ultramax400_over_superia400 = get("kodak-ultramax-400") / get("fujicolor-superia-xtra-400");
-    let portra160_over_pro160s = get("kodak-portra-160") / get("fujicolor-pro-160s");
 
     let within = |r: f64| (0.65..=1.45).contains(&r);
     let monotonic = get("kodak-ektar-100") < get("kodak-portra-160")
         && get("kodak-portra-160") < get("kodak-portra-400")
-        && get("kodak-portra-400") < get("kodak-portra-800")
         && get("kodak-gold-200") < get("kodak-ultramax-400")
-        && get("fujicolor-pro-160s") < get("fujicolor-pro-400h")
-        && get("kodak-vision3-50d") < get("kodak-vision3-250d")
-        && get("kodak-vision3-250d") < get("kodak-vision3-500t");
+        && get("kodak-vision3-50d") < get("kodak-vision3-200t")
+        && get("kodak-vision3-200t") < get("kodak-vision3-500t");
 
-    let passed = within(portra400_over_pro400h)
-        && within(ultramax400_over_superia400)
-        && within(portra160_over_pro160s)
-        && monotonic;
+    let passed = within(portra400_over_pro400h) && within(ultramax400_over_superia400) && monotonic;
 
     let mut entries: Vec<(String, f64)> = seen
         .iter()
@@ -298,16 +292,12 @@ pub fn cross_brand_granularity(pairs: &[Pair]) -> Outcome {
         "ratio_ultramax400_over_superia400".into(),
         ultramax400_over_superia400,
     ));
-    entries.push((
-        "ratio_portra160_over_pro160s".into(),
-        portra160_over_pro160s,
-    ));
     let refs: Vec<(&str, f64)> = entries.iter().map(|(k, v)| (k.as_str(), *v)).collect();
 
     Outcome {
         check: "cross_brand_granularity",
         subject: "all-color-negatives".into(),
-        title: "跨品牌颗粒锚点一致性：16 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）".into(),
+        title: "跨品牌颗粒锚点一致性：12 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）".into(),
         passed,
         limit: "同速跨品牌比值 ∈ [0.65, 1.45] 且各系列随标称感光度单调递增".into(),
         measured: measured(&refs),

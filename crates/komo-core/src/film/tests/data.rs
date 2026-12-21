@@ -5,7 +5,6 @@ use std::sync::OnceLock;
 use crate::film::{FilmModel, FilmStock};
 
 pub const PORTRA_400: &str = include_str!("../../../../../data/films/kodak-portra-400.toml");
-pub const VISION3_250D: &str = include_str!("../../../../../data/films/kodak-vision3-250d.toml");
 pub const VISION3_500T: &str = include_str!("../../../../../data/films/kodak-vision3-500t.toml");
 pub const ENDURA_PREMIER: &str =
     include_str!("../../../../../data/films/kodak-endura-premier.toml");
@@ -27,8 +26,7 @@ pub fn portra() -> &'static FilmStock {
 }
 
 pub fn vision3() -> &'static FilmStock {
-    static STOCK: OnceLock<FilmStock> = OnceLock::new();
-    STOCK.get_or_init(|| FilmStock::from_toml(VISION3_250D).unwrap())
+    vision3_500t()
 }
 
 pub fn vision3_500t() -> &'static FilmStock {

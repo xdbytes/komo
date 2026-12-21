@@ -15,8 +15,8 @@ fn repository_packs_are_fresh() {
     let packs = generate(&datasheets, &films, "（重新生成）").unwrap();
     assert_eq!(
         packs.len(),
-        34,
-        "当前仓库含 16 款负片、7 款彩色正片（Velvia 50、Provia 100F、Astia 100F、Velvia 100、Ektachrome E100、Ektachrome E100VS、Kodachrome 64）、6 款印放介质、3 款黑白负片（Tri-X 400、T-Max 100、T-Max 400）和 2 款黑白相纸（Multigrade V RC、Multigrade FB Warmtone）"
+        30,
+        "当前仓库含 12 款负片（9 静物 + 3 电影）、7 款彩色正片（Velvia 50、Provia 100F、Astia 100F、Velvia 100、Ektachrome E100、Ektachrome E100VS、Kodachrome 64）、6 款印放介质、3 款黑白负片（Tri-X 400、T-Max 100、T-Max 400）和 2 款黑白相纸（Multigrade V RC、Multigrade FB Warmtone）"
     );
     for (path, text) in packs {
         let committed = std::fs::read_to_string(&path)
@@ -119,7 +119,6 @@ fn vision3_blind_split_matches_spec() {
     .unwrap();
 
     for (stock_id, sheet_id) in [
-        ("kodak-vision3-250d", "kodak-vision3-250d-5207"),
         ("kodak-vision3-200t", "kodak-vision3-200t-5213"),
         ("kodak-vision3-500t", "kodak-vision3-500t-5219"),
     ] {

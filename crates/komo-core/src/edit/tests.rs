@@ -698,6 +698,25 @@ fn format_16_sample_is_what_we_write() {
 }
 
 #[test]
+fn retired_stock_ids_migrate_automatically() {
+    for (retired, target) in [
+        ("fujicolor-pro-160c", "fujicolor-c200"),
+        ("fujicolor-pro-160s", "fujicolor-pro-400h"),
+        ("kodak-portra-800", "kodak-portra-400"),
+        ("kodak-vision3-250d", "kodak-vision3-500t"),
+    ] {
+        let toml_text = format!("format = 16\n[film]\nstock = \"{retired}\"\n");
+        let loaded = from_toml(&toml_text).unwrap();
+        assert_eq!(loaded.state.film.stock, target, "{retired} → {target}");
+        let written = to_toml(&loaded.state, "0.3.3").unwrap();
+        assert!(
+            written.contains(&format!("stock = \"{target}\"")),
+            "写出应使用保留型号：{written}"
+        );
+    }
+}
+
+#[test]
 fn format_14_sample_reads_back_and_migrates_v13() {
     let loaded = from_toml(FORMAT_14_SAMPLE).unwrap();
     assert_eq!(loaded.state, sample_14());

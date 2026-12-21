@@ -16,7 +16,7 @@ fn repository_packs_parse() {
     assert_eq!(exposure.illuminant, Illuminant::D55);
     assert_eq!(exposure.log_h_ref, -1.44);
     assert_eq!(portra.sources.len(), 2, "手册和拆分的模板");
-    assert_eq!(data::vision3().exposure.unwrap().log_h_ref, -1.3);
+    assert_eq!(data::vision3().exposure.unwrap().log_h_ref, -1.6);
     let endura = data::endura();
     assert_eq!(endura.kind, StockKind::Paper);
     assert_eq!(endura.densitometry, Densitometry::StatusA);
@@ -153,11 +153,18 @@ fn library_resolves_ids() {
         data::supra_endura().clone(),
     ])
     .unwrap();
-    let resolved = library.resolve("kodak-vision3-250d", DEFAULT_PAPER);
-    assert_eq!(resolved.negative.id, "kodak-vision3-250d");
+    let resolved = library.resolve("kodak-vision3-500t", DEFAULT_PAPER);
+    assert_eq!(resolved.negative.id, "kodak-vision3-500t");
     assert_eq!(resolved.paper.id, DEFAULT_PAPER);
     assert!(resolved.direct_scan.is_none());
     assert!(resolved.missing.is_empty());
+    // 已合并移除的旧胶片编号自动映射到保留款，不记入 missing。
+    let migrated = library.resolve("kodak-vision3-250d", DEFAULT_PAPER);
+    assert_eq!(migrated.negative.id, "kodak-vision3-500t");
+    assert!(migrated.missing.is_empty());
+    let migrated_portra = library.resolve("kodak-portra-800", DEFAULT_PAPER);
+    assert_eq!(migrated_portra.negative.id, "kodak-portra-400");
+    assert!(migrated_portra.missing.is_empty());
     // 找不到、种类不对：用默认的，记下缺哪个编号。
     let resolved = library.resolve("acme-100", "kodak-portra-400");
     assert_eq!(resolved.negative.id, DEFAULT_NEGATIVE);
@@ -196,7 +203,7 @@ fn direct_neg_scan_resolves_shares_unmix_and_trims_caches() {
     ));
 
     // trim_caches 仅保留活跃负片与活跃直扫档案，清空后仍可无缝重建。
-    let r_v3 = library.resolve("kodak-vision3-250d", DIRECT_SCAN_STANDARD_ID);
+    let r_v3 = library.resolve("kodak-vision3-500t", DIRECT_SCAN_STANDARD_ID);
     let _ = library.model(&r_v3).unwrap();
     assert_eq!(library.cached_pairs(), 3);
     library.trim_caches(Some("kodak-portra-400"), Some(DIRECT_SCAN_STANDARD_ID));
@@ -269,7 +276,7 @@ fn library_needs_both_kinds_and_unique_ids() {
     );
     // 默认的负片不在：用编号最小的负片。
     let library = FilmLibrary::new([data::vision3().clone(), data::endura().clone()]).unwrap();
-    assert_eq!(library.resolve("", "").negative.id, "kodak-vision3-250d");
+    assert_eq!(library.resolve("", "").negative.id, "kodak-vision3-500t");
 }
 
 #[test]
@@ -291,7 +298,7 @@ fn print_film_parses_and_builds_model() {
     assert!(pf.dmin.is_none());
 
     let library = FilmLibrary::new([data::vision3().clone(), pf.clone()]).unwrap();
-    let resolved = library.resolve("kodak-vision3-250d", "test-print-2383");
+    let resolved = library.resolve("kodak-vision3-500t", "test-print-2383");
     assert!(resolved.missing.is_empty());
     assert_eq!(resolved.paper.kind, StockKind::PrintFilm);
 

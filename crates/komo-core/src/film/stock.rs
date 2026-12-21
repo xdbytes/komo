@@ -22,6 +22,20 @@ const BW_PAPER_MIDDLE_DENSITY: f64 = 0.744_727_494_896_693_9;
 /// 峰值归一的染料曲线，最大值离 1 允许的差（film-data.md 第 4 节）。
 const DYE_PEAK_TOLERANCE: f64 = 1e-9;
 
+/// 已合并移除的胶片编号 → 保留目标编号映射。
+///
+/// 2026-12-21 收敛高度重合胶片（34 → 30 款）：读入旧 `.komo` 配方、跨端分享链接或
+/// 通过 [`super::FilmLibrary`] 解析旧编号时自动映射到对应保留款，确保无损兼容。
+pub fn canonical_stock_id(id: &str) -> &str {
+    match id {
+        "fujicolor-pro-160c" => "fujicolor-c200",
+        "fujicolor-pro-160s" => "fujicolor-pro-400h",
+        "kodak-portra-800" => "kodak-portra-400",
+        "kodak-vision3-250d" => "kodak-vision3-500t",
+        _ => id,
+    }
+}
+
 /// 胶片、反转片、相纸还是电影正片。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

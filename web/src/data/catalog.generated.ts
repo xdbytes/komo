@@ -1,6 +1,6 @@
 /* eslint-disable */
 // 此文件由 web/scripts/build-catalog.mjs 自动生成，请勿手改。
-// 数据来源：data/films/*.toml（共 34 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
+// 数据来源：data/films/*.toml（共 30 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
 
 export type CatalogStockKind =
   | 'negative'
@@ -242,94 +242,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
           "characteristic",
           "spectral_sensitivity",
           "spectral_dye_density"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "fujicolor-pro-160c",
-    "kind": "negative",
-    "name": "Fujicolor Pro 160C",
-    "brand": "Fujifilm",
-    "isCinema": false,
-    "recommendedPaper": "kodak-endura-premier",
-    "pairedBy": [],
-    "dataVersion": "2026-12-05",
-    "illuminant": "D55",
-    "hasFourthLayer": true,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "Fuji Photo Film Co., Ltd.",
-        "publication": "AF3-175E",
-        "title": "FUJICOLOR PRO 160 C PROFESSIONAL",
-        "edition": "2005-01",
-        "url": "https://125px.com/docs/film/fuji/pro_160c_datasheet.pdf",
-        "copyright": "© Fuji Photo Film Co., Ltd.",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density",
-          "mtf"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5207t",
-        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
-        "edition": "2015-07",
-        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "dye_template",
-          "granularity_template"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "fujicolor-pro-160s",
-    "kind": "negative",
-    "name": "Fujicolor Pro 160S",
-    "brand": "Fujifilm",
-    "isCinema": false,
-    "recommendedPaper": "kodak-supra-endura",
-    "pairedBy": [],
-    "dataVersion": "2026-12-05",
-    "illuminant": "D55",
-    "hasFourthLayer": true,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "Fuji Photo Film Co., Ltd.",
-        "publication": "AF3-174E",
-        "title": "FUJICOLOR PRO 160 S PROFESSIONAL",
-        "edition": "2005-01",
-        "url": "https://125px.com/docs/film/fuji/pro_160s_datasheet.pdf",
-        "copyright": "© Fuji Photo Film Co., Ltd.",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density",
-          "mtf"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5207t",
-        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
-        "edition": "2015-07",
-        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "dye_template",
-          "granularity_template"
         ]
       }
     ]
@@ -605,7 +517,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "recommendedPaper": null,
     "pairedBy": [
       "fujicolor-c200",
-      "fujicolor-pro-160c",
       "fujicolor-superia-xtra-400",
       "kodak-ektar-100",
       "kodak-gold-200",
@@ -810,50 +721,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     ]
   },
   {
-    "id": "kodak-portra-800",
-    "kind": "negative",
-    "name": "Kodak Portra 800",
-    "brand": "Kodak",
-    "isCinema": false,
-    "recommendedPaper": "kodak-supra-endura",
-    "pairedBy": [],
-    "dataVersion": "2026-12-05",
-    "illuminant": "D55",
-    "hasFourthLayer": false,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "Kodak Alaris Inc.",
-        "publication": "E-4040",
-        "title": "KODAK PROFESSIONAL PORTRA 800 Film",
-        "edition": "2025-01",
-        "url": "https://www.kodakprofessional.com/sites/default/files/2025-07/e4040.pdf",
-        "copyright": "© 2025 Kodak Alaris Inc.",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density",
-          "mtf"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5207t",
-        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
-        "edition": "2015-07",
-        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "dye_template",
-          "granularity_template"
-        ]
-      }
-    ]
-  },
-  {
     "id": "kodak-portra-endura",
     "kind": "paper",
     "name": "Kodak Portra Endura",
@@ -946,11 +813,9 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": false,
     "recommendedPaper": null,
     "pairedBy": [
-      "fujicolor-pro-160s",
       "fujicolor-pro-400h",
       "kodak-portra-160",
-      "kodak-portra-400",
-      "kodak-portra-800"
+      "kodak-portra-400"
     ],
     "dataVersion": "2026-11-26",
     "illuminant": null,
@@ -1365,39 +1230,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     ]
   },
   {
-    "id": "kodak-vision3-250d",
-    "kind": "negative",
-    "name": "Kodak VISION3 250D",
-    "brand": "Kodak",
-    "isCinema": true,
-    "recommendedPaper": "kodak-vision-2383",
-    "pairedBy": [],
-    "dataVersion": "2026-12-05",
-    "illuminant": "D55",
-    "hasFourthLayer": false,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5207t",
-        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
-        "edition": "2015-07",
-        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density",
-          "mtf",
-          "granularity"
-        ]
-      }
-    ]
-  },
-  {
     "id": "kodak-vision3-500t",
     "kind": "negative",
     "name": "Kodak VISION3 500T",
@@ -1440,7 +1272,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "pairedBy": [
       "kodak-vision3-50d",
       "kodak-vision3-200t",
-      "kodak-vision3-250d",
       "kodak-vision3-500t"
     ],
     "dataVersion": "2026-11-24",

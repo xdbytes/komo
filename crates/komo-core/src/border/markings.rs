@@ -64,20 +64,17 @@ pub struct StockMarkings {
 
 /// 根据胶片内部编号、显示名与类型全自动派生边码信息。
 pub fn stock_markings(stock_id: &str, stock_name: &str, kind: StockKind) -> StockMarkings {
+    let stock_id = crate::film::canonical_stock_id(stock_id);
     let (primary, secondary, cine_code) = match stock_id {
         "kodak-portra-160" => ("KODAK PORTRA 160", "5029", "KODAK 5029 160"),
         "kodak-portra-400" => ("KODAK PORTRA 400", "5031", "KODAK 5031 400"),
-        "kodak-portra-800" => ("KODAK PORTRA 800", "5032", "KODAK 5032 800"),
         "kodak-ektar-100" => ("KODAK EKTAR 100", "5030", "KODAK 5030 100"),
         "kodak-gold-200" => ("KODAK GB 200-6", "5095", "KODAK 5095 200"),
         "kodak-ultramax-400" => ("KODAK GC 400-8", "5094", "KODAK 5094 400"),
         "kodak-pro-image-100" => ("KODAK PRO IMAGE 100", "5097", "KODAK 5097 100"),
         "kodak-vision3-50d" => ("KODAK 5203 50D", "ECN-2", "KODAK 7203 50D"),
         "kodak-vision3-200t" => ("KODAK 5213 200T", "ECN-2", "KODAK 7213 200T"),
-        "kodak-vision3-250d" => ("KODAK 5207 250D", "ECN-2", "KODAK 7207 250D"),
         "kodak-vision3-500t" => ("KODAK 5219 500T", "ECN-2", "KODAK 7219 500T"),
-        "fujicolor-pro-160s" => ("FUJI PRO 160S", "NS160", "FUJI NS 160S"),
-        "fujicolor-pro-160c" => ("FUJI PRO 160C", "NC160", "FUJI NC 160C"),
         "fujicolor-pro-400h" => ("FUJI PRO 400H", "NH400", "FUJI NH 400H"),
         "fujicolor-superia-xtra-400" => ("FUJI SUPERIA 400", "CH400", "FUJI CH 400"),
         "fujicolor-c200" => ("FUJI C200", "CA200", "FUJI CA 200"),

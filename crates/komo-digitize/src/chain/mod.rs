@@ -54,15 +54,13 @@ use komo_core::pipeline::Size;
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 16 款负片（按修订 D-34
-/// 智能匹配推荐默认介质：人像/柔调 5 款配 Supra Endura、通用/高饱和 7 款配 Endura Premier、
-/// 电影 4 款配 VISION 2383）以及其余 4 款物理相纸（配代表负片 Portra 400）。
+/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 12 款负片（按修订 D-34
+/// 智能匹配推荐默认介质：人像/柔调 3 款配 Supra Endura、通用/高饱和 6 款配 Endura Premier、
+/// 电影 3 款配 VISION 2383）以及其余 4 款物理相纸（配代表负片 Portra 400）。
 pub const PAIRS: &[(&str, &str)] = &[
     // 人像 / 柔调静物负片 → Supra Endura（修订 D-34）
     ("kodak-portra-400", "kodak-supra-endura"),
     ("kodak-portra-160", "kodak-supra-endura"),
-    ("kodak-portra-800", "kodak-supra-endura"),
-    ("fujicolor-pro-160s", "kodak-supra-endura"),
     ("fujicolor-pro-400h", "kodak-supra-endura"),
     // 通用 / 消费 / 高饱和静物负片 → Endura Premier（修订 D-34）
     ("kodak-ektar-100", "kodak-endura-premier"),
@@ -71,10 +69,8 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-pro-image-100", "kodak-endura-premier"),
     ("fujicolor-c200", "kodak-endura-premier"),
     ("fujicolor-superia-xtra-400", "kodak-endura-premier"),
-    ("fujicolor-pro-160c", "kodak-endura-premier"),
     // 电影负片 → VISION 2383（修订 D-34）
     ("kodak-vision3-200t", "kodak-vision-2383"),
-    ("kodak-vision3-250d", "kodak-vision-2383"),
     ("kodak-vision3-500t", "kodak-vision-2383"),
     ("kodak-vision3-50d", "kodak-vision-2383"),
     // 其余 4 款物理相纸（配代表负片 Portra 400，确保 6 款物理印放介质全覆盖）
@@ -84,7 +80,7 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-portra-400", "fujicolor-ever-beauty-type-ii"),
 ];
 
-/// 彩色负片底片直扫组合（规格第 23 节，Phase 1）：覆盖 7 款主流静物负片与 2 款电影负片代表
+/// 彩色负片底片直扫组合（规格第 23 节，Phase 1）：覆盖 7 款主流静物负片与 1 款电影负片代表
 /// （标准直扫）以及 Portra 400 柔顺直扫。
 pub const DIRECT_SCAN_PAIRS: &[(&str, DirectScanProfile)] = &[
     ("kodak-portra-400", DirectScanProfile::Standard),
@@ -94,7 +90,6 @@ pub const DIRECT_SCAN_PAIRS: &[(&str, DirectScanProfile)] = &[
     ("kodak-ultramax-400", DirectScanProfile::Standard),
     ("fujicolor-pro-400h", DirectScanProfile::Standard),
     ("fujicolor-superia-xtra-400", DirectScanProfile::Standard),
-    ("kodak-vision3-250d", DirectScanProfile::Standard),
     ("kodak-vision3-500t", DirectScanProfile::Standard),
     ("kodak-portra-400", DirectScanProfile::Soft),
 ];
