@@ -8,8 +8,10 @@
 //!   倍率 `< 0.95` 时复用已有的满分辨率整幅帧由 GPU 零延迟实时变换（缩放不重渲、颗粒不闪烁）；
 //!   倍率 `>= 0.95` 时按当前视口覆盖的源图矩形向引擎请求 1:1 物理像素局部渲染（保留真实胶片颗粒与细节），
 //!   当已有同参数的 `Settled` 1:1 局部帧完全覆盖新可见区域（如 100% 继续放大至 200%~800% 或在其内缩回/微移）时
-//!   直接复用该帧零重渲；仅超出已渲染矩形时再请求新区域。每帧按自身 `region` 精确落位，绝不跳动或拉伸错位。
-//! - 拖窗口大小、滚轮缩放或局部拖动中发 `Phase::Interactive`，停手 [`VIEWPORT_SETTLE`] 后发 `Phase::Settled` 补全。
+//!   直接复用该帧零重渲；纯平移拖拽与连续滚轮/捏合缩放期间不再触发 `Interactive` 降分辨率重渲（保持已有 1:1 帧
+//!   与整幅底图高刷跟手、颗粒不重洗，D-40 补充二），松手或停手 [`VIEWPORT_SETTLE`] 后直接发一次 `Settled` 1:1 补全。
+//!   每帧按自身 `region` 精确落位，绝不跳动或拉伸错位。
+//! - 拖窗口大小仍发 `Phase::Interactive`、停手 [`VIEWPORT_SETTLE`] 后发 `Phase::Settled` 补全。
 //! - 每个新的 `RenderImage` 都有新的 `ImageId`，换帧后必须 `drop_image` 释放上一帧，防止图集泄漏。
 
 use std::collections::VecDeque;
@@ -875,7 +877,7 @@ impl PreviewPane {
         true
     }
 
-    /// 交互缩放/平移/调窗时请求低延迟帧并在停手后补全；若已命中 `Settled` 帧复用则零请求且不起定时器。
+    /// 交互调窗时请求低延迟帧并在停手后补全；若已命中 `Settled` 帧复用则零请求且不起定时器。
     fn request_interactive_with_settle(&mut self, cx: &mut Context<Self>) {
         if self.request(Phase::Interactive)
             || self
@@ -885,6 +887,23 @@ impl PreviewPane {
         {
             self.schedule_settle(cx);
         }
+    }
+
+    /// 连续缩放或触控板平移期间（D-40 补充二）：不发降分辨率 `Interactive` 重渲，保持已有画面高刷变换、
+    /// 颗粒不重洗；仅在目标 `Settled` 帧尚未被已有满分辨率请求覆盖时安排停手补全定时器。
+    fn schedule_settle_if_needed(&mut self, cx: &mut Context<Self>) {
+        let Some(settled) = self.make_request(Phase::Settled) else {
+            return;
+        };
+        if self
+            .requested
+            .as_ref()
+            .is_some_and(|prev| request_covered_by(prev, &settled))
+        {
+            self.settle = None;
+            return;
+        }
+        self.schedule_settle(cx);
     }
 
     fn apply_zoom_factor(
@@ -919,7 +938,7 @@ impl PreviewPane {
         self.pan_offset = clamp_pan_offset(source, viewport, new_scale, new_pan);
         self.sync_zoom_mode(source);
 
-        self.request_interactive_with_settle(cx);
+        self.schedule_settle_if_needed(cx);
         cx.emit(ZoomChanged);
         cx.notify();
     }
@@ -982,7 +1001,7 @@ impl PreviewPane {
                     );
                     self.sync_zoom_mode(source);
                     if scale >= REGION_RENDER_THRESHOLD {
-                        self.request_interactive_with_settle(cx);
+                        self.schedule_settle_if_needed(cx);
                     }
                     cx.notify();
                 }
@@ -1244,6 +1263,7 @@ impl PreviewPane {
         if !self.can_pan() {
             return;
         }
+        self.settle = None;
         self.drag_pan = Some((event.position, self.pan_offset));
         cx.notify();
     }
@@ -1321,9 +1341,8 @@ impl PreviewPane {
         );
         self.sync_zoom_mode(source);
 
-        if scale >= REGION_RENDER_THRESHOLD {
-            self.request(Phase::Interactive);
-        }
+        // 平移拖动期间不发 `Interactive` 降分辨率重渲（D-40 补充二）：已有 1:1 帧与整幅底图高刷跟手，
+        // 颗粒纹丝不动；松手后由 `on_mouse_up` 立即发一次 `Settled` 1:1 补全。
         cx.notify();
     }
 

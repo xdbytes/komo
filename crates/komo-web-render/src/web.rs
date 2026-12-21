@@ -37,18 +37,40 @@ use crate::protocol::{
     parse_toml_outcome,
 };
 use crate::viewport::{
-    ViewTransform, fit_padded_size, fit_scale, full_view_blit, full_view_display, region_contains,
-    visible_rects,
+    ViewTransform, fit_padded_size, fit_scale, full_view_blit, full_view_display, region_blit_rect,
+    region_contains, visible_rects,
 };
 
-type RenderViewOutput = (
-    wgpu::Texture,
-    BlitRect,
-    u32,
-    u32,
-    Option<[u32; 4]>,
-    Option<[u32; 4]>,
-);
+struct PresentPlan {
+    /// 可选整幅底图（`>= 95%` 纯平移/缩放交互期间用于边缘无缝兜底）。
+    backdrop: Option<(wgpu::Texture, BlitRect)>,
+    /// 主画面纹理与 Blit 矩形；若已有局部帧已完全移出画布可为 `None`。
+    primary: Option<(wgpu::Texture, BlitRect)>,
+    render_w: u32,
+    render_h: u32,
+    hist_rect: Option<[u32; 4]>,
+    hist_exclude: Option<[u32; 4]>,
+}
+
+impl PresentPlan {
+    fn single(
+        texture: wgpu::Texture,
+        rect: BlitRect,
+        hist_rect: Option<[u32; 4]>,
+        hist_exclude: Option<[u32; 4]>,
+    ) -> Self {
+        let render_w = texture.width();
+        let render_h = texture.height();
+        Self {
+            backdrop: None,
+            primary: Some((texture, rect)),
+            render_w,
+            render_h,
+            hist_rect,
+            hist_exclude,
+        }
+    }
+}
 
 const AUTO_EXPOSURE_MAX_SIDE: u32 = 512;
 
@@ -700,8 +722,11 @@ pub struct WebEngine {
     /// 只由 Blit 做 GPU 变换，不重跑流水线）。内容只保证到下一次调度器渲染之前，所以任何别的渲染都会清掉它。
     full_frame: Option<FullFrame>,
     /// 上一帧 1:1 满分辨率局部渲染的结果（`>= REGION_RENDER_THRESHOLD` 且 `Settled` 未降分辨率时写入；
-    /// 继续放大或微移落在该区域内时直接 Blit 复用，零重渲、颗粒不闪烁）。内容只保证到下一次调度器渲染之前。
+    /// 继续放大、微移或交互平移/缩放期间直接 Blit 复用，零重渲、颗粒不闪烁）。内容只保证到下一次调度器渲染之前。
     region_frame: Option<RegionFrame>,
+    /// 独立的整幅底图纹理拷贝（切入 `>= REGION_RENDER_THRESHOLD` 时从同参数 `Settled` 整幅帧复制，
+    /// 供平移/向外缩小期间边缘无缝兜底，D-40 补充二；参数变化、换图或退回 `< 95%` 时释放）。
+    backdrop_full: Option<BackdropFull>,
     /// 上一帧裁剪模式完整旋转底图缓存（仅拖移/缩放框下底图或播放回中动画时直接 Blit，零胶片重算）。
     crop_frame: Option<CropFrame>,
     /// 最近一次上屏的结果，见 [`PresentedFrame`]。
@@ -941,6 +966,7 @@ impl WebEngine {
             photo_gen: 0,
             full_frame: None,
             region_frame: None,
+            backdrop_full: None,
             crop_frame: None,
             last_presented: None,
             crossfade: None,
@@ -1497,6 +1523,7 @@ impl WebEngine {
         self.photo_gen = self.photo_gen.wrapping_add(1);
         self.full_frame = None;
         self.region_frame = None;
+        self.backdrop_full = None;
         self.crop_frame = None;
     }
 
@@ -1628,8 +1655,9 @@ impl WebEngine {
     /// - `pan_x` / `pan_y`: 照片中心相对画布中心的物理像素偏移（`"fit"` 下忽略）；
     /// - `compare_original`: 为 `true` 时执行匹配曝光原图对比（D-37，走引擎 `with_exposure_ev`）。
     ///
-    /// 倍率 `>= REGION_RENDER_THRESHOLD` 时按可见源图矩形做 1:1 局部渲染（已缓存的 `Settled` 1:1 帧完全覆盖
-    /// 新可见区域时直接复用，零重渲）；更小时按适应画布的整幅尺寸渲染并复用，缩放中与停手后均不重复重渲。
+    /// 倍率 `>= REGION_RENDER_THRESHOLD` 时按可见源图矩形做 1:1 局部渲染：已缓存的 `Settled` 1:1 帧完全覆盖
+    /// 新可见区域时直接复用，纯平移/缩放的 `Interactive` 期间复用已有 1:1 帧与整幅底图零重渲（D-40 补充二），
+    /// 松手/停手 `Settled` 再按 1:1 补全；更小时按适应画布的整幅尺寸渲染并复用，缩放中与停手后均不重复重渲。
     pub fn render_frame(
         &mut self,
         phase_str: &str,
@@ -1667,43 +1695,51 @@ impl WebEngine {
 
         let t0 = performance_now();
         self.crop_frame = None;
-        let (out_texture, blit_rect, render_w, render_h, hist_rect, hist_exclude) =
-            if compare_original {
-                self.full_frame = None;
-                self.region_frame = None;
-                let Some(res) = self.render_original_texture(
-                    &photo_color_space,
-                    canvas_photo_size,
-                    canvas_w,
-                    canvas_h,
-                    view,
-                ) else {
-                    return Ok(r#"{"rendered":false}"#.to_string());
-                };
-                res
-            } else if view.scale >= REGION_RENDER_THRESHOLD {
-                self.full_frame = None;
-                let Some(res) =
-                    self.render_region_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
-                else {
-                    return Ok(r#"{"rendered":false}"#.to_string());
-                };
-                res
-            } else {
-                self.region_frame = None;
-                let Some(res) =
-                    self.render_full_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
-                else {
-                    return Ok(r#"{"rendered":false}"#.to_string());
-                };
-                res
+        let plan = if compare_original {
+            self.full_frame = None;
+            self.region_frame = None;
+            self.backdrop_full = None;
+            let Some(res) = self.render_original_texture(
+                &photo_color_space,
+                canvas_photo_size,
+                canvas_w,
+                canvas_h,
+                view,
+            ) else {
+                return Ok(r#"{"rendered":false}"#.to_string());
             };
+            res
+        } else if view.scale >= REGION_RENDER_THRESHOLD {
+            self.promote_full_to_backdrop();
+            if self
+                .backdrop_full
+                .as_ref()
+                .is_some_and(|b| b.photo_gen != self.photo_gen || b.state != self.preview_state)
+            {
+                self.backdrop_full = None;
+            }
+            let Some(res) =
+                self.render_region_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
+            else {
+                return Ok(r#"{"rendered":false}"#.to_string());
+            };
+            res
+        } else {
+            self.region_frame = None;
+            self.backdrop_full = None;
+            let Some(res) =
+                self.render_full_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
+            else {
+                return Ok(r#"{"rendered":false}"#.to_string());
+            };
+            res
+        };
 
         let Some(frame) = self.acquire_surface_frame()? else {
             return Ok(r#"{"rendered":false}"#.to_string());
         };
 
-        let view = frame
+        let target_view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
@@ -1712,20 +1748,62 @@ impl WebEngine {
                 label: Some("komo-web-present"),
             });
 
-        self.blit.record_rect(
-            &self.device,
-            &self.queue,
-            &mut encoder,
-            &out_texture,
-            &view,
-            blit_rect,
-        );
-        self.last_presented = Some(PresentedFrame {
-            texture: out_texture.clone(),
-            rect: blit_rect,
-            photo_gen: self.photo_gen,
-            canvas: (canvas_w, canvas_h),
-        });
+        let presented: Option<(&wgpu::Texture, BlitRect)> = match (&plan.backdrop, &plan.primary) {
+            (Some((bg_tex, bg_rect)), Some((fg_tex, fg_rect))) => {
+                self.blit.record_rect(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    bg_tex,
+                    &target_view,
+                    *bg_rect,
+                );
+                self.blit.record_rect_overlay(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    fg_tex,
+                    &target_view,
+                    *fg_rect,
+                );
+                Some((fg_tex, *fg_rect))
+            }
+            (None, Some((fg_tex, fg_rect))) => {
+                self.blit.record_rect(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    fg_tex,
+                    &target_view,
+                    *fg_rect,
+                );
+                Some((fg_tex, *fg_rect))
+            }
+            (Some((bg_tex, bg_rect)), None) => {
+                self.blit.record_rect(
+                    &self.device,
+                    &self.queue,
+                    &mut encoder,
+                    bg_tex,
+                    &target_view,
+                    *bg_rect,
+                );
+                Some((bg_tex, *bg_rect))
+            }
+            (None, None) => {
+                self.blit
+                    .record_clear(&mut encoder, &target_view, self.stage_clear);
+                None
+            }
+        };
+        if let Some((tex, rect)) = presented {
+            self.last_presented = Some(PresentedFrame {
+                texture: tex.clone(),
+                rect,
+                photo_gen: self.photo_gen,
+                canvas: (canvas_w, canvas_h),
+            });
+        }
         // 换图淡入中：旧画面快照按当前透明度叠在新画面上（直方图仍只统计新画面）
         let fade_alpha = self.crossfade_alpha();
         if let (Some(alpha), Some(fade)) = (fade_alpha, self.crossfade.as_ref()) {
@@ -1734,14 +1812,16 @@ impl WebEngine {
                 &self.queue,
                 &mut encoder,
                 &fade.snapshot,
-                &view,
+                &target_view,
                 alpha,
             );
         }
 
         // 若有空闲的 1,040 B 直方图读回槽，在同一次提交里顺带统计并拷贝，绝不阻塞 rAF。
         let mut queued_histogram = false;
-        if self.pending_histogram.is_none() {
+        if let Some((hist_tex, _)) = presented
+            && self.pending_histogram.is_none()
+        {
             let slot = self.hist_next % 2;
             if !self.hist_busy[slot].load(Ordering::Acquire) {
                 self.hist_busy[slot].store(true, Ordering::Release);
@@ -1753,10 +1833,10 @@ impl WebEngine {
                 self.histogram.record_in_rect_excluding(
                     gpu,
                     &mut encoder,
-                    &out_texture,
+                    hist_tex,
                     ChannelOrder::Rgba,
-                    hist_rect,
-                    hist_exclude,
+                    plan.hist_rect,
+                    plan.hist_exclude,
                 );
                 encoder.copy_buffer_to_buffer(
                     self.histogram.output_buffer(),
@@ -1779,8 +1859,8 @@ impl WebEngine {
 
         Ok(serde_json::json!({
             "rendered": true,
-            "renderWidth": render_w,
-            "renderHeight": render_h,
+            "renderWidth": plan.render_w,
+            "renderHeight": plan.render_h,
             "submitMs": submit_ms,
             "hasHistogram": queued_histogram,
             "fading": fade_alpha.is_some(),
@@ -1812,6 +1892,7 @@ impl WebEngine {
         };
         self.full_frame = None;
         self.region_frame = None;
+        self.backdrop_full = None;
 
         let t0 = performance_now();
         let pad = self.fit_padding.round().max(0.0) as u32;
@@ -1981,8 +2062,61 @@ impl WebEngine {
         }
     }
 
+    /// 将当前同照片、同参数的 `Settled` 整幅帧复制成独立纹理存为 `backdrop_full`，
+    /// 防止后续 `Scheduler::render_region` 覆写共享输出纹理。
+    fn promote_full_to_backdrop(&mut self) {
+        let Some(full) = self.full_frame.take() else {
+            return;
+        };
+        if full.photo_gen != self.photo_gen
+            || full.state != self.preview_state
+            || full.phase != Phase::Settled
+        {
+            return;
+        }
+        let width = full.texture.width().max(1);
+        let height = full.texture.height().max(1);
+        let copy = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("komo-web-backdrop-full"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: full.texture.format(),
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("komo-web-backdrop-copy"),
+            });
+        encoder.copy_texture_to_texture(
+            full.texture.as_image_copy(),
+            copy.as_image_copy(),
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+        self.backdrop_full = Some(BackdropFull {
+            photo_gen: full.photo_gen,
+            state: full.state,
+            texture: copy,
+        });
+    }
+
     /// 倍率 `>= REGION_RENDER_THRESHOLD`：按可见源图矩形向引擎请求 1:1 局部渲染，再由 Blit 按倍率落位。
-    /// 若已缓存的 `Settled` 1:1 满分辨率局部帧完全覆盖当前可见区域，直接 Blit 复用，零胶片重算。
+    /// - 已缓存的 `Settled` 1:1 满分辨率局部帧完全覆盖当前可见区域时，直接 Blit 复用，零胶片重算；
+    /// - 纯平移/缩放交互期间（`phase == Phase::Interactive` 且参数未变）复用已有 `Settled` 1:1 帧与整幅底图，
+    ///   不触发降分辨率重渲（D-40 补充二），松手/停手 `Settled` 后一次 1:1 补全；
+    /// - 100% 下拖动参数滑块时参数已变，缓存不命中，仍走 `Scheduler::render_region` 交互预算保 60 Hz 跟手。
     fn render_region_view(
         &mut self,
         photo_size: Size,
@@ -1990,7 +2124,7 @@ impl WebEngine {
         canvas_h: u32,
         phase: Phase,
         view: ViewTransform,
-    ) -> Option<RenderViewOutput> {
+    ) -> Option<PresentPlan> {
         let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
         let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
 
@@ -2003,47 +2137,105 @@ impl WebEngine {
             size: Size::new(ex - ox, ey - oy),
         };
 
-        let reusable = self.region_frame.as_ref().is_some_and(|r| {
+        let matching_region = self.region_frame.as_ref().filter(|r| {
             r.photo_gen == self.photo_gen
                 && r.state == self.preview_state
                 && r.photo_size == photo_size
-                && region_contains(r.region, region)
         });
-        let (texture, [sx, sy, sw, sh]) = if reusable {
-            self.region_frame
-                .as_ref()
-                .map(|r| (r.texture.clone(), r.source_rect))?
-        } else {
-            self.region_frame = None;
-            let seq = self.clock.issue();
-            let gpu = Gpu {
-                device: &self.device,
-                queue: &self.queue,
+        let matching_backdrop = self
+            .backdrop_full
+            .as_ref()
+            .filter(|b| b.photo_gen == self.photo_gen && b.state == self.preview_state);
+
+        // 1. 已有 1:1 局部帧完全覆盖当前可见区域：无论 Interactive 还是 Settled 均直接零重渲复用。
+        if let Some(r) = matching_region
+            && region_contains(r.region, region)
+        {
+            let [sx, sy, sw, sh] = r.source_rect;
+            let rect = BlitRect {
+                src_uv: [
+                    ((vis_px0 - sx) / sw.max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((vis_py0 - sy) / sh.max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((vis_px1 - vis_px0) / sw.max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((vis_py1 - vis_py0) / sh.max(1e-6)).clamp(0.0, 1.0) as f32,
+                ],
+                dst_rect: vis.dst_rect(canvas_w, canvas_h),
+                clear_color: self.stage_clear,
             };
-            let rendered = self.scheduler.render_region(
-                gpu,
-                seq,
-                phase,
-                &self.preview_state,
+            return Some(PresentPlan::single(r.texture.clone(), rect, None, None));
+        }
+
+        // 2. 纯平移/缩放交互期间（参数未变，已有同参数 1:1 帧或整幅底图）：直接高刷 Blit 已有画面，不降分辨率重渲。
+        if phase == Phase::Interactive && (matching_region.is_some() || matching_backdrop.is_some())
+        {
+            let backdrop = matching_backdrop.map(|b| {
+                let (src_uv, dst_rect) = full_view_blit(&vis, photo_size, canvas_w, canvas_h, None);
+                (
+                    b.texture.clone(),
+                    BlitRect {
+                        src_uv,
+                        dst_rect,
+                        clear_color: self.stage_clear,
+                    },
+                )
+            });
+            let primary = matching_region.and_then(|r| {
+                let (src_uv, dst_rect) =
+                    region_blit_rect(&vis, r.source_rect, canvas_w, canvas_h, view.scale)?;
+                Some((
+                    r.texture.clone(),
+                    BlitRect {
+                        src_uv,
+                        dst_rect,
+                        clear_color: self.stage_clear,
+                    },
+                ))
+            });
+            let (render_w, render_h) = primary
+                .as_ref()
+                .or(backdrop.as_ref())
+                .map(|(t, _)| (t.width(), t.height()))
+                .unwrap_or((canvas_w, canvas_h));
+            return Some(PresentPlan {
+                backdrop,
+                primary,
+                render_w,
+                render_h,
+                hist_rect: None,
+                hist_exclude: None,
+            });
+        }
+
+        // 3. 停手补全或参数变更：调用引擎局部渲染（参数拖动中仍享 D-40 交互预算；Settled 补全 1:1 满分辨率）。
+        self.region_frame = None;
+        let seq = self.clock.issue();
+        let gpu = Gpu {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        let rendered = self.scheduler.render_region(
+            gpu,
+            seq,
+            phase,
+            &self.preview_state,
+            photo_size,
+            region,
+            &self.clock,
+        )?;
+        let source_rect = rendered.geometry.source_rect();
+        if phase == Phase::Settled && rendered.geometry.size == photo_size {
+            self.region_frame = Some(RegionFrame {
+                photo_gen: self.photo_gen,
+                state: self.preview_state.clone(),
                 photo_size,
                 region,
-                &self.clock,
-            )?;
-            let source_rect = rendered.geometry.source_rect();
-            if phase == Phase::Settled && rendered.geometry.size == photo_size {
-                self.region_frame = Some(RegionFrame {
-                    photo_gen: self.photo_gen,
-                    state: self.preview_state.clone(),
-                    photo_size,
-                    region,
-                    source_rect,
-                    texture: rendered.texture.clone(),
-                });
-            }
-            (rendered.texture, source_rect)
-        };
+                source_rect,
+                texture: rendered.texture.clone(),
+            });
+        }
 
         // 依据实际覆盖源图矩形精确裁切可见子矩形，确保拖动降分辨率、放大复用与松手满分辨率零错位。
+        let [sx, sy, sw, sh] = source_rect;
         let u0 = ((vis_px0 - sx) / sw.max(1e-6)).clamp(0.0, 1.0) as f32;
         let v0 = ((vis_py0 - sy) / sh.max(1e-6)).clamp(0.0, 1.0) as f32;
         let u_span = ((vis_px1 - vis_px0) / sw.max(1e-6)).clamp(0.0, 1.0) as f32;
@@ -2054,9 +2246,7 @@ impl WebEngine {
             dst_rect: vis.dst_rect(canvas_w, canvas_h),
             clear_color: self.stage_clear,
         };
-        let rw = texture.width();
-        let rh = texture.height();
-        Some((texture, rect, rw, rh, None, None))
+        Some(PresentPlan::single(rendered.texture, rect, None, None))
     }
 
     /// 倍率 `< REGION_RENDER_THRESHOLD`：始终按适应画布（扣除装裱留白）的整幅尺寸渲染，与桌面预览一致；
@@ -2068,7 +2258,7 @@ impl WebEngine {
         canvas_h: u32,
         phase: Phase,
         view: ViewTransform,
-    ) -> Option<RenderViewOutput> {
+    ) -> Option<PresentPlan> {
         let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
         let display = fit_padded_size(photo_size, canvas_w, canvas_h, self.fit_padding);
 
@@ -2126,9 +2316,12 @@ impl WebEngine {
             dst_rect: dst,
             clear_color: self.stage_clear,
         };
-        let rw = texture.width();
-        let rh = texture.height();
-        Some((texture, rect, rw, rh, Some(image_rect), date_stamp_rect))
+        Some(PresentPlan::single(
+            texture,
+            rect,
+            Some(image_rect),
+            date_stamp_rect,
+        ))
     }
 
     /// 跳过胶片模拟链路，经引擎 `Scheduler::render_original` 原位切回匹配曝光原图（保留边框不动）。
@@ -2140,7 +2333,7 @@ impl WebEngine {
         canvas_w: u32,
         canvas_h: u32,
         view: ViewTransform,
-    ) -> Option<RenderViewOutput> {
+    ) -> Option<PresentPlan> {
         let vis = visible_rects(canvas_photo_size, canvas_w, canvas_h, view)?;
         let gpu = Gpu {
             device: &self.device,
@@ -2177,9 +2370,7 @@ impl WebEngine {
                 dst_rect: vis.dst_rect(canvas_w, canvas_h),
                 clear_color: self.stage_clear,
             };
-            let rw = rendered.texture.width();
-            let rh = rendered.texture.height();
-            return Some((rendered.texture, rect, rw, rh, None, None));
+            return Some(PresentPlan::single(rendered.texture, rect, None, None));
         }
 
         let (display, actual_size) =
@@ -2204,13 +2395,9 @@ impl WebEngine {
             dst_rect: dst,
             clear_color: self.stage_clear,
         };
-        let rw = rendered.texture.width();
-        let rh = rendered.texture.height();
-        Some((
+        Some(PresentPlan::single(
             rendered.texture,
             rect,
-            rw,
-            rh,
             Some(rendered.image_rect),
             None,
         ))
@@ -2488,6 +2675,7 @@ impl WebEngine {
     pub fn release_caches(&mut self) {
         self.full_frame = None;
         self.region_frame = None;
+        self.backdrop_full = None;
         self.crop_frame = None;
         self.last_presented = None;
         self.crossfade = None;
@@ -2570,6 +2758,13 @@ struct RegionFrame {
     photo_size: Size,
     region: RenderRegion,
     source_rect: [f64; 4],
+    texture: wgpu::Texture,
+}
+
+/// 独立拷贝的整幅底图缓存，见 [`WebEngine::backdrop_full`]。
+struct BackdropFull {
+    photo_gen: u64,
+    state: EditState,
     texture: wgpu::Texture,
 }
 

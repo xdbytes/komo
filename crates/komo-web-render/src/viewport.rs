@@ -163,6 +163,49 @@ pub fn region_contains(outer: RenderRegion, inner: RenderRegion) -> bool {
     ix0 >= ox0 && iy0 >= oy0 && ix1 <= ox1 && iy1 <= oy1
 }
 
+/// 计算已缓存的局部帧（覆盖源图矩形 `[sx, sy, sw, sh]`）在当前视口下的精确 Blit 窗口 `(src_uv, dst_rect)`。
+/// 当平移或向外缩小使局部帧仅覆盖画布一部分时，只画与当前可见区域的交集，供叠画在整幅底图之上；
+/// 局部帧完全移出当前画布时返回 `None`。
+pub fn region_blit_rect(
+    vis: &VisibleRects,
+    frame_rect: [f64; 4],
+    canvas_w: u32,
+    canvas_h: u32,
+    scale: f64,
+) -> Option<([f32; 4], [f32; 4])> {
+    let [vx0, vy0, vx1, vy1] = vis.source;
+    let [sx, sy, sw, sh] = frame_rect;
+    if sw <= 1e-6 || sh <= 1e-6 {
+        return None;
+    }
+    let ix0 = vx0.max(sx);
+    let iy0 = vy0.max(sy);
+    let ix1 = vx1.min(sx + sw);
+    let iy1 = vy1.min(sy + sh);
+    if ix1 <= ix0 || iy1 <= iy0 {
+        return None;
+    }
+    let cw = f64::from(canvas_w.max(1));
+    let ch = f64::from(canvas_h.max(1));
+    let cx0 = vis.photo_left + ix0 * scale;
+    let cy0 = vis.photo_top + iy0 * scale;
+    let cx1 = vis.photo_left + ix1 * scale;
+    let cy1 = vis.photo_top + iy1 * scale;
+    let src_uv = [
+        ((ix0 - sx) / sw).clamp(0.0, 1.0) as f32,
+        ((iy0 - sy) / sh).clamp(0.0, 1.0) as f32,
+        ((ix1 - ix0) / sw).clamp(0.0, 1.0) as f32,
+        ((iy1 - iy0) / sh).clamp(0.0, 1.0) as f32,
+    ];
+    let dst_rect = [
+        (cx0 / cw) as f32,
+        (cy0 / ch) as f32,
+        ((cx1 - cx0) / cw) as f32,
+        ((cy1 - cy0) / ch) as f32,
+    ];
+    Some((src_uv, dst_rect))
+}
+
 /// 整张照片适应画布（不放大）的渲染尺寸。
 pub fn fit_viewport_size(photo: Size, canvas_w: u32, canvas_h: u32) -> Size {
     let pw = f64::from(photo.width.max(1));
@@ -311,5 +354,34 @@ mod tests {
                 size: Size::new(601, 450),
             }
         ));
+    }
+
+    #[test]
+    fn region_blit_rect_clips_partial_overlap_and_offscreen_frames() {
+        let photo = Size::new(6000, 4000);
+        let canvas = (1000, 800);
+        // 初始居中 1:1 缓存了源图 [2500..3500, 1600..2400]
+        let frame_rect = [2500.0, 1600.0, 1000.0, 800.0];
+
+        // 向右拖拽照片 200px：画布左侧 0..200 露出未渲染区域 [2300..2500]，右侧 200..1000 显示缓存左侧 0..800
+        let panned = ViewTransform {
+            scale: 1.0,
+            pan: (200.0, 0.0),
+        };
+        let vis = visible_rects(photo, canvas.0, canvas.1, panned).unwrap();
+        let (src_uv, dst_rect) =
+            region_blit_rect(&vis, frame_rect, canvas.0, canvas.1, panned.scale).unwrap();
+        assert!((src_uv[0] - 0.0).abs() < 1e-6);
+        assert!((src_uv[2] - 0.8).abs() < 1e-6);
+        assert!((dst_rect[0] - 0.2).abs() < 1e-6);
+        assert!((dst_rect[2] - 0.8).abs() < 1e-6);
+
+        // 大幅拖出缓存区域外时返回 None，避免拉伸越界采样
+        let far = ViewTransform {
+            scale: 1.0,
+            pan: (1500.0, 0.0),
+        };
+        let vis_far = visible_rects(photo, canvas.0, canvas.1, far).unwrap();
+        assert!(region_blit_rect(&vis_far, frame_rect, canvas.0, canvas.1, far.scale).is_none());
     }
 }

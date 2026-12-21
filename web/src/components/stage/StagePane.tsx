@@ -938,13 +938,23 @@ export function StagePane({
             if (e.currentTarget.hasPointerCapture(e.pointerId)) {
               e.currentTarget.releasePointerCapture(e.pointerId);
             }
-            scheduleSettle();
+            if (settleTimerRef.current !== null) {
+              window.clearTimeout(settleTimerRef.current);
+              settleTimerRef.current = null;
+            }
+            const v = viewRef.current;
+            onViewportChange(v.mode, v.scale, v.panX, v.panY, 'settled');
           }}
           onPointerCancel={() => {
             if (!dragOriginRef.current) return;
             dragOriginRef.current = null;
             setIsDragging(false);
-            scheduleSettle();
+            if (settleTimerRef.current !== null) {
+              window.clearTimeout(settleTimerRef.current);
+              settleTimerRef.current = null;
+            }
+            const v = viewRef.current;
+            onViewportChange(v.mode, v.scale, v.panX, v.panY, 'settled');
           }}
           className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-canvas ${
             hasPhoto ? 'bg-studio-stage' : 'bg-studio-bezel'

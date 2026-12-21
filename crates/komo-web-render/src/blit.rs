@@ -42,6 +42,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let inside = local.x >= 0.0 && local.x <= 1.0 && local.y >= 0.0 && local.y <= 1.0;
     return select(params.clear_color, color, inside);
 }
+
+@fragment
+fn fs_overlay(in: VsOut) -> @location(0) vec4<f32> {
+    let local = (in.uv - params.dst_rect.xy) / max(params.dst_rect.zw, vec2<f32>(1e-6, 1e-6));
+    if local.x < 0.0 || local.x > 1.0 || local.y < 0.0 || local.y > 1.0 {
+        discard;
+    }
+    let sample_uv = params.src_uv.xy + local * params.src_uv.zw;
+    return textureSample(src_tex, src_samp, sample_uv);
+}
 "#;
 
 /// 快照淡出 WGSL：把与画布同尺寸的快照整张按 `alpha` 叠在当前画面上（颜色按透明度混合，目标 alpha 不变）。
@@ -136,9 +146,12 @@ impl BlitRect {
 /// 零拷贝全屏 Blit 管线，按当前 `Surface` 格式创建。
 pub struct BlitPass {
     pipeline: wgpu::RenderPipeline,
+    /// 不清屏叠画管线（用于在整幅底图之上叠画已缓存的 1:1 局部帧，独立参数缓冲防同提交覆写）。
+    overlay_pipeline: wgpu::RenderPipeline,
     bind_group_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     params_buffer: wgpu::Buffer,
+    overlay_params_buffer: wgpu::Buffer,
     /// 快照淡出管线（与 Blit 共用绑定布局与采样器，参数缓冲独立：同一次提交里两次 `write_buffer` 会互相覆盖）。
     fade_pipeline: wgpu::RenderPipeline,
     fade_params_buffer: wgpu::Buffer,
@@ -199,6 +212,39 @@ impl BlitPass {
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target_format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                strip_index_format: None,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                unclipped_depth: false,
+                polygon_mode: wgpu::PolygonMode::Fill,
+                conservative: false,
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let overlay_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("komo-web-blit-overlay-pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_overlay"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: target_format,
@@ -286,11 +332,19 @@ impl BlitPass {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let overlay_params_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("komo-web-blit-overlay-params"),
+            size: 48,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         Self {
             pipeline,
+            overlay_pipeline,
             bind_group_layout,
             sampler,
             params_buffer,
+            overlay_params_buffer,
             fade_pipeline,
             fade_params_buffer,
             format: target_format,
@@ -426,6 +480,87 @@ impl BlitPass {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
         pass.draw(0..3, 0..1);
+    }
+
+    /// 将 `source` 按 `rect` 叠画到 `target` 已有内容上（不清屏、区域外 discard，使用独立参数缓冲）。
+    pub fn record_rect_overlay(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::Texture,
+        target: &wgpu::TextureView,
+        rect: BlitRect,
+    ) {
+        queue.write_buffer(&self.overlay_params_buffer, 0, &rect.to_bytes());
+        let src_view = source.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("komo-web-blit-overlay-bg"),
+            layout: &self.bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&src_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.overlay_params_buffer.as_entire_binding(),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("komo-web-blit-overlay-pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.overlay_pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+
+    /// 仅用 `clear_color` 清屏（如 1:1 局部帧已完全拖出画布且暂无底图时）。
+    pub fn record_clear(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        clear_color: [f32; 4],
+    ) {
+        let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("komo-web-blit-clear-pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: f64::from(clear_color[0]),
+                        g: f64::from(clear_color[1]),
+                        b: f64::from(clear_color[2]),
+                        a: f64::from(clear_color[3]),
+                    }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
     }
 
     /// 便捷入口：将 `source` 满铺绘制到 `target`。
