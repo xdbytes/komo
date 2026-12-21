@@ -1193,6 +1193,21 @@ fn bench_date_stamp_preview_and_export() {
 }
 
 #[test]
+fn vignette_preserves_corner_gray_order() {
+    let size = Size::new(3024, 4032);
+    for level in crate::edit::Vignette::ALL {
+        let mut prev = 0.0;
+        // 角点衰减最大，密采样穿过暗部保护的整个过渡区。
+        for i in 1..=5000 {
+            let y = f64::from(i) / 100_000.0;
+            let out = reference::vignette_pixel(level, size, 0, 0, [y; 3])[0];
+            assert!(out > prev, "{level:?} Y={y}: {prev} → {out}");
+            prev = out;
+        }
+    }
+}
+
+#[test]
 fn vignette_reference_and_global_patch_match_all_levels() {
     use crate::edit::Vignette;
     let size = Size::new(101, 75);
@@ -1220,7 +1235,12 @@ fn vignette_reference_and_global_patch_match_all_levels() {
     let patch = Size::new(38, 23);
     let data: Vec<_> = (0..patch.pixels())
         .flat_map(|i| {
-            let v = (i % 38) as f32 / 37.0;
+            // 最下行靠近右下角，覆盖最容易出现反转的暗部灰阶。
+            let v = if i / 38 == 22 {
+                0.045 - (i % 38) as f32 * 0.0005
+            } else {
+                (i % 38) as f32 / 37.0
+            };
             [v, v * 0.95, v * 0.8, 0.5]
         })
         .collect();
@@ -1243,7 +1263,8 @@ fn vignette_reference_and_global_patch_match_all_levels() {
         let mut err = 0.0_f64;
         for (i, p) in gpu.read_rgba32f(&dst).iter().enumerate() {
             let x = i % 36;
-            let j = (x + 2) * 4;
+            // 目标图块相对源纹理的偏移为 (65 - 63, 55 - 52)。
+            let j = ((i / 36 + 3) * 38 + x + 2) * 4;
             let rgb = [data[j], data[j + 1], data[j + 2]].map(f64::from);
             let expected =
                 reference::vignette_pixel(level, size, 65 + x as u32, 55 + (i / 36) as u32, rgb);

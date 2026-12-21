@@ -259,7 +259,12 @@ pub fn vignette_pixel(
     let r2 = (dx * dx + dy * dy) / (w * w + h * h);
     let luma = 0.2627 * rgb[0] + 0.6780 * rgb[1] + 0.0593 * rgb[2];
     let hi_protect = 1.0 - 0.85 * smoothstep(0.23, 0.85, luma);
-    let lo_protect = smoothstep(0.002, 0.045, luma);
+    // 强档按曝光档数过渡，避免角点处衰减增长快于输入亮度。
+    let lo_protect = if level == crate::edit::Vignette::Strong {
+        smoothstep(0.002_f64.log2(), 0.045_f64.log2(), luma.max(0.002).log2())
+    } else {
+        smoothstep(0.002, 0.045, luma)
+    };
     let gain = (-level.corner_ev() * r2 * hi_protect * lo_protect).exp2();
     rgb.map(|channel| channel * gain)
 }

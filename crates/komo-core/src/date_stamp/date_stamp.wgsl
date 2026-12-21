@@ -8,7 +8,7 @@ struct StampGlyphGpu {
 }
 
 struct DateStampUniforms {
-    // 构图后有效宽高、四角最大衰减 EV、保留
+    // 构图后有效宽高、四角最大衰减 EV、强档对数暗部过渡
     finish: vec4<f32>,
     // dst_origin.xy, dst_size.xy（目标纹理在全局有效照片坐标系中的位置与尺寸）
     dst_rect: vec4<u32>,
@@ -158,7 +158,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         let r2 = dot(d, d) / dot(wh, wh);
         let y = dot(px_in.rgb, vec3<f32>(0.2627, 0.6780, 0.0593));
         let hi_protect = 1.0 - 0.85 * smoothstep(0.23, 0.85, y);
-        let lo_protect = smoothstep(0.002, 0.045, y);
+        var lo_protect = smoothstep(0.002, 0.045, y);
+        if (u.finish.w > 0.0) {
+            lo_protect = smoothstep(log2(0.002), log2(0.045), log2(max(y, 0.002)));
+        }
         let gain = exp2(-u.finish.z * r2 * hi_protect * lo_protect);
         px_in = vec4<f32>(px_in.rgb * gain, px_in.a);
     }

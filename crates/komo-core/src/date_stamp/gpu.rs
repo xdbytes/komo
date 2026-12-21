@@ -245,7 +245,7 @@ fn pack_uniforms(
     w.f32(f64::from(size.width));
     w.f32(f64::from(size.height));
     w.f32(vignette.corner_ev());
-    w.f32(0.0);
+    w.f32(f64::from(vignette == crate::edit::Vignette::Strong));
 
     // dst_rect
     w.u32(dst_origin[0]);
