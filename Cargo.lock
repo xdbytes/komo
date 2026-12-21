@@ -3608,7 +3608,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "komo-core"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "libc",
  "png 0.18.1",
@@ -3621,7 +3621,7 @@ dependencies = [
 
 [[package]]
 name = "komo-desktop"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3661,7 +3661,7 @@ dependencies = [
 
 [[package]]
 name = "komo-photo"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "image",
  "komo-core",
@@ -3674,7 +3674,7 @@ dependencies = [
 
 [[package]]
 name = "komo-raw"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "komo-core",
  "log",
@@ -3688,7 +3688,7 @@ dependencies = [
 
 [[package]]
 name = "komo-web-raw"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "image",
  "js-sys",
@@ -3703,7 +3703,7 @@ dependencies = [
 
 [[package]]
 name = "komo-web-render"
-version = "0.3.3"
+version = "0.4.0"
 dependencies = [
  "async-channel",
  "image",
