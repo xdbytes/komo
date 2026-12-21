@@ -36,7 +36,10 @@ use crate::protocol::{
     export_exif_recipe_names, is_raw_candidate, parse_aspect_preset, parse_crop_handle,
     parse_toml_outcome,
 };
-use crate::viewport::{ViewTransform, fit_scale, full_view_blit, full_view_display, visible_rects};
+use crate::viewport::{
+    ViewTransform, fit_padded_size, fit_scale, full_view_blit, full_view_display, region_contains,
+    visible_rects,
+};
 
 type RenderViewOutput = (
     wgpu::Texture,
@@ -693,9 +696,12 @@ pub struct WebEngine {
     photo: Option<LoadedPhoto>,
     pending_raw: Option<PendingRaw>,
     photo_gen: u64,
-    /// 上一帧整幅渲染的结果（自由缩放 `< REGION_RENDER_THRESHOLD` 时，拖动 / 捏合中照片与参数没变就直接复用，
+    /// 上一帧整幅渲染的结果（自由缩放 `< REGION_RENDER_THRESHOLD` 时，照片、参数与适应画布尺寸没变就直接复用，
     /// 只由 Blit 做 GPU 变换，不重跑流水线）。内容只保证到下一次调度器渲染之前，所以任何别的渲染都会清掉它。
     full_frame: Option<FullFrame>,
+    /// 上一帧 1:1 满分辨率局部渲染的结果（`>= REGION_RENDER_THRESHOLD` 且 `Settled` 未降分辨率时写入；
+    /// 继续放大或微移落在该区域内时直接 Blit 复用，零重渲、颗粒不闪烁）。内容只保证到下一次调度器渲染之前。
+    region_frame: Option<RegionFrame>,
     /// 上一帧裁剪模式完整旋转底图缓存（仅拖移/缩放框下底图或播放回中动画时直接 Blit，零胶片重算）。
     crop_frame: Option<CropFrame>,
     /// 最近一次上屏的结果，见 [`PresentedFrame`]。
@@ -934,6 +940,7 @@ impl WebEngine {
             pending_raw: None,
             photo_gen: 0,
             full_frame: None,
+            region_frame: None,
             crop_frame: None,
             last_presented: None,
             crossfade: None,
@@ -1488,6 +1495,9 @@ impl WebEngine {
         self.scheduler.set_capture_time(loaded.capture_time);
         self.photo = Some(loaded);
         self.photo_gen = self.photo_gen.wrapping_add(1);
+        self.full_frame = None;
+        self.region_frame = None;
+        self.crop_frame = None;
     }
 
     // -----------------------------------------------------------------------
@@ -1618,8 +1628,8 @@ impl WebEngine {
     /// - `pan_x` / `pan_y`: 照片中心相对画布中心的物理像素偏移（`"fit"` 下忽略）；
     /// - `compare_original`: 为 `true` 时执行匹配曝光原图对比（D-37，走引擎 `with_exposure_ev`）。
     ///
-    /// 倍率 `>= REGION_RENDER_THRESHOLD` 时按可见源图矩形做 1:1 局部渲染；更小时渲染整幅，
-    /// 拖动 / 捏合中复用上一帧整幅结果只做 GPU 变换，停手（`"settled"`）再按实际尺寸补全。
+    /// 倍率 `>= REGION_RENDER_THRESHOLD` 时按可见源图矩形做 1:1 局部渲染（已缓存的 `Settled` 1:1 帧完全覆盖
+    /// 新可见区域时直接复用，零重渲）；更小时按适应画布的整幅尺寸渲染并复用，缩放中与停手后均不重复重渲。
     pub fn render_frame(
         &mut self,
         phase_str: &str,
@@ -1660,6 +1670,7 @@ impl WebEngine {
         let (out_texture, blit_rect, render_w, render_h, hist_rect, hist_exclude) =
             if compare_original {
                 self.full_frame = None;
+                self.region_frame = None;
                 let Some(res) = self.render_original_texture(
                     &photo_color_space,
                     canvas_photo_size,
@@ -1679,6 +1690,7 @@ impl WebEngine {
                 };
                 res
             } else {
+                self.region_frame = None;
                 let Some(res) =
                     self.render_full_view(canvas_photo_size, canvas_w, canvas_h, phase, view)
                 else {
@@ -1799,6 +1811,7 @@ impl WebEngine {
             Phase::Settled
         };
         self.full_frame = None;
+        self.region_frame = None;
 
         let t0 = performance_now();
         let pad = self.fit_padding.round().max(0.0) as u32;
@@ -1969,6 +1982,7 @@ impl WebEngine {
     }
 
     /// 倍率 `>= REGION_RENDER_THRESHOLD`：按可见源图矩形向引擎请求 1:1 局部渲染，再由 Blit 按倍率落位。
+    /// 若已缓存的 `Settled` 1:1 满分辨率局部帧完全覆盖当前可见区域，直接 Blit 复用，零胶片重算。
     fn render_region_view(
         &mut self,
         photo_size: Size,
@@ -1989,23 +2003,47 @@ impl WebEngine {
             size: Size::new(ex - ox, ey - oy),
         };
 
-        let seq = self.clock.issue();
-        let gpu = Gpu {
-            device: &self.device,
-            queue: &self.queue,
+        let reusable = self.region_frame.as_ref().is_some_and(|r| {
+            r.photo_gen == self.photo_gen
+                && r.state == self.preview_state
+                && r.photo_size == photo_size
+                && region_contains(r.region, region)
+        });
+        let (texture, [sx, sy, sw, sh]) = if reusable {
+            self.region_frame
+                .as_ref()
+                .map(|r| (r.texture.clone(), r.source_rect))?
+        } else {
+            self.region_frame = None;
+            let seq = self.clock.issue();
+            let gpu = Gpu {
+                device: &self.device,
+                queue: &self.queue,
+            };
+            let rendered = self.scheduler.render_region(
+                gpu,
+                seq,
+                phase,
+                &self.preview_state,
+                photo_size,
+                region,
+                &self.clock,
+            )?;
+            let source_rect = rendered.geometry.source_rect();
+            if phase == Phase::Settled && rendered.geometry.size == photo_size {
+                self.region_frame = Some(RegionFrame {
+                    photo_gen: self.photo_gen,
+                    state: self.preview_state.clone(),
+                    photo_size,
+                    region,
+                    source_rect,
+                    texture: rendered.texture.clone(),
+                });
+            }
+            (rendered.texture, source_rect)
         };
-        let rendered = self.scheduler.render_region(
-            gpu,
-            seq,
-            phase,
-            &self.preview_state,
-            photo_size,
-            region,
-            &self.clock,
-        )?;
 
-        // 依据引擎返回的 `RenderGeometry::source_rect` 精确裁切可见子矩形，确保拖动降分辨率与松手满分辨率零错位。
-        let [sx, sy, sw, sh] = rendered.geometry.source_rect();
+        // 依据实际覆盖源图矩形精确裁切可见子矩形，确保拖动降分辨率、放大复用与松手满分辨率零错位。
         let u0 = ((vis_px0 - sx) / sw.max(1e-6)).clamp(0.0, 1.0) as f32;
         let v0 = ((vis_py0 - sy) / sh.max(1e-6)).clamp(0.0, 1.0) as f32;
         let u_span = ((vis_px1 - vis_px0) / sw.max(1e-6)).clamp(0.0, 1.0) as f32;
@@ -2016,13 +2054,13 @@ impl WebEngine {
             dst_rect: vis.dst_rect(canvas_w, canvas_h),
             clear_color: self.stage_clear,
         };
-        let rw = rendered.texture.width();
-        let rh = rendered.texture.height();
-        Some((rendered.texture, rect, rw, rh, None, None))
+        let rw = texture.width();
+        let rh = texture.height();
+        Some((texture, rect, rw, rh, None, None))
     }
 
-    /// 倍率 `< REGION_RENDER_THRESHOLD`：渲染整幅（照片整张在画布内时按实际显示尺寸，否则按适应画布的尺寸，
-    /// 与桌面一致），由 Blit 按倍率与平移落位。拖动 / 捏合中照片与参数没变就复用上一帧，不重跑流水线。
+    /// 倍率 `< REGION_RENDER_THRESHOLD`：始终按适应画布（扣除装裱留白）的整幅尺寸渲染，与桌面预览一致；
+    /// 照片、参数与目标尺寸不变时（`Settled` 已就绪或仍在 `Interactive` 中）直接 Blit 复用，零重渲且颗粒不闪变。
     fn render_full_view(
         &mut self,
         photo_size: Size,
@@ -2032,19 +2070,13 @@ impl WebEngine {
         view: ViewTransform,
     ) -> Option<RenderViewOutput> {
         let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
-        let (display, actual_size) = full_view_display(photo_size, canvas_w, canvas_h, view.scale);
+        let display = fit_padded_size(photo_size, canvas_w, canvas_h, self.fit_padding);
 
-        // 拖动 / 捏合中（Interactive）：照片与参数没变、上一帧最多放大 2 倍就够用时直接复用；
-        // 停手（Settled）：只复用同尺寸的满分辨率结果。
         let reusable = self.full_frame.as_ref().is_some_and(|f| {
             f.photo_gen == self.photo_gen
                 && f.state == self.preview_state
-                && if phase == Phase::Interactive {
-                    f.display.width.saturating_mul(2) >= display.width
-                        && f.display.height.saturating_mul(2) >= display.height
-                } else {
-                    f.display == display && f.phase == Phase::Settled
-                }
+                && f.display == display
+                && (f.phase == Phase::Settled || phase == Phase::Interactive)
         });
         let (texture, image_rect, date_stamp_rect) = if reusable {
             self.full_frame
@@ -2083,10 +2115,11 @@ impl WebEngine {
             )
         };
 
-        // 纹理就是实际显示尺寸时照片起点对齐物理像素（见 `full_view_blit`）。
-        let pixel_aligned =
-            (actual_size && texture.width() == display.width && texture.height() == display.height)
-                .then_some(display);
+        // 纹理尺寸恰好等于当前物理显示尺寸（典型为 Fit 模式）时照片起点对齐物理像素（见 `full_view_blit`）。
+        let shown_w = (f64::from(photo_size.width) * view.scale).round() as u32;
+        let shown_h = (f64::from(photo_size.height) * view.scale).round() as u32;
+        let pixel_aligned = (texture.width() == shown_w && texture.height() == shown_h)
+            .then_some(Size::new(texture.width(), texture.height()));
         let (src_uv, dst) = full_view_blit(&vis, photo_size, canvas_w, canvas_h, pixel_aligned);
         let rect = BlitRect {
             src_uv,
@@ -2454,6 +2487,7 @@ impl WebEngine {
     /// 释放 GPU 中间纹理与光晕低频图缓存（切标签页调用；保留已建 CPU LUT 缓存避免切回重算）。
     pub fn release_caches(&mut self) {
         self.full_frame = None;
+        self.region_frame = None;
         self.crop_frame = None;
         self.last_presented = None;
         self.crossfade = None;
@@ -2526,6 +2560,16 @@ struct FullFrame {
     phase: Phase,
     image_rect: [u32; 4],
     date_stamp_rect: Option<[u32; 4]>,
+    texture: wgpu::Texture,
+}
+
+/// 上一帧 1:1 满分辨率局部渲染的结果，见 [`WebEngine::region_frame`]。
+struct RegionFrame {
+    photo_gen: u64,
+    state: EditState,
+    photo_size: Size,
+    region: RenderRegion,
+    source_rect: [f64; 4],
     texture: wgpu::Texture,
 }
 

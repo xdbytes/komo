@@ -5,9 +5,10 @@
 //!   居中，起点对齐物理像素。发给引擎的显示尺寸（`RenderRequest::display`）就是照片占的这块物理像素
 //!   （架构第 3 节“渲染尺寸”，同时保证 `--bench` 固定物理视口精确对齐）。
 //! - 自由缩放与拖动：支持鼠标滚轮、触控板双指捏合（以光标/捏合中心为锚点）和任意倍率下左键自由拖动；
-//!   倍率 `< 0.95` 时复用全图帧由 GPU 零延迟实时变换；倍率 `>= 0.95` 时按当前视口覆盖的源图矩形
-//!   向引擎请求 1:1 物理像素局部渲染（保留真实胶片颗粒与细节），每帧按自身 `region` 精确落位，
-//!   拖拽与缩放过程绝不跳动或拉伸错位。
+//!   倍率 `< 0.95` 时复用已有的满分辨率整幅帧由 GPU 零延迟实时变换（缩放不重渲、颗粒不闪烁）；
+//!   倍率 `>= 0.95` 时按当前视口覆盖的源图矩形向引擎请求 1:1 物理像素局部渲染（保留真实胶片颗粒与细节），
+//!   当已有同参数的 `Settled` 1:1 局部帧完全覆盖新可见区域（如 100% 继续放大至 200%~800% 或在其内缩回/微移）时
+//!   直接复用该帧零重渲；仅超出已渲染矩形时再请求新区域。每帧按自身 `region` 精确落位，绝不跳动或拉伸错位。
 //! - 拖窗口大小、滚轮缩放或局部拖动中发 `Phase::Interactive`，停手 [`VIEWPORT_SETTLE`] 后发 `Phase::Settled` 补全。
 //! - 每个新的 `RenderImage` 都有新的 `ImageId`，换帧后必须 `drop_image` 释放上一帧，防止图集泄漏。
 
@@ -139,6 +140,44 @@ pub fn visible_source_region(
     RenderRegion {
         origin: [x0, y0],
         size: Size::new((x1 - x0).max(1), (y1 - y0).max(1)),
+    }
+}
+
+/// 判断 1:1 满分辨率源图区域 `outer` 是否完全覆盖 `inner`（用于放大或小幅平移时复用已有局部帧）。
+fn region_contains(outer: RenderRegion, inner: RenderRegion) -> bool {
+    let ox0 = outer.origin[0];
+    let oy0 = outer.origin[1];
+    let ox1 = ox0.saturating_add(outer.size.width);
+    let oy1 = oy0.saturating_add(outer.size.height);
+    let ix0 = inner.origin[0];
+    let iy0 = inner.origin[1];
+    let ix1 = ix0.saturating_add(inner.size.width);
+    let iy1 = iy0.saturating_add(inner.size.height);
+    ix0 >= ox0 && iy0 >= oy0 && ix1 <= ox1 && iy1 <= oy1
+}
+
+/// 判断新的预览请求 `next` 是否已完全被上一次发出的请求 `prev` 覆盖，无需重复渲染：
+/// - 完全相同的请求直接去重；
+/// - 上一次已是同照片、同参数、同对比模式的 `Settled` 满分辨率非裁剪请求时：
+///   - `< 0.95` 整幅预览：`display` 相同则覆盖后续任意 `Interactive` / `Settled` 缩放请求；
+///   - `>= 0.95` 1:1 局部预览：`prev.region` 完全包含 `next.region` 时覆盖放大/回缩/微移请求。
+fn request_covered_by(prev: &PreviewRequest, next: &PreviewRequest) -> bool {
+    if prev == next {
+        return true;
+    }
+    if prev.phase != Phase::Settled
+        || prev.photo != next.photo
+        || prev.state != next.state
+        || prev.original != next.original
+        || prev.crop_mode
+        || next.crop_mode
+    {
+        return false;
+    }
+    match (prev.region, next.region) {
+        (None, None) => prev.display == next.display,
+        (Some(outer), Some(inner)) => region_contains(outer, inner),
+        _ => false,
     }
 }
 
@@ -771,8 +810,7 @@ impl PreviewPane {
             return;
         }
         // 拖窗口大小算拖动中；停下来以后补全。
-        self.request(Phase::Interactive);
-        self.schedule_settle(cx);
+        self.request_interactive_with_settle(cx);
     }
 
     fn make_request(&self, phase: Phase) -> Option<PreviewRequest> {
@@ -820,15 +858,33 @@ impl PreviewPane {
         })
     }
 
-    fn request(&mut self, phase: Phase) {
+    /// 发送渲染请求；若与上一次请求等价或已被已有的 `Settled` 满分辨率帧完全覆盖，则跳过并返回 `false`。
+    fn request(&mut self, phase: Phase) -> bool {
         let Some(request) = self.make_request(phase) else {
-            return;
+            return false;
         };
-        if self.requested.as_ref() == Some(&request) {
-            return;
+        if self
+            .requested
+            .as_ref()
+            .is_some_and(|prev| request_covered_by(prev, &request))
+        {
+            return false;
         }
         self.requested = Some(request.clone());
         self.renderer.request(request);
+        true
+    }
+
+    /// 交互缩放/平移/调窗时请求低延迟帧并在停手后补全；若已命中 `Settled` 帧复用则零请求且不起定时器。
+    fn request_interactive_with_settle(&mut self, cx: &mut Context<Self>) {
+        if self.request(Phase::Interactive)
+            || self
+                .requested
+                .as_ref()
+                .is_some_and(|prev| prev.phase == Phase::Interactive)
+        {
+            self.schedule_settle(cx);
+        }
     }
 
     fn apply_zoom_factor(
@@ -863,8 +919,7 @@ impl PreviewPane {
         self.pan_offset = clamp_pan_offset(source, viewport, new_scale, new_pan);
         self.sync_zoom_mode(source);
 
-        self.request(Phase::Interactive);
-        self.schedule_settle(cx);
+        self.request_interactive_with_settle(cx);
         cx.emit(ZoomChanged);
         cx.notify();
     }
@@ -927,8 +982,7 @@ impl PreviewPane {
                     );
                     self.sync_zoom_mode(source);
                     if scale >= REGION_RENDER_THRESHOLD {
-                        self.request(Phase::Interactive);
-                        self.schedule_settle(cx);
+                        self.request_interactive_with_settle(cx);
                     }
                     cx.notify();
                 }
@@ -1963,5 +2017,73 @@ mod tests {
             Some(CropHandle::Move)
         );
         assert_eq!(hit_test_crop_handle(point(px(30.0), px(30.0)), crop), None);
+    }
+
+    #[test]
+    fn settled_full_and_region_requests_cover_zoom_without_rerender() {
+        use super::{PreviewRequest, region_contains, request_covered_by};
+        use komo_core::edit::EditState;
+        use komo_core::schedule::Phase;
+
+        let make_req = |phase, display, region| PreviewRequest {
+            phase,
+            state: EditState::default(),
+            display,
+            region,
+            photo: 1,
+            original: false,
+            crop_mode: false,
+            crop_backdrop_linear: [0.0, 0.0, 0.0],
+        };
+
+        // `< 95%` 整幅预览：Settled 整幅帧应覆盖同 display 的 Interactive 与 Settled 请求。
+        let full_settled = make_req(Phase::Settled, Size::new(1800, 1200), None);
+        let full_interactive = make_req(Phase::Interactive, Size::new(1800, 1200), None);
+        let full_resized = make_req(Phase::Interactive, Size::new(1600, 1067), None);
+        assert!(request_covered_by(&full_settled, &full_interactive));
+        assert!(request_covered_by(&full_settled, &full_settled));
+        assert!(!request_covered_by(&full_settled, &full_resized));
+        // Interactive 整幅帧不能覆盖 Settled（停手仍需补全）。
+        assert!(!request_covered_by(&full_interactive, &full_settled));
+
+        // `>= 95%` 1:1 局部预览：Settled 1:1 区域应覆盖完全落于其内的放大子区域。
+        let outer = RenderRegion {
+            origin: [2000, 1200],
+            size: Size::new(1000, 800),
+        };
+        let inner = RenderRegion {
+            origin: [2250, 1400],
+            size: Size::new(500, 400),
+        };
+        let outside = RenderRegion {
+            origin: [1999, 1400],
+            size: Size::new(500, 400),
+        };
+        assert!(region_contains(outer, outer));
+        assert!(region_contains(outer, inner));
+        assert!(!region_contains(outer, outside));
+
+        let reg_settled = make_req(Phase::Settled, outer.size, Some(outer));
+        let reg_zoomed_in_i = make_req(Phase::Interactive, inner.size, Some(inner));
+        let reg_zoomed_in_s = make_req(Phase::Settled, inner.size, Some(inner));
+        let reg_outside = make_req(Phase::Interactive, outside.size, Some(outside));
+        assert!(request_covered_by(&reg_settled, &reg_zoomed_in_i));
+        assert!(request_covered_by(&reg_settled, &reg_zoomed_in_s));
+        assert!(!request_covered_by(&reg_settled, &reg_outside));
+
+        // Interactive 局部帧可能是降分辨率帧，不可复用给子区域或 Settled。
+        let reg_interactive = make_req(Phase::Interactive, outer.size, Some(outer));
+        assert!(!request_covered_by(&reg_interactive, &reg_zoomed_in_i));
+        assert!(!request_covered_by(&reg_interactive, &reg_settled));
+
+        // 参数、对比原图或整幅/局部模式切换均不可复用。
+        let mut edited = reg_zoomed_in_s.clone();
+        edited.state.film.exposure = 0.5;
+        assert!(!request_covered_by(&reg_settled, &edited));
+        let mut orig = reg_zoomed_in_s.clone();
+        orig.original = true;
+        assert!(!request_covered_by(&reg_settled, &orig));
+        assert!(!request_covered_by(&reg_settled, &full_settled));
+        assert!(!request_covered_by(&full_settled, &reg_settled));
     }
 }

@@ -3,6 +3,7 @@
 //! 倍率 = 屏幕物理像素 / 源图像素；平移 = 照片中心相对画布中心的物理像素偏移（与桌面预览同一套规则）。
 
 use komo_core::pipeline::Size;
+use komo_core::schedule::RenderRegion;
 
 /// 视口变换：倍率（屏幕物理像素 / 源图像素）与照片中心相对画布中心的物理像素偏移。
 #[derive(Clone, Copy, Debug)]
@@ -140,6 +141,28 @@ pub fn fit_scale(photo: Size, canvas_w: u32, canvas_h: u32, padding: f64) -> f64
     (aw / pw).min(ah / ph)
 }
 
+/// 整张照片适应画布（扣除四周装裱留白，且不超过原图尺寸）的整幅渲染尺寸（与桌面预览 `fit_rect_in` 一致）。
+pub fn fit_padded_size(photo: Size, canvas_w: u32, canvas_h: u32, padding: f64) -> Size {
+    let scale = fit_scale(photo, canvas_w, canvas_h, padding).min(1.0);
+    Size::new(
+        ((f64::from(photo.width) * scale).round() as u32).clamp(1, photo.width.max(1)),
+        ((f64::from(photo.height) * scale).round() as u32).clamp(1, photo.height.max(1)),
+    )
+}
+
+/// 判断 1:1 满分辨率源图区域 `outer` 是否完全覆盖 `inner`（用于放大或微移时复用已有局部帧）。
+pub fn region_contains(outer: RenderRegion, inner: RenderRegion) -> bool {
+    let ox0 = outer.origin[0];
+    let oy0 = outer.origin[1];
+    let ox1 = ox0.saturating_add(outer.size.width);
+    let oy1 = oy0.saturating_add(outer.size.height);
+    let ix0 = inner.origin[0];
+    let iy0 = inner.origin[1];
+    let ix1 = ix0.saturating_add(inner.size.width);
+    let iy1 = iy0.saturating_add(inner.size.height);
+    ix0 >= ox0 && iy0 >= oy0 && ix1 <= ox1 && iy1 <= oy1
+}
+
 /// 整张照片适应画布（不放大）的渲染尺寸。
 pub fn fit_viewport_size(photo: Size, canvas_w: u32, canvas_h: u32) -> Size {
     let pw = f64::from(photo.width.max(1));
@@ -247,5 +270,46 @@ mod tests {
             pan: (-2000.0, 0.0),
         };
         assert!(visible_rects(photo, 1200, 900, view).is_none());
+    }
+
+    #[test]
+    fn fit_padded_size_and_region_contains_match_desktop_rules() {
+        // 3:2 照片放进 2560×1600 画布、每边 40px 留白：有效画布 2480×1520，高度先顶到 -> 2280×1520。
+        assert_eq!(
+            fit_padded_size(Size::new(6000, 4000), 2560, 1600, 40.0),
+            Size::new(2280, 1520)
+        );
+        // 小照片不放大超过原图尺寸。
+        assert_eq!(
+            fit_padded_size(Size::new(800, 600), 2560, 1600, 40.0),
+            Size::new(800, 600)
+        );
+
+        let outer = RenderRegion {
+            origin: [1000, 800],
+            size: Size::new(1200, 900),
+        };
+        assert!(region_contains(outer, outer));
+        assert!(region_contains(
+            outer,
+            RenderRegion {
+                origin: [1200, 950],
+                size: Size::new(600, 450),
+            }
+        ));
+        assert!(!region_contains(
+            outer,
+            RenderRegion {
+                origin: [999, 950],
+                size: Size::new(600, 450),
+            }
+        ));
+        assert!(!region_contains(
+            outer,
+            RenderRegion {
+                origin: [1600, 950],
+                size: Size::new(601, 450),
+            }
+        ));
     }
 }
