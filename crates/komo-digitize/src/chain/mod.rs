@@ -69,10 +69,14 @@ pub const PAIRS: &[(&str, &str)] = &[
     ("kodak-pro-image-100", "kodak-endura-premier"),
     ("fujicolor-c200", "kodak-endura-premier"),
     ("fujicolor-superia-xtra-400", "kodak-endura-premier"),
-    // 电影负片 → VISION 2383（修订 D-34）
+    // 电影负片 → VISION 2383（修订 D-34、D-52）
     ("kodak-vision3-200t", "kodak-vision-2383"),
     ("kodak-vision3-500t", "kodak-vision-2383"),
     ("kodak-vision3-50d", "kodak-vision-2383"),
+    ("fujifilm-reala-500d", "kodak-vision-2383"),
+    ("fujifilm-eterna-vivid-160", "kodak-vision-2383"),
+    // 电影负片 → VISION Premier 2393（D-52）
+    ("kodak-vision3-500t", "kodak-vision-premier-2393"),
     // 其余 4 款物理相纸（配代表负片 Portra 400，确保 6 款物理印放介质全覆盖）
     ("kodak-portra-400", "kodak-endura-premier"),
     ("kodak-portra-400", "kodak-portra-endura"),

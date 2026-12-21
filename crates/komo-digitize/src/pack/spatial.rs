@@ -107,8 +107,15 @@ fn refine(
 ///
 /// 散射半径、增益落在搜索边界上时报错。σ 只有下限（σ 趋于无穷时均方根也不超过最优值加
 /// [`SIGMA_TOLERANCE`]）时，取满足这个容差的最小 σ（按对数二分），并标出 `sigma_lower_bound_only`。
+/// 若曲线本身无超 100% 化学过冲（如富士 Reala 500D 单调递减 CTF），同反转片走物理化学扩散下界
+/// σ ≥ 15 μm 并允许 `a_dir = 0`，避免 `σ ≈ 3 μm` 与光学散射半径共线抵消产生非物理伪解。
 pub fn fit_channel_mtf(curve: &Curve) -> Result<ChannelMtfFit> {
-    fit_channel_mtf_bounded(curve, SIGMA_RANGE_UM.0, false)
+    let has_overshoot = curve.iter().any(|&[_, y]| y > 100.0);
+    if has_overshoot {
+        fit_channel_mtf_bounded(curve, SIGMA_RANGE_UM.0, false)
+    } else {
+        fit_channel_mtf_bounded(curve, 15.0, true)
+    }
 }
 
 /// 反转片单层 MTF 拟合：部分反转片（如 Ektachrome E100 / Astia 100F）MTF 无明显超 100% 化学过冲，

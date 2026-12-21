@@ -1,0 +1,82 @@
+# 数字化配方：Fujifilm ETERNA Vivid 160 电影彩色负片技术数据（KB-0701E，2007 年 3 月，35mm Type 8543 / 16mm Type 8643）。
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/fujifilm-eterna-vivid-160-kb0701e/recipe.toml <vivid160.pdf> --check <目录>
+
+[source]
+id = "fujifilm-eterna-vivid-160-kb0701e"
+title = "FUJICOLOR NEGATIVE FILM ETERNA Vivid 160 (35mm Type 8543 / 16mm Type 8643)"
+publisher = "FUJIFILM Corporation"
+publication = "KB-0701E"
+edition = "2007-03"
+url = "https://cinematography.net/Files-2/vivid160.pdf"
+sha256 = "7d7bec185f3a9d6569ceda84821ecc9f50c371979b3a72f7d98efb31502509fd"
+retrieved = "2026-12-21"
+copyright = "© 2007 FUJIFILM Corporation"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "第 1 页左半幅四张曲线图均为纯 PDF 矢量路径且保留可提取文字。",
+    "特性曲线（3200K tungsten 1/50 s + Fuji Filter SC-41，Status M）横轴为相对相机挡数（Camera stop，框内网格 −6.0 至 +6.0，左右框边实测精确对应 −7.0 至 +7.0 挡；−3.0 文字被拆为 −3 与 .0 两段，故按框两端 bounds = [-7.0, 7.0] 定标）。",
+    "光谱感光度图仅含蓝、绿、红三层（无第四青感层），判据为 Density: 0.40 above minimum density，相对对数纵轴 0.0–3.0；框左右边界按 400–700 nm 网格实测为 380.3–720.2 nm（取 380–720 nm）。",
+    "染料光谱密度图仅给中灰与最小密度两条合成曲线（400–700 nm，密度 0.0–2.0），按胶片模型规格第 12 节拆分（D-31）。",
+    "对比传递函数（CTF，Visual Diffuse Density 1.1）横轴 1–100 c/mm，纵轴实测 10%（y=338.711）与 100%（y=426.497）对数外推至框底（312.960）与框顶（431.568）为 5.089%–114.23%。",
+    "第 1 页标明 RMS Granularity = 3.5（48 μm 孔径，visual diffuse density 1.0 above minimum density）。",
+]
+
+[check]
+series = "fujifilm-mp-negative"
+speed = 160
+speed_text = "第 2 页：EI 160（Tungsten 3200K，35mm Type 8543 / 16mm Type 8643）"
+light = "3200K"
+light_text = "第 1 页特性曲线：Exposure: 3200K light source for 1/50 second with Fuji Filter SC-41, Densitometry: Status M"
+sensitivity_criterion = { above_dmin = 0.40 }
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic curves"
+page = 1
+region = [310, 565, 550, 745]
+x = { quantity = "camera_stops", unit = "stops", bounds = [-7.0, 7.0] }
+y = { quantity = "density", unit = "Status M", bounds = [0.0, 3.0] }
+notes = ["横轴每格 1.0 挡，−6.0 至 +6.0 为内网格，左右框边精确对应 −7.0 与 +7.0 挡。"]
+curves = [
+    { name = "blue", near = [2.0, 1.75] },
+    { name = "green", near = [2.0, 1.55] },
+    { name = "red", near = [2.0, 1.15] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral sensitivity curves"
+page = 1
+region = [310, 300, 550, 445]
+x = { quantity = "wavelength", unit = "nm", bounds = [380.0, 720.0] }
+y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [0.0, 3.0] }
+notes = ["判据 Density: 0.40 above minimum density，三层（无第四青感层）。"]
+curves = [
+    { name = "yellow_forming", near = [450.0, 2.00] },
+    { name = "magenta_forming", near = [550.0, 1.90] },
+    { name = "cyan_forming", near = [625.0, 1.30] },
+]
+
+[[figure]]
+id = "mtf"
+title = "Contrast transfer function"
+page = 1
+region = [45, 295, 250, 445]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [1.0, 100.0] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [5.089, 114.23] }
+notes = ["纵轴实测 10%（y=338.711）与 100%（y=426.497）对数外推至框底（312.960）与框顶（431.568）得 5.089%–114.23%。"]
+curves = [
+    { name = "visual", near = [10.0, 105.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral density curves"
+page = 1
+region = [45, 500, 250, 748]
+x = { quantity = "wavelength", unit = "nm", bounds = [400.0, 700.0] }
+y = { quantity = "diffuse_spectral_density", unit = "", bounds = [0.0, 2.0] }
+curves = [
+    { name = "midscale_neutral", near = [450.0, 1.50], dashed = false },
+    { name = "minimum_density", near = [450.0, 0.65], dashed = true },
+]

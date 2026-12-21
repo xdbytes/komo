@@ -1,0 +1,223 @@
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "komo-digitize 0.1.0"
+
+[source]
+id = "fujifilm-eterna-vivid-160-kb0701e"
+title = "FUJICOLOR NEGATIVE FILM ETERNA Vivid 160 (35mm Type 8543 / 16mm Type 8643)"
+publisher = "FUJIFILM Corporation"
+publication = "KB-0701E"
+edition = "2007-03"
+url = "https://cinematography.net/Files-2/vivid160.pdf"
+sha256 = "7d7bec185f3a9d6569ceda84821ecc9f50c371979b3a72f7d98efb31502509fd"
+retrieved = "2026-12-21"
+copyright = "© 2007 FUJIFILM Corporation"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["第 1 页左半幅四张曲线图均为纯 PDF 矢量路径且保留可提取文字。", "特性曲线（3200K tungsten 1/50 s + Fuji Filter SC-41，Status M）横轴为相对相机挡数（Camera stop，框内网格 −6.0 至 +6.0，左右框边实测精确对应 −7.0 至 +7.0 挡；−3.0 文字被拆为 −3 与 .0 两段，故按框两端 bounds = [-7.0, 7.0] 定标）。", "光谱感光度图仅含蓝、绿、红三层（无第四青感层），判据为 Density: 0.40 above minimum density，相对对数纵轴 0.0–3.0；框左右边界按 400–700 nm 网格实测为 380.3–720.2 nm（取 380–720 nm）。", "染料光谱密度图仅给中灰与最小密度两条合成曲线（400–700 nm，密度 0.0–2.0），按胶片模型规格第 12 节拆分（D-31）。", "对比传递函数（CTF，Visual Diffuse Density 1.1）横轴 1–100 c/mm，纵轴实测 10%（y=338.711）与 100%（y=426.497）对数外推至框底（312.960）与框顶（431.568）为 5.089%–114.23%。", "第 1 页标明 RMS Granularity = 3.5（48 μm 孔径，visual diffuse density 1.0 above minimum density）。"]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic curves"
+page = 1
+data_file = "characteristic.csv"
+plot_box = [330.705, 587.509, 540.853, 738.447]
+annotations = ["Exposure: 3200K light source for 1/50 second", "with Fuji Filter SC-41", "Processing: Specified standard conditions", "Densitometry: Three color densities (status M)", "B", "G", "R"]
+notes = ["横轴每格 1.0 挡，−6.0 至 +6.0 为内网格，左右框边精确对应 −7.0 与 +7.0 挡。"]
+
+[figure.x]
+quantity = "camera_stops"
+unit = "stops"
+scale = "linear"
+side = "bottom"
+ticks = [[-7.0, 330.705], [7.0, 540.853]]
+max_residual_pt = 0.0
+per_point = 0.06662
+
+[figure.y]
+quantity = "density"
+unit = "Status M"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 587.509], [3.0, 738.447]]
+max_residual_pt = 0.0
+per_point = 0.01988
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 397
+x_range = [-6.49043, 6.02176]
+y_range = [0.660311, 2.33232]
+dashed = false
+matched_by = "数据点 [2, 1.75]"
+match_distance_pt = 4.96
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 235
+x_range = [-6.49043, 5.99804]
+y_range = [0.515256, 2.14596]
+dashed = false
+matched_by = "数据点 [2, 1.55]"
+match_distance_pt = 2.48
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 288
+x_range = [-6.49049, 5.99704]
+y_range = [0.254588, 1.60866]
+dashed = false
+matched_by = "数据点 [2, 1.15]"
+match_distance_pt = 4.86
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral sensitivity curves"
+page = 1
+data_file = "spectral_sensitivity.csv"
+plot_box = [331.283, 313.12, 540.341, 430.735]
+annotations = []
+notes = ["判据 Density: 0.40 above minimum density，三层（无第四青感层）。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[380.0, 331.283], [720.0, 540.341]]
+max_residual_pt = 0.0
+per_point = 1.626
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "relative lg"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 313.12], [3.0, 430.735]]
+max_residual_pt = 0.0
+per_point = 0.02551
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 324
+x_range = [385.034, 517.961]
+y_range = [0.223415, 2.18067]
+dashed = false
+matched_by = "数据点 [450, 2]"
+match_distance_pt = 1.7
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 368
+x_range = [479.487, 598.036]
+y_range = [0.214539, 1.95997]
+dashed = false
+matched_by = "数据点 [550, 1.9]"
+match_distance_pt = 2.27
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 202
+x_range = [569.62, 663.202]
+y_range = [0.387451, 1.30951]
+dashed = false
+matched_by = "数据点 [625, 1.3]"
+match_distance_pt = 0.551
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "mtf"
+title = "Contrast transfer function"
+page = 1
+data_file = "mtf.csv"
+plot_box = [69.642, 312.96, 238.81, 431.568]
+annotations = ["Processing: Specified standard conditions", "Density: 1.1 (Visual diffuse density)"]
+notes = ["纵轴实测 10%（y=338.711）与 100%（y=426.497）对数外推至框底（312.960）与框顶（431.568）得 5.089%–114.23%。"]
+
+[figure.x]
+quantity = "spatial_frequency"
+unit = "cycles/mm"
+scale = "log10"
+side = "bottom"
+ticks = [[1.0, 69.642], [100.0, 238.81]]
+max_residual_pt = 0.0
+per_point = 0.01182
+
+[figure.y]
+quantity = "response"
+unit = "%"
+scale = "log10"
+side = "left"
+ticks = [[5.089, 312.96], [114.23, 431.568]]
+max_residual_pt = 0.0
+per_point = 0.01139
+
+[[figure.curve]]
+name = "visual"
+axis = "y"
+points = 152
+x_range = [1.99819, 51.0026]
+y_range = [36.6876, 108.836]
+dashed = false
+matched_by = "数据点 [10, 105]"
+match_distance_pt = 0.811
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral density curves"
+page = 1
+data_file = "spectral_dye_density.csv"
+plot_box = [69.633, 520.039, 238.641, 738.351]
+annotations = ["Typical densities for a mid-scale", "neutral subject", "Minimum densities"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[400.0, 69.633], [700.0, 238.641]]
+max_residual_pt = 0.0
+per_point = 1.775
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 520.039], [2.0, 738.351]]
+max_residual_pt = 0.0
+per_point = 0.009161
+
+[[figure.curve]]
+name = "midscale_neutral"
+axis = "y"
+points = 518
+x_range = [401.461, 696.333]
+y_range = [0.703732, 1.4961]
+dashed = false
+matched_by = "数据点 [450, 1.5]"
+match_distance_pt = 1.92
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "minimum_density"
+axis = "y"
+points = 375
+x_range = [401.227, 697.016]
+y_range = [0.118857, 0.782412]
+dashed = true
+matched_by = "数据点 [450, 0.65]"
+match_distance_pt = 1.86
+roundtrip_max_pt = 0.0

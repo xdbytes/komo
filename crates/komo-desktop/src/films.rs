@@ -75,6 +75,8 @@ mod tests {
             "fujicolor-c200",
             "fujicolor-pro-400h",
             "fujicolor-superia-xtra-400",
+            "fujifilm-eterna-vivid-160",
+            "fujifilm-reala-500d",
             "kodak-ektar-100",
             "kodak-gold-200",
             "kodak-portra-160",
@@ -97,6 +99,8 @@ mod tests {
             "kodak-ultra-endura",
             "fujicolor-ever-beauty-type-ii",
             "kodak-vision-2383",
+            "kodak-vision-premier-2393",
+            "kodak-double-x-5222",
             "kodak-tri-x-400",
             "kodak-t-max-100",
             "kodak-t-max-400",
@@ -105,7 +109,11 @@ mod tests {
         ] {
             assert!(library.get(id).is_some(), "{id}");
         }
-        for print_id in [DEFAULT_PAPER, "kodak-vision-2383"] {
+        for print_id in [
+            DEFAULT_PAPER,
+            "kodak-vision-2383",
+            "kodak-vision-premier-2393",
+        ] {
             let paper = library.get(print_id).unwrap();
             for neg in library
                 .stocks()

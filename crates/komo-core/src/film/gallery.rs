@@ -58,7 +58,7 @@ impl StockGallery {
             let mut groups: Vec<(&'static str, Vec<StockTile>)> = Vec::new();
             for stock in stocks {
                 let (brand, short) = split_brand_and_short(&stock.name);
-                let is_cinema = kind == StockKind::Negative && stock.id.contains("vision3");
+                let is_cinema = is_cinema_stock(&stock.id, kind);
                 let tile = StockTile {
                     index: *next_index,
                     id: stock.id.clone(),
@@ -312,7 +312,7 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// 缩略图下方只有一行，放不下的系列名略去，保住感光度与型号后缀（悬停提示里有全名）：
 /// `Superia X-TRA 400` → `X-TRA 400`、`Ektachrome E100VS` → `E100VS`、`Ever-Beauty Paper Type II` → `Ever-Beauty II`、
-/// `Multigrade V RC Deluxe` → `V RC Deluxe`。
+/// `Multigrade V RC Deluxe` → `V RC Deluxe`、`Eastman Double-X 5222` → `Double-X 5222`、`VISION Premier 2393` → `Premier 2393`。
 fn tile_label(short: String) -> String {
     if let Some(rest) = short.strip_prefix("Superia ")
         && rest.starts_with("X-TRA")
@@ -327,7 +327,25 @@ fn tile_label(short: String) -> String {
     if let Some(rest) = short.strip_prefix("Multigrade ") {
         return rest.to_owned();
     }
+    if let Some(rest) = short.strip_prefix("Eastman ") {
+        return rest.to_owned();
+    }
+    if let Some(rest) = short.strip_prefix("VISION ")
+        && rest.starts_with("Premier")
+    {
+        return rest.to_owned();
+    }
     short.replace(" Paper Type ", " ")
+}
+
+/// 判定是否为电影胶片或电影正片（缩略图左上角显示「电影」微徽标，桌面端与 Web 端统一口径）。
+fn is_cinema_stock(id: &str, kind: StockKind) -> bool {
+    kind == StockKind::PrintFilm
+        || matches!(
+            id,
+            "fujifilm-reala-500d" | "fujifilm-eterna-vivid-160" | "kodak-double-x-5222"
+        )
+        || id.contains("vision3")
 }
 
 #[cfg(test)]

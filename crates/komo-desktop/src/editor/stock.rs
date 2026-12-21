@@ -120,12 +120,23 @@ mod tests {
         let library = crate::films::load().unwrap();
         let gallery = StockGallery::from_library(&library);
 
-        assert_eq!(gallery.total_tiles, 32);
+        assert_eq!(gallery.total_tiles, 36);
         assert_eq!(gallery.negative_groups.len(), 2);
         let fuji = &gallery.negative_groups[0];
         assert_eq!(fuji.0, "FUJIFILM");
         let fuji_names: Vec<&str> = fuji.1.iter().map(|t| t.short_name.as_str()).collect();
-        assert_eq!(fuji_names, ["C200", "Pro 400H", "X-TRA 400"]);
+        assert_eq!(
+            fuji_names,
+            [
+                "C200",
+                "Pro 400H",
+                "X-TRA 400",
+                "Eterna Vivid 160",
+                "Reala 500D"
+            ]
+        );
+        let fuji_cine = fuji.1.iter().filter(|t| t.is_cinema).count();
+        assert_eq!(fuji_cine, 2);
         let kodak = &gallery.negative_groups[1];
         assert_eq!(kodak.0, "KODAK");
         assert_eq!(kodak.1.len(), 9);
@@ -169,7 +180,8 @@ mod tests {
                 "Portra Endura",
                 "Supra Endura",
                 "Ultra Endura",
-                "VISION 2383"
+                "VISION 2383",
+                "Premier 2393"
             ]
         );
         assert_eq!(gallery.print_tiles[0].brand, "FUJIFILM");
@@ -180,7 +192,10 @@ mod tests {
             .filter(|t| t.is_cinema)
             .count();
         assert_eq!(cine_neg, 3);
-        assert!(gallery.print_tiles.last().unwrap().is_cinema);
+        assert_eq!(
+            gallery.print_tiles.iter().filter(|t| t.is_cinema).count(),
+            2
+        );
 
         assert_eq!(gallery.bw_negative_groups.len(), 1);
         assert_eq!(gallery.bw_negative_groups[0].0, "KODAK");
@@ -189,7 +204,8 @@ mod tests {
             .iter()
             .map(|t| t.short_name.as_str())
             .collect();
-        assert_eq!(bw, ["T-Max 100", "T-Max 400", "Tri-X 400"]);
+        assert_eq!(bw, ["Double-X 5222", "T-Max 100", "T-Max 400", "Tri-X 400"]);
+        assert!(gallery.bw_negative_groups[0].1[0].is_cinema);
         let bw_papers: Vec<&str> = gallery
             .bw_paper_tiles
             .iter()
@@ -197,15 +213,15 @@ mod tests {
             .collect();
         assert_eq!(bw_papers, ["FB Warmtone", "V RC Deluxe"]);
         assert_eq!(gallery.bw_paper_tiles[0].brand, "ILFORD");
-        assert_eq!(gallery.bw_paper_tiles[1].index, 29);
+        assert_eq!(gallery.bw_paper_tiles[1].index, 33);
         assert_eq!(gallery.direct_scan_tiles.len(), 2);
         assert_eq!(gallery.direct_scan_tiles[0].id, "direct-scan-standard");
-        assert_eq!(gallery.direct_scan_tiles[0].index, 30);
+        assert_eq!(gallery.direct_scan_tiles[0].index, 34);
         assert_eq!(gallery.direct_scan_tiles[1].id, "direct-scan-soft");
-        assert_eq!(gallery.direct_scan_tiles[1].index, 31);
+        assert_eq!(gallery.direct_scan_tiles[1].index, 35);
 
         let states = gallery.build_states(&EditState::default(), &library, false);
-        assert_eq!(states.len(), 32);
+        assert_eq!(states.len(), 36);
         assert!(states.iter().all(|s| !s.grain.is_enabled()));
         let ektar_idx = gallery.negative_groups[1]
             .1
@@ -225,11 +241,18 @@ mod tests {
             .find(|t| t.id == "kodak-portra-400")
             .unwrap()
             .index;
+        let reala_idx = gallery.negative_groups[0]
+            .1
+            .iter()
+            .find(|t| t.id == "fujifilm-reala-500d")
+            .unwrap()
+            .index;
         assert_eq!(states[ektar_idx].print.paper, "kodak-endura-premier");
         assert_eq!(states[vision_idx].print.paper, "kodak-vision-2383");
+        assert_eq!(states[reala_idx].print.paper, "kodak-vision-2383");
         assert_eq!(states[portra_idx].print.paper, "kodak-supra-endura");
-        assert_eq!(states[30].print.paper, "direct-scan-standard");
-        assert_eq!(states[31].print.paper, "direct-scan-soft");
+        assert_eq!(states[34].print.paper, "direct-scan-standard");
+        assert_eq!(states[35].print.paper, "direct-scan-soft");
 
         let mut locked_base = EditState::default();
         locked_base.print.paper = "direct-scan-standard".into();
@@ -240,27 +263,28 @@ mod tests {
             "direct-scan-standard"
         );
 
-        assert_eq!(states[25].film.stock, "kodak-t-max-100");
-        assert_eq!(states[29].film.stock, "kodak-t-max-100");
-        assert_eq!(states[29].print.bw_paper, "ilford-multigrade-v-rc");
-        assert_eq!(states[12].film.stock, "fujichrome-astia-100f");
-        assert_eq!(states[24].print.paper, "kodak-vision-2383");
+        assert_eq!(states[28].film.stock, "kodak-double-x-5222");
+        assert_eq!(states[33].film.stock, "kodak-double-x-5222");
+        assert_eq!(states[33].print.bw_paper, "ilford-multigrade-v-rc");
+        assert_eq!(states[14].film.stock, "fujichrome-astia-100f");
+        assert_eq!(states[26].print.paper, "kodak-vision-2383");
+        assert_eq!(states[27].print.paper, "kodak-vision-premier-2393");
 
         let mut rev_base = EditState::default();
         rev_base.film.stock = "fujichrome-velvia-50".into();
         let rev_states = gallery.build_states(&rev_base, &library, false);
-        assert_eq!(rev_states[24].film.stock, "kodak-portra-400");
-        assert_eq!(rev_states[24].print.paper, "kodak-vision-2383");
-        assert_eq!(rev_states[30].film.stock, "kodak-portra-400");
-        assert_eq!(rev_states[30].print.paper, "direct-scan-standard");
+        assert_eq!(rev_states[26].film.stock, "kodak-portra-400");
+        assert_eq!(rev_states[26].print.paper, "kodak-vision-2383");
+        assert_eq!(rev_states[34].film.stock, "kodak-portra-400");
+        assert_eq!(rev_states[34].print.paper, "direct-scan-standard");
 
         let mut bw_base = EditState::default();
         bw_base.film.stock = "kodak-tri-x-400".into();
         let bw_states = gallery.build_states(&bw_base, &library, false);
-        assert_eq!(bw_states[19].film.stock, "kodak-portra-400");
-        assert_eq!(bw_states[28].film.stock, "kodak-tri-x-400");
+        assert_eq!(bw_states[21].film.stock, "kodak-portra-400");
+        assert_eq!(bw_states[32].film.stock, "kodak-tri-x-400");
         assert_eq!(
-            bw_states[28].print.bw_paper,
+            bw_states[32].print.bw_paper,
             "ilford-multigrade-fb-warmtone"
         );
     }

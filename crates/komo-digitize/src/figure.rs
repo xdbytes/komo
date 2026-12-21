@@ -244,6 +244,31 @@ pub fn extract(
             page_points.reverse();
         }
         page_points.dedup_by(|a, b| a.distance(*b) < 1e-9);
+        // 陡峭矢量贝塞尔曲线在底框/顶框起笔或收笔时，首尾单个采样点可能因切线略微向内倾斜而出现
+        // 亚线宽级回折（如 H-1-2393t 青层感光度在 580 nm 底框起笔回勾 0.058 点）；仅裁剪 ≤ 0.2 点
+        // 的首/尾单点微回勾以保证下游插值严格单调，并记入 warnings，更大回折仍交由第二层校验拦截。
+        const ENDPOINT_HOOK_PT: f64 = 0.2;
+        if page_points.len() >= 3 {
+            let hook = page_points[0].x - page_points[1].x;
+            if hook > 0.0 && hook <= ENDPOINT_HOOK_PT {
+                page_points.remove(0);
+                warnings.push(format!(
+                    "曲线 {} 起点存在 {hook:.3} 点亚线宽起笔回勾，已裁剪首点",
+                    curve.name
+                ));
+            }
+        }
+        if page_points.len() >= 3 {
+            let n = page_points.len();
+            let hook = page_points[n - 2].x - page_points[n - 1].x;
+            if hook > 0.0 && hook <= ENDPOINT_HOOK_PT {
+                page_points.pop();
+                warnings.push(format!(
+                    "曲线 {} 终点存在 {hook:.3} 点亚线宽收笔回勾，已裁剪末点",
+                    curve.name
+                ));
+            }
+        }
         let mut matched_by = matched_by;
         if let Some(base_name) = &curve.base {
             let base = curves

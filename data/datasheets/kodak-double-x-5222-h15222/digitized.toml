@@ -1,0 +1,189 @@
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "komo-digitize 0.1.0"
+
+[source]
+id = "kodak-double-x-5222-h15222"
+title = "EASTMAN DOUBLE-X Negative Film 5222/7222"
+publisher = "Eastman Kodak Company"
+publication = "H-1-5222"
+edition = "2015-07"
+url = "https://125px.com/docs/motionpicture/kodak_2018/5222_ti0299.pdf"
+sha256 = "cea9f003cc4c18550a1c3ece43a8f9365d73f532af565229af10e0027fc65e1c"
+retrieved = "2026-12-21"
+copyright = "© Eastman Kodak Company, 2015"
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["第 2、3 页三张图均为纯 PDF 矢量路径；横轴对数曝光（3̄.0 … 1.0）与光谱感光度纵轴（1̄.0 … 3.0）用上划线负号，按坐标框两端用 bounds 定标。", "第 2 页特性曲线（Daylight 1/50 s，KODAK Developer D-96 21°C，Densitometry: Status M (Blue)）含 5 条显影时间曲线（4 min γ=0.50、5 min γ=0.56、6½ min γ=0.66、9 min γ=0.84、12 min γ=1.05）及左上角 Time-Gamma/Time-Fog 内嵌小图；项目所有者拍板胶片包选用 D-96 5 min（γ=0.56，经典电影柔调反差，与现有 Tri-X / T-Max 拉开区隔）。", "第 2 页 Diffuse rms Granularity = 14（48 μm 孔径，net diffuse visual density 1.0，D-96 21°C 推荐控制反差）。", "第 1 页 Filter Factors（Daylight，KODAK WRATTEN Gelatin Filter）：No. 3 = 1.5、No. 8 = 1.5、No. 12 = 2、No. 15 = 3、No. 21 = 3、No. 25 = 8、No. 29 = 20、No. 96 = 8。"]
+
+[[figure]]
+id = "characteristic"
+title = "Sensitometric Curves"
+page = 2
+data_file = "characteristic.csv"
+plot_box = [350.863, 192.244, 535.37, 376.752]
+annotations = ["Exposure: Daylight, 1/50 sec", "intensity-scale sensitometer", "Processing: KODAK Developer", "D-96 at 21 C (70 F)", "Densitometry: Status M (Blue)", "1.2", "Time-Gamma", "0.8 12 min. =1.05", "0.4 20", "Time-Fog", "10", "9 min. =0.84", "0.0", "4 8 12", "DEVELOPMENT TIME", "(Minutes) 6 1/2 min. =0.66", "5 min. =0.56", "4 min. =0.50"]
+notes = ["Process: KODAK Developer D-96 at 21°C (70°F)；图中左上角含 Time-Gamma / Time-Fog 内嵌小图，按右侧中段坐标定位 5 条主曲线。"]
+warnings = ["框里还有 2 条线没认领（叠图里是灰的）"]
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-3.0, 350.863], [1.0, 535.37]]
+max_residual_pt = 0.0
+per_point = 0.02168
+
+[figure.y]
+quantity = "density"
+unit = "Status M (Blue)"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 192.244], [4.0, 376.752]]
+max_residual_pt = 0.0
+per_point = 0.02168
+
+[[figure.curve]]
+name = "d96_4min"
+axis = "y"
+points = 52
+x_range = [-3.0, -0.400034]
+y_range = [0.220001, 1.26006]
+dashed = false
+matched_by = "数据点 [-0.4, 1.25]"
+match_distance_pt = 0.424
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "d96_5min"
+axis = "y"
+points = 59
+x_range = [-3.0, -0.400034]
+y_range = [0.220001, 1.40993]
+dashed = false
+matched_by = "数据点 [-0.4, 1.4]"
+match_distance_pt = 0.418
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "d96_6_5min"
+axis = "y"
+points = 59
+x_range = [-3.0, -0.400034]
+y_range = [0.220001, 1.66003]
+dashed = false
+matched_by = "数据点 [-0.4, 1.65]"
+match_distance_pt = 0.398
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "d96_9min"
+axis = "y"
+points = 63
+x_range = [-3.0, -0.400034]
+y_range = [0.26, 2.00002]
+dashed = false
+matched_by = "数据点 [-0.4, 2]"
+match_distance_pt = 0.00184
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "d96_12min"
+axis = "y"
+points = 75
+x_range = [-3.0, -0.400034]
+y_range = [0.279988, 2.52]
+dashed = false
+matched_by = "数据点 [-0.4, 2.5]"
+match_distance_pt = 0.753
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "mtf"
+title = "Modulation-Transfer Function Curves"
+page = 3
+data_file = "mtf.csv"
+plot_box = [72.747, 449.124, 275.255, 602.131]
+annotations = ["Exposure: Tungsten", "Processing: KODAK Developer D-96 at 21 C", "(70 F) recommended control gamma", "Densitometry: Diffuse Visual"]
+notes = ["Exposure: Tungsten; Process: KODAK Developer D-96 at 21°C (70°F) recommended control gamma; Densitometry: Diffuse Visual。", "与同版柯达黑白手册（Tri-X 400 / T-Max）采用同一套 MTF 绘图底板：横轴 10 与框边 600、纵轴框顶 200 及小刻度 2、5 存在约 0.5–0.9 点绘图偏移，排除后以 1/2/3/4/5/20/50/100/200 与 1/3/7/10/20/30/50/70/100 精确拟合。"]
+
+[figure.x]
+quantity = "spatial_frequency"
+unit = "cycles/mm"
+scale = "log10"
+side = "bottom"
+ticks = [[1.0, 72.747], [2.0, 94.444], [3.0, 107.101], [4.0, 116.443], [5.0, 123.073], [20.0, 167.07], [50.0, 196.0], [100.0, 217.697], [200.0, 239.093]]
+max_residual_pt = 0.29
+per_point = 0.0138
+excluded = [10.0, 600.0]
+
+[figure.y]
+quantity = "response"
+unit = "%"
+scale = "log10"
+side = "left"
+ticks = [[1.0, 449.124], [3.0, 481.358], [7.0, 505.757], [10.0, 515.999], [20.0, 536.182], [30.0, 547.931], [50.0, 562.692], [70.0, 572.332], [100.0, 582.875]]
+max_residual_pt = 0.214
+per_point = 0.01498
+excluded = [200.0, 2.0, 5.0]
+
+[[figure.curve]]
+name = "visual"
+axis = "y"
+points = 103
+x_range = [2.44694, 100.718]
+y_range = [15.3169, 123.928]
+dashed = false
+matched_by = "数据点 [10, 110]"
+match_distance_pt = 0.989
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral Sensitivity Curves"
+page = 3
+data_file = "spectral_sensitivity.csv"
+plot_box = [353.099, 500.345, 553.631, 651.818]
+annotations = ["D = 0.3 Above Gross Fog", "D = 1.0 Above Gross Fog", "Exposure: 1.4 sec", "Processing: KODAK Developer D-96", "at 21 C(70 F) to recommended", "control gamma", "Densitometry: Diffuse Visual"]
+notes = ["判据 D = 0.3、1.0 Above Gross Fog（Effective Exposure: 1.4 sec，Diffuse Visual）；胶片包用 D = 1.0（胶片模型规格第 22.2 节）。"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[250.0, 353.099], [750.0, 553.631]]
+max_residual_pt = 0.0
+per_point = 2.493
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "lg(cm²/erg)"
+scale = "linear"
+side = "left"
+ticks = [[-1.0, 500.345], [3.0, 651.818]]
+max_residual_pt = 0.0
+per_point = 0.02641
+
+[[figure.curve]]
+name = "d_0_3"
+axis = "y"
+points = 188
+x_range = [400.33, 670.9]
+y_range = [-0.500003, 2.08676]
+dashed = false
+matched_by = "数据点 [450, 2.05]"
+match_distance_pt = 1.39
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "d_1_0"
+axis = "y"
+points = 149
+x_range = [420.374, 660.89]
+y_range = [-0.699933, 0.889868]
+dashed = false
+matched_by = "数据点 [450, 0.9]"
+match_distance_pt = 1.31
+roundtrip_max_pt = 0.0

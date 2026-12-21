@@ -1,6 +1,6 @@
 /* eslint-disable */
 // 此文件由 web/scripts/build-catalog.mjs 自动生成，请勿手改。
-// 数据来源：data/films/*.toml（共 30 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
+// 数据来源：data/films/*.toml（共 34 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
 
 export type CatalogStockKind =
   | 'negative'
@@ -335,6 +335,94 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     ]
   },
   {
+    "id": "fujifilm-eterna-vivid-160",
+    "kind": "negative",
+    "name": "Fujifilm Eterna Vivid 160",
+    "brand": "Fujifilm",
+    "isCinema": true,
+    "recommendedPaper": "kodak-vision-2383",
+    "pairedBy": [],
+    "dataVersion": "2026-12-21",
+    "illuminant": "blackbody-3200",
+    "hasFourthLayer": false,
+    "hasLensFilters": false,
+    "hasGrades": false,
+    "hasSpatial": true,
+    "hasGranularity": true,
+    "sources": [
+      {
+        "publisher": "FUJIFILM Corporation",
+        "publication": "KB-0701E",
+        "title": "FUJICOLOR NEGATIVE FILM ETERNA Vivid 160 (35mm Type 8543 / 16mm Type 8643)",
+        "edition": "2007-03",
+        "url": "https://cinematography.net/Files-2/vivid160.pdf",
+        "copyright": "© 2007 FUJIFILM Corporation",
+        "usedFor": [
+          "characteristic",
+          "spectral_sensitivity",
+          "spectral_dye_density",
+          "mtf"
+        ]
+      },
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "H-1-5207t",
+        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
+        "edition": "2015-07",
+        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
+        "copyright": "© Eastman Kodak Company, 2015",
+        "usedFor": [
+          "dye_template",
+          "granularity_template"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "fujifilm-reala-500d",
+    "kind": "negative",
+    "name": "Fujifilm Reala 500D",
+    "brand": "Fujifilm",
+    "isCinema": true,
+    "recommendedPaper": "kodak-vision-2383",
+    "pairedBy": [],
+    "dataVersion": "2026-12-21",
+    "illuminant": "D55",
+    "hasFourthLayer": true,
+    "hasLensFilters": false,
+    "hasGrades": false,
+    "hasSpatial": true,
+    "hasGranularity": true,
+    "sources": [
+      {
+        "publisher": "Fuji Photo Film Co., Ltd.",
+        "publication": "KB-111E",
+        "title": "FUJICOLOR NEGATIVE FILM REALA 500D (35mm Type 8592 / 16mm Type 8692)",
+        "edition": "2001-12",
+        "url": "https://www.cinematography.net/Files/F500D_1.pdf",
+        "copyright": "© 2001 Fuji Photo Film Co., Ltd.",
+        "usedFor": [
+          "characteristic",
+          "spectral_sensitivity",
+          "spectral_dye_density",
+          "mtf"
+        ]
+      },
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "H-1-5207t",
+        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
+        "edition": "2015-07",
+        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
+        "copyright": "© Eastman Kodak Company, 2015",
+        "usedFor": [
+          "dye_template",
+          "granularity_template"
+        ]
+      }
+    ]
+  },
+  {
     "id": "ilford-multigrade-fb-warmtone",
     "kind": "bw_paper",
     "name": "Ilford Multigrade FB Warmtone",
@@ -342,6 +430,7 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": false,
     "recommendedPaper": null,
     "pairedBy": [
+      "kodak-double-x-5222",
       "kodak-t-max-100",
       "kodak-t-max-400",
       "kodak-tri-x-400"
@@ -375,6 +464,7 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": false,
     "recommendedPaper": null,
     "pairedBy": [
+      "kodak-double-x-5222",
       "kodak-t-max-100",
       "kodak-t-max-400",
       "kodak-tri-x-400"
@@ -396,6 +486,82 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
         "copyright": "HARMAN technology Limited（手册上没印 © 行；页脚 Oct 2020）",
         "usedFor": [
           "characteristic"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kodak-double-x-5222",
+    "kind": "bw_negative",
+    "name": "Kodak Eastman Double-X 5222",
+    "brand": "Kodak",
+    "isCinema": true,
+    "recommendedPaper": "ilford-multigrade-v-rc",
+    "pairedBy": [],
+    "dataVersion": "2026-12-21",
+    "illuminant": "D55",
+    "hasFourthLayer": false,
+    "hasLensFilters": true,
+    "hasGrades": false,
+    "hasSpatial": true,
+    "hasGranularity": true,
+    "sources": [
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "H-1-5222",
+        "title": "EASTMAN DOUBLE-X Negative Film 5222/7222",
+        "edition": "2015-07",
+        "url": "https://125px.com/docs/motionpicture/kodak_2018/5222_ti0299.pdf",
+        "copyright": "© Eastman Kodak Company, 2015",
+        "usedFor": [
+          "characteristic",
+          "spectral_sensitivity",
+          "mtf",
+          "granularity"
+        ]
+      },
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "KODAK WRATTEN 2 Optical Filter / 8 spectral curve",
+        "title": "KODAK WRATTEN 2 Optical Filter / 8",
+        "edition": "下载于 2026-11-26（文件上没印日期）",
+        "url": "https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-w2-8.pdf",
+        "copyright": "Eastman Kodak Company（曲线页上没印 © 行）",
+        "usedFor": [
+          "lens_filter"
+        ]
+      },
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "KODAK WRATTEN 2 Optical Filter / 21 spectral curve",
+        "title": "KODAK WRATTEN 2 Optical Filter / 21",
+        "edition": "下载于 2026-11-26（文件上没印日期）",
+        "url": "https://www.kodak.com/content/products-brochures/Film/Special-Dye-Color-Filters-W2-21.pdf",
+        "copyright": "Eastman Kodak Company（曲线页上没印 © 行）",
+        "usedFor": [
+          "lens_filter"
+        ]
+      },
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "KODAK WRATTEN 2 Optical Filter / 25 spectral curve",
+        "title": "KODAK WRATTEN 2 Optical Filter / 25",
+        "edition": "下载于 2026-11-26（文件上没印日期）",
+        "url": "https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-W2-25.pdf",
+        "copyright": "Eastman Kodak Company（曲线页上没印 © 行）",
+        "usedFor": [
+          "lens_filter"
+        ]
+      },
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "KODAK WRATTEN 2 Optical Filter / 58 spectral curve",
+        "title": "KODAK WRATTEN 2 Optical Filter / 58",
+        "edition": "下载于 2026-11-26（文件上没印日期）",
+        "url": "https://www.kodak.com/content/products-brochures/Film/Basic-Color-Filters-W2-58.pdf",
+        "copyright": "Eastman Kodak Company（曲线页上没印 © 行）",
+        "usedFor": [
+          "lens_filter"
         ]
       }
     ]
@@ -1270,6 +1436,8 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "isCinema": true,
     "recommendedPaper": null,
     "pairedBy": [
+      "fujifilm-eterna-vivid-160",
+      "fujifilm-reala-500d",
       "kodak-vision3-50d",
       "kodak-vision3-200t",
       "kodak-vision3-500t"
@@ -1289,6 +1457,37 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
         "edition": "2022-03",
         "url": "https://www.kodak.com/content/products-brochures/Film/VISION-2383-Technical-Data.pdf",
         "copyright": "© 2022 EASTMAN KODAK COMPANY",
+        "usedFor": [
+          "characteristic",
+          "spectral_sensitivity",
+          "spectral_dye_density"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kodak-vision-premier-2393",
+    "kind": "print_film",
+    "name": "Kodak VISION Premier 2393",
+    "brand": "Kodak",
+    "isCinema": true,
+    "recommendedPaper": null,
+    "pairedBy": [],
+    "dataVersion": "2026-12-21",
+    "illuminant": null,
+    "hasFourthLayer": false,
+    "hasLensFilters": false,
+    "hasGrades": false,
+    "hasSpatial": false,
+    "hasGranularity": false,
+    "sources": [
+      {
+        "publisher": "Eastman Kodak Company",
+        "publication": "H-1-2393t",
+        "title": "KODAK VISION Premier Color Print Film / 2393",
+        "edition": "1998-09",
+        "url": "https://125px.com/docs/motionpicture/kodak/lab/lab_h12393t.pdf",
+        "copyright": "© Eastman Kodak Company, 1998",
         "usedFor": [
           "characteristic",
           "spectral_sensitivity",

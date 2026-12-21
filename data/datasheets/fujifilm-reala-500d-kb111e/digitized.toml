@@ -1,0 +1,238 @@
+# 由 komo-digitize 按 recipe.toml 生成，不要手改。数据在同目录的 CSV 里，
+# 每张图一个文件，列是 curve、x、y，单位见下面各轴。
+
+generated_by = "komo-digitize 0.1.0"
+
+[source]
+id = "fujifilm-reala-500d-kb111e"
+title = "FUJICOLOR NEGATIVE FILM REALA 500D (35mm Type 8592 / 16mm Type 8692)"
+publisher = "Fuji Photo Film Co., Ltd."
+publication = "KB-111E"
+edition = "2001-12"
+url = "https://www.cinematography.net/Files/F500D_1.pdf"
+sha256 = "210db3c3590cc72b9d29cea26fe04e7b6289cf0cbbf8527a6442569ed9a86955"
+retrieved = "2026-12-21"
+copyright = "© 2001 Fuji Photo Film Co., Ltd."
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = ["第 3 页四张曲线图均为纯 PDF 矢量路径（无位图），页内文字已转为轮廓路径（无 PDF 文字层），故四张图按坐标框实测网格线精确标定 bounds 并经叠图核验。", "特性曲线横轴采用经典上划线负号记法（4̄.5、3̄.0、3̄.5 … 1̄.5、0.0、0.5、1.0），即 −3.5 至 +1.0 lg(lx·s) 共 9 个 0.5 格（Exposure: 5400K Light Source for 1/50 second with Fuji Filter SC-41，Status M）。", "光谱感光度图含富士第四青感捐助层（虚线 C，峰约 535 nm，Density: 0.40 above Minimum Density，相对对数纵轴 0.0–3.0），与 B/G/R 三条主感层实线一并提取；框内 400–700 nm 网格每 50 nm 约 34.11 点，框左右边界精确对应 380–720 nm。", "染料光谱密度图仅给中灰与最小密度两条合成曲线（400–700 nm，密度 0.0–2.0），按胶片模型规格第 12 节拆分（D-31）。", "对比传递函数（CTF，Visual Diffuse Density 0.9）原图纵轴以 0.1–1.0 小数标注，由框内 0.1（y=360.131）与 1.0（y=461.303）网格线对数等比外推至框底（330.088）与框顶（467.488），换算为标准百分比刻度 [5.047, 115.11]%。", "第 3 页标明 RMS Granularity = 4.0（48 μm 孔径，visual diffuse density 1.0 above minimum density）。"]
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic curves"
+page = 3
+data_file = "characteristic.csv"
+plot_box = [305.276, 612.36, 559.824, 782.883]
+annotations = []
+notes = ["横轴 4̄.5 = −3.5 至 1.0 lg(lx·s)，共 9 个 0.5 格；纵轴 Status M 密度 0.0–3.0。"]
+warnings = ["第 3 页的字读不出，没核对标题 “Characteristic curves”（配方 title_unreadable），页号靠叠图核对"]
+
+[figure.x]
+quantity = "log_exposure"
+unit = "lg(lx·s)"
+scale = "linear"
+side = "bottom"
+ticks = [[-3.5, 305.276], [1.0, 559.824]]
+max_residual_pt = 0.0
+per_point = 0.01768
+
+[figure.y]
+quantity = "density"
+unit = "Status M"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 612.36], [3.0, 782.883]]
+max_residual_pt = 0.0
+per_point = 0.01759
+
+[[figure.curve]]
+name = "blue"
+axis = "y"
+points = 245
+x_range = [-2.99297, 0.809851]
+y_range = [0.887276, 2.44588]
+dashed = false
+matched_by = "数据点 [-1, 1.55]"
+match_distance_pt = 2.75
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "green"
+axis = "y"
+points = 267
+x_range = [-2.99297, 0.809851]
+y_range = [0.623393, 2.15855]
+dashed = false
+matched_by = "数据点 [-1, 1.25]"
+match_distance_pt = 0.256
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "red"
+axis = "y"
+points = 277
+x_range = [-2.99297, 0.809851]
+y_range = [0.230483, 1.54181]
+dashed = false
+matched_by = "数据点 [-1, 0.8]"
+match_distance_pt = 1.83
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral sensitivity curves"
+page = 3
+data_file = "spectral_sensitivity.csv"
+plot_box = [328.276, 337.371, 560.519, 467.488]
+annotations = []
+notes = ["判据 Density: 0.40 above Minimum Density，相对对数纵轴 0.0–3.0；提取 B/G/R 三条主感层实线与第四青感层虚线 C（cyan_sensitive）。"]
+warnings = ["第 3 页的字读不出，没核对标题 “Spectral sensitivity curves”（配方 title_unreadable），页号靠叠图核对"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[380.0, 328.276], [720.0, 560.519]]
+max_residual_pt = 0.0
+per_point = 1.464
+
+[figure.y]
+quantity = "log_sensitivity"
+unit = "relative lg"
+scale = "linear"
+side = "left"
+ticks = [[0.0, 337.371], [3.0, 467.488]]
+max_residual_pt = 0.0
+per_point = 0.02306
+
+[[figure.curve]]
+name = "yellow_forming"
+axis = "y"
+points = 295
+x_range = [384.43, 500.719]
+y_range = [0.244165, 1.87421]
+dashed = false
+matched_by = "数据点 [450, 1.7]"
+match_distance_pt = 1.27
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "magenta_forming"
+axis = "y"
+points = 216
+x_range = [480.785, 599.839]
+y_range = [0.279118, 1.95525]
+dashed = false
+matched_by = "数据点 [550, 1.95]"
+match_distance_pt = 0.387
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_forming"
+axis = "y"
+points = 268
+x_range = [556.091, 671.271]
+y_range = [0.244165, 1.73516]
+dashed = false
+matched_by = "数据点 [630, 1.7]"
+match_distance_pt = 0.747
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "cyan_sensitive"
+axis = "y"
+points = 146
+x_range = [501.827, 567.535]
+y_range = [0.223806, 0.934876]
+dashed = true
+matched_by = "数据点 [535, 0.9]"
+match_distance_pt = 1.45
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "mtf"
+title = "Contrast transfer function"
+page = 3
+data_file = "mtf.csv"
+plot_box = [51.63, 330.088, 251.321, 467.488]
+annotations = []
+notes = ["原图纵轴以小数（0.1、0.5、1.0）标注；实测 0.1 网格线 y=360.131、1.0 网格线 y=461.303，对数外推至框底 y=330.088 与框顶 y=467.488 得 5.047%–115.11%，按百分比输出供空间模型拟合。"]
+warnings = ["第 3 页的字读不出，没核对标题 “Contrast transfer function”（配方 title_unreadable），页号靠叠图核对"]
+
+[figure.x]
+quantity = "spatial_frequency"
+unit = "cycles/mm"
+scale = "log10"
+side = "bottom"
+ticks = [[1.0, 51.63], [100.0, 251.321]]
+max_residual_pt = 0.0
+per_point = 0.01002
+
+[figure.y]
+quantity = "response"
+unit = "%"
+scale = "log10"
+side = "left"
+ticks = [[5.047, 330.088], [115.11, 467.488]]
+max_residual_pt = 0.0
+per_point = 0.009884
+
+[[figure.curve]]
+name = "visual"
+axis = "y"
+points = 153
+x_range = [2.08253, 50.1854]
+y_range = [33.507, 99.5917]
+dashed = false
+matched_by = "数据点 [10, 90]"
+match_distance_pt = 0.583
+roundtrip_max_pt = 0.0
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral density curves"
+page = 3
+data_file = "spectral_dye_density.csv"
+plot_box = [51.676, 543.246, 235.862, 782.883]
+annotations = []
+warnings = ["第 3 页的字读不出，没核对标题 “Spectral density curves”（配方 title_unreadable），页号靠叠图核对"]
+
+[figure.x]
+quantity = "wavelength"
+unit = "nm"
+scale = "linear"
+side = "bottom"
+ticks = [[400.0, 51.676], [700.0, 235.862]]
+max_residual_pt = 0.0
+per_point = 1.629
+
+[figure.y]
+quantity = "diffuse_spectral_density"
+unit = ""
+scale = "linear"
+side = "left"
+ticks = [[0.0, 543.246], [2.0, 782.883]]
+max_residual_pt = 0.0
+per_point = 0.008346
+
+[[figure.curve]]
+name = "midscale_neutral"
+axis = "y"
+points = 502
+x_range = [400.691, 699.653]
+y_range = [0.673662, 1.69909]
+dashed = false
+matched_by = "数据点 [450, 1.7]"
+match_distance_pt = 1.16
+roundtrip_max_pt = 0.0
+
+[[figure.curve]]
+name = "minimum_density"
+axis = "y"
+points = 449
+x_range = [400.0, 699.653]
+y_range = [0.134754, 1.13475]
+dashed = true
+matched_by = "数据点 [450, 0.9]"
+match_distance_pt = 2.33
+roundtrip_max_pt = 0.0

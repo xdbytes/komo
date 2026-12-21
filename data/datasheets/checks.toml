@@ -2,7 +2,7 @@
 # 手册自身的一致性检查和同系列互相核对；做法和阈值的依据见 crates/komo-digitize/src/check/mod.rs。
 
 generated_by = "komo-digitize 0.1.0"
-passed = 141
+passed = 154
 failed = 0
 
 [[check]]
@@ -474,6 +474,92 @@ yellow_forming_sensitivity = -2.4463
 
 [[check]]
 check = "single_valued"
+subject = "fujifilm-eterna-vivid-160-kb0701e"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "fujifilm-eterna-vivid-160-kb0701e"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_before_min = 0.0046
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujifilm-eterna-vivid-160-kb0701e"
+title = "光谱感光度在 3200 K 黑体 下积分出的 lg H 和特性曲线上 D-min + 0.4 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.2（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "光源：第 1 页特性曲线：Exposure: 3200K light source for 1/50 second with Fuji Filter SC-41, Densitometry: Status M"]
+
+[check.measured]
+blue_balance = -0.0412
+blue_characteristic = -0.3754
+cyan_forming_sensitivity = -1.394
+green_balance = -0.0524
+green_characteristic = -0.4524
+magenta_forming_sensitivity = -1.7957
+red_balance = 0.0935
+red_characteristic = -0.1965
+yellow_forming_sensitivity = -1.7075
+
+[[check]]
+check = "single_valued"
+subject = "fujifilm-reala-500d-kb111e"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "fujifilm-reala-500d-kb111e"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_before_min = 0.0028
+blue_drop = 0.0
+green_before_min = 0.0003
+green_drop = 0.0
+red_before_min = 0.0008
+red_drop = 0.0
+
+[[check]]
+check = "sensitivity_vs_characteristic"
+subject = "fujifilm-reala-500d-kb111e"
+title = "光谱感光度在 D55 下积分出的 lg H 和特性曲线上 D-min + 0.4 的位置对得上"
+passed = true
+limit = "各层偏离平均 ≤ 0.25（lg）"
+notes = ["光谱感光度纵轴是相对对数刻度，只比三层是否平衡，不比绝对位置", "该型号含第四青感层与强层间抑制，单色感光度与日光特性曲线的红层平衡偏差略大，阈值取 0.25 lg（引擎曝光表各层独立归一，只用形状）", "光源：第 3 页特性曲线：Exposure: 5400K Light Source for 1/50 second with Fuji Filter SC-41, Densitometry: Status M"]
+
+[check.measured]
+blue_balance = -0.0056
+blue_characteristic = -1.3428
+cyan_forming_sensitivity = -1.6325
+green_balance = -0.0174
+green_characteristic = -1.4345
+magenta_forming_sensitivity = -1.8295
+red_balance = 0.023
+red_characteristic = -1.2778
+yellow_forming_sensitivity = -1.726
+
+[[check]]
+check = "single_valued"
 subject = "ilford-multigrade-fb-warmtone-2013"
 title = "每条曲线对横轴单值（横坐标不往回走）"
 passed = true
@@ -571,6 +657,68 @@ grade_4_range = 57.7193
 grade_4_stated = 60.0
 grade_5_range = 49.3292
 grade_5_stated = 50.0
+
+[[check]]
+check = "single_valued"
+subject = "kodak-double-x-5222-h15222"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-double-x-5222-h15222"
+title = "特性曲线（characteristic）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+d96_12min_drop = 0.0
+d96_4min_drop = 0.0
+d96_5min_drop = 0.0
+d96_6_5min_drop = 0.0
+d96_9min_drop = 0.0
+
+[[check]]
+check = "bw_sensitivity_vs_characteristic"
+subject = "kodak-double-x-5222-h15222"
+title = "黑白负片：光谱感光度两条判据（灰雾以上 0.3、1）之间的间距和特性曲线 d96_6_5min 上的间距对得上"
+passed = true
+limit = "间距差 ≤ 0.15（lg）；绝对位置只记录"
+notes = ["绝对位置（*_difference）只记录：三份柯达手册里 T-Max 100 差 0.1–0.2 lg，Tri-X、T-Max 400 差 −0.8 到 −1.3 lg，两条判据一致地偏，是手册光谱感光度图的纵轴和特性曲线对不上，不是读数的问题；引擎只用光谱感光度的形状（胶片模型规格第 22.2 节，分母约掉绝对值），正常曝光点按 lg(8.125/ISO)（第 22.3 节），所以不影响渲染（2026-11-26 报项目所有者）", "光源：第 2 页特性曲线：Exposure: Daylight, 1/50 sec intensity-scale sensitometer；第 3 页光谱感光度：Effective Exposure: 1.4 sec, D-96 at 21°C"]
+
+[check.measured]
+d_0_3_characteristic = -2.2001
+d_0_3_difference = -0.0561
+d_0_3_sensitivity = -2.2562
+d_1_0_characteristic = -1.1166
+d_1_0_difference = -0.0643
+d_1_0_sensitivity = -1.1809
+spacing_characteristic = 1.0835
+spacing_difference = -0.0083
+spacing_sensitivity = 1.0753
+
+[[check]]
+check = "bw_filter_factors"
+subject = "kodak-double-x-5222-h15222"
+title = "黑白负片：光谱感光度 × D55 × Kodak WRATTEN 2 滤镜曲线算出的滤镜因数和手册的日光滤镜因数对得上"
+passed = true
+limit = "差 ≤ 0.75 档"
+notes = ["手册：第 1 页 Filter Factors for Daylight，KODAK WRATTEN Gelatin Filter：No. 8 (yellow) 1.5、No. 21 (orange) 3、No. 25 (red) 8", "滤镜曲线出了图顶的波段按漫射密度 3.0 算（胶片模型规格第 22.2 节）；光谱感光度没画到的波长按 0 算"]
+
+[check.measured]
+no_21_factor = 3.0427
+no_21_stated = 3.0
+no_21_stops = 0.0204
+no_25_factor = 6.0438
+no_25_stated = 8.0
+no_25_stops = -0.4045
+no_8_factor = 1.8411
+no_8_stated = 1.5
+no_8_stops = 0.2956
 
 [[check]]
 check = "single_valued"
@@ -1444,6 +1592,45 @@ max = 0.0362
 max_at_nm = 403.0
 rms = 0.0104
 yellow = 1.0595
+
+[[check]]
+check = "single_valued"
+subject = "kodak-vision-premier-2393-h12393t"
+title = "每条曲线对横轴单值（横坐标不往回走）"
+passed = true
+limit = "往回走 ≤ 0.001"
+
+[check.measured]
+max_backtrack = 0.0
+
+[[check]]
+check = "characteristic_rises"
+subject = "kodak-vision-premier-2393-h12393t"
+title = "特性曲线（sensitometry）从最低密度到最高密度为止随曝光不下降"
+passed = true
+limit = "最低到最高密度之间下降 ≤ 0.01"
+
+[check.measured]
+blue_drop = 0.0
+green_drop = 0.0
+red_drop = 0.0
+
+[[check]]
+check = "neutral_vs_dyes"
+subject = "kodak-vision-premier-2393-h12393t"
+title = "中灰 = 青、品、黄三种染料各乘一个量 + 常数片基密度"
+passed = true
+limit = "均方根 ≤ 0.015，最大残差 ≤ 0.04（密度）"
+notes = ["400–749 nm 每 1 nm 拟合（手册未单画最小密度曲线，按常数片基密度拟合）"]
+
+[check.measured]
+base_density = 0.0589
+cyan = 1.0114
+magenta = 1.0124
+max = 0.0282
+max_at_nm = 470.0
+rms = 0.0113
+yellow = 1.0723
 
 [[check]]
 check = "single_valued"

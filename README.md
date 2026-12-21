@@ -15,7 +15,7 @@
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/许可证-GPL--3.0--or--later-2f2f2f?style=flat-square" alt="GPL-3.0-or-later" /></a>
   <img src="https://img.shields.io/badge/引擎-Rust%20%2B%20wgpu%20%2B%20WGSL-c83e2b?style=flat-square" alt="Rust + wgpu + WGSL" />
-  <img src="https://img.shields.io/badge/胶片与相纸-30%20款手册实测-2f2f2f?style=flat-square" alt="30 款手册实测" />
+  <img src="https://img.shields.io/badge/胶片与相纸-34%20款手册实测-2f2f2f?style=flat-square" alt="34 款手册实测" />
   <img src="https://img.shields.io/badge/隐私-零云端上传%20·%20离线可用-2f2f2f?style=flat-square" alt="零云端上传 · 离线可用" />
 </p>
 
@@ -111,7 +111,7 @@ Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像�
 ## 核心特性
 
 - **81 波段物理光谱引擎**：在 `380–780 nm`（每 `5 nm`）光谱网格上逐级模拟乳剂曝光、C-41 有色成色剂色罩、DIR 层间化学抑制、富士第 4 青感层、Frieser 光学散射、片基反射光晕与物理颗粒；所有着色器均经 CPU `f64` 参考实现与 32 份金样图逐级验证。
-- **30 款胶片与相纸，独立手册数字化**：全部曲线均由自研工具 `komo-digitize` 从柯达、富士、伊尔福公开技术手册提取，通过 **141 项**手册自洽校验与 **301 项**整链色度验证，并内置 2 档确定性底片直扫与 4 片 Kodak WRATTEN 2 黑白光学滤镜。
+- **34 款胶片与相纸，独立手册数字化**：全部曲线均由自研工具 `komo-digitize` 从柯达、富士、伊尔福公开技术手册提取，通过 **154 项**手册自洽校验与 **334 项**整链色度验证，并内置 2 档确定性底片直扫与 4 片 Kodak WRATTEN 2 黑白光学滤镜。
 - **实时跟手的暗房交互**：桌面端采用 Rust + GPUI + wgpu，Web 端采用双 WASM + WebGPU 零拷贝渲染。在 Apple M1 Pro 上，400 万像素（`2560×1600`）视口拖动印放与影调仅约 **2.2 ms**（可达 120 Hz），整条预览链路 **p95 ≤ 9.9 ms**；4500 万像素全分辨率分块导出约 **0.35 秒**。
 - **完整本地摄影工作流**：支持 DNG 与 6 大品牌拜耳 RAW、16/8 位 TIFF、JPEG 与 PNG；内置首次入片自动测光、36 槽实时缩略图选片、66 px 极简直方图、按住 `\` 瞬时原图对照、100% 物理颗粒检视，以及可跨端互通的无损 `.komo` 附属配方文件。
 - **100% 本地离线，隐私零妥协**：无账号、无云端上传、无统计埋点，Web 版亦零第三方 CDN 并支持离线使用；桌面端与 Web 端均内置 7 国语言界面（简体中文、英文、韩语、俄语、德语、西班牙语、日语）。
@@ -137,18 +137,18 @@ Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像�
 
 ## 收录胶片与相纸
 
-全库共收录 **30 款**由厂商公开数据手册数字化的胶片与印放介质，以及 **2 档**内置底片直扫模式（标准 / 柔和）；彩色负片支持按品类智能匹配默认相纸，也可自由跨厂混搭。
+全库共收录 **34 款**由厂商公开数据手册数字化的胶片与印放介质，以及 **2 档**内置底片直扫模式（标准 / 柔和）；彩色负片支持按品类智能匹配默认相纸，也可自由跨厂混搭。
 
 | 类别 | 数量 | 收录型号 |
 |---|---:|---|
-| **彩色负片（C-41 / ECN-2）** | 12 | Kodak Portra 160 / 400 · Ektar 100 · Gold 200 · UltraMax 400 · Pro Image 100 · VISION3 50D / 200T / 500T<br />Fujicolor Pro 400H · Superia X-TRA 400 · C200 |
+| **彩色负片（C-41 / ECN-2）** | 14 | Kodak Portra 160 / 400 · Ektar 100 · Gold 200 · UltraMax 400 · Pro Image 100 · VISION3 50D / 200T / 500T<br />Fujicolor Pro 400H · Superia X-TRA 400 · C200 · Fujifilm Reala 500D · Eterna Vivid 160 |
 | **彩色正片（E-6 / K-14）** | 7 | Fujichrome Velvia 50 / 100 · Provia 100F · Astia 100F<br />Kodak Ektachrome E100 / E100VS · Kodachrome 64 |
-| **黑白负片** | 3 | Kodak Tri-X 400 · T-Max 100 · T-Max 400（均配黄 #8 / 橙 #21 / 红 #25 / 绿 #58 光学滤镜） |
-| **彩色相纸与电影正片** | 6 | Kodak Supra Endura · Endura Premier · Portra Endura · Ultra Endura · VISION 2383（影院正片）<br />Fujicolor Ever-Beauty Paper Type II（另含 2 档内置底片直扫） |
+| **黑白负片** | 4 | Kodak Tri-X 400 · T-Max 100 · T-Max 400 · Eastman Double-X 5222（均配黄 #8 / 橙 #21 / 红 #25 / 绿 #58 光学滤镜） |
+| **彩色相纸与电影正片** | 7 | Kodak Supra Endura · Endura Premier · Portra Endura · Ultra Endura · VISION 2383 / VISION Premier 2393（影院正片）<br />Fujicolor Ever-Beauty Paper Type II（另含 2 档内置底片直扫） |
 | **黑白可变反差相纸** | 2 | Ilford Multigrade V RC Deluxe · Multigrade FB Warmtone（支持 00–5 号连续反差与 4 种纸面质感） |
 
 <details>
-<summary><strong>展开查看全部 30 款胶片/相纸与 4 片滤镜的官方数据手册出处</strong></summary>
+<summary><strong>展开查看全部 34 款胶片/相纸与 4 片滤镜的官方数据手册出处</strong></summary>
 
 <br />
 
@@ -167,6 +167,8 @@ Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像�
 | Fujicolor Pro 400H | `AF3-207U` | 2005-07 | Fuji Photo Film Co., Ltd. |
 | Fujicolor Superia X-TRA 400 | `AF3-207U` | 2005-07 | Fuji Photo Film Co., Ltd. |
 | Fujicolor C200 | `AF3-0249E` | 2017-05 | FUJIFILM Corporation |
+| Fujifilm Reala 500D | `KB-111E` | 2001-12 | Fuji Photo Film Co., Ltd. |
+| Fujifilm Eterna Vivid 160 | `KB-0701E` | 2007-03 | FUJIFILM Corporation |
 | **彩色正片（反转片）** | | | |
 | Fujichrome Velvia 50 | `AF3-0221E2` | 2007-03 | FUJIFILM Corporation |
 | Fujichrome Velvia 100 | `AF3-202E` | 2005-02 | Fuji Photo Film Co., Ltd. |
@@ -179,6 +181,7 @@ Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像�
 | Kodak Tri-X 400 | `F-4017` | 2021-10 | Kodak Alaris Inc. |
 | Kodak T-Max 100 | `F-4016` | 2018-06 | Kodak Alaris Inc. |
 | Kodak T-Max 400 | `F-4043` | 2016-02 | Kodak Alaris Inc. |
+| Kodak Eastman Double-X 5222 | `H-1-5222` | 2015-07 | Eastman Kodak Company |
 | **彩色相纸与电影正片** | | | |
 | Kodak Endura Premier | `E-4070` | 2017-12 | Kodak Alaris Inc. |
 | Kodak Portra Endura | `E-4021` | 2008-09 | Eastman Kodak Company |
@@ -186,6 +189,7 @@ Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像�
 | Kodak Ultra Endura | `E-4020` | 2008-09 | Eastman Kodak Company |
 | Fujicolor Ever-Beauty Paper Type II | `013AR294A` | 2004-06 | 富士写真フイルム株式会社 |
 | Kodak VISION 2383 | `H-1-2383` | 2022-03 | Eastman Kodak Company |
+| Kodak VISION Premier 2393 | `H-1-2393t` | 1998-09 | Eastman Kodak Company |
 | **黑白相纸** | | | |
 | Ilford Multigrade V RC Deluxe | `MULTIGRADE RC PAPERS` | 2020-10 | HARMAN technology Limited |
 | Ilford Multigrade FB Warmtone | `MULTIGRADE FB WARMTONE` | 2013-11 | HARMAN technology Limited |

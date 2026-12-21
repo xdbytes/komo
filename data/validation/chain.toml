@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/komo-digitize/src/chain/mod.rs。
 
 generated_by = "komo-digitize 0.1.0"
-passed = 301
+passed = 334
 failed = 0
 
 [[check]]
@@ -1950,6 +1950,513 @@ hue_shift_mean_deg = 11.6655
 max_de00 = 20.6964
 mean_de00 = 10.8241
 p95_de00 = 18.6802
+worst_sample = 53.0
+
+[[check]]
+check = "print_film_lad"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
+passed = true
+limit = "Status A 偏差 ≤ 0.005，LAD 中灰 ΔE00 ≤ 0.05，清片基 max=1.0 且 R>B，暗部 B>R"
+notes = ["按 Kodak H-1-2383 官方 gross Status A LAD (1.09, 1.06, 1.03) 定时；5400 K 氙灯透过 LAD 灰片作 Bradford 白适应点，按清片基最大通道标量归一，保留影院暖高光与深青暗部。"]
+
+[check.measured]
+clear_rgb_b = 0.8374
+clear_rgb_g = 0.983
+clear_rgb_r = 1.0
+dark_b_over_r = 1.2028
+lad_neutral_de00 = 0.0112
+lad_rgb_b = 0.1098
+lad_rgb_g = 0.1099
+lad_rgb_r = 0.1099
+status_a_blue = 1.03
+status_a_green = 1.06
+status_a_max_err = 0.0
+status_a_red = 1.09
+
+[[check]]
+check = "gray_scale"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 18.0；暗部 ≤ 18.0（含 2383 暖高光/青暗部物理性格）"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 8.014
+midtones_worst_a = 3.6184
+midtones_worst_b = 8.1348
+midtones_worst_stops = 1.75
+negative_printing_density_imbalance_max = 0.013
+shadows_max_de00 = 3.837
+shadows_worst_a = -2.6715
+shadows_worst_b = 1.2564
+shadows_worst_lightness = 9.9086
+shadows_worst_paper_only_de00 = 3.1813
+shadows_worst_stops = -1.5
+
+[[check]]
+check = "gray_adjustable"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = -0.3584
+"ev+1_magenta" = 0.0985
+"ev+1_print_exposure" = 0.561
+"ev+1_yellow" = 0.2599
+"ev+2_cyan" = 0.1518
+"ev+2_magenta" = 0.3829
+"ev+2_print_exposure" = 1.0679
+"ev+2_yellow" = -0.5347
+"ev+3_cyan" = 0.7407
+"ev+3_magenta" = 0.5558
+"ev+3_print_exposure" = 1.5632
+"ev+3_yellow" = -1.2965
+ev-1_cyan = -0.0509
+ev-1_magenta = -0.3995
+ev-1_print_exposure = -0.5755
+ev-1_yellow = 0.4504
+ev-2_cyan = -0.454
+ev-2_magenta = -0.6823
+ev-2_print_exposure = -1.1436
+ev-2_yellow = 1.1362
+max_filter = 1.2965
+max_print_exposure = 1.5632
+
+[[check]]
+check = "sky_reconstruction"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "天光重建：晴空、霾天、天光照的白墙和瑞利家族网格，按 RGB 走和直接用真光谱，印片 ΔE00（白点是相纸白）"
+passed = true
+limit = "全部 51 条光谱 ΔE00 ≤ 1"
+notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
+
+[check.measured]
+clear_sky = 0.0059
+family_max_de00 = 0.1791
+family_mean_de00 = 0.0345
+haze = 0.0354
+max_de00 = 0.3246
+skylit_shadow = 0.3246
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0403
+blue_mean_log_h = 0.0112
+green_max_log_h = 0.0955
+green_mean_log_h = 0.0173
+max_de00 = 5.2851
+mean_de00 = 2.116
+p95_de00 = 5.2851
+red_max_log_h = 0.2833
+red_mean_log_h = 0.0566
+worst_sample = 3.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9265
+hue_shift_max_deg = 20.9798
+hue_shift_mean_deg = 11.135
+max_de00 = 18.2812
+mean_de00 = 10.9121
+p95_de00 = 18.2812
+worst_sample = 12.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0991
+blue_mean_log_h = 0.0191
+green_max_log_h = 0.0798
+green_mean_log_h = 0.0199
+max_de00 = 10.4239
+mean_de00 = 3.0906
+p95_de00 = 8.356
+red_max_log_h = 0.1948
+red_mean_log_h = 0.0525
+worst_sample = 69.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9022
+hue_shift_max_deg = 66.5817
+hue_shift_mean_deg = 12.7272
+max_de00 = 18.5673
+mean_de00 = 11.2885
+p95_de00 = 16.2948
+worst_sample = 57.0
+
+[[check]]
+check = "print_film_lad"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
+passed = true
+limit = "Status A 偏差 ≤ 0.005，LAD 中灰 ΔE00 ≤ 0.05，清片基 max=1.0 且 R>B，暗部 B>R"
+notes = ["按 Kodak H-1-2383 官方 gross Status A LAD (1.09, 1.06, 1.03) 定时；5400 K 氙灯透过 LAD 灰片作 Bradford 白适应点，按清片基最大通道标量归一，保留影院暖高光与深青暗部。"]
+
+[check.measured]
+clear_rgb_b = 0.8374
+clear_rgb_g = 0.983
+clear_rgb_r = 1.0
+dark_b_over_r = 1.2028
+lad_neutral_de00 = 0.0112
+lad_rgb_b = 0.1098
+lad_rgb_g = 0.1099
+lad_rgb_r = 0.1099
+status_a_blue = 1.03
+status_a_green = 1.06
+status_a_max_err = 0.0
+status_a_red = 1.09
+
+[[check]]
+check = "gray_scale"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 18.0；暗部 ≤ 18.0（含 2383 暖高光/青暗部物理性格）"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 7.3073
+midtones_worst_a = -1.442
+midtones_worst_b = 8.4737
+midtones_worst_stops = 3.0
+negative_printing_density_imbalance_max = 0.0629
+shadows_max_de00 = 2.8706
+shadows_worst_a = -0.0275
+shadows_worst_b = -3.0685
+shadows_worst_lightness = 13.8782
+shadows_worst_paper_only_de00 = 3.2757
+shadows_worst_stops = -1.25
+
+[[check]]
+check = "gray_adjustable"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = 0.9369
+"ev+1_magenta" = -0.1946
+"ev+1_print_exposure" = 0.5796
+"ev+1_yellow" = -0.7423
+"ev+2_cyan" = 2.0561
+"ev+2_magenta" = -0.21
+"ev+2_print_exposure" = 1.1665
+"ev+2_yellow" = -1.8461
+"ev+3_cyan" = 3.5854
+"ev+3_magenta" = -0.4181
+"ev+3_print_exposure" = 1.7494
+"ev+3_yellow" = -3.1673
+ev-1_cyan = -0.2133
+ev-1_magenta = 1.0872
+ev-1_print_exposure = -0.551
+ev-1_yellow = -0.8739
+ev-2_cyan = -0.4515
+ev-2_magenta = 2.4897
+ev-2_print_exposure = -1.0924
+ev-2_yellow = -2.0382
+max_filter = 3.5854
+max_print_exposure = 1.7494
+
+[[check]]
+check = "sky_reconstruction"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "天光重建：晴空、霾天、天光照的白墙和瑞利家族网格，按 RGB 走和直接用真光谱，印片 ΔE00（白点是相纸白）"
+passed = true
+limit = "全部 51 条光谱 ΔE00 ≤ 1"
+notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
+
+[check.measured]
+clear_sky = 0.0088
+family_max_de00 = 0.1958
+family_mean_de00 = 0.0462
+haze = 0.0418
+max_de00 = 0.2093
+skylit_shadow = 0.2093
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0204
+blue_mean_log_h = 0.0103
+green_max_log_h = 0.0968
+green_mean_log_h = 0.0201
+max_de00 = 5.7419
+mean_de00 = 2.4842
+p95_de00 = 5.7419
+red_max_log_h = 0.3097
+red_mean_log_h = 0.0637
+worst_sample = 3.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9071
+hue_shift_max_deg = 25.0497
+hue_shift_mean_deg = 10.3151
+max_de00 = 20.8816
+mean_de00 = 9.9115
+p95_de00 = 20.8816
+worst_sample = 12.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.0895
+blue_mean_log_h = 0.0136
+green_max_log_h = 0.1018
+green_mean_log_h = 0.0249
+max_de00 = 12.7951
+mean_de00 = 3.5872
+p95_de00 = 9.0109
+red_max_log_h = 0.2022
+red_mean_log_h = 0.0566
+worst_sample = 69.0
+
+[[check]]
+check = "samples_rendering"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.9089
+hue_shift_max_deg = 42.9323
+hue_shift_mean_deg = 10.4071
+max_de00 = 17.8596
+mean_de00 = 10.1596
+p95_de00 = 15.7829
+worst_sample = 58.0
+
+[[check]]
+check = "print_film_lad"
+subject = "kodak-vision3-500t → kodak-vision-premier-2393"
+title = "电影正片 LAD 定时与 5400 K 氙灯白适应：Status A 1.09/1.06/1.03、LAD 中性、暖白高光与青冷暗部（规格第 25.1 节）"
+passed = true
+limit = "Status A 偏差 ≤ 0.005，LAD 中灰 ΔE00 ≤ 0.05，清片基 max=1.0 且 R>B，暗部 B>R"
+notes = ["按 Kodak H-1-2383 官方 gross Status A LAD (1.09, 1.06, 1.03) 定时；5400 K 氙灯透过 LAD 灰片作 Bradford 白适应点，按清片基最大通道标量归一，保留影院暖高光与深青暗部。"]
+
+[check.measured]
+clear_rgb_b = 0.8951
+clear_rgb_g = 0.9785
+clear_rgb_r = 1.0
+dark_b_over_r = 1.1011
+lad_neutral_de00 = 0.0153
+lad_rgb_b = 0.1066
+lad_rgb_g = 0.1066
+lad_rgb_r = 0.1066
+status_a_blue = 1.03
+status_a_green = 1.06
+status_a_max_err = 0.0
+status_a_red = 1.09
+
+[[check]]
+check = "gray_scale"
+subject = "kodak-vision3-500t → kodak-vision-premier-2393"
+title = "灰阶的中性：场景的灰 -3 到 +3 档（每 0.25 档），和同明度中性灰的 ΔE00（白点是相纸白）"
+passed = true
+limit = "-0.5 档及以上 ≤ 18.0；暗部 ≤ 18.0（含 2383 暖高光/青暗部物理性格）"
+notes = ["paper_only：相纸三层按同样的量移动曝光时自己印出的偏色（相纸特性曲线三条的形状差）；它和 shadows_max_de00 接近，说明暗部的偏色来自相纸。", "negative_printing_density_imbalance_max：负片的印放密度三层各自的变化偏离三层平均的最大值（密度）；小说明负片一侧三层平行。"]
+
+[check.measured]
+midtones_max_de00 = 8.429
+midtones_worst_a = -3.3638
+midtones_worst_b = 9.0989
+midtones_worst_stops = 3.0
+negative_printing_density_imbalance_max = 0.029
+shadows_max_de00 = 2.4534
+shadows_worst_a = -1.7281
+shadows_worst_b = -0.1547
+shadows_worst_lightness = 10.8862
+shadows_worst_paper_only_de00 = 5.2892
+shadows_worst_stops = -1.5
+
+[[check]]
+check = "gray_adjustable"
+subject = "kodak-vision3-500t → kodak-vision-premier-2393"
+title = "能调到中性：负片曝光 -2 到 +3 档，把场景的中灰印回 0.18 中性要的印放曝光（档）和滤色（CC，三个的平均为 0）"
+passed = true
+limit = "印放曝光 ≤ ±3 档，滤色 ≤ ±50 CC（界面的范围）"
+notes = ["滤色写成三个的平均为 0；暗房里常把其中一个调到 0，差一个公共的数，那部分等于印放曝光（每 30.1 CC 合 1 档）。"]
+
+[check.measured]
+"ev+0_cyan" = 0.0
+"ev+0_magenta" = 0.0
+"ev+0_print_exposure" = 0.0
+"ev+0_yellow" = 0.0
+"ev+1_cyan" = 0.4613
+"ev+1_magenta" = -0.9848
+"ev+1_print_exposure" = 0.5504
+"ev+1_yellow" = 0.5235
+"ev+2_cyan" = 0.9394
+"ev+2_magenta" = -1.9507
+"ev+2_print_exposure" = 1.1035
+"ev+2_yellow" = 1.0113
+"ev+3_cyan" = 1.6191
+"ev+3_magenta" = -2.9019
+"ev+3_print_exposure" = 1.6645
+"ev+3_yellow" = 1.2828
+ev-1_cyan = -0.6186
+ev-1_magenta = 1.0925
+ev-1_print_exposure = -0.5508
+ev-1_yellow = -0.4738
+ev-2_cyan = -1.2944
+ev-2_magenta = 2.1594
+ev-2_print_exposure = -1.1002
+ev-2_yellow = -0.865
+max_filter = 2.9019
+max_print_exposure = 1.6645
+
+[[check]]
+check = "sky_reconstruction"
+subject = "kodak-vision3-500t → kodak-vision-premier-2393"
+title = "天光重建：晴空、霾天、天光照的白墙和瑞利家族网格，按 RGB 走和直接用真光谱，印片 ΔE00（白点是相纸白）"
+passed = true
+limit = "全部 51 条光谱 ΔE00 ≤ 1"
+notes = ["天光 (1 − α) + α(λ/550)^−n：晴空 n 4 α 0.6、霾天 n 2 α 0.6、白墙 n 4 α 0.25，Y = 0.30；家族 n 1–4 × α 0.1/0.3/0.6/1 × Y 0.1/0.3/0.6。光谱重建的统计校正（D-45，已撤回）不加天光颜色带时最大 8.2（胶片模型规格第 18 节）"]
+
+[check.measured]
+clear_sky = 0.015
+family_max_de00 = 0.2594
+family_mean_de00 = 0.0685
+haze = 0.053
+max_de00 = 0.2825
+skylit_shadow = 0.2825
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-vision3-500t → kodak-vision-premier-2393"
+title = "光谱重建（D-23）：CIE 13.3:1995 的 14 块测试色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-13.3，14 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.1304
+blue_mean_log_h = 0.0424
+green_max_log_h = 0.0945
+green_mean_log_h = 0.0157
+max_de00 = 6.9804
+mean_de00 = 4.1231
+p95_de00 = 6.9804
+red_max_log_h = 0.4398
+red_mean_log_h = 0.1288
+worst_sample = 6.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-vision3-500t → kodak-vision-premier-2393"
+title = "印出来的颜色：CIE 13.3:1995 的 14 块测试色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°（抓量级上的错）"
+notes = ["色样组 cie-13.3，14 块；色相、彩度只算彩度 ≥ 15 的 14 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8278
+hue_shift_max_deg = 23.5383
+hue_shift_mean_deg = 8.5836
+max_de00 = 21.5456
+mean_de00 = 12.196
+p95_de00 = 21.5456
+worst_sample = 11.0
+
+[[check]]
+check = "samples_reconstruction"
+subject = "kodak-vision3-500t → kodak-vision-premier-2393"
+title = "光谱重建（D-23）：CIE 224:2017 的 99 块色样，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）"
+passed = true
+limit = "每层 |Δ lg H| 的平均 ≤ 0.17（ΔE00 只记录）"
+notes = ["色样组 cie-224，99 块。差主要在红层：蓝、紫、绿的真光谱在 650–700 nm 往往又升起来，重建出的光谱没有，胶片红层的曝光少算（规格第 4.3 节）"]
+
+[check.measured]
+blue_max_log_h = 0.2614
+blue_mean_log_h = 0.057
+green_max_log_h = 0.074
+green_mean_log_h = 0.0177
+max_de00 = 16.6486
+mean_de00 = 5.1539
+p95_de00 = 12.2386
+red_max_log_h = 0.3035
+red_mean_log_h = 0.1109
+worst_sample = 77.0
+
+[[check]]
+check = "samples_rendering"
+subject = "kodak-vision3-500t → kodak-vision-premier-2393"
+title = "印出来的颜色：CIE 224:2017 的 99 块色样，印片（引擎按 RGB 走）和色样本身（D65，白点是完美白）比"
+passed = true
+limit = "彩度 ≥ 15 的色样，平均色相偏移 ≤ 16°、最大 ≤ 90°（抓量级上的错）"
+notes = ["色样组 cie-224，99 块；色相、彩度只算彩度 ≥ 15 的 82 块"]
+
+[check.measured]
+chroma_ratio_median = 0.8632
+hue_shift_max_deg = 43.1595
+hue_shift_mean_deg = 8.8124
+max_de00 = 22.8512
+mean_de00 = 11.1204
+p95_de00 = 19.6789
 worst_sample = 53.0
 
 [[check]]
@@ -4387,6 +4894,110 @@ yellow_mean = 0.0182
 
 [[check]]
 check = "bw_gray_lock"
+subject = "kodak-double-x-5222 → ilford-multigrade-v-rc"
+title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
+passed = true
+limit = "ΔE00 ≤ 0.01"
+notes = ["号数表按中灰对齐，自动平衡 b = 正常曝光点中灰的负片净密度（闭式解）；号数插值不改变中灰"]
+
+[check.measured]
+cases = 65.0
+max_de00 = 0.0
+max_reflectance_error = 0.0
+
+[[check]]
+check = "bw_gray_scale"
+subject = "kodak-double-x-5222 → ilford-multigrade-v-rc"
+title = "黑白：00、2、5 号上场景的灰（以下 3 档到以上 3 档）印出来随曝光单调变亮，输出 R = G = B"
+passed = true
+limit = "单调"
+notes = ["中灰（0 档）恒为 L* 49.5；lstar_±2 是正常曝光点以下、以上 2 档的灰印出来的明度，号数越高两头拉得越开"]
+
+[check.measured]
+"grade_00_lstar_+2" = 74.3813
+grade_00_lstar_-2 = 31.6117
+"grade_2_lstar_+2" = 89.6397
+grade_2_lstar_-2 = 9.0675
+"grade_5_lstar_+2" = 98.5492
+grade_5_lstar_-2 = 1.93
+
+[[check]]
+check = "bw_sky_reconstruction"
+subject = "kodak-double-x-5222 → ilford-multigrade-v-rc"
+title = "黑白天光重建：同彩色的天光光谱，在五种镜头滤镜下按 RGB 和按真光谱算出的 lg H 差"
+passed = true
+limit = "每种滤镜的最大 ≤ 0.01"
+notes = ["光谱重建的统计校正（D-45，已撤回）不加天光颜色带时，晴空（Tri-X）无滤镜差 0.040、红镜差 0.042（胶片模型规格第 18 节）"]
+
+[check.measured]
+green_max_log_h = 0.0002
+none_max_log_h = 0.0017
+orange_max_log_h = 0.0002
+red_max_log_h = 0.0006
+yellow_max_log_h = 0.0001
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-double-x-5222 → ilford-multigrade-v-rc / cie-13.3"
+title = "黑白：CIE 13.3:1995 的 14 块测试色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.0926
+green_mean = 0.0145
+none_max = 0.0806
+none_mean = 0.0269
+orange_max = 0.1158
+orange_mean = 0.0184
+red_max = 0.252
+red_mean = 0.0519
+yellow_max = 0.095
+yellow_mean = 0.0128
+
+[[check]]
+check = "bw_filter_direction"
+subject = "kodak-double-x-5222 → ilford-multigrade-v-rc"
+title = "黑白：CIE 13.3 的强蓝（TCS 12）在 无 → 黄 → 橙 下依次变暗、红镜不比黄镜亮，强红（TCS 09）反过来，强绿（TCS 11）在绿镜下变亮（按真光谱，2 号相纸的反射率）"
+passed = true
+limit = "方向对"
+notes = ["橙、红两镜之间不排先后：深蓝色样印到 2 号已到纸的最大黑度（反射率约 0.010），TCS 12 在 650 nm 以后反射率回升，红镜的 TTL 补偿会把这一段放大（T-Max 400 红镜比橙镜亮 0.0004）"]
+
+[check.measured]
+tcs09_red_none = 0.0789
+tcs09_red_orange = 0.2608
+tcs09_red_red = 0.4945
+tcs09_red_yellow = 0.1571
+tcs11_green_green = 0.2802
+tcs11_green_none = 0.1484
+tcs12_blue_none = 0.1034
+tcs12_blue_orange = 0.0023
+tcs12_blue_red = 0.0021
+tcs12_blue_yellow = 0.0223
+
+[[check]]
+check = "bw_filter_reconstruction"
+subject = "kodak-double-x-5222 → ilford-multigrade-v-rc / cie-224"
+title = "黑白：CIE 224:2017 的 99 块色样在各镜头滤镜下按 RGB 重建和按真光谱算出的 lg H 差多少"
+passed = true
+limit = "每种滤镜的平均 ≤ 0.17（同彩色负片的光谱重建检查）"
+notes = ["最大差只记录：红镜只看 580 nm 以后，RGB 里这一段的信息最少（规格第 4.3 节）"]
+
+[check.measured]
+green_max = 0.1334
+green_mean = 0.0164
+none_max = 0.2073
+none_mean = 0.0333
+orange_max = 0.0793
+orange_mean = 0.014
+red_max = 0.1724
+red_mean = 0.0441
+yellow_max = 0.0666
+yellow_mean = 0.0115
+
+[[check]]
+check = "bw_gray_lock"
 subject = "kodak-tri-x-400 → ilford-multigrade-fb-warmtone"
 title = "黑白：任何号数（00 到 5 号，每半号）、任何镜头滤镜下，正常曝光点的中灰都印成 0.18"
 passed = true
@@ -6219,6 +6830,126 @@ red_5_datasheet = 100.7465
 
 [[check]]
 check = "negative_mtf"
+subject = "fujifilm-reala-500d"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujifilm-reala-500d-kb111e 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 90.0175
+blue_10_6000px = 92.1182
+blue_10_8192px = 92.5684
+blue_10_datasheet = 88.7554
+blue_20_2560px = 70.0418
+blue_20_6000px = 72.8549
+blue_20_8192px = 74.0987
+blue_20_datasheet = 69.7867
+blue_30_2560px = 56.311
+blue_30_6000px = 51.7518
+blue_30_8192px = 53.1614
+blue_30_datasheet = 54.844
+blue_5_2560px = 97.309
+blue_5_6000px = 97.9528
+blue_5_8192px = 98.0757
+blue_5_datasheet = 98.2775
+green_10_2560px = 90.0169
+green_10_6000px = 92.1175
+green_10_8192px = 92.5677
+green_10_datasheet = 88.7554
+green_20_2560px = 70.0418
+green_20_6000px = 72.854
+green_20_8192px = 74.0978
+green_20_datasheet = 69.7867
+green_30_2560px = 56.3161
+green_30_6000px = 51.7604
+green_30_8192px = 53.1685
+green_30_datasheet = 54.844
+green_5_2560px = 97.3087
+green_5_6000px = 97.9526
+green_5_8192px = 98.0756
+green_5_datasheet = 98.2775
+max_diff_2560px = 1.473
+max_diff_6000px = 3.3628
+max_diff_8192px = 4.3121
+red_10_2560px = 90.0173
+red_10_6000px = 92.1179
+red_10_8192px = 92.5681
+red_10_datasheet = 88.7554
+red_20_2560px = 70.0429
+red_20_6000px = 72.855
+red_20_8192px = 74.0988
+red_20_datasheet = 69.7867
+red_30_2560px = 56.3171
+red_30_6000px = 51.761
+red_30_8192px = 53.1692
+red_30_datasheet = 54.844
+red_5_2560px = 97.3089
+red_5_6000px = 97.9527
+red_5_8192px = 98.0756
+red_5_datasheet = 98.2775
+
+[[check]]
+check = "negative_mtf"
+subject = "fujifilm-eterna-vivid-160"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujifilm-eterna-vivid-160-kb0701e 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 105.363
+blue_10_6000px = 107.7366
+blue_10_8192px = 108.2544
+blue_10_datasheet = 107.271
+blue_20_2560px = 82.522
+blue_20_6000px = 85.6541
+blue_20_8192px = 87.0875
+blue_20_datasheet = 84.9385
+blue_30_2560px = 66.5873
+blue_30_6000px = 61.1423
+blue_30_8192px = 62.7746
+blue_30_datasheet = 61.7508
+blue_5_2560px = 108.1698
+blue_5_6000px = 108.8642
+blue_5_8192px = 108.9997
+blue_5_datasheet = 107.5111
+green_10_2560px = 105.3583
+green_10_6000px = 107.7302
+green_10_8192px = 108.2477
+green_10_datasheet = 107.271
+green_20_2560px = 82.5255
+green_20_6000px = 85.6579
+green_20_8192px = 87.0911
+green_20_datasheet = 84.9385
+green_30_2560px = 66.5935
+green_30_6000px = 61.1514
+green_30_8192px = 62.7833
+green_30_datasheet = 61.7508
+green_5_2560px = 108.1634
+green_5_6000px = 108.8572
+green_5_8192px = 108.9926
+green_5_datasheet = 107.5111
+max_diff_2560px = 4.8427
+max_diff_6000px = 1.353
+max_diff_8192px = 2.1527
+red_10_2560px = 105.3573
+red_10_6000px = 107.7293
+red_10_8192px = 108.2468
+red_10_datasheet = 107.271
+red_20_2560px = 82.524
+red_20_6000px = 85.6563
+red_20_8192px = 87.0895
+red_20_datasheet = 84.9385
+red_30_2560px = 66.5916
+red_30_6000px = 61.1491
+red_30_8192px = 62.7811
+red_30_datasheet = 61.7508
+red_5_2560px = 108.163
+red_5_6000px = 108.8569
+red_5_8192px = 108.9924
+red_5_datasheet = 107.5111
+
+[[check]]
+check = "negative_mtf"
 subject = "fujichrome-velvia-50"
 title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 fujichrome-velvia-50-af30221e2 的 MTF（百分点）"
 passed = true
@@ -6818,6 +7549,66 @@ red_5_8192px = 110.6156
 red_5_datasheet = 110.9797
 
 [[check]]
+check = "negative_mtf"
+subject = "kodak-double-x-5222"
+title = "负片的 MTF：引擎（散射 + DIR，中性正弦靶，几个渲染宽度）对手册 kodak-double-x-5222-h15222 的 MTF（百分点）"
+passed = true
+limit = "[5.0, 10.0, 20.0, 30.0] c/mm 上三层的最大绝对差（百分点）：8192 px 宽 ≤ 8，6000 px 宽 ≤ 8，2560 px 宽 ≤ 14"
+
+[check.measured]
+blue_10_2560px = 113.9106
+blue_10_6000px = 115.804
+blue_10_8192px = 116.2823
+blue_10_datasheet = 113.8509
+blue_20_2560px = 92.0194
+blue_20_6000px = 94.1078
+blue_20_8192px = 95.4557
+blue_20_datasheet = 93.8157
+blue_30_2560px = 76.2932
+blue_30_6000px = 69.5951
+blue_30_8192px = 71.1984
+blue_30_datasheet = 71.8444
+blue_5_2560px = 121.5698
+blue_5_6000px = 122.1488
+blue_5_8192px = 122.278
+blue_5_datasheet = 123.0118
+green_10_2560px = 113.9106
+green_10_6000px = 115.804
+green_10_8192px = 116.2823
+green_10_datasheet = 113.8509
+green_20_2560px = 92.0194
+green_20_6000px = 94.1078
+green_20_8192px = 95.4557
+green_20_datasheet = 93.8157
+green_30_2560px = 76.2932
+green_30_6000px = 69.5951
+green_30_8192px = 71.1984
+green_30_datasheet = 71.8444
+green_5_2560px = 121.5698
+green_5_6000px = 122.1488
+green_5_8192px = 122.278
+green_5_datasheet = 123.0118
+max_diff_2560px = 4.4488
+max_diff_6000px = 2.2493
+max_diff_8192px = 2.4315
+red_10_2560px = 113.9106
+red_10_6000px = 115.804
+red_10_8192px = 116.2823
+red_10_datasheet = 113.8509
+red_20_2560px = 92.0194
+red_20_6000px = 94.1078
+red_20_8192px = 95.4557
+red_20_datasheet = 93.8157
+red_30_2560px = 76.2932
+red_30_6000px = 69.5951
+red_30_8192px = 71.1984
+red_30_datasheet = 71.8444
+red_5_2560px = 121.5698
+red_5_6000px = 122.1488
+red_5_8192px = 122.278
+red_5_datasheet = 123.0118
+
+[[check]]
 check = "post_print_grain"
 subject = "global-v2"
 title = "成片域双尺度结构颗粒：45 MP Weak+Small 基准、三区影调分布、双尺度相关系数与 UX-06 缩放一致性（D-50，规格第 19.4 节）"
@@ -6854,6 +7645,8 @@ ratio_ultramax400_over_superia400 = 1.1751
 vis_rms_fujicolor_c200 = 4.0
 vis_rms_fujicolor_pro_400h = 4.0002
 vis_rms_fujicolor_superia_xtra_400 = 4.0003
+vis_rms_fujifilm_eterna_vivid_160 = 3.5
+vis_rms_fujifilm_reala_500d = 3.9999
 vis_rms_kodak_ektar_100 = 1.9448
 vis_rms_kodak_gold_200 = 4.5836
 vis_rms_kodak_portra_160 = 2.3787

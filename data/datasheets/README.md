@@ -10,7 +10,7 @@
 
 本目录下的 `checks.toml` 是第二层校验的结果（工具生成，不要手改），见下面“校验”。
 
-现有三十八份目录（34 份胶片/相纸数据手册 + 4 份 Kodak WRATTEN 2 光学滤镜曲线；2026-11-26 胶片扩容阶段 1–3 完成，D-39；Pro 800Z（AF3-177E）读过、校验不过，暂不收）：
+现有四十二份目录（38 份胶片/相纸数据手册 + 4 份 Kodak WRATTEN 2 光学滤镜曲线；2026-11-26 胶片扩容阶段 1–3 完成，D-39；2026-12-21 新增 4 款经典电影胶片，D-52；Pro 800Z（AF3-177E）读过、校验不过，暂不收）：
 
 | 目录 | 手册 | 读了什么 |
 |---|---|---|
@@ -48,6 +48,10 @@
 | `kodak-t-max-400-f4043` | Kodak Professional T-Max 400 黑白负片，F-4043，2016 年 2 月（纯矢量） | 同上 |
 | `ilford-multigrade-v-rc-2020` | HARMAN Multigrade RC Papers（Multigrade V RC Deluxe），2020 年 10 月（特性曲线是位图，按网格线定标、半手工描线并叠图目检，D-36 A2） | 00–3、4–5 两张号数特性曲线（相对 lg 曝光，反射视觉密度）；ISO 范围 R 在第二层的事实里 |
 | `ilford-multigrade-fb-warmtone-2013` | HARMAN Multigrade FB Warmtone，2013 年 11 月（经销商转载的手册；纯矢量） | 同上 |
+| `fujifilm-reala-500d-kb111e` | Fujifilm REALA 500D（35mm 8592 / 16mm 8692）电影负片，KB-111E，2001 年 12 月（纯矢量，轮廓字，网格线定标） | 特性曲线（Status M，4̄.5–1.0 即 −3.5–1.0）、光谱感光度（含第 4 青感层虚线）、染料光谱密度、CTF/MTF |
+| `fujifilm-eterna-vivid-160-kb0701e` | Fujifilm ETERNA Vivid 160（35mm 8543 / 16mm 8643）电影负片，KB-0701E，2007 年 3 月（纯矢量） | 特性曲线（Status M，相机挡数 −7–+7）、光谱感光度（三层）、染料光谱密度、CTF/MTF |
+| `kodak-double-x-5222-h15222` | Kodak EASTMAN DOUBLE-X 5222 / 7222 黑白电影负片，H-1-5222，2015 年 7 月（纯矢量） | 特性曲线（D-96 一族，Status M Blue）、光谱感光度（D=0.3/1.0）、MTF；RMS 颗粒度与滤镜因数在第二层的事实里 |
+| `kodak-vision-premier-2393-h12393t` | Kodak VISION Premier 2393 电影正片，H-1-2393t，1998 年 9 月（纯矢量） | 特性曲线（Status A，ECP-2B）、光谱感光度、染料光谱密度 |
 | `kodak-wratten-2-no-8`、`-21`、`-25`、`-58` | Kodak WRATTEN 2 Optical Filter No. 8（黄）、21（橙）、25（红）、58（绿）的光谱曲线页（文件上没印日期；整页转了 90°，配方写 `rotate = 90`） | 光谱漫射密度（0–3.0，出了图顶的按 3.0） |
 
 VISION3 50D 在 kodak.com 上有两版：2022 年 3 月版（H-1-5203）的图是位图，2015 年 7 月版（H-1-5203t）
@@ -95,7 +99,7 @@ Ilford 官网的现行手册下载要过人机验证，没有绕过：Multigrade
    读每份手册的配方、清单和 CSV，结果写进 `checks.toml`，有不通过的就报错退出。`cargo test` 也会
    跑一遍，并核对 `checks.toml` 是最新的。查什么、阈值的依据见 `crates/komo-digitize/src/check/mod.rs`。
 
-第三层校验（整条链路的灰阶、色卡、MTF 与颗粒度，现 322 项）见 [`data/validation/README.md`](../validation/README.md)。
+第三层校验（整条链路的灰阶、色卡、MTF 与颗粒度，现 334 项）见 [`data/validation/README.md`](../validation/README.md)。
 
 ## 许可
 

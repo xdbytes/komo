@@ -1,0 +1,88 @@
+# 数字化配方：Fujifilm F-500D / REALA 500D 电影彩色负片技术数据（KB-111E，2001 年 12 月，35mm Type 8592 / 16mm Type 8692）。
+# 用法：cargo run -p komo-digitize -- extract data/datasheets/fujifilm-reala-500d-kb111e/recipe.toml <F500D_1.pdf> --check <目录>
+
+[source]
+id = "fujifilm-reala-500d-kb111e"
+title = "FUJICOLOR NEGATIVE FILM REALA 500D (35mm Type 8592 / 16mm Type 8692)"
+publisher = "Fuji Photo Film Co., Ltd."
+publication = "KB-111E"
+edition = "2001-12"
+url = "https://www.cinematography.net/Files/F500D_1.pdf"
+sha256 = "210db3c3590cc72b9d29cea26fe04e7b6289cf0cbbf8527a6442569ed9a86955"
+retrieved = "2026-12-21"
+copyright = "© 2001 Fuji Photo Film Co., Ltd."
+data_license = "保留所有权利：曲线数值由 Komo 的作者从手册数字化，不授权他人使用，不随代码的 GPL 授权（决定记录 D-27）；手册本身的版权归厂商"
+notes = [
+    "第 3 页四张曲线图均为纯 PDF 矢量路径（无位图），页内文字已转为轮廓路径（无 PDF 文字层），故四张图按坐标框实测网格线精确标定 bounds 并经叠图核验。",
+    "特性曲线横轴采用经典上划线负号记法（4̄.5、3̄.0、3̄.5 … 1̄.5、0.0、0.5、1.0），即 −3.5 至 +1.0 lg(lx·s) 共 9 个 0.5 格（Exposure: 5400K Light Source for 1/50 second with Fuji Filter SC-41，Status M）。",
+    "光谱感光度图含富士第四青感捐助层（虚线 C，峰约 535 nm，Density: 0.40 above Minimum Density，相对对数纵轴 0.0–3.0），与 B/G/R 三条主感层实线一并提取；框内 400–700 nm 网格每 50 nm 约 34.11 点，框左右边界精确对应 380–720 nm。",
+    "染料光谱密度图仅给中灰与最小密度两条合成曲线（400–700 nm，密度 0.0–2.0），按胶片模型规格第 12 节拆分（D-31）。",
+    "对比传递函数（CTF，Visual Diffuse Density 0.9）原图纵轴以 0.1–1.0 小数标注，由框内 0.1（y=360.131）与 1.0（y=461.303）网格线对数等比外推至框底（330.088）与框顶（467.488），换算为标准百分比刻度 [5.047, 115.11]%。",
+    "第 3 页标明 RMS Granularity = 4.0（48 μm 孔径，visual diffuse density 1.0 above minimum density）。",
+]
+
+[check]
+series = "fujifilm-mp-negative"
+speed = 500
+speed_text = "第 2 页：EI 500（Daylight 5500K，35mm Type 8592 / 16mm Type 8692）"
+light = "D55"
+light_text = "第 3 页特性曲线：Exposure: 5400K Light Source for 1/50 second with Fuji Filter SC-41, Densitometry: Status M"
+has_fourth_layer = true
+sensitivity_criterion = { above_dmin = 0.40 }
+
+[[figure]]
+id = "characteristic"
+title = "Characteristic curves"
+title_unreadable = true
+page = 3
+region = [295, 600, 570, 795]
+x = { quantity = "log_exposure", unit = "lg(lx·s)", bounds = [-3.5, 1.0] }
+y = { quantity = "density", unit = "Status M", bounds = [0.0, 3.0] }
+notes = ["横轴 4̄.5 = −3.5 至 1.0 lg(lx·s)，共 9 个 0.5 格；纵轴 Status M 密度 0.0–3.0。"]
+curves = [
+    { name = "blue", near = [-1.0, 1.55] },
+    { name = "green", near = [-1.0, 1.25] },
+    { name = "red", near = [-1.0, 0.80] },
+]
+
+[[figure]]
+id = "spectral_sensitivity"
+title = "Spectral sensitivity curves"
+title_unreadable = true
+page = 3
+region = [320, 330, 568, 475]
+x = { quantity = "wavelength", unit = "nm", bounds = [380.0, 720.0] }
+y = { quantity = "log_sensitivity", unit = "relative lg", bounds = [0.0, 3.0] }
+notes = ["判据 Density: 0.40 above Minimum Density，相对对数纵轴 0.0–3.0；提取 B/G/R 三条主感层实线与第四青感层虚线 C（cyan_sensitive）。"]
+curves = [
+    { name = "yellow_forming", near = [450.0, 1.70], dashed = false },
+    { name = "magenta_forming", near = [550.0, 1.95], dashed = false },
+    { name = "cyan_forming", near = [630.0, 1.70], dashed = false },
+    { name = "cyan_sensitive", near = [535.0, 0.90], dashed = true },
+]
+
+[[figure]]
+id = "mtf"
+title = "Contrast transfer function"
+title_unreadable = true
+page = 3
+region = [45, 325, 258, 475]
+x = { quantity = "spatial_frequency", unit = "cycles/mm", scale = "log10", bounds = [1.0, 100.0] }
+y = { quantity = "response", unit = "%", scale = "log10", bounds = [5.047, 115.11] }
+notes = ["原图纵轴以小数（0.1、0.5、1.0）标注；实测 0.1 网格线 y=360.131、1.0 网格线 y=461.303，对数外推至框底 y=330.088 与框顶 y=467.488 得 5.047%–115.11%，按百分比输出供空间模型拟合。"]
+curves = [
+    { name = "visual", near = [10.0, 90.0] },
+]
+
+[[figure]]
+id = "spectral_dye_density"
+title = "Spectral density curves"
+title_unreadable = true
+page = 3
+region = [45, 535, 245, 790]
+x = { quantity = "wavelength", unit = "nm", bounds = [400.0, 700.0] }
+y = { quantity = "diffuse_spectral_density", unit = "", bounds = [0.0, 2.0] }
+curves = [
+    { name = "midscale_neutral", near = [450.0, 1.70], dashed = false },
+    { name = "minimum_density", near = [450.0, 0.90], dashed = true },
+]
