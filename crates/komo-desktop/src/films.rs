@@ -83,8 +83,6 @@ mod tests {
             "kodak-portra-400",
             "kodak-pro-image-100",
             "kodak-ultramax-400",
-            "kodak-vision3-50d",
-            "kodak-vision3-200t",
             "kodak-vision3-500t",
             "fujichrome-astia-100f",
             "fujichrome-provia-100f",

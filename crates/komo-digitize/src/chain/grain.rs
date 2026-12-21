@@ -275,8 +275,7 @@ pub fn cross_brand_granularity(pairs: &[Pair]) -> Outcome {
     let monotonic = get("kodak-ektar-100") < get("kodak-portra-160")
         && get("kodak-portra-160") < get("kodak-portra-400")
         && get("kodak-gold-200") < get("kodak-ultramax-400")
-        && get("kodak-vision3-50d") < get("kodak-vision3-200t")
-        && get("kodak-vision3-200t") < get("kodak-vision3-500t");
+        && get("fujifilm-eterna-vivid-160") < get("fujifilm-reala-500d");
 
     let passed = within(portra400_over_pro400h) && within(ultramax400_over_superia400) && monotonic;
 

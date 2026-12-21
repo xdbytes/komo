@@ -1,6 +1,6 @@
 /* eslint-disable */
 // 此文件由 web/scripts/build-catalog.mjs 自动生成，请勿手改。
-// 数据来源：data/films/*.toml（共 33 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
+// 数据来源：data/films/*.toml（共 31 款，不含 stocks.toml，不含 81 点原始光谱数组，遵守 D-27）。
 
 export type CatalogStockKind =
   | 'negative'
@@ -1320,82 +1320,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     ]
   },
   {
-    "id": "kodak-vision3-50d",
-    "kind": "negative",
-    "name": "Kodak VISION3 50D",
-    "brand": "Kodak",
-    "isCinema": true,
-    "recommendedPaper": "kodak-vision-2383",
-    "pairedBy": [],
-    "dataVersion": "2026-12-05",
-    "illuminant": "D55",
-    "hasFourthLayer": false,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5203t",
-        "title": "KODAK VISION3 50D Color Negative Film 5203 / 7203",
-        "edition": "2015-07",
-        "url": "https://www.kodak.com/content/products-brochures/Film/VISION3-50D-Color-Negative-Film-7203-TECHNICAL-DATA.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density",
-          "granularity"
-        ]
-      },
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5207t",
-        "title": "KODAK VISION3 250D Color Negative Film 5207 / 7207",
-        "edition": "2015-07",
-        "url": "http://www.wittnercinetec.com/WebRoot/Sage/Shops/WittnerCinetec-Super8-16mm-Film/MediaGallery/PDFs/PDFs_Kodak_16mm/KODAK_VISION3_250D_Color_Negative_Film_5207_7207.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "mtf_template"
-        ]
-      }
-    ]
-  },
-  {
-    "id": "kodak-vision3-200t",
-    "kind": "negative",
-    "name": "Kodak VISION3 200T",
-    "brand": "Kodak",
-    "isCinema": true,
-    "recommendedPaper": "kodak-vision-2383",
-    "pairedBy": [],
-    "dataVersion": "2026-12-05",
-    "illuminant": "blackbody-3200",
-    "hasFourthLayer": false,
-    "hasLensFilters": false,
-    "hasGrades": false,
-    "hasSpatial": true,
-    "hasGranularity": true,
-    "sources": [
-      {
-        "publisher": "Eastman Kodak Company",
-        "publication": "H-1-5213t",
-        "title": "KODAK VISION3 200T Color Negative Film 5213 / 7213",
-        "edition": "2015-07",
-        "url": "https://www.kodak.com/content/products-brochures/Film/VISION-200T-Sellsheet_US_4PG-EN.pdf",
-        "copyright": "© Eastman Kodak Company, 2015",
-        "usedFor": [
-          "characteristic",
-          "spectral_sensitivity",
-          "spectral_dye_density",
-          "mtf",
-          "granularity"
-        ]
-      }
-    ]
-  },
-  {
     "id": "kodak-vision3-500t",
     "kind": "negative",
     "name": "Kodak VISION3 500T",
@@ -1438,8 +1362,6 @@ export const CATALOG_STOCKS: readonly CatalogStock[] = [
     "pairedBy": [
       "fujifilm-eterna-vivid-160",
       "fujifilm-reala-500d",
-      "kodak-vision3-50d",
-      "kodak-vision3-200t",
       "kodak-vision3-500t"
     ],
     "dataVersion": "2026-11-24",

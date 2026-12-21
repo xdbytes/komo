@@ -119,6 +119,8 @@ const RETIRED_STOCK_ALIASES: Record<string, string> = {
   'fujicolor-pro-160c': 'fujicolor-c200',
   'fujicolor-pro-160s': 'fujicolor-pro-400h',
   'kodak-portra-800': 'kodak-portra-400',
+  'kodak-vision3-50d': 'kodak-vision3-500t',
+  'kodak-vision3-200t': 'kodak-vision3-500t',
   'kodak-vision3-250d': 'kodak-vision3-500t',
 };
 

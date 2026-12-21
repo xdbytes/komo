@@ -703,6 +703,8 @@ fn retired_stock_ids_migrate_automatically() {
         ("fujicolor-pro-160c", "fujicolor-c200"),
         ("fujicolor-pro-160s", "fujicolor-pro-400h"),
         ("kodak-portra-800", "kodak-portra-400"),
+        ("kodak-vision3-50d", "kodak-vision3-500t"),
+        ("kodak-vision3-200t", "kodak-vision3-500t"),
         ("kodak-vision3-250d", "kodak-vision3-500t"),
     ] {
         let toml_text = format!("format = 16\n[film]\nstock = \"{retired}\"\n");

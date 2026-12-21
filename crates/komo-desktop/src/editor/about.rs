@@ -379,7 +379,7 @@ mod tests {
     fn about_lists_all_stocks_with_datasheet_sources() {
         let library = crate::films::load().unwrap();
         let grouped = grouped_stocks(&library);
-        assert_eq!(grouped.negatives.len(), 14);
+        assert_eq!(grouped.negatives.len(), 12);
         assert_eq!(grouped.reversals.len(), 7);
         assert_eq!(grouped.papers.len(), 5);
         assert_eq!(grouped.print_films.len(), 1);

@@ -135,8 +135,8 @@ fn markings_never_overlap_or_clip_across_aspect_ratios_and_stocks() {
     let stocks = [
         ("kodak-portra-400", "Kodak Portra 400", StockKind::Negative),
         (
-            "kodak-vision3-50d",
-            "Kodak VISION3 50D",
+            "fujifilm-reala-500d",
+            "Fujifilm Reala 500D",
             StockKind::Negative,
         ),
         (

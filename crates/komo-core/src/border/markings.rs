@@ -72,8 +72,6 @@ pub fn stock_markings(stock_id: &str, stock_name: &str, kind: StockKind) -> Stoc
         "kodak-gold-200" => ("KODAK GB 200-6", "5095", "KODAK 5095 200"),
         "kodak-ultramax-400" => ("KODAK GC 400-8", "5094", "KODAK 5094 400"),
         "kodak-pro-image-100" => ("KODAK PRO IMAGE 100", "5097", "KODAK 5097 100"),
-        "kodak-vision3-50d" => ("KODAK 5203 50D", "ECN-2", "KODAK 7203 50D"),
-        "kodak-vision3-200t" => ("KODAK 5213 200T", "ECN-2", "KODAK 7213 200T"),
         "kodak-vision3-500t" => ("KODAK 5219 500T", "ECN-2", "KODAK 7219 500T"),
         "fujifilm-reala-500d" => ("FUJI 8592 500D", "ECN-2", "FUJI 8692 500D"),
         "fujifilm-eterna-vivid-160" => ("FUJI 8543 160T", "ECN-2", "FUJI 8643 160T"),

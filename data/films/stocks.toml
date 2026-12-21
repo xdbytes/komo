@@ -85,26 +85,6 @@ dir_interlayer = [
 granularity = { template = "kodak-vision3-250d-5207", pgi = 38.0, pgi_print = "8x10", template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 9.0 }
 
 [[stock]]
-id = "kodak-vision3-200t"
-name = "Kodak VISION3 200T"
-kind = "negative"
-recommended_paper = "kodak-vision-2383"
-datasheet = "kodak-vision3-200t-5213"
-log_h_ref = -1.284   # H-1-5213t 第 4 页特性曲线：上边 lg H 刻度 −3.684、−1.284、1.116 的中点（相机 0 挡，D-28）
-illuminant = "blackbody-3200" # H-1-5213t 第 1 页 “balanced for exposure with tungsten illumination (3200K)”
-# 电影片带碳黑防光晕背层（Remjet），片基反射极弱
-halation_radius_um = 220.0
-halation_weight = [0.004, 0.001, 0.0]
-# 档位 4（标准全能与电影档，H-1-5213t）：宽容度优先、均衡准确互抑
-dir_interlayer = [
-    [0.0, 0.20, 0.04],
-    [0.24, 0.0, 0.20],
-    [0.04, 0.20, 0.0],
-]
-# H-1-5213t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
-granularity = { aperture_um = 48.0, cloud_diameter_um = 11.0 }
-
-[[stock]]
 id = "kodak-vision3-500t"
 name = "Kodak VISION3 500T"
 kind = "negative"
@@ -207,30 +187,6 @@ dir_interlayer = [
 donor = { weights = [0.30, 0.0, 0.0] }
 # AF3-207U 第 33 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
-
-[[stock]]
-id = "kodak-vision3-50d"
-name = "Kodak VISION3 50D"
-kind = "negative"
-recommended_paper = "kodak-vision-2383"
-datasheet = "kodak-vision3-50d-5203"
-log_h_ref = -0.515   # H-1-5203t 第 4 页特性曲线：横轴按相机挡数读（同 500T），0 挡（框正中）上边印的 lg H 是 −0.515（D-28）
-illuminant = "D55"   # H-1-5203t 第 4 页 “Exposure: 5500K Daylight 1/50 sec”，第 1 页 “balanced for exposure with daylight illumination (5500K)”
-# H-1-5203t 自己的 MTF 不用（拟合不了：蓝层 20 c/mm 已降到 74%、70 c/mm 反而三层最高，散射 × DIR 模型要
-# DIR 增益约 1.45、σ 约 3 μm，超出搜索上界 1.0；层序比 0.93 也超第二层阈值 0.9），借同系列 VISION3 250D 的
-# MTF（同一代乳剂、同一版式手册；项目所有者 2026-11-26 定，读数记在 50D 配方的说明里）
-mtf_template = "kodak-vision3-250d-5207"
-# 电影片带碳黑防光晕背层（Remjet），片基反射极弱
-halation_radius_um = 220.0
-halation_weight = [0.004, 0.001, 0.0]
-# 档位 4（标准全能与电影档，H-1-5203t）：宽容度优先、均衡准确互抑
-dir_interlayer = [
-    [0.0, 0.20, 0.04],
-    [0.24, 0.0, 0.20],
-    [0.04, 0.20, 0.0],
-]
-# H-1-5203t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
-granularity = { aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
 [[stock]]
 id = "fujicolor-c200"

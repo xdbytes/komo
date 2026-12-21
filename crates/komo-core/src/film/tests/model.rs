@@ -460,8 +460,8 @@ fn dir_blur_error_in_engine_mtf_is_small() {
     camera_films.sort_by(|a, b| a.id.cmp(&b.id));
     assert_eq!(
         camera_films.len(),
-        25,
-        "21 款彩色 + 4 款黑白（第 22 节、D-52）"
+        23,
+        "19 款彩色 + 4 款黑白（第 22 节、D-52）"
     );
 
     let mut worst = (0.0f64, String::new());

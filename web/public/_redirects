@@ -2,13 +2,17 @@
 /zh / 301
 /zh/* /:splat 301
 
-# 已合并移除的 4 款胶片详情页 301 重定向至保留型号（7 语）
+# 已合并移除的 6 款胶片详情页 301 重定向至保留型号（7 语）
 /films/fujicolor-pro-160c /films/fujicolor-c200/ 301
 /films/fujicolor-pro-160c/ /films/fujicolor-c200/ 301
 /films/fujicolor-pro-160s /films/fujicolor-pro-400h/ 301
 /films/fujicolor-pro-160s/ /films/fujicolor-pro-400h/ 301
 /films/kodak-portra-800 /films/kodak-portra-400/ 301
 /films/kodak-portra-800/ /films/kodak-portra-400/ 301
+/films/kodak-vision3-50d /films/kodak-vision3-500t/ 301
+/films/kodak-vision3-50d/ /films/kodak-vision3-500t/ 301
+/films/kodak-vision3-200t /films/kodak-vision3-500t/ 301
+/films/kodak-vision3-200t/ /films/kodak-vision3-500t/ 301
 /films/kodak-vision3-250d /films/kodak-vision3-500t/ 301
 /films/kodak-vision3-250d/ /films/kodak-vision3-500t/ 301
 /:lang/films/fujicolor-pro-160c /:lang/films/fujicolor-c200/ 301
@@ -17,5 +21,9 @@
 /:lang/films/fujicolor-pro-160s/ /:lang/films/fujicolor-pro-400h/ 301
 /:lang/films/kodak-portra-800 /:lang/films/kodak-portra-400/ 301
 /:lang/films/kodak-portra-800/ /:lang/films/kodak-portra-400/ 301
+/:lang/films/kodak-vision3-50d /:lang/films/kodak-vision3-500t/ 301
+/:lang/films/kodak-vision3-50d/ /:lang/films/kodak-vision3-500t/ 301
+/:lang/films/kodak-vision3-200t /:lang/films/kodak-vision3-500t/ 301
+/:lang/films/kodak-vision3-200t/ /:lang/films/kodak-vision3-500t/ 301
 /:lang/films/kodak-vision3-250d /:lang/films/kodak-vision3-500t/ 301
 /:lang/films/kodak-vision3-250d/ /:lang/films/kodak-vision3-500t/ 301
