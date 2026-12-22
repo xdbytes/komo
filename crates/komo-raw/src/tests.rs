@@ -1416,6 +1416,65 @@ fn vendor_bayer_converts_linearizes_rotates_and_builds_camera_color() {
     SourceColorSpace::from_camera(&photo.camera).expect("引擎应接受 6 品牌 RAW 的 CameraColor");
 }
 
+/// 佳能 EOS 1000D（Digital Rebel XS、Kiss F）是 12 位，饱和在 4095，rawler 却给 16383：按 4095 线性化。
+/// 用同一版 ColorData 的 450D 是 14 位，不动。
+#[test]
+fn vendor_fixes_canon_1000d_white_level() {
+    use rawler::cfa::{CFA, PlaneColor};
+    use rawler::decoders::Camera;
+    use rawler::imgop::xyz::Illuminant;
+    use rawler::rawimage::{
+        BlackLevel, CFAConfig, RawImage, RawImageData, RawPhotometricInterpretation, WhiteLevel,
+    };
+
+    let (w, h) = (16usize, 16usize);
+    let decode = |model: &str, value: u16| {
+        let mut cam = Camera::new();
+        cam.clean_make = "Canon".into();
+        cam.clean_model = model.into();
+        cam.cfa = CFA::new("RGGB");
+        cam.color_matrix.insert(
+            Illuminant::D65,
+            vec![0.68, -0.01, -0.10, -0.78, 1.51, 0.29, -0.12, 0.14, 0.75],
+        );
+        let raw = RawImage::new_with_data(
+            cam,
+            RawImageData::Integer(vec![value; w * h]),
+            w,
+            h,
+            1,
+            [1.0, 1.0, 1.0, 0.0],
+            RawPhotometricInterpretation::Cfa(CFAConfig::new(
+                &CFA::new("RGGB"),
+                &PlaneColor::new("RGB"),
+            )),
+            Some(BlackLevel::new(&[255u16; 4], 2, 2, 1)),
+            Some(WhiteLevel::new(vec![16_383])),
+            false,
+        );
+        let photo = super::vendor::convert_raw_image(raw, None, super::RawExif::default(), 16_384)
+            .and_then(|prepared| prepared.develop_with(false))
+            .unwrap();
+        pixel(&photo, 8, 8)
+    };
+    let code = |value: f64, white: f64| ((value - 255.0) / (white - 255.0) * 65535.0).round();
+    for model in ["EOS 1000D", "EOS Digital Rebel XS", "EOS Kiss F"] {
+        assert_eq!(decode(model, 4095), [65535; 3], "{model}");
+        for c in decode(model, 1200) {
+            assert!(
+                close(f64::from(c), code(1200.0, 4095.0), 1.0),
+                "{model}：{c}"
+            );
+        }
+    }
+    for c in decode("EOS 450D", 4095) {
+        assert!(
+            close(f64::from(c), code(4095.0, 16_383.0), 1.0),
+            "450D：{c}"
+        );
+    }
+}
+
 /// 机内缩小的 RAW（rawler 给 3 通道 LinearRaw）和非方形像素的都拒收；方形像素的放行。
 #[test]
 fn vendor_rejects_reduced_raw_and_non_square_pixels() {

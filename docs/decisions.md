@@ -348,6 +348,7 @@
 - 补充三（2026-12-13，项目所有者拍板）：**原生支持富士 6×6 X-Trans 阵列（DNG 与 `.RAF`）及富士拜耳 `.RAF`（桌面与 Web 同步）**。
   - 起因：Lightroom 默认将富士 `.RAF` 转为 DNG 时保留原始 6×6 X-Trans 阵列，实测 `DSCF2281.dng` 触发拒收；且 `vendor/rawler-0.8.0` 已完整内建富士 `.RAF` 解码与 86 款富士机型标定（零新增依赖、兼容 `wasm32`）。
   - 做法：`komo-raw` 依据公开论文（Monno 等 2017、He 等 2013 + 4 方向同色距离归一化梯度）在 `demosaic/xtrans.rs` 自研 6×6 X-Trans 去马赛克（规格 `docs/specs/demosaic.md` 第 7 节，同源平方根白平衡域，6 周期同色相边界延拓，测量点逐位保留，跨 Worker 分带逐位等价）；开放 `.RAF` 解码并拒收老款 SuperCCD 45° 旋转传感器；`komo-photo::embedded` 增加 `.RAF` 头 O(1) 内嵌预览读取；`komo-raw::thumbnail` 支持按 6 的倍数块合并。四色 CFA 与单色 RAW 维持不支持。
+- 补充四（2026-12-22，项目所有者同意）：**佳能 EOS 1000D（Digital Rebel XS、Kiss F）的白电平在 `komo-raw` 里改成 4095**（`vendor.rs` 的 `known_white_level`），不动 `vendor/`。它是 12 位，rawler 从 ColorData 读到的是 16383（和 14 位的 450D 同一版标签），照用会暗两档，过曝的灯认不出来、高光恢复不起作用。43 张本地样张里只有这一台变了，其余逐位不变。
 
 ## D-21 胶片流水线分五级，M3 合成一个胶片环节
 

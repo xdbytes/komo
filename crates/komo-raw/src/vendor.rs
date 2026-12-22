@@ -309,6 +309,10 @@ pub(crate) fn convert_raw_image(
         let bits = (raw_image.bps as u32).clamp(1, 16);
         vec![f64::from((1u32 << bits) - 1); cpp]
     };
+    let white = match known_white_level(&raw_image.clean_make, &raw_image.clean_model) {
+        Some(level) => vec![level; cpp],
+        None => white,
+    };
 
     let data = match raw_image.data {
         RawImageData::Integer(pixels) => pixels,
@@ -439,6 +443,13 @@ pub(crate) fn build_camera_color(raw: &RawImage) -> Result<CameraColor, RawError
     }
 
     Ok(camera)
+}
+
+/// rawler 给错白电平的机型，按实际值改。佳能 EOS 1000D（Digital Rebel XS、Kiss F）是 12 位，饱和在 4095；
+/// 它的 ColorData 和 14 位的 450D 同一个版本，里面写的是 16383，照用会暗两档、过曝处认不出来。
+fn known_white_level(make: &str, model: &str) -> Option<f64> {
+    let twelve_bit = matches!(model, "EOS 1000D" | "EOS Digital Rebel XS" | "EOS Kiss F");
+    (make == "Canon" && twelve_bit).then_some(4095.0)
 }
 
 fn camera_name(make: &str, model: &str) -> String {
