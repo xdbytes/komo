@@ -24,7 +24,7 @@
 | | D-11 | 生效 | 开源桌面与 Web 直接用原厂商品名（附商标免责与手册出处），内部编号分离；闭源移动用中性代号 |
 | | D-12 | 生效 | macOS 14+ 仅 Apple 芯片，Win10 22H2/11 x64，Linux x86_64；仅支持 Metal/DX12/Vulkan |
 | | D-38 | 生效（含 2 条补充） | 单一移动私有仓 `komo-mobile`，纯 C ABI + `wgpu::Surface` 零拷贝，**公开胶片包不加密**，显存分级回收 |
-| | D-42 | 生效（含 5 条补充；补充三的闸门按 D-55 放宽到 2.8 s） | 开源 Web 端并入本仓：双独立 WASM + 多 Worker 分带 RAW 解码、无内置样张、224 个静态 7 语页（OPFS LUT 缓存 2026-12-05 删去，补充五） |
+| | D-42 | 生效（含 5 条补充；补充三的闸门按 D-55 放宽到 2.8 s，刷新后第一次 3.1 s） | 开源 Web 端并入本仓：双独立 WASM + 多 Worker 分带 RAW 解码、无内置样张、224 个静态 7 语页（OPFS LUT 缓存 2026-12-05 删去，补充五） |
 | **输入、色彩与调度** | D-13 | 生效 | 引擎工作空间为线性 Rec.2020、D65，环节间 `rgba32float` 不裁剪 |
 | | D-14 | 生效 | 嵌入 ICC 由引擎解析（仅 Matrix-TRC，不引 lcms2） |
 | | D-15 | 生效（含补充一） | 整条流水线按图块走，读取窗口贴边固定长度不裁短，分块与 100% 视口零接缝 |
@@ -1004,7 +1004,7 @@
   3. **带数与内存**：带 Worker 最多 6 个（`hardwareConcurrency − 2`，至少 2）；`navigator.deviceMemory` ≤ 8 GB 的机器 40 MP 以上降到 4 个；每带至少 384 行；裁切后总像素 < 800 万走单 Worker（阈值 R0 实测再定；2026-12-02 实测 6 MP 分带比单 Worker 快约 1.9 倍，降到 200 万，见 [测量记录](measurements/2026-12-02-web-raw-open-macos.md)）。总峰值约 2 GB（单 Worker 约 1.2 GB），分摊在各 Worker 里，用完全部 `terminate()` 回收。
   4. **第一版不覆盖** LinearRaw DNG 与带 OpcodeList3 的 DNG，照旧走单 Worker；任一带 Worker 出错、崩溃或 OOM 时全部终止，自动用单 Worker 重解一次。
      - 修订（2026-12-04，项目所有者同意）：**空的 OpcodeList3 与只有 FixVignetteRadial（暗角校正）的 OpcodeList3 也分带**。空列表原先只因“有这个标签”就被当成要做 OpcodeList3（安卓手机 Camera2 的 DNG 都写空列表）；暗角校正只看像素在整图里的位置，每带按整图的宽高和自己的起始行在去马赛克之后、裁切量化之前各自做，和整图逐位相同（分带输入格式升到第 2 版，带上整图的高和暗角参数）。几何校正（WarpRectilinear 等）、TrimBounds 等仍走单 Worker。本地 53 张 DNG 整图输出改前改后逐位不变，新能分带的 7 张分 4 / 6 带都与整图逐位相同；M1 Pro Chrome 上 10 张受影响的 DNG 解码快 2.3–3.5 倍（iPhone 8 `1.55 → 0.45 s`、realme `2.20 → 0.81 s`，[测量记录](measurements/2026-12-04-web-raw-stage3-bands-macos.md)）。
-  5. **闸门**：M1 Pro 上的 Chrome 解 `SonyA7CR_山城`（61 MP）从 RAW 解码开始到 GPU 纹理就绪 ≤ 2.5 s（2026-12-22 起 ≤ 2.8 s，算到降噪做完，D-55）；达不到就停下，带数据回来找项目所有者。Safari 26+、Firefox 不慢于单 Worker 且逐位相同。
+  5. **闸门**：M1 Pro 上的 Chrome 解 `SonyA7CR_山城`（61 MP）从 RAW 解码开始到 GPU 纹理就绪 ≤ 2.5 s（2026-12-22 起 ≤ 2.8 s，刷新页面后的第一次 ≤ 3.1 s，都算到降噪做完，D-55）；达不到就停下，带数据回来找项目所有者。Safari 26+、Firefox 不慢于单 Worker 且逐位相同。
   - 什么情况下重新考虑：WASM 多线程（`build-std` 稳定、无需 nightly）且主流托管默认支持 COOP/COEP 时，可再比较两种方案；带 OpcodeList3 的高像素 DNG 成为常见输入时，按设计稿第 6 节把 OpcodeList3 放到拼图之后再做；实测内存吃紧时按设计稿第 5.3 节在带内再分小段。
 - 补充四（2026-11-30，D-43 基础调参；归档方案 `docs/archive/plans/basic-adjustments-plan.md` 第 5.3 节，归档 Web 计划 [`docs/archive/plans/web-plan.md`](archive/plans/web-plan.md) 第 5.1 节）：**Web 端和桌面同步升到编辑状态第 9 版**，在方案阶段 3 和桌面一起做。
   1. `komo-web-render`（`protocol.rs`、`web.rs`、`golden.rs`）导出完整 `ParamSpecs`（`negativeExposure`、`wb`、`halation`、`grain`、`tone`、`colorDepth`、`printExposure`、`filter`、`grade`；原 `effect` 去掉），适配 `format = 9` 与新版光晕金样图校验。
@@ -1327,7 +1327,7 @@
   3. **噪声参数从照片实测**，在 `komo-raw` 解包、线性化之后量，不用 DNG 的 NoiseProfile 标签，不按 ISO 设门槛，不建机型噪声库。
   4. **没有开关，不进配方**：存档仍是第 17 版。
   5. **噪声表用 `komo-raw` 自己的去马赛克标定**。以后改了去马赛克，`noise_table_matches_demosaic` 会失败，要重新标定。
-  6. **放宽网页端预算**：D-42 补充三“6100 万像素从解码到纹理就绪 ≤ 2.5 s”改为 ≤ 2.8 s，并且算到降噪做完。实测（2026-12-22）同页再次打开 2.21–2.47 s，通过；刷新后第一次 2.83–3.01 s，超过，怎么处理待项目所有者决定。
+  6. **放宽网页端预算**：D-42 补充三“6100 万像素从解码到纹理就绪 ≤ 2.5 s”改为 ≤ 2.8 s，并且算到降噪做完。实测同页再次打开 2.21–2.47 s，通过；刷新页面后的第一次 2.83–3.01 s，超过，因为那时 WASM 刚编译、还没优化好。项目所有者 2026-12-22 看过数据后定：刷新后第一次放宽到 ≤ 3.1 s，同页再次打开仍是 ≤ 2.8 s。
 - 理由：
   - 胶片模型把输入当成场景光，传感器噪声也会进胶片曲线，再叠一层胶片颗粒。ISO 2500 时彩噪约是默认颗粒的 8–10 倍，真胶片的颗粒没有这种红绿蓝碎点。D-54 加强层间效应后，彩噪还会再重一点。
   - 干净照片加噪声的模拟里，30 组的亮度和彩色误差没有一组变大：约 ISO 2500 时，六张图平均的亮度误差（ΔL\*）2.45 → 1.82，彩色误差（a\*b\* 平面上的距离）4.17 → 2.27。
