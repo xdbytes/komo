@@ -103,6 +103,11 @@ export function AboutContent({ compact = false }: { compact?: boolean }) {
       cites: [],
       usage: t('about.data_ansi_usage'),
     },
+    {
+      name: t('about.data_interlayer_name'),
+      cites: [t('about.data_interlayer_patents'), t('about.data_interlayer_adx')],
+      usage: t('about.data_interlayer_usage'),
+    },
   ];
 
   return (

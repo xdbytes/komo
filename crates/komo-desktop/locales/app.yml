@@ -2614,6 +2614,38 @@ about:
     de: "Spektrale Bewertungen für die Densitometrie nach Status A und Status M; damit werden Dichten aus den Kennlinien der Datenblätter in Farbstoffmengen umgerechnet."
     es: "Respuestas espectrales de la densitometría Status A y Status M; se usan para convertir las densidades de las curvas características de las hojas técnicas en cantidades de colorante."
     ja: "Status A・Status M 濃度計の分光応答です。データシートの特性曲線上の濃度を色素量に換算するために使用しています。"
+  data_interlayer_name:
+    zh-CN: "彩色负片的层间效应"
+    en: "Interlayer effects in color negative film"
+    ko: "컬러 네거티브 필름의 층간 효과"
+    ru: "Межслойные эффекты цветной негативной плёнки"
+    de: "Zwischenschichteffekte im Farbnegativfilm"
+    es: "Efectos entre capas de la película negativa en color"
+    ja: "カラーネガフィルムの層間効果"
+  data_interlayer_patents:
+    zh-CN: "Fuji Photo Film US 5,085,979 A; Eastman Kodak US 6,274,299 B1, US 6,696,232 B2; Agfa-Gevaert US 4,830,954 A"
+    en: "Fuji Photo Film US 5,085,979 A; Eastman Kodak US 6,274,299 B1, US 6,696,232 B2; Agfa-Gevaert US 4,830,954 A"
+    ko: "Fuji Photo Film US 5,085,979 A; Eastman Kodak US 6,274,299 B1, US 6,696,232 B2; Agfa-Gevaert US 4,830,954 A"
+    ru: "Fuji Photo Film US 5,085,979 A; Eastman Kodak US 6,274,299 B1, US 6,696,232 B2; Agfa-Gevaert US 4,830,954 A"
+    de: "Fuji Photo Film US 5,085,979 A; Eastman Kodak US 6,274,299 B1, US 6,696,232 B2; Agfa-Gevaert US 4,830,954 A"
+    es: "Fuji Photo Film US 5,085,979 A; Eastman Kodak US 6,274,299 B1, US 6,696,232 B2; Agfa-Gevaert US 4,830,954 A"
+    ja: "Fuji Photo Film US 5,085,979 A; Eastman Kodak US 6,274,299 B1, US 6,696,232 B2; Agfa-Gevaert US 4,830,954 A"
+  data_interlayer_adx:
+    zh-CN: "Academy Color Encoding System (ACES) 1.3, ACEScsc.Academy.ADX10_to_ACES.ctl, Academy of Motion Picture Arts and Sciences"
+    en: "Academy Color Encoding System (ACES) 1.3, ACEScsc.Academy.ADX10_to_ACES.ctl, Academy of Motion Picture Arts and Sciences"
+    ko: "Academy Color Encoding System (ACES) 1.3, ACEScsc.Academy.ADX10_to_ACES.ctl, Academy of Motion Picture Arts and Sciences"
+    ru: "Academy Color Encoding System (ACES) 1.3, ACEScsc.Academy.ADX10_to_ACES.ctl, Academy of Motion Picture Arts and Sciences"
+    de: "Academy Color Encoding System (ACES) 1.3, ACEScsc.Academy.ADX10_to_ACES.ctl, Academy of Motion Picture Arts and Sciences"
+    es: "Academy Color Encoding System (ACES) 1.3, ACEScsc.Academy.ADX10_to_ACES.ctl, Academy of Motion Picture Arts and Sciences"
+    ja: "Academy Color Encoding System (ACES) 1.3, ACEScsc.Academy.ADX10_to_ACES.ctl, Academy of Motion Picture Arts and Sciences"
+  data_interlayer_usage:
+    zh-CN: "厂商专利给出感光层之间互相抑制的强度，ACES 公布的 ADX 换算矩阵用来核对。"
+    en: "Manufacturer patents give the strength of inhibition between the light-sensitive layers; the published ACES ADX conversion matrix is used as a check."
+    ko: "제조사 특허에서 감광층 사이의 억제 강도를 얻고, 공개된 ACES ADX 변환 행렬로 검증합니다."
+    ru: "Сила взаимного подавления светочувствительных слоёв взята из патентов производителей; опубликованная матрица преобразования ACES ADX служит для проверки."
+    de: "Die Stärke der gegenseitigen Hemmung der lichtempfindlichen Schichten stammt aus Herstellerpatenten; die veröffentlichte ACES-ADX-Umrechnungsmatrix dient zur Kontrolle."
+    es: "La intensidad de la inhibición entre las capas sensibles procede de patentes de los fabricantes; la matriz de conversión ADX publicada por ACES sirve de comprobación."
+    ja: "感光層どうしの抑制の強さはメーカーの特許に基づき、ACES が公開する ADX 変換行列で確認しています。"
   sources_title:
     zh-CN: 胶片与相纸数据出处（共 %{count} 款）
     en: Film & Paper Datasheet Sources (%{count} stocks)

@@ -160,7 +160,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
         };
 
         // 引擎所用公开数据与标准的出处：名称、引用（可多条）、用途。与 Web 端 `AboutContent.tsx` 一一对应。
-        let data_sources: [(SharedString, Vec<SharedString>, SharedString); 2] = [
+        let data_sources: [(SharedString, Vec<SharedString>, SharedString); 3] = [
             (
                 t!("about.data_cie_name").into(),
                 vec![
@@ -174,6 +174,14 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                 t!("about.data_ansi_name").into(),
                 Vec::new(),
                 t!("about.data_ansi_usage").into(),
+            ),
+            (
+                t!("about.data_interlayer_name").into(),
+                vec![
+                    t!("about.data_interlayer_patents").into(),
+                    t!("about.data_interlayer_adx").into(),
+                ],
+                t!("about.data_interlayer_usage").into(),
             ),
         ];
         let data_section = v_flex()
