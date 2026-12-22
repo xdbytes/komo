@@ -39,7 +39,7 @@
 | 真实 `rAF` 连续拖动（60 Hz 屏） | Chrome / Safari / Firefox（120 帧） | `60.0–60.5 fps`（0 积压） | 60 Hz 硬底线 |
 | 45 MP 分块出图（`tile=1024` 含读回） | Chrome / Firefox / Safari | `323–376 / 335–447 / 582–617 ms` | **≤ 2000 ms** |
 | 6 MP RAW 分带解码到纹理就绪（2026-12-02 门槛下调后） | Chrome（5 带 Worker，Nikon D70s NEF） | `325–364 ms`（原单 Worker `658 ms`） | 不出解码提示（< 800 ms） |
-| 61 MP RAW 多 Worker 分带解码到纹理就绪 | Chrome（6 带 Worker，Sony A7CR ARW） | **`2.06–2.43 s`**（原单 Worker ~6.0 s） | **≤ 2.8 s**，算到降噪做完（D-55，2026-12-22 由 2.5 s 放宽；左边是加降噪之前的数，加了以后还没测。Safari/Firefox 待 W5） |
+| 61 MP RAW 多 Worker 分带解码到纹理就绪 | Chrome（6 带 Worker，Sony A7CR ARW） | 同页再次打开 **`2.21–2.47 s`**，刷新后第一次 **`2.83–3.01 s`**（[含降噪](2026-12-22-raw-denoise-macos.md)；加降噪之前 `2.06–2.43 s`，原单 Worker ~6.0 s） | **≤ 2.8 s**，算到降噪做完（D-55，2026-12-22 由 2.5 s 放宽）：同页再次打开通过，**刷新后第一次超过，待项目所有者决定**。Safari/Firefox 待 W5 |
 | 12 MP 手机 DNG 分带解码（空 OpcodeList3 / 暗角校正，2026-12-04） | Chrome（6 带 Worker） | `354–808 ms`（原单 Worker `985–2202 ms`） | 多数不出解码提示 |
 | 切卷冷建查找表（单线程 WASM，最慢一项：冷负片直选底片直扫） | node（V8）/ Chrome Render Worker | `183 ms` / `191 ms`（含出帧）；进程里第一次建表另加约 `18 ms`（D-54，[实测](2026-12-22-color-chain-macos.md)） | ≤ 250 ms（D-40 切卷预算） |
 | 胶片工坊 36 张缩略图冷建出齐（无持久化缓存） | Chrome Render Worker | `1.29 s`（逐张让路主图） | 后台，不占交互预算 |
@@ -77,7 +77,7 @@
 | 2026-12-20 | [2026-12-20-grain-refactor-v2-macos.md](2026-12-20-grain-refactor-v2-macos.md) | 成片域双尺度结构颗粒重构（v2 / D-50） | `16×16` 工作组 + 按入口隔离 `var<workgroup>`（零平台分叉、默认清零）令单 pass 颗粒快 24%–49%；Portra 400 / Tri-X 400 全部交互拖动 p50 `4.09–5.41 ms`、p95 `5.58–7.92 ms`；45 MP `tile=1024` `339.0 / 289.8 ms`（`tile=2048` `295.6 / 257.4 ms`） |
 | 2026-12-21 | [2026-12-21-grain-n-macos.md](2026-12-21-grain-n-macos.md) | D-50 补充，N 标定 | 中＋中连续交互 p95 ≤ 10.90 ms，45 MP 图块 1024 出图 395.3 ms，默认桌面显示链 p95 5.13 ms |
 | 2026-12-22 | [2026-12-22-color-chain-macos.md](2026-12-22-color-chain-macos.md) | 颜色组（D-54） | 每帧、45 MP 出图和内存与 `cad50d9` 同条件对照无差别；第一次建曝光表多约 10 ms（桌面）、18 ms（WASM），每个进程一次 |
-| 2026-12-22 | [2026-12-22-raw-denoise-macos.md](2026-12-22-raw-denoise-macos.md) | RAW 降噪（D-55） | 打开 RAW 多约 `175 ms`（24 MP）/ `311 ms`（47 MP），网页 24 MP 多约 `0.12 s`，峰值内存多约 100 MB；拖动、平移、出图不变；网页 61 MP 未测 |
+| 2026-12-22 | [2026-12-22-raw-denoise-macos.md](2026-12-22-raw-denoise-macos.md) | RAW 降噪（D-55） | 打开 RAW 多约 `175 ms`（24 MP）/ `311 ms`（47 MP），网页 24 MP 多约 `0.12 s`，峰值内存多约 100 MB；拖动、平移、出图不变；网页 61 MP 同页再次打开 `2.21–2.47 s` 通过，刷新后第一次 `2.83–3.01 s` 超过 2.8 s 闸门 |
 
 ---
 
