@@ -17,11 +17,11 @@ use rawler::rawimage::{RawImage, RawImageData, RawPhotometricInterpretation};
 use rawler::rawsource::RawSource;
 
 use crate::demosaic::{CfaPattern, xtrans};
-use crate::develop::{PhotoInfo, Prepared, PreparedBayer};
+use crate::develop::{PhotoInfo, Prepared, PreparedBayer, camera_white};
 use crate::exif::{self, RawExif};
 use crate::planes::Planes;
 use crate::tags::{self, Layout, Mosaic};
-use crate::{Orientation, RawError, Unsupported, linearize};
+use crate::{Orientation, RawError, Unsupported, linearize, noise};
 
 /// 支持的 7 品牌 RAW 扩展名（小写，不含 DNG）。
 pub(crate) const SUPPORTED_VENDOR_EXTS: &[&str] = &[
@@ -355,7 +355,9 @@ pub(crate) fn convert_raw_image(
         data: data.into_iter().map(f32::from).collect(),
     };
     let linear = linearize::linearize(&raw_planes, &layout)?;
+    let white = camera_white(&camera);
     let info = PhotoInfo {
+        noise: noise::measure(&linear, pattern, &layout, white),
         camera,
         skipped: Vec::new(),
         camera_name: camera_name(&raw_image.clean_make, &raw_image.clean_model),

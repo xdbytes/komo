@@ -359,9 +359,18 @@ impl PreviewChain {
         }
     }
 
-    fn set_photo(&mut self, gpu: &GpuContext, shared: &Shared, photo: Photo, photo_id: u64) {
+    fn set_photo(&mut self, gpu: &GpuContext, shared: &Shared, mut photo: Photo, photo_id: u64) {
         let started = Instant::now();
         let texture = photo::upload(&gpu.device, &gpu.queue, &photo);
+        // 原图的 CPU 副本到这里释放，只留 GPU 上的那份。
+        photo.pixels = Vec::new();
+        // 降噪要赶在交给别处之前：测光、缩略图和导出用的都是 `uploaded` 里的这张纹理（D-55）。
+        if let Some(noise) = &photo.noise {
+            // 先等上传做完、暂存内存还掉，再分配降噪的中间纹理：4600 万像素峰值少占约 200 MB
+            gpu.queue.submit([]);
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+            gpu.raw_denoiser().denoise(handles(gpu), &texture, noise);
+        }
         let uploaded = UploadedPhoto {
             id: photo_id,
             size: photo.size,
@@ -387,7 +396,6 @@ impl PreviewChain {
             photo.size.height,
             started.elapsed().as_secs_f64() * 1e3
         );
-        // 原图的 CPU 副本到这里释放，只留 GPU 上的那份。
     }
 
     /// 按渲染调度一步一步提交，最后一步一出来就提交读回。中途放弃（松手补全的请求又有了更新的

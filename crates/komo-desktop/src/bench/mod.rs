@@ -667,6 +667,7 @@ fn synthetic_photo(viewport: (u32, u32)) -> Photo {
         color_source: ColorSource::Embedded,
         exif: ExifData::default(),
         fingerprint,
+        noise: None,
     }
 }
 

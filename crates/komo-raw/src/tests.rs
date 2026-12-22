@@ -1930,6 +1930,23 @@ fn bands_match_whole_image() {
     assert_eq!(triggered, 4 * 8 * 2);
 }
 
+/// 噪声参数在切带之前算，分带和整图是同一份（D-55）。
+#[test]
+fn bands_carry_the_same_noise() {
+    let (width, height) = (640, 512);
+    let dng = Dng::bayer(
+        width,
+        height,
+        band_test_data(width, height, [0, 1, 1, 2], false),
+    )
+    .tag(tags::AS_SHOT_NEUTRAL, srationals(&[0.5, 1.0, 0.7]));
+    let bayer = prepared(&dng);
+    let banded = bayer.develop_in_bands(&[0..200, 200..512]).unwrap();
+    let whole = prepared(&dng).develop_all().unwrap();
+    assert!(whole.noise.is_some());
+    assert_eq!(banded.noise, whole.noise);
+}
+
 /// 切带：每带至少 384 行、切点对齐 64 行、首尾相接盖满；行数不够时少切。
 #[test]
 fn plan_bands_covers_rows() {

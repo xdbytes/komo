@@ -4,6 +4,7 @@
  * komo-web-render.wasm + HtmlCanvasElement 运行，缩略图同样逐张出图、给主图让路。
  */
 
+import { RAW_DENOISER_WARM_DELAY_MS } from './types';
 import { renderWasmUrls } from './wasmUrls';
 import type {
   AspectPresetId,
@@ -167,6 +168,7 @@ export class MainThreadRenderTransport implements RenderTransport {
 
   async openEmbeddedPreview(buffer: ArrayBuffer): Promise<PhotoMeta | null> {
     const json = this.engine.open_embedded_preview(new Uint8Array(buffer));
+    setTimeout(() => this.engine?.warm_raw_denoiser(), RAW_DENOISER_WARM_DELAY_MS);
     if (!json) return null;
     this.requestRender('settled');
     return JSON.parse(json);

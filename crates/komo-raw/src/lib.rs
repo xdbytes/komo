@@ -7,6 +7,7 @@
 //! 2. OpcodeList1（DNG 规范 1.7.1 第 7 章，`opcode`）。
 //! 3. 第 5 章：线性化表、黑电平、白电平，裁到有效区（`linearize`）。
 //! 4. OpcodeList2。
+//!    到这里量出噪声参数（`noise`，规格 `docs/specs/raw-denoise.md` 第 4 节），随照片交给引擎降噪。
 //! 5. 拜耳阵列去马赛克（`demosaic`，规格 `docs/specs/demosaic.md`）；LinearRaw 不用。
 //! 6. OpcodeList3。
 //! 7. 默认裁切，量化成 16 位（`develop`）：0 是黑电平、65535 是白电平，相机原生的 RGB，没有白平衡。
@@ -30,6 +31,7 @@ mod develop;
 pub mod exif;
 mod linearize;
 mod ljpeg;
+mod noise;
 pub mod opcode;
 mod output;
 mod planes;
@@ -49,6 +51,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
 use komo_core::input_transform::{CameraColor, HighlightRecovery};
+use komo_core::raw_denoise::RawNoise;
 use rawler::decoders::plain_image_from_ifd;
 use rawler::formats::tiff::{GenericTiffReader, IFD, Value, reader::TiffReader};
 use rawler::rawimage::RawImageData;
@@ -82,6 +85,9 @@ pub struct RawPhoto {
     pub exif: RawExif,
     /// 高光恢复的参数和改动的像素数（日志用）；没有要恢复的、或色彩标签算不出相机白时是 `None`。
     pub highlights: Option<HighlightRecovery>,
+    /// 从 CFA 上量出的噪声参数：外壳上传像素之后交给引擎降噪（`komo_core::raw_denoise`）。LinearRaw、色彩标签
+    /// 算不出相机白、整幅都不能用来估计时是 `None`，不降噪。
+    pub noise: Option<RawNoise>,
 }
 
 /// 内存字节流是不是 DNG：TIFF 文件头、IFD 0 里有 DNGVersion 标签。
@@ -289,6 +295,7 @@ pub(crate) fn dng_stage_two(
         skipped,
         camera_name: tags::camera_name(root),
         exif: exif::from_dng_ifd(root),
+        noise: None,
     };
     Ok(DngStageTwo {
         image: stage2,
@@ -310,8 +317,12 @@ fn prepare_dng_with(
         layout,
         mut trim,
         orientation,
-        info,
+        mut info,
     } = dng_stage_two(source, max_dimension)?;
+    if let Mosaic::Cfa(pattern) = layout.mosaic {
+        let white = develop::camera_white(&info.camera);
+        info.noise = noise::measure(&stage2, pattern, &layout, white);
+    }
     // 去马赛克之后没有操作，或只有逐点的暗角校正（空的 OpcodeList3 也算没有）：可以分带（D-42 补充三
     // 第 4 条，2026-12-04 修订）。
     let row_local = match &layout.opcode_lists[2] {
@@ -338,7 +349,6 @@ fn prepare_dng_with(
         }
         Mosaic::Linear => stage2,
     };
-    let mut info = info;
     if let Some(list) = &layout.opcode_lists[2] {
         opcode::apply_list(&mut image, list, Stage::Three, &mut trim, &mut info.skipped)?;
     }

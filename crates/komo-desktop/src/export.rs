@@ -573,6 +573,7 @@ mod tests {
             color_source: ColorSource::AssumedSrgb,
             exif: sample_exif(),
             fingerprint: 0,
+            noise: None,
         };
 
         // 1. 分块 JPEG 8 位（Display P3），tile_size=16 → 3×2 = 6 块。
@@ -705,6 +706,7 @@ mod tests {
             color_source: ColorSource::AssumedSrgb,
             exif: sample_exif(),
             fingerprint: 0x1234_5678,
+            noise: None,
         };
 
         // 组合：裁剪 + 90° 顺时针旋转 + 水平镜像 + 水平校正 + 相纸边框

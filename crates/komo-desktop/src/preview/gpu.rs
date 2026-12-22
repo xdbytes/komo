@@ -2,15 +2,17 @@
 //!
 //! 引擎用同一个设备渲染，只交出一张纹理；读回 CPU 只发生在桌面侧。
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context as _, Result};
+use komo_core::raw_denoise::RawDenoiser;
 
 /// 预览和引擎共用的 GPU 设备与队列。
 pub struct GpuContext {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub adapter_info: wgpu::AdapterInfo,
+    raw_denoiser: OnceLock<RawDenoiser>,
 }
 
 impl GpuContext {
@@ -42,7 +44,25 @@ impl GpuContext {
             device,
             queue,
             adapter_info,
+            raw_denoiser: OnceLock::new(),
         })
+    }
+
+    /// RAW 降噪管线（D-55）。第一次用时建；正在别的线程建就等它。
+    pub fn raw_denoiser(&self) -> &RawDenoiser {
+        self.raw_denoiser
+            .get_or_init(|| RawDenoiser::new(&self.device))
+    }
+
+    /// 开始解码 RAW 时调用：另起线程把降噪管线建好。系统没有缓存时编译着色器要约 1.2 秒，和解码并行就不用多等。
+    pub fn warm_raw_denoiser(self: &Arc<Self>) {
+        if self.raw_denoiser.get().is_some() {
+            return;
+        }
+        let gpu = self.clone();
+        std::thread::spawn(move || {
+            gpu.raw_denoiser();
+        });
     }
 
     /// 原图宽高的上限：引擎把原图放进一张 2D 纹理（输入转换规格第 2 节），超过就打不开。

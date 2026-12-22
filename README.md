@@ -267,7 +267,7 @@ cargo test --workspace --all-features
 | [`crates/komo-digitize`](crates/komo-digitize) | 厂商手册 PDF 数字化提取、二/三层自动校验与胶片包打包工具 |
 | [`web/`](web) | React 19 + TypeScript + Tailwind 在线暗房与多语种静态站点 |
 | [`data/`](data) | 38 册数字化手册数据、30 款第 4 版胶片包与二/三层自动校验记录 |
-| [`docs/`](docs/README.md) | 产品需求、技术架构、7 份引擎书面规格、设计宪法与实测性能基线 |
+| [`docs/`](docs/README.md) | 产品需求、技术架构、12 份引擎书面规格、设计宪法与实测性能基线 |
 
 ---
 

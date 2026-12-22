@@ -6,6 +6,7 @@
  * - Worker 内复用单张 OffscreenCanvas 异步导出轻量 JPEG Blob，主线程零 canvas / toDataURL 开销。
  */
 
+import { RAW_DENOISER_WARM_DELAY_MS } from './types';
 import { renderWasmUrls } from './wasmUrls';
 import type {
   EditState,
@@ -121,6 +122,7 @@ interface WasmWebEngine {
   upload_raw_block: (x: number, y: number, w: number, h: number, pixels: Uint8Array) => void;
   commit_raw_photo: (recoveredPixels: number) => string;
   abort_raw_photo: () => void;
+  warm_raw_denoiser: () => void;
   get_history_snapshot_json: () => string;
   set_paper_locked: (locked: boolean) => void;
   preview_state_json: (json: string) => void;
@@ -450,6 +452,7 @@ ctx.onmessage = async (ev: MessageEvent) => {
         } else {
           replyOk(id!, null);
         }
+        setTimeout(() => engine?.warm_raw_denoiser(), RAW_DENOISER_WARM_DELAY_MS);
         break;
       }
 

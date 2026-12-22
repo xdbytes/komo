@@ -16,6 +16,7 @@ use komo_core::input_transform::{
     CameraColor, HIGHLIGHT_REACH, HighlightHistogram, HighlightMoments, HighlightPlan,
     HighlightPrelude, HighlightRecovery, recover_highlights_with_white,
 };
+use komo_core::raw_denoise::RawNoise;
 use rayon::prelude::*;
 
 use crate::demosaic::{self, CfaPattern, DEMOSAIC_HALO, xtrans};
@@ -66,6 +67,8 @@ pub struct PhotoInfo {
     pub camera_name: String,
     /// 从原文件提取的 EXIF 元数据。
     pub exif: RawExif,
+    /// 从 CFA 上量出的噪声参数，去马赛克之前就定下来，分不分带都一样；LinearRaw 没有（见 [`RawPhoto`]）。
+    pub noise: Option<RawNoise>,
 }
 
 /// 高光恢复要的相机白；色彩标签算不出来时没有（照片交给引擎时会按同样的原因打不开）。
@@ -212,6 +215,7 @@ fn photo(out: OrientedBlock, info: PhotoInfo, highlights: Option<HighlightRecove
         camera_name: info.camera_name,
         exif: info.exif,
         highlights,
+        noise: info.noise,
     }
 }
 

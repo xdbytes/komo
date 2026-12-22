@@ -343,7 +343,8 @@ mod tests {
 
     use komo_core::edit::EditState;
     use komo_core::input_transform::SourceColorSpace;
-    use komo_core::pipeline::Size;
+    use komo_core::pipeline::{Gpu, Size};
+    use komo_core::raw_denoise::{CfaKind, RawNoise};
 
     use super::{ThumbnailBatch, ThumbnailRenderer, compute_auto_exposure, fit_max_side};
     use crate::photo::{ColorSource, ExifData, Photo, PixelFormat};
@@ -400,6 +401,7 @@ mod tests {
                 color_source: ColorSource::AssumedSrgb,
                 exif: ExifData::default(),
                 fingerprint: 0,
+                noise: None,
             };
             let texture = crate::photo::upload(&gpu.device, &gpu.queue, &photo);
             UploadedPhoto {
@@ -446,6 +448,91 @@ mod tests {
         assert_eq!(received, vec![0, 1, 2]);
     }
 
+    /// 把 16 位原图纹理读回来（宽 256，行长正好对齐）。
+    fn read_codes(gpu: &GpuContext, texture: &wgpu::Texture) -> Vec<u8> {
+        let bytes_per_row = texture.width() * 8;
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(bytes_per_row * texture.height()),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: None,
+                },
+            },
+            texture.size(),
+        );
+        gpu.queue.submit([encoder.finish()]);
+        buffer.map_async(wgpu::MapMode::Read, .., |result| result.unwrap());
+        gpu.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .unwrap();
+        buffer.slice(..).get_mapped_range().unwrap().to_vec()
+    }
+
+    /// 带噪声参数的照片，别处拿到的原图纹理已经是降过噪的；没有噪声参数的（JPEG、TIFF、LinearRaw）逐位不变
+    /// （D-55）。
+    #[test]
+    fn raw_is_denoised_before_it_is_shared() {
+        let Some(gpu) = test_gpu_context() else {
+            return;
+        };
+        let library = Arc::new(crate::films::load().unwrap());
+        let (mut preview, _frames) =
+            crate::preview::renderer::PreviewRenderer::spawn(gpu.clone(), library).unwrap();
+        let size = Size::new(256, 192);
+        let pixels: Vec<u8> = (0..size.width * size.height)
+            .flat_map(|i| {
+                let hash = i.wrapping_mul(2_654_435_761) >> 20;
+                let code = |k: u32| (12_000 + (hash.wrapping_mul(k) % 1500)) as u16;
+                [code(1), code(3), code(7), u16::MAX]
+            })
+            .flat_map(u16::to_ne_bytes)
+            .collect();
+        let photo = |noise| Photo {
+            path: "noisy.dng".into(),
+            size,
+            pixels: pixels.clone(),
+            pixel_format: PixelFormat::Rgba16,
+            is_8bit: false,
+            color_space: SourceColorSpace::srgb(),
+            color_source: ColorSource::Camera,
+            exif: ExifData::default(),
+            fingerprint: 0,
+            noise,
+        };
+        let waiter = preview.uploaded_waiter();
+        let mut open = |id, noise| {
+            preview.open(photo(noise), id, None);
+            read_codes(&gpu, &waiter.wait(id).expect("照片应上传成功").texture)
+        };
+        assert!(open(1, None) == pixels, "没有噪声参数的照片被改动了");
+
+        let noise = RawNoise {
+            a: 1e-3,
+            b: 3e-6,
+            camera_white: [0.5, 1.0, 0.7],
+            cfa: CfaKind::Bayer,
+        };
+        let expected = crate::photo::upload(&gpu.device, &gpu.queue, &photo(None));
+        let handles = Gpu {
+            device: &gpu.device,
+            queue: &gpu.queue,
+        };
+        gpu.raw_denoiser().denoise(handles, &expected, &noise);
+        let expected = read_codes(&gpu, &expected);
+        assert!(expected != pixels);
+        assert!(open(2, Some(noise)) == expected, "共用的原图没有降噪");
+    }
+
     /// 回归测试：主预览渲染线程、批量缩略图线程与自动测光共享同一 `wgpu::Device` 并发提交与读回时，
     /// 不得出现 `map_async` 回调被并发线程抽走后跳过 `unmap()` 导致槽位永久卡死（黑屏或退回适应视口
     /// 失败停在 100% 局部帧）。
@@ -478,6 +565,7 @@ mod tests {
             color_source: ColorSource::AssumedSrgb,
             exif: ExifData::default(),
             fingerprint: 7,
+            noise: None,
         };
         let waiter = preview.uploaded_waiter();
         preview.open(photo, 1, None);

@@ -24,6 +24,7 @@ use komo_core::film::{self, FilmLibrary, FilmStock, StockGallery};
 use komo_core::histogram::{GpuHistogram, HISTOGRAM_BUFFER_SIZE, HistogramRaw};
 use komo_core::input_transform::{InputTransform, SourceColorSpace};
 use komo_core::pipeline::{Gpu, RenderGeometry, RenderParams, Size, Stage};
+use komo_core::raw_denoise::{IMAGE_USAGES, RawDenoiser};
 use komo_core::schedule::{Phase, RenderRegion, RenderRequest, RequestClock, Scheduler};
 use komo_photo::{ColorSource, ExifData, ExportFormat, PixelFormat, embedded, exif as photo_exif};
 use wasm_bindgen::prelude::*;
@@ -717,6 +718,8 @@ pub struct WebEngine {
     thumb_target_size: Size,
     photo: Option<LoadedPhoto>,
     pending_raw: Option<PendingRaw>,
+    /// RAW 降噪管线，第一次打开 RAW 时建（D-55）。
+    raw_denoiser: Option<RawDenoiser>,
     photo_gen: u64,
     /// 上一帧整幅渲染的结果（自由缩放 `< REGION_RENDER_THRESHOLD` 时，照片、参数与适应画布尺寸没变就直接复用，
     /// 只由 Blit 做 GPU 变换，不重跑流水线）。内容只保证到下一次调度器渲染之前，所以任何别的渲染都会清掉它。
@@ -963,6 +966,7 @@ impl WebEngine {
             thumb_target_size: Size::new(1, 1),
             photo: None,
             pending_raw: None,
+            raw_denoiser: None,
             photo_gen: 0,
             full_frame: None,
             region_frame: None,
@@ -1213,6 +1217,9 @@ impl WebEngine {
         }
         let color_space = SourceColorSpace::from_camera(&incoming.camera)
             .map_err(|e| JsValue::from_str(&format!("相机色彩换算失败：{e}")))?;
+        if incoming.noise.is_some() {
+            self.warm_raw_denoiser();
+        }
         let texture =
             create_rgba16_texture(&self.device, Size::new(incoming.width, incoming.height));
         self.pending_raw = Some(PendingRaw {
@@ -1304,6 +1311,15 @@ impl WebEngine {
             )));
         }
         let incoming = pending.meta;
+        // 各带都写进去了，装入之前降噪：预览、测光、缩略图和导出都用这张纹理（D-55）
+        if let Some(noise) = &incoming.noise {
+            let denoiser = self.raw_denoiser.as_ref().expect("begin_raw_photo 建好的");
+            let gpu = Gpu {
+                device: &self.device,
+                queue: &self.queue,
+            };
+            denoiser.denoise(gpu, &pending.texture, noise);
+        }
         let color_source = if incoming.white_balance_assumed {
             ColorSource::CameraAssumedD65
         } else {
@@ -1353,6 +1369,14 @@ impl WebEngine {
 
         serde_json::to_string(&meta)
             .map_err(|e| JsValue::from_str(&format!("序列化 RAW 元数据失败：{e}")))
+    }
+
+    /// 建好 RAW 降噪管线（D-55）。前端在内嵌预览上屏之后就调用，和 RAW 解码同时进行：浏览器没有缓存时编译
+    /// 着色器要占住 GPU 约 0.9 秒。已经建好就什么也不做。
+    pub fn warm_raw_denoiser(&mut self) {
+        if self.raw_denoiser.is_none() {
+            self.raw_denoiser = Some(RawDenoiser::new(&self.device));
+        }
     }
 
     /// 丢掉没提交的分块 RAW（切图、出错回退时）。
@@ -2810,9 +2834,7 @@ fn create_rgba16_texture(device: &wgpu::Device, size: Size) -> wgpu::Texture {
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: PixelFormat::Rgba16.texture_format(),
-        usage: wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::COPY_SRC,
+        usage: IMAGE_USAGES | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     })
 }

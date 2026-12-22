@@ -17,6 +17,7 @@ use komo_core::border;
 use komo_core::date_stamp::CaptureDateTime;
 use komo_core::input_transform::{CameraColorError, IccError, SourceColorSpace};
 use komo_core::pipeline::Size;
+use komo_core::raw_denoise::RawNoise;
 use komo_photo::{DecodedPhoto, PhotoError};
 use komo_raw::{RawError, RawExif, RawExifGps, Unsupported as RawUnsupported};
 use rust_i18n::t;
@@ -43,6 +44,8 @@ pub struct Photo {
     pub exif: ExifData,
     /// 基于原图尺寸与像素均匀抽样算出的跨端确定性 32 位指纹（用于胶片边框帧号与毛边全自动生成）。
     pub fingerprint: u32,
+    /// RAW 的噪声参数：上传之后按它降噪（IN-01、D-55）。JPEG、TIFF、LinearRaw 等没有，不处理。
+    pub noise: Option<RawNoise>,
 }
 
 fn sniff_header(path: &Path) -> io::Result<([u8; 64], usize)> {
@@ -107,6 +110,7 @@ impl Photo {
             color_source: decoded.color_source,
             exif: decoded.exif,
             fingerprint,
+            noise: None,
         }
     }
 
@@ -129,12 +133,16 @@ impl Photo {
             ColorSource::Camera
         };
         log::info!(
-            "RAW {}：{}，{}×{}，跳过 {} 个可选的 OpcodeList 操作",
+            "RAW {}：{}，{}×{}，跳过 {} 个可选的 OpcodeList 操作，噪声参数 {}",
             path.display(),
             raw.camera_name,
             raw.width,
             raw.height,
-            raw.skipped.len()
+            raw.skipped.len(),
+            raw.noise.map_or("没有（不降噪）".into(), |noise| format!(
+                "a = {:.2e}，b = {:.2e}",
+                noise.a, noise.b
+            ))
         );
         let size = Size::new(raw.width, raw.height);
         let fingerprint = border::photo_fingerprint_u8(size, &raw.pixels);
@@ -148,6 +156,7 @@ impl Photo {
             color_source,
             exif: exif_from_raw(raw.exif),
             fingerprint,
+            noise: raw.noise,
         })
     }
 }

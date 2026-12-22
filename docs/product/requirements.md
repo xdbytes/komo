@@ -44,7 +44,7 @@ Komo 是光谱胶片模拟软件。它按胶片和相纸的光谱特性，模拟
 
 | 编号 | 需求 | 验收 |
 |---|---|---|
-| IN-01 | 打开 DNG 和主流相机的 RAW | DNG（2×2 拜耳阵列、6×6 富士 X-Trans 阵列和线性 `LinearRaw` 都要，包括手机拍的 DNG），加上 `rawler` 支持的 7 个主流品牌格式：**佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW，含 A7M5 ARW 6.0）、富士（RAF，含 X-Trans 与拜耳 GFX/X-A）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）**（D-20 补充三、D-36）。富士老款 SuperCCD 45° 旋转阵列、机内缩小的非拜耳 RAW（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW）及未支持的新压缩子格式（如尼康 HE/HE*）暂不支持并提示用 Adobe DNG Converter 转线性 DNG，需要时按需排期（第 9 节）。`rawler`（LGPL-2.1）只进开源桌面与开源 Web 共用的 `komo-raw`（D-20 / D-42）；去马赛克按论文自研（2×2 拜耳方向 LMMSE + 6×6 X-Trans 四方向归一化梯度融合 + 绿引导残差插值，`docs/specs/demosaic.md` v2），高光按未饱和通道物理恢复（D-24 补充二） |
+| IN-01 | 打开 DNG 和主流相机的 RAW | DNG（2×2 拜耳阵列、6×6 富士 X-Trans 阵列和线性 `LinearRaw` 都要，包括手机拍的 DNG），加上 `rawler` 支持的 7 个主流品牌格式：**佳能（CR2/CR3）、尼康（NEF/NRW）、索尼（ARW，含 A7M5 ARW 6.0）、富士（RAF，含 X-Trans 与拜耳 GFX/X-A）、松下（RW2）、奥林巴斯/OM System（ORF/ORI）、宾得（PEF）**（D-20 补充三、D-36）。富士老款 SuperCCD 45° 旋转阵列、机内缩小的非拜耳 RAW（佳能 sRAW/mRAW、尼康 sNEF、索尼小尺寸 RAW）及未支持的新压缩子格式（如尼康 HE/HE*）暂不支持并提示用 Adobe DNG Converter 转线性 DNG，需要时按需排期（第 9 节）。`rawler`（LGPL-2.1）只进开源桌面与开源 Web 共用的 `komo-raw`（D-20 / D-42）；去马赛克按论文自研（2×2 拜耳方向 LMMSE + 6×6 X-Trans 四方向归一化梯度融合 + 绿引导残差插值，`docs/specs/demosaic.md` v2），高光按未饱和通道物理恢复（D-24 补充二）；拜耳和 X-Trans 的 RAW 打开时自动降噪一次，彩噪全去、亮度噪声去一半，没有开关（D-55，`docs/specs/raw-denoise.md`） |
 | IN-02 | 打开 16 位 TIFF | 16 位精度一直保留到引擎输入 |
 | IN-03 | 打开 JPEG、PNG、8 位 TIFF 等 8 位图片 | 能打开（8 位原生 `rgba8uint` + 256 项线性化表）；界面提示 8 位图片宽容度有限、模拟效果不如 RAW。HEIC 暂不支持，按需排期（第 9 节） |
 
@@ -126,7 +126,7 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 | QA-01 | 每个引擎环节的 GPU 结果与 f64 参考实现的误差在对应 `docs/specs/` 阈值以内 |
 | QA-02 | 整条胶片流水线输出（显示编码前）与 f64 参考按工作空间原色 sRGB 传递函数编成 10 位后最大差 ≤ 1 个码值；查找表算模型的一部分，离散误差另设阈值（D-22） |
 | QA-03 | 三个平台、各个 GPU 后端（Metal / DX12 WARP / Vulkan lavapipe / WebGPU）都满足 QA-01 与 QA-02 |
-| QA-04 | 金样图（当前 32 个文件）只在有意改变输出时运行 `cargo update-golden` 更新，并在提交说明写明原因 |
+| QA-04 | 金样图（当前 33 个文件）只在有意改变输出时运行 `cargo update-golden` 更新，并在提交说明写明原因 |
 
 ## 8. 胶片数据和许可
 

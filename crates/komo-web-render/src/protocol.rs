@@ -16,6 +16,7 @@ use komo_core::film::{DirectScanProfile, FilmLibrary, StockKind};
 use komo_core::histogram::HistogramData;
 use komo_core::input_transform::CameraColor;
 use komo_core::pipeline::Size;
+use komo_core::raw_denoise::RawNoise;
 use komo_photo::{ColorSource, ExifData, PixelFormat};
 use serde::{Deserialize, Serialize};
 
@@ -145,6 +146,8 @@ pub struct IncomingRawMeta {
     pub recovery_white_ev: f64,
     pub camera: CameraColor,
     pub exif: ExifData,
+    /// 噪声参数；没有（LinearRaw 等）就不降噪。
+    pub noise: Option<RawNoise>,
 }
 
 /// 打开照片后返回给前端的元信息。

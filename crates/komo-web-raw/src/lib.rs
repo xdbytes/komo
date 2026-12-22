@@ -17,6 +17,7 @@
 //! 各带拼起来和单 Worker 整图解码逐位相同（`komo-raw` 的测试守着）。
 
 use komo_core::input_transform::{CameraColor, HighlightPrelude, SourceColorSpace};
+use komo_core::raw_denoise::RawNoise;
 use komo_raw::{DevelopedBand, PhotoInfo, Prepared, PreparedBayer, RawExif, RawPhoto};
 use serde::Serialize;
 
@@ -34,6 +35,8 @@ pub struct RawDecodeMeta {
     pub recovery_white_ev: f64,
     pub camera: CameraColor,
     pub exif: RawExif,
+    /// 噪声参数（a、b、相机白、CFA 类型）；`Render Worker` 收齐像素后按它降噪，没有就不降噪。
+    pub noise: Option<RawNoise>,
 }
 
 impl RawDecodeMeta {
@@ -48,6 +51,7 @@ impl RawDecodeMeta {
             recovery_white_ev: 0.0,
             camera: info.camera.clone(),
             exif: info.exif.clone(),
+            noise: info.noise,
         }
     }
 
@@ -78,6 +82,7 @@ impl DecodedRawPayload {
             skipped: raw.skipped,
             camera_name: raw.camera_name,
             exif: raw.exif,
+            noise: raw.noise,
         };
         let mut meta = RawDecodeMeta::new(&info, raw.width, raw.height);
         if let Some(r) = &raw.highlights {

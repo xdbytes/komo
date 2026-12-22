@@ -1972,9 +1972,13 @@ impl Editor {
         self.opening = Some(path.clone());
         cx.notify();
         let max_dimension = self.max_photo_dimension;
+        let gpu = self.preview.read(cx).gpu();
         let decode = cx.background_executor().spawn({
             let path = path.clone();
             async move {
+                if komo_raw::is_raw_file(&path).unwrap_or(false) {
+                    gpu.warm_raw_denoiser();
+                }
                 let photo = Photo::open(&path, max_dimension)?;
                 let mut sidecar = Sidecar::for_photo(&path);
                 let loaded = sidecar.load();

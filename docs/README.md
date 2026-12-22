@@ -1,6 +1,6 @@
 # Komo 文档总索引
 
-> 最后核对：2026-12-21（`main` 基线）。本目录是 Komo 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
+> 最后核对：2026-12-22（`main` 基线）。本目录是 Komo 项目的权威文档库；**写代码或改文档前先读 [AGENTS.md](../AGENTS.md) 与本索引，明确每类信息的单一真相源（Single Source of Truth）**。
 
 ## 1. 快速导航：查什么看哪份文档
 
@@ -11,12 +11,12 @@
 | **要做什么、不做什么、需求验收线** | [product/requirements.md](product/requirements.md) | 产品需求与验收基线（需求编号 `IN` / `SIM` / `UX` / `COL` / `OUT` / `PLT` / `PRV` / `WEB` / `PERF` / `QA`） |
 | **现在做到哪一步、接下来做什么** | [roadmap.md](roadmap.md) | 实现路线图：已完成里程碑总表 + 当前剩余待办（Web W5、M6 发版、移动端对接、远期按需池） |
 | **模块怎么分、数据怎么流、各端怎么对接** | [architecture.md](architecture.md) | 技术架构：7 个 Rust crate + `web/` + 移动私有仓边界 + 验证与依赖 |
-| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-50`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
+| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-55`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
 | **暗房工作台重构计划（已确认，待实施）** | [design/darkroom-workspace.md](design/darkroom-workspace.md) | UX-09 / D-47 双端四工作页、操作状态、五阶段交付与验收矩阵 |
-| **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 10 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
-| **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 24 份历史实测记录索引 |
+| **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 12 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
+| **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 全部历史实测记录索引 |
 | **桌面端怎么打包、签名与发版** | [release.md](release.md) | macOS（`.dmg` 签名/公证）与 Windows（便携 `.zip`）打包脚本与 GitHub Actions 发布指南 |
 | **历史独立审计报告** | [../audits/](../audits/) | 10 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交、引擎性能与复核补充、胶片仿真质量与复核补充，以及 [2026-12-19 当前仿真与性能复核](../audits/2026-12-19-current-film-simulation-and-performance-audit.md)） |
 | **已完结的历史专项施工方案** | [archive/plans/](archive/plans/) | M4/M5、胶片扩容、画质升级、基础调参、Web 计划与 RAW 分带设计原稿（归档备查） |
@@ -35,7 +35,7 @@
 | **胶片与印放介质库** | **29 款**胶片包（12 彩负 + 6 反转片 + 3 黑白负片 + 5 彩色反射相纸 + 1 电影正片 + 2 黑白相纸）+ **2 档**内置底片直扫 | `data/films/stocks.toml` |
 | **默认配对** | `kodak-portra-400` → `kodak-portra-endura`（彩负按品类智能匹配推荐介质） | `crates/komo-core/src/film/library.rs`、D-54 |
 | **数字化手册与校验** | `data/datasheets/` **41 目录**（37 手册 + 4 WRATTEN 2 滤镜）；二层 `checks.toml` **151/151**；三层 `chain.toml` **285/285** | `data/datasheets/checks.toml`、`data/validation/chain.toml` |
-| **金样图** | **32 个文件**（2 显示编码 + 6 导出编码 + 8 输入转换 + 16 胶片链） | `crates/komo-core/testdata/golden/` |
+| **金样图** | **33 个文件**（2 显示编码 + 6 导出编码 + 8 输入转换 + 16 胶片链 + 1 RAW 降噪） | `crates/komo-core/testdata/golden/` |
 | **Web 静态预渲染页** | **231 个** 7 语路由（33 × 7，含 29 × 7 = **203 个**胶片/相纸专属 SEO 页），零第三方 CDN | `web/scripts/prerender.mjs` |
 | **性能硬底线（D-40）** | 400 万像素视口预览链路 **p95 ≤ 16 ms（60 Hz 硬底线）**，引擎 ≤ 14 ms；45 MP 全分辨率出图 **≤ 2 s**（120 Hz / ≤ 8 ms 为高刷机型加分项） | `docs/measurements/README.md`、D-40 |
 
@@ -46,6 +46,7 @@
 | 规格文档 | 当前版本 | 对应代码模块 | 覆盖内容 |
 |---|---|---|---|
 | [specs/input-transform.md](specs/input-transform.md) | **v8** | `komo-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复 |
+| [specs/raw-denoise.md](specs/raw-denoise.md) | **v1** | `komo-core::raw_denoise`、`komo-raw::noise` | 打开 RAW 时的降噪（多尺度 DCT 收缩，彩噪全去、亮度去一半，D-55）、从 CFA 实测噪声参数、用去马赛克标定噪声表 |
 | [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43/D-50/D-54 + 曲线** | `komo-core::film`、`chain` | 光谱重建（对数域张力样条，D-54）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、层间 DIR（公共图样 × 每卷强度，线性释放）、富士第 4 青感层、成片域双尺度结构颗粒（D-50，固定 135 36.0 mm）、自动测光、色温/色调、影调/Oklab 色彩与四通道色调曲线 |
 | [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v17** | `komo-core::{film::stock, edit}`、`komo-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v17 字段与迁移规则 |
 | [specs/composition.md](specs/composition.md) | **v1** | `komo-core::composition` | 无损裁剪、固定/自由比例、旋转、镜像、±45° 水平校正的几何映射、线性 Rec.2020 整数直通与 Lanczos-3 重采样、裁剪预览与分块契约（移动端接入见 [specs/composition-integration.md](specs/composition-integration.md)） |

@@ -473,3 +473,9 @@ export interface RenderTransport {
   onDeviceLost(cb: (ev: DeviceLostEvent) => void): () => void;
   dispose(): void;
 }
+
+/**
+ * 内嵌预览交出去之后，过这么久再编译 RAW 降噪的着色器（D-55）：浏览器第一次编译要占住 GPU 约 0.9 s，
+ * 先让预览上屏；RAW 还在解码，不用多等。
+ */
+export const RAW_DENOISER_WARM_DELAY_MS = 100;

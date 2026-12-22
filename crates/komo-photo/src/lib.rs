@@ -23,6 +23,7 @@ use std::io;
 
 use komo_core::input_transform::{self, IccError, SourceColorSpace};
 use komo_core::pipeline::Size;
+use komo_core::raw_denoise;
 use serde::{Deserialize, Serialize};
 
 pub use exif::{ExifData, ExifGps};
@@ -168,6 +169,14 @@ pub fn upload_pixels_in_chunks(
         width as usize * height as usize * bpp,
         "像素字节数和尺寸不符"
     );
+    // COPY_SRC 是给测试读回检查用的，不影响性能。
+    let mut usage = wgpu::TextureUsages::TEXTURE_BINDING
+        | wgpu::TextureUsages::COPY_DST
+        | wgpu::TextureUsages::COPY_SRC;
+    if pixel_format == PixelFormat::Rgba16 {
+        // RAW 上传之后在这张纹理上原地降噪
+        usage |= raw_denoise::IMAGE_USAGES;
+    }
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("photo"),
         size: wgpu::Extent3d {
@@ -179,10 +188,7 @@ pub fn upload_pixels_in_chunks(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: pixel_format.texture_format(),
-        // COPY_SRC 是给测试读回检查用的，不影响性能。
-        usage: wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::COPY_SRC,
+        usage,
         view_formats: &[],
     });
 

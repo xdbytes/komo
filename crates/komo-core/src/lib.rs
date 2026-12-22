@@ -17,6 +17,7 @@
 //! - [`input_transform`]：输入转换，流水线的第一个环节。把外壳交来的 16 位码值线性化、缩小到
 //!   渲染尺寸、转到引擎的工作空间（线性 Rec.2020，D65）；ICC 配置的解析、DNG 相机色彩的换算
 //!   也在这里。
+//! - [`raw_denoise`]：RAW 降噪。打开 RAW 时对整幅原图做一次，不是流水线的环节（D-55）。
 //! - [`cie`]：CIE 的标准数表（1931 2° 色匹配函数，D65、D55），照决定记录 D-25 署名使用。
 //! - [`densitometry`]：密度计的标准光谱响应 Status A、M（ANSI IT2.18-1996，D-26）。
 //! - [`film`]：胶片环节，负片曝光（含光谱重建）→ 负片冲洗 → 印放 → 相纸冲洗 → 扫描（D-21）；
@@ -39,6 +40,7 @@ pub mod film;
 pub mod histogram;
 pub mod input_transform;
 pub mod pipeline;
+pub mod raw_denoise;
 pub mod schedule;
 mod worker;
 
