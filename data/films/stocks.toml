@@ -4,16 +4,20 @@
 # 重新生成胶片包等于改输出，金样图跟着重新生成，提交说明写明原因（QA-04）。
 
 # ---------------------------------------------------------------------------
-# 洁净室可审计分档不对称 DIR 先验依据（修订 D-35，规格第 24.2 节）：
-#   依据 Hunt §15.5（乳剂纵深顺序蓝顶/绿中/[富士 CL]/红底：近邻耦合强于隔层、红行受抑克制护
-#   肤色、红→绿提纯暖色、绿→蓝净化草木绿）、Giorgianni & Madden 第 5–6 章及各官方手册产品
-#   定位建立四档先验矩阵；对角自抑制项一律写 0 并由 `komo-digitize pack` 按手册 1D MTF
-#   独立拟合。DIR 释放量取归一化显影度 r = a（2026-12-05 撤回 Hill 非线性释放 dir_kappa、
-#   dir_gamma 及捐助层 kappa：手册没有出处，D-35 补充）。
+# 彩色负片的层间效应（胶片模型规格第 24.2 节，D-54）：
+#   全部彩负共用一个图样 T[j][k]（k 层每多生成一份染料，j 层少生成几份），定义在引擎的
+#   `komo_core::film::INTERLAYER`，依据是富士 US5085979A 的典型值和 ACES 公布的 ADX 换算。
+#   这里每卷只写强度 `interlayer = q`，`komo-digitize pack` 把 q·T 换成抑制矩阵，再连同散射半径、
+#   对角自抑制项一起拟合手册 MTF。三档强度是先验，按产品定位定，没有手册给出各卷的数：
+#     0.75 人像卷（Portra 160 / 400、Pro 400H）；1.0 日常卷、Pro 160C、500T、Reala 500D；
+#     1.25 鲜艳卷（Ektar 100、Eterna Vivid 160）。
+#   有第 4 青感层的富士卷写 `donor = { weights = [0.6, 0, 0] }`：红感层来自绿感层的那一项，60% 由
+#   第 4 层承担。
+# 反转片仍写 `dir_interlayer`（手定的分档先验，D-35、D-39），对角写 0，由 pack 按手册 MTF 拟合。
 #
 # 片基反射光晕按片基背面结构分 4 档（胶片模型规格第 19.2 节，D-35 2026-12-05 补充）：
-#   1. C-41 静物负片（9 卷）：片基没有防光晕层，红光穿透乳剂后在片基背面反射回红层，
-#      光晕最强 —— 250 μm、[0.035, 0.007, 0.0]（取 Portra 400 那组）；
+#   1. C-41 静物负片（9 卷）：没有碳黑背层，乳剂和片基之间是胶态银防光晕层（厂商专利的层结构，
+#      第 1 层），光晕取得最强 —— 250 μm、[0.035, 0.007, 0.0]（取 Portra 400 那组）；
 #   2. Remjet 碳黑背层（VISION3 500T、Kodachrome 64）：背面碳黑吸收，
 #      反射极弱 —— 220 μm、[0.004, 0.001, 0.0]；
 #   3. E-6 反转片的防光晕底层（AHU，Velvia、Provia、Astia、Ektachrome）：乳剂下的染料层
@@ -27,19 +31,14 @@
 id = "kodak-portra-160"
 name = "Kodak Portra 160"
 kind = "negative"
-recommended_paper = "kodak-supra-endura"
+recommended_paper = "kodak-portra-endura"
 datasheet = "kodak-portra-160-e4051"
 log_h_ref = -1.051   # E-4051 第 4 页特性曲线图上的 “Log H Ref: -1.051”（D-28）
 illuminant = "D55"   # E-4051 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 1（人像柔肤档，E-4051）：红行受抑克制防肤色过红
-dir_interlayer = [
-    [0.0, 0.12, 0.02],
-    [0.18, 0.0, 0.16],
-    [0.02, 0.18, 0.0],
-]
+interlayer = 0.75
 # E-4051 第 3 页 135 画幅 4×6 印片 Print Grain Index = 28（较 Portra 400 的 37 低 9 步）
 granularity = { template = "kodak-vision3-250d-5207", pgi = 28.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -47,20 +46,15 @@ granularity = { template = "kodak-vision3-250d-5207", pgi = 28.0, template_pgi =
 id = "kodak-portra-400"
 name = "Kodak Portra 400"
 kind = "negative"
-recommended_paper = "kodak-supra-endura"
+recommended_paper = "kodak-portra-endura"
 datasheet = "kodak-portra-400-e4050"
 log_h_ref = -1.44    # E-4050 第 4 页特性曲线图上的 “Log H Ref: -1.44”（D-28）
 illuminant = "D55"   # E-4050 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
 dyes = { split = "kodak-vision3-250d-5207" }   # 只有中灰和最小密度：按胶片模型规格第 12、24.1 节带 C-41 色罩抵消拆分（修订 D-31）
-# 空间效果（修订 D-35）：散射半径、DIR 扩散和 DIR 对角项由 E-4050 MTF 离线独立拟合；片基光晕和分档层间先验手定
+# 空间效果（D-35、D-54）：散射半径、DIR 扩散和 DIR 对角项由 E-4050 MTF 离线拟合；片基光晕手定
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 1（人像柔肤档，E-4050）：较 Portra 160 略增色纯度，红行克制、R→G 与 G→B 适中
-dir_interlayer = [
-    [0.0, 0.15, 0.03],
-    [0.22, 0.0, 0.19],
-    [0.03, 0.21, 0.0],
-]
+interlayer = 0.75
 # 颗粒度（D-35）：E-4050 只标 Print Grain Index = 37（第 3 页 135 4×6），以 VISION3 250D 的 48 μm 曲线为模板（当作 4×6 PGI 34，手定），按柯达 E-58、E-182 放大倍率表拟合的 PGI–颗粒度曲线缩放（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", pgi = 37.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -68,19 +62,14 @@ granularity = { template = "kodak-vision3-250d-5207", pgi = 37.0, template_pgi =
 id = "kodak-ektar-100"
 name = "Kodak Ektar 100"
 kind = "negative"
-recommended_paper = "kodak-endura-premier"
+recommended_paper = "kodak-supra-endura"
 datasheet = "kodak-ektar-100-e4046"
 log_h_ref = -0.84    # E-4046 第 4 页特性曲线图上的 “Log H Ref: -0.84”（D-28）
 illuminant = "D55"   # E-4046 第 4 页特性曲线、光谱感光度都写 “Exposure: Daylight”（D-28）
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 2（高饱和鲜艳档，E-4046）：强双向 R↔G 与 G↔B 互抑，突出风光红黄与纯净绿蓝
-dir_interlayer = [
-    [0.0, 0.28, 0.05],
-    [0.35, 0.0, 0.28],
-    [0.05, 0.30, 0.0],
-]
+interlayer = 1.25
 # E-4046 第 3 页 135 画幅 4×6 标 < 25（低于看得出颗粒的门槛，没有数），8×10 为 38：用 8×10 的数，按 PGI–颗粒度曲线换算
 granularity = { template = "kodak-vision3-250d-5207", pgi = 38.0, pgi_print = "8x10", template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 9.0 }
 
@@ -95,12 +84,7 @@ illuminant = "blackbody-3200" # H-1-5219t 第 1 页 “balanced for exposure wit
 # 电影片带碳黑防光晕背层（Remjet），片基反射极弱
 halation_radius_um = 220.0
 halation_weight = [0.004, 0.001, 0.0]
-# 档位 4（标准全能与电影档，H-1-5219t）：宽容度优先、均衡准确互抑
-dir_interlayer = [
-    [0.0, 0.20, 0.04],
-    [0.24, 0.0, 0.20],
-    [0.04, 0.20, 0.0],
-]
+interlayer = 1.0
 # H-1-5219t 第 4 页直接给了 48 μm 孔径 Diffuse rms Granularity Curves（Status M，pack 换成染料量的颗粒度）
 granularity = { aperture_um = 48.0, cloud_diameter_um = 14.0 }
 
@@ -108,7 +92,7 @@ granularity = { aperture_um = 48.0, cloud_diameter_um = 14.0 }
 id = "kodak-gold-200"
 name = "Kodak Gold 200"
 kind = "negative"
-recommended_paper = "kodak-endura-premier"
+recommended_paper = "kodak-supra-endura"
 datasheet = "kodak-gold-200-e7022"
 log_h_ref = -1.14    # E-7022 第 4 页特性曲线图上的 “Log H Ref: -1.14”
 illuminant = "D55"   # E-7022 第 4 页特性曲线、光谱感光度均写 “Exposure: Daylight”
@@ -116,12 +100,7 @@ dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-160-e4051" # E-7022 未附 MTF，借用同厂近感光度 C-41 负片 Portra 160
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 3（消费通用暖调档，E-7022）：偏强 R→G 暖调提纯，强化金黄与暖红色表现
-dir_interlayer = [
-    [0.0, 0.23, 0.04],
-    [0.29, 0.0, 0.20],
-    [0.04, 0.20, 0.0],
-]
+interlayer = 1.0
 # E-7022 第 3 页 135 画幅 4×6 印片 Print Grain Index = 44
 granularity = { template = "kodak-vision3-250d-5207", pgi = 44.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -129,7 +108,7 @@ granularity = { template = "kodak-vision3-250d-5207", pgi = 44.0, template_pgi =
 id = "kodak-ultramax-400"
 name = "Kodak UltraMax 400"
 kind = "negative"
-recommended_paper = "kodak-endura-premier"
+recommended_paper = "kodak-supra-endura"
 datasheet = "kodak-ultramax-400-e7023"
 log_h_ref = -1.44    # E-7023 第 4 页特性曲线图上的 “Log H Ref: -1.44”
 illuminant = "D55"   # E-7023 第 4 页特性曲线、光谱感光度均写 “Exposure: Daylight”
@@ -137,12 +116,7 @@ dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-400-e4050" # E-7023 未附 MTF，借用同厂同感光度 C-41 负片 Portra 400
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 3（消费通用暖调档，E-7023）：均衡偏明快的日常彩色提纯，G↔B 略强于 Gold 200
-dir_interlayer = [
-    [0.0, 0.21, 0.04],
-    [0.27, 0.0, 0.23],
-    [0.04, 0.24, 0.0],
-]
+interlayer = 1.0
 # E-7023 第 3 页 135 画幅 4×6 印片 Print Grain Index = 46
 granularity = { template = "kodak-vision3-250d-5207", pgi = 46.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
 
@@ -150,20 +124,15 @@ granularity = { template = "kodak-vision3-250d-5207", pgi = 46.0, template_pgi =
 id = "fujicolor-pro-160c"
 name = "Fujicolor Pro 160C"
 kind = "negative"
-recommended_paper = "kodak-endura-premier"
+recommended_paper = "fujicolor-ever-beauty-type-ii"
 datasheet = "fujicolor-pro-160c-af3175e"
 log_h_ref = -1.13    # 手册没印 Log H Ref：照 Pro 160S 的做法取绿层感光度点 −2.126 以上 +1.00 lg（直线段中心）
 illuminant = "D55"   # AF3-175E 第 8 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 2（高饱和鲜艳档，AF3-175E）：高反差 4 层专业卷，显著强于 Pro 160S + 第 4 青感捐助层定向抑红
-dir_interlayer = [
-    [0.0, 0.18, 0.04],
-    [0.25, 0.0, 0.24],
-    [0.04, 0.26, 0.0],
-]
-donor = { weights = [0.24, 0.0, 0.0] }
+interlayer = 1.0
+donor = { weights = [0.6, 0.0, 0.0] }
 # AF3-175E 第 7 页标明 Diffuse RMS Granularity Value = 3（48 μm 孔径，D-min 以上 1.0，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 3.0, aperture_um = 48.0, cloud_diameter_um = 10.0 }
 
@@ -171,20 +140,15 @@ granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 3.0, aperture_u
 id = "fujicolor-pro-400h"
 name = "Fujicolor Pro 400H"
 kind = "negative"
-recommended_paper = "kodak-supra-endura"
+recommended_paper = "fujicolor-ever-beauty-type-ii"
 datasheet = "fujicolor-pro-400h-af3207u"
 log_h_ref = -1.05    # AF3-207U 相对曝光坐标下绿层感光度点 −2.045 以上约 +1.00 lg（直线段中心）
 illuminant = "D55"   # AF3-207U 第 30 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 1（人像柔肤档，AF3-207U）：富士 4 层乳剂专业人像卷，清透绿青过渡 + 第 4 青感捐助层定向抑红
-dir_interlayer = [
-    [0.0, 0.12, 0.03],
-    [0.17, 0.0, 0.22],
-    [0.03, 0.24, 0.0],
-]
-donor = { weights = [0.25, 0.0, 0.0] }
+interlayer = 0.75
+donor = { weights = [0.6, 0.0, 0.0] }
 # AF3-207U 第 30 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -192,20 +156,15 @@ granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_u
 id = "fujicolor-superia-xtra-400"
 name = "Fujicolor Superia X-TRA 400"
 kind = "negative"
-recommended_paper = "kodak-endura-premier"
+recommended_paper = "fujicolor-ever-beauty-type-ii"
 datasheet = "fujicolor-superia-xtra-400-af3207u"
 log_h_ref = -1.55    # 绿层感光度点 −2.613 以上约 +1.06 lg（ISO 400 中灰直线段中心）
 illuminant = "D55"   # AF3-207U 第 33 页 “Exposure: Daylight, 1/125 sec.”
 dyes = { split = "kodak-vision3-250d-5207" }
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 3（富士日常档，AF3-207U）：偏强 G↔B 清脆绿蓝 + 较强第 4 青感捐助层（B_R = 0.30），应对混合光偏绿
-dir_interlayer = [
-    [0.0, 0.19, 0.04],
-    [0.23, 0.0, 0.27],
-    [0.04, 0.29, 0.0],
-]
-donor = { weights = [0.30, 0.0, 0.0] }
+interlayer = 1.0
+donor = { weights = [0.6, 0.0, 0.0] }
 # AF3-207U 第 33 页标明 Diffuse RMS Granularity Value = 4（48 μm 孔径，净密度 1.0 处，没写滤镜）；按视觉密度理解是推断（D-35 补充）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
 
@@ -213,7 +172,7 @@ granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_u
 id = "kodak-pro-image-100"
 name = "Kodak Pro Image 100"
 kind = "negative"
-recommended_paper = "kodak-endura-premier"
+recommended_paper = "kodak-supra-endura"
 datasheet = "kodak-pro-image-100-e4l"
 log_h_ref = -0.84    # E-4L 没印 Log H Ref：按柯达同系列 lg 感光度 + Log H Ref = 1.16（Portra、Ektar、Gold、UltraMax 印的都是 1.15–1.16），EI 100 取 −0.84（同 Ektar 100 印的数）
 illuminant = "D55"   # E-4L 第 3 页特性曲线写 “Exposure: Daylight”
@@ -221,12 +180,7 @@ dyes = { split = "kodak-vision3-250d-5207" }
 mtf_template = "kodak-portra-160-e4051" # E-4L 未附 MTF：照 Gold 200 的先例借同厂 C-41 负片 Portra 160（D-39 补充、专项方案 2.4.7）
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
-# 档位 3（消费通用暖调档，E-4L）：婚礼与日常人像兼顾，介于 Portra 与 Gold 之间的适中暖调
-dir_interlayer = [
-    [0.0, 0.20, 0.04],
-    [0.26, 0.0, 0.21],
-    [0.04, 0.22, 0.0],
-]
+interlayer = 1.0
 # E-4L 第 4 页 135 画幅 4×6 印片 Print Grain Index = 43（8×10 为 65）
 granularity = { template = "kodak-vision3-250d-5207", pgi = 43.0, template_pgi = 34.0, aperture_um = 48.0, cloud_diameter_um = 12.0 }
 
@@ -280,13 +234,8 @@ dyes = { split = "kodak-vision3-250d-5207" }
 # 电影片带碳黑防光晕背层（Remjet），片基反射极弱（同 VISION3）
 halation_radius_um = 220.0
 halation_weight = [0.004, 0.001, 0.0]
-# 档位 1/4（富士 4 层电影负片，KB-111E）：柔调宽容 + 清透绿青过渡 + 第 4 青感捐助层定向抑红
-dir_interlayer = [
-    [0.0, 0.14, 0.03],
-    [0.19, 0.0, 0.22],
-    [0.03, 0.23, 0.0],
-]
-donor = { weights = [0.25, 0.0, 0.0] }
+interlayer = 1.0
+donor = { weights = [0.6, 0.0, 0.0] }
 # KB-111E 第 3 页标明 RMS granularity = 4.0（48 μm 孔径，visual diffuse density 1.0 above minimum density）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 4.0, aperture_um = 48.0, cloud_diameter_um = 13.0 }
 
@@ -302,12 +251,7 @@ dyes = { split = "kodak-vision3-250d-5207" }
 # 电影片带碳黑防光晕背层（Remjet），片基反射极弱（同 VISION3）
 halation_radius_um = 220.0
 halation_weight = [0.004, 0.001, 0.0]
-# 档位 2（高饱和鲜艳电影档，KB-0701E）：较强双向 R↔G 与 G↔B 互抑，突出高饱和明锐电影色彩
-dir_interlayer = [
-    [0.0, 0.25, 0.04],
-    [0.31, 0.0, 0.26],
-    [0.04, 0.28, 0.0],
-]
+interlayer = 1.25
 note = "第 4 青感层核验：KB-0701E 第 1 页光谱感光度图仅含蓝、绿、红三条实线，Fujifilm Eterna Vivid 160 为传统三层乳剂，不启用第 4 青感捐助层。"
 # KB-0701E 第 1 页标明 RMS granularity = 3.5（48 μm 孔径，visual diffuse density 1.0 above minimum density）
 granularity = { template = "kodak-vision3-250d-5207", rms_at_1 = 3.5, aperture_um = 48.0, cloud_diameter_um = 10.5 }

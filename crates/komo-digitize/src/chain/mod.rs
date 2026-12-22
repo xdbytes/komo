@@ -54,30 +54,31 @@ use komo_core::pipeline::Size;
 
 use color::{delta_e00, lab};
 
-/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。覆盖全部 12 款负片（按修订 D-34
-/// 智能匹配推荐默认介质：人像/柔调 3 款配 Supra Endura、通用/高饱和 6 款配 Endura Premier、
-/// 电影 3 款配 VISION 2383）以及其余 4 款物理相纸（配代表负片 Portra 400）。
+/// 要查的胶片和印放介质组合（负片编号, 相纸/电影正片编号）。先是全部 12 款负片各配自己的推荐介质（D-54：
+/// 胶片包的 `recommended_paper`，测试核对），再是其余 3 款相纸配代表负片 Portra 400。
 pub const PAIRS: &[(&str, &str)] = &[
-    // 人像 / 柔调静物负片 → Supra Endura（修订 D-34）
-    ("kodak-portra-400", "kodak-supra-endura"),
-    ("kodak-portra-160", "kodak-supra-endura"),
-    ("fujicolor-pro-400h", "kodak-supra-endura"),
-    // 通用 / 消费 / 高饱和静物负片 → Endura Premier（修订 D-34）
-    ("kodak-ektar-100", "kodak-endura-premier"),
-    ("kodak-gold-200", "kodak-endura-premier"),
-    ("kodak-ultramax-400", "kodak-endura-premier"),
-    ("kodak-pro-image-100", "kodak-endura-premier"),
-    ("fujicolor-pro-160c", "kodak-endura-premier"),
-    ("fujicolor-superia-xtra-400", "kodak-endura-premier"),
-    // 电影负片 → VISION 2383（修订 D-34、D-52）
+    // 柯达人像卷 → Portra Endura，日常卷与鲜艳卷 → Supra Endura
+    ("kodak-portra-400", "kodak-portra-endura"),
+    ("kodak-portra-160", "kodak-portra-endura"),
+    ("kodak-ektar-100", "kodak-supra-endura"),
+    ("kodak-gold-200", "kodak-supra-endura"),
+    ("kodak-ultramax-400", "kodak-supra-endura"),
+    ("kodak-pro-image-100", "kodak-supra-endura"),
+    // 富士 C-41 → 富士相纸
+    ("fujicolor-pro-400h", "fujicolor-ever-beauty-type-ii"),
+    ("fujicolor-pro-160c", "fujicolor-ever-beauty-type-ii"),
+    (
+        "fujicolor-superia-xtra-400",
+        "fujicolor-ever-beauty-type-ii",
+    ),
+    // 电影负片 → VISION 2383
     ("kodak-vision3-500t", "kodak-vision-2383"),
     ("fujifilm-reala-500d", "kodak-vision-2383"),
     ("fujifilm-eterna-vivid-160", "kodak-vision-2383"),
-    // 其余 4 款物理相纸（配代表负片 Portra 400，确保 6 款物理印放介质全覆盖）
+    // 其余 3 款相纸配代表负片，6 款物理印放介质全覆盖
+    ("kodak-portra-400", "kodak-supra-endura"),
     ("kodak-portra-400", "kodak-endura-premier"),
-    ("kodak-portra-400", "kodak-portra-endura"),
     ("kodak-portra-400", "kodak-ultra-endura"),
-    ("kodak-portra-400", "fujicolor-ever-beauty-type-ii"),
 ];
 
 /// 彩色负片底片直扫组合（规格第 23 节，Phase 1）：覆盖 7 款主流静物负片与 1 款电影负片代表
@@ -129,12 +130,9 @@ pub struct Limits {
 
 pub const LIMITS: Limits = Limits {
     balance_de00: 0.01,
-    // 修订 D-34 后各负片按推荐介质配对（人像配 Supra Endura、通用/高饱和配 Endura Premier、电影配 2383）：
-    // 更陡相纸使同一负片特性曲线三层差按反差比例放大，跨厂富士 Pro 400H → Supra Endura 亮部 7.42；
-    // Phase 2 色罩抵消以后没有收敛：富士 Pro 三款的偏差主要来自负片手册的三层反差比（2026-12-03 审计第 4 条，
-    // 2026-12-04 定暂不改）。2026-12-16 反射相纸 Clean 启用精确黑点补偿（移除约 0.005 物理黑底抬灰）后，
-    // −1.75 档暗部 L* 由 ~13.8 落回 ~11.0，同等线性通道差经 CIELAB 低亮度斜率放大，Portra 160 / Pro 400H
-    // → Supra Endura 暗部实测 8.26 / 8.71（与底片直扫暗部护栏 9.0 一致）；亮部/中间调仍守 8.0，暗部取 9.0 防回归。
+    // 2026-12-16 反射相纸 Clean 启用精确黑点补偿以后，暗部的线性通道差经 CIELAB 低亮度的斜率放大，暗部取
+    // 9.0（和底片直扫的暗部护栏一致），中间调和亮部 8.0，都只防回归。D-54 换推荐相纸以后反射相纸实测：中间调
+    // 最大 4.99（Pro 160C → Ever-Beauty Type II），暗部最大 8.97（Ektar 100 → Supra Endura，离上限很近）。
     gray_midtones_de00: 8.0,
     gray_shadows_de00: 9.0,
     adjustable_from: -2.0,
@@ -143,22 +141,17 @@ pub const LIMITS: Limits = Limits {
 
 /// 颜色检查（[`samples`]）的阈值。
 pub struct SampleLimits {
-    /// 光谱重建（按 RGB 重建对真光谱）在负片每一层 |Δ lg H| 的平均。依据：第一轮选 JH 时的实验 2
-    /// （规格第 4.2 节，4000 个平滑的合成反射率）红层平均 0.17，D-23 照这个量级接受；真色样实测
-    /// 红层平均 0.084（CIE 224）、0.092（CIE 13.3）。印片的 ΔE00 只记录：饱和的蓝紫经过相纸的高反差
-    /// 会放大到十几（规格第 4.3 节）。
+    /// 光谱重建（按 RGB 重建对真光谱）在负片每一层 |Δ lg H| 的平均。0.17 是第一轮选重建方法时合成数据上红层的
+    /// 平均（D-23），只防回归；张力样条（D-54）在真色样上红层平均 0.063（CIE 224）、0.074（CIE 13.3），单个组合
+    /// 最大 0.127。印片的 ΔE00 只记录：饱和的蓝紫经过相纸的高反差会放大到十几（规格第 4.3 节）。
     pub reconstruction_layer_mean: f64,
     /// 算色相偏移的色样的最低彩度（色样本身的 C*ab）：彩度太低时色相没有意义。
     pub hue_min_chroma: f64,
-    /// 色相偏移的均值上限（度）：全部 13 对实测 7.8°–13.2°，取 16° 抓整体色偏或曲线截断（如截断可致 40°+）。
-    /// 2026-12-03 光谱重建加统计校正（D-45）时放到 22°，2026-12-05 D-45 撤回，回到 16°。
+    /// 色相偏移的均值上限（度）：抓整体色偏或曲线截断（如截断可致 40°+）。D-54 以后实测最大 14.03
+    /// （VISION3 500T → 2383，CIE 224）。
     pub hue_shift_mean_max: f64,
-    /// 色相偏移的单块上限（度）：取 90° 防通道接反、染料认错（110°–180°）等量级错误。现在（光谱重建不做统计
-    /// 校正）最大的是富士 Pro 400H → Supra Endura 77.05°、Pro 160S → Supra Endura 70.46°（CIE 224）。光谱重建
-    /// 校正（D-45，2026-12-05 已撤回）期间是 82.63°、78.30°，都在 CIE 224 第 59 块（L* 86.4、C* 15.9 的浅青，
-    /// 刚过统计线）：高光偏暖把它印到 C* 只剩 3.7–5.1，色相角很敏感。原来写的“Phase 2 色罩抵消与第 4 青感层后
-    /// 收紧”没有成立；根源是富士 Pro 的高光偏暖，项目所有者 2026-12-04 定暂不改（2026-12-03 胶片仿真质量审计
-    /// 第 4 条、第八节第 4 小节第 4 点）。
+    /// 色相偏移的单块上限（度）：取 90° 防通道接反、染料认错（110°–180°）等量级错误。D-54 以后实测最大 55.2
+    /// （Reala 500D → 2383，CIE 224）。
     pub hue_shift_max: f64,
 }
 
@@ -811,7 +804,6 @@ fn direct_scan_gray_balance(pair: &Pair) -> Outcome {
 
 /// 底片直扫灰阶响应（规格第 23.3 节）：−3 到 +3 档（每 1/4 档）中性偏色与黑位 L*(−3 EV)。
 fn direct_scan_gray_scale(pair: &Pair) -> Outcome {
-    const STANDARD_DARK_L_MAX: f64 = 2.5;
     let model = &pair.model;
     let dns = model.direct_neg_scan().expect("底片直扫模型");
     let params = FilmParams::default();
@@ -844,22 +836,20 @@ fn direct_scan_gray_scale(pair: &Pair) -> Outcome {
             *slot = (de, stops, p);
         }
     }
-    let dark_ok = match dns.profile {
-        DirectScanProfile::Standard => l_minus_3 <= STANDARD_DARK_L_MAX,
-        DirectScanProfile::Soft => l_minus_3 <= 8.0,
-    };
     // 静态负片直扫要求严格中性（≤ 6.0）；VISION3 电影负片手册红层斜率天然低于绿/蓝约 12%（为 2383 拷贝
-    // 设计），直扫严禁做分通道反差矫正以保留原片个性，实测 7.08 / 8.53，取 8.0 / 9.0 防回归。
-    let (mid_limit, shadow_limit) = if pair.negative.id.contains("vision3") {
-        (8.0, 9.0)
+    // 设计），直扫严禁做分通道反差矫正以保留原片个性，取 8.0 / 9.0 防回归。它在标准直扫下 −3 档的黑位
+    // 折回标准负片层间以后是 2.55，取 2.6（D-54），别的卷仍是 2.5。
+    let (mid_limit, shadow_limit, standard_dark) = if pair.negative.id.contains("vision3") {
+        (8.0, 9.0, 2.6)
     } else {
-        (6.0, 6.0)
+        (6.0, 6.0, 2.5)
     };
-    let passed = worst_mid.0 <= mid_limit && worst_shadow.0 <= shadow_limit && dark_ok;
     let dark_limit = match dns.profile {
-        DirectScanProfile::Standard => format!("L*(−3EV) ≤ {STANDARD_DARK_L_MAX}"),
-        DirectScanProfile::Soft => "L*(−3EV) ≤ 8.0".to_string(),
+        DirectScanProfile::Standard => standard_dark,
+        DirectScanProfile::Soft => 8.0,
     };
+    let passed =
+        worst_mid.0 <= mid_limit && worst_shadow.0 <= shadow_limit && l_minus_3 <= dark_limit;
     Outcome {
         check: "gray_scale",
         subject: pair.subject(),
@@ -868,7 +858,7 @@ fn direct_scan_gray_scale(pair: &Pair) -> Outcome {
         ),
         passed,
         limit: format!(
-            "{SHADOW_EDGE:+} 档及以上 ≤ {mid_limit}；暗部 ≤ {shadow_limit}；{dark_limit}"
+            "{SHADOW_EDGE:+} 档及以上 ≤ {mid_limit}；暗部 ≤ {shadow_limit}；L*(−3EV) ≤ {dark_limit}"
         ),
         measured: measured(&[
             ("midtones_max_de00", worst_mid.0),

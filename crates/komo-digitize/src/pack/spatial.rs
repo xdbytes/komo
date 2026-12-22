@@ -239,7 +239,7 @@ pub fn engine_mtf(
 /// 由手册 MTF 拟合出的 DIR 对角项（修订 D-35：仅拟合对角自抑制项，与非对角层间先验及第 4 层彻底解耦）。
 #[derive(Clone, Copy, Debug)]
 pub struct DirRowFit {
-    /// 这一行的抑制系数（对角项由 MTF 拟合，非对角项原样保留 `stocks.toml` 的层间先验）。
+    /// 这一行的抑制系数（对角项由 MTF 拟合，非对角的层间项原样保留）。
     pub row: [f64; 3],
     /// 引擎 MTF 对手册 MTF 的均方根（百分点）。
     pub rmse: f64,
@@ -300,6 +300,66 @@ pub fn fit_dir_row(
         row,
         rmse: rmse_of(row),
     })
+}
+
+/// 三层散射半径连同层间项重新拟合（胶片模型规格第 24.2 节，D-54）：层间项按局域释放作用，各层散射不同时会
+/// 改变 MTF。从逐层单独拟合的 `start` 出发做坐标下降，步长 0.32 → 0.01 μm，半径取 0.01 μm、不小于 0.5 μm；
+/// 每一步的对角项由 [`fit_dir_row`] 给出，目标是三层均方根的平方和。扩散 σ 不变。
+pub fn fit_scatter(
+    curves: &[Curve; 3],
+    start: [f64; 3],
+    interlayer: [[f64; 3]; 3],
+    beta: [f64; 3],
+    sigma_um: [f64; 3],
+    donor_weights: [f64; 3],
+    beta_cl: f64,
+) -> Result<[f64; 3]> {
+    const FIRST_STEP: f64 = 0.32;
+    const LAST_STEP: f64 = 0.01;
+    const MIN_RADIUS: f64 = 0.5;
+    /// 改进小于它就不动，免得在平坦处漂移。
+    const MIN_GAIN: f64 = 1e-4;
+    let cost = |scatter: [f64; 3]| -> Result<f64> {
+        let mut sum = 0.0;
+        for j in 0..3 {
+            sum += fit_dir_row(
+                &curves[j],
+                j,
+                scatter,
+                interlayer[j],
+                beta,
+                sigma_um,
+                donor_weights[j],
+                beta_cl,
+            )?
+            .rmse
+            .powi(2);
+        }
+        Ok(sum)
+    };
+    let mut best = (start, cost(start)?);
+    let mut step = FIRST_STEP;
+    while step > 0.9 * LAST_STEP {
+        let mut improved = false;
+        for k in 0..3 {
+            for delta in [-step, step] {
+                let mut scatter = best.0;
+                scatter[k] = ((scatter[k] + delta) * 100.0).round() / 100.0;
+                if scatter[k] < MIN_RADIUS {
+                    continue;
+                }
+                let e = cost(scatter)?;
+                if e < best.1 - MIN_GAIN {
+                    best = (scatter, e);
+                    improved = true;
+                }
+            }
+        }
+        if !improved {
+            step *= 0.5;
+        }
+    }
+    Ok(best.0)
 }
 
 /// 拟合红、绿、蓝三层 MTF。

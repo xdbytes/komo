@@ -105,7 +105,7 @@ function buildStockSummary(
 ): string {
   const recPaperName =
     (stock.recommendedPaper ? CATALOG_BY_ID.get(stock.recommendedPaper)?.name : null) ??
-    'Kodak Supra Endura';
+    'Kodak Portra Endura';
 
   if (stock.kind === 'negative') {
     if (stock.isCinema) {

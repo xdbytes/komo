@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::{datasheets_beside, load, mtf, negatives, render, run, samples};
+use super::{PAIRS, datasheets_beside, load, mtf, negatives, render, run, samples};
 
 /// 仓库里的胶片包全部通过第三层校验，`data/validation/chain.toml` 是最新的（改了胶片包、引擎的
 /// 模型或检查要重新生成：`cargo run -p komo-digitize -- chain-check data/films data/validation`）。
@@ -49,4 +49,19 @@ fn parses_cie_csv() {
         .map(|l| format!("{l}\n"))
         .collect();
     assert!(samples::parse(&short).is_err());
+}
+
+/// [`PAIRS`] 覆盖每款彩色负片和它的推荐介质（胶片包的 `recommended_paper`，D-54）。
+#[test]
+fn pairs_follow_recommended_papers() {
+    let films = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
+    let mut negatives = 0;
+    for pair in load(&films).unwrap() {
+        if let Some(paper) = &pair.negative.recommended_paper {
+            let expected = (pair.negative.id.as_str(), paper.as_str());
+            assert!(PAIRS.contains(&expected), "缺 {expected:?}");
+            negatives += 1;
+        }
+    }
+    assert!(negatives >= 12);
 }

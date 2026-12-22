@@ -95,6 +95,9 @@
 //!   新开独立节 `[grain]`（`roughness`: `off` / `weak` / `medium` / `strong`，默认 `weak`；
 //!   `size`: `small` / `medium` / `large`，默认 `small`）。读第 1–15 版时由 [`migrate_15_to_16`]
 //!   静默移除旧 `film.frame`、`film.grain`，新颗粒直接取默认值 `weak + small`。
+//! - 第 17 版（2026-12-22，推荐相纸重定，D-54）：键不变，默认相纸换为 `kodak-portra-endura`，各卷的推荐相纸
+//!   跟着换（`docs/specs/film-data.md` 第 5.13 节）。读第 1–16 版时，型号归一之后，相纸正好等于这卷旧推荐的
+//!   换成新推荐（[`migrate_16_to_17`]），界面上仍是“自动跟随”；其他相纸（含直扫）原样保留。
 
 use std::fmt;
 
@@ -103,7 +106,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 16;
+pub const FORMAT_VERSION: u32 = 17;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;
@@ -182,6 +185,9 @@ pub fn from_toml(text: &str) -> Result<Loaded, FileError> {
             *id = canonical.to_string();
         }
     }
+    if format < 17 {
+        migrate_16_to_17(&mut state);
+    }
     state.validate().map_err(FileError::Invalid)?;
     Ok(Loaded { state, format, app })
 }
@@ -246,6 +252,28 @@ fn migrate_15_to_16(table: &mut toml::Table) {
     };
     film.remove("frame");
     film.remove("grain");
+}
+
+/// 第 1–16 版 → 第 17 版（D-54）：相纸等于这卷旧推荐的，换成新推荐。两边的编号是当时的历史值，以后推荐再变
+/// 也不改这里。反转片、黑白负片和认不得的编号没有自己的推荐，旧推荐就是旧的库默认相纸；三款电影负片的推荐
+/// 没有变（VISION 2383）。型号要先归一（[`crate::film::canonical_stock_id`]）。
+fn migrate_16_to_17(state: &mut EditState) {
+    const PORTRA: &str = "kodak-portra-endura";
+    const SUPRA: &str = "kodak-supra-endura";
+    const PREMIER: &str = "kodak-endura-premier";
+    const EVER_BEAUTY: &str = "fujicolor-ever-beauty-type-ii";
+    let (old, new) = match state.film.stock.as_str() {
+        "kodak-ektar-100" | "kodak-gold-200" | "kodak-ultramax-400" | "kodak-pro-image-100" => {
+            (PREMIER, SUPRA)
+        }
+        "fujicolor-pro-400h" => (SUPRA, EVER_BEAUTY),
+        "fujicolor-pro-160c" | "fujicolor-superia-xtra-400" => (PREMIER, EVER_BEAUTY),
+        "kodak-vision3-500t" | "fujifilm-reala-500d" | "fujifilm-eterna-vivid-160" => return,
+        _ => (SUPRA, PORTRA),
+    };
+    if state.print.paper == old {
+        state.print.paper = new.to_string();
+    }
 }
 
 /// 读编辑状态文件出的错。

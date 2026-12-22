@@ -140,14 +140,14 @@ fn white_balance_covers_removed_scene_lights() {
     };
     let portra = portra_400();
     let table = [
-        (-200.0, -1.258),
-        (-150.0, -0.925),
-        (-100.0, -0.597),
-        (-50.0, -0.282),
-        (50.0, 0.264),
-        (100.0, 0.527),
-        (150.0, 0.783),
-        (200.0, 1.039),
+        (-200.0, -1.262),
+        (-150.0, -0.886),
+        (-100.0, -0.561),
+        (-50.0, -0.265),
+        (50.0, 0.255),
+        (100.0, 0.518),
+        (150.0, 0.782),
+        (200.0, 1.058),
     ];
     for (t, expected) in table {
         let measured = rb(portra, t);
@@ -171,7 +171,7 @@ fn white_balance_covers_removed_scene_lights() {
     };
     let (magenta, green) = (g(100.0), g(-100.0));
     eprintln!("Portra 400 色调 +100 / −100：G − (R + B)/2 {magenta:+.3} / {green:+.3}");
-    assert!((magenta - -0.188).abs() < 0.002 && (green - 0.222).abs() < 0.002);
+    assert!((magenta - -0.169).abs() < 0.002 && (green - 0.201).abs() < 0.002);
 }
 
 // ---------------------------------------------------------------------------
@@ -252,7 +252,7 @@ fn tone_shape_is_monotonic_and_smooth() {
 #[test]
 fn tone_paths_directions_and_bypass() {
     let models: [(&str, &FilmModel); 5] = [
-        ("Portra 400 → Supra Endura", data::default_pair()),
+        ("Portra 400 → Portra Endura", data::default_pair()),
         ("VISION3 250D → 2383", data::vision3_2383_model()),
         ("Portra 400 底片直扫", data::portra_direct_scan_standard()),
         ("Velvia 50", data::velvia50_model()),

@@ -64,6 +64,14 @@ pub fn cmf() -> [[f64; 3]; COUNT] {
     std::array::from_fn(|i| cie1931_2deg::CMF[(lambda_nm(i) - cie1931_2deg::LAMBDA_MIN) as usize])
 }
 
+/// D65 照明下反射率 1 的 XYZ（Y = 1）：工作空间的白（第 4.1 节）、片基白（第 15 节）、2383 白适应的
+/// 目标（第 25.1 节）都用它。
+pub fn d65_white_xyz() -> [f64; 3] {
+    let (d65, cmf) = (d65(), cmf());
+    let norm: f64 = (0..COUNT).map(|i| d65[i] * cmf[i][1]).sum();
+    std::array::from_fn(|k| (0..COUNT).map(|i| d65[i] * cmf[i][k] / norm).sum())
+}
+
 /// 密度计三个通道（红、绿、蓝）的光谱乘积 Π 在网格上的值（第 11.3 节，5 nm 在 log 上插值）。
 pub fn products(responses: &[Response; 3]) -> [Spectrum; 3] {
     responses.map(|response| std::array::from_fn(|i| response.product(lambda(i))))

@@ -3,7 +3,8 @@
 //! 与暗房光学印放（`Optical`）、反转片直扫（`DirectScan`）、黑白印放（`Bw`）并列：
 //! 1. 窄带 RGB 扫描通道（中心 655 / 545 / 450 nm，FWHM 22 nm）透射读取负片净光谱密度；
 //! 2. 固定解析参考 C-41 染料基（中性单位增益归一，全胶片共用、零厂商曲线内嵌）宽带牛顿反解去串色，
-//!    存为 33³ 四面体表 `unmix`；不做分通道反差矫正，忠实保留每款负片的红/绿/蓝曲线差异与个性；
+//!    再折回标准负片的层间效应（扫描仪的换算按常见彩负校准，D-54），存为 33³ 四面体表 `unmix`；不做分通道
+//!    反差矫正，忠实保留每款负片的红/绿/蓝曲线差异与个性；
 //! 3. 复用印放曝光（档）与 CMY 滤色（CC）物理密度偏移，经确定性 Grade-2 S 曲线与建表期一次性
 //!    精确黑点补偿（未曝光片基 c = 0 严格归 0，中灰严格归 0.18，零每帧直方图漂移）输出至工作空间
 //!    线性 Rec.2020 RGB。
@@ -18,7 +19,7 @@ use super::model::{
 };
 use super::reference;
 use super::spectral::{COUNT, LAMBDA_MIN, STEP, Spectrum};
-use super::stock::FilmStock;
+use super::stock::{FilmStock, INTERLAYER};
 use crate::input_transform::reference::{
     D65, Mat3, REC2020_PRIMARIES, SRGB_PRIMARIES, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
 };
@@ -152,7 +153,21 @@ pub fn srgb_to_rec2020() -> Mat3 {
     mat_mul(&xyz_to_2020, &srgb_to_xyz)
 }
 
-/// 规格 23.2：单点精确窄带读取 + 参考染料基宽带去串色（建表与离散误差测试共用）。
+/// 规格 23.2：标准负片层间响应的逆 M = L⁻¹。标准负片就是层间强度 q = 1、图样 [`INTERLAYER`] 的负片，
+/// L[j][j] = 1 + Σ_k T[j][k]，L[j][k] = −T[j][k]。每行之和是 1，三层相等的灰不变。
+pub fn interlayer_unfold() -> Mat3 {
+    mat_inv(&std::array::from_fn(|j| {
+        std::array::from_fn(|k| {
+            if j == k {
+                1.0 + INTERLAYER[j].iter().sum::<f64>()
+            } else {
+                -INTERLAYER[j][k]
+            }
+        })
+    }))
+}
+
+/// 规格 23.2：单点精确窄带读取 + 参考染料基宽带去串色 + 折回标准负片的层间（离散误差测试用）。
 pub fn unmix_exact(negative: &FilmStock, c: [f64; 3]) -> Option<[f64; 3]> {
     let base = negative.dmin?;
     let channels = scanner_channels();
@@ -160,10 +175,11 @@ pub fn unmix_exact(negative: &FilmStock, c: [f64; 3]) -> Option<[f64; 3]> {
     let base_scan = integral_densities(channels, &base);
     let total_scan = integral_densities(channels, &spectral_density(&base, &negative.dye, c));
     let net = [0, 1, 2].map(|k| total_scan[k] - base_scan[k]);
-    invert(channels, ref_dyes, &[0.0; COUNT], net, net)
+    let u = invert(channels, ref_dyes, &[0.0; COUNT], net, net)?;
+    Some(mat_vec(&interlayer_unfold(), u))
 }
 
-/// 规格 23.2：为彩色负片建 33³ 四面体去串色表 `c → u(c)`。按 `k` 切片并行，并沿 `i` 方向续接牛顿初值。
+/// 规格 23.2：为彩色负片建 33³ 四面体去串色表 `c → u(c)`（已折回标准负片的层间）。按 `k` 切片并行，并沿 `i` 方向续接牛顿初值。
 pub fn unmix_table(negative: &FilmStock, range: [[f64; 2]; 3]) -> Result<Lut3, ModelError> {
     let threads = std::thread::available_parallelism()
         .map_or(1, |n| n.get())
@@ -265,6 +281,10 @@ pub(crate) fn unmix_table_with_threads(
             id: negative.id.clone(),
             log_h: 0.0,
         });
+    }
+    let unfold = interlayer_unfold();
+    for node in &mut nodes {
+        *node = mat_vec(&unfold, *node);
     }
     Ok(Lut3 { size, range, nodes })
 }

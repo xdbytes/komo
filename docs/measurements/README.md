@@ -40,13 +40,13 @@
 | 6 MP RAW 分带解码到纹理就绪（2026-12-02 门槛下调后） | Chrome（5 带 Worker，Nikon D70s NEF） | `325–364 ms`（原单 Worker `658 ms`） | 不出解码提示（< 800 ms） |
 | 61 MP RAW 多 Worker 分带解码到纹理就绪 | Chrome（6 带 Worker，Sony A7CR ARW） | **`2.06–2.43 s`**（原单 Worker ~6.0 s） | **≤ 2.5 s**（Safari/Firefox 待 W5） |
 | 12 MP 手机 DNG 分带解码（空 OpcodeList3 / 暗角校正，2026-12-04） | Chrome（6 带 Worker） | `354–808 ms`（原单 Worker `985–2202 ms`） | 多数不出解码提示 |
-| 切卷冷建查找表（单线程 WASM，最慢一项：冷负片直选底片直扫） | node（V8）/ Chrome Render Worker | `183 ms` / `191 ms`（含出帧） | ≤ 250 ms（D-40 切卷预算） |
+| 切卷冷建查找表（单线程 WASM，最慢一项：冷负片直选底片直扫） | node（V8）/ Chrome Render Worker | `183 ms` / `191 ms`（含出帧）；进程里第一次建表另加约 `18 ms`（D-54，[实测](2026-12-22-color-chain-macos.md)） | ≤ 250 ms（D-40 切卷预算） |
 | 胶片工坊 36 张缩略图冷建出齐（无持久化缓存） | Chrome Render Worker | `1.29 s`（逐张让路主图） | 后台，不占交互预算 |
 | 连续切 11 张 45–61 MP RAW（含 5 次中途取消） | Chrome（用完 `terminate()`） | 0 OOM / 0 崩溃，耗时不涨 | 内存稳定 |
 
 ---
 
-## 2. 全部历史测量记录按时间索引（共 22 份）
+## 2. 全部历史测量记录按时间索引（共 26 份）
 
 | 日期 | 文件 | 对应阶段 | 核心结论摘要 |
 |---|---|---|---|
@@ -75,6 +75,7 @@
 | 2026-12-13 | [2026-12-13-edit01-composition-macos.md](2026-12-13-edit01-composition-macos.md) | `EDIT-01` 无损裁剪与单张构图 | 默认构图零回归（桌面 `--bench` 合计 p95 `5.99–7.89 ms`，纯引擎 `3.13 ms`）；裁剪模式连拖水平校正 `-45°..+45°` 交互预算优化后 p50/p95 `6.06 / 7.90 ms`；45/48 MP 带裁剪+水平校正+边框分块导出 `179–203 ms`；常驻渲染 WASM Brotli `959.3 KiB` |
 | 2026-12-20 | [2026-12-20-grain-refactor-v2-macos.md](2026-12-20-grain-refactor-v2-macos.md) | 成片域双尺度结构颗粒重构（v2 / D-50） | `16×16` 工作组 + 按入口隔离 `var<workgroup>`（零平台分叉、默认清零）令单 pass 颗粒快 24%–49%；Portra 400 / Tri-X 400 全部交互拖动 p50 `4.09–5.41 ms`、p95 `5.58–7.92 ms`；45 MP `tile=1024` `339.0 / 289.8 ms`（`tile=2048` `295.6 / 257.4 ms`） |
 | 2026-12-21 | [2026-12-21-grain-n-macos.md](2026-12-21-grain-n-macos.md) | D-50 补充，N 标定 | 中＋中连续交互 p95 ≤ 10.90 ms，45 MP 图块 1024 出图 395.3 ms，默认桌面显示链 p95 5.13 ms |
+| 2026-12-22 | [2026-12-22-color-chain-macos.md](2026-12-22-color-chain-macos.md) | 颜色组（D-54） | 每帧、45 MP 出图和内存与 `cad50d9` 同条件对照无差别；第一次建曝光表多约 10 ms（桌面）、18 ms（WASM），每个进程一次 |
 
 ---
 

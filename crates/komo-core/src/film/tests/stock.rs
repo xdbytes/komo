@@ -182,7 +182,7 @@ fn direct_neg_scan_resolves_shares_unmix_and_trims_caches() {
     let library = FilmLibrary::new([
         data::portra().clone(),
         data::vision3().clone(),
-        data::supra_endura().clone(),
+        data::portra_endura().clone(),
     ])
     .unwrap();
 
@@ -254,6 +254,7 @@ fn recommended_paper_validation_and_library_fallback() {
         stock,
         missing_rec,
         data::endura().clone(),
+        data::portra_endura().clone(),
         data::supra_endura().clone(),
     ])
     .unwrap();
@@ -355,7 +356,7 @@ fn print_surface_cache_and_trim_behavior() {
 
     let library = FilmLibrary::new([
         data::portra().clone(),
-        data::supra_endura().clone(),
+        data::portra_endura().clone(),
         data::vision_2383().clone(),
         data::tri_x().clone(),
         data::multigrade_rc().clone(),
@@ -366,12 +367,12 @@ fn print_surface_cache_and_trim_behavior() {
     // 1. 彩色反射相纸：不同纸面分别缓存，共享同一条相纸染料曲线与同一套 Clean 自动平衡
     let r_clean = library.resolve_with_surface(
         "kodak-portra-400",
-        "kodak-supra-endura",
+        "kodak-portra-endura",
         PrintSurface::Clean,
     );
     let r_matte = library.resolve_with_surface(
         "kodak-portra-400",
-        "kodak-supra-endura",
+        "kodak-portra-endura",
         PrintSurface::Matte,
     );
     assert_eq!(r_clean.surface, PrintSurface::Clean);
@@ -411,13 +412,13 @@ fn print_surface_cache_and_trim_behavior() {
     assert_eq!(r_dns.surface, PrintSurface::Clean);
     let r_rev = library.resolve_with_surface(
         "fujichrome-velvia-50",
-        "kodak-supra-endura",
+        "kodak-portra-endura",
         PrintSurface::Matte,
     );
     assert_eq!(r_rev.surface, PrintSurface::Clean);
 
     // 4. trim_caches 完整回收所有纸面缓存
-    library.trim_caches(Some("kodak-portra-400"), Some("kodak-supra-endura"));
+    library.trim_caches(Some("kodak-portra-400"), Some("kodak-portra-endura"));
     assert_eq!(library.cached_bw_papers(), 0);
     library.trim_caches(None, None);
     assert_eq!(library.cached_papers(), 0);
@@ -862,11 +863,11 @@ fn gray_response_anchor_and_monotonic() {
     let evs: Vec<f64> = (0..41).map(|i| -4.0 + 0.25 * f64::from(i)).collect();
     assert!(gray_response(data::default_pair(), &[]).is_empty());
     assert_eq!(data::portra().id, crate::film::DEFAULT_NEGATIVE);
-    assert_eq!(data::supra_endura().id, crate::film::DEFAULT_PAPER);
+    assert_eq!(data::portra_endura().id, crate::film::DEFAULT_PAPER);
 
     for (name, model, tol) in [
         (
-            "Portra 400 → Supra Endura",
+            "Portra 400 → Portra Endura",
             data::default_pair(),
             GRAY_PRINT_ANCHOR_TOL,
         ),
@@ -895,7 +896,7 @@ fn gray_response_anchor_and_monotonic() {
         assert!(err < tol, "{name} 0 档应印成 0.18");
     }
 
-    // 参照组合（默认 Portra 400 → Supra Endura）整段严格递增，外壳才能反查。其他组合在纸白附近可能
+    // 参照组合（默认 Portra 400 → Portra Endura）整段严格递增，外壳才能反查。其他组合在纸白附近可能
     // 有 10⁻⁵ 量级的回落（高光偏色改变亮度），不要求单调。
     let reference = gray_response(data::default_pair(), &evs);
     assert!(reference.windows(2).all(|w| w[1] > w[0]));

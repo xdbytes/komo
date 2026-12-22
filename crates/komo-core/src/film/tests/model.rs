@@ -5,7 +5,6 @@ use std::sync::Arc;
 use super::data;
 use super::gpu::code;
 use crate::display_encode::reference::uniform01;
-use crate::film::jh::Colorimetry;
 use crate::film::model as internals;
 use crate::film::model_cache::ModelCache;
 use crate::film::reference::{self, curve_lookup, scan};
@@ -428,12 +427,11 @@ fn discretization_full() {
     check_discretization(6001, 200_000);
 }
 
-/// D65 下反射率 1 的颜色就是片基白（光谱重建和扫描用同一个白，第 4.1、15 节）。
+/// D65 下反射率 1 的颜色就是片基白（第 15 节）。
 #[test]
 fn white_points_agree() {
     let model = data::first_pair();
-    let colorimetry = Colorimetry::new();
-    let rgb = mat_vec(&model.xyz_to_rgb, colorimetry.white_xyz);
+    let rgb = mat_vec(&model.xyz_to_rgb, spectral::d65_white_xyz());
     assert_eq!(rgb, model.white_rgb);
 }
 
@@ -783,6 +781,40 @@ fn reversal_curve_inversion_dir_and_discretization() {
     assert!(worst_curve <= MAX_CURVE_DISCRETIZATION);
     assert!(worst_scan <= MAX_SCAN_DISCRETIZATION);
     assert!(worst_both <= 1.0);
+}
+
+/// 规格第 23.2 节：折回标准负片层间的矩阵 M 由公共图样求逆，和规格写的小数一致；三层相等的灰不变；
+/// 层间强度 q = 1 的负片折回后每层只剩自己的响应。
+#[test]
+fn direct_scan_interlayer_unfold() {
+    use crate::film::INTERLAYER;
+    let m = crate::film::direct_scan::interlayer_unfold();
+    let spec = [
+        [0.789, 0.165, 0.046],
+        [0.155, 0.735, 0.109],
+        [0.108, 0.153, 0.739],
+    ];
+    for (row, expected) in m.iter().zip(&spec) {
+        for (v, e) in row.iter().zip(expected) {
+            assert!((v - e).abs() <= 5e-4, "M = {m:?}");
+        }
+    }
+    for v in mat_vec(&m, [0.7; 3]) {
+        assert!((v - 0.7).abs() < 1e-15);
+    }
+    // 只有第 j 层曝光变化 e 时，标准负片各层的响应是 L 的第 j 列。
+    for j in 0..3 {
+        let response = std::array::from_fn(|i| {
+            if i == j {
+                1.0 + INTERLAYER[j].iter().sum::<f64>()
+            } else {
+                -INTERLAYER[i][j]
+            }
+        });
+        for (i, v) in mat_vec(&m, response).into_iter().enumerate() {
+            assert!((v - f64::from(u8::from(i == j))).abs() < 1e-15);
+        }
+    }
 }
 
 /// 规格第 23 节：彩色负片底片直扫的物理性质（未曝光片基精确归 0、中灰精确归 0.18、
@@ -1161,7 +1193,7 @@ fn print_surface_optics_and_discretization() {
     //    光泽 → 绒面 → 哑光 不做黑点补偿，纸白单调微敛、深暗部单调抬黑
     let m_default = data::default_pair();
     let m_clean =
-        FilmModel::build_with_surface(data::portra(), data::supra_endura(), PrintSurface::Clean)
+        FilmModel::build_with_surface(data::portra(), data::portra_endura(), PrintSurface::Clean)
             .unwrap();
     assert_eq!(*m_default, m_clean, "Clean 纸面必须与默认建表逐位一致");
     assert!(
@@ -1192,7 +1224,7 @@ fn print_surface_optics_and_discretization() {
     let mut black_luma = Vec::new();
     for surface in PrintSurface::ALL {
         let m =
-            FilmModel::build_with_surface(data::portra(), data::supra_endura(), surface).unwrap();
+            FilmModel::build_with_surface(data::portra(), data::portra_endura(), surface).unwrap();
         let w = reference::scan(&m, [0.0; 3]).rgb;
         let b = reference::scan(&m, [3.0; 3]).rgb;
         white_luma.push(reference::luminance(w));

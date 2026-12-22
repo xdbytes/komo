@@ -137,7 +137,7 @@ fn halation_wgsl_constants_match_reference() {
 fn models() -> Vec<(&'static str, FilmModel)> {
     let vision = FilmModel::build(data::vision3_500t(), data::vision_2383()).unwrap();
     vec![
-        ("Portra 400 → Supra Endura", data::default_pair().clone()),
+        ("Portra 400 → Portra Endura", data::default_pair().clone()),
         (
             "Portra 400 底片直扫",
             data::portra_direct_scan_standard().clone(),

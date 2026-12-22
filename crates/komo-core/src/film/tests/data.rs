@@ -126,10 +126,10 @@ pub fn first_pair() -> &'static FilmModel {
     MODEL.get_or_init(|| FilmModel::build(portra(), endura()).unwrap())
 }
 
-/// Phase 1 起默认的一对：Portra 400 印到 Supra Endura（修订 D-34）。建一次，各测试共用。
+/// 默认的一对：Portra 400 印到 Portra Endura（D-54）。建一次，各测试共用。
 pub fn default_pair() -> &'static FilmModel {
     static MODEL: OnceLock<FilmModel> = OnceLock::new();
-    MODEL.get_or_init(|| FilmModel::build(portra(), supra_endura()).unwrap())
+    MODEL.get_or_init(|| FilmModel::build(portra(), portra_endura()).unwrap())
 }
 
 /// 彩色负片底片直扫（标准）代表模型：Portra 400 → direct-scan-standard（第 23 节）。

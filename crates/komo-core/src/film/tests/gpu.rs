@@ -1435,6 +1435,7 @@ fn vision_2383_and_print_surface_match_reference() {
             ..FilmParams::pixel_only()
         };
         let mut st = state(&params);
+        st.print.paper = "kodak-supra-endura".into();
         st.print.surface = PrintSurface::Matte;
         let model_matte = data::portra_supra_matte_model();
         let traces: Vec<Trace> = input
@@ -1562,15 +1563,15 @@ fn basic_adjustments_match_reference_on_all_paths() {
     };
     for (label, stock, paper, params) in [
         (
-            "Portra 400 → Supra Endura",
+            "Portra 400 → Portra Endura",
             "kodak-portra-400",
-            "kodak-supra-endura",
+            "kodak-portra-endura",
             &extreme,
         ),
         (
-            "Portra 400 → Supra Endura（另一组）",
+            "Portra 400 → Portra Endura（另一组）",
             "kodak-portra-400",
-            "kodak-supra-endura",
+            "kodak-portra-endura",
             &other,
         ),
         (
@@ -1746,9 +1747,9 @@ fn tone_curve_probe_all_paths_and_negative_cache_hit() {
     let small_input = LinearImage::from_f32(small_size, small_pixels);
     for (label, stock, paper) in [
         (
-            "Portra 400 → Supra Endura",
+            "Portra 400 → Portra Endura",
             "kodak-portra-400",
-            "kodak-supra-endura",
+            "kodak-portra-endura",
         ),
         ("Portra 400 底片直扫", "kodak-portra-400", STANDARD_SCAN),
         ("Velvia 50 反转片", "fujichrome-velvia-50", ""),

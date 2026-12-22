@@ -11,8 +11,8 @@ use super::gpu::{
 use crate::film::bw::{
     self, BW_FILTER_COUNT, BwFilter, GRADE_TABLE_POINTS, clean_middle_gray_density,
 };
-use crate::film::jh;
 use crate::film::model::{curve_at, curve_x};
+use crate::film::reconstruct;
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spectral::Spectrum;
 use crate::film::{
@@ -126,9 +126,8 @@ fn bw_exposure_tables_match_definition() {
         let raw: Spectrum = std::array::from_fn(|i| film_light[i] * t[i] * 10f64.powf(s[i]));
         let total: f64 = raw.iter().sum();
         let weights = raw.map(|w| w / total);
-        expected.extend(jh::coefficients().iter().map(|&c| {
-            let f = jh::reflectance(c);
-            let v: f64 = weights.iter().zip(&f).map(|(w, f)| w * f).sum();
+        expected.extend(reconstruct::spectra().iter().map(|f| {
+            let v: f64 = weights.iter().zip(f).map(|(w, f)| w * f).sum();
             [v, v, v, 0.0]
         }));
     }

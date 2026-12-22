@@ -192,7 +192,7 @@ function syncFilmPackages() {
   const manifest = {
     format: 4,
     count: stocks.length,
-    defaultPair: ['kodak-portra-400', 'kodak-supra-endura'],
+    defaultPair: ['kodak-portra-400', 'kodak-portra-endura'],
     stocks,
   };
   writeFileSync(join(PUBLIC_FILMS_DIR, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);

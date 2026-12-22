@@ -21,8 +21,8 @@ use komo_core::densitometry::STATUS_A;
 use komo_core::film::reference::{curve_lookup, luminance, negative_exposure, scan};
 use komo_core::film::spectral::{self, COUNT, Spectrum};
 use komo_core::film::{
-    DonorSpatial, FilmModel, FilmStock, MIDDLE_GRAY, SpatialParams, StockKind, integral_densities,
-    spectral_density,
+    DonorSpatial, FilmModel, FilmStock, INTERLAYER, MIDDLE_GRAY, SpatialParams, StockKind,
+    integral_densities, spectral_density,
 };
 use serde::Deserialize;
 
@@ -76,7 +76,10 @@ struct StockEntry {
     halation_radius_um: Option<f64>,
     /// 彩色写三层 `[红, 绿, 蓝]`，黑白负片写一个数（胶片模型规格第 22.5 节）。
     halation_weight: Option<HalationWeight>,
-    /// DIR 抑制矩阵的层间（非对角）项，对角写 0：对角项由手册 MTF 拟合（[`calibrate_dir`]）。
+    /// 彩色负片的层间强度 q（胶片模型规格第 24.2 节，D-54）：抑制矩阵的非对角项由公共图样 [`INTERLAYER`]
+    /// 乘 q 换算（[`calibrate_dir`]）。
+    interlayer: Option<f64>,
+    /// 反转片 DIR 抑制矩阵的层间（非对角）项，对角写 0：对角项由手册 MTF 拟合（[`calibrate_dir`]）。
     dir_interlayer: Option<[[f64; 3]; 3]>,
     /// 富士第 4 青感层（CL 捐助层）空间耦合配置（格式第 4 版，规格第 24.3 节）。
     donor: Option<DonorConfig>,
@@ -101,7 +104,8 @@ enum HalationWeight {
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DonorConfig {
-    /// 第 4 青感捐助层对红/绿/蓝三层的抑制权重 `[B_R, B_G, B_B]`（单位 lg H）。
+    /// 红感层来自绿感层的那一项层间抑制里，由第 4 青感层承担的比例 `[比例, 0, 0]`（D-54）；换算成胶片包里
+    /// 的权重（lg H）在 [`calibrate_dir`]。
     weights: [f64; 3],
 }
 
@@ -227,6 +231,8 @@ struct Pack {
     densitometry: &'static str,
     characteristic: [Curve; 3],
     spatial: Option<SpatialParams>,
+    /// 彩色负片的层间强度 q：[`calibrate_dir`] 由它换算 `spatial.dir_matrix` 的非对角项。
+    interlayer: Option<f64>,
     granularity: Option<PackGranularity>,
     /// 负片：颗粒度的倍数要按单个视觉密度颗粒度定的。
     visual_rms: Option<VisualRms>,
@@ -409,6 +415,10 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
             if kind != StockKind::Negative {
                 bail!("donor（第 4 青感捐助层）只允许写在彩色负片上");
             }
+            let [share, g, b] = donor_cfg.weights;
+            if !(share > 0.0 && share < 1.0 && g == 0.0 && b == 0.0) {
+                bail!("donor.weights 写 [比例, 0, 0]，比例在 0 和 1 之间");
+            }
             let raw_cl = sheet.curve("spectral_sensitivity", "cyan_sensitive")?;
             let spec = log_sensitivity(raw_cl);
             let peak_nm = raw_cl
@@ -416,8 +426,8 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                 .max_by(|a, b| a[1].total_cmp(&b[1]))
                 .map_or(0.0, |p| p[0]);
             notes.push(format!(
-                "第 4 青感捐助层（胶片模型规格第 24.3 节）：从手册光谱感光度图提取 cyan_sensitive 虚线（峰 {peak_nm:.1} nm，按第 16.1 节端点 20 nm 对数斜率外推），L2 抑制权重 {:?} lg H，释放量取绿层归一化显影度。",
-                donor_cfg.weights
+                "第 4 青感捐助层（胶片模型规格第 24.3 节）：从手册光谱感光度图提取 cyan_sensitive 虚线（峰 {peak_nm:.1} nm，按第 16.1 节端点 20 nm 对数斜率外推），承担红感层来自绿感层那一项层间抑制的 {:.0}%，释放量取绿层归一化显影度。",
+                100.0 * share
             ));
             Some(spec)
         }
@@ -575,10 +585,16 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                 Some(HalationWeight::Mono(_)) => bail!("彩色胶片的 halation_weight 写三层"),
                 None => bail!("相机胶片要写 halation_weight"),
             };
-            let interlayer = entry
-                .dir_interlayer
-                .context("相机胶片要写 dir_interlayer")?;
-            for (j, row) in interlayer.iter().enumerate() {
+            // 彩色负片的非对角项要等引擎建好中灰曲线才能换算（calibrate_dir），先写 0。
+            let dir_interlayer = match (kind, entry.interlayer, entry.dir_interlayer) {
+                (StockKind::Negative, Some(q), None) if q > 0.0 && q.is_finite() => [[0.0; 3]; 3],
+                (StockKind::Negative, ..) => {
+                    bail!("彩色负片写 interlayer（层间强度，> 0），不写 dir_interlayer")
+                }
+                (_, None, Some(matrix)) => matrix,
+                _ => bail!("反转片写 dir_interlayer，不写 interlayer"),
+            };
+            for (j, row) in dir_interlayer.iter().enumerate() {
                 if row[j] != 0.0 || row.iter().any(|&v| v.is_nan() || v < 0.0) {
                     bail!("dir_interlayer 第 {j} 行：对角写 0（由 MTF 拟合），非对角 ≥ 0");
                 }
@@ -597,8 +613,13 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     lower_bound.join("、")
                 )
             };
+            let refit_note = if kind == StockKind::Negative {
+                "这是逐层单独拟合的结果，散射半径随后连同层间项重新拟合（见“层间效应与 DIR 抑制矩阵”一条）。"
+            } else {
+                ""
+            };
             notes.push(format!(
-                "空间效果（胶片模型规格第 19.2–19.3 节，D-35）：{mtf_source_note} Frieser 指数散射半径 [{:.2}, {:.2}, {:.2}] μm、Nelson 高斯化学扩散 [{:.1}, {:.1}, {:.1}] μm 与增益 [{:.3}, {:.3}, {:.3}]（拟合 RMSE 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。{lower_bound_note}",
+                "空间效果（胶片模型规格第 19.2–19.3 节，D-35）：{mtf_source_note} Frieser 指数散射半径 [{:.2}, {:.2}, {:.2}] μm、Nelson 高斯化学扩散 [{:.1}, {:.1}, {:.1}] μm 与增益 [{:.3}, {:.3}, {:.3}]（拟合 RMSE 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。{refit_note}{lower_bound_note}",
                 scatter_um[0],
                 scatter_um[1],
                 scatter_um[2],
@@ -710,7 +731,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
                     halation_weight,
                     dir_sigma_um,
                     // 对角项先是 0，生成全部胶片包后由 calibrate_dir 按 MTF 拟合。
-                    dir_matrix: interlayer,
+                    dir_matrix: dir_interlayer,
                     donor: entry.donor.map(|d| DonorSpatial { weights: d.weights }),
                 }),
                 Some(PackGranularity {
@@ -724,6 +745,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         StockKind::Paper | StockKind::PrintFilm => {
             if entry.halation_radius_um.is_some()
                 || entry.halation_weight.is_some()
+                || entry.interlayer.is_some()
                 || entry.dir_interlayer.is_some()
                 || entry.donor.is_some()
                 || entry.granularity.is_some()
@@ -765,6 +787,7 @@ fn build(datasheets: &Path, entry: &StockEntry) -> Result<Pack> {
         densitometry,
         characteristic,
         spatial,
+        interlayer: entry.interlayer,
         granularity,
         visual_rms,
         reversal_rms,
@@ -918,8 +941,12 @@ fn calibrate_reversal_anchors(pack: &mut Pack, model: &mut FilmModel) -> Result<
 /// DIR 抑制矩阵的对角项由手册 MTF 拟合（修订 D-35；胶片模型规格第 24.2 节）：
 /// `model` 是引擎按胶片包（对角为 0）建的表，取中灰正常曝光点处各层释放斜率
 /// `β_k = |da_k(x)/dx|`（释放量 r = a；及可选富士第 4 青感层 `β_CL`，取绿层），逐行最小二乘拟合对角自抑制项
-/// `A_jj ≥ 0`，使解耦 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册 MTF；
-/// 非对角层间色彩先验矩阵与第 4 层权重原样保留 `stocks.toml`，彻底与 1D MTF 拟合解耦。
+/// `A_jj ≥ 0`，使解耦 DIR 模型的 MTF（[`spatial::engine_mtf`]）贴合手册 MTF。
+///
+/// 非对角的层间项：反转片原样取 `stocks.toml` 的 `dir_interlayer`。彩色负片（D-54）由层间强度 q 和公共图样
+/// [`INTERLAYER`] 换算，A_jk = q·T_jk·c_max,k / (β_j·c_max,j)：正常曝光点附近 k 层多一份染料，j 层少 q·T_jk
+/// 份。有第 4 青感层的卷，红感层来自绿感层的那一项按 `donor.weights` 的比例分给它。层间项变大以后，各层散射
+/// 不同会让 MTF 偏离手册，所以散射半径连同对角项一起重新拟合（[`spatial::fit_scatter`]）。
 fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     let target = pack.mtf_target.clone().context("相机胶片没有 MTF")?;
     const STEP: f64 = 0.005;
@@ -936,11 +963,33 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
     let lo = curve_lookup(&model.negative_curve, x.map(|v| v - STEP));
     let beta: [f64; 3] =
         std::array::from_fn(|k| ((dev(hi[k], k) - dev(lo[k], k)) / (2.0 * STEP)).abs());
+    let round = |v: f64| (v * 1e4).round() / 1e4;
+    if let Some(q) = pack.interlayer {
+        sp.dir_matrix = std::array::from_fn(|j| {
+            std::array::from_fn(|k| round(q * INTERLAYER[j][k] * c_max[k] / (beta[j] * c_max[j])))
+        });
+        if let Some(donor) = &mut sp.donor {
+            let whole = sp.dir_matrix[0][1];
+            donor.weights[0] = round(whole * donor.weights[0]);
+            sp.dir_matrix[0][1] = round(whole - donor.weights[0]);
+        }
+    }
     let (donor_weights, beta_cl) = match sp.donor {
         Some(d) => (d.weights, beta[1]),
         None => ([0.0; 3], 0.0),
     };
     let interlayer = sp.dir_matrix;
+    if pack.interlayer.is_some() {
+        sp.scatter_um = spatial::fit_scatter(
+            &target,
+            sp.scatter_um,
+            interlayer,
+            beta,
+            sp.dir_sigma_um,
+            donor_weights,
+            beta_cl,
+        )?;
+    }
     let mut rows = [[0.0; 3]; 3];
     let mut rmse = [0.0; 3];
     for j in 0..3 {
@@ -962,6 +1011,31 @@ fn calibrate_dir(pack: &mut Pack, model: &FilmModel) -> Result<()> {
         pack.notes.push(format!(
             "邻接效应（胶片模型规格第 22.5、24.2 节）：A = a·I（释放量取归一化银量 c / c_max），标量 a 由手册 MTF 拟合：取正常曝光点处归一化银量释放斜率 β = {:.4}，最小二乘使 m_opt(f)·(1 + a β (1 − G(f))) 贴合手册的 MTF，得 a = {}（均方根 {:.2}%）。",
             beta[0], rows[0][0], rmse[0]
+        ));
+        return Ok(());
+    }
+    if let Some(q) = pack.interlayer {
+        let donor = match sp.donor {
+            Some(d) => format!(
+                "（红感层来自绿感层的另有 {} 由第 4 青感层承担）",
+                d.weights[0]
+            ),
+            None => String::new(),
+        };
+        pack.notes.push(format!(
+            "层间效应与 DIR 抑制矩阵（胶片模型规格第 24.2 节，D-54）：释放量取归一化显影度 r = a；层间强度 q = {q}，非对角项由公共图样 T 换算，A_jk = q·T_jk·c_max,k / (β_j·c_max,j)，中灰正常曝光点处释放斜率 β = [{:.4}, {:.4}, {:.4}]{donor}。散射半径和对角自抑制项连同层间项一起拟合手册 MTF，得散射半径 [{:.2}, {:.2}, {:.2}] μm、对角 [{}, {}, {}] lg H（均方根 红 {:.2}%、绿 {:.2}%、蓝 {:.2}%）。",
+            beta[0],
+            beta[1],
+            beta[2],
+            sp.scatter_um[0],
+            sp.scatter_um[1],
+            sp.scatter_um[2],
+            rows[0][0],
+            rows[1][1],
+            rows[2][2],
+            rmse[0],
+            rmse[1],
+            rmse[2],
         ));
         return Ok(());
     }

@@ -69,7 +69,7 @@ export const DEFAULT_EDIT_STATE: EditState = {
   },
   curve: createDefaultToneCurve(),
   print: {
-    paper: 'kodak-supra-endura',
+    paper: 'kodak-portra-endura',
     bw_paper: 'ilford-multigrade-v-rc',
     surface: 'clean',
     exposure: 0,

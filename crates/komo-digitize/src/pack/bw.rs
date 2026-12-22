@@ -166,13 +166,16 @@ pub(super) fn build_negative(datasheets: &Path, entry: &StockEntry) -> Result<Pa
         Some(HalationWeight::Layers(_)) => bail!("黑白负片的 halation_weight 写一个数"),
         None => bail!("黑白负片要写 halation_weight"),
     };
-    if entry.dir_interlayer.is_some()
+    if entry.interlayer.is_some()
+        || entry.dir_interlayer.is_some()
         || entry.donor.is_some()
         || entry.dyes.is_some()
         || entry.mtf_template.is_some()
         || entry.recommended_paper.is_some()
     {
-        bail!("黑白负片不写 dir_interlayer、donor、dyes、mtf_template、recommended_paper");
+        bail!(
+            "黑白负片不写 interlayer、dir_interlayer、donor、dyes、mtf_template、recommended_paper"
+        );
     }
     notes.push(format!(
         "空间效果（第 22.5 节，D-35）：由手册单条 MTF（漫射视觉）拟合 Frieser 指数散射半径 {:.2} μm、Nelson 高斯化学扩散 {:.1} μm 与增益 {:.3}（拟合 RMSE {:.2}%）{}；片基反射光晕半径 {halation_radius_um} μm、权重 {halation_weight} 是手定的（三款 135 都有防光晕层，照第 21.4 节 E-6 的做法）。",
@@ -245,6 +248,7 @@ pub(super) fn build_negative(datasheets: &Path, entry: &StockEntry) -> Result<Pa
             dir_matrix: [[0.0; 3]; 3],
             donor: None,
         }),
+        interlayer: None,
         granularity: Some(PackGranularity {
             aperture_um: gcfg.aperture_um,
             cloud_diameter_um: gcfg.cloud_diameter_um,
@@ -324,6 +328,7 @@ pub(super) fn build_paper(datasheets: &Path, entry: &StockEntry) -> Result<Pack>
         densitometry: "visual",
         characteristic: [Vec::new(), Vec::new(), Vec::new()],
         spatial: None,
+        interlayer: None,
         granularity: None,
         visual_rms: None,
         reversal_rms: None,

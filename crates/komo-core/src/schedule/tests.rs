@@ -1136,7 +1136,7 @@ fn yuv_frame_scheduler_supports_preview_cache_original_crop_and_tiled_export() {
     let library = Arc::new(
         FilmLibrary::new([
             crate::film::tests::data::portra().clone(),
-            crate::film::tests::data::supra_endura().clone(),
+            crate::film::tests::data::portra_endura().clone(),
         ])
         .unwrap(),
     );

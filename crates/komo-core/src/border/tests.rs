@@ -541,10 +541,10 @@ fn scheduler_border_full_region_tiled_original_and_histogram_agree() {
         device: &gpu.device,
         queue: &gpu.queue,
     };
-    // 加载默认胶片库（Portra 400 + Supra Endura）
+    // 加载默认胶片库（Portra 400 + Portra Endura）
     let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
     let mut stocks = Vec::new();
-    for id in ["kodak-portra-400", "kodak-supra-endura"] {
+    for id in ["kodak-portra-400", "kodak-portra-endura"] {
         let text = std::fs::read_to_string(data_dir.join(format!("{id}.toml"))).unwrap();
         stocks.push(FilmStock::from_toml(&text).unwrap());
     }
@@ -734,7 +734,7 @@ fn scheduler_border_resolves_retired_reversal_and_bw_stock_kinds() {
         "kodak-portra-400",
         "kodak-ektachrome-e100",
         "kodak-tri-x-400",
-        "kodak-supra-endura",
+        "kodak-portra-endura",
         "ilford-multigrade-v-rc",
     ] {
         let text = std::fs::read_to_string(data_dir.join(format!("{id}.toml"))).unwrap();

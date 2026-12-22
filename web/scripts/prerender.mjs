@@ -69,7 +69,7 @@ function refreshServiceWorkerManifest(distDir) {
     `/wasm/render/komo_web_render_bg.wasm?v=${v}`,
     '/films/manifest.json',
     '/films/kodak-portra-400.toml',
-    '/films/kodak-supra-endura.toml',
+    '/films/kodak-portra-endura.toml',
   ];
 
   const assetsDir = join(distDir, 'assets');

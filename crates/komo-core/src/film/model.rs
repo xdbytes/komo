@@ -9,12 +9,11 @@ use std::sync::{Arc, OnceLock};
 
 use super::bw::{self, BwFilter, GradeTable};
 use super::direct_scan::{self, DirectNegScanPrint, DirectScanProfile};
-use super::jh::{self, Colorimetry};
-use super::linear::{max_abs, solve3};
-use super::reference;
+use super::linear::{max_abs, solve};
 use super::spectral::{self, COUNT, Spectrum};
 use super::stock::{FilmStock, GranularityData, Illuminant, SpatialParams, StockKind};
 use super::surface::PrintSurface;
+use super::{reconstruct, reference};
 use crate::densitometry::{STATUS_A, integral_density};
 use crate::input_transform::reference::{
     D65, Mat3, REC2020_PRIMARIES, bradford, mat_inv, mat_mul, mat_vec, rgb_to_xyz,
@@ -418,7 +417,7 @@ impl FilmModel {
     /// 一张，彩色胶片只有一张、不看滤镜（第 4.4、22.2、24.3 节）。
     pub fn exposure_for(&self, filter: BwFilter) -> &[[f64; 4]] {
         let tables = self.exposure.get();
-        let per_table = jh::coefficients().len();
+        let per_table = reconstruct::NODES;
         if tables.len() == per_table {
             tables
         } else {
@@ -679,7 +678,7 @@ impl FilmModel {
 // ---------------------------------------------------------------------------
 
 /// 规格 4.4、24.3：标定光源 `film` 照明时的曝光表（3 × 65² 个节点，每节点 `[R, G, B, CL]`，无第 4 捐助层时
-/// `[3] = 0.0`），下标同 [`jh::node_index`]。
+/// `[3] = 0.0`），下标同 [`reconstruct::node_index`]。
 pub fn exposure_table_with_donor(
     film: Illuminant,
     sensitivity: &[Spectrum; 3],
@@ -691,7 +690,7 @@ pub fn exposure_table_with_donor(
     let w1 = &weights[1];
     let w2 = &weights[2];
     match donor_weights {
-        Some(wd) => jh::reflectances()
+        Some(wd) => reconstruct::spectra()
             .iter()
             .map(|f| {
                 let (mut r, mut g, mut b, mut cl) = (0.0, 0.0, 0.0, 0.0);
@@ -705,7 +704,7 @@ pub fn exposure_table_with_donor(
                 [r, g, b, cl]
             })
             .collect(),
-        None => jh::reflectances()
+        None => reconstruct::spectra()
             .iter()
             .map(|f| {
                 let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
@@ -774,7 +773,7 @@ impl ExposureTables {
         }
     }
 
-    /// 曝光表，3 × 65² 个节点（每节点 4 分量含第 4 层），下标同 [`jh::node_index`]；黑白负片是五张首尾相接，
+    /// 曝光表，3 × 65² 个节点（每节点 4 分量含第 4 层），下标同 [`reconstruct::node_index`]；黑白负片是五张首尾相接，
     /// 共 5 × 3 × 65² 个（用 [`FilmModel::exposure_for`] 按滤镜取一张）。
     pub fn get(&self) -> &[[f64; 4]] {
         self.table.get_or_init(|| match &self.filters {
@@ -919,7 +918,7 @@ impl InvertContext {
                 jacobian[k][1] = a1 * inv_sk;
                 jacobian[k][2] = a2 * inv_sk;
             }
-            let step = solve3(jacobian, r)?;
+            let step = solve(jacobian, r)?;
             let mut t = 1.0;
             loop {
                 let next = [c[0] - t * step[0], c[1] - t * step[1], c[2] - t * step[2]];
@@ -1146,7 +1145,7 @@ fn print_film_scan_setup(paper: &FilmStock) -> Result<(Mat3, [f64; 3]), ModelErr
     let xyz_clear = xyz_of([0.0; 3]);
     let xyz_lad = xyz_of(p_lad);
     let w_lad = xyz_lad.map(|v| v / xyz_lad[1]);
-    let w_d65 = Colorimetry::new().white_xyz;
+    let w_d65 = spectral::d65_white_xyz();
     let ca = bradford(w_lad, w_d65);
     let rec2020 = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
     let xyz_to_rgb = mat_mul(&rec2020, &ca);
@@ -1236,7 +1235,7 @@ pub fn scan_table_with_surface(
 /// 当 `dmin` 为 `None`（反射相纸或按清晰片基建模的正片）时与 D65 完美白完全一致。
 fn scan_base_white_rgb(paper: &FilmStock, xyz_to_rgb: &Mat3) -> [f64; 3] {
     let Some(base) = paper.dmin else {
-        return mat_vec(xyz_to_rgb, Colorimetry::new().white_xyz);
+        return mat_vec(xyz_to_rgb, spectral::d65_white_xyz());
     };
     let d65 = spectral::d65();
     let cmf = spectral::cmf();
@@ -1405,7 +1404,7 @@ pub fn auto_balance(model: &FilmModel, paper: &FilmStock) -> Result<[f64; 3], Mo
                 jacobian[k][j] = (rd[k] - r[k]) / h;
             }
         }
-        let Some(step) = solve3(jacobian, r) else {
+        let Some(step) = solve(jacobian, r) else {
             break;
         };
         let mut t = 1.0;

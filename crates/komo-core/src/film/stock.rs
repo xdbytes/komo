@@ -186,6 +186,11 @@ pub struct DonorSpatial {
     pub weights: [f64; 3],
 }
 
+/// 彩色负片公共的层间图样 T[j][k]（胶片模型规格第 24.2 节，D-54）：k 层每多生成一份染料，j 层少生成几份
+/// （红、绿、蓝感层）。每卷再乘一个强度 q，由 `komo-digitize pack` 换算成 [`SpatialParams::dir_matrix`]；
+/// q = 1 的标准负片还定出底片直扫的折回矩阵（第 23.2 节）。
+pub const INTERLAYER: [[f64; 3]; 3] = [[0.0, 0.29, 0.04], [0.26, 0.0, 0.20], [0.14, 0.26, 0.0]];
+
 /// 负片的空间效果参数：乳剂散射、片基反射光晕与 DIR 化学扩散（film-data.md 第 3.1、3.4 节，D-35）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpatialParams {

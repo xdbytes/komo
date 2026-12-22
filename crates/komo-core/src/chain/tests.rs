@@ -1915,7 +1915,7 @@ fn direct_neg_scan_tiled_and_region_match_full_frame_without_seams() {
             FilmModel::build_direct_neg_scan(&neg, crate::film::DirectScanProfile::Standard)
                 .unwrap();
         let library = Arc::new(
-            FilmLibrary::new([neg, crate::film::tests::data::supra_endura().clone()]).unwrap(),
+            FilmLibrary::new([neg, crate::film::tests::data::portra_endura().clone()]).unwrap(),
         );
         check_tiles(gpu, library, &model, &format!("底片直扫放大 {magnify} 倍"));
     }

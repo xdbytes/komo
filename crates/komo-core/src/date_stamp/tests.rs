@@ -405,7 +405,7 @@ fn scheduler_end_to_end_date_stamp_with_composition_border_histogram_and_tiling(
 
     let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
     let mut stocks = Vec::new();
-    for id in ["kodak-portra-400", "kodak-supra-endura"] {
+    for id in ["kodak-portra-400", "kodak-portra-endura"] {
         let text = std::fs::read_to_string(data_dir.join(format!("{id}.toml"))).unwrap();
         stocks.push(FilmStock::from_toml(&text).unwrap());
     }
@@ -1004,7 +1004,7 @@ fn bench_date_stamp_preview_and_export() {
 
     let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/films");
     let mut stocks = Vec::new();
-    for id in ["kodak-portra-400", "kodak-supra-endura"] {
+    for id in ["kodak-portra-400", "kodak-portra-endura"] {
         let text = std::fs::read_to_string(data_dir.join(format!("{id}.toml"))).unwrap();
         stocks.push(FilmStock::from_toml(&text).unwrap());
     }

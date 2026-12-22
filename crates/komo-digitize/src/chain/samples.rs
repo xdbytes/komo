@@ -3,8 +3,8 @@
 //!
 //! 每组色样、每对胶片和相纸做两项：
 //!
-//! - **光谱重建**（D-23）：照片只给 RGB，L1 按 Jakob & Hanika 2019 重建光谱；色样有真的光谱。
-//!   同一块色样，一路按它在 D65 下的 RGB 走引擎（和照片一样），一路直接用真光谱算负片三层的曝光
+//! - **光谱重建**（D-54）：照片只给 RGB，L1 用张力样条重建光谱（规格第 4.1 节）；色样有真的光谱。
+//!   同一块色样，一路按它在照片里的 RGB（[`working_rgb`]）走引擎，一路直接用真光谱算负片三层的曝光
 //!   （规格第 4.4 节的定义，不经重建），后面 L2–L5 相同。比负片三层的 lg H（重建作用的地方）和两张
 //!   印片的 ΔE00。差的就是“只知道 RGB”造成的同色异谱：胶片红层看得到 650–700 nm，人眼几乎看不到，
 //!   RGB 里没有这一段的信息（规格第 4.3 节，现在接受）。检查只防它比第一轮接受的量级大。
@@ -113,28 +113,39 @@ pub fn parse(text: &str) -> Result<Vec<Spectrum>> {
         .collect())
 }
 
-/// 色样在 D65 下的 XYZ（完美白的 Y = 1）。
-pub(super) fn xyz_d65(reflectance: &Spectrum) -> [f64; 3] {
-    let d65 = spectral::d65();
+/// 色样在光源 `light` 下的 XYZ（完美白的 Y = 1）。
+fn xyz_under(light: &Spectrum, reflectance: &Spectrum) -> [f64; 3] {
     let cmf = spectral::cmf();
-    let norm: f64 = (0..COUNT).map(|i| d65[i] * cmf[i][1]).sum();
+    let norm: f64 = (0..COUNT).map(|i| light[i] * cmf[i][1]).sum();
     std::array::from_fn(|k| {
         (0..COUNT)
-            .map(|i| reflectance[i] * d65[i] * cmf[i][k])
+            .map(|i| reflectance[i] * light[i] * cmf[i][k])
             .sum::<f64>()
             / norm
     })
 }
 
-/// 色样在 D65 下的工作空间 RGB：XYZ → 线性 Rec.2020，按完美白归一（和 L5 的做法一样，规格第 15 节）。
-pub(super) fn working_rgb(_pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
-    use komo_core::input_transform::reference::{D65, REC2020_PRIMARIES, mat_inv, mat_vec};
-    let m = mat_inv(&komo_core::input_transform::reference::rgb_to_xyz(
-        REC2020_PRIMARIES,
-        D65,
-    ));
-    let white = mat_vec(&m, xyz_d65(&[1.0; COUNT]));
-    let rgb = mat_vec(&m, xyz_d65(reflectance));
+/// 色样在 D65 下的 XYZ（完美白的 Y = 1）。
+pub(super) fn xyz_d65(reflectance: &Spectrum) -> [f64; 3] {
+    xyz_under(&spectral::d65(), reflectance)
+}
+
+/// 色样在照片里的工作空间 RGB，照真照片的来路算（规格第 18 节，D-54）：在胶片的标定光源下拍，按拍摄白平衡
+/// 用 Bradford 换到 D65（输入转换规格第 4.2 节），转成线性 Rec.2020，完美白是 (1, 1, 1)。
+pub(super) fn working_rgb(pair: &Pair, reflectance: &Spectrum) -> [f64; 3] {
+    use komo_core::input_transform::reference::{
+        D65, REC2020_PRIMARIES, bradford, mat_inv, mat_vec, rgb_to_xyz,
+    };
+    let exposure = pair.negative.exposure.as_ref();
+    let light = exposure
+        .expect("相机胶片都有 [exposure]")
+        .illuminant
+        .spectrum();
+    let white_d65 = xyz_d65(&[1.0; COUNT]);
+    let adapt = bradford(xyz_under(&light, &[1.0; COUNT]), white_d65);
+    let to_rgb = mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65));
+    let white = mat_vec(&to_rgb, white_d65);
+    let rgb = mat_vec(&to_rgb, mat_vec(&adapt, xyz_under(&light, reflectance)));
     std::array::from_fn(|k| rgb[k] / white[k])
 }
 
@@ -273,7 +284,7 @@ pub fn check(pair: &Pair, set: &SampleSet) -> Vec<Outcome> {
             check: "samples_reconstruction",
             subject: pair.subject(),
             title: format!(
-                "光谱重建（D-23）：{}，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）",
+                "光谱重建（D-54）：{}，按 RGB 重建光谱和直接用真光谱，负片三层的 |Δ lg H| 和印出来的 ΔE00（白点是相纸白）",
                 set.title
             ),
             passed: worst_layer_mean <= LIMITS.reconstruction_layer_mean,

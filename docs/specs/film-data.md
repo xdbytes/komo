@@ -61,11 +61,15 @@ datasheet = "kodak-endura-premier-e4070"
 
 - 每个数（`log_h_ref`、`illuminant`）旁边写手册原文的出处，和 `recipe.toml` 的 `[check]` 一样。
 - 手册给了三条染料的（VISION3）不写 `dyes`，直接用。
-- 负片与反转片的空间效果（格式第 2 版，第 3.1 节）：`halation_radius_um`、`halation_weight`、`dir_interlayer`（DIR 抑制矩阵的层间项，对角写 0）、`granularity`，手册没附 MTF 的写 `mtf_template`。`granularity` 没有自己的颗粒度曲线时：
+- 负片与反转片的空间效果（格式第 2 版，第 3.1 节）：`halation_radius_um`、`halation_weight`、层间效应、`granularity`，手册没附 MTF 的写 `mtf_template`。层间效应的写法按品类分（2026-12-22，D-54），写错报错：
+  - 彩色负片必写 `interlayer = q`（层间强度，> 0），`pack` 按公共图样换算成抑制矩阵的层间项（胶片模型规格第 24.2 节第 5 条）；不许写 `dir_interlayer`；
+  - 反转片必写 `dir_interlayer`（抑制矩阵的层间项，对角写 0）；不许写 `interlayer`；
+  - 相纸、电影正片和黑白都不写。
+- `granularity` 没有自己的颗粒度曲线时：
   - 负片写 `template`（形状模板的手册）和富士的 `rms_at_1`（手册的单个 48 μm Diffuse RMS × 1000，净密度 1.0，按视觉密度理解，是推断），或柯达的 `pgi`（135 底片印片的 PGI，`pgi_print` 是印片尺寸 `4x6`、`8x10`、`16x20`，缺省 `4x6`）加 `template_pgi`（模板当作 4×6 的 PGI，手定），换算见胶片模型规格第 19.4 节；
   - 反转片写 `rms_at_1`（不写 `template`）和 `rms_basis`（`"gross"` 表示手册原文的毛漫射视觉密度 1.0，扣除绿层最小密度 $D_{\min,G}$ 后标定；`"net"` 表示手册原文的净密度 1.0 above D-min），按 Siedentopf 平方根物理模型 $\sigma_{c,j}(c_j) = k\sqrt{c_j}$ 标定（胶片模型规格第 21.4 节）。
 - 反转片的 `log_h_ref` 可以写数值（三层同一个锚点，不写 `layer_shift`），也可以写 `"auto_neutral"`：由 `pack` 离线解出三层锚点，固化写进胶片包的 `log_h_ref`（绿层）和 `layer_shift`（第 3.5 节）。解的条件是工作空间 18% 中灰在 D65 观看、片基白归一下输出 $(0.18, 0.18, 0.18)$，即视觉中性、亮度 0.18（胶片模型规格第 21.1 节，2026-12-04 修订 D-39）。7 款都写 `"auto_neutral"`。原来的 `"auto_y18"`（只解一个共同横坐标、亮度 0.18）已去掉。
-- `halation_*` 和 `dir_interlayer` 是手定的常数，没有手册或论文给的数（2026-11-25 复核时查明，D-35 补充）。`halation_*` 按片基背面结构分 4 档、档内每卷写相同的值（2026-12-05，D-35 补充；档位和依据写在 `stocks.toml` 文件头，胶片模型规格第 19.2 节）：C-41 静物负片 `250.0`、`[0.035, 0.007, 0.0]`；Remjet 电影负片与 Kodachrome 64 `220.0`、`[0.004, 0.001, 0.0]`；E-6 反转片（AHU）`220.0`、`[0.010, 0.002, 0.0]`；黑白负片 `220.0`、`0.010`。不设“档位名 → 数值”的键，每卷照旧写两个字段；DIR 的对角项由 `pack` 按手册 MTF 拟合（胶片模型规格第 19.3、21.3 节）。
+- `halation_*` 和反转片的 `dir_interlayer` 是手定的常数，没有手册或论文给的数（2026-11-25 复核时查明，D-35 补充）；彩色负片的 `interlayer` 三档 0.75 / 1 / 1.25 是按产品定位定的先验（D-54）。`halation_*` 按片基背面结构分 4 档、档内每卷写相同的值（2026-12-05，D-35 补充；档位和依据写在 `stocks.toml` 文件头，胶片模型规格第 19.2 节）：C-41 静物负片 `250.0`、`[0.035, 0.007, 0.0]`；Remjet 电影负片与 Kodachrome 64 `220.0`、`[0.004, 0.001, 0.0]`；E-6 反转片（AHU）`220.0`、`[0.010, 0.002, 0.0]`；黑白负片 `220.0`、`0.010`。不设“档位名 → 数值”的键，每卷照旧写两个字段；DIR 的对角项由 `pack` 按手册 MTF 拟合（胶片模型规格第 19.3、21.3 节）。
 - M3 只生成第一对（Portra 400、Endura Premier）和 VISION3 250D（检验和 M5 用）。
 
 ## 3. 胶片包
@@ -143,7 +147,8 @@ scatter_um = [4.5, 3.5, 3.0]
 halation_radius_um = 250.0
 halation_weight = [0.035, 0.007, 0.0]
 # DIR 化学扩散高斯标准差（μm，由手册 MTF 离线拟合）与 3×3 抑制矩阵 A（行优先，非负）：
-# 层间项取 stocks.toml 的 dir_interlayer，对角项由 pack 按手册 MTF 拟合（胶片模型规格第 19.3 节）
+# 层间项由 pack 按 stocks.toml 的 interlayer（彩色负片）换算，或取 dir_interlayer（反转片）；对角项由 pack 按
+# 手册 MTF 拟合（胶片模型规格第 19.3、24.2 节）
 dir_sigma_um = [39.0, 25.0, 30.0]
 dir_matrix = [
     [0.31, 0.09, 0.02],
@@ -246,11 +251,14 @@ curve = [……]
 
 为落实「按胶片品类智能匹配默认印放介质」（修订 D-34），胶片包维持 `format = 3` 不升版（预留 `format = 4` 给 Phase 2），仅在 `kind = "negative"` 的顶层增加可选字符串字段 `recommended_paper`（缺省为 `None`；已有 v2/v3 胶片包无此字段照常解析；非彩色负片不允许写此字段）：
 
-- 人像/柔和类 3 款（Portra 160 / 400、Pro 400H）：`recommended_paper = "kodak-supra-endura"`
-- 通用/消费/高饱和类 6 款（Ektar 100、Gold 200、UltraMax 400、Pro Image 100、Pro 160C、Superia X-TRA 400）：`recommended_paper = "kodak-endura-premier"`
+- 柯达人像 2 款（Portra 160 / 400）：`recommended_paper = "kodak-portra-endura"`
+- 柯达日常与鲜艳 4 款（Ektar 100、Gold 200、UltraMax 400、Pro Image 100）：`recommended_paper = "kodak-supra-endura"`
+- 富士 C-41 3 款（Pro 400H、Pro 160C、Superia X-TRA 400）：`recommended_paper = "fujicolor-ever-beauty-type-ii"`
 - 电影负片 3 款（VISION3 500T、Reala 500D、Eterna Vivid 160）：`recommended_paper = "kodak-vision-2383"`
 
-`FilmStock::from_toml` 校验 `recommended_paper` 若存在则必须合规（同 `id` 规则）且仅能出现在 `kind = "negative"`；`FilmLibrary::recommended_paper(stock_id)` 在库中存在匹配印放介质时返回该推荐编号，否则退回库默认相纸 `kodak-supra-endura`。
+`FilmStock::from_toml` 校验 `recommended_paper` 若存在则必须合规（同 `id` 规则）且仅能出现在 `kind = "negative"`；`FilmLibrary::recommended_paper(stock_id)` 在库中存在匹配印放介质时返回该推荐编号，否则退回库默认相纸 `kodak-portra-endura`。
+
+上面是 2026-12-22 起的推荐（D-54，修订 D-34、D-41）。之前人像 3 款（含 Pro 400H）推荐 Supra Endura、其余 6 款静物卷推荐 Endura Premier、库默认是 Supra Endura：当时层间效应太弱，颜色发灰，靠更硬的相纸撑；层间效应补上以后不需要了。旧文件的迁移见第 5.13 节。
 
 D-53 沿用胶片包 v4 与配方 v16。恢复后的 `fujicolor-pro-160c` 原样读写，`fujicolor-c200` 仍映射到 `fujicolor-superia-xtra-400`。读取旧配方时，`edit::from_toml` 在格式升级后通过 `canonical_stock_id` 将 `film.stock` 与 `print.paper` 中已收敛的编号直接映射到在库型号。仅对已知旧编号生效，其他缺失型号仍按第 5 节处理。保留自选相纸、黑白滤镜与号数、直扫档和其他编辑参数，不因迁移重新应用推荐组合。下次保存写入新编号，映射表见 [D-53](../decisions.md#d-53-恢复-pro-160c-后保留-21-款拍摄胶片和全部印放介质)。
 
@@ -263,16 +271,17 @@ D-53 沿用胶片包 v4 与配方 v16。恢复后的 `fujicolor-pro-160c` 原样
 1. **`[spatial]` 的 `dir_matrix` 改乘归一化释放量（彩色负片与反转片；黑白负片保持标量布局）**：
    ```toml
    [spatial]
-   scatter_um = [4.5, 3.5, 3.0]
+   scatter_um = [4.25, 3.39, 2.91]
    halation_radius_um = 250.0
    halation_weight = [0.035, 0.007, 0.0]
    dir_sigma_um = [39.0, 25.0, 30.0]
    # 3×3 DIR 抑制矩阵 A（行优先，非负，单位：满释放 r = 1 时的最大有效曝光偏移 lg H）：
-   # 非对角层间项取 stocks.toml 可审计分档不对称先验，对角项由 pack 按解耦 MTF 公式离线拟合
+   # 非对角层间项：彩色负片由 stocks.toml 的 interlayer 按公共图样换算（D-54），反转片取 dir_interlayer；
+   # 对角项由 pack 按解耦 MTF 公式离线拟合
    dir_matrix = [
-       [0.442, 0.15, 0.03],
-       [0.22, 0.782, 0.19],
-       [0.03, 0.21, 0.435],
+       [0.4965, 0.6035, 0.1005],
+       [0.7841, 0.9397, 0.5985],
+       [0.366, 0.5588, 0.5189],
    ]
    ```
    - `dir_matrix` 的量纲由第 2/3 版的“每单位染料量 $c_j$”升级为**无量纲归一化显影度释放场 $r_j \in [0, 1]$ 下的最大 $\lg H$ 偏移**（黑白负片 `dir_self` 同理）；因前向中性补偿彻底废除 `DirRawCurve` 反解，引擎不再校验单调性上限，仅校验非负有限数。
@@ -284,11 +293,11 @@ D-53 沿用胶片包 v4 与配方 v16。恢复后的 `fujicolor-pro-160c` 原样
    cyan_sensitive = [……]            # 81 个 5 nm 对数感光度 lg(cm²/erg)，380–780 nm，按第 16.1 节外推
 
    [spatial.donor]
-   weights = [0.25, 0.0, 0.0]       # 捐助层对 [红, 绿, 蓝] 三层的定向抑制权重 B_j ≥ 0（lg H）
+   weights = [0.3005, 0.0, 0.0]     # 捐助层对 [红, 绿, 蓝] 三层的定向抑制权重 B_j ≥ 0（lg H）
    ```
    - 校验规则：`[spectral.donor]` 与 `[spatial.donor]` 必须同时出现或同时省略，且仅允许用于 `kind = "negative"`；`cyan_sensitive` 为 81 个有限值；`weights` 各分量 $\ge 0$ 有限。释放量取绿层的归一化显影度（胶片模型规格第 24.3 节；原来的 `kappa` 2026-12-05 已删）。
 
-3. **`stocks.toml` 扩展**：彩色负片新增可选 `donor = { weights = [B_R, B_G, B_B] }`（仅当手册 `spectral_sensitivity.csv` 含 `cyan_sensitive` 时允许配置；2026-12-05 起不再有 `dir_kappa`、`dir_gamma`、`donor.kappa`），且静物 C-41 负片 `dyes = { split = "..." }` 自动启用修订 D-31 的有色成色剂色罩抵消拆分（胶片模型规格第 12.1 节）。
+3. **`stocks.toml` 扩展**：彩色负片新增可选 `donor = { weights = [0.6, 0, 0] }`（仅当手册 `spectral_sensitivity.csv` 含 `cyan_sensitive` 时允许配置；2026-12-22 起写的是比例：红感层来自绿感层的那一项有多少由第 4 层承担，在 0–1 之间，`pack` 换算成胶片包里的 lg H，D-54；2026-12-05 起不再有 `dir_kappa`、`dir_gamma`、`donor.kappa`），且静物 C-41 负片 `dyes = { split = "..." }` 自动启用修订 D-31 的有色成色剂色罩抵消拆分（胶片模型规格第 12.1 节）。
 
 ### 3.5 格式第 4 版向后兼容扩展：反转片三层锚点 `layer_shift`（2026-12-04 定，修订 D-39）
 
@@ -476,9 +485,9 @@ magenta = 0.0
 yellow = 0.0
 ```
 
-- **默认相纸修订（修订 D-34）**：`EditState::default()` 与 `FilmLibrary::DEFAULT_PAPER` 均更新为 `"kodak-supra-endura"`（匹配默认负片 `kodak-portra-400` 的推荐相纸，开箱获得舒展的人像影调与饱满饱和度）。
+- **默认相纸修订（修订 D-34）**：`EditState::default()` 与 `FilmLibrary::DEFAULT_PAPER` 均更新为 `"kodak-supra-endura"`（匹配当时默认负片 `kodak-portra-400` 的推荐相纸；第 17 版改为 `"kodak-portra-endura"`，第 5.13 节）。
 - **内置底片直扫编号**：`[print] paper` 新增识别两个引擎内置编号 `"direct-scan-standard"`（标准）与 `"direct-scan-soft"`（柔顺）（胶片模型规格第 23 节）；`FilmLibrary::resolve` 在彩色负片搭配这两个编号时不记入 `missing`，并直接构建 `PrintOutput::DirectNegScan` 模型。
-- **既有附属文件严格保留原值**：读取第 1–6 版 `.komo` 文件时，文件中显式写明的 `[print] paper`（例如旧默认 `"kodak-portra-endura"` 或 `"kodak-endura-premier"`）原样保留、绝不自动改写；桌面端打开无附属文件的新照片时，切换彩色负片自动跟随 `recommended_paper`，用户一旦手动点击任意相纸、电影正片或底片直扫即锁定当前印放介质，直到点击「全部复位」恢复自动跟随。
+- **既有附属文件严格保留原值**：读取第 1–6 版 `.komo` 文件时，文件中显式写明的 `[print] paper`（例如旧默认 `"kodak-portra-endura"` 或 `"kodak-endura-premier"`）原样保留、绝不自动改写（第 17 版起有一个例外：相纸正好等于这卷旧推荐的换成新推荐，第 5.13 节）；桌面端打开无附属文件的新照片时，切换彩色负片自动跟随 `recommended_paper`，用户一旦手动点击任意相纸、电影正片或底片直扫即锁定当前印放介质，直到点击「全部复位」恢复自动跟随。
 
 ### 5.6 编辑状态（格式第 8 版，成片质量升级 Phase 3：相纸表面质感，2026-11-27 定，D-28 / D-41）
 
@@ -682,6 +691,28 @@ size = "small"       # "small"（默认）| "medium" | "large"
 - **向后兼容（`migrate_15_to_16`）**：读取 `format = 1..=15` 旧配方时静默移除 `[film] frame` 与 `[film] grain`，新颗粒直接取默认值 `roughness = "weak"`、`size = "small"`（不报错）；读取 `format = 16` 时 `#[serde(deny_unknown_fields)]` 严格拒绝已废弃的 `film.frame`、`film.grain` 与未知枚举值。遇 `format > 16` 返回 `FileError::NewerFormat` 严禁覆盖。
 - **风格语义**：`[grain]` 属于“风格”，预设、剪贴板拷贝/粘贴、`.komo` 附属文件与 Web 配方分享链接均完整携带；因独立于 `[film]`，切换粗糙度或尺寸 100% 命中 `NegativeStage` 缓存；左侧胶片缩略图强制 `roughness = "off"`。
 - **界面元规格**：移除 `edit::param::GRAIN` 数值滑块元规格。
+
+### 5.13 编辑状态（格式第 17 版，推荐相纸重定，2026-12-22 定，D-54）
+
+键和第 16 版完全一样，变的是默认值和迁移：
+
+- **默认相纸**：`EditState::default()` 与 `FilmLibrary::DEFAULT_PAPER` 改成 `"kodak-portra-endura"`，和默认负片 Portra 400 的推荐一致。各卷的新推荐见第 3.3 节。
+- **迁移（`migrate_16_to_17`）**：读第 1–16 版时，在型号归一（`canonical_stock_id`，D-53）之后做一次：
+
+  | 胶片 | 旧推荐（相纸等于它就换） | 换成 |
+  |---|---|---|
+  | Portra 160 / 400 | `kodak-supra-endura` | `kodak-portra-endura` |
+  | Ektar 100、Gold 200、UltraMax 400、Pro Image 100 | `kodak-endura-premier` | `kodak-supra-endura` |
+  | Pro 400H | `kodak-supra-endura` | `fujicolor-ever-beauty-type-ii` |
+  | Pro 160C、Superia X-TRA 400 | `kodak-endura-premier` | `fujicolor-ever-beauty-type-ii` |
+  | 三款电影负片 | — | 不变（VISION 2383） |
+  | 反转片、黑白负片、认不得的编号 | `kodak-supra-endura`（旧的库默认） | `kodak-portra-endura` |
+
+  其他情况原样保留，包括底片直扫、VISION 2383 和手选的其他相纸。对照表写死当时的编号，以后推荐再变也不改它。
+- **为什么要迁移**：不换的话，旧照片会用“新负片 + 旧相纸”，又硬又浓。桌面和 Web 都按“相纸是否等于推荐”判断有没有锁定，所以迁移后的照片仍显示为自动跟随。两端共用 `edit::from_toml`，外壳不用各写一份。
+- **分不清的一种情况**：用户亲手选过、又恰好等于旧推荐的，也会被换。它在界面上本来就显示为未锁定。
+- 不管迁不迁移，旧照片重新打开颜色都会变（引擎换了，符合需求“按新版渲染”）；已导出的文件不受影响。胶片包格式仍是第 4 版。
+- 遇 `format > 17` 返回 `FileError::NewerFormat`，不覆盖。
 
 ## 6. 放在哪
 

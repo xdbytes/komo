@@ -518,7 +518,7 @@ export class KomoEngine {
    * 创建并初始化 KomoEngine：
    * - 优先启动 Dedicated RenderWorker + OffscreenCanvas；
    * - 若失败自动以克隆新画布回退至主线程同一份 komo-web-render.wasm；
-   * - 首屏仅拉取默认胶片对（Portra 400 + Supra Endura），其余 32 款可按需动态注入。
+   * - 首屏仅拉取默认胶片对（Portra 400 + Portra Endura），其余 27 款可按需动态注入。
    */
   static async create(
     canvasContainer: HTMLElement,

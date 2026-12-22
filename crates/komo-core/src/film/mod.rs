@@ -5,7 +5,7 @@
 //! - [`spectral`]：光谱网格（380–780 nm，每 5 nm）和网格上的常数光谱。
 //! - [`bw`]：黑白负片的镜头滤镜与曝光表、黑白相纸的号数表（规格第 22 节）。
 //! - [`FilmStock`]：胶片包，外壳给文本，引擎解析、校验。
-//! - [`jh`]：光谱重建的系数表（Jakob & Hanika 2019，固定亮度切片）。
+//! - [`reconstruct`]：光谱重建的节点表（对数域张力样条，D-54）。
 //! - [`grain`]：成片域双尺度结构颗粒（D-50，规格第 19.4 节）。
 //! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好，
 //!   建好的留在 [`FilmLibrary`] 里（[`FilmLibrary::model`]）。
@@ -19,11 +19,11 @@ pub mod direct_scan;
 pub mod gallery;
 mod gpu;
 pub mod grain;
-pub mod jh;
 mod library;
 mod linear;
 pub(crate) mod model;
 mod model_cache;
+pub mod reconstruct;
 pub mod reference;
 pub mod spatial;
 pub mod spectral;
@@ -64,7 +64,8 @@ pub use reference::{
 };
 pub use stock::{
     CameraExposure, Densitometry, DonorSpatial, FORMAT, FilmDataError, FilmStock, GranularityData,
-    Illuminant, OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind, canonical_stock_id,
+    INTERLAYER, Illuminant, OLDEST_FORMAT, PaperGrade, Source, SpatialParams, StockKind,
+    canonical_stock_id,
 };
 pub use surface::PrintSurface;
 

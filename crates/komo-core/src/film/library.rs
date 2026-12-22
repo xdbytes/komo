@@ -14,8 +14,8 @@ use crate::edit::EditState;
 
 /// 默认的胶片：Portra 400（D-19、D-34，film-data.md 第 5 节）。
 pub const DEFAULT_NEGATIVE: &str = "kodak-portra-400";
-/// 默认的相纸：Supra Endura（2026-11-26 Phase 1 修订 D-34，与默认负片 Portra 400 的推荐相纸一致）。
-pub const DEFAULT_PAPER: &str = "kodak-supra-endura";
+/// 默认的相纸：Portra Endura（D-54，与默认负片 Portra 400 的推荐相纸一致）。
+pub const DEFAULT_PAPER: &str = "kodak-portra-endura";
 
 #[derive(Clone, Debug)]
 struct LibraryCatalog {
@@ -210,9 +210,9 @@ impl FilmLibrary {
             .cloned()
     }
 
-    /// 彩色负片按品类推荐的默认印放介质编号（修订 D-34，film-data.md 第 3.3 节）：
+    /// 彩色负片按品类推荐的默认印放介质编号（D-34、D-54，film-data.md 第 3.3 节）：
     /// 若胶片包声明了 `recommended_paper` 且该介质在库中可用（或为内置底片直扫），返回之；
-    /// 否则退回库默认相纸（`kodak-supra-endura`）。
+    /// 否则退回库默认相纸（[`DEFAULT_PAPER`]）。
     pub fn recommended_paper(&self, stock_id: &str) -> String {
         let catalog = self.catalog.read().expect("胶片库目录锁中毒");
         if let Some(stock) = catalog.get(stock_id)

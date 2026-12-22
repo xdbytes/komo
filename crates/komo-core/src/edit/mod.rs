@@ -185,7 +185,7 @@ impl Vignette {
 /// 一张照片的全部参数。
 ///
 /// 除顶层暗角外，各字段对应文件里的一节（`[film]`、`[print]`、`[tone]`、`[curve]`、`[border]`、`[composition]`、`[date_stamp]`、`[grain]`）。读文件时缺的节、缺的参数取默认值，
-/// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Supra Endura）、
+/// 认不得的键报错（规则见 `file.rs`）。默认值是默认一对（Portra 400 印到 Portra Endura）、
 /// 曝光滤色全 0、色温色调与影调色彩全 0、曲线恒等直线、光晕 25、颗粒弱+小、边框关闭、完整原图构图、日期印记关闭。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

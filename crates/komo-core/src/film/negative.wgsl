@@ -54,7 +54,6 @@ struct DirParams {
 @group(0) @binding(8) var<storage, read> table_b: array<vec4<f32>>;
 @group(0) @binding(12) var<uniform> dir: DirParams;
 
-const ALPHA0: f32 = 0.1;
 const EXPOSURE_SIZE: u32 = 65u;
 const MIN_EXPOSURE: f32 = 1e-10;
 const CURVE_POINTS: u32 = 4096u;
@@ -68,20 +67,6 @@ fn lg(x: vec3<f32>) -> vec3<f32> {
 // ---------------------------------------------------------------------------
 // 第 4 节 L1 负片线性曝光
 // ---------------------------------------------------------------------------
-
-fn luminance(x: vec3<f32>) -> f32 {
-    return 0.2627 * x.x + 0.6780 * x.y + 0.0593 * x.z;
-}
-
-fn gamut_map(x: vec3<f32>, y: f32) -> vec3<f32> {
-    var t = 1.0;
-    for (var k = 0u; k < 3u; k++) {
-        if x[k] < 0.0 {
-            t = min(t, y / (y - x[k]));
-        }
-    }
-    return max(vec3<f32>(y) + t * (x - vec3<f32>(y)), vec3<f32>(0.0));
-}
 
 fn exposure_lookup(table: u32, u: f32, v: f32) -> vec4<f32> {
     let last = f32(EXPOSURE_SIZE - 1u);
@@ -111,26 +96,23 @@ fn apply_wb(x: vec3<f32>) -> vec3<f32> {
     );
 }
 
-fn linear_exposure(x: vec3<f32>) -> vec4<f32> {
-    var e = vec4<f32>(0.0);
-    let y = luminance(x);
-    if y > 0.0 {
-        let mapped = gamut_map(x, y);
-        var table = 0u;
-        if mapped.y > mapped[table] {
-            table = 1u;
-        }
-        if mapped.z > mapped[table] {
-            table = 2u;
-        }
-        let m = mapped[table];
-        if m > 0.0 {
-            let u = mapped[(table + 1u) % 3u] / m;
-            let v = mapped[(table + 2u) % 3u] / m;
-            e = (params.l1.x * (m / ALPHA0)) * exposure_lookup(table, u, v);
-        }
+fn linear_exposure(rgb: vec3<f32>) -> vec4<f32> {
+    // 规格 4.1 第 2 条：色域外的负分量逐个截到 0；三个分量都 ≤ 0 是黑。
+    let x = max(rgb, vec3<f32>(0.0));
+    var table = 0u;
+    if x.y > x[table] {
+        table = 1u;
     }
-    return e;
+    if x.z > x[table] {
+        table = 2u;
+    }
+    let s = x[table];
+    if s <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let u = x[(table + 1u) % 3u] / s;
+    let v = x[(table + 2u) % 3u] / s;
+    return (params.l1.x * s) * exposure_lookup(table, u, v);
 }
 
 @compute @workgroup_size(8, 8)

@@ -633,9 +633,9 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_16_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 16, "格式版本变了：换上新版本的样本");
-    assert_eq!(DEFAULT_PAPER, "kodak-supra-endura");
+fn format_17_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 17, "格式版本变了：换上新版本的样本");
+    assert_eq!(DEFAULT_PAPER, "kodak-portra-endura");
     assert_eq!(
         Grain::default(),
         Grain {
@@ -647,7 +647,7 @@ fn format_16_sample_is_what_we_write() {
     let expected = format!(
         "{}\n[grain]\nroughness = \"weak\"\nsize = \"small\"\n",
         FORMAT_14_SAMPLE
-            .replacen("format = 14", "format = 16", 1)
+            .replacen("format = 14", "format = 17", 1)
             .replacen("\n\n[film]", "\nvignette = \"off\"\n\n[film]", 1)
             .replacen("frame = \"super16\"\n", "", 1)
             .replacen("grain = 1.0\n", "", 1)
@@ -670,7 +670,7 @@ fn format_16_sample_is_what_we_write() {
             );
         }
     }
-    // v16 严格拒绝已移除的 film.frame / film.grain 与未知颗粒枚举值。
+    // 第 16 版起严格拒绝已移除的 film.frame / film.grain 与未知颗粒枚举值。
     assert!(from_toml("format = 16\n[film]\nframe = \"135\"\n").is_err());
     assert!(from_toml("format = 16\n[film]\ngrain = 1.0\n").is_err());
     assert!(from_toml("format = 16\n[grain]\nroughness = \"ultra\"\n").is_err());
@@ -734,6 +734,67 @@ fn retired_stock_ids_migrate_automatically() {
     }
 }
 
+/// 第 17 版的迁移（film-data.md 第 5.13 节，D-54）：相纸等于旧推荐的换成新推荐，其他原样保留。
+#[test]
+fn format_16_recommended_papers_migrate() {
+    let load = |format: u32, stock: &str, paper: &str| {
+        let text = format!(
+            "format = {format}\n[film]\nstock = \"{stock}\"\n[print]\npaper = \"{paper}\"\n"
+        );
+        let loaded = from_toml(&text).unwrap();
+        assert_eq!(loaded.format, format);
+        loaded.state
+    };
+    let (portra, supra, premier, ever_beauty) = (
+        "kodak-portra-endura",
+        "kodak-supra-endura",
+        "kodak-endura-premier",
+        "fujicolor-ever-beauty-type-ii",
+    );
+    let vision = "kodak-vision-2383";
+    // 1. 彩色负片，相纸是这卷的旧推荐：换成新推荐。已退役的型号先归一再查。
+    for (stock, old, new) in [
+        ("kodak-portra-160", supra, portra),
+        ("kodak-portra-400", supra, portra),
+        ("kodak-portra-800", supra, portra),
+        ("fujicolor-pro-400h", supra, ever_beauty),
+        ("fujicolor-pro-160s", supra, ever_beauty),
+        ("kodak-ektar-100", premier, supra),
+        ("kodak-gold-200", premier, supra),
+        ("kodak-ultramax-400", premier, supra),
+        ("kodak-pro-image-100", premier, supra),
+        ("fujicolor-pro-160c", premier, ever_beauty),
+        ("fujicolor-superia-xtra-400", premier, ever_beauty),
+        ("fujicolor-c200", premier, ever_beauty),
+        ("kodak-vision3-500t", vision, vision),
+        ("fujifilm-reala-500d", vision, vision),
+        ("fujifilm-eterna-vivid-160", vision, vision),
+    ] {
+        for format in [2, 9, 16] {
+            assert_eq!(load(format, stock, old).print.paper, new, "{stock}");
+        }
+        // 新文件里写明的相纸不动。
+        assert_eq!(load(17, stock, old).print.paper, old, "{stock}");
+    }
+    // 2. 不是彩色负片：旧的库默认换成新的库默认。
+    for stock in ["fujichrome-velvia-50", "kodak-tri-x-400", "acme-future-100"] {
+        assert_eq!(load(16, stock, supra).print.paper, portra, "{stock}");
+        assert_eq!(load(16, stock, premier).print.paper, premier, "{stock}");
+    }
+    // 3. 其他情况原样保留：手选的相纸、2383、直扫。
+    for (stock, paper) in [
+        ("kodak-portra-400", premier),
+        ("kodak-portra-400", vision),
+        ("kodak-portra-400", DIRECT_SCAN_STANDARD_ID),
+        ("kodak-ektar-100", supra),
+        ("fujicolor-superia-xtra-400", supra),
+        ("kodak-vision3-500t", supra),
+        ("kodak-gold-200", DIRECT_SCAN_SOFT_ID),
+    ] {
+        assert_eq!(load(16, stock, paper).print.paper, paper, "{stock}");
+    }
+}
+
 #[test]
 fn retired_cinema_pair_migrates_both_ids() {
     let text = "format = 16\n[film]\nstock = \"kodak-vision3-200t\"\n[print]\npaper = \"kodak-vision-premier-2393\"\n";
@@ -761,10 +822,10 @@ fn format_14_sample_reads_back_and_migrates_v13() {
     // 未知日期模式报错（不静默丢弃），高版本报 NewerFormat。
     let bad_mode = "format = 14\n[date_stamp]\nmode = \"custom\"\n";
     assert!(matches!(from_toml(bad_mode), Err(FileError::Params(_))));
-    let newer = "format = 17\n[date_stamp]\nmode = \"date\"\n";
+    let newer = "format = 18\n[date_stamp]\nmode = \"date\"\n";
     assert!(matches!(
         from_toml(newer),
-        Err(FileError::NewerFormat { found: 17 })
+        Err(FileError::NewerFormat { found: 18 })
     ));
 
     // 拷贝/粘贴风格保留日期印记模式（具体时间独立于 EditState，不会传播来源照片日期）。

@@ -6,11 +6,11 @@
 use super::bw::{self, BwFilter, DEFAULT_BW_GRADE};
 use super::curve::{ToneCurve, ToneCurveLut};
 use super::grain::{self, Grain, GrainConfig};
-use super::jh::{self, ALPHA0, SIZE};
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY,
     NeutralCompCurve, PrintOutput,
 };
+use super::reconstruct::{self, SIZE};
 use super::spatial;
 use super::stock::StockKind;
 use crate::input_transform::camera::{isotherm_normal, planck_at, uv_to_xy, xy_mired, xy_to_uv};
@@ -210,29 +210,18 @@ pub fn apply_white_balance(wb: Option<&Mat3>, x: [f64; 3]) -> [f64; 3] {
 // 第 4 节 L1 负片曝光
 // ---------------------------------------------------------------------------
 
-/// 规格 4.1 第 2 条的亮度：Y = 0.2627 R + 0.6780 G + 0.0593 B（同输入转换规格第 3.4、4.1 节）。
+/// 工作空间的亮度：Y = 0.2627 R + 0.6780 G + 0.0593 B（同输入转换规格第 3.4、4.1 节）。
 pub fn luminance(x: [f64; 3]) -> f64 {
     crate::input_transform::reference::luminance(x)
 }
 
-/// 规格 4.1 第 2 条：色域外的颜色沿着到同亮度中灰的直线往里收，收到所有分量 ≥ 0 为止：
-/// x′ = Y·(1, 1, 1) + t·(x − Y·(1, 1, 1))，t ∈ [0, 1] 取最大的。Y ≤ 0 的当成全黑（`None`）。
-pub fn gamut_map(x: [f64; 3]) -> Option<[f64; 3]> {
-    let y = luminance(x);
-    if y.is_nan() || y <= 0.0 {
-        return None;
-    }
-    let mut t: f64 = 1.0;
-    for value in x {
-        if value < 0.0 {
-            t = t.min(y / (y - value));
-        }
-    }
-    Some(x.map(|value| (y + t * (value - y)).max(0.0)))
+/// 规格 4.1 第 2 条：色域外的颜色，负分量逐个截到 0。
+pub fn gamut_map(x: [f64; 3]) -> [f64; 3] {
+    x.map(|value| value.max(0.0))
 }
 
-/// 规格 4.1 第 1 条（论文算法 2）：x = s · x̂，x̂ 的最大分量是 α₀；分表 i 是最大分量，
-/// (u, v) 是第 (i+1) mod 3、(i+2) mod 3 个分量除以最大分量。
+/// 规格 4.1 第 1 条：x = s · x̂，x̂ 的最大分量是 1；分表 i 是最大分量，(u, v) 是第 (i+1) mod 3、
+/// (i+2) mod 3 个分量除以最大分量。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Normalized {
     pub scale: f64,
@@ -250,15 +239,15 @@ pub fn normalize(x: [f64; 3]) -> Option<Normalized> {
             table = k;
         }
     }
-    let max = x[table];
-    if max.is_nan() || max <= 0.0 {
+    let scale = x[table];
+    if scale.is_nan() || scale <= 0.0 {
         return None;
     }
     Some(Normalized {
-        scale: max / ALPHA0,
+        scale,
         table,
-        u: x[(table + 1) % 3] / max,
-        v: x[(table + 2) % 3] / max,
+        u: x[(table + 1) % 3] / scale,
+        v: x[(table + 2) % 3] / scale,
     })
 }
 
@@ -271,7 +260,7 @@ pub fn exposure_lookup4(table: &[[f64; 4]], n: Normalized) -> [f64; 4] {
         (gb.floor() as usize).min(SIZE - 2),
     );
     let (fa, fb) = (ga - a as f64, gb - b as f64);
-    let at = |a: usize, b: usize| table[jh::node_index(n.table, a, b)];
+    let at = |a: usize, b: usize| table[reconstruct::node_index(n.table, a, b)];
     let (n00, n10, n01, n11) = (at(a, b), at(a + 1, b), at(a, b + 1), at(a + 1, b + 1));
     std::array::from_fn(|k| {
         (n00[k] * (1.0 - fa) + n10[k] * fa) * (1.0 - fb) + (n01[k] * (1.0 - fa) + n11[k] * fa) * fb
@@ -292,7 +281,7 @@ pub fn linear_exposure_with_donor(
     filter: BwFilter,
     x: [f64; 3],
 ) -> [f64; 4] {
-    match gamut_map(x).and_then(normalize) {
+    match normalize(gamut_map(x)) {
         Some(n) => {
             let t = exposure_lookup4(model.exposure_for(filter), n);
             let gain = exposure.exp2() * n.scale;

@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(states.len(), 31);
         assert!(states.iter().all(|s| !s.grain.is_enabled()));
         assert_eq!(states[0].film.stock, "fujicolor-pro-160c");
-        assert_eq!(states[0].print.paper, "kodak-endura-premier");
+        assert_eq!(states[0].print.paper, "fujicolor-ever-beauty-type-ii");
         let ektar_idx = gallery.negative_groups[1]
             .1
             .iter()
@@ -250,10 +250,10 @@ mod tests {
             .find(|t| t.id == "fujifilm-reala-500d")
             .unwrap()
             .index;
-        assert_eq!(states[ektar_idx].print.paper, "kodak-endura-premier");
+        assert_eq!(states[ektar_idx].print.paper, "kodak-supra-endura");
         assert_eq!(states[vision_idx].print.paper, "kodak-vision-2383");
         assert_eq!(states[reala_idx].print.paper, "kodak-vision-2383");
-        assert_eq!(states[portra_idx].print.paper, "kodak-supra-endura");
+        assert_eq!(states[portra_idx].print.paper, "kodak-portra-endura");
         assert_eq!(states[29].print.paper, "direct-scan-standard");
         assert_eq!(states[30].print.paper, "direct-scan-soft");
 
