@@ -176,7 +176,7 @@ flowchart TB
 ### 显示色彩管理（COL-01）
 
 - **macOS**：主窗口开启 `use_display_p3` 将 `CAMetalLayer` 标为 Display P3，引擎显示编码输出 Display P3，两处由 `preview::DISPLAY_SPACE` 统一决定。
-- **Windows / Linux（`src/preview/display_icc.rs`，真机验收在 M6）**：Windows 调 `GetDC` + `GetICMProfileW` 读主屏默认 ICC；Linux 优先读 `KOMO_DISPLAY_ICC` 否则运行时 `dlopen("libX11.so.6")` 读根窗口 `_ICC_PROFILE` 原子；交 `DisplayProfile::from_icc`（支持 Matrix-TRC）构建 `DisplayTarget::Icc`。缺失或遇到纯 LUT 配置时退回 sRGB 并记录日志（`log::warn!`，界面提示见路线图 A5）。
+- **Windows / Linux（`src/preview/display_icc.rs`）**：Windows 调 `GetDC` + `GetICMProfileW` 读主屏默认 ICC；Linux 优先读 `KOMO_DISPLAY_ICC` 否则运行时 `dlopen("libX11.so.6")` 读根窗口 `_ICC_PROFILE` 原子；交 `DisplayProfile::from_icc`（支持 Matrix-TRC）构建 `DisplayTarget::Icc`。缺失或遇到纯 LUT 配置时退回 sRGB 并记录日志（`log::warn!`，界面提示见路线图 A5）。
 
 ### 界面文字与参数附属文件（`src/locale.rs`、`src/sidecar.rs`）
 
@@ -231,4 +231,4 @@ flowchart TB
   - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 18` 参数面板（含胶片边框节与外扩画布视口同步），7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
   - 构建期 SSG（`scripts/prerender.mjs`）由 29 份胶片包（不泄露 81 点原始光谱）生成 **231 个静态 7 语路由**（33 页 × 7 语种：暗房入口、胶片总览、**203 个** `/films/<id>/` 多语详情页、下载页、关于页；简体中文为根路由，其余挂 `/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/` 前缀）与 `sitemap.xml` / `robots.txt`（通过 `VITE_SITE_URL` 注入正式域名，不内置示例样张）；手机/平板访问暗房展示下载引导页，静态内容页全端自适应且零 `.wasm` 下载；
   - 全站自托管零第三方 CDN（`check:no-external` 守卫），配 Cloudflare Pages `_headers` 与 Vercel `vercel.json` 严格 CSP 模板，生产期桌面暗房注册零依赖 `public/sw.js` 支持离线处理本地照片；两个 WASM 及其胶水文件名固定、缓存 7 天，加载地址一律带内容版本号 `?v=`（`web/scripts/wasm-version.mjs`，构建期注入，SW 预缓存清单同步带上），部署后不会出现新代码配旧胶水。
-- **剩余待办（W5）**：CI 集成、`/bench` 基准页、跨系统和跨浏览器实测，见[路线图第 1 节](roadmap.md)的 A1–A3 和 B2。正式域名 `app.komocam.com` 已上线。
+- **剩余待办（W5）**：CI 集成、`/bench` 基准页、跨系统和跨浏览器实测，见[路线图第 1 节](roadmap.md)的 A1–A3。正式域名 `app.komocam.com` 已上线。

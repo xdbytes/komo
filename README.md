@@ -275,7 +275,7 @@ cargo test --workspace --all-features
 
 欢迎通过 GitHub Issue 提交缺陷报告（请附操作系统、显卡型号与复现步骤）、功能建议以及胶片模拟观感反馈。
 
-**1.0 版本发布前暂不接受外部代码 Pull Request**，详细说明与原因请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+**目前暂不接受外部代码 Pull Request**，详细说明与原因请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ---
 

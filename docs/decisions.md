@@ -17,7 +17,7 @@
 | | D-03 | 已由 D-38/D-42 扩展 | 单一引擎 `komo-core` 供桌面、开源 Web、闭源三端移动共用，外壳不带副本 |
 | | D-04 | 生效（12-03 补充已撤回） | GPU 统一用 `wgpu + WGSL` 只写一份（含 WebGPU），不做 WebGL2 副本、不用 double-float；2026-12-05 撤回 DIR 原生/wasm32 双路径分叉与关工作组清零特判 |
 | | D-05 | 生效 | 先写规格与 f64 参考，再写 GPU 逐级对比与金样图，三平台软件/硬件 GPU 验证 |
-| | D-06 | 生效 | 本仓 GPL-3.0-or-later，1.0 前不收外部代码 PR；引擎纯宽松许可保障闭源移动复用 |
+| | D-06 | 生效 | 本仓 GPL-3.0-or-later，目前不收外部代码 PR；引擎纯宽松许可保障闭源移动复用 |
 | | D-07 | 生效（含 11-24、12-22 补充） | 洁净室开发：严禁读/搬同类开源项目源码与数据；公式只出自论文、手册、厂商专利、ACES 公布的数据（D-54）与自有规格 |
 | | D-08 | 生效 | 桌面打包更新用 Velopack（主源 Cloudflare R2 `updates.komocam.com` 无追踪静态源，GitHub Releases 自动回退）；macOS 用苹果公证，Windows 不签名（2026-12-23 定，不再办 Certum 证书）；数据只写用户目录 |
 | | D-09 | 已由 D-38/D-42 扩展 | 本仓放引擎 + 开源桌面 + 开源 Web，远端是公开仓库 `xdbytes/komo`；闭源移动（iOS/鸿蒙/安卓）放独立私有仓 `komo-mobile` |
@@ -84,6 +84,7 @@
   - gpui-kit、gpui-pre、gpui-fast 在 crates.io 上都只有一个所有者（huacnlee）。官方的 gpui crate 停在 0.2.2，Zed 的维护者也说过不合并 Zed 用不上的 GPUI 功能。对策：版本锁死，源码 vendor 进仓库。
   - GPUI 的资料少、API 常变，AI 容易写错。对策：以 `vendor/` 里的源码和 gpui-kit 的规范为准。
   - Windows、Linux 还没在真机上测过。2026-11-22 项目所有者决定把真机测试和 GitHub 远端（连同三平台 CI）都推到 M6（路线图）：在那之前这两个平台不测性能；真机达不到 PERF-01 时界面已经写完，换界面库的代价最大。项目所有者知道这个风险。
+  - 补充（2026-12-23）：项目所有者确认 Windows、Linux 已在真机上验收过，上面这个风险解除。没有留下基准数据。
 - 什么情况下重新考虑：Windows 或 Linux 真机达不到 PERF-01；gpui-kit 停止维护，vendor 的版本也撑不下去；需要 HDR 或零拷贝预览。这些情况下先评估 Slint。
 
 ## D-02 预览走 GPUI 的图片通道，不做窗口叠放
@@ -138,6 +139,7 @@
 - 备注：
   - 美国版权局 2025 年 1 月的报告认为，只写提示词不足以让人成为 AI 输出的作者，所以 GPL 对 AI 写的代码约束力会打折扣。真正的护城河是胶片数据、操作体验和 iOS 版本身。
   - 项目所有者决定不请律师审阅许可结构，风险自担。
+- 补充（2026-12-23，准备 1.0 时）：“1.0 之前不接受外部代码”改为“目前不接受”，因为贡献者许可协议还没有建立，1.0 发布不会自动放开。
 - 什么情况下重新考虑：准备接受外部贡献，或者许可结构要变。
 
 ## D-07 自行实现，不参考同类开源项目的代码
@@ -226,6 +228,7 @@
   - macOS 14 及以后，只支持 Apple 芯片；Windows 10 22H2 和 Windows 11（x64）；Linux x86_64（Wayland 和 X11）。
   - 显卡要支持 Metal、DirectX 12 或 Vulkan。只有 OpenGL 的显卡不支持。
   - 性能目标的基准机：macOS 用 M1 Pro；Windows、Linux 的基准机最晚 M6 开工前定（真机测试 2026-11-22 推到 M6）。
+  - 补充（2026-12-23）：Windows、Linux 已由项目所有者真机验收，不另设基准机。
 - 理由：
   - `vendor/` 里的 GPUI 从 macOS 14 起用 CAMetalDisplayLink 控制每一帧的节奏（`vendor/gpui-pre-macos-0.3.12/src/display_link.rs`），M1 实测走的就是这条路；更早的系统改用 CVDisplayLink，没有测过。
   - 苹果已宣布 macOS 26 是最后一个支持 Intel Mac 的版本；开发和实测都在 Apple 芯片的 Mac 上，Intel Mac 没有机器可测；多数 Intel Mac 只有核显，跑光谱模拟偏慢。

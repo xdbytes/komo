@@ -87,15 +87,15 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 
 | 编号 | 需求 | 验收 |
 |---|---|---|
-| COL-01 | 显示色彩管理 | macOS 主窗口标定 Display P3 由系统转换；Windows、Linux 读取显示器 Matrix-TRC ICC 交引擎 `display_encode` v5 转换（缺失或纯 LUT 配置退回 sRGB，当前记日志，M6 真机验收补齐界面提示） |
+| COL-01 | 显示色彩管理 | macOS 主窗口标定 Display P3 由系统转换；Windows、Linux 读取显示器 Matrix-TRC ICC 交引擎 `display_encode` v5 转换（缺失或纯 LUT 配置退回 sRGB，当前只记日志，界面提示见路线图 A5） |
 | OUT-01 | 导出成品图片 | JPEG 8 位（质量 `50–100` 可调、默认 `95`；sRGB / Display P3）；TIFF 16 位（无损 Deflate + 水平预测；sRGB / Display P3 / Adobe RGB）。均由 `export_encode` v1 经 `1024×1024` 分块渲染，嵌入程序自生成的 ICC.1:2022 Matrix-TRC 配置，保留原图 EXIF（含 GPS，固定 `Orientation = 1`），写入 `Software` 与所用胶片/相纸/滤镜/号数/纸面配方（D-36） |
 
 ### 平台与隐私
 
 | 编号 | 需求 | 验收 |
 |---|---|---|
-| PLT-01 | 支持 macOS、Windows、Linux | 三平台 CI 全部通过；发布前三平台均在真机验收性能与画质（M6） |
-| PLT-02 | 最低系统和显卡要求 | macOS 14+（仅 Apple 芯片）；Windows 10 22H2 / 11（x64）；Linux x86_64（Wayland / X11）；显卡需支持 Metal / DX12 / Vulkan（D-12）。内存和显存门槛**待定，最晚 M6 发布前**按实测填 |
+| PLT-01 | 支持 macOS、Windows、Linux | 三平台 CI 全部通过；三平台都在真机验收（macOS 见测量记录；Windows、Linux 由项目所有者验收，2026-12-23 确认） |
+| PLT-02 | 最低系统和显卡要求 | macOS 14+（仅 Apple 芯片）；Windows 10 22H2 / 11（x64）；Linux x86_64（Wayland / X11）；显卡需支持 Metal / DX12 / Vulkan（D-12）。内存和显存门槛**待定**，按实测填 |
 | PRV-01 | 不收集使用数据，离线可用 | 无统计、无账号，照片与参数不离开本机。桌面版唯一联网为检查更新（Velopack，已接入，设置里可关）；Web 端纯静态托管、零第三方 CDN、严格 CSP，经 Service Worker 缓存后支持离线处理本地照片 |
 
 ### Web 端（2026-11-28 确立，D-42、D-44）
@@ -111,11 +111,11 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 
 ## 6. 性能目标与现状
 
-基准机：macOS 为 Apple M1 Pro（16 核 GPU，120 Hz 屏）。Windows、Linux 基准机**待定，真机验收前定**（路线图 B2）。详细实测汇总见 [docs/measurements/README.md](../measurements/README.md)。
+基准机：macOS 为 Apple M1 Pro（16 核 GPU，120 Hz 屏）。Windows、Linux 由项目所有者在真机上验收（2026-12-23 确认），没有留下基准数据，不另设基准机。详细实测汇总见 [docs/measurements/README.md](../measurements/README.md)。
 
 | 编号 | 目标 | 最新现状（2026-12-01，M1 Pro Metal / WebGPU） |
 |---|---|---|
-| PERF-01 | 400 万像素视口预览链路每帧合计 **p95 ≤ 16 ms**（60 Hz 硬底线；引擎 ≤ 14 ms；120 Hz / ≤ 8 ms 为高刷机型加分项，D-40） | 桌面最新实测（D-43 阶段 4）链路 p95 **≤ 9.9 ms**、引擎 p95 **≤ 10.5 ms**（拖印放/影调 `~2.2 ms` 达 120 Hz）；Web 三浏览器 W0 实测 `rAF` 稳锁 `60.0 fps`；Windows、Linux 待 M6 真机测 |
+| PERF-01 | 400 万像素视口预览链路每帧合计 **p95 ≤ 16 ms**（60 Hz 硬底线；引擎 ≤ 14 ms；120 Hz / ≤ 8 ms 为高刷机型加分项，D-40） | 桌面最新实测（D-43 阶段 4）链路 p95 **≤ 9.9 ms**、引擎 p95 **≤ 10.5 ms**（拖印放/影调 `~2.2 ms` 达 120 Hz）；Web 三浏览器 W0 实测 `rAF` 稳锁 `60.0 fps`；Windows、Linux 已由项目所有者真机验收，没有基准数据 |
 | PERF-02 | 连续拖动 10 分钟，内存不上涨 | macOS 长期实测达标（趋势 `+0.000 MiB/min`） |
 | PERF-03 | 4500 万像素全分辨率出图 ≤ 2.0 s（开始渲染到读回内存，不含 RAW 解码和写盘） | 桌面默认 `tile=1024` 实测 Portra 400 **`350 ms`**、Tri-X 400 **`261 ms`**；Web 三浏览器实测 **`323–617 ms`**，远优于 2.0 s |
 
@@ -155,7 +155,7 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 | 局部蒙版/画笔、透视矫正、AI 构图与内容识别填充 | 局部精修与几何变形交给专门修图软件；单张常规裁剪与 ±45° 水平校正已由 EDIT-01 / D-46 正式纳入暗房闭环 |
 | 多代“处理版本”并存 | 个人维护成本过高；引擎更新后旧照片按新版渲染，`.komo` 仅记 `app` 版本排错 |
 | 使用统计、崩溃上报服务、账号与社区 | 严守本地隐私与离线可用（PRV-01） |
-| 1.0 公开前的外部代码 PR | 详见 [CONTRIBUTING.md](../../CONTRIBUTING.md) 与 D-06 |
+| 外部代码 PR（目前不接受，要先有贡献者许可协议） | 详见 [CONTRIBUTING.md](../../CONTRIBUTING.md) 与 D-06 |
 
 ## 10. 发布
 
@@ -167,5 +167,4 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 
 | 事项 | 最晚什么时候定 | 关联编号 |
 |---|---|---|
-| Windows、Linux 性能基准机 | 真机验收前 | 第 6 节、PERF-01、路线图 B2 |
-| 最低内存与显存门槛 | 1.0 发布前按三平台实测填写 | PLT-02、路线图 B2 |
+| 最低内存与显存门槛 | 拿到各平台实测数据时 | PLT-02 |
