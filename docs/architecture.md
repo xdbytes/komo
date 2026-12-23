@@ -191,7 +191,7 @@ flowchart TB
 - 位于独立私有仓库 `komo-mobile`，严禁进入本开源仓库（D-09）；内部含跨三端共享 `crates/komo-mobile-ffi`（纯 C ABI）与 `apple/`（iOS SwiftUI 先行）、`android/`、`harmony/`。开发期本地路径引用 `komo-core`，开源仓建远端后切为锁定 commit SHA 的 Git Submodule。
 - **跨三端零拷贝上屏**：由原生窗口层句柄（`CAMetalLayer` / `ANativeWindow` / `OHNativeWindow`）直接建 `wgpu::Surface`（Display P3）呈现，零整帧 CPU 读回；直方图调用引擎 `GpuHistogram`（1,040 B 回读）。
 - **解码输入**：iOS 经 `CIRAWFilter` 输出扩展线性浮点 `Rgba16Float` 走 `input_transform` v5；HEIC/TIFF/JPEG/PNG 走 `ImageIO` + 原样 ICC；FFI 同时保留 16 位 + `CameraColor` 入口供未来安卓/鸿蒙纯宽松许可解码器接入（上传前调 `recover_highlights`）。
-- **显存治理与胶片包**：按机型 GPU 档位调用 `Scheduler::set_budget(RenderBudget)`，收到内存告警或退后台时调用 `Scheduler::release_caches()` 与 `FilmLibrary::trim_caches()`。**公开仓库已有的胶片包移动端不再加密**（可压缩，原样文本交 `FilmStock::from_toml`，D-38 补充）；内部编号跨端一致（`.komo` 互通），界面与商店元数据使用中性代号规避商标拒审（D-11、D-38）。
+- **显存治理与胶片包**：按机型 GPU 档位调用 `Scheduler::set_budget(RenderBudget)`，收到内存告警或退后台时调用 `Scheduler::release_caches()` 与 `FilmLibrary::trim_caches()`。**公开仓库已有的胶片包移动端不再加密**（可压缩，原样文本交 `FilmStock::from_toml`，D-38 补充）；内部编号跨端一致（`.komo` 互通），App 界面直接用品牌型号，商店元数据不含第三方商标（D-11、D-38 补充三）。
 
 ---
 

@@ -21,9 +21,9 @@
 | | D-07 | 生效（含 11-24、12-22 补充） | 洁净室开发：严禁读/搬同类开源项目源码与数据；公式只出自论文、手册、厂商专利、ACES 公布的数据（D-54）与自有规格 |
 | | D-08 | 生效 | 桌面打包更新用 Velopack（主源 Cloudflare R2 `updates.komocam.com` 无追踪静态源，GitHub Releases 自动回退）；Windows 用 Certum 开源证书、macOS 用苹果公证；数据只写用户目录 |
 | | D-09 | 已由 D-38/D-42 扩展 | 本仓放引擎 + 开源桌面 + 开源 Web；闭源移动（iOS/鸿蒙/安卓）放独立私有仓 `komo-mobile` |
-| | D-11 | 生效 | 开源桌面与 Web 直接用原厂商品名（附商标免责与手册出处），内部编号分离；闭源移动用中性代号 |
+| | D-11 | 生效 | 开源桌面与 Web 直接用原厂商品名（附商标免责与手册出处），内部编号分离；闭源移动版 App 内也直接用品牌型号（2026-11-27 起，见 D-38 补充三） |
 | | D-12 | 生效 | macOS 14+ 仅 Apple 芯片，Win10 22H2/11 x64，Linux x86_64；仅支持 Metal/DX12/Vulkan |
-| | D-38 | 生效（含 2 条补充） | 单一移动私有仓 `komo-mobile`，纯 C ABI + `wgpu::Surface` 零拷贝，**公开胶片包不加密**，显存分级回收 |
+| | D-38 | 生效（含 3 条补充） | 单一移动私有仓 `komo-mobile`，纯 C ABI + `wgpu::Surface` 零拷贝，**公开胶片包不加密**，显存分级回收 |
 | | D-42 | 生效（含 5 条补充；补充三的闸门按 D-55 放宽到 2.8 s，刷新后第一次 3.1 s） | 开源 Web 端并入本仓：双独立 WASM + 多 Worker 分带 RAW 解码、无内置样张、224 个静态 7 语页（OPFS LUT 缓存 2026-12-05 删去，补充五） |
 | **输入、色彩与调度** | D-13 | 生效 | 引擎工作空间为线性 Rec.2020、D65，环节间 `rgba32float` 不裁剪 |
 | | D-14 | 生效 | 嵌入 ICC 由引擎解析（仅 Matrix-TRC，不引 lcms2） |
@@ -775,7 +775,7 @@
 
 ## D-38 移动端双轨制（iOS / 鸿蒙 / 安卓）架构、纯 C ABI、零拷贝上屏与合规代号
 
-- 状态：已定（2026-11-25，项目所有者拍板；扩展 D-03、D-09、D-11）
+- 状态：已定（2026-11-25，项目所有者拍板；扩展 D-03、D-09、D-11）。第 4 条已改：胶片包不加密（补充一），App 内不用中性代号（补充三）
 - 决定：
   1. **单一私有移动端仓库（`komo-mobile`）**：独立于本开源仓库（本地开发期位于同级目录，以路径依赖引用 `komo-core`；开源仓库建远端后切为锁定 commit SHA 的 Git Submodule）。内部包含跨三端共享的 `crates/komo-mobile-ffi`、离线加密工具及 `apple/`、`android/`、`harmony/` 子目录，优先开发 iOS（iPhone 优先，主打**实时光谱胶片相机拍摄 + 暗房后期精修一体化**，架构预留 iPad；最低系统 iOS 17.0）。
   2. **跨三端纯 C ABI 与原生窗口层 `wgpu::Surface` 零拷贝上屏**：FFI 选用稳定精简的纯 C ABI（`extern "C"` + 头文件），不选用 UniFFI（鸿蒙 ArkTS/Node-API 对 UniFFI 支持不足，而 C ABI 是 Swift XCFramework、Android JNI 与鸿蒙 NDK 三端最大公约数）。预览上屏采用原生窗口层（iOS `CAMetalLayer` / Android `ANativeWindow` / 鸿蒙 `OHNativeWindow`）直接建 `wgpu::Surface` 呈现（取代原 D-03 中用 `wgpu-hal` 抽 Metal 纹理给 `MTKView` 的方案），三端零拷贝呈现链路完全统一。
@@ -790,6 +790,7 @@
   - 引擎接口不变（本来就只收文本），本仓库不用改代码；合规中性代号（第 4 条后半）不变。
 - 补充二（2026-11-27，D-41 Phase 4A 显存与缓存治理）：为适配 Phase 4A 引入的 GPU 物理颗粒瓦片缓存池（每个 `NegativeStage` 实例各一套：Tier 1 4 卷精确 SAT 池峰值 ≤ 51 MiB、Tier 2 2 槽预烘焙纹理池峰值 36 MiB（原写 22.5 MiB，两槽可同时是 256²，2026-11-27 更正；同日改半精度后 18 MiB，D-35 补充十；2026-12-03 改 `R32Uint` 相邻两档打包后 24 MiB，D-35 补充十二，项目所有者接受）、建表临时缓冲 `4.32 MiB`；桌面有预览、缩略图、导出三个实例，缩略图批次关颗粒、不分配颗粒显存），在 `komo_core::pipeline::Stage` trait 新增默认空实现方法 `release_caches(&mut self)`，由 `NegativeStage` / `PrintStage` 覆写并接入 `Pipeline::release_resources()` 与 `Scheduler::release_caches()`；同时 `NegativeModel`（`ModelCache`）仅常驻 ~1 KB 轻量 `GrainRecipe`，CPU 参考瓦片按需惰性构建并随 `FilmLibrary::trim_caches()` 回收，`grain == 0.0` 时 GPU 侧完全跳过瓦片建表与预烘焙零分配。移动端收到 Jetsam / 内存告警或退后台时调用一次 `Scheduler::release_caches()` 即可一键回收全部颗粒与中间纹理显存，且桌面与移动端保持纯宽松许可、零新增第三方依赖。
   - **2026-12-05 随 Phase 4A 瓦片颗粒撤回而修订（D-35 补充十三）**：颗粒瓦片池、`GrainRecipe` 与 CPU 参考瓦片都已删去，颗粒不再占常驻显存。释放入口保留：`NegativeStage` 释放按尺寸留的中间纹理、光晕低频图和已载入的查找表纹理，`PrintStage` 释放已载入的印放表纹理；`Pipeline::release_resources()`、`Scheduler::release_caches()`、`FilmLibrary::trim_caches()` 不变，Web 端切标签页时仍调用。缩略图批次仍关颗粒（小图上颗粒不到 1 个码值）。
+- 补充三（决定于 2026-11-27，2026-12-23 补记；项目所有者定，取代第 4 条后半的中性代号）：移动端 App 界面和导出 EXIF 直接用品牌型号（如 `Portra 400`），不再用中性代号；内部编号不变，`.komo` 配方照旧跨端互通。商店元数据和内购项名称仍不含第三方商标。细则和审核风险由移动端私有仓库的合规清单管，本仓库不用改代码。
 
 ## D-39 引擎扩展支持彩色正片（反转片）、黑白胶片/相纸与胶片库扩容
 
