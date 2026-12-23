@@ -360,7 +360,7 @@
 2. **第二层校验（`komo-digitize check`）**：
    - 跑通 `komo-digitize check data/datasheets`，刷新 `data/datasheets/checks.toml`，确保全部原有与新增手册 100% 通过。
 3. **胶片包打包（`data/films/`）**：
-   - 在 [data/films/stocks.toml](file:///Users/void/Projects/komo/data/films/stocks.toml) 中登记新增负片（含 `log_h_ref`、`illuminant`、染料拆分或直读、MTF、光晕与 `dir_interlayer`、颗粒度标定）与新增相纸/电影正片。
+   - 在 [data/films/stocks.toml](../../../data/films/stocks.toml) 中登记新增负片（含 `log_h_ref`、`illuminant`、染料拆分或直读、MTF、光晕与 `dir_interlayer`、颗粒度标定）与新增相纸/电影正片。
    - 运行 `cargo run -p komo-digitize -- pack data/datasheets data/films` 生成对应 `<id>.toml`。
 4. **第三层整链校验（`komo-digitize chain-check`）**：
    - 在 `crates/komo-digitize/src/chain/` 中把新增负片（配默认相纸或对应电影正片）及新增印放介质（配代表负片）加入组合表，刷新 `data/validation/chain.toml`，核验灰阶、CIE 色样、多尺度 `negative_mtf`（8192/6000/2560 px）与 `negative_granularity` 全绿。

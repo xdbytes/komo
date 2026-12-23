@@ -102,7 +102,7 @@
 ### 2.3 反转片两项精修（补充 D-35 / D-39）
 
 1. **修复 `komo-digitize pack` 归零层间 DIR 的 Bug**：
-   - 问题根因：[pack/mod.rs](file:///Users/void/Projects/komo/crates/komo-digitize/src/pack/mod.rs) 中拟合 MTF 增益时将整行（对角 + 非对角）捆绑进同一 1D 中性 MTF 上限约束，当手册 MTF 曲线无明显 >100% 过冲时将非对角项缩放到 `0.0000` 倍（导致 `fujichrome-astia-100f`、`kodak-ektachrome-e100` 全零、`kodak-ektachrome-e100vs` 红行归零）；
+   - 问题根因：[pack/mod.rs](../../../crates/komo-digitize/src/pack/mod.rs) 中拟合 MTF 增益时将整行（对角 + 非对角）捆绑进同一 1D 中性 MTF 上限约束，当手册 MTF 曲线无明显 >100% 过冲时将非对角项缩放到 `0.0000` 倍（导致 `fujichrome-astia-100f`、`kodak-ektachrome-e100` 全零、`kodak-ektachrome-e100vs` 红行归零）；
    - 修正方案：将 MTF 拟合限制仅作用于**对角自抑制项** $A_{jj}$（保证中性 MTF 拟合精度与既有第三层 `negative_mtf` 全部通过），**层间非对角色彩抑制项独立保留**（在大面积中性灰上由 `dir_raw_curve` 严格抵消，不影响 1D 中性灰阶；在高频边缘上若需限制 MTF 过冲，可通过分离高频扩散核或单独设定高频对角上限处理，具体公式在 Phase 1 规格中明确）。
 2. **反转片温和 SDR 高光肩部滚降（补充 D-39）**：
    - 反转片透射直扫（`PrintOutput::DirectScan`）的物理片基白为 `1.0`，过曝高光直接硬裁切会失去反转片胶片肩部的顺滑亮部质感；
