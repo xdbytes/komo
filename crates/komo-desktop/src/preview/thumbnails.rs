@@ -533,6 +533,56 @@ mod tests {
         assert!(open(2, Some(noise)) == expected, "共用的原图没有降噪");
     }
 
+    /// 回归测试：小照片适应大窗口时倍率超过 95%，整张都看得见，也要有直方图；放大到只看得见一部分时
+    /// 不统计，界面保留整张照片的直方图。
+    #[test]
+    fn small_photo_enlarged_to_fit_still_has_histogram() {
+        use crate::preview::pane::{fit_scale_for, one_to_one_view};
+        use crate::preview::renderer::{PreviewRenderer, PreviewRequest};
+        use komo_core::schedule::Phase;
+
+        let Some(gpu) = test_gpu_context() else {
+            return;
+        };
+        let library = Arc::new(crate::films::load().unwrap());
+        let (mut preview, frames) = PreviewRenderer::spawn(gpu, library).unwrap();
+        let size = Size::new(200, 133);
+        let viewport = Size::new(260, 180);
+        let photo = Photo {
+            path: "small.png".into(),
+            size,
+            pixels: [118, 118, 118, 255].repeat((size.width * size.height) as usize),
+            pixel_format: PixelFormat::Rgba8,
+            is_8bit: true,
+            color_space: SourceColorSpace::srgb(),
+            color_source: ColorSource::AssumedSrgb,
+            exif: ExifData::default(),
+            fingerprint: 0,
+            noise: None,
+        };
+        preview.open(photo, 1, None);
+
+        let fit = fit_scale_for(size, viewport);
+        assert!(fit > 0.95, "{fit}");
+        for (scale, whole) in [(fit, true), (3.0, false)] {
+            let (display, region) = one_to_one_view(size, viewport, scale, (0.0, 0.0));
+            preview.request(PreviewRequest {
+                phase: Phase::Settled,
+                state: EditState::default(),
+                display,
+                region,
+                photo: 1,
+                original: false,
+                crop_mode: false,
+                crop_backdrop_linear: [0.0; 3],
+            });
+            let frame = pollster::block_on(frames.next()).expect("预览线程不应退出");
+            assert_eq!(frame.region.is_none(), whole);
+            assert_eq!(frame.size == (size.width, size.height), whole);
+            assert_eq!(frame.histogram.is_some(), whole);
+        }
+    }
+
     /// 回归测试：主预览渲染线程、批量缩略图线程与自动测光共享同一 `wgpu::Device` 并发提交与读回时，
     /// 不得出现 `map_async` 回调被并发线程抽走后跳过 `unmap()` 导致槽位永久卡死（黑屏或退回适应视口
     /// 失败停在 100% 局部帧）。

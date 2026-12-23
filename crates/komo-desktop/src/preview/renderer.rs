@@ -80,7 +80,7 @@ pub struct PreviewRequest {
     pub state: EditState,
     /// 照片在屏幕上占的物理像素（适应视口以后），不是整个视口。
     pub display: Size,
-    /// 100% 缩放模式下仅渲染的源图 1:1 视口子区域；`None` 表示整幅适应视口（UX-06）。
+    /// 放大到只看得见一部分照片时，仅渲染的源图 1:1 视口子区域；`None` 表示整幅照片（UX-06）。
     pub region: Option<RenderRegion>,
     /// 这是第几张打开的照片（[`PreviewRenderer::open`] 给的代号）。
     pub photo: u64,

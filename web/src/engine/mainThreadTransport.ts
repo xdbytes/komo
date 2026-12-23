@@ -443,22 +443,26 @@ export class MainThreadRenderTransport implements RenderTransport {
     );
     for (const cb of this.frameListeners) cb(metrics);
     if (metrics.fading) this.scheduleFade();
-    if (metrics.hasHistogram && !this.histogramInFlight) {
-      const rb = this.engine.take_histogram_readback();
-      if (rb) {
-        this.histogramInFlight = true;
-        rb.read_json()
-          .then((hj: string) => {
-            const hist: HistogramData = JSON.parse(hj);
-            this.lastHistogram = hist;
-            for (const cb of this.histListeners) cb(hist);
-          })
-          .catch(() => {})
-          .finally(() => {
-            this.histogramInFlight = false;
-          });
-      }
-    }
+    if (metrics.hasHistogram) this.readHistogram();
+  }
+
+  /** 异步读回一份直方图；读的时候又有新帧统计好了，读完接着取（与 Render Worker 同一套）。 */
+  private readHistogram() {
+    if (this.histogramInFlight) return;
+    const rb = this.engine?.take_histogram_readback();
+    if (!rb) return;
+    this.histogramInFlight = true;
+    rb.read_json()
+      .then((hj: string) => {
+        const hist: HistogramData = JSON.parse(hj);
+        this.lastHistogram = hist;
+        for (const cb of this.histListeners) cb(hist);
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.histogramInFlight = false;
+        this.readHistogram();
+      });
   }
 
   private fadeRafScheduled = false;

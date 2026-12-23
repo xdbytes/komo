@@ -240,6 +240,26 @@ async function encodeThumbBatchBlobs(
   return out;
 }
 
+/** 异步读回一份直方图；读的时候又有新帧统计好了，读完接着取，保证最后一帧的一定送到。 */
+function readHistogram() {
+  if (histogramInFlight) return;
+  const readback = engine?.take_histogram_readback();
+  if (!readback) return;
+  histogramInFlight = true;
+  readback
+    .read_json()
+    .then((histJson) => {
+      ctx.postMessage({ type: 'histogram', data: JSON.parse(histJson) });
+    })
+    .catch(() => {
+      // 忽略单帧直方图读取失败，下一帧自动补采
+    })
+    .finally(() => {
+      histogramInFlight = false;
+      readHistogram();
+    });
+}
+
 function executeRenderFrame(phaseToRun: RenderPhase) {
   if (!engine) return;
   try {
@@ -255,23 +275,7 @@ function executeRenderFrame(phaseToRun: RenderPhase) {
     const metrics = JSON.parse(json);
     ctx.postMessage({ type: 'frame', metrics });
     if (metrics.fading) scheduleFade();
-    if (metrics.hasHistogram && !histogramInFlight) {
-      const readback = engine.take_histogram_readback();
-      if (readback) {
-        histogramInFlight = true;
-        readback
-          .read_json()
-          .then((histJson) => {
-            ctx.postMessage({ type: 'histogram', data: JSON.parse(histJson) });
-          })
-          .catch(() => {
-            // 忽略单帧直方图读取失败，下一帧自动补采
-          })
-          .finally(() => {
-            histogramInFlight = false;
-          });
-      }
-    }
+    if (metrics.hasHistogram) readHistogram();
   } catch (err) {
     ctx.postMessage({ type: 'renderError', error: String(err) });
   }

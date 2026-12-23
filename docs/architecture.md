@@ -145,7 +145,7 @@ flowchart TB
 ### 线程与预览通道（`src/preview/`）
 
 - **界面线程（GPUI）**：负责布局、交互事件、快捷键与 `paint_image` 显示；用 `RequestClock` 发号，未取走请求仅留最新一条。
-- **主渲染线程（`preview/renderer.rs`）**：持有 `wgpu::Device`/`Queue`，跑 `chain::scheduler`（`ChannelOrder::Bgra`），经双缓冲轮换 `copy_texture_to_buffer` 读回内存 → 同一次提交里由引擎 `komo_core::histogram::GpuHistogram` 统计整幅帧并读回 1,040 字节更新直方图（和 Web 端同一份实现，局部 1:1 渲染帧不统计） → `DisplayGate::admit` 过滤过时帧 → 包成 `RenderImage` 交界面线程画入画布并 `drop_image` 释放上一帧。
+- **主渲染线程（`preview/renderer.rs`）**：持有 `wgpu::Device`/`Queue`，跑 `chain::scheduler`（`ChannelOrder::Bgra`），经双缓冲轮换 `copy_texture_to_buffer` 读回内存 → 同一次提交里由引擎 `komo_core::histogram::GpuHistogram` 统计整幅帧并读回 1,040 字节更新直方图（和 Web 端同一份实现；整张照片都看得见时，不论倍率都渲染整幅并统计；放大到只看得见一部分时渲染局部、不统计，两端都保留上一次整张照片的直方图） → `DisplayGate::admit` 过滤过时帧 → 包成 `RenderImage` 交界面线程画入画布并 `drop_image` 释放上一帧。
 - **缩略图线程（`preview/thumbnails.rs`）**：独立 `Scheduler` 与 `RequestClock`，复用主预览已上传的原图 GPU 纹理（零原图显存拷贝），将颗粒置 0 批量渲染左侧 31 槽胶片/相纸缩略图。
 - **导出线程（`src/export.rs`）**：独立 `"komo-export"` 线程复用 `wgpu::Device` 与原图纹理，按 `1024×1024` 分块渲染并原子写出，导出途中不阻塞预览且支持即时取消。
 

@@ -5,6 +5,9 @@
 use komo_core::pipeline::Size;
 use komo_core::schedule::RenderRegion;
 
+/// 倍率不小于它时按原图 1:1 渲染（与桌面预览 `REGION_RENDER_THRESHOLD` 一致）。
+pub const REGION_RENDER_THRESHOLD: f64 = 0.95;
+
 /// 视口变换：倍率（屏幕物理像素 / 源图像素）与照片中心相对画布中心的物理像素偏移。
 #[derive(Clone, Copy, Debug)]
 pub struct ViewTransform {
@@ -47,6 +50,34 @@ impl VisibleRects {
             ((y1 - y0) / ph) as f32,
         ]
     }
+
+    /// 盖住可见部分的整像素源图区域。
+    pub fn region(&self, photo: Size) -> RenderRegion {
+        let [x0, y0, x1, y1] = self.source;
+        let ox = (x0.floor() as u32).min(photo.width.saturating_sub(1));
+        let oy = (y0.floor() as u32).min(photo.height.saturating_sub(1));
+        let ex = (x1.ceil() as u32).clamp(ox + 1, photo.width);
+        let ey = (y1.ceil() as u32).clamp(oy + 1, photo.height);
+        RenderRegion {
+            origin: [ox, oy],
+            size: Size::new(ex - ox, ey - oy),
+        }
+    }
+}
+
+/// 要按 1:1 局部渲染的源图区域；倍率不到门槛，或整张照片都看得见时返回 `None`，由调用方渲染整幅
+/// （只有整幅帧才统计直方图，与桌面 `one_to_one_view` 一致）。
+pub fn partial_region(
+    photo: Size,
+    canvas_w: u32,
+    canvas_h: u32,
+    view: ViewTransform,
+) -> Option<RenderRegion> {
+    if view.scale < REGION_RENDER_THRESHOLD {
+        return None;
+    }
+    let region = visible_rects(photo, canvas_w, canvas_h, view)?.region(photo);
+    (region.size != photo).then_some(region)
 }
 
 /// 按视口变换求照片的可见部分；照片完全移出画布时返回 `None`。
@@ -84,7 +115,7 @@ pub fn visible_rects(
 }
 
 /// 整幅渲染的目标尺寸：照片整张能放进画布（只看尺寸，不看平移位置）时按实际显示尺寸，
-/// 否则按适应画布的尺寸（与桌面一致）。返回 `(尺寸, 是否按实际显示尺寸)`。
+/// 否则按适应画布的尺寸（与桌面一致）。都不超过原图尺寸。返回 `(尺寸, 是否按实际显示尺寸)`。
 pub fn full_view_display(photo: Size, canvas_w: u32, canvas_h: u32, scale: f64) -> (Size, bool) {
     let shown_w = f64::from(photo.width) * scale;
     let shown_h = f64::from(photo.height) * scale;
@@ -94,7 +125,7 @@ pub fn full_view_display(photo: Size, canvas_w: u32, canvas_h: u32, scale: f64) 
             (shown_w.round() as u32).clamp(1, photo.width.max(1)),
             (shown_h.round() as u32).clamp(1, photo.height.max(1)),
         );
-        (display, true)
+        (display, scale <= 1.0)
     } else {
         (fit_viewport_size(photo, canvas_w, canvas_h), false)
     }
@@ -303,6 +334,35 @@ mod tests {
         let vis = visible_rects(photo, canvas.0, canvas.1, view).unwrap();
         let (src_uv, dst) = full_view_blit(&vis, photo, canvas.0, canvas.1, None);
         assert_no_stretch(src_uv, dst, photo, canvas, view, &vis);
+    }
+
+    /// 回归：小照片适应大画布时倍率超过门槛，整张都看得见，要渲染整幅才有直方图；放大到只看得见一部分才走局部。
+    #[test]
+    fn small_photo_enlarged_to_fit_renders_full_frame() {
+        let photo = Size::new(2000, 1333);
+        let (cw, ch) = (2600, 1800);
+        let fit = fit_scale(photo, cw, ch, 36.0);
+        assert!(fit > REGION_RENDER_THRESHOLD, "{fit}");
+        let at = |scale| ViewTransform {
+            scale,
+            pan: (0.0, 0.0),
+        };
+        assert_eq!(partial_region(photo, cw, ch, at(fit)), None);
+        assert_eq!(partial_region(photo, cw, ch, at(1.0)), None);
+        assert_eq!(
+            partial_region(photo, cw, ch, at(2.0)).map(|r| r.size),
+            Some(Size::new(1300, 901))
+        );
+        // 大照片：适应时不到门槛，100% 时只看得见一部分。
+        let large = Size::new(6000, 4000);
+        assert_eq!(partial_region(large, cw, ch, at(0.42)), None);
+        assert_eq!(
+            partial_region(large, cw, ch, at(1.0)).map(|r| r.size),
+            Some(Size::new(cw, ch))
+        );
+        // 对比原图：放大显示时纹理只有原图大小，不能当成实际显示尺寸去对齐像素。
+        assert_eq!(full_view_display(photo, cw, ch, fit), (photo, false));
+        assert_eq!(full_view_display(photo, cw, ch, 1.0), (photo, true));
     }
 
     #[test]

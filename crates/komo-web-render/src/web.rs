@@ -38,8 +38,8 @@ use crate::protocol::{
     parse_toml_outcome,
 };
 use crate::viewport::{
-    ViewTransform, fit_padded_size, fit_scale, full_view_blit, full_view_display, region_blit_rect,
-    region_contains, visible_rects,
+    REGION_RENDER_THRESHOLD, ViewTransform, fit_padded_size, fit_scale, full_view_blit,
+    full_view_display, partial_region, region_blit_rect, region_contains, visible_rects,
 };
 
 struct PresentPlan {
@@ -49,6 +49,7 @@ struct PresentPlan {
     primary: Option<(wgpu::Texture, BlitRect)>,
     render_w: u32,
     render_h: u32,
+    /// 整幅帧里照片有效区的矩形；`None` 表示画的是局部，不统计直方图。
     hist_rect: Option<[u32; 4]>,
     hist_exclude: Option<[u32; 4]>,
 }
@@ -721,14 +722,14 @@ pub struct WebEngine {
     /// RAW 降噪管线，第一次打开 RAW 时建（D-55）。
     raw_denoiser: Option<RawDenoiser>,
     photo_gen: u64,
-    /// 上一帧整幅渲染的结果（自由缩放 `< REGION_RENDER_THRESHOLD` 时，照片、参数与适应画布尺寸没变就直接复用，
+    /// 上一帧整幅渲染的结果（自由缩放时，照片、参数与渲染尺寸没变就直接复用，
     /// 只由 Blit 做 GPU 变换，不重跑流水线）。内容只保证到下一次调度器渲染之前，所以任何别的渲染都会清掉它。
     full_frame: Option<FullFrame>,
     /// 上一帧 1:1 满分辨率局部渲染的结果（`>= REGION_RENDER_THRESHOLD` 且 `Settled` 未降分辨率时写入；
     /// 继续放大、微移或交互平移/缩放期间直接 Blit 复用，零重渲、颗粒不闪烁）。内容只保证到下一次调度器渲染之前。
     region_frame: Option<RegionFrame>,
-    /// 独立的整幅底图纹理拷贝（切入 `>= REGION_RENDER_THRESHOLD` 时从同参数 `Settled` 整幅帧复制，
-    /// 供平移/向外缩小期间边缘无缝兜底，D-40 补充二；参数变化、换图或退回 `< 95%` 时释放）。
+    /// 独立的整幅底图纹理拷贝（切入 1:1 局部渲染时从同参数 `Settled` 整幅帧复制，
+    /// 供平移/向外缩小期间边缘无缝兜底，D-40 补充二；参数变化、换图或退回整幅渲染时释放）。
     backdrop_full: Option<BackdropFull>,
     /// 上一帧裁剪模式完整旋转底图缓存（仅拖移/缩放框下底图或播放回中动画时直接 Blit，零胶片重算）。
     crop_frame: Option<CropFrame>,
@@ -1679,9 +1680,10 @@ impl WebEngine {
     /// - `pan_x` / `pan_y`: 照片中心相对画布中心的物理像素偏移（`"fit"` 下忽略）；
     /// - `compare_original`: 为 `true` 时执行匹配曝光原图对比（D-37，走引擎 `with_exposure_ev`）。
     ///
-    /// 倍率 `>= REGION_RENDER_THRESHOLD` 时按可见源图矩形做 1:1 局部渲染：已缓存的 `Settled` 1:1 帧完全覆盖
+    /// 倍率 `>= REGION_RENDER_THRESHOLD` 且照片只看得见一部分时，按可见源图矩形做 1:1 局部渲染：已缓存的 `Settled` 1:1 帧完全覆盖
     /// 新可见区域时直接复用，纯平移/缩放的 `Interactive` 期间复用已有 1:1 帧与整幅底图零重渲（D-40 补充二），
-    /// 松手/停手 `Settled` 再按 1:1 补全；更小时按适应画布的整幅尺寸渲染并复用，缩放中与停手后均不重复重渲。
+    /// 松手/停手 `Settled` 再按 1:1 补全；其余情况渲染整幅并复用，缩放中与停手后均不重复重渲。
+    /// 直方图只统计整幅帧，始终代表整张照片：看局部时外壳保留上一次的结果（与桌面一致）。
     pub fn render_frame(
         &mut self,
         phase_str: &str,
@@ -1733,7 +1735,7 @@ impl WebEngine {
                 return Ok(r#"{"rendered":false}"#.to_string());
             };
             res
-        } else if view.scale >= REGION_RENDER_THRESHOLD {
+        } else if partial_region(canvas_photo_size, canvas_w, canvas_h, view).is_some() {
             self.promote_full_to_backdrop();
             if self
                 .backdrop_full
@@ -1841,15 +1843,24 @@ impl WebEngine {
             );
         }
 
-        // 若有空闲的 1,040 B 直方图读回槽，在同一次提交里顺带统计并拷贝，绝不阻塞 rAF。
+        // 在同一次提交里顺带统计整幅帧并拷进 1,040 B 读回槽，绝不阻塞 rAF。上一份外壳还没取走时直接覆盖它，
+        // 保证最后一帧的统计一定送到。
         let mut queued_histogram = false;
         if let Some((hist_tex, _)) = presented
-            && self.pending_histogram.is_none()
+            && plan.hist_rect.is_some()
         {
-            let slot = self.hist_next % 2;
-            if !self.hist_busy[slot].load(Ordering::Acquire) {
-                self.hist_busy[slot].store(true, Ordering::Release);
+            let readback = self.pending_histogram.take().or_else(|| {
+                let slot = self.hist_next % 2;
+                if self.hist_busy[slot].swap(true, Ordering::AcqRel) {
+                    return None;
+                }
                 self.hist_next = self.hist_next.wrapping_add(1);
+                Some(HistogramReadback {
+                    buffer: self.hist_staging[slot].clone(),
+                    busy: Arc::clone(&self.hist_busy[slot]),
+                })
+            });
+            if let Some(readback) = readback {
                 let gpu = Gpu {
                     device: &self.device,
                     queue: &self.queue,
@@ -1865,14 +1876,11 @@ impl WebEngine {
                 encoder.copy_buffer_to_buffer(
                     self.histogram.output_buffer(),
                     0,
-                    &self.hist_staging[slot],
+                    &readback.buffer,
                     0,
                     HISTOGRAM_BUFFER_SIZE,
                 );
-                self.pending_histogram = Some(HistogramReadback {
-                    buffer: self.hist_staging[slot].clone(),
-                    busy: Arc::clone(&self.hist_busy[slot]),
-                });
+                self.pending_histogram = Some(readback);
                 queued_histogram = true;
             }
         }
@@ -2136,7 +2144,7 @@ impl WebEngine {
         });
     }
 
-    /// 倍率 `>= REGION_RENDER_THRESHOLD`：按可见源图矩形向引擎请求 1:1 局部渲染，再由 Blit 按倍率落位。
+    /// 倍率 `>= REGION_RENDER_THRESHOLD` 且只看得见一部分：按可见源图矩形向引擎请求 1:1 局部渲染，再由 Blit 按倍率落位。
     /// - 已缓存的 `Settled` 1:1 满分辨率局部帧完全覆盖当前可见区域时，直接 Blit 复用，零胶片重算；
     /// - 纯平移/缩放交互期间（`phase == Phase::Interactive` 且参数未变）复用已有 `Settled` 1:1 帧与整幅底图，
     ///   不触发降分辨率重渲（D-40 补充二），松手/停手 `Settled` 后一次 1:1 补全；
@@ -2151,15 +2159,7 @@ impl WebEngine {
     ) -> Option<PresentPlan> {
         let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
         let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
-
-        let ox = (vis_px0.floor() as u32).min(photo_size.width.saturating_sub(1));
-        let oy = (vis_py0.floor() as u32).min(photo_size.height.saturating_sub(1));
-        let ex = (vis_px1.ceil() as u32).clamp(ox + 1, photo_size.width);
-        let ey = (vis_py1.ceil() as u32).clamp(oy + 1, photo_size.height);
-        let region = RenderRegion {
-            origin: [ox, oy],
-            size: Size::new(ex - ox, ey - oy),
-        };
+        let region = vis.region(photo_size);
 
         let matching_region = self.region_frame.as_ref().filter(|r| {
             r.photo_gen == self.photo_gen
@@ -2273,7 +2273,8 @@ impl WebEngine {
         Some(PresentPlan::single(rendered.texture, rect, None, None))
     }
 
-    /// 倍率 `< REGION_RENDER_THRESHOLD`：始终按适应画布（扣除装裱留白）的整幅尺寸渲染，与桌面预览一致；
+    /// 整幅渲染，与桌面预览一致：倍率 `< REGION_RENDER_THRESHOLD` 时按适应画布（扣除装裱留白）的尺寸，
+    /// 不小于它而整张照片都看得见时按原图 1:1；
     /// 照片、参数与目标尺寸不变时（`Settled` 已就绪或仍在 `Interactive` 中）直接 Blit 复用，零重渲且颗粒不闪变。
     fn render_full_view(
         &mut self,
@@ -2284,7 +2285,11 @@ impl WebEngine {
         view: ViewTransform,
     ) -> Option<PresentPlan> {
         let vis = visible_rects(photo_size, canvas_w, canvas_h, view)?;
-        let display = fit_padded_size(photo_size, canvas_w, canvas_h, self.fit_padding);
+        let display = if view.scale >= REGION_RENDER_THRESHOLD {
+            photo_size
+        } else {
+            fit_padded_size(photo_size, canvas_w, canvas_h, self.fit_padding)
+        };
 
         let reusable = self.full_frame.as_ref().is_some_and(|f| {
             f.photo_gen == self.photo_gen
@@ -2364,16 +2369,8 @@ impl WebEngine {
             queue: &self.queue,
         };
         let seq = self.clock.issue();
-        if view.scale >= REGION_RENDER_THRESHOLD {
+        if let Some(region) = partial_region(canvas_photo_size, canvas_w, canvas_h, view) {
             let [vis_px0, vis_py0, vis_px1, vis_py1] = vis.source;
-            let ox = (vis_px0.floor() as u32).min(canvas_photo_size.width.saturating_sub(1));
-            let oy = (vis_py0.floor() as u32).min(canvas_photo_size.height.saturating_sub(1));
-            let ex = (vis_px1.ceil() as u32).clamp(ox + 1, canvas_photo_size.width);
-            let ey = (vis_py1.ceil() as u32).clamp(oy + 1, canvas_photo_size.height);
-            let region = RenderRegion {
-                origin: [ox, oy],
-                size: Size::new(ex - ox, ey - oy),
-            };
             let rendered = self.scheduler.render_original(
                 gpu,
                 seq,
@@ -2759,8 +2756,6 @@ fn fit_max_side(source: Size, max_side: u32) -> Size {
     )
 }
 
-/// 倍率不小于它时走 1:1 局部渲染，更小时整幅渲染（与桌面预览 `REGION_RENDER_THRESHOLD` 一致）。
-const REGION_RENDER_THRESHOLD: f64 = 0.95;
 /// 自由缩放的倍率范围（与桌面预览一致：最大 8 倍）。
 const MIN_VIEW_SCALE: f64 = 0.01;
 const MAX_VIEW_SCALE: f64 = 8.0;

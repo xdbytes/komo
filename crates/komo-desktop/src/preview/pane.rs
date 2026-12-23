@@ -60,7 +60,7 @@ const CROP_VIEW_ANIM: Duration = Duration::from_millis(200);
 
 /// 最大放大倍率（800%，即 1 个源图像素占 8×8 屏幕物理像素）。
 const MAX_ZOOM_SCALE: f64 = 8.0;
-/// 切换到 1:1 局部源图渲染的倍率门槛（`>= 0.95` 时直接由引擎 1:1 渲染可见区域以保留真实颗粒）。
+/// 切换到 1:1 源图渲染的倍率门槛（`>= 0.95` 时直接由引擎 1:1 渲染可见区域以保留真实颗粒）。
 const REGION_RENDER_THRESHOLD: f64 = 0.95;
 
 /// 新帧第一次画进图集时的记录，供测量使用。
@@ -145,6 +145,20 @@ pub fn visible_source_region(
     }
 }
 
+/// 倍率 `>= REGION_RENDER_THRESHOLD` 时按原图 1:1 渲染哪里：`(display, region)`。
+///
+/// 整张照片都看得见时渲染整幅（`region` 为 `None`）：小照片适应大窗口时倍率就已经超过门槛，
+/// 只有整幅帧才统计直方图。
+pub(super) fn one_to_one_view(
+    source: Size,
+    viewport: Size,
+    scale: f64,
+    pan_offset: (f64, f64),
+) -> (Size, Option<RenderRegion>) {
+    let region = visible_source_region(source, viewport, scale, pan_offset);
+    (region.size, (region.size != source).then_some(region))
+}
+
 /// 判断 1:1 满分辨率源图区域 `outer` 是否完全覆盖 `inner`（用于放大或小幅平移时复用已有局部帧）。
 fn region_contains(outer: RenderRegion, inner: RenderRegion) -> bool {
     let ox0 = outer.origin[0];
@@ -161,8 +175,8 @@ fn region_contains(outer: RenderRegion, inner: RenderRegion) -> bool {
 /// 判断新的预览请求 `next` 是否已完全被上一次发出的请求 `prev` 覆盖，无需重复渲染：
 /// - 完全相同的请求直接去重；
 /// - 上一次已是同照片、同参数、同对比模式的 `Settled` 满分辨率非裁剪请求时：
-///   - `< 0.95` 整幅预览：`display` 相同则覆盖后续任意 `Interactive` / `Settled` 缩放请求；
-///   - `>= 0.95` 1:1 局部预览：`prev.region` 完全包含 `next.region` 时覆盖放大/回缩/微移请求。
+///   - 整幅预览：`display` 相同则覆盖后续任意 `Interactive` / `Settled` 缩放请求；
+///   - 1:1 局部预览：`prev.region` 完全包含 `next.region` 时覆盖放大/回缩/微移请求。
 fn request_covered_by(prev: &PreviewRequest, next: &PreviewRequest) -> bool {
     if prev == next {
         return true;
@@ -843,8 +857,7 @@ impl PreviewPane {
         let source = self.canvas_size()?;
         let scale = self.effective_scale(source);
         let (display, region) = if scale >= REGION_RENDER_THRESHOLD {
-            let region = visible_source_region(source, viewport, scale, self.pan_offset);
-            (region.size, Some(region))
+            one_to_one_view(source, viewport, scale, self.pan_offset)
         } else {
             (self.fit_rect_in(source, viewport).size, None)
         };
