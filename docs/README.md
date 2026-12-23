@@ -7,19 +7,18 @@
 | 你想了解什么 | 权威文档 | 职责定位 |
 |---|---|---|
 | **开发守则与底线**（洁净室、许可证、提交命令） | [AGENTS.md](../AGENTS.md) | 面向 AI 与开发者的协作铁律 |
-| **项目是怎么一步步开发过来的** | [development-history.md](development-history.md) | 完整开发历程（M1→M5→扩容→画质→Web→基础调参→UI 重构）与格式版本演进总表 |
+| **项目是怎么一步步开发过来的** | [development-history.md](development-history.md) | 完整开发历程（M1 到现在，含发布线）与格式版本演进总表 |
 | **要做什么、不做什么、需求验收线** | [product/requirements.md](product/requirements.md) | 产品需求与验收基线（需求编号 `IN` / `SIM` / `UX` / `COL` / `OUT` / `PLT` / `PRV` / `WEB` / `PERF` / `QA`） |
-| **现在做到哪一步、接下来做什么** | [roadmap.md](roadmap.md) | 实现路线图：已完成里程碑总表 + 当前剩余待办（Web W5、M6 发版、移动端对接、远期按需池） |
+| **现在做到哪一步、接下来做什么** | [roadmap.md](roadmap.md) | 路线图：1.0 发布前的主线待办（AI 可以直接做的、要项目所有者出面的）、引擎重开条件、1.0 之后的需求池 |
 | **模块怎么分、数据怎么流、各端怎么对接** | [architecture.md](architecture.md) | 技术架构：7 个 Rust crate + `web/` + 移动私有仓边界 + 验证与依赖 |
 | **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-56`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
-| **暗房工作台重构计划（已确认，待实施）** | [design/darkroom-workspace.md](design/darkroom-workspace.md) | UX-09 / D-47 双端四工作页、操作状态、五阶段交付与验收矩阵 |
 | **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 12 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
 | **性能到底有多快、历次改动有没有退化** | [measurements/README.md](measurements/README.md) | 最新性能基线总表 + 全部历史实测记录索引 |
 | **桌面端怎么打包、签名与发版** | [release.md](release.md) | macOS（`.dmg` 签名/公证）与 Windows（便携 `.zip`）打包脚本与 GitHub Actions 发布指南 |
-| **历史独立审计报告** | [../audits/](../audits/) | 10 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交、引擎性能与复核补充、胶片仿真质量与复核补充，以及 [2026-12-19 当前仿真与性能复核](../audits/2026-12-19-current-film-simulation-and-performance-audit.md)） |
-| **已完结的历史专项施工方案** | [archive/plans/](archive/plans/) | M4/M5、胶片扩容、画质升级、基础调参、Web 计划与 RAW 分带设计原稿（归档备查） |
+| **历史独立审计报告** | [../audits/](../audits/) | 11 份专项独立审计报告（数据数字化、画质 Phase 1–4A、基础调参、光晕提交、引擎性能与复核补充、胶片仿真质量与复核补充，[2026-12-19 当前仿真与性能复核](../audits/2026-12-19-current-film-simulation-and-performance-audit.md)，以及 [2026-12-20 颗粒影调分布](../audits/2026-12-20-grain-tone-distribution-audit.md)） |
+| **已完结的历史专项施工方案** | [archive/plans/](archive/plans/) | M4/M5、胶片扩容、画质升级、基础调参、Web 计划、RAW 分带设计与暗房工作台重构原稿（归档备查） |
 
 ---
 
@@ -65,4 +64,4 @@
 1. **改实现必同步活文档**：需求、路线图、架构、规格或决定有实质变更时，在同一次提交中更新对应的活文档，不要另起新的 `*-plan.md` 长期堆积在 `docs/` 根目录。
 2. **决定只增不删**：推翻或修订既有决定前须经项目所有者确认；修改时在 `decisions.md` 原条目更新状态、顶部速查表同步刷新，并在末尾新增或补充条目。
 3. **规格路径保持稳定**：`crates/` 与 `web/` 中大量源码注释直接引用 `docs/specs/*.md`、`docs/architecture.md`、`docs/decisions.md` 的文件名与章节号，不要随意重命名核心文档路径。
-4. **阶段计划用完归档**：后续新开大型专项（如 Web W5、M6、Phase 4B–4D）若需临时施工稿，完成后应将结论沉淀进活文档与 `development-history.md`，原施工稿移入 `docs/archive/plans/` 或清理。
+4. **阶段计划用完归档**：后续新开大型专项若需临时施工稿，完成后应将结论沉淀进活文档与 `development-history.md`，原施工稿移入 `docs/archive/plans/` 或清理。

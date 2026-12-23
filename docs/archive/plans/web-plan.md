@@ -1,14 +1,14 @@
-> **【历史归档】** 本文是 2026-11-28 定稿的 Web 端开发计划，其中 W0–W4、RAW 多 Worker 分带、D-43 基础调参同步与工业机械仪器风 UI 均已落地，剩余 W5 待办已收口至 [路线图](../../roadmap.md)；现行架构与决定请以 [技术架构](../../architecture.md)、[决定记录 D-42/D-44](../../decisions.md) 为准（正文内历史相对链接对应原 `docs/` 目录）。
+> **【历史归档】** 本文是 2026-11-28 定稿的 Web 端开发计划，其中 W0–W4、RAW 多 Worker 分带、D-43 基础调参同步与工业机械仪器风 UI 均已落地，剩余 W5 待办已收口至 [路线图](../../roadmap.md)；现行架构与决定请以 [技术架构](../../architecture.md)、[决定记录 D-42/D-44](../../decisions.md) 为准。
 
 # Komo Web 端技术架构与开发计划（定稿）
 
-> 状态：**已拍板定稿（2026-11-28，决定记录 D-42）**。由 [docs/web-plans/opus-plan-1](web-plans/opus-plan-1/web-plan.md) 与 [docs/web-plans/neon-plan-2](web-plans/neon-plan-2/web-plan.md) 并排对照评审并融合两者长处，经项目所有者逐项拍板（1A / 2A / 3A / 4A / 5A / 6A）定稿。
+> 状态：**已拍板定稿（2026-11-28，决定记录 D-42）**。由 `docs/web-plans/opus-plan-1` 与 `docs/web-plans/neon-plan-2` 并排对照评审并融合两者长处，经项目所有者逐项拍板（1A / 2A / 3A / 4A / 5A / 6A）定稿。
 >
 > 对应需求：`WEB-01`–`WEB-06`、`PRV-01`、`UX-01`–`UX-08`、`IN-01`–`IN-03`、`SIM-01`–`SIM-06`、`COL-01`、`OUT-01`、`PERF-01`–`PERF-03`、`QA-01`–`QA-04`；相关决定：D-04、D-09、D-11、D-20、D-27、D-36、D-37、D-38、D-40、D-41、**D-42**。
 >
 > 代码基线：2026-11-28 `main`（已完成 M5、D-39 胶片库扩容阶段 0–3、D-41 Phase 1–3 与 Phase 4A 瓦片颗粒、D-40 补充一 100% 视口拖动降分辨率优化；引擎 `EditState format = 8`（2026-11-30 起按 D-43 定为第 9 版，见第 5.1 节与第 6 节末“基础调参同步”）、`FilmStock format = 4`、`data/films/` 共 34 款胶片/相纸包 + 2 档内置底片直扫；界面文案已统一「相纸」）。
 >
-> **致后续执行会话的工作 Agent**：开工前先读完 [AGENTS.md](../AGENTS.md)、[decisions.md](decisions.md)（特别是 D-42）与本文件。每个阶段（W0–W5）独立闭环，检查全过后按 `AGENTS.md` 自动提交到本地 `main`；未经项目所有者同意不推送、不开分支。
+> **致后续执行会话的工作 Agent**：开工前先读完 [AGENTS.md](../../../AGENTS.md)、[decisions.md](../../decisions.md)（特别是 D-42）与本文件。每个阶段（W0–W5）独立闭环，检查全过后按 `AGENTS.md` 自动提交到本地 `main`；未经项目所有者同意不推送、不开分支。
 
 ---
 
@@ -30,8 +30,8 @@ Web 端定位于 **零门槛、零安装、100% 端侧本地计算的完整开�
 | 2 | 功能与收费 | **免费完整版**：全量 34 款胶片/相纸 + 底片直扫 + 完整 DNG/6 品牌 RAW + 无限制导出（JPEG 8-bit 质量 95 & TIFF 16-bit 无损）；无账号、无服务端、纯静态托管 |
 | 3 | 设备范围（1A） | **暗房工作台只做桌面浏览器**（Win/Mac/Linux 的 Chrome、Edge、Safari 26+、Firefox）；手机和平板访问暗房页时展示精致下载引导页；**68 个胶片 SEO 落地页与 `/download` 完整自适应手机阅读**，承接移动搜索流量导流下载 App |
 | 4 | 前端技术栈（2A） | **React + TypeScript + Tailwind CSS**（Vite 构建 + `pnpm` 锁文件提交进仓；WASM 构建锁死 `wasm-bindgen-cli` + `wasm-opt`，不依赖维护状态不明的 `wasm-pack`） |
-| 5 | 界面视觉路线（3A） | **沿用桌面端「工业机械仪器风（银白浅色 / 暗钛深色双主题）」设计系统**（[docs/design/desktop-ui.md](design/desktop-ui.md) + `theme.rs` 零饱和哑光金属双主题、CNC 刻槽与浅凹槽、深炭光学观片舱、精密机械推子滑块与小圆角实体卡片） |
-| 6 | WASM 与 Worker 架构（4A） | **双独立 WASM + 双 Worker 生命周期隔离**：常驻 `Render Worker`（`komo-web-render.wasm`）+ 按需懒加载、用完可 `terminate()` 回收 1.2 GB 内存且崩溃隔离的 `RAW Worker`（`komo-web-raw.wasm`）+ `< 50 ms` 内嵌预览先显；RAW Worker 多核渐进增强走“多 Worker 分带”（D-42 补充三，设计稿 [`docs/web-plans/raw-band-parallel.md`](web-plans/raw-band-parallel.md)） |
+| 5 | 界面视觉路线（3A） | **沿用桌面端「工业机械仪器风（银白浅色 / 暗钛深色双主题）」设计系统**（[docs/design/desktop-ui.md](../../design/desktop-ui.md) + `theme.rs` 零饱和哑光金属双主题、CNC 刻槽与浅凹槽、深炭光学观片舱、精密机械推子滑块与小圆角实体卡片） |
+| 6 | WASM 与 Worker 架构（4A） | **双独立 WASM + 双 Worker 生命周期隔离**：常驻 `Render Worker`（`komo-web-render.wasm`）+ 按需懒加载、用完可 `terminate()` 回收 1.2 GB 内存且崩溃隔离的 `RAW Worker`（`komo-web-raw.wasm`）+ `< 50 ms` 内嵌预览先显；RAW Worker 多核渐进增强走“多 Worker 分带”（D-42 补充三，设计稿 [`docs/web-plans/raw-band-parallel.md`](raw-band-parallel.md)） |
 | 7 | SEO 与分享（5A；2026-11-28 补充取消内置样张） | **强 SEO 原厂商品名**（同 D-11 / SIM-06，附商标免责声明与手册出处）：Vite 构建期 SSG 静态预渲染 34×2 = 68 个胶片/相纸双语落地页 + 纯本地 URL Hash 配方分享；不内置示例样张，工作台以空状态欢迎卡直接承接用户本地照片 |
 | 8 | 胶片数据与排期（6A） | 明文按需下发第 4 版胶片包（D-27 保留所有权利、同 D-38 补充不做客户端加密）；**文档落盘后立即启动 W0 真实浏览器验证闸门** |
 
@@ -49,12 +49,12 @@ Web 端定位于 **零门槛、零安装、100% 端侧本地计算的完整开�
 以下事实均已使用锁定工具链 **Rust `1.100.0`** 在最新 `main` 实测并核对源码，W0 开工可直接依此执行：
 
 1. **`komo-core` 编译阻断点（仅 1 处）**：
-   - `cargo check -p komo-core --lib --target wasm32-unknown-unknown` 仅在 [`crates/komo-core/src/pipeline/mod.rs:159`](../crates/komo-core/src/pipeline/mod.rs#L159) 的 `pub trait Stage: Send` 报错（`wgpu 30.0.2` WebGPU 后端句柄含 `Rc<RefCell<...>>`）。
+   - `cargo check -p komo-core --lib --target wasm32-unknown-unknown` 仅在 [`crates/komo-core/src/pipeline/mod.rs:159`](../../../crates/komo-core/src/pipeline/mod.rs#L159) 的 `pub trait Stage: Send` 报错（`wgpu 30.0.2` WebGPU 后端句柄含 `Rc<RefCell<...>>`）。
    - **定稿改法**：改为 **`pub trait Stage: wgpu::WasmNotSend`**（在桌面/iOS/Android/鸿蒙上严格等价 `Send`，无需启用 `fragile-send-sync-non-atomic-wasm` 绕过开关，对未来扩展多线程也零 UB 风险）。
 2. **单线程 WASM 运行期 `std::thread::scope` 串行退路（精确共 4 处）**：
-   - [`crates/komo-core/src/film/model.rs:1128-1148`](../crates/komo-core/src/film/model.rs#L1128-L1148)（3D LUT 建表）；
-   - [`crates/komo-core/src/film/direct_scan.rs:181-197`](../crates/komo-core/src/film/direct_scan.rs#L181-L197)（底片直扫 33³ 建表）；
-   - [`crates/komo-core/src/input_transform/highlights.rs:146-158`](../crates/komo-core/src/input_transform/highlights.rs#L146-L158) 与 [`425-437`](../crates/komo-core/src/input_transform/highlights.rs#L425-L437)（RAW 高光恢复；已核查 `histogram` 与 `second_moments` 全部使用精确 `u64` 累加，天然满足交换律，串行与并行逐位相同，W0 仍须补单元测试回归守护）。
+   - [`crates/komo-core/src/film/model.rs:1128-1148`](../../../crates/komo-core/src/film/model.rs#L1128-L1148)（3D LUT 建表）；
+   - [`crates/komo-core/src/film/direct_scan.rs:181-197`](../../../crates/komo-core/src/film/direct_scan.rs#L181-L197)（底片直扫 33³ 建表）；
+   - [`crates/komo-core/src/input_transform/highlights.rs:146-158`](../../../crates/komo-core/src/input_transform/highlights.rs#L146-L158) 与 [`425-437`](../../../crates/komo-core/src/input_transform/highlights.rs#L425-L437)（RAW 高光恢复；已核查 `histogram` 与 `second_moments` 全部使用精确 `u64` 累加，天然满足交换律，串行与并行逐位相同，W0 仍须补单元测试回归守护）。
 3. **全链路 WGSL（含 Phase 4A 瓦片颗粒）100% 满足 WebGPU 1.0 Core 默认标准**：
    - `wgpu::Features::empty()` 零可选扩展；全部 WriteOnly Storage Texture（`rgba32float`、`rgba16float`、`rgba8unorm`、`rgba16uint`）均原生支持；
    - `grain_tile.wgsl` 单入口最大共享内存 `wg_crystals = 300 × 32 B = 9,600 B`（模块全部 4 组变量合计 `15,744 B < 16,384 B` 默认上限），最大 `@workgroup_size(256)` 与 `(16, 16)` 均 `≤ 256`，最大 Storage Buffer 绑定 `5 ≤ 8`，`grain_bake.wgsl` 2D 数组纹理最多 `18 ≤ 256` 层；
@@ -156,7 +156,7 @@ komo/
 ## 5. 前端暗房、本地工作流与强 SEO 静态站点
 
 ### 5.1 工业机械仪器暗房工作台（React + TypeScript + Tailwind）
-- **视觉令牌**：将 [`crates/komo-desktop/src/theme.rs`](../crates/komo-desktop/src/theme.rs) 与 [`docs/design/desktop-ui.md`](design/desktop-ui.md) 映射为 `web/src/styles/tokens.css`（银白 Silver / 暗钛 Titanium 零饱和哑光金属双套灰阶、CNC 刻槽分隔线、浅/深凹槽与实体按键微影、精密小圆角 `6/5/4/3.5 px`、机械推子滑块、`tabular-nums` 等宽数字、深炭阳极氧化观片框包裹 100% 不透明中性画布衬底与 `18 px` 装裱呼吸边距、唯一正红信号色 `#C83322` / `#D83A28`）。
+- **视觉令牌**：将 [`crates/komo-desktop/src/theme.rs`](../../../crates/komo-desktop/src/theme.rs) 与 [`docs/design/desktop-ui.md`](../../design/desktop-ui.md) 映射为 `web/src/styles/tokens.css`（银白 Silver / 暗钛 Titanium 零饱和哑光金属双套灰阶、CNC 刻槽分隔线、浅/深凹槽与实体按键微影、精密小圆角 `6/5/4/3.5 px`、机械推子滑块、`tabular-nums` 等宽数字、深炭阳极氧化观片框包裹 100% 不透明中性画布衬底与 `18 px` 装裱呼吸边距、唯一正红信号色 `#C83322` / `#D83A28`）。
 - **功能完整对齐当前桌面端（`EditState format = 9`；2026-11-28 按第 8 版做完，2026-11-30 起按 D-43 和桌面同步升第 9 版，D-42 补充四）**：
   - 上三浮卡（左胶片/相纸栏 `280 px` + 中暗房舞台 + 右参数工坊 `296 px`）+ 底照片条 `100 px` + 一体顶栏 `40 px`；
   - 全部 34 款胶片/相纸（16 彩负 + 7 反转片 + 3 黑白负片 + 6 彩色相纸/电影正片 + 2 黑白可变反差相纸）+ 2 档内置底片直扫，文案统一「相纸」；
@@ -166,7 +166,7 @@ komo/
 - **本地工作流与跨端互通**：
   - 本地目录照片条：支持拖入多图、`<input webkitdirectory>` 或 `showDirectoryPicker()`；**Chrome/Edge 经目录授权时支持像桌面一样将 `.komo` 参数附属文件直接写回照片旁边**，其余情况存本地 OPFS / IndexedDB 并支持 `.komo` 导入导出与剪贴板复制粘贴（默认仅套风格、可选包含负片曝光）；
   - **纯本地 URL Hash 配方分享**（`/#r=...`）：紧凑编码非默认 `EditState` 字段，零服务端依赖；配方按 `v` 区分版本（2026-11-30，D-42 补充四）：新链接写 `v: 2`，`v: 1` 的旧链接按旧规则换算后照样能打开（见第 6 节末“基础调参同步”）；
-  - **双语词条单一来源（UX-08）**：构建期转换 [`crates/komo-desktop/locales/app.yml`](../crates/komo-desktop/locales/app.yml) 并合并 `web/locales/web.yml`，自动校验中英键完整、占位符一致、无英文夹汉字；
+  - **双语词条单一来源（UX-08）**：构建期转换 [`crates/komo-desktop/locales/app.yml`](../../../crates/komo-desktop/locales/app.yml) 并合并 `web/locales/web.yml`，自动校验中英键完整、占位符一致、无英文夹汉字；
   - **Web 性能基准页（`/bench`）**：对齐桌面 `--bench` 口径（固定视口连续模拟拖动参数与 100% 平移、统计 p50/p95 与帧率），用于真机验收与后续版本回归对比。
 
 ### 5.2 强 SEO 静态预渲染（SSG）与合规声明
@@ -186,9 +186,9 @@ komo/
 ### W0：引擎 `wasm32` 兼容与真实浏览器 Go/No-Go 验证闸门（立即启动）
 - **目标**：先用最小代价在真实浏览器中验证性能与画质底线，过门禁再展开全面工程建设。
 - **任务**：
-  1. 修改 [`crates/komo-core/src/pipeline/mod.rs:159`](../crates/komo-core/src/pipeline/mod.rs#L159) 为 `pub trait Stage: wgpu::WasmNotSend`。
+  1. 修改 [`crates/komo-core/src/pipeline/mod.rs:159`](../../../crates/komo-core/src/pipeline/mod.rs#L159) 为 `pub trait Stage: wgpu::WasmNotSend`。
   2. 为 `komo-core` 全部 4 处 `std::thread::scope`（`film/model.rs`、`film/direct_scan.rs`、`input_transform/highlights.rs` ×2）补 `threads <= 1` 串行退路，并新增单元测试证明串行与并行逐位相同。
-  3. 在 [`deny-core.toml`](../deny-core.toml) 与 [`deny.toml`](../deny.toml) 补充 `"wasm32-unknown-unknown"` 目标。
+  3. 在 [`deny-core.toml`](../../../deny-core.toml) 与 [`deny.toml`](../../../deny.toml) 补充 `"wasm32-unknown-unknown"` 目标。
   4. 搭建极简 `crates/komo-web-render` 探针与最小单页 HTML/Worker（锁死 `wasm-bindgen-cli` + `wasm-opt`）：打开一张测试图（JPEG/PNG）→ `kodak-portra-400` → `kodak-supra-endura` → `DisplayEncoder` + 15 行 WGSL 全屏 Blit 上屏至 `OffscreenCanvas`（支持 `SurfaceColorSpace::DisplayP3`），支持连续拖动曝光滑块与读回像素。
   5. 在 M1 Pro 上分别用 **Chrome、Safari 26、Firefox** 实测并记录至 `docs/measurements/2026-11-28-web-w0-macos.md`：
      - `2560×1600` 视口拖动负片曝光与印放曝光的帧耗时 p50 / p95；
@@ -207,7 +207,7 @@ komo/
 - **验收**：在真浏览器打开真实 DNG（含拜耳、手机线性 DNG 与 JXL 压缩 DNG）及 Canon/Sony/Nikon RAW，画质与桌面一致；连续切多张 45 MP RAW 验证 `RAW Worker` `terminate()` 后内存稳定回落；仅打开 JPEG 时确认浏览器不拉取 `komo-web-raw.wasm`。
 
 ### W2：React + Tailwind 悬浮磨砂暗房工作台
-- **目标**：1:1 复刻桌面端 [desktop-ui.md](design/desktop-ui.md) 的视觉精致度与完整 `EditState format = 8` 调色交互（当时的版本；第 9 版的同步见第 6 节末“基础调参同步”）。
+- **目标**：1:1 复刻桌面端 [desktop-ui.md](../../design/desktop-ui.md) 的视觉精致度与完整 `EditState format = 8` 调色交互（当时的版本；第 9 版的同步见第 6 节末“基础调参同步”）。
 - **任务**：
   1. 落盘 `tokens.css`、浅/深双套毛玻璃原语、双语 `app.yml + web.yml` 构建转换与完整性校验脚本。
   2. 实现一体顶栏 + 上三浮卡（左胶片/相纸缩略图选区 + 中暗房舞台 + 右参数工坊）+ 底照片条，完整支持 34 款胶片/相纸、底片直扫、反转片方案 A、黑白滤镜与反差号数、相纸 4 档纸面质感、画幅 6 档、场景光源 5 档（2026-11-30 由色温、色调取代并删除，D-43）、入片/手动自动测光。
@@ -238,7 +238,7 @@ komo/
   3. 确定正式静态托管平台、域名与上线 CSP 头。
 
 ### 基础调参同步（2026-11-30 定，D-43 / D-42 补充四；在基础调参专项方案阶段 3 和桌面一起做）
-- **依据**：[`docs/basic-adjustments-plan.md`](basic-adjustments-plan.md) 第 5.1、5.3 节；编辑状态第 9 版见 [`docs/specs/film-data.md`](specs/film-data.md) 第 5.7 节。
+- **依据**：[`docs/basic-adjustments-plan.md`](basic-adjustments-plan.md) 第 5.1、5.3 节；编辑状态第 9 版见 [`docs/specs/film-data.md`](../../specs/film-data.md) 第 5.7 节。
 - **任务**：
   1. `crates/komo-web-render/src/protocol.rs`、`web.rs`、`golden.rs`：导出完整 `ParamSpecs`（`negativeExposure`、`wb`、`halation`、`grain`、`tone`、`colorDepth`、`printExposure`、`filter`、`grade`；原 `effect` 去掉），适配 `EditState format = 9` 与新版光晕金样图校验。
   2. `web/src/engine/types.ts` 与 `web/src/App.tsx`：同步 `EditState`、`ParamSpecs` 与参数派发路径（移除 `film.light`、`film.dir`，新增 7 项，默认 `halation = 25`）。

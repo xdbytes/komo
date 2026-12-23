@@ -16,18 +16,20 @@
 
 | 平台 | 用户下载入口 | 自动更新元数据（随 Release 一并上传） | 签名状态 |
 |---|---|---|---|
-| **macOS**（Apple Silicon） | `Komo-<version>-macos-arm64.dmg`（内含 Velopack 注入更新引擎的 `Komo.app` + `Applications` 快捷方式） | `releases.osx.json`、`Komo-<version>-osx-full.nupkg`（及 `-delta.nupkg`） | 填入 6 个 Apple Secrets 后自动执行 Developer ID 签名与 Apple 公证（仅需 `Developer ID Application` 证书，无需单独的 Installer 证书）；未填时自动产出未签名测试包 |
+| **macOS**（Apple Silicon） | `Komo-<version>-macos-arm64.dmg`（内含 Velopack 注入更新引擎的 `Komo.app` + `Applications` 快捷方式） | `releases.osx.json`、`Komo-<version>-osx-full.nupkg`（及 `-delta.nupkg`） | 已签名并公证：6 个 Apple Secrets 已配置，v0.1.2 起每个版本都经 Developer ID 签名并通过 Apple 公证（仅需 `Developer ID Application` 证书，无需单独的 Installer 证书）；未填时自动产出未签名测试包 |
 | **Windows**（x64） | `Komo-win-Setup.exe`（安装版，推荐）与 `Komo-win-Portable.zip`（便携版） | `releases.win.json`、`RELEASES`、`Komo-<version>-full.nupkg`（及 `-delta.nupkg`，Windows 频道文件名不带 `win`） | 现阶段暂不签名（首次运行在 SmartScreen 选「更多信息 → 仍要运行」）；1.0 正式版按 D-08 接入 Certum 开源证书 |
 | **Linux**（x86_64） | `Komo.AppImage`（在 `ubuntu-22.04` / glibc 2.35 基线构建，含应用内自更新与桌面菜单图标） | `releases.linux.json`、`Komo-<version>-linux-full.nupkg`（及 `-delta.nupkg`） | 无需平台签名；需 Vulkan 驱动，如系统无 FUSE 2 请安装 `libfuse2` 或附加 `--appimage-extract-and-run` |
 
 - **Linux 包体积**：Linux 发行构建设 `CARGO_PROFILE_RELEASE_STRIP=debuginfo` 剥掉 DWARF（v0.1.3 实测主程序 422 MB 里 `.debug_*` 占 338 MB，剥掉后约 85 MB、压缩约 27 MB），保留符号表；macOS / Windows 的调试信息本来就不进发行包。Velopack 在 Linux 上把整个 AppImage 当一个文件做差分，压缩后的 squashfs 差分几乎无效（v0.1.3 增量包 91.7 MB / 完整包 97.2 MB），所以 Linux 用户每次更新基本等于下载完整包。
 - **CI 令牌**：所有 `actions/checkout` 设 `persist-credentials: false`，可写 Release 的令牌只经 `GH_TOKEN` 交给建 Release、拉历史包、上传和发布这几步，构建时依赖的构建脚本读不到。
 
-所有发行包自动排除手写的 `data/films/stocks.toml`，装入生成的 34 份胶片包，并按 D-20 随包附带根目录 `LICENSE`（GPL-3.0-or-later）与 `vendor/rawler-0.8.0/LICENSE`（LGPL-2.1）。
+所有发行包自动排除手写的 `data/films/stocks.toml`，装入生成的 29 份胶片包，并按 D-20 随包附带根目录 `LICENSE`（GPL-3.0-or-later）与 `vendor/rawler-0.8.0/LICENSE`（LGPL-2.1）。
 
 ---
 
 ## 2. 配置 Cloudflare R2 自动更新源（一次性）
+
+> 已配置完成：v0.4.1（2026-12-21）的三平台清单、完整包和增量包都已同步到 R2。可选的两个缓存刷新 Secrets 没有配置，清单最多 5 分钟自然过期。以下步骤留作换桶或换账号时参考。
 
 面向中国大陆与全球加速，无需 ICP 备案且享受 R2 免费额度（10 GB 存储、零出站流量费）：
 
@@ -61,6 +63,8 @@
 ---
 
 ## 3. 配置 macOS 签名与 Apple 公证（一次性）
+
+> 已配置完成（v0.1.2 起生效）。以下步骤留作证书到期或换账号时参考。
 
 购买 **Apple Developer Program** 账号过审后，按下面 3 步完成配置：
 

@@ -1,11 +1,11 @@
-> **【历史归档】** 本文是 2026-11-24 完成的 M4 专项施工方案，保留作历史溯源；现行实现、架构与决定请以 [文档总索引](../../README.md)、[开发历程](../../development-history.md)、[技术架构](../../architecture.md) 与 [决定记录](../../decisions.md) 为准（正文内历史相对链接对应原 `docs/` 目录）。
+> **【历史归档】** 本文是 2026-11-24 完成的 M4 专项施工方案，保留作历史溯源；现行实现、架构与决定请以 [文档总索引](../../README.md)、[开发历程](../../development-history.md)、[技术架构](../../architecture.md) 与 [决定记录](../../decisions.md) 为准。
 
 # M4 专项拆解开发方案：空间效果、颗粒与按图块渲染
 
-> 状态：**已完成（2026-11-24，阶段 0–5 全部完成并通过 Apple M1 Pro Metal 与 Linux Docker lavapipe 双后端总验收，详见 [2026-11-24-m4-fullres-macos.md](measurements/2026-11-24-m4-fullres-macos.md) 与 [2026-11-24-m4-checkpoint2-macos.md](measurements/2026-11-24-m4-checkpoint2-macos.md)）**。对应[路线图](roadmap.md) M4、需求 `SIM-04` / `UX-01` / `UX-06` / `PERF-03` / `QA-01`–`QA-04`，以及[决定记录](decisions.md) D-15、D-16、D-21、D-33、D-34、D-35（已定）。
+> 状态：**已完成（2026-11-24，阶段 0–5 全部完成并通过 Apple M1 Pro Metal 与 Linux Docker lavapipe 双后端总验收，详见 [2026-11-24-m4-fullres-macos.md](../../measurements/2026-11-24-m4-fullres-macos.md) 与 [2026-11-24-m4-checkpoint2-macos.md](../../measurements/2026-11-24-m4-checkpoint2-macos.md)）**。对应[路线图](../../roadmap.md) M4、需求 `SIM-04` / `UX-01` / `UX-06` / `PERF-03` / `QA-01`–`QA-04`，以及[决定记录](../../decisions.md) D-15、D-16、D-21、D-33、D-34、D-35（已定）。
 >
 > - 本方案只做任务拆解、接口边界和验证计划；凡标“开工前要定”的问题**均不预设答案**，须在写代码前由项目所有者看实验结果或按规格拍板，写入正式规格（`docs/specs/`）和决定记录。
-> - 每个新增或升版的引擎环节，照旧严格走验证闭环：**书面规格 → f64 参考实现 → WGSL + GPU 逐级对比 → 金样图 → Metal / lavapipe 双后端验证**（[AGENTS.md](../AGENTS.md)）。每项采纳的物理公式须在规格里写明论文或厂商手册出处（D-07 补充）。
+> - 每个新增或升版的引擎环节，照旧严格走验证闭环：**书面规格 → f64 参考实现 → WGSL + GPU 逐级对比 → 金样图 → Metal / lavapipe 双后端验证**（[AGENTS.md](../../../AGENTS.md)）。每项采纳的物理公式须在规格里写明论文或厂商手册出处（D-07 补充）。
 
 ---
 
@@ -28,7 +28,7 @@ M3 完成了逐像素的五级光谱胶片链路（L1–L5），M4 的目标是�
 
 ## 2. 阶段 0：开工前实验与拍板清单（先看图、定规格，再写代码）
 
-M3 检查点一实测（[2026-11-23-m3-checkpoint1-macos.md](measurements/2026-11-23-m3-checkpoint1-macos.md)）显示：2560×1600 视口下引擎耗时 p50 为 `5.19 ms`、p95 为 `5.42 ms`，距离 7 ms 引擎预算仅剩约 **`1.6–1.8 ms`**。开工前按[路线图](roadmap.md)完成以下四组前置工作，全部由项目所有者拍板后再动代码：
+M3 检查点一实测（[2026-11-23-m3-checkpoint1-macos.md](../../measurements/2026-11-23-m3-checkpoint1-macos.md)）显示：2560×1600 视口下引擎耗时 p50 为 `5.19 ms`、p95 为 `5.42 ms`，距离 7 ms 引擎预算仅剩约 **`1.6–1.8 ms`**。开工前按[路线图](../../roadmap.md)完成以下四组前置工作，全部由项目所有者拍板后再动代码：
 
 ### 0A. 开箱观感实验（需求第 3 节，D-33）
 

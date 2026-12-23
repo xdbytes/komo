@@ -73,9 +73,9 @@ $$E_k = 2^{ev} \cdot s' \cdot \operatorname{bilerp}(T_{\text{raw},k}, i', u', v'
 
 ### 1.3 已排除的两项数值疑虑与两处待补细节
 
-1. **排除软锚定原点奇异性风险**：[residual.rs](../crates/komo-core/src/film/residual.rs#L61-L65) 的 `1 - exp(-|p|/0.03)` 在 `p = (0, 0)` 处一阶导不连续，但实测 `beta[5]` 幅值克制（650/680 nm 为 `+0.034 / +0.001`，380/400 nm 为 `-0.350 / -0.220`）。在 Portra 400 上沿暖/冷轴离开中灰 `|p| = 0.0074 → 0.0148 → 0.0296`，`Δ lg H` 平缓变化 `0.001–0.013`，不会在柔和灰度渐变处引入可见折痕。
-2. **排除训练集缩放溢出主导过拟合的风险**：核查 [training.csv](../data/reconstruction/training.csv) 全部 1688 条样本，在 α₀ 切片缩放 `ρ / s` 后超过 `1.0` 的仅 **4 条**（最大 `5.35`，全部落在 ≥700 nm）。规格第 4.6 节所记 1369 个触顶 `[0, 1]` 的曝光表节点，确为二次场向凸包外围高彩度区延展所致（并已由三轮保色投影将 D65 色差压至 `4.9 × 10⁻⁵`）。
-3. **合规署名待同步至「关于」页**：[data/reconstruction/README.md](../data/reconstruction/README.md#L42-L54) 载明 NIST 要求注明出处、USGS 希望衍生产品注明出处且不得暗示认可；但核查桌面端 [about.rs](../crates/komo-desktop/src/editor/about.rs) / [app.yml](../crates/komo-desktop/locales/app.yml#L2098-L2155) 与 Web 端 [AboutContent.tsx](../web/src/components/site/AboutContent.tsx)，目前仅列出了 `rawler` 与 34 款胶片手册出处，**尚未包含 USGS splib07a、NIST 皮肤库（及 D-25 的 CIE 数表）致谢**。建议纳入 M6 发布前清单一并补齐桌面与 Web 双端（以及未来移动端）。
+1. **排除软锚定原点奇异性风险**：`residual.rs` 的 `1 - exp(-|p|/0.03)` 在 `p = (0, 0)` 处一阶导不连续，但实测 `beta[5]` 幅值克制（650/680 nm 为 `+0.034 / +0.001`，380/400 nm 为 `-0.350 / -0.220`）。在 Portra 400 上沿暖/冷轴离开中灰 `|p| = 0.0074 → 0.0148 → 0.0296`，`Δ lg H` 平缓变化 `0.001–0.013`，不会在柔和灰度渐变处引入可见折痕。
+2. **排除训练集缩放溢出主导过拟合的风险**：核查 `training.csv` 全部 1688 条样本，在 α₀ 切片缩放 `ρ / s` 后超过 `1.0` 的仅 **4 条**（最大 `5.35`，全部落在 ≥700 nm）。规格第 4.6 节所记 1369 个触顶 `[0, 1]` 的曝光表节点，确为二次场向凸包外围高彩度区延展所致（并已由三轮保色投影将 D65 色差压至 `4.9 × 10⁻⁵`）。
+3. **合规署名待同步至「关于」页**：`data/reconstruction/README.md` 载明 NIST 要求注明出处、USGS 希望衍生产品注明出处且不得暗示认可；但核查桌面端 [about.rs](../crates/komo-desktop/src/editor/about.rs) / [app.yml](../crates/komo-desktop/locales/app.yml#L2098-L2155) 与 Web 端 [AboutContent.tsx](../web/src/components/site/AboutContent.tsx)，目前仅列出了 `rawler` 与 34 款胶片手册出处，**尚未包含 USGS splib07a、NIST 皮肤库（及 D-25 的 CIE 数表）致谢**。建议纳入 M6 发布前清单一并补齐桌面与 Web 双端（以及未来移动端）。
 4. **次要资源与冷启动观察**：[gpu.rs](../crates/komo-core/src/film/gpu.rs#L1485-L1489) 在每次加载彩色胶片时即刻构建并上传 `exposure_raw`（即使不调色温，约 CPU 400 KB + GPU 200 KB），规模轻微可接受；另建议在 Web W5 真机测量时补记 `residual::node_reflectances()` 在单线程 WASM 下的一次性耗时（原生 M1 Pro 约 31 ms）。
 
 ---

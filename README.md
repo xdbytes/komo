@@ -110,10 +110,10 @@ Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像�
 
 ## 核心特性
 
-- **81 波段物理光谱引擎**：在 `380–780 nm`（每 `5 nm`）光谱网格上逐级模拟乳剂曝光、C-41 有色成色剂色罩、DIR 层间化学抑制、富士第 4 青感层、Frieser 光学散射、片基反射光晕与物理颗粒；所有着色器均经 CPU `f64` 参考实现与 32 份金样图逐级验证。
+- **81 波段物理光谱引擎**：在 `380–780 nm`（每 `5 nm`）光谱网格上逐级模拟乳剂曝光、C-41 有色成色剂色罩、DIR 层间化学抑制、富士第 4 青感层、Frieser 光学散射、片基反射光晕与物理颗粒；所有着色器均经 CPU `f64` 参考实现与 33 份金样图逐级验证。
 - **21 款拍摄胶片与 8 款印放介质，独立手册数字化**：全部曲线均由自研工具 `komo-digitize` 从柯达、富士、伊尔福公开技术手册提取，通过 **151 项**手册自洽校验与 **305 项**整链色度与颗粒验证，并内置 2 档确定性底片直扫与 4 片 Kodak WRATTEN 2 黑白光学滤镜。
 - **实时跟手的暗房交互**：桌面端采用 Rust + GPUI + wgpu，Web 端采用双 WASM + WebGPU 零拷贝渲染。在 Apple M1 Pro 上，400 万像素（`2560×1600`）视口拖动印放与影调仅约 **2.2 ms**（可达 120 Hz），整条预览链路 **p95 ≤ 9.9 ms**；4500 万像素全分辨率分块导出约 **0.35 秒**。
-- **完整本地摄影工作流**：支持 DNG 与 6 大品牌拜耳 RAW、16/8 位 TIFF、JPEG 与 PNG；内置首次入片自动测光、31 槽实时缩略图选片、66 px 极简直方图、按住 `\` 瞬时原图对照、100% 物理颗粒检视，以及可跨端互通的无损 `.komo` 附属配方文件。
+- **完整本地摄影工作流**：支持 DNG 与 7 大品牌 RAW、16/8 位 TIFF、JPEG 与 PNG；内置首次入片自动测光、31 槽实时缩略图选片、66 px 极简直方图、按住 `\` 瞬时原图对照、100% 物理颗粒检视，以及可跨端互通的无损 `.komo` 附属配方文件。
 - **100% 本地离线，隐私零妥协**：无账号、无云端上传、无统计埋点，Web 版亦零第三方 CDN 并支持离线使用；桌面端与 Web 端均内置 7 国语言界面（简体中文、英文、韩语、俄语、德语、西班牙语、日语）。
 
 ---
@@ -201,9 +201,9 @@ Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像�
 
 | 维度 | 说明 |
 |---|---|
-| **RAW 输入** | DNG（拜耳与线性，含手机 DNG），以及佳能 `CR2/CR3`、尼康 `NEF/NRW`、索尼 `ARW`、松下 `RW2`、奥林巴斯 / OM System `ORF/ORI`、宾得 `PEF`（自研方向 LMMSE + 残差插值去马赛克与物理高光恢复；富士 X-Trans 等非拜耳 RAW 可先经 Adobe DNG Converter 转为线性 DNG 打开） |
-| **常规图片输入** | 16 位 / 8 位 TIFF、JPEG、PNG（保留嵌入 Matrix-TRC ICC 与 EXIF/GPS） |
-| **成品导出** | 8 位 JPEG（质量 95，sRGB / Display P3）与 16 位无损 TIFF（Deflate + 水平预测，sRGB / Display P3 / Adobe RGB），嵌入程序自生成的 ICC.1:2022 色彩配置与完整 EXIF/GPS |
+| **RAW 输入** | DNG（拜耳与线性，含手机 DNG），以及佳能 `CR2/CR3`、尼康 `NEF/NRW`、索尼 `ARW`、松下 `RW2`、奥林巴斯 / OM System `ORF/ORI`、宾得 `PEF`、富士 `RAF`（含 X-Trans）；拜耳与 X-Trans 去马赛克和物理高光恢复均为自研。机内缩小的 RAW 等暂不支持的格式，可先经 Adobe DNG Converter 转为线性 DNG 打开 |
+| **常规图片输入** | 16 位 / 8 位 TIFF、JPEG、PNG（保留嵌入 Matrix-TRC ICC 与 EXIF/GPS）；macOS 桌面端另支持 HEIC |
+| **成品导出** | 8 位 JPEG（质量可调，默认 95，sRGB / Display P3）与 16 位无损 TIFF（Deflate + 水平预测，sRGB / Display P3 / Adobe RGB），嵌入程序自生成的 ICC.1:2022 色彩配置与完整 EXIF/GPS |
 | **桌面端支持** | macOS 14+（Apple 芯片，Metal）、Windows 10 22H2 / 11（x64，DX12 / Vulkan）、Linux x86_64（Wayland / X11，Vulkan） |
 | **Web 端支持** | 支持 WebGPU 的桌面浏览器（Chrome / Edge / Safari 26+ / Firefox），访问 [app.komocam.com](https://app.komocam.com) 即开即用 |
 
@@ -266,7 +266,7 @@ cargo test --workspace --all-features
 | [`crates/komo-web-render`](crates/komo-web-render) · [`komo-web-raw`](crates/komo-web-raw) | Web 端常驻 WebGPU 渲染 WASM 与按需懒加载 RAW 解码 WASM |
 | [`crates/komo-digitize`](crates/komo-digitize) | 厂商手册 PDF 数字化提取、二/三层自动校验与胶片包打包工具 |
 | [`web/`](web) | React 19 + TypeScript + Tailwind 在线暗房与多语种静态站点 |
-| [`data/`](data) | 38 册数字化手册数据、30 款第 4 版胶片包与二/三层自动校验记录 |
+| [`data/`](data) | 37 份手册与 4 片滤镜的数字化数据、29 款第 4 版胶片包与二/三层自动校验记录 |
 | [`docs/`](docs/README.md) | 产品需求、技术架构、12 份引擎书面规格、设计宪法与实测性能基线 |
 
 ---

@@ -29,7 +29,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 | `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（305 项，由 `komo-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
 | `assets/logo/` | logo（中性暗钛镜腔红晕定稿）和三平台应用图标（`icon.svg` 与 `variants/` 备选归档为原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
 | `docs/` | 规范化项目文档（入口见 [docs/README.md](docs/README.md)，含开发历程、需求、路线图、架构、决定、设计规范、12 份引擎规格、测量基线与历史计划归档） |
-| `audits/` | 历史独立审计报告（9 份） |
+| `audits/` | 历史独立审计报告（11 份） |
 | `.github/workflows/` | 三平台 CI |
 | `deny.toml`、`deny-core.toml` | 许可证检查（cargo-deny），对应底线 3 |
 | `vendor/` | 28 个原样 GPUI 系依赖源码 + `rawler-0.8.0` 最小补丁（wasm32 CR3 补丁 + 上游 PR #825 Sony ARW6 移植；不要手改 GPUI 源码，见 [vendor/README.md](vendor/README.md)） |
@@ -44,7 +44,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 | [docs/README.md](docs/README.md) | 文档总索引、真相源分工与当前系统版本速查 |
 | [docs/development-history.md](docs/development-history.md) | 完整开发历程（M1→M5→扩容→画质→Web→基础调参→UI 重构）与格式版本演进 |
 | [docs/product/requirements.md](docs/product/requirements.md) | 产品需求（已确认，开发的核心指南）：要做什么、产品边界，需求编号和验收标准 |
-| [docs/roadmap.md](docs/roadmap.md) | 里程碑总览，以及当前剩余待办（Web W5、M6、移动端、按需需求池） |
+| [docs/roadmap.md](docs/roadmap.md) | 1.0 发布前的主线待办、引擎重开条件和 1.0 之后的需求池 |
 | [docs/architecture.md](docs/architecture.md) | 分层、接口、数据流（7 个 crate + `web/` + 移动私有仓边界） |
 | [docs/decisions.md](docs/decisions.md) | 关键决定记录 `D-01`–`D-56`（文首附主题速查表）及重新考虑条件 |
 | [docs/design/design-system.md](docs/design/design-system.md) | **跨平台统一设计宪法**（四端共享工业机械仪器风准则、5 大材质原语、官网画册规范与 10 条 UI 反模式红线） |
@@ -136,7 +136,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
   cargo deny check licenses bans sources
   cargo deny --manifest-path crates/komo-core/Cargo.toml --config deny-core.toml check licenses bans sources
   ```
-  动了 `komo-core` 的依赖时，还要查它能编译到 iOS（M6 前 CI 不查；目标只需装一次：`rustup target add aarch64-apple-ios`）：
+  动了 `komo-core` 的依赖时，还要查它能编译到 iOS（CI 现在还不查，见路线图 A1；目标只需装一次：`rustup target add aarch64-apple-ios`）：
   ```sh
   cargo clippy -p komo-core --lib --target aarch64-apple-ios -- -D warnings
   ```

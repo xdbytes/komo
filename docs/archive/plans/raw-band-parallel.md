@@ -1,4 +1,4 @@
-> **【历史归档】** 本文是 2026-11-29 实施完成的 Web 端 RAW 多 Worker 分带并行解码设计稿（D-42 补充三），实测见 [2026-11-29-web-raw-bands-macos.md](../../measurements/2026-11-29-web-raw-bands-macos.md)；现行架构请以 [技术架构](../../architecture.md) 与 `crates/komo-raw/src/develop.rs` 为准（正文内历史相对链接对应原 `docs/web-plans/` 目录）。
+> **【历史归档】** 本文是 2026-11-29 实施完成的 Web 端 RAW 多 Worker 分带并行解码设计稿（D-42 补充三），实测见 [2026-11-29-web-raw-bands-macos.md](../../measurements/2026-11-29-web-raw-bands-macos.md)；现行架构请以 [技术架构](../../architecture.md) 与 `crates/komo-raw/src/develop.rs` 为准。
 
 # Web 端 RAW 多 Worker 分带并行解码（设计稿）
 
@@ -68,7 +68,7 @@
 
 ### 2.1 去马赛克：子图 + 16 行余量 + 相位平移
 
-[`demosaic.rs`](../../crates/komo-raw/src/demosaic.rs) 里每个输出像素最远看 15 行（绿 2 + 4 + 4，红、蓝再加 2 + 2 + 1），代码已按 `MARGIN = 16` 分带并行，规格第 5 节写明“结果和怎么分带无关”。图外的行按真实图边镜像（`mirror`），CFA 相位由行号和 `trim` 决定。
+[`demosaic.rs`](../../../crates/komo-raw/src/demosaic.rs) 里每个输出像素最远看 15 行（绿 2 + 4 + 4，红、蓝再加 2 + 2 + 1），代码已按 `MARGIN = 16` 分带并行，规格第 5 节写明“结果和怎么分带无关”。图外的行按真实图边镜像（`mirror`），CFA 相位由行号和 `trim` 决定。
 
 所以对核心行 `[c0, c1)`：
 
@@ -83,7 +83,7 @@
 
 ### 2.2 高光恢复：统计量可合并，且与转向可交换
 
-[`highlights.rs`](../../crates/komo-core/src/input_transform/highlights.rs) 分四步：
+[`highlights.rs`](../../../crates/komo-core/src/input_transform/highlights.rs) 分四步：
 
 1. 直方图 → 饱和电平（`u64` 计数）；
 2. 二阶矩 + 靠近饱和的像素数（码值乘积用 `u64` 精确累加）；
@@ -186,7 +186,7 @@ impl DevelopedBand {
 
 ### 4.2 高光恢复挪进 `komo-raw` 的流水线（需要拍板）
 
-现在桌面（[`photo/mod.rs:97`](../../crates/komo-desktop/src/photo/mod.rs#L97)）和 Web 的 RAW Worker 都在 `decode_*` 返回**转向后**的像素之后再调 `recover_highlights`。分带路径是在**转向前**做恢复。
+现在桌面（[`photo/mod.rs:97`](../../../crates/komo-desktop/src/photo/mod.rs#L97)）和 Web 的 RAW Worker 都在 `decode_*` 返回**转向后**的像素之后再调 `recover_highlights`。分带路径是在**转向前**做恢复。
 
 两种顺序已证明逐位相同（第 2.2 节），但为了只留一条组合方式，建议：
 
@@ -229,7 +229,7 @@ pub fn apply_highlight_rows(core: &mut [u8], above: &[u8], below: &[u8], width: 
 
 ### 4.5 `komo-web-render`（分块上传）
 
-在 [`web.rs`](../../crates/komo-web-render/src/web.rs) 现有 `open_raw_decoded` 旁边加三个接口：
+在 [`web.rs`](../../../crates/komo-web-render/src/web.rs) 现有 `open_raw_decoded` 旁边加三个接口：
 
 - `begin_raw_photo(meta_json)`：按完整尺寸建 `Rgba16Uint` 纹理，暂不安装；
 - `upload_raw_block(x, y, w, h, pixels: &Uint8Array)`：沿用 `upload_js_rgba16_in_chunks` 的 32 MiB 复用缓冲，加上 `origin` 和矩形宽高；
@@ -369,7 +369,7 @@ R0 和 R1 可以同时开工：R1 是纯 Rust 重构，有逐位测试兜底，�
 
 ## 11. 实施结果（2026-11-29）
 
-R0–R4 已落地，闸门在 Chrome 上通过，实测见 [`docs/measurements/2026-11-29-web-raw-bands-macos.md`](../measurements/2026-11-29-web-raw-bands-macos.md)：A7CR 61 MP 解码到纹理就绪约 6 s → 2.06–2.43 s（刷新后第一次 2.34–2.63 s），分带与单 Worker 逐位相同。Safari、Firefox 留到 W5。
+R0–R4 已落地，闸门在 Chrome 上通过，实测见 [`docs/measurements/2026-11-29-web-raw-bands-macos.md`](../../measurements/2026-11-29-web-raw-bands-macos.md)：A7CR 61 MP 解码到纹理就绪约 6 s → 2.06–2.43 s（刷新后第一次 2.34–2.63 s），分带与单 Worker 逐位相同。Safari、Firefox 留到 W5。
 
 和上面设计的出入：
 
