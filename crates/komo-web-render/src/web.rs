@@ -2447,6 +2447,7 @@ impl WebEngine {
     }
 
     /// 准备批量胶片/相纸缩略图计划（持久复用 `thumb_scheduler`，零管线重编译；自动关闭颗粒），
+    /// 参数取撤销历史里记下的状态，和桌面端一致：松手后马上又拖时，不会混进拖动中的临时值。
     /// 返回 JSON `{ width, height, items: [{ index }] }`。
     pub fn prepare_thumbnails(
         &mut self,
@@ -2458,7 +2459,7 @@ impl WebEngine {
             .as_ref()
             .ok_or_else(|| JsValue::from_str("尚未打开照片"))?;
         let gallery = StockGallery::from_library(&self.library);
-        let states = gallery.build_states(&self.preview_state, &self.library, paper_locked);
+        let states = gallery.build_states(self.history.current(), &self.library, paper_locked);
         let target_size = fit_max_side(photo.size, max_side.clamp(32, 512));
 
         let thumb_sched = self.thumb_scheduler.get_or_insert_with(|| {

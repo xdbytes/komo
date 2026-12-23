@@ -476,3 +476,15 @@ export interface RenderTransport {
  * 先让预览上屏；RAW 还在解码，不用多等。
  */
 export const RAW_DENOISER_WARM_DELAY_MS = 100;
+
+/** 拖动停住不动超过这么久，缩略图可以接着出（按住不松手时不会一直等下去）。 */
+const THUMBNAIL_DRAG_PAUSE_MS = 150;
+
+/**
+ * 缩略图出下一张之前要不要先等：主图有帧在排队，或者正在拖动。
+ * 只让开排队的那一帧不够：每张缩略图占住 Worker 和 GPU 几毫秒，到了主线程还要更新左栏，
+ * 松手后马上再拖时会掉帧，所以拖动期间整批暂停。
+ */
+export function thumbnailsMustWait(frameQueued: boolean, lastInteractiveTs: number): boolean {
+  return frameQueued || performance.now() - lastInteractiveTs < THUMBNAIL_DRAG_PAUSE_MS;
+}

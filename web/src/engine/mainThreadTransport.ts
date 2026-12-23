@@ -4,7 +4,7 @@
  * komo-web-render.wasm + HtmlCanvasElement 运行，缩略图同样逐张出图、给主图让路。
  */
 
-import { RAW_DENOISER_WARM_DELAY_MS } from './types';
+import { RAW_DENOISER_WARM_DELAY_MS, thumbnailsMustWait } from './types';
 import { renderWasmUrls } from './wasmUrls';
 import type {
   AspectPresetId,
@@ -79,6 +79,8 @@ export class MainThreadRenderTransport implements RenderTransport {
   private cropViewRect: [number, number, number, number] | null = null;
   private pendingPhase: RenderPhase | null = null;
   private rafScheduled = false;
+  /** 最近一次拖动帧的请求时刻；松手补全时清掉。拖动期间缩略图整批暂停，见 `thumbnailsMustWait`。 */
+  private lastInteractiveTs = Number.NEGATIVE_INFINITY;
   private histogramInFlight = false;
   private activeThumbRunId = 0;
   private thumbChain: Promise<void> = Promise.resolve();
@@ -482,6 +484,7 @@ export class MainThreadRenderTransport implements RenderTransport {
   }
 
   requestRender(phase: RenderPhase) {
+    this.lastInteractiveTs = phase === 'interactive' ? performance.now() : Number.NEGATIVE_INFINITY;
     if (this.pendingPhase === null || phase === 'settled') {
       this.pendingPhase = phase;
     }
@@ -519,7 +522,12 @@ export class MainThreadRenderTransport implements RenderTransport {
         let cursor = 0;
 
         while (cursor < queue.length && runId === this.activeThumbRunId && this.engine === eng) {
-          if (this.pendingPhase !== null || this.rafScheduled) {
+          if (
+            thumbnailsMustWait(
+              this.pendingPhase !== null || this.rafScheduled,
+              this.lastInteractiveTs,
+            )
+          ) {
             await yieldToEventLoop();
             continue;
           }

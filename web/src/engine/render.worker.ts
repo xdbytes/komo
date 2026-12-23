@@ -6,7 +6,7 @@
  * - Worker 内复用单张 OffscreenCanvas 异步导出轻量 JPEG Blob，主线程零 canvas / toDataURL 开销。
  */
 
-import { RAW_DENOISER_WARM_DELAY_MS } from './types';
+import { RAW_DENOISER_WARM_DELAY_MS, thumbnailsMustWait } from './types';
 import { renderWasmUrls } from './wasmUrls';
 import type {
   EditState,
@@ -187,6 +187,8 @@ let cropMode = false;
 let cropViewRect: [number, number, number, number] | null = null;
 let pendingPhase: RenderPhase | null = null;
 let rafScheduled = false;
+/** 最近一次拖动帧的请求时刻；松手补全时清掉。拖动期间缩略图整批暂停，见 `thumbnailsMustWait`。 */
+let lastInteractiveTs = Number.NEGATIVE_INFINITY;
 /** 换图淡入的帧循环（只重画 Blit，不跑流水线）与最近一次正式渲染所在帧的时间戳。 */
 let fadeRafScheduled = false;
 let lastRenderFrameTs = -1;
@@ -296,6 +298,7 @@ function scheduleFade() {
 }
 
 function scheduleRender(phase: RenderPhase) {
+  lastInteractiveTs = phase === 'interactive' ? performance.now() : Number.NEGATIVE_INFINITY;
   // 若已有待渲染请求，Settled 优先于 Interactive（防止松手补全被覆盖）
   if (pendingPhase === null || phase === 'settled') {
     pendingPhase = phase;
@@ -821,8 +824,7 @@ ctx.onmessage = async (ev: MessageEvent) => {
               let cursor = 0;
 
               while (cursor < queue.length && runId === activeThumbRunId && engine === eng) {
-                // 若主图正在排队渲染或拖动，立刻让路给主图 rAF
-                if (pendingPhase !== null || rafScheduled) {
+                if (thumbnailsMustWait(pendingPhase !== null || rafScheduled, lastInteractiveTs)) {
                   await yieldToEventLoop();
                   continue;
                 }

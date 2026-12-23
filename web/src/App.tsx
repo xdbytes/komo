@@ -634,20 +634,20 @@ export function App() {
     };
   }, [showMobileGuide, webGpuUnsupported, bindEngineEvents, recoverFromDeviceLost, showToast, tStable]);
 
-  // ── 左栏 GPU 实时缩略图（折叠时不渲染；RAW 内嵌预览即刻出图，16 位 RAW 就绪后合批毫秒级无缝刷新） ──
+  // ── 左栏 GPU 实时缩略图（与桌面 `refresh_stock_thumbnails` 一致） ──
+  // 照片、撤销历史里记下的参数（松手才记，拖动中的临时值不算）或相纸锁定变了就整批重渲；
+  // 旧图保留到新图逐格到达。栏折叠时不渲染，展开时补上。
+  const thumbKey = useMemo(() => {
+    if (!photoMeta || !gallery || !history) return null;
+    const stageTag = photoMeta.isEmbeddedPreview ? 'emb' : 'full';
+    return `${photoGen}:${stageTag}:${photoMeta.width}x${photoMeta.height}:${gallery.total_tiles}:${history.paperLocked ? 1 : 0}:${JSON.stringify(history.state)}`;
+  }, [photoGen, photoMeta, gallery, history]);
+  const thumbPaperLocked = Boolean(history?.paperLocked);
+
   useEffect(() => {
     const eng = engineRef.current;
-    if (!eng || !photoMeta || !gallery) return;
-
-    if (!sidebarOpen) {
-      eng.transport.cancelThumbnails();
-      return;
-    }
-
-    const stageTag = photoMeta.isEmbeddedPreview ? 'emb' : 'full';
-    const renderKey = `${photoGen}:${stageTag}:${photoMeta.width}x${photoMeta.height}:${gallery.total_tiles}:${history?.paperLocked ? 1 : 0}`;
-    if (thumbRenderedKeyRef.current === renderKey) return;
-    thumbRenderedKeyRef.current = renderKey;
+    if (!eng || !gallery || !thumbKey || !sidebarOpen) return;
+    if (thumbRenderedKeyRef.current === thumbKey) return;
 
     // 优先排序：当前选中胶片/相纸最先出，其次是左栏首屏可见的前 18 款彩负与正片
     const priorityIndices: number[] = [];
@@ -694,7 +694,7 @@ export function App() {
     void eng.transport
       .renderThumbnails(
         160,
-        Boolean(history?.paperLocked),
+        thumbPaperLocked,
         (frames: ThumbnailResult[]) => {
           if (cancelled || frames.length === 0) return;
           const map = stockThumbUrlsRef.current;
@@ -717,6 +717,8 @@ export function App() {
       )
       .then(() => {
         if (!cancelled) {
+          // 整批出完才算数：中途被取消的（折叠左栏、参数又变）下次要重来
+          thumbRenderedKeyRef.current = thumbKey;
           for (const entry of eng.manifest.stocks) {
             builtLutsRef.current.add(entry.id);
           }
@@ -732,7 +734,7 @@ export function App() {
       cancelled = true;
       eng.transport.cancelThumbnails();
     };
-  }, [sidebarOpen, photoGen, photoMeta, gallery, history?.paperLocked]);
+  }, [sidebarOpen, gallery, thumbKey, thumbPaperLocked]);
 
   // ── 打开照片（接入 D-18 `.komo` 自动读写、IndexedDB 降级与 URL `#r=...` 配方套用） ──
   const openPhotoEntry = useCallback(
