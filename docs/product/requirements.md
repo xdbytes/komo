@@ -111,7 +111,7 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 
 ## 6. 性能目标与现状
 
-基准机：macOS 为 Apple M1 Pro（16 核 GPU，120 Hz 屏）。Windows、Linux 基准机**待定，真机验收前定**（路线图 B3）。详细实测汇总见 [docs/measurements/README.md](../measurements/README.md)。
+基准机：macOS 为 Apple M1 Pro（16 核 GPU，120 Hz 屏）。Windows、Linux 基准机**待定，真机验收前定**（路线图 B2）。详细实测汇总见 [docs/measurements/README.md](../measurements/README.md)。
 
 | 编号 | 目标 | 最新现状（2026-12-01，M1 Pro Metal / WebGPU） |
 |---|---|---|
@@ -160,12 +160,12 @@ UX-09 调整 SIM-03 的控件分组与 UX-05 的直方图位置。调整和印�
 ## 10. 发布
 
 - 开源桌面版与开源 Web 端在公开仓库 `xdbytes/komo`（D-09）；Web 端的正式域名是 `app.komocam.com`，部署在 Cloudflare Workers 上（D-42 补充六）。
-- 桌面安装包与自动更新用 Velopack，更新主源是 Cloudflare R2，GitHub Releases 作备用；macOS 已用苹果开发者账号签名公证；Windows 还没签名，计划用 Certum 开源代码签名证书（D-08）。
+- 桌面安装包与自动更新用 Velopack，更新主源是 Cloudflare R2，GitHub Releases 作备用；macOS 已用苹果开发者账号签名公证；Windows 不签名（D-08）。
 - 提交 Microsoft Store 或移动商店前，按 D-11 重新复核商品名用法。
 
 ## 11. 仍待定的事项
 
 | 事项 | 最晚什么时候定 | 关联编号 |
 |---|---|---|
-| Windows、Linux 性能基准机 | 真机验收前 | 第 6 节、PERF-01、路线图 B3 |
-| 最低内存与显存门槛 | 1.0 发布前按三平台实测填写 | PLT-02、路线图 B3 |
+| Windows、Linux 性能基准机 | 真机验收前 | 第 6 节、PERF-01、路线图 B2 |
+| 最低内存与显存门槛 | 1.0 发布前按三平台实测填写 | PLT-02、路线图 B2 |

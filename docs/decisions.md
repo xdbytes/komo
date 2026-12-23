@@ -19,7 +19,7 @@
 | | D-05 | 生效 | 先写规格与 f64 参考，再写 GPU 逐级对比与金样图，三平台软件/硬件 GPU 验证 |
 | | D-06 | 生效 | 本仓 GPL-3.0-or-later，1.0 前不收外部代码 PR；引擎纯宽松许可保障闭源移动复用 |
 | | D-07 | 生效（含 11-24、12-22 补充） | 洁净室开发：严禁读/搬同类开源项目源码与数据；公式只出自论文、手册、厂商专利、ACES 公布的数据（D-54）与自有规格 |
-| | D-08 | 生效 | 桌面打包更新用 Velopack（主源 Cloudflare R2 `updates.komocam.com` 无追踪静态源，GitHub Releases 自动回退）；Windows 用 Certum 开源证书、macOS 用苹果公证；数据只写用户目录 |
+| | D-08 | 生效 | 桌面打包更新用 Velopack（主源 Cloudflare R2 `updates.komocam.com` 无追踪静态源，GitHub Releases 自动回退）；macOS 用苹果公证，Windows 不签名（2026-12-23 定，不再办 Certum 证书）；数据只写用户目录 |
 | | D-09 | 已由 D-38/D-42 扩展 | 本仓放引擎 + 开源桌面 + 开源 Web，远端是公开仓库 `xdbytes/komo`；闭源移动（iOS/鸿蒙/安卓）放独立私有仓 `komo-mobile` |
 | | D-11 | 生效 | 开源桌面与 Web 直接用原厂商品名（附商标免责与手册出处），内部编号分离；闭源移动版 App 内也直接用品牌型号（2026-11-27 起，见 D-38 补充三） |
 | | D-12 | 生效 | macOS 14+ 仅 Apple 芯片，Win10 22H2/11 x64，Linux x86_64；仅支持 Metal/DX12/Vulkan |
@@ -170,6 +170,7 @@
   - 客户端实现自定义无追踪 `UpdateSource`（复用 `velopack` 的 `public-utils` 下载器，**零查询参数**，避开 Velopack 内置 `HttpSource` 附加 `stagingId` 违背 `PRV-01` 与击穿 CDN 缓存的问题），主源检查清单设 8 秒超时，超时或单文件缺失时自动无缝回退至官方 `GithubSource`（`https://github.com/xdbytes/komo`）。
   - CI 发布流水线在公开发布 GitHub Release 后，通过纯 Python 标准库脚本 `scripts/sync-r2-updates.py` 按两阶段顺序（先资产、后清单）同步到 R2。
   - 放弃的方案：第三方公共 GitHub 镜像 / `ghproxy`（不稳定且有中间人篡改供应链风险）；Gitee Release（单文件限制与防盗链拦截）；Velopack 内置 `HttpSource`（自动附带 `stagingId` 追踪参数且击穿缓存）。
+- 补充（2026-12-23，项目所有者定）：**Windows 不再考虑签名发布**，不办 Certum 证书，安装包和便携包照旧不签名公开发布。取代上面“开发完成后再办”和“测试版就该签名”的说法。代价是首次运行会有 SmartScreen 提示，要点「更多信息 → 仍要运行」；开着“智能应用控制”的电脑可能直接拦下，这些用户可以用 Web 端。macOS 签名公证从 v0.1.2 起一直生效，已完成。
 
 ## D-09 仓库分工
 

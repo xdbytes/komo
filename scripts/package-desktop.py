@@ -48,7 +48,7 @@ WINDOWS_README = """Komo — Spectral Film Simulation Darkroom
 [中文]
 1. 推荐使用安装版（Komo-win-Setup.exe），安装后支持应用内自动增量更新；
    如果使用便携压缩包，请先完整解压到任意目录，保留同级 films 文件夹，再双击 Komo.exe。
-2. 当前版本尚未进行 Windows 代码签名。首次运行时如果弹出 Windows Defender
+2. Windows 版没有代码签名。首次运行时如果弹出 Windows Defender
    SmartScreen 提示“Windows 已保护你的电脑”，请点击“更多信息” -> “仍要运行”。
 3. 您的设置、预设、日志与附属文件保存在 %LocalAppData%\\Komo，不会写入程序目录。
 4. 系统要求：Windows 10 22H2 / Windows 11（x64），支持 DirectX 12 或 Vulkan 的显卡。
@@ -57,7 +57,7 @@ WINDOWS_README = """Komo — Spectral Film Simulation Darkroom
 1. We recommend Komo-win-Setup.exe for automatic delta updates.
    If using the portable archive, extract all files first (keeping the adjacent `films`
    folder intact), then double-click Komo.exe.
-2. This build is not yet Windows code-signed. If Windows Defender SmartScreen displays
+2. Komo for Windows is not code-signed. If Windows Defender SmartScreen displays
    "Windows protected your PC", click "More info" -> "Run anyway".
 3. Settings, presets, logs, and fallback sidecars are stored in %LocalAppData%\\Komo.
 4. Requirements: Windows 10 22H2 / Windows 11 (x64) with a DirectX 12 or Vulkan GPU.

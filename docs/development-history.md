@@ -130,8 +130,8 @@ flowchart LR
 这条线和下面几个阶段同时进行，单独记在这里。
 - **Web 端上线**：12-03 加入 Cloudflare Workers 静态资源部署配置和严格 CSP，12-05 起 WASM 地址带内容版本号；`pnpm build` 会先重建两个 WASM 和胶片包资源。正式域名是 `app.komocam.com`，2026-12-23 核对线上页面的 `canonical`、`sitemap.xml` 和 `robots.txt` 都已是正式域名。
 - **远端和 CI**：公开仓库 `xdbytes/komo`，附中文 README、双主题截图和对比样片。三平台 CI 用 Linux lavapipe、Windows WARP、macOS Metal。Windows 上修过三处：`clippy::result_large_err`、DX12 FXC 编译错误 `X3500`、CRLF 换行导致的胶片包新鲜度校验失败。2026-12-06 首次三平台全绿，之后每个 0.3.x、0.4.x 版本都是全绿。
-- **安装包**：Velopack 打三平台包：macOS `.dmg`、Windows `Setup.exe` 和便携 `.zip`、Linux `.AppImage`（`ubuntu-22.04`、glibc 2.35 基线），随包附 GPL-3.0 和 `rawler` 的 LGPL-2.1 文本。macOS 从 v0.1.2（12-08）起每个版本都用 Developer ID 签名并通过 Apple 公证。Windows 还没有签名。
-- **自动更新**：12-09 起主源是 Cloudflare R2 `updates.komocam.com/stable`，GitHub Releases 作备用（D-08 补充），设置里可以关。v0.4.1 的三平台清单、完整包和增量包都已同步到 R2。
+- **安装包**：Velopack 打三平台包：macOS `.dmg`、Windows `Setup.exe` 和便携 `.zip`、Linux `.AppImage`（`ubuntu-22.04`、glibc 2.35 基线），随包附 GPL-3.0 和 `rawler` 的 LGPL-2.1 文本。macOS 从 v0.1.2（12-08）起每个版本都用 Developer ID 签名并通过 Apple 公证。Windows 不签名（2026-12-23 项目所有者定，D-08 补充）。
+- **自动更新**：12-09 起主源是 Cloudflare R2 `updates.komocam.com/stable`，GitHub Releases 作备用（D-08 补充），设置里可以关。v0.4.1 的三平台清单、完整包和增量包都已同步到 R2。macOS 客户端的更新日志显示，0.3.2 → 0.3.3 → 0.4.0 → 0.4.1 三次增量更新都成功；Windows、Linux 客户端还没有记录。
 - **公开版本**：现存的公开 Release 从 v0.2.0（12-09）到 v0.4.1（12-21）。
 
 ### 阶段八：引擎侧物理胶片边框与桌面/Web 同步交付（2026-12-07）

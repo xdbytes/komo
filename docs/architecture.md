@@ -231,4 +231,4 @@ flowchart TB
   - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 18` 参数面板（含胶片边框节与外扩画布视口同步），7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
   - 构建期 SSG（`scripts/prerender.mjs`）由 29 份胶片包（不泄露 81 点原始光谱）生成 **231 个静态 7 语路由**（33 页 × 7 语种：暗房入口、胶片总览、**203 个** `/films/<id>/` 多语详情页、下载页、关于页；简体中文为根路由，其余挂 `/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/` 前缀）与 `sitemap.xml` / `robots.txt`（通过 `VITE_SITE_URL` 注入正式域名，不内置示例样张）；手机/平板访问暗房展示下载引导页，静态内容页全端自适应且零 `.wasm` 下载；
   - 全站自托管零第三方 CDN（`check:no-external` 守卫），配 Cloudflare Pages `_headers` 与 Vercel `vercel.json` 严格 CSP 模板，生产期桌面暗房注册零依赖 `public/sw.js` 支持离线处理本地照片；两个 WASM 及其胶水文件名固定、缓存 7 天，加载地址一律带内容版本号 `?v=`（`web/scripts/wasm-version.mjs`，构建期注入，SW 预缓存清单同步带上），部署后不会出现新代码配旧胶水。
-- **剩余待办（W5）**：CI 集成、`/bench` 基准页、跨系统和跨浏览器实测，见[路线图第 1 节](roadmap.md)的 A1–A3 和 B3。正式域名 `app.komocam.com` 已上线。
+- **剩余待办（W5）**：CI 集成、`/bench` 基准页、跨系统和跨浏览器实测，见[路线图第 1 节](roadmap.md)的 A1–A3 和 B2。正式域名 `app.komocam.com` 已上线。

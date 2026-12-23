@@ -17,7 +17,7 @@
 | 平台 | 用户下载入口 | 自动更新元数据（随 Release 一并上传） | 签名状态 |
 |---|---|---|---|
 | **macOS**（Apple Silicon） | `Komo-<version>-macos-arm64.dmg`（内含 Velopack 注入更新引擎的 `Komo.app` + `Applications` 快捷方式） | `releases.osx.json`、`Komo-<version>-osx-full.nupkg`（及 `-delta.nupkg`） | 已签名并公证：6 个 Apple Secrets 已配置，v0.1.2 起每个版本都经 Developer ID 签名并通过 Apple 公证（仅需 `Developer ID Application` 证书，无需单独的 Installer 证书）；未填时自动产出未签名测试包 |
-| **Windows**（x64） | `Komo-win-Setup.exe`（安装版，推荐）与 `Komo-win-Portable.zip`（便携版） | `releases.win.json`、`RELEASES`、`Komo-<version>-full.nupkg`（及 `-delta.nupkg`，Windows 频道文件名不带 `win`） | 现阶段暂不签名（首次运行在 SmartScreen 选「更多信息 → 仍要运行」）；1.0 正式版按 D-08 接入 Certum 开源证书 |
+| **Windows**（x64） | `Komo-win-Setup.exe`（安装版，推荐）与 `Komo-win-Portable.zip`（便携版） | `releases.win.json`、`RELEASES`、`Komo-<version>-full.nupkg`（及 `-delta.nupkg`，Windows 频道文件名不带 `win`） | 不签名（D-08）；首次运行在 SmartScreen 选「更多信息 → 仍要运行」 |
 | **Linux**（x86_64） | `Komo.AppImage`（在 `ubuntu-22.04` / glibc 2.35 基线构建，含应用内自更新与桌面菜单图标） | `releases.linux.json`、`Komo-<version>-linux-full.nupkg`（及 `-delta.nupkg`） | 无需平台签名；需 Vulkan 驱动，如系统无 FUSE 2 请安装 `libfuse2` 或附加 `--appimage-extract-and-run` |
 
 - **Linux 包体积**：Linux 发行构建设 `CARGO_PROFILE_RELEASE_STRIP=debuginfo` 剥掉 DWARF（v0.1.3 实测主程序 422 MB 里 `.debug_*` 占 338 MB，剥掉后约 85 MB、压缩约 27 MB），保留符号表；macOS / Windows 的调试信息本来就不进发行包。Velopack 在 Linux 上把整个 AppImage 当一个文件做差分，压缩后的 squashfs 差分几乎无效（v0.1.3 增量包 91.7 MB / 完整包 97.2 MB），所以 Linux 用户每次更新基本等于下载完整包。
