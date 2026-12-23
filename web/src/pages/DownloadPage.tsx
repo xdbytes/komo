@@ -19,11 +19,13 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
+import { APP_STORE_URL } from '../data/appStore';
 import { APP_VERSION } from '../data/catalog.generated';
 import { useI18n } from '../i18n';
 import type { LocaleKey } from '../i18n';
 import type { AppRoute } from '../routing/routes';
 import { darkroomPath, filmsPath } from '../routing/routes';
+import { isIosDevice } from '../utils/deviceDetect';
 import { SiteLayout } from '../components/site/SiteLayout';
 import { InstrumentDivider } from '../components/ui/Glass';
 
@@ -41,14 +43,7 @@ function detectInitialOs(): VisitorOs {
   if (typeof navigator === 'undefined') return 'unknown';
   const ua = navigator.userAgent || '';
   if (/HarmonyOS|OpenHarmony/i.test(ua)) return 'harmonyos';
-  if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
-  if (
-    navigator.platform === 'MacIntel' &&
-    typeof navigator.maxTouchPoints === 'number' &&
-    navigator.maxTouchPoints > 1
-  ) {
-    return 'ios';
-  }
+  if (isIosDevice()) return 'ios';
   if (/Android/i.test(ua)) return 'android';
   if (/Windows|Win32|Win64/i.test(ua)) return 'windows';
   if (/Macintosh|Mac OS X/i.test(ua)) return 'macos-arm';
@@ -157,11 +152,14 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
     id: 'ios' | 'harmonyos' | 'android';
     titleKey: LocaleKey;
     reqKey: LocaleKey;
+    /** 已上架的商店页；没有就显示“即将发布”。 */
+    storeUrl?: string;
   }[] = [
     {
       id: 'ios',
       titleKey: 'web.download_mobile_ios_title',
       reqKey: 'web.download_mobile_ios_req',
+      storeUrl: APP_STORE_URL,
     },
     {
       id: 'harmonyos',
@@ -454,12 +452,29 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
 
                 <div className="flex flex-col gap-2.5">
                   <InstrumentDivider />
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-studio-muted">
-                    <span>{t('web.mobile_download_cta')}</span>
-                    <span className="instrument-badge px-1.5 py-0.5 text-[10px]">
-                      {t('web.coming_soon_badge')}
-                    </span>
-                  </div>
+                  {plat.storeUrl ? (
+                    <>
+                      <a
+                        href={plat.storeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="instrument-keycap inline-flex h-[34px] w-full items-center justify-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
+                      >
+                        <span>{t('web.app_store_cta')}</span>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                      </a>
+                      <span className="text-[11px] text-studio-muted">
+                        {t('web.app_store_region_note')}
+                      </span>
+                    </>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-studio-muted">
+                      <span>{t('web.mobile_download_cta')}</span>
+                      <span className="instrument-badge px-1.5 py-0.5 text-[10px]">
+                        {t('web.coming_soon_badge')}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             );

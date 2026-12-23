@@ -1,15 +1,17 @@
 import { ArrowRight, Film, Globe, Laptop, Monitor, Moon, Smartphone, Sun } from 'lucide-react';
 import { LOCALE_OPTIONS, useI18n } from '../../i18n';
 import type { LocaleCode } from '../../i18n';
+import { APP_STORE_URL } from '../../data/appStore';
 import { aboutPath, downloadPath, filmsPath } from '../../routing/routes';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
+import { isIosDevice } from '../../utils/deviceDetect';
 import { BrandIcon } from '../ui/BrandIcon';
 import { GlassBadge, InstrumentDivider, StudioButton } from '../ui/Glass';
 
 /**
  * 手机与平板访问暗房页时的工业机械原生 App 下载引导页（D-42 1A / WEB-01）：
  * - 清晰说明完整在线暗房面向桌面浏览器；
- * - 介绍 iOS / 鸿蒙 / 安卓移动端与开源桌面端各自优势；
+ * - 介绍 iOS / 鸿蒙 / 安卓移动端与开源桌面端各自优势；iPhone / iPad 的主按钮直接去 App Store，其他设备去下载页；
  * - 严格使用中性零饱和度工业机械仪器令牌，银白浅色与暗钛深色双主题同等精致。
  */
 export function MobileGuidePage({
@@ -22,6 +24,7 @@ export function MobileGuidePage({
   onContinueDesktop: () => void;
 }) {
   const { locale, setLocale, t } = useI18n();
+  const isIos = isIosDevice();
 
   return (
     <div className="instrument-chassis min-h-screen w-full overflow-y-auto text-studio-fg">
@@ -98,11 +101,11 @@ export function MobileGuidePage({
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <a
-                  href={downloadPath(locale)}
+                  href={isIos ? APP_STORE_URL : downloadPath(locale)}
                   className="inline-flex h-[32px] items-center gap-1.5 rounded-control bg-studio-primary px-3.5 text-xs font-medium text-studio-primary-fg no-underline transition-colors hover:bg-studio-primary-hover"
                 >
                   <Smartphone className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{t('web.mobile_download_cta')}</span>
+                  <span>{t(isIos ? 'web.app_store_cta' : 'web.mobile_download_cta')}</span>
                   <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
                 </a>
                 <a
@@ -113,6 +116,11 @@ export function MobileGuidePage({
                   <span>{t('web.mobile_browse_films_cta')}</span>
                 </a>
               </div>
+              {isIos && (
+                <p className="text-[11px] leading-relaxed text-studio-muted">
+                  {t('web.app_store_region_note')}
+                </p>
+              )}
             </div>
 
             {/* 桌面端与在线暗房说明（一级 instrument-section） */}

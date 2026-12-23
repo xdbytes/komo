@@ -323,13 +323,13 @@ web:
     es: Disfruta de Komo en escritorio o móvil
     ja: デスクトップまたはモバイルアプリで Komo を体験
   mobile_guide_subtitle:
-    zh-CN: 在线完整光谱暗房专为桌面端 WebGPU 浏览器打造；在手机和平板上，原生客户端提供更流畅的实时取景与暗房修图体验。
-    en: The full online spectral darkroom is built for desktop WebGPU browsers. On phones and tablets, our native apps deliver real-time viewfinder shooting and smooth darkroom editing.
-    ko: 온라인 전체 스펙트럼 암실은 데스크톱 WebGPU 브라우저용으로 제작되었습니다. 스마트폰과 태블릿에서는 네이티브 앱이 더 부드러운 실시간 뷰파인더 촬영과 암실 보정을 제공합니다.
-    ru: Полная онлайн-фотолаборатория создана для настольных браузеров с WebGPU. На смартфонах и планшетах нативные приложения обеспечивают плавную съёмку через видоискатель и обработку фото.
-    de: Die vollständige Online-Spektral-Dunkelkammer ist für Desktop-WebGPU-Browser konzipiert. Auf Smartphones und Tablets bieten unsere nativen Apps flüssige Echtzeit-Sucheraufnahmen und mobile Dunkelkammer-Bearbeitung.
-    es: El cuarto oscuro espectral en línea está diseñado para navegadores WebGPU de escritorio. En teléfonos y tabletas, nuestras apps nativas ofrecen visor en tiempo real y edición fluida.
-    ja: オンライン完全版スペクトル暗室はデスクトップの WebGPU ブラウザ向けに設計されています。スマートフォンやタブレットでは、ネイティブアプリで滑らかなリアルタイムファインダー撮影と暗室現像を体験できます。
+    zh-CN: 在线完整光谱暗房专为桌面端 WebGPU 浏览器打造。在手机上可用原生 App 拍摄、冲印和精修，iOS 版已上架 App Store，鸿蒙和安卓版即将发布。
+    en: The full online spectral darkroom is built for desktop WebGPU browsers. On your phone, shoot, develop and edit in the native app. The iOS version is on the App Store now, with HarmonyOS and Android coming soon.
+    ko: 온라인 전체 스펙트럼 암실은 데스크톱 WebGPU 브라우저용으로 제작되었습니다. 휴대폰에서는 네이티브 앱으로 촬영, 현상, 보정할 수 있습니다. iOS 버전은 App Store에 출시되었으며 HarmonyOS와 Android 버전은 출시 예정입니다.
+    ru: Полная онлайн-фотолаборатория создана для настольных браузеров с WebGPU. На телефоне снимайте, проявляйте и обрабатывайте фото в нативном приложении. Версия для iOS уже в App Store, версии для HarmonyOS и Android скоро появятся.
+    de: Die vollständige Online-Spektral-Dunkelkammer ist für Desktop-WebGPU-Browser konzipiert. Auf dem Smartphone fotografieren, entwickeln und bearbeiten Sie mit der nativen App. Die iOS-Version ist im App Store erhältlich, HarmonyOS und Android folgen demnächst.
+    es: El cuarto oscuro espectral en línea está diseñado para navegadores WebGPU de escritorio. En el teléfono, dispara, revela y edita con la app nativa. La versión para iOS ya está en el App Store; las de HarmonyOS y Android llegarán próximamente.
+    ja: オンライン完全版スペクトル暗室はデスクトップの WebGPU ブラウザ向けに設計されています。スマートフォンではネイティブアプリで撮影・現像・編集ができます。iOS 版は App Store で配信中、HarmonyOS 版と Android 版は近日公開です。
   mobile_badge_ios:
     zh-CN: iOS 原生
     en: iOS Native
@@ -363,13 +363,13 @@ web:
     es: App móvil nativa (iOS / HarmonyOS / Android)
     ja: ネイティブモバイルアプリ（iOS / HarmonyOS / Android）
   mobile_app_card_desc:
-    zh-CN: 复用同一套 Komo 物理光谱引擎，支持随身实时胶片取景器拍摄、ProRAW 导入与随时随地暗房精修，纯本地运算无账号。
-    en: Powered by the same Komo spectral engine — real-time film viewfinder shooting, ProRAW support, and offline darkroom editing with zero account required.
-    ko: 동일한 Komo 물리 스펙트럼 엔진을 기반으로 실시간 필름 뷰파인더 촬영, ProRAW 가져오기, 언제 어디서나 오프라인 암실 보정을 지원하며 계정 없이 순수 로컬로 동작합니다.
-    ru: "На базе того же физического спектрального движка Komo: съёмка с плёночным видоискателем в реальном времени, поддержка ProRAW и автономная фотолаборатория без учётной записи."
-    de: "Angetrieben von derselben physikalischen Komo-Engine: Echtzeit-Filmschuss über den Sucher, ProRAW-Import und Offline-Dunkelkammer-Bearbeitung ganz ohne Konto."
-    es: "Impulsada por el mismo motor espectral físico de Komo: visor de película en tiempo real, compatibilidad con ProRAW y cuarto oscuro sin conexión ni cuentas."
-    ja: 同じ Komo 物理スペクトルエンジンを搭載。リアルタイムフィルムファインダー撮影、ProRAW 読み込み、オフライン暗室編集をアカウント不要の完全ローカルで実現します。
+    zh-CN: 复用同一套 Komo 物理光谱引擎。用系统相机画面取景，拍完在暗房冲印出胶片效果并继续精修，支持导入 ProRAW 和相机 RAW。纯本地运算，无需账号。
+    en: Powered by the same Komo spectral engine. Frame with the native camera viewfinder, then develop the film look and fine-tune it in the darkroom. Imports ProRAW and camera RAW files. Runs entirely on your device, no account required.
+    ko: 동일한 Komo 물리 스펙트럼 엔진을 사용합니다. 기본 카메라 화면으로 구도를 잡고 촬영한 뒤 암실에서 필름 효과를 현상하고 보정합니다. ProRAW와 카메라 RAW 가져오기를 지원하며, 계정 없이 기기에서만 동작합니다.
+    ru: На базе того же физического спектрального движка Komo. Снимайте через системный видоискатель, затем проявляйте плёночный эффект и дорабатывайте кадр в фотолаборатории. Поддерживается импорт ProRAW и RAW с камер. Всё работает на устройстве, без учётной записи.
+    de: Angetrieben von derselben physikalischen Komo-Engine. Fotografieren Sie mit dem nativen Kamerasucher, entwickeln Sie anschließend den Filmlook und verfeinern Sie ihn in der Dunkelkammer. Importiert ProRAW und Kamera-RAW. Läuft vollständig auf dem Gerät, ganz ohne Konto.
+    es: Con el mismo motor espectral físico de Komo. Encuadra con el visor nativo de la cámara y después revela el efecto de película y afínalo en el cuarto oscuro. Importa ProRAW y RAW de cámara. Todo se procesa en tu dispositivo, sin cuentas.
+    ja: 同じ Komo 物理スペクトルエンジンを搭載。標準のカメラ画面で構図を決めて撮影し、暗室でフィルム効果を現像して仕上げます。ProRAW とカメラ RAW の読み込みに対応。すべて端末内で処理し、アカウントは不要です。
   mobile_download_cta:
     zh-CN: 获取移动端 App
     en: Get Mobile App
@@ -386,6 +386,22 @@ web:
     de: Demnächst
     es: Próximamente
     ja: 近日公開
+  app_store_cta:
+    zh-CN: 前往 App Store 下载
+    en: Download on the App Store
+    ko: App Store에서 다운로드
+    ru: Загрузить в App Store
+    de: Im App Store laden
+    es: Descargar en el App Store
+    ja: App Store でダウンロード
+  app_store_region_note:
+    zh-CN: 部分国家和地区暂未上架，以 App Store 显示为准
+    en: Not yet available in some countries and regions. Check the App Store for availability.
+    ko: 일부 국가 및 지역에서는 아직 출시되지 않았습니다. App Store에서 확인하세요.
+    ru: Пока доступно не во всех странах и регионах. Проверьте в App Store.
+    de: In einigen Ländern und Regionen noch nicht verfügbar. Maßgeblich ist die Anzeige im App Store.
+    es: Aún no está disponible en algunos países y regiones. Consulta la disponibilidad en el App Store.
+    ja: 一部の国・地域では未配信です。配信状況は App Store でご確認ください。
   mobile_desktop_card_title:
     zh-CN: 桌面端开源版 & 桌面浏览器在线暗房
     en: Open-Source Desktop App & Desktop Web Darkroom
@@ -1435,13 +1451,13 @@ web:
     es: Descargar Komo
     ja: Komo を入手
   download_subtitle:
-    zh-CN: 桌面端、Web 端与移动端全部共享同一份物理光谱核心引擎 komo-core，.komo 参数文件跨端双向无损互通。
-    en: Desktop, Web, and Mobile all run the exact same physical spectral engine (komo-core) with lossless .komo recipe interoperability.
-    ko: 데스크톱, 웹, 모바일 모두 동일한 물리 스펙트럼 코어 엔진(komo-core)을 공유하며, .komo 레시피 파일이 모든 플랫폼에서 양방향 무손실 호환됩니다.
-    ru: Настольная, веб- и мобильная версии используют один и тот же физический спектральный движок komo-core с двусторонней совместимостью рецептов .komo без потерь.
-    de: Desktop, Web und Mobilgeräte nutzen alle exakt dieselbe physikalische Spektral-Engine (komo-core) mit verlustfreier .komo-Rezeptkompatibilität.
-    es: Escritorio, web y móvil ejecutan exactamente el mismo motor espectral físico (komo-core) con interoperabilidad sin pérdidas de recetas .komo.
-    ja: デスクトップ・Web・モバイルのすべてが同一の物理スペクトルコアエンジン（komo-core）を共有し、.komo レシピファイルは各プラットフォーム間で双方向に無劣化互換します。
+    zh-CN: 桌面端、Web 端与移动端全部共享同一份物理光谱核心引擎 komo-core。.komo 参数文件在桌面端与 Web 端双向无损互通，移动端可随原片导出，回到电脑上继续精修。
+    en: Desktop, Web, and Mobile all run the exact same physical spectral engine (komo-core). .komo recipes move losslessly both ways between Desktop and Web, and Mobile exports them alongside originals so you can keep editing on your computer.
+    ko: 데스크톱, 웹, 모바일 모두 동일한 물리 스펙트럼 코어 엔진(komo-core)을 공유합니다. .komo 레시피 파일은 데스크톱과 웹에서 양방향 무손실 호환되며, 모바일에서는 원본과 함께 내보내 컴퓨터에서 이어서 보정할 수 있습니다.
+    ru: Настольная, веб- и мобильная версии используют один и тот же физический спектральный движок komo-core. Рецепты .komo без потерь переносятся между настольной и веб-версией в обе стороны, а мобильная экспортирует их вместе с оригиналами для доработки на компьютере.
+    de: Desktop, Web und Mobilgeräte nutzen alle exakt dieselbe physikalische Spektral-Engine (komo-core). .komo-Rezepte lassen sich zwischen Desktop und Web in beide Richtungen verlustfrei austauschen; die Mobile-App exportiert sie zusammen mit den Originalen zur Weiterbearbeitung am Computer.
+    es: Escritorio, web y móvil ejecutan exactamente el mismo motor espectral físico (komo-core). Las recetas .komo se intercambian sin pérdidas en ambos sentidos entre escritorio y web, y el móvil las exporta junto a los originales para seguir editando en el ordenador.
+    ja: デスクトップ・Web・モバイルのすべてが同一の物理スペクトルコアエンジン（komo-core）を共有します。.komo レシピファイルはデスクトップと Web の間で双方向に無劣化互換し、モバイルからは元の写真と一緒に書き出してパソコンで仕上げを続けられます。
   download_detected_os:
     zh-CN: 已识别您的当前环境：%{os}
     en: "Detected platform: %{os}"
@@ -1619,37 +1635,37 @@ web:
     es: Todas las versiones y sumas de verificación:
     ja: 全リリースとチェックサム：
   download_mobile_section:
-    zh-CN: 原生移动端 App（闭源商业版 · 即将发布）
-    en: Native Mobile Apps (Commercial · Coming Soon)
-    ko: 네이티브 모바일 앱 (상용 비공개 소스 · 출시 예정)
-    ru: Нативные мобильные приложения (коммерческая версия · Скоро)
-    de: Native Mobile-Apps (Kommerziell · Demnächst)
-    es: Apps móviles nativas (Comercial · Próximamente)
-    ja: ネイティブモバイルアプリ（商用クローズドソース · 近日公開）
+    zh-CN: 原生移动端 App（闭源商业版 · iOS 已上架）
+    en: Native Mobile Apps (Commercial · iOS Available Now)
+    ko: 네이티브 모바일 앱 (상용 비공개 소스 · iOS 출시)
+    ru: Нативные мобильные приложения (коммерческая версия · iOS уже доступна)
+    de: Native Mobile-Apps (Kommerziell · iOS jetzt verfügbar)
+    es: Apps móviles nativas (Comercial · iOS ya disponible)
+    ja: ネイティブモバイルアプリ（商用クローズドソース · iOS 版配信中）
   download_mobile_subtitle:
-    zh-CN: 独立原生构建，经纯 C ABI 与 wgpu::Surface 零拷贝上屏驱动同一份 komo-core 引擎，带来随身实时光谱胶片取景器拍摄、ProRAW 导入与离线暗房精修（纯本地运行、无账号）。
-    en: Native apps powered by the exact same komo-core engine via C ABI and zero-copy wgpu::Surface — bringing real-time spectral film viewfinder shooting, ProRAW support, and offline darkroom editing with zero accounts.
-    ko: 독립 네이티브로 구축되어 순수 C ABI와 wgpu::Surface 제로카피 출력으로 동일한 komo-core 엔진을 구동합니다. 실시간 스펙트럼 필름 뷰파인더 촬영, ProRAW 가져오기, 오프라인 암실 보정을 계정 없이 로컬에서 제공합니다.
-    ru: "Нативные приложения на базе того же движка komo-core через C ABI и zero-copy wgpu::Surface: съёмка с плёночным видоискателем в реальном времени, поддержка ProRAW и автономная фотолаборатория без учётных записей."
-    de: Nativ entwickelte Apps, die exakt dieselbe komo-core-Engine über C-ABI und Zero-Copy-wgpu::Surface antreiben — mit Echtzeit-Spektral-Filmsucher, ProRAW-Import und Offline-Dunkelkammer ohne Konto.
-    es: "Apps nativas impulsadas por el mismo motor komo-core mediante C ABI y wgpu::Surface sin copias: visor espectral de película en tiempo real, compatibilidad con ProRAW y edición offline sin cuentas."
-    ja: 純粋な C ABI と wgpu::Surface ゼロコピー描画で同一の komo-core エンジンを駆動するネイティブアプリ。リアルタイムスペクトルフィルムカメラ撮影、ProRAW 読み込み、オフライン暗室編集をアカウント不要で提供します。
+    zh-CN: 独立原生构建，经纯 C ABI 与 wgpu::Surface 零拷贝上屏驱动同一份 komo-core 引擎。用系统相机画面取景，拍完在暗房冲印胶片效果并离线精修，支持 ProRAW 导入（纯本地运行、无账号）。
+    en: Native apps powered by the exact same komo-core engine via C ABI and zero-copy wgpu::Surface. Frame with the native camera viewfinder, then develop the film look and edit offline in the darkroom, with ProRAW import and no account.
+    ko: 순수 C ABI와 wgpu::Surface 제로카피 출력으로 동일한 komo-core 엔진을 구동하는 네이티브 앱입니다. 기본 카메라 화면으로 촬영한 뒤 암실에서 필름 효과를 현상하고 오프라인으로 보정합니다. ProRAW 가져오기를 지원하며 계정이 필요 없습니다.
+    ru: Нативные приложения на базе того же движка komo-core через C ABI и zero-copy wgpu::Surface. Снимайте через системный видоискатель, затем проявляйте плёночный эффект и обрабатывайте фото офлайн в фотолаборатории. Есть импорт ProRAW, учётная запись не нужна.
+    de: Nativ entwickelte Apps, die exakt dieselbe komo-core-Engine über C-ABI und Zero-Copy-wgpu::Surface antreiben. Fotografieren mit dem nativen Kamerasucher, danach Filmlook entwickeln und offline in der Dunkelkammer bearbeiten, mit ProRAW-Import und ohne Konto.
+    es: Apps nativas impulsadas por el mismo motor komo-core mediante C ABI y wgpu::Surface sin copias. Encuadra con el visor nativo de la cámara y después revela el efecto de película y edita sin conexión en el cuarto oscuro, con importación de ProRAW y sin cuentas.
+    ja: 純粋な C ABI と wgpu::Surface ゼロコピー描画で同一の komo-core エンジンを駆動するネイティブアプリ。標準のカメラ画面で撮影し、暗室でフィルム効果を現像してオフラインで仕上げます。ProRAW 読み込み対応、アカウント不要です。
   download_mobile_ios_title:
-    zh-CN: iOS（iPhone / iPad）
-    en: iOS (iPhone / iPad)
-    ko: iOS (iPhone / iPad)
-    ru: iOS (iPhone / iPad)
-    de: iOS (iPhone / iPad)
-    es: iOS (iPhone / iPad)
-    ja: iOS（iPhone / iPad）
+    zh-CN: iOS（iPhone）
+    en: iOS (iPhone)
+    ko: iOS (iPhone)
+    ru: iOS (iPhone)
+    de: iOS (iPhone)
+    es: iOS (iPhone)
+    ja: iOS（iPhone）
   download_mobile_ios_req:
-    zh-CN: iOS 17.0 及以上 · 原生 Metal 零拷贝渲染 · Apple ProRAW 与实时光谱取景相机
-    en: iOS 17.0+ · Native Metal zero-copy rendering · Apple ProRAW & live spectral film camera
-    ko: iOS 17.0 이상 · 네이티브 Metal 제로카피 렌더링 · Apple ProRAW 및 실시간 스펙트럼 필름 카메라
-    ru: iOS 17.0+ · Нативный zero-copy рендеринг Metal · Apple ProRAW и спектральная плёночная камера
-    de: iOS 17.0+ · Natives Metal-Zero-Copy-Rendering · Apple ProRAW & Live-Spektral-Filmkamera
-    es: iOS 17.0+ · Renderizado Metal nativo sin copias · Apple ProRAW y cámara espectral en vivo
-    ja: iOS 17.0 以降 · ネイティブ Metal ゼロコピー描画 · Apple ProRAW＆リアルタイムスペクトルカメラ
+    zh-CN: iOS 17.0 及以上，iPad 可兼容运行 · 原生 Metal 零拷贝渲染 · 系统相机画面取景，支持的机型和镜头可拍 Apple ProRAW
+    en: iOS 17.0+, runs on iPad in compatibility mode · Native Metal zero-copy rendering · Native camera viewfinder, Apple ProRAW on supported models and lenses
+    ko: iOS 17.0 이상, iPad에서는 호환 모드로 실행 · 네이티브 Metal 제로카피 렌더링 · 기본 카메라 화면으로 촬영, 지원 기종과 렌즈에서 Apple ProRAW 촬영
+    ru: iOS 17.0+, на iPad в режиме совместимости · Нативный zero-copy рендеринг Metal · Системный видоискатель, Apple ProRAW на поддерживаемых моделях и объективах
+    de: iOS 17.0+, auf dem iPad im Kompatibilitätsmodus · Natives Metal-Zero-Copy-Rendering · Nativer Kamerasucher, Apple ProRAW auf unterstützten Modellen und Objektiven
+    es: iOS 17.0+, en iPad en modo de compatibilidad · Renderizado Metal nativo sin copias · Visor nativo de la cámara, Apple ProRAW en modelos y objetivos compatibles
+    ja: iOS 17.0 以降、iPad では互換モードで動作 · ネイティブ Metal ゼロコピー描画 · 標準のカメラ画面で撮影、対応機種とレンズでは Apple ProRAW 撮影が可能
   download_mobile_harmony_title:
     zh-CN: 鸿蒙 HarmonyOS
     en: HarmonyOS
@@ -1827,13 +1843,13 @@ web:
     es: Guardado automático nativo en cualquier carpeta
     ja: OS 標準フォルダ自動サイドカー保存
   download_row_sidecar_mobile:
-    zh-CN: 相册与 .komo 配方无损互通
-    en: Photo Library & .komo Import/Export
-    ko: 사진 보관함 & .komo 무손실 가져오기/내보내기
-    ru: Медиатека и импорт/экспорт .komo
-    de: Fotomediathek & .komo-Import/-Export
-    es: Fototeca e importación/exportación .komo
-    ja: 写真ライブラリ＆.komo 無劣化入出力
+    zh-CN: 随原片导出 .komo 配方
+    en: Exports .komo with Originals
+    ko: 원본과 함께 .komo 내보내기
+    ru: Экспорт .komo вместе с оригиналом
+    de: ".komo-Export mit dem Original"
+    es: Exporta .komo junto al original
+    ja: 元の写真と一緒に .komo を書き出し
   download_row_color:
     zh-CN: 显示色彩管理
     en: Display Color Management
@@ -1867,13 +1883,13 @@ web:
     es: Display P3 de amplia gama nativo
     ja: モバイル広色域 Display P3
   download_row_camera:
-    zh-CN: 实时胶片取景器拍摄
-    en: Live Film Viewfinder Camera
-    ko: 실시간 필름 뷰파인더 촬영
-    ru: Съёмка с плёночным видоискателем
-    de: Live-Filmsucher-Kamera
-    es: Cámara con visor de película en vivo
-    ja: リアルタイムフィルムファインダー撮影
+    zh-CN: 相机取景拍摄
+    en: Camera Capture
+    ko: 카메라 촬영
+    ru: Съёмка камерой
+    de: Kameraaufnahme
+    es: Captura con la cámara
+    ja: カメラ撮影
   download_row_camera_no:
     zh-CN: 不包含（专注后期暗房）
     en: Darkroom editing only
@@ -1884,11 +1900,11 @@ web:
     ja: 非搭載（現像暗室に特化）
   download_row_camera_yes:
     zh-CN: 支持（拍摄 + 后期一体化）
-    en: Yes (Live shooting + darkroom)
-    ko: 지원 (실시간 촬영 + 암실 통합)
+    en: Yes (capture + darkroom)
+    ko: 지원 (촬영 + 암실 통합)
     ru: Да (съёмка + фотолаборатория)
-    de: Ja (Live-Aufnahme + Dunkelkammer)
-    es: Sí (disparo en vivo + cuarto oscuro)
+    de: Ja (Aufnahme + Dunkelkammer)
+    es: Sí (captura + cuarto oscuro)
     ja: 対応（撮影＋暗室一体型）
   download_os_macos_arm:
     zh-CN: macOS（Apple Silicon）

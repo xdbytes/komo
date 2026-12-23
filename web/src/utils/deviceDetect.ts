@@ -5,6 +5,19 @@
  * - 支持查询参数 `?preview-mobile=1` / `?preview-no-webgpu=1` 用于本地验收预览。
  */
 
+/** iPhone / iPad（含 iPadOS 13+ 默认上报的 Macintosh + 多点触控；桌面 Mac 触控点数为 0）。 */
+export function isIosDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return (
+    /Macintosh/i.test(ua) &&
+    navigator.platform === 'MacIntel' &&
+    typeof navigator.maxTouchPoints === 'number' &&
+    navigator.maxTouchPoints > 1
+  );
+}
+
 export function isMobileOrTabletDevice(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
 
@@ -24,12 +37,8 @@ export function isMobileOrTabletDevice(): boolean {
     return true;
   }
 
-  // iPadOS 13+ 默认上报 Macintosh + 多点触控（桌面 Mac 触控点数为 0）
-  const isIpadOs =
-    navigator.platform === 'MacIntel' &&
-    typeof navigator.maxTouchPoints === 'number' &&
-    navigator.maxTouchPoints > 1;
-  if (isIpadOs) return true;
+  // 伪装成桌面 Mac 的 iPadOS
+  if (isIosDevice()) return true;
 
   // 兜底：无悬停主指针且粗触控（典型纯触屏平板/手机，绝不误判带鼠标/触控板的桌面窄窗口）
   const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
