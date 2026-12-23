@@ -2,8 +2,8 @@
 
 use super::{
     Border, BorderStyle, Composition, DateStamp, DateStampMode, EditState, FORMAT_VERSION,
-    FileError, Film, Grain, GrainRoughness, GrainSize, History, PaperBorderTone, Print, Tone,
-    ToneCurve, from_toml, to_toml,
+    FileError, Film, Grain, GrainRoughness, History, PaperBorderTone, Print, Tone, ToneCurve,
+    from_toml, to_toml,
 };
 use crate::film::{
     BwFilter, DEFAULT_BW_PAPER, DEFAULT_PAPER, DIRECT_SCAN_SOFT_ID, DIRECT_SCAN_STANDARD_ID,
@@ -633,51 +633,43 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_17_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 17, "格式版本变了：换上新版本的样本");
+fn format_18_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 18, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-portra-endura");
-    assert_eq!(
-        Grain::default(),
-        Grain {
-            roughness: GrainRoughness::Weak,
-            size: GrainSize::Small,
-        }
-    );
+    assert_eq!(Grain::default().roughness, GrainRoughness::Weak);
     let text = to_toml(&sample_14(), "0.1.0").unwrap();
     let expected = format!(
-        "{}\n[grain]\nroughness = \"weak\"\nsize = \"small\"\n",
+        "{}\n[grain]\nroughness = \"weak\"\n",
         FORMAT_14_SAMPLE
-            .replacen("format = 14", "format = 17", 1)
+            .replacen("format = 14", "format = 18", 1)
             .replacen("\n\n[film]", "\nvignette = \"off\"\n\n[film]", 1)
             .replacen("frame = \"super16\"\n", "", 1)
             .replacen("grain = 1.0\n", "", 1)
     );
     assert_eq!(text, expected);
     for roughness in GrainRoughness::ALL {
-        for size in GrainSize::ALL {
-            let grain = Grain { roughness, size };
-            let state = EditState {
-                grain,
-                ..sample_14()
-            };
-            let decoded = from_toml(&to_toml(&state, "test").unwrap()).unwrap().state;
-            assert_eq!(decoded, state);
-            assert_eq!(
-                EditState::default()
-                    .apply_style(&decoded.stripped_for_style_copy())
-                    .grain,
-                grain
-            );
-        }
+        let grain = Grain { roughness };
+        let state = EditState {
+            grain,
+            ..sample_14()
+        };
+        let decoded = from_toml(&to_toml(&state, "test").unwrap()).unwrap().state;
+        assert_eq!(decoded, state);
+        assert_eq!(
+            EditState::default()
+                .apply_style(&decoded.stripped_for_style_copy())
+                .grain,
+            grain
+        );
     }
-    // 第 16 版起严格拒绝已移除的 film.frame / film.grain 与未知颗粒枚举值。
+    // 第 16 版起严格拒绝已移除的 film.frame / film.grain 与未知颗粒枚举值；第 18 版起拒绝 grain.size。
     assert!(from_toml("format = 16\n[film]\nframe = \"135\"\n").is_err());
     assert!(from_toml("format = 16\n[film]\ngrain = 1.0\n").is_err());
     assert!(from_toml("format = 16\n[grain]\nroughness = \"ultra\"\n").is_err());
-    assert!(from_toml("format = 16\n[grain]\nsize = \"huge\"\n").is_err());
+    assert!(from_toml("format = 18\n[grain]\nsize = \"small\"\n").is_err());
     assert!(from_toml("format = 16\nvignette = \"max\"").is_err());
 
-    // v15 旧配方静默丢弃旧 film.frame / film.grain，并默认回落 Weak + Small。
+    // v15 旧配方静默丢弃旧 film.frame / film.grain，并默认回落 Weak。
     let v15 = FORMAT_14_SAMPLE
         .replacen("format = 14", "format = 15", 1)
         .replacen("\n\n[film]", "\nvignette = \"medium\"\n\n[film]", 1)
@@ -822,10 +814,13 @@ fn format_14_sample_reads_back_and_migrates_v13() {
     // 未知日期模式报错（不静默丢弃），高版本报 NewerFormat。
     let bad_mode = "format = 14\n[date_stamp]\nmode = \"custom\"\n";
     assert!(matches!(from_toml(bad_mode), Err(FileError::Params(_))));
-    let newer = "format = 18\n[date_stamp]\nmode = \"date\"\n";
+    let newer = format!(
+        "format = {}\n[date_stamp]\nmode = \"date\"\n",
+        FORMAT_VERSION + 1
+    );
     assert!(matches!(
-        from_toml(newer),
-        Err(FileError::NewerFormat { found: 18 })
+        from_toml(&newer),
+        Err(FileError::NewerFormat { found }) if found == i64::from(FORMAT_VERSION) + 1
     ));
 
     // 拷贝/粘贴风格保留日期印记模式（具体时间独立于 EditState，不会传播来源照片日期）。
@@ -1178,7 +1173,7 @@ fn format_3_sample_migrates() {
     assert_eq!(loaded.app.as_deref(), Some("0.1.0"));
 }
 
-/// v1–v15 的旧 `film.frame` 与 `film.grain` 一律静默丢弃并取新默认值 `Weak + Small`（D-50）。
+/// v1–v15 的旧 `film.frame` 与 `film.grain` 一律静默丢弃并取默认值 `Weak`（D-50）。
 #[test]
 fn old_frame_and_grain_are_silently_dropped() {
     for format in 3..=15 {
@@ -1194,6 +1189,37 @@ fn old_frame_and_grain_are_silently_dropped() {
             let loaded = from_toml(&text).unwrap_or_else(|e| panic!("{text}\n{e}"));
             assert_eq!(loaded.state.grain, Grain::default(), "{text}");
         }
+    }
+}
+
+/// 第 16、17 版的 `[grain]`：`roughness` 原样保留，`size` 静默丢掉；再存就是第 18 版（D-56）。
+#[test]
+fn old_grain_size_is_dropped_and_roughness_kept() {
+    for format in [16, 17] {
+        for roughness in GrainRoughness::ALL {
+            for size in ["small", "medium", "large"] {
+                let text = format!(
+                    "format = {format}\n[film]\nexposure = 0.5\n[grain]\nroughness = \"{}\"\nsize = \"{size}\"\n",
+                    roughness.id()
+                );
+                let loaded = from_toml(&text).unwrap_or_else(|e| panic!("{text}\n{e}"));
+                let expected = EditState {
+                    grain: Grain { roughness },
+                    ..with_ev(0.5)
+                };
+                assert_eq!(
+                    (loaded.format, &loaded.state),
+                    (format, &expected),
+                    "{text}"
+                );
+                let written = to_toml(&loaded.state, "test").unwrap();
+                assert!(!written.contains("size ="), "{written}");
+                assert_eq!(from_toml(&written).unwrap().state, expected);
+            }
+        }
+        // 只写了尺寸的，档位取默认值。
+        let text = format!("format = {format}\n[grain]\nsize = \"large\"\n");
+        assert_eq!(from_toml(&text).unwrap().state.grain, Grain::default());
     }
 }
 

@@ -714,6 +714,23 @@ size = "small"       # "small"（默认）| "medium" | "large"
 - 不管迁不迁移，旧照片重新打开颜色都会变（引擎换了，符合需求“按新版渲染”）；已导出的文件不受影响。胶片包格式仍是第 4 版。
 - 遇 `format > 17` 返回 `FileError::NewerFormat`，不覆盖。
 
+### 5.14 编辑状态（格式第 18 版，颗粒只留一个参数，2026-12-23 定，D-56）
+
+`[grain]` 去掉 `size`，只剩档位。别的键和默认值不变，胶片包仍是第 4 版：
+
+```toml
+format = 18
+
+[grain]
+roughness = "weak"   # "off" | "weak"（默认）| "medium" | "strong"
+```
+
+- **含义**：把底片多放大几倍（弱 1、中 √2、强 2）。弱就是这款胶卷的现实颗粒，每卷不同（`film-model.md` 第 19.4 节）。
+- **迁移（`migrate_17_to_18`）**：第 16、17 版保留 `roughness`，丢掉 `size`；第 1–15 版没有 `[grain]` 或已由 `migrate_15_to_16` 清掉旧字段，取默认“弱”。都不报错。
+- 第 18 版的文件里出现 `size` 按未知字段拒绝。遇 `format > 18` 返回 `FileError::NewerFormat`，不覆盖。
+- 旧照片重新打开颗粒会变（引擎换了，符合需求“按新版渲染”）；已导出的文件不受影响。
+- 风格语义不变：预设、复制粘贴、附属文件和 Web 分享链接都带着它；左侧缩略图强制 `off`。
+
 ## 6. 放在哪
 
 - **仓库**：`data/films/`（`stocks.toml` 和生成的胶片包）。和 `data/datasheets/` 一样保留所有权利，不随代码的 GPL 授权（D-27），`data/films/README.md` 写明。

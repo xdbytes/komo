@@ -33,7 +33,7 @@ use crate::film::{
 };
 pub use crate::film::{
     CURVE_MAX_POINTS, CURVE_MIN_X_GAP, CurveChannel, DEFAULT_CURVE_POINTS, Grain, GrainRoughness,
-    GrainSize, ToneCurve,
+    ToneCurve,
 };
 
 use serde::{Deserialize, Serialize};

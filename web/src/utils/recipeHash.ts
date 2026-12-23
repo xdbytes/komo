@@ -49,7 +49,6 @@ export const DEFAULT_EDIT_STATE: EditState = {
   vignette: 'off',
   grain: {
     roughness: 'weak',
-    size: 'small',
   },
   film: {
     stock: 'kodak-portra-400',

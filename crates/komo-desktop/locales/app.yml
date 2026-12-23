@@ -1833,13 +1833,13 @@ inspector:
     es: Grano
     ja: 粒子
   grain_tooltip:
-    zh-CN: "成片双尺度胶片颗粒粗糙度，阴影更明显、高光渐隐。设为「关」时隐藏尺寸；双击复位为「弱」。"
-    en: "Dual-scale film grain roughness, richer in shadows and fading in highlights. Off hides Size; double-click to reset to Weak."
-    ko: "이중 스케일 필름 그레인 거칠기. 그림자에서 뚜렷하고 하이라이트에서 옅어집니다. 끄면 크기를 숨기며 더블 클릭하여 약으로 초기화."
-    ru: "Двухмасштабная шероховатость плёночного зерна: выраженнее в тенях, затухает в светах. При выключении скрывает размер; двойной клик сбрасывает на Слабо."
-    de: "Zweistufige Filmkorn-Rauheit, kräftiger in den Tiefen und in den Lichtern abnehmend. Aus blendet die Größe aus; Doppelklick setzt auf Leicht zurück."
-    es: "Aspereza del grano de doble escala, más visible en sombras y suave en luces. Desactivar oculta el tamaño; doble clic para restablecer a Suave."
-    ja: "2 スケールのフィルム粒子粗さ。シャドウで際立ちハイライトで弱まります。オフでサイズを非表示、ダブルクリックで「弱」にリセット。"
+    zh-CN: "「弱」是这款胶卷真实的颗粒；「中」「强」把底片多放大 1.4、2 倍，颗粒更大也更明显。双击复位为「弱」。"
+    en: "Weak is this film's real grain. Medium and Strong enlarge the negative 1.4× and 2× further, so the grain gets bigger and more visible. Double-click to reset to Weak."
+    ko: "약은 이 필름의 실제 그레인입니다. 중과 강은 필름을 1.4배, 2배 더 확대해 그레인이 더 크고 뚜렷해집니다. 더블 클릭하여 약으로 초기화."
+    ru: "«Слабо» — настоящее зерно этой плёнки. «Средне» и «Сильно» увеличивают негатив ещё в 1,4 и 2 раза: зерно крупнее и заметнее. Двойной клик сбрасывает на «Слабо»."
+    de: "Leicht ist das echte Korn dieses Films. Mittel und Stark vergrößern das Negativ um weitere 1,4× und 2×: Das Korn wird größer und deutlicher. Doppelklick setzt auf Leicht zurück."
+    es: "Suave es el grano real de esta película. Media y Fuerte amplían el negativo 1,4× y 2× más: el grano se ve más grande y más marcado. Doble clic para restablecer a Suave."
+    ja: "「弱」はこのフィルム本来の粒子です。「中」「強」はネガをさらに 1.4 倍、2 倍に拡大し、粒子が大きく目立つようになります。ダブルクリックで「弱」にリセット。"
   grain_off:
     zh-CN: "关"
     en: "Off"
@@ -1872,46 +1872,6 @@ inspector:
     de: "Stark"
     es: "Fuerte"
     ja: "強"
-  grain_size:
-    zh-CN: 颗粒尺寸
-    en: Grain Size
-    ko: 그레인 크기
-    ru: Размер зерна
-    de: Korngröße
-    es: Tamaño de grano
-    ja: 粒子サイズ
-  grain_size_tooltip:
-    zh-CN: "颗粒等效光学放大尺寸（小 1.0× / 中 1.4× / 大 1.9×）。双击复位为「小」。"
-    en: "Equivalent optical enlargement of the grain (Small 1.0× / Medium 1.4× / Large 1.9×). Double-click to reset to Small."
-    ko: "그레인의 등가 광학 확대 크기(소 1.0× / 중 1.4× / 대 1.9×). 더블 클릭하여 소로 초기화."
-    ru: "Эквивалентное оптическое увеличение зерна (Мелкое 1,0× / Среднее 1,4× / Крупное 1,9×). Двойной клик сбрасывает на Мелкое."
-    de: "Äquivalente optische Kornvergrößerung (Klein 1,0× / Mittel 1,4× / Groß 1,9×). Doppelklick setzt auf Klein zurück."
-    es: "Ampliación óptica equivalente del grano (Pequeño 1,0× / Medio 1,4× / Grande 1,9×). Doble clic para restablecer a Pequeño."
-    ja: "粒子の等価光学拡大サイズ（小 1.0× / 中 1.4× / 大 1.9×）。ダブルクリックで「小」にリセット。"
-  grain_size_small:
-    zh-CN: "小"
-    en: "Small"
-    ko: "소"
-    ru: "Мелкое"
-    de: "Klein"
-    es: "Pequeño"
-    ja: "小"
-  grain_size_medium:
-    zh-CN: "中"
-    en: "Medium"
-    ko: "중"
-    ru: "Среднее"
-    de: "Mittel"
-    es: "Medio"
-    ja: "中"
-  grain_size_large:
-    zh-CN: "大"
-    en: "Large"
-    ko: "대"
-    ru: "Крупное"
-    de: "Groß"
-    es: "Grande"
-    ja: "大"
   tone_section:
     zh-CN: 影调与色彩
     en: Tone & Color

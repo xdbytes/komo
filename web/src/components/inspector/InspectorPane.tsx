@@ -147,7 +147,6 @@ export const InspectorPane = memo(function InspectorPane({
   onPreviewCurve,
   onCommitCurve,
   onGrainRoughnessChange,
-  onGrainSizeChange,
   onBwFilterChange,
   onSurfaceChange,
   onBorderStyleChange,
@@ -197,7 +196,6 @@ export const InspectorPane = memo(function InspectorPane({
   onPreviewCurve: (curve: ToneCurve) => void;
   onCommitCurve: (curve: ToneCurve) => void;
   onGrainRoughnessChange: (roughness: EditState['grain']['roughness']) => void;
-  onGrainSizeChange: (size: EditState['grain']['size']) => void;
   onBwFilterChange: (filter: EditState['film']['bw_filter']) => void;
   onSurfaceChange: (surface: EditState['print']['surface']) => void;
   onBorderStyleChange: (style: EditState['border']['style']) => void;
@@ -303,8 +301,7 @@ export const InspectorPane = memo(function InspectorPane({
       specs &&
       ((state.vignette ?? 'off') !== 'off' ||
         Math.abs(state.film.halation - specs.halation.default) > 1e-6 ||
-        (state.grain?.roughness ?? 'weak') !== 'weak' ||
-        (state.grain?.size ?? 'small') !== 'small'),
+        (state.grain?.roughness ?? 'weak') !== 'weak'),
   );
   const adjustTabModified = exposureWbModified || toneModified || textureModified;
   const curveModified = Boolean(!disabled && state && isCurveActiveFor(state.curve, isBw));
@@ -387,14 +384,6 @@ export const InspectorPane = memo(function InspectorPane({
       }),
     [t],
   );
-  const grainSizePills = useMemo(
-    () =>
-      (['small', 'medium', 'large'] as const).map((value, i) => {
-        const label = t(`inspector.grain_size_${value}` as const);
-        return { value, label, description: `${label} · ${['1.0×', '1.4×', '1.9×'][i]}` };
-      }),
-    [t],
-  );
   const bwFilterPills = useMemo(
     () =>
       BW_FILTER_OPTIONS.map((f) => ({
@@ -440,8 +429,6 @@ export const InspectorPane = memo(function InspectorPane({
   );
 
   const grainRoughness: EditState['grain']['roughness'] = state?.grain?.roughness ?? 'weak';
-  const grainSize: EditState['grain']['size'] = state?.grain?.size ?? 'small';
-  const grainEnabled = grainRoughness !== 'off';
 
   const activeBwFilter = state?.film.bw_filter ?? 'none';
   const activeBwFilterMeta =
@@ -1097,19 +1084,6 @@ export const InspectorPane = memo(function InspectorPane({
                     onChange={onGrainRoughnessChange}
                     onReset={() => onGrainRoughnessChange('weak')}
                   />
-                  {grainEnabled && (
-                    <SwitchRow<EditState['grain']['size']>
-                      label={t('inspector.grain_size')}
-                      tooltip={t('inspector.grain_size_tooltip')}
-                      valueText={t(`inspector.grain_size_${grainSize}` as const)}
-                      modified={grainSize !== 'small'}
-                      disabled={disabled}
-                      options={grainSizePills}
-                      value={grainSize}
-                      onChange={onGrainSizeChange}
-                      onReset={() => onGrainSizeChange('small')}
-                    />
-                  )}
                   <SwitchRow<EditState['vignette']>
                     label={t('inspector.vignette')}
                     tooltip={t('inspector.vignette_hint')}

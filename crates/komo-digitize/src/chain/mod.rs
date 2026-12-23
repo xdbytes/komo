@@ -45,7 +45,7 @@ use komo_core::film::reference::{
     print_pixel, scan, tetrahedral,
 };
 use komo_core::film::{
-    DirectScanProfile, FilmModel, FilmStock, Grain, GrainRoughness, GrainSize, MIDDLE_GRAY,
+    DirectScanProfile, FilmModel, FilmStock, Grain, GrainRoughness, MIDDLE_GRAY,
     PRINT_FILM_LAD_GROSS, StockKind, integral_densities, print_film_lad_dyes, spectral,
     spectral_density,
 };
@@ -296,8 +296,8 @@ pub fn load(films: &Path) -> Result<Vec<Pair>> {
 }
 
 /// 全部检查。`samples` 是 CIE 色样（没有数据时为空，不做颜色的检查）；`mtf` 是每款相机胶片要比的
-/// 手册 MTF（[`mtf::load`]）。颗粒已迁至成片域统一双尺度模型（D-50），直接执行 [`grain::post_print_grain`]
-/// 与胶片包元数据的 [`grain::cross_brand_granularity`]。
+/// 手册 MTF（[`mtf::load`]）。成片颗粒每款相机胶片查一次（[`grain::post_print_grain`]，配推荐介质），再查
+/// 胶片包元数据的 [`grain::cross_brand_granularity`]。
 pub fn run(pairs: &[Pair], samples: &[samples::SampleSet], mtf: &[mtf::Target]) -> Vec<Outcome> {
     let mut outcomes = Vec::new();
     for pair in pairs {
@@ -344,7 +344,12 @@ pub fn run(pairs: &[Pair], samples: &[samples::SampleSet], mtf: &[mtf::Target]) 
             outcomes.push(mtf::check(pair, target));
         }
     }
-    outcomes.push(grain::post_print_grain());
+    // 每款胶片第一次出现的组合用的就是推荐介质。
+    for id in negatives() {
+        if let Some(pair) = pairs.iter().find(|p| p.negative.id == id) {
+            outcomes.push(grain::post_print_grain(pair));
+        }
+    }
     outcomes.push(grain::cross_brand_granularity(pairs));
     if let Some(cie224) = samples.iter().find(|s| s.id == "cie-224") {
         outcomes.extend(samples::inter_stock_separation(pairs, cie224));
@@ -879,8 +884,8 @@ fn direct_scan_gray_scale(pair: &Pair) -> Outcome {
     }
 }
 
-/// P0-5 审计防护（规格第 19.4、23.4 节，D-50 成片域颗粒）：底片直扫纯黑（Y = 0）与 −3 EV 极暗灰块
-/// 在成片域叠加 `Strong + Small` 双尺度颗粒，验证纯黑严格零抬灰且暗部无显著偏置。
+/// P0-5 审计防护（规格第 19.4、23.4 节，D-50、D-56 成片域颗粒）：底片直扫纯黑（Y = 0）与 −3 EV 极暗灰块
+/// 在成片域叠加强档颗粒，验证纯黑严格零抬灰且暗部无显著偏置。
 fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
     const MAX_BIAS_DE00: f64 = 1.0;
     const MAX_ZERO_L: f64 = 1e-6;
@@ -889,7 +894,6 @@ fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
     let size = Size::new(256, 64);
     let grain = Grain {
         roughness: GrainRoughness::Strong,
-        size: GrainSize::Small,
     };
     let params = FilmParams {
         grain: Grain::off(),
@@ -897,11 +901,12 @@ fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
     };
     let offsets = print_offsets(model, &params);
     let cfg = komo_core::film::grain::GrainConfig::default();
+    let tone = komo_core::film::grain::GrainTone::build(model, &params, &cfg);
 
-    // 1. 纯黑场景：Y = 0 处包络为 0，颗粒全为 0，输出严格纯黑。
+    // 1. 纯黑场景：Y = 0 原样保留，输出严格纯黑。
     let black_lin = vec![[0.0; 3]; size.pixels() as usize];
     let black_out =
-        komo_core::film::grain::apply_grain(&black_lin, size, [0, 0], size, grain, false, &cfg, 0);
+        komo_core::film::grain::apply_grain(&black_lin, size, [0, 0], size, grain, &tone, &cfg, 0);
     let mut black_mean = [0.0; 3];
     for rgb in &black_out {
         for k in 0..3 {
@@ -923,7 +928,7 @@ fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
     let nograin_rgb = print_pixel(model, offsets, nograin_c);
     let dark_lin = vec![nograin_rgb; size.pixels() as usize];
     let dark_out =
-        komo_core::film::grain::apply_grain(&dark_lin, size, [0, 0], size, grain, false, &cfg, 0);
+        komo_core::film::grain::apply_grain(&dark_lin, size, [0, 0], size, grain, &tone, &cfg, 0);
     let mut dark_mean = [0.0; 3];
     for rgb in &dark_out {
         for k in 0..3 {
@@ -939,7 +944,7 @@ fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
     Outcome {
         check: "direct_scan_shadow_grain",
         subject: pair.subject(),
-        title: "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50 成片域颗粒）".into(),
+        title: "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50、D-56 成片域颗粒）".into(),
         passed: black_l <= MAX_ZERO_L && bias_de <= MAX_BIAS_DE00,
         limit: format!("纯黑 L* ≤ {MAX_ZERO_L:e}，−3 EV 含颗粒均值对无颗粒 ΔE00 ≤ {MAX_BIAS_DE00}"),
         measured: measured(&[
@@ -951,7 +956,7 @@ fn direct_scan_shadow_grain(pair: &Pair) -> Outcome {
             ("dark_3ev_ref_l", lab_ref[0]),
         ]),
         notes: vec![
-            "256×64 均匀暗块（固定 135 基准，Strong + Small），检验成片域纯黑保护与暗部均值零偏置。".into(),
+            "256×64 均匀暗块（固定 135 基准，强档），检验成片域纯黑保护与暗部均值零偏置。".into(),
         ],
     }
 }

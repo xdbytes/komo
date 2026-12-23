@@ -9,8 +9,7 @@ use crate::edit::EditState;
 use crate::film::spatial;
 use crate::film::tests::gpu::{code, handles, library, magnified_library, state};
 use crate::film::{
-    FilmLibrary, FilmModel, FilmParams, FilmStock, Grain, GrainRoughness, GrainSize, NegativeStage,
-    PrintStage,
+    FilmLibrary, FilmModel, FilmParams, FilmStock, Grain, GrainRoughness, NegativeStage, PrintStage,
 };
 use crate::input_transform::tests::{CodeImage, golden_codes, random_codes};
 use crate::input_transform::{InputTransform, SourceColorSpace};
@@ -918,14 +917,12 @@ fn fullres_tiles_agree() {
             "kodak-portra-400",
             Grain {
                 roughness: GrainRoughness::Medium,
-                size: GrainSize::Large,
             },
         ),
         (
             "fujicolor-pro-400h",
             Grain {
                 roughness: GrainRoughness::Strong,
-                size: GrainSize::Medium,
             },
         ),
     ] {
@@ -1037,7 +1034,8 @@ fn bw_tiled_and_region_match_full_frame_without_seams() {
 ///    100% 缩放视口平移（在 45 MP 原图上裁 2560×1600）。
 ///
 /// 默认用默认的一对；环境变量 `KOMO_BENCH_STOCK` 换负片（`data/films/` 里的编号，例如
-/// `fujicolor-pro-400h`，它的 DIR 扩散半径最大）；设置 `KOMO_BENCH_GRAIN=medium` 可测中＋中。
+/// `fujicolor-pro-400h`，它的 DIR 扩散半径最大）；`KOMO_BENCH_GRAIN` 换颗粒档位
+/// （`off`、`weak`、`medium`、`strong`，默认 `weak`）。
 #[test]
 #[ignore = "性能测量（阶段 5，需 --release 与真实 GPU）"]
 fn perf03_and_checkpoint2_engine_bench() {
@@ -1046,11 +1044,11 @@ fn perf03_and_checkpoint2_engine_bench() {
     let gpu = gpu_or_skip!();
     let mut base_state = EditState::default();
     if let Ok(value) = std::env::var("KOMO_BENCH_GRAIN") {
-        assert_eq!(value, "medium", "仅支持 medium，留空请取消设置变量");
-        base_state.grain = Grain {
-            roughness: GrainRoughness::Medium,
-            size: GrainSize::Medium,
-        };
+        let roughness = GrainRoughness::ALL
+            .into_iter()
+            .find(|r| r.id() == value)
+            .expect("KOMO_BENCH_GRAIN 只能是 off、weak、medium、strong");
+        base_state.grain = Grain { roughness };
     }
     eprintln!("性能测量颗粒档位：{:?}", base_state.grain);
     let library = match std::env::var("KOMO_BENCH_STOCK") {

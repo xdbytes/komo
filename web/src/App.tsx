@@ -1316,31 +1316,17 @@ export function App() {
     });
   }, [commitState, gallery, specs]);
 
-  // ── 分段胶囊参数（颗粒粗糙度/尺寸 / 黑白镜头滤镜 / 纸面质感） ─────────────────────────
+  // ── 分段胶囊参数（颗粒 / 黑白镜头滤镜 / 纸面质感） ─────────────────────────
   const handleGrainRoughnessChange = useCallback(
     (roughness: EditState['grain']['roughness']) => {
       const cur = liveStateRef.current;
       if (!cur) return;
-      const prevGrain = cur.grain ?? DEFAULT_EDIT_STATE.grain;
-      if (prevGrain.roughness !== roughness) {
-        void commitState({ ...cur, grain: { ...prevGrain, roughness } });
+      if (cur.grain.roughness !== roughness) {
+        void commitState({ ...cur, grain: { roughness } });
       }
     },
     [commitState],
   );
-
-  const handleGrainSizeChange = useCallback(
-    (size: EditState['grain']['size']) => {
-      const cur = liveStateRef.current;
-      if (!cur) return;
-      const prevGrain = cur.grain ?? DEFAULT_EDIT_STATE.grain;
-      if (prevGrain.size !== size) {
-        void commitState({ ...cur, grain: { ...prevGrain, size } });
-      }
-    },
-    [commitState],
-  );
-
 
   const handleBwFilterChange = useCallback(
     (bw_filter: EditState['film']['bw_filter']) => {
@@ -2802,7 +2788,6 @@ export function App() {
                 onPreviewCurve={handlePreviewCurve}
                 onCommitCurve={handleCommitCurve}
                 onGrainRoughnessChange={handleGrainRoughnessChange}
-                onGrainSizeChange={handleGrainSizeChange}
                 onBwFilterChange={handleBwFilterChange}
                 onSurfaceChange={handleSurfaceChange}
                 onBorderStyleChange={handleBorderStyleChange}

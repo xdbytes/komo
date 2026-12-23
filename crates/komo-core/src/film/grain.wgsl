@@ -1,4 +1,4 @@
-// 成片域双尺度结构颗粒（D-50，规格 docs/specs/film-model.md 第 19.4 节，v2 定稿）。
+// 成片域双尺度结构颗粒（D-50、D-56，规格 docs/specs/film-model.md 第 19.4 节）。
 // 四条印放路径（彩负光学 / 电影正片 / 底片直扫 / 反转片直扫 / 黑白相纸）统一复用本着色器。
 // 两条固定管线（16×16 工作组，按入口隔离 var<workgroup> 数组以大幅降低 zero-init 与提升占用率）：
 //   - grain_direct ：q_c <= 6.5，细核半宽 <= 4（24×24 = 4.6 KB），粗核半宽 <= 5（26×26 = 2.7 KB）
@@ -7,15 +7,15 @@
 struct GrainParams {
     // xy = 当前纹理左上角整图偏移 tile_origin，z = frame_seed，w = mono（0/1）
     info: vec4<u32>,
-    // x = r_fine，y = r_coarse，z = coarse_is_bspline（0/1），w = 保留
+    // x = r_fine，y = r_coarse
     radii: vec4<u32>,
-    // x = base_sigma（s_rough * ref_sigma_48），y = 1 / raw_envelope(luma_to_t(0.18))，
-    // z = coarse_point_balance，w = s_rough
-    amp: vec4<f32>,
-    // x = pitch（B 样条粗格距 px），y = coarse_gain（target_pixel_gain / COARSE_BSPLINE_2D_RMS）
-    coarse_grid: vec4<f32>,
+    // x = pitch（B 样条粗格距 px），y = coarse_gain（target_pixel_gain / COARSE_BSPLINE_2D_RMS），
+    // z = coarse_point_balance
+    coarse: vec4<f32>,
     // 细核权重 weights[|i|].x（0..=8），粗直接核权重 weights[|i|].y（0..=5）
     weights: array<vec4<f32>, 9>,
+    // 影调表：t = j / 127 处的 σ，每个 vec4 装 4 格（CPU 上按 f64 算好，参考实现用同一张）
+    sigma: array<vec4<f32>, 32>,
 }
 
 @group(0) @binding(0) var src_tex: texture_2d<f32>;
@@ -34,18 +34,11 @@ const GRAIN_SUM_SCALE: f32 = 0.006765875086793228; // 1 / sqrt(21845)
 const CIE_EPSILON: f32 = 0.008856451679035631; // 216 / 24389
 const CIE_KAPPA: f32 = 9.032962962962963;      // 24389 / 2700
 
-const BLACK_GUARD_T: f32 = 0.07;
-const HI_POWER_P: f32 = 3.8;
-const HI_POWER_Q: f32 = 2.0;
-const SHADOW_BOOST: f32 = 0.32;
-const SHADOW_CENTER: f32 = 0.20;
-const SHADOW_WIDTH: f32 = 0.14;
 const COARSE_MAX_WEIGHT: f32 = 0.56;
 const COARSE_FADE_LO: f32 = 0.14;
 const COARSE_FADE_HI: f32 = 0.78;
 const CHROMA_SHADOW: f32 = 0.09;
 const CHROMA_MID: f32 = 0.20;
-const CHROMA_ROUGH_DAMP: f32 = 0.28;
 const SAT_GUARD_SCALE: f32 = 0.035;
 
 // 按入口隔离工作组内存（各入口仅引用自己的一对数组，避免 grain_direct 承担 grain_bspline 的 32×32 数组）：
@@ -208,7 +201,7 @@ const COARSE_BSPLINE_SIDE: u32 = 17u;
 
 fn fill_coarse_bspline_tile(group: vec2<u32>, index: u32) -> vec2<i32> {
     let g0 = group + params.info.xy;
-    let pitch = params.coarse_grid.x;
+    let pitch = params.coarse.x;
     let base_ix = i32(floor((f32(g0.x) + 0.5) / pitch)) - 2;
     let base_iy = i32(floor((f32(g0.y) + 0.5) / pitch)) - 2;
     let total = COARSE_BSPLINE_SIDE * COARSE_BSPLINE_SIDE;
@@ -226,7 +219,7 @@ fn fill_coarse_bspline_tile(group: vec2<u32>, index: u32) -> vec2<i32> {
 }
 
 fn eval_coarse_bspline(gxy: vec2<u32>, base_i: vec2<i32>) -> f32 {
-    let pitch = params.coarse_grid.x;
+    let pitch = params.coarse.x;
     let ux = (f32(gxy.x) + 0.5) / pitch;
     let uy = (f32(gxy.y) + 0.5) / pitch;
     let ix = i32(floor(ux));
@@ -252,7 +245,7 @@ fn eval_coarse_bspline(gxy: vec2<u32>, base_i: vec2<i32>) -> f32 {
         }
         acc = acc + wy[j] * row_acc;
     }
-    return params.coarse_grid.y * acc;
+    return params.coarse.y * acc;
 }
 
 fn rec2020_luma(rgb: vec3<f32>) -> f32 {
@@ -286,50 +279,41 @@ fn dluma_dt(t: f32) -> f32 {
     return (3.0 / 1.16) * f * f;
 }
 
-fn tonal_envelope(t_in: f32) -> f32 {
-    if t_in <= 0.0 || t_in >= 1.0 {
-        return 0.0;
-    }
-    let w_blk = smoothstep(0.0, BLACK_GUARD_T, t_in);
-    let hi_base = max(1.0 - pow(t_in, HI_POWER_P), 0.0);
-    let w_hi = hi_base * hi_base;
-    let ds = (t_in - SHADOW_CENTER) / SHADOW_WIDTH;
-    let w_sh = 1.0 + SHADOW_BOOST * exp(-ds * ds);
-    return w_blk * w_hi * w_sh * params.amp.y;
+fn tone_sigma(t: f32) -> f32 {
+    let u = t * 127.0;
+    let i = min(u32(u), 126u);
+    let a = params.sigma[i >> 2u][i & 3u];
+    let b = params.sigma[(i + 1u) >> 2u][(i + 1u) & 3u];
+    return a + (u - f32(i)) * (b - a);
 }
 
 fn apply_grain_pixel(rgb: vec3<f32>, zf: vec4<f32>, zc: f32) -> vec3<f32> {
+    // 纯黑、纯白、高于 1 的高光和非有限值原样保留。
     let y = rec2020_luma(rgb);
-    if !(y > 0.0) {
+    if !(y > 0.0 && y < 1.0) {
         return rgb;
     }
-    let yc = clamp(y, 0.0, 1.0);
-    let t = luma_to_t(yc);
-    let env = tonal_envelope(t);
-    if env <= 0.0 {
-        return rgb;
-    }
-    let sigma = params.amp.x * env;
+    let t = luma_to_t(y);
+    let sigma = tone_sigma(t);
 
     // 1. 亮度骨架：双尺度单点对比度均衡混合
     let alpha_l = COARSE_MAX_WEIGHT * (1.0 - smoothstep(COARSE_FADE_LO, COARSE_FADE_HI, t));
     let wl_f = sqrt(1.0 - alpha_l);
-    let wl_c = sqrt(alpha_l) * params.amp.z;
+    let wl_c = sqrt(alpha_l) * params.coarse.z;
     let g_l = wl_f * zf.x + wl_c * zc;
 
     let t_new = clamp(t + sigma * g_l, 0.0, 1.5);
     let y_new = t_to_luma(t_new);
-    let scale_l = select(1.0, y_new / yc, yc > 1e-7);
+    let scale_l = select(1.0, y_new / y, y > 1e-7);
     let x1 = rgb * scale_l;
 
     if params.info.w != 0u {
         return x1;
     }
 
-    // 2. 彩色有机色度：严格仅取细尺度染料云，高粗糙度温和收敛 + 高饱和单通道保护
+    // 2. 彩色有机色度：严格仅取细尺度染料云 + 高饱和单通道保护
     let u_c = smoothstep(0.14, 0.48, t);
-    let rho_base = CHROMA_SHADOW + (CHROMA_MID - CHROMA_SHADOW) * u_c;
-    let rho_c = rho_base / (1.0 + CHROMA_ROUGH_DAMP * max(params.amp.w - 1.0, 0.0));
+    let rho_c = CHROMA_SHADOW + (CHROMA_MID - CHROMA_SHADOW) * u_c;
     let raw_c = zf.yzw;
     let dc = raw_c - vec3<f32>(rec2020_luma(raw_c));
     let min_ch = min(x1.x, min(x1.y, x1.z));

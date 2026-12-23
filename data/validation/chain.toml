@@ -2,7 +2,7 @@
 # 整条链路的灰阶和颜色；做法和阈值的依据见 crates/komo-digitize/src/chain/mod.rs。
 
 generated_by = "komo-digitize 0.1.0"
-passed = 285
+passed = 305
 failed = 0
 
 [[check]]
@@ -2506,17 +2506,17 @@ max_print_exposure = 1.8519
 [[check]]
 check = "direct_scan_shadow_grain"
 subject = "kodak-portra-400 → direct-scan-standard"
-title = "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50 成片域颗粒）"
+title = "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50、D-56 成片域颗粒）"
 passed = true
 limit = "纯黑 L* ≤ 1e-6，−3 EV 含颗粒均值对无颗粒 ΔE00 ≤ 1"
-notes = ["256×64 均匀暗块（固定 135 基准，Strong + Small），检验成片域纯黑保护与暗部均值零偏置。"]
+notes = ["256×64 均匀暗块（固定 135 基准，强档），检验成片域纯黑保护与暗部均值零偏置。"]
 
 [check.measured]
 black_l_star = 0.0
-dark_3ev_bias_de00 = 0.0002
-dark_3ev_grain_a = 0.2275
-dark_3ev_grain_b = 0.7249
-dark_3ev_grain_l = 1.781
+dark_3ev_bias_de00 = 0.0005
+dark_3ev_grain_a = 0.2277
+dark_3ev_grain_b = 0.7247
+dark_3ev_grain_l = 1.7808
 dark_3ev_ref_l = 1.7812
 
 [[check]]
@@ -3649,17 +3649,17 @@ max_print_exposure = 1.6588
 [[check]]
 check = "direct_scan_shadow_grain"
 subject = "kodak-vision3-500t → direct-scan-standard"
-title = "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50 成片域颗粒）"
+title = "底片直扫低亮度暗部颗粒无偏置（规格第 19.4 节，D-50、D-56 成片域颗粒）"
 passed = true
 limit = "纯黑 L* ≤ 1e-6，−3 EV 含颗粒均值对无颗粒 ΔE00 ≤ 1"
-notes = ["256×64 均匀暗块（固定 135 基准，Strong + Small），检验成片域纯黑保护与暗部均值零偏置。"]
+notes = ["256×64 均匀暗块（固定 135 基准，强档），检验成片域纯黑保护与暗部均值零偏置。"]
 
 [check.measured]
 black_l_star = 0.0
-dark_3ev_bias_de00 = 0.0002
+dark_3ev_bias_de00 = 0.0004
 dark_3ev_grain_a = 1.821
-dark_3ev_grain_b = 0.0952
-dark_3ev_grain_l = 2.5477
+dark_3ev_grain_b = 0.095
+dark_3ev_grain_l = 2.5473
 dark_3ev_ref_l = 2.548
 
 [[check]]
@@ -6455,26 +6455,402 @@ red_5_datasheet = 110.9797
 
 [[check]]
 check = "post_print_grain"
-subject = "global-v2"
-title = "成片域双尺度结构颗粒：45 MP Weak+Small 基准、三区影调分布、双尺度相关系数与 UX-06 缩放一致性（D-50，规格第 19.4 节）"
+subject = "kodak-portra-400 → kodak-portra-endura"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
 passed = true
-limit = "纯黑/纯白 σ=0、HDR 原样、黑白 R=G=B、18% 中灰 σ_L*∈[1.1,1.9]、阴影>中灰>2×高光、r1 阴影>中灰>高光、UX-06 相对差 ≤ 4%"
-notes = ["D-50 起颗粒迁至 PrintStage 末尾线性 Rec.2020 成片域并全局统一（不再按胶片型号区分颗粒强弱与尺寸）。"]
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
 
 [check.measured]
-black_std_lstar = 0.0
-hdr_exact = 1.0
-high_85_std_lstar = 0.2694
-mid_18pct_mean_shift = 0.0225
-mid_18pct_std_lstar = 1.1122
-mid_50_std_lstar = 1.1049
-mono_exact = 1.0
-r1_high_85 = 0.7679
-r1_mid_50 = 0.7969
-r1_shadow_20 = 0.8341
-shadow_20_std_lstar = 1.6921
-ux06_max_rel_diff = 0.0232
-white_std_lstar = 0.0
+high_80_expected = 0.4891
+high_80_std_lstar = 0.4803
+medium_over_weak = 1.3335
+middle_gray_expected = 0.7082
+middle_gray_std_lstar = 0.7007
+shadow_20_expected = 0.5715
+shadow_20_std_lstar = 0.5665
+strength_max_rel_diff = 0.0179
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-portra-160 → kodak-portra-endura"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.3465
+high_80_std_lstar = 0.341
+medium_over_weak = 1.3335
+middle_gray_expected = 0.5006
+middle_gray_std_lstar = 0.4954
+shadow_20_expected = 0.41
+shadow_20_std_lstar = 0.406
+strength_max_rel_diff = 0.0157
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-ektar-100 → kodak-supra-endura"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.2335
+high_80_std_lstar = 0.2288
+medium_over_weak = 1.3335
+middle_gray_expected = 0.4158
+middle_gray_std_lstar = 0.4127
+shadow_20_expected = 0.368
+shadow_20_std_lstar = 0.3633
+strength_max_rel_diff = 0.02
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-gold-200 → kodak-supra-endura"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.5948
+high_80_std_lstar = 0.5841
+medium_over_weak = 1.3335
+middle_gray_expected = 0.9781
+middle_gray_std_lstar = 0.9826
+shadow_20_expected = 0.8817
+shadow_20_std_lstar = 0.8668
+strength_max_rel_diff = 0.018
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-ultramax-400 → kodak-supra-endura"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.6368
+high_80_std_lstar = 0.6257
+medium_over_weak = 1.3335
+middle_gray_expected = 1.0334
+middle_gray_std_lstar = 1.0388
+shadow_20_expected = 0.928
+shadow_20_std_lstar = 0.9138
+strength_max_rel_diff = 0.0174
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-pro-image-100 → kodak-supra-endura"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.5663
+high_80_std_lstar = 0.5553
+medium_over_weak = 1.3335
+middle_gray_expected = 0.9697
+middle_gray_std_lstar = 0.9754
+shadow_20_expected = 0.7378
+shadow_20_std_lstar = 0.7266
+strength_max_rel_diff = 0.0194
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujicolor-pro-400h → fujicolor-ever-beauty-type-ii"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.5502
+high_80_std_lstar = 0.5387
+medium_over_weak = 1.3335
+middle_gray_expected = 0.9038
+middle_gray_std_lstar = 0.8945
+shadow_20_expected = 0.6519
+shadow_20_std_lstar = 0.6443
+strength_max_rel_diff = 0.021
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujicolor-pro-160c → fujicolor-ever-beauty-type-ii"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.4143
+high_80_std_lstar = 0.4066
+medium_over_weak = 1.3335
+middle_gray_expected = 0.6746
+middle_gray_std_lstar = 0.6672
+shadow_20_expected = 0.4712
+shadow_20_std_lstar = 0.4661
+strength_max_rel_diff = 0.0187
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujicolor-superia-xtra-400 → fujicolor-ever-beauty-type-ii"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.5014
+high_80_std_lstar = 0.4917
+medium_over_weak = 1.3335
+middle_gray_expected = 0.8321
+middle_gray_std_lstar = 0.8228
+shadow_20_expected = 0.5295
+shadow_20_std_lstar = 0.5234
+strength_max_rel_diff = 0.0194
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-vision3-500t → kodak-vision-2383"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.4693
+high_80_std_lstar = 0.4566
+medium_over_weak = 1.3335
+middle_gray_expected = 0.8307
+middle_gray_std_lstar = 0.8687
+shadow_20_expected = 0.7798
+shadow_20_std_lstar = 0.7883
+strength_max_rel_diff = 0.0457
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujifilm-reala-500d → kodak-vision-2383"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.3916
+high_80_std_lstar = 0.3838
+medium_over_weak = 1.3335
+middle_gray_expected = 0.7569
+middle_gray_std_lstar = 0.7584
+shadow_20_expected = 0.671
+shadow_20_std_lstar = 0.6449
+strength_max_rel_diff = 0.0389
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujifilm-eterna-vivid-160 → kodak-vision-2383"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.3693
+high_80_std_lstar = 0.3609
+medium_over_weak = 1.3335
+middle_gray_expected = 0.7189
+middle_gray_std_lstar = 0.7453
+shadow_20_expected = 0.6465
+shadow_20_std_lstar = 0.6335
+strength_max_rel_diff = 0.0367
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujichrome-velvia-50"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.3358
+high_80_std_lstar = 0.3303
+medium_over_weak = 1.3335
+middle_gray_expected = 0.3925
+middle_gray_std_lstar = 0.3878
+shadow_20_expected = 0.3025
+shadow_20_std_lstar = 0.2992
+strength_max_rel_diff = 0.0163
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujichrome-provia-100f"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.3004
+high_80_std_lstar = 0.2956
+medium_over_weak = 1.3335
+middle_gray_expected = 0.3505
+middle_gray_std_lstar = 0.3464
+shadow_20_expected = 0.2692
+shadow_20_std_lstar = 0.2663
+strength_max_rel_diff = 0.016
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujichrome-astia-100f"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.2913
+high_80_std_lstar = 0.2867
+medium_over_weak = 1.3335
+middle_gray_expected = 0.3308
+middle_gray_std_lstar = 0.3269
+shadow_20_expected = 0.244
+shadow_20_std_lstar = 0.2414
+strength_max_rel_diff = 0.0159
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "fujichrome-velvia-100"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.3324
+high_80_std_lstar = 0.3268
+medium_over_weak = 1.3335
+middle_gray_expected = 0.3785
+middle_gray_std_lstar = 0.374
+shadow_20_expected = 0.2752
+shadow_20_std_lstar = 0.2721
+strength_max_rel_diff = 0.0167
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-ektachrome-e100"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.3266
+high_80_std_lstar = 0.3214
+medium_over_weak = 1.3335
+middle_gray_expected = 0.3791
+middle_gray_std_lstar = 0.3746
+shadow_20_expected = 0.2875
+shadow_20_std_lstar = 0.2843
+strength_max_rel_diff = 0.016
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-kodachrome-64"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.4327
+high_80_std_lstar = 0.4257
+medium_over_weak = 1.3335
+middle_gray_expected = 0.5063
+middle_gray_std_lstar = 0.5003
+shadow_20_expected = 0.3861
+shadow_20_std_lstar = 0.3817
+strength_max_rel_diff = 0.0161
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-tri-x-400 → ilford-multigrade-v-rc"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 1.3817
+high_80_std_lstar = 1.3735
+medium_over_weak = 1.3335
+middle_gray_expected = 1.1415
+middle_gray_std_lstar = 1.1512
+shadow_20_expected = 0.8616
+shadow_20_std_lstar = 0.856
+strength_max_rel_diff = 0.0084
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-t-max-100 → ilford-multigrade-v-rc"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.7316
+high_80_std_lstar = 0.7208
+medium_over_weak = 1.3335
+middle_gray_expected = 0.7089
+middle_gray_std_lstar = 0.7186
+shadow_20_expected = 0.5162
+shadow_20_std_lstar = 0.5093
+strength_max_rel_diff = 0.0147
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
+
+[[check]]
+check = "post_print_grain"
+subject = "kodak-t-max-400 → ilford-multigrade-v-rc"
+title = "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）"
+passed = true
+limit = "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ 8%，中、强 = 弱的 1.33、1.71 倍 ±5%，UX-06 相对差 ≤ 4%"
+
+[check.measured]
+high_80_expected = 0.7995
+high_80_std_lstar = 0.7853
+medium_over_weak = 1.3335
+middle_gray_expected = 0.7247
+middle_gray_std_lstar = 0.7356
+shadow_20_expected = 0.4774
+shadow_20_std_lstar = 0.4724
+strength_max_rel_diff = 0.0178
+strong_over_weak = 1.7018
+ux06_max_rel_diff = 0.0053
 
 [[check]]
 check = "cross_brand_granularity"
@@ -6482,7 +6858,7 @@ subject = "all-color-negatives"
 title = "跨品牌颗粒锚点一致性：12 款彩色负片净视觉密度 1.0 等效 48 μm 视觉 RMS（×1000）与同速跨品牌比值（规格第 25.3 节，D-35 补充）"
 passed = true
 limit = "同速跨品牌比值 ∈ [0.65, 1.45] 且各系列随标称感光度单调递增"
-notes = ["维持 v4 胶片包 template_pgi = 34.0 元数据锚点防回归（实际渲染自 D-50 起已改为成片域统一双尺度结构颗粒）。"]
+notes = ["胶片包 template_pgi = 34.0 的元数据锚点防回归；D-56 起成片颗粒的强弱由这份颗粒度算出。"]
 
 [check.measured]
 ratio_portra400_over_pro400h = 0.9086

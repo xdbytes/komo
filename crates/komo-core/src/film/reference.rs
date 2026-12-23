@@ -5,7 +5,7 @@
 
 use super::bw::{self, BwFilter, DEFAULT_BW_GRADE};
 use super::curve::{ToneCurve, ToneCurveLut};
-use super::grain::{self, Grain, GrainConfig};
+use super::grain::{self, Grain, GrainConfig, GrainTone};
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY,
     NeutralCompCurve, PrintOutput,
@@ -56,7 +56,7 @@ pub struct FilmParams {
     pub tint: f64,
     /// 片基反射光晕，0–100（`[film] halation`，默认 [`DEFAULT_HALATION`]，第 19.2 节）。
     pub halation: f64,
-    /// 成片域双尺度结构颗粒（`[grain]`，默认 `Weak + Small`，D-50）。
+    /// 成片域双尺度结构颗粒（`[grain]`，默认 `Weak`，D-50、D-56）。
     pub grain: Grain,
     /// 印放曝光，档（`[print] exposure`）。
     pub print_exposure: f64,
@@ -1269,16 +1269,9 @@ pub fn apply_image_with_halation_input(
     if !params.grain.is_enabled() {
         return printed;
     }
-    grain::apply_grain(
-        &printed,
-        size,
-        [0, 0],
-        size,
-        params.grain,
-        model.mono,
-        &GrainConfig::default(),
-        0,
-    )
+    let cfg = GrainConfig::default();
+    let tone = GrainTone::build(model, params, &cfg);
+    grain::apply_grain(&printed, size, [0, 0], size, params.grain, &tone, &cfg, 0)
 }
 
 // ---------------------------------------------------------------------------

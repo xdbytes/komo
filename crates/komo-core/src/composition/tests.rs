@@ -523,7 +523,6 @@ fn pure_crop_film_output_matches_uncropped_subregion_with_grain_and_halation() {
     base_state.film.halation = 60.0;
     base_state.grain = crate::film::Grain {
         roughness: crate::film::GrainRoughness::Strong,
-        size: crate::film::GrainSize::Medium,
     };
 
     // 1. 完整未裁成片（线性 Rec.2020）

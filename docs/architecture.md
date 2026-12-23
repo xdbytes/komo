@@ -17,7 +17,7 @@ flowchart TB
   ios["iOS 壳（SwiftUI · CAMetalLayer · XCFramework）"] --> mobile
   android["Android 壳（规划中 · Compose · ANativeWindow）"] --> mobile
   harmony["鸿蒙壳（规划中 · ArkUI · OHNativeWindow）"] --> mobile
-  core["引擎 komo-core<br/>EditState v15 · Scheduler · input_transform v8 · 胶片四路径 + 曲线 + 物理颗粒 · composition v1 · date_stamp v1 · border v1 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
+  core["引擎 komo-core<br/>EditState v18 · Scheduler · input_transform v8 · 胶片四路径 + 曲线 + 物理颗粒 · composition v1 · date_stamp v1 · border v1 · display_encode v5 · export_encode v1 · GpuHistogram v1"] --> wgpu["wgpu 30 + WGSL"]
   wgpu --> metal["Metal：macOS、iOS"]
   wgpu --> dx["DX12 或 Vulkan：Windows"]
   wgpu --> vk["Vulkan：Linux、Android、HarmonyOS"]
@@ -28,7 +28,7 @@ flowchart TB
 
 | crate / 目录 | 状态 | 内容 | 依赖限制 |
 |---|---|---|---|
-| `crates/komo-core` | 已有 | 三端共用引擎：编辑状态（`edit` v17 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：29 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调/影调色彩/四通道色调曲线、`StockGallery`、自动测光、灰阶响应查询与 `ModelCache::trim_caches`）、无损构图（`composition` v1：裁剪、比例、旋转、镜像、±45° 水平校正、整数直通与归一化 Lanczos-3 重采样及裁剪模式舞台几何）、胶片日期印记（`date_stamp` v1：真实拍摄时间解析校验、程序化七段电子字形 SDF、自适应右下角布局与线性 Rec.2020 光学曝光合成）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪与日期印记排除统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
+| `crates/komo-core` | 已有 | 三端共用引擎：编辑状态（`edit` v18 + `ParamSpec`）、流水线接口（`pipeline`）、输入转换（`input_transform` v8：16/8 位整数、线性浮点、ICC/DNG 第 6 章相机色彩、RAW 高光恢复）、胶片环节（`film`：29 款第 4 版胶片包解析与建表、彩负/反转/黑白/电影正片/底片直扫、纸面质感、散射/新光晕/分卷 DIR/富士第 4 层/物理颗粒、色温色调/影调色彩/四通道色调曲线、`StockGallery`、自动测光、灰阶响应查询与 `ModelCache::trim_caches`）、无损构图（`composition` v1：裁剪、比例、旋转、镜像、±45° 水平校正、整数直通与归一化 Lanczos-3 重采样及裁剪模式舞台几何）、胶片日期印记（`date_stamp` v1：真实拍摄时间解析校验、程序化七段电子字形 SDF、自适应右下角布局与线性 Rec.2020 光学曝光合成）、胶片边框（`border` v1：外扩画布 6 组物理样式、40 字形原创解析 SDF 图集与照片确定性指纹）、显示编码（`display_encode` v5）、导出编码（`export_encode` v1 + 自生成 ICC.1:2022）、GPU 实时直方图（`histogram` v1，支持 `image_rect` 裁剪与日期印记排除统计）、胶片流水线（`chain`）、渲染调度（`schedule`）、CIE 数表（`cie`）与密度计响应（`densitometry`） | 仅限宽松许可；严禁依赖界面库、Web 绑定或 `rawler`（`deny-core.toml` 守卫桌面 + iOS + Android + HarmonyOS + `wasm32`） |
 | `crates/komo-photo` | 已有（Web W1 抽离） | 开源桌面端与开源 Web 端共用的纯 Rust 字节流常规编解码与元数据层：JPEG/PNG/8 & 16 位 TIFF 解码、ICC 提取、EXIF/GPS 解析与回写、RAW 内嵌 JPEG 预览秒提（`embedded`）、JPEG 95 与 16 位无损 TIFF 导出打包 | 仅限宽松许可，严禁依赖 GPUI 或 `rawler` |
 | `crates/komo-raw` | 已有（M3 DNG；M5 6 品牌；W1 `open_bytes`；11-29 分带并行） | 开源桌面端与开源 Web 端共用的 RAW 解码层：封装 `rawler 0.8.0`（含 `vendor/rawler-0.8.0` 2 行 wasm32 CR3 补丁），解码 DNG 与 6 品牌主流拜耳 RAW；自研 ITU-T T.81 无损 JPEG（支持重启标记）、DNG 第 5 章线性化与第 7 章全部 14 种 OpcodeList、自研方向 LMMSE + 绿引导残差插值去马赛克（`demosaic`）、流水线内高光恢复（调引擎 `highlights`）、无状态行带并行接口（`develop`）及无内嵌预览 RAW 的照片条小图（`thumbnail`，按块合并不去马赛克） | 只供开源桌面端与开源 Web 端使用（严禁进 `komo-core` 与闭源移动端）；`rawler`（LGPL-2.1）例外记在 `AGENTS.md` 与 `deny.toml` |
 | `crates/komo-desktop` | 已有 | 桌面可执行程序 `Komo`：工业机械仪器风主题与原语（`theme.rs`、`ui/`）、用户设置（`settings.rs`）、品牌与图标资源（`assets.rs`）、暗房编辑器（`editor/`：左胶片工坊、中观片舱、右参数工坊、底照片条、设置弹窗、导出对话框、关于页）、附属文件（`sidecar.rs`）、照片导入封装（`photo/`）、成品分块导出（`export.rs`）、预览与缩略图通道（`preview/`）、7 语本地化（`locales/app.yml`、`locale.rs`）与性能基准（`bench/`） | 工作区许可规则（`deny.toml`，含 3 个 MPL-2.0 与 `rawler` LGPL-2.1 例外） |
@@ -38,7 +38,7 @@ flowchart TB
 | `crates/komo-digitize` | 已有（M3 起） | 开发工具（不进发行版）：读取厂商手册 PDF（含空密码 RC4/AES 解密与 LZW）、自动定标抽线、二层手册自洽校验（`check`）、打包生成第 4 版胶片包（`pack`）与三层整链校验（`chain-check`） | 工作区许可规则 |
 | `data/datasheets/` | 已有（41 目录） | 数字化原始数据：37 份胶片/相纸手册 + 4 片 Kodak WRATTEN 2 滤镜的 `recipe.toml`、`digitized.toml`、CSV 与二层校验 `checks.toml`（手册 PDF 不进仓库） | 数据保留所有权利，不随代码 GPL 授权（D-27） |
 | `data/films/` | 已有（29 款胶片包） | 手写清单 `stocks.toml` + 工具生成的 29 份第 4 版 `<编号>.toml`（不手改），外壳读出文本交给引擎 | 同上（D-27） |
-| `data/validation/` | 已有 | 第三层整链校验结果 `chain.toml`（285 项全过）与 CIE 13.3/224 色样光谱（`cie/`，CC BY-SA 4.0，仅校验不编入产品） | 色样照 D-25 署名 |
+| `data/validation/` | 已有 | 第三层整链校验结果 `chain.toml`（305 项全过）与 CIE 13.3/224 色样光谱（`cie/`，CC BY-SA 4.0，仅校验不编入产品） | 色样照 D-25 署名 |
 | 移动端外壳（iOS / 鸿蒙 / 安卓） | 进行中（独立私有仓） | 独立私有仓库 `komo-mobile`，不进本仓库（D-09、D-38） | — |
 
 ### 胶片数据的数字化工具（`crates/komo-digitize`，数据在 `data/datasheets/`）
@@ -48,7 +48,7 @@ flowchart TB
 - **三层自动化校验（D-10，均纳入 `cargo test`）**：
   1. **叠图比对**：`extract --check` 将读出曲线画回原图生成核对 SVG（不进仓库）；支持 `[[compare]]` 将矢量版数据叠到新版位图逐点比对。
   2. **手册自洽与同系核对（`check` → `data/datasheets/checks.toml`，现 41 份资料 151/151 全过）**：检查单值/单调、中灰 = 三染料 + 最小密度、光谱感光度与特性曲线一致性、同系标称感光度对齐、分层 MTF 40 c/mm 层序、黑白滤镜因数与相纸 ISO R 范围等。
-  3. **整链校验（`chain-check` → `data/validation/chain.toml`，现 285/285 全过）**：用引擎 f64 参考实现验证全部正式组合的灰阶中性与暗房调回能力、CIE 13.3/224 色样色相与彩度、天光重建、卷间饱和色区分度、负片 3 尺度 MTF 一致性、48 μm 圆孔径 15 条带平均颗粒度、跨品牌颗粒锚点、2383 影院 LAD 与底片直扫暗部防偏置。
+  3. **整链校验（`chain-check` → `data/validation/chain.toml`，现 305/305 全过）**：用引擎 f64 参考实现验证全部正式组合的灰阶中性与暗房调回能力、CIE 13.3/224 色样色相与彩度、天光重建、卷间饱和色区分度、负片 3 尺度 MTF 一致性、每卷成片颗粒（48 μm 圆孔径的强弱与影调、三档倍率、缩小一致性，D-56）、跨品牌颗粒锚点、2383 影院 LAD 与底片直扫暗部防偏置。
 
 ---
 
@@ -79,7 +79,7 @@ flowchart TB
   2. **彩色负片 → 底片直扫（`DirectNegScan`）**：`direct-scan-standard`（$\Gamma = 2.20$）/ `direct-scan-soft`（$\Gamma = 1.75$）窄带透射 + 33³ 参考染料基去串色 + 统一标量缩放与确定性黑点补偿 S 曲线，复用印放曝光/CMY、`[tone]` 与 `[curve]`；
   3. **彩色正片（反转片 `DirectScan`）**：跳过 L3/L4，直查 65³ 透射扫描表（透光片基白 = 1）→ 对数域反差/高光/阴影 → Oklab 色彩与色彩深度 → `[curve]` 四通道曲线（原有的温和 SDR 高光肩部 2026-12-05 撤回，D-39 补充）；
   4. **黑白负片 → 可变反差黑白相纸（`Bw`）**：一维印放曝光 → 阴影/高光 → 32768 点号数表相邻号数插值（Grade 00–5，中灰锁 0.18）→ 纸面线性映射 → `RGB` 主曲线，严格逐位 `R = G = B`；
-  5. **成片域双尺度结构颗粒（`film/grain.rs` + `film/grain.wgsl`，D-50，规格第 19.4 节）**：位于 `PrintStage` 末尾、`CompositionStage` 之前的线性 Rec.2020 域；以 `Kodak VISION3 250D (5207)` @ 135 36.0 mm 为统一基准，支持两维离散参数（粗糙度 `Off / Weak / Medium / Strong` × 尺寸 `Small / Medium / Large`，默认 `Weak + Small`）；`lowbias32` 纯整数哈希驱动细微晶粒 + 阴影粗团簇双尺度（小尺度直接相关核 `grain_direct` / 大尺度连续粗网格预平滑三次 B-样条 `grain_bspline`，`16×16` 隔离工作组共享内存），按成片 CIE L* 感知明度光滑分配（高光最细最弱、中间调稳定、阴影更明显更粗糙，纯黑/纯白归零），黑白严格 `R = G = B`，彩色仅在细尺度叠加受控有机色度；`Off` 档零开销旁路，切颗粒 100% 命中负片缓存，分块与 100% 视口逐像素零接缝。
+  5. **成片域双尺度结构颗粒（`film/grain.rs` + `film/grain.wgsl`，D-50、D-56，规格第 19.4 节）**：位于 `PrintStage` 末尾、`CompositionStage` 之前的线性 Rec.2020 域；一个参数 `Off / Weak / Medium / Strong`（底片多放大 1、√2、2 倍，默认 `Weak`）；强弱按 CIE L* 查一张 128 格的影调表 `GrainTone`，它在 CPU 上用 f64 由这一卷的颗粒度和到成片的斜率算出，参考实现和 GPU 用同一张；`PrintStage` 按 `FilmParams` 缓存这张表，拖印放、影调、曲线时重建（单线程中位 0.21 ms），拖负片曝光、平移、分块不重建；`lowbias32` 纯整数哈希驱动细微晶粒 + 阴影粗团簇双尺度（小尺度直接相关核 `grain_direct` / 大尺度连续粗网格预平滑三次 B-样条 `grain_bspline`，`16×16` 隔离工作组共享内存），粗团簇只在阴影占比高，纯黑/纯白归零，黑白严格 `R = G = B`，彩色仅在细尺度叠加受控有机色度；`Off` 档零开销旁路，切颗粒 100% 命中负片缓存，分块与 100% 视口逐像素零接缝。
 
 ### 渲染调度与按图块渲染（`komo_core::schedule`，D-15、D-16、D-40）
 
@@ -112,11 +112,11 @@ flowchart TB
 - **零开销旁路与全链路无缝**：未启用暗角且印记关闭或缺少时间时旁路合成；切换模式命中 `FilmedFrameCache` 跳过胶片流水线；100% 视口与 48 MP 分块导出按整图坐标计算且仅相交图块计算印记；原图对比与裁剪底图隐藏；`GpuHistogram` 自动排除印记包围盒避免污染曝光统计；
 - **移动端交接**：公开 Rust 接口、拍摄时间规则、测试向量与 C ABI 建议集中记录于 [docs/specs/date-stamp-integration.md](specs/date-stamp-integration.md)。
 
-### 编辑状态（`komo_core::edit`，现行格式 `format = 17`）
+### 编辑状态（`komo_core::edit`，现行格式 `format = 18`）
 
-- `EditState` 为纯值结构，分 `[film]`（7 字段：`stock`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`bw_filter`）、`[grain]`（2 字段：`roughness`、`size`，默认 `weak` + `small`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[curve]`（4 通道控制点：`rgb`、`r`、`g`、`b`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）、`[composition]`（5 字段：`crop`、`mirror_x`、`quarter_turns`、`straighten_degrees`、`aspect`）与 `[date_stamp]`（1 字段：`mode`）八节，另有顶层 `vignette`（缺省 `off`）；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
+- `EditState` 为纯值结构，分 `[film]`（7 字段：`stock`、`base_exposure`、`exposure`、`temperature`、`tint`、`halation`、`bw_filter`）、`[grain]`（1 字段：`roughness`，默认 `weak`）、`[print]`（8 字段：`paper`、`bw_paper`、`bw_grade`、`surface`、`exposure`、`cyan`、`magenta`、`yellow`）、`[tone]`（5 字段：`contrast`、`highlights`、`shadows`、`saturation`、`color_depth`）、`[curve]`（4 通道控制点：`rgb`、`r`、`g`、`b`）、`[border]`（4 字段：`style`、`width`、`paper_tone`、`inner_black`）、`[composition]`（5 字段：`crop`、`mirror_x`、`quarter_turns`、`straighten_degrees`、`aspect`）与 `[date_stamp]`（1 字段：`mode`）八节，另有顶层 `vignette`（缺省 `off`）；`validate()` 严检有限性与范围，非法报稳定错误码 `edit.invalid_param`。
 - `History` 提供无限步撤销/重做（UX-03），仅在松手或离散动作（含构图确认、颗粒与日期印记切换）时 `commit`。
-- TOML 读写（`to_toml` / `from_toml`）带 `format = 17` 与 `app = "<版本>"`，支持 v1–v16 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]`；v1–v10 缺省 `base_exposure`；v1–v11 缺省 `[curve]`；v1–v12 缺省 `[composition]` 自动取完整原图；v1–v13 缺省 `[date_stamp]` 自动取 `mode = "off"`；v1–v14 缺省 `vignette` 自动取 `off`；v1–v15 经 `migrate_15_to_16` 静默移除旧 `film.frame` 与 `film.grain`，新 `[grain]` 取默认值 `weak + small`；v1–v16 经 `migrate_16_to_17` 把正好等于旧推荐的相纸换成新推荐，D-54），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；照片级状态（`base_exposure` 与 `composition`）在复制/粘贴风格时自动剥离与保留（`EditState::stripped_for_style_copy` / `apply_style`），而日期印记具体拍摄时间独立于 `EditState` 由照片元数据提供，确保跨照片复制仅传模式不串日期。
+- TOML 读写（`to_toml` / `from_toml`）带 `format = 18` 与 `app = "<版本>"`，支持 v1–v17 自动迁移（v1–v8 经 `migrate_8_to_9` 静默删除旧 `light`/`dir`、旧 `halation × 25`；v1–v9 缺省 `[border]`；v1–v10 缺省 `base_exposure`；v1–v11 缺省 `[curve]`；v1–v12 缺省 `[composition]` 自动取完整原图；v1–v13 缺省 `[date_stamp]` 自动取 `mode = "off"`；v1–v14 缺省 `vignette` 自动取 `off`；v1–v15 经 `migrate_15_to_16` 静默移除旧 `film.frame` 与 `film.grain`，新 `[grain]` 取默认值 `weak`；v1–v16 经 `migrate_16_to_17` 把正好等于旧推荐的相纸换成新推荐，D-54；v1–v17 经 `migrate_17_to_18` 去掉 `[grain] size`、保留档位，D-56），遇更高版本号返回 `FileError::NewerFormat` 严禁覆盖；照片级状态（`base_exposure` 与 `composition`）在复制/粘贴风格时自动剥离与保留（`EditState::stripped_for_style_copy` / `apply_style`），而日期印记具体拍摄时间独立于 `EditState` 由照片元数据提供，确保跨照片复制仅传模式不串日期。
 
 ### 核心环节与能力总览
 
@@ -135,7 +135,7 @@ flowchart TB
 - 光谱网格固定 `380–780 nm` 每 `5 nm` 共 `81` 点，CIE 1931 2° 标准观察者（D-25），Status A/M 取 ANSI IT2.18-1996（D-26）。
 - 环节间统一 `rgba32float`（避免 f16 量化超金样容差），查找表属模型定义一部分（曝光 3×65²、印放 33³、扫描 65³、黑白号数 32768 点，着色器手动插值不用硬件过滤，D-22）；不用 double-float 技巧（兼容 Metal 快速数学，D-04）。
 - CPU 按 f64 建表后转 f32 上传并驻留 `ModelCache`（桌面预览/缩略图/导出共享 `FilmLibrary`；Web 端同样只留在内存，单线程 WASM 冷建最慢一项约 183 ms，在切卷预算 ≤ 250 ms 内，不再持久化到浏览器，D-42 补充五）。
-- 颗粒没有常驻纹理显存：噪声由 `lowbias32` 整数哈希当场算，仅需 208 字节 `GrainParams` uniform；`Grain::off()` 走零开销旁路（不分配 `grain_scratch`），左侧胶片缩略图批次置 `Grain::off()`（约 180 px 的小图上颗粒不到 1 个码值）。
+- 颗粒没有常驻纹理显存：噪声由 `lowbias32` 整数哈希当场算，仅需 704 字节 `GrainParams` uniform（其中影调表 512 字节）；`Grain::off()` 走零开销旁路（不分配 `grain_scratch`），左侧胶片缩略图批次置 `Grain::off()`（约 180 px 的小图上颗粒不到 1 个码值）。
 - 性能硬底线（D-40）：**60 Hz**（整帧 16.67 ms，引擎 ≤ 14 ms，预览链路 PERF-01 p95 ≤ 16 ms）；**120 Hz**（引擎 ≤ 7 ms，链路 ≤ 8 ms）为高端高刷机型加分项。
 
 ---
@@ -228,7 +228,7 @@ flowchart TB
   - 查找表不落盘：切卷时在 Render Worker 里单线程冷建（M1 Pro 最慢一项约 183 ms），胶片工坊缩略图逐张出图、每张之后给主图让路（2026-12-05 删去 OPFS / IndexedDB 查找表缓存，D-42 补充五）；
   - 外观/暗房/导出设置存 `localStorage`，回退 sidecar 存 `IndexedDB`；Chrome/Edge 支持 `showDirectoryPicker({ mode: 'readwrite' })` 像桌面一样直接旁写 `<完整名>.komo`（遵守 D-18），导出优先 `showSaveFilePicker()` 流式落盘（Safari/Firefox 降级 `Blob` 下载）；支持剪贴板拷贝粘贴与 SEO 胶片页 `/?stock=` / `/?paper=` 直达试用。
 - **界面、强 SEO 静态预渲染与隐私合规**：
-  - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 17` 参数面板（含胶片边框节与外扩画布视口同步），7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
+  - 与桌面端 1:1 同步 **工业机械仪器风（Titanium 默认 / Silver）** 设计令牌（`web/src/styles/tokens.css`）与 `EditState format = 18` 参数面板（含胶片边框节与外扩画布视口同步），7 语词条由 `scripts/build-locales.mjs` 合并桌面 `app.yml` + `web/locales/web.yml` 生成；
   - 构建期 SSG（`scripts/prerender.mjs`）由 29 份胶片包（不泄露 81 点原始光谱）生成 **231 个静态 7 语路由**（33 页 × 7 语种：暗房入口、胶片总览、**203 个** `/films/<id>/` 多语详情页、下载页、关于页；简体中文为根路由，其余挂 `/en/`、`/ko/`、`/ru/`、`/de/`、`/es/`、`/ja/` 前缀）与 `sitemap.xml` / `robots.txt`（通过 `VITE_SITE_URL` 注入正式域名，不内置示例样张）；手机/平板访问暗房展示下载引导页，静态内容页全端自适应且零 `.wasm` 下载；
   - 全站自托管零第三方 CDN（`check:no-external` 守卫），配 Cloudflare Pages `_headers` 与 Vercel `vercel.json` 严格 CSP 模板，生产期桌面暗房注册零依赖 `public/sw.js` 支持离线处理本地照片；两个 WASM 及其胶水文件名固定、缓存 7 天，加载地址一律带内容版本号 `?v=`（`web/scripts/wasm-version.mjs`，构建期注入，SW 预缓存清单同步带上），部署后不会出现新代码配旧胶水。
 - **剩余待办（W5）**：`/bench` Web 基准页、跨 OS/浏览器矩阵实测、CI 集成与正式上线域名配置（见 [roadmap.md](roadmap.md) 第 3 节）。

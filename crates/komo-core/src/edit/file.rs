@@ -98,6 +98,9 @@
 //! - 第 17 版（2026-12-22，推荐相纸重定，D-54）：键不变，默认相纸换为 `kodak-portra-endura`，各卷的推荐相纸
 //!   跟着换（`docs/specs/film-data.md` 第 5.13 节）。读第 1–16 版时，型号归一之后，相纸正好等于这卷旧推荐的
 //!   换成新推荐（[`migrate_16_to_17`]），界面上仍是“自动跟随”；其他相纸（含直扫）原样保留。
+//! - 第 18 版（2026-12-23，颗粒只留一个参数，D-56）：`[grain]` 去掉 `size`，只剩 `roughness`；`weak` 改为这款
+//!   胶卷的现实颗粒，`medium` / `strong` 是把底片多放大 √2 / 2 倍（`docs/specs/film-data.md` 第 5.14 节）。
+//!   读第 16、17 版时保留 `roughness`、静默丢掉 `size`（[`migrate_17_to_18`]）；更早的仍取默认 `weak`。
 
 use std::fmt;
 
@@ -106,7 +109,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 17;
+pub const FORMAT_VERSION: u32 = 18;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;
@@ -177,6 +180,9 @@ pub fn from_toml(text: &str) -> Result<Loaded, FileError> {
     if format < 16 {
         migrate_15_to_16(&mut table);
     }
+    if format < 18 {
+        migrate_17_to_18(&mut table);
+    }
 
     let mut state: EditState = table.try_into().map_err(FileError::Params)?;
     for id in [&mut state.film.stock, &mut state.print.paper] {
@@ -245,13 +251,20 @@ fn migrate_8_to_9(table: &mut toml::Table) -> Result<(), FileError> {
 }
 
 /// 第 1–15 版 → 第 16 版（D-50）：静默丢弃已移除的 `[film] frame` 与 `[film] grain`，
-/// 新颗粒节 `[grain]` 缺省自动取 `weak + small`。
+/// 新颗粒节 `[grain]` 缺省自动取默认值。
 fn migrate_15_to_16(table: &mut toml::Table) {
     let Some(toml::Value::Table(film)) = table.get_mut("film") else {
         return;
     };
     film.remove("frame");
     film.remove("grain");
+}
+
+/// 第 16、17 版 → 第 18 版（D-56）：静默丢弃 `[grain] size`，`roughness` 原样保留。
+fn migrate_17_to_18(table: &mut toml::Table) {
+    if let Some(toml::Value::Table(grain)) = table.get_mut("grain") {
+        grain.remove("size");
+    }
 }
 
 /// 第 1–16 版 → 第 17 版（D-54）：相纸等于这卷旧推荐的，换成新推荐。两边的编号是当时的历史值，以后推荐再变

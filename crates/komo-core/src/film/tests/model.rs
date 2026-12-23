@@ -923,7 +923,6 @@ fn direct_neg_scan_properties_and_discretization() {
     let p_grain = FilmParams {
         grain: crate::film::Grain {
             roughness: crate::film::GrainRoughness::Strong,
-            size: crate::film::GrainSize::Large,
         },
         ..FilmParams::pixel_only()
     };

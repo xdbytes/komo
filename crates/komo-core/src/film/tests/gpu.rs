@@ -16,8 +16,7 @@ use crate::film::gpu::{
 use crate::film::reference::{self, FilmParams, Trace};
 use crate::film::spatial;
 use crate::film::{
-    FilmLibrary, FilmModel, Grain, GrainRoughness, GrainSize, NEGATIVE_FORMAT, NegativeStage,
-    PrintStage,
+    FilmLibrary, FilmModel, Grain, GrainRoughness, NEGATIVE_FORMAT, NegativeStage, PrintStage,
 };
 use crate::pipeline::{Gpu, Size};
 use crate::testing::gpu::{self as test_gpu, TestGpu, f32_bytes};
@@ -872,7 +871,6 @@ fn output_matches_reference_in_codes() {
             halation: 37.5,
             grain: Grain {
                 roughness: GrainRoughness::Medium,
-                size: GrainSize::Medium,
             },
             print_exposure: -1.3,
             filters: [30.0, -45.0, 120.0],
@@ -1858,7 +1856,6 @@ fn frame_seed_grain_decorrelates_and_respects_pipeline_cache() {
     let mut st = EditState {
         grain: Grain {
             roughness: GrainRoughness::Strong,
-            size: GrainSize::Medium,
         },
         ..Default::default()
     };

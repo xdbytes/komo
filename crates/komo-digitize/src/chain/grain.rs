@@ -1,221 +1,229 @@
-//! 成片域双尺度结构颗粒校验（D-50，规格第 19.4 节，v2 定稿）与 v4 胶片包颗粒元数据跨品牌锚点检查。
+//! 成片域双尺度结构颗粒的第三层校验（D-50、D-56，规格第 19.4 节）与胶片包颗粒元数据的跨品牌锚点检查。
 //!
-//! 颗粒已由 L2 负片染料域迁至 `PrintStage` 末尾的线性 Rec.2020 成片域（全局统一 `Kodak VISION3 250D`
-//! @ 135 基准）。本模块验证：
-//! - [`post_print_grain`]：18% 中灰基准量级、纯黑/纯白零颗粒、HDR 保护、三区影调分布、双尺度相关系数顺序、
-//!   UX-06 降采样一致性与黑白严格单色；
-//! - [`cross_brand_granularity`]：保留 v4 胶片包 `granularity` 元数据的跨品牌一致性防回归检查。
+//! - [`post_print_grain`]：每款相机胶片印在推荐介质上，量均匀灰块的颗粒强弱（48 μm 圆孔径），和从胶片包的
+//!   底片颗粒度直接推出来的比：暗部、中灰、亮部的强弱，中、强两档的倍率，以及缩小一致性；
+//! - [`cross_brand_granularity`]：胶片包 `granularity` 元数据的跨品牌一致性。
 
 use std::collections::BTreeMap;
 
 use komo_core::film::grain::{
-    self, Grain, GrainConfig, GrainRoughness, GrainSize, apply_grain, luma_to_t, rec2020_luma,
+    GrainConfig, GrainTone, apply_grain, luma_to_t, rec2020_luma, t_to_luma,
+};
+use komo_core::film::reference::{
+    FilmParams, curve_lookup, granularity_lookup, negative_exposure, print_offsets, print_pixel,
 };
 use komo_core::film::spectral::COUNT;
-use komo_core::film::{FilmStock, spectral_density};
+use komo_core::film::{FilmStock, Grain, GrainRoughness, MIDDLE_GRAY, spectral_density};
 use komo_core::pipeline::Size;
 
 use super::{Outcome, Pair, measured};
 use crate::pack::grain::{Dyes, at_visual_density, visual_product};
 
-fn mean_std(values: &[f64]) -> (f64, f64) {
+fn std_dev(values: &[f64]) -> f64 {
     let n = values.len() as f64;
     let mean = values.iter().sum::<f64>() / n;
-    let variance = values.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / n;
-    (mean, variance.sqrt())
+    (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n).sqrt()
 }
 
-fn corr(a: &[f64], b: &[f64]) -> f64 {
-    let (ma, sa) = mean_std(a);
-    let (mb, sb) = mean_std(b);
-    if sa == 0.0 || sb == 0.0 {
-        return 0.0;
-    }
-    let cov = a
-        .iter()
-        .zip(b)
-        .map(|(&x, &y)| (x - ma) * (y - mb))
-        .sum::<f64>()
-        / a.len() as f64;
-    cov / (sa * sb)
+fn lstar(rgb: [f64; 3]) -> f64 {
+    100.0 * luma_to_t(rec2020_luma(rgb))
 }
 
-fn box_downsample_2d(src: &[f64], w: usize, h: usize, factor: usize) -> Vec<f64> {
-    let ow = w / factor;
-    let oh = h / factor;
-    let inv = 1.0 / (factor * factor) as f64;
-    let mut out = vec![0.0; ow * oh];
-    for oy in 0..oh {
-        for ox in 0..ow {
-            let mut sum = 0.0;
-            for dy in 0..factor {
-                for dx in 0..factor {
-                    sum += src[(oy * factor + dy) * w + (ox * factor + dx)];
-                }
-            }
-            out[oy * ow + ox] = sum * inv;
+/// 均匀灰块边长（像素）。
+const PATCH: usize = 384;
+
+/// 明度 `l` 的均匀灰块加颗粒以后的 L*，`um` 是一个像素在底片上的大小（μm）。
+fn grainy_patch(
+    tone: &GrainTone,
+    l: f64,
+    um: f64,
+    side: usize,
+    roughness: GrainRoughness,
+) -> Vec<f64> {
+    let long = (36_000.0 / um).round() as u32;
+    let out = apply_grain(
+        &vec![[t_to_luma(l / 100.0); 3]; side * side],
+        Size::new(long, long * 2 / 3),
+        [0, 0],
+        Size::new(side as u32, side as u32),
+        Grain { roughness },
+        tone,
+        &GrainConfig::default(),
+        0,
+    );
+    out.into_iter().map(lstar).collect()
+}
+
+/// 用 48 μm 圆孔径扫一遍（6 μm 一像素，圆的直径 8 像素），读数的标准差。
+fn aperture_48(patch: &[f64]) -> f64 {
+    let disk: Vec<(usize, f64)> = (0..64)
+        .map(|i| {
+            let (x, y) = ((i % 8) as f64, (i / 8) as f64);
+            let inside = (0..256)
+                .filter(|s| {
+                    let dx = x + (f64::from(s % 16) + 0.5) / 16.0 - 4.0;
+                    let dy = y + (f64::from(s / 16) + 0.5) / 16.0 - 4.0;
+                    dx * dx + dy * dy <= 16.0
+                })
+                .count();
+            (i / 8 * PATCH + i % 8, inside as f64)
+        })
+        .collect();
+    let area: f64 = disk.iter().map(|(_, w)| w).sum();
+    let mut reads = Vec::new();
+    for y in (0..=PATCH - 8).step_by(4) {
+        for x in (0..=PATCH - 8).step_by(4) {
+            let sum: f64 = disk.iter().map(|(d, w)| w * patch[y * PATCH + x + d]).sum();
+            reads.push(sum / area);
         }
     }
-    out
+    std_dev(&reads)
 }
 
-/// D-50 成片域双尺度结构颗粒第三层校验（全局统一模型）。
-pub fn post_print_grain() -> Outcome {
-    let cfg = GrainConfig::default();
-    let full_size = Size::new(8256, 5504);
-    let tile = Size::new(512, 64);
-    let grain = Grain::default(); // Weak + Small
+/// 每个 `factor`×`factor` 的方块取平均。
+fn box_downsample(src: &[f64], side: usize, factor: usize) -> Vec<f64> {
+    let out = side / factor;
+    (0..out * out)
+        .map(|i| {
+            let (x, y) = (i % out * factor, i / out * factor);
+            (0..factor * factor)
+                .map(|d| src[(y + d / factor) * side + x + d % factor])
+                .sum::<f64>()
+                / (factor * factor) as f64
+        })
+        .collect()
+}
 
-    let patch = |lstar: f64| -> (f64, f64, f64) {
-        let y = grain::t_to_luma(lstar / 100.0);
-        let src = vec![[y; 3]; tile.pixels() as usize];
-        let out = apply_grain(&src, full_size, [100, 100], tile, grain, false, &cfg, 0);
-        let l: Vec<f64> = out
-            .iter()
-            .map(|&p| luma_to_t(rec2020_luma(p)) * 100.0)
-            .collect();
-        let (mean, std) = mean_std(&l);
-        let w = tile.width as usize;
-        let h = tile.height as usize;
-        let mut a = Vec::with_capacity((w - 1) * h);
-        let mut b = Vec::with_capacity((w - 1) * h);
-        for row in 0..h {
-            for col in 0..w - 1 {
-                a.push(l[row * w + col]);
-                b.push(l[row * w + col + 1]);
-            }
+/// 规格第 19.4 节：一款相机胶片印在推荐介质上，成片颗粒的强弱、影调和缩小一致性（默认参数）。
+///
+/// 期望值不用引擎的斜率公式：底片三层染料量各自做正态起伏，逐点印出来，取 L* 的标准差（每层 5 点
+/// 高斯-埃尔米特求积）。起伏取 48 μm 颗粒度的 3 倍再除回来：颗粒是逐像素加的，45 MP 一个像素的起伏约是
+/// 48 μm 孔径的 3 倍，要看这个幅度里曲线的平均斜率。
+pub fn post_print_grain(pair: &Pair) -> Outcome {
+    /// 暗部、中灰、亮部的强弱和期望值的相对差。
+    const MAX_STRENGTH: f64 = 0.08;
+    /// 中、强两档的倍率（放大 √2、2 倍，48 μm 孔径里的颗粒变少）。
+    const ENLARGED: [(GrainRoughness, f64); 2] = [
+        (GrainRoughness::Medium, 1.33),
+        (GrainRoughness::Strong, 1.71),
+    ];
+    const MAX_ENLARGED: f64 = 0.05;
+    const MAX_UX06: f64 = 0.04;
+    /// 45 MP 一个像素的起伏是 48 μm 孔径的几倍。
+    const PIXEL_SWING: f64 = 3.0;
+    /// 黑白整体乘 0.7（D-56）。
+    const MONO_GAIN: f64 = 0.7;
+    /// 5 点高斯-埃尔米特求积：标准正态的节点和权重。
+    const HERMITE: [(f64, f64); 5] = [
+        (-2.856_970_013_872_806, 0.011_257_411_327_720_7),
+        (-1.355_626_179_974_266, 0.222_075_922_005_612_6),
+        (0.0, 0.533_333_333_333_333_3),
+        (1.355_626_179_974_266, 0.222_075_922_005_612_6),
+        (2.856_970_013_872_806, 0.011_257_411_327_720_7),
+    ];
+
+    let model = &pair.model;
+    let params = FilmParams::default();
+    let offsets = print_offsets(model, &params);
+    let printed = |c: [f64; 3]| lstar(print_pixel(model, offsets, c));
+    let dyes_at = |ev: f64| {
+        curve_lookup(
+            &model.negative_curve,
+            negative_exposure(model, ev, [MIDDLE_GRAY; 3]),
+        )
+    };
+    let expected = |c: [f64; 3]| {
+        let sigma = granularity_lookup(&model.granularity, c);
+        let (mut mean, mut square) = (0.0, 0.0);
+        for i in 0..125 {
+            // 黑白只有一层银，三个通道一起动。
+            let pick = if model.mono {
+                [i % 5; 3]
+            } else {
+                [i % 5, i / 5 % 5, i / 25]
+            };
+            let weight = if model.mono {
+                HERMITE[pick[0]].1 / 25.0
+            } else {
+                pick.iter().map(|&k| HERMITE[k].1).product()
+            };
+            let l = printed(std::array::from_fn(|k| {
+                (c[k] + PIXEL_SWING * sigma[k] * HERMITE[pick[k]].0).max(0.0)
+            }));
+            mean += weight * l;
+            square += weight * l * l;
         }
-        (mean, std, corr(&a, &b))
+        let gain = if model.mono { MONO_GAIN } else { 1.0 };
+        gain / PIXEL_SWING * (square - mean * mean).max(0.0).sqrt()
     };
 
-    let (_, s_blk, _) = patch(0.0);
-    let (_, s_sh, r1_sh) = patch(20.0);
-    let (_, s_mid, r1_mid) = patch(50.0);
-    let (_, s_hi, r1_hi) = patch(85.0);
-    let (_, s_wht, _) = patch(100.0);
-
-    // 18% 中灰（L* ≈ 49.5）基准量级：对照阶段 0 定稿（45 MP Weak + Small 约 1.4–1.6 L*）
-    let (mid_y_mean, mid_y_std, _) = patch(luma_to_t(0.18) * 100.0);
-    let mid_expected_shift = (mid_y_mean - luma_to_t(0.18) * 100.0).abs();
-
-    // HDR > 1.0 原样保留
-    let hdr = vec![[1.4, 1.2, 1.1]; 16];
-    let hdr_out = apply_grain(
-        &hdr,
-        full_size,
-        [0, 0],
-        Size::new(4, 4),
-        grain,
-        false,
-        &cfg,
-        0,
-    );
-    let hdr_exact = hdr_out == hdr;
-
-    // 黑白严格单色
-    let mono_src = vec![[0.18; 3]; 64 * 32];
-    let mono_out = apply_grain(
-        &mono_src,
-        full_size,
-        [0, 0],
-        Size::new(64, 32),
-        Grain {
-            roughness: GrainRoughness::Strong,
-            size: GrainSize::Large,
-        },
-        true,
-        &cfg,
-        0,
-    );
-    let mono_exact = mono_out.iter().all(|p| p[0] == p[1] && p[1] == p[2]);
-
-    // UX-06 降采样一致性（Small / Medium / Large × factor 2 / 4）
-    let mut worst_ux06_rel = 0.0f64;
-    for grain_size in GrainSize::ALL {
-        let g = Grain {
-            roughness: GrainRoughness::Medium,
-            size: grain_size,
-        };
-        for full_w in [8192u32, 4032u32] {
-            for factor in [2usize, 4usize] {
-                let f_tile = Size::new(512, 128);
-                let f_size = Size::new(full_w, full_w * 2 / 3);
-                let s_tile = Size::new(f_tile.width / factor as u32, f_tile.height / factor as u32);
-                let s_size = Size::new(full_w / factor as u32, f_size.height / factor as u32);
-
-                let f_out = apply_grain(
-                    &vec![[0.18; 3]; f_tile.pixels() as usize],
-                    f_size,
-                    [0, 0],
-                    f_tile,
-                    g,
-                    false,
-                    &cfg,
-                    0,
-                );
-                let f_l: Vec<f64> = f_out
-                    .iter()
-                    .map(|&p| luma_to_t(rec2020_luma(p)) * 100.0)
-                    .collect();
-                let down =
-                    box_downsample_2d(&f_l, f_tile.width as usize, f_tile.height as usize, factor);
-                let s_out = apply_grain(
-                    &vec![[0.18; 3]; s_tile.pixels() as usize],
-                    s_size,
-                    [0, 0],
-                    s_tile,
-                    g,
-                    false,
-                    &cfg,
-                    0,
-                );
-                let s_l: Vec<f64> = s_out
-                    .iter()
-                    .map(|&p| luma_to_t(rec2020_luma(p)) * 100.0)
-                    .collect();
-                let (_, sd) = mean_std(&down);
-                let (_, ss) = mean_std(&s_l);
-                worst_ux06_rel = worst_ux06_rel.max((sd / ss - 1.0).abs());
+    let tone = GrainTone::build(model, &params, &GrainConfig::default());
+    let strength = |l: f64, roughness| aperture_48(&grainy_patch(&tone, l, 6.0, PATCH, roughness));
+    let mut values: Vec<(String, f64)> = Vec::new();
+    let mut worst_strength = 0.0f64;
+    let mut middle = 0.0;
+    for (name, l) in [
+        ("shadow_20", 20.0),
+        ("middle_gray", 49.5),
+        ("high_80", 80.0),
+    ] {
+        // 灰阶单调，二分找到印成这个明度的曝光。
+        let (mut lo, mut hi) = (-10.0, 8.0);
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            if printed(dyes_at(mid)) < l {
+                lo = mid
+            } else {
+                hi = mid
             }
         }
+        let (got, want) = (strength(l, GrainRoughness::Weak), expected(dyes_at(lo)));
+        if name == "middle_gray" {
+            middle = got;
+        }
+        worst_strength = worst_strength.max((got / want - 1.0).abs());
+        values.push((format!("{name}_std_lstar"), got));
+        values.push((format!("{name}_expected"), want));
     }
+    let mut worst_enlarged = 0.0f64;
+    for (roughness, want) in ENLARGED {
+        let ratio = strength(49.5, roughness) / middle;
+        worst_enlarged = worst_enlarged.max((ratio / want - 1.0).abs());
+        values.push((format!("{}_over_weak", roughness.id()), ratio));
+    }
+    // UX-06：45 MP 的颗粒缩小 2、4 倍，和直接在小尺寸渲染的比。
+    let mut worst_ux06 = 0.0f64;
+    let full = grainy_patch(&tone, 49.5, 36_000.0 / 8192.0, 512, GrainRoughness::Weak);
+    for factor in [2, 4] {
+        let small = grainy_patch(
+            &tone,
+            49.5,
+            36_000.0 / 8192.0 * factor as f64,
+            512 / factor,
+            GrainRoughness::Weak,
+        );
+        let ratio = std_dev(&box_downsample(&full, 512, factor)) / std_dev(&small);
+        worst_ux06 = worst_ux06.max((ratio - 1.0).abs());
+    }
+    values.push(("strength_max_rel_diff".into(), worst_strength));
+    values.push(("ux06_max_rel_diff".into(), worst_ux06));
 
-    let passed = s_blk == 0.0
-        && s_wht == 0.0
-        && hdr_exact
-        && mono_exact
-        && (1.1..=1.9).contains(&mid_y_std)
-        && mid_expected_shift <= 0.1
-        && s_sh > s_mid
-        && s_mid > s_hi * 2.0
-        && r1_sh > r1_mid
-        && r1_mid > r1_hi
-        && worst_ux06_rel <= 0.04;
-
+    let refs: Vec<(&str, f64)> = values.iter().map(|(k, v)| (k.as_str(), *v)).collect();
     Outcome {
         check: "post_print_grain",
-        subject: "global-v2".into(),
-        title: "成片域双尺度结构颗粒：45 MP Weak+Small 基准、三区影调分布、双尺度相关系数与 UX-06 缩放一致性（D-50，规格第 19.4 节）".into(),
-        passed,
-        limit: "纯黑/纯白 σ=0、HDR 原样、黑白 R=G=B、18% 中灰 σ_L*∈[1.1,1.9]、阴影>中灰>2×高光、r1 阴影>中灰>高光、UX-06 相对差 ≤ 4%".into(),
-        measured: measured(&[
-            ("black_std_lstar", s_blk),
-            ("white_std_lstar", s_wht),
-            ("shadow_20_std_lstar", s_sh),
-            ("mid_50_std_lstar", s_mid),
-            ("high_85_std_lstar", s_hi),
-            ("mid_18pct_std_lstar", mid_y_std),
-            ("mid_18pct_mean_shift", mid_expected_shift),
-            ("r1_shadow_20", r1_sh),
-            ("r1_mid_50", r1_mid),
-            ("r1_high_85", r1_hi),
-            ("ux06_max_rel_diff", worst_ux06_rel),
-            ("hdr_exact", if hdr_exact { 1.0 } else { 0.0 }),
-            ("mono_exact", if mono_exact { 1.0 } else { 0.0 }),
-        ]),
-        notes: vec![
-            "D-50 起颗粒迁至 PrintStage 末尾线性 Rec.2020 成片域并全局统一（不再按胶片型号区分颗粒强弱与尺寸）。".into(),
-        ],
+        subject: pair.subject(),
+        title: "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）".into(),
+        passed: worst_strength <= MAX_STRENGTH
+            && worst_enlarged <= MAX_ENLARGED
+            && worst_ux06 <= MAX_UX06,
+        limit: format!(
+            "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ {:.0}%，中、强 = 弱的 1.33、1.71 倍 ±{:.0}%，UX-06 相对差 ≤ {:.0}%",
+            100.0 * MAX_STRENGTH,
+            100.0 * MAX_ENLARGED,
+            100.0 * MAX_UX06
+        ),
+        measured: measured(&refs),
+        notes: Vec::new(),
     }
 }
 
@@ -235,8 +243,6 @@ fn dyes(stock: &FilmStock) -> Dyes {
 /// 规格第 25.3 节（Phase 3 / D-35 补充，方案 3B）：全库 16 款彩色负片 v4 胶片包在净视觉密度 1.0 处的
 /// 等效 48 μm 视觉 RMS（×1000）跨品牌一致性检查（保留元数据防回归）。
 pub fn cross_brand_granularity(pairs: &[Pair]) -> Outcome {
-    use komo_core::film::reference::granularity_lookup;
-
     let vis_w = visual_product();
     let mut seen = BTreeMap::<String, f64>::new();
     for pair in pairs {
@@ -301,7 +307,7 @@ pub fn cross_brand_granularity(pairs: &[Pair]) -> Outcome {
         limit: "同速跨品牌比值 ∈ [0.65, 1.45] 且各系列随标称感光度单调递增".into(),
         measured: measured(&refs),
         notes: vec![
-            "维持 v4 胶片包 template_pgi = 34.0 元数据锚点防回归（实际渲染自 D-50 起已改为成片域统一双尺度结构颗粒）。".into(),
+            "胶片包 template_pgi = 34.0 的元数据锚点防回归；D-56 起成片颗粒的强弱由这份颗粒度算出。".into(),
         ],
     }
 }

@@ -1,14 +1,18 @@
-//! 成片域双尺度结构颗粒（D-50，规格 `docs/specs/film-model.md` 第 19.4 节，N 标定）。
+//! 成片域双尺度结构颗粒（D-50、D-56，规格 `docs/specs/film-model.md` 第 19.4 节）。
 //!
-//! - 作用在 `PrintStage` 末尾（`[tone]`/`[curve]` 之后、`CompositionStage` 之前）的线性 Rec.2020 成片；
-//! - 物理基准锚点：`Kodak VISION3 250D (5207)` @ 固定 135 全画幅 `36.0 mm`；
-//! - 两维离散参数：粗糙度（`Off / Weak / Medium / Strong`，默认 `Weak`）× 尺寸（`Small / Medium / Large`，默认 `Small`）；
+//! - 作用在 `PrintStage` 末尾（`[tone]`/`[curve]` 之后、`CompositionStage` 之前）的线性 Rec.2020 成片，
+//!   固定 135 全画幅 `36.0 mm`；
+//! - 只有一个参数：把底片多放大几倍（`Off / Weak / Medium / Strong`，默认 `Weak` = 这款胶卷的现实颗粒）；
+//! - 强弱和影调由底片算：各卷手册的颗粒度 × 从底片到成片的斜率，沿中灰轴摊成一张表（[`GrainTone`]），
+//!   参考实现和 GPU 用同一张；
 //! - 双尺度（细微晶粒 + 粗团簇 Clumping）按成片 CIE L* 感知明度 t ∈ [0, 1] 自动分配；
-//! - 黑白胶片（`mono = true`）严格逐位 `R = G = B`；彩色胶片仅在细尺度叠加克制有机色度，阴影收敛并保护高饱和单通道；
+//! - 黑白胶片严格逐位 `R = G = B`；彩色胶片仅在细尺度叠加克制有机色度，阴影收敛并保护高饱和单通道；
 //! - 零常驻显存、纯整数 `lowbias32` 哈希、整图全局坐标（分块与 100% 视口逐像素零接缝）。
 
 use serde::{Deserialize, Serialize};
 
+use super::model::{FilmModel, MIDDLE_GRAY};
+use super::reference::{self, FilmParams, PrintAdjust};
 use super::spatial::{self, GRAIN_SUM_MEAN, GRAIN_SUM_VARIANCE, GrainKernel};
 use crate::display_encode::reference::lowbias32;
 use crate::pipeline::Size;
@@ -28,13 +32,24 @@ pub const COARSE_BSPLINE_2D_RMS: f64 = 0.300_943_4;
 /// `q_c > 6.5` 时切至平滑三次 B 样条粗网格（`grain_bspline` 管线）。
 pub const COARSE_DIRECT_LIMIT_Q: f64 = 6.5;
 
-/// `grain_direct` 管线下细核/粗核最大半宽。q_f ≤ 6.5 × 13 / 19.5，
+/// `grain_direct` 管线下细核/粗核最大半宽。q_f ≤ 6.5 × 16.25 / 24.375，
 /// 对应细核半宽最大为 4。工作组数组每边须容纳 16 + 2R 个采样点。
 pub const DIRECT_FINE_MAX_RADIUS: usize = 4;
 pub const DIRECT_COARSE_MAX_RADIUS: usize = 5;
 
-/// `GrainParams` GPU uniform 字节数：4 个 vec4 + 9 个权重 vec4 = 208 字节。
-pub const GRAIN_PARAMS_SIZE: u64 = 13 * 16;
+/// 影调表的格子数：`t = j / 127`（规格第 19.4 节）。
+pub const GRAIN_TONE_NODES: usize = 128;
+/// 沿中灰轴的取样点数：每 0.1 档一点。
+pub(super) const GRAY_AXIS_SAMPLES: usize = 181;
+/// 中灰轴的范围：胶片实际受到的曝光，相对 18% 灰的档数。
+const GRAY_AXIS_STOPS: [f64; 2] = [-10.0, 8.0];
+/// 从底片到成片的斜率取染料量 ±4σ 这一段的平均。
+const SLOPE_SPAN: f64 = 4.0;
+/// 黑白的强度系数：彩色的彩噪按审片压过，黑白没有彩噪可压，按人眼模型折算后同比例减轻（D-56）。
+const MONO_GAIN: f64 = 0.7;
+
+/// `GrainParams` GPU uniform 字节数：3 个 vec4 + 9 个权重 vec4 + 影调表 32 个 vec4 = 704 字节。
+pub const GRAIN_PARAMS_SIZE: u64 = (3 + 9 + GRAIN_TONE_NODES as u64 / 4) * 16;
 
 /// 颗粒哈希常数（与 `grain.wgsl` 逐位一致）。
 pub const GRAIN_ROW_SALT: u32 = 0x632b_e5ab;
@@ -43,7 +58,7 @@ pub const GRAIN_LAYER_MUL: u32 = 0x85eb_ca6b;
 pub const GRAIN_FRAME_MUL: u32 = 0xc2b2_ae35;
 pub const GRAIN_FRAME_SALT: u32 = 0x27d4_eb2d;
 
-/// 粗糙度档位（`[grain] roughness`，默认 [`Self::Weak`]）。
+/// 颗粒档位（`[grain] roughness`，默认 [`Self::Weak`]）：把底片多放大几倍。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GrainRoughness {
@@ -70,60 +85,28 @@ impl GrainRoughness {
         !matches!(self, Self::Off)
     }
 
-    pub const fn index(self) -> usize {
+    /// 底片的放大倍数 m：颗粒大小直接乘 m，48 μm 强度跟着涨（中灰 1 / 1.33 / 1.71 倍）。`Off` 不出颗粒。
+    pub const fn enlargement(self) -> f64 {
         match self {
-            Self::Off => 0,
-            Self::Weak => 1,
-            Self::Medium => 2,
-            Self::Strong => 3,
+            Self::Off | Self::Weak => 1.0,
+            Self::Medium => std::f64::consts::SQRT_2,
+            Self::Strong => 2.0,
         }
     }
 }
 
-/// 颗粒尺寸档位（`[grain] size`，默认 [`Self::Small`]）。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GrainSize {
-    #[default]
-    Small,
-    Medium,
-    Large,
-}
-
-impl GrainSize {
-    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
-
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::Small => "small",
-            Self::Medium => "medium",
-            Self::Large => "large",
-        }
-    }
-
-    pub const fn index(self) -> usize {
-        match self {
-            Self::Small => 0,
-            Self::Medium => 1,
-            Self::Large => 2,
-        }
-    }
-}
-
-/// `[grain]`：成片域双尺度结构颗粒参数（格式第 16 版，默认 `Weak + Small`）。
+/// `[grain]`：成片域双尺度结构颗粒参数（格式第 18 版，默认 `Weak`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Grain {
     pub roughness: GrainRoughness,
-    pub size: GrainSize,
 }
 
 impl Grain {
-    /// 关闭颗粒且保持默认尺寸（供缩略图与逐像素隔离测试使用）。
+    /// 关闭颗粒（供缩略图与逐像素隔离测试使用）。
     pub const fn off() -> Self {
         Self {
             roughness: GrainRoughness::Off,
-            size: GrainSize::Small,
         }
     }
 
@@ -132,28 +115,13 @@ impl Grain {
     }
 }
 
-/// 成片域颗粒 N 标定（基准：`Kodak VISION3 250D (5207)` @ 135 `36.0 mm`）。
+/// 双尺度噪声场与彩噪的标定常数（所有胶卷相同，规格第 19.4 节）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrainConfig {
-    /// 「弱 + 小」在 18% 中灰、48 μm 孔径上的感知明度 (t = L*/100) 标准差基准。
-    pub ref_sigma_48: f64,
-    /// 粗糙度档位倍率 [Off, Weak, Medium, Strong]。
-    pub roughness_scales: [f64; 4],
-    /// 尺寸档位等效光学放大倍率 [Small, Medium, Large]。
-    pub size_scales: [f64; 3],
-    /// 基准细尺度微云直径（μm，尚未乘尺寸倍率）。
+    /// 弱档的细尺度微云直径（μm）。
     pub fine_diameter_um: f64,
-    /// 基准粗尺度团簇直径（μm，尚未乘尺寸倍率）。
+    /// 弱档的粗尺度团簇直径（μm）。
     pub coarse_diameter_um: f64,
-    /// 纯黑保护过渡上沿 t_blk（L*/100）。
-    pub black_guard_t: f64,
-    /// 高光渐隐幂次 (1 - t^p)^q。
-    pub hi_power_p: f64,
-    pub hi_power_q: f64,
-    /// 阴影增强高斯：1 + beta * exp(-((t - center)/width)^2)。
-    pub shadow_boost: f64,
-    pub shadow_center: f64,
-    pub shadow_width: f64,
     /// 粗团簇在阴影区的最大能量占比 α_max，从 t_a 到 t_b 光滑衰减到 0。
     pub coarse_max_weight: f64,
     pub coarse_fade_lo: f64,
@@ -166,17 +134,8 @@ pub struct GrainConfig {
 impl Default for GrainConfig {
     fn default() -> Self {
         Self {
-            ref_sigma_48: 0.0029,
-            roughness_scales: [0.0, 1.00, 1.20, 1.44],
-            size_scales: [1.25, 2.20, 2.75],
-            fine_diameter_um: 13.0,
-            coarse_diameter_um: 19.5,
-            black_guard_t: 0.07,
-            hi_power_p: 3.8,
-            hi_power_q: 2.0,
-            shadow_boost: 0.32,
-            shadow_center: 0.20,
-            shadow_width: 0.14,
+            fine_diameter_um: 16.25,
+            coarse_diameter_um: 24.375,
             coarse_max_weight: 0.56,
             coarse_fade_lo: 0.14,
             coarse_fade_hi: 0.78,
@@ -187,57 +146,26 @@ impl Default for GrainConfig {
 }
 
 impl GrainConfig {
-    pub const fn roughness_scale(&self, r: GrainRoughness) -> f64 {
-        self.roughness_scales[r.index()]
-    }
-
-    pub const fn size_scale(&self, s: GrainSize) -> f64 {
-        self.size_scales[s.index()]
-    }
-
-    fn raw_envelope(&self, t: f64) -> f64 {
-        let t = t.clamp(0.0, 1.0);
-        let w_blk = smoothstep(0.0, self.black_guard_t, t);
-        let w_hi = (1.0 - t.powf(self.hi_power_p))
-            .max(0.0)
-            .powf(self.hi_power_q);
-        let ds = (t - self.shadow_center) / self.shadow_width;
-        let w_sh = 1.0 + self.shadow_boost * (-ds * ds).exp();
-        w_blk * w_hi * w_sh
-    }
-
-    /// 归一化常数：令 `18%` 中灰（`t = luma_to_t(0.18) ≈ 0.49496`）处包络精确为 `1.0`。
-    pub fn envelope_norm(&self) -> f64 {
-        self.raw_envelope(luma_to_t(0.18))
-    }
-
-    /// 归一化三区影调包络 A(t)。
-    pub fn tonal_envelope(&self, t: f64) -> f64 {
-        self.raw_envelope(t) / self.envelope_norm()
-    }
-
     /// 粗团簇能量占比 α_c(t) ∈ [0, coarse_max_weight]。
     pub fn coarse_energy_weight(&self, t: f64) -> f64 {
         self.coarse_max_weight * (1.0 - smoothstep(self.coarse_fade_lo, self.coarse_fade_hi, t))
     }
 
-    /// 粗尺度物理单点对比度均衡常数（与渲染像素尺度 p 无关，严格守恒 UX-06 缩放一致性）。
+    /// 粗尺度物理单点对比度均衡常数 b（与渲染像素尺度 p 和档位无关，严格守恒 UX-06 缩放一致性）。
     pub fn coarse_point_balance(&self) -> f64 {
         let vf = spatial::grain_aperture_variance(APERTURE_UM, self.fine_diameter_um);
         let vc = spatial::grain_aperture_variance(APERTURE_UM, self.coarse_diameter_um);
         (self.coarse_diameter_um / self.fine_diameter_um) * (vc / vf).sqrt()
     }
 
-    /// 彩色色度耦合振幅比例 ρ_c(t, s_rough)。
-    pub fn chroma_ratio(&self, t: f64, s_rough: f64) -> f64 {
-        let u = smoothstep(0.14, 0.48, t);
-        let base = self.chroma_shadow + (self.chroma_mid - self.chroma_shadow) * u;
-        base / (1.0 + 0.28 * (s_rough - 1.0).max(0.0))
+    /// 彩色色度耦合振幅比例 ρ_c(t)。
+    pub fn chroma_ratio(&self, t: f64) -> f64 {
+        self.chroma_shadow + (self.chroma_mid - self.chroma_shadow) * smoothstep(0.14, 0.48, t)
     }
 
-    /// 给定整图尺寸与颗粒尺寸档位，返回有效像素尺度 `p_eff`（μm/px）。
-    pub fn effective_pixel_um(&self, full_size: Size, grain_size: GrainSize) -> f64 {
-        spatial::pixel_um(full_size) / self.size_scale(grain_size)
+    /// 给定整图尺寸与颗粒档位，返回有效像素尺度 `p_eff = p / m`（μm/px）。
+    pub fn effective_pixel_um(&self, full_size: Size, roughness: GrainRoughness) -> f64 {
+        spatial::pixel_um(full_size) / roughness.enlargement()
     }
 
     /// 粗网格平滑三次 B 样条的格距 `pitch`（px）与归一化增益 `gain`。
@@ -251,6 +179,128 @@ impl GrainConfig {
         let target_pixel_gain = c0 / v48.sqrt();
         let gain = target_pixel_gain / COARSE_BSPLINE_2D_RMS;
         (pitch, gain)
+    }
+}
+
+/// 颗粒的影调表（规格第 19.4 节）：成片感知明度 `t` 处的亮度调制幅度 σ，由胶片、介质和印放参数算出。
+/// 和档位、位置、负片曝光都无关：弱、中、强和所有分块共用一张。
+#[derive(Clone, Debug, PartialEq)]
+pub struct GrainTone {
+    /// 黑白胶片：只调亮度，逐位 `R = G = B`。
+    pub mono: bool,
+    /// `t = j / 127` 处的 σ，已除掉两层合成的增益，48 μm 孔径量到的强度正好是 [`gray_axis`] 的 S
+    /// （黑白再乘 0.7）。
+    pub sigma: [f64; GRAIN_TONE_NODES],
+}
+
+impl GrainTone {
+    pub fn build(model: &FilmModel, params: &FilmParams, cfg: &GrainConfig) -> Self {
+        let axis = gray_axis(model, params, GRAY_AXIS_SAMPLES);
+        let mut sigma = [0.0; GRAIN_TONE_NODES];
+        spread_over_tone(&axis, &mut sigma);
+        let gain = if model.mono { MONO_GAIN } else { 1.0 };
+        let balance = cfg.coarse_point_balance();
+        for (j, s) in sigma.iter_mut().enumerate() {
+            let alpha = cfg.coarse_energy_weight(j as f64 / (GRAIN_TONE_NODES - 1) as f64);
+            *s *= gain / (1.0 - alpha + alpha * balance * balance).sqrt();
+        }
+        // 成片的纯白没有颗粒：最后一格是 0，和“亮度到 1 就原样保留”连续地接上，单精度把 1 算成
+        // 0.9999999 也不会多出颗粒。
+        sigma[GRAIN_TONE_NODES - 1] = 0.0;
+        Self {
+            mono: model.mono,
+            sigma,
+        }
+    }
+
+    /// 影调表读哪些参数：负片曝光、光晕和档位换成固定值，它们变了不用重建（规格第 19.4 节）。
+    pub(super) fn inputs(params: &FilmParams) -> FilmParams {
+        FilmParams {
+            exposure: 0.0,
+            halation: 0.0,
+            grain: Grain::off(),
+            ..params.clone()
+        }
+    }
+
+    /// `t ∈ [0, 1]` 处的 σ（相邻两格线性插值）。
+    pub fn sigma_at(&self, t: f64) -> f64 {
+        let u = t.clamp(0.0, 1.0) * (GRAIN_TONE_NODES - 1) as f64;
+        let i = (u as usize).min(GRAIN_TONE_NODES - 2);
+        self.sigma[i] + (u - i as f64) * (self.sigma[i + 1] - self.sigma[i])
+    }
+}
+
+/// 沿中灰轴取 `samples` 点，每点是成片明度 `t` 和 48 μm 孔径的成片颗粒度 `S`（`t` 的单位）：
+/// `G_k = [T(c + h_k e_k) − T(c − h_k e_k)] / (2 h_k)`，`h_k = 4 σ_k`，`S = √Σ (G_k σ_k)²`。
+/// 往下减到 0 截住，分母用实际的差。取样点是胶片实际受到的曝光，所以结果和负片曝光无关。
+pub(super) fn gray_axis(model: &FilmModel, params: &FilmParams, samples: usize) -> Vec<[f64; 2]> {
+    let white_balance = reference::white_balance(model, params);
+    let gray = reference::apply_white_balance(white_balance.as_ref(), [MIDDLE_GRAY; 3]);
+    let offsets = reference::print_offsets(model, params);
+    let adjust = PrintAdjust::from_params(model, params);
+    let tone = |c: [f64; 3]| {
+        luma_to_t(rec2020_luma(reference::print_pixel_adjusted(
+            model, offsets, &adjust, c,
+        )))
+    };
+    // 黑白三层是同一层银，印放只看第 0 层：动它就是三层一起动，算一次。
+    let layers = if model.mono { 1 } else { 3 };
+    let [first, last] = GRAY_AXIS_STOPS;
+    (0..samples)
+        .map(|i| {
+            let stops = first + (last - first) * i as f64 / (samples - 1) as f64;
+            let log_h = reference::negative_exposure_filtered(model, stops, params.bw_filter, gray);
+            let c = reference::curve_lookup(&model.negative_curve, log_h);
+            let sigma = reference::granularity_lookup(&model.granularity, c);
+            let mut variance = 0.0;
+            for k in 0..layers {
+                let h = SLOPE_SPAN * sigma[k];
+                if h <= 0.0 {
+                    continue;
+                }
+                let (mut hi, mut lo) = (c, c);
+                hi[k] += h;
+                lo[k] = (lo[k] - h).max(0.0);
+                let slope = (tone(hi) - tone(lo)) / (hi[k] - lo[k]);
+                variance += (slope * sigma[k]).powi(2);
+            }
+            [tone(c), variance.sqrt()]
+        })
+        .collect()
+}
+
+/// 把中灰轴上的 `(t, S)` 摊到等间隔的 `t` 格子上：相邻两点连线，经过的格子各记一次、取平均（色调曲线
+/// 先升后降时一个明度对应几处曝光）；没经过的格子取最近的有值格。
+pub(super) fn spread_over_tone(axis: &[[f64; 2]], nodes: &mut [f64]) {
+    let last = (nodes.len() - 1) as f64;
+    let mut hits = vec![0u32; nodes.len()];
+    nodes.fill(0.0);
+    for pair in axis.windows(2) {
+        let (lo, hi) = if pair[0][0] <= pair[1][0] {
+            (pair[0], pair[1])
+        } else {
+            (pair[1], pair[0])
+        };
+        for j in (lo[0] * last).ceil() as usize..nodes.len() {
+            let t = j as f64 / last;
+            if t >= hi[0] {
+                break;
+            }
+            nodes[j] += lo[1] + (t - lo[0]) / (hi[0] - lo[0]) * (hi[1] - lo[1]);
+            hits[j] += 1;
+        }
+    }
+    let filled: Vec<usize> = (0..nodes.len()).filter(|&j| hits[j] > 0).collect();
+    for &j in &filled {
+        nodes[j] /= f64::from(hits[j]);
+    }
+    for j in 0..nodes.len() {
+        if hits[j] == 0
+            && let Some(&near) = filled.iter().min_by_key(|&&i| i.abs_diff(j))
+        {
+            nodes[j] = nodes[near];
+        }
     }
 }
 
@@ -544,11 +594,11 @@ pub fn dual_scale_fields(
     full_size: Size,
     origin: [u32; 2],
     size: Size,
-    grain_size: GrainSize,
+    roughness: GrainRoughness,
     cfg: &GrainConfig,
     frame_seed: u32,
 ) -> (Vec<[f64; 4]>, Vec<f64>) {
-    let p_eff = cfg.effective_pixel_um(full_size, grain_size);
+    let p_eff = cfg.effective_pixel_um(full_size, roughness);
     let k_fine = spatial::grain_kernel(APERTURE_UM, cfg.fine_diameter_um, p_eff);
     let fine = direct_kernel_field4(origin, size, &k_fine, 0, frame_seed);
 
@@ -570,47 +620,27 @@ pub fn apply_grain(
     origin: [u32; 2],
     size: Size,
     grain: Grain,
-    mono: bool,
+    tone: &GrainTone,
     cfg: &GrainConfig,
     frame_seed: u32,
 ) -> Vec<[f64; 3]> {
     if !grain.is_enabled() {
         return src.to_vec();
     }
-    let (fine, coarse) = dual_scale_fields(full_size, origin, size, grain.size, cfg, frame_seed);
-    apply_grain_with_fields(src, &fine, &coarse, grain.roughness, mono, cfg)
-}
-
-/// 复用已算好的双尺度噪声场 `(fine, coarse)` 施加颗粒。
-pub fn apply_grain_with_fields(
-    src: &[[f64; 3]],
-    fine: &[[f64; 4]],
-    coarse: &[f64],
-    roughness: GrainRoughness,
-    mono: bool,
-    cfg: &GrainConfig,
-) -> Vec<[f64; 3]> {
-    let s_rough = cfg.roughness_scale(roughness);
-    if s_rough <= 0.0 {
-        return src.to_vec();
-    }
-    let base_sigma = s_rough * cfg.ref_sigma_48;
+    let (fine, coarse) =
+        dual_scale_fields(full_size, origin, size, grain.roughness, cfg, frame_seed);
     let coarse_bal = cfg.coarse_point_balance();
 
     src.iter()
         .zip(fine.iter().zip(coarse.iter()))
         .map(|(&rgb, (zf, &zc))| {
+            // 纯黑、纯白、高于 1 的高光和非有限值原样保留。
             let y = rec2020_luma(rgb);
-            if !y.is_finite() || y <= 0.0 {
+            if !(y > 0.0 && y < 1.0) {
                 return rgb;
             }
-            let yc = y.clamp(0.0, 1.0);
-            let t = luma_to_t(yc);
-            let env = cfg.tonal_envelope(t);
-            if env <= 0.0 {
-                return rgb;
-            }
-            let sigma = base_sigma * env;
+            let t = luma_to_t(y);
+            let sigma = tone.sigma_at(t);
 
             // 1. 亮度骨架：双尺度单点对比度均衡混合（严格守恒 UX-06 缩放一致）
             let alpha_l = cfg.coarse_energy_weight(t);
@@ -621,15 +651,15 @@ pub fn apply_grain_with_fields(
             let dt_l = sigma * g_l;
             let t_new = (t + dt_l).clamp(0.0, 1.5);
             let y_new = t_to_luma(t_new);
-            let scale_l = if yc > 1e-7 { y_new / yc } else { 1.0 };
+            let scale_l = if y > 1e-7 { y_new / y } else { 1.0 };
             let x1 = [rgb[0] * scale_l, rgb[1] * scale_l, rgb[2] * scale_l];
 
-            if mono {
+            if tone.mono {
                 return x1;
             }
 
             // 2. 彩色有机色度微起伏：严格仅走细尺度染料云（杜绝粗团簇低频彩斑）
-            let rho_c = cfg.chroma_ratio(t, s_rough);
+            let rho_c = cfg.chroma_ratio(t);
             let raw_c = [zf[1], zf[2], zf[3]];
             let raw_c_luma = rec2020_luma(raw_c);
             let dc = [
@@ -657,12 +687,14 @@ pub struct GrainGpuKernels {
     pub coarse_direct: Option<GrainKernel>,
     pub pitch: f64,
     pub coarse_gain: f64,
+    pub coarse_balance: f64,
 }
 
 impl GrainGpuKernels {
-    pub fn build(full_size: Size, grain_size: GrainSize, cfg: &GrainConfig) -> Self {
-        let p_eff = cfg.effective_pixel_um(full_size, grain_size);
+    pub fn build(full_size: Size, roughness: GrainRoughness, cfg: &GrainConfig) -> Self {
+        let p_eff = cfg.effective_pixel_um(full_size, roughness);
         let fine = spatial::grain_kernel(APERTURE_UM, cfg.fine_diameter_um, p_eff);
+        let coarse_balance = cfg.coarse_point_balance();
         let q_c = cfg.coarse_diameter_um / p_eff;
         if q_c <= COARSE_DIRECT_LIMIT_Q {
             let coarse = spatial::grain_kernel(APERTURE_UM, cfg.coarse_diameter_um, p_eff);
@@ -681,6 +713,7 @@ impl GrainGpuKernels {
                 coarse_direct: Some(coarse),
                 pitch: 0.0,
                 coarse_gain: 0.0,
+                coarse_balance,
             }
         } else {
             let (pitch, coarse_gain) = cfg.coarse_bspline_params(p_eff);
@@ -689,6 +722,7 @@ impl GrainGpuKernels {
                 coarse_direct: None,
                 pitch,
                 coarse_gain,
+                coarse_balance,
             }
         }
     }
@@ -698,54 +732,46 @@ impl GrainGpuKernels {
     }
 }
 
-/// 打包 `grain.wgsl` 的 uniform 缓冲（208 字节）。
+/// 打包 `grain.wgsl` 的 uniform 缓冲（704 字节）。
 pub fn grain_params_bytes(
     tile_origin: [u32; 2],
-    grain: Grain,
-    mono: bool,
     frame_seed: u32,
-    cfg: &GrainConfig,
+    tone: &GrainTone,
     kernels: &GrainGpuKernels,
 ) -> Vec<u8> {
-    let s_rough = cfg.roughness_scale(grain.roughness);
-    let base_sigma = s_rough * cfg.ref_sigma_48;
-    let inv_env_norm = 1.0 / cfg.envelope_norm();
-    let coarse_bal = cfg.coarse_point_balance();
     let r_fine = kernels.fine.radius as u32;
     let r_coarse = kernels.coarse_direct.map_or(0, |k| k.radius as u32);
-    let coarse_is_bspline = u32::from(kernels.is_bspline());
 
     let mut bytes = Vec::with_capacity(GRAIN_PARAMS_SIZE as usize);
     for u in [
         tile_origin[0],
         tile_origin[1],
         frame_seed,
-        u32::from(mono),
+        u32::from(tone.mono),
         r_fine,
         r_coarse,
-        coarse_is_bspline,
+        0,
         0,
     ] {
         bytes.extend_from_slice(&u.to_le_bytes());
     }
-    for v in [
-        base_sigma,
-        inv_env_norm,
-        coarse_bal,
-        s_rough,
+    let mut push = |values: [f64; 4]| {
+        for v in values {
+            bytes.extend_from_slice(&(v as f32).to_le_bytes());
+        }
+    };
+    push([
         kernels.pitch,
         kernels.coarse_gain,
+        kernels.coarse_balance,
         0.0,
-        0.0,
-    ] {
-        bytes.extend_from_slice(&(v as f32).to_le_bytes());
-    }
+    ]);
     for i in 0..=spatial::GRAIN_MAX_RADIUS {
-        let wf = kernels.fine.weights[i] as f32;
-        let wc = kernels.coarse_direct.map_or(0.0, |k| k.weights[i] as f32);
-        for v in [wf, wc, 0.0, 0.0] {
-            bytes.extend_from_slice(&v.to_le_bytes());
-        }
+        let coarse = kernels.coarse_direct.map_or(0.0, |k| k.weights[i]);
+        push([kernels.fine.weights[i], coarse, 0.0, 0.0]);
+    }
+    for sigma in tone.sigma.as_chunks::<4>().0 {
+        push(*sigma);
     }
     debug_assert_eq!(bytes.len() as u64, GRAIN_PARAMS_SIZE);
     bytes

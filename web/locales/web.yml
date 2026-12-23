@@ -1203,13 +1203,13 @@ web:
     es: Dispersión de Frieser · Halación · DIR entre capas
     ja: Frieser 乳剤散乱 · ベースハレーション · 層間 DIR
   stock_feature_grain:
-    zh-CN: 双尺度结构颗粒（暗部团簇与影调包络，135 基准）
-    en: Dual-Scale Structural Grain (Shadow Clumping & Tonal Envelope, 135 Baseline)
-    ko: 이중 스케일 구조 그레인 (그림자 클럼핑 및 톤 엔벨로프, 135 기준)
-    ru: Двухмасштабное структурное зерно (кластеризация теней и тоновая огибающая, эталон 135)
-    de: Zweistufiges Strukturkorn (Tiefen-Klumpenbildung & Tonwerthüllkurve, 135-Basis)
-    es: Grano estructural de doble escala (agrupamiento en sombras y envolvente tonal, base 135)
-    ja: 2 スケール構造粒子（シャドウの粒状塊と階調エンベロープ、135 基準）
+    zh-CN: 真实颗粒（强弱按手册颗粒度，135 基准）
+    en: Real Grain (Strength from the Data Sheet, 135 Baseline)
+    ko: 실제 그레인 (데이터시트 입상도 기준, 135 기준)
+    ru: Настоящее зерно (по гранулярности из документации, эталон 135)
+    de: Echtes Korn (Stärke nach Datenblatt, 135-Basis)
+    es: Grano real (intensidad según la ficha técnica, base 135)
+    ja: 本来の粒子（データシートの粒状度に準拠、135 基準）
   stock_feature_4layer:
     zh-CN: 富士第 4 青感捐助层（CL）
     en: Fujifilm 4th Cyan Donor Layer (CL)

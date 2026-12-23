@@ -6,7 +6,7 @@
 //! - [`bw`]：黑白负片的镜头滤镜与曝光表、黑白相纸的号数表（规格第 22 节）。
 //! - [`FilmStock`]：胶片包，外壳给文本，引擎解析、校验。
 //! - [`reconstruct`]：光谱重建的节点表（对数域张力样条，D-54）。
-//! - [`grain`]：成片域双尺度结构颗粒（D-50，规格第 19.4 节）。
+//! - [`grain`]：成片域双尺度结构颗粒（D-50、D-56，规格第 19.4 节）。
 //! - [`FilmModel`]：一对胶片和相纸的全部查找表和自动平衡，换胶片、相纸时按 f64 建好，
 //!   建好的留在 [`FilmLibrary`] 里（[`FilmLibrary::model`]）。
 //! - [`reference`](mod@reference)：逐像素 L1–L5 的 f64 参考实现，规格的可执行版本。
@@ -45,7 +45,7 @@ pub use gallery::{StockGallery, StockTile, natural_cmp};
 pub use gpu::{NEGATIVE_FORMAT, NegativeStage, PRINT_OUTPUT_FORMAT, PrintStage};
 pub use grain::{
     APERTURE_UM, COARSE_BSPLINE_2D_RMS, COARSE_DIRECT_LIMIT_Q, FRAME_135_MM, Grain, GrainConfig,
-    GrainRoughness, GrainSize,
+    GrainRoughness, GrainTone,
 };
 pub use library::{DEFAULT_NEGATIVE, DEFAULT_PAPER, FilmLibrary, LibraryError, Resolved};
 pub use model::{

@@ -43,7 +43,7 @@ use gpui_kit::*;
 use komo_core::composition::{AspectPreset, Composition};
 use komo_core::edit::{
     self, BorderStyle, DateStamp, DateStampMode, EditState, FileError, Grain, GrainRoughness,
-    GrainSize, PaperBorderTone, Vignette,
+    PaperBorderTone, Vignette,
 };
 use komo_core::export_encode::ExportSpace;
 use komo_core::film::{
@@ -2838,7 +2838,7 @@ impl Editor {
         self.commit(state, window, cx);
     }
 
-    /// 换颗粒粗糙度档位：记一步（D-50，胶片模型规格第 19.4 节）。
+    /// 换颗粒档位：记一步（D-56，胶片模型规格第 19.4 节）。
     fn on_grain_roughness(
         &mut self,
         roughness: GrainRoughness,
@@ -2851,18 +2851,6 @@ impl Editor {
         if document.state().grain.roughness != roughness {
             let mut state = document.state().clone();
             state.grain.roughness = roughness;
-            self.commit(state, window, cx);
-        }
-    }
-
-    /// 换颗粒尺寸档位：记一步（D-50，胶片模型规格第 19.4 节）。
-    fn on_grain_size(&mut self, size: GrainSize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = &self.document else {
-            return;
-        };
-        if document.state().grain.size != size {
-            let mut state = document.state().clone();
-            state.grain.size = size;
             self.commit(state, window, cx);
         }
     }
@@ -5420,7 +5408,7 @@ impl Editor {
                             .child(self.control(Param::ColorDepth).clone())
                     });
 
-                // 3. 胶片质感（光晕、双尺度颗粒、暗角，直接常驻展开）
+                // 3. 胶片质感（光晕、颗粒、暗角，直接常驻展开）
                 let mut texture_section = PanelSection::new(t!("inspector.film_texture_section"))
                     .divided()
                     .compact();
@@ -5431,17 +5419,9 @@ impl Editor {
                         cx,
                     ));
                 }
-                let grain_enabled = self
-                    .document
-                    .as_ref()
-                    .map(|doc| doc.state().grain.is_enabled())
-                    .unwrap_or_else(|| Grain::default().is_enabled());
                 let texture_section = texture_section
                     .child(self.control(Param::Halation).clone())
                     .child(self.render_grain_roughness_row(cx))
-                    .when(grain_enabled, |section| {
-                        section.child(self.render_grain_size_row(cx))
-                    })
                     .child(self.render_vignette_row(cx));
 
                 body = body
@@ -5945,7 +5925,7 @@ impl Editor {
             .into_any_element()
     }
 
-    /// “胶片质感”节的双尺度颗粒粗糙度（D-50，胶片模型规格第 19.4 节）。
+    /// “胶片质感”节的颗粒档位（D-56，胶片模型规格第 19.4 节）。
     fn render_grain_roughness_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let roughness = self
             .document
@@ -5979,39 +5959,6 @@ impl Editor {
                 editor.on_grain_roughness(GrainRoughness::ALL[index], window, cx)
             },
             |editor, window, cx| editor.on_grain_roughness(GrainRoughness::default(), window, cx),
-            cx,
-        )
-    }
-
-    /// “胶片质感”节的双尺度颗粒尺寸（粗糙度选「关」时折叠隐藏，保留原选值）。
-    fn render_grain_size_row(&self, cx: &mut Context<Self>) -> AnyElement {
-        let size = self
-            .document
-            .as_ref()
-            .map(|doc| doc.state().grain.size)
-            .unwrap_or_default();
-        let selected = GrainSize::ALL.iter().position(|s| *s == size).unwrap_or(0);
-        let labels = [
-            t!("inspector.grain_size_small"),
-            t!("inspector.grain_size_medium"),
-            t!("inspector.grain_size_large"),
-        ];
-        let scales = ["1.0×", "1.4×", "1.9×"];
-        let mut switch = PillSwitch::new("grain-size", selected, t!("inspector.grain_size"));
-        for (label, scale) in labels.iter().zip(scales) {
-            switch = switch.option(label.clone(), format!("{} · {}", label, scale));
-        }
-        self.render_switch_row(
-            SwitchRow {
-                id: "grain-size-label",
-                label: t!("inspector.grain_size").into(),
-                tooltip: t!("inspector.grain_size_tooltip").into(),
-                value: labels[selected].clone().into(),
-                modified: size != GrainSize::default(),
-            },
-            switch,
-            |editor, index, window, cx| editor.on_grain_size(GrainSize::ALL[index], window, cx),
-            |editor, window, cx| editor.on_grain_size(GrainSize::default(), window, cx),
             cx,
         )
     }
@@ -7315,9 +7262,7 @@ fn file_name(path: &std::path::Path) -> String {
 mod workspace_tests {
     use super::{InspectorTab, param};
     use komo_core::composition::{AspectPreset, Composition};
-    use komo_core::edit::{
-        BorderStyle, EditState, Grain, GrainRoughness, GrainSize, PaperBorderTone,
-    };
+    use komo_core::edit::{BorderStyle, EditState, Grain, GrainRoughness, PaperBorderTone};
     use komo_core::film::{BwFilter, PrintSurface};
     use komo_core::pipeline::Size;
 
@@ -7365,7 +7310,6 @@ mod workspace_tests {
         source.film.temperature = 18.0;
         source.grain = Grain {
             roughness: GrainRoughness::Strong,
-            size: GrainSize::Large,
         };
         source.film.bw_filter = BwFilter::Orange;
         source.tone.contrast = 20.0;
@@ -7387,7 +7331,6 @@ mod workspace_tests {
             merged.grain,
             Grain {
                 roughness: GrainRoughness::Strong,
-                size: GrainSize::Large,
             }
         );
         assert!((merged.tone.contrast - 20.0).abs() < 1e-9);
@@ -7398,6 +7341,5 @@ mod workspace_tests {
         // 默认常量一致性校验
         assert_eq!(param::HALATION.default, 25.0);
         assert_eq!(Grain::default().roughness, GrainRoughness::Weak);
-        assert_eq!(Grain::default().size, GrainSize::Small);
     }
 }
