@@ -90,22 +90,10 @@ pub fn vision3_2383_model() -> &'static FilmModel {
     MODEL.get_or_init(|| FilmModel::build(vision3(), vision_2383()).unwrap())
 }
 
-/// Phase 3：Portra 400 → Supra Endura 哑光纸面（Matte）。
-pub fn portra_supra_matte_model() -> &'static FilmModel {
+/// Portra 400 印到 Supra Endura（哑光纸面的金样图用它）。
+pub fn portra_supra_model() -> &'static FilmModel {
     static MODEL: OnceLock<FilmModel> = OnceLock::new();
-    MODEL.get_or_init(|| {
-        FilmModel::build_with_surface(portra(), supra_endura(), crate::film::PrintSurface::Matte)
-            .unwrap()
-    })
-}
-
-/// Phase 3：Tri-X 400 → Multigrade V RC 哑光纸面（Matte）。
-pub fn tri_x_rc_matte_model() -> &'static FilmModel {
-    static MODEL: OnceLock<FilmModel> = OnceLock::new();
-    MODEL.get_or_init(|| {
-        FilmModel::build_with_surface(tri_x(), multigrade_rc(), crate::film::PrintSurface::Matte)
-            .unwrap()
-    })
+    MODEL.get_or_init(|| FilmModel::build(portra(), supra_endura()).unwrap())
 }
 
 /// 黑白（第 22 节）：Tri-X 400 印到 Multigrade V RC，建一次，各测试共用。

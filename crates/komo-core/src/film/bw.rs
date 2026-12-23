@@ -13,7 +13,6 @@ use super::model::{DYE_CURVE_POINTS, DyeCurve, MIDDLE_GRAY, ModelError, curve_at
 use super::reconstruct;
 use super::spectral::{COUNT, Spectrum};
 use super::stock::{FilmStock, Illuminant};
-use super::surface::PrintSurface;
 
 /// 默认的黑白相纸（film-data.md 第 5.3 节）。
 pub const DEFAULT_BW_PAPER: &str = "ilford-multigrade-v-rc";
@@ -280,20 +279,6 @@ impl GradeTable {
     /// 第 22.7 节：`D_g(u) = (1 − t) D_k(u) + t D_(k+1)(u)`。
     pub fn density(&self, k: usize, t: f64, u: f64) -> f64 {
         (1.0 - t) * self.lookup(k, u) + t * self.lookup(k + 1, u)
-    }
-
-    /// 第 22.7、25.2 节：按表面质感返回有效反射率仿射参数 `(scale, offset)`，满足
-    /// `ρ_eff = max(scale · 10^(−D_g) + offset, 0)`：
-    /// - `PrintSurface::Clean`：精确黑点补偿 `(1 / (1 − ρ_min), −ρ_min / (1 − ρ_min))`，
-    ///   将纸白映射至 1.0、最大净密度黑位映射至 0.0、中灰精确锁定在 0.18；
-    /// - `Glossy / Lustre / Matte`：保留物理纸面最大黑度与第一表面眩光 `((1 − r_flare) · ρ_base, r_flare)`。
-    pub fn reflectance_affine(&self, surface: PrintSurface) -> (f64, f64) {
-        if surface == PrintSurface::Clean {
-            let inv = 1.0 / (1.0 - self.min_reflectance);
-            (inv, -self.min_reflectance * inv)
-        } else {
-            surface.scale_and_flare()
-        }
     }
 }
 

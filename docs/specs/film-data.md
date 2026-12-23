@@ -323,7 +323,7 @@ layer_shift = [0.056382, 0, -0.036369] # [δ_R, δ_G, δ_B]：各层锚点相对
 ## 4. 引擎怎么用
 
 - `komo_core::film::FilmStock::from_toml(&str) -> Result<FilmStock, FilmDataError>`：解析并校验，错误说明是哪一项。校验：`format` 认得；`id` 合规；`kind` 和需要的字段一致（负片 `status-m`、必需 `dmin`、`[exposure]`、`[spatial]`、`[granularity]`；反转片 `status-a`、必需 `[exposure]`、`[spatial]`、`[granularity]`、可选 `dmin`；相纸 `status-a`、无 `dmin`/`[exposure]`/`[spatial]`/`[granularity]`；电影正片 `status-a`、可选 `dmin`、无 `[exposure]`/`[spatial]`/`[granularity]`）；光谱数组都是 81 个有限值；每条染料的最大值是 1（差 ≤ 10⁻⁹）；特性曲线至少 2 点、横坐标严格递增、密度有限；`log_h_ref` 在相机胶片特性曲线的范围里；反转片可选的 `layer_shift` 按第 3.5 节校验；`illuminant` 认得。
-- 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款印放介质；支持经 `add_stocks` / `with_added_stocks` 动态增量加载，供 Web 按需拉取胶片包），`FilmLibrary::resolve(film, paper)` / `resolve_with_surface` / `resolve_state(&EditState)` 允许 `film` 匹配负片、反转片或黑白负片；`FilmLibrary::trim_caches` 同步支持保留活跃的负片、相纸、反转片与黑白相纸缓存（D-38、D-39、D-41）。
+- 引擎不持有、不内嵌任何胶片数据；外壳把读出的全部胶片包交给 `FilmLibrary::new`（编号不能重复，至少一款负片、一款印放介质；支持经 `add_stocks` / `with_added_stocks` 动态增量加载，供 Web 按需拉取胶片包），`FilmLibrary::resolve(film, paper)` / `resolve_state(&EditState)` 允许 `film` 匹配负片、反转片或黑白负片；`FilmLibrary::trim_caches` 同步支持保留活跃的负片、相纸、反转片与黑白相纸缓存（D-38、D-39、D-41）。
 - **建好的表只留在进程内**（`ModelCache`，胶片模型规格第 7.1 节），不提供落盘或跨会话缓存。原先给 Web 端 OPFS / IndexedDB 用的二进制模型缓存（`film::cache_io`）已于 2026-12-05 删去：单线程 WASM 冷建最慢一项（冷负片直接选底片直扫）在 M1 Pro 上约 183 ms，在切卷预算 ≤ 250 ms 内（D-42 补充五）。
 - **黑白（阶段 3）**：`FilmLibrary` 按编辑状态解析：胶片是黑白负片时，印放介质取 `[print] bw_paper`（必须是 `bw_paper`，找不到或种类不对时用默认黑白相纸 `ilford-multigrade-v-rc` 并记进 `missing`），`[print] paper` 不看；胶片是彩色负片时只看 `paper`（必须是 `paper` 或 `print_film`），`bw_paper` 不看；反转片两个都不看。库里有黑白负片就至少要有一款黑白相纸。`trim_caches` 照样按“保留的胶片 + 保留的相纸”裁。
 - 测试用仓库里的 `data/films/*.toml`（`include_str!` 只在测试里）。
@@ -517,10 +517,11 @@ magenta = 0.0
 yellow = 0.0
 ```
 
-- **向后兼容**：只加参数，读取第 1–7 版 `.komo` 文件与旧预设时缺省 `surface` 自动取 `"clean"`（理想纸基白、零眩光），既有相纸渲染与金样图逐位不变；测试加 `FORMAT_8_SAMPLE`，v1–v7 全部保留无损自动迁移单测。
+- **向后兼容**：只加参数，读取第 1–7 版 `.komo` 文件与旧预设时缺省 `surface` 自动取 `"clean"`（没有反光），既有相纸渲染与金样图逐位不变；测试加 `FORMAT_8_SAMPLE`，v1–v7 全部保留无损自动迁移单测。
 - **严格校验**：认不得的 `surface` 字符串按 `FileError::Params` 报错，不静默回退；编号定了不改、不重用。
 - **介质无关保留**：选中电影正片（`VISION 2383`）、底片直扫（`direct-scan-*`）或彩色正片（反转片）时，`surface` 不生效但原值原样保留，切回反射相纸时无缝还原；桌面界面在非反射相纸时自动隐藏纸面胶囊切换器。
 - **风格语义**：纸面算“风格”，预设与剪贴板拷贝/粘贴参数均携带 `print.surface`。
+- **2026-12-23 简化（D-28 补充五）**：三档实体纸面只剩一个反光数值，纸白不再压暗；纸面改为渲染参数，不进查找表和模型缓存。四个编号、默认值和文件格式都不变，格式不升版；存了 `glossy`、`lustre`、`matte` 的旧文件照读，画面会略亮（平均 ΔE00 约 0.3 / 0.7 / 1.1）。
 
 ### 5.7 编辑状态（格式第 9 版，基础调参，2026-11-30 定，D-43）
 

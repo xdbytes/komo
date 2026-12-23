@@ -348,8 +348,9 @@ fn print_film_parses_and_builds_model() {
     );
 }
 
+/// 纸面是渲染参数（第 25.2 节）：换纸面拿到的还是同一个模型，缓存里不多出一份。
 #[test]
-fn print_surface_cache_and_trim_behavior() {
+fn print_surface_does_not_enter_the_model_cache() {
     use crate::edit::EditState;
     use crate::film::PrintSurface;
     use std::sync::Arc;
@@ -357,72 +358,27 @@ fn print_surface_cache_and_trim_behavior() {
     let library = FilmLibrary::new([
         data::portra().clone(),
         data::portra_endura().clone(),
-        data::vision_2383().clone(),
         data::tri_x().clone(),
         data::multigrade_rc().clone(),
-        data::velvia50().clone(),
     ])
     .unwrap();
-
-    // 1. 彩色反射相纸：不同纸面分别缓存，共享同一条相纸染料曲线与同一套 Clean 自动平衡
-    let r_clean = library.resolve_with_surface(
-        "kodak-portra-400",
-        "kodak-portra-endura",
-        PrintSurface::Clean,
-    );
-    let r_matte = library.resolve_with_surface(
-        "kodak-portra-400",
-        "kodak-portra-endura",
-        PrintSurface::Matte,
-    );
-    assert_eq!(r_clean.surface, PrintSurface::Clean);
-    assert_eq!(r_matte.surface, PrintSurface::Matte);
-    let m_clean = library.model(&r_clean).unwrap();
-    let m_matte = library.model(&r_matte).unwrap();
-    assert!(!Arc::ptr_eq(&m_clean, &m_matte));
+    for (n, film) in ["kodak-portra-400", "kodak-tri-x-400"]
+        .into_iter()
+        .enumerate()
+    {
+        let models = PrintSurface::ALL.map(|surface| {
+            let mut state = EditState::default();
+            state.film.stock = film.into();
+            state.print.surface = surface;
+            library.model(&library.resolve_state(&state)).unwrap()
+        });
+        assert!(models.iter().all(|m| Arc::ptr_eq(m, &models[0])));
+        assert_eq!(library.cached_pairs(), n + 1);
+    }
     assert_eq!(
-        m_clean.optical().unwrap().balance,
-        m_matte.optical().unwrap().balance,
-        "切换纸面不重平衡"
+        (library.cached_papers(), library.cached_bw_papers()),
+        (1, 1)
     );
-    assert!(Arc::ptr_eq(
-        &m_clean.optical().unwrap().paper_curve,
-        &m_matte.optical().unwrap().paper_curve
-    ));
-    assert!(library.cached_papers() >= 2);
-
-    // 2. 黑白反射相纸：保留纸面，共享号数表
-    let mut bw_state = EditState::default();
-    bw_state.film.stock = "kodak-tri-x-400".into();
-    bw_state.print.surface = PrintSurface::Lustre;
-    let r_bw = library.resolve_state(&bw_state);
-    assert_eq!(r_bw.surface, PrintSurface::Lustre);
-    let m_bw = library.model(&r_bw).unwrap();
-    assert_eq!(m_bw.bw().unwrap().surface, PrintSurface::Lustre);
-
-    // 3. 电影正片、底片直扫、反转片自动归一为 Clean（忽略纸面）
-    let r_2383 =
-        library.resolve_with_surface("kodak-portra-400", "kodak-vision-2383", PrintSurface::Matte);
-    assert_eq!(r_2383.surface, PrintSurface::Clean);
-    let r_dns = library.resolve_with_surface(
-        "kodak-portra-400",
-        "direct-scan-standard",
-        PrintSurface::Matte,
-    );
-    assert_eq!(r_dns.surface, PrintSurface::Clean);
-    let r_rev = library.resolve_with_surface(
-        "fujichrome-velvia-50",
-        "kodak-portra-endura",
-        PrintSurface::Matte,
-    );
-    assert_eq!(r_rev.surface, PrintSurface::Clean);
-
-    // 4. trim_caches 完整回收所有纸面缓存
-    library.trim_caches(Some("kodak-portra-400"), Some("kodak-portra-endura"));
-    assert_eq!(library.cached_bw_papers(), 0);
-    library.trim_caches(None, None);
-    assert_eq!(library.cached_papers(), 0);
-    assert_eq!(library.cached_pairs(), 0);
 }
 
 #[test]

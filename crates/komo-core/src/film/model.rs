@@ -12,7 +12,6 @@ use super::direct_scan::{self, DirectNegScanPrint, DirectScanProfile};
 use super::linear::{max_abs, solve};
 use super::spectral::{self, COUNT, Spectrum};
 use super::stock::{FilmStock, GranularityData, Illuminant, SpatialParams, StockKind};
-use super::surface::PrintSurface;
 use super::{reconstruct, reference};
 use crate::densitometry::{STATUS_A, integral_density};
 use crate::input_transform::reference::{
@@ -169,48 +168,24 @@ impl NegativeModel {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PaperModel {
     pub id: String,
-    pub surface: PrintSurface,
     pub curve: Arc<DyeCurve>,
     pub scan: Arc<Lut3>,
     pub xyz_to_rgb: Mat3,
     pub white_rgb: [f64; 3],
-    /// `PrintSurface::Clean` 反射相纸的物理黑点（相纸最大染料量 `p_max` 处经片基白归一后的工作空间线性 RGB，
-    /// 用于纯净纸面黑点补偿，将纸基白映射到 1、最大密度黑点映射到 0；非 `Clean` 纸面及透射介质恒为 `[0.0; 3]`）。
+    /// 反射相纸最黑处（染料量 `p_max`）的工作空间 RGB，纸白 = 1；电影正片是 0（见 [`FilmModel::black_rgb`]）。
     pub black_rgb: [f64; 3],
 }
 
 impl PaperModel {
-    /// 染料量曲线、扫描表、片基白（默认 `PrintSurface::Clean`）。`paper` 不是印放介质时报错。
+    /// 染料量曲线、扫描表、片基白、最黑处（第 14、15、25 节）。`paper` 不是印放介质时报错。
     pub fn build(paper: &FilmStock) -> Result<Self, ModelError> {
-        Self::build_with_surface(paper, PrintSurface::Clean, None)
-    }
-
-    /// 按指定纸面质感构建印放介质模型（规格第 25.1、25.2 节）：
-    /// - 反射相纸（`StockKind::Paper`）：将 `surface` 的第一表面眩光与纸基反射率吸收进 L5 65³ 扫描表；
-    /// - 透射电影正片（`StockKind::PrintFilm`）：忽略 `surface`（按 `Clean` 归一化），使用 5400 K 氙灯与
-    ///   LAD Bradford 色适应矩阵及标量清片基白归一。
-    ///
-    /// 若已持有同款相纸的 `existing_curve`，直接复用避免重复反解 4096 点曲线。
-    pub fn build_with_surface(
-        paper: &FilmStock,
-        surface: PrintSurface,
-        existing_curve: Option<Arc<DyeCurve>>,
-    ) -> Result<Self, ModelError> {
         if !paper.kind.is_print_media() {
             return Err(ModelError::Kind {
                 id: paper.id.clone(),
                 expected: StockKind::Paper,
             });
         }
-        let effective_surface = if paper.kind == StockKind::Paper {
-            surface
-        } else {
-            PrintSurface::Clean
-        };
-        let curve = match existing_curve {
-            Some(c) => c,
-            None => Arc::new(dye_curve(paper)?),
-        };
+        let curve = Arc::new(dye_curve(paper)?);
         let mut scan_range = value_range(&curve);
         for axis in &mut scan_range {
             axis[0] = axis[0].min(0.0);
@@ -222,24 +197,18 @@ impl PaperModel {
             let white_rgb = scan_base_white_rgb(paper, &xyz_to_rgb);
             (xyz_to_rgb, white_rgb)
         };
-        let scan = Arc::new(scan_table_with_surface(
-            paper,
-            scan_range,
-            effective_surface,
-        ));
-        let black_rgb =
-            if paper.kind == StockKind::Paper && effective_surface == PrintSurface::Clean {
-                // 扫描表顶端角点 (N-1, N-1, N-1) 即相纸最大染料量 p_max 的精确光谱积分 lg XYZ（第 15、25.2 节）。
-                let log_xyz = *scan.nodes.last().expect("扫描表非空");
-                let xyz = log_xyz.map(|v| 10f64.powf(v));
-                let rgb = mat_vec(&xyz_to_rgb, xyz);
-                std::array::from_fn(|k| rgb[k] / white_rgb[k])
-            } else {
-                [0.0; 3]
-            };
+        let scan = Arc::new(scan_table(paper, scan_range));
+        let black_rgb = if paper.kind == StockKind::Paper {
+            // 扫描表顶端角点 (N-1, N-1, N-1) 即相纸最大染料量 p_max 的精确光谱积分 lg XYZ（第 15、25.2 节）。
+            let log_xyz = *scan.nodes.last().expect("扫描表非空");
+            let xyz = log_xyz.map(|v| 10f64.powf(v));
+            let rgb = mat_vec(&xyz_to_rgb, xyz);
+            std::array::from_fn(|k| rgb[k] / white_rgb[k])
+        } else {
+            [0.0; 3]
+        };
         Ok(Self {
             id: paper.id.clone(),
-            surface: effective_surface,
             curve,
             scan,
             xyz_to_rgb,
@@ -272,7 +241,7 @@ impl BwPaperModel {
     }
 }
 
-/// 黑白印放后段（黑白负片 → 黑白可变反差相纸）的号数表、自动平衡与纸面质感（第 22.7、25.2 节）。
+/// 黑白印放后段（黑白负片 → 黑白可变反差相纸）的号数表与自动平衡（第 22.7 节）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct BwPrint {
     pub paper: String,
@@ -280,8 +249,6 @@ pub struct BwPrint {
     pub table: Arc<GradeTable>,
     /// 自动平衡 b：正常曝光点中灰的负片净密度 `d_ref`（第 22.7 节）。
     pub balance: f64,
-    /// 黑白反射相纸表面质感（第 25.2 节，默认 `Clean`）。
-    pub surface: PrintSurface,
 }
 
 /// 光学印放后段（彩色负片 → 反射相纸或透射电影正片）的表与自动平衡（第 13–14、25 节）。
@@ -296,8 +263,6 @@ pub struct OpticalPrint {
     pub balance: [f64; 3],
     /// 正常曝光点的中灰在相纸上的 lg H′：lgH′⁰(c_mid) + b（自动平衡给中灰定的印放点，第 27.2 节影调的支点）。
     pub mid_log_h: [f64; 3],
-    /// 反射相纸表面质感（透射电影正片恒为 `Clean`，第 25.2 节）。
-    pub surface: PrintSurface,
 }
 
 /// 规格 27.2：正常曝光点的中灰（三层 lgH = lgH_ref）印到相纸上的 lg H′：lgH′⁰(c_mid) + b。
@@ -362,9 +327,8 @@ pub struct FilmModel {
     pub xyz_to_rgb: Mat3,
     /// 片基白（染料量 = 0）的工作空间 RGB，输出逐通道除以它（第 15、21.5 节）。
     pub white_rgb: [f64; 3],
-    /// `PrintSurface::Clean` 反射相纸的物理黑点（相纸最大染料量 `p_max` 处归一化后的线性 RGB，
-    /// 经 `(r − b) / (1 − b)` 映射到显示纯黑 0.0；`Glossy / Lustre / Matte` 与透射介质恒为 `[0.0; 3]`，
-    /// 见第 15、25.2 节）。
+    /// 反射相纸最黑处的工作空间 RGB（纸白 = 1）：彩色是最大染料量 `p_max` 处，黑白是 `ρ_min`；没有纸面的
+    /// 介质（电影正片、反转片、底片直扫）是 0。纸面的乘加系数由它算（第 22.7、25.2 节）。
     pub black_rgb: [f64; 3],
 }
 
@@ -426,25 +390,13 @@ impl FilmModel {
         }
     }
 
-    /// 由负片 `negative` 和相纸 `paper` 建表、算自动平衡（默认 `PrintSurface::Clean`），不经过缓存。
+    /// 由负片 `negative` 和印放介质 `paper` 建表、算自动平衡（按“纯净”纸面定标，第 25.2 节），不经过缓存。
     /// 要反复换胶片、相纸时用 [`FilmLibrary::model`](super::FilmLibrary::model)，它把建好的表留着（规格第 7.1 节）。
     pub fn build(negative: &FilmStock, paper: &FilmStock) -> Result<Self, ModelError> {
-        Self::build_with_surface(negative, paper, PrintSurface::Clean)
-    }
-
-    /// 由负片 `negative`、印放介质 `paper` 与反射相纸表面质感 `surface` 建表，不经过缓存（规格第 25.2 节）。
-    /// 对电影正片 `PrintFilm` 忽略 `surface`（恒为 `Clean`）；对非 `Clean` 的彩色反射相纸，自动平衡仍按
-    /// `Clean` 扫描表定标以保留纸白微敛与眩光抬黑。
-    pub fn build_with_surface(
-        negative: &FilmStock,
-        paper: &FilmStock,
-        surface: PrintSurface,
-    ) -> Result<Self, ModelError> {
         if negative.kind == StockKind::BwNegative {
-            return Ok(Self::assemble_bw_with_surface(
+            return Ok(Self::assemble_bw(
                 &NegativeModel::build(negative)?,
                 &BwPaperModel::build(paper)?,
-                surface,
             ));
         }
         if negative.kind != StockKind::Negative {
@@ -454,13 +406,6 @@ impl FilmModel {
             });
         }
         let negative_model = NegativeModel::build(negative)?;
-        if paper.kind == StockKind::Paper && surface != PrintSurface::Clean {
-            let clean_paper = PaperModel::build(paper)?;
-            let clean_model = Self::assemble(negative, paper, &negative_model, &clean_paper)?;
-            let surface_paper =
-                PaperModel::build_with_surface(paper, surface, Some(clean_paper.curve.clone()))?;
-            return Ok(Self::with_paper_surface(&clean_model, &surface_paper));
-        }
         Self::assemble(negative, paper, &negative_model, &PaperModel::build(paper)?)
     }
 
@@ -566,7 +511,6 @@ impl FilmModel {
                 paper_curve: paper_model.curve.clone(),
                 balance: [0.0; 3],
                 mid_log_h: [0.0; 3],
-                surface: paper_model.surface,
             }),
             scan: paper_model.scan.clone(),
             xyz_to_rgb: paper_model.xyz_to_rgb,
@@ -584,20 +528,6 @@ impl FilmModel {
             );
         }
         Ok(model)
-    }
-
-    /// 由同一对 `(negative, paper)` 的 `Clean` 光学印放模型替换 L5 扫描表得到带纸面质感的模型：
-    /// 复用 33³ 印放表、相纸曲线与 `Clean` 自动平衡，确保切换纸面不重平衡（规格第 25.2 节）。
-    pub(super) fn with_paper_surface(clean: &Self, paper_model: &PaperModel) -> Self {
-        let mut model = clean.clone();
-        if let PrintOutput::Optical(opt) = &mut model.output {
-            opt.surface = paper_model.surface;
-        }
-        model.scan = paper_model.scan.clone();
-        model.xyz_to_rgb = paper_model.xyz_to_rgb;
-        model.white_rgb = paper_model.white_rgb;
-        model.black_rgb = paper_model.black_rgb;
-        model
     }
 
     /// 反转片前段表建好以后，再建直接透射扫描表（规格第 21.5 节）。
@@ -635,11 +565,7 @@ impl FilmModel {
 impl FilmModel {
     /// 黑白负片的前段表、黑白相纸的号数表建好以后，算自动平衡（第 22.7 节）：`b = d_ref`，正常曝光点的
     /// 中灰在任何号数下都印成 0.18。闭式解，不用迭代。
-    pub(super) fn assemble_bw_with_surface(
-        negative_model: &NegativeModel,
-        paper_model: &BwPaperModel,
-        surface: PrintSurface,
-    ) -> Self {
+    pub(super) fn assemble_bw(negative_model: &NegativeModel, paper_model: &BwPaperModel) -> Self {
         let d_ref =
             reference::curve_lookup(&negative_model.curve, [negative_model.log_h_ref; 3])[0];
         Self {
@@ -659,7 +585,6 @@ impl FilmModel {
                 paper: paper_model.id.clone(),
                 table: paper_model.table.clone(),
                 balance: d_ref,
-                surface,
             }),
             scan: Arc::new(Lut3 {
                 size: 2,
@@ -668,7 +593,7 @@ impl FilmModel {
             }),
             xyz_to_rgb: mat_inv(&rgb_to_xyz(REC2020_PRIMARIES, D65)),
             white_rgb: [1.0; 3],
-            black_rgb: [0.0; 3],
+            black_rgb: [paper_model.table.min_reflectance; 3],
         }
     }
 }
@@ -1154,23 +1079,9 @@ fn print_film_scan_setup(paper: &FilmStock) -> Result<(Mat3, [f64; 3]), ModelErr
     Ok((xyz_to_rgb, [s_white; 3]))
 }
 
-/// 规格 15、25.1、25.2：构建 65³ L5 扫描表（默认 `PrintSurface::Clean`）。
+/// 规格 15、25.1：65³ 的 L5 扫描表，按 CIE 1931 2° 积分得 XYZ，存 lg X、lg Y、lg Z。反射相纸和反转片在
+/// D65 下看，电影正片在 5400 K 氙灯下看。
 pub fn scan_table(paper: &FilmStock, range: [[f64; 2]; 3]) -> Lut3 {
-    scan_table_with_surface(paper, range, PrintSurface::Clean)
-}
-
-/// 规格 15、25.1、25.2：
-/// - 反射相纸（`Paper`）：在 D65 下积分，并按 `surface` 吸收第一表面眩光与纸基反射率
-///   `ρ_eff(λ) = (1 − r_flare) · ρ_base · ρ_0(λ) + r_flare`（`Clean` 逐位不变）；
-/// - 透射电影正片（`PrintFilm`）：在 5400 K 氙灯下积分（忽略 `surface`）；
-/// - 透射反转片（`Reversal`）：在 D65 下积分（忽略 `surface`）。
-///
-/// 均按 CIE 1931 2° 积分得 XYZ，存 lg X、lg Y、lg Z。
-pub fn scan_table_with_surface(
-    paper: &FilmStock,
-    range: [[f64; 2]; 3],
-    surface: PrintSurface,
-) -> Lut3 {
     let illuminant = if paper.kind == StockKind::PrintFilm {
         spectral::blackbody(PRINT_FILM_XENON_KELVIN)
     } else {
@@ -1182,53 +1093,20 @@ pub fn scan_table_with_surface(
         Some(base) => std::array::from_fn(|i| 10f64.powf(-base[i])),
         None => [1.0; COUNT],
     };
-    let effective_surface = if paper.kind == StockKind::Paper {
-        surface
-    } else {
-        PrintSurface::Clean
-    };
-    let (scale, flare) = effective_surface.scale_and_flare();
     let weights: [Spectrum; 3] = std::array::from_fn(|k| {
         std::array::from_fn(|i| illuminant[i] * cmf[i][k] * base_trans[i] / norm)
     });
-    let flare_xyz: [f64; 3] = if effective_surface == PrintSurface::Clean {
-        [0.0; 3]
-    } else {
-        std::array::from_fn(|k| {
-            flare
-                * (0..COUNT)
-                    .map(|i| illuminant[i] * cmf[i][k] / norm)
-                    .sum::<f64>()
-        })
-    };
     let (w0, w1, w2) = (&weights[0], &weights[1], &weights[2]);
-    if effective_surface == PrintSurface::Clean {
-        table3(SCAN_TABLE_SIZE, range, &paper.dye, |transmittance| {
-            let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
-            for i in 0..COUNT {
-                let t = transmittance[i];
-                s0 += w0[i] * t;
-                s1 += w1[i] * t;
-                s2 += w2[i] * t;
-            }
-            [s0.log10(), s1.log10(), s2.log10()]
-        })
-    } else {
-        table3(SCAN_TABLE_SIZE, range, &paper.dye, |transmittance| {
-            let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
-            for i in 0..COUNT {
-                let t = transmittance[i];
-                s0 += w0[i] * t;
-                s1 += w1[i] * t;
-                s2 += w2[i] * t;
-            }
-            [
-                (scale * s0 + flare_xyz[0]).log10(),
-                (scale * s1 + flare_xyz[1]).log10(),
-                (scale * s2 + flare_xyz[2]).log10(),
-            ]
-        })
-    }
+    table3(SCAN_TABLE_SIZE, range, &paper.dye, |transmittance| {
+        let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
+        for i in 0..COUNT {
+            let t = transmittance[i];
+            s0 += w0[i] * t;
+            s1 += w1[i] * t;
+            s2 += w2[i] * t;
+        }
+        [s0.log10(), s1.log10(), s2.log10()]
+    })
 }
 
 /// 规格 15：片基白（p = 0）的工作空间 RGB，输出逐通道除以它使未曝光片基恒为 (1, 1, 1)（D-28）。

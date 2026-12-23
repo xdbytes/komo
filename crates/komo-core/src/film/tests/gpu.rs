@@ -170,6 +170,7 @@ pub fn state(params: &FilmParams) -> EditState {
         },
         print: Print {
             bw_grade: params.bw_grade,
+            surface: params.surface,
             exposure: params.print_exposure,
             cyan: params.filters[0],
             magenta: params.filters[1],
@@ -537,7 +538,6 @@ fn default_stages(gpu: &TestGpu) -> (NegativeStage, PrintStage) {
         &gpu.device,
         crate::film::DEFAULT_NEGATIVE,
         crate::film::DEFAULT_PAPER,
-        crate::film::PrintSurface::Clean,
     );
     (negative, print)
 }
@@ -726,7 +726,6 @@ fn spatial_dir_stages_match_reference() {
             &gpu.device,
             crate::film::DEFAULT_NEGATIVE,
             crate::film::DEFAULT_PAPER,
-            crate::film::PrintSurface::Clean,
         );
         check_spatial_stages(
             gpu,
@@ -1342,12 +1341,9 @@ fn donor_layer_and_dir_release_match_reference() {
     assert!(err_code <= MAX_CODE_ERROR);
 }
 
-/// 规格第 25.1–25.2 节（Phase 3）：VISION 2383（LAD + 5400 K 氙灯 + 3 通道窄带印片灯）与
-/// 彩色/黑白反射相纸表面质感（Matte）GPU 逐级比对 f64 参考。
+/// 规格第 25.1 节：VISION 2383（LAD + 5400 K 氙灯 + 3 通道窄带印片灯）GPU 逐级比对 f64 参考。
 #[test]
-fn vision_2383_and_print_surface_match_reference() {
-    use crate::film::PrintSurface;
-
+fn vision_2383_matches_reference() {
     let gpu = gpu_or_skip!();
     let lib = library();
     let mut print = PrintStage::new(&gpu.device, lib);
@@ -1364,7 +1360,7 @@ fn vision_2383_and_print_surface_match_reference() {
         let mut st = state(&params);
         st.film.stock = "kodak-vision3-500t".into();
         st.print.paper = "kodak-vision-2383".into();
-        st.print.surface = PrintSurface::Matte; // 电影正片应自动忽略纸面
+        st.print.surface = crate::film::PrintSurface::Matte; // 电影正片没有纸面，不看它
 
         let model_2383 = data::vision3_2383_model();
         let traces: Vec<Trace> = input
@@ -1423,101 +1419,76 @@ fn vision_2383_and_print_surface_match_reference() {
         );
         assert!(worst_code <= MAX_CODE_ERROR);
     }
+}
 
-    // 2. 彩色反射相纸 Matte（Portra 400 → Supra Endura Matte）
-    {
-        let params = FilmParams {
-            exposure: 0.1,
-            print_exposure: -0.25,
-            filters: [5.0, -3.0, 2.0],
-            ..FilmParams::pixel_only()
+/// 规格第 25.2 节：同一个印放环节里连着换纸面，表都不重传，每次的输出都对得上 f64 参考；换回“纯净”和
+/// 一开始逐位相同；开着颗粒时和新建的环节逐位相同（颗粒影调表跟着纸面重算）。
+#[test]
+fn print_surfaces_switch_in_place_and_match_reference() {
+    use crate::film::PrintSurface;
+
+    let gpu = gpu_or_skip!();
+    let lib = library();
+    let input = sweep_input();
+    for (film, model, bw_grade) in [
+        ("kodak-portra-400", data::portra_supra_model(), 2.0),
+        ("kodak-tri-x-400", data::tri_x_rc_model(), 3.0),
+    ] {
+        let mut negative = NegativeStage::new(&gpu.device, lib.clone());
+        let mut print = PrintStage::new(&gpu.device, lib.clone());
+        let state_with = |params: &FilmParams| {
+            let mut st = state(params);
+            st.film.stock = film.into();
+            st.print.paper = "kodak-supra-endura".into();
+            st
         };
-        let mut st = state(&params);
-        st.print.paper = "kodak-supra-endura".into();
-        st.print.surface = PrintSurface::Matte;
-        let model_matte = data::portra_supra_matte_model();
-        let traces: Vec<Trace> = input
-            .values
-            .iter()
-            .map(|&x| reference::trace(model_matte, &params, x))
-            .collect();
-        let pure_c: Vec<[f32; 4]> = traces
-            .iter()
-            .map(|t| [t.c[0] as f32, t.c[1] as f32, t.c[2] as f32, 1.0])
-            .collect();
-        let pure_c_tex = gpu.upload_texture(
-            NEGATIVE_FORMAT,
-            input.size.width,
-            input.size.height,
-            &f32_bytes(&pure_c),
-        );
-        let out_tex = PrintStage::create_output(&gpu.device, input.size);
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        print.apply(handles(gpu), &mut encoder, &st, &pure_c_tex, &out_tex);
-        gpu.submit_and_wait(encoder);
-        let out_rgb = gpu.read_rgba32f(&out_tex);
+        let mut loaded: Option<Arc<FilmModel>> = None;
+        let mut clean = None;
+        for surface in PrintSurface::ALL.into_iter().chain([PrintSurface::Clean]) {
+            let params = FilmParams {
+                exposure: 0.1,
+                print_exposure: -0.25,
+                filters: [5.0, -3.0, 2.0],
+                bw_grade,
+                surface,
+                ..FilmParams::pixel_only()
+            };
+            let st = state_with(&params);
+            let (c, out) = run_stages(gpu, &mut negative, &mut print, &st, &input);
+            let now = self::model(&print);
+            assert!(Arc::ptr_eq(loaded.get_or_insert(now.clone()), &now));
+            let offsets = reference::print_offsets(model, &params);
+            let adjust = reference::PrintAdjust::from_params(model, &params);
+            let worst = gpu
+                .read_rgba32f(&c)
+                .iter()
+                .zip(&out)
+                .map(|(c, o)| {
+                    let c = [c[0], c[1], c[2]].map(f64::from);
+                    let expected = reference::print_pixel_adjusted(model, offsets, &adjust, c);
+                    (0..3)
+                        .map(|k| (code(expected[k]) - code(f64::from(o[k]))).abs())
+                        .fold(0.0, f64::max)
+                })
+                .fold(0.0f64, f64::max);
+            eprintln!(
+                "{film} {surface:?}（{}）：最大差 {worst:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
+                gpu.info.name
+            );
+            assert!(worst <= MAX_CODE_ERROR);
+            if surface == PrintSurface::Clean {
+                assert!(*clean.get_or_insert(out.clone()) == out, "换回纯净变了");
+            }
 
-        let worst_code = out_rgb
-            .iter()
-            .zip(&traces)
-            .flat_map(|(g, t)| (0..3).map(move |k| (code(t.rgb[k]) - code(f64::from(g[k]))).abs()))
-            .fold(0.0f64, f64::max);
-        eprintln!(
-            "彩色相纸 Matte 输出（{}）：最大差 {worst_code:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
-            gpu.info.name
-        );
-        assert!(worst_code <= MAX_CODE_ERROR);
-    }
-
-    // 3. 黑白反射相纸 Matte（Tri-X 400 → Multigrade V RC Matte）
-    {
-        let params = FilmParams {
-            exposure: -0.2,
-            print_exposure: 0.3,
-            bw_grade: 3.0,
-            ..FilmParams::pixel_only()
-        };
-        let mut st = state(&params);
-        st.film.stock = "kodak-tri-x-400".into();
-        st.print.bw_paper = "ilford-multigrade-v-rc".into();
-        st.print.bw_grade = 3.0;
-        st.print.surface = PrintSurface::Matte;
-        let model_bw_matte = data::tri_x_rc_matte_model();
-        let traces: Vec<Trace> = input
-            .values
-            .iter()
-            .map(|&x| reference::trace(model_bw_matte, &params, x))
-            .collect();
-        let pure_c: Vec<[f32; 4]> = traces
-            .iter()
-            .map(|t| [t.c[0] as f32, t.c[1] as f32, t.c[2] as f32, 1.0])
-            .collect();
-        let pure_c_tex = gpu.upload_texture(
-            NEGATIVE_FORMAT,
-            input.size.width,
-            input.size.height,
-            &f32_bytes(&pure_c),
-        );
-        let out_tex = PrintStage::create_output(&gpu.device, input.size);
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        print.apply(handles(gpu), &mut encoder, &st, &pure_c_tex, &out_tex);
-        gpu.submit_and_wait(encoder);
-        let out_rgb = gpu.read_rgba32f(&out_tex);
-
-        let worst_code = out_rgb
-            .iter()
-            .zip(&traces)
-            .flat_map(|(g, t)| (0..3).map(move |k| (code(t.rgb[k]) - code(f64::from(g[k]))).abs()))
-            .fold(0.0f64, f64::max);
-        eprintln!(
-            "黑白相纸 Matte 输出（{}）：最大差 {worst_code:.4} 个 10 位码值，阈值 {MAX_CODE_ERROR}",
-            gpu.info.name
-        );
-        assert!(worst_code <= MAX_CODE_ERROR);
+            let st = state_with(&FilmParams {
+                grain: Grain::default(),
+                ..params
+            });
+            let (_, switched) = run_stages(gpu, &mut negative, &mut print, &st, &input);
+            let mut fresh = PrintStage::new(&gpu.device, lib.clone());
+            let (_, rebuilt) = run_stages(gpu, &mut negative, &mut fresh, &st, &input);
+            assert!(switched == rebuilt, "{surface:?} 开着颗粒时和新建的不同");
+        }
     }
 }
 

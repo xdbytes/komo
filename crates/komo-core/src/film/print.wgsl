@@ -16,7 +16,7 @@ struct PrintParams {
     // 扫描表各轴的下限和比例（规格 15）。
     scan_lo: vec4<f32>,
     scan_scale: vec4<f32>,
-    // XYZ → 工作空间的矩阵逐行，已并入片基白归一及 Clean 反射相纸黑点补偿（.w 为仿射黑点偏移，规格 15、25.2）。
+    // XYZ → 工作空间的矩阵逐行，已并入片基白归一和纸面的一次乘加（.w 是加数，规格 15、25.2）。
     rgb_rows: array<vec4<f32>, 3>,
     // 第 27.2 节：xyz = 支点（光学印放是 lgH′_mid，底片直扫是黑点补偿的 δ），w = 膝部尺度 s₀。
     tone_mid: vec4<f32>,
@@ -310,7 +310,7 @@ fn scan_xyz(p: vec3<f32>) -> vec3<f32> {
     return exp2(log_xyz * LOG2_10);
 }
 
-// 规格 15、25.2：XYZ → 工作空间，逐通道除以片基白并施以 Clean 反射相纸黑点补偿（均已并进矩阵与 .w 偏移）。
+// 规格 15、25.2：XYZ → 工作空间，逐通道除以片基白，再做纸面的一次乘加（都已并进矩阵和 .w）。
 fn scan_rgb(xyz: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(
         dot(params.rgb_rows[0].xyz, xyz) + params.rgb_rows[0].w,
@@ -351,10 +351,10 @@ fn grade_lookup(k: u32, u: f32) -> f32 {
     return grade_node(k, i) * (1.0 - f) + grade_node(k, i + 1u) * f;
 }
 
-// 规格 22.7、25.2：黑白负片 → 黑白可变反差相纸（含 Clean 黑点补偿或实体反射纸面质感）。
+// 规格 22.7、25.2：黑白负片 → 黑白可变反差相纸，末尾是纸面的一次乘加。
 // 输入的第 0 个通道是净银密度 d；
 // print_offsets：x = b + lg 2 · E_p，y = 号数所在的第 k 条，z = 权重 t；
-// scan_lo：x = 反射率仿射系数 scale，y = 仿射偏移 offset（Clean 为黑点补偿，其余为实体纸面眩光与纸白）。
+// scan_lo：x = 纸面乘加的系数，y = 加数。
 @compute @workgroup_size(8, 8)
 fn bw_print_stage(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(output_image);

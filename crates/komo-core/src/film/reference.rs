@@ -13,6 +13,7 @@ use super::model::{
 use super::reconstruct::{self, SIZE};
 use super::spatial;
 use super::stock::StockKind;
+use super::surface::PrintSurface;
 use crate::input_transform::camera::{isotherm_normal, planck_at, uv_to_xy, xy_mired, xy_to_uv};
 use crate::input_transform::reference::{
     D65, Mat3, REC2020_PRIMARIES, bradford, mat_inv, mat_mul, mat_vec, rgb_to_xyz, xy_to_xyz,
@@ -66,6 +67,8 @@ pub struct FilmParams {
     pub bw_filter: BwFilter,
     /// 黑白相纸的反差号数（`[print] bw_grade`，第 22.7 节）。
     pub bw_grade: f64,
+    /// 反射相纸的纸面（`[print] surface`，第 25.2 节）；没有纸面的介质不看它。
+    pub surface: PrintSurface,
     /// 反差（`[tone] contrast`，第 27.2 节）。
     pub contrast: f64,
     /// 高光（`[tone] highlights`，第 27.2 节）。
@@ -96,6 +99,7 @@ impl Default for FilmParams {
             filters: [0.0; 3],
             bw_filter: BwFilter::None,
             bw_grade: DEFAULT_BW_GRADE,
+            surface: PrintSurface::Clean,
             contrast: 0.0,
             highlights: 0.0,
             shadows: 0.0,
@@ -547,25 +551,25 @@ pub struct BwPrinted {
     pub reflectance: f64,
 }
 
-/// 规格 22.7、25.2：黑白负片的净银密度 `d`（染料量的第 0 个分量）→ 相纸（含反射纸面质感）。
-/// `offsets` 由 [`print_offsets`] 给。
+/// 规格 22.7：黑白负片的净银密度 `d`（染料量的第 0 个分量）→ 相纸，“纯净”纸面。`offsets` 由
+/// [`print_offsets`] 给。
 pub fn bw_print(model: &FilmModel, offsets: [f64; 3], d: f64) -> BwPrinted {
-    bw_print_toned(model, offsets, None, d)
+    bw_print_adjusted(model, offsets, &PrintAdjust::default(), d)
 }
 
-/// 规格 22.7、25.2、27.2：同 [`bw_print`]，相纸的 u 在号数表之前加影调 `tone`（只有高光、阴影）。
-pub fn bw_print_toned(
+/// 规格 22.7、25.2、27.2：同 [`bw_print`]，按 `adjust` 加影调（在号数表之前，只有高光、阴影）和纸面。
+pub fn bw_print_adjusted(
     model: &FilmModel,
     offsets: [f64; 3],
-    tone: Option<&Tone>,
+    adjust: &PrintAdjust,
     d: f64,
 ) -> BwPrinted {
     let bw = model.bw().expect("黑白印放要黑白模型");
     let (k, t) = bw::grade_taps(&bw.table.grades, offsets[1]);
     let u = -d + offsets[0];
-    let u = tone.map_or(u, |tone| bw_tone(tone, u));
+    let u = adjust.tone.as_ref().map_or(u, |tone| bw_tone(tone, u));
     let density = bw.table.density(k, t, u);
-    let (scale, offset) = bw.table.reflectance_affine(bw.surface);
+    let [scale, offset] = adjust.surface.affine(model.black_rgb[0]);
     let reflectance = (scale * 10f64.powf(-density) + offset).max(0.0);
     BwPrinted {
         u,
@@ -792,9 +796,10 @@ pub fn oklab_color_adjust(adjust: &ColorAdjust, rgb: [f64; 3]) -> [f64; 3] {
     mat_vec(&m.lms_to_rgb, lms)
 }
 
-/// 印放环节的第 27.2、27.3、27.4 节三项调节（`None` 是旁路）。
+/// 印放环节的纸面（第 25.2 节）和第 27.2、27.3、27.4 节三项调节（`None` 是旁路）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PrintAdjust {
+    pub surface: PrintSurface,
     pub tone: Option<Tone>,
     pub color: Option<ColorAdjust>,
     pub curve: Option<ToneCurveLut>,
@@ -803,6 +808,7 @@ pub struct PrintAdjust {
 impl PrintAdjust {
     pub fn from_params(model: &FilmModel, params: &FilmParams) -> Self {
         Self {
+            surface: params.surface,
             tone: Tone::from_params(model, params),
             color: ColorAdjust::from_params(model, params),
             curve: params
@@ -855,23 +861,22 @@ pub struct Scanned {
     pub rgb: [f64; 3],
 }
 
-/// 规格 15、25.2：查扫描表得 lg XYZ，取 10 的幂，乘 XYZ → 工作空间的矩阵，逐通道除以片基白的 RGB；
-/// 对 `PrintSurface::Clean` 反射相纸（`black_rgb != [0; 3]`）再施以仿射黑点补偿 `(r − b) / (1 − b)`，
-/// 使片基白保持 1.0、相纸最大密度黑点映射至 0.0（其余介质与实体纸面 `black_rgb = 0`，逐位不变）。
+/// 规格 15、25.2：“纯净”纸面的 L5（没有纸面的介质原样输出），见 [`scan_surface`]。
 pub fn scan(model: &FilmModel, p: [f64; 3]) -> Scanned {
+    scan_surface(model, PrintSurface::Clean, p)
+}
+
+/// 规格 15、25.2：查扫描表得 lg XYZ，取 10 的幂，乘 XYZ → 工作空间的矩阵，逐通道除以片基白的 RGB，
+/// 再做纸面 `surface` 的一次乘加。
+pub fn scan_surface(model: &FilmModel, surface: PrintSurface, p: [f64; 3]) -> Scanned {
     let log_xyz = tetrahedral(&model.scan, p);
     let xyz = log_xyz.map(|v| 10f64.powf(v));
     let rgb = mat_vec(&model.xyz_to_rgb, xyz);
     Scanned {
         xyz,
         rgb: std::array::from_fn(|k| {
-            let normalized = rgb[k] / model.white_rgb[k];
-            let black = model.black_rgb[k];
-            if black == 0.0 {
-                normalized
-            } else {
-                (normalized - black) / (1.0 - black)
-            }
+            let [scale, offset] = surface.affine(model.black_rgb[k]);
+            scale * rgb[k] / model.white_rgb[k] + offset
         }),
     }
 }
@@ -891,7 +896,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
     let adjust = PrintAdjust::from_params(model, params);
     let offsets = print_offsets(model, params);
     if model.bw().is_some() {
-        let printed = bw_print_toned(model, offsets, adjust.tone.as_ref(), c[0]);
+        let printed = bw_print_adjusted(model, offsets, &adjust, c[0]);
         let rho = printed.reflectance;
         let out_rho = adjust.finish_mono(rho);
         let white = mat_vec(
@@ -935,7 +940,7 @@ pub fn trace(model: &FilmModel, params: &FilmParams, x: [f64; 3]) -> Trace {
             unreachable!("黑白与底片直扫在上面已经返回")
         }
     };
-    let Scanned { xyz, rgb } = scan(model, p);
+    let Scanned { xyz, rgb } = scan_surface(model, adjust.surface, p);
     let rgb = if is_reversal {
         match &adjust.tone {
             Some(tone) => reversal_tone(tone, rgb),
@@ -1195,12 +1200,13 @@ pub fn trace_negative_image_with_halation_input(
 }
 
 /// 印放/直扫单像素（L3–L5、反转片 L5 透射扫描、黑白印放或彩色负片底片直扫）：
-/// 胶片染料量 `c` → 工作空间线性 RGB。不加第 27.2、27.3 节的调节，要加用 [`print_pixel_adjusted`]。
+/// 胶片染料量 `c` → 工作空间线性 RGB。“纯净”纸面，不加第 27.2、27.3 节的调节；要换用 [`print_pixel_adjusted`]。
 pub fn print_pixel(model: &FilmModel, offsets: [f64; 3], c: [f64; 3]) -> [f64; 3] {
     print_pixel_adjusted(model, offsets, &PrintAdjust::default(), c)
 }
 
-/// 同 [`print_pixel`]，加第 27.2 节的影调和第 27.3 节的色彩（`adjust` 由 [`PrintAdjust::from_params`] 给）。
+/// 同 [`print_pixel`]，加第 25.2 节的纸面、第 27.2 节的影调和第 27.3 节的色彩（`adjust` 由
+/// [`PrintAdjust::from_params`] 给）。
 pub fn print_pixel_adjusted(
     model: &FilmModel,
     offsets: [f64; 3],
@@ -1215,7 +1221,7 @@ pub fn print_pixel_adjusted(
                 None => printed,
             };
             let p = curve_lookup(&opt.paper_curve, log_h_print);
-            adjust.finish_rgb(scan(model, p).rgb)
+            adjust.finish_rgb(scan_surface(model, adjust.surface, p).rgb)
         }
         PrintOutput::DirectScan => {
             let rgb = scan(model, c).rgb;
@@ -1226,7 +1232,7 @@ pub fn print_pixel_adjusted(
             adjust.finish_rgb(toned)
         }
         PrintOutput::Bw(_) => {
-            let rho = bw_print_toned(model, offsets, adjust.tone.as_ref(), c[0]).reflectance;
+            let rho = bw_print_adjusted(model, offsets, adjust, c[0]).reflectance;
             [adjust.finish_mono(rho); 3]
         }
         PrintOutput::DirectNegScan(dns) => adjust.finish_rgb(dns.tone_map_toned(

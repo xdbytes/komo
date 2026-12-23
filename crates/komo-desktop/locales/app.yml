@@ -1121,13 +1121,13 @@ inspector:
     es: Superficie
     ja: 紙面
   print_surface_tooltip:
-    zh-CN: 实体相纸的表面反射特性（在 L5 扫纸表内吸收，零运行期开销）：仅反射相纸生效，电影正片与底片直扫不适用。双击复位为纯净
-    en: "Physical surface reflectance of reflective photo paper (baked into the L5 scan LUT with zero runtime cost). Hidden for print film and direct scan. Double-click to reset to Clean"
-    ko: 반사형 인화지의 물리적 표면 반사 특성(L5 스캔 LUT에 반영되어 실행 부하 없음). 영화용 프린트 필름과 직스캔에는 적용되지 않습니다. 더블 클릭하여 순수로 초기화
-    ru: Физическое отражение поверхности фотобумаги (встроено в таблицу L5 без нагрузки на производительность). Не применяется к позитивной киноплёнке и прямому скану. Двойной клик сбрасывает на «Чистая»
-    de: Physikalische Oberflächenreflexion von Reflexions-Fotopapier (ohne Laufzeitkosten in die L5-Scan-LUT eingerechnet). Nicht verfügbar für Kopierfilm und Direktscan. Doppelklick setzt auf Rein zurück
-    es: Reflectancia física de la superficie del papel fotográfico (integrada en la LUT L5 sin coste de rendimiento). Oculto para película positiva y escaneo directo. Doble clic para restablecer a Limpio
-    ja: 反射型印画紙の物理的な表面反射特性（L5 スキャン LUT に組み込まれ実行時コストゼロ）。映画用プリントフィルムとダイレクトスキャンでは非適用。ダブルクリックでピュアにリセット
+    zh-CN: 选相纸表面反光的多少：反光越多，黑色越浅，画面越柔和，白色不变。只对相纸有效，电影正片和底片直扫没有这一项。双击复位为纯净
+    en: "How much light the paper surface reflects: more reflection means lighter blacks and a softer picture, while white stays the same. For photo paper only, not print film or direct scan. Double-click to reset to Clean"
+    ko: "인화지 표면이 빛을 얼마나 반사하는지 고릅니다. 반사가 많을수록 검은색이 옅어지고 화면이 부드러워지며, 흰색은 그대로입니다. 인화지에만 적용되고 영화용 프린트 필름과 직스캔에는 없습니다. 더블 클릭하면 순수로 초기화"
+    ru: "Насколько поверхность бумаги отражает свет: чем больше отражение, тем светлее чёрный и мягче снимок, белый не меняется. Только для фотобумаги, не для позитивной киноплёнки и прямого скана. Двойной клик сбрасывает на «Чистая»"
+    de: "Wie stark die Papieroberfläche Licht spiegelt: Je mehr, desto heller das Schwarz und desto weicher das Bild, Weiß bleibt gleich. Nur für Fotopapier, nicht für Kopierfilm und Direktscan. Doppelklick setzt auf Rein zurück"
+    es: "Cuánta luz refleja la superficie del papel: a más reflejo, negros más claros e imagen más suave; el blanco no cambia. Solo para papel fotográfico, no para película positiva ni escaneo directo. Doble clic para restablecer a Limpio"
+    ja: 印画紙の表面がどれだけ光を反射するかを選びます。反射が多いほど黒が浅く、画面が柔らかくなり、白は変わりません。印画紙だけに有効で、映画用プリントフィルムとダイレクトスキャンにはありません。ダブルクリックでピュアにリセット
   surface_clean:
     zh-CN: 纯净
     en: Clean
@@ -1137,13 +1137,13 @@ inspector:
     es: Limpio
     ja: ピュア
   surface_clean_tooltip:
-    zh-CN: 纯净（默认）：100% 理想纸基白，0% 表面眩光，黑位最深
-    en: "Clean (default): 100% ideal paper base, 0% surface flare, deepest blacks"
-    ko: "순수(기본값): 이상적 지백도 100%, 표면 반사광 0%, 가장 깊은 블랙"
-    ru: "Чистая (по умолчанию): 100% идеальная белизна основы, 0% поверхностных бликов, максимально глубокий чёрный"
-    de: "Rein (Standard): 100 % ideales Papierweiß, 0 % Oberflächenstreulicht, tiefstes Schwarz"
-    es: "Limpio (predeterminado): 100% blanco ideal de base, 0% reflejo superficial, negros más profundos"
-    ja: ピュア（既定）：理想紙白 100%、表面フレア 0%、最も深い黒
+    zh-CN: 纯净（默认）：没有表面反光，黑色最深
+    en: "Clean (default): no surface reflection, deepest blacks"
+    ko: "순수(기본값): 표면 반사가 없어 검은색이 가장 깊음"
+    ru: "Чистая (по умолчанию): без отражений от поверхности, самый глубокий чёрный"
+    de: "Rein (Standard): keine Spiegelung der Oberfläche, tiefstes Schwarz"
+    es: "Limpio (predeterminado): sin reflejo de la superficie, negros más profundos"
+    ja: ピュア（既定）：表面の反射なし、黒が最も深い
   surface_glossy:
     zh-CN: 光泽
     en: Glossy
@@ -1153,13 +1153,13 @@ inspector:
     es: Brillante
     ja: 光沢
   surface_glossy_tooltip:
-    zh-CN: 光泽相纸：98.5% 纸基白，0.5% 第一表面漫反射眩光
-    en: "Glossy paper: 98.5% paper base reflectance, 0.5% first-surface diffuse flare"
-    ko: "유광 인화지: 지백 반사율 98.5%, 1차 표면 확산 반사광 0.5%"
-    ru: "Глянцевая бумага: отражение основы 98,5%, диффузный блик первой поверхности 0,5%"
-    de: "Glanzpapier: 98,5 % Papierweiß-Reflexion, 0,5 % diffuses Oberflächenstreulicht"
-    es: "Papel brillante: 98,5% reflectancia de base, 0,5% reflejo difuso superficial"
-    ja: 光沢印画紙：紙白反射率 98.5%、第一表面拡散フレア 0.5%
+    zh-CN: 光泽：反光 0.5%，黑色略微变浅，像冲印店的光面照片
+    en: "Glossy: 0.5% reflection, blacks slightly lighter, like a glossy lab print"
+    ko: "유광: 반사 0.5%, 검은색이 살짝 옅어져 사진관의 유광 사진 같은 느낌"
+    ru: "Глянцевая: отражение 0,5%, чёрный чуть светлее, как на глянцевом отпечатке из фотолаборатории"
+    de: "Glänzend: 0,5 % Spiegelung, Schwarz etwas heller, wie ein glänzender Abzug aus dem Fotolabor"
+    es: "Brillante: 0,5% de reflejo, negros un poco más claros, como una copia brillante de laboratorio"
+    ja: 光沢：反射 0.5%、黒がわずかに浅くなり、写真店の光沢プリントのような仕上がり
   surface_lustre:
     zh-CN: 绒面
     en: Lustre
@@ -1169,13 +1169,13 @@ inspector:
     es: Satinado
     ja: 絹目
   surface_lustre_tooltip:
-    zh-CN: 绒面相纸：97% 纸基白，1.2% 第一表面漫反射眩光，暗部温和柔化
-    en: "Lustre paper: 97% paper base reflectance, 1.2% first-surface diffuse flare, gently softened blacks"
-    ko: "반유광 인화지: 지백 반사율 97%, 1차 표면 확산 반사광 1.2%, 암부가 부드럽게 완화됨"
-    ru: "Полуматовая бумага: отражение основы 97%, диффузный блик первой поверхности 1,2%, мягко смягчённые тени"
-    de: "Seidenmattpapier: 97 % Papierweiß-Reflexion, 1,2 % diffuses Oberflächenstreulicht, sanft gemilderte Tiefen"
-    es: "Papel satinado: 97% reflectancia de base, 1,2% reflejo difuso superficial, negros suavemente atenuados"
-    ja: 絹目印画紙：紙白反射率 97%、第一表面拡散フレア 1.2%、シャドウが穏やかに和らぐ質感
+    zh-CN: 绒面：反光 1.2%，黑色再浅一些，暗部更柔和
+    en: "Lustre: 1.2% reflection, blacks a little lighter still, softer shadows"
+    ko: "반유광: 반사 1.2%, 검은색이 조금 더 옅어지고 어두운 부분이 더 부드러움"
+    ru: "Полуматовая: отражение 1,2%, чёрный ещё немного светлее, тени мягче"
+    de: "Seidenmatt: 1,2 % Spiegelung, Schwarz noch etwas heller, weichere Schatten"
+    es: "Satinado: 1,2% de reflejo, negros algo más claros aún, sombras más suaves"
+    ja: 絹目：反射 1.2%、黒がもう少し浅くなり、暗部がより柔らかい
   surface_matte:
     zh-CN: 哑光
     en: Matte
@@ -1185,13 +1185,13 @@ inspector:
     es: Mate
     ja: マット
   surface_matte_tooltip:
-    zh-CN: 哑光相纸：95% 纸基白，2.5% 第一表面漫反射眩光，柔和抬黑的画册质感
-    en: "Matte paper: 95% paper base reflectance, 2.5% first-surface diffuse flare, lifted art-book blacks"
-    ko: "무광 인화지: 지백 반사율 95%, 1차 표면 확산 반사광 2.5%, 부드럽게 들린 블랙의 화보집 질감"
-    ru: "Матовая бумага: отражение основы 95%, диффузный блик первой поверхности 2,5%, приподнятый чёрный в стиле фотокниги"
-    de: "Mattpapier: 95 % Papierweiß-Reflexion, 2,5 % diffuses Oberflächenstreulicht, leicht angehobenes Schwarz wie im Bildband"
-    es: "Papel mate: 95% reflectancia de base, 2,5% reflejo difuso superficial, negros suavemente levantados de libro de arte"
-    ja: マット印画紙：紙白反射率 95%、第一表面拡散フレア 2.5%、黒が柔らかく浮く写真集の質感
+    zh-CN: 哑光：反光 2.5%，黑色明显变浅，像画册和美术纸
+    en: "Matte: 2.5% reflection, blacks clearly lighter, like an art book"
+    ko: "무광: 반사 2.5%, 검은색이 뚜렷하게 옅어져 화보집이나 미술 용지 같은 느낌"
+    ru: "Матовая: отражение 2,5%, чёрный заметно светлее, как в художественном альбоме"
+    de: "Matt: 2,5 % Spiegelung, Schwarz deutlich heller, wie in einem Bildband"
+    es: "Mate: 2,5% de reflejo, negros claramente más claros, como en un libro de arte"
+    ja: マット：反射 2.5%、黒がはっきり浅くなり、写真集やアート紙のような仕上がり
   border:
     zh-CN: 边框
     en: Border

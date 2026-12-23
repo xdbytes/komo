@@ -72,6 +72,7 @@ impl FilmParams {
             filters: [state.print.cyan, state.print.magenta, state.print.yellow],
             bw_filter: state.film.bw_filter,
             bw_grade: state.print.bw_grade,
+            surface: state.print.surface,
             contrast: state.tone.contrast,
             highlights: state.tone.highlights,
             shadows: state.tone.shadows,
@@ -1751,6 +1752,15 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
         0.0,
         0.0,
     ];
+    // 第 15、25.2 节：XYZ → 工作空间的矩阵，并进片基白归一和纸面的一次乘加。
+    let affine = model.black_rgb.map(|b| adjust.surface.affine(b));
+    let scan_rows = || -> [[f64; 4]; 3] {
+        std::array::from_fn(|k| {
+            let [scale, offset] = affine[k];
+            let m = model.xyz_to_rgb[k].map(|m| scale * m / model.white_rgb[k]);
+            [m[0], m[1], m[2], offset]
+        })
+    };
     let mut tone_mid = [0.0, 0.0, 0.0, reference::TONE_KNEE];
     let (paper_word, offsets_word, print_lo, print_scale, scan_lo, scan_scale, rows) = match &model
         .output
@@ -1777,17 +1787,6 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
                 reference::TONE_KNEE,
             ];
             let (scan_lo, scan_scale) = lut_params(&model.scan);
-            let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
-                let m = model.xyz_to_rgb[k];
-                let w = model.white_rgb[k];
-                let b = model.black_rgb[k];
-                if b == 0.0 {
-                    [m[0] / w, m[1] / w, m[2] / w, 0.0]
-                } else {
-                    let denom = w * (1.0 - b);
-                    [m[0] / denom, m[1] / denom, m[2] / denom, -b / (1.0 - b)]
-                }
-            });
             (
                 [paper[0], paper[1], 0.0, 0.0],
                 [offsets[0], offsets[1], offsets[2], 0.0],
@@ -1795,25 +1794,20 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
                 print_scale,
                 scan_lo,
                 scan_scale,
-                rows,
+                scan_rows(),
             )
         }
         PrintOutput::DirectScan => {
             tone_mid[3] = reference::TONE_KNEE_REVERSAL;
             let (scan_lo, scan_scale) = lut_params(&model.scan);
-            let rows: [[f64; 4]; 3] = std::array::from_fn(|k| {
-                let m = model.xyz_to_rgb[k];
-                let w = model.white_rgb[k];
-                let b = model.black_rgb[k];
-                if b == 0.0 {
-                    [m[0] / w, m[1] / w, m[2] / w, 0.0]
-                } else {
-                    let denom = w * (1.0 - b);
-                    [m[0] / denom, m[1] / denom, m[2] / denom, -b / (1.0 - b)]
-                }
-            });
             (
-                [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4], scan_lo, scan_scale, rows,
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+                scan_lo,
+                scan_scale,
+                scan_rows(),
             )
         }
         PrintOutput::Bw(bw) => {
@@ -1830,13 +1824,12 @@ pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<
             let offsets = reference::print_offsets(model, params);
             let (k, t) = grade_taps(&bw.table.grades, offsets[1]);
             let [lo, hi] = bw.table.range;
-            let (scale, offset) = bw.table.reflectance_affine(bw.surface);
             (
                 [lo, (GRADE_TABLE_POINTS - 1) as f64 / (hi - lo), 0.0, 0.0],
                 [offsets[0], k as f64, t, 0.0],
                 [0.0; 4],
                 [0.0; 4],
-                [scale, offset, 0.0, 0.0],
+                [affine[0][0], affine[0][1], 0.0, 0.0],
                 [0.0; 4],
                 [[0.0; 4]; 3],
             )
@@ -2175,14 +2168,8 @@ impl PrintStage {
         self.loaded.as_ref().map(|loaded| &loaded.model)
     }
 
-    pub fn load(
-        &mut self,
-        device: &wgpu::Device,
-        negative: &str,
-        paper: &str,
-        surface: super::PrintSurface,
-    ) {
-        let resolved = self.library.resolve_with_surface(negative, paper, surface);
+    pub fn load(&mut self, device: &wgpu::Device, negative: &str, paper: &str) {
+        let resolved = self.library.resolve(negative, paper);
         let model = self.library.model(&resolved).unwrap_or_else(|_| {
             let fallback = self.library.resolve("", "");
             self.library
@@ -2199,34 +2186,24 @@ impl PrintStage {
         let prev = self.loaded.take();
         let tables = match &model.output {
             PrintOutput::Optical(opt) => {
-                // 只换负片时复用 paper_curve 与 scan；只换纸面时复用 paper_curve（甚至 print）。
-                let (reused_print, reused_curve, reused_scan) = prev
+                // 只换负片时相纸的两张表不变，沿用已经传上去的。
+                let (reused_curve, reused_scan) = prev
                     .and_then(|loaded| match (loaded.tables, &loaded.model.output) {
                         (
                             PrintTables::Optical {
-                                print,
-                                paper_curve,
-                                scan,
+                                paper_curve, scan, ..
                             },
                             PrintOutput::Optical(old),
                         ) => {
-                            let same_print =
-                                loaded.model.negative == model.negative && old.paper == opt.paper;
                             let same_curve = Arc::ptr_eq(&old.paper_curve, &opt.paper_curve);
                             let same_scan = Arc::ptr_eq(&loaded.model.scan, &model.scan);
-                            Some((
-                                same_print.then_some(print),
-                                same_curve.then_some(paper_curve),
-                                same_scan.then_some(scan),
-                            ))
+                            Some((same_curve.then_some(paper_curve), same_scan.then_some(scan)))
                         }
                         _ => None,
                     })
-                    .unwrap_or((None, None, None));
+                    .unwrap_or((None, None));
                 PrintTables::Optical {
-                    print: reused_print.unwrap_or_else(|| {
-                        storage_buffer(device, "film-print-table", &opt.print.nodes)
-                    }),
+                    print: storage_buffer(device, "film-print-table", &opt.print.nodes),
                     paper_curve: reused_curve.unwrap_or_else(|| {
                         storage_buffer(device, "film-paper-curve", &opt.paper_curve.values)
                     }),
@@ -2321,7 +2298,6 @@ impl PrintStage {
             gpu.device,
             &state.film.stock,
             self.library.print_paper_id(state),
-            state.print.surface,
         );
         let loaded = self.loaded.as_mut().expect("刚刚建好");
         let film_params = FilmParams::from_state(state);

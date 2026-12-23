@@ -14,22 +14,18 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use super::direct_scan::DirectScanProfile;
 use super::model::{BwPaperModel, FilmModel, Lut3, ModelError, NegativeModel, PaperModel};
-use super::stock::{FilmStock, StockKind};
-use super::surface::PrintSurface;
+use super::stock::FilmStock;
 
 /// 一份表：还没建、正在建或者建好了。
 type Slot<T> = Arc<OnceLock<Result<Arc<T>, ModelError>>>;
 
-/// 彩色相纸缓存键：相纸内部编号 + 纸面质感（第 25.2 节）。
-type PaperKey = (String, PrintSurface);
-
-/// 配对缓存键：负片编号、相纸/直扫档案编号、纸面质感（第 25.2 节）。
-type PairKey = (String, String, PrintSurface);
+/// 配对缓存键：负片编号、相纸或直扫档案编号。
+type PairKey = (String, String);
 
 pub(super) struct ModelCache {
     negatives: Mutex<HashMap<String, Slot<NegativeModel>>>,
-    papers: Mutex<HashMap<PaperKey, Slot<PaperModel>>>,
-    /// 黑白相纸的号数表（第 22.7 节；跨纸面共享同一份号数表）。
+    papers: Mutex<HashMap<String, Slot<PaperModel>>>,
+    /// 黑白相纸的号数表（第 22.7 节）。
     bw_papers: Mutex<HashMap<String, Slot<BwPaperModel>>>,
     /// 彩色正片（反转片）的单卷直扫模型（按胶片编号缓存，与相纸无关，D-39）。
     reversals: Mutex<HashMap<String, Slot<FilmModel>>>,
@@ -85,7 +81,7 @@ impl ModelCache {
         negative: &FilmStock,
         profile: DirectScanProfile,
     ) -> Result<Arc<FilmModel>, ModelError> {
-        let slot = self.pair_slot_by_id(&negative.id, profile.id(), PrintSurface::Clean);
+        let slot = self.pair_slot_by_id(&negative.id, profile.id());
         slot.get_or_init(|| {
             let negative_model = self.negative(negative)?;
             let unmix_slot = single_slot(&self.direct_unmix, &negative.id);
@@ -103,91 +99,45 @@ impl ModelCache {
         .clone()
     }
 
-    /// 彩色相纸/电影正片的后段表（按 `(paper.id, surface)` 缓存；非 `Clean` 纸面复用 `Clean` 的
-    /// 4096 点染料量曲线，仅重建 65³ 扫描表，规格第 25.2 节）。
-    fn paper(
-        &self,
-        paper: &FilmStock,
-        surface: PrintSurface,
-    ) -> Result<Arc<PaperModel>, ModelError> {
-        let effective_surface = if paper.kind == StockKind::Paper {
-            surface
-        } else {
-            PrintSurface::Clean
-        };
-        if effective_surface == PrintSurface::Clean {
-            let slot = paper_slot(&self.papers, &paper.id, PrintSurface::Clean);
-            return slot
-                .get_or_init(|| PaperModel::build(paper).map(Arc::new))
-                .clone();
-        }
-        let slot = paper_slot(&self.papers, &paper.id, effective_surface);
-        slot.get_or_init(|| {
-            let clean = self.paper(paper, PrintSurface::Clean)?;
-            PaperModel::build_with_surface(paper, effective_surface, Some(clean.curve.clone()))
-                .map(Arc::new)
-        })
-        .clone()
-    }
-
-    /// 一对负片与印放介质的模型（彩色负片配彩色相纸或电影正片，黑白负片配黑白相纸），带纸面质感。
-    /// 两个胶片包都必须是胶片库里的（按编号认）。
+    /// 一对负片与印放介质的模型（彩色负片配彩色相纸或电影正片，黑白负片配黑白相纸）。纸面是渲染参数，
+    /// 不进这里的键（规格第 25.2 节）。两个胶片包都必须是胶片库里的（按编号认）。
     pub fn pair(
         &self,
         negative: &FilmStock,
         paper: &FilmStock,
-        surface: PrintSurface,
     ) -> Result<Arc<FilmModel>, ModelError> {
-        let effective_surface = if matches!(paper.kind, StockKind::Paper | StockKind::BwPaper) {
-            surface
-        } else {
-            PrintSurface::Clean
-        };
-        let slot = self.pair_slot_by_id(&negative.id, &paper.id, effective_surface);
+        let slot = self.pair_slot_by_id(&negative.id, &paper.id);
         slot.get_or_init(|| {
             let negative_model = self.negative(negative)?;
             if negative.kind.is_bw_negative() {
-                let bw_slot = single_slot(&self.bw_papers, &paper.id);
-                let paper_model = bw_slot
+                let paper_model = single_slot(&self.bw_papers, &paper.id)
                     .get_or_init(|| BwPaperModel::build(paper).map(Arc::new))
                     .clone()?;
-                return Ok(Arc::new(FilmModel::assemble_bw_with_surface(
+                return Ok(Arc::new(FilmModel::assemble_bw(
                     &negative_model,
                     &paper_model,
-                    effective_surface,
                 )));
             }
-            if paper.kind == StockKind::Paper && effective_surface != PrintSurface::Clean {
-                let clean_model = self.pair(negative, paper, PrintSurface::Clean)?;
-                let surface_paper = self.paper(paper, effective_surface)?;
-                return Ok(Arc::new(FilmModel::with_paper_surface(
-                    &clean_model,
-                    &surface_paper,
-                )));
-            }
-            let paper_model = self.paper(paper, effective_surface)?;
+            let paper_model = single_slot(&self.papers, &paper.id)
+                .get_or_init(|| PaperModel::build(paper).map(Arc::new))
+                .clone()?;
             FilmModel::assemble(negative, paper, &negative_model, &paper_model).map(Arc::new)
         })
         .clone()
     }
 
-    fn pair_slot_by_id(
-        &self,
-        negative_id: &str,
-        paper_id: &str,
-        surface: PrintSurface,
-    ) -> Slot<FilmModel> {
+    fn pair_slot_by_id(&self, negative_id: &str, paper_id: &str) -> Slot<FilmModel> {
         let mut pairs = self.pairs.lock().expect("配对缓存的锁中毒");
         let position = pairs
             .iter()
-            .position(|((n, p, s), _)| n == negative_id && p == paper_id && *s == surface);
+            .position(|((n, p), _)| n == negative_id && p == paper_id);
         let entry = match position {
             Some(position) => pairs.remove(position),
             None => {
                 if pairs.len() >= self.pair_capacity.load(Ordering::Relaxed) {
                     pairs.remove(0);
                 }
-                let key = (negative_id.to_string(), paper_id.to_string(), surface);
+                let key = (negative_id.to_string(), paper_id.to_string());
                 (key, Slot::default())
             }
         };
@@ -205,7 +155,7 @@ impl ModelCache {
         self.papers
             .lock()
             .expect("相纸缓存的锁中毒")
-            .retain(|(id, _), _| keep_paper == Some(id.as_str()));
+            .retain(|id, _| keep_paper == Some(id.as_str()));
         self.bw_papers
             .lock()
             .expect("黑白相纸缓存的锁中毒")
@@ -221,7 +171,7 @@ impl ModelCache {
         self.pairs
             .lock()
             .expect("配对缓存的锁中毒")
-            .retain(|((n, p, _), _)| {
+            .retain(|((n, p), _)| {
                 keep_negative == Some(n.as_str()) && keep_paper == Some(p.as_str())
             });
     }
@@ -260,20 +210,6 @@ fn single_slot<T>(slots: &Mutex<HashMap<String, Slot<T>>>, id: &str) -> Slot<T> 
         return slot.clone();
     }
     slots.entry(id.to_string()).or_default().clone()
-}
-
-/// 编号 `(id, surface)` 的彩色相纸表槽位，没有就放一个空的。
-fn paper_slot(
-    slots: &Mutex<HashMap<PaperKey, Slot<PaperModel>>>,
-    id: &str,
-    surface: PrintSurface,
-) -> Slot<PaperModel> {
-    let mut slots = slots.lock().expect("相纸缓存的锁中毒");
-    let key = (id.to_string(), surface);
-    if let Some(slot) = slots.get(&key) {
-        return slot.clone();
-    }
-    slots.entry(key).or_default().clone()
 }
 
 /// 不把几 MB 的表打印出来。

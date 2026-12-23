@@ -203,11 +203,7 @@ fn library_models_build_once_across_threads() {
 #[test]
 fn cached_pairs_are_bounded() {
     let cache = ModelCache::new(1);
-    let pair = |negative, paper| {
-        cache
-            .pair(negative, paper, crate::film::PrintSurface::Clean)
-            .unwrap()
-    };
+    let pair = |negative, paper| cache.pair(negative, paper).unwrap();
     let first = pair(data::portra(), data::endura());
     let second = pair(data::vision3(), data::endura());
     // 用一下第一对，让第二对变成最久没用的，再挤进第三对。
@@ -1182,169 +1178,120 @@ fn vision_2383_lad_timing_and_xenon_adaptation() {
     );
 }
 
-/// 规格第 25.2 节（Phase 3）：实体反射相纸表面质感（Clean / Glossy / Lustre / Matte），
-/// 覆盖彩色相纸与黑白相纸的物理单调性、Clean 逐位不变及 65³ 扫描表离散误差检验。
+/// 规格第 25.2 节：纸面是 L5 末尾的一次乘加。四档纸白都是 1，最黑处依次抬高；“纯净”的最黑处是 0、
+/// 中灰是 0.18；没有纸面的介质换了也不变。彩色、黑白同一套。
 #[test]
-fn print_surface_optics_and_discretization() {
+fn print_surfaces_keep_white_and_lift_black() {
+    use crate::film::{FilmParams, PrintSurface};
+
+    for model in [data::default_pair(), data::portra_supra_model()] {
+        let black = model.black_rgb;
+        assert!(black.iter().all(|v| (0.002..0.02).contains(v)), "{black:?}");
+        let p_max: [f64; 3] = std::array::from_fn(|j| model.scan.range[j][1]);
+        let mut previous = [-1.0; 3];
+        for surface in PrintSurface::ALL {
+            let white = reference::scan_surface(model, surface, [0.0; 3]).rgb;
+            assert!(
+                white.iter().all(|v| (v - 1.0).abs() < 5e-6),
+                "{surface:?} 纸白 {white:?}"
+            );
+            let dark = reference::scan_surface(model, surface, p_max).rgb;
+            assert!(
+                (0..3).all(|k| dark[k] > previous[k]),
+                "{surface:?} 最黑处 {dark:?} 没有比上一档 {previous:?} 高"
+            );
+            if surface == PrintSurface::Clean {
+                assert!(dark.iter().all(|v| v.abs() < 1e-12), "{dark:?}");
+            }
+            previous = dark;
+        }
+        let mid = reference::trace(model, &FilmParams::default(), [MIDDLE_GRAY; 3]).rgb;
+        assert!(
+            mid.iter().all(|v| (v - MIDDLE_GRAY).abs() < 1e-10),
+            "{mid:?}"
+        );
+    }
+
+    let bw = data::tri_x_rc_model();
+    let offsets = reference::print_offsets(bw, &FilmParams::default());
+    let mut previous = -1.0;
+    for surface in PrintSurface::ALL {
+        let adjust = reference::PrintAdjust {
+            surface,
+            ..Default::default()
+        };
+        // 很厚的底片印成纸白；没有底片、印放曝光加到头印成最黑。
+        let at = |offsets, d| reference::bw_print_adjusted(bw, offsets, &adjust, d).reflectance;
+        let white = at(offsets, 3.0);
+        assert!((white - 1.0).abs() < 1e-12, "{surface:?} 纸白 {white}");
+        let dark = at([10.0, 2.0, 0.0], 0.0);
+        assert!(dark > previous, "{surface:?} 最黑处 {dark}");
+        if surface == PrintSurface::Clean {
+            assert!(dark.abs() < 1e-12, "{dark}");
+        }
+        previous = dark;
+    }
+
+    for model in [
+        data::vision3_2383_model(),
+        data::velvia50_model(),
+        data::portra_direct_scan_standard(),
+    ] {
+        assert_eq!(model.black_rgb, [0.0; 3]);
+        let [clean, matte] = [PrintSurface::Clean, PrintSurface::Matte].map(|surface| {
+            let params = FilmParams {
+                surface,
+                ..FilmParams::default()
+            };
+            reference::trace(model, &params, [0.05, 0.2, 0.1])
+        });
+        assert_eq!(clean, matte, "{} 没有纸面", model.negative);
+    }
+}
+
+/// 规格第 25.2 节的离散误差：同一张扫描表做一次乘加，对逐波长积分 `(1 − f) · ρ₀(λ) + f`。
+#[test]
+fn print_surface_discretization_error() {
     use crate::film::PrintSurface;
 
-    // 1. 彩色反射相纸：Clean 与 build() 逐位一致；Clean 含反射相纸黑点补偿（p_max → 0、p = 0 → 1、中灰 → 0.18）；
-    //    光泽 → 绒面 → 哑光 不做黑点补偿，纸白单调微敛、深暗部单调抬黑
-    let m_default = data::default_pair();
-    let m_clean =
-        FilmModel::build_with_surface(data::portra(), data::portra_endura(), PrintSurface::Clean)
-            .unwrap();
-    assert_eq!(*m_default, m_clean, "Clean 纸面必须与默认建表逐位一致");
-    assert!(
-        m_clean.black_rgb.iter().all(|&v| v > 0.002 && v < 0.02),
-        "Clean 彩色反射相纸应记录物理黑点：{:?}",
-        m_clean.black_rgb
-    );
-    let p_max: [f64; 3] = std::array::from_fn(|j| m_clean.scan.range[j][1]);
-    let clean_black = reference::scan(&m_clean, p_max).rgb;
-    for v in clean_black {
-        assert!(
-            v.abs() < 1e-12,
-            "Clean 反射相纸 p_max 应精确归 0：{clean_black:?}"
-        );
-    }
-    let clean_mid = reference::trace(&m_clean, &Default::default(), [MIDDLE_GRAY; 3]).rgb;
-    for v in clean_mid {
-        assert!(
-            (v - MIDDLE_GRAY).abs() < 1e-10,
-            "Clean 黑点补偿后 0 档中灰仍精确为 0.18：{clean_mid:?}"
-        );
-    }
-    // 透射电影正片与反转片不做反射相纸黑点补偿
-    assert_eq!(data::vision3_2383_model().black_rgb, [0.0; 3]);
-    assert_eq!(data::velvia50_model().black_rgb, [0.0; 3]);
-
-    let mut white_luma = Vec::new();
-    let mut black_luma = Vec::new();
-    for surface in PrintSurface::ALL {
-        let m =
-            FilmModel::build_with_surface(data::portra(), data::portra_endura(), surface).unwrap();
-        let w = reference::scan(&m, [0.0; 3]).rgb;
-        let b = reference::scan(&m, [3.0; 3]).rgb;
-        white_luma.push(reference::luminance(w));
-        black_luma.push(reference::luminance(b));
-        // 核对与精确反射率公式在片基与高密度端一致
-        let expected_w = surface.apply_reflectance(1.0);
-        assert!(
-            (w[1] - expected_w).abs() < 2e-3,
-            "彩色相纸 {:?} 纸白偏差：实测 {:?} 预期 {expected_w}",
-            surface,
-            w
-        );
-        if surface == PrintSurface::Clean {
-            assert!(
-                b.iter().all(|&v| v.abs() < 1e-12),
-                "彩色相纸 Clean 高密度端应为纯黑 0：{b:?}"
-            );
-        } else {
-            assert_eq!(m.black_rgb, [0.0; 3], "{surface:?} 不做黑点补偿");
-            assert!(
-                b[1] >= surface.flare() - 1e-4,
-                "彩色相纸 {:?} 暗部应不低于眩光底噪：{b:?}",
-                surface
-            );
-        }
-    }
-    for i in 0..3 {
-        assert!(
-            white_luma[i] > white_luma[i + 1],
-            "纸白应单调微敛：{white_luma:?}"
-        );
-        assert!(
-            black_luma[i] < black_luma[i + 1],
-            "暗部眩光应单调抬黑：{black_luma:?}"
-        );
-    }
-
-    // 2. 彩色 Matte 扫描表离散误差 ≤ 0.25 个 10 位码值
-    let m_matte = data::portra_supra_matte_model();
+    const NODES: usize = 23;
+    let model = data::portra_supra_model();
     let paper = data::supra_endura();
     let d65 = spectral::d65();
     let cmf = spectral::cmf();
-    let norm: f64 = (0..spectral::COUNT).map(|i| d65[i] * cmf[i][1]).sum();
-    let mut worst_code = 0.0f64;
-    for r in 0..=10 {
-        for g in 0..=10 {
-            for b in 0..=10 {
-                let p = [
-                    m_matte.scan.range[0][1] * r as f64 / 10.0,
-                    m_matte.scan.range[1][1] * g as f64 / 10.0,
-                    m_matte.scan.range[2][1] * b as f64 / 10.0,
-                ];
-                let lut_rgb = reference::scan(m_matte, p).rgb;
-                let exact_xyz: [f64; 3] = std::array::from_fn(|k| {
-                    (0..spectral::COUNT)
-                        .map(|i| {
-                            let rho0 = 10f64.powf(
-                                -(p[0] * paper.dye[0][i]
-                                    + p[1] * paper.dye[1][i]
-                                    + p[2] * paper.dye[2][i]),
-                            );
-                            d65[i] * cmf[i][k] * PrintSurface::Matte.apply_reflectance(rho0) / norm
-                        })
-                        .sum()
-                });
-                let exact_rgb_raw =
-                    crate::input_transform::reference::mat_vec(&m_matte.xyz_to_rgb, exact_xyz);
-                let exact_rgb: [f64; 3] =
-                    std::array::from_fn(|k| exact_rgb_raw[k] / m_matte.white_rgb[k]);
-                for k in 0..3 {
-                    let srgb = |v: f64| {
-                        let v = v.clamp(0.0, 1.0);
-                        if v <= 0.0031308 {
-                            12.92 * v
-                        } else {
-                            1.055 * v.powf(1.0 / 2.4) - 0.055
-                        }
-                    };
-                    worst_code =
-                        worst_code.max((srgb(lut_rgb[k]) - srgb(exact_rgb[k])).abs() * 1023.0);
-                }
+    let norm: f64 = (0..COUNT).map(|i| d65[i] * cmf[i][1]).sum();
+    for surface in [
+        PrintSurface::Glossy,
+        PrintSurface::Lustre,
+        PrintSurface::Matte,
+    ] {
+        let flare = surface.flare();
+        let mut worst = 0.0f64;
+        for n in 0..NODES.pow(3) {
+            let p: [f64; 3] = std::array::from_fn(|j| {
+                let i = n / NODES.pow(j as u32) % NODES;
+                model.scan.range[j][1] * i as f64 / (NODES - 1) as f64
+            });
+            let density = internals::spectral_density(&[0.0; COUNT], &paper.dye, p);
+            let xyz: [f64; 3] = std::array::from_fn(|k| {
+                (0..COUNT)
+                    .map(|i| {
+                        let rho = (1.0 - flare) * 10f64.powf(-density[i]) + flare;
+                        d65[i] * cmf[i][k] * rho / norm
+                    })
+                    .sum()
+            });
+            let exact = mat_vec(&model.xyz_to_rgb, xyz);
+            let table = reference::scan_surface(model, surface, p).rgb;
+            for k in 0..3 {
+                worst = worst.max((code(table[k]) - code(exact[k] / model.white_rgb[k])).abs());
             }
         }
+        eprintln!(
+            "{surface:?} 的离散误差：{worst:.4} 个 10 位码值，阈值 {MAX_SCAN_DISCRETIZATION}"
+        );
+        assert!(worst <= MAX_SCAN_DISCRETIZATION);
     }
-    eprintln!("Matte 65³ 扫描表离散误差：{worst_code:.4} 个 10 位码值（阈值 0.25）");
-    assert!(worst_code <= 0.25);
-
-    // 3. 黑白反射相纸：Clean 含黑点补偿（D_max → 0、白 → 1、中灰 → 0.18），
-    //    Glossy → Lustre → Matte 保留物理纸黑并单调抬黑、纸白微敛且 R = G = B 逐位成立
-    let bw_clean = data::tri_x_rc_model();
-    let bw_matte = data::tri_x_rc_matte_model();
-    let params = crate::film::FilmParams::default();
-    let off_clean = reference::print_offsets(bw_clean, &params);
-    let off_matte = reference::print_offsets(bw_matte, &params);
-    assert_eq!(off_clean, off_matte, "黑白切换纸面不改中灰自动平衡");
-    let black_clean = reference::bw_print(bw_clean, off_clean, 0.0).reflectance;
-    let black_matte = reference::bw_print(bw_matte, off_matte, 0.0).reflectance;
-    assert!(
-        black_clean < 2e-3,
-        "黑白 Clean 未曝光底片黑位应经黑点补偿直达深黑：{black_clean}"
-    );
-    // 压入最大密度端（高印放曝光），Clean 精确归 0
-    let max_dark_clean = reference::bw_print(bw_clean, [10.0, 2.0, 0.0], 0.0).reflectance;
-    assert!(
-        max_dark_clean.abs() < 1e-12,
-        "黑白 Clean 在 D_max 处应精确为 0：{max_dark_clean}"
-    );
-    assert!(
-        black_matte > black_clean + 0.02,
-        "黑白哑光纸应明显柔和抬黑：{black_clean} -> {black_matte}"
-    );
-    let high_clean = reference::bw_print(bw_clean, off_clean, 3.0).reflectance;
-    let high_matte = reference::bw_print(bw_matte, off_matte, 3.0).reflectance;
-    assert!(
-        (high_clean - 1.0).abs() < 1e-12,
-        "黑白 Clean 纸基白应精确为 1.0：{high_clean}"
-    );
-    assert!(
-        high_matte < high_clean - 0.03,
-        "黑白哑光纸白应微敛：{high_clean} -> {high_matte}"
-    );
 }
 
 /// D-42：验证 `table3_with_threads` 与 `direct_scan::unmix_table_with_threads` 在单线程串行退路

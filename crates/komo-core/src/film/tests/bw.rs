@@ -227,7 +227,7 @@ fn discretization_errors() {
     let paper = data::multigrade_rc();
     let table = &model.bw().unwrap().table;
     let mid = clean_middle_gray_density(table.min_reflectance);
-    let (scale, offset) = table.reflectance_affine(crate::film::PrintSurface::Clean);
+    let [scale, offset] = crate::film::PrintSurface::Clean.affine(table.min_reflectance);
     let aligned: Vec<(Vec<[f64; 2]>, f64)> = paper
         .grades
         .iter()

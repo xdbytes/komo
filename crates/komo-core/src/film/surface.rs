@@ -1,29 +1,23 @@
-//! 实体反射相纸表面质感（`docs/specs/film-model.md` 第 25.2 节，补充 D-28 / Phase 3）。
+//! 反射相纸的纸面（`docs/specs/film-model.md` 第 25.2 节，D-28）：彩色、黑白反射相纸都有；电影正片、
+//! 底片直扫和反转片没有纸面，编辑状态里的值原样保留、不起作用。
 //!
-//! 同时适用于彩色反射相纸（`StockKind::Paper`）与黑白反射相纸（`StockKind::BwPaper`）；
-//! 电影正片、底片直扫与反转片忽略该选项并原样保留编辑状态中的值。
-//!
-//! 物理模型：
-//! - 默认 [`PrintSurface::Clean`]：理想无眩光、100% 纸基白，并在 L5 输出层施以反射相纸精确黑点补偿
-//!   （BPC），将相纸最大净密度黑点映射到显示纯黑 `0.0`、纸基白保持 `1.0`、中灰保持 `0.18`；
-//! - 实体纸面（`Glossy / Lustre / Matte`）：不做黑点补偿，完整保留物理相纸最大黑度，并叠合第一表面
-//!   非选择性漫反射眩光 `r_flare` 与纸基有效反射率 `ρ_base`：
-//!   `ρ_eff(λ) = (1 − r_flare) · ρ_base · ρ_0(λ) + r_flare`。
+//! 纸面是渲染参数，不进查找表：L5 算出相纸的反射率（纸白 = 1）以后，逐通道乘一次、加一次
+//! （[`PrintSurface::affine`]）。实体纸面加一层均匀的反光；“纯净”不加反光，改做黑点补偿。
 
 use serde::{Deserialize, Serialize};
 
-/// 实体反射相纸表面质感。文件里写 [`PrintSurface::id`]，定了不改、不重用。
+/// 反射相纸的纸面。文件里写 [`PrintSurface::id`]，定了不改、不重用。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PrintSurface {
-    /// 纯净（默认）：100% 理想纸基白、零眩光，并施以反射相纸黑点补偿使最大密度黑位直达 0.0。
+    /// 纯净（默认）：没有反光，相纸最黑处补偿到 0。
     #[default]
     Clean,
-    /// 光泽纸：低第一表面漫反射眩光 0.5%，纸基反射率 98.5%，深黑扎实。
+    /// 光泽：反光 0.5%。
     Glossy,
-    /// 绒面纸：中等漫反射眩光 1.2%，纸基反射率 97.0%，经典半光暗房纸感。
+    /// 绒面：反光 1.2%。
     Lustre,
-    /// 哑光纸：较高漫反射眩光 2.5%，纸基反射率 95.0%，柔和抬黑与画廊美术纸观感。
+    /// 哑光：反光 2.5%。
     Matte,
 }
 
@@ -61,7 +55,7 @@ impl PrintSurface {
         }
     }
 
-    /// 第一表面非选择性漫反射眩光比例 `r_flare`。
+    /// 纸面反光 `f`：均匀加在整张照片上的那层光，占纸白的比例（依据见规格第 25.2 节）。
     pub const fn flare(self) -> f64 {
         match self {
             Self::Clean => 0.0,
@@ -71,33 +65,19 @@ impl PrintSurface {
         }
     }
 
-    /// 纸基有效反射率 `ρ_base`。
-    pub const fn base_reflectance(self) -> f64 {
+    /// 规格 22.7、25.2：L5 末尾一次乘加的 `[系数, 加数]`，输出 = 系数 · r + 加数，纸白 1 总是映射到 1。
+    /// `black` 是相纸最黑处的反射率（纸白 = 1）；没有纸面的介质是 0，原样输出。
+    pub fn affine(self, black: f64) -> [f64; 2] {
+        if black == 0.0 {
+            return [1.0, 0.0];
+        }
         match self {
-            Self::Clean => 1.0,
-            Self::Glossy => 0.985,
-            Self::Lustre => 0.970,
-            Self::Matte => 0.950,
+            Self::Clean => {
+                let scale = 1.0 / (1.0 - black);
+                [scale, -black * scale]
+            }
+            Self::Glossy | Self::Lustre | Self::Matte => [1.0 - self.flare(), self.flare()],
         }
-    }
-
-    /// 有效反射率线性参数 `(scale, flare)`，满足 `ρ_eff = scale · ρ_0 + flare`；
-    /// `Clean` 精确返回 `(1.0, 0.0)`。
-    pub const fn scale_and_flare(self) -> (f64, f64) {
-        let flare = self.flare();
-        let scale = (1.0 - flare) * self.base_reflectance();
-        (scale, flare)
-    }
-
-    /// 将理想漫反射率 `rho` 映射为带纸面眩光与纸基反射率的有效反射率。
-    /// `Clean` 逐位返回原值。
-    #[inline]
-    pub fn apply_reflectance(self, rho: f64) -> f64 {
-        if self == Self::Clean {
-            return rho;
-        }
-        let (scale, flare) = self.scale_and_flare();
-        scale * rho + flare
     }
 }
 
@@ -106,31 +86,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn surface_ids_and_optics_are_consistent() {
+    fn surface_ids_and_affine_are_consistent() {
+        const BLACK: f64 = 0.004;
+        let mut previous = -1.0;
         for (i, surface) in PrintSurface::ALL.into_iter().enumerate() {
             assert_eq!(surface.index(), i);
             let value = toml::Value::try_from(surface).unwrap();
             assert_eq!(value.as_str(), Some(surface.id()));
             assert_eq!(value.try_into::<PrintSurface>().unwrap(), surface);
+            // 四档纸白都是 1，最黑处依次抬高；没有纸面的介质不受影响。
+            let [scale, offset] = surface.affine(BLACK);
+            assert!((scale + offset - 1.0).abs() < 1e-15, "{surface:?}");
+            let black = scale * BLACK + offset;
+            assert!(black > previous, "{surface:?}");
+            previous = black;
+            assert_eq!(surface.affine(0.0), [1.0, 0.0]);
         }
         assert_eq!(PrintSurface::default(), PrintSurface::Clean);
-        assert_eq!(PrintSurface::Clean.scale_and_flare(), (1.0, 0.0));
-        assert_eq!(PrintSurface::Clean.apply_reflectance(0.18), 0.18);
-        assert!(PrintSurface::Glossy.flare() < PrintSurface::Lustre.flare());
-        assert!(PrintSurface::Lustre.flare() < PrintSurface::Matte.flare());
-        // 纸白单调递减，黑位单调抬升
-        assert!(
-            PrintSurface::Clean.apply_reflectance(1.0)
-                > PrintSurface::Glossy.apply_reflectance(1.0)
-        );
-        assert!(
-            PrintSurface::Glossy.apply_reflectance(1.0)
-                > PrintSurface::Lustre.apply_reflectance(1.0)
-        );
-        assert!(
-            PrintSurface::Lustre.apply_reflectance(1.0)
-                > PrintSurface::Matte.apply_reflectance(1.0)
-        );
-        assert_eq!(PrintSurface::Matte.apply_reflectance(0.0), 0.025);
+        let [scale, offset] = PrintSurface::Clean.affine(BLACK);
+        assert!((scale * BLACK + offset).abs() < 1e-15);
     }
 }
