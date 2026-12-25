@@ -667,13 +667,13 @@ web:
     es: "Simulación espectral y hoja técnica de %{name} — Komo"
     ja: "%{name} スペクトルフィルム再現＆公式データシート — Komo"
   seo_stock_desc:
-    zh-CN: "基于 %{publisher} 官方技术手册（%{pub}）物理数字化的 %{name} 光谱模型：含特性曲线、感光度、染料密度与颗粒建模要点，可在桌面浏览器免费在线试用。"
-    en: "Physically modeled %{name} digitized from official %{publisher} datasheet (%{pub}): spectral sensitivity, characteristic curves, dye density, and grain — try free in the WebGPU darkroom."
-    ko: "%{publisher} 공식 기술 데이터시트(%{pub})를 기반으로 물리 디지털화한 %{name} 스펙트럼 모델: 분광 감도, 특성 곡선, 염료 농도 및 입자 모델링 포함. 데스크톱 브라우저에서 무료 체험 가능."
-    ru: "Физическая спектральная модель %{name}, оцифрованная по официальному даташиту %{publisher} (%{pub}): спектральная чувствительность, характеристические кривые, плотность красителей и зерно — попробуйте бесплатно в WebGPU-фотолаборатории."
-    de: "Physikalisch modellierter %{name}, digitalisiert aus dem offiziellen %{publisher}-Datenblatt (%{pub}): spektrale Empfindlichkeit, Kennlinien, Farbstoffdichte und Korn — kostenlos in der WebGPU-Dunkelkammer testen."
-    es: "Modelo espectral físico de %{name} digitalizado a partir de la hoja técnica oficial de %{publisher} (%{pub}): sensibilidad espectral, curvas características, densidad de tintes y grano. Pruébalo gratis en el cuarto oscuro WebGPU."
-    ja: "%{publisher} 公式技術データシート（%{pub}）に基づき物理デジタル化した %{name} のスペクトルモデル。分光感度・特性曲線・色素濃度・粒状性を再現し、デスクトップブラウザで無料体験できます。"
+    zh-CN: "基于 %{publisher} 官方技术手册（%{pub}）物理数字化的 %{name} 光谱模型：含特性曲线、感光度与染料密度，可在桌面浏览器免费在线试用。"
+    en: "Physically modeled %{name} digitized from official %{publisher} datasheet (%{pub}): spectral sensitivity, characteristic curves, and dye density — try free in the WebGPU darkroom."
+    ko: "%{publisher} 공식 기술 데이터시트(%{pub})를 기반으로 물리 디지털화한 %{name} 스펙트럼 모델: 분광 감도, 특성 곡선 및 염료 농도 포함. 데스크톱 브라우저에서 무료 체험 가능."
+    ru: "Физическая спектральная модель %{name}, оцифрованная по официальному даташиту %{publisher} (%{pub}): спектральная чувствительность, характеристические кривые и плотность красителей — попробуйте бесплатно в WebGPU-фотолаборатории."
+    de: "Physikalisch modellierter %{name}, digitalisiert aus dem offiziellen %{publisher}-Datenblatt (%{pub}): spektrale Empfindlichkeit, Kennlinien und Farbstoffdichte — kostenlos in der WebGPU-Dunkelkammer testen."
+    es: "Modelo espectral físico de %{name} digitalizado a partir de la hoja técnica oficial de %{publisher} (%{pub}): sensibilidad espectral, curvas características y densidad de tintes. Pruébalo gratis en el cuarto oscuro WebGPU."
+    ja: "%{publisher} 公式技術データシート（%{pub}）に基づき物理デジタル化した %{name} のスペクトルモデル。分光感度・特性曲線・色素濃度を再現し、デスクトップブラウザで無料体験できます。"
   seo_download_title:
     zh-CN: 下载 Komo — macOS / Windows / Linux 开源桌面版与移动端 App
     en: Download Komo — Open-Source Desktop & Native Mobile Apps
@@ -995,21 +995,21 @@ web:
     es: "Modelo espectral de negativo en color C-41 digitalizado de curvas oficiales del fabricante, con cancelación de máscara naranja de acopladores de color, dispersión de emulsión de Frieser, halación isotrópica de base, acopladores DIR y grano físico. Recomendado con %{paper}, con cambio libre a cualquier papel o escaneo directo."
     ja: "メーカー公式曲線からデジタル化したスペクトル C-41 カラーネガモデル。カラードカプラー（オレンジマスク）の副吸収相殺、Frieser 乳剤散乱、等方性ベースハレーション、DIR カプラー、物理粒状性を備えます。推奨印画紙は %{paper} で、他の印画紙やネガ直接スキャンへの切り替えも自在です。"
   stock_summary_reversal:
-    zh-CN: 源自官方技术手册的光谱彩色正片（反转片）模型：三层各一个曝光锚点，使 18% 中灰在 D65 下视觉中性，个性留在各款特性曲线的形状、染料与层间效应里，经递减 Status A 反解、符号翻转的反转片 DIR 层间增强与 Siedentopf 平方根物理颗粒，冲洗后直接透射扫描呈像（不经放大机印放）。
-    en: Spectral color reversal (slide) film modeled from the official datasheet. Each layer has its own exposure anchor so that 18% middle gray is visually neutral under D65, while each stock keeps its character in its curve shapes, dyes, and interlayer effects, combining descending Status A inversion, sign-flipped reversal DIR, and Siedentopf square-root physical grain, rendered by direct transmission scan.
-    ko: 공식 데이터시트를 기반으로 모델링한 스펙트럼 컬러 리버설(슬라이드) 필름입니다. 세 층마다 노출 기준점을 따로 두어 18% 중간 회색이 D65에서 시각적으로 중성이 되도록 하고, 필름의 개성은 특성 곡선의 모양과 염료, 층간 효과에 남기며, 하강 Status A 역변환, 부호가 반전된 리버설 DIR 층간 강조, Siedentopf 제곱근 물리 입자를 거쳐 현상 후 직접 투과 스캔으로 표현됩니다.
-    ru: Спектральная модель цветной обращаемой (слайдовой) плёнки по официальному даташиту. У каждого слоя своя опорная экспозиция, так что 18% серый нейтрален при D65, а характер плёнки остаётся в форме характеристических кривых, красителях и межслойных эффектах; модель сочетает нисходящую инверсию Status A, знакоинвертированный DIR и физическое зерно по закону Зидентопфа при прямом просветном сканировании.
-    de: Spektraler Farbumkehrfilm (Diafilm) aus dem offiziellen Datenblatt. Jede Schicht hat ihren eigenen Belichtungsanker, sodass 18 % Mittelgrau unter D65 visuell neutral ist; der Charakter des Films bleibt in der Form der Kennlinien, den Farbstoffen und den Zwischenschichteffekten. Das Modell kombiniert absteigende Status-A-Inversion, vorzeichenumgekehrten Umkehr-DIR und physikalisches Siedentopf-Korn per direktem Durchlicht-Scan.
-    es: Película reversible en color (diapositiva) modelada a partir de la hoja técnica oficial. Cada capa tiene su propio ancla de exposición, de modo que el gris medio del 18 % es visualmente neutro bajo D65, y el carácter de la película queda en la forma de sus curvas características, sus colorantes y sus efectos entre capas; combina inversión Status A descendente, DIR de inversión con signo invertido y grano físico de raíz cuadrada de Siedentopf mediante escaneo directo por transmisión.
-    ja: 公式データシートから構築したスペクトルカラーリバーサル（スライド）フィルムモデル。三層それぞれに露光アンカーを置いて 18% 中間グレーを D65 で視覚的に中性にし、フィルムの個性は特性曲線の形、色素、層間効果に残しつつ、降順 Status A 逆変換、符号反転型リバーサル DIR、Siedentopf 平方根物理粒状性を経て、現像後の透過直接スキャンで描写します。
+    zh-CN: 源自官方技术手册的光谱彩色正片（反转片）模型：三层各一个曝光锚点，使 18% 中灰在 D65 下视觉中性，个性留在各款特性曲线的形状、染料与层间效应里，经递减 Status A 反解、符号翻转的反转片 DIR 层间增强，冲洗后直接透射扫描呈像（不经放大机印放）。
+    en: Spectral color reversal (slide) film modeled from the official datasheet. Each layer has its own exposure anchor so that 18% middle gray is visually neutral under D65, while each stock keeps its character in its curve shapes, dyes, and interlayer effects, combining descending Status A inversion and sign-flipped reversal DIR, rendered by direct transmission scan.
+    ko: 공식 데이터시트를 기반으로 모델링한 스펙트럼 컬러 리버설(슬라이드) 필름입니다. 세 층마다 노출 기준점을 따로 두어 18% 중간 회색이 D65에서 시각적으로 중성이 되도록 하고, 필름의 개성은 특성 곡선의 모양과 염료, 층간 효과에 남기며, 하강 Status A 역변환, 부호가 반전된 리버설 DIR 층간 강조를 거쳐 현상 후 직접 투과 스캔으로 표현됩니다.
+    ru: Спектральная модель цветной обращаемой (слайдовой) плёнки по официальному даташиту. У каждого слоя своя опорная экспозиция, так что 18% серый нейтрален при D65, а характер плёнки остаётся в форме характеристических кривых, красителях и межслойных эффектах; модель сочетает нисходящую инверсию Status A и знакоинвертированный DIR при прямом просветном сканировании.
+    de: Spektraler Farbumkehrfilm (Diafilm) aus dem offiziellen Datenblatt. Jede Schicht hat ihren eigenen Belichtungsanker, sodass 18 % Mittelgrau unter D65 visuell neutral ist; der Charakter des Films bleibt in der Form der Kennlinien, den Farbstoffen und den Zwischenschichteffekten. Das Modell kombiniert absteigende Status-A-Inversion und vorzeichenumgekehrten Umkehr-DIR per direktem Durchlicht-Scan.
+    es: Película reversible en color (diapositiva) modelada a partir de la hoja técnica oficial. Cada capa tiene su propio ancla de exposición, de modo que el gris medio del 18 % es visualmente neutro bajo D65, y el carácter de la película queda en la forma de sus curvas características, sus colorantes y sus efectos entre capas; combina inversión Status A descendente y DIR de inversión con signo invertido mediante escaneo directo por transmisión.
+    ja: 公式データシートから構築したスペクトルカラーリバーサル（スライド）フィルムモデル。三層それぞれに露光アンカーを置いて 18% 中間グレーを D65 で視覚的に中性にし、フィルムの個性は特性曲線の形、色素、層間効果に残しつつ、降順 Status A 逆変換、符号反転型リバーサル DIR を経て、現像後の透過直接スキャンで描写します。
   stock_summary_bw_negative:
-    zh-CN: 源自官方技术手册的光谱黑白负片模型（D-76 / D-96 标准显影）：结合全色光谱感光度、5 档 Kodak WRATTEN 2 光谱光学镜头滤镜（无 / 黄 #8 / 橙 #21 / 红 #25 / 绿 #58，TTL 测光等效归一）、银盐邻接效应与单色 Nutting 物理银粒，默认印放至 %{paper} 可变反差相纸。
-    en: Spectral black-and-white negative model (D-76 / D-96 development baseline) combining panchromatic spectral sensitivity, 5 Kodak WRATTEN 2 optical lens filters (Off / Yellow #8 / Orange #21 / Red #25 / Green #58 with TTL metering), silver adjacency effects, and monochrome Nutting physical grain. Pairs with %{paper} variable-contrast paper.
-    ko: "공식 기술 데이터시트 기반 스펙트럼 흑백 네거티브 모델(D-76 / D-96 현상 기준)입니다. 전정색 분광 감도, 5종의 Kodak WRATTEN 2 광학 렌즈 필터(없음 / 옐로우 #8 / 오렌지 #21 / 레드 #25 / 그린 #58, TTL 측광 보정), 은염 인접 효과 및 단색 Nutting 물리 은입자를 결합하며, 기본으로 %{paper} 가변 콘트라스트 인화지에 인화합니다."
-    ru: "Спектральная модель Ч/Б негатива по официальному даташиту (базовое проявление D-76 / D-96): панхроматическая спектральная чувствительность, 5 оптических фильтров Kodak WRATTEN 2 (Нет / Жёлтый #8 / Оранжевый #21 / Красный #25 / Зелёный #58 с TTL-компенсацией), эффекты смежности серебра и монохромное физическое зерно Наттинга. Печатается на мультиконтрастной бумаге %{paper}."
-    de: "Spektrales Schwarzweiß-Negativmodell (D-76-/D-96-Entwicklungsbasis) mit panchromatischer spektraler Empfindlichkeit, 5 optischen Kodak-WRATTEN-2-Objektivfiltern (Aus / Gelb #8 / Orange #21 / Rot #25 / Grün #58 mit TTL-Belichtungsausgleich), Silber-Nachbarschaftseffekten und monochromem physikalischem Nutting-Korn. Kombiniert mit dem Multigradationspapier %{paper}."
-    es: "Modelo espectral de negativo en blanco y negro (revelado base D-76 / D-96) que combina sensibilidad espectral pancromática, 5 filtros ópticos Kodak WRATTEN 2 (Sin filtro / Amarillo #8 / Naranja #21 / Rojo #25 / Verde #58 con medición TTL), efectos de adyacencia de plata y grano físico monocromo de Nutting. Se combina con el papel de contraste variable %{paper}."
-    ja: "公式技術データシートに基づくスペクトルモノクロネガモデル（D-76 / D-96 現像基準）。パンクロマチック分光感度、5 種の Kodak WRATTEN 2 光学レンズフィルター（なし／黄 #8／橙 #21／赤 #25／緑 #58、TTL 測光補正）、銀塩隣接効果、モノクロ Nutting 物理銀粒子を組み合わせ、標準で多階調印画紙 %{paper} へプリントします。"
+    zh-CN: 源自官方技术手册的光谱黑白负片模型（D-76 / D-96 标准显影）：结合全色光谱感光度、5 档 Kodak WRATTEN 2 光谱光学镜头滤镜（无 / 黄 #8 / 橙 #21 / 红 #25 / 绿 #58，TTL 测光等效归一）、银盐邻接效应与纯单色颗粒，默认印放至 %{paper} 可变反差相纸。
+    en: Spectral black-and-white negative model (D-76 / D-96 development baseline) combining panchromatic spectral sensitivity, 5 Kodak WRATTEN 2 optical lens filters (Off / Yellow #8 / Orange #21 / Red #25 / Green #58 with TTL metering), silver adjacency effects, and purely monochrome grain. Pairs with %{paper} variable-contrast paper.
+    ko: "공식 기술 데이터시트 기반 스펙트럼 흑백 네거티브 모델(D-76 / D-96 현상 기준)입니다. 전정색 분광 감도, 5종의 Kodak WRATTEN 2 광학 렌즈 필터(없음 / 옐로우 #8 / 오렌지 #21 / 레드 #25 / 그린 #58, TTL 측광 보정), 은염 인접 효과 및 순수 단색 입자를 결합하며, 기본으로 %{paper} 가변 콘트라스트 인화지에 인화합니다."
+    ru: "Спектральная модель Ч/Б негатива по официальному даташиту (базовое проявление D-76 / D-96): панхроматическая спектральная чувствительность, 5 оптических фильтров Kodak WRATTEN 2 (Нет / Жёлтый #8 / Оранжевый #21 / Красный #25 / Зелёный #58 с TTL-компенсацией), эффекты смежности серебра и чисто монохромное зерно. Печатается на мультиконтрастной бумаге %{paper}."
+    de: "Spektrales Schwarzweiß-Negativmodell (D-76-/D-96-Entwicklungsbasis) mit panchromatischer spektraler Empfindlichkeit, 5 optischen Kodak-WRATTEN-2-Objektivfiltern (Aus / Gelb #8 / Orange #21 / Rot #25 / Grün #58 mit TTL-Belichtungsausgleich), Silber-Nachbarschaftseffekten und rein monochromem Korn. Kombiniert mit dem Multigradationspapier %{paper}."
+    es: "Modelo espectral de negativo en blanco y negro (revelado base D-76 / D-96) que combina sensibilidad espectral pancromática, 5 filtros ópticos Kodak WRATTEN 2 (Sin filtro / Amarillo #8 / Naranja #21 / Rojo #25 / Verde #58 con medición TTL), efectos de adyacencia de plata y grano puramente monocromo. Se combina con el papel de contraste variable %{paper}."
+    ja: "公式技術データシートに基づくスペクトルモノクロネガモデル（D-76 / D-96 現像基準）。パンクロマチック分光感度、5 種の Kodak WRATTEN 2 光学レンズフィルター（なし／黄 #8／橙 #21／赤 #25／緑 #58、TTL 測光補正）、銀塩隣接効果、純モノクロの粒子を組み合わせ、標準で多階調印画紙 %{paper} へプリントします。"
   stock_summary_paper:
     zh-CN: 源自官方技术手册的反射式彩色暗房相纸模型：以 3200 K 卤钨放大机光源进行 33³ 四面体印放积分，经 Status A 特性曲线显影、D65 漫反射光谱扫纸表呈现，并支持纯净 / 光泽 / 绒面 / 哑光四档相纸表面质感。
     en: Reflective color darkroom paper modeled from the official datasheet: 3200 K tungsten enlarger exposure via 33³ tetrahedral print LUT, Status A development, D65 diffuse reflectance scan LUT, and 4 physical paper surface finishes (Clean / Glossy / Lustre / Matte).
@@ -1219,13 +1219,13 @@ web:
     es: Dispersión de Frieser · Halación · DIR entre capas
     ja: Frieser 乳剤散乱 · ベースハレーション · 層間 DIR
   stock_feature_grain:
-    zh-CN: 真实颗粒（强弱按手册颗粒度，135 基准）
-    en: Real Grain (Strength from the Data Sheet, 135 Baseline)
-    ko: 실제 그레인 (데이터시트 입상도 기준, 135 기준)
-    ru: Настоящее зерно (по гранулярности из документации, эталон 135)
-    de: Echtes Korn (Stärke nach Datenblatt, 135-Basis)
-    es: Grano real (intensidad según la ficha técnica, base 135)
-    ja: 本来の粒子（データシートの粒状度に準拠、135 基準）
+    zh-CN: 胶片颗粒（所有胶片同一套，135 基准）
+    en: Film Grain (the Same on Every Film, 135 Baseline)
+    ko: 필름 그레인 (모든 필름 공통, 135 기준)
+    ru: Плёночное зерно (одинаковое для всех плёнок, эталон 135)
+    de: Filmkorn (bei allen Filmen gleich, 135-Basis)
+    es: Grano de película (igual en todas las películas, base 135)
+    ja: フィルム粒子（全フィルム共通、135 基準）
   stock_feature_4layer:
     zh-CN: 富士第 4 青感捐助层（CL）
     en: Fujifilm 4th Cyan Donor Layer (CL)

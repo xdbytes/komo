@@ -5,10 +5,9 @@
 
 use super::bw::{self, BwFilter, DEFAULT_BW_GRADE};
 use super::curve::{ToneCurve, ToneCurveLut};
-use super::grain::{self, Grain, GrainConfig, GrainTone};
+use super::grain::{self, Grain, GrainConfig};
 use super::model::{
-    DYE_CURVE_POINTS, DyeCurve, FilmModel, GRANULARITY_POINTS, GranularityCurve, Lut3, MIDDLE_GRAY,
-    NeutralCompCurve, PrintOutput,
+    DYE_CURVE_POINTS, DyeCurve, FilmModel, Lut3, MIDDLE_GRAY, NeutralCompCurve, PrintOutput,
 };
 use super::reconstruct::{self, SIZE};
 use super::spatial;
@@ -57,7 +56,7 @@ pub struct FilmParams {
     pub tint: f64,
     /// 片基反射光晕，0–100（`[film] halation`，默认 [`DEFAULT_HALATION`]，第 19.2 节）。
     pub halation: f64,
-    /// 成片域双尺度结构颗粒（`[grain]`，默认 `Weak`，D-50、D-56）。
+    /// 成片域双尺度结构颗粒（`[grain]`，默认 `Weak`，D-57、D-58）。
     pub grain: Grain,
     /// 印放曝光，档（`[print] exposure`）。
     pub print_exposure: f64,
@@ -412,17 +411,6 @@ pub fn compute_dir_release(
         _ => 0.0,
     };
     (r, r_cl)
-}
-
-/// 规格 19.4：查颗粒度曲线（按染料量 `c[k]` 线性插值，得染料量的 `sigma_aperture`）。
-pub fn granularity_lookup(curve: &GranularityCurve, c: [f64; 3]) -> [f64; 3] {
-    let last = (GRANULARITY_POINTS - 1) as f64;
-    std::array::from_fn(|k| {
-        let g = (c[k] / curve.max_density[k] * last).clamp(0.0, last);
-        let i = (g.floor() as usize).min(GRANULARITY_POINTS - 2);
-        let f = g - i as f64;
-        curve.values[i][k] * (1.0 - f) + curve.values[i + 1][k] * f
-    })
 }
 
 /// 规格 24.2、24.3：大面积均匀色块的冲洗（含 DIR 层间抑制与可选第 4 青感捐助层，不含随机颗粒），
@@ -1276,8 +1264,16 @@ pub fn apply_image_with_halation_input(
         return printed;
     }
     let cfg = GrainConfig::default();
-    let tone = GrainTone::build(model, params, &cfg);
-    grain::apply_grain(&printed, size, [0, 0], size, params.grain, &tone, &cfg, 0)
+    grain::apply_grain(
+        &printed,
+        size,
+        [0, 0],
+        size,
+        params.grain,
+        model.mono,
+        &cfg,
+        0,
+    )
 }
 
 // ---------------------------------------------------------------------------

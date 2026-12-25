@@ -13,9 +13,7 @@ use wgpu::util::DeviceExt;
 use super::bw::{BwFilter, GRADE_TABLE_POINTS, grade_taps};
 use super::curve::{ToneCurve, ToneCurveLut};
 use super::direct_scan::S_CURVE_A0;
-use super::grain::{
-    self, GRAIN_PARAMS_SIZE, GrainConfig, GrainGpuKernels, GrainRoughness, GrainTone,
-};
+use super::grain::{self, GRAIN_PARAMS_SIZE, GrainConfig, GrainGpuKernels, GrainRoughness};
 use super::library::FilmLibrary;
 use super::model::{
     DYE_CURVE_POINTS, DyeCurve, FilmModel, Lut3, MIDDLE_GRAY, NegativeModel, PrintOutput,
@@ -42,7 +40,7 @@ pub(super) const SPATIAL_SHADER_SOURCE: &str = include_str!("spatial.wgsl");
 pub(super) const NEGATIVE_SHADER_SOURCE: &str = include_str!("negative.wgsl");
 /// 印放着色器源码。
 pub(super) const PRINT_SHADER_SOURCE: &str = include_str!("print.wgsl");
-/// 成片域双尺度结构颗粒着色器源码（D-50、D-56）。
+/// 成片域双尺度结构颗粒着色器源码（D-50、D-58）。
 pub(super) const GRAIN_SHADER_SOURCE: &str = include_str!("grain.wgsl");
 
 /// 和 WGSL 里的 `@workgroup_size(8, 8)` 一致。
@@ -1709,14 +1707,6 @@ pub(super) enum PrintTables {
 struct LoadedPrint {
     model: Arc<FilmModel>,
     tables: PrintTables,
-    /// 颗粒影调表和算它用的参数（[`GrainTone::inputs`]）；换模型时跟着 `loaded` 一起丢掉。
-    grain_tone: Option<(FilmParams, GrainTone)>,
-}
-
-#[cfg(test)]
-thread_local! {
-    /// 测试用：这个线程上建过几次颗粒影调表。
-    pub(super) static GRAIN_TONE_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 pub(super) fn print_params_bytes(model: &FilmModel, params: &FilmParams) -> Vec<u8> {
@@ -2246,11 +2236,7 @@ impl PrintStage {
                 }
             }
         };
-        self.loaded = Some(LoadedPrint {
-            model,
-            tables,
-            grain_tone: None,
-        });
+        self.loaded = Some(LoadedPrint { model, tables });
     }
 
     /// 整幅渲染的便捷入口（`full_size` 等于输出纹理尺寸，`tile_origin = [0, 0]`，`frame_seed = 0`）。
@@ -2434,20 +2420,10 @@ impl PrintStage {
                     k
                 }
             };
-            let inputs = GrainTone::inputs(&film_params);
-            let tone = match &mut loaded.grain_tone {
-                Some((cached, tone)) if *cached == inputs => tone,
-                slot => {
-                    #[cfg(test)]
-                    GRAIN_TONE_BUILDS.with(|n| n.set(n.get() + 1));
-                    let tone = GrainTone::build(&loaded.model, &inputs, &cfg);
-                    &mut slot.insert((inputs, tone)).1
-                }
-            };
             gpu.queue.write_buffer(
                 &self.grain_params,
                 0,
-                &grain::grain_params_bytes(tile_origin, frame_seed, tone, &kernels),
+                &grain::grain_params_bytes(tile_origin, frame_seed, loaded.model.mono, &kernels),
             );
             let output_view = output.create_view(&wgpu::TextureViewDescriptor::default());
             let grain_bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {

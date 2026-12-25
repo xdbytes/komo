@@ -692,16 +692,12 @@ fn check_stages(
     );
 }
 
-/// 把默认负片的散射、DIR 扩散、颗粒孔径和云径都放大 `magnify` 倍：小图上也有全分辨率的核（低分辨率格子、
-/// 大的颗粒核），和 f64 参考比。
+/// 把默认负片的散射和 DIR 扩散都放大 `magnify` 倍：小图上也有全分辨率的核和低分辨率格子，和 f64 参考比。
 pub fn magnified_library(magnify: f64) -> (Arc<FilmLibrary>, Arc<FilmModel>) {
     let mut negative = data::portra().clone();
     let spatial = negative.spatial.as_mut().expect("负片有空间参数");
     spatial.scatter_um = spatial.scatter_um.map(|v| v * magnify);
     spatial.dir_sigma_um = spatial.dir_sigma_um.map(|v| v * magnify);
-    let granularity = negative.granularity.as_mut().expect("负片有颗粒度");
-    granularity.aperture_um *= magnify;
-    granularity.cloud_diameter_um *= magnify;
     let paper = data::portra_endura().clone();
     let model = Arc::new(FilmModel::build(&negative, &paper).unwrap());
     (
@@ -1002,9 +998,6 @@ fn reversal_stages_and_spatial_match_reference() {
         let sp = rev_mag.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
         sp.dir_sigma_um = sp.dir_sigma_um.map(|v| v * magnify);
-        let gr = rev_mag.granularity.as_mut().unwrap();
-        gr.aperture_um *= magnify;
-        gr.cloud_diameter_um *= magnify;
         let mag_lib = Arc::new(
             FilmLibrary::new([
                 data::portra().clone(),
@@ -1422,7 +1415,7 @@ fn vision_2383_matches_reference() {
 }
 
 /// 规格第 25.2 节：同一个印放环节里连着换纸面，表都不重传，每次的输出都对得上 f64 参考；换回“纯净”和
-/// 一开始逐位相同；开着颗粒时和新建的环节逐位相同（颗粒影调表跟着纸面重算）。
+/// 一开始逐位相同；开着颗粒时和新建的环节逐位相同。
 #[test]
 fn print_surfaces_switch_in_place_and_match_reference() {
     use crate::film::PrintSurface;

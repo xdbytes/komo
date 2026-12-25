@@ -1,13 +1,12 @@
-//! 成片域双尺度结构颗粒（D-50、D-56，规格 `docs/specs/film-model.md` 第 19.4 节）验证。
+//! 成片域双尺度结构颗粒（D-50、D-57、D-58，规格 `docs/specs/film-model.md` 第 19.4 节）验证。
 
 use super::gpu::{LinearImage, library};
 use crate::display_encode::reference::srgb_encode;
 use crate::edit::{EditState, Grain, GrainRoughness};
-use crate::film::gpu::{GRAIN_SHADER_SOURCE, GRAIN_TONE_BUILDS};
+use crate::film::gpu::GRAIN_SHADER_SOURCE;
 use crate::film::grain::{
-    self, GRAIN_PARAMS_SIZE, GrainConfig, GrainGpuKernels, GrainTone, apply_grain,
-    coarse_bspline_field1, grain_params_bytes, hash_sum1, hash_sums4, hash_z4, luma_to_t,
-    rec2020_luma, t_to_luma,
+    self, GRAIN_PARAMS_SIZE, GrainConfig, GrainGpuKernels, apply_grain, coarse_bspline_field1,
+    grain_params_bytes, hash_sum1, hash_sums4, hash_z4, luma_to_t, rec2020_luma, t_to_luma,
 };
 use crate::film::{
     FilmLibrary, FilmModel, FilmParams, FilmStock, MIDDLE_GRAY, NEGATIVE_FORMAT, NegativeStage,
@@ -61,25 +60,6 @@ fn recommended_model(lib: &FilmLibrary, id: &str) -> std::sync::Arc<FilmModel> {
     state.film.stock = id.into();
     state.print.paper = lib.recommended_paper(id);
     lib.model(&lib.resolve_state(&state)).unwrap()
-}
-
-/// 默认的一对（彩色）或 Tri-X（黑白）的影调表。
-fn test_tone(mono: bool) -> GrainTone {
-    let id = if mono {
-        "kodak-tri-x-400"
-    } else {
-        "kodak-portra-400"
-    };
-    let model = recommended_model(&library(), id);
-    assert_eq!(model.mono, mono);
-    GrainTone::build(&model, &FilmParams::default(), &GrainConfig::default())
-}
-
-/// 影调表在明度 `t` 处对应的 48 μm 孔径强度（σL*）：σ 乘回两层合成的增益。
-fn strength_48(tone: &GrainTone, t: f64) -> f64 {
-    let cfg = GrainConfig::default();
-    let (alpha, balance) = (cfg.coarse_energy_weight(t), cfg.coarse_point_balance());
-    100.0 * tone.sigma_at(t) * (1.0 - alpha + alpha * balance * balance).sqrt()
 }
 
 fn lstar(rgb: [f64; 3]) -> f64 {
@@ -189,7 +169,7 @@ fn dispatch_grain_gpu(
     tile_origin: [u32; 2],
     size: Size,
     grain: Grain,
-    tone: &GrainTone,
+    mono: bool,
     frame_seed: u32,
     pixels: &[[f32; 3]],
 ) -> Vec<[f32; 4]> {
@@ -225,7 +205,7 @@ fn dispatch_grain_gpu(
         });
     let src_tex = LinearImage::from_f32(size, pixels.to_vec()).upload(gpu);
     let dst_tex = NegativeStage::create_output(&gpu.device, size);
-    let params_bytes = grain_params_bytes(tile_origin, frame_seed, tone, &kernels);
+    let params_bytes = grain_params_bytes(tile_origin, frame_seed, mono, &kernels);
     let params_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("test-grain-params"),
         size: GRAIN_PARAMS_SIZE,
@@ -424,7 +404,6 @@ fn grain_hash_gpu_matches_cpu_bitwise() {
     });
     let cfg = GrainConfig::default();
     let kernels = GrainGpuKernels::build(Size::new(8256, 5504), GrainRoughness::Strong, &cfg);
-    let tone = test_tone(false);
     let params_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("probe-params"),
         size: GRAIN_PARAMS_SIZE,
@@ -462,7 +441,7 @@ fn grain_hash_gpu_matches_cpu_bitwise() {
         ],
     });
     for (origin, seed) in [([0, 0], 0u32), ([17, 9], 0x1234_5678u32)] {
-        let bytes = grain_params_bytes(origin, seed, &tone, &kernels);
+        let bytes = grain_params_bytes(origin, seed, false, &kernels);
         gpu.queue.write_buffer(&params_buf, 0, &bytes);
         for (pipe, is_four) in [(&pipe4, true), (&pipe1, false)] {
             let mut encoder = gpu
@@ -508,7 +487,6 @@ fn grain_bspline_gpu_matches_cpu() {
     let kernels = GrainGpuKernels::build(full_size, GrainRoughness::Strong, &cfg);
     assert!(kernels.is_bspline());
     let p_eff = cfg.effective_pixel_um(full_size, GrainRoughness::Strong);
-    let tone = test_tone(false);
 
     let source = format!(
         "{GRAIN_SHADER_SOURCE}\n{}",
@@ -595,7 +573,7 @@ fn grain_bspline_gpu_matches_cpu() {
         ],
     });
     for origin in [[0, 0], [17, 9]] {
-        let bytes = grain_params_bytes(origin, 0, &tone, &kernels);
+        let bytes = grain_params_bytes(origin, 0, false, &kernels);
         gpu.queue.write_buffer(&params_buf, 0, &bytes);
         let mut encoder = gpu
             .device
@@ -660,7 +638,6 @@ fn grain_gpu_matches_f64_reference() {
     let src_f64: Vec<[f64; 3]> = src_f32.iter().map(|p| p.map(f64::from)).collect();
 
     use GrainRoughness::{Medium, Strong, Weak};
-    let tones = [test_tone(false), test_tone(true)];
     // 名称、整图尺寸、位置、档位、黑白、种子。
     let cases = [
         (
@@ -732,11 +709,10 @@ fn grain_gpu_matches_f64_reference() {
 
     for (name, full_size, origin, roughness, mono, seed) in cases {
         let grain = Grain { roughness };
-        let tone = &tones[usize::from(mono)];
         let kernels = GrainGpuKernels::build(full_size, roughness, &cfg);
         assert_eq!(kernels.is_bspline(), name.starts_with("bspline"));
-        let cpu = apply_grain(&src_f64, full_size, origin, size, grain, tone, &cfg, seed);
-        let gpu_out = dispatch_grain_gpu(gpu, full_size, origin, size, grain, tone, seed, &src_f32);
+        let cpu = apply_grain(&src_f64, full_size, origin, size, grain, mono, &cfg, seed);
+        let gpu_out = dispatch_grain_gpu(gpu, full_size, origin, size, grain, mono, seed, &src_f32);
         let mut max_code = 0.0f64;
         let mut max_lin = 0.0f64;
         for (i, (c, g)) in cpu.iter().zip(&gpu_out).enumerate() {
@@ -761,7 +737,6 @@ fn grain_tile_and_viewport_zero_seam() {
     let grain = Grain {
         roughness: GrainRoughness::Strong,
     };
-    let tone = test_tone(false);
     let full_size_cases = [
         ("direct", Size::new(3000, 2000)),
         ("bspline", Size::new(8256, 5504)),
@@ -769,7 +744,7 @@ fn grain_tile_and_viewport_zero_seam() {
     let region = Size::new(128, 96);
     let src = sample_test_pixels(region);
     for (name, full_size) in full_size_cases {
-        let full_out = dispatch_grain_gpu(gpu, full_size, [0, 0], region, grain, &tone, 0, &src);
+        let full_out = dispatch_grain_gpu(gpu, full_size, [0, 0], region, grain, false, 0, &src);
         let origin = [17u32, 9u32];
         let tile_size = Size::new(73, 55);
         let src_ref = &src;
@@ -781,7 +756,7 @@ fn grain_tile_and_viewport_zero_seam() {
             })
             .collect();
         let tile_out = dispatch_grain_gpu(
-            gpu, full_size, origin, tile_size, grain, &tone, 0, &tile_src,
+            gpu, full_size, origin, tile_size, grain, false, 0, &tile_src,
         );
         for y in 0..tile_size.height {
             for x in 0..tile_size.width {
@@ -810,15 +785,14 @@ fn grain_mono_strict_gray() {
     let src_f32 = vec![[0.18f32; 3]; size.pixels() as usize];
     let src_f64 = vec![[0.18f64; 3]; size.pixels() as usize];
 
-    let tone = test_tone(true);
     for roughness in GrainRoughness::ALL {
         let grain = Grain { roughness };
-        let cpu = apply_grain(&src_f64, full_size, [0, 0], size, grain, &tone, &cfg, 0);
+        let cpu = apply_grain(&src_f64, full_size, [0, 0], size, grain, true, &cfg, 0);
         assert!(
             cpu.iter().all(|p| p[0] == p[1] && p[1] == p[2]),
             "CPU 黑白颗粒非逐位单色：{grain:?}"
         );
-        let gpu_out = dispatch_grain_gpu(gpu, full_size, [0, 0], size, grain, &tone, 0, &src_f32);
+        let gpu_out = dispatch_grain_gpu(gpu, full_size, [0, 0], size, grain, true, 0, &src_f32);
         assert!(
             gpu_out.iter().all(|p| p[0] == p[1] && p[1] == p[2]),
             "GPU 黑白颗粒非逐位单色：{grain:?}"
@@ -863,16 +837,7 @@ fn grain_off_is_identity() {
     let src = sample_test_pixels(size);
     let cfg = GrainConfig::default();
     let src_f64: Vec<[f64; 3]> = src.iter().map(|p| p.map(f64::from)).collect();
-    let cpu = apply_grain(
-        &src_f64,
-        size,
-        [0, 0],
-        size,
-        Grain::off(),
-        &test_tone(false),
-        &cfg,
-        0,
-    );
+    let cpu = apply_grain(&src_f64, size, [0, 0], size, Grain::off(), false, &cfg, 0);
     assert_eq!(cpu, src_f64, "CPU Off 应原样返回");
 
     let st = EditState {
@@ -910,232 +875,89 @@ fn grain_off_is_identity() {
     assert!(max_code <= 0.1, "Off 档应与无颗粒参考一致：{max_code}");
 }
 
-/// 21 款相机胶片印在推荐介质上（黑白用 MULTIGRADE V RC）、默认参数、弱档的成片颗粒度：48 μm 孔径 σL*，
-/// 依次是 L*20、18% 中灰、L*80（规格第 19.4 节的表；黑白已乘 0.7）。
-const STRENGTH_48: [(&str, [f64; 3]); 21] = [
-    ("fujichrome-astia-100f", [0.244, 0.331, 0.291]),
-    ("fujichrome-provia-100f", [0.269, 0.350, 0.300]),
-    ("fujichrome-velvia-100", [0.275, 0.378, 0.332]),
-    ("fujichrome-velvia-50", [0.302, 0.392, 0.336]),
-    ("fujicolor-pro-160c", [0.471, 0.675, 0.413]),
-    ("fujicolor-pro-400h", [0.651, 0.905, 0.547]),
-    ("fujicolor-superia-xtra-400", [0.529, 0.832, 0.500]),
-    ("fujifilm-eterna-vivid-160", [0.640, 0.754, 0.367]),
-    ("fujifilm-reala-500d", [0.652, 0.767, 0.390]),
-    ("kodak-ektachrome-e100", [0.287, 0.379, 0.327]),
-    ("kodak-ektar-100", [0.367, 0.418, 0.232]),
-    ("kodak-gold-200", [0.876, 0.994, 0.593]),
-    ("kodak-kodachrome-64", [0.386, 0.506, 0.433]),
-    ("kodak-portra-160", [0.410, 0.501, 0.347]),
-    ("kodak-portra-400", [0.572, 0.709, 0.488]),
-    ("kodak-pro-image-100", [0.734, 0.987, 0.564]),
-    ("kodak-t-max-100", [0.515, 0.727, 0.732]),
-    ("kodak-t-max-400", [0.477, 0.744, 0.798]),
-    ("kodak-tri-x-400", [0.865, 1.165, 1.396]),
-    ("kodak-ultramax-400", [0.923, 1.051, 0.636]),
-    ("kodak-vision3-500t", [0.797, 0.879, 0.464]),
-];
-
-/// 每卷的强弱和影调与规格第 19.4 节的表差 ≤ 2%，防止以后改坏。
+/// 影调曲线（规格第 19.4.2 节的表）：中灰 0.71 σL*，相对中灰的倍数差 ≤ 0.005；中间调偏暗处最重，往两头
+/// 一路变轻，纯黑、纯白是 0。
 #[test]
-fn grain_strength_matches_the_spec_table() {
-    let lib = full_library();
-    let cameras = lib.stocks().filter(|s| s.kind.is_camera_film());
-    assert!(
-        cameras
-            .map(|s| s.id.clone())
-            .eq(STRENGTH_48.map(|(id, _)| id))
-    );
+fn grain_tone_curve_matches_the_spec() {
     let cfg = GrainConfig::default();
-    let mut worst = 0.0f64;
-    for (id, expected) in STRENGTH_48 {
-        let tone = GrainTone::build(&recommended_model(&lib, id), &FilmParams::default(), &cfg);
-        let got = [0.20, luma_to_t(MIDDLE_GRAY), 0.80].map(|t| strength_48(&tone, t));
-        for (g, e) in got.into_iter().zip(expected) {
-            worst = worst.max((g / e - 1.0).abs());
-        }
+    let mid = cfg.strength_48(luma_to_t(MIDDLE_GRAY));
+    assert!((100.0 * mid - 0.71).abs() < 1e-12);
+    for (l, expected) in [
+        (5.0, 0.413),
+        (10.0, 0.662),
+        (20.0, 0.966),
+        (30.0, 1.093),
+        (35.0, 1.106),
+        (40.0, 1.092),
+        (50.0, 0.993),
+        (60.0, 0.822),
+        (70.0, 0.604),
+        (80.0, 0.366),
+        (90.0, 0.142),
+    ] {
+        let got = cfg.strength_48(l / 100.0) / mid;
+        assert!((got - expected).abs() <= 0.005, "L*{l}：{got:.4}");
     }
-    println!("和规格表最大差 {:.2}%（≤ 2%）", 100.0 * worst);
-    assert!(worst <= 0.02);
+    let curve: Vec<f64> = (0..=1000)
+        .map(|i| cfg.strength_48(f64::from(i) / 1000.0))
+        .collect();
+    let peak = (0..curve.len())
+        .max_by(|&a, &b| curve[a].total_cmp(&curve[b]))
+        .unwrap();
+    assert_eq!(peak, 348);
+    assert!(curve[..=peak].is_sorted_by(|a, b| a < b));
+    assert!(curve[peak..].is_sorted_by(|a, b| a > b));
+    assert_eq!([curve[0], curve[1000]], [0.0; 2]);
 }
 
-/// 181 点、128 格的影调表和密表（2881 点、1024 格）的差：L*0–95 ≤ 0.12、L*95–100 ≤ 0.30（48 μm σL*）。
+/// 所有胶片同一套颗粒（D-58）：21 款相机胶片印在推荐介质上，带颗粒的成片都等于“不带颗粒的成片 + 同一套
+/// 颗粒”，彩色之间没有任何差别，黑白只差不带彩噪。
 #[test]
-fn grain_tone_table_is_dense_enough() {
-    let lib = full_library();
-    let base = FilmParams::default;
-    let cases = [
-        ("默认", base()),
-        (
-            "欠两档",
-            FilmParams {
-                exposure: -2.0,
-                print_exposure: -1.0,
-                ..base()
-            },
-        ),
-        (
-            "反差+100",
-            FilmParams {
-                contrast: 100.0,
-                ..base()
-            },
-        ),
-        (
-            "反差−100",
-            FilmParams {
-                contrast: -100.0,
-                ..base()
-            },
-        ),
-        (
-            "高光阴影到头",
-            FilmParams {
-                highlights: -100.0,
-                shadows: 100.0,
-                ..base()
-            },
-        ),
-    ];
-    let mut worst = [0.0f64; 2];
-    for (id, _) in STRENGTH_48 {
-        let model = recommended_model(&lib, id);
-        for (name, params) in &cases {
-            let mut dense = vec![0.0; 1024];
-            grain::spread_over_tone(&grain::gray_axis(&model, params, 2881), &mut dense);
-            let mut table = GrainTone {
-                mono: model.mono,
-                sigma: [0.0; grain::GRAIN_TONE_NODES],
-            };
-            let axis = grain::gray_axis(&model, params, grain::GRAY_AXIS_SAMPLES);
-            grain::spread_over_tone(&axis, &mut table.sigma);
-            for (i, &d) in dense.iter().enumerate() {
-                let t = i as f64 / 1023.0;
-                let error = 100.0 * (table.sigma_at(t) - d).abs();
-                let zone = usize::from(t >= 0.95);
-                worst[zone] = worst[zone].max(error);
-                assert!(
-                    error <= [0.12, 0.30][zone],
-                    "{id} {name} L*{:.1}：差 {error:.3}",
-                    100.0 * t
-                );
-            }
-        }
-    }
-    println!(
-        "影调表对密表最大差：L*0–95 {:.3}（≤ 0.12），L*95–100 {:.3}（≤ 0.30）",
-        worst[0], worst[1]
-    );
-}
-
-/// 中灰轴按“胶片实际受到的曝光”取样：不管负片曝光拨到几档，第 i 点都和 `trace` 在
-/// `0.18 · 2^(e_i − 负片曝光)` 处的成片明度相同，所以影调表不看负片曝光。印放、影调、色彩、曲线都在里面。
-#[test]
-fn grain_gray_axis_follows_the_real_chain() {
-    let lib = full_library();
-    let curve = crate::film::ToneCurve {
-        rgb: vec![[0.0, 0.0], [0.4, 0.55], [1.0, 1.0]],
-        ..Default::default()
-    };
-    let params = |exposure: f64| FilmParams {
-        exposure,
-        temperature: 40.0,
-        tint: -20.0,
-        print_exposure: 0.7,
-        filters: [5.0, -10.0, 20.0],
-        bw_filter: crate::film::BwFilter::Red,
-        bw_grade: 3.5,
-        contrast: 30.0,
-        highlights: -40.0,
-        shadows: 25.0,
-        saturation: 20.0,
-        color_depth: 35.0,
-        curve: curve.clone(),
-        ..FilmParams::default()
-    };
-    let models = [
-        recommended_model(&lib, "kodak-portra-400"),
-        recommended_model(&lib, "fujichrome-velvia-50"),
-        recommended_model(&lib, "kodak-tri-x-400"),
-        lib.model(&lib.resolve("kodak-gold-200", crate::film::DIRECT_SCAN_STANDARD_ID))
-            .unwrap(),
-    ];
-    let mut worst = 0.0f64;
-    for model in &models {
-        for exposure in [-2.0, 0.0, 1.6] {
-            let params = params(exposure);
-            for (i, [t, s]) in grain::gray_axis(model, &params, 37).into_iter().enumerate() {
-                let y = MIDDLE_GRAY * (-10.0 + 0.5 * i as f64 - exposure).exp2();
-                let printed = reference::trace(model, &params, [y; 3]).rgb;
-                worst = worst.max((t - luma_to_t(rec2020_luma(printed))).abs());
-                assert!(s.is_finite() && s >= 0.0);
-            }
-        }
-    }
-    println!("中灰轴明度和整条链路的最大差：{worst:.2e}（≤ 1e-9）");
-    assert!(worst <= 1e-9);
-}
-
-/// 底片欠曝再印亮，中灰变粗；黑白过曝再压暗也变粗（影调表跟着印放走，不跟着负片曝光走）。
-#[test]
-fn grain_follows_exposure_through_the_print() {
+fn grain_is_the_same_on_every_film() {
     let lib = full_library();
     let cfg = GrainConfig::default();
-    let mid = luma_to_t(MIDDLE_GRAY);
-    for (id, stops, expected) in [
-        ("kodak-portra-400", -2.0, 1.24),
-        ("kodak-tri-x-400", 2.0, 1.20),
-    ] {
+    let size = Size::new(24, 16);
+    let src: Vec<[f64; 3]> = (0..size.pixels())
+        .map(|i| [MIDDLE_GRAY * (i as f64 / 32.0 - 7.0).exp2(); 3])
+        .collect();
+    let cameras: Vec<String> = lib
+        .stocks()
+        .filter(|s| s.kind.is_camera_film())
+        .map(|s| s.id.clone())
+        .collect();
+    assert_eq!(cameras.len(), 21);
+    for id in &cameras {
         let model = recommended_model(&lib, id);
-        // 印放曝光拨到 `stops` 档的中灰重新印成 18% 灰。
-        let (mut lo, mut hi) = (-5.0f64, 5.0f64);
-        let luma = |print_exposure: f64| {
+        let image = |grain| {
             let params = FilmParams {
-                exposure: stops,
-                print_exposure,
+                grain,
                 ..FilmParams::default()
             };
-            rec2020_luma(reference::trace(&model, &params, [MIDDLE_GRAY; 3]).rgb)
+            reference::apply_image(&model, &params, size, &src)
         };
-        for _ in 0..50 {
-            let m = 0.5 * (lo + hi);
-            if luma(m) > MIDDLE_GRAY {
-                lo = m;
-            } else {
-                hi = m;
-            }
+        for roughness in GrainRoughness::ALL {
+            let grain = Grain { roughness };
+            let mono = id.starts_with("kodak-t-max") || id == "kodak-tri-x-400";
+            assert_eq!(
+                image(grain),
+                apply_grain(
+                    &image(Grain::off()),
+                    size,
+                    [0, 0],
+                    size,
+                    grain,
+                    mono,
+                    &cfg,
+                    0
+                ),
+                "{id} {}",
+                roughness.id()
+            );
         }
-        let strength = |print_exposure: f64| {
-            let params = FilmParams {
-                print_exposure,
-                ..FilmParams::default()
-            };
-            strength_48(&GrainTone::build(&model, &params, &cfg), mid)
-        };
-        let ratio = strength(lo) / strength(0.0);
-        println!(
-            "{id} {stops:+} 档、印放 {lo:+.2} 档拉回：中灰颗粒 {ratio:.3} 倍（约 {expected}）"
-        );
-        assert!((ratio / expected - 1.0).abs() <= 0.02);
     }
 }
 
-/// 摊格子：先升后降时同一格取平均，没经过的格子取最近的。
-#[test]
-fn grain_spread_averages_folds_and_fills_gaps() {
-    let mut nodes = [0.0; 11];
-    grain::spread_over_tone(&[[0.18, 1.0], [0.62, 1.0], [0.38, 3.0]], &mut nodes);
-    assert_eq!(nodes[..4], [1.0; 4]);
-    for (j, expected) in [
-        (4, (1.0 + 2.0 / 0.24 * 0.22 + 1.0) / 2.0),
-        (6, (1.0 + 1.0 + 2.0 / 0.24 * 0.02) / 2.0),
-    ] {
-        assert!((nodes[j] - expected).abs() < 1e-12, "{j}: {}", nodes[j]);
-    }
-    assert_eq!(nodes[7..], [nodes[6]; 4]);
-}
-
-/// 平坦灰块按 48 μm 圆孔径量：强度是影调表的 1.33 / 1.71 / 2.12 倍（各 ±5%）。
+/// 平坦灰块按 48 μm 圆孔径量：强度是影调曲线的 1.33 / 1.71 / 2.12 倍（各 ±5%）。
 #[test]
 fn grain_flat_patch_strength() {
     // 6 μm 一像素：圆孔径直径正好 8 像素；每个像素按被圆盖住的面积加权。
@@ -1153,18 +975,15 @@ fn grain_flat_patch_strength() {
     }
     let area: f64 = disk.iter().flatten().sum();
 
-    let lib = full_library();
     let cfg = GrainConfig::default();
-    for (id, l) in [
-        ("kodak-portra-400", 20.0),
-        ("kodak-portra-400", 49.5),
-        ("kodak-portra-400", 80.0),
-        ("fujichrome-velvia-50", 49.5),
-        ("kodak-tri-x-400", 49.5),
-        ("kodak-tri-x-400", 80.0),
+    for (mono, l) in [
+        (false, 20.0),
+        (false, 35.0),
+        (false, 49.5),
+        (false, 80.0),
+        (true, 49.5),
+        (true, 80.0),
     ] {
-        let model = recommended_model(&lib, id);
-        let tone = GrainTone::build(&model, &FilmParams::default(), &cfg);
         let src = vec![[t_to_luma(l / 100.0); 3]; size.pixels() as usize];
         for (roughness, expected) in [
             (GrainRoughness::Weak, 1.33),
@@ -1173,7 +992,7 @@ fn grain_flat_patch_strength() {
         ] {
             let grain = Grain { roughness };
             let out: Vec<f64> =
-                apply_grain(&src, full_size, [600, 600], size, grain, &tone, &cfg, 7)
+                apply_grain(&src, full_size, [600, 600], size, grain, mono, &cfg, 7)
                     .into_iter()
                     .map(lstar)
                     .collect();
@@ -1186,9 +1005,9 @@ fn grain_flat_patch_strength() {
                     read.push(sum / area);
                 }
             }
-            let ratio = mean_std(&read).1 / strength_48(&tone, l / 100.0);
+            let ratio = mean_std(&read).1 / (100.0 * cfg.strength_48(l / 100.0));
             println!(
-                "{id} L*{l} {}: {ratio:.3}（{expected} ±5%）",
+                "黑白 {mono} L*{l} {}: {ratio:.3}（{expected} ±5%）",
                 roughness.id()
             );
             assert!((ratio / expected - 1.0).abs() <= 0.05);
@@ -1203,7 +1022,6 @@ fn grain_keeps_the_ends_and_fades_clumps() {
     let full_size = Size::new(8256, 5504);
     let size = Size::new(512, 64);
     let grain = Grain::default();
-    let tone = test_tone(false);
     for value in [[0.0; 3], [1.0; 3], [1.4, 1.2, 1.1], [f64::NAN, 0.2, 0.2]] {
         let out = apply_grain(
             &[value; 16],
@@ -1211,7 +1029,7 @@ fn grain_keeps_the_ends_and_fades_clumps() {
             [0, 0],
             Size::new(4, 4),
             grain,
-            &tone,
+            false,
             &cfg,
             0,
         );
@@ -1220,16 +1038,15 @@ fn grain_keeps_the_ends_and_fades_clumps() {
                 .all(|p| p.map(f64::to_bits) == value.map(f64::to_bits))
         );
     }
-    // 单精度会把纯白算成 0.9999999：表的最后一格是 0，差这么一点不能多出颗粒。
+    // 单精度会把纯白算成 0.9999999：曲线在纯白是 0，差这么一点不能多出颗粒。
     for mono in [false, true] {
-        let tone = test_tone(mono);
         let out = apply_grain(
             &[[1.0 - 6e-8; 3]; 4096],
             full_size,
             [0, 0],
             Size::new(64, 64),
             grain,
-            &tone,
+            mono,
             &cfg,
             0,
         );
@@ -1237,7 +1054,7 @@ fn grain_keeps_the_ends_and_fades_clumps() {
     }
     let r1 = [20.0, 50.0, 85.0].map(|l: f64| {
         let src = vec![[t_to_luma(l / 100.0); 3]; size.pixels() as usize];
-        let out: Vec<f64> = apply_grain(&src, full_size, [100, 100], size, grain, &tone, &cfg, 0)
+        let out: Vec<f64> = apply_grain(&src, full_size, [100, 100], size, grain, false, &cfg, 0)
             .into_iter()
             .map(lstar)
             .collect();
@@ -1255,23 +1072,20 @@ fn grain_keeps_the_ends_and_fades_clumps() {
     assert!(r1[0] > r1[1] && r1[1] > r1[2]);
 }
 
-/// 颗粒不改变平均明度（≤ 0.05 L*）。查颗粒最重的 Tri-X 强档；单块灰的平均本身有约 0.05 的抽样起伏，
-/// 所以取 16 个种子的平均。
+/// 颗粒不改变平均明度（≤ 0.05 L*）。查强档的近黑、最重处和亮部；单块灰的平均本身有抽样起伏，取 16 个种子的
+/// 平均。
 #[test]
 fn grain_keeps_mean_lightness() {
-    let lib = full_library();
     let cfg = GrainConfig::default();
     let full_size = Size::new(6000, 4000);
     let size = Size::new(512, 512);
     let grain = Grain {
         roughness: GrainRoughness::Strong,
     };
-    let model = recommended_model(&lib, "kodak-tri-x-400");
-    let tone = GrainTone::build(&model, &FilmParams::default(), &cfg);
-    for l in [20.0, 49.5, 80.0] {
+    for l in [3.0, 35.0, 80.0] {
         let src = vec![[t_to_luma(l / 100.0); 3]; size.pixels() as usize];
         let shift = |seed| {
-            let out = apply_grain(&src, full_size, [600, 600], size, grain, &tone, &cfg, seed);
+            let out = apply_grain(&src, full_size, [600, 600], size, grain, true, &cfg, seed);
             mean_std(&out.into_iter().map(lstar).collect::<Vec<_>>()).0 - l
         };
         let mean = std::thread::scope(|scope| {
@@ -1281,7 +1095,7 @@ fn grain_keeps_mean_lightness() {
                 .collect();
             runs.into_iter().map(|run| run.join().unwrap()).sum::<f64>() / 16.0
         });
-        println!("Tri-X 强档 L*{l}：平均明度变化 {mean:+.4}（≤ 0.05）");
+        println!("强档 L*{l}：平均明度变化 {mean:+.4}（≤ 0.05）");
         assert!(mean.abs() <= 0.05);
     }
 }
@@ -1292,7 +1106,6 @@ fn grain_ux06_downscale_consistency() {
     let cfg = GrainConfig::default();
     let mut worst = [0.0f64; 2];
     for (mono, y) in [(false, 0.18), (true, t_to_luma(0.80))] {
-        let tone = test_tone(mono);
         for roughness in [
             GrainRoughness::Weak,
             GrainRoughness::Medium,
@@ -1303,7 +1116,7 @@ fn grain_ux06_downscale_consistency() {
                 let full_size = Size::new(full_w, full_w * 2 / 3);
                 let luma = |full_size, origin, size: Size| -> Vec<f64> {
                     let src = vec![[y; 3]; size.pixels() as usize];
-                    apply_grain(&src, full_size, origin, size, grain, &tone, &cfg, 7)
+                    apply_grain(&src, full_size, origin, size, grain, mono, &cfg, 7)
                         .into_iter()
                         .map(rec2020_luma)
                         .collect()
@@ -1384,59 +1197,4 @@ fn grain_change_hits_negative_stage_cache() {
         "切换颗粒参数应命中 NegativeStage 缓存"
     );
     assert_ne!(img0, img1, "切换颗粒参数后成片像素应变化");
-}
-
-/// 影调表只在算它用的参数或模型变了时重建：换档位、缩放、平移、分块、拖负片曝光和光晕都沿用。
-#[test]
-fn grain_tone_is_rebuilt_only_when_its_inputs_change() {
-    let gpu = gpu_or_skip!();
-    let size = Size::new(32, 32);
-    let neg_tex = LinearImage::from_f32(size, vec![[0.5; 3]; 1024]).upload(gpu);
-    let out_tex = PrintStage::create_output(&gpu.device, size);
-    let mut print = PrintStage::new(&gpu.device, library());
-    let mut st = EditState::default();
-    let mut builds = |st: &EditState, full_size: Size, origin: [u32; 2]| {
-        let before = GRAIN_TONE_BUILDS.with(std::cell::Cell::get);
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let handles = Gpu {
-            device: &gpu.device,
-            queue: &gpu.queue,
-        };
-        print.apply_region_for_frame(
-            handles,
-            &mut encoder,
-            st,
-            &neg_tex,
-            &out_tex,
-            full_size,
-            origin,
-            0,
-        );
-        gpu.submit_and_wait(encoder);
-        GRAIN_TONE_BUILDS.with(std::cell::Cell::get) - before
-    };
-
-    let full = Size::new(8256, 5504);
-    st.grain = Grain::off();
-    assert_eq!(builds(&st, full, [0, 0]), 0, "关档不建表");
-    st.grain = Grain::default();
-    assert_eq!(builds(&st, full, [0, 0]), 1);
-    assert_eq!(builds(&st, full, [1024, 0]), 0, "平移、分块");
-    assert_eq!(builds(&st, Size::new(2560, 1707), [0, 0]), 0, "缩放");
-    st.grain.roughness = GrainRoughness::Strong;
-    assert_eq!(builds(&st, full, [0, 0]), 0, "换档位");
-    st.film.exposure = 1.5;
-    st.film.halation = 80.0;
-    assert_eq!(builds(&st, full, [0, 0]), 0, "负片曝光、光晕");
-    st.print.exposure = 0.5;
-    assert_eq!(builds(&st, full, [0, 0]), 1, "印放曝光");
-    st.tone.contrast = 20.0;
-    assert_eq!(builds(&st, full, [0, 0]), 1, "反差");
-    st.film.temperature = 15.0;
-    assert_eq!(builds(&st, full, [0, 0]), 1, "色温");
-    st.print.paper = "kodak-supra-endura".into();
-    assert_eq!(builds(&st, full, [0, 0]), 1, "相纸");
-    assert_eq!(builds(&st, full, [0, 0]), 0);
 }

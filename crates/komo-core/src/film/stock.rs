@@ -208,7 +208,7 @@ pub struct SpatialParams {
     pub donor: Option<DonorSpatial>,
 }
 
-/// 负片的物理颗粒度数据（film-data.md 第 3.1 节，D-35）。
+/// 手册的颗粒度数据（film-data.md 第 3.1 节，D-35）。只是资料：成片颗粒所有胶片同一套，引擎不读它（D-58）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct GranularityData {
     /// 测量孔径直径（μm，通常 48.0）。

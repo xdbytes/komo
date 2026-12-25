@@ -173,7 +173,7 @@ export interface EffectiveCanvasSize {
 
 export type GrainRoughness = 'off' | 'weak' | 'medium' | 'strong';
 
-/** `[grain]`：颗粒档位（编辑状态第 19 版，D-57）。 */
+/** `[grain]`：颗粒档位（编辑状态第 19 版，D-57、D-58）。 */
 export interface Grain {
   roughness: GrainRoughness;
 }

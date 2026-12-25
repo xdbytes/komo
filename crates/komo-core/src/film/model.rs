@@ -11,7 +11,7 @@ use super::bw::{self, BwFilter, GradeTable};
 use super::direct_scan::{self, DirectNegScanPrint, DirectScanProfile};
 use super::linear::{max_abs, solve};
 use super::spectral::{self, COUNT, Spectrum};
-use super::stock::{FilmStock, GranularityData, Illuminant, SpatialParams, StockKind};
+use super::stock::{FilmStock, Illuminant, SpatialParams, StockKind};
 use super::{reconstruct, reference};
 use crate::densitometry::{STATUS_A, integral_density};
 use crate::input_transform::reference::{
@@ -20,8 +20,6 @@ use crate::input_transform::reference::{
 
 /// 染料量曲线的点数（第 1.4 节）。
 pub const DYE_CURVE_POINTS: usize = 4096;
-/// 颗粒度曲线的点数（第 19.4 节）。
-pub const GRANULARITY_POINTS: usize = 256;
 /// 印放表每边的节点数（第 13.1 节）。
 pub const PRINT_TABLE_SIZE: usize = 33;
 /// 扫描表每边的节点数（第 15 节）。
@@ -78,16 +76,6 @@ pub struct NeutralCompCurve {
     pub values: Vec<[f64; 3]>,
 }
 
-/// 颗粒度查找表（规格第 19.4 节）：按染料量 `[0, max_density[k]]` 等间隔采样 [`GRANULARITY_POINTS`] 点，
-/// 存测量孔径 `aperture_um` 下染料量的 RMS `sigma_aperture`。
-#[derive(Clone, Debug, PartialEq)]
-pub struct GranularityCurve {
-    pub aperture_um: f64,
-    pub cloud_diameter_um: f64,
-    pub max_density: [f64; 3],
-    pub values: Vec<[f64; 3]>,
-}
-
 /// 只和相机胶片（负片或反转片）有关的表和常数（第 1.4、19、21、24 节）：换印放介质时不用重建。
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct NegativeModel {
@@ -106,7 +94,6 @@ pub(super) struct NegativeModel {
     pub curve: Arc<DyeCurve>,
     pub neutral_comp: Arc<NeutralCompCurve>,
     pub spatial: SpatialParams,
-    pub granularity: Arc<GranularityCurve>,
 }
 
 impl NegativeModel {
@@ -115,7 +102,7 @@ impl NegativeModel {
         std::array::from_fn(|k| self.log_h_ref + self.layer_shift[k] - MIDDLE_GRAY.log10())
     }
 
-    /// 曝光表、染料量曲线、前向中性补偿表、颗粒度表。`stock` 不是相机胶片（负片或反转片）时报错。
+    /// 曝光表、染料量曲线、前向中性补偿表。`stock` 不是相机胶片（负片或反转片）时报错。
     pub fn build(stock: &FilmStock) -> Result<Self, ModelError> {
         if !stock.kind.is_camera_film() {
             return Err(ModelError::Kind {
@@ -125,10 +112,6 @@ impl NegativeModel {
         }
         let exposure_settings = stock.exposure.expect("相机胶片的胶片包校验过 [exposure]");
         let spatial = stock.spatial.expect("相机胶片的胶片包校验过 [spatial]");
-        let gran_data = stock
-            .granularity
-            .as_ref()
-            .expect("相机胶片的胶片包校验过 [granularity]");
         let mono = stock.kind.is_bw_negative();
         // 黑白负片：净银密度不用反解（第 22.4 节）；曝光表是五种滤镜各一张（第 22.2 节，
         // `ExposureTables` 用到才建）。
@@ -159,7 +142,6 @@ impl NegativeModel {
             curve: Arc::new(curve),
             neutral_comp: Arc::new(neutral_comp),
             spatial,
-            granularity: Arc::new(granularity_lut(gran_data)),
         })
     }
 }
@@ -316,8 +298,6 @@ pub struct FilmModel {
     pub spatial: SpatialParams,
     /// 前向中性补偿表 `N_j(x)`（第 24.2 节）。
     pub neutral_comp: Arc<NeutralCompCurve>,
-    /// 物理颗粒度查找表（第 19.4、21.4 节）。
-    pub granularity: Arc<GranularityCurve>,
     /// 后段输出路径：光学印放（负片）或直接透射扫描（反转片，第 21.5 节）。
     pub output: PrintOutput,
     /// 扫描表 p/c → lg X、lg Y、lg Z（第 15、21.5 节），65³。黑白不用（中性反射，第 22.7 节），
@@ -472,7 +452,6 @@ impl FilmModel {
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
-            granularity: negative_model.granularity.clone(),
             output: PrintOutput::DirectNegScan(direct),
             scan: Arc::new(Lut3 {
                 size: 2,
@@ -504,7 +483,6 @@ impl FilmModel {
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
-            granularity: negative_model.granularity.clone(),
             output: PrintOutput::Optical(OpticalPrint {
                 paper: paper_model.id.clone(),
                 print: print_table(negative, paper, value_range(&negative_model.curve)),
@@ -552,7 +530,6 @@ impl FilmModel {
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
-            granularity: negative_model.granularity.clone(),
             output: PrintOutput::DirectScan,
             scan: Arc::new(scan_table(reversal, scan_range)),
             white_rgb: scan_base_white_rgb(reversal, &xyz_to_rgb),
@@ -580,7 +557,6 @@ impl FilmModel {
             negative_curve: negative_model.curve.clone(),
             spatial: negative_model.spatial,
             neutral_comp: negative_model.neutral_comp.clone(),
-            granularity: negative_model.granularity.clone(),
             output: PrintOutput::Bw(BwPrint {
                 paper: paper_model.id.clone(),
                 table: paper_model.table.clone(),
@@ -1375,28 +1351,6 @@ pub fn neutral_comp_curve(
         .collect();
     NeutralCompCurve {
         range: negative_curve.range,
-        values,
-    }
-}
-
-/// 规格 19.4：把胶片包里的颗粒度折线重采样为 256 点等间隔表（下限 0，上限为折线最大的染料量）。
-pub fn granularity_lut(data: &GranularityData) -> GranularityCurve {
-    let max_density: [f64; 3] = std::array::from_fn(|k| {
-        let last = data.curves[k][data.curves[k].len() - 1][0];
-        if last > 0.0 { last } else { 1.0 }
-    });
-    let mut values = vec![[0.0; 3]; GRANULARITY_POINTS];
-    for (i, slot) in values.iter_mut().enumerate() {
-        let frac = i as f64 / (GRANULARITY_POINTS - 1) as f64;
-        for k in 0..3 {
-            let d = frac * max_density[k];
-            slot[k] = curve_at(&data.curves[k], d).max(0.0);
-        }
-    }
-    GranularityCurve {
-        aperture_um: data.aperture_um,
-        cloud_diameter_um: data.cloud_diameter_um,
-        max_density,
         values,
     }
 }

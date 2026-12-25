@@ -1,4 +1,4 @@
-// 成片域双尺度结构颗粒（D-50、D-56，规格 docs/specs/film-model.md 第 19.4 节）。
+// 成片域双尺度结构颗粒（D-50、D-58，规格 docs/specs/film-model.md 第 19.4 节）。
 // 四条印放路径（彩负光学 / 电影正片 / 底片直扫 / 反转片直扫 / 黑白相纸）统一复用本着色器。
 // 两条固定管线（16×16 工作组，按入口隔离 var<workgroup> 数组以大幅降低 zero-init 与提升占用率）：
 //   - grain_direct ：q_c <= 6.5，细核半宽 <= 4（24×24 = 4.6 KB），粗核半宽 <= 5（26×26 = 2.7 KB）
@@ -10,12 +10,10 @@ struct GrainParams {
     // x = r_fine，y = r_coarse
     radii: vec4<u32>,
     // x = pitch（B 样条粗格距 px），y = coarse_gain（target_pixel_gain / COARSE_BSPLINE_2D_RMS），
-    // z = coarse_point_balance
+    // z = coarse_point_balance，w = 影调曲线的系数 K（tone_gain）
     coarse: vec4<f32>,
     // 细核权重 weights[|i|].x（0..=8），粗直接核权重 weights[|i|].y（0..=5）
     weights: array<vec4<f32>, 9>,
-    // 影调表：t = j / 127 处的 σ，每个 vec4 装 4 格（CPU 上按 f64 算好，参考实现用同一张）
-    sigma: array<vec4<f32>, 32>,
 }
 
 @group(0) @binding(0) var src_tex: texture_2d<f32>;
@@ -34,6 +32,8 @@ const GRAIN_SUM_SCALE: f32 = 0.006765875086793228; // 1 / sqrt(21845)
 const CIE_EPSILON: f32 = 0.008856451679035631; // 216 / 24389
 const CIE_KAPPA: f32 = 9.032962962962963;      // 24389 / 2700
 
+const TONE_RISE: f32 = 0.8;
+const TONE_FALL: f32 = 1.5;
 const COARSE_MAX_WEIGHT: f32 = 0.56;
 const COARSE_FADE_LO: f32 = 0.14;
 const COARSE_FADE_HI: f32 = 0.78;
@@ -279,12 +279,9 @@ fn dluma_dt(t: f32) -> f32 {
     return (3.0 / 1.16) * f * f;
 }
 
-fn tone_sigma(t: f32) -> f32 {
-    let u = t * 127.0;
-    let i = min(u32(u), 126u);
-    let a = params.sigma[i >> 2u][i & 3u];
-    let b = params.sigma[(i + 1u) >> 2u][(i + 1u) & 3u];
-    return a + (u - f32(i)) * (b - a);
+// 影调曲线：放大 1 倍的 48 μm 强度 K · t^a · (1 − t)^b，所有胶片相同。两头夹住，不让 pow 碰到 0 或负数。
+fn strength_48(t: f32) -> f32 {
+    return params.coarse.w * pow(max(t, 1e-6), TONE_RISE) * pow(max(1.0 - t, 1e-6), TONE_FALL);
 }
 
 fn apply_grain_pixel(rgb: vec3<f32>, zf: vec4<f32>, zc: f32) -> vec3<f32> {
@@ -294,13 +291,14 @@ fn apply_grain_pixel(rgb: vec3<f32>, zf: vec4<f32>, zc: f32) -> vec3<f32> {
         return rgb;
     }
     let t = luma_to_t(y);
-    let sigma = tone_sigma(t);
 
     // 1. 亮度骨架：双尺度单点对比度均衡混合
     let alpha_l = COARSE_MAX_WEIGHT * (1.0 - smoothstep(COARSE_FADE_LO, COARSE_FADE_HI, t));
     let wl_f = sqrt(1.0 - alpha_l);
     let wl_c = sqrt(alpha_l) * params.coarse.z;
     let g_l = wl_f * zf.x + wl_c * zc;
+    // 除掉两层合成的增益：48 μm 孔径量到的正好是曲线上的强度。
+    let sigma = strength_48(t) / length(vec2<f32>(wl_f, wl_c));
 
     let t_new = clamp(t + sigma * g_l, 0.0, 1.5);
     let y_new = t_to_luma(t_new);

@@ -985,9 +985,6 @@ fn reversal_tiled_and_region_match_full_frame_without_seams() {
         let sp = rev.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
         sp.dir_sigma_um = sp.dir_sigma_um.map(|v| v * magnify);
-        let gr = rev.granularity.as_mut().unwrap();
-        gr.aperture_um *= magnify;
-        gr.cloud_diameter_um *= magnify;
         let model = FilmModel::build_reversal(&rev).unwrap();
         let library = Arc::new(
             FilmLibrary::new([
@@ -1010,9 +1007,6 @@ fn bw_tiled_and_region_match_full_frame_without_seams() {
         let sp = tri_x.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
         sp.dir_sigma_um = sp.dir_sigma_um.map(|v| v * magnify);
-        let gr = tri_x.granularity.as_mut().unwrap();
-        gr.aperture_um *= magnify;
-        gr.cloud_diameter_um *= magnify;
         let rc = crate::film::tests::data::multigrade_rc().clone();
         let model = FilmModel::build(&tri_x, &rc).unwrap();
         let library = Arc::new(
@@ -1906,9 +1900,6 @@ fn direct_neg_scan_tiled_and_region_match_full_frame_without_seams() {
         let sp = neg.spatial.as_mut().unwrap();
         sp.scatter_um = sp.scatter_um.map(|v| v * magnify);
         sp.dir_sigma_um = sp.dir_sigma_um.map(|v| v * magnify);
-        let gr = neg.granularity.as_mut().unwrap();
-        gr.aperture_um *= magnify;
-        gr.cloud_diameter_um *= magnify;
         let model =
             FilmModel::build_direct_neg_scan(&neg, crate::film::DirectScanProfile::Standard)
                 .unwrap();

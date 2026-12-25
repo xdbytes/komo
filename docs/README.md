@@ -11,7 +11,7 @@
 | **要做什么、不做什么、需求验收线** | [product/requirements.md](product/requirements.md) | 产品需求与验收基线（需求编号 `IN` / `SIM` / `UX` / `COL` / `OUT` / `PLT` / `PRV` / `WEB` / `PERF` / `QA`） |
 | **现在做到哪一步、接下来做什么** | [roadmap.md](roadmap.md) | 路线图：1.0 发布前的主线待办（AI 可以直接做的、要项目所有者出面的）、引擎重开条件、1.0 之后的需求池 |
 | **模块怎么分、数据怎么流、各端怎么对接** | [architecture.md](architecture.md) | 技术架构：7 个 Rust crate + `web/` + 移动私有仓边界 + 验证与依赖 |
-| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-57`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
+| **为什么这样定、什么时候重新考虑** | [decisions.md](decisions.md) | 关键决定记录 `D-01`–`D-58`（文首附按主题分类的生效状态速查表；历史条目只增不删） |
 | **跨平台统一视觉宪法与令牌源**（桌面/Web/官网/移动端） | [design/design-system.md](design/design-system.md) · [design/tokens.json](design/tokens.json) | 工业机械仪器风总纲、5 大材质原语、10 条反模式红线与 W3C DTCG 令牌真相源 |
 | **桌面端与 Web 端暗房特化布局与差异** | [design/desktop-ui.md](design/desktop-ui.md) | 继承 `design-system.md`，记录桌面/Web 空间骨架、组件与平台差异 |
 | **引擎各环节公式、精度阈值与数据结构** | [specs/](#3-引擎书面规格docsspecs) | 12 份底层规格（规格 → f64 参考 → WGSL 探针 → 金样图验证闭环） |
@@ -33,7 +33,7 @@
 | **Web 配方 URL Hash** | URL Hash `v: 3`（兼容 `v: 1` / `v: 2`）；查找表不落盘（2026-12-05 删去二进制模型缓存，D-42 补充五） | `web/src/utils/recipeHash.ts` |
 | **胶片与印放介质库** | **29 款**胶片包（12 彩负 + 6 反转片 + 3 黑白负片 + 5 彩色反射相纸 + 1 电影正片 + 2 黑白相纸）+ **2 档**内置底片直扫 | `data/films/stocks.toml` |
 | **默认配对** | `kodak-portra-400` → `kodak-portra-endura`（彩负按品类智能匹配推荐介质） | `crates/komo-core/src/film/library.rs`、D-54 |
-| **数字化手册与校验** | `data/datasheets/` **41 目录**（37 手册 + 4 WRATTEN 2 滤镜）；二层 `checks.toml` **151/151**；三层 `chain.toml` **305/305** | `data/datasheets/checks.toml`、`data/validation/chain.toml` |
+| **数字化手册与校验** | `data/datasheets/` **41 目录**（37 手册 + 4 WRATTEN 2 滤镜）；二层 `checks.toml` **151/151**；三层 `chain.toml` **284/284** | `data/datasheets/checks.toml`、`data/validation/chain.toml` |
 | **金样图** | **33 个文件**（2 显示编码 + 6 导出编码 + 8 输入转换 + 16 胶片链 + 1 RAW 降噪） | `crates/komo-core/testdata/golden/` |
 | **Web 静态预渲染页** | **231 个** 7 语路由（33 × 7，含 29 × 7 = **203 个**胶片/相纸专属 SEO 页），零第三方 CDN | `web/scripts/prerender.mjs` |
 | **性能硬底线（D-40）** | 400 万像素视口预览链路 **p95 ≤ 16 ms（60 Hz 硬底线）**，引擎 ≤ 14 ms；45 MP 全分辨率出图 **≤ 2 s**（120 Hz / ≤ 8 ms 为高刷机型加分项） | `docs/measurements/README.md`、D-40 |
@@ -46,7 +46,7 @@
 |---|---|---|---|
 | [specs/input-transform.md](specs/input-transform.md) | **v8** | `komo-core::input_transform` | 16/8 位整数与线性浮点输入、ICC 解析、DNG 第 6 章相机色彩、RAW 高光恢复 |
 | [specs/raw-denoise.md](specs/raw-denoise.md) | **v1** | `komo-core::raw_denoise`、`komo-raw::noise` | 打开 RAW 时的降噪（多尺度 DCT 收缩，彩噪全去、亮度去一半，D-55）、从 CFA 实测噪声参数、用去马赛克标定噪声表 |
-| [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43/D-50/D-54/D-56/D-57 + 曲线** | `komo-core::film`、`chain` | 光谱重建（对数域张力样条，D-54）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、层间 DIR（公共图样 × 每卷强度，线性释放）、富士第 4 青感层、成片域双尺度结构颗粒（D-50、D-56、D-57：一个参数，强弱和影调按每卷底片算，固定 135 36.0 mm）、自动测光、色温/色调、影调/Oklab 色彩与四通道色调曲线 |
+| [specs/film-model.md](specs/film-model.md) | **L1–L5 + D-43/D-50/D-54/D-57/D-58 + 曲线** | `komo-core::film`、`chain` | 光谱重建（对数域张力样条，D-54）、彩负/反转/黑白/电影正片/底片直扫、纸面质感、乳剂散射、新光晕、层间 DIR（公共图样 × 每卷强度，线性释放）、富士第 4 青感层、成片域双尺度结构颗粒（D-50、D-57、D-58：一个参数，所有胶片同一套，强弱只看成片明度，固定 135 36.0 mm）、自动测光、色温/色调、影调/Oklab 色彩与四通道色调曲线 |
 | [specs/film-data.md](specs/film-data.md) | **包 v4 / 状态 v19** | `komo-core::{film::stock, edit}`、`komo-digitize` | 胶片包 TOML 规格、数据版本与 `FilmLibrary`、`EditState` v1–v19 字段与迁移规则 |
 | [specs/composition.md](specs/composition.md) | **v1** | `komo-core::composition` | 无损裁剪、固定/自由比例、旋转、镜像、±45° 水平校正的几何映射、线性 Rec.2020 整数直通与 Lanczos-3 重采样、裁剪预览与分块契约（移动端接入见 [specs/composition-integration.md](specs/composition-integration.md)） |
 | [specs/border.md](specs/border.md) | **v1** | `komo-core::border` | 外扩胶片边框（135 / 120 / Super 16 片边、手锉暗房片夹、相纸留白、反转片幻灯片框）、40 字形原创解析 SDF 图集与照片确定性指纹 |
