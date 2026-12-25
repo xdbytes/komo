@@ -633,15 +633,15 @@ fn assert_same_bits(written: &EditState, read: &EditState) {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn format_18_sample_is_what_we_write() {
-    assert_eq!(FORMAT_VERSION, 18, "格式版本变了：换上新版本的样本");
+fn format_19_sample_is_what_we_write() {
+    assert_eq!(FORMAT_VERSION, 19, "格式版本变了：换上新版本的样本");
     assert_eq!(DEFAULT_PAPER, "kodak-portra-endura");
     assert_eq!(Grain::default().roughness, GrainRoughness::Weak);
     let text = to_toml(&sample_14(), "0.1.0").unwrap();
     let expected = format!(
         "{}\n[grain]\nroughness = \"weak\"\n",
         FORMAT_14_SAMPLE
-            .replacen("format = 14", "format = 18", 1)
+            .replacen("format = 14", "format = 19", 1)
             .replacen("\n\n[film]", "\nvignette = \"off\"\n\n[film]", 1)
             .replacen("frame = \"super16\"\n", "", 1)
             .replacen("grain = 1.0\n", "", 1)
@@ -1192,15 +1192,39 @@ fn old_frame_and_grain_are_silently_dropped() {
     }
 }
 
-/// 第 16、17 版的 `[grain]`：`roughness` 原样保留，`size` 静默丢掉；再存就是第 18 版（D-56）。
+/// 第 16–18 版的 `[grain]`：`medium`、`strong` 改名为 `weak`、`medium`，放大倍数不变（D-57）；第 16、17 版的
+/// `size` 静默丢掉（D-56）。再存就是第 19 版，不会再改一次。
 #[test]
-fn old_grain_size_is_dropped_and_roughness_kept() {
+fn old_grain_steps_shift_down_and_size_is_dropped() {
+    use GrainRoughness::{Medium, Off, Strong, Weak};
+    // 旧档位的编号、旧的放大倍数、现在的档位。
+    let steps = [
+        ("off", None, Off),
+        ("weak", None, Weak),
+        ("medium", Some(std::f64::consts::SQRT_2), Weak),
+        ("strong", Some(2.0), Medium),
+    ];
+    for (id, enlargement, roughness) in steps {
+        if let Some(m) = enlargement {
+            assert_eq!(roughness.enlargement(), m, "{id}");
+        }
+        let text = format!("format = 18\n[grain]\nroughness = \"{id}\"\n");
+        let loaded = from_toml(&text).unwrap();
+        assert_eq!(
+            (loaded.format, loaded.state.grain),
+            (18, Grain { roughness })
+        );
+    }
+    for roughness in [Off, Weak, Medium, Strong] {
+        let text = format!("format = 19\n[grain]\nroughness = \"{}\"\n", roughness.id());
+        assert_eq!(from_toml(&text).unwrap().state.grain, Grain { roughness });
+    }
+
     for format in [16, 17] {
-        for roughness in GrainRoughness::ALL {
+        for (id, _, roughness) in steps {
             for size in ["small", "medium", "large"] {
                 let text = format!(
-                    "format = {format}\n[film]\nexposure = 0.5\n[grain]\nroughness = \"{}\"\nsize = \"{size}\"\n",
-                    roughness.id()
+                    "format = {format}\n[film]\nexposure = 0.5\n[grain]\nroughness = \"{id}\"\nsize = \"{size}\"\n"
                 );
                 let loaded = from_toml(&text).unwrap_or_else(|e| panic!("{text}\n{e}"));
                 let expected = EditState {

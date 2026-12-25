@@ -1,7 +1,7 @@
-//! 成片域双尺度结构颗粒的第三层校验（D-50、D-56，规格第 19.4 节）与胶片包颗粒元数据的跨品牌锚点检查。
+//! 成片域双尺度结构颗粒的第三层校验（D-50、D-56、D-57，规格第 19.4 节）与胶片包颗粒元数据的跨品牌锚点检查。
 //!
 //! - [`post_print_grain`]：每款相机胶片印在推荐介质上，量均匀灰块的颗粒强弱（48 μm 圆孔径），和从胶片包的
-//!   底片颗粒度直接推出来的比：暗部、中灰、亮部的强弱，中、强两档的倍率，以及缩小一致性；
+//!   底片颗粒度直接推出来的比：暗部、中灰、亮部的强弱，三档的倍率，以及缩小一致性；
 //! - [`cross_brand_granularity`]：胶片包 `granularity` 元数据的跨品牌一致性。
 
 use std::collections::BTreeMap;
@@ -102,10 +102,11 @@ fn box_downsample(src: &[f64], side: usize, factor: usize) -> Vec<f64> {
 pub fn post_print_grain(pair: &Pair) -> Outcome {
     /// 暗部、中灰、亮部的强弱和期望值的相对差。
     const MAX_STRENGTH: f64 = 0.08;
-    /// 中、强两档的倍率（放大 √2、2 倍，48 μm 孔径里的颗粒变少）。
+    /// 弱、中、强的强弱是底片颗粒度推出来的几倍（放大 √2、2、2√2 倍，48 μm 孔径里的颗粒变少）。
+    const WEAK: f64 = 1.33;
     const ENLARGED: [(GrainRoughness, f64); 2] = [
-        (GrainRoughness::Medium, 1.33),
-        (GrainRoughness::Strong, 1.71),
+        (GrainRoughness::Medium, 1.71),
+        (GrainRoughness::Strong, 2.12),
     ];
     const MAX_ENLARGED: f64 = 0.05;
     const MAX_UX06: f64 = 0.04;
@@ -177,7 +178,10 @@ pub fn post_print_grain(pair: &Pair) -> Outcome {
                 hi = mid
             }
         }
-        let (got, want) = (strength(l, GrainRoughness::Weak), expected(dyes_at(lo)));
+        let (got, want) = (
+            strength(l, GrainRoughness::Weak),
+            WEAK * expected(dyes_at(lo)),
+        );
         if name == "middle_gray" {
             middle = got;
         }
@@ -188,7 +192,7 @@ pub fn post_print_grain(pair: &Pair) -> Outcome {
     let mut worst_enlarged = 0.0f64;
     for (roughness, want) in ENLARGED {
         let ratio = strength(49.5, roughness) / middle;
-        worst_enlarged = worst_enlarged.max((ratio / want - 1.0).abs());
+        worst_enlarged = worst_enlarged.max((ratio * WEAK / want - 1.0).abs());
         values.push((format!("{}_over_weak", roughness.id()), ratio));
     }
     // UX-06：45 MP 的颗粒缩小 2、4 倍，和直接在小尺寸渲染的比。
@@ -212,12 +216,13 @@ pub fn post_print_grain(pair: &Pair) -> Outcome {
     Outcome {
         check: "post_print_grain",
         subject: pair.subject(),
-        title: "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56，规格第 19.4 节）".into(),
+        title: "成片颗粒：各卷的强弱和影调、三档的倍率、缩小一致性（D-56、D-57，规格第 19.4 节）"
+            .into(),
         passed: worst_strength <= MAX_STRENGTH
             && worst_enlarged <= MAX_ENLARGED
             && worst_ux06 <= MAX_UX06,
         limit: format!(
-            "L*20、中灰、L*80 的 48 μm 强弱和底片颗粒度推出来的相差 ≤ {:.0}%，中、强 = 弱的 1.33、1.71 倍 ±{:.0}%，UX-06 相对差 ≤ {:.0}%",
+            "L*20、中灰、L*80 的 弱档 48 μm 强弱和底片颗粒度推出来的 1.33 倍相差 ≤ {:.0}%，中、强 = 推出来的 1.71、2.12 倍（按和弱的比值查）±{:.0}%，UX-06 相对差 ≤ {:.0}%",
             100.0 * MAX_STRENGTH,
             100.0 * MAX_ENLARGED,
             100.0 * MAX_UX06

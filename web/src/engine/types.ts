@@ -173,12 +173,12 @@ export interface EffectiveCanvasSize {
 
 export type GrainRoughness = 'off' | 'weak' | 'medium' | 'strong';
 
-/** `[grain]`：颗粒档位（编辑状态第 18 版，D-56）。 */
+/** `[grain]`：颗粒档位（编辑状态第 19 版，D-57）。 */
 export interface Grain {
   roughness: GrainRoughness;
 }
 
-/** 编辑状态第 18 版（`komo_core::edit::EditState`）。 */
+/** 编辑状态第 19 版（`komo_core::edit::EditState`）。 */
 export interface EditState {
   vignette: 'off' | 'weak' | 'medium' | 'strong';
   grain: Grain;

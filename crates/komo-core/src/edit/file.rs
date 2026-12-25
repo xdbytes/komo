@@ -101,6 +101,9 @@
 //! - 第 18 版（2026-12-23，颗粒只留一个参数，D-56）：`[grain]` 去掉 `size`，只剩 `roughness`；`weak` 改为这款
 //!   胶卷的现实颗粒，`medium` / `strong` 是把底片多放大 √2 / 2 倍（`docs/specs/film-data.md` 第 5.14 节）。
 //!   读第 16、17 版时保留 `roughness`、静默丢掉 `size`（[`migrate_17_to_18`]）；更早的仍取默认 `weak`。
+//! - 第 19 版（2026-12-25，颗粒三档上移一级，D-57）：键不变，`weak` / `medium` / `strong` 改为把底片多放大
+//!   √2 / 2 / 2√2 倍（`docs/specs/film-data.md` 第 5.15 节）。读第 16–18 版时 `medium` 改成 `weak`、`strong`
+//!   改成 `medium`，放大倍数不变（[`migrate_18_to_19`]）；`weak`（原 1 倍）没有对应的档，仍是 `weak`。
 
 use std::fmt;
 
@@ -109,7 +112,7 @@ use serde::Serialize;
 use super::{EditState, InvalidParam};
 
 /// 这个程序读写的格式版本。改了格式就加一，规则见本文件开头。
-pub const FORMAT_VERSION: u32 = 18;
+pub const FORMAT_VERSION: u32 = 19;
 
 /// 能读的最旧的格式版本。第 1 版就是第一版。
 const OLDEST_FORMAT_VERSION: u32 = 1;
@@ -182,6 +185,9 @@ pub fn from_toml(text: &str) -> Result<Loaded, FileError> {
     }
     if format < 18 {
         migrate_17_to_18(&mut table);
+    }
+    if format < 19 {
+        migrate_18_to_19(&mut table);
     }
 
     let mut state: EditState = table.try_into().map_err(FileError::Params)?;
@@ -264,6 +270,19 @@ fn migrate_15_to_16(table: &mut toml::Table) {
 fn migrate_17_to_18(table: &mut toml::Table) {
     if let Some(toml::Value::Table(grain)) = table.get_mut("grain") {
         grain.remove("size");
+    }
+}
+
+/// 第 18 版 → 第 19 版（D-57）：三档上移一级，原来的 `medium`、`strong` 改名，放大倍数不变。
+fn migrate_18_to_19(table: &mut toml::Table) {
+    if let Some(toml::Value::Table(grain)) = table.get_mut("grain")
+        && let Some(toml::Value::String(roughness)) = grain.get_mut("roughness")
+    {
+        match roughness.as_str() {
+            "medium" => *roughness = "weak".to_string(),
+            "strong" => *roughness = "medium".to_string(),
+            _ => {}
+        }
     }
 }
 

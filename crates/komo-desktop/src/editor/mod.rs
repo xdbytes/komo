@@ -2838,7 +2838,7 @@ impl Editor {
         self.commit(state, window, cx);
     }
 
-    /// 换颗粒档位：记一步（D-56，胶片模型规格第 19.4 节）。
+    /// 换颗粒档位：记一步（D-57，胶片模型规格第 19.4 节）。
     fn on_grain_roughness(
         &mut self,
         roughness: GrainRoughness,
@@ -5925,7 +5925,7 @@ impl Editor {
             .into_any_element()
     }
 
-    /// “胶片质感”节的颗粒档位（D-56，胶片模型规格第 19.4 节）。
+    /// “胶片质感”节的颗粒档位（D-57，胶片模型规格第 19.4 节）。
     fn render_grain_roughness_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let roughness = self
             .document

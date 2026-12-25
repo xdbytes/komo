@@ -629,14 +629,14 @@ fn grain_enlargement_and_direct_kernel_limits() {
     );
     assert_eq!(
         GrainRoughness::ALL.map(GrainRoughness::enlargement),
-        [1.0, 1.0, std::f64::consts::SQRT_2, 2.0]
+        [1.0, 2.0_f64.sqrt(), 2.0, 2.0 * 2.0_f64.sqrt()]
     );
 
     // 细核越过半宽 2 和粗核切换 B 样条的两个边界，包含最后一档直接核。
     for (roughness, last_r2, last_direct) in [
-        (GrainRoughness::Weak, 7200, 9600),
-        (GrainRoughness::Medium, 5091, 6788),
-        (GrainRoughness::Strong, 3600, 4800),
+        (GrainRoughness::Weak, 5091, 6788),
+        (GrainRoughness::Medium, 3600, 4800),
+        (GrainRoughness::Strong, 2545, 3394),
     ] {
         let build = |w| GrainGpuKernels::build(Size::new(w, 1024), roughness, &cfg);
         assert_eq!(build(last_r2).fine.radius, 2);
@@ -689,7 +689,7 @@ fn grain_gpu_matches_f64_reference() {
         ),
         (
             "direct-radius-3",
-            Size::new(8256, 5504),
+            Size::new(5600, 3733),
             [17, 9],
             Weak,
             false,
@@ -699,7 +699,7 @@ fn grain_gpu_matches_f64_reference() {
             "direct-radius-4",
             Size::new(4800, 3200),
             [17, 9],
-            Strong,
+            Medium,
             false,
             0,
         ),
@@ -707,7 +707,7 @@ fn grain_gpu_matches_f64_reference() {
             "bspline-boundary",
             Size::new(4801, 3200),
             [31, 5],
-            Strong,
+            Medium,
             false,
             0,
         ),
@@ -720,8 +720,9 @@ fn grain_gpu_matches_f64_reference() {
             0,
         ),
         (
+            // 一亿像素：细核半宽到上限 8，截断。
             "bspline-mono",
-            Size::new(8256, 5504),
+            Size::new(11648, 8736),
             [33, 5],
             Strong,
             true,
@@ -762,7 +763,7 @@ fn grain_tile_and_viewport_zero_seam() {
     };
     let tone = test_tone(false);
     let full_size_cases = [
-        ("direct", Size::new(4032, 3024)),
+        ("direct", Size::new(3000, 2000)),
         ("bspline", Size::new(8256, 5504)),
     ];
     let region = Size::new(128, 96);
@@ -1134,9 +1135,9 @@ fn grain_spread_averages_folds_and_fills_gaps() {
     assert_eq!(nodes[7..], [nodes[6]; 4]);
 }
 
-/// 平坦灰块按 48 μm 圆孔径量：强度是影调表的 1 / 1.33 / 1.71 倍（各 ±5%），平均明度不变（≤ 0.05 L*）。
+/// 平坦灰块按 48 μm 圆孔径量：强度是影调表的 1.33 / 1.71 / 2.12 倍（各 ±5%）。
 #[test]
-fn grain_flat_patch_strength_and_mean() {
+fn grain_flat_patch_strength() {
     // 6 μm 一像素：圆孔径直径正好 8 像素；每个像素按被圆盖住的面积加权。
     let full_size = Size::new(6000, 4000);
     let size = Size::new(512, 512);
@@ -1154,7 +1155,6 @@ fn grain_flat_patch_strength_and_mean() {
 
     let lib = full_library();
     let cfg = GrainConfig::default();
-    let mut worst_mean = 0.0f64;
     for (id, l) in [
         ("kodak-portra-400", 20.0),
         ("kodak-portra-400", 49.5),
@@ -1167,9 +1167,9 @@ fn grain_flat_patch_strength_and_mean() {
         let tone = GrainTone::build(&model, &FilmParams::default(), &cfg);
         let src = vec![[t_to_luma(l / 100.0); 3]; size.pixels() as usize];
         for (roughness, expected) in [
-            (GrainRoughness::Weak, 1.0),
-            (GrainRoughness::Medium, 1.33),
-            (GrainRoughness::Strong, 1.71),
+            (GrainRoughness::Weak, 1.33),
+            (GrainRoughness::Medium, 1.71),
+            (GrainRoughness::Strong, 2.12),
         ] {
             let grain = Grain { roughness };
             let out: Vec<f64> =
@@ -1177,8 +1177,6 @@ fn grain_flat_patch_strength_and_mean() {
                     .into_iter()
                     .map(lstar)
                     .collect();
-            let (mean, _) = mean_std(&out);
-            worst_mean = worst_mean.max((mean - l).abs());
             let mut read = Vec::new();
             for y in (0..=504).step_by(4) {
                 for x in (0..=504).step_by(4) {
@@ -1190,15 +1188,12 @@ fn grain_flat_patch_strength_and_mean() {
             }
             let ratio = mean_std(&read).1 / strength_48(&tone, l / 100.0);
             println!(
-                "{id} L*{l} {}: {ratio:.3}（{expected} ±5%），均值偏 {:+.3}",
-                roughness.id(),
-                mean - l
+                "{id} L*{l} {}: {ratio:.3}（{expected} ±5%）",
+                roughness.id()
             );
             assert!((ratio / expected - 1.0).abs() <= 0.05);
         }
     }
-    println!("平均明度最大变化 {worst_mean:.3}（≤ 0.05 L*）");
-    assert!(worst_mean <= 0.05);
 }
 
 /// 纯黑、纯白和高于 1 的高光原样保留；粗团簇从阴影到高光衰减，相邻像素的相关跟着降。
@@ -1258,6 +1253,37 @@ fn grain_keeps_the_ends_and_fades_clumps() {
         r1[0], r1[1], r1[2]
     );
     assert!(r1[0] > r1[1] && r1[1] > r1[2]);
+}
+
+/// 颗粒不改变平均明度（≤ 0.05 L*）。查颗粒最重的 Tri-X 强档；单块灰的平均本身有约 0.05 的抽样起伏，
+/// 所以取 16 个种子的平均。
+#[test]
+fn grain_keeps_mean_lightness() {
+    let lib = full_library();
+    let cfg = GrainConfig::default();
+    let full_size = Size::new(6000, 4000);
+    let size = Size::new(512, 512);
+    let grain = Grain {
+        roughness: GrainRoughness::Strong,
+    };
+    let model = recommended_model(&lib, "kodak-tri-x-400");
+    let tone = GrainTone::build(&model, &FilmParams::default(), &cfg);
+    for l in [20.0, 49.5, 80.0] {
+        let src = vec![[t_to_luma(l / 100.0); 3]; size.pixels() as usize];
+        let shift = |seed| {
+            let out = apply_grain(&src, full_size, [600, 600], size, grain, &tone, &cfg, seed);
+            mean_std(&out.into_iter().map(lstar).collect::<Vec<_>>()).0 - l
+        };
+        let mean = std::thread::scope(|scope| {
+            let shift = &shift;
+            let runs: Vec<_> = (1..=16)
+                .map(|seed| scope.spawn(move || shift(seed)))
+                .collect();
+            runs.into_iter().map(|run| run.join().unwrap()).sum::<f64>() / 16.0
+        });
+        println!("Tri-X 强档 L*{l}：平均明度变化 {mean:+.4}（≤ 0.05）");
+        assert!(mean.abs() <= 0.05);
+    }
 }
 
 /// UX-06：全分辨率的颗粒按面积缩小 2×、4×、8×，和直接在小尺寸渲染的强度差 ≤ 4%。

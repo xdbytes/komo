@@ -1,8 +1,8 @@
-//! 成片域双尺度结构颗粒（D-50、D-56，规格 `docs/specs/film-model.md` 第 19.4 节）。
+//! 成片域双尺度结构颗粒（D-50、D-56、D-57，规格 `docs/specs/film-model.md` 第 19.4 节）。
 //!
 //! - 作用在 `PrintStage` 末尾（`[tone]`/`[curve]` 之后、`CompositionStage` 之前）的线性 Rec.2020 成片，
 //!   固定 135 全画幅 `36.0 mm`；
-//! - 只有一个参数：把底片多放大几倍（`Off / Weak / Medium / Strong`，默认 `Weak` = 这款胶卷的现实颗粒）；
+//! - 只有一个参数：把底片多放大几倍（`Off / Weak / Medium / Strong`，默认 `Weak`；放大 1 倍是这款胶卷的现实颗粒）；
 //! - 强弱和影调由底片算：各卷手册的颗粒度 × 从底片到成片的斜率，沿中灰轴摊成一张表（[`GrainTone`]），
 //!   参考实现和 GPU 用同一张；
 //! - 双尺度（细微晶粒 + 粗团簇 Clumping）按成片 CIE L* 感知明度 t ∈ [0, 1] 自动分配；
@@ -85,17 +85,19 @@ impl GrainRoughness {
         !matches!(self, Self::Off)
     }
 
-    /// 底片的放大倍数 m：颗粒大小直接乘 m，48 μm 强度跟着涨（中灰 1 / 1.33 / 1.71 倍）。`Off` 不出颗粒。
+    /// 底片的放大倍数 m，1 是这款胶卷的现实颗粒：颗粒大小直接乘 m，48 μm 强度跟着涨
+    /// （弱、中、强的中灰是现实的 1.33 / 1.71 / 2.12 倍）。`Off` 不出颗粒。
     pub const fn enlargement(self) -> f64 {
         match self {
-            Self::Off | Self::Weak => 1.0,
-            Self::Medium => std::f64::consts::SQRT_2,
-            Self::Strong => 2.0,
+            Self::Off => 1.0,
+            Self::Weak => std::f64::consts::SQRT_2,
+            Self::Medium => 2.0,
+            Self::Strong => 2.0 * std::f64::consts::SQRT_2,
         }
     }
 }
 
-/// `[grain]`：成片域双尺度结构颗粒参数（格式第 18 版，默认 `Weak`）。
+/// `[grain]`：成片域双尺度结构颗粒参数（格式第 19 版，默认 `Weak`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Grain {
@@ -118,9 +120,9 @@ impl Grain {
 /// 双尺度噪声场与彩噪的标定常数（所有胶卷相同，规格第 19.4 节）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrainConfig {
-    /// 弱档的细尺度微云直径（μm）。
+    /// 放大 1 倍时的细尺度微云直径（μm）。
     pub fine_diameter_um: f64,
-    /// 弱档的粗尺度团簇直径（μm）。
+    /// 放大 1 倍时的粗尺度团簇直径（μm）。
     pub coarse_diameter_um: f64,
     /// 粗团簇在阴影区的最大能量占比 α_max，从 t_a 到 t_b 光滑衰减到 0。
     pub coarse_max_weight: f64,

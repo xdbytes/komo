@@ -17,7 +17,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 
 | 目录 | 内容 |
 |---|---|
-| `crates/komo-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit` v18、流水线接口 `pipeline`、输入转换 `input_transform` v8（16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节 `film`（L1–L5、光谱重建 `film::reconstruct`、彩负 / 反转 / 黑白 `film::bw` / 底片直扫 `direct_scan`、纸面质感、29 款第 4 版胶片包、建表与 `ModelCache::trim_caches`、物理颗粒（像素相关核，强弱和影调按每卷底片算，D-56）、新光晕与 D-43 基础调参、`StockGallery`）、RAW 降噪 `raw_denoise` v1（打开时做一次，D-55）、显示编码 `display_encode` v5、导出编码 `export_encode` v1、GPU 实时直方图 `histogram` v1、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
+| `crates/komo-core` | 胶片引擎，桌面版、Web 端与移动版（iOS / 鸿蒙 / 安卓）共用（含编辑状态 `edit` v19、流水线接口 `pipeline`、输入转换 `input_transform` v8（16/8 位整数、线性浮点、ICC 与 DNG 相机色彩换算、RAW 高光恢复）、胶片环节 `film`（L1–L5、光谱重建 `film::reconstruct`、彩负 / 反转 / 黑白 `film::bw` / 底片直扫 `direct_scan`、纸面质感、29 款第 4 版胶片包、建表与 `ModelCache::trim_caches`、物理颗粒（像素相关核，强弱和影调按每卷底片算，D-56、D-57）、新光晕与 D-43 基础调参、`StockGallery`）、RAW 降噪 `raw_denoise` v1（打开时做一次，D-55）、显示编码 `display_encode` v5、导出编码 `export_encode` v1、GPU 实时直方图 `histogram` v1、胶片流水线 `chain`、渲染调度 `schedule`、CIE 数表 `cie`、密度计响应 `densitometry`） |
 | `crates/komo-core/testdata/golden/` | 金样图（33 个文件） |
 | `crates/komo-photo` | 开源桌面端与开源 Web 端共用的纯 Rust 常规编解码与元数据层（8/16 位 TIFF/JPEG/PNG、ICC/EXIF、RAW 内嵌预览秒提、JPEG 95 / 16 位无损 TIFF 导出打包，严禁含 `rawler`） |
 | `crates/komo-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `komo-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），切带之前量出噪声参数，噪声表由它的测试标定（`noise`，D-55）；去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三）；没有内嵌预览的 RAW 按块合并出照片条小图（`thumbnail`） |
@@ -46,12 +46,12 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 | [docs/product/requirements.md](docs/product/requirements.md) | 产品需求（已确认，开发的核心指南）：要做什么、产品边界，需求编号和验收标准 |
 | [docs/roadmap.md](docs/roadmap.md) | 1.0 发布前的主线待办、引擎重开条件和 1.0 之后的需求池 |
 | [docs/architecture.md](docs/architecture.md) | 分层、接口、数据流（7 个 crate + `web/` + 移动私有仓边界） |
-| [docs/decisions.md](docs/decisions.md) | 关键决定记录 `D-01`–`D-56`（文首附主题速查表）及重新考虑条件 |
+| [docs/decisions.md](docs/decisions.md) | 关键决定记录 `D-01`–`D-57`（文首附主题速查表）及重新考虑条件 |
 | [docs/design/design-system.md](docs/design/design-system.md) | **跨平台统一设计宪法**（四端共享工业机械仪器风准则、5 大材质原语、官网画册规范与 10 条 UI 反模式红线） |
 | [docs/design/tokens.json](docs/design/tokens.json) | **跨端唯一设计令牌真相源**（W3C DTCG 格式，由 `scripts/gen-design-tokens.py` 生成各端令牌文件并做 `--check` 防漂移校验） |
 | [docs/design/desktop-ui.md](docs/design/desktop-ui.md) | 桌面端与 Web 端暗房特化布局、交互与双端平台差异（显式继承 `design-system.md`） |
 | `docs/specs/` | 12 份引擎与底层算法书面规格 |
-| [docs/measurements/README.md](docs/measurements/README.md) | 最新性能基线总表与全部 28 份历史测量记录索引 |
+| [docs/measurements/README.md](docs/measurements/README.md) | 最新性能基线总表与全部 29 份历史测量记录索引 |
 
 - 任务不在需求和路线图里、文档和代码对不上，或者碰到标“待定”的地方：停下来问项目所有者，不要自己补。
 - 需求、路线图、架构或决定变了，在同一次提交里更新对应的文档。要推翻决定记录里的某条决定，先问项目所有者。
