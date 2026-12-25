@@ -1833,13 +1833,13 @@ inspector:
     es: Grano
     ja: 粒子
   grain_tooltip:
-    zh-CN: "以这款胶卷真实的颗粒为准，「弱」「中」「强」把底片多放大 1.4、2、2.8 倍，颗粒依次更大、更明显。双击复位为「弱」。"
-    en: "Starting from this film's real grain, Weak, Medium and Strong enlarge the negative 1.4×, 2× and 2.8× further, so the grain gets bigger and more visible at each step. Double-click to reset to Weak."
-    ko: "이 필름의 실제 그레인을 기준으로 약, 중, 강은 필름을 1.4배, 2배, 2.8배 더 확대해 그레인이 단계마다 더 크고 뚜렷해집니다. 더블 클릭하여 약으로 초기화."
-    ru: "За основу взято настоящее зерно этой плёнки. «Слабо», «Средне» и «Сильно» увеличивают негатив ещё в 1,4, 2 и 2,8 раза: зерно с каждым шагом крупнее и заметнее. Двойной клик сбрасывает на «Слабо»."
-    de: "Ausgehend vom echten Korn dieses Films vergrößern Leicht, Mittel und Stark das Negativ um weitere 1,4×, 2× und 2,8×: Das Korn wird mit jeder Stufe größer und deutlicher. Doppelklick setzt auf Leicht zurück."
-    es: "A partir del grano real de esta película, Suave, Media y Fuerte amplían el negativo 1,4×, 2× y 2,8× más: en cada paso el grano se ve más grande y más marcado. Doble clic para restablecer a Suave."
-    ja: "このフィルム本来の粒子を基準に、「弱」「中」「強」はネガをさらに 1.4 倍、2 倍、2.8 倍に拡大し、段階ごとに粒子が大きく目立つようになります。ダブルクリックで「弱」にリセット。"
+    zh-CN: "档位越高，颗粒越大、越明显。双击复位为「弱」。"
+    en: "Higher settings make the grain bigger and more visible. Double-click to reset to Weak."
+    ko: "단계가 높을수록 그레인이 더 크고 뚜렷해집니다. 더블 클릭하여 약으로 초기화."
+    ru: "Чем выше уровень, тем крупнее и заметнее зерно. Двойной клик сбрасывает на «Слабо»."
+    de: "Je höher die Stufe, desto größer und deutlicher das Korn. Doppelklick setzt auf Leicht zurück."
+    es: "A mayor nivel, grano más grande y más visible. Doble clic para restablecer a Suave."
+    ja: "強くするほど粒子が大きく目立ちます。ダブルクリックで「弱」にリセット。"
   grain_off:
     zh-CN: "关"
     en: "Off"
