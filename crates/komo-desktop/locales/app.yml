@@ -1529,13 +1529,13 @@ inspector:
     es: Fecha y hora
     ja: 日付+時刻
   date_stamp_date_time_desc:
-    zh-CN: 月、日与 24 小时制时间，如 12 13 16:28
-    en: Month, day, and 24-hour time, e.g. 12 13 16:28
-    ko: "월·일 및 24시간제 시각(예: 12 13 16:28)"
-    ru: "Месяц, день и время в 24-часовом формате, напр. 12 13 16:28"
-    de: "Monat, Tag und 24-Stunden-Zeit, z. B. 12 13 16:28"
-    es: "Mes, día y hora en formato 24 h, p. ej. 12 13 16:28"
-    ja: 月・日と24時間制時刻（例：12 13 16:28）
+    zh-CN: 年、月、日加 24 小时制时间，如 '26 12 13  16:28
+    en: Year, month, day, and 24-hour time, e.g. '26 12 13  16:28
+    ko: "연·월·일 및 24시간제 시각(예: '26 12 13  16:28)"
+    ru: "Год, месяц, день и время в 24-часовом формате, напр. '26 12 13  16:28"
+    de: "Jahr, Monat, Tag und 24-Stunden-Zeit, z. B. '26 12 13  16:28"
+    es: "Año, mes, día y hora en formato 24 h, p. ej. '26 12 13  16:28"
+    ja: 年・月・日と24時間制時刻（例：'26 12 13  16:28）
   date_stamp_preview:
     zh-CN: 印记预览
     en: Stamp Preview

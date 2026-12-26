@@ -472,7 +472,7 @@ export const InspectorPane = memo(function InspectorPane({
       ? dateStampDateTimePreview!
       : dateStampDatePreview!
     : activeDateStampMode === 'date_time'
-      ? '12 13 16:28'
+      ? "'26 12 13  16:28"
       : "'26 12 13";
   const dateStampActive = !disabled && activeDateStampMode !== 'off' && hasCaptureTime;
 
@@ -1425,7 +1425,7 @@ export const InspectorPane = memo(function InspectorPane({
                 {t('inspector.date_stamp_preview')}
               </span>
               <span
-                className={`font-mono-nums text-[13px] font-semibold tracking-[0.04em] ${
+                className={`whitespace-pre font-mono-nums text-[13px] font-semibold tracking-[0.04em] ${
                   dateStampActive ? 'text-studio-lens-orange' : 'text-studio-hud-fg/40'
                 }`}
               >

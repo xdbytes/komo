@@ -103,7 +103,7 @@ fn example_date_stamp_flow(
     );
     queue.submit([enc.finish()]);
 
-    // 3. 全分辨率分块导出（同样注入 capture_time；无边框仅右下角 1–2 块运行日期合成）
+    // 3. 全分辨率分块导出（同样注入 capture_time；无边框仅右下角 1–3 块运行日期合成）
     let effective = state.composition.effective_size(source);
     let full_canvas = border::compute_layout(effective, &state.border).canvas_size;
     let mut exporter =
@@ -139,7 +139,7 @@ fn example_date_stamp_flow(
 |---|---|---|---|---|
 | `DateStampMode::Off` | `"off"` | `0` | **是** | 不输出（零开销旁路） |
 | `DateStampMode::Date` | `"date"` | `1` | 否 | `'26 12 13` |
-| `DateStampMode::DateTime` | `"date_time"` | `2` | 否 | `12 13 16:28` |
+| `DateStampMode::DateTime` | `"date_time"` | `2` | 否 | `'26 12 13  16:28` |
 
 ---
 
@@ -182,7 +182,7 @@ fn example_date_stamp_flow(
 | **后台自动冲印（移动端拍后出片）** | `exporter.set_photo(...)` → `set_photo_seed(...)` → `set_capture_time(shutter_dt)` → `render_tiled(...)` | 与暗房预览/导出 100% 像素一致 |
 | **常规整幅预览** | `scheduler.start` + `step` / `scheduler.render` | 切换模式命中 `FilmedFrameCache`（0 ms 胶片重算）；返回 `Rendered::date_stamp_rect` 供 `GpuHistogram::record_in_rect_excluding` |
 | **100% 放大与局部视口** | `scheduler.render_region(...)` | 仅当视口与 `DateStampPlan::bbox` 相交时执行合成，全局坐标无跳变 |
-| **全分辨率分块导出** | `exporter.render_tiled(..., full_canvas, tile_size, ...)` | 48 MP 导出仅右下角 1–2 个相交块运行日期合成，跨块零接缝、零重复、零截断 |
+| **全分辨率分块导出** | `exporter.render_tiled(..., full_canvas, tile_size, ...)` | 48 MP 导出仅右下角 1–3 个相交块运行日期合成，跨块零接缝、零重复、零截断 |
 | **原图对比** | `scheduler.render_original(...)` | 自动隐藏日期印记（`date_stamp_rect = None`） |
 | **裁剪交互模式底图** | `scheduler.render_crop_preview(...)` | 自动隐藏日期印记，退出裁剪后自动按新有效画幅重定位 |
 | **换照片** | `scheduler.set_photo(...)` | 引擎自动清空 `capture_time = None`，严防残留上一张照片时间 |
@@ -286,15 +286,15 @@ void komo_session_set_capture_time(
 
 | 向量 | 输入 | 预期输出 / 断言 |
 |---|---|---|
-| **D1 · 标准日期与时间格式** | `date_time_original = "2026:12:13 16:28:09"`, `offset = "+08:00"` | `Date` → `"'26 12 13"`；`DateTime` → `"12 13 16:28"`；`Off` → `None` |
-| **D2 · 跨年与午夜/23:59** | `2025:12:31 23:59:59` 与 `2026:01:01 00:00:00` | 分别为 `"'25 12 31"` / `"12 31 23:59"` 与 `"'26 01 01"` / `"01 01 00:00"` |
-| **D3 · 世纪闰年与非闰年** | `2000:02:29 00:05:00`（合法）、`2024:02:29`（合法）、`1900:02:29`/`2025:02:29`（非法） | `2000-02-29` → `"'00 02 29"` / `"02 29 00:05"`；平年 2/29 返回 `None` |
+| **D1 · 标准日期与时间格式** | `date_time_original = "2026:12:13 16:28:09"`, `offset = "+08:00"` | `Date` → `"'26 12 13"`；`DateTime` → `"'26 12 13  16:28"`（日期与时间之间两个空格）；`Off` → `None` |
+| **D2 · 跨年与午夜/23:59** | `2025:12:31 23:59:59` 与 `2026:01:01 00:00:00` | 分别为 `"'25 12 31"` / `"'25 12 31  23:59"` 与 `"'26 01 01"` / `"'26 01 01  00:00"` |
+| **D3 · 世纪闰年与非闰年** | `2000:02:29 00:05:00`（合法）、`2024:02:29`（合法）、`1900:02:29`/`2025:02:29`（非法） | `2000-02-29` → `"'00 02 29"` / `"'00 02 29  00:05"`；平年 2/29 返回 `None` |
 | **D4 · 跨时区墙钟不变性** | `2026:12:31 23:45:00` 分别配 `"+09:00"` 与 `"-05:00"`，及 ISO `2026-01-01T00:05:12+08:00` / `-0800` / `Z` | 均严格保留原墙钟时间，绝不因客户端本机时区跨天 |
 | **D5 · 缺少/非法拍摄时间** | `None`、`""`、`"0000:00:00 00:00:00"`、`"2026:04:31 12:00:00"`、`"2026:12:13 24:00:00"` | 均返回 `None`；渲染输出与 `DateStampMode::Off` 逐位一致 |
-| **D6 · 3:2 与 65:24 布局** | `dt = 2026-12-13 16:28:09`；`6000×4000` 与 `6500×2400` | `6000×4000`：`digit_height = 136.0 px`（`Date` 7 字形、`DateTime` 9 字形）；`6500×2400`：`digit_height = 81.6 px`，包围盒严守 `[0, W]×[0, H]` |
+| **D6 · 3:2 与 65:24 布局** | `dt = 2026-12-13 16:28:09`；`6000×4000` 与 `6500×2400` | `6000×4000`：`digit_height = 136.0 px`（`Date` 7 字形、`DateTime` 12 字形）；`6500×2400`：`digit_height = 81.6 px`，包围盒严守 `[0, W]×[0, H]` |
 | **D7 · 构图 + 边框定位** | `6000×4000` 套 `BorderStyle::Paper` | `plan.bbox_in_canvas(layout.image_offset)` 100% 落在 `layout.image_rect()` 内，边框像素零污染 |
 | **D8 · 旧配方 v13 迁移与高版本保护** | `format = 13`（无 `[date_stamp]`）与 `format = 15` | v13 成功返回 `date_stamp.mode == Off`；v15 返回 `Err(FileError::NewerFormat { found: 15 })` |
-| **D9 · 跨照片风格复制隔离** | 源片 `DateTime` + `2026-12-13` 复制到目标片 `2024-05-01` 或无时间目标片 | 目标片获得 `mode = DateTime`，分别渲染 `05 01 ...` 或不生成印记，绝不出现 `12 13` |
+| **D9 · 跨照片风格复制隔离** | 源片 `DateTime` + `2026-12-13` 复制到目标片 `2024-05-01` 或无时间目标片 | 目标片获得 `mode = DateTime`，分别渲染 `'24 05 01  ...` 或不生成印记，绝不出现 `'26 12 13` |
 | **D10 · 跨分块无缝渲染** | `320×240` 按 `64×64` 分块横竖切穿右下角数字与光晕（含构图与边框） | GPU 分块拼接 vs 整幅线性误差 `≤ 1.0e-5`，8 位编码差 `≤ 1` 码值 |
 
 ---
@@ -306,6 +306,9 @@ void komo_session_set_capture_time(
 - 桌面端与 Web 端严格以 EXIF `DateTimeOriginal` 作为可信拍摄时间源，不包含 EXIF `DateTimeOriginal` 的截图或去除了 EXIF 的网图不生成印记。
 
 ### 13.2 性能与显存测量（Apple M1 Pro Metal，Release 实测）
+
+`DateTime` 各项在 2026-12-13 测得，当时印的是 9 个字形；2026-12-26 补上年份后是 12 个，未重测。
+
 - **默认关闭零开销**：`DateStampMode::Off` 或无拍摄时间时完全旁路，零管线创建、零额外显存、零帧时增加；
 - **GPU / CPU 逐像素精度**：`Date` 最大通道绝对误差 `7.49e-6`、`DateTime` 最大误差 `2.48e-6`（阈值 `1.0e-4`）；64×64 跨分块接缝误差 `≤ 1.0e-5`（8 位编码差 `≤ 1`）；
 - **`2560×1600` 预览（拖印放曝光，命中负片缓存）**：

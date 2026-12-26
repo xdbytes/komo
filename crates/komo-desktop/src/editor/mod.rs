@@ -6587,7 +6587,7 @@ impl Editor {
                 dt.format_stamp(preview_mode).unwrap_or_default().into()
             }
             None => match mode {
-                DateStampMode::DateTime => "12 13 16:28".into(),
+                DateStampMode::DateTime => "'26 12 13  16:28".into(),
                 DateStampMode::Off | DateStampMode::Date => "'26 12 13".into(),
             },
         };

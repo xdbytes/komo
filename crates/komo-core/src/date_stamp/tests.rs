@@ -38,7 +38,7 @@ fn capture_date_time_calendar_boundaries() {
     );
     assert_eq!(
         nye.format_stamp(DateStampMode::DateTime).as_deref(),
-        Some("12 31 23:59")
+        Some("'25 12 31  23:59")
     );
     assert_eq!(
         nyd.format_stamp(DateStampMode::Date).as_deref(),
@@ -46,7 +46,7 @@ fn capture_date_time_calendar_boundaries() {
     );
     assert_eq!(
         nyd.format_stamp(DateStampMode::DateTime).as_deref(),
-        Some("01 01 00:00")
+        Some("'26 01 01  00:00")
     );
 
     // 世纪年与普通闰年 / 非闰年
@@ -64,7 +64,7 @@ fn capture_date_time_calendar_boundaries() {
     );
     assert_eq!(
         y2000.format_stamp(DateStampMode::DateTime).as_deref(),
-        Some("02 29 00:05")
+        Some("'00 02 29  00:05")
     );
     let y1999 = CaptureDateTime::new(1999, 12, 31, 23, 59, 0).unwrap();
     assert_eq!(
@@ -95,7 +95,7 @@ fn exif_parsing_preserves_local_wall_clock_and_rejects_invalid() {
     );
     assert_eq!(
         dt.format_stamp(DateStampMode::DateTime).as_deref(),
-        Some("12 13 16:28")
+        Some("'26 12 13  16:28")
     );
 
     // 2. 带 OffsetTimeOriginal 时，保持拍摄地当地墙钟时间（绝不因时区漂移跨天）
@@ -110,7 +110,7 @@ fn exif_parsing_preserves_local_wall_clock_and_rejects_invalid() {
     );
     assert_eq!(
         jp_night.format_stamp(DateStampMode::DateTime).as_deref(),
-        Some("12 31 23:45")
+        Some("'26 12 31  23:45")
     );
 
     // 3. ISO 8601 带时区后缀与小数秒（同样按原始当地墙钟解释）
@@ -125,7 +125,7 @@ fn exif_parsing_preserves_local_wall_clock_and_rejects_invalid() {
     );
     assert_eq!(
         iso_plus.format_stamp(DateStampMode::DateTime).as_deref(),
-        Some("01 01 00:05")
+        Some("'26 01 01  00:05")
     );
 
     // 4. 缺失或非法时间一律返回 None
@@ -347,7 +347,7 @@ fn integration_contract_reference_vectors() {
     );
     assert_eq!(
         dt.format_stamp(DateStampMode::DateTime).as_deref(),
-        Some("12 13 16:28")
+        Some("'26 12 13  16:28")
     );
 
     // 3:2 标准画幅（6000×4000）：0.034 * 4000 = 136.0 px
@@ -358,8 +358,8 @@ fn integration_contract_reference_vectors() {
 
     let p_dt = DateStampPlan::build(Size::new(6000, 4000), DateStampMode::DateTime, dt).unwrap();
     assert!((p_dt.digit_height - 136.0).abs() < 1e-6);
-    assert_eq!(p_dt.text, "12 13 16:28");
-    assert_eq!(p_dt.glyphs.len(), 9); // 8 个数字 + 冒号
+    assert_eq!(p_dt.text, "'26 12 13  16:28");
+    assert_eq!(p_dt.glyphs.len(), 12); // 撇号 + 10 个数字 + 冒号
 
     // 65:24 宽幅（6500×2400）：字高由短边 2400 驱动（0.034 * 2400 = 81.6 px）
     let p_xpan = DateStampPlan::build(Size::new(6500, 2400), DateStampMode::Date, dt).unwrap();

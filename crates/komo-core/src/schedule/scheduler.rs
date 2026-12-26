@@ -2880,7 +2880,7 @@ impl Scheduler {
                 self.region_input = Some((full_size, ext_origin, ext_size, tex));
 
                 let (tile_tex, out_offset) = if let Some(tail) = &mut self.tail {
-                    // 仅当启用暗角或该块与日期印记包围盒相交（通常仅右下角 1–2 块）才运行 DateStampComposer；
+                    // 仅当启用暗角或该块与日期印记包围盒相交（通常仅右下角 1–3 块）才运行 DateStampComposer；
                     // 其余绝大多数块完全零开销直通编码器，保持读取窗口恒为 ext_size 块块复用。
                     if let Some(ds_plan) = tail
                         .finish_plan(full_size, state)

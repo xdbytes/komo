@@ -2,7 +2,7 @@
 //!
 //! 位于线性 Rec.2020 工作空间的 `CompositionComposer` 之后、`BorderComposer` 与显示/导出编码之前：
 //! - 严格解析照片自身记录的拍摄当地墙钟时间（[`CaptureDateTime`]），绝不读取系统时钟；
-//! - 首发三档模式（[`DateStampMode`]）：关闭 / 经典日期（`'26 12 13`） / 日期加时间（`12 13 16:28`）；
+//! - 首发三档模式（[`DateStampMode`]）：关闭 / 经典日期（`'26 12 13`） / 日期加时间（`'26 12 13  16:28`）；
 //! - 原创程序化七段电子数字解析 SDF（零外部字体文件与许可证负担）；
 //! - 基于最终有效照片尺寸（`BorderLayout::image_rect()`）自适应右下角布局与安全边距，
 //!   跨整幅预览、100% 视口与全分辨率分块导出逐像素无缝一致。
@@ -19,7 +19,7 @@ use crate::pipeline::Size;
 
 pub use gpu::DateStampComposer;
 
-/// 单个日期印记字符串的最大字形槽位数（`DateTime` 占 11 槽，预留 16 槽满足 WGSL 16 字节对齐）。
+/// 单个日期印记字符串的最大字形槽位数（空格不占槽；`DateTime` 占 12 槽，预留 16 槽满足 WGSL 16 字节对齐）。
 pub const MAX_STAMP_GLYPHS: usize = 16;
 
 /// 胶片日期印记模式（`docs/specs/date-stamp.md` 第 2.1 节）。
@@ -31,7 +31,7 @@ pub enum DateStampMode {
     Off,
     /// 经典两位年/月/日，例如 `'26 12 13`。
     Date,
-    /// 日期加 24 小时制时间，例如 `12 13 16:28`。
+    /// 经典日期加 24 小时制时间，例如 `'26 12 13  16:28`（日期与时间之间空两格）。
     DateTime,
 }
 
@@ -229,8 +229,12 @@ impl CaptureDateTime {
                 self.day
             )),
             DateStampMode::DateTime => Some(format!(
-                "{:02} {:02} {:02}:{:02}",
-                self.month, self.day, self.hour, self.minute
+                "'{:02} {:02} {:02}  {:02}:{:02}",
+                self.year % 100,
+                self.month,
+                self.day,
+                self.hour,
+                self.minute
             )),
         }
     }
@@ -368,7 +372,7 @@ pub struct DateStampPlan {
     pub mode: DateStampMode,
     /// 拍摄当地墙钟时间。
     pub capture_time: CaptureDateTime,
-    /// 格式化后的印记文本（例如 `"'26 12 13"` 或 `"12 13 16:28"`）。
+    /// 格式化后的印记文本（例如 `"'26 12 13"` 或 `"'26 12 13  16:28"`）。
     pub text: String,
     /// 字形像素高度 `H_d`。
     pub digit_height: f64,
