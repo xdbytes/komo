@@ -29,8 +29,8 @@ export { CATALOG_BY_ID, counterpartPath, getAllStaticRoutes, normalizeSiteUrl, r
 function DarkroomStaticShell({ route }: { route: AppRoute }) {
   const locale = route.locale;
   return (
-    <div className="studio-backdrop flex min-h-screen w-full flex-col items-center justify-center px-4 py-10 text-studio-fg">
-      <div className="glass-pane flex w-full max-w-[520px] flex-col items-center gap-3 p-6 text-center">
+    <div className="bg-studio-bg flex min-h-screen w-full flex-col items-center justify-center px-4 py-10 text-studio-fg">
+      <div className="card flex w-full max-w-[520px] flex-col items-center gap-3 p-6 text-center">
         <img
           src="/favicon.svg"
           alt="Komo"

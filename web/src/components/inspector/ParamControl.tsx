@@ -1,14 +1,14 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { ParamSpec } from '../../engine/types';
 import { formatParam, parseParam, snapParam } from '../../utils/format';
-import { StudioSlider } from '../ui/Glass';
+import { StudioSlider } from '../ui/controls';
 
 /**
- * 精密机械参数控件（1:1 对齐 crates/komo-desktop/src/editor/param.rs）：
- * - 支持 `full`（全宽推子，用于曝光 / 印放曝光 / 水平校正）与 `inline`（单行标签 + 推子 + 数值框横向对齐）；
- * - 纯中性 CNC 深凹槽直轨 + 13 × 19 px 矩形机械推子帽（偏离基准时准星变正红）；
+ * 参数控件（对应 crates/komo-desktop/src/editor/param.rs）：
+ * - 支持 `full`（全宽滑块，用于曝光 / 印放曝光 / 水平校正）与 `inline`（单行标签 + 滑块 + 数值框横向对齐）；
+ * - 3 px 细轨 + 14 px 圆钮（改过时轨道段变红）；
  * - 彻底移除彩色渐变轨道，CMY 仅保留标签前 5.5 px 低饱和光学滤片圆点；
- * - 等宽右对齐数值框嵌入浅凹槽，偏离基准时变为正红并伴随标题旁 4 px 红点；双击复位。
+ * - 右对齐数值框，偏离基准时变为红并伴随标题旁 4 px 红点；双击复位。
  */
 export const ParamControl = memo(function ParamControl({
   spec,
@@ -135,7 +135,7 @@ export const ParamControl = memo(function ParamControl({
           if (next !== localValue) handleCommit(next);
         }
       }}
-      className={`instrument-recessed font-mono-nums h-[22px] w-[56px] shrink-0 !rounded-badge px-1.5 text-right outline-none transition-colors focus:border-studio-border-active disabled:opacity-45 ${
+      className={`tabular-nums h-[22px] w-[56px] shrink-0 rounded-segment bg-transparent pl-1.5 text-right outline-none transition-colors hover:bg-studio-hover focus:bg-studio-fill focus:pr-1.5 disabled:opacity-45 ${
         compactWidth ? 'text-[11px]' : 'text-[11.5px]'
       } ${
         disabled
@@ -214,7 +214,7 @@ export const ParamControl = memo(function ParamControl({
 
   return (
     <div className="flex flex-col gap-0.5">
-      {/* 顶行：5.5 px 光学滤片点 + 参数标签 + 4 px 正红修改点 + 右对齐等宽凹槽数值框 */}
+      {/* 顶行：5.5 px 滤色点 + 参数标签 + 4 px 红修改点 + 右对齐数值框 */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <div
@@ -248,7 +248,7 @@ export const ParamControl = memo(function ParamControl({
         {renderNumberInput(false)}
       </div>
 
-      {/* 精密机械推子滑块 */}
+      {/* 滑块 */}
       {sliderEl}
 
       {/* 可选暗房方向提示 */}

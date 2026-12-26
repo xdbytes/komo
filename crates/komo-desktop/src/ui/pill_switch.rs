@@ -1,16 +1,16 @@
-//! 工业机械分段选择器（`PillSwitch`）：CNC 浅凹槽底座 + 内部凸起实体选中块。
+//! 分段选择器（`PillSwitch`）：浅灰底 + 选中块。
 //!
 //! 行为仍基于 `gpui_kit::base` 的单选组：Tab 焦点导航、空格/回车选中、读屏软件播报位置与总数。
 
 use std::rc::Rc;
 
 use gpui_kit::base::{Radio, RadioGroup, StyledExt as _};
+use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::{InstrumentStyleExt as _, InstrumentSurface, InstrumentTier};
+use super::{Surface, SurfaceStyleExt as _, SurfaceTier};
 use crate::theme::StudioTokens;
 
 /// 单个分段选项（文字、悬停说明，以及可选的 5.5 px 低饱和光学滤片圆点）。
@@ -22,7 +22,7 @@ struct PillOption {
 
 type ChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
-/// 工业机械分段选择器。
+/// 分段选择器。
 #[derive(IntoElement)]
 pub struct PillSwitch {
     id: &'static str,
@@ -100,12 +100,9 @@ impl PillSwitch {
 
 impl RenderOnce for PillSwitch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let fg = tokens.text_primary;
         let muted_fg = tokens.text_secondary;
-        let transparent = theme.transparent;
-        let mono_font = theme.mono_font_family.clone();
         let count = self.options.len();
         let (disabled, stretch) = (self.disabled, self.stretch);
 
@@ -129,21 +126,14 @@ impl RenderOnce for PillSwitch {
                     .set_position(index + 1, count)
                     .accessibility_label(option.description)
                     .px(px(if stretch { 4.0 } else { 8.0 }))
-                    .py(px(1.5))
+                    .py(px(2.5))
                     .when(stretch, |el| el.flex_1().flex().justify_center())
                     .rounded(tokens.segment_radius)
-                    .border_1()
-                    .font_family(mono_font.clone())
+                    .tabular_nums()
                     .text_size(px(11.0))
                     .when(active, |el| el.font_semibold())
                     .text_color(if active { fg } else { muted_fg })
-                    .map(|el| {
-                        if active {
-                            el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                        } else {
-                            el.border_color(transparent)
-                        }
-                    })
+                    .when(active, |el| el.surface(SurfaceTier::Selected, cx))
                     .when(!active && !disabled, |el| {
                         el.hover(move |s| s.text_color(fg))
                     })
@@ -163,7 +153,7 @@ impl RenderOnce for PillSwitch {
             })
             .collect();
 
-        let container = InstrumentSurface::recessed()
+        let container = Surface::fill()
             .flex()
             .flex_row()
             .items_center()

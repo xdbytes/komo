@@ -10,7 +10,7 @@ pub use komo_core::film::{StockGallery, StockTile, natural_cmp};
 use komo_core::pipeline::Size;
 
 /// 选区缩略图画框允许的宽高比范围：竖图最多撑到正方形（栏高不随竖图猛涨），全景图不会压成细条。
-/// 超出范围时画框露出中性灰衬底，照片仍完整显示。
+/// 超出范围时画框露出中性灰背景，照片仍完整显示。
 const TILE_ASPECT_MIN: f32 = 1.0;
 const TILE_ASPECT_MAX: f32 = 2.0;
 /// 没有打开照片时的占位宽高比。

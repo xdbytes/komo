@@ -1,4 +1,4 @@
-//! 左右面板等高 36 px 页头（`PaneHeader`）：标题 + 右侧操作 + 底部 CNC 刻槽双线分隔。
+//! 左右面板等高 36 px 页头（`PaneHeader`）：标题 + 右侧操作 + 底部细线。
 
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::{h_flex, v_flex};
@@ -8,9 +8,9 @@ use gpui_kit::{
 };
 
 use crate::theme::{PANE_HEADER_HEIGHT_REMS, StudioTokens};
-use crate::ui::InstrumentDivider;
+use crate::ui::Line;
 
-/// 仪器面板页头：标题 + 右侧操作 + 底部 CNC 刻槽接缝。
+/// 面板页头：标题 + 右侧操作 + 底部细线。
 #[derive(IntoElement)]
 pub struct PaneHeader {
     title: SharedString,
@@ -58,6 +58,6 @@ impl RenderOnce for PaneHeader {
                     )
                     .children(self.trailing),
             )
-            .child(InstrumentDivider::horizontal())
+            .child(Line::horizontal())
     }
 }

@@ -1,6 +1,6 @@
 /**
  * Web 端轻量外观与暗房偏好设置（持久化于浏览器 localStorage，PRV-01 零远端上报）。
- * 默认暗钛深色（Titanium）机身与 18% 中灰（Neutral Gray）观片舱衬底。
+ * 默认深色主题与 18% 中灰（Neutral Gray）照片背景。
  */
 
 import type { ExportFormat, ExportSpace } from '../engine/types';
@@ -99,7 +99,7 @@ export function loadStudioSettings(): StudioSettings {
 }
 
 /**
- * 「恢复默认设置」（和桌面端一致）：外观与观片舱衬底回到默认；
+ * 「恢复默认设置」（和桌面端一致）：外观与照片背景回到默认；
  * 面板开合、上次导出选项与界面语言保持不变。
  */
 export function resetStudioSettings(current: StudioSettings): StudioSettings {

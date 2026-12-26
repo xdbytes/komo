@@ -4,7 +4,7 @@
 //! - 全部颜色取自 `StudioTokens` 语义令牌，严禁散落原始 hex / rgb / hsla；
 //! - 缩略图仅承担清晰样式识别（无边框、135 双排齿孔、120 双 V 缺口、S16 单排齿孔、
 //!   手锉片夹、相纸留白、幻灯片斜切框），实际成片由共享引擎 `komo_core::border` 绘制；
-//! - 双主题（Titanium 暗钛 / Silver 银白）均保持高辨识度与克制机械质感。
+//! - 深浅两种主题都要看得清。
 
 use gpui_kit::*;
 use komo_core::edit::BorderStyle;
@@ -15,7 +15,6 @@ use crate::theme::StudioTokens;
 #[derive(IntoElement)]
 pub struct BorderStyleThumbnail {
     style: BorderStyle,
-    selected: bool,
     disabled: bool,
 }
 
@@ -23,14 +22,8 @@ impl BorderStyleThumbnail {
     pub fn new(style: BorderStyle) -> Self {
         Self {
             style,
-            selected: false,
             disabled: false,
         }
-    }
-
-    pub fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
-        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -47,8 +40,8 @@ fn paint_photo_window(
 ) {
     // 恒定物理中性灰画窗（明暗双主题均能与黑片边和白相纸拉开清晰层次）
     let photo_bg = tokens.hud_overlay_text.opacity(0.68);
-    let hill_far = tokens.bezel_bg.opacity(0.28);
-    let hill_near = tokens.bezel_bg.opacity(0.54);
+    let hill_far = tokens.film_base.opacity(0.28);
+    let hill_near = tokens.film_base.opacity(0.54);
 
     window.paint_quad(PaintQuad {
         bounds: rect,
@@ -139,26 +132,13 @@ impl RenderOnce for BorderStyleThumbnail {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
         let style = self.style;
-        let selected = self.selected;
         let disabled = self.disabled;
-        let well_bg = if tokens.is_dark {
-            tokens.surface_panel
-        } else {
-            tokens.surface_recessed
-        };
-
         div()
             .w_full()
             .h(px(40.0))
             .rounded(tokens.segment_radius)
             .overflow_hidden()
-            .bg(well_bg)
-            .border_1()
-            .border_color(if selected {
-                tokens.hairline_border_active
-            } else {
-                tokens.hairline_border
-            })
+            .bg(tokens.fill)
             .opacity(if disabled { 0.48 } else { 1.0 })
             .child(
                 canvas(
@@ -177,9 +157,9 @@ impl RenderOnce for BorderStyleThumbnail {
                         let outer =
                             Bounds::new(point(px(cx0), px(cy0)), size(px(card_w), px(card_h)));
 
-                        let film_dark = tokens.bezel_bg;
+                        let film_dark = tokens.film_base;
                         let film_outline = if tokens.is_dark {
-                            tokens.hairline_border_active
+                            tokens.line_strong
                         } else {
                             Hsla::transparent_black()
                         };
@@ -188,7 +168,7 @@ impl RenderOnce for BorderStyleThumbnail {
                         let slide_card = if tokens.is_dark {
                             tokens.hud_overlay_text.opacity(0.72)
                         } else {
-                            tokens.surface_active
+                            tokens.surface_raised
                         };
 
                         match style {
@@ -418,7 +398,7 @@ impl RenderOnce for BorderStyleThumbnail {
                                     outer,
                                     px(1.5),
                                     paper_light,
-                                    tokens.hairline_border_active,
+                                    tokens.line_strong,
                                     0.75,
                                     window,
                                 );
@@ -439,7 +419,7 @@ impl RenderOnce for BorderStyleThumbnail {
                                     outer,
                                     px(2.5),
                                     slide_card,
-                                    tokens.hairline_border_active,
+                                    tokens.line_strong,
                                     0.8,
                                     window,
                                 );

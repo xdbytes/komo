@@ -78,7 +78,7 @@ export function RouterApp() {
     >
       <Suspense
         fallback={
-          <div className="studio-backdrop flex h-screen w-screen items-center justify-center text-xs text-studio-muted">
+          <div className="bg-studio-bg flex h-screen w-screen items-center justify-center text-xs text-studio-muted">
             Komo
           </div>
         }

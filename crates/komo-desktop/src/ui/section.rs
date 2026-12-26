@@ -1,4 +1,4 @@
-//! 面板内的平铺分组（`PanelSection`）：CNC 刻槽双线分隔 + 克制分组标题 + 统一 12 px 左脊线。
+//! 面板内的平铺分组（`PanelSection`）：细线分隔 + 克制分组标题 + 统一 12 px 左脊线。
 
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::h_flex;
@@ -9,12 +9,12 @@ use gpui_kit::{
 };
 
 use crate::theme::StudioTokens;
-use crate::ui::InstrumentDivider;
+use crate::ui::Line;
 
 /// 分组标题行高度（rem）：和超小按钮等高，有没有右侧按钮都不影响标题到内容的距离。
 const TITLE_ROW_REMS: f32 = 1.25;
 
-/// 面板内的一组内容：可选上方 CNC 刻槽双线分隔 + 标题行 + 内容。
+/// 面板内的一组内容：可选上方 细线分隔 + 标题行 + 内容。
 #[derive(IntoElement)]
 pub struct PanelSection {
     title: SharedString,
@@ -35,7 +35,7 @@ impl PanelSection {
         }
     }
 
-    /// 在这一组上方画 CNC 刻槽双线分隔（面板第一组不画）。
+    /// 在这一组上方画 细线分隔（面板第一组不画）。
     pub fn divided(mut self) -> Self {
         self.divided = true;
         self
@@ -47,7 +47,7 @@ impl PanelSection {
         self
     }
 
-    /// 标题行右侧的操作按钮或工艺铭牌。
+    /// 标题行右侧的操作按钮或工艺标签。
     pub fn trailing(mut self, trailing: impl IntoElement) -> Self {
         self.trailing = Some(trailing.into_any_element());
         self
@@ -72,7 +72,7 @@ impl RenderOnce for PanelSection {
             .when(self.compact, |el| el.gap_1p5())
             .when(!self.compact, |el| el.gap_2())
             .when(self.divided, |el| {
-                el.child(InstrumentDivider::horizontal())
+                el.child(Line::horizontal())
                     .when(!self.compact, |d| d.pt_0p5())
             })
             .child(

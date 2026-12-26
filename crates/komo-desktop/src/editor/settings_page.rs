@@ -1,12 +1,12 @@
-//! 应用通用设置弹窗：银白浅色（Silver）/ 暗钛深色（Titanium）双主题实时切换、
-//! 深炭光学观片舱中性衬底设置、用户数据目录与关于入口。
+//! 应用通用设置弹窗：浅色 / 深色主题切换、
+//! 照片背景设置、用户数据目录与关于入口。
 
 use std::borrow::Cow;
 
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::{DialogClose, DialogFooter};
+use gpui_kit::component::dialog::DialogClose;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex,
@@ -21,7 +21,10 @@ use crate::locale;
 use crate::settings::{AppSettings, AppearanceMode, LanguagePref, StageMatTone};
 use crate::sidecar::user_dir;
 use crate::theme::{self, StudioTokens};
-use crate::ui::{InstrumentDivider, InstrumentStyleExt as _, InstrumentSurface, InstrumentTier};
+use crate::ui::{
+    LabeledButtonExt as _, Line, Surface, SurfaceStyleExt as _, SurfaceTier, dialog_content,
+    studio_dialog, studio_dialog_footer,
+};
 use crate::updater::{UpdateState, Updater};
 
 /// 设置弹窗向编辑器发出的操作事件。
@@ -37,28 +40,27 @@ pub fn open_settings_dialog(page: Entity<SettingsPage>, window: &mut Window, cx:
     page.update(cx, |view, cx| view.sync_from_global(window, cx));
     window.open_dialog(cx, move |dialog, _window, cx| {
         let tokens = StudioTokens::of(cx);
-        dialog
-            .w(px(560.0))
-            .title(
-                h_flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        Icon::new(IconName::Settings)
-                            .xsmall()
-                            .text_color(tokens.text_secondary),
-                    )
-                    .child(t!("settings.title")),
-            )
-            .child(
-                div()
-                    .max_h(px(540.0))
-                    .overflow_y_scrollbar()
-                    .child(page.clone()),
-            )
-            .footer(DialogFooter::new().child(
-                DialogClose::new().trigger(|button| button.small().label(t!("command.close"))),
-            ))
+        studio_dialog(
+            dialog,
+            h_flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    Icon::new(IconName::Settings)
+                        .xsmall()
+                        .text_color(tokens.text_secondary),
+                )
+                .child(t!("settings.title")),
+            div()
+                .max_h(px(540.0))
+                .overflow_y_scrollbar()
+                .child(dialog_content().child(page.clone())),
+            cx,
+        )
+        .w(px(560.0))
+        .footer(studio_dialog_footer(cx).child(div().flex_none().child(
+            DialogClose::new().trigger(|button| button.labeled().label(t!("command.close"))),
+        )))
     });
 }
 
@@ -72,7 +74,7 @@ impl SettingsPage {
         Self
     }
 
-    /// 外部改了设置（例如顶栏一键切主题、衬底快切或面板折叠快捷键）时刷新视图显示。
+    /// 外部改了设置（例如顶栏一键切主题、照片背景快切或面板折叠快捷键）时刷新视图显示。
     pub fn sync_from_global(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
     }
@@ -130,10 +132,8 @@ impl Render for SettingsPage {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let settings = current_settings(cx);
-        let mono_font = theme.mono_font_family.clone();
         let fg = tokens.text_primary;
         let muted_fg = tokens.text_secondary;
-        let transparent = theme.transparent;
 
         let section_title = |icon: IconName, title: Cow<'static, str>, desc: Cow<'static, str>| {
             v_flex()
@@ -161,19 +161,13 @@ impl Render for SettingsPage {
                 .px_2p5()
                 .py_1()
                 .rounded(tokens.segment_radius)
-                .border_1()
                 .cursor_pointer()
                 .text_xs()
                 .when(active, |el| el.font_semibold())
                 .when(!active, |el| el.font_medium())
                 .text_color(text_col)
-                .when(active, |el| {
-                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                })
-                .when(!active, |el| {
-                    el.border_color(transparent)
-                        .hover(move |s| s.text_color(fg))
-                })
+                .when(active, |el| el.surface(SurfaceTier::Selected, cx))
+                .when(!active, |el| el.hover(move |s| s.text_color(fg)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.update_and_save(|s| s.appearance = mode, window, cx);
                 }))
@@ -196,19 +190,13 @@ impl Render for SettingsPage {
                 .px_2p5()
                 .py_1()
                 .rounded(tokens.segment_radius)
-                .border_1()
                 .cursor_pointer()
                 .text_xs()
                 .when(active, |el| el.font_semibold())
                 .when(!active, |el| el.font_medium())
                 .text_color(text_col)
-                .when(active, |el| {
-                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                })
-                .when(!active, |el| {
-                    el.border_color(transparent)
-                        .hover(move |s| s.text_color(fg))
-                })
+                .when(active, |el| el.surface(SurfaceTier::Selected, cx))
+                .when(!active, |el| el.hover(move |s| s.text_color(fg)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.update_and_save(|s| s.stage_mat = tone, window, cx);
                 }))
@@ -219,7 +207,7 @@ impl Render for SettingsPage {
                         .rounded(px(2.5))
                         .bg(swatch)
                         .border_1()
-                        .border_color(tokens.hairline_border),
+                        .border_color(tokens.line),
                 )
                 .child(label)
         };
@@ -234,19 +222,13 @@ impl Render for SettingsPage {
                 .px_2p5()
                 .py_1()
                 .rounded(tokens.segment_radius)
-                .border_1()
                 .cursor_pointer()
                 .text_xs()
                 .when(active, |el| el.font_semibold())
                 .when(!active, |el| el.font_medium())
                 .text_color(text_col)
-                .when(active, |el| {
-                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                })
-                .when(!active, |el| {
-                    el.border_color(transparent)
-                        .hover(move |s| s.text_color(fg))
-                })
+                .when(active, |el| el.surface(SurfaceTier::Selected, cx))
+                .when(!active, |el| el.hover(move |s| s.text_color(fg)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.set_language(pref, window, cx);
                 }))
@@ -257,7 +239,7 @@ impl Render for SettingsPage {
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| t!("settings.user_dir_unavailable").into_owned());
 
-        let appearance_section = InstrumentSurface::section()
+        let appearance_section = Surface::card()
             .flex()
             .flex_col()
             .p_4()
@@ -267,7 +249,7 @@ impl Render for SettingsPage {
                 t!("settings.appearance_section"),
                 t!("settings.appearance_desc"),
             ))
-            // 机身双主题（银白浅色 Silver / 暗钛深色 Titanium / 跟随系统）
+            // 主题（浅色 / 深色 / 跟随系统）
             .child(
                 h_flex()
                     .items_center()
@@ -292,7 +274,7 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        InstrumentSurface::recessed()
+                        Surface::fill()
                             .flex()
                             .flex_row()
                             .flex_none()
@@ -319,8 +301,8 @@ impl Render for SettingsPage {
                             )),
                     ),
             )
-            .child(InstrumentDivider::horizontal())
-            // 光学观片舱 100% 不透明中性衬底选择（深炭 / 18% 中灰 / 纯黑）
+            .child(Line::horizontal())
+            // 照片背景选择（深炭 / 18% 中灰 / 纯黑）
             .child(
                 v_flex()
                     .gap_2()
@@ -342,10 +324,11 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        InstrumentSurface::recessed()
+                        Surface::fill()
                             .flex()
                             .flex_row()
                             .flex_wrap()
+                            .self_start()
                             .items_center()
                             .p(px(2.0))
                             .gap(px(2.0))
@@ -367,10 +350,10 @@ impl Render for SettingsPage {
                     ),
             );
 
-        let workspace_section = InstrumentSurface::section()
+        let workspace_section = Surface::card()
             .flex()
             .flex_col()
-            .p_3p5()
+            .p_4()
             .gap_3()
             .child(section_title(
                 IconName::HardDrive,
@@ -405,10 +388,11 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        InstrumentSurface::recessed()
+                        Surface::fill()
                             .flex()
                             .flex_row()
                             .flex_wrap()
+                            .self_start()
                             .items_center()
                             .p(px(2.0))
                             .gap(px(2.0))
@@ -449,7 +433,7 @@ impl Render for SettingsPage {
                             )),
                     ),
             )
-            .child(InstrumentDivider::horizontal())
+            .child(Line::horizontal())
             // 用户目录路径（底线 4）
             .child(
                 v_flex()
@@ -468,11 +452,9 @@ impl Render for SettingsPage {
                             .child(t!("settings.user_dir_desc")),
                     )
                     .child(
-                        InstrumentSurface::badge()
+                        div()
                             .w_full()
-                            .px_2p5()
-                            .py_1p5()
-                            .font_family(mono_font.clone())
+                            .font_family(theme.mono_font_family.clone())
                             .text_xs()
                             .text_color(fg)
                             .child(user_data_path),
@@ -493,19 +475,13 @@ impl Render for SettingsPage {
                 .px_2p5()
                 .py_1()
                 .rounded(tokens.segment_radius)
-                .border_1()
                 .cursor_pointer()
                 .text_xs()
                 .when(active, |el| el.font_semibold())
                 .when(!active, |el| el.font_medium())
                 .text_color(text_col)
-                .when(active, |el| {
-                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                })
-                .when(!active, |el| {
-                    el.border_color(transparent)
-                        .hover(move |s| s.text_color(fg))
-                })
+                .when(active, |el| el.surface(SurfaceTier::Selected, cx))
+                .when(!active, |el| el.hover(move |s| s.text_color(fg)))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.update_and_save(|s| s.auto_check_updates = enabled, window, cx);
                 }))
@@ -536,13 +512,13 @@ impl Render for SettingsPage {
         let update_action_button = match &update_state {
             UpdateState::Checking => Button::new("settings-update-action")
                 .outline()
-                .xsmall()
+                .labeled()
                 .loading(true)
                 .disabled(true)
                 .label(t!("settings.updates_checking")),
             UpdateState::Available { .. } => Button::new("settings-update-action")
                 .primary()
-                .xsmall()
+                .labeled()
                 .icon(studio_icon(LucideIcon::Download).xsmall())
                 .label(t!("settings.updates_download"))
                 .on_click(cx.listener(|_, _, _, cx| {
@@ -552,13 +528,13 @@ impl Render for SettingsPage {
                 })),
             UpdateState::Downloading { .. } => Button::new("settings-update-action")
                 .outline()
-                .xsmall()
+                .labeled()
                 .loading(true)
                 .disabled(true)
                 .label(t!("settings.updates_downloading_short")),
             UpdateState::ReadyToRestart { .. } => Button::new("settings-update-action")
                 .primary()
-                .xsmall()
+                .labeled()
                 .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
                 .label(t!("settings.updates_restart"))
                 .on_click(cx.listener(|_, _, _, cx| {
@@ -571,7 +547,7 @@ impl Render for SettingsPage {
             | UpdateState::UpToDate
             | UpdateState::Failed(_) => Button::new("settings-update-action")
                 .outline()
-                .xsmall()
+                .labeled()
                 .label(t!("settings.updates_check_now"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     let auto_download = cx
@@ -583,7 +559,7 @@ impl Render for SettingsPage {
                 })),
         };
 
-        let about_section = InstrumentSurface::section()
+        let about_section = Surface::card()
             .flex()
             .flex_col()
             .p_4()
@@ -604,10 +580,8 @@ impl Render for SettingsPage {
                                         .gap_2()
                                         .child(brand_lockup(tokens.is_dark, 13.0))
                                         .child(
-                                            InstrumentSurface::badge()
-                                                .px_1p5()
-                                                .py_0p5()
-                                                .font_family(mono_font.clone())
+                                            div()
+                                                .tabular_nums()
                                                 .text_xs()
                                                 .text_color(muted_fg)
                                                 .child(format!("v{}", env!("CARGO_PKG_VERSION"))),
@@ -629,7 +603,7 @@ impl Render for SettingsPage {
                             .child(
                                 Button::new("settings-open-about")
                                     .outline()
-                                    .xsmall()
+                                    .labeled()
                                     .icon(IconName::Info)
                                     .label(t!("command.about"))
                                     .on_click(cx.listener(|_, _, _, cx| {
@@ -639,7 +613,7 @@ impl Render for SettingsPage {
                             .child(
                                 Button::new("settings-website")
                                     .outline()
-                                    .xsmall()
+                                    .labeled()
                                     .icon(IconName::Globe)
                                     .label(t!("command.website"))
                                     .tooltip(t!("command.website_tooltip"))
@@ -650,7 +624,7 @@ impl Render for SettingsPage {
                             .child(
                                 Button::new("settings-reset-defaults")
                                     .ghost()
-                                    .xsmall()
+                                    .labeled()
                                     .label(t!("settings.reset_defaults"))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.reset_defaults(window, cx);
@@ -658,7 +632,7 @@ impl Render for SettingsPage {
                             ),
                     ),
             )
-            .child(InstrumentDivider::horizontal())
+            .child(Line::horizontal())
             // 自动检查更新开关（PRV-01：默认开启，关闭后零网络请求）
             .child(
                 h_flex()
@@ -684,7 +658,7 @@ impl Render for SettingsPage {
                             ),
                     )
                     .child(
-                        InstrumentSurface::recessed()
+                        Surface::fill()
                             .flex()
                             .flex_row()
                             .flex_none()
@@ -729,7 +703,7 @@ impl Render for SettingsPage {
                                     .text_xs()
                                     .when(
                                         matches!(update_state, UpdateState::Downloading { .. }),
-                                        |el| el.font_family(mono_font.clone()),
+                                        |el| el.tabular_nums(),
                                     )
                                     .text_color(if update_state.has_actionable_update() {
                                         fg

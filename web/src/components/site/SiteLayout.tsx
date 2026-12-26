@@ -1,13 +1,13 @@
 /**
- * 静态内容页统一工业机械仪器外壳（`/films/`、`/films/<id>/`、`/download/`、`/about/`，W4）：
- * - 100% 复用 `tokens.css` 银白（Silver）/ 暗钛（Titanium）双主题中性金属令牌，零硬编码色值；
+ * 静态内容页统一外壳（`/films/`、`/films/<id>/`、`/download/`、`/about/`，W4）：
+ * - 100% 复用 `tokens.css` 浅色 / 深色双主题令牌，零硬编码色值；
  * - 手机、平板与桌面全端完美自适应，禁用 JS 下核心导航、语言切换（真实 `<a href>`）与全部内容均完整可用；
  * - 严禁在本布局或任意静态内容页中初始化 WebGPU 或下载任何 `.wasm` 文件（D-42 1A）。
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Moon, ShieldCheck, Sun } from 'lucide-react';
+import { ChevronDown, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { getLocaleMeta, LOCALE_OPTIONS, useI18n } from '../../i18n';
 import type { AppRoute } from '../../routing/routes';
 import {
@@ -26,7 +26,7 @@ import {
 } from '../../state/settings';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
 import { BrandLockup } from '../ui/BrandLockup';
-import { InstrumentDivider } from '../ui/Glass';
+import { Divider } from '../ui/controls';
 
 export function SiteLayout({
   route,
@@ -84,10 +84,10 @@ export function SiteLayout({
   ];
 
   return (
-    <div className="instrument-chassis min-h-screen w-full text-studio-fg">
+    <div className="bg-studio-bg min-h-screen w-full text-studio-fg">
       <div className="flex min-h-screen w-full flex-col">
-        {/* 顶部哑光金属仪器导航栏 + CNC 刻槽底边 */}
-        <header className="sticky top-0 z-30 bg-studio-chassis">
+        {/* 顶部导航栏 + 底边细线 */}
+        <header className="sticky top-0 z-30 bg-studio-bg">
           <div className="mx-auto flex w-full max-w-[1080px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
             {/* 品牌徽标 */}
             <a
@@ -97,14 +97,14 @@ export function SiteLayout({
               <BrandLockup height={15} />
             </a>
 
-            {/* 右侧暗钛/银白外观切换 + 多语真实链接下拉槽 */}
+            {/* 右侧深色/浅色外观切换 + 多语真实链接下拉菜单 */}
             <div className="flex shrink-0 items-center gap-1.5 sm:order-3">
               <button
                 type="button"
                 onClick={toggleTheme}
                 title={t('web.theme_switch_tooltip')}
                 aria-label={t('web.theme_switch_tooltip')}
-                className="instrument-keycap inline-flex h-[26px] w-[26px] items-center justify-center text-studio-muted hover:text-studio-fg cursor-pointer"
+                className="btn-outline inline-flex h-[26px] w-[26px] items-center justify-center text-studio-muted hover:text-studio-fg cursor-pointer"
               >
                 {resolvedTheme === 'light' ? (
                   <Moon className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -116,16 +116,14 @@ export function SiteLayout({
               <details className="relative">
                 <summary
                   aria-label={t('settings.language')}
-                  className="instrument-keycap inline-flex h-[26px] list-none items-center gap-1.5 px-2.5 text-[11px] font-medium text-studio-fg cursor-pointer select-none"
+                  className="btn-outline inline-flex h-[26px] list-none items-center gap-1.5 px-2.5 text-[11px] font-medium text-studio-fg cursor-pointer select-none"
                 >
                   <span>{currentLocaleMeta.shortLabel}</span>
-                  <span aria-hidden="true" className="text-[9px] text-studio-muted">
-                    ▾
-                  </span>
+                  <ChevronDown aria-hidden="true" className="h-3 w-3 text-studio-muted" strokeWidth={1.75} />
                 </summary>
                 <nav
                   aria-label={t('settings.language')}
-                  className="instrument-panel absolute right-0 mt-1.5 z-50 flex min-w-[132px] flex-col gap-0.5 p-1 shadow-lg"
+                  className="popover absolute right-0 mt-1.5 z-50 flex min-w-[132px] flex-col gap-0.5 p-1"
                 >
                   {LOCALE_OPTIONS.map((opt) => {
                     const active = opt.code === locale;
@@ -136,14 +134,14 @@ export function SiteLayout({
                         hrefLang={opt.code}
                         className={`flex items-center justify-between gap-2 rounded-segment px-2.5 py-1.5 text-xs no-underline transition-colors ${
                           active
-                            ? 'instrument-keycap-active font-medium text-studio-fg'
+                            ? 'bg-studio-fill font-medium text-studio-fg'
                             : 'text-studio-muted hover:bg-studio-hover hover:text-studio-fg'
                         }`}
                       >
                         <span>{opt.nativeLabel}</span>
                         {active && (
                           <span
-                            className="h-1.5 w-1.5 rounded-full bg-studio-accent"
+                            className="h-1.5 w-1.5 rounded-full bg-studio-fg"
                             aria-hidden="true"
                           />
                         )}
@@ -154,7 +152,7 @@ export function SiteLayout({
               </details>
             </div>
 
-            {/* 主导航链接：当前页面底部落 2px 正红短标尺杠 */}
+            {/* 主导航链接：当前页面下方一条短线 */}
             <nav
               aria-label="Primary"
               className="flex w-full items-center gap-1 overflow-x-auto sm:order-2 sm:w-auto sm:overflow-visible"
@@ -183,14 +181,14 @@ export function SiteLayout({
                   {item.active && (
                     <span
                       aria-hidden="true"
-                      className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-studio-accent-red"
+                      className="absolute bottom-0 left-2.5 right-2.5 h-[1.5px] bg-studio-fg"
                     />
                   )}
                 </a>
               ))}
             </nav>
           </div>
-          <InstrumentDivider />
+          <Divider />
         </header>
 
         {/* 主内容区 */}
@@ -198,14 +196,14 @@ export function SiteLayout({
           {children}
         </main>
 
-        {/* 统一克制页脚 + CNC 刻槽顶边 */}
+        {/* 统一克制页脚 + 顶边细线 */}
         <footer className="mt-auto">
-          <InstrumentDivider />
+          <Divider />
           <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-4 py-6 text-xs text-studio-muted sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <BrandLockup height={11} />
-                <span className="instrument-badge inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px]">
+                <span className="inline-flex items-center gap-1 text-[10.5px]">
                   <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
                   {t('web.privacy_local_badge')}
                 </span>

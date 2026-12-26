@@ -3,7 +3,7 @@ import { Film, Layers, Loader2, Lock } from 'lucide-react';
 import type { EditState, StockGallery, StockTile } from '../../engine/types';
 import { useI18n } from '../../i18n';
 import { getActiveFilmKind, tileAspect, tileFitsPhoto } from '../../utils/format';
-import { GlassBadge, InstrumentDivider, PaneHeader, PanelSection } from '../ui/Glass';
+import { Tag, Divider, PaneHeader, PanelSection } from '../ui/controls';
 
 /** 分类标签：彩负、正片、黑白。相纸不单列，跟在支持印放的标签里（彩负配彩色相纸与底片直扫，黑白配黑白相纸，正片没有）。 */
 type StockFilter = 'negative' | 'reversal' | 'bw';
@@ -59,31 +59,13 @@ function StockTileCard({
       onClick={() => {
         if (!disabled) onSelect(tile);
       }}
-      className={`group relative flex w-full min-w-0 flex-col items-center gap-[3px] overflow-hidden p-[2px] pb-[3.5px] text-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
-        selected
-          ? 'instrument-keycap-active !rounded-control'
-          : 'rounded-control border border-studio-border/60 bg-studio-key/55 hover:border-studio-border-active hover:bg-studio-key'
-      } ${disabled ? 'opacity-55 cursor-default' : 'cursor-pointer'}`}
+      className={`group relative flex w-full min-w-0 flex-col items-center gap-[5px] rounded-segment text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-line-strong ${disabled ? 'opacity-55 cursor-default' : 'cursor-pointer'}`}
     >
-      {/* 选中态左侧 2.5 px 正红细竖标 */}
-      {selected && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-[3px] left-0 top-[3px] z-10 w-[2.5px] rounded-r-[1.5px] bg-studio-accent-red"
-        />
-      )}
 
-      {/* 选中态右上角 4 px 正红圆点 */}
-      {selected && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute right-[4px] top-[4px] z-10 h-[4px] w-[4px] rounded-full bg-studio-accent-red"
-        />
-      )}
 
       <div
-        className={`relative w-full overflow-hidden rounded-segment ${
-          showMat ? 'bg-studio-stage' : !hasPhoto ? 'bg-studio-recessed' : ''
+        className={`relative w-full overflow-hidden rounded-segment ${selected ? 'thumb-selected' : ''} ${
+          showMat ? 'bg-studio-stage' : !hasPhoto ? 'bg-studio-fill' : ''
         }`}
         style={{ aspectRatio: String(aspectRatio) }}
       >
@@ -110,9 +92,9 @@ function StockTileCard({
           </div>
         )}
 
-        {/* 电影微铭牌（CINE） */}
+        {/* 电影小标签（CINE） */}
         {tile.is_cinema && (
-          <span className="font-mono-nums pointer-events-none absolute left-0.5 top-0.5 rounded-[2.5px] bg-studio-hud-bg px-1 text-[7.5px] font-semibold leading-[1.25] text-studio-hud-fg">
+          <span className="tabular-nums pointer-events-none absolute left-0.5 top-0.5 rounded-segment bg-studio-hud-bg px-1 text-[7.5px] font-semibold leading-[1.25] text-studio-hud-fg">
             {t('inspector.cinema_tag')}
           </span>
         )}
@@ -127,8 +109,8 @@ function StockTileCard({
 
       {/* 单行胶片简称，超出截断，悬停看全名 */}
       <span
-        className={`w-full min-w-0 truncate text-[10px] leading-[1.2] ${
-          selected ? 'font-semibold text-studio-fg' : 'font-medium text-studio-muted'
+        className={`w-full min-w-0 truncate text-[10px] leading-[1.2] tracking-[-0.02em] ${
+          selected ? 'font-semibold text-studio-fg' : 'font-medium text-studio-muted group-hover:text-studio-fg'
         }`}
       >
         {shortName}
@@ -187,7 +169,7 @@ export const FilmPane = memo(function FilmPane({
     <StockTileCard
       key={tile.id}
       tile={tile}
-      selected={selected}
+      selected={hasPhoto && selected}
       disabled={tileDisabled}
       building={buildingStockId === tile.id}
       thumbSrc={thumbs.get(tile.index)}
@@ -202,12 +184,12 @@ export const FilmPane = memo(function FilmPane({
     groups.map(([brand, tiles], idx) => (
       <div key={brand} className={`flex flex-col gap-1.5 ${idx > 0 ? 'mt-1.5' : ''}`}>
         <div className="flex items-center gap-2">
-          <span className="font-mono-nums shrink-0 text-[9.5px] font-semibold tracking-[0.05em] text-studio-tertiary">
+          <span className="tabular-nums shrink-0 text-[9.5px] font-semibold tracking-[0.05em] text-studio-tertiary">
             {brand}
           </span>
-          <span aria-hidden="true" className="h-[1px] flex-1 bg-studio-divider/65" />
+          <span aria-hidden="true" className="h-[1px] flex-1 bg-studio-line" />
         </div>
-        <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-1.5">
+        <div className="grid grid-cols-3 items-start gap-x-2 gap-y-2">
           {tiles.map((tile) => renderTile(tile, activeFilm === tile.id, disabled))}
         </div>
       </div>
@@ -226,20 +208,20 @@ export const FilmPane = memo(function FilmPane({
   ];
 
   return (
-    <aside className="instrument-panel relative z-0 flex w-film-pane shrink-0 flex-col overflow-hidden">
+    <aside className="border-r border-studio-line relative z-0 flex w-film-pane shrink-0 flex-col overflow-hidden">
       <PaneHeader
         title={t('inspector.tab_stocks')}
         trailing={
-          <GlassBadge
-            className="font-mono-nums text-[10px]"
+          <Tag
+            className="tabular-nums text-[10px]"
             title={t('web.film_count_tooltip', { count: totalCount })}
           >
             {totalCount}
-          </GlassBadge>
+          </Tag>
         }
       />
 
-      {/* 标尺分类筛选栏（遵循 design-system.md §5.4：底沿 CNC 刻槽 + 激活项下方 2 px 正红短标尺杠） */}
+      {/* 分类页签：当前项下方一条 1.5 px 短线 */}
       <div className="flex w-full shrink-0 flex-col">
         <div role="tablist" className="flex h-[28px] w-full items-stretch px-2">
           {filterTabs.map((tab) => {
@@ -261,14 +243,14 @@ export const FilmPane = memo(function FilmPane({
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute bottom-0 left-2 right-2 h-[2px] rounded-t-[1px] bg-studio-accent-red"
+                    className="pointer-events-none absolute bottom-0 left-2 right-2 h-[1.5px] bg-studio-fg"
                   />
                 )}
               </button>
             );
           })}
         </div>
-        <InstrumentDivider />
+        <Divider />
       </div>
 
       <div className="studio-scroll flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-3 pb-3 pt-2">
@@ -277,7 +259,7 @@ export const FilmPane = memo(function FilmPane({
             {filter === 'negative' && (
               <PanelSection
                 title={t('inspector.color_negative')}
-                trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">C-41</GlassBadge>}
+                trailing={<Tag className="tabular-nums text-[9px] font-semibold">C-41</Tag>}
               >
                 {renderBrandGroups(gallery.negative_groups)}
               </PanelSection>
@@ -286,7 +268,7 @@ export const FilmPane = memo(function FilmPane({
             {filter === 'reversal' && gallery.reversal_groups.length > 0 && (
               <PanelSection
                 title={t('inspector.color_reversal')}
-                trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">E-6</GlassBadge>}
+                trailing={<Tag className="tabular-nums text-[9px] font-semibold">E-6</Tag>}
               >
                 {renderBrandGroups(gallery.reversal_groups)}
               </PanelSection>
@@ -295,7 +277,7 @@ export const FilmPane = memo(function FilmPane({
             {filter === 'bw' && gallery.bw_negative_groups.length > 0 && (
               <PanelSection
                 title={t('inspector.bw_negative')}
-                trailing={<GlassBadge className="font-mono-nums text-[9px] font-semibold">B&amp;W</GlassBadge>}
+                trailing={<Tag className="tabular-nums text-[9px] font-semibold">B&amp;W</Tag>}
               >
                 {renderBrandGroups(gallery.bw_negative_groups)}
               </PanelSection>
@@ -314,9 +296,9 @@ export const FilmPane = memo(function FilmPane({
                           onClick={onUnlockPaper}
                           title={t('inspector.paper_locked_tooltip')}
                           aria-label={t('inspector.paper_locked_tooltip')}
-                          className="instrument-keycap inline-flex items-center gap-1 !rounded-badge px-1.5 py-[1px] text-[9.5px] font-medium text-studio-fg transition-colors hover:border-studio-border-active cursor-pointer"
+                          className="btn-outline inline-flex items-center gap-1 rounded-segment px-1.5 py-[1px] text-[9.5px] font-medium text-studio-fg transition-colors hover:border-studio-line-strong cursor-pointer"
                         >
-                          <Lock className="h-[9.5px] w-[9.5px] text-studio-accent-red" strokeWidth={2} />
+                          <Lock className="h-[9.5px] w-[9.5px] text-studio-muted" strokeWidth={2} />
                           <span>{t('inspector.paper_locked_tag')}</span>
                         </button>
                       ) : (
@@ -325,15 +307,15 @@ export const FilmPane = memo(function FilmPane({
                         </span>
                       )
                     )}
-                    <GlassBadge className="font-mono-nums text-[9px] font-semibold">
+                    <Tag className="tabular-nums text-[9px] font-semibold">
                       {filter === 'bw' ? 'B&W' : 'RA-4'}
-                    </GlassBadge>
+                    </Tag>
                   </div>
                 }
               >
                 {filter === 'bw' ? (
                   <div
-                    className={`grid grid-cols-3 items-start gap-x-1.5 gap-y-2 ${paperApplies ? '' : 'opacity-65'}`}
+                    className={`grid grid-cols-3 items-start gap-x-2 gap-y-2 ${paperApplies ? '' : 'opacity-65'}`}
                   >
                     {gallery.bw_paper_tiles.map((tile) =>
                       renderTile(tile, paperApplies && activeBwPaper === tile.id, paperDisabled),
@@ -347,11 +329,11 @@ export const FilmPane = memo(function FilmPane({
                           <span className="text-[10px] font-semibold text-studio-tertiary">
                             {t('inspector.direct_neg_scan')}
                           </span>
-                          <GlassBadge className="font-mono-nums text-[9px] font-semibold">
+                          <Tag className="tabular-nums text-[9px] font-semibold">
                             SCAN
-                          </GlassBadge>
+                          </Tag>
                         </div>
-                        <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
+                        <div className="grid grid-cols-3 items-start gap-x-2 gap-y-2">
                           {gallery.direct_scan_tiles.map((tile) =>
                             renderTile(tile, paperApplies && activePaper === tile.id, paperDisabled),
                           )}
@@ -363,7 +345,7 @@ export const FilmPane = memo(function FilmPane({
                       <span className="text-[10px] font-semibold text-studio-tertiary">
                         {t('inspector.darkroom_media')}
                       </span>
-                      <div className="grid grid-cols-3 items-start gap-x-1.5 gap-y-2">
+                      <div className="grid grid-cols-3 items-start gap-x-2 gap-y-2">
                         {gallery.print_tiles.map((tile) =>
                           renderTile(tile, paperApplies && activePaper === tile.id, paperDisabled),
                         )}

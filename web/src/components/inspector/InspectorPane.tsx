@@ -4,7 +4,8 @@ import {
   Check,
   ClipboardPaste,
   Copy,
-  FlipHorizontal2,
+  // lucide 1.x 把两个名字的方向对调了：这个才是左右翻转
+  FlipVertical2,
   Lock,
   RectangleHorizontal,
   RectangleVertical,
@@ -37,12 +38,12 @@ import {
 } from '../../utils/format';
 import { createDefaultToneCurve, isCurveActiveFor } from '../../utils/toneCurve';
 import {
-  InstrumentDivider,
+  Divider,
   PaneHeader,
   PanelSection,
   PillSwitch,
   StudioButton,
-} from '../ui/Glass';
+} from '../ui/controls';
 import { BorderStyleGrid } from './BorderStyleGrid';
 import { HistogramPanel } from './HistogramPanel';
 import { ParamControl } from './ParamControl';
@@ -92,7 +93,7 @@ function SwitchRow<T extends string>({
             )}
           </div>
           <span
-            className={`font-mono-nums shrink-0 text-[11px] ${
+            className={`tabular-nums shrink-0 text-[11px] ${
               modified && !disabled ? 'font-medium text-studio-accent-red' : 'text-studio-muted'
             }`}
           >
@@ -572,7 +573,7 @@ export const InspectorPane = memo(function InspectorPane({
     [onCropStraightenCommit],
   );
 
-  // 裁剪模式下右侧面板切为精密「裁剪与构图」仪器面板（1:1 对齐桌面端 Editor::render_crop_inspector_pane）
+  // 裁剪模式下右侧面板切为精密「裁剪与构图」面板（对应桌面端 Editor::render_crop_inspector_pane）
   if (cropMode && cropDraft && cropInfo && specs && photoSize) {
     const canReset = !cropInfo.isDefault;
     const presetItems: { id: AspectPresetId; label: string; mono: boolean }[] = [
@@ -587,7 +588,7 @@ export const InspectorPane = memo(function InspectorPane({
     ];
 
     return (
-      <aside className="instrument-panel relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
+      <aside className="border-l border-studio-line relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
         <PaneHeader
           title={t('crop.panel_title')}
           trailing={
@@ -602,17 +603,20 @@ export const InspectorPane = memo(function InspectorPane({
         />
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-2 pb-3">
-          {/* 有效像素尺寸仪器铭牌 */}
-          <div className="instrument-recessed flex items-center justify-between px-2.5 py-1.5">
+          {/* 有效像素尺寸 */}
+          <div className="flex items-center justify-between py-1">
             <span className="text-xs text-studio-muted">{t('crop.output_size')}</span>
-            <div className="font-mono-nums flex items-center gap-1 text-[11px]">
+            <div className="tabular-nums flex items-center gap-1 text-[11px]">
               <span className="text-studio-muted">
                 {photoSize.width}×{photoSize.height}
               </span>
               <span className="text-studio-tertiary">→</span>
               <span
                 className={`font-semibold ${
-                  canReset ? 'text-studio-accent-red' : 'text-studio-fg'
+                  cropInfo.effectiveWidth !== photoSize.width ||
+                  cropInfo.effectiveHeight !== photoSize.height
+                    ? 'text-studio-accent-red'
+                    : 'text-studio-fg'
                 }`}
               >
                 {cropInfo.effectiveWidth}×{cropInfo.effectiveHeight}
@@ -620,7 +624,7 @@ export const InspectorPane = memo(function InspectorPane({
             </div>
           </div>
 
-          {/* 比例选择：2×4 机械键帽 + 横竖方向切换分段槽 */}
+          {/* 比例选择：2×4 按钮 + 横竖方向切换分段选择器 */}
           <PanelSection title={t('crop.aspect_section')}>
             <div className="grid grid-cols-2 gap-1.5">
               {presetItems.map((item) => {
@@ -631,16 +635,13 @@ export const InspectorPane = memo(function InspectorPane({
                     type="button"
                     onClick={() => onCropAspect?.(item.id)}
                     className={`inline-flex h-[26px] items-center justify-center gap-1.5 px-2 text-xs transition-colors cursor-pointer ${
-                      item.mono ? 'font-mono-nums' : ''
+                      item.mono ? 'tabular-nums' : ''
                     } ${
                       selected
-                        ? 'instrument-keycap-active !rounded-control font-semibold text-studio-fg'
-                        : 'instrument-keycap text-studio-muted hover:text-studio-fg'
+                        ? 'rounded-control border border-studio-line-strong bg-studio-fill font-semibold text-studio-fg'
+                        : 'btn-outline text-studio-muted hover:text-studio-fg'
                     }`}
                   >
-                    {selected && (
-                      <span className="h-1 w-1 shrink-0 rounded-full bg-studio-accent-red" />
-                    )}
                     <span>{item.label}</span>
                   </button>
                 );
@@ -648,7 +649,7 @@ export const InspectorPane = memo(function InspectorPane({
             </div>
 
             <div
-              className={`instrument-recessed flex w-full gap-[2px] p-[2px] ${
+              className={`rounded-control bg-studio-fill flex w-full gap-[2px] p-[2px] ${
                 cropInfo.canFlipOrientation ? '' : 'opacity-45'
               }`}
             >
@@ -661,7 +662,7 @@ export const InspectorPane = memo(function InspectorPane({
                   cropInfo.canFlipOrientation ? 'cursor-pointer' : 'cursor-default'
                 } ${
                   cropInfo.isLandscape
-                    ? 'instrument-keycap-active font-semibold text-studio-fg'
+                    ? 'rounded-segment border-transparent bg-studio-fill-active font-semibold text-studio-fg'
                     : 'border-transparent text-studio-muted hover:text-studio-fg'
                 }`}
               >
@@ -677,7 +678,7 @@ export const InspectorPane = memo(function InspectorPane({
                   cropInfo.canFlipOrientation ? 'cursor-pointer' : 'cursor-default'
                 } ${
                   cropInfo.isPortrait
-                    ? 'instrument-keycap-active font-semibold text-studio-fg'
+                    ? 'rounded-segment border-transparent bg-studio-fill-active font-semibold text-studio-fg'
                     : 'border-transparent text-studio-muted hover:text-studio-fg'
                 }`}
               >
@@ -695,7 +696,7 @@ export const InspectorPane = memo(function InspectorPane({
                 onClick={() => onCropRotate?.(false)}
                 title={t('crop.rotate_ccw')}
                 aria-label={t('crop.rotate_ccw')}
-                className="instrument-keycap inline-flex h-[28px] flex-1 items-center justify-center text-studio-fg cursor-pointer"
+                className="btn-outline inline-flex h-[28px] flex-1 items-center justify-center text-studio-fg cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
@@ -704,7 +705,7 @@ export const InspectorPane = memo(function InspectorPane({
                 onClick={() => onCropRotate?.(true)}
                 title={t('crop.rotate_cw')}
                 aria-label={t('crop.rotate_cw')}
-                className="instrument-keycap inline-flex h-[28px] flex-1 items-center justify-center text-studio-fg cursor-pointer"
+                className="btn-outline inline-flex h-[28px] flex-1 items-center justify-center text-studio-fg cursor-pointer"
               >
                 <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
@@ -716,19 +717,16 @@ export const InspectorPane = memo(function InspectorPane({
                 aria-pressed={cropDraft.mirror_x}
                 className={`inline-flex h-[28px] flex-1 items-center justify-center gap-1 text-studio-fg cursor-pointer ${
                   cropDraft.mirror_x
-                    ? 'instrument-keycap-active !rounded-control'
-                    : 'instrument-keycap'
+                    ? 'btn-outline-active'
+                    : 'btn-outline'
                 }`}
               >
-                <FlipHorizontal2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {cropDraft.mirror_x && (
-                  <span className="h-1 w-1 rounded-full bg-studio-accent-red" />
-                )}
+                <FlipVertical2 className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
             </div>
           </PanelSection>
 
-          {/* 水平校正（±45°，复用精密机械推子滑块） */}
+          {/* 水平校正（±45°，复用滑块） */}
           <PanelSection title={t('crop.straighten_section')} divided>
             <ParamControl
               spec={specs.straighten}
@@ -747,7 +745,7 @@ export const InspectorPane = memo(function InspectorPane({
 
         {/* 底部固定操作栏：复位构图 + 取消 + 全屏唯一高对比实心确认键 */}
         <div className="shrink-0">
-          <InstrumentDivider />
+          <Divider />
           <div className="flex flex-col gap-2 px-3 py-2.5">
             <StudioButton
               variant="outline"
@@ -785,7 +783,7 @@ export const InspectorPane = memo(function InspectorPane({
   }
 
   return (
-    <aside className="instrument-panel relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
+    <aside className="border-l border-studio-line relative z-0 flex w-inspector shrink-0 flex-col overflow-hidden">
       <PaneHeader
         title={t('inspector.tab_adjust')}
         trailing={
@@ -818,7 +816,7 @@ export const InspectorPane = memo(function InspectorPane({
         }
       />
 
-      {/* 固定四工作页标尺栏（调整 / 曲线 / 印放 / 边框）：非当前页存在修改时点亮 4 px 正红微点 */}
+      {/* 固定四工作页页签栏（调整 / 曲线 / 印放 / 边框）：非当前页存在修改时点亮 4 px 红微点 */}
       <div className="flex w-full shrink-0 flex-col">
         <div role="tablist" aria-label={t('inspector.tab_adjust')} className="flex h-[28px] w-full items-stretch px-1.5">
           {tabItems.map((item) => {
@@ -844,7 +842,7 @@ export const InspectorPane = memo(function InspectorPane({
                     setTab(item.id);
                   }
                 }}
-                className={`relative flex min-w-0 flex-1 items-center justify-center px-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
+                className={`relative flex min-w-0 flex-1 items-center justify-center px-0.5 text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-line-strong ${
                   tabDisabled
                     ? 'cursor-default text-studio-tertiary opacity-42'
                     : selected
@@ -863,14 +861,14 @@ export const InspectorPane = memo(function InspectorPane({
                 {selected && (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-[2px] rounded-t-[1px] bg-studio-accent-red"
+                    className="pointer-events-none absolute bottom-0 left-1.5 right-1.5 h-[1.5px] bg-studio-fg"
                   />
                 )}
               </button>
             );
           })}
         </div>
-        <InstrumentDivider />
+        <Divider />
       </div>
 
       {/* 调整与印放页顶部固定 66 px 实时直方图（滚动下方参数时常驻可见） */}
@@ -879,7 +877,7 @@ export const InspectorPane = memo(function InspectorPane({
           <div className="px-3 py-1.5">
             <HistogramPanel transport={transport} hasPhoto={hasPhoto} themeKey={themeKey} />
           </div>
-          <InstrumentDivider />
+          <Divider />
         </div>
       )}
 
@@ -1150,7 +1148,7 @@ export const InspectorPane = memo(function InspectorPane({
 
           const mediumPlate = (
             <div
-              className={`instrument-recessed flex w-full flex-col gap-1 px-2.5 py-1.5 ${
+              className={`flex w-full flex-col gap-1 ${
                 disabled ? 'opacity-50' : ''
               }`}
             >
@@ -1166,9 +1164,9 @@ export const InspectorPane = memo(function InspectorPane({
                         onClick={onUnlockPaper}
                         title={t('inspector.paper_locked_tooltip')}
                         aria-label={t('inspector.paper_locked_tooltip')}
-                        className="instrument-keycap inline-flex items-center gap-1 rounded-segment px-1.5 py-[1px] text-[9.5px] font-medium text-studio-fg transition-colors cursor-pointer hover:border-studio-border-active"
+                        className="btn-outline inline-flex items-center gap-1 rounded-segment px-1.5 py-[1px] text-[9.5px] font-medium text-studio-fg transition-colors cursor-pointer "
                       >
-                        <Lock className="h-[9.5px] w-[9.5px] text-studio-accent-red" strokeWidth={2} />
+                        <Lock className="h-[9.5px] w-[9.5px] text-studio-muted" strokeWidth={2} />
                         <span>{t('inspector.paper_locked_tag')}</span>
                       </button>
                     ) : (
@@ -1177,7 +1175,7 @@ export const InspectorPane = memo(function InspectorPane({
                       </span>
                     )
                   )}
-                  <span className="instrument-badge font-mono-nums px-1.5 py-[0.5px] text-[9px] font-medium text-studio-muted">
+                  <span className="tabular-nums text-[9px] font-medium text-studio-tertiary">
                     {activeMediumInfo.badge}
                   </span>
                 </div>
@@ -1210,7 +1208,7 @@ export const InspectorPane = memo(function InspectorPane({
                     onPreview={previewPrintExp}
                     onCommit={commitPrintExp}
                   />
-                  <InstrumentDivider />
+                  <Divider />
                   <ParamControl
                     spec={specs.grade}
                     layout="inline"
@@ -1249,7 +1247,7 @@ export const InspectorPane = memo(function InspectorPane({
                     onPreview={previewPrintExp}
                     onCommit={commitPrintExp}
                   />
-                  <InstrumentDivider />
+                  <Divider />
                   <div className="flex flex-col gap-1.5">
                     <span className="text-xs font-medium text-studio-muted">
                       {t('inspector.filtration')}
@@ -1348,7 +1346,7 @@ export const InspectorPane = memo(function InspectorPane({
             </div>
 
             {(borderSupportsWidth(activeBorderStyle) || activeBorderStyle === 'paper') && (
-              <InstrumentDivider />
+              <Divider />
             )}
 
             {specs && state && borderSupportsWidth(activeBorderStyle) && (
@@ -1417,16 +1415,16 @@ export const InspectorPane = memo(function InspectorPane({
               onReset={() => onDateStampModeChange('off')}
             />
             <div
-              className={`flex h-[34px] w-full items-center justify-between gap-2 rounded-control border bg-studio-bezel px-2.5 ${
-                dateStampActive ? 'border-studio-border-active' : 'border-studio-border'
+              className={`flex h-[34px] w-full items-center justify-between gap-2 rounded-control border bg-studio-film-base px-2.5 ${
+                dateStampActive ? 'border-studio-line-strong' : 'border-studio-line'
               } ${disabled ? 'opacity-50' : ''}`}
             >
-              <span className="text-[10.5px] text-studio-hud-fg/60">
+              <span className="text-[10.5px] text-studio-hud-fg opacity-60">
                 {t('inspector.date_stamp_preview')}
               </span>
               <span
-                className={`whitespace-pre font-mono-nums text-[13px] font-semibold tracking-[0.04em] ${
-                  dateStampActive ? 'text-studio-lens-orange' : 'text-studio-hud-fg/40'
+                className={`whitespace-pre tabular-nums text-[13px] font-semibold tracking-[0.04em] ${
+                  dateStampActive ? 'text-studio-lens-orange' : 'text-studio-hud-fg opacity-40'
                 }`}
               >
                 {dateStampPreviewText}

@@ -30,7 +30,6 @@ use super::renderer::{
 };
 use crate::photo::Photo;
 use crate::preview::GpuContext;
-use crate::theme::StudioTokens;
 use crate::ui::HistogramData;
 
 /// 缩放倍率或缩放模式变化事件（供编辑器页头同步实时百分比显示，避免每帧画面到达都重排编辑器）。
@@ -243,7 +242,7 @@ pub struct PreviewPane {
     drag_pan: Option<(Point<Pixels>, (f64, f64))>,
     /// 是否处于裁剪交互模式（显示旋转/镜像后的完整原片与可交互裁剪框）。
     crop_mode: bool,
-    /// 裁剪模式下画面外缘填充的线性工作空间背景色（与观片舱中性衬底匹配）。
+    /// 裁剪模式下画面外缘填充的线性工作空间背景色（与照片背景匹配）。
     crop_backdrop_linear: [f32; 3],
     /// 水平校正滑块拖动中显示高密度对齐网格。
     crop_fine_grid: bool,
@@ -542,7 +541,7 @@ impl PreviewPane {
         self.crop_zoom_step(1e-4, cx);
     }
 
-    /// 同步观片舱中性衬底色（切换主题或衬底档位时更新裁剪旋转底色）。
+    /// 同步照片背景色（切换主题或照片背景时更新裁剪旋转底色）。
     pub fn set_crop_backdrop(&mut self, backdrop: Hsla, cx: &mut Context<Self>) {
         let linear = hsla_to_linear_rgb(backdrop);
         if self.crop_backdrop_linear == linear {
@@ -1370,7 +1369,7 @@ impl PreviewPane {
         }
     }
 
-    fn paint(&mut self, bounds: Bounds<Pixels>, accent_red: Hsla, window: &mut Window) {
+    fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) {
         self.paint_tick = self.paint_tick.wrapping_add(1);
         let dpr = f64::from(window.scale_factor());
 
@@ -1431,7 +1430,7 @@ impl PreviewPane {
                     self.retire_image(previous);
                 }
             }
-            self.paint_crop_overlay(bounds, crop_bounds, accent_red, window);
+            self.paint_crop_overlay(bounds, crop_bounds, window);
             self.drain_retired(window);
             return;
         }
@@ -1594,7 +1593,6 @@ impl PreviewPane {
         &self,
         bounds: Bounds<Pixels>,
         crop: Bounds<Pixels>,
-        accent_red: Hsla,
         window: &mut Window,
     ) {
         let b_left = bounds.origin.x.as_f32();
@@ -1679,42 +1677,41 @@ impl PreviewPane {
         window.paint_quad(fill(rect(c_left, c_top, 1.0, c_h), border_white));
         window.paint_quad(fill(rect(c_right - 1.0, c_top, 1.0, c_h), border_white));
 
-        // 4. 四角 L 型精加工控制柄 + 四边中段控制柄
+        // 4. 四角 L 型控制柄 + 四边中段控制柄
         let active_handle = self
             .crop_drag
             .as_ref()
             .map(|d| d.handle)
             .or(self.crop_hover);
-        let handle_color = |h: CropHandle| {
-            if active_handle == Some(h) {
-                accent_red
-            } else {
-                hsla(0.0, 0.0, 1.0, 0.98)
-            }
+        // 指向或拖动中的手柄每边加粗 0.75 px，颜色不变
+        let handle_grow = |h: CropHandle| {
+            if active_handle == Some(h) { 0.75 } else { 0.0 }
         };
+        let handle_white = hsla(0.0, 0.0, 1.0, 0.98);
         let arm = 18.0_f32.min(c_w * 0.28).min(c_h * 0.28).max(6.0);
         let t = 2.5_f32;
         let pad_shadow = hsla(0.0, 0.0, 0.0, 0.6);
 
-        let paint_bar = |x: f32, y: f32, w: f32, h: f32, color: Hsla, window: &mut Window| {
+        let paint_bar = |x: f32, y: f32, w: f32, h: f32, grow: f32, window: &mut Window| {
+            let (x, y, w, h) = (x - grow, y - grow, w + grow * 2.0, h + grow * 2.0);
             window.paint_quad(fill(rect(x - 1.0, y - 1.0, w + 2.0, h + 2.0), pad_shadow));
-            window.paint_quad(fill(rect(x, y, w, h), color));
+            window.paint_quad(fill(rect(x, y, w, h), handle_white));
         };
 
         // TopLeft
-        let c_tl = handle_color(CropHandle::TopLeft);
+        let c_tl = handle_grow(CropHandle::TopLeft);
         paint_bar(c_left - 1.0, c_top - 1.0, arm, t, c_tl, window);
         paint_bar(c_left - 1.0, c_top - 1.0, t, arm, c_tl, window);
         // TopRight
-        let c_tr = handle_color(CropHandle::TopRight);
+        let c_tr = handle_grow(CropHandle::TopRight);
         paint_bar(c_right + 1.0 - arm, c_top - 1.0, arm, t, c_tr, window);
         paint_bar(c_right + 1.0 - t, c_top - 1.0, t, arm, c_tr, window);
         // BottomLeft
-        let c_bl = handle_color(CropHandle::BottomLeft);
+        let c_bl = handle_grow(CropHandle::BottomLeft);
         paint_bar(c_left - 1.0, c_bottom + 1.0 - t, arm, t, c_bl, window);
         paint_bar(c_left - 1.0, c_bottom + 1.0 - arm, t, arm, c_bl, window);
         // BottomRight
-        let c_br = handle_color(CropHandle::BottomRight);
+        let c_br = handle_grow(CropHandle::BottomRight);
         paint_bar(
             c_right + 1.0 - arm,
             c_bottom + 1.0 - t,
@@ -1741,7 +1738,7 @@ impl PreviewPane {
                 c_top - 1.0,
                 mid_bar,
                 t,
-                handle_color(CropHandle::Top),
+                handle_grow(CropHandle::Top),
                 window,
             );
             paint_bar(
@@ -1749,7 +1746,7 @@ impl PreviewPane {
                 c_bottom + 1.0 - t,
                 mid_bar,
                 t,
-                handle_color(CropHandle::Bottom),
+                handle_grow(CropHandle::Bottom),
                 window,
             );
         }
@@ -1760,7 +1757,7 @@ impl PreviewPane {
                 my,
                 t,
                 mid_bar,
-                handle_color(CropHandle::Left),
+                handle_grow(CropHandle::Left),
                 window,
             );
             paint_bar(
@@ -1768,7 +1765,7 @@ impl PreviewPane {
                 my,
                 t,
                 mid_bar,
-                handle_color(CropHandle::Right),
+                handle_grow(CropHandle::Right),
                 window,
             );
         }
@@ -1825,7 +1822,7 @@ pub fn hit_test_crop_handle(pos: Point<Pixels>, crop: Bounds<Pixels>) -> Option<
     None
 }
 
-/// 将观片舱中性 `Hsla` 衬底色按 sRGB EOTF 转为线性工作空间三元组（零饱和中性灰在 sRGB 与 Rec.2020 下恒等）。
+/// 将照片背景 `Hsla` 颜色按 sRGB EOTF 转为线性工作空间三元组（零饱和中性灰在 sRGB 与 Rec.2020 下恒等）。
 fn hsla_to_linear_rgb(color: Hsla) -> [f32; 3] {
     let rgba: Rgba = color.into();
     let srgb_to_linear = |v: f32| {
@@ -1847,7 +1844,6 @@ impl Render for PreviewPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let layout_pane = cx.entity();
         let paint_pane = cx.entity();
-        let accent_red = StudioTokens::of(cx).accent_red;
         let cursor = if self.crop_mode {
             match self
                 .crop_drag
@@ -1899,7 +1895,7 @@ impl Render for PreviewPane {
                         }
                     },
                     move |bounds, (), window, cx| {
-                        paint_pane.update(cx, |pane, _| pane.paint(bounds, accent_red, window));
+                        paint_pane.update(cx, |pane, _| pane.paint(bounds, window));
                     },
                 )
                 .size_full(),

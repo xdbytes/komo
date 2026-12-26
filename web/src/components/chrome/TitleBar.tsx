@@ -23,7 +23,7 @@ import { downloadPath, filmsPath, websiteUrl } from '../../routing/routes';
 import type { StudioSettings } from '../../state/settings';
 import { isMacPlatform } from '../../utils/format';
 import { BrandLockup } from '../ui/BrandLockup';
-import { InstrumentDivider, StudioButton } from '../ui/Glass';
+import { Divider, StudioButton } from '../ui/controls';
 
 export function TitleBar({
   sidebarOpen,
@@ -87,7 +87,7 @@ export function TitleBar({
   };
 
   return (
-    <header className="relative z-20 flex w-full shrink-0 flex-col bg-studio-chassis">
+    <header className="relative z-20 flex w-full shrink-0 flex-col bg-studio-bg">
       <div className="flex h-titlebar w-full shrink-0 items-center justify-between gap-2.5 px-2.5">
         {/* 左区：KOMO 横排字标（最前）+ 三枚面板折叠按钮 + 克制静态站导航 */}
         <div className="flex shrink-0 items-center gap-1.5">
@@ -134,7 +134,7 @@ export function TitleBar({
             </StudioButton>
           </div>
 
-          <InstrumentDivider vertical className="ml-1.5 hidden h-3.5 md:block" />
+          <Divider vertical className="ml-1.5 hidden h-3.5 md:block" />
 
           <nav
             aria-label="Site"
@@ -175,7 +175,7 @@ export function TitleBar({
           </nav>
         </div>
 
-        {/* 右区：打开文件… · 撤销/重做 · 银白/暗钛快切 · 设置 · 实心主导出键 */}
+        {/* 右区：打开文件… · 撤销/重做 · 浅色/深色快切 · 设置 · 实心主导出键 */}
         <div className="flex shrink-0 items-center gap-1">
           <StudioButton
             onClick={onOpenFileClick}
@@ -190,7 +190,7 @@ export function TitleBar({
             <span>{t('command.open')}</span>
           </StudioButton>
 
-          <InstrumentDivider vertical className="mx-0.5 h-3.5" />
+          <Divider vertical className="mx-0.5 h-3.5" />
 
           <StudioButton
             onClick={onUndo}
@@ -209,9 +209,9 @@ export function TitleBar({
             <Redo2 className="h-[14px] w-[14px]" strokeWidth={1.75} />
           </StudioButton>
 
-          <InstrumentDivider vertical className="mx-0.5 h-3.5" />
+          <Divider vertical className="mx-0.5 h-3.5" />
 
-          {/* 顶栏一键银白（Silver）/ 暗钛（Titanium）双主题快切 */}
+          {/* 顶栏一键浅色 / 深色双主题快切 */}
           <StudioButton
             onClick={handleQuickToggleTheme}
             title={t('command.toggle_theme_tooltip')}
@@ -233,9 +233,9 @@ export function TitleBar({
             <Settings className="h-[14px] w-[14px]" strokeWidth={1.75} />
           </StudioButton>
 
-          <InstrumentDivider vertical className="mx-0.5 h-3.5" />
+          <Divider vertical className="mx-0.5 h-3.5" />
 
-          {/* 银机黑键 / 黑机银键：常规模式下导出为每屏唯一高对比实心主按钮；裁剪模式下让位给「确认」 */}
+          {/* 常规模式下导出为每屏唯一高对比实心主按钮；裁剪模式下让位给「确认」 */}
           <StudioButton
             variant={hasPhoto && !cropMode ? 'primary' : 'ghost'}
             disabled={!canExport || isExporting || cropMode}
@@ -251,7 +251,7 @@ export function TitleBar({
           </StudioButton>
         </div>
       </div>
-      <InstrumentDivider />
+      <Divider />
     </header>
   );
 }

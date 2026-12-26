@@ -363,8 +363,9 @@ export function CropOverlay({
   const thickness = 2.5;
   const midBar = 22;
 
-  const handleFill = (h: CropHandle) =>
-    activeHandle === h ? 'var(--accent-red)' : 'rgba(255,255,255,0.98)';
+  const handleFill = 'rgba(255,255,255,0.98)';
+  // 指向或拖动中的手柄描一圈白边，看起来粗一档
+  const handleStroke = (h: CropHandle) => (activeHandle === h ? handleFill : 'none');
 
   return (
     <div
@@ -446,7 +447,7 @@ export function CropOverlay({
           strokeWidth={1}
         />
 
-        {/* 四角 L 型精加工控制柄 */}
+        {/* 四角 L 型控制柄 */}
         {[
           // TopLeft
           { h: 'top_left' as CropHandle, x: cLeft - 1, y: cTop - 1, w: arm, hh: thickness },
@@ -499,7 +500,7 @@ export function CropOverlay({
               height={bar.hh + 2}
               fill="rgba(0,0,0,0.6)"
             />
-            <rect x={bar.x} y={bar.y} width={bar.w} height={bar.hh} fill={handleFill(bar.h)} />
+            <rect x={bar.x} y={bar.y} width={bar.w} height={bar.hh} fill={handleFill} stroke={handleStroke(bar.h)} strokeWidth={1.5} />
           </g>
         ))}
 
@@ -519,7 +520,7 @@ export function CropOverlay({
                 y={cTop - 1}
                 width={midBar}
                 height={thickness}
-                fill={handleFill('top')}
+                fill={handleFill} stroke={handleStroke('top')} strokeWidth={1.5}
               />
             </g>
             <g>
@@ -535,7 +536,7 @@ export function CropOverlay({
                 y={cBottom + 1 - thickness}
                 width={midBar}
                 height={thickness}
-                fill={handleFill('bottom')}
+                fill={handleFill} stroke={handleStroke('bottom')} strokeWidth={1.5}
               />
             </g>
           </>
@@ -555,7 +556,7 @@ export function CropOverlay({
                 y={cTop + (cH - midBar) * 0.5}
                 width={thickness}
                 height={midBar}
-                fill={handleFill('left')}
+                fill={handleFill} stroke={handleStroke('left')} strokeWidth={1.5}
               />
             </g>
             <g>
@@ -571,7 +572,7 @@ export function CropOverlay({
                 y={cTop + (cH - midBar) * 0.5}
                 width={thickness}
                 height={midBar}
-                fill={handleFill('right')}
+                fill={handleFill} stroke={handleStroke('right')} strokeWidth={1.5}
               />
             </g>
           </>

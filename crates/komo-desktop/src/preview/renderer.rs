@@ -88,7 +88,7 @@ pub struct PreviewRequest {
     pub original: bool,
     /// 为 `true` 时处于裁剪交互模式：经 `Scheduler::render_crop_preview` 输出旋转/镜像后的完整未裁剪原片。
     pub crop_mode: bool,
-    /// 裁剪模式下画面外缘填充的线性工作空间背景色（与观片舱中性衬底匹配）。
+    /// 裁剪模式下画面外缘填充的线性工作空间背景色（与照片背景匹配）。
     pub crop_backdrop_linear: [f32; 3],
 }
 

@@ -1,8 +1,8 @@
 /**
- * 四通道色调曲线 UI 辅助数学与状态工具（1:1 对齐 `komo_core::film::curve::MonotoneSpline`）。
+ * 四通道色调曲线 UI 辅助数学与状态工具（对应 `komo_core::film::curve::MonotoneSpline`）。
  *
  * 注意：像素渲染始终 100% 由 `komo-core`（WASM WebGPU 引擎）执行；
- * 本模块仅用于参数栏曲线示波窗的实时绘线与交互校验，确保拖点 120 Hz 零等待响应且曲线形状与引擎完全一致。
+ * 本模块仅用于参数栏曲线的实时绘线与交互校验，确保拖点 120 Hz 零等待响应且曲线形状与引擎完全一致。
  */
 
 import type { CurveChannel, CurvePoint, ToneCurve } from '../engine/types';

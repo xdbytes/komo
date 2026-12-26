@@ -1,7 +1,7 @@
 //! 用户通用设置（AGENTS.md 底线 4：只写用户目录 `<用户目录>/settings.toml`，不写程序所在目录）。
 //!
-//! 轻量手写键值格式，不引入额外依赖；包含外观主题（银白浅色 / 暗钛深色 / 跟随系统）、
-//! 照片观片舱中性衬底明暗、工作区面板开关、界面语言与上次导出选项（和 Web 端的浏览器本地设置一一对应）。
+//! 轻量手写键值格式，不引入额外依赖；包含外观主题（浅色 / 深色 / 跟随系统）、
+//! 照片背景明暗、工作区面板开关、界面语言与上次导出选项（和 Web 端的浏览器本地设置一一对应）。
 
 use std::fs;
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ pub fn save_last_export_dir(dir: &std::path::Path) {
     }
 }
 
-/// 应用外观模式（工业机械仪器双主题：默认暗钛深色 Titanium，可切银白浅色 Silver 或跟随系统）。
+/// 应用外观模式（默认深色，可切浅色或跟随系统）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AppearanceMode {
     System,
@@ -68,15 +68,15 @@ impl AppearanceMode {
     }
 }
 
-/// 照片正后方 100% 不透明中性衬底的明暗选择（始终零饱和度，严防色偏）。
+/// 照片背景（100% 不透明、中性）的明暗选择（始终零饱和度，严防色偏）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StageMatTone {
-    /// 旧版兼容项（反序列化旧 `settings.toml` 时保留，渲染映射到深炭灰以保证观片舱恒定深炭隔离）。
+    /// 旧版兼容项（反序列化旧 `settings.toml` 时保留，渲染映射到深炭灰）。
     FollowTheme,
     /// 经典暗房 18% 视觉中灰（默认项，约 46% 亮度，最利于准确判断曝光、反差与胶片黑边）。
     #[default]
     NeutralGray,
-    /// 暗房深炭（约 9% 亮度，与阳极氧化深炭观片框形成零反光光学观片舱）。
+    /// 暗房深炭（约 9% 亮度）。
     DarkCharcoal,
     /// 纯粹深黑（约 3% 亮度，沉浸观片）。
     DeepBlack,
@@ -91,7 +91,7 @@ impl StageMatTone {
         Self::DeepBlack,
     ];
 
-    /// 在观片舱页头点击衬底快捷按钮时的循环顺序（18% 中灰 → 暗房深炭 → 纯粹深黑）。
+    /// 在照片区页头点击照片背景按钮时的循环顺序（18% 中灰 → 暗房深炭 → 纯粹深黑）。
     pub fn next(self) -> Self {
         match self {
             Self::NeutralGray => Self::DarkCharcoal,
@@ -200,7 +200,7 @@ fn parse_export_space(text: &str) -> Option<ExportSpace> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AppSettings {
     pub appearance: AppearanceMode,
-    /// 照片正后方的不透明中性衬底明暗（默认暗房深炭）。
+    /// 照片背景明暗（默认暗房深炭）。
     pub stage_mat: StageMatTone,
     /// 左侧胶片工坊栏是否展开。
     pub sidebar_visible: bool,
@@ -398,7 +398,7 @@ mod tests {
         let parsed = AppSettings::from_toml(&toml);
         assert_eq!(parsed, original);
 
-        // 旧版字段（glass_transparency、apply_exposure_on_preset）与非法值静默忽略，默认回退暗钛深色（Titanium）与跟随系统语言。
+        // 旧版字段（glass_transparency、apply_exposure_on_preset）与非法值静默忽略，默认回退深色与跟随系统语言。
         let legacy = AppSettings::from_toml(
             "glass_transparency = 0.48\napply_exposure_on_preset = true\nappearance = \"unknown\"\nstage_mat = \"deep_black\"\n",
         );

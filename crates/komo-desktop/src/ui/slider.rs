@@ -1,10 +1,8 @@
-//! 精密机械推子滑块视觉层（`StudioSlider`）：
+//! 滑块视觉层（`StudioSlider`）：
 //!
-//! 视觉遵循 `docs/design/desktop-ui.md`（工业机械仪器风）：
-//! - 纯中性 CNC 深凹槽直轨（`5 px` 高、`2.5 px` 圆角 + 上暗下亮内倒角），彻底移除彩色渐变滑轨；
-//! - 垂直基准刻线 + 从基准到当前值的单色偏移段（偏离基准时亮起正红信号条，归零复位消失）；
-//! - 立式小圆角矩形机械推子帽（`13 × 19 px`，圆角 `3 px`，顶边高光 + 细框 + `1.5 px` 短底影），
-//!   正中一道垂直精密准星刻线（基准位中性灰，偏离基准位变正红 `#C83322` / `#D83A28`）；
+//! 视觉遵循 `docs/design/desktop-ui.md`：
+//! - 3 px 细轨 + 14 px 圆钮，没有刻线、内阴影和高光；
+//! - 从基准到当前值画一段中性灰，参数改过时这一段变红，复位后消失；
 //! - 指针拖拽（含 `Alt / Option` 1/5 慢速精调、抓帽无跳变、双击复位零闪跳）与键盘步进由 `ParamControl`
 //!   接管，同时实时同步 `SliderState` 以完整保留 `--bench` 基准测试兼容性。
 
@@ -15,7 +13,7 @@ use gpui_kit::*;
 
 use crate::theme::StudioTokens;
 
-/// 精密机械水平推子滑块。
+/// 水平滑块。
 #[derive(IntoElement)]
 pub struct StudioSlider {
     state: Entity<SliderState>,
@@ -44,13 +42,13 @@ impl StudioSlider {
         self
     }
 
-    /// 指定该参数的当前基准值（用于在凹槽上绘制基准刻线，并作为单色偏移段起点）。
+    /// 指定该参数的当前基准值（偏移段的起点）。
     pub fn baseline(mut self, baseline: f32) -> Self {
         self.baseline = Some(baseline);
         self
     }
 
-    /// 是否偏离基准值（为 true 时推子帽正中准星刻线与偏移段变为正红信号色）。
+    /// 是否偏离基准值（为 true 时偏移段变红）。
     pub fn modified(mut self, modified: bool) -> Self {
         self.modified = modified;
         self
@@ -77,19 +75,6 @@ impl RenderOnce for StudioSlider {
         let max_v = state.max_value();
         let span = (max_v - min_v).max(1e-6);
 
-        let tick_pos = if let Some(base) = self.baseline {
-            let norm = ((base - min_v) / span).clamp(0.0, 1.0);
-            if norm > 0.01 && norm < 0.99 {
-                Some(norm)
-            } else {
-                None
-            }
-        } else if self.bipolar && min_v < 0.0 && max_v > 0.0 {
-            Some((-min_v / span).clamp(0.0, 1.0))
-        } else {
-            None
-        };
-
         let anchor = if let Some(base) = self.baseline {
             ((base - min_v) / span).clamp(0.0, 1.0)
         } else if self.bipolar && min_v < 0.0 && max_v > 0.0 {
@@ -100,57 +85,11 @@ impl RenderOnce for StudioSlider {
 
         let fill_start = value_pos.min(anchor);
         let fill_end = 1.0 - value_pos.max(anchor);
-        let opacity = if self.disabled { 0.45 } else { 1.0 };
-
-        let track_shadows = vec![
-            BoxShadow::new(px(0.0), px(1.5), tokens.recessed_shadow)
-                .blur_radius(px(1.5))
-                .inset(),
-            BoxShadow::new(px(0.0), px(1.0), tokens.recessed_lip).blur_radius(px(0.0)),
-        ];
-
-        let thumb_shadows = vec![
-            BoxShadow::new(px(0.0), px(1.0), tokens.top_highlight)
-                .blur_radius(px(0.0))
-                .inset(),
-            BoxShadow::new(px(0.0), px(1.5), tokens.key_drop_shadow).blur_radius(px(2.0)),
-        ];
-
-        let is_deviated = self.modified && !self.disabled;
-        let fill_color = if is_deviated {
+        let fill_color = if self.modified && !self.disabled {
             tokens.accent_red
         } else {
             tokens.slider_fill
         };
-        let crosshair_color = if is_deviated {
-            tokens.accent_red
-        } else {
-            tokens.text_tertiary
-        };
-
-        let thumb = div()
-            .absolute()
-            .left(relative(value_pos))
-            .top(px(-7.25))
-            .ml(px(-6.5))
-            .w(px(13.0))
-            .h(px(19.0))
-            .rounded(px(3.0))
-            .bg(tokens.fader_cap_fill)
-            .border_1()
-            .border_color(tokens.slider_thumb_border)
-            .shadow(thumb_shadows)
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                div()
-                    .w(px(1.5))
-                    .h(px(9.0))
-                    .rounded(px(0.75))
-                    .bg(crosshair_color),
-            );
-
         let _ = self.accessibility_label;
 
         div()
@@ -160,42 +99,38 @@ impl RenderOnce for StudioSlider {
             .justify_center()
             .w_full()
             .h(px(22.0))
-            .opacity(opacity)
+            .opacity(if self.disabled { 0.45 } else { 1.0 })
             .bg(cx.theme().transparent)
             .when(!self.disabled, |el| el.cursor_pointer())
             .child(
                 div()
                     .relative()
                     .w_full()
-                    .h(px(5.0))
-                    .rounded(px(2.5))
+                    .h(px(3.0))
+                    .rounded_full()
                     .bg(tokens.slider_track)
-                    .border_1()
-                    .border_color(tokens.hairline_border)
-                    .shadow(track_shadows)
-                    .when_some(tick_pos, |track, tick| {
-                        track.child(
-                            div()
-                                .absolute()
-                                .left(relative(tick))
-                                .top(px(-3.0))
-                                .ml(px(-0.5))
-                                .w(px(1.0))
-                                .h(px(9.5))
-                                .bg(tokens.slider_tick),
-                        )
-                    })
                     .child(
                         div()
                             .absolute()
-                            .top(px(0.0))
-                            .bottom(px(0.0))
+                            .top_0()
+                            .bottom_0()
                             .left(relative(fill_start))
                             .right(relative(fill_end))
-                            .rounded(px(2.0))
+                            .rounded_full()
                             .bg(fill_color),
                     )
-                    .child(thumb),
+                    .child(
+                        div()
+                            .absolute()
+                            .left(relative(value_pos))
+                            .top(px(-5.5))
+                            .ml(px(-7.0))
+                            .size(px(14.0))
+                            .rounded_full()
+                            .bg(tokens.slider_knob)
+                            .border_1()
+                            .border_color(tokens.slider_knob_border),
+                    ),
             )
     }
 }

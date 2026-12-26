@@ -17,7 +17,7 @@
   body {
     font-family: var(--font-sans);
     color: var(--fg);
-    background: var(--studio-backdrop);
+    background: var(--bg);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -28,9 +28,48 @@
   }
 }
 
-.font-mono-nums {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+/* 细线风格的四种公用表面；其余一律直接用 Tailwind 的 studio-* 颜色。 */
+@layer components {
+  /* 弹窗内分组、独立卡片：只有细线外框 */
+  .card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+  }
+
+  /* 弹窗、菜单、轻提示：浮在界面上，允许一层柔和投影 */
+  .popover {
+    background: var(--raised);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-dialog);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  }
+
+  /* 细线外框按钮 */
+  .btn-outline {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    transition:
+      background-color 80ms ease,
+      border-color 80ms ease;
+  }
+
+  .btn-outline:hover:not(:disabled) {
+    border-color: var(--line-strong);
+    background: var(--hover-bg);
+  }
+
+  /* 按下或已生效的细线按钮：外框保留，宽度不变 */
+  .btn-outline-active {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    background: var(--fill);
+  }
+
+  /* 图片卡片（胶片、相纸、照片条、边框样式）的选中态：图片外一圈描边 */
+  .thumb-selected {
+    outline: 2px solid var(--fg);
+    outline-offset: 1.5px;
+  }
 }
 
 /* 暗房克制细滚动条 */
@@ -57,7 +96,7 @@
   background: var(--scrollbar-thumb-hover);
 }
 
-/* 观片舱左下角 HUD 铭牌出现时的淡入（避免打开 / 解码提示硬闪；系统要求减少动效时直接出现） */
+/* 照片左下角提示标签出现时的淡入（避免打开 / 解码提示硬闪；系统要求减少动效时直接出现） */
 @keyframes hud-fade-in {
   from {
     opacity: 0;

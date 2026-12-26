@@ -435,7 +435,7 @@ export interface RenderTransport {
     sourceH: number,
     state: EditState,
   ): Promise<EffectiveCanvasSize>;
-  /** 画面外观片舱衬底色（显示编码值 0..1）与「适应」装裱留白（画布物理像素）。 */
+  /** 画面外照片背景色（显示编码值 0..1）与「适应」装裱留白（画布物理像素）。 */
   setStageBackdrop(r: number, g: number, b: number, fitPadding: number): void;
   /** `scale` 为屏幕物理像素 / 源图像素，只在 `custom` 下使用；平移为照片中心相对画布中心的物理像素偏移。 */
   setViewport(

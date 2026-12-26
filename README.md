@@ -31,9 +31,9 @@
 
 <br />
 
-<img alt="Komo 暗房界面（Titanium 暗钛主题）" src="assets/readme/ui-titanium.webp" width="100%" />
+<img alt="Komo 暗房界面（深色主题）" src="assets/readme/ui-titanium.webp" width="100%" />
 
-<p><sub>工业机械仪器风界面（Titanium 暗钛主题；同步支持 Silver 银白主题，见下方双主题一览）</sub></p>
+<p><sub>暗房界面（深色主题；也有浅色主题，见下方）</sub></p>
 
 </div>
 
@@ -120,16 +120,16 @@ Komo 不使用套娃式 3D LUT 滤镜，而是沿着真实胶片的物理成像�
 
 ## 双主题界面一览
 
-桌面端与 Web 在线暗房共用同一套工业机械仪器风设计语言与交互逻辑：严格中性不偏色的观片衬底、无彩色干扰的精密机械滑块，以及暗钛 / 银白双外观实时切换。
+桌面端与 Web 在线暗房共用同一套界面和操作：只有黑白灰、用细线分区，照片背景不带颜色，深色 / 浅色主题随时切换。
 
 <table>
   <tr>
-    <th width="50%">Titanium 暗钛（默认）</th>
-    <th width="50%">Silver 银白</th>
+    <th width="50%">深色（默认）</th>
+    <th width="50%">浅色</th>
   </tr>
   <tr>
-    <td><img src="assets/readme/ui-titanium.webp" alt="Komo 暗钛主题界面" /></td>
-    <td><img src="assets/readme/ui-silver.webp" alt="Komo 银白主题界面" /></td>
+    <td><img src="assets/readme/ui-titanium.webp" alt="Komo 深色主题界面" /></td>
+    <td><img src="assets/readme/ui-silver.webp" alt="Komo 浅色主题界面" /></td>
   </tr>
 </table>
 
@@ -260,7 +260,7 @@ cargo test --workspace --all-features
 | 目录 | 说明 |
 |---|---|
 | [`crates/komo-core`](crates/komo-core) | 跨端共享物理光谱胶片引擎（输入转换、L1–L5 胶片四路径、显示/导出编码、GPU 直方图与渲染调度） |
-| [`crates/komo-desktop`](crates/komo-desktop) | 桌面端应用 `Komo`（GPUI + gpui-kit 工业机械仪器风界面、照片条、预设与 `.komo` 附属文件） |
+| [`crates/komo-desktop`](crates/komo-desktop) | 桌面端应用 `Komo`（GPUI + gpui-kit 界面、照片条、预设与 `.komo` 附属文件） |
 | [`crates/komo-raw`](crates/komo-raw) | 桌面与 Web 共用的 RAW 解码层（封装 `rawler` + 自研无损 JPEG、DNG OpcodeList 与拜耳去马赛克、支持多 Worker 分带并行） |
 | [`crates/komo-photo`](crates/komo-photo) | 常规位图编解码、EXIF/GPS/ICC 元数据与 RAW 内嵌预览秒提 |
 | [`crates/komo-web-render`](crates/komo-web-render) · [`komo-web-raw`](crates/komo-web-raw) | Web 端常驻 WebGPU 渲染 WASM 与按需懒加载 RAW 解码 WASM |

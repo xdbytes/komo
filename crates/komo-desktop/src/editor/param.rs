@@ -1,23 +1,21 @@
-//! 数值参数的控件：精密机械推子滑块与等宽数值框（SIM-03，D-29、D-35、D-43）。
+//! 数值参数的控件：滑块与数值框（SIM-03，D-29、D-35、D-43）。
 //!
-//! 视觉与交互遵循 `docs/design/desktop-ui.md`（工业机械仪器风）：
-//! - 轨道为纯中性 CNC 深凹槽 + 基准刻线 + 单色偏移段，彻底移除彩色渐变滑轨；
-//! - 推子帽为立式小圆角矩形机械推子，正中一道垂直准星刻线（偏离基准变正红）；
-//! - 按住 `Option / Alt` 拖动滑块进入 1/5 慢速精调；按在推子帽上起拖不跳变，双击复位零闪跳；
+//! 视觉与交互遵循 `docs/design/desktop-ui.md`：
+//! - 细轨加圆钮，轨道不上彩色；
+//! - 从基准到当前值画一段灰线，参数改过后变红；
+//! - 按住 `Option / Alt` 拖动滑块进入 1/5 慢速精调；按在圆钮上起拖不跳变，双击复位零闪跳；
 //! - 滑块聚焦时方向键不冒泡至主工作台（防误切图）；
-//! - 数值框采用等宽字体右对齐，嵌入 CNC 浅凹槽，偏离基准时变为正红并伴随标题旁 4 px 红点；
+//! - 数值右对齐、不带框，用等宽数字；改过后变红，标题旁亮 4 px 红点；
 //! - 印放青/品/黄滤色在标签前保留 5.5 px 低饱和光学滤片小圆点提示。
 
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::base::StyledExt as _;
-use gpui_kit::component::input::{
-    InputEvent, InputState, NumberInput, NumberInputEvent, StepAction,
-};
+use gpui_kit::base::{NumberInput, StyledExt as _};
+use gpui_kit::component::input::{Input, InputEvent, InputState, NumberInputEvent, StepAction};
 use gpui_kit::component::slider::SliderState;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 pub use komo_core::edit::{
@@ -26,11 +24,11 @@ pub use komo_core::edit::{
 };
 
 use crate::theme::StudioTokens;
-use crate::ui::StudioSlider;
+use crate::ui::{StudioSlider, SurfaceStyleExt as _};
 
 /// 按住 `Option / Alt` 拖动滑块时的慢速精调倍率（1/5 速，±5 EV 可精准拉出 0.01 EV）。
 const FINE_DRAG_SCALE: f64 = 0.2;
-/// 命中推子帽中心左右多少逻辑像素以内视为“直接抓帽”，不发生点击跳变（消除双击复位闪跳）。
+/// 命中圆钮中心左右多少逻辑像素以内视为“直接抓住圆钮”，不发生点击跳变（消除双击复位闪跳）。
 const THUMB_GRAB_RADIUS_PX: f32 = 12.0;
 
 /// 印放三色滤片的低饱和光学色点标识（5.5 px 圆点，仅在标签前提示）。
@@ -42,8 +40,8 @@ pub enum FilterAccent {
 }
 
 /// 参数控件的排布方式：
-/// - `FullWidth`：顶行标签与数值框、下方全宽精密推子（用于曝光、印放曝光、水平校正）；
-/// - `Inline`：单行标签、推子与数值框横向对齐，方向提示紧贴滑轨下方（用于白平衡、影调、色彩、质感、滤色等常规参数）。
+/// - `FullWidth`：顶行标签与数值框、下方全宽滑块（用于曝光、印放曝光、水平校正）；
+/// - `Inline`：单行标签、滑块与数值框横向对齐，方向提示紧贴滑轨下方（用于白平衡、影调、色彩、质感、滤色等常规参数）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ParamLayout {
     #[default]
@@ -91,7 +89,7 @@ pub struct ParamControl {
     tooltip: Option<SharedString>,
     /// 标签前的低饱和光学滤片圆点（仅青/品/黄滤色使用）。
     accent: Option<FilterAccent>,
-    /// 控件排布形态（全宽推子或单行横向对齐）。
+    /// 控件排布形态（全宽滑块或单行横向对齐）。
     layout: ParamLayout,
     /// 滑块左右两端极简方向提示（如 `亮` / `暗`、`偏黄` / `偏蓝`）。
     hints: Option<(SharedString, SharedString)>,
@@ -162,7 +160,7 @@ impl ParamControl {
         self
     }
 
-    /// 设定控件排布形态（全宽推子或单行横向对齐）。
+    /// 设定控件排布形态（全宽滑块或单行横向对齐）。
     pub fn with_layout(mut self, layout: ParamLayout) -> Self {
         self.layout = layout;
         self
@@ -291,7 +289,7 @@ impl ParamControl {
         let x = event.position.x.as_f32();
         let near_thumb = (x - self.thumb_x(bounds)).abs() <= THUMB_GRAB_RADIUS_PX;
         if near_thumb || event.modifiers.alt {
-            // 按在推子帽附近或按住 Alt 起拖：原地无跳变相对拖动，也彻底避免双击推子帽时闪跳。
+            // 按在圆钮附近或按住 Alt 起拖：原地无跳变相对拖动，也彻底避免双击圆钮时闪跳。
             self.drag = Some(DragSession {
                 last_x: x,
                 raw_value: self.value,
@@ -467,9 +465,41 @@ impl ParamControl {
     }
 }
 
+impl ParamControl {
+    /// 右侧数值：平时只是一个右对齐的数字，点进去才露出浅灰底。
+    /// 组件库自带的数字框固定居中，所以用它的无样式原语自己拼（上下键步进照旧）。
+    fn value_input(&self, color: Hsla, disabled: bool, window: &Window, cx: &App) -> Div {
+        let tokens = StudioTokens::of(cx);
+        let focused = !disabled && self.input.read(cx).focus_handle(cx).is_focused(window);
+        div()
+            .flex_none()
+            .w(px(INLINE_VALUE_WIDTH_PX))
+            .h(px(20.0))
+            .rounded(tokens.segment_radius)
+            .when(focused, |el| el.bg(tokens.fill))
+            .tabular_nums()
+            .text_color(color)
+            .child(
+                NumberInput::new(&self.input)
+                    .stepper(false)
+                    .disabled(disabled)
+                    .accessibility_label(self.accessibility_label.clone())
+                    .size_full()
+                    .input(
+                        Input::new(&self.input)
+                            .appearance(false)
+                            .xsmall()
+                            .h_full()
+                            .px_0()
+                            .disabled(disabled)
+                            .text_align(TextAlign::Right),
+                    ),
+            )
+    }
+}
+
 impl Render for ParamControl {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
         let slider_bounds = self.slider_bounds.clone();
         let disabled = self.disabled;
@@ -492,7 +522,6 @@ impl Render for ParamControl {
             FilterAccent::Yellow => tokens.filter_yellow,
         });
         let label_tooltip = self.tooltip.clone();
-        let mono_font = theme.mono_font_family.clone();
 
         let slider_el = div()
             .id(("param-slider", cx.entity_id()))
@@ -591,20 +620,9 @@ impl Render for ParamControl {
                     )
                 });
 
-            let value_cell = NumberInput::new(&self.input)
-                .xsmall()
-                .stepper(false)
-                .flex_none()
-                .w(px(INLINE_VALUE_WIDTH_PX))
-                .rounded(tokens.badge_radius)
-                .bg(tokens.surface_recessed)
-                .border_color(tokens.hairline_border)
-                .font_family(mono_font)
-                .text_size(px(11.0))
-                .text_right()
-                .text_color(value_color)
-                .accessibility_label(self.accessibility_label.clone())
-                .disabled(disabled);
+            let value_cell = self
+                .value_input(value_color, disabled, window, cx)
+                .text_size(px(11.0));
 
             return v_flex()
                 .w_full()
@@ -691,20 +709,8 @@ impl Render for ParamControl {
                         ),
                     )
                     .child(
-                        NumberInput::new(&self.input)
-                            .xsmall()
-                            .stepper(false)
-                            .flex_none()
-                            .w(px(INLINE_VALUE_WIDTH_PX))
-                            .rounded(tokens.badge_radius)
-                            .bg(tokens.surface_recessed)
-                            .border_color(tokens.hairline_border)
-                            .font_family(mono_font)
-                            .text_xs()
-                            .text_right()
-                            .text_color(value_color)
-                            .accessibility_label(self.accessibility_label.clone())
-                            .disabled(disabled),
+                        self.value_input(value_color, disabled, window, cx)
+                            .text_xs(),
                     ),
             )
             .child(slider_el)
@@ -725,7 +731,7 @@ impl Render for ParamControl {
     }
 }
 
-/// 基准测试读推子当前值用。
+/// 基准测试读滑块当前值用。
 #[cfg(feature = "bench")]
 pub fn slider_scalar(value: gpui_kit::component::slider::SliderValue) -> f32 {
     match value {

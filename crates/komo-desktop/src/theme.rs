@@ -1,41 +1,38 @@
-//! Komo 桌面端视觉设计系统（工业机械仪器风 · Industrial Mechanical Instrument）。
+//! Komo 桌面端视觉设计系统（细线风格，D-59）。
 //!
 //! 总设计规范见 `docs/design/design-system.md`，桌面端特化布局见 `docs/design/desktop-ui.md`。
 //! 所有颜色、圆角与空间尺均由 `docs/design/tokens.json` 经 `scripts/gen-design-tokens.py`
 //! 自动生成至 [`crate::theme_tokens`]，视图代码不得散落原始 hex / rgb / hsla 字面量。
 
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry};
-use gpui_kit::{
-    Anchor, App, Background, BoxShadow, Hsla, Pixels, Window, WindowBackgroundAppearance, px,
-};
+use gpui_kit::{Anchor, App, BoxShadow, Hsla, Pixels, Window, WindowBackgroundAppearance, px};
 
 use crate::settings::{AppSettings, AppearanceMode, StageMatTone};
-use crate::theme_tokens::{self, INSTRUMENT_THEME_JSON};
-use crate::ui::InstrumentTier;
+use crate::theme_tokens::{self, THEME_JSON};
+use crate::ui::SurfaceTier;
 
 pub use crate::theme_tokens::{
     DARK_THEME_NAME, FILM_PANEL_WIDTH_REMS, FILMSTRIP_HEIGHT_REMS, INSPECTOR_WIDTH_REMS,
-    LIGHT_THEME_NAME, PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, TITLEBAR_HEIGHT_REMS,
+    LIGHT_THEME_NAME, PANE_HEADER_HEIGHT_REMS, TITLEBAR_HEIGHT_REMS,
 };
 
 /// 基准测试窗口估算尺寸时，预览区之外需要预留的横向 rem（基准测试默认折叠左侧胶片栏与底部照片条）。
-pub const CHROME_EXTRA_WIDTH_REMS: f32 = INSPECTOR_WIDTH_REMS + SHELL_GAP_REMS * 3.0 + 0.25;
-/// 基准测试窗口估算尺寸时，预览区之外需要预留的纵向 rem（顶栏 + 舞台页头 + 底部边距 + 边框余量）。
-pub const CHROME_EXTRA_HEIGHT_REMS: f32 =
-    TITLEBAR_HEIGHT_REMS + PANE_HEADER_HEIGHT_REMS + SHELL_GAP_REMS + 0.25;
+pub const CHROME_EXTRA_WIDTH_REMS: f32 = INSPECTOR_WIDTH_REMS + 0.25;
+/// 基准测试窗口估算尺寸时，预览区之外需要预留的纵向 rem（顶栏 + 照片区页头 + 分隔线余量）。
+pub const CHROME_EXTRA_HEIGHT_REMS: f32 = TITLEBAR_HEIGHT_REMS + PANE_HEADER_HEIGHT_REMS + 0.25;
 
-/// 窗口底层统一使用不透明实体机身材质（零硬件模糊开销，彻底隔离桌面色彩干扰）。
+/// 窗口底层不透明（没有模糊开销，桌面颜色也不会透进来）。
 pub const fn window_background() -> WindowBackgroundAppearance {
     WindowBackgroundAppearance::Opaque
 }
 
-/// 注册 Komo Instrument 银白 / 暗钛双套主题，写入全局用户设置并同步初始外观。
+/// 注册浅色 / 深色两套主题，写入全局用户设置并同步初始外观。
 /// 在 `gpui_kit::init(cx)` 之后立即调用。
 pub fn init(settings: AppSettings, cx: &mut App) {
     cx.set_global(settings);
 
-    if let Err(error) = ThemeRegistry::global_mut(cx).load_themes_from_str(INSTRUMENT_THEME_JSON) {
-        log::error!("加载 Komo Instrument 主题配置失败：{error:#}");
+    if let Err(error) = ThemeRegistry::global_mut(cx).load_themes_from_str(THEME_JSON) {
+        log::error!("加载 Komo 主题配置失败：{error:#}");
         return;
     }
     let light = ThemeRegistry::global(cx)
@@ -56,7 +53,7 @@ pub fn init(settings: AppSettings, cx: &mut App) {
         }
         theme.radius = px(theme_tokens::RADIUS_CONTROL);
         theme.radius_lg = px(theme_tokens::RADIUS_CARD);
-        theme.window_radius = px(theme_tokens::RADIUS_PANE);
+        theme.window_radius = px(0.0);
         theme.shadow = false;
         // 所有轻提示通知从窗口顶部正中弹出，避免遮挡右侧参数栏按钮与滑块。
         theme.notification.placement = Anchor::TopCenter;
@@ -64,7 +61,7 @@ pub fn init(settings: AppSettings, cx: &mut App) {
     apply_appearance(settings.appearance, None, cx);
 }
 
-/// 按设置切换外观主题（`System` 同步窗口/系统外观，`Light` 银白 / `Dark` 暗钛显式锁定）。
+/// 按设置切换外观主题（`System` 同步窗口/系统外观，`Light` / `Dark` 显式锁定）。
 pub fn apply_appearance(mode: AppearanceMode, window: Option<&mut Window>, cx: &mut App) {
     match mode {
         AppearanceMode::System => Theme::sync_system_appearance(window, cx),
@@ -80,7 +77,7 @@ pub fn sync_with_window(window: &mut Window, cx: &mut App) {
     apply_appearance(settings.appearance, Some(window), cx);
 }
 
-/// 应用并实时刷新全局设置（立即切换银白 / 暗钛主题与观片舱衬底，零闪烁）。
+/// 应用并实时刷新全局设置（立即切换主题与照片背景）。
 pub fn apply_settings(settings: AppSettings, window: &mut Window, cx: &mut App) {
     cx.set_global(settings);
     window.set_background_appearance(window_background());
@@ -88,127 +85,64 @@ pub fn apply_settings(settings: AppSettings, window: &mut Window, cx: &mut App) 
     cx.refresh_windows();
 }
 
-/// 实体机加工表面的外沿极细描边。
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct InstrumentEdge {
-    pub color: Hsla,
-    pub width: Pixels,
-}
-
-impl InstrumentEdge {
-    fn hairline(color: Hsla) -> Self {
-        Self {
-            color,
-            width: px(1.0),
-        }
-    }
-}
-
-/// 单层工业机械表面的完整材质配方：哑光纯色填充、极细外轮廓、精密小圆角及顶边受光高光/短促底影。
+/// 一种公用表面的完整样式。
 #[derive(Clone, Debug)]
-pub struct InstrumentMaterial {
-    pub background: Background,
-    pub edge: Option<InstrumentEdge>,
+pub struct SurfaceStyle {
+    pub background: Hsla,
+    pub border: Option<Hsla>,
     pub radius: Pixels,
     pub shadows: Vec<BoxShadow>,
 }
 
-/// 1 px 顶部受光内高光（模拟机加工金属平面倒角微反光）。
-fn top_highlight_shadow(color: Hsla) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(1.0), color)
-        .blur_radius(px(0.0))
-        .spread_radius(px(0.0))
-        .inset()
-}
-
-/// 1.5 px 凹槽内顶暗影（模拟 CNC 铣削凹槽上沿内倒角深度）。
-fn recessed_top_shadow(color: Hsla) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(1.5), color)
-        .blur_radius(px(1.5))
-        .spread_radius(px(0.0))
-        .inset()
-}
-
-/// 1 px 凹槽底缘亮唇（紧贴凹槽下方的受光接缝）。
-fn recessed_bottom_lip(color: Hsla) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(1.0), color)
-        .blur_radius(px(0.0))
-        .spread_radius(px(0.0))
-}
-
-/// 短促硬朗 1.5 px 实体键底影（强化键帽凸起拟物触感）。
-fn crisp_key_shadow(color: Hsla) -> BoxShadow {
-    BoxShadow::new(px(0.0), px(1.5), color)
-        .blur_radius(px(2.0))
-        .spread_radius(px(0.0))
-}
-
-/// 工业机械仪器风应用级语义设计令牌（严格零饱和度中性灰阶 + 克制正红信号色）。
+/// 应用级语义设计令牌（零饱和度中性灰阶 + 只标记改动的红）。
 #[derive(Clone, Copy, Debug)]
 pub struct StudioTokens {
     pub is_dark: bool,
-    // ── 核心机身与机加工表面层级 ──
-    /// 应用主机身底色（Silver `#E6E6E6` / Titanium `#1A1A1A`）。
-    pub chassis_bg: Hsla,
-    /// 侧栏 / 工具面板底色（Silver `#E2E2E2` / Titanium `#202020`）。
-    pub surface_panel: Hsla,
-    /// CNC 浅凹槽（分段底槽、微标签、输入框底；Silver `#D7D7D7` / Titanium `#111111`）。
-    pub surface_recessed: Hsla,
-    /// 深凹槽（直方图示波窗、滑块凹槽轨道；Silver `#CFCFCF` / Titanium `#0C0C0C`）。
-    pub surface_recessed_deep: Hsla,
-    /// 实体凸起按键、胶片卡片、分组模块（Silver `#F2F2F2` / Titanium `#292929`）。
-    pub surface_key: Hsla,
-    /// 选中态实体键面 / 分段选中滑块（Silver `#FAFAFA` / Titanium `#363636`）。
-    pub surface_active: Hsla,
-    /// 机械滑块推子帽表面（Silver `#FAFAFA` / Titanium `#424242`）。
-    pub fader_cap_fill: Hsla,
-    /// 每屏唯一高对比实心主按钮（Silver `#262626`/`#F5F5F5`，Titanium `#EAEAEA`/`#141414`；同步写入组件主题 JSON）。
-    #[allow(dead_code)]
-    pub primary_button_bg: Hsla,
-    #[allow(dead_code)]
-    pub primary_button_fg: Hsla,
-    /// 中央观片舱阳极氧化深炭外框（Silver `#212121` / Titanium `#0B0B0B`）。
-    pub bezel_bg: Hsla,
-    /// 照片画布与缩略图正后方的 100% 不透明中性衬底（严防色偏）。
+    // ── 底色与细线 ──
+    /// 所有面板共用的底色（浅 `#FAFAFA` / 深 `#141414`）。
+    pub background: Hsla,
+    /// 弹窗、菜单、浮层的底色。
+    pub surface_raised: Hsla,
+    /// 分段选择器底、缩略图占位（半透明）。
+    pub fill: Hsla,
+    /// 分段选择器里选中块的底色。
+    pub fill_active: Hsla,
+    pub line: Hsla,
+    pub line_strong: Hsla,
+    pub hover_overlay: Hsla,
+    /// 照片画布与缩略图正后方的 100% 不透明中性背景（严防色偏）。
     pub stage_surface: Hsla,
-    // ── 极细轮廓、CNC 刻槽与微影 ──
-    pub hairline_border: Hsla,
-    pub hairline_border_active: Hsla,
-    pub hairline_divider: Hsla,
-    pub hairline_divider_highlight: Hsla,
-    pub top_highlight: Hsla,
-    pub recessed_shadow: Hsla,
-    pub recessed_lip: Hsla,
-    pub key_drop_shadow: Hsla,
-    // ── 排版与唯一正红强调色 ──
+    /// 片边、日期印记预览用的片基黑。
+    pub film_base: Hsla,
+    // ── 文字与唯一强调色 ──
     pub text_primary: Hsla,
     pub text_secondary: Hsla,
     pub text_tertiary: Hsla,
-    /// 全屏唯一正红强调色（Silver `#C83322` / Titanium `#D83A28`）。
+    /// 只用于改过的参数、溢出警示和破坏性操作（浅 `#C83322` / 深 `#D83A28`）。
     pub accent_red: Hsla,
-    /// 叠于照片观片舱内的恒定深炭 HUD 铭牌（EXIF / 100% / 原图对比）。
+    /// 叠在照片上的标签（EXIF / 100% / 原图对比）。
     pub hud_overlay_fill: Hsla,
     pub hud_overlay_text: Hsla,
     // ── 语义功能色 ──
-    /// 克制型提醒微徽标（8 位提示、假定色彩配置、未保存等）。
+    /// 提醒小标签（8 位提示、假定色彩配置、未保存等）。
     pub notice_bg: Hsla,
     pub notice_fg: Hsla,
     pub notice_border: Hsla,
-    /// 印放青 / 品 / 黄滤色标签前的 5.5 px 低饱和光学滤片圆点色。
+    /// 印放青 / 品 / 黄滤色标签前的 5.5 px 圆点。
     pub filter_cyan: Hsla,
     pub filter_magenta: Hsla,
     pub filter_yellow: Hsla,
-    /// 黑白负片镜头滤镜（黄 No. 8、橙 No. 21、红 No. 25、绿 No. 58）分段选择器上的低饱和滤片圆点色。
+    /// 黑白负片镜头滤镜（黄 No. 8、橙 No. 21、红 No. 25、绿 No. 58）选项上的圆点。
     pub lens_yellow: Hsla,
     pub lens_orange: Hsla,
     pub lens_red: Hsla,
     pub lens_green: Hsla,
-    /// 精密机械推子滑块（纯中性 CNC 凹槽 + 单色偏移段 + 基准刻线）。
+    /// 滑块：细轨、偏移段和圆钮。
     pub slider_track: Hsla,
     pub slider_fill: Hsla,
-    pub slider_tick: Hsla,
-    pub slider_thumb_border: Hsla,
-    /// 直方图示波窗（深凹槽 + 中性亮度主导包络 + 极克制低饱和 RGB 细线 + 正红溢出点）。
+    pub slider_knob: Hsla,
+    pub slider_knob_border: Hsla,
+    /// 直方图：中性亮度包络 + 低饱和 RGB 细线 + 红溢出点。
     pub hist_luma_fill: Hsla,
     pub hist_luma_stroke: Hsla,
     pub hist_red: Hsla,
@@ -217,21 +151,15 @@ pub struct StudioTokens {
     pub hist_grid: Hsla,
     pub hist_clip_idle: Hsla,
     pub hist_clip_active: Hsla,
-    // ── 精密小圆角体系 ──
-    /// 窗框 / 观片舱 / 主面板（6 px）。
-    pub pane_radius: Pixels,
-    /// 主面板内沿（5 px）。
-    pub pane_inner_radius: Pixels,
-    /// 观片舱内画布（4 px）。
-    pub canvas_radius: Pixels,
-    /// 对话框分组卡 / 独立卡片（6 px）。
+    // ── 圆角（面板一律直角）──
+    /// 浮层（10 px）。
+    pub dialog_radius: Pixels,
+    /// 弹窗里的分组卡（8 px）。
     pub card_radius: Pixels,
-    /// 按键 / 分段槽 / 胶片卡片 / 输入框（5 px）。
+    /// 按钮、分段选择器底、输入框（6 px）。
     pub control_radius: Pixels,
-    /// 内嵌选中滑块 / 缩略图槽（3.5 px）。
+    /// 分段选中块、缩略图、小标签（4 px）。
     pub segment_radius: Pixels,
-    /// 微标签 / 工艺铭牌（3.5 px）。
-    pub badge_radius: Pixels,
 }
 
 impl StudioTokens {
@@ -242,33 +170,22 @@ impl StudioTokens {
 
     pub fn for_state(is_dark: bool, stage_mat: StageMatTone) -> Self {
         let p = if is_dark {
-            theme_tokens::titanium_palette()
+            theme_tokens::dark_palette()
         } else {
-            theme_tokens::silver_palette()
+            theme_tokens::light_palette()
         };
-        let stage_surface = Self::stage_mat_color(is_dark, stage_mat);
 
         Self {
             is_dark,
-            chassis_bg: p.chassis_bg,
-            surface_panel: p.surface_panel,
-            surface_recessed: p.surface_recessed,
-            surface_recessed_deep: p.surface_recessed_deep,
-            surface_key: p.surface_key,
-            surface_active: p.surface_active,
-            fader_cap_fill: p.fader_cap_fill,
-            primary_button_bg: p.primary_button_bg,
-            primary_button_fg: p.primary_button_fg,
-            bezel_bg: p.bezel_bg,
-            stage_surface,
-            hairline_border: p.hairline_border,
-            hairline_border_active: p.hairline_border_active,
-            hairline_divider: p.hairline_divider,
-            hairline_divider_highlight: p.hairline_divider_highlight,
-            top_highlight: p.top_highlight,
-            recessed_shadow: p.recessed_shadow,
-            recessed_lip: p.recessed_lip,
-            key_drop_shadow: p.key_drop_shadow,
+            background: p.background,
+            surface_raised: p.surface_raised,
+            fill: p.fill,
+            fill_active: p.fill_active,
+            line: p.line,
+            line_strong: p.line_strong,
+            hover_overlay: p.hover_overlay,
+            stage_surface: Self::stage_mat_color(is_dark, stage_mat),
+            film_base: p.film_base,
             text_primary: p.text_primary,
             text_secondary: p.text_secondary,
             text_tertiary: p.text_tertiary,
@@ -285,10 +202,10 @@ impl StudioTokens {
             lens_orange: p.lens_orange,
             lens_red: p.lens_red,
             lens_green: p.lens_green,
-            slider_track: p.surface_recessed_deep,
+            slider_track: p.slider_track,
             slider_fill: p.slider_fill,
-            slider_tick: p.slider_tick,
-            slider_thumb_border: p.hairline_border_active,
+            slider_knob: p.slider_knob,
+            slider_knob_border: p.slider_knob_border,
             hist_luma_fill: p.hist_luma_fill,
             hist_luma_stroke: p.hist_luma_stroke,
             hist_red: p.hist_red,
@@ -297,24 +214,21 @@ impl StudioTokens {
             hist_grid: p.hist_grid,
             hist_clip_idle: p.hist_clip_idle,
             hist_clip_active: p.accent_red,
-            pane_radius: px(theme_tokens::RADIUS_PANE),
-            pane_inner_radius: px(theme_tokens::RADIUS_PANE_INNER),
-            canvas_radius: px(theme_tokens::RADIUS_CANVAS),
+            dialog_radius: px(theme_tokens::RADIUS_DIALOG),
             card_radius: px(theme_tokens::RADIUS_CARD),
             control_radius: px(theme_tokens::RADIUS_CONTROL),
             segment_radius: px(theme_tokens::RADIUS_SEGMENT),
-            badge_radius: px(theme_tokens::RADIUS_BADGE),
         }
     }
 
-    /// 照片画布衬底色：严格保证 100% 不透明与零饱和度；即使在银白浅色机身上，观片舱内部也维持深炭/中性灰。
+    /// 照片背景色：严格 100% 不透明、零饱和度；浅色主题下默认也用深炭。
     pub fn stage_mat_color(is_dark: bool, tone: StageMatTone) -> Hsla {
         match tone {
             StageMatTone::FollowTheme => {
                 if is_dark {
-                    theme_tokens::stage_mat_follow_titanium()
+                    theme_tokens::stage_mat_follow_dark()
                 } else {
-                    theme_tokens::stage_mat_follow_silver()
+                    theme_tokens::stage_mat_follow_light()
                 }
             }
             StageMatTone::NeutralGray => theme_tokens::stage_mat_neutral_gray(),
@@ -323,93 +237,35 @@ impl StudioTokens {
         }
     }
 
-    /// 解析指定工业机械层级的完整表面材质配方（哑光金属填充、极细外框、精密小圆角、CNC 凹槽或实体键高光/微影）。
-    pub fn instrument(&self, tier: InstrumentTier) -> InstrumentMaterial {
+    /// 解析公用表面的样式。除浮层外都没有投影，任何表面都没有内阴影和高光。
+    pub fn surface(&self, tier: SurfaceTier) -> SurfaceStyle {
+        let flat = |background: Hsla, border: Option<Hsla>, radius: Pixels| SurfaceStyle {
+            background,
+            border,
+            radius,
+            shadows: Vec::new(),
+        };
+        let clear = Hsla::transparent_black();
         match tier {
-            InstrumentTier::Chassis => InstrumentMaterial {
-                background: self.chassis_bg.into(),
-                edge: None,
-                radius: px(0.0),
-                shadows: Vec::new(),
-            },
-            InstrumentTier::Panel => InstrumentMaterial {
-                background: self.surface_panel.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
-                radius: self.pane_radius,
-                shadows: vec![top_highlight_shadow(self.top_highlight)],
-            },
-            InstrumentTier::Header => InstrumentMaterial {
-                background: self.surface_panel.into(),
-                edge: None,
-                radius: px(0.0),
-                shadows: vec![top_highlight_shadow(self.top_highlight)],
-            },
-            InstrumentTier::Section => InstrumentMaterial {
-                background: self.surface_key.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
-                radius: self.card_radius,
+            SurfaceTier::Base => flat(self.background, None, px(0.0)),
+            SurfaceTier::Card => flat(clear, Some(self.line), self.card_radius),
+            SurfaceTier::Popover => SurfaceStyle {
                 shadows: vec![
-                    top_highlight_shadow(self.top_highlight),
-                    crisp_key_shadow(self.key_drop_shadow),
+                    BoxShadow::new(px(0.0), px(8.0), Hsla::black().opacity(0.18))
+                        .blur_radius(px(24.0)),
                 ],
+                ..flat(
+                    self.surface_raised,
+                    Some(self.line_strong),
+                    self.dialog_radius,
+                )
             },
-            InstrumentTier::Card => InstrumentMaterial {
-                background: self.surface_key.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
-                radius: self.card_radius,
-                shadows: vec![
-                    top_highlight_shadow(self.top_highlight),
-                    crisp_key_shadow(self.key_drop_shadow),
-                ],
-            },
-            InstrumentTier::Recessed => InstrumentMaterial {
-                background: self.surface_recessed.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
-                radius: self.control_radius,
-                shadows: vec![
-                    recessed_top_shadow(self.recessed_shadow),
-                    recessed_bottom_lip(self.recessed_lip),
-                ],
-            },
-            InstrumentTier::RecessedDeep => InstrumentMaterial {
-                background: self.surface_recessed_deep.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
-                radius: self.control_radius,
-                shadows: vec![
-                    recessed_top_shadow(self.recessed_shadow),
-                    recessed_bottom_lip(self.recessed_lip),
-                ],
-            },
-            InstrumentTier::Keycap => InstrumentMaterial {
-                background: self.surface_key.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
-                radius: self.control_radius,
-                shadows: vec![
-                    top_highlight_shadow(self.top_highlight),
-                    crisp_key_shadow(self.key_drop_shadow),
-                ],
-            },
-            InstrumentTier::KeycapActive => InstrumentMaterial {
-                background: self.surface_active.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border_active)),
-                radius: self.segment_radius,
-                shadows: vec![
-                    top_highlight_shadow(self.top_highlight),
-                    crisp_key_shadow(self.key_drop_shadow),
-                ],
-            },
-            InstrumentTier::Badge => InstrumentMaterial {
-                background: self.surface_recessed.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
-                radius: self.badge_radius,
-                shadows: vec![recessed_top_shadow(self.recessed_shadow)],
-            },
-            InstrumentTier::ViewingBezel => InstrumentMaterial {
-                background: self.bezel_bg.into(),
-                edge: Some(InstrumentEdge::hairline(self.hairline_border)),
-                radius: self.pane_radius,
-                shadows: Vec::new(),
-            },
+            SurfaceTier::Fill => flat(self.fill, None, self.control_radius),
+            SurfaceTier::Selected => flat(self.fill_active, None, self.segment_radius),
+            SurfaceTier::Outline => flat(clear, Some(self.line), self.control_radius),
+            SurfaceTier::OutlineActive => {
+                flat(self.fill, Some(self.line_strong), self.control_radius)
+            }
         }
     }
 }
@@ -418,54 +274,43 @@ impl StudioTokens {
 mod tests {
     use gpui_kit::component::ThemeRegistry;
 
-    use super::{DARK_THEME_NAME, INSTRUMENT_THEME_JSON, LIGHT_THEME_NAME, StudioTokens};
+    use super::{DARK_THEME_NAME, LIGHT_THEME_NAME, StudioTokens, THEME_JSON};
     use crate::settings::StageMatTone;
-    use crate::ui::InstrumentTier;
+    use crate::ui::SurfaceTier;
 
     #[test]
-    fn instrument_theme_json_parses_both_silver_and_titanium() {
+    fn theme_json_parses_both_light_and_dark() {
         let mut registry = ThemeRegistry::default();
         registry
-            .load_themes_from_str(INSTRUMENT_THEME_JSON)
-            .expect("内置 Komo Instrument 主题 JSON 必须有效");
+            .load_themes_from_str(THEME_JSON)
+            .expect("内置主题 JSON 必须有效");
         assert!(registry.themes().contains_key(LIGHT_THEME_NAME));
         assert!(registry.themes().contains_key(DARK_THEME_NAME));
     }
 
     #[test]
-    fn instrument_tokens_are_neutral_and_stage_mat_is_opaque() {
+    fn surfaces_are_neutral_and_flat() {
         for is_dark in [false, true] {
             for mat in StageMatTone::ALL {
                 let tokens = StudioTokens::for_state(is_dark, mat);
-                // 照片正后方衬底在双主题下均严格 100% 不透明、零饱和度，绝不干扰评色。
-                assert_eq!(tokens.stage_surface.a, 1.0);
-                assert_eq!(tokens.stage_surface.s, 0.0);
-
-                // 机身、面板、凹槽与观片框均 100% 不透明；暗钛严格零色度，银白为轻暖自然银（RGB 通道差 ≤ 0.03）。
-                let max_chroma = if is_dark { 0.0 } else { 0.03 };
+                // 照片背景、面板底和浮层底严格不透明、零饱和度，不影响看颜色。
                 for surface in [
-                    tokens.chassis_bg,
-                    tokens.surface_panel,
-                    tokens.surface_recessed,
-                    tokens.surface_recessed_deep,
-                    tokens.surface_key,
-                    tokens.surface_active,
-                    tokens.fader_cap_fill,
-                    tokens.bezel_bg,
+                    tokens.stage_surface,
+                    tokens.background,
+                    tokens.surface_raised,
+                    tokens.film_base,
                 ] {
                     assert_eq!(surface.a, 1.0);
-                    let rgba = surface.to_rgb();
-                    let chroma = rgba.r.max(rgba.g).max(rgba.b) - rgba.r.min(rgba.g).min(rgba.b);
-                    assert!(
-                        chroma <= max_chroma + 1e-5,
-                        "表面色度超限：chroma={chroma} > {max_chroma} (is_dark={is_dark})"
-                    );
+                    assert_eq!(surface.s, 0.0);
                 }
 
-                // 验证全部工业机械表面层级均可正确解析，且小圆角不大于 6 px。
-                for tier in InstrumentTier::ALL {
-                    let material = tokens.instrument(tier);
-                    assert!(f32::from(material.radius) <= 6.0, "{tier:?} 圆角超限");
+                for tier in SurfaceTier::ALL {
+                    let style = tokens.surface(tier);
+                    assert_eq!(style.background.s, 0.0, "{tier:?} 底色带颜色");
+                    assert!(f32::from(style.radius) <= 10.0, "{tier:?} 圆角超限");
+                    // 只有浮层有投影，且不许有内阴影。
+                    assert_eq!(!style.shadows.is_empty(), tier == SurfaceTier::Popover);
+                    assert!(style.shadows.iter().all(|shadow| !shadow.inset));
                 }
             }
         }

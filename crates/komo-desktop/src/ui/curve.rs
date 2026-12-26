@@ -1,10 +1,10 @@
-//! 工业仪器四通道色调曲线编辑面板（`ToneCurvePanel`）：
+//! 四通道色调曲线编辑面板（`ToneCurvePanel`）：
 //!
 //! 视觉与交互遵循 `docs/design/design-system.md`、`docs/design/desktop-ui.md` 与引擎规格
 //! `docs/specs/film-model.md` 第 27.4 节：
-//! - 顶部为 CNC 凹槽通道切换器（`RGB / R / G / B`；黑白负片仅显示 `RGB` 主曲线提示），
+//! - 顶部为通道切换器（`RGB / R / G / B`；黑白负片仅显示 `RGB` 主曲线提示），
 //!   每通道带低饱和光学圆点与已修改红点指示，右侧带单通道复位按钮；
-//! - 主体为 `InstrumentTier::RecessedDeep` 深 CNC 示波窗（4×4 网格、对角参考线、当前通道
+//! - 主体为细框曲线图（4×4 网格、对角参考线、当前通道
 //!   实时直方图背景、其余非恒等通道浅色虚影与当前通道 Fritsch–Carlson 单调三次样条）；
 //! - 交互：单击加点并可一气拖动、拖动控制点实时 120 Hz 预览（命中负片缓存）、松手记一步撤销；
 //!   内点双击、右键或拖出画布 28 px 外可删除，端点双击或右键归位 `(0, 0)` / `(1, 1)`。
@@ -16,7 +16,7 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use komo_core::edit::{CURVE_MAX_POINTS, CurveChannel, ToneCurve};
@@ -26,7 +26,7 @@ use rust_i18n::t;
 
 use crate::assets::studio_icon;
 use crate::theme::StudioTokens;
-use crate::ui::{InstrumentStyleExt as _, InstrumentSurface, InstrumentTier};
+use crate::ui::{Surface, SurfaceStyleExt as _, SurfaceTier};
 
 /// 画布四周内边距（逻辑像素），保证端点 `(0, 0)` / `(1, 1)` 的控制圆点完整露出且易于抓取。
 const PLOT_PAD_PX: f32 = 10.0;
@@ -498,18 +498,18 @@ fn channel_tooltip(ch: CurveChannel) -> SharedString {
 fn channel_stroke_color(ch: CurveChannel, tokens: &StudioTokens) -> Hsla {
     match ch {
         CurveChannel::Rgb => tokens.text_primary,
-        CurveChannel::R => tokens.hist_red.opacity(1.0),
-        CurveChannel::G => tokens.hist_green.opacity(1.0),
-        CurveChannel::B => tokens.hist_blue.opacity(1.0),
+        CurveChannel::R => tokens.hist_red.alpha(1.0),
+        CurveChannel::G => tokens.hist_green.alpha(1.0),
+        CurveChannel::B => tokens.hist_blue.alpha(1.0),
     }
 }
 
 fn channel_dot_color(ch: CurveChannel, tokens: &StudioTokens) -> Hsla {
     match ch {
         CurveChannel::Rgb => tokens.text_secondary,
-        CurveChannel::R => tokens.hist_red.opacity(0.95),
-        CurveChannel::G => tokens.hist_green.opacity(0.95),
-        CurveChannel::B => tokens.hist_blue.opacity(0.95),
+        CurveChannel::R => tokens.hist_red.alpha(0.95),
+        CurveChannel::G => tokens.hist_green.alpha(0.95),
+        CurveChannel::B => tokens.hist_blue.alpha(0.95),
     }
 }
 
@@ -579,7 +579,6 @@ fn paint_curve_stroke(
 impl Render for ToneCurvePanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
-        let mono_font = cx.theme().mono_font_family.clone();
         let active_channel = self.effective_channel();
         let active_modified = !self.disabled && !self.curve.channel_is_identity(active_channel);
         let disabled = self.disabled;
@@ -595,9 +594,7 @@ impl Render for ToneCurvePanel {
                     .items_center()
                     .gap_1p5()
                     .child(
-                        InstrumentSurface::badge()
-                            .px_1p5()
-                            .py(px(1.5))
+                        div()
                             .flex()
                             .items_center()
                             .gap_1()
@@ -623,7 +620,7 @@ impl Render for ToneCurvePanel {
                     )
                     .into_any_element()
             } else {
-                let mut bar = InstrumentSurface::recessed()
+                let mut bar = Surface::fill()
                     .flex()
                     .flex_1()
                     .items_center()
@@ -643,11 +640,9 @@ impl Render for ToneCurvePanel {
                         .justify_center()
                         .gap_1()
                         .rounded(tokens.segment_radius)
-                        .when(selected, |el| {
-                            el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                        })
+                        .when(selected, |el| el.surface(SurfaceTier::Selected, cx))
                         .when(!selected && !disabled, |el| {
-                            el.hover(|s| s.bg(tokens.surface_key.opacity(0.45)))
+                            el.hover(|s| s.bg(tokens.hover_overlay))
                         })
                         .cursor(if disabled {
                             CursorStyle::Arrow
@@ -720,7 +715,7 @@ impl Render for ToneCurvePanel {
             .w_full()
             .h(px(252.0))
             .overflow_hidden()
-            .instrument_surface(InstrumentTier::RecessedDeep, cx)
+            .surface(SurfaceTier::Outline, cx)
             .when(disabled, |el| el.opacity(0.5))
             .cursor(if disabled {
                 CursorStyle::Arrow
@@ -831,11 +826,11 @@ impl Render for ToneCurvePanel {
                                 size(px(radius * 2.0), px(radius * 2.0)),
                             );
                             let (bg, border_col, border_w) = if is_dragging {
-                                (stroke_color, tokens.surface_recessed_deep, 1.5)
+                                (stroke_color, tokens.background, 1.5)
                             } else if is_hot {
-                                (tokens.surface_recessed_deep, stroke_color, 2.0)
+                                (tokens.background, stroke_color, 2.0)
                             } else {
-                                (tokens.surface_recessed_deep, stroke_color, 1.5)
+                                (tokens.background, stroke_color, 1.5)
                             };
                             window.paint_quad(PaintQuad {
                                 bounds: handle_bounds,
@@ -853,10 +848,9 @@ impl Render for ToneCurvePanel {
 
         // 底部精密坐标读数条：拖动、悬停或选中控制点时展示精确 0–255 进出坐标，空闲时显示简洁交互提示。
         let active_dot = channel_dot_color(active_channel, &tokens);
-        let footer = InstrumentSurface::recessed()
+        let footer = div()
             .w_full()
-            .h(px(22.0))
-            .px_2()
+            .h(px(18.0))
             .flex()
             .items_center()
             .justify_between()
@@ -890,7 +884,7 @@ impl Render for ToneCurvePanel {
                     )
                     .child(
                         div()
-                            .font_family(mono_font)
+                            .tabular_nums()
                             .text_size(px(10.5))
                             .font_medium()
                             .text_color(tokens.text_primary)

@@ -2,7 +2,7 @@
 //! 采样绘制到 WebGPU `Surface` 上，无需整帧 CPU 读回。
 //!
 //! 支持：
-//! - 整幅居中装裱（任意画幅比例在画布中保持中性灰暗房衬底）；
+//! - 整幅居中装裱（任意画幅比例在画布中保持中性灰背景）；
 //! - 100% 局部视口（`Scheduler::render_region` + `RenderGeometry::source_rect` 硬件裁切与等比例缩放，
 //!   完整承接 D-40 补充一的 100% 拖动降分辨率与松手补全零抖动对齐）；
 //! - 换图淡入：把上一帧画面存成与画布同尺寸的快照，叠在新画面上按透明度淡出（RAW 内嵌预览 → 真 RAW）。
@@ -14,7 +14,7 @@ struct BlitParams {
     src_uv: vec4<f32>,
     // 画布目标窗口（归一化 0..1）：[x0, y0, x_span, y_span]
     dst_rect: vec4<f32>,
-    // 画面外暗房衬底色（默认 18% 中性灰）
+    // 画面外暗房背景色（默认 18% 中性灰）
     clear_color: vec4<f32>,
 }
 
@@ -93,7 +93,7 @@ pub struct BlitRect {
 }
 
 impl BlitRect {
-    /// 默认暗房 18% 中性灰衬底（sRGB 0.18 视觉中灰，无色偏）。
+    /// 默认暗房 18% 中性灰背景（sRGB 0.18 视觉中灰，无色偏）。
     pub const STAGE_GRAY: [f32; 4] = [0.18, 0.18, 0.18, 1.0];
 
     pub fn full_canvas() -> Self {

@@ -19,7 +19,7 @@ import {
   toneCurvesEqual,
   UI_MIN_X_GAP,
 } from '../../utils/toneCurve';
-import { StudioButton } from '../ui/Glass';
+import { StudioButton } from '../ui/controls';
 
 /** 画布四周内边距（CSS 像素），保证端点 `(0, 0)` / `(1, 1)` 的控制圆点完整露出且易于抓取。 */
 const PLOT_PAD_PX = 10;
@@ -90,7 +90,7 @@ function readCurveColors(): ResolvedCurveColors {
   const styles = getComputedStyle(document.documentElement);
   const fg = styles.getPropertyValue('--fg').trim();
   const mutedFg = styles.getPropertyValue('--muted-fg').trim();
-  const recessedDeep = styles.getPropertyValue('--surface-recessed-deep').trim();
+  const recessedDeep = styles.getPropertyValue('--bg').trim();
   const histGrid = styles.getPropertyValue('--hist-grid').trim();
   const histLumaFill = styles.getPropertyValue('--hist-luma-fill').trim();
   const histRed = styles.getPropertyValue('--hist-red').trim();
@@ -147,9 +147,9 @@ function channelModifiedMask(curve: ToneCurve): number {
 }
 
 /**
- * 工业仪器四通道色调曲线编辑面板（1:1 对齐 `crates/komo-desktop/src/ui/curve.rs`）：
- * - 顶部为 CNC 凹槽通道切换器（`RGB / R / G / B`；黑白负片仅显示 `RGB` 主曲线提示）+ 单通道复位按钮；
- * - 主体为 `instrument-recessed-deep` 深 CNC 示波窗（4×4 网格、对角参考线、实时直方图背景、
+ * 四通道色调曲线编辑面板（对应 `crates/komo-desktop/src/ui/curve.rs`）：
+ * - 顶部为 通道切换器（`RGB / R / G / B`；黑白负片仅显示 `RGB` 主曲线提示）+ 单通道复位按钮；
+ * - 主体为 `rounded-control border border-studio-line` 方形画布（4×4 网格、对角参考线、实时直方图背景、
  *   非激活非恒等通道浅色虚影、当前通道 Fritsch–Carlson 单调三次样条与圆形控制句柄）；
  * - 交互：单击加点并可一气拖动、拖动控制点实时预览、松手提交撤销步；
  *   内点双击、右键或拖出画布 28 px 外可删除，端点双击或右键归位 `(0, 0)` / `(1, 1)`。
@@ -771,7 +771,7 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
       <div className="flex w-full items-center justify-between gap-1.5">
         {isBw ? (
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="instrument-badge inline-flex items-center gap-1 px-1.5 py-[1.5px]">
+            <span className="inline-flex items-center gap-1 ">
               <span
                 className="h-[5px] w-[5px] shrink-0 rounded-full"
                 style={{ backgroundColor: channelDotColor('rgb', colors) }}
@@ -788,7 +788,7 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
           <div
             role="radiogroup"
             aria-label={t('inspector.curve_section')}
-            className="instrument-recessed flex flex-1 items-center gap-[2px] p-[2px]"
+            className="rounded-control bg-studio-fill flex flex-1 items-center gap-[2px] p-[2px]"
           >
             {channelMeta.map((item) => {
               const selected = item.id === activeChannel;
@@ -806,11 +806,11 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
                       setChannel(item.id);
                     }
                   }}
-                  className={`flex h-[20px] flex-1 items-center justify-center gap-1 rounded-segment transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
+                  className={`flex h-[20px] flex-1 items-center justify-center gap-1 rounded-segment transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-line-strong ${
                     disabled ? 'cursor-default opacity-45' : 'cursor-pointer'
                   } ${
                     selected
-                      ? 'instrument-keycap-active text-studio-fg font-medium'
+                      ? 'rounded-segment border-transparent bg-studio-fill-active text-studio-fg font-medium'
                       : 'border border-transparent text-studio-muted hover:text-studio-fg'
                   }`}
                 >
@@ -840,9 +840,9 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
         )}
       </div>
 
-      {/* 曲线示波窗画布（大尺寸近方形光学示波窗，充分利用右栏空间） */}
+      {/* 曲线画布（大尺寸近方形画布，充分利用右栏空间） */}
       <div
-        className={`instrument-recessed-deep relative h-[252px] w-full overflow-hidden select-none ${
+        className={`rounded-control border border-studio-line relative h-[252px] w-full overflow-hidden select-none ${
           disabled ? 'opacity-50' : ''
         }`}
       >
@@ -859,7 +859,7 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
       </div>
 
       {/* 底部精密坐标读数条 / 交互提示 */}
-      <div className="instrument-recessed flex h-[22px] w-full items-center justify-between gap-1.5 px-2">
+      <div className="flex h-[18px] w-full items-center justify-between gap-1.5">
         {readout ? (
           <>
             <span className="inline-flex items-center gap-1">
@@ -871,7 +871,7 @@ export const ToneCurvePanel = memo(function ToneCurvePanel({
                 {channelMeta.find((c) => c.id === activeChannel)?.label ?? t('curve.channel_rgb')}
               </span>
             </span>
-            <span className="font-mono-nums text-[10.5px] font-medium text-studio-fg">
+            <span className="tabular-nums text-[10.5px] font-medium text-studio-fg">
               {t('curve.readout', { in_val: readout[0], out_val: readout[1] })}
             </span>
           </>

@@ -65,7 +65,7 @@
    - 由于 `PrintStage` 输出已经过胶片特性曲线动态压缩且乳剂散射自然限带，同时缩放预览已由 `InputTransform` 面积平均完成抗混叠，Lanczos-3 在 1:1 步距下可兼顾锐利细节、抗锯齿、抗摩尔纹与颗粒保留。
 3. **裁剪模式全图旋转预览模式（`mode = StagePreview`）**：
    - 供 `Scheduler::render_crop_preview` 使用，渲染完整未裁原片经 `mirror_x + quarter_turns + straighten_degrees` 旋转后的外接画布，使裁剪框在屏幕上始终保持水平轴对齐。
-   - 在有效原片边界 `[0, src_w] × [0, src_h]` 内用 Lanczos-3 采样（复用整幅未裁成片缓存 `uncropped_filmed_cache`，拖动水平校正时不重跑胶片管线），边界外填观片舱线性衬底色 `backdrop_linear`，并在外边缘做 1 px 抗锯齿平滑过渡。
+   - 在有效原片边界 `[0, src_w] × [0, src_h]` 内用 Lanczos-3 采样（复用整幅未裁成片缓存 `uncropped_filmed_cache`，拖动水平校正时不重跑胶片管线），边界外填照片背景的线性颜色 `backdrop_linear`，并在外边缘做 1 px 抗锯齿平滑过渡。
 
 ---
 

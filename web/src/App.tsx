@@ -157,7 +157,7 @@ export function App() {
   const rawCrashCountRef = useRef(0);
   const recoveringRef = useRef(false);
 
-  // ── 外观、毛玻璃、衬底与偏好设置 ──────────────────────────────────────────
+  // ── 外观、照片背景与偏好设置 ──────────────────────────────────────────
   const [settings, setSettings] = useState<StudioSettings>(loadStudioSettings);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -343,7 +343,7 @@ export function App() {
     }
   }, [showMobileGuide, webGpuUnsupported]);
 
-  // 应用外观、毛玻璃通透度、衬底设置并监听系统主题变化
+  // 应用外观与照片背景设置并监听系统主题变化
   useEffect(() => {
     const applied = applyStudioSettingsToDom(settings);
     setResolvedTheme(applied);
@@ -1246,7 +1246,7 @@ export function App() {
     }
   }, [commitState, history?.paperLocked, showToast, t]);
 
-  // 单组复位（1:1 对齐桌面端 reset_exposure_wb_section / reset_tone_section / reset_texture_section / reset_print_section）
+  // 单组复位（对应桌面端 reset_exposure_wb_section / reset_tone_section / reset_texture_section / reset_print_section）
   const handleResetExposureWbSection = useCallback(() => {
     const cur = liveStateRef.current;
     if (!cur || !specs) return;
@@ -2024,7 +2024,7 @@ export function App() {
     engineRef.current?.transport.setViewport(mode, 1, 0, 0, compareOriginalRef.current, 'settled');
   }, []);
 
-  // 观片舱的拖动、捏合与滚轮缩放：高频调用，只在模式切换（适应 / 100% / 自由倍率）时才更新 React 状态
+  // 照片区的拖动、捏合与滚轮缩放：高频调用，只在模式切换（适应 / 100% / 自由倍率）时才更新 React 状态
   const handleViewportChange = useCallback(
     (mode: ZoomMode, scale: number, panX: number, panY: number, phase: RenderPhase) => {
       panRef.current = { x: panX, y: panY };
@@ -2562,7 +2562,7 @@ export function App() {
 
   return (
     <div
-      className="studio-backdrop relative h-screen w-screen overflow-hidden select-none text-studio-fg"
+      className="bg-studio-bg relative h-screen w-screen overflow-hidden select-none text-studio-fg"
       onDragEnter={(e) => {
         e.preventDefault();
         if (e.dataTransfer.types.includes('Files')) {
@@ -2645,8 +2645,7 @@ export function App() {
         }}
       />
 
-      {/* 磨砂玻璃外壳层（GlassTier::Shell） */}
-      <div className="glass-shell flex h-full w-full flex-col overflow-hidden">
+      <div className="bg-studio-bg flex h-full w-full flex-col overflow-hidden">
         {/* 一体式透明顶栏（40 px） */}
         <TitleBar
           sidebarOpen={sidebarOpen}
@@ -2673,9 +2672,9 @@ export function App() {
         />
 
         {/* 上三面板 + 底照片条工作区（严格 6 px 外边距与面板间隙） */}
-        <div className="flex min-h-0 flex-1 flex-col gap-shell-gap p-shell-gap">
+        <div className="flex min-h-0 flex-1 flex-col">
           {/* 上层三浮卡行 */}
-          <div className="flex min-h-0 min-w-0 flex-1 gap-shell-gap">
+          <div className="flex min-h-0 min-w-0 flex-1">
             {sidebarOpen && (
               <FilmPane
                 gallery={gallery}
@@ -2904,8 +2903,8 @@ export function App() {
 
       {/* 全窗文件/文件夹拖入引导浮层 */}
       {isDragOver && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/45">
-          <div className="instrument-card flex flex-col items-center gap-2.5 px-10 py-8 text-center">
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-studio-scrim">
+          <div className="popover flex flex-col items-center gap-2.5 px-10 py-8 text-center">
             <Upload className="h-6 w-6 text-studio-fg" strokeWidth={1.75} />
             <div className="text-sm font-semibold text-studio-fg">
               {t('web.drop_overlay_title')}
@@ -2920,7 +2919,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="instrument-popover pointer-events-none fixed top-14 left-1/2 z-40 -translate-x-1/2 px-3.5 py-2 text-xs font-medium text-studio-fg"
+          className="popover pointer-events-none fixed top-14 left-1/2 z-40 -translate-x-1/2 px-3.5 py-2 text-xs font-medium text-studio-fg"
         >
           {toast}
         </div>

@@ -6,18 +6,18 @@ use std::sync::Arc;
 
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::dialog::{DialogClose, DialogFooter};
+use gpui_kit::component::dialog::DialogClose;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{
-    ActiveTheme as _, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, IconName, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
 use komo_core::film::{FilmLibrary, FilmStock, Source, StockKind};
 use rust_i18n::t;
 
 use super::stock::natural_cmp;
 use crate::assets::brand_icon_large;
-use crate::ui::InstrumentSurface;
+use crate::ui::{
+    LabeledButtonExt as _, Surface, SurfaceStyleExt as _, studio_dialog, studio_dialog_footer,
+};
 
 /// 按类别整理后的胶片库清单（彩色负片、彩色正片、彩色相纸、电影正片、黑白负片、黑白相纸）。
 pub struct GroupedStocks {
@@ -91,7 +91,6 @@ pub fn format_source_line(source: &Source) -> String {
 pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, move |dialog, _window, cx| {
         let theme = cx.theme();
-        let mono_font = theme.mono_font_family.clone();
         let grouped = grouped_stocks(&library);
         let total = grouped.negatives.len()
             + grouped.reversals.len()
@@ -111,7 +110,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                         .child(heading),
                 )
                 .children(stocks.iter().map(|stock| {
-                    InstrumentSurface::section()
+                    Surface::card()
                         .flex()
                         .flex_col()
                         .gap_1()
@@ -130,10 +129,8 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                                         .child(stock.name.clone()),
                                 )
                                 .child(
-                                    InstrumentSurface::badge()
-                                        .px_1p5()
-                                        .py_0p5()
-                                        .font_family(mono_font.clone())
+                                    div()
+                                        .tabular_nums()
                                         .text_xs()
                                         .text_color(theme.muted_foreground)
                                         .child(format!("{} · {}", stock.id, stock.data_version)),
@@ -204,7 +201,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                     ),
             )
             .children(data_sources.into_iter().map(|(name, cites, usage)| {
-                InstrumentSurface::section()
+                Surface::card()
                     .flex()
                     .flex_col()
                     .gap_1()
@@ -232,7 +229,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                     )
             }));
 
-        let hero = InstrumentSurface::section()
+        let hero = Surface::card()
             .flex()
             .flex_row()
             .items_start()
@@ -261,10 +258,8 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                                     .child("Komo"),
                             )
                             .child(
-                                InstrumentSurface::badge()
-                                    .px_1p5()
-                                    .py_0p5()
-                                    .font_family(mono_font.clone())
+                                div()
+                                    .tabular_nums()
                                     .text_xs()
                                     .text_color(theme.muted_foreground)
                                     .child(t!(
@@ -289,7 +284,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                         h_flex().pt_1().child(
                             Button::new("about-website")
                                 .outline()
-                                .xsmall()
+                                .labeled()
                                 .icon(IconName::Globe)
                                 .label(t!("command.visit_website"))
                                 .tooltip(t!("command.website_tooltip"))
@@ -308,7 +303,7 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
             .overflow_y_scrollbar()
             .child(hero)
             .child(
-                InstrumentSurface::section()
+                Surface::card()
                     .flex()
                     .flex_col()
                     .gap_1p5()
@@ -369,13 +364,11 @@ pub fn open_about_dialog(library: Arc<FilmLibrary>, window: &mut Window, cx: &mu
                     )),
             );
 
-        dialog
-            .title(t!("about.title"))
+        studio_dialog(dialog, t!("about.title"), body, cx)
             .width(px(640.0))
-            .child(body)
-            .footer(DialogFooter::new().child(
-                DialogClose::new().trigger(|button| button.small().label(t!("command.close"))),
-            ))
+            .footer(studio_dialog_footer(cx).child(div().flex_none().child(
+                DialogClose::new().trigger(|button| button.labeled().label(t!("command.close"))),
+            )))
     });
 }
 

@@ -240,7 +240,7 @@ fn bind_keys(cx: &mut App) {
     }
 }
 
-/// 打开主窗口（实体哑光金属机身，不启用透明磨砂层，杜绝桌面壁纸透色与多余合成开销）。
+/// 打开主窗口（窗口不透明，避免桌面壁纸透色与多余合成开销）。
 fn open_instrument_window<V: Render>(
     options: WindowOptions,
     cx: &mut App,

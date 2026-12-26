@@ -38,7 +38,7 @@ import {
 } from '../routing/routes';
 import { isMobileOrTabletDevice } from '../utils/deviceDetect';
 import { SiteLayout } from '../components/site/SiteLayout';
-import { InstrumentDivider } from '../components/ui/Glass';
+import { Divider } from '../components/ui/controls';
 
 function processCode(stock: CatalogStock): string {
   if (stock.isCinema) return 'CINE';
@@ -205,22 +205,22 @@ export function StockDetailPage({
       </nav>
 
       {/* Hero 主卡 */}
-      <section className="instrument-panel flex flex-col gap-5 p-5 sm:p-7">
+      <section className="card flex flex-col gap-5 p-5 sm:p-7">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="instrument-badge font-mono-nums px-2 py-0.5 font-semibold text-studio-fg">
+            <span className="tabular-nums font-semibold text-studio-fg">
               {processCode(stock)}
             </span>
-            <span className="instrument-badge px-2 py-0.5 font-medium text-studio-fg">
+            <span className="font-medium text-studio-fg">
               {t(kindLabelKey(stock.kind))}
             </span>
-            <span className="instrument-badge px-2 py-0.5 text-studio-muted">{stock.brand}</span>
+            <span className="text-studio-tertiary">{stock.brand}</span>
             {stock.hasFourthLayer && (
-              <span className="instrument-badge px-2 py-0.5 text-studio-muted">
+              <span className="text-studio-tertiary">
                 {t('web.films_badge_4layer')}
               </span>
             )}
-            <span className="instrument-badge font-mono-nums px-2 py-0.5 text-studio-muted">
+            <span className="tabular-nums text-studio-tertiary">
               {stock.id} · v4 · {stock.dataVersion}
             </span>
           </div>
@@ -236,7 +236,7 @@ export function StockDetailPage({
 
         {/* 主行动召唤（全屏唯一高对比实心主按钮，桌面端直达暗房锁定该卷，移动端清晰引导至 /download/） */}
         {isMobile ? (
-          <div className="instrument-section flex flex-col gap-3 p-4">
+          <div className="card flex flex-col gap-3 p-4">
             <div className="flex items-start gap-2.5 text-xs leading-relaxed text-studio-muted">
               <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-studio-fg" strokeWidth={1.75} />
               <span>{t('web.stock_try_mobile_hint')}</span>
@@ -251,7 +251,7 @@ export function StockDetailPage({
               </a>
               <a
                 href={filmsPath(locale)}
-                className="instrument-keycap inline-flex h-[36px] items-center gap-1.5 px-3.5 text-xs font-medium text-studio-fg no-underline"
+                className="btn-outline inline-flex h-[36px] items-center gap-1.5 px-3.5 text-xs font-medium text-studio-fg no-underline"
               >
                 <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>{t('web.stock_back_to_library')}</span>
@@ -270,7 +270,7 @@ export function StockDetailPage({
             </a>
             <a
               href={filmsPath(locale)}
-              className="instrument-keycap inline-flex h-[38px] items-center gap-1.5 px-3.5 text-xs font-medium text-studio-fg no-underline"
+              className="btn-outline inline-flex h-[38px] items-center gap-1.5 px-3.5 text-xs font-medium text-studio-fg no-underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>{t('web.stock_back_to_library')}</span>
@@ -282,7 +282,7 @@ export function StockDetailPage({
       {/* 双列信息卡：暗房搭配内链 + 等宽技术参数表 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* 暗房搭配与双向关联 */}
-        <section className="instrument-panel flex flex-col gap-3.5 p-5">
+        <section className="card flex flex-col gap-3.5 p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-studio-fg">
             <Layers className="h-4 w-4 text-studio-muted" strokeWidth={1.75} />
             <h2>{t('web.stock_pairing_heading')}</h2>
@@ -290,7 +290,7 @@ export function StockDetailPage({
 
           {stock.kind === 'negative' && recPaper && (
             <div className="flex flex-col gap-3">
-              <div className="instrument-section flex flex-col gap-1.5 p-3.5">
+              <div className="card flex flex-col gap-1.5 p-3.5">
                 <span className="text-[11px] font-medium text-studio-muted">
                   {t('web.stock_pairing_recommended_paper')}
                 </span>
@@ -301,7 +301,7 @@ export function StockDetailPage({
                   <span>{recPaper.name}</span>
                   <ArrowRight className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />
                 </a>
-                <span className="font-mono-nums text-[11px] text-studio-tertiary">
+                <span className="tabular-nums text-[11px] text-studio-tertiary">
                   {recPaper.sources[0]?.publication} · {recPaper.sources[0]?.edition}
                 </span>
               </div>
@@ -321,7 +321,7 @@ export function StockDetailPage({
                   <a
                     key={paper.id}
                     href={stockPath(locale, paper.id)}
-                    className="instrument-keycap flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-medium text-studio-fg no-underline"
+                    className="btn-outline flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-medium text-studio-fg no-underline"
                   >
                     <span>{paper.name}</span>
                     <ArrowRight className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />
@@ -346,7 +346,7 @@ export function StockDetailPage({
                       <a
                         key={film.id}
                         href={stockPath(locale, film.id)}
-                        className="instrument-keycap inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-studio-fg no-underline"
+                        className="btn-outline inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-studio-fg no-underline"
                       >
                         <span>{film.name}</span>
                         <ArrowRight className="h-3 w-3 text-studio-muted" strokeWidth={1.75} />
@@ -371,7 +371,7 @@ export function StockDetailPage({
                   <a
                     key={rev.id}
                     href={stockPath(locale, rev.id)}
-                    className="instrument-keycap inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-studio-fg no-underline"
+                    className="btn-outline inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-studio-fg no-underline"
                   >
                     <span>{rev.name}</span>
                     <ArrowRight className="h-3 w-3 text-studio-muted" strokeWidth={1.75} />
@@ -383,41 +383,40 @@ export function StockDetailPage({
         </section>
 
         {/* 物理建模与等宽技术参数表 */}
-        <section className="instrument-panel flex flex-col gap-3.5 p-5">
+        <section className="card flex flex-col gap-3.5 p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-studio-fg">
             <Cpu className="h-4 w-4 text-studio-muted" strokeWidth={1.75} />
             <h2>{t('web.stock_specs_heading')}</h2>
           </div>
 
-          <dl className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
-            <div className="instrument-recessed flex flex-col gap-0.5 p-3">
-              <dt className="text-[10.5px] text-studio-muted">{t('web.stock_spec_id')}</dt>
-              <dd className="font-mono-nums font-medium text-studio-fg">{stock.id}</dd>
+          <dl className="flex flex-col text-xs">
+            <div className="flex flex-col gap-0.5 border-t border-studio-line py-2.5 sm:flex-row sm:gap-4">
+              <dt className="shrink-0 text-studio-muted sm:w-[132px]">{t('web.stock_spec_id')}</dt>
+              <dd className="tabular-nums font-medium text-studio-fg">{stock.id}</dd>
             </div>
-            <div className="instrument-recessed flex flex-col gap-0.5 p-3">
-              <dt className="text-[10.5px] text-studio-muted">{t('web.stock_spec_version')}</dt>
-              <dd className="font-mono-nums font-medium text-studio-fg">
+            <div className="flex flex-col gap-0.5 border-t border-studio-line py-2.5 sm:flex-row sm:gap-4">
+              <dt className="shrink-0 text-studio-muted sm:w-[132px]">{t('web.stock_spec_version')}</dt>
+              <dd className="tabular-nums font-medium text-studio-fg">
                 format 4 · {stock.dataVersion}
               </dd>
             </div>
-            <div className="instrument-recessed flex flex-col gap-0.5 p-3 sm:col-span-2">
-              <dt className="text-[10.5px] text-studio-muted">{t('web.stock_spec_illuminant')}</dt>
-              <dd className="font-mono-nums font-medium text-studio-fg">
+            <div className="flex flex-col gap-0.5 border-t border-studio-line py-2.5 sm:flex-row sm:gap-4">
+              <dt className="shrink-0 text-studio-muted sm:w-[132px]">{t('web.stock_spec_illuminant')}</dt>
+              <dd className="tabular-nums font-medium text-studio-fg">
                 {illuminantDisplay(stock, t)}
               </dd>
             </div>
-            <div className="instrument-recessed flex flex-col gap-0.5 p-3 sm:col-span-2">
-              <dt className="text-[10.5px] text-studio-muted">{t('web.stock_spec_spectral')}</dt>
-              <dd className="leading-relaxed text-studio-fg/90">{t('web.stock_spec_spectral_val')}</dd>
+            <div className="flex flex-col gap-0.5 border-t border-studio-line py-2.5 sm:flex-row sm:gap-4">
+              <dt className="shrink-0 text-studio-muted sm:w-[132px]">{t('web.stock_spec_spectral')}</dt>
+              <dd className="leading-relaxed text-studio-fg">{t('web.stock_spec_spectral_val')}</dd>
             </div>
             {features.length > 0 && (
-              <div className="instrument-recessed flex flex-col gap-1.5 p-3 sm:col-span-2">
-                <dt className="text-[10.5px] text-studio-muted">{t('web.stock_spec_features')}</dt>
-                <dd className="flex flex-wrap gap-1.5">
+              <div className="flex flex-col gap-0.5 border-t border-studio-line py-2.5 sm:flex-row sm:gap-4">
+                <dt className="shrink-0 text-studio-muted sm:w-[132px]">{t('web.stock_spec_features')}</dt>
+                <dd className="flex flex-col gap-1 leading-relaxed text-studio-fg">
                   {features.map((feat) => (
                     <span
                       key={feat}
-                      className="instrument-section px-2 py-0.5 text-[11px] text-studio-fg/90"
                     >
                       {feat}
                     </span>
@@ -430,7 +429,7 @@ export function StockDetailPage({
       </div>
 
       {/* 官方技术手册引用表（[[source]] 全量列出） */}
-      <section className="instrument-panel flex flex-col gap-3.5 p-5 sm:p-6">
+      <section className="card flex flex-col gap-3.5 p-5 sm:p-6">
         <div className="flex items-center gap-2 text-sm font-semibold text-studio-fg">
           <BookOpen className="h-4 w-4 text-studio-muted" strokeWidth={1.75} />
           <h2>{t('web.stock_sources_heading')}</h2>
@@ -440,12 +439,12 @@ export function StockDetailPage({
           {stock.sources.map((src, idx) => (
             <div
               key={`${src.publication}-${idx}`}
-              className="instrument-section flex flex-col gap-2.5 p-4"
+              className="card flex flex-col gap-2.5 p-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[11px] font-semibold text-studio-fg">
+                    <span className="tabular-nums text-[11px] font-semibold text-studio-fg">
                       {src.publication}
                     </span>
                     <span className="text-[13px] font-semibold text-studio-fg">
@@ -462,7 +461,7 @@ export function StockDetailPage({
                     href={src.url}
                     target="_blank"
                     rel="noopener noreferrer nofollow"
-                    className="instrument-keycap inline-flex h-[26px] shrink-0 items-center gap-1 px-2.5 text-[11px] font-medium text-studio-muted no-underline hover:text-studio-fg"
+                    className="btn-outline inline-flex h-[26px] shrink-0 items-center gap-1 px-2.5 text-[11px] font-medium text-studio-muted no-underline hover:text-studio-fg"
                   >
                     <span>{t('web.stock_sources_open_ref')}</span>
                     <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
@@ -470,7 +469,7 @@ export function StockDetailPage({
                 )}
               </div>
 
-              <InstrumentDivider />
+              <Divider />
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
@@ -479,7 +478,7 @@ export function StockDetailPage({
                     return (
                       <span
                         key={u}
-                        className="instrument-badge px-2 py-0.5 text-[10.5px] text-studio-muted"
+                        className="text-[10.5px] text-studio-tertiary"
                       >
                         {key ? t(key) : u}
                       </span>
@@ -496,7 +495,7 @@ export function StockDetailPage({
       </section>
 
       {/* SIM-06 商标免责与 D-27 数据声明 */}
-      <section className="instrument-panel flex flex-col gap-2.5 p-5">
+      <section className="card flex flex-col gap-2.5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-studio-fg">
             <Scale className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />
@@ -519,7 +518,7 @@ export function StockDetailPage({
 
       {/* 同类胶片快速内链 */}
       {siblings.length > 0 && stock.kind !== 'reversal' && (
-        <section className="instrument-panel flex flex-col gap-3 p-5">
+        <section className="card flex flex-col gap-3 p-5">
           <h2 className="text-xs font-semibold text-studio-muted">
             {t('web.stock_prev_next_heading')}
           </h2>
@@ -528,7 +527,7 @@ export function StockDetailPage({
               <a
                 key={item.id}
                 href={stockPath(locale, item.id)}
-                className="instrument-keycap inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-studio-muted no-underline hover:text-studio-fg"
+                className="btn-outline inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-studio-muted no-underline hover:text-studio-fg"
               >
                 <span>{item.name}</span>
               </a>

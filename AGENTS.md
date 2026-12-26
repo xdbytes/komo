@@ -6,7 +6,7 @@
 
 Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用中文。
 
-- 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit（工业机械仪器风 Titanium / Silver 双主题，默认 Titanium，D-44）。
+- 桌面版：Rust，GPL-3.0-or-later 开源，支持 macOS、Windows、Linux；界面用 GPUI + gpui-kit（细线风格，深色 / 浅色双主题，默认深色，D-59）。
 - Web 端（W0–W4 已完成，待办 W5，D-42 / D-44）：GPL-3.0-or-later 开源，位于本仓库；桌面浏览器原生 WebGPU 零拷贝在线完整暗房 + 231 个静态预渲染 7 语路由（33 × 7，含 203 个原厂品牌名胶片 SEO 页；React 19 + TypeScript + Tailwind + 双独立 WASM + 多 Worker 分带 RAW 解码，见 [docs/architecture.md](docs/architecture.md) 第 8 节）；手机和平板访问暗房页时引导下载移动端。
 - 移动版（iOS、鸿蒙 HarmonyOS、安卓 Android）：闭源收费，复用同一个 Rust 引擎 `komo-core`，经纯 C ABI 与 `wgpu::Surface` 零拷贝上屏（iOS 打包为 XCFramework，见决定记录 D-38）。
 - **核心产品优先级（2026-11-24 确立，2026-11-26 按 D-40 修订帧率口径）**：**UI 美观性与精致度** 与 **图片处理效果、运行流畅、运行效率** 处于同等最高优先级（四项并列的核心产品支柱）。桌面端与 Web 端暗房必须呈现一眼可感知的精致感与高级感（对标原生精密桌面软件，遵循 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)），绝不接受粗糙、简陋的“能用就行”式界面；同时所有视觉打磨都不得以牺牲 60 Hz 预览跟手度（硬底线，高端高刷机型追求 120 Hz 加分体验，见 D-40）和渲染效率为代价。
@@ -21,7 +21,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 | `crates/komo-core/testdata/golden/` | 金样图（33 个文件） |
 | `crates/komo-photo` | 开源桌面端与开源 Web 端共用的纯 Rust 常规编解码与元数据层（8/16 位 TIFF/JPEG/PNG、ICC/EXIF、RAW 内嵌预览秒提、JPEG 95 / 16 位无损 TIFF 导出打包，严禁含 `rawler`） |
 | `crates/komo-raw` | 开源桌面端与开源 Web 端共用的 RAW 解码：包装 rawler（LGPL-2.1，只有它能依赖 rawler，严禁进 `komo-core` 与闭源移动端），DNG 的无损 JPEG 解压、线性化和 OpcodeList，以及拜耳去马赛克自己写；流水线里调引擎做高光恢复（裁切量化 → 高光恢复 → 转向），切带之前量出噪声参数，噪声表由它的测试标定（`noise`，D-55）；去马赛克之后的一串可按行带分给多个 Worker、结果逐位相同（`develop`，D-42 补充三）；没有内嵌预览的 RAW 按块合并出照片条小图（`thumbnail`） |
-| `crates/komo-desktop` | 桌面版可执行程序 `Komo`：工业机械仪器风主题与原语（`src/theme.rs`、`src/ui/`）、用户通用设置（`src/settings.rs`）、图标与品牌资源（`src/assets.rs`）、暗房界面（左胶片工坊、中观片舱、右参数工坊、底照片条/目录浏览、设置/导出/关于弹窗，`src/editor/`）、照片导入封装（`src/photo/`）、成品分块导出（`src/export.rs`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
+| `crates/komo-desktop` | 桌面版可执行程序 `Komo`：主题与公用组件（`src/theme.rs`、`src/ui/`）、用户通用设置（`src/settings.rs`）、图标与品牌资源（`src/assets.rs`）、暗房界面（左胶片栏、中照片区、右参数栏、底照片条/目录浏览、设置/导出/关于弹窗，`src/editor/`）、照片导入封装（`src/photo/`）、成品分块导出（`src/export.rs`）、参数附属文件（`src/sidecar.rs`）和预览通道（`src/preview/`） |
 | `crates/komo-web-render` / `crates/komo-web-raw` / `web/` | 开源 Web 端（W0–W4 已完成，待办 W5）：常驻渲染 WASM（零 `rawler`）、按需懒加载/可销毁多 Worker 分带 RAW WASM 与 React 19 / TypeScript / Tailwind + SSG 静态站点前端工程 |
 | `crates/komo-digitize` | 开发工具（不进发行版）：从厂商数据手册的 PDF 读出胶片曲线，做数据的第二层校验（`check`）和整条链路的第三层校验（`chain-check`），生成胶片包（`pack`） |
 | `data/datasheets/` | 数字化的胶片数据（41 目录 = 37 手册 + 4 滤镜）：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml`（151 项） |
@@ -47,8 +47,8 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 | [docs/roadmap.md](docs/roadmap.md) | 1.0 发布前的主线待办、引擎重开条件和 1.0 之后的需求池 |
 | [docs/architecture.md](docs/architecture.md) | 分层、接口、数据流（7 个 crate + `web/` + 移动私有仓边界） |
 | [docs/decisions.md](docs/decisions.md) | 关键决定记录 `D-01`–`D-58`（文首附主题速查表）及重新考虑条件 |
-| [docs/design/design-system.md](docs/design/design-system.md) | **跨平台统一设计宪法**（四端共享工业机械仪器风准则、5 大材质原语、官网画册规范与 10 条 UI 反模式红线） |
-| [docs/design/tokens.json](docs/design/tokens.json) | **跨端唯一设计令牌真相源**（W3C DTCG 格式，由 `scripts/gen-design-tokens.py` 生成各端令牌文件并做 `--check` 防漂移校验） |
+| [docs/design/design-system.md](docs/design/design-system.md) | **桌面端与 Web 端视觉规范**（细线风格：原则、颜色、圆角、组件画法与 10 条不要做的事；官网和 iOS 各自独立，D-59） |
+| [docs/design/tokens.json](docs/design/tokens.json) | **桌面端与 Web 端唯一的设计令牌**（W3C DTCG 格式，由 `scripts/gen-design-tokens.py` 生成两端令牌文件，`--check` 校验；官网的令牌冻结在同目录 `site-tokens.css`） |
 | [docs/design/desktop-ui.md](docs/design/desktop-ui.md) | 桌面端与 Web 端暗房特化布局、交互与双端平台差异（显式继承 `design-system.md`） |
 | `docs/specs/` | 12 份引擎与底层算法书面规格 |
 | [docs/measurements/README.md](docs/measurements/README.md) | 最新性能基线总表与全部 30 份历史测量记录索引 |
@@ -121,8 +121,8 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
   - Claude Code 会自动加载；其他 AI 助手直接读这两个目录。规范里提到的 gpui-kit.com 在线文档可能比 0.10.0 新，API 以 `vendor/` 里的源码为准。规范和本文件冲突时以本文件为准。
 - 桌面端与 Web 端 UI 开发必须同步遵循 [docs/design/design-system.md](docs/design/design-system.md)（含 10 条 UI 反模式红线）与 [docs/design/desktop-ui.md](docs/design/desktop-ui.md)：
   - 所有跨端色彩、圆角、空间尺与字体令牌统一维护于 [docs/design/tokens.json](docs/design/tokens.json)，通过 `python3 scripts/gen-design-tokens.py` 自动生成 `crates/komo-desktop/src/theme_tokens.rs` 与 `web/src/styles/tokens.css`（严禁手改生成文件，视图代码禁止散落原始 hex / rgb / hsla 颜色字面量）；
-  - 新增面板、页头、分组卡、凹槽控件、实体按键、分隔线与微铭牌必须复用 `crates/komo-desktop/src/ui/` 中的工业机械基础原语（`InstrumentSurface`、`InstrumentTier`、`InstrumentStyleExt`、`InstrumentDivider`），不各自手拼背景、高光边或阴影；
-  - 坚守中性无色偏原则（照片正后方衬底严格保持 100% 不透明中性深炭/中灰，外裹深炭阳极氧化观片框）、精密小圆角、贯穿对齐脊线、等宽数字排版与克制正红信号色，并同时保证银白浅色（Silver）与暗钛深色（Titanium）模式下的精致度与对比度。
+  - 新增面板、页头、分组、按钮、分隔线必须复用 `crates/komo-desktop/src/ui/`（`Surface`、`SurfaceTier`、`SurfaceStyleExt`、`Line`、`PaneHeader`、`PanelSection`）与 `web/src/components/ui/controls.tsx` 的公用组件，不各自手拼底色、边框或投影；
+  - 守住中性无色偏（灰阶零饱和度，照片背景 100% 不透明、不带颜色）、1 px 细线分区、数值用等宽数字（`tabular-nums`）、红色只表示改过 / 溢出 / 破坏性操作，并同时保证深色和浅色主题的精致度与对比度。
 - 测试模块里不要写 `use super::*` 去引入 `gpui_kit::*`：那会把 gpui 的 `test` 宏引进来，盖住标准库的 `#[test]`。
 - 提交前跑（和 CI 一致；CI 的 clippy 把工作区里的警告当错误）：
   ```sh
@@ -145,7 +145,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
   - 基准测试和新旧对比只在本文件或相关规格要求时跑（例如下一条的预览基准），或者项目所有者要求时跑。
   - 色彩与引擎输出、`.komo` 配方格式、旧数据迁移，以及难复现的问题不受上面限制，查到有把握为止。
   - 只做任务要求的事。顺手发现的其他问题列在最后，不擅自改。桌面与 Web 两端同步、规格和文档同步属于任务本身。
-- 界面改动的验收（2026-12-23 项目所有者定）：改了看得见的界面，做完第一版先在实际界面里截图，暗钛和银白都看。新增或重做界面时，再让一个没参与开发的子代理对照设计规范挑毛病，改完再看，最多两轮；改文案、调间距这类小改动自己看过截图就行。交付时写明还有哪里弱、哪里没验证到。胶片观感由项目所有者看样决定，子代理的意见不能代替。
+- 界面改动的验收（2026-12-23 项目所有者定）：改了看得见的界面，做完第一版先在实际界面里截图，深色和浅色都看。新增或重做界面时，再让一个没参与开发的子代理对照设计规范挑毛病，改完再看，最多两轮；改文案、调间距这类小改动自己看过截图就行。交付时写明还有哪里弱、哪里没验证到。胶片观感由项目所有者看样决定，子代理的意见不能代替。
 - 改动预览链路或升级 GPUI 后，跑预览基准测试，把结果和 `docs/measurements/` 里的记录对比：
   ```sh
   cargo run --release -p komo-desktop --features bench -- --bench

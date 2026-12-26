@@ -17,7 +17,7 @@ import { useI18n } from '../i18n';
 import type { AppRoute } from '../routing/routes';
 import { aboutPath, stockPath, tryStockPath } from '../routing/routes';
 import { SiteLayout } from '../components/site/SiteLayout';
-import { InstrumentDivider } from '../components/ui/Glass';
+import { Divider } from '../components/ui/controls';
 
 type CategoryFilter = 'all' | 'negative' | 'reversal' | 'bw_negative' | 'papers';
 type BrandFilter = 'all' | CatalogBrand;
@@ -45,9 +45,9 @@ function StockCard({ stock }: { stock: CatalogStock }) {
   const recPaper = stock.recommendedPaper ? CATALOG_BY_ID.get(stock.recommendedPaper) : null;
 
   return (
-    <article className="instrument-section group flex flex-col justify-between gap-3 p-4 transition-colors hover:border-studio-border-active">
+    <article className="card group flex flex-col justify-between gap-3 p-4 transition-colors hover:border-studio-line-strong">
       <div className="flex flex-col gap-2">
-        {/* 顶行：名称 + 工艺凹槽微铭牌 */}
+        {/* 顶行：名称 + 工艺标签 */}
         <div className="flex items-start justify-between gap-2">
           <a
             href={stockPath(locale, stock.id)}
@@ -56,21 +56,21 @@ function StockCard({ stock }: { stock: CatalogStock }) {
             {stock.name}
           </a>
           <div className="flex shrink-0 flex-wrap justify-end gap-1">
-            <span className="instrument-badge font-mono-nums px-1.5 py-0.5 text-[10px] font-semibold text-studio-fg">
+            <span className="tabular-nums text-[10px] font-semibold text-studio-fg">
               {processCode(stock)}
             </span>
             {stock.hasFourthLayer && (
-              <span className="instrument-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
+              <span className="text-[10px] font-medium text-studio-tertiary">
                 {t('web.films_badge_4layer')}
               </span>
             )}
             {stock.hasLensFilters && (
-              <span className="instrument-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
+              <span className="text-[10px] font-medium text-studio-tertiary">
                 {t('web.films_badge_filters')}
               </span>
             )}
             {stock.hasGrades && (
-              <span className="instrument-badge px-1.5 py-0.5 text-[10px] font-medium text-studio-muted">
+              <span className="text-[10px] font-medium text-studio-tertiary">
                 {t('web.films_badge_grades')}
               </span>
             )}
@@ -78,16 +78,16 @@ function StockCard({ stock }: { stock: CatalogStock }) {
         </div>
 
         {/* 元信息徽标行 */}
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-studio-muted">
-          <span className="instrument-badge px-1.5 py-0.5">{stock.brand}</span>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-studio-muted">
+          <span>{stock.brand}</span>
           {stock.illuminant === 'blackbody-3200' && (
-            <span className="instrument-badge px-1.5 py-0.5">{t('web.films_badge_tungsten')}</span>
+            <span>{t('web.films_badge_tungsten')}</span>
           )}
           {stock.illuminant === 'D55' && (
-            <span className="instrument-badge px-1.5 py-0.5">{t('web.films_badge_daylight')}</span>
+            <span>{t('web.films_badge_daylight')}</span>
           )}
           {primary && (
-            <span className="font-mono-nums text-[10.5px] text-studio-tertiary">
+            <span className="tabular-nums text-[10.5px] text-studio-tertiary">
               {primary.publication} · {primary.edition}
             </span>
           )}
@@ -107,9 +107,9 @@ function StockCard({ stock }: { stock: CatalogStock }) {
         </div>
       </div>
 
-      {/* 底部双入口：CNC 刻线 + 详情 + 直达暗房 */}
+      {/* 底部双入口：细线 + 详情 + 直达暗房 */}
       <div className="flex flex-col gap-2.5">
-        <InstrumentDivider />
+        <Divider />
         <div className="flex items-center justify-between gap-2 text-[11.5px]">
           <a
             href={stockPath(locale, stock.id)}
@@ -121,7 +121,7 @@ function StockCard({ stock }: { stock: CatalogStock }) {
 
           <a
             href={tryStockPath(locale, stock)}
-            className="instrument-keycap inline-flex h-[24px] items-center gap-1 px-2 text-[11px] font-medium text-studio-muted no-underline hover:text-studio-fg"
+            className="btn-outline inline-flex h-[24px] items-center gap-1 px-2 text-[11px] font-medium text-studio-muted no-underline hover:text-studio-fg"
           >
             <Sparkles className="h-2.5 w-2.5" strokeWidth={1.75} />
             <span>{t('web.films_card_try_short')}</span>
@@ -195,10 +195,10 @@ export function FilmsPage({ route }: { route: AppRoute }) {
 
   return (
     <SiteLayout route={route}>
-      {/* Hero 工业机械仪器总览面板 */}
-      <section className="instrument-panel flex flex-col gap-4 p-5 sm:p-7">
+      {/* Hero 总览 */}
+      <section className="card flex flex-col gap-4 p-5 sm:p-7">
         <div className="flex flex-col gap-2">
-          <div className="instrument-badge inline-flex w-fit items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium text-studio-muted">
+          <div className="inline-flex w-fit items-center gap-1.5 text-[11px] font-medium text-studio-tertiary">
             <Film className="h-3 w-3" strokeWidth={1.75} />
             <span>{t('web.films_hero_eyebrow')}</span>
           </div>
@@ -211,24 +211,24 @@ export function FilmsPage({ route }: { route: AppRoute }) {
         </div>
 
         {/* 数量概览微徽标 */}
-        <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-          <span className="instrument-badge font-mono-nums px-2.5 py-1 text-studio-fg">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px]">
+          <span className="tabular-nums text-studio-fg">
             {t('web.films_stat_negatives', { count: CATALOG_GROUPS.negatives.length })}
           </span>
-          <span className="instrument-badge font-mono-nums px-2.5 py-1 text-studio-fg">
+          <span className="tabular-nums text-studio-fg">
             {t('web.films_stat_reversals', { count: CATALOG_GROUPS.reversals.length })}
           </span>
-          <span className="instrument-badge font-mono-nums px-2.5 py-1 text-studio-fg">
+          <span className="tabular-nums text-studio-fg">
             {t('web.films_stat_bw', { count: CATALOG_GROUPS.bwNegatives.length })}
           </span>
-          <span className="instrument-badge font-mono-nums px-2.5 py-1 text-studio-fg">
+          <span className="tabular-nums text-studio-fg">
             {t('web.films_stat_papers', { count: CATALOG_GROUPS.allPapersAndPrint.length })}
           </span>
         </div>
 
-        <InstrumentDivider />
+        <Divider />
 
-        {/* 交互式筛选栏：品类用底部 CNC 刻线 + 2px 正红短标尺杠，厂商用 CNC 凹槽分段选择器 */}
+        {/* 交互式筛选栏：品类用底部 细线 + 2px 短线，厂商用 分段选择器 */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1">
             <span className="mr-1 text-[11px] font-medium text-studio-muted">
@@ -251,7 +251,7 @@ export function FilmsPage({ route }: { route: AppRoute }) {
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-studio-accent-red"
+                      className="absolute bottom-0 left-2 right-2 h-[1.5px] bg-studio-fg"
                     />
                   )}
                 </button>
@@ -263,7 +263,7 @@ export function FilmsPage({ route }: { route: AppRoute }) {
             <span className="text-[11px] font-medium text-studio-muted">
               {t('web.films_filter_brand')}
             </span>
-            <div className="instrument-recessed inline-flex items-center p-[2px]">
+            <div className="rounded-control bg-studio-fill inline-flex items-center p-[2px]">
               {brandOptions.map((opt) => {
                 const active = brand === opt.value;
                 return (
@@ -273,7 +273,7 @@ export function FilmsPage({ route }: { route: AppRoute }) {
                     onClick={() => setBrand(opt.value)}
                     className={`h-[24px] rounded-segment px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
                       active
-                        ? 'instrument-keycap-active text-studio-fg'
+                        ? 'rounded-segment border-transparent bg-studio-fill-active text-studio-fg'
                         : 'text-studio-muted hover:text-studio-fg'
                     }`}
                   >
@@ -288,17 +288,17 @@ export function FilmsPage({ route }: { route: AppRoute }) {
 
       {/* 分组卡片列表 */}
       {sections.length === 0 ? (
-        <div className="instrument-panel p-8 text-center text-xs text-studio-muted">
+        <div className="card p-8 text-center text-xs text-studio-muted">
           {t('web.films_filter_empty')}
         </div>
       ) : (
         sections.map((section) => (
-          <section key={section.id} className="instrument-panel flex flex-col gap-3.5 p-5 sm:p-6">
+          <section key={section.id} className="card flex flex-col gap-3.5 p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold tracking-[-0.01em] text-studio-fg sm:text-[15px]">
                 {section.title}
               </h2>
-              <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[11px] text-studio-muted">
+              <span className="tabular-nums text-[11px] text-studio-tertiary">
                 {section.filtered.length}
               </span>
             </div>
@@ -313,7 +313,7 @@ export function FilmsPage({ route }: { route: AppRoute }) {
       )}
 
       {/* 底部商标与数据合规声明 */}
-      <section className="instrument-panel flex flex-col gap-2.5 p-5">
+      <section className="card flex flex-col gap-2.5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-studio-fg">
             <Scale className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />

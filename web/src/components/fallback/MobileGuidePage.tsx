@@ -7,13 +7,13 @@ import type { AppearanceMode, StudioSettings } from '../../state/settings';
 import { isIosDevice } from '../../utils/deviceDetect';
 import { BrandIcon } from '../ui/BrandIcon';
 import { BrandLockup } from '../ui/BrandLockup';
-import { GlassBadge, InstrumentDivider, StudioButton } from '../ui/Glass';
+import { Tag, Divider, StudioButton } from '../ui/controls';
 
 /**
- * 手机与平板访问暗房页时的工业机械原生 App 下载引导页（D-42 1A / WEB-01）：
+ * 手机与平板访问暗房页时的原生 App 下载引导页（D-42 1A / WEB-01）：
  * - 清晰说明完整在线暗房面向桌面浏览器；
  * - 介绍 iOS / 鸿蒙 / 安卓移动端与开源桌面端各自优势；iPhone / iPad 的主按钮直接去 App Store，其他设备去下载页；
- * - 严格使用中性零饱和度工业机械仪器令牌，银白浅色与暗钛深色双主题同等精致。
+ * - 严格使用中性零饱和度令牌，浅色与深色双主题同等精致。
  */
 export function MobileGuidePage({
   settings,
@@ -28,7 +28,7 @@ export function MobileGuidePage({
   const isIos = isIosDevice();
 
   return (
-    <div className="instrument-chassis min-h-screen w-full overflow-y-auto text-studio-fg">
+    <div className="bg-studio-bg min-h-screen w-full overflow-y-auto text-studio-fg">
       <div className="flex min-h-screen w-full flex-col items-center justify-between px-4 py-5">
         {/* 顶栏：品牌 + 外观/语言快速切换 */}
         <header className="flex w-full max-w-[540px] items-center justify-between gap-2">
@@ -57,7 +57,7 @@ export function MobileGuidePage({
               aria-label={t('settings.language')}
               value={locale}
               onChange={(e) => setLocale(e.target.value as LocaleCode)}
-              className="instrument-keycap h-[26px] px-2 text-[11px] font-medium text-studio-fg cursor-pointer"
+              className="btn-outline h-[26px] px-2 text-[11px] font-medium text-studio-fg cursor-pointer"
             >
               {LOCALE_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
@@ -68,9 +68,9 @@ export function MobileGuidePage({
           </div>
         </header>
 
-        {/* 核心工业机械引导面板 */}
+        {/* 引导 */}
         <main className="my-5 flex w-full max-w-[540px] flex-col gap-3.5">
-          <div className="instrument-panel flex flex-col gap-4 p-5">
+          <div className="card flex flex-col gap-4 p-5">
             <div className="flex flex-col items-center gap-2.5 text-center">
               <BrandIcon size={56} className="rounded-[8px]" />
               <div className="flex flex-col gap-1">
@@ -82,14 +82,14 @@ export function MobileGuidePage({
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-1.5">
-                <GlassBadge>{t('web.mobile_badge_ios')}</GlassBadge>
-                <GlassBadge>{t('web.mobile_badge_harmony')}</GlassBadge>
-                <GlassBadge>{t('web.mobile_badge_android')}</GlassBadge>
+                <Tag>{t('web.mobile_badge_ios')}</Tag>
+                <Tag>{t('web.mobile_badge_harmony')}</Tag>
+                <Tag>{t('web.mobile_badge_android')}</Tag>
               </div>
             </div>
 
-            {/* 移动端核心优势（一级 instrument-section 分组卡） */}
-            <div className="instrument-section flex flex-col gap-2.5 p-3.5">
+            {/* 移动端核心优势（一级 card 分组卡） */}
+            <div className="card flex flex-col gap-2.5 p-3.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-studio-fg">
                 <Smartphone className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
                 <span>{t('web.mobile_app_card_title')}</span>
@@ -108,7 +108,7 @@ export function MobileGuidePage({
                 </a>
                 <a
                   href={filmsPath(locale)}
-                  className="instrument-keycap inline-flex h-[32px] items-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
+                  className="btn-outline inline-flex h-[32px] items-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
                 >
                   <Film className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{t('web.mobile_browse_films_cta')}</span>
@@ -121,8 +121,8 @@ export function MobileGuidePage({
               )}
             </div>
 
-            {/* 桌面端与在线暗房说明（一级 instrument-section） */}
-            <div className="instrument-section flex flex-col gap-2 p-3.5">
+            {/* 桌面端与在线暗房说明（一级 card） */}
+            <div className="card flex flex-col gap-2 p-3.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-studio-fg">
                 <Laptop className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
                 <span>{t('web.mobile_desktop_card_title')}</span>
@@ -130,7 +130,7 @@ export function MobileGuidePage({
               <p className="text-xs leading-relaxed text-studio-muted">
                 {t('web.mobile_desktop_card_desc')}
               </p>
-              <div className="flex flex-wrap items-center gap-2 pt-0.5 font-mono-nums text-[11px] text-studio-muted">
+              <div className="flex flex-wrap items-center gap-2 pt-0.5 tabular-nums text-[11px] text-studio-muted">
                 <span className="inline-flex items-center gap-1">
                   <Monitor className="h-3 w-3" strokeWidth={1.75} />
                   macOS · Windows · Linux
@@ -140,7 +140,7 @@ export function MobileGuidePage({
               </div>
             </div>
 
-            <InstrumentDivider />
+            <Divider />
 
             {/* 底部快捷入口：关于页 + 极端情况桌面继续 */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

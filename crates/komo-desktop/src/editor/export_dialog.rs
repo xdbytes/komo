@@ -7,9 +7,10 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::{DialogClose, DialogFooter};
+use gpui_kit::component::dialog::DialogClose;
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::slider::{SliderState, SliderValue};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
@@ -19,10 +20,14 @@ use komo_core::pipeline::Size;
 use komo_photo::{JPEG_QUALITY, JPEG_QUALITY_MAX, JPEG_QUALITY_MIN, clamp_jpeg_quality};
 use rust_i18n::t;
 
+use crate::assets::studio_icon;
 use crate::export::ExportFormat;
 use crate::settings::AppSettings;
 use crate::theme::StudioTokens;
-use crate::ui::{InstrumentDivider, InstrumentSurface, StudioSlider};
+use crate::ui::{
+    LabeledButtonExt as _, Line, StudioSlider, Surface, SurfaceStyleExt as _, dialog_content,
+    studio_dialog, studio_dialog_footer,
+};
 
 /// 拖拽标记类型（与 `ParamControl` 同构，确保指针移出滑轨区域仍可持续顺滑拖动）。
 #[derive(Clone)]
@@ -34,7 +39,7 @@ impl Render for DragExportQuality {
     }
 }
 
-/// 导出弹窗内的 JPEG 质量精密机械滑块（复用 `StudioSlider`，支持点击/拖拽/双击复位 95/方向键步进）。
+/// 导出弹窗内的 JPEG 质量滑块（复用 `StudioSlider`，支持点击/拖拽/双击复位 95/方向键步进）。
 struct ExportQualityControl {
     owner: WeakEntity<ExportDialogState>,
     quality: u8,
@@ -171,7 +176,6 @@ impl Render for ExportQualityControl {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
-        let mono_font = theme.mono_font_family.clone();
         let modified = self.quality != JPEG_QUALITY;
         let value_color = if modified {
             tokens.accent_red
@@ -207,7 +211,7 @@ impl Render for ExportQualityControl {
                     .child(
                         div()
                             .id(("export-quality-value", entity_id))
-                            .font_family(mono_font)
+                            .tabular_nums()
                             .text_xs()
                             .font_medium()
                             .text_color(value_color)
@@ -394,7 +398,6 @@ pub fn open_export_dialog(
     let on_confirm = std::rc::Rc::new(on_confirm);
     window.open_dialog(cx, move |dialog, _window, cx| {
         let theme = cx.theme();
-        let mono_font = theme.mono_font_family.clone();
         let current = state.read(cx);
         let format = current.format();
         let space = current.space();
@@ -411,7 +414,7 @@ pub fn open_export_dialog(
         let confirm = on_confirm.clone();
         let confirm_enter = on_confirm.clone();
 
-        let mut format_section = InstrumentSurface::section()
+        let mut format_section = Surface::card()
             .flex()
             .flex_col()
             .gap_2p5()
@@ -450,141 +453,145 @@ pub fn open_export_dialog(
 
         if format == ExportFormat::Jpeg8 {
             format_section = format_section
-                .child(InstrumentDivider::horizontal())
+                .child(Line::horizontal())
                 .child(quality_control);
         }
 
-        let body = v_flex()
-            .gap_3p5()
-            .child(format_section)
-            .child(
-                InstrumentSurface::section()
-                    .flex()
-                    .flex_col()
-                    .gap_2p5()
-                    .p_3()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(theme.muted_foreground)
-                            .child(t!("export.color_space")),
-                    )
-                    .child(
-                        v_flex()
-                            .gap_2()
-                            .child(
-                                Radio::new("export-space-srgb")
-                                    .checked(space == ExportSpace::Srgb)
-                                    .label(SharedString::from(t!("export.space_srgb")))
-                                    .on_click(move |_, _, cx| {
-                                        state_srgb.update(cx, |s, cx| {
-                                            s.set_space(ExportSpace::Srgb, cx);
-                                        });
-                                    }),
-                            )
-                            .child(
-                                Radio::new("export-space-p3")
-                                    .checked(space == ExportSpace::DisplayP3)
-                                    .label(SharedString::from(t!("export.space_p3")))
-                                    .on_click(move |_, _, cx| {
-                                        state_p3.update(cx, |s, cx| {
-                                            s.set_space(ExportSpace::DisplayP3, cx);
-                                        });
-                                    }),
-                            )
-                            .child(
-                                Radio::new("export-space-adobe")
-                                    .checked(space == ExportSpace::AdobeRgb)
-                                    .disabled(!allow_adobe)
-                                    .label(SharedString::from(t!("export.space_adobe")))
-                                    .on_click(move |_, _, cx| {
-                                        state_adobe.update(cx, |s, cx| {
-                                            s.set_space(ExportSpace::AdobeRgb, cx);
-                                        });
-                                    }),
-                            ),
-                    ),
-            )
-            .child(
-                InstrumentSurface::section()
-                    .flex()
-                    .flex_col()
-                    .gap_1p5()
-                    .p_3()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .child(t!("export.summary_size"))
-                            .child(
-                                div()
-                                    .font_family(mono_font)
-                                    .text_color(theme.foreground)
-                                    .child(format!("{} × {}", photo_size.width, photo_size.height)),
-                            ),
-                    )
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .child(if paper_name.is_some() {
-                                t!("export.summary_stock")
-                            } else {
-                                t!("export.summary_reversal_stock")
-                            })
-                            .child(div().font_medium().text_color(theme.foreground).child(
-                                match &paper_name {
-                                    Some(paper) => format!("{film_name} → {paper}"),
-                                    None => film_name.to_string(),
-                                },
-                            )),
-                    )
-                    .child(InstrumentDivider::horizontal())
-                    .child(div().pt_0p5().child(if paper_name.is_some() {
-                        t!("export.summary_metadata")
-                    } else {
-                        t!("export.summary_metadata_reversal")
-                    })),
-            );
+        let body =
+            v_flex()
+                .gap_3p5()
+                .child(format_section)
+                .child(
+                    Surface::card()
+                        .flex()
+                        .flex_col()
+                        .gap_2p5()
+                        .p_3()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(theme.muted_foreground)
+                                .child(t!("export.color_space")),
+                        )
+                        .child(
+                            v_flex()
+                                .gap_2()
+                                .child(
+                                    Radio::new("export-space-srgb")
+                                        .checked(space == ExportSpace::Srgb)
+                                        .label(SharedString::from(t!("export.space_srgb")))
+                                        .on_click(move |_, _, cx| {
+                                            state_srgb.update(cx, |s, cx| {
+                                                s.set_space(ExportSpace::Srgb, cx);
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Radio::new("export-space-p3")
+                                        .checked(space == ExportSpace::DisplayP3)
+                                        .label(SharedString::from(t!("export.space_p3")))
+                                        .on_click(move |_, _, cx| {
+                                            state_p3.update(cx, |s, cx| {
+                                                s.set_space(ExportSpace::DisplayP3, cx);
+                                            });
+                                        }),
+                                )
+                                .child(
+                                    Radio::new("export-space-adobe")
+                                        .checked(space == ExportSpace::AdobeRgb)
+                                        .disabled(!allow_adobe)
+                                        .label(SharedString::from(t!("export.space_adobe")))
+                                        .on_click(move |_, _, cx| {
+                                            state_adobe.update(cx, |s, cx| {
+                                                s.set_space(ExportSpace::AdobeRgb, cx);
+                                            });
+                                        }),
+                                ),
+                        ),
+                )
+                .child(
+                    Surface::card()
+                        .flex()
+                        .flex_col()
+                        .gap_1p5()
+                        .p_3()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(t!("export.summary_size"))
+                                .child(div().tabular_nums().text_color(theme.foreground).child(
+                                    format!("{} × {}", photo_size.width, photo_size.height),
+                                )),
+                        )
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(if paper_name.is_some() {
+                                    t!("export.summary_stock")
+                                } else {
+                                    t!("export.summary_reversal_stock")
+                                })
+                                .child(div().font_medium().text_color(theme.foreground).child(
+                                    match &paper_name {
+                                        Some(paper) => format!("{film_name} → {paper}"),
+                                        None => film_name.to_string(),
+                                    },
+                                )),
+                        )
+                        .child(Line::horizontal())
+                        .child(div().pt_0p5().child(if paper_name.is_some() {
+                            t!("export.summary_metadata")
+                        } else {
+                            t!("export.summary_metadata_reversal")
+                        })),
+                );
 
-        dialog
-            .title(t!("export.dialog_title"))
-            .width(px(468.0))
-            .on_ok(move |_, window, cx| {
-                let chosen = state_enter.read(cx);
-                let fmt = chosen.format();
-                let sp = chosen.space();
-                let q = chosen.quality();
-                confirm_enter(fmt, sp, q, window, cx);
-                true
-            })
-            .child(body)
-            .footer(
-                DialogFooter::new()
-                    .child(
+        studio_dialog(
+            dialog,
+            t!("export.dialog_title"),
+            dialog_content().child(body),
+            cx,
+        )
+        .width(px(468.0))
+        .on_ok(move |_, window, cx| {
+            let chosen = state_enter.read(cx);
+            let fmt = chosen.format();
+            let sp = chosen.space();
+            let q = chosen.quality();
+            confirm_enter(fmt, sp, q, window, cx);
+            true
+        })
+        .footer(
+            studio_dialog_footer(cx)
+                .child(
+                    div().flex_none().child(
                         DialogClose::new()
-                            .trigger(|button| button.small().label(t!("command.cancel"))),
-                    )
-                    .child(
-                        Button::new("export-confirm")
-                            .primary()
-                            .small()
-                            .label(t!("export.confirm_button"))
-                            .on_click(move |_, window, cx| {
-                                let chosen = state_ok.read(cx);
-                                let fmt = chosen.format();
-                                let sp = chosen.space();
-                                let q = chosen.quality();
-                                window.close_dialog(cx);
-                                confirm(fmt, sp, q, window, cx);
-                            }),
+                            .trigger(|button| button.labeled().label(t!("command.cancel"))),
                     ),
-            )
+                )
+                .child(
+                    Button::new("export-confirm")
+                        .primary()
+                        .labeled()
+                        .icon(studio_icon(LucideIcon::Download).xsmall())
+                        .label(t!("export.confirm_button"))
+                        .on_click(move |_, window, cx| {
+                            let chosen = state_ok.read(cx);
+                            let fmt = chosen.format();
+                            let sp = chosen.space();
+                            let q = chosen.quality();
+                            window.close_dialog(cx);
+                            confirm(fmt, sp, q, window, cx);
+                        }),
+                ),
+        )
     });
 }
 

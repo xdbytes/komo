@@ -27,7 +27,7 @@ import type { AppRoute } from '../routing/routes';
 import { darkroomPath, filmsPath } from '../routing/routes';
 import { isIosDevice } from '../utils/deviceDetect';
 import { SiteLayout } from '../components/site/SiteLayout';
-import { InstrumentDivider } from '../components/ui/Glass';
+import { Divider } from '../components/ui/controls';
 
 type VisitorOs =
   | 'macos-arm'
@@ -220,13 +220,13 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
   return (
     <SiteLayout route={route}>
       {/* Hero 头部 */}
-      <section className="instrument-panel flex flex-col gap-3 p-5 sm:p-7">
+      <section className="card flex flex-col gap-3 p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="instrument-badge px-2.5 py-0.5 text-[11px] font-medium text-studio-muted">
+          <span className="text-[11px] font-medium text-studio-tertiary">
             {t('web.download_eyebrow')}
           </span>
           {visitorOs !== 'unknown' && (
-            <span className="instrument-badge font-mono-nums px-2.5 py-0.5 text-[11px] text-studio-fg">
+            <span className="tabular-nums text-[11px] text-studio-fg">
               {t('web.download_detected_os', { os: t(osLabelKey(visitorOs)) })}
             </span>
           )}
@@ -242,16 +242,10 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
 
       {/* 在线 WebGPU 暗房（现已可用，全屏唯一高对比实心主按钮） */}
       <section
-        className={`instrument-panel relative flex flex-col gap-4 overflow-hidden p-5 sm:p-6 ${
-          visitorOs === 'macos-intel' || isDesktopOs ? 'border-studio-border-active' : ''
+        className={`card relative flex flex-col gap-4 overflow-hidden p-5 sm:p-6 ${
+          visitorOs === 'macos-intel' || isDesktopOs ? 'border-studio-line-strong' : ''
         }`}
       >
-        {(visitorOs === 'macos-intel' || isDesktopOs) && (
-          <span
-            aria-hidden="true"
-            className="absolute bottom-0 left-0 top-0 w-[2.5px] bg-studio-accent-red"
-          />
-        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Globe className="h-4 w-4 text-studio-fg" strokeWidth={1.75} />
@@ -261,12 +255,11 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {visitorOs === 'macos-intel' && (
-              <span className="instrument-badge inline-flex items-center gap-1.5 px-2 py-0.5 text-[10.5px] font-semibold text-studio-accent-red">
-                <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-studio-fg">
                 <span>{t('web.download_recommended_badge')}</span>
               </span>
             )}
-            <span className="instrument-badge px-2 py-0.5 text-[11px] font-medium text-studio-fg">
+            <span className="text-[11px] font-medium text-studio-fg">
               {t('web.download_web_badge')}
             </span>
           </div>
@@ -288,7 +281,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
             </a>
             <a
               href={filmsPath(locale)}
-              className="instrument-keycap inline-flex h-[36px] items-center gap-1.5 px-3.5 text-xs font-medium text-studio-fg no-underline"
+              className="btn-outline inline-flex h-[36px] items-center gap-1.5 px-3.5 text-xs font-medium text-studio-fg no-underline"
             >
               <span>{t('web.mobile_browse_films_cta')}</span>
             </a>
@@ -298,13 +291,13 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
       </section>
 
       {/* 原生开源桌面端（macOS Apple Silicon / Windows / Linux） */}
-      <section className="instrument-panel flex flex-col gap-4 p-5 sm:p-6">
+      <section className="card flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[15px] font-semibold text-studio-fg">
               {t('web.download_desktop_section')}
             </h2>
-            <span className="instrument-badge font-mono-nums px-2 py-0.5 text-[11px] font-medium text-studio-fg">
+            <span className="tabular-nums text-[11px] font-medium text-studio-fg">
               v{APP_VERSION}
             </span>
           </div>
@@ -322,16 +315,10 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                 key={plat.id}
                 className={`relative flex flex-col justify-between gap-3 overflow-hidden p-4 ${
                   highlighted
-                    ? 'instrument-keycap-active rounded-card'
-                    : 'instrument-section'
+                    ? 'card border-studio-line-strong'
+                    : 'card'
                 }`}
               >
-                {highlighted && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 left-0 top-0 w-[2.5px] bg-studio-accent-red"
-                  />
-                )}
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-[13.5px] font-semibold text-studio-fg">
@@ -339,8 +326,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                       <span>{t(plat.titleKey)}</span>
                     </div>
                     {highlighted && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-studio-accent-red">
-                        <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-studio-fg">
                         <span>{t('web.download_recommended_badge')}</span>
                       </span>
                     )}
@@ -351,11 +337,11 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                 </div>
 
                 <div className="flex flex-col gap-2.5">
-                  <InstrumentDivider />
+                  <Divider />
                   <a
                     href={plat.href}
                     download
-                    className="instrument-keycap inline-flex h-[34px] w-full items-center justify-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
+                    className="btn-outline inline-flex h-[34px] w-full items-center justify-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
                   >
                     <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                     <span>{t(plat.ctaKey)}</span>
@@ -366,7 +352,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                       <a
                         href={plat.secondary.href}
                         download
-                        className="font-medium text-studio-muted underline decoration-studio-border underline-offset-2 transition-colors hover:text-studio-fg"
+                        className="font-medium text-studio-muted underline decoration-studio-line underline-offset-2 transition-colors hover:text-studio-fg"
                       >
                         {t(plat.secondary.labelKey)}
                       </a>
@@ -378,9 +364,9 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
           })}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-studio-border pt-3 text-[11px] text-studio-tertiary">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-studio-line pt-3 text-[11px] text-studio-tertiary">
           <span>{t('web.download_desktop_mirrors')}</span>
-          <div className="flex flex-wrap items-center gap-3 font-mono-nums">
+          <div className="flex flex-wrap items-center gap-3 tabular-nums">
             <a
               href={GITHUB_RELEASES_URL}
               target="_blank"
@@ -404,7 +390,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
       </section>
 
       {/* 原生移动端 App（iOS / 鸿蒙 / 安卓） */}
-      <section className="instrument-panel flex flex-col gap-4 p-5 sm:p-6">
+      <section className="card flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-col gap-1">
           <h2 className="text-[15px] font-semibold text-studio-fg">
             {t('web.download_mobile_section')}
@@ -422,16 +408,10 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                 key={plat.id}
                 className={`relative flex flex-col justify-between gap-3 overflow-hidden p-4 ${
                   highlighted
-                    ? 'instrument-keycap-active rounded-card'
-                    : 'instrument-section'
+                    ? 'card border-studio-line-strong'
+                    : 'card'
                 }`}
               >
-                {highlighted && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 left-0 top-0 w-[2.5px] bg-studio-accent-red"
-                  />
-                )}
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-[13.5px] font-semibold text-studio-fg">
@@ -439,8 +419,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                       <span>{t(plat.titleKey)}</span>
                     </div>
                     {highlighted && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-studio-accent-red">
-                        <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-studio-fg">
                         <span>{t('web.download_recommended_badge')}</span>
                       </span>
                     )}
@@ -451,14 +430,14 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                 </div>
 
                 <div className="flex flex-col gap-2.5">
-                  <InstrumentDivider />
+                  <Divider />
                   {plat.storeUrl ? (
                     <>
                       <a
                         href={plat.storeUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="instrument-keycap inline-flex h-[34px] w-full items-center justify-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
+                        className="btn-outline inline-flex h-[34px] w-full items-center justify-center gap-1.5 px-3 text-xs font-medium text-studio-fg no-underline"
                       >
                         <span>{t('web.app_store_cta')}</span>
                         <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
@@ -470,7 +449,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                   ) : (
                     <div className="flex items-center justify-between gap-2 text-[11px] text-studio-muted">
                       <span>{t('web.mobile_download_cta')}</span>
-                      <span className="instrument-badge px-1.5 py-0.5 text-[10px]">
+                      <span className="text-[10px]">
                         {t('web.coming_soon_badge')}
                       </span>
                     </div>
@@ -483,16 +462,16 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
       </section>
 
       {/* 三端能力对比矩阵 */}
-      <section className="instrument-panel flex flex-col gap-3.5 p-5 sm:p-6">
+      <section className="card flex flex-col gap-3.5 p-5 sm:p-6">
         <div className="flex items-center gap-2 text-[15px] font-semibold text-studio-fg">
           <Check className="h-4 w-4 text-studio-muted" strokeWidth={1.75} />
           <h2>{t('web.download_matrix_heading')}</h2>
         </div>
 
-        <div className="studio-scroll instrument-recessed overflow-x-auto">
+        <div className="studio-scroll card overflow-x-auto">
           <table className="w-full min-w-[600px] border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-studio-border bg-studio-key text-[11px] font-semibold text-studio-muted">
+              <tr className="border-b border-studio-line text-[11px] font-semibold text-studio-muted">
                 <th className="px-3.5 py-2.5">{t('web.download_matrix_feature')}</th>
                 <th className="px-3.5 py-2.5 text-studio-fg">{t('web.download_matrix_web')}</th>
                 <th className="px-3.5 py-2.5 text-studio-fg">
@@ -503,7 +482,7 @@ const GITHUB_RELEASES_URL = 'https://github.com/xdbytes/komo/releases/latest';
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-studio-border">
+            <tbody className="divide-y divide-studio-line">
               {matrixRows.map((row) => (
                 <tr key={row.featureKey} className="transition-colors hover:bg-studio-hover">
                   <th className="px-3.5 py-2.5 font-medium text-studio-fg">

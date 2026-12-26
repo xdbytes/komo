@@ -2,22 +2,27 @@ import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 import { useCallback, useRef } from 'react';
 
 /**
- * 工业机械仪器基础 UI 原语（1:1 对齐 crates/komo-desktop/src/ui/）。
- * 严禁散落硬编码 hex / rgb / hsl 色值；全部材质、CNC 刻槽与颜色经由 tokens.css 解析。
+ * 细线风格的公用控件（与 crates/komo-desktop/src/ui/ 一一对应，规范见 docs/design/design-system.md）。
+ * 颜色一律来自 tokens.css，不写死 hex / rgb / hsl。
  */
 
-/** CNC 刻槽双线分隔（水平 2 px 暗缝 + 亮唇，或垂直 2 px 竖缝）。 */
-export function InstrumentDivider({
+/** 1 px 细线分隔。 */
+export function Divider({
   vertical = false,
   className = '',
 }: {
   vertical?: boolean;
   className?: string;
 }) {
-  return <div aria-hidden="true" className={`${vertical ? 'cnc-divider-v' : 'cnc-divider'} ${className}`} />;
+  return (
+    <div
+      aria-hidden="true"
+      className={`shrink-0 bg-studio-line ${vertical ? 'w-px' : 'h-px w-full'} ${className}`}
+    />
+  );
 }
 
-/** 左右两栏面板等高 36 px 页头（含底部 CNC 刻槽双线分隔）。 */
+/** 左右两栏面板等高 36 px 页头（含底部细线分隔）。 */
 export function PaneHeader({
   title,
   trailing,
@@ -33,12 +38,12 @@ export function PaneHeader({
         </h2>
         {trailing && <div className="flex shrink-0 items-center gap-0.5">{trailing}</div>}
       </div>
-      <InstrumentDivider />
+      <Divider />
     </div>
   );
 }
 
-/** 面板内平铺分组（12 px 统一左脊线；divided 时在上方绘 CNC 刻槽双线分隔）。 */
+/** 面板内平铺分组（12 px 统一左脊线；divided 时在上方绘 细线分隔）。 */
 export function PanelSection({
   title,
   divided = false,
@@ -54,7 +59,7 @@ export function PanelSection({
 }) {
   return (
     <section className={`flex w-full shrink-0 flex-col ${compact ? 'gap-1.5' : 'gap-2'}`}>
-      {divided && <InstrumentDivider className={compact ? 'mb-0.5' : 'mb-1'} />}
+      {divided && <Divider className={compact ? 'mb-0.5' : 'mb-1'} />}
       <div className="flex min-h-[20px] shrink-0 items-center justify-between gap-1.5">
         <h3 className="min-w-0 truncate text-xs font-semibold text-studio-muted">{title}</h3>
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">{trailing}</div>
@@ -64,8 +69,8 @@ export function PanelSection({
   );
 }
 
-/** 凹槽等宽微铭牌（C-41 / E-6 / B&W / SCAN / 尺寸 / 版本号）。 */
-export function GlassBadge({
+/** 小标签（C-41 / E-6 / B&W / SCAN / 尺寸 / 版本号）。 */
+export function Tag({
   children,
   className = '',
   title,
@@ -77,14 +82,14 @@ export function GlassBadge({
   return (
     <span
       title={title}
-      className={`instrument-badge inline-flex shrink-0 items-center px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-muted ${className}`}
+      className={`inline-flex shrink-0 items-center text-[10.5px] leading-tight text-studio-tertiary ${className}`}
     >
       {children}
     </span>
   );
 }
 
-/** 工业机械按钮（primary 为每屏唯一银机黑键/黑机银键，outline 为实体机械按键，ghost 为轻量图标/文字键）。 */
+/** 按钮（primary 每屏最多一个，outline 为细线外框，ghost 只有图标或文字）。 */
 export function StudioButton({
   variant = 'ghost',
   active = false,
@@ -96,15 +101,15 @@ export function StudioButton({
   active?: boolean;
 }) {
   const base =
-    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control text-xs font-medium transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring disabled:pointer-events-none disabled:opacity-40 cursor-pointer select-none';
+    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control text-xs font-medium transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-line-strong disabled:pointer-events-none disabled:opacity-40 cursor-pointer select-none';
 
   const variantClass =
     variant === 'primary'
-      ? 'bg-studio-primary text-studio-primary-fg hover:bg-studio-primary-hover px-3 h-[26px] shadow-[0_1px_1.5px_var(--key-drop-shadow)]'
+      ? 'bg-studio-primary text-studio-primary-fg hover:bg-studio-primary-hover px-3 h-[26px]'
       : variant === 'outline'
-        ? 'instrument-keycap text-studio-fg px-2.5 h-[26px]'
+        ? 'btn-outline text-studio-fg px-2.5 h-[26px]'
         : active
-          ? 'instrument-keycap-active rounded-control text-studio-fg px-1.5 h-[26px]'
+          ? 'bg-studio-fill text-studio-fg px-1.5 h-[26px]'
           : 'text-studio-muted hover:bg-studio-hover hover:text-studio-fg px-1.5 h-[26px]';
 
   return (
@@ -114,10 +119,10 @@ export function StudioButton({
   );
 }
 
-/** 工业机械分段选择器（CNC 浅凹槽底座 + 内部凸起实体选中块）。 */
+/** 分段选择器（浅灰底 + 选中块）。 */
 export interface PillOption<T extends string> {
   value: T;
-  /** 选项文字；可带图标（例如设置里的「银白 / 暗钛」前的太阳、月亮，和桌面端一致）。 */
+  /** 选项文字；可带图标（例如设置里的「浅色 / 深色」前的太阳、月亮，和桌面端一致）。 */
   label: ReactNode;
   description: string;
   dotClass?: string;
@@ -154,7 +159,7 @@ export function PillSwitch<T extends string>({
         onClick={() => {
           if (!disabled && opt.value !== value) onChange(opt.value);
         }}
-        className={`font-mono-nums inline-flex items-center justify-center gap-1 rounded-segment border py-[1.5px] leading-[15px] transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring cursor-pointer ${
+        className={`tabular-nums inline-flex items-center justify-center gap-1 rounded-segment border py-[1.5px] leading-[15px] transition-colors duration-75 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-line-strong cursor-pointer ${
           stretch
             ? maxPerRow >= 6
               ? 'flex-1 min-w-0 px-0.5 text-[10px] tracking-[-0.02em]'
@@ -162,7 +167,7 @@ export function PillSwitch<T extends string>({
             : 'px-2 text-[11px]'
         } ${
           active
-            ? 'instrument-keycap-active text-studio-fg font-semibold'
+            ? 'rounded-segment border-transparent bg-studio-fill-active text-studio-fg font-semibold'
             : 'border-transparent text-studio-muted hover:text-studio-fg'
         }`}
       >
@@ -179,8 +184,8 @@ export function PillSwitch<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       aria-disabled={disabled}
-      className={`instrument-recessed inline-flex items-center gap-[2px] p-[2px] ${
-        stretch ? 'w-full' : 'shrink-0'
+      className={`rounded-control bg-studio-fill inline-flex items-center gap-[2px] p-[2px] ${
+        stretch ? 'w-full' : 'w-fit shrink-0'
       } ${disabled ? 'opacity-45 pointer-events-none' : ''}`}
     >
       {options.map(renderBtn)}
@@ -188,13 +193,7 @@ export function PillSwitch<T extends string>({
   );
 }
 
-/**
- * 精密机械推子滑块（1:1 对齐 crates/komo-desktop/src/ui/slider.rs）：
- * - 纯中性 4.5 px CNC 深凹槽直轨（2 px 圆角 + 上暗下亮内倒角），无彩色渐变；
- * - 垂直基准刻线 + 基准到当前值的单色中性偏移段（银白 #3D3D3D / 暗钛 #A3A3A3）；
- * - 13 × 19 px 立式小圆角矩形机械推子帽（3 px 圆角 + 顶高光 + 细框 + 1 px 短影），
- *   正中垂直精密准星刻线（基准位中性灰，偏离基准变正红 #C83322 / #D83A28）。
- */
+/** 滑块（对应 crates/komo-desktop/src/ui/slider.rs）：3 px 细轨 + 14 px 圆钮，没有渐变和刻线。 */
 export function StudioSlider({
   min,
   max,
@@ -262,7 +261,6 @@ export function StudioSlider({
         ? Math.max(0, Math.min(1, -min / span))
         : 0;
 
-  const tickPos = anchor > 0.01 && anchor < 0.99 ? anchor : null;
   const fillLeftPct = Math.min(pos, anchor) * 100;
   const fillWidthPct = Math.abs(pos - anchor) * 100;
 
@@ -293,7 +291,7 @@ export function StudioSlider({
         const thumbClientX = rect.left + pos * rect.width;
         const nearThumb = Math.abs(e.clientX - thumbClientX) <= THUMB_GRAB_RADIUS_PX;
         if (nearThumb || e.altKey) {
-          // 抓在推子帽附近或按住 Alt 起拖：原地无跳变，同时彻底消除双击复位闪跳。
+          // 抓在圆钮附近或按住 Alt 起拖：原地无跳变，同时彻底消除双击复位闪跳。
           dragSessionRef.current = { lastX: e.clientX, rawValue: lastValueRef.current };
         } else {
           const raw = rawValueFromClientX(e.clientX);
@@ -360,42 +358,26 @@ export function StudioSlider({
         disabled ? 'opacity-45 cursor-default' : 'cursor-pointer'
       }`}
     >
-      {/* 5 px CNC 深凹槽轨道 */}
-      <div className="instrument-recessed-deep relative h-[5px] w-full !rounded-[2.5px]">
-        {/* 垂直基准刻线 */}
-        {tickPos !== null && (
-          <div
-            className="pointer-events-none absolute top-[-3px] h-[9.5px] w-px -translate-x-1/2 bg-studio-slider-tick"
-            style={{ left: `${tickPos * 100}%` }}
-          />
-        )}
-        {/* 基准到当前值的偏移段（偏离基准呈正红信号条，归零不冗余染红） */}
+      {/* 3 px 细轨 */}
+      <div className="relative h-[3px] w-full rounded-full bg-studio-slider-track">
+        {/* 基准到当前值的一段：改过为红色，回到基准即消失 */}
         <div
-          className={`pointer-events-none absolute inset-y-0 rounded-[2px] ${
+          className={`pointer-events-none absolute inset-y-0 rounded-full ${
             modified && !disabled ? 'bg-studio-accent-red' : 'bg-studio-slider-fill'
           }`}
           style={{ left: `${fillLeftPct}%`, width: `${fillWidthPct}%` }}
         />
-        {/* 13 × 19 px 立式小圆角矩形机械推子帽 + 居中垂直精密准星刻线 */}
+        {/* 14 px 圆钮 */}
         <div
-          className="pointer-events-none absolute top-1/2 flex h-[19px] w-[13px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[3px] border border-studio-slider-thumb-border bg-studio-slider-thumb"
-          style={{
-            left: `${pos * 100}%`,
-            boxShadow: 'inset 0 1px 0 var(--top-highlight), 0 1.5px 2.5px var(--key-drop-shadow)',
-          }}
-        >
-          <span
-            className={`h-[9px] w-[1.5px] rounded-full ${
-              modified && !disabled ? 'bg-studio-accent-red' : 'bg-studio-tertiary'
-            }`}
-          />
-        </div>
+          className="pointer-events-none absolute top-1/2 h-[14px] w-[14px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-studio-slider-knob-border bg-studio-slider-knob"
+          style={{ left: `${pos * 100}%` }}
+        />
       </div>
     </div>
   );
 }
 
-/** 实体机械快捷键键帽（空状态卡片与提示使用）。 */
+/** 快捷键标记（空状态卡片与提示使用）。 */
 export function KbdCap({
   children,
   className = '',
@@ -403,7 +385,7 @@ export function KbdCap({
 }: HTMLAttributes<HTMLElement>) {
   return (
     <kbd
-      className={`instrument-keycap font-mono-nums inline-flex items-center !rounded-badge px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-fg ${className}`}
+      className={`btn-outline font-sans tabular-nums inline-flex items-center rounded-segment px-1.5 py-[1px] text-[10.5px] leading-tight text-studio-fg ${className}`}
       {...rest}
     >
       {children}

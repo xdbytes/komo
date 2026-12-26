@@ -1,8 +1,8 @@
-//! 工业仪器直方图示波窗（`HistogramPanel`）：
+//! 直方图（`HistogramPanel`）：
 //! - 数据来自引擎的 `komo_core::histogram::GpuHistogram`（规格 `docs/specs/histogram.md`）：
 //!   渲染线程在读回预览帧的同一次提交里统计，只多读回 1,040 字节，和 Web 端同一份实现；
-//! - 嵌入 `surfaceRecessedDeep` 深 CNC 凹槽内，带 `1/4, 1/2, 3/4` 细网格线；
-//! - 中性亮度主导包络 + 极克制低饱和 RGB 细线轮廓；左右顶角暗部/高光溢出点统一用正红信号色提示。
+//! - 细线外框，带 `1/4, 1/2, 3/4` 网格线；
+//! - 中性亮度主导包络 + 极克制低饱和 RGB 细线轮廓；左右顶角暗部/高光溢出点统一用红信号色提示。
 
 use gpui_kit::component::h_flex;
 use gpui_kit::component::tooltip::Tooltip;
@@ -11,11 +11,11 @@ use gpui_kit::*;
 use rust_i18n::t;
 
 use crate::theme::StudioTokens;
-use crate::ui::{InstrumentStyleExt as _, InstrumentTier};
+use crate::ui::{SurfaceStyleExt as _, SurfaceTier};
 
 pub use komo_core::histogram::{HISTOGRAM_BINS, HistogramData};
 
-/// 工业示波窗直方图视图组件（嵌入右侧参数面板顶部）。
+/// 直方图视图（嵌入右侧参数面板顶部）。
 #[derive(IntoElement)]
 pub struct HistogramView {
     data: Option<HistogramData>,
@@ -139,7 +139,7 @@ impl RenderOnce for HistogramView {
             .w_full()
             .h(px(66.0))
             .overflow_hidden()
-            .instrument_surface(InstrumentTier::RecessedDeep, cx)
+            .surface(SurfaceTier::Outline, cx)
             .child(
                 canvas(
                     |_, _, _| {},

@@ -28,7 +28,7 @@ import { useI18n } from '../../i18n';
 import type { StageMatTone } from '../../state/settings';
 import { isMacPlatform } from '../../utils/format';
 import { BrandIcon } from '../ui/BrandIcon';
-import { GlassBadge, InstrumentDivider, KbdCap, StudioButton } from '../ui/Glass';
+import { Tag, Divider, KbdCap, StudioButton } from '../ui/controls';
 import { CropOverlay } from './CropOverlay';
 
 const FIT_MAT_PADDING_PX = 18;
@@ -152,7 +152,7 @@ export function StagePane({
   compareOriginalLocked: boolean;
   onCompareOriginalChange: (active: boolean) => void;
   onUnlockCompareOriginal: () => void;
-  /** 每次按钮 / 快捷键设定缩放模式时递增，观片舱据此重置倍率与平移。 */
+  /** 每次按钮 / 快捷键设定缩放模式时递增，照片区据此重置倍率与平移。 */
   viewportResetSeq: number;
   onViewportChange: (
     mode: ZoomMode,
@@ -256,7 +256,7 @@ export function StagePane({
     return () => ro.disconnect();
   }, []);
 
-  // 画布始终铺满观片舱（切换缩放不改 Surface 尺寸，避免重配置闪烁）；照片落位、装裱留白与画面外衬底由引擎绘制。
+  // 画布始终铺满照片区（切换缩放不改 Surface 尺寸，避免重配置闪烁）；照片落位、装裱留白与画面外背景由引擎绘制。
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   const canvasCssW = Math.max(1, Math.round(stageBox.w));
   const canvasCssH = Math.max(1, Math.round(stageBox.h));
@@ -286,7 +286,7 @@ export function StagePane({
     onCanvasResize(canvasPhysW, canvasPhysH);
   }, [isEngineReady, stageBox.w, stageBox.h, canvasPhysW, canvasPhysH, onCanvasResize]);
 
-  // 画面外衬底色跟随页面实际衬底（主题、衬底切换时重读），保证铺满画布后与观片舱零色差
+  // 画面外背景色跟随页面实际背景（主题、背景切换时重读），保证铺满画布后与照片区零色差
   useEffect(() => {
     const el = stageAreaRef.current;
     if (!el || !isEngineReady || !hasPhoto) return;
@@ -435,7 +435,7 @@ export function StagePane({
     [photoMeta, canvasPhysW, canvasPhysH, clampPan, commitView, effectiveScale],
   );
 
-  // 阶梯缩放（⌘+ / ⌘-）：以观片舱中心为锚点缩放（与桌面 `zoom_step` 一致）
+  // 阶梯缩放（⌘+ / ⌘-）：以照片区中心为锚点缩放（与桌面 `zoom_step` 一致）
   const lastZoomStepSeqRef = useRef(0);
   useEffect(() => {
     if (zoomStepReq.seq === 0 || zoomStepReq.seq === lastZoomStepSeqRef.current) return;
@@ -530,7 +530,7 @@ export function StagePane({
     };
   }, [cropMode, photoMeta, canPanNow, clampPan, commitView, effectiveScale, scheduleSettle, zoomToScale]);
 
-  // 观片舱尺寸或边框外扩画布变化时，自由倍率 / 100% 下把平移重新夹回边界
+  // 照片区尺寸或边框外扩画布变化时，自由倍率 / 100% 下把平移重新夹回边界
   useEffect(() => {
     const v = viewRef.current;
     if (v.mode === 'fit' || !photoMeta) return;
@@ -565,10 +565,10 @@ export function StagePane({
       : 0;
 
   return (
-    <main className="instrument-panel relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {/* 36 px 面板页头 + 底部 CNC 刻槽双线分隔（UX-09：左区精简为文件名 + 按需信息按钮 + 必要状态；右区专注衬底、缩放、裁剪与原图对比） */}
+    <main className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {/* 36 px 面板页头 + 底部细线分隔（UX-09：左区精简为文件名 + 按需信息按钮 + 必要状态；右区专注照片背景、缩放、裁剪与原图对比） */}
       <div
-        className={`instrument-header flex h-pane-header w-full shrink-0 items-center justify-between rounded-t-pane-inner ${
+        className={`flex h-pane-header w-full shrink-0 items-center justify-between ${
           ultraCompactHeader ? 'gap-1 px-2' : 'gap-2 px-3'
         }`}
       >
@@ -597,7 +597,7 @@ export function StagePane({
               aria-label={t('editor.photo_info')}
               aria-expanded={photoInfoOpen}
               className={`h-[20px] px-1 ${
-                photoInfoOpen ? 'instrument-keycap-active text-studio-fg' : 'text-studio-muted'
+                photoInfoOpen ? 'bg-studio-fill text-studio-fg' : 'text-studio-muted'
               }`}
             >
               <Info className="h-3 w-3" strokeWidth={1.75} />
@@ -607,19 +607,19 @@ export function StagePane({
           {photoMeta && !ultraCompactHeader && (
             <>
               {photoMeta.is8bit && !photoMeta.isEmbeddedPreview && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg xl:inline-flex">
+                <span className="hidden shrink-0 rounded-segment border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg xl:inline-flex">
                   {t('editor.eight_bit_notice')}
                 </span>
               )}
 
               {!photoMeta.isEmbeddedPreview && photoMeta.colorSource === 'assumed_srgb' && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg 2xl:inline-flex">
+                <span className="hidden shrink-0 rounded-segment border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg 2xl:inline-flex">
                   {t('editor.assumed_srgb')}
                 </span>
               )}
 
               {!photoMeta.isEmbeddedPreview && photoMeta.colorSource === 'camera_assumed_d65' && (
-                <span className="hidden shrink-0 rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg 2xl:inline-flex">
+                <span className="hidden shrink-0 rounded-segment border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg 2xl:inline-flex">
                   {t('editor.assumed_d65')}
                 </span>
               )}
@@ -627,7 +627,7 @@ export function StagePane({
               {sidecarNotSavedReason && (
                 <span
                   title={sidecarNotSavedReason}
-                  className="inline-flex shrink-0 items-center rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg"
+                  className="inline-flex shrink-0 items-center rounded-segment border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] leading-tight text-studio-notice-fg"
                 >
                   {t('editor.not_saved')}
                 </span>
@@ -636,7 +636,7 @@ export function StagePane({
           )}
         </div>
 
-        {/* 右侧：裁剪模式下为复位/取消/确认（极窄视口交由右侧裁剪面板固定底栏承载，避免重复裁切）；常规模式下专注衬底 + 缩放 + 裁剪 + 原图对比 */}
+        {/* 右侧：裁剪模式下为复位/取消/确认（极窄视口交由右侧裁剪面板固定底栏承载，避免重复裁切）；常规模式下专注照片背景 + 缩放 + 裁剪 + 原图对比 */}
         <div
           className={`flex shrink-0 items-center ${ultraCompactHeader ? 'w-full justify-between gap-1' : 'gap-1.5'}`}
         >
@@ -689,22 +689,22 @@ export function StagePane({
 
               {/* 自由倍率读数（捏合 / Ctrl+滚轮缩放后） */}
               {!ultraCompactHeader && zoomMode === 'custom' && customPct !== null && (
-                <span className="font-mono-nums min-w-[36px] text-right text-[11px] text-studio-muted">
+                <span className="tabular-nums min-w-[36px] text-right text-[11px] text-studio-muted">
                   {customPct}%
                 </span>
               )}
 
               {/* 双段缩放选择器：适应 XX% | 100% */}
-              <div className="instrument-recessed inline-flex shrink-0 items-center gap-[2px] p-[2px]">
+              <div className="rounded-control bg-studio-fill inline-flex shrink-0 items-center gap-[2px] p-[2px]">
                 <button
                   type="button"
                   onClick={() => onSetZoomMode('fit')}
                   title={`${t('command.zoom_fit')} (${kZoomFit})`}
-                  className={`font-mono-nums rounded-segment border py-[1px] leading-[15px] transition-colors cursor-pointer ${
+                  className={`tabular-nums rounded-segment border py-[1px] leading-[15px] transition-colors cursor-pointer ${
                     ultraCompactHeader ? 'px-1 text-[10px]' : 'px-1.5 text-[11px]'
                   } ${
                     zoomMode === 'fit'
-                      ? 'instrument-keycap-active text-studio-fg font-semibold'
+                      ? 'rounded-segment border-transparent bg-studio-fill-active text-studio-fg font-semibold'
                       : 'border-transparent text-studio-muted hover:text-studio-fg'
                   }`}
                 >
@@ -714,11 +714,11 @@ export function StagePane({
                   type="button"
                   onClick={() => onSetZoomMode('actual')}
                   title={`${t('command.zoom_toggle_tooltip')} (${kZoom100})`}
-                  className={`font-mono-nums rounded-segment border py-[1px] leading-[15px] transition-colors cursor-pointer ${
+                  className={`tabular-nums rounded-segment border py-[1px] leading-[15px] transition-colors cursor-pointer ${
                     ultraCompactHeader ? 'px-1 text-[10px]' : 'px-1.5 text-[11px]'
                   } ${
                     zoomMode === 'actual'
-                      ? 'instrument-keycap-active text-studio-fg font-semibold'
+                      ? 'rounded-segment border-transparent bg-studio-fill-active text-studio-fg font-semibold'
                       : 'border-transparent text-studio-muted hover:text-studio-fg'
                   }`}
                 >
@@ -726,7 +726,7 @@ export function StagePane({
                 </button>
               </div>
 
-              {/* 裁剪模式入口机械键帽（C），非默认构图时亮 4.5 px 正红状态点 */}
+              {/* 裁剪模式入口按钮（C），非默认构图时亮 4.5 px 红状态点 */}
               <button
                 type="button"
                 onClick={onEnterCrop}
@@ -736,8 +736,8 @@ export function StagePane({
                   compactHeader ? 'px-1.5' : 'px-2'
                 } ${
                   isCropped
-                    ? 'instrument-keycap-active !rounded-control text-studio-fg'
-                    : 'instrument-keycap text-studio-muted hover:text-studio-fg'
+                    ? 'btn-outline-active text-studio-fg'
+                    : 'btn-outline text-studio-muted hover:text-studio-fg'
                 }`}
               >
                 <Crop className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -747,7 +747,7 @@ export function StagePane({
                 )}
               </button>
 
-              {/* 「原图」对比机械按键（按住瞬时对比；已通过 Y 锁定时点击解除） */}
+              {/* 「原图」对比按钮（按住瞬时对比；已通过 Y 锁定时点击解除） */}
               <button
                 type="button"
                 title={t('command.compare_original_tooltip')}
@@ -773,26 +773,22 @@ export function StagePane({
                   compactHeader ? 'px-1.5' : 'px-2'
                 } ${
                   compareOriginal
-                    ? 'instrument-keycap-active !rounded-control text-studio-fg'
-                    : 'instrument-keycap text-studio-muted hover:text-studio-fg'
+                    ? 'btn-outline-active text-studio-fg'
+                    : 'btn-outline text-studio-muted hover:text-studio-fg'
                 }`}
               >
-                {compareOriginal ? (
-                  <span className="h-[4.5px] w-[4.5px] rounded-full bg-studio-accent-red" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
-                )}
+                <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {!compactHeader && <span>{t('command.compare_original')}</span>}
               </button>
             </>
           )}
         </div>
       </div>
-      <InstrumentDivider />
+      <Divider />
 
       {/* WebGPU 设备丢失自动重建提示条 */}
       {recoveringDevice && (
-        <div className="glass-header flex shrink-0 items-center gap-2 border-b border-studio-notice-border bg-studio-notice-bg px-3.5 py-1.5 text-xs text-studio-notice-fg">
+        <div className="flex shrink-0 items-center gap-2 border-b border-studio-notice-border bg-studio-notice-bg px-3.5 py-1.5 text-xs text-studio-notice-fg">
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" strokeWidth={1.75} />
           <span className="truncate">{t('web.device_lost_recovering')}</span>
         </div>
@@ -800,7 +796,7 @@ export function StagePane({
 
       {/* 纯本地 URL Hash 分享配方提示条 */}
       {sharedRecipeBanner && (
-        <div className="glass-header flex shrink-0 items-center justify-between gap-2 border-b border-studio-divider px-3.5 py-1.5 text-xs">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-studio-line px-3.5 py-1.5 text-xs">
           <div className="flex min-w-0 items-center gap-2">
             <Link2 className="h-3.5 w-3.5 shrink-0 text-studio-muted" strokeWidth={1.75} />
             <span className="truncate text-studio-fg">
@@ -823,7 +819,7 @@ export function StagePane({
               type="button"
               onClick={onDismissSharedRecipe}
               aria-label={t('command.close')}
-              className="rounded-badge p-0.5 text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
+              className="rounded-segment p-0.5 text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -833,9 +829,9 @@ export function StagePane({
 
       {/* 非阻塞分块导出进度条 */}
       {exportProgress && (
-        <div className="glass-header flex shrink-0 items-center justify-between gap-3 border-b border-studio-divider px-3.5 py-1.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-studio-line px-3.5 py-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="font-mono-nums shrink-0 text-xs font-medium text-studio-fg">
+            <span className="tabular-nums shrink-0 text-xs font-medium text-studio-fg">
               {exportProgress.totalTiles > 0
                 ? t('export.progress_status', {
                     name: exportFileName,
@@ -872,19 +868,15 @@ export function StagePane({
             type="button"
             onClick={onDismissOpenError}
             aria-label={t('command.close')}
-            className="shrink-0 rounded-badge p-0.5 text-studio-danger-fg/80 transition-colors hover:bg-studio-hover hover:text-studio-danger-fg cursor-pointer"
+            className="shrink-0 rounded-segment p-0.5 text-studio-danger-fg transition-colors hover:bg-studio-hover hover:text-studio-danger-fg cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {/* 深炭阳极氧化光学观片舱（浅色 #212121 / 深色 #0B0B0B 外框隔离机身，内嵌 100% 不透明中性画布衬底） */}
-      <div
-        className={`flex min-h-0 min-w-0 flex-1 flex-col bg-studio-bezel p-1.5 ${
-          hasPhoto ? '' : 'rounded-b-pane-inner'
-        }`}
-      >
+      {/* 照片区：照片背景铺满，四周不留框 */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div
           ref={stageAreaRef}
           onDoubleClick={(e) => {
@@ -956,8 +948,8 @@ export function StagePane({
             const v = viewRef.current;
             onViewportChange(v.mode, v.scale, v.panX, v.panY, 'settled');
           }}
-          className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-canvas ${
-            hasPhoto ? 'bg-studio-stage' : 'bg-studio-bezel'
+          className={`relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden ${
+            hasPhoto ? 'bg-studio-stage' : ''
           } ${
             isPannable
               ? isDragging
@@ -995,11 +987,10 @@ export function StagePane({
             />
           )}
 
-          {/* 对比原图时的恒定深炭 HUD 铭牌（区分瞬时按住与 Y 锁定态） */}
+          {/* 对比原图时的标签（区分瞬时按住与 Y 锁定态） */}
           {hasPhoto && !cropMode && compareOriginal && (
-            <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-canvas bg-studio-hud-bg px-2 py-1 text-[11px] font-semibold text-studio-hud-fg">
-              <span className="h-[5px] w-[5px] rounded-full bg-studio-accent-red" />
-              <span className="font-mono-nums">
+            <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-segment bg-studio-hud-bg px-2 py-1 text-[11px] font-semibold text-studio-hud-fg">
+              <span className="tabular-nums">
                 {compareOriginalLocked
                   ? t('command.compare_original_locked')
                   : t('command.compare_original')}
@@ -1009,7 +1000,7 @@ export function StagePane({
 
           {/* 按需照片信息 / EXIF 详情浮层（点击页头信息按钮呼出，不常驻占用页头） */}
           {hasPhoto && photoMeta && !cropMode && photoInfoOpen && (
-            <div className="instrument-card absolute left-2.5 top-2.5 z-20 flex w-[308px] max-w-[calc(100%-20px)] flex-col gap-2 p-2.5 text-left">
+            <div className="popover absolute left-2.5 top-2.5 z-20 flex w-[308px] max-w-[calc(100%-20px)] flex-col gap-2 p-2.5 text-left">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-studio-fg">
                   {t('editor.photo_info')}
@@ -1018,26 +1009,26 @@ export function StagePane({
                   type="button"
                   onClick={() => setPhotoInfoOpen(false)}
                   aria-label={t('command.close')}
-                  className="rounded-badge p-0.5 text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
+                  className="rounded-segment p-0.5 text-studio-muted transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
                 >
                   <X className="h-3 w-3" strokeWidth={1.75} />
                 </button>
               </div>
-              <InstrumentDivider />
+              <Divider />
               <div className="flex flex-col gap-1.5 text-[11px]">
                 <div className="truncate font-medium text-studio-fg" title={photoName}>
                   {photoName}
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-studio-tertiary">{t('editor.dimensions_label')}</span>
-                  <span className="font-mono-nums text-studio-fg">
+                  <span className="tabular-nums text-studio-fg">
                     {effectiveSize?.width ?? photoMeta.width} ×{' '}
                     {effectiveSize?.height ?? photoMeta.height}
                   </span>
                 </div>
                 <div className="flex items-start justify-between gap-2">
                   <span className="shrink-0 text-studio-tertiary">{t('editor.exif_label')}</span>
-                  <span className="font-mono-nums text-right text-studio-muted">
+                  <span className="tabular-nums text-right text-studio-muted">
                     {photoMeta.shootingSummary || t('editor.exif_unavailable')}
                   </span>
                 </div>
@@ -1055,23 +1046,23 @@ export function StagePane({
                   Boolean(sidecarNotSavedReason)) && (
                   <div className="mt-0.5 flex flex-wrap gap-1">
                     {photoMeta.is8bit && !photoMeta.isEmbeddedPreview && (
-                      <span className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
+                      <span className="rounded-segment border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
                         {t('editor.eight_bit_notice')}
                       </span>
                     )}
                     {!photoMeta.isEmbeddedPreview && photoMeta.colorSource === 'assumed_srgb' && (
-                      <span className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
+                      <span className="rounded-segment border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
                         {t('editor.assumed_srgb')}
                       </span>
                     )}
                     {!photoMeta.isEmbeddedPreview &&
                       photoMeta.colorSource === 'camera_assumed_d65' && (
-                        <span className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
+                        <span className="rounded-segment border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
                           {t('editor.assumed_d65')}
                         </span>
                       )}
                     {sidecarNotSavedReason && (
-                      <span className="rounded-badge border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
+                      <span className="rounded-segment border border-studio-notice-border bg-studio-notice-bg px-1.5 py-[1px] text-[10px] text-studio-notice-fg">
                         {t('editor.not_saved')}
                       </span>
                     )}
@@ -1084,7 +1075,7 @@ export function StagePane({
           {/* WebGPU 初始化失败态 */}
           {initError && (
             <div className="absolute inset-0 flex items-center justify-center p-6">
-              <div className="instrument-card flex w-full max-w-[440px] flex-col items-center gap-3 px-7 py-6 text-center">
+              <div className="popover flex w-full max-w-[440px] flex-col items-center gap-3 px-7 py-6 text-center">
                 <AlertTriangle className="h-7 w-7 text-studio-accent-red" strokeWidth={1.6} />
                 <div className="text-sm font-semibold text-studio-fg">
                   {t('web.init_failed_title')}
@@ -1098,7 +1089,7 @@ export function StagePane({
           {/* 初始化中或首次打开无内嵌预览加载卡 */}
           {!initError && !hasPhoto && (!isEngineReady || isOpening) && (
             <div className="absolute inset-0 flex items-center justify-center p-6">
-              <div className="instrument-card flex flex-col items-center gap-3 px-8 py-6">
+              <div className="popover flex flex-col items-center gap-3 px-8 py-6">
                 <Loader2 className="h-5 w-5 animate-spin text-studio-fg" strokeWidth={1.75} />
                 <span className="text-xs text-studio-muted">
                   {isOpening
@@ -1109,11 +1100,11 @@ export function StagePane({
             </div>
           )}
 
-          {/* 居中工业机械待机欢迎卡 */}
+          {/* 居中欢迎卡 */}
           {!initError && isEngineReady && !hasPhoto && !isOpening && (
             <div className="absolute inset-0 flex items-center justify-center p-6">
-              <div className="instrument-card flex w-full max-w-[450px] flex-col items-center gap-4 px-8 py-7 text-center">
-                <BrandIcon size={50} className="rounded-[7px]" />
+              <div className="popover flex w-full max-w-[450px] flex-col items-center gap-4 px-8 py-7 text-center">
+                <BrandIcon size={50} className="rounded-[11px]" />
 
                 <div className="flex flex-col items-center gap-1.5">
                   <h1 className="text-[15px] font-semibold tracking-[-0.01em] text-studio-fg">
@@ -1124,9 +1115,9 @@ export function StagePane({
 
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {['DNG', 'RAW', '16-bit TIFF', 'JPEG · PNG'].map((chip) => (
-                    <GlassBadge key={chip} className="font-mono-nums px-2 py-0.5 text-[10.5px]">
+                    <Tag key={chip} className="tabular-nums px-2 py-0.5 text-[10.5px]">
                       {chip}
-                    </GlassBadge>
+                    </Tag>
                   ))}
                 </div>
 
@@ -1142,7 +1133,7 @@ export function StagePane({
                 </div>
 
                 <div className="flex w-full flex-col gap-3">
-                  <InstrumentDivider />
+                  <Divider />
                   <div className="flex w-full flex-wrap items-center justify-center gap-3">
                     <div className="flex items-center gap-1.5">
                       <KbdCap>{kOpen}</KbdCap>
@@ -1162,12 +1153,12 @@ export function StagePane({
             </div>
           )}
 
-          {/* 左下恒定深炭 HUD 状态铭牌：RAW 内嵌预览先显 / 单线程冷建 LUT 提示 */}
+          {/* 左下状态标签：RAW 内嵌预览先显 / 单线程冷建 LUT 提示 */}
           {hasPhoto && (showOpeningHud || buildingStockName) && (
             <div className="pointer-events-none absolute bottom-3 left-3 flex flex-col items-start gap-1.5">
               {showOpeningHud && (
                 <div
-                  className={`hud-fade-in flex items-center gap-2 rounded-canvas border px-2.5 py-1 text-[11px] ${
+                  className={`hud-fade-in flex items-center gap-2 rounded-segment border px-2.5 py-1 text-[11px] ${
                     openError && photoMeta?.isEmbeddedPreview
                       ? 'border-studio-danger-border bg-studio-danger-bg text-studio-danger-fg'
                       : 'border-white/10 bg-studio-hud-bg text-studio-hud-fg'
@@ -1176,7 +1167,7 @@ export function StagePane({
                   {!(openError && photoMeta?.isEmbeddedPreview) && (
                     <Loader2 className="h-3 w-3 animate-spin" />
                   )}
-                  <span className="font-mono-nums">
+                  <span className="tabular-nums">
                     {openError && photoMeta?.isEmbeddedPreview
                       ? t('web.embedded_preview_failed_badge')
                       : photoMeta?.isEmbeddedPreview
@@ -1189,7 +1180,7 @@ export function StagePane({
               )}
 
               {buildingStockName && (
-                <div className="flex items-center gap-2 rounded-canvas border border-white/10 bg-studio-hud-bg px-2.5 py-1 text-[11px] text-studio-hud-fg">
+                <div className="flex items-center gap-2 rounded-segment border border-white/10 bg-studio-hud-bg px-2.5 py-1 text-[11px] text-studio-hud-fg">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   <span>{t('web.lut_building', { name: buildingStockName })}</span>
                 </div>
@@ -1199,11 +1190,11 @@ export function StagePane({
         </div>
       </div>
 
-      {/* 观片舱下沿低对比度配方状态栏（UX-09：置于成像区之外，展示当前胶片与相纸配方 + 有效像素尺寸） */}
+      {/* 照片区下沿低对比度配方状态栏（UX-09：置于成像区之外，展示当前胶片与相纸配方 + 有效像素尺寸） */}
       {hasPhoto && photoMeta && (
         <>
-          <InstrumentDivider />
-          <div className="instrument-header flex h-[26px] w-full shrink-0 items-center justify-between gap-3 rounded-b-pane-inner px-3">
+          <Divider />
+          <div className="flex h-[26px] w-full shrink-0 items-center justify-between gap-3 px-3">
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               {recipeSubtitle && (
                 <span
@@ -1219,9 +1210,9 @@ export function StagePane({
                   onClick={onUnlockPaper}
                   title={t('inspector.paper_locked_tooltip')}
                   aria-label={t('inspector.paper_locked_tooltip')}
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded-badge px-1 py-[1px] text-[9.5px] text-studio-tertiary transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-segment px-1 py-[1px] text-[9.5px] text-studio-tertiary transition-colors hover:bg-studio-hover hover:text-studio-fg cursor-pointer"
                 >
-                  <Lock className="h-[9.5px] w-[9.5px] text-studio-accent-red" strokeWidth={2} />
+                  <Lock className="h-[9.5px] w-[9.5px] text-studio-muted" strokeWidth={2} />
                 </button>
               )}
             </div>
@@ -1229,13 +1220,13 @@ export function StagePane({
               {photoMeta.shootingSummary && (
                 <span
                   title={photoMeta.shootingSummary}
-                  className="font-mono-nums hidden max-w-[260px] truncate text-[10.5px] text-studio-tertiary lg:inline"
+                  className="tabular-nums hidden max-w-[260px] truncate text-[10.5px] text-studio-tertiary lg:inline"
                 >
                   {photoMeta.shootingSummary}
                 </span>
               )}
               <span
-                className={`font-mono-nums shrink-0 text-[10.5px] ${
+                className={`tabular-nums shrink-0 text-[10.5px] ${
                   isCropped ? 'font-medium text-studio-fg' : 'text-studio-tertiary'
                 }`}
               >

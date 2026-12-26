@@ -105,21 +105,21 @@ command:
     es: Abrir ajustes generales y de apariencia
     ja: 一般設定と外観設定を開く
   toggle_theme:
-    zh-CN: 切换浅色 / 深色主题
-    en: Toggle Silver / Titanium Theme
-    ko: Silver / Titanium 테마 전환
-    ru: Переключить тему Silver / Titanium
-    de: Design Silver / Titanium umschalten
-    es: Cambiar tema Silver / Titanium
-    ja: シルバー / チタニウムテーマを切り替え
+    zh-CN: 切换浅色 / 深色
+    en: Toggle Light / Dark
+    ko: 라이트 / 다크 전환
+    ru: Светлая / тёмная тема
+    de: Hell / Dunkel umschalten
+    es: Cambiar claro / oscuro
+    ja: ライト / ダークを切り替え
   toggle_theme_tooltip:
-    zh-CN: 切换银白浅色（Silver）与暗钛深色（Titanium）机身主题
-    en: Switch between Silver (Light) and Titanium (Dark) chassis themes
-    ko: Silver(라이트)와 Titanium(다크) 본체 테마 간 전환
-    ru: Переключение между светлой темой корпуса Silver и тёмной Titanium
-    de: Zwischen hellem Silver- und dunklem Titanium-Gehäusedesign wechseln
-    es: Alternar entre el chasis Silver (claro) y Titanium (oscuro)
-    ja: シルバー（ライト）とチタニウム（ダーク）のボディテーマを切り替え
+    zh-CN: 切换浅色与深色外观
+    en: Switch between light and dark appearance
+    ko: 라이트와 다크 모드 전환
+    ru: Переключить светлую и тёмную тему
+    de: Zwischen hellem und dunklem Erscheinungsbild wechseln
+    es: Alternar entre apariencia clara y oscura
+    ja: ライトとダークの外観を切り替え
   toggle_sidebar:
     zh-CN: 显示 / 隐藏胶片栏
     en: Toggle Film Panel
@@ -353,7 +353,7 @@ command:
     es: Mostrar / ocultar todos los paneles
     ja: すべてのパネルを収納 / 復元
   cycle_mat_tooltip:
-    zh-CN: 照片衬底：%{mat}（点击切换）
+    zh-CN: 照片背景：%{mat}（点击切换）
     en: "Photo mat: %{mat} (click to cycle)"
     ko: "사진 배경 매트: %{mat} (클릭하여 전환)"
     ru: "Подложка снимка: %{mat} (нажмите для переключения)"
@@ -3135,37 +3135,37 @@ settings:
     es: Ajustes
     ja: 設定
   appearance_section:
-    zh-CN: 机身外观与观片舱
-    en: Chassis & Viewing Chamber
-    ko: 본체 외관 및 뷰잉 챔버
-    ru: Корпус и просмотровая камера
-    de: "Gehäuse & Betrachtungskammer"
-    es: Chasis y cámara de visualización
-    ja: ボディ外観とビューイングチャンバー
+    zh-CN: 外观
+    en: Appearance
+    ko: 모양
+    ru: Оформление
+    de: Erscheinungsbild
+    es: Apariencia
+    ja: 外観
   appearance_desc:
-    zh-CN: 切换银白浅色 / 暗钛深色零饱和金属机身，以及照片正后方的无色偏衬底。
-    en: Switch between Silver and Titanium neutral metal chassis and the color-neutral viewing mat.
-    ko: Silver(라이트) / Titanium(다크) 무채색 금속 본체와 사진 뒤의 무색편차 매트를 전환합니다.
-    ru: Переключение между нейтральным металлическим корпусом Silver / Titanium и нейтральной подложкой за снимком.
-    de: Wechseln Sie zwischen neutralem Silver- und Titanium-Metallgehäuse sowie dem farbneutralen Hintergrund.
-    es: Alterna entre los chasis metálicos neutros Silver y Titanium y el fondo neutro de visualización.
-    ja: 無彩色メタルボディ（シルバー / チタニウム）と写真背後の色偏りしないマットを切り替えます。
+    zh-CN: 切换浅色 / 深色外观，以及照片周围的背景。
+    en: Choose a light or dark appearance and the background around the photo.
+    ko: 라이트 / 다크 모드와 사진 주변 배경을 선택합니다.
+    ru: Выбор светлой или тёмной темы и фона вокруг снимка.
+    de: Helles oder dunkles Erscheinungsbild und den Hintergrund um das Foto wählen.
+    es: Elige la apariencia clara u oscura y el fondo alrededor de la foto.
+    ja: ライト / ダークの外観と、写真の周囲の背景を選びます。
   theme_mode:
-    zh-CN: 机身主题
-    en: Chassis theme
-    ko: 본체 테마
-    ru: Тема корпуса
-    de: Gehäusedesign
-    es: Tema del chasis
-    ja: ボディテーマ
+    zh-CN: 主题
+    en: Theme
+    ko: 테마
+    ru: Тема
+    de: Design
+    es: Tema
+    ja: テーマ
   theme_mode_desc:
-    zh-CN: 银白浅色（Silver）、暗钛深色（Titanium）或自动跟随系统。
-    en: Silver (light), Titanium (dark), or match the system appearance.
-    ko: Silver(라이트), Titanium(다크) 또는 시스템 설정 따름.
-    ru: Silver (светлая), Titanium (тёмная) или системная тема.
-    de: Silver (hell), Titanium (dunkel) oder Systemeinstellung übernehmen.
-    es: Silver (claro), Titanium (oscuro) o seguir la apariencia del sistema.
-    ja: シルバー（ライト）、チタニウム（ダーク）、またはシステム設定に連動。
+    zh-CN: 浅色、深色，或自动跟随系统。
+    en: Light, dark, or match the system.
+    ko: 라이트, 다크 또는 시스템 설정에 따름.
+    ru: Светлая, тёмная или как в системе.
+    de: Hell, dunkel oder wie im System.
+    es: Claro, oscuro o según el sistema.
+    ja: ライト、ダーク、またはシステムに合わせる。
   theme_system:
     zh-CN: 跟随系统
     en: System
@@ -3175,37 +3175,37 @@ settings:
     es: Sistema
     ja: システム
   theme_light:
-    zh-CN: 银白
-    en: Silver
-    ko: Silver
-    ru: Silver
-    de: Silver
-    es: Silver
-    ja: シルバー
+    zh-CN: 浅色
+    en: Light
+    ko: 라이트
+    ru: Светлая
+    de: Hell
+    es: Claro
+    ja: ライト
   theme_dark:
-    zh-CN: 暗钛
-    en: Titanium
-    ko: Titanium
-    ru: Titanium
-    de: Titanium
-    es: Titanium
-    ja: チタニウム
+    zh-CN: 深色
+    en: Dark
+    ko: 다크
+    ru: Тёмная
+    de: Dunkel
+    es: Oscuro
+    ja: ダーク
   stage_mat:
-    zh-CN: 观片舱衬底
-    en: Viewing chamber mat
-    ko: 뷰잉 챔버 매트
-    ru: Подложка просмотровой камеры
-    de: Betrachtungshintergrund
-    es: Fondo de visualización
-    ja: ビューイングマット
+    zh-CN: 照片背景
+    en: Photo background
+    ko: 사진 배경
+    ru: Фон снимка
+    de: Fotohintergrund
+    es: Fondo de la foto
+    ja: 写真の背景
   stage_mat_desc:
-    zh-CN: 照片正后方始终保持 100% 不透明零饱和度中性衬底，配深炭阳极氧化观片框防反光偏色。
-    en: The backdrop directly behind photos stays 100% opaque neutral gray inside a dark anodized bezel.
-    ko: 사진 바로 뒤 배경은 100% 불투명 무채색 중립 회색을 유지하며 다크 아노다이징 베젤로 둘러싸여 반사 색편차를 방지합니다.
-    ru: Фон непосредственно за фото остаётся на 100% непрозрачным нейтрально-серым внутри тёмной анодированной рамки.
-    de: Der Hintergrund direkt hinter Fotos bleibt 100 % deckendes Neutralgrau in einem dunkel eloxierten Rahmen.
-    es: El fondo detrás de las fotos permanece 100% opaco y gris neutro dentro de un bisel anodizado oscuro.
-    ja: 写真の真後ろは常に 100% 不透明の無彩色ニュートラル背景を保ち、ダークアルマイト枠で色かぶりを防ぎます。
+    zh-CN: 照片周围始终是不带颜色的纯灰或纯黑，避免影响看颜色。
+    en: Always a neutral gray or black, so it never skews how colors look.
+    ko: 색 판단에 영향을 주지 않도록 항상 무채색 회색 또는 검정을 사용합니다.
+    ru: Всегда нейтральный серый или чёрный, чтобы не искажать восприятие цвета.
+    de: Immer neutrales Grau oder Schwarz, damit die Farbwahrnehmung nicht verfälscht wird.
+    es: Siempre un gris o negro neutro, para no alterar la percepción del color.
+    ja: 色の見え方に影響しないよう、常に無彩色のグレーまたは黒です。
   stage_mat_gray:
     zh-CN: 18% 中灰
     en: 18% Gray
@@ -3769,7 +3769,7 @@ crop:
     es: Aplicar
     ja: 適用
   confirm_tooltip:
-    zh-CN: 确认裁剪与构图并适配观片区（Enter）
+    zh-CN: 确认裁剪与构图并适应窗口（Enter）
     en: Apply crop & composition and fit to stage (Enter)
     ko: 자르기 및 구도를 적용하고 화면에 맞추기 (Enter)
     ru: Применить кадрирование и вписать в окно просмотра (Enter)

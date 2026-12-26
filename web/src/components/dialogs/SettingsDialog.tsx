@@ -5,11 +5,11 @@ import { APP_VERSION } from '../../data/catalog.generated';
 import { websiteUrl } from '../../routing/routes';
 import type { AppearanceMode, StageMatTone, StudioSettings } from '../../state/settings';
 import { BrandLockup } from '../ui/BrandLockup';
-import { InstrumentDivider, PillSwitch, StudioButton } from '../ui/Glass';
+import { Divider, PillSwitch, StudioButton } from '../ui/controls';
 
 /**
  * 暗房「设置」模态弹窗（⌘, / Ctrl+, 与顶栏齿轮，UX-08）：
- * 与桌面端 `settings_page.rs` 同一结构——外观（机身主题、观片舱衬底）→ 工作区与存储（界面语言、
+ * 与桌面端 `settings_page.rs` 同一结构——外观（主题、照片背景）→ 工作区与存储（界面语言、
  * 本地数据位置）→ 关于（版本、关于入口、恢复默认设置）。
  * 平台差异只有「本地数据位置」一行：桌面端显示用户目录，Web 端说明数据只存在本浏览器里。
  */
@@ -49,14 +49,14 @@ export function SettingsDialog({
       role="dialog"
       aria-modal="true"
       aria-label={t('settings.title')}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-studio-scrim p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="instrument-popover flex max-h-[84vh] w-full max-w-[560px] flex-col overflow-hidden">
+      <div className="popover flex max-h-[84vh] w-full max-w-[560px] flex-col overflow-hidden">
         {/* 页头 */}
-        <div className="instrument-header flex h-[44px] shrink-0 items-center justify-between px-4">
+        <div className="flex h-[44px] shrink-0 items-center justify-between px-4">
           <span className="flex items-center gap-2 text-[13px] font-semibold text-studio-fg">
             <Settings className="h-3.5 w-3.5 text-studio-muted" strokeWidth={1.75} />
             {t('settings.title')}
@@ -65,12 +65,12 @@ export function SettingsDialog({
             <X className="h-3.5 w-3.5" strokeWidth={1.75} />
           </StudioButton>
         </div>
-        <InstrumentDivider />
+        <Divider />
 
         {/* 可滚动主体 */}
         <div className="studio-scroll flex flex-1 flex-col gap-3 overflow-y-auto p-4">
           {/* 外观 */}
-          <section className="instrument-card flex flex-col gap-3.5 p-4">
+          <section className="card flex flex-col gap-3.5 p-4">
             <SectionTitle
               icon={<Palette className="h-3.5 w-3.5" strokeWidth={1.75} />}
               title={t('settings.appearance_section')}
@@ -111,7 +111,7 @@ export function SettingsDialog({
                 ]}
               />
             </div>
-            <InstrumentDivider />
+            <Divider />
             <div className="flex flex-col gap-2">
               <RowText title={t('settings.stage_mat')} desc={t('settings.stage_mat_desc')} />
               <PillSwitch<StageMatTone>
@@ -121,17 +121,17 @@ export function SettingsDialog({
                 options={[
                   {
                     value: 'neutral-gray',
-                    label: t('settings.stage_mat_gray'),
+                    label: <MatLabel tone="neutral-gray">{t('settings.stage_mat_gray')}</MatLabel>,
                     description: t('settings.stage_mat_gray'),
                   },
                   {
                     value: 'dark-charcoal',
-                    label: t('settings.stage_mat_charcoal'),
+                    label: <MatLabel tone="dark-charcoal">{t('settings.stage_mat_charcoal')}</MatLabel>,
                     description: t('settings.stage_mat_charcoal'),
                   },
                   {
                     value: 'deep-black',
-                    label: t('settings.stage_mat_black'),
+                    label: <MatLabel tone="deep-black">{t('settings.stage_mat_black')}</MatLabel>,
                     description: t('settings.stage_mat_black'),
                   },
                 ]}
@@ -140,7 +140,7 @@ export function SettingsDialog({
           </section>
 
           {/* 工作区与存储 */}
-          <section className="instrument-card flex flex-col gap-3 p-3.5">
+          <section className="card flex flex-col gap-3 p-4">
             <SectionTitle
               icon={<HardDrive className="h-3.5 w-3.5" strokeWidth={1.75} />}
               title={t('settings.workspace_section')}
@@ -154,7 +154,7 @@ export function SettingsDialog({
               <div
                 role="radiogroup"
                 aria-label={t('settings.language')}
-                className="instrument-recessed flex flex-wrap items-center gap-[2px] p-[2px]"
+                className="flex w-fit flex-wrap rounded-control bg-studio-fill items-center gap-[2px] p-[2px]"
               >
                 {LOCALE_OPTIONS.map((opt) => {
                   const active = locale === opt.code;
@@ -167,7 +167,7 @@ export function SettingsDialog({
                       onClick={() => setLocale(opt.code)}
                       className={`inline-flex h-[24px] items-center justify-center rounded-segment px-2.5 text-xs transition-colors cursor-pointer ${
                         active
-                          ? 'instrument-keycap-active font-medium text-studio-fg'
+                          ? 'rounded-segment border-transparent bg-studio-fill-active font-medium text-studio-fg'
                           : 'text-studio-muted hover:text-studio-fg'
                       }`}
                     >
@@ -177,22 +177,22 @@ export function SettingsDialog({
                 })}
               </div>
             </div>
-            <InstrumentDivider />
+            <Divider />
             <div className="flex flex-col gap-1.5">
               <RowText title={t('web.storage_location')} desc={t('web.storage_location_desc')} />
-              <span className="instrument-badge font-mono-nums w-full px-2.5 py-1.5 text-xs text-studio-fg">
+              <span className="tabular-nums w-full text-xs text-studio-fg">
                 {t('web.storage_location_value')}
               </span>
             </div>
           </section>
 
           {/* 关于 */}
-          <section className="instrument-card flex items-center justify-between gap-3 p-4">
+          <section className="card flex items-center justify-between gap-3 p-4">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-center gap-2">
                   <BrandLockup height={13} />
-                  <span className="instrument-badge font-mono-nums px-1.5 py-0.5 text-xs text-studio-muted">
+                  <span className="tabular-nums text-xs text-studio-tertiary">
                     v{APP_VERSION}
                   </span>
                 </div>
@@ -209,7 +209,7 @@ export function SettingsDialog({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={t('command.website_tooltip')}
-                className="instrument-keycap inline-flex h-[26px] shrink-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-xs font-medium text-studio-fg no-underline"
+                className="btn-outline inline-flex h-[26px] shrink-0 items-center justify-center gap-1.5 rounded-control px-2.5 text-xs font-medium text-studio-fg no-underline"
               >
                 <Globe className="h-3 w-3" strokeWidth={1.75} />
                 <span>{t('command.website')}</span>
@@ -220,7 +220,7 @@ export function SettingsDialog({
         </div>
 
         {/* 页脚 */}
-        <InstrumentDivider />
+        <Divider />
         <div className="flex shrink-0 items-center justify-end px-4 py-2.5">
           <StudioButton variant="outline" onClick={onClose}>
             {t('command.close')}
@@ -249,5 +249,18 @@ function RowText({ title, desc }: { title: string; desc: string }) {
       <span className="text-xs font-medium text-studio-fg">{title}</span>
       <span className="text-xs text-studio-muted">{desc}</span>
     </div>
+  );
+}
+
+/** 照片背景选项：小色块 + 名称。 */
+function MatLabel({ tone, children }: { tone: StageMatTone; children: string }) {
+  return (
+    <>
+      <span
+        className="h-2.5 w-2.5 rounded-[3px] border border-studio-line-strong"
+        style={{ background: `var(--stage-mat-${tone})` }}
+      />
+      {children}
+    </>
   );
 }

@@ -4,22 +4,22 @@ import { useI18n } from '../../i18n';
 import { BORDER_STYLE_OPTIONS } from '../../utils/format';
 
 /**
- * 单款边框样式的精密矢量示意图（1:1 对齐 crates/komo-desktop/src/ui/border_preview.rs）：
- * - 全部颜色取自 CSS 令牌变量，严禁散落硬编码色值，Titanium 暗钛与 Silver 银白双主题均保持高辨识度；
+ * 单款边框样式的精密矢量示意图（对应 crates/komo-desktop/src/ui/border_preview.rs）：
+ * - 全部颜色取自 CSS 令牌变量，严禁散落硬编码色值，深色与浅色双主题均保持高辨识度；
  * - 缩略图仅承担清晰样式辨识，实际成片由共享引擎绘制。
  */
 function BorderThumbnailSvg({ style, isDark }: { style: BorderStyle; isDark: boolean }) {
   // 恒定物理材质中性色（取自设计令牌，双主题一致且清晰区隔黑片边与白相纸）
   const photoBg = 'var(--hud-overlay-text-muted)';
   const hillFar = 'var(--stage-mat-neutral-gray)';
-  const hillNear = 'var(--bezel-bg)';
-  const filmDark = 'var(--bezel-bg)';
-  const filmStroke = isDark ? 'var(--hairline-border-active)' : 'none';
+  const hillNear = 'var(--film-base)';
+  const filmDark = 'var(--film-base)';
+  const filmStroke = isDark ? 'var(--line-strong)' : 'none';
   const holeCol = 'var(--hud-overlay-text-muted)';
   const paperLight = 'var(--hud-overlay-text)';
-  const paperStroke = 'var(--hairline-border-active)';
-  const slideCard = isDark ? 'var(--hud-overlay-text-muted)' : 'var(--surface-active)';
-  const bevelLine = 'var(--bezel-bg)';
+  const paperStroke = 'var(--line-strong)';
+  const slideCard = isDark ? 'var(--hud-overlay-text-muted)' : 'var(--fill-active)';
+  const bevelLine = 'var(--film-base)';
 
   const renderPhotoWindow = (x: number, y: number, w: number, h: number, rx = 0.6) => {
     const clipId = `bw-clip-${style}`;
@@ -259,7 +259,7 @@ function BorderThumbnailSvg({ style, isDark }: { style: BorderStyle; isDark: boo
   );
 }
 
-/** 七种边框样式可视化缩略图网格（2 列等宽机械卡片，带选中左侧正红细竖标与右上微点）。 */
+/** 七种边框样式可视化缩略图网格（2 列选中时小图外一圈描边）。 */
 export const BorderStyleGrid = memo(function BorderStyleGrid({
   value,
   isDark = true,
@@ -277,7 +277,7 @@ export const BorderStyleGrid = memo(function BorderStyleGrid({
     <div
       role="radiogroup"
       aria-label={t('inspector.border_style')}
-      className="grid w-full grid-cols-2 gap-1.5"
+      className="grid w-full grid-cols-2 gap-x-2 gap-y-2.5"
     >
       {BORDER_STYLE_OPTIONS.map((opt) => {
         const selected = opt.id === value;
@@ -292,28 +292,12 @@ export const BorderStyleGrid = memo(function BorderStyleGrid({
             onClick={() => {
               if (!disabled && opt.id !== value) onChange(opt.id);
             }}
-            className={`relative flex min-w-0 flex-col items-center gap-1 overflow-hidden p-1.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
-              selected
-                ? 'instrument-keycap-active !rounded-control'
-                : 'instrument-keycap !rounded-control'
-            } ${disabled ? 'cursor-default opacity-50' : 'cursor-pointer'}`}
+            className={`relative flex min-w-0 flex-col items-center gap-[5px] rounded-segment text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-line-strong ${disabled ? 'cursor-default opacity-50' : 'cursor-pointer'}`}
           >
-            {selected && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-[3px] left-0 top-[3px] z-10 w-[2.5px] rounded-r-[1.5px] bg-studio-accent-red"
-              />
-            )}
-            {selected && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute right-[4.5px] top-[4.5px] z-10 h-[4px] w-[4px] rounded-full bg-studio-accent-red"
-              />
-            )}
             <div
-              className={`h-[40px] w-full overflow-hidden rounded-segment border ${
-                isDark ? 'bg-studio-panel' : 'bg-studio-recessed'
-              } ${selected ? 'border-studio-border-active' : 'border-studio-border'}`}
+              className={`h-[40px] w-full overflow-hidden rounded-segment bg-studio-fill ${
+                selected ? 'thumb-selected' : ''
+              }`}
             >
               <BorderThumbnailSvg style={opt.id} isDark={isDark} />
             </div>

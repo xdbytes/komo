@@ -737,7 +737,7 @@ pub struct WebEngine {
     last_presented: Option<PresentedFrame>,
     /// 进行中的换图淡入，见 [`Crossfade`]。
     crossfade: Option<Crossfade>,
-    /// 画面外的观片舱衬底色（与页面 `--stage-surface` 一致，由外壳设置）。
+    /// 画面外的照片背景色（与页面 `--stage-surface` 一致，由外壳设置）。
     stage_clear: [f32; 4],
     /// 「适应」模式四周的装裱留白（画布物理像素）。
     fit_padding: f64,
@@ -1664,7 +1664,7 @@ impl WebEngine {
     // 实时渲染上屏（严格遵循 W0 结论：rAF 零拷贝同步提交，绝不每帧 await onSubmittedWorkDone）
     // -----------------------------------------------------------------------
 
-    /// 设置画面外的观片舱衬底色（显示编码值 0..1，与页面衬底一致）和「适应」模式的装裱留白（画布物理像素）。
+    /// 设置画面外的照片背景色（显示编码值 0..1，与页面背景一致）和「适应」模式的装裱留白（画布物理像素）。
     pub fn set_stage_backdrop(&mut self, r: f32, g: f32, b: f32, fit_padding: f64) {
         self.stage_clear = [r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0), 1.0];
         self.fit_padding = fit_padding.max(0.0);
@@ -1672,7 +1672,7 @@ impl WebEngine {
 
     /// 渲染当前照片到 WebGPU Surface 并立即 `present()`（同步、零 GPU 阻塞等待）。
     ///
-    /// 画布始终铺满观片舱，照片按倍率与平移落位（与桌面预览同一套视口规则）：
+    /// 画布始终铺满照片区，照片按倍率与平移落位（与桌面预览同一套视口规则）：
     /// - `phase_str`: `"interactive"` 或 `"settled"`；
     /// - `zoom_mode`: `"fit"`（适应，倍率由画布与装裱留白推出、居中）、`"actual"`（100%，倍率 1）
     ///   或 `"custom"`（自由倍率，用 `scale`）；

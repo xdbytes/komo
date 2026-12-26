@@ -1,10 +1,10 @@
-//! 编辑器：主窗口的工业机械仪器暗房工作台（规格见 `docs/design/desktop-ui.md`）。
+//! 编辑器：主窗口的暗房工作台（规格见 `docs/design/desktop-ui.md`）。
 //!
-//! - 一体式金属顶栏（`TitleBar`）：左区 KOMO 横排字标与面板折叠开关，右区打开、撤销/重做、银白/暗钛快切、设置与实心主导出键。
-//! - 左侧胶片工坊面板（可折叠，⌘B / Ctrl+B）：按厂商分组的负片与相纸实时 GPU 缩略图实体卡片选区。
-//! - 中间深炭光学观片舱：等高 36 px 页头、后台导出进度条，以及阳极氧化深炭观片框包裹的 100% 不透明中性画布（支持拖入打开）。
-//! - 右侧参数工坊面板（SIM-03，D-29、D-35、D-36、D-43）：等高页头（拷贝/粘贴/全部复位），主体为
-//!   深凹槽直方图示波窗、「负片」「影调与色彩」「边框」「印放」四个 CNC 刻槽分组与精密机械推子滑块。
+//! - 顶栏（`TitleBar`）：左区 KOMO 横排字标与面板折叠开关，右区打开、撤销/重做、浅色/深色切换、设置与实心导出按钮。
+//! - 左侧胶片面板（可折叠，⌘B / Ctrl+B）：按厂商分组的负片与相纸实时 GPU 缩略图选区。
+//! - 中间照片区：等高 36 px 页头、后台导出进度条，以及 100% 不透明的中性照片背景（支持拖入打开）。
+//! - 右侧参数面板（SIM-03，D-29、D-35、D-36、D-43）：等高页头（拷贝/粘贴/全部复位），主体为
+//!   直方图、四个页签（调整 / 曲线 / 印放 / 边框）与滑块。
 //! - 底部照片条面板（Filmstrip，可折叠，⌘⇧B / Ctrl+Shift+B）：目录导航与横向异步缩略图选片条。
 //!
 //! 参数的值归编辑器（[`Document`] 里的撤销历史，UX-03）：拖动滑块时拿临时值去渲染
@@ -28,7 +28,7 @@ use std::sync::Arc;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::{DialogClose, DialogFooter};
+use gpui_kit::component::dialog::DialogClose;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -66,11 +66,12 @@ use crate::settings::{
 use crate::sidecar::{LoadError, Sidecar, Target};
 use crate::theme::{
     self, FILM_PANEL_WIDTH_REMS, FILMSTRIP_HEIGHT_REMS, INSPECTOR_WIDTH_REMS,
-    PANE_HEADER_HEIGHT_REMS, SHELL_GAP_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
+    PANE_HEADER_HEIGHT_REMS, StudioTokens, TITLEBAR_HEIGHT_REMS,
 };
 use crate::ui::{
-    BorderStyleThumbnail, CurveEvent, HistogramPanel, InstrumentDivider, InstrumentStyleExt as _,
-    InstrumentSurface, InstrumentTier, PaneHeader, PanelSection, PillSwitch, ToneCurvePanel,
+    BorderStyleThumbnail, CurveEvent, HistogramPanel, LabeledButtonExt as _, Line, PaneHeader,
+    PanelSection, PillSwitch, Surface, SurfaceStyleExt as _, SurfaceTier, ToneCurvePanel,
+    dialog_content, studio_dialog, studio_dialog_footer, thumb_ring,
 };
 use browser::{
     BrowserEntry, FilmstripSort, entries_from_paths, folder_display_name, photo_format_tag,
@@ -469,7 +470,7 @@ pub struct Editor {
     curve_panel: Entity<ToneCurvePanel>,
     /// 数值参数的控件，按 [`Param::ALL`] 的顺序。
     params: Vec<(Param, Entity<ParamControl>)>,
-    /// 裁剪模式专用的水平校正滑块与等宽角度框（±45°，0.1° 步进，复用精密推子控件）。
+    /// 裁剪模式专用的水平校正滑块与角度数值框（±45°，0.1° 步进，复用滑块控件）。
     straighten_control: Entity<ParamControl>,
     /// 当前活跃的裁剪交互会话；`None` 表示处于常规暗房调色模式。
     crop_session: Option<CropSession>,
@@ -512,7 +513,7 @@ pub struct Editor {
     /// 右侧参数工坊当前固定工作页与四页独立滚动句柄（切页及裁剪返回时保持各自位置，UX-09）。
     inspector_tab: InspectorTab,
     inspector_scrolls: [ScrollHandle; 4],
-    /// 观片舱按需照片信息 / EXIF 详情浮层开关（切图或进入裁剪时自动收起，UX-09）。
+    /// 照片区按需照片信息 / EXIF 详情浮层开关（切图或进入裁剪时自动收起，UX-09）。
     photo_info_open: bool,
     /// 底部纯粹横向照片条的滚动句柄、来源目录与条目数据。
     filmstrip_scroll: ScrollHandle,
@@ -948,7 +949,7 @@ impl Editor {
         cx.notify();
     }
 
-    /// 在观片舱页头一键循环切换照片衬底明暗（暗房深炭 → 18% 中灰 → 纯粹深黑）。
+    /// 在照片区页头一键循环切换照片背景明暗（暗房深炭 → 18% 中灰 → 纯粹深黑）。
     fn cycle_stage_mat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         settings.stage_mat = settings.stage_mat.next();
@@ -962,7 +963,7 @@ impl Editor {
         cx.notify();
     }
 
-    /// 顶栏快捷切换银白浅色（Silver）↔ 暗钛深色（Titanium）双主题，实时联动设置页并持久化。
+    /// 顶栏快捷切换浅色 ↔ 深色主题，实时联动设置页并持久化。
     fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut settings = cx.try_global::<AppSettings>().copied().unwrap_or_default();
         settings.appearance = if cx.theme().is_dark() {
@@ -998,7 +999,7 @@ impl Editor {
             .any(|(_, ctrl)| ctrl.read(cx).is_input_focused(window, cx))
     }
 
-    /// 切换裁剪与构图模式（`C` 键、观片舱页头按钮或菜单）：
+    /// 切换裁剪与构图模式（`C` 键、照片区页头按钮或菜单）：
     /// 未进入时进入；已在裁剪模式且有未提交改动时确认应用，无改动时直接退出。
     pub fn toggle_crop_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.document.is_none() {
@@ -1247,7 +1248,6 @@ impl Editor {
         let updater_close = updater.clone();
         window.open_dialog(cx, move |dialog, _window, cx| {
             let tokens = StudioTokens::of(cx);
-            let mono_font = cx.theme().mono_font_family.clone();
             let state = updater.state();
             let auto_apply = updater.is_auto_apply_pending();
             let target_version = updater
@@ -1302,39 +1302,39 @@ impl Editor {
             let confirm_button = match &state {
                 UpdateState::ReadyToRestart { .. } => Button::new("update-dialog-confirm")
                     .primary()
-                    .small()
+                    .labeled()
                     .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
                     .label(t!("settings.update_dialog_confirm"))
                     .on_click(move |_, _, _| updater_confirm.confirm_and_install()),
                 UpdateState::Available { .. } => Button::new("update-dialog-confirm")
                     .primary()
-                    .small()
+                    .labeled()
                     .icon(studio_icon(LucideIcon::Download).xsmall())
                     .label(t!("settings.update_dialog_confirm"))
                     .on_click(move |_, _, _| updater_confirm.confirm_and_install()),
                 UpdateState::Downloading { .. } if auto_apply => {
                     Button::new("update-dialog-confirm")
                         .primary()
-                        .small()
+                        .labeled()
                         .loading(true)
                         .disabled(true)
                         .label(t!("settings.updates_downloading_short"))
                 }
                 UpdateState::Downloading { .. } => Button::new("update-dialog-confirm")
                     .primary()
-                    .small()
+                    .labeled()
                     .icon(studio_icon(LucideIcon::Download).xsmall())
                     .label(t!("settings.update_dialog_confirm"))
                     .on_click(move |_, _, _| updater_confirm.confirm_and_install()),
                 UpdateState::Failed(_) => Button::new("update-dialog-confirm")
                     .primary()
-                    .small()
+                    .labeled()
                     .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
                     .label(t!("settings.update_dialog_retry"))
                     .on_click(move |_, _, _| updater_confirm.confirm_and_install()),
                 _ => Button::new("update-dialog-confirm")
                     .primary()
-                    .small()
+                    .labeled()
                     .disabled(true)
                     .label(t!("settings.update_dialog_confirm")),
             };
@@ -1342,12 +1342,10 @@ impl Editor {
             let body = v_flex()
                 .gap_3()
                 .child(
-                    InstrumentSurface::recessed()
+                    div()
                         .flex()
                         .items_center()
                         .justify_between()
-                        .px_3()
-                        .py_2()
                         .child(
                             div()
                                 .text_xs()
@@ -1359,7 +1357,7 @@ impl Editor {
                             h_flex()
                                 .items_center()
                                 .gap_1p5()
-                                .font_family(mono_font.clone())
+                                .tabular_nums()
                                 .text_xs()
                                 .child(
                                     div()
@@ -1370,7 +1368,7 @@ impl Editor {
                                 .child(
                                     div()
                                         .font_semibold()
-                                        .text_color(tokens.accent_red)
+                                        .text_color(tokens.text_primary)
                                         .child(format!("v{target_version}")),
                                 ),
                         ),
@@ -1395,7 +1393,7 @@ impl Editor {
                                 div()
                                     .flex()
                                     .justify_end()
-                                    .font_family(mono_font.clone())
+                                    .tabular_nums()
                                     .text_size(px(11.0))
                                     .text_color(tokens.text_secondary)
                                     .child(format!("{pct}%")),
@@ -1404,34 +1402,39 @@ impl Editor {
                 });
 
             let updater_on_close = updater_close.clone();
-            dialog
-                .w(px(400.0))
-                .on_close(move |_, _, _| {
-                    updater_on_close.cancel_auto_apply();
-                })
-                .title(
-                    h_flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            studio_icon(LucideIcon::Download)
-                                .xsmall()
-                                .text_color(tokens.accent_red),
-                        )
-                        .child(t!("settings.update_dialog_title")),
-                )
-                .child(body)
-                .footer(
-                    DialogFooter::new()
-                        .child(DialogClose::new().trigger(move |button| {
-                            let u = updater_cancel.clone();
-                            button
-                                .small()
-                                .label(t!("settings.update_dialog_later"))
-                                .on_click(move |_, _, _| u.cancel_auto_apply())
-                        }))
-                        .child(confirm_button),
-                )
+            studio_dialog(
+                dialog,
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        studio_icon(LucideIcon::Download)
+                            .xsmall()
+                            .text_color(tokens.text_secondary),
+                    )
+                    .child(t!("settings.update_dialog_title")),
+                dialog_content().child(body),
+                cx,
+            )
+            .w(px(400.0))
+            .on_close(move |_, _, _| {
+                updater_on_close.cancel_auto_apply();
+            })
+            .footer(
+                studio_dialog_footer(cx)
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(DialogClose::new().trigger(move |button| {
+                                let u = updater_cancel.clone();
+                                button
+                                    .labeled()
+                                    .label(t!("settings.update_dialog_later"))
+                                    .on_click(move |_, _, _| u.cancel_auto_apply())
+                            })),
+                    )
+                    .child(confirm_button),
+            )
         });
     }
 
@@ -3304,7 +3307,7 @@ impl Editor {
         }
     }
 
-    /// 顶栏一体式金属标题栏：左区面板开关与品牌标识 + 右区工具簇、银白/暗钛快切与实心主导出键。
+    /// 顶栏：左区面板开关与品牌标识 + 右区工具簇、浅色/深色切换与实心导出按钮。
     fn render_titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
@@ -3395,11 +3398,7 @@ impl Editor {
                                         this.toggle_inspector(window, cx)
                                     })),
                             )
-                            .child(
-                                div()
-                                    .mx_1()
-                                    .child(InstrumentDivider::vertical().height(px(14.0))),
-                            )
+                            .child(div().mx_1().child(Line::vertical().height(px(14.0))))
                             .child(
                                 Button::new("open-website")
                                     .ghost()
@@ -3414,7 +3413,7 @@ impl Editor {
                     )
                 });
 
-        // 非驻留更新入口：仅在检测到新版本（含后台下载中或已就绪）时以醒目正红按钮显现，点击打开确认更新小窗。
+        // 非驻留更新入口：仅在检测到新版本（含后台下载中或已就绪）时以醒目红按钮显现，点击打开确认更新小窗。
         let update_state = cx
             .try_global::<crate::updater::Updater>()
             .map(crate::updater::Updater::state)
@@ -3430,7 +3429,7 @@ impl Editor {
                 Some(
                     Button::new("titlebar-update")
                         .danger()
-                        .xsmall()
+                        .labeled()
                         .icon(studio_icon(LucideIcon::Download).xsmall())
                         .label(t!(
                             "settings.titlebar_update_available",
@@ -3453,7 +3452,7 @@ impl Editor {
                 Some(
                     Button::new("titlebar-update")
                         .danger()
-                        .xsmall()
+                        .labeled()
                         .icon(studio_icon(LucideIcon::Download).xsmall())
                         .label(t!(
                             "settings.titlebar_update_downloading",
@@ -3480,18 +3479,14 @@ impl Editor {
             .child(
                 Button::new("open")
                     .ghost()
-                    .xsmall()
+                    .labeled()
                     .icon(studio_icon(LucideIcon::FileImage))
                     .label(t!("command.open"))
                     .loading(self.opening.is_some())
                     .tooltip_with_action(t!("command.open_tooltip"), &Open, None)
                     .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
             )
-            .child(
-                div()
-                    .mx_0p5()
-                    .child(InstrumentDivider::vertical().height(px(14.0))),
-            )
+            .child(div().mx_0p5().child(Line::vertical().height(px(14.0))))
             .child(
                 Button::new("undo")
                     .ghost()
@@ -3512,11 +3507,7 @@ impl Editor {
                     .disabled(!has_redo)
                     .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
             )
-            .child(
-                div()
-                    .mx_0p5()
-                    .child(InstrumentDivider::vertical().height(px(14.0))),
-            )
+            .child(div().mx_0p5().child(Line::vertical().height(px(14.0))))
             .child(
                 Button::new("toggle-theme")
                     .ghost()
@@ -3536,13 +3527,9 @@ impl Editor {
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
             )
             .when_some(update_button, |row, button| row.child(button))
+            .child(div().mx_0p5().child(Line::vertical().height(px(14.0))))
             .child(
-                div()
-                    .mx_0p5()
-                    .child(InstrumentDivider::vertical().height(px(14.0))),
-            )
-            .child(
-                // 银机黑键 / 黑机银键：常规模式下导出为全屏唯一高对比实心主按钮；裁剪模式下将焦点让给「确认」。
+                // 常规模式下导出是全屏唯一的实心主按钮；裁剪模式下将焦点让给「确认」。
                 Button::new("export")
                     .map(|btn| {
                         if has_photo && self.crop_session.is_none() {
@@ -3551,7 +3538,7 @@ impl Editor {
                             btn.ghost()
                         }
                     })
-                    .xsmall()
+                    .labeled()
                     .icon(studio_icon(LucideIcon::Share).xsmall())
                     .label(t!("command.export"))
                     .loading(exporting)
@@ -3578,9 +3565,8 @@ impl Editor {
             )
     }
 
-    /// 左侧胶片工坊面板：等高 36 px 页头 + 均分三列顶对齐的实体机加工胶片与相纸卡片选区。
+    /// 左侧胶片面板：等高 36 px 页头 + 均分三列顶对齐的实体机加工胶片与相纸卡片选区。
     fn render_film_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
         let is_reversal = self.active_is_reversal();
@@ -3589,16 +3575,13 @@ impl Editor {
         let photo_size = self.document.as_ref().map(Document::size);
         let fg = tokens.text_primary;
         let muted_fg = tokens.text_secondary;
-        let mono_font = theme.mono_font_family.clone();
 
         let tile_ratio = tile_aspect(photo_size);
         let frame_radius = tokens.segment_radius;
 
         let process_badge = |code: &'static str| {
-            InstrumentSurface::badge()
-                .px_1p5()
-                .py(px(1.0))
-                .font_family(mono_font.clone())
+            div()
+                .tabular_nums()
                 .text_size(px(9.0))
                 .font_semibold()
                 .text_color(muted_fg)
@@ -3632,35 +3615,21 @@ impl Editor {
             let cine_bg = tokens.hud_overlay_fill;
             let cine_fg = tokens.hud_overlay_text;
             let label_col = if selected { fg } else { muted_fg };
-            let hover_border = tokens.hairline_border_active;
 
             let shows_mat =
                 photo_size.is_some_and(|size| image.is_none() || !tile_fits_photo(size));
-
-            let hover_bg = tokens.surface_key;
-            let quiet_bg = tokens.surface_key.opacity(0.55);
-            let quiet_border = tokens.hairline_border.opacity(0.65);
 
             v_flex()
                 .id(("stock-tile", tile.index))
                 .relative()
                 .w_full()
                 .min_w_0()
-                .p(px(2.0))
-                .pb(px(3.5))
-                .gap(px(3.0))
+                .gap(px(5.0))
                 .items_center()
-                .overflow_hidden()
-                .when(selected, |el| {
-                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                })
-                .when(!selected, |el| {
-                    el.bg(quiet_bg).border_1().border_color(quiet_border)
-                })
-                .rounded(tokens.control_radius)
+                .text_color(label_col)
                 .when(!tile_disabled, |el| el.cursor_pointer())
                 .when(!selected && !tile_disabled, |el| {
-                    el.hover(move |s| s.border_color(hover_border).bg(hover_bg))
+                    el.hover(move |s| s.text_color(fg))
                 })
                 .when(tile_disabled, |el| el.opacity(0.55))
                 .tooltip(move |window, cx| Tooltip::new(tile_tooltip.clone()).build(window, cx))
@@ -3669,80 +3638,57 @@ impl Editor {
                         this.on_stock(kind, id_str.clone(), window, cx);
                     }))
                 })
-                // 选中态左侧 2.5 px 正红细竖标。
-                .when(selected, |card| {
-                    card.child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top(px(3.0))
-                            .bottom(px(3.0))
-                            .w(px(2.5))
-                            .rounded_r(px(1.5))
-                            .bg(tokens.accent_red),
-                    )
-                })
-                // 选中态右上角 4 px 正红状态圆点。
-                .when(selected, |card| {
-                    card.child(
-                        div()
-                            .absolute()
-                            .top(px(4.0))
-                            .right(px(4.0))
-                            .size(px(4.0))
-                            .rounded_full()
-                            .bg(tokens.accent_red),
-                    )
-                })
                 .child(
-                    div()
-                        .relative()
-                        .w_full()
-                        .aspect_ratio(tile_ratio)
-                        .rounded(frame_radius)
-                        .overflow_hidden()
-                        .when(shows_mat, |el| el.bg(tokens.stage_surface))
-                        .when(photo_size.is_none(), |el| el.bg(tokens.surface_recessed))
-                        .child(match (image, photo_size) {
-                            (Some(img), Some(sz)) => render_stock_thumb(img, sz, frame_radius),
-                            (None, Some(_)) => v_flex()
-                                .size_full()
-                                .items_center()
-                                .justify_center()
-                                .child(Spinner::new().xsmall())
-                                .into_any_element(),
-                            _ => v_flex()
-                                .size_full()
-                                .items_center()
-                                .justify_center()
-                                .child(
-                                    studio_icon(if kind.is_camera_film() {
-                                        LucideIcon::Film
-                                    } else {
-                                        LucideIcon::Layers
-                                    })
-                                    .xsmall()
-                                    .text_color(tokens.text_tertiary),
+                    thumb_ring(selected, fg).self_stretch().child(
+                        div()
+                            .relative()
+                            .w_full()
+                            .aspect_ratio(tile_ratio)
+                            .rounded(frame_radius)
+                            .overflow_hidden()
+                            .when(shows_mat, |el| el.bg(tokens.stage_surface))
+                            .when(photo_size.is_none(), |el| el.bg(tokens.fill))
+                            .child(match (image, photo_size) {
+                                (Some(img), Some(sz)) => render_stock_thumb(img, sz, frame_radius),
+                                (None, Some(_)) => v_flex()
+                                    .size_full()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(Spinner::new().xsmall())
+                                    .into_any_element(),
+                                _ => v_flex()
+                                    .size_full()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        studio_icon(if kind.is_camera_film() {
+                                            LucideIcon::Film
+                                        } else {
+                                            LucideIcon::Layers
+                                        })
+                                        .xsmall()
+                                        .text_color(tokens.text_tertiary),
+                                    )
+                                    .into_any_element(),
+                            })
+                            .when(tile.is_cinema, |frame| {
+                                frame.child(
+                                    div()
+                                        .absolute()
+                                        .top_0p5()
+                                        .left_0p5()
+                                        .px_1()
+                                        .rounded(tokens.segment_radius)
+                                        .bg(cine_bg)
+                                        .tabular_nums()
+                                        .text_size(px(7.5))
+                                        .line_height(relative(1.2))
+                                        .font_semibold()
+                                        .text_color(cine_fg)
+                                        .child(t!("inspector.cinema_tag")),
                                 )
-                                .into_any_element(),
-                        })
-                        .when(tile.is_cinema, |frame| {
-                            frame.child(
-                                div()
-                                    .absolute()
-                                    .top_0p5()
-                                    .left_0p5()
-                                    .px_1()
-                                    .rounded(px(2.5))
-                                    .bg(cine_bg)
-                                    .font_family(mono_font.clone())
-                                    .text_size(px(7.5))
-                                    .line_height(relative(1.2))
-                                    .font_semibold()
-                                    .text_color(cine_fg)
-                                    .child(t!("inspector.cinema_tag")),
-                            )
-                        }),
+                            }),
+                    ),
                 )
                 .child(
                     div()
@@ -3754,16 +3700,13 @@ impl Editor {
                         .line_height(relative(1.2))
                         .when(selected, |el| el.font_semibold())
                         .when(!selected, |el| el.font_medium())
-                        .text_color(label_col)
                         .child(tile_short_name),
                 )
         };
 
         let header = PaneHeader::new(t!("inspector.tab_stocks")).trailing(
-            InstrumentSurface::badge()
-                .px_1p5()
-                .py(px(1.0))
-                .font_family(mono_font.clone())
+            div()
+                .tabular_nums()
                 .text_size(px(10.0))
                 .text_color(muted_fg)
                 .child(format!("{}", self.stock_gallery.total_tiles)),
@@ -3773,14 +3716,7 @@ impl Editor {
         let active_paper = state.map(|s| s.print.paper.as_str());
         let active_bw_paper = state.map(|s| s.print.bw_paper.as_str());
 
-        let tile_grid = || {
-            div()
-                .grid()
-                .grid_cols(3)
-                .gap_x_1p5()
-                .gap_y_1p5()
-                .items_start()
-        };
+        let tile_grid = || div().grid().grid_cols(3).gap_x_2().gap_y_2().items_start();
 
         let brand_rule_header = |brand: &'static str| {
             h_flex()
@@ -3790,18 +3726,13 @@ impl Editor {
                 .child(
                     div()
                         .flex_none()
-                        .font_family(mono_font.clone())
+                        .tabular_nums()
                         .text_size(px(9.5))
                         .font_semibold()
                         .text_color(tokens.text_tertiary)
                         .child(brand),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .h(px(1.0))
-                        .bg(tokens.hairline_divider.opacity(0.65)),
-                )
+                .child(div().flex_1().h(px(1.0)).bg(tokens.line))
         };
 
         let mut negatives =
@@ -3871,7 +3802,7 @@ impl Editor {
         {
             if paper_locked {
                 let tip: SharedString = t!("inspector.paper_locked_tooltip").into();
-                let hover_border = tokens.hairline_border_active;
+                let hover_border = tokens.line_strong;
                 h_flex()
                     .items_center()
                     .gap_1()
@@ -3882,8 +3813,8 @@ impl Editor {
                             .gap_1()
                             .px_1p5()
                             .py(px(1.0))
-                            .rounded(tokens.badge_radius)
-                            .instrument_surface(InstrumentTier::Keycap, cx)
+                            .rounded(tokens.segment_radius)
+                            .surface(SurfaceTier::Outline, cx)
                             .cursor_pointer()
                             .hover(move |s| s.border_color(hover_border))
                             .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
@@ -3893,7 +3824,7 @@ impl Editor {
                             .child(
                                 studio_icon(LucideIcon::Lock)
                                     .size(px(9.5))
-                                    .text_color(tokens.accent_red),
+                                    .text_color(tokens.text_secondary),
                             )
                             .child(
                                 div()
@@ -3989,7 +3920,7 @@ impl Editor {
             ),
         };
 
-        // 标尺分类筛选栏（遵循 design-system.md §5.4：底沿 CNC 刻槽 + 激活项下方 2 px 正红短标尺杠）。
+        // 分类页签（design-system.md 第 5 节第 4 条）。
         let filter_tabs = [
             (StockFilter::Negative, t!("inspector.stock_filter_negative")),
             (StockFilter::Reversal, t!("inspector.stock_filter_reversal")),
@@ -4039,17 +3970,16 @@ impl Editor {
                                                 .bottom_0()
                                                 .left_2()
                                                 .right_2()
-                                                .h(px(2.0))
-                                                .rounded_t(px(1.0))
-                                                .bg(tokens.accent_red),
+                                                .h(px(1.5))
+                                                .bg(fg),
                                         )
                                     })
                             }),
                     ),
             )
-            .child(InstrumentDivider::horizontal());
+            .child(Line::horizontal());
 
-        InstrumentSurface::panel()
+        Surface::base()
             .flex()
             .flex_col()
             .flex_none()
@@ -4077,7 +4007,7 @@ impl Editor {
             )
     }
 
-    /// 中央深炭光学观片舱（面板外框 + 页头 + 导出进度条 + 阳极氧化深炭观片框 + 100% 不透明中性画布 + 下沿低对比度配方栏）。
+    /// 中央照片区（页头 + 导出进度条 + 照片背景与预览 + 下沿配方栏）。
     fn render_stage_pane(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
         let has_photo = self.document.is_some();
@@ -4098,71 +4028,51 @@ impl Editor {
                     .child(self.render_content(cx))
             }
             None => {
-                // 阳极氧化深炭黑观片框（#212121 / #0B0B0B）隔离浅银机身与照片画布，实现零反光、零色偏评色。
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .bg(tokens.bezel_bg)
-                    .when(!show_footer, |el| el.rounded_b(tokens.pane_inner_radius))
-                    .p(px(6.0))
-                    .child(
-                        div()
-                            .relative()
-                            .flex_1()
-                            .min_w_0()
-                            .min_h_0()
-                            .rounded(tokens.canvas_radius)
-                            .bg(if has_photo {
-                                tokens.stage_surface
-                            } else {
-                                tokens.bezel_bg
-                            })
-                            .overflow_hidden()
-                            .child(self.render_content(cx))
-                            .when(has_photo && !crop_mode && showing_original, |el| {
-                                el.child(
-                                    h_flex()
-                                        .absolute()
-                                        .top_2p5()
-                                        .left_2p5()
-                                        .items_center()
-                                        .gap_1p5()
-                                        .px_2()
-                                        .py_1()
-                                        .rounded(px(4.0))
-                                        .bg(tokens.hud_overlay_fill)
-                                        .child(
-                                            div()
-                                                .size(px(5.0))
-                                                .rounded_full()
-                                                .bg(tokens.accent_red),
-                                        )
-                                        .child(
-                                            div()
-                                                .font_family(cx.theme().mono_font_family.clone())
-                                                .text_size(px(11.0))
-                                                .font_semibold()
-                                                .text_color(tokens.hud_overlay_text)
-                                                .child(if self.original_locked {
-                                                    t!("command.compare_original_locked")
-                                                } else {
-                                                    t!("command.compare_original")
-                                                }),
-                                        ),
-                                )
-                            })
-                            .children(
-                                (has_photo && !crop_mode && self.photo_info_open)
-                                    .then(|| self.render_photo_info_popover(cx)),
-                            ),
-                    )
+                // 照片背景铺满整个照片区，四周不留框。
+                div().flex_1().min_w_0().min_h_0().flex().flex_col().child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .when(has_photo, |el| el.bg(tokens.stage_surface))
+                        .overflow_hidden()
+                        .child(self.render_content(cx))
+                        .when(has_photo && !crop_mode && showing_original, |el| {
+                            el.child(
+                                h_flex()
+                                    .absolute()
+                                    .top_2p5()
+                                    .left_2p5()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded(px(4.0))
+                                    .bg(tokens.hud_overlay_fill)
+                                    .child(
+                                        div()
+                                            .tabular_nums()
+                                            .text_size(px(11.0))
+                                            .font_semibold()
+                                            .text_color(tokens.hud_overlay_text)
+                                            .child(if self.original_locked {
+                                                t!("command.compare_original_locked")
+                                            } else {
+                                                t!("command.compare_original")
+                                            }),
+                                    ),
+                            )
+                        })
+                        .children(
+                            (has_photo && !crop_mode && self.photo_info_open)
+                                .then(|| self.render_photo_info_popover(cx)),
+                        ),
+                )
             }
         };
 
-        InstrumentSurface::panel()
+        Surface::base()
             .flex()
             .flex_col()
             .when(self.fixed_preview.is_none(), |pane| {
@@ -4176,13 +4086,12 @@ impl Editor {
             .children(show_footer.then(|| self.render_stage_footer(cx)))
     }
 
-    /// 观片舱按需照片信息 / EXIF 详情浮层（点击页头信息图标呼出，不常驻占用页头）。
+    /// 照片区按需照片信息 / EXIF 详情浮层（点击页头信息图标呼出，不常驻占用页头）。
     fn render_photo_info_popover(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(document) = &self.document else {
             return div().into_any_element();
         };
         let tokens = StudioTokens::of(cx);
-        let mono_font = cx.theme().mono_font_family.clone();
         let active_comp = self
             .crop_session
             .as_ref()
@@ -4199,7 +4108,7 @@ impl Editor {
             div()
                 .px_1p5()
                 .py(px(1.0))
-                .rounded(tokens.badge_radius)
+                .rounded(tokens.segment_radius)
                 .bg(tokens.notice_bg)
                 .border_1()
                 .border_color(tokens.notice_border)
@@ -4226,7 +4135,7 @@ impl Editor {
 
         v_flex()
             .id("photo-info-popover")
-            .instrument_surface(InstrumentTier::Card, cx)
+            .surface(SurfaceTier::Popover, cx)
             .absolute()
             .top_2p5()
             .left_2p5()
@@ -4261,7 +4170,7 @@ impl Editor {
                             })),
                     ),
             )
-            .child(InstrumentDivider::horizontal())
+            .child(Line::horizontal())
             .child(
                 v_flex()
                     .gap_1p5()
@@ -4288,7 +4197,7 @@ impl Editor {
                             )
                             .child(
                                 div()
-                                    .font_family(mono_font.clone())
+                                    .tabular_nums()
                                     .text_color(tokens.text_primary)
                                     .child(format!("{} × {}", eff_size.width, eff_size.height)),
                             ),
@@ -4310,7 +4219,7 @@ impl Editor {
                                     .flex_1()
                                     .min_w_0()
                                     .text_right()
-                                    .font_family(mono_font)
+                                    .tabular_nums()
                                     .text_color(tokens.text_secondary)
                                     .child(exif_text),
                             ),
@@ -4343,13 +4252,12 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 观片舱下沿低对比度配方状态栏（UX-09：置于成像区之外，展示当前胶片与相纸配方 + 有效像素尺寸）。
+    /// 照片区下沿低对比度配方状态栏（UX-09：置于成像区之外，展示当前胶片与相纸配方 + 有效像素尺寸）。
     fn render_stage_footer(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(document) = &self.document else {
             return div().into_any_element();
         };
         let tokens = StudioTokens::of(cx);
-        let mono_font = cx.theme().mono_font_family.clone();
         let recipe = self.active_recipe_subtitle();
         let active_comp = self
             .crop_session
@@ -4365,10 +4273,9 @@ impl Editor {
         v_flex()
             .flex_none()
             .w_full()
-            .child(InstrumentDivider::horizontal())
+            .child(Line::horizontal())
             .child(
-                InstrumentSurface::header()
-                    .rounded_b(tokens.pane_inner_radius)
+                Surface::base()
                     .flex()
                     .flex_row()
                     .flex_none()
@@ -4400,7 +4307,7 @@ impl Editor {
                                         .items_center()
                                         .px_1()
                                         .py(px(1.0))
-                                        .rounded(tokens.badge_radius)
+                                        .rounded(tokens.segment_radius)
                                         .cursor_pointer()
                                         .tooltip(move |window, cx| {
                                             Tooltip::new(tip.clone()).build(window, cx)
@@ -4411,7 +4318,7 @@ impl Editor {
                                         .child(
                                             studio_icon(LucideIcon::Lock)
                                                 .size(px(9.5))
-                                                .text_color(tokens.accent_red),
+                                                .text_color(tokens.text_secondary),
                                         ),
                                 )
                             }),
@@ -4426,7 +4333,7 @@ impl Editor {
                                     div()
                                         .max_w(px(260.0))
                                         .truncate()
-                                        .font_family(mono_font.clone())
+                                        .tabular_nums()
                                         .text_size(px(10.5))
                                         .text_color(tokens.text_tertiary)
                                         .child(exif),
@@ -4435,7 +4342,7 @@ impl Editor {
                             .child(
                                 div()
                                     .flex_none()
-                                    .font_family(mono_font)
+                                    .tabular_nums()
                                     .text_size(px(10.5))
                                     .when(is_cropped, |el| el.font_medium())
                                     .text_color(if is_cropped {
@@ -4450,16 +4357,14 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 中央观片舱 36 px 页头（UX-09：左区精简为文件名 + 按需信息按钮 + 必要状态；右区专注衬底、缩放、裁剪与原图对比）。
+    /// 中央照片区 36 px 页头（UX-09：左区精简为文件名 + 按需信息按钮 + 必要状态；右区专注照片背景、缩放、裁剪与原图对比）。
     fn render_stage_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let has_photo = self.document.is_some();
         let (zoom, zoom_pct, showing_original) = {
             let pane = self.preview.read(cx);
             (pane.zoom(), pane.zoom_percent(), pane.showing_original())
         };
-        let mono_font = theme.mono_font_family.clone();
 
         let header_icon = LucideIcon::Aperture;
         let header_title: SharedString = self
@@ -4474,7 +4379,7 @@ impl Editor {
                 .flex_none()
                 .px_1p5()
                 .py(px(1.0))
-                .rounded(tokens.badge_radius)
+                .rounded(tokens.segment_radius)
                 .bg(tokens.notice_bg)
                 .border_1()
                 .border_color(tokens.notice_border)
@@ -4509,8 +4414,7 @@ impl Editor {
             }
         }
 
-        let hover_border = tokens.hairline_border_active;
-        let transparent = theme.transparent;
+        let hover_border = tokens.line_strong;
         let fg = tokens.text_primary;
         let muted_fg = tokens.text_secondary;
         let compare_fg = if showing_original { fg } else { muted_fg };
@@ -4546,7 +4450,7 @@ impl Editor {
                 row.child(
                     Button::new("stage-crop-reset")
                         .ghost()
-                        .xsmall()
+                        .labeled()
                         .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
                         .label(t!("crop.reset"))
                         .tooltip(t!("crop.reset_tooltip"))
@@ -4558,7 +4462,7 @@ impl Editor {
                 .child(
                     Button::new("stage-crop-cancel")
                         .outline()
-                        .xsmall()
+                        .labeled()
                         .label(t!("crop.cancel"))
                         .tooltip(t!("crop.cancel_tooltip"))
                         .on_click(cx.listener(|this, _, window, cx| this.cancel_crop(window, cx))),
@@ -4566,7 +4470,7 @@ impl Editor {
                 .child(
                     Button::new("stage-crop-confirm")
                         .outline()
-                        .xsmall()
+                        .labeled()
                         .icon(studio_icon(LucideIcon::Check).xsmall())
                         .label(t!("crop.confirm"))
                         .tooltip(t!("crop.confirm_tooltip"))
@@ -4586,7 +4490,7 @@ impl Editor {
                         ),
                 )
                 .child(
-                    InstrumentSurface::recessed()
+                    Surface::fill()
                         .flex()
                         .flex_row()
                         .flex_none()
@@ -4601,7 +4505,7 @@ impl Editor {
                                 .rounded(tokens.segment_radius)
                                 .border_1()
                                 .cursor_pointer()
-                                .font_family(mono_font.clone())
+                                .tabular_nums()
                                 .text_size(px(11.0))
                                 .when(is_fit || !is_one_to_one, |el| el.font_semibold())
                                 .text_color(if is_fit || !is_one_to_one {
@@ -4610,12 +4514,9 @@ impl Editor {
                                     muted_fg
                                 })
                                 .when(is_fit || !is_one_to_one, |el| {
-                                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
+                                    el.surface(SurfaceTier::Selected, cx)
                                 })
-                                .when(is_one_to_one, |el| {
-                                    el.border_color(transparent)
-                                        .hover(move |s| s.text_color(fg))
-                                })
+                                .when(is_one_to_one, |el| el.hover(move |s| s.text_color(fg)))
                                 .tooltip(|window, cx| {
                                     Tooltip::new(SharedString::from(t!("command.zoom_fit")))
                                         .action(&ZoomFit, None)
@@ -4632,19 +4533,13 @@ impl Editor {
                                 .px_1p5()
                                 .py(px(1.0))
                                 .rounded(tokens.segment_radius)
-                                .border_1()
                                 .cursor_pointer()
-                                .font_family(mono_font.clone())
+                                .tabular_nums()
                                 .text_size(px(11.0))
                                 .when(is_one_to_one, |el| el.font_semibold())
                                 .text_color(if is_one_to_one { fg } else { muted_fg })
-                                .when(is_one_to_one, |el| {
-                                    el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                                })
-                                .when(!is_one_to_one, |el| {
-                                    el.border_color(transparent)
-                                        .hover(move |s| s.text_color(fg))
-                                })
+                                .when(is_one_to_one, |el| el.surface(SurfaceTier::Selected, cx))
+                                .when(!is_one_to_one, |el| el.hover(move |s| s.text_color(fg)))
                                 .tooltip(|window, cx| {
                                     Tooltip::new(SharedString::from(t!(
                                         "command.zoom_toggle_tooltip"
@@ -4671,11 +4566,11 @@ impl Editor {
                         .text_xs()
                         .font_medium()
                         .text_color(if is_cropped { fg } else { muted_fg })
-                        .instrument_surface(
+                        .surface(
                             if is_cropped {
-                                InstrumentTier::KeycapActive
+                                SurfaceTier::OutlineActive
                             } else {
-                                InstrumentTier::Keycap
+                                SurfaceTier::Outline
                             },
                             cx,
                         )
@@ -4709,11 +4604,11 @@ impl Editor {
                         .text_xs()
                         .font_medium()
                         .text_color(compare_fg)
-                        .instrument_surface(
+                        .surface(
                             if showing_original {
-                                InstrumentTier::KeycapActive
+                                SurfaceTier::OutlineActive
                             } else {
-                                InstrumentTier::Keycap
+                                SurfaceTier::Outline
                             },
                             cx,
                         )
@@ -4757,12 +4652,7 @@ impl Editor {
                                 }
                             }),
                         )
-                        .when(showing_original, |row| {
-                            row.child(div().size(px(4.5)).rounded_full().bg(tokens.accent_red))
-                        })
-                        .when(!showing_original, |row| {
-                            row.child(Icon::new(IconName::Eye).xsmall().text_color(compare_fg))
-                        })
+                        .child(Icon::new(IconName::Eye).xsmall().text_color(compare_fg))
                         .child(t!("command.compare_original")),
                 )
             });
@@ -4771,8 +4661,7 @@ impl Editor {
             .flex_none()
             .w_full()
             .child(
-                InstrumentSurface::header()
-                    .rounded_t(tokens.pane_inner_radius)
+                Surface::base()
                     .flex()
                     .flex_row()
                     .flex_none()
@@ -4828,10 +4717,10 @@ impl Editor {
                     )
                     .child(trailing),
             )
-            .child(InstrumentDivider::horizontal())
+            .child(Line::horizontal())
     }
 
-    /// 导出进行中时在观片舱页头下方显示非阻塞进度条与取消按钮（OUT-01）。
+    /// 导出进行中时在照片区页头下方显示非阻塞进度条与取消按钮（OUT-01）。
     fn render_export_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let active = self.active_export.as_ref()?;
         let tokens = StudioTokens::of(cx);
@@ -4854,7 +4743,7 @@ impl Editor {
                 .flex_none()
                 .w_full()
                 .child(
-                    InstrumentSurface::header()
+                    Surface::base()
                         .flex()
                         .flex_row()
                         .flex_none()
@@ -4872,7 +4761,7 @@ impl Editor {
                                 .child(
                                     div()
                                         .flex_none()
-                                        .font_family(cx.theme().mono_font_family.clone())
+                                        .tabular_nums()
                                         .text_xs()
                                         .font_medium()
                                         .text_color(tokens.text_primary)
@@ -4889,17 +4778,17 @@ impl Editor {
                         .child(
                             Button::new("export-cancel")
                                 .outline()
-                                .xsmall()
+                                .labeled()
                                 .label(t!("command.cancel"))
                                 .on_click(cx.listener(|this, _, _, cx| this.cancel_export(cx))),
                         ),
                 )
-                .child(InstrumentDivider::horizontal())
+                .child(Line::horizontal())
                 .into_any_element(),
         )
     }
 
-    /// 观片舱内容区：有照片时显示实时预览，无照片时为居中仪器待机卡。
+    /// 照片区内容区：有照片时显示实时预览，无照片时为居中欢迎卡。
     fn render_content(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.document.is_some() {
             return self.preview.clone().into_any_element();
@@ -4911,7 +4800,7 @@ impl Editor {
                 .items_center()
                 .justify_center()
                 .child(
-                    InstrumentSurface::card()
+                    Surface::popover()
                         .flex()
                         .flex_col()
                         .items_center()
@@ -4931,11 +4820,10 @@ impl Editor {
         self.render_empty_state(cx)
     }
 
-    /// 居中工业机械待机欢迎卡片（嵌于深炭光学观片舱内）。
+    /// 居中欢迎卡片。
     fn render_empty_state(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
-        let mono_font = theme.mono_font_family.clone();
         let (k_open, k_zoom) = if cfg!(target_os = "macos") {
             ("⌘O", "⌘1")
         } else {
@@ -4943,10 +4831,8 @@ impl Editor {
         };
 
         let format_chip = |text: &'static str| {
-            InstrumentSurface::badge()
-                .px_2()
-                .py_0p5()
-                .font_family(mono_font.clone())
+            div()
+                .tabular_nums()
                 .text_size(px(10.5))
                 .text_color(tokens.text_secondary)
                 .child(text)
@@ -4960,9 +4846,9 @@ impl Editor {
                     div()
                         .px_1p5()
                         .py(px(1.0))
-                        .instrument_surface(InstrumentTier::Keycap, cx)
-                        .rounded(tokens.badge_radius)
-                        .font_family(mono_font.clone())
+                        .surface(SurfaceTier::Outline, cx)
+                        .rounded(tokens.segment_radius)
+                        .tabular_nums()
                         .text_size(px(10.5))
                         .text_color(tokens.text_primary)
                         .child(key),
@@ -4987,7 +4873,7 @@ impl Editor {
             .justify_center()
             .p_6()
             .child(
-                InstrumentSurface::card()
+                Surface::popover()
                     .flex()
                     .flex_col()
                     .w_full()
@@ -5038,7 +4924,7 @@ impl Editor {
                             .child(
                                 Button::new("open-empty")
                                     .primary()
-                                    .small()
+                                    .labeled()
                                     .icon(studio_icon(LucideIcon::FileImage))
                                     .label(t!("command.open"))
                                     .on_click(cx.listener(|this, _, window, cx| {
@@ -5048,7 +4934,7 @@ impl Editor {
                             .child(
                                 Button::new("open-folder-empty")
                                     .outline()
-                                    .small()
+                                    .labeled()
                                     .icon(IconName::FolderOpen)
                                     .label(t!("browser.open_folder"))
                                     .on_click(cx.listener(|this, _, window, cx| {
@@ -5061,7 +4947,7 @@ impl Editor {
                             v_flex()
                                 .w_full()
                                 .gap_1()
-                                .child(InstrumentDivider::horizontal())
+                                .child(Line::horizontal())
                                 .child(
                                     h_flex()
                                         .items_center()
@@ -5119,26 +5005,22 @@ impl Editor {
                         )
                     })
                     .child(
-                        v_flex()
-                            .w_full()
-                            .gap_2p5()
-                            .child(InstrumentDivider::horizontal())
-                            .child(
-                                h_flex()
-                                    .flex_wrap()
-                                    .justify_center()
-                                    .gap_3()
-                                    .w_full()
-                                    .child(shortcut_item(k_open, t!("command.open_short")))
-                                    .child(shortcut_item(k_zoom, t!("command.zoom_100")))
-                                    .child(shortcut_item("\\", t!("command.compare_original"))),
-                            ),
+                        v_flex().w_full().gap_2p5().child(Line::horizontal()).child(
+                            h_flex()
+                                .flex_wrap()
+                                .justify_center()
+                                .gap_3()
+                                .w_full()
+                                .child(shortcut_item(k_open, t!("command.open_short")))
+                                .child(shortcut_item(k_zoom, t!("command.zoom_100")))
+                                .child(shortcut_item("\\", t!("command.compare_original"))),
+                        ),
                     ),
             )
             .into_any_element()
     }
 
-    /// 右侧参数工坊面板（UX-09 / D-47）：裁剪模式下临时切换为「裁剪与构图」仪器面板，
+    /// 右侧参数面板（UX-09 / D-47）：裁剪模式下临时切换为「裁剪与构图」面板，
     /// 常态下固定「调整 / 曲线 / 印放 / 边框」四页导航，调整与印放页顶部固定 66 px 实时直方图。
     fn render_inspector_pane(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.crop_session.is_some() {
@@ -5201,7 +5083,7 @@ impl Editor {
         let is_bw = self.active_is_bw();
         let active_tab = self.inspector_tab.resolve_for_stock(is_reversal);
 
-        // 固定四工作页标尺栏（调整 / 曲线 / 印放 / 边框）：非当前页存在修改时点亮正红微点；
+        // 固定四个页签（调整 / 曲线 / 印放 / 边框）：非当前页存在修改时点亮红微点；
         // 彩色正片下「印放」保留位置、置灰不可用并给出反转直扫说明。
         let reversal_print_tip: SharedString = format!(
             "{} — {}",
@@ -5289,14 +5171,13 @@ impl Editor {
                                         .bottom_0()
                                         .left_1p5()
                                         .right_1p5()
-                                        .h(px(2.0))
-                                        .rounded_t(px(1.0))
-                                        .bg(tokens.accent_red),
+                                        .h(px(1.5))
+                                        .bg(fg),
                                 )
                             })
                     })),
             )
-            .child(InstrumentDivider::horizontal());
+            .child(Line::horizontal());
 
         let show_fixed_histogram = matches!(active_tab, InspectorTab::Adjust | InspectorTab::Print);
         let fixed_histogram = show_fixed_histogram.then(|| {
@@ -5304,7 +5185,7 @@ impl Editor {
                 .flex_none()
                 .w_full()
                 .child(div().px_3().py_1p5().child(self.histogram.clone()))
-                .child(InstrumentDivider::horizontal())
+                .child(Line::horizontal())
         });
 
         let reset_section_btn = |id: &'static str,
@@ -5446,7 +5327,7 @@ impl Editor {
                         .child(medium_plate)
                         .child(self.render_print_surface_row(cx))
                         .child(self.control(Param::PrintExposure).clone())
-                        .child(InstrumentDivider::horizontal())
+                        .child(Line::horizontal())
                         .child(self.control(Param::BwGrade).clone())
                 } else {
                     let supports_surface = self.active_supports_print_surface();
@@ -5464,7 +5345,7 @@ impl Editor {
                             section.child(self.render_print_surface_row(cx))
                         })
                         .child(self.control(Param::PrintExposure).clone())
-                        .child(InstrumentDivider::horizontal())
+                        .child(Line::horizontal())
                         .child(
                             v_flex()
                                 .gap_1p5()
@@ -5489,7 +5370,7 @@ impl Editor {
             }
         }
 
-        InstrumentSurface::panel()
+        Surface::base()
             .flex()
             .flex_col()
             .flex_none()
@@ -5503,15 +5384,12 @@ impl Editor {
             .into_any_element()
     }
 
-    /// 裁剪模式下的右侧「裁剪与构图」精密仪器面板（EDIT-01，D-44 / D-46）。
+    /// 裁剪模式下的右侧「裁剪与构图」面板（EDIT-01，D-44 / D-46）。
     fn render_crop_inspector_pane(&self, cx: &mut Context<Self>) -> AnyElement {
         let tokens = StudioTokens::of(cx);
-        let theme = cx.theme();
-        let mono_font = theme.mono_font_family.clone();
         let fg = tokens.text_primary;
         let muted_fg = tokens.text_secondary;
-        let hover_border = tokens.hairline_border_active;
-        let transparent = theme.transparent;
+        let hover_border = tokens.line_strong;
 
         let comp = self
             .crop_session
@@ -5593,21 +5471,15 @@ impl Editor {
                         .justify_center()
                         .gap_1p5()
                         .cursor_pointer()
-                        .font_family(
-                            if matches!(preset, AspectPreset::Free | AspectPreset::Original) {
-                                theme.font_family.clone()
-                            } else {
-                                mono_font.clone()
-                            },
-                        )
+                        .tabular_nums()
                         .text_xs()
                         .when(selected, |el| el.font_semibold())
                         .text_color(if selected { fg } else { muted_fg })
-                        .instrument_surface(
+                        .surface(
                             if selected {
-                                InstrumentTier::KeycapActive
+                                SurfaceTier::OutlineActive
                             } else {
-                                InstrumentTier::Keycap
+                                SurfaceTier::Outline
                             },
                             cx,
                         )
@@ -5618,16 +5490,13 @@ impl Editor {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.crop_set_aspect(preset, cx);
                         }))
-                        .when(selected, |btn| {
-                            btn.child(div().size(px(4.0)).rounded_full().bg(tokens.accent_red))
-                        })
                         .child(label),
                 );
             }
             aspect_grid = aspect_grid.child(row);
         }
 
-        let orient_switch = InstrumentSurface::recessed()
+        let orient_switch = Surface::fill()
             .flex()
             .flex_row()
             .w_full()
@@ -5649,11 +5518,10 @@ impl Editor {
                     .when(is_landscape, |el| {
                         el.font_semibold()
                             .text_color(fg)
-                            .instrument_surface(InstrumentTier::KeycapActive, cx)
+                            .surface(SurfaceTier::Selected, cx)
                     })
                     .when(!is_landscape, |el| {
-                        el.border_color(transparent)
-                            .text_color(muted_fg)
+                        el.text_color(muted_fg)
                             .when(can_flip_orient, |el| el.hover(move |s| s.text_color(fg)))
                     })
                     .tooltip(|window, cx| {
@@ -5687,11 +5555,10 @@ impl Editor {
                     .when(is_portrait, |el| {
                         el.font_semibold()
                             .text_color(fg)
-                            .instrument_surface(InstrumentTier::KeycapActive, cx)
+                            .surface(SurfaceTier::Selected, cx)
                     })
                     .when(!is_portrait, |el| {
-                        el.border_color(transparent)
-                            .text_color(muted_fg)
+                        el.text_color(muted_fg)
                             .when(can_flip_orient, |el| el.hover(move |s| s.text_color(fg)))
                     })
                     .tooltip(|window, cx| {
@@ -5721,7 +5588,7 @@ impl Editor {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .instrument_surface(InstrumentTier::Keycap, cx)
+                    .surface(SurfaceTier::Outline, cx)
                     .rounded(tokens.control_radius)
                     .hover(move |s| s.border_color(hover_border))
                     .tooltip(|window, cx| {
@@ -5738,7 +5605,7 @@ impl Editor {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .instrument_surface(InstrumentTier::Keycap, cx)
+                    .surface(SurfaceTier::Outline, cx)
                     .rounded(tokens.control_radius)
                     .hover(move |s| s.border_color(hover_border))
                     .tooltip(|window, cx| {
@@ -5756,11 +5623,11 @@ impl Editor {
                     .justify_center()
                     .gap_1()
                     .cursor_pointer()
-                    .instrument_surface(
+                    .surface(
                         if comp.mirror_x {
-                            InstrumentTier::KeycapActive
+                            SurfaceTier::OutlineActive
                         } else {
-                            InstrumentTier::Keycap
+                            SurfaceTier::Outline
                         },
                         cx,
                     )
@@ -5778,19 +5645,14 @@ impl Editor {
                         studio_icon(LucideIcon::FlipHorizontal2)
                             .xsmall()
                             .text_color(fg),
-                    )
-                    .when(comp.mirror_x, |btn| {
-                        btn.child(div().size(px(4.0)).rounded_full().bg(tokens.accent_red))
-                    }),
+                    ),
             );
 
-        let size_readout = InstrumentSurface::recessed()
+        let size_readout = div()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .px_2p5()
-            .py_1p5()
             .child(
                 div()
                     .text_xs()
@@ -5801,7 +5663,7 @@ impl Editor {
                 h_flex()
                     .items_center()
                     .gap_1()
-                    .font_family(mono_font.clone())
+                    .tabular_nums()
                     .text_size(px(11.0))
                     .child(
                         div()
@@ -5812,7 +5674,11 @@ impl Editor {
                     .child(
                         div()
                             .font_semibold()
-                            .text_color(if can_reset { tokens.accent_red } else { fg })
+                            .text_color(if eff_size != photo_size {
+                                tokens.accent_red
+                            } else {
+                                fg
+                            })
                             .child(format!("{}×{}", eff_size.width, eff_size.height)),
                     ),
             );
@@ -5843,58 +5709,56 @@ impl Editor {
                     .child(self.straighten_control.clone()),
             );
 
-        let footer =
+        let footer = v_flex().flex_none().child(Line::horizontal()).child(
             v_flex()
-                .flex_none()
-                .child(InstrumentDivider::horizontal())
+                .px_3()
+                .py_2p5()
+                .gap_2()
                 .child(
-                    v_flex()
-                        .px_3()
-                        .py_2p5()
+                    Button::new("crop-panel-reset")
+                        .outline()
+                        .labeled()
+                        .w_full()
+                        .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
+                        .label(t!("crop.reset"))
+                        .tooltip(t!("crop.reset_tooltip"))
+                        .disabled(!can_reset)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.reset_crop_draft(window, cx)),
+                        ),
+                )
+                .child(
+                    h_flex()
                         .gap_2()
                         .child(
-                            Button::new("crop-panel-reset")
+                            Button::new("crop-panel-cancel")
                                 .outline()
-                                .small()
-                                .w_full()
-                                .icon(studio_icon(LucideIcon::RotateCcw).xsmall())
-                                .label(t!("crop.reset"))
-                                .tooltip(t!("crop.reset_tooltip"))
-                                .disabled(!can_reset)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.reset_crop_draft(window, cx)
-                                })),
+                                .labeled()
+                                .flex_1()
+                                .label(t!("crop.cancel"))
+                                .tooltip(t!("crop.cancel_tooltip"))
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.cancel_crop(window, cx)),
+                                ),
                         )
                         .child(
-                            h_flex()
-                                .gap_2()
-                                .child(
-                                    Button::new("crop-panel-cancel")
-                                        .outline()
-                                        .small()
-                                        .flex_1()
-                                        .label(t!("crop.cancel"))
-                                        .tooltip(t!("crop.cancel_tooltip"))
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.cancel_crop(window, cx)
-                                        })),
-                                )
-                                .child(
-                                    Button::new("crop-panel-confirm")
-                                        .primary()
-                                        .small()
-                                        .flex_1()
-                                        .icon(studio_icon(LucideIcon::Check).xsmall())
-                                        .label(t!("crop.confirm"))
-                                        .tooltip(t!("crop.confirm_tooltip"))
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.confirm_crop(window, cx)
-                                        })),
+                            Button::new("crop-panel-confirm")
+                                .primary()
+                                .labeled()
+                                .flex_1()
+                                .icon(studio_icon(LucideIcon::Check).xsmall())
+                                .label(t!("crop.confirm"))
+                                .tooltip(t!("crop.confirm_tooltip"))
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| {
+                                        this.confirm_crop(window, cx)
+                                    }),
                                 ),
                         ),
-                );
+                ),
+        );
 
-        InstrumentSurface::panel()
+        Surface::base()
             .flex()
             .flex_col()
             .flex_none()
@@ -5955,7 +5819,6 @@ impl Editor {
         on_reset: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let disabled = self.document.is_none();
         let editor = cx.entity().downgrade();
@@ -6018,7 +5881,7 @@ impl Editor {
                     )
                     .child(
                         div()
-                            .font_family(theme.mono_font_family.clone())
+                            .tabular_nums()
                             .text_size(px(11.0))
                             .text_color(if modified && !disabled {
                                 tokens.accent_red
@@ -6119,10 +5982,9 @@ impl Editor {
         )
     }
 
-    /// 印放页顶部的当前相纸 / 印放工艺仪器铭牌：与左栏相纸状态实时联动，支持点击锁定标解锁自动匹配。
+    /// 印放页顶部的当前相纸 / 印放工艺标签：与左栏相纸状态实时联动，支持点击锁定标签解锁自动匹配。
     fn render_active_medium_plate(&self, is_bw: bool, cx: &mut Context<Self>) -> AnyElement {
         let tokens = StudioTokens::of(cx);
-        let mono_font = cx.theme().mono_font_family.clone();
         let disabled = self.document.is_none();
 
         let (medium_name, craft_badge, is_locked) = if let Some(doc) = &self.document {
@@ -6171,15 +6033,15 @@ impl Editor {
                         .px_1p5()
                         .py(px(1.0))
                         .rounded(tokens.segment_radius)
-                        .instrument_surface(InstrumentTier::Keycap, cx)
+                        .surface(SurfaceTier::Outline, cx)
                         .cursor_pointer()
-                        .hover(move |s| s.border_color(tokens.hairline_border_active))
+                        .hover(move |s| s.border_color(tokens.line_strong))
                         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                         .on_click(cx.listener(|this, _, window, cx| this.unlock_paper(window, cx)))
                         .child(
                             studio_icon(LucideIcon::Lock)
                                 .size(px(9.5))
-                                .text_color(tokens.accent_red),
+                                .text_color(tokens.text_secondary),
                         )
                         .child(
                             div()
@@ -6203,10 +6065,8 @@ impl Editor {
             None
         };
 
-        InstrumentSurface::recessed()
+        div()
             .w_full()
-            .px_2p5()
-            .py_1p5()
             .flex()
             .flex_col()
             .gap_1()
@@ -6226,10 +6086,8 @@ impl Editor {
                     )
                     .child(
                         h_flex().items_center().gap_1().children(status_pill).child(
-                            InstrumentSurface::badge()
-                                .px_1p5()
-                                .py(px(0.5))
-                                .font_family(mono_font)
+                            div()
+                                .tabular_nums()
                                 .text_size(px(9.0))
                                 .font_medium()
                                 .text_color(tokens.text_secondary)
@@ -6314,11 +6172,10 @@ impl Editor {
                     .child(border_style_text(border.style).0),
             );
 
-        // 2 列可视化边框缩略图机械卡片网格（7 项：4 行，末行左对齐单格配占位格保持等宽）
-        let hover_border = tokens.hairline_border_active;
-        let mut style_grid = v_flex().w_full().gap_1p5();
+        // 2 列边框缩略图（7 项：4 行，末行左对齐，空格占位保持等宽）
+        let mut style_grid = v_flex().w_full().gap_2();
         for (row_idx, chunk) in BorderStyle::ALL.chunks(2).enumerate() {
-            let mut row = h_flex().w_full().gap_1p5();
+            let mut row = h_flex().w_full().gap_2();
             for (col_idx, &style) in chunk.iter().enumerate() {
                 let selected = style == border.style;
                 let (label, tip) = border_style_text(style);
@@ -6327,24 +6184,10 @@ impl Editor {
                     .relative()
                     .flex_1()
                     .min_w_0()
-                    .p_1p5()
-                    .gap_1()
+                    .gap(px(5.0))
                     .items_center()
-                    .overflow_hidden()
-                    .instrument_surface(
-                        if selected {
-                            InstrumentTier::KeycapActive
-                        } else {
-                            InstrumentTier::Keycap
-                        },
-                        cx,
-                    )
-                    .rounded(tokens.control_radius)
                     .when(!disabled, |el| el.cursor_pointer())
                     .when(disabled, |el| el.opacity(0.5))
-                    .when(!selected && !disabled, |el| {
-                        el.hover(move |s| s.border_color(hover_border))
-                    })
                     .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .when(!disabled, |el| {
                         el.on_click(cx.listener(move |this, _, window, cx| {
@@ -6357,31 +6200,10 @@ impl Editor {
                             }
                         }))
                     })
-                    .when(selected, |el| {
-                        el.child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top(px(3.0))
-                                .bottom(px(3.0))
-                                .w(px(2.5))
-                                .rounded_r(px(1.5))
-                                .bg(tokens.accent_red),
-                        )
-                        .child(
-                            div()
-                                .absolute()
-                                .top(px(4.5))
-                                .right(px(4.5))
-                                .size(px(4.0))
-                                .rounded_full()
-                                .bg(tokens.accent_red),
-                        )
-                    })
                     .child(
-                        BorderStyleThumbnail::new(style)
-                            .selected(selected)
-                            .disabled(disabled),
+                        thumb_ring(selected, tokens.text_primary)
+                            .self_stretch()
+                            .child(BorderStyleThumbnail::new(style).disabled(disabled)),
                     )
                     .child(
                         div()
@@ -6425,7 +6247,7 @@ impl Editor {
         let section = section
             .child(v_flex().gap_1p5().child(style_header).child(style_grid))
             .when(has_sub_controls, |section| {
-                section.child(InstrumentDivider::horizontal())
+                section.child(Line::horizontal())
             })
             .when(border.style.supports_width(), |section| {
                 section.child(self.control(Param::BorderWidth).clone())
@@ -6506,7 +6328,6 @@ impl Editor {
     /// 胶片日期印记分组（CAM-04 / D-48）：3 档模式开关 + 深炭暗房预览槽 + 缺失 EXIF 时间清晰提示。
     fn render_date_stamp_section(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = StudioTokens::of(cx);
-        let mono_font = cx.theme().mono_font_family.clone();
         let disabled = self.document.is_none();
         let mode = self
             .document
@@ -6559,7 +6380,7 @@ impl Editor {
             );
         }
 
-        // 深炭光学凹槽印记预览条：有拍摄时间时展示本张照片实际将印出的字符串；关闭态以低调预览帮用户直观理解样式。
+        // 深底印记预览条：有拍摄时间时展示本张照片实际将印出的字符串；关闭态以低调预览帮用户直观理解样式。
         let preview_sample: SharedString = match capture_time {
             Some(dt) => {
                 let preview_mode = match mode {
@@ -6588,12 +6409,12 @@ impl Editor {
             .justify_between()
             .gap_2()
             .rounded(tokens.control_radius)
-            .bg(tokens.bezel_bg)
+            .bg(tokens.film_base)
             .border_1()
             .border_color(if stamp_active {
-                tokens.hairline_border_active
+                tokens.line_strong
             } else {
-                tokens.hairline_border
+                tokens.line
             })
             .when(disabled, |el| el.opacity(0.5))
             .child(
@@ -6604,7 +6425,7 @@ impl Editor {
             )
             .child(
                 div()
-                    .font_family(mono_font)
+                    .tabular_nums()
                     .font_semibold()
                     .text_size(px(13.0))
                     .text_color(stamp_text_color)
@@ -6630,14 +6451,11 @@ impl Editor {
             .when(show_missing_notice, |sec| sec.child(missing_notice))
     }
 
-    /// 底部照片条面板（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + CNC 竖缝 + 右横向异步缩略图条。
+    /// 底部照片条面板（Filmstrip，可按 ⌘⇧B / Ctrl+Shift+B 折叠）：左目录工具头 + 细竖线 + 右横向异步缩略图条。
     fn render_filmstrip_pane(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
         let tokens = StudioTokens::of(cx);
         let fg = tokens.text_primary;
         let muted_fg = tokens.text_secondary;
-        let hover_border = tokens.hairline_border_active;
-        let mono_font = theme.mono_font_family.clone();
 
         let current_doc_path = self.document.as_ref().map(Document::path);
         let visible_indices = self.visible_filmstrip_indices();
@@ -6719,7 +6537,7 @@ impl Editor {
                             .gap_1()
                             .child(
                                 div()
-                                    .font_family(mono_font.clone())
+                                    .tabular_nums()
                                     .text_size(px(10.5))
                                     .text_color(muted_fg)
                                     .child(count_text),
@@ -6733,9 +6551,9 @@ impl Editor {
                                             .id("filmstrip-sort-toggle")
                                             .px_1()
                                             .py(px(1.0))
-                                            .rounded(tokens.badge_radius)
+                                            .rounded(tokens.segment_radius)
                                             .cursor_pointer()
-                                            .font_family(mono_font.clone())
+                                            .tabular_nums()
                                             .text_size(px(9.5))
                                             .text_color(muted_fg)
                                             .hover(move |s| s.text_color(fg))
@@ -6755,17 +6573,12 @@ impl Editor {
                                             .id("filmstrip-dedup-toggle")
                                             .px_1()
                                             .py(px(1.0))
-                                            .rounded(tokens.badge_radius)
+                                            .rounded(tokens.segment_radius)
                                             .cursor_pointer()
-                                            .font_family(mono_font.clone())
+                                            .tabular_nums()
                                             .text_size(px(9.0))
                                             .when(dedup_active, |el| {
-                                                el.instrument_surface(
-                                                    InstrumentTier::KeycapActive,
-                                                    cx,
-                                                )
-                                                .font_semibold()
-                                                .text_color(fg)
+                                                el.bg(tokens.fill).font_semibold().text_color(fg)
                                             })
                                             .when(!dedup_active, |el| {
                                                 el.text_color(tokens.text_tertiary)
@@ -6844,7 +6657,7 @@ impl Editor {
                 .child(
                     Button::new("filmstrip-retry-folder")
                         .outline()
-                        .xsmall()
+                        .labeled()
                         .icon(IconName::FolderOpen)
                         .label(t!("browser.open_folder"))
                         .on_click(
@@ -6921,44 +6734,20 @@ impl Editor {
                     let thumb = self.filmstrip_thumbs.get(&entry.path);
                     let tip_name = name.clone();
 
-                    let quiet_bg = tokens.surface_key.opacity(0.50);
-                    let quiet_border = tokens.hairline_border.opacity(0.55);
-                    let hover_bg = tokens.surface_key;
-
                     v_flex()
                         .id(("filmstrip-item", idx))
                         .relative()
                         .flex_none()
                         .w(px(84.0))
                         .h(px(78.0))
-                        .p(px(3.0))
-                        .gap(px(3.0))
+                        .px(px(3.0))
+                        .pt(px(3.5))
+                        .gap(px(5.0))
                         .items_center()
-                        .overflow_hidden()
-                        .when(is_active, |el| {
-                            el.instrument_surface(InstrumentTier::KeycapActive, cx)
-                        })
-                        .when(!is_active, |el| {
-                            el.bg(quiet_bg).border_1().border_color(quiet_border)
-                        })
-                        .rounded(tokens.control_radius)
+                        .text_color(if is_active { fg } else { tokens.text_tertiary })
                         .cursor_pointer()
                         .tooltip(move |window, cx| Tooltip::new(tip_name.clone()).build(window, cx))
-                        .when(!is_active, |card| {
-                            card.hover(move |s| s.border_color(hover_border).bg(hover_bg))
-                        })
-                        .when(is_active, |card| {
-                            card.child(
-                                div()
-                                    .absolute()
-                                    .left_0()
-                                    .top(px(3.0))
-                                    .bottom(px(3.0))
-                                    .w(px(2.5))
-                                    .rounded_r(px(1.5))
-                                    .bg(tokens.accent_red),
-                            )
-                        })
+                        .when(!is_active, |card| card.hover(move |s| s.text_color(fg)))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if !this
                                 .document
@@ -6969,54 +6758,58 @@ impl Editor {
                             }
                         }))
                         .child(
-                            div()
-                                .relative()
-                                .w_full()
-                                .h(px(56.0))
-                                .rounded(tokens.segment_radius)
-                                .overflow_hidden()
-                                .bg(tokens.stage_surface)
-                                .child(match thumb {
-                                    Some(t) => {
-                                        render_thumb_tile_canvas(t.image.clone(), t.size, px(3.0))
-                                            .into_any_element()
-                                    }
-                                    None => v_flex()
-                                        .size_full()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(
-                                            studio_icon(LucideIcon::Image)
-                                                .xsmall()
-                                                .text_color(tokens.text_tertiary),
+                            thumb_ring(is_active, fg).self_stretch().child(
+                                div()
+                                    .relative()
+                                    .w_full()
+                                    .h(px(52.0))
+                                    .rounded(tokens.segment_radius)
+                                    .overflow_hidden()
+                                    .bg(tokens.stage_surface)
+                                    .child(match thumb {
+                                        Some(t) => render_thumb_tile_canvas(
+                                            t.image.clone(),
+                                            t.size,
+                                            px(3.0),
                                         )
                                         .into_any_element(),
-                                })
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .bottom_0p5()
-                                        .left_0p5()
-                                        .px_1()
-                                        .rounded(px(2.5))
-                                        .bg(tokens.hud_overlay_fill.opacity(0.85))
-                                        .font_family(mono_font.clone())
-                                        .text_size(px(7.5))
-                                        .line_height(relative(1.2))
-                                        .text_color(tokens.hud_overlay_text.opacity(0.90))
-                                        .child(format_tag),
-                                )
-                                .when(has_sidecar, |frame| {
-                                    frame.child(
+                                        None => v_flex()
+                                            .size_full()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(
+                                                studio_icon(LucideIcon::Image)
+                                                    .xsmall()
+                                                    .text_color(tokens.text_tertiary),
+                                            )
+                                            .into_any_element(),
+                                    })
+                                    .child(
                                         div()
                                             .absolute()
-                                            .top_1()
-                                            .right_1()
-                                            .size(px(5.0))
-                                            .rounded_full()
-                                            .bg(tokens.accent_red),
+                                            .bottom_0p5()
+                                            .left_0p5()
+                                            .px_1()
+                                            .rounded(tokens.segment_radius)
+                                            .bg(tokens.hud_overlay_fill.opacity(0.85))
+                                            .tabular_nums()
+                                            .text_size(px(7.5))
+                                            .line_height(relative(1.2))
+                                            .text_color(tokens.hud_overlay_text.opacity(0.90))
+                                            .child(format_tag),
                                     )
-                                }),
+                                    .when(has_sidecar, |frame| {
+                                        frame.child(
+                                            div()
+                                                .absolute()
+                                                .top_1()
+                                                .right_1()
+                                                .size(px(5.0))
+                                                .rounded_full()
+                                                .bg(tokens.accent_red),
+                                        )
+                                    }),
+                            ),
                         )
                         .child(
                             div()
@@ -7025,14 +6818,13 @@ impl Editor {
                                 .text_center()
                                 .text_size(px(9.5))
                                 .when(is_active, |el| el.font_semibold())
-                                .text_color(if is_active { fg } else { tokens.text_tertiary })
                                 .child(name),
                         )
                 }))
                 .into_any_element()
         };
 
-        InstrumentSurface::panel()
+        Surface::base()
             .flex()
             .flex_row()
             .flex_none()
@@ -7040,7 +6832,7 @@ impl Editor {
             .h(rems(FILMSTRIP_HEIGHT_REMS))
             .overflow_hidden()
             .child(left_controls)
-            .child(InstrumentDivider::vertical())
+            .child(Line::vertical())
             .child(strip_body)
     }
 }
@@ -7067,36 +6859,34 @@ impl Render for Editor {
             .on_key_up(cx.listener(Self::on_key_up))
             .on_drop(cx.listener(Self::on_drop_paths))
             .child(
-                InstrumentSurface::chassis()
+                Surface::base()
                     .flex()
                     .flex_col()
                     .size_full()
                     .relative()
                     .text_color(tokens.text_primary)
                     .child(self.render_titlebar(cx))
-                    .child(InstrumentDivider::horizontal())
+                    .child(Line::horizontal())
                     .child(
                         v_flex()
                             .flex_1()
                             .min_h_0()
-                            .p(rems(SHELL_GAP_REMS))
-                            .gap(rems(SHELL_GAP_REMS))
                             .child(
                                 h_flex()
                                     .flex_1()
                                     .min_h_0()
-                                    .gap(rems(SHELL_GAP_REMS))
                                     .items_stretch()
                                     .when(show_film_pane, |row| {
-                                        row.child(self.render_film_pane(cx))
+                                        row.child(self.render_film_pane(cx)).child(Line::vertical())
                                     })
                                     .child(self.render_stage_pane(window, cx))
                                     .when(self.inspector_open, |row| {
-                                        row.child(self.render_inspector_pane(cx))
+                                        row.child(Line::vertical())
+                                            .child(self.render_inspector_pane(cx))
                                     }),
                             )
                             .when(show_filmstrip, |col| {
-                                col.child(
+                                col.child(Line::horizontal()).child(
                                     div()
                                         .flex_none()
                                         .w_full()

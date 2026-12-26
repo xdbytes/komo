@@ -9,9 +9,9 @@ use gpui_kit::{
     AssetSource, Img, ObjectFit, Result, SharedString, Styled as _, StyledImage as _, img, px,
 };
 
-/// KOMO 横排字标，深色字，用在银白主题（来自 `assets/logo/png/komo-lockup-light.png`）。
+/// KOMO 横排字标，深色字，用在浅色主题（来自 `assets/logo/png/komo-lockup-light.png`）。
 pub const BRAND_LOCKUP_LIGHT_PATH: &str = "komo/lockup-light.png";
-/// KOMO 横排字标，浅色字，用在暗钛主题（来自 `assets/logo/png/komo-lockup-dark.png`）。
+/// KOMO 横排字标，浅色字，用在深色主题（来自 `assets/logo/png/komo-lockup-dark.png`）。
 pub const BRAND_LOCKUP_DARK_PATH: &str = "komo/lockup-dark.png";
 /// Komo 官方品牌图标（KOMO 字标，256 px，适配空状态与关于页，来自 `assets/logo/png/komo-256.png`）。
 pub const BRAND_ICON_256_PATH: &str = "komo/icon-256.png";

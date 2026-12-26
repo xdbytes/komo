@@ -3,7 +3,7 @@ import { FolderOpen, Image as ImageIcon, Lock, Plus, Trash2 } from 'lucide-react
 import { useI18n } from '../../i18n';
 import type { FsDirectoryHandle } from '../../storage/directory';
 import { fileFormatTag } from '../../utils/format';
-import { InstrumentDivider, StudioButton } from '../ui/Glass';
+import { Divider, StudioButton } from '../ui/controls';
 
 export interface FilmstripEntry {
   key: string;
@@ -56,7 +56,7 @@ export const FilmstripPane = memo(function FilmstripPane({
   const headerTitle =
     directoryName ?? (rawEntryCount > 0 ? t('browser.queue_title') : t('browser.title'));
 
-  // 键盘 ←/→ 或点击切换照片时，自动将当前缩略图平滑滚入可视区域（1:1 对齐桌面端）。
+  // 键盘 ←/→ 或点击切换照片时，自动将当前缩略图平滑滚入可视区域（对应桌面端）。
   useEffect(() => {
     if (!activeKey) return;
     const el = itemRefs.current.get(activeKey);
@@ -82,7 +82,7 @@ export const FilmstripPane = memo(function FilmstripPane({
   const sortModeLabel = sortByTime ? t('browser.sort_time') : t('browser.sort_name');
 
   return (
-    <section className="instrument-panel relative z-0 flex h-filmstrip w-full shrink-0 flex-row overflow-hidden">
+    <section className="border-t border-studio-line relative z-0 flex h-filmstrip w-full shrink-0 flex-row overflow-hidden">
       {/* 左侧目录工具区（164 px） */}
       <div className="flex h-full w-[164px] shrink-0 flex-col justify-between px-2.5 py-2">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -102,13 +102,13 @@ export const FilmstripPane = memo(function FilmstripPane({
           </div>
           <div className="flex items-center justify-between gap-1">
             <div className="flex min-w-0 items-center gap-1">
-              <span className="font-mono-nums truncate text-[10.5px] text-studio-muted">
+              <span className="tabular-nums truncate text-[10.5px] text-studio-muted">
                 {countLabel}
               </span>
               {directoryName && directoryWritable && (
                 <span
                   title={t('web.folder_writable_tooltip')}
-                  className="font-mono-nums hidden shrink-0 text-[9.5px] text-studio-tertiary sm:inline"
+                  className="tabular-nums hidden shrink-0 text-[9.5px] text-studio-tertiary sm:inline"
                 >
                   · .s
                 </span>
@@ -119,7 +119,7 @@ export const FilmstripPane = memo(function FilmstripPane({
                 type="button"
                 onClick={onToggleSort}
                 title={t('browser.sort_toggle_tooltip', { mode: sortModeLabel })}
-                className="font-mono-nums rounded-badge px-1 py-[1px] text-[9.5px] text-studio-muted transition-colors hover:text-studio-fg cursor-pointer"
+                className="tabular-nums rounded-segment px-1 py-[1px] text-[9.5px] text-studio-muted transition-colors hover:text-studio-fg cursor-pointer"
               >
                 {sortModeLabel}
               </button>
@@ -128,9 +128,9 @@ export const FilmstripPane = memo(function FilmstripPane({
                 onClick={onToggleDedupRawJpg}
                 aria-pressed={dedupRawJpg}
                 title={dedupRawJpg ? t('browser.dedup_raw_jpg_on') : t('browser.dedup_raw_jpg_off')}
-                className={`font-mono-nums rounded-badge px-1 py-[1px] text-[9px] transition-colors cursor-pointer ${
+                className={`tabular-nums rounded-segment px-1 py-[1px] text-[9px] transition-colors cursor-pointer ${
                   dedupRawJpg
-                    ? 'instrument-keycap-active font-semibold text-studio-fg'
+                    ? 'bg-studio-fill font-semibold text-studio-fg'
                     : 'text-studio-tertiary hover:text-studio-fg'
                 }`}
               >
@@ -171,7 +171,7 @@ export const FilmstripPane = memo(function FilmstripPane({
         </div>
       </div>
 
-      <InstrumentDivider vertical className="h-full" />
+      <Divider vertical className="h-full" />
 
       {/* 右侧横向照片条 */}
       {entries.length === 0 ? (
@@ -203,19 +203,11 @@ export const FilmstripPane = memo(function FilmstripPane({
                     : entry.file.name
                 }
                 onClick={() => onSelectEntry(entry)}
-                className={`relative flex h-[78px] w-[84px] shrink-0 flex-col items-center gap-[3px] overflow-hidden p-[3px] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-ring ${
-                  active
-                    ? 'instrument-keycap-active !rounded-control'
-                    : 'rounded-control border border-studio-border/55 bg-studio-key/50 hover:border-studio-border-active hover:bg-studio-key'
-                }`}
+                className="relative flex h-[78px] w-[84px] shrink-0 flex-col items-center gap-[5px] rounded-segment p-[3px] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-studio-line-strong"
               >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-[3px] left-0 top-[3px] z-10 w-[2.5px] rounded-r-[1.5px] bg-studio-accent-red"
-                  />
-                )}
-                <div className="relative h-[56px] w-full overflow-hidden rounded-segment bg-studio-stage">
+                <div className={`relative h-[52px] w-full overflow-hidden rounded-segment bg-studio-stage ${
+                    active ? 'thumb-selected' : ''
+                  }`}>
                   {entry.thumbUrl ? (
                     <img
                       src={entry.thumbUrl}
@@ -231,7 +223,7 @@ export const FilmstripPane = memo(function FilmstripPane({
                       />
                     </div>
                   )}
-                  <span className="font-mono-nums pointer-events-none absolute bottom-0.5 left-0.5 rounded-[2.5px] bg-studio-hud-bg/85 px-1 text-[7.5px] font-medium leading-[1.2] text-studio-hud-fg/90">
+                  <span className="tabular-nums pointer-events-none absolute bottom-0.5 left-0.5 rounded-segment bg-studio-hud-bg px-1 text-[7.5px] font-medium leading-[1.2] text-studio-hud-fg">
                     {tag}
                   </span>
                   {entry.hasSidecar && (
