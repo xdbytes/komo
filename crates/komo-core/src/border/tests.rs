@@ -637,6 +637,54 @@ fn scheduler_border_full_region_tiled_original_and_histogram_agree() {
         }
     }
 
+    // 介于适应和 100% 之间：和按同样大小渲染整幅再截取一致
+    for scale in [0.5, 0.63, 0.87] {
+        let c = expected_layout.canvas_size;
+        let display = Size::new(
+            (f64::from(c.width) * scale).round() as u32,
+            (f64::from(c.height) * scale).round() as u32,
+        );
+        let whole = sched
+            .render(
+                handles,
+                RenderRequest {
+                    seq: clock.issue(),
+                    phase: Phase::Settled,
+                    state: state.clone(),
+                    display,
+                },
+                &clock,
+            )
+            .expect("缩小的整幅");
+        let whole_size = whole.geometry.output_size();
+        let whole_rgba = gpu.read_rgba8(&whole.texture);
+        let part = sched
+            .render_region(
+                handles,
+                clock.issue(),
+                Phase::Settled,
+                &state,
+                display,
+                RenderRegion {
+                    origin: [7, 5],
+                    size: Size::new(60, 40),
+                },
+                &clock,
+            )
+            .expect("中间倍率的局部");
+        assert_eq!(part.geometry.size, whole_size, "倍率 {scale}");
+        let [ox, oy] = part.geometry.tile_origin;
+        let size = part.geometry.output_size();
+        let part_rgba = gpu.read_rgba8(&part.texture);
+        for y in 0..size.height {
+            for x in 0..size.width {
+                let g = part_rgba[(y * size.width + x) as usize];
+                let f = whole_rgba[((y + oy) * whole_size.width + x + ox) as usize];
+                assert_eq!(g, f, "倍率 {scale} ({x}, {y}) 与整幅不一致");
+            }
+        }
+    }
+
     // 原图对比（按住 `\`）：外扩尺寸与照片位置完全不变，仅框内像素切换为原图
     let seq3 = clock.issue();
     let orig = sched

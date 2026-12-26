@@ -1396,7 +1396,10 @@ impl Scheduler {
         gpu.queue.submit([encoder.finish()]);
     }
 
-    /// 渲染整幅尺寸 `full_size` 内的局部区域 `region`（供桌面 100% 缩放视口预览使用，UX-06）。
+    /// 渲染整幅尺寸 `full_size` 内的局部区域 `region`（供放大后的视口预览使用，UX-06）。
+    ///
+    /// `full_size` 取最终画布尺寸就是 100%；取等比缩小的画布就是介于适应和 100% 之间的倍率，结果和按这个尺寸
+    /// 渲染整幅再截取相同。
     ///
     /// 自动按流水线所需 `halo` 扩展读取区、复用全图光晕低频图、并在 GPU 端裁剪回有效区域返回。
     /// 读取窗口的尺寸不随贴边变（贴边时整体往里移），上次的够用就沿用，流水线的中间纹理不用每帧重建。
@@ -1741,7 +1744,18 @@ impl Scheduler {
                     (scaled_img, scaled_canvas, reg)
                 }
             }
-            Phase::Settled => (eff_full, full_canvas, region),
+            // 100% 时照片就是原尺寸；介于适应和 100% 之间时，照片按画布反推。
+            Phase::Settled => {
+                let img = border::fit_image_for_canvas(eff_full, full_canvas, &state.border);
+                let canvas = border::compute_layout(img, &state.border).canvas_size;
+                let reg = if canvas == full_canvas {
+                    region
+                } else {
+                    // 取整差 1 px：换到实际画布上，外壳按返回的几何落位。
+                    scaled_region(region, full_canvas, canvas)
+                };
+                (img, canvas, reg)
+            }
         };
 
         let plan = self

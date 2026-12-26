@@ -121,7 +121,7 @@ let border_layout = scheduler.canvas_layout(&state).unwrap();
 | 模式 | 推荐调用 | 关键注意点 |
 |---|---|---|
 | 常规整幅预览 | `scheduler.start(req)` + `scheduler.step(gpu, &mut job, clock)`（或 `scheduler.render`） | 默认构图零开销直接旁路；返回 `Rendered::image_rect` 供 `GpuHistogram::record_in_rect` 统计有效画面（自动排除边框与被裁区） |
-| 100% 局部视口 | `scheduler.render_region(gpu, seq, phase, &state, full_canvas, region, clock)` | `full_canvas` **必须**取 `canvas_layout(&state).canvas_size`；`region` 是最终含边框画布坐标系下的可见子矩形 |
+| 放大后的局部视口 | `scheduler.render_region(gpu, seq, phase, &state, full_canvas, region, clock)` | 100% 时 `full_canvas` 取 `canvas_layout(&state).canvas_size`；介于适应和 100% 之间时取它等比缩小后的尺寸，带边框时照片按画布反推，取整可能差 1 px，外壳按返回的 `geometry` 落位；`region` 是最终含边框画布坐标系下的可见子矩形 |
 | 原图对比 | `scheduler.render_original(gpu, seq, phase, &state, &color_space, display, region)` | 引擎自动走与正常预览一致的构图重采样与边框占位，对比切换零位置/尺寸跳变 |
 | 裁剪交互模式底图 | `scheduler.render_crop_preview(gpu, seq, phase, &state, display, backdrop_linear, clock)` | `backdrop_linear` 为线性 Rec.2020/sRGB 中性衬底色。**重要性能技巧**：用户仅拖动裁剪框或切换比例时（`quarter_turns`、`mirror_x`、`straighten_degrees` 与调色均未变），**无需重调 `render_crop_preview`**，直接复用当前底图纹理，仅以 120 Hz 矢量重绘裁剪框；调整角度或旋转时命中引擎 `UncroppedFilmedCache`，单帧仅执行 `CompositionComposer(mode=2) + DisplayEncoder` |
 
