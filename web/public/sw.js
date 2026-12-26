@@ -2,7 +2,7 @@
  * Komo Web 轻量原生自托管 Service Worker（PRV-01 / WEB-06）：
  * - 零第三方 Workbox 依赖、零第三方 CDN 请求；
  * - 仅在桌面暗房的生产构建中注册，静态 SEO 页与手机端绝不注册，防止误拉取 `.wasm`；
- * - 预缓存应用外壳（`/`、`/index.html`、`/favicon.svg`、`/assets/*`）、常驻 `komo_web_render_bg.wasm`、
+ * - 预缓存应用外壳（`/`、`/index.html`、`/favicon.svg`、`/lockup-*.svg`、`/assets/*`）、常驻 `komo_web_render_bg.wasm`、
  *   `/films/manifest.json` 与默认胶片对（严禁预缓存 `komo-web-raw` 或全部 76 个 HTML）；
  * - 按需缓存用户首次触发的 `komo_web_raw_bg.wasm` 与其余 32 款 `.toml` 胶片包；
  * - 版本升级 activate 时自动清理所有旧版本缓存。

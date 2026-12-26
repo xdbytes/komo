@@ -6,6 +6,7 @@ import { aboutPath, downloadPath, filmsPath } from '../../routing/routes';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
 import { isIosDevice } from '../../utils/deviceDetect';
 import { BrandIcon } from '../ui/BrandIcon';
+import { BrandLockup } from '../ui/BrandLockup';
 import { GlassBadge, InstrumentDivider, StudioButton } from '../ui/Glass';
 
 /**
@@ -32,10 +33,7 @@ export function MobileGuidePage({
         {/* 顶栏：品牌 + 外观/语言快速切换 */}
         <header className="flex w-full max-w-[540px] items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BrandIcon size={24} className="rounded-[4.5px]" />
-            <span className="text-sm font-semibold tracking-[-0.01em] text-studio-fg">
-              Komo
-            </span>
+            <BrandLockup height={15} />
           </div>
 
           <div className="flex items-center gap-1.5">

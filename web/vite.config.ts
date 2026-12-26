@@ -43,6 +43,8 @@ function komoServiceWorkerPlugin(): Plugin {
         '/',
         '/index.html',
         '/favicon.svg',
+        '/lockup-light.svg',
+        '/lockup-dark.svg',
         `/wasm/render/komo_web_render.js?v=${WASM_VERSION}`,
         `/wasm/render/komo_web_render_bg.wasm?v=${WASM_VERSION}`,
         '/films/manifest.json',

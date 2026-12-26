@@ -16,7 +16,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 
-use crate::assets::{brand_icon_small, studio_icon};
+use crate::assets::{brand_lockup, studio_icon};
 use crate::locale;
 use crate::settings::{AppSettings, AppearanceMode, LanguagePref, StageMatTone};
 use crate::sidecar::user_dir;
@@ -594,51 +594,32 @@ impl Render for SettingsPage {
                     .justify_between()
                     .gap_3()
                     .child(
-                        h_flex()
-                            .min_w_0()
-                            .items_center()
-                            .gap_3()
-                            .child(
-                                brand_icon_small()
-                                    .flex_none()
-                                    .size(px(30.0))
-                                    .rounded(px(5.0)),
-                            )
-                            .child(
-                                v_flex()
-                                    .min_w_0()
-                                    .gap_0p5()
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .gap_2()
-                                            .child(
-                                                div()
-                                                    .text_sm()
-                                                    .font_semibold()
-                                                    .text_color(fg)
-                                                    .child("Komo"),
-                                            )
-                                            .child(
-                                                InstrumentSurface::badge()
-                                                    .px_1p5()
-                                                    .py_0p5()
-                                                    .font_family(mono_font.clone())
-                                                    .text_xs()
-                                                    .text_color(muted_fg)
-                                                    .child(format!(
-                                                        "v{}",
-                                                        env!("CARGO_PKG_VERSION")
-                                                    )),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(muted_fg)
-                                            .child(t!("settings.about_desc")),
-                                    ),
-                            ),
+                        h_flex().min_w_0().items_center().gap_3().child(
+                            v_flex()
+                                .min_w_0()
+                                .gap_0p5()
+                                .child(
+                                    h_flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(brand_lockup(tokens.is_dark, 13.0))
+                                        .child(
+                                            InstrumentSurface::badge()
+                                                .px_1p5()
+                                                .py_0p5()
+                                                .font_family(mono_font.clone())
+                                                .text_xs()
+                                                .text_color(muted_fg)
+                                                .child(format!("v{}", env!("CARGO_PKG_VERSION"))),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted_fg)
+                                        .child(t!("settings.about_desc")),
+                                ),
+                        ),
                     )
                     .child(
                         h_flex()

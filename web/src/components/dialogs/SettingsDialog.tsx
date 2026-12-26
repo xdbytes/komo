@@ -4,7 +4,7 @@ import { useI18n, LOCALE_OPTIONS } from '../../i18n';
 import { APP_VERSION } from '../../data/catalog.generated';
 import { websiteUrl } from '../../routing/routes';
 import type { AppearanceMode, StageMatTone, StudioSettings } from '../../state/settings';
-import { BrandIcon } from '../ui/BrandIcon';
+import { BrandLockup } from '../ui/BrandLockup';
 import { InstrumentDivider, PillSwitch, StudioButton } from '../ui/Glass';
 
 /**
@@ -189,10 +189,9 @@ export function SettingsDialog({
           {/* 关于 */}
           <section className="instrument-card flex items-center justify-between gap-3 p-4">
             <div className="flex min-w-0 items-center gap-3">
-              <BrandIcon size={30} className="shrink-0 rounded-[5px]" />
               <div className="flex min-w-0 flex-col gap-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-studio-fg">Komo</span>
+                  <BrandLockup height={13} />
                   <span className="instrument-badge font-mono-nums px-1.5 py-0.5 text-xs text-studio-muted">
                     v{APP_VERSION}
                   </span>

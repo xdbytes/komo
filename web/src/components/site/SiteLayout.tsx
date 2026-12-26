@@ -25,7 +25,7 @@ import {
   saveStudioSettings,
 } from '../../state/settings';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
-import { BrandIcon } from '../ui/BrandIcon';
+import { BrandLockup } from '../ui/BrandLockup';
 import { InstrumentDivider } from '../ui/Glass';
 
 export function SiteLayout({
@@ -94,8 +94,7 @@ export function SiteLayout({
               href={darkroomPath(locale)}
               className="flex shrink-0 items-center gap-2 text-studio-fg no-underline transition-opacity hover:opacity-85"
             >
-              <BrandIcon size={22} className="rounded-[4px]" />
-              <span className="text-[13.5px] font-semibold tracking-[-0.015em]">Komo</span>
+              <BrandLockup height={15} />
             </a>
 
             {/* 右侧暗钛/银白外观切换 + 多语真实链接下拉槽 */}
@@ -205,8 +204,7 @@ export function SiteLayout({
           <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-4 py-6 text-xs text-studio-muted sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <BrandIcon size={16} className="rounded-[3.5px]" />
-                <span className="font-semibold text-studio-fg">Komo</span>
+                <BrandLockup height={11} />
                 <span className="instrument-badge inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px]">
                   <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
                   {t('web.privacy_local_badge')}

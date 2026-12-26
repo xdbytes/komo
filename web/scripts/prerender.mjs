@@ -65,6 +65,8 @@ function refreshServiceWorkerManifest(distDir) {
     '/',
     '/index.html',
     '/favicon.svg',
+    '/lockup-light.svg',
+    '/lockup-dark.svg',
     `/wasm/render/komo_web_render.js?v=${v}`,
     `/wasm/render/komo_web_render_bg.wasm?v=${v}`,
     '/films/manifest.json',

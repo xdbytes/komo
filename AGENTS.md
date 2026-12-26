@@ -27,7 +27,7 @@ Komo 是光谱胶片模拟软件，作者一人，全程 AI 编程，交流用�
 | `data/datasheets/` | 数字化的胶片数据（41 目录 = 37 手册 + 4 滤镜）：每份手册的配方、读出的 CSV 和清单（手册 PDF 不进仓库），第二层校验的结果 `checks.toml`（151 项） |
 | `data/films/` | 胶片包：手写的 `stocks.toml` 和由它生成的 29 份第 4 版 `<编号>.toml`（不手改），外壳读出来交给引擎 |
 | `data/validation/` | 第三层校验：整条链路的结果 `chain.toml`（284 项，由 `komo-digitize chain-check` 生成），CIE 的色样光谱（`cie/`，CC BY-SA 4.0） |
-| `assets/logo/` | logo（中性暗钛镜腔红晕定稿）和三平台应用图标（`icon.svg` 与 `variants/` 备选归档为原稿，其余 SVG 由 `gen.py` 生成；都不手改） |
+| `assets/logo/` | logo（圆头 KOMO 横排字标，末尾的 O 是光谱彩环；彩环不单独使用）和三平台应用图标（SVG 由 `gen.py`、光栅图由 `raster.py` 生成，都不手改；`variants/` 是历史归档） |
 | `docs/` | 规范化项目文档（入口见 [docs/README.md](docs/README.md)，含开发历程、需求、路线图、架构、决定、设计规范、12 份引擎规格、测量基线与历史计划归档） |
 | `audits/` | 历史独立审计报告（11 份） |
 | `.github/workflows/` | 三平台 CI |

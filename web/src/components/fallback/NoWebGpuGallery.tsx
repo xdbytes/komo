@@ -4,7 +4,7 @@ import { LOCALE_OPTIONS, useI18n } from '../../i18n';
 import type { LocaleCode } from '../../i18n';
 import { aboutPath, downloadPath, filmsPath } from '../../routing/routes';
 import type { AppearanceMode, StudioSettings } from '../../state/settings';
-import { BrandIcon } from '../ui/BrandIcon';
+import { BrandLockup } from '../ui/BrandLockup';
 import { GlassBadge, InstrumentDivider, StudioButton } from '../ui/Glass';
 
 interface ComparePair {
@@ -170,10 +170,7 @@ export function NoWebGpuGallery({
         {/* 顶栏 */}
         <header className="flex w-full max-w-[980px] items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <BrandIcon size={22} className="rounded-[4px]" />
-            <span className="text-sm font-semibold tracking-[-0.01em] text-studio-fg">
-              Komo
-            </span>
+            <BrandLockup height={15} />
             <GlassBadge>{t('web.privacy_local_badge')}</GlassBadge>
           </div>
 

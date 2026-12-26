@@ -1,25 +1,29 @@
-//! 桌面端矢量与光栅品牌资源：组合 Komo 官方「镜腔红晕（中性暗钛）」品牌图标（`assets/logo/`）、单色光谱徽标、
+//! 桌面端矢量与光栅品牌资源：组合 Komo 官方品牌图标（圆头 KOMO 字标，`assets/logo/`）、单色标志、
 //! 按需嵌入的摄影/暗房 Lucide 图标，以及 `gpui-kit` 组件库默认图标集（零二进制冗余）。
 
 use std::borrow::Cow;
 
 use gpui_kit::assets::{Assets as ComponentAssets, IconName as LucideIcon, icon_assets};
 use gpui_kit::component::Icon;
-use gpui_kit::{AssetSource, Img, ObjectFit, Result, SharedString, StyledImage as _, img};
+use gpui_kit::{
+    AssetSource, Img, ObjectFit, Result, SharedString, Styled as _, StyledImage as _, img, px,
+};
 
-/// Komo 官方品牌图标（128 px，适配顶栏与设置页，来自 `assets/logo/png/komo-128.png`）。
-pub const BRAND_ICON_128_PATH: &str = "komo/icon-128.png";
-/// Komo 官方品牌图标（256 px，适配空状态与关于页，来自 `assets/logo/png/komo-256.png`）。
+/// KOMO 横排字标，深色字，用在银白主题（来自 `assets/logo/png/komo-lockup-light.png`）。
+pub const BRAND_LOCKUP_LIGHT_PATH: &str = "komo/lockup-light.png";
+/// KOMO 横排字标，浅色字，用在暗钛主题（来自 `assets/logo/png/komo-lockup-dark.png`）。
+pub const BRAND_LOCKUP_DARK_PATH: &str = "komo/lockup-dark.png";
+/// Komo 官方品牌图标（KOMO 字标，256 px，适配空状态与关于页，来自 `assets/logo/png/komo-256.png`）。
 pub const BRAND_ICON_256_PATH: &str = "komo/icon-256.png";
-/// Komo 官方单色光谱标志（完整版，来自 `assets/logo/mark-mono.svg`）。
+/// Komo 官方单色标志（KOMO 字标，来自 `assets/logo/mark-mono.svg`）。
 pub const BRAND_MARK_PATH: &str = "komo/mark-mono.svg";
-/// Komo 官方单色光谱标志（小尺寸简化版，来自 `assets/logo/mark-mono-small.svg`）。
-pub const BRAND_MARK_SMALL_PATH: &str = "komo/mark-mono-small.svg";
 
-const BRAND_ICON_128_PNG: &[u8] = include_bytes!("../../../assets/logo/png/komo-128.png");
+const BRAND_LOCKUP_LIGHT_PNG: &[u8] =
+    include_bytes!("../../../assets/logo/png/komo-lockup-light.png");
+const BRAND_LOCKUP_DARK_PNG: &[u8] =
+    include_bytes!("../../../assets/logo/png/komo-lockup-dark.png");
 const BRAND_ICON_256_PNG: &[u8] = include_bytes!("../../../assets/logo/png/komo-256.png");
 const BRAND_MARK_SVG: &[u8] = include_bytes!("../../../assets/logo/mark-mono.svg");
-const BRAND_MARK_SMALL_SVG: &[u8] = include_bytes!("../../../assets/logo/mark-mono-small.svg");
 
 #[cfg(target_os = "macos")]
 const MACOS_APP_ICON_ICNS: &[u8] = include_bytes!("../../../assets/logo/Komo.icns");
@@ -68,10 +72,10 @@ pub struct KomoAssets;
 impl AssetSource for KomoAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         match path {
-            BRAND_ICON_128_PATH => return Ok(Some(Cow::Borrowed(BRAND_ICON_128_PNG))),
+            BRAND_LOCKUP_LIGHT_PATH => return Ok(Some(Cow::Borrowed(BRAND_LOCKUP_LIGHT_PNG))),
+            BRAND_LOCKUP_DARK_PATH => return Ok(Some(Cow::Borrowed(BRAND_LOCKUP_DARK_PNG))),
             BRAND_ICON_256_PATH => return Ok(Some(Cow::Borrowed(BRAND_ICON_256_PNG))),
             BRAND_MARK_PATH => return Ok(Some(Cow::Borrowed(BRAND_MARK_SVG))),
-            BRAND_MARK_SMALL_PATH => return Ok(Some(Cow::Borrowed(BRAND_MARK_SMALL_SVG))),
             _ => {}
         }
         if let Some(bytes) = StudioIcons.load(path)? {
@@ -84,10 +88,10 @@ impl AssetSource for KomoAssets {
         let mut items = ComponentAssets.list(path)?;
         items.extend(StudioIcons.list(path)?);
         for brand in [
-            BRAND_ICON_128_PATH,
+            BRAND_LOCKUP_LIGHT_PATH,
+            BRAND_LOCKUP_DARK_PATH,
             BRAND_ICON_256_PATH,
             BRAND_MARK_PATH,
-            BRAND_MARK_SMALL_PATH,
         ] {
             if brand.starts_with(path) {
                 items.push(brand.into());
@@ -97,12 +101,21 @@ impl AssetSource for KomoAssets {
     }
 }
 
-/// 构造小尺寸彩色 Komo 光谱球图标（适配顶栏与设置页）。
-pub fn brand_icon_small() -> Img {
-    img(BRAND_ICON_128_PATH).object_fit(ObjectFit::Contain)
+/// 构造 KOMO 横排字标（适配顶栏与设置页），`height` 是字高，宽度按字标比例算。
+pub fn brand_lockup(is_dark: bool, height: f32) -> Img {
+    let path = if is_dark {
+        BRAND_LOCKUP_DARK_PATH
+    } else {
+        BRAND_LOCKUP_LIGHT_PATH
+    };
+    img(path)
+        .flex_none()
+        .h(px(height))
+        .w(px(height * 203.0 / 48.0))
+        .object_fit(ObjectFit::Contain)
 }
 
-/// 构造高清大尺寸彩色 Komo 光谱球图标（适配空状态与关于页）。
+/// 构造 KOMO 应用图标（适配空状态与关于页）。
 pub fn brand_icon_large() -> Img {
     img(BRAND_ICON_256_PATH).object_fit(ObjectFit::Contain)
 }
@@ -113,7 +126,7 @@ pub fn studio_icon(name: LucideIcon) -> Icon {
 }
 
 /// 设置桌面应用运行期图标（macOS 下将 `assets/logo/Komo.icns` 注入 `NSApplication`，
-/// 无论通过 `cargo run` 还是 `.app` 包启动，Dock 与 `⌘Tab` 均显示官方彩色光谱球图标）。
+/// 无论通过 `cargo run` 还是 `.app` 包启动，Dock 与 `⌘Tab` 均显示官方图标）。
 pub fn install_app_icon() {
     #[cfg(target_os = "macos")]
     macos_set_dock_icon(MACOS_APP_ICON_ICNS);
@@ -190,17 +203,17 @@ mod tests {
     use gpui_kit::component::IconNamed as _;
 
     use super::{
-        BRAND_ICON_128_PATH, BRAND_ICON_256_PATH, BRAND_MARK_PATH, BRAND_MARK_SMALL_PATH,
+        BRAND_ICON_256_PATH, BRAND_LOCKUP_DARK_PATH, BRAND_LOCKUP_LIGHT_PATH, BRAND_MARK_PATH,
         KomoAssets,
     };
 
     #[test]
     fn loads_brand_marks_studio_icons_and_component_icons() {
         let assets = KomoAssets;
-        assert!(assets.load(BRAND_ICON_128_PATH).unwrap().is_some());
+        assert!(assets.load(BRAND_LOCKUP_LIGHT_PATH).unwrap().is_some());
+        assert!(assets.load(BRAND_LOCKUP_DARK_PATH).unwrap().is_some());
         assert!(assets.load(BRAND_ICON_256_PATH).unwrap().is_some());
         assert!(assets.load(BRAND_MARK_PATH).unwrap().is_some());
-        assert!(assets.load(BRAND_MARK_SMALL_PATH).unwrap().is_some());
         assert!(assets.load(&LucideIcon::Film.path()).unwrap().is_some());
         assert!(assets.load(&LucideIcon::Sparkles.path()).unwrap().is_some());
         assert!(assets.load(&IconName::FolderOpen.path()).unwrap().is_some());

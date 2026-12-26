@@ -6,7 +6,8 @@
  *   exposure.illuminant、[[source]] 出处与建模特性标志），绝不把原始 81 点光谱数组或特性曲线写入前端/HTML；
  * - 建立胶片与推荐相纸之间的双向内链（recommendedPaper <-> pairedBy）；
  * - 同步读取 `vendor/rawler-0.8.0/LICENSE` 完整 LGPL-2.1 文本供「关于」页合规展示（AGENTS.md 底线 3）；
- * - 复制原稿 `assets/logo/icon.svg` 至 `web/public/favicon.svg`（供全部 76 个静态 HTML 直接引用，零手改、零外链）。
+ * - 复制 `assets/logo/icon.svg` 至 `web/public/favicon.svg`，横排字标 `lockup-{light,dark}.svg` 至
+ *   `web/public/`（供全部静态 HTML 直接引用，零手改、零外链）。
  */
 
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,8 +20,8 @@ const REPO_ROOT = resolve(WEB_ROOT, '..');
 const FILMS_DIR = join(REPO_ROOT, 'data', 'films');
 const RAWLER_LICENSE_PATH = join(REPO_ROOT, 'vendor', 'rawler-0.8.0', 'LICENSE');
 const CARGO_TOML_PATH = join(REPO_ROOT, 'Cargo.toml');
-const LOGO_SRC = join(REPO_ROOT, 'assets', 'logo', 'icon.svg');
-const FAVICON_DEST = join(WEB_ROOT, 'public', 'favicon.svg');
+const LOGO_DIR = join(REPO_ROOT, 'assets', 'logo');
+const PUBLIC_DIR = join(WEB_ROOT, 'public');
 const OUT_CATALOG_TS = join(WEB_ROOT, 'src', 'data', 'catalog.generated.ts');
 const OUT_LICENSES_TS = join(WEB_ROOT, 'src', 'data', 'licenses.generated.ts');
 
@@ -245,9 +246,12 @@ function main() {
   const appVersion = readWorkspaceVersion();
   const rawlerLicenseText = readFileSync(RAWLER_LICENSE_PATH, 'utf8').trim();
 
-  // 同步原稿 favicon.svg（零手改、零外链）
-  mkdirSync(dirname(FAVICON_DEST), { recursive: true });
-  copyFileSync(LOGO_SRC, FAVICON_DEST);
+  // 同步品牌图标与横排字标（零手改、零外链）
+  mkdirSync(PUBLIC_DIR, { recursive: true });
+  copyFileSync(join(LOGO_DIR, 'icon.svg'), join(PUBLIC_DIR, 'favicon.svg'));
+  for (const name of ['lockup-light.svg', 'lockup-dark.svg']) {
+    copyFileSync(join(LOGO_DIR, name), join(PUBLIC_DIR, name));
+  }
 
   mkdirSync(dirname(OUT_CATALOG_TS), { recursive: true });
 
@@ -334,7 +338,7 @@ export const RAWLER_LGPL_2_1_TEXT = ${JSON.stringify(rawlerLicenseText)} as cons
     bw_paper: rawStocks.filter((s) => s.kind === 'bw_paper').length,
   };
   console.log(
-    `胶片元数据与合规许可构建完成：共 ${rawStocks.length} 款（彩负 ${counts.negative} / 反转 ${counts.reversal} / 黑白负 ${counts.bw_negative} / 彩纸 ${counts.paper} / 电影正片 ${counts.print_film} / 黑白相纸 ${counts.bw_paper}），版本 ${appVersion}，已同步 favicon.svg。`,
+    `胶片元数据与合规许可构建完成：共 ${rawStocks.length} 款（彩负 ${counts.negative} / 反转 ${counts.reversal} / 黑白负 ${counts.bw_negative} / 彩纸 ${counts.paper} / 电影正片 ${counts.print_film} / 黑白相纸 ${counts.bw_paper}），版本 ${appVersion}，已同步 favicon.svg 与横排字标。`,
   );
 }
 

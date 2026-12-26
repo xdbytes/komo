@@ -1,6 +1,6 @@
 //! 编辑器：主窗口的工业机械仪器暗房工作台（规格见 `docs/design/desktop-ui.md`）。
 //!
-//! - 一体式金属顶栏（`TitleBar`）：左区面板折叠开关与品牌微标，右区打开、撤销/重做、银白/暗钛快切、设置与实心主导出键。
+//! - 一体式金属顶栏（`TitleBar`）：左区 KOMO 横排字标与面板折叠开关，右区打开、撤销/重做、银白/暗钛快切、设置与实心主导出键。
 //! - 左侧胶片工坊面板（可折叠，⌘B / Ctrl+B）：按厂商分组的负片与相纸实时 GPU 缩略图实体卡片选区。
 //! - 中间深炭光学观片舱：等高 36 px 页头、后台导出进度条，以及阳极氧化深炭观片框包裹的 100% 不透明中性画布（支持拖入打开）。
 //! - 右侧参数工坊面板（SIM-03，D-29、D-35、D-36、D-43）：等高页头（拷贝/粘贴/全部复位），主体为
@@ -52,7 +52,7 @@ use komo_core::film::{
 use komo_core::schedule::{Phase, RequestClock};
 use rust_i18n::t;
 
-use crate::assets::{brand_icon_large, brand_icon_small, studio_icon};
+use crate::assets::{brand_icon_large, brand_lockup, studio_icon};
 use crate::export::{self, ExportFormat, ExportOutcome, ExportProgress, ExportRequest};
 use crate::photo::{ColorSource, ImportError, Photo};
 use crate::preview::{
@@ -3339,25 +3339,7 @@ impl Editor {
                 .flex_none()
                 .items_center()
                 .gap_1p5()
-                .child(
-                    h_flex()
-                        .items_center()
-                        .gap_1p5()
-                        .ml_0p5()
-                        .child(
-                            brand_icon_small()
-                                .flex_none()
-                                .size(px(18.0))
-                                .rounded(px(4.0)),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(tokens.text_primary)
-                                .child("Komo"),
-                        ),
-                )
+                .child(brand_lockup(tokens.is_dark, 12.0).ml_2().mr_0p5())
                 .when(self.fixed_preview.is_none(), |row| {
                     row.child(
                         h_flex()
